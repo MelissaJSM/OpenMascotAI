@@ -121,8 +121,29 @@ namespace OpenMascotAI.GUI.CharacterUi
             FillGroups();
             // 로드 진단(불변) + 최근 재빌드 진단(갈아 끼움) + 재로드 안내 푸터.
             if (_diag != null) _diag.text = CharacterUiModel.BuildDiagnosticsText(C.Entry, C.Diagnostics, C.RebuildDiagnostics);
+            RebuildLayout();
+        }
+
+        /// <summary>
+        /// 본문 레이아웃을 <b>깊은 ContentSizeFitter부터 위로</b> 강제 재빌드한다(2026-08-20, "행이 많으면 배열이 깨진다" 수리).
+        /// 이 창은 Content(VLG) → 카드(VLG+CSF) → 리스트(VLG+CSF) → 행의 3중 중첩이고 VLG가 전부 childControlHeight=false라
+        /// 부모는 자식의 <i>현재 rect 높이</i>를 읽는다. Unity 레이아웃은 "계산(아래→위) → 제어(위→아래)" 한 번이라 리스트가
+        /// CSF로 커져도 카드·Content는 직전 높이로 배치되고, 재빌드 도중 CSF가 거는 더티는 CanvasUpdateRegistry가
+        /// (이미 큐에 있는 루트라) 거부하고 루프 끝에 큐를 비워 버려 다음 재빌드가 오지 않는다 → 행이 많을수록 카드 밖으로 넘쳐
+        /// 다음 카드와 겹친다. 깊은 것부터 한 단계씩 강제 재빌드하면 각 부모가 갱신된 자식 높이를 읽어 한 프레임에 수렴한다.
+        /// 행 추가/삭제·진단 텍스트 변경·그룹 모션 목록 펼침 등 내용이 바뀐 직후마다 부른다.
+        /// </summary>
+        void RebuildLayout()
+        {
+            if (_content == null) return;
+            var fitters = _content.GetComponentsInChildren<ContentSizeFitter>(false)
+                .Select(f => (RectTransform)f.transform)
+                .OrderByDescending(Depth).ToList();
+            foreach (var rt in fitters) LayoutRebuilder.ForceRebuildLayoutImmediate(rt);
             LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)_content);
         }
+
+        static int Depth(Transform t) { int d = 0; while (t != null) { d++; t = t.parent; } return d; }
 
         /// <summary>로드된 VRM의 표정 키 이름 열거(프리셋·커스텀 모두). VRM이 아니거나 미로드면 빈 열거.</summary>
         IEnumerable<string> VrmExpressionKeys()
@@ -189,7 +210,7 @@ namespace OpenMascotAI.GUI.CharacterUi
                     if (list == null) return;
                     bool open = !list.gameObject.activeSelf; list.gameObject.SetActive(open);
                     if (open) FillMotionList(list, g.motions, (file, on) => { g.motions = CharacterUiModel.ToggleInList(g.motions, file, on); SaveAndRebuildMotions(); });
-                    LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)_content);
+                    RebuildLayout();
                 });
             }
         }
@@ -293,7 +314,7 @@ namespace OpenMascotAI.GUI.CharacterUi
         }
 
         // "캐릭터에서 고르기": 다음 캐릭터 클릭 1회를 가로채 드로어블 ID를 접두사에 추가
-        void ArmPick(int groupIndex) { SetPicking(groupIndex); if (_diag != null) _diag.text = "캐릭터의 원하는 부위를 클릭하세요… (창을 닫으면 취소)"; }
+        void ArmPick(int groupIndex) { SetPicking(groupIndex); if (_diag != null) { _diag.text = "캐릭터의 원하는 부위를 클릭하세요… (창을 닫으면 취소)"; RebuildLayout(); } }
 
         /// <summary>고르기 무장/해제의 단일 출처 — 무장 중에는 터치 모션을 억제한다(스펙 §8-2).
         /// 고르려고 누른 클릭에 모션이 딸려 나오면 정작 고르려던 부위가 움직여 버린다.</summary>
@@ -359,7 +380,7 @@ namespace OpenMascotAI.GUI.CharacterUi
             // (VRM은 표정이 키 매핑이라 즉시 반영 — 다음 감정 요청부터 새 키를 쓴다. 모션 재빌드는 2B.)
             Populate();
             // 되돌림은 눈에 보이는 변화가 적어(드롭다운이 조용히 바뀔 뿐) 성공 표시가 필요하다.
-            if (_diag != null) _diag.text = AutoMapDoneLabel + "\n" + _diag.text;
+            if (_diag != null) { _diag.text = AutoMapDoneLabel + "\n" + _diag.text; RebuildLayout(); }
         }
 
         /// <summary>
@@ -430,7 +451,7 @@ namespace OpenMascotAI.GUI.CharacterUi
                     : "생성물을 폴더에 기록하지 못했습니다(권한·잠금 확인).";
                 Populate();   // 실패 요약도 성공 경로처럼 카드를 다시 세운 뒤 얹는다(반복 클릭 시 누적 방지)
                 if (_diag != null)
-                    _diag.text = reason + "\n" + string.Join("\n", preNotes.Concat(result.Notes)) + "\n" + _diag.text;
+                { _diag.text = reason + "\n" + string.Join("\n", preNotes.Concat(result.Notes)) + "\n" + _diag.text; RebuildLayout(); }
                 CharacterAlert.Show("자동 생성", reason + "\n자세한 내용은 진단 카드를 보세요.");
                 return;
             }
@@ -451,6 +472,7 @@ namespace OpenMascotAI.GUI.CharacterUi
                 lines.AddRange(result.Notes);
                 // (시선 블렌드가 Additive로 바뀌어 "시선을 끄면 더 풍부" 안내는 더 이상 사실이 아니다 — 2026-08-20)
                 _diag.text = string.Join("\n", lines) + "\n" + _diag.text;
+                RebuildLayout();   // 진단 텍스트가 길어지면 DiagCard도 커져야 한다(CSF 중첩 — RebuildLayout 요약 참고)
             }
         }
     }
