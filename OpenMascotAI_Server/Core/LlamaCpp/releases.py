@@ -48,7 +48,7 @@ def fetch_latest_release(timeout: float = 5.0) -> LatestRelease:
     """최신 릴리즈의 빌드 태그와 OS별 Vulkan 아카이브 URL을 얻는다."""
     req = urllib.request.Request(LATEST_API_URL, headers={
         "Accept": "application/vnd.github+json",
-        "User-Agent": "ProjectLucia",  # GitHub API는 User-Agent 없으면 403
+        "User-Agent": "OpenMascotAI",  # GitHub API는 User-Agent 없으면 403
     })
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         data = json.load(resp)

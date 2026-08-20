@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ── ProjectLucia 환경 세팅 런처 (우분투) ─────────────────────
+# ── OpenMascotAI 환경 세팅 런처 (우분투) ─────────────────────
 # Python 3.11~3.13 탐색(venv 생성 가능한 후보 우선) → venv 생성/복구 → scripts/setup_env.py
 set -u
 cd "$(dirname "$0")" || exit 1

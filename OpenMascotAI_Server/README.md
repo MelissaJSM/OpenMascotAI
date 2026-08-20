@@ -1,6 +1,6 @@
-# Project Lucia Server
+# OpenMascotAI Server
 
-**Project Lucia Server**는 실시간 멀티모달 AI 비서 'Lucia'를 위한 고성능 로컬 백엔드 서버 및 관리 도구입니다.  
+**OpenMascotAI Server**는 실시간 멀티모달 AI 비서 'Lucia'를 위한 고성능 로컬 백엔드 서버 및 관리 도구입니다.  
 LLM(대규모 언어 모델), TTS(음성 합성), Vision(화면 인식), 감정 분석 기능을 통합하여 사용자에게 자연스럽고 생동감 있는 상호작용을 제공합니다.
 
 모든 AI 추론은 로컬 GPU 자원을 활용하여 수행되며, 웹 기반 관리 UI(네이티브 창)를 통해 서버 상태를 모니터링하고 제어할 수 있습니다.
@@ -69,8 +69,8 @@ LLM(대규모 언어 모델), TTS(음성 합성), Vision(화면 인식), 감정 
 
 ### 2. 클론 및 자동 세팅
 ```bash
-git clone https://github.com/YourRepo/ProjectLucia_Server.git
-cd ProjectLucia_Server
+git clone https://github.com/YourRepo/OpenMascotAI_Server.git
+cd OpenMascotAI_Server
 ```
 설치 스크립트를 실행합니다.
 
@@ -106,9 +106,9 @@ python scripts/migrate_mysql_to_sqlite.py
 프로젝트 루트에서 다음 명령어로 관리 UI를 실행합니다.
 ```bash
 # 윈도우
-venv\Scripts\python lucia_manager.py
+venv\Scripts\python openmascotai.py
 # 우분투
-venv/bin/python lucia_manager.py
+venv/bin/python openmascotai.py
 ```
 pywebview 네이티브 창이 뜨며, 창을 띄울 수 없는 환경에서는 기본 브라우저로 폴백됩니다.
 
@@ -135,8 +135,8 @@ DB 접속 설정은 필요 없습니다 — SQLite DB(`data/lucia.db`)가 자동
 ## 📂 프로젝트 구조
 
 ```
-ProjectLucia_Server/
-├── lucia_manager.py       # 프로그램 진입점 (관리 UI 실행)
+OpenMascotAI_Server/
+├── openmascotai.py       # 프로그램 진입점 (관리 UI 실행)
 ├── setup.bat / setup.sh   # 자동 세팅 스크립트 (윈도우/우분투)
 ├── Core/                  # 핵심 로직 (AI, DB, 통신)
 │   ├── manager/             # 관리 서버 (FastAPI) — 프로세스 감독·다운로드·이벤트/로그 버스

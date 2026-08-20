@@ -1,5 +1,5 @@
 @echo off
-rem ── ProjectLucia 환경 세팅 런처 (윈도우) ─────────────────────
+rem ── OpenMascotAI 환경 세팅 런처 (윈도우) ─────────────────────
 rem Python 3.11~3.13 탐색 → venv 생성/복구 → scripts\setup_env.py 실행
 setlocal
 for /f "tokens=2 delims=:" %%C in ('chcp') do set "OLD_CP=%%C"

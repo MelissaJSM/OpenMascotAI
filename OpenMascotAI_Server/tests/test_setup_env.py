@@ -276,7 +276,7 @@ def test_summary_mentions_rerun_on_warn():
 def test_summary_success_message():
     items = [setup_env.CheckItem("Vulkan 로더", setup_env.OK)]
     text = "\n".join(setup_env.summary_lines(items))
-    assert "lucia_manager.py" in text
+    assert "openmascotai.py" in text
 
 
 def test_run_install_nonfatal_pip_upgrade_continues():

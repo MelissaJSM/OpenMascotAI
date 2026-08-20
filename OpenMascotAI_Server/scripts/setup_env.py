@@ -255,10 +255,10 @@ def summary_lines(items):
     if any(it.status == WARN for it in items):
         lines.append("[주의] 항목을 해결한 뒤 setup을 다시 실행하면 재점검됩니다.")
     elif any(it.status == INFO for it in items):
-        lines.append("pip 의존성 설치 완료! [안내] 항목은 관리 UI(lucia_manager.py)의 "
+        lines.append("pip 의존성 설치 완료! [안내] 항목은 관리 UI(openmascotai.py)의 "
                      "라이브러리 → 필수 파일 탭에서 받으세요.")
     else:
-        lines.append("환경 세팅 완료! venv의 python으로 lucia_manager.py 를 실행하세요.")
+        lines.append("환경 세팅 완료! venv의 python으로 openmascotai.py 를 실행하세요.")
     return lines
 
 

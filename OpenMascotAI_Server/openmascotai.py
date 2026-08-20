@@ -1,6 +1,6 @@
-# lucia_manager.py
+# openmascotai.py
 # ──────────────────────────────────────────────────────────────────────────────
-# Lucia 관리 UI 진입점 (ui_main.py 대체).
+# OpenMascotAI 관리 UI 진입점 (ui_main.py 대체).
 # 관리용 FastAPI 서버를 스레드로 띄우고, pywebview 창(실패 시 기본 브라우저)으로 연다.
 # ──────────────────────────────────────────────────────────────────────────────
 import os
@@ -27,7 +27,7 @@ from Core.process_utils import is_port_free
 
 MANAGER_HOST = "127.0.0.1"
 MANAGER_PORT_START = 3990   # 메인(3545)/오디오(3546)/LLM(3982)/TTS(4595)와 겹치지 않는 대역
-WINDOW_TITLE = "Project Lucia — 관리 패널"
+WINDOW_TITLE = "OpenMascotAI — 관리 패널"
 APP_USER_MODEL_ID = "project.lucia.server.1.0"   # 작업표시줄 아이콘 분리용 고유 ID
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))

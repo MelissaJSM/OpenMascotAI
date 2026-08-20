@@ -95,7 +95,7 @@ def text_to_speech(text: str, emotion: str = "neutral") -> Optional[bytes]:
 
     # 참조 오디오 경로를 절대 경로로 변환
     if not os.path.isabs(ref_path):
-        # 현재 파일(Core/tts_client.py)의 상위 폴더(ProjectLucia_Server)를 기준으로 경로 설정
+        # 현재 파일(Core/tts_client.py)의 상위 폴더(OpenMascotAI_Server)를 기준으로 경로 설정
         project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
         ref_path = os.path.join(project_root, ref_path)
 
