@@ -59,7 +59,6 @@ OpenMascotAI_Server/Models/
 OpenMascotAI_Server/data/
 OpenMascotAI_Server/audio_files/
 OpenMascotAI_Server/temp_images/
-OpenMascotAI_Server/config.json
 OpenMascotAI_Server/config*.json
 OpenMascotAI_Server/*.migrated
 OpenMascotAI_Server/mysqldata.sql
