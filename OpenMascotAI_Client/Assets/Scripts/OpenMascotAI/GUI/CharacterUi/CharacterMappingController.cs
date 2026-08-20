@@ -376,8 +376,14 @@ namespace OpenMascotAI.GUI.CharacterUi
             // 쓰기 대상이 캐릭터 폴더 안인지 반드시 확인한다(읽기와 달리 폴더 밖 쓰기는 되돌릴 수 없다).
             var m3 = CharacterPaths.NormalizeRelative(M.model3);
             var baseDir = m3.Contains("/") ? m3.Substring(0, m3.LastIndexOf('/') + 1) : "";
-            var model3Abs = Path.GetFullPath(Path.Combine(C.Entry.Dir, m3.Replace('/', Path.DirectorySeparatorChar)));
-            var model3DirAbs = Path.GetDirectoryName(model3Abs);
+            string model3Abs, model3DirAbs;
+            try
+            {
+                model3Abs = Path.GetFullPath(Path.Combine(C.Entry.Dir, m3.Replace('/', Path.DirectorySeparatorChar)));
+                model3DirAbs = Path.GetDirectoryName(model3Abs);
+            }
+            catch (System.Exception)   // 잘못된 문자·너무 긴 경로 등 — 매니페스트는 사용자가 손댈 수 있는 텍스트다
+            { CharacterAlert.Show("자동 생성", "model3 경로를 해석할 수 없습니다: " + M.model3); return; }
             if (string.IsNullOrEmpty(model3DirAbs) || !CharacterPaths.IsInside(C.Entry.Dir, model3DirAbs))
             { CharacterAlert.Show("자동 생성", "model3 경로가 캐릭터 폴더 밖입니다: " + M.model3); return; }
 
@@ -411,7 +417,7 @@ namespace OpenMascotAI.GUI.CharacterUi
             var banned = info.EyeBlinkIds
                 .Concat(new[] { "ParamEyeLOpen", "ParamEyeROpen" })
                 .Concat(CharacterLoader.MouthOwnedParameterIds(M, info))
-                .Concat(M.hasHarmonicParameters ? M.harmonicParameters : new[] { "ParamBreath" });
+                .Concat(CharacterLoader.HarmonicOwnedParameterIds(M));
             var map = Live2DParamResolver.Resolve(descs, banned, CharacterLoader.LookOwnedParameterIds(M));
 
             var result = Live2DMotionCatalog.Build(map, empty, needIdle, needTouch);
@@ -424,6 +430,7 @@ namespace OpenMascotAI.GUI.CharacterUi
                     ? (firstRun ? "표준/cdi3 어느 쪽으로도 쓸 파라미터를 찾지 못했습니다."
                                 : "남은 슬롯에 쓸 파라미터가 없습니다.")
                     : "생성물을 폴더에 기록하지 못했습니다(권한·잠금 확인).";
+                Populate();   // 실패 요약도 성공 경로처럼 카드를 다시 세운 뒤 얹는다(반복 클릭 시 누적 방지)
                 if (_diag != null)
                     _diag.text = reason + "\n" + string.Join("\n", preNotes.Concat(result.Notes)) + "\n" + _diag.text;
                 CharacterAlert.Show("자동 생성", reason + "\n자세한 내용은 진단 카드를 보세요.");
@@ -444,7 +451,7 @@ namespace OpenMascotAI.GUI.CharacterUi
                 lines.AddRange(wired);
                 lines.AddRange(preNotes);
                 lines.AddRange(result.Notes);
-                if (map.ExpressionForbidden.Count > 0)
+                if (result.Idle.Count > 0 && map.ExpressionForbidden.Count > 0)
                     lines.Add("시선 추적을 끄면 대기 모션이 더 풍부해집니다 — 시선이 머리·몸 채널을 덮어씁니다.");
                 _diag.text = string.Join("\n", lines) + "\n" + _diag.text;
             }

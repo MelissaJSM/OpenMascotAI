@@ -155,6 +155,14 @@ namespace OpenMascotAI.Characters
              : (info != null && info.LipSyncIds != null && info.LipSyncIds.Length > 0) ? info.LipSyncIds
              : new[] { "ParamMouthOpenY" };
 
+        /// <summary>
+        /// 하모닉 모션(호흡)이 소유한 파라미터 ID들 — Wire의 호흡 배선과 같은 결정을 한 곳에서 낸다.
+        /// Override 블렌드라 모션 값을 덮어쓰므로 자동 생성기가 금지 목록에 넣는다(스펙 §4).
+        /// </summary>
+        public static IEnumerable<string> HarmonicOwnedParameterIds(CharacterManifest m)
+            => (m != null && m.hasHarmonicParameters) ? (m.harmonicParameters ?? new string[0])
+             : new[] { "ParamBreath" };
+
         public static bool TryLoadSync(CharacterEntry entry, LoaderContext ctx, out LoadedCharacter result, out string error)
         {
             if (entry?.Manifest != null && entry.Manifest.Kind == CharacterKind.Vrm) { result = null; error = "VRM 캐릭터는 비동기 로드만 지원합니다."; return false; }
@@ -407,7 +415,7 @@ namespace OpenMascotAI.Characters
             // CubismHarmonicMotionParameter.Evaluate()는 원점 ± 진폭의 "절대값"을 돌려준다 →
             // Additive로 두면 기준선에 절대값이 계속 더해져 파라미터가 최대치로 포화되고 호흡이 안 보인다.
             harmonic.BlendMode = CubismParameterBlendMode.Override; harmonic.ChannelTimescales = new[] { 1f };
-            var breathIds = m.hasHarmonicParameters ? m.harmonicParameters : new[] { "ParamBreath" };
+            var breathIds = HarmonicOwnedParameterIds(m);
             int breathCount = 0;
             foreach (var id in breathIds)
                 if (paramById.TryGetValue(id, out var p) && p.GetComponent<CubismHarmonicMotionParameter>() == null)

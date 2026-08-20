@@ -246,5 +246,13 @@ namespace OpenMascotAI.Characters.Tests
             var m = new CharacterManifest { hasLookParameters = true, lookParameters = null };
             Assert.AreEqual(0, CharacterLoader.LookOwnedParameterIds(m).Count());
         }
+
+        [Test]
+        public void HarmonicOwnedParameterIds_PrefersManifestThenDefault()
+        {
+            CollectionAssert.AreEqual(new[] { "ParamBreath" }, CharacterLoader.HarmonicOwnedParameterIds(new CharacterManifest()).ToList());
+            var m = new CharacterManifest { hasHarmonicParameters = true, harmonicParameters = new[] { "MyBreath" } };
+            CollectionAssert.AreEqual(new[] { "MyBreath" }, CharacterLoader.HarmonicOwnedParameterIds(m).ToList());
+        }
     }
 }
