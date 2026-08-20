@@ -49,7 +49,8 @@ namespace OpenMascotAI.Characters.Tests
         [Test]
         public void Motions_RoundtripThroughMotionClipData()
         {
-            foreach (var (fileName, json) in BuildAll().Idle.Concat(BuildAll().Touch))
+            var r = BuildAll();
+            foreach (var (fileName, json) in r.Idle.Concat(r.Touch))
             {
                 var clip = MotionClipData.FromMotion3Json(json, fileName);
                 Assert.NotNull(clip, fileName);
@@ -90,7 +91,8 @@ namespace OpenMascotAI.Characters.Tests
         {
             var map = FullMap();
             var byId = map.Roles.Values.ToDictionary(p => p.Id, p => p);
-            foreach (var (fileName, json) in BuildAll().Idle.Concat(BuildAll().Touch))
+            var r = BuildAll();
+            foreach (var (fileName, json) in r.Idle.Concat(r.Touch))
             {
                 var clip = MotionClipData.FromMotion3Json(json, fileName);
                 for (int c = 0; c < clip.CurveCount; c++)
@@ -156,6 +158,44 @@ namespace OpenMascotAI.Characters.Tests
             CollectionAssert.AreEqual(a.Expressions.Select(x => x.json).ToList(), b.Expressions.Select(x => x.json).ToList());
             CollectionAssert.AreEqual(a.Idle.Select(x => x.json).ToList(), b.Idle.Select(x => x.json).ToList());
             CollectionAssert.AreEqual(a.Touch.Select(x => x.json).ToList(), b.Touch.Select(x => x.json).ToList());
+        }
+
+        [Test]
+        public void Expressions_SkipLookOwnedRoles_EvenNonDefaultOnes()
+        {
+            // manifest lookParameters는 어떤 ID든 시선 소유로 지정할 수 있다 — 입꼬리·볼이 시선 소유면 표정에서 빠져야 한다.
+            var map = Live2DParamResolver.Resolve(Live2DParamResolverTests.StandardSet(),
+                new string[0], new[] { "ParamMouthForm", "ParamCheek" });
+            var r = Live2DMotionCatalog.Build(map, new[] { EmotionSlots.Happy }, needIdle: false, needTouch: false);
+            Assert.AreEqual(1, r.Expressions.Count);
+            var e = CubismExp3Json.LoadFrom(r.Expressions[0].json);
+            Assert.IsFalse(e.Parameters.Any(p => p.Id == "ParamMouthForm" || p.Id == "ParamCheek"),
+                "시선 소유 파라미터가 표정에 들어갔다");
+        }
+
+        [Test]
+        public void Build_BreathOnlyModel_SkipsCurvelessClipsWithNotes()
+        {
+            // ParamBreath만 있는 모델: breath 클립만 남고 sway/look/터치 2종은 커브 0개로 건너뛴다(AddClip 스킵 경로).
+            var ps = new List<Live2DParamDescriptor> { Live2DParamResolverTests.P("ParamBreath", 0f, 1f) };
+            var map = Live2DParamResolver.Resolve(ps, new string[0], new string[0]);
+            var r = Live2DMotionCatalog.Build(map, EmotionSlots.All, needIdle: true, needTouch: true);
+            Assert.AreEqual(1, r.Idle.Count);
+            Assert.AreEqual("oma_idle_breath.motion3.json", r.Idle[0].fileName);
+            Assert.AreEqual(0, r.Touch.Count);
+            Assert.IsTrue(r.Notes.Any(n => n.Contains("oma_idle_sway")), "스킵 노트 없음");
+        }
+
+        [Test]
+        public void Expressions_DropZeroDeltaParams()
+        {
+            // Default가 Max에 붙은 파라미터(움직일 여지 0)는 델타 0이라 표정에서 빠진다.
+            var ps = Live2DParamResolverTests.StandardSet()
+                .Select(p => p.Id == "ParamCheek" ? Live2DParamResolverTests.P("ParamCheek", 0f, 1f, 1f) : p).ToList();
+            var map = Live2DParamResolver.Resolve(ps, new string[0], new string[0]);
+            var r = Live2DMotionCatalog.Build(map, new[] { EmotionSlots.Happy }, needIdle: false, needTouch: false);
+            var e = CubismExp3Json.LoadFrom(r.Expressions[0].json);
+            Assert.IsFalse(e.Parameters.Any(p => p.Id == "ParamCheek"), "델타 0 파라미터가 남았다");
         }
     }
 }

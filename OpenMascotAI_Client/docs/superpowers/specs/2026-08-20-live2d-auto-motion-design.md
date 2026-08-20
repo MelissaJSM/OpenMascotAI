@@ -41,8 +41,9 @@ Live2D는 파라미터 ID가 모델마다 달라 VRM의 DefaultVrma처럼 앱이
 | `CubismAutoEyeBlinkInput` | model3 `EyeBlink` 그룹(통상 ParamEyeL/ROpen) | 모션·표정 모두 **금지** |
 | `CubismAudioMouthInput` | model3 `LipSync` 그룹(통상 ParamMouthOpenY) | 모션·표정 모두 **금지** |
 | `CubismLookController` (Override, 시선 켜짐+UI 미차단 시) | AutoLook 7종: ParamAngleX/Y, ParamBodyAngleX/Y/Z, ParamEyeBallX/Y (manifest `lookParameters` 있으면 그 목록) | 표정 **금지**. 모션은 **허용하되**(시선 꺼짐 시 드러남 — 동봉 모션과 같은 지위), 시선이 켜져 있어도 살아 보이도록 시선 비소유 채널을 반드시 병행 |
+| `CubismHarmonicMotionController` (Override, ExecutionOrder 600 — 로더가 항상 부착, manifest harmonicParameters 또는 기본 ParamBreath 구동) | 하모닉 소유 ID | 모션·표정 모두 **금지** — 호출부가 하모닉 ID(기본 ParamBreath)를 금지 목록에 넣는다 (2026-08-20 리뷰에서 발견된 소유자) |
 
-시선 비소유 "생존 채널": **ParamAngleZ(머리 갸웃)**, **ParamBreath(호흡)**, 눈썹·입꼬리·볼·눈웃음.
+시선 비소유 "생존 채널": **ParamAngleZ(머리 갸웃)**, 눈썹·입꼬리·볼·눈웃음. (초안의 ParamBreath는 하모닉 컨트롤러 소유로 밝혀져 제외 — 2026-08-20 리뷰 정정.) 생존 채널은 클립마다 |f| ≥ 0.15의 가시 진폭으로 저작한다.
 모든 생성 대기 모션은 생존 채널을 최소 1개 포함해야 한다(시선 켜짐 상태에서도 정지해 보이지 않게).
 
 ## 5. 생성 세트 정의 (기본기 세트)
@@ -60,8 +61,8 @@ Live2D는 파라미터 ID가 모델마다 달라 VRM의 DefaultVrma처럼 앱이
 **대기 motion3 2~3종** (Loop=true, 4~6초, 시작=끝 값으로 루프 이음매 보장):
 | 파일 | 내용 | 생존 채널 |
 |---|---|---|
-| `oma_idle_breath.motion3.json` | 호흡 사이클 + 몸 X 미세 + 머리 Z 미세 | Breath, AngleZ |
-| `oma_idle_sway.motion3.json` | 몸 X/Z 좌우 스웨이 + 머리 X 동조 + 머리 Z 반대 위상 | AngleZ |
+| `oma_idle_breath.motion3.json` | 호흡 사이클(하모닉 비소유 모델만 유효) + 몸 X·머리 Z 가시 진폭 | Breath, AngleZ |
+| `oma_idle_sway.motion3.json` | 몸 X/Z 좌우 스웨이 + 머리 X 카운터(몸이 이끄는 실루엣 — 초안의 "동조"를 구현 리뷰에서 카운터로 비준) + 머리 Z 반대 위상 | AngleZ |
 | `oma_idle_look.motion3.json` | 머리 X/Y·눈동자 둘러보기 + 머리 Z 갸웃 (머리 역할 있을 때만 생성) | AngleZ |
 
 **터치 motion3 2종** (Loop=false, 1.5~2초, 시작·끝 = 기본값):

@@ -91,13 +91,19 @@ namespace OpenMascotAI.Characters.AutoGen
 
         // ── 클립 정의 ──────────────────────────────────────────────────────
 
-        /// <summary>호흡 대기 — Breath가 주역(전 범위), 몸·머리는 미세. 생존 채널: Breath·HeadZ.</summary>
+        /// <summary>
+        /// 호흡 대기 — 주의: ParamBreath는 대부분의 모델에서 CubismHarmonicMotionController(Override,
+        /// ExecutionOrder 600)가 소유해 모션 값을 덮어쓴다(스펙 §4 정정, 2026-08-20 리뷰). 호출부가
+        /// 하모닉 ID를 금지 목록에 넣으므로 기본 모델에서는 Breath 역할이 아예 해석되지 않고,
+        /// 이 클립은 몸 X·머리 Z의 가시 진폭(|f| ≥ 0.15)만으로 성립해야 한다. Breath 커브는
+        /// manifest가 다른 하모닉 파라미터를 지정한 모델(ParamBreath 자유)을 위해 남겨 둔다.
+        /// </summary>
         static List<(string id, float[] seg)> BreathCurves(Live2DRoleMap m)
         {
             var c = new List<(string, float[])>();
             Add(c, m, Live2DRole.Breath, (0f, 0f), (1.2f, 1f), (2.5f, 0.1f), (3.7f, 0.95f), (5f, 0f));
-            Add(c, m, Live2DRole.BodyX, (0f, 0f), (1.5f, 0.06f), (2.6f, 0f), (3.8f, -0.05f), (5f, 0f));
-            Add(c, m, Live2DRole.HeadZ, (0f, 0f), (1f, 0.06f), (2.2f, -0.03f), (3.3f, 0.05f), (4.2f, -0.04f), (5f, 0f));
+            Add(c, m, Live2DRole.BodyX, (0f, 0f), (1.5f, 0.25f), (2.6f, 0f), (3.8f, -0.2f), (5f, 0f));
+            Add(c, m, Live2DRole.HeadZ, (0f, 0f), (1f, 0.15f), (2.2f, -0.08f), (3.3f, 0.12f), (4.2f, -0.1f), (5f, 0f));
             return c;
         }
 

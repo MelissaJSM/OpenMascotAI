@@ -1322,7 +1322,8 @@ UI 배선은 EditMode 테스트가 닿지 않는다(씬·MonoBehaviour) — 로�
                 { Id = p.Id, Min = p.MinimumValue, Max = p.MaximumValue, Default = p.DefaultValue, DisplayName = names.TryGetValue(p.Id, out var n) ? n : "" });
 
             var banned = info.EyeBlinkIds.Concat(info.LipSyncIds)
-                .Concat(new[] { "ParamEyeLOpen", "ParamEyeROpen", "ParamMouthOpenY" });   // 그룹 미선언 모델 방어
+                .Concat(new[] { "ParamEyeLOpen", "ParamEyeROpen", "ParamMouthOpenY" })   // 그룹 미선언 모델 방어
+                .Concat(M.hasHarmonicParameters ? M.harmonicParameters : new[] { "ParamBreath" });   // 하모닉 소유(스펙 §4)
             var map = OpenMascotAI.Characters.AutoGen.Live2DParamResolver.Resolve(descs, banned, CharacterLoader.LookOwnedParameterIds(M));
 
             var result = OpenMascotAI.Characters.AutoGen.Live2DMotionCatalog.Build(map, empty, needIdle, needTouch);
