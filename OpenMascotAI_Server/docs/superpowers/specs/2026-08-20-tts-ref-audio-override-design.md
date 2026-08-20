@@ -83,7 +83,7 @@ TTS(GPT-SoVITS ONNX)는 학습 모델이 아니라 **참조 음성 한 개를 �
 
 `{"emotions": [{"key", "label", "path", "text", "lang"}, ...]}` 5개를 순서대로 반환.
 `label`은 한국어(보통/기쁨/슬픔/분노/당황). UI가 "기본" 상태를 그릴 때 하드코딩하지 않기 위함.
-`path`는 절대 경로.
+`path`는 절대 경로. 함께 `"langs": ["ko", "ja", "en", "zh"]`(대사 언어 화이트리스트)를 돌려줘 UI 드롭다운이 서버 상수를 따른다.
 
 ## 4. 웹 UI — `Ui/web/js/tabs/ttsfilter.js`
 
