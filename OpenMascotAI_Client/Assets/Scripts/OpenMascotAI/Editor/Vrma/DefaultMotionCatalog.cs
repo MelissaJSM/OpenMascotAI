@@ -1681,15 +1681,20 @@ namespace OpenMascotAI.Vrma
         // yaw 규약: 캐릭터가 +Z를 보고 왼팔이 −X에 있으므로 yaw 양수 = 오른쪽으로 돌기.
 
         /// <summary>
-        /// 뿌리치기 — 만진 왼팔을 몸쪽(roll +62→+71)으로 조이며 뒤로(pitch −14) 빼고, 팔꿈치를 접어
-        /// 손을 거둔다. 상체는 만진 쪽 반대(오른쪽, yaw 양수)로 살짝 돌아 거리를 두고, 머리는 먼저
-        /// 왼팔을 내려다봤다가 1.25초에 정면으로 돌아온다.
+        /// 뿌리치기 — 만진 왼팔을 몸쪽(roll +62→+71)으로 조이며 뒤로(pitch +24~26) 빼고, 팔꿈치를 접어
+        /// 손을 거둔다. 매달린 팔은 pitch "양수"가 뒤다(위 표 주석: z = −sin r·sin p) — 옛 값 −14는
+        /// 뒤로 뺀다고 적어 놓고 손을 몸 앞 z +0.23까지 내밀어, 뿌리치기가 아니라 만진 쪽으로
+        /// 손을 내미는 모양이었다(2026-08-20 전수 기하 감사에서 발견).
+        /// pitch가 24~26°로 큰 이유: 상체가 만진 쪽 반대(yaw 합계 ≈ +20°)로 돌면서 왼어깨·팔을
+        /// 앞으로 밀어내므로, 그걸 이기고 손이 몸 뒤에 남으려면 팔 자체는 더 크게 젖혀야 한다.
+        /// 실측 t=0.75초: 왼 손목 (−0.433, 1.013, −0.040) — 안식(z 0)보다 뒤로 빠진다.
+        /// 머리는 먼저 왼팔을 내려다봤다가 1.25초에 정면으로 돌아온다.
         /// </summary>
         static VrmaBuilder BuildArmPullAway()
             => new VrmaBuilder("pull_away", 1.9f)
                 .Key(0f, p => { })
                 .Key(0.35f, p => p   // 빠르게 거둬들임 — 0.25초를 넘겨 스프링본이 튀지 않게 한다
-                    .Set(HumanBodyBones.LeftUpperArm, pitch: -14f, roll: 71f)
+                    .Set(HumanBodyBones.LeftUpperArm, pitch: 26f, roll: 71f)
                     .Set(HumanBodyBones.LeftLowerArm, roll: -14f)
                     .Set(HumanBodyBones.LeftShoulder, roll: -7f)
                     .Set(HumanBodyBones.Spine, yaw: 6f)
@@ -1699,7 +1704,7 @@ namespace OpenMascotAI.Vrma
                     .Set(HumanBodyBones.Hips, yaw: 5f)
                     .Hips(x: 0.018f, z: -0.012f))
                 .Key(0.75f, p => p   // 거둔 채로 한 박 — 시선은 아직 팔에 머문다
-                    .Set(HumanBodyBones.LeftUpperArm, pitch: -12f, roll: 70f)
+                    .Set(HumanBodyBones.LeftUpperArm, pitch: 24f, roll: 70f)
                     .Set(HumanBodyBones.LeftLowerArm, roll: -12f)
                     .Set(HumanBodyBones.LeftShoulder, roll: -6f)
                     .Set(HumanBodyBones.Spine, yaw: 6f)
@@ -1709,7 +1714,7 @@ namespace OpenMascotAI.Vrma
                     .Set(HumanBodyBones.Hips, yaw: 5f)
                     .Hips(x: 0.018f, z: -0.012f))
                 .Key(1.25f, p => p   // 시선만 먼저 정면으로, 팔은 아직 반쯤 거둔 채
-                    .Set(HumanBodyBones.LeftUpperArm, pitch: -6f, roll: 66f)
+                    .Set(HumanBodyBones.LeftUpperArm, pitch: 10f, roll: 66f)
                     .Set(HumanBodyBones.LeftLowerArm, roll: 1f)
                     .Set(HumanBodyBones.LeftShoulder, roll: -3f)
                     .Set(HumanBodyBones.Spine, yaw: 3f)
@@ -1728,12 +1733,17 @@ namespace OpenMascotAI.Vrma
         /// <summary>
         /// 손 잡기 — 좋아하는 반응. 왼 아래팔이 이끌리듯 조금 올라오고(roll +12→−25) 위팔도 살짝
         /// 벌어지며, 머리가 그 손 쪽으로 내려다보며 기운다(왼쪽 = roll 음수). 0.8초 홀드 뒤 놓아준다.
+        /// 잡아주는 사람은 몸 앞에 있으므로 손은 앞으로 이끌린다 — 매달린 팔은 pitch "음수"가 앞이다
+        /// (위 표 주석). 옛 값 +6은 손을 등 뒤 z −0.08로 빼, 잡힌 손을 뒤로 빼며 저항하는 모양이었다
+        /// (2026-08-20 전수 기하 감사에서 발견). pitch −15~−16인 이유: 가슴 yaw −5가 왼팔을 뒤로
+        /// 당기므로 그걸 이기고 앞으로 나오려면 팔 자체를 더 기울여야 한다.
+        /// 실측 t=1.60초: 왼 손목 (−0.554, 1.186, +0.043) — 안식(z 0)보다 앞으로 이끌린다.
         /// </summary>
         static VrmaBuilder BuildArmHoldHand()
             => new VrmaBuilder("hold_hand", 2.6f)
                 .Key(0f, p => { })
                 .Key(0.8f, p => p
-                    .Set(HumanBodyBones.LeftUpperArm, pitch: 6f, roll: 54f)
+                    .Set(HumanBodyBones.LeftUpperArm, pitch: -15f, roll: 54f)
                     .Set(HumanBodyBones.LeftLowerArm, roll: -22f)
                     .Set(HumanBodyBones.LeftShoulder, roll: -3f)
                     .Set(HumanBodyBones.Spine, roll: -2f)
@@ -1743,7 +1753,7 @@ namespace OpenMascotAI.Vrma
                     .Set(HumanBodyBones.Hips, roll: -2f)
                     .Hips(x: -0.012f, z: 0f))
                 .Key(1.6f, p => p   // 홀드 — 아주 조금 더 기댄다(완전 정지보다 살아 보인다)
-                    .Set(HumanBodyBones.LeftUpperArm, pitch: 7f, roll: 53f)
+                    .Set(HumanBodyBones.LeftUpperArm, pitch: -16f, roll: 53f)
                     .Set(HumanBodyBones.LeftLowerArm, roll: -25f)
                     .Set(HumanBodyBones.LeftShoulder, roll: -3f)
                     .Set(HumanBodyBones.Spine, roll: -2f)
@@ -1753,7 +1763,7 @@ namespace OpenMascotAI.Vrma
                     .Set(HumanBodyBones.Hips, roll: -2f)
                     .Hips(x: -0.012f, z: 0f))
                 .Key(2.1f, p => p   // 놓아주기 시작
-                    .Set(HumanBodyBones.LeftUpperArm, pitch: 3f, roll: 58f)
+                    .Set(HumanBodyBones.LeftUpperArm, pitch: -7f, roll: 58f)
                     .Set(HumanBodyBones.LeftLowerArm, roll: -8f)
                     .Set(HumanBodyBones.LeftShoulder, roll: -1f)
                     .Set(HumanBodyBones.Chest, yaw: -2f, roll: -1f)

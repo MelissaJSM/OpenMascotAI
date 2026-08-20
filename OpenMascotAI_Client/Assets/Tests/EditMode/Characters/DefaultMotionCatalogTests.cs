@@ -158,6 +158,10 @@ namespace OpenMascotAI.Characters.Tests
             // 팔 흔들기 — 옛 값은 손목 y 1.220(안식 0.940과 머리 1.500의 정확히 중간 = 허리 높이)
             ("arm_wave", 1.25f, HumanBodyBones.LeftHand, new Vector3(-0.459f, 1.812f, 0.013f)),
             ("arm_wave", 1.25f, HumanBodyBones.LeftLowerArm, new Vector3(-0.334f, 1.608f, 0.001f)),
+            // 뿌리치기 — 손이 등 쪽으로 빠진다(옛 값은 매달린 팔 pitch 부호가 뒤집혀 몸 앞 z +0.23으로 나와 있었다)
+            ("pull_away", 0.75f, HumanBodyBones.LeftHand, new Vector3(-0.433f, 1.013f, -0.040f)),
+            // 손 잡기 — 손이 잡아주는 사람 쪽(앞)으로 이끌린다(옛 값은 등 뒤 z −0.08)
+            ("hold_hand", 1.60f, HumanBodyBones.LeftHand, new Vector3(-0.554f, 1.186f, 0.043f)),
         };
 
         [Test]
@@ -237,6 +241,19 @@ namespace OpenMascotAI.Characters.Tests
                     var h = WorldPos(bones, "hair_fix", 1.55f, HumanBodyBones.LeftHand);
                     if (h.y > 1.62f) bad.Add($"hair_fix: 손이 머리 위로 지나간다(y={h.y:0.000})");
                     if (h.x < -0.20f) bad.Add($"hair_fix: 손이 머리에서 너무 멀다(x={h.x:0.000})");
+                }
+
+                // 뿌리치기 — 손이 만진 사람 쪽(앞)이 아니라 등 쪽으로 빠져야 "뿌리치기"다.
+                // 매달린 팔은 pitch 양수가 뒤다 — 부호가 뒤집히면 손을 내미는 반대 동작이 된다.
+                {
+                    var h = WorldPos(bones, "pull_away", 0.75f, HumanBodyBones.LeftHand);
+                    if (h.z > -0.03f) bad.Add($"pull_away: 손이 뒤로 빠지지 않았다(z={h.z:0.000})");
+                }
+
+                // 손 잡기 — 잡아주는 사람은 몸 앞에 있으므로 손이 앞으로 이끌려야 한다.
+                {
+                    var h = WorldPos(bones, "hold_hand", 1.60f, HumanBodyBones.LeftHand);
+                    if (h.z < 0.02f) bad.Add($"hold_hand: 손이 앞으로 이끌리지 않았다(z={h.z:0.000})");
                 }
 
                 // 손 흔들기 두 종 — 팔꿈치가 어깨(y=1.40)보다 0.18 m 이상 높고 손이 머리보다 위.
