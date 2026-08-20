@@ -17,11 +17,20 @@
 import { api } from "../api.js";
 import { on } from "../ws.js";
 import { usageText } from "../gpu_util.js";
+import { pickFile } from "../filepicker.js";
+import { basename, dirOf } from "./llm/model_paths.js";
+import { appendLog } from "./monitoring.js";
 
 const GPU_SLOTS = 5;            // .ui 위젯 5세트와 같은 의도된 상한 (LLM 탭과 동일)
 
-// 언어 콤보 항목 — Ui/untitled.ui의 LanguageComboBox 그대로(순서 포함)
-const LANGUAGES = ["auto", "ko", "ja", "cn", "en"];
+// 언어 콤보 항목 — ONNX 프론트엔드 SUPPORTED_LANGUAGES 기준("cn"은 없다, "zh"가 맞다 — 2026-08-20)
+const LANGUAGES = ["auto", "ko", "ja", "zh", "en"];
+
+// 참조 음성 대사 언어 — 기본은 서버(/api/tts/ref-audio/defaults의 langs)로 덮인다
+let PROMPT_LANGS = ["ko", "ja", "en", "zh"];
+// 감정별 참조 음성 기본값 — key → {label, path, text, lang}. 서버에서 1회 받는다.
+let refDefaults = {};
+let refKeys = ["neutral", "happy", "sad", "angry", "surprise"];   // 서버 응답 순서로 덮인다
 
 // TTS 모드 라디오 — 라벨은 원본 .ui 문구, value는 저장되는 TTS_MODE 값
 const TTS_MODES = [
@@ -63,6 +72,15 @@ export function init(state) {
         </fieldset>
       </div>
       <div class="row">
+        <fieldset id="tf-ref-group" class="grow" disabled><legend>감정별 참조 음성 (원샷 클로닝)</legend>
+          <div class="row">
+            <span class="muted grow">감정마다 참조 .wav와 그 음성의 대사·언어를 지정합니다. 비워 두면 내장 기본 음성을 씁니다.</span>
+            <button id="tf-ref-reset-all">전부 기본값</button>
+          </div>
+          <div id="tf-ref-rows"></div>
+        </fieldset>
+      </div>
+      <div class="row">
         <fieldset id="tf-tts-gpu-group" class="grow" disabled><legend>TTS GPU 선택</legend>
           ${auxSlotsHtml(AUX_TTS)}
         </fieldset>
@@ -91,6 +109,12 @@ export function init(state) {
         <span id="tf-rag-result" class="muted">결과 : (버튼을 누르면 ddgs 웹 검색을 1회 실행합니다)</span>
       </div>
     </div>`;
+
+  renderRefRows();
+  document.getElementById("tf-ref-reset-all").addEventListener("click", () => {
+    refKeys.forEach((k) => resetRefRow(k));
+  });
+  loadRefDefaults();          // 비동기 — 도착하면 '기본' 행을 채운다
 
   renderAuxSlots(AUX_TTS);
   renderAuxSlots(AUX_FILTER);
@@ -164,7 +188,9 @@ function optionsHtml(values) {
 // 설정 로드(applyConfig)는 필터 설정도 함께 받으므로 TTS가 꺼져도 잠그지 않는다.
 function updateTtsUiState() {
   const mode = currentTtsMode();
-  document.getElementById("tf-lang-group").disabled = !(mode === 1 || mode === 2);
+  const on = (mode === 1 || mode === 2);
+  document.getElementById("tf-lang-group").disabled = !on;
+  document.getElementById("tf-ref-group").disabled = !on;    // 참조 음성도 언어 그룹과 같은 규칙
   document.getElementById("tf-tts-gpu-group").disabled = mode !== 1;
 }
 
@@ -181,6 +207,150 @@ function currentTtsMode() {
 function setTtsMode(mode) {
   const target = radios("tf-mode").find((r) => r.value === String(mode));
   if (target) target.checked = true;
+}
+
+// ── 감정별 참조 음성 (원샷) ──────────────────────────────────────────────────
+// 행 상태는 row.dataset.custom("1"=사용자 지정 / ""=기본). 기본 행은 기본값을 회색으로
+// 보여 주고 [기본값] 버튼이 잠긴다. 저장은 사용자 지정 행만 TTS_REF_AUDIO_OVERRIDES로.
+// 경로·대사·라벨은 서버 문자열이므로 innerHTML에 섞지 않고 value/textContent로만 넣는다.
+function refRowHtml(key) {
+  return `
+          <div class="row tf-ref-row" data-key="${key}">
+            <span id="tf-ref-label-${key}" style="min-width:40px"></span>
+            <input type="text" id="tf-ref-path-${key}" class="grow" readonly placeholder="(.wav 파일)">
+            <button id="tf-ref-browse-${key}">찾기</button>
+            <input type="text" id="tf-ref-text-${key}" class="grow" placeholder="참조 음성의 대사">
+            <select id="tf-ref-lang-${key}">${optionsHtml(PROMPT_LANGS)}</select>
+            <span id="tf-ref-badge-${key}" class="muted">기본</span>
+            <button id="tf-ref-reset-${key}" disabled>기본값</button>
+            <span id="tf-ref-warn-${key}" class="log-warning"></span>
+          </div>`;
+}
+
+function renderRefRows() {
+  const host = document.getElementById("tf-ref-rows");
+  host.innerHTML = refKeys.map(refRowHtml).join("");     // key는 화이트리스트 상수뿐
+  for (const key of refKeys) {
+    document.getElementById(`tf-ref-label-${key}`).textContent = refLabel(key);
+    document.getElementById(`tf-ref-browse-${key}`).addEventListener("click", () => onRefBrowse(key));
+    document.getElementById(`tf-ref-reset-${key}`).addEventListener("click", () => resetRefRow(key));
+    document.getElementById(`tf-ref-text-${key}`).addEventListener("input", () => markRefCustom(key));
+    document.getElementById(`tf-ref-lang-${key}`).addEventListener("change", () => markRefCustom(key));
+    setRefRow(key, refDefaults[key] || {}, false);
+  }
+}
+
+function refLabel(key) {
+  const d = refDefaults[key];
+  return (d && d.label) || key;
+}
+
+// 서버에서 기본값 1회 수신 — 이미 사용자 지정인 행은 건드리지 않고 기본 행만 채운다.
+async function loadRefDefaults() {
+  let out;
+  try {
+    out = await api.get("/api/tts/ref-audio/defaults");
+  } catch (err) {
+    appendLog({ channel: "system", css: "log-warning",
+                message: `참조 음성 기본값을 불러오지 못했습니다: ${err.message}` });
+    return;
+  }
+  const emotions = (out && out.emotions) || [];
+  if (out && Array.isArray(out.langs) && out.langs.length) PROMPT_LANGS = out.langs.map(String);
+  if (emotions.length) {
+    refKeys = emotions.map((e) => e.key);
+    refDefaults = {};
+    for (const e of emotions) refDefaults[e.key] = e;
+  }
+  // 키 순서/언어 목록이 바뀌었을 수 있으므로 다시 그리되, 사용자 지정 행은 값 보존
+  const keep = collectRefOverrides();
+  renderRefRows();
+  applyRefOverrides(keep);
+}
+
+function refRow(key) {
+  return document.querySelector(`.tf-ref-row[data-key="${key}"]`);
+}
+
+function setRefRow(key, item, custom) {
+  const row = refRow(key);
+  if (!row) return;
+  const path = item.path ? String(item.path) : "";
+  const pathEl = document.getElementById(`tf-ref-path-${key}`);
+  pathEl.dataset.fullPath = path;
+  pathEl.value = path ? basename(path) : "";
+  pathEl.title = path;
+  document.getElementById(`tf-ref-text-${key}`).value = item.text ? String(item.text) : "";
+  setSelect(`tf-ref-lang-${key}`, item.lang || "ko");
+  row.dataset.custom = custom ? "1" : "";
+  pathEl.classList.toggle("muted", !custom);
+  document.getElementById(`tf-ref-text-${key}`).classList.toggle("muted", !custom);
+  document.getElementById(`tf-ref-badge-${key}`).textContent = custom ? "사용자" : "기본";
+  document.getElementById(`tf-ref-reset-${key}`).disabled = !custom;
+  document.getElementById(`tf-ref-warn-${key}`).textContent = "";
+}
+
+function markRefCustom(key) {
+  const row = refRow(key);
+  if (!row || row.dataset.custom === "1") return;
+  row.dataset.custom = "1";
+  document.getElementById(`tf-ref-path-${key}`).classList.remove("muted");
+  document.getElementById(`tf-ref-text-${key}`).classList.remove("muted");
+  document.getElementById(`tf-ref-badge-${key}`).textContent = "사용자";
+  document.getElementById(`tf-ref-reset-${key}`).disabled = false;
+}
+
+function resetRefRow(key) {
+  setRefRow(key, refDefaults[key] || {}, false);
+}
+
+async function onRefBrowse(key) {
+  const cur = document.getElementById(`tf-ref-path-${key}`).dataset.fullPath || "";
+  const picked = await pickFile({ exts: [".wav"], start: cur ? dirOf(cur) : "" });
+  if (!picked) return;
+  const pathEl = document.getElementById(`tf-ref-path-${key}`);
+  pathEl.dataset.fullPath = picked;
+  pathEl.value = basename(picked);
+  pathEl.title = picked;
+  markRefCustom(key);
+}
+
+// 사용자 지정 행만 모은다 — 없으면 {} (= 서버의 덮어쓰기 전부 삭제)
+function collectRefOverrides() {
+  const out = {};
+  for (const key of refKeys) {
+    const row = refRow(key);
+    if (!row || row.dataset.custom !== "1") continue;
+    out[key] = {
+      path: document.getElementById(`tf-ref-path-${key}`).dataset.fullPath || "",
+      text: document.getElementById(`tf-ref-text-${key}`).value,
+      lang: document.getElementById(`tf-ref-lang-${key}`).value,
+    };
+  }
+  return out;
+}
+
+function applyRefOverrides(overrides) {
+  const dict = (overrides && typeof overrides === "object") ? overrides : {};
+  for (const key of refKeys) {
+    const item = dict[key];
+    if (item && typeof item === "object") setRefRow(key, item, true);
+    else setRefRow(key, refDefaults[key] || {}, false);
+  }
+}
+
+// 저장 응답의 경고를 "참조 음성[감정키]: ..." 형식에서 감정키로 찾아 행 옆에 표시한다
+function showRefWarnings(warnings) {
+  for (const key of refKeys) {
+    const el = document.getElementById(`tf-ref-warn-${key}`);
+    if (el) el.textContent = "";
+  }
+  for (const w of warnings || []) {
+    const m = /참조 음성\[([a-z]+)\]:\s*(.*)$/.exec(String(w));
+    if (!m) continue;
+    const el = document.getElementById(`tf-ref-warn-${m[1]}`);
+    if (el) el.textContent = el.textContent ? `${el.textContent} · ${m[2]}` : m[2];
+  }
 }
 
 // ── 보조 GPU 슬롯 ────────────────────────────────────────────────────────────
@@ -303,6 +473,7 @@ export function applyConfig(data) {
   if (has("TTS_GPU_INDEX")) applyAuxGpu(AUX_TTS, parseInt(data.TTS_GPU_INDEX, 10));
   if (has("FILTER_USE_GPU")) setRadio("tf-filter-use", truthy(data.FILTER_USE_GPU));
   if (has("FILTER_GPU_INDEX")) applyAuxGpu(AUX_FILTER, parseInt(data.FILTER_GPU_INDEX, 10));
+  if (has("TTS_REF_AUDIO_OVERRIDES")) applyRefOverrides(data.TTS_REF_AUDIO_OVERRIDES);
 
   // 로드 값이 .ui 기본 체크와 같으면 change 이벤트가 오지 않아 종속 그룹이 어긋난다
   // — 원본이 _sync_tts_ui를 항상 부르는 것과 같은 이유로 여기서 명시 동기화한다.
@@ -318,7 +489,13 @@ export function collectConfig() {
     TTS_GPU_INDEX: collectAuxGpu(AUX_TTS),
     FILTER_USE_GPU: getRadio("tf-filter-use"),
     FILTER_GPU_INDEX: collectAuxGpu(AUX_FILTER),
+    TTS_REF_AUDIO_OVERRIDES: collectRefOverrides(),
   };
+}
+
+// 저장 응답 훅 (main.js) — 참조 음성 경고를 행 옆에 표시한다
+export function onSaved(result) {
+  showRefWarnings((result && result.warnings) || []);
 }
 
 // ── 잡동사니 ─────────────────────────────────────────────────────────────────
