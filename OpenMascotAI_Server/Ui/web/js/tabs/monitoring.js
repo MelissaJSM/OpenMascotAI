@@ -1,0 +1,185 @@
+import { api } from "../api.js";
+import { on } from "../ws.js";
+import { usagePercent, usageText } from "../gpu_util.js";
+
+// 상태 문자열 → CSS 클래스 (Ui/server_status_view.py color_map과 1:1)
+const ST_CLASS = {
+  "stopped": "st-stopped", "running(process)": "st-running-process",
+  "running(booting)": "st-running-booting", "running(ready)": "st-running-ready",
+  "running(idle)": "st-running-idle", "restarting": "st-restarting",
+  "오류 발생": "st-error", "running": "st-running-ready", "booting": "st-running-booting",
+  "error": "st-error", "disabled": "st-disabled",
+};
+// overall → 버튼 사양 (ServerStatusView.update_controls mapping 그대로)
+const BTN_MAP = {
+  "stopped":            { label: "시작",      startEnabled: true,  restartEnabled: false },
+  "running(process)":   { label: "중지",      startEnabled: true,  restartEnabled: true },
+  "running(booting)":   { label: "중지",      startEnabled: true,  restartEnabled: false },
+  "running(ready)":     { label: "중지",      startEnabled: true,  restartEnabled: true },
+  "restarting":         { label: "재시작중…", startEnabled: false, restartEnabled: false },
+  "오류 발생":          { label: "시작",      startEnabled: true,  restartEnabled: false },
+};
+
+let running = false;
+const MAX_LOG_LINES = 2000;
+
+export function init(state) {
+  const el = document.getElementById("tab-monitoring");
+  el.innerHTML = `
+    <div class="card row">
+      <button id="mon-startstop">시작</button>
+      <button id="mon-restart" disabled>재시작</button>
+      <span>수신 <b id="st-in" class="st-stopped">■</b></span>
+      <span>발신 <b id="st-out" class="st-stopped">■</b></span>
+      <span>LLM <b id="st-llm" class="st-stopped">■</b></span>
+      <span>TTS <b id="st-tts" class="st-stopped">■</b></span>
+      <span>오디오 <b id="st-audio" class="st-stopped">■</b></span>
+    </div>
+    <div class="card">
+      <div class="row card-head"><h3>System 로그</h3><button id="mon-sys-clear">삭제</button></div>
+      <div id="log-system" class="log-pane"></div>
+    </div>
+    <div class="card">
+      <div class="row card-head"><h3>LLM 로그</h3><button id="mon-llm-clear">삭제</button></div>
+      <div id="log-llm" class="log-pane"></div>
+    </div>
+    <div class="card">
+      <h3>GPU 사용량</h3>
+      <div id="mon-gpu-body"></div>
+    </div>`;
+
+  document.getElementById("mon-startstop").addEventListener("click", () =>
+    callServerApi(running ? "/api/server/stop" : "/api/server/start",
+                  running ? "서버 중지" : "서버 시작"));
+  document.getElementById("mon-restart").addEventListener("click", () =>
+    callServerApi("/api/server/restart", "서버 재시작"));
+  document.getElementById("mon-sys-clear").addEventListener("click", () => clearPane("log-system"));
+  document.getElementById("mon-llm-clear").addEventListener("click", () => clearPane("log-llm"));
+
+  on("status", applyStatus);
+  on("log", appendLog);
+  on("gpu", onGpuTick);
+  // 재연결 시 서버가 로그 재생 버퍼를 통째로 다시 보낸다 — 먼저 비워야 같은 줄이
+  // 중복 누적되지 않는다. 재생 버퍼가 최근 로그를 곧바로 다시 채우므로 손실은 없다.
+  on("reconnect", clearLogPanes);
+  applyStatus(state.status);
+  onGpuTick(state.gpu);              // 첫 ws 틱(1초)까지 빈 카드로 두지 않는다
+}
+
+function clearPane(id) {
+  const pane = document.getElementById(id);
+  if (pane) pane.innerHTML = "";
+}
+
+function clearLogPanes() {
+  clearPane("log-system");
+  clearPane("log-llm");
+}
+
+// 서버 제어 REST 호출 — 실패를 콘솔에만 남기지 않고 System 로그창에 붉은 줄로 보고한다
+// (진단 도구가 이미 켜져 있으니 관리 서버 자체의 요청 실패도 같은 창에서 보여야 한다).
+async function callServerApi(path, label) {
+  try {
+    await api.post(path);
+  } catch (err) {
+    appendLog({ channel: "system", css: "log-error", message: `[${label} 실패] ${err.message}` });
+  }
+}
+
+function applyStatus(s) {
+  running = s.running;
+  const spec = BTN_MAP[s.overall] || BTN_MAP["stopped"];
+  const btn = document.getElementById("mon-startstop");
+  btn.textContent = spec.label;
+  btn.disabled = !spec.startEnabled;
+  document.getElementById("mon-restart").disabled = !spec.restartEnabled;
+  for (const [key, id] of [["in","st-in"],["out","st-out"],["llm","st-llm"],
+                           ["tts","st-tts"],["audio","st-audio"]]) {
+    const b = document.getElementById(id);
+    // error_hint면 정지 전이라도 붉게 (mark_error_hint 재현)
+    const cls = (s.error_hint && (key === "in" || key === "out"))
+      ? "st-error" : (ST_CLASS[s[key]] || "st-stopped");
+    b.className = cls;
+  }
+}
+
+// ── GPU 사용량 카드 ──────────────────────────────────────────────────────────
+// LLM/TTS 탭의 슬롯은 '선택'이 목적이라 5칸 고정이지만, 여기는 순수 표시라
+// 실제로 있는 GPU만 한 줄씩 그린다. 표기 규칙(usageText)은 세 탭이 공유한다.
+let gpuSig = "";     // 지금 그려진 GPU 구성의 서명 — 바뀔 때만 행을 다시 만든다
+
+// ws "gpu" 이벤트(1초 주기) + init의 state.gpu
+function onGpuTick(payload) {
+  const body = document.getElementById("mon-gpu-body");
+  if (!body) return;
+  const list = (payload && payload.list) || [];
+  const error = (payload && payload.error) || "";
+
+  // 1초마다 DOM을 통째로 새로 만들면 progress가 매 틱 깜빡인다 — 구성이 바뀐
+  // 틱에서만 행을 다시 짓고, 평소에는 막대 값과 문구만 갱신한다.
+  const sig = list.length
+    ? list.map((g) => `${g.gpu_id}:${g.gpu_name}:${g.gpu_total}`).join("|")
+    : `none:${error}`;
+  if (sig !== gpuSig) {
+    gpuSig = sig;
+    buildGpuRows(body, list, error);
+  }
+
+  list.forEach((info, i) => {
+    const bar = document.getElementById(`mon-gpu-bar-${i}`);
+    const pct = document.getElementById(`mon-gpu-pct-${i}`);
+    if (!bar || !pct) return;
+    const value = usagePercent(info);
+    bar.value = value === null ? 0 : value;    // 사용량 미지원이면 빈 막대
+    pct.textContent = usageText(info);
+  });
+}
+
+// GPU 이름/오류 문구는 드라이버가 주는 값이라 textContent로만 넣는다(HTML 주입 차단).
+function buildGpuRows(body, list, error) {
+  body.replaceChildren();
+  if (!list.length) {
+    // GPU가 없는 것과 Vulkan 조회가 실패한 것을 사유로 구분해 보여준다
+    const msg = document.createElement("div");
+    msg.className = "muted";
+    msg.textContent = error ? `GPU 감지 실패 — ${error}` : "GPU 감지 실패";
+    body.appendChild(msg);
+    return;
+  }
+  list.forEach((info, i) => {
+    const row = document.createElement("div");
+    row.className = "gpu-usage";
+
+    const head = document.createElement("div");
+    head.className = "row";
+    const name = document.createElement("span");
+    name.className = "grow";
+    name.textContent = `${info.gpu_name} (${info.gpu_total}MB)`;
+    const pct = document.createElement("span");
+    pct.className = "muted";
+    pct.id = `mon-gpu-pct-${i}`;
+    head.append(name, pct);
+
+    const bar = document.createElement("progress");
+    bar.id = `mon-gpu-bar-${i}`;
+    bar.max = 100;
+    bar.value = 0;
+
+    row.append(head, bar);
+    body.appendChild(row);
+  });
+}
+
+// 다른 탭도 사용자 안내를 같은 System 로그창에 남길 수 있도록 내보낸다
+// (기존 PyQt판에서 각 컨트롤러가 같은 logger로 남기던 문구들).
+export function appendLog(p) {
+  const pane = document.getElementById(p.channel === "llm" ? "log-llm" : "log-system");
+  if (!pane) return;
+  const atBottom = pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 8;
+  const div = document.createElement("div");
+  div.className = p.css;
+  div.textContent = p.message;
+  pane.appendChild(div);
+  while (pane.childNodes.length > MAX_LOG_LINES) pane.removeChild(pane.firstChild);
+  if (atBottom) pane.scrollTop = pane.scrollHeight;   // 기존 QTextBrowser 자동 스크롤 재현
+}

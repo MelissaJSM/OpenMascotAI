@@ -1,0 +1,45 @@
+using UnityEngine;
+
+namespace ProjectLucia.GUI
+{
+    /// <summary>다크 커스텀 창 크롬의 **동작부**: ✕ 닫기 배선.
+    /// 구조(ChromeShadow/ChromeBg/ChromeTitleBar/Title/Close)는 5차 T6에서 씬에 베이크됐고
+    /// 생성 코드 Build()는 T9에서 제거됐다 — 이제 이 컴포넌트는 직렬화된 CloseButton에
+    /// 리스너를 걸 뿐이다. Title은 씬에 저장된 직렬화 값이라 유지(감사가 참조).
+    /// ✕ 닫기는 WindowAnimator.Hide 완료 후 CloseAction 실행 — 크롬이 이미 SetActive(false)를
+    /// 끝낸 뒤라, CloseAction의 기존 닫기 메서드가 SetActive(false)를 또 불러도 무해(이미 비활성).</summary>
+    public class WindowChrome : MonoBehaviour
+    {
+        public string Title = "";
+        /// <summary>크롬 ✕ 버튼 — 베이크 시 할당. Awake에서 리스너 바인딩.</summary>
+        public UnityEngine.UI.Button CloseButton;
+        /// <summary>✕ 클릭 시 실행 — 설치기가 기존 닫기 경로로 배선. null이면 애니메이터 Hide→SetActive(false).</summary>
+        public System.Action CloseAction;
+
+        // 리스너 이중 등록 가드 — 비활성 패널은 첫 활성화까지 Awake가 지연되므로 Awake가
+        // 여러 경로와 겹치지 않게 한 번만 등록한다.
+        // 비직렬화 인스턴스 필드 — 도메인 리로드 후 항상 false로 시작.
+        bool _closeBound;
+
+        void Awake()
+        {
+            if (CloseButton != null && !_closeBound)
+            {
+                CloseButton.onClick.AddListener(OnCloseClicked);
+                _closeBound = true;
+            }
+        }
+
+        void OnCloseClicked()
+        {
+            var anim = GetComponent<WindowAnimator>();
+            if (anim != null)
+                anim.Hide(() => CloseAction?.Invoke());
+            else
+            {
+                gameObject.SetActive(false);
+                CloseAction?.Invoke();
+            }
+        }
+    }
+}

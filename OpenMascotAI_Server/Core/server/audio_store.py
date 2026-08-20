@@ -1,0 +1,95 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# Core/server/audio_store.py
+# TTS 음성 파일 저장/정리와 정적 파일 서버. 경로는 cwd와 무관하게 프로젝트
+# 루트(Core/의 상위) 기준 절대경로로 고정한다.
+# ──────────────────────────────────────────────────────────────────────────────
+import asyncio
+import http.server
+import logging
+import os
+import socketserver
+import time
+import uuid
+
+import Core.server_config as server_config
+
+logger = logging.getLogger("server.audio")
+
+_PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+
+AUDIO_SAVE_PATH = os.environ.get("AUDIO_SAVE_PATH") or os.path.join(_PROJECT_ROOT, "audio_files")
+os.makedirs(AUDIO_SAVE_PATH, exist_ok=True)
+
+TEMP_IMAGE_PATH = os.path.join(os.path.dirname(AUDIO_SAVE_PATH), "temp_images")
+os.makedirs(TEMP_IMAGE_PATH, exist_ok=True)
+
+# TTS 음성 파일 정리 주기/보존 시간 (초)
+# 클라이언트는 URL을 받아 HTTP GET으로 내려받으므로, 다운로드·다시 듣기 여유를 두고 삭제한다.
+AUDIO_TTL_SECONDS = 30 * 60
+AUDIO_CLEANUP_INTERVAL = 10 * 60
+
+FILE_SERVER_HOST = server_config.PORTS.AUDIO_SERVER_HOST
+FILE_SERVER_PORT = server_config.PORTS.AUDIO_SERVER_PORT
+
+
+def cleanup_audio_files(max_age_seconds: float):
+    """AUDIO_SAVE_PATH에서 생성 후 max_age_seconds가 지난 .wav 파일을 삭제합니다.
+
+    max_age_seconds=0이면 전체 삭제(서버 시작 시 잔여 파일 정리용)입니다.
+    """
+    now = time.time()
+    try:
+        names = os.listdir(AUDIO_SAVE_PATH)
+    except OSError:
+        return
+    for name in names:
+        if not name.endswith(".wav"):
+            continue
+        path = os.path.join(AUDIO_SAVE_PATH, name)
+        try:
+            if now - os.path.getmtime(path) >= max_age_seconds:
+                os.remove(path)
+        except OSError:
+            # 전송 중이거나 이미 삭제된 파일은 다음 주기에 재시도
+            pass
+
+
+async def audio_cleanup_loop():
+    while True:
+        await asyncio.sleep(AUDIO_CLEANUP_INTERVAL)
+        cleanup_audio_files(AUDIO_TTL_SECONDS)
+
+
+class AudioFileHandler(http.server.SimpleHTTPRequestHandler):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=AUDIO_SAVE_PATH, **kwargs)
+
+    def log_message(self, format, *args): pass
+
+    def do_GET(self):
+        if self.path.startswith("/audio/"): self.path = self.path.replace("/audio/", "/", 1)
+        return super().do_GET()
+
+
+def start_file_server():
+    retries = 5
+    for i in range(retries):
+        try:
+            socketserver.TCPServer.allow_reuse_address = True
+            server = socketserver.TCPServer((FILE_SERVER_HOST, FILE_SERVER_PORT), AudioFileHandler)
+            logger.info(f"📂 File Server started on {FILE_SERVER_HOST}:{FILE_SERVER_PORT}")
+            server.serve_forever()
+            break
+        except Exception:
+            time.sleep(1)
+
+
+def store_wav(wav_bytes: bytes, request_host: str | None) -> tuple[str, str]:
+    """wav 바이트를 저장하고 (파일명, 다운로드 URL)을 돌려준다."""
+    fname = f"{uuid.uuid4()}.wav"
+    with open(os.path.join(AUDIO_SAVE_PATH, fname), "wb") as f:
+        f.write(wav_bytes)
+    host = request_host or "localhost"
+    if host == "0.0.0.0":
+        host = "localhost"
+    return fname, f"http://{host}:{FILE_SERVER_PORT}/{fname}"

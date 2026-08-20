@@ -1,0 +1,209 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# Core/manager/supervisor_health.py
+# SupervisorHealthMixin — 헬스 폴링/프로브 메서드군 (Ui/server_control 줄 670~789 이식).
+# Core/manager/supervisor.py의 Supervisor에 믹스인된다 — 단독 사용 불가.
+# 전제 속성(전부 Supervisor.__init__에서 초기화): self.procs / self.host /
+#   self.port / self._poll_task / self._generation / self._overall / self._service
+# 전제 메서드(Supervisor 코어 제공): snapshot / _publish / _set_overall /
+#   _set_overall_quiet / _set_service_quiet
+# ──────────────────────────────────────────────────────────────────────────────
+import asyncio
+import logging
+
+import Core.server_config as server_config
+from Core.process_utils import probe_host
+
+logger = logging.getLogger("system.server_control.health")
+
+
+class SupervisorHealthMixin:
+    """Supervisor의 헬스 폴링/프로브 부분 (본문은 분리 당시 그대로 유지한다)."""
+
+    def _poll_health_ready(self, interval: float = 1.0):
+        """상태 폴링 태스크를 (재)기동한다 — 원본 QTimer.start에 해당."""
+        if self._poll_task:
+            self._poll_task.cancel()
+        # 생성 시점의 세대를 캡처한다. 원본 QTimer는 stop()에서 동기적으로 멎어
+        # 이 문제가 없었지만, asyncio 태스크의 취소는 비동기라 취소가 실제로
+        # 전달되기 전까지 구세대 폴러가 계속 돌 수 있다. 그 사이 새 세션이 뜨면
+        # 구세대가 새 세션 상태(또는 보존해야 할 오류 상태)를 덮어쓰므로,
+        # _watch/_on_finished와 같은 방식으로 세대가 어긋나면 아무것도 쓰지 않는다.
+        self._poll_task = asyncio.create_task(self._poll_loop(interval, self._generation))
+
+    def _gen_ok(self, generation: int) -> bool:
+        """이 폴러가 아직 현재 세션의 것인지 — 상태를 쓰기 직전마다 확인한다."""
+        return generation == self._generation
+
+    async def _poll_loop(self, interval: float, generation: int):
+        """폴 태스크 본체. 예외로 조용히 죽으면 상태 표시가 그 자리에 얼어붙은 채
+        아무도 모르므로, 취소가 아닌 예외는 반드시 로그로 남긴다."""
+        try:
+            await self._poll_forever(interval, generation)
+        except asyncio.CancelledError:
+            raise                                   # 정상적인 정지 경로 — 삼키지 않는다
+        except Exception:
+            logger.exception("상태 폴링이 예외로 중단되었습니다")
+
+    async def _poll_forever(self, interval: float, generation: int):
+        import httpx
+
+        main_host = probe_host(self.host)
+        url_health = f"http://{main_host}:{self.port}/health"
+        url_hb = f"http://{main_host}:{self.port}/hb/state"
+        url_llm = (f"http://{probe_host(server_config.PORTS.LLAMA_HOST)}:"
+                   f"{server_config.PORTS.LLAMA_PORT}/health")
+        url_asr = (f"http://{probe_host(server_config.PORTS.ASR_HOST)}:"
+                   f"{server_config.PORTS.ASR_PORT}/health")
+        async with httpx.AsyncClient(timeout=1.0) as client:
+            while self._gen_ok(generation):
+                if not self.procs["main"].alive:
+                    self._on_poll_main_gone()
+                    return
+                before = self.snapshot()
+                # 프로브 하나가 터져도 나머지 결과와 다음 틱은 살린다.
+                results = await asyncio.gather(
+                    self._probe_main(client, url_health, generation),
+                    self._probe_hb(client, url_hb, generation),
+                    self._probe_llm(client, url_llm, generation),
+                    self._probe_asr(client, url_asr, generation),
+                    self._probe_tts(generation),
+                    self._probe_audio(generation),
+                    return_exceptions=True,
+                )
+                for r in results:
+                    if isinstance(r, BaseException):
+                        logger.debug(f"상태 프로브 실패: {r!r}")
+                if not self._gen_ok(generation):
+                    return
+                # 틱 배치 발행 — 프로브들은 quiet로 썼으므로 여기서 한 번만 낸다.
+                if self.snapshot() != before:
+                    self._publish()
+                await asyncio.sleep(interval)
+
+    def _on_poll_main_gone(self):
+        """폴링 중 main이 조용히 사라진 경우 (원본 _poll_tick의 NotRunning 분기).
+
+        오류 teardown 뒤에는 폴 태스크가 이미 취소돼 있어 정상적으로는 여기 오지
+        않지만, 취소 전달과 _on_finished(비정상 종료)가 경합하면 여기서 "오류
+        발생"을 "stopped"로 덮을 수 있다 — 오류 표시는 보존한다 (I1 계약).
+        """
+        if self._overall == "오류 발생":
+            return
+        for k in ("in", "out", "audio"):
+            self._service[k] = "stopped"
+        self._set_overall("stopped")
+
+    async def _probe_main(self, client, url, generation: int):
+        try:
+            r = await client.get(url)
+            ok = (r.status_code == 200)
+        except Exception:
+            ok = False
+        # 응답을 기다리는 사이 세션이 바뀌었거나 main이 죽었으면 쓰지 않는다
+        # (원본 _on_health_done의 NotRunning 가드에 해당 — stopped 전환 자체는
+        # 다음 루프 선두의 _on_poll_main_gone이 오류 보존까지 따져 처리한다).
+        if not self._gen_ok(generation) or not self.procs["main"].alive:
+            return
+        self._apply_main_health(ok)
+
+    def _apply_main_health(self, ok: bool):
+        """원본 _on_health_done(줄 740~756)의 상태 규칙 (발행은 틱 끝에서 일괄)."""
+        if ok:
+            self._set_service_quiet("in", "running(ready)")
+            if self._overall in ("running(process)", "running(booting)", "restarting"):
+                self._set_overall_quiet("running(process)")
+        else:
+            self._set_service_quiet("in", "running(booting)")
+            if self._overall != "restarting":
+                self._set_overall_quiet("running(booting)")
+
+    async def _probe_hb(self, client, url, generation: int):
+        # reachable: /hb/state 응답을 정상적으로 받음(서버 자체는 살아있음)
+        # active: 그 중에서도 접속 중인 출력 클라이언트가 1개 이상 있음
+        reachable = active = False
+        try:
+            r = await client.get(url)
+            if r.status_code == 200:
+                reachable = True
+                active = int(r.json().get("active_count", 0)) >= 1
+        except Exception:
+            reachable = active = False
+        if not self._gen_ok(generation) or not self.procs["main"].alive:
+            return
+        self._apply_hb(reachable, active)
+
+    def _apply_hb(self, reachable: bool, active: bool):
+        """원본 _on_hb_done(줄 774~789)의 상태 규칙.
+
+        서버는 응답하지만 접속된 클라이언트가 없는 경우(idle)를, 아직 응답조차
+        없는 진짜 부팅 중 상태와 구분한다. (발행은 틱 끝에서 일괄)"""
+        if active:
+            s = "running(ready)"
+        elif reachable:
+            s = "running(idle)"
+        else:
+            s = "running(booting)"
+        self._set_service_quiet("out", s)
+        if reachable and self._overall == "running(booting)":
+            self._set_overall_quiet("running(process)")
+
+    async def _probe_llm(self, client, url, generation: int):
+        await self._probe_llama_server("llm", client, url, generation)
+
+    async def _probe_asr(self, client, url, generation: int):
+        """ASR도 llama-server라 준비 판정 기준이 LLM과 같다. 비활성화(disabled)면
+        프로세스가 없으므로 아무것도 건드리지 않는다."""
+        await self._probe_llama_server("asr", client, url, generation)
+
+    async def _probe_llama_server(self, name: str, client, url, generation: int):
+        """llama-server형 서비스(llm/asr) 공용 프로브 — 모델 로딩 중에도 포트를 열기
+        때문에 소켓 연결만으로는 준비 여부를 알 수 없다. /health가 200이면 running,
+        그 외(503=로딩 중)는 booting. 프로세스가 살아 있을 때만 갱신한다."""
+        if not self.procs[name].alive:
+            return
+        try:
+            r = await client.get(url)
+            ok = (r.status_code == 200)
+        except Exception:
+            ok = False
+        if not self._gen_ok(generation) or not self.procs[name].alive:
+            return
+        self._apply_llama_health(name, ok)
+
+    def _apply_llama_health(self, name: str, ok: bool):
+        self._set_service_quiet(name, "running" if ok else "booting")
+
+    async def _probe_tts(self, generation: int):
+        """원본 _check_sub_server_status — 프로세스가 살아 있을 때만 갱신한다
+        (꺼짐/오류 표시를 booting으로 되돌리지 않기 위함)."""
+        if not self.procs["tts"].alive:
+            return
+        ok = await self._can_connect(probe_host(server_config.PORTS.TTS_HOST),
+                                     server_config.PORTS.TTS_PORT)
+        if not self._gen_ok(generation) or not self.procs["tts"].alive:
+            return
+        self._set_service_quiet("tts", "running" if ok else "booting")
+
+    async def _probe_audio(self, generation: int):
+        """오디오 서버는 메인 프로세스 안에서 돈다 — main이 살아 있을 때만 본다."""
+        if not self.procs["main"].alive:
+            return      # stopped 전환은 _on_poll_main_gone이 일괄 처리한다
+        ok = await self._can_connect(probe_host(server_config.PORTS.AUDIO_SERVER_HOST),
+                                     server_config.PORTS.AUDIO_SERVER_PORT)
+        if not self._gen_ok(generation) or not self.procs["main"].alive:
+            return
+        self._set_service_quiet("audio", "running" if ok else "booting")
+
+    async def _can_connect(self, host: str, port: int) -> bool:
+        try:
+            _, w = await asyncio.wait_for(asyncio.open_connection(host, port), timeout=0.2)
+            w.close()
+            # 원본의 동기 socket close와 정합 — 반환 시점에 소켓이 실제로 닫혀 있어야
+            # 매 틱 열리는 프로브 연결이 반쯤 닫힌 채 쌓이지 않는다.
+            try:
+                await w.wait_closed()
+            except (OSError, ConnectionError):
+                pass
+            return True
+        except (OSError, asyncio.TimeoutError):
+            return False

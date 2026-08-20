@@ -1,0 +1,166 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# Core/manager/managed_process.py
+# 자식 프로세스 1개의 래퍼(ManagedProcess)와 서버 설정 로드(init_server_settings).
+# Core/manager/supervisor.py에서 분리 — 본문은 이동 당시 그대로 유지한다.
+# ──────────────────────────────────────────────────────────────────────────────
+import asyncio
+import logging
+
+import Core.server_config as server_config
+from Core.manager.output_pipeline import OutputPipeline
+from Core.process_utils import force_free_port, terminate_tree
+
+logger = logging.getLogger("system.server_control.process")
+logger_llm = logging.getLogger("llm.server_control.process")
+
+READ_CHUNK = 4096
+READER_DRAIN_TIMEOUT = 1.0   # 프로세스 종료 후 리더 태스크의 EOF를 기다리는 상한 (초)
+
+
+def init_server_settings() -> None:
+    """
+    DB에서 서버 설정을 로드하여 server_config를 갱신합니다.
+    서버 시작 시 호출됩니다.
+    """
+    from Core.sql import DatabaseManager  # 지연 임포트 (순환 참조 방지)
+    db = DatabaseManager()
+    try:
+        settings = db.fetch_server_settings()
+        # 장기기억(롤링 요약) 사용 여부 반영
+        server_config.LLM.MEMORY_SUMMARY_ENABLE = bool(int(settings.get("memory_summary_enable", 1)))
+
+        # print가 아니라 로거로 남긴다 — 관리 UI의 System 로그창은 로깅 핸들러를
+        # 통해서만 채워지므로, print는 사용자에게 보이지 않는다.
+        logger.info(
+            f"✅ 서버 설정 로드: memory_summary_enable={server_config.LLM.MEMORY_SUMMARY_ENABLE}"
+        )
+    except Exception as e:
+        logger.error(f"서버 설정 로드 실패: {e}")
+    finally:
+        db.close()
+
+
+class ManagedProcess:
+    """자식 프로세스 1개: spawn → 출력 리더 태스크 → wait/stop."""
+
+    def __init__(self, name: str, prefix: str):
+        self.name = name
+        self.pipeline = OutputPipeline(prefix=prefix, logger=logger, logger_llm=logger_llm)
+        self.proc: asyncio.subprocess.Process | None = None
+        self._reader: asyncio.Task | None = None
+        # 우리(또는 이전 드레인)가 끊어둔 리더 태스크. 그 태스크가 돌려주는
+        # CancelledError는 "호출자가 취소당한 것"이 아니므로 삼켜야 한다.
+        self._reader_cancelled_by_us: asyncio.Task | None = None
+
+    @property
+    def alive(self) -> bool:
+        return self.proc is not None and self.proc.returncode is None
+
+    async def spawn(self, program: str, args: list[str], cwd: str, env: dict | None):
+        # 이전 리더가 살아 있으면 새 프로세스의 stdout을 훔쳐가고 링버퍼도 섞인다 —
+        # 새 파이프를 만들기 전에 반드시 회수한다.
+        if self._reader is not None and not self._reader.done():
+            await self._drain_reader()
+        self.proc = await asyncio.create_subprocess_exec(
+            program, *args, cwd=cwd, env=env,
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+        # 스트림을 인자로 고정한다 — self.proc이 나중에 교체돼도 리더는 자기
+        # 세션의 파이프만 읽는다.
+        self._reader_cancelled_by_us = None
+        self._reader = asyncio.create_task(self._read_loop(self.proc.stdout))
+
+    async def _read_loop(self, stream: asyncio.StreamReader):
+        try:
+            while True:
+                chunk = await stream.read(READ_CHUNK)
+                if not chunk:
+                    break
+                self.pipeline.feed(chunk)
+        finally:
+            self.pipeline.flush()
+
+    async def _drain_reader(self, timeout: float = READER_DRAIN_TIMEOUT):
+        """리더 태스크를 반드시 끝내고 돌아온다 (stale flush 방지 계약).
+
+        살려두면 다음 start()의 pipeline.reset() 이후 뒤늦은 finally flush가
+        새 세션 링버퍼를 오염시킨다. EOF를 잠시 기다린 뒤 안 끝나면 취소한다
+        (손자 프로세스가 파이프를 물고 있으면 EOF가 오지 않는다).
+
+        드레인 도중 호출자가 취소되더라도 리더 정리는 끝까지 수행하고, 정리를
+        마친 뒤에 원래의 CancelledError를 다시 던져 취소를 전파한다.
+        """
+        task = self._reader
+        if task is None:
+            return
+        caller_cancel: BaseException | None = None
+        try:
+            if not task.done():
+                await asyncio.wait({task}, timeout=timeout)
+
+            if not task.done():
+                task.cancel()       # EOF가 오지 않는다 — 우리가 끊는다
+                self._reader_cancelled_by_us = task
+
+            try:
+                await task
+            except asyncio.CancelledError as exc:
+                # await 중 호출자가 취소되면 대기 대상인 task까지 함께 취소되므로
+                # task.cancelled()로는 발신자를 구분할 수 없다. 우리가(또는 취소된
+                # 이전 드레인이) 끊어둔 태스크인지로 판단한다 — 그래야 "이전 드레인이
+                # 끊어둔 리더를 회수하는 stop()"이 가짜 취소를 맞지 않는다.
+                if self._reader_cancelled_by_us is not task:
+                    caller_cancel = exc
+            except Exception:
+                logger.exception(f"{self.name} 출력 리더 종료 중 오류")
+        finally:
+            if task.done():
+                if self._reader is task:
+                    self._reader = None
+                if self._reader_cancelled_by_us is task:
+                    self._reader_cancelled_by_us = None
+            else:
+                # 정리를 못 끝냈다 — 리더를 끊어두고 참조는 남겨 다음 드레인이
+                # 회수하게 한다. 그 태스크의 취소는 우리가 낸 것으로 기록해 둔다.
+                task.cancel()
+                self._reader_cancelled_by_us = task
+        if caller_cancel is not None:
+            raise caller_cancel
+
+    async def wait(self) -> int:
+        rc = await self.proc.wait()
+        await self._drain_reader()      # EOF flush까지 완료 보장
+        return rc
+
+    async def stop(self, port: int, timeout: float = 2.0):
+        """트리 종료 → terminate → kill 순 (Ui/server_control._stop_process 줄 470~487).
+        어떤 경로로 끝나든 _reader를 정리한 뒤 반환한다 (stale flush 방지 계약)."""
+        if self.alive:
+            logger.info(f"{self.name} 서버 종료 중...")
+            pid = self.proc.pid
+            if pid and pid > 0:
+                await asyncio.to_thread(terminate_tree, pid)
+            try:
+                self.proc.terminate()
+            except ProcessLookupError:
+                pass
+            try:
+                await asyncio.wait_for(self.proc.wait(), timeout)
+            except asyncio.TimeoutError:
+                logger.warning(f"{self.name} 서버 강제 종료 시도")
+                try:
+                    self.proc.kill()
+                except ProcessLookupError:
+                    pass
+                try:
+                    # 원본 waitForFinished(1000)과 동일한 상한 — 여기서도 안 죽으면
+                    # 뒷정리는 아래 force_free_port에 맡기고 진행한다.
+                    await asyncio.wait_for(self.proc.wait(), 1.0)
+                except asyncio.TimeoutError:
+                    logger.warning(f"{self.name} 서버가 강제 종료에도 응답하지 않습니다")
+        # 타임아웃 kill 경로를 포함해 모든 경로에서 리더를 정리한다.
+        await self._drain_reader()
+
+        # 이미 비정상 종료(NotRunning)된 경우에도 좀비 자식/잔여 소켓이 포트를
+        # 점유하고 있을 수 있으므로 항상 정리를 시도한다. (port=0이면 생략)
+        if port:
+            await asyncio.to_thread(force_free_port, port, 2)

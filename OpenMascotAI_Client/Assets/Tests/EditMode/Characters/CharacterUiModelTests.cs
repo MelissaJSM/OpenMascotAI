@@ -1,0 +1,178 @@
+using System.Collections.Generic;
+using NUnit.Framework;
+using ProjectLucia.Characters.Ui;
+
+namespace ProjectLucia.Characters.Tests
+{
+    public class CharacterUiModelTests
+    {
+        static CharacterEntry E(string id, string name = null)
+            => new CharacterEntry { Id = id, Dir = id, Manifest = new CharacterManifest { displayName = name ?? id } };
+
+        [Test]
+        public void CharacterOptions_UseDisplayName_DisambiguateDuplicates_SelectCurrent()
+        {
+            var o = CharacterUiModel.BuildCharacterOptions(new[] { E("Lucia", "멜리사3"), E("A", "히요리"), E("A_2", "히요리") }, "A_2");
+            CollectionAssert.AreEqual(new[] { "[2D] 멜리사3", "[2D] 히요리 (A)", "[2D] 히요리 (A_2)" }, o.Labels);
+            CollectionAssert.AreEqual(new[] { "Lucia", "A", "A_2" }, o.Ids);
+            Assert.AreEqual(2, o.SelectedIndex);
+        }
+
+        [Test]
+        public void CharacterOptions_UnknownCurrent_SelectsFirst_EmptyList_HasPlaceholder()
+        {
+            Assert.AreEqual(0, CharacterUiModel.BuildCharacterOptions(new[] { E("Lucia") }, "nope").SelectedIndex);
+            var empty = CharacterUiModel.BuildCharacterOptions(new CharacterEntry[0], "Lucia");
+            CollectionAssert.AreEqual(new[] { CharacterUiModel.NoCharacterLabel }, empty.Labels);
+            Assert.AreEqual(0, empty.Ids.Count);
+            Assert.AreEqual(0, empty.SelectedIndex);
+        }
+
+        [Test]
+        public void CharacterOptions_PrefixKindBadge()
+        {
+            var e2 = new CharacterEntry { Id = "Lucia", Manifest = new CharacterManifest { displayName = "루시아" } };
+            var e3 = new CharacterEntry { Id = "Doll", Manifest = new CharacterManifest { displayName = "Doll" } };
+            e3.Manifest.Kind = CharacterKind.Vrm;
+            var o = CharacterUiModel.BuildCharacterOptions(new[] { e2, e3 }, "Doll");
+            Assert.AreEqual("[2D] 루시아", o.Labels[0]);
+            Assert.AreEqual("[3D] Doll", o.Labels[1]);
+            Assert.AreEqual(1, o.SelectedIndex);
+        }
+
+        [Test]
+        public void VrmExpressionOptions_PresetsFirst_CustomAfter_ProceduralExcluded()
+        {
+            var keys = new[] { "aa", "blink", "Wink", "sad", "happy", "lookUp", "neutral", "angry", "surprised", "relaxed", "Zzz" };
+            var o = CharacterUiModel.BuildVrmExpressionOptions(keys, "Wink");
+            Assert.AreEqual(CharacterUiModel.NoneLabel, o.Labels[0]); Assert.AreEqual("", o.Ids[0]);
+            CollectionAssert.AreEqual(new[] { "", "happy", "angry", "sad", "relaxed", "surprised", "neutral", "Wink", "Zzz" }, o.Ids);
+            Assert.AreEqual(7, o.SelectedIndex);
+            Assert.AreEqual("happy (기쁨)", o.Labels[1]);   // 프리셋은 한글 힌트
+            Assert.AreEqual("Wink", o.Labels[7]);
+        }
+
+        [Test]
+        public void BoneTokens_ParseValidatesAgainstGroups_AndJoins()
+        {
+            CollectionAssert.AreEqual(new[] { "Head", "LeftArm" }, CharacterUiModel.ParseBoneTokens("head, LeftArm, Nope, , leftarm"));   // 대소문자 정규화·중복 제거·미지 토큰 제외
+            Assert.AreEqual("Head, Body", CharacterUiModel.JoinPrefixes(new[] { "Head", "Body" }));
+            Assert.AreEqual(0, CharacterUiModel.ParseBoneTokens("").Length);
+        }
+
+        [Test]
+        public void TextureQuality_IndexRoundTrip()
+        {
+            Assert.AreEqual(4, CharacterUiModel.TextureQualityLabels.Length);
+            foreach (TextureQuality q in System.Enum.GetValues(typeof(TextureQuality)))
+                Assert.AreEqual(q, CharacterUiModel.TextureQualityFromIndex(CharacterUiModel.TextureQualityToIndex(q)));
+            Assert.AreEqual(TextureQuality.Original, CharacterUiModel.TextureQualityFromIndex(99));
+        }
+
+        [Test]
+        public void ExpressionOptions_NoneFirst_SortedOrdinal_SelectCurrent()
+        {
+            var files = new[] { "m.model3.json", "b.exp3.json", "a.exp3.json", "x.motion3.json" };
+            var o = CharacterUiModel.BuildExpressionOptions(files, "b.exp3.json");
+            CollectionAssert.AreEqual(new[] { CharacterUiModel.NoneLabel, "a.exp3.json", "b.exp3.json" }, o.Labels);
+            Assert.AreEqual(2, o.SelectedIndex);
+            Assert.AreEqual(0, CharacterUiModel.BuildExpressionOptions(files, "").SelectedIndex);
+            Assert.AreEqual("", CharacterUiModel.ExpressionFileFromIndex(o, 0));
+            Assert.AreEqual("a.exp3.json", CharacterUiModel.ExpressionFileFromIndex(o, 1));
+        }
+
+        [Test]
+        public void MotionFiles_FilterAndSort()
+        {
+            CollectionAssert.AreEqual(new[] { "a.motion3.json", "b.motion3.json" },
+                CharacterUiModel.MotionFiles(new[] { "b.motion3.json", "x.exp3.json", "a.motion3.json" }));
+        }
+
+        [Test]
+        public void VrmaFiles_FiltersByExtension()
+        {
+            // Filter는 확장자 대소문자 무시 → "b.VRMA"도 포함(Ordinal 정렬: 대문자 먼저).
+            CollectionAssert.AreEqual(new[] { "a.vrma", "b.VRMA" },
+                CharacterUiModel.VrmaFiles(new[] { "a.vrma", "b.VRMA", "c.motion3.json", "d.vrm" }));
+        }
+
+        [Test]
+        public void ToggleInList_AppendsAndRemoves_PreservingOrder()
+        {
+            var l = new[] { "a", "b" };
+            CollectionAssert.AreEqual(new[] { "a", "b", "c" }, CharacterUiModel.ToggleInList(l, "c", true));
+            CollectionAssert.AreEqual(new[] { "a", "b" }, CharacterUiModel.ToggleInList(l, "b", true));   // 중복 추가 없음
+            CollectionAssert.AreEqual(new[] { "b" }, CharacterUiModel.ToggleInList(l, "a", false));
+            CollectionAssert.AreEqual(new[] { "a", "b" }, CharacterUiModel.ToggleInList(l, "zzz", false));
+        }
+
+        [Test]
+        public void Prefixes_ParseAndJoin()
+        {
+            CollectionAssert.AreEqual(new[] { "ArtMesh1", "Hair" }, CharacterUiModel.ParsePrefixes(" ArtMesh1, Hair ,, "));
+            Assert.AreEqual("ArtMesh1, Hair", CharacterUiModel.JoinPrefixes(new[] { "ArtMesh1", "Hair" }));
+            Assert.AreEqual(0, CharacterUiModel.ParsePrefixes(null).Length);
+        }
+
+        [Test]
+        public void StatusText_LoadingWinsOverError()
+        {
+            Assert.AreEqual(CharacterUiModel.LoadingLabel, CharacterUiModel.StatusText(true, "err"));
+            Assert.AreEqual("err", CharacterUiModel.StatusText(false, "err"));
+            Assert.AreEqual("", CharacterUiModel.StatusText(false, null));
+        }
+
+        [Test]
+        public void DiagnosticsText_WarningsFirst_ThenLines()
+        {
+            var e = new CharacterEntry { Id = "A" }; e.Warnings.Add("W1");
+            var t = CharacterUiModel.BuildDiagnosticsText(e, new List<string> { "L1", "L2" });
+            StringAssert.StartsWith("⚠ W1", t);
+            StringAssert.Contains("L1\nL2", t);
+            Assert.AreEqual(CharacterUiModel.NoDiagnosticsLabel, CharacterUiModel.BuildDiagnosticsText(null, null));
+        }
+
+        /// <summary>3인자 오버로드: 경고 → 로드 진단 → 재빌드 구획(있을 때만) → 안내 푸터.</summary>
+        [Test]
+        public void DiagnosticsText_ThreeSection_WithRebuildAndFooter()
+        {
+            var e = new CharacterEntry { Id = "A" }; e.Warnings.Add("W1");
+            var t = CharacterUiModel.BuildDiagnosticsText(e, new[] { "L1" }, new[] { "R1" });
+            StringAssert.StartsWith("⚠ W1\nL1", t);
+            StringAssert.Contains(CharacterUiModel.RebuildHeader + "\nR1", t);
+            StringAssert.EndsWith(CharacterUiModel.DiagnosticsFooter, t);
+            var noRebuild = CharacterUiModel.BuildDiagnosticsText(e, new[] { "L1" }, new string[0]);
+            Assert.IsFalse(noRebuild.Contains(CharacterUiModel.RebuildHeader));
+            StringAssert.EndsWith(CharacterUiModel.DiagnosticsFooter, noRebuild);
+            // 아무것도 없으면 "(진단 없음)" + 푸터
+            var empty = CharacterUiModel.BuildDiagnosticsText(null, null, null);
+            StringAssert.StartsWith(CharacterUiModel.NoDiagnosticsLabel, empty);
+            StringAssert.EndsWith(CharacterUiModel.DiagnosticsFooter, empty);
+        }
+
+        [Test]
+        public void ViewSliders_RoundTrip_AndClamp()
+        {
+            Assert.AreEqual(1.1f, CharacterUiModel.LightFromSlider(0.5f), 1e-5f);
+            Assert.AreEqual(0.5f, CharacterUiModel.LightToSlider(1.1f), 1e-5f);
+            Assert.AreEqual(0f, CharacterUiModel.PitchFromSlider(0.5f), 1e-5f);
+            Assert.AreEqual(90f, CharacterUiModel.PitchFromSlider(1f), 1e-5f);
+            Assert.AreEqual(-180f, CharacterUiModel.YawFromSlider(0f), 1e-5f);
+            Assert.AreEqual(1f, CharacterUiModel.YawToSlider(999f), 1e-5f);    // 범위 밖 → 클램프
+            Assert.AreEqual(0.5f, CharacterUiModel.YawToSlider(0f), 1e-5f);
+            Assert.AreEqual(2f, CharacterUiModel.LightFromSlider(1.7f), 1e-5f);  // t 클램프
+        }
+
+        [Test]
+        public void ViewSliderRanges_MatchSettingsLimits()
+        {
+            // 회전 한계는 CharacterState가 단일 출처다. 예전엔 슬라이더 환산·드라이버 클램프·
+            // 설정 정화 세 곳에 리터럴이 흩어져 있어, 한 곳만 넓히면 드라이버가 조용히 다시 잘라
+            // 슬라이더만 움직이고 캐릭터는 옛 한계에서 멈췄다. 갈라지면 여기서 잡는다.
+            Assert.AreEqual(ProjectLucia.Settings.CharacterState.CameraPitchLimit,
+                CharacterUiModel.PitchRange, 1e-5f);
+            Assert.AreEqual(ProjectLucia.Settings.CharacterState.CameraYawLimit,
+                CharacterUiModel.YawRange, 1e-5f);
+        }
+    }
+}

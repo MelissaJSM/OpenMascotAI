@@ -1,0 +1,272 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace ProjectLucia.Settings
+{
+    // 설정의 유일한 원본. JsonUtility 직렬화 대상 — public 필드만, 딕셔너리 금지.
+    // 기본값은 구 SaveController.GetPlayerPref의 기본값과 1:1(동작 보존 기준).
+
+    [Serializable]
+    public class CharacterSettings
+    {
+        public bool touchMotion = true;        // 구 IsTouchMotion
+        public bool idleMotion = true;         // 구 IsIdleMotion
+        public bool idleMotionRandom = true;   // 구 IsIdleMotionRandom
+        public float idleRandomMax = 0f;       // 구 IdleMotionRandomMax (0~1)
+        public float idleRandomMin = 0f;       // 구 IdleMotionRandomMin (0~1)
+        public float idleFixed = 0f;           // 구 IdleMotionFixed (0~1)
+        public bool lookTarget = true;         // 구 IsMouseChaser
+        public bool thinkBalloon = true;       // 구 IsThinkBalloon
+        // ── v1 이관용(읽기 전용) ── v2부터 캐릭터별 상태(AppSettings.characters.states)가 원본.
+        // 필드는 JsonUtility가 구 파일을 읽어 UpgradeSchema로 옮기기 위해서만 남긴다. 런타임 코드는 쓰지 않는다.
+        [Obsolete(V1Only)] public float scaleFactor = 0f;         // 구 Live2DScaleFactor. 0 = 미설정 센티널
+        [Obsolete(V1Only)] public bool hasPosition = false;       // 구 Live2D_X/Y/Z 키 존재 여부
+        [Obsolete(V1Only)] public float posX, posY, posZ;
+
+        const string V1Only = "v1 이관 전용 — characters.states를 사용";
+    }
+
+    [Serializable]
+    public class CharacterState
+    {
+        public string id = "";
+        public float scaleFactor = 0f;      // 0 = 미설정 센티널(구 규약 유지), 무단위 배수
+        public bool hasPosition = false;
+        public float posX, posY, posZ;      // v3부터 미터(카메라 z=-2 세계). v2 이하는 구 세계(z=-2000) 단위 → UpgradeSchema가 ÷1000
+        // ── 3D(VRM) 캐릭터 전용 뷰 설정(스펙 2026-08-17 §3.2). 2D 캐릭터는 읽지 않는다 ──
+        // 회전 한계는 여기가 단일 출처다 — 슬라이더 환산(CharacterUiModel)·드라이버 클램프(VrmDriver)·
+        // 아래 로드 정화가 모두 이 값을 본다. 예전엔 세 곳에 리터럴이 흩어져 있어,
+        // 한 곳만 넓히면 드라이버가 조용히 다시 잘라 슬라이더만 움직이는 상태가 됐다.
+        public const float CameraPitchLimit = 90f;   // 상하 회전 ±도
+        public const float CameraYawLimit = 180f;    // 좌우 회전 ±도 (전체 회전 — 뒷모습까지)
+
+        public float lightIntensity = 1f;   // Directional Light 강도 0.2~2.0
+        public float cameraPitch = 0f;      // 시야각(루트 X축 기울기, 도) ±CameraPitchLimit
+        public float cameraYaw = 0f;      // 좌우 회전(도) ±CameraYawLimit — 3D 전용, 2D는 읽지 않음
+    }
+
+    [Serializable]
+    public class CharactersSettings
+    {
+        public const string DefaultId = "Lucia";
+        public string currentId = DefaultId;
+        public List<CharacterState> states = new List<CharacterState>();
+    }
+
+    [Serializable]
+    public class ChatSettings
+    {
+        public bool keyboardInput = true;      // 구 IsInputKeyboard
+        public float talkingFontSize = 0.3f;   // 구 talkingFontSize (0~1)
+        public int bubbleText = 2;             // 구 BubbleTextValue
+        public int iconFade = 1;               // 구 IconFade (2옵션: 0 항상, 1 근접)
+    }
+
+    [Serializable]
+    public class GraphicsSettings
+    {
+        public const int CustomPresetId = 6;   // 구 PresetListEnum.Custom
+        public int presetId = 3;               // 0~5 프리셋 에셋, 6 = Custom
+        public GraphicsConfig custom = new GraphicsConfig();
+        public float frameLimit = 0.3f;        // 0~1 → 30~300fps (VSync 없음일 때만)
+        public bool IsCustom => presetId == CustomPresetId;
+    }
+
+    [Serializable]
+    public class ServerSettings
+    {
+        public string ip = "";                 // 구 SetserverIP
+        public string port = "";               // 구 SetserverPort
+    }
+
+    [Serializable]
+    public class VoiceSettings
+    {
+        public string micDevice = "default";   // 구 MicDevice
+        public bool callNow = false;           // 구 IsCallNow
+        public string callName = "루시아 발렌타인"; // 구 CallName
+    }
+
+    [Serializable]
+    public class DesktopSettings
+    {
+        public float minSendInterval = 9f / 59f; // 구 MinSendInterval 기본 InverseLerp(1,60,10)
+        public string realTalkPixel = "Low";     // 구 RealTalkPixel
+        public bool captureVisible = true;       // 구 IsCaptureVisible
+    }
+
+    [Serializable]
+    public class ProfileSettings
+    {
+        public string userName = "";           // 구 UserName
+        public string birthDate = "2000-01-01";// 구 UserBirthDate
+        public int gender = 0;                 // 구 UserGender
+    }
+
+    [Serializable]
+    public class LockSettings
+    {
+        public bool lockingOn = false;         // 구 IsLockingOn
+        public bool bootingLocked = false;     // 구 IsBootingLocked
+        public string pwHash = "";             // 구 LockPasswordHash (Base64)
+        public string pwSalt = "";             // 구 LockPasswordSalt (Base64)
+    }
+
+    [Serializable]
+    public class WindowRect
+    {
+        public string id = "";                 // 구 DraggableWindow PrefsKeyPrefix (예: Win_Setting)
+        public bool hasPos; public float x, y;
+        public bool hasSize; public float w, h;
+    }
+
+    [Serializable]
+    public class MiscSettings
+    {
+        public bool debug = false;             // 구 IsDebug
+        public bool emotion = false;           // 구 IsEmotion
+        public int alertNotification = 0;      // 구 IsAlertNotification
+        public bool statusDockLeft = false;    // 구 StatusDockLeft
+    }
+
+    [Serializable]
+    public class AppSettings
+    {
+        public const int CurrentVersion = 3;
+        /// <summary>v2 이하 저장 위치(구 세계 z=-2000·루트 스케일 1000) → v3 미터 배율. Layout.CameraRig.LegacyPositionScale과 같은 값(0.001).</summary>
+        public const float V2PositionScale = 0.001f;
+        public int version = CurrentVersion;
+        public CharacterSettings character = new CharacterSettings();
+        public ChatSettings chat = new ChatSettings();
+        public GraphicsSettings graphics = new GraphicsSettings();
+        public ServerSettings server = new ServerSettings();
+        public VoiceSettings voice = new VoiceSettings();
+        public DesktopSettings desktop = new DesktopSettings();
+        public ProfileSettings profile = new ProfileSettings();
+        public LockSettings locking = new LockSettings();
+        public List<WindowRect> windows = new List<WindowRect>();
+        public MiscSettings misc = new MiscSettings();
+        public CharactersSettings characters = new CharactersSettings();
+
+        /// <summary>id로 창 레이아웃 항목을 찾는다 — 없으면 null (읽기 경로: 항목을 만들지 않는다).</summary>
+        public WindowRect FindWindow(string id)
+        {
+            for (int i = 0; i < windows.Count; i++)
+                if (windows[i].id == id) return windows[i];
+            return null;
+        }
+
+        /// <summary>id로 창 레이아웃 항목을 찾거나 만든다 (쓰기 경로).</summary>
+        public WindowRect Window(string id)
+        {
+            var found = FindWindow(id);
+            if (found != null) return found;
+            var w = new WindowRect { id = id };
+            windows.Add(w);
+            return w;
+        }
+
+        public CharacterState FindCharacterState(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return null;
+            for (int i = 0; i < characters.states.Count; i++)
+                if (characters.states[i].id == id) return characters.states[i];
+            return null;
+        }
+
+        /// <summary>id의 캐릭터별 상태를 찾거나 만든다(쓰기 경로).</summary>
+        public CharacterState CharacterState(string id)
+        {
+            // 빈 id로 익명 행을 만들지 않는다 — 기본 캐릭터 행으로 접는다(FindCharacterState는 null 반환).
+            if (string.IsNullOrEmpty(id)) id = CharactersSettings.DefaultId;
+            var found = FindCharacterState(id);
+            if (found != null) return found;
+            var st = new CharacterState { id = id };
+            characters.states.Add(st);
+            return st;
+        }
+
+        public CharacterState CurrentCharacterState() => CharacterState(characters.currentId);
+
+        /// <summary>캐릭터 삭제 시 상태 행 정리. 있었으면 true.</summary>
+        public bool RemoveCharacterState(string id)
+            => !string.IsNullOrEmpty(id)
+               && characters.states.RemoveAll(s => string.Equals(s.id, id, StringComparison.OrdinalIgnoreCase)) > 0;
+
+        /// <summary>구 스키마 승격(멱등). v1: character.scaleFactor/pos* → characters.states["Lucia"]. v2: 저장 위치 ×0.001(미터).</summary>
+        public void UpgradeSchema()
+        {
+            if (characters == null) characters = new CharactersSettings();
+            if (version < 2)
+            {
+#pragma warning disable 618   // v1 필드 읽기/비우기는 이 승격 경로의 존재 이유다
+                if (character.scaleFactor != 0f || character.hasPosition)
+                {
+                    var st = CharacterState(CharactersSettings.DefaultId);
+                    st.scaleFactor = character.scaleFactor;
+                    st.hasPosition = character.hasPosition;
+                    st.posX = character.posX; st.posY = character.posY; st.posZ = character.posZ;
+                }
+                character.scaleFactor = 0f; character.hasPosition = false;
+                character.posX = character.posY = character.posZ = 0f;
+#pragma warning restore 618
+                version = 2;
+            }
+            if (version < 3)
+            {
+                // 카메라 미터 단위 통일(스펙 2026-08-17 §2): 구 세계 위치 → ÷1000. hasPosition=false 행은 값이 무의미 — 손대지 않는다.
+                foreach (var st in characters.states)
+                {
+                    if (!st.hasPosition) continue;
+                    st.posX *= V2PositionScale; st.posY *= V2PositionScale; st.posZ *= V2PositionScale;
+                }
+                version = 3;
+            }
+        }
+
+        static float Clamp01OrDefault(float v, float def)
+            => float.IsNaN(v) ? def : Mathf.Clamp01(v);
+
+        /// <summary>로드 직후 범위 밖·손상값 정규화. 구식 저장값 흡수 규칙 포함.</summary>
+        public void Normalize()
+        {
+            character.idleRandomMax = Clamp01OrDefault(character.idleRandomMax, 0f);
+            character.idleRandomMin = Clamp01OrDefault(character.idleRandomMin, 0f);
+            character.idleFixed = Clamp01OrDefault(character.idleFixed, 0f);
+#pragma warning disable 618   // v1 필드는 UpgradeSchema가 읽기 전에 손상값을 걸러야 한다
+            if (float.IsNaN(character.scaleFactor)) character.scaleFactor = 0f;
+            if (float.IsNaN(character.posX) || float.IsNaN(character.posY) || float.IsNaN(character.posZ))
+                character.hasPosition = false;   // NaN 위치 → 미설정(중앙 복구 경로)
+#pragma warning restore 618
+            chat.talkingFontSize = Clamp01OrDefault(chat.talkingFontSize, 0.3f);
+            if (chat.bubbleText < 0) chat.bubbleText = 0;
+            if (chat.iconFade > 1) chat.iconFade = 1;   // 구 3옵션 값 2 → 1 흡수
+            if (chat.iconFade < 0) chat.iconFade = 0;
+            graphics.presetId = Mathf.Clamp(graphics.presetId, 0, GraphicsSettings.CustomPresetId);
+            graphics.frameLimit = Clamp01OrDefault(graphics.frameLimit, 0.3f);
+            graphics.custom.Normalize();
+            desktop.minSendInterval = Clamp01OrDefault(desktop.minSendInterval, 9f / 59f);
+            profile.gender = Mathf.Clamp(profile.gender, 0, 2);
+            misc.alertNotification = Mathf.Clamp(misc.alertNotification, 0, 2);
+            if (characters == null) characters = new CharactersSettings();
+            if (string.IsNullOrEmpty(characters.currentId)) characters.currentId = CharactersSettings.DefaultId;
+            foreach (var st in characters.states)
+            {
+                if (float.IsNaN(st.scaleFactor)) st.scaleFactor = 0f;
+                if (float.IsNaN(st.posX) || float.IsNaN(st.posY) || float.IsNaN(st.posZ)) st.hasPosition = false;
+                st.lightIntensity = float.IsNaN(st.lightIntensity) ? 1f : Mathf.Clamp(st.lightIntensity, 0.2f, 2f);
+                // AppSettings에는 CharacterState(string) 메서드가 있어 같은 이름의 타입을 가린다 —
+                // 네임스페이스까지 붙여야 상수로 해석된다(CS0119).
+                st.cameraPitch = float.IsNaN(st.cameraPitch) ? 0f
+                    : Mathf.Clamp(st.cameraPitch,
+                        -ProjectLucia.Settings.CharacterState.CameraPitchLimit,
+                        ProjectLucia.Settings.CharacterState.CameraPitchLimit);
+                st.cameraYaw = float.IsNaN(st.cameraYaw) ? 0f
+                    : Mathf.Clamp(st.cameraYaw,
+                        -ProjectLucia.Settings.CharacterState.CameraYawLimit,
+                        ProjectLucia.Settings.CharacterState.CameraYawLimit);
+            }
+        }
+    }
+}

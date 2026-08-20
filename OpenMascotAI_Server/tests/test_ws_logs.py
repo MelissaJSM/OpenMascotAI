@@ -1,0 +1,287 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# tests/test_ws_logs.py
+# 클라이언트용 로그 WS op 3종(log_query / log_delete / log_delete_all) 테스트.
+#
+# 2단계 Unity 클라이언트가 이 계약에 맞춰 구현되므로 형태를 정확히 고정한다:
+#   log_query      요청 {op, data:{request_id, limit, offset}}
+#                  응답 {op:"log_query_result", request_id, logs:[...]}
+#   log_delete     요청 {op, data:{request_id, log_id}}
+#                  응답 {op:"log_delete_result", request_id, ok}
+#   log_delete_all 요청 {op, data:{request_id}}
+#                  응답 {op:"log_delete_all_result", request_id, ok}
+# request_id는 문자열 에코(없으면 빈 문자열), 응답의 request_id는 최상위 필드.
+# DB 실패 시에도 클라이언트가 항상 응답을 받아야 한다 (fire-and-forget 방지).
+# ──────────────────────────────────────────────────────────────────────────────
+import asyncio
+import re
+import sqlite3
+from types import SimpleNamespace
+
+import pytest
+
+import Core.server.handlers as handlers
+import Core.server_config as server_config
+from Core.sql import DatabaseManager
+
+
+class FakeWebSocket:
+    def __init__(self):
+        self.sent = []
+        self.url = SimpleNamespace(hostname="localhost")
+
+    async def send_json(self, obj):
+        self.sent.append(obj)
+
+
+@pytest.fixture
+def db_env(tmp_path, monkeypatch):
+    """테스트 전용 SQLite 파일 DB. 스키마를 미리 보장한다."""
+    monkeypatch.setattr(server_config, "DB_PATH", str(tmp_path / "lucia.db"))
+    db = DatabaseManager()
+    assert db.connect() is True
+    db.close()
+
+
+def _insert(user, assistant, user_time):
+    log_id = DatabaseManager().insert_log(user, assistant, "Neutral",
+                                          user_time=user_time)
+    assert log_id is not None
+    return log_id
+
+
+def _fetch_logs():
+    conn = sqlite3.connect(server_config.DB_PATH)
+    conn.row_factory = sqlite3.Row
+    try:
+        return [dict(r) for r in conn.execute("SELECT * FROM logs ORDER BY id")]
+    finally:
+        conn.close()
+
+
+def _fetch_memory_state():
+    conn = sqlite3.connect(server_config.DB_PATH)
+    try:
+        return conn.execute(
+            "SELECT window_start_log_id, summary, last_summary_log_id "
+            "FROM memoryState WHERE id = 1").fetchone()
+    finally:
+        conn.close()
+
+
+# ── log_query ────────────────────────────────────────────────────
+
+def test_log_query_returns_logs_with_request_id(db_env):
+    _insert("첫 질문", "첫 응답", "2026-01-01 10:00:00")
+    _insert("둘째 질문", "둘째 응답", "2026-01-01 11:00:00")
+
+    ws = FakeWebSocket()
+    asyncio.run(handlers.handle_log_query(
+        ws, {"request_id": "r1", "limit": 0, "offset": 0}))
+
+    assert len(ws.sent) == 1
+    res = ws.sent[0]
+    assert res["op"] == "log_query_result"
+    assert res["request_id"] == "r1"          # 최상위 필드로 에코
+    assert len(res["logs"]) == 2
+    # userTime DESC — 최신이 먼저
+    assert res["logs"][0]["user"] == "둘째 질문"
+    assert res["logs"][1]["user"] == "첫 질문"
+    # 계약 키 9종 정확히
+    assert set(res["logs"][0]) == {
+        "id", "user", "assistant", "emotion", "userTime", "assistantTime",
+        "isFeedback", "isLearning", "feedbackData",
+    }
+
+
+def test_log_query_missing_request_id_echoes_empty_string(db_env):
+    ws = FakeWebSocket()
+    asyncio.run(handlers.handle_log_query(ws, {}))
+
+    res = ws.sent[0]
+    assert res["op"] == "log_query_result"
+    assert res["request_id"] == ""
+    assert res["logs"] == []
+
+
+def test_log_query_nonstring_request_id_echoed_as_string(db_env):
+    """비문자열 request_id(int 등)는 str() 변환 에코 — 클라이언트 직렬화 편차 방어."""
+    ws = FakeWebSocket()
+    asyncio.run(handlers.handle_log_query(ws, {"request_id": 123}))
+
+    res = ws.sent[0]
+    assert res["op"] == "log_query_result"
+    assert res["request_id"] == "123"
+
+
+def test_log_query_pagination(db_env):
+    _insert("q1", "a1", "2026-01-01 10:00:00")
+    _insert("q2", "a2", "2026-01-01 11:00:00")
+    _insert("q3", "a3", "2026-01-01 12:00:00")
+
+    ws = FakeWebSocket()
+    asyncio.run(handlers.handle_log_query(
+        ws, {"request_id": "r2", "limit": 1, "offset": 1}))
+
+    res = ws.sent[0]
+    assert len(res["logs"]) == 1
+    assert res["logs"][0]["user"] == "q2"     # 최신순 2번째
+
+
+def test_log_query_invalid_limit_offset_treated_as_zero(db_env):
+    _insert("q1", "a1", "2026-01-01 10:00:00")
+    _insert("q2", "a2", "2026-01-01 11:00:00")
+
+    ws = FakeWebSocket()
+    # 비정상 limit("abc")·음수 offset → 0 취급 = 전체 조회
+    asyncio.run(handlers.handle_log_query(
+        ws, {"request_id": "r3", "limit": "abc", "offset": -5}))
+
+    assert len(ws.sent[0]["logs"]) == 2
+
+
+def test_log_query_db_failure_still_replies_empty_logs(db_env, monkeypatch):
+    def boom(self, *args, **kwargs):
+        raise RuntimeError("DB 죽음")
+
+    monkeypatch.setattr(handlers.DatabaseManager, "query_logs", boom)
+
+    ws = FakeWebSocket()
+    asyncio.run(handlers.handle_log_query(ws, {"request_id": "r4"}))
+
+    assert ws.sent[0] == {"op": "log_query_result", "request_id": "r4",
+                          "logs": []}
+
+
+# ── log_delete ───────────────────────────────────────────────────
+
+def test_log_delete_removes_row(db_env):
+    keep_id = _insert("남길 질문", "남길 응답", "2026-01-01 10:00:00")
+    target_id = _insert("지울 질문", "지울 응답", "2026-01-01 11:00:00")
+
+    ws = FakeWebSocket()
+    asyncio.run(handlers.handle_log_delete(
+        ws, {"request_id": "d1", "log_id": target_id}))
+
+    assert ws.sent[0] == {"op": "log_delete_result", "request_id": "d1",
+                          "ok": True}
+    rows = _fetch_logs()
+    assert [r["id"] for r in rows] == [keep_id]
+
+
+def test_log_delete_missing_id_ok_false(db_env):
+    _insert("q", "a", "2026-01-01 10:00:00")
+
+    ws = FakeWebSocket()
+    asyncio.run(handlers.handle_log_delete(
+        ws, {"request_id": "d2", "log_id": 99999}))
+
+    assert ws.sent[0] == {"op": "log_delete_result", "request_id": "d2",
+                          "ok": False}
+    assert len(_fetch_logs()) == 1
+
+
+def test_log_delete_invalid_id_ok_false(db_env):
+    ws = FakeWebSocket()
+    asyncio.run(handlers.handle_log_delete(
+        ws, {"request_id": "d3", "log_id": None}))
+
+    assert ws.sent[0] == {"op": "log_delete_result", "request_id": "d3",
+                          "ok": False}
+
+
+def test_log_delete_db_failure_still_replies_ok_false(db_env, monkeypatch):
+    def boom(self, *args, **kwargs):
+        raise RuntimeError("DB 죽음")
+
+    monkeypatch.setattr(handlers.DatabaseManager, "delete_log", boom)
+
+    ws = FakeWebSocket()
+    asyncio.run(handlers.handle_log_delete(
+        ws, {"request_id": "d4", "log_id": 1}))
+
+    assert ws.sent[0] == {"op": "log_delete_result", "request_id": "d4",
+                          "ok": False}
+
+
+# ── log_delete_all ───────────────────────────────────────────────
+
+def test_log_delete_all_resets_memory_state(db_env):
+    _insert("q1", "a1", "2026-01-01 10:00:00")
+    _insert("q2", "a2", "2026-01-01 11:00:00")
+    conn = sqlite3.connect(server_config.DB_PATH)
+    conn.execute("UPDATE memoryState SET window_start_log_id = 7, "
+                 "summary = '요약', last_summary_log_id = 5 WHERE id = 1")
+    conn.commit()
+    conn.close()
+
+    ws = FakeWebSocket()
+    asyncio.run(handlers.handle_log_delete_all(ws, {"request_id": "da1"}))
+
+    assert ws.sent[0] == {"op": "log_delete_all_result", "request_id": "da1",
+                          "ok": True}
+    assert _fetch_logs() == []
+    assert _fetch_memory_state() == (0, "", 0)
+
+
+def test_log_delete_all_partial_failure_is_atomic(db_env, monkeypatch):
+    """memoryState UPDATE 단계에서 결함 주입 — logs 삭제까지 원상 복구돼야 하고
+    (한 트랜잭션), 클라이언트는 ok=false 응답을 받아야 한다."""
+    _insert("q1", "a1", "2026-01-01 10:00:00")
+
+    class FaultyCursor:
+        def __init__(self, real):
+            self._real = real
+
+        def execute(self, sql, *args):
+            if sql.strip().upper().startswith("UPDATE MEMORYSTATE"):
+                raise sqlite3.OperationalError("주입된 결함")
+            return self._real.execute(sql, *args)
+
+        def __getattr__(self, name):
+            return getattr(self._real, name)
+
+    orig_cursor = DatabaseManager._cursor
+
+    def faulty_cursor(self, dictionary=True):
+        real = orig_cursor(self, dictionary)
+        return FaultyCursor(real) if real is not None else None
+
+    monkeypatch.setattr(handlers.DatabaseManager, "_cursor", faulty_cursor)
+
+    ws = FakeWebSocket()
+    asyncio.run(handlers.handle_log_delete_all(ws, {"request_id": "da2"}))
+
+    assert ws.sent[0] == {"op": "log_delete_all_result", "request_id": "da2",
+                          "ok": False}
+    assert len(_fetch_logs()) == 1            # DELETE도 롤백됨
+
+
+def test_log_delete_all_db_failure_still_replies_ok_false(db_env, monkeypatch):
+    def boom(self, *args, **kwargs):
+        raise RuntimeError("DB 죽음")
+
+    monkeypatch.setattr(handlers.DatabaseManager, "delete_all_logs", boom)
+
+    ws = FakeWebSocket()
+    asyncio.run(handlers.handle_log_delete_all(ws, {"request_id": "da3"}))
+
+    assert ws.sent[0] == {"op": "log_delete_all_result", "request_id": "da3",
+                          "ok": False}
+
+
+# ── 디스패처 배선 가드 ───────────────────────────────────────────
+
+def test_dispatcher_wires_log_ops():
+    """app.py의 op 분기에 3종이 기존 스타일대로 배선돼 있어야 한다."""
+    import inspect
+    import Core.server.app as server_app
+
+    src = inspect.getsource(server_app)
+    for op, fn in (("log_query", "handle_log_query"),
+                   ("log_delete", "handle_log_delete"),
+                   ("log_delete_all", "handle_log_delete_all")):
+        pattern = (rf'if op == "{op}":\s*\n\s*await {fn}\(websocket, data\)'
+                   rf'\s*\n\s*continue')
+        assert re.search(pattern, src), f"{op} 분기가 app.py에 없음"
+        assert getattr(server_app, fn, None) is getattr(handlers, fn), \
+            f"{fn}이 handlers에서 import되지 않음"

@@ -1,0 +1,226 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Ui/web/js/tabs/sql.js
+// DB 탭 — SQLite 상태·백업/복원 + DB 브라우저. (RAG 진단은 TTS/필터/RAG 탭으로 이사)
+// MySQL 시절의 접속 정보 5필드/연결 테스트/테이블 등록은 SQLite 전환으로 소멸했다
+// (경로는 서버 고정 상수, 스키마는 연결 시 ensure_schema가 자동 보장).
+//   · 탭 진입 시 GET /api/db/status 로 DB 파일 경로·열기 성공 여부를 보여준다
+//   · [대화 로그 초기화] → confirm 2중 확인 → POST /api/db/clear-logs
+//     (logs 전체 삭제 + memoryState 리셋을 서버가 한 트랜잭션으로 수행)
+//   · [DB 내보내기(백업)] → GET /api/db/export — fetch→blob→a[download] 방식.
+//     location.href를 쓰지 않는 이유: 실패 시 서버가 JSON을 주는데 그 방식이면
+//     JSON이 화면에 그대로 뜬다. Content-Type으로 파일/오류를 구분해 로그로 남긴다.
+//   · [DB 가져오기(복원)] → 숨긴 file input + confirm → POST /api/db/import
+//     (multipart) — 결과·경고·pre-restore 백업 파일명을 탭 로그 영역에 표시
+//   · 결과는 탭 내 로그 영역과 모니터링 로그 양쪽에 남긴다
+//   · DB 브라우저(구조화 뷰어·셀 편집·행 삭제)는 sql/browser.js가 담당한다
+//   · 카드 순서: 데이터베이스(경로·상태+백업/복원+공용 작업 로그 — DB 파일 수준 작업)
+//     → DB 브라우저(행 삭제·초기화 버튼 2개 — 데이터 수준 파괴 작업).
+//     초기화 버튼의 배선은 여전히 이 파일이 담당.
+// ──────────────────────────────────────────────────────────────────────────────
+import { api } from "../api.js";
+import { appendLog } from "./monitoring.js";
+import * as browser from "./sql/browser.js";
+
+function log(message, css = "log-info") {
+  appendLog({ channel: "system", css, message });
+}
+
+// ── DOM 조립 ─────────────────────────────────────────────────────────────────
+export function init(_state) {
+  document.getElementById("tab-sql").innerHTML = `
+    <div class="card">
+      <h3>데이터베이스 (SQLite) · 백업/복원</h3>
+      <div class="row">
+        <div class="field grow"><label style="min-width:80px">DB 파일 경로</label>
+          <input type="text" id="sql-db-path" class="grow" readonly
+                 placeholder="서버에서 경로를 불러오는 중..."></div>
+        <button id="sql-export">DB 내보내기(백업)</button>
+        <button id="sql-import" class="danger">DB 가져오기(복원)</button>
+        <input type="file" id="sql-import-file" accept=".db" hidden>
+      </div>
+      <div class="row"><span id="sql-db-status" class="muted">상태 : 확인 중...</span></div>
+      <div class="row"><span class="muted">
+        내보내기는 언제든 안전합니다. 가져오기는 메인 서버를 중지한 뒤에만 되고,
+        기존 DB는 data/ 안에 자동 백업됩니다.
+      </span></div>
+      <div class="row"><div id="sql-clear-log" class="log-pane grow" style="height:96px"></div></div>
+    </div>
+
+    ${browser.browserCardHtml()}`;
+
+  document.getElementById("sql-clear-logs").addEventListener("click", onClearLogs);
+  document.getElementById("sql-reset-settings").addEventListener("click", onResetSettings);
+  document.getElementById("sql-export").addEventListener("click", onExport);
+  // 가져오기 버튼은 숨긴 file input을 여는 트리거 — 실제 처리는 change에서
+  document.getElementById("sql-import").addEventListener("click", () => {
+    document.getElementById("sql-import-file").click();
+  });
+  document.getElementById("sql-import-file").addEventListener("change", onImportFile);
+  browser.init();                               // DB 브라우저 카드 배선 + 첫 조회
+
+  refreshStatus();
+}
+
+// ── DB 상태 ──────────────────────────────────────────────────────────────────
+async function refreshStatus() {
+  const pathInput = document.getElementById("sql-db-path");
+  const status = document.getElementById("sql-db-status");
+  try {
+    const out = await api.get("/api/db/status");
+    pathInput.value = out.path || "";
+    const ok = Boolean(out.ok);
+    // 실패 사유는 서버 문자열이므로 textContent로만 넣는다 (XSS 차단)
+    status.textContent = ok ? "상태 : OK (파일 열기 성공)"
+                            : `상태 : FAIL (${out.error || "열기 실패"})`;
+    status.className = ok ? "log-success" : "log-error";
+  } catch (err) {
+    status.textContent = `상태 : FAIL (${err.message})`;
+    status.className = "log-error";
+  }
+}
+
+// ── 로그 초기화 ──────────────────────────────────────────────────────────────
+async function onClearLogs() {
+  // 되돌릴 수 없는 삭제 — 브라우저 confirm으로 2중 확인한다
+  if (!window.confirm("모든 대화 로그를 삭제하고 기억을 리셋합니다.\n계속할까요?")) return;
+  if (!window.confirm("정말 삭제합니다. 되돌릴 수 없습니다.\n마지막 확인입니다.")) return;
+
+  const button = document.getElementById("sql-clear-logs");
+  button.disabled = true;                         // 요청 중 중복 클릭 방지
+  try {
+    const out = await api.post("/api/db/clear-logs");
+    const ok = Boolean(out && out.ok);
+    tabLog(ok ? "대화 로그를 모두 삭제하고 기억을 리셋했습니다."
+              : `초기화 실패: ${(out && out.error) || "알 수 없는 오류"}`,
+           ok ? "log-success" : "log-error");
+    log(ok ? "[로그 초기화] 완료" : "[로그 초기화] 실패",
+        ok ? "log-success" : "log-warning");
+  } catch (err) {
+    tabLog(`초기화 요청 실패: ${err.message}`, "log-error");
+    log(`[로그 초기화] 요청 실패: ${err.message}`, "log-error");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+// ── 설정 초기화 ──────────────────────────────────────────────────────────────
+async function onResetSettings() {
+  // 로그 초기화와 동일한 2중 confirm — 대화는 유지됨을 명확히 안내한다
+  if (!window.confirm("모든 설정을 기본값으로 되돌립니다.\n"
+      + "대화 로그는 유지됩니다. 필요하면 먼저 [DB 내보내기]로 백업하세요.\n계속할까요?")) return;
+  if (!window.confirm("정말 초기화합니다. 되돌릴 수 없습니다.\n마지막 확인입니다.")) return;
+
+  const button = document.getElementById("sql-reset-settings");
+  button.disabled = true;
+  try {
+    const out = await api.post("/api/db/reset-settings");
+    const ok = Boolean(out && out.ok);
+    tabLog(ok ? "서버 설정을 기본값으로 초기화했습니다."
+              + (out.restarted ? " (메인 서버 재시작됨)" : "")
+              : `설정 초기화 실패: ${(out && out.error) || "알 수 없는 오류"}`,
+           ok ? "log-success" : "log-error");
+    log(ok ? "[설정 초기화] 완료" : "[설정 초기화] 실패",
+        ok ? "log-success" : "log-warning");
+  } catch (err) {
+    tabLog(`설정 초기화 요청 실패: ${err.message}`, "log-error");
+    log(`[설정 초기화] 요청 실패: ${err.message}`, "log-error");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+// ── DB 내보내기(백업) ────────────────────────────────────────────────────────
+// Content-Disposition에서 다운로드 파일명을 꺼낸다 (없으면 null).
+// filename*=UTF-8''(RFC 5987) 우선, 그다음 filename="..." — FileResponse는
+// ASCII 파일명이라 후자로 충분하지만 양쪽 다 받아 둔다.
+function parseFilename(disposition) {
+  if (!disposition) return null;
+  const star = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+  if (star) {
+    try { return decodeURIComponent(star[1].trim()); } catch (e) { /* 아래 폴백 */ }
+  }
+  const plain = disposition.match(/filename="?([^";]+)"?/i);
+  return plain ? plain[1].trim() : null;
+}
+
+async function onExport() {
+  const button = document.getElementById("sql-export");
+  button.disabled = true;                         // 요청 중 중복 클릭 방지
+  try {
+    const r = await fetch("/api/db/export");
+    const type = r.headers.get("Content-Type") || "";
+    if (!r.ok || type.includes("application/json")) {
+      // 실패는 JSON {ok:false, error} — 파일 대신 오류를 로그로 보여준다
+      const out = await r.json().catch(() => null);
+      const reason = (out && out.error) || `HTTP ${r.status}`;
+      tabLog(`내보내기 실패: ${reason}`, "log-error");
+      log(`[DB 내보내기] 실패: ${reason}`, "log-warning");
+      return;
+    }
+    const blob = await r.blob();
+    const filename = parseFilename(r.headers.get("Content-Disposition"))
+                     || "lucia-backup.db";
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    tabLog(`백업 파일을 내려받았습니다: ${filename}`, "log-success");
+    log(`[DB 내보내기] 완료: ${filename}`, "log-success");
+  } catch (err) {
+    tabLog(`내보내기 요청 실패: ${err.message}`, "log-error");
+    log(`[DB 내보내기] 요청 실패: ${err.message}`, "log-error");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+// ── DB 가져오기(복원) ────────────────────────────────────────────────────────
+async function onImportFile(ev) {
+  const file = ev.target.files && ev.target.files[0];
+  ev.target.value = "";                           // 같은 파일 재선택도 change가 나게
+  if (!file) return;
+  if (!window.confirm("현재 DB를 교체합니다. 기존 DB는 data/ 안에 자동 백업됩니다.\n"
+                      + `선택 파일: ${file.name}\n계속할까요?`)) return;
+
+  const button = document.getElementById("sql-import");
+  button.disabled = true;
+  try {
+    const fd = new FormData();
+    fd.append("file", file);
+    // api.post는 JSON 전용이라 multipart는 fetch를 직접 쓴다
+    const r = await fetch("/api/db/import", { method: "POST", body: fd });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const out = await r.json();
+    if (out && out.ok) {
+      tabLog("DB를 교체했습니다."
+             + (out.backup ? ` 교체 전 백업: data/${out.backup}` : ""), "log-success");
+      if (out.warning) tabLog(`경고: ${out.warning}`, "log-warning");
+      log("[DB 가져오기] 완료" + (out.warning ? " (경고 있음)" : ""),
+          out.warning ? "log-warning" : "log-success");
+      refreshStatus();                            // 교체본 기준으로 상태 갱신
+    } else {
+      const reason = (out && out.error) || "알 수 없는 오류";
+      tabLog(`가져오기 실패: ${reason}`, "log-error");
+      log(`[DB 가져오기] 실패: ${reason}`, "log-warning");
+    }
+  } catch (err) {
+    tabLog(`가져오기 요청 실패: ${err.message}`, "log-error");
+    log(`[DB 가져오기] 요청 실패: ${err.message}`, "log-error");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+// 탭 내 로그 영역에 시각과 함께 한 줄 추가 — 서버/오류 문자열은 textContent로만
+function tabLog(message, css) {
+  const pane = document.getElementById("sql-clear-log");
+  const line = document.createElement("div");
+  line.className = css;
+  line.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
+  pane.appendChild(line);
+  pane.scrollTop = pane.scrollHeight;
+}

@@ -1,0 +1,464 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# tests/test_server_config.py
+# server_config: SQLite(serverSettings) 로드 + _apply 해석 규칙 검증.
+#
+# 설정 단일화(2026-08-07): config.json 파일 로드가 사라지고 reload()는 DB를
+# 재독한다. 테스트는 반드시 DB_PATH를 tmp로 monkeypatch한 뒤 reload()를 불러
+# 실제 사용자 DB(data/lucia.db)를 건드리지 않는다.
+# ──────────────────────────────────────────────────────────────────────────────
+import json
+import os
+import sqlite3
+
+import Core.server_config as server_config
+from Core.sql_schema import ensure_schema
+
+
+def _seed_db(tmp_path, monkeypatch, **cols) -> str:
+    """tmp에 스키마+시드 행(id=1)을 가진 DB를 만들고 DB_PATH를 그리로 돌린다.
+
+    cols가 있으면 시드 행에 UPDATE로 값을 심는다 (컬럼명 = DB 컬럼명).
+    """
+    db_path = str(tmp_path / "lucia.db")
+    conn = sqlite3.connect(db_path)
+    ensure_schema(conn)
+    if cols:
+        assignments = ", ".join(f"{k} = ?" for k in cols)
+        conn.execute(f"UPDATE serverSettings SET {assignments} WHERE id = 1",
+                     tuple(cols.values()))
+        conn.commit()
+    conn.close()
+    monkeypatch.setattr(server_config, "DB_PATH", db_path)
+    return db_path
+
+
+# restore_config_after 픽스처는 tests/conftest.py로 승격 — 여러 설정 테스트
+# 파일(test_asr_config.py 등)이 공유한다.
+
+
+# ── DB 로드 (reload) ─────────────────────────────────────────────────────────
+
+def test_reload_returns_false_when_db_missing(tmp_path, monkeypatch,
+                                              restore_config_after):
+    """DB 파일이 없으면(신규 설치 첫 import) 예외 없이 False — 코드 기본값 유지."""
+    monkeypatch.setattr(server_config, "DB_PATH", str(tmp_path / "none.db"))
+    assert server_config.reload() is False
+
+
+def test_reload_returns_false_when_table_missing(tmp_path, monkeypatch,
+                                                 restore_config_after):
+    """DB 파일은 있는데 serverSettings 테이블이 없어도 조용히 False."""
+    db_path = str(tmp_path / "empty.db")
+    sqlite3.connect(db_path).close()  # 빈 DB 파일만 생성
+    monkeypatch.setattr(server_config, "DB_PATH", db_path)
+    assert server_config.reload() is False
+
+
+def test_reload_survives_corrupt_db_file(tmp_path, monkeypatch,
+                                         restore_config_after):
+    """SQLite 파일이 아닌 쓰레기 파일이어도 예외가 전파되지 않는다."""
+    bad = tmp_path / "corrupt.db"
+    bad.write_bytes(b"this is not a sqlite database at all")
+    monkeypatch.setattr(server_config, "DB_PATH", str(bad))
+    assert server_config.reload() is False
+
+
+def test_reload_seed_row_yields_code_defaults(tmp_path, monkeypatch,
+                                              restore_config_after):
+    """신규 시드 행(DDL DEFAULT)만 있으면 로드 결과가 코드 기본값과 같아야 한다."""
+    _seed_db(tmp_path, monkeypatch)
+    assert server_config.reload() is True
+    assert server_config.LLM.GPU_LAYERS == -1
+    assert server_config.LLM.CONTEXT == 1024
+    assert server_config.LLM.CPU_THREADS == 1
+    assert server_config.TTS.TTS_MODE == 0
+    assert server_config.TTS.TTS_LANGUAGE == "ko"
+    assert server_config.LLM.MEMORY_SUMMARY_ENABLE is True
+    assert server_config.LLM.GPU_DEVICES == []
+    assert server_config.PORTS.LLAMA_HOST == "127.0.0.1"
+    assert server_config.PORTS.LLAMA_PORT == 3982
+    assert server_config.PORTS.TTS_PORT == 4595
+    assert server_config.PORTS.AUDIO_SERVER_HOST == "0.0.0.0"
+    assert server_config.PORTS.AUDIO_SERVER_PORT == 3546
+    assert server_config.PORTS.MAIN_SERVER_HOST == "0.0.0.0"
+    assert server_config.PORTS.MAIN_SERVER_PORT == 3545
+    assert server_config.LLM.OBSERVE_HASH_THRESHOLD == 10
+    assert server_config.LLM.OBSERVE_TEMPERATURE == 0.3
+    assert server_config.ASR.ASR_ENABLED is False
+    assert server_config.ASR.ASR_MODEL == "0.6b"
+    assert server_config.ASR.ASR_GPU_INDEX == -1
+    assert server_config.PORTS.ASR_PORT == 3983
+
+
+def test_reload_loads_values_from_db(tmp_path, monkeypatch,
+                                     restore_config_after):
+    _seed_db(tmp_path, monkeypatch,
+             llm_gpu_layers=20, context_length=8192, cpu_threads=4,
+             character_name="루시아", llm_stock_mode=1,
+             memory_summary_enable=0, tts_enable=2, tts_language="ja",
+             llm_gpu_index="1,2", llm_gpu_split="60,40",
+             filter_use_gpu=1, filter_gpu_index=1, tts_gpu_index=2)
+    assert server_config.reload() is True
+    assert server_config.LLM.GPU_LAYERS == 20
+    assert server_config.LLM.CONTEXT == 8192
+    assert server_config.LLM.CPU_THREADS == 4
+    assert server_config.LLM.LLM_CHARACTER_NAME == "루시아"
+    assert server_config.LLM.STOCK_MODE is True
+    assert server_config.LLM.MEMORY_SUMMARY_ENABLE is False
+    assert server_config.TTS.TTS_MODE == 2
+    assert server_config.TTS.TTS_LANGUAGE == "ja"
+    assert server_config.LLM.GPU_INDEX == "1,2"
+    assert server_config.LLM.GPU_SPLIT == "60,40"
+    assert server_config.FILTER.FILTER_USE_GPU is True
+    assert server_config.FILTER.FILTER_GPU_INDEX == 1
+    assert server_config.TTS.TTS_GPU_INDEX == 2
+
+
+def test_reload_loads_unification_columns(tmp_path, monkeypatch,
+                                          restore_config_after):
+    """신규 컬럼(gpu_devices·포트 8종·관찰 2종)이 전역에 배선돼야 한다."""
+    devices = [{"index": 0, "name": "TestGPU", "total_mb": 8192}]
+    _seed_db(tmp_path, monkeypatch,
+             gpu_devices=json.dumps(devices),
+             llama_host="127.0.0.9", llama_port=5001,
+             tts_host="127.0.0.8", tts_port=5002,
+             audio_server_host="127.0.0.7", audio_server_port=5003,
+             main_server_host="127.0.0.6", main_server_port=5004,
+             observe_hash_threshold=5, observe_temperature=0.15)
+    assert server_config.reload() is True
+    assert server_config.LLM.GPU_DEVICES == devices
+    assert server_config.PORTS.LLAMA_HOST == "127.0.0.9"
+    assert server_config.PORTS.LLAMA_PORT == 5001
+    assert server_config.PORTS.TTS_HOST == "127.0.0.8"
+    assert server_config.PORTS.TTS_PORT == 5002
+    assert server_config.PORTS.AUDIO_SERVER_HOST == "127.0.0.7"
+    assert server_config.PORTS.AUDIO_SERVER_PORT == 5003
+    assert server_config.PORTS.MAIN_SERVER_HOST == "127.0.0.6"
+    assert server_config.PORTS.MAIN_SERVER_PORT == 5004
+    assert server_config.LLM.OBSERVE_HASH_THRESHOLD == 5
+    assert server_config.LLM.OBSERVE_TEMPERATURE == 0.15
+
+
+def test_reload_null_columns_keep_defaults(tmp_path, monkeypatch,
+                                           restore_config_after):
+    """NULL 컬럼은 '값 없음'으로 취급 — 기본값이 유지돼야 한다 (부분 컬럼)."""
+    _seed_db(tmp_path, monkeypatch, cpu_threads=4)  # character_name 등은 NULL
+    assert server_config.reload() is True
+    assert server_config.LLM.CPU_THREADS == 4
+    assert server_config.LLM.LLM_CHARACTER_NAME == ""
+    assert server_config.LLM.LLM_CHAT_FORMAT == ""
+
+
+def test_reload_tolerates_legacy_schema_without_new_columns(tmp_path, monkeypatch,
+                                                            restore_config_after):
+    """구버전 DB(신규 컬럼 없음)도 있는 컬럼만 읽고 나머지는 기본값이어야 한다."""
+    db_path = str(tmp_path / "old.db")
+    conn = sqlite3.connect(db_path)
+    conn.execute("CREATE TABLE serverSettings (id INTEGER PRIMARY KEY, "
+                 "cpu_threads INTEGER)")
+    conn.execute("INSERT INTO serverSettings (id, cpu_threads) VALUES (1, 6)")
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr(server_config, "DB_PATH", db_path)
+    assert server_config.reload() is True
+    assert server_config.LLM.CPU_THREADS == 6
+    assert server_config.PORTS.LLAMA_PORT == 3982  # 컬럼 부재 → 기본값
+
+
+def test_reload_rereads_db(tmp_path, monkeypatch, restore_config_after):
+    """reload()는 호출 시점의 DB 내용을 재독해야 한다."""
+    db_path = _seed_db(tmp_path, monkeypatch, cpu_threads=4)
+    assert server_config.reload() is True
+    assert server_config.LLM.CPU_THREADS == 4
+
+    conn = sqlite3.connect(db_path)
+    conn.execute("UPDATE serverSettings SET cpu_threads = 8 WHERE id = 1")
+    conn.commit()
+    conn.close()
+    assert server_config.reload() is True
+    assert server_config.LLM.CPU_THREADS == 8
+
+
+def test_reload_ignores_path_argument(tmp_path, monkeypatch,
+                                      restore_config_after):
+    """path 인자는 deprecated — 무시되고 항상 DB_PATH를 읽는다."""
+    _seed_db(tmp_path, monkeypatch, llm_gpu_layers=7)
+    assert server_config.reload(str(tmp_path / "no_such_config.json")) is True
+    assert server_config.LLM.GPU_LAYERS == 7
+
+
+def test_no_config_json_file_load_remains():
+    """config.json 파일 로드 잔재(DEFAULT_CFG 참조 로드)는 reload에 없어야 한다.
+    DEFAULT_CFG 상수 자체는 S2 이관 훅·config_service가 쓰므로 아직 존치."""
+    import inspect
+    src = inspect.getsource(server_config.reload)
+    assert "json.load" not in src
+    assert "DEFAULT_CFG" not in src
+
+
+# ── snapshot() — 현 전역을 UI 키 체계 dict로 (S2: GET/PUT 머지·이관 훅) ──────
+
+def test_snapshot_returns_ui_keys_with_current_values(restore_config_after):
+    server_config._apply({"LOCATION": "C:/m", "CPU_THREADS": 5, "TTS_MODE": 2,
+                          "LLAMA_PORT": 5001, "OBSERVE_TEMPERATURE": 0.15,
+                          "CHARACTER_NAME": "루시아", "STOCK_MODE": True})
+    snap = server_config.snapshot()
+    assert snap["LOCATION"] == "C:/m"
+    assert snap["CPU_THREADS"] == 5
+    assert snap["TTS_MODE"] == 2
+    assert snap["LLAMA_PORT"] == 5001
+    assert snap["OBSERVE_TEMPERATURE"] == 0.15
+    assert snap["CHARACTER_NAME"] == "루시아"
+    assert snap["STOCK_MODE"] is True
+
+
+def test_snapshot_keeps_gpu_devices_as_list(restore_config_after):
+    """GPU_DEVICES는 list 그대로 — json.dumps는 save_command의 몫이다."""
+    devices = [{"index": 0, "name": "G", "total_mb": 8192}]
+    server_config._apply({"GPU_DEVICES": devices})
+    assert server_config.snapshot()["GPU_DEVICES"] == devices
+
+
+# _apply의 캐스트 규칙에 맞는 센티널 (기본값과 전부 다른 값들)
+_BOOL_SENTINELS = {"STOCK_MODE": True, "MTP_ENABLED": True,
+                   "MEMORY_SUMMARY_ENABLE": False, "FILTER_USE_GPU": True,
+                   "ASR_ENABLED": True}
+_TYPED_SENTINELS = {
+    "TTS_MODE": 2,                    # 허용값 0/1/2 중 비기본값
+    "OBSERVE_TEMPERATURE": 0.77,      # float 캐스트 대상
+    "GPU_DEVICES": [{"index": 9, "name": "SentinelGPU", "total_mb": 777}],
+    "ASR_MODEL": "1.7b",              # 허용값 "0.6b"/"1.7b" 중 비기본값
+}
+_INT_KEYS = frozenset({
+    "CONTEXT", "CPU_THREADS", "GPU_LAYERS", "TTS_GPU_INDEX", "FILTER_GPU_INDEX",
+    "LLAMA_PORT", "TTS_PORT", "AUDIO_SERVER_PORT", "MAIN_SERVER_PORT",
+    "OBSERVE_HASH_THRESHOLD", "ASR_GPU_INDEX", "ASR_PORT",
+})
+
+
+def _sentinel_config() -> dict:
+    """DB_TO_APPLY 값(설정 키) 전체에 서로 다른 센티널을 배정한다."""
+    data = {}
+    for i, key in enumerate(sorted(set(server_config.DB_TO_APPLY.values()))):
+        if key in _BOOL_SENTINELS:
+            data[key] = _BOOL_SENTINELS[key]
+        elif key in _TYPED_SENTINELS:
+            data[key] = _TYPED_SENTINELS[key]
+        elif key in _INT_KEYS:
+            data[key] = 1000 + i                 # 키마다 다른 정수
+        else:
+            data[key] = f"sentinel-{key}"        # 키마다 다른 문자열
+    return data
+
+
+def test_snapshot_apply_roundtrip_covers_every_db_key(restore_config_after):
+    """(S2 리뷰 Minor 보강) _apply(snapshot()) 라운드트립 — 스팟체크가 아니라
+    DB_TO_APPLY 값 전체에 서로 다른 센티널을 심어 전량 일치를 검증한다.
+    한 키라도 snapshot이 빠뜨리거나 _apply가 잘못 배선하면 여기서 잡힌다."""
+    sentinels = _sentinel_config()
+    server_config._apply(sentinels)
+    first = server_config.snapshot()
+    for key, want in sentinels.items():
+        assert first[key] == want, (
+            f"{key}: _apply→snapshot 왕복 소실 ({first.get(key)!r} != {want!r})")
+    server_config._apply(first)
+    assert server_config.snapshot() == first     # 라운드트립 안정 (PUT 머지의 전제)
+
+
+def test_snapshot_covers_all_db_mapped_keys():
+    """snapshot 키 집합은 DB_TO_APPLY 값 집합을 전부 포함해야 한다 —
+    DB 컬럼으로 저장되는 모든 설정이 GET/머지 경로에 노출된다."""
+    snap = server_config.snapshot()
+    missing = set(server_config.DB_TO_APPLY.values()) - set(snap)
+    assert not missing, f"snapshot에 빠진 키: {sorted(missing)}"
+
+
+def test_db_to_apply_is_public_contract():
+    """(S2 리뷰 Minor) DB 컬럼→키 매핑 표는 모듈 간 공개 계약 — 공개 이름
+    DB_TO_APPLY로 노출되고 구 비공개 이름(_DB_TO_APPLY)은 남지 않는다."""
+    assert isinstance(server_config.DB_TO_APPLY, dict)
+    assert server_config.DB_TO_APPLY
+    assert not hasattr(server_config, "_DB_TO_APPLY")
+
+
+# ── _apply 해석 규칙 (키 체계는 기존 config 키 그대로 — 매핑 후 호출) ────────
+
+def test_apply_parses_memory_summary_enable(restore_config_after):
+    server_config._apply({"MEMORY_SUMMARY_ENABLE": False})
+    assert server_config.LLM.MEMORY_SUMMARY_ENABLE is False
+
+    server_config._apply({"MEMORY_SUMMARY_ENABLE": True})
+    assert server_config.LLM.MEMORY_SUMMARY_ENABLE is True
+
+
+def test_apply_defaults_memory_summary_enable_to_true(restore_config_after):
+    """키가 없으면 장기기억은 기본 켜짐이어야 한다."""
+    server_config._apply({})
+    assert server_config.LLM.MEMORY_SUMMARY_ENABLE is True
+
+
+def test_memory_constants_exist():
+    """히스토리 예산 비율과 요약 토큰 상한은 코드 상수로 존재해야 한다 (UI 미노출)."""
+    assert server_config.LLM.HISTORY_BUDGET_RATIO == 0.7
+    assert server_config.LLM.SUMMARY_MAX_TOKENS == 600
+
+
+def test_gpu_layers_defaults_when_key_missing(restore_config_after):
+    server_config._apply({})
+    assert server_config.LLM.GPU_LAYERS == -1
+
+
+def test_observe_settings_defaults(restore_config_after):
+    server_config._apply({})
+    assert server_config.LLM.OBSERVE_HASH_THRESHOLD == 10
+    assert server_config.LLM.OBSERVE_TEMPERATURE == 0.3
+
+
+def test_observe_settings_loaded_from_config(restore_config_after):
+    server_config._apply({
+        "OBSERVE_HASH_THRESHOLD": 5,
+        "OBSERVE_TEMPERATURE": 0.15,
+    })
+    assert server_config.LLM.OBSERVE_HASH_THRESHOLD == 5
+    assert server_config.LLM.OBSERVE_TEMPERATURE == 0.15
+
+
+def test_gpu_devices_defaults_to_empty_list(restore_config_after):
+    server_config._apply({})
+    assert server_config.LLM.GPU_DEVICES == []
+
+
+def test_gpu_devices_parses_json_string(restore_config_after):
+    """DB의 gpu_devices는 JSON 문자열 — _apply가 파싱해 리스트로 반영한다."""
+    devices = [{"index": 0, "name": "G", "total_mb": 8192}]
+    server_config._apply({"GPU_DEVICES": json.dumps(devices)})
+    assert server_config.LLM.GPU_DEVICES == devices
+
+
+def test_gpu_devices_accepts_list_passthrough(restore_config_after):
+    devices = [{"index": 1, "name": "H", "total_mb": 4096}]
+    server_config._apply({"GPU_DEVICES": devices})
+    assert server_config.LLM.GPU_DEVICES == devices
+
+
+def test_gpu_devices_invalid_json_falls_back_to_empty(restore_config_after):
+    for bad in ("{corrupt", "", "42", '"str"'):
+        server_config._apply({"GPU_DEVICES": bad})
+        assert server_config.LLM.GPU_DEVICES == [], f"입력 {bad!r}"
+
+
+def test_filter_settings_defaults(restore_config_after):
+    """필터 설정: 모델 경로는 Lib/ 하위 고정, GPU는 기본 CPU 모드."""
+    server_config._apply({})
+    assert server_config.FILTER.LOCATION_ROUTER == os.path.join(server_config.LIB_DIR, "Search")
+    assert server_config.EMOTION.LOCATION_EMOTION == os.path.join(server_config.LIB_DIR, "Emotion")
+    assert server_config.FILTER.FILTER_USE_GPU is False
+
+
+def test_filter_gpu_flag_loaded_from_config(restore_config_after):
+    server_config._apply({"FILTER_USE_GPU": True})
+    assert server_config.FILTER.FILTER_USE_GPU is True
+
+
+def test_filter_model_paths_are_fixed(restore_config_after):
+    """구버전 설정에 경로 키가 남아 있어도 고정 경로가 유지되어야 한다."""
+    server_config._apply({
+        "LOCATION_ROUTER": "D:/legacy/router", "ROUTER_NAME": "m.safetensors",
+        "LOCATION_EMOTION": "D:/legacy/emotion", "EMOTION_NAME": "e.safetensors",
+        "GPU_FILTER": 3,
+    })
+    assert "legacy" not in server_config.FILTER.LOCATION_ROUTER
+    assert "legacy" not in server_config.EMOTION.LOCATION_EMOTION
+    assert server_config.FILTER.LOCATION_ROUTER == os.path.join(server_config.LIB_DIR, "Search")
+    assert server_config.EMOTION.LOCATION_EMOTION == os.path.join(server_config.LIB_DIR, "Emotion")
+    assert not hasattr(server_config.FILTER, "GPU_FILTER")
+    assert not hasattr(server_config.FILTER, "ROUTER_NAME")
+    assert not hasattr(server_config.EMOTION, "EMOTION_NAME")
+
+
+def test_tts_settings_fields(restore_config_after):
+    """TTS 설정은 모드/언어/문장분할 3개. 모드 기본 0(끄기), 언어 기본 ko."""
+    server_config._apply({})
+    assert server_config.TTS.TTS_MODE == 0
+    assert server_config.TTS.TTS_LANGUAGE == "ko"
+    assert server_config.TTS.TEXT_SPLIT_METHOD == "cut5"
+    assert not hasattr(server_config.TTS, "TTS_ENABLE"), "TTS_ENABLE은 TTS_MODE로 대체됨"
+
+
+def test_tts_mode_loaded_from_config(restore_config_after):
+    for mode in (0, 1, 2):
+        server_config._apply({"TTS_MODE": mode})
+        assert server_config.TTS.TTS_MODE == mode
+
+
+def test_tts_mode_legacy_enable_fallback(restore_config_after):
+    """구버전 설정의 TTS_ENABLE(bool)을 1/0으로 해석한다."""
+    server_config._apply({"TTS_ENABLE": True})
+    assert server_config.TTS.TTS_MODE == 1
+    server_config._apply({"TTS_ENABLE": False})
+    assert server_config.TTS.TTS_MODE == 0
+
+
+def test_tts_mode_takes_precedence_over_legacy(restore_config_after):
+    server_config._apply({"TTS_MODE": 2, "TTS_ENABLE": False})
+    assert server_config.TTS.TTS_MODE == 2
+
+
+def test_tts_mode_invalid_value_falls_back_to_off(restore_config_after):
+    """범위 밖 모드 값은 조용히 GPU가 되지 않고 끄기(0)로 강제된다."""
+    for bad in (3, -1, 99):
+        server_config._apply({"TTS_MODE": bad})
+        assert server_config.TTS.TTS_MODE == 0
+
+
+def test_tts_settings_loaded_from_config(restore_config_after):
+    server_config._apply({
+        "TTS_MODE": 1, "TTS_LANGUAGE": "ja", "TEXT_SPLIT_METHOD": "cut3",
+    })
+    assert server_config.TTS.TTS_MODE == 1
+    assert server_config.TTS.TTS_LANGUAGE == "ja"
+    # 음절 커팅은 cut5 코드 상수 — config 키가 있어도 무시된다
+    assert server_config.TTS.TEXT_SPLIT_METHOD == "cut5"
+
+
+def test_stock_mode_defaults_to_false(restore_config_after):
+    """순정모드 키가 없으면 기본 꺼짐(LoRA 포함 구동)이어야 한다."""
+    server_config._apply({})
+    assert server_config.LLM.STOCK_MODE is False
+
+
+def test_stock_mode_loaded_from_config(restore_config_after):
+    server_config._apply({"STOCK_MODE": True})
+    assert server_config.LLM.STOCK_MODE is True
+
+
+def test_mtp_defaults(restore_config_after):
+    """MTP 키가 없으면 기본 꺼짐 + 경로 없음(통합형 간주)이어야 한다."""
+    server_config._apply({})
+    assert server_config.LLM.MTP_PATH == ""
+    assert server_config.LLM.MTP_ENABLED is False
+
+
+def test_mtp_loaded_from_config(restore_config_after):
+    server_config._apply({"MTP_PATH": "D:/m/model.mtp.gguf", "MTP_ENABLED": True})
+    assert server_config.LLM.MTP_PATH == "D:/m/model.mtp.gguf"
+    assert server_config.LLM.MTP_ENABLED is True
+
+
+def test_aux_gpu_index_loaded_from_config(restore_config_after):
+    server_config._apply({"TTS_GPU_INDEX": 2, "FILTER_GPU_INDEX": 1})
+    assert server_config.TTS.TTS_GPU_INDEX == 2
+    assert server_config.FILTER.FILTER_GPU_INDEX == 1
+
+
+def test_aux_gpu_index_defaults_to_auto(restore_config_after):
+    server_config._apply({})
+    assert server_config.TTS.TTS_GPU_INDEX == -1
+    assert server_config.FILTER.FILTER_GPU_INDEX == -1
+
+
+def test_lib_dir_points_to_project_root_lib():
+    """LIB_DIR은 프로젝트 루트의 Lib 폴더를 가리키는 절대경로 상수여야 한다."""
+    expected = os.path.abspath(
+        os.path.join(os.path.dirname(server_config.__file__), "..", "Lib"))
+    assert server_config.LIB_DIR == expected

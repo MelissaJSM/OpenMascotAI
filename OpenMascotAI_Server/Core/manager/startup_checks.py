@@ -1,0 +1,93 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# Core/manager/startup_checks.py
+# 관리 서버 기동 시 1회 수행하는 점검 — 필수 파일 상태와 llama.cpp 새 버전 알림.
+# (Ui/system_controller.py의 _log_essential_check / _log_llamacpp_update_check 이관.
+#  결과는 logger로만 남고, 로그는 log_bus를 타고 웹 UI 로그창으로 흘러간다.)
+# 어떤 실패도 밖으로 전파하지 않는다 — 점검이 기동을 막아서는 안 된다.
+# ──────────────────────────────────────────────────────────────────────────────
+import logging
+import os
+import platform
+
+import Core.server_config as server_config
+from Core.LlamaCpp import binaries, releases
+from Core.essential_check import check_essential_files
+from Core.manager.log_bus import SUCCESS_LEVEL
+from Core.manager.registry import build_essential_registry
+
+logger = logging.getLogger("system.manager.startup")
+
+
+def log_essential_check() -> None:
+    """필수 파일 상태를 점검해 로그창에 알린다. 실패해도 기동은 계속."""
+    try:
+        results = check_essential_files(build_essential_registry())
+
+        checked = [r for r in results if r.status != "skipped"]
+        ok_count = sum(1 for r in checked if r.status == "ok")
+        problems = [r for r in checked if r.status in ("missing", "damaged")]
+
+        if not problems:
+            # SUCCESS 레벨 — 로그창에서 초록 계열로 표시된다
+            logger.log(SUCCESS_LEVEL, f"[필수 파일] 점검: {ok_count}/{len(checked)} 정상")
+        else:
+            logger.warning(
+                f"[필수 파일] 점검: {ok_count}/{len(checked)} 정상 — 문제 {len(problems)}건")
+            for r in problems:
+                if r.status == "missing":
+                    extra = f" ({r.detail})" if r.detail else ""
+                    logger.warning(
+                        f"[필수 파일] {r.label}: 누락{extra} — "
+                        f"라이브러리 탭 → 필수 파일에서 다운로드하세요.")
+                else:
+                    logger.error(
+                        f"[필수 파일] {r.label}: 손상 의심 ({r.detail}) — "
+                        f"필수 파일 탭에서 다시 다운로드하면 복구됩니다.")
+
+        # 부가 안내: 비활성 항목의 경고(리눅스 ffmpeg 부재), 정상 항목의 잔재 알림
+        for r in results:
+            if r.status == "skipped" and r.detail:
+                logger.warning(f"[필수 파일] {r.label}: {r.detail}")
+            elif r.status == "ok" and r.detail:
+                logger.info(f"[필수 파일] {r.label}: {r.detail}")
+
+    except Exception:
+        logger.exception("[필수 파일] 기동 점검 실패 (기동은 계속합니다)")
+
+
+def log_llamacpp_update_check() -> None:
+    """(워커 스레드) 최신 릴리즈 조회 → 설치본과 비교해 로그로 안내.
+
+    logger 호출은 BusLogHandler가 스레드 안전한 EventBus.publish로 넘기므로
+    워커 스레드에서 안전하다. 어떤 실패도 밖으로 전파하지 않는다.
+    """
+    try:
+        latest = releases.fetch_latest_release()
+    except Exception as e:
+        logger.info(f"[업데이트] llama.cpp 업데이트 확인 실패 — "
+                    f"오프라인이면 무시하세요 ({type(e).__name__})")
+        return
+    try:
+        system = platform.system()
+        check_system = system if system == "Windows" else "Linux"  # essential_check와 동일 규칙
+        installed = binaries.find_installed(
+            os.path.join(server_config.LIB_DIR, "LlamaCpp"), check_system)
+        if installed is None:
+            return  # 미설치 — 필수 파일 점검이 이미 안내했다
+
+        current = releases.build_number(installed.build)
+        newest = releases.build_number(latest.build)
+        if current is None or newest is None:
+            logger.debug(f"[업데이트] 빌드 번호 비교 불가 "
+                         f"(설치 {installed.build}, 최신 {latest.build})")
+            return
+        if newest > current:
+            logger.warning(f"[업데이트] llama.cpp 새 버전 {latest.build} 출시 "
+                           f"(현재 {installed.build}) — 라이브러리 탭 → 필수 파일에서 "
+                           f"다운로드하세요")
+        else:
+            # SUCCESS 레벨 — 로그창에서 초록 계열로 표시된다 (필수 파일 점검 요약과 동일)
+            logger.log(SUCCESS_LEVEL,
+                       f"[업데이트] llama.cpp 최신 버전입니다 ({installed.build})")
+    except Exception:
+        logger.exception("[업데이트] llama.cpp 업데이트 확인 중 오류")

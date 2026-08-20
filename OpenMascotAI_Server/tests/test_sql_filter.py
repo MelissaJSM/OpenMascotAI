@@ -1,0 +1,469 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# tests/test_sql_filter.py
+# DatabaseManager(SQLite) 설정 조회/저장 + 메모리/로그 메서드 테스트.
+# mock cursor 대신 실DB(tmp_path 파일)로 왕복 확인한다 — 검증력 상승.
+# ──────────────────────────────────────────────────────────────────────────────
+import json
+import sqlite3
+
+import pytest
+
+import Core.server_config as server_config
+from Core.sql import DatabaseManager
+
+FILTER_COLUMNS = ("filter_use_gpu", "filter_gpu_index")
+REMOVED_FILTER_COLUMNS = (
+    "emotion_location", "emotion_model_file",
+    "router_location", "router_model_file", "gpu_filter",
+)
+
+
+@pytest.fixture
+def db(tmp_path, monkeypatch):
+    monkeypatch.setattr(server_config, "DB_PATH", str(tmp_path / "lucia.db"))
+    return DatabaseManager()
+
+
+# ── 연결/스키마 자동 등록 ────────────────────────────────────────
+
+def test_connect_creates_db_file_and_schema(db):
+    assert db.connect() is True
+    db.close()
+    raw = sqlite3.connect(server_config.DB_PATH)
+    tables = {r[0] for r in raw.execute(
+        "SELECT name FROM sqlite_master WHERE type='table'")}
+    assert {"logs", "memoryState", "serverSettings"} <= tables
+
+
+def test_connect_enables_wal_mode(db):
+    """관리 서버·메인 서버가 별도 프로세스로 동시 접근하므로 WAL이 필수다."""
+    assert db.connect() is True
+    mode = db.connection.execute("PRAGMA journal_mode").fetchone()[0]
+    assert mode == "wal"
+    db.close()
+
+
+def test_ensure_schema_runs_once_per_db_path(tmp_path, monkeypatch):
+    """스키마 보장은 프로세스 수명 동안 DB 경로별 1회만 — 재연결(모든 공개
+    메서드가 connect→close 패턴)마다 시드 쓰기 락을 잡지 않는다."""
+    import Core.sql as sql_module
+
+    calls = []
+    real = sql_module.ensure_schema
+
+    def counting(conn):
+        calls.append(1)
+        return real(conn)
+
+    monkeypatch.setattr(sql_module, "ensure_schema", counting)
+
+    monkeypatch.setattr(server_config, "DB_PATH", str(tmp_path / "a.db"))
+    db = DatabaseManager()
+    assert db.connect() is True
+    db.close()
+    assert db.connect() is True  # 같은 경로 재연결 — 다시 돌지 않는다
+    db.close()
+    assert len(calls) == 1
+
+    # 경로가 바뀌면 새 경로에서 다시 1회 보장된다
+    monkeypatch.setattr(server_config, "DB_PATH", str(tmp_path / "b.db"))
+    assert db.connect() is True
+    db.close()
+    assert len(calls) == 2
+
+
+def test_two_managers_can_write_concurrently(db, tmp_path, monkeypatch):
+    """WAL + busy_timeout: 두 연결(별 프로세스 흉내)이 같은 파일에 써도 성공한다."""
+    other = DatabaseManager()
+    id1 = db.insert_log("u1", "a1", "neutral")
+    id2 = other.insert_log("u2", "a2", "joy")
+    assert id1 == 1 and id2 == 2
+    assert len(db.fetch_logs_after(0)) == 2
+
+
+# ── 설정 조회 (fetch_*) ──────────────────────────────────────────
+
+def test_fetch_filter_settings_returns_filter_columns(db):
+    result = db.fetch_filter_settings()
+    assert result is not None
+    assert set(result) == set(FILTER_COLUMNS)
+    for col in REMOVED_FILTER_COLUMNS:
+        assert col not in result, f"제거된 컬럼 {col}이 여전히 조회됩니다"
+
+
+def test_fetch_server_settings_returns_memory_flag(db):
+    result = db.fetch_server_settings()
+    assert result == {"memory_summary_enable": 1}  # 스키마 기본값
+
+
+def test_fetch_llm_settings_excludes_removed_columns(db):
+    result = db.fetch_llm_settings()
+    assert result is not None
+    assert "llm_tensor_parallel" not in result
+    assert "llm_model_type" not in result
+    assert result["context_length"] == 1024  # 스키마 기본값
+
+
+def test_fetch_tts_settings_returns_three_fields(db):
+    result = db.fetch_tts_settings()
+    assert set(result) == {"tts_enable", "tts_language", "tts_gpu_index"}
+
+
+# ── 설정 저장 (save_command) ─────────────────────────────────────
+
+def test_auto_schema_fix_is_removed():
+    """보안 결정(2026-07-17): 앱이 런타임에 임의 DDL(_fix_schema)을 실행하지 않는다.
+    (스키마 보장은 ensure_schema의 명세 기반 CREATE/ADD COLUMN만 허용)"""
+    assert not hasattr(DatabaseManager, "_fix_schema")
+
+
+def test_save_command_roundtrips_settings(db, monkeypatch):
+    monkeypatch.setattr(server_config.LLM, "MTP_PATH", "C:/mtp.gguf")
+    monkeypatch.setattr(server_config.LLM, "MTP_ENABLED", True)
+    monkeypatch.setattr(server_config.LLM, "STOCK_MODE", True)
+    monkeypatch.setattr(server_config.LLM, "LLM_CHARACTER_NAME", "루시아")
+    monkeypatch.setattr(server_config.FILTER, "FILTER_USE_GPU", True)
+    monkeypatch.setattr(server_config.FILTER, "FILTER_GPU_INDEX", 1)
+    monkeypatch.setattr(server_config.TTS, "TTS_MODE", 2)
+
+    assert db.save_command() is True
+
+    llm = db.fetch_llm_settings()
+    assert llm["llm_mtp_path"] == "C:/mtp.gguf"
+    assert llm["llm_mtp_enabled"] == 1
+    assert llm["llm_stock_mode"] == 1
+    char = db.fetch_server_command_settings()
+    assert char["character_name"] == "루시아"
+    flt = db.fetch_filter_settings()
+    assert flt == {"filter_use_gpu": 1, "filter_gpu_index": 1}
+    tts = db.fetch_tts_settings()
+    assert tts["tts_enable"] == 2
+
+
+def test_save_command_persists_unification_columns(db, monkeypatch):
+    """설정 단일화(2026-08-07): config.json에만 있던 값(GPU 검증 목록·포트 8종·
+    관찰 파라미터)도 save_command가 serverSettings에 저장해야 한다."""
+    devices = [{"index": 0, "name": "TestGPU", "total_mb": 8192}]
+    monkeypatch.setattr(server_config.LLM, "GPU_DEVICES", devices, raising=False)
+    monkeypatch.setattr(server_config.PORTS, "LLAMA_HOST", "127.0.0.9")
+    monkeypatch.setattr(server_config.PORTS, "LLAMA_PORT", 5001)
+    monkeypatch.setattr(server_config.PORTS, "TTS_HOST", "127.0.0.8")
+    monkeypatch.setattr(server_config.PORTS, "TTS_PORT", 5002)
+    monkeypatch.setattr(server_config.PORTS, "AUDIO_SERVER_HOST", "127.0.0.7")
+    monkeypatch.setattr(server_config.PORTS, "AUDIO_SERVER_PORT", 5003)
+    monkeypatch.setattr(server_config.PORTS, "MAIN_SERVER_HOST", "127.0.0.6")
+    monkeypatch.setattr(server_config.PORTS, "MAIN_SERVER_PORT", 5004)
+    monkeypatch.setattr(server_config.LLM, "OBSERVE_HASH_THRESHOLD", 5)
+    monkeypatch.setattr(server_config.LLM, "OBSERVE_TEMPERATURE", 0.15)
+
+    assert db.save_command() is True
+
+    raw = sqlite3.connect(server_config.DB_PATH)
+    raw.row_factory = sqlite3.Row
+    row = dict(raw.execute("SELECT * FROM serverSettings WHERE id=1").fetchone())
+    raw.close()
+    assert json.loads(row["gpu_devices"]) == devices
+    assert row["llama_host"] == "127.0.0.9" and row["llama_port"] == 5001
+    assert row["tts_host"] == "127.0.0.8" and row["tts_port"] == 5002
+    assert row["audio_server_host"] == "127.0.0.7" and row["audio_server_port"] == 5003
+    assert row["main_server_host"] == "127.0.0.6" and row["main_server_port"] == 5004
+    assert row["observe_hash_threshold"] == 5
+    assert row["observe_temperature"] == 0.15
+
+
+def test_save_command_columns_match_db_to_apply_keys():
+    """(S2 리뷰 Minor) 3중 목록(스키마·SAVE_COLUMNS·DB_TO_APPLY) 드리프트 가드 —
+    save_command가 upsert하는 컬럼 집합은 server_config.DB_TO_APPLY 키 집합과
+    정확히 일치해야 한다. 컬럼을 새로 추가할 때 한쪽만 고치면 여기서 잡힌다.
+    (id는 단일 행 PK라 양쪽 모두에서 제외 — SQL이 상수 1로 직접 넣는다)"""
+    from Core.sql_settings import SAVE_COLUMNS
+
+    assert "id" not in SAVE_COLUMNS
+    assert len(SAVE_COLUMNS) == len(set(SAVE_COLUMNS)), "SAVE_COLUMNS에 중복 컬럼"
+    assert set(SAVE_COLUMNS) == set(server_config.DB_TO_APPLY), (
+        f"SAVE_COLUMNS에만: {sorted(set(SAVE_COLUMNS) - set(server_config.DB_TO_APPLY))} / "
+        f"DB_TO_APPLY에만: {sorted(set(server_config.DB_TO_APPLY) - set(SAVE_COLUMNS))}")
+
+
+def test_save_command_upserts_single_row(db, monkeypatch):
+    """두 번 저장해도 행은 1개(id=1)이고 마지막 값이 남는다 (ON CONFLICT upsert)."""
+    monkeypatch.setattr(server_config.LLM, "CPU_THREADS", 4)
+    assert db.save_command() is True
+    monkeypatch.setattr(server_config.LLM, "CPU_THREADS", 8)
+    assert db.save_command() is True
+
+    raw = sqlite3.connect(server_config.DB_PATH)
+    assert raw.execute("SELECT COUNT(*) FROM serverSettings").fetchone()[0] == 1
+    assert raw.execute("SELECT cpu_threads FROM serverSettings WHERE id=1").fetchone()[0] == 8
+
+
+def test_save_command_reports_failure_without_raising(db, tmp_path, monkeypatch):
+    """DB 오류(잘못된 경로 등)는 예외가 아니라 None 보고로 끝나야 한다."""
+    blocker = tmp_path / "blocker"
+    blocker.write_text("")  # 파일이 있는 자리를 폴더로 쓰려 하면 OSError가 난다
+    monkeypatch.setattr(server_config, "DB_PATH", str(blocker / "sub" / "lucia.db"))
+    assert db.save_command() is None
+
+
+# ── 메모리/로그 메서드 (실DB 왕복) ───────────────────────────────
+
+def test_memory_state_roundtrip(db):
+    assert db.fetch_memory_state() == {
+        "window_start_log_id": 0, "summary": "", "last_summary_log_id": 0}
+    db.update_memory_window_start(7)
+    db.update_memory_summary("- 사용자는 고양이를 키운다", 5)
+    state = db.fetch_memory_state()
+    assert state == {"window_start_log_id": 7,
+                     "summary": "- 사용자는 고양이를 키운다",
+                     "last_summary_log_id": 5}
+
+
+def test_memory_updates_write_local_updated_at(db):
+    """updated_at은 DB 기본값(UTC)이 아니라 파이썬 로컬 시간 문자열로 기록한다."""
+    db.update_memory_window_start(1)
+    raw = sqlite3.connect(server_config.DB_PATH)
+    ts = raw.execute("SELECT updated_at FROM memoryState WHERE id=1").fetchone()[0]
+    assert ts and len(ts) == 19 and ts[4] == "-" and ts[13] == ":"
+
+
+def test_insert_log_returns_rowid_and_defaults(db):
+    log_id = db.insert_log("안녕", "반가워요", "joy")
+    assert log_id == 1
+    rows = db.fetch_logs_after(0)
+    assert rows == [{"id": 1, "user": "안녕", "assistant": "반가워요"}]
+    row = db.feedback_call(1)
+    assert row["user"] == "안녕" and row["assistant"] == "반가워요"
+    assert row["userTime"] and row["assistantTime"]  # None이면 now()로 채운다
+
+
+def test_insert_log_uses_explicit_times_when_given(db):
+    db.insert_log("u", "a", "neutral",
+                  user_time="2026-08-05 22:43:42", assistant_time="2026-08-05 22:43:55")
+    row = db.feedback_call(1)
+    assert row["userTime"] == "2026-08-05 22:43:42"
+    assert row["assistantTime"] == "2026-08-05 22:43:55"
+
+
+def test_fetch_logs_between_and_after_skip_empty_assistant(db):
+    for i in range(1, 6):
+        db.insert_log(f"u{i}", f"a{i}", "neutral")
+    raw = sqlite3.connect(server_config.DB_PATH)
+    raw.execute("UPDATE logs SET assistant='' WHERE id=3")
+    raw.commit()
+    raw.close()
+
+    after = db.fetch_logs_after(1)
+    assert [r["id"] for r in after] == [2, 4, 5]
+    between = db.fetch_logs_between(1, 4)
+    assert [r["id"] for r in between] == [2, 4]
+
+
+def test_update_feedback_marks_row(db):
+    log_id = db.insert_log("u", "a", "neutral")
+    assert db.update_feedback(log_id, "피드백 데이터", "힌트") is True
+    raw = sqlite3.connect(server_config.DB_PATH)
+    row = raw.execute(
+        "SELECT isFeedback, feedbackData, feedbackHint FROM logs WHERE id=?",
+        (log_id,)).fetchone()
+    assert row == (1, "피드백 데이터", "힌트")
+
+
+def test_update_feedback_missing_id_returns_false(db):
+    assert db.update_feedback(999, "x", "") is False
+
+
+def test_query_logs_orders_and_paginates(db):
+    db.insert_log("u1", "a1", "neutral", user_time="2026-08-01 10:00:00")
+    db.insert_log("u2", "a2", "neutral", user_time="2026-08-03 10:00:00")
+    db.insert_log("u3", "a3", "neutral", user_time="2026-08-02 10:00:00")
+
+    all_rows = db.query_logs()
+    assert [r["user"] for r in all_rows] == ["u2", "u3", "u1"]  # userTime DESC
+    assert set(all_rows[0]) == {"id", "user", "assistant", "emotion", "userTime",
+                                "assistantTime", "isFeedback", "isLearning",
+                                "feedbackData"}
+
+    page = db.query_logs(limit=1, offset=1)
+    assert [r["user"] for r in page] == ["u3"]
+
+
+def test_reset_settings_restores_ddl_defaults_and_keeps_logs(db):
+    """설정 초기화: serverSettings만 DDL 기본값으로 — logs·memoryState 무손상."""
+    import Core.server_config as server_config
+    # 커스텀 값 저장 + 로그·메모리 상태를 만들어 둔다
+    orig = server_config.LLM.CPU_THREADS
+    server_config.LLM.CPU_THREADS = 8
+    try:
+        assert db.save_command() is True
+    finally:
+        server_config.LLM.CPU_THREADS = orig
+    db.insert_log("u", "a", "neutral")
+    db.update_memory_summary("- 기억", 1)
+
+    assert db.reset_settings() is True
+
+    llm = db.fetch_llm_settings()
+    assert llm["cpu_threads"] == 1          # DDL DEFAULT
+    assert llm["context_length"] == 1024    # DDL DEFAULT
+    assert len(db.fetch_logs_after(0)) == 1              # logs 무손상
+    assert db.fetch_memory_state()["summary"] == "- 기억"  # memoryState 무손상
+
+
+def test_reset_settings_failure_rolls_back(db, monkeypatch):
+    """재시드 실패 시 DELETE도 롤백 — 기존 설정 행이 그대로 남아야 한다."""
+    import Core.server_config as server_config
+    orig = server_config.LLM.CPU_THREADS
+    server_config.LLM.CPU_THREADS = 7
+    try:
+        assert db.save_command() is True
+    finally:
+        server_config.LLM.CPU_THREADS = orig
+
+    real_cursor = type(db)._cursor
+
+    class FaultyCursor:
+        """재시드 INSERT에서만 실패하는 커서 프록시 (sqlite3.Cursor는 속성 패치 불가)."""
+
+        def __init__(self, real):
+            self._real = real
+
+        def execute(self, sql, *a):
+            if sql.strip().upper().startswith("INSERT INTO SERVERSETTINGS"):
+                raise sqlite3.OperationalError("주입된 재시드 실패")
+            return self._real.execute(sql, *a)
+
+        def __getattr__(self, name):
+            return getattr(self._real, name)
+
+    def faulty_cursor(self, dictionary=True):
+        cur = real_cursor(self, dictionary)
+        return None if cur is None else FaultyCursor(cur)
+
+    # 주의: monkeypatch.undo()는 픽스처의 DB_PATH 패치까지 되돌려 실DB를 읽게 되므로
+    # 커서 패치만 직접 원복한다.
+    monkeypatch.setattr(type(db), "_cursor", faulty_cursor)
+    assert db.reset_settings() is False
+    monkeypatch.setattr(type(db), "_cursor", real_cursor)
+
+    assert db.fetch_llm_settings()["cpu_threads"] == 7  # 롤백으로 보존
+
+
+def test_query_logs_flags_are_bool(db):
+    """isFeedback/isLearning은 JSON에 true/false로 나가야 한다 —
+    Unity JsonUtility의 C# bool 필드가 숫자(0/1) 파싱을 보장하지 않으므로 서버가 캐스팅한다."""
+    log_id = db.insert_log("u", "a", "neutral")
+    db.update_feedback(log_id, "고침", "힌트")
+
+    row = db.query_logs()[0]
+    assert row["isFeedback"] is True
+    assert row["isLearning"] is False
+
+
+def test_delete_log(db):
+    log_id = db.insert_log("u", "a", "neutral")
+    assert db.delete_log(log_id) is True
+    assert db.delete_log(log_id) is False  # 이미 없음
+    assert db.query_logs() == []
+
+
+def test_delete_all_logs_resets_memory_state(db):
+    db.insert_log("u1", "a1", "neutral")
+    db.insert_log("u2", "a2", "neutral")
+    db.update_memory_summary("- 기억", 2)
+    db.update_memory_window_start(2)
+
+    assert db.delete_all_logs() is True
+    assert db.query_logs() == []
+    assert db.fetch_memory_state() == {
+        "window_start_log_id": 0, "summary": "", "last_summary_log_id": 0}
+
+
+# ── 스냅샷(snapshot_to) / 스키마 캐시 무효화 ─────────────────────
+
+def test_snapshot_to_includes_wal_content(db, tmp_path):
+    """WAL에만 있는 최신 커밋도 스냅샷에 포함돼야 한다 (backup API 사용 근거)."""
+    db.insert_log("u", "a", "neutral")
+    dest = tmp_path / "snap.db"
+    assert db.snapshot_to(str(dest)) is True
+    rows = sqlite3.connect(dest).execute("SELECT user FROM logs").fetchall()
+    assert rows == [("u",)]
+
+
+def test_snapshot_to_overwrites_existing_destination(db, tmp_path):
+    """대상 파일이 이미 있어도(이전 스냅샷 등) 새 내용으로 덮어쓴다."""
+    dest = tmp_path / "snap.db"
+    old = sqlite3.connect(dest)
+    old.execute("CREATE TABLE stale (x INTEGER)")
+    old.commit()
+    old.close()
+
+    db.insert_log("u", "a", "neutral")
+    assert db.snapshot_to(str(dest)) is True
+    raw = sqlite3.connect(dest)
+    tables = {r[0] for r in raw.execute(
+        "SELECT name FROM sqlite_master WHERE type='table'")}
+    assert "stale" not in tables and "logs" in tables
+
+
+def test_snapshot_to_failure_returns_false(db, tmp_path):
+    """대상 경로를 만들 수 없으면 예외 대신 False + 연결 정리로 끝난다."""
+    db.insert_log("u", "a", "neutral")
+    missing_dir = tmp_path / "no_such_dir" / "snap.db"
+    assert db.snapshot_to(str(missing_dir)) is False
+    assert db.connection is None  # 실패 경로에서도 연결은 닫힌다
+
+
+def test_invalidate_schema_cache_forces_reensure(tmp_path, monkeypatch):
+    """파일 교체(가져오기) 후 캐시를 비우면 다음 connect가 스키마를 다시 보장한다."""
+    import Core.sql as sql_module
+
+    calls = []
+    real = sql_module.ensure_schema
+
+    def counting(conn):
+        calls.append(1)
+        return real(conn)
+
+    monkeypatch.setattr(sql_module, "ensure_schema", counting)
+
+    path = str(tmp_path / "c.db")
+    monkeypatch.setattr(server_config, "DB_PATH", path)
+    db = DatabaseManager()
+    assert db.connect() is True
+    db.close()
+    assert db.connect() is True  # 같은 경로 재연결 — 캐시로 건너뛴다
+    db.close()
+    assert len(calls) == 1
+
+    sql_module.invalidate_schema_cache(path)
+    assert db.connect() is True
+    db.close()
+    assert len(calls) == 2
+
+
+def test_invalidate_schema_cache_none_clears_all(tmp_path, monkeypatch):
+    """경로 없이 부르면 전체 캐시가 비워진다."""
+    import Core.sql as sql_module
+
+    calls = []
+    real = sql_module.ensure_schema
+
+    def counting(conn):
+        calls.append(1)
+        return real(conn)
+
+    monkeypatch.setattr(sql_module, "ensure_schema", counting)
+
+    db = DatabaseManager()
+    for name in ("d1.db", "d2.db"):
+        monkeypatch.setattr(server_config, "DB_PATH", str(tmp_path / name))
+        assert db.connect() is True
+        db.close()
+    assert len(calls) == 2
+
+    sql_module.invalidate_schema_cache()
+    for name in ("d1.db", "d2.db"):
+        monkeypatch.setattr(server_config, "DB_PATH", str(tmp_path / name))
+        assert db.connect() is True
+        db.close()
+    assert len(calls) == 4

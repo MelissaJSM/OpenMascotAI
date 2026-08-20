@@ -1,0 +1,229 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Ui/web/js/tabs/library.js
+// 라이브러리 탭 — 필수 파일 6행 + Gemma4_QAT 5행 다운로드 UI.
+// 기존 PyQt 위젯(Ui/untitled.ui 다운로드 그룹박스 10개 + Ui/download_controller.py +
+// Ui/download_task.py·archive_download_task.py)을 1:1로 옮겼다.
+//   · 진행 상황은 서버가 소유한다 — 이 파일은 렌더와 이벤트 배선만 한다
+//     (Core/manager/downloads.py의 download_progress payload를 그대로 반영)
+//   · human_bytes/human_time은 Ui/utils.py 줄 14~54의 JS 포팅 (아래에 그대로 둔다)
+//   · llama.cpp 행 제목 규칙은 Ui/download_controller.py 줄 173~180과 동일
+// 모듈 계약: init(state)만 — 다운로드 탭은 config와 무관하므로
+// applyConfig/collectConfig는 두지 않는다.
+// ──────────────────────────────────────────────────────────────────────────────
+import { api } from "../api.js";
+import { on } from "../ws.js";
+import { appendLog } from "./monitoring.js";
+
+// 필수 파일 6행 — 제목은 Ui/untitled.ui의 해당 QGroupBox title 그대로 (Asr은 신규).
+// LlamaCpp는 설치 여부에 따라 동적으로 정해지므로 여기 두지 않는다 (llamaTitle 참고).
+const ESSENTIAL_KEYS = ["LlamaCpp", "GptSoVits", "Ffmpeg", "Emotion", "Router", "Asr"];
+const QAT_KEYS = ["Gemma4_e2b", "Gemma4_e4b", "Gemma4_12b", "Gemma4_26b_a4b", "Gemma4_31b"];
+
+const ROW_TITLES = {
+  GptSoVits: "GptSoVits (TTS 구동/모델)",
+  Ffmpeg: "FFmpeg (윈도우 전용 · 오디오 처리)",
+  Emotion: "감정분석 모델",
+  Router: "검색분류 모델",
+  Asr: "음성인식 모델 (Qwen3-ASR 0.6B)",
+  Gemma4_e2b: "Gemma4 E2B (QAT)",
+  Gemma4_e4b: "Gemma4 E4B (QAT)",
+  Gemma4_12b: "Gemma4 12B (QAT)",
+  Gemma4_26b_a4b: "Gemma4 26B-A4B (QAT)",
+  Gemma4_31b: "Gemma4 31B (QAT)",
+};
+
+function log(message, css = "log-info") {
+  appendLog({ channel: "system", css, message });
+}
+
+// ── Ui/utils.py human_bytes/human_time 포팅 ────────────────────────────────────
+const BYTE_UNITS = ["B", "KB", "MB", "GB", "TB", "PB"];
+
+function humanBytes(n) {
+  if (n === null || n === undefined) return "-";
+  let size = Number(n);
+  let i = 0;
+  while (size >= 1024 && i < BYTE_UNITS.length - 1) {
+    size /= 1024;
+    i += 1;
+  }
+  return `${size.toFixed(2)} ${BYTE_UNITS[i]}`;
+}
+
+function humanTime(seconds) {
+  if (seconds === null || seconds === undefined || seconds < 0 || !Number.isFinite(seconds)) {
+    return "-";
+  }
+  const total = Math.trunc(seconds);
+  const s = total % 60;
+  const totalM = Math.trunc(total / 60);
+  const m = totalM % 60;
+  const h = Math.trunc(totalM / 60);
+  if (h > 0) return `${h}h ${String(m).padStart(2, "0")}m ${String(s).padStart(2, "0")}s`;
+  if (m > 0) return `${m}m ${String(s).padStart(2, "0")}s`;
+  return `${s}s`;
+}
+
+// ── DOM 조립 ─────────────────────────────────────────────────────────────────
+export function init(state) {
+  document.getElementById("tab-library").innerHTML = `
+    <div class="row">
+      <button id="lib-subtab-essential" class="accent">필수 파일</button>
+      <button id="lib-subtab-qat">Gemma4_QAT</button>
+    </div>
+    <div id="lib-view-essential">
+      <div class="card">
+        <div class="row"><h3>필수 파일</h3><span class="spacer"></span>
+          <button id="lib-download-all">전부 다운로드</button></div>
+      </div>
+      ${ESSENTIAL_KEYS.map(rowHtml).join("")}
+    </div>
+    <div id="lib-view-qat" style="display:none">
+      ${QAT_KEYS.map(rowHtml).join("")}
+    </div>`;
+
+  // 제목은 전부 textContent로 세운다 (innerHTML에 서버발 문자열을 절대 넣지 않는다).
+  for (const key of ESSENTIAL_KEYS.concat(QAT_KEYS)) {
+    if (key === "LlamaCpp") continue;
+    setTitle(key, ROW_TITLES[key]);
+  }
+  setLlamaTitle(state && state.llama_installed_build);
+
+  // 초기 상태 복원 — state.downloads[key] 스냅샷 (Core/manager/downloads.snapshot)
+  const downloads = (state && state.downloads) || {};
+  for (const key of ESSENTIAL_KEYS.concat(QAT_KEYS)) {
+    applyRowState(key, downloads[key]);
+    wireRow(key);
+  }
+
+  document.getElementById("lib-download-all").addEventListener("click", onDownloadAll);
+  document.getElementById("lib-subtab-essential").addEventListener("click", () => switchSubtab("essential"));
+  document.getElementById("lib-subtab-qat").addEventListener("click", () => switchSubtab("qat"));
+
+  on("download_progress", onDownloadProgress);
+}
+
+function rowHtml(key) {
+  return `
+    <div class="card" id="lib-row-${key}">
+      <div class="row"><h3 id="lib-title-${key}"></h3></div>
+      <div class="row"><progress id="lib-bar-${key}" max="100" value="0" class="grow"></progress></div>
+      <div class="row">
+        <span id="lib-pct-${key}" class="muted">진행률: 0% (- / -)</span>
+        <span id="lib-speed-${key}" class="muted">속도: -</span>
+        <span id="lib-eta-${key}" class="muted">남은시간: </span>
+      </div>
+      <div class="row">
+        <span id="lib-status-${key}">상태: 대기</span>
+        <span class="spacer"></span>
+        <button id="lib-start-${key}">다운로드</button>
+        <button id="lib-cancel-${key}" disabled>취소</button>
+      </div>
+    </div>`;
+}
+
+function setTitle(key, text) {
+  const el = document.getElementById(`lib-title-${key}`);
+  if (el) el.textContent = text;
+}
+
+// ── llama.cpp 행 제목 규칙 (Ui/download_controller.py 줄 173~180과 동일) ────────
+function setLlamaTitle(build) {
+  setTitle("LlamaCpp", build
+    ? `llama.cpp (Vulkan) — ${build} 설치됨`
+    : "llama.cpp (Vulkan) — 항상 최신 버전을 받습니다");
+}
+
+// 설치 완료가 보고된 뒤에는 파일시스템을 다시 스캔해야 정확한 빌드 번호를 알 수 있다.
+// status_text를 파싱해 빌드 번호를 뽑아내는 대신, GET /api/state를 다시 불러
+// downloads.llama_installed_build()(binaries.find_installed 스캔)가 계산한 값을 그대로 쓴다.
+async function refreshLlamaTitle() {
+  try {
+    const state = await api.get("/api/state");
+    setLlamaTitle(state && state.llama_installed_build);
+  } catch (err) {
+    log(`[llama.cpp] 설치 상태 재조회 실패: ${err.message}`, "log-error");
+  }
+}
+
+// ── 행 상태 반영 ─────────────────────────────────────────────────────────────
+// download_progress payload 계약 그대로: key, running, done, error, pct, received,
+// total, speed_bps, eta_s, status_text, disabled (Core/manager/downloads.py 모듈 상단 주석)
+function applyRowState(key, p) {
+  const bar = document.getElementById(`lib-bar-${key}`);
+  if (!bar) return;   // 알 수 없는 키 — 이 탭이 다루는 10개 밖
+  const payload = p || {};
+
+  bar.value = payload.pct || 0;
+  document.getElementById(`lib-pct-${key}`).textContent =
+    `진행률: ${payload.pct || 0}% (${humanBytes(payload.received)} / ${humanBytes(payload.total)})`;
+  document.getElementById(`lib-speed-${key}`).textContent =
+    payload.speed_bps === null || payload.speed_bps === undefined
+      ? "속도: -" : `속도: ${humanBytes(payload.speed_bps)}/s`;
+  document.getElementById(`lib-eta-${key}`).textContent =
+    payload.eta_s === null || payload.eta_s === undefined
+      ? "남은시간: " : `남은시간: ${humanTime(payload.eta_s)}`;
+  document.getElementById(`lib-status-${key}`).textContent = payload.status_text || "";
+
+  const start = document.getElementById(`lib-start-${key}`);
+  const cancel = document.getElementById(`lib-cancel-${key}`);
+  start.disabled = Boolean(payload.disabled) || Boolean(payload.running);
+  cancel.disabled = Boolean(payload.disabled) || !payload.running;
+}
+
+// ── 버튼 배선 ────────────────────────────────────────────────────────────────
+function wireRow(key) {
+  document.getElementById(`lib-start-${key}`).addEventListener("click", async () => {
+    const start = document.getElementById(`lib-start-${key}`);
+    start.disabled = true;
+    try {
+      await api.post(`/api/downloads/${key}/start`);
+      // 성공하면 곧바로 download_progress(running=true)가 와서 버튼 상태를 이어받는다.
+    } catch (err) {
+      start.disabled = false;
+      log(`[다운로드 시작 실패: ${key}] ${err.message}`, "log-error");
+    }
+  });
+
+  document.getElementById(`lib-cancel-${key}`).addEventListener("click", async () => {
+    try {
+      await api.post(`/api/downloads/${key}/cancel`);
+    } catch (err) {
+      log(`[다운로드 취소 실패: ${key}] ${err.message}`, "log-error");
+    }
+  });
+}
+
+async function onDownloadAll() {
+  const btn = document.getElementById("lib-download-all");
+  btn.disabled = true;
+  try {
+    await api.post("/api/downloads/essentials");
+  } catch (err) {
+    log(`[전부 다운로드 실패] ${err.message}`, "log-error");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ── 서브탭 전환 ──────────────────────────────────────────────────────────────
+function switchSubtab(which) {
+  const essentialOn = which === "essential";
+  document.getElementById("lib-view-essential").style.display = essentialOn ? "" : "none";
+  document.getElementById("lib-view-qat").style.display = essentialOn ? "none" : "";
+  document.getElementById("lib-subtab-essential").classList.toggle("accent", essentialOn);
+  document.getElementById("lib-subtab-qat").classList.toggle("accent", !essentialOn);
+}
+
+// ── ws "download_progress" ──────────────────────────────────────────────────
+function onDownloadProgress(payload) {
+  if (!payload || !payload.key) return;
+  applyRowState(payload.key, payload);
+
+  // llama.cpp 설치 완료 보고 → 제목을 다시 계산해야 하므로 상태를 재조회한다
+  // (status_text 문자열 파싱이 아니라 done && "설치 완료" 포함 여부만 트리거로 쓴다).
+  if (payload.key === "LlamaCpp" && payload.done
+      && typeof payload.status_text === "string" && payload.status_text.includes("설치 완료")) {
+    refreshLlamaTitle();
+  }
+}

@@ -1,0 +1,70 @@
+# ── Unity (client) ──────────────────────────────────────────────
+OpenMascotAI_Client/[Ll]ibrary/
+OpenMascotAI_Client/[Tt]emp/
+OpenMascotAI_Client/[Oo]bj/
+OpenMascotAI_Client/[Bb]uild/
+OpenMascotAI_Client/[Bb]uilds/
+OpenMascotAI_Client/[Ll]ogs/
+OpenMascotAI_Client/[Uu]ser[Ss]ettings/
+OpenMascotAI_Client/[Mm]emoryCaptures/
+OpenMascotAI_Client/[Rr]ecordings/
+*.csproj
+*.sln
+*.sln.DotSettings*
+*.unityproj
+*.pidb
+*.booproj
+*.svd
+*.userprefs
+sysinfo.txt
+*.apk
+*.aab
+*.unitypackage
+crashlytics-build.properties
+
+# ── IDE ─────────────────────────────────────────────────────────
+.idea/
+.vs/
+
+# ── 서드파티·대용량 자산(재배포 제한 또는 앱 내 다운로드) ──────────
+OpenMascotAI_Client/Assets/Live2D/
+OpenMascotAI_Client/Assets/Live2D.meta
+OpenMascotAI_Client/Assets/Fonts/
+OpenMascotAI_Client/Assets/Fonts.meta
+OpenMascotAI_Client/Assets/StreamingAssets/Keyword/
+OpenMascotAI_Client/Assets/StreamingAssets/Keyword.meta
+OpenMascotAI_Client/Packages/com.github.asus4.onnxruntime/
+OpenMascotAI_Client/Packages/com.github.asus4.onnxruntime-extensions/
+OpenMascotAI_Client/Packages/com.github.asus4.onnxruntime.unity/
+/CharacterPacks/
+/OpenMascotAI_Client/CharacterPacks/
+/Characters/
+/OpenMascotAI_Client/Characters/
+# 주의: 앵커(/) 필수 — 비앵커 `Characters/`는 소스 `Assets/Scripts/OpenMascotAI/Characters/`까지 무시한다
+
+# ── NativePlugins 중간 산출물(소스 .cpp·build.cmd·.dll은 추적) ──
+OpenMascotAI_Client/NativePlugins/**/*.obj
+OpenMascotAI_Client/NativePlugins/**/*.exp
+OpenMascotAI_Client/NativePlugins/**/*.lib
+
+# ── Python (server) ─────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+.pytest_cache/
+OpenMascotAI_Server/venv/
+OpenMascotAI_Server/.venv/
+OpenMascotAI_Server/Lib/
+OpenMascotAI_Server/Models/
+OpenMascotAI_Server/data/
+OpenMascotAI_Server/audio_files/
+OpenMascotAI_Server/temp_images/
+OpenMascotAI_Server/config.json
+OpenMascotAI_Server/config*.json
+OpenMascotAI_Server/*.migrated
+OpenMascotAI_Server/mysqldata.sql
+
+# ── 공통 ────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+*.log
+.superpowers/

@@ -1,0 +1,134 @@
+using System;
+using System.Collections;
+using ProjectLucia.Layout;
+using UnityEngine;
+
+namespace ProjectLucia.GUI
+{
+    /// <summary>창/패널 등장·퇴장: 페이드 + 스케일 팝(0.96→1).
+    /// OnEnable에서 자동 등장 재생(Show 위임) — SetActive(true)만 부르는 기존 열기 경로와 호환.
+    /// 등장은 여는 프레임을 건너뛰고, 프레임당 진행에 상한을 둔다 — 창을 여는 프레임이
+    /// 내용 구성으로 길어서, 그대로 두면 등장이 한 걸음에 끝나 보이지 않는다(실측 증상).
+    /// Show()는 활성 상태에서도 등장을 처음부터 재시작한다 — Hide 진행 중 재열기 경합 해소.
+    /// 퇴장은 Hide() 호출자(크롬 ✕ 등)만 애니메이션 — 기존 SetActive(false) 경로는 즉시 닫힘(허용).
+    /// 주의: 말풍선(SatelliteLayoutEngine이 관리하는 위성)에 붙이면 스케일 트랙이 무력화된다 —
+    /// SatelliteLayoutEngine.ApplyScale이 매 프레임 transform.localScale=uiScale로 덮어써서
+    /// 팝 스케일 효과는 보이지 않는다(엔진이 localScale 전체를 덮음(z=1 포함) — 값 충돌은 없다.
+    /// 허용, 페이드만 동작). 엔진 관리 밖의 설정/로그 창 등에서는 스케일+페이드 모두 정상 동작한다.</summary>
+    public class WindowAnimator : MonoBehaviour
+    {
+        public float ShowDuration = UiTheme.WindowShowDuration;
+        public float HideDuration = UiTheme.WindowHideDuration;
+
+        /// <summary>팝 스케일(0.96→1) 사용 여부 — 전체 화면 패널(잠금 등)은 가장자리가
+        /// 순간 드러나므로 끄고 페이드만 쓴다.</summary>
+        public bool UsePopScale = true;
+
+        CanvasGroup _cg;
+        Coroutine _running;
+        Action _pendingHidden; // Hide 완료 콜백 — 코루틴이 외부 SetActive(false)로 죽어도 OnDisable이 flush
+
+        void Awake() => EnsureGroup();
+
+        void OnEnable() => Show();
+
+        /// <summary>등장 재생 — Hide 진행 중 재열기 경합 해소. 진행 중 애니메이션이 있으면
+        /// 현재 알파에서 이어서 등장(스냅 없음), 새 등장은 0부터. 재열기는 닫힘이 아니므로
+        /// 보류 중인 Hide 콜백은 폐기한다. 비활성이면 SetActive(true)로 OnEnable→Show 재진입
+        /// (부모가 비활성이면 no-op).</summary>
+        public void Show()
+        {
+            EnsureGroup();
+            _pendingHidden = null;
+            _cg.blocksRaycasts = true; // Hide가 꺼둔 값 원복
+            if (!gameObject.activeInHierarchy)
+            {
+                gameObject.SetActive(true); // OnEnable → Show 재진입이 재생을 담당
+                return;
+            }
+            // Hide(또는 이전 Show)가 달리는 중이면 현재 알파에서 이어감 — 0으로 튀지 않게.
+            // 새 등장(OnEnable 직후 등)은 _running이 null이라 0부터 페이드 인.
+            float from = _running != null ? _cg.alpha : 0f;
+            if (_running != null) StopCoroutine(_running);
+            _running = StartCoroutine(CoPlay(show: true, from, null));
+        }
+
+        public void Hide(Action onHidden = null)
+        {
+            if (!gameObject.activeInHierarchy)
+            {
+                onHidden?.Invoke();
+                return;
+            }
+            EnsureGroup();
+            if (_running != null) StopCoroutine(_running);
+            _pendingHidden = onHidden;
+            _cg.blocksRaycasts = false; // 퇴장 중 유령 클릭 방지 (Show/OnDisable에서 원복)
+            // 현재 알파에서 이어서 퇴장 — Show 진행 중 Hide여도 스냅 없음 (평시엔 1).
+            _running = StartCoroutine(CoPlay(show: false, _cg.alpha, () =>
+            {
+                // 콜백은 직접 부르지 않는다 — SetActive(false)→OnDisable의 flush 단일 경로로
+                // 통일해 외부 SetActive(false)로 코루틴이 죽는 경우와 중복/유실 없이 동작.
+                gameObject.SetActive(false);
+            }));
+        }
+
+        IEnumerator CoPlay(bool show, float from, Action onDone)
+        {
+            float dur = show ? ShowDuration : HideDuration;
+            float to = show ? 1f : 0f;
+
+            // 시작 상태를 먼저 그린다 — 첫 프레임이 이전 상태(대개 알파 1)로 한 번
+            // 번쩍이지 않게.
+            ApplyFrame(from);
+
+            // 등장은 여는 프레임을 통째로 건너뛴다. 창을 여는 쪽은 SetActive 직후
+            // 설정 로드·탭 전환·레이아웃 재계산을 같은 프레임에서 마치기 때문에 그
+            // 프레임이 유독 길다 — 그 시간을 세면 등장이 시작하자마자 끝나 버린다.
+            if (show) yield return null;
+
+            float t = 0f;
+            while (t < dur)
+            {
+                // 흘러간 시간을 그대로 더하지 않는다(WindowAnimMath) — 긴 프레임 하나가
+                // 애니메이션을 통째로 삼키면 '애니메이션이 없다'로 보인다.
+                t = WindowAnimMath.Advance(t, Time.unscaledDeltaTime);
+                ApplyFrame(Mathf.Lerp(from, to, WindowAnimMath.Progress(t, dur)));
+                yield return null;
+            }
+            ApplyFrame(to);
+            _running = null;
+            onDone?.Invoke();
+        }
+
+        /// <summary>진행도 k(0=숨김, 1=표시)에 맞춰 알파와 팝 스케일을 함께 적용.</summary>
+        void ApplyFrame(float k)
+        {
+            _cg.alpha = k;
+            if (!UsePopScale) return;
+            float s = Mathf.Lerp(UiTheme.WindowPopScale, 1f, k);
+            transform.localScale = new Vector3(s, s, 1f);
+        }
+
+        void OnDisable()
+        {
+            // 외부 SetActive(false)로 즉시 닫힌 경우 상태 원복 (다음 열기 대비)
+            _cg.alpha = 1f;
+            _cg.blocksRaycasts = true;
+            transform.localScale = Vector3.one;
+            _running = null;
+            // Hide 진행 중 코루틴이 죽어도 닫힘 콜백은 유실 없이 여기서 flush
+            // (Hide 정상 완료 경로도 SetActive(false)→여기로 수렴 — 정확히 1회 실행)
+            var pending = _pendingHidden;
+            _pendingHidden = null;
+            pending?.Invoke();
+        }
+
+        void EnsureGroup()
+        {
+            if (_cg != null) return;
+            _cg = GetComponent<CanvasGroup>();
+            if (_cg == null) _cg = gameObject.AddComponent<CanvasGroup>();
+        }
+    }
+}

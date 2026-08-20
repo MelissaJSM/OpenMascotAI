@@ -1,0 +1,175 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# Core/failure_diagnosis.py
+# 서버(Main/LLM/TTS) 출력에서 오류를 사람이 이해할 수 있는 진단으로 바꾼다.
+#  - classify_line: 실시간 출력 줄의 오류성 판정 (로그창 색상 강조용)
+#  - diagnose: 비정상 종료 시 최근 출력 → 원인/해결/근거 (시그니처 테이블 기반)
+# Qt 무관 순수 모듈. 어떤 입력에도 예외를 던지지 않는 것이 계약이다.
+# ──────────────────────────────────────────────────────────────────────────────
+import logging
+import re
+from dataclasses import dataclass, field
+from typing import List, Optional, Tuple
+
+
+@dataclass(frozen=True)
+class Diagnosis:
+    summary: str                              # 원인 한 줄 요약
+    advice: str                               # 해결 안내 한 줄
+    evidence: List[str] = field(default_factory=list)  # 근거 원시 줄 (최대 3개)
+
+
+# ──────────────────────────────────────────────────────────────
+# 시그니처 테이블 (위에서부터 첫 매칭 승리)
+# ──────────────────────────────────────────────────────────────
+def _rx(*patterns: str) -> Tuple[re.Pattern, ...]:
+    return tuple(re.compile(p, re.IGNORECASE) for p in patterns)
+
+
+# 시그니처 매칭에서 제외할 알려진 무해 줄 — 메모리 피팅의 예정된 실패는
+# MTP 규칙을 촉발하면 안 된다 (다른 규칙은 같은 줄의 진짜 신호를 계속 잡는다)
+_BENIGN_LINE_RE = _rx(r"normal during memory fitting", r"\[spec\] failed to measure")
+# ※ 표시 숨김 목록(Core/manager/output_pipeline.NOISY_KEYWORDS)과 취지를 같이한다 — 수정 시 함께 검토
+
+_MODULE_RE = re.compile(r"ModuleNotFoundError: No module named '([^']+)'")
+_TRACEBACK_RE = re.compile(r"Traceback \(most recent call last\)")
+_EXCEPTION_LINE_RE = re.compile(r"^\s*[\w.]*(?:Error|Exception)\b.*:.*|^\s*[\w.]*(?:Error|Exception)\s*$")
+
+# MTP 규칙 — 무해 피팅 줄(_BENIGN_LINE_RE)은 이 규칙에서만 제외한다
+# (무관한 크래시가 MTP 실패로 오진되는 것 방지. 다른 규칙은 같은 줄의
+#  진짜 신호(OOM 등)를 계속 잡아야 한다)
+_MTP_RULE = (
+    _rx(r"(?:fail\w*|error|not\s*compatible).*(?:\bmtp\b|specul\w*|draft[- ]?model|draft vocab)",
+        r"\bmtp\b.*(?:not\s*found|unsupported|not\s*supported|missing|mismatch|invalid|fail)",
+        r"(?:unsupported|not\s*supported|invalid|missing).*\bmtp\b",
+        r"spec(?:ulative)?\b.*(?:unsupported|not\s*supported|incompatib\w*|mismatch|fail\w*)",
+        r"draft[- ]?model.*(?:incompatib\w*|mismatch|vocab|must\s*match)"),
+    "MTP/speculative decoding 초기화 실패",
+    "모델이 MTP를 지원하지 않거나 MTP GGUF가 잘못됐습니다 — LLM 탭에서 MTP 사용을 끄거나 올바른 MTP GGUF를 지정하세요",
+)
+
+# (패턴들, 원인 요약, 해결 안내) — 시그니처 규칙들
+# (MySQL 접속 실패 규칙은 SQLite 전환(2026-08-06)으로 소멸 — 서버가 더 이상
+#  MySQL에 접속하지 않아 해당 오류가 나올 수 없다)
+_RULES = (
+    (_rx(r"address already in use", r"error while attempting to bind", r"bind on address",
+         r"\[winerror 10048\]", r"errno 10048"),
+     "포트 충돌 (다른 프로그램이 포트를 점유 중)",
+     "포트(3545/3546/3982/4595)를 쓰는 다른 프로그램을 종료한 뒤 다시 시작하세요"),
+    (_rx(r"out of memory", r"failed to allocate", r"erroroutofdevicememory", r"memoryerror"),
+     "GPU/메모리 부족",
+     "GPU 레이어 수·컨텍스트 길이를 줄이거나 더 작은 양자화(Q4_K_M 등) 모델을 사용하세요"),
+    (_rx(r"failed to load model", r"gguf_init_from_file", r"invalid magic",
+         r"failed to open gguf"),
+     "LLM 모델 로드 실패",
+     "LLM 탭의 모델 경로를 확인하고, 파일이 손상됐다면 다시 다운로드하세요"),
+    (_rx(r"vk::.*error", r"vulkan.*(failed|error|no device)", r"errorinitializationfailed"),
+     "Vulkan GPU 초기화 실패",
+     "그래픽 드라이버를 최신으로 업데이트하고 GPU 인덱스 설정을 확인하세요"),
+    (_rx(r"filenotfounderror", r"no such file or directory", r"cannot find the file",
+         r"지정된 파일을 찾을 수 없습니다"),
+     "필요한 파일 누락",
+     "근거의 경로를 확인하세요. 필수 파일이면 라이브러리 탭 → 필수 파일에서 다시 다운로드하세요"),
+    (_rx(r"permissionerror", r"access is denied", r"액세스가 거부"),
+     "파일 접근 권한 문제",
+     "해당 파일을 쓰는 다른 프로그램(백신 포함)을 확인하거나 관리자 권한으로 실행해 보세요"),
+    _MTP_RULE,
+)
+
+# Windows NTSTATUS 종료 코드 해석 (부호 정규화 후 비교)
+_EXIT_CODES = {
+    0xC0000135: ("필요한 DLL 누락",
+                 "VC++ 재배포 패키지를 설치하거나 필수 파일을 다시 다운로드하세요"),
+    0xC0000005: ("메모리 접근 위반 (프로그램 크래시)",
+                 "그래픽 드라이버와 모델 파일 상태를 확인하세요"),
+    0xC000013A: ("외부에서 강제 종료됨",
+                 "작업 관리자나 백신이 프로세스를 종료했는지 확인하세요"),
+}
+
+# classify_line용 오류/경고 시그니처 (보수적 — 오탐이 누락보다 나쁘다)
+_LINE_ERROR_PATTERNS = _rx(
+    r"Traceback \(most recent call last\)",
+    r"^\s*[\w.]*(?:Error|Exception)\b\s*:",   # 예외 줄 (RuntimeError: ... 형태)
+    r"\bCRITICAL\b", r"\bFATAL\b",
+    r"failed to load", r"failed to allocate", r"failed to open",
+    r"address already in use", r"modulenotfounderror",
+    r"^\s*\d+(?:\.\d+){3}\s+E\s",  # llama-server(b10186) 자체 로그의 E 접두사 줄
+)
+_LINE_WARNING_RE = re.compile(r"\bwarning\b|^\s*\d+(?:\.\d+){3}\s+W\s", re.IGNORECASE)
+
+
+# ──────────────────────────────────────────────────────────────
+# 공개 API
+# ──────────────────────────────────────────────────────────────
+def classify_line(line: str) -> Optional[int]:
+    """실시간 출력 줄의 오류성 판정. logging.ERROR/WARNING 또는 None(평상)."""
+    try:
+        if any(p.search(line) for p in _LINE_ERROR_PATTERNS):
+            return logging.ERROR
+        if _LINE_WARNING_RE.search(line):
+            return logging.WARNING
+        return None
+    except Exception:
+        return None
+
+
+def diagnose(server_name: str, exit_code: int, recent_lines: List[str]) -> Diagnosis:
+    """비정상 종료의 원인을 최근 출력에서 진단한다. 항상 Diagnosis를 돌려준다."""
+    try:
+        return _diagnose(server_name, exit_code, list(recent_lines))
+    except Exception:
+        return Diagnosis(
+            summary="원인을 자동 특정하지 못했습니다",
+            advice="위쪽 원시 로그의 마지막 오류 부분을 확인하세요",
+        )
+
+
+# ──────────────────────────────────────────────────────────────
+# 내부 구현
+# ──────────────────────────────────────────────────────────────
+def _diagnose(server_name: str, exit_code: int, lines: List[str]) -> Diagnosis:
+    # 패키지 누락 — 모듈명 추출이 필요해 별도 처리
+    for line in reversed(lines):
+        m = _MODULE_RE.search(line)
+        if m:
+            module = m.group(1)
+            return Diagnosis(
+                summary=f"파이썬 패키지 누락: {module}",
+                advice=f"pip install {module} 후 다시 시작하세요",
+                evidence=[line.strip()],
+            )
+
+    # 시그니처 규칙 매칭 (최근 줄 우선)
+    for patterns, summary, advice in _RULES:
+        for line in reversed(lines):
+            if (patterns is _MTP_RULE[0]
+                    and any(b.search(line) for b in _BENIGN_LINE_RE)):
+                continue
+            if any(p.search(line) for p in patterns):
+                return Diagnosis(summary=summary, advice=advice, evidence=[line.strip()])
+
+    # 일반 traceback — 마지막 예외 줄을 요약으로
+    if any(_TRACEBACK_RE.search(line) for line in lines):
+        exc_line = next(
+            (line.strip() for line in reversed(lines) if _EXCEPTION_LINE_RE.match(line)),
+            "",
+        )
+        if exc_line:
+            return Diagnosis(
+                summary=f"파이썬 예외 발생: {exc_line}",
+                advice="근거의 예외 메시지를 확인하세요 (traceback 마지막 줄이 실제 원인입니다)",
+                evidence=[exc_line],
+            )
+
+    # 종료 코드 해석
+    code32 = exit_code & 0xFFFFFFFF if isinstance(exit_code, int) else 0
+    if code32 in _EXIT_CODES:
+        summary, advice = _EXIT_CODES[code32]
+        return Diagnosis(summary=f"{summary} (exit code=0x{code32:08X})", advice=advice)
+
+    # 폴백 — 마지막 오류성 줄 최대 3개를 근거로
+    error_lines = [line.strip() for line in lines if classify_line(line) == logging.ERROR]
+    return Diagnosis(
+        summary="원인을 자동 특정하지 못했습니다",
+        advice="위쪽 원시 로그의 마지막 오류 부분을 확인하세요",
+        evidence=error_lines[-3:],
+    )

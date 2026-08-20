@@ -1,0 +1,437 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# Core/manager/downloads.py — 다운로드 매니저·설치 판정·latest_release 배선 커버.
+# 잡 클래스 자체의 동작은 tests/manager/test_download_jobs.py에서 검증한다.
+# ──────────────────────────────────────────────────────────────────────────────
+import io
+import os
+import zipfile
+
+import pytest
+
+import Core.manager.download_jobs as jobs
+import Core.manager.downloads as dl
+from Core.manager.downloads import ArchiveJob, DownloadManager, HfRepoJob
+from Core.manager.registry import EssentialItem
+
+
+class FakeBus:
+    def __init__(self): self.events = []
+    def publish(self, type_, payload): self.events.append((type_, payload))
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 공용 더블
+# ──────────────────────────────────────────────────────────────────────────────
+def _zip_bytes(entries: dict) -> bytes:
+    """{경로: 내용}으로 인메모리 zip을 만든다."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        for name, content in entries.items():
+            zf.writestr(name, content)
+    return buf.getvalue()
+
+
+class _Resp:
+    """Content-Length 헤더와 청크 스트리밍을 흉내내는 가짜 응답."""
+
+    def __init__(self, data: bytes, on_first_chunk=None):
+        self._data = data
+        self._hook = on_first_chunk
+        self.headers = {"Content-Length": str(len(data))}
+        self.closed = False
+
+    def raise_for_status(self): pass
+
+    def iter_content(self, chunk_size):
+        for i in range(0, len(self._data), chunk_size):
+            if i == 0 and self._hook:
+                self._hook()
+            yield self._data[i:i + chunk_size]
+
+    def close(self): self.closed = True
+
+
+def _patch_lib_dirs(tmp_path, monkeypatch):
+    """레지스트리가 읽는 로드 경로 상수를 tmp로 돌린다."""
+    lib = tmp_path / "Lib"
+    monkeypatch.setattr(dl.server_config, "LIB_DIR", str(lib))
+    monkeypatch.setattr(dl.server_config.EMOTION, "LOCATION_EMOTION", str(lib / "Emotion"))
+    monkeypatch.setattr(dl.server_config.FILTER, "LOCATION_ROUTER", str(lib / "Search"))
+    return lib
+
+
+def _make_manager(tmp_path, monkeypatch, bus=None):
+    _patch_lib_dirs(tmp_path, monkeypatch)
+    return DownloadManager(bus=bus or FakeBus(), save_dir=str(tmp_path / "Models"))
+
+
+def _fake_latest(build="b10300", win_url=None):
+    return dl.releases.LatestRelease(
+        build=build,
+        win_url=win_url or f"https://example.com/llama-{build}-bin-win-vulkan-x64.zip",
+        linux_url=f"https://example.com/llama-{build}-bin-ubuntu-vulkan-x64.tar.gz")
+
+
+def test_hf_job_passes_finite_api_timeout(tmp_path, monkeypatch):
+    """허깅페이스 목록 조회도 타임아웃 없이 걸면 안 된다 — HF_API_TIMEOUT 그대로."""
+    seen = {}
+
+    class Info:
+        siblings = []
+
+    class Api:
+        def model_info(self, repo_id, files_metadata, timeout):
+            seen["timeout"] = timeout
+            return Info()
+
+    monkeypatch.setattr(jobs, "HfApi", lambda: Api())
+    mgr = _make_manager(tmp_path, monkeypatch)
+    mgr.get("Emotion").run()
+
+    assert seen["timeout"] is jobs.HF_API_TIMEOUT
+    assert jobs.HF_API_TIMEOUT == (10, 30)
+
+
+def test_archive_installed_check_factory(tmp_path):
+    """direct_archive 항목별 설치 판정: GptSoVits/Ffmpeg만 훅이 생기고 판정이 맞다."""
+    class _It:
+        def __init__(self, key, extract_dir):
+            self.key = key
+            self.extract_dir = extract_dir
+
+    gpt_dir = tmp_path / "GptSoVits"
+    check = dl._archive_installed_check(_It("GptSoVits", str(gpt_dir)))
+    assert check is not None and check() is False
+    (gpt_dir / "GPT_SoVITS" / "text").mkdir(parents=True)
+    (gpt_dir / "api_v2.py").write_text("tts")
+    assert check() is True
+
+    ff_dir = tmp_path / "ffmpeg"
+    check = dl._archive_installed_check(_It("Ffmpeg", str(ff_dir)))
+    assert check is not None and check() is False
+    ff_dir.mkdir()
+    (ff_dir / "ffmpeg.exe").write_text("exe")
+    assert check() is True
+
+    assert dl._archive_installed_check(_It("Unknown", str(tmp_path))) is None
+
+
+def test_manager_builds_jobs_and_snapshot(tmp_path):
+    bus = FakeBus()
+    mgr = DownloadManager(bus=bus, save_dir=str(tmp_path))
+    snap = mgr.snapshot()
+    # QAT 5 + 필수 6 + 선택(Asr17) 1 = 12키가 스냅샷에 존재
+    assert len(snap) == 12 and "Gemma4_31b" in snap and "LlamaCpp" in snap
+    assert "Asr" in snap and "Asr17" in snap
+    assert mgr.is_running("Gemma4_31b") is False
+
+
+def test_snapshot_payloads_share_one_key_set(tmp_path):
+    """행마다 필드가 다르면 프런트가 .get 방어를 강요당한다 — 키 집합을 균질하게 유지."""
+    mgr = DownloadManager(bus=FakeBus(), save_dir=str(tmp_path))
+    key_sets = {frozenset(payload) for payload in mgr.snapshot().values()}
+
+    assert len(key_sets) == 1
+    assert {"key", "running", "done", "error", "pct", "received", "total",
+            "speed_bps", "eta_s", "status_text", "disabled"} == set(next(iter(key_sets)))
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# llama.cpp latest_release 배선
+# ──────────────────────────────────────────────────────────────────────────────
+def _llama_job(tmp_path, monkeypatch, bus=None, latest=None):
+    monkeypatch.setattr(dl.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(dl.releases, "fetch_latest_release",
+                        lambda timeout=5.0: latest or _fake_latest())
+    mgr = _make_manager(tmp_path, monkeypatch, bus)
+    return mgr, mgr.get("LlamaCpp")
+
+
+def test_latest_release_job_is_wired_with_provider_and_hooks(tmp_path, monkeypatch):
+    _, job = _llama_job(tmp_path, monkeypatch)
+    assert isinstance(job, ArchiveJob)
+    assert job.url == "" and job.extract_dir == ""
+    assert job.url_provider is not None and job.on_complete is not None
+    assert job.already_installed is not None
+    assert job.save_dir == str(tmp_path / "Lib" / "LlamaCpp")
+
+
+def test_latest_release_job_resolves_url_per_os(tmp_path, monkeypatch):
+    _, job = _llama_job(tmp_path, monkeypatch)
+    assert job.url_provider() == "https://example.com/llama-b10300-bin-win-vulkan-x64.zip"
+    monkeypatch.setattr(dl.platform, "system", lambda: "Linux")
+    assert job.url_provider().endswith("llama-b10300-bin-ubuntu-vulkan-x64.tar.gz")
+
+
+def test_latest_release_fetch_failure_reports_status(tmp_path, monkeypatch):
+    def boom(timeout=5.0):
+        raise OSError("offline")
+    monkeypatch.setattr(dl.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(dl.releases, "fetch_latest_release", boom)
+    bus = FakeBus()
+    mgr = _make_manager(tmp_path, monkeypatch, bus)
+    monkeypatch.setattr(jobs, "http_get_stream",
+                        lambda url: pytest.fail("조회 실패 시 다운로드하면 안 됨"))
+
+    mgr.get("LlamaCpp").run()
+
+    assert "최신 버전 확인 실패" in bus.events[-1][1]["status_text"]
+
+
+def test_latest_release_installs_immediately_and_cleans_old(tmp_path, monkeypatch):
+    """다운로드 완료 즉시 해제 + 원본 삭제 + 구버전 정리 + 설치 빌드 표시."""
+    bus = FakeBus()
+    mgr, job = _llama_job(tmp_path, monkeypatch, bus)
+    save_dir = job.save_dir
+    os.makedirs(save_dir, exist_ok=True)
+    old = os.path.join(save_dir, "llama-b10186-bin-win-vulkan-x64.zip")
+    with zipfile.ZipFile(old, "w") as zf:
+        zf.writestr("llama-server.exe", "old exe")
+    monkeypatch.setattr(jobs, "http_get_stream",
+                        lambda url: _Resp(_zip_bytes({"llama-server.exe": "new exe"})))
+
+    job.run()
+
+    exe = os.path.join(save_dir, "bin", "win-vulkan-b10300", "llama-server.exe")
+    assert os.path.isfile(exe)                      # 즉시 해제됨
+    assert not os.path.exists(old)                  # 구버전 정리
+    assert not os.path.exists(
+        os.path.join(save_dir, "llama-b10300-bin-win-vulkan-x64.zip"))   # 원본 삭제
+    assert "설치 완료" in bus.events[-1][1]["status_text"]
+    assert mgr.llama_installed_build() == "b10300"
+
+
+def test_latest_release_holds_install_when_build_not_recognized(tmp_path, monkeypatch):
+    """받은 파일이 스캔에 안 잡히면(자산 접두어 변경 등) 구버전을 지우지 않는다."""
+    bus = FakeBus()
+    renamed = "https://example.com/renamed-b10300-bin-win-vulkan-x64.zip"
+    _, job = _llama_job(tmp_path, monkeypatch, bus,
+                        latest=_fake_latest(win_url=renamed))
+    save_dir = job.save_dir
+    os.makedirs(save_dir, exist_ok=True)
+    old = os.path.join(save_dir, "llama-b10186-bin-win-vulkan-x64.zip")
+    with zipfile.ZipFile(old, "w") as zf:
+        zf.writestr("llama-server.exe", "old exe")
+    monkeypatch.setattr(jobs, "http_get_stream",
+                        lambda url: _Resp(_zip_bytes({"llama-server.exe": "new exe"})))
+
+    job.run()
+
+    assert os.path.exists(old)                                  # 구버전 보존
+    assert not os.path.isdir(os.path.join(save_dir, "bin"))     # 해제도 하지 않는다
+    assert "설치 보류" in bus.events[-1][1]["status_text"]
+
+
+def test_latest_release_holds_install_when_archive_corrupt(tmp_path, monkeypatch):
+    """빌드명은 맞지만 열리지 않는 다운로드는 설치를 보류하고 구버전을 지키다.
+
+    (Ui/download_controller.py 시절 test_on_complete_skips_cleanup_when_archive_corrupt
+     이식 — archive_readable 가드가 유일하게 뮤테이션에서 살아남던 지점이다.)"""
+    bus = FakeBus()
+    _, job = _llama_job(tmp_path, monkeypatch, bus)
+    save_dir = job.save_dir
+    os.makedirs(save_dir, exist_ok=True)
+    old = os.path.join(save_dir, "llama-b10186-bin-win-vulkan-x64.zip")
+    with zipfile.ZipFile(old, "w") as zf:
+        zf.writestr("llama-server.exe", "old exe")
+    # 파일명은 최신 빌드지만 내용이 zip이 아니다 → find_installed는 인식하되
+    # archive_readable이 False라 설치 단계로 넘어가면 안 된다.
+    monkeypatch.setattr(jobs, "http_get_stream", lambda url: _Resp(b"not a zip"))
+
+    job.run()
+
+    corrupt = os.path.join(save_dir, "llama-b10300-bin-win-vulkan-x64.zip")
+    assert os.path.exists(corrupt)                              # 받은 파일은 남는다
+    assert os.path.exists(old)                                  # 구버전 보존
+    assert not os.path.isdir(os.path.join(save_dir, "bin"))     # 해제도 하지 않는다
+    assert "설치 보류" in bus.events[-1][1]["status_text"]
+
+
+def test_latest_release_keeps_archive_when_install_fails(tmp_path, monkeypatch):
+    """가드는 통과했지만 해제가 실패하면 아카이브를 남기고 재시도 안내를 띄운다."""
+    bus = FakeBus()
+    _, job = _llama_job(tmp_path, monkeypatch, bus)
+    save_dir = job.save_dir
+    os.makedirs(save_dir, exist_ok=True)
+    old = os.path.join(save_dir, "llama-b10186-bin-win-vulkan-x64.zip")
+    with zipfile.ZipFile(old, "w") as zf:
+        zf.writestr("llama-server.exe", "old exe")
+    # 열리지만 llama-server가 없는 zip → install_from_archive 실패
+    monkeypatch.setattr(jobs, "http_get_stream",
+                        lambda url: _Resp(_zip_bytes({"README.md": "no server"})))
+
+    job.run()
+
+    assert os.path.exists(
+        os.path.join(save_dir, "llama-b10300-bin-win-vulkan-x64.zip"))   # 아카이브 보존
+    assert os.path.exists(old)                                           # 구버전 보존
+    assert "재시도" in bus.events[-1][1]["status_text"]
+
+
+def test_latest_release_skips_download_when_build_installed(tmp_path, monkeypatch):
+    """확정된 최신 빌드가 이미 해제되어 있으면 재다운로드하지 않는다 (수백 MB 절약)."""
+    bus = FakeBus()
+    _, job = _llama_job(tmp_path, monkeypatch, bus)
+    exe = os.path.join(job.save_dir, "bin", "win-vulkan-b10300", "llama-server.exe")
+    os.makedirs(os.path.dirname(exe))
+    with open(exe, "w", encoding="utf-8") as f:
+        f.write("exe")
+    monkeypatch.setattr(jobs, "http_get_stream",
+                        lambda url: pytest.fail("재다운로드가 일어나면 안 됨"))
+
+    job.run()
+
+    assert bus.events[-1][1]["status_text"] == "상태: 이미 설치됨 (최신 버전)"
+
+
+def test_unextracted_archive_of_same_build_does_not_skip(tmp_path, monkeypatch):
+    """빌드는 같아도 해제되지 않은 아카이브만 있으면 설치 완료가 아니다
+    (already_installed의 exe_path 조건을 직접 검증)."""
+    bus = FakeBus()
+    _, job = _llama_job(tmp_path, monkeypatch, bus)
+    os.makedirs(job.save_dir, exist_ok=True)
+    with zipfile.ZipFile(
+            os.path.join(job.save_dir, "llama-b10300-bin-win-vulkan-x64.zip"), "w") as zf:
+        zf.writestr("llama-server.exe", "exe")
+    called = []
+
+    def fake_stream(url):
+        called.append(url)
+        return _Resp(_zip_bytes({"llama-server.exe": "exe"}))
+    monkeypatch.setattr(jobs, "http_get_stream", fake_stream)
+
+    job.run()
+
+    assert called                                    # 스킵 없이 다운로드 진행
+    assert "이미 설치됨" not in bus.events[-1][1]["status_text"]
+
+
+def test_llama_installed_build_is_none_when_archive_only(tmp_path, monkeypatch):
+    """아카이브만 있는 상태(미해제)는 설치됨이 아니다."""
+    monkeypatch.setattr(dl.platform, "system", lambda: "Windows")
+    lib = _patch_lib_dirs(tmp_path, monkeypatch)
+    save_dir = lib / "LlamaCpp"
+    save_dir.mkdir(parents=True)
+    with zipfile.ZipFile(save_dir / "llama-b10245-bin-win-vulkan-x64.zip", "w") as zf:
+        zf.writestr("llama-server.exe", "exe")
+
+    mgr = DownloadManager(bus=FakeBus(), save_dir=str(tmp_path / "Models"))
+
+    assert mgr.llama_installed_build() is None
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 매니저 배선
+# ──────────────────────────────────────────────────────────────────────────────
+def test_manager_maps_kinds_to_job_classes(tmp_path, monkeypatch):
+    mgr = _make_manager(tmp_path, monkeypatch)
+    assert isinstance(mgr.get("LlamaCpp"), ArchiveJob)
+    assert isinstance(mgr.get("GptSoVits"), ArchiveJob)
+    assert isinstance(mgr.get("Emotion"), HfRepoJob)
+    assert isinstance(mgr.get("Router"), HfRepoJob)
+    assert mgr.get("Emotion").repo_id == "MelissaJ/koelectra-emotion-7-emotion-base-onnx"
+    assert mgr.get("GptSoVits").extract_dir == str(tmp_path / "Lib" / "GptSoVits")
+
+
+def test_manager_wires_installed_check_for_direct_archives(tmp_path, monkeypatch):
+    """direct_archive 잡에 설치 판정 훅이 실제로 걸려야 한다 (배선 누락 가드)."""
+    monkeypatch.setattr(dl.platform, "system", lambda: "Windows")
+    lib = _patch_lib_dirs(tmp_path, monkeypatch)
+    mgr = DownloadManager(bus=FakeBus(), save_dir=str(tmp_path / "Models"))
+
+    gpt = mgr.get("GptSoVits")
+    assert gpt.already_installed is not None and gpt.already_installed() is False
+    (lib / "GptSoVits" / "GPT_SoVITS" / "text").mkdir(parents=True)
+    (lib / "GptSoVits" / "api_v2.py").write_text("tts")
+    assert gpt.already_installed() is True
+
+    ff = mgr.get("Ffmpeg")
+    assert ff.already_installed is not None and ff.already_installed() is False
+    (lib / "ffmpeg").mkdir(parents=True)
+    (lib / "ffmpeg" / "ffmpeg.exe").write_text("exe")
+    assert ff.already_installed() is True
+
+
+def test_every_enabled_direct_archive_gets_installed_check():
+    """새 direct_archive 키가 훅 없이 추가되면 여기서 잡힌다."""
+    from Core.manager.registry import build_essential_registry
+    for item in build_essential_registry(system="Windows"):
+        if item.kind == "direct_archive" and item.enabled:
+            assert dl._archive_installed_check(item) is not None, item.key
+
+
+def test_direct_archive_installed_text_omits_version_claim(tmp_path, monkeypatch):
+    """존재 판정뿐인 해제형은 '(최신 버전)'을 주장하면 안 된다."""
+    monkeypatch.setattr(dl.platform, "system", lambda: "Windows")
+    lib = _patch_lib_dirs(tmp_path, monkeypatch)
+    (lib / "GptSoVits" / "GPT_SoVITS" / "text").mkdir(parents=True)
+    (lib / "GptSoVits" / "api_v2.py").write_text("tts")
+    bus = FakeBus()
+    mgr = DownloadManager(bus=bus, save_dir=str(tmp_path / "Models"))
+    monkeypatch.setattr(jobs, "http_get_stream",
+                        lambda url: pytest.fail("설치된 상태에서 다운로드하면 안 됨"))
+
+    mgr.get("GptSoVits").run()
+
+    assert bus.events[-1][1]["status_text"] == "상태: 이미 설치됨"
+
+
+def test_manager_skips_unknown_kind(tmp_path, monkeypatch):
+    """미지의 kind는 조용히 HF로 오분류되지 않고 건너뛴다."""
+    monkeypatch.setattr(dl, "build_essential_registry",
+                        lambda *a, **k: [EssentialItem(key="Mystery", kind="mystery",
+                                                       source="x", save_dir=str(tmp_path))])
+    mgr = DownloadManager(bus=FakeBus(), save_dir=str(tmp_path))
+
+    assert "Mystery" not in mgr.jobs
+
+
+def test_disabled_job_is_noop_and_excluded_from_batch(tmp_path, monkeypatch):
+    """비활성 항목(리눅스의 ffmpeg)은 기동 불가 + 사유 표시 + 일괄 목록 제외."""
+    monkeypatch.setattr(dl.platform, "system", lambda: "Linux")
+    bus = FakeBus()
+    mgr = _make_manager(tmp_path, monkeypatch, bus)
+    job = mgr.get("Ffmpeg")
+
+    assert job.disabled is True and job.last["disabled"] is True
+    assert "윈도우 전용" in job.last["status_text"]
+
+    job.run()
+
+    assert bus.events == []                          # 이벤트조차 내지 않는다
+    assert "Ffmpeg" not in mgr.essential_keys()      # 일괄 다운로드 자동 제외
+
+
+def test_cancel_all_targets_running_jobs_only(tmp_path, monkeypatch):
+    """유휴 잡에 취소를 걸면 상태 라벨만 오염된다 — running인 잡만 건드린다."""
+    bus = FakeBus()
+    mgr = _make_manager(tmp_path, monkeypatch, bus)
+    mgr.get("GptSoVits").running = True
+
+    mgr.cancel_all()
+
+    assert mgr.get("GptSoVits").cancelled() is True
+    assert mgr.get("Emotion").cancelled() is False
+    assert mgr.get("Gemma4_31b").cancelled() is False
+
+
+def test_cancel_ignores_idle_job(tmp_path, monkeypatch):
+    bus = FakeBus()
+    mgr = _make_manager(tmp_path, monkeypatch, bus)
+
+    mgr.cancel("Emotion")
+
+    assert bus.events == []                          # 유휴 잡은 보고도 하지 않는다
+    assert mgr.get("Emotion").cancelled() is False
+
+
+def test_manager_cancel_marks_running_job(tmp_path, monkeypatch):
+    bus = FakeBus()
+    mgr = _make_manager(tmp_path, monkeypatch, bus)
+    job = mgr.get("GptSoVits")
+    job.running = True
+
+    mgr.cancel("GptSoVits")
+
+    assert job.cancelled() is True
+    assert "취소 중" in bus.events[-1][1]["status_text"]

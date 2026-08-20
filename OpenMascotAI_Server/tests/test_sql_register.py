@@ -1,0 +1,157 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# tests/test_sql_register.py
+# SQLite 스키마 자동 등록(ensure_schema) 테스트 — 실DB(tmp_path 파일)로 검증.
+#
+# 목적: 서버가 첫 연결 시 필요한 모든 테이블(logs/memoryState/serverSettings)과
+# 컬럼을 스스로 보장한다(멱등). MySQL 시절의 'SQL 테이블 등록' 버튼 개념은
+# 소멸했다 — 스키마 등록은 DatabaseManager.connect()가 자동 수행한다.
+# ──────────────────────────────────────────────────────────────────────────────
+import sqlite3
+
+from Core.sql_schema import EXPECTED_SCHEMA, ensure_schema
+
+
+def _cols(conn, table):
+    return {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+
+
+def _full_columns(table):
+    """기대 스키마상 해당 테이블의 전체 컬럼 목록(id 포함)."""
+    return set(EXPECTED_SCHEMA[table]["columns"])
+
+
+# ── ensure_schema: 생성/멱등/보강/시드 ───────────────────────────────────────
+
+def test_ensure_schema_creates_all_tables(tmp_path):
+    conn = sqlite3.connect(tmp_path / "t.db")
+    report = ensure_schema(conn)
+    assert set(report["created"]) == {"logs", "memoryState", "serverSettings"}
+    for table in EXPECTED_SCHEMA:
+        assert _cols(conn, table) == set(EXPECTED_SCHEMA[table]["columns"])
+
+
+def test_ensure_schema_idempotent(tmp_path):
+    conn = sqlite3.connect(tmp_path / "t.db")
+    ensure_schema(conn)
+    report = ensure_schema(conn)
+    assert report["created"] == [] and report["added"] == {}
+
+
+def test_ensure_schema_adds_missing_column(tmp_path):
+    conn = sqlite3.connect(tmp_path / "t.db")
+    ensure_schema(conn)
+    conn.execute("ALTER TABLE logs RENAME TO logs_old")
+    conn.execute(
+        "CREATE TABLE logs (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "user TEXT NOT NULL, assistant TEXT NOT NULL)"
+    )
+    report = ensure_schema(conn)
+    assert "emotion" in report["added"]["logs"]
+    # 보강 후 전체 컬럼이 기대 스키마와 일치해야 한다
+    assert _cols(conn, "logs") == _full_columns("logs")
+
+
+def test_ensure_schema_seeds_default_rows(tmp_path):
+    conn = sqlite3.connect(tmp_path / "t.db")
+    ensure_schema(conn)
+    assert conn.execute("SELECT COUNT(*) FROM serverSettings WHERE id=1").fetchone()[0] == 1
+    assert conn.execute("SELECT COUNT(*) FROM memoryState WHERE id=1").fetchone()[0] == 1
+
+
+def test_ensure_schema_seed_does_not_duplicate_or_overwrite(tmp_path):
+    """기본 행 시드는 INSERT OR IGNORE — 재실행해도 기존 값이 보존돼야 한다."""
+    conn = sqlite3.connect(tmp_path / "t.db")
+    ensure_schema(conn)
+    conn.execute("UPDATE memoryState SET summary='- 기억' WHERE id=1")
+    conn.commit()
+    ensure_schema(conn)
+    assert conn.execute("SELECT COUNT(*) FROM memoryState").fetchone()[0] == 1
+    assert conn.execute("SELECT summary FROM memoryState WHERE id=1").fetchone()[0] == "- 기억"
+
+
+# ── 기대 스키마 명세 가드 (EXPECTED_SCHEMA 딕셔너리 직접 검사) ────────────────
+
+def test_expected_schema_covers_all_code_columns():
+    """save_command/fetch가 쓰는 serverSettings 컬럼이 기대 스키마에 빠짐없이 있어야 한다."""
+    expected = _full_columns("serverSettings")
+    required = {
+        "id", "memory_summary_enable", "character_concept", "character_name",
+        "command_feedback", "command_search", "llm_location", "llm_model_file",
+        "context_length", "tts_enable", "cpu_threads",
+        "llm_cache_quant", "llm_gpu_index", "llm_gpu_split",
+        "llm_mmproj_path", "llm_lora_path", "llm_stock_mode",
+        "llm_mtp_path", "llm_mtp_enabled",
+        "llm_gpu_layers", "llm_temperature", "llm_top_k", "llm_top_p", "llm_min_p",
+        "llm_repetition_penalty", "llm_presence_penalty", "llm_frequency_penalty",
+        "tts_language",
+        "filter_use_gpu", "tts_gpu_index", "filter_gpu_index",
+        # 설정 SQLite 단일화(2026-08-07): config.json에만 있던 값들
+        "gpu_devices",
+        "llama_host", "llama_port", "tts_host", "tts_port",
+        "audio_server_host", "audio_server_port",
+        "main_server_host", "main_server_port",
+        "observe_hash_threshold", "observe_temperature",
+    }
+    assert required <= expected, f"누락: {required - expected}"
+    # 제거된 컬럼이 신규 DB에 다시 생기지 않아야 한다
+    # (ONNX 전환 + llm_tensor_parallel: Vulkan은 row 분할 미지원이라 기능 자체 제거)
+    removed = {
+        "llm_tensor_parallel",
+        "gpu_tts", "tts_batch_size", "tts_parallel_infer", "tts_split_bucket",
+        "tts_seed", "tts_top_k", "tts_top_p", "tts_temperature",
+        "tts_repetition_penalty", "tts_speed_factor", "gpu_filter",
+        "emotion_location", "emotion_model_file", "router_location", "router_model_file",
+        "tts_text_split_method",
+    }
+    assert not (removed & expected), f"제거 대상 컬럼이 스키마에 남아있음: {removed & expected}"
+
+    # logs: 서버가 읽고 쓰는 컬럼 전부
+    assert _full_columns("logs") == {
+        "id", "user", "assistant", "emotion", "userTime", "assistantTime",
+        "isFeedback", "isLearning", "feedbackData", "feedbackHint",
+    }
+
+    # memoryState: 롤링 요약 상태
+    assert _full_columns("memoryState") == {
+        "id", "window_start_log_id", "summary", "last_summary_log_id", "updated_at",
+    }
+
+
+def test_expected_schema_uses_sqlite_types():
+    """MySQL 방언(VARCHAR/TINYINT/FLOAT/AUTO_INCREMENT)이 남아있으면 안 된다."""
+    for table, spec in EXPECTED_SCHEMA.items():
+        for name, ddl in spec["columns"].items():
+            up = ddl.upper()
+            for banned in ("VARCHAR", "TINYINT", "FLOAT", "AUTO_INCREMENT", "ON UPDATE"):
+                assert banned not in up, f"{table}.{name}: SQLite 비호환 DDL — {ddl}"
+
+
+def test_expected_schema_has_mtp_columns():
+    """MTP 설정 영속화 컬럼 — LoRA 컬럼(llm_lora_path/llm_stock_mode)과 동일 패턴."""
+    cols = EXPECTED_SCHEMA["serverSettings"]["columns"]
+    assert cols["llm_mtp_path"] == "TEXT DEFAULT ''"
+    assert cols["llm_mtp_enabled"] == "INTEGER DEFAULT 0"
+
+
+def test_expected_schema_settings_unification_column_defaults():
+    """설정 단일화 신규 컬럼의 DDL DEFAULT는 코드 기본값과 일치해야 한다
+    (신규 설치 시드 행이 곧 코드 기본값이 되도록 — server_config._apply 기본값 참조)."""
+    cols = EXPECTED_SCHEMA["serverSettings"]["columns"]
+    assert cols["gpu_devices"] == "TEXT DEFAULT ''"
+    assert cols["llama_host"] == "TEXT DEFAULT '127.0.0.1'"
+    assert cols["llama_port"] == "INTEGER DEFAULT 3982"
+    assert cols["tts_host"] == "TEXT DEFAULT '127.0.0.1'"
+    assert cols["tts_port"] == "INTEGER DEFAULT 4595"
+    assert cols["audio_server_host"] == "TEXT DEFAULT '0.0.0.0'"
+    assert cols["audio_server_port"] == "INTEGER DEFAULT 3546"
+    assert cols["main_server_host"] == "TEXT DEFAULT '0.0.0.0'"
+    assert cols["main_server_port"] == "INTEGER DEFAULT 3545"
+    assert cols["observe_hash_threshold"] == "INTEGER DEFAULT 10"
+    assert cols["observe_temperature"] == "REAL DEFAULT 0.3"
+
+
+def test_register_schema_and_insert_default_sql_are_removed():
+    """MySQL 전용 경로(원격 접속형 register_schema, 기본값 INSERT 상수)는 삭제됐다."""
+    import Core.sql_schema as sql_schema
+    assert not hasattr(sql_schema, "register_schema")
+    assert not hasattr(sql_schema, "INSERT_DEFAULT_SERVER_SETTINGS_SQL")

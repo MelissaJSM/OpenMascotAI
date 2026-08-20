@@ -1,0 +1,44 @@
+# tests/manager/test_registry.py
+# 레지스트리(Core.manager.registry)와 그 키를 하드코딩한 프런트(Ui/web/js/tabs/library.js)의
+# 정합을 함께 본다 — 구 tests/test_ui_layout.py의 "탭 행 == 레지스트리 항목" 검증 대체.
+import os
+import re
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+LIBRARY_JS = os.path.join(REPO_ROOT, "Ui", "web", "js", "tabs", "library.js")
+
+
+def _js_string_array(source: str, name: str) -> list[str]:
+    """library.js의 `const NAME = ["a", "b"];`에서 문자열 목록을 뽑는다."""
+    m = re.search(rf"const\s+{name}\s*=\s*\[(.*?)\]\s*;", source, re.S)
+    assert m, f"library.js에서 {name} 선언을 찾지 못했습니다"
+    return re.findall(r'"([^"]+)"', m.group(1))
+
+
+def test_registry_importable_from_core():
+    from Core.manager.registry import build_default_registry, build_essential_registry
+    reg = build_default_registry()
+    assert len(reg.items) == 5 and all(k.startswith("Gemma4_") for k in reg.items)
+    items = build_essential_registry(system="Windows")
+    assert [i.key for i in items] == \
+        ["LlamaCpp", "GptSoVits", "Ffmpeg", "Emotion", "Router", "Asr"]
+
+
+def test_frontend_row_keys_match_registry():
+    """프런트가 하드코딩한 행 키가 백엔드 레지스트리와 순서까지 같아야 한다.
+
+    어긋나면 존재하지 않는 키로 /api/download를 호출해 404가 나거나(추가 누락),
+    받을 수 있는 파일이 화면에 아예 없다(삭제 누락). 파이썬 쪽만 고치고 JS를
+    잊는 실수를 여기서 잡는다."""
+    from Core.manager.registry import build_default_registry, build_essential_registry
+
+    with open(LIBRARY_JS, encoding="utf-8") as f:
+        source = f.read()
+
+    # ffmpeg은 리눅스에서 enabled=False로 내려갈 뿐 행 자체는 항상 그려진다 —
+    # 프런트 목록과 비교할 기준은 OS와 무관한 전체 항목이다.
+    assert _js_string_array(source, "ESSENTIAL_KEYS") == \
+        [i.key for i in build_essential_registry(system="Windows")]
+    assert _js_string_array(source, "ESSENTIAL_KEYS") == \
+        [i.key for i in build_essential_registry(system="Linux")]
+    assert _js_string_array(source, "QAT_KEYS") == list(build_default_registry().items)

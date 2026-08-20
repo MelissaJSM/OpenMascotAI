@@ -1,0 +1,27 @@
+# 구버전 설정 파일 (로컬 경로·페르소나 프롬프트 포함 — 커밋 금지)
+# 설정은 이제 SQLite(data/lucia.db)에 저장되며, config.json은 첫 기동 시
+# 자동 흡수 후 .migrated로 개명된다 (2026-08-07 설정 단일화)
+config.json
+config.json.migrated
+
+# 런타임 생성물 (Core/server/audio_store.py가 프로젝트 루트 기준 절대경로로 생성)
+/audio_files/
+/temp_images/
+
+# 런타임 코어파일(Lib) 중 대용량 파일 — llama.cpp 프리빌드/해제 바이너리, 감정·검색 ONNX,
+# GptSoVits 모델 웨이트, 윈도우용 ffmpeg (수백 MB — 직접 다운로드, 커밋 금지)
+Lib/LlamaCpp/
+Lib/Emotion/
+Lib/Search/
+Lib/GptSoVits/GPT_SoVITS/pretrained_models/
+Lib/ffmpeg/
+
+# 환경 세팅 스크립트(setup.bat/setup.sh)가 만드는 가상환경
+/venv/
+# 파이썬 바이트코드 캐시 (모든 하위 폴더)
+__pycache__/
+
+# SQLite DB (첫 연결 시 자동 생성 — 대화 로그·설정, 커밋 금지)
+/data/
+# MySQL 시절 백업 덤프 (대화 로그 포함 — 이관 후 참고용 로컬 파일, 커밋 금지)
+mysqldata.sql

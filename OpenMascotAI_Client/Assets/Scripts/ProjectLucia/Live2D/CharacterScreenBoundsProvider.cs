@@ -1,0 +1,109 @@
+using ProjectLucia.Layout;
+using UnityEngine;
+
+namespace ProjectLucia.Live2D
+{
+    /// <summary>
+    /// Live2D 모델의 월드 바운드를 스크린 Rect로 계산해 캐시한다.
+    /// 매 프레임 1회 계산은 SatelliteLayoutEngine.LateUpdate가 Recalculate()를 호출해 보장한다
+    /// (자체 Update 없음 — 중복 계산 방지). 다른 모든 컨트롤러는 이 값을 소비한다
+    /// (캐릭터 비의존 — 모델 참조만 갈아끼우면 됨).
+    /// </summary>
+    public class CharacterScreenBoundsProvider : MonoBehaviour
+    {
+        GameObject _model;
+        Camera _cam;
+        Renderer[] _renderers;
+        // 4차 공사(R8): idle 모션의 미세 진동으로 위성 UI(말풍선/입력창/이모티콘)가
+        // 출렁이는 문제 — 원시 Rect를 그대로 쓰지 않고 안정화 계층을 거친다.
+        readonly BoundsStabilizer _stabilizer = new BoundsStabilizer();
+
+        /// <summary>
+        /// 3D(VRM): 포즈에 따라 매 프레임 변하는 SkinnedMesh 바운즈 대신, 바인드 후 안정된 첫 포즈(A포즈·시선 중립)를 한 번 캡처해
+        /// 루트 로컬 고정 박스로 쓴다(루트 이동·배율·요 회전만 따라감). 머리 회전·스프링본·호흡이 위성 UI를 흔들지 않게(2026-08-18 스모크).
+        /// </summary>
+        public bool StablePose;
+        bool _stableCaptured; int _bindFrame; readonly Vector3[] _stableLocal = new Vector3[8];
+        const int StableCaptureDelayFrames = 6;   // 로드 프레임의 T포즈·스프링본 초기 출렁임을 피해 A포즈가 잡힌 뒤 캡처(스프링본 리셋 뒤 한두 프레임 여유 포함, 2026-08-18)
+
+        /// <summary>틸트/배율 변경 등으로 고정 박스를 다시 잡아야 할 때.</summary>
+        public void RecaptureStable() { _stableCaptured = false; _bindFrame = Time.frameCount; }
+
+        public bool HasBounds { get; private set; }
+        /// <summary>스크린 픽셀 Rect (원점 좌하단).</summary>
+        public Rect ScreenRect { get; private set; }
+        /// <summary>월드 바운드 (발밑 계산 등에 사용).</summary>
+        public Bounds WorldBounds { get; private set; }
+        public Camera Cam => _cam;
+
+        public void Bind(GameObject model, Camera cam)
+        {
+            _model = model;
+            _cam = cam;
+            _renderers = model != null ? model.GetComponentsInChildren<Renderer>(true) : null;
+            HasBounds = false;
+            _stableCaptured = false; _bindFrame = Time.frameCount;
+            // 모델 교체 시 이전 모델의 안정화 상태를 들고 가면 첫 프레임에 엉뚱한
+            // 위치에서 스무딩이 시작된다 — 새 원시값을 즉시 채택하도록 초기화.
+            _stabilizer.Reset();
+        }
+
+        /// <summary>드래그/스케일 직후 같은 프레임에 최신값이 필요할 때 직접 호출.</summary>
+        public void Recalculate()
+        {
+            HasBounds = false;
+            if (_model == null || _cam == null || _renderers == null) return;
+
+            var has = false;
+            var bounds = new Bounds();
+            foreach (var r in _renderers)
+            {
+                if (r == null || !r.enabled) continue;
+                if (!has) { bounds = r.bounds; has = true; }
+                else bounds.Encapsulate(r.bounds);
+            }
+            if (!has) return;
+
+            if (StablePose)
+            {
+                if (!_stableCaptured && Time.frameCount >= _bindFrame + StableCaptureDelayFrames)
+                {
+                    var min0 = bounds.min; var max0 = bounds.max; var mt = _model.transform;
+                    for (int i = 0; i < 8; i++)
+                        _stableLocal[i] = mt.InverseTransformPoint(new Vector3((i & 1) == 0 ? min0.x : max0.x, (i & 2) == 0 ? min0.y : max0.y, (i & 4) == 0 ? min0.z : max0.z));
+                    _stableCaptured = true;
+                }
+                if (_stableCaptured)
+                {
+                    var mt = _model.transform;
+                    var wb = new Bounds(mt.TransformPoint(_stableLocal[0]), Vector3.zero);
+                    for (int i = 1; i < 8; i++) wb.Encapsulate(mt.TransformPoint(_stableLocal[i]));
+                    bounds = wb;
+                }
+            }
+
+            WorldBounds = bounds;
+            var min = bounds.min;
+            var max = bounds.max;
+            // 8코너 투영 (원근 카메라 대응)
+            Vector2 sMin = new Vector2(float.MaxValue, float.MaxValue);
+            Vector2 sMax = new Vector2(float.MinValue, float.MinValue);
+            for (int i = 0; i < 8; i++)
+            {
+                var corner = new Vector3(
+                    (i & 1) == 0 ? min.x : max.x,
+                    (i & 2) == 0 ? min.y : max.y,
+                    (i & 4) == 0 ? min.z : max.z);
+                var s = _cam.WorldToScreenPoint(corner);
+                sMin = Vector2.Min(sMin, s);
+                sMax = Vector2.Max(sMax, s);
+            }
+            var rawRect = Rect.MinMaxRect(sMin.x, sMin.y, sMax.x, sMax.y);
+            // 드래그(프레임당 수 px 이상 이동)는 데드밴드(4px)를 즉시 넘겨 그대로
+            // 통과하므로 지연 없이 따라간다. idle 모션의 1~3px 미세 진동만 흡수되고,
+            // 그보다 큰 변화는 SmoothFactor(0.35) 평활로 수 프레임 내 부드럽게 수렴한다.
+            ScreenRect = _stabilizer.Apply(rawRect);
+            HasBounds = true;
+        }
+    }
+}

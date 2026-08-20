@@ -1,0 +1,488 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# Core/manager/db_service.py 단위 테스트 — HTTP 계층 없이 함수만 직접 부른다.
+# (라우트 배선은 tests/manager/test_manager_app.py가 따로 덮는다)
+# ──────────────────────────────────────────────────────────────────────────────
+import glob
+import os
+import re
+import sqlite3
+
+import pytest
+
+import Core.server_config as server_config
+from Core.manager import db_service
+from Core.sql_schema import ensure_schema
+
+
+class FakeDB:
+    def __init__(self, ok=True):
+        self.ok = ok
+        self.closed = False
+
+    def save_command(self):
+        return self.ok
+
+    def close(self):
+        self.closed = True
+
+
+def test_save_command_reports_outcome(monkeypatch):
+    db = FakeDB(ok=True)
+    monkeypatch.setattr("Core.sql.DatabaseManager", lambda: db)
+    assert db_service.save_command() is True
+    assert db.closed is True                      # 연결은 항상 닫는다
+
+    monkeypatch.setattr("Core.sql.DatabaseManager", lambda: FakeDB(ok=False))
+    assert db_service.save_command() is False
+
+    def boom():
+        raise RuntimeError("no db")
+
+    monkeypatch.setattr("Core.sql.DatabaseManager", boom)
+    assert db_service.save_command() is False     # 예외도 밖으로 새지 않는다
+
+
+def test_fetch_helpers_are_removed():
+    """설정 단일화(S3): '불러오기' 경로 소멸 — 설정 조회는 server_config 전역
+    (GET /api/config)이 유일하다. fetch/FETCHERS는 더 이상 없어야 한다."""
+    for name in ("fetch", "FETCHERS"):
+        assert not hasattr(db_service, name), f"{name} 잔존"
+
+
+def test_status_opens_real_db_and_reports_path(tmp_path, monkeypatch):
+    monkeypatch.setattr(server_config, "DB_PATH", str(tmp_path / "lucia.db"))
+    report = db_service.status()
+    assert report == {"ok": True, "error": None, "path": str(tmp_path / "lucia.db")}
+
+
+def test_status_wraps_errors(monkeypatch):
+    class Boom:
+        def connect(self):
+            raise RuntimeError("refused")
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr("Core.sql.DatabaseManager", Boom)
+    report = db_service.status()
+    assert report["ok"] is False and "refused" in report["error"]
+    assert report["path"] == server_config.DB_PATH
+
+
+def test_clear_logs_delegates_to_delete_all_logs(monkeypatch):
+    class FakeClear:
+        called = 0
+
+        def delete_all_logs(self):
+            FakeClear.called += 1
+            return True
+
+    monkeypatch.setattr("Core.sql.DatabaseManager", FakeClear)
+    assert db_service.clear_logs() == {"ok": True, "error": None}
+    assert FakeClear.called == 1
+
+
+def test_clear_logs_reports_failure_and_swallows_errors(monkeypatch):
+    class Refuse:
+        def delete_all_logs(self):
+            return False
+
+    monkeypatch.setattr("Core.sql.DatabaseManager", Refuse)
+    report = db_service.clear_logs()
+    assert report["ok"] is False and report["error"]
+
+    class Boom:
+        def delete_all_logs(self):
+            raise RuntimeError("locked")
+
+    monkeypatch.setattr("Core.sql.DatabaseManager", Boom)
+    report = db_service.clear_logs()
+    assert report["ok"] is False and "locked" in report["error"]
+
+
+def test_mysql_era_stub_functions_are_removed():
+    """접속정보 검증·원격 테이블 등록 경로는 SQLite 전환으로 소멸했다."""
+    for name in ("check_connection", "register_schema", "format_register_report"):
+        assert not hasattr(db_service, name)
+
+
+# ── export_snapshot / import_db (백업·복원) ──────────────────────
+
+@pytest.fixture
+def data_dir(tmp_path, monkeypatch):
+    """DB_PATH를 tmp 안 data/lucia.db로 고정하고 data 폴더 경로를 돌려준다."""
+    d = tmp_path / "data"
+    d.mkdir()
+    monkeypatch.setattr(server_config, "DB_PATH", str(d / "lucia.db"))
+    return d
+
+
+def _seed_current_db(rows):
+    """현재 DB_PATH 위치에 실스키마 DB를 만들고 로그 행을 넣는다."""
+    from Core.sql import DatabaseManager
+    for user, assistant in rows:
+        assert DatabaseManager().insert_log(user, assistant, "neutral") is not None
+
+
+def _current_users():
+    raw = sqlite3.connect(server_config.DB_PATH)
+    try:
+        return [r[0] for r in raw.execute("SELECT user FROM logs ORDER BY id")]
+    finally:
+        raw.close()
+
+
+def _upload_bytes(tmp_path, rows=(), ddl=None):
+    """업로드 파일 내용을 만든다 — ddl 지정 시 해당 문장만으로 (구버전/불량 흉내)."""
+    src = tmp_path / "upload-src.db"
+    conn = sqlite3.connect(src)
+    if ddl is None:
+        ensure_schema(conn)
+        for user, assistant in rows:
+            conn.execute("INSERT INTO logs (user, assistant) VALUES (?, ?)",
+                         (user, assistant))
+    else:
+        for stmt in ddl:
+            conn.execute(stmt)
+    conn.commit()
+    conn.close()
+    return src.read_bytes()
+
+
+def _leftover_tmps(data_dir):
+    return glob.glob(str(data_dir / "*.tmp"))
+
+
+def test_export_snapshot_creates_file(data_dir, monkeypatch):
+    _seed_current_db([("u", "a")])
+    result = db_service.export_snapshot()
+    assert result["ok"] is True and result["error"] is None
+    # 임시 파일은 같은 볼륨(data/) 안의 유니크 .tmp
+    assert os.path.dirname(result["path"]) == str(data_dir)
+    assert os.path.basename(result["path"]).startswith("lucia-export-")
+    assert result["path"].endswith(".tmp")
+    assert re.fullmatch(r"lucia-backup-\d{8}-\d{6}\.db", result["filename"])
+    rows = sqlite3.connect(result["path"]).execute("SELECT user FROM logs").fetchall()
+    assert rows == [("u",)]
+
+
+def test_export_without_db_returns_error(data_dir, monkeypatch):
+    result = db_service.export_snapshot()
+    assert result["ok"] is False and result["error"]
+    assert result["path"] is None and result["filename"] is None
+    assert _leftover_tmps(data_dir) == []
+
+
+def test_import_rejects_non_sqlite(data_dir, tmp_path):
+    _seed_current_db([("old", "o")])
+    result = db_service.import_db(b"PK\x03\x04 definitely not a sqlite file")
+    assert result["ok"] is False and result["error"]
+    assert _current_users() == ["old"]          # 원본 무손상
+    assert _leftover_tmps(data_dir) == []       # 임시 파일 정리
+
+
+def test_import_rejects_missing_tables(data_dir, tmp_path):
+    _seed_current_db([("old", "o")])
+    bad = _upload_bytes(tmp_path, ddl=["CREATE TABLE misc (x INTEGER)"])
+    result = db_service.import_db(bad)
+    assert result["ok"] is False and result["error"]
+    assert _current_users() == ["old"]
+    assert _leftover_tmps(data_dir) == []
+    # 검증은 백업보다 앞 — 거부된 업로드가 pre-restore 파일을 남기지 않는다
+    assert glob.glob(str(data_dir / "lucia-pre-restore-*.db")) == []
+
+
+def test_import_creates_pre_restore_backup(data_dir, tmp_path):
+    _seed_current_db([("old", "o")])
+    result = db_service.import_db(_upload_bytes(tmp_path, rows=[("new", "n")]))
+    assert result["ok"] is True
+    backups = glob.glob(str(data_dir / "lucia-pre-restore-*.db"))
+    assert len(backups) == 1
+    rows = sqlite3.connect(backups[0]).execute("SELECT user FROM logs").fetchall()
+    assert rows == [("old",)]                   # 백업엔 교체 전 내용
+
+
+def test_import_replaces_atomically_and_cleans_wal(data_dir, tmp_path):
+    _seed_current_db([("old", "o")])
+    # 이전 DB 세대의 -wal/-shm 잔재 흉내 — 교체 후 남으면 안 된다
+    (data_dir / "lucia.db-wal").write_bytes(b"stale wal")
+    (data_dir / "lucia.db-shm").write_bytes(b"stale shm")
+
+    result = db_service.import_db(_upload_bytes(tmp_path, rows=[("new", "n")]))
+    assert result["ok"] is True and result["error"] is None
+    assert _current_users() == ["new"]          # 교체 후 새 내용 조회
+    assert not (data_dir / "lucia.db-wal").exists()
+    assert not (data_dir / "lucia.db-shm").exists()
+    assert _leftover_tmps(data_dir) == []
+
+
+def test_import_upgrades_old_schema(data_dir, tmp_path):
+    """구버전 백업(빠진 컬럼)을 가져오면 ensure_schema가 보강한다."""
+    old = _upload_bytes(tmp_path, ddl=[
+        "CREATE TABLE logs (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "user TEXT NOT NULL, assistant TEXT NOT NULL)",
+        "CREATE TABLE memoryState (id INTEGER PRIMARY KEY)",
+        "CREATE TABLE serverSettings (id INTEGER PRIMARY KEY)",
+        "INSERT INTO logs (user, assistant) VALUES ('legacy', 'row')",
+    ])
+    result = db_service.import_db(old)
+    assert result["ok"] is True
+
+    raw = sqlite3.connect(server_config.DB_PATH)
+    log_cols = {r[1] for r in raw.execute("PRAGMA table_info(logs)")}
+    assert {"feedbackHint", "isFeedback", "emotion"} <= log_cols
+    settings_cols = {r[1] for r in raw.execute("PRAGMA table_info(serverSettings)")}
+    assert "llm_stock_mode" in settings_cols
+    # 기본 행(id=1) 시드까지 수행된다
+    assert raw.execute("SELECT COUNT(*) FROM serverSettings WHERE id=1").fetchone()[0] == 1
+    assert raw.execute("SELECT user FROM logs").fetchall() == [("legacy",)]
+
+
+def test_import_invalidates_cache(data_dir, tmp_path, monkeypatch):
+    """import 후 같은 경로 connect 시 ensure_schema가 다시 돈다 (캐시 무효화)."""
+    import Core.sql as sql_module
+    from Core.sql import DatabaseManager
+
+    calls = []
+    real = sql_module.ensure_schema
+
+    def counting(conn):
+        calls.append(1)
+        return real(conn)
+
+    monkeypatch.setattr(sql_module, "ensure_schema", counting)
+
+    db = DatabaseManager()
+    assert db.connect() is True
+    db.close()
+    assert len(calls) == 1
+
+    assert db_service.import_db(_upload_bytes(tmp_path, rows=[("new", "n")]))["ok"] is True
+    assert db.connect() is True
+    db.close()
+    assert len(calls) == 2
+
+
+def test_import_rejects_empty_upload(data_dir, tmp_path):
+    """0바이트 업로드(빈 파일 선택 등)는 매직 헤더 단계에서 조기 거부된다."""
+    _seed_current_db([("old", "o")])
+    result = db_service.import_db(b"")
+    assert result["ok"] is False and "SQLite DB 파일이 아닙니다" in result["error"]
+    assert _current_users() == ["old"]
+    assert _leftover_tmps(data_dir) == []
+
+
+def test_import_post_replace_failure_reports_ok_with_warning(data_dir, tmp_path, monkeypatch):
+    """os.replace 성공 이후의 실패(스키마 보강 등)는 교체가 이미 끝난 상태 —
+    ok:true + warning으로 보고하고, 캐시 무효화는 그래도 반드시 수행된다."""
+    import Core.sql as sql_module
+
+    _seed_current_db([("old", "o")])
+    upload = _upload_bytes(tmp_path, rows=[("new", "n")])  # 패치 전에 생성
+
+    def boom(conn):
+        raise sqlite3.OperationalError("disk I/O error")
+
+    monkeypatch.setattr("Core.sql_schema.ensure_schema", boom)
+    result = db_service.import_db(upload)
+
+    assert result["ok"] is True and result["error"] is None
+    assert result["warning"] and "스키마 보강 실패" in result["warning"]
+    assert result["backup"]                     # pre-restore 백업은 이미 만들어졌다
+    assert _current_users() == ["new"]          # 교체 자체는 완료된 상태
+    # 캐시 무효화는 finally로 보장 — 다음 connect가 ensure_schema를 재시도한다
+    assert os.path.abspath(server_config.DB_PATH) not in sql_module._SCHEMA_ENSURED
+    assert _leftover_tmps(data_dir) == []
+
+
+def test_import_reports_busy_db_on_permission_error(data_dir, tmp_path, monkeypatch):
+    """Windows: 다른 프로세스가 DB를 열고 있으면 os.replace가 PermissionError —
+    한국어 안내로 감싸고 원본은 무손상이어야 한다."""
+    _seed_current_db([("old", "o")])
+
+    def busy(src, dst):
+        raise PermissionError("in use")
+
+    monkeypatch.setattr(db_service.os, "replace", busy)
+    result = db_service.import_db(_upload_bytes(tmp_path, rows=[("new", "n")]))
+    assert result["ok"] is False and "사용 중" in result["error"]
+    assert _current_users() == ["old"]
+    assert _leftover_tmps(data_dir) == []
+
+
+def test_import_aborts_when_pre_restore_backup_fails(data_dir, tmp_path, monkeypatch):
+    """자동 백업이 실패하면 교체하지 않는다 — 안전 우선."""
+    _seed_current_db([("old", "o")])
+    upload = _upload_bytes(tmp_path, rows=[("new", "n")])
+
+    class NoSnapshot:
+        def snapshot_to(self, dest):
+            return False
+
+    monkeypatch.setattr("Core.sql.DatabaseManager", NoSnapshot)
+    result = db_service.import_db(upload)
+    assert result["ok"] is False and result["error"]
+    assert _current_users() == ["old"]
+    assert _leftover_tmps(data_dir) == []
+
+
+# ── DB 브라우저 (browse_*) ───────────────────────────────────────
+
+@pytest.fixture
+def browse_db(data_dir):
+    """실스키마 DB + 로그 3행 — browse_* 테스트 공용 시드."""
+    _seed_current_db([("u1", "a1"), ("u2", "a2"), ("u3", "a3")])
+    return data_dir
+
+
+def test_browse_tables_lists_user_tables_with_counts(browse_db):
+    out = db_service.browse_tables()
+    assert out["ok"] is True and out["error"] is None
+    by_name = {t["name"]: t["rows"] for t in out["tables"]}
+    assert by_name["logs"] == 3
+    assert by_name["serverSettings"] == 1       # ensure_schema 시드 행
+    assert by_name["memoryState"] == 1
+    # sqlite 내부 테이블(sqlite_sequence 등)은 목록에서 제외된다
+    assert not any(n.startswith("sqlite_") for n in by_name)
+
+
+def test_browse_rows_returns_columns_meta_and_pk_desc(browse_db):
+    out = db_service.browse_rows("logs", limit=2, offset=0)
+    assert out["ok"] is True and out["total"] == 3
+    cols = {c["name"]: c["pk"] for c in out["columns"]}
+    assert cols["id"] == 1 and cols["user"] == 0    # PRAGMA table_info의 (name, pk)
+    names = [c["name"] for c in out["columns"]]
+    user_idx = names.index("user")
+    # 정렬은 PK DESC(최신 우선) + limit 준수
+    assert [r[user_idx] for r in out["rows"]] == ["u3", "u2"]
+
+
+def test_browse_rows_pagination_boundary(browse_db):
+    out = db_service.browse_rows("logs", limit=2, offset=2)
+    names = [c["name"] for c in out["columns"]]
+    assert [r[names.index("user")] for r in out["rows"]] == ["u1"]
+    assert out["total"] == 3
+    # 범위 밖 offset은 빈 페이지 — 오류가 아니다
+    out = db_service.browse_rows("logs", limit=50, offset=10)
+    assert out["ok"] is True and out["rows"] == [] and out["total"] == 3
+
+
+def test_browse_rows_rejects_unknown_table(browse_db):
+    out = db_service.browse_rows('logs"; DROP TABLE logs;--')
+    assert out["ok"] is False and out["error"]
+    assert _current_users() == ["u1", "u2", "u3"]   # 무손상
+
+
+def test_browse_update_roundtrips_korean_and_quotes(browse_db):
+    value = "한글 \"따옴표\" '홑따옴표' ; DROP -- 값"
+    out = db_service.browse_update("logs", 1, "user", value)
+    assert out == {"ok": True, "error": None, "hint": None}
+    assert _current_users()[0] == value             # ? 바인딩 왕복
+
+
+def test_browse_update_rejects_pk_column(browse_db):
+    out = db_service.browse_update("logs", 1, "id", 999)
+    assert out["ok"] is False and "PK" in out["error"]
+    assert _current_users() == ["u1", "u2", "u3"]
+
+
+def test_browse_update_rejects_unknown_identifiers(browse_db):
+    assert db_service.browse_update("nope", 1, "user", "x")["ok"] is False
+    out = db_service.browse_update("logs", 1, 'user"; --', "x")
+    assert out["ok"] is False and out["error"]
+    assert _current_users() == ["u1", "u2", "u3"]
+
+
+def test_browse_update_missing_row_reports_error(browse_db):
+    out = db_service.browse_update("logs", 999, "user", "x")
+    assert out["ok"] is False and out["error"]
+
+
+def test_browse_update_serversettings_reloads_and_hints(browse_db, monkeypatch):
+    reloads = []
+    monkeypatch.setattr(server_config, "reload",
+                        lambda *a, **kw: reloads.append(1) or True)
+    out = db_service.browse_update("serverSettings", 1, "character_name", "루시아")
+    assert out["ok"] is True and reloads == [1]
+    assert "재시작" in out["hint"]
+    raw = sqlite3.connect(server_config.DB_PATH)
+    try:
+        assert raw.execute("SELECT character_name FROM serverSettings "
+                           "WHERE id = 1").fetchone()[0] == "루시아"
+    finally:
+        raw.close()
+
+
+def test_browse_update_non_serversettings_skips_reload(browse_db, monkeypatch):
+    reloads = []
+    monkeypatch.setattr(server_config, "reload",
+                        lambda *a, **kw: reloads.append(1) or True)
+    out = db_service.browse_update("logs", 1, "user", "x")
+    assert out["ok"] is True and out["hint"] is None
+    assert reloads == []
+
+
+def test_browse_delete_row_whitelists_logs_only(browse_db):
+    out = db_service.browse_delete_row("logs", 2)
+    assert out == {"ok": True, "error": None}
+    assert _current_users() == ["u1", "u3"]
+
+    out = db_service.browse_delete_row("serverSettings", 1)
+    assert out["ok"] is False and "서버 설정 초기화" in out["error"]
+    out = db_service.browse_delete_row("memoryState", 1)
+    assert out["ok"] is False and "대화 로그 초기화" in out["error"]
+    out = db_service.browse_delete_row("unknown", 1)
+    assert out["ok"] is False and out["error"]
+
+
+def test_browse_delete_row_missing_pk_reports_error(browse_db):
+    out = db_service.browse_delete_row("logs", 999)
+    assert out["ok"] is False and out["error"]
+    assert _current_users() == ["u1", "u2", "u3"]
+
+
+def test_browse_functions_swallow_errors(monkeypatch):
+    """DB 계층 예외도 500이 아니라 {ok:false, error} 리포트로 (기존 관례)."""
+    def boom():
+        raise RuntimeError("no db")
+
+    monkeypatch.setattr("Core.sql.DatabaseManager", boom)
+    assert db_service.browse_tables()["ok"] is False
+    assert db_service.browse_rows("logs")["ok"] is False
+    assert db_service.browse_update("logs", 1, "user", "x")["ok"] is False
+    assert db_service.browse_delete_row("logs", 1)["ok"] is False
+
+
+def test_reset_settings_delegates_and_reloads(monkeypatch):
+    """설정 초기화: DatabaseManager.reset_settings 위임 + 성공 시 server_config.reload."""
+    import Core.server_config as server_config
+
+    class FakeReset:
+        called = 0
+
+        def reset_settings(self):
+            FakeReset.called += 1
+            return True
+
+    reloads = []
+    monkeypatch.setattr("Core.sql.DatabaseManager", FakeReset)
+    monkeypatch.setattr(server_config, "reload", lambda *a, **kw: reloads.append(1) or True)
+    assert db_service.reset_settings() == {"ok": True, "error": None}
+    assert FakeReset.called == 1
+    assert reloads == [1]
+
+
+def test_reset_settings_failure_skips_reload(monkeypatch):
+    """초기화 실패 시 reload를 부르지 않고 ok=False 리포트."""
+    import Core.server_config as server_config
+
+    class Refuse:
+        def reset_settings(self):
+            return False
+
+    reloads = []
+    monkeypatch.setattr("Core.sql.DatabaseManager", Refuse)
+    monkeypatch.setattr(server_config, "reload", lambda *a, **kw: reloads.append(1))
+    report = db_service.reset_settings()
+    assert report["ok"] is False and report["error"]
+    assert reloads == []

@@ -1,0 +1,231 @@
+using System;
+using System.Collections;
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+using ProjectLucia.Intro;
+using UnityEngine;
+using UnityEngine.Networking;
+using S = ProjectLucia.Settings.SettingsService;
+
+namespace ProjectLucia.Server
+{
+    /// <summary>코루틴 기반 파일 다운로드 코어 — 구 AudioModelDownloader에서 추출한 공용 서비스.
+    /// UI를 모른다. 호스트 MonoBehaviour가 StartCoroutine으로 실행하고,
+    /// 진행은 콜백으로, 결과는 Handle로 받는다. 인트로 자동 다운로드와
+    /// 메인 씬 수동 다운로드(AudioModelDownloader)가 공유한다.</summary>
+    public static class FileDownloadService
+    {
+        public enum Phase { Preparing, Downloading, Verifying }
+
+        /// <summary>진행 중 요청 노출(취소용)과 최종 결과를 담는 핸들.
+        /// Done은 정상/취소/오류 어느 경로로든 코루틴 종료 시 반드시 세팅된다.</summary>
+        public sealed class Handle
+        {
+            public UnityWebRequest ActiveRequest;
+            public bool Done;
+            public bool Success;
+            public string Error;
+            public bool Cancelled { get; private set; }
+
+            /// <summary>외부 취소 — Abort만 한다. Dispose는 소유자(Download 코루틴)의 몫.</summary>
+            public void Cancel()
+            {
+                Cancelled = true;
+                try { ActiveRequest?.Abort(); }
+                catch { /* ignored */ }
+            }
+        }
+
+        /// <summary>url을 fullPath로 내려받고 SHA1을 검증한다. 실패 시 파일은 삭제된다.
+        /// onProgress: (진행률 0~1, 경과 초). 5xx는 백오프로 최대 2회 재시도.</summary>
+        public static IEnumerator Download(
+            string url, string fullPath, string expectedSha1,
+            Action<Phase> onPhase, Action<float, float> onProgress, Handle handle)
+        {
+            try
+            {
+                onPhase?.Invoke(Phase.Preparing);
+                EnsureDirectory(Path.GetDirectoryName(fullPath));
+
+                string finalUrl = null;
+                yield return ResolveFinalUrl(url, u => finalUrl = u);
+
+                if (handle.Cancelled)
+                {
+                    Finish(handle, false, "취소됨");
+                    yield break;
+                }
+
+                float startTime = Time.time;
+                for (int attempt = 0; ; attempt++)
+                {
+                    var request = UnityWebRequest.Get(finalUrl);
+                    request.downloadHandler = new DownloadHandlerFile(fullPath) { removeFileOnAbort = true };
+                    request.redirectLimit = 64;
+                    request.timeout = 0;
+#pragma warning disable CS0618
+                    request.chunkedTransfer = false;
+#pragma warning restore CS0618
+                    request.SetRequestHeader("Accept", "application/octet-stream");
+                    request.SetRequestHeader("Accept-Encoding", "identity");
+                    request.SetRequestHeader("User-Agent", "ProjectLucia/1.0");
+                    handle.ActiveRequest = request;
+
+                    onPhase?.Invoke(Phase.Downloading);
+                    var op = request.SendWebRequest();
+                    float lastUi = 0f;
+                    while (!op.isDone)
+                    {
+                        if (Time.time - lastUi >= 0.1f)
+                        {
+                            onProgress?.Invoke(Mathf.Clamp01(request.downloadProgress), Time.time - startTime);
+                            lastUi = Time.time;
+                        }
+                        yield return null;
+                    }
+
+                    long code = request.responseCode;
+                    bool netOk = request.result == UnityWebRequest.Result.Success;
+                    string netErr = request.error;
+                    handle.ActiveRequest = null;
+                    request.Dispose();
+
+                    if (handle.Cancelled)
+                    {
+                        SafeDeleteFile(fullPath);
+                        Finish(handle, false, "취소됨");
+                        yield break;
+                    }
+
+                    if (netOk) break;
+
+                    if (DownloadMath.ShouldRetry(code, attempt))
+                    {
+                        if (S.Current.misc.debug)
+                            Debug.LogWarning($"[FileDownloadService] {code} 감지 → {DownloadMath.BackoffSeconds(attempt)}초 후 재시도");
+                        yield return new WaitForSeconds(DownloadMath.BackoffSeconds(attempt));
+
+                        if (handle.Cancelled)
+                        {
+                            SafeDeleteFile(fullPath);
+                            Finish(handle, false, "취소됨");
+                            yield break;
+                        }
+                        continue;
+                    }
+
+                    SafeDeleteFile(fullPath);
+                    Finish(handle, false, $"다운로드 실패 (HTTP {code}, {netErr})");
+                    yield break;
+                }
+
+                if (!File.Exists(fullPath))
+                {
+                    Finish(handle, false, "다운로드된 파일이 존재하지 않음");
+                    yield break;
+                }
+
+                onPhase?.Invoke(Phase.Verifying);
+                yield return null; // SHA1 계산 전 프레임 양보 (구 코드와 동일)
+
+                string actual = ComputeSha1(fullPath);
+                if (DownloadMath.Sha1Matches(actual, expectedSha1))
+                {
+                    onProgress?.Invoke(1f, Time.time - startTime);
+                    Finish(handle, true, null);
+                }
+                else
+                {
+                    SafeDeleteFile(fullPath);
+                    Finish(handle, false, $"SHA1 불일치 (예상 {expectedSha1}, 실제 {actual})");
+                }
+            }
+            finally
+            {
+                // 호스트가 Cancel() 없이 StopCoroutine해도 진행 중 요청이 방치되지 않도록 자기정리.
+                // 정상 완료 경로에선 ActiveRequest가 이미 null이라 no-op.
+                try { handle.ActiveRequest?.Abort(); } catch { /* ignored */ }
+                handle.ActiveRequest = null;
+                // StopCoroutine·예외·조기 중단 어느 경로든 Done 계약 보장
+                if (!handle.Done)
+                    Finish(handle, false, handle.Cancelled ? "취소됨" : "중단됨");
+            }
+        }
+
+        static void Finish(Handle handle, bool success, string error)
+        {
+            handle.Success = success;
+            handle.Error = error;
+            handle.Done = true;
+            if (S.Current.misc.debug)
+            {
+                if (success) Debug.Log("✅ 다운로드 & SHA1 검증 성공");
+                else Debug.LogError($"[FileDownloadService] {error}");
+            }
+        }
+
+        /// <summary>Range 프로브로 리다이렉트를 1회 해석, 실패 시 ?download=1 폴백 (구 ResolveFinalUrl 이관).</summary>
+        static IEnumerator ResolveFinalUrl(string url, Action<string> onResolved)
+        {
+            string candidate = null;
+            using (var req = UnityWebRequest.Get(url))
+            {
+                req.redirectLimit = 0;
+                req.timeout = 30;
+                req.downloadHandler = new DownloadHandlerBuffer();
+                req.SetRequestHeader("Range", "bytes=0-0");
+                req.SetRequestHeader("Accept", "application/octet-stream");
+                req.SetRequestHeader("Accept-Encoding", "identity");
+                req.SetRequestHeader("User-Agent", "ProjectLucia/1.0");
+                yield return req.SendWebRequest();
+
+                var headers = req.GetResponseHeaders();
+                string location = null;
+                if (headers != null) headers.TryGetValue("Location", out location);
+                if (req.responseCode is >= 300 and < 400 && !string.IsNullOrEmpty(location))
+                    candidate = location;
+            }
+            if (string.IsNullOrEmpty(candidate)) candidate = DownloadMath.FallbackUrl(url);
+            if (S.Current.misc.debug) Debug.Log($"[FileDownloadService] finalUrl={candidate}");
+            onResolved(candidate);
+        }
+
+        /// <summary>파일 SHA1 소문자 hex. 실패 시 null (구 SafeComputeSHA1 이관).</summary>
+        public static string ComputeSha1(string path)
+        {
+            try
+            {
+                using var sha1 = SHA1.Create();
+                using var stream = File.OpenRead(path);
+                var hash = sha1.ComputeHash(stream);
+                var sb = new StringBuilder();
+                foreach (var b in hash) sb.Append(b.ToString("x2"));
+                return sb.ToString();
+            }
+            catch (Exception e)
+            {
+                if (S.Current.misc.debug) Debug.LogError($"SHA1 계산 실패: {path}\n{e}");
+                return null;
+            }
+        }
+
+        /// <summary>예외 무시 파일 삭제 (구 SafeDeleteFile 이관).</summary>
+        public static void SafeDeleteFile(string path)
+        {
+            try
+            {
+                if (!string.IsNullOrEmpty(path) && File.Exists(path)) File.Delete(path);
+            }
+            catch (Exception e)
+            {
+                if (S.Current.misc.debug) Debug.LogWarning($"파일 삭제 실패: {path}\n{e}");
+            }
+        }
+
+        public static void EnsureDirectory(string path)
+        {
+            if (!string.IsNullOrEmpty(path) && !Directory.Exists(path)) Directory.CreateDirectory(path);
+        }
+    }
+}

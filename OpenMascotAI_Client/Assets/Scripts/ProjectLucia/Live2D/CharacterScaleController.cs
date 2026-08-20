@@ -1,0 +1,160 @@
+using ProjectLucia.Layout;
+using UnityEngine;
+
+namespace ProjectLucia.Live2D
+{
+    /// <summary>
+    /// 곱셈식 스케일 + 발밑 고정. 입력: Ctrl+휠(실루엣 위에서만) + 슬라이더.
+    /// [캐릭터 교체] factor의 원본은 **현재 캐릭터별** 상태 —
+    /// SettingsService.Current.CurrentCharacterState().scaleFactor (0 = 미설정 → 1f).
+    /// 캐릭터를 바꾸면 그 캐릭터의 배율이 복원된다(UiRuntimeBootstrap 재바인드).
+    /// 저장은 디바운스: 값은 즉시 Current에 스테이징, flush(파일 저장 + 위치 저장)는
+    /// 마지막 변경 후 0.5초 뒤 1회 또는 OnDisable 시점.
+    /// </summary>
+    public class CharacterScaleController : MonoBehaviour
+    {
+        public const float SaveDebounceSeconds = 0.5f;
+
+        public CharacterHitService HitService;
+        public CharacterScreenBoundsProvider BoundsProvider;
+        public GUI.SatelliteLayoutEngine Engine;
+        /// <summary>UI 위 커서 게이트 — 드래그 컨트롤러와 동일 정책 (UI 위에선 휠 줌 금지).</summary>
+        public GUI.ClickThroughController ClickThrough;
+        public Transform Model;
+        /// <summary>위치 저장 경로 — 발밑 고정 보정이 피벗을 옮기므로 factor와 함께 저장.
+        /// UiRuntimeBootstrap이 GameManager.SaveController를 주입한다.</summary>
+        public Server.SaveController Save;
+
+        Vector3 _baseScale;        // factor 1 기준 원본 localScale (구 시스템 변조 전)
+        Vector3 _footOffsetAtUnit; // factor 1 기준 피벗→발밑 오프셋
+        float _factor = 1f;
+        bool _savePending;
+        float _saveDueTime;
+
+        public float Factor => _factor;
+        /// <summary>factor 변경 시 발화 (슬라이더 UI 동기화용).</summary>
+        public event System.Action<float> FactorChanged;
+
+        public void Bind(Transform model, Vector3 baseScale, Bounds worldBounds)
+        {
+            Model = model;
+            _baseScale = baseScale;
+            // 바인드 시점 스케일(구 시스템이 이미 발라놨을 수 있음) 기준의 현재 factor
+            float current = baseScale.x > 0f ? model.localScale.x / baseScale.x : 1f;
+            var footWorld = new Vector3(worldBounds.center.x, worldBounds.min.y, model.position.z);
+            _footOffsetAtUnit = current > 0f ? (footWorld - model.position) / current : Vector3.zero;
+
+            float loaded = LoadFactor();
+            // old==new라 PreserveFoot은 no-op — 저장된 피벗 위치는 저장된 factor와
+            // 짝으로 기록됐으므로(FlushSave) 위치 보정 없이 그대로 복원하는 것이 정확하다.
+            _factor = loaded;
+            ApplyFactor(loaded, notify: true, stage: false); // 값 변화 없음 — 저장 불필요
+        }
+
+        /// <summary>
+        /// 저장 상태 기준 재적용 — LoadSettings/ResetSettings의 isClick=false 의미 유지.
+        /// 저장 상태 = Current.CurrentCharacterState().scaleFactor (0이면 미설정 → 1f).
+        /// [T15 이월 수리] 리셋(ResetToDefaults) 직후엔 scaleFactor가 0(미설정)이므로 pending
+        /// flush를 취소하고(값을 되살리는 버그 방지), 그 외(LoadSettings 재적용)엔 미기록
+        /// 변경분을 즉시 확정한다 — 무조건 취소 시 디바운스 중이던 위치 저장이 소실되던 문제 수리.
+        /// </summary>
+        public void ApplyFromSavedState()
+        {
+            if (Model == null) return;
+            ProjectLucia.Settings.SettingsService.EnsureInitialized();
+            if (_savePending
+                && ProjectLucia.Settings.SettingsService.Current.CurrentCharacterState().scaleFactor != 0f)
+                FlushSave();
+            else _savePending = false;
+            float loaded = LoadFactor();
+            ApplyFactor(loaded, notify: true, stage: false);
+        }
+
+        float LoadFactor()
+        {
+            ProjectLucia.Settings.SettingsService.EnsureInitialized();
+            float saved = ProjectLucia.Settings.SettingsService.Current.CurrentCharacterState().scaleFactor;
+            // 0 = 미설정 센티널 (ClampFactor 하한이 양수라 실값과 겹치지 않는다)
+            return saved != 0f ? ScaleMath.ClampFactor(saved) : 1f;
+        }
+
+        void Update()
+        {
+            FlushSaveIfDue();
+
+            if (Model == null) return;
+            bool ctrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
+            if (!ctrl) return;
+            float wheel = Input.mouseScrollDelta.y;
+            if (Mathf.Approximately(wheel, 0f)) return;
+            // UI 위에선 휠 줌 금지 (스크롤 충돌 방지) — 드래그 컨트롤러와 동일 게이트
+            bool overUi = (ClickThrough != null && ClickThrough.IsPointerOverUi)
+                || (UnityEngine.EventSystems.EventSystem.current != null
+                    && UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject());
+            if (overUi) return;
+            if (HitService == null || !HitService.IsPointOnCharacter(Input.mousePosition)) return;
+
+            ApplyFactor(ScaleMath.ApplyWheel(_factor, wheel), notify: true);
+        }
+
+        /// <summary>슬라이더(0..1) → factor. notify:false로 슬라이더↔이벤트 루프 방지.</summary>
+        public void SetFromSlider(float slider01)
+        {
+            ApplyFactor(ScaleMath.SliderToFactor(slider01), notify: false);
+        }
+
+        void ApplyFactor(float newFactor, bool notify, bool stage = true)
+        {
+            // 캐릭터 미로드(로드 실패/교체 직전) 상태에서도 사이드바 슬라이더·"위치 초기화"가
+            // SetFromSlider로 들어올 수 있다 — Model이 없으면 아무것도 하지 않는다(재바인드 시 복원).
+            if (Model == null) return;
+            float old = _factor;
+            _factor = newFactor;
+            Model.localScale = new Vector3(
+                _baseScale.x * newFactor, _baseScale.y * newFactor, _baseScale.z * newFactor);   // 3D는 z도 함께(원근 왜곡 방지); 2D는 z 무관
+            Model.position = ScaleMath.PreserveFoot(
+                Model.position, _footOffsetAtUnit, old, newFactor);
+
+            if (Engine != null) Engine.UiScale = newFactor;
+            if (BoundsProvider != null) BoundsProvider.Recalculate();
+
+            if (stage)
+            {
+                // 값만 스테이징(메모리 상태 Current) — 파일 flush는 디바운스 (휠 연타 시 저장 폭주 방지).
+                // Draft가 아니라 Current에 쓴다 — 스케일은 설정창 밖(휠)에서도 바뀌는 즉시 확정값이며,
+                // 커밋 시 삼켜지지 않도록 SettingController.OnSettingsApply가 Draft로 이월한다.
+                ProjectLucia.Settings.SettingsService.EnsureInitialized();
+                ProjectLucia.Settings.SettingsService.Current.CurrentCharacterState().scaleFactor = newFactor;
+                _savePending = true;
+                _saveDueTime = Time.unscaledTime + SaveDebounceSeconds;
+            }
+
+            if (notify) FactorChanged?.Invoke(newFactor);
+        }
+
+        void FlushSaveIfDue()
+        {
+            if (_savePending && Time.unscaledTime >= _saveDueTime) FlushSave();
+        }
+
+        /// <summary>캐릭터 교체 직전 호출 — 디바운스 중인 이전 캐릭터의 위치/배율을 확정.</summary>
+        public void FlushSave()
+        {
+            if (!_savePending) return;
+            _savePending = false;
+            // 위치 기록은 SaveController.SaveLive2DLocation이 유일한 경로 (내부에서 파일 저장까지 수행).
+            if (Model != null && Save != null)
+            {
+                Save.SaveLive2DLocation(Model.position);
+                return;
+            }
+            // 위치를 함께 기록할 수 없는 상태(미배선) — factor만이라도 확정한다.
+            ProjectLucia.Settings.SettingsService.Save();
+        }
+
+        void OnDisable()
+        {
+            FlushSave(); // 종료/비활성 시 미기록분 확정
+        }
+    }
+}

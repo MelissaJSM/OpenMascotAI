@@ -1,0 +1,200 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# Core/essential_check.py
+# 기동 시 필수 파일(llama.cpp/GptSoVits/ffmpeg/감정분석/검색분류/음성인식) 설치 상태 점검.
+# 키 파일 존재만 검사한다 (네트워크·전체 CRC 없음 — 수십 ms).
+# llama.cpp는 설치 빌드를 스캔으로 판정한다(고정 버전 상수 없음).
+# EssentialItem은 덕 타이핑으로 받는다 (Core→Ui 역방향 의존 금지).
+# ──────────────────────────────────────────────────────────────────────────────
+import os
+import platform
+import re
+import shutil
+from dataclasses import dataclass
+from typing import List, Optional
+
+from Core.LlamaCpp import binaries
+
+# 로그 표시용 한국어 이름
+_LABELS = {
+    "LlamaCpp": "llama.cpp (Vulkan)",
+    "GptSoVits": "GptSoVits (TTS)",
+    "Ffmpeg": "FFmpeg",
+    "Emotion": "감정분석 모델",
+    "Router": "검색분류 모델",
+    "Asr": "음성인식 모델 (0.6B)",
+}
+
+# 해제형 항목의 설치 판정 키 파일 (GptSoVits는 _check_gptsovits 전용 판정)
+_KEY_FILES = {
+    "Ffmpeg": "ffmpeg.exe",
+}
+
+# GptSoVits 설치 판정 프로브 — gptsovits_installed()와 _check_gptsovits()가 같은 상수를 쓴다
+_GPTSOVITS_KEY_FILE = "api_v2.py"
+_GPTSOVITS_ZIP_MARKER = ("GPT_SoVITS", "text")   # 다운로드 zip에서만 오는 디렉터리
+
+# 받다 만 llama.cpp 아카이브(.part) 잔재 탐지 — OS/빌드 무관
+_LLAMA_PART_RE = re.compile(
+    r"^llama-b\d+-bin-(?:win|ubuntu)-vulkan-x64\.(?:zip|tar\.gz)\.part\Z")
+
+
+@dataclass(frozen=True)
+class CheckResult:
+    key: str      # 항목 키
+    label: str    # 로그 표시용 이름
+    status: str   # "ok" | "missing" | "damaged" | "skipped"
+    detail: str = ""  # 상세 사유/안내
+
+
+def gptsovits_installed(extract_dir: str) -> bool:
+    """GptSoVits 설치 완료 판정 — downloads.py가 재사용한다.
+
+    api_v2.py 등 일부 파일은 리포에 추적되어 신규 클론에도 존재하므로,
+    다운로드 zip에서만 오는 산출물(GPT_SoVITS/text/)까지 있어야 설치로 본다.
+    """
+    return (os.path.isfile(os.path.join(extract_dir, _GPTSOVITS_KEY_FILE))
+            and os.path.isdir(os.path.join(extract_dir, *_GPTSOVITS_ZIP_MARKER)))
+
+
+def ffmpeg_installed(extract_dir: str) -> bool:
+    """FFmpeg(윈도우) 설치 완료 판정 — downloads.py가 재사용한다."""
+    return os.path.isfile(os.path.join(extract_dir, _KEY_FILES["Ffmpeg"]))
+
+
+def check_essential_files(items, system: Optional[str] = None) -> List[CheckResult]:
+    """필수 파일 항목들의 설치 상태를 파일시스템만으로 판정한다.
+
+    Args:
+        items: EssentialItem 목록 (key/save_dir/extract_dir/source/enabled 사용).
+        system: 테스트용 OS 오버라이드. 미지정 시 platform.system().
+    """
+    system = system or platform.system()
+    results = []
+    for item in items:
+        label = _LABELS.get(item.key, item.key)
+        try:
+            results.append(_check_item(item, label, system))
+        except OSError as e:
+            results.append(CheckResult(item.key, label, "damaged", f"검사 중 오류: {e}"))
+    return results
+
+
+# ──────────────────────────────────────────────────────────────
+# 항목별 판정
+# ──────────────────────────────────────────────────────────────
+def _check_item(item, label: str, system: str) -> CheckResult:
+    if not getattr(item, "enabled", True):
+        # 비활성 항목은 현재 ffmpeg뿐 — 시스템 ffmpeg 존재만 안내한다
+        if item.key == "Ffmpeg" and shutil.which("ffmpeg") is None:
+            return CheckResult(item.key, label, "skipped",
+                               "시스템 ffmpeg 없음 — sudo apt install ffmpeg 로 설치하세요")
+        return CheckResult(item.key, label, "skipped")
+
+    if item.key == "LlamaCpp":
+        return _check_llamacpp(item, label, system)
+    if item.key == "GptSoVits":
+        return _check_gptsovits(item, label)
+    if item.key in _KEY_FILES:
+        return _check_extracted_dir(item, label, _KEY_FILES[item.key])
+    if getattr(item, "kind", "") == "hf_files":
+        return _check_hf_files(item, label)
+    return _check_model_dir(item, label)
+
+
+def _check_llamacpp(item, label: str, system: str) -> CheckResult:
+    """스캔으로 찾은 최고 빌드 기준: 해제된 llama-server 또는 열리는 아카이브면 정상.
+
+    (다운로드 시 즉시 해제되며, 수동 배치 아카이브는 기동 시 resolve_server_binary()가 해제한다.)
+    """
+    check_system = system if system == "Windows" else "Linux"  # Windows 외는 Linux 규칙
+    installed = binaries.find_installed(item.save_dir, check_system)
+    residue = ("이전 다운로드가 중단된 흔적(.part)이 있습니다."
+               if _llama_part_exists(item.save_dir) else "")
+
+    if installed is None:
+        if residue:
+            return CheckResult(item.key, label, "damaged", "받다 만 파일(.part)만 있습니다")
+        return CheckResult(item.key, label, "missing")
+
+    detail = " — ".join(x for x in (f"설치 빌드: {installed.build}", residue) if x)
+    if installed.exe_path:
+        return CheckResult(item.key, label, "ok", detail)
+    if binaries.archive_readable(installed.archive_path):
+        return CheckResult(item.key, label, "ok", detail)
+    return CheckResult(item.key, label, "damaged",
+                       f"아카이브가 열리지 않습니다 (설치 빌드: {installed.build})")
+
+
+def _check_extracted_dir(item, label: str, key_file: str) -> CheckResult:
+    """해제형(현재 Ffmpeg): 해제 폴더의 키 파일 존재로 판정한다."""
+    part = os.path.join(item.save_dir, item.source.rsplit("/", 1)[-1] + ".part")
+    residue = _residue_note(part_path=part, tmp_dir=item.extract_dir + ".tmp")
+
+    if not os.path.isdir(item.extract_dir) or not os.listdir(item.extract_dir):
+        return CheckResult(item.key, label, "missing", residue)
+    if not os.path.isfile(os.path.join(item.extract_dir, key_file)):
+        return CheckResult(item.key, label, "damaged", f"{key_file} 없음")
+    return CheckResult(item.key, label, "ok", residue)
+
+
+def _check_gptsovits(item, label: str) -> CheckResult:
+    """GptSoVits: 추적 파일만으로는 설치로 보지 않는다 (gptsovits_installed 참고)."""
+    part = os.path.join(item.save_dir, item.source.rsplit("/", 1)[-1] + ".part")
+    residue = _residue_note(part_path=part, tmp_dir=item.extract_dir + ".tmp")
+
+    if not os.path.isdir(item.extract_dir) or not os.listdir(item.extract_dir):
+        return CheckResult(item.key, label, "missing", residue)
+    if not os.path.isdir(os.path.join(item.extract_dir, *_GPTSOVITS_ZIP_MARKER)):
+        note = "다운로드 산출물 없음 (리포 기본 파일만 있음) — 필수 파일 탭에서 받으세요"
+        return CheckResult(item.key, label, "missing",
+                           " ".join(x for x in (note, residue) if x))
+    if not os.path.isfile(os.path.join(item.extract_dir, _GPTSOVITS_KEY_FILE)):
+        return CheckResult(item.key, label, "damaged", f"{_GPTSOVITS_KEY_FILE} 없음")
+    return CheckResult(item.key, label, "ok", residue)
+
+
+def _check_hf_files(item, label: str) -> CheckResult:
+    """지정 파일 목록형(hf_files, 현재 Asr): files 전부 있어야 정상.
+
+    다운로드(HfFilesJob)가 .part→replace로 받으므로 존재하는 파일은 완성본으로
+    본다 — 전무면 missing, 일부만 있으면 damaged(누락 파일명 안내)."""
+    missing = [f for f in item.files
+               if not os.path.isfile(os.path.join(item.save_dir, f))]
+    if len(missing) == len(item.files):
+        return CheckResult(item.key, label, "missing")
+    if missing:
+        return CheckResult(item.key, label, "damaged",
+                           f"필요 파일 누락: {', '.join(missing)}")
+    return CheckResult(item.key, label, "ok")
+
+
+def _check_model_dir(item, label: str) -> CheckResult:
+    """HF 모델 폴더(감정분석/검색분류): 필요 파일 3종 전부 있어야 정상."""
+    # 지연 import — onnx_classifier는 numpy/tokenizers를 끌고 와 관리 UI 기동을
+    # ~65ms 늦춘다. 여기서는 파일명 상수만 필요하므로 사용 시점에 가져온다.
+    from Core.onnx_classifier import REQUIRED_FILES
+
+    if not os.path.isdir(item.save_dir) or not os.listdir(item.save_dir):
+        return CheckResult(item.key, label, "missing")
+    missing = [f for f in REQUIRED_FILES
+               if not os.path.isfile(os.path.join(item.save_dir, f))]
+    if missing:
+        return CheckResult(item.key, label, "damaged", f"필요 파일 누락: {', '.join(missing)}")
+    return CheckResult(item.key, label, "ok")
+
+
+# ──────────────────────────────────────────────────────────────
+# 헬퍼
+# ──────────────────────────────────────────────────────────────
+def _llama_part_exists(save_dir: str) -> bool:
+    """llama.cpp 저장 폴더에 받다 만 아카이브(.part)가 남아있는지 확인한다."""
+    if not os.path.isdir(save_dir):
+        return False
+    return any(_LLAMA_PART_RE.match(name) for name in os.listdir(save_dir))
+
+
+def _residue_note(part_path: str = "", tmp_dir: str = "") -> str:
+    """받다 만 파일/해제 임시 폴더 잔재가 있으면 안내 문구를 만든다."""
+    if (part_path and os.path.exists(part_path)) or (tmp_dir and os.path.isdir(tmp_dir)):
+        return "이전 다운로드/해제가 중단된 흔적(.part/.tmp)이 있습니다."
+    return ""

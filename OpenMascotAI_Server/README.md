@@ -1,0 +1,207 @@
+# Project Lucia Server
+
+**Project Lucia Server**는 실시간 멀티모달 AI 비서 'Lucia'를 위한 고성능 로컬 백엔드 서버 및 관리 도구입니다.  
+LLM(대규모 언어 모델), TTS(음성 합성), Vision(화면 인식), 감정 분석 기능을 통합하여 사용자에게 자연스럽고 생동감 있는 상호작용을 제공합니다.
+
+모든 AI 추론은 로컬 GPU 자원을 활용하여 수행되며, 웹 기반 관리 UI(네이티브 창)를 통해 서버 상태를 모니터링하고 제어할 수 있습니다.
+
+---
+
+## 📚 목차
+1. [소개](#-소개)
+2. [주요 기능](#-주요-기능)
+3. [기술 스택](#-기술-스택)
+4. [설치 방법](#-설치-방법)
+5. [사용 방법](#-사용-방법)
+6. [프로젝트 구조](#-프로젝트-구조)
+7. [LLM 백엔드 준비](#-llm-백엔드-준비-프리빌드-llamacpp-vulkan)
+
+---
+
+## 📝 소개
+
+이 프로젝트는 외부 API 의존도를 최소화하고, 개인정보 보호와 빠른 응답 속도를 위해 **On-Premise(로컬)** 환경에서 동작하도록 설계되었습니다.  
+사용자의 화면을 실시간으로 인식하여 상황에 맞는 대화를 주도하거나, 사용자의 질문에 대해 웹 검색(RAG)을 통해 최신 정보를 답변합니다.
+
+---
+
+## ✨ 주요 기능
+
+*   **통합 제어 패널 (관리 UI)**: 로컬 웹 대시보드(pywebview 네이티브 창)에서 서버 시작/중지, 하드웨어(GPU/CPU) 모니터링, 로그 확인, 설정 변경이 가능합니다.
+*   **고성능 로컬 LLM**: 프리빌드 `llama.cpp`(Vulkan) `llama-server` 바이너리를 사용하여 Gemma 3, Gemma 4 등의 최신 모델을 고속으로 추론합니다. (GGUF 양자화, 멀티 GPU, 인텔/AMD/엔비디아 GPU 지원, 런타임 LoRA·MTP 지정, 순정모드)
+*   **감성적인 TTS**: `GPT-SoVITS`를 활용하여 텍스트의 감정(기쁨, 슬픔, 분노 등)을 분석하고 그에 맞는 톤으로 음성을 생성합니다.
+*   **실시간 화면 인식 (Vision)**: 사용자의 화면을 캡처하여 상황을 분석하고, AI가 먼저 말을 거는 능동적인 상호작용을 지원합니다.
+*   **RAG 웹 검색**: `DuckDuckGo`(ddgs)를 통해 최신 웹 정보를 검색하여 답변의 정확도를 높입니다.
+*   **모델 관리자**: 관리 UI 내에서 필요한 AI 모델 파일을 손쉽게 다운로드하고 관리할 수 있습니다. llama.cpp 백엔드는 항상 GitHub 최신 릴리스를 받아 자동으로 해제·관리됩니다.
+
+---
+
+## 🛠 기술 스택
+
+### Core
+*   **Language**: Python 3.11~3.13 (3.13 권장)
+*   **Framework**: FastAPI (WebSocket & REST API)
+*   **Database**: SQLite (대화 로그 및 설정 저장 — 파이썬 내장, 별도 설치 불필요)
+
+### AI & ML
+*   **LLM Backend**: llama.cpp 프리빌드 `llama-server` (Vulkan, GGUF, Gemma 3/4 지원 — 최신 릴리스 자동 관리)
+*   **TTS Engine**: GPT-SoVITS (ONNX)
+*   **Emotion Analysis / 검색 분류**: KoELECTRA (ONNX Runtime — torch 불필요, 전 GPU 벤더 호환)
+*   **Vision**: Multimodal LLM Integration
+
+### 관리 UI & Tools
+*   **Interface**: HTML/CSS/JS + FastAPI(WebSocket), pywebview 네이티브 창 (미설치 시 기본 브라우저 폴백)
+*   **Process Management**: asyncio subprocess, psutil
+*   **Search**: DuckDuckGo (ddgs)
+*   **GPU Monitoring**: Vulkan 직접 열거(ctypes) + OS별 사용량(Windows PDH / Linux NVML·sysfs)
+
+---
+
+## 📥 설치 방법
+
+### 1. 필수 요구 사항
+*   **OS**: Windows 10/11 (Linux 호환 가능하나 관리 UI는 Windows 최적화)
+    *   우분투에서 네이티브 창을 쓰려면 `sudo apt install python3-gi gir1.2-webkit2-4.1` 이 필요합니다. 설치하지 않으면 기본 브라우저로 폴백됩니다.
+*   **Python**: 3.11~3.13 (3.13 권장) — 설치 스크립트가 자동 탐색
+*   **GPU**: Vulkan 지원 GPU (인텔/AMD/엔비디아, VRAM 8GB 이상 권장)
+
+데이터베이스는 SQLite 내장이므로 별도 설치가 필요 없습니다 (`data/lucia.db` 자동 생성).
+
+### 2. 클론 및 자동 세팅
+```bash
+git clone https://github.com/YourRepo/ProjectLucia_Server.git
+cd ProjectLucia_Server
+```
+설치 스크립트를 실행합니다.
+
+*   **윈도우**: `setup.bat` 더블클릭 (또는 터미널에서 `setup.bat`)
+*   **우분투**: `./setup.sh` (또는 `bash setup.sh`)
+
+스크립트가 Python 3.11~3.13 탐색(3.13 권장) → `venv` 생성 → 의존성 설치(서버 +
+TTS) → 시스템 의존성(Vulkan/ffmpeg 등) 점검까지 수행하고 요약을 출력합니다.
+`[주의]`로 표시된 항목은 안내된 명령으로 설치한 뒤 스크립트를 다시 실행하면
+재점검됩니다. 설치가 반복 실패하면 `venv/` 폴더를 지우고 다시 실행하세요.
+(LLM 백엔드 아카이브와 모델 파일은 관리 UI의 **필수 파일** 탭에서
+다운로드합니다 — 아래 [LLM 백엔드 준비](#-llm-백엔드-준비-프리빌드-llamacpp-vulkan) 참고.)
+
+### 3. (기존 MySQL 사용자만) 대화 데이터 이관
+신규 설치라면 이 절은 건너뜁니다 — SQLite DB(`data/lucia.db`)와 테이블은 첫 실행 시
+자동 생성됩니다.
+
+이전 버전(MySQL)에서 쌓은 대화 로그·기억을 옮기려면 1회용 이관 스크립트를 실행합니다.
+```bash
+pip install mysql-connector-python
+python scripts/migrate_mysql_to_sqlite.py
+# 접속 정보가 config.json에 남아 있지 않으면 인자로 지정:
+#   python scripts/migrate_mysql_to_sqlite.py --host 127.0.0.1 --db myLucia --user <user> --password <pw>
+```
+이관이 끝나면 `mysql-connector-python`은 제거해도 됩니다 (`pip uninstall mysql-connector-python`) —
+서버는 더 이상 MySQL을 사용하지 않습니다.
+
+---
+
+## 🚀 사용 방법
+
+### 1. 관리 도구 실행
+프로젝트 루트에서 다음 명령어로 관리 UI를 실행합니다.
+```bash
+# 윈도우
+venv\Scripts\python lucia_manager.py
+# 우분투
+venv/bin/python lucia_manager.py
+```
+pywebview 네이티브 창이 뜨며, 창을 띄울 수 없는 환경에서는 기본 브라우저로 폴백됩니다.
+
+### 2. 초기 설정
+1.  **필수 파일 다운로드**: 라이브러리 탭의 **필수 파일** 하위 탭에서 llama.cpp(Vulkan)·GptSoVits·ffmpeg(윈도우 전용)·감정분석·검색분류 모델을 받습니다 (`일괄 다운로드` 버튼으로 한 번에 가능). LLM GGUF(Gemma4 QAT 시리즈)는 **Gemma4_QAT** 하위 탭에서 받습니다.
+2.  **하드웨어 설정**: 사용할 GPU 인덱스와 VRAM 할당량을 설정합니다.
+
+DB 접속 설정은 필요 없습니다 — SQLite DB(`data/lucia.db`)가 자동 생성·관리됩니다.
+**DB 탭**은 DB 경로 확인, 백업(내보내기)·복원(가져오기), 내장 DB 브라우저(조회·편집),
+대화 로그/서버 설정 초기화 용도로 사용합니다. RAG(웹 검색) 진단은 **TTS/필터/RAG 탭**에 있습니다.
+백업은 서버 실행 중에도 안전하며(WAL 반영 스냅샷), 복원은 서버 중지 상태에서만 가능하고
+복원 직전의 DB가 `data/lucia-pre-restore-*.db`로 자동 보관됩니다.
+
+### 3. 서버 시작
+*   메인 화면의 **Start** 버튼을 클릭합니다.
+*   `Main Server`, `LLM Server`, `TTS Server`가 순차적으로 부팅됩니다.
+*   상태 표시등이 모두 **초록색(Running)**으로 바뀌면 준비 완료입니다.
+
+### 4. 클라이언트 연결
+*   Unity, Unreal Engine, 또는 웹 클라이언트에서 `ws://<SERVER_IP>:3545/ws`로 WebSocket 연결을 시도합니다.
+
+---
+
+## 📂 프로젝트 구조
+
+```
+ProjectLucia_Server/
+├── lucia_manager.py       # 프로그램 진입점 (관리 UI 실행)
+├── setup.bat / setup.sh   # 자동 세팅 스크립트 (윈도우/우분투)
+├── Core/                  # 핵심 로직 (AI, DB, 통신)
+│   ├── manager/             # 관리 서버 (FastAPI) — 프로세스 감독·다운로드·이벤트/로그 버스
+│   │   ├── supervisor.py        # 자식 프로세스 생명주기 (헬스: supervisor_health.py, 기동: supervisor_launch.py)
+│   │   ├── managed_process.py   # 개별 프로세스 래퍼
+│   │   ├── downloads.py         # 다운로드 관리자 (잡 구현: download_jobs.py)
+│   │   └── ...                  # app·config_service·db_service·event_bus·log_bus 등
+│   ├── server/              # 메인 서버 (FastAPI WebSocket) — app·handlers·audio_store
+│   ├── LlamaCpp/            # llama.cpp 바이너리 스캔/자동 해제/서버 인자 (binaries.py 등)
+│   ├── llm_handler.py       # LLM 추론 및 프롬프트 관리
+│   ├── emotion_analyzer.py  # 감정 분석 (KoELECTRA ONNX)
+│   ├── tts_client.py        # GPT-SoVITS 클라이언트
+│   ├── rag_search.py        # 웹 검색 (RAG) 로직
+│   ├── memory.py            # 대화 컨텍스트·롤링 요약
+│   ├── sql.py               # SQLite 관리 (스키마: sql_schema.py, 설정 조회/저장: sql_settings.py)
+│   ├── gpu_info.py          # GPU 열거·총 VRAM (Vulkan)
+│   ├── vram_usage.py        # GPU 사용량 (PDH/NVML/sysfs)
+│   ├── server_config.py     # 전역 설정 클래스
+│   └── runtime_control.py   # 프로세스 재시작 제어
+├── Lib/                   # 런타임 코어파일 (대용량 파일은 직접 다운로드 — 커밋 금지)
+│   ├── LlamaCpp/            # 프리빌드 llama.cpp(Vulkan) 아카이브 + 해제된 llama-server 바이너리
+│   ├── GptSoVits/           # TTS 백엔드 (GPT-SoVITS ONNX — 필수 파일 탭에서 다운로드, 리포 미포함)
+│   ├── Emotion/             # 감정 분석 ONNX 모델
+│   ├── Search/              # 검색(RAG) 임베딩 ONNX 모델
+│   └── ffmpeg/              # 윈도우용 FFmpeg 실행 파일/DLL (필수 파일 탭에서 다운로드, PATH 주입용)
+├── Models/                # 다운로드된 모델 저장소
+│   └── LLM/                 # LLM GGUF 모델 파일
+├── data/                  # SQLite DB (lucia.db — 첫 실행 시 자동 생성, 커밋 금지)
+├── Ui/                    # 관리 UI 정적 자원 (서버 제어 로직은 Core/manager/)
+│   └── web/
+│       ├── index.html       # 관리 UI 화면
+│       ├── css/style.css
+│       ├── img/             # 캐릭터/GPU 이미지
+│       └── js/              # api·ws 클라이언트 + 탭별 로직(tabs/, LLM 탭은 tabs/llm/ 하위 모듈)
+├── scripts/               # 보조 도구 (setup_env.py, repackage_gptsovits.py)
+└── tests/                 # pytest 테스트 스위트
+```
+
+---
+
+## ⚠️ 주의 사항
+*   **포트 충돌**: 기본 포트(3545, 3546, 3982, 4595)가 사용 중인지 확인하세요.
+*   **GPU 메모리**: LLM과 TTS 모델을 동시에 로드하므로 충분한 VRAM이 필요합니다. 부족할 경우 LLM 탭의 캐시 양자화(Cache Quantization) 옵션을 조절하세요.
+*   **설정 저장소**: 모든 설정은 관리 UI에서 변경하며 SQLite DB(`data/lucia.db`)에 저장됩니다. 구버전의 `config.json`이 있으면 첫 기동 시 자동으로 흡수되고 `config.json.migrated`로 이름이 바뀝니다.
+
+---
+
+## 🧩 LLM 백엔드 준비 (프리빌드 llama.cpp, Vulkan)
+
+LLM은 llama.cpp 공식 프리빌드 `llama-server`(Vulkan)로 구동됩니다. 인텔/AMD/엔비디아
+GPU 모두 지원합니다. 아카이브는 용량 문제로 리포에 포함되지 않습니다.
+
+**권장 방법 — 관리 UI에서 자동 설치:** 라이브러리 탭의 **필수 파일** 하위 탭에서
+받으면 GitHub **최신 릴리스**를 자동으로 내려받아 즉시 해제합니다 (해제 성공 시
+원본 아카이브는 삭제). 이후에도 다시 받으면 항상 최신 빌드로 갱신되며, 구버전
+아카이브·해제 폴더는 자동 정리됩니다.
+
+**수동 방법:** https://github.com/ggml-org/llama.cpp/releases 에서 원하는 릴리스의
+아래 파일을 받아 압축을 풀지 말고 그대로 `Lib/LlamaCpp/` 폴더에 둡니다.
+서버 기동 시 자동으로 해제됩니다.
+   - Windows: `llama-b<빌드>-bin-win-vulkan-x64.zip`
+   - Ubuntu: `llama-b<빌드>-bin-ubuntu-vulkan-x64.tar.gz`
+
+빌드 버전은 고정 핀이 아니라 `Lib/LlamaCpp/` 스캔으로 결정됩니다 — 여러 빌드가
+있으면 가장 높은 빌드를 사용하므로, 별도의 코드 수정 없이 아카이브만 두면 됩니다.
+
+참고(다중 GPU): Vulkan의 GPU 열거 순서는 CUDA(PCI_BUS_ID) 순서와 다를 수 있습니다.
+다중 GPU 환경에서 GPU 인덱스 설정이 이전과 다른 물리 GPU를 가리키면 인덱스를 조정하세요.

@@ -1,0 +1,121 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# 자식 프로세스 출력 바이트를 줄 단위로 재조립해 정화(NUL/ANSI)·분류·기록한다.
+# Ui/server_control.py의 _ingest_output/_emit_output_chunk 로직 포팅 (순수 로직).
+# 진단 링버퍼(recent)에는 표시 필터와 무관하게 정화된 전 줄이 보존된다.
+# ──────────────────────────────────────────────────────────────────────────────
+import logging
+from collections import deque
+from datetime import datetime
+
+import pytz
+
+from Core.failure_diagnosis import classify_line
+from Core.process_utils import sanitize_process_output
+
+# 로그 필터링 키워드 (불필요한 로그 제외 — 진단 링버퍼에는 원본이 보존된다)
+NOISY_KEYWORDS = (
+    "GET /health",
+    "GET /hb/state",
+    "200 OK",
+    "🤖 생성 완료:",
+    "📝 Prompt Tokens:",
+    # 알려진 무해 소음 — 표시만 숨긴다 (스펙 2026-08-03-log-noise-cleanup)
+    "normal during memory fitting",    # llama-server 메모리 피팅 예정 실패의 자기식별 문구 (llama.cpp #24343)
+    "[spec] failed to measure",        # 위 실패의 직접 결과 — draft/MTP 메모리 측정 건너뜀
+    "VerifyEachNodeIsAssignedToAnEp",  # onnxruntime의 의도된 EP 배정 안내
+    "control-looking token",           # Gemma 토크나이저 메타데이터 소음
+    "special_eog_ids contains",        # 〃
+)
+# ※ 진단 제외 목록(Core/failure_diagnosis._BENIGN_LINE_RE)과 취지를 같이한다 — 수정 시 함께 검토
+
+# pytz.timezone은 tz 데이터 파일을 읽어 모듈 import를 ~40ms 늦춘다 — 첫 사용
+# 시점(자식 프로세스 출력 도착)에 만들어 캐시한다. pytz 자체가 결과를 캐시하므로
+# 드물게 경합해도 같은 객체를 받는다.
+_TZ = None
+
+
+def _tz():
+    global _TZ
+    if _TZ is None:
+        _TZ = pytz.timezone("Asia/Seoul")
+    return _TZ
+
+
+PENDING_MAX = 65536  # 줄 경계 없이 이 크기를 넘으면 병리적 출력으로 보고 통째로 밀어낸다
+
+
+class OutputPipeline:
+    """feed/flush/reset은 동일 이벤트 루프의 단일 태스크에서만 호출해야 한다.
+    reset() 전에 이전 리더 태스크를 취소·완료(await)해야 stale flush가 새
+    세션 링버퍼를 오염시키지 않는다."""
+
+    def __init__(self, prefix: str, logger: logging.Logger,
+                 logger_llm: logging.Logger, ring_maxlen: int = 200):
+        self.prefix = prefix          # "[main]" / "[llm-proc]" / "[tts-proc]"
+        self.logger = logger
+        self.logger_llm = logger_llm
+        self.pending = b""            # 개행으로 끝나지 않은 출력 꼬리
+        # recent 스냅샷(list(recent))은 동기 컨텍스트에서 떠라 — to_thread 안에서
+        # 순회 금지 (deque mutated during iteration).
+        self.recent: deque[str] = deque(maxlen=ring_maxlen)  # 진단용 링버퍼
+
+    def reset(self):
+        """새 기동 전 호출 — 이전 세션 출력이 새 진단을 오염시키지 않게 한다."""
+        self.pending = b""
+        self.recent.clear()
+
+    def feed(self, raw: bytes) -> None:
+        """프로세스 출력 바이트를 줄 단위로 모아 정화·기록한다.
+
+        읽기 청크가 줄 중간에서 끊기면 ANSI 시퀀스·멀티바이트 문자가 쪼개져
+        정화가 실패하므로, 개행으로 끝나지 않은 꼬리는 버퍼에 두었다가 다음
+        청크와 이어붙인다."""
+        buf = self.pending + raw
+        self.pending = b""
+        # \n뿐 아니라 \r(CR-only 진행률 갱신)도 줄 경계로 본다 — ANSI 시퀀스는
+        # 줄 경계를 넘지 않으므로 청크 재조립 목적은 유지된다
+        nl = max(buf.rfind(b"\n"), buf.rfind(b"\r"))
+        if nl < 0:
+            if len(buf) > PENDING_MAX:
+                # 줄 경계 없이 64KB 초과 — 병리적 출력으로 보고 통째로 밀어내 누적을 막는다
+                self._emit(buf)
+                return
+            self.pending = buf
+            return
+        self.pending = buf[nl + 1:]
+        self._emit(buf[:nl + 1])
+
+    def flush(self) -> None:
+        """종료 직전 개행 없이 남은 마지막 조각을 밀어낸다 — 크래시 메시지 보존."""
+        tail, self.pending = self.pending, b""
+        if tail.strip():
+            self._emit(tail)
+
+    def _emit(self, chunk: bytes) -> None:
+        """정화(NUL/ANSI 제거)는 진단 링버퍼 저장 전에 적용한다 — 색상 코드는
+        내용이 아니고, 제거된 줄이 진단 정규식 매칭에도 유리하다. 줄 자체는
+        표시 필터(NOISY_KEYWORDS)와 무관하게 전부 링버퍼에 보존된다."""
+        data = sanitize_process_output(chunk)
+        if not data.strip():
+            return
+
+        for line in data.splitlines():
+            if not line.strip():
+                continue
+
+            # 진단용 링버퍼에는 노이즈 필터와 무관하게 (정화된) 줄을 저장한다
+            self.recent.append(line)
+
+            if any(k in line for k in NOISY_KEYWORDS):
+                continue
+
+            now = datetime.now(_tz()).strftime("[%Y-%m-%d %H:%M:%S] ")
+
+            # 오류성 줄은 ERROR/WARNING으로 남겨 로그창에서 색으로 강조된다
+            level = classify_line(line) or logging.INFO
+
+            # LLM 관련 로그는 별도 로거 사용
+            if "🔸" in line or "🔹" in line or line.startswith(("[llm]", "[LLM]")):
+                self.logger_llm.log(level, now + line)
+            else:
+                self.logger.log(level, f"{now}{self.prefix} {line}")

@@ -1,0 +1,21 @@
+{
+    "name": "ProjectLucia.Characters",
+    "rootNamespace": "ProjectLucia.Characters",
+    "references": [
+        "Live2D.Cubism",
+        "ProjectLucia.Settings",
+        "VRM10",
+        "UniGLTF",
+        "UniGLTF.Utils",
+        "UniHumanoid"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

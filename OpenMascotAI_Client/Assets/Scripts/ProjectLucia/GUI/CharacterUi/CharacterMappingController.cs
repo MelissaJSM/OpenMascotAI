@@ -1,0 +1,354 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using ProjectLucia.Characters;
+using ProjectLucia.Characters.Ui;
+using ProjectLucia.Live2D;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace ProjectLucia.GUI.CharacterUi
+{
+    /// <summary>
+    /// "캐릭터 매핑" 창(스펙 §6.2 매핑 패널). 열릴 때 현재 캐릭터의 매니페스트로 채우고, 모든 변경은
+    /// 즉시 저장(lucia.character.json) + 즉시 반영(표정/모션 재빌드, 모델 재로드 없음).
+    /// 가변 행(모션 체크리스트·파츠 그룹)은 프리팹(MotionRow/PartGroupRow)을 런타임 생성 —
+    /// 프리팹은 Resources 밖(Assets/Prefabs/UiObject)이라 CharacterUiBaker가 아래 두 필드를 직렬화해 둔다.
+    /// </summary>
+    public sealed class CharacterMappingController : MonoBehaviour
+    {
+        [SerializeField] GameObject motionRowPrefab;   // CharacterUiBaker가 채움
+        [SerializeField] GameObject groupRowPrefab;    // CharacterUiBaker가 채움
+
+        CharacterHost _host; EmotialController _emotial; CharacterDragController _drag;
+        GameObject _motionRowPrefab, _groupRowPrefab;
+        Transform _content; TMP_Text _diag; GameObject _confirmCard;
+        readonly Dictionary<string, TMP_Dropdown> _exprDd = new Dictionary<string, TMP_Dropdown>();
+        readonly Dictionary<string, CharacterUiModel.Options> _exprOpt = new Dictionary<string, CharacterUiModel.Options>();
+        Transform _idleList, _touchList, _groupList;
+        List<string> _files = new List<string>();
+        bool _suppress, _wired, _previewing; int _pickingGroup = -1; Coroutine _previewCo;
+
+        /// <summary>자동 매핑 직후 1회만 진단 맨 앞에 붙는 안내 — 다음 Populate에서 사라진다.</summary>
+        const string AutoMapDoneLabel = "자동 매핑으로 되돌렸습니다.";
+
+        public void Bind(CharacterHost host, EmotialController emotial, CharacterDragController drag)
+            => Bind(host, emotial, drag, motionRowPrefab, groupRowPrefab);
+
+        public void Bind(CharacterHost host, EmotialController emotial, CharacterDragController drag, GameObject motionRow, GameObject groupRow)
+        {
+            // 재바인딩(씬 재로드 등) 시 구 구독을 먼저 떼어 낸다 — 리스너 중복 방지.
+            if (_drag != null) _drag.CharacterClicked -= OnCharacterClicked;
+            if (_host != null) _host.CharacterChanged -= OnCharacterChanged;
+
+            _host = host; _emotial = emotial; _drag = drag; _motionRowPrefab = motionRow; _groupRowPrefab = groupRow;
+            _content = transform.Find("Body/Viewport/Content");
+            if (_content == null) { Debug.LogError("[CharacterMapping] Body/Viewport/Content 없음 — 베이커 미실행?"); enabled = false; return; }
+            if (_motionRowPrefab == null || _groupRowPrefab == null)
+                Debug.LogError("[CharacterMapping] 행 프리팹 미배선 — CharacterUiBaker 재실행 필요");
+
+            if (!_wired)
+            {
+                _wired = true;
+                foreach (var slot in EmotionSlots.All)
+                {
+                    var dd = _content.Find("ExpressionCard/Expr_" + slot)?.GetComponentInChildren<TMP_Dropdown>(true);
+                    if (dd == null) { Debug.LogError("[CharacterMapping] Expr_" + slot + " 없음"); continue; }
+                    var s = slot; dd.onValueChanged.AddListener(i => OnExpression(s, i));
+                    _exprDd[slot] = dd;
+                }
+                _content.Find("GroupCard/GroupActions/AddGroup")?.GetComponent<Button>()?.onClick.AddListener(OnAddGroup);
+                transform.Find("Actions/RescanButton")?.GetComponent<Button>()?.onClick.AddListener(Populate);
+                transform.Find("Actions/AutoMapButton")?.GetComponent<Button>()?.onClick.AddListener(ShowConfirm);
+                _content.Find("ConfirmCard/MapConfirm/ConfirmOk")?.GetComponent<Button>()?.onClick.AddListener(OnAutoMap);
+                _content.Find("ConfirmCard/MapConfirm/ConfirmCancel")?.GetComponent<Button>()?.onClick.AddListener(() => _confirmCard?.SetActive(false));
+            }
+
+            _idleList = _content.Find("IdleCard/IdleList"); _touchList = _content.Find("TouchCard/TouchList"); _groupList = _content.Find("GroupCard/GroupList");
+            _diag = _content.Find("DiagCard/DiagnosticsText")?.GetComponent<TMP_Text>();
+            _confirmCard = _content.Find("ConfirmCard")?.gameObject;
+            if (_drag != null) _drag.CharacterClicked += OnCharacterClicked;
+            if (_host != null) _host.CharacterChanged += OnCharacterChanged;
+            if (isActiveAndEnabled) Populate();
+        }
+
+        // 창이 열릴 때마다 최신 매니페스트로 다시 채운다(CharacterCardController는 패널을 켜기만 한다).
+        void OnEnable() { if (_host != null) Populate(); }
+        void OnDisable() { SetPicking(-1); StopPreview(); }
+        void OnDestroy()
+        {
+            if (_drag != null) _drag.CharacterClicked -= OnCharacterClicked;
+            if (_host != null) _host.CharacterChanged -= OnCharacterChanged;
+        }
+
+        void OnCharacterChanged(LoadedCharacter _) { StopPreview(); if (isActiveAndEnabled) Populate(); }   // 미리보기 코루틴이 새 캐릭터의 표정을 지우지 않게 먼저 정리(2026-08-18 리뷰)
+
+        LoadedCharacter C => _host != null ? _host.Current : null;
+        CharacterManifest M => C?.Manifest;
+
+        // ── 채우기 ─────────────────────────────────────────────────────────
+        public void Populate()
+        {
+            SetPicking(-1);   // 다시 채우면 고르기 안내 문구가 사라진다 — 무장도 함께 푼다(억제 해제 포함)
+            if (C == null || M == null) return;
+            _confirmCard?.SetActive(false);
+            _files = CharacterLibrary.RelativeFiles(C.Entry.Dir).ToList();
+            _suppress = true;
+            foreach (var slot in EmotionSlots.All)
+            {
+                if (!_exprDd.TryGetValue(slot, out var dd)) continue;
+                // 표정 소스 분기: VRM은 모델의 표정 키(프리셋+커스텀), Live2D는 폴더의 exp3 파일.
+                var opt = M.Kind == CharacterKind.Vrm
+                    ? CharacterUiModel.BuildVrmExpressionOptions(VrmExpressionKeys(), M.ExpressionFor(slot))
+                    : CharacterUiModel.BuildExpressionOptions(_files, M.ExpressionFor(slot));
+                _exprOpt[slot] = opt;
+                dd.ClearOptions(); dd.AddOptions(opt.Labels); dd.SetValueWithoutNotify(opt.SelectedIndex); dd.RefreshShownValue();
+            }
+            _suppress = false;
+            FillMotionList(_idleList, M.idleMotions, (file, on) => { M.idleMotions = CharacterUiModel.ToggleInList(M.idleMotions, file, on); SaveAndRebuildMotions(); });
+            FillMotionList(_touchList, M.touchMotions, (file, on) => { M.touchMotions = CharacterUiModel.ToggleInList(M.touchMotions, file, on); SaveAndRebuildMotions(); });
+            FillGroups();
+            // 로드 진단(불변) + 최근 재빌드 진단(갈아 끼움) + 재로드 안내 푸터.
+            if (_diag != null) _diag.text = CharacterUiModel.BuildDiagnosticsText(C.Entry, C.Diagnostics, C.RebuildDiagnostics);
+            LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)_content);
+        }
+
+        /// <summary>로드된 VRM의 표정 키 이름 열거(프리셋·커스텀 모두). VRM이 아니거나 미로드면 빈 열거.</summary>
+        IEnumerable<string> VrmExpressionKeys()
+        {
+            var v = C?.Vrm;
+            if (v == null) yield break;
+            foreach (var k in v.Runtime.Expression.ExpressionKeys) yield return k.Name;
+        }
+
+        void FillMotionList(Transform list, string[] selected, System.Action<string, bool> onToggle)
+        {
+            if (list == null || _motionRowPrefab == null) return;
+            Clear(list);
+            // 대기·터치·그룹 세 목록이 모두 이 함수로 채워진다 — 종류 분기는 여기 한 곳(VRM은 .vrma, Live2D는 .motion3.json).
+            var motionFiles = M.Kind == CharacterKind.Vrm ? CharacterUiModel.VrmaFiles(_files) : CharacterUiModel.MotionFiles(_files);
+            foreach (var file in motionFiles)
+            {
+                var row = Instantiate(_motionRowPrefab, list); row.name = file;
+                var lbl = row.transform.Find("Text (TMP)")?.GetComponent<TMP_Text>(); if (lbl != null) lbl.text = file;
+                var tg = row.GetComponent<Toggle>();
+                if (tg != null) { tg.SetIsOnWithoutNotify(CharacterUiModel.Contains(selected, file)); var f = file; tg.onValueChanged.AddListener(on => { if (!_suppress) onToggle(f, on); }); }
+                var play = row.transform.Find("Play")?.GetComponent<Button>();
+                if (play != null) { var f = file; play.onClick.AddListener(() => PreviewMotion(f)); }
+            }
+        }
+
+        void FillGroups()
+        {
+            if (_groupList == null || _groupRowPrefab == null) return;
+            Clear(_groupList);
+            for (int gi = 0; gi < M.partGroups.Length; gi++)
+            {
+                var g = M.partGroups[gi]; int index = gi;
+                var row = Instantiate(_groupRowPrefab, _groupList); row.name = "Group_" + gi;
+                var nameIf = row.transform.Find("Line/Name")?.GetComponent<TMP_InputField>();
+                var prefIf = row.transform.Find("Line/Prefixes")?.GetComponent<TMP_InputField>();
+                if (nameIf != null) { nameIf.SetTextWithoutNotify(g.name); nameIf.onEndEdit.AddListener(v => { g.name = v.Trim(); SaveManifest(); }); }
+                if (prefIf != null)
+                {
+                    // 같은 입력칸이 2D는 드로어블 ID 접두사, 3D는 본 그룹 토큰(VrmBoneGroups.All 정규화)을 받는다.
+                    bool vrm = M.Kind == CharacterKind.Vrm;
+                    prefIf.SetTextWithoutNotify(CharacterUiModel.JoinPrefixes(vrm ? g.bones : g.drawableIdPrefixes));
+                    if (prefIf.placeholder is TMP_Text ph) ph.text = vrm ? "본 그룹(쉼표): Head, Body, LeftArm, RightArm, LeftLeg, RightLeg" : "드로어블 ID 접두사(쉼표 구분)";
+                    prefIf.onEndEdit.AddListener(v =>
+                    {
+                        if (vrm)
+                        {
+                            g.bones = CharacterUiModel.ParseBoneTokens(v);
+                            prefIf.SetTextWithoutNotify(CharacterUiModel.JoinPrefixes(g.bones));   // 정규화·미지 토큰 제외 결과를 그대로 보여준다
+                        }
+                        else g.drawableIdPrefixes = CharacterUiModel.ParsePrefixes(v);
+                        SaveManifest();
+                    });
+                }
+                row.transform.Find("Buttons/Pick")?.GetComponent<Button>()?.onClick.AddListener(() => ArmPick(index));
+                row.transform.Find("Buttons/Remove")?.GetComponent<Button>()?.onClick.AddListener(() =>
+                {
+                    if (M == null || index >= M.partGroups.Length) return;
+                    var l = M.partGroups.ToList(); l.RemoveAt(index); M.partGroups = l.ToArray(); SaveManifest(); Populate();
+                });
+                var list = row.transform.Find("MotionList");
+                row.transform.Find("Buttons/Motions")?.GetComponent<Button>()?.onClick.AddListener(() =>
+                {
+                    if (list == null) return;
+                    bool open = !list.gameObject.activeSelf; list.gameObject.SetActive(open);
+                    if (open) FillMotionList(list, g.motions, (file, on) => { g.motions = CharacterUiModel.ToggleInList(g.motions, file, on); SaveAndRebuildMotions(); });
+                    LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)_content);
+                });
+            }
+        }
+
+        /// <summary>Destroy는 프레임 끝에 처리되므로 부모에서 먼저 떼어 낸다 — 같은 프레임의 재채우기가 옛 행과 겹치지 않도록.</summary>
+        static void Clear(Transform t)
+        {
+            for (int i = t.childCount - 1; i >= 0; i--)
+            {
+                var c = t.GetChild(i);
+                c.SetParent(null, false);
+                Destroy(c.gameObject);
+            }
+        }
+
+        // ── 변경 반영 ───────────────────────────────────────────────────────
+        void OnExpression(string slot, int index)
+        {
+            if (_suppress || M == null || !_exprOpt.TryGetValue(slot, out var opt)) return;
+            var file = CharacterUiModel.ExpressionFileFromIndex(opt, index);
+            M.SetExpression(slot, file);
+            SaveManifest();
+            if (C.Kind == CharacterKind.Vrm)
+            {
+                if (!string.IsNullOrEmpty(file)) StartPreviewVrmExpression(file);
+                return;   // 표정은 키 매핑 — 재빌드 불필요(다음 감정 요청부터 새 키)
+            }
+            CharacterLoader.RebuildExpressions(C);
+            if (!string.IsNullOrEmpty(file) && C.SlotToIndex.TryGetValue(slot, out var idx)) StartPreviewExpression(idx);
+        }
+
+        void StartPreviewExpression(int index)
+        {
+            StopPreview();
+            _previewCo = StartCoroutine(PreviewExpressionCo(index));
+        }
+        void StartPreviewVrmExpression(string key)
+        {
+            StopPreview();
+            _previewCo = StartCoroutine(PreviewVrmExpressionCo(key));
+        }
+        IEnumerator PreviewVrmExpressionCo(string key)
+        {
+            if (C?.VrmDriver == null) yield break;
+            _previewing = true;
+            C.VrmDriver.SetEmotionKey(key);
+            yield return new WaitForSeconds(3f);
+            _previewing = false;
+            if (C?.VrmDriver != null) C.VrmDriver.ClearEmotion();
+            _previewCo = null;
+        }
+        IEnumerator PreviewExpressionCo(int index)
+        {
+            if (C?.Expression == null) yield break;
+            _previewing = true;
+            C.Expression.CurrentExpressionIndex = index;
+            yield return new WaitForSeconds(3f);
+            _previewing = false;
+            if (C?.Expression != null) C.Expression.CurrentExpressionIndex = -1;
+            _previewCo = null;
+        }
+        /// <summary>코루틴을 중단만 하면 미리보기 표정이 얼굴에 그대로 남는다 —
+        /// 실제로 돌고 있었을 때만 되돌린다(창을 닫아도 표정이 풀리도록) — Live2D는 인덱스 -1, VRM은 ClearEmotion.</summary>
+        void StopPreview()
+        {
+            if (_previewCo != null) { StopCoroutine(_previewCo); _previewCo = null; }
+            if (!_previewing) return;
+            _previewing = false;
+            if (C == null) return;
+            if (C.Kind == CharacterKind.Vrm) C.VrmDriver?.ClearEmotion();
+            else if (C.Expression != null) C.Expression.CurrentExpressionIndex = -1;
+        }
+
+        void PreviewMotion(string file)
+        {
+            if (C.Kind == CharacterKind.Vrm)
+            {
+                if (C.VrmMotions != null && C.VrmMotions.Clips.TryGetValue(file, out var vc)) C.VrmDriver?.PlayMotion(vc);
+                else CharacterAlert.Show("미리보기", "로드되지 않은 모션입니다: " + file);
+                return;
+            }
+            var clip = CharacterLoader.LoadMotionForPreview(C, file);
+            if (clip == null) { CharacterAlert.Show("모션", "모션 파일을 읽을 수 없습니다: " + file); return; }
+            _emotial?.PlayMotion(clip);
+        }
+
+        void SaveManifest()
+        {
+            if (C == null || M == null) return;
+            if (!M.Save(C.Entry.Dir)) CharacterAlert.Show("저장 실패", "lucia.character.json을 저장하지 못했습니다.");
+        }
+        void SaveAndRebuildMotions() { SaveManifest(); CharacterLoader.RebuildMotions(C); }
+
+        void OnAddGroup()
+        {
+            if (M == null) return;
+            var l = M.partGroups.ToList(); l.Add(new PartGroup { name = "그룹 " + (l.Count + 1) }); M.partGroups = l.ToArray();
+            SaveManifest(); Populate();
+        }
+
+        // "캐릭터에서 고르기": 다음 캐릭터 클릭 1회를 가로채 드로어블 ID를 접두사에 추가
+        void ArmPick(int groupIndex) { SetPicking(groupIndex); if (_diag != null) _diag.text = "캐릭터의 원하는 부위를 클릭하세요… (창을 닫으면 취소)"; }
+
+        /// <summary>고르기 무장/해제의 단일 출처 — 무장 중에는 터치 모션을 억제한다(스펙 §8-2).
+        /// 고르려고 누른 클릭에 모션이 딸려 나오면 정작 고르려던 부위가 움직여 버린다.</summary>
+        void SetPicking(int groupIndex)
+        {
+            _pickingGroup = groupIndex;
+            if (_emotial != null) _emotial.SuppressTouch = groupIndex >= 0;
+        }
+
+        void OnCharacterClicked(string partId)
+        {
+            if (_pickingGroup < 0 || M == null || string.IsNullOrEmpty(partId)) return;
+            if (_pickingGroup < M.partGroups.Length)
+            {
+                var g = M.partGroups[_pickingGroup];
+                if (M.Kind == CharacterKind.Vrm) g.bones = CharacterUiModel.ToggleInList(g.bones, partId, true);
+                else g.drawableIdPrefixes = CharacterUiModel.ToggleInList(g.drawableIdPrefixes, partId, true);
+                SaveManifest();
+            }
+            SetPicking(-1);
+            Populate();
+        }
+
+        /// <summary>확인 카드는 스크롤 본문의 맨 아래 카드다 — 켜고 나서 본문을 바닥까지 내려 보이게 한다.</summary>
+        void ShowConfirm()
+        {
+            if (_confirmCard == null) return;
+            _confirmCard.SetActive(true);
+            var sr = transform.Find("Body")?.GetComponent<ScrollRect>();
+            if (sr != null) { Canvas.ForceUpdateCanvases(); sr.verticalNormalizedPosition = 0f; }
+        }
+
+        void OnAutoMap()
+        {
+            _confirmCard?.SetActive(false);
+            if (C == null || M == null) return;
+            CharacterManifest fresh;
+            if (M.Kind == CharacterKind.Vrm)
+            {
+                var vinfo = ProjectLucia.Characters.Vrm.VrmInfo.FromFile(Path.Combine(C.Entry.Dir, M.vrm));
+                if (vinfo == null) { CharacterAlert.Show("자동 매핑", ".vrm을 읽을 수 없습니다: " + M.vrm); return; }
+                fresh = CharacterAutoMapper.BuildVrm(vinfo, M.vrm, CharacterLibrary.RelativeFiles(C.Entry.Dir), M.displayName);
+            }
+            else
+            {
+                var info = Model3Reader.FromFile(Path.Combine(C.Entry.Dir, M.model3));
+                // model3를 못 읽으면 Build가 빈 Model3Info로 진행해 매핑을 통째로 날린다 — 여기서 멈춘다.
+                if (info == null) { CharacterAlert.Show("자동 매핑", "model3.json을 읽을 수 없습니다: " + M.model3); return; }
+                fresh = CharacterAutoMapper.Build(info, M.model3, CharacterLibrary.RelativeFiles(C.Entry.Dir), M.displayName);
+            }
+            fresh.TextureQuality = M.TextureQuality;   // 품질은 매핑이 아니므로 보존
+            // 감정 이미지(말풍선·채팅 프로필)도 표정/모션 매핑이 아니다 — 자동 매핑이 지우면 파일만 고아가 되고 다음 기동에 폴백으로 바뀐다.
+            foreach (var slot in EmotionImageSlots.All) fresh.SetEmotionImage(slot, M.EmotionImageFor(slot));
+            C.Entry.Manifest = fresh;
+            SaveManifest();
+            if (M.Kind != CharacterKind.Vrm)
+            {
+                // 표정 재빌드 진단을 모션 재빌드가 지우지 않게 clearDiagnostics:false —
+                // 두 섹션의 진단을 한 목록에 모아 보여줘야 자동 매핑 결과를 한눈에 확인할 수 있다.
+                CharacterLoader.RebuildExpressions(C);
+                CharacterLoader.RebuildMotions(C, clearDiagnostics: false);
+            }
+            // (VRM은 표정이 키 매핑이라 즉시 반영 — 다음 감정 요청부터 새 키를 쓴다. 모션 재빌드는 2B.)
+            Populate();
+            // 되돌림은 눈에 보이는 변화가 적어(드롭다운이 조용히 바뀔 뿐) 성공 표시가 필요하다.
+            if (_diag != null) _diag.text = AutoMapDoneLabel + "\n" + _diag.text;
+        }
+    }
+}

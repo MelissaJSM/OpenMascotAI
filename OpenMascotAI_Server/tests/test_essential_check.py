@@ -1,0 +1,344 @@
+# Core/essential_check.py 커버: 필수 파일 상태 판정(ok/missing/damaged/skipped).
+# 실제 파일시스템(tmp_path)에 키 파일·가짜 아카이브를 배치해 검증한다.
+import io
+import os
+import tarfile
+import zipfile
+
+import pytest
+
+import Core.essential_check as ec
+from Core.essential_check import CheckResult, check_essential_files
+from Core.onnx_classifier import REQUIRED_FILES
+
+
+class _Item:
+    """EssentialItem 대역 (덕 타이핑 — key/save_dir/extract_dir/source/enabled만 사용)."""
+
+    def __init__(self, key, save_dir, extract_dir="",
+                 source="https://example.com/x.zip", enabled=True):
+        self.key = key
+        self.save_dir = save_dir
+        self.extract_dir = extract_dir
+        self.source = source
+        self.enabled = enabled
+
+
+def _one(items, system="Windows"):
+    results = check_essential_files(items, system=system)
+    assert len(results) == 1
+    return results[0]
+
+
+# ── LlamaCpp ─────────────────────────────────────────────────────────
+
+WIN_ARCHIVE = "llama-b10245-bin-win-vulkan-x64.zip"
+LINUX_ARCHIVE = "llama-b10245-bin-ubuntu-vulkan-x64.tar.gz"
+
+
+def _llama_item(tmp_path):
+    d = tmp_path / "LlamaCpp"
+    d.mkdir(exist_ok=True)
+    return _Item("LlamaCpp", str(d), source="")
+
+
+def test_llamacpp_ok_when_extracted_exe_exists(tmp_path):
+    item = _llama_item(tmp_path)
+    exe = tmp_path / "LlamaCpp" / "bin" / "win-vulkan-b10245" / "llama-server.exe"
+    exe.parent.mkdir(parents=True)
+    exe.write_text("exe")
+
+    result = _one([item])
+    assert result.status == "ok"
+    assert "b10245" in result.detail          # 설치 빌드 표시
+
+
+def test_llamacpp_ok_when_valid_archive_exists(tmp_path):
+    item = _llama_item(tmp_path)
+    with zipfile.ZipFile(tmp_path / "LlamaCpp" / WIN_ARCHIVE, "w") as zf:
+        zf.writestr("llama-server.exe", "exe")
+
+    result = _one([item])
+    assert result.status == "ok"
+    assert "b10245" in result.detail
+
+
+def test_llamacpp_uses_highest_build_for_verdict(tmp_path):
+    """구버전 해제본 + 신버전 아카이브가 섞여 있으면 최고 빌드로 판정한다."""
+    item = _llama_item(tmp_path)
+    exe = tmp_path / "LlamaCpp" / "bin" / "win-vulkan-b10186" / "llama-server.exe"
+    exe.parent.mkdir(parents=True)
+    exe.write_text("exe")
+    with zipfile.ZipFile(tmp_path / "LlamaCpp" / WIN_ARCHIVE, "w") as zf:
+        zf.writestr("llama-server.exe", "exe")
+
+    result = _one([item])
+    assert result.status == "ok"
+    assert "b10245" in result.detail
+
+
+def test_llamacpp_ok_when_exe_exists_even_if_archive_corrupt(tmp_path):
+    """같은 빌드의 exe가 있으면 아카이브가 손상돼도 ok — 기동은 해제본으로 되고
+    resolve_server_binary는 재해제하지 않는다."""
+    item = _llama_item(tmp_path)
+    exe = tmp_path / "LlamaCpp" / "bin" / "win-vulkan-b10245" / "llama-server.exe"
+    exe.parent.mkdir(parents=True)
+    exe.write_text("exe")
+    (tmp_path / "LlamaCpp" / WIN_ARCHIVE).write_bytes(b"not a zip")
+
+    result = _one([item])
+    assert result.status == "ok"
+
+
+def test_llamacpp_damaged_when_newer_archive_corrupt_despite_older_exe(tmp_path):
+    """상위 빌드 아카이브가 손상이면 하위 빌드 exe가 있어도 damaged —
+    resolve_server_binary도 최고 빌드를 골라 실패하므로 점검·기동이 같은 답을 낸다."""
+    item = _llama_item(tmp_path)
+    exe = tmp_path / "LlamaCpp" / "bin" / "win-vulkan-b10186" / "llama-server.exe"
+    exe.parent.mkdir(parents=True)
+    exe.write_text("exe")
+    (tmp_path / "LlamaCpp" / WIN_ARCHIVE).write_bytes(b"not a zip")   # b10245 손상
+
+    result = _one([item])
+    assert result.status == "damaged"
+
+
+def test_llamacpp_linux_valid_targz_ok(tmp_path):
+    d = tmp_path / "LlamaCpp"
+    d.mkdir()
+    item = _Item("LlamaCpp", str(d), source="")
+    with tarfile.open(d / LINUX_ARCHIVE, "w:gz") as tf:
+        data = b"exe"
+        info = tarfile.TarInfo(name="llama-server")
+        info.size = len(data)
+        tf.addfile(info, io.BytesIO(data))
+
+    assert _one([item], system="Linux").status == "ok"
+
+
+def test_llamacpp_damaged_when_archive_unreadable(tmp_path):
+    item = _llama_item(tmp_path)
+    (tmp_path / "LlamaCpp" / WIN_ARCHIVE).write_bytes(b"not a zip")
+
+    result = _one([item])
+    assert result.status == "damaged"
+    assert "열리지" in result.detail
+
+
+def test_llamacpp_damaged_when_only_part_file(tmp_path):
+    item = _llama_item(tmp_path)
+    (tmp_path / "LlamaCpp" / (WIN_ARCHIVE + ".part")).write_bytes(b"partial")
+
+    result = _one([item])
+    assert result.status == "damaged"
+    assert ".part" in result.detail
+
+
+def test_llamacpp_missing_when_nothing_exists(tmp_path):
+    assert _one([_llama_item(tmp_path)]).status == "missing"
+
+
+def test_llamacpp_archive_ok_still_reports_part_residue(tmp_path):
+    """아카이브로 정상 판정될 때도 .part 잔재가 있으면 detail로 알린다."""
+    item = _llama_item(tmp_path)
+    with zipfile.ZipFile(tmp_path / "LlamaCpp" / WIN_ARCHIVE, "w") as zf:
+        zf.writestr("llama-server.exe", "exe")
+    (tmp_path / "LlamaCpp" / (WIN_ARCHIVE + ".part")).write_bytes(b"p")
+
+    result = _one([item])
+    assert result.status == "ok"
+    assert "중단된 흔적" in result.detail
+
+
+def test_llamacpp_linux_unreadable_targz_damaged(tmp_path):
+    """gzip 헤더부터 깨진 tar.gz는 damaged로 판정된다."""
+    d = tmp_path / "LlamaCpp"
+    d.mkdir()
+    item = _Item("LlamaCpp", str(d), source="")
+    (d / LINUX_ARCHIVE).write_bytes(b"not a tar.gz")
+
+    result = _one([item], system="Linux")
+    assert result.status == "damaged"
+    assert "열리지" in result.detail
+
+
+# ── 해제형 (GptSoVits / Ffmpeg) ───────────────────────────────────────
+
+
+def test_gptsovits_ok_with_key_file_and_zip_artifacts(tmp_path):
+    extract = tmp_path / "GptSoVits"
+    (extract / "GPT_SoVITS" / "text").mkdir(parents=True)
+    (extract / "api_v2.py").write_text("tts")
+    item = _Item("GptSoVits", str(tmp_path), extract_dir=str(extract),
+                 source="https://example.com/GptSoVits.zip")
+
+    assert _one([item]).status == "ok"
+
+
+def test_gptsovits_missing_when_dir_absent_or_empty(tmp_path):
+    item = _Item("GptSoVits", str(tmp_path), extract_dir=str(tmp_path / "GptSoVits"),
+                 source="https://example.com/GptSoVits.zip")
+    assert _one([item]).status == "missing"
+
+    (tmp_path / "GptSoVits").mkdir()  # 빈 폴더도 미설치
+    assert _one([item]).status == "missing"
+
+
+def test_gptsovits_missing_when_only_tracked_files(tmp_path):
+    """신규 클론 상태: 리포 추적 파일만 있으면 미설치 — 다운로드 안내와 잔재 안내를 함께 담는다."""
+    extract = tmp_path / "GptSoVits"
+    extract.mkdir()
+    (extract / "api_v2.py").write_text("tts")
+    (extract / "requirements_onnx.txt").write_text("x")
+    (tmp_path / "GptSoVits.zip.part").write_bytes(b"p")
+    item = _Item("GptSoVits", str(tmp_path), extract_dir=str(extract),
+                 source="https://example.com/GptSoVits.zip")
+
+    result = _one([item])
+    assert result.status == "missing"
+    assert "리포 기본 파일" in result.detail
+    assert "중단된 흔적" in result.detail
+
+
+def test_gptsovits_installed_predicate(tmp_path):
+    """downloads.py가 재사용하는 공개 판정 함수의 3케이스."""
+    extract = tmp_path / "GptSoVits"
+    extract.mkdir()
+    assert ec.gptsovits_installed(str(extract)) is False       # 빈 폴더
+
+    (extract / "api_v2.py").write_text("tts")
+    assert ec.gptsovits_installed(str(extract)) is False       # 추적 파일만
+
+    (extract / "GPT_SoVITS" / "text").mkdir(parents=True)
+    assert ec.gptsovits_installed(str(extract)) is True        # 완전
+
+    os.remove(extract / "api_v2.py")
+    assert ec.gptsovits_installed(str(extract)) is False       # text만
+
+
+@pytest.mark.parametrize("api,txt", [(a, t) for a in ("none", "file") for t in ("none", "dir")])
+def test_check_result_ok_matches_predicate(tmp_path, api, txt):
+    """상태 판정 ok ⟺ gptsovits_installed True — 프로브가 어긋나면 여기서 잡힌다."""
+    extract = tmp_path / "GptSoVits"
+    extract.mkdir()
+    if api == "file":
+        (extract / "api_v2.py").write_text("tts")
+    if txt == "dir":
+        (extract / "GPT_SoVITS" / "text").mkdir(parents=True)
+    item = _Item("GptSoVits", str(tmp_path), extract_dir=str(extract),
+                 source="https://example.com/GptSoVits.zip")
+    assert (_one([item]).status == "ok") is ec.gptsovits_installed(str(extract))
+
+
+def test_gptsovits_damaged_when_api_v2_absent_despite_zip_artifacts(tmp_path):
+    extract = tmp_path / "GptSoVits"
+    (extract / "GPT_SoVITS" / "text").mkdir(parents=True)
+    item = _Item("GptSoVits", str(tmp_path), extract_dir=str(extract),
+                 source="https://example.com/GptSoVits.zip")
+
+    result = _one([item])
+    assert result.status == "damaged"
+    assert "api_v2.py" in result.detail
+
+
+def test_residue_reported_in_detail_when_ok(tmp_path):
+    """정상 설치인데 .tmp/.part 잔재가 남았으면 detail로만 알린다."""
+    extract = tmp_path / "GptSoVits"
+    (extract / "GPT_SoVITS" / "text").mkdir(parents=True)
+    (extract / "api_v2.py").write_text("tts")
+    (tmp_path / "GptSoVits.tmp").mkdir()
+    (tmp_path / "GptSoVits.zip.part").write_bytes(b"p")
+    item = _Item("GptSoVits", str(tmp_path), extract_dir=str(extract),
+                 source="https://example.com/GptSoVits.zip")
+
+    result = _one([item])
+    assert result.status == "ok"
+    assert "중단된 흔적" in result.detail
+
+
+def test_ffmpeg_enabled_checks_exe(tmp_path):
+    extract = tmp_path / "ffmpeg"
+    extract.mkdir()
+    (extract / "ffmpeg.exe").write_text("exe")
+    item = _Item("Ffmpeg", str(tmp_path), extract_dir=str(extract),
+                 source="https://example.com/ffmpeg.zip")
+    assert _one([item]).status == "ok"
+
+    os.remove(extract / "ffmpeg.exe")
+    (extract / "avcodec-62.dll").write_text("dll")
+    result = _one([item])
+    assert result.status == "damaged"
+    assert "ffmpeg.exe" in result.detail
+
+
+# ── 비활성 항목 (리눅스 ffmpeg) ───────────────────────────────────────
+
+
+def test_disabled_ffmpeg_skipped_when_system_ffmpeg_exists(tmp_path, monkeypatch):
+    monkeypatch.setattr(ec.shutil, "which", lambda name: "/usr/bin/ffmpeg")
+    item = _Item("Ffmpeg", str(tmp_path), enabled=False)
+
+    result = _one([item], system="Linux")
+    assert result.status == "skipped"
+    assert result.detail == ""
+
+
+def test_disabled_ffmpeg_skipped_with_apt_hint_when_absent(tmp_path, monkeypatch):
+    monkeypatch.setattr(ec.shutil, "which", lambda name: None)
+    item = _Item("Ffmpeg", str(tmp_path), enabled=False)
+
+    result = _one([item], system="Linux")
+    assert result.status == "skipped"
+    assert "apt install ffmpeg" in result.detail
+
+
+# ── HF 모델 폴더 (Emotion / Router) ───────────────────────────────────
+
+
+def test_model_dir_ok_with_all_required_files(tmp_path):
+    d = tmp_path / "Emotion"
+    d.mkdir()
+    for name in REQUIRED_FILES:
+        (d / name).write_text("x")
+
+    assert _one([_Item("Emotion", str(d))]).status == "ok"
+
+
+def test_model_dir_missing_when_absent_or_empty(tmp_path):
+    item = _Item("Router", str(tmp_path / "Search"))
+    assert _one([item]).status == "missing"
+
+    (tmp_path / "Search").mkdir()
+    assert _one([item]).status == "missing"
+
+
+def test_model_dir_damaged_when_partial(tmp_path):
+    d = tmp_path / "Search"
+    d.mkdir()
+    (d / "model.onnx").write_text("x")  # tokenizer.json/config.json 누락
+
+    result = _one([_Item("Router", str(d))])
+    assert result.status == "damaged"
+    assert "tokenizer.json" in result.detail
+
+
+# ── 견고성 ───────────────────────────────────────────────────────────
+
+
+def test_oserror_reported_as_damaged(tmp_path, monkeypatch):
+    d = tmp_path / "Emotion"
+    d.mkdir()
+
+    def _boom(path):
+        raise OSError("permission denied")
+    monkeypatch.setattr(ec.os, "listdir", _boom)
+
+    result = _one([_Item("Emotion", str(d))])
+    assert result.status == "damaged"
+    assert "오류" in result.detail
+
+
+def test_results_preserve_item_order(tmp_path):
+    items = [_Item("Emotion", str(tmp_path / "a")), _Item("Router", str(tmp_path / "b"))]
+    assert [r.key for r in check_essential_files(items, system="Windows")] \
+        == ["Emotion", "Router"]

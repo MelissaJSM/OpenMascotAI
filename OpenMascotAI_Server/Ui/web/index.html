@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project Lucia — 관리 패널</title>
+<link rel="stylesheet" href="css/style.css">
+<link rel="icon" href="img/sample.png">
+</head>
+<body>
+<div id="app">
+  <nav id="sidebar">
+    <img id="logo" src="img/sample.png" alt="Lucia">
+    <button class="nav-btn active" data-tab="monitoring">모니터링</button>
+    <button class="nav-btn" data-tab="llm">LLM</button>
+    <button class="nav-btn" data-tab="ttsfilter">TTS/필터/RAG</button>
+    <button class="nav-btn" data-tab="asr">음성인식</button>
+    <button class="nav-btn" data-tab="library">라이브러리</button>
+    <button class="nav-btn" data-tab="character">캐릭터</button>
+    <button class="nav-btn" data-tab="sql">DB</button>
+    <button class="nav-btn" data-tab="about">About Me</button>
+    <div class="nav-spacer"></div>
+    <button id="apply-btn" class="accent">설정 적용</button>
+    <button id="exit-btn" class="danger">프로그램 종료</button>
+  </nav>
+  <main id="content">
+    <section id="tab-monitoring" class="tab active"></section>
+    <section id="tab-llm" class="tab"></section>
+    <section id="tab-ttsfilter" class="tab"></section>
+    <section id="tab-asr" class="tab"></section>
+    <section id="tab-library" class="tab"></section>
+    <section id="tab-character" class="tab"></section>
+    <section id="tab-sql" class="tab"></section>
+    <!-- About Me — 정적 콘텐츠 (Ui/untitled.ui의 AboutMeGroupBox 이식).
+         JS 모듈이 없는 유일한 탭이라 여기에 직접 둔다. -->
+    <section id="tab-about" class="tab">
+      <div class="card" style="text-align:center">
+        <h3 style="margin-bottom:12px">Project Lucia - Server</h3>
+        <img src="img/sample.png" alt="루시아 발렌타인"
+             title="이 아이는 루시아 발렌타인 이라고 합니다."
+             style="width:291px;max-width:100%;border-radius:8px;border:1px solid var(--border)">
+        <div class="row" style="justify-content:center;gap:28px;margin-top:14px">
+          <a href="https://github.com/MelissaJSM" target="_blank" rel="noopener"
+             style="font-size:18px;font-weight:600">GitHub</a>
+          <a href="mailto:jsm930602@gmail.com"
+             style="font-size:18px;font-weight:600">E-Mail</a>
+        </div>
+      </div>
+
+      <div class="card" style="text-align:center"
+           title="상업적 허용, 대신 반드시 출처 표기 / 개발자를 위변조하여 표기 금지">
+        <p style="font-size:16px;font-weight:600;margin:0">해당 프로젝트는 MIT 라이선스의 효과를 받습니다.</p>
+        <p style="font-size:16px;font-weight:600;margin:0">(일부 외부 라이브러리는 Apache의 효과를 받습니다.)</p>
+      </div>
+
+      <div class="card" title="이 외에 다양한 프로젝트를 참고하였습니다.">
+        <h3 style="font-size:14px">· 프로젝트에 사용된 외부 라이브러리 / 프로젝트는 다음과 같습니다.</h3>
+        <ul style="margin:10px 0 0;padding-left:22px;font-size:14px;line-height:1.9">
+          <li><a href="https://ai.google.dev/gemma?hl=ko" target="_blank" rel="noopener">Google / Gemma3, 4</a></li>
+          <li><a href="https://huggingface.co/MelissaJ/koelectra-emotion-6-emotion-base" target="_blank" rel="noopener">MelissaJ / koelectra-emotion-6-emotion-base</a></li>
+          <li><a href="https://github.com/RVC-Boss/GPT-SoVITS" target="_blank" rel="noopener">RVC-Boss / GPT-SoVITS</a></li>
+          <li><a href="https://github.com/ggml-org/llama.cpp" target="_blank" rel="noopener">ggml-org / llama.cpp</a></li>
+          <li><a href="https://unsloth.ai" target="_blank" rel="noopener">Unsloth</a></li>
+        </ul>
+      </div>
+    </section>
+  </main>
+</div>
+<div id="modal-root"></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

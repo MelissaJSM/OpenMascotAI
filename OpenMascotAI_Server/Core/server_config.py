@@ -1,0 +1,358 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# Core/server_config.py
+# 서버 전역 설정 관리 모듈
+# 설정의 단일 출처는 SQLite(serverSettings 테이블, id=1 단일 행)다.
+# import 시 1회 DB에서 로드해 각 클래스(LLM, TTS 등)에 매핑한다.
+#
+# 순환 import 금지: 이 모듈은 Core.sql/Core.sql_schema를 import하지 않는다
+# (그쪽이 이 모듈을 의존한다). DB 읽기는 아래 _load_from_db()의 raw sqlite3.
+# ──────────────────────────────────────────────────────────────────────────────
+import os
+import json
+import sqlite3
+
+# (deprecated) 구버전 설정 파일 경로 — 설정은 더 이상 config.json에서 읽지 않는다.
+# 기존 사용자 1회 이관 훅(관리 서버 기동 시, Core/manager/app.py)만 참조한다.
+DEFAULT_CFG = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), "..", "config.json")
+)
+
+# 모델 다운로드 경로 (프로젝트 루트/Models)
+DOWNLOAD_DIR = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), "..", "Models")
+)
+
+# 런타임 코어파일 경로 (프로젝트 루트/Lib)
+# llama.cpp 프리빌드, GptSoVits 엔진, 감정/검색 ONNX가 모여 있다. LLM GGUF는 Models/ 유지.
+LIB_DIR = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), "..", "Lib")
+)
+
+# DB 파일 경로 (프로젝트 루트/data — 폴더는 첫 연결 시 자동 생성, gitignore 대상)
+DB_PATH = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), "..", "data", "lucia.db")
+)
+
+class PORTS:
+    """서버 포트 및 호스트 설정"""
+    LLAMA_HOST = "127.0.0.1"
+    LLAMA_PORT = 3982
+    TTS_HOST = "127.0.0.1"
+    TTS_PORT = 4595
+    # 오디오/메인 서버는 LAN의 클라이언트가 접속하므로 기본 바인딩이 0.0.0.0이다.
+    # (오디오 파일 URL은 클라이언트가 접속한 호스트 기준으로 발급된다 — audio_store.store_wav)
+    AUDIO_SERVER_HOST = "0.0.0.0"
+    AUDIO_SERVER_PORT = 3546
+    MAIN_SERVER_HOST = "0.0.0.0"
+    MAIN_SERVER_PORT = 3545
+    # ASR(음성인식) 상시 인스턴스는 내부(로컬) 전용이라 HOST는 DB 미노출 고정값.
+    # LLAMA_PORT(3982) 인접 포트.
+    ASR_HOST = "127.0.0.1"
+    ASR_PORT = 3983
+
+class LLM:
+    """LLM (Large Language Model) 관련 설정"""
+    LOCATION: str = ""          # 모델 폴더 경로
+    LOCATION_MODEL: str = ""    # 모델 파일/폴더명
+    MMPROJ_PATH: str = ""       # vision projector(mmproj) GGUF 경로 (비어있으면 텍스트 전용)
+    LORA_PATH: str = ""         # 런타임 LoRA GGUF 경로 (비어있으면 베이스만 로드)
+    STOCK_MODE = False          # 순정모드: True면 LoRA 제외(베이스만)로 구동
+    MTP_PATH: str = ""          # MTP draft GGUF 경로 (비어있으면 베이스 통합형으로 간주)
+    MTP_ENABLED: bool = False   # MTP(--spec-type draft-mtp) 사용 여부
+
+    # 모델 로드 옵션
+    CACHE_QUANT = ""            # KV 캐시 타입 (f16 / q8_0 / q4_0)
+    GPU_INDEX = "0"             # 사용할 GPU 인덱스 (콤마로 구분)
+    GPU_SPLIT = ""              # gpu_id 위치별 레이어 분배 비율(%) (콤마로 구분, 장치 수에 따라 5개를 넘을 수 있음)
+    GPU_LAYERS = -1              # GPU에 오프로드할 레이어 수 (-1 = 전체)
+    GPU_DEVICES: list = []      # 저장 시점의 GPU 목록 (구성 변경 감지용) — DB에는 JSON 문자열
+    
+    # 생성 파라미터 (Generation Config)
+    TEMPERATURE = "0.8"
+    TOP_K = "40"
+    TOP_P = "0.9"
+    MIN_P = "0.05"
+    REPETITION_PENALTY = "1.05"
+    PRESENCE_PENALTY = "0.0"
+    FREQUENCY_PENALTY = "0.0"
+    
+    # 시스템 리소스
+    CPU_THREADS = 1             # CPU 스레드 수
+    CONTEXT = 1024              # 컨텍스트 길이 (cache_size)
+
+    # 프롬프트 템플릿 (DB 또는 config.json에서 로드)
+    LLM_CHAT_FORMAT: str = ""
+    LLM_RAG_SEARCH_FORMAT: str = ""
+    LLM_FEEDBACK_FORMAT: str = ""
+    LLM_CHARACTER_NAME: str = ""
+    LLM_USER_NAME: str = ""
+
+    # 대화 기억 설정
+    MEMORY_SUMMARY_ENABLE = True   # 장기기억(롤링 요약) 사용 여부
+    HISTORY_BUDGET_RATIO = 0.7     # 컨텍스트 중 히스토리 토큰 예산 비율 (코드 상수, UI 미노출)
+    SUMMARY_MAX_TOKENS = 600       # 롤링 요약 최대 토큰 (코드 상수, UI 미노출)
+
+    # 화면 관찰(Observe) 설정
+    OBSERVE_HASH_THRESHOLD = 10      # dHash 해밍 거리 임계값 (64비트 중, 미만이면 프레임 폐기)
+    OBSERVE_TEMPERATURE = 0.3        # 관찰 호출 샘플링 온도 (낮게 유지해 화면에 없는 디테일 작화 억제)
+
+class TTS:
+    """TTS (Text-to-Speech) 관련 설정.
+
+    모델(Lucia e20)은 Lib/GptSoVits의 ONNX 파일에 내장되어 있어 경로 설정이 없다.
+    샘플링 파라미터도 변환 시 그래프에 고정되어 서버가 무시하므로 두지 않는다.
+    """
+    TTS_MODE: int = 0               # 0=끄기, 1=GPU 모드(WebGPU→CPU 폴백), 2=CPU 강제
+    TTS_LANGUAGE: str = "ko"        # auto는 한자 구간 zh 감지 시 품질 저하 가능 → ko 권장
+    TEXT_SPLIT_METHOD: str = "cut5" # 문장 분할 방식 — cut5 코드 상수 (UI/config 미노출)
+    TTS_GPU_INDEX: int = -1         # 사용할 GPU(Vulkan gpu_id). -1=자동(기본 어댑터)
+
+
+class EMOTION:
+    """감정 분석 모델 설정 — ONNX 산출물 고정 경로 (Lib/Emotion)"""
+    LOCATION_EMOTION: str = os.path.join(LIB_DIR, "Emotion")
+
+class FILTER:
+    """필터(감정분석 + 검색분류 라우터) 공통 설정.
+    두 모델은 같이 on/off 되고 같은 방식(WebGPU EP→CPU 폴백)으로 구동된다."""
+    LOCATION_ROUTER: str = os.path.join(LIB_DIR, "Search")  # 고정 경로 (Lib/Search)
+    FILTER_USE_GPU: bool = False  # False면 CPU 모드
+    FILTER_GPU_INDEX: int = -1    # 사용할 GPU(Vulkan gpu_id). -1=자동 — 감정분석·검색분류 공통
+
+class ASR:
+    """음성인식(Qwen3-ASR, llama-server Vulkan 상시 인스턴스) 설정"""
+    ASR_ENABLED: bool = False   # 마스터 온오프 — 꺼짐이면 인스턴스 미기동, /asr 거부
+    ASR_MODEL: str = "0.6b"     # "0.6b" | "1.7b"
+    ASR_GPU_INDEX: int = -1     # Vulkan gpu_id. -1=자동(기본 어댑터)
+
+# ──────────────────────────────────────────────────────────────────────────────
+# DB 컬럼명 → _apply 키 매핑 (serverSettings의 컬럼 전수) — 이 표가 진본이자
+# 모듈 간 공개 계약이다 (sql_settings.SAVE_COLUMNS·테스트 가드가 이 표와 대조).
+# tts_enable 컬럼은 0/1/2 모드 값을 담으므로 TTS_MODE 키로 매핑한다.
+# ──────────────────────────────────────────────────────────────────────────────
+DB_TO_APPLY = {
+    "llm_location": "LOCATION", "llm_model_file": "LOCATION_MODEL",
+    "llm_mmproj_path": "MMPROJ_PATH", "llm_lora_path": "LORA_PATH",
+    "llm_stock_mode": "STOCK_MODE",
+    "llm_mtp_path": "MTP_PATH", "llm_mtp_enabled": "MTP_ENABLED",
+    "context_length": "CONTEXT", "cpu_threads": "CPU_THREADS",
+    "llm_cache_quant": "CACHE_QUANT", "llm_gpu_layers": "GPU_LAYERS",
+    "llm_gpu_index": "GPU_INDEX", "llm_gpu_split": "GPU_SPLIT",
+    "llm_temperature": "LLM_TEMPERATURE", "llm_top_k": "LLM_TOP_K",
+    "llm_top_p": "LLM_TOP_P", "llm_min_p": "LLM_MIN_P",
+    "llm_repetition_penalty": "LLM_REPETITION_PENALTY",
+    "llm_presence_penalty": "LLM_PRESENCE_PENALTY",
+    "llm_frequency_penalty": "LLM_FREQUENCY_PENALTY",
+    "tts_language": "TTS_LANGUAGE", "tts_enable": "TTS_MODE",
+    "tts_gpu_index": "TTS_GPU_INDEX",
+    "memory_summary_enable": "MEMORY_SUMMARY_ENABLE",
+    "filter_use_gpu": "FILTER_USE_GPU", "filter_gpu_index": "FILTER_GPU_INDEX",
+    "character_name": "CHARACTER_NAME", "character_concept": "CHARACTER_CONCEPT",
+    "command_feedback": "COMMAND_FEEDBACK", "command_search": "COMMAND_SEARCH",
+    # 설정 SQLite 단일화(2026-08-07): config.json에만 있던 값들
+    "gpu_devices": "GPU_DEVICES",
+    "llama_host": "LLAMA_HOST", "llama_port": "LLAMA_PORT",
+    "tts_host": "TTS_HOST", "tts_port": "TTS_PORT",
+    "audio_server_host": "AUDIO_SERVER_HOST",
+    "audio_server_port": "AUDIO_SERVER_PORT",
+    "main_server_host": "MAIN_SERVER_HOST",
+    "main_server_port": "MAIN_SERVER_PORT",
+    "observe_hash_threshold": "OBSERVE_HASH_THRESHOLD",
+    "observe_temperature": "OBSERVE_TEMPERATURE",
+    # ASR(음성인식)
+    "asr_enabled": "ASR_ENABLED", "asr_model": "ASR_MODEL",
+    "asr_gpu_index": "ASR_GPU_INDEX", "asr_port": "ASR_PORT",
+}
+
+
+def _apply(data: dict):
+    """딕셔너리 데이터를 각 설정 클래스에 적용합니다."""
+    
+    # PORTS
+    PORTS.LLAMA_HOST = data.get("LLAMA_HOST", "127.0.0.1")
+    PORTS.LLAMA_PORT = int(data.get("LLAMA_PORT", 3982))
+    PORTS.TTS_HOST = data.get("TTS_HOST", "127.0.0.1")
+    PORTS.TTS_PORT = int(data.get("TTS_PORT", 4595))
+    PORTS.AUDIO_SERVER_HOST = data.get("AUDIO_SERVER_HOST", "0.0.0.0")
+    PORTS.AUDIO_SERVER_PORT = int(data.get("AUDIO_SERVER_PORT", 3546))
+    PORTS.MAIN_SERVER_HOST = data.get("MAIN_SERVER_HOST", "0.0.0.0")
+    PORTS.MAIN_SERVER_PORT = int(data.get("MAIN_SERVER_PORT", 3545))
+
+    # LLM
+    LLM.LOCATION = data.get("LOCATION", "")
+    LLM.LOCATION_MODEL = data.get("LOCATION_MODEL", "")
+    LLM.MMPROJ_PATH = data.get("MMPROJ_PATH", "")
+    LLM.LORA_PATH = data.get("LORA_PATH", "")
+    LLM.STOCK_MODE = bool(data.get("STOCK_MODE", False))
+    LLM.MTP_PATH = data.get("MTP_PATH", "")
+    LLM.MTP_ENABLED = bool(data.get("MTP_ENABLED", False))
+
+    LLM.CACHE_QUANT = data.get("CACHE_QUANT", "")
+    LLM.GPU_INDEX = data.get("GPU_INDEX", "0")
+    LLM.GPU_SPLIT = data.get("GPU_SPLIT", "")
+    LLM.GPU_LAYERS = int(data.get("GPU_LAYERS", -1))
+
+    # GPU 검증용 목록 — DB에는 JSON 문자열로 저장되므로 파싱한다.
+    # 빈 문자열/깨진 JSON/리스트가 아닌 값은 전부 [](구성 비교 불가 → 무효)로.
+    devices = data.get("GPU_DEVICES", [])
+    if isinstance(devices, str):
+        try:
+            devices = json.loads(devices) if devices.strip() else []
+        except ValueError:
+            devices = []
+    LLM.GPU_DEVICES = devices if isinstance(devices, list) else []
+    
+    LLM.TEMPERATURE = data.get("LLM_TEMPERATURE", "0.8")
+    LLM.TOP_K = data.get("LLM_TOP_K", "40")
+    LLM.TOP_P = data.get("LLM_TOP_P", "0.9")
+    LLM.MIN_P = data.get("LLM_MIN_P", "0.05")
+    LLM.REPETITION_PENALTY = data.get("LLM_REPETITION_PENALTY", "1.05")
+    LLM.PRESENCE_PENALTY = data.get("LLM_PRESENCE_PENALTY", "0.0")
+    LLM.FREQUENCY_PENALTY = data.get("LLM_FREQUENCY_PENALTY", "0.0")
+    
+    LLM.CPU_THREADS = int(data.get("CPU_THREADS", 1))
+    LLM.CONTEXT = data.get("CONTEXT", 1024)
+
+    LLM.LLM_CHARACTER_NAME = data.get("CHARACTER_NAME","")
+    LLM.LLM_CHAT_FORMAT = data.get("CHARACTER_CONCEPT", "")
+    LLM.LLM_FEEDBACK_FORMAT = data.get("COMMAND_FEEDBACK", "")
+    LLM.LLM_RAG_SEARCH_FORMAT = data.get("COMMAND_SEARCH", "")
+    
+    LLM.MEMORY_SUMMARY_ENABLE = bool(data.get("MEMORY_SUMMARY_ENABLE", True))
+    LLM.OBSERVE_HASH_THRESHOLD = int(data.get("OBSERVE_HASH_THRESHOLD", 10))
+    LLM.OBSERVE_TEMPERATURE = float(data.get("OBSERVE_TEMPERATURE", 0.3))
+
+    # FILTER (감정분석/검색분류 공통 GPU on/off — 경로는 고정)
+    FILTER.FILTER_USE_GPU = bool(data.get("FILTER_USE_GPU", False))
+    FILTER.FILTER_GPU_INDEX = int(data.get("FILTER_GPU_INDEX", -1))
+
+    # TTS — TTS_MODE(0=끄기/1=GPU/2=CPU). 구버전 TTS_ENABLE(bool)은 1/0으로 해석.
+    TTS.TTS_LANGUAGE = data.get("TTS_LANGUAGE", "ko")
+    if "TTS_MODE" in data:
+        mode = int(data.get("TTS_MODE", 0))
+        TTS.TTS_MODE = mode if mode in (0, 1, 2) else 0
+    else:
+        TTS.TTS_MODE = 1 if data.get("TTS_ENABLE", False) else 0
+    TTS.TTS_GPU_INDEX = int(data.get("TTS_GPU_INDEX", -1))
+
+    # ASR (음성인식)
+    # bool(str)은 "0"도 참으로 취급하므로(빈 문자열만 거짓) SQLite에서 문자열로
+    # 올 수 있는 값을 int로 먼저 정규화한다 — bool(int(x or 0))는 "0"/0/None 모두 거짓으로 처리.
+    ASR.ASR_ENABLED = bool(int(data.get("ASR_ENABLED", 0) or 0))
+    model = str(data.get("ASR_MODEL", "0.6b")).lower()
+    ASR.ASR_MODEL = model if model in ("0.6b", "1.7b") else "0.6b"
+    ASR.ASR_GPU_INDEX = int(data.get("ASR_GPU_INDEX", -1))
+    PORTS.ASR_PORT = int(data.get("ASR_PORT", 3983))
+
+
+def snapshot() -> dict:
+    """현 전역 설정을 UI 키 체계 dict로 만든다 — _apply의 역방향.
+
+    GET /api/config 응답, PUT의 부분 머지 밑판, config.json 이관 훅이 쓰는
+    단일 스냅샷이다. 전역은 항상 DB와 동기이므로(PUT/이관 훅이 save_command로
+    보장) DB 재조회 없이 전역에서 뜬다. GPU_DEVICES는 list 그대로 둔다 —
+    json.dumps는 save_command(DB 저장)의 몫이다.
+
+    계약: _apply(snapshot())은 전역을 바꾸지 않는다 (라운드트립 안정).
+    """
+    return {
+        # PORTS
+        "LLAMA_HOST": PORTS.LLAMA_HOST, "LLAMA_PORT": PORTS.LLAMA_PORT,
+        "TTS_HOST": PORTS.TTS_HOST, "TTS_PORT": PORTS.TTS_PORT,
+        "AUDIO_SERVER_HOST": PORTS.AUDIO_SERVER_HOST,
+        "AUDIO_SERVER_PORT": PORTS.AUDIO_SERVER_PORT,
+        "MAIN_SERVER_HOST": PORTS.MAIN_SERVER_HOST,
+        "MAIN_SERVER_PORT": PORTS.MAIN_SERVER_PORT,
+        # LLM — 모델·로드 옵션
+        "LOCATION": LLM.LOCATION, "LOCATION_MODEL": LLM.LOCATION_MODEL,
+        "MMPROJ_PATH": LLM.MMPROJ_PATH, "LORA_PATH": LLM.LORA_PATH,
+        "STOCK_MODE": LLM.STOCK_MODE,
+        "MTP_PATH": LLM.MTP_PATH, "MTP_ENABLED": LLM.MTP_ENABLED,
+        "CACHE_QUANT": LLM.CACHE_QUANT,
+        "GPU_INDEX": LLM.GPU_INDEX, "GPU_SPLIT": LLM.GPU_SPLIT,
+        "GPU_LAYERS": LLM.GPU_LAYERS, "GPU_DEVICES": LLM.GPU_DEVICES,
+        # LLM — 생성 파라미터
+        "LLM_TEMPERATURE": LLM.TEMPERATURE, "LLM_TOP_K": LLM.TOP_K,
+        "LLM_TOP_P": LLM.TOP_P, "LLM_MIN_P": LLM.MIN_P,
+        "LLM_REPETITION_PENALTY": LLM.REPETITION_PENALTY,
+        "LLM_PRESENCE_PENALTY": LLM.PRESENCE_PENALTY,
+        "LLM_FREQUENCY_PENALTY": LLM.FREQUENCY_PENALTY,
+        # LLM — 리소스·프롬프트·기억·관찰
+        "CPU_THREADS": LLM.CPU_THREADS, "CONTEXT": LLM.CONTEXT,
+        "CHARACTER_NAME": LLM.LLM_CHARACTER_NAME,
+        "CHARACTER_CONCEPT": LLM.LLM_CHAT_FORMAT,
+        "COMMAND_FEEDBACK": LLM.LLM_FEEDBACK_FORMAT,
+        "COMMAND_SEARCH": LLM.LLM_RAG_SEARCH_FORMAT,
+        "MEMORY_SUMMARY_ENABLE": LLM.MEMORY_SUMMARY_ENABLE,
+        "OBSERVE_HASH_THRESHOLD": LLM.OBSERVE_HASH_THRESHOLD,
+        "OBSERVE_TEMPERATURE": LLM.OBSERVE_TEMPERATURE,
+        # FILTER
+        "FILTER_USE_GPU": FILTER.FILTER_USE_GPU,
+        "FILTER_GPU_INDEX": FILTER.FILTER_GPU_INDEX,
+        # TTS
+        "TTS_MODE": TTS.TTS_MODE, "TTS_LANGUAGE": TTS.TTS_LANGUAGE,
+        "TTS_GPU_INDEX": TTS.TTS_GPU_INDEX,
+        # ASR
+        "ASR_ENABLED": ASR.ASR_ENABLED, "ASR_MODEL": ASR.ASR_MODEL,
+        "ASR_GPU_INDEX": ASR.ASR_GPU_INDEX, "ASR_PORT": PORTS.ASR_PORT,
+    }
+
+
+def _load_from_db():
+    """serverSettings(id=1) 행을 읽어 _apply 키 체계의 dict로 만든다.
+
+    DatabaseManager(Core.sql)를 쓰면 sql.py ↔ server_config 순환이 생기므로
+    raw sqlite3로 직접 읽는다. DB 파일/테이블/행 부재·파일 손상 등 어떤 실패도
+    예외를 전파하지 않고 None을 돌려준다 → 호출부는 코드 기본값을 유지한다
+    (신규 설치 첫 import는 기본값 → DatabaseManager 첫 연결이 스키마를 만든다).
+
+    - SELECT * 라서 구버전 DB에 없는 컬럼은 그냥 빠진다 (기본값 유지).
+    - NULL 컬럼은 "값 없음"으로 취급해 dict에 넣지 않는다 (기본값 유지).
+
+    Returns:
+        dict | None: 행을 읽었으면 매핑된 dict, 못 읽었으면 None
+    """
+    if not os.path.isfile(DB_PATH):
+        return None
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        try:
+            conn.row_factory = sqlite3.Row
+            row = conn.execute(
+                "SELECT * FROM serverSettings WHERE id = 1").fetchone()
+        finally:
+            conn.close()
+    except Exception:
+        return None
+    if row is None:
+        return None
+
+    data = {}
+    for col in row.keys():
+        key = DB_TO_APPLY.get(col)
+        if key is None or row[col] is None:
+            continue
+        data[key] = row[col]
+    return data
+
+
+def reload(path: str | None = None):
+    """DB(serverSettings)에서 설정을 다시 읽어 전역 설정에 반영합니다.
+
+    Args:
+        path (str, optional): (deprecated) 과거 config.json 경로 인자 — 무시된다.
+            설정의 단일 출처는 SQLite다. 시그니처는 기존 호출부 호환용으로 유지.
+
+    Returns:
+        bool: DB에서 행을 읽어 반영했으면 True. DB/행 부재·오류면 False이며
+            이때 기존 전역값은 그대로 유지된다 (첫 import라면 코드 기본값).
+    """
+    data = _load_from_db()
+    if data is None:
+        return False
+    _apply(data)
+    return True
+
+
+# 모듈 임포트 시 자동으로 설정 로드 (실패해도 예외 없이 코드 기본값으로 기동)
+reload()

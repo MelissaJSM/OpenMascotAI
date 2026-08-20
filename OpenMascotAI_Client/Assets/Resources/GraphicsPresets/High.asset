@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 08645a2234670184c9d2bed3a751b271, type: 3}
+  m_Name: High
+  m_EditorClassIdentifier: ProjectLucia.Settings::ProjectLucia.Settings.GraphicsPresetAsset
+  displayName: High
+  config:
+    qualityLevel: 3
+    vsync: 0
+    antiMode: 4
+    msaaQuality: 1
+    fxaaFastMode: 1
+    fxaaKeepAlpha: 1
+    smaaQuality: 1
+    taaJitterSpread: 1
+    taaStationaryBlending: 1
+    taaMotionBlending: 1
+    taaSharpness: 1
+    anisotropic: 1
+    mipmapLimit: 1
+    renderingPath: 1
+    dynamicResolution: 0

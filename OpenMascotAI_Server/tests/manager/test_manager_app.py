@@ -1,0 +1,1177 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# Core/manager/app.py (관리 FastAPI 앱) + Core/manager/startup_checks.py 커버.
+# 실제 서버 프로세스·MySQL·GPU 없이 도는 것이 전제 — 각 외부 의존은 make_client가
+# 일괄 monkeypatch 한다. (force_free_port는 반드시 막는다 — 안 막으면 개발 PC에서
+# 해당 포트를 쓰는 무관한 프로세스를 죽인다.)
+# ──────────────────────────────────────────────────────────────────────────────
+import json
+import logging
+import os
+import sqlite3
+import time
+
+import pytest
+from fastapi.testclient import TestClient
+
+import Core.gpu_info as gpu_info
+import Core.server_config as server_config
+from Core.manager.app import create_app
+from Core.sql_schema import ensure_schema
+
+_MANAGER_LOGGER_NAMES = ("system", "llm")
+
+
+@pytest.fixture(autouse=True)
+def restore_server_config_globals():
+    """PUT /api/config·이관 훅은 server_config 전역을 실제로 바꾼다(_apply).
+    테스트 간 오염을 막기 위해 스냅샷을 떠 뒀다가 원복한다."""
+    snap = server_config.snapshot()
+    yield
+    server_config._apply(snap)
+
+
+@pytest.fixture(autouse=True)
+def reset_manager_loggers():
+    """create_app()이 부착하는 전역 system/llm 로거 핸들러를 테스트마다 원복한다.
+    (죽은 EventBus에 묶인 핸들러가 남으면 다른 테스트의 caplog를 삼킨다)"""
+    snapshot = {}
+    for name in _MANAGER_LOGGER_NAMES:
+        lg = logging.getLogger(name)
+        snapshot[name] = (list(lg.handlers), lg.propagate, lg.level)
+    yield
+    for name in _MANAGER_LOGGER_NAMES:
+        lg = logging.getLogger(name)
+        handlers, propagate, level = snapshot[name]
+        lg.handlers = handlers
+        lg.propagate = propagate
+        lg.setLevel(level)
+
+
+class FakeDB:
+    """DatabaseManager 대역 — 라우트가 부르는 메서드만 갖는다."""
+    saved = 0
+    cleared = 0
+
+    def connect(self):
+        return True
+
+    def delete_all_logs(self):
+        FakeDB.cleared += 1
+        return True
+
+    def save_command(self):
+        FakeDB.saved += 1
+        return True
+
+    def close(self):
+        pass
+
+
+def make_client(tmp_path, monkeypatch):
+    monkeypatch.setattr(server_config, "reload", lambda path=None: None)
+    # create_app이 전역을 덮어쓰므로 원복 대상으로 등록해 둔다
+    monkeypatch.setattr(server_config, "DOWNLOAD_DIR", server_config.DOWNLOAD_DIR)
+    for mod in ("Core.manager.supervisor", "Core.manager.managed_process",
+                "Core.manager.supervisor_launch"):
+        monkeypatch.setattr(f"{mod}.force_free_port", lambda port, retries=2: True)
+    monkeypatch.setattr(gpu_info, "get_all_vram_info", lambda: [])
+    monkeypatch.setattr(gpu_info, "get_gpu_status", lambda: "")
+    monkeypatch.setattr("Core.sql.DatabaseManager", FakeDB)
+    app = create_app(config_path=str(tmp_path / "config.json"),
+                     save_dir=str(tmp_path / "Models"),
+                     run_startup_checks=False)
+    return TestClient(app)
+
+
+def _pump(client, predicate, tries=50):
+    """fire-and-forget 태스크가 돌 틈을 주며 조건 성립을 기다린다.
+    요청 1건마다 이벤트 루프가 한 번씩 돌아가므로 폴링 겸 펌프로 쓴다."""
+    for _ in range(tries):
+        if predicate():
+            return True
+        client.get("/api/state")
+        time.sleep(0.02)
+    return predicate()
+
+
+def _scan_ws(ws, predicate, limit=80):
+    """조건에 맞는 이벤트가 나올 때까지 WS를 읽는다 (없으면 None).
+    GPU 이벤트가 주기적으로 흐르므로 무한 블로킹은 나지 않는다."""
+    for _ in range(limit):
+        ev = ws.receive_json()
+        if predicate(ev):
+            return ev
+    return None
+
+
+def _fast_gpu_poll(monkeypatch):
+    """WS 이벤트 스캔 테스트가 GPU 주기(기본 1초)에 묶이지 않게 한다."""
+    import Core.manager.app as app_mod
+    monkeypatch.setattr(app_mod, "GPU_POLL_INTERVAL", 0.05)
+
+
+# ── 상태/서버 제어 ────────────────────────────────────────────────────────────
+def test_state_endpoint(tmp_path, monkeypatch):
+    with make_client(tmp_path, monkeypatch) as c:
+        r = c.get("/api/state")
+        assert r.status_code == 200
+        body = r.json()
+        assert body["status"]["overall"] == "stopped"
+        assert "Gemma4_31b" in body["downloads"]
+        assert body["cpu_count"] >= 1
+        assert body["platform"]
+        assert "llama_installed_build" in body
+        assert body["gpu"]["list"] == []
+
+
+def test_server_control_endpoints(tmp_path, monkeypatch):
+    calls = []
+    with make_client(tmp_path, monkeypatch) as c:
+        sup = c.app.state.supervisor
+
+        async def rec(name, *a, **kw):
+            calls.append(name)
+
+        sup.start = lambda: rec("start")
+        sup.stop = lambda *a, **kw: rec("stop")
+        sup.restart = lambda *a, **kw: rec("restart")
+
+        assert c.post("/api/server/start").json() == {"ok": True}
+        assert c.post("/api/server/stop").json() == {"ok": True}
+        assert c.post("/api/server/restart").json() == {"ok": True}
+        assert "stop" in calls                       # stop은 await 경로
+        assert _pump(c, lambda: {"start", "restart"} <= set(calls))
+
+
+# ── 설정 ─────────────────────────────────────────────────────────────────────
+# GET/PUT /api/config의 단일 출처는 server_config 전역(=DB와 동기)이다.
+# config.json 파일 접근은 0 — 파일 미생성을 함께 검증한다.
+def test_config_roundtrip(tmp_path, monkeypatch):
+    with make_client(tmp_path, monkeypatch) as c:
+        first = c.get("/api/config").json()["config"]
+        assert "CPU_THREADS" in first          # 항상 전체 스냅샷을 돌려준다
+        r = c.put("/api/config", json={"LOCATION": "C:/m", "CONTEXT": 8192})
+        assert r.status_code == 200 and r.json()["restarted"] is False  # 서버 정지 상태
+        cfg = c.get("/api/config").json()["config"]
+        assert cfg["LOCATION"] == "C:/m" and cfg["CONTEXT"] == 8192
+        assert not (tmp_path / "config.json").exists()   # 파일 저장 소멸
+
+
+def test_config_put_saves_db_command(tmp_path, monkeypatch):
+    before = FakeDB.saved
+    with make_client(tmp_path, monkeypatch) as c:
+        c.put("/api/config", json={"LOCATION": "C:/m"})
+    assert FakeDB.saved == before + 1
+
+
+def test_config_put_merges_partial_payload(tmp_path, monkeypatch):
+    """부분 payload가 와도 기존 키가 소실되지 않는다 (현 스냅샷 위 얕은 머지)."""
+    with make_client(tmp_path, monkeypatch) as c:
+        c.put("/api/config", json={"TTS_LANGUAGE": "en", "LOCATION": "C:/a"})
+        r = c.put("/api/config", json={"LOCATION": "C:/b"})
+        assert r.json()["db_saved"] is True
+        cfg = c.get("/api/config").json()["config"]
+        assert cfg["TTS_LANGUAGE"] == "en" and cfg["LOCATION"] == "C:/b"
+
+
+def test_config_put_reports_db_failure(tmp_path, monkeypatch):
+    class Boom:
+        def save_command(self): raise RuntimeError("no db")
+        def close(self): pass
+
+    with make_client(tmp_path, monkeypatch) as c:
+        monkeypatch.setattr("Core.sql.DatabaseManager", Boom)
+        body = c.put("/api/config", json={"LOCATION": "C:/m"}).json()
+        assert body["ok"] is True and body["db_saved"] is False
+
+
+def test_config_put_restarts_when_server_running(tmp_path, monkeypatch):
+    from Core.manager.supervisor import ManagedProcess
+
+    calls = []
+    with make_client(tmp_path, monkeypatch) as c:
+        sup = c.app.state.supervisor
+
+        async def rec(*a, **kw):
+            calls.append("restart")
+
+        sup.restart = rec
+        sup.stop = lambda *a, **kw: rec_stop()
+
+        async def rec_stop():
+            calls.append("stop")
+
+        # 실행 중으로 위장 — 실제 프로세스는 없으므로 stop도 함께 대역으로 바꾼다
+        monkeypatch.setattr(ManagedProcess, "alive", property(lambda self: True))
+        assert c.put("/api/config", json={"LOCATION": "C:/m"}).json()["restarted"] is True
+        assert _pump(c, lambda: "restart" in calls)
+
+
+def test_config_gpu_valid_flag(tmp_path, monkeypatch):
+    gpus = [{"gpu_id": 0, "gpu_name": "TestGPU", "gpu_total": 8192}]
+    with make_client(tmp_path, monkeypatch) as c:
+        monkeypatch.setattr(gpu_info, "get_all_vram_info", lambda: gpus)
+        c.put("/api/config", json={"GPU_DEVICES": [{"index": 0, "name": "TestGPU",
+                                                    "total_mb": 8192}]})
+        assert c.get("/api/config").json()["gpu_valid"] is True
+        c.put("/api/config", json={"GPU_DEVICES": [{"index": 0, "name": "OtherGPU",
+                                                    "total_mb": 8192}]})
+        assert c.get("/api/config").json()["gpu_valid"] is False
+
+
+# ── 설정: 실 전역 + 실 SQLite 엔드투엔드 (S1 리뷰 Critical 가드) ─────────────
+def make_db_client(tmp_path, monkeypatch):
+    """FakeDB·reload 대역 없이 실 server_config 전역 + 실 SQLite(tmp)로 도는
+    클라이언트. DB_PATH를 tmp로 돌리므로 실제 사용자 DB는 건드리지 않는다."""
+    monkeypatch.setattr(server_config, "DB_PATH", str(tmp_path / "lucia.db"))
+    monkeypatch.setattr(server_config, "DOWNLOAD_DIR", server_config.DOWNLOAD_DIR)
+    for mod in ("Core.manager.supervisor", "Core.manager.managed_process",
+                "Core.manager.supervisor_launch"):
+        monkeypatch.setattr(f"{mod}.force_free_port", lambda port, retries=2: True)
+    monkeypatch.setattr(gpu_info, "get_all_vram_info", lambda: [])
+    monkeypatch.setattr(gpu_info, "get_gpu_status", lambda: "")
+    app = create_app(config_path=str(tmp_path / "config.json"),
+                     save_dir=str(tmp_path / "Models"),
+                     run_startup_checks=False)
+    return TestClient(app)
+
+
+def _db_value(tmp_path, column):
+    conn = sqlite3.connect(str(tmp_path / "lucia.db"))
+    try:
+        return conn.execute(
+            f"SELECT {column} FROM serverSettings WHERE id = 1").fetchone()[0]
+    finally:
+        conn.close()
+
+
+def test_config_put_roundtrips_through_real_db(tmp_path, monkeypatch):
+    """(S1 리뷰 Critical 해소) PUT이 실 전역과 실 SQLite에 반영돼야 한다.
+
+    구 흐름(save_config 파일 저장→reload(path))은 S1 이후 reload가 path를
+    무시하면서 사용자 설정이 DB에 닿지 않았다 — 대역 없이 값 왕복을 실측한다."""
+    with make_db_client(tmp_path, monkeypatch) as c:
+        r = c.put("/api/config", json={"CPU_THREADS": 99})
+        assert r.status_code == 200
+        body = r.json()
+        assert body["ok"] is True and body["db_saved"] is True
+        assert server_config.LLM.CPU_THREADS == 99            # 전역 반영
+        assert _db_value(tmp_path, "cpu_threads") == 99       # DB 반영
+        assert c.get("/api/config").json()["config"]["CPU_THREADS"] == 99
+        assert not (tmp_path / "config.json").exists()        # config.json 접근 0
+
+
+def test_config_get_reflects_db_seeded_values(tmp_path, monkeypatch):
+    """DB에 심은 값이 reload를 거쳐 GET으로 나온다 (DB→전역→GET 경로)."""
+    db_path = tmp_path / "lucia.db"
+    conn = sqlite3.connect(str(db_path))
+    ensure_schema(conn)
+    conn.execute("UPDATE serverSettings SET cpu_threads = 42, "
+                 "llm_location = 'C:/seed' WHERE id = 1")
+    conn.commit()
+    conn.close()
+    with make_db_client(tmp_path, monkeypatch) as c:
+        assert server_config.reload() is True
+        cfg = c.get("/api/config").json()["config"]
+        assert cfg["CPU_THREADS"] == 42 and cfg["LOCATION"] == "C:/seed"
+
+
+# ── 설정: config.json 1회 이관 훅 ────────────────────────────────────────────
+def test_migration_hook_absorbs_config_json(tmp_path, monkeypatch):
+    """config.json이 있으면 create_app이 값을 전역+DB로 흡수하고 .migrated로 개명."""
+    cfg = tmp_path / "config.json"
+    cfg.write_text(json.dumps({"CPU_THREADS": 7, "LOCATION": "C:/legacy"}),
+                   encoding="utf-8")
+    with make_db_client(tmp_path, monkeypatch):
+        assert not cfg.exists()
+        assert (tmp_path / "config.json.migrated").exists()
+        assert server_config.LLM.CPU_THREADS == 7
+        assert server_config.LLM.LOCATION == "C:/legacy"
+        assert _db_value(tmp_path, "cpu_threads") == 7
+        assert _db_value(tmp_path, "llm_location") == "C:/legacy"
+
+
+def test_migration_hook_runs_once(tmp_path, monkeypatch):
+    """재기동(두 번째 create_app)에서는 무동작 — .migrated는 그대로."""
+    cfg = tmp_path / "config.json"
+    cfg.write_text(json.dumps({"CPU_THREADS": 7}), encoding="utf-8")
+    with make_db_client(tmp_path, monkeypatch):
+        pass
+    migrated = tmp_path / "config.json.migrated"
+    before = migrated.read_text(encoding="utf-8")
+    with make_db_client(tmp_path, monkeypatch):
+        pass
+    assert not cfg.exists()
+    assert migrated.read_text(encoding="utf-8") == before
+
+
+def test_migration_hook_noop_without_file(tmp_path, monkeypatch):
+    with make_db_client(tmp_path, monkeypatch):
+        pass
+    assert not (tmp_path / "config.json.migrated").exists()
+
+
+def test_migration_hook_broken_json_boots_anyway(tmp_path, monkeypatch):
+    """깨진 json은 경고만 — 앱은 정상 기동하고 파일은 수동 복구용으로 남긴다."""
+    cfg = tmp_path / "config.json"
+    cfg.write_text("{broken json", encoding="utf-8")
+    with make_db_client(tmp_path, monkeypatch) as c:
+        assert c.get("/api/state").status_code == 200
+    assert cfg.exists()
+    assert not (tmp_path / "config.json.migrated").exists()
+
+
+# ── DB fetch (설정 단일화 S3로 소멸) ─────────────────────────────────────────
+def test_settings_fetch_routes_are_removed(tmp_path, monkeypatch):
+    """설정 단일화(S3): DB가 유일 출처가 되면서 '불러오기' 라우트는 소멸했다.
+    설정 조회는 GET /api/config 하나다. 미등록 GET 경로는 루트 StaticFiles
+    마운트로 떨어져 404가 된다."""
+    with make_client(tmp_path, monkeypatch) as c:
+        for path in ("/api/db/character", "/api/db/llm", "/api/db/tts-filter"):
+            assert c.get(path).status_code == 404, f"{path} 라우트가 아직 살아 있다"
+
+
+# ── DB 상태·로그 초기화 (SQL 탭) ─────────────────────────────────────────────
+def test_db_status_endpoint(tmp_path, monkeypatch):
+    """상태 확인은 접속 파라미터 없이 DB 파일 열기 성공 여부 + 경로를 준다."""
+    with make_client(tmp_path, monkeypatch) as c:
+        body = c.get("/api/db/status").json()
+        assert body["ok"] is True and body["error"] is None
+        assert body["path"] == server_config.DB_PATH
+
+        class Boom:
+            def connect(self): raise RuntimeError("refused")
+            def close(self): pass
+
+        monkeypatch.setattr("Core.sql.DatabaseManager", Boom)
+        body = c.get("/api/db/status").json()
+        assert body["ok"] is False and "refused" in body["error"]
+
+
+def test_db_clear_logs_endpoint(tmp_path, monkeypatch):
+    """로그 초기화는 DatabaseManager.delete_all_logs(한 트랜잭션)로 배선된다."""
+    FakeDB.cleared = 0
+    with make_client(tmp_path, monkeypatch) as c:
+        body = c.post("/api/db/clear-logs").json()
+        assert body["ok"] is True
+        assert FakeDB.cleared == 1
+
+
+def test_rag_test_endpoint_success(tmp_path, monkeypatch):
+    """RAG 테스트 라우트 — ddgs 검색 1회를 실제로 배선 (지연 import라 rag_search를 패치)."""
+    with make_client(tmp_path, monkeypatch) as c:
+        monkeypatch.setattr(
+            "Core.rag_search.run_ddgs_search",
+            lambda query, category, max_results: [
+                {"title": "테스트 결과", "url": "https://x", "content": "본문"}])
+        body = c.post("/api/rag/test").json()
+        assert body["ok"] is True
+        assert body["count"] == 1
+        assert body["first_title"] == "테스트 결과"
+        assert isinstance(body["elapsed_ms"], int)
+
+
+def test_rag_test_endpoint_failure_is_reported(tmp_path, monkeypatch):
+    """검색 실패(예외·0건)도 500이 아니라 ok=False 리포트로."""
+    with make_client(tmp_path, monkeypatch) as c:
+        monkeypatch.setattr(
+            "Core.rag_search.run_ddgs_search",
+            lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("network down")))
+        body = c.post("/api/rag/test").json()
+        assert body["ok"] is False and "network down" in body["error"]
+
+        monkeypatch.setattr("Core.rag_search.run_ddgs_search", lambda *a, **kw: [])
+        body = c.post("/api/rag/test").json()
+        assert body["ok"] is False and body["count"] == 0
+
+
+def test_db_reset_settings_restarts_when_running(tmp_path, monkeypatch):
+    """설정 초기화 성공 + 메인 서버 실행 중 → 재시작 트리거 (put_config와 동일 패턴).
+    실패 시에는 실행 중이어도 재시작하지 않는다 (ok 가드)."""
+    from Core.manager.supervisor import ManagedProcess
+
+    calls = []
+    with make_client(tmp_path, monkeypatch) as c:
+        sup = c.app.state.supervisor
+
+        async def rec(*a, **kw):
+            calls.append("restart")
+
+        sup.restart = rec
+        monkeypatch.setattr(ManagedProcess, "alive", property(lambda self: True))
+
+        monkeypatch.setattr(
+            "Core.manager.db_service.reset_settings",
+            lambda: {"ok": True, "error": None})
+        assert c.post("/api/db/reset-settings").json()["restarted"] is True
+        assert _pump(c, lambda: "restart" in calls)
+
+        calls.clear()
+        monkeypatch.setattr(
+            "Core.manager.db_service.reset_settings",
+            lambda: {"ok": False, "error": "실패"})
+        assert c.post("/api/db/reset-settings").json()["restarted"] is False
+        assert calls == []   # 실패 시 재시작 미발화
+
+
+def test_db_reset_settings_endpoint(tmp_path, monkeypatch):
+    """설정 초기화 라우트 — db_service.reset_settings 배선 + 응답 계약(ok/restarted)."""
+    calls = []
+    with make_client(tmp_path, monkeypatch) as c:
+        monkeypatch.setattr(
+            "Core.manager.db_service.reset_settings",
+            lambda: calls.append(1) or {"ok": True, "error": None})
+        body = c.post("/api/db/reset-settings").json()
+        assert body["ok"] is True
+        assert body["restarted"] is False   # 메인 서버 미기동 상태
+        assert calls == [1]
+
+
+def test_db_reset_settings_failure_is_reported(tmp_path, monkeypatch):
+    with make_client(tmp_path, monkeypatch) as c:
+        monkeypatch.setattr(
+            "Core.manager.db_service.reset_settings",
+            lambda: {"ok": False, "error": "실패"})
+        body = c.post("/api/db/reset-settings").json()
+        assert body["ok"] is False and body["error"]
+        assert body["restarted"] is False
+
+
+def test_db_clear_logs_failure_is_reported(tmp_path, monkeypatch):
+    """삭제 실패도 500이 아니라 ok=False 리포트로 내려간다."""
+
+    class Boom:
+        def delete_all_logs(self): raise RuntimeError("locked")
+
+    with make_client(tmp_path, monkeypatch) as c:
+        monkeypatch.setattr("Core.sql.DatabaseManager", Boom)
+        r = c.post("/api/db/clear-logs")
+        assert r.status_code == 200
+        body = r.json()
+        assert body["ok"] is False and "locked" in body["error"]
+
+
+# ── DB 브라우저 라우트 (SQL 탭) ──────────────────────────────────────────────
+def test_db_browse_tables_route(tmp_path, monkeypatch):
+    """테이블 목록 라우트 — db_service.browse_tables 배선."""
+    from Core.manager import db_service
+
+    with make_client(tmp_path, monkeypatch) as c:
+        monkeypatch.setattr(db_service, "browse_tables",
+                            lambda: {"ok": True, "error": None,
+                                     "tables": [{"name": "logs", "rows": 3}]})
+        body = c.get("/api/db/browse/tables").json()
+        assert body["ok"] is True
+        assert body["tables"] == [{"name": "logs", "rows": 3}]
+
+
+def test_db_browse_rows_route_forwards_query_params(tmp_path, monkeypatch):
+    """행 조회 라우트 — table/limit/offset 쿼리 파라미터 전달 + 기본값 50/0."""
+    from Core.manager import db_service
+
+    calls = []
+
+    def fake(table, limit, offset):
+        calls.append((table, limit, offset))
+        return {"ok": True, "columns": [], "rows": [], "total": 0, "error": None}
+
+    with make_client(tmp_path, monkeypatch) as c:
+        monkeypatch.setattr(db_service, "browse_rows", fake)
+        body = c.get("/api/db/browse/rows?table=logs&limit=10&offset=20").json()
+        assert body["ok"] is True
+        assert calls == [("logs", 10, 20)]
+        c.get("/api/db/browse/rows?table=logs")
+        assert calls[-1] == ("logs", 50, 0)
+
+
+def test_db_browse_update_route_forwards_body(tmp_path, monkeypatch):
+    """셀 편집 라우트 — 본문 4필드 전달 + hint 통과 (한글 값 왕복 포함)."""
+    from Core.manager import db_service
+
+    calls = []
+
+    def fake(table, pk, column, value):
+        calls.append((table, pk, column, value))
+        return {"ok": True, "error": None, "hint": "메인 서버는 재시작 시 반영됩니다"}
+
+    with make_client(tmp_path, monkeypatch) as c:
+        monkeypatch.setattr(db_service, "browse_update", fake)
+        body = c.post("/api/db/browse/update",
+                      json={"table": "serverSettings", "pk": 1,
+                            "column": "character_name", "value": '루시아 "베타"'}).json()
+        assert body["ok"] is True and "재시작" in body["hint"]
+        assert calls == [("serverSettings", 1, "character_name", '루시아 "베타"')]
+
+
+def test_db_browse_delete_row_route_reports_failure_as_json(tmp_path, monkeypatch):
+    """행 삭제 라우트 — 거부도 500이 아니라 {ok:false, error} 200 (기존 관례)."""
+    from Core.manager import db_service
+
+    calls = []
+
+    def fake(table, pk):
+        calls.append((table, pk))
+        return {"ok": False, "error": "행 삭제는 logs 테이블만 지원합니다"}
+
+    with make_client(tmp_path, monkeypatch) as c:
+        monkeypatch.setattr(db_service, "browse_delete_row", fake)
+        r = c.post("/api/db/browse/delete-row",
+                   json={"table": "serverSettings", "pk": 1})
+        assert r.status_code == 200
+        body = r.json()
+        assert body["ok"] is False and "logs" in body["error"]
+        assert calls == [("serverSettings", 1)]
+
+
+# ── DB 백업(내보내기)·복원(가져오기) 라우트 ──────────────────────────────────
+def test_db_export_route_downloads_file(tmp_path, monkeypatch):
+    """ok면 FileResponse — 파일명 지정 + 전송 후 임시 파일 삭제(BackgroundTask).
+    TestClient는 응답을 다 읽은 시점에 background를 실행하므로 바로 검증 가능."""
+    from Core.manager import db_service
+
+    snap = tmp_path / "snap.tmp"
+    snap.write_bytes(b"SQLite format 3\x00fake")
+
+    def fake_export():
+        return {"ok": True, "path": str(snap),
+                "filename": "lucia-backup-20260807-120000.db", "error": None}
+
+    with make_client(tmp_path, monkeypatch) as c:
+        monkeypatch.setattr(db_service, "export_snapshot", fake_export)
+        r = c.get("/api/db/export")
+        assert r.status_code == 200
+        assert "lucia-backup-20260807-120000.db" in r.headers["content-disposition"]
+        assert r.headers["content-type"].startswith("application/octet-stream")
+        assert r.content == b"SQLite format 3\x00fake"
+        assert not snap.exists()                 # 전송 후 임시 파일 정리
+
+
+def test_db_export_route_error_is_json(tmp_path, monkeypatch):
+    """스냅샷 실패는 500이 아니라 {ok:false, error} JSON — 기존 /api/db/* 관례."""
+    from Core.manager import db_service
+
+    with make_client(tmp_path, monkeypatch) as c:
+        monkeypatch.setattr(db_service, "export_snapshot",
+                            lambda: {"ok": False, "path": None, "filename": None,
+                                     "error": "DB 파일이 아직 없습니다"})
+        r = c.get("/api/db/export")
+        assert r.status_code == 200
+        body = r.json()
+        assert body["ok"] is False and "아직 없습니다" in body["error"]
+
+
+def test_db_import_route_rejects_when_running(tmp_path, monkeypatch):
+    """Supervisor overall이 stopped가 아니면 서비스까지 내려가지 않고 즉시 거부."""
+    from Core.manager import db_service
+
+    called = []
+    with make_client(tmp_path, monkeypatch) as c:
+        monkeypatch.setattr(db_service, "import_db",
+                            lambda data: called.append(data) or {"ok": True})
+        c.app.state.supervisor.snapshot = lambda: {"overall": "running"}
+        body = c.post("/api/db/import",
+                      files={"file": ("b.db", b"x", "application/octet-stream")}).json()
+        assert body["ok"] is False and "먼저 중지" in body["error"]
+        assert called == []
+
+
+def test_db_import_route_replaces_db(tmp_path, monkeypatch):
+    """stopped 상태 업로드 → 파일 바이트가 그대로 import_db에 전달되고 결과 통과."""
+    from Core.manager import db_service
+
+    received = []
+
+    def fake_import(data):
+        received.append(data)
+        return {"ok": True, "error": None, "warning": None,
+                "backup": "lucia-pre-restore-20260807-120000.db"}
+
+    with make_client(tmp_path, monkeypatch) as c:
+        monkeypatch.setattr(db_service, "import_db", fake_import)
+        body = c.post("/api/db/import",
+                      files={"file": ("b.db", b"SQLite format 3\x00data",
+                                      "application/octet-stream")}).json()
+        assert body["ok"] is True
+        assert body["backup"] == "lucia-pre-restore-20260807-120000.db"
+        assert received == [b"SQLite format 3\x00data"]
+
+
+def test_db_import_route_passes_warning_through(tmp_path, monkeypatch):
+    """교체 후 실패(ok:true + warning)는 가공 없이 그대로 프런트로 내려간다."""
+    from Core.manager import db_service
+
+    with make_client(tmp_path, monkeypatch) as c:
+        monkeypatch.setattr(db_service, "import_db",
+                            lambda data: {"ok": True, "error": None,
+                                          "warning": "WAL 잔재 정리 실패(무시 가능): lucia.db-wal",
+                                          "backup": None})
+        body = c.post("/api/db/import",
+                      files={"file": ("b.db", b"x", "application/octet-stream")}).json()
+        assert body["ok"] is True and "WAL 잔재" in body["warning"]
+
+
+def test_mysql_era_sql_routes_are_removed(tmp_path, monkeypatch):
+    """접속 테스트·테이블 등록 라우트는 SQLite 전환으로 소멸했다 (웹 UI 전용 API).
+    미등록 경로는 루트 StaticFiles 마운트로 떨어진다 — GET만 받으므로 POST는 405."""
+    with make_client(tmp_path, monkeypatch) as c:
+        assert c.post("/api/sql/test", json={}).status_code in (404, 405)
+        assert c.post("/api/sql/register", json={}).status_code in (404, 405)
+
+
+# ── 다운로드 ─────────────────────────────────────────────────────────────────
+def test_download_unknown_key_404(tmp_path, monkeypatch):
+    with make_client(tmp_path, monkeypatch) as c:
+        assert c.post("/api/downloads/NoSuchKey/start").status_code == 404
+        assert c.post("/api/downloads/NoSuchKey/cancel").status_code == 404
+
+
+def test_download_cancel_known_key(tmp_path, monkeypatch):
+    with make_client(tmp_path, monkeypatch) as c:
+        assert c.post("/api/downloads/Gemma4_31b/cancel").json() == {"ok": True}
+
+
+def test_download_start_runs_job(tmp_path, monkeypatch):
+    ran = []
+    with make_client(tmp_path, monkeypatch) as c:
+        job = c.app.state.downloads.get("Gemma4_31b")
+        job.run = lambda: ran.append("run")
+        assert c.post("/api/downloads/Gemma4_31b/start").json() == {"ok": True}
+        assert _pump(c, lambda: ran == ["run"])
+
+
+def test_download_essentials_runs_all_enabled(tmp_path, monkeypatch):
+    ran = []
+    with make_client(tmp_path, monkeypatch) as c:
+        dm = c.app.state.downloads
+        keys = dm.essential_keys()
+        for key in keys:
+            dm.get(key).run = (lambda k: lambda: ran.append(k))(key)
+        assert c.post("/api/downloads/essentials").json() == {"ok": True}
+        assert _pump(c, lambda: ran == keys)
+
+
+# ── 파일 선택기 / 자동 선택 ───────────────────────────────────────────────────
+def test_browse_endpoint(tmp_path, monkeypatch):
+    (tmp_path / "m.gguf").write_bytes(b"x")
+    with make_client(tmp_path, monkeypatch) as c:
+        r = c.get("/api/browse", params={"dir": str(tmp_path), "exts": ".gguf"})
+        assert r.status_code == 200
+        assert [f["name"] for f in r.json()["files"]] == ["m.gguf"]
+        assert r.json()["roots"]
+        r2 = c.get("/api/browse")            # dir 없음 → 루트 목록
+        assert r2.status_code == 200 and r2.json()["roots"]
+        r3 = c.get("/api/browse", params={"dir": r"Z:\no\such\dir"})
+        assert r3.status_code == 404
+
+
+def test_browse_oserror_becomes_404(tmp_path, monkeypatch):
+    """끊긴 네트워크 드라이브 등 OSError도 500이 아니라 404로 내려간다."""
+    from Core.manager import browse
+
+    with make_client(tmp_path, monkeypatch) as c:
+        def boom(path, exts):
+            raise OSError(64, "네트워크 이름을 더 이상 사용할 수 없습니다")
+        monkeypatch.setattr(browse, "list_dir", boom)
+        assert c.get("/api/browse", params={"dir": r"\\dead\share"}).status_code == 404
+
+
+def test_models_autoselect(tmp_path, monkeypatch):
+    folder = tmp_path / "M"
+    folder.mkdir()
+    (folder / "model-Q4_0.gguf").write_bytes(b"x")
+    (folder / "mmproj-model.gguf").write_bytes(b"x")
+    with make_client(tmp_path, monkeypatch) as c:
+        picked = c.post("/api/models/autoselect", json={"folder": str(folder)}).json()
+        assert os.path.basename(picked["model_file"]) == "model-Q4_0.gguf"
+        assert os.path.basename(picked["mmproj"]) == "mmproj-model.gguf"
+
+
+# ── WebSocket / 종료 ─────────────────────────────────────────────────────────
+def test_ws_sends_status_snapshot_and_log_replay(tmp_path, monkeypatch):
+    with make_client(tmp_path, monkeypatch) as c:
+        logging.getLogger("system").info("hello-ws")   # 접속 전 로그 → 재생 확인
+        with c.websocket_connect("/ws") as ws:
+            first = ws.receive_json()
+            assert first["type"] == "status"
+            assert first["payload"]["overall"] == "stopped"
+            # 재생 버퍼에는 기동 로그도 들어 있으므로 hello-ws가 나올 때까지 읽는다
+            seen = []
+            for _ in range(20):
+                ev = ws.receive_json()
+                seen.append(ev)
+                if ev["type"] == "log" and "hello-ws" in ev["payload"]["message"]:
+                    break
+            else:
+                pytest.fail(f"재생 로그에 hello-ws 없음: {seen}")
+
+
+def test_ws_streams_live_events(tmp_path, monkeypatch):
+    with make_client(tmp_path, monkeypatch) as c:
+        with c.websocket_connect("/ws") as ws:
+            assert ws.receive_json()["type"] == "status"
+            logging.getLogger("system").warning("live-event")
+            for _ in range(30):
+                ev = ws.receive_json()
+                if ev["type"] == "log" and "live-event" in ev["payload"]["message"]:
+                    assert ev["payload"]["css"] == "log-warning"
+                    break
+            else:
+                pytest.fail("라이브 로그 이벤트가 오지 않았다")
+
+
+def test_gpu_loop_publishes_and_survives_errors(tmp_path, monkeypatch):
+    """GPU 폴링은 gpu 이벤트를 발행하고, 조회 실패 한 번으로 죽지 않는다."""
+    _fast_gpu_poll(monkeypatch)
+    state = {"n": 0}
+
+    def flaky():
+        state["n"] += 1
+        if state["n"] == 1:
+            raise RuntimeError("vulkan boom")
+        return [{"gpu_id": 0, "gpu_name": "G", "gpu_total": 1024}]
+
+    with make_client(tmp_path, monkeypatch) as c:
+        monkeypatch.setattr(gpu_info, "get_all_vram_info", flaky)
+        with c.websocket_connect("/ws") as ws:
+            warned = _scan_ws(ws, lambda e: e["type"] == "log"
+                              and "GPU 모니터링 오류" in e["payload"]["message"])
+            assert warned is not None                     # 예외는 경고로만 남고
+            live = _scan_ws(ws, lambda e: e["type"] == "gpu" and e["payload"]["list"])
+            assert live["payload"]["list"][0]["gpu_name"] == "G"   # 루프는 계속 돈다
+            # 목록을 받은 틱은 오류가 아니다 — 프런트가 이 필드로 실패 틱을 구분한다
+            assert live["payload"]["error"] == ""
+
+
+def test_gpu_loop_event_carries_error_when_list_empty(tmp_path, monkeypatch):
+    """목록이 비면 조회 실패 사유를 gpu 이벤트에 실어 보낸다.
+
+    GET /api/state와 같은 계약 — 프런트는 이 필드로 'GPU 없음'과 'Vulkan 조회
+    실패'를 구분하고, 실패 틱에서는 사용자의 GPU 선택을 덮어쓰지 않는다.
+    """
+    _fast_gpu_poll(monkeypatch)
+    with make_client(tmp_path, monkeypatch) as c:
+        monkeypatch.setattr(gpu_info, "get_all_vram_info", lambda: [])
+        monkeypatch.setattr(gpu_info, "get_gpu_status", lambda: "Vulkan 런타임 로드 실패")
+        with c.websocket_connect("/ws") as ws:
+            ev = _scan_ws(ws, lambda e: e["type"] == "gpu" and e["payload"]["error"])
+            assert ev is not None, "실패 사유가 실린 gpu 이벤트가 오지 않았다"
+            assert ev["payload"]["list"] == []
+            assert ev["payload"]["error"] == "Vulkan 런타임 로드 실패"
+
+
+def test_gpu_loop_event_error_is_empty_string_when_status_none(tmp_path, monkeypatch):
+    """get_gpu_status()가 None을 돌려줘도 error는 빈 문자열로 정규화한다
+    (프런트가 null과 ''를 따로 다루지 않아도 되게)."""
+    _fast_gpu_poll(monkeypatch)
+    with make_client(tmp_path, monkeypatch) as c:
+        monkeypatch.setattr(gpu_info, "get_all_vram_info", lambda: [])
+        monkeypatch.setattr(gpu_info, "get_gpu_status", lambda: None)
+        with c.websocket_connect("/ws") as ws:
+            ev = _scan_ws(ws, lambda e: e["type"] == "gpu")
+            assert ev["payload"]["error"] == ""
+
+
+def test_shutdown_sets_event(tmp_path, monkeypatch):
+    with make_client(tmp_path, monkeypatch) as c:
+        r = c.post("/api/shutdown")
+        assert r.status_code == 200
+        assert c.app.state.shutdown_event.is_set()
+
+
+def test_shutdown_cancels_downloads_and_stops_server(tmp_path, monkeypatch):
+    called = []
+    with make_client(tmp_path, monkeypatch) as c:
+        sup = c.app.state.supervisor
+
+        async def fake_stop(*a, **kw):
+            called.append("stop")
+
+        sup.stop = fake_stop
+        job = c.app.state.downloads.get("Gemma4_31b")
+        job.running = True
+
+        assert c.post("/api/shutdown").json() == {"ok": True}
+        assert called == ["stop"] and job.cancelled()
+        assert c.app.state.shutdown_event.is_set()
+
+
+def test_shutdown_sets_event_even_when_stop_fails(tmp_path, monkeypatch):
+    """정지 실패가 종료를 막으면 앱이 영영 안 닫힌다 — 이벤트는 finally에서 세운다."""
+    with make_client(tmp_path, monkeypatch) as c:
+        sup = c.app.state.supervisor
+
+        async def boom(*a, **kw):
+            raise RuntimeError("stop-failed")
+
+        sup.stop = boom
+        assert c.post("/api/shutdown").status_code == 200
+        assert c.app.state.shutdown_event.is_set()
+
+        async def noop(*a, **kw):
+            pass
+
+        sup.stop = noop            # lifespan 종료가 같은 예외로 넘어지지 않게 원복
+
+
+# ── 백그라운드 태스크 / Origin 검사 ───────────────────────────────────────────
+def test_background_task_failure_is_logged(tmp_path, monkeypatch):
+    """fire-and-forget 태스크의 예외가 조용히 사라지지 않고 로그창까지 간다."""
+    _fast_gpu_poll(monkeypatch)
+    with make_client(tmp_path, monkeypatch) as c:
+        sup = c.app.state.supervisor
+
+        async def boom(*a, **kw):
+            raise RuntimeError("start-failed")
+
+        sup.start = boom
+        assert c.post("/api/server/start").json() == {"ok": True}
+        _pump(c, lambda: False, tries=5)          # 태스크가 돌 틈
+        with c.websocket_connect("/ws") as ws:    # log는 재생 버퍼에 남아 있다
+            hit = _scan_ws(ws, lambda e: e["type"] == "log"
+                           and "start-failed" in e["payload"]["message"])
+            assert hit is not None and hit["payload"]["css"] == "log-error"
+
+
+def test_cross_origin_write_is_rejected(tmp_path, monkeypatch):
+    with make_client(tmp_path, monkeypatch) as c:
+        evil = {"Origin": "http://evil.example"}
+        assert c.post("/api/shutdown", headers=evil).status_code == 403
+        assert c.put("/api/config", json={}, headers=evil).status_code == 403
+        assert not c.app.state.shutdown_event.is_set()
+
+
+def test_same_origin_and_headerless_writes_allowed(tmp_path, monkeypatch):
+    with make_client(tmp_path, monkeypatch) as c:
+        assert c.put("/api/config", json={}).status_code == 200       # Origin 없음(curl 등)
+        assert c.put("/api/config", json={},
+                     headers={"Origin": "http://127.0.0.1:8765"}).status_code == 200
+
+
+def test_ws_rejects_cross_origin(tmp_path, monkeypatch):
+    from starlette.websockets import WebSocketDisconnect
+
+    with make_client(tmp_path, monkeypatch) as c:
+        with pytest.raises(WebSocketDisconnect):
+            with c.websocket_connect("/ws", headers={"Origin": "http://evil.example"}):
+                pass
+
+
+def test_lifespan_cleans_up(tmp_path, monkeypatch):
+    """lifespan 종료 시 gpu 태스크 취소·다운로드 취소·서버 정지가 모두 일어난다."""
+    stopped = []
+    client = make_client(tmp_path, monkeypatch)
+    with client:
+        sup = client.app.state.supervisor
+
+        async def fake_stop(*a, **kw):
+            stopped.append("stop")
+
+        sup.stop = fake_stop
+        job = client.app.state.downloads.get("Gemma4_31b")
+        job.running = True
+    assert stopped == ["stop"]
+    assert job.cancelled()          # cancel_all이 취소 플래그를 세웠다
+
+
+def test_lifespan_cleanup_is_best_effort(tmp_path, monkeypatch):
+    """정리 한 단계가 터져도 ASGI 종료를 깨뜨리지 않고 나머지 단계를 계속한다
+    (여기서 예외가 새면 자식 프로세스가 남은 채 앱이 죽는다)."""
+    called = []
+    client = make_client(tmp_path, monkeypatch)
+    with client:
+        dm = client.app.state.downloads
+        sup = client.app.state.supervisor
+
+        def boom_cancel():
+            called.append("cancel_all")
+            raise RuntimeError("cancel-failed")
+
+        async def boom_stop(*a, **kw):
+            called.append("stop")
+            raise RuntimeError("stop-failed")
+
+        dm.cancel_all = boom_cancel
+        sup.stop = boom_stop
+    # with 블록 탈출(=lifespan shutdown)이 예외 없이 끝났고, 앞 단계 실패가
+    # 뒤 단계를 막지 않았다
+    assert called == ["cancel_all", "stop"]
+
+
+def test_static_index_served(tmp_path, monkeypatch):
+    # Ui/web가 이 시점에 존재하지 않으면 이 테스트는 Task 12 이후 활성화한다
+    from Core.manager.app import WEB_DIR
+
+    if not os.path.isdir(WEB_DIR):
+        pytest.skip("Ui/web not yet created")
+    with make_client(tmp_path, monkeypatch) as c:
+        assert c.get("/").status_code == 200
+
+
+# ── 기동 점검 (startup_checks) ────────────────────────────────────────────────
+def test_startup_check_logs_success_summary(monkeypatch, caplog):
+    from Core.essential_check import CheckResult
+    from Core.manager import startup_checks
+    from Core.manager.log_bus import SUCCESS_LEVEL
+
+    monkeypatch.setattr(startup_checks, "build_essential_registry", lambda: [])
+    monkeypatch.setattr(startup_checks, "check_essential_files", lambda items: [
+        CheckResult("Emotion", "감정분석 모델", "ok"),
+        CheckResult("Router", "검색분류 모델", "ok"),
+    ])
+    caplog.set_level(logging.INFO, logger=startup_checks.logger.name)
+    startup_checks.log_essential_check()
+
+    lines = [r for r in caplog.records if "[필수 파일]" in r.message]
+    assert len(lines) == 1
+    assert lines[0].levelno == SUCCESS_LEVEL and "2/2 정상" in lines[0].message
+
+
+def test_startup_check_reports_problems(monkeypatch, caplog):
+    from Core.essential_check import CheckResult
+    from Core.manager import startup_checks
+
+    monkeypatch.setattr(startup_checks, "build_essential_registry", lambda: [])
+    monkeypatch.setattr(startup_checks, "check_essential_files", lambda items: [
+        CheckResult("Emotion", "감정분석 모델", "ok"),
+        CheckResult("GptSoVits", "GptSoVits (TTS)", "missing"),
+        CheckResult("LlamaCpp", "llama.cpp", "damaged", "아카이브가 열리지 않습니다"),
+        CheckResult("Ffmpeg", "ffmpeg", "skipped", "윈도우 전용"),
+    ])
+    caplog.set_level(logging.INFO, logger=startup_checks.logger.name)
+    startup_checks.log_essential_check()
+
+    msgs = {r.message: r.levelno for r in caplog.records}
+    assert any("문제 2건" in m and lv == logging.WARNING for m, lv in msgs.items())
+    assert any("누락" in m for m in msgs)
+    assert any("손상 의심" in m and lv == logging.ERROR for m, lv in msgs.items())
+    assert any("윈도우 전용" in m for m in msgs)
+
+
+def test_startup_check_missing_detail_is_appended(monkeypatch, caplog):
+    """missing의 detail(리포 기본 파일만 있음/잔재 안내 등)이 로그에 병기된다."""
+    from Core.essential_check import CheckResult
+    from Core.manager import startup_checks
+
+    monkeypatch.setattr(startup_checks, "build_essential_registry", lambda: [])
+    monkeypatch.setattr(startup_checks, "check_essential_files", lambda items: [
+        CheckResult("GptSoVits", "GptSoVits (TTS)", "missing",
+                    "다운로드 산출물 없음 (리포 기본 파일만 있음) — 필수 파일 탭에서 받으세요"),
+    ])
+    caplog.set_level(logging.INFO, logger=startup_checks.logger.name)
+    startup_checks.log_essential_check()
+
+    missing_line = next(r.message for r in caplog.records if "누락" in r.message)
+    assert "리포 기본 파일만 있음" in missing_line
+
+
+def test_startup_check_swallows_exception(monkeypatch, caplog):
+    from Core.manager import startup_checks
+
+    monkeypatch.setattr(startup_checks, "build_essential_registry", lambda: [])
+    monkeypatch.setattr(startup_checks, "check_essential_files",
+                        lambda items: (_ for _ in ()).throw(RuntimeError("boom")))
+    caplog.set_level(logging.INFO, logger=startup_checks.logger.name)
+    startup_checks.log_essential_check()          # 예외가 밖으로 새지 않는다
+    assert any("기동 점검 실패" in r.message for r in caplog.records)
+
+
+def test_llamacpp_update_check_warns_on_newer(monkeypatch, caplog):
+    from types import SimpleNamespace
+
+    from Core.manager import startup_checks
+
+    monkeypatch.setattr(startup_checks.releases, "fetch_latest_release",
+                        lambda: SimpleNamespace(build="b9999"))
+    monkeypatch.setattr(startup_checks.binaries, "find_installed",
+                        lambda d, s: SimpleNamespace(build="b1000", exe_path="x"))
+    caplog.set_level(logging.INFO, logger=startup_checks.logger.name)
+    startup_checks.log_llamacpp_update_check()
+
+    assert any("새 버전 b9999" in r.message and r.levelno == logging.WARNING
+               for r in caplog.records)
+
+
+def test_llamacpp_update_check_offline_is_quiet(monkeypatch, caplog):
+    from Core.manager import startup_checks
+
+    def boom():
+        raise OSError("offline")
+
+    monkeypatch.setattr(startup_checks.releases, "fetch_latest_release", boom)
+    caplog.set_level(logging.INFO, logger=startup_checks.logger.name)
+    startup_checks.log_llamacpp_update_check()
+
+    assert any("업데이트 확인 실패" in r.message and r.levelno == logging.INFO
+               for r in caplog.records)
+
+
+# ── 기동 점검 이식분 (Ui/system_controller 폐기에 따른 tests/test_startup_check_logging.py,
+#    tests/test_llamacpp_update_logging.py의 고유 검증 이관) ─────────────────────
+def test_startup_check_skipped_is_excluded_from_total_and_warns(monkeypatch, caplog):
+    """skipped 항목은 요약 분모에서 빠지고, detail이 있으면 WARNING으로 안내한다
+    (리눅스 시스템 ffmpeg 부재 안내 경로)."""
+    from Core.essential_check import CheckResult
+    from Core.manager import startup_checks
+    from Core.manager.log_bus import SUCCESS_LEVEL
+
+    monkeypatch.setattr(startup_checks, "build_essential_registry", lambda: [])
+    monkeypatch.setattr(startup_checks, "check_essential_files", lambda items: [
+        CheckResult("Emotion", "감정분석 모델", "ok"),
+        CheckResult("Ffmpeg", "FFmpeg", "skipped",
+                    "시스템 ffmpeg 없음 — sudo apt install ffmpeg 로 설치하세요"),
+    ])
+    caplog.set_level(logging.INFO, logger=startup_checks.logger.name)
+    startup_checks.log_essential_check()
+
+    msgs = {r.message: r.levelno for r in caplog.records}
+    summary = next(m for m in msgs if "점검:" in m)
+    assert "1/1 정상" in summary and msgs[summary] == SUCCESS_LEVEL   # skipped 제외 분모
+    hint = next(m for m in msgs if "apt install ffmpeg" in m)
+    assert msgs[hint] == logging.WARNING
+
+
+def test_startup_check_ok_with_residue_detail_logs_info(monkeypatch, caplog):
+    """정상이지만 잔재(.part/.tmp)가 있으면 경고가 아니라 INFO 안내다."""
+    from Core.essential_check import CheckResult
+    from Core.manager import startup_checks
+
+    monkeypatch.setattr(startup_checks, "build_essential_registry", lambda: [])
+    monkeypatch.setattr(startup_checks, "check_essential_files", lambda items: [
+        CheckResult("GptSoVits", "GptSoVits (TTS)", "ok",
+                    "이전 다운로드/해제가 중단된 흔적(.part/.tmp)이 있습니다."),
+    ])
+    caplog.set_level(logging.INFO, logger=startup_checks.logger.name)
+    startup_checks.log_essential_check()
+
+    residue = next(r for r in caplog.records
+                   if "중단된 흔적" in r.message and "[필수 파일]" in r.message)
+    assert residue.levelno == logging.INFO
+
+
+@pytest.mark.parametrize("installed,latest", [("b1000", "b1000"), ("b2000", "b1000")])
+def test_llamacpp_update_check_up_to_date_logs_success(monkeypatch, caplog,
+                                                       installed, latest):
+    """설치본이 최신 이상이면 SUCCESS 레벨(초록) 한 줄 — 경고로 오염되면 안 된다."""
+    from types import SimpleNamespace
+
+    from Core.manager import startup_checks
+    from Core.manager.log_bus import SUCCESS_LEVEL
+
+    monkeypatch.setattr(startup_checks.releases, "fetch_latest_release",
+                        lambda: SimpleNamespace(build=latest))
+    monkeypatch.setattr(startup_checks.binaries, "find_installed",
+                        lambda d, s: SimpleNamespace(build=installed, exe_path="x"))
+    caplog.set_level(logging.DEBUG, logger=startup_checks.logger.name)
+    startup_checks.log_llamacpp_update_check()
+
+    line = next(r for r in caplog.records if "[업데이트]" in r.message)
+    assert line.levelno == SUCCESS_LEVEL and "최신 버전입니다" in line.message
+
+
+def test_llamacpp_update_check_not_installed_is_silent(monkeypatch, caplog):
+    """미설치는 필수 파일 점검이 이미 안내했으므로 중복 안내하지 않는다."""
+    from types import SimpleNamespace
+
+    from Core.manager import startup_checks
+
+    monkeypatch.setattr(startup_checks.releases, "fetch_latest_release",
+                        lambda: SimpleNamespace(build="b9999"))
+    monkeypatch.setattr(startup_checks.binaries, "find_installed", lambda d, s: None)
+    caplog.set_level(logging.DEBUG, logger=startup_checks.logger.name)
+    startup_checks.log_llamacpp_update_check()
+
+    assert not [r for r in caplog.records if "[업데이트]" in r.message]
+
+
+def test_llamacpp_update_check_unparseable_build_logs_debug_only(monkeypatch, caplog):
+    """빌드 번호를 못 읽으면 사용자에게 겁주지 않고 DEBUG로만 남긴다."""
+    from types import SimpleNamespace
+
+    from Core.manager import startup_checks
+
+    monkeypatch.setattr(startup_checks.releases, "fetch_latest_release",
+                        lambda: SimpleNamespace(build="master-abc"))
+    monkeypatch.setattr(startup_checks.binaries, "find_installed",
+                        lambda d, s: SimpleNamespace(build="weird", exe_path="x"))
+    caplog.set_level(logging.DEBUG, logger=startup_checks.logger.name)
+    startup_checks.log_llamacpp_update_check()
+
+    lines = [r for r in caplog.records if "[업데이트]" in r.message]
+    assert lines and all(r.levelno == logging.DEBUG for r in lines)
+
+
+def test_llamacpp_update_check_swallows_worker_exception(monkeypatch, caplog):
+    """워커 스레드에서 도는 함수라 어떤 예외도 밖으로 새면 안 된다."""
+    from types import SimpleNamespace
+
+    from Core.manager import startup_checks
+
+    monkeypatch.setattr(startup_checks.releases, "fetch_latest_release",
+                        lambda: SimpleNamespace(build="b9999"))
+
+    def boom(d, s):
+        raise RuntimeError("scan exploded")
+    monkeypatch.setattr(startup_checks.binaries, "find_installed", boom)
+    caplog.set_level(logging.DEBUG, logger=startup_checks.logger.name)
+    startup_checks.log_llamacpp_update_check()          # 예외 없이 반환해야 한다
+
+    assert any("업데이트 확인 중 오류" in r.message for r in caplog.records)
+
+
+def test_llamacpp_update_check_normalizes_non_windows_os(monkeypatch):
+    """Windows가 아니면 전부 Linux 규칙으로 스캔한다 (essential_check와 동일 규칙)."""
+    from types import SimpleNamespace
+
+    from Core.manager import startup_checks
+
+    seen = {}
+    monkeypatch.setattr(startup_checks.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(startup_checks.releases, "fetch_latest_release",
+                        lambda: SimpleNamespace(build="b9999"))
+
+    def spy(save_dir, system):
+        seen["system"] = system
+        return None
+    monkeypatch.setattr(startup_checks.binaries, "find_installed", spy)
+    startup_checks.log_llamacpp_update_check()
+
+    assert seen["system"] == "Linux"
+
+
+def test_startup_checks_run_in_background_daemon_thread(tmp_path, monkeypatch):
+    """점검은 데몬 스레드에서 돈다 — 느린 릴리즈 조회가 기동/종료를 막으면 안 된다."""
+    import threading
+
+    import Core.manager.app as app_mod
+    from Core.manager import startup_checks
+
+    spawned = []
+    real_thread = threading.Thread
+
+    class SpyThread(real_thread):
+        def __init__(self, *a, **kw):
+            super().__init__(*a, **kw)
+            spawned.append(self)
+
+    # 점검 본체는 네트워크를 타므로 무해화하고, 스레드 속성만 본다
+    monkeypatch.setattr(startup_checks, "log_essential_check", lambda: None)
+    monkeypatch.setattr(startup_checks, "log_llamacpp_update_check", lambda: None)
+    monkeypatch.setattr(app_mod.threading, "Thread", SpyThread)
+
+    monkeypatch.setattr(server_config, "reload", lambda path=None: None)
+    monkeypatch.setattr(server_config, "DOWNLOAD_DIR", server_config.DOWNLOAD_DIR)
+    for mod in ("Core.manager.supervisor", "Core.manager.managed_process",
+                "Core.manager.supervisor_launch"):
+        monkeypatch.setattr(f"{mod}.force_free_port", lambda port, retries=2: True)
+    monkeypatch.setattr(gpu_info, "get_all_vram_info", lambda: [])
+    monkeypatch.setattr(gpu_info, "get_gpu_status", lambda: "")
+    monkeypatch.setattr("Core.sql.DatabaseManager", FakeDB)
+    app = create_app(config_path=str(tmp_path / "config.json"),
+                     save_dir=str(tmp_path / "Models"),
+                     run_startup_checks=True)
+    with TestClient(app):
+        pass
+
+    started = [t for t in spawned if t.name == "manager-startup-checks"]
+    assert started, "기동 점검 스레드가 뜨지 않았다"
+    assert all(t.daemon for t in started)

@@ -1,0 +1,188 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# Core/manager/downloads.py
+# 다운로드 매니저 + 설치 판정 (잡 클래스·HTTP 헬퍼는 download_jobs.py로 분리).
+# 잡은 워커 스레드에서 동기로 돌고, 진행 상황은 이벤트 버스로만 보고한다.
+# ──────────────────────────────────────────────────────────────────────────────
+import logging
+import os
+import platform
+
+import Core.server_config as server_config
+from Core import essential_check
+from Core.LlamaCpp import binaries, releases
+from Core.manager.download_jobs import (  # noqa: F401 — 기존 경로 호환 재export
+    ArchiveJob,
+    BaseJob,
+    HfFilesJob,
+    HfRepoJob,
+    http_get_stream,
+)
+from Core.manager.registry import (
+    build_asr_optional_item,
+    build_default_registry,
+    build_essential_registry,
+)
+
+logger = logging.getLogger("system.manager.downloads")
+
+
+def _archive_installed_check(item):
+    """해제형(direct_archive) 항목의 설치 완료 판정을 돌려준다 (없으면 None).
+
+    폴더가 비어있지 않다는 것만으로는 설치로 보지 않는다 — GptSoVits는 리포
+    추적 파일(api_v2.py 등) 때문에 신규 클론에서도 폴더가 차 있다.
+    """
+    if item.key == "GptSoVits":
+        return lambda: essential_check.gptsovits_installed(item.extract_dir)
+    if item.key == "Ffmpeg":
+        return lambda: essential_check.ffmpeg_installed(item.extract_dir)
+    return None
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 잡 보관·기동·취소
+# ──────────────────────────────────────────────────────────────────────────────
+class DownloadManager:
+    """키별 잡 보관·기동·취소. 잡 실행은 호출자(app.py)가 스레드로 돌린다.
+
+    잡 단일 기동은 run()의 락 가드가 보장한다 — 호출자가 같은 키를 두 번 태워도
+    두 번째 run()은 조용히 반환하므로 별도 배차 잠금이 필요 없다.
+    """
+
+    def __init__(self, bus, save_dir: str):
+        self.bus = bus
+        self.save_dir = save_dir
+        self.jobs: dict[str, BaseJob] = {}
+
+        reg = build_default_registry()
+        for key in reg.items:
+            self.jobs[key] = HfRepoJob(bus, key, reg.url_map.get(key, ""), save_dir)
+
+        for item in build_essential_registry():
+            # 비활성 항목(예: 리눅스의 ffmpeg): 잡은 두되 기동 불가 + 사유 표시
+            if not item.enabled:
+                job = ArchiveJob(bus, item.key, item.save_dir, item.extract_dir,
+                                 url="disabled://")
+                job.disabled = True
+                job.last["status_text"] = f"상태: {item.disabled_reason}"
+                job.last["disabled"] = True
+                self.jobs[item.key] = job
+                continue
+            if item.kind == "latest_release":
+                self.jobs[item.key] = self._make_latest_release_job(item)
+            elif item.kind == "direct_archive":
+                self.jobs[item.key] = ArchiveJob(
+                    bus, item.key, item.save_dir, item.extract_dir,
+                    url=item.source,
+                    already_installed=_archive_installed_check(item))
+            elif item.kind == "hf_repo":
+                # 저장 경로는 HfRepoJob이 키(Emotion/Router)로
+                # server_config 로드 경로 상수를 그대로 사용한다.
+                self.jobs[item.key] = HfRepoJob(bus, item.key, item.source, save_dir)
+            elif item.kind == "hf_files":
+                self.jobs[item.key] = self._make_hf_files_job(item)
+            else:
+                logger.warning(f"[다운로드] 알 수 없는 kind '{item.kind}' — '{item.key}' 건너뜀")
+
+        # 선택 다운로드(필수 아님): 음성인식 1.7B — 음성인식 탭 버튼이 호출.
+        # essential 목록에 없으므로 일괄(/api/downloads/essentials)에서는 제외되고
+        # /api/downloads/Asr17/start 단건 기동만 가능하다.
+        opt = build_asr_optional_item()
+        self.jobs[opt.key] = self._make_hf_files_job(opt)
+
+    def _make_hf_files_job(self, item):
+        """지정 파일 목록형(hf_files) 잡 — 리포 전체가 아니라 item.files만 받는다 (Asr).
+
+        설치 판정("item.files 전부 존재")은 HfFilesJob.installed()가 담당한다.
+        """
+        return HfFilesJob(self.bus, item.key, item.source, item.save_dir, item.files)
+
+    def _make_latest_release_job(self, item):
+        """클릭 시점에 GitHub 최신 릴리즈를 조회해 받고, 받은 즉시 해제하는 잡 (llama.cpp).
+
+        해제 성공 시 원본 아카이브 삭제·구버전 정리까지 install_from_archive가
+        일괄 수행한다. 해제 실패 시 아카이브를 남겨 서버 시작 시 해제 폴백이 재시도한다.
+        설치된 빌드 표시는 llama_installed_build()가 담당한다 (원본의 그룹박스 title).
+        """
+        resolved = {}
+        holder = {}
+
+        def provider():
+            rel = releases.fetch_latest_release()
+            resolved["build"] = rel.build
+            return rel.url_for(platform.system())
+
+        def already_installed():
+            """확정된 최신 빌드가 이미 해제되어 있으면 재다운로드를 건너뛴다."""
+            build = resolved.get("build")
+            found = binaries.find_installed(item.save_dir, platform.system())
+            return bool(build and found is not None
+                        and found.build == build and found.exe_path)
+
+        def on_complete(archive_path):
+            job = holder["job"]
+            build = resolved.get("build")
+            # 받은 파일이 실제로 그 빌드로 인식되고 열리는 경우에만 설치한다 —
+            # 미검증 다운로드(접두어 변경·손상 등)를 근거로 동작하던 설치본을
+            # 지우지 않는다 (binaries.py의 "유효 신버전 확보 후 삭제" 불변식).
+            found = binaries.find_installed(item.save_dir, platform.system())
+            if not (build and found is not None and found.build == build
+                    and binaries.archive_readable(archive_path)):
+                logger.warning(
+                    f"[다운로드] 즉시 해제 생략 — 받은 파일이 최신 빌드로 "
+                    f"인식되지 않음 (기대 {build!r}, 인식 {found.build if found else None!r})")
+                job.report(status_text="상태: 다운로드 완료 — 설치 보류 (로그를 확인하세요)")
+                return
+
+            job.report(status_text="상태: 해제 중...")
+            try:
+                binaries.install_from_archive(item.save_dir, archive_path,
+                                              platform.system())
+            except Exception:
+                # 아카이브는 install_from_archive 규약상 남아 있다 — 기동 폴백이 재시도.
+                logger.exception("[다운로드] llama.cpp 즉시 해제 실패")
+                job.report(status_text="상태: 해제 실패 — 서버 시작 시 재시도됩니다")
+                return
+            job.report(status_text="상태: 다운로드·설치 완료!")
+
+        job = ArchiveJob(self.bus, item.key, item.save_dir, item.extract_dir,
+                         url="", url_provider=provider, on_complete=on_complete,
+                         already_installed=already_installed,
+                         installed_text="상태: 이미 설치됨 (최신 버전)")
+        holder["job"] = job
+        return job
+
+    def llama_installed_build(self) -> str | None:
+        found = binaries.find_installed(
+            os.path.join(server_config.LIB_DIR, "LlamaCpp"), platform.system())
+        return found.build if found is not None and found.exe_path else None
+
+    def is_running(self, key: str) -> bool:
+        job = self.jobs.get(key)
+        return bool(job and job.running)
+
+    def get(self, key: str) -> BaseJob | None:
+        return self.jobs.get(key)
+
+    def cancel(self, key: str) -> None:
+        job = self.jobs.get(key)
+        if job and job.running:
+            job.report(status_text="상태: 취소 중...")
+            job.cancel()
+
+    def cancel_all(self) -> None:
+        """실행 중인 모든 다운로드에 취소를 요청한다 (앱 종료 시 잔여 정리용).
+
+        동기 다운로드 루프는 다음 청크에서 InterruptedError로 풀려나고,
+        네트워크 대기 중이면 타임아웃(REQUEST_TIMEOUT) 후 정리된다.
+        """
+        for key, job in self.jobs.items():
+            if job.running:
+                logger.info(f"[다운로드] 종료 — '{key}' 취소 요청")
+                job.cancel()
+
+    def essential_keys(self) -> list[str]:
+        return [i.key for i in build_essential_registry() if i.enabled]
+
+    def snapshot(self) -> dict:
+        return {key: dict(job.last) for key, job in self.jobs.items()}

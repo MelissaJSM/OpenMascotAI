@@ -1,0 +1,163 @@
+using NUnit.Framework;
+using ProjectLucia.Settings;
+using UnityEngine;
+
+namespace ProjectLucia.Settings.Tests
+{
+    public class AppSettingsTests
+    {
+        [Test]
+        public void Defaults_MatchLegacyGetPlayerPrefDefaults()
+        {
+            var s = new AppSettings();
+            // 구 SaveController.GetPlayerPref의 기본값과 1:1 (동작 보존 기준)
+            Assert.IsTrue(s.character.touchMotion);
+            Assert.IsTrue(s.character.idleMotion);
+            Assert.IsTrue(s.character.idleMotionRandom);
+            Assert.IsTrue(s.character.lookTarget);
+            Assert.IsTrue(s.character.thinkBalloon);
+#pragma warning disable 618   // v1 이관 전용 필드를 일부러 검사하는 자리
+            Assert.AreEqual(0f, s.character.scaleFactor);   // 0 = 미설정 센티널
+            Assert.IsFalse(s.character.hasPosition);
+#pragma warning restore 618
+            Assert.IsTrue(s.chat.keyboardInput);
+            Assert.AreEqual(0.3f, s.chat.talkingFontSize, 1e-5f);
+            Assert.AreEqual(2, s.chat.bubbleText);
+            Assert.AreEqual(1, s.chat.iconFade);
+            Assert.AreEqual(3, s.graphics.presetId);
+            Assert.AreEqual(0.3f, s.graphics.frameLimit, 1e-5f);
+            Assert.AreEqual("", s.server.ip);
+            Assert.AreEqual("default", s.voice.micDevice);
+            Assert.IsFalse(s.voice.callNow);
+            Assert.AreEqual("루시아 발렌타인", s.voice.callName);
+            // 구 기본 Mathf.InverseLerp(1,60,10) = 9/59
+            Assert.AreEqual(9f / 59f, s.desktop.minSendInterval, 1e-5f);
+            Assert.AreEqual("Low", s.desktop.realTalkPixel);
+            Assert.IsTrue(s.desktop.captureVisible);
+            Assert.AreEqual("2000-01-01", s.profile.birthDate);
+            Assert.AreEqual(0, s.profile.gender);
+            Assert.IsFalse(s.locking.lockingOn);
+            Assert.AreEqual("", s.locking.pwHash);
+            Assert.AreEqual(0, s.windows.Count);
+            Assert.IsFalse(s.misc.debug);
+            Assert.IsTrue(!s.misc.statusDockLeft);
+            Assert.AreEqual(0, s.misc.alertNotification);
+            Assert.AreEqual(3, s.version);
+        }
+
+        [Test]
+        public void GraphicsConfig_Defaults_MatchLegacy()
+        {
+            var c = new GraphicsConfig();
+            Assert.AreEqual(3, c.qualityLevel);
+            Assert.AreEqual(1, c.vsync);
+            Assert.AreEqual(0, c.antiMode);
+            Assert.AreEqual(1, c.msaaQuality);
+            Assert.IsTrue(c.fxaaFastMode);
+            Assert.IsTrue(c.fxaaKeepAlpha);
+            Assert.AreEqual(1, c.smaaQuality);
+            Assert.AreEqual(1f, c.taaJitterSpread);
+            Assert.AreEqual(1, c.anisotropic);
+            Assert.AreEqual(1, c.mipmapLimit);
+            Assert.AreEqual(1, c.renderingPath);
+            Assert.IsTrue(c.dynamicResolution);
+        }
+
+        [Test]
+        public void Normalize_ClampsOutOfRangeAndNaN()
+        {
+            var s = new AppSettings();
+            s.chat.iconFade = 2;              // 구 3옵션 저장값 → 1로 흡수 (IconVisibilityController 규칙)
+            s.graphics.presetId = 99;
+            s.graphics.frameLimit = float.NaN;
+            s.chat.talkingFontSize = -0.5f;
+            s.graphics.custom.antiMode = 42;
+            s.graphics.custom.vsync = -1;
+            s.graphics.custom.taaSharpness = float.NaN;
+            s.Normalize();
+            Assert.AreEqual(1, s.chat.iconFade);
+            Assert.AreEqual(6, s.graphics.presetId);
+            Assert.AreEqual(0.3f, s.graphics.frameLimit, 1e-5f); // NaN → 기본값
+            Assert.AreEqual(0f, s.chat.talkingFontSize);
+            Assert.AreEqual(4, s.graphics.custom.antiMode);
+            Assert.AreEqual(0, s.graphics.custom.vsync);
+            Assert.AreEqual(1f, s.graphics.custom.taaSharpness); // NaN → 기본값
+        }
+
+        [Test]
+        public void GraphicsConfig_Clone_IsIndependent()
+        {
+            var a = new GraphicsConfig { antiMode = 3, taaSharpness = 0.5f };
+            var b = a.Clone();
+            b.antiMode = 1;
+            Assert.AreEqual(3, a.antiMode);
+            Assert.AreEqual(0.5f, b.taaSharpness);
+        }
+
+        [Test]
+        public void Window_FindOrCreate_ReturnsSameEntryById()
+        {
+            var s = new AppSettings();
+            var w1 = s.Window("Win_Setting");
+            w1.hasPos = true; w1.x = 10f;
+            var w2 = s.Window("Win_Setting");
+            Assert.AreSame(w1, w2);
+            Assert.AreEqual(1, s.windows.Count);
+            Assert.AreNotSame(w1, s.Window("Win_Log"));
+            Assert.AreEqual(2, s.windows.Count);
+        }
+
+        [Test]
+        public void JsonRoundtrip_PreservesValues()
+        {
+            var s = new AppSettings();
+            s.profile.userName = "테스터";
+            s.graphics.presetId = 6;
+            s.graphics.custom.antiMode = 4;
+            s.Window("Win_Log").hasSize = true;
+            s.Window("Win_Log").w = 640f;
+            var json = JsonUtility.ToJson(s);
+            var r = JsonUtility.FromJson<AppSettings>(json);
+            Assert.AreEqual("테스터", r.profile.userName);
+            Assert.AreEqual(6, r.graphics.presetId);
+            Assert.AreEqual(4, r.graphics.custom.antiMode);
+            Assert.AreEqual(640f, r.Window("Win_Log").w);
+        }
+        [Test]
+        public void Normalize_NaNPosition_ClearsHasPosition()
+        {
+            var s = new AppSettings();
+#pragma warning disable 618   // v1 이관 전용 필드를 일부러 검사하는 자리
+            s.character.hasPosition = true;
+            s.character.posX = 1f; s.character.posY = float.NaN; s.character.posZ = 0f;
+            s.Normalize();
+            Assert.IsFalse(s.character.hasPosition, "NaN 위치 → 미설정(중앙 복구 경로)");
+#pragma warning restore 618
+        }
+
+        [Test]
+        public void Normalize_ClampsGenderAlertAndIdleRandom()
+        {
+            var s = new AppSettings();
+            s.profile.gender = 7;
+            s.misc.alertNotification = -3;
+            s.character.idleRandomMax = 5f;
+            s.character.idleRandomMin = float.NaN;
+            s.Normalize();
+            Assert.AreEqual(2, s.profile.gender);
+            Assert.AreEqual(0, s.misc.alertNotification);
+            Assert.AreEqual(1f, s.character.idleRandomMax);
+            Assert.AreEqual(0f, s.character.idleRandomMin);
+        }
+
+        [Test]
+        public void FindWindow_DoesNotCreateEntry()
+        {
+            var s = new AppSettings();
+            Assert.IsNull(s.FindWindow("Win_Log"), "읽기 경로는 항목을 만들지 않는다");
+            Assert.AreEqual(0, s.windows.Count);
+            var w = s.Window("Win_Log");
+            Assert.AreSame(w, s.FindWindow("Win_Log"));
+        }
+    }
+}

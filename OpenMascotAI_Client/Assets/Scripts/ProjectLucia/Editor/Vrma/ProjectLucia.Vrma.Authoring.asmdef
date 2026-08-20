@@ -1,0 +1,22 @@
+{
+    "name": "ProjectLucia.Vrma.Authoring",
+    "rootNamespace": "ProjectLucia.Vrma",
+    "references": [
+        "ProjectLucia.Characters",
+        "VRM10",
+        "UniGLTF",
+        "UniGLTF.Utils",
+        "UniHumanoid"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
