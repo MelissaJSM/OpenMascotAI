@@ -26,71 +26,112 @@ namespace OpenMascotAI.Characters.AutoGen
 
         /// <summary>
         /// 생성 결과를 매니페스트의 "빈 곳"에만 연결한다(스펙 §2 — 원작자 자산 우선).
-        /// model3BaseDir는 캐릭터 루트 기준 model3 폴더("" 또는 "sub/") — CharacterAutoMapper.Build의 Rebase와 같은 규약.
+        /// <b>반드시 <see cref="WriteAll"/> 이후에 호출한다</b> — WriteAll이 기록 실패 항목을 r에서 제거한
+        /// 뒤라야 실제로 존재하는 파일만 연결된다. 순서를 뒤집으면 없는 파일을 가리키는 매니페스트가 저장된다.
+        /// model3BaseDir는 캐릭터 폴더 기준 model3 폴더("" 또는 "sub/") — 구분자·후행 슬래시는 여기서 정규화한다
+        /// (SetExpression은 정규화하지 않으므로 역슬래시가 그대로 저장되면 UI 목록·타 OS에서 어긋난다).
         /// 반환: 진단용 연결 요약 줄들.
         /// </summary>
         public static List<string> Apply(CharacterManifest m, Live2DAutoSetResult r, string model3BaseDir)
         {
             var summary = new List<string>();
+            if (m == null || r == null) return summary;
+            var b = CharacterPaths.NormalizeRelative(model3BaseDir);
+            if (b.Length > 0 && !b.EndsWith("/", StringComparison.Ordinal)) b += "/";
+
             foreach (var (slot, fileName, _) in r.Expressions)
-                if (string.IsNullOrEmpty(m.ExpressionFor(slot)))
-                {
-                    m.SetExpression(slot, model3BaseDir + fileName);
-                    summary.Add("표정 " + slot + " ← " + fileName);
-                }
-            if (m.idleMotions.Length == 0 && r.Idle.Count > 0)
             {
-                m.idleMotions = r.Idle.Select(x => model3BaseDir + x.fileName).ToArray();
-                summary.Add("대기 모션 " + r.Idle.Count + "개 연결");
+                if (!string.IsNullOrEmpty(m.ExpressionFor(slot)))
+                { summary.Add("표정 " + slot + ": 기존 파일 유지"); continue; }
+                m.SetExpression(slot, b + fileName);
+                summary.Add("표정 " + slot + " ← " + fileName);
             }
-            if (m.touchMotions.Length == 0 && r.Touch.Count > 0)
+            if (r.Idle.Count > 0)
             {
-                m.touchMotions = r.Touch.Select(x => model3BaseDir + x.fileName).ToArray();
-                summary.Add("터치 모션 " + r.Touch.Count + "개 연결");
+                if (m.idleMotions.Length == 0)
+                {
+                    m.idleMotions = r.Idle.Select(x => b + x.fileName).ToArray();
+                    summary.Add("대기 모션 연결: " + string.Join(", ", r.Idle.Select(x => x.fileName)));
+                }
+                else summary.Add("대기 모션: 기존 목록 유지(생성 " + r.Idle.Count + "개는 연결하지 않음)");
+            }
+            if (r.Touch.Count > 0)
+            {
+                if (m.touchMotions.Length == 0)
+                {
+                    m.touchMotions = r.Touch.Select(x => b + x.fileName).ToArray();
+                    summary.Add("터치 모션 연결: " + string.Join(", ", r.Touch.Select(x => x.fileName)));
+                }
+                else summary.Add("터치 모션: 기존 목록 유지(생성 " + r.Touch.Count + "개는 연결하지 않음)");
             }
             return summary;
         }
 
         /// <summary>
-        /// model3 폴더(절대경로)에 기록. 쓰기 전에 소비자 파서로 라운드트립 검증하고,
-        /// 실패(검증·IO)한 항목은 결과에서 제거해 매핑에 연결되지 않게 한다(스펙 §9 방어선). 부분 성공 허용.
+        /// model3 폴더(절대경로)에 기록하고 <b>기록에 성공한 파일 수</b>를 돌려준다(0이면 호출자가
+        /// "파라미터 없음"과 "기록 실패"를 구분할 수 있다 — IsEmpty만 보면 둘이 같아 보인다).
+        /// 쓰기 전에 소비자 파서로 라운드트립 검증하고, 실패(검증·IO)한 항목은 <b>r에서 제거</b>해
+        /// 이어지는 Apply가 없는 파일을 연결하지 않게 한다(스펙 §9 방어선). 부분 성공 허용.
         /// </summary>
-        public static void WriteAll(string model3DirAbs, Live2DAutoSetResult r)
+        public static int WriteAll(string model3DirAbs, Live2DAutoSetResult r)
         {
+            if (r == null) return 0;
+            int written = 0;
             for (int i = r.Expressions.Count - 1; i >= 0; i--)
             {
                 var x = r.Expressions[i];
                 if (!SelfCheckExpression(x.json)) { r.Notes.Add(x.fileName + ": 자체 검증 실패 → 기록 안 함"); r.Expressions.RemoveAt(i); continue; }
-                if (!TryWrite(model3DirAbs, x.fileName, x.json, r.Notes)) r.Expressions.RemoveAt(i);
+                if (TryWrite(model3DirAbs, x.fileName, x.json, r.Notes)) written++;
+                else r.Expressions.RemoveAt(i);
             }
-            PruneAndWrite(r.Idle, model3DirAbs, r.Notes);
-            PruneAndWrite(r.Touch, model3DirAbs, r.Notes);
+            written += PruneAndWrite(r.Idle, model3DirAbs, r.Notes);
+            written += PruneAndWrite(r.Touch, model3DirAbs, r.Notes);
+            return written;
         }
 
-        static void PruneAndWrite(List<(string fileName, string json)> list, string dir, List<string> notes)
+        static int PruneAndWrite(List<(string fileName, string json)> list, string dir, List<string> notes)
         {
+            int written = 0;
             for (int i = list.Count - 1; i >= 0; i--)
             {
                 var x = list[i];
                 if (!SelfCheckMotion(x.json, x.fileName)) { notes.Add(x.fileName + ": 자체 검증 실패 → 기록 안 함"); list.RemoveAt(i); continue; }
-                if (!TryWrite(dir, x.fileName, x.json, notes)) list.RemoveAt(i);
+                if (TryWrite(dir, x.fileName, x.json, notes)) written++;
+                else list.RemoveAt(i);
             }
+            return written;
         }
 
         static bool SelfCheckExpression(string json)
         {
-            var e = CubismExp3Json.LoadFrom(json);
-            return e?.Parameters != null && e.Parameters.Length > 0;
+            // JsonUtility는 깨진 JSON에 ArgumentException을 던진다 — 방어선이 여기서 무너지면
+            // WriteAll이 절반만 정리한 채 예외로 빠져나가 UI가 진단 대신 예외를 뱉는다.
+            try
+            {
+                var e = CubismExp3Json.LoadFrom(json);
+                return e?.Parameters != null && e.Parameters.Length > 0;
+            }
+            catch (Exception) { return false; }
         }
 
         static bool SelfCheckMotion(string json, string name)
         {
             var clip = MotionClipData.FromMotion3Json(json, name);
-            return clip != null && clip.CurveCount > 0;
+            if (clip == null) return false;
+            // 커브 수만 세면 키가 하나도 없는 죽은 커브도 통과한다 — 값이 있는 파라미터 커브를 요구한다.
+            for (int i = 0; i < clip.CurveCount; i++)
+                if (clip.Kinds[i] == MotionCurveKind.Parameter && clip.Curves[i].length > 0) return true;
+            return false;
         }
 
         static bool TryWrite(string dir, string fileName, string json, List<string> notes)
         {
+            // 자기 생성물만 덮어쓴다(스펙 §7·§8) — 이 검사가 없으면 model3 폴더의 원작자 자산을
+            // 덮어쓰거나 ".."가 든 이름으로 폴더 밖에 쓸 수 있다. 확인 카드를 생략하는 근거가 이 불변식이다.
+            if (string.IsNullOrEmpty(fileName)
+                || !fileName.StartsWith(Live2DMotionCatalog.FilePrefix, StringComparison.Ordinal)
+                || fileName.IndexOf('/') >= 0 || fileName.IndexOf('\\') >= 0 || fileName.Contains(".."))
+            { notes.Add((string.IsNullOrEmpty(fileName) ? "(빈 이름)" : fileName) + ": oma_ 전용 파일명이 아니라 기록하지 않음"); return false; }
             try { File.WriteAllText(Path.Combine(dir, fileName), json); return true; }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
             { notes.Add(fileName + ": 쓰기 실패(" + e.GetType().Name + ") → 건너뜀"); return false; }

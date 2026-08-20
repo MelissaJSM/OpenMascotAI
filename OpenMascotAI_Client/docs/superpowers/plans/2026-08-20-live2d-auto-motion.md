@@ -1327,10 +1327,14 @@ UI 배선은 EditMode 테스트가 닿지 않는다(씬·MonoBehaviour) — 로�
             var map = OpenMascotAI.Characters.AutoGen.Live2DParamResolver.Resolve(descs, banned, CharacterLoader.LookOwnedParameterIds(M));
 
             var result = OpenMascotAI.Characters.AutoGen.Live2DMotionCatalog.Build(map, empty, needIdle, needTouch);
-            OpenMascotAI.Characters.AutoGen.Live2DAutoSet.WriteAll(model3DirAbs, result);
-            if (result.IsEmpty)
+            bool nothingBuilt = result.IsEmpty;   // 기록 전에 잡는다 — WriteAll이 실패 항목을 지우면 원인을 구분할 수 없다
+            int written = OpenMascotAI.Characters.AutoGen.Live2DAutoSet.WriteAll(model3DirAbs, result);
+            if (written == 0)
             {
-                CharacterAlert.Show("자동 생성", "표준/cdi3 어느 쪽으로도 쓸 파라미터를 찾지 못했습니다.\n" + string.Join("\n", result.Notes));
+                CharacterAlert.Show("자동 생성", (nothingBuilt
+                    ? "표준/cdi3 어느 쪽으로도 쓸 파라미터를 찾지 못했습니다."
+                    : "생성물을 폴더에 기록하지 못했습니다(권한·잠금 확인).")
+                    + "\n" + string.Join("\n", result.Notes));
                 return;
             }
 
