@@ -1,3 +1,6 @@
+import os
+import wave
+
 import Core.tts_client as tts_client
 from Core.server_config import TTS
 
@@ -48,3 +51,93 @@ def test_unknown_emotion_falls_back_to_neutral_reference(monkeypatch):
 
     tts_client.text_to_speech("문장", "모르는감정")
     assert "neutral.wav" in captured["payload"]["ref_audio_path"]
+
+
+# ── 참조 음성 결정 (resolve_ref_audio, 2026-08-20) ───────────────────────────
+
+def _make_wav(path, seconds=1.0, rate=16000):
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(b"\x00\x00" * int(rate * seconds))
+    return str(path)
+
+
+def _fake_defaults(tmp_path, *, with_neutral=True, with_happy=True):
+    """DEFAULT_REF_AUDIO 대역 — 실제 Lib/GptSoVits/Emotions 파일에 의존하지 않는다."""
+    d = {}
+    for key in ("neutral", "happy", "sad", "angry", "surprise"):
+        p = tmp_path / f"{key}.wav"
+        if (key == "neutral" and with_neutral) or (key == "happy" and with_happy) or key not in ("neutral", "happy"):
+            _make_wav(p)
+        d[key] = {"path": str(p), "text": f"{key}-default", "lang": "ja"}
+    return d
+
+
+def test_resolve_prefers_override_when_file_exists(tmp_path, monkeypatch):
+    monkeypatch.setattr(tts_client, "DEFAULT_REF_AUDIO", _fake_defaults(tmp_path))
+    custom = _make_wav(tmp_path / "my_happy.wav")
+    monkeypatch.setattr(TTS, "REF_AUDIO_OVERRIDES",
+                        {"happy": {"path": custom, "text": "내 목소리", "lang": "ko"}})
+    ref = tts_client.resolve_ref_audio("happy")
+    assert ref == {"path": custom, "text": "내 목소리", "lang": "ko", "is_default": False}
+
+
+def test_resolve_falls_back_to_same_emotion_default_when_override_missing(tmp_path, monkeypatch):
+    monkeypatch.setattr(tts_client, "DEFAULT_REF_AUDIO", _fake_defaults(tmp_path))
+    monkeypatch.setattr(TTS, "REF_AUDIO_OVERRIDES",
+                        {"happy": {"path": str(tmp_path / "gone.wav"), "text": "x", "lang": "ko"}})
+    ref = tts_client.resolve_ref_audio("happy")
+    assert ref["path"] == str(tmp_path / "happy.wav")
+    assert ref["text"] == "happy-default" and ref["lang"] == "ja" and ref["is_default"] is True
+
+
+def test_resolve_falls_back_to_neutral_when_own_default_missing(tmp_path, monkeypatch):
+    monkeypatch.setattr(tts_client, "DEFAULT_REF_AUDIO", _fake_defaults(tmp_path, with_happy=False))
+    monkeypatch.setattr(TTS, "REF_AUDIO_OVERRIDES", {})
+    ref = tts_client.resolve_ref_audio("happy")
+    assert ref["path"] == str(tmp_path / "neutral.wav") and ref["is_default"] is True
+
+
+def test_resolve_normalizes_korean_and_unknown_emotions(tmp_path, monkeypatch):
+    monkeypatch.setattr(tts_client, "DEFAULT_REF_AUDIO", _fake_defaults(tmp_path))
+    monkeypatch.setattr(TTS, "REF_AUDIO_OVERRIDES", {})
+    assert tts_client.normalize_emotion("기쁨") == "happy"
+    assert tts_client.normalize_emotion("HAPPY") == "happy"
+    assert tts_client.normalize_emotion("모르는감정") == "neutral"
+    assert tts_client.normalize_emotion(None) == "neutral"
+    assert tts_client.resolve_ref_audio("슬픔")["path"] == str(tmp_path / "sad.wav")
+
+
+def test_default_ref_audio_returns_absolute_paths_for_all_emotions():
+    for key in tts_client.EMOTION_KEYS:
+        d = tts_client.default_ref_audio(key)
+        assert os.path.isabs(d["path"]) and d["path"].endswith(f"{key}.wav")
+        assert d["text"] and d["lang"] == "ja"
+    assert set(tts_client.EMOTION_LABELS) == set(tts_client.EMOTION_KEYS)
+
+
+def test_payload_uses_override_reference(tmp_path, monkeypatch):
+    captured = {}
+
+    class FakeResponse:
+        status_code = 200
+        headers = {"Content-Type": "audio/wav"}
+        content = b"RIFFfake"
+
+    monkeypatch.setattr(tts_client.requests, "post",
+                        lambda url, json=None, timeout=None: captured.update(payload=json) or FakeResponse())
+    monkeypatch.setattr(tts_client, "DEFAULT_REF_AUDIO", _fake_defaults(tmp_path))
+    custom = _make_wav(tmp_path / "angry_custom.wav")
+    monkeypatch.setattr(TTS, "REF_AUDIO_OVERRIDES",
+                        {"angry": {"path": custom, "text": "화났어", "lang": "ko"}})
+
+    tts_client.text_to_speech("문장", "분노")
+    p = captured["payload"]
+    assert p["ref_audio_path"] == custom and p["prompt_text"] == "화났어" and p["prompt_lang"] == "ko"
+
+
+def test_ref_audio_map_alias_still_exists():
+    """하위 호환 — 외부 코드가 REF_AUDIO_MAP 이름으로 기본값을 읽을 수 있다."""
+    assert tts_client.REF_AUDIO_MAP is tts_client.DEFAULT_REF_AUDIO

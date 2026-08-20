@@ -8,7 +8,7 @@ import requests
 from typing import Optional
 
 # 프로젝트 설정
-from Core.server_config import TTS
+from Core.server_config import TTS, TTS_EMOTION_KEYS, TTS_PROMPT_LANGS
 
 # ──────────────────────────────────────────────────────────────────────────────
 # 설정 및 상수
@@ -21,9 +21,20 @@ TTS_SERVER_URL = os.environ.get("TTS_SERVER_URL", "http://127.0.0.1:4595")
 # GPU 부하를 방지하기 위해 한 번에 하나의 TTS 변환만 수행하도록 제한합니다.
 tts_lock = threading.Lock()
 
-# 감정별 참조 오디오 및 프롬프트 설정
-# 경로는 프로젝트 루트 기준 상대 경로입니다 (전송 전에 절대 경로로 변환됨).
-REF_AUDIO_MAP = {
+# 프로젝트 루트 (OpenMascotAI_Server) — 기본 참조 음성 상대 경로의 기준
+PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+
+# 감정 키·한국어 라벨 — UI 표시용 (키 순서는 server_config.TTS_EMOTION_KEYS가 진본)
+EMOTION_KEYS = TTS_EMOTION_KEYS
+PROMPT_LANGS = TTS_PROMPT_LANGS
+EMOTION_LABELS = {"neutral": "보통", "happy": "기쁨", "sad": "슬픔",
+                  "angry": "분노", "surprise": "당황"}
+_KO_TO_EN = {label: key for key, label in EMOTION_LABELS.items()}
+
+# 감정별 내장 참조 오디오(원샷 프롬프트) 기본값 — 경로·그 음성의 대사·대사 언어.
+# 경로는 프로젝트 루트 기준 상대 경로다 (default_ref_audio가 절대 경로로 바꾼다).
+# 사용자 지정은 server_config.TTS.REF_AUDIO_OVERRIDES — resolve_ref_audio가 합친다.
+DEFAULT_REF_AUDIO = {
     # 1. 보통 (Neutral) - 기본값
     "neutral": {
         "path": "Lib/GptSoVits/Emotions/neutral.wav",
@@ -55,6 +66,50 @@ REF_AUDIO_MAP = {
         "lang": "ja"
     },
 }
+REF_AUDIO_MAP = DEFAULT_REF_AUDIO   # 하위 호환 별칭 (구 이름)
+
+
+def normalize_emotion(emotion) -> str:
+    """감정 키 보정 — 영어 키(대소문자 무시)·한글 라벨을 받고, 모르면 neutral."""
+    raw = str(emotion or "").strip()
+    key = raw.lower()
+    if key in DEFAULT_REF_AUDIO:
+        return key
+    return _KO_TO_EN.get(raw, "neutral")
+
+
+def default_ref_audio(emotion_key: str) -> dict:
+    """내장 기본 참조 음성 — 절대 경로로 변환한 {"path","text","lang"}."""
+    cfg = DEFAULT_REF_AUDIO[emotion_key]
+    path = cfg["path"]
+    if not os.path.isabs(path):
+        path = os.path.join(PROJECT_ROOT, path)
+    return {"path": path, "text": cfg["text"], "lang": cfg["lang"]}
+
+
+def resolve_ref_audio(emotion_key: str) -> dict:
+    """감정에 쓸 참조 음성을 고른다 → {"path","text","lang","is_default"}.
+
+    우선순위: 사용자 지정(파일 존재 시) → 같은 감정의 내장 기본(파일 존재 시) → neutral 내장 기본.
+    사용자 지정 파일이 사라졌으면 경고 1줄 남기고 기본으로 떨어진다.
+    """
+    key = normalize_emotion(emotion_key)
+    overrides = getattr(TTS, "REF_AUDIO_OVERRIDES", {}) or {}
+    custom = overrides.get(key)
+    if isinstance(custom, dict):
+        path = str(custom.get("path") or "")
+        if path and os.path.isfile(path):
+            return {"path": path, "text": str(custom.get("text") or ""),
+                    "lang": str(custom.get("lang") or "ko"), "is_default": False}
+        print(f"⚠️ 경고: 사용자 지정 참조 오디오를 찾을 수 없습니다({key}): {path} — 기본값으로 대체합니다.")
+
+    own = default_ref_audio(key)
+    if os.path.isfile(own["path"]):
+        return {**own, "is_default": True}
+    print(f"⚠️ 경고: 참조 오디오 파일을 찾을 수 없습니다: {own['path']}")
+    if key != "neutral":
+        print("⚠️ 기본(neutral) 참조 오디오로 대체합니다.")
+    return {**default_ref_audio("neutral"), "is_default": True}
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -75,40 +130,15 @@ def text_to_speech(text: str, emotion: str = "neutral") -> Optional[bytes]:
         Optional[bytes]: 생성된 WAV 오디오 바이너리 데이터. 실패 시 None 반환.
     """
     api_url = f"{TTS_SERVER_URL}/tts"
-    
-    # 감정 키워드 보정 (한글 -> 영어 매핑이 안 된 경우 대비)
-    # emotion_analyzer.py에서 이미 영어로 변환해서 넘겨주지만, 안전장치로 한 번 더 확인
-    emotion_key = emotion.lower()
-    if emotion_key not in REF_AUDIO_MAP:
-        # 한글 키워드가 들어왔을 경우를 위한 매핑 (필요 시)
-        ko_to_en = {"보통": "neutral", "기쁨": "happy", "슬픔": "sad", "분노": "angry", "당황": "surprise"}
-        emotion_key = ko_to_en.get(emotion, "neutral")
 
+    emotion_key = normalize_emotion(emotion)
     print(f"🗣️ TTS 요청: '{text}' (감정: {emotion} -> {emotion_key})")
 
-    # 감정에 맞는 참조 오디오 설정 가져오기
-    ref_config = REF_AUDIO_MAP.get(emotion_key, REF_AUDIO_MAP["neutral"])
-
-    ref_path = ref_config["path"]
-    prompt_text = ref_config["text"]
-    prompt_lang = ref_config["lang"]
-
-    # 참조 오디오 경로를 절대 경로로 변환
-    if not os.path.isabs(ref_path):
-        # 현재 파일(Core/tts_client.py)의 상위 폴더(OpenMascotAI_Server)를 기준으로 경로 설정
-        project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-        ref_path = os.path.join(project_root, ref_path)
-
-    # 파일 존재 여부 확인 (디버깅용)
-    if not os.path.exists(ref_path):
-        print(f"⚠️ 경고: 참조 오디오 파일을 찾을 수 없습니다: {ref_path}")
-        # 파일이 없으면 neutral로 한 번 더 시도 (안전장치)
-        if emotion_key != "neutral":
-            print("⚠️ 기본(neutral) 참조 오디오로 대체합니다.")
-            ref_config = REF_AUDIO_MAP["neutral"]
-            ref_path = os.path.join(project_root, ref_config["path"])
-            prompt_text = ref_config["text"]
-            prompt_lang = ref_config["lang"]
+    # 감정에 맞는 참조 오디오 — 사용자 지정 → 내장 기본 → neutral 순 (resolve_ref_audio)
+    ref = resolve_ref_audio(emotion_key)
+    ref_path = ref["path"]
+    prompt_text = ref["text"]
+    prompt_lang = ref["lang"]
 
     # 요청 페이로드 구성 — ONNX TTS 서버가 존중하는 파라미터만 보낸다.
     # (샘플링·배치 파라미터는 변환 시 그래프에 고정되어 서버가 무시한다)
