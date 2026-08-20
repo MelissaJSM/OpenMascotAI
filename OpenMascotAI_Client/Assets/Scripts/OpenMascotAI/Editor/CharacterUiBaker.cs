@@ -325,7 +325,7 @@ namespace OpenMascotAI.EditorTools
         /// 을 같은 상대 경로의 dst에 복사하고 프리팹 인스턴스 수정으로 기록한다. 텍스트 내용·활성 상태·리스너는 복사하지 않는다.
         /// src에만 있는 추가 오브젝트(DialogClose)는 건너뛴다 — 호출부가 따로 복제한다. 루트 rect는 CopyRect가 맡는다.
         /// </summary>
-        static void CopyPopupSkin(Transform src, Transform dst)
+        internal static void CopyPopupSkin(Transform src, Transform dst, bool copyRects = true)
         {
             foreach (var s in src.GetComponentsInChildren<Transform>(true))
             {
@@ -348,7 +348,7 @@ namespace OpenMascotAI.EditorTools
                     dt.alignment = st.alignment; dt.textWrappingMode = st.textWrappingMode; dt.overflowMode = st.overflowMode;
                     RecordIfInstance(dt);
                 }
-                if (s != src && s is RectTransform sr && d is RectTransform dr)
+                if (copyRects && s != src && s is RectTransform sr && d is RectTransform dr)
                 {
                     dr.anchorMin = sr.anchorMin; dr.anchorMax = sr.anchorMax; dr.pivot = sr.pivot;
                     dr.anchoredPosition = sr.anchoredPosition; dr.sizeDelta = sr.sizeDelta;
@@ -357,7 +357,7 @@ namespace OpenMascotAI.EditorTools
             }
         }
 
-        static string RelPath(Transform root, Transform t)
+        internal static string RelPath(Transform root, Transform t)
         {
             var parts = new List<string>();
             for (var c = t; c != null && c != root; c = c.parent) parts.Add(c.name);
