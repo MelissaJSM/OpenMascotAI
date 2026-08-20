@@ -36,9 +36,11 @@ namespace OpenMascotAI.Characters.AutoGen
             (EmotionSlots.Happy, "oma_happy.exp3.json", new[]
             { (Live2DRole.EyeSmileL, 1f), (Live2DRole.EyeSmileR, 1f), (Live2DRole.MouthForm, 1f), (Live2DRole.Cheek, 1f),
               (Live2DRole.BrowLForm, 0.5f), (Live2DRole.BrowRForm, 0.5f), (Live2DRole.BrowLY, 0.2f), (Live2DRole.BrowRY, 0.2f) }),
+            // Sad의 눈썹 높이 −0.25는 보조 단서다 — 각도/모양 파라미터가 없는 모델(눈썹 높이만 있는 간이 모델)에서도
+            // Sad가 성립하게 한다. −0.7처럼 세게 내리면 화난 얼굴이 된다(2026-08-20 품질 점검).
             (EmotionSlots.Sad, "oma_sad.exp3.json", new[]
             { (Live2DRole.BrowLAngle, 0.7f), (Live2DRole.BrowRAngle, 0.7f), (Live2DRole.BrowLForm, 0.6f),
-              (Live2DRole.BrowRForm, 0.6f), (Live2DRole.MouthForm, -1f) }),
+              (Live2DRole.BrowRForm, 0.6f), (Live2DRole.BrowLY, -0.25f), (Live2DRole.BrowRY, -0.25f), (Live2DRole.MouthForm, -1f) }),
             (EmotionSlots.Angry, "oma_angry.exp3.json", new[]
             { (Live2DRole.BrowLAngle, -0.8f), (Live2DRole.BrowRAngle, -0.8f), (Live2DRole.BrowLForm, -0.7f),
               (Live2DRole.BrowRForm, -0.7f), (Live2DRole.BrowLY, -0.4f), (Live2DRole.BrowRY, -0.4f), (Live2DRole.MouthForm, -0.7f) }),
@@ -55,13 +57,16 @@ namespace OpenMascotAI.Characters.AutoGen
             {
                 if (!emptyEmotionSlots.Contains(slot)) continue;
                 var ps = new List<(string, float)>();
+                var why = new List<string>();   // 건너뛸 때 "어떤 역할이 왜 빠졌나"를 진단에 남긴다 — 없으면 사용자가 원인을 알 길이 없다
                 foreach (var (role, f) in parts)
                 {
-                    if (!map.Roles.TryGetValue(role, out var p) || map.ExpressionForbidden.Contains(role)) continue;
+                    if (!map.Roles.TryGetValue(role, out var p)) { why.Add(RoleLabel(role) + " 없음"); continue; }
+                    if (map.ExpressionForbidden.Contains(role)) { why.Add(RoleLabel(role) + " 시선 소유"); continue; }
                     float add = Live2DCurveWriter.Level(p, f) - p.Default;   // Add 블렌드용 델타
                     if (Mathf.Abs(add) > 1e-4f) ps.Add((p.Id, add));
+                    else why.Add(RoleLabel(role) + "(" + p.Id + ") " + (f < 0f ? "기본값이 최솟값이라 내릴 여지 없음" : "기본값이 최댓값이라 올릴 여지 없음"));
                 }
-                if (ps.Count == 0) { r.Notes.Add(slot + " 표정: 쓸 파라미터 없음 → 건너뜀"); continue; }
+                if (ps.Count == 0) { r.Notes.Add(slot + " 표정: 쓸 파라미터 없음 → 건너뜀 (" + string.Join(", ", why) + ")"); continue; }
                 r.Expressions.Add((slot, fileName, Live2DCurveWriter.ExpressionJson(ps)));
             }
 
@@ -79,6 +84,23 @@ namespace OpenMascotAI.Characters.AutoGen
                 AddClip(r.Touch, r.Notes, "oma_touch_happy.motion3.json", 1.8f, false, 0.3f, TouchHappyCurves(map));
             }
             return r;
+        }
+
+        /// <summary>진단용 역할 이름 — 사용자가 cdi3/모델에서 무엇을 찾아야 하는지 바로 알 수 있는 한국어 표기.</summary>
+        internal static string RoleLabel(Live2DRole r)
+        {
+            switch (r)
+            {
+                case Live2DRole.BodyX: return "몸 회전 X"; case Live2DRole.BodyY: return "몸 회전 Y"; case Live2DRole.BodyZ: return "몸 회전 Z";
+                case Live2DRole.HeadX: return "머리 각도 X"; case Live2DRole.HeadY: return "머리 각도 Y"; case Live2DRole.HeadZ: return "머리 각도 Z";
+                case Live2DRole.EyeBallX: return "눈동자 X"; case Live2DRole.EyeBallY: return "눈동자 Y";
+                case Live2DRole.EyeSmileL: return "왼눈 웃음"; case Live2DRole.EyeSmileR: return "오른눈 웃음";
+                case Live2DRole.BrowLY: return "왼눈썹 높이"; case Live2DRole.BrowRY: return "오른눈썹 높이";
+                case Live2DRole.BrowLForm: return "왼눈썹 모양"; case Live2DRole.BrowRForm: return "오른눈썹 모양";
+                case Live2DRole.BrowLAngle: return "왼눈썹 각도"; case Live2DRole.BrowRAngle: return "오른눈썹 각도";
+                case Live2DRole.MouthForm: return "입꼬리"; case Live2DRole.Cheek: return "볼 홍조"; case Live2DRole.Breath: return "호흡";
+                default: return r.ToString();
+            }
         }
 
         static void AddClip(List<(string, string)> into, List<string> notes, string fileName,

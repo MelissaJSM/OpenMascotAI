@@ -95,6 +95,22 @@ namespace OpenMascotAI.Characters.AutoGen
             (Live2DRole.Breath, new[] { "breath", "호흡", "呼吸" }),
         };
 
+        /// <summary>
+        /// 좌우 통합 파라미터(LiveroiD_A-Y01 실측: 눈썹 모양이 `ParamBrowForm | 困り眉` 하나) — 이름에 좌/우 표지가 없으면
+        /// L/R 역할 쌍이 둘 다 비어 있을 때 <b>L 역할에만</b> 배정한다(레시피는 L/R에 같은 값을 주므로 한 번만 쓰면 된다;
+        /// 두 역할에 같은 ID를 넣으면 표정 Add가 두 번 더해져 델타가 2배가 된다).
+        /// </summary>
+        static readonly (Live2DRole lRole, Live2DRole rRole, string[] kws)[] UnifiedPairHints =
+        {
+            (Live2DRole.BrowLY, Live2DRole.BrowRY, new[] { "browy", "눈썹높이", "눈썹상하", "눈썹위아래", "眉上下" }),
+            (Live2DRole.BrowLForm, Live2DRole.BrowRForm, new[] { "browform", "눈썹모양", "눈썹형태", "困り眉", "眉変形", "眉变形" }),
+            (Live2DRole.BrowLAngle, Live2DRole.BrowRAngle, new[] { "browangle", "눈썹각도", "眉角度" }),
+            (Live2DRole.EyeSmileL, Live2DRole.EyeSmileR, new[] { "eyesmile", "눈웃음", "눈미소", "目笑", "眼微笑" }),
+        };
+
+        /// <summary>이 표지가 있으면 한쪽 눈/눈썹이다 — 통합 힌트에서 제외한다("browl"은 ParamBrowLForm 같은 표준 ID의 측면 표지).</summary>
+        static readonly string[] SideMarkers = { "left", "right", "左", "右", "왼", "오른", "browl", "browr", "eyel", "eyer" };
+
         public static Live2DRoleMap Resolve(IReadOnlyList<Live2DParamDescriptor> parameters,
             IEnumerable<string> bannedIds, IEnumerable<string> lookOwnedIds)
         {
@@ -128,6 +144,21 @@ namespace OpenMascotAI.Characters.AutoGen
                 var role = NameHints[best].role;
                 if (map.Roles.ContainsKey(role)) continue;
                 map.Roles[role] = p; used.Add(p.Id);
+            }
+
+            // 2.5) 좌우 통합 파라미터 — 표지 없는 이름이 L/R 쌍 모두 빈 역할에 맞으면 L에만 배정(요약 참고).
+            foreach (var p in ps)
+            {
+                if (used.Contains(p.Id) || banned.Contains(Norm(p.Id))) continue;
+                var hay = Norm(p.DisplayName) + "|" + Norm(p.Id);
+                if (SideMarkers.Any(mk => hay.Contains(mk))) continue;
+                foreach (var (lRole, rRole, kws) in UnifiedPairHints)
+                {
+                    if (map.Roles.ContainsKey(lRole) || map.Roles.ContainsKey(rRole)) continue;
+                    if (!kws.Any(k => hay.Contains(k))) continue;
+                    map.Roles[lRole] = p; used.Add(p.Id);
+                    break;
+                }
             }
 
             // 3) 시선 소유 역할 표시(표정 금지 — 스펙 §4)

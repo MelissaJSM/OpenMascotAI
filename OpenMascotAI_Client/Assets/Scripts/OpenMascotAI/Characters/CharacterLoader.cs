@@ -174,13 +174,14 @@ namespace OpenMascotAI.Characters
              : new[] { "ParamBreath" };
 
         /// <summary>
-        /// 런타임이 매 프레임 값을 쓰는 파라미터 전체(깜빡임·립싱크·하모닉) — 자동 생성기가 모션·표정
-        /// 어디에도 쓰면 안 되는 목록이다(스펙 §4). 시선은 "표정에서만" 금지라 여기 없다
-        /// (<see cref="LookOwnedParameterIds"/>가 따로 낸다).
+        /// 런타임이 매 프레임 값을 <b>덮어쓰거나 곱하는</b> 파라미터(깜빡임 Multiply·하모닉 Override) — 자동 생성기가
+        /// 모션·표정 어디에도 쓰면 안 되는 목록이다(스펙 §4). 립싱크(<see cref="MouthOwnedParameterIds"/>)는 Wire가
+        /// Additive로 배선하므로 생성물 위에 더해질 뿐 지우지 않는다 → 여기 넣지 않는다(2026-08-20 LiveroiD_A-Y01 실측:
+        /// model3 LipSync 그룹에 ParamMouthForm이 들어 있어 입꼬리가 통째로 금지되고 Sad 표정이 사라졌다).
+        /// 시선은 "표정에서만" 금지라 역시 여기 없다(<see cref="LookOwnedParameterIds"/>).
         /// </summary>
         public static IEnumerable<string> RuntimeOwnedParameterIds(CharacterManifest m, Model3Info info)
             => BlinkOwnedParameterIds(info)
-                .Concat(MouthOwnedParameterIds(m, info))
                 .Concat(HarmonicOwnedParameterIds(m));
 
         public static bool TryLoadSync(CharacterEntry entry, LoaderContext ctx, out LoadedCharacter result, out string error)

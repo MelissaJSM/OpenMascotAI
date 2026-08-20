@@ -229,6 +229,35 @@ namespace OpenMascotAI.Characters.Tests
         }
 
         [Test]
+        public void Resolve_UnifiedBrowForm_FillsLeftRoleOnly()
+        {
+            // LiveroiD_A-Y01 실측: 눈썹 모양이 좌우 통합 `ParamBrowForm | 困り眉` 하나 — L 역할에만 배정(R은 비움: 같은 ID를 두 역할에
+            // 넣으면 표정 Add가 두 번 더해진다). 좌우 표지가 있는 이름은 통합 힌트를 타지 않는다.
+            var ps = new List<Live2DParamDescriptor>
+            {
+                P("ParamBrowForm", 0f, 1f, name: "困り眉"), P("ParamEyeSmile", 0f, 1f, name: "目　笑顔"),
+                P("ParamBrowLY", -1f, 1f, name: "左眉　上下"), P("ParamBrowRY", -1f, 1f, name: "右眉　上下"),
+            };
+            var map = Live2DParamResolver.Resolve(ps, new string[0], new string[0]);
+            Assert.AreEqual("ParamBrowForm", map.Roles[Live2DRole.BrowLForm].Id);
+            Assert.IsFalse(map.Has(Live2DRole.BrowRForm), "통합 파라미터가 R에도 들어갔다(델타 2배)");
+            Assert.AreEqual("ParamEyeSmile", map.Roles[Live2DRole.EyeSmileL].Id);
+            Assert.IsFalse(map.Has(Live2DRole.EyeSmileR));
+            Assert.AreEqual("ParamBrowLY", map.Roles[Live2DRole.BrowLY].Id);
+            Assert.AreEqual("ParamBrowRY", map.Roles[Live2DRole.BrowRY].Id);
+        }
+
+        [Test]
+        public void Resolve_UnifiedHint_DoesNotStealWhenOneSideAlreadyResolved()
+        {
+            // 왼눈썹 모양이 표준으로 잡혀 있으면 표지 없는 "眉変形"은 통합이 아니라 정체불명 — 건드리지 않는다.
+            var ps = new List<Live2DParamDescriptor> { P("ParamBrowLForm", -1f, 1f), P("ParamX", -1f, 1f, name: "眉変形") };
+            var map = Live2DParamResolver.Resolve(ps, new string[0], new string[0]);
+            Assert.AreEqual("ParamBrowLForm", map.Roles[Live2DRole.BrowLForm].Id);
+            Assert.IsFalse(map.Roles.Values.Any(p => p.Id == "ParamX"));
+        }
+
+        [Test]
         public void Norm_FoldsFullWidthUnderscoreBeforeStripping()
         {
             // 전각 밑줄(＿)은 접힌 뒤 제거돼야 한다 — 접기 전에 제거 검사를 하면 param_angle_x로 남아 미해석된다.

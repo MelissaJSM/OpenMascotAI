@@ -39,7 +39,7 @@ Live2D는 파라미터 ID가 모델마다 달라 VRM의 DefaultVrma처럼 앱이
 | 소유자 | 파라미터 | 생성 정책 |
 |---|---|---|
 | `CubismAutoEyeBlinkInput` | model3 `EyeBlink` 그룹(통상 ParamEyeL/ROpen) | 모션·표정 모두 **금지** |
-| `CubismAudioMouthInput` | model3 `LipSync` 그룹(통상 ParamMouthOpenY) | 모션·표정 모두 **금지** |
+| `CubismAudioMouthInput` → `CubismMouthController`(**Additive**) | model3 `LipSync` 그룹(통상 ParamMouthOpenY — LiveroiD_A-Y01은 ParamMouthForm도 포함) | **허용**(2026-08-20 정정): Additive라 생성물 위에 진폭이 더해질 뿐 지우지 않는다. 초안의 전면 금지는 LipSync 그룹에 입꼬리를 넣은 모델에서 Sad/Angry 입꼬리를 통째로 막아 Sad가 사라지는 결함을 낳았다. 레시피가 MouthOpenY를 쓰지는 않는다 |
 | `CubismLookController` (**Additive** — 2026-08-20 품질 점검에서 Override→Additive로 변경; 시선 켜짐+UI 미차단 시) | AutoLook 7종: ParamAngleX/Y, ParamBodyAngleX/Y/Z, ParamEyeBallX/Y (manifest `lookParameters` 있으면 그 목록) | 표정 **금지**(표정 델타가 시선 중심을 밀어 버린다). 모션은 **허용** — `CubismLookParameter`가 0 중심 오프셋(목표×Factor)을 돌려주므로 Additive면 "모션 위에 시선"이 되어 시선이 켜져 있어도 대기·터치의 머리/몸 채널이 그대로 보인다(Override 시절엔 머리 Z만 남았다). 누적 없음: ParameterStore가 Save(150, 모션 직후·시선 이전) 값을 다음 프레임에 복원. 생존 채널 규약은 방어선으로 유지 |
 | `CubismHarmonicMotionController` (Override, ExecutionOrder 600 — 로더가 항상 부착, manifest harmonicParameters 또는 기본 ParamBreath 구동) | 하모닉 소유 ID | 모션·표정 모두 **금지** — 호출부가 하모닉 ID(기본 ParamBreath)를 금지 목록에 넣는다 (2026-08-20 리뷰에서 발견된 소유자) |
 

@@ -390,10 +390,12 @@ namespace OpenMascotAI.GUI.CharacterUi
             var info = Model3Reader.FromFile(model3Abs);
             if (info == null) { CharacterAlert.Show("자동 생성", "model3.json을 읽을 수 없습니다: " + M.model3); return; }
 
-            var empty = EmotionSlots.All.Where(s => string.IsNullOrEmpty(M.ExpressionFor(s))).ToList();
-            bool needIdle = M.idleMotions.Length == 0, needTouch = M.touchMotions.Length == 0;
+            // "채울 수 있는" 곳 = 빈 슬롯/목록 + 이미 자동 생성물(oma_*)만 가리키는 슬롯/목록(자기 생성물 갱신, 스펙 §8).
+            // 원작자 파일이 하나라도 연결돼 있으면 그 슬롯/목록은 건드리지 않는다.
+            var empty = EmotionSlots.All.Where(s => Live2DAutoSet.IsFillableSlot(M.ExpressionFor(s))).ToList();
+            bool needIdle = Live2DAutoSet.IsFillableList(M.idleMotions), needTouch = Live2DAutoSet.IsFillableList(M.touchMotions);
             if (empty.Count == 0 && !needIdle && !needTouch)
-            { CharacterAlert.Show("자동 생성", "빈 슬롯이 없습니다 — 생성할 것이 없습니다."); return; }
+            { CharacterAlert.Show("자동 생성", "빈 슬롯이 없습니다 — 모든 슬롯이 원작자 파일로 채워져 있어 생성할 것이 없습니다."); return; }
 
             // cdi3 표시 이름은 보조 힌트 — 없거나 못 읽어도 표준 ID 단계는 그대로 간다(스펙 §9)
             var names = new Dictionary<string, string>();
@@ -421,9 +423,9 @@ namespace OpenMascotAI.GUI.CharacterUi
             int written = Live2DAutoSet.WriteAll(model3DirAbs, result);
             if (written == 0)
             {
-                bool firstRun = empty.Count == EmotionSlots.All.Length && needIdle && needTouch;
+                bool wholeSet = empty.Count == EmotionSlots.All.Length && needIdle && needTouch;
                 var reason = nothingBuilt
-                    ? (firstRun ? "표준/cdi3 어느 쪽으로도 쓸 파라미터를 찾지 못했습니다."
+                    ? (wholeSet ? "표준/cdi3 어느 쪽으로도 쓸 파라미터를 찾지 못했습니다."
                                 : "남은 슬롯에 쓸 파라미터가 없습니다.")
                     : "생성물을 폴더에 기록하지 못했습니다(권한·잠금 확인).";
                 Populate();   // 실패 요약도 성공 경로처럼 카드를 다시 세운 뒤 얹는다(반복 클릭 시 누적 방지)

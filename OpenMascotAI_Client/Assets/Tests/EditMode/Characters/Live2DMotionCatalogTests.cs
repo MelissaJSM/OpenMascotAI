@@ -171,6 +171,56 @@ namespace OpenMascotAI.Characters.Tests
         }
 
         [Test]
+        public void Sad_SurvivesOnBrowHeightOnlyModel()
+        {
+            // 눈썹 각도/모양·입꼬리가 없고 눈썹 높이만 있는 간이 모델 — Sad가 통째로 빠지면 안 된다(2026-08-20 신고: "슬픔이 등록되지 않는다").
+            var ps = new List<Live2DParamDescriptor>
+            { Live2DParamResolverTests.P("ParamBrowLY", -1f, 1f), Live2DParamResolverTests.P("ParamBrowRY", -1f, 1f) };
+            var map = Live2DParamResolver.Resolve(ps, new string[0], new string[0]);
+            var r = Live2DMotionCatalog.Build(map, new[] { EmotionSlots.Sad }, needIdle: false, needTouch: false);
+            Assert.AreEqual(1, r.Expressions.Count, string.Join(" | ", r.Notes));
+            var e = CubismExp3Json.LoadFrom(r.Expressions[0].json);
+            Assert.IsTrue(e.Parameters.All(p => p.Value < 0f && p.Value > -0.35f), "보조 단서는 약하게 내려야 화난 얼굴이 안 된다");
+        }
+
+        [Test]
+        public void SkippedExpression_NoteExplainsWhichRolesAndWhy()
+        {
+            // 입꼬리가 [0..1] 기본값 0(내릴 여지 없음)이고 눈썹은 아예 없는 모델 — 진단이 "무엇이 왜" 빠졌는지 말해야 한다.
+            var ps = new List<Live2DParamDescriptor> { Live2DParamResolverTests.P("ParamMouthForm", 0f, 1f, 0f) };
+            var map = Live2DParamResolver.Resolve(ps, new string[0], new string[0]);
+            var r = Live2DMotionCatalog.Build(map, new[] { EmotionSlots.Sad }, needIdle: false, needTouch: false);
+            Assert.AreEqual(0, r.Expressions.Count);
+            var note = r.Notes.Single(n => n.StartsWith(EmotionSlots.Sad));
+            StringAssert.Contains("눈썹 각도 없음", note);
+            StringAssert.Contains("입꼬리(ParamMouthForm) 기본값이 최솟값이라 내릴 여지 없음", note);
+        }
+
+        [Test]
+        public void LiveroiD_LikeModel_GetsAllFourExpressions()
+        {
+            // LiveroiD_A-Y01 실측 구성: 눈썹 높이 L/R + 통합 눈썹 모양(困り眉) + 눈웃음 L/R + 照れ顔(볼) + 입꼬리(LipSync 그룹에 들어 있음),
+            // 눈썹 각도 없음. 2026-08-20 신고: Sad가 생성되지 않았다(입꼬리 금지 + 통합 눈썹 미해석 + Sad에 눈썹 높이 없음).
+            var ps = new List<Live2DParamDescriptor>
+            {
+                Live2DParamResolverTests.P("ParamBrowLY", -1f, 1f, name: "左眉　上下"), Live2DParamResolverTests.P("ParamBrowRY", -1f, 1f, name: "右眉　上下"),
+                Live2DParamResolverTests.P("ParamBrowForm", -1f, 1f, name: "困り眉"),
+                Live2DParamResolverTests.P("ParamEyeLSmile", 0f, 1f, name: "左眼　笑顔"), Live2DParamResolverTests.P("ParamEyeRSmile", 0f, 1f, name: "右眼　笑顔"),
+                Live2DParamResolverTests.P("ParamBlush", 0f, 1f, name: "照れ顔"), Live2DParamResolverTests.P("ParamMouthForm", -1f, 1f, name: "口　変形"),
+                Live2DParamResolverTests.P("ParamMouthOpenY", 0f, 1f, name: "口　開閉"), Live2DParamResolverTests.P("ParamAngleZ"),
+            };
+            var info = new Model3Info { EyeBlinkIds = new[] { "ParamEyeLOpen", "ParamEyeROpen" }, LipSyncIds = new[] { "ParamMouthOpenY", "ParamMouthForm" } };
+            var banned = CharacterLoader.RuntimeOwnedParameterIds(new CharacterManifest(), info);
+            var map = Live2DParamResolver.Resolve(ps, banned, Live2DParamResolverTests.LookOwned);
+            var r = Live2DMotionCatalog.Build(map, EmotionSlots.All, needIdle: false, needTouch: false);
+            CollectionAssert.AreEquivalent(EmotionSlots.All, r.Expressions.Select(x => x.slot).ToList(), string.Join(" | ", r.Notes));
+            var sad = CubismExp3Json.LoadFrom(r.Expressions.First(x => x.slot == EmotionSlots.Sad).json).Parameters.ToDictionary(p => p.Id, p => p.Value);
+            Assert.AreEqual(-1f, sad["ParamMouthForm"], 1e-4f, "입꼬리(LipSync 그룹)가 Sad에 들어와야 한다");
+            Assert.Greater(sad["ParamBrowForm"], 0f, "통합 困り眉가 Sad에 +로 들어와야 한다");
+            Assert.IsFalse(sad.ContainsKey("ParamMouthOpenY"), "입 여닫기는 레시피에 없다");
+        }
+
+        [Test]
         public void Build_OnlyRequestedSlots()
         {
             var r = Live2DMotionCatalog.Build(FullMap(), new[] { EmotionSlots.Sad }, needIdle: false, needTouch: true);

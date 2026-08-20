@@ -294,11 +294,48 @@ namespace OpenMascotAI.Characters.Tests
         }
 
         [Test]
-        public void RuntimeOwnedParameterIds_UnionsBlinkMouthAndHarmonic()
+        public void RuntimeOwnedParameterIds_UnionsBlinkAndHarmonic_NotMouth()
         {
-            var info = new Model3Info { EyeBlinkIds = new[] { "Blink1" }, LipSyncIds = new[] { "Mouth1" } };
+            // 립싱크는 Additive 배선이라 생성물 위에 더해질 뿐 지우지 않는다 — 금지 목록에서 제외(2026-08-20 LiveroiD 실측:
+            // LipSync 그룹에 ParamMouthForm이 들어 있어 입꼬리가 금지되고 Sad가 사라졌다). 깜빡임(Multiply)·하모닉(Override)은 유지.
+            var info = new Model3Info { EyeBlinkIds = new[] { "Blink1" }, LipSyncIds = new[] { "ParamMouthOpenY", "ParamMouthForm" } };
             var ids = CharacterLoader.RuntimeOwnedParameterIds(new CharacterManifest(), info).ToList();
-            CollectionAssert.AreEquivalent(new[] { "Blink1", "Mouth1", "ParamBreath" }, ids);
+            CollectionAssert.AreEquivalent(new[] { "Blink1", "ParamBreath" }, ids);
+        }
+
+        [Test]
+        public void Apply_RefreshesSlotsAndListsThatOnlyPointAtOwnFiles()
+        {
+            // 이미 oma_*로 연결된 슬롯/목록은 자기 생성물이므로 다시 누르면 갱신된다; 원작자 파일이 하나라도 있으면 유지.
+            var m = new CharacterManifest();
+            m.SetExpression(EmotionSlots.Happy, "oma_happy.exp3.json");            // 자기 생성물 → 갱신
+            m.SetExpression(EmotionSlots.Sad, "artist/sad.exp3.json");              // 원작자 → 유지
+            m.idleMotions = new[] { "oma_idle_breath.motion3.json" };               // 전부 자기 생성물 → 갱신
+            m.touchMotions = new[] { "oma_touch_startle.motion3.json", "artist/tap.motion3.json" };   // 섞임 → 유지
+            var r = new Live2DAutoSetResult();
+            r.Expressions.Add((EmotionSlots.Happy, "oma_happy.exp3.json", "{}"));
+            r.Expressions.Add((EmotionSlots.Sad, "oma_sad.exp3.json", "{}"));
+            r.Idle.Add(("oma_idle_breath.motion3.json", "{}")); r.Idle.Add(("oma_idle_sway.motion3.json", "{}"));
+            r.Touch.Add(("oma_touch_happy.motion3.json", "{}"));
+            var summary = Live2DAutoSet.Apply(m, r, "");
+            Assert.AreEqual("oma_happy.exp3.json", m.ExpressionFor(EmotionSlots.Happy));
+            Assert.AreEqual("artist/sad.exp3.json", m.ExpressionFor(EmotionSlots.Sad));
+            CollectionAssert.AreEqual(new[] { "oma_idle_breath.motion3.json", "oma_idle_sway.motion3.json" }, m.idleMotions);
+            CollectionAssert.AreEqual(new[] { "oma_touch_startle.motion3.json", "artist/tap.motion3.json" }, m.touchMotions);
+            Assert.IsTrue(summary.Any(s => s.Contains("갱신")), "갱신이 요약에 없다");
+            Assert.IsTrue(summary.Any(s => s.Contains("Sad") && s.Contains("기존 파일 유지")));
+        }
+
+        [Test]
+        public void IsOwnFile_And_Fillable_Predicates()
+        {
+            Assert.IsTrue(Live2DAutoSet.IsOwnFile("oma_happy.exp3.json"));
+            Assert.IsTrue(Live2DAutoSet.IsOwnFile("sub/OMA_idle.motion3.json"));
+            Assert.IsFalse(Live2DAutoSet.IsOwnFile("artist/oma_x/happy.exp3.json"));   // 폴더 이름이 아니라 파일명만 본다
+            Assert.IsFalse(Live2DAutoSet.IsOwnFile(""));
+            Assert.IsTrue(Live2DAutoSet.IsFillableSlot("")); Assert.IsTrue(Live2DAutoSet.IsFillableSlot("oma_sad.exp3.json")); Assert.IsFalse(Live2DAutoSet.IsFillableSlot("a.exp3.json"));
+            Assert.IsTrue(Live2DAutoSet.IsFillableList(null)); Assert.IsTrue(Live2DAutoSet.IsFillableList(new string[0]));
+            Assert.IsTrue(Live2DAutoSet.IsFillableList(new[] { "oma_a.motion3.json" })); Assert.IsFalse(Live2DAutoSet.IsFillableList(new[] { "oma_a.motion3.json", "b.motion3.json" }));
         }
 
         [Test]

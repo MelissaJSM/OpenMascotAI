@@ -24,8 +24,26 @@ namespace OpenMascotAI.Characters.AutoGen
             return d;
         }
 
+        /// <summary>캐릭터 폴더 기준 상대 경로가 자동 생성기 소유(<c>oma_*</c>) 파일인가 — 폴더 부분은 무시하고 파일명만 본다.</summary>
+        public static bool IsOwnFile(string relPath)
+        {
+            if (string.IsNullOrEmpty(relPath)) return false;
+            var n = CharacterPaths.NormalizeRelative(relPath);
+            int slash = n.LastIndexOf('/');
+            var name = slash >= 0 ? n.Substring(slash + 1) : n;
+            return name.StartsWith(Live2DMotionCatalog.FilePrefix, StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>슬롯이 "채울 수 있는" 상태인가 — 비어 있거나 이미 자동 생성물(oma_*)을 가리킨다(원작자 자산이면 false).</summary>
+        public static bool IsFillableSlot(string current) => string.IsNullOrEmpty(current) || IsOwnFile(current);
+
+        /// <summary>목록이 "채울 수 있는" 상태인가 — 비어 있거나 전부 자동 생성물이다(원작자 파일이 하나라도 있으면 false).</summary>
+        public static bool IsFillableList(string[] list) => list == null || list.Length == 0 || list.All(IsOwnFile);
+
         /// <summary>
-        /// 생성 결과를 매니페스트의 "빈 곳"에만 연결한다(스펙 §2 — 원작자 자산 우선).
+        /// 생성 결과를 매니페스트의 "채울 수 있는 곳"에만 연결한다(스펙 §2 — 원작자 자산 우선): 빈 슬롯/목록과
+        /// <b>이미 자동 생성물(oma_*)만 가리키는</b> 슬롯/목록. 후자는 스펙 §8의 "oma_* 덮어쓰기 = 자기 생성물 갱신"에 따라
+        /// 버튼을 다시 눌러 새 생성기 결과로 갱신할 수 있게 한다(2026-08-20 — 생성기를 고쳐도 옛 파일이 남던 문제).
         /// <b>반드시 <see cref="WriteAll"/> 이후에 호출한다</b> — WriteAll이 기록 실패 항목을 r에서 제거한
         /// 뒤라야 실제로 존재하는 파일만 연결된다. 순서를 뒤집으면 없는 파일을 가리키는 매니페스트가 저장된다.
         /// model3BaseDir는 캐릭터 폴더 기준 model3 폴더("" 또는 "sub/") — 구분자·후행 슬래시는 여기서 정규화한다
@@ -41,26 +59,29 @@ namespace OpenMascotAI.Characters.AutoGen
 
             foreach (var (slot, fileName, _) in r.Expressions)
             {
-                if (!string.IsNullOrEmpty(m.ExpressionFor(slot)))
+                var cur = m.ExpressionFor(slot);
+                if (!IsFillableSlot(cur))
                 { summary.Add("표정 " + slot + ": 기존 파일 유지"); continue; }
                 m.SetExpression(slot, b + fileName);
-                summary.Add("표정 " + slot + " ← " + fileName);
+                summary.Add("표정 " + slot + (string.IsNullOrEmpty(cur) ? " ← " : " ↻ ") + fileName);
             }
             if (r.Idle.Count > 0)
             {
-                if (m.idleMotions.Length == 0)
+                if (IsFillableList(m.idleMotions))
                 {
+                    bool refresh = m.idleMotions.Length > 0;
                     m.idleMotions = r.Idle.Select(x => b + x.fileName).ToArray();
-                    summary.Add("대기 모션 연결: " + string.Join(", ", r.Idle.Select(x => x.fileName)));
+                    summary.Add("대기 모션 " + (refresh ? "갱신: " : "연결: ") + string.Join(", ", r.Idle.Select(x => x.fileName)));
                 }
                 else summary.Add("대기 모션: 기존 목록 유지(생성 " + r.Idle.Count + "개는 연결하지 않음)");
             }
             if (r.Touch.Count > 0)
             {
-                if (m.touchMotions.Length == 0)
+                if (IsFillableList(m.touchMotions))
                 {
+                    bool refresh = m.touchMotions.Length > 0;
                     m.touchMotions = r.Touch.Select(x => b + x.fileName).ToArray();
-                    summary.Add("터치 모션 연결: " + string.Join(", ", r.Touch.Select(x => x.fileName)));
+                    summary.Add("터치 모션 " + (refresh ? "갱신: " : "연결: ") + string.Join(", ", r.Touch.Select(x => x.fileName)));
                 }
                 else summary.Add("터치 모션: 기존 목록 유지(생성 " + r.Touch.Count + "개는 연결하지 않음)");
             }
