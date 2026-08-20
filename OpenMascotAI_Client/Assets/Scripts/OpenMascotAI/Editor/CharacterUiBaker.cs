@@ -192,6 +192,7 @@ namespace OpenMascotAI.EditorTools
             actions.anchoredPosition = new Vector2(0, 16f); actions.sizeDelta = new Vector2(-24f, 40f);
             var hlg = actions.gameObject.AddComponent<HorizontalLayoutGroup>();
             hlg.spacing = 8f; hlg.childAlignment = TextAnchor.MiddleRight; hlg.childControlWidth = true; hlg.childControlHeight = true; hlg.childForceExpandWidth = false; hlg.childForceExpandHeight = false;
+            NewButton("GenerateButton", actions, "자동 생성");
             NewButton("RescanButton", actions, "다시 스캔");
             NewButton("AutoMapButton", actions, "자동 매핑으로 되돌리기");
             // 런타임 컨트롤러를 미리 붙이고 행 프리팹 참조를 직렬화한다 —
