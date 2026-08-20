@@ -61,9 +61,11 @@ namespace OpenMascotAI.Characters.AutoGen
 
             if (needIdle)
             {
-                AddClip(r.Idle, r.Notes, "oma_idle_breath.motion3.json", 5.0f, true, 1.0f, BreathCurves(map));
-                AddClip(r.Idle, r.Notes, "oma_idle_sway.motion3.json", 6.0f, true, 1.0f, SwayCurves(map));
-                AddClip(r.Idle, r.Notes, "oma_idle_look.motion3.json", 5.5f, true, 1.0f, LookCurves(map));
+                AddClip(r.Idle, r.Notes, "oma_idle_breath.motion3.json", 5.0f, true, 1.0f, BreathCurves(map), map);
+                AddClip(r.Idle, r.Notes, "oma_idle_sway.motion3.json", 6.0f, true, 1.0f, SwayCurves(map), map);
+                if (map.Has(Live2DRole.HeadX) || map.Has(Live2DRole.HeadY) || map.Has(Live2DRole.HeadZ))
+                    AddClip(r.Idle, r.Notes, "oma_idle_look.motion3.json", 5.5f, true, 1.0f, LookCurves(map), map);
+                else r.Notes.Add("oma_idle_look.motion3.json: 머리 역할 없음 → 건너뜀");
             }
             if (needTouch)
             {
@@ -74,10 +76,25 @@ namespace OpenMascotAI.Characters.AutoGen
         }
 
         static void AddClip(List<(string, string)> into, List<string> notes, string fileName,
-            float duration, bool loop, float fade, List<(string id, float[] seg)> curves)
+            float duration, bool loop, float fade, List<(string id, float[] seg)> curves,
+            Live2DRoleMap survivalMap = null)
         {
             if (curves.Count == 0) { notes.Add(fileName + ": 쓸 파라미터 없음 → 건너뜀"); return; }
+            if (survivalMap != null && !HasSurvivalChannel(survivalMap, curves))
+            { notes.Add(fileName + ": 커브가 전부 시선 소유 → 건너뜀(시선이 켜지면 멈춘 것처럼 보인다)"); return; }
             into.Add((fileName, Live2DCurveWriter.MotionJson(duration, loop, fade, curves)));
+        }
+
+        /// <summary>
+        /// 대기 클립은 시선 비소유 커브(생존 채널)를 하나 이상 가져야 한다 — 전부 시선 소유면 기본 상태
+        /// (시선 켜짐)에서 정지해 보인다(스펙 §4). 터치 클립은 단발이라 이 제약을 걸지 않는다.
+        /// </summary>
+        static bool HasSurvivalChannel(Live2DRoleMap map, List<(string id, float[] seg)> curves)
+        {
+            var lookIds = new HashSet<string>(
+                map.ExpressionForbidden.Where(map.Roles.ContainsKey).Select(rr => map.Roles[rr].Id),
+                System.StringComparer.Ordinal);
+            return curves.Any(c => !lookIds.Contains(c.id));
         }
 
         /// <summary>역할이 있으면 키(t, f)를 실제 값 커브로 바꿔 담는다. 없으면 조용히 생략.</summary>

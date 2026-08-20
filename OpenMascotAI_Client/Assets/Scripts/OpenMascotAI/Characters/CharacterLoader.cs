@@ -156,12 +156,31 @@ namespace OpenMascotAI.Characters
              : new[] { "ParamMouthOpenY" };
 
         /// <summary>
+        /// 눈 깜빡임이 소유한 파라미터 ID들 — model3 EyeBlink 그룹이 있으면 그것, 없으면 SDK 기본 쌍
+        /// (Wire의 폴백과 같은 결정). 자동 생성기가 금지 목록에 넣는다(스펙 §4).
+        /// </summary>
+        public static IEnumerable<string> BlinkOwnedParameterIds(Model3Info info)
+            => (info != null && info.EyeBlinkIds != null && info.EyeBlinkIds.Length > 0)
+                ? info.EyeBlinkIds
+                : new[] { "ParamEyeLOpen", "ParamEyeROpen" };
+
+        /// <summary>
         /// 하모닉 모션(호흡)이 소유한 파라미터 ID들 — Wire의 호흡 배선과 같은 결정을 한 곳에서 낸다.
         /// Override 블렌드라 모션 값을 덮어쓰므로 자동 생성기가 금지 목록에 넣는다(스펙 §4).
         /// </summary>
         public static IEnumerable<string> HarmonicOwnedParameterIds(CharacterManifest m)
             => (m != null && m.hasHarmonicParameters) ? (m.harmonicParameters ?? new string[0])
              : new[] { "ParamBreath" };
+
+        /// <summary>
+        /// 런타임이 매 프레임 값을 쓰는 파라미터 전체(깜빡임·립싱크·하모닉) — 자동 생성기가 모션·표정
+        /// 어디에도 쓰면 안 되는 목록이다(스펙 §4). 시선은 "표정에서만" 금지라 여기 없다
+        /// (<see cref="LookOwnedParameterIds"/>가 따로 낸다).
+        /// </summary>
+        public static IEnumerable<string> RuntimeOwnedParameterIds(CharacterManifest m, Model3Info info)
+            => BlinkOwnedParameterIds(info)
+                .Concat(MouthOwnedParameterIds(m, info))
+                .Concat(HarmonicOwnedParameterIds(m));
 
         public static bool TryLoadSync(CharacterEntry entry, LoaderContext ctx, out LoadedCharacter result, out string error)
         {
@@ -347,7 +366,7 @@ namespace OpenMascotAI.Characters
             // 눈깜빡임
             if (root.GetComponent<CubismEyeBlinkController>() == null) root.AddComponent<CubismEyeBlinkController>();
             if (root.GetComponentsInChildren<CubismEyeBlinkParameter>().Length == 0)
-                foreach (var id in new[] { "ParamEyeLOpen", "ParamEyeROpen" })
+                foreach (var id in BlinkOwnedParameterIds(info))
                     if (paramById.TryGetValue(id, out var p)) p.gameObject.AddComponent<CubismEyeBlinkParameter>();
             if (root.GetComponentsInChildren<CubismEyeBlinkParameter>().Length == 0) c.Diagnostics.Add("눈깜빡임 파라미터 없음");
             var blink = root.AddComponent<CubismAutoEyeBlinkInput>();

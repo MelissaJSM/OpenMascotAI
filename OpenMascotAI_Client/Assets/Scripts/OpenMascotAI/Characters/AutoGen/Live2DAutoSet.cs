@@ -133,7 +133,7 @@ namespace OpenMascotAI.Characters.AutoGen
                 || fileName.IndexOf('/') >= 0 || fileName.IndexOf('\\') >= 0 || fileName.Contains(".."))
             { notes.Add((string.IsNullOrEmpty(fileName) ? "(빈 이름)" : fileName) + ": oma_ 전용 파일명이 아니라 기록하지 않음"); return false; }
             try { File.WriteAllText(Path.Combine(dir, fileName), json); return true; }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            catch (Exception e)   // 부분 성공 계약(스펙 §9) — 어떤 실패든 이 파일만 건너뛰고 진단에 남긴다
             { notes.Add(fileName + ": 쓰기 실패(" + e.GetType().Name + ") → 건너뜀"); return false; }
         }
     }

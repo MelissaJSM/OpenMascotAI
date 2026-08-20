@@ -412,12 +412,8 @@ namespace OpenMascotAI.GUI.CharacterUi
                     DisplayName = names.TryGetValue(p.Id, out var n) ? n : "",
                 });
 
-            // 런타임이 매 프레임 덮어쓰는 파라미터는 생성에서 배제한다(스펙 §4):
-            // 눈 깜빡임(그룹 미선언 모델까지 방어) + 립싱크(로더와 같은 결정) + 하모닉 모션(Override, 기본 ParamBreath).
-            var banned = info.EyeBlinkIds
-                .Concat(new[] { "ParamEyeLOpen", "ParamEyeROpen" })
-                .Concat(CharacterLoader.MouthOwnedParameterIds(M, info))
-                .Concat(CharacterLoader.HarmonicOwnedParameterIds(M));
+            // 런타임 소유 파라미터는 생성에서 배제한다(스펙 §4) — 목록의 단일 출처는 CharacterLoader다.
+            var banned = CharacterLoader.RuntimeOwnedParameterIds(M, info);
             var map = Live2DParamResolver.Resolve(descs, banned, CharacterLoader.LookOwnedParameterIds(M));
 
             var result = Live2DMotionCatalog.Build(map, empty, needIdle, needTouch);

@@ -197,5 +197,28 @@ namespace OpenMascotAI.Characters.Tests
             var e = CubismExp3Json.LoadFrom(r.Expressions[0].json);
             Assert.IsFalse(e.Parameters.Any(p => p.Id == "ParamCheek"), "델타 0 파라미터가 남았다");
         }
+
+        [Test]
+        public void IdleClips_AllLookOwned_AreSkippedWithNotes()
+        {
+            // 머리 X·눈동자뿐이고 그마저 전부 시선 소유인 모델: 켜진 시선에 덮여 멈춰 보이므로 만들지 않는다.
+            var ps = new List<Live2DParamDescriptor>
+            { Live2DParamResolverTests.P("ParamAngleX"), Live2DParamResolverTests.P("ParamEyeBallX", -1f, 1f) };
+            var map = Live2DParamResolver.Resolve(ps, new string[0], Live2DParamResolverTests.LookOwned);
+            var r = Live2DMotionCatalog.Build(map, EmotionSlots.All, needIdle: true, needTouch: false);
+            Assert.AreEqual(0, r.Idle.Count);
+            Assert.IsTrue(r.Notes.Any(n => n.Contains("시선 소유")), "건너뛴 이유가 진단에 없다");
+        }
+
+        [Test]
+        public void IdleLook_RequiresAHeadRole()
+        {
+            // 눈동자만 있는 모델(시선 비소유): 둘러보기는 머리 역할이 없어 생성되지 않는다(스펙 §5).
+            var ps = new List<Live2DParamDescriptor> { Live2DParamResolverTests.P("ParamEyeBallX", -1f, 1f) };
+            var map = Live2DParamResolver.Resolve(ps, new string[0], new string[0]);
+            var r = Live2DMotionCatalog.Build(map, EmotionSlots.All, needIdle: true, needTouch: false);
+            Assert.IsFalse(r.Idle.Any(x => x.fileName.Contains("look")));
+            Assert.IsTrue(r.Notes.Any(n => n.Contains("머리 역할 없음")));
+        }
     }
 }

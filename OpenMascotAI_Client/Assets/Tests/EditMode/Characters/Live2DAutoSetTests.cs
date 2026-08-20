@@ -254,5 +254,22 @@ namespace OpenMascotAI.Characters.Tests
             var m = new CharacterManifest { hasHarmonicParameters = true, harmonicParameters = new[] { "MyBreath" } };
             CollectionAssert.AreEqual(new[] { "MyBreath" }, CharacterLoader.HarmonicOwnedParameterIds(m).ToList());
         }
+
+        [Test]
+        public void RuntimeOwnedParameterIds_UnionsBlinkMouthAndHarmonic()
+        {
+            var info = new Model3Info { EyeBlinkIds = new[] { "Blink1" }, LipSyncIds = new[] { "Mouth1" } };
+            var ids = CharacterLoader.RuntimeOwnedParameterIds(new CharacterManifest(), info).ToList();
+            CollectionAssert.AreEquivalent(new[] { "Blink1", "Mouth1", "ParamBreath" }, ids);
+        }
+
+        [Test]
+        public void BlinkOwnedParameterIds_FallsBackToSdkPair()
+        {
+            CollectionAssert.AreEqual(new[] { "ParamEyeLOpen", "ParamEyeROpen" },
+                CharacterLoader.BlinkOwnedParameterIds(new Model3Info()).ToList());
+            CollectionAssert.AreEqual(new[] { "G1" },
+                CharacterLoader.BlinkOwnedParameterIds(new Model3Info { EyeBlinkIds = new[] { "G1" } }).ToList());
+        }
     }
 }
