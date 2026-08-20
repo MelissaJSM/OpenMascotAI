@@ -28,7 +28,7 @@ from Core.process_utils import is_port_free
 MANAGER_HOST = "127.0.0.1"
 MANAGER_PORT_START = 3990   # 메인(3545)/오디오(3546)/LLM(3982)/TTS(4595)와 겹치지 않는 대역
 WINDOW_TITLE = "OpenMascotAI — 관리 패널"
-APP_USER_MODEL_ID = "project.lucia.server.1.0"   # 작업표시줄 아이콘 분리용 고유 ID
+APP_USER_MODEL_ID = "openmascotai.server.1.0"   # 작업표시줄 아이콘 분리용 고유 ID
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 # 창 아이콘 — Ui/web/img/sample.png에서 만들어 둔 멀티사이즈(16~256) 아이콘
