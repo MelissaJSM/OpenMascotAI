@@ -33,11 +33,15 @@ namespace OpenMascotAI.GUI.CharacterUi
         List<string> _files = new List<string>();
         bool _suppress, _wired, _previewing; int _pickingGroup = -1; Coroutine _previewCo;
 
-        /// <summary>자동 매핑 직후 1회만 진단 맨 앞에 붙는 안내 — 다음 Populate에서 사라진다.</summary>
-        const string AutoMapDoneLabel = "자동 매핑으로 되돌렸습니다.";
+        // 사용자에게 보이는 이름(2026-08-20, "자동 생성"/"자동 매핑으로 되돌리기"가 헷갈린다는 피드백): 베이커의 버튼 라벨과 같은 말을 쓴다.
+        const string GenerateTitle = "표정·모션 만들기";       // 이 모델의 파라미터로 파일을 새로 만들어 빈 칸에 연결
+        const string AutoMapTitle = "폴더 파일로 자동 배정";   // 폴더에 있는 파일을 이름 기준으로 다시 배정(현재 연결 초기화)
 
-        /// <summary>자동 생성 직후 1회만 진단 맨 앞에 붙는 요약 — 다음 Populate에서 사라진다.</summary>
-        const string AutoGenDoneLabel = "자동 생성 완료.";
+        /// <summary>폴더 파일 자동 배정 직후 1회만 진단 맨 앞에 붙는 안내 — 다음 Populate에서 사라진다.</summary>
+        const string AutoMapDoneLabel = "폴더 파일로 다시 배정했습니다.";
+
+        /// <summary>표정·모션 만들기 직후 1회만 진단 맨 앞에 붙는 요약 — 다음 Populate에서 사라진다.</summary>
+        const string AutoGenDoneLabel = "표정·모션 만들기 완료.";
 
         public void Bind(CharacterHost host, EmotialController emotial, CharacterDragController drag)
             => Bind(host, emotial, drag, motionRowPrefab, groupRowPrefab);
@@ -353,14 +357,14 @@ namespace OpenMascotAI.GUI.CharacterUi
             if (M.Kind == CharacterKind.Vrm)
             {
                 var vinfo = OpenMascotAI.Characters.Vrm.VrmInfo.FromFile(Path.Combine(C.Entry.Dir, M.vrm));
-                if (vinfo == null) { CharacterAlert.Show("자동 매핑", ".vrm을 읽을 수 없습니다: " + M.vrm); return; }
+                if (vinfo == null) { CharacterAlert.Show(AutoMapTitle, ".vrm을 읽을 수 없습니다: " + M.vrm); return; }
                 fresh = CharacterAutoMapper.BuildVrm(vinfo, M.vrm, CharacterLibrary.RelativeFiles(C.Entry.Dir), M.displayName);
             }
             else
             {
                 var info = Model3Reader.FromFile(Path.Combine(C.Entry.Dir, M.model3));
                 // model3를 못 읽으면 Build가 빈 Model3Info로 진행해 매핑을 통째로 날린다 — 여기서 멈춘다.
-                if (info == null) { CharacterAlert.Show("자동 매핑", "model3.json을 읽을 수 없습니다: " + M.model3); return; }
+                if (info == null) { CharacterAlert.Show(AutoMapTitle, "model3.json을 읽을 수 없습니다: " + M.model3); return; }
                 fresh = CharacterAutoMapper.Build(info, M.model3, CharacterLibrary.RelativeFiles(C.Entry.Dir), M.displayName);
             }
             fresh.TextureQuality = M.TextureQuality;   // 품질은 매핑이 아니므로 보존
@@ -389,7 +393,7 @@ namespace OpenMascotAI.GUI.CharacterUi
         void OnGenerate()
         {
             if (C == null || M == null || M.Kind == CharacterKind.Vrm) return;
-            if (C.Model == null) { CharacterAlert.Show("자동 생성", "모델이 로드되지 않았습니다."); return; }
+            if (C.Model == null) { CharacterAlert.Show(GenerateTitle, "모델이 로드되지 않았습니다."); return; }
 
             // 경로는 한 번만 정규화해 읽기·쓰기가 같은 값을 쓴다. 매니페스트는 사용자가 손댈 수 있는 텍스트라
             // 쓰기 대상이 캐릭터 폴더 안인지 반드시 확인한다(읽기와 달리 폴더 밖 쓰기는 되돌릴 수 없다).
@@ -402,19 +406,19 @@ namespace OpenMascotAI.GUI.CharacterUi
                 model3DirAbs = Path.GetDirectoryName(model3Abs);
             }
             catch (System.Exception)   // 잘못된 문자·너무 긴 경로 등 — 매니페스트는 사용자가 손댈 수 있는 텍스트다
-            { CharacterAlert.Show("자동 생성", "model3 경로를 해석할 수 없습니다: " + M.model3); return; }
+            { CharacterAlert.Show(GenerateTitle, "model3 경로를 해석할 수 없습니다: " + M.model3); return; }
             if (string.IsNullOrEmpty(model3DirAbs) || !CharacterPaths.IsInside(C.Entry.Dir, model3DirAbs))
-            { CharacterAlert.Show("자동 생성", "model3 경로가 캐릭터 폴더 밖입니다: " + M.model3); return; }
+            { CharacterAlert.Show(GenerateTitle, "model3 경로가 캐릭터 폴더 밖입니다: " + M.model3); return; }
 
             var info = Model3Reader.FromFile(model3Abs);
-            if (info == null) { CharacterAlert.Show("자동 생성", "model3.json을 읽을 수 없습니다: " + M.model3); return; }
+            if (info == null) { CharacterAlert.Show(GenerateTitle, "model3.json을 읽을 수 없습니다: " + M.model3); return; }
 
             // "채울 수 있는" 곳 = 빈 슬롯/목록 + 이미 자동 생성물(oma_*)만 가리키는 슬롯/목록(자기 생성물 갱신, 스펙 §8).
             // 원작자 파일이 하나라도 연결돼 있으면 그 슬롯/목록은 건드리지 않는다.
             var empty = EmotionSlots.All.Where(s => Live2DAutoSet.IsFillableSlot(M.ExpressionFor(s))).ToList();
             bool needIdle = Live2DAutoSet.IsFillableList(M.idleMotions), needTouch = Live2DAutoSet.IsFillableList(M.touchMotions);
             if (empty.Count == 0 && !needIdle && !needTouch)
-            { CharacterAlert.Show("자동 생성", "빈 슬롯이 없습니다 — 모든 슬롯이 원작자 파일로 채워져 있어 생성할 것이 없습니다."); return; }
+            { CharacterAlert.Show(GenerateTitle, "만들 것이 없습니다 — 표정·대기·터치 슬롯이 모두 원작자 파일로 채워져 있습니다.\n(만든 파일을 다시 만들려면 그 슬롯에는 oma_ 파일만 남겨 두세요)"); return; }
 
             // cdi3 표시 이름은 보조 힌트 — 없거나 못 읽어도 표준 ID 단계는 그대로 간다(스펙 §9)
             var names = new Dictionary<string, string>();
@@ -444,13 +448,13 @@ namespace OpenMascotAI.GUI.CharacterUi
             {
                 bool wholeSet = empty.Count == EmotionSlots.All.Length && needIdle && needTouch;
                 var reason = nothingBuilt
-                    ? (wholeSet ? "표준/cdi3 어느 쪽으로도 쓸 파라미터를 찾지 못했습니다."
+                    ? (wholeSet ? "이 모델에서 표준 ID/cdi3 이름 어느 쪽으로도 쓸 파라미터를 찾지 못했습니다."
                                 : "남은 슬롯에 쓸 파라미터가 없습니다.")
-                    : "생성물을 폴더에 기록하지 못했습니다(권한·잠금 확인).";
+                    : "만든 파일을 폴더에 저장하지 못했습니다(권한·잠금 확인).";
                 Populate();   // 실패 요약도 성공 경로처럼 카드를 다시 세운 뒤 얹는다(반복 클릭 시 누적 방지)
                 if (_diag != null)
                 { _diag.text = reason + "\n" + string.Join("\n", preNotes.Concat(result.Notes)) + "\n" + _diag.text; RebuildLayout(); }
-                CharacterAlert.Show("자동 생성", reason + "\n자세한 내용은 진단 카드를 보세요.");
+                CharacterAlert.Show(GenerateTitle,reason + "\n자세한 내용은 진단 카드를 보세요.");
                 return;
             }
 

@@ -203,17 +203,29 @@ namespace OpenMascotAI.EditorTools
             var diagCard = MakeHeightDriven(CloneCard(sizeCard, bodyContent, "DiagCard", "진단")); AddDiagnosticsText(diagCard, "DiagnosticsText");
             // 인라인 확인 행(초기 숨김) — 자동 매핑 되돌리기 확인용. 본문 **맨 아래**에 둬야
             // 하단 "자동 매핑으로 되돌리기" 버튼 바로 옆에 뜬다(컨트롤러가 켤 때 바닥으로 스크롤).
-            var mapConfirm = AddConfirmRow(MakeHeightDriven(CloneCard(sizeCard, bodyContent, "ConfirmCard", "확인")), "MapConfirm", "매핑을 자동 매핑 결과로 되돌릴까요? 현재 지정이 사라집니다.", "되돌리기", "취소");
+            var mapConfirm = AddConfirmRow(MakeHeightDriven(CloneCard(sizeCard, bodyContent, "ConfirmCard", "확인")), "MapConfirm", "폴더의 표정·모션 파일을 이름 기준으로 다시 배정할까요? 지금 지정한 연결은 모두 초기화됩니다.", "다시 배정", "취소");
             mapConfirm.parent.gameObject.SetActive(false);
-            // 하단 액션 행(스크롤 밖)
+            // 하단 액션 행(스크롤 밖). 라벨은 "무엇을 하는지"가 드러나게(2026-08-20 피드백: "자동 생성"과 "자동 매핑으로 되돌리기"가 헷갈림):
+            //  · 표정·모션 만들기 = 이 모델의 파라미터로 파일을 새로 만들어 빈 칸에 연결(원작자 파일 불가침)
+            //  · 폴더 파일로 자동 배정 = 폴더에 이미 있는 파일을 이름 기준으로 다시 배정(현재 연결 초기화)
+            // 버튼 바로 위 두 줄 안내(ActionsHint)가 같은 설명을 상시 보여준다.
             var actions = NewUi("Actions", win.transform);
             actions.anchorMin = new Vector2(0, 0); actions.anchorMax = new Vector2(1, 0); actions.pivot = new Vector2(0.5f, 0);
             actions.anchoredPosition = new Vector2(0, 16f); actions.sizeDelta = new Vector2(-24f, 40f);
             var hlg = actions.gameObject.AddComponent<HorizontalLayoutGroup>();
             hlg.spacing = 8f; hlg.childAlignment = TextAnchor.MiddleRight; hlg.childControlWidth = true; hlg.childControlHeight = true; hlg.childForceExpandWidth = false; hlg.childForceExpandHeight = false;
-            NewButton("GenerateButton", actions, "자동 생성");
-            NewButton("RescanButton", actions, "다시 스캔");
-            NewButton("AutoMapButton", actions, "자동 매핑으로 되돌리기");
+            NewButton("GenerateButton", actions, "표정·모션 만들기");
+            NewButton("RescanButton", actions, "목록 새로고침");
+            NewButton("AutoMapButton", actions, "폴더 파일로 자동 배정");
+            var hint = NewText("ActionsHint", win.transform,
+                "표정·모션 만들기: 이 모델의 파라미터로 표정·모션을 새로 만들어 빈 칸에 연결합니다(원작자 파일은 건드리지 않음).\n" +
+                "폴더 파일로 자동 배정: 폴더에 있는 표정·모션 파일을 이름 기준으로 다시 배정합니다(현재 연결 초기화).",
+                12f, UiTheme.TextSecondary);
+            hint.textWrappingMode = TextWrappingModes.Normal; hint.overflowMode = TextOverflowModes.Overflow; hint.alignment = TextAlignmentOptions.BottomLeft; hint.raycastTarget = false;
+            var hintRt = (RectTransform)hint.transform;
+            hintRt.anchorMin = new Vector2(0, 0); hintRt.anchorMax = new Vector2(1, 0); hintRt.pivot = new Vector2(0.5f, 0);
+            hintRt.anchoredPosition = new Vector2(0, 60f); hintRt.sizeDelta = new Vector2(-24f, 34f);
+            bodyRt.offsetMin = new Vector2(12f, 100f);   // 본문 바닥을 안내 두 줄만큼 올린다(안내 60~94, 버튼 16~56)
             // 런타임 컨트롤러를 미리 붙이고 행 프리팹 참조를 직렬화한다 —
             // 프리팹이 Resources 밖(Assets/Prefabs/UiObject)이라 런타임 Resources.Load가 불가.
             var mapCtrl = win.GetComponent<OpenMascotAI.GUI.CharacterUi.CharacterMappingController>()
@@ -770,7 +782,7 @@ namespace OpenMascotAI.EditorTools
             if (picChk == null || !picChk.preserveAspect) throw new Exception("SelfCheck: 썸네일 Picture가 정비율(preserveAspect)이 아님");
             foreach (var n in new[] { "Alert/Head/Text (TMP)", "Alert/Main/Text (TMP)", "Alert/Bottom/ok", "Alert/DialogClose" })
                 if (alert.transform.Find(n) == null) throw new Exception("SelfCheck: CharacterAlert/" + n + " 없음");
-            foreach (var n in new[] { "ChromeTitleBar/Close", "ResizeGrip", "Body/Viewport/Content/ExpressionCard/Expr_Happy", "Body/Viewport/Content/ExpressionCard/Expr_Loading", "Body/Viewport/Content/IdleCard/IdleList", "Body/Viewport/Content/TouchCard/TouchList", "Body/Viewport/Content/GroupCard/GroupList", "Body/Viewport/Content/GroupCard/GroupActions/AddGroup", "Body/Viewport/Content/DiagCard/DiagnosticsText", "Body/Viewport/Content/ConfirmCard/MapConfirm/ConfirmOk", "Actions/GenerateButton", "Actions/RescanButton", "Actions/AutoMapButton" })
+            foreach (var n in new[] { "ChromeTitleBar/Close", "ResizeGrip", "Body/Viewport/Content/ExpressionCard/Expr_Happy", "Body/Viewport/Content/ExpressionCard/Expr_Loading", "Body/Viewport/Content/IdleCard/IdleList", "Body/Viewport/Content/TouchCard/TouchList", "Body/Viewport/Content/GroupCard/GroupList", "Body/Viewport/Content/GroupCard/GroupActions/AddGroup", "Body/Viewport/Content/DiagCard/DiagnosticsText", "Body/Viewport/Content/ConfirmCard/MapConfirm/ConfirmOk", "Actions/GenerateButton", "Actions/RescanButton", "Actions/AutoMapButton", "ActionsHint" })
                 if (win.transform.Find(n) == null) throw new Exception("SelfCheck: CharacterMappingPanel/" + n + " 없음");
             if (win.GetComponent<WindowChrome>().CloseButton == null) throw new Exception("SelfCheck: WindowChrome.CloseButton 미배선");
             // 행 프리팹은 저장본을 되읽어 검사한다 — 런타임 컨트롤러가 Find로 잡는 경로가 유일한 계약이다.
