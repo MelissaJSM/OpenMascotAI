@@ -115,6 +115,10 @@ namespace OpenMascotAI.EditorTools
             var alertSrc = dimmers.Find("AlartDimmerReset") ?? throw new Exception("AlartDimmerReset 없음");
             var alert = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(AlertPrefabPath), dimmers);
             alert.name = "CharacterAlert";
+            // 다크 팝업의 현재 디자인(어두운 패널·반투명 배경·헤더 띠·늘어난 행)은 프리팹이 아니라 씬 인스턴스
+            // AlartDimmerReset의 오버라이드에만 있다 → 프리팹에서 갓 복제한 알림은 구 디자인으로 나온다
+            // (2026-08-20 실측: "자동 생성을 다시 눌렀을 때 팝업이 옛 디자인"). 같은 경로의 외관을 통째로 복사한다.
+            CopyPopupSkin(alertSrc, alert.transform);
             CopyRect((RectTransform)alertSrc, (RectTransform)alert.transform);
             SetText(alert.transform, "Alert/Head/Text (TMP)", "캐릭터");
             SetText(alert.transform, "Alert/Main/Text (TMP)", "");
@@ -123,7 +127,12 @@ namespace OpenMascotAI.EditorTools
             var cancel = alert.transform.Find("Alert/Bottom/cancel");
             if (cancel != null) { ClearPersistentCalls(cancel.GetComponent<Button>()); cancel.gameObject.SetActive(false); }
             var ok = alert.transform.Find("Alert/Bottom/ok") as RectTransform;
-            if (ok != null) { ok.anchorMin = ok.anchorMax = new Vector2(0.5f, 0.5f); ok.pivot = new Vector2(0.5f, 0.5f); ok.anchoredPosition = Vector2.zero; ClearPersistentCalls(ok.GetComponent<Button>()); }
+            if (ok != null)
+            {
+                ok.anchorMin = ok.anchorMax = new Vector2(0.5f, 0.5f); ok.pivot = new Vector2(0.5f, 0.5f); ok.anchoredPosition = Vector2.zero;
+                RecordIfInstance(ok);   // 프리팹 인스턴스 부분 — Record 없이는 씬에 저장되지 않는다(베이크 함정 #2)
+                ClearPersistentCalls(ok.GetComponent<Button>());
+            }
             var srcClose = dimmers.Find("AlartDimmerReset/Alert/DialogClose") ?? throw new Exception("AlartDimmerReset/Alert/DialogClose 없음");
             var close = Object.Instantiate(srcClose.gameObject, alert.transform.Find("Alert"));
             UnpackIfInstanceRoot(close);
@@ -292,6 +301,55 @@ namespace OpenMascotAI.EditorTools
             if (!PrefabUtility.IsPartOfPrefabInstance(go)) return;
             if (PrefabUtility.GetOutermostPrefabInstanceRoot(go) != go) return;
             PrefabUtility.UnpackPrefabInstance(go, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+        }
+
+        static void RecordIfInstance(Component c)
+        {
+            if (c != null && PrefabUtility.IsPartOfPrefabInstance(c)) PrefabUtility.RecordPrefabInstancePropertyModifications(c);
+        }
+
+        /// <summary>
+        /// src 팝업(씬의 다크 팝업 인스턴스) 서브트리의 외관 — Image(스프라이트·색·타입), TMP(색·크기·폰트·정렬), RectTransform(앵커·피벗·위치·크기) —
+        /// 을 같은 상대 경로의 dst에 복사하고 프리팹 인스턴스 수정으로 기록한다. 텍스트 내용·활성 상태·리스너는 복사하지 않는다.
+        /// src에만 있는 추가 오브젝트(DialogClose)는 건너뛴다 — 호출부가 따로 복제한다. 루트 rect는 CopyRect가 맡는다.
+        /// </summary>
+        static void CopyPopupSkin(Transform src, Transform dst)
+        {
+            foreach (var s in src.GetComponentsInChildren<Transform>(true))
+            {
+                var rel = RelPath(src, s);
+                if (rel.EndsWith("DialogClose")) continue;
+                var d = s == src ? dst : dst.Find(rel);
+                if (d == null) continue;
+                var si = s.GetComponent<Image>(); var di = d.GetComponent<Image>();
+                if (si != null && di != null)
+                {
+                    di.sprite = si.sprite; di.color = si.color; di.type = si.type; di.fillCenter = si.fillCenter;
+                    di.pixelsPerUnitMultiplier = si.pixelsPerUnitMultiplier; di.raycastTarget = si.raycastTarget;
+                    RecordIfInstance(di);
+                }
+                var st = s.GetComponent<TMP_Text>(); var dt = d.GetComponent<TMP_Text>();
+                if (st != null && dt != null)
+                {
+                    dt.color = st.color; dt.font = st.font; dt.fontSize = st.fontSize; dt.fontStyle = st.fontStyle;
+                    dt.enableAutoSizing = st.enableAutoSizing; dt.fontSizeMin = st.fontSizeMin; dt.fontSizeMax = st.fontSizeMax;
+                    dt.alignment = st.alignment; dt.textWrappingMode = st.textWrappingMode; dt.overflowMode = st.overflowMode;
+                    RecordIfInstance(dt);
+                }
+                if (s != src && s is RectTransform sr && d is RectTransform dr)
+                {
+                    dr.anchorMin = sr.anchorMin; dr.anchorMax = sr.anchorMax; dr.pivot = sr.pivot;
+                    dr.anchoredPosition = sr.anchoredPosition; dr.sizeDelta = sr.sizeDelta;
+                    RecordIfInstance(dr);
+                }
+            }
+        }
+
+        static string RelPath(Transform root, Transform t)
+        {
+            var parts = new List<string>();
+            for (var c = t; c != null && c != root; c = c.parent) parts.Add(c.name);
+            parts.Reverse(); return string.Join("/", parts);
         }
 
         static void CopyRect(RectTransform src, RectTransform dst)
@@ -747,6 +805,18 @@ namespace OpenMascotAI.EditorTools
             if (skinChk.sprite == null) throw new Exception("SelfCheck: Body/Viewport 스프라이트 미설정 → 설정 탭 인스턴스 오버라이드가 복제되지 않음");
             var cancelChk = alert.transform.Find("Alert/Bottom/cancel");
             if (cancelChk != null && cancelChk.gameObject.activeSelf) throw new Exception("SelfCheck: CharacterAlert/Alert/Bottom/cancel 이 활성 상태");
+            // 알림 팝업은 씬의 다크 팝업(AlartDimmerReset)과 같은 외관이어야 한다 — 프리팹 원본(구 디자인)이 되살아나면 여기서 걸린다.
+            var darkSrc = alert.transform.parent.Find("AlartDimmerReset") ?? throw new Exception("SelfCheck: AlartDimmerReset 없음");
+            foreach (var rel in new[] { "", "Alert", "Alert/Head", "Alert/Main" })
+            {
+                var a = (rel.Length == 0 ? darkSrc : darkSrc.Find(rel))?.GetComponent<Image>();
+                var b = (rel.Length == 0 ? alert.transform : alert.transform.Find(rel))?.GetComponent<Image>();
+                if (a == null || b == null) continue;
+                bool colorDiffers = Mathf.Abs(a.color.r - b.color.r) > 0.01f || Mathf.Abs(a.color.g - b.color.g) > 0.01f
+                                 || Mathf.Abs(a.color.b - b.color.b) > 0.01f || Mathf.Abs(a.color.a - b.color.a) > 0.01f;
+                if (a.sprite != b.sprite || colorDiffers || a.type != b.type)
+                    throw new Exception("SelfCheck: CharacterAlert/" + rel + " 외관이 AlartDimmerReset과 다름(구 디자인 잔존): " + b.color + " vs " + a.color);
+            }
             var ctrl = win.GetComponent<OpenMascotAI.GUI.CharacterUi.CharacterMappingController>() ?? throw new Exception("SelfCheck: CharacterMappingController 미부착");
             var ctrlSo = new SerializedObject(ctrl);
             foreach (var f in new[] { "motionRowPrefab", "groupRowPrefab" })
