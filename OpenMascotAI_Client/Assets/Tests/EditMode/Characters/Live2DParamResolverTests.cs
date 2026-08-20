@@ -78,5 +78,62 @@ namespace OpenMascotAI.Characters.Tests
             var map = Live2DParamResolver.Resolve(ps, new string[0], new string[0]);
             Assert.AreEqual(0, map.Roles.Count);
         }
+
+        [Test]
+        public void Resolve_BodyMarkedNames_NeverClaimHead()
+        {
+            // 몸/눈 마커가 있는 이름은 머리 행의 광역 키워드(각도x)에 도용되지 않는다.
+            var ps = new List<Live2DParamDescriptor>
+            {
+                P("ParamA", -10f, 10f, name: "体の角度X"),
+                P("ParamB", -1f, 1f, name: "눈동자 각도 X"),
+            };
+            var map = Live2DParamResolver.Resolve(ps, new string[0], new string[0]);
+            Assert.AreEqual("ParamA", map.Roles[Live2DRole.BodyX].Id);
+            Assert.IsFalse(map.Has(Live2DRole.HeadX), "머리 행이 몸/눈 파라미터를 훔쳤다");
+        }
+
+        [Test]
+        public void Resolve_LeftoverBodyParam_DoesNotFallThroughToHead()
+        {
+            // 표준 BodyX가 이미 찼을 때 비표준 몸 파라미터가 HeadX로 흘러가면 안 된다 — 버려져야 한다.
+            var ps = new List<Live2DParamDescriptor> { P("ParamBodyAngleX", -10f, 10f), P("MyBodyAngleX", -10f, 10f) };
+            var map = Live2DParamResolver.Resolve(ps, new string[0], new string[0]);
+            Assert.AreEqual("ParamBodyAngleX", map.Roles[Live2DRole.BodyX].Id);
+            Assert.IsFalse(map.Has(Live2DRole.HeadX));
+        }
+
+        [Test]
+        public void Norm_FoldsIdeographicSpaceAndFullWidth()
+        {
+            var ps = new List<Live2DParamDescriptor> { P("ParamC", -10f, 10f, name: "体の回転　Ｘ") };
+            var map = Live2DParamResolver.Resolve(ps, new string[0], new string[0]);
+            Assert.AreEqual("ParamC", map.Roles[Live2DRole.BodyX].Id);
+        }
+
+        [Test]
+        public void NameHints_CoverEveryRole()
+        {
+            // 나중에 역할이 추가될 때 힌트 행 없이 조용히 출시되지 않게 고정한다(리플렉션으로 표를 읽는다).
+            var field = typeof(Live2DParamResolver).GetField("NameHints",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            var table = ((Live2DRole role, string[] kws)[])field.GetValue(null);
+            CollectionAssert.AreEquivalent(System.Enum.GetValues(typeof(Live2DRole)), table.Select(h => h.role).Distinct().ToList());
+        }
+
+        [Test]
+        public void Resolve_BannedId_AppearsInNoRole_OthersStillResolve()
+        {
+            var map = Live2DParamResolver.Resolve(StandardSet(), new[] { "ParamCheek", "ParamBreath" }, new string[0]);
+            Assert.IsFalse(map.Roles.Values.Any(p => p.Id == "ParamCheek" || p.Id == "ParamBreath"));
+            Assert.AreEqual(17, map.Roles.Count, "금지가 다른 역할까지 지웠다");
+        }
+
+        [Test]
+        public void Resolve_AllNullInputs_ReturnsEmptyWithoutThrow()
+        {
+            var map = Live2DParamResolver.Resolve(null, null, null);
+            Assert.AreEqual(0, map.Roles.Count);
+        }
     }
 }

@@ -37,6 +37,8 @@ namespace OpenMascotAI.Characters.AutoGen
     /// <summary>
     /// 파라미터 → 역할 해석(스펙 §6). 순수·결정적. 순서: 표준 ID 정확 일치 → cdi3 이름/ID 부분 일치 → 실패.
     /// 한 파라미터는 한 역할에만 배정된다(선점). bannedIds(눈깜빡임·립싱크)는 어디에도 쓰지 않는다.
+    /// 편차(의도): 2단계는 cdi3 표시 이름뿐 아니라 원시 ID도 함께 검색한다(스펙 §6은 cdi3 이름만 언급) —
+    /// MyBodyAngleX 같은 비표준 ID도 신호가 있기 때문이다.
     /// </summary>
     public static class Live2DParamResolver
     {
@@ -53,12 +55,17 @@ namespace OpenMascotAI.Characters.AutoGen
             (Live2DRole.MouthForm, "ParamMouthForm"), (Live2DRole.Cheek, "ParamCheek"), (Live2DRole.Breath, "ParamBreath"),
         };
 
+        /// <summary>이 마커가 이름/ID에 있으면 머리 행의 광역 키워드(각도x 등) 후보에서 제외한다 — 몸·눈 파라미터 도용 방지.</summary>
+        static readonly string[] HeadGuardMarkers = { "body", "몸", "体", "身体", "eye", "눈", "目", "瞳" };
+
+        static bool IsHeadRole(Live2DRole r) => r == Live2DRole.HeadX || r == Live2DRole.HeadY || r == Live2DRole.HeadZ;
+
         // cdi3 표시 이름/ID 부분 일치 힌트(정규화 후 Contains). 표 순서 = 선점 순서 — Body*가 Head*보다 먼저다.
         static readonly (Live2DRole role, string[] kws)[] NameHints =
         {
-            (Live2DRole.BodyX, new[] { "bodyanglex", "bodyx", "몸좌우", "몸통좌우", "体の回転x", "体x" }),
-            (Live2DRole.BodyY, new[] { "bodyangley", "bodyy", "몸상하", "몸통상하", "体の回転y", "体y" }),
-            (Live2DRole.BodyZ, new[] { "bodyanglez", "bodyz", "몸기울", "몸통기울", "体の回転z", "体z" }),
+            (Live2DRole.BodyX, new[] { "bodyanglex", "bodyx", "몸좌우", "몸통좌우", "体の回転x", "体x", "몸각도x", "体の角度x" }),
+            (Live2DRole.BodyY, new[] { "bodyangley", "bodyy", "몸상하", "몸통상하", "体の回転y", "体y", "몸각도y", "体の角度y" }),
+            (Live2DRole.BodyZ, new[] { "bodyanglez", "bodyz", "몸기울", "몸통기울", "体の回転z", "体z", "몸각도z", "体の角度z" }),
             (Live2DRole.HeadX, new[] { "anglex", "머리좌우", "얼굴좌우", "顔の回転x", "角度x" }),
             (Live2DRole.HeadY, new[] { "angley", "머리상하", "얼굴상하", "顔の回転y", "角度y" }),
             (Live2DRole.HeadZ, new[] { "anglez", "머리기울", "갸웃", "顔の回転z", "角度z" }),
@@ -97,16 +104,19 @@ namespace OpenMascotAI.Characters.AutoGen
                 }
             }
 
-            // 2) cdi3 이름/ID 부분 일치 — 표준으로 못 찾은 역할만
-            foreach (var (role, kws) in NameHints)
+            // 2) cdi3 이름/ID 부분 일치 — 파라미터마다 표에서 "첫" 일치 행을 찾는다. 그 행의 역할이 이미
+            //    찼으면 다음 행으로 흘려보내지 않고 버린다(엉뚱한 역할로 넘어가느니 미해석이 안전하다).
+            //    머리 행의 광역 키워드(각도x 등)가 몸/눈 파라미터를 훔치지 않도록 마커 가드를 둔다.
+            foreach (var p in ps)
             {
+                if (used.Contains(p.Id) || banned.Contains(Norm(p.Id))) continue;
+                var hay = Norm(p.DisplayName) + "|" + Norm(p.Id);
+                int best = Array.FindIndex(NameHints, h => h.kws.Any(k => hay.Contains(k))
+                    && !(IsHeadRole(h.role) && HeadGuardMarkers.Any(mk => hay.Contains(mk))));
+                if (best < 0) continue;
+                var role = NameHints[best].role;
                 if (map.Roles.ContainsKey(role)) continue;
-                foreach (var p in ps)
-                {
-                    if (used.Contains(p.Id) || banned.Contains(Norm(p.Id))) continue;
-                    var hay = Norm(p.DisplayName) + "|" + Norm(p.Id);
-                    if (kws.Any(k => hay.Contains(k))) { map.Roles[role] = p; used.Add(p.Id); break; }
-                }
+                map.Roles[role] = p; used.Add(p.Id);
             }
 
             // 3) 시선 소유 역할 표시(표정 금지 — 스펙 §4)
@@ -116,14 +126,16 @@ namespace OpenMascotAI.Characters.AutoGen
             return map;
         }
 
-        /// <summary>소문자 + 공백/밑줄/하이픈 제거 — CJK는 그대로 남는다.</summary>
+        /// <summary>소문자 + 모든 공백(U+3000 포함)/밑줄/하이픈 제거, 전각 영숫자(ＦＦ０１~ＦＦ５Ｅ)는 반각으로 접는다. CJK는 그대로.</summary>
         internal static string Norm(string s)
         {
             if (string.IsNullOrEmpty(s)) return "";
             var sb = new System.Text.StringBuilder(s.Length);
-            foreach (var ch in s)
+            foreach (var raw in s)
             {
-                if (ch == ' ' || ch == '_' || ch == '-' || ch == '\t') continue;
+                var ch = raw;
+                if (char.IsWhiteSpace(ch) || ch == '_' || ch == '-') continue;
+                if (ch >= '！' && ch <= '～') ch = (char)(ch - 0xFEE0);
                 sb.Append(char.ToLowerInvariant(ch));
             }
             return sb.ToString();
