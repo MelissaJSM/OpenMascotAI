@@ -33,6 +33,7 @@ OpenMascotAI_Client/Assets/Fonts/
 OpenMascotAI_Client/Assets/Fonts.meta
 OpenMascotAI_Client/Assets/StreamingAssets/Keyword/
 OpenMascotAI_Client/Assets/StreamingAssets/Keyword.meta
+OpenMascotAI_Client/Assets/StreamingAssets.meta
 OpenMascotAI_Client/Packages/com.github.asus4.onnxruntime/
 OpenMascotAI_Client/Packages/com.github.asus4.onnxruntime-extensions/
 OpenMascotAI_Client/Packages/com.github.asus4.onnxruntime.unity/
@@ -42,7 +43,7 @@ OpenMascotAI_Client/Packages/com.github.asus4.onnxruntime.unity/
 /OpenMascotAI_Client/Characters/
 # 주의: 앵커(/) 필수 — 비앵커 `Characters/`는 소스 `Assets/Scripts/OpenMascotAI/Characters/`까지 무시한다
 
-# ── NativePlugins 중간 산출물(소스 .cpp·build.cmd·.dll은 추적) ──
+# ── NativePlugins 중간 산출물(.cpp·build.cmd만 추적; dll은 클라 중첩 .gitignore 관례대로 Assets/Plugins 배포본만 추적) ──
 OpenMascotAI_Client/NativePlugins/**/*.obj
 OpenMascotAI_Client/NativePlugins/**/*.exp
 OpenMascotAI_Client/NativePlugins/**/*.lib
