@@ -106,6 +106,11 @@ namespace OpenMascotAI.EditorTools
                 AddEmotionImageRow(emoCard, "Slot_" + slot, OpenMascotAI.Characters.EmotionImageSlots.Label(slot));
             AddStatusRow(emoCard, "EmotionImageStatus");
 
+            // ①-3 설정 탭 본문을 높이 제어형으로(2026-08-20): 탭 Content VLG childControlHeight=true, 카드의 CSF 제거.
+            // 2D↔3D 전환(3D 전용 행 접힘)·대기 모션 토글(행 표시 전환)처럼 카드 내용이 바뀔 때 카드 높이가 옛 값으로 남아
+            // 잘리거나 강제 여백이 생기던 문제의 근본 원인이 "그룹 밑 CSF" 중첩이었다(매핑 창과 동일 — MakeHeightDriven 요약 참고).
+            MakeSettingsContentsHeightDriven(settingPanel);
+
             // ② 알림 팝업
             var alertSrc = dimmers.Find("AlartDimmerReset") ?? throw new Exception("AlartDimmerReset 없음");
             var alert = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(AlertPrefabPath), dimmers);
@@ -334,6 +339,34 @@ namespace OpenMascotAI.EditorTools
             vlg.childControlHeight = true; vlg.childForceExpandHeight = false;
             var csf = t.GetComponent<ContentSizeFitter>(); if (csf != null) Object.DestroyImmediate(csf);
             return t;
+        }
+
+        /// <summary>
+        /// 설정 패널의 모든 탭(ContentArea/*/Viewport/Content) 본문을 높이 제어형으로: Content VLG childControlHeight=true(루트 CSF 유지),
+        /// 직계 카드의 CSF 제거. 카드 VLG는 childControlHeight=false 그대로 둔다 — 설정 행 대부분이 LayoutElement 없는 고정 rect라
+        /// 카드 VLG가 자식을 제어하면 0으로 접힌다; 대신 카드 VLG의 ILayoutElement 선호 높이(= 활성 자식 rect 합)로 Content가 카드를 키운다.
+        /// 결과는 정적일 땐 CSF와 동일하고, 행이 켜지고 꺼질 땐 한 패스에 정확하다. 프리팹 인스턴스 부분(SettingContent의 Content)은
+        /// 프리팹 에셋 자체를 childControlHeight=true로 고쳐 두었고 여기서는 Record로 오버라이드를 남긴다(베이크 함정 #2).
+        /// </summary>
+        static void MakeSettingsContentsHeightDriven(Transform settingPanel)
+        {
+            var area = settingPanel.Find("ContentArea") ?? throw new Exception("ContentArea 없음");
+            foreach (var tab in Children(area))
+            {
+                var content = tab.Find("Viewport/Content");
+                var vlg = content?.GetComponent<VerticalLayoutGroup>();
+                if (vlg == null) continue;
+                if (!vlg.childControlHeight)
+                {
+                    vlg.childControlHeight = true;
+                    if (PrefabUtility.IsPartOfPrefabInstance(vlg)) PrefabUtility.RecordPrefabInstancePropertyModifications(vlg);
+                }
+                foreach (var card in Children(content))
+                {
+                    var csf = card.GetComponent<ContentSizeFitter>();
+                    if (csf != null) Object.DestroyImmediate(csf);
+                }
+            }
         }
 
         /// <summary><paramref name="labelSize"/>&gt;0이면 매핑 창용으로 라벨·드롭다운 글자를 축소하고 행 높이를 줄인다.
@@ -731,6 +764,24 @@ namespace OpenMascotAI.EditorTools
                 foreach (var ch in Children(cardT))
                     if (ch.GetComponent<LayoutElement>() == null && ch.GetComponent<LayoutGroup>() == null && ch.GetComponent<TMP_Text>() == null)
                         throw new Exception("SelfCheck: 선호 높이를 말하지 못하는 카드 자식(0으로 접힌다): " + PathOf(ch));
+            // 설정 탭 본문(프리팹 인스턴스 5 + 일반 5)도 높이 제어형이어야 2D↔3D 전환·대기 모션 토글 때 카드가 정확히 늘고 준다.
+            var areaChk = settingPanel.Find("ContentArea") ?? throw new Exception("SelfCheck: ContentArea 없음");
+            int tabCount = 0;
+            foreach (var tab in Children(areaChk))
+            {
+                var content = tab.Find("Viewport/Content"); var tvlg = content?.GetComponent<VerticalLayoutGroup>();
+                if (tvlg == null) continue;
+                tabCount++;
+                if (!tvlg.childControlHeight) throw new Exception("SelfCheck: 설정 탭 Content가 자식 높이를 제어하지 않음: " + PathOf(content));
+                if (content.GetComponent<ContentSizeFitter>() == null) throw new Exception("SelfCheck: 설정 탭 Content에 CSF 없음(스크롤 루트): " + PathOf(content));
+                foreach (var csf in content.GetComponentsInChildren<ContentSizeFitter>(true))
+                    if (csf.transform != content && csf.transform.parent != null && csf.transform.parent.GetComponent<LayoutGroup>() != null)
+                        throw new Exception("SelfCheck: 설정 탭의 레이아웃 그룹 밑 ContentSizeFitter: " + PathOf(csf.transform));
+            }
+            if (tabCount < 10) throw new Exception("SelfCheck: 설정 탭 Content가 " + tabCount + "개뿐 — ContentArea 구조가 바뀌었나?");
+            var settingContentPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/SettingContent.prefab") ?? throw new Exception("SelfCheck: SettingContent.prefab 없음");
+            var prefabVlg = settingContentPrefab.transform.Find("Viewport/Content")?.GetComponent<VerticalLayoutGroup>() ?? throw new Exception("SelfCheck: SettingContent.prefab Viewport/Content VLG 없음");
+            if (!prefabVlg.childControlHeight) throw new Exception("SelfCheck: SettingContent.prefab Content VLG childControlHeight=false — 프리팹 에셋을 고쳐야 새 인스턴스도 높이 제어형이 된다");
             var motionLe = motionPrefab.GetComponent<LayoutElement>() ?? throw new Exception("SelfCheck: MotionRow에 LayoutElement 없음 → 높이 제어형 리스트에서 0으로 접힌다");
             if (Mathf.Abs(motionLe.preferredHeight - 40f) > 0.01f) throw new Exception("SelfCheck: MotionRow preferredHeight != 40 (" + motionLe.preferredHeight + ")");
             if (groupPrefab.GetComponentsInChildren<ContentSizeFitter>(true).Length > 0) throw new Exception("SelfCheck: PartGroupRow에 ContentSizeFitter 잔존");
