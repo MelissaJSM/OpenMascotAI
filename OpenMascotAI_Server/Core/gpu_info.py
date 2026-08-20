@@ -200,7 +200,7 @@ def _create_instance() -> ctypes.c_void_p:
     for api_version in (_VK_API_VERSION_1_1, _VK_API_VERSION_1_0):
         app_info = _VkApplicationInfo(
             sType=_VK_STRUCTURE_TYPE_APPLICATION_INFO,
-            pApplicationName=b"Lucia",
+            pApplicationName=b"OpenMascotAI",
             apiVersion=api_version,
         )
         create_info = _VkInstanceCreateInfo(

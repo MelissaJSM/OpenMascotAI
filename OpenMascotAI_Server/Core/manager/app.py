@@ -194,7 +194,7 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
             except Exception:
                 logger.exception("서버 정지 중 오류")
 
-    app = FastAPI(title="Lucia Manager", lifespan=lifespan)
+    app = FastAPI(title="OpenMascotAI Manager", lifespan=lifespan)
     app.state.bus = bus
     app.state.supervisor = supervisor
     app.state.downloads = downloads

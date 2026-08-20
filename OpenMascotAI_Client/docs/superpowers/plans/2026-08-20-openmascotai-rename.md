@@ -536,4 +536,5 @@ Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>"
 - 의도적 유지(예외): 캐릭터 `Lucia`/`루시아`·`data/lucia.db`·config 키, 외부 리포 URL `ProjectLucia_Finetuning_Server`(4건)·gitbook `projectlucia_client`, `Builds/LuciaProject.exe`·`ProjectLucia_Toast.exe` 과거 실측 주석, `LuciaToastListener`(P/Invoke DLL명), `GuideMarkdownTests.cs`의 "Project Lucia 가이드북" 3건(외부 gitbook 문서 실제 제목 모사), `Ui/web/img/lucia.ico`(캐릭터 이미지 자산), docs 과거 기록(OpenMascotte 언급 포함).
 - 알려진 파급(기록): productName 변경으로 `persistentDataPath`가 `LocalLow/MelissaIndustry/LuciaProject`→`OpenMascotAI`로 이동 — 이 앱은 exe 옆 포터블 경로가 1순위라 폴백 환경에서만 영향(캡처/설정/캐릭터 폴백), 수동 스모크에서 확인 요망.
 - 홈 리포(CoTras): `c3ee57d77`로 Lucia_backup 이사(215파일 삭제) + `/Documents/GitHub/OpenMascotAI/` ignore. 옛 ProjectLucia 폴더는 백업으로 불변.
+- 최종 검토(READY) 후 추가 판정: FastAPI title 2곳(`Lucia Manager`/`Lucia WS Server`)·Vulkan `pApplicationName=b"Lucia"`는 제품 지칭으로 치환, 트레이 툴팁 `"Lucia"`(UiRuntimeBootstrap.cs)는 마스코트 이름으로 유지. `.gitattributes` 대문자 확장자 미지정·클론 즉시 빌드 불가(무시된 라이선스 자산 4종)는 공개 준비 작업의 선행 조건으로 이월.
 - 미결(사람): 빌드 1회 후 창 제목·인트로 타이틀 확인, `python openmascotai.py` 실행·클라 연결, 기존 사용자 데이터(settings.json·lucia.db) 호환 확인. GitHub 공개 준비(README 재작성·라이선스 자산 정리)는 별도 작업.

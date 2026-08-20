@@ -184,7 +184,7 @@ async def lifespan(app: FastAPI):
 # FastAPI Endpoints
 # ──────────────────────────────────────────────────────────────────────────────
 
-app = FastAPI(title="Lucia WS Server", lifespan=lifespan)
+app = FastAPI(title="OpenMascotAI WS Server", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True, allow_methods=["*"],
                    allow_headers=["*"])
 
