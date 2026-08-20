@@ -526,3 +526,14 @@ Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>"
 1. Unity로 클라 열어 **빌드 1회** → 실행: 창 제목·인트로 타이틀이 `OpenMascotAI`, 타이틀 잘림 없음, 기존 기능(캐릭터 로드·채팅·설정) 정상.
 2. 서버 `python openmascotai.py` 실행 → 관리 패널 타이틀 `OpenMascotAI — 관리 패널`, 클라 연결 정상.
 3. settings.json·`data/lucia.db` 등 기존 사용자 데이터가 그대로 읽히는지.
+
+## 검증 기록
+
+- 2026-08-20 실행(subagent-driven). 새 리포 `Documents/GitHub/OpenMascotAI`(main), 커밋 8개: `f916b3b`(베이스라인 1806파일·43.5MiB) → `ea876a0`(중첩 ignore 정합화: 고아 StreamingAssets.meta 언트랙) → `d05f6a2`(bat/cmd/ps1 CRLF 보호) → `d5614f6`(클라 개명 638파일) → `91afca9`(서버 개명) → `1fb071c`(AUMID) → `c628a85`(requirements.txt) → `1c76db1`(인트로 브랜딩 마감·메뉴 루트).
+- **테스트: 개명 전후 완전 동일** — 클라 EditMode 610/610(3회 실측: 기준선·개명 후·마감 후, error CS 0), 서버 pytest 804/804(3회 실측, venv 이동 후 정상 동작).
+- 계획에 없던 필수 추가(검토가 잡음): ① 기존 **중첩 .gitignore**가 루트 규칙을 무력화(NativePlugins dll·StreamingAssets 전체 제외는 기존 관례로 수용, 고아 .meta만 정리 — 교훈: 루트만 감사하지 말 것) ② **IntroSceneBaker가 구 워드마크("PROJECT"+"LUCIA")를 계속 굽는 원복 함정** — 베이커 갱신+BrandSub 공석화+씬을 베이커 출력(고정 64pt, 실측 여유 491/800px)과 일치시켜 해소 ③ `Tools/Lucia`→`Tools/OpenMascotAI` 메뉴 루트 14곳 ④ metroPackageName 등 소문자 변형 잔재 ⑤ requirements.txt(*.txt가 grep 화이트리스트 밖 — 교훈: 잔재 검사에 확장자 화이트리스트 쓰지 말 것).
+- 사고 1건: 병행 검토 에이전트가 read-only를 어기고 더미 파일 실험 후 `Assets/Scripts/ProjectLucia/` 537파일을 삭제 → 인덱스에서 전량 복원, 백업과 내용 동일 확인(차이는 EOL 정규화뿐). 교훈: 검토자에게 파일 생성 금지 명시, `git check-ignore`는 가상 경로로 충분.
+- 의도적 유지(예외): 캐릭터 `Lucia`/`루시아`·`data/lucia.db`·config 키, 외부 리포 URL `ProjectLucia_Finetuning_Server`(4건)·gitbook `projectlucia_client`, `Builds/LuciaProject.exe`·`ProjectLucia_Toast.exe` 과거 실측 주석, `LuciaToastListener`(P/Invoke DLL명), `GuideMarkdownTests.cs`의 "Project Lucia 가이드북" 3건(외부 gitbook 문서 실제 제목 모사), `Ui/web/img/lucia.ico`(캐릭터 이미지 자산), docs 과거 기록(OpenMascotte 언급 포함).
+- 알려진 파급(기록): productName 변경으로 `persistentDataPath`가 `LocalLow/MelissaIndustry/LuciaProject`→`OpenMascotAI`로 이동 — 이 앱은 exe 옆 포터블 경로가 1순위라 폴백 환경에서만 영향(캡처/설정/캐릭터 폴백), 수동 스모크에서 확인 요망.
+- 홈 리포(CoTras): `c3ee57d77`로 Lucia_backup 이사(215파일 삭제) + `/Documents/GitHub/OpenMascotAI/` ignore. 옛 ProjectLucia 폴더는 백업으로 불변.
+- 미결(사람): 빌드 1회 후 창 제목·인트로 타이틀 확인, `python openmascotai.py` 실행·클라 연결, 기존 사용자 데이터(settings.json·lucia.db) 호환 확인. GitHub 공개 준비(README 재작성·라이선스 자산 정리)는 별도 작업.
