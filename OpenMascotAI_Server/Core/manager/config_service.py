@@ -6,6 +6,7 @@
 # 저장은 sql_settings.save_command, 로드는 server_config가 DB에서 직접 한다
 # (DB 컬럼→키 매핑의 진본은 server_config.DB_TO_APPLY 하나).
 # ──────────────────────────────────────────────────────────────────────────────
+import json
 import logging
 import os
 import wave
@@ -41,12 +42,14 @@ def _wav_duration(path: str):
     """
     try:
         import soundfile  # 선택 의존 — Lib/GptSoVits 환경에는 있고 최소 설치엔 없을 수 있다
-        info = soundfile.info(path)
-        return float(info.duration) if info.samplerate else None
-    except ImportError:
-        pass
-    except Exception:
-        return None
+    except Exception:     # ImportError 또는 libsndfile 로드 실패(OSError) — wave로 폴백
+        soundfile = None
+    if soundfile is not None:
+        try:
+            info = soundfile.info(path)
+            return float(info.duration) if info.samplerate else None
+        except Exception:
+            return None
     try:
         with wave.open(path, "rb") as w:
             rate = w.getframerate()
@@ -63,6 +66,11 @@ def validate_ref_audio(overrides) -> tuple[list[str], list[str]]:
     행을 찾아 옆에 표시한다.
     """
     errors, warnings = [], []
+    if isinstance(overrides, str):          # DB 저장 형태(JSON 문자열)도 받는다 — _apply와 동일
+        try:
+            overrides = json.loads(overrides) if overrides.strip() else {}
+        except ValueError:
+            return ["TTS_REF_AUDIO_OVERRIDES: JSON을 해석할 수 없습니다"], []
     if not isinstance(overrides, dict):
         return ["TTS_REF_AUDIO_OVERRIDES는 객체(JSON object)여야 합니다"], []
     for key, item in overrides.items():
@@ -88,7 +96,7 @@ def validate_ref_audio(overrides) -> tuple[list[str], list[str]]:
             continue
         duration = _wav_duration(path)
         if duration is None:
-            errors.append(f"{label}: WAV 헤더를 읽을 수 없습니다 — {os.path.basename(path)}")
+            errors.append(f"{label}: WAV 헤더를 읽을 수 없습니다(PCM .wav 권장) — {os.path.basename(path)}")
             continue
         if not (REF_AUDIO_MIN_SEC <= duration <= REF_AUDIO_MAX_SEC):
             warnings.append(f"{label}: 길이 {duration:.1f}초 — 권장 {REF_AUDIO_MIN_SEC:.0f}~"

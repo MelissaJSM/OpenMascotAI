@@ -45,7 +45,7 @@ TTS(GPT-SoVITS ONNX)는 학습 모델이 아니라 **참조 음성 한 개를 �
      (`is_default=False`).
   2. 아니면 같은 감정의 기본값(파일 존재 시).
   3. 그것도 없으면 neutral 기본값.
-  덮어쓴 파일이 사라져 2·3으로 떨어지면 경고 로그 1줄.
+  덮어쓴 파일이 사라져 2·3으로 떨어지면 경고 로그 1줄 — (감정, 경로)당 1회만 출력(발화마다 반복 금지).
 - `text_to_speech()`는 감정 키 정규화(기존 한글→영어 보정 유지) 후
   `resolve_ref_audio()` 결과만 페이로드에 넣는다. 페이로드 키 집합은 변하지 않는다.
 
@@ -65,13 +65,16 @@ TTS(GPT-SoVITS ONNX)는 학습 모델이 아니라 **참조 음성 한 개를 �
 
 ### 3.3 검증 — `Core/manager/config_service.validate_ref_audio(overrides) -> (errors, warnings)`
 
-`PUT /api/config`가 `TTS_REF_AUDIO_OVERRIDES`를 받으면 `_apply` 전에 검증한다.
+`PUT /api/config`가 `TTS_REF_AUDIO_OVERRIDES`를 받으면 `_apply` 전에 검증한다. dict 외에
+DB 저장 형태(JSON 문자열)도 `_apply`와 같이 해석한다(깨진 JSON은 거부).
 
 거부(→ 400, 본문 `{"detail": "..."}`에 어느 감정이 왜인지 한국어 메시지, DB 미저장):
 - 감정 키가 화이트리스트 밖
 - `lang`이 `PROMPT_LANGS` 밖
 - `path`가 비었거나 파일이 없음
-- 확장자가 `.wav`가 아니거나 `wave` 모듈로 헤더를 읽지 못함
+- 확장자가 `.wav`가 아니거나 헤더를 읽지 못함 — 길이는 `soundfile`(있으면, float/확장 포맷도 읽음)로
+  재고, `soundfile` import가 실패하면(미설치 또는 libsndfile 부재 `OSError`) 표준 `wave`로 폴백.
+  `wave`만 있는 환경에서는 32-bit float WAV가 거부되므로 메시지·UI 힌트에 "PCM 권장"을 적는다.
 
 경고(저장은 함, 응답 `warnings: [str]`):
 - 길이가 3초 미만 또는 10초 초과(GPT-SoVITS 권장 범위 밖)
@@ -88,7 +91,9 @@ TTS(GPT-SoVITS ONNX)는 학습 모델이 아니라 **참조 음성 한 개를 �
 ## 4. 웹 UI — `Ui/web/js/tabs/ttsfilter.js`
 
 TTS 카드 안, 언어 설정 아래에 `감정별 참조 음성` fieldset(`id="tf-ref-group"`) 추가.
-TTS 모드가 꺼짐(0)이면 언어 그룹과 같은 규칙으로 비활성.
+이 그룹은 **TTS 모드와 무관하게 항상 활성**이다 — 저장(PUT)이 깨진 경로를 400으로 막으므로,
+TTS가 꺼진 상태에서도 [기본값]으로 행을 되돌릴 수 있어야 한다(리뷰 2026-08-20; 처음 설계의
+"언어 그룹과 같은 규칙으로 비활성"은 이 이유로 철회).
 
 감정당 한 줄(순서: neutral→surprise):
 
@@ -103,14 +108,16 @@ TTS 모드가 꺼짐(0)이면 언어 그룹과 같은 규칙으로 비활성.
 - fieldset 우상단 `전부 기본값` 버튼 1개 — 5행 전부 되돌림.
 - 언어 드롭다운 항목: `ko / ja / en / zh`.
 - 기본값 정보는 `init` 시 `GET /api/tts/ref-audio/defaults`로 1회 받는다(실패 시 행은
-  그리되 기본값 칸은 비우고 경고 텍스트).
+  그리되 기본값 칸은 비우고 각 행 옆에 "기본값을 불러오지 못했습니다" + System 로그).
 - `collectConfig`: custom 행만 `TTS_REF_AUDIO_OVERRIDES = {key: {path, text, lang}}`로 보낸다.
   custom 행이 없으면 `{}`를 보낸다(=전부 삭제).
 - `applyConfig`: `TTS_REF_AUDIO_OVERRIDES` 키가 있을 때만 반영(기존 "키 있을 때만" 규칙).
   dict에 있는 감정은 custom으로, 없는 감정은 기본으로 그린다.
 - 저장 응답의 `warnings`는 모니터링 탭 System 로그(`appendLog`)와 해당 행 옆 경고 텍스트에
-  표시한다. 400 거부는 기존 `api.put` 오류 경로로 알린다.
-- `main.js`의 저장 흐름은 `warnings`를 탭 모듈에 전달하는 훅(`onSaved(result)`) 한 줄만 추가.
+  표시한다. 400 거부는 System 로그(`api.js`가 `detail`을 메시지에 붙임)에 남기고, 같은
+  "참조 음성[감정키]: 사유" 조각을 행 옆에도 표시한다(여러 사유는 " / "로 이어져 오므로 쪼갠다).
+- `main.js`의 저장 흐름은 성공 시 `onSaved(result)`, 실패 시 `onSaved({ok:false, warnings:[],
+  error})`를 탭 모듈에 전달한다.
 
 ### 부수 수정
 

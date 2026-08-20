@@ -141,3 +141,15 @@ def test_payload_uses_override_reference(tmp_path, monkeypatch):
 def test_ref_audio_map_alias_still_exists():
     """하위 호환 — 외부 코드가 REF_AUDIO_MAP 이름으로 기본값을 읽을 수 있다."""
     assert tts_client.REF_AUDIO_MAP is tts_client.DEFAULT_REF_AUDIO
+
+
+def test_missing_override_warning_prints_once_per_path(tmp_path, monkeypatch, capsys):
+    """사라진 사용자 지정 파일 경고는 (감정, 경로)당 1회 — 발화마다 반복하지 않는다."""
+    monkeypatch.setattr(tts_client, "DEFAULT_REF_AUDIO", _fake_defaults(tmp_path))
+    monkeypatch.setattr(tts_client, "_warned_missing_override", set())
+    gone = str(tmp_path / "gone.wav")
+    monkeypatch.setattr(TTS, "REF_AUDIO_OVERRIDES", {"happy": {"path": gone, "text": "x", "lang": "ko"}})
+    tts_client.resolve_ref_audio("happy")
+    tts_client.resolve_ref_audio("happy")
+    out = capsys.readouterr().out
+    assert out.count("사용자 지정 참조 오디오를 찾을 수 없습니다") == 1

@@ -33,6 +33,10 @@ document.getElementById("apply-btn").addEventListener("click", async () => {
   } catch (err) {
     monitoring.appendLog({ channel: "system", css: "log-error",
                            message: `설정 저장 실패: ${err.message}` });
+    // 거부 사유(400 detail 포함)를 탭에도 넘긴다 — 어느 행이 막았는지 그 자리에서 보이게
+    for (const mod of Object.values(tabs)) {
+      if (mod.onSaved) mod.onSaved({ ok: false, warnings: [], error: err.message });
+    }
     return;
   }
   for (const w of (result && result.warnings) || []) {

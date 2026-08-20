@@ -72,9 +72,9 @@ export function init(state) {
         </fieldset>
       </div>
       <div class="row">
-        <fieldset id="tf-ref-group" class="grow" disabled><legend>감정별 참조 음성 (원샷 클로닝)</legend>
+        <fieldset id="tf-ref-group" class="grow"><legend>감정별 참조 음성 (원샷 클로닝)</legend>
           <div class="row">
-            <span class="muted grow">감정마다 참조 .wav와 그 음성의 대사·언어를 지정합니다. 비워 두면 내장 기본 음성을 씁니다.</span>
+            <span class="muted grow">감정마다 참조 .wav(PCM 권장, 3~10초)와 그 음성의 대사·언어를 지정합니다. 비워 두면 내장 기본 음성을 씁니다.</span>
             <button id="tf-ref-reset-all">전부 기본값</button>
           </div>
           <div id="tf-ref-rows"></div>
@@ -190,7 +190,8 @@ function updateTtsUiState() {
   const mode = currentTtsMode();
   const on = (mode === 1 || mode === 2);
   document.getElementById("tf-lang-group").disabled = !on;
-  document.getElementById("tf-ref-group").disabled = !on;    // 참조 음성도 언어 그룹과 같은 규칙
+  // 참조 음성 그룹은 TTS 모드와 무관하게 열어 둔다 — 저장(PUT)이 깨진 경로를 400으로 막으므로
+  // TTS가 꺼진 상태에서도 [기본값]으로 행을 되돌릴 수 있어야 한다 (리뷰 2026-08-20).
   document.getElementById("tf-tts-gpu-group").disabled = mode !== 1;
 }
 
@@ -253,6 +254,10 @@ async function loadRefDefaults() {
   } catch (err) {
     appendLog({ channel: "system", css: "log-warning",
                 message: `참조 음성 기본값을 불러오지 못했습니다: ${err.message}` });
+    for (const key of refKeys) {                 // 행은 그대로, 기본값 칸은 비운 채 사유만
+      const el = document.getElementById(`tf-ref-warn-${key}`);
+      if (el) el.textContent = "기본값을 불러오지 못했습니다";
+    }
     return;
   }
   const emotions = (out && out.emotions) || [];
@@ -339,17 +344,22 @@ function applyRefOverrides(overrides) {
   }
 }
 
-// 저장 응답의 경고를 "참조 음성[감정키]: ..." 형식에서 감정키로 찾아 행 옆에 표시한다
+// 저장 응답의 경고/거부 사유를 "참조 음성[감정키]: ..." 형식에서 감정키로 찾아 행 옆에 표시한다.
+// 거부(400)는 여러 사유가 " / "로 이어져 오므로 쪼개서 각 행에 나눠 붙인다.
 function showRefWarnings(warnings) {
   for (const key of refKeys) {
     const el = document.getElementById(`tf-ref-warn-${key}`);
     if (el) el.textContent = "";
   }
+  const re = /참조 음성\[([a-z]+)\]:\s*([^/]*)/g;
   for (const w of warnings || []) {
-    const m = /참조 음성\[([a-z]+)\]:\s*(.*)$/.exec(String(w));
-    if (!m) continue;
-    const el = document.getElementById(`tf-ref-warn-${m[1]}`);
-    if (el) el.textContent = el.textContent ? `${el.textContent} · ${m[2]}` : m[2];
+    let m;
+    while ((m = re.exec(String(w))) !== null) {
+      const el = document.getElementById(`tf-ref-warn-${m[1]}`);
+      if (!el) continue;
+      const msg = m[2].trim();
+      el.textContent = el.textContent ? `${el.textContent} · ${msg}` : msg;
+    }
   }
 }
 
@@ -493,9 +503,12 @@ export function collectConfig() {
   };
 }
 
-// 저장 응답 훅 (main.js) — 참조 음성 경고를 행 옆에 표시한다
+// 저장 결과 훅 (main.js) — 성공이면 warnings, 거부/실패면 error 문자열이 온다.
+// 둘 다 "참조 음성[감정키]: 사유" 조각을 행 옆에 표시한다 (이전 저장의 경고는 지운다).
 export function onSaved(result) {
-  showRefWarnings((result && result.warnings) || []);
+  const items = [...((result && result.warnings) || [])];
+  if (result && result.error) items.push(String(result.error));
+  showRefWarnings(items);
 }
 
 // ── 잡동사니 ─────────────────────────────────────────────────────────────────

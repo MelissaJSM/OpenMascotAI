@@ -87,3 +87,31 @@ def test_validate_ref_audio_warns_on_duration_and_empty_text(tmp_path):
 
 def test_validate_ref_audio_empty_overrides_is_fine():
     assert validate_ref_audio({}) == ([], [])
+
+
+def test_validate_ref_audio_accepts_json_string(tmp_path):
+    """DB 저장 형태(JSON 문자열)로 와도 _apply와 같이 해석한다; 깨진 JSON은 거부."""
+    import json
+    ok = _wav(tmp_path / "ok.wav", 5.0)
+    errors, warnings = validate_ref_audio(json.dumps({"happy": {"path": ok, "text": "대사", "lang": "ko"}}))
+    assert errors == [] and warnings == []
+    errors, _ = validate_ref_audio("{broken")
+    assert len(errors) == 1 and "JSON" in errors[0]
+
+
+def test_wav_duration_falls_back_to_wave_when_soundfile_import_fails(tmp_path, monkeypatch):
+    """soundfile은 설치돼 있어도 libsndfile이 없으면 import 시 OSError를 던진다 —
+    그 경우 표준 wave로 폴백해야 정상 PCM 파일이 거부되지 않는다 (리뷰 2026-08-20)."""
+    import builtins
+    real_import = builtins.__import__
+
+    def fake_import(name, *a, **kw):
+        if name == "soundfile":
+            raise OSError("sndfile library not found")
+        return real_import(name, *a, **kw)
+
+    monkeypatch.setattr(builtins, "__import__", fake_import)
+    ok = _wav(tmp_path / "ok.wav", 5.0)
+    assert config_service._wav_duration(ok) == 5.0
+    errors, warnings = validate_ref_audio({"sad": {"path": ok, "text": "대사", "lang": "ja"}})
+    assert errors == [] and warnings == []

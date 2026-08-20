@@ -68,6 +68,9 @@ DEFAULT_REF_AUDIO = {
 }
 REF_AUDIO_MAP = DEFAULT_REF_AUDIO   # 하위 호환 별칭 (구 이름)
 
+# 사라진 사용자 지정 파일 경고는 (감정, 경로)당 1회만 — 발화마다 반복 출력하지 않는다
+_warned_missing_override: set = set()
+
 
 def normalize_emotion(emotion) -> str:
     """감정 키 보정 — 영어 키(대소문자 무시)·한글 라벨을 받고, 모르면 neutral."""
@@ -101,7 +104,9 @@ def resolve_ref_audio(emotion_key: str) -> dict:
         if path and os.path.isfile(path):
             return {"path": path, "text": str(custom.get("text") or ""),
                     "lang": str(custom.get("lang") or "ko"), "is_default": False}
-        print(f"⚠️ 경고: 사용자 지정 참조 오디오를 찾을 수 없습니다({key}): {path} — 기본값으로 대체합니다.")
+        if (key, path) not in _warned_missing_override:
+            _warned_missing_override.add((key, path))
+            print(f"⚠️ 경고: 사용자 지정 참조 오디오를 찾을 수 없습니다({key}): {path} — 기본값으로 대체합니다.")
 
     own = default_ref_audio(key)
     if os.path.isfile(own["path"]):
