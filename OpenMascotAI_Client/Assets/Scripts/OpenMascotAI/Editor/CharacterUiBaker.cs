@@ -171,20 +171,25 @@ namespace OpenMascotAI.EditorTools
             bodyContent.anchorMin = new Vector2(0, 1); bodyContent.anchorMax = new Vector2(1, 1); bodyContent.pivot = new Vector2(0.5f, 1);
             bodyContent.sizeDelta = new Vector2(0, 0); bodyContent.anchoredPosition = Vector2.zero;
             var bodyVlg = bodyContent.GetComponent<VerticalLayoutGroup>(); if (bodyVlg != null) { bodyVlg.spacing = 8f; bodyVlg.padding = new RectOffset(0, 0, 8, 8); }
-            // 섹션 카드
-            var exprCard = CloneCard(sizeCard, bodyContent, "ExpressionCard", "표정 슬롯");
+            // 섹션 카드 — 높이는 전부 **위에서 아래로 제어**한다(2026-08-20 근본 수리): Content(VLG childControlHeight=true + CSF, 루트 1곳만)
+            // → 카드(VLG childControlHeight=true, CSF 없음) → 리스트(VLG childControlHeight=true, CSF 없음) → 행(LayoutElement preferredHeight).
+            // 이전 구조(카드·리스트마다 CSF, VLG는 childControlHeight=false)는 "그룹 밑 CSF" 중첩이라 한 번의 레이아웃 패스에서
+            // 부모가 자식의 옛 rect 높이를 읽었고, 재빌드 중 CSF가 거는 더티는 CanvasUpdateRegistry가 버려 행이 많으면 카드 밖으로 넘쳤다.
+            // 이제 모든 높이가 계산 단계(아래→위)에서 ILayoutElement로 전파되므로 한 패스에 정확하다.
+            if (bodyVlg != null) bodyVlg.childControlHeight = true;
+            var exprCard = MakeHeightDriven(CloneCard(sizeCard, bodyContent, "ExpressionCard", "표정 슬롯"));
             AddDropdownRow(exprCard, dropdownRow, "Expr_Happy", "기쁨", new[] { "없음" }, labelSize: MapLabelSize);
             AddDropdownRow(exprCard, dropdownRow, "Expr_Sad", "슬픔", new[] { "없음" }, labelSize: MapLabelSize);
             AddDropdownRow(exprCard, dropdownRow, "Expr_Angry", "화남", new[] { "없음" }, labelSize: MapLabelSize);
             AddDropdownRow(exprCard, dropdownRow, "Expr_Loading", "로딩", new[] { "없음" }, labelSize: MapLabelSize);
-            var idleCard = CloneCard(sizeCard, bodyContent, "IdleCard", "대기 모션"); AddListContainer(idleCard, "IdleList");
-            var touchCard = CloneCard(sizeCard, bodyContent, "TouchCard", "터치 모션"); AddListContainer(touchCard, "TouchList");
-            var groupCard = CloneCard(sizeCard, bodyContent, "GroupCard", "파츠 그룹"); AddListContainer(groupCard, "GroupList");
+            var idleCard = MakeHeightDriven(CloneCard(sizeCard, bodyContent, "IdleCard", "대기 모션")); AddListContainer(idleCard, "IdleList");
+            var touchCard = MakeHeightDriven(CloneCard(sizeCard, bodyContent, "TouchCard", "터치 모션")); AddListContainer(touchCard, "TouchList");
+            var groupCard = MakeHeightDriven(CloneCard(sizeCard, bodyContent, "GroupCard", "파츠 그룹")); AddListContainer(groupCard, "GroupList");
             AddButtonRow(groupCard, "GroupActions", ("AddGroup", "그룹 추가"));
-            var diagCard = CloneCard(sizeCard, bodyContent, "DiagCard", "진단"); AddDiagnosticsText(diagCard, "DiagnosticsText");
+            var diagCard = MakeHeightDriven(CloneCard(sizeCard, bodyContent, "DiagCard", "진단")); AddDiagnosticsText(diagCard, "DiagnosticsText");
             // 인라인 확인 행(초기 숨김) — 자동 매핑 되돌리기 확인용. 본문 **맨 아래**에 둬야
             // 하단 "자동 매핑으로 되돌리기" 버튼 바로 옆에 뜬다(컨트롤러가 켤 때 바닥으로 스크롤).
-            var mapConfirm = AddConfirmRow(CloneCard(sizeCard, bodyContent, "ConfirmCard", "확인"), "MapConfirm", "매핑을 자동 매핑 결과로 되돌릴까요? 현재 지정이 사라집니다.", "되돌리기", "취소");
+            var mapConfirm = AddConfirmRow(MakeHeightDriven(CloneCard(sizeCard, bodyContent, "ConfirmCard", "확인")), "MapConfirm", "매핑을 자동 매핑 결과로 되돌릴까요? 현재 지정이 사라집니다.", "되돌리기", "취소");
             mapConfirm.parent.gameObject.SetActive(false);
             // 하단 액션 행(스크롤 밖)
             var actions = NewUi("Actions", win.transform);
@@ -312,8 +317,23 @@ namespace OpenMascotAI.EditorTools
             if (lbl != null) lbl.text = label;
             foreach (var ev in go.GetComponentsInChildren<Component>(true)) ClearPersistentCalls(ev);   // 씬 배선(구 매니저) 제거
             var rt = (RectTransform)go.transform; rt.sizeDelta = new Vector2(398f, RowH);
+            // 높이 제어형 카드(매핑 창) 안에서는 행이 선호 높이를 스스로 말해야 한다 — 설정 카드(childControlHeight=false)에서는 무시되어 무해.
+            var le = go.GetComponent<LayoutElement>() ?? go.AddComponent<LayoutElement>(); le.preferredHeight = RowH; le.minHeight = RowH;
             go.SetActive(true);
             return rt;
+        }
+
+        /// <summary>
+        /// 카드/컨테이너의 VLG가 자식 높이를 제어하게 하고(childControlHeight=true) 자기 CSF를 떼어 낸다 — 부모 그룹이 이 VLG의
+        /// ILayoutElement 선호 높이(= 자식 선호 높이 합)로 크기를 정한다. Unity가 "레이아웃 그룹 밑 ContentSizeFitter"를
+        /// 지원하지 않는 대신 권장하는 구조. 설정 탭 카드(템플릿)는 건드리지 않는다 — 거기 Content는 childControlHeight=false다.
+        /// </summary>
+        static Transform MakeHeightDriven(Transform t)
+        {
+            var vlg = t.GetComponent<VerticalLayoutGroup>() ?? throw new Exception("VerticalLayoutGroup 없음: " + t.name);
+            vlg.childControlHeight = true; vlg.childForceExpandHeight = false;
+            var csf = t.GetComponent<ContentSizeFitter>(); if (csf != null) Object.DestroyImmediate(csf);
+            return t;
         }
 
         /// <summary><paramref name="labelSize"/>&gt;0이면 매핑 창용으로 라벨·드롭다운 글자를 축소하고 행 높이를 줄인다.
@@ -467,21 +487,22 @@ namespace OpenMascotAI.EditorTools
             return row;
         }
 
+        /// <summary>행 컨테이너 — 높이 제어형(childControlHeight=true, CSF 없음): 행의 LayoutElement 선호 높이 합이 곧 컨테이너 선호 높이라
+        /// 부모 카드가 한 패스에 정확한 높이를 읽는다. 런타임이 MotionRow/PartGroupRow 프리팹을 채운다.</summary>
         static RectTransform AddListContainer(Transform card, string name)
         {
             var list = NewUi(name, card); list.sizeDelta = new Vector2(398f, 0f);
             var vlg = list.gameObject.AddComponent<VerticalLayoutGroup>();
-            vlg.spacing = 2f; vlg.childControlWidth = true; vlg.childForceExpandWidth = true; vlg.childControlHeight = false; vlg.childForceExpandHeight = false;
-            var csf = list.gameObject.AddComponent<ContentSizeFitter>(); csf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            vlg.spacing = 2f; vlg.childControlWidth = true; vlg.childForceExpandWidth = true; vlg.childControlHeight = true; vlg.childForceExpandHeight = false;
             return list;
         }
 
+        /// <summary>진단 문단 — TMP가 ILayoutElement로 글 높이를 말하고(줄바꿈 반영) 카드 VLG가 그 높이로 맞춘다(CSF 불필요). 최소 40.</summary>
         static void AddDiagnosticsText(Transform card, string name)
         {
             var row = NewUi(name, card); row.sizeDelta = new Vector2(398f, 60f);
             var txt = row.gameObject.AddComponent<TextMeshProUGUI>();
             txt.font = s_font; txt.fontSize = DiagFontSize; txt.color = UiTheme.TextSecondary; txt.textWrappingMode = TextWrappingModes.Normal; txt.alignment = TextAlignmentOptions.TopLeft; txt.text = "(진단 없음)";
-            var csf = row.gameObject.AddComponent<ContentSizeFitter>(); csf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
             var le = row.gameObject.AddComponent<LayoutElement>(); le.minHeight = 40f;
         }
 
@@ -490,6 +511,7 @@ namespace OpenMascotAI.EditorTools
         {
             var temp = CloneRow(toggleRow, null, "MotionRow", "motion");
             temp.sizeDelta = new Vector2(398f, 40f);
+            var tle = temp.GetComponent<LayoutElement>(); tle.preferredHeight = 40f; tle.minHeight = 40f;   // 리스트 VLG가 이 값으로 행 높이를 정한다
             // 라벨은 설정 행에서 물려받은 고정 290px 사각형(x=16, 좌측 고정)이라 긴 파일명이 ▶ 버튼과 스위치를
             // 그대로 덮었다. 좌 16px에서 우측 여백 120px 앞까지 신축시키고 넘치면 말줄임 처리한다.
             var lbl = temp.Find("Text (TMP)")?.GetComponent<TMP_Text>() ?? temp.GetComponentInChildren<TMP_Text>(true);
@@ -514,9 +536,9 @@ namespace OpenMascotAI.EditorTools
         {
             var root = NewUi("PartGroupRow", null); root.sizeDelta = new Vector2(398f, 88f);
             var img = root.gameObject.AddComponent<Image>(); img.sprite = s_control; img.type = Image.Type.Sliced; img.color = UiTheme.Surface;
+            // 높이 제어형: 부모 GroupList(VLG childControlHeight=true)가 이 VLG의 선호 높이(줄 34+34+접힌 목록)로 행을 키운다 — CSF 없음.
             var vlg = root.gameObject.AddComponent<VerticalLayoutGroup>(); vlg.padding = new RectOffset(8, 8, 6, 6); vlg.spacing = 4f;
-            vlg.childControlWidth = true; vlg.childForceExpandWidth = true; vlg.childControlHeight = false; vlg.childForceExpandHeight = false;
-            root.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            vlg.childControlWidth = true; vlg.childForceExpandWidth = true; vlg.childControlHeight = true; vlg.childForceExpandHeight = false;
             // UserName 인스턴스는 InputObject를 "UserNameInput"으로 개명해 뒀다(씬 실측) — 이름 대신 컴포넌트로 찾는다.
             var srcInputField = inputRow.GetComponentInChildren<TMP_InputField>(true) ?? throw new Exception("UserName 행에 TMP_InputField 없음");
             var srcInput = srcInputField.transform;
@@ -699,6 +721,21 @@ namespace OpenMascotAI.EditorTools
                 var p = ctrlSo.FindProperty(f) ?? throw new Exception("SelfCheck: CharacterMappingController." + f + " 없음");
                 if (p.objectReferenceValue == null) throw new Exception("SelfCheck: CharacterMappingController." + f + " 미배선");
             }
+            // 높이 제어형 구조(2026-08-20) — "그룹 밑 CSF" 중첩이 되살아나면 행이 많을 때 카드 밖으로 넘친다.
+            foreach (var csf in contentChk.GetComponentsInChildren<ContentSizeFitter>(true))
+                if (csf.transform != contentChk) throw new Exception("SelfCheck: 레이아웃 그룹 밑 ContentSizeFitter: " + PathOf(csf.transform));
+            if (contentChk.GetComponent<ContentSizeFitter>() == null) throw new Exception("SelfCheck: Content에 ContentSizeFitter 없음(스크롤 본문 루트는 있어야 한다)");
+            foreach (var vlg in contentChk.GetComponentsInChildren<VerticalLayoutGroup>(true))
+                if (!vlg.childControlHeight) throw new Exception("SelfCheck: 자식 높이를 제어하지 않는 VLG: " + PathOf(vlg.transform));
+            foreach (var cardT in Children(contentChk))
+                foreach (var ch in Children(cardT))
+                    if (ch.GetComponent<LayoutElement>() == null && ch.GetComponent<LayoutGroup>() == null && ch.GetComponent<TMP_Text>() == null)
+                        throw new Exception("SelfCheck: 선호 높이를 말하지 못하는 카드 자식(0으로 접힌다): " + PathOf(ch));
+            var motionLe = motionPrefab.GetComponent<LayoutElement>() ?? throw new Exception("SelfCheck: MotionRow에 LayoutElement 없음 → 높이 제어형 리스트에서 0으로 접힌다");
+            if (Mathf.Abs(motionLe.preferredHeight - 40f) > 0.01f) throw new Exception("SelfCheck: MotionRow preferredHeight != 40 (" + motionLe.preferredHeight + ")");
+            if (groupPrefab.GetComponentsInChildren<ContentSizeFitter>(true).Length > 0) throw new Exception("SelfCheck: PartGroupRow에 ContentSizeFitter 잔존");
+            foreach (var vlg in groupPrefab.GetComponentsInChildren<VerticalLayoutGroup>(true))
+                if (!vlg.childControlHeight) throw new Exception("SelfCheck: PartGroupRow VLG가 자식 높이를 제어하지 않음: " + vlg.name);
         }
 
         /// <summary>후속 태스크(런타임 배선)가 참조할 실제 경로를 로그로 남긴다.</summary>

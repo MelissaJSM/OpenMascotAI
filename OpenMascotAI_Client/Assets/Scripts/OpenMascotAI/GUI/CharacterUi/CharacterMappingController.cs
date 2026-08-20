@@ -125,12 +125,10 @@ namespace OpenMascotAI.GUI.CharacterUi
         }
 
         /// <summary>
-        /// 본문 레이아웃을 <b>깊은 ContentSizeFitter부터 위로</b> 강제 재빌드한다(2026-08-20, "행이 많으면 배열이 깨진다" 수리).
-        /// 이 창은 Content(VLG) → 카드(VLG+CSF) → 리스트(VLG+CSF) → 행의 3중 중첩이고 VLG가 전부 childControlHeight=false라
-        /// 부모는 자식의 <i>현재 rect 높이</i>를 읽는다. Unity 레이아웃은 "계산(아래→위) → 제어(위→아래)" 한 번이라 리스트가
-        /// CSF로 커져도 카드·Content는 직전 높이로 배치되고, 재빌드 도중 CSF가 거는 더티는 CanvasUpdateRegistry가
-        /// (이미 큐에 있는 루트라) 거부하고 루프 끝에 큐를 비워 버려 다음 재빌드가 오지 않는다 → 행이 많을수록 카드 밖으로 넘쳐
-        /// 다음 카드와 겹친다. 깊은 것부터 한 단계씩 강제 재빌드하면 각 부모가 갱신된 자식 높이를 읽어 한 프레임에 수렴한다.
+        /// 본문 레이아웃을 <b>깊은 ContentSizeFitter부터 위로</b> 강제 재빌드한 뒤 Content를 재빌드한다(2026-08-20).
+        /// 베이크 구조는 이제 높이 제어형(CharacterUiBaker: Content만 CSF, 카드·리스트 VLG는 childControlHeight=true, 행은
+        /// LayoutElement)이라 한 패스에 정확하지만, "그룹 밑 CSF" 중첩이 되살아나도 행이 카드 밖으로 넘치지 않게 하는 방어선으로
+        /// 남긴다 — 그 구조에서는 부모가 자식의 <i>옛 rect 높이</i>를 읽고 재빌드 중의 더티는 CanvasUpdateRegistry가 버리기 때문이다.
         /// 행 추가/삭제·진단 텍스트 변경·그룹 모션 목록 펼침 등 내용이 바뀐 직후마다 부른다.
         /// </summary>
         void RebuildLayout()

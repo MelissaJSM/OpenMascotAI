@@ -11,6 +11,7 @@ GameObject:
   - component: {fileID: 4037023406395371429}
   - component: {fileID: 5654925662512432395}
   - component: {fileID: 6547408225421705966}
+  - component: {fileID: 8701168890990163299}
   m_Layer: 5
   m_Name: MotionRow
   m_TagString: Untagged
@@ -104,6 +105,26 @@ MonoBehaviour:
   _toggle: {fileID: 5654925662512432395}
   _track: {fileID: 5467417570407913969}
   _knob: {fileID: 5277391530686426213}
+--- !u!114 &8701168890990163299
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1674811348646252191}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 306cc8c2b49d7114eaa3623786fc2126, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.LayoutElement
+  m_IgnoreLayout: 0
+  m_MinWidth: -1
+  m_MinHeight: 40
+  m_PreferredWidth: -1
+  m_PreferredHeight: 40
+  m_FlexibleWidth: -1
+  m_FlexibleHeight: -1
+  m_LayoutPriority: 1
 --- !u!1 &2114836581592141344
 GameObject:
   m_ObjectHideFlags: 0
