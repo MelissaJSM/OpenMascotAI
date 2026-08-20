@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using OpenMascotAI.Characters.AutoGen;
+using OpenMascotAI.Characters.Ui;
 
 namespace OpenMascotAI.Characters.Tests
 {
@@ -208,6 +209,43 @@ namespace OpenMascotAI.Characters.Tests
                     Assert.IsTrue(p.StartsWith("oma_"), "생성물이 아닌 경로가 연결됐다: " + p);
                     Assert.IsTrue(File.Exists(Path.Combine(dir, p)), "연결된 파일이 디스크에 없다: " + p);
                 }
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
+        [Test]
+        public void EndToEnd_WiredItemsShowSelectedInMappingUiAfterSaveAndReload()
+        {
+            // "생성됐는데 매핑 창에서 선택이 안 되어 있다" 재현 시도 — 버튼 경로 전체를 흉내 낸다:
+            // 생성 → 기록 → 연결 → 매니페스트 저장 → (재기동처럼) TryLoad+Validate → 폴더 스캔 → 드롭다운/체크리스트 모델.
+            var dir = Path.Combine(Path.GetTempPath(), "oma_ui_" + System.Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(Path.Combine(dir, "runtime"));
+            try
+            {
+                File.WriteAllText(Path.Combine(dir, "runtime", "x.model3.json"), "{}");   // Validate의 model3 존재 검사용
+                var map = Live2DParamResolver.Resolve(Live2DParamResolverTests.StandardSet(), new string[0], Live2DParamResolverTests.LookOwned);
+                var r = Live2DMotionCatalog.Build(map, EmotionSlots.All, needIdle: true, needTouch: true);
+                Assert.AreEqual(9, Live2DAutoSet.WriteAll(Path.Combine(dir, "runtime"), r));
+
+                var m = new CharacterManifest { model3 = "runtime/x.model3.json" };
+                Live2DAutoSet.Apply(m, r, "runtime/");
+                Assert.IsTrue(m.Save(dir));
+
+                Assert.IsTrue(CharacterManifest.TryLoad(dir, out var loaded, out var err), err);
+                var v = loaded.Validate(rel => File.Exists(Path.Combine(dir, rel)));
+                Assert.IsFalse(v.Fatal); Assert.AreEqual(0, v.Warnings.Count, string.Join("\n", v.Warnings));
+
+                var files = CharacterLibrary.RelativeFiles(dir).ToList();
+                foreach (var slot in EmotionSlots.All)
+                {
+                    var opt = CharacterUiModel.BuildExpressionOptions(files, loaded.ExpressionFor(slot));
+                    Assert.Greater(opt.SelectedIndex, 0, slot + " 드롭다운이 (없음)을 가리킨다: " + loaded.ExpressionFor(slot));
+                }
+                var motionRows = CharacterUiModel.MotionFiles(files);
+                Assert.AreEqual(5, motionRows.Count);
+                foreach (var row in motionRows)
+                    Assert.IsTrue(CharacterUiModel.Contains(loaded.idleMotions, row) || CharacterUiModel.Contains(loaded.touchMotions, row),
+                        "체크리스트 행이 선택되지 않았다: " + row);
             }
             finally { Directory.Delete(dir, true); }
         }

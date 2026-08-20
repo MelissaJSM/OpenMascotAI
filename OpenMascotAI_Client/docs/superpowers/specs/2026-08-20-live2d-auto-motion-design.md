@@ -40,7 +40,7 @@ Live2D는 파라미터 ID가 모델마다 달라 VRM의 DefaultVrma처럼 앱이
 |---|---|---|
 | `CubismAutoEyeBlinkInput` | model3 `EyeBlink` 그룹(통상 ParamEyeL/ROpen) | 모션·표정 모두 **금지** |
 | `CubismAudioMouthInput` | model3 `LipSync` 그룹(통상 ParamMouthOpenY) | 모션·표정 모두 **금지** |
-| `CubismLookController` (Override, 시선 켜짐+UI 미차단 시) | AutoLook 7종: ParamAngleX/Y, ParamBodyAngleX/Y/Z, ParamEyeBallX/Y (manifest `lookParameters` 있으면 그 목록) | 표정 **금지**. 모션은 **허용하되**(시선 꺼짐 시 드러남 — 동봉 모션과 같은 지위), 시선이 켜져 있어도 살아 보이도록 시선 비소유 채널을 반드시 병행 |
+| `CubismLookController` (**Additive** — 2026-08-20 품질 점검에서 Override→Additive로 변경; 시선 켜짐+UI 미차단 시) | AutoLook 7종: ParamAngleX/Y, ParamBodyAngleX/Y/Z, ParamEyeBallX/Y (manifest `lookParameters` 있으면 그 목록) | 표정 **금지**(표정 델타가 시선 중심을 밀어 버린다). 모션은 **허용** — `CubismLookParameter`가 0 중심 오프셋(목표×Factor)을 돌려주므로 Additive면 "모션 위에 시선"이 되어 시선이 켜져 있어도 대기·터치의 머리/몸 채널이 그대로 보인다(Override 시절엔 머리 Z만 남았다). 누적 없음: ParameterStore가 Save(150, 모션 직후·시선 이전) 값을 다음 프레임에 복원. 생존 채널 규약은 방어선으로 유지 |
 | `CubismHarmonicMotionController` (Override, ExecutionOrder 600 — 로더가 항상 부착, manifest harmonicParameters 또는 기본 ParamBreath 구동) | 하모닉 소유 ID | 모션·표정 모두 **금지** — 호출부가 하모닉 ID(기본 ParamBreath)를 금지 목록에 넣는다 (2026-08-20 리뷰에서 발견된 소유자) |
 
 시선 비소유 "생존 채널": **ParamAngleZ(머리 갸웃)**, 눈썹·입꼬리·볼·눈웃음. (초안의 ParamBreath는 하모닉 컨트롤러 소유로 밝혀져 제외 — 2026-08-20 리뷰 정정.) 생존 채널은 클립마다 |f| ≥ 0.15의 가시 진폭으로 저작한다.
@@ -165,8 +165,8 @@ VRMA 교훈 그대로: "값이 그럴듯한가"가 아니라 "소비자가 실�
 
 - **표정 Blend**: 전부 델타 Add로 비준(§5) — Add 중첩은 런타임 클램프가 상한을 지키므로 위험이 격하됨. 실모델 스모크에서 볼·눈웃음 포화만 확인.
 - **cdi3 키워드 표의 재현율**: 초판은 소표로 시작하고, 실패 사례가 모이면 확장한다(진단 문구가 수집 창구).
-- **시선 켜짐 기본값**이면 생성 대기 모션의 머리 X/Y 채널이 평소 안 보인다 — 생존 채널이 완화하지만,
-  "시선을 끄면 더 풍부해진다"는 안내를 진단 요약에 한 줄 남길지는 구현 시 판단.
+- ~~시선 켜짐 기본값이면 생성 대기 모션의 머리 X/Y 채널이 평소 안 보인다~~ → 2026-08-20 품질 점검에서 시선 블렌드를
+  Additive로 바꿔 해소(§4). 진단의 "시선을 끄면 더 풍부" 안내도 제거.
 - **대기 클립의 루프 플래그는 현재 런타임에서 무효**: `EmotialController`가 `loop:false`로 재생하므로 `Meta.Loop=true`는 사실상 쓰이지 않는다(시작=끝=기본값이라 무해). 루프 이음매 저작 규약은 향후 루프 재생을 켤 때를 위해 유지한다.
 - ~~생성 exp3에 `Version` 필드가 없다~~ → 비문제로 정정(2026-08-20 품질 점검): Cubism Editor 산출물(Hiyori·Mao exp3 실측)도 `Version` 없이 `Type/FadeInTime/FadeOutTime/Parameters`만 쓴다. 생성물과 동일 스키마.
 - **§4 소유권 목록의 단일 출처는 `CharacterLoader`의 네 질의**(Blink/Mouth/Harmonic/Look)다. 로더 배선을 바꾸면 생성기 금지 목록이 자동으로 따라온다 — 새 소유자가 생기면 질의를 추가하고 `RuntimeOwnedParameterIds`에 합류시킬 것.

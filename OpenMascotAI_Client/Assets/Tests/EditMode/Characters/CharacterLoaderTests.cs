@@ -102,6 +102,8 @@ namespace OpenMascotAI.Characters.Tests
             // 입이 Multiply면 기본값 0 모델에서 안 열리고, 호흡이 Additive면 절대값 누적으로 포화된다.
             Assert.AreEqual(CubismParameterBlendMode.Additive, root.GetComponent<CubismMouthController>().BlendMode);
             Assert.AreEqual(CubismParameterBlendMode.Override, root.GetComponent<CubismHarmonicMotionController>().BlendMode);
+            // 시선은 Additive(2026-08-20): 0 중심 오프셋이라 모션 위에 얹힌다 — Override면 시선 ON에서 머리/몸 모션이 전부 덮인다.
+            Assert.AreEqual(CubismParameterBlendMode.Additive, look.BlendMode);
             Assert.IsNotNull(root.GetComponent<CubismAutoEyeBlinkInput>());
             Assert.AreEqual(2, root.GetComponentsInChildren<CubismEyeBlinkParameter>().Length);
             // 크기 정규화(스펙 2026-08-17 §2): 기준값 = 멜리사3 실측 캔버스 높이(1.414465) 그대로 → BaseScale 1.

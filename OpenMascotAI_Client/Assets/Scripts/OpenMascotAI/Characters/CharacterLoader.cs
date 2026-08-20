@@ -137,8 +137,9 @@ namespace OpenMascotAI.Characters
         };
 
         /// <summary>
-        /// 시선 시스템이 소유한(매 프레임 Override로 덮어쓰는) 파라미터 ID들 — 자동 생성기가 표정에서
-        /// 이 파라미터들을 피한다(스펙 2026-08-20 §4). 매니페스트 지정이 있으면 그 목록, 없으면 AutoLook 기본 7종.
+        /// 시선 시스템이 매 프레임 값을 더하는(Additive, 2026-08-20 이전엔 Override) 파라미터 ID들 — 자동 생성기가 표정에서
+        /// 이 파라미터들을 피한다(스펙 2026-08-20 §4; 표정 델타가 시선 중심을 밀어 버리므로). 모션은 Additive 덕에 시선 위에
+        /// 그대로 보인다. 매니페스트 지정이 있으면 그 목록, 없으면 AutoLook 기본 7종.
         /// 주의: "선언된" 목록이라 모델에 없는 ID도 포함될 수 있다(로더는 실제 존재하는 것에만 컴포넌트를 붙인다) — 금지 목록 용도로는 무해하다.
         /// </summary>
         public static IEnumerable<string> LookOwnedParameterIds(CharacterManifest m)
@@ -389,9 +390,14 @@ namespace OpenMascotAI.Characters
             }
             else c.Diagnostics.Add(DiagNoAudioSource);
 
-            // 시선
+            // 시선 — Additive(2026-08-20 품질 점검에서 Override→Additive): CubismLookParameter.TickAndEvaluate는
+            // "목표 위치 × Factor"라는 0 중심 오프셋을 돌려주므로 더하기 블렌드가 곧 "모션 위에 시선"이다.
+            // Override였을 때는 시선이 켜지면(기본값) 머리 X/Y·몸 X/Y/Z·눈동자 채널의 대기·터치 모션이 매 프레임 덮여
+            // 머리 Z만 보였다. 누적은 없다 — ParameterStore가 SaveParameters(150, 모션 직후·시선 이전) 값을 다음 프레임
+            // OnModelUpdate에서 복원하므로 표정 Add와 같은 규약으로 보호된다(CharacterLoaderTests.Lucia_ModelUpdate_RestoresParameterBaseline).
+            // 마우스 극단 + 모션 극값이 겹치면 Core 클램프로 포화될 뿐 떨림은 없다.
             var look = root.AddComponent<CubismLookController>();
-            look.BlendMode = CubismParameterBlendMode.Override; look.Damping = 0.15f;
+            look.BlendMode = CubismParameterBlendMode.Additive; look.Damping = 0.15f;
             // SDK(CubismLookController.OnLateUpdate) 계산식:
             //   GoalPosition = transform.InverseTransformPoint(target.GetPosition()) - Center.localPosition;
             // Center.localPosition이 목표에서 그대로 빠진다. 모델 루트를 주면 캐릭터 배치 좌표(구 씬 기준 수백 단위)만큼

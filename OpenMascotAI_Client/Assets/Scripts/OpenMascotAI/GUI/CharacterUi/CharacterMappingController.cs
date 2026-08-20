@@ -447,8 +447,7 @@ namespace OpenMascotAI.GUI.CharacterUi
                 lines.AddRange(wired);
                 lines.AddRange(preNotes);
                 lines.AddRange(result.Notes);
-                if (result.Idle.Count > 0 && map.ExpressionForbidden.Count > 0)
-                    lines.Add("시선 추적을 끄면 대기 모션이 더 풍부해집니다 — 시선이 머리·몸 채널을 덮어씁니다.");
+                // (시선 블렌드가 Additive로 바뀌어 "시선을 끄면 더 풍부" 안내는 더 이상 사실이 아니다 — 2026-08-20)
                 _diag.text = string.Join("\n", lines) + "\n" + _diag.text;
             }
         }
