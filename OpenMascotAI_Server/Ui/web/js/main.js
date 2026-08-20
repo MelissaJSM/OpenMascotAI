@@ -21,12 +21,26 @@ document.querySelectorAll(".nav-btn").forEach((btn) => {
 });
 
 // 설정 적용: 모든 탭의 폼 상태를 모아 PUT /api/config (기존 ApplyButton 동작)
+// 저장 결과(warnings 등)는 onSaved를 가진 탭에 넘기고, 거부(400)·실패는 System 로그에 남긴다.
 document.getElementById("apply-btn").addEventListener("click", async () => {
   const data = {};
   for (const mod of Object.values(tabs)) {
     if (mod.collectConfig) Object.assign(data, mod.collectConfig());
   }
-  await api.put("/api/config", data);
+  let result;
+  try {
+    result = await api.put("/api/config", data);
+  } catch (err) {
+    monitoring.appendLog({ channel: "system", css: "log-error",
+                           message: `설정 저장 실패: ${err.message}` });
+    return;
+  }
+  for (const w of (result && result.warnings) || []) {
+    monitoring.appendLog({ channel: "system", css: "log-warning", message: `설정 경고: ${w}` });
+  }
+  for (const mod of Object.values(tabs)) {
+    if (mod.onSaved) mod.onSaved(result);
+  }
 });
 
 // 프로그램 종료 (기존 ExitButton 동작)
