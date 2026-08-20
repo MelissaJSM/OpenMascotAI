@@ -88,6 +88,8 @@ EXPECTED_SCHEMA = {
             "asr_model": "TEXT NOT NULL DEFAULT '0.6b'",
             "asr_gpu_index": "INTEGER NOT NULL DEFAULT -1",
             "asr_port": "INTEGER NOT NULL DEFAULT 3983",
+            # TTS 감정별 참조 음성 덮어쓰기 (JSON 객체 문자열, 2026-08-20) — '{}' = 전부 기본값
+            "tts_ref_audio": "TEXT DEFAULT '{}'",
         },
     },
 }

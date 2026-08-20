@@ -467,3 +467,24 @@ def test_invalidate_schema_cache_none_clears_all(tmp_path, monkeypatch):
         assert db.connect() is True
         db.close()
     assert len(calls) == 4
+
+
+def test_save_command_persists_tts_ref_audio_json(db, monkeypatch):
+    """감정별 참조 음성 덮어쓰기는 tts_ref_audio 컬럼에 JSON 문자열로 저장된다."""
+    monkeypatch.setattr(server_config.TTS, "REF_AUDIO_OVERRIDES",
+                        {"happy": {"path": "C:/v/h.wav", "text": "기뻐", "lang": "ko"}})
+    assert db.save_command() is True
+    raw = sqlite3.connect(server_config.DB_PATH)
+    row = raw.execute("SELECT tts_ref_audio FROM serverSettings WHERE id = 1").fetchone()
+    raw.close()
+    assert json.loads(row[0]) == {"happy": {"path": "C:/v/h.wav", "text": "기뻐", "lang": "ko"}}
+
+
+def test_schema_seeds_tts_ref_audio_as_empty_object(db):
+    """신규 설치 시드 행의 DDL 기본값 '{}' = 전부 내장 기본 음성 (코드 기본값 {}와 일치)."""
+    assert db.connect() is True
+    db.close()
+    raw = sqlite3.connect(server_config.DB_PATH)
+    row = raw.execute("SELECT tts_ref_audio FROM serverSettings WHERE id = 1").fetchone()
+    raw.close()
+    assert row[0] == "{}"

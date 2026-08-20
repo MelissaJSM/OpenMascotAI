@@ -228,6 +228,8 @@ _TYPED_SENTINELS = {
     "OBSERVE_TEMPERATURE": 0.77,      # float 캐스트 대상
     "GPU_DEVICES": [{"index": 9, "name": "SentinelGPU", "total_mb": 777}],
     "ASR_MODEL": "1.7b",              # 허용값 "0.6b"/"1.7b" 중 비기본값
+    # 감정별 참조 음성 덮어쓰기 — parse가 화이트리스트 키·dict 항목만 남기므로 그 형태로
+    "TTS_REF_AUDIO_OVERRIDES": {"happy": {"path": "C:/s/h.wav", "text": "센티널", "lang": "ko"}},
 }
 _INT_KEYS = frozenset({
     "CONTEXT", "CPU_THREADS", "GPU_LAYERS", "TTS_GPU_INDEX", "FILTER_GPU_INDEX",
@@ -462,3 +464,59 @@ def test_lib_dir_points_to_project_root_lib():
     expected = os.path.abspath(
         os.path.join(os.path.dirname(server_config.__file__), "..", "Lib"))
     assert server_config.LIB_DIR == expected
+
+
+# ── TTS 감정별 참조 음성 덮어쓰기 (2026-08-20) ───────────────────────────────
+
+def test_parse_ref_audio_overrides_accepts_dict_and_json_string():
+    raw = {"happy": {"path": "C:/v/h.wav", "text": "안녕", "lang": "KO"}}
+    assert server_config.parse_ref_audio_overrides(raw) == {
+        "happy": {"path": "C:/v/h.wav", "text": "안녕", "lang": "ko"}}
+    assert server_config.parse_ref_audio_overrides(json.dumps(raw)) == {
+        "happy": {"path": "C:/v/h.wav", "text": "안녕", "lang": "ko"}}
+
+
+def test_parse_ref_audio_overrides_drops_garbage():
+    """빈 문자열·깨진 JSON·비dict·미지 감정·비dict 항목은 전부 버린다 (GPU_DEVICES와 같은 방어)."""
+    assert server_config.parse_ref_audio_overrides("") == {}
+    assert server_config.parse_ref_audio_overrides("{not json") == {}
+    assert server_config.parse_ref_audio_overrides(["happy"]) == {}
+    assert server_config.parse_ref_audio_overrides(None) == {}
+    assert server_config.parse_ref_audio_overrides(
+        {"joy": {"path": "x"}, "sad": "oops", "angry": {"path": "C:/a.wav"}}
+    ) == {"angry": {"path": "C:/a.wav", "text": "", "lang": "ko"}}
+
+
+def test_apply_and_snapshot_roundtrip_ref_audio_overrides(restore_config_after):
+    snap = server_config.snapshot()
+    snap["TTS_REF_AUDIO_OVERRIDES"] = json.dumps(
+        {"sad": {"path": "C:/v/s.wav", "text": "슬퍼", "lang": "ko"}})
+    server_config._apply(snap)
+    assert server_config.TTS.REF_AUDIO_OVERRIDES == {
+        "sad": {"path": "C:/v/s.wav", "text": "슬퍼", "lang": "ko"}}
+    again = server_config.snapshot()
+    assert again["TTS_REF_AUDIO_OVERRIDES"] == {
+        "sad": {"path": "C:/v/s.wav", "text": "슬퍼", "lang": "ko"}}
+    server_config._apply(again)            # 라운드트립 불변
+    assert server_config.snapshot()["TTS_REF_AUDIO_OVERRIDES"] == again["TTS_REF_AUDIO_OVERRIDES"]
+
+
+def test_apply_without_key_resets_overrides_to_empty(restore_config_after):
+    server_config._apply({**server_config.snapshot(),
+                          "TTS_REF_AUDIO_OVERRIDES": {"happy": {"path": "C:/h.wav"}}})
+    data = server_config.snapshot()
+    data.pop("TTS_REF_AUDIO_OVERRIDES")
+    server_config._apply(data)
+    assert server_config.TTS.REF_AUDIO_OVERRIDES == {}
+
+
+def test_db_to_apply_maps_tts_ref_audio_column():
+    assert server_config.DB_TO_APPLY["tts_ref_audio"] == "TTS_REF_AUDIO_OVERRIDES"
+
+
+def test_reload_reads_tts_ref_audio_json_column(tmp_path, monkeypatch, restore_config_after):
+    _seed_db(tmp_path, monkeypatch,
+             tts_ref_audio=json.dumps({"angry": {"path": "C:/a.wav", "text": "화", "lang": "ko"}}))
+    assert server_config.reload() is True
+    assert server_config.TTS.REF_AUDIO_OVERRIDES == {
+        "angry": {"path": "C:/a.wav", "text": "화", "lang": "ko"}}

@@ -106,6 +106,42 @@ class TTS:
     TTS_LANGUAGE: str = "ko"        # auto는 한자 구간 zh 감지 시 품질 저하 가능 → ko 권장
     TEXT_SPLIT_METHOD: str = "cut5" # 문장 분할 방식 — cut5 코드 상수 (UI/config 미노출)
     TTS_GPU_INDEX: int = -1         # 사용할 GPU(Vulkan gpu_id). -1=자동(기본 어댑터)
+    # 감정별 참조 음성(원샷) 사용자 지정 — {감정키: {"path","text","lang"}}.
+    # 덮어쓴 감정만 담고, 없는 키 = Core/tts_client.DEFAULT_REF_AUDIO의 내장 기본값.
+    REF_AUDIO_OVERRIDES: dict = {}
+
+
+# 참조 음성 감정 키·대사 언어 화이트리스트 — tts_client·config_service·UI가 공유하는 진본.
+# (tts_client가 이 모듈을 import하므로 상수는 여기에 둔다 — 역방향 import 금지)
+TTS_EMOTION_KEYS = ("neutral", "happy", "sad", "angry", "surprise")
+TTS_PROMPT_LANGS = ("ko", "ja", "en", "zh")
+
+
+def parse_ref_audio_overrides(value) -> dict:
+    """dict 또는 JSON 문자열을 정규화된 덮어쓰기 dict로 만든다.
+
+    빈 문자열·깨진 JSON·dict가 아닌 값은 {} (GPU_DEVICES와 같은 방어).
+    감정 키는 TTS_EMOTION_KEYS 화이트리스트로 거르고, 항목은 path/text/lang 문자열만
+    남긴다(lang은 소문자, 비면 "ko"). 파일 존재·언어 유효성 검사는 여기서 하지 않는다
+    (저장 경로의 config_service.validate_ref_audio 몫).
+    """
+    if isinstance(value, str):
+        try:
+            value = json.loads(value) if value.strip() else {}
+        except ValueError:
+            return {}
+    if not isinstance(value, dict):
+        return {}
+    out = {}
+    for key, item in value.items():
+        if key not in TTS_EMOTION_KEYS or not isinstance(item, dict):
+            continue
+        out[key] = {
+            "path": str(item.get("path") or ""),
+            "text": str(item.get("text") or ""),
+            "lang": (str(item.get("lang") or "ko")).strip().lower(),
+        }
+    return out
 
 
 class EMOTION:
@@ -145,6 +181,7 @@ DB_TO_APPLY = {
     "llm_frequency_penalty": "LLM_FREQUENCY_PENALTY",
     "tts_language": "TTS_LANGUAGE", "tts_enable": "TTS_MODE",
     "tts_gpu_index": "TTS_GPU_INDEX",
+    "tts_ref_audio": "TTS_REF_AUDIO_OVERRIDES",
     "memory_summary_enable": "MEMORY_SUMMARY_ENABLE",
     "filter_use_gpu": "FILTER_USE_GPU", "filter_gpu_index": "FILTER_GPU_INDEX",
     "character_name": "CHARACTER_NAME", "character_concept": "CHARACTER_CONCEPT",
@@ -234,6 +271,7 @@ def _apply(data: dict):
     else:
         TTS.TTS_MODE = 1 if data.get("TTS_ENABLE", False) else 0
     TTS.TTS_GPU_INDEX = int(data.get("TTS_GPU_INDEX", -1))
+    TTS.REF_AUDIO_OVERRIDES = parse_ref_audio_overrides(data.get("TTS_REF_AUDIO_OVERRIDES", {}))
 
     # ASR (음성인식)
     # bool(str)은 "0"도 참으로 취급하므로(빈 문자열만 거짓) SQLite에서 문자열로
@@ -292,6 +330,7 @@ def snapshot() -> dict:
         # TTS
         "TTS_MODE": TTS.TTS_MODE, "TTS_LANGUAGE": TTS.TTS_LANGUAGE,
         "TTS_GPU_INDEX": TTS.TTS_GPU_INDEX,
+        "TTS_REF_AUDIO_OVERRIDES": dict(TTS.REF_AUDIO_OVERRIDES),
         # ASR
         "ASR_ENABLED": ASR.ASR_ENABLED, "ASR_MODEL": ASR.ASR_MODEL,
         "ASR_GPU_INDEX": ASR.ASR_GPU_INDEX, "ASR_PORT": PORTS.ASR_PORT,

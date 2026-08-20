@@ -30,6 +30,7 @@ SAVE_COLUMNS = (
     "main_server_host", "main_server_port",
     "observe_hash_threshold", "observe_temperature",
     "asr_enabled", "asr_model", "asr_gpu_index", "asr_port",
+    "tts_ref_audio",
 )
 
 
@@ -221,6 +222,8 @@ class SettingsMixin:
             server_config.ASR.ASR_MODEL,
             int(server_config.ASR.ASR_GPU_INDEX),
             int(server_config.PORTS.ASR_PORT),
+            json.dumps(getattr(server_config.TTS, "REF_AUDIO_OVERRIDES", {}) or {},
+                       ensure_ascii=False),
         )
 
         try:
