@@ -1,0 +1,112 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Live2D.Cubism.Framework.Json;
+using UnityEngine;
+
+namespace OpenMascotAI.Characters.AutoGen
+{
+    /// <summary>
+    /// exp3/motion3 JSON 저작 도우미(순수). SDK DTO(CubismExp3Json/CubismMotion3Json)를 직접 만들어
+    /// JsonUtility.ToJson으로 직렬화한다 — 소비자(LoadFrom)도 JsonUtility라 스키마가 어긋날 수 없다.
+    /// </summary>
+    public static class Live2DCurveWriter
+    {
+        public const float Fps = 30f;
+
+        /// <summary>
+        /// Default 중심 범위 비율 f(−1..+1) → 실제 파라미터 값. f=+1이면 Max, f=−1이면 Min, 0이면 Default.
+        /// 진폭을 절대값이 아니라 모델 범위 비율로 정해 "안 보이는 모션"을 원천 차단한다(스펙 §5). 항상 클램프.
+        /// </summary>
+        public static float Level(Live2DParamDescriptor p, float f)
+        {
+            float v = f >= 0f ? p.Default + f * (p.Max - p.Default) : p.Default + f * (p.Default - p.Min);
+            return Mathf.Clamp(v, p.Min, p.Max);
+        }
+
+        /// <summary>
+        /// (시각, 값) 키 목록(오름차순, 2개 이상) → motion3 Segments 배열.
+        /// Catmull-Rom 접선의 제한 베지어(식별자 1)로 만들고, 제어점 값도 [min,max]로 클램프한다 —
+        /// 베지어는 제어점 볼록포 안에 있으므로 커브 전체가 범위를 벗어나지 않는다.
+        /// </summary>
+        public static float[] ToSegments(IReadOnlyList<Vector2> keys, float min, float max)
+        {
+            if (keys == null || keys.Count < 2) throw new ArgumentException("키가 2개 이상이어야 한다");
+            var s = new List<float> { keys[0].x, Mathf.Clamp(keys[0].y, min, max) };
+            for (int i = 1; i < keys.Count; i++)
+            {
+                var p0 = keys[Mathf.Max(0, i - 2)];
+                var p1 = keys[i - 1];
+                var p2 = keys[i];
+                var p3 = keys[Mathf.Min(keys.Count - 1, i + 1)];
+                float dt = p2.x - p1.x;
+                if (dt <= 0f) throw new ArgumentException("키 시각은 오름차순이어야 한다");
+                float m1 = (p2.y - p0.y) / Mathf.Max(1e-4f, p2.x - p0.x);
+                float m2 = (p3.y - p1.y) / Mathf.Max(1e-4f, p3.x - p1.x);
+                s.Add(1f);   // 베지어 세그먼트 식별자
+                s.Add(p1.x + dt / 3f); s.Add(Mathf.Clamp(p1.y + m1 * dt / 3f, min, max));
+                s.Add(p2.x - dt / 3f); s.Add(Mathf.Clamp(p2.y - m2 * dt / 3f, min, max));
+                s.Add(p2.x); s.Add(Mathf.Clamp(p2.y, min, max));
+            }
+            return s.ToArray();
+        }
+
+        /// <summary>
+        /// CubismMotion3Json 미러 — SDK 클래스는 생성자가 private(LoadFrom 팩토리 전용)라 직접 new할 수 없다.
+        /// 필드명·타입을 그대로 복제해 JsonUtility.ToJson 결과가 SDK와 동일한 JSON이 되게 한다.
+        /// (역직렬화 쪽 JsonUtility.FromJson은 생성자를 거치지 않으므로 LoadFrom은 영향받지 않는다.)
+        /// </summary>
+        [Serializable]
+        sealed class MotionJsonRoot
+        {
+            public int Version;
+            public CubismMotion3Json.SerializableMeta Meta;
+            public CubismMotion3Json.SerializableCurve[] Curves;
+            public CubismMotion3Json.SerializableUserData[] UserData;
+        }
+
+        /// <summary>motion3.json 본문. 커브별 페이드는 미지정(-1) — Meta 페이드만 쓴다.</summary>
+        public static string MotionJson(float duration, bool loop, float fade, IReadOnlyList<(string id, float[] segments)> curves)
+        {
+            int totalSegments = 0, totalPoints = 0;
+            var arr = new CubismMotion3Json.SerializableCurve[curves.Count];
+            for (int i = 0; i < curves.Count; i++)
+            {
+                var (id, seg) = curves[i];
+                int segCount = (seg.Length - 2) / 7;   // 베지어만 쓰므로 세그먼트당 7값(식별자1 + 점3×2)
+                totalSegments += segCount;
+                totalPoints += 1 + segCount * 3;
+                arr[i] = new CubismMotion3Json.SerializableCurve
+                { Target = "Parameter", Id = id, Segments = seg, FadeInTime = -1f, FadeOutTime = -1f };
+            }
+            var m = new MotionJsonRoot
+            {
+                Version = 3,
+                Meta = new CubismMotion3Json.SerializableMeta
+                {
+                    Duration = duration, Fps = Fps, Loop = loop, AreBeziersRestricted = true,
+                    CurveCount = curves.Count, TotalSegmentCount = totalSegments, TotalPointCount = totalPoints,
+                    UserDataCount = 0, TotalUserDataSize = 0, FadeInTime = fade, FadeOutTime = fade,
+                },
+                Curves = arr,
+                UserData = new CubismMotion3Json.SerializableUserData[0],
+            };
+            return JsonUtility.ToJson(m);
+        }
+
+        /// <summary>exp3.json 본문 — 전부 Add 블렌드(값 = 목표 − Default 델타, 스펙 §5), 페이드 0.5초.</summary>
+        public static string ExpressionJson(IReadOnlyList<(string id, float addValue)> parameters)
+        {
+            var e = new CubismExp3Json
+            {
+                Type = "Live2D Expression",
+                FadeInTime = 0.5f,
+                FadeOutTime = 0.5f,
+                Parameters = parameters
+                    .Select(p => new CubismExp3Json.SerializableExpressionParameter { Id = p.id, Value = p.addValue, Blend = "Add" })
+                    .ToArray(),
+            };
+            return JsonUtility.ToJson(e);
+        }
+    }
+}
