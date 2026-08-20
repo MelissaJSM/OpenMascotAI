@@ -9,6 +9,7 @@ import logging
 import os
 import sqlite3
 import time
+import wave
 
 import pytest
 from fastapi.testclient import TestClient
@@ -205,6 +206,61 @@ def test_config_put_restarts_when_server_running(tmp_path, monkeypatch):
         monkeypatch.setattr(ManagedProcess, "alive", property(lambda self: True))
         assert c.put("/api/config", json={"LOCATION": "C:/m"}).json()["restarted"] is True
         assert _pump(c, lambda: "restart" in calls)
+
+
+def _wav(path, seconds, rate=16000):
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(rate)
+        w.writeframes(bytes(2 * int(rate * seconds)))
+    return str(path)
+
+
+def test_config_put_rejects_bad_ref_audio_without_saving(tmp_path, monkeypatch):
+    before = FakeDB.saved
+    with make_client(tmp_path, monkeypatch) as c:
+        r = c.put("/api/config", json={"TTS_REF_AUDIO_OVERRIDES": {
+            "happy": {"path": str(tmp_path / "none.wav"), "text": "x", "lang": "ko"}}})
+        assert r.status_code == 400
+        assert "참조 음성[happy]" in r.json()["detail"]
+        assert c.get("/api/config").json()["config"]["TTS_REF_AUDIO_OVERRIDES"] == {}
+    assert FakeDB.saved == before          # 거부 시 DB 저장 0
+
+
+def test_config_put_saves_ref_audio_and_returns_warnings(tmp_path, monkeypatch):
+    short = _wav(tmp_path / "short.wav", 2.0)
+    with make_client(tmp_path, monkeypatch) as c:
+        r = c.put("/api/config", json={"TTS_REF_AUDIO_OVERRIDES": {
+            "sad": {"path": short, "text": "", "lang": "ko"}}})
+        assert r.status_code == 200
+        body = r.json()
+        assert body["ok"] is True and body["db_saved"] is True
+        assert len(body["warnings"]) == 2 and all("참조 음성[sad]" in w for w in body["warnings"])
+        cfg = c.get("/api/config").json()["config"]
+        assert cfg["TTS_REF_AUDIO_OVERRIDES"] == {"sad": {"path": short, "text": "", "lang": "ko"}}
+
+
+def test_config_put_without_ref_audio_key_has_empty_warnings(tmp_path, monkeypatch):
+    with make_client(tmp_path, monkeypatch) as c:
+        assert c.put("/api/config", json={"LOCATION": "C:/m"}).json()["warnings"] == []
+
+
+def test_config_put_empty_ref_audio_clears_overrides(tmp_path, monkeypatch):
+    ok = _wav(tmp_path / "ok.wav", 5.0)
+    with make_client(tmp_path, monkeypatch) as c:
+        c.put("/api/config", json={"TTS_REF_AUDIO_OVERRIDES": {"angry": {"path": ok, "text": "t", "lang": "ko"}}})
+        c.put("/api/config", json={"TTS_REF_AUDIO_OVERRIDES": {}})
+        assert c.get("/api/config").json()["config"]["TTS_REF_AUDIO_OVERRIDES"] == {}
+
+
+def test_tts_ref_audio_defaults_endpoint(tmp_path, monkeypatch):
+    with make_client(tmp_path, monkeypatch) as c:
+        body = c.get("/api/tts/ref-audio/defaults").json()
+    keys = [e["key"] for e in body["emotions"]]
+    assert keys == ["neutral", "happy", "sad", "angry", "surprise"]
+    first = body["emotions"][0]
+    assert first["label"] == "보통" and os.path.isabs(first["path"]) and first["path"].endswith("neutral.wav")
+    assert first["text"] and first["lang"] == "ja"
+    assert body["langs"] == ["ko", "ja", "en", "zh"]
 
 
 def test_config_gpu_valid_flag(tmp_path, monkeypatch):

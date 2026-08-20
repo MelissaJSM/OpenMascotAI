@@ -254,6 +254,14 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
 
     @app.put("/api/config")
     async def put_config(data: dict):
+        # 참조 음성 덮어쓰기는 저장 전에 검증한다 — 원본(data) 기준으로 검사해야
+        # parse가 조용히 버리는 미지 감정 키도 거부할 수 있다. 거부면 전역·DB 불변.
+        warnings: list[str] = []
+        if "TTS_REF_AUDIO_OVERRIDES" in data:
+            errors, warnings = await asyncio.to_thread(
+                config_service.validate_ref_audio, data["TTS_REF_AUDIO_OVERRIDES"])
+            if errors:
+                raise HTTPException(400, " / ".join(errors))
         # 현 스냅샷 위에 얕은 머지 — 프런트가 전체 스냅샷을 보내는 정상 경로에서는
         # 결과가 같고, 일부 키만 담긴 요청이 와도 무관한 기존 설정이 통째로
         # 날아가지 않는다. 저장 경로는 save_command 하나 — config.json 접근 없음.
@@ -265,7 +273,22 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
         if supervisor.procs["main"].alive:
             _fire(supervisor.restart(), "설정 변경 후 재시작")
             restarted = True
-        return {"ok": True, "restarted": restarted, "db_saved": db_saved}
+        return {"ok": True, "restarted": restarted, "db_saved": db_saved,
+                "warnings": warnings}
+
+    @app.get("/api/tts/ref-audio/defaults")
+    async def tts_ref_audio_defaults():
+        """감정 5종의 내장 참조 음성 기본값 — UI가 '기본' 행을 그릴 때 쓴다.
+        tts_client는 requests를 끌어오므로 지연 import (기동 지연 로딩 원칙)."""
+        from Core import tts_client
+        return {
+            "emotions": [
+                {"key": key, "label": tts_client.EMOTION_LABELS[key],
+                 **tts_client.default_ref_audio(key)}
+                for key in server_config.TTS_EMOTION_KEYS
+            ],
+            "langs": list(server_config.TTS_PROMPT_LANGS),
+        }
 
     # ── RAG 진단 (SQL 탭) ────────────────────────────────────────
     @app.post("/api/rag/test")
