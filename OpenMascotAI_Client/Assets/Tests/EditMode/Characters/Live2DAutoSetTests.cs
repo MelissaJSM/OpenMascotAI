@@ -211,5 +211,20 @@ namespace OpenMascotAI.Characters.Tests
             }
             finally { Directory.Delete(dir, true); }
         }
+
+        [Test]
+        public void LookOwnedParameterIds_DefaultIsAutoLookSeven()
+        {
+            var ids = CharacterLoader.LookOwnedParameterIds(new CharacterManifest()).ToList();
+            CollectionAssert.AreEquivalent(new[]
+            { "ParamAngleX", "ParamAngleY", "ParamBodyAngleX", "ParamBodyAngleY", "ParamBodyAngleZ", "ParamEyeBallX", "ParamEyeBallY" }, ids);
+        }
+
+        [Test]
+        public void LookOwnedParameterIds_ManifestOverrides()
+        {
+            var m = new CharacterManifest { hasLookParameters = true, lookParameters = new[] { new LookParameterSpec { id = "MyHead" } } };
+            CollectionAssert.AreEqual(new[] { "MyHead" }, CharacterLoader.LookOwnedParameterIds(m).ToList());
+        }
     }
 }

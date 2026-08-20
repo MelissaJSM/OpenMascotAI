@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Live2D.Cubism.Core;
 using Live2D.Cubism.Framework;
 using Live2D.Cubism.Framework.Expression;
@@ -134,6 +135,15 @@ namespace OpenMascotAI.Characters
             ("ParamBodyAngleX", CubismLookAxis.X, 10f), ("ParamBodyAngleY", CubismLookAxis.Y, 10f), ("ParamBodyAngleZ", CubismLookAxis.X, 10f),
             ("ParamEyeBallX", CubismLookAxis.X, 1f), ("ParamEyeBallY", CubismLookAxis.Y, 1f),
         };
+
+        /// <summary>
+        /// 시선 시스템이 소유한(매 프레임 Override로 덮어쓰는) 파라미터 ID들 — 자동 생성기가 표정에서
+        /// 이 파라미터들을 피한다(스펙 2026-08-20 §4). 매니페스트 지정이 있으면 그 목록, 없으면 AutoLook 기본 7종.
+        /// </summary>
+        public static IEnumerable<string> LookOwnedParameterIds(CharacterManifest m)
+            => (m != null && m.hasLookParameters)
+                ? m.lookParameters.Select(s => s.id)
+                : AutoLook.Select(a => a.id);
 
         public static bool TryLoadSync(CharacterEntry entry, LoaderContext ctx, out LoadedCharacter result, out string error)
         {
