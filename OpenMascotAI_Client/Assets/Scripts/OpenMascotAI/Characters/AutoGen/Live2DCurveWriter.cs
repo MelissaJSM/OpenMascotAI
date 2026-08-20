@@ -28,6 +28,7 @@ namespace OpenMascotAI.Characters.AutoGen
         /// (시각, 값) 키 목록(오름차순, 2개 이상) → motion3 Segments 배열.
         /// Catmull-Rom 접선의 제한 베지어(식별자 1)로 만들고, 제어점 값도 [min,max]로 클램프한다 —
         /// 베지어는 제어점 볼록포 안에 있으므로 커브 전체가 범위를 벗어나지 않는다.
+        /// 클램프가 걸린 키에서는 C1 연속이 끊긴다(범위 안전이 우선) — 극값 키를 영점 교차로 저작해 기울기를 0에 가깝게 두면 발생하지 않는다.
         /// </summary>
         public static float[] ToSegments(IReadOnlyList<Vector2> keys, float min, float max)
         {
@@ -68,11 +69,15 @@ namespace OpenMascotAI.Characters.AutoGen
         /// <summary>motion3.json 본문. 커브별 페이드는 미지정(-1) — Meta 페이드만 쓴다.</summary>
         public static string MotionJson(float duration, bool loop, float fade, IReadOnlyList<(string id, float[] segments)> curves)
         {
+            if (duration <= 0f) throw new ArgumentException("duration은 0보다 커야 한다 — MotionClipData가 0 이하를 거부한다");
+            if (curves == null) throw new ArgumentNullException(nameof(curves));
             int totalSegments = 0, totalPoints = 0;
             var arr = new CubismMotion3Json.SerializableCurve[curves.Count];
             for (int i = 0; i < curves.Count; i++)
             {
                 var (id, seg) = curves[i];
+                if (seg == null || seg.Length < 9 || (seg.Length - 2) % 7 != 0)
+                    throw new ArgumentException("ToSegments가 만든 베지어 전용 배열이어야 한다: " + id);
                 int segCount = (seg.Length - 2) / 7;   // 베지어만 쓰므로 세그먼트당 7값(식별자1 + 점3×2)
                 totalSegments += segCount;
                 totalPoints += 1 + segCount * 3;
@@ -94,9 +99,15 @@ namespace OpenMascotAI.Characters.AutoGen
             return JsonUtility.ToJson(m);
         }
 
-        /// <summary>exp3.json 본문 — 전부 Add 블렌드(값 = 목표 − Default 델타, 스펙 §5), 페이드 0.5초.</summary>
+        /// <summary>
+        /// exp3.json 본문 — 전부 Add 블렌드(값 = 목표 − Default 델타), 페이드 0.5초.
+        /// 스펙 §5 초안은 0..1 파라미터에 Overwrite를 적었지만 델타 기반 Add로 통일했다(2026-08-20 리뷰 비준):
+        /// 델타라 모션·다른 입력과 합성돼도 기준선을 밀어 올릴 뿐이고 상한은 런타임 클램프가 지킨다.
+        /// 스펙 §5도 같은 문구로 정정됨.
+        /// </summary>
         public static string ExpressionJson(IReadOnlyList<(string id, float addValue)> parameters)
         {
+            if (parameters == null) throw new ArgumentNullException(nameof(parameters));
             var e = new CubismExp3Json
             {
                 Type = "Live2D Expression",

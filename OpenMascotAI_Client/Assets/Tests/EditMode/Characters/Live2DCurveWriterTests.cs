@@ -27,6 +27,10 @@ namespace OpenMascotAI.Characters.Tests
             Assert.AreEqual(2f, Live2DCurveWriter.Level(Skew, 0.5f), 1e-4f);
             // 0..1 파라미터에서 음수 f는 Default(0) 아래로 못 내려간다(클램프)
             Assert.AreEqual(0f, Live2DCurveWriter.Level(Breath, -0.5f), 1e-4f);
+            // Default가 Max에 붙은 퇴화 범위: 양수 f는 움직일 여지가 없어 Default에 머문다
+            var pinned = new Live2DParamDescriptor { Id = "Q", Min = 0f, Max = 1f, Default = 1f };
+            Assert.AreEqual(1f, Live2DCurveWriter.Level(pinned, 0.7f), 1e-4f);
+            Assert.AreEqual(0.3f, Live2DCurveWriter.Level(pinned, -0.7f), 1e-4f);
         }
 
         [Test]
@@ -39,6 +43,9 @@ namespace OpenMascotAI.Characters.Tests
             Assert.NotNull(clip, "소비자 파서가 못 읽는다");
             Assert.AreEqual(2f, clip.Length, 1e-3f);
             Assert.IsTrue(clip.Loop);
+            Assert.AreEqual(1f, clip.FadeInTime, 1e-4f);
+            Assert.AreEqual(1f, clip.FadeOutTime, 1e-4f);
+            Assert.AreEqual(-1f, clip.FadeIns[0], 1e-4f);   // 커브별 페이드는 미지정으로 남는다
             Assert.AreEqual(1, clip.CurveCount);
             Assert.AreEqual(MotionCurveKind.Parameter, clip.Kinds[0]);
             Assert.AreEqual(10f, clip.Curves[0].Evaluate(1f), 0.2f);
@@ -85,6 +92,16 @@ namespace OpenMascotAI.Characters.Tests
             Assert.AreEqual(4, m.Meta.TotalSegmentCount);      // 커브당 (키 3 − 1) = 2
             Assert.AreEqual(14, m.Meta.TotalPointCount);       // 커브당 1 + 2×3 = 7
             Assert.IsTrue(m.Meta.AreBeziersRestricted);
+        }
+
+        [Test]
+        public void ToSegments_And_MotionJson_RejectInvalidInputs()
+        {
+            Assert.Throws<System.ArgumentException>(() => Live2DCurveWriter.ToSegments(null, -1f, 1f));
+            Assert.Throws<System.ArgumentException>(() => Live2DCurveWriter.ToSegments(new List<Vector2> { Vector2.zero }, -1f, 1f));
+            Assert.Throws<System.ArgumentException>(() => Live2DCurveWriter.ToSegments(new List<Vector2> { new Vector2(1f, 0f), new Vector2(1f, 1f) }, -1f, 1f));
+            Assert.Throws<System.ArgumentException>(() => Live2DCurveWriter.MotionJson(0f, false, 0.3f, new List<(string, float[])>()));
+            Assert.Throws<System.ArgumentException>(() => Live2DCurveWriter.MotionJson(1f, false, 0.3f, new List<(string, float[])> { ("X", new float[] { 0f, 0f, 0f }) }));
         }
     }
 }
