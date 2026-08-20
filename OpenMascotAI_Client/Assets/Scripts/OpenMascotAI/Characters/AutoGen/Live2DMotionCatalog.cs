@@ -1,0 +1,150 @@
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+
+namespace OpenMascotAI.Characters.AutoGen
+{
+    /// <summary>생성 결과 — 파일명(확장자 포함)과 JSON 본문. 경로 결합·기록은 호출자 몫(순수 유지).</summary>
+    public sealed class Live2DAutoSetResult
+    {
+        public readonly List<(string slot, string fileName, string json)> Expressions = new List<(string, string, string)>();
+        public readonly List<(string fileName, string json)> Idle = new List<(string, string)>();
+        public readonly List<(string fileName, string json)> Touch = new List<(string, string)>();
+        /// <summary>건너뜀·요약 — 진단 카드에 그대로 붙인다.</summary>
+        public readonly List<string> Notes = new List<string>();
+        public bool IsEmpty => Expressions.Count == 0 && Idle.Count == 0 && Touch.Count == 0;
+    }
+
+    /// <summary>
+    /// 기본기 세트 카탈로그(스펙 §5). 역할이 해석된 파라미터만 쓰고, 커브가 하나도 안 남는 클립은
+    /// 생성하지 않는다. 난수·시각을 쓰지 않아 같은 입력이면 같은 출력(결정적).
+    /// 키 값은 전부 범위 비율 f(−1..+1, Live2DCurveWriter.Level 규약)이고, 루프 클립은 시작=끝이다.
+    /// VRMA 실측 교훈 적용: 진동은 극값 사이 영점 교차 키, 부위별 극값 시각 어긋냄, 반동은 0.25초 이상.
+    /// </summary>
+    public static class Live2DMotionCatalog
+    {
+        public const string FilePrefix = "oma_";
+
+        static readonly (string slot, string fileName, (Live2DRole role, float f)[] parts)[] ExpressionRecipes =
+        {
+            (EmotionSlots.Happy, "oma_happy.exp3.json", new[]
+            { (Live2DRole.EyeSmileL, 1f), (Live2DRole.EyeSmileR, 1f), (Live2DRole.MouthForm, 1f),
+              (Live2DRole.Cheek, 1f), (Live2DRole.BrowLY, 0.3f), (Live2DRole.BrowRY, 0.3f) }),
+            (EmotionSlots.Sad, "oma_sad.exp3.json", new[]
+            { (Live2DRole.BrowLY, -0.7f), (Live2DRole.BrowRY, -0.7f), (Live2DRole.BrowLForm, -0.6f),
+              (Live2DRole.BrowRForm, -0.6f), (Live2DRole.MouthForm, -1f) }),
+            (EmotionSlots.Angry, "oma_angry.exp3.json", new[]
+            { (Live2DRole.BrowLAngle, -0.8f), (Live2DRole.BrowRAngle, -0.8f), (Live2DRole.BrowLY, -0.4f),
+              (Live2DRole.BrowRY, -0.4f), (Live2DRole.MouthForm, -0.7f) }),
+            (EmotionSlots.Loading, "oma_loading.exp3.json", new[]
+            { (Live2DRole.BrowLY, 0.5f), (Live2DRole.BrowRY, -0.2f), (Live2DRole.MouthForm, -0.2f) }),
+        };
+
+        public static Live2DAutoSetResult Build(Live2DRoleMap map, IReadOnlyCollection<string> emptyEmotionSlots,
+            bool needIdle, bool needTouch)
+        {
+            var r = new Live2DAutoSetResult();
+
+            foreach (var (slot, fileName, parts) in ExpressionRecipes)
+            {
+                if (!emptyEmotionSlots.Contains(slot)) continue;
+                var ps = new List<(string, float)>();
+                foreach (var (role, f) in parts)
+                {
+                    if (!map.Roles.TryGetValue(role, out var p) || map.ExpressionForbidden.Contains(role)) continue;
+                    float add = Live2DCurveWriter.Level(p, f) - p.Default;   // Add 블렌드용 델타
+                    if (Mathf.Abs(add) > 1e-4f) ps.Add((p.Id, add));
+                }
+                if (ps.Count == 0) { r.Notes.Add(slot + " 표정: 쓸 파라미터 없음 → 건너뜀"); continue; }
+                r.Expressions.Add((slot, fileName, Live2DCurveWriter.ExpressionJson(ps)));
+            }
+
+            if (needIdle)
+            {
+                AddClip(r.Idle, r.Notes, "oma_idle_breath.motion3.json", 5.0f, true, 1.0f, BreathCurves(map));
+                AddClip(r.Idle, r.Notes, "oma_idle_sway.motion3.json", 6.0f, true, 1.0f, SwayCurves(map));
+                AddClip(r.Idle, r.Notes, "oma_idle_look.motion3.json", 5.5f, true, 1.0f, LookCurves(map));
+            }
+            if (needTouch)
+            {
+                AddClip(r.Touch, r.Notes, "oma_touch_startle.motion3.json", 1.6f, false, 0.3f, StartleCurves(map));
+                AddClip(r.Touch, r.Notes, "oma_touch_happy.motion3.json", 1.8f, false, 0.3f, TouchHappyCurves(map));
+            }
+            return r;
+        }
+
+        static void AddClip(List<(string, string)> into, List<string> notes, string fileName,
+            float duration, bool loop, float fade, List<(string id, float[] seg)> curves)
+        {
+            if (curves.Count == 0) { notes.Add(fileName + ": 쓸 파라미터 없음 → 건너뜀"); return; }
+            into.Add((fileName, Live2DCurveWriter.MotionJson(duration, loop, fade, curves)));
+        }
+
+        /// <summary>역할이 있으면 키(t, f)를 실제 값 커브로 바꿔 담는다. 없으면 조용히 생략.</summary>
+        static void Add(List<(string id, float[] seg)> curves, Live2DRoleMap map, Live2DRole role,
+            params (float t, float f)[] keys)
+        {
+            if (!map.Roles.TryGetValue(role, out var p)) return;
+            var pts = keys.Select(k => new Vector2(k.t, Live2DCurveWriter.Level(p, k.f))).ToList();
+            curves.Add((p.Id, Live2DCurveWriter.ToSegments(pts, p.Min, p.Max)));
+        }
+
+        // ── 클립 정의 ──────────────────────────────────────────────────────
+
+        /// <summary>호흡 대기 — Breath가 주역(전 범위), 몸·머리는 미세. 생존 채널: Breath·HeadZ.</summary>
+        static List<(string id, float[] seg)> BreathCurves(Live2DRoleMap m)
+        {
+            var c = new List<(string, float[])>();
+            Add(c, m, Live2DRole.Breath, (0f, 0f), (1.2f, 1f), (2.5f, 0.1f), (3.7f, 0.95f), (5f, 0f));
+            Add(c, m, Live2DRole.BodyX, (0f, 0f), (1.5f, 0.06f), (2.6f, 0f), (3.8f, -0.05f), (5f, 0f));
+            Add(c, m, Live2DRole.HeadZ, (0f, 0f), (1f, 0.06f), (2.2f, -0.03f), (3.3f, 0.05f), (4.2f, -0.04f), (5f, 0f));
+            return c;
+        }
+
+        /// <summary>좌우 스웨이 — 몸이 주역, 머리 X는 반대(카운터), 머리 Z는 다른 주기. 생존 채널: HeadZ.</summary>
+        static List<(string id, float[] seg)> SwayCurves(Live2DRoleMap m)
+        {
+            var c = new List<(string, float[])>();
+            Add(c, m, Live2DRole.BodyX, (0f, 0f), (1.3f, 0.35f), (3f, 0f), (4.4f, -0.32f), (6f, 0f));
+            Add(c, m, Live2DRole.BodyZ, (0f, 0f), (1.5f, 0.18f), (3.1f, 0f), (4.6f, -0.16f), (6f, 0f));
+            Add(c, m, Live2DRole.HeadX, (0f, 0f), (1.6f, -0.14f), (3.2f, 0f), (4.7f, 0.12f), (6f, 0f));
+            Add(c, m, Live2DRole.HeadZ, (0f, 0f), (0.9f, 0.22f), (2.1f, 0f), (3.4f, -0.2f), (4.8f, 0.08f), (6f, 0f));
+            return c;
+        }
+
+        /// <summary>둘러보기 — 눈이 먼저, 머리가 따라간다. 좌우 진폭을 어긋내 기계적 대칭을 피한다. 생존 채널: HeadZ.</summary>
+        static List<(string id, float[] seg)> LookCurves(Live2DRoleMap m)
+        {
+            var c = new List<(string, float[])>();
+            Add(c, m, Live2DRole.EyeBallX, (0f, 0f), (0.7f, 0.55f), (1.9f, 0.5f), (2.6f, 0f), (3.4f, -0.45f), (4.4f, -0.4f), (5.5f, 0f));
+            Add(c, m, Live2DRole.HeadX, (0f, 0f), (1f, 0.45f), (2f, 0.42f), (2.8f, 0f), (3.7f, -0.4f), (4.6f, -0.35f), (5.5f, 0f));
+            Add(c, m, Live2DRole.HeadY, (0f, 0f), (1.2f, -0.08f), (2.6f, 0f), (3.9f, 0.06f), (5.5f, 0f));
+            Add(c, m, Live2DRole.HeadZ, (0f, 0f), (1.4f, 0.15f), (2.8f, 0f), (4.1f, -0.12f), (5.5f, 0f));
+            return c;
+        }
+
+        /// <summary>움찔 — 0.28초 반동(스프링 안전 하한 0.25초 위) 후 오버슈트를 지나 진정.</summary>
+        static List<(string id, float[] seg)> StartleCurves(Live2DRoleMap m)
+        {
+            var c = new List<(string, float[])>();
+            Add(c, m, Live2DRole.BodyX, (0f, 0f), (0.28f, -0.5f), (0.7f, -0.35f), (1.1f, 0.08f), (1.6f, 0f));
+            Add(c, m, Live2DRole.BodyZ, (0f, 0f), (0.28f, 0.3f), (0.75f, 0.2f), (1.15f, -0.05f), (1.6f, 0f));
+            Add(c, m, Live2DRole.HeadZ, (0f, 0f), (0.26f, -0.4f), (0.7f, -0.28f), (1.1f, 0.06f), (1.6f, 0f));
+            Add(c, m, Live2DRole.HeadY, (0f, 0f), (0.28f, 0.35f), (0.7f, 0.22f), (1.15f, -0.05f), (1.6f, 0f));
+            return c;
+        }
+
+        /// <summary>기쁨 터치 — 끄덕 2박(사이 영점 교차 키) + 웃음이 잠깐 왔다 간다.</summary>
+        static List<(string id, float[] seg)> TouchHappyCurves(Live2DRoleMap m)
+        {
+            var c = new List<(string, float[])>();
+            Add(c, m, Live2DRole.HeadY, (0f, 0f), (0.25f, -0.45f), (0.45f, 0f), (0.62f, 0.1f), (0.8f, 0f), (1f, -0.35f), (1.2f, 0f), (1.5f, 0.05f), (1.8f, 0f));
+            Add(c, m, Live2DRole.HeadZ, (0f, 0f), (0.5f, 0.18f), (1.1f, 0.15f), (1.8f, 0f));
+            Add(c, m, Live2DRole.MouthForm, (0f, 0f), (0.35f, 0.9f), (1.3f, 0.85f), (1.8f, 0f));
+            Add(c, m, Live2DRole.EyeSmileL, (0f, 0f), (0.35f, 1f), (1.3f, 1f), (1.8f, 0f));
+            Add(c, m, Live2DRole.EyeSmileR, (0f, 0f), (0.35f, 1f), (1.3f, 1f), (1.8f, 0f));
+            Add(c, m, Live2DRole.Cheek, (0f, 0f), (0.4f, 0.8f), (1.3f, 0.8f), (1.8f, 0f));
+            return c;
+        }
+    }
+}

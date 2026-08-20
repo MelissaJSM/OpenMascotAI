@@ -38,13 +38,13 @@ namespace OpenMascotAI.Characters.Tests
         {
             var keys = new List<Vector2> { new Vector2(0f, 0f), new Vector2(1f, 10f), new Vector2(2f, 0f) };
             var seg = Live2DCurveWriter.ToSegments(keys, -30f, 30f);
-            var json = Live2DCurveWriter.MotionJson(2f, true, 1f, new List<(string, float[])> { ("ParamAngleZ", seg) });
+            var json = Live2DCurveWriter.MotionJson(2f, true, 0.7f, new List<(string, float[])> { ("ParamAngleZ", seg) });
             var clip = MotionClipData.FromMotion3Json(json, "t");
             Assert.NotNull(clip, "소비자 파서가 못 읽는다");
             Assert.AreEqual(2f, clip.Length, 1e-3f);
             Assert.IsTrue(clip.Loop);
-            Assert.AreEqual(1f, clip.FadeInTime, 1e-4f);
-            Assert.AreEqual(1f, clip.FadeOutTime, 1e-4f);
+            Assert.AreEqual(0.7f, clip.FadeInTime, 1e-4f);
+            Assert.AreEqual(0.7f, clip.FadeOutTime, 1e-4f);
             Assert.AreEqual(-1f, clip.FadeIns[0], 1e-4f);   // 커브별 페이드는 미지정으로 남는다
             Assert.AreEqual(1, clip.CurveCount);
             Assert.AreEqual(MotionCurveKind.Parameter, clip.Kinds[0]);
