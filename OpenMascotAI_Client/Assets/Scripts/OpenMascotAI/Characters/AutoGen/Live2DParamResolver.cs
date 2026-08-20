@@ -1,0 +1,135 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace OpenMascotAI.Characters.AutoGen
+{
+    /// <summary>생성기가 아는 파라미터 역할(스펙 §6). 모델의 실제 ID는 Live2DParamResolver가 찾는다.</summary>
+    public enum Live2DRole
+    {
+        BodyX, BodyY, BodyZ,      // 몸 회전 — Body가 Head보다 앞이어야 이름 힌트에서 "bodyanglex"가 "anglex"보다 먼저 선점한다
+        HeadX, HeadY, HeadZ,      // 머리 회전(X/Y는 통상 시선 소유, Z는 자유 = 생존 채널)
+        EyeBallX, EyeBallY,       // 눈동자(통상 시선 소유)
+        EyeSmileL, EyeSmileR,
+        BrowLY, BrowRY, BrowLForm, BrowRForm, BrowLAngle, BrowRAngle,
+        MouthForm, Cheek, Breath,
+    }
+
+    /// <summary>모델 파라미터 1개의 요약(순수 데이터) — CubismModel.Parameters + cdi3 표시 이름.</summary>
+    public struct Live2DParamDescriptor
+    {
+        public string Id;
+        public float Min;
+        public float Max;
+        public float Default;
+        /// <summary>cdi3 표시 이름 — 없으면 빈 문자열.</summary>
+        public string DisplayName;
+    }
+
+    /// <summary>해석 결과. ExpressionForbidden = 시선 소유 역할(표정에서 생략, 모션은 허용 — 스펙 §4).</summary>
+    public sealed class Live2DRoleMap
+    {
+        public readonly Dictionary<Live2DRole, Live2DParamDescriptor> Roles = new Dictionary<Live2DRole, Live2DParamDescriptor>();
+        public readonly HashSet<Live2DRole> ExpressionForbidden = new HashSet<Live2DRole>();
+        public bool Has(Live2DRole r) => Roles.ContainsKey(r);
+    }
+
+    /// <summary>
+    /// 파라미터 → 역할 해석(스펙 §6). 순수·결정적. 순서: 표준 ID 정확 일치 → cdi3 이름/ID 부분 일치 → 실패.
+    /// 한 파라미터는 한 역할에만 배정된다(선점). bannedIds(눈깜빡임·립싱크)는 어디에도 쓰지 않는다.
+    /// </summary>
+    public static class Live2DParamResolver
+    {
+        // Cubism 표준 파라미터 ID. Norm()이 대소문자·공백·밑줄·하이픈을 지우므로 구형 PARAM_ANGLE_X 표기도 같은 키가 된다.
+        static readonly (Live2DRole role, string std)[] Standard =
+        {
+            (Live2DRole.BodyX, "ParamBodyAngleX"), (Live2DRole.BodyY, "ParamBodyAngleY"), (Live2DRole.BodyZ, "ParamBodyAngleZ"),
+            (Live2DRole.HeadX, "ParamAngleX"), (Live2DRole.HeadY, "ParamAngleY"), (Live2DRole.HeadZ, "ParamAngleZ"),
+            (Live2DRole.EyeBallX, "ParamEyeBallX"), (Live2DRole.EyeBallY, "ParamEyeBallY"),
+            (Live2DRole.EyeSmileL, "ParamEyeLSmile"), (Live2DRole.EyeSmileR, "ParamEyeRSmile"),
+            (Live2DRole.BrowLY, "ParamBrowLY"), (Live2DRole.BrowRY, "ParamBrowRY"),
+            (Live2DRole.BrowLForm, "ParamBrowLForm"), (Live2DRole.BrowRForm, "ParamBrowRForm"),
+            (Live2DRole.BrowLAngle, "ParamBrowLAngle"), (Live2DRole.BrowRAngle, "ParamBrowRAngle"),
+            (Live2DRole.MouthForm, "ParamMouthForm"), (Live2DRole.Cheek, "ParamCheek"), (Live2DRole.Breath, "ParamBreath"),
+        };
+
+        // cdi3 표시 이름/ID 부분 일치 힌트(정규화 후 Contains). 표 순서 = 선점 순서 — Body*가 Head*보다 먼저다.
+        static readonly (Live2DRole role, string[] kws)[] NameHints =
+        {
+            (Live2DRole.BodyX, new[] { "bodyanglex", "bodyx", "몸좌우", "몸통좌우", "体の回転x", "体x" }),
+            (Live2DRole.BodyY, new[] { "bodyangley", "bodyy", "몸상하", "몸통상하", "体の回転y", "体y" }),
+            (Live2DRole.BodyZ, new[] { "bodyanglez", "bodyz", "몸기울", "몸통기울", "体の回転z", "体z" }),
+            (Live2DRole.HeadX, new[] { "anglex", "머리좌우", "얼굴좌우", "顔の回転x", "角度x" }),
+            (Live2DRole.HeadY, new[] { "angley", "머리상하", "얼굴상하", "顔の回転y", "角度y" }),
+            (Live2DRole.HeadZ, new[] { "anglez", "머리기울", "갸웃", "顔の回転z", "角度z" }),
+            (Live2DRole.EyeBallX, new[] { "eyeballx", "눈동자좌우", "눈동자x", "目玉x", "瞳x" }),
+            (Live2DRole.EyeBallY, new[] { "eyebally", "눈동자상하", "눈동자y", "目玉y", "瞳y" }),
+            (Live2DRole.EyeSmileL, new[] { "eyelsmile", "왼눈웃음", "左目笑" }),
+            (Live2DRole.EyeSmileR, new[] { "eyersmile", "오른눈웃음", "右目笑" }),
+            (Live2DRole.BrowLY, new[] { "browly", "왼눈썹높이", "左眉上下" }),
+            (Live2DRole.BrowRY, new[] { "browry", "오른눈썹높이", "右眉上下" }),
+            (Live2DRole.BrowLForm, new[] { "browlform", "왼눈썹형태", "左眉変形" }),
+            (Live2DRole.BrowRForm, new[] { "browrform", "오른눈썹형태", "右眉変形" }),
+            (Live2DRole.BrowLAngle, new[] { "browlangle", "왼눈썹각도", "左眉角度" }),
+            (Live2DRole.BrowRAngle, new[] { "browrangle", "오른눈썹각도", "右眉角度" }),
+            (Live2DRole.MouthForm, new[] { "mouthform", "입꼬리", "입모양", "口変形" }),
+            (Live2DRole.Cheek, new[] { "cheek", "홍조", "照れ", "頬" }),
+            (Live2DRole.Breath, new[] { "breath", "호흡", "呼吸" }),
+        };
+
+        public static Live2DRoleMap Resolve(IReadOnlyList<Live2DParamDescriptor> parameters,
+            IEnumerable<string> bannedIds, IEnumerable<string> lookOwnedIds)
+        {
+            var map = new Live2DRoleMap();
+            var ps = (parameters ?? new List<Live2DParamDescriptor>()).Where(p => !string.IsNullOrEmpty(p.Id)).ToList();
+            var banned = new HashSet<string>((bannedIds ?? Enumerable.Empty<string>()).Select(Norm));
+            var used = new HashSet<string>(StringComparer.Ordinal);
+
+            // 1) 표준 ID 정확 일치("param" 접두사 유무 허용)
+            foreach (var (role, std) in Standard)
+            {
+                var key = Norm(std); var keyBare = StripParam(key);
+                foreach (var p in ps)
+                {
+                    if (used.Contains(p.Id) || banned.Contains(Norm(p.Id))) continue;
+                    var n = Norm(p.Id);
+                    if (n == key || StripParam(n) == keyBare) { map.Roles[role] = p; used.Add(p.Id); break; }
+                }
+            }
+
+            // 2) cdi3 이름/ID 부분 일치 — 표준으로 못 찾은 역할만
+            foreach (var (role, kws) in NameHints)
+            {
+                if (map.Roles.ContainsKey(role)) continue;
+                foreach (var p in ps)
+                {
+                    if (used.Contains(p.Id) || banned.Contains(Norm(p.Id))) continue;
+                    var hay = Norm(p.DisplayName) + "|" + Norm(p.Id);
+                    if (kws.Any(k => hay.Contains(k))) { map.Roles[role] = p; used.Add(p.Id); break; }
+                }
+            }
+
+            // 3) 시선 소유 역할 표시(표정 금지 — 스펙 §4)
+            var look = new HashSet<string>((lookOwnedIds ?? Enumerable.Empty<string>()).Select(Norm));
+            foreach (var kv in map.Roles)
+                if (look.Contains(Norm(kv.Value.Id))) map.ExpressionForbidden.Add(kv.Key);
+            return map;
+        }
+
+        /// <summary>소문자 + 공백/밑줄/하이픈 제거 — CJK는 그대로 남는다.</summary>
+        internal static string Norm(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            var sb = new System.Text.StringBuilder(s.Length);
+            foreach (var ch in s)
+            {
+                if (ch == ' ' || ch == '_' || ch == '-' || ch == '\t') continue;
+                sb.Append(char.ToLowerInvariant(ch));
+            }
+            return sb.ToString();
+        }
+
+        static string StripParam(string norm)
+            => norm.StartsWith("param", StringComparison.Ordinal) ? norm.Substring(5) : norm;
+    }
+}
