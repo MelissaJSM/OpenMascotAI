@@ -1,9 +1,9 @@
 using System.Collections.Generic;
 using NUnit.Framework;
-using ProjectLucia.Characters.Ui;
+using OpenMascotAI.Characters.Ui;
 using UnityEngine;
 
-namespace ProjectLucia.Characters.Tests
+namespace OpenMascotAI.Characters.Tests
 {
     public class EmotionImageResolverTests
     {

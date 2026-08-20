@@ -1,0 +1,362 @@
+using UnityEngine;
+// ReSharper disable InconsistentNaming
+
+namespace OpenMascotAI.Status
+{
+    /// <summary>
+    /// UI 요소 및 설정 관련 열거형(Enum)들을 관리하는 정적 클래스입니다.
+    /// </summary>
+    public static class UISettingEnums
+    {
+        #region UI Components (UI 컴포넌트 인덱스)
+
+        /// <summary>
+        /// InputField UI 요소들의 인덱스 정의
+        /// </summary>
+        public enum InputEnum
+        {
+            [Tooltip("기본 입력 필드")]
+            InputField = 0,
+            [Tooltip("서버 IP 입력 필드")]
+            ServerIP = 1,
+            [Tooltip("서버 포트 입력 필드")]
+            ServerPort = 2,
+            [Tooltip("MySQL IP 입력 필드")]
+            SqlIP = 3,
+            [Tooltip("데이터베이스 이름 입력 필드")]
+            DatabaseName = 4,
+            [Tooltip("MySQL 사용자 이름 입력 필드")]
+            SqlUserName = 5,
+            [Tooltip("MySQL 비밀번호 입력 필드")]
+            SqlPassword = 6,
+            [Tooltip("MySQL 포트 입력 필드")]
+            SqlPort = 7,
+            [Tooltip("피드백 입력 필드")]
+            Feedback = 8,
+            [Tooltip("기존 비밀번호 입력 필드 (잠금 해제 등)")]
+            OldPassword = 9,
+            [Tooltip("새 비밀번호 입력 필드")]
+            NewPassword = 10,
+            [Tooltip("새 비밀번호 확인 입력 필드")]
+            NewPasswordCheck = 11,
+            [Tooltip("잠금 화면 비밀번호 입력 필드")]
+            LockPasswordInput = 12,
+            [Tooltip("사용자 이름 입력 필드")]
+            UserName = 13
+        }
+
+        /// <summary>
+        /// Dropdown UI 요소들의 인덱스 정의
+        /// </summary>
+        public enum DropDownEnum
+        {
+            // 그래픽 관련
+            [Tooltip("그래픽 프리셋 선택")]
+            PresetDropDown = 0,
+            [Tooltip("안티앨리어싱 모드 선택")]
+            AntiDropDown = 1,
+            [Tooltip("MSAA 품질 선택")]
+            MSAAQuality = 2,
+            [Tooltip("SMAA 품질 선택")]
+            SmaaQuality = 3,
+            [Tooltip("이방성 필터링(Anisotropic Filtering) 수준 선택")]
+            AnisotropicFiltering = 4,
+            [Tooltip("밉맵(MipMap) 설정 선택")]
+            MipMap = 5,
+            [Tooltip("렌더링 경로(Rendering Path) 선택")]
+            RenderingPath = 6,
+            [Tooltip("수직 동기화(VSync) 설정 선택")]
+            VSync = 7,
+            
+            // 음성 및 기타
+            // 8번은 구 클라 전사 모델 드롭다운 자리 — 서버 ASR 전환으로 결번.
+            // 모든 항목이 명시적 값을 갖고 있어 제거해도 뒤 항목 인덱스는 밀리지 않는다(씬 배열과 결합).
+            [Tooltip("마이크 장치 선택")]
+            MicDevice = 9,
+            // 10번은 구 클라 전사 언어(기본 언어) 드롭다운 자리 — 서버 ASR 전환으로 결번.
+            [Tooltip("리얼타임 픽셀 품질 선택")]
+            RealtimePixel = 11,
+            [Tooltip("아이콘 페이드 효과 설정")]
+            IconFade = 12,
+            [Tooltip("말풍선 텍스트 표시 설정")]
+            BubbleText = 13,
+            [Tooltip("사용자 성별 선택")]
+            UserGender = 14,
+            // 15번은 구 클라 전사 양자화 드롭다운 자리 — 서버 ASR 전환으로 결번.
+            [Tooltip("알림 설정")]
+            Notification = 16,
+        }
+
+        /// <summary>
+        /// Scrollbar UI 요소들의 인덱스 정의
+        /// </summary>
+        public enum ScrollbarEnum
+        {
+            [Tooltip("Live2D 모델 크기 조절")]
+            Live2dSizeScrollbar = 0,
+            
+            // 그래픽 세부 설정
+            [Tooltip("프레임 제한 설정")]
+            FrameLimitScrollbar = 1,
+            [Tooltip("Jitter Spread 설정")]
+            JitterSpreadScrollbar = 2,
+            [Tooltip("Stationary Blending 설정")]
+            StaionaryBlendingScrollbar = 3,
+            [Tooltip("Motion Blending 설정")]
+            MotionBlendingScrollbar = 4,
+            [Tooltip("선명도(Sharpness) 설정")]
+            SharpnessScrollbar = 5,
+            
+            // UI 및 동작 설정
+            [Tooltip("대화창 폰트 크기 조절")]
+            TalkFontScrollbar = 6,
+            [Tooltip("대기 모션 랜덤 최대 시간 간격")]
+            IdleMotionRandomMax = 7,
+            [Tooltip("대기 모션 랜덤 최소 시간 간격")]
+            IdleMotionRandomMin = 8,
+            [Tooltip("대기 모션 고정 시간 간격")]
+            IdleMotionFixed = 9,
+            
+            // DesktopObserver (화면 캡처) 설정
+            [Tooltip("최소 전송 간격 설정")]
+            MinSendIntervalScrollbar = 10,
+
+            // 11번은 구 화자 인식 유사도 임계값 슬라이더 자리 — 화자 등록 UI 제거로 결번.
+        }
+
+        /// <summary>
+        /// Text UI 요소들의 인덱스 정의
+        /// </summary>
+        public enum TextsEnum
+        {
+            [Tooltip("응답 텍스트 표시")]
+            ResponseText = 0,
+            [Tooltip("서버 상태 표시")]
+            ServerStatusText = 1,
+            
+            // 슬라이더 값 표시용 텍스트
+            [Tooltip("프레임 제한 값 표시")]
+            FrameLimitSidebarText = 2,
+            [Tooltip("Jitter Spread 값 표시")]
+            JitterSpreadSidebarText = 3,
+            [Tooltip("Stationary Blending 값 표시")]
+            StationaryBlendingSidebarText = 4,
+            [Tooltip("Motion Blending 값 표시")]
+            MotionBlendingSidebarText = 5,
+            [Tooltip("선명도 값 표시")]
+            SharpnessSidebarText = 6,
+            
+            [Tooltip("MySQL 상태 표시")]
+            MySqlStatusText = 7,
+            [Tooltip("마우스 좌표 표시")]
+            MouseCoordText = 8,
+            [Tooltip("히트 테스트 결과 표시")]
+            HitText = 9,
+            [Tooltip("디버그 로그 표시")]
+            DebugText = 10,
+            [Tooltip("Live2D 크기 값 표시")]
+            L2dSizeText = 11,
+            [Tooltip("폰트 크기 값 표시")]
+            FontSizeText = 12,
+            
+            // 대기 모션 설정 값 표시
+            [Tooltip("대기 모션 랜덤 최대 시간 값 표시")]
+            IdleMotionRandomMax = 13,
+            [Tooltip("대기 모션 랜덤 최소 시간 값 표시")]
+            IdleMotionRandomMin = 14,
+            [Tooltip("대기 모션 고정 시간 값 표시")]
+            IdleMotionFixed = 15,
+            
+            // GPU 정보 표시
+            // 16~18번은 구 GPU 매칭 화면(제목/안내/버튼) 자리 — 서버 ASR 전환으로 결번.
+            // 모든 항목이 명시적 값이라 제거해도 뒤 인덱스는 밀리지 않는다(씬 배열과 결합).
+            [Tooltip("감지된 GPU 이름")]
+            GPUName = 19,
+            [Tooltip("GPU 상태 정보")]
+            GPUStatus = 20,
+            [Tooltip("VRAM 정보")]
+            GPUVram = 21,
+            
+            // DesktopObserver 설정 값 표시
+            [Tooltip("최소 전송 간격 값 표시")]
+            MinSendIntervalText = 22,
+
+            // 23번은 구 화자 인식 유사도 임계값 표시 자리 — 화자 등록 UI 제거로 결번.
+        }
+
+        /// <summary>
+        /// Toggle UI 요소들의 인덱스 정의
+        /// </summary>
+        public enum TogglesEnum
+        {
+            [Tooltip("키보드 입력 활성화")]
+            IsKeyboard = 0,
+            [Tooltip("디버그 모드 활성화")]
+            IsDebug = 1,
+            
+            // 그래픽 옵션
+            [Tooltip("FXAA Fast Mode 활성화")]
+            IsFXAAFastMode = 2,
+            [Tooltip("FXAA Alpha Keep 활성화")]
+            IsFXAAAlphaKeep = 3,
+            [Tooltip("동적 해상도(Dynamic Resolution) 활성화")]
+            IsDynamicResolution = 4,
+            
+            // 동작 옵션
+            [Tooltip("마우스 추적(시선 처리) 활성화")]
+            IsMouseChaser = 5,
+            [Tooltip("감정 표현 활성화")]
+            IsEmotion = 6,
+            [Tooltip("대기 모션 활성화")]
+            IsIdleMotion = 7,
+            [Tooltip("터치 반응 모션 활성화")]
+            IsTouchMotion = 8,
+            [Tooltip("대기 모션 랜덤 재생 활성화")]
+            IsIdleMotionRandom = 9,
+            
+            //음성 인식 관련 옵션
+            [Tooltip("음성인식 호출 모드 활성화")]
+            IsCallNow = 10,
+            
+            [Tooltip("말풍선 기능 활성화")]
+            IsThinkBalloon = 11,
+
+            [Tooltip("스크린샷·화면 녹화에 캐릭터와 UI를 포함 (6차)")]
+            IsCaptureVisible = 12,
+        }
+
+        /// <summary>
+        /// 메인 UI 버튼들의 인덱스 정의
+        /// </summary>
+        public enum MainUiButtonEnum
+        {
+            [Tooltip("설정 버튼")]
+            SettingButton = 0,
+            [Tooltip("로그 버튼")]
+            LogsButton = 1,
+            [Tooltip("마이크 버튼")]
+            MicsButton = 2,
+            [Tooltip("실시간 채팅 버튼")]
+            RealTalkButton = 3,
+            [Tooltip("추론 모드 버튼")]
+            ThinkButton = 4,
+            // RAG 버튼 삭제됨
+        }
+
+        /// <summary>
+        /// 패널(Panel)들의 인덱스 정의
+        /// </summary>
+        public enum PanelsEnum
+        {
+            [Tooltip("대화 패널")]
+            TalikngPanel = 0,
+            [Tooltip("설정 패널")]
+            SettingPanel = 1,
+            [Tooltip("로그 패널")]
+            LOGPanel = 2,
+            // 구 OptionPanel 슬롯 재사용 — 2026-08-15 캐릭터 매핑 창
+            [Tooltip("캐릭터 매핑 패널")]
+            CharacterMappingPanel = 3,
+            [Tooltip("잠금 패널")]
+            LockPanel = 4,
+            [Tooltip("상태 패널")]
+            StatusPanel = 5,
+            [Tooltip("말풍선 패널")]
+            ThinkPanel = 6,
+        }
+
+        /// <summary>
+        /// 설정 탭(Tab)들의 인덱스 정의
+        /// </summary>
+        public enum TabsEnum
+        {
+            [Tooltip("Live2D 설정 탭")]
+            Live2D = 0,
+            [Tooltip("그래픽 설정 탭")]
+            Graphic = 1,
+            [Tooltip("서버 설정 탭")]
+            Server = 2,
+            [Tooltip("음성 설정 탭")]
+            Voice = 3,
+            [Tooltip("기타 설정 탭")]
+            Etc = 4,
+            // 6차: 트레이 전용이던 기능을 항목별 탭으로 편입. 팝업 내용을 탭으로 옮겼으므로
+            // 트레이는 '설정창 열고 해당 탭 선택'으로 동작한다.
+            [Tooltip("잠금 탭 — 잠금 활성화/부팅 잠금")]
+            Lock = 5,
+            [Tooltip("비밀번호 탭 — 비밀번호 변경")]
+            Password = 6,
+            [Tooltip("가이드 탭 — 사용 설명 본문")]
+            Guide = 7,
+            [Tooltip("About me 탭 — 프로젝트/라이선스 정보")]
+            About = 8,
+            [Tooltip("초기화 탭 — 설정 초기화")]
+            Reset = 9,
+        }
+
+        #endregion
+
+        #region Graphic Settings Enums (그래픽 설정 열거형)
+
+        // 설정 재구축 17(Stage 5): 그래픽 '값' enum 5종(PresetListEnum/RenderingPathEnum/
+        // VsyncEnum/SMAAEnum/AntiListEnum)은 참조가 0건이 되어 삭제됐다. 같은 의미의 값은
+        // 이제 순수 계층이 갖는다 — AppSettings.CustomPresetId(=6), GraphicsRules.AntiModeMsaa(=4),
+        // 나머지 순서·범위는 GraphicsConfig 필드 주석과 프리셋 에셋(Resources/GraphicsPresets).
+        // (위젯 인덱스 enum은 씬 배열과 결합돼 있어 그대로 유지한다.)
+
+        /// <summary>
+        /// 리얼타임 픽셀 품질 옵션 (해상도 등)
+        /// </summary>
+        public enum RealtimePixelEnums
+        {
+            Low = 180,
+            Medium = 360,
+            High = 720,
+            Ultra = 1080,
+        }
+
+        #endregion
+
+        #region Other Settings Enums (기타 설정 열거형)
+
+        /// <summary>
+        /// 다운로드 가능한 모델/리소스 종류
+        /// </summary>
+        public enum DownloadEnums
+        {
+            Vad = 1,
+            // 2번은 구 클라 전사 모델 자리 — 서버 ASR 전환으로 결번 (명시적 값이라 인덱스 안 밀림)
+            Keyword = 3,
+            All = 4,
+        }
+
+        /// <summary>
+        /// 추론 버튼용 버튼 이미지들
+        /// </summary>
+        public enum ThinkButtonEnums
+        {
+            no_idle = 0,
+            no_click = 1,
+            no_focus = 2,
+            yes_idle = 3,
+            yes_click = 4,
+            yes_focus = 5,
+        }
+
+        // 구 AlertNotificationEnums(not/windows/all)는 소비자 0으로 삭제(2026-08-15) —
+        // 값 계약(0 없음 / 1 윈도우 / 2 전부)은 NotificationMode + misc.alertNotification이 보유.
+
+        #endregion
+    }
+
+    /// <summary>
+    /// Live2D 관련 열거형들을 관리하는 정적 클래스입니다.
+    /// </summary>
+    public static class Live2DEnums
+    {
+        // 구 Live2DList(Idle=-1 … Angry=3)는 캐릭터 교체 시스템(3단계)에서 삭제 —
+        // 표정 인덱스는 매니페스트 슬롯 → LoadedCharacter.SlotToIndex가 결정하고,
+        // "표정 없음"은 CurrentExpressionIndex = -1로 직접 표현한다.
+        // 구 SpriteEnum(채팅 프로필)·ThinkBalloonEnum(말풍선)은 감정 이미지 슬롯(EmotionImageSlots)으로 통합·삭제(2026-08-16).
+    }
+}

@@ -2,10 +2,10 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
-using ProjectLucia.Characters.Vrm.Motion;
+using OpenMascotAI.Characters.Vrm.Motion;
 using UnityEngine;
 
-namespace ProjectLucia.Characters.Tests
+namespace OpenMascotAI.Characters.Tests
 {
     /// <summary>
     /// VrmMotionSet.LoadRoutine(프레임 분산) — 슬라이스 크기·로드 순서·중단 안전성.

@@ -1,9 +1,9 @@
 using NUnit.Framework;
-using ProjectLucia.Characters.Vrm.Motion;
-using ProjectLucia.Vrma;
+using OpenMascotAI.Characters.Vrm.Motion;
+using OpenMascotAI.Vrma;
 using UnityEngine;
 
-namespace ProjectLucia.Characters.Tests
+namespace OpenMascotAI.Characters.Tests
 {
     /// <summary>
     /// 좌우 대칭 반사(터치 클립은 전부 "왼쪽을 만졌다" 기준으로 저작되고, 오른쪽 접촉 시 런타임이 뒤집는다).

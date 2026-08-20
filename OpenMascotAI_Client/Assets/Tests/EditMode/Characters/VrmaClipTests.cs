@@ -1,10 +1,10 @@
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
-using ProjectLucia.Characters.Vrm.Motion;
+using OpenMascotAI.Characters.Vrm.Motion;
 using UnityEngine;
 
-namespace ProjectLucia.Characters.Tests
+namespace OpenMascotAI.Characters.Tests
 {
     /// <summary>실제 .vrma가 CharacterPacks/DefaultVrma/{idle,touch}에 있을 때만 도는 통합 테스트(없으면 Ignore — 사용자가 나중에 넣는다).</summary>
     public class VrmaClipTests

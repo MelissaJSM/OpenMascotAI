@@ -1,9 +1,9 @@
 using System;
 using NUnit.Framework;
-using ProjectLucia.Vrma;
+using OpenMascotAI.Vrma;
 using UnityEngine;
 
-namespace ProjectLucia.Characters.Tests
+namespace OpenMascotAI.Characters.Tests
 {
     public class VrmaCurveTests
     {

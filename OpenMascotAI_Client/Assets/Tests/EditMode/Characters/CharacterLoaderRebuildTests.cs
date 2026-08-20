@@ -1,10 +1,10 @@
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
-using ProjectLucia.Characters.Motion;
+using OpenMascotAI.Characters.Motion;
 using UnityEngine;
 
-namespace ProjectLucia.Characters.Tests
+namespace OpenMascotAI.Characters.Tests
 {
     public class CharacterLoaderRebuildTests
     {

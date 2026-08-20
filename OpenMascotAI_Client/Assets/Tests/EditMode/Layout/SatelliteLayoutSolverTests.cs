@@ -1,8 +1,8 @@
 using NUnit.Framework;
-using ProjectLucia.Layout;
+using OpenMascotAI.Layout;
 using UnityEngine;
 
-namespace ProjectLucia.Layout.Tests
+namespace OpenMascotAI.Layout.Tests
 {
     public class SatelliteLayoutSolverTests
     {

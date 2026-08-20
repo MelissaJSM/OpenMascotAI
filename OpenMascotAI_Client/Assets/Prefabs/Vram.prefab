@@ -610,7 +610,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6f9c8d417e6e74f48a29a56206263da5, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::ProjectLucia.GUI.GpuVramItemUI
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.GpuVramItemUI
   vramText: {fileID: 2792447692926638133}
   vramValueText: {fileID: 733725174938342636}
   gpuNameText: {fileID: 7069358479525870872}

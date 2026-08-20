@@ -1,8 +1,8 @@
 using NUnit.Framework;
-using ProjectLucia.Settings;
+using OpenMascotAI.Settings;
 using UnityEngine;
 
-namespace ProjectLucia.Settings.Tests
+namespace OpenMascotAI.Settings.Tests
 {
     public class CharactersSettingsTests
     {

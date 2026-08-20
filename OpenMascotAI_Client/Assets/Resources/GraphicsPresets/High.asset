@@ -11,7 +11,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 08645a2234670184c9d2bed3a751b271, type: 3}
   m_Name: High
-  m_EditorClassIdentifier: ProjectLucia.Settings::ProjectLucia.Settings.GraphicsPresetAsset
+  m_EditorClassIdentifier: OpenMascotAI.Settings::OpenMascotAI.Settings.GraphicsPresetAsset
   displayName: High
   config:
     qualityLevel: 3

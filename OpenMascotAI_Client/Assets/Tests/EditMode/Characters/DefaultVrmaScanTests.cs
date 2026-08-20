@@ -1,9 +1,9 @@
 using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
-using ProjectLucia.Characters.Vrm.Motion;
+using OpenMascotAI.Characters.Vrm.Motion;
 
-namespace ProjectLucia.Characters.Tests
+namespace OpenMascotAI.Characters.Tests
 {
     public class DefaultVrmaScanTests
     {

@@ -1,9 +1,9 @@
 ﻿using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
-using ProjectLucia.Characters.Vrm.Motion;
+using OpenMascotAI.Characters.Vrm.Motion;
 
-namespace ProjectLucia.Characters.Tests
+namespace OpenMascotAI.Characters.Tests
 {
     public class VrmMotionSetTests
     {
@@ -106,26 +106,26 @@ namespace ProjectLucia.Characters.Tests
         [Test]
         public void TouchFolderOf_FoldsLeftRightIntoOneFolder()
         {
-            Assert.AreEqual("head", ProjectLucia.Characters.Vrm.VrmBoneGroups.TouchFolderOf(ProjectLucia.Characters.Vrm.VrmBoneGroups.Head));
-            Assert.AreEqual("body", ProjectLucia.Characters.Vrm.VrmBoneGroups.TouchFolderOf(ProjectLucia.Characters.Vrm.VrmBoneGroups.Body));
-            Assert.AreEqual("arm", ProjectLucia.Characters.Vrm.VrmBoneGroups.TouchFolderOf(ProjectLucia.Characters.Vrm.VrmBoneGroups.LeftArm));
-            Assert.AreEqual("arm", ProjectLucia.Characters.Vrm.VrmBoneGroups.TouchFolderOf(ProjectLucia.Characters.Vrm.VrmBoneGroups.RightArm));
-            Assert.AreEqual("leg", ProjectLucia.Characters.Vrm.VrmBoneGroups.TouchFolderOf(ProjectLucia.Characters.Vrm.VrmBoneGroups.LeftLeg));
-            Assert.AreEqual("leg", ProjectLucia.Characters.Vrm.VrmBoneGroups.TouchFolderOf(ProjectLucia.Characters.Vrm.VrmBoneGroups.RightLeg));
+            Assert.AreEqual("head", OpenMascotAI.Characters.Vrm.VrmBoneGroups.TouchFolderOf(OpenMascotAI.Characters.Vrm.VrmBoneGroups.Head));
+            Assert.AreEqual("body", OpenMascotAI.Characters.Vrm.VrmBoneGroups.TouchFolderOf(OpenMascotAI.Characters.Vrm.VrmBoneGroups.Body));
+            Assert.AreEqual("arm", OpenMascotAI.Characters.Vrm.VrmBoneGroups.TouchFolderOf(OpenMascotAI.Characters.Vrm.VrmBoneGroups.LeftArm));
+            Assert.AreEqual("arm", OpenMascotAI.Characters.Vrm.VrmBoneGroups.TouchFolderOf(OpenMascotAI.Characters.Vrm.VrmBoneGroups.RightArm));
+            Assert.AreEqual("leg", OpenMascotAI.Characters.Vrm.VrmBoneGroups.TouchFolderOf(OpenMascotAI.Characters.Vrm.VrmBoneGroups.LeftLeg));
+            Assert.AreEqual("leg", OpenMascotAI.Characters.Vrm.VrmBoneGroups.TouchFolderOf(OpenMascotAI.Characters.Vrm.VrmBoneGroups.RightLeg));
         }
 
         [Test]
         public void TouchFolderOf_UnknownOrNull_IsGeneral()
         {
-            Assert.AreEqual("general", ProjectLucia.Characters.Vrm.VrmBoneGroups.TouchFolderOf(null));
-            Assert.AreEqual("general", ProjectLucia.Characters.Vrm.VrmBoneGroups.TouchFolderOf("Tail"));
+            Assert.AreEqual("general", OpenMascotAI.Characters.Vrm.VrmBoneGroups.TouchFolderOf(null));
+            Assert.AreEqual("general", OpenMascotAI.Characters.Vrm.VrmBoneGroups.TouchFolderOf("Tail"));
         }
 
         [Test]
         public void TouchFolders_AreAllKnownScanBuckets()
         {
-            foreach (var g in ProjectLucia.Characters.Vrm.VrmBoneGroups.All)
-                CollectionAssert.Contains(DefaultVrmaScan.Parts, ProjectLucia.Characters.Vrm.VrmBoneGroups.TouchFolderOf(g));
+            foreach (var g in OpenMascotAI.Characters.Vrm.VrmBoneGroups.All)
+                CollectionAssert.Contains(DefaultVrmaScan.Parts, OpenMascotAI.Characters.Vrm.VrmBoneGroups.TouchFolderOf(g));
         }
 
         [Test]
@@ -201,25 +201,25 @@ namespace ProjectLucia.Characters.Tests
         [Test]
         public void ShouldMirrorTouch_OnlyForLeftAuthoredBuckets_OnARightSideTouch()
         {
-            const string right = ProjectLucia.Characters.Vrm.VrmBoneGroups.RightArm;
-            const string left = ProjectLucia.Characters.Vrm.VrmBoneGroups.LeftArm;
+            const string right = OpenMascotAI.Characters.Vrm.VrmBoneGroups.RightArm;
+            const string left = OpenMascotAI.Characters.Vrm.VrmBoneGroups.LeftArm;
 
             // 왼쪽 기준으로 저작된 두 폴더 + 오른쪽 접촉 = 유일한 반전 조건.
-            Assert.IsTrue(ProjectLucia.Characters.Vrm.VrmBoneGroups.ShouldMirrorTouch("arm", right));
-            Assert.IsTrue(ProjectLucia.Characters.Vrm.VrmBoneGroups.ShouldMirrorTouch("leg", ProjectLucia.Characters.Vrm.VrmBoneGroups.RightLeg));
+            Assert.IsTrue(OpenMascotAI.Characters.Vrm.VrmBoneGroups.ShouldMirrorTouch("arm", right));
+            Assert.IsTrue(OpenMascotAI.Characters.Vrm.VrmBoneGroups.ShouldMirrorTouch("leg", OpenMascotAI.Characters.Vrm.VrmBoneGroups.RightLeg));
 
             // 왼쪽 접촉은 클립 그대로.
-            Assert.IsFalse(ProjectLucia.Characters.Vrm.VrmBoneGroups.ShouldMirrorTouch("arm", left));
+            Assert.IsFalse(OpenMascotAI.Characters.Vrm.VrmBoneGroups.ShouldMirrorTouch("arm", left));
 
             // general로 흘러갔으면 오른쪽을 만졌어도 뒤집지 않는다 — wave가 오른팔 기준이라서다.
-            Assert.IsFalse(ProjectLucia.Characters.Vrm.VrmBoneGroups.ShouldMirrorTouch("general", right),
+            Assert.IsFalse(OpenMascotAI.Characters.Vrm.VrmBoneGroups.ShouldMirrorTouch("general", right),
                 "general 폴백을 뒤집으면 오른팔 기준 wave가 왼팔로 재생된다");
-            Assert.IsFalse(ProjectLucia.Characters.Vrm.VrmBoneGroups.ShouldMirrorTouch("head", right));
-            Assert.IsFalse(ProjectLucia.Characters.Vrm.VrmBoneGroups.ShouldMirrorTouch("body", right));
-            Assert.IsFalse(ProjectLucia.Characters.Vrm.VrmBoneGroups.ShouldMirrorTouch(VrmMotionSet.SourceFlat, right));
-            Assert.IsFalse(ProjectLucia.Characters.Vrm.VrmBoneGroups.ShouldMirrorTouch(VrmMotionSet.SourceManifest, right),
+            Assert.IsFalse(OpenMascotAI.Characters.Vrm.VrmBoneGroups.ShouldMirrorTouch("head", right));
+            Assert.IsFalse(OpenMascotAI.Characters.Vrm.VrmBoneGroups.ShouldMirrorTouch("body", right));
+            Assert.IsFalse(OpenMascotAI.Characters.Vrm.VrmBoneGroups.ShouldMirrorTouch(VrmMotionSet.SourceFlat, right));
+            Assert.IsFalse(OpenMascotAI.Characters.Vrm.VrmBoneGroups.ShouldMirrorTouch(VrmMotionSet.SourceManifest, right),
                 "캐릭터가 직접 넣은 클립은 좌우 규약을 약속한 적이 없다");
-            Assert.IsFalse(ProjectLucia.Characters.Vrm.VrmBoneGroups.ShouldMirrorTouch(null, right));
+            Assert.IsFalse(OpenMascotAI.Characters.Vrm.VrmBoneGroups.ShouldMirrorTouch(null, right));
         }
 
         /// <summary>
@@ -229,8 +229,8 @@ namespace ProjectLucia.Characters.Tests
         [Test]
         public void MirrorableBuckets_AreScanBuckets_AndSourceMarkersAreNot()
         {
-            CollectionAssert.Contains(DefaultVrmaScan.Parts, ProjectLucia.Characters.Vrm.VrmBoneGroups.TouchArm);
-            CollectionAssert.Contains(DefaultVrmaScan.Parts, ProjectLucia.Characters.Vrm.VrmBoneGroups.TouchLeg);
+            CollectionAssert.Contains(DefaultVrmaScan.Parts, OpenMascotAI.Characters.Vrm.VrmBoneGroups.TouchArm);
+            CollectionAssert.Contains(DefaultVrmaScan.Parts, OpenMascotAI.Characters.Vrm.VrmBoneGroups.TouchLeg);
             CollectionAssert.DoesNotContain(DefaultVrmaScan.Parts, VrmMotionSet.SourceFlat);
             CollectionAssert.DoesNotContain(DefaultVrmaScan.Parts, VrmMotionSet.SourceManifest);
             CollectionAssert.DoesNotContain(DefaultVrmaScan.Moods, VrmMotionSet.SourceFlat);

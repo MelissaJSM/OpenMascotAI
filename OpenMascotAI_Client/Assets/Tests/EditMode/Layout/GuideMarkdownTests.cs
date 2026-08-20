@@ -1,8 +1,8 @@
 using System.Linq;
 using NUnit.Framework;
-using ProjectLucia.Layout;
+using OpenMascotAI.Layout;
 
-namespace ProjectLucia.Layout.Tests
+namespace OpenMascotAI.Layout.Tests
 {
     /// <summary>
     /// 깃북 마크다운 → TMP 리치 텍스트 변환 검증 (6차 F15).

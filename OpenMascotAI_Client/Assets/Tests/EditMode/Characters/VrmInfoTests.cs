@@ -2,9 +2,9 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using NUnit.Framework;
-using ProjectLucia.Characters.Vrm;
+using OpenMascotAI.Characters.Vrm;
 
-namespace ProjectLucia.Characters.Tests
+namespace OpenMascotAI.Characters.Tests
 {
     public static class RadDollPack
     {

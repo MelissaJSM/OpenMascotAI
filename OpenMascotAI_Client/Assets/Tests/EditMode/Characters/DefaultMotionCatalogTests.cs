@@ -2,11 +2,11 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
-using ProjectLucia.Characters.Vrm.Motion;
-using ProjectLucia.Vrma;
+using OpenMascotAI.Characters.Vrm.Motion;
+using OpenMascotAI.Vrma;
 using UnityEngine;
 
-namespace ProjectLucia.Characters.Tests
+namespace OpenMascotAI.Characters.Tests
 {
     /// <summary>
     /// 기본 VRMA 카탈로그의 계약 검사. CharacterPacks/DefaultVrma는 git 미추적 생성물이라
@@ -123,7 +123,7 @@ namespace ProjectLucia.Characters.Tests
         //
         // 리플렉션을 쓰는 이유: BuildRig/ApplyPose는 private이고, 이 검사가 봐야 하는 건 "테스트가
         // 다시 유도한 기하"가 아니라 "익스포터가 실제로 쓰는 기하"다. 다시 유도하면 같은 착각을
-        // 두 번 하게 된다. 두 어셈블리 모두 Editor 전용이고 테스트 asmdef가 ProjectLucia.Vrma.Authoring를
+        // 두 번 하게 된다. 두 어셈블리 모두 Editor 전용이고 테스트 asmdef가 OpenMascotAI.Vrma.Authoring를
         // 참조하므로 여기서 그대로 세울 수 있다.
 
         /// <summary>손목 위치 허용 오차(미터). 되돌림은 0.3~0.55 m씩 어긋나므로 이 값이면 확실히 잡는다.</summary>

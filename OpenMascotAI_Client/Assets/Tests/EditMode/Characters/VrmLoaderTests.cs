@@ -2,11 +2,11 @@ using System.Collections;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
-using ProjectLucia.Characters.Vrm;
+using OpenMascotAI.Characters.Vrm;
 using UnityEngine;
 using UnityEngine.TestTools;
 
-namespace ProjectLucia.Characters.Tests
+namespace OpenMascotAI.Characters.Tests
 {
     public class VrmLoaderTests
     {

@@ -1,7 +1,7 @@
 using System.IO;
 using NUnit.Framework;
 
-namespace ProjectLucia.Characters.Tests
+namespace OpenMascotAI.Characters.Tests
 {
     public class CharacterPathsTests
     {

@@ -1,9 +1,9 @@
 using System.Linq;
 using NUnit.Framework;
-using ProjectLucia.Characters.Vrm;
+using OpenMascotAI.Characters.Vrm;
 using UnityEngine;
 
-namespace ProjectLucia.Characters.Tests
+namespace OpenMascotAI.Characters.Tests
 {
     public class VrmAutoMapperTests
     {

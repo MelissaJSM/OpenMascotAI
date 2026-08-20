@@ -1,9 +1,9 @@
 using System.Collections.Generic;
 using NUnit.Framework;
-using ProjectLucia.Characters.Motion;
+using OpenMascotAI.Characters.Motion;
 using UnityEngine;
 
-namespace ProjectLucia.Characters.Tests
+namespace OpenMascotAI.Characters.Tests
 {
     public class MotionPlayerTests
     {

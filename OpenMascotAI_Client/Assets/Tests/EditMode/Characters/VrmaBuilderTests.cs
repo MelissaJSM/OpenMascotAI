@@ -1,11 +1,11 @@
 using System;
 using System.Linq;
 using NUnit.Framework;
-using ProjectLucia.Characters.Vrm;
-using ProjectLucia.Vrma;
+using OpenMascotAI.Characters.Vrm;
+using OpenMascotAI.Vrma;
 using UnityEngine;
 
-namespace ProjectLucia.Characters.Tests
+namespace OpenMascotAI.Characters.Tests
 {
     public class VrmaPoseTests
     {

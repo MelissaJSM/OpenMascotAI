@@ -1,7 +1,7 @@
 ﻿using UnityEngine;
 using System.Collections;
 using System;
-using ProjectLucia.Status;
+using OpenMascotAI.Status;
 
 namespace TMPro
 {

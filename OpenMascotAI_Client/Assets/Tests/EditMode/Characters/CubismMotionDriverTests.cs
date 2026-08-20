@@ -1,9 +1,9 @@
 using Live2D.Cubism.Framework;
 using NUnit.Framework;
-using ProjectLucia.Characters.Motion;
+using OpenMascotAI.Characters.Motion;
 using UnityEngine;
 
-namespace ProjectLucia.Characters.Tests
+namespace OpenMascotAI.Characters.Tests
 {
     public class CubismMotionDriverTests
     {

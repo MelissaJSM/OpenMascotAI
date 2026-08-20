@@ -1,8 +1,8 @@
 using System.IO;
 using NUnit.Framework;
-using ProjectLucia.Characters.Motion;
+using OpenMascotAI.Characters.Motion;
 
-namespace ProjectLucia.Characters.Tests
+namespace OpenMascotAI.Characters.Tests
 {
     public class MotionClipDataTests
     {

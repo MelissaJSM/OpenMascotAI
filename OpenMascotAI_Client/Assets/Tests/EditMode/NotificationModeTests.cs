@@ -1,7 +1,7 @@
 using NUnit.Framework;
-using ProjectLucia.Notifications;
+using OpenMascotAI.Notifications;
 
-namespace ProjectLucia.Audio.Tests
+namespace OpenMascotAI.Audio.Tests
 {
     public class NotificationModeTests
     {

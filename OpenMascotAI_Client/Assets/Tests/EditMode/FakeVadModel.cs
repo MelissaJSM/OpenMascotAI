@@ -1,7 +1,7 @@
 using System.Collections.Generic;
-using ProjectLucia.Audio;
+using OpenMascotAI.Audio;
 
-namespace ProjectLucia.Audio.Tests
+namespace OpenMascotAI.Audio.Tests
 {
     /// <summary>큐에 넣어둔 확률을 순서대로 반환하는 가짜 VAD 모델. 큐가 비면 0을 반환.</summary>
     public class FakeVadModel : IVadModel

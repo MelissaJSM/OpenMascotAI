@@ -1,6 +1,6 @@
 using NUnit.Framework;
 
-namespace ProjectLucia.Audio.Tests
+namespace OpenMascotAI.Audio.Tests
 {
     public class SmokeTests
     {

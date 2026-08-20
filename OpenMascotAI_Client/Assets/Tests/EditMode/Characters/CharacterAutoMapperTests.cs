@@ -1,6 +1,6 @@
 using NUnit.Framework;
 
-namespace ProjectLucia.Characters.Tests
+namespace OpenMascotAI.Characters.Tests
 {
     public class CharacterAutoMapperTests
     {

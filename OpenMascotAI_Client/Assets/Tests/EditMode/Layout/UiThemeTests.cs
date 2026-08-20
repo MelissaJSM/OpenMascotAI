@@ -1,8 +1,8 @@
 using NUnit.Framework;
 using UnityEngine;
-using ProjectLucia.Layout;
+using OpenMascotAI.Layout;
 
-namespace ProjectLucia.Layout.Tests
+namespace OpenMascotAI.Layout.Tests
 {
     public class UiThemeTests
     {

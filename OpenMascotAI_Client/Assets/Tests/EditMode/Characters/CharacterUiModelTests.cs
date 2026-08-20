@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 using NUnit.Framework;
-using ProjectLucia.Characters.Ui;
+using OpenMascotAI.Characters.Ui;
 
-namespace ProjectLucia.Characters.Tests
+namespace OpenMascotAI.Characters.Tests
 {
     public class CharacterUiModelTests
     {
@@ -169,9 +169,9 @@ namespace ProjectLucia.Characters.Tests
             // 회전 한계는 CharacterState가 단일 출처다. 예전엔 슬라이더 환산·드라이버 클램프·
             // 설정 정화 세 곳에 리터럴이 흩어져 있어, 한 곳만 넓히면 드라이버가 조용히 다시 잘라
             // 슬라이더만 움직이고 캐릭터는 옛 한계에서 멈췄다. 갈라지면 여기서 잡는다.
-            Assert.AreEqual(ProjectLucia.Settings.CharacterState.CameraPitchLimit,
+            Assert.AreEqual(OpenMascotAI.Settings.CharacterState.CameraPitchLimit,
                 CharacterUiModel.PitchRange, 1e-5f);
-            Assert.AreEqual(ProjectLucia.Settings.CharacterState.CameraYawLimit,
+            Assert.AreEqual(OpenMascotAI.Settings.CharacterState.CameraYawLimit,
                 CharacterUiModel.YawRange, 1e-5f);
         }
     }

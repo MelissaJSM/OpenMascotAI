@@ -1,6 +1,6 @@
-﻿# Project Lucia (프로젝트 루시아)
+﻿# OpenMascotAI
 
-**Project Lucia**는 Live2D 캐릭터와 실시간으로 소통할 수 있는 **인터랙티브 AI 데스크톱 어시스턴트**입니다.  
+**OpenMascotAI**는 Live2D 캐릭터와 실시간으로 소통할 수 있는 **인터랙티브 AI 데스크톱 어시스턴트**입니다.  
 사용자의 목소리를 인식하고, 화자를 검증하며, 감정에 따라 반응하는 Live2D 캐릭터를 통해 몰입감 있는 대화 경험을 제공합니다.
 
 ---
@@ -64,7 +64,7 @@
 ### 2. 프로젝트 설정
 1. 저장소를 클론합니다.
    ```bash
-   git clone https://github.com/YourAccount/ProjectLucia.git
+   git clone https://github.com/YourAccount/OpenMascotAI.git
    ```
 2. Unity Hub에 프로젝트를 추가하고 엽니다.
 3. `StreamingAssets` 폴더 내에 필요한 AI 모델 파일(`voxceleb.onnx`, `silero_vad.onnx` 등)이 있는지 확인합니다. (없다면 다운로더가 자동으로 받거나 별도 설정 필요)
@@ -95,4 +95,4 @@
 - **터치**: 캐릭터를 클릭하면 랜덤한 모션이나 표정 반응을 보입니다.
 
 ---
-*Developed by Project Lucia Team*
+*Developed by OpenMascotAI Team*

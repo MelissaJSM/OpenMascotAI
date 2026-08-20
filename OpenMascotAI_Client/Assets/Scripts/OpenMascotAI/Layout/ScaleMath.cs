@@ -1,0 +1,58 @@
+using UnityEngine;
+
+namespace OpenMascotAI.Layout
+{
+    /// <summary>캐릭터 스케일 계산. 곱셈식 factor 기반 (구 가산식 대체).</summary>
+    public static class ScaleMath
+    {
+        public const float MinFactor = 0.3f;
+        public const float MaxFactor = 3.0f;
+
+        /// <summary>휠 1스텝당 배율.</summary>
+        public const float WheelStepRatio = 1.1f;
+
+        public static float SliderToFactor(float slider01)
+        {
+            return Mathf.Lerp(MinFactor, MaxFactor, Mathf.Clamp01(slider01));
+        }
+
+        public static float FactorToSlider(float factor)
+        {
+            return Mathf.InverseLerp(MinFactor, MaxFactor, factor);
+        }
+
+        /// <summary>factor를 [MinFactor, MaxFactor]로 클램프.</summary>
+        public static float ClampFactor(float f) => Mathf.Clamp(f, MinFactor, MaxFactor);
+
+        /// <summary>
+        /// 휠 델타를 곱셈식으로 적용. 휠 이벤트마다 해당 이벤트의 델타로 호출하고
+        /// 반환값을 저장할 것 (누적 델타를 넘기면 이중 적용된다).
+        /// </summary>
+        public static float ApplyWheel(float factor, float wheelSteps)
+        {
+            return Mathf.Clamp(factor * Mathf.Pow(WheelStepRatio, wheelSteps),
+                MinFactor, MaxFactor);
+        }
+
+        /// <summary>
+        /// 구 저장값(live2dSizeValue, 구식 scale = originalScale + size*150)을
+        /// 신 factor로 변환. originalScale은 부팅 시 캡처한 모델 원본 localScale.x.
+        /// </summary>
+        public static float MigrateLegacy(float legacySizeValue, float originalScale)
+        {
+            if (originalScale <= 0f) return 1f;
+            float legacyScale = originalScale + legacySizeValue * 150f;
+            return Mathf.Clamp(legacyScale / originalScale, MinFactor, MaxFactor);
+        }
+
+        /// <summary>
+        /// 스케일 변경 후에도 발밑 월드 좌표가 고정되도록 피벗 위치를 보정.
+        /// footWorld = pivot + footOffsetAtUnit * scale 이 불변이 되게 한다.
+        /// </summary>
+        public static Vector3 PreserveFoot(Vector3 pivotPos, Vector3 footOffsetAtUnitScale,
+            float oldScale, float newScale)
+        {
+            return pivotPos + footOffsetAtUnitScale * (oldScale - newScale);
+        }
+    }
+}

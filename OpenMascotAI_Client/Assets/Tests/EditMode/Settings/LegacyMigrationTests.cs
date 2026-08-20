@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 using NUnit.Framework;
-using ProjectLucia.Settings;
+using OpenMascotAI.Settings;
 
-namespace ProjectLucia.Settings.Tests
+namespace OpenMascotAI.Settings.Tests
 {
     class FakeLegacySource : ILegacySource
     {

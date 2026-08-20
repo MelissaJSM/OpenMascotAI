@@ -1,4 +1,4 @@
-﻿using ProjectLucia.Status;
+﻿using OpenMascotAI.Status;
 using UnityEngine;
 
 

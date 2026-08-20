@@ -1,7 +1,7 @@
 using NUnit.Framework;
-using ProjectLucia.Intro;
+using OpenMascotAI.Intro;
 
-namespace ProjectLucia.Intro.Tests
+namespace OpenMascotAI.Intro.Tests
 {
     public class DownloadMathTests
     {

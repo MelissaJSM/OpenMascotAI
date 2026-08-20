@@ -1,0 +1,22 @@
+{
+    "name": "OpenMascotAI.Vrma.Authoring",
+    "rootNamespace": "OpenMascotAI.Vrma",
+    "references": [
+        "OpenMascotAI.Characters",
+        "VRM10",
+        "UniGLTF",
+        "UniGLTF.Utils",
+        "UniHumanoid"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

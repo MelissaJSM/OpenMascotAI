@@ -2,11 +2,11 @@ using System;
 using System.IO;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
-using ProjectLucia.Settings;
+using OpenMascotAI.Settings;
 using UnityEngine;
 using UnityEngine.TestTools;
 
-namespace ProjectLucia.Characters.Tests
+namespace OpenMascotAI.Characters.Tests
 {
     public class CharacterHostTests
     {

@@ -2,7 +2,7 @@ using System.IO;
 using NUnit.Framework;
 using UnityEngine;
 
-namespace ProjectLucia.Characters.Tests
+namespace OpenMascotAI.Characters.Tests
 {
     /// <summary>테스트 공용: 동봉 원본(CharacterPacks/Lucia) 경로. 없으면 해당 테스트는 Ignore.</summary>
     public static class LuciaPack

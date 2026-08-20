@@ -1,0 +1,170 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using UnityEngine;
+
+namespace OpenMascotAI.Characters.Ui
+{
+    /// <summary>설정창 캐릭터 블록·매핑 창의 순수 로직(스펙 §6.2). Unity 위젯과 무관 — EditMode 테스트 대상.</summary>
+    public static class CharacterUiModel
+    {
+        public const string NoCharacterLabel = "(캐릭터 없음)";
+        public const string NoneLabel = "없음";
+        public const string LoadingLabel = "불러오는 중…";
+        public const string NoDiagnosticsLabel = "(진단 없음)";
+        /// <summary>최근 재빌드 진단 구획 머리말 — 로드 진단과 섞이지 않게 구분한다.</summary>
+        public const string RebuildHeader = "— 최근 재빌드 —";
+        /// <summary>재빌드는 텍스처·파라미터 배선을 다시 조사하지 않는다는 안내(진단 맨 끝).</summary>
+        public const string DiagnosticsFooter = "(텍스처·파라미터 배선 정보는 캐릭터 재로드 후 갱신됩니다)";
+        public static readonly string[] TextureQualityLabels = { "원본", "압축(BC3)", "축소 4096", "축소 2048" };
+
+        // ── 3D 뷰 슬라이더(0..1) ↔ 실제 범위 — 스펙 §4.7: 조명 0.2~2.0, 상하 ±15°, 좌우 ±45° ──
+        public const float LightMin = 0.2f, LightMax = 2f;
+        // 회전 한계는 CharacterState가 단일 출처다(설정 로드 정화·드라이버 클램프와 같은 값).
+        public const float PitchRange = Settings.CharacterState.CameraPitchLimit;
+        public const float YawRange = Settings.CharacterState.CameraYawLimit;
+        public static float Slider01ToRange(float t, float min, float max) => min + Mathf.Clamp01(t) * (max - min);
+        public static float RangeToSlider01(float v, float min, float max) => max > min ? Mathf.Clamp01((v - min) / (max - min)) : 0f;
+        public static float LightFromSlider(float t) => Slider01ToRange(t, LightMin, LightMax);
+        public static float LightToSlider(float v) => RangeToSlider01(v, LightMin, LightMax);
+        public static float PitchFromSlider(float t) => Slider01ToRange(t, -PitchRange, PitchRange);
+        public static float PitchToSlider(float v) => RangeToSlider01(v, -PitchRange, PitchRange);
+        public static float YawFromSlider(float t) => Slider01ToRange(t, -YawRange, YawRange);
+        public static float YawToSlider(float v) => RangeToSlider01(v, -YawRange, YawRange);
+        static readonly TextureQuality[] TextureQualityOrder = { TextureQuality.Original, TextureQuality.CompressedBC3, TextureQuality.Down4096, TextureQuality.Down2048 };
+
+        public sealed class Options
+        {
+            public readonly List<string> Labels = new List<string>();
+            public readonly List<string> Ids = new List<string>();   // 항목별 식별자(캐릭터 id / 파일 상대경로, "없음"은 "")
+            public int SelectedIndex;
+        }
+
+        public static Options BuildCharacterOptions(IReadOnlyList<CharacterEntry> entries, string currentId)
+        {
+            var o = new Options();
+            if (entries == null || entries.Count == 0) { o.Labels.Add(NoCharacterLabel); return o; }
+            var nameCount = entries.GroupBy(e => e.DisplayName, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+            for (int i = 0; i < entries.Count; i++)
+            {
+                var e = entries[i];
+                var badge = e.Manifest != null && e.Manifest.Kind == CharacterKind.Vrm ? "[3D] " : "[2D] ";
+                o.Labels.Add(badge + (nameCount[e.DisplayName] > 1 ? $"{e.DisplayName} ({e.Id})" : e.DisplayName));
+                o.Ids.Add(e.Id);
+                if (string.Equals(e.Id, currentId, StringComparison.OrdinalIgnoreCase)) o.SelectedIndex = i;
+            }
+            return o;
+        }
+
+        // ── VRM 표정 키 옵션(3D 매핑 창): 프리셋(감정 6개, 표시 순서 고정·한글 힌트) → 커스텀(이름 순). blink/aa 등 절차 키는 제외.
+        static readonly (string key, string label)[] VrmPresetOrder =
+        {
+            ("happy", "happy (기쁨)"), ("angry", "angry (화남)"), ("sad", "sad (슬픔)"), ("relaxed", "relaxed (편안)"), ("surprised", "surprised (놀람)"), ("neutral", "neutral (무표정)"),
+        };
+        static readonly HashSet<string> VrmProceduralKeys = new HashSet<string>(StringComparer.Ordinal) { "aa", "ih", "ou", "ee", "oh", "blink", "blinkLeft", "blinkRight", "lookUp", "lookDown", "lookLeft", "lookRight" };
+
+        public static Options BuildVrmExpressionOptions(IEnumerable<string> expressionKeys, string currentKey)
+        {
+            var o = new Options();
+            o.Labels.Add(NoneLabel); o.Ids.Add("");
+            var keys = new HashSet<string>(expressionKeys ?? Array.Empty<string>(), StringComparer.Ordinal);
+            void Add(string key, string label) { if (string.Equals(key, currentKey, StringComparison.Ordinal)) o.SelectedIndex = o.Ids.Count; o.Labels.Add(label); o.Ids.Add(key); }
+            foreach (var (key, label) in VrmPresetOrder) if (keys.Contains(key)) Add(key, label);
+            var presetSet = new HashSet<string>(VrmPresetOrder.Select(p => p.key), StringComparer.Ordinal);
+            foreach (var k in keys.Where(k => !presetSet.Contains(k) && !VrmProceduralKeys.Contains(k)).OrderBy(k => k, StringComparer.Ordinal)) Add(k, k);
+            return o;
+        }
+
+        /// <summary>본 그룹 토큰 입력(쉼표 구분) → VrmBoneGroups.All 기준 정규화(대소문자 무시)·중복 제거·미지 토큰 제외.</summary>
+        public static string[] ParseBoneTokens(string text)
+        {
+            var result = new List<string>();
+            foreach (var raw in ParsePrefixes(text))
+            {
+                var hit = OpenMascotAI.Characters.Vrm.VrmBoneGroups.All.FirstOrDefault(g => string.Equals(g, raw, StringComparison.OrdinalIgnoreCase));
+                if (hit != null && !result.Contains(hit)) result.Add(hit);
+            }
+            return result.ToArray();
+        }
+
+        public static int TextureQualityToIndex(TextureQuality q) { int i = Array.IndexOf(TextureQualityOrder, q); return i < 0 ? 0 : i; }
+        public static TextureQuality TextureQualityFromIndex(int i) => i >= 0 && i < TextureQualityOrder.Length ? TextureQualityOrder[i] : TextureQuality.Original;
+
+        public static List<string> ExpressionFiles(IEnumerable<string> folderFiles) => Filter(folderFiles, ".exp3.json");
+        public static List<string> MotionFiles(IEnumerable<string> folderFiles) => Filter(folderFiles, ".motion3.json");
+        public static List<string> VrmaFiles(IEnumerable<string> folderFiles) => Filter(folderFiles, ".vrma");
+        static List<string> Filter(IEnumerable<string> files, string ext)
+            => (files ?? Array.Empty<string>()).Select(CharacterPaths.NormalizeRelative)
+                .Where(f => f.EndsWith(ext, StringComparison.OrdinalIgnoreCase))
+                .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(f => f, StringComparer.Ordinal).ToList();
+
+        public static Options BuildExpressionOptions(IEnumerable<string> folderFiles, string currentFile)
+        {
+            var o = new Options();
+            o.Labels.Add(NoneLabel); o.Ids.Add("");
+            foreach (var f in ExpressionFiles(folderFiles))
+            {
+                if (string.Equals(f, currentFile, StringComparison.OrdinalIgnoreCase)) o.SelectedIndex = o.Ids.Count;
+                o.Labels.Add(f); o.Ids.Add(f);
+            }
+            return o;
+        }
+
+        public static string ExpressionFileFromIndex(Options o, int index) => o != null && index >= 0 && index < o.Ids.Count ? o.Ids[index] : "";
+
+        /// <summary>체크리스트 토글 → 배열 갱신(순서 보존, 중복 없음).</summary>
+        public static string[] ToggleInList(string[] list, string file, bool on)
+        {
+            var l = new List<string>(list ?? Array.Empty<string>());
+            int idx = l.FindIndex(x => string.Equals(x, file, StringComparison.OrdinalIgnoreCase));
+            if (on && idx < 0) l.Add(file);
+            else if (!on && idx >= 0) l.RemoveAt(idx);
+            return l.ToArray();
+        }
+
+        public static bool Contains(string[] list, string file)
+            => list != null && list.Any(x => string.Equals(x, file, StringComparison.OrdinalIgnoreCase));
+
+        public static string[] ParsePrefixes(string text)
+            => string.IsNullOrWhiteSpace(text) ? Array.Empty<string>()
+               : text.Split(',').Select(s => s.Trim()).Where(s => s.Length > 0).ToArray();
+        public static string JoinPrefixes(string[] prefixes) => prefixes == null ? "" : string.Join(", ", prefixes);
+
+        public static string StatusText(bool loading, string error) => loading ? LoadingLabel : (error ?? "");
+
+        public static string BuildDiagnosticsText(CharacterEntry entry, IEnumerable<string> diagnostics)
+        {
+            var sb = new StringBuilder();
+            AppendWarningsAndLoad(sb, entry, diagnostics);
+            var s = sb.ToString().TrimEnd('\n');
+            return s.Length == 0 ? NoDiagnosticsLabel : s;
+        }
+
+        /// <summary>
+        /// 경고 → 로드 진단 → (있으면) 재빌드 구획 → 안내 푸터. 재빌드 진단이 비면 머리말도 나오지 않는다.
+        /// 로드 진단은 재빌드로 바뀌지 않으므로(모델 재로드에서만 갱신) 푸터로 그 사실을 알린다.
+        /// </summary>
+        public static string BuildDiagnosticsText(CharacterEntry entry, IEnumerable<string> loadDiags, IEnumerable<string> rebuildDiags)
+        {
+            var sb = new StringBuilder();
+            AppendWarningsAndLoad(sb, entry, loadDiags);
+            bool header = false;
+            if (rebuildDiags != null)
+                foreach (var d in rebuildDiags)
+                {
+                    if (!header) { sb.Append(RebuildHeader).Append('\n'); header = true; }
+                    sb.Append(d).Append('\n');
+                }
+            var body = sb.ToString().TrimEnd('\n');
+            if (body.Length == 0) body = NoDiagnosticsLabel;
+            return body + "\n" + DiagnosticsFooter;
+        }
+
+        static void AppendWarningsAndLoad(StringBuilder sb, CharacterEntry entry, IEnumerable<string> diagnostics)
+        {
+            if (entry != null) foreach (var w in entry.Warnings) sb.Append("⚠ ").Append(w).Append('\n');
+            if (diagnostics != null) foreach (var d in diagnostics) sb.Append(d).Append('\n');
+        }
+    }
+}

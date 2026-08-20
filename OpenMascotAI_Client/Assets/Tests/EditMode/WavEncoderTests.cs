@@ -1,8 +1,8 @@
 using System;
 using NUnit.Framework;
-using ProjectLucia.Audio;
+using OpenMascotAI.Audio;
 
-namespace ProjectLucia.Audio.Tests
+namespace OpenMascotAI.Audio.Tests
 {
     public class WavEncoderTests
     {

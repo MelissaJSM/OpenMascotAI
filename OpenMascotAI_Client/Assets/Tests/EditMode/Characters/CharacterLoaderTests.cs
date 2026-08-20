@@ -9,10 +9,10 @@ using Live2D.Cubism.Framework.MouthMovement;
 using Live2D.Cubism.Framework.Raycasting;
 using Live2D.Cubism.Rendering;
 using NUnit.Framework;
-using ProjectLucia.Characters.Motion;
+using OpenMascotAI.Characters.Motion;
 using UnityEngine;
 
-namespace ProjectLucia.Characters.Tests
+namespace OpenMascotAI.Characters.Tests
 {
     public class CharacterLoaderTests
     {

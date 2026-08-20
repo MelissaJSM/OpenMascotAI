@@ -1,8 +1,8 @@
 using NUnit.Framework;
-using ProjectLucia.Settings;
+using OpenMascotAI.Settings;
 using UnityEngine;
 
-namespace ProjectLucia.Settings.Tests
+namespace OpenMascotAI.Settings.Tests
 {
     /// <summary>
     /// 프리셋 에셋의 설계 계약 검증 (2026-08-14 재설계).
