@@ -99,9 +99,9 @@ namespace OpenMascotAI.GUI.CharacterUi
         public void Populate()
         {
             SetPicking(-1);   // 다시 채우면 고르기 안내 문구가 사라진다 — 무장도 함께 푼다(억제 해제 포함)
+            // 자동 생성은 Live2D 전용(스펙 §8) — 캐릭터가 없을 때도 비활성(눌러도 아무 일이 없는 버튼을 막는다).
+            if (_generateBtn != null) _generateBtn.interactable = M != null && M.Kind != CharacterKind.Vrm;
             if (C == null || M == null) return;
-            // 자동 생성은 Live2D 전용(스펙 §8) — VRM은 DefaultVrma 기본 세트가 이미 있다.
-            if (_generateBtn != null) _generateBtn.interactable = M.Kind != CharacterKind.Vrm;
             _confirmCard?.SetActive(false);
             _files = CharacterLibrary.RelativeFiles(C.Entry.Dir).ToList();
             _suppress = true;
@@ -276,10 +276,12 @@ namespace OpenMascotAI.GUI.CharacterUi
             _emotial?.PlayMotion(clip);
         }
 
-        void SaveManifest()
+        bool SaveManifest()
         {
-            if (C == null || M == null) return;
-            if (!M.Save(C.Entry.Dir)) CharacterAlert.Show("저장 실패", "lucia.character.json을 저장하지 못했습니다.");
+            if (C == null || M == null) return false;
+            if (M.Save(C.Entry.Dir)) return true;
+            CharacterAlert.Show("저장 실패", "lucia.character.json을 저장하지 못했습니다.");
+            return false;
         }
         void SaveAndRebuildMotions() { SaveManifest(); CharacterLoader.RebuildMotions(C); }
 
@@ -369,7 +371,17 @@ namespace OpenMascotAI.GUI.CharacterUi
         {
             if (C == null || M == null || M.Kind == CharacterKind.Vrm) return;
             if (C.Model == null) { CharacterAlert.Show("자동 생성", "모델이 로드되지 않았습니다."); return; }
-            var info = Model3Reader.FromFile(Path.Combine(C.Entry.Dir, M.model3));
+
+            // 경로는 한 번만 정규화해 읽기·쓰기가 같은 값을 쓴다. 매니페스트는 사용자가 손댈 수 있는 텍스트라
+            // 쓰기 대상이 캐릭터 폴더 안인지 반드시 확인한다(읽기와 달리 폴더 밖 쓰기는 되돌릴 수 없다).
+            var m3 = CharacterPaths.NormalizeRelative(M.model3);
+            var baseDir = m3.Contains("/") ? m3.Substring(0, m3.LastIndexOf('/') + 1) : "";
+            var model3Abs = Path.GetFullPath(Path.Combine(C.Entry.Dir, m3.Replace('/', Path.DirectorySeparatorChar)));
+            var model3DirAbs = Path.GetDirectoryName(model3Abs);
+            if (string.IsNullOrEmpty(model3DirAbs) || !CharacterPaths.IsInside(C.Entry.Dir, model3DirAbs))
+            { CharacterAlert.Show("자동 생성", "model3 경로가 캐릭터 폴더 밖입니다: " + M.model3); return; }
+
+            var info = Model3Reader.FromFile(model3Abs);
             if (info == null) { CharacterAlert.Show("자동 생성", "model3.json을 읽을 수 없습니다: " + M.model3); return; }
 
             var empty = EmotionSlots.All.Where(s => string.IsNullOrEmpty(M.ExpressionFor(s))).ToList();
@@ -377,17 +389,13 @@ namespace OpenMascotAI.GUI.CharacterUi
             if (empty.Count == 0 && !needIdle && !needTouch)
             { CharacterAlert.Show("자동 생성", "빈 슬롯이 없습니다 — 생성할 것이 없습니다."); return; }
 
-            // 매니페스트 경로는 캐릭터 루트 기준 상대 — model3 폴더 접두사(CharacterAutoMapper.Build의 Rebase와 같은 규약)
-            var m3 = CharacterPaths.NormalizeRelative(M.model3);
-            var baseDir = m3.Contains("/") ? m3.Substring(0, m3.LastIndexOf('/') + 1) : "";
-            var model3DirAbs = Path.GetDirectoryName(Path.Combine(C.Entry.Dir, m3.Replace('/', Path.DirectorySeparatorChar)));
-
             // cdi3 표시 이름은 보조 힌트 — 없거나 못 읽어도 표준 ID 단계는 그대로 간다(스펙 §9)
             var names = new Dictionary<string, string>();
+            var preNotes = new List<string>();
             if (!string.IsNullOrEmpty(info.DisplayInfo))
             {
                 try { names = Live2DAutoSet.DisplayNamesFromJson(File.ReadAllText(Path.Combine(model3DirAbs, info.DisplayInfo))); }
-                catch (System.Exception) { }
+                catch (System.Exception e) { preNotes.Add("cdi3를 읽지 못해 이름 힌트를 건너뜁니다(" + e.GetType().Name + ")"); }
             }
 
             var descs = new List<Live2DParamDescriptor>();
@@ -399,9 +407,10 @@ namespace OpenMascotAI.GUI.CharacterUi
                 });
 
             // 런타임이 매 프레임 덮어쓰는 파라미터는 생성에서 배제한다(스펙 §4):
-            // 눈 깜빡임·립싱크(그룹 미선언 모델까지 방어) + 하모닉 모션(Override, 기본 ParamBreath).
-            var banned = info.EyeBlinkIds.Concat(info.LipSyncIds)
-                .Concat(new[] { "ParamEyeLOpen", "ParamEyeROpen", "ParamMouthOpenY" })
+            // 눈 깜빡임(그룹 미선언 모델까지 방어) + 립싱크(로더와 같은 결정) + 하모닉 모션(Override, 기본 ParamBreath).
+            var banned = info.EyeBlinkIds
+                .Concat(new[] { "ParamEyeLOpen", "ParamEyeROpen" })
+                .Concat(CharacterLoader.MouthOwnedParameterIds(M, info))
                 .Concat(M.hasHarmonicParameters ? M.harmonicParameters : new[] { "ParamBreath" });
             var map = Live2DParamResolver.Resolve(descs, banned, CharacterLoader.LookOwnedParameterIds(M));
 
@@ -410,24 +419,35 @@ namespace OpenMascotAI.GUI.CharacterUi
             int written = Live2DAutoSet.WriteAll(model3DirAbs, result);
             if (written == 0)
             {
-                CharacterAlert.Show("자동 생성", (nothingBuilt
-                    ? "표준/cdi3 어느 쪽으로도 쓸 파라미터를 찾지 못했습니다."
-                    : "생성물을 폴더에 기록하지 못했습니다(권한·잠금 확인).")
-                    + "\n" + string.Join("\n", result.Notes));
+                bool firstRun = empty.Count == EmotionSlots.All.Length && needIdle && needTouch;
+                var reason = nothingBuilt
+                    ? (firstRun ? "표준/cdi3 어느 쪽으로도 쓸 파라미터를 찾지 못했습니다."
+                                : "남은 슬롯에 쓸 파라미터가 없습니다.")
+                    : "생성물을 폴더에 기록하지 못했습니다(권한·잠금 확인).";
+                if (_diag != null)
+                    _diag.text = reason + "\n" + string.Join("\n", preNotes.Concat(result.Notes)) + "\n" + _diag.text;
+                CharacterAlert.Show("자동 생성", reason + "\n자세한 내용은 진단 카드를 보세요.");
                 return;
             }
 
             var wired = Live2DAutoSet.Apply(M, result, baseDir);
-            SaveManifest();
+            bool saved = SaveManifest();
             // 표정 재빌드 진단을 모션 재빌드가 지우지 않게 clearDiagnostics:false(OnAutoMap과 동일)
             CharacterLoader.RebuildExpressions(C);
             CharacterLoader.RebuildMotions(C, clearDiagnostics: false);
             Populate();
             if (_diag != null)
-                _diag.text = AutoGenDoneLabel + " 표정 " + result.Expressions.Count + "·대기 " + result.Idle.Count + "·터치 " + result.Touch.Count
-                    + (wired.Count > 0 ? "\n" + string.Join("\n", wired) : "")
-                    + (result.Notes.Count > 0 ? "\n" + string.Join("\n", result.Notes) : "")
-                    + "\n" + _diag.text;
+            {
+                var lines = new List<string>
+                { AutoGenDoneLabel + " 표정 " + result.Expressions.Count + "·대기 " + result.Idle.Count + "·터치 " + result.Touch.Count };
+                if (!saved) lines.Add("⚠ 매니페스트 저장 실패 — 다음 실행에는 연결이 남지 않습니다");
+                lines.AddRange(wired);
+                lines.AddRange(preNotes);
+                lines.AddRange(result.Notes);
+                if (map.ExpressionForbidden.Count > 0)
+                    lines.Add("시선 추적을 끄면 대기 모션이 더 풍부해집니다 — 시선이 머리·몸 채널을 덮어씁니다.");
+                _diag.text = string.Join("\n", lines) + "\n" + _diag.text;
+            }
         }
     }
 }

@@ -226,5 +226,25 @@ namespace OpenMascotAI.Characters.Tests
             var m = new CharacterManifest { hasLookParameters = true, lookParameters = new[] { new LookParameterSpec { id = "MyHead" } } };
             CollectionAssert.AreEqual(new[] { "MyHead" }, CharacterLoader.LookOwnedParameterIds(m).ToList());
         }
+
+        [Test]
+        public void MouthOwnedParameterIds_PrefersManifestThenLipSyncGroupThenDefault()
+        {
+            var info = new Model3Info();
+            CollectionAssert.AreEqual(new[] { "ParamMouthOpenY" }, CharacterLoader.MouthOwnedParameterIds(new CharacterManifest(), info).ToList());
+
+            info.LipSyncIds = new[] { "MyMouth" };
+            CollectionAssert.AreEqual(new[] { "MyMouth" }, CharacterLoader.MouthOwnedParameterIds(new CharacterManifest(), info).ToList());
+
+            var m = new CharacterManifest { hasMouthParameters = true, mouthParameters = new[] { "Declared" } };
+            CollectionAssert.AreEqual(new[] { "Declared" }, CharacterLoader.MouthOwnedParameterIds(m, info).ToList());
+        }
+
+        [Test]
+        public void LookOwnedParameterIds_NullLookParameters_DoesNotThrow()
+        {
+            var m = new CharacterManifest { hasLookParameters = true, lookParameters = null };
+            Assert.AreEqual(0, CharacterLoader.LookOwnedParameterIds(m).Count());
+        }
     }
 }

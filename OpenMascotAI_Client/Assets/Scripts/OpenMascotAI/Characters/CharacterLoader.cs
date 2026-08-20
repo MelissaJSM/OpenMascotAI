@@ -139,11 +139,21 @@ namespace OpenMascotAI.Characters
         /// <summary>
         /// 시선 시스템이 소유한(매 프레임 Override로 덮어쓰는) 파라미터 ID들 — 자동 생성기가 표정에서
         /// 이 파라미터들을 피한다(스펙 2026-08-20 §4). 매니페스트 지정이 있으면 그 목록, 없으면 AutoLook 기본 7종.
+        /// 주의: "선언된" 목록이라 모델에 없는 ID도 포함될 수 있다(로더는 실제 존재하는 것에만 컴포넌트를 붙인다) — 금지 목록 용도로는 무해하다.
         /// </summary>
         public static IEnumerable<string> LookOwnedParameterIds(CharacterManifest m)
             => (m != null && m.hasLookParameters)
-                ? m.lookParameters.Select(s => s.id)
+                ? (m.lookParameters ?? new LookParameterSpec[0]).Select(s => s.id)
                 : AutoLook.Select(a => a.id);
+
+        /// <summary>
+        /// 립싱크가 소유한(매 프레임 쓰는) 파라미터 ID들 — Wire의 입 배선과 같은 결정을 한 곳에서 낸다.
+        /// 자동 생성기가 금지 목록에 넣는다(스펙 §4). 매니페스트 지정 > model3 LipSync 그룹 > 기본값 순.
+        /// </summary>
+        public static IEnumerable<string> MouthOwnedParameterIds(CharacterManifest m, Model3Info info)
+            => (m != null && m.hasMouthParameters) ? (m.mouthParameters ?? new string[0])
+             : (info != null && info.LipSyncIds != null && info.LipSyncIds.Length > 0) ? info.LipSyncIds
+             : new[] { "ParamMouthOpenY" };
 
         public static bool TryLoadSync(CharacterEntry entry, LoaderContext ctx, out LoadedCharacter result, out string error)
         {
@@ -336,8 +346,7 @@ namespace OpenMascotAI.Characters
             blink.Mean = 2.5f; blink.MaximumDeviation = 2f; blink.Timescale = 20f;
 
             // 립싱크
-            var mouthIds = m.hasMouthParameters ? m.mouthParameters
-                : (info.LipSyncIds != null && info.LipSyncIds.Length > 0 ? info.LipSyncIds : new[] { "ParamMouthOpenY" });
+            var mouthIds = MouthOwnedParameterIds(m, info);
             foreach (var id in mouthIds)
                 if (paramById.TryGetValue(id, out var p) && p.GetComponent<CubismMouthParameter>() == null)
                     p.gameObject.AddComponent<CubismMouthParameter>();
