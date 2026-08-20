@@ -135,5 +135,52 @@ namespace OpenMascotAI.Characters.Tests
             var map = Live2DParamResolver.Resolve(null, null, null);
             Assert.AreEqual(0, map.Roles.Count);
         }
+
+        [Test]
+        public void Resolve_Cdi3Names_FallbackMatchesNonStandardIds()
+        {
+            var ps = new List<Live2DParamDescriptor>
+            {
+                P("Param1", name: "머리 좌우"), P("Param2", name: "머리 기울이기"),
+                P("Param3", -10f, 10f, name: "体の回転X"), P("Param4", -1f, 1f, name: "口変形"),
+                P("Param5", 0f, 1f, name: "頬染め"), P("Param6", 0f, 1f, name: "呼吸"),
+            };
+            var map = Live2DParamResolver.Resolve(ps, new string[0], new string[0]);
+            Assert.AreEqual("Param1", map.Roles[Live2DRole.HeadX].Id);
+            Assert.AreEqual("Param2", map.Roles[Live2DRole.HeadZ].Id);
+            Assert.AreEqual("Param3", map.Roles[Live2DRole.BodyX].Id);
+            Assert.AreEqual("Param4", map.Roles[Live2DRole.MouthForm].Id);
+            Assert.AreEqual("Param5", map.Roles[Live2DRole.Cheek].Id);
+            Assert.AreEqual("Param6", map.Roles[Live2DRole.Breath].Id);
+        }
+
+        [Test]
+        public void Resolve_BodyClaimsBeforeHead_OnIdContains()
+        {
+            // 비표준 접두사 ID "MyBodyAngleX"는 "anglex"도 포함한다 — Body가 먼저 선점해야 HeadX로 오배정되지 않는다.
+            var ps = new List<Live2DParamDescriptor> { P("MyBodyAngleX", -10f, 10f) };
+            var map = Live2DParamResolver.Resolve(ps, new string[0], new string[0]);
+            Assert.AreEqual("MyBodyAngleX", map.Roles[Live2DRole.BodyX].Id);
+            Assert.IsFalse(map.Has(Live2DRole.HeadX));
+        }
+
+        [Test]
+        public void Resolve_StandardWinsOverName()
+        {
+            // 표준 ID가 있으면 이름이 다른 역할을 가리켜도 표준이 이긴다(1단계가 먼저 선점).
+            var ps = new List<Live2DParamDescriptor> { P("ParamAngleZ", name: "머리 좌우") };
+            var map = Live2DParamResolver.Resolve(ps, new string[0], new string[0]);
+            Assert.AreEqual("ParamAngleZ", map.Roles[Live2DRole.HeadZ].Id);
+            Assert.IsFalse(map.Has(Live2DRole.HeadX));
+        }
+
+        [Test]
+        public void Norm_FoldsFullWidthUnderscoreBeforeStripping()
+        {
+            // 전각 밑줄(＿)은 접힌 뒤 제거돼야 한다 — 접기 전에 제거 검사를 하면 param_angle_x로 남아 미해석된다.
+            var ps = new List<Live2DParamDescriptor> { P("ＰＡＲＡＭ＿ＡＮＧＬＥ＿Ｘ") };
+            var map = Live2DParamResolver.Resolve(ps, new string[0], new string[0]);
+            Assert.AreEqual("ＰＡＲＡＭ＿ＡＮＧＬＥ＿Ｘ", map.Roles[Live2DRole.HeadX].Id);
+        }
     }
 }

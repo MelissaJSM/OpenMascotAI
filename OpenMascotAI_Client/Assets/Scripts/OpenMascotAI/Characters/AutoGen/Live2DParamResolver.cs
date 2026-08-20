@@ -134,8 +134,8 @@ namespace OpenMascotAI.Characters.AutoGen
             foreach (var raw in s)
             {
                 var ch = raw;
-                if (char.IsWhiteSpace(ch) || ch == '_' || ch == '-') continue;
                 if (ch >= '！' && ch <= '～') ch = (char)(ch - 0xFEE0);
+                if (char.IsWhiteSpace(ch) || ch == '_' || ch == '-') continue;
                 sb.Append(char.ToLowerInvariant(ch));
             }
             return sb.ToString();
