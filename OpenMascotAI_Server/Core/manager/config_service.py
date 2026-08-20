@@ -7,6 +7,10 @@
 # (DB 컬럼→키 매핑의 진본은 server_config.DB_TO_APPLY 하나).
 # ──────────────────────────────────────────────────────────────────────────────
 import logging
+import os
+import wave
+
+import Core.server_config as server_config
 
 logger = logging.getLogger("system.manager.config")
 
@@ -23,3 +27,72 @@ def validate_gpu_config(saved_gpus: list, current_gpus: list) -> bool:
             logger.warning(f"GPU 변경 감지: 저장됨={saved.get('name')}, 현재={current['gpu_name']}")
             return False
     return True
+
+
+# ── TTS 감정별 참조 음성 검증 (PUT /api/config 전처리) ──────────────────────
+REF_AUDIO_MIN_SEC = 3.0     # GPT-SoVITS 권장 참조 길이 하한
+REF_AUDIO_MAX_SEC = 10.0    # 상한 — 벗어나면 거부가 아니라 경고
+
+
+def _wav_duration(path: str):
+    """WAV 길이(초). 읽지 못하면 None.
+
+    venv에 soundfile이 있으면 그걸 쓴다(float/확장 포맷도 읽음). 없으면 표준 wave.
+    """
+    try:
+        import soundfile  # 선택 의존 — Lib/GptSoVits 환경에는 있고 최소 설치엔 없을 수 있다
+        info = soundfile.info(path)
+        return float(info.duration) if info.samplerate else None
+    except ImportError:
+        pass
+    except Exception:
+        return None
+    try:
+        with wave.open(path, "rb") as w:
+            rate = w.getframerate()
+            return (w.getnframes() / rate) if rate else None
+    except (wave.Error, EOFError, OSError):
+        return None
+
+
+def validate_ref_audio(overrides) -> tuple[list[str], list[str]]:
+    """감정별 참조 음성 덮어쓰기 검증 → (errors, warnings).
+
+    errors가 하나라도 있으면 호출부는 저장을 거부한다(400). warnings는 저장은 하되
+    사용자에게 알린다. 메시지는 전부 "참조 음성[감정키]: 사유" 형식 — UI가 감정키로
+    행을 찾아 옆에 표시한다.
+    """
+    errors, warnings = [], []
+    if not isinstance(overrides, dict):
+        return ["TTS_REF_AUDIO_OVERRIDES는 객체(JSON object)여야 합니다"], []
+    for key, item in overrides.items():
+        label = f"참조 음성[{key}]"
+        if key not in server_config.TTS_EMOTION_KEYS:
+            errors.append(f"{label}: 알 수 없는 감정 키입니다")
+            continue
+        if not isinstance(item, dict):
+            errors.append(f"{label}: 항목 형식이 잘못되었습니다")
+            continue
+        lang = str(item.get("lang") or "").strip().lower()
+        if lang not in server_config.TTS_PROMPT_LANGS:
+            errors.append(f"{label}: 지원하지 않는 대사 언어 '{lang}' (ko/ja/en/zh)")
+        path = str(item.get("path") or "")
+        if not path:
+            errors.append(f"{label}: 파일 경로가 비어 있습니다")
+            continue
+        if not os.path.isfile(path):
+            errors.append(f"{label}: 파일이 없습니다 — {path}")
+            continue
+        if not path.lower().endswith(".wav"):
+            errors.append(f"{label}: .wav 파일만 지원합니다 — {os.path.basename(path)}")
+            continue
+        duration = _wav_duration(path)
+        if duration is None:
+            errors.append(f"{label}: WAV 헤더를 읽을 수 없습니다 — {os.path.basename(path)}")
+            continue
+        if not (REF_AUDIO_MIN_SEC <= duration <= REF_AUDIO_MAX_SEC):
+            warnings.append(f"{label}: 길이 {duration:.1f}초 — 권장 {REF_AUDIO_MIN_SEC:.0f}~"
+                            f"{REF_AUDIO_MAX_SEC:.0f}초를 벗어나 품질이 떨어질 수 있습니다")
+        if not str(item.get("text") or "").strip():
+            warnings.append(f"{label}: 대사가 비어 있습니다 — 참조 음성의 대사를 넣어야 억양·품질이 좋아집니다")
+    return errors, warnings
