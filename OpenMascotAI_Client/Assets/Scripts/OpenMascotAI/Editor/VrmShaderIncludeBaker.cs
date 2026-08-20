@@ -16,7 +16,7 @@ namespace OpenMascotAI.EditorTools
         const string GraphicsSettingsPath = "ProjectSettings/GraphicsSettings.asset";
         const string ArrayProperty = "m_AlwaysIncludedShaders";
 
-        [MenuItem("Tools/Lucia/Bake VRM Shader Includes")]
+        [MenuItem("Tools/OpenMascotAI/Bake VRM Shader Includes")]
         public static void Bake()
         {
             var assets = AssetDatabase.LoadAllAssetsAtPath(GraphicsSettingsPath);

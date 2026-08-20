@@ -14,7 +14,7 @@ namespace OpenMascotAI.EditorTools
     {
         const string ScenePath = "Assets/Scenes/MainScene.unity";
 
-        [MenuItem("Tools/Lucia/Bake Camera Rig")]
+        [MenuItem("Tools/OpenMascotAI/Bake Camera Rig")]
         public static void Bake()
         {
             var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);

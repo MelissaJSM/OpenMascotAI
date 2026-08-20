@@ -92,7 +92,7 @@ namespace OpenMascotAI.EditorTools
             return s;
         }
 
-        [MenuItem("Tools/Lucia/Bake Control Skin")]
+        [MenuItem("Tools/OpenMascotAI/Bake Control Skin")]
         public static void Bake()
         {
             var report = new List<string>();

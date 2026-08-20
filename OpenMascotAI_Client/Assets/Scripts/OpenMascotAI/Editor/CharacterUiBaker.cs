@@ -47,7 +47,7 @@ namespace OpenMascotAI.EditorTools
 
         static Sprite s_control; static TMP_FontAsset s_font; static TMP_Text s_rowLabel;
 
-        [MenuItem("Tools/Lucia/Bake Character UI")]
+        [MenuItem("Tools/OpenMascotAI/Bake Character UI")]
         public static void Bake()
         {
             var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);

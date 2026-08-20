@@ -21,7 +21,7 @@ namespace OpenMascotAI.EditorTools
         const string ControlSpritePath = "Assets/UI/Baked/RoundedControl.png";
         const string FallbackFontPath = "Assets/Fonts/Galmuri11-Bold SDF.asset";
 
-        [MenuItem("Tools/Lucia/Bake Intro Scene")]
+        [MenuItem("Tools/OpenMascotAI/Bake Intro Scene")]
         public static void Bake()
         {
             var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
@@ -69,11 +69,11 @@ namespace OpenMascotAI.EditorTools
             var rootGroup = root2.gameObject.AddComponent<CanvasGroup>();
             rootGroup.alpha = 1f; // 에디터에서 보이게. 페이드인 시작값은 IntroView.FadeIn이 설정
 
-            // 4) 타이틀 (A안: brand-sub "PROJECT" + brand-title "LUCIA")
-            var brandSub = NewText("BrandSub", root2, font, "PROJECT", 26f, UiTheme.TextSecondary);
+            // 4) 타이틀 (A안: brand-title "OpenMascotAI"; brand-sub는 개명 후 공석)
+            var brandSub = NewText("BrandSub", root2, font, "", 26f, UiTheme.TextSecondary);
             brandSub.rectTransform.anchoredPosition = new Vector2(0f, 150f);
             brandSub.characterSpacing = 18f;
-            var brandTitle = NewText("BrandTitle", root2, font, "LUCIA", 64f, UiTheme.TextPrimary);
+            var brandTitle = NewText("BrandTitle", root2, font, "OpenMascotAI", 64f, UiTheme.TextPrimary);
             brandTitle.fontStyle = FontStyles.Bold;
             brandTitle.rectTransform.anchoredPosition = new Vector2(0f, 92f);
 

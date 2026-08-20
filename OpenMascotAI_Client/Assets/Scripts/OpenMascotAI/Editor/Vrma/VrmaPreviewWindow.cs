@@ -14,7 +14,7 @@ namespace OpenMascotAI.Vrma
     /// </summary>
     public sealed class VrmaPreviewWindow : EditorWindow
     {
-        [MenuItem("Tools/Lucia/Dev/VRMA 프리뷰")]
+        [MenuItem("Tools/OpenMascotAI/Dev/VRMA 프리뷰")]
         public static void Open() => GetWindow<VrmaPreviewWindow>("VRMA 프리뷰");
 
         readonly List<string> _files = new List<string>();

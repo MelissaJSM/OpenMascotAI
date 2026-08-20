@@ -904,14 +904,14 @@ PlayerSettings:
   editorAssembliesCompatibilityLevel: 2
   m_RenderingPath: 1
   m_MobileRenderingPath: 1
-  metroPackageName: luciaProject
+  metroPackageName: OpenMascotAI
   metroPackageVersion: 
   metroCertificatePath: 
   metroCertificatePassword: 
   metroCertificateSubject: 
   metroCertificateIssuer: 
   metroCertificateNotAfter: 0000000000000000
-  metroApplicationDescription: luciaProject
+  metroApplicationDescription: OpenMascotAI
   wsaImages: {}
   metroTileShortName: 
   metroTileShowName: 0

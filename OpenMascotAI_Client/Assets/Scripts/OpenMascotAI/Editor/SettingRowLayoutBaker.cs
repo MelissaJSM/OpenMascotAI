@@ -41,7 +41,7 @@ namespace OpenMascotAI.EditorTools
         /// 이 값을 넘는 라벨이 생기면 SelfCheck 가 베이크를 세운다.</summary>
         const float ScrollbarLabelWidth = 216f;
 
-        [MenuItem("Tools/Lucia/Bake Setting Row Layout")]
+        [MenuItem("Tools/OpenMascotAI/Bake Setting Row Layout")]
         public static void Bake()
         {
             var report = new List<string>();

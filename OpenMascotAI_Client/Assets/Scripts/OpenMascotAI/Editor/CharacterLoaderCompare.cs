@@ -15,7 +15,7 @@ namespace OpenMascotAI.EditorTools
     {
         static LoadedCharacter s_loaded;
 
-        [MenuItem("Tools/Lucia/Character Loader Compare/Spawn Runtime Lucia (Play Mode)")]
+        [MenuItem("Tools/OpenMascotAI/Character Loader Compare/Spawn Runtime Lucia (Play Mode)")]
         public static void Spawn()
         {
             if (!Application.isPlaying) { Debug.LogWarning("플레이 모드에서 실행하세요."); return; }
@@ -54,7 +54,7 @@ namespace OpenMascotAI.EditorTools
             foreach (var d in s_loaded.Diagnostics) Debug.Log("[Compare] " + d);
         }
 
-        [MenuItem("Tools/Lucia/Character Loader Compare/Play Touch Motion (Runtime Lucia)")]
+        [MenuItem("Tools/OpenMascotAI/Character Loader Compare/Play Touch Motion (Runtime Lucia)")]
         public static void PlayTouch()
         {
             if (s_loaded == null) { Debug.LogWarning("먼저 Spawn"); return; }
@@ -64,7 +64,7 @@ namespace OpenMascotAI.EditorTools
             Debug.Log("[Compare] 재생: " + clip.Name);
         }
 
-        [MenuItem("Tools/Lucia/Character Loader Compare/Cycle Expression (Runtime Lucia)")]
+        [MenuItem("Tools/OpenMascotAI/Character Loader Compare/Cycle Expression (Runtime Lucia)")]
         public static void CycleExpression()
         {
             if (s_loaded == null) { Debug.LogWarning("먼저 Spawn"); return; }
@@ -74,7 +74,7 @@ namespace OpenMascotAI.EditorTools
             Debug.Log("[Compare] 표정 인덱스 " + next);
         }
 
-        [MenuItem("Tools/Lucia/Character Loader Compare/Despawn")]
+        [MenuItem("Tools/OpenMascotAI/Character Loader Compare/Despawn")]
         public static void Despawn() { s_loaded?.Dispose(); s_loaded = null; }
     }
 }

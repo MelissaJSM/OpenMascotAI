@@ -79,7 +79,7 @@ namespace OpenMascotAI.Vrma
             new Entry("react", "angry", "foot_stomp", BuildAngryFootStomp),
         };
 
-        [MenuItem("Tools/Lucia/Dev/기본 VRMA 생성(DefaultVrma)")]
+        [MenuItem("Tools/OpenMascotAI/Dev/기본 VRMA 생성(DefaultVrma)")]
         public static void GenerateAll()
         {
             var packRoot = CharacterPaths.PackRootDefault();

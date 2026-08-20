@@ -9,7 +9,7 @@ namespace OpenMascotAI.Windows
 {
     /// <summary>
     /// 카카오톡 팝업·윈도우 토스트 알림을 프로세스 내부 워처로 감시한다.
-    /// (구버전의 외부 OpenMascotAI_Toast.exe + UDP 방식을 대체 — 프로세스 기동/종료 지연 없음)
+    /// (구버전의 외부 ProjectLucia_Toast.exe + UDP 방식을 대체 — 프로세스 기동/종료 지연 없음)
     /// 설정 값(0=끄기, 1=윈도우만, 2=윈도우+카톡)에 따라 워처를 개별 제어한다.
     /// </summary>
     public class NotificationManager : MonoBehaviour

@@ -14,7 +14,7 @@ namespace OpenMascotAI.EditorTools
         const string ScenePath = "Assets/Scenes/MainScene.unity";
         const string LegacyAssetsPath = "Assets/Characters";
 
-        [MenuItem("Tools/Lucia/Migrate MainScene To Runtime Character")]
+        [MenuItem("Tools/OpenMascotAI/Migrate MainScene To Runtime Character")]
         public static void Migrate()
         {
             var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
@@ -53,7 +53,7 @@ namespace OpenMascotAI.EditorTools
                       $"live2DParent = {parent.name}, 남은 자식 {parent.transform.childCount}개");
         }
 
-        [MenuItem("Tools/Lucia/Migrate MainScene And Delete Legacy Character Assets")]
+        [MenuItem("Tools/OpenMascotAI/Migrate MainScene And Delete Legacy Character Assets")]
         public static void MigrateAndDeleteLegacyAssets()
         {
             Migrate();
