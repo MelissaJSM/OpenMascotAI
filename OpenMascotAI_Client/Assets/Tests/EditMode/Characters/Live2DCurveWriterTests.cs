@@ -68,6 +68,50 @@ namespace OpenMascotAI.Characters.Tests
             }
         }
 
+        static AnimationCurve CurveOf(List<Vector2> keys, float min, float max)
+        {
+            var seg = Live2DCurveWriter.ToSegments(keys, min, max);
+            var json = Live2DCurveWriter.MotionJson(keys[keys.Count - 1].x, false, 0.3f, new List<(string, float[])> { ("P", seg) });
+            return MotionClipData.FromMotion3Json(json, "t").Curves[0];
+        }
+
+        [Test]
+        public void ToSegments_NeverOvershootsBetweenKeys()
+        {
+            // 움찔 레시피 모양: 비대칭 이웃 키. Catmull-Rom은 −15 키를 지나 더 깊게 파인다 — 단조 보간은
+            // 키 사이 값이 항상 두 키 값 사이에 머물러야 한다(키가 곧 극값 → 진폭이 저작한 그대로 나온다).
+            var keys = new List<Vector2> { new Vector2(0f, 0f), new Vector2(0.28f, -15f), new Vector2(0.7f, -10.5f), new Vector2(1.1f, 2.4f), new Vector2(1.6f, 0f) };
+            var curve = CurveOf(keys, -30f, 30f);
+            for (int k = 0; k < keys.Count - 1; k++)
+            {
+                float lo = Mathf.Min(keys[k].y, keys[k + 1].y) - 1e-3f, hi = Mathf.Max(keys[k].y, keys[k + 1].y) + 1e-3f;
+                for (int i = 1; i < 20; i++)
+                {
+                    float t = Mathf.Lerp(keys[k].x, keys[k + 1].x, i / 20f);
+                    Assert.That(curve.Evaluate(t), Is.InRange(lo, hi), $"t={t:0.000} 구간 {k} 오버슈트");
+                }
+            }
+        }
+
+        [Test]
+        public void ToSegments_KeysAreHitExactly()
+        {
+            var keys = new List<Vector2> { new Vector2(0f, 0f), new Vector2(1.3f, 3.5f), new Vector2(3f, 0f), new Vector2(4.4f, -3.2f), new Vector2(6f, 0f) };
+            var curve = CurveOf(keys, -10f, 10f);
+            foreach (var k in keys) Assert.AreEqual(k.y, curve.Evaluate(k.x), 1e-3f, "t=" + k.x);
+        }
+
+        [Test]
+        public void ToSegments_StartsAndEndsAtRest()
+        {
+            // 클립은 정지 상태에서 출발해 정지로 돌아온다(EmotialController는 loop:false로 재생) — 양끝 기울기 0.
+            // 한쪽 기울기(Catmull-Rom)면 t=0.01에서 이미 0.1만큼 움직여 "툭" 튀어나간다.
+            var keys = new List<Vector2> { new Vector2(0f, 0f), new Vector2(1f, 10f), new Vector2(2f, 0f) };
+            var curve = CurveOf(keys, -30f, 30f);
+            Assert.Less(Mathf.Abs(curve.Evaluate(0.01f) - curve.Evaluate(0f)), 0.01f, "시작이 정지가 아니다");
+            Assert.Less(Mathf.Abs(curve.Evaluate(1.99f) - curve.Evaluate(2f)), 0.01f, "끝이 정지가 아니다");
+        }
+
         [Test]
         public void ExpressionJson_RoundtripsThroughSdkParser()
         {

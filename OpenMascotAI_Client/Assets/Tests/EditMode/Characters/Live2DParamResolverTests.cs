@@ -175,6 +175,60 @@ namespace OpenMascotAI.Characters.Tests
         }
 
         [Test]
+        public void Resolve_OfficialKoreanDisplayNames()
+        {
+            // Cubism 공식 한국어 cdi3 표기(이 리포의 Hiyori cdi3 실측) — 비표준 ID에 이 이름만 붙어도 해석돼야 한다.
+            var ps = new List<Live2DParamDescriptor>
+            {
+                P("P1", -10f, 10f, name: "몸의 회전 X"), P("P2", 0f, 1f, name: "볼터치"), P("P3", -1f, 1f, name: "입 변형"),
+                P("P4", -1f, 1f, name: "왼쪽 눈썹 모양"), P("P5", 0f, 1f, name: "오른쪽 눈 웃는 얼굴"), P("P6", name: "각도 Z"),
+                P("P7", -1f, 1f, name: "눈알 Y"),
+            };
+            var map = Live2DParamResolver.Resolve(ps, new string[0], new string[0]);
+            Assert.AreEqual("P1", map.Roles[Live2DRole.BodyX].Id);
+            Assert.AreEqual("P2", map.Roles[Live2DRole.Cheek].Id);
+            Assert.AreEqual("P3", map.Roles[Live2DRole.MouthForm].Id);
+            Assert.AreEqual("P4", map.Roles[Live2DRole.BrowLForm].Id);
+            Assert.AreEqual("P5", map.Roles[Live2DRole.EyeSmileR].Id);
+            Assert.AreEqual("P6", map.Roles[Live2DRole.HeadZ].Id);
+            Assert.AreEqual("P7", map.Roles[Live2DRole.EyeBallY].Id);
+        }
+
+        [Test]
+        public void Resolve_OfficialEnglishAndChineseDisplayNames()
+        {
+            var ps = new List<Live2DParamDescriptor>
+            {
+                P("E1", -10f, 10f, name: "Body Rotation X"), P("C1", -10f, 10f, name: "身体旋转 Y"), P("C2", 0f, 1f, name: "脸红"),
+                P("C3", -1f, 1f, name: "嘴 变形"), P("C4", -1f, 1f, name: "左眉 变形"), P("C5", 0f, 1f, name: "右眼 微笑"),
+                P("C6", -1f, 1f, name: "眼珠 X"), P("C7", -1f, 1f, name: "左眉 上下"),
+            };
+            var map = Live2DParamResolver.Resolve(ps, new string[0], new string[0]);
+            Assert.AreEqual("E1", map.Roles[Live2DRole.BodyX].Id);
+            Assert.AreEqual("C1", map.Roles[Live2DRole.BodyY].Id);
+            Assert.AreEqual("C2", map.Roles[Live2DRole.Cheek].Id);
+            Assert.AreEqual("C3", map.Roles[Live2DRole.MouthForm].Id);
+            Assert.AreEqual("C4", map.Roles[Live2DRole.BrowLForm].Id);
+            Assert.AreEqual("C5", map.Roles[Live2DRole.EyeSmileR].Id);
+            Assert.AreEqual("C6", map.Roles[Live2DRole.EyeBallX].Id);
+            Assert.AreEqual("C7", map.Roles[Live2DRole.BrowLY].Id);
+        }
+
+        [Test]
+        public void Resolve_HairOrLimbAngles_NeverClaimHead()
+        {
+            // "ParamHairAngleZ"·"팔 각도 X"는 anglez/각도x를 품지만 머리가 아니다 — 머리 행이 훔치면 갸웃이 머리카락을 돌린다.
+            var ps = new List<Live2DParamDescriptor>
+            {
+                P("ParamHairAngleZ"), P("ParamArm1", name: "팔 각도 X"), P("ParamTail1", name: "尻尾の角度Y"),
+            };
+            var map = Live2DParamResolver.Resolve(ps, new string[0], new string[0]);
+            Assert.IsFalse(map.Has(Live2DRole.HeadZ), "머리카락이 HeadZ로 배정됐다");
+            Assert.IsFalse(map.Has(Live2DRole.HeadX), "팔이 HeadX로 배정됐다");
+            Assert.IsFalse(map.Has(Live2DRole.HeadY), "꼬리가 HeadY로 배정됐다");
+        }
+
+        [Test]
         public void Norm_FoldsFullWidthUnderscoreBeforeStripping()
         {
             // 전각 밑줄(＿)은 접힌 뒤 제거돼야 한다 — 접기 전에 제거 검사를 하면 param_angle_x로 남아 미해석된다.

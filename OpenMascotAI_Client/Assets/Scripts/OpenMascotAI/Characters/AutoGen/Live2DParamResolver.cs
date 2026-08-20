@@ -55,32 +55,43 @@ namespace OpenMascotAI.Characters.AutoGen
             (Live2DRole.MouthForm, "ParamMouthForm"), (Live2DRole.Cheek, "ParamCheek"), (Live2DRole.Breath, "ParamBreath"),
         };
 
-        /// <summary>이 마커가 이름/ID에 있으면 머리 행의 광역 키워드(각도x 등) 후보에서 제외한다 — 몸·눈 파라미터 도용 방지.</summary>
-        static readonly string[] HeadGuardMarkers = { "body", "몸", "体", "身体", "eye", "눈", "目", "瞳" };
+        /// <summary>
+        /// 이 마커가 이름/ID에 있으면 머리 행의 광역 키워드(anglex·각도x 등) 후보에서 제외한다 — 몸·눈·머리카락·팔다리·꼬리 등
+        /// "각도"를 가진 다른 부위의 도용 방지. 영문 "arm"은 모든 ID의 "Param"에 들어 있어 쓸 수 없다(한/일만).
+        /// </summary>
+        static readonly string[] HeadGuardMarkers =
+        {
+            "body", "몸", "体", "身体", "eye", "눈", "目", "瞳", "眼",
+            "hair", "髪", "머리카락", "腕", "팔", "hand", "手", "손", "leg", "脚", "다리",
+            "tail", "尻尾", "꼬리", "wing", "羽", "날개", "skirt", "スカート", "치마", "ribbon", "リボン", "리본",
+        };
 
         static bool IsHeadRole(Live2DRole r) => r == Live2DRole.HeadX || r == Live2DRole.HeadY || r == Live2DRole.HeadZ;
 
         // cdi3 표시 이름/ID 부분 일치 힌트(정규화 후 Contains). 표 순서 = 선점 순서 — Body*가 Head*보다 먼저다.
+        // 키워드 출처: Cubism 공식 표시 이름 한(Hiyori cdi3 실측: "몸의 회전 X"·"볼터치"·"입 변형"·"왼쪽 눈썹 모양"·"왼쪽 눈 웃는 얼굴")
+        // /영("Body Rotation X"·"Brow L Form")/일("体の回転 X"·"左眉 変形"·"照れ")/중("身体旋转 X"·"左眉 变形"·"脸红"·"嘴 变形"·"眼珠 X") + 관용 표현.
         static readonly (Live2DRole role, string[] kws)[] NameHints =
         {
-            (Live2DRole.BodyX, new[] { "bodyanglex", "bodyx", "몸좌우", "몸통좌우", "体の回転x", "体x", "몸각도x", "体の角度x" }),
-            (Live2DRole.BodyY, new[] { "bodyangley", "bodyy", "몸상하", "몸통상하", "体の回転y", "体y", "몸각도y", "体の角度y" }),
-            (Live2DRole.BodyZ, new[] { "bodyanglez", "bodyz", "몸기울", "몸통기울", "体の回転z", "体z", "몸각도z", "体の角度z" }),
-            (Live2DRole.HeadX, new[] { "anglex", "머리좌우", "얼굴좌우", "顔の回転x", "角度x" }),
-            (Live2DRole.HeadY, new[] { "angley", "머리상하", "얼굴상하", "顔の回転y", "角度y" }),
-            (Live2DRole.HeadZ, new[] { "anglez", "머리기울", "갸웃", "顔の回転z", "角度z" }),
-            (Live2DRole.EyeBallX, new[] { "eyeballx", "눈동자좌우", "눈동자x", "目玉x", "瞳x" }),
-            (Live2DRole.EyeBallY, new[] { "eyebally", "눈동자상하", "눈동자y", "目玉y", "瞳y" }),
-            (Live2DRole.EyeSmileL, new[] { "eyelsmile", "왼눈웃음", "左目笑" }),
-            (Live2DRole.EyeSmileR, new[] { "eyersmile", "오른눈웃음", "右目笑" }),
-            (Live2DRole.BrowLY, new[] { "browly", "왼눈썹높이", "左眉上下" }),
-            (Live2DRole.BrowRY, new[] { "browry", "오른눈썹높이", "右眉上下" }),
-            (Live2DRole.BrowLForm, new[] { "browlform", "왼눈썹형태", "左眉変形" }),
-            (Live2DRole.BrowRForm, new[] { "browrform", "오른눈썹형태", "右眉変形" }),
-            (Live2DRole.BrowLAngle, new[] { "browlangle", "왼눈썹각도", "左眉角度" }),
-            (Live2DRole.BrowRAngle, new[] { "browrangle", "오른눈썹각도", "右眉角度" }),
-            (Live2DRole.MouthForm, new[] { "mouthform", "입꼬리", "입모양", "口変形" }),
-            (Live2DRole.Cheek, new[] { "cheek", "홍조", "照れ", "頬" }),
+            (Live2DRole.BodyX, new[] { "bodyanglex", "bodyrotationx", "bodyx", "몸의회전x", "몸좌우", "몸통좌우", "몸각도x", "体の回転x", "体の角度x", "体x", "身体旋转x" }),
+            (Live2DRole.BodyY, new[] { "bodyangley", "bodyrotationy", "bodyy", "몸의회전y", "몸상하", "몸통상하", "몸각도y", "体の回転y", "体の角度y", "体y", "身体旋转y" }),
+            (Live2DRole.BodyZ, new[] { "bodyanglez", "bodyrotationz", "bodyz", "몸의회전z", "몸기울", "몸통기울", "몸각도z", "体の回転z", "体の角度z", "体z", "身体旋转z" }),
+            // "각도x"(한)·"角度x"(일/중)는 공식 머리 표기지만 몸·눈썹·팔 등 다른 부위 이름에도 들어간다 — HeadGuardMarkers가 거른다.
+            (Live2DRole.HeadX, new[] { "anglex", "각도x", "머리좌우", "얼굴좌우", "顔の回転x", "角度x" }),
+            (Live2DRole.HeadY, new[] { "angley", "각도y", "머리상하", "얼굴상하", "顔の回転y", "角度y" }),
+            (Live2DRole.HeadZ, new[] { "anglez", "각도z", "머리기울", "갸웃", "顔の回転z", "角度z" }),
+            (Live2DRole.EyeBallX, new[] { "eyeballx", "눈알x", "눈동자좌우", "눈동자x", "目玉x", "瞳x", "眼珠x" }),
+            (Live2DRole.EyeBallY, new[] { "eyebally", "눈알y", "눈동자상하", "눈동자y", "目玉y", "瞳y", "眼珠y" }),
+            (Live2DRole.EyeSmileL, new[] { "eyelsmile", "왼쪽눈웃", "왼눈웃음", "左目笑", "左眼微笑" }),
+            (Live2DRole.EyeSmileR, new[] { "eyersmile", "오른쪽눈웃", "오른눈웃음", "右目笑", "右眼微笑" }),
+            (Live2DRole.BrowLY, new[] { "browly", "왼쪽눈썹상하", "왼눈썹높이", "左眉上下" }),
+            (Live2DRole.BrowRY, new[] { "browry", "오른쪽눈썹상하", "오른눈썹높이", "右眉上下" }),
+            (Live2DRole.BrowLForm, new[] { "browlform", "왼쪽눈썹모양", "왼눈썹형태", "左眉変形", "左眉变形" }),
+            (Live2DRole.BrowRForm, new[] { "browrform", "오른쪽눈썹모양", "오른눈썹형태", "右眉変形", "右眉变形" }),
+            (Live2DRole.BrowLAngle, new[] { "browlangle", "왼쪽눈썹각도", "왼눈썹각도", "左眉角度" }),
+            (Live2DRole.BrowRAngle, new[] { "browrangle", "오른쪽눈썹각도", "오른눈썹각도", "右眉角度" }),
+            (Live2DRole.MouthForm, new[] { "mouthform", "입변형", "입꼬리", "입모양", "口変形", "嘴变形" }),
+            (Live2DRole.Cheek, new[] { "cheek", "볼터치", "홍조", "照れ", "頬", "脸红" }),
             (Live2DRole.Breath, new[] { "breath", "호흡", "呼吸" }),
         };
 

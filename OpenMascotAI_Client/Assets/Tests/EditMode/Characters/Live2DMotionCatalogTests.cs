@@ -4,6 +4,7 @@ using NUnit.Framework;
 using OpenMascotAI.Characters.AutoGen;
 using OpenMascotAI.Characters.Motion;
 using Live2D.Cubism.Framework.Json;
+using UnityEngine;
 
 namespace OpenMascotAI.Characters.Tests
 {
@@ -117,6 +118,56 @@ namespace OpenMascotAI.Characters.Tests
                 Assert.IsTrue(clip.Ids.Any(id => !Live2DParamResolverTests.LookOwned.Contains(id)),
                     fileName + ": 모든 커브가 시선 소유 — 시선이 켜지면 죽은 클립이 된다");
             }
+        }
+
+        [Test]
+        public void IdleClips_SurvivalChannelHasVisibleAmplitude()
+        {
+            // 시선이 켜진 기본 상태에서 보이는 건 생존 채널뿐이다 — 그 채널의 진폭이 범위의 15% 미만이면 "멈춘 캐릭터"다(스펙 §4).
+            var map = FullMap();
+            var byId = map.Roles.Values.ToDictionary(p => p.Id, p => p);
+            foreach (var (fileName, json) in BuildAll().Idle)
+            {
+                var clip = MotionClipData.FromMotion3Json(json, fileName);
+                float best = 0f;
+                for (int c = 0; c < clip.CurveCount; c++)
+                {
+                    if (Live2DParamResolverTests.LookOwned.Contains(clip.Ids[c])) continue;
+                    var p = byId[clip.Ids[c]];
+                    float half = Mathf.Max(p.Max - p.Default, p.Default - p.Min);
+                    for (int i = 0; i <= 60; i++)
+                        best = Mathf.Max(best, Mathf.Abs(clip.Curves[c].Evaluate(clip.Length * i / 60f) - p.Default) / half);
+                }
+                Assert.GreaterOrEqual(best, 0.15f, fileName + ": 생존 채널 진폭이 너무 작다");
+            }
+        }
+
+        [Test]
+        public void TouchStartle_KeepsFaceSurvivalChannels()
+        {
+            // 시선이 켜지면 몸 X/Z·머리 Y가 덮여 머리 Z만 남는다 — 눈썹 치켜뜸이 있어야 "움찔"로 읽힌다.
+            var startle = BuildAll().Touch.First(x => x.fileName.Contains("startle"));
+            var clip = MotionClipData.FromMotion3Json(startle.json, startle.fileName);
+            Assert.IsTrue(clip.Ids.Contains("ParamBrowLY") && clip.Ids.Contains("ParamBrowRY"), "눈썹 생존 채널 없음");
+            int i = System.Array.IndexOf(clip.Ids, "ParamBrowLY");
+            Assert.Greater(clip.Curves[i].Evaluate(0.22f), 0.5f, "눈썹이 충분히 올라가지 않는다");
+            Assert.AreEqual(0f, clip.Curves[i].Evaluate(clip.Length), 1e-3f, "눈썹이 제자리로 돌아오지 않는다");
+        }
+
+        [Test]
+        public void Expressions_FollowCubismBrowConventions()
+        {
+            // 근거: 이 리포의 Hiyori 원작자 exp3(happy: BrowForm +0.67 / angry: BrowForm −1)와 공식 Mao 샘플
+            // (angry: BrowAngle −1 + BrowForm −1, troubled: BrowForm +1). 눈썹 Form/Angle 부호가 뒤집히면 감정이 뒤집힌다.
+            var byFile = BuildAll().Expressions.ToDictionary(x => x.fileName, x => CubismExp3Json.LoadFrom(x.json).Parameters.ToDictionary(p => p.Id, p => p.Value));
+            var happy = byFile["oma_happy.exp3.json"]; var sad = byFile["oma_sad.exp3.json"]; var angry = byFile["oma_angry.exp3.json"];
+            Assert.Greater(happy["ParamBrowLForm"], 0f, "Happy 눈썹 Form은 + (둥근 아치)");
+            Assert.Greater(happy["ParamEyeLSmile"], 0.9f);
+            Assert.Less(angry["ParamBrowLAngle"], 0f, "Angry 눈썹 Angle은 −");
+            Assert.Less(angry["ParamBrowLForm"], 0f, "Angry 눈썹 Form은 −");
+            Assert.Greater(sad["ParamBrowLAngle"], 0f, "Sad 눈썹 Angle은 + (곤란)");
+            Assert.Less(sad["ParamMouthForm"], -0.9f);
+            Assert.IsFalse(sad.TryGetValue("ParamBrowLY", out var y) && y < -0.3f, "Sad가 눈썹을 내리누르면 화난 얼굴이 된다");
         }
 
         [Test]

@@ -19,25 +19,30 @@ namespace OpenMascotAI.Characters.AutoGen
     /// 기본기 세트 카탈로그(스펙 §5). 역할이 해석된 파라미터만 쓰고, 커브가 하나도 안 남는 클립은
     /// 생성하지 않는다. 난수·시각을 쓰지 않아 같은 입력이면 같은 출력(결정적).
     /// 키 값은 전부 범위 비율 f(−1..+1, Live2DCurveWriter.Level 규약)이고, 루프 클립은 시작=끝이다.
-    /// VRMA 실측 교훈 적용: 진동은 극값 사이 영점 교차 키, 부위별 극값 시각 어긋냄, 반동은 0.25초 이상.
+    /// 커브는 단조 보간(Live2DCurveWriter.ToSegments)이라 키가 곧 극값이다 — 키 사이 오버슈트가 없으므로
+    /// 극값 키를 자유롭게 찍어도 된다(영점 교차 키 규약 불필요). 부위별 극값 시각은 어긋내고 반동은 0.25초 이상.
+    /// 시선 추적이 켜진 기본 상태에서는 머리 X/Y·몸 X/Y/Z·눈동자가 덮이므로(스펙 §4) 대기·터치 클립 모두
+    /// 생존 채널(머리 Z·눈썹·입꼬리·볼·눈웃음)에 |f| ≥ 0.15의 가시 진폭을 실어야 한다.
     /// </summary>
     public static class Live2DMotionCatalog
     {
         public const string FilePrefix = "oma_";
 
+        // 눈썹 부호 규약(Cubism 표준): Form −1 = 각진 화남 / +1 = 둥근 곤란·온화, Angle −1 = 화남 / +1 = 곤란.
+        // 근거: 이 리포 Hiyori 원작자 exp3(happy Form +0.67, angry Form −1) + 공식 Mao 샘플(angry Angle −1·Form −1, 곤란 Form +1).
         static readonly (string slot, string fileName, (Live2DRole role, float f)[] parts)[] ExpressionRecipes =
         {
             (EmotionSlots.Happy, "oma_happy.exp3.json", new[]
-            { (Live2DRole.EyeSmileL, 1f), (Live2DRole.EyeSmileR, 1f), (Live2DRole.MouthForm, 1f),
-              (Live2DRole.Cheek, 1f), (Live2DRole.BrowLY, 0.3f), (Live2DRole.BrowRY, 0.3f) }),
+            { (Live2DRole.EyeSmileL, 1f), (Live2DRole.EyeSmileR, 1f), (Live2DRole.MouthForm, 1f), (Live2DRole.Cheek, 1f),
+              (Live2DRole.BrowLForm, 0.5f), (Live2DRole.BrowRForm, 0.5f), (Live2DRole.BrowLY, 0.2f), (Live2DRole.BrowRY, 0.2f) }),
             (EmotionSlots.Sad, "oma_sad.exp3.json", new[]
-            { (Live2DRole.BrowLY, -0.7f), (Live2DRole.BrowRY, -0.7f), (Live2DRole.BrowLForm, -0.6f),
-              (Live2DRole.BrowRForm, -0.6f), (Live2DRole.MouthForm, -1f) }),
+            { (Live2DRole.BrowLAngle, 0.7f), (Live2DRole.BrowRAngle, 0.7f), (Live2DRole.BrowLForm, 0.6f),
+              (Live2DRole.BrowRForm, 0.6f), (Live2DRole.MouthForm, -1f) }),
             (EmotionSlots.Angry, "oma_angry.exp3.json", new[]
-            { (Live2DRole.BrowLAngle, -0.8f), (Live2DRole.BrowRAngle, -0.8f), (Live2DRole.BrowLY, -0.4f),
-              (Live2DRole.BrowRY, -0.4f), (Live2DRole.MouthForm, -0.7f) }),
+            { (Live2DRole.BrowLAngle, -0.8f), (Live2DRole.BrowRAngle, -0.8f), (Live2DRole.BrowLForm, -0.7f),
+              (Live2DRole.BrowRForm, -0.7f), (Live2DRole.BrowLY, -0.4f), (Live2DRole.BrowRY, -0.4f), (Live2DRole.MouthForm, -0.7f) }),
             (EmotionSlots.Loading, "oma_loading.exp3.json", new[]
-            { (Live2DRole.BrowLY, 0.5f), (Live2DRole.BrowRY, -0.2f), (Live2DRole.MouthForm, -0.2f) }),
+            { (Live2DRole.BrowLY, 0.5f), (Live2DRole.BrowRY, -0.2f), (Live2DRole.BrowLAngle, 0.3f), (Live2DRole.MouthForm, -0.3f) }),
         };
 
         public static Live2DAutoSetResult Build(Live2DRoleMap map, IReadOnlyCollection<string> emptyEmotionSlots,
@@ -114,39 +119,43 @@ namespace OpenMascotAI.Characters.AutoGen
         /// 하모닉 ID를 금지 목록에 넣으므로 기본 모델에서는 Breath 역할이 아예 해석되지 않고,
         /// 이 클립은 몸 X·머리 Z의 가시 진폭(|f| ≥ 0.15)만으로 성립해야 한다. Breath 커브는
         /// manifest가 다른 하모닉 파라미터를 지정한 모델(ParamBreath 자유)을 위해 남겨 둔다.
+        /// 생존 채널: HeadZ(시선이 켜지면 이것만 보인다 — 0.2 = ±30° 모델에서 6°).
         /// </summary>
         static List<(string id, float[] seg)> BreathCurves(Live2DRoleMap m)
         {
             var c = new List<(string, float[])>();
             Add(c, m, Live2DRole.Breath, (0f, 0f), (1.2f, 1f), (2.5f, 0.1f), (3.7f, 0.95f), (5f, 0f));
             Add(c, m, Live2DRole.BodyX, (0f, 0f), (1.5f, 0.25f), (2.6f, 0f), (3.8f, -0.2f), (5f, 0f));
-            Add(c, m, Live2DRole.HeadZ, (0f, 0f), (1f, 0.15f), (2.2f, -0.08f), (3.3f, 0.12f), (4.2f, -0.1f), (5f, 0f));
+            Add(c, m, Live2DRole.HeadZ, (0f, 0f), (1f, 0.2f), (2.2f, -0.12f), (3.3f, 0.16f), (4.2f, -0.12f), (5f, 0f));
             return c;
         }
 
-        /// <summary>좌우 스웨이 — 몸이 주역, 머리 X는 반대(카운터), 머리 Z는 다른 주기. 생존 채널: HeadZ.</summary>
+        /// <summary>좌우 스웨이 — 몸이 주역, 머리 X는 반대(카운터), 머리 Z는 다른 주기. 생존 채널: HeadZ(0.3 = ±30° 모델에서 9°).</summary>
         static List<(string id, float[] seg)> SwayCurves(Live2DRoleMap m)
         {
             var c = new List<(string, float[])>();
             Add(c, m, Live2DRole.BodyX, (0f, 0f), (1.3f, 0.35f), (3f, 0f), (4.4f, -0.32f), (6f, 0f));
             Add(c, m, Live2DRole.BodyZ, (0f, 0f), (1.5f, 0.18f), (3.1f, 0f), (4.6f, -0.16f), (6f, 0f));
             Add(c, m, Live2DRole.HeadX, (0f, 0f), (1.6f, -0.14f), (3.2f, 0f), (4.7f, 0.12f), (6f, 0f));
-            Add(c, m, Live2DRole.HeadZ, (0f, 0f), (0.9f, 0.22f), (2.1f, 0f), (3.4f, -0.2f), (4.8f, 0.08f), (6f, 0f));
+            Add(c, m, Live2DRole.HeadZ, (0f, 0f), (0.9f, 0.3f), (2.1f, 0f), (3.4f, -0.28f), (4.8f, 0.1f), (6f, 0f));
             return c;
         }
 
-        /// <summary>둘러보기 — 눈이 먼저, 머리가 따라간다. 좌우 진폭을 어긋내 기계적 대칭을 피한다. 생존 채널: HeadZ.</summary>
+        /// <summary>둘러보기 — 눈이 먼저, 머리가 따라간다. 좌우 진폭을 어긋내 기계적 대칭을 피한다. 생존 채널: HeadZ(0.2).</summary>
         static List<(string id, float[] seg)> LookCurves(Live2DRoleMap m)
         {
             var c = new List<(string, float[])>();
             Add(c, m, Live2DRole.EyeBallX, (0f, 0f), (0.7f, 0.55f), (1.9f, 0.5f), (2.6f, 0f), (3.4f, -0.45f), (4.4f, -0.4f), (5.5f, 0f));
             Add(c, m, Live2DRole.HeadX, (0f, 0f), (1f, 0.45f), (2f, 0.42f), (2.8f, 0f), (3.7f, -0.4f), (4.6f, -0.35f), (5.5f, 0f));
             Add(c, m, Live2DRole.HeadY, (0f, 0f), (1.2f, -0.08f), (2.6f, 0f), (3.9f, 0.06f), (5.5f, 0f));
-            Add(c, m, Live2DRole.HeadZ, (0f, 0f), (1.4f, 0.15f), (2.8f, 0f), (4.1f, -0.12f), (5.5f, 0f));
+            Add(c, m, Live2DRole.HeadZ, (0f, 0f), (1.4f, 0.2f), (2.8f, 0f), (4.1f, -0.16f), (5.5f, 0f));
             return c;
         }
 
-        /// <summary>움찔 — 0.28초 반동(스프링 안전 하한 0.25초 위) 후 오버슈트를 지나 진정.</summary>
+        /// <summary>
+        /// 움찔 — 0.28초 반동(스프링 안전 하한 0.25초 위) 후 작은 되돌림을 지나 진정. 몸 X/Z·머리 Y는 시선이 켜지면
+        /// 덮이므로 얼굴 생존 채널을 싣는다: 눈썹 치켜뜸(+1 → 서서히 복귀)과 입꼬리 살짝 처짐 — 머리 Z만 남아도 "!"로 읽힌다.
+        /// </summary>
         static List<(string id, float[] seg)> StartleCurves(Live2DRoleMap m)
         {
             var c = new List<(string, float[])>();
@@ -154,6 +163,9 @@ namespace OpenMascotAI.Characters.AutoGen
             Add(c, m, Live2DRole.BodyZ, (0f, 0f), (0.28f, 0.3f), (0.75f, 0.2f), (1.15f, -0.05f), (1.6f, 0f));
             Add(c, m, Live2DRole.HeadZ, (0f, 0f), (0.26f, -0.4f), (0.7f, -0.28f), (1.1f, 0.06f), (1.6f, 0f));
             Add(c, m, Live2DRole.HeadY, (0f, 0f), (0.28f, 0.35f), (0.7f, 0.22f), (1.15f, -0.05f), (1.6f, 0f));
+            Add(c, m, Live2DRole.BrowLY, (0f, 0f), (0.22f, 1f), (0.8f, 0.7f), (1.6f, 0f));
+            Add(c, m, Live2DRole.BrowRY, (0f, 0f), (0.22f, 1f), (0.8f, 0.7f), (1.6f, 0f));
+            Add(c, m, Live2DRole.MouthForm, (0f, 0f), (0.25f, -0.35f), (0.9f, -0.2f), (1.6f, 0f));
             return c;
         }
 

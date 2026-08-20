@@ -25,28 +25,46 @@ namespace OpenMascotAI.Characters.AutoGen
         }
 
         /// <summary>
-        /// (시각, 값) 키 목록(오름차순, 2개 이상) → motion3 Segments 배열.
-        /// Catmull-Rom 접선의 제한 베지어(식별자 1)로 만들고, 제어점 값도 [min,max]로 클램프한다 —
-        /// 베지어는 제어점 볼록포 안에 있으므로 커브 전체가 범위를 벗어나지 않는다.
-        /// 클램프가 걸린 키에서는 C1 연속이 끊긴다(범위 안전이 우선) — 극값 키를 영점 교차로 저작해 기울기를 0에 가깝게 두면 발생하지 않는다.
+        /// (시각, 값) 키 목록(오름차순, 2개 이상) → motion3 Segments 배열(제한 베지어, 식별자 1).
+        /// 접선은 <b>단조 3차 에르미트(Fritsch–Carlson)</b>로 잡는다 — 키 사이 값이 두 키 값 사이를 벗어나지 않으므로
+        /// 키가 곧 극값이다(저작한 진폭 f가 그대로 나오고, 키를 넘는 오버슈트가 없다). 양끝 접선은 0: 클립은 정지에서
+        /// 출발해 정지로 돌아오고(EmotialController는 loop:false로 재생), 루프로 틀어도 이음매가 C1이다.
+        /// 제한 |m| ≤ 3·min(이웃 기울기) 덕에 제어점이 항상 두 키 값 사이에 있어 [min,max] 클램프는 키가 범위 안이면
+        /// 절대 걸리지 않는다(범위 밖 키에 대한 안전망으로만 남긴다).
+        /// 이전 Catmull-Rom 구현은 이웃이 비대칭인 키(움찔 −0.5 등)를 지나 더 깊게 파이고 한쪽 기울기로 출발해 "툭" 튀었다.
         /// </summary>
         public static float[] ToSegments(IReadOnlyList<Vector2> keys, float min, float max)
         {
             if (keys == null || keys.Count < 2) throw new ArgumentException("키가 2개 이상이어야 한다");
-            var s = new List<float> { keys[0].x, Mathf.Clamp(keys[0].y, min, max) };
-            for (int i = 1; i < keys.Count; i++)
+            int n = keys.Count;
+
+            // 1) 구간 기울기
+            var d = new float[n - 1];
+            for (int i = 0; i < n - 1; i++)
             {
-                var p0 = keys[Mathf.Max(0, i - 2)];
-                var p1 = keys[i - 1];
-                var p2 = keys[i];
-                var p3 = keys[Mathf.Min(keys.Count - 1, i + 1)];
-                float dt = p2.x - p1.x;
+                float dt = keys[i + 1].x - keys[i].x;
                 if (dt <= 0f) throw new ArgumentException("키 시각은 오름차순이어야 한다");
-                float m1 = (p2.y - p0.y) / Mathf.Max(1e-4f, p2.x - p0.x);
-                float m2 = (p3.y - p1.y) / Mathf.Max(1e-4f, p3.x - p1.x);
+                d[i] = (keys[i + 1].y - keys[i].y) / dt;
+            }
+
+            // 2) 키 접선 — 양끝 0, 극값(이웃 기울기 부호 반전)·평탄 이웃 0, 그 외 평균을 3·min으로 제한(단조 보장 조건)
+            var m = new float[n];
+            for (int i = 1; i < n - 1; i++)
+            {
+                if (d[i - 1] == 0f || d[i] == 0f || (d[i - 1] > 0f) != (d[i] > 0f)) continue;
+                float lim = 3f * Mathf.Min(Mathf.Abs(d[i - 1]), Mathf.Abs(d[i]));
+                m[i] = Mathf.Clamp(0.5f * (d[i - 1] + d[i]), -lim, lim);
+            }
+
+            // 3) 에르미트 → 베지어(제어점 = 키 ± 접선·dt/3). SDK ParseBezierSegment가 같은 식으로 접선을 되읽는다.
+            var s = new List<float>(2 + 7 * (n - 1)) { keys[0].x, Mathf.Clamp(keys[0].y, min, max) };
+            for (int i = 1; i < n; i++)
+            {
+                var p1 = keys[i - 1]; var p2 = keys[i];
+                float dt = p2.x - p1.x;
                 s.Add(1f);   // 베지어 세그먼트 식별자
-                s.Add(p1.x + dt / 3f); s.Add(Mathf.Clamp(p1.y + m1 * dt / 3f, min, max));
-                s.Add(p2.x - dt / 3f); s.Add(Mathf.Clamp(p2.y - m2 * dt / 3f, min, max));
+                s.Add(p1.x + dt / 3f); s.Add(Mathf.Clamp(p1.y + m[i - 1] * dt / 3f, min, max));
+                s.Add(p2.x - dt / 3f); s.Add(Mathf.Clamp(p2.y - m[i] * dt / 3f, min, max));
                 s.Add(p2.x); s.Add(Mathf.Clamp(p2.y, min, max));
             }
             return s.ToArray();
