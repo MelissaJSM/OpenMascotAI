@@ -34,9 +34,13 @@ namespace OpenMascotAI.Intro.Tests
         [TestCase("\\abs", false)]
         [TestCase("C:/x", false)]
         [TestCase("", false)]
+        [TestCase("a\\..\\b", false)]
+        [TestCase("dir/", true)]
+        [TestCase("C:\\x", false)]
+        [TestCase("\\\\srv\\share", false)]
         public void IsSafeZipEntry(string name, bool ok) => Assert.AreEqual(ok, UpdatePlan.IsSafeZipEntry(name));
 
-        [Test] public void RequiredFreeBytes_Is2_5x() => Assert.AreEqual(250L, UpdatePlan.RequiredFreeBytes(100));
+        [Test] public void RequiredFreeBytes_Is3_5x() => Assert.AreEqual(350L, UpdatePlan.RequiredFreeBytes(100));
 
         [Test] public void Paths_AreUnderUpdateDir()
         {

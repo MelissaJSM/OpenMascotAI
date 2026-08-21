@@ -18,7 +18,7 @@ namespace OpenMascotAI.Intro.Tests
         [Test] public void ShouldAsk_False_WhenCurrentUnparseable() => Assert.IsFalse(UpdateFlowModel.ShouldAsk(true, "dev", "v1.2.6", ""));
 
         [Test] public void PromptText_UsesVPrefixBothSides()
-            => Assert.AreEqual("새 버전 v1.2.6을 사용할 수 있습니다 (현재 v1.2.5)", UpdateFlowModel.PromptText("1.2.5", "v1.2.6"));
+            => Assert.AreEqual("새 버전이 있습니다: v1.2.6 (현재 v1.2.5)", UpdateFlowModel.PromptText("1.2.5", "v1.2.6"));
         [Test] public void DownloadingStatus_MentionsVersion()
             => Assert.AreEqual("v1.2.6 빌드를 내려받고 있습니다…", UpdateFlowModel.DownloadingStatus("1.2.6"));
         [Test] public void Labels_AreFixed()
@@ -31,6 +31,23 @@ namespace OpenMascotAI.Intro.Tests
         [Test] public void ApplyArgs_Build()
             => Assert.AreEqual("-batchmode -nographics --apply-update \"C:\\Apps\\Open Mascot\" 1234",
                 UpdateFlowModel.BuildApplyArguments(@"C:\Apps\Open Mascot", 1234));
+
+        [Test] public void ApplyArgs_Build_TrailingBackslash_IsDoubled()
+            // CommandLineToArgvW는 \" 를 이스케이프된 따옴표로 해석 — "D:\" 는 인자 파싱을 깨뜨린다.
+            => Assert.AreEqual("-batchmode -nographics --apply-update \"D:\\\\\" 7",
+                UpdateFlowModel.BuildApplyArguments(@"D:\", 7));
+
+        [Test] public void HasApplyFlag_True_WhenPresent()
+            => Assert.IsTrue(UpdateFlowModel.HasApplyFlag(new[] { "OpenMascotAI.exe", "--apply-update", "C:\\x", "12" }));
+
+        [Test] public void HasApplyFlag_False_WhenAbsentOrNull()
+        {
+            Assert.IsFalse(UpdateFlowModel.HasApplyFlag(new[] { "OpenMascotAI.exe" }));
+            Assert.IsFalse(UpdateFlowModel.HasApplyFlag(null));
+        }
+
+        [Test] public void ApplyArgs_AppDirLooksLikeFlag_IsFalse()
+            => Assert.IsFalse(UpdateFlowModel.TryParseApplyArgs(new[] { "--apply-update", "-nographics", "12" }, out _, out _));
 
         [Test] public void ApplyArgs_Parse_AfterRuntimeUnquoting()
         {

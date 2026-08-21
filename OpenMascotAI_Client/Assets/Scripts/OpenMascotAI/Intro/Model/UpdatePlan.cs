@@ -57,8 +57,8 @@ namespace OpenMascotAI.Intro
             return !n.Split('/').Any(seg => seg == "..");
         }
 
-        /// <summary>zip 크기 × 2.5 (zip + 압축 해제본 + 여유).</summary>
-        public static long RequiredFreeBytes(long zipSize) => zipSize * 5 / 2;
+        /// <summary>zip 크기 × 3.5 — zip + 해제본(Unity 빌드는 보통 zip의 ≈2배) + 여유. 적용 단계의 _Data는 같은 볼륨 안 Move라 추가 복사본이 없다.</summary>
+        public static long RequiredFreeBytes(long zipSize) => zipSize * 7 / 2;
 
         public static string Normalize(string rel) => (rel ?? "").Replace('\\', '/').TrimStart('/');
 

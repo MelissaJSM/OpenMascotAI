@@ -60,5 +60,34 @@ namespace OpenMascotAI.Intro.Tests
         [Test] public void LatestApiUrl()
             => Assert.AreEqual("https://api.github.com/repos/MelissaJSM/OpenMascotAI/releases/latest",
                 ReleaseFeed.LatestApiUrl("MelissaJSM", "OpenMascotAI"));
+
+        [Test] public void TryParse_BomPrefixed_StillParses()
+        {
+            Assert.IsTrue(ReleaseFeed.TryParse("﻿" + Json, out var r, out var err), err);
+            Assert.AreEqual("v1.2.6", r.Tag);
+        }
+
+        [Test] public void TryParse_RealGitHubKeyOrder_NestedUploaderBeforeSize()
+        {
+            const string j = @"{""tag_name"":""v1.2.6"",""assets"":[
+  { ""url"": ""https://api.github.com/x"", ""id"": 1, ""name"": ""OpenMascotAI-v1.2.6-win64.zip"", ""label"": null,
+    ""uploader"": { ""login"": ""x"", ""id"": 2 }, ""content_type"": ""application/zip"", ""size"": 123,
+    ""browser_download_url"": ""https://e/real.zip"" }
+]}";
+            Assert.IsTrue(ReleaseFeed.TryParse(j, out var r, out var err), err);
+            Assert.AreEqual("https://e/real.zip", r.ZipUrl);
+            Assert.AreEqual(123L, r.ZipSize);
+        }
+
+        [Test] public void TryParse_AssetWithEmptyUrl_IsIgnored()
+        {
+            const string j = @"{""tag_name"":""v1.0.0"",""assets"":[
+  {""name"":""OpenMascotAI-v1.0.0-win64.zip"",""size"":1,""browser_download_url"":""""},
+  {""name"":""OpenMascotAI-v1.0.0-win64.zip"",""size"":2,""browser_download_url"":""https://e/real.zip""}
+]}";
+            Assert.IsTrue(ReleaseFeed.TryParse(j, out var r, out var err), err);
+            Assert.AreEqual("https://e/real.zip", r.ZipUrl);
+            Assert.AreEqual(2L, r.ZipSize);
+        }
     }
 }

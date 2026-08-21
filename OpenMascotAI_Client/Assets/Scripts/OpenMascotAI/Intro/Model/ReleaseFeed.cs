@@ -42,9 +42,9 @@ namespace OpenMascotAI.Intro
                     var url = MiniJson.FindString(json, "browser_download_url", s, e) ?? "";
                     if (name.EndsWith(ShaSuffix, StringComparison.OrdinalIgnoreCase))
                     {
-                        if (r.Sha256Url.Length == 0) r.Sha256Url = url;
+                        if (r.Sha256Url.Length == 0 && url.Length > 0) r.Sha256Url = url;
                     }
-                    else if (name.EndsWith(ZipSuffix, StringComparison.OrdinalIgnoreCase) && r.ZipUrl.Length == 0)
+                    else if (name.EndsWith(ZipSuffix, StringComparison.OrdinalIgnoreCase) && url.Length > 0 && r.ZipUrl.Length == 0)
                     {
                         r.ZipUrl = url; r.ZipName = name; r.ZipSize = MiniJson.FindLong(json, "size", s, e);
                     }
@@ -69,6 +69,7 @@ namespace OpenMascotAI.Intro
             return ReadString(json, ref i, to);
         }
 
+        /// <summary>정수만(GitHub size는 정수) — 실수·지수 표기는 지원하지 않는다.</summary>
         public static long FindLong(string json, string key, int from, int to)
         {
             int i = FindKey(json, key, from, to); if (i < 0) return 0;
@@ -159,7 +160,7 @@ namespace OpenMascotAI.Intro
             return sb.ToString();   // 닫는 따옴표 없음 — 있는 데까지
         }
 
-        static int SkipWs(string json, int i, int to) { while (i < to && char.IsWhiteSpace(json[i])) i++; return i; }
+        static int SkipWs(string json, int i, int to) { while (i < to && (char.IsWhiteSpace(json[i]) || json[i] == '\uFEFF')) i++; return i; }
 
         // json[open] == o. 짝이 맞는 닫힘 인덱스, 없으면 -1. 문자열 안의 괄호는 무시.
         static int MatchBracket(string json, int open, char o, char c)
