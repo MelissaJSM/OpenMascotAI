@@ -38,6 +38,7 @@ namespace OpenMascotAI.Server
         }
 
         /// <summary>url을 fullPath로 내려받고 SHA1을 검증한다. 실패 시 파일은 삭제된다.
+        /// expectedSha1이 null/빈 문자열이면 해시 검증을 생략한다 — 호출부가 다른 해시(예: 릴리스 zip의 SHA-256 사이드카)로 검증할 때.
         /// onProgress: (진행률 0~1, 경과 초). 5xx는 백오프로 최대 2회 재시도.</summary>
         public static IEnumerator Download(
             string url, string fullPath, string expectedSha1,
@@ -129,6 +130,13 @@ namespace OpenMascotAI.Server
                 onPhase?.Invoke(Phase.Verifying);
                 yield return null; // SHA1 계산 전 프레임 양보 (구 코드와 동일)
 
+                if (string.IsNullOrEmpty(expectedSha1))
+                {
+                    onProgress?.Invoke(1f, Time.time - startTime);
+                    Finish(handle, true, null);   // 검증 생략 — 호출부 책임
+                    yield break;
+                }
+
                 string actual = ComputeSha1(fullPath);
                 if (DownloadMath.Sha1Matches(actual, expectedSha1))
                 {
@@ -206,6 +214,25 @@ namespace OpenMascotAI.Server
             catch (Exception e)
             {
                 if (S.Current.misc.debug) Debug.LogError($"SHA1 계산 실패: {path}\n{e}");
+                return null;
+            }
+        }
+
+        /// <summary>파일 SHA-256 소문자 hex. 실패 시 null. (릴리스 zip 사이드카 검증용)</summary>
+        public static string ComputeSha256(string path)
+        {
+            try
+            {
+                using var sha = SHA256.Create();
+                using var stream = File.OpenRead(path);
+                var hash = sha.ComputeHash(stream);
+                var sb = new StringBuilder();
+                foreach (var b in hash) sb.Append(b.ToString("x2"));
+                return sb.ToString();
+            }
+            catch (Exception e)
+            {
+                if (S.Current.misc.debug) Debug.LogError($"SHA-256 계산 실패: {path}\n{e}");
                 return null;
             }
         }
