@@ -7,8 +7,9 @@ import * as asr from "./tabs/asr.js";
 import * as library from "./tabs/library.js";
 import * as character from "./tabs/character.js";
 import * as sql from "./tabs/sql.js";
+import * as update from "./tabs/update.js";
 
-const tabs = { monitoring, llm, ttsfilter, asr, library, character, sql };
+const tabs = { monitoring, llm, ttsfilter, asr, library, character, sql, update };
 
 // 탭 전환
 document.querySelectorAll(".nav-btn").forEach((btn) => {

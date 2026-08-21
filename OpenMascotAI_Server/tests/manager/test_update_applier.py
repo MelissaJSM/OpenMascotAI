@@ -1,11 +1,13 @@
 # Core/manager/update/applier.py — 적용기: 대기·백업·적용·삭제·pip·재기동·롤백. 실제 파일, 주입된 프로세스 호출.
 import json
 import os
+import subprocess
+import sys
 
 import pytest
 
 from Core.manager.update import manifest as mf
-from Core.manager.update.applier import Applier
+from Core.manager.update.applier import LOCK_NAME, Applier, lock_pid
 
 
 def _w(root, rel, text):
@@ -43,8 +45,14 @@ def world(tmp_path):
 def _applier(root, stage, **kw):
     log = []
     calls = {"run": [], "spawn": [], "waited": []}
+    user_run = kw.get("run")
+
+    def run(cmd, on_line):
+        calls["run"].append(cmd)                  # 커스텀 run을 넘겨도 호출 횟수는 항상 기록
+        return user_run(cmd, on_line) if user_run else 0
+
     a = Applier(root, stage, log.append,
-                run=kw.get("run", lambda cmd: calls["run"].append(cmd) or 0),
+                run=run,
                 spawn=kw.get("spawn", lambda cmd, cwd: calls["spawn"].append((cmd, cwd)) or True),
                 pid_alive=kw.get("pid_alive", lambda pid: calls["waited"].append(pid) and False),
                 sleep=lambda s: None, exit_timeout=1.0)
@@ -90,7 +98,7 @@ def test_run_all_rolls_back_when_pip_fails(world):
             rp = os.path.join(stage, "requirements.txt")   # 실파일 기준(Windows 텍스트 모드는 \r\n으로 쓴다)
             f["sha256"] = mf.sha256_file(rp); f["size"] = os.path.getsize(rp)
     mf.save(os.path.join(stage, mf.MANIFEST_NAME), m)
-    a, log, calls = _applier(root, stage, run=lambda cmd: 1)
+    a, log, calls = _applier(root, stage, run=lambda cmd, on_line: 1)
     assert a.run_all(4242, "PY") == 1
     assert _r(root, "openmascotai.py") == "old-main" and _r(root, "Core/a.py") == "old-a"
     assert _r(root, "Core/new.py") is None and _r(root, "Core/gone.py") == "gone"
@@ -98,6 +106,8 @@ def test_run_all_rolls_back_when_pip_fails(world):
     assert mf.load(os.path.join(root, mf.MANIFEST_NAME))["version"] == "1.2.5"
     assert calls["spawn"], "구 버전 재기동"
     assert any("rolled back" in l for l in log)
+    assert any("pip 실패" in l for l in log), "부분 업그레이드 힌트가 남아야 함"
+    assert len(calls["run"]) == 2, "실패한 첫 시도 + 롤백 후 구 requirements로 최선의 재설치 1회"
 
 
 def test_run_all_aborts_when_old_process_never_exits(world):
@@ -127,3 +137,60 @@ def test_first_install_without_old_manifest_deletes_nothing(world):
     a, log, calls = _applier(root, stage)
     assert a.run_all(4242, "PY") == 0
     assert _r(root, "Core/gone.py") == "gone"
+
+
+def test_run_all_writes_and_removes_lock(world):
+    root, stage = world
+    lock_path = os.path.join(root, "_update", LOCK_NAME)
+    seen = {"checked": False}
+
+    def pid_alive(pid):
+        if not seen["checked"]:
+            assert os.path.isfile(lock_path), "old_pid 대기가 시작되기 전에 잠금부터 써야 함"
+            with open(lock_path, encoding="utf-8") as f:
+                assert f.read().strip() == str(os.getpid())
+            seen["checked"] = True
+        return False
+
+    a, log, calls = _applier(root, stage, pid_alive=pid_alive)
+    assert a.run_all(old_pid=4242, python_exe="PY") == 0
+    assert seen["checked"], "pid_alive가 최소 한 번은 불려야 잠금 확인이 성립"
+    assert not os.path.isfile(lock_path), "끝나면 잠금 파일은 지워져야 함"
+
+
+def test_run_all_aborts_when_other_applier_alive(world):
+    root, stage = world
+    lock_path = os.path.join(root, "_update", LOCK_NAME)
+    os.makedirs(os.path.dirname(lock_path), exist_ok=True)
+    with open(lock_path, "w", encoding="utf-8") as f:
+        f.write("12345")
+    a, log, calls = _applier(root, stage, pid_alive=lambda pid: pid == 12345)
+    assert a.run_all(4242, "PY") == 1
+    assert _r(root, "openmascotai.py") == "old-main", "아무것도 손대지 않아야 함"
+    assert calls["spawn"] == []
+    with open(lock_path, encoding="utf-8") as f:
+        assert f.read().strip() == "12345", "다른 적용기의 잠금은 그대로 둔다"
+    assert any("다른 적용기가 실행 중" in l for l in log)
+
+
+def test_lock_pid_helper(world):
+    root, stage = world
+    assert lock_pid(root) is None
+    lock_path = os.path.join(root, "_update", LOCK_NAME)
+    os.makedirs(os.path.dirname(lock_path), exist_ok=True)
+    with open(lock_path, "w", encoding="utf-8") as f:
+        f.write("777")
+    assert lock_pid(root) == 777
+
+
+def test_applier_is_stdlib_only():
+    """적용기는 새 requirements가 설치되기 전에 돌아가므로 표준 라이브러리만 import해야 한다."""
+    server_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    code = (
+        "import sys, Core.manager.update.applier\n"
+        "bad = [m for m in sys.modules if m.split('.')[0] in "
+        "('fastapi', 'uvicorn', 'httpx', 'requests', 'starlette')]\n"
+        "print(bad)\n"
+    )
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=server_root)
+    assert result.stdout.strip() == "[]", f"stdout={result.stdout!r} stderr={result.stderr!r}"

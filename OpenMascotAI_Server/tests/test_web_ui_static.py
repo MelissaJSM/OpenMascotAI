@@ -36,9 +36,21 @@ def test_main_passes_save_result_to_tabs():
     assert "mod.onSaved" in src and "result.warnings" in src
 
 
+def test_update_tab_contract():
+    src = _read("tabs/update.js")
+    for needle in ("/api/update/check", "/api/update/apply", "/api/update/last-log", 'on("update_status"',
+                   'on("download_progress"', "ServerUpdate", "update-banner", "export function init"):
+        assert needle in src, f"{needle} 누락"
+    main = _read("main.js")
+    assert "tabs/update.js" in main and "update" in main
+    html = open(os.path.join(WEB, "..", "index.html"), encoding="utf-8").read()
+    for needle in ('data-tab="update"', 'id="tab-update"', 'id="update-banner"'):
+        assert needle in html, f"{needle} 누락"
+
+
 def test_js_modules_have_balanced_brackets():
     """Node가 없는 환경의 최소 문법 가드 — 문자열·템플릿·주석을 걷어낸 뒤 괄호 균형만 본다."""
-    for rel in ("api.js", "main.js", "tabs/ttsfilter.js"):
+    for rel in ("api.js", "main.js", "tabs/ttsfilter.js", "tabs/update.js"):
         src = _read(rel)
         stripped = re.sub(r"//[^\n]*", "", src)                      # 줄 주석
         stripped = re.sub(r"/\*.*?\*/", "", stripped, flags=re.S)    # 블록 주석

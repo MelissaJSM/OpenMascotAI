@@ -2,7 +2,9 @@
 
 클라이언트 UpdateApplier와 같은 원칙: 구 프로세스 종료 대기 → 백업 → 교체·삭제 → (pip) → 검증 → 재기동,
 실패 시 백업에서 전부 복원하고 구 버전을 띄운다. 프로세스 관련 호출(run/spawn/pid_alive/sleep)은 주입해
-테스트에서 대체한다. 모든 단계를 log 콜백으로 남긴다(적용기는 _update/apply.log + 콘솔에 기록)."""
+테스트에서 대체한다. 모든 단계를 log 콜백으로 남긴다(적용기는 _update/apply.log + 콘솔에 기록).
+동시 실행 방지를 위해 run_all 동안 _update/apply.lock(pid)을 쥔다 — 이미 다른 적용기가 살아 있으면
+아무것도 손대지 않고 즉시 실패한다."""
 import os
 import shutil
 import subprocess
@@ -12,6 +14,8 @@ from Core.manager.update import manifest as mf
 
 EXIT_OK, EXIT_FAILED, EXIT_RELAUNCH_FAILED = 0, 1, 2
 BACKUP_DIR = "backup"
+LOCK_NAME = "apply.lock"
+REQ_REL = "requirements.txt"
 
 
 def pid_alive(pid: int) -> bool:
@@ -62,13 +66,38 @@ def spawn_detached(cmd, cwd) -> bool:
         return False
 
 
+def run_streaming(cmd, on_line) -> int:
+    """cmd를 실행하며 표준출력/표준에러를 한 줄씩 on_line(line)으로 넘기고, 끝나면 종료 코드를 돌려준다
+    (pip 진행 상황을 실시간으로 log에 남기기 위함 — 줄바꿈 문자는 제거해서 넘긴다)."""
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             text=True, encoding="utf-8", errors="replace")
+    try:
+        for line in proc.stdout:
+            on_line(line.rstrip("\n"))
+    finally:
+        proc.stdout.close()
+    return proc.wait()
+
+
+def lock_pid(root: str):
+    """<root>/_update/apply.lock에 적힌 pid를 돌려준다(파일이 없거나 못 읽으면 None).
+    서비스 쪽에서 '지금 적용기가 실행 중인가'를 확인할 때 쓴다."""
+    try:
+        with open(os.path.join(root, "_update", LOCK_NAME), encoding="utf-8") as f:
+            return int(f.read().strip())
+    except (OSError, ValueError):
+        return None
+
+
 class Applier:
-    def __init__(self, root: str, stage: str, log, *, run=subprocess.call, spawn=spawn_detached,
+    def __init__(self, root: str, stage: str, log, *, run=run_streaming, spawn=spawn_detached,
                  pid_alive=pid_alive, sleep=time.sleep, exit_timeout: float = 30.0):
         self.root, self.stage, self.log = root, stage, log
         self._run, self._spawn, self._alive, self._sleep = run, spawn, pid_alive, sleep
         self.exit_timeout = exit_timeout
         self._backup = os.path.join(root, "_update", BACKUP_DIR)
+        self._lock_path = os.path.join(root, "_update", LOCK_NAME)
+        self._req_changed = False
         self._written: list[tuple[str, bool]] = []    # (rel, had_backup) — 적용 순서대로
         self._deleted: list[str] = []
 
@@ -76,25 +105,69 @@ class Applier:
     def run_all(self, old_pid: int, python_exe: str) -> int:
         exe = os.path.join(self.root, "openmascotai.py")
         self.log(f"apply start root={self.root} stage={self.stage} pid={old_pid}")
-        new_m = mf.load(os.path.join(self.stage, mf.MANIFEST_NAME))
-        if not new_m or not os.path.isfile(os.path.join(self.stage, "openmascotai.py")):
-            self.log("abort: stage에 release-manifest.json 또는 openmascotai.py 없음"); return EXIT_FAILED
-        if not os.path.isfile(exe) or not os.path.isdir(os.path.join(self.root, "Core")):
-            self.log("abort: root가 서버 폴더가 아님(openmascotai.py/Core 없음)"); return EXIT_FAILED
-        if not self._wait_exit(old_pid):
-            self.log(f"abort: pid {old_pid} 가 {self.exit_timeout}초 안에 종료되지 않음 — 손대지 않음"); return EXIT_FAILED
+        other = self._other_applier_pid()
+        if other is not None:
+            self.log(f"abort: 다른 적용기가 실행 중(pid {other})"); return EXIT_FAILED
+        self._acquire_lock()
         try:
-            self._apply(new_m, python_exe)
+            new_m = mf.load(os.path.join(self.stage, mf.MANIFEST_NAME))
+            if not new_m or not os.path.isfile(os.path.join(self.stage, "openmascotai.py")):
+                self.log("abort: stage에 release-manifest.json 또는 openmascotai.py 없음"); return EXIT_FAILED
+            if not os.path.isfile(exe) or not os.path.isdir(os.path.join(self.root, "Core")):
+                self.log("abort: root가 서버 폴더가 아님(openmascotai.py/Core 없음)"); return EXIT_FAILED
+            if not self._wait_exit(old_pid):
+                self.log(f"abort: pid {old_pid} 가 {self.exit_timeout}초 안에 종료되지 않음 — 손대지 않음"); return EXIT_FAILED
+            try:
+                self._apply(new_m, python_exe)
+            except Exception as e:
+                self.log(f"apply FAILED: {type(e).__name__}: {e}")
+                failed = self._rollback()
+                self.log("rolled back" if failed == 0 else f"rolled back (best effort, {failed} file(s) FAILED)")
+                if self._req_changed:
+                    self._retry_pip_after_rollback(python_exe)
+                self.log("relaunch(old) " + ("ok" if self._spawn([python_exe, exe], self.root) else "FAILED"))
+                return EXIT_FAILED
+            self.log("apply ok")
+            ok = self._spawn([python_exe, exe], self.root)
+            self.log("relaunch " + ("ok" if ok else "FAILED"))
+            return EXIT_OK if ok else EXIT_RELAUNCH_FAILED
+        finally:
+            self._release_lock()
+
+    # ── 잠금(apply.lock) ────────────────────────────────────────────────────
+    def _other_applier_pid(self):
+        """이미 다른 적용기가 실행 중이면 그 pid를, 아니면 None을 돌려준다
+        (잠금 파일이 없거나 pid를 못 읽거나 그 프로세스가 죽어 있으면 무시하고 진행)."""
+        try:
+            with open(self._lock_path, encoding="utf-8") as f:
+                pid = int(f.read().strip())
+        except (OSError, ValueError):
+            return None
+        if pid != os.getpid() and self._alive(pid):
+            return pid
+        return None
+
+    def _acquire_lock(self):
+        os.makedirs(os.path.dirname(self._lock_path), exist_ok=True)
+        with open(self._lock_path, "w", encoding="utf-8") as f:
+            f.write(str(os.getpid()))
+
+    def _release_lock(self):
+        try:
+            os.remove(self._lock_path)
+        except OSError:
+            pass
+
+    def _retry_pip_after_rollback(self, python_exe: str):
+        """requirements가 바뀐 상태에서 실패했다면, 롤백으로 복원된 구 requirements를 최선을 다해 재설치한다
+        (실패해도 절대 예외를 올리지 않고 결과만 남긴다)."""
+        cmd = [python_exe, "-m", "pip", "install", "-r", os.path.join(self.root, REQ_REL)]
+        self.log("pip(rollback 후 재설치 시도): " + " ".join(cmd))
+        try:
+            rc = self._run(cmd, lambda line: self.log("pip | " + line))
+            self.log("pip(rollback) " + ("ok" if rc == 0 else f"실패(exit {rc})"))
         except Exception as e:
-            self.log(f"apply FAILED: {type(e).__name__}: {e}")
-            failed = self._rollback()
-            self.log("rolled back" if failed == 0 else f"rolled back (best effort, {failed} file(s) FAILED)")
-            self.log("relaunch(old) " + ("ok" if self._spawn([python_exe, exe], self.root) else "FAILED"))
-            return EXIT_FAILED
-        self.log("apply ok")
-        ok = self._spawn([python_exe, exe], self.root)
-        self.log("relaunch " + ("ok" if ok else "FAILED"))
-        return EXIT_OK if ok else EXIT_RELAUNCH_FAILED
+            self.log(f"pip(rollback) 실패: {type(e).__name__}: {e}")
 
     # ── 단계 ────────────────────────────────────────────────────────────────
     def _wait_exit(self, pid: int) -> bool:
@@ -106,6 +179,7 @@ class Applier:
         return True
 
     def _apply(self, new_m: dict, python_exe: str):
+        self._req_changed = False
         errors = mf.verify_stage(self.stage, new_m)
         if errors:
             raise RuntimeError("stage 검증 실패: " + "; ".join(errors[:5]))
@@ -114,8 +188,7 @@ class Applier:
         shutil.rmtree(self._backup, ignore_errors=True)
         os.makedirs(self._backup, exist_ok=True)
 
-        req_rel = "requirements.txt"
-        req_before = self._sha_if_exists(os.path.join(self.root, req_rel))
+        req_before = self._sha_if_exists(os.path.join(self.root, REQ_REL))
 
         # 1) 덮어쓰기(임시 파일 → os.replace), 기존은 백업
         for rel in p.overwrite:
@@ -135,11 +208,16 @@ class Applier:
                         shutil.rmtree(os.path.join(dirpath, d), ignore_errors=True); dirnames.remove(d)
         self.log(f"overwrote {len(p.overwrite)} files, deleted {len(self._deleted)}")
         # 5) requirements 변경 시 pip
-        req_after = self._sha_if_exists(os.path.join(self.root, req_rel))
-        if req_after and req_after != req_before:
-            cmd = [python_exe, "-m", "pip", "install", "-r", os.path.join(self.root, req_rel)]
+        req_after = self._sha_if_exists(os.path.join(self.root, REQ_REL))
+        self._req_changed = bool(req_after and req_after != req_before)
+        if self._req_changed:
+            cmd = [python_exe, "-m", "pip", "install", "-r", os.path.join(self.root, REQ_REL)]
             self.log("pip: " + " ".join(cmd))
-            if self._run(cmd) != 0:
+            rc = self._run(cmd, lambda line: self.log("pip | " + line))
+            if rc != 0:
+                self.log("pip 실패 — venv가 부분 변경됐을 수 있습니다. 롤백 뒤에도 서버가 안 뜨면 "
+                          "setup.bat/setup.sh(또는 venv python -m pip install -r requirements.txt)를 다시 실행하세요. "
+                          "(Linux: build-essential/python3-dev 필요할 수 있음)")
                 raise RuntimeError("pip install 실패")
             self.log("pip ok")
         shutil.rmtree(self._backup, ignore_errors=True)
@@ -183,7 +261,14 @@ class Applier:
         self._written.append((rel, had))          # 복사 시도 전에 기록 — 반쯤 쓰인 파일도 롤백 대상
         tmp = dst + ".updtmp"
         shutil.copy2(src, tmp)
-        os.replace(tmp, dst)
+        try:
+            os.replace(tmp, dst)
+        except Exception:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+            raise
 
     @staticmethod
     def _sha_if_exists(path: str):
