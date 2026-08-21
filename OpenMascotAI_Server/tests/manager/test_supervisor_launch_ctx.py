@@ -1,8 +1,8 @@
-"""_build_llm_invocation — llama-server -c 에 슬롯 예비분이 더해지는지."""
+"""_build_llm_invocation — llama-server -c 가 슬롯 수 × CONTEXT(슬롯별 독립 KV 균등 분할)인지."""
 from types import SimpleNamespace
 
 import Core.server_config as server_config
-from Core.LlamaCpp.server_args import SLOT_RESERVE_TOKENS
+from Core.LlamaCpp.server_args import LLM_N_SLOTS
 from Core.manager.supervisor_launch import SupervisorLaunchMixin
 
 
@@ -30,15 +30,15 @@ def _invoke():
         lora_path="", mtp_path="", mtp_enabled=False, llm_api_key="k")
 
 
-def test_llm_context_flag_includes_slot_reserve(monkeypatch, restore_config_after):
+def test_llm_context_flag_is_slots_times_context(monkeypatch, restore_config_after):
     _set_llm_config(monkeypatch, 10240)
     args, cwd = _invoke()
-    assert _pairs(args)["-c"] == str(10240 + SLOT_RESERVE_TOKENS)
+    assert _pairs(args)["-c"] == str(LLM_N_SLOTS * 10240)
     assert cwd == "D:/bin"
 
 
-def test_llm_context_flag_aligns_before_reserve(monkeypatch, restore_config_after):
-    """UI 값이 256 배수가 아니면 먼저 올림 보정(align_context)한 뒤 예비분을 더한다."""
+def test_llm_context_flag_aligns_before_multiplying(monkeypatch, restore_config_after):
+    """UI 값이 256 배수가 아니면 먼저 올림 보정(align_context)한 뒤 슬롯 수를 곱한다."""
     _set_llm_config(monkeypatch, 4000)
     args, _ = _invoke()
-    assert _pairs(args)["-c"] == str(4096 + SLOT_RESERVE_TOKENS)
+    assert _pairs(args)["-c"] == str(LLM_N_SLOTS * 4096)

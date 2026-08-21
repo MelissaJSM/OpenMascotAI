@@ -5,20 +5,21 @@ from typing import Any, Dict, List, Tuple
 from Core.LlamaCpp.mmproj import find_mmproj_file
 
 # llama-server 슬롯 수 — Core/llm_handler의 SLOT_*(요청 종류별 id_slot) 계약의 상한.
-# 채팅(0)·관찰(1)·요약(2)·알림/피드백(3). 자동값(-np -1)도 현재 4이지만, 슬롯 번호
-# 계약이 llama.cpp 기본값 변화에 휘둘리지 않도록 항상 명시한다.
-LLM_N_SLOTS = 4
+# 슬롯 0 = 채팅 단독, 슬롯 1 = 관찰·요약·알림·피드백 공유.
+# 실측(2026-08-21, gemma-4 31B): kv_unified(자동 기본)에서는 다른 슬롯의 요청(텍스트든
+# 이미지든)이 끝나면 채팅 슬롯의 KV 캐시가 통째로 사라져(cache_n=0) 슬롯 고정이
+# 무의미했다. --no-kv-unified(슬롯별 독립 KV)에서만 보존된다. 슬롯별 컨텍스트는
+# -c를 슬롯 수로 균등 분할하므로 -c = LLM_N_SLOTS × CONTEXT로 넘긴다(llm_total_context).
+# -np 2 -c 2×10240: VRAM 24.7GB(unified 14336의 25.4GB보다 낮음) / -np 4 -c 4×10240: 28.7GB.
+LLM_N_SLOTS = 2
 
-# 공유(unified) KV에서 채팅 외 슬롯(관찰 ≈1.9k, 요약 ≈1.5k, 알림)이 쓸 예비분.
-# 실측(2026-08-21, gemma-4 31B): -c 10240→16384에 VRAM +0.5GB.
-SLOT_RESERVE_TOKENS = 4096
 
-
-def llm_context_with_reserve(context: int) -> int:
-    """llama-server에 넘길 -c: UI 컨텍스트(채팅 예산의 기준) + 다른 슬롯용 예비분.
+def llm_total_context(context: int) -> int:
+    """llama-server에 넘길 -c: 슬롯별 독립 KV(--no-kv-unified)라 -c가 슬롯 수로 균등
+    분할되므로, 채팅 슬롯이 UI 컨텍스트(CONTEXT)를 온전히 갖도록 슬롯 수만큼 곱한다.
 
     UI의 CONTEXT·히스토리 예산·max_tokens 계산은 그대로 두고 서버 쪽 버퍼만 키운다."""
-    return int(context) + SLOT_RESERVE_TOKENS
+    return LLM_N_SLOTS * int(context)
 
 
 def build_server_args(
@@ -55,7 +56,8 @@ def build_server_args(
     --spec-draft-model은 일반 단일 인자라 --lora-scaled의 콜론 결합 문제가 없다.
     mtp_enabled=False면 mtp_path가 있어도 무시한다.
 
-    -np/--kv-unified는 항상 명시한다 — 요청별 id_slot 고정(Core/llm_handler) 계약.
+    -np/--no-kv-unified는 항상 명시한다 — 요청별 id_slot 고정(Core/llm_handler) 계약.
+    n_ctx는 호출자가 llm_total_context(CONTEXT)로 슬롯 수만큼 곱해 넘긴다.
     """
     args = [
         "-m", model_path,
@@ -78,7 +80,7 @@ def build_server_args(
         "--jinja",      # 모델 채팅 템플릿 + chat_template_kwargs(think 제어) 지원에 필수
         "--no-ui",      # 내장 웹 UI 비활성화 (API 전용; --no-webui는 b10173에서 deprecated)
         "-np", str(LLM_N_SLOTS),   # 요청별 id_slot 고정 계약 (Core/llm_handler.SLOT_*)
-        "--kv-unified",            # 슬롯들이 KV 버퍼를 공유 — 슬롯 수만큼 VRAM이 늘지 않는다
+        "--no-kv-unified",         # 슬롯별 독립 KV — unified면 다른 슬롯 요청이 캐시를 지운다(실측)
     ]
     if cache_type != "f16":
         # KV 캐시 양자화(V 캐시)는 Flash Attention이 켜져 있어야 동작한다

@@ -452,12 +452,12 @@ def _no_rag(monkeypatch):
     monkeypatch.setattr(llm_handler, "preprocess_webrag", lambda **kwargs: {"best_text": ""})
 
 
-def test_slot_constants_are_distinct_and_within_server_slots():
-    slots = [llm_handler.SLOT_CHAT, llm_handler.SLOT_OBSERVE,
-             llm_handler.SLOT_SUMMARY, llm_handler.SLOT_MISC]
-    assert len(set(slots)) == 4
-    assert all(0 <= s < LLM_N_SLOTS for s in slots)
+def test_chat_slot_is_exclusive_and_all_slots_within_server_slots():
+    """채팅은 슬롯 0 단독(다른 종류가 덮지 않음), 나머지는 슬롯 범위 안에서 공유."""
+    others = [llm_handler.SLOT_OBSERVE, llm_handler.SLOT_SUMMARY, llm_handler.SLOT_MISC]
     assert llm_handler.SLOT_CHAT == 0   # 채팅이 슬롯 0 — 가장 긴 프롬프트, 캐시 가치 최대
+    assert all(s != llm_handler.SLOT_CHAT for s in others)
+    assert all(0 <= s < LLM_N_SLOTS for s in [llm_handler.SLOT_CHAT] + others)
 
 
 def test_chat_request_pins_chat_slot(monkeypatch):

@@ -25,12 +25,12 @@ LLM_STOP_TOKENS = ["<end_of_turn>", "<eos>", "<|endoftext|>", "user:", "<turn|>"
 # llama-server KV 슬롯 고정 (요청 payload의 id_slot). 슬롯을 지정하지 않으면 서버가
 # "앞부분이 가장 비슷한 슬롯"을 고르는데, 관찰 프롬프트는 채팅과 페르소나를 공유해
 # 채팅 슬롯을 재사용하며 히스토리 KV를 덮어썼다 (실측 2026-08-21: 채팅 +2.3~3.0s,
-# 관찰 +2.2~2.7s). 종류별로 슬롯을 나눠 서로의 캐시를 보존한다.
-# 상한은 Core/LlamaCpp/server_args.LLM_N_SLOTS(-np) — 테스트가 범위를 고정한다.
-SLOT_CHAT = 0      # 채팅 — 프롬프트가 가장 길어 캐시 가치 최대
+# 관찰 +2.2~2.7s). 채팅은 슬롯 0 단독, 나머지는 슬롯 1 공유 — 슬롯별 독립 KV
+# (--no-kv-unified, server_args)라야 보존된다. 상한은 server_args.LLM_N_SLOTS(-np).
+SLOT_CHAT = 0      # 채팅 단독 — 프롬프트가 가장 길어 캐시 가치 최대
 SLOT_OBSERVE = 1   # 화면 관찰(이미지 포함)
-SLOT_SUMMARY = 2   # 롤링 요약(백그라운드)
-SLOT_MISC = 3      # 알림·피드백 — 드물고 짧아 공유
+SLOT_SUMMARY = 1   # 롤링 요약(백그라운드, 드묾) — 관찰과 공유
+SLOT_MISC = 1      # 알림·피드백(드물고 짧음) — 관찰과 공유
 
 model_lock = threading.Lock()
 db_manager = DatabaseManager()

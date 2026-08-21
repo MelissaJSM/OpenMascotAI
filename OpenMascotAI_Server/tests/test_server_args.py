@@ -223,24 +223,25 @@ def test_resolve_stock_mode_keeps_mtp(tmp_path):
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# 슬롯 고정(id_slot) 계약 — 슬롯 수·unified KV·컨텍스트 예비분
+# 슬롯 고정(id_slot) 계약 — 슬롯 수·슬롯별 독립 KV·총 컨텍스트
 # ──────────────────────────────────────────────────────────────────────────────
-from Core.LlamaCpp.server_args import (LLM_N_SLOTS, SLOT_RESERVE_TOKENS,
-                                       llm_context_with_reserve)
+from Core.LlamaCpp.server_args import LLM_N_SLOTS, llm_total_context
 
 
-def test_parallel_slots_and_unified_kv_always_explicit():
-    """요청별 id_slot 고정은 슬롯 수 계약에 의존하므로 -np와 --kv-unified를 항상 명시한다
-    (llama.cpp의 자동값 변화에 휘둘리지 않도록)."""
+def test_parallel_slots_and_separate_kv_always_explicit():
+    """요청별 id_slot 고정은 슬롯 수 계약에 의존하므로 -np를 항상 명시한다. KV는 슬롯별
+    독립(--no-kv-unified) — unified면 다른 슬롯 요청이 끝날 때 채팅 캐시가 통째로
+    사라진다(실측 2026-08-21)."""
     args = build_server_args(**_base_kwargs())
     got = _pairs(args)
     assert got["-np"] == str(LLM_N_SLOTS)
-    assert LLM_N_SLOTS == 4
-    assert "--kv-unified" in args
+    assert LLM_N_SLOTS == 2
+    assert "--no-kv-unified" in args
+    assert "--kv-unified" not in args
 
 
-def test_context_with_reserve_adds_fixed_headroom():
-    """채팅 외 슬롯(관찰·요약·알림)이 공유 KV에서 쓸 예비분 4096을 더한다."""
-    assert SLOT_RESERVE_TOKENS == 4096
-    assert llm_context_with_reserve(10240) == 10240 + 4096
-    assert llm_context_with_reserve(4096) == 8192
+def test_total_context_multiplies_by_slot_count():
+    """슬롯별 독립 KV는 -c를 슬롯 수로 균등 분할하므로, 채팅 슬롯이 CONTEXT를 온전히
+    갖도록 슬롯 수만큼 곱한다."""
+    assert llm_total_context(10240) == 2 * 10240
+    assert llm_total_context(4096) == 8192
