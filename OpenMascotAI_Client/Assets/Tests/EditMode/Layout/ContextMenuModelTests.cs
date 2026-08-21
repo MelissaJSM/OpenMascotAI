@@ -76,6 +76,34 @@ namespace OpenMascotAI.Layout.Tests
         }
 
         [Test]
+        public void DisabledItem_HasNullRun_SoRendererGreysItOut()
+        {
+            // 잠금 중 항목 — Execute는 있지만 IsEnabled가 false면 Run이 비어야
+            // 렌더러가 회색(비활성)으로 그린다. 라벨·체크 열은 그대로 유지.
+            var item = Toggle("마이크", () => true);
+            item.IsEnabled = () => false;
+
+            var result = ContextMenuModel.FromTray(new List<TrayMenuItem> { item });
+
+            Assert.IsNull(result[0].Run);
+            Assert.AreEqual("마이크", result[0].Label);
+            Assert.AreEqual(true, result[0].Checked);
+        }
+
+        [Test]
+        public void IsEnabled_IsEvaluatedAtConversionTime()
+        {
+            bool locked = false;
+            var item = Action("설정", () => { });
+            item.IsEnabled = () => !locked;
+            var items = new List<TrayMenuItem> { item };
+
+            Assert.IsNotNull(ContextMenuModel.FromTray(items)[0].Run);
+            locked = true;
+            Assert.IsNull(ContextMenuModel.FromTray(items)[0].Run);
+        }
+
+        [Test]
         public void NullInput_ReturnsEmptyArray()
         {
             Assert.AreEqual(0, ContextMenuModel.FromTray(null).Length);

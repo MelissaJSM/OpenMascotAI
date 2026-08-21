@@ -89,7 +89,7 @@ namespace OpenMascotAI.Windows
         const int NimAdd = 0, NimModify = 1, NimDelete = 2;
         const int NifMessage = 1, NifIcon = 2, NifTip = 4;
         const int GwlpWndProc = -4;
-        const int MfString = 0, MfSeparator = 0x800, MfChecked = 8;
+        const int MfString = 0, MfSeparator = 0x800, MfChecked = 8, MfGrayed = 1;
         const int TpmReturnCmd = 0x100, TpmRightButton = 2;
         const uint WmNull = 0;
 
@@ -277,6 +277,9 @@ namespace OpenMascotAI.Windows
                     int flags = MfString;
                     if (item.Kind == TrayItemKind.Toggle && item.IsChecked != null && item.IsChecked())
                         flags |= MfChecked;
+                    // 잠금 중 항목은 회색(선택 불가) — 메뉴가 잠금 우회 통로로 보이지 않게.
+                    if (item.IsEnabled != null && !item.IsEnabled())
+                        flags |= MfGrayed;
                     AppendMenu(menu, flags, (IntPtr)item.CommandId, item.Label);
                 }
 
@@ -311,6 +314,8 @@ namespace OpenMascotAI.Windows
                 }
                 var item = _items?.Find(i => i.CommandId == cmd);
                 if (item?.Execute == null) continue;
+                // 메뉴를 띄운 뒤 잠금이 켜졌을 수 있다(큐 소비는 다음 프레임) — 실행 시점에 재판정.
+                if (item.IsEnabled != null && !item.IsEnabled()) continue;
                 try { item.Execute(); }
                 catch (Exception e)
                 {

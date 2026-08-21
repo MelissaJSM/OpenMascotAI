@@ -890,12 +890,14 @@ namespace OpenMascotAI.GUI
                 ? gm.ProgramRebooter : Object.FindFirstObjectByType<ProgramRebooter>();
             var app = gm.TransparentApp;
 
-            // 잠금 화면 중에는 종료/재시작/도킹 토글 외 전부 차단 —
-            // 트레이가 잠금(LockPanel) 우회 통로가 되면 안 된다.
+            // 잠금 화면 중에는 종료/재시작 외 전부 차단 — 트레이·캐릭터 우클릭 메뉴가
+            // 잠금(LockPanel) 우회 통로가 되면 안 된다. 메뉴 항목은 Locked로 회색 처리되고
+            // (TrayMenuModel), 액션의 unlocked() 가드는 심층 방어로 남긴다.
             System.Func<bool> unlocked = () => lockPanelGo == null || !lockPanelGo.activeSelf;
 
             var actions = new TrayMenuActions
             {
+                Locked = () => !unlocked(),
                 OpenSettings = () => { if (unlocked() && settingCtrl != null) settingCtrl.OnSettings(); },
                 OpenLogs = () => { if (unlocked() && logCtrl != null) logCtrl.OnLogs(); },
                 ToggleMic = () => { if (unlocked() && mic != null) mic.OnButtonPressed(); },
@@ -906,6 +908,7 @@ namespace OpenMascotAI.GUI
                 ThinkOn = () => RuntimeState.IsThink,
                 ToggleDockLeft = () =>
                 {
+                    if (!unlocked()) return; // 잠금 중 설정 파일 기록 금지 (메뉴는 회색이지만 심층 방어)
                     // 도킹 실반영·부팅 로드는 StatusDock — 설정창 밖 직접 기록이라 즉시 저장한다.
                     // 설정창이 열려 있을 때의 커밋 안전성(Task 11 리뷰 I1): 확인 시
                     // SettingController.OnSettingsApply가 이 필드를 Draft로 이월한다

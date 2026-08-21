@@ -6,6 +6,7 @@ namespace OpenMascotAI.Layout
     /// <summary>
     /// 컨텍스트 메뉴 한 줄. 호출처(트레이·채팅 로그)와 무관한 중립 표현이다.
     /// Label이 null이면 구분선, Run이 null이면 비활성(회색), Checked가 null이면 체크 열이 없다.
+    /// 트레이 항목의 IsEnabled가 false(잠금 중)면 Run을 비워 같은 회색 경로로 그린다.
     /// </summary>
     public readonly struct ContextMenuItem
     {
@@ -52,7 +53,9 @@ namespace OpenMascotAI.Layout
                 bool? isChecked = it.Kind == TrayItemKind.Toggle && it.IsChecked != null
                     ? it.IsChecked()
                     : (bool?)null;
-                result[i] = new ContextMenuItem(it.Label, it.Execute, isChecked);
+                // 잠금 중 비활성 — Execute를 떼어 렌더러가 회색으로 그리게 한다(Run==null 계약).
+                bool enabled = it.IsEnabled == null || it.IsEnabled();
+                result[i] = new ContextMenuItem(it.Label, enabled ? it.Execute : null, isChecked);
             }
             return result;
         }

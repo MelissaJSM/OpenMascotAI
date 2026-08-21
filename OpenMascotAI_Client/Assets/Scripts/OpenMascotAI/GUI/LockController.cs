@@ -218,14 +218,22 @@ namespace OpenMascotAI.GUI
             if (isLocked)
             {
                 // 잠금 활성화: 패널 표시, 설정창 닫기, 입력 포커스 이동
+                // 플래그를 먼저 올린다 — 아래 OnSettingsCancel의 녹음 재개 판정(AnyWindowOpen)이
+                // 잠금을 '열린 창'으로 보게 하기 위해. 설정창에서 잠금을 걸 때 재개(비동기 시작)
+                // 직후 PauseVoiceForWindow가 "아직 녹음 전"으로 보고 못 멈추는 레이스를 막는다.
+                bool wasLocked = Lock.lockingOn;
+                Lock.lockingOn = true;
                 _panelManager.Panels[(int)UISettingEnums.PanelsEnum.LockPanel].gameObject.SetActive(true);
                 // Hide 페이드아웃 중 재잠금이면 SetActive(true)가 no-op — Show()가 경합을 닫는다 (현재 알파에서 이어 등장)
                 _panelManager.Panels[(int)UISettingEnums.PanelsEnum.LockPanel].gameObject
                     .GetComponent<WindowAnimator>()?.Show();
                 OffLockAlertDimmer();
                 _settingController.OnSettingsCancel();
-                UpdateLockToggleMessage();
-                Lock.lockingOn = true;
+                // 잠금은 '열린 창'으로 취급해 음성 녹음을 멈춘다(WindowVoiceGate) — 잠긴 채로
+                // 마이크가 돌면 남의 말이 STT로 흘러 들어간다(전송은 ProcessInput이 막지만
+                // 녹음 자체가 잠금 의도에 어긋난다). 설정창 때문에 이미 멈춰 있으면 no-op.
+                _settingController.PauseVoiceForWindow();
+                UpdateLockToggleMessage(wasLocked);
 
                 FocusInput(UISettingEnums.InputEnum.LockPasswordInput);
             }
@@ -237,6 +245,8 @@ namespace OpenMascotAI.GUI
                 if (lockAnim != null) lockAnim.Hide();
                 else lockPanelGo.SetActive(false);
                 Lock.lockingOn = false;
+                // 잠금 해제 = 창 닫힘. 남은 창(로그 등)이 없을 때만 녹음이 재개된다.
+                _settingController.ResumeVoiceIfNoWindowLeft();
             }
 
             if (changed) SettingsService.Save();
@@ -246,12 +256,13 @@ namespace OpenMascotAI.GUI
         /// <summary>
         /// 잠금 상태 메시지를 업데이트합니다. (부팅 잠금 여부에 따라 메시지 변경)
         /// </summary>
-        private void UpdateLockToggleMessage()
+        /// <param name="wasLocked">이번 잠금 '전'에 이미 잠금 플래그가 켜져 있었는가
+        /// (= 잠긴 채 재기동). 호출부(LockManagement)가 플래그를 올리기 전에 읽어 넘긴다.</param>
+        private void UpdateLockToggleMessage(bool wasLocked)
         {
             if (!lockToggleText) return;
 
-            // 갱신 '전'의 잠금 상태를 읽는다 — 호출부(LockManagement)가 값을 쓰기 직전에 부른다.
-            bool bootLocked = Lock.lockingOn;
+            bool bootLocked = wasLocked;
             lockToggleText.text = bootLocked
                 ? "잠긴 상태로 강제 재시작 되었습니다\n암호를 입력해 주세요"
                 : "시스템이 잠겨있습니다.\n암호를 입력해 주세요.";

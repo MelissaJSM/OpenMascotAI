@@ -12,6 +12,9 @@ namespace OpenMascotAI.Layout
         public string Label;
         public Func<bool> IsChecked;  // Toggle 전용
         public Action Execute;        // Action/Toggle
+        /// <summary>지금 실행 가능한가 — null이면 항상 가능. 잠금(LockPanel) 중 회색 처리용.
+        /// 렌더러(트레이 MF_GRAYED·컨텍스트 메뉴 Run=null)가 그릴 때마다 평가한다.</summary>
+        public Func<bool> IsEnabled;
     }
 
     /// <summary>트레이 메뉴 실행/상태 델리게이트 묶음 — 설치기가 기존 기능 경로로 채운다.</summary>
@@ -21,6 +24,10 @@ namespace OpenMascotAI.Layout
         public Action ToggleMic, ToggleRealTalk, ToggleThink, ToggleDockLeft;
         public Action OpenLock, OpenGuide, OpenAbout, OpenPassword, ResetSettings, Restart, Quit;
         public Func<bool> MicOn, RealTalkOn, ThinkOn, DockLeft;
+        /// <summary>잠금 화면(LockPanel)이 떠 있는가. null이면 잠금 개념 없음(전부 활성).
+        /// 잠금 중에는 재시작·종료만 남기고 전부 비활성 — 트레이/우클릭 메뉴가 잠금 우회
+        /// 통로가 되면 안 된다(액션 쪽 unlocked() 가드는 심층 방어로 그대로 둔다).</summary>
+        public Func<bool> Locked;
     }
 
     /// <summary>메뉴 항목 테이블 — Win32 비의존(EditMode 테스트 대상). 순서는 스펙 3-3.</summary>
@@ -29,10 +36,17 @@ namespace OpenMascotAI.Layout
         public static List<TrayMenuItem> Build(TrayMenuActions a)
         {
             int id = 0;
+            // 잠금 중 비활성 판정 — Locked 미배선이면 null(항상 활성). 델리게이트를 항목에
+            // 그대로 물려 렌더 시점마다 평가되게 한다(설치 시점 값으로 굳으면 잠금을 못 따라간다).
+            Func<bool> lockedGate = a.Locked == null ? null : () => !a.Locked();
             TrayMenuItem Act(string label, Action run) =>
-                new() { Kind = TrayItemKind.Action, CommandId = ++id, Label = label, Execute = run };
+                new() { Kind = TrayItemKind.Action, CommandId = ++id, Label = label, Execute = run, IsEnabled = lockedGate };
             TrayMenuItem Tog(string label, Action run, Func<bool> chk) =>
-                new() { Kind = TrayItemKind.Toggle, CommandId = ++id, Label = label, Execute = run, IsChecked = chk };
+                new() { Kind = TrayItemKind.Toggle, CommandId = ++id, Label = label, Execute = run, IsChecked = chk, IsEnabled = lockedGate };
+            // 잠금 중에도 살아 있어야 하는 항목(재시작·종료) — 잠금 상태는 settings.json에
+            // 남으므로 재기동해도 잠긴 채 돌아온다(우회가 아니다).
+            TrayMenuItem Always(string label, Action run) =>
+                new() { Kind = TrayItemKind.Action, CommandId = ++id, Label = label, Execute = run };
             TrayMenuItem Sep() => new() { Kind = TrayItemKind.Separator };
 
             var items = new List<TrayMenuItem>
@@ -56,8 +70,8 @@ namespace OpenMascotAI.Layout
                 // 트레이가 초기화의 상시 경로 — 델리게이트는 기존 확인 팝업 표시.
                 Act("설정 초기화", a.ResetSettings),
                 Sep(),
-                Act("재시작", a.Restart),
-                Act("종료", a.Quit),
+                Always("재시작", a.Restart),
+                Always("종료", a.Quit),
             };
 
             // 불변식 검증 — 트레이가 유일 진입점이 되므로(P6에서 씬 아이콘 퇴역)
