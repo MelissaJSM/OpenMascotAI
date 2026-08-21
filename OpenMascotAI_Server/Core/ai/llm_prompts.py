@@ -7,7 +7,7 @@ from datetime import datetime
 import pytz
 
 from Core.ai import intent_router
-from Core.ai.rag_search import preprocess_webrag
+from Core.ai.rag_search import NO_RESULT_TEXT, preprocess_webrag
 from Core.db.sql import DatabaseManager
 import Core.runtime.server_config as server_config
 
@@ -81,7 +81,8 @@ def _build_chat_messages(user_input, history_log, emotion, user_info=None, has_i
 
     # 5. 턴마다 바뀌는 정보(시간/감정/RAG)는 system이 아니라 현재 사용자 메시지에 붙인다.
     dynamic_notes = f"{time_prompt}{emotion_prompt}"
-    if rag_context and "검색 결과가 없습니다" not in rag_context:
+    # 결과 없음/타임아웃 폴백 문구는 주입하지 않는다 (문자열 불일치로 가드가 죽어 있던 선행 버그 — 상수로 통일).
+    if rag_context and rag_context != NO_RESULT_TEXT:
         # 검색 지시문(포맷)을 불러옵니다.
         rag_instruction = server_config.LLM.LLM_RAG_SEARCH_FORMAT.format(userName=server_config.LLM.LLM_USER_NAME, characterName=server_config.LLM.LLM_CHARACTER_NAME)
         # 💡 중요: 지시문(rag_instruction)뿐만 아니라 실제 검색 데이터(rag_context)도 함께 넣어주어야 합니다!

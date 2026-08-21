@@ -31,7 +31,8 @@ VALID_CATEGORIES = ("text", "news", "images", "videos", "books", "extract")
 _URL_RE = re.compile(r"https?://[^\s<>\"']+")
 
 # 비용 상한 (실측 2026-08-21: DDGS 1.9~2.0s + 검색문 1,983자 주입 시 pp +3.9s)
-DDGS_TIMEOUT_SEC = 5          # ddgs 개별 요청 타임아웃
+DDGS_TIMEOUT_SEC = 5          # ddgs 개별 요청 타임아웃(라이브러리 기본값과 같지만 명시·테스트로 고정)
+NO_RESULT_TEXT = "검색 결과를 찾지 못했습니다."   # 결과 없음/타임아웃 폴백 문구 — llm_prompts가 같은 상수로 판별
 RAG_SEARCH_TIMEOUT_SEC = 6.0  # 검색 전체 상한 — 초과 시 '결과 없음'으로 폴백, 채팅은 계속 진행
 RAG_MAX_CONTEXT_CHARS = 1200  # 프롬프트에 주입하는 검색 컨텍스트 최대 길이(문서 단위로 채움)
 
@@ -141,7 +142,7 @@ def preprocess_webrag(
 
     # 검색 전체 타임아웃 — 초과 시 결과 없음으로 폴백하고 채팅은 계속 진행한다.
     # with 블록(shutdown wait=True)을 쓰면 타임아웃이 무력화되므로 wait=False로 닫는다;
-    # 남은 스레드는 ddgs 자체 타임아웃(DDGS_TIMEOUT_SEC)이 곧 끝낸다.
+    # 남은 스레드는 ddgs 내부 배치 타임아웃(DDGS_TIMEOUT_SEC × 엔진 배치 수, 최악 ~15s)이 끝낸다 — 유계.
     pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="rag-search")
     try:
         fut = pool.submit(run_ddgs_search, q_for_search, category, max_results_search)
@@ -176,7 +177,7 @@ def preprocess_webrag(
     if formatted_texts:
         final_context = "\n".join(formatted_texts)[:RAG_MAX_CONTEXT_CHARS]
     else:
-        final_context = "검색 결과를 찾지 못했습니다."
+        final_context = NO_RESULT_TEXT
 
     logger.info("=" * 40)
     logger.info(f"🔎 [RAG Status] Engine: {used_engine} | Category: {category} | Docs: {len(docs)}")

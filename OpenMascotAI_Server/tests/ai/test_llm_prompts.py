@@ -1,0 +1,49 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# tests/ai/test_llm_prompts.py
+# 프롬프트 빌더(Core/ai/llm_prompts) — RAG 컨텍스트 주입 규칙.
+# ──────────────────────────────────────────────────────────────────────────────
+import Core.ai.llm_prompts as llm_prompts
+import Core.ai.rag_search as rag_search
+import Core.runtime.server_config as server_config
+
+
+def _set_persona(monkeypatch):
+    monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나({userName}/{characterName})")
+    monkeypatch.setattr(server_config.LLM, "LLM_RAG_SEARCH_FORMAT", "검색지시({userName})")
+    monkeypatch.setattr(server_config.LLM, "LLM_USER_NAME", "멜리사")
+    monkeypatch.setattr(server_config.LLM, "LLM_CHARACTER_NAME", "루시아")
+
+
+def _route_search(monkeypatch, best_text):
+    monkeypatch.setattr(llm_prompts.intent_router, "classify",
+                        lambda text: {"label": "text", "confidence": 0.99, "rule": "model"})
+    monkeypatch.setattr(llm_prompts, "preprocess_webrag", lambda **kw: {"best_text": best_text})
+
+
+def test_no_result_fallback_text_is_not_injected(monkeypatch):
+    """검색이 결과 없음/타임아웃으로 폴백하면 RAG 블록을 프롬프트에 넣지 않는다.
+    (선행 버그: 가드가 '검색 결과가 없습니다'를 찾았지만 실제 폴백 문구는 '…찾지 못했습니다'라
+    한 번도 발동하지 않았다 — 이제 rag_search.NO_RESULT_TEXT 상수로 판별한다.)"""
+    _set_persona(monkeypatch)
+    _route_search(monkeypatch, rag_search.NO_RESULT_TEXT)
+    messages = llm_prompts._build_chat_messages("오늘 날씨", [], "", None, has_image=False)
+    user = messages[-1]["content"]
+    assert "[실시간 네트워크 참고 정보]" not in user
+    assert "[검색 관련 지시사항]" not in user
+    assert rag_search.NO_RESULT_TEXT not in user
+
+
+def test_real_search_context_is_injected(monkeypatch):
+    _set_persona(monkeypatch)
+    _route_search(monkeypatch, "### [문서 1 | DDGS Text]\n- 제목: t\n- 링크: u\n- 내용: 맑음\n")
+    messages = llm_prompts._build_chat_messages("오늘 날씨", [], "", None, has_image=False)
+    user = messages[-1]["content"]
+    assert "[실시간 네트워크 참고 정보]" in user and "맑음" in user
+    assert "[검색 관련 지시사항]" in user
+
+
+def test_rag_cost_constants_are_pinned():
+    """성능 상수의 실제 값 — 테스트가 상수를 monkeypatch하므로 값 자체는 여기서 고정한다."""
+    assert rag_search.RAG_MAX_CONTEXT_CHARS == 1200
+    assert rag_search.RAG_SEARCH_TIMEOUT_SEC == 6.0
+    assert rag_search.DDGS_TIMEOUT_SEC == 5
