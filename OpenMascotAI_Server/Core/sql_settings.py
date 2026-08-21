@@ -1,6 +1,6 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/sql_settings.py
-# DatabaseManager의 서버/LLM/TTS/필터 설정 조회·저장 부분 (SettingsMixin).
+# DatabaseManager의 memory_summary_enable 조회·전체 설정 저장(save_command) 부분 (SettingsMixin).
 #
 # 주의: 이 믹스인은 Core/sql.py의 DatabaseManager에 믹스인되어 사용된다.
 # self.connection · self._cursor() · self.close()를 전제로 하며 단독 사용 불가.
@@ -52,109 +52,6 @@ class SettingsMixin:
             return dict(row) if row else None
         except sqlite3.Error as e:
             print(f"❌ 서버 설정 가져오기 실패: {e}")
-            self.close()
-            return None
-
-    def fetch_server_command_settings(self):
-        """serverSettings 테이블에서 캐릭터 컨셉 및 프롬프트 설정을 가져옵니다."""
-        cur = self._cursor()
-        if cur is None:
-            print("❌ DB 연결 실패로 설정을 불러올 수 없습니다.")
-            return None
-
-        try:
-            cur.execute(
-                "SELECT character_concept, command_feedback, command_search, character_name "
-                "FROM serverSettings LIMIT 1"
-            )
-            row = cur.fetchone()
-            cur.close()
-            self.close()
-            return dict(row) if row else None
-        except sqlite3.Error as e:
-            print(f"❌ 서버 설정 가져오기 실패: {e}")
-            self.close()
-            return None
-
-    def fetch_llm_settings(self):
-        """serverSettings 테이블에서 LLM 관련 설정을 가져옵니다."""
-        cur = self._cursor()
-        if cur is None:
-            print("❌ DB 연결 실패로 설정을 불러올 수 없습니다.")
-            return None
-
-        try:
-            query = """
-                    SELECT memory_summary_enable,
-                           llm_location,
-                           llm_model_file,
-                           llm_mmproj_path,
-                           llm_lora_path,
-                           llm_stock_mode,
-                           llm_mtp_path,
-                           llm_mtp_enabled,
-                           context_length,
-                           cpu_threads,
-                           llm_cache_quant,
-                           llm_gpu_index,
-                           llm_gpu_split,
-                           llm_gpu_layers,
-                           llm_temperature,
-                           llm_top_k,
-                           llm_top_p,
-                           llm_min_p,
-                           llm_repetition_penalty,
-                           llm_presence_penalty,
-                           llm_frequency_penalty
-                    FROM serverSettings LIMIT 1
-            """
-            cur.execute(query)
-            row = cur.fetchone()
-            cur.close()
-            self.close()
-            return dict(row) if row else None
-        except sqlite3.Error as e:
-            print(f"❌ LLM 설정 가져오기 실패: {e}")
-            self.close()
-            return None
-
-    def fetch_tts_settings(self):
-        """serverSettings 테이블에서 TTS 관련 설정을 가져옵니다."""
-        cur = self._cursor()
-        if cur is None:
-            print("❌ DB 연결 실패로 설정을 불러올 수 없습니다.")
-            return None
-
-        try:
-            cur.execute(
-                "SELECT tts_enable, tts_language, tts_gpu_index FROM serverSettings LIMIT 1"
-            )
-            row = cur.fetchone()
-            cur.close()
-            self.close()
-            return dict(row) if row else None
-        except sqlite3.Error as e:
-            print(f"❌ TTS 설정 가져오기 실패: {e}")
-            self.close()
-            return None
-
-    def fetch_filter_settings(self):
-        """serverSettings 테이블에서 필터(감정분석/검색분류 공용 GPU 설정) 관련 설정을 가져옵니다."""
-        cur = self._cursor()
-        if cur is None:
-            print("❌ DB 연결 실패로 설정을 불러올 수 없습니다.")
-            return None
-
-        try:
-            cur.execute(
-                "SELECT filter_use_gpu, filter_gpu_index FROM serverSettings LIMIT 1"
-            )
-            row = cur.fetchone()
-            cur.close()
-            self.close()
-            return dict(row) if row else None
-        except sqlite3.Error as e:
-            print(f"❌ 필터 설정 가져오기 실패: {e}")
             self.close()
             return None
 

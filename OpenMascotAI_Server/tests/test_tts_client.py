@@ -2,7 +2,7 @@ import os
 import wave
 
 import Core.tts_client as tts_client
-from Core.server_config import TTS
+from Core.server_config import TTS, TTS_EMOTION_KEYS
 
 
 def test_payload_contains_only_supported_fields(monkeypatch):
@@ -111,11 +111,11 @@ def test_resolve_normalizes_korean_and_unknown_emotions(tmp_path, monkeypatch):
 
 
 def test_default_ref_audio_returns_absolute_paths_for_all_emotions():
-    for key in tts_client.EMOTION_KEYS:
+    for key in TTS_EMOTION_KEYS:
         d = tts_client.default_ref_audio(key)
         assert os.path.isabs(d["path"]) and d["path"].endswith(f"{key}.wav")
         assert d["text"] and d["lang"] == "ja"
-    assert set(tts_client.EMOTION_LABELS) == set(tts_client.EMOTION_KEYS)
+    assert set(tts_client.EMOTION_LABELS) == set(TTS_EMOTION_KEYS)
 
 
 def test_payload_uses_override_reference(tmp_path, monkeypatch):
@@ -137,10 +137,6 @@ def test_payload_uses_override_reference(tmp_path, monkeypatch):
     p = captured["payload"]
     assert p["ref_audio_path"] == custom and p["prompt_text"] == "화났어" and p["prompt_lang"] == "ko"
 
-
-def test_ref_audio_map_alias_still_exists():
-    """하위 호환 — 외부 코드가 REF_AUDIO_MAP 이름으로 기본값을 읽을 수 있다."""
-    assert tts_client.REF_AUDIO_MAP is tts_client.DEFAULT_REF_AUDIO
 
 
 def test_missing_override_warning_prints_once_per_path(tmp_path, monkeypatch, capsys):

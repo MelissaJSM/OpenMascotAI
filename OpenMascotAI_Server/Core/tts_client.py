@@ -8,7 +8,7 @@ import requests
 from typing import Optional
 
 # 프로젝트 설정
-from Core.server_config import TTS, TTS_EMOTION_KEYS, TTS_PROMPT_LANGS
+from Core.server_config import TTS
 
 # ──────────────────────────────────────────────────────────────────────────────
 # 설정 및 상수
@@ -24,9 +24,7 @@ tts_lock = threading.Lock()
 # 프로젝트 루트 (OpenMascotAI_Server) — 기본 참조 음성 상대 경로의 기준
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
-# 감정 키·한국어 라벨 — UI 표시용 (키 순서는 server_config.TTS_EMOTION_KEYS가 진본)
-EMOTION_KEYS = TTS_EMOTION_KEYS
-PROMPT_LANGS = TTS_PROMPT_LANGS
+# 감정 한국어 라벨 — UI 표시용 (키 순서는 server_config.TTS_EMOTION_KEYS가 진본)
 EMOTION_LABELS = {"neutral": "보통", "happy": "기쁨", "sad": "슬픔",
                   "angry": "분노", "surprise": "당황"}
 _KO_TO_EN = {label: key for key, label in EMOTION_LABELS.items()}
@@ -66,7 +64,6 @@ DEFAULT_REF_AUDIO = {
         "lang": "ja"
     },
 }
-REF_AUDIO_MAP = DEFAULT_REF_AUDIO   # 하위 호환 별칭 (구 이름)
 
 # 사라진 사용자 지정 파일 경고는 (감정, 경로)당 1회만 — 발화마다 반복 출력하지 않는다
 _warned_missing_override: set = set()

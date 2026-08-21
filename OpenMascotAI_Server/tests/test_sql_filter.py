@@ -24,6 +24,20 @@ def db(tmp_path, monkeypatch):
     return DatabaseManager()
 
 
+def _settings_row(db) -> dict:
+    """serverSettings id=1 행 — 설정 조회 메서드(fetch_llm_settings 등)는 운영 코드에서
+    쓰이지 않아 삭제됐으므로 테스트는 raw sqlite로 같은 행을 읽는다."""
+    db.connect()
+    db.close()
+    conn = sqlite3.connect(server_config.DB_PATH)
+    conn.row_factory = sqlite3.Row
+    try:
+        row = conn.execute("SELECT * FROM serverSettings WHERE id = 1").fetchone()
+        return dict(row) if row else {}
+    finally:
+        conn.close()
+
+
 # ── 연결/스키마 자동 등록 ────────────────────────────────────────
 
 def test_connect_creates_db_file_and_schema(db):
@@ -81,14 +95,13 @@ def test_two_managers_can_write_concurrently(db, tmp_path, monkeypatch):
     assert len(db.fetch_logs_after(0)) == 2
 
 
-# ── 설정 조회 (fetch_*) ──────────────────────────────────────────
+# ── 설정 행 스키마(raw sqlite 조회) ──────────────────────────────
 
-def test_fetch_filter_settings_returns_filter_columns(db):
-    result = db.fetch_filter_settings()
-    assert result is not None
-    assert set(result) == set(FILTER_COLUMNS)
+def test_settings_row_has_no_removed_filter_columns(db):
+    row = _settings_row(db)
+    assert set(FILTER_COLUMNS) <= set(row)
     for col in REMOVED_FILTER_COLUMNS:
-        assert col not in result, f"제거된 컬럼 {col}이 여전히 조회됩니다"
+        assert col not in row, f"제거된 컬럼 {col}이 여전히 존재합니다"
 
 
 def test_fetch_server_settings_returns_memory_flag(db):
@@ -96,17 +109,11 @@ def test_fetch_server_settings_returns_memory_flag(db):
     assert result == {"memory_summary_enable": 1}  # 스키마 기본값
 
 
-def test_fetch_llm_settings_excludes_removed_columns(db):
-    result = db.fetch_llm_settings()
-    assert result is not None
-    assert "llm_tensor_parallel" not in result
-    assert "llm_model_type" not in result
-    assert result["context_length"] == 1024  # 스키마 기본값
-
-
-def test_fetch_tts_settings_returns_three_fields(db):
-    result = db.fetch_tts_settings()
-    assert set(result) == {"tts_enable", "tts_language", "tts_gpu_index"}
+def test_settings_row_excludes_removed_llm_columns(db):
+    row = _settings_row(db)
+    assert "llm_tensor_parallel" not in row
+    assert "llm_model_type" not in row
+    assert row["context_length"] == 1024  # 스키마 기본값
 
 
 # ── 설정 저장 (save_command) ─────────────────────────────────────
@@ -128,16 +135,13 @@ def test_save_command_roundtrips_settings(db, monkeypatch):
 
     assert db.save_command() is True
 
-    llm = db.fetch_llm_settings()
-    assert llm["llm_mtp_path"] == "C:/mtp.gguf"
-    assert llm["llm_mtp_enabled"] == 1
-    assert llm["llm_stock_mode"] == 1
-    char = db.fetch_server_command_settings()
-    assert char["character_name"] == "루시아"
-    flt = db.fetch_filter_settings()
-    assert flt == {"filter_use_gpu": 1, "filter_gpu_index": 1}
-    tts = db.fetch_tts_settings()
-    assert tts["tts_enable"] == 2
+    row = _settings_row(db)
+    assert row["llm_mtp_path"] == "C:/mtp.gguf"
+    assert row["llm_mtp_enabled"] == 1
+    assert row["llm_stock_mode"] == 1
+    assert row["character_name"] == "루시아"
+    assert row["filter_use_gpu"] == 1 and row["filter_gpu_index"] == 1
+    assert row["tts_enable"] == 2
 
 
 def test_save_command_persists_unification_columns(db, monkeypatch):
@@ -302,9 +306,9 @@ def test_reset_settings_restores_ddl_defaults_and_keeps_logs(db):
 
     assert db.reset_settings() is True
 
-    llm = db.fetch_llm_settings()
-    assert llm["cpu_threads"] == 1          # DDL DEFAULT
-    assert llm["context_length"] == 1024    # DDL DEFAULT
+    row = _settings_row(db)
+    assert row["cpu_threads"] == 1          # DDL DEFAULT
+    assert row["context_length"] == 1024    # DDL DEFAULT
     assert len(db.fetch_logs_after(0)) == 1              # logs 무손상
     assert db.fetch_memory_state()["summary"] == "- 기억"  # memoryState 무손상
 
@@ -335,8 +339,8 @@ def test_reset_settings_failure_rolls_back(db, monkeypatch):
         def __getattr__(self, name):
             return getattr(self._real, name)
 
-    def faulty_cursor(self, dictionary=True):
-        cur = real_cursor(self, dictionary)
+    def faulty_cursor(self):
+        cur = real_cursor(self)
         return None if cur is None else FaultyCursor(cur)
 
     # 주의: monkeypatch.undo()는 픽스처의 DB_PATH 패치까지 되돌려 실DB를 읽게 되므로
@@ -345,7 +349,7 @@ def test_reset_settings_failure_rolls_back(db, monkeypatch):
     assert db.reset_settings() is False
     monkeypatch.setattr(type(db), "_cursor", real_cursor)
 
-    assert db.fetch_llm_settings()["cpu_threads"] == 7  # 롤백으로 보존
+    assert _settings_row(db)["cpu_threads"] == 7  # 롤백으로 보존
 
 
 def test_query_logs_flags_are_bool(db):

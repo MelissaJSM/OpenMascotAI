@@ -59,7 +59,7 @@ def terminate_tree(pid: int, timeout: float = 2.0):
             except psutil.NoSuchProcess: pass
 
         proc.terminate()
-        gone, alive = psutil.wait_procs(children + [proc], timeout=timeout)
+        _, alive = psutil.wait_procs(children + [proc], timeout=timeout)
 
         for p in alive:
             try: p.kill()

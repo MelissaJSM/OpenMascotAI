@@ -157,10 +157,6 @@ class DownloadManager:
             os.path.join(server_config.LIB_DIR, "LlamaCpp"), platform.system())
         return found.build if found is not None and found.exe_path else None
 
-    def is_running(self, key: str) -> bool:
-        job = self.jobs.get(key)
-        return bool(job and job.running)
-
     def get(self, key: str) -> BaseJob | None:
         return self.jobs.get(key)
 

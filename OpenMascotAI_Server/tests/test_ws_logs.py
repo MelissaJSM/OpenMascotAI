@@ -242,8 +242,8 @@ def test_log_delete_all_partial_failure_is_atomic(db_env, monkeypatch):
 
     orig_cursor = DatabaseManager._cursor
 
-    def faulty_cursor(self, dictionary=True):
-        real = orig_cursor(self, dictionary)
+    def faulty_cursor(self):
+        real = orig_cursor(self)
         return FaultyCursor(real) if real is not None else None
 
     monkeypatch.setattr(handlers.DatabaseManager, "_cursor", faulty_cursor)

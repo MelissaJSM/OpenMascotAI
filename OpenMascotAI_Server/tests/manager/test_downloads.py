@@ -123,7 +123,6 @@ def test_manager_builds_jobs_and_snapshot(tmp_path):
     # QAT 5 + 필수 6 + 선택(Asr17) 1 = 12키가 스냅샷에 존재
     assert len(snap) == 12 and "Gemma4_31b" in snap and "LlamaCpp" in snap
     assert "Asr" in snap and "Asr17" in snap
-    assert mgr.is_running("Gemma4_31b") is False
 
 
 def test_snapshot_payloads_share_one_key_set(tmp_path):

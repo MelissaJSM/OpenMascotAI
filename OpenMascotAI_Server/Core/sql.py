@@ -126,12 +126,8 @@ class DatabaseManager(SettingsMixin):
                 pass
         self.connection = None
 
-    def _cursor(self, dictionary=True):
-        """안전하게 커서를 생성하여 반환합니다. 연결이 없으면 새로 연결합니다.
-
-        dictionary 인자는 MySQL 시절 시그니처 호환용이다 — row_factory가 Row라
-        행은 인덱스/키 양쪽으로 접근 가능하고, dict가 필요한 곳은 dict(row)로 변환한다.
-        """
+    def _cursor(self):
+        """안전하게 커서를 생성하여 반환합니다. 연결이 없으면 새로 연결합니다."""
         if self.connection is None:
             if not self.connect():
                 return None
