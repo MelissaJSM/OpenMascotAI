@@ -74,6 +74,8 @@ namespace OpenMascotAI.GUI.SettingsUi
         static TMP_Text Value(Transform content, string row) => content.Find(row + "/Value")?.GetComponent<TMP_Text>();
         static Button Btn(Transform content, string path) => content.Find(path)?.GetComponent<Button>();
 
+        /// <summary>호스트 비활성화로 코루틴이 죽으면 다음 표시 때 다시 시작할 수 있게 핸들을 비운다.</summary>
+        void OnDisable() { _tick = null; _visible = false; }
         void OnDestroy() { if (_relay != null) _relay.VisibilityChanged -= OnVisibility; }
 
         void OnVisibility(bool visible)
@@ -81,7 +83,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             _visible = visible;
             if (visible)
             {
-                _smoothedDelta = 0f; _renderedVersion = -1;   // 열 때마다 새로 그린다
+                _smoothedDelta = Time.unscaledDeltaTime; _renderedVersion = -1;   // 열 때마다 새로 그린다(EMA는 현재 프레임 시간으로 시드 — 첫 표시값 과대 방지)
                 if (_tick == null) _tick = StartCoroutine(Tick());
             }
             else if (_tick != null) { StopCoroutine(_tick); _tick = null; }
@@ -125,10 +127,9 @@ namespace OpenMascotAI.GUI.SettingsUi
 
             _focus.text = DebugTabModel.FormatFocus(_app != null ? _app.IsProgramFocus : (bool?)null);
             Vector2 m = Input.mousePosition;   // Legacy Input — 투명 창 호환(ClickThroughController와 동일)
-            bool on = _hit != null && _hit.IsPointOnCharacter(m);
-            _mouse.text = DebugTabModel.FormatMouse(Mathf.RoundToInt(m.x), Mathf.RoundToInt(m.y), on);
             string part = null;
-            if (_hit != null) _hit.TryHitPart(m, out part);
+            bool on = _hit != null && _hit.TryHitPart(m, out part);   // 반환값 = 캐릭터 위 여부(히트 판정 1회)
+            _mouse.text = DebugTabModel.FormatMouse(Mathf.RoundToInt(m.x), Mathf.RoundToInt(m.y), on);
             _hitPart.text = DebugTabModel.FormatHitPart(part);
         }
 
@@ -145,7 +146,7 @@ namespace OpenMascotAI.GUI.SettingsUi
         IEnumerator ScrollToBottomNextFrame()
         {
             yield return null;   // ContentSizeFitter 반영 후
-            if (_logScroll != null) _logScroll.verticalNormalizedPosition = 0f;
+            if (_visible && _logScroll != null) _logScroll.verticalNormalizedPosition = 0f;   // 막 숨겨진 ScrollRect에 캔버스 재빌드를 강제하지 않는다
         }
 
         void ToggleLevel(DebugLogLevel l)
