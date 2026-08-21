@@ -20,7 +20,8 @@ namespace OpenMascotAI.EditorTools
     ///    · WindowCard(집중 모드/마우스/히트 파츠) · LogCard(FilterRow 버튼 6개 + LogRow ScrollRect 본문))
     ///  - PanelManager.tabs[11] · SettingController.tabButtons[11] 등록
     /// 을 만들고, 구 디버그 잔재를 **제거**한다: 루트 DebugCanvas("Canvas": HitList/MouseCoord/DebugText/FrameCounter),
-    /// 루트 Reporter, 기타 탭의 디버그 토글 행(ToggleManager.toggles[1] → null), TextManager.texts[8..10] → null.
+    /// 루트 Reporter, 기타 탭의 디버그 토글 행(ToggleManager.toggles[1] → null)과 그 행만 담고 있던 빈 "디버그 설정" 카드
+    /// (+ 비활성 잔재 DebugTitle), TextManager.texts[8..10] → null.
     /// onClick 배선은 전부 런타임(UiRuntimeBootstrap.WireDebugTab) — 5차 베이크 원칙.
     /// </summary>
     public static class DebugTabBaker
@@ -97,7 +98,7 @@ namespace OpenMascotAI.EditorTools
             // 4) 구 디버그 잔재 제거
             var tm = FindComponent<ToggleManager>("ToggleManager");
             var txm = FindComponent<TextManager>("TextManager");
-            RemoveLegacyDebugObjects(scene, pm, tm, txm);
+            RemoveLegacyDebugObjects(scene, settingPanel, pm, tm, txm);
 
             // 5) 검증 → 저장
             SelfCheck(scene, navButtons, contentArea, nav, page, selection, pm, sc, tm, txm);
@@ -130,17 +131,20 @@ namespace OpenMascotAI.EditorTools
 
             // FilterRow — 라벨 비우고, ResetButton을 원형으로 버튼 6개 배치(좌: 필터 4, 우: 지우기·복사)
             var filter = CloneRow(template, card, FilterRow, "");
+            Object.DestroyImmediate(filter.Find("Label").gameObject);   // 빈 라벨(죽은 레이캐스트 타깃) 제거 — 폰트는 위 labelTmp로 이미 확보
             var proto = filter.Find("ResetButton")?.GetComponent<Button>() ?? throw new Exception("FilterRow/ResetButton 없음");
-            MakeButton(filter, proto, FilterVerbose, "Verbose", UiTheme.Accent, left: true, x: 16f, width: 96f);
-            MakeButton(filter, proto, FilterLog, "Log", UiTheme.Accent, left: true, x: 118f, width: 96f);
-            MakeButton(filter, proto, FilterWarning, "Warn", UiTheme.Accent, left: true, x: 220f, width: 96f);
-            MakeButton(filter, proto, FilterError, "Error", UiTheme.Accent, left: true, x: 322f, width: 96f);
-            MakeButton(filter, proto, ClearButton, "지우기", UiTheme.TextPrimary, left: false, x: -16f, width: 88f);
-            MakeButton(filter, proto, CopyButton, "복사", UiTheme.TextPrimary, left: false, x: -110f, width: 88f);
+            // 최소 창 폭(패널 760px → 행 폭 ≈ 526)에서도 겹치지 않게: 좌측 4개(폭 80, 간격 4 → 348까지), 우측 2개(폭 70 → 366부터)
+            MakeButton(filter, proto, FilterVerbose, "Verbose", UiTheme.Accent, left: true, x: 16f, width: 80f);
+            MakeButton(filter, proto, FilterLog, "Log", UiTheme.Accent, left: true, x: 100f, width: 80f);
+            MakeButton(filter, proto, FilterWarning, "Warn", UiTheme.Accent, left: true, x: 184f, width: 80f);
+            MakeButton(filter, proto, FilterError, "Error", UiTheme.Accent, left: true, x: 268f, width: 80f);
+            MakeButton(filter, proto, ClearButton, "지우기", UiTheme.TextPrimary, left: false, x: -16f, width: 70f);
+            MakeButton(filter, proto, CopyButton, "복사", UiTheme.TextPrimary, left: false, x: -90f, width: 70f);
             Object.DestroyImmediate(proto.gameObject);
 
             // LogRow — 고정 높이 뷰(카드 VLG는 childControlHeight=0 → sizeDelta.y 사용)
             var rowGo = new GameObject(LogRow, typeof(RectTransform));
+            rowGo.layer = card.gameObject.layer;
             var row = (RectTransform)rowGo.transform; row.SetParent(card, false);
             row.sizeDelta = new Vector2(0f, LogViewHeight);
             var bg = rowGo.AddComponent<Image>(); bg.color = UiTheme.Background; bg.raycastTarget = true;
@@ -149,6 +153,7 @@ namespace OpenMascotAI.EditorTools
             sr.horizontal = false; sr.vertical = true; sr.movementType = ScrollRect.MovementType.Clamped; sr.scrollSensitivity = 30f; sr.inertia = false;
 
             var textGo = new GameObject(LogText, typeof(RectTransform));
+            textGo.layer = rowGo.layer;
             var trt = (RectTransform)textGo.transform; trt.SetParent(row, false);
             trt.anchorMin = new Vector2(0f, 1f); trt.anchorMax = new Vector2(1f, 1f); trt.pivot = new Vector2(0.5f, 1f);
             trt.anchoredPosition = Vector2.zero; trt.sizeDelta = new Vector2(0f, 40f);
@@ -182,6 +187,7 @@ namespace OpenMascotAI.EditorTools
             var labelTmp = row.Find("Label").GetComponent<TMP_Text>();
             Object.DestroyImmediate(btn.gameObject);
             var go = new GameObject(ValueName, typeof(RectTransform));
+            go.layer = row.gameObject.layer;
             var rt = (RectTransform)go.transform; rt.SetParent(row, false);
             rt.anchorMin = new Vector2(1f, 0.5f); rt.anchorMax = new Vector2(1f, 0.5f); rt.pivot = new Vector2(1f, 0.5f);
             rt.anchoredPosition = new Vector2(-16f, 0f); rt.sizeDelta = new Vector2(480f, 34f);
@@ -206,8 +212,8 @@ namespace OpenMascotAI.EditorTools
         }
 
         // ── 제거 ────────────────────────────────────────────────────────────────
-        /// <summary>DebugCanvas·Reporter·기타 탭 디버그 토글 행을 지우고 참조 슬롯을 비운다. 대상이 없으면 건너뛴다(멱등).</summary>
-        static void RemoveLegacyDebugObjects(Scene scene, PanelManager pm, ToggleManager tm, TextManager txm)
+        /// <summary>DebugCanvas·Reporter·기타 탭 디버그 토글 행(+빈 "디버그 설정" 카드·DebugTitle)을 지우고 참조 슬롯을 비운다. 대상이 없으면 건너뛴다(멱등).</summary>
+        static void RemoveLegacyDebugObjects(Scene scene, Transform settingPanel, PanelManager pm, ToggleManager tm, TextManager txm)
         {
             // DebugCanvas — PanelManager.debugCanvas 참조 우선, 없으면 루트 "Canvas"(FrameCounter 자식 보유)로 식별
             var pmSo = new SerializedObject(pm);
@@ -234,11 +240,20 @@ namespace OpenMascotAI.EditorTools
                 {
                     // 프리팹 인스턴스(Toggle.prefab) — 내부 오브젝트 파괴는 금지라 인스턴스 루트째 지운다
                     var victim = PrefabUtility.GetOutermostPrefabInstanceRoot(t.gameObject) ?? t.gameObject;
+                    if (victim.name != "Debug") throw new Exception("toggles[1]이 'Debug' 행이 아님: " + victim.name);
                     Object.DestroyImmediate(victim);
                 }
                 el.objectReferenceValue = null;
                 tmSo.ApplyModifiedPropertiesWithoutUndo();
             }
+
+            // 디버그 토글 행만 담고 있던 기타 탭의 "디버그 설정" 카드(이제 빈 52px 카드) — 재실행 시 toggles[1]이 이미 null이라 헤더 텍스트로 찾는다
+            var emptyCard = FindCardByHeader(settingPanel, "디버그 설정");
+            if (emptyCard != null) Object.DestroyImmediate(emptyCard.gameObject);
+            // 기타 페이지의 비활성 잔재 DebugTitle(프리팹 인스턴스)
+            var debugTitle = FindByName(settingPanel, "DebugTitle");
+            if (debugTitle != null)
+                Object.DestroyImmediate(PrefabUtility.GetOutermostPrefabInstanceRoot(debugTitle.gameObject) ?? debugTitle.gameObject);
 
             // TextManager.texts[8..10] — 오브젝트는 DebugCanvas와 함께 사라졌으므로 슬롯만 비운다
             var txSo = new SerializedObject(txm);
@@ -334,6 +349,7 @@ namespace OpenMascotAI.EditorTools
             Must(selection.Markers.Length == TabIndex + 1 && selection.Markers[TabIndex] == nav.transform.Find("Selected").gameObject, "NavRailSelection.Markers[11] 불일치");
             Must(ListSize(pm, "tabs") == TabIndex + 1 && ListRef(pm, "tabs", TabIndex) == page, "PanelManager.tabs[11]");
             Must(ListSize(sc, "tabButtons") == TabIndex + 1, "SettingController.tabButtons 길이 != 12");
+            Must(ListRef(sc, "tabButtons", TabIndex) == nav.GetComponent<Button>(), "SettingController.tabButtons[11]이 새 Nav 버튼이 아님");
             // 제거 확인
             Must(ListSize(tm, "toggles") > DebugToggleIndex && ListRef(tm, "toggles", DebugToggleIndex) == null, "ToggleManager.toggles[1]이 비어 있지 않음");
             foreach (var i in DeadTextIndices) Must(ListRef(txm, "texts", i) == null, $"TextManager.texts[{i}]이 비어 있지 않음");
@@ -346,10 +362,25 @@ namespace OpenMascotAI.EditorTools
             Must(resetCard != null && resetCard.Find("ResetRow") != null, "원본 Reset 페이지가 훼손됨(ResetRow 없음)");
             var etcCapture = FindByName(contentArea.parent, "IsCaptureVisible");   // settingPanel 전체에서
             Must(etcCapture != null, "기타 탭 IsCaptureVisible 토글 행이 사라짐(잘못된 행을 지웠을 가능성)");
+            Must(FindCardByHeader(contentArea.parent, "디버그 설정") == null, "기타 탭 빈 '디버그 설정' 카드 잔존");
+            Must(FindByName(contentArea.parent, "DebugTitle") == null, "기타 탭 DebugTitle 잔존");
+            Must(content.Find($"{LogCard}/{FilterRow}/Label") == null, "FilterRow/Label(빈 라벨) 잔존");
         }
         static Transform FindByName(Transform root, string name)
         {
             foreach (var t in root.GetComponentsInChildren<Transform>(true)) if (t.name == name) return t;
+            return null;
+        }
+        /// <summary>root 아래에서 이름이 "Card"이고 자식 CardHeader의 TMP 텍스트가 header인 카드를 찾는다(없으면 null).</summary>
+        static Transform FindCardByHeader(Transform root, string header)
+        {
+            foreach (var t in root.GetComponentsInChildren<Transform>(true))
+            {
+                if (t.name != "Card") continue;
+                var h = t.Find("CardHeader");
+                var tmp = h != null ? h.GetComponent<TMP_Text>() : null;
+                if (tmp != null && tmp.text == header) return t;
+            }
             return null;
         }
     }
