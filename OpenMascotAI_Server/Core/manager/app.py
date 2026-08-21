@@ -276,7 +276,7 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
         finally:
             bus.unsubscribe(q)
 
-    # 정적 서빙은 맨 마지막 (API 경로 우선). Ui/web는 Task 12에서 생성된다.
+    # 정적 서빙은 맨 마지막 (API 경로 우선).
     if os.path.isdir(WEB_DIR):
         app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")
 

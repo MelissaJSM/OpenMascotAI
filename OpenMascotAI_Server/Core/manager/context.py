@@ -6,7 +6,7 @@
 import asyncio
 import threading
 from dataclasses import dataclass
-from typing import Awaitable, Callable
+from typing import Any, Callable, Coroutine
 
 from Core.manager.downloads import DownloadManager
 from Core.manager.event_bus import EventBus
@@ -21,5 +21,5 @@ class ManagerContext:
     downloads: DownloadManager
     update_service: UpdateService
     shutdown_event: threading.Event
-    fire: Callable[[Awaitable, str], asyncio.Task]   # 응답을 붙잡지 않는 백그라운드 실행 (app._fire)
+    fire: Callable[[Coroutine[Any, Any, Any], str], asyncio.Task]   # 응답을 붙잡지 않는 백그라운드 실행 (app._fire)
     gpu_payload: Callable[[list], dict]               # GPU 목록 + 실패 사유 (app._gpu_payload)
