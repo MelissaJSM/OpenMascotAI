@@ -146,7 +146,9 @@ namespace OpenMascotAI.Server
         /// </summary>
         public void OnMonitoringGuiServer(string status, GpuInfo[] gpus)
         {
-            _textManager.Texts[(int)UISettingEnums.TextsEnum.ServerStatusText].text = status;
+            // 서버 상태 라벨(ServerStatusText)은 ServerClient.SetConnectedStatus가 단독 소유한다 —
+            // 예전엔 여기서 status("success")로 덮어써 5초마다 "정상 · 서버 버전 …" 꼬리가 지워졌다(2026-08-21 리뷰).
+            // status 인자는 호출부 호환을 위해 남겨 두고 쓰지 않는다.
             if (gpus == null) return;
 
             // GPU UI 풀링 처리
