@@ -10,6 +10,14 @@
 
 **Spec:** `docs/superpowers/specs/2026-08-21-llm-slot-pinning-design.md`
 
+> **계획 드리프트 (2026-08-21, 구현 중):** Task 1~3은 계획대로 구현·커밋했으나(88251e9 / 79aa867 / 08178b7),
+> Task 4 실측에서 **kv_unified에서는 다른 슬롯 요청이 끝나면 채팅 슬롯 KV가 통째로 사라져(cache_n=0)**
+> 슬롯 고정이 무의미함을 확인했다(텍스트/이미지 요청 무관, `--swa-full`로도 동일). 분리 실험 후
+> **`-np 2 --no-kv-unified`, `-c = 2×CONTEXT`, 채팅=슬롯0 단독 / 관찰·요약·알림·피드백=슬롯1 공유**로
+> 변경해 5e900cb로 커밋했다. 따라서 아래 Task 1~3의 `--kv-unified`·`SLOT_RESERVE_TOKENS`·
+> `llm_context_with_reserve`·"4슬롯 상이" 서술은 최종 코드와 다르다 — 최종 계약은 스펙 2.1/3.2(개정) 참조.
+> (`-np 4 --no-kv-unified`는 VRAM +4GB라 기각, `-np 2`는 24.7GB로 현재 unified 25.4GB보다 낮음.)
+
 **실행 환경 메모 (작업자 필독)**
 - 리포 루트: `C:\Users\USERNAME\Documents\GitHub\OpenMascotAI` (브랜치 `main`). 서버 코드는 `OpenMascotAI_Server/` 아래. 아래 경로는 전부 `OpenMascotAI_Server/` 기준, 명령도 거기서 실행.
 - 테스트: `venv/Scripts/python.exe -m pytest <경로> -q` (pytest.ini가 `pythonpath = .`).
