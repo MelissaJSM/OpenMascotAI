@@ -5,3 +5,5 @@
 2. UI 폴더와 CORE 폴더가있다. 말그대로 CORE 는 프로그램 구동에 필요한 핵심 파일을 모아놓은곳이고 UI 는 UI 요소를 모아놓은곳이다.
 
 해당 구조에 맞도록 각 파일을 UI 와 CORE 폴더에 다시 배치할수있도록 한다.
+
+3. Core/ 하위는 역할별 패키지다 — db(SQLite), ai(추론 어댑터), hardware(GPU), runtime(설정·프로세스·기동 점검), server(메인 WS 서버), manager(관리 서버), LlamaCpp. 새 모듈은 해당 패키지에 두고, 최상위 Core/에는 __version__.py만 남긴다.

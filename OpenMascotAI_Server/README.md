@@ -130,23 +130,18 @@ OpenMascotAI_Server/
 ├── openmascotai.py       # 프로그램 진입점 (관리 UI 실행)
 ├── setup.bat / setup.sh   # 자동 세팅 스크립트 (윈도우/우분투)
 ├── Core/                  # 핵심 로직 (AI, DB, 통신)
-│   ├── manager/             # 관리 서버 (FastAPI) — 프로세스 감독·다운로드·이벤트/로그 버스
+│   ├── manager/             # 관리 서버 (FastAPI) — 프로세스 감독·다운로드·자체 업데이트·이벤트/로그 버스
+│   │   ├── app.py               # 앱 조립·REST·WS
 │   │   ├── supervisor.py        # 자식 프로세스 생명주기 (헬스: supervisor_health.py, 기동: supervisor_launch.py)
-│   │   ├── managed_process.py   # 개별 프로세스 래퍼
 │   │   ├── downloads.py         # 다운로드 관리자 (잡 구현: download_jobs.py)
-│   │   └── ...                  # app·config_service·db_service·event_bus·log_bus 등
-│   ├── server/              # 메인 서버 (FastAPI WebSocket) — app·handlers·audio_store
+│   │   └── db_service.py        # 관리 앱 DB 작업 (설정 저장·백업/복원·브라우저)
+│   ├── server/              # 메인 서버 (FastAPI WebSocket) — app·handlers·audio_store·connection·frame_gate
+│   ├── ai/                  # 추론 어댑터 — llm_handler·memory·rag_search·intent_router·emotion_analyzer·tts_client·asr·onnx_*
+│   ├── db/                  # SQLite — sql(연결/쿼리)·sql_schema(명세/자동 등록)·sql_settings(설정 저장)
+│   ├── hardware/            # gpu_info(Vulkan 열거·총 VRAM)·vram_usage(PDH/NVML/sysfs)
+│   ├── runtime/             # server_config(전역 설정)·process_utils·runtime_control·essential_check·failure_diagnosis
 │   ├── LlamaCpp/            # llama.cpp 바이너리 스캔/자동 해제/서버 인자 (binaries.py 등)
-│   ├── llm_handler.py       # LLM 추론 및 프롬프트 관리
-│   ├── emotion_analyzer.py  # 감정 분석 (KoELECTRA ONNX)
-│   ├── tts_client.py        # GPT-SoVITS 클라이언트
-│   ├── rag_search.py        # 웹 검색 (RAG) 로직
-│   ├── memory.py            # 대화 컨텍스트·롤링 요약
-│   ├── sql.py               # SQLite 관리 (스키마: sql_schema.py, 설정 조회/저장: sql_settings.py)
-│   ├── gpu_info.py          # GPU 열거·총 VRAM (Vulkan)
-│   ├── vram_usage.py        # GPU 사용량 (PDH/NVML/sysfs)
-│   ├── server_config.py     # 전역 설정 클래스
-│   └── runtime_control.py   # 프로세스 재시작 제어
+│   └── __version__.py       # 서버 버전 원천
 ├── Lib/                   # 런타임 코어파일 (대용량 파일은 직접 다운로드 — 커밋 금지)
 │   ├── LlamaCpp/            # 프리빌드 llama.cpp(Vulkan) 아카이브 + 해제된 llama-server 바이너리
 │   ├── GptSoVits/           # TTS 백엔드 (GPT-SoVITS ONNX — 필수 파일 탭에서 다운로드, 리포 미포함)
@@ -162,8 +157,8 @@ OpenMascotAI_Server/
 │       ├── css/style.css
 │       ├── img/             # 캐릭터/GPU 이미지
 │       └── js/              # api·ws 클라이언트 + 탭별 로직(tabs/, LLM 탭은 tabs/llm/ 하위 모듈)
-├── scripts/               # 보조 도구 (setup_env.py, repackage_gptsovits.py)
-└── tests/                 # pytest 테스트 스위트
+├── scripts/               # 보조 도구 (setup_env.py, repackage_gptsovits.py, apply_update.py)
+└── tests/                 # pytest 테스트 스위트 (db·ai·hardware·runtime·server·manager 하위 폴더)
 ```
 
 ---
