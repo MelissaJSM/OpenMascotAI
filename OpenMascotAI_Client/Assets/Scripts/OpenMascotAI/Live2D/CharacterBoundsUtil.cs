@@ -1,5 +1,6 @@
 using UnityEngine;
 using S = OpenMascotAI.Settings.SettingsService;
+using OpenMascotAI.Diagnostics;
 
 namespace OpenMascotAI.Live2D
 {
@@ -19,7 +20,7 @@ namespace OpenMascotAI.Live2D
                 if (r == null || !r.enabled) continue;
                 if (!has) { bounds = r.bounds; has = true; } else bounds.Encapsulate(r.bounds);
             }
-            if (!has && S.Current.misc.debug) Debug.LogError("No enabled Renderer found under character root.");
+            if (!has) DebugLog.Verbose("No enabled Renderer found under character root.");
             return bounds;
         }
 

@@ -9,6 +9,7 @@ using OpenMascotAI.Status;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using S = OpenMascotAI.Settings.SettingsService;
+using OpenMascotAI.Diagnostics;
 
 namespace OpenMascotAI.GUI
 {
@@ -140,7 +141,7 @@ namespace OpenMascotAI.GUI
             }
             else if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
             {
-                if (S.Current.misc.debug) Debug.Log($"esc 키 감지");
+                DebugLog.Verbose($"esc 키 감지");
             }
 
             // 채팅 입력창에서 숫자패드 엔터키가 눌렸을 때 처리
@@ -162,9 +163,6 @@ namespace OpenMascotAI.GUI
             // IME 모드 제어 (Legacy Input System 사용)
             // _isLockIme가 true이면 IME를 꺼서 한글 입력을 막거나 영문 전용으로 설정
             Input.imeCompositionMode = _isLockIme ? IMECompositionMode.Off : IMECompositionMode.On;
-            
-            if(S.Current.misc.debug && inputs[(int)UISettingEnums.InputEnum.InputField].isFocused)
-                Debug.Log($"채팅창 값 변경 완료 : {inputs[(int)UISettingEnums.InputEnum.InputField].isFocused}");
         }
 
         private void OnDestroy()
@@ -261,7 +259,7 @@ namespace OpenMascotAI.GUI
 
             if (!_settingController.SettingsOpen && !lockPanel.gameObject.activeSelf)
             {
-                if (S.Current.misc.debug) Debug.Log($"처리된 값: {input}");
+                DebugLog.Verbose($"처리된 값: {input}");
                 if (!string.IsNullOrEmpty(input))
                 {
                     // RAG 분기 로직 제거됨 -> 무조건 일반 메시지 전송
@@ -308,32 +306,11 @@ namespace OpenMascotAI.GUI
         /// </summary>
         void CheckConditions()
         {
-            if (!S.Current.misc.debug)
-            {
-                IsInputText = _isFocused || !string.IsNullOrEmpty(_currentText);
-                return;
-            }
-
-            // 디버그 모드일 때 상세 로그 출력
-            switch (_isFocused)
-            {
-                case true when !string.IsNullOrEmpty(_currentText):
-                    if(S.Current.misc.debug) Debug.Log("포커스 O + 텍스트 있음");
-                    IsInputText = true;
-                    break;
-                case false when !string.IsNullOrEmpty(_currentText):
-                    if(S.Current.misc.debug) Debug.Log("포커스 X + 텍스트 있음");
-                    IsInputText = true;
-                    break;
-                case true:
-                    if(S.Current.misc.debug) Debug.Log("포커스 O + 텍스트 없음");
-                    IsInputText = true;
-                    break;
-                default:
-                    if(S.Current.misc.debug) Debug.Log("포커스 없음");
-                    IsInputText = false;
-                    break;
-            }
+            bool hasText = !string.IsNullOrEmpty(_currentText);
+            IsInputText = _isFocused || hasText;
+            DebugLog.Verbose(_isFocused
+                ? (hasText ? "포커스 O + 텍스트 있음" : "포커스 O + 텍스트 없음")
+                : (hasText ? "포커스 X + 텍스트 있음" : "포커스 없음"));
         }
 
         #endregion
@@ -380,7 +357,7 @@ namespace OpenMascotAI.GUI
         public void LockOfKorean(TMP_InputField inputField)
         {
             string inputText = inputField.text;
-            if (S.Current.misc.debug) Debug.Log($"받아오는 입력 데이터 필드 : {inputText}");
+            DebugLog.Verbose($"받아오는 입력 데이터 필드 : {inputText}");
 
             // 공백 제거 처리
             SpaceLock(inputField);
@@ -411,12 +388,12 @@ namespace OpenMascotAI.GUI
             {
                 if (inputField.text == " ")
                 {
-                    if (S.Current.misc.debug) Debug.Log("공백상태에서 띄어쓰기가 입력됨");
+                    DebugLog.Verbose("공백상태에서 띄어쓰기가 입력됨");
                     inputField.SetTextWithoutNotify(null); 
                 }
                 else if  (inputField.name != "FeedbackInput") // 피드백 입력창은 공백 허용
                 {
-                    if (S.Current.misc.debug) Debug.Log("텍스트 입력 상태에서 띄어쓰기가 입력됨");
+                    DebugLog.Verbose("텍스트 입력 상태에서 띄어쓰기가 입력됨");
                     inputField.SetTextWithoutNotify(SpaceRegex.Replace(inputText, ""));
                 }
             }
@@ -427,7 +404,7 @@ namespace OpenMascotAI.GUI
         /// </summary>
         public void IMEController(bool isFocused)
         {
-            if (S.Current.misc.debug) Debug.Log($"ime 차단 시작 : {isFocused}");
+            DebugLog.Verbose($"ime 차단 시작 : {isFocused}");
             _isLockIme = isFocused;
         }
 

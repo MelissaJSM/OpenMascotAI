@@ -15,6 +15,7 @@ using OpenMascotAI.Settings;
 using OpenMascotAI.Status;
 using OpenMascotAI.Windows;
 using S = OpenMascotAI.Settings.SettingsService;
+using OpenMascotAI.Diagnostics;
 
 namespace OpenMascotAI.Server
 {
@@ -541,7 +542,7 @@ namespace OpenMascotAI.Server
 
         private void TabInteractable(int value)
         {
-            if(S.Current.misc.debug) Debug.Log($"탭 밸류값 : {value}");
+            DebugLog.Verbose($"탭 밸류값 : {value}");
             var list = TabButtons;
             for (int i = 0, n = list.Count; i < n; i++)
             {
@@ -656,7 +657,7 @@ namespace OpenMascotAI.Server
             RuntimeState.IsRealTalk = !RuntimeState.IsRealTalk;
             bool isReal = RuntimeState.IsRealTalk;
 
-            if(S.Current.misc.debug) Debug.Log($"리얼톡 모드 {(isReal ? "활성화" : "비활성화")}");
+            DebugLog.Verbose($"리얼톡 모드 {(isReal ? "활성화" : "비활성화")}");
 
             int index = isReal ? 1 : 0;
 
@@ -685,7 +686,7 @@ namespace OpenMascotAI.Server
             {
                 CancelInvoke(nameof(SendMonitoringRequest));
                 _monitoringScheduled = false;
-                if (S.Current.misc.debug) Debug.Log("모니터링 반복작업 종료");
+                DebugLog.Verbose("모니터링 반복작업 종료");
             }
         }
 

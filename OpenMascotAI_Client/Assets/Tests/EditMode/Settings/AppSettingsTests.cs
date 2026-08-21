@@ -39,7 +39,6 @@ namespace OpenMascotAI.Settings.Tests
             Assert.IsFalse(s.locking.lockingOn);
             Assert.AreEqual("", s.locking.pwHash);
             Assert.AreEqual(0, s.windows.Count);
-            Assert.IsFalse(s.misc.debug);
             Assert.IsTrue(!s.misc.statusDockLeft);
             Assert.AreEqual(0, s.misc.alertNotification);
             Assert.AreEqual(3, s.version);
@@ -174,11 +173,19 @@ namespace OpenMascotAI.Settings.Tests
         public void Update_MissingInOldJson_FallsBackToDefaults()
         {
             // 기존 사용자의 settings.json에는 update 섹션이 없다 — 기본값으로 채워져야 한다(마이그레이션 불필요).
-            var s = JsonUtility.FromJson<AppSettings>("{\"version\":3,\"misc\":{\"debug\":true}}");
-            Assert.IsTrue(s.misc.debug);
+            var s = JsonUtility.FromJson<AppSettings>("{\"version\":3,\"misc\":{\"emotion\":true}}");
+            Assert.IsTrue(s.misc.emotion);
             Assert.IsNotNull(s.update);
             Assert.IsTrue(s.update.checkOnStartup);
             Assert.AreEqual("", s.update.skippedVersion);
+        }
+
+        [Test]
+        public void Misc_OldDebugKeyInJson_IsIgnored()
+        {
+            // 구 설치본 settings.json의 misc.debug는 필드가 사라졌으므로 무시돼야 한다(JsonUtility는 미지 키를 버린다).
+            var s = JsonUtility.FromJson<AppSettings>("{\"version\":3,\"misc\":{\"debug\":true,\"emotion\":true}}");
+            Assert.IsTrue(s.misc.emotion);
         }
 
         [Test]

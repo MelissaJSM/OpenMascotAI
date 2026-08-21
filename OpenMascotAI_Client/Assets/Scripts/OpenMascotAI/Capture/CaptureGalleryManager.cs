@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using S = OpenMascotAI.Settings.SettingsService;
+using OpenMascotAI.Diagnostics;
 
 namespace OpenMascotAI.Capture
 {
@@ -69,7 +70,7 @@ namespace OpenMascotAI.Capture
         {
             if (captureItemPrefab == null || itemsParent == null || tex == null)
             {
-                if(S.Current.misc.debug) Debug.LogWarning("CaptureGalleryManager: 설정 또는 텍스처가 비어있어 아이템을 추가할 수 없습니다.");
+                DebugLog.Verbose("CaptureGalleryManager: 설정 또는 텍스처가 비어있어 아이템을 추가할 수 없습니다.");
                 return;
             }
 
@@ -78,7 +79,7 @@ namespace OpenMascotAI.Capture
             var item = go.GetComponent<CaptureItem>();
             if (item == null)
             {
-                if(S.Current.misc.debug) Debug.LogError("CaptureGalleryManager: 프리팹에 CaptureItem 컴포넌트가 없습니다.");
+                DebugLog.Verbose("CaptureGalleryManager: 프리팹에 CaptureItem 컴포넌트가 없습니다.");
                 Destroy(go);
                 return;
             }

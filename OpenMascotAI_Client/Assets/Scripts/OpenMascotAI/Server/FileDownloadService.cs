@@ -7,6 +7,7 @@ using OpenMascotAI.Intro;
 using UnityEngine;
 using UnityEngine.Networking;
 using S = OpenMascotAI.Settings.SettingsService;
+using OpenMascotAI.Diagnostics;
 
 namespace OpenMascotAI.Server
 {
@@ -103,8 +104,7 @@ namespace OpenMascotAI.Server
 
                     if (DownloadMath.ShouldRetry(code, attempt))
                     {
-                        if (S.Current.misc.debug)
-                            Debug.LogWarning($"[FileDownloadService] {code} 감지 → {DownloadMath.BackoffSeconds(attempt)}초 후 재시도");
+                        DebugLog.Verbose($"[FileDownloadService] {code} 감지 → {DownloadMath.BackoffSeconds(attempt)}초 후 재시도");
                         yield return new WaitForSeconds(DownloadMath.BackoffSeconds(attempt));
 
                         if (handle.Cancelled)
@@ -166,11 +166,8 @@ namespace OpenMascotAI.Server
             handle.Success = success;
             handle.Error = error;
             handle.Done = true;
-            if (S.Current.misc.debug)
-            {
-                if (success) Debug.Log("✅ 다운로드 성공 (해시 검증 완료 또는 호출부 검증 위임)");
-                else Debug.LogError($"[FileDownloadService] {error}");
-            }
+            if (success) DebugLog.Verbose("✅ 다운로드 성공 (해시 검증 완료 또는 호출부 검증 위임)");
+            else DebugLog.Verbose($"[FileDownloadService] {error}");
         }
 
         /// <summary>Range 프로브로 리다이렉트를 1회 해석, 실패 시 ?download=1 폴백 (구 ResolveFinalUrl 이관).</summary>
@@ -195,7 +192,7 @@ namespace OpenMascotAI.Server
                     candidate = location;
             }
             if (string.IsNullOrEmpty(candidate)) candidate = DownloadMath.FallbackUrl(url);
-            if (S.Current.misc.debug) Debug.Log($"[FileDownloadService] finalUrl={candidate}");
+            DebugLog.Verbose($"[FileDownloadService] finalUrl={candidate}");
             onResolved(candidate);
         }
 
@@ -213,7 +210,7 @@ namespace OpenMascotAI.Server
             }
             catch (Exception e)
             {
-                if (S.Current.misc.debug) Debug.LogError($"SHA1 계산 실패: {path}\n{e}");
+                DebugLog.Verbose($"SHA1 계산 실패: {path}\n{e}");
                 return null;
             }
         }
@@ -232,7 +229,7 @@ namespace OpenMascotAI.Server
             }
             catch (Exception e)
             {
-                if (S.Current.misc.debug) Debug.LogError($"SHA-256 계산 실패: {path}\n{e}");
+                DebugLog.Verbose($"SHA-256 계산 실패: {path}\n{e}");
                 return null;
             }
         }
@@ -246,7 +243,7 @@ namespace OpenMascotAI.Server
             }
             catch (Exception e)
             {
-                if (S.Current.misc.debug) Debug.LogWarning($"파일 삭제 실패: {path}\n{e}");
+                DebugLog.Verbose($"파일 삭제 실패: {path}\n{e}");
             }
         }
 

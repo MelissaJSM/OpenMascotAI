@@ -8,6 +8,7 @@ using OpenMascotAI.AudioBridge;
 using OpenMascotAI.GUI;
 using OpenMascotAI.Status;
 using S = OpenMascotAI.Settings.SettingsService;
+using OpenMascotAI.Diagnostics;
 
 namespace OpenMascotAI.Server
 {
@@ -122,7 +123,7 @@ namespace OpenMascotAI.Server
 
                 if (downloadList.Count == 0)
                 {
-                    if(S.Current.misc.debug) Debug.LogError("VAD URL/SHA1이 설정되지 않았습니다.");
+                    DebugLog.Verbose("VAD URL/SHA1이 설정되지 않았습니다.");
                     SafeSetUIError(_vadUI, "실패", "모델 정보 없음");
                     return;
                 }
@@ -147,7 +148,7 @@ namespace OpenMascotAI.Server
                 _currentVadFileName = fileName;
                 string stepInfo = $"({i + 1}/{files.Count})";
 
-                if (S.Current.misc.debug) Debug.Log($"[DownloadSet] Starting {i + 1}/{files.Count}: {fileName}");
+                DebugLog.Verbose($"[DownloadSet] Starting {i + 1}/{files.Count}: {fileName}");
 
                 SafeActivate(_vadUI.StatusRoot, true);
                 SafeSetUIButton(_vadUI, "중지");
@@ -175,7 +176,7 @@ namespace OpenMascotAI.Server
 
                 if (!handle.Success)
                 {
-                    if (S.Current.misc.debug) Debug.LogError($"[DownloadSet] Failed at {fileName}: {handle.Error}");
+                    DebugLog.Verbose($"[DownloadSet] Failed at {fileName}: {handle.Error}");
                     SafeSetUIError(_vadUI, "실패", handle.Error != null && handle.Error.Contains("SHA1") ? "무결성 오류" : "오류 발생");
                     _vadCoroutine = null;
                     _handle = null;

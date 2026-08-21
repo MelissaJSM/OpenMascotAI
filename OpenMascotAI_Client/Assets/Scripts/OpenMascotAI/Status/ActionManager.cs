@@ -5,6 +5,7 @@ using OpenMascotAI.Live2D;
 using UnityEngine;
 using Random = UnityEngine.Random;
 using S = OpenMascotAI.Settings.SettingsService;
+using OpenMascotAI.Diagnostics;
 
 namespace OpenMascotAI.Status
 {
@@ -269,7 +270,7 @@ namespace OpenMascotAI.Status
             {
                 StopCoroutine(_idleMotionCoroutine);
                 _idleMotionCoroutine = null;
-                if (S.Current.misc.debug) Debug.Log("대기모션 코루틴 정지/해제 완료");
+                DebugLog.Verbose("대기모션 코루틴 정지/해제 완료");
             }
         }
 

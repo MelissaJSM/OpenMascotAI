@@ -9,6 +9,7 @@ using OpenMascotAI.Status;
 using UnityEngine;
 using UnityEngine.UI;
 using S = OpenMascotAI.Settings.SettingsService;
+using OpenMascotAI.Diagnostics;
 
 namespace OpenMascotAI.AudioBridge
 {
@@ -134,8 +135,8 @@ namespace OpenMascotAI.AudioBridge
             }
             catch (Exception e)
             {
-                if (S.Current.misc.debug) Debug.LogError("마이크 스트림 토글 중 예외");
-                if (S.Current.misc.debug) Debug.LogException(e);
+                DebugLog.Verbose("마이크 스트림 토글 중 예외");
+                DebugLog.Verbose(e.ToString());
 
                 // onnx 실패만 VAD 모델 문제(2002)로 구분하고, 나머지는 일반 오류(2005)로 처리
                 // (구 클라 전사 시절의 "null → 2001" 휴리스틱은 서버 ASR 전환으로 제거)
@@ -167,8 +168,8 @@ namespace OpenMascotAI.AudioBridge
             }
             catch (Exception e)
             {
-                if (S.Current.misc.debug) Debug.LogError("OnRestart 중 예외");
-                if (S.Current.misc.debug) Debug.LogException(e);
+                DebugLog.Verbose("OnRestart 중 예외");
+                DebugLog.Verbose(e.ToString());
                 _actionManager.ErrorCharacterAction(2005, false);
                 RuntimeState.IsExistedVad = false;
             }
@@ -220,7 +221,7 @@ namespace OpenMascotAI.AudioBridge
                 await microphoneRecord.StartRecordAsync();
 
                 _isRunning = true;
-                if (S.Current.misc.debug) Debug.Log("🎤 스트림 시작 완료");
+                DebugLog.Verbose("🎤 스트림 시작 완료");
 
                 SetMicButtonUI(recording: true);
             }
@@ -256,12 +257,12 @@ namespace OpenMascotAI.AudioBridge
                         if (microphoneRecord.isRecording)
                             microphoneRecord.StopRecord();
                     }
-                    catch (Exception e) { if (S.Current.misc.debug) Debug.LogException(e); }
+                    catch (Exception e) { DebugLog.Verbose(e.ToString()); }
                 }
 
                 DisposePipeline();
 
-                if (S.Current.misc.debug) Debug.Log("🛑 스트림 중지 완료");
+                DebugLog.Verbose("🛑 스트림 중지 완료");
 
                 SetMicButtonUI(recording: false);
             }
@@ -284,7 +285,7 @@ namespace OpenMascotAI.AudioBridge
             }
             catch (Exception e)
             {
-                if (S.Current.misc.debug) Debug.LogException(e);
+                DebugLog.Verbose(e.ToString());
             }
             finally
             {
@@ -352,21 +353,21 @@ namespace OpenMascotAI.AudioBridge
                 if (_isDestroyed || !_isRunning) return;
                 if (res == null || res.code == "error" || res.code == "not_ready")
                 {
-                    if (S.Current.misc.debug) Debug.LogWarning($"[ASR] 인식 실패: {res?.code ?? "network"}");
+                    DebugLog.Verbose($"[ASR] 인식 실패: {res?.code ?? "network"}");
                     return;   // 이 발화만 버리고 계속 청취 (Suppress 안 함)
                 }
                 if (res.code != "ok")
                 {
-                    if (S.Current.misc.debug) Debug.Log($"[ASR] 무시({res.code}): lang={res.language}");
+                    DebugLog.Verbose($"[ASR] 무시({res.code}): lang={res.language}");
                     return;   // silent / non_korean / disabled — 잡음 취급
                 }
 
-                if (S.Current.misc.debug) Debug.Log($"[ASR] 발화 전사: {res.text}");
+                DebugLog.Verbose($"[ASR] 발화 전사: {res.text}");
 
                 string clean = TranscriptFilter.Clean(res.text);
                 if (clean == null)
                 {
-                    if (S.Current.misc.debug) Debug.LogWarning($"[ASR] 필터로 걸러짐: {res.text}");
+                    DebugLog.Verbose($"[ASR] 필터로 걸러짐: {res.text}");
                     return;
                 }
 
@@ -381,10 +382,10 @@ namespace OpenMascotAI.AudioBridge
                     string callName = string.IsNullOrEmpty(S.Current.voice.callName) ? "루시아" : S.Current.voice.callName;
                     if (!clean.Contains(callName))
                     {
-                        if (S.Current.misc.debug) Debug.Log($"[WakeUp] 호출명 '{callName}' 미포함, 무시: {clean}");
+                        DebugLog.Verbose($"[WakeUp] 호출명 '{callName}' 미포함, 무시: {clean}");
                         return;
                     }
-                    if (S.Current.misc.debug) Debug.Log($"[WakeUp] 호출명 '{callName}' 감지됨!");
+                    DebugLog.Verbose($"[WakeUp] 호출명 '{callName}' 감지됨!");
 
                     textToSend = clean.Replace(callName, "").Trim();
                     if (textToSend.Length == 0) return;
@@ -396,7 +397,7 @@ namespace OpenMascotAI.AudioBridge
             }
             catch (Exception e)
             {
-                if (S.Current.misc.debug) Debug.LogException(e);
+                DebugLog.Verbose(e.ToString());
             }
         }
 
@@ -424,7 +425,7 @@ namespace OpenMascotAI.AudioBridge
             }
             catch (Exception e)
             {
-                if (S.Current.misc.debug) Debug.LogWarning($"마이크 버튼 UI 갱신 실패: {e.Message}");
+                DebugLog.Verbose($"마이크 버튼 UI 갱신 실패: {e.Message}");
             }
         }
 

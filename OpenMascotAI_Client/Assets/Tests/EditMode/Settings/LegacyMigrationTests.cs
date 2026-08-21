@@ -145,7 +145,6 @@ namespace OpenMascotAI.Settings.Tests
             Assert.AreEqual("USB Mic", m.voice.micDevice);
             Assert.IsTrue(m.voice.callNow);
             Assert.AreEqual("루시아", m.voice.callName);
-            Assert.IsTrue(m.misc.debug);
             Assert.IsFalse(m.desktop.captureVisible);
             Assert.IsTrue(m.misc.emotion);
             Assert.AreEqual(2, m.misc.alertNotification);

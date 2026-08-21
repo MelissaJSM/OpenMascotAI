@@ -2,6 +2,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using S = OpenMascotAI.Settings.SettingsService;
+using OpenMascotAI.Diagnostics;
 
 namespace OpenMascotAI.GUI
 {
@@ -47,7 +48,7 @@ namespace OpenMascotAI.GUI
         /// <param name="eventData">클릭 이벤트 데이터</param>
         public void OnPointerClick(PointerEventData eventData)
         {
-            if(S.Current.misc.debug) Debug.Log("OnPointerClick: 링크 클릭 감지 시도");
+            DebugLog.Verbose("OnPointerClick: 링크 클릭 감지 시도");
 
             // 터치/마우스 좌표를 기반으로 클릭된 링크 인덱스 찾기
             // eventData.position을 사용하여 플랫폼 독립적으로 처리
@@ -63,7 +64,7 @@ namespace OpenMascotAI.GUI
             // URL 열기
             if (!string.IsNullOrEmpty(linkId))
             {
-                if(S.Current.misc.debug) Debug.Log($"Opening URL: {linkId}");
+                DebugLog.Verbose($"Opening URL: {linkId}");
                 Application.OpenURL(linkId);
             }
         }

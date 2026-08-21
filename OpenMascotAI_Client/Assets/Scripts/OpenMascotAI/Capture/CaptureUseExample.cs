@@ -1,5 +1,6 @@
 using UnityEngine;
 using S = OpenMascotAI.Settings.SettingsService;
+using OpenMascotAI.Diagnostics;
 
 namespace OpenMascotAI.Capture
 {
@@ -26,7 +27,7 @@ namespace OpenMascotAI.Capture
         {
             if (galleryManager == null)
             {
-                if(S.Current.misc.debug) Debug.LogWarning("CaptureUseExample: GalleryManager가 할당되지 않았습니다.");
+                DebugLog.Verbose("CaptureUseExample: GalleryManager가 할당되지 않았습니다.");
                 return;
             }
 
@@ -35,7 +36,7 @@ namespace OpenMascotAI.Capture
 
             if (textures.Count == 0)
             {
-                if(S.Current.misc.debug) Debug.Log("CaptureUseExample: 저장된 캡처 이미지가 없습니다.");
+                DebugLog.Verbose("CaptureUseExample: 저장된 캡처 이미지가 없습니다.");
                 return;
             }
 
@@ -46,7 +47,7 @@ namespace OpenMascotAI.Capture
                 if (tex == null) continue;
 
                 // TODO: 여기에서 LLM 전송, OCR 분석, 파일 저장 등 실제 필요한 작업을 수행하세요.
-                if(S.Current.misc.debug) Debug.Log($"[CaptureUseExample] 캡처 {i} 처리 중: 해상도 {tex.width}x{tex.height}");
+                DebugLog.Verbose($"[CaptureUseExample] 캡처 {i} 처리 중: 해상도 {tex.width}x{tex.height}");
             }
         }
 
@@ -63,12 +64,12 @@ namespace OpenMascotAI.Capture
             Texture2D tex = galleryManager.GetTextureAt(index);
             if (tex == null)
             {
-                if(S.Current.misc.debug) Debug.LogWarning($"CaptureUseExample: 인덱스 {index}에 해당하는 이미지가 없습니다.");
+                DebugLog.Verbose($"CaptureUseExample: 인덱스 {index}에 해당하는 이미지가 없습니다.");
                 return;
             }
         
             // TODO: tex를 LLM 입력, 다른 RawImage 표시, 파일 저장 등에 사용
-            if(S.Current.misc.debug) Debug.Log($"[CaptureUseExample] 인덱스 {index} 이미지 사용: {tex.width}x{tex.height}");
+            DebugLog.Verbose($"[CaptureUseExample] 인덱스 {index} 이미지 사용: {tex.width}x{tex.height}");
         }
         */
 

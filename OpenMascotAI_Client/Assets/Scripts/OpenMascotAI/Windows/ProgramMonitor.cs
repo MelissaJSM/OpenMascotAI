@@ -3,6 +3,7 @@ using System.Diagnostics;
 using UnityEngine;
 using Debug = UnityEngine.Debug;
 using S = OpenMascotAI.Settings.SettingsService;
+using OpenMascotAI.Diagnostics;
 
 
 
@@ -29,7 +30,7 @@ namespace OpenMascotAI.Windows
             // 초기 실행 중인 상태에 따라 로그 출력 (선택 사항)
             if (_isProgramRunning)
             {
-                if(S.Current.misc.debug) Debug.Log($"{targetProgram}이(가) 이미 실행 중입니다.");
+                DebugLog.Verbose($"{targetProgram}이(가) 이미 실행 중입니다.");
             }
 
             // 코루틴 시작
@@ -47,11 +48,11 @@ namespace OpenMascotAI.Windows
                 // 실행 상태가 변경되었을 때만 로그 출력
                 if (isRunningNow && !_isProgramRunning)
                 {
-                    if(S.Current.misc.debug) Debug.Log($"{targetProgram}이(가) 실행되었습니다.");
+                    DebugLog.Verbose($"{targetProgram}이(가) 실행되었습니다.");
                 }
                 else if (!isRunningNow && _isProgramRunning)
                 {
-                    if(S.Current.misc.debug) Debug.Log($"{targetProgram}이(가) 종료되었습니다.");
+                    DebugLog.Verbose($"{targetProgram}이(가) 종료되었습니다.");
                 }
 
                 // 현재 상태를 저장

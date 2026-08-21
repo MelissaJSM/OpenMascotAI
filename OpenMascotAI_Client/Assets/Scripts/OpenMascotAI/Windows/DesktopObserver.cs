@@ -7,6 +7,7 @@ using OpenMascotAI.Status;
 using S = OpenMascotAI.Settings.SettingsService;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using OpenMascotAI.Diagnostics;
 
 namespace OpenMascotAI.Windows
 {
@@ -137,7 +138,7 @@ namespace OpenMascotAI.Windows
             }
 
             if (showDebugLog)
-                if(S.Current.misc.debug) Debug.Log($"[Observer] 해상도 비교 사이즈 변경됨: {_lowResSize}");
+                DebugLog.Verbose($"[Observer] 해상도 비교 사이즈 변경됨: {_lowResSize}");
         }
 
         #endregion
@@ -188,7 +189,7 @@ namespace OpenMascotAI.Windows
                 if (currentLowRes == null)
                 {
                     // 캡처 실패
-                    if (showDebugLog) if(S.Current.misc.debug) Debug.LogWarning("[Observer] 캡쳐 실패");
+                    if (showDebugLog) DebugLog.Verbose("[Observer] 캡쳐 실패");
                     _isProcessing = false;
                     return;
                 }
@@ -204,7 +205,7 @@ namespace OpenMascotAI.Windows
 
                 if (!isChatting)
                 {
-                    if (showDebugLog) if(S.Current.misc.debug) Debug.Log("<color=green>[Observer] 화면 캡처 -> 전송!</color>");
+                    if (showDebugLog) DebugLog.Verbose("<color=green>[Observer] 화면 캡처 -> 전송!</color>");
 
                     // 이벤트 발생 (이미지 전송)
                     OnScreenChanged?.Invoke(imageData);

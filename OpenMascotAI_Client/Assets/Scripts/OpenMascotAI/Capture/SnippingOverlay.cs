@@ -6,6 +6,7 @@ using System.Runtime.InteropServices; // 이 줄을 추가!
 using OpenMascotAI.GUI;
 using OpenMascotAI.Settings;
 using S = OpenMascotAI.Settings.SettingsService;
+using OpenMascotAI.Diagnostics;
 
 namespace OpenMascotAI.Capture
 {
@@ -339,7 +340,7 @@ namespace OpenMascotAI.Capture
                     galleryManager.AddCapture(tex);
                 }
                 
-                if(S.Current.misc.debug) Debug.Log(
+                DebugLog.Verbose(
                     $"Capture selection: UnityRect={selection} → " +
                     $"Screen({screenX},{screenY},{captureWidth},{captureHeight})"
                 );

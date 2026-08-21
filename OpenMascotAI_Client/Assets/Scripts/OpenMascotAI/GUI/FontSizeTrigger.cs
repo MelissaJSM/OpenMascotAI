@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.EventSystems;
 using S = OpenMascotAI.Settings.SettingsService;
+using OpenMascotAI.Diagnostics;
 
 namespace OpenMascotAI.GUI
 {
@@ -34,7 +35,7 @@ namespace OpenMascotAI.GUI
         /// <param name="eventData">입력 이벤트 데이터</param>
         public void OnPointerDown(PointerEventData eventData)
         {
-            if(S.Current.misc.debug) Debug.Log("포인터 다운 눌러짐");
+            DebugLog.Verbose("포인터 다운 눌러짐");
 
             _panelManager.ResponseTextProcess("텍스트 사이즈를 확인 할 수 있습니다.\nYou can check the text size.\nテキストサイズを確認できます", false);
         }
@@ -46,7 +47,7 @@ namespace OpenMascotAI.GUI
         /// <param name="eventData">입력 이벤트 데이터</param>
         public void OnPointerUp(PointerEventData eventData)
         {
-            if(S.Current.misc.debug) Debug.Log("포인터 업 눌러짐");
+            DebugLog.Verbose("포인터 업 눌러짐");
             _panelManager.ResponseTextEnd(false);
         }
 

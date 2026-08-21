@@ -10,6 +10,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using Debug = UnityEngine.Debug;
 using S = OpenMascotAI.Settings.SettingsService;
+using OpenMascotAI.Diagnostics;
 
 namespace OpenMascotAI.AudioBridge
 {
@@ -144,7 +145,7 @@ namespace OpenMascotAI.AudioBridge
             if (!RuntimeState.IsStartMode)
             {
                 RuntimeState.IsExistedVad = IsExistedVadFind();
-                if (S.Current.misc.debug) Debug.Log("Checking VAD model existence...");
+                DebugLog.Verbose("Checking VAD model existence...");
             }
 
             if (!RuntimeState.IsExistedVad) return;
@@ -176,7 +177,7 @@ namespace OpenMascotAI.AudioBridge
 
             if (!File.Exists(RuntimeState.VadModelPath))
             {
-                if (S.Current.misc.debug) Debug.LogError($"[VAD Error] Model not found: {RuntimeState.VadModelPath}");
+                DebugLog.Verbose($"[VAD Error] Model not found: {RuntimeState.VadModelPath}");
                 return false;
             }
 

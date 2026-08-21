@@ -3,6 +3,7 @@ using System;
 using System.Runtime.InteropServices;
 using UnityEngine;
 using S = OpenMascotAI.Settings.SettingsService;
+using OpenMascotAI.Diagnostics;
 // ReSharper disable InconsistentNaming
 // ReSharper disable IdentifierTypo
 
@@ -169,7 +170,7 @@ namespace OpenMascotAI.Capture
         {
             if (width <= 0 || height <= 0)
             {
-                if(S.Current.misc.debug) Debug.LogError($"CaptureRegion: 유효하지 않은 크기입니다 ({width}x{height})");
+                DebugLog.Verbose($"CaptureRegion: 유효하지 않은 크기입니다 ({width}x{height})");
                 return null;
             }
 
@@ -184,7 +185,7 @@ namespace OpenMascotAI.Capture
                 hScreenDC = GetDC(IntPtr.Zero);
                 if (hScreenDC == IntPtr.Zero)
                 {
-                    if(S.Current.misc.debug) Debug.LogError("CaptureRegion: GetDC 실패");
+                    DebugLog.Verbose("CaptureRegion: GetDC 실패");
                     return null;
                 }
 
@@ -192,7 +193,7 @@ namespace OpenMascotAI.Capture
                 hMemDC = CreateCompatibleDC(hScreenDC);
                 if (hMemDC == IntPtr.Zero)
                 {
-                    if(S.Current.misc.debug) Debug.LogError("CaptureRegion: CreateCompatibleDC 실패");
+                    DebugLog.Verbose("CaptureRegion: CreateCompatibleDC 실패");
                     return null;
                 }
 
@@ -200,7 +201,7 @@ namespace OpenMascotAI.Capture
                 hBitmap = CreateCompatibleBitmap(hScreenDC, width, height);
                 if (hBitmap == IntPtr.Zero)
                 {
-                    if(S.Current.misc.debug) Debug.LogError("CaptureRegion: CreateCompatibleBitmap 실패");
+                    DebugLog.Verbose("CaptureRegion: CreateCompatibleBitmap 실패");
                     return null;
                 }
 
@@ -208,14 +209,14 @@ namespace OpenMascotAI.Capture
                 hOld = SelectObject(hMemDC, hBitmap);
                 if (hOld == IntPtr.Zero)
                 {
-                    if(S.Current.misc.debug) Debug.LogError("CaptureRegion: SelectObject 실패");
+                    DebugLog.Verbose("CaptureRegion: SelectObject 실패");
                     return null;
                 }
 
                 // 화면 → 메모리 비트맵 복사 (BitBlt)
                 if (!BitBlt(hMemDC, 0, 0, width, height, hScreenDC, screenX, screenY, SRCCOPY))
                 {
-                    if(S.Current.misc.debug) Debug.LogError("CaptureRegion: BitBlt 실패");
+                    DebugLog.Verbose("CaptureRegion: BitBlt 실패");
                     return null;
                 }
 
@@ -243,7 +244,7 @@ namespace OpenMascotAI.Capture
 
                 if (scanLines == 0)
                 {
-                    if(S.Current.misc.debug) Debug.LogError("CaptureRegion: GetDIBits 실패");
+                    DebugLog.Verbose("CaptureRegion: GetDIBits 실패");
                     return null;
                 }
 

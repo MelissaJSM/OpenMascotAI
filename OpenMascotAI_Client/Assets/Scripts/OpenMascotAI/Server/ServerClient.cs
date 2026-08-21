@@ -13,6 +13,7 @@ using UnityEngine;
 using UnityEngine.Networking;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+using OpenMascotAI.Diagnostics;
 
 // 프로젝트 매니저들
 using OpenMascotAI.AudioBridge;
@@ -211,7 +212,7 @@ namespace OpenMascotAI.Server
 
         private void Update()
         {
-            while (_main.TryDequeue(out var a)) { try { a?.Invoke(); } catch (Exception e) { if(S.Current.misc.debug) Debug.LogError(e); } }
+            while (_main.TryDequeue(out var a)) { try { a?.Invoke(); } catch (Exception e) { DebugLog.Verbose(e.ToString()); } }
         }
 
         private async void OnApplicationQuit() { _run = false; await Close("quit", hard: true); }
@@ -270,7 +271,7 @@ namespace OpenMascotAI.Server
 
             // [LOCK] 잠금 시작
             _isObservingBusy = true;
-            if(desktopObserver.showDebugLog && S.Current.misc.debug) Debug.Log("[Client] 화면 변화 감지 -> 이미지 업로드 시작...");
+            if (desktopObserver.showDebugLog) DebugLog.Verbose("[Client] 화면 변화 감지 -> 이미지 업로드 시작...");
 
             // 1. 이미지 HTTP 업로드
             string imageId = null;
@@ -293,7 +294,7 @@ namespace OpenMascotAI.Server
                 }
                 else
                 {
-                    if(S.Current.misc.debug) Debug.LogError($"[Client] Observe Upload Fail: {www.error}");
+                    DebugLog.Verbose($"[Client] Observe Upload Fail: {www.error}");
                     _isObservingBusy = false; // 실패 시 잠금 해제
                     yield break;
                 }
@@ -303,7 +304,7 @@ namespace OpenMascotAI.Server
             // 업로드 하는 동안 상태가 변했을 수 있으므로 다시 체크
             if (!string.IsNullOrEmpty(imageId) && !IsUserTyping && !_hasActiveAnswer && !_isWaitingForChatResult)
             {
-                if (desktopObserver.showDebugLog && S.Current.misc.debug) Debug.Log($"[Client] Sending Observe Packet ({imageId})");
+                if (desktopObserver.showDebugLog) DebugLog.Verbose($"[Client] Sending Observe Packet ({imageId})");
                 
                 var pkt = new Packet<ObservePayload>
                 {
@@ -334,7 +335,7 @@ namespace OpenMascotAI.Server
             // 2순위: 현재 유저가 채팅 중이거나 응답을 기다리거나, 다른 말을 하고 있으면 알림은 무시합니다.
             if (!IsOpen || IsUserTyping || _hasActiveAnswer || _isWaitingForChatResult || _isObservingBusy)
             {
-                if(S.Current.misc.debug) Debug.LogWarning($"[알림 무시됨] 현재 루시아가 바쁩니다. ({appName}: {content})");
+                DebugLog.Verbose($"[알림 무시됨] 현재 루시아가 바쁩니다. ({appName}: {content})");
                 return;
             }
 
@@ -371,7 +372,7 @@ namespace OpenMascotAI.Server
                 }
                 else
                 {
-                    if(S.Current.misc.debug) Debug.LogError($"[Client] Notification Image Upload Fail: {www.error}");
+                    DebugLog.Verbose($"[Client] Notification Image Upload Fail: {www.error}");
                 }
             }
 
@@ -406,7 +407,7 @@ namespace OpenMascotAI.Server
             yield return new WaitForSeconds(delay);
             if (_isObservingBusy)
             {
-                if(S.Current.misc.debug) Debug.LogWarning("[Client] 관찰/알림 응답 타임아웃. 락을 강제 해제합니다.");
+                DebugLog.Verbose("[Client] 관찰/알림 응답 타임아웃. 락을 강제 해제합니다.");
                 _isObservingBusy = false;
             }
             _observeTimeoutCo = null;
@@ -423,7 +424,7 @@ namespace OpenMascotAI.Server
         {
             if (!IsOpen)
             {
-                if (S.Current.misc.debug) Debug.LogWarning("Server not connected. Message ignored.");
+                DebugLog.Verbose("Server not connected. Message ignored.");
                 _actionManager.ErrorCharacterAction(1,false);
                 return;
             }
@@ -431,7 +432,7 @@ namespace OpenMascotAI.Server
             // [1순위 인터럽트] 루시아가 말하고 있거나 관찰/알림 분석 중이면 즉시 끊어버림
             if (_hasActiveAnswer || _isObservingBusy)
             {
-                if(S.Current.misc.debug) Debug.Log("[우선순위] 유저 채팅 감지! 진행 중인 대화 및 백그라운 작업을 강제 중단합니다.");
+                DebugLog.Verbose("[우선순위] 유저 채팅 감지! 진행 중인 대화 및 백그라운 작업을 강제 중단합니다.");
                 ForceStopResponse();
             }
 
@@ -439,7 +440,7 @@ namespace OpenMascotAI.Server
             IsUserTyping = true; 
             _isWaitingForChatResult = true; 
             
-            if(S.Current.misc.debug) Debug.Log("Sending message to server : " + message);
+            DebugLog.Verbose("Sending message to server : " + message);
             userDateTime = NowString();
             _actionManager.LoadingCharacterAction(3545);
 
@@ -464,7 +465,7 @@ namespace OpenMascotAI.Server
         {
             if (!IsOpen)
             {
-                if (S.Current.misc.debug) Debug.LogWarning("Server not connected. Feedback ignored.");
+                DebugLog.Verbose("Server not connected. Feedback ignored.");
                 _actionManager.ErrorCharacterAction(1,false);
                 return;
             }
@@ -544,13 +545,13 @@ namespace OpenMascotAI.Server
 
             if (www.result != UnityWebRequest.Result.Success)
             {
-                if (S.Current.misc.debug) Debug.LogWarning($"[ASR] 요청 실패: {www.error}");
+                DebugLog.Verbose($"[ASR] 요청 실패: {www.error}");
                 onDone?.Invoke(null);
                 yield break;
             }
             AsrResponse res = null;
             try { res = JsonUtility.FromJson<AsrResponse>(www.downloadHandler.text); }
-            catch (Exception e) { if (S.Current.misc.debug) Debug.LogException(e); }
+            catch (Exception e) { DebugLog.Verbose(e.ToString()); }
             onDone?.Invoke(res);
         }
 
@@ -568,13 +569,13 @@ namespace OpenMascotAI.Server
 
             if (www.result != UnityWebRequest.Result.Success)
             {
-                if (S.Current.misc.debug) Debug.LogWarning($"[ASR] 상태 조회 실패: {www.error}");
+                DebugLog.Verbose($"[ASR] 상태 조회 실패: {www.error}");
                 onDone?.Invoke(null);
                 yield break;
             }
             AsrStatusResponse res = null;
             try { res = JsonUtility.FromJson<AsrStatusResponse>(www.downloadHandler.text); }
-            catch (Exception e) { if (S.Current.misc.debug) Debug.LogException(e); }
+            catch (Exception e) { DebugLog.Verbose(e.ToString()); }
             onDone?.Invoke(res);
         }
 
@@ -590,7 +591,7 @@ namespace OpenMascotAI.Server
         {
             if (!IsOpen)
             {
-                if (S.Current.misc.debug) Debug.LogWarning("Server not connected. Log query ignored.");
+                DebugLog.Verbose("Server not connected. Log query ignored.");
                 onResult?.Invoke(new List<LogData>());
                 return;
             }
@@ -617,7 +618,7 @@ namespace OpenMascotAI.Server
         {
             if (!IsOpen)
             {
-                if (S.Current.misc.debug) Debug.LogWarning("Server not connected. Log delete ignored.");
+                DebugLog.Verbose("Server not connected. Log delete ignored.");
                 onDone?.Invoke(false);
                 return;
             }
@@ -644,7 +645,7 @@ namespace OpenMascotAI.Server
         {
             if (!IsOpen)
             {
-                if (S.Current.misc.debug) Debug.LogWarning("Server not connected. Log delete-all ignored.");
+                DebugLog.Verbose("Server not connected. Log delete-all ignored.");
                 onDone?.Invoke(false);
                 return;
             }
@@ -693,7 +694,7 @@ namespace OpenMascotAI.Server
                 _pendingLogTimeouts.Remove(rid);
             }
 
-            if (S.Current.misc.debug) Debug.LogWarning($"[LogRPC] 응답 타임아웃 ({rid})");
+            DebugLog.Verbose($"[LogRPC] 응답 타임아웃 ({rid})");
             onTimeout?.Invoke(); // 코루틴은 메인 스레드에서 실행되므로 직접 호출해도 안전
         }
 
@@ -818,8 +819,7 @@ namespace OpenMascotAI.Server
                     // 1. 통신 실패 (503 에러 등)
                     if (req.result != UnityWebRequest.Result.Success) 
                     {
-                        if(S.Current.misc.debug) 
-                            Debug.LogWarning($"[WS] health check fail ({req.responseCode}): {req.error}. 서버 준비 대기중... (1초 후 재시도)");
+                        DebugLog.Verbose($"[WS] health check fail ({req.responseCode}): {req.error}. 서버 준비 대기중... (1초 후 재시도)");
                 
                         yield return new WaitForSeconds(1f); // 1초 대기 후 다음 루프로
                         continue; 
@@ -833,11 +833,8 @@ namespace OpenMascotAI.Server
                     {
                         HealthResponse healthData = JsonUtility.FromJson<HealthResponse>(jsonResponse);
 
-                        if (S.Current.misc.debug)
-                        {
-                            Debug.Log($"[WS] health ok. 연결된 모델: {healthData.model_name}");
-                            Debug.Log($"[WS] health ok. 연결된 캐릭터 이름: {healthData.character_name}");
-                        }
+                        DebugLog.Verbose($"[WS] health ok. 연결된 모델: {healthData.model_name}");
+                        DebugLog.Verbose($"[WS] health ok. 연결된 캐릭터 이름: {healthData.character_name}");
                         
                         // 설정창 밖 직접 기록.
                         // 설정창이 열려 있을 때의 커밋 안전성(Task 11 리뷰 I1): 확인 시
@@ -866,8 +863,7 @@ namespace OpenMascotAI.Server
                             // 2단계: gemma3 모델 중에서도 1b 또는 270m 사이즈인지 확인합니다.
                             if (Regex.IsMatch(healthData.model_name, "1b|270m", RegexOptions.IgnoreCase))
                             {
-                                if(S.Current.misc.debug) 
-                                    Debug.Log($"경고! 작은 사이즈의 모델({healthData.model_name})이 감지되었습니다. 멀티모달을 비활성화합니다.");
+                                DebugLog.Verbose($"경고! 작은 사이즈의 모델({healthData.model_name})이 감지되었습니다. 멀티모달을 비활성화합니다.");
             
                                 if (RuntimeState.IsRealTalk)
                                 {
@@ -882,8 +878,7 @@ namespace OpenMascotAI.Server
                             // 3단계: gemma3 모델이지만, 1b/270m이 아닌 경우 (예: 8b, 27b 등 일반/대형 모델)
                             else
                             {
-                                if(S.Current.misc.debug) 
-                                    Debug.Log($"Gemma 3 일반 모델({healthData.model_name})이 감지되었습니다. 정상 작동합니다.");
+                                DebugLog.Verbose($"Gemma 3 일반 모델({healthData.model_name})이 감지되었습니다. 정상 작동합니다.");
             
                                 // 필요하다면 이곳에 일반 Gemma 3 전용 로직을 추가할 수 있습니다.
                                 RuntimeState.CanPressedPicture = true;
@@ -910,8 +905,7 @@ namespace OpenMascotAI.Server
                     }
                     catch (Exception e)
                     {
-                        if(S.Current.misc.debug) 
-                            Debug.LogWarning($"[WS] health JSON 파싱 실패: {e.Message}. 1초 후 재시도...");
+                        DebugLog.Verbose($"[WS] health JSON 파싱 실패: {e.Message}. 1초 후 재시도...");
                     }
 
                     // 3. try-catch 블록 밖에서 yield 처리
@@ -1131,7 +1125,7 @@ namespace OpenMascotAI.Server
                     _main.Enqueue(() => OnMonitoring(monRes));
                     break;
                 case "error":
-                    if(S.Current.misc.debug) Debug.LogError(json);
+                    DebugLog.Verbose(json);
                     break;
             }
         }
@@ -1151,11 +1145,11 @@ namespace OpenMascotAI.Server
                 // [2순위 설움] 유저가 채팅 응답을 기다리는 중이거나 이미 대화 중이면 무시
                 if (_isWaitingForChatResult || _hasActiveAnswer)
                 {
-                    if(S.Current.misc.debug) Debug.LogWarning("[관찰/알림 무시] 현재 유저 채팅 처리 중이거나 대화 중입니다.");
+                    DebugLog.Verbose("[관찰/알림 무시] 현재 유저 채팅 처리 중이거나 대화 중입니다.");
                     return;
                 }
 
-                if(S.Current.misc.debug) Debug.Log($"<color=cyan>[System 선톡]: {res.llm_response}</color> (이유: {res.reason})");
+                DebugLog.Verbose($"<color=cyan>[System 선톡]: {res.llm_response}</color> (이유: {res.reason})");
 
                 if (IsIntroScene()) return;
 
@@ -1169,7 +1163,7 @@ namespace OpenMascotAI.Server
             }
             else
             {
-                if(desktopObserver.showDebugLog && S.Current.misc.debug) Debug.Log($"[관찰/알림]: 할 말 없음 ({res.reason})");
+                if (desktopObserver.showDebugLog) DebugLog.Verbose($"[관찰/알림]: 할 말 없음 ({res.reason})");
             }
         }
 
@@ -1296,7 +1290,7 @@ namespace OpenMascotAI.Server
 
             if (req.result != UnityWebRequest.Result.Success) 
             {
-                if(S.Current.misc.debug) Debug.LogWarning($"Audio download failed: {req.error}. Fallback to text wait.");
+                DebugLog.Verbose($"Audio download failed: {req.error}. Fallback to text wait.");
                 float duration = CalculateReadingDuration(textContent);
                 if (_audioWaitCo != null) StopCoroutine(_audioWaitCo);
                 _audioWaitCo = StartCoroutine(WaitForTextReadRoutine(duration));
@@ -1337,7 +1331,7 @@ namespace OpenMascotAI.Server
                 // 장치 문제로 무한 루프에 빠지는 것을 방지
                 if (Time.realtimeSinceStartup - startTime > maxWaitTime)
                 {
-                    if (S.Current.misc.debug) Debug.LogWarning("[Client] 오디오 재생이 비정상적으로 길어짐. 강제 종료합니다.");
+                    DebugLog.Verbose("[Client] 오디오 재생이 비정상적으로 길어짐. 강제 종료합니다.");
                     break; 
                 }
                 yield return null;
@@ -1407,7 +1401,7 @@ namespace OpenMascotAI.Server
 
         private void SendJson<T>(Packet<T> pkt)
         {
-            if (!IsOpen) { if(S.Current.misc.debug) Debug.LogWarning("WS not connected"); return; }
+            if (!IsOpen) { DebugLog.Verbose("WS not connected"); return; }
             try
             {
                 var json = JsonUtility.ToJson(pkt);
@@ -1416,7 +1410,7 @@ namespace OpenMascotAI.Server
             }
             catch (Exception ex)
             {
-                if(S.Current.misc.debug) Debug.LogWarning($"SendJson failed: {ex.Message}");
+                DebugLog.Verbose($"SendJson failed: {ex.Message}");
                 _ = Close("send failed", hard: true);
             }
         }

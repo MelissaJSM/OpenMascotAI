@@ -4,6 +4,7 @@ using System.Threading;
 using OpenMascotAI.Audio;
 using UnityEngine;
 using S = OpenMascotAI.Settings.SettingsService;
+using OpenMascotAI.Diagnostics;
 
 namespace OpenMascotAI.AudioBridge
 {
@@ -46,7 +47,7 @@ namespace OpenMascotAI.AudioBridge
                     catch (Exception e)
                     {
                         // 청크 하나의 실패로 파이프라인 전체를 멈추지 않는다
-                        if (S.Current.misc.debug) Debug.LogException(e);
+                        DebugLog.Verbose(e.ToString());
                     }
                 }
             }

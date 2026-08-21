@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Threading.Tasks;
 using OpenMascotAI.Settings;
+using OpenMascotAI.Diagnostics;
 using UnityEngine;
 
 namespace OpenMascotAI.Characters
@@ -207,21 +208,15 @@ namespace OpenMascotAI.Characters
         // 요약에 남길 진단 — 배선이 실제로 붙었는지 한눈에 보이는 줄만 고른다.
         static readonly string[] SummaryKeys = { "시선 파라미터", "립싱크", "호흡 파라미터", "BaseScale", "텍스처" };
 
-        /// <summary>디버그면 진단 전량, 아니면 핵심 배선 1줄 요약 — 평상시 로그 소음을 줄인다.</summary>
+        /// <summary>진단 전량은 Verbose(디버그 탭), 콘솔에는 핵심 배선 1줄 요약 — 평상시 로그 소음을 줄인다.</summary>
         static void LogAdopt(LoadedCharacter next)
         {
-            if (SettingsService.Current.misc.debug)
-            {
-                foreach (var d in next.Diagnostics) Debug.Log($"[CharacterHost:{next.Id}] {d}");
-            }
-            else
-            {
-                var picked = new System.Collections.Generic.List<string>();
-                foreach (var d in next.Diagnostics)
-                    foreach (var k in SummaryKeys)
-                        if (d.Contains(k)) { picked.Add(d); break; }
-                Debug.Log($"[CharacterHost:{next.Id}] " + (picked.Count > 0 ? string.Join("; ", picked) : "진단 없음"));
-            }
+            foreach (var d in next.Diagnostics) DebugLog.Verbose($"[CharacterHost:{next.Id}] {d}");
+            var picked = new System.Collections.Generic.List<string>();
+            foreach (var d in next.Diagnostics)
+                foreach (var k in SummaryKeys)
+                    if (d.Contains(k)) { picked.Add(d); break; }
+            Debug.Log($"[CharacterHost:{next.Id}] " + (picked.Count > 0 ? string.Join("; ", picked) : "진단 없음"));
             // 매니페스트/임포트 단계 경고는 디버그 여부와 무관하게 항상 알린다 — 손상 복구·깨진 참조 재생성 등
             // 조용히 넘기면 안 되는 사실이라서다(스펙 §6.2).
             if (next.Entry != null && next.Entry.Warnings.Count > 0)

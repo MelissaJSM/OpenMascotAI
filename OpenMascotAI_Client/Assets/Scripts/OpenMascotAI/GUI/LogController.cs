@@ -10,6 +10,7 @@ using OpenMascotAI.Characters.Ui;
 using OpenMascotAI.Server;
 using OpenMascotAI.Status;
 using S = OpenMascotAI.Settings.SettingsService;
+using OpenMascotAI.Diagnostics;
 
 namespace OpenMascotAI.GUI
 {
@@ -104,9 +105,9 @@ namespace OpenMascotAI.GUI
             _inputHandler          = GameManager.Instance.InputHandler;
 
             // 필수 컴포넌트 누락 경고
-            if (!graphicRaycaster) if(S.Current.misc.debug) Debug.LogWarning("[LogController] GraphicRaycaster가 누락되었습니다.");
-            if (!eventSystem)      if(S.Current.misc.debug) Debug.LogWarning("[LogController] EventSystem이 누락되었습니다.");
-            if (!chatContainer)    if(S.Current.misc.debug) Debug.LogWarning("[LogController] chatContainer가 누락되었습니다.");
+            if (!graphicRaycaster) DebugLog.Verbose("[LogController] GraphicRaycaster가 누락되었습니다.");
+            if (!eventSystem)      DebugLog.Verbose("[LogController] EventSystem이 누락되었습니다.");
+            if (!chatContainer)    DebugLog.Verbose("[LogController] chatContainer가 누락되었습니다.");
         }
 
         private void Update()
@@ -260,7 +261,7 @@ namespace OpenMascotAI.GUI
                     }
                     else
                     {
-                        if (S.Current.misc.debug) Debug.Log("불러올 로그 데이터가 없습니다.");
+                        DebugLog.Verbose("불러올 로그 데이터가 없습니다.");
                     }
                 });
 
@@ -382,8 +383,7 @@ namespace OpenMascotAI.GUI
                     break;
                 }
             }
-            if (_chatFont == null && S.Current.misc.debug)
-                Debug.LogWarning("[LogController] 폰트 참조용 TMP 미발견 — TMP 기본 폰트 사용(한글 미표시 가능)");
+            if (_chatFont == null) DebugLog.Verbose("[LogController] 폰트 참조용 TMP 미발견 — TMP 기본 폰트 사용(한글 미표시 가능)");
             return _chatFont;
         }
 
@@ -404,7 +404,7 @@ namespace OpenMascotAI.GUI
 
             if (logID <= 0 || logGo == null)
             {
-                if(S.Current.misc.debug) Debug.LogWarning("피드백 대상이 올바르지 않습니다.");
+                DebugLog.Verbose("피드백 대상이 올바르지 않습니다.");
                 EndRightAlertPanel();
                 return;
             }
@@ -414,7 +414,7 @@ namespace OpenMascotAI.GUI
             {
                 if (string.IsNullOrEmpty(serverResponse))
                 {
-                    if(S.Current.misc.debug) Debug.LogError("❌ 서버 응답 실패");
+                    DebugLog.Verbose("❌ 서버 응답 실패");
                     EndRightAlertPanel();
                     return;
                 }
@@ -440,10 +440,7 @@ namespace OpenMascotAI.GUI
                         ChatRowBuilder.MarkFeedback(assistantRow.gameObject);
                         LayoutRebuilder.MarkLayoutForRebuild((RectTransform)assistantRow.transform);
                     }
-                    else if (S.Current.misc.debug)
-                    {
-                        Debug.LogWarning("[LogController] 피드백 대상 어시스턴트 행 미발견 — UI 갱신 생략");
-                    }
+                    else DebugLog.Verbose("[LogController] 피드백 대상 어시스턴트 행 미발견 — UI 갱신 생략");
                 }
                 catch (Exception e)
                 {
@@ -523,8 +520,7 @@ namespace OpenMascotAI.GUI
         {
             if (newChatContainer == null || newScrollRect == null)
             {
-                if (S.Current.misc.debug)
-                    Debug.LogWarning("[LogController] RebindChatView 인자 누락 — 재배선 생략");
+                DebugLog.Verbose("[LogController] RebindChatView 인자 누락 — 재배선 생략");
                 return;
             }
             if (chatContainer != null && chatContainer != newChatContainer)

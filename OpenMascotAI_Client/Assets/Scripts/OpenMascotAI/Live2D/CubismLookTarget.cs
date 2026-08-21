@@ -4,6 +4,7 @@ using UnityEngine;
 using OpenMascotAI.GUI;
 using OpenMascotAI.Status;
 using S = OpenMascotAI.Settings.SettingsService;
+using OpenMascotAI.Diagnostics;
 
 namespace OpenMascotAI.Live2D
 {
@@ -62,14 +63,14 @@ namespace OpenMascotAI.Live2D
             _cam = Camera.main;
             if (_cam == null)
             {
-                if(S.Current.misc.debug) Debug.LogWarning("CubismLookTarget: Camera.main 이 null 입니다. 현재 카메라를 가져옵니다.");
+                DebugLog.Verbose("CubismLookTarget: Camera.main 이 null 입니다. 현재 카메라를 가져옵니다.");
                 _cam = Camera.current;
             }
 
             // 앵커 확인
             if (live2dCorsor == null)
             {
-                if(S.Current.misc.debug) Debug.LogError("CubismLookTarget: live2dCorsor(시선 앵커)가 지정되지 않았습니다.");
+                DebugLog.Verbose("CubismLookTarget: live2dCorsor(시선 앵커)가 지정되지 않았습니다.");
             }
         }
 
@@ -161,14 +162,14 @@ namespace OpenMascotAI.Live2D
             var root = _gameManager != null ? _gameManager.Live2DGameObject : null;
             if (root == null)
             {
-                if(S.Current.misc.debug) Debug.LogWarning("CubismLookTarget: 현재 캐릭터가 없어 파라미터 초기화를 건너뜁니다.");
+                DebugLog.Verbose("CubismLookTarget: 현재 캐릭터가 없어 파라미터 초기화를 건너뜁니다.");
                 return;
             }
 
             var cubismModel = root.GetComponent<CubismModel>();
             if (cubismModel == null)
             {
-                if(S.Current.misc.debug) Debug.LogError("CubismModel이 존재하지 않습니다.");
+                DebugLog.Verbose("CubismModel이 존재하지 않습니다.");
                 return;
             }
 
@@ -176,7 +177,7 @@ namespace OpenMascotAI.Live2D
                 parameter.Value = parameter.DefaultValue;
 
             cubismModel.ForceUpdateNow();
-            if(S.Current.misc.debug) Debug.Log("모든 CubismParameter 초기화 완료.");
+            DebugLog.Verbose("모든 CubismParameter 초기화 완료.");
         }
 
         #endregion

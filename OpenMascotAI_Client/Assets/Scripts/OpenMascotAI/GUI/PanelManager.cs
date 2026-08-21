@@ -5,6 +5,7 @@ using OpenMascotAI.Status;
 using TMPro;
 using UnityEngine;
 using S = OpenMascotAI.Settings.SettingsService;
+using OpenMascotAI.Diagnostics;
 
 namespace OpenMascotAI.GUI
 {
@@ -220,8 +221,7 @@ namespace OpenMascotAI.GUI
             // 전체 UI 버튼 잠금/해제 적용
             SetInteractableForAll(interactable);
 
-            if (S.Current.misc.debug)
-                Debug.Log($"[DownloadLock] isAudio={isAudio}, audioBusy={audioBusy}, keywordBusy={keywordBusy}, interactable={interactable}");
+            DebugLog.Verbose($"[DownloadLock] isAudio={isAudio}, audioBusy={audioBusy}, keywordBusy={keywordBusy}, interactable={interactable}");
         }
 
         #endregion

@@ -2,6 +2,7 @@ using System;
 using System.Runtime.InteropServices;
 using UnityEngine;
 using S = OpenMascotAI.Settings.SettingsService;
+using OpenMascotAI.Diagnostics;
 
 namespace OpenMascotAI.Windows
 {
@@ -96,8 +97,7 @@ namespace OpenMascotAI.Windows
             if (!ok)
                 Debug.LogWarning("[TransparentApp] SetWindowDisplayAffinity 실패 — " +
                                  "Win10 2004 미만일 수 있다(캡처 제외가 적용되지 않음)");
-            else if (S.Current.misc.debug)
-                Debug.Log($"[TransparentApp] 캡처 포함 = {visible}");
+            else DebugLog.Verbose($"[TransparentApp] 캡처 포함 = {visible}");
         }
 
         // 상태 변수

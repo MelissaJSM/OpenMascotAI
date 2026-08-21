@@ -5,6 +5,7 @@ using OpenMascotAI.Status;
 using UnityEngine;
 using UnityEngine.UI;
 using S = OpenMascotAI.Settings.SettingsService;
+using OpenMascotAI.Diagnostics;
 
 namespace OpenMascotAI.GUI
 {
@@ -219,7 +220,7 @@ namespace OpenMascotAI.GUI
         public void IsThink()
         {
             RuntimeState.IsThink = !RuntimeState.IsThink;
-            if(S.Current.misc.debug) Debug.Log($"추론모드 {(RuntimeState.IsThink ? "활성화" : "비활성화")}");
+            DebugLog.Verbose($"추론모드 {(RuntimeState.IsThink ? "활성화" : "비활성화")}");
 
             // 액션 아이콘 퇴역(5차) — ThinkButton 참조가 비어도 정상 동작한다
             // (버튼이 있으면 기존과 동일하게 스프라이트/상태를 갱신하고, 없으면

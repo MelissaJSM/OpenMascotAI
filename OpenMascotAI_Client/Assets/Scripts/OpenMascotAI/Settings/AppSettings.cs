@@ -124,7 +124,6 @@ namespace OpenMascotAI.Settings
     [Serializable]
     public class MiscSettings
     {
-        public bool debug = false;             // 구 IsDebug
         public bool emotion = false;           // 구 IsEmotion
         public int alertNotification = 0;      // 구 IsAlertNotification
         public bool statusDockLeft = false;    // 구 StatusDockLeft

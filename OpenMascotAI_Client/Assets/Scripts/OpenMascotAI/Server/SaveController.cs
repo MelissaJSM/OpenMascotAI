@@ -6,6 +6,7 @@ using OpenMascotAI.Windows;
 using OpenMascotAI.Layout;
 using Debug = UnityEngine.Debug;
 using S = OpenMascotAI.Settings.SettingsService;
+using OpenMascotAI.Diagnostics;
 
 namespace OpenMascotAI.Server
 {
@@ -67,7 +68,7 @@ namespace OpenMascotAI.Server
         {
             OpenMascotAI.Settings.SettingsService.EnsureInitialized();   // 저장 경로 확보(멱등)
             OpenMascotAI.Settings.SettingsService.Save();
-            if (S.Current.misc.debug) Debug.Log("설정이 저장되었습니다.");
+            DebugLog.Verbose("설정이 저장되었습니다.");
         }
 
         /// <summary>
@@ -131,7 +132,7 @@ namespace OpenMascotAI.Server
             if (_settingController != null && _settingController.SettingsOpen)
                 OpenMascotAI.Settings.SettingsService.BeginDraft();
             LoadSettings();
-            if (S.Current.misc.debug) Debug.Log("설정이 초기화되었습니다.");
+            DebugLog.Verbose("설정이 초기화되었습니다.");
         }
 
         #endregion
@@ -203,8 +204,7 @@ namespace OpenMascotAI.Server
             ch.posX = live2dLimitBounds.x;
             ch.posY = live2dLimitBounds.y;
             ch.posZ = live2dLimitBounds.z;
-            if (S.Current.misc.debug)
-                Debug.Log($"위치 저장완료 {live2dLimitBounds.x} : {live2dLimitBounds.y} : {live2dLimitBounds.z} ");
+            DebugLog.Verbose($"위치 저장완료 {live2dLimitBounds.x} : {live2dLimitBounds.y} : {live2dLimitBounds.z} ");
             OpenMascotAI.Settings.SettingsService.Save();
         }
 
@@ -221,7 +221,7 @@ namespace OpenMascotAI.Server
             var cam = _mainCam != null ? _mainCam : Camera.main;
             if (cam == null)
             {
-                if (S.Current.misc.debug) Debug.LogWarning("Main Camera를 찾을 수 없습니다. 위치 로드를 건너뜁니다.");
+                DebugLog.Verbose("Main Camera를 찾을 수 없습니다. 위치 로드를 건너뜁니다.");
                 return;
             }
 
@@ -238,8 +238,7 @@ namespace OpenMascotAI.Server
             float y = ch.hasPosition ? ch.posY : defaultRoot.y;
             float z = ch.hasPosition ? ch.posZ : defaultRoot.z;
 
-            if (S.Current.misc.debug)
-                Debug.Log($"위치 불러오기 완료 : {worldCenter} / {x} : {y} : {z} ");
+            DebugLog.Verbose($"위치 불러오기 완료 : {worldCenter} / {x} : {y} : {z} ");
 
             // NaN 손상값 가드 (스펙 4절): NaN은 아래 화면 밖 비교가 전부 false로
             // 통과해 버리므로 transform 대입 전에 걸러 화면 밖과 동일하게 중앙 복구
@@ -257,7 +256,7 @@ namespace OpenMascotAI.Server
 
             if (outOfScreen)
             {
-                if (S.Current.misc.debug) Debug.Log("화면 넘어감 → 중심으로 복구");
+                DebugLog.Verbose("화면 넘어감 → 중심으로 복구");
                 _gameManager.Live2DGameObject.transform.position = defaultRoot;
             }
 

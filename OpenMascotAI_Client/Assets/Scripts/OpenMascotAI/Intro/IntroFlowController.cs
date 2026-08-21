@@ -8,6 +8,7 @@ using UnityEngine;
 using UnityEngine.Networking;
 using UnityEngine.SceneManagement;
 using S = OpenMascotAI.Settings.SettingsService;
+using OpenMascotAI.Diagnostics;
 
 namespace OpenMascotAI.Intro
 {
@@ -108,7 +109,7 @@ namespace OpenMascotAI.Intro
             if (pending.Length > 0)
             {
                 u.pendingTag = "";
-                if (!S.Save() && S.Current.misc.debug) Debug.LogWarning("[Intro] pendingTag 소비 저장 실패 — 다음 부팅에 한 번 더 자동 진행될 수 있다");
+                if (!S.Save()) DebugLog.Verbose("[Intro] pendingTag 소비 저장 실패 — 다음 부팅에 한 번 더 자동 진행될 수 있다");
             }
 
             if (!u.checkOnStartup && pending.Length == 0) { onDone(true); yield break; }
@@ -120,7 +121,7 @@ namespace OpenMascotAI.Intro
             yield return UpdateChecker.FetchLatest(UpdateChecker.ApiUrl(u.feedUrlOverride), overrideActive, (i, e) => { info = i; err = e; });
             if (info == null)
             {
-                if (S.Current.misc.debug) Debug.Log("[Intro] 업데이트 확인 건너뜀: " + err);
+                DebugLog.Verbose("[Intro] 업데이트 확인 건너뜀: " + err);
                 onDone(true); yield break;
             }
 
@@ -137,11 +138,11 @@ namespace OpenMascotAI.Intro
                 if (_decision == Decision.Continue)   // 나중에
                 {
                     u.skippedVersion = info.Tag;
-                    if (!S.Save() && S.Current.misc.debug) Debug.LogWarning("[Intro] skippedVersion 저장 실패 — 다음 부팅에 다시 묻는다");
+                    if (!S.Save()) DebugLog.Verbose("[Intro] skippedVersion 저장 실패 — 다음 부팅에 다시 묻는다");
                     onDone(true); yield break;
                 }
             }
-            else if (S.Current.misc.debug) Debug.Log("[Intro] pendingTag " + pending + " — 묻지 않고 바로 업데이트");
+            else DebugLog.Verbose("[Intro] pendingTag " + pending + " — 묻지 않고 바로 업데이트");
 
             // 지금 업데이트 (또는 pendingTag 자동 진행)
             view.ShowDownload(UpdateFlowModel.DownloadLabel, UpdateFlowModel.DownloadingStatus(info.Tag));
@@ -183,7 +184,7 @@ namespace OpenMascotAI.Intro
             yield return req.SendWebRequest();
 
             bool ok = req.result == UnityWebRequest.Result.Success && req.responseCode == 200;
-            if (S.Current.misc.debug) Debug.Log($"[Intro] 서버 헬스체크: {ok} ({url})");
+            DebugLog.Verbose($"[Intro] 서버 헬스체크: {ok} ({url})");
             onDone(ok);
         }
 

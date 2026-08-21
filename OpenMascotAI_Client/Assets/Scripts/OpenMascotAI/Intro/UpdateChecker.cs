@@ -9,6 +9,7 @@ using UnityEngine;
 using UnityEngine.Networking;
 using Debug = UnityEngine.Debug;
 using S = OpenMascotAI.Settings.SettingsService;
+using OpenMascotAI.Diagnostics;
 
 namespace OpenMascotAI.Intro
 {
@@ -79,7 +80,7 @@ namespace OpenMascotAI.Intro
                 if (info.ZipSize > 0 && drive.AvailableFreeSpace < need)
                     spaceErr = $"디스크 여유 부족 (필요 {need / 1048576}MB, 남음 {drive.AvailableFreeSpace / 1048576}MB)";
             }
-            catch (Exception e) { if (S.Current.misc.debug) Debug.LogWarning("[Update] 디스크 여유 확인 실패 — 계속: " + e.Message); }
+            catch (Exception e) { DebugLog.Verbose("[Update] 디스크 여유 확인 실패 — 계속: " + e.Message); }
             if (spaceErr != null) { done(false, spaceErr); yield break; }
 
             // zip — SHA1 검증 없음(null): 아래 sha256 사이드카로 대신한다
@@ -157,7 +158,7 @@ namespace OpenMascotAI.Intro
             }
             catch (Exception e)
             {
-                if (S.Current.misc.debug) Debug.LogWarning("[Update] 잔재 정리 보류(다음 부팅에 재시도): " + e.Message);
+                DebugLog.Verbose("[Update] 잔재 정리 보류(다음 부팅에 재시도): " + e.Message);
             }
         }
 

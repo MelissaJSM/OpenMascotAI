@@ -122,7 +122,6 @@ namespace OpenMascotAI.Settings
             s.locking.pwSalt = src.GetString("LockPasswordSalt", "");
 
             // Misc
-            s.misc.debug             = B("IsDebug", false);
             s.misc.emotion           = B("IsEmotion", false);
             s.misc.alertNotification = src.GetInt("IsAlertNotification", 0);
             s.misc.statusDockLeft    = B("StatusDockLeft", false);

@@ -10,6 +10,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using Random = UnityEngine.Random;
 using S = OpenMascotAI.Settings.SettingsService;
+using OpenMascotAI.Diagnostics;
 
 namespace OpenMascotAI.Live2D
 {
@@ -61,7 +62,7 @@ namespace OpenMascotAI.Live2D
         private void Start()
         {
             _host = _gameManager != null ? _gameManager.CharacterHost : null;
-            if (_host == null) { if (S.Current.misc.debug) Debug.LogError("[EmotialController] CharacterHost 없음"); return; }
+            if (_host == null) { DebugLog.Verbose("[EmotialController] CharacterHost 없음"); return; }
             _host.CharacterChanged += Bind;
             _host.EmotionImageChanged += OnEmotionImageChanged;
             Bind(_host.Current);
@@ -88,8 +89,8 @@ namespace OpenMascotAI.Live2D
         public void PlayMotion(MotionClipData clip, EmotePriority priority = EmotePriority.Force, bool loop = false, float speed = 1f)
         {
             if (_character != null && _character.Kind == CharacterKind.Vrm) return;   // 2B
-            if (!IsReady) { if (S.Current.misc.debug) Debug.LogWarning("[EmotialController] 캐릭터 미준비 — 모션 무시"); return; }
-            if (clip == null) { if (S.Current.misc.debug) Debug.LogWarning("[EmotialController] 재생할 클립이 null"); return; }
+            if (!IsReady) { DebugLog.Verbose("[EmotialController] 캐릭터 미준비 — 모션 무시"); return; }
+            if (clip == null) { DebugLog.Verbose("[EmotialController] 재생할 클립이 null"); return; }
             _character.Driver.Player.Play(clip, (MotionPriority)(int)priority, loop, Mathf.Max(0.01f, speed), Time.time);
         }
 
@@ -248,11 +249,11 @@ namespace OpenMascotAI.Live2D
                 var vclip = set?.PickBucket(_character.Manifest?.idleMotions, set.DefaultIdleByMood,
                                             _moodBucket, "neutral", set.DefaultIdle, Rand, _lastIdleClip);
                 if (vclip != null) { _lastIdleClip = vclip; _character.VrmDriver.PlayMotion(vclip, VrmMotionPriority.Idle, false, VariedSpeed(), VariedAmplitude()); }
-                else if (S.Current.misc.debug) Debug.LogWarning("[EmotialController] VRM 대기 모션 없음");
+                else DebugLog.Verbose("[EmotialController] VRM 대기 모션 없음");
                 return;
             }
             var clip = PickRandom(_character?.Manifest?.idleMotions);
-            if (clip == null) { if (S.Current.misc.debug) Debug.LogWarning("[EmotialController] 대기 모션 없음"); return; }
+            if (clip == null) { DebugLog.Verbose("[EmotialController] 대기 모션 없음"); return; }
             PlayMotion(clip);
         }
 
@@ -277,7 +278,7 @@ namespace OpenMascotAI.Live2D
         // ── 표정 ─────────────────────────────────────────────────────────
         public void UpdateLive2DExpression(string emotion)
         {
-            if (S.Current.misc.debug) Debug.Log($"감정 결과 : {emotion}");
+            DebugLog.Verbose($"감정 결과 : {emotion}");
             if (!IsReady) { _pendingEmotion = emotion; return; }
 
             var slot = !string.IsNullOrEmpty(emotion) && EmotionToSlot.TryGetValue(emotion, out var s0) ? s0 : null;

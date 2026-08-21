@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using S = OpenMascotAI.Settings.SettingsService;
+using OpenMascotAI.Diagnostics;
 
 namespace OpenMascotAI.GUI
 {
@@ -187,7 +188,7 @@ namespace OpenMascotAI.GUI
         private static bool ValidateTarget(GameObject target)
         {
             if (target != null) return true;
-            if(S.Current.misc.debug) Debug.LogError("[FadeController] 대상 GameObject가 null 입니다.");
+            DebugLog.Verbose("[FadeController] 대상 GameObject가 null 입니다.");
             return false;
         }
 

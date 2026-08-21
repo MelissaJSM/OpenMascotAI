@@ -4,6 +4,7 @@
     "references": [
         "Live2D.Cubism",
         "OpenMascotAI.Settings",
+        "OpenMascotAI.Diagnostics",
         "VRM10",
         "UniGLTF",
         "UniGLTF.Utils",
