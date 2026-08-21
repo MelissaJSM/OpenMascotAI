@@ -95,14 +95,19 @@ namespace OpenMascotAI.Intro
         /// <summary>업데이트 확인(스펙 §2). 확인 실패·오프라인·최신·건너뛴 버전 → 조용히 통과.
         /// 새 버전이면 [지금 업데이트]/[나중에] — 나중에는 그 태그를 기억해 다시 묻지 않는다.
         /// 지금 업데이트 뒤의 실패만 onDone(false) → 일반 실패 화면([재시도]=이 단계 재실행, [그래도 시작]=업데이트 없이 부팅).
-        /// 성공하면 적용 모드 프로세스를 띄우고 현 프로세스를 종료한다(이 코루틴은 돌아오지 않는다).</summary>
+        /// 성공하면 적용 모드 프로세스를 띄우고 현 프로세스를 종료한다(이 코루틴은 돌아오지 않는다).
+        /// 설정창 [지금 업데이트] → pendingTag → 재시작 뒤 프롬프트 없이 진행(ShouldAutoProceed).</summary>
         private IEnumerator RunUpdateCheck(System.Action<bool> onDone)
         {
             string appDir = UpdateChecker.AppDir;
             UpdateChecker.CleanupLeftovers(appDir);   // 직전 업데이트의 _update/ 잔재 (apply.log → update-last.log)
 
             var u = S.Current.update;
-            if (!u.checkOnStartup) { onDone(true); yield break; }
+            // [지금 업데이트](설정창)가 남긴 태그 — 소비 즉시 비운다(실패해도 다음 부팅에 자동 재시도하지 않음)
+            string pending = u.pendingTag ?? "";
+            if (pending.Length > 0) { u.pendingTag = ""; S.Save(); }
+
+            if (!u.checkOnStartup && pending.Length == 0) { onDone(true); yield break; }
             // 에디터: 프로젝트 루트가 '앱 폴더'가 되므로 override를 일부러 준 경우에만 흐름을 태운다(적용 단계는 아래서 차단).
             bool overrideActive = !string.IsNullOrWhiteSpace(u.feedUrlOverride);
             if (Application.isEditor && !overrideActive) { onDone(true); yield break; }
@@ -114,20 +119,26 @@ namespace OpenMascotAI.Intro
                 if (S.Current.misc.debug) Debug.Log("[Intro] 업데이트 확인 건너뜀: " + err);
                 onDone(true); yield break;
             }
-            if (!UpdateFlowModel.ShouldAsk(true, Application.version, info.Tag, u.skippedVersion)) { onDone(true); yield break; }
 
-            view.ShowPrompt(UpdateFlowModel.PromptText(Application.version, info.Tag),
-                UpdateFlowModel.UpdateNowLabel, UpdateFlowModel.LaterLabel);
-            _decision = Decision.None;
-            yield return new WaitUntil(() => _decision != Decision.None);
-            if (_decision == Decision.Continue)   // 나중에
+            bool autoProceed = pending.Length > 0 && UpdateFlowModel.ShouldAutoProceed(pending, info.Tag, Application.version);
+            if (!autoProceed)
             {
-                u.skippedVersion = info.Tag;
-                if (!S.Save() && S.Current.misc.debug) Debug.LogWarning("[Intro] skippedVersion 저장 실패 — 다음 부팅에 다시 묻는다");
-                onDone(true); yield break;
-            }
+                if (!UpdateFlowModel.ShouldAsk(true, Application.version, info.Tag, u.skippedVersion)) { onDone(true); yield break; }
 
-            // 지금 업데이트
+                view.ShowPrompt(UpdateFlowModel.PromptText(Application.version, info.Tag),
+                    UpdateFlowModel.UpdateNowLabel, UpdateFlowModel.LaterLabel);
+                _decision = Decision.None;
+                yield return new WaitUntil(() => _decision != Decision.None);
+                if (_decision == Decision.Continue)   // 나중에
+                {
+                    u.skippedVersion = info.Tag;
+                    if (!S.Save() && S.Current.misc.debug) Debug.LogWarning("[Intro] skippedVersion 저장 실패 — 다음 부팅에 다시 묻는다");
+                    onDone(true); yield break;
+                }
+            }
+            else if (S.Current.misc.debug) Debug.Log("[Intro] pendingTag " + pending + " — 묻지 않고 바로 업데이트");
+
+            // 지금 업데이트 (또는 pendingTag 자동 진행)
             view.ShowDownload(UpdateFlowModel.DownloadLabel, UpdateFlowModel.DownloadingStatus(info.Tag));
             bool staged = false; string stageErr = null;
             yield return UpdateChecker.DownloadAndStage(info, appDir, overrideActive,
