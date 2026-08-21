@@ -190,7 +190,8 @@ namespace OpenMascotAI.Settings.Tests
             src.Data["LockPassword"] = "3545";     // 평문 legacy — 삭제만
             src.Data["SetsqlPassword"] = "secret"; // 죽은 키
             src.Data["Live2DSizeValue"] = 1f;      // 구 가산식 스케일 — 삭제만
-            src.Data["Reporter_show"] = 1;         // ThirdParty — 보존
+            src.Data["Reporter_show"] = 1;         // 제거된 로그 뷰어(Reporter) 잔재 — 삭제
+            src.Data["Reporter_size"] = 32f;
             // 잠금 4키 — Task 14에서 Lock 섹션 이관 완료, 신규 마이그레이션은 바로 삭제
             src.Data["IsLockingOn"] = 1;
             src.Data["IsBootingLocked"] = 1;
@@ -202,7 +203,8 @@ namespace OpenMascotAI.Settings.Tests
             Assert.IsFalse(src.HasKey("LockPassword"));
             Assert.IsFalse(src.HasKey("SetsqlPassword"));
             Assert.IsFalse(src.HasKey("Live2DSizeValue"));
-            Assert.IsTrue(src.HasKey("Reporter_show"), "ThirdParty 키는 보존");
+            Assert.IsFalse(src.HasKey("Reporter_show"));
+            Assert.IsFalse(src.HasKey("Reporter_size"));
             Assert.IsFalse(src.HasKey("IsLockingOn"), "잠금 키는 Lock 섹션 이관 후 삭제");
             Assert.IsFalse(src.HasKey("IsBootingLocked"), "잠금 키는 Lock 섹션 이관 후 삭제");
             Assert.IsFalse(src.HasKey("LockPasswordHash"), "잠금 키는 Lock 섹션 이관 후 삭제");
@@ -259,14 +261,14 @@ namespace OpenMascotAI.Settings.Tests
         {
             var src = new FakeLegacySource();
             foreach (var k in DeadKeys) src.Data[k] = "x";
-            src.Data["Reporter_show"] = 1;
+            src.Data["OtherAsset_foo"] = 1;   // 진짜 외부(ThirdParty) 키 — 보존
             LegacyMigration.Migrate(src);
             foreach (var k in DeadKeys)
                 Assert.IsFalse(src.Touched.Contains(k), $"죽은 키 {k}는 값을 읽지 않는다");
             LegacyMigration.DeleteLegacyKeys(src);
             foreach (var k in DeadKeys)
                 Assert.IsFalse(src.HasKey(k), $"죽은 키 {k} 삭제");
-            Assert.IsTrue(src.HasKey("Reporter_show"));
+            Assert.IsTrue(src.HasKey("OtherAsset_foo"), "외부 키는 보존");
         }
 
         [Test]

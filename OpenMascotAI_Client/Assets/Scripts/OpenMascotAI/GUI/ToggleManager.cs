@@ -35,7 +35,7 @@ namespace OpenMascotAI.GUI
 
         // 설정 재구축(Stage 2): 카메라·PostProcessLayer·FXAA 캐시는 그래픽 스텁만 쓰던 것이라 제거됨
         // (적용은 GraphicsApplier 단일 경로).
-        // 설정 재구축(Stage 3): PanelManager/ActionManager/FrameCounter/InputHandler 참조는
+        // 설정 재구축(Stage 3): PanelManager/ActionManager/InputHandler 참조는
         // 설정 메서드 스텁화로 소비자가 사라져 제거됨(미리보기 훅이 GameManager에서 직접 읽는다).
 
         #endregion
@@ -114,7 +114,7 @@ namespace OpenMascotAI.GUI
         /// </summary>
         public void IsDebugController(bool isClick)
         {
-            // 설정 재구축(Stage 3): 실배선은 SettingsBindingInstaller — 씬 이벤트 진입점만 유지
+            // 구 디버그 토글 — 디버그 탭으로 대체(행 제거됨). 씬 이벤트 진입점만 유지
         }
 
         #endregion

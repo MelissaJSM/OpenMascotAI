@@ -17,7 +17,7 @@ namespace OpenMascotAI.Settings
     /// <summary>
     /// 구 PlayerPrefs 키 전체 → AppSettings 1회 변환. 키 목록·기본값은
     /// 구 SaveController.GetPlayerPref + 산재 사용처(스펙 6절 표)에서 그대로 옮겼다.
-    /// settings.json 생성 후 DeleteLegacyKeys로 1차 키를 정리한다(Reporter_* 제외).
+    /// settings.json 생성 후 DeleteLegacyKeys로 1차 키를 정리한다.
     /// </summary>
     public static class LegacyMigration
     {
@@ -142,7 +142,7 @@ namespace OpenMascotAI.Settings
             return s;
         }
 
-        /// <summary>1차 코드의 알려진 키 전부 + 죽은 키 삭제. Reporter_* 등 외부 키는 손대지 않는다.</summary>
+        /// <summary>1차 코드의 알려진 키 전부 + 죽은 키 삭제. Reporter_*(제거된 로그 뷰어 잔재)도 함께 지운다.</summary>
         public static void DeleteLegacyKeys(ILegacySource src)
         {
             var keys = new List<string>
@@ -172,6 +172,12 @@ namespace OpenMascotAI.Settings
                 "defaultModel", "SavedGPUName",
                 "SetMySqlIP", "SetdatabaseName", "SetsqlUserName", "SetsqlPassword", "SetsqlPort",
                 "Live2DSizeValue", "LockPassword",
+                // Unity-Logs-Viewer(Reporter) 제거(디버그 탭 대체) — 에셋이 남긴 PlayerPrefs
+                "Reporter_clearOnNewSceneLoaded", "Reporter_collapse", "Reporter_currentView", "Reporter_filterText",
+                "Reporter_show", "Reporter_showClearOnNewSceneLoadedButton", "Reporter_showCopyButton", "Reporter_showError",
+                "Reporter_showFps", "Reporter_showFpsButton", "Reporter_showGraph", "Reporter_showLog", "Reporter_showMemButton",
+                "Reporter_showMemory", "Reporter_showSaveButton", "Reporter_showScene", "Reporter_showSceneButton",
+                "Reporter_showSearchText", "Reporter_showTime", "Reporter_showTimeButton", "Reporter_showWarning", "Reporter_size",
             };
             foreach (var prefix in WindowPrefixes)
             {

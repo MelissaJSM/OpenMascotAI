@@ -122,27 +122,14 @@ namespace OpenMascotAI.Windows
             set => _toggle = value;
         }
 
-        private TextManager _textManager;
+        /// <summary>디버그 탭 표시용: true면 "프로그램 집중 모드"(클릭 가능), false면 "윈도우 집중 모드"(클릭 투과).</summary>
+        public bool IsProgramFocus => _toggle;
 
         #endregion
 
         #region Unity Lifecycle (유니티 생명주기)
 
-        private void Awake()
-        {
-            try
-            {
-                _textManager = GameManager.Instance.TextManager;
-            }
-            catch (Exception e)
-            {
-                var scene = SceneManager.GetActiveScene();
-                // IntroScene엔 GameManager가 없어 항상 이 경로다 — Awake 단계라 설정이 아직
-                // 로드되기 전일 수 있으므로 Initialized로 가드한다 (Task 16 리뷰 I1).
-                if(OpenMascotAI.Settings.SettingsService.Initialized && S.Current.misc.debug)
-                    Debug.Log(scene.name == "IntroScene" ? $"[TransparentApp] IntroScene 예외 (무시 가능): {e.Message}" : e.StackTrace);
-            }
-        }
+        // 구 Awake(TextManager 획득 → DebugText 갱신용)는 디버그 탭 전환으로 제거 — 표시는 IsProgramFocus로 읽는다.
 
 #if !UNITY_EDITOR
         void Start()
@@ -210,15 +197,6 @@ namespace OpenMascotAI.Windows
 
             uint flags = (_toggle ? WsExLayered : (WsExLayered | WsExTransparent)) | ToolWindowFlag;
             SetWindowLong(_hWnd, GwlExstyle, flags);
-
-            if (SceneManager.GetActiveScene().name != "IntroScene" && _textManager != null)
-            {
-                string statusText = _toggle ? "프로그램 집중 모드" : "윈도우 집중 모드";
-                if (_textManager.Texts != null && _textManager.Texts.Count > (int)UISettingEnums.TextsEnum.DebugText)
-                {
-                    _textManager.Texts[(int)UISettingEnums.TextsEnum.DebugText].text = statusText;
-                }
-            }
         }
 
         #endregion

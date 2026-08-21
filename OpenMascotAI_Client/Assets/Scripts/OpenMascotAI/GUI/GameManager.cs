@@ -160,10 +160,6 @@ namespace OpenMascotAI.GUI
         // FindFirstObjectByType<InstructionController>()로 직접 획득한다
         // (UiRuntimeBootstrap: 가이드 뷰어·About 배선).
 
-        [Tooltip("프레임 카운터 (디버그용)")]
-        [SerializeField] private FrameCounter frameCounter;
-        public FrameCounter FrameCounter => frameCounter;
-
         [Tooltip("잠금 화면 및 보안 관리자")]
         [SerializeField] LockController lockController;
         public LockController LockController => lockController;

@@ -32,11 +32,6 @@ namespace OpenMascotAI.GUI
         // 구 buttonCanvasRenderers(+ButtonCanvasRenderers)는 5차 T10에서 제거 —
         // 소비자 0건이었고 씬 10슬롯 중 5개가 이미 None이었다.
 
-        [Header("Debug UI")]
-        [Tooltip("디버그 정보를 표시할 캔버스")]
-        [SerializeField] private Canvas debugCanvas;
-        public Canvas DebugCanvas => debugCanvas;
-        
         [SerializeField] private TMP_Text talkCharacterName;
         
 

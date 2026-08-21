@@ -174,15 +174,6 @@ namespace OpenMascotAI.GUI.SettingsUi
                 () => S.server.port, v => S.server.port = v);
 
             // ── Misc ───────────────────────────────────────────────────
-            AddToggle(Pick(tg, (int)UISettingEnums.TogglesEnum.IsDebug, "IsDebug"),
-                () => S.misc.debug, v => S.misc.debug = v,
-                v =>
-                {
-                    // 구 IsDebugController 미리보기
-                    if (gm.PanelManager != null && gm.PanelManager.DebugCanvas != null)
-                        gm.PanelManager.DebugCanvas.gameObject.SetActive(v);
-                    if (gm.FrameCounter != null) gm.FrameCounter.isDebug = v;
-                });
             AddToggle(Pick(tg, (int)UISettingEnums.TogglesEnum.IsEmotion, "IsEmotion"),
                 () => S.misc.emotion, v => S.misc.emotion = v);
             AddDropdown(Pick(dd, (int)UISettingEnums.DropDownEnum.Notification, "Notification"),
