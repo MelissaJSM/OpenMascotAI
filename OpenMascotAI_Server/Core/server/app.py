@@ -27,7 +27,7 @@ import Core.runtime.server_config as server_config
 from Core.__version__ import __version__
 import Core.ai.asr as asr_core
 from Core.db.sql import DatabaseManager
-from Core.ai.llm_handler import init_tokenizer, check_llm_backend_status
+from Core.ai.llm_handler import init_tokenizer, check_llm_backend_status, warmup_llm
 from Core.ai.emotion_analyzer import analyze_emotion
 from Core.ai import intent_router
 from Core.ai.tts_client import text_to_speech
@@ -144,18 +144,9 @@ async def lifespan(app: FastAPI):
                     except Exception:
                         pass
 
-                    # 3. LLM 서버 워밍업 (OpenAI 표준 JSON 계약 — llama-server)
-                    try:
-                        import requests
-                        from Core.ai.llm_handler import _llm_auth_headers
-                        requests.post(
-                            f"http://{server_config.PORTS.LLAMA_HOST}:{server_config.PORTS.LLAMA_PORT}/v1/chat/completions",
-                            json={"messages": [{"role": "user", "content": "ping"}], "max_tokens": 1},
-                            headers=_llm_auth_headers(),
-                            timeout=30
-                        )
-                    except Exception as e:
-                        logger.warning(f"⚠️ LLM Warm-up Error: {e}")
+                    # 3. LLM 워밍업 — 텍스트(채팅 슬롯 0) + 이미지(관찰 슬롯 1). 이미지 첫 요청의
+                    #    CLIP 셰이더 컴파일(실측 19s)을 여기서 흡수한다. 실패는 llm_handler가 경고로 삼킨다.
+                    warmup_llm()
 
                     # 4. TTS 서버 워밍업
                     if server_config.TTS.TTS_MODE != 0:

@@ -150,6 +150,42 @@ def _attach_images(messages: list, image_paths: List[str]) -> list:
     return messages
 
 
+def _warmup_jpeg_bytes(size: int = 256) -> bytes:
+    """워밍업용 회색 JPEG — 파일 없이 메모리에서 만든다(PIL은 frame_gate가 이미 의존)."""
+    import io
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (size, size), (128, 128, 128)).save(buf, format="JPEG", quality=80)
+    return buf.getvalue()
+
+
+def build_warmup_payload(with_image: bool) -> dict:
+    """기동 직후 1회 보내는 최소 요청. 텍스트는 채팅 슬롯, 이미지는 관찰 슬롯을 데운다 —
+    이미지 첫 요청의 CLIP 셰이더 컴파일(실측 19s)을 사용자 첫 관찰/채팅 이전에 끝낸다."""
+    if with_image:
+        b64 = base64.b64encode(_warmup_jpeg_bytes()).decode("utf-8")
+        content = [{"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}},
+                   {"type": "text", "text": "warmup"}]
+        slot = SLOT_OBSERVE
+    else:
+        content, slot = "ping", SLOT_CHAT
+    return {"model": LLAMA_SERVER_MODEL, "messages": [{"role": "user", "content": content}],
+            "stream": False, "max_tokens": 1, "id_slot": slot,
+            "chat_template_kwargs": {"enable_thinking": False}}
+
+
+def warmup_llm() -> None:
+    """텍스트(슬롯 0) → 이미지(슬롯 1) 순서로 워밍업. 실패는 경고만 — 기동을 막지 않는다."""
+    for with_image in (False, True):
+        label = "이미지" if with_image else "텍스트"
+        try:
+            with model_lock:
+                _call_llama_server(build_warmup_payload(with_image))
+            print(f"🔥 LLM 워밍업 완료 ({label})")
+        except Exception as e:
+            print(f"⚠️ LLM 워밍업 실패 ({label}): {e}")
+
+
 def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_think: bool = False, json_schema: Optional[dict] = None, temperature: Optional[float] = None, id_slot: int = SLOT_CHAT):
     try:
         base_context = int(getattr(server_config.LLM, "CONTEXT", 4096))

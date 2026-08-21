@@ -496,3 +496,30 @@ def test_summary_request_pins_summary_slot(monkeypatch):
     captured = _capture_payload(monkeypatch, "- 요약")
     llm_handler.run_summary_request([{"role": "user", "content": "u"}], 600)
     assert captured["req"]["id_slot"] == llm_handler.SLOT_SUMMARY
+
+
+def test_build_warmup_payload_text_pins_chat_slot():
+    p = llm_handler.build_warmup_payload(with_image=False)
+    assert p["id_slot"] == llm_handler.SLOT_CHAT and p["max_tokens"] == 1
+    assert p["messages"][-1]["role"] == "user" and isinstance(p["messages"][-1]["content"], str)
+
+
+def test_build_warmup_payload_image_pins_observe_slot_and_attaches_jpeg():
+    p = llm_handler.build_warmup_payload(with_image=True)
+    assert p["id_slot"] == llm_handler.SLOT_OBSERVE and p["max_tokens"] == 1
+    parts = p["messages"][-1]["content"]
+    assert parts[0]["type"] == "image_url"
+    assert parts[0]["image_url"]["url"].startswith("data:image/jpeg;base64,")
+    assert parts[-1]["type"] == "text"
+
+
+def test_warmup_llm_posts_text_then_image_and_swallows_errors(monkeypatch):
+    seen = []
+    def fake_call(payload):
+        seen.append(payload["id_slot"])
+        if len(seen) == 2:
+            raise RuntimeError("mmproj 없음")
+        return {"choices": [{"message": {"content": "ok"}}]}
+    monkeypatch.setattr(llm_handler, "_call_llama_server", fake_call)
+    llm_handler.warmup_llm()            # 예외가 밖으로 새면 안 된다
+    assert seen == [llm_handler.SLOT_CHAT, llm_handler.SLOT_OBSERVE]
