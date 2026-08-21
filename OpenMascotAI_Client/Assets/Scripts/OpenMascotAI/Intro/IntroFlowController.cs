@@ -105,7 +105,11 @@ namespace OpenMascotAI.Intro
             var u = S.Current.update;
             // [지금 업데이트](설정창)가 남긴 태그 — 소비 즉시 비운다(실패해도 다음 부팅에 자동 재시도하지 않음)
             string pending = u.pendingTag ?? "";
-            if (pending.Length > 0) { u.pendingTag = ""; S.Save(); }
+            if (pending.Length > 0)
+            {
+                u.pendingTag = "";
+                if (!S.Save() && S.Current.misc.debug) Debug.LogWarning("[Intro] pendingTag 소비 저장 실패 — 다음 부팅에 한 번 더 자동 진행될 수 있다");
+            }
 
             if (!u.checkOnStartup && pending.Length == 0) { onDone(true); yield break; }
             // 에디터: 프로젝트 루트가 '앱 폴더'가 되므로 override를 일부러 준 경우에만 흐름을 태운다(적용 단계는 아래서 차단).
@@ -123,7 +127,8 @@ namespace OpenMascotAI.Intro
             bool autoProceed = pending.Length > 0 && UpdateFlowModel.ShouldAutoProceed(pending, info.Tag, Application.version);
             if (!autoProceed)
             {
-                if (!UpdateFlowModel.ShouldAsk(true, Application.version, info.Tag, u.skippedVersion)) { onDone(true); yield break; }
+                // checkOnStartup이 꺼진 채 pendingTag만 있고 그 사이 더 새 버전이 나온 경우 → 스펙대로 '일반 흐름' = 조용히 통과
+                if (!UpdateFlowModel.ShouldAsk(u.checkOnStartup, Application.version, info.Tag, u.skippedVersion)) { onDone(true); yield break; }
 
                 view.ShowPrompt(UpdateFlowModel.PromptText(Application.version, info.Tag),
                     UpdateFlowModel.UpdateNowLabel, UpdateFlowModel.LaterLabel);

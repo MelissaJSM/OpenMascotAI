@@ -23,11 +23,17 @@ namespace OpenMascotAI.GUI.SettingsUi
         public void Bind(Transform page, Action restart)
         {
             _restart = restart;
-            var card = page.Find("Viewport/Content/Card");
-            _current = card.Find("CurrentVersionRow/Value").GetComponent<TMP_Text>();
-            _latest = card.Find("LatestVersionRow/Value").GetComponent<TMP_Text>();
-            _check = card.Find("CheckRow/CheckButton").GetComponent<Button>();
-            _updateNow = card.Find("UpdateNowRow/UpdateNowButton").GetComponent<Button>();
+            // 행 하나만 빠져도 NRE로 UiRuntimeBootstrap.Install의 뒷 배선(설정 위젯·캐릭터 카드)까지 죽는다 — 결손은 로그 후 생략(리뷰).
+            var card = page != null ? page.Find("Viewport/Content/Card") : null;
+            _current = card != null ? card.Find("CurrentVersionRow/Value")?.GetComponent<TMP_Text>() : null;
+            _latest = card != null ? card.Find("LatestVersionRow/Value")?.GetComponent<TMP_Text>() : null;
+            _check = card != null ? card.Find("CheckRow/CheckButton")?.GetComponent<Button>() : null;
+            _updateNow = card != null ? card.Find("UpdateNowRow/UpdateNowButton")?.GetComponent<Button>() : null;
+            if (_current == null || _latest == null || _check == null || _updateNow == null)
+            {
+                Debug.LogError("[UpdateTab] 업데이트 탭 위젯 결손(UpdateTabBaker 재실행 필요) — 배선 생략");
+                return;
+            }
 
             _current.text = UpdateFlowModel.Display(Application.version);
             _latest.text = UpdateTabModel.IdleText;
@@ -74,6 +80,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             u.pendingTag = _info.Tag;     // 인트로가 묻지 않고 바로 내려받도록
             u.skippedVersion = "";        // '나중에'로 건너뛴 기록도 해제
             if (!S.Save()) { _latest.text = "설정 저장 실패 — 다시 시도해 주세요"; return; }
+            _latest.text = "다시 시작하는 중…";   // 재시작이 실패해도(드묾) 상태가 보이게 — pendingTag는 저장돼 다음 수동 재시작 때 자동 진행
             _restart?.Invoke();
         }
     }
