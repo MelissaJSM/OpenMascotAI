@@ -21,7 +21,7 @@ import zipfile
 
 from Core.manager.download_jobs import ArchiveJob
 from Core.manager.update import feed, manifest as mf
-from Core.manager.update.applier import LOCK_NAME, lock_pid, pid_alive
+from Core.manager.update.applier import lock_pid, pid_alive
 from Core.manager.update.semver import SemVer
 
 logger = logging.getLogger("system.manager.update")

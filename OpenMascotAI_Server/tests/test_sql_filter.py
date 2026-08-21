@@ -162,10 +162,7 @@ def test_save_command_persists_unification_columns(db, monkeypatch):
 
     assert db.save_command() is True
 
-    raw = sqlite3.connect(server_config.DB_PATH)
-    raw.row_factory = sqlite3.Row
-    row = dict(raw.execute("SELECT * FROM serverSettings WHERE id=1").fetchone())
-    raw.close()
+    row = _settings_row(db)
     assert json.loads(row["gpu_devices"]) == devices
     assert row["llama_host"] == "127.0.0.9" and row["llama_port"] == 5001
     assert row["tts_host"] == "127.0.0.8" and row["tts_port"] == 5002

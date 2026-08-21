@@ -138,7 +138,6 @@ def test_payload_uses_override_reference(tmp_path, monkeypatch):
     assert p["ref_audio_path"] == custom and p["prompt_text"] == "화났어" and p["prompt_lang"] == "ko"
 
 
-
 def test_missing_override_warning_prints_once_per_path(tmp_path, monkeypatch, capsys):
     """사라진 사용자 지정 파일 경고는 (감정, 경로)당 1회 — 발화마다 반복하지 않는다."""
     monkeypatch.setattr(tts_client, "DEFAULT_REF_AUDIO", _fake_defaults(tmp_path))

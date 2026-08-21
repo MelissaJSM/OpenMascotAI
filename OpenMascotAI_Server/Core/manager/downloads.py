@@ -15,7 +15,6 @@ from Core.manager.download_jobs import (  # noqa: F401 — 기존 경로 호환 
     BaseJob,
     HfFilesJob,
     HfRepoJob,
-    http_get_stream,
 )
 from Core.manager.registry import (
     build_asr_optional_item,
