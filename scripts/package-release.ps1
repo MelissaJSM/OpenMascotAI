@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Builds/ 포터블 빌드 → GitHub Release 첨부용 zip + .sha256 (스펙 2026-08-21 §1).
 .DESCRIPTION
@@ -28,8 +28,10 @@ $BuildDir = (Resolve-Path $BuildDir).Path
 if (-not (Test-Path (Join-Path $BuildDir "OpenMascotAI.exe"))) { throw "OpenMascotAI.exe 없음: $BuildDir" }
 
 # 제외 — 이름 기준(robocopy /XD /XF). dev 전용·옛 산출물·사용자 데이터·업데이트 작업 폴더·로그.
-$excludeDirs  = @('*_BackUpThisFolder_ButDontShipItWithYourGame','*_BurstDebugInformation_DoNotShip','LuciaProject*','Characters','_update','Captures','dist')
-$excludeFiles = @('LuciaProject*','settings.json','*.log')
+# 사용자 데이터 폴더는 루트 기준 절대경로로(이름 매칭이 트리 어디서든 걸리지 않게), dev 전용·옛 산출물은 이름 패턴으로.
+$excludeDirs  = @('*_BackUpThisFolder_ButDontShipItWithYourGame','*_BurstDebugInformation_DoNotShip','LuciaProject*') + @('Characters','_update','Captures','dist' | ForEach-Object { Join-Path $BuildDir $_ })
+# settings_old.json = 설정 마이그레이션 백업(사용자 데이터). error.png 등 루트에 떨어진 잡파일은 개별 지정(*.png는 CharacterPacks 텍스처까지 막으므로 금지).
+$excludeFiles = @('LuciaProject*','settings.json','settings_old.json','error.png','*.log')
 
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 $OutDir  = (Resolve-Path $OutDir).Path
@@ -80,4 +82,5 @@ finally {
 $size = [math]::Round((Get-Item $zipPath).Length / 1MB)
 Write-Host "OK  $zipPath  (${size}MB)"
 Write-Host "    $zipPath.sha256  $hash"
+$global:LASTEXITCODE = 0   # robocopy 종료 코드(1=복사함)가 세션에 남지 않게
 Write-Host "다음: GitHub Release 'v$Version' 을 만들고 두 파일을 첨부한다 (테스트는 프리릴리스로 — latest 에 안 잡힌다)."
