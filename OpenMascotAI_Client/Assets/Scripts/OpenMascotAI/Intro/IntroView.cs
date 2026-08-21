@@ -74,8 +74,38 @@ namespace OpenMascotAI.Intro
             statusText.text = message;
             statusText.color = UiTheme.Danger;
             SetDownloadMetaVisible(false);
+            SetRetryLabel(DefaultRetryLabel);
             continueButtonLabel.text = continueLabel;
             buttonRow.SetActive(true);
+        }
+
+        /// <summary>두 버튼 질문 — primary(재시도 버튼 자리)·secondary(계속 버튼 자리). 바는 중립(비어 있음).</summary>
+        public void ShowPrompt(string message, string primaryLabel, string secondaryLabel)
+        {
+            StopIndeterminate();
+            SetFill(0f);
+            barFillImage.color = UiTheme.Accent;
+            statusText.text = message;
+            statusText.color = UiTheme.TextPrimary;
+            SetDownloadMetaVisible(false);
+            SetRetryLabel(primaryLabel);
+            continueButtonLabel.text = secondaryLabel;
+            buttonRow.SetActive(true);
+        }
+
+        /// <summary>상태 문구만 갱신(바·버튼 유지) — 다운로드 뒤 검증·압축 해제 단계용.</summary>
+        public void SetStatus(string status)
+        {
+            statusText.text = status;
+        }
+
+        private const string DefaultRetryLabel = "재시도";
+
+        /// <summary>재시도 버튼 라벨 — 베이크가 라벨 참조를 따로 결선하지 않아(IntroSceneBaker: continueButtonLabel만) 자식 TMP를 찾는다.</summary>
+        private void SetRetryLabel(string label)
+        {
+            var t = retryButton != null ? retryButton.GetComponentInChildren<TMP_Text>(true) : null;
+            if (t != null) t.text = label;
         }
 
         public IEnumerator FadeIn()
