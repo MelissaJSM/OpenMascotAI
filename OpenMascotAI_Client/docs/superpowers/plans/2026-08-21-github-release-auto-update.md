@@ -841,6 +841,7 @@ namespace OpenMascotAI.Intro.Tests
             Assert.IsFalse(Directory.Exists(AppPath(UpdatePlan.DataDirName + UpdatePlan.DataOldSuffix)), ".old 정리");
             Assert.IsFalse(Directory.Exists(AppPath(UpdatePlan.DataDirName + UpdatePlan.DataNewSuffix)), ".new 정리");
             Assert.IsFalse(Directory.Exists(AppPath(UpdatePlan.UpdateDirName, UpdatePlan.BackupDirName)), "backup 정리");
+            Assert.IsFalse(Directory.Exists(Path.Combine(_stage, UpdatePlan.DataDirName)), "stage의 _Data는 이동됐다(복사 아님)");
         }
 
         [Test] public void ApplyFiles_WhenCopyFails_RollsBackEverything()
@@ -993,10 +994,11 @@ namespace OpenMascotAI.Intro
             var written = new List<string>();   // 덮어쓴 상대경로 — 롤백 때 백업에서 복원
             try
             {
-                // 1) _Data 스왑: stage → .new 복사 → 기존을 .old 로 → .new 를 정식 이름으로
+                // 1) _Data 스왑: stage → .new 이동 → 기존을 .old 로 → .new 를 정식 이름으로
+                //    (복사가 아니라 이동 — _update/는 appDir 안이라 같은 볼륨이다. 리뷰 반영: 디스크·시간 절약, stage는 어차피 일회용)
                 if (Directory.Exists(stageData))
                 {
-                    CopyDir(stageData, dataNew);
+                    Directory.Move(stageData, dataNew);
                     if (Directory.Exists(data)) Directory.Move(data, dataOld);
                     Directory.Move(dataNew, data);
                     swapped = true;
@@ -1052,15 +1054,6 @@ namespace OpenMascotAI.Intro
                 DeleteDir(dataNew); DeleteDir(backup);
                 throw;
             }
-        }
-
-        static void CopyDir(string src, string dst)
-        {
-            Directory.CreateDirectory(dst);
-            foreach (var d in Directory.GetDirectories(src, "*", SearchOption.AllDirectories))
-                Directory.CreateDirectory(Path.Combine(dst, d.Substring(src.Length).TrimStart('\\', '/')));
-            foreach (var f in Directory.GetFiles(src, "*", SearchOption.AllDirectories))
-                File.Copy(f, Path.Combine(dst, f.Substring(src.Length).TrimStart('\\', '/')), true);
         }
 
         static void DeleteDir(string dir)
@@ -1758,9 +1751,19 @@ namespace OpenMascotAI.Windows
         static void Boot()
         {
 #if !UNITY_EDITOR
-            if (!UpdateFlowModel.TryParseApplyArgs(Environment.GetCommandLineArgs(), out var appDir, out var pid)) return;
+            var args = Environment.GetCommandLineArgs();
+            if (!UpdateFlowModel.HasApplyFlag(args)) return;   // 정상 부팅
 
             string stageDir = Directory.GetParent(Application.dataPath)?.FullName;   // 이 exe의 폴더 = stage
+            if (!UpdateFlowModel.TryParseApplyArgs(args, out var appDir, out var pid))
+            {
+                // 플래그는 있는데 인자가 깨짐(리뷰: 드라이브 루트 설치의 끝 백슬래시 등) — 절대 일반 부팅으로 흘러가면 안 된다.
+                // 그대로 두면 stage의 새 exe가 창 없는 유령 프로세스로 남고 구 앱은 이미 종료돼 있다.
+                try { File.AppendAllText(Path.Combine(stageDir ?? ".", "apply-args-error.log"), string.Join(" | ", args) + "
+"); } catch { /* ignored */ }
+                Environment.Exit(1);
+                return;
+            }
             string logPath = UpdatePlan.ApplyLogPath(appDir);
             int code = 1;
             try
