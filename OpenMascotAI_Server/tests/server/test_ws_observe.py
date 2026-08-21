@@ -209,7 +209,7 @@ def test_tts_enabled_writes_audio_and_url(observe_env, monkeypatch, tmp_path):
 
 def test_server_app_imports_like_production():
     """운영 기동(uvicorn Core.server.app:app, cwd=프로젝트 루트)과 동일한 방식으로 import돼야 한다."""
-    project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
     result = subprocess.run(
         [sys.executable, "-c", "import Core.server.app"],
