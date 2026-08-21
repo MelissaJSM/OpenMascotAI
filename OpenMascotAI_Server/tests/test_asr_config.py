@@ -36,7 +36,7 @@ def test_asr_model_invalid_value_falls_back_to_default(restore_config_after):
 
 
 def test_asr_columns_registered():
-    from Core.sql_settings import SAVE_COLUMNS
+    from Core.db.sql_settings import SAVE_COLUMNS
     for col in ("asr_enabled", "asr_model", "asr_gpu_index", "asr_port"):
         assert col in server_config.DB_TO_APPLY
         assert col in SAVE_COLUMNS

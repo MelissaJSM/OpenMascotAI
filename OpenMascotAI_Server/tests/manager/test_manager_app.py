@@ -18,7 +18,7 @@ import Core.gpu_info as gpu_info
 import Core.server_config as server_config
 from Core.__version__ import __version__
 from Core.manager.app import create_app
-from Core.sql_schema import ensure_schema
+from Core.db.sql_schema import ensure_schema
 
 _MANAGER_LOGGER_NAMES = ("system", "llm")
 
@@ -78,7 +78,7 @@ def make_client(tmp_path, monkeypatch):
         monkeypatch.setattr(f"{mod}.force_free_port", lambda port, retries=2: True)
     monkeypatch.setattr(gpu_info, "get_all_vram_info", lambda: [])
     monkeypatch.setattr(gpu_info, "get_gpu_status", lambda: "")
-    monkeypatch.setattr("Core.sql.DatabaseManager", FakeDB)
+    monkeypatch.setattr("Core.db.sql.DatabaseManager", FakeDB)
     app = create_app(config_path=str(tmp_path / "config.json"),
                      save_dir=str(tmp_path / "Models"),
                      run_startup_checks=False)
@@ -184,7 +184,7 @@ def test_config_put_reports_db_failure(tmp_path, monkeypatch):
         def close(self): pass
 
     with make_client(tmp_path, monkeypatch) as c:
-        monkeypatch.setattr("Core.sql.DatabaseManager", Boom)
+        monkeypatch.setattr("Core.db.sql.DatabaseManager", Boom)
         body = c.put("/api/config", json={"LOCATION": "C:/m"}).json()
         assert body["ok"] is True and body["db_saved"] is False
 
@@ -402,7 +402,7 @@ def test_db_status_endpoint(tmp_path, monkeypatch):
             def connect(self): raise RuntimeError("refused")
             def close(self): pass
 
-        monkeypatch.setattr("Core.sql.DatabaseManager", Boom)
+        monkeypatch.setattr("Core.db.sql.DatabaseManager", Boom)
         body = c.get("/api/db/status").json()
         assert body["ok"] is False and "refused" in body["error"]
 
@@ -503,7 +503,7 @@ def test_db_clear_logs_failure_is_reported(tmp_path, monkeypatch):
         def delete_all_logs(self): raise RuntimeError("locked")
 
     with make_client(tmp_path, monkeypatch) as c:
-        monkeypatch.setattr("Core.sql.DatabaseManager", Boom)
+        monkeypatch.setattr("Core.db.sql.DatabaseManager", Boom)
         r = c.post("/api/db/clear-logs")
         assert r.status_code == 200
         body = r.json()
@@ -1224,7 +1224,7 @@ def test_startup_checks_run_in_background_daemon_thread(tmp_path, monkeypatch):
         monkeypatch.setattr(f"{mod}.force_free_port", lambda port, retries=2: True)
     monkeypatch.setattr(gpu_info, "get_all_vram_info", lambda: [])
     monkeypatch.setattr(gpu_info, "get_gpu_status", lambda: "")
-    monkeypatch.setattr("Core.sql.DatabaseManager", FakeDB)
+    monkeypatch.setattr("Core.db.sql.DatabaseManager", FakeDB)
     app = create_app(config_path=str(tmp_path / "config.json"),
                      save_dir=str(tmp_path / "Models"),
                      run_startup_checks=True)

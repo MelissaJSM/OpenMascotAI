@@ -4,7 +4,7 @@
 # 설정의 단일 출처는 SQLite(serverSettings 테이블, id=1 단일 행)다.
 # import 시 1회 DB에서 로드해 각 클래스(LLM, TTS 등)에 매핑한다.
 #
-# 순환 import 금지: 이 모듈은 Core.sql/Core.sql_schema를 import하지 않는다
+# 순환 import 금지: 이 모듈은 Core.db.sql/Core.sql_schema를 import하지 않는다
 # (그쪽이 이 모듈을 의존한다). DB 읽기는 아래 _load_from_db()의 raw sqlite3.
 # ──────────────────────────────────────────────────────────────────────────────
 import os
@@ -340,7 +340,7 @@ def snapshot() -> dict:
 def _load_from_db():
     """serverSettings(id=1) 행을 읽어 _apply 키 체계의 dict로 만든다.
 
-    DatabaseManager(Core.sql)를 쓰면 sql.py ↔ server_config 순환이 생기므로
+    DatabaseManager(Core.db.sql)를 쓰면 sql.py ↔ server_config 순환이 생기므로
     raw sqlite3로 직접 읽는다. DB 파일/테이블/행 부재·파일 손상 등 어떤 실패도
     예외를 전파하지 않고 None을 돌려준다 → 호출부는 코드 기본값을 유지한다
     (신규 설치 첫 import는 기본값 → DatabaseManager 첫 연결이 스키마를 만든다).

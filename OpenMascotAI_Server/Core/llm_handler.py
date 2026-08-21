@@ -12,7 +12,7 @@ import pytz
 
 from Core.rag_search import preprocess_webrag
 from Core import intent_router
-from Core.sql import DatabaseManager
+from Core.db.sql import DatabaseManager
 from transformers import AutoTokenizer
 import Core.server_config as server_config
 

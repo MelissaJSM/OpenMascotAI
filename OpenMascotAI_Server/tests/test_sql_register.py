@@ -8,7 +8,7 @@
 # ──────────────────────────────────────────────────────────────────────────────
 import sqlite3
 
-from Core.sql_schema import EXPECTED_SCHEMA, ensure_schema
+from Core.db.sql_schema import EXPECTED_SCHEMA, ensure_schema
 
 
 def _cols(conn, table):
@@ -152,6 +152,6 @@ def test_expected_schema_settings_unification_column_defaults():
 
 def test_register_schema_and_insert_default_sql_are_removed():
     """MySQL 전용 경로(원격 접속형 register_schema, 기본값 INSERT 상수)는 삭제됐다."""
-    import Core.sql_schema as sql_schema
+    import Core.db.sql_schema as sql_schema
     assert not hasattr(sql_schema, "register_schema")
     assert not hasattr(sql_schema, "INSERT_DEFAULT_SERVER_SETTINGS_SQL")

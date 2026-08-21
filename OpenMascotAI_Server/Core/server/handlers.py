@@ -22,7 +22,7 @@ from Core.frame_gate import compute_dhash, hamming_distance
 from Core.llm_handler import generate_llm_response, InputTypeValue
 from Core.server.audio_store import TEMP_IMAGE_PATH, store_wav
 from Core.server.connection import client_states
-from Core.sql import DatabaseManager
+from Core.db.sql import DatabaseManager
 from Core.tts_client import text_to_speech
 
 logger = logging.getLogger("server.handlers")

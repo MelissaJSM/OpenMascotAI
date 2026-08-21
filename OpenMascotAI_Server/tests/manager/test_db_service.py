@@ -11,7 +11,7 @@ import pytest
 
 import Core.server_config as server_config
 from Core.manager import db_service
-from Core.sql_schema import ensure_schema
+from Core.db.sql_schema import ensure_schema
 
 
 class FakeDB:
@@ -28,17 +28,17 @@ class FakeDB:
 
 def test_save_command_reports_outcome(monkeypatch):
     db = FakeDB(ok=True)
-    monkeypatch.setattr("Core.sql.DatabaseManager", lambda: db)
+    monkeypatch.setattr("Core.db.sql.DatabaseManager", lambda: db)
     assert db_service.save_command() is True
     assert db.closed is True                      # 연결은 항상 닫는다
 
-    monkeypatch.setattr("Core.sql.DatabaseManager", lambda: FakeDB(ok=False))
+    monkeypatch.setattr("Core.db.sql.DatabaseManager", lambda: FakeDB(ok=False))
     assert db_service.save_command() is False
 
     def boom():
         raise RuntimeError("no db")
 
-    monkeypatch.setattr("Core.sql.DatabaseManager", boom)
+    monkeypatch.setattr("Core.db.sql.DatabaseManager", boom)
     assert db_service.save_command() is False     # 예외도 밖으로 새지 않는다
 
 
@@ -63,7 +63,7 @@ def test_status_wraps_errors(monkeypatch):
         def close(self):
             pass
 
-    monkeypatch.setattr("Core.sql.DatabaseManager", Boom)
+    monkeypatch.setattr("Core.db.sql.DatabaseManager", Boom)
     report = db_service.status()
     assert report["ok"] is False and "refused" in report["error"]
     assert report["path"] == server_config.DB_PATH
@@ -77,7 +77,7 @@ def test_clear_logs_delegates_to_delete_all_logs(monkeypatch):
             FakeClear.called += 1
             return True
 
-    monkeypatch.setattr("Core.sql.DatabaseManager", FakeClear)
+    monkeypatch.setattr("Core.db.sql.DatabaseManager", FakeClear)
     assert db_service.clear_logs() == {"ok": True, "error": None}
     assert FakeClear.called == 1
 
@@ -87,7 +87,7 @@ def test_clear_logs_reports_failure_and_swallows_errors(monkeypatch):
         def delete_all_logs(self):
             return False
 
-    monkeypatch.setattr("Core.sql.DatabaseManager", Refuse)
+    monkeypatch.setattr("Core.db.sql.DatabaseManager", Refuse)
     report = db_service.clear_logs()
     assert report["ok"] is False and report["error"]
 
@@ -95,7 +95,7 @@ def test_clear_logs_reports_failure_and_swallows_errors(monkeypatch):
         def delete_all_logs(self):
             raise RuntimeError("locked")
 
-    monkeypatch.setattr("Core.sql.DatabaseManager", Boom)
+    monkeypatch.setattr("Core.db.sql.DatabaseManager", Boom)
     report = db_service.clear_logs()
     assert report["ok"] is False and "locked" in report["error"]
 
@@ -119,7 +119,7 @@ def data_dir(tmp_path, monkeypatch):
 
 def _seed_current_db(rows):
     """현재 DB_PATH 위치에 실스키마 DB를 만들고 로그 행을 넣는다."""
-    from Core.sql import DatabaseManager
+    from Core.db.sql import DatabaseManager
     for user, assistant in rows:
         assert DatabaseManager().insert_log(user, assistant, "neutral") is not None
 
@@ -240,8 +240,8 @@ def test_import_upgrades_old_schema(data_dir, tmp_path):
 
 def test_import_invalidates_cache(data_dir, tmp_path, monkeypatch):
     """import 후 같은 경로 connect 시 ensure_schema가 다시 돈다 (캐시 무효화)."""
-    import Core.sql as sql_module
-    from Core.sql import DatabaseManager
+    import Core.db.sql as sql_module
+    from Core.db.sql import DatabaseManager
 
     calls = []
     real = sql_module.ensure_schema
@@ -275,7 +275,7 @@ def test_import_rejects_empty_upload(data_dir, tmp_path):
 def test_import_post_replace_failure_reports_ok_with_warning(data_dir, tmp_path, monkeypatch):
     """os.replace 성공 이후의 실패(스키마 보강 등)는 교체가 이미 끝난 상태 —
     ok:true + warning으로 보고하고, 캐시 무효화는 그래도 반드시 수행된다."""
-    import Core.sql as sql_module
+    import Core.db.sql as sql_module
 
     _seed_current_db([("old", "o")])
     upload = _upload_bytes(tmp_path, rows=[("new", "n")])  # 패치 전에 생성
@@ -283,7 +283,7 @@ def test_import_post_replace_failure_reports_ok_with_warning(data_dir, tmp_path,
     def boom(conn):
         raise sqlite3.OperationalError("disk I/O error")
 
-    monkeypatch.setattr("Core.sql_schema.ensure_schema", boom)
+    monkeypatch.setattr("Core.db.sql_schema.ensure_schema", boom)
     result = db_service.import_db(upload)
 
     assert result["ok"] is True and result["error"] is None
@@ -319,7 +319,7 @@ def test_import_aborts_when_pre_restore_backup_fails(data_dir, tmp_path, monkeyp
         def snapshot_to(self, dest):
             return False
 
-    monkeypatch.setattr("Core.sql.DatabaseManager", NoSnapshot)
+    monkeypatch.setattr("Core.db.sql.DatabaseManager", NoSnapshot)
     result = db_service.import_db(upload)
     assert result["ok"] is False and result["error"]
     assert _current_users() == ["old"]
@@ -446,7 +446,7 @@ def test_browse_functions_swallow_errors(monkeypatch):
     def boom():
         raise RuntimeError("no db")
 
-    monkeypatch.setattr("Core.sql.DatabaseManager", boom)
+    monkeypatch.setattr("Core.db.sql.DatabaseManager", boom)
     assert db_service.browse_tables()["ok"] is False
     assert db_service.browse_rows("logs")["ok"] is False
     assert db_service.browse_update("logs", 1, "user", "x")["ok"] is False
@@ -465,7 +465,7 @@ def test_reset_settings_delegates_and_reloads(monkeypatch):
             return True
 
     reloads = []
-    monkeypatch.setattr("Core.sql.DatabaseManager", FakeReset)
+    monkeypatch.setattr("Core.db.sql.DatabaseManager", FakeReset)
     monkeypatch.setattr(server_config, "reload", lambda *a, **kw: reloads.append(1) or True)
     assert db_service.reset_settings() == {"ok": True, "error": None}
     assert FakeReset.called == 1
@@ -481,7 +481,7 @@ def test_reset_settings_failure_skips_reload(monkeypatch):
             return False
 
     reloads = []
-    monkeypatch.setattr("Core.sql.DatabaseManager", Refuse)
+    monkeypatch.setattr("Core.db.sql.DatabaseManager", Refuse)
     monkeypatch.setattr(server_config, "reload", lambda *a, **kw: reloads.append(1))
     report = db_service.reset_settings()
     assert report["ok"] is False and report["error"]

@@ -22,7 +22,7 @@ logger = logging.getLogger("system.manager.db")
 def save_command() -> bool:
     """현 server_config 전역을 serverSettings(id=1)에 upsert — 설정 저장의 단일 경로.
     실패는 예외 대신 False로 알린다 (라우트가 db_saved 응답 키로 프런트에 전달)."""
-    from Core.sql import DatabaseManager
+    from Core.db.sql import DatabaseManager
     try:
         db = DatabaseManager()
         try:
@@ -42,7 +42,7 @@ def status() -> dict:
     """SQL 탭의 DB 상태 — DB 파일 열기(=스키마 자동 보장) 성공 여부 + 경로.
 
     SQLite는 접속 파라미터가 없으므로 인자를 받지 않는다."""
-    from Core.sql import DatabaseManager
+    from Core.db.sql import DatabaseManager
     db = DatabaseManager()
     try:
         ok = db.connect()
@@ -80,7 +80,7 @@ def export_snapshot() -> dict:
     Returns:
         dict: {ok, path(임시 파일 경로), filename(다운로드용 이름), error}
     """
-    from Core.sql import DatabaseManager
+    from Core.db.sql import DatabaseManager
 
     db_path = os.path.abspath(server_config.DB_PATH)
     if not os.path.exists(db_path):
@@ -141,7 +141,7 @@ def _pre_restore_backup(db_path: str, data_dir: str) -> tuple[str | None, str | 
     Returns:
         (error, backup_name): 실패 시 (사유, None), 성공/생략 시 (None, 파일명|None)
     """
-    from Core.sql import DatabaseManager
+    from Core.db.sql import DatabaseManager
 
     if not os.path.exists(db_path):
         return None, None
@@ -183,7 +183,7 @@ def _reensure_schema(db_path: str) -> str | None:
     실패는 경고 문자열로 보고 — 캐시 무효화는 호출부가 보장하므로 다음
     connect()의 ensure_schema가 재시도한다.
     """
-    from Core.sql_schema import ensure_schema
+    from Core.db.sql_schema import ensure_schema
 
     try:
         conn = sqlite3.connect(db_path)
@@ -214,7 +214,7 @@ def import_db(upload_bytes: bytes) -> dict:
     Returns:
         dict: {ok, error, warning, backup(pre-restore 파일명 | None)}
     """
-    from Core.sql import invalidate_schema_cache
+    from Core.db.sql import invalidate_schema_cache
 
     # ── 2단계: 검증 — 매직 헤더 (0바이트 업로드 포함 조기 거부) ──
     if not upload_bytes.startswith(_SQLITE_MAGIC):
@@ -321,7 +321,7 @@ def browse_tables() -> dict:
     Returns:
         dict: {ok, tables:[{name, rows}], error}
     """
-    from Core.sql import DatabaseManager
+    from Core.db.sql import DatabaseManager
     db = None
     try:
         db = DatabaseManager()
@@ -349,7 +349,7 @@ def browse_rows(table: str, limit: int = 50, offset: int = 0) -> dict:
     Returns:
         dict: {ok, columns:[{name, pk}], rows:[[...]], total, error}
     """
-    from Core.sql import DatabaseManager
+    from Core.db.sql import DatabaseManager
     fail = {"ok": False, "columns": [], "rows": [], "total": 0}
     db = None
     try:
@@ -392,7 +392,7 @@ def browse_update(table: str, pk, column: str, value) -> dict:
     Returns:
         dict: {ok, error, hint}
     """
-    from Core.sql import DatabaseManager
+    from Core.db.sql import DatabaseManager
     db = None
     try:
         db = DatabaseManager()
@@ -445,7 +445,7 @@ def browse_delete_row(table: str, pk) -> dict:
     Returns:
         dict: {ok, error}
     """
-    from Core.sql import DatabaseManager
+    from Core.db.sql import DatabaseManager
     try:
         if table in _BROWSE_DELETE_GUIDE:
             return {"ok": False,
@@ -469,7 +469,7 @@ def reset_settings() -> dict:
 
     logs·memoryState는 무손상 (clear_logs의 반대 범위). 실패는 ok=False 리포트로.
     """
-    from Core.sql import DatabaseManager
+    from Core.db.sql import DatabaseManager
     import Core.server_config as server_config
     try:
         ok = DatabaseManager().reset_settings()
@@ -484,7 +484,7 @@ def reset_settings() -> dict:
 def clear_logs() -> dict:
     """대화 로그 전체 삭제 + memoryState 리셋 — delete_all_logs가 한 트랜잭션으로
     처리하고 연결도 스스로 닫는다. 실패는 500이 아니라 ok=False 리포트로."""
-    from Core.sql import DatabaseManager
+    from Core.db.sql import DatabaseManager
     try:
         ok = DatabaseManager().delete_all_logs()
         return {"ok": bool(ok), "error": None if ok else "로그 초기화 실패"}

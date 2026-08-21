@@ -11,7 +11,7 @@ import os
 import sqlite3
 
 import Core.server_config as server_config
-from Core.sql_schema import ensure_schema
+from Core.db.sql_schema import ensure_schema
 
 
 def _seed_db(tmp_path, monkeypatch, **cols) -> str:

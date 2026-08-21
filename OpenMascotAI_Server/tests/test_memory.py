@@ -2,7 +2,7 @@ import pytest
 
 import Core.memory as memory
 import Core.server_config as server_config
-from Core.sql import DatabaseManager
+from Core.db.sql import DatabaseManager
 
 
 class FakeTokenizer:

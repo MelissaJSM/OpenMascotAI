@@ -1,5 +1,5 @@
 # ──────────────────────────────────────────────────────────────────────────────
-# Core/sql.py
+# Core/db/sql.py
 # SQLite 데이터베이스 연결 및 쿼리 실행을 담당하는 모듈입니다.
 # DB 파일 경로는 Core/server_config.py의 DB_PATH 상수 (data/lucia.db).
 #
@@ -15,8 +15,8 @@ import sqlite3
 from datetime import datetime
 
 import Core.server_config as server_config
-from Core.sql_schema import EXPECTED_SCHEMA, ensure_schema
-from Core.sql_settings import SettingsMixin
+from Core.db.sql_schema import EXPECTED_SCHEMA, ensure_schema
+from Core.db.sql_settings import SettingsMixin
 
 # EXPECTED_SCHEMA re-export는 기존 테스트 호환용 — 새 코드는 Core.sql_schema에서 직접 import할 것
 __all__ = ["DatabaseManager", "EXPECTED_SCHEMA", "invalidate_schema_cache"]

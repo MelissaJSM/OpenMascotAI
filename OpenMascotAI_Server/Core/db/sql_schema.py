@@ -1,5 +1,5 @@
 # ──────────────────────────────────────────────────────────────────────────────
-# Core/sql_schema.py
+# Core/db/sql_schema.py
 # 서버가 요구하는 SQLite 테이블/컬럼 명세와 자동 등록(ensure_schema) 로직.
 # DatabaseManager.connect()가 첫 연결 시 자동 호출한다 — 멱등이어야 한다.
 # (MySQL 시절의 'SQL 테이블 등록' 버튼/원격 접속형 register_schema는 소멸)

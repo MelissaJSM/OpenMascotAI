@@ -9,7 +9,7 @@ import sqlite3
 import pytest
 
 import Core.server_config as server_config
-from Core.sql import DatabaseManager
+from Core.db.sql import DatabaseManager
 
 FILTER_COLUMNS = ("filter_use_gpu", "filter_gpu_index")
 REMOVED_FILTER_COLUMNS = (
@@ -60,7 +60,7 @@ def test_connect_enables_wal_mode(db):
 def test_ensure_schema_runs_once_per_db_path(tmp_path, monkeypatch):
     """스키마 보장은 프로세스 수명 동안 DB 경로별 1회만 — 재연결(모든 공개
     메서드가 connect→close 패턴)마다 시드 쓰기 락을 잡지 않는다."""
-    import Core.sql as sql_module
+    import Core.db.sql as sql_module
 
     calls = []
     real = sql_module.ensure_schema
@@ -177,7 +177,7 @@ def test_save_command_columns_match_db_to_apply_keys():
     save_command가 upsert하는 컬럼 집합은 server_config.DB_TO_APPLY 키 집합과
     정확히 일치해야 한다. 컬럼을 새로 추가할 때 한쪽만 고치면 여기서 잡힌다.
     (id는 단일 행 PK라 양쪽 모두에서 제외 — SQL이 상수 1로 직접 넣는다)"""
-    from Core.sql_settings import SAVE_COLUMNS
+    from Core.db.sql_settings import SAVE_COLUMNS
 
     assert "id" not in SAVE_COLUMNS
     assert len(SAVE_COLUMNS) == len(set(SAVE_COLUMNS)), "SAVE_COLUMNS에 중복 컬럼"
@@ -416,7 +416,7 @@ def test_snapshot_to_failure_returns_false(db, tmp_path):
 
 def test_invalidate_schema_cache_forces_reensure(tmp_path, monkeypatch):
     """파일 교체(가져오기) 후 캐시를 비우면 다음 connect가 스키마를 다시 보장한다."""
-    import Core.sql as sql_module
+    import Core.db.sql as sql_module
 
     calls = []
     real = sql_module.ensure_schema
@@ -444,7 +444,7 @@ def test_invalidate_schema_cache_forces_reensure(tmp_path, monkeypatch):
 
 def test_invalidate_schema_cache_none_clears_all(tmp_path, monkeypatch):
     """경로 없이 부르면 전체 캐시가 비워진다."""
-    import Core.sql as sql_module
+    import Core.db.sql as sql_module
 
     calls = []
     real = sql_module.ensure_schema

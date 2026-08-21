@@ -21,7 +21,7 @@ import pytest
 
 import Core.server.handlers as handlers
 import Core.server_config as server_config
-from Core.sql import DatabaseManager
+from Core.db.sql import DatabaseManager
 
 
 class FakeWebSocket:

@@ -26,7 +26,7 @@ from fastapi.middleware.cors import CORSMiddleware
 import Core.server_config as server_config
 from Core.__version__ import __version__
 import Core.asr as asr_core
-from Core.sql import DatabaseManager
+from Core.db.sql import DatabaseManager
 from Core.llm_handler import init_tokenizer, check_llm_backend_status
 from Core.emotion_analyzer import analyze_emotion
 from Core import intent_router

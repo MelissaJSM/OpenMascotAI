@@ -22,7 +22,7 @@ def init_server_settings() -> None:
     DB에서 서버 설정을 로드하여 server_config를 갱신합니다.
     서버 시작 시 호출됩니다.
     """
-    from Core.sql import DatabaseManager  # 지연 임포트 (순환 참조 방지)
+    from Core.db.sql import DatabaseManager  # 지연 임포트 (순환 참조 방지)
     db = DatabaseManager()
     try:
         settings = db.fetch_server_settings()
