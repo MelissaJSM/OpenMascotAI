@@ -91,7 +91,7 @@ def lock_pid(root: str):
 
 class Applier:
     def __init__(self, root: str, stage: str, log, *, run=run_streaming, spawn=spawn_detached,
-                 pid_alive=pid_alive, sleep=time.sleep, exit_timeout: float = 30.0):
+                 pid_alive=pid_alive, sleep=time.sleep, exit_timeout: float = 120.0):
         self.root, self.stage, self.log = root, stage, log
         self._run, self._spawn, self._alive, self._sleep = run, spawn, pid_alive, sleep
         self.exit_timeout = exit_timeout
@@ -116,7 +116,9 @@ class Applier:
             if not os.path.isfile(exe) or not os.path.isdir(os.path.join(self.root, "Core")):
                 self.log("abort: root가 서버 폴더가 아님(openmascotai.py/Core 없음)"); return EXIT_FAILED
             if not self._wait_exit(old_pid):
-                self.log(f"abort: pid {old_pid} 가 {self.exit_timeout}초 안에 종료되지 않음 — 손대지 않음"); return EXIT_FAILED
+                self.log(f"abort: pid {old_pid} 가 {self.exit_timeout}초 안에 종료되지 않음 — 손대지 않음")
+                self.log("관리 패널이 아직 종료되지 않았습니다 — 이 창을 닫고 openmascotai.py를 직접 다시 실행하세요")
+                return EXIT_FAILED
             try:
                 self._apply(new_m, python_exe)
             except Exception as e:

@@ -1332,6 +1332,18 @@ def test_update_apply_restarts_server_when_applier_fails(tmp_path, monkeypatch):
         assert calls == ["stop", "start"] and not c.app.state.shutdown_event.is_set()
 
 
+def test_update_apply_marks_failed_when_stop_raises(tmp_path, monkeypatch):
+    """Supervisor.stop이 예외를 던지면(적용 준비 중 오류) phase가 failed로 남아 재시도가 보인다."""
+    with make_client(tmp_path, monkeypatch) as c:
+        svc = _arm_update(c, monkeypatch, tmp_path)
+        sup = c.app.state.supervisor
+        async def stop(*a, **kw): raise RuntimeError("boom")
+        sup.stop = stop
+        assert c.post("/api/update/apply").status_code == 200
+        assert _pump(c, lambda: svc.snapshot()["phase"] == "failed", tries=200)
+        assert not c.app.state.shutdown_event.is_set()
+
+
 def test_update_apply_job_error_frees_phase(tmp_path, monkeypatch):
     """다운로드 자체가 실패하면 phase가 downloading에 갇히지 않고 재시도가 허용된다."""
     import Core.manager.download_jobs as jobs

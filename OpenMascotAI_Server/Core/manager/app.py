@@ -157,6 +157,7 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
                 return
         except Exception:
             logger.exception("[업데이트] 적용 준비 중 오류")
+            update_service.mark_failed("적용 준비 중 오류")
             return
         shutdown_event.set()
 

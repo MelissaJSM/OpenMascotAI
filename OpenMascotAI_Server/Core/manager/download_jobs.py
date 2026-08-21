@@ -52,6 +52,37 @@ def http_get_stream(url: str):
 
     httpx 응답을 requests 유사 인터페이스(iter_content/raise_for_status)로 감싼다.
     """
+    if url.lower().startswith("file://"):
+        # 개발/E2E 피드(OPENMASCOTAI_UPDATE_FEED=file://…)의 로컬 자산 — httpx는 file 스킴을 지원하지 않는다.
+        import urllib.request
+        resp = urllib.request.urlopen(url)          # 없는 파일이면 URLError → 호출자가 예외로 받는다
+        size = None
+        try:
+            size = int(resp.headers.get("Content-Length") or 0) or None
+        except (TypeError, ValueError):
+            size = None
+        if size is None:
+            from urllib.parse import urlparse
+            size = os.path.getsize(urllib.request.url2pathname(urlparse(url).path))
+
+        class _FileWrap:
+            headers = {"Content-Length": str(size or 0)}
+
+            def raise_for_status(self):
+                pass
+
+            def iter_content(self, chunk_size):
+                while True:
+                    chunk = resp.read(chunk_size)
+                    if not chunk:
+                        return
+                    yield chunk
+
+            def close(self):
+                resp.close()
+
+        return _FileWrap()
+
     client = httpx.Client(timeout=REQUEST_TIMEOUT, follow_redirects=True)
     try:
         resp = client.send(client.build_request("GET", url), stream=True)

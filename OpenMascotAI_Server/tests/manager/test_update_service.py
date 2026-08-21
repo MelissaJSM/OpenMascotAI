@@ -9,6 +9,7 @@ import zipfile
 import pytest
 
 import Core.manager.download_jobs as jobs
+import Core.manager.update.service as service_mod
 from Core.manager.update import feed, manifest as mf
 from Core.manager.update.service import UpdateService, KEY
 
@@ -107,6 +108,19 @@ def test_apply_fails_on_manifest_mismatch(tmp_path, monkeypatch):
     assert not staged.is_set() and svc.snapshot()["phase"] == "failed"
 
 
+def test_apply_fails_when_manifest_version_differs_from_release_tag(tmp_path, monkeypatch):
+    """스테이지 매니페스트의 version과 릴리스 태그가 다르면(자산 취합 실수 등) 적용을 막는다."""
+    svc, bus, dl, staged = _service(tmp_path, monkeypatch)
+    data = _zip_of_stage({"openmascotai.py": "new"}, version="9.9.9")
+    monkeypatch.setattr(feed, "fetch_latest", lambda url, timeout=5.0: feed.ReleaseInfo("v1.2.6", "https://e/s.zip", "s.zip", len(data), ""))
+    monkeypatch.setattr(jobs, "http_get_stream", lambda url: _Resp(data))
+    assert svc.start_apply()[0]
+    dl.jobs[KEY].run()
+    st = svc.snapshot()
+    assert not staged.is_set() and st["phase"] == "failed"
+    assert "버전" in (st["error"] or "")
+
+
 def test_start_apply_refuses_while_busy_or_not_newer(tmp_path, monkeypatch):
     svc, bus, dl, _ = _service(tmp_path, monkeypatch, current="1.2.6")
     monkeypatch.setattr(feed, "fetch_latest", lambda url, timeout=5.0: feed.ReleaseInfo("v1.2.6", "https://e/s.zip", "s.zip", 1, ""))
@@ -137,8 +151,8 @@ def test_cleanup_and_apply_respect_live_applier_lock(tmp_path, monkeypatch):
     ok, reason = svc.start_apply()
     assert not ok and "적용기" in reason
     # pid가 죽었으면(또는 파일 손상) 잔재로 취급해 기존대로 지운다
-    from Core.manager.update import applier
-    monkeypatch.setattr(applier, "pid_alive", lambda pid: False)
+    # service.py가 applier.pid_alive를 직접 import해 쓰므로(재사용) service_mod 쪽을 패치한다.
+    monkeypatch.setattr(service_mod, "pid_alive", lambda pid: False)
     svc.cleanup_leftovers()
     assert not os.path.isdir(upd)
     os.makedirs(upd)

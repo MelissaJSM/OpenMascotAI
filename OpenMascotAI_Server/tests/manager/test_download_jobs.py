@@ -625,3 +625,27 @@ def test_archive_job_installed_extract_dir_skips_network(tmp_path, monkeypatch):
                url="http://x/GptSoVits.zip", already_installed=lambda: True).run()
 
     assert "이미 설치됨" in bus.events[-1][1]["status_text"]
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# http_get_stream — file:// 지원 (개발/E2E 피드: OPENMASCOTAI_UPDATE_FEED=file://…)
+# ──────────────────────────────────────────────────────────────────────────────
+def test_http_get_stream_file_uri_reads_local_file(tmp_path):
+    payload = b"0123456789abcdef"  # 16바이트
+    p = tmp_path / "asset.bin"
+    p.write_bytes(payload)
+
+    resp = dl.http_get_stream(p.as_uri())
+    try:
+        resp.raise_for_status()  # no-op, 예외 없어야 함
+        assert resp.headers["Content-Length"] == str(len(payload))
+        chunks = b"".join(resp.iter_content(4))
+        assert chunks == payload
+    finally:
+        resp.close()
+
+
+def test_http_get_stream_file_uri_missing_file_raises(tmp_path):
+    missing = tmp_path / "nope.bin"
+    with pytest.raises(Exception):
+        dl.http_get_stream(missing.as_uri())

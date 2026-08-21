@@ -52,9 +52,11 @@ def main(argv=None) -> int:
             pass
         code = 1
 
-    if code != 0 and sys.stdout.isatty():
-        print("…5초 뒤 닫힙니다", flush=True)
-        time.sleep(5)
+    if code != 0:
+        print("관리 패널이 아직 종료되지 않았습니다 — 이 창을 닫고 openmascotai.py를 직접 다시 실행하세요", flush=True)
+        if sys.stdout and sys.stdout.isatty():
+            print("…5초 뒤 닫힙니다", flush=True)
+            time.sleep(5)
     return code
 
 

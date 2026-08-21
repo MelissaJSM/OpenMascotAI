@@ -21,11 +21,12 @@ import zipfile
 
 from Core.manager.download_jobs import ArchiveJob
 from Core.manager.update import applier, feed, manifest as mf
+from Core.manager.update.applier import LOCK_NAME, lock_pid, pid_alive
 from Core.manager.update.semver import SemVer
 
 logger = logging.getLogger("system.manager.update")
 KEY = "ServerUpdate"
-UPDATE_DIR, STAGE_DIR, APPLY_LOG, LAST_LOG, LOCK_NAME = "_update", "stage", "apply.log", "update-last.log", "apply.lock"
+UPDATE_DIR, STAGE_DIR, APPLY_LOG, LAST_LOG = "_update", "stage", "apply.log", "update-last.log"
 
 
 class UpdateService:
@@ -52,13 +53,11 @@ class UpdateService:
     def applier_running(self) -> bool:
         """_update/apply.lock의 pid가 살아 있으면 True — 적용기가 root를 만지는 중이다.
         파일이 없거나 손상됐거나 pid가 죽었으면 False(잔재로 취급)."""
-        try:
-            with open(os.path.join(self.update_dir, LOCK_NAME), encoding="utf-8") as f:
-                pid = int((f.read().split() or ["0"])[0])
-        except (OSError, ValueError):
+        pid = lock_pid(self.root)
+        if pid is None:
             return False
         try:
-            return applier.pid_alive(pid)
+            return pid_alive(pid)
         except Exception:
             return False
 
@@ -138,6 +137,9 @@ class UpdateService:
             m = mf.load(os.path.join(self.stage_dir, mf.MANIFEST_NAME))
             if not m:
                 raise RuntimeError("release-manifest.json 없음")
+            m_ver, tag_ver = SemVer.parse(m.get("version")), SemVer.parse(info.tag if info else None)
+            if m_ver and tag_ver and m_ver != tag_ver:
+                raise RuntimeError(f"매니페스트 버전({m.get('version')})이 릴리스 태그({info.tag})와 다릅니다")
             errs = mf.verify_stage(self.stage_dir, m)
             if errs:
                 raise RuntimeError("매니페스트 검증 실패: " + "; ".join(errs[:3]))
@@ -168,12 +170,14 @@ class UpdateService:
         script = os.path.join(self.stage_dir, "scripts", "apply_update.py")
         cmd = [py, script, "--root", self.root, "--stage", self.stage_dir, "--pid", str(os.getpid()), "--python", py]
         try:
+            # cwd=root — stage 안을 cwd로 잡으면 새 관리 패널이 재기동 뒤 _update를 정리(rmtree)할 때
+            # 적용기 프로세스의 cwd가 그 안에 있어 삭제가 실패한다(Windows는 열린 cwd를 못 지운다).
             if os.name == "nt":
-                subprocess.Popen(cmd, cwd=self.stage_dir, close_fds=True,
+                subprocess.Popen(cmd, cwd=self.root, close_fds=True,
                                  creationflags=subprocess.CREATE_NEW_CONSOLE | subprocess.CREATE_NEW_PROCESS_GROUP)
             else:
                 out = open(os.path.join(self.update_dir, "applier-console.log"), "ab")
-                subprocess.Popen(cmd, cwd=self.stage_dir, close_fds=True, start_new_session=True,
+                subprocess.Popen(cmd, cwd=self.root, close_fds=True, start_new_session=True,
                                  stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
             self._set(phase="applying")
             logger.warning("[업데이트] 적용기를 띄웠습니다 — 관리 패널을 종료하고 새 버전으로 다시 시작합니다. "
@@ -195,8 +199,9 @@ class UpdateService:
             log = os.path.join(self.update_dir, APPLY_LOG)
             if os.path.isfile(log):
                 shutil.copyfile(log, os.path.join(self.root, LAST_LOG))
-            shutil.rmtree(self.update_dir)
+            # rmtree 전에 갱신 — 실패해도(다음 부팅 재시도) 이번에 옮긴 로그 요약은 이미 반영된 채로 남는다.
             self.status["last_result"] = self._last_summary()
+            shutil.rmtree(self.update_dir)
         except Exception as e:
             logger.info(f"[업데이트] 잔재 정리 보류(다음 부팅에 재시도): {e}")
 

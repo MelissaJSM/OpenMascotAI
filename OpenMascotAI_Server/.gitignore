@@ -25,3 +25,9 @@ __pycache__/
 /data/
 # MySQL 시절 백업 덤프 (대화 로그 포함 — 이관 후 참고용 로컬 파일, 커밋 금지)
 mysqldata.sql
+
+# 서버 자체 업데이트 작업 폴더·결과 (Core/manager/update)
+/_update/
+/update-last.log
+/release-manifest.json
+*.updtmp
