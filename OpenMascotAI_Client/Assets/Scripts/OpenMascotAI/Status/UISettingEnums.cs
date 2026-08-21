@@ -148,11 +148,12 @@ namespace OpenMascotAI.Status
             
             [Tooltip("MySQL 상태 표시")]
             MySqlStatusText = 7,
-            [Tooltip("마우스 좌표 표시")]
+            // 8~10번은 구 DebugCanvas 텍스트 자리 — 디버그 탭으로 대체되어 결번(texts[8..10]은 null).
+            [Tooltip("(결번) 구 디버그 캔버스 마우스 좌표")]
             MouseCoordText = 8,
-            [Tooltip("히트 테스트 결과 표시")]
+            [Tooltip("(결번) 구 디버그 캔버스 히트 결과")]
             HitText = 9,
-            [Tooltip("디버그 로그 표시")]
+            [Tooltip("(결번) 구 디버그 캔버스 상태 텍스트")]
             DebugText = 10,
             [Tooltip("Live2D 크기 값 표시")]
             L2dSizeText = 11,
@@ -191,7 +192,8 @@ namespace OpenMascotAI.Status
         {
             [Tooltip("키보드 입력 활성화")]
             IsKeyboard = 0,
-            [Tooltip("디버그 모드 활성화")]
+            // 1번은 구 디버그 모드 토글 자리 — 디버그 탭으로 대체되어 결번(씬 행은 DebugTabBaker가 제거, toggles[1]은 null).
+            [Tooltip("(결번) 구 디버그 모드 토글")]
             IsDebug = 1,
             
             // 그래픽 옵션
@@ -296,6 +298,8 @@ namespace OpenMascotAI.Status
             Reset = 9,
             [Tooltip("업데이트 탭 — 현재/최신 버전, 시작 시 확인 토글, 지금 업데이트")]
             Update = 10,
+            [Tooltip("디버그 탭 — 성능/캐릭터/윈도우·입력/로그 뷰어 (구 디버그 모드·Reporter 대체)")]
+            Debug = 11,
         }
 
         #endregion
