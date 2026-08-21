@@ -6,7 +6,7 @@
 # (설정 조회 fetch는 설정 단일화(2026-08-07 S3)로 소멸 — 조회는 server_config
 #  전역(GET /api/config) 하나다.)
 # 전부 워커 스레드(asyncio.to_thread)에서 불린다.
-# app.py의 라우트는 이 함수들을 배선만 한다 (create_app 클로저를 얇게 유지).
+# 라우트(Core/manager/routes/db.py·config.py)는 이 함수들을 배선만 한다.
 # DatabaseManager는 함수 안에서 임포트한다 — DB 없는 환경에서도 앱이 뜨게.
 # ──────────────────────────────────────────────────────────────────────────────
 import logging

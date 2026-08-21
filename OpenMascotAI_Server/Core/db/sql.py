@@ -40,7 +40,7 @@ def invalidate_schema_cache(db_path: str | None = None):
     """스키마 보장 캐시를 무효화한다 — 다음 connect()가 ensure_schema를 다시 돈다.
 
     DB 파일이 통째로 교체되면(가져오기/복원) 캐시가 남아 스키마 보장을
-    건너뛰므로, 교체 직후 이 함수를 호출해야 한다 (db_service.import_db가 호출).
+    건너뛰므로, 교체 직후 이 함수를 호출해야 한다 (Core/manager/db_backup.py의 import_db가 호출).
 
     Args:
         db_path: 무효화할 DB 경로 (abspath로 정규화해 제거). None이면 전체 clear.
