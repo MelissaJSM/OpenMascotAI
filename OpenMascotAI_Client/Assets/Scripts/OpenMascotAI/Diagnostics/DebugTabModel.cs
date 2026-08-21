@@ -11,6 +11,7 @@ namespace OpenMascotAI.Diagnostics
         public const string Dash = "—";
         public const int MaxLines = 200;       // 탭 본문에 그리는 최신 줄 수
         public const int MaxLineChars = 300;   // 한 줄 최대 글자 수(TMP 정점 한계 방어)
+        public const int MaxTotalChars = 14000;   // TMP 메시 한계(≈16k 글자) 방어 — 이 예산을 넘기면 더 오래된 줄부터 버린다
         public const string EmptyText = "(로그 없음)";
         // 레벨 색(UiTheme: TextSecondary / TextPrimary / 경고 호박색 / Danger)
         public const string VerboseHex = "8B90A8", LogHex = "E8EAF2", WarningHex = "FFC857", ErrorHex = "FF5F57";
@@ -57,11 +58,25 @@ namespace OpenMascotAI.Diagnostics
             return e.Time.ToString("HH:mm:ss.fff", Inv) + " [" + LevelTag(e.Level) + "] " + msg;
         }
 
-        /// <summary>탭 본문용 TMP 리치 텍스트 — 최신 MaxLines줄만, 줄마다 레벨 색. 비어 있으면 EmptyText.</summary>
+        /// <summary>
+        /// 탭 본문용 TMP 리치 텍스트 — 최신 MaxLines줄까지, 그리고 누적 글자 수가 MaxTotalChars를 넘지 않도록
+        /// 더 오래된 줄부터 버린다(최신 줄은 그 한 줄만으로 예산을 넘겨도 항상 포함). 줄마다 레벨 색. 비어 있으면 EmptyText.
+        /// 대상 TMP는 richText=true, parseCtrlCharacters=false 여야 한다(백슬래시 시퀀스가 제어문자로 바뀌는 것을 막는다).
+        /// </summary>
         public static string RenderRichText(IReadOnlyList<DebugLogEntry> entries)
         {
             if (entries == null || entries.Count == 0) return EmptyText;
-            int start = Math.Max(0, entries.Count - MaxLines);
+            int lower = Math.Max(0, entries.Count - MaxLines);
+            int last = entries.Count - 1;
+            int start = last;
+            int total = 0;
+            for (int i = last; i >= lower; i--)
+            {
+                int len = FormatLine(entries[i]).Length;
+                if (i != last && total + len > MaxTotalChars) break;
+                total += len;
+                start = i;
+            }
             var sb = new StringBuilder();
             for (int i = start; i < entries.Count; i++)
             {

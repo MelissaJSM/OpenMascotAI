@@ -76,6 +76,33 @@ namespace OpenMascotAI.Diagnostics.Tests
             Assert.IsFalse(s.Contains("<b>"));
             Assert.IsTrue(s.Contains("b>x"));
         }
+        [Test] public void RenderRichText_ExactlyMaxLines_NoTrimming()
+        {
+            var list = new List<DebugLogEntry>();
+            for (int i = 0; i < DebugTabModel.MaxLines; i++) list.Add(new DebugLogEntry(T0, DebugLogLevel.Log, "m" + i));
+            var s = DebugTabModel.RenderRichText(list);
+            Assert.IsTrue(s.Contains("] m0<"));
+            Assert.AreEqual(DebugTabModel.MaxLines, s.Split('\n').Length - 1);
+        }
+        [Test] public void RenderRichText_TotalCharBudget_DropsOldestLines()
+        {
+            // 한 줄 ≈ 17(접두) + 300 = 317자 → 14000/317 ≈ 44줄만 남아야 한다
+            var list = new List<DebugLogEntry>();
+            for (int i = 0; i < 100; i++) list.Add(new DebugLogEntry(T0, DebugLogLevel.Log, i.ToString("000") + new string('x', 297)));
+            var s = DebugTabModel.RenderRichText(list);
+            int lines = s.Split('\n').Length - 1;
+            Assert.Less(lines, 100);
+            Assert.IsTrue(s.Contains("] 099x"));                     // 최신은 항상 포함
+            Assert.IsFalse(s.Contains("] 000x"));                    // 가장 오래된 줄은 탈락
+            Assert.LessOrEqual(lines * 317, DebugTabModel.MaxTotalChars);
+            Assert.Greater((lines + 1) * 317, DebugTabModel.MaxTotalChars);   // 예산에 딱 맞게 채운다
+        }
+        [Test] public void RenderRichText_NullList_Placeholder() => Assert.AreEqual(DebugTabModel.EmptyText, DebugTabModel.RenderRichText(null));
+        [Test] public void RenderRichText_EscapeInsertsZeroWidthSpace()
+        {
+            var s = DebugTabModel.RenderRichText(new List<DebugLogEntry> { new DebugLogEntry(T0, DebugLogLevel.Log, "<b>x</b>") });
+            Assert.IsTrue(s.Contains("<​b>x<​/b>"));
+        }
         [Test] public void RenderPlainText_AllLines_NoTags()
         {
             var list = new List<DebugLogEntry>();
