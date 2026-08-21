@@ -127,7 +127,7 @@ namespace OpenMascotAI.EditorTools
             rt.anchoredPosition = new Vector2(-16f, 0f); rt.sizeDelta = new Vector2(340f, 34f);
             var tmp = go.AddComponent<TextMeshProUGUI>();
             tmp.font = labelTmp.font; tmp.fontSize = 22f; tmp.color = UiTheme.TextPrimary; tmp.text = initial;
-            tmp.alignment = TextAlignmentOptions.MidlineRight; tmp.textWrappingMode = TextWrappingModes.NoWrap; tmp.raycastTarget = false;
+            tmp.alignment = TextAlignmentOptions.MidlineRight; tmp.textWrappingMode = TextWrappingModes.NoWrap; tmp.overflowMode = TextOverflowModes.Ellipsis; tmp.raycastTarget = false;
         }
 
         /// <summary>행의 버튼 이름·문구·색·활성 상태 변경.</summary>
@@ -151,6 +151,12 @@ namespace OpenMascotAI.EditorTools
             var rt = (RectTransform)go.transform;
             rt.sizeDelta = new Vector2(rt.sizeDelta.x, 50f);
             SetText(rt.Find("Text (TMP)"), label);
+            // 원본(IsCaptureVisible) 라벨은 30pt·폭 290 — "시작할 때 업데이트 확인"은 두 줄로 접혀 50px 행을 넘친다(리뷰). 같은 카드의 24pt 행과 맞춘다.
+            var labelTmp = rt.Find("Text (TMP)").GetComponent<TMP_Text>();
+            labelTmp.fontSize = 24f;
+            labelTmp.textWrappingMode = TextWrappingModes.NoWrap;
+            labelTmp.overflowMode = TextOverflowModes.Ellipsis;
+            ((RectTransform)labelTmp.transform).sizeDelta = new Vector2(540f, 34f);   // 스위치(우측 -16, 폭 56)와 겹치지 않는 범위
             ClearPersistentCallsInTree(rt);
             return rt;
         }
@@ -244,6 +250,15 @@ namespace OpenMascotAI.EditorTools
             Must(ListSize(pm, "tabs") == TabIndex + 1, "PanelManager.tabs 길이 != 11");
             Must(ListSize(sc, "tabButtons") == TabIndex + 1, "SettingController.tabButtons 길이 != 11");
             Must(ListSize(tm, "toggles") == ToggleIndex + 1, "ToggleManager.toggles 길이 != 14");
+            foreach (var t in page.GetComponentsInChildren<Toggle>(true))
+                Must(new SerializedObject(t).FindProperty("onValueChanged.m_PersistentCalls.m_Calls").arraySize == 0, "영속 onValueChanged 잔존: " + t.name);
+            Must(new SerializedObject(pm).FindProperty("tabs").GetArrayElementAtIndex(TabIndex).objectReferenceValue == page, "PanelManager.tabs[10]이 새 페이지가 아님");
+            Must(new SerializedObject(tm).FindProperty("toggles").GetArrayElementAtIndex(ToggleIndex).objectReferenceValue == toggleRow.GetComponent<Toggle>(), "ToggleManager.toggles[13]이 새 토글이 아님");
+            var resetCard = contentArea.Find("Reset/Viewport/Content/Card");
+            Must(resetCard != null && resetCard.Find("ResetRow") != null, "원본 Reset 페이지가 훼손됨(ResetRow 없음)");
+            Must(nav.transform.Find("Label").GetComponent<TMP_Text>().text == "업데이트", "Nav 라벨 텍스트");
+            var toggleLabel = toggleRow.Find("Text (TMP)").GetComponent<TMP_Text>();
+            Must(Mathf.Approximately(toggleLabel.fontSize, 24f) && toggleLabel.textWrappingMode == TextWrappingModes.NoWrap, "토글 라벨 24pt/NoWrap");
         }
     }
 }

@@ -31,9 +31,17 @@ namespace OpenMascotAI.GUI.SettingsUi
 
             _current.text = UpdateFlowModel.Display(Application.version);
             _latest.text = UpdateTabModel.IdleText;
-            _updateNow.interactable = false;
+            SetUpdateNowEnabled(false);
             _check.onClick.AddListener(OnCheck);
             _updateNow.onClick.AddListener(OnUpdateNow);
+        }
+
+        /// <summary>버튼 interactable과 라벨 색을 함께 맞춘다 — 비활성 상태에서도 Accent로 남아 활성처럼 보이던 문제(리뷰).</summary>
+        void SetUpdateNowEnabled(bool on)
+        {
+            _updateNow.interactable = on;
+            var label = _updateNow.GetComponentInChildren<TMP_Text>(true);
+            if (label != null) label.color = on ? OpenMascotAI.Layout.UiTheme.Accent : OpenMascotAI.Layout.UiTheme.TextSecondary;
         }
 
         void OnCheck()
@@ -46,7 +54,7 @@ namespace OpenMascotAI.GUI.SettingsUi
         {
             _check.interactable = false;
             _latest.text = UpdateTabModel.CheckingText;
-            _updateNow.interactable = false;
+            SetUpdateNowEnabled(false);
             var u = S.Current.update;
             bool overrideActive = !string.IsNullOrWhiteSpace(u.feedUrlOverride);
             ReleaseInfo info = null; string err = null;
@@ -54,7 +62,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             _info = info;
             var view = UpdateTabModel.Evaluate(Application.version, info?.Tag, err);
             _latest.text = view.LatestText;
-            _updateNow.interactable = view.CanUpdate;
+            SetUpdateNowEnabled(view.CanUpdate);
             _check.interactable = true;
             _fetch = null;
         }
