@@ -2,7 +2,7 @@
 # Core/db/sql_settings.py
 # DatabaseManager의 memory_summary_enable 조회·전체 설정 저장(save_command) 부분 (SettingsMixin).
 #
-# 주의: 이 믹스인은 Core/sql.py의 DatabaseManager에 믹스인되어 사용된다.
+# 주의: 이 믹스인은 Core/db/sql.py의 DatabaseManager에 믹스인되어 사용된다.
 # self.connection · self._cursor() · self.close()를 전제로 하며 단독 사용 불가.
 # ──────────────────────────────────────────────────────────────────────────────
 import json

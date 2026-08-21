@@ -4,7 +4,7 @@
 # 설정의 단일 출처는 SQLite(serverSettings 테이블, id=1 단일 행)다.
 # import 시 1회 DB에서 로드해 각 클래스(LLM, TTS 등)에 매핑한다.
 #
-# 순환 import 금지: 이 모듈은 Core.db.sql/Core.sql_schema를 import하지 않는다
+# 순환 import 금지: 이 모듈은 Core.db.sql/Core.db.sql_schema를 import하지 않는다
 # (그쪽이 이 모듈을 의존한다). DB 읽기는 아래 _load_from_db()의 raw sqlite3.
 # ──────────────────────────────────────────────────────────────────────────────
 import os

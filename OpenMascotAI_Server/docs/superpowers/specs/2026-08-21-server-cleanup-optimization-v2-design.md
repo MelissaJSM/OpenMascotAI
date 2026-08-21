@@ -36,7 +36,7 @@ Core/
   hardware/  gpu_info.py · vram_usage.py
   runtime/   server_config.py · process_utils.py · runtime_control.py
              essential_check.py · failure_diagnosis.py
-  server/    (유지) + frame_gate.py  ← Core/server/frame_gate.py (서버 전용)
+  server/    (유지) + frame_gate.py  ← Core/frame_gate.py (서버 전용)
   manager/   (유지)
   LlamaCpp/  (유지)
 ```

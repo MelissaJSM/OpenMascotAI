@@ -1,14 +1,14 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/db/sql.py
 # SQLite 데이터베이스 연결 및 쿼리 실행을 담당하는 모듈입니다.
-# DB 파일 경로는 Core/server_config.py의 DB_PATH 상수 (data/lucia.db).
+# DB 파일 경로는 Core/runtime/server_config.py의 DB_PATH 상수 (data/lucia.db).
 #
 # - 연결 시 스키마 자동 보장(ensure_schema — 멱등) + WAL 모드 설정.
 #   관리 서버(설정 조회)와 메인 서버(로그·메모리)가 별도 프로세스로 동시
 #   접근하므로 WAL + busy_timeout이 필수다.
 # - 타임스탬프는 DB 기본값(UTC)에 의존하지 않고 파이썬 로컬 시간 문자열로
 #   명시 기록한다 (기존 MySQL 데이터와 같은 의미론).
-# - 설정 조회/저장 메서드는 Core/sql_settings.py의 SettingsMixin에 있다.
+# - 설정 조회/저장 메서드는 Core/db/sql_settings.py의 SettingsMixin에 있다.
 # ──────────────────────────────────────────────────────────────────────────────
 import os
 import sqlite3
@@ -18,7 +18,7 @@ import Core.runtime.server_config as server_config
 from Core.db.sql_schema import EXPECTED_SCHEMA, ensure_schema
 from Core.db.sql_settings import SettingsMixin
 
-# EXPECTED_SCHEMA re-export는 기존 테스트 호환용 — 새 코드는 Core.sql_schema에서 직접 import할 것
+# EXPECTED_SCHEMA re-export는 기존 테스트 호환용 — 새 코드는 Core.db.sql_schema에서 직접 import할 것
 __all__ = ["DatabaseManager", "EXPECTED_SCHEMA", "invalidate_schema_cache"]
 
 
