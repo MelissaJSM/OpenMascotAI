@@ -83,7 +83,7 @@ export function init(state) {
           ${radioHtml("llm-mtp", "예", "yes", false)}
           ${radioHtml("llm-mtp", "아니오", "no", true)}
         </fieldset>
-        <fieldset title="요청당 고정 지연 약 -0.6s, 콜드 프롬프트 처리 약 35% 단축. 단 VRAM을 컨텍스트 크기에 비례해 크게 더 씁니다(14k 컨텍스트 기준 약 +7.6GB). 기본 꺼짐.">
+        <fieldset title="요청당 프리필 고정비 약 -0.8s(1.3s→0.5s), RAG↔일반 턴 전환 시 SWA 되감기 재계산(실측 7.5s) 제거. 단 VRAM을 컨텍스트에 비례해 크게 더 씁니다 — 실측 20480 ctx(-c=2×CONTEXT) +11.1GB. VRAM이 포화되면 생성 속도가 1/4로 떨어져 순손해이므로 여유가 충분할 때만 켜세요. 기본 꺼짐.">
           <legend>SWA 전체 캐시 (--swa-full)</legend>
           ${radioHtml("llm-swa", "예", "yes", false)}
           ${radioHtml("llm-swa", "아니오", "no", true)}

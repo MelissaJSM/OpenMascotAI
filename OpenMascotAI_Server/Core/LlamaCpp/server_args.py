@@ -57,8 +57,8 @@ def build_server_args(
     --spec-draft-model은 일반 단일 인자라 --lora-scaled의 콜론 결합 문제가 없다.
     mtp_enabled=False면 mtp_path가 있어도 무시한다.
 
-    swa_full=True면 --swa-full(SWA 레이어 KV 전체 보존) — 요청당 고정비 -0.6s·콜드 pp -35%,
-    VRAM은 컨텍스트에 비례해 크게 증가(실측 14k ctx +7.6GB). 기본 False.
+    swa_full=True면 --swa-full(SWA 레이어 KV 전체 보존) — 요청당 프리필 고정비 -0.8s·SWA 되감기 재계산 제거,
+    VRAM은 컨텍스트에 비례해 크게 증가(실측 20480 ctx +11.1GB; 포화되면 생성 속도 1/4로 붕괴). 기본 False.
 
     -np/--no-kv-unified는 항상 명시한다 — 요청별 id_slot 고정(Core/ai/llm_handler) 계약.
     n_ctx는 호출자가 llm_total_context(CONTEXT)로 슬롯 수만큼 곱해 넘긴다.

@@ -1339,3 +1339,12 @@ init HTML의 `MTP 사용` fieldset 다음에:
 - 스펙 대비: Phase 1-A(Task 1~3), 1-B(4~11), 1-C(12~17 — `ttsfilter` 분할은 tts/filter 대신 aux_gpu/ref_audio로 조정, 이유 Task 17 서두), 스모크(18), Phase 2 5-1(19·20)·5-2(21)·5-3(22), 실측·메모리(23). 누락 없음.
 - 테스트 수 추적: 960 → 947(Task 1) → 945(Task 2) → Phase 1 고정 → 949(19) → 952(20) → 955(21) → 961(22).
 - 이름 일관성: `ManagerContext.fire/gpu_payload`, `routes.ALL_BUILDERS`, `handlers.{observe,notification,chat,logs,common}`, `record_log/cleanup_temp_images`, `llm_prompts._build_*`, `download_http.close_quietly`, `RAG_MIN_CONFIDENCE`, `DDGS_TIMEOUT_SEC/RAG_SEARCH_TIMEOUT_SEC/RAG_MAX_CONTEXT_CHARS`, `build_warmup_payload/warmup_llm`, `LLM.SWA_FULL`/`llm_swa_full`/`swa_full` — 태스크 간 동일.
+
+---
+
+## 실행 결과 메모 (2026-08-21, 서브에이전트 주도 실행 — 체크박스 대신 여기 기록)
+
+전 태스크 완료, 최종 966 passed. 태스크별 커밋: T0 4fd044e · T1 3527b82/a2f9331 · T2 4f345ec/d595957 · T3 97254c4 · T5~9 fcc5f25/9fa1cde/4b8a882/770c148/854b6b5/f6e2369 · T10 d371aae · T11 8869d06 · T12 fb016eb/e632101 · T13 54f4ed2/2bb8e14/049906f · T14 786cebe/f749f2b · T15 ca2b264 · T16 6c16db7/dd7bdf5 · T17 7ba09a1/ceea764 · T18 (커밋 없음, PASS) · T19 7b21ddb/0661134 · T20 8fbc53c/46cb11f · T21 8211594/afe3366 · T22 6e1c3ed/bab2ee1 · T23 (이 커밋).
+
+플랜 드리프트: T4 이동 스크립트의 ``가 한글 앞에서 경계가 아니라 주석 11+6곳을 손수 정정(T5~9/f6e2369) · T10 매핑 그대로 · T13 `REQUEST_TIMEOUT`은 download_jobs에 재바인딩하지 않고 테스트가 `download_http`를 직접 패치 · T14 `_SQLITE_MAGIC` 동반 이동, `db_service.os` 패치→`db_backup.os` · T17 util.js 추가 + JS 상대 import 해석 가드 테스트(ceea764) · T18 overall 준비 판정은 `running(process)`/`status.running` · T19 0.83→0.78(경계 정탐 실측) + env 방어 · T20 `DDGS(timeout=5)`는 라이브러리 기본값과 같음(명시·테스트 고정), `NO_RESULT_TEXT` 가드 버그 수정 · T21 `_jpeg_image_part` 헬퍼 통합·소요시간 로그 · T22 라디오 UI, 툴팁을 실측(+11.1GB, 포화 시 생성 붕괴)으로 정정.
+
