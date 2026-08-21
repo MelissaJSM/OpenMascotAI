@@ -29,13 +29,13 @@ def test_route_noise_guard_returns_chat_without_model_call():
 
 def test_route_returns_top1_label():
     router = _bare_router([
-        {"label": "news", "score": 0.83},
+        {"label": "news", "score": 0.95},
         {"label": "chat", "score": 0.17},
     ])
     result = router.route("오늘 무슨 사건 터졌어?")
     assert result["label"] == "news"
     assert result["rule"] == "model"
-    assert result["confidence"] == 0.83
+    assert result["confidence"] == 0.95
 
 
 def test_classify_falls_back_to_chat_when_router_unavailable(monkeypatch, tmp_path):
@@ -146,6 +146,18 @@ def test_min_confidence_env_override(monkeypatch):
     mod = importlib.reload(intent_router)
     try:
         assert mod.RAG_MIN_CONFIDENCE == 0.66
+    finally:
+        monkeypatch.delenv("RAG_MIN_CONFIDENCE")
+        importlib.reload(intent_router)
+
+
+def test_min_confidence_env_invalid_falls_back_and_clamps(monkeypatch):
+    import importlib
+    monkeypatch.setenv("RAG_MIN_CONFIDENCE", "abc")
+    try:
+        assert importlib.reload(intent_router).RAG_MIN_CONFIDENCE == intent_router._DEFAULT_MIN_CONFIDENCE
+        monkeypatch.setenv("RAG_MIN_CONFIDENCE", "1.7")
+        assert importlib.reload(intent_router).RAG_MIN_CONFIDENCE == 1.0
     finally:
         monkeypatch.delenv("RAG_MIN_CONFIDENCE")
         importlib.reload(intent_router)

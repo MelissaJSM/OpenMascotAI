@@ -25,9 +25,26 @@ _CORE = re.compile(r"[가-힣a-zA-Z0-9]")
 # 검색 라벨 채택 최소 신뢰도 — 미만이면 chat으로 폴백한다(검색 생략).
 # 실측(2026-08-21): "서버 테스트"→images 0.68, "사람 중."→books 0.50 같은 오탐이 DDGS 2s +
 # 프롬프트 +1.7k 토큰(pp +3.9s)을 유발했다. 값은 Lib/Search 모델로 샘플 20문장을 돌려 정했다
-# (플랜 Task 19: 오탐 최고 0.6781 / 정탐 최저 0.9814 → 중간값 0.83). 환경변수
-# RAG_MIN_CONFIDENCE로 덮어쓸 수 있다 (UI 미노출).
-RAG_MIN_CONFIDENCE = float(os.environ.get("RAG_MIN_CONFIDENCE", "0.83"))
+# (플랜 Task 19: 오탐 최고 0.6781 / 정탐 최저 0.9814 → 중간값 0.83). 그 뒤 짧고 암시적인
+# 진짜 검색 발화("근처 맛집" 0.8367, "내일 비 와?" 0.8543)를 추가 실측해 0.83은 마진이 얇다고 보고
+# 0.78로 내렸다 — 오탐 최고와 0.10, 경계 정탐과 0.05 이상 떨어진다. 환경변수 RAG_MIN_CONFIDENCE로
+# 덮어쓸 수 있다 (UI 미노출; 잘못된 값이면 기본값으로 폴백, [0, 1] 범위로 클램프).
+_DEFAULT_MIN_CONFIDENCE = 0.78
+
+
+def _load_min_confidence() -> float:
+    raw = os.environ.get("RAG_MIN_CONFIDENCE", "")
+    if not raw:
+        return _DEFAULT_MIN_CONFIDENCE
+    try:
+        value = float(raw)
+    except ValueError:
+        logger.warning(f"⚠️ RAG_MIN_CONFIDENCE='{raw}' 해석 불가 — 기본값 {_DEFAULT_MIN_CONFIDENCE} 사용")
+        return _DEFAULT_MIN_CONFIDENCE
+    return min(1.0, max(0.0, value))
+
+
+RAG_MIN_CONFIDENCE = _load_min_confidence()
 
 
 class IntentRouter:
@@ -47,6 +64,7 @@ class IntentRouter:
         score = round(float(top["score"]), 4)
         # 모듈 전역을 매 호출 조회 — 환경변수/테스트 덮어쓰기가 즉시 반영되도록
         if top["label"] != "chat" and score < RAG_MIN_CONFIDENCE:
+            logger.info(f"🔎 검색분류 신뢰도 미달({top['label']} {score:.2f} < {RAG_MIN_CONFIDENCE}) → chat 폴백")
             return {"label": "chat", "confidence": score, "rule": "low_confidence"}
         return {"label": top["label"], "confidence": score, "rule": "model"}
 
