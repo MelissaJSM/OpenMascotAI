@@ -63,7 +63,7 @@
 
 | 단위 | 위치 | 역할 |
 |---|---|---|
-| `DebugLogBuffer` (순수 C#) | **새 asmdef** `Diagnostics/OpenMascotAI.Diagnostics` (의존 0) | 고정 용량 링 버퍼(500). `Add(level, time, msg)`, `Snapshot(levelMask)`, `Clear()`, 변경 카운터 `Version`(재렌더 필요 판정). 락 보호(스레드 로그·VoicePipelineWorker). EditMode 테스트 |
+| `DebugLogBuffer` (순수 C#) | **새 asmdef** `Diagnostics/OpenMascotAI.Diagnostics` (의존 0) | 고정 용량 링 버퍼(500). `Add(level, msg, time)`, `Snapshot(levelMask)`, `Clear()`, 변경 카운터 `Version`(재렌더 필요 판정). 락 보호(스레드 로그·VoicePipelineWorker). EditMode 테스트 |
 | `DebugLog` (정적 파사드) | 같은 asmdef | `Verbose(string)` — 버퍼에만 기록. `[RuntimeInitializeOnLoadMethod(BeforeSceneLoad)]`에서 `Application.logMessageReceivedThreaded` 구독 → Log/Warning/Error/Exception을 버퍼에 넣는다(인트로 씬 로그부터 잡힘). `Buffer` 공개 |
 | `DebugTabModel` (순수) | 같은 asmdef | 표시 문자열 조립: FPS/ms·메모리 포맷, 로그 줄 포맷(`HH:mm:ss.fff [V] …`, 300자 절단, 최신 200줄 선별, 레벨별 색 태그), 값 없음 "—". EditMode 테스트 |
 | `DebugTabBaker` (Editor, 1회 메뉴, 멱등) | `Editor/` | `UpdateTabBaker` 패턴: `Nav_디버그`(Nav_초기화 복제, 마지막) + `ContentArea/Debug` 페이지(카드 4개 — 성능·캐릭터·윈도우입력은 "라벨/값" 행, 로그 카드는 필터 토글 4 + 버튼 2 + ScrollRect 본문). `PanelManager.tabs[11]`·`NavRailSelection.Markers[11]`·`SettingController.tabButtons[11]` 등록. **제거도 수행**: DebugCanvas 오브젝트(HitList/MouseCoord/DebugText/FrameCounter), Reporter 오브젝트, 기타 탭의 IsDebug 토글 행(`ToggleManager.toggles[1]` 참조로 찾아 행 삭제 → 슬롯은 null 유지), `PanelManager.debugCanvas` 참조 해제, `TextManager.texts[8,9,10]` null. 제거 대상이 없으면 건너뜀 |
@@ -102,3 +102,20 @@
 - 로그 파일 저장·검색창·스택트레이스 펼치기(Reporter에 있던 기능) — 필요해지면 추가.
 - 필터/스크롤 상태 영속화.
 - Verbose를 Player.log에 남기는 옵션.
+
+## 구현 결과 (2026-08-21)
+
+- 커밋(main, 순서대로): `64e3f92` Diagnostics asmdef + DebugLogBuffer · `8bc9dab`/`431dc06` DebugLog 싱크·훅 + 테스트 보강 · `b4c5623`/`6927ee0` DebugTabModel(+총 글자 예산 14000) · `f1eb3ea`/`327d25a` 디버그 탭 베이크(+기타 탭 빈 '디버그 설정' 카드 제거, 필터 버튼 폭) · `e23cbb7`/`4b1bb09` Reporter·FrameCounter 삭제·참조 정리(+루트 GUI Missing Script 제거) · `2a35f2b`/`9214910` misc.debug 제거·Verbose 치환(+도배 가드) · `3f7c980`/`4b92b18` DebugTabController·WireDebugTab.
+- 테스트: EditMode 전체 850건 중 849 통과 — 실패 1건은 기존부터 있던 서드파티 `Microsoft.ML.OnnxRuntime.Unity.Tests.OrtUnityEnvTest.GetOrtLibPathExists`(네이티브 라이브러리 경로, 이 작업과 무관). Diagnostics 테스트 31건 신규(버퍼 9 · 싱크 3 · 모델 19).
+- 제거: `ThirdParty/Unity-Logs-Viewer/`(134파일, 1.3MB), `GUI/FrameCounter.cs`, 씬의 DebugCanvas(HitList/MouseCoord/DebugText/FrameCounter)·Reporter·기타 탭 디버그 토글 행·빈 '디버그 설정' 카드·루트 GUI의 두 번째 FrameCounter 컴포넌트, `AppSettings.misc.debug` 필드, `PanelManager.debugCanvas`, `GameManager.frameCounter`.
+- 치환: `if (misc.debug) Debug.Log*` 140곳 → `DebugLog.Verbose` 139호출(28파일). 삭제 2곳: `InputHandler.LateUpdate`의 프레임마다 도는 로그, `InputHandler.LockOfKorean`의 키 입력마다 입력 텍스트 덤프. 도배 가드 3곳: `VoicePipelineWorker` 같은 예외 스로틀(변화 시·100건마다), `InputHandler.CheckConditions` 상태 변화 시에만, `ServerClient.CheckHealthAndLog` 실패 변화 시·30회마다.
+- 스펙 대비 드리프트(구현이 더 낫다고 판단한 것): 로그 본문에 **총 글자 예산 14,000자**(TMP 단일 메시 ≈16k 글자 한계) 추가 — 예산을 넘기면 오래된 줄부터 버린다(최신 200줄 규칙은 유지). 로그 TMP는 `parseCtrlCharacters=false`(윈도우 경로의 `\n`·`\u####`가 제어문자로 바뀌는 것 방지). 필터 버튼은 최소 창 폭(760)에서도 겹치지 않게 4×80 + 2×70. `DebugLogBuffer.Add` 인자 순서는 `(level, message, time)`.
+- 수동 확인(에디터 플레이): **미확인** — 아래 체크리스트로 확인 바람.
+  1. 설정창 NavRail 마지막 '디버그' 탭 — 성능 카드 FPS "60 (16.7 ms)" 형태·메모리 값 갱신(릴리스 빌드에서도 '할당 N MB'가 0이 아닌지 — 0이면 `GC.GetTotalMemory`만 쓰도록 변경).
+  2. 캐릭터 카드 — 현재 id·종류, 위치·배율, 화면 바운즈가 드래그/휠 줌에 따라 변함.
+  3. 윈도우·입력 카드 — 집중 모드 문구, 마우스 좌표, 캐릭터 위 '예', 히트 파츠 id.
+  4. 로그 카드 — 부팅 로그 색 구분, 채팅창 포커스 전환 시 Verbose 1줄, 필터 끄면 사라지고 라벨 회색, [복사] 후 붙여넣기, [지우기].
+  5. 다른 탭/설정창 닫기 후 돌아와도 갱신 재개. 기타 탭에 디버그 토글·'디버그 설정' 카드 없음. 좌상단 FPS 오버레이 없음. 원 그리기 제스처로 Reporter 안 뜸.
+  6. Player.log/에디터 콘솔에 "포커스 O + 텍스트 있음" 같은 Verbose 문구가 **없음**.
+  7. 창을 최소 크기(760×560)로 줄였을 때 필터 버튼·값 라벨·NavRail(12개)이 겹치거나 잘리지 않음.
+- 알려진 한계: 이미 마이그레이션을 마친 설치본의 `Reporter_*` PlayerPrefs는 남는다(무해). 로그 카드 위에서 휠은 안쪽 ScrollRect가 먹는다(페이지 스크롤은 카드 밖에서). 상세 로그(ASR 전사·채팅 송신문·선톡 등)가 세션 동안 메모리 버퍼에 남고 [복사]로 꺼낼 수 있다 — 디스크에는 쓰지 않는다.
