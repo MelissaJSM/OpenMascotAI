@@ -19,9 +19,10 @@ import zipfile
 
 import Core.runtime.server_config as server_config
 from Core.LlamaCpp import binaries
-from Core.manager.download_http import (  # noqa: F401 — 잡 클래스가 모듈 전역으로 참조하고,
-    HF_API_TIMEOUT, HfApi, hf_hub_url, http_get_stream,  # 테스트가 이 이름을 패치한다
-    close_quietly,
+# HTTP 헬퍼는 download_http.py에 있지만 여기 모듈 전역으로 다시 바인딩한다 — 잡 클래스가
+# bare 이름으로 호출하고, 테스트가 이 모듈의 이름(jobs.http_get_stream 등)을 monkeypatch한다.
+from Core.manager.download_http import (
+    HF_API_TIMEOUT, HfApi, hf_hub_url, http_get_stream, close_quietly,
 )
 
 logger = logging.getLogger("system.manager.download_jobs")
