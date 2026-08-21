@@ -84,19 +84,10 @@ TTS) → 시스템 의존성(Vulkan/ffmpeg 등) 점검까지 수행하고 요약
 (LLM 백엔드 아카이브와 모델 파일은 관리 UI의 **필수 파일** 탭에서
 다운로드합니다 — 아래 [LLM 백엔드 준비](#-llm-백엔드-준비-프리빌드-llamacpp-vulkan) 참고.)
 
-### 3. (기존 MySQL 사용자만) 대화 데이터 이관
+### 3. (참고) 구버전 MySQL 데이터
 신규 설치라면 이 절은 건너뜁니다 — SQLite DB(`data/lucia.db`)와 테이블은 첫 실행 시
-자동 생성됩니다.
-
-이전 버전(MySQL)에서 쌓은 대화 로그·기억을 옮기려면 1회용 이관 스크립트를 실행합니다.
-```bash
-pip install mysql-connector-python
-python scripts/migrate_mysql_to_sqlite.py
-# 접속 정보가 config.json에 남아 있지 않으면 인자로 지정:
-#   python scripts/migrate_mysql_to_sqlite.py --host 127.0.0.1 --db myLucia --user <user> --password <pw>
-```
-이관이 끝나면 `mysql-connector-python`은 제거해도 됩니다 (`pip uninstall mysql-connector-python`) —
-서버는 더 이상 MySQL을 사용하지 않습니다.
+자동 생성됩니다. MySQL 시절(2026-08-06 이전) 대화 로그를 옮겨야 한다면 v1.2.x 이전 릴리스에
+동봉된 `scripts/migrate_mysql_to_sqlite.py`를 사용하세요 (현재 버전에서는 제거됨).
 
 ---
 
