@@ -23,14 +23,23 @@ namespace OpenMascotAI.Intro
 
         /// <summary>exe가 있는 폴더(= 포터블 루트). Application.dataPath = &lt;앱&gt;/OpenMascotAI_Data.</summary>
         public static string AppDir => Directory.GetParent(Application.dataPath)?.FullName ?? Application.dataPath;
-        public static int CurrentPid => Process.GetCurrentProcess().Id;
+        public static int CurrentPid
+        {
+            get { using var p = Process.GetCurrentProcess(); return p.Id; }
+        }
 
         public static string ApiUrl(string overrideUrl) =>
             string.IsNullOrWhiteSpace(overrideUrl) ? ReleaseFeed.LatestApiUrl(Owner, Repo) : overrideUrl.Trim();
 
-        /// <summary>latest 릴리스 1회 조회. 실패는 (null, 이유) — 호출부는 조용히 통과한다.</summary>
-        public static IEnumerator FetchLatest(string apiUrl, Action<ReleaseInfo, string> done)
+        /// <summary>스펙 §6 "HTTPS만" — override(개발용)가 켜져 있으면 file:///·http 허용, 아니면 https만.</summary>
+        public static bool IsAllowedUrl(string url, bool overrideActive) =>
+            !string.IsNullOrEmpty(url) && (overrideActive || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>latest 릴리스 1회 조회. 실패는 (null, 이유) — 호출부는 조용히 통과한다.
+        /// overrideActive: feedUrlOverride 사용 중(https 강제 해제).</summary>
+        public static IEnumerator FetchLatest(string apiUrl, bool overrideActive, Action<ReleaseInfo, string> done)
         {
+            if (!IsAllowedUrl(apiUrl, overrideActive)) { done(null, "허용되지 않는 URL 스킴: " + apiUrl); yield break; }
             using var req = UnityWebRequest.Get(apiUrl);
             req.timeout = ApiTimeoutSec;
             req.SetRequestHeader("Accept", "application/vnd.github+json");
@@ -42,10 +51,14 @@ namespace OpenMascotAI.Intro
         }
 
         /// <summary>zip 내려받기 → (sha256 사이드카 검증) → stage 압축 해제 → stage exe 확인. done(성공, 오류).
-        /// onStatus: 다운로드 뒤 단계 문구(검증/준비).</summary>
-        public static IEnumerator DownloadAndStage(ReleaseInfo info, string appDir,
+        /// onStatus: 다운로드 뒤 단계 문구(검증/준비). overrideActive: feedUrlOverride 사용 중(https 강제 해제).</summary>
+        public static IEnumerator DownloadAndStage(ReleaseInfo info, string appDir, bool overrideActive,
             Action<float, float> onProgress, Action<string> onStatus, Action<bool, string> done)
         {
+            if (!IsAllowedUrl(info.ZipUrl, overrideActive)) { done(false, "허용되지 않는 URL 스킴: " + info.ZipUrl); yield break; }
+            if (!string.IsNullOrEmpty(info.Sha256Url) && !IsAllowedUrl(info.Sha256Url, overrideActive))
+            { done(false, "허용되지 않는 URL 스킴: " + info.Sha256Url); yield break; }
+
             string updateDir = UpdatePlan.UpdateDir(appDir);
             string zipPath = UpdatePlan.ZipPath(appDir);
             string stageDir = UpdatePlan.StageDir(appDir);
@@ -89,11 +102,18 @@ namespace OpenMascotAI.Intro
                     yield return req.SendWebRequest();
                     if (req.result == UnityWebRequest.Result.Success) expected = FirstToken(req.downloadHandler.text);
                 }
-                if (string.IsNullOrEmpty(expected)) { done(false, "sha256 파일을 내려받지 못함"); yield break; }
+                if (string.IsNullOrEmpty(expected))
+                {
+                    FileDownloadService.SafeDeleteFile(zipPath);   // 수백 MB zip이 "그래도 시작" 뒤에 남지 않게
+                    done(false, "sha256 파일 형식 오류(64자리 hex가 아님) 또는 내려받기 실패"); yield break;
+                }
                 yield return null;   // 문구가 그려진 뒤 동기 해시
                 string actual = FileDownloadService.ComputeSha256(zipPath);
                 if (!DownloadMath.Sha1Matches(actual, expected))   // 대소문자 무시 동등 비교 — 해시 종류와 무관
-                { done(false, $"SHA-256 불일치 (예상 {expected}, 실제 {actual})"); yield break; }
+                {
+                    FileDownloadService.SafeDeleteFile(zipPath);
+                    done(false, $"SHA-256 불일치 (예상 {expected}, 실제 {actual})"); yield break;
+                }
             }
 
             // 압축 해제(경로 탈출 방어) → stage 루트에 exe가 있어야 한다
@@ -123,6 +143,13 @@ namespace OpenMascotAI.Intro
         {
             string updateDir = UpdatePlan.UpdateDir(appDir);
             if (!Directory.Exists(updateDir)) return;
+            // 적용기(stage exe)가 아직 살아 있으면 통째로 건너뛴다 — 부분 삭제(backup/만 지워짐)로 진행 중인 롤백을 망가뜨리지 않기 위해. 다음 부팅에 재시도.
+            string stageExe = Path.Combine(UpdatePlan.StageDir(appDir), UpdatePlan.ExeName);
+            if (File.Exists(stageExe))
+            {
+                try { using (File.Open(stageExe, FileMode.Open, FileAccess.Read, FileShare.None)) { } }
+                catch { return; }
+            }
             try
             {
                 string log = UpdatePlan.ApplyLogPath(appDir);
@@ -142,21 +169,27 @@ namespace OpenMascotAI.Intro
             using var zip = ZipFile.OpenRead(zipPath);
             foreach (var entry in zip.Entries)
             {
-                if (!UpdatePlan.IsSafeZipEntry(entry.FullName)) throw new IOException("안전하지 않은 zip 경로: " + entry.FullName);
-                string dst = Path.GetFullPath(Path.Combine(stageDir, entry.FullName.Replace('/', Path.DirectorySeparatorChar)));
+                var name = entry.FullName.Replace('\\', '/');   // 역슬래시 디렉터리 엔트리(윈도 압축기)도 같은 규칙으로
+                if (!UpdatePlan.IsSafeZipEntry(name)) throw new IOException("안전하지 않은 zip 경로: " + entry.FullName);
+                string dst = Path.GetFullPath(Path.Combine(stageDir, name.Replace('/', Path.DirectorySeparatorChar)));
                 if (!dst.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new IOException("zip 경로 탈출: " + entry.FullName);
-                if (entry.FullName.EndsWith("/")) { Directory.CreateDirectory(dst); continue; }   // 디렉터리 엔트리
+                if (name.EndsWith("/")) { Directory.CreateDirectory(dst); continue; }   // 디렉터리 엔트리
                 Directory.CreateDirectory(Path.GetDirectoryName(dst));
                 entry.ExtractToFile(dst, true);
             }
         }
 
-        /// <summary>"&lt;hex&gt;  &lt;파일명&gt;"(sha256sum 형식) 또는 hex 한 줄 → 소문자 hex.</summary>
+        /// <summary>"&lt;hex&gt;  &lt;파일명&gt;"(sha256sum 형식) 또는 hex 한 줄 → 소문자 hex. 64자리 hex가 아니면 null(형식 오류).</summary>
         static string FirstToken(string text)
         {
             if (string.IsNullOrWhiteSpace(text)) return null;
             var parts = text.Trim().Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-            return parts.Length > 0 ? parts[0].ToLowerInvariant() : null;
+            if (parts.Length == 0) return null;
+            string token = parts[0].ToLowerInvariant();
+            if (token.Length != 64) return null;
+            foreach (char c in token)
+                if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return null;
+            return token;
         }
     }
 }
