@@ -6,7 +6,7 @@ class FakeDDGS:
 
     last = None
 
-    def __init__(self):
+    def __init__(self, **kwargs):
         FakeDDGS.last = self
         self.calls = []
 
@@ -61,14 +61,27 @@ def test_run_ddgs_search_unknown_category_falls_back_to_text(monkeypatch):
     assert FakeDDGS.last.calls[0]["method"] == "text"
 
 
-def test_run_ddgs_search_extracts_full_content_only_for_text_and_news(monkeypatch):
-    """text/news 상위 결과만 본문 추출(full_content)하고 images 등은 하지 않는다."""
+def test_run_ddgs_search_never_fetches_full_content_for_search_results(monkeypatch):
+    """검색 결과 본문 추가 fetch(DDGS.extract)는 제거됐다 — 스니펫만 쓴다 (왕복 1~2회 절감)."""
     _patch_ddgs(monkeypatch)
-    text_docs = rag_search.run_ddgs_search("쿼리", "text", max_results=3)
-    assert text_docs[0]["full_content"] == "본문내용"
+    monkeypatch.setattr(rag_search, "fetch_full_content",
+                        lambda url: (_ for _ in ()).throw(AssertionError("extract 호출됨")))
+    for category in ("text", "news", "images"):
+        docs = rag_search.run_ddgs_search("쿼리", category, max_results=3)
+        assert docs[0]["full_content"] == ""
 
-    image_docs = rag_search.run_ddgs_search("쿼리", "images", max_results=3)
-    assert image_docs[0]["full_content"] == ""
+
+def test_ddgs_client_is_created_with_timeout(monkeypatch):
+    captured = {}
+
+    class SpyDDGS(FakeDDGS):
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+            super().__init__(**kwargs)
+
+    monkeypatch.setattr(rag_search, "DDGS", SpyDDGS)
+    rag_search.run_ddgs_search("쿼리", "text", max_results=3)
+    assert captured.get("timeout") == rag_search.DDGS_TIMEOUT_SEC
 
 
 def test_run_ddgs_search_books_has_no_region(monkeypatch):
@@ -80,6 +93,9 @@ def test_run_ddgs_search_books_has_no_region(monkeypatch):
 
 def test_run_ddgs_search_returns_empty_on_exception(monkeypatch):
     class BrokenDDGS:
+        def __init__(self, **kwargs):  # DDGS(timeout=...) 생성 인자 수용
+            pass
+
         def __getattr__(self, name):
             def boom(*args, **kwargs):
                 raise RuntimeError("network down")
@@ -136,6 +152,34 @@ def test_preprocess_webrag_reports_no_results(monkeypatch):
     result = rag_search.preprocess_webrag(question="q", search_query="q", category="text")
     assert result["docs"] == []
     assert result["best_text"] == "검색 결과를 찾지 못했습니다."
+
+
+def test_preprocess_webrag_caps_context_chars(monkeypatch):
+    docs = [{"index": i, "title": f"t{i}", "snippet": "가" * 700, "url": f"http://{i}",
+             "source": "DDGS Text", "full_content": ""} for i in range(1, 4)]
+    monkeypatch.setattr(rag_search, "run_ddgs_search", lambda *a, **k: docs)
+    monkeypatch.setattr(rag_search, "RAG_MAX_CONTEXT_CHARS", 1200)
+    result = rag_search.preprocess_webrag(question="q", search_query="q", category="text")
+    text = result["best_text"]
+    assert len(text) <= 1200
+    assert "[문서 1" in text and "[문서 3" not in text     # 문서 단위로 채우다 초과 시 중단
+    assert result["debug_info"]["doc_count"] == 3          # 검색 결과 수 자체는 그대로 보고
+
+
+def test_preprocess_webrag_times_out_to_no_results(monkeypatch):
+    import time
+
+    def slow(*a, **k):
+        time.sleep(0.5)
+        return [{"index": 1, "title": "늦음", "snippet": "s", "url": "u",
+                 "source": "DDGS Text", "full_content": ""}]
+
+    monkeypatch.setattr(rag_search, "run_ddgs_search", slow)
+    monkeypatch.setattr(rag_search, "RAG_SEARCH_TIMEOUT_SEC", 0.05)
+    result = rag_search.preprocess_webrag(question="q", search_query="q", category="text")
+    assert result["docs"] == []
+    assert result["best_text"] == "검색 결과를 찾지 못했습니다."
+    assert result["debug_info"]["engine_used"] == "None"
 
 
 def test_keyword_gate_functions_are_removed():

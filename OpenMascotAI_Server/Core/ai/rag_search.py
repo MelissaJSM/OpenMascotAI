@@ -4,11 +4,13 @@
 #
 # 검색 여부·카테고리 판단은 여기서 하지 않는다. 호출자(llm_handler의 KoELECTRA
 # 라우터 판정)가 결정한 category와 query를 받아 실행만 담당한다.
+# 비용 상한: 검색 결과 본문 추가 fetch 없음(스니펫만), 전체 타임아웃·컨텍스트 길이 상한.
 # ──────────────────────────────────────────────────────────────────────────────
 import re
 import sys
 import time
 import logging
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from typing import List, Dict, Any, Optional
 
 from ddgs import DDGS
@@ -27,6 +29,11 @@ if not logger.handlers:
 VALID_CATEGORIES = ("text", "news", "images", "videos", "books", "extract")
 
 _URL_RE = re.compile(r"https?://[^\s<>\"']+")
+
+# 비용 상한 (실측 2026-08-21: DDGS 1.9~2.0s + 검색문 1,983자 주입 시 pp +3.9s)
+DDGS_TIMEOUT_SEC = 5          # ddgs 개별 요청 타임아웃
+RAG_SEARCH_TIMEOUT_SEC = 6.0  # 검색 전체 상한 — 초과 시 '결과 없음'으로 폴백, 채팅은 계속 진행
+RAG_MAX_CONTEXT_CHARS = 1200  # 프롬프트에 주입하는 검색 컨텍스트 최대 길이(문서 단위로 채움)
 
 
 def now_utc_iso() -> str:
@@ -69,7 +76,7 @@ def run_ddgs_search(query: str, category: str, max_results: int) -> List[Dict[st
         category = "text"
 
     docs: List[Dict[str, Any]] = []
-    ddgs = DDGS()
+    ddgs = DDGS(timeout=DDGS_TIMEOUT_SEC)
     logger.info(f"🚀 [DDGS Search] 카테고리: {category} | 검색어: {query}")
 
     try:
@@ -109,12 +116,6 @@ def run_ddgs_search(query: str, category: str, max_results: int) -> List[Dict[st
                 "source": f"DDGS {category.capitalize()}",
                 "full_content": ""
             }
-
-            if category in ("text", "news") and i <= 2 and url:
-                full_text = fetch_full_content(url)
-                if full_text:
-                    doc["full_content"] = full_text[:800]
-
             docs.append(doc)
 
     except Exception as e:
@@ -138,20 +139,42 @@ def preprocess_webrag(
     """
     q_for_search = (search_query or question).strip()
 
-    docs = run_ddgs_search(q_for_search, category, max_results_search)
+    # 검색 전체 타임아웃 — 초과 시 결과 없음으로 폴백하고 채팅은 계속 진행한다.
+    # with 블록(shutdown wait=True)을 쓰면 타임아웃이 무력화되므로 wait=False로 닫는다;
+    # 남은 스레드는 ddgs 자체 타임아웃(DDGS_TIMEOUT_SEC)이 곧 끝낸다.
+    pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="rag-search")
+    try:
+        fut = pool.submit(run_ddgs_search, q_for_search, category, max_results_search)
+        try:
+            docs = fut.result(timeout=RAG_SEARCH_TIMEOUT_SEC)
+        except FutureTimeout:
+            logger.warning(f"⏱️ [RAG] 검색 {RAG_SEARCH_TIMEOUT_SEC:.0f}s 초과 — 결과 없음으로 진행 ({q_for_search[:40]})")
+            docs = []
+            fut.cancel()
+        except Exception as e:  # run_ddgs_search는 예외를 삼키지만 만약을 대비
+            logger.error(f"❌ [RAG] 검색 실패: {e}")
+            docs = []
+    finally:
+        pool.shutdown(wait=False)
     used_engine = "DDGS" if docs else "None"
 
-    formatted_texts = []
-    if docs:
-        for d in docs:
-            content = d['full_content'] if d['full_content'] else d['snippet']
-            formatted_texts.append(
-                f"### [문서 {d['index']} | {d['source']}]\n"
-                f"- 제목: {d['title']}\n"
-                f"- 링크: {d['url']}\n"
-                f"- 내용: {content}\n"
-            )
-        final_context = "\n".join(formatted_texts)
+    # 컨텍스트 조립 — 문서 단위로 채우다 상한 초과 시 중단 (프롬프트 주입 토큰 상한)
+    formatted_texts: List[str] = []
+    used = 0
+    for d in docs:
+        content = d['full_content'] if d['full_content'] else d['snippet']
+        block = (
+            f"### [문서 {d['index']} | {d['source']}]\n"
+            f"- 제목: {d['title']}\n"
+            f"- 링크: {d['url']}\n"
+            f"- 내용: {content}\n"
+        )
+        if used + len(block) > RAG_MAX_CONTEXT_CHARS and formatted_texts:
+            break
+        formatted_texts.append(block[:RAG_MAX_CONTEXT_CHARS])  # 첫 문서가 혼자 초과해도 상한 내로
+        used += len(formatted_texts[-1])
+    if formatted_texts:
+        final_context = "\n".join(formatted_texts)[:RAG_MAX_CONTEXT_CHARS]
     else:
         final_context = "검색 결과를 찾지 못했습니다."
 
