@@ -1,0 +1,249 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using OpenMascotAI.GUI;
+using OpenMascotAI.Layout;
+using OpenMascotAI.Server;
+using TMPro;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+using Object = UnityEngine.Object;
+
+namespace OpenMascotAI.EditorTools
+{
+    /// <summary>
+    /// 설정창 '업데이트' 탭 베이크(1회, 멱등). MainScene의 SettingPanel에
+    ///  - NavRail/NavButtons/Nav_업데이트 (Nav_초기화 복제, 마지막),  NavRailSelection.Markers[10]
+    ///  - ContentArea/Update (Reset 페이지 복제 → 행 5개: 현재 버전 / 최신 버전 / 최신 확인 / 시작 시 확인 토글 / 지금 업데이트)
+    ///  - PanelManager.tabs[10] · SettingController.tabButtons[10] · ToggleManager.toggles[13] 등록
+    /// 을 만들고 SelfCheck 뒤 씬을 저장한다. onClick/onValueChanged 배선은 전부 런타임(UiRuntimeBootstrap) — 5차 베이크 원칙.
+    /// 스킨 정규화(ControlSkinBaker.NormalizeTree)는 돌리지 않는다 — 복제 원본의 비주얼을 그대로 물려받는다.
+    /// </summary>
+    public static class UpdateTabBaker
+    {
+        const string ScenePath = "Assets/Scenes/MainScene.unity";
+        public const string NavName = "Nav_업데이트";
+        public const string PageName = "Update";
+        public const string ToggleName = "IsUpdateCheckOnStartup";
+        public const string CurrentRow = "CurrentVersionRow", LatestRow = "LatestVersionRow", CheckRow = "CheckRow", UpdateNowRow = "UpdateNowRow";
+        public const string CheckButtonName = "CheckButton", UpdateNowButtonName = "UpdateNowButton", ValueName = "Value";
+        const int TabIndex = 10;      // UISettingEnums.TabsEnum.Update
+        const int ToggleIndex = 13;   // UISettingEnums.TogglesEnum.IsUpdateCheckOnStartup
+
+        [MenuItem("Tools/OpenMascotAI/Bake Update Tab")]
+        public static void Bake()
+        {
+            var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            var settingPanel = FindInScene(scene, "GUI/TotalCanvas/SettingPanel") ?? throw new Exception("GUI/TotalCanvas/SettingPanel 없음");
+            var navRail = settingPanel.Find("NavRail") ?? throw new Exception("NavRail 없음");
+            var navButtons = navRail.Find("NavButtons") ?? throw new Exception("NavButtons 없음");
+            var contentArea = settingPanel.Find("ContentArea") ?? throw new Exception("ContentArea 없음");
+
+            // 멱등 — 재실행 시 기존 산출물 제거
+            DestroyIfExists(navButtons, NavName);
+            DestroyIfExists(contentArea, PageName);
+
+            // 1) Nav 버튼 — Nav_초기화 복제
+            var navSrc = navButtons.Find("Nav_초기화") ?? throw new Exception("Nav_초기화 없음(복제 원본)");
+            var nav = Object.Instantiate(navSrc.gameObject, navButtons);
+            nav.name = NavName; nav.transform.SetAsLastSibling();
+            UnpackIfInstance(nav);
+            SetText(nav.transform.Find("Label"), "업데이트");
+            var selected = nav.transform.Find("Selected")?.gameObject ?? throw new Exception("Nav 마커(Selected) 없음");
+            selected.SetActive(false);
+            ClearPersistentCallsInTree(nav.transform);
+            ((RectTransform)navButtons).sizeDelta = new Vector2(-16f, 496f);   // 11 × 40 + 10 × 4 = 480 (+여유)
+
+            // 2) 페이지 — Reset 복제 후 카드 내용 재구성
+            var pageSrc = contentArea.Find("Reset") ?? throw new Exception("ContentArea/Reset 없음(복제 원본)");
+            var page = Object.Instantiate(pageSrc.gameObject, contentArea);
+            page.name = PageName; page.transform.SetAsLastSibling(); page.SetActive(false);
+            UnpackIfInstance(page);
+            var card = page.transform.Find("Viewport/Content/Card") ?? throw new Exception("Update/Viewport/Content/Card 없음");
+            SetText(card.Find("CardHeader"), "업데이트");
+            var rowTemplate = card.Find("ResetRow") ?? throw new Exception("Card/ResetRow 없음(행 템플릿)");
+
+            var curRow = CloneRow(rowTemplate, card, CurrentRow, "현재 버전");
+            ReplaceButtonWithValue(curRow, UpdateTabModelIdle());
+            var latRow = CloneRow(rowTemplate, card, LatestRow, "최신 버전");
+            ReplaceButtonWithValue(latRow, UpdateTabModelIdle());
+            var chkRow = CloneRow(rowTemplate, card, CheckRow, "GitHub에서 최신 릴리스를 조회합니다");
+            RenameButton(chkRow, CheckButtonName, "최신 버전 확인", UiTheme.TextPrimary, interactable: true);
+            var toggleRow = CloneToggleRow(settingPanel, card, ToggleName, "시작할 때 업데이트 확인");
+            var updRow = CloneRow(rowTemplate, card, UpdateNowRow, "내려받아 적용하고 다시 시작합니다");
+            RenameButton(updRow, UpdateNowButtonName, "지금 업데이트", UiTheme.Accent, interactable: false);
+            Object.DestroyImmediate(rowTemplate.gameObject);   // 복제 페이지 안의 원본 ResetRow 제거
+
+            // 3) 직렬화 목록 등록
+            var selection = navRail.GetComponent<NavRailSelection>() ?? throw new Exception("NavRailSelection 없음");
+            var markers = selection.Markers.ToList();
+            while (markers.Count < TabIndex + 1) markers.Add(null);
+            markers[TabIndex] = selected;
+            selection.Markers = markers.ToArray();
+            EditorUtility.SetDirty(selection);
+
+            var pm = FindComponent<PanelManager>("PanelManager");
+            SetListElement(pm, "tabs", TabIndex, page);
+            var sc = FindComponent<SettingController>("SettingController");
+            SetListElement(sc, "tabButtons", TabIndex, nav.GetComponent<Button>());
+            var tm = FindComponent<ToggleManager>("ToggleManager");
+            SetListElement(tm, "toggles", ToggleIndex, toggleRow.GetComponent<Toggle>());
+
+            // 4) 검증 → 저장
+            SelfCheck(navButtons, contentArea, nav, page, toggleRow, selection, pm, sc, tm);
+            EditorSceneManager.MarkSceneDirty(scene);
+            if (!EditorSceneManager.SaveScene(scene)) throw new Exception("씬 저장 실패");
+            AssetDatabase.SaveAssets();
+            Debug.Log("[UpdateTabBaker] OK — " + PathOf(nav.transform) + " / " + PathOf(page.transform));
+        }
+
+        // ── 조립 ────────────────────────────────────────────────────────────────
+        static string UpdateTabModelIdle() => "—";   // UpdateTabModel.IdleText와 같은 값(에디터 asmdef에서 Intro 참조를 늘리지 않기 위해 리터럴)
+
+        /// <summary>ResetRow(라벨 좌 + 버튼 우) 복제. 라벨 교체, 서브트리 영속 콜 제거, 행 높이 50.</summary>
+        static RectTransform CloneRow(Transform template, Transform parent, string name, string label)
+        {
+            var go = Object.Instantiate(template.gameObject, parent);
+            go.name = name; go.SetActive(true);
+            var rt = (RectTransform)go.transform;
+            rt.sizeDelta = new Vector2(0f, 50f);
+            SetText(rt.Find("Label"), label);
+            ClearPersistentCallsInTree(rt);
+            return rt;
+        }
+
+        /// <summary>행의 버튼(ResetButton)을 오른쪽 정렬 값 라벨(TMP)로 바꾼다.</summary>
+        static void ReplaceButtonWithValue(RectTransform row, string initial)
+        {
+            var btn = row.Find("ResetButton") ?? throw new Exception(row.name + ": ResetButton 없음");
+            var labelTmp = row.Find("Label").GetComponent<TMP_Text>();
+            Object.DestroyImmediate(btn.gameObject);
+            var go = new GameObject(ValueName, typeof(RectTransform));
+            var rt = (RectTransform)go.transform; rt.SetParent(row, false);
+            rt.anchorMin = new Vector2(1f, 0.5f); rt.anchorMax = new Vector2(1f, 0.5f); rt.pivot = new Vector2(1f, 0.5f);
+            rt.anchoredPosition = new Vector2(-16f, 0f); rt.sizeDelta = new Vector2(340f, 34f);
+            var tmp = go.AddComponent<TextMeshProUGUI>();
+            tmp.font = labelTmp.font; tmp.fontSize = 22f; tmp.color = UiTheme.TextPrimary; tmp.text = initial;
+            tmp.alignment = TextAlignmentOptions.MidlineRight; tmp.textWrappingMode = TextWrappingModes.NoWrap; tmp.raycastTarget = false;
+        }
+
+        /// <summary>행의 버튼 이름·문구·색·활성 상태 변경.</summary>
+        static void RenameButton(RectTransform row, string name, string label, Color labelColor, bool interactable)
+        {
+            var btn = row.Find("ResetButton") ?? throw new Exception(row.name + ": ResetButton 없음");
+            btn.name = name;
+            var b = btn.GetComponent<Button>(); b.interactable = interactable;
+            var tmp = btn.GetComponentInChildren<TMP_Text>(true) ?? throw new Exception(name + ": 라벨 TMP 없음");
+            tmp.text = label; tmp.color = labelColor;
+            ((RectTransform)btn).sizeDelta = new Vector2(Mathf.Max(160f, label.Length * 14f + 40f), 34f);
+        }
+
+        /// <summary>IsCaptureVisible 토글 행을 통째 복제(스위치 비주얼 포함). ToggleSwitchVisual 참조는 Instantiate가 서브트리 안으로 재매핑한다 — SelfCheck에서 확인.</summary>
+        static RectTransform CloneToggleRow(Transform settingPanel, Transform parent, string name, string label)
+        {
+            var src = FindByName(settingPanel, "IsCaptureVisible") ?? throw new Exception("IsCaptureVisible 토글 행 없음(복제 원본)");
+            var go = Object.Instantiate(src.gameObject, parent);
+            go.name = name; go.SetActive(true);
+            UnpackIfInstance(go);
+            var rt = (RectTransform)go.transform;
+            rt.sizeDelta = new Vector2(rt.sizeDelta.x, 50f);
+            SetText(rt.Find("Text (TMP)"), label);
+            ClearPersistentCallsInTree(rt);
+            return rt;
+        }
+
+        // ── 유틸 ────────────────────────────────────────────────────────────────
+        static Transform FindInScene(Scene scene, string path)
+        {
+            int slash = path.IndexOf('/');
+            string rootName = slash < 0 ? path : path.Substring(0, slash);
+            foreach (var root in scene.GetRootGameObjects())
+            {
+                if (root.name != rootName) continue;
+                return slash < 0 ? root.transform : root.transform.Find(path.Substring(slash + 1));
+            }
+            return null;
+        }
+        static Transform FindByName(Transform root, string name)
+        {
+            foreach (var t in root.GetComponentsInChildren<Transform>(true)) if (t.name == name) return t;
+            return null;
+        }
+        static T FindComponent<T>(string label) where T : Component =>
+            Object.FindFirstObjectByType<T>(FindObjectsInactive.Include) ?? throw new Exception(label + " 없음");
+        static void DestroyIfExists(Transform parent, string name)
+        {
+            var t = parent.Find(name); if (t != null) Object.DestroyImmediate(t.gameObject);
+        }
+        static void UnpackIfInstance(GameObject go)
+        {
+            if (PrefabUtility.IsAnyPrefabInstanceRoot(go))
+                PrefabUtility.UnpackPrefabInstance(go, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+        }
+        static void SetText(Transform t, string text)
+        {
+            var tmp = t != null ? t.GetComponent<TMP_Text>() : null;
+            if (tmp == null) throw new Exception("TMP 없음: " + (t != null ? PathOf(t) : "(null)"));
+            tmp.text = text;
+        }
+        /// <summary>서브트리의 Button.onClick / Toggle.onValueChanged 영속 콜 제거 — 배선은 런타임 전용.</summary>
+        static void ClearPersistentCallsInTree(Transform root)
+        {
+            foreach (var b in root.GetComponentsInChildren<Button>(true)) ClearCalls(b, "m_OnClick");
+            foreach (var t in root.GetComponentsInChildren<Toggle>(true)) ClearCalls(t, "onValueChanged");
+        }
+        static void ClearCalls(Component c, string eventField)
+        {
+            var so = new SerializedObject(c);
+            var calls = so.FindProperty(eventField + ".m_PersistentCalls.m_Calls");
+            if (calls != null && calls.arraySize > 0) { calls.arraySize = 0; so.ApplyModifiedPropertiesWithoutUndo(); }
+        }
+        static void SetListElement(Component target, string listField, int index, Object value)
+        {
+            var so = new SerializedObject(target);
+            var list = so.FindProperty(listField) ?? throw new Exception(target.GetType().Name + "." + listField + " 없음");
+            if (list.arraySize < index + 1) list.arraySize = index + 1;
+            list.GetArrayElementAtIndex(index).objectReferenceValue = value;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+        static int ListSize(Component target, string listField) => new SerializedObject(target).FindProperty(listField).arraySize;
+        static string PathOf(Transform t) => t.parent == null ? t.name : PathOf(t.parent) + "/" + t.name;
+
+        // ── 검증 ────────────────────────────────────────────────────────────────
+        static void SelfCheck(Transform navButtons, Transform contentArea, GameObject nav, GameObject page, RectTransform toggleRow,
+            NavRailSelection selection, PanelManager pm, SettingController sc, ToggleManager tm)
+        {
+            void Must(bool ok, string what) { if (!ok) throw new Exception("SelfCheck 실패: " + what); }
+            Must(navButtons.childCount == TabIndex + 1, $"NavButtons 자식 {navButtons.childCount}개 (기대 {TabIndex + 1})");
+            Must(navButtons.GetChild(TabIndex).name == NavName, "Nav_업데이트가 마지막이 아님");
+            Must(nav.GetComponent<Button>().colors.normalColor.a < 0.01f, "Nav 버튼 normal 알파가 0이 아님(고스트 스킨 손실)");
+            Must(contentArea.childCount == TabIndex + 1 && contentArea.GetChild(TabIndex).name == PageName, "ContentArea/Update가 마지막 페이지가 아님");
+            Must(!page.activeSelf, "페이지는 기본 비활성이어야 함");
+            var sr = page.GetComponent<ScrollRect>();
+            Must(sr != null && sr.content != null && sr.viewport != null && sr.content.IsChildOf(page.transform) && sr.viewport.IsChildOf(page.transform), "ScrollRect 참조가 복제 페이지 안을 가리키지 않음");
+            var card = page.transform.Find("Viewport/Content/Card");
+            foreach (var n in new[] { CurrentRow, LatestRow, CheckRow, ToggleName, UpdateNowRow }) Must(card.Find(n) != null, "행 없음: " + n);
+            Must(card.Find("ResetRow") == null, "템플릿 ResetRow가 남아 있음");
+            Must(card.Find(CurrentRow + "/" + ValueName)?.GetComponent<TMP_Text>() != null, "CurrentVersionRow/Value 없음");
+            Must(card.Find(CheckRow + "/" + CheckButtonName)?.GetComponent<Button>() != null, "CheckButton 없음");
+            Must(card.Find(UpdateNowRow + "/" + UpdateNowButtonName)?.GetComponent<Button>()?.interactable == false, "UpdateNowButton은 기본 비활성");
+            var tv = toggleRow.GetComponent<ToggleSwitchVisual>();
+            Must(tv != null, "토글 행에 ToggleSwitchVisual 없음");
+            var tso = new SerializedObject(tv);
+            foreach (var f in new[] { "_toggle", "_track", "_knob" })
+            {
+                var obj = tso.FindProperty(f)?.objectReferenceValue as Component;
+                Must(obj != null && obj.transform.IsChildOf(toggleRow), "ToggleSwitchVisual." + f + " 참조가 복제 행 밖을 가리킴");
+            }
+            foreach (var b in page.GetComponentsInChildren<Button>(true))
+                Must(new SerializedObject(b).FindProperty("m_OnClick.m_PersistentCalls.m_Calls").arraySize == 0, "영속 onClick 잔존: " + b.name);
+            Must(selection.Markers.Length == TabIndex + 1 && selection.Markers[TabIndex] == nav.transform.Find("Selected").gameObject, "NavRailSelection.Markers[10] 불일치");
+            Must(ListSize(pm, "tabs") == TabIndex + 1, "PanelManager.tabs 길이 != 11");
+            Must(ListSize(sc, "tabButtons") == TabIndex + 1, "SettingController.tabButtons 길이 != 11");
+            Must(ListSize(tm, "toggles") == ToggleIndex + 1, "ToggleManager.toggles 길이 != 14");
+        }
+    }
+}
