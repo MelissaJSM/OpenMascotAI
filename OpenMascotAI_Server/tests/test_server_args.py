@@ -220,3 +220,27 @@ def test_resolve_stock_mode_keeps_mtp(tmp_path):
     mtp = _touch(tmp_path / "model.mtp.gguf")
     _, _, got_mtp = resolve_model_files(str(tmp_path), "", "", stock_mode=True, mtp_path=mtp)
     assert got_mtp == mtp
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 슬롯 고정(id_slot) 계약 — 슬롯 수·unified KV·컨텍스트 예비분
+# ──────────────────────────────────────────────────────────────────────────────
+from Core.LlamaCpp.server_args import (LLM_N_SLOTS, SLOT_RESERVE_TOKENS,
+                                       llm_context_with_reserve)
+
+
+def test_parallel_slots_and_unified_kv_always_explicit():
+    """요청별 id_slot 고정은 슬롯 수 계약에 의존하므로 -np와 --kv-unified를 항상 명시한다
+    (llama.cpp의 자동값 변화에 휘둘리지 않도록)."""
+    args = build_server_args(**_base_kwargs())
+    got = _pairs(args)
+    assert got["-np"] == str(LLM_N_SLOTS)
+    assert LLM_N_SLOTS == 4
+    assert "--kv-unified" in args
+
+
+def test_context_with_reserve_adds_fixed_headroom():
+    """채팅 외 슬롯(관찰·요약·알림)이 공유 KV에서 쓸 예비분 4096을 더한다."""
+    assert SLOT_RESERVE_TOKENS == 4096
+    assert llm_context_with_reserve(10240) == 10240 + 4096
+    assert llm_context_with_reserve(4096) == 8192
