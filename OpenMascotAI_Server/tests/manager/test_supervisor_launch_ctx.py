@@ -42,3 +42,13 @@ def test_llm_context_flag_aligns_before_multiplying(monkeypatch, restore_config_
     _set_llm_config(monkeypatch, 4000)
     args, _ = _invoke()
     assert _pairs(args)["-c"] == str(LLM_N_SLOTS * 4096)
+
+
+def test_llm_swa_full_flag_follows_config(monkeypatch, restore_config_after):
+    _set_llm_config(monkeypatch, 4096)
+    monkeypatch.setattr(server_config.LLM, "SWA_FULL", True, raising=False)
+    args, _ = _invoke()
+    assert "--swa-full" in args
+    monkeypatch.setattr(server_config.LLM, "SWA_FULL", False, raising=False)
+    args, _ = _invoke()
+    assert "--swa-full" not in args

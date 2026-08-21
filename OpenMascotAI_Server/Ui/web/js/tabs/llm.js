@@ -83,6 +83,11 @@ export function init(state) {
           ${radioHtml("llm-mtp", "예", "yes", false)}
           ${radioHtml("llm-mtp", "아니오", "no", true)}
         </fieldset>
+        <fieldset title="요청당 고정 지연 약 -0.6s, 콜드 프롬프트 처리 약 35% 단축. 단 VRAM을 컨텍스트 크기에 비례해 크게 더 씁니다(14k 컨텍스트 기준 약 +7.6GB). 기본 꺼짐.">
+          <legend>SWA 전체 캐시 (--swa-full)</legend>
+          ${radioHtml("llm-swa", "예", "yes", false)}
+          ${radioHtml("llm-swa", "아니오", "no", true)}
+        </fieldset>
       </div>
     </div>
 
@@ -207,6 +212,7 @@ export function applyConfig(data) {
   for (const r of PATH_ROWS) if (has(r.key)) setModelPath(r.id, data[r.key]);
   if (has("STOCK_MODE")) setRadio("llm-stock", truthy(data.STOCK_MODE));
   if (has("MTP_ENABLED")) setMtpEnabled(truthy(data.MTP_ENABLED));
+  if (has("SWA_FULL")) setRadio("llm-swa", truthy(data.SWA_FULL));
 
   for (const f of PARAM_NUMS.concat(SAMPLING_NUMS)) {
     if (has(f.key)) document.getElementById(`llm-${f.id}`).value = String(data[f.key]);
@@ -235,6 +241,7 @@ export function collectConfig() {
     STOCK_MODE: getRadio("llm-stock"),
     MTP_PATH: getModelPath("mtp"),
     MTP_ENABLED: getRadio("llm-mtp"),
+    SWA_FULL: getRadio("llm-swa"),
     CONTEXT: nums.CONTEXT,
     CPU_THREADS: parseInt(document.getElementById("llm-threads").value, 10) || 0,
     GPU_INDEX: gpuCfg.GPU_INDEX,

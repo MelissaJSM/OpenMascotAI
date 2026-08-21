@@ -220,7 +220,7 @@ def test_snapshot_keeps_gpu_devices_as_list(restore_config_after):
 
 
 # _apply의 캐스트 규칙에 맞는 센티널 (기본값과 전부 다른 값들)
-_BOOL_SENTINELS = {"STOCK_MODE": True, "MTP_ENABLED": True,
+_BOOL_SENTINELS = {"STOCK_MODE": True, "MTP_ENABLED": True, "SWA_FULL": True,
                    "MEMORY_SUMMARY_ENABLE": False, "FILTER_USE_GPU": True,
                    "ASR_ENABLED": True}
 _TYPED_SENTINELS = {
@@ -291,6 +291,13 @@ def test_apply_parses_memory_summary_enable(restore_config_after):
 
     server_config._apply({"MEMORY_SUMMARY_ENABLE": True})
     assert server_config.LLM.MEMORY_SUMMARY_ENABLE is True
+
+
+def test_apply_parses_swa_full(restore_config_after):
+    server_config._apply({"SWA_FULL": 1})
+    assert server_config.LLM.SWA_FULL is True
+    server_config._apply({})
+    assert server_config.LLM.SWA_FULL is False
 
 
 def test_apply_defaults_memory_summary_enable_to_true(restore_config_after):

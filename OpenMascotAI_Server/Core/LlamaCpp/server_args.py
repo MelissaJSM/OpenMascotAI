@@ -39,6 +39,7 @@ def build_server_args(
     lora_scale: float = 8.0,
     mtp_enabled: bool = False,
     mtp_path: str = "",
+    swa_full: bool = False,
     api_key: str = "",
 ) -> List[str]:
     """llama-server CLI 인자 리스트를 조립한다.
@@ -55,6 +56,9 @@ def build_server_args(
     Gemma4류) --spec-draft-model로 함께 전달하고, 없으면(통합형, Qwen류) 타입만 켠다.
     --spec-draft-model은 일반 단일 인자라 --lora-scaled의 콜론 결합 문제가 없다.
     mtp_enabled=False면 mtp_path가 있어도 무시한다.
+
+    swa_full=True면 --swa-full(SWA 레이어 KV 전체 보존) — 요청당 고정비 -0.6s·콜드 pp -35%,
+    VRAM은 컨텍스트에 비례해 크게 증가(실측 14k ctx +7.6GB). 기본 False.
 
     -np/--no-kv-unified는 항상 명시한다 — 요청별 id_slot 고정(Core/ai/llm_handler) 계약.
     n_ctx는 호출자가 llm_total_context(CONTEXT)로 슬롯 수만큼 곱해 넘긴다.
@@ -93,6 +97,8 @@ def build_server_args(
         args.extend(["--spec-type", "draft-mtp"])
         if mtp_path:
             args.extend(["--spec-draft-model", mtp_path])
+    if swa_full:
+        args.append("--swa-full")
     if api_key:
         # 로컬 브라우저의 악성 페이지가 localhost LLM에 무단 접근하는 것을 막는다.
         # /health는 llama-server가 인증 예외로 두므로 상태 체크는 키 없이 동작한다.

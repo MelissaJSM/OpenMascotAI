@@ -127,6 +127,7 @@ def test_auto_schema_fix_is_removed():
 def test_save_command_roundtrips_settings(db, monkeypatch):
     monkeypatch.setattr(server_config.LLM, "MTP_PATH", "C:/mtp.gguf")
     monkeypatch.setattr(server_config.LLM, "MTP_ENABLED", True)
+    monkeypatch.setattr(server_config.LLM, "SWA_FULL", True, raising=False)
     monkeypatch.setattr(server_config.LLM, "STOCK_MODE", True)
     monkeypatch.setattr(server_config.LLM, "LLM_CHARACTER_NAME", "루시아")
     monkeypatch.setattr(server_config.FILTER, "FILTER_USE_GPU", True)
@@ -138,6 +139,7 @@ def test_save_command_roundtrips_settings(db, monkeypatch):
     row = _settings_row(db)
     assert row["llm_mtp_path"] == "C:/mtp.gguf"
     assert row["llm_mtp_enabled"] == 1
+    assert row["llm_swa_full"] == 1
     assert row["llm_stock_mode"] == 1
     assert row["character_name"] == "루시아"
     assert row["filter_use_gpu"] == 1 and row["filter_gpu_index"] == 1

@@ -55,6 +55,12 @@ def test_update_tab_contract():
         assert needle in html, f"{needle} 누락"
 
 
+def test_llm_tab_has_swa_full_toggle():
+    src = _read("tabs/llm.js")
+    for needle in ("SWA_FULL", 'radioHtml("llm-swa"', "--swa-full", "VRAM"):
+        assert needle in src, f"{needle} 누락"
+
+
 def test_js_modules_have_balanced_brackets():
     """Node가 없는 환경의 최소 문법 가드 — 문자열·템플릿·주석을 걷어낸 뒤 괄호 균형만 본다."""
     for rel in ("api.js", "main.js", "tabs/ttsfilter.js", "tabs/ttsfilter/aux_gpu.js",

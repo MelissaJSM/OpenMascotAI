@@ -143,6 +143,14 @@ def test_mtp_disabled_omits_flags_even_with_path():
     assert "--spec-draft-model" not in args
 
 
+def test_swa_full_flag_off_by_default():
+    assert "--swa-full" not in build_server_args(**_base_kwargs())
+
+
+def test_swa_full_flag_when_enabled():
+    assert "--swa-full" in build_server_args(**_base_kwargs(swa_full=True))
+
+
 # ──────────────────────────────────────────────────────────────────────────────
 # resolve_model_files — mmproj(필수)/LoRA(선택) 확정·검증
 # ──────────────────────────────────────────────────────────────────────────────

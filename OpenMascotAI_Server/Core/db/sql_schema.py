@@ -66,6 +66,7 @@ EXPECTED_SCHEMA = {
             "llm_stock_mode": "INTEGER DEFAULT 0",
             "llm_mtp_path": "TEXT DEFAULT ''",
             "llm_mtp_enabled": "INTEGER DEFAULT 0",
+            "llm_swa_full": "INTEGER DEFAULT 0",
             "filter_use_gpu": "INTEGER DEFAULT 0",
             "tts_gpu_index": "INTEGER DEFAULT -1",
             "filter_gpu_index": "INTEGER DEFAULT -1",

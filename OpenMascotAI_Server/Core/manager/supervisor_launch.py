@@ -188,6 +188,7 @@ class SupervisorLaunchMixin:
             lora_filename=lora_filename,
             mtp_enabled=mtp_enabled,
             mtp_path=mtp_path,
+            swa_full=bool(getattr(server_config.LLM, "SWA_FULL", False)),
             api_key=llm_api_key,
         )
         return llama_args, llm_cwd

@@ -59,6 +59,7 @@ class LLM:
     STOCK_MODE = False          # 순정모드: True면 LoRA 제외(베이스만)로 구동
     MTP_PATH: str = ""          # MTP draft GGUF 경로 (비어있으면 베이스 통합형으로 간주)
     MTP_ENABLED: bool = False   # MTP(--spec-type draft-mtp) 사용 여부
+    SWA_FULL: bool = False      # --swa-full: SWA 레이어 KV 전체 보존(고정비↓, VRAM↑) — 기본 꺼짐
 
     # 모델 로드 옵션
     CACHE_QUANT = ""            # KV 캐시 타입 (f16 / q8_0 / q4_0)
@@ -171,6 +172,7 @@ DB_TO_APPLY = {
     "llm_mmproj_path": "MMPROJ_PATH", "llm_lora_path": "LORA_PATH",
     "llm_stock_mode": "STOCK_MODE",
     "llm_mtp_path": "MTP_PATH", "llm_mtp_enabled": "MTP_ENABLED",
+    "llm_swa_full": "SWA_FULL",
     "context_length": "CONTEXT", "cpu_threads": "CPU_THREADS",
     "llm_cache_quant": "CACHE_QUANT", "llm_gpu_layers": "GPU_LAYERS",
     "llm_gpu_index": "GPU_INDEX", "llm_gpu_split": "GPU_SPLIT",
@@ -223,6 +225,7 @@ def _apply(data: dict):
     LLM.STOCK_MODE = bool(data.get("STOCK_MODE", False))
     LLM.MTP_PATH = data.get("MTP_PATH", "")
     LLM.MTP_ENABLED = bool(data.get("MTP_ENABLED", False))
+    LLM.SWA_FULL = bool(data.get("SWA_FULL", False))
 
     LLM.CACHE_QUANT = data.get("CACHE_QUANT", "")
     LLM.GPU_INDEX = data.get("GPU_INDEX", "0")
@@ -306,6 +309,7 @@ def snapshot() -> dict:
         "MMPROJ_PATH": LLM.MMPROJ_PATH, "LORA_PATH": LLM.LORA_PATH,
         "STOCK_MODE": LLM.STOCK_MODE,
         "MTP_PATH": LLM.MTP_PATH, "MTP_ENABLED": LLM.MTP_ENABLED,
+        "SWA_FULL": LLM.SWA_FULL,
         "CACHE_QUANT": LLM.CACHE_QUANT,
         "GPU_INDEX": LLM.GPU_INDEX, "GPU_SPLIT": LLM.GPU_SPLIT,
         "GPU_LAYERS": LLM.GPU_LAYERS, "GPU_DEVICES": LLM.GPU_DEVICES,
