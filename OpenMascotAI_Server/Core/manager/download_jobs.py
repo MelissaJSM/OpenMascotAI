@@ -17,12 +17,10 @@ import threading
 import time
 import zipfile
 
-import httpx  # noqa: F401 — 스트림 헬퍼는 download_http로 옮겼지만 테스트가 이 모듈 전역(dl.httpx)을 패치한다
-
 import Core.runtime.server_config as server_config
 from Core.LlamaCpp import binaries
 from Core.manager.download_http import (  # noqa: F401 — 잡 클래스가 모듈 전역으로 참조하고,
-    HF_API_TIMEOUT, REQUEST_TIMEOUT, HfApi, hf_hub_url, http_get_stream,  # 테스트가 이 이름을 패치한다
+    HF_API_TIMEOUT, HfApi, hf_hub_url, http_get_stream,  # 테스트가 이 이름을 패치한다
     close_quietly,
 )
 

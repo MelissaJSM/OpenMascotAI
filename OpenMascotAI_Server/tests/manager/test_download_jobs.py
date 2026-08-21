@@ -9,6 +9,7 @@ import zipfile
 import httpx
 import pytest
 
+import Core.manager.download_http as dh
 import Core.manager.download_jobs as dl
 from Core.manager.download_jobs import ArchiveJob, BaseJob, HfRepoJob
 
@@ -89,7 +90,7 @@ def test_http_get_stream_closes_client_when_send_fails(monkeypatch):
         def send(self, request, stream): raise httpx.ConnectError("boom")
         def close(self): closed.append(True)
 
-    monkeypatch.setattr(dl.httpx, "Client", FakeClient)
+    monkeypatch.setattr(dh.httpx, "Client", FakeClient)
 
     with pytest.raises(httpx.ConnectError):
         dl.http_get_stream("http://x/a.bin")
@@ -108,11 +109,11 @@ def test_http_get_stream_passes_finite_timeout(monkeypatch):
         def send(self, request, stream): return _Resp(b"x")
         def close(self): pass
 
-    monkeypatch.setattr(dl.httpx, "Client", FakeClient)
+    monkeypatch.setattr(dh.httpx, "Client", FakeClient)
     dl.http_get_stream("http://x/a.bin")
 
-    assert seen["timeout"] is dl.REQUEST_TIMEOUT
-    assert dl.REQUEST_TIMEOUT.connect == 10.0 and dl.REQUEST_TIMEOUT.read == 30.0
+    assert seen["timeout"] is dh.REQUEST_TIMEOUT
+    assert dh.REQUEST_TIMEOUT.connect == 10.0 and dh.REQUEST_TIMEOUT.read == 30.0
     assert seen["follow_redirects"] is True
 
 
