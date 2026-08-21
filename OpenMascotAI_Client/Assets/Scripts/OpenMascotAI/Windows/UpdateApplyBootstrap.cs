@@ -58,7 +58,12 @@ namespace OpenMascotAI.Windows
             finally
             {
                 // 씬·설정 로드 전에 끝낸다 — Application.Quit은 프레임 끝이라 그 사이 씬 Awake가 _update/ 안에 뭔가 쓸 수 있다.
-                Environment.Exit(code);
+                // Environment.Exit는 IL2CPP 플레이어에서 프로세스를 끝내지 못한다(E2E 실측 2026-08-21: apply ok 뒤에도 stage exe가
+                // 살아남아 유령 batchmode 프로세스가 됐다). 로그는 AppendAllText로 이미 flush됐으니 자기 프로세스를 바로 Kill한다.
+                // 종료코드는 Kill 전에 로그로만 남는다(읽는 쪽도 없다 — 구 앱은 이미 종료).
+                try { File.AppendAllText(Path.Combine(stageDir ?? ".", "apply-exit.log"), $"[{DateTime.Now:HH:mm:ss}] exit code {code}\n"); } catch { /* ignored */ }
+                try { Process.GetCurrentProcess().Kill(); } catch { /* ignored */ }
+                Environment.Exit(code);   // Kill이 막힌 경우의 폴백
             }
 #endif
         }
