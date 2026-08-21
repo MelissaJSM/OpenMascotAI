@@ -15,7 +15,7 @@ import requests
 
 URL = "http://127.0.0.1:3982/v1/chat/completions"
 
-# Core/ai/llm_handler.OBSERVE_JSON_SCHEMA와 동기 유지 (standalone 스크립트라 import 대신 사본 사용)
+# Core/ai/llm_prompts.OBSERVE_JSON_SCHEMA와 동기 유지 (standalone 스크립트라 import 대신 사본 사용)
 OBSERVE_JSON_SCHEMA = {
     "type": "object",
     "properties": {
