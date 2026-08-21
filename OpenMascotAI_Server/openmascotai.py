@@ -23,7 +23,7 @@ import webbrowser
 import uvicorn
 
 from Core.manager.app import create_app
-from Core.process_utils import is_port_free
+from Core.runtime.process_utils import is_port_free
 
 MANAGER_HOST = "127.0.0.1"
 MANAGER_PORT_START = 3990   # 메인(3545)/오디오(3546)/LLM(3982)/TTS(4595)와 겹치지 않는 대역

@@ -9,9 +9,9 @@ import logging
 import os
 import platform
 
-import Core.server_config as server_config
+import Core.runtime.server_config as server_config
 from Core.LlamaCpp import binaries, releases
-from Core.essential_check import check_essential_files
+from Core.runtime.essential_check import check_essential_files
 from Core.manager.log_bus import SUCCESS_LEVEL
 from Core.manager.registry import build_essential_registry
 from Core.manager.update.semver import display as _ver

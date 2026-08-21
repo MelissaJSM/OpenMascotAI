@@ -1,7 +1,7 @@
 """_build_llm_invocation — llama-server -c 가 슬롯 수 × CONTEXT(슬롯별 독립 KV 균등 분할)인지."""
 from types import SimpleNamespace
 
-import Core.server_config as server_config
+import Core.runtime.server_config as server_config
 from Core.LlamaCpp.server_args import LLM_N_SLOTS
 from Core.manager.supervisor_launch import SupervisorLaunchMixin
 

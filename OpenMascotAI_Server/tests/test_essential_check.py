@@ -1,4 +1,4 @@
-# Core/essential_check.py 커버: 필수 파일 상태 판정(ok/missing/damaged/skipped).
+# Core/runtime/essential_check.py 커버: 필수 파일 상태 판정(ok/missing/damaged/skipped).
 # 실제 파일시스템(tmp_path)에 키 파일·가짜 아카이브를 배치해 검증한다.
 import io
 import os
@@ -7,8 +7,8 @@ import zipfile
 
 import pytest
 
-import Core.essential_check as ec
-from Core.essential_check import CheckResult, check_essential_files
+import Core.runtime.essential_check as ec
+from Core.runtime.essential_check import CheckResult, check_essential_files
 from Core.onnx_classifier import REQUIRED_FILES
 
 

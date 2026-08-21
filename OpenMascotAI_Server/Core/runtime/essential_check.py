@@ -1,5 +1,5 @@
 # ──────────────────────────────────────────────────────────────────────────────
-# Core/essential_check.py
+# Core/runtime/essential_check.py
 # 기동 시 필수 파일(llama.cpp/GptSoVits/ffmpeg/감정분석/검색분류/음성인식) 설치 상태 점검.
 # 키 파일 존재만 검사한다 (네트워크·전체 CRC 없음 — 수십 ms).
 # llama.cpp는 설치 빌드를 스캔으로 판정한다(고정 버전 상수 없음).

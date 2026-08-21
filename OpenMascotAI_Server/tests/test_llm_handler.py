@@ -1,5 +1,5 @@
 import Core.llm_handler as llm_handler
-import Core.server_config as server_config
+import Core.runtime.server_config as server_config
 
 
 def test_init_tokenizer_uses_gguf_file_argument(monkeypatch):

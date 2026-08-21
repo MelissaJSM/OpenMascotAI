@@ -6,9 +6,9 @@
 import asyncio
 import logging
 
-import Core.server_config as server_config
+import Core.runtime.server_config as server_config
 from Core.manager.output_pipeline import OutputPipeline
-from Core.process_utils import force_free_port, terminate_tree
+from Core.runtime.process_utils import force_free_port, terminate_tree
 
 logger = logging.getLogger("system.server_control.process")
 logger_llm = logging.getLogger("llm.server_control.process")

@@ -10,8 +10,8 @@
 import asyncio
 import logging
 
-import Core.server_config as server_config
-from Core.process_utils import probe_host
+import Core.runtime.server_config as server_config
+from Core.runtime.process_utils import probe_host
 
 logger = logging.getLogger("system.server_control.health")
 

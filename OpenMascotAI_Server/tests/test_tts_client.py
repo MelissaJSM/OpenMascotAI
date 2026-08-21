@@ -2,7 +2,7 @@ import os
 import wave
 
 import Core.tts_client as tts_client
-from Core.server_config import TTS, TTS_EMOTION_KEYS
+from Core.runtime.server_config import TTS, TTS_EMOTION_KEYS
 
 
 def test_payload_contains_only_supported_fields(monkeypatch):

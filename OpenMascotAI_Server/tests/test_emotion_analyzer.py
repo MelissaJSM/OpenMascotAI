@@ -3,7 +3,7 @@ import os
 import pytest
 
 import Core.emotion_analyzer as ea
-import Core.server_config as server_config
+import Core.runtime.server_config as server_config
 
 
 ID2LABEL_7 = {0: "기쁨", 1: "분노", 2: "상처", 3: "불안", 4: "당황", 5: "슬픔", 6: "중립"}

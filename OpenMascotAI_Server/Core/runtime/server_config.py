@@ -1,5 +1,5 @@
 # ──────────────────────────────────────────────────────────────────────────────
-# Core/server_config.py
+# Core/runtime/server_config.py
 # 서버 전역 설정 관리 모듈
 # 설정의 단일 출처는 SQLite(serverSettings 테이블, id=1 단일 행)다.
 # import 시 1회 DB에서 로드해 각 클래스(LLM, TTS 등)에 매핑한다.
@@ -14,23 +14,23 @@ import sqlite3
 # (deprecated) 구버전 설정 파일 경로 — 설정은 더 이상 config.json에서 읽지 않는다.
 # 기존 사용자 1회 이관 훅(관리 서버 기동 시, Core/manager/app.py)만 참조한다.
 DEFAULT_CFG = os.path.abspath(
-    os.path.join(os.path.dirname(__file__), "..", "config.json")
+    os.path.join(os.path.dirname(__file__), "..", "..", "config.json")
 )
 
 # 모델 다운로드 경로 (프로젝트 루트/Models)
 DOWNLOAD_DIR = os.path.abspath(
-    os.path.join(os.path.dirname(__file__), "..", "Models")
+    os.path.join(os.path.dirname(__file__), "..", "..", "Models")
 )
 
 # 런타임 코어파일 경로 (프로젝트 루트/Lib)
 # llama.cpp 프리빌드, GptSoVits 엔진, 감정/검색 ONNX가 모여 있다. LLM GGUF는 Models/ 유지.
 LIB_DIR = os.path.abspath(
-    os.path.join(os.path.dirname(__file__), "..", "Lib")
+    os.path.join(os.path.dirname(__file__), "..", "..", "Lib")
 )
 
 # DB 파일 경로 (프로젝트 루트/data — 폴더는 첫 연결 시 자동 생성, gitignore 대상)
 DB_PATH = os.path.abspath(
-    os.path.join(os.path.dirname(__file__), "..", "data", "lucia.db")
+    os.path.join(os.path.dirname(__file__), "..", "..", "data", "lucia.db")
 )
 
 class PORTS:

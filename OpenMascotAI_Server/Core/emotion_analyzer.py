@@ -13,7 +13,7 @@ import os
 import threading
 from typing import Dict, List, Union
 
-import Core.server_config as server_config
+import Core.runtime.server_config as server_config
 from Core import onnx_device
 from Core.onnx_classifier import OnnxTextClassifier
 

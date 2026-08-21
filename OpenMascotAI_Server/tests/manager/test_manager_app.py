@@ -15,7 +15,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import Core.gpu_info as gpu_info
-import Core.server_config as server_config
+import Core.runtime.server_config as server_config
 from Core.__version__ import __version__
 from Core.manager.app import create_app
 from Core.db.sql_schema import ensure_schema
@@ -968,7 +968,7 @@ def test_static_index_served(tmp_path, monkeypatch):
 
 # ── 기동 점검 (startup_checks) ────────────────────────────────────────────────
 def test_startup_check_logs_success_summary(monkeypatch, caplog):
-    from Core.essential_check import CheckResult
+    from Core.runtime.essential_check import CheckResult
     from Core.manager import startup_checks
     from Core.manager.log_bus import SUCCESS_LEVEL
 
@@ -986,7 +986,7 @@ def test_startup_check_logs_success_summary(monkeypatch, caplog):
 
 
 def test_startup_check_reports_problems(monkeypatch, caplog):
-    from Core.essential_check import CheckResult
+    from Core.runtime.essential_check import CheckResult
     from Core.manager import startup_checks
 
     monkeypatch.setattr(startup_checks, "build_essential_registry", lambda: [])
@@ -1008,7 +1008,7 @@ def test_startup_check_reports_problems(monkeypatch, caplog):
 
 def test_startup_check_missing_detail_is_appended(monkeypatch, caplog):
     """missing의 detail(리포 기본 파일만 있음/잔재 안내 등)이 로그에 병기된다."""
-    from Core.essential_check import CheckResult
+    from Core.runtime.essential_check import CheckResult
     from Core.manager import startup_checks
 
     monkeypatch.setattr(startup_checks, "build_essential_registry", lambda: [])
@@ -1069,7 +1069,7 @@ def test_llamacpp_update_check_offline_is_quiet(monkeypatch, caplog):
 def test_startup_check_skipped_is_excluded_from_total_and_warns(monkeypatch, caplog):
     """skipped 항목은 요약 분모에서 빠지고, detail이 있으면 WARNING으로 안내한다
     (리눅스 시스템 ffmpeg 부재 안내 경로)."""
-    from Core.essential_check import CheckResult
+    from Core.runtime.essential_check import CheckResult
     from Core.manager import startup_checks
     from Core.manager.log_bus import SUCCESS_LEVEL
 
@@ -1091,7 +1091,7 @@ def test_startup_check_skipped_is_excluded_from_total_and_warns(monkeypatch, cap
 
 def test_startup_check_ok_with_residue_detail_logs_info(monkeypatch, caplog):
     """정상이지만 잔재(.part/.tmp)가 있으면 경고가 아니라 INFO 안내다."""
-    from Core.essential_check import CheckResult
+    from Core.runtime.essential_check import CheckResult
     from Core.manager import startup_checks
 
     monkeypatch.setattr(startup_checks, "build_essential_registry", lambda: [])

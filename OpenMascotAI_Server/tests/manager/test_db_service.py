@@ -9,7 +9,7 @@ import sqlite3
 
 import pytest
 
-import Core.server_config as server_config
+import Core.runtime.server_config as server_config
 from Core.manager import db_service
 from Core.db.sql_schema import ensure_schema
 
@@ -455,7 +455,7 @@ def test_browse_functions_swallow_errors(monkeypatch):
 
 def test_reset_settings_delegates_and_reloads(monkeypatch):
     """설정 초기화: DatabaseManager.reset_settings 위임 + 성공 시 server_config.reload."""
-    import Core.server_config as server_config
+    import Core.runtime.server_config as server_config
 
     class FakeReset:
         called = 0
@@ -474,7 +474,7 @@ def test_reset_settings_delegates_and_reloads(monkeypatch):
 
 def test_reset_settings_failure_skips_reload(monkeypatch):
     """초기화 실패 시 reload를 부르지 않고 ok=False 리포트."""
-    import Core.server_config as server_config
+    import Core.runtime.server_config as server_config
 
     class Refuse:
         def reset_settings(self):

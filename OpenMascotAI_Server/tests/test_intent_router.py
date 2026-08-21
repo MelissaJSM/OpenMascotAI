@@ -1,5 +1,5 @@
 import Core.intent_router as intent_router
-import Core.server_config as server_config
+import Core.runtime.server_config as server_config
 
 
 class FakeClassifier:

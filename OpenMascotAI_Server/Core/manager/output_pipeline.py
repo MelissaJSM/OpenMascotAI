@@ -9,8 +9,8 @@ from datetime import datetime
 
 import pytz
 
-from Core.failure_diagnosis import classify_line
-from Core.process_utils import sanitize_process_output
+from Core.runtime.failure_diagnosis import classify_line
+from Core.runtime.process_utils import sanitize_process_output
 
 # 로그 필터링 키워드 (불필요한 로그 제외 — 진단 링버퍼에는 원본이 보존된다)
 NOISY_KEYWORDS = (

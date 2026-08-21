@@ -7,8 +7,8 @@ import logging
 import os
 import platform
 
-import Core.server_config as server_config
-from Core import essential_check
+import Core.runtime.server_config as server_config
+from Core.runtime import essential_check
 from Core.LlamaCpp import binaries, releases
 from Core.manager.download_jobs import (  # noqa: F401 — 기존 경로 호환 재export
     ArchiveJob,

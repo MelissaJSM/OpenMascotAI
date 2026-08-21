@@ -1,7 +1,7 @@
 import os
 import re
 
-import Core.server_config as server_config
+import Core.runtime.server_config as server_config
 from Core.manager.registry import build_default_registry, build_essential_registry
 
 # Legacy exllamav3 bpw naming looked like "..._2_0", "..._4_0", "..._6_0", "..._8_0"
@@ -113,7 +113,7 @@ def test_real_registry_passes_essential_check():
     """실 레지스트리가 기동 점검을 예외 없이 완주한다 — 레지스트리·점검 간 계약 고정.
 
     (과거 binaries 상수 제거 때 이 계약이 깨진 채 4커밋을 통과한 전례가 있다.)"""
-    from Core.essential_check import check_essential_files
+    from Core.runtime.essential_check import check_essential_files
     results = check_essential_files(build_essential_registry(system="Windows"),
                                     system="Windows")
     assert len(results) == 6

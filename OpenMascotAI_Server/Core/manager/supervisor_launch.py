@@ -15,13 +15,13 @@ import secrets
 import sys
 
 import Core.gpu_info as gpu_info
-import Core.server_config as server_config
+import Core.runtime.server_config as server_config
 from Core.LlamaCpp import gpu_config
 from Core.LlamaCpp.binaries import ServerBinary, resolve_server_binary
 from Core.LlamaCpp.server_args import (build_server_args, llm_total_context,
                                        resolve_model_files)
 from Core.manager.managed_process import init_server_settings
-from Core.process_utils import force_free_port, is_port_free
+from Core.runtime.process_utils import force_free_port, is_port_free
 
 logger = logging.getLogger("system.server_control.launch")
 

@@ -16,7 +16,7 @@ from fastapi import WebSocket
 
 import Core.llm_handler as llm_handler
 import Core.memory as memory
-import Core.server_config as server_config
+import Core.runtime.server_config as server_config
 from Core.emotion_analyzer import analyze_emotion
 from Core.frame_gate import compute_dhash, hamming_distance
 from Core.llm_handler import generate_llm_response, InputTypeValue

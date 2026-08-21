@@ -8,7 +8,7 @@ import requests
 from typing import Optional
 
 # 프로젝트 설정
-from Core.server_config import TTS
+from Core.runtime.server_config import TTS
 
 # ──────────────────────────────────────────────────────────────────────────────
 # 설정 및 상수

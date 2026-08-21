@@ -12,7 +12,7 @@ import platform
 from dataclasses import dataclass
 from typing import Dict, List, Optional
 
-import Core.server_config as server_config
+import Core.runtime.server_config as server_config
 
 
 @dataclass(frozen=True)

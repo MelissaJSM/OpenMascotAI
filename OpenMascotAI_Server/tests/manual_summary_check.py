@@ -10,7 +10,7 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 import Core.memory as memory
 import Core.llm_handler as llm_handler
-import Core.server_config as server_config
+import Core.runtime.server_config as server_config
 
 SAMPLE_PAIRS = [
     {"id": 1, "user": "나 오늘 고양이 데려왔어! 이름은 모카야.",

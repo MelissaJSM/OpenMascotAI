@@ -11,7 +11,7 @@ import socketserver
 import time
 import uuid
 
-import Core.server_config as server_config
+import Core.runtime.server_config as server_config
 
 logger = logging.getLogger("server.audio")
 

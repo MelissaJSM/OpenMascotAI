@@ -11,7 +11,7 @@ import logging
 import os
 import wave
 
-import Core.server_config as server_config
+import Core.runtime.server_config as server_config
 
 logger = logging.getLogger("system.manager.config")
 

@@ -13,7 +13,7 @@ import pytest
 from PIL import Image
 
 import Core.server.handlers as handlers
-import Core.server_config as server_config
+import Core.runtime.server_config as server_config
 from Core.db.sql import DatabaseManager
 
 

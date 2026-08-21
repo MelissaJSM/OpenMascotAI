@@ -14,7 +14,7 @@ import os
 import sqlite3
 from datetime import datetime
 
-import Core.server_config as server_config
+import Core.runtime.server_config as server_config
 from Core.db.sql_schema import EXPECTED_SCHEMA, ensure_schema
 from Core.db.sql_settings import SettingsMixin
 

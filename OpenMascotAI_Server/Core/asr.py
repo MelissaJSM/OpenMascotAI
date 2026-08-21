@@ -10,7 +10,7 @@ import re
 
 import requests
 
-import Core.server_config as server_config
+import Core.runtime.server_config as server_config
 
 # HF 리포 및 파일명 — 스모크 테스트(2026-08-13)에서 실측 검증된 조합
 ASR_REPOS = {

@@ -14,7 +14,7 @@ from Core.rag_search import preprocess_webrag
 from Core import intent_router
 from Core.db.sql import DatabaseManager
 from transformers import AutoTokenizer
-import Core.server_config as server_config
+import Core.runtime.server_config as server_config
 
 LLAMA_SERVER_URL = os.environ.get("LLAMA_SERVER_URL", "http://127.0.0.1:3982")
 LLAMA_SERVER_MODEL = os.environ.get("LLAMA_SERVER_MODEL", "lucia_gemma-4_31b_8_0")

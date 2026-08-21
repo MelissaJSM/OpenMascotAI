@@ -1,6 +1,6 @@
 import socket
 
-from Core.process_utils import is_port_free, sanitize_process_output
+from Core.runtime.process_utils import is_port_free, sanitize_process_output
 
 
 def test_is_port_free_detects_bound_port():

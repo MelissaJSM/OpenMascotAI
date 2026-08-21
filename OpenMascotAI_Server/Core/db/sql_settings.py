@@ -8,7 +8,7 @@
 import json
 import sqlite3
 
-import Core.server_config as server_config
+import Core.runtime.server_config as server_config
 
 # save_command가 upsert하는 serverSettings 컬럼 전수 (id 제외 — 단일 행 PK라
 # SQL이 상수 1로 직접 넣는다). server_config.DB_TO_APPLY 키 집합과 정확히

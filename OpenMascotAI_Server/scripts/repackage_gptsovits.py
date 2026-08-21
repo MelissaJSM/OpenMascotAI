@@ -25,7 +25,7 @@ import zipfile
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, _PROJECT_ROOT)
 
-from Core.essential_check import gptsovits_installed          # noqa: E402
+from Core.runtime.essential_check import gptsovits_installed          # noqa: E402
 from Core.manager.registry import GPTSOVITS_URL               # noqa: E402
 
 SRC_DIR = os.path.join(_PROJECT_ROOT, "Lib", "GptSoVits")

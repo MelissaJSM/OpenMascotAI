@@ -6,7 +6,7 @@
 # 픽스처(tests/conftest.py 공용)로 테스트 후 실 DB 기준 복원한다 —
 # tests/test_server_config.py의 관례와 동일.
 # ──────────────────────────────────────────────────────────────────────────────
-import Core.server_config as server_config
+import Core.runtime.server_config as server_config
 
 
 def test_asr_defaults(restore_config_after):

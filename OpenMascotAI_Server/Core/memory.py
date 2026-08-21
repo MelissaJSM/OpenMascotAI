@@ -8,7 +8,7 @@
 # ──────────────────────────────────────────────────────────────────────────────
 import re
 import threading
-import Core.server_config as server_config
+import Core.runtime.server_config as server_config
 
 # 토크나이저 미로드 시 근사치 (한국어 기준 대략 2.5글자 = 1토큰, 보수적으로 잡음)
 CHARS_PER_TOKEN = 2.5

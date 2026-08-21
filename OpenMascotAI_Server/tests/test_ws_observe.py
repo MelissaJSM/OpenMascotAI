@@ -11,7 +11,7 @@ from PIL import Image
 
 import Core.server.audio_store as audio_store
 import Core.server.handlers as handlers
-import Core.server_config as server_config
+import Core.runtime.server_config as server_config
 from Core.frame_gate import compute_dhash
 
 

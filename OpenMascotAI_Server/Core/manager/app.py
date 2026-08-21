@@ -22,7 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
 
 import Core.gpu_info as gpu_info
-import Core.server_config as server_config
+import Core.runtime.server_config as server_config
 from Core.__version__ import __version__
 from Core.manager import browse, config_service, db_service, startup_checks
 from Core.manager.downloads import DownloadManager

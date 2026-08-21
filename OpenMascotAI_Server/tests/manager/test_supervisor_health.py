@@ -1,7 +1,7 @@
 import asyncio
 from types import SimpleNamespace
 
-import Core.server_config as server_config
+import Core.runtime.server_config as server_config
 from Core.manager.event_bus import EventBus
 from Core.manager.supervisor import Supervisor
 

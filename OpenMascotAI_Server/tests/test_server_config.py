@@ -10,7 +10,7 @@ import json
 import os
 import sqlite3
 
-import Core.server_config as server_config
+import Core.runtime.server_config as server_config
 from Core.db.sql_schema import ensure_schema
 
 
@@ -462,7 +462,7 @@ def test_aux_gpu_index_defaults_to_auto(restore_config_after):
 def test_lib_dir_points_to_project_root_lib():
     """LIB_DIR은 프로젝트 루트의 Lib 폴더를 가리키는 절대경로 상수여야 한다."""
     expected = os.path.abspath(
-        os.path.join(os.path.dirname(server_config.__file__), "..", "Lib"))
+        os.path.join(os.path.dirname(server_config.__file__), "..", "..", "Lib"))
     assert server_config.LIB_DIR == expected
 
 

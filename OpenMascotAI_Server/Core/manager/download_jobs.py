@@ -19,7 +19,7 @@ import zipfile
 
 import httpx
 
-import Core.server_config as server_config
+import Core.runtime.server_config as server_config
 from Core.LlamaCpp import binaries
 
 logger = logging.getLogger("system.manager.download_jobs")

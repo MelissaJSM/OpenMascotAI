@@ -8,7 +8,7 @@ import sqlite3
 
 import pytest
 
-import Core.server_config as server_config
+import Core.runtime.server_config as server_config
 from Core.db.sql import DatabaseManager
 
 FILTER_COLUMNS = ("filter_use_gpu", "filter_gpu_index")
@@ -290,7 +290,7 @@ def test_query_logs_orders_and_paginates(db):
 
 def test_reset_settings_restores_ddl_defaults_and_keeps_logs(db):
     """설정 초기화: serverSettings만 DDL 기본값으로 — logs·memoryState 무손상."""
-    import Core.server_config as server_config
+    import Core.runtime.server_config as server_config
     # 커스텀 값 저장 + 로그·메모리 상태를 만들어 둔다
     orig = server_config.LLM.CPU_THREADS
     server_config.LLM.CPU_THREADS = 8
@@ -312,7 +312,7 @@ def test_reset_settings_restores_ddl_defaults_and_keeps_logs(db):
 
 def test_reset_settings_failure_rolls_back(db, monkeypatch):
     """재시드 실패 시 DELETE도 롤백 — 기존 설정 행이 그대로 남아야 한다."""
-    import Core.server_config as server_config
+    import Core.runtime.server_config as server_config
     orig = server_config.LLM.CPU_THREADS
     server_config.LLM.CPU_THREADS = 7
     try:

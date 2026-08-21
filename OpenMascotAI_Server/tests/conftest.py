@@ -4,7 +4,7 @@
 # ──────────────────────────────────────────────────────────────────────────────
 import pytest
 
-import Core.server_config as server_config
+import Core.runtime.server_config as server_config
 
 # 실제 사용자 DB 경로 — 어떤 테스트 픽스처도 돌기 전(conftest import 시점)에
 # 캡처한다. 아래 autouse 격리 픽스처가 DB_PATH를 바꾸므로 이후에 읽으면 tmp.

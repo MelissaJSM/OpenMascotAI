@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-import Core.server_config as server_config
+import Core.runtime.server_config as server_config
 from Core.LlamaCpp.binaries import ServerBinary
 from Core.manager.event_bus import EventBus
 from Core.manager.supervisor import Supervisor

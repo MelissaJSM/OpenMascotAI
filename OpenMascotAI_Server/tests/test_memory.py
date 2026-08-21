@@ -1,7 +1,7 @@
 import pytest
 
 import Core.memory as memory
-import Core.server_config as server_config
+import Core.runtime.server_config as server_config
 from Core.db.sql import DatabaseManager
 
 

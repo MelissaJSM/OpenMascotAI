@@ -8,7 +8,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-import Core.server_config as server_config
+import Core.runtime.server_config as server_config
 from Core.server.app import app
 
 

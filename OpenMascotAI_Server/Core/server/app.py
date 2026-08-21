@@ -23,7 +23,7 @@ from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 # --- Core 모듈
-import Core.server_config as server_config
+import Core.runtime.server_config as server_config
 from Core.__version__ import __version__
 import Core.asr as asr_core
 from Core.db.sql import DatabaseManager
@@ -31,9 +31,9 @@ from Core.llm_handler import init_tokenizer, check_llm_backend_status
 from Core.emotion_analyzer import analyze_emotion
 from Core import intent_router
 from Core.tts_client import text_to_speech
-from Core.runtime_control import restart_auto
+from Core.runtime.runtime_control import restart_auto
 from Core.gpu_info import get_all_vram_info
-from Core.process_utils import probe_host
+from Core.runtime.process_utils import probe_host
 
 from Core.server.audio_store import (
     TEMP_IMAGE_PATH, FILE_SERVER_PORT,

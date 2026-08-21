@@ -187,7 +187,7 @@ def test_hf_files_job_errors_on_missing_repo_file(tmp_path, monkeypatch):
 
 # ── 기동 점검(essential_check) — hf_files 판정 ────────────────────────────────
 def test_essential_check_hf_files_states(tmp_path):
-    from Core.essential_check import check_essential_files
+    from Core.runtime.essential_check import check_essential_files
 
     class _It:
         key, kind, enabled = "Asr", "hf_files", True

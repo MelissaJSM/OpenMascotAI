@@ -1,10 +1,10 @@
-# Core/failure_diagnosis.py 커버: 실시간 오류 줄 분류(classify_line)와
+# Core/runtime/failure_diagnosis.py 커버: 실시간 오류 줄 분류(classify_line)와
 # 비정상 종료 진단(diagnose)의 시그니처 매칭·우선순위·폴백.
 import logging
 
 import pytest
 
-from Core.failure_diagnosis import Diagnosis, classify_line, diagnose
+from Core.runtime.failure_diagnosis import Diagnosis, classify_line, diagnose
 
 
 # ── diagnose: 시그니처별 진단 ─────────────────────────────────────────

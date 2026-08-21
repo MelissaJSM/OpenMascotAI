@@ -14,7 +14,7 @@ import sqlite3
 import uuid
 from datetime import datetime
 
-import Core.server_config as server_config
+import Core.runtime.server_config as server_config
 
 logger = logging.getLogger("system.manager.db")
 
@@ -470,7 +470,7 @@ def reset_settings() -> dict:
     logs·memoryState는 무손상 (clear_logs의 반대 범위). 실패는 ok=False 리포트로.
     """
     from Core.db.sql import DatabaseManager
-    import Core.server_config as server_config
+    import Core.runtime.server_config as server_config
     try:
         ok = DatabaseManager().reset_settings()
         if ok and not server_config.reload():   # 초기화된 기본값을 관리 서버 전역에 반영
