@@ -12,8 +12,9 @@ using S = OpenMascotAI.Settings.SettingsService;
 namespace OpenMascotAI.Intro
 {
     /// <summary>인트로 오케스트레이터 — 체크 단계를 순서대로 실행하는 코루틴 1개를 소유한다.
-    /// 흐름: 페이드인 → 설정 로드 → 서버 /health 1회 → VAD 확보(없음/손상 시 자동 다운로드)
-    /// → 페이드아웃 → MainScene. 실패 시 멈춰서 [재시도]/[그래도 시작]을 기다린다.
+    /// 흐름: 페이드인 → 설정 로드 → 업데이트 확인(새 버전이면 묻고, 동의 시 내려받아 적용 모드로 재기동)
+    /// → 서버 /health 1회 → VAD 확보(없음/손상 시 자동 다운로드) → 페이드아웃 → MainScene.
+    /// 실패 시 멈춰서 [재시도]/[그래도 시작]을 기다린다.
     /// 문구·전이는 IntroFlowModel, 다운로드는 FileDownloadService에 위임.</summary>
     public class IntroFlowController : MonoBehaviour
     {
@@ -63,7 +64,7 @@ namespace OpenMascotAI.Intro
                         success = true;
                         break;
                     case IntroStep.UpdateCheck:
-                        success = true;   // 임시 — Task 10(RunUpdateCheck)이 채운다. 빈 case로 두면 매 부팅 실패 화면이 뜬다.
+                        yield return RunUpdateCheck(ok => success = ok);
                         break;
                     case IntroStep.ServerHealth:
                         yield return CheckServerHealth(ok => success = ok);
@@ -89,6 +90,71 @@ namespace OpenMascotAI.Intro
             view.ShowLoading(IntroFlowModel.StatusText(IntroStep.Done));
             yield return view.FadeOut();
             SceneManager.LoadSceneAsync("MainScene");
+        }
+
+        /// <summary>업데이트 확인(스펙 §2). 확인 실패·오프라인·최신·건너뛴 버전 → 조용히 통과.
+        /// 새 버전이면 [지금 업데이트]/[나중에] — 나중에는 그 태그를 기억해 다시 묻지 않는다.
+        /// 지금 업데이트 뒤의 실패만 onDone(false) → 일반 실패 화면([재시도]=이 단계 재실행, [그래도 시작]=업데이트 없이 부팅).
+        /// 성공하면 적용 모드 프로세스를 띄우고 현 프로세스를 종료한다(이 코루틴은 돌아오지 않는다).</summary>
+        private IEnumerator RunUpdateCheck(System.Action<bool> onDone)
+        {
+            string appDir = UpdateChecker.AppDir;
+            UpdateChecker.CleanupLeftovers(appDir);   // 직전 업데이트의 _update/ 잔재 (apply.log → update-last.log)
+
+            var u = S.Current.update;
+            if (!u.checkOnStartup) { onDone(true); yield break; }
+            // 에디터: 프로젝트 루트가 '앱 폴더'가 되므로 override를 일부러 준 경우에만 흐름을 태운다(적용 단계는 아래서 차단).
+            bool overrideActive = !string.IsNullOrWhiteSpace(u.feedUrlOverride);
+            if (Application.isEditor && !overrideActive) { onDone(true); yield break; }
+
+            ReleaseInfo info = null; string err = null;
+            yield return UpdateChecker.FetchLatest(UpdateChecker.ApiUrl(u.feedUrlOverride), overrideActive, (i, e) => { info = i; err = e; });
+            if (info == null)
+            {
+                if (S.Current.misc.debug) Debug.Log("[Intro] 업데이트 확인 건너뜀: " + err);
+                onDone(true); yield break;
+            }
+            if (!UpdateFlowModel.ShouldAsk(true, Application.version, info.Tag, u.skippedVersion)) { onDone(true); yield break; }
+
+            view.ShowPrompt(UpdateFlowModel.PromptText(Application.version, info.Tag),
+                UpdateFlowModel.UpdateNowLabel, UpdateFlowModel.LaterLabel);
+            _decision = Decision.None;
+            yield return new WaitUntil(() => _decision != Decision.None);
+            if (_decision == Decision.Continue)   // 나중에
+            {
+                u.skippedVersion = info.Tag;
+                S.Save();
+                onDone(true); yield break;
+            }
+
+            // 지금 업데이트
+            view.ShowDownload(UpdateFlowModel.DownloadLabel, UpdateFlowModel.DownloadingStatus(info.Tag));
+            bool staged = false; string stageErr = null;
+            yield return UpdateChecker.DownloadAndStage(info, appDir, overrideActive,
+                onProgress: (p, elapsed) => view.SetDownloadProgress(p,
+                    DownloadMath.ProgressMeta(p, DownloadMath.EstimateRemainingSeconds(p, elapsed))),
+                onStatus: view.SetStatus,
+                done: (ok, e) => { staged = ok; stageErr = e; });
+            if (!staged)
+            {
+                Debug.LogWarning("[Intro] 업데이트 실패: " + stageErr);
+                onDone(false); yield break;
+            }
+            if (Application.isEditor)
+            {
+                Debug.Log("[Intro] 에디터 — 적용 단계 생략(스테이징까지만): " + UpdatePlan.StageDir(appDir));
+                onDone(true); yield break;
+            }
+            if (!UpdateChecker.LaunchApplier(appDir, UpdateChecker.CurrentPid))
+            {
+                Debug.LogWarning("[Intro] 적용기 기동 실패");
+                onDone(false); yield break;
+            }
+
+            view.ShowLoading(UpdateFlowModel.RestartingStatus);
+            Application.Quit();
+            yield return new WaitForSeconds(10f);   // Quit은 프레임 끝에 처리 — 그동안 다음 단계로 넘어가지 않게 붙잡는다
+            onDone(false);
         }
 
         /// <summary>서버 /health 1회 — 구 CheckServerHealth+IntroHealthCheck(같은 URL 중복 2회)를 통합.</summary>
