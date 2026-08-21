@@ -125,7 +125,7 @@ namespace OpenMascotAI.Intro.Tests
             Assert.IsFalse(Directory.Exists(AppPath(UpdatePlan.DataDirName + UpdatePlan.DataNewSuffix)), ".new 잔존 금지");
         }
 
-        [Test] public void ApplyFiles_WhenSecondRenameFails_RestoresOldData()
+        [Test, Platform(Include = "Win")] public void ApplyFiles_WhenSecondRenameFails_RestoresOldData()
         {
             // .new 안에 열린 핸들이 있으면 Windows가 .new → _Data rename을 거부한다(AV가 갓 복사된 파일을 스캔 중인 현실적 경로).
             // 첫 rename(_Data → .old)은 이미 끝난 뒤라 movedToOld 플래그가 없으면 _Data가 사라진 채 남는다.
@@ -182,6 +182,16 @@ namespace OpenMascotAI.Intro.Tests
             File.Delete(Path.Combine(_stage, UpdatePlan.ExeName));
             Assert.AreEqual(1, new UpdateApplier().Run(_stage, _app, 1));
             Assert.AreEqual("old-dll", R("GameAssembly.dll"));
+        }
+
+        [Test] public void Run_WhenStageHasNoExe_RelaunchesOld()
+        {
+            // stage exe가 없으면 이 시점에 구 앱은 이미 종료된 상태다 — 아무것도 안 뜬 채 남기지 않도록 구 앱을 재기동해야 한다.
+            File.Delete(Path.Combine(_stage, UpdatePlan.ExeName));
+            string launched = null;
+            var a = new UpdateApplier { Relaunch = exe => { launched = exe; return true; } };
+            Assert.AreEqual(1, a.Run(_stage, _app, 1));
+            Assert.AreEqual(AppPath(UpdatePlan.ExeName), launched);
         }
 
         [Test] public void Run_WhenApplyFails_RelaunchesOldAndReturns1()

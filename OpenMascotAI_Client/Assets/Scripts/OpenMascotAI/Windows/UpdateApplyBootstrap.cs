@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Threading;
 using OpenMascotAI.Intro;
 using UnityEngine;
 
@@ -19,19 +20,28 @@ namespace OpenMascotAI.Windows
             var args = Environment.GetCommandLineArgs();
             if (!UpdateFlowModel.HasApplyFlag(args)) return;   // 정상 부팅
 
-            string stageDir = Directory.GetParent(Application.dataPath)?.FullName;   // 이 exe의 폴더 = stage
-            if (!UpdateFlowModel.TryParseApplyArgs(args, out var appDir, out var pid))
-            {
-                // 플래그는 있는데 인자가 깨짐(리뷰: 드라이브 루트 설치의 끝 백슬래시 등) — 절대 일반 부팅으로 흘러가면 안 된다.
-                // 그대로 두면 stage의 새 exe가 창 없는 유령 프로세스로 남고 구 앱은 이미 종료돼 있다.
-                try { File.AppendAllText(Path.Combine(stageDir ?? ".", "apply-args-error.log"), string.Join(" | ", args) + "\n"); } catch { /* ignored */ }
-                Environment.Exit(1);
-                return;
-            }
-            string logPath = UpdatePlan.ApplyLogPath(appDir);
-            int code = 1;
+            // 여기서부터는 절대 씬 로드로 흘러가면 안 된다 — RuntimeInitializeOnLoad는 예외를 삼키고 씬 진행을 계속하므로,
+            // 예외가 밖으로 새면 창 없는 유령 batchmode 프로세스가 남는다. 그래서 전 구간을 try로 감싸고 finally에서만 Exit한다.
+            int code = 1;   // 기본값: 실패로 종료 — 성공 경로만 applier.Run의 반환값으로 덮어쓴다
+            string stageDir = null;
             try
             {
+                stageDir = Directory.GetParent(Application.dataPath)?.FullName;   // 이 exe의 폴더 = stage
+                if (stageDir == null)
+                {
+                    try { File.AppendAllText(Path.Combine(".", "bootstrap-fatal.log"), $"[{DateTime.Now:HH:mm:ss}] stageDir null — Application.dataPath 상위 폴더를 못 찾음\n"); } catch { /* ignored */ }
+                }
+
+                if (!UpdateFlowModel.TryParseApplyArgs(args, out var appDir, out var pid))
+                {
+                    // 플래그는 있는데 인자가 깨짐(리뷰: 드라이브 루트 설치의 끝 백슬래시 등) — 절대 일반 부팅으로 흘러가면 안 된다.
+                    // 그대로 두면 stage의 새 exe가 창 없는 유령 프로세스로 남고 구 앱은 이미 종료돼 있다.
+                    try { File.AppendAllText(Path.Combine(stageDir ?? ".", "apply-args-error.log"), string.Join(" | ", args) + "\n"); } catch { /* ignored */ }
+                    code = 1;
+                    return;
+                }
+
+                string logPath = UpdatePlan.ApplyLogPath(appDir);
                 Directory.CreateDirectory(Path.GetDirectoryName(logPath));
                 var applier = new UpdateApplier
                 {
@@ -43,22 +53,36 @@ namespace OpenMascotAI.Windows
             }
             catch (Exception e)
             {
-                try { File.AppendAllText(logPath, "bootstrap exception: " + e + "\n"); } catch { /* ignored */ }
+                try { File.AppendAllText(Path.Combine(stageDir ?? ".", "bootstrap-fatal.log"), $"[{DateTime.Now:HH:mm:ss}] bootstrap exception: {e}\n"); } catch { /* ignored */ }
             }
-            // 씬·설정 로드 전에 끝낸다 — Application.Quit은 프레임 끝이라 그 사이 씬 Awake가 _update/ 안에 뭔가 쓸 수 있다.
-            Environment.Exit(code);
+            finally
+            {
+                // 씬·설정 로드 전에 끝낸다 — Application.Quit은 프레임 끝이라 그 사이 씬 Awake가 _update/ 안에 뭔가 쓸 수 있다.
+                Environment.Exit(code);
+            }
 #endif
         }
 
+        /// <summary>구 프로세스 종료 대기 — 핸들 WaitForExit 대신 존재 폴링(SYNCHRONIZE 권한 불필요, 관리자 구 앱도 OK).
+        /// 같은 pid가 다른 프로세스에 재사용된 경우(이름이 우리 exe가 아님)도 '종료'로 본다.</summary>
         static bool WaitForProcessExit(int pid, TimeSpan timeout)
         {
-            try
+            var sw = Stopwatch.StartNew();
+            while (sw.Elapsed < timeout)
             {
-                using var p = Process.GetProcessById(pid);
-                return p.WaitForExit((int)timeout.TotalMilliseconds);
+                try
+                {
+                    using var p = Process.GetProcessById(pid);
+                    if (p.HasExited) return true;
+                    string name;
+                    try { name = p.ProcessName; } catch { name = null; }
+                    if (name != null && !name.StartsWith("OpenMascotAI", StringComparison.OrdinalIgnoreCase)) return true;   // pid 재사용
+                }
+                catch (ArgumentException) { return true; }   // 이미 없는 프로세스
+                catch (InvalidOperationException) { return true; }
+                Thread.Sleep(200);
             }
-            catch (ArgumentException) { return true; }   // 이미 없는 프로세스
-            catch (Exception) { return false; }
+            return false;
         }
     }
 }

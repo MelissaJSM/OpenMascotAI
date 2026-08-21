@@ -123,7 +123,7 @@ namespace OpenMascotAI.Intro
             if (_decision == Decision.Continue)   // 나중에
             {
                 u.skippedVersion = info.Tag;
-                S.Save();
+                if (!S.Save() && S.Current.misc.debug) Debug.LogWarning("[Intro] skippedVersion 저장 실패 — 다음 부팅에 다시 묻는다");
                 onDone(true); yield break;
             }
 
@@ -153,7 +153,8 @@ namespace OpenMascotAI.Intro
 
             view.ShowLoading(UpdateFlowModel.RestartingStatus);
             Application.Quit();
-            yield return new WaitForSeconds(10f);   // Quit은 프레임 끝에 처리 — 그동안 다음 단계로 넘어가지 않게 붙잡는다
+            yield return new WaitForSecondsRealtime(10f);   // Quit은 프레임 끝에 처리 — 그동안 다음 단계로 넘어가지 않게 붙잡는다
+            Debug.LogWarning("[Intro] Quit이 10초 안에 처리되지 않음 — 실패 화면으로");
             onDone(false);
         }
 

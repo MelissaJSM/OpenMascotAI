@@ -144,10 +144,11 @@ namespace OpenMascotAI.Intro
             string updateDir = UpdatePlan.UpdateDir(appDir);
             if (!Directory.Exists(updateDir)) return;
             // 적용기(stage exe)가 아직 살아 있으면 통째로 건너뛴다 — 부분 삭제(backup/만 지워짐)로 진행 중인 롤백을 망가뜨리지 않기 위해. 다음 부팅에 재시도.
+            // 읽기 전용 open은 실행 중 이미지에도 성공할 수 있어(이미지 섹션은 공유 테이블에 안 잡힘) 쓰기 접근으로 프로브한다 — 직후 지울 파일이라 무해.
             string stageExe = Path.Combine(UpdatePlan.StageDir(appDir), UpdatePlan.ExeName);
             if (File.Exists(stageExe))
             {
-                try { using (File.Open(stageExe, FileMode.Open, FileAccess.Read, FileShare.None)) { } }
+                try { using (File.Open(stageExe, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { } }
                 catch { return; }
             }
             try
@@ -183,6 +184,7 @@ namespace OpenMascotAI.Intro
         static string FirstToken(string text)
         {
             if (string.IsNullOrWhiteSpace(text)) return null;
+            text = text.TrimStart((char)0xFEFF);   // PS 5.1 `>` 리다이렉트로 만든 사이드카는 UTF-8 BOM이 붙는 경우가 있다
             var parts = text.Trim().Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length == 0) return null;
             string token = parts[0].ToLowerInvariant();
