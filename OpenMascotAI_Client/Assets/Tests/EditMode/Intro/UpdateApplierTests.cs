@@ -109,14 +109,20 @@ namespace OpenMascotAI.Intro.Tests
             Assert.AreEqual("new-a", R(UpdatePlan.DataDirName + "/Resources/a.bin"));
         }
 
-        [Test] public void ApplyFiles_RecoversOldDataLeftFromInterruptedSwap()
+        [Test] public void ApplyFiles_RecoversOldDataLeftFromInterruptedSwap_ThenRollbackKeepsOldData()
         {
             // 이전 적용이 두 rename 사이(_Data → .old 끝, .new → _Data 전)에서 죽은 상태: _Data 없음 + .old 있음.
+            // 이번 적용에서 GameAssembly.dll 잠금으로 다시 실패시켜, "pre-try 복구 → 스왑 → 롤백"이
+            // 이어져도 최종적으로 옛 데이터가 살아남는지 본다(半스왑 실패 시 .old 복귀가 movedToOld 기준이어야 함).
             Directory.Delete(AppPath(UpdatePlan.DataDirName), true);
             W(_app, UpdatePlan.DataDirName + UpdatePlan.DataOldSuffix + "/Resources/a.bin", "old-a");
-            UpdateApplier.ApplyFiles(_stage, _app, null);
-            Assert.AreEqual("new-a", R(UpdatePlan.DataDirName + "/Resources/a.bin"));
-            Assert.IsFalse(Directory.Exists(AppPath(UpdatePlan.DataDirName + UpdatePlan.DataOldSuffix)), ".old 정리");
+
+            using (new FileStream(AppPath("GameAssembly.dll"), FileMode.Open, FileAccess.Read, FileShare.None))
+                Assert.Throws<IOException>(() => UpdateApplier.ApplyFiles(_stage, _app, null));
+
+            Assert.AreEqual("old-a", R(UpdatePlan.DataDirName + "/Resources/a.bin"));
+            Assert.IsFalse(Directory.Exists(AppPath(UpdatePlan.DataDirName + UpdatePlan.DataOldSuffix)), ".old 잔존 금지");
+            Assert.IsFalse(Directory.Exists(AppPath(UpdatePlan.DataDirName + UpdatePlan.DataNewSuffix)), ".new 잔존 금지");
         }
 
         [Test] public void Run_WaitsForExit_AppliesAndRelaunches()
@@ -177,6 +183,17 @@ namespace OpenMascotAI.Intro.Tests
             var a = new UpdateApplier { Relaunch = _ => false };
             Assert.AreEqual(2, a.Run(_stage, _app, 1));
             Assert.AreEqual("new-exe", R(UpdatePlan.ExeName), "적용은 됐다");
+        }
+
+        [Test] public void Run_WhenRelaunchThrowsAfterApply_Returns2_NotRollback()
+        {
+            // 적용은 이미 성공한 뒤 재기동에서 예외가 나면, "적용 실패" catch로 오인해 구버전을
+            // 재기동 시도하면 안 된다 — 적용된 새 버전을 그대로 둔 채 2를 반환해야 한다.
+            var log = new List<string>();
+            var a = new UpdateApplier { Log = log.Add, Relaunch = _ => throw new InvalidOperationException("boom") };
+            Assert.AreEqual(2, a.Run(_stage, _app, 1));
+            Assert.AreEqual("new-exe", R(UpdatePlan.ExeName), "적용은 됐다 — 롤백돼선 안 된다");
+            Assert.IsTrue(log.Exists(l => l.Contains("relaunch exception")), string.Join("\n", log));
         }
     }
 }

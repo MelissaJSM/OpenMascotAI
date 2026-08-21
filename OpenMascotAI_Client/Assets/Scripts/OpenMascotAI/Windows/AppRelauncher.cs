@@ -24,7 +24,8 @@ namespace OpenMascotAI.Windows
         /// <summary>새 인스턴스를 띄웠으면 true. 실패하면 현 프로세스를 종료해선 안 된다.</summary>
         public static bool Relaunch(string exePath) => Relaunch(exePath, null);
 
-        /// <summary>인자와 함께 기동 — 업데이트 적용 모드(`--apply-update …`)가 쓴다.</summary>
+        /// <summary>인자와 함께 기동 — 업데이트 적용 모드(`--apply-update …`)가 쓴다.
+        /// 따옴표·이스케이프는 호출부 책임(예: UpdateFlowModel.BuildApplyArguments).</summary>
         public static bool Relaunch(string exePath, string arguments)
         {
             if (string.IsNullOrWhiteSpace(exePath))

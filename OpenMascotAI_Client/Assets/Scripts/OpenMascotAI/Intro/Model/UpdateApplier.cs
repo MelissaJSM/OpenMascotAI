@@ -23,20 +23,25 @@ namespace OpenMascotAI.Intro
             if (!File.Exists(exe)) { Log("abort: appDir에 " + UpdatePlan.ExeName + " 없음"); return 1; }
             if (!File.Exists(Path.Combine(stageDir, UpdatePlan.ExeName))) { Log("abort: stage에 " + UpdatePlan.ExeName + " 없음"); return 1; }
             if (!WaitForExit(oldPid, ExitTimeout)) { Log($"abort: pid {oldPid} 가 {ExitTimeout.TotalSeconds}초 안에 종료되지 않음"); return 1; }
-            try
-            {
-                ApplyFiles(stageDir, appDir, Log);
-                Log("apply ok");
-                bool relaunched = Relaunch(exe);
-                Log(relaunched ? "relaunch ok" : "relaunch FAILED");
-                return relaunched ? 0 : 2;
-            }
+            try { ApplyFiles(stageDir, appDir, Log); }
             catch (Exception e)
             {
                 Log("apply FAILED (rolled back): " + e);
-                Log(Relaunch(exe) ? "relaunch(old) ok" : "relaunch(old) FAILED");
+                Log(SafeRelaunch(exe) ? "relaunch(old) ok" : "relaunch(old) FAILED");
                 return 1;
             }
+            // 적용은 이미 끝났다 — 아래 재기동 실패/예외는 "적용 실패(롤백)"가 아니라 별도 결과(2)로 다뤄야 한다.
+            Log("apply ok");
+            bool relaunched = SafeRelaunch(exe);
+            Log(relaunched ? "relaunch ok" : "relaunch FAILED");
+            return relaunched ? 0 : 2;
+        }
+
+        /// <summary>Relaunch가 예외를 던져도(드묾) 위 catch의 "적용 실패"로 오인되지 않도록 여기서 삼킨다.</summary>
+        bool SafeRelaunch(string exe)
+        {
+            try { return Relaunch(exe); }
+            catch (Exception e) { Log("relaunch exception: " + e); return false; }
         }
 
         /// <summary>stage → appDir. 실패 시 가능한 한 원상 복구한 뒤 예외를 다시 던진다.</summary>
@@ -51,10 +56,12 @@ namespace OpenMascotAI.Intro
 
             // 이전 적용이 두 rename 사이에서 죽었으면(_Data 없음 + .old 있음) 옛 것을 먼저 제자리로
             if (!Directory.Exists(data) && Directory.Exists(dataOld)) Directory.Move(dataOld, data);
-            // 이전 비정상 종료 잔재
+            // 이전 비정상 종료 잔재 —
+            // _Data와 .old가 둘 다 남은 잔재(이전 적용이 스왑 뒤 덮어쓰기 중 사망)는 어느 쪽이 옛 것인지 마커가 없어 .old를 버린다 —
+            // 이번 적용이 성공하면 무관, 실패 시엔 "새 _Data + 옛 exe"가 남을 수 있는 현 설계의 한계.
             DeleteDir(dataNew); DeleteDir(dataOld); DeleteDir(backup);
 
-            bool swapped = false;
+            bool movedToOld = false;   // 롤백용 — data→.old 이동이 끝났는가(.new→data가 실패한 반쪽 스왑에서도 true일 수 있다)
             var written = new List<(string rel, bool hadBackup)>();   // 덮어쓴 상대경로 — 롤백 때 백업에서 복원(백업 없던 신규 파일은 삭제)
             try
             {
@@ -64,9 +71,8 @@ namespace OpenMascotAI.Intro
                 if (Directory.Exists(stageData))
                 {
                     CopyDir(stageData, dataNew);
-                    if (Directory.Exists(data)) Directory.Move(data, dataOld);
+                    if (Directory.Exists(data)) { Directory.Move(data, dataOld); movedToOld = true; }
                     Directory.Move(dataNew, data);
-                    swapped = true;
                     log("data swapped");
                 }
 
@@ -109,9 +115,11 @@ namespace OpenMascotAI.Intro
                     }
                     catch (Exception re) { log($"ROLLBACK {rel} FAILED: {re.Message}"); }
                 }
-                if (swapped)
+                if (movedToOld)
                 {
                     // rename 기반 복귀 — "삭제 후 이동"은 삭제가 반쯤 실패하면 이동이 막혀 _Data가 반파된 채 남는다.
+                    // movedToOld 기준 — data→.old 이동만 끝나고 .new→data 이동이 실패한 반쪽 스왑도
+                    // 여기로 들어와야 _Data가 사라진 채로 남지 않는다.
                     try
                     {
                         if (Directory.Exists(data)) Directory.Move(data, dataNew);      // 새 것을 비켜 두고

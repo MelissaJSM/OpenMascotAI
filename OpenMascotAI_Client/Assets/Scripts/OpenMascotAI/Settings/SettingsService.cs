@@ -101,6 +101,7 @@ namespace OpenMascotAI.Settings
             draft.windows = cur.windows;   // 창 위치·크기 (DraggableWindow) — 참조 이월로 충분
             draft.characters = cur.characters;   // 캐릭터별 위치·배율·현재 캐릭터 — 참조 이월(창 목록과 동일 규약)
             draft.update = cur.update;   // 업데이트 확인(skippedVersion) — 인트로가 Current에 직접 기록 — 섹션째
+                                         // ... 설정창 UI 토글(checkOnStartup)이 생기면 character 섹션처럼 Draft 편집을 삼키므로 그때는 skippedVersion만 필드 단위 이월로 바꿀 것
         }
 
         /// <summary>설정 초기화(구 ResetSettings의 DeleteAll 대체) — 기본값 교체 + 저장.</summary>

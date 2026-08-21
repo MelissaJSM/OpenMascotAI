@@ -168,7 +168,7 @@ namespace OpenMascotAI.Server
             handle.Done = true;
             if (S.Current.misc.debug)
             {
-                if (success) Debug.Log("✅ 다운로드 & SHA1 검증 성공");
+                if (success) Debug.Log("✅ 다운로드 성공 (해시 검증 완료 또는 호출부 검증 위임)");
                 else Debug.LogError($"[FileDownloadService] {error}");
             }
         }
