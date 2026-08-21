@@ -1,6 +1,6 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/manager/app.py
-# 관리용 FastAPI 앱 — 정적 UI 서빙 + REST + WebSocket 이벤트 채널.
+# 관리용 FastAPI 앱 — 앱 조립·수명주기·WS 이벤트 채널·정적 UI 서빙. REST 라우트는 routes/ 패키지.
 # 메인 Lucia 서버(Core/server/app.py)와 별개로, UI와 수명을 같이한다.
 # 무거운 동기 작업(파일 IO/DB/GPU 조회)은 전부 asyncio.to_thread로 밀어
 # 이벤트 루프(=WS 이벤트 스트림)가 멈추지 않게 한다.
@@ -10,21 +10,19 @@ import contextlib
 import json
 import logging
 import os
-import platform
 import threading
 from contextlib import asynccontextmanager
 from urllib.parse import urlparse
 
-from fastapi import (FastAPI, HTTPException, Request, UploadFile, WebSocket,
-                     WebSocketDisconnect)
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from starlette.background import BackgroundTask
 
 import Core.hardware.gpu_info as gpu_info
 import Core.runtime.server_config as server_config
 from Core.__version__ import __version__
-from Core.manager import browse, config_service, db_service, startup_checks
+from Core.manager import db_service, routes, startup_checks
+from Core.manager.context import ManagerContext
 from Core.manager.downloads import DownloadManager
 from Core.manager.event_bus import EventBus
 from Core.manager.log_bus import setup_manager_loggers
@@ -251,269 +249,11 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
                                 status_code=403)
         return await call_next(request)
 
-    # ── 상태 / 서버 제어 ─────────────────────────────────────────
-    @app.get("/api/state")
-    async def get_state():
-        infos = await asyncio.to_thread(gpu_info.get_all_vram_info)
-        build = await asyncio.to_thread(downloads.llama_installed_build)
-        return {
-            "status": supervisor.snapshot(),
-            "downloads": downloads.snapshot(),
-            "gpu": _gpu_payload(infos),
-            "llama_installed_build": build,
-            "cpu_count": os.cpu_count(),
-            "platform": platform.system(),
-            "version": __version__,
-            "update": update_service.snapshot(),
-        }
-
-    # start/restart는 수십 초가 걸리므로 응답을 붙잡지 않는다. 진행 상황은 WS의
-    # status/log 이벤트로 흐르고, 중복 호출은 Supervisor의 락이 직렬화한다.
-    @app.post("/api/server/start")
-    async def server_start():
-        _fire(supervisor.start(), "서버 시작")
-        return {"ok": True}
-
-    @app.post("/api/server/stop")
-    async def server_stop():
-        await supervisor.stop()
-        return {"ok": True}
-
-    @app.post("/api/server/restart")
-    async def server_restart():
-        _fire(supervisor.restart(), "서버 재시작")
-        return {"ok": True}
-
-    # ── 설정 ─────────────────────────────────────────────────────
-    # 단일 출처는 DB(serverSettings)다. server_config 전역은 항상 DB와 동기
-    # (PUT/이관 훅이 _apply+save_command로 보장)이므로 GET은 전역 스냅샷을 쓴다.
-    @app.get("/api/config")
-    async def get_config():
-        data = server_config.snapshot()
-        current = await asyncio.to_thread(gpu_info.get_all_vram_info)
-        return {"config": data,
-                "gpu_valid": config_service.validate_gpu_config(
-                    data.get("GPU_DEVICES", []), current)}
-
-    @app.put("/api/config")
-    async def put_config(data: dict):
-        # 참조 음성 덮어쓰기는 저장 전에 검증한다 — 원본(data) 기준으로 검사해야
-        # parse가 조용히 버리는 미지 감정 키도 거부할 수 있다. 거부면 전역·DB 불변.
-        warnings: list[str] = []
-        if "TTS_REF_AUDIO_OVERRIDES" in data:
-            errors, warnings = await asyncio.to_thread(
-                config_service.validate_ref_audio, data["TTS_REF_AUDIO_OVERRIDES"])
-            if errors:
-                raise HTTPException(400, " / ".join(errors))
-        # 현 스냅샷 위에 얕은 머지 — 프런트가 전체 스냅샷을 보내는 정상 경로에서는
-        # 결과가 같고, 일부 키만 담긴 요청이 와도 무관한 기존 설정이 통째로
-        # 날아가지 않는다. 저장 경로는 save_command 하나 — config.json 접근 없음.
-        merged = server_config.snapshot()
-        merged.update(data)
-        server_config._apply(merged)
-        db_saved = await asyncio.to_thread(db_service.save_command)
-        restarted = False
-        if supervisor.procs["main"].alive:
-            _fire(supervisor.restart(), "설정 변경 후 재시작")
-            restarted = True
-        return {"ok": True, "restarted": restarted, "db_saved": db_saved,
-                "warnings": warnings}
-
-    @app.get("/api/tts/ref-audio/defaults")
-    async def tts_ref_audio_defaults():
-        """감정 5종의 내장 참조 음성 기본값 — UI가 '기본' 행을 그릴 때 쓴다.
-        tts_client는 requests를 끌어오므로 지연 import (기동 지연 로딩 원칙)."""
-        from Core.ai import tts_client
-        return {
-            "emotions": [
-                {"key": key, "label": tts_client.EMOTION_LABELS[key],
-                 **tts_client.default_ref_audio(key)}
-                for key in server_config.TTS_EMOTION_KEYS
-            ],
-            "langs": list(server_config.TTS_PROMPT_LANGS),
-        }
-
-    # ── RAG 진단 (SQL 탭) ────────────────────────────────────────
-    @app.post("/api/rag/test")
-    async def rag_test():
-        """ddgs 웹 검색 1회 실행 — 검색 차단 환경 진단용.
-
-        rag_search(ddgs)는 지연 import — 관리 서버 기동 경로에 ddgs 비용을
-        얹지 않는다 (기동 지연 로딩 원칙). 실패는 500이 아니라 ok=False.
-        """
-        def probe():
-            import time as _time
-            from Core.ai import rag_search
-            t0 = _time.perf_counter()
-            docs = rag_search.run_ddgs_search("오늘 날씨", "text", 3)
-            elapsed = int((_time.perf_counter() - t0) * 1000)
-            return docs, elapsed
-
-        try:
-            docs, elapsed = await asyncio.wait_for(asyncio.to_thread(probe), timeout=20.0)
-        except asyncio.TimeoutError:
-            return {"ok": False, "count": 0, "first_title": None,
-                    "elapsed_ms": None, "error": "20초 안에 응답이 없습니다 — 네트워크/방화벽을 확인하세요"}
-        except Exception as e:
-            return {"ok": False, "count": 0, "first_title": None,
-                    "elapsed_ms": None, "error": str(e)}
-        if not docs:
-            return {"ok": False, "count": 0, "first_title": None,
-                    "elapsed_ms": elapsed, "error": "검색 결과 0건 — 네트워크 또는 검색 엔진 차단 가능성"}
-        return {"ok": True, "count": len(docs),
-                "first_title": (docs[0].get("title") or "")[:80],
-                "elapsed_ms": elapsed, "error": None}
-
-    # ── DB 상태·로그 초기화 (SQL 탭) ────────────────────────────
-    @app.get("/api/db/status")
-    async def db_status():
-        return await asyncio.to_thread(db_service.status)
-
-    @app.post("/api/db/clear-logs")
-    async def db_clear_logs():
-        return await asyncio.to_thread(db_service.clear_logs)
-
-    @app.post("/api/db/reset-settings")
-    async def db_reset_settings():
-        """설정을 스키마 기본값으로 초기화. 메인 서버 실행 중이면 재시작으로 반영
-        (PUT /api/config의 설정 변경 후 재시작과 동일 패턴)."""
-        result = await asyncio.to_thread(db_service.reset_settings)
-        restarted = False
-        if result.get("ok") and supervisor.procs["main"].alive:
-            _fire(supervisor.restart(), "설정 초기화 후 재시작")
-            restarted = True
-        return {**result, "restarted": restarted}
-
-    # ── DB 브라우저 (SQL 탭 구조화 뷰어) ─────────────────────────
-    # 안전 규칙(식별자 실존 검증·PK 편집 거부·삭제 화이트리스트)은 전부
-    # db_service.browse_*가 수행한다 — 라우트는 배선만.
-    @app.get("/api/db/browse/tables")
-    async def db_browse_tables():
-        return await asyncio.to_thread(db_service.browse_tables)
-
-    @app.get("/api/db/browse/rows")
-    async def db_browse_rows(table: str = "", limit: int = 50, offset: int = 0):
-        return await asyncio.to_thread(db_service.browse_rows, table, limit, offset)
-
-    @app.post("/api/db/browse/update")
-    async def db_browse_update(body: dict):
-        return await asyncio.to_thread(
-            db_service.browse_update, body.get("table", ""), body.get("pk"),
-            body.get("column", ""), body.get("value"))
-
-    @app.post("/api/db/browse/delete-row")
-    async def db_browse_delete_row(body: dict):
-        return await asyncio.to_thread(
-            db_service.browse_delete_row, body.get("table", ""), body.get("pk"))
-
-    # ── DB 백업(내보내기)·복원(가져오기) (SQL 탭) ────────────────
-    @app.get("/api/db/export")
-    async def db_export():
-        # 스냅샷(backup API)이라 메인 서버 실행 중에도 안전 — 상태 검사 없음
-        out = await asyncio.to_thread(db_service.export_snapshot)
-        if not out["ok"]:
-            # 실패는 JSON — 프런트가 Content-Type으로 파일/오류를 구분한다
-            return {"ok": False, "error": out["error"]}
-        # 임시 파일은 전송 완료 후 BackgroundTask가 지운다 (export_snapshot 계약)
-        return FileResponse(out["path"], filename=out["filename"],
-                            media_type="application/octet-stream",
-                            background=BackgroundTask(os.remove, out["path"]))
-
-    @app.post("/api/db/import")
-    async def db_import(file: UploadFile):
-        # 실행 중 프로세스가 열고 있는 DB는 교체 금지 (스펙 1단계 — 라우트 담당)
-        if supervisor.snapshot()["overall"] != "stopped":
-            return {"ok": False,
-                    "error": "서버를 먼저 중지하세요 — 실행 중에는 DB를 교체할 수 없습니다"}
-        data = await file.read()
-        return await asyncio.to_thread(db_service.import_db, data)
-
-    # ── 다운로드 ────────────────────────────────────────────────
-    # 잡 단일 기동은 BaseJob.run()의 락 가드가 보장한다 — 아래 running 검사는
-    # 불필요한 스레드 생성을 줄이려는 것일 뿐 경합 방어가 아니다.
-    @app.post("/api/downloads/{key}/start")
-    async def download_start(key: str):
-        job = _require_job(key)
-        if not job.running:
-            _fire(asyncio.to_thread(job.run), f"다운로드 '{key}'")
-        return {"ok": True}
-
-    @app.post("/api/downloads/{key}/cancel")
-    async def download_cancel(key: str):
-        _require_job(key)
-        downloads.cancel(key)
-        return {"ok": True}
-
-    @app.post("/api/downloads/essentials")
-    async def download_essentials():
-        async def run_all():
-            for key in downloads.essential_keys():   # 순차 — 기존 일괄 버튼과 동일
-                job = downloads.get(key)
-                if job and not job.running:
-                    logger.info(f"[다운로드] 일괄: '{key}' 시작")
-                    await asyncio.to_thread(job.run)
-        _fire(run_all(), "필수 파일 일괄 다운로드")
-        return {"ok": True}
-
-    def _require_job(key: str):
-        job = downloads.get(key)
-        if job is None:
-            raise HTTPException(404, f"unknown download key: {key}")
-        return job
-
-    # ── 서버 자체 업데이트 ───────────────────────────────────────
-    @app.post("/api/update/check")
-    async def update_check():
-        return await asyncio.to_thread(update_service.check)
-
-    @app.post("/api/update/apply")
-    async def update_apply():
-        ok, reason = await asyncio.to_thread(update_service.start_apply)
-        if not ok:
-            raise HTTPException(409, reason)
-        _fire(asyncio.to_thread(update_service.run_job), "서버 업데이트 다운로드")
-        return {"ok": True}
-
-    @app.get("/api/update/last-log")
-    async def update_last_log():
-        return {"text": update_service.read_last_log()}
-
-    # ── 파일 선택기 / 자동 선택 ──────────────────────────────────
-    @app.get("/api/browse")
-    async def api_browse(dir: str | None = None, exts: str | None = None):
-        roots = await asyncio.to_thread(browse.list_roots)
-        if not dir:
-            return {"roots": roots, "path": "", "parent": "",
-                    "dirs": [], "files": [], "sep": os.sep}
-        try:
-            # NotADirectoryError뿐 아니라 끊긴 네트워크 드라이브 등 OSError 전반을
-            # 404로 바꾼다 — 사용자 입력이 원인인 실패를 500으로 노출하지 않는다.
-            out = await asyncio.to_thread(browse.list_dir, dir,
-                                          exts.split(",") if exts else None)
-        except OSError:
-            raise HTTPException(404, "not a directory")
-        out["roots"] = roots
-        return out
-
-    @app.post("/api/models/autoselect")
-    async def models_autoselect(body: dict):
-        from Core.LlamaCpp.autoselect import resolve_model_folder
-        return await asyncio.to_thread(resolve_model_folder, body.get("folder", ""))
-
-    # ── 종료 ────────────────────────────────────────────────────
-    @app.post("/api/shutdown")
-    async def api_shutdown():
-        logger.info("종료 요청 수신")
-        # 정리 중 무엇이 터지든 종료 이벤트는 반드시 세운다 — 여기서 새면
-        # 기동 스크립트가 앱을 영영 못 닫는다 (원본 graceful_shutdown과 같은 취지).
-        try:
-            downloads.cancel_all()
-            await supervisor.stop()
-        except Exception:
-            logger.exception("종료 정리 중 오류 — 종료는 계속합니다")
-        finally:
-            shutdown_event.set()
-        return {"ok": True}
+    ctx = ManagerContext(bus=bus, supervisor=supervisor, downloads=downloads,
+                         update_service=update_service, shutdown_event=shutdown_event,
+                         fire=_fire, gpu_payload=_gpu_payload)
+    for build in routes.ALL_BUILDERS:
+        app.include_router(build(ctx))
 
     # ── WebSocket ───────────────────────────────────────────────
     @app.websocket("/ws")

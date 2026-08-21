@@ -131,7 +131,7 @@ OpenMascotAI_Server/
 ├── setup.bat / setup.sh   # 자동 세팅 스크립트 (윈도우/우분투)
 ├── Core/                  # 핵심 로직 (AI, DB, 통신)
 │   ├── manager/             # 관리 서버 (FastAPI) — 프로세스 감독·다운로드·자체 업데이트·이벤트/로그 버스
-│   │   ├── app.py               # 앱 조립·REST·WS
+│   │   ├── app.py / routes/     # 앱 조립·WS·정적 서빙 / 도메인별 REST 라우터 (system·config·db·downloads·update)
 │   │   ├── supervisor.py        # 자식 프로세스 생명주기 (헬스: supervisor_health.py, 기동: supervisor_launch.py)
 │   │   ├── downloads.py         # 다운로드 관리자 (잡 구현: download_jobs.py)
 │   │   └── db_service.py        # 관리 앱 DB 작업 (설정 저장·백업/복원·브라우저)

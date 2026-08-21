@@ -1,0 +1,25 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# Core/manager/context.py
+# 관리 서버 라우터들이 공유하는 런타임 객체 묶음 — create_app이 만들어 각 routes 모듈의
+# build_router(ctx)에 넘긴다. 라우터는 이 객체만 보고 FastAPI 앱에는 의존하지 않는다.
+# ──────────────────────────────────────────────────────────────────────────────
+import asyncio
+import threading
+from dataclasses import dataclass
+from typing import Awaitable, Callable
+
+from Core.manager.downloads import DownloadManager
+from Core.manager.event_bus import EventBus
+from Core.manager.supervisor import Supervisor
+from Core.manager.update.service import UpdateService
+
+
+@dataclass
+class ManagerContext:
+    bus: EventBus
+    supervisor: Supervisor
+    downloads: DownloadManager
+    update_service: UpdateService
+    shutdown_event: threading.Event
+    fire: Callable[[Awaitable, str], asyncio.Task]   # 응답을 붙잡지 않는 백그라운드 실행 (app._fire)
+    gpu_payload: Callable[[list], dict]               # GPU 목록 + 실패 사유 (app._gpu_payload)
