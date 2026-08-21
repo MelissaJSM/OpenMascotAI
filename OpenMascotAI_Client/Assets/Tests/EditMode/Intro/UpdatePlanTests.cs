@@ -15,6 +15,8 @@ namespace OpenMascotAI.Intro.Tests
         [TestCase("characters/x", UpdateAction.Forbidden)]
         [TestCase("settings.json", UpdateAction.Forbidden)]
         [TestCase("_update/stage/x", UpdateAction.Forbidden)]
+        [TestCase("OpenMascotAI_Data.new/x", UpdateAction.Forbidden)]
+        [TestCase("OpenMascotAI_Data.old/x", UpdateAction.Forbidden)]
         public void Classify(string rel, UpdateAction expected) => Assert.AreEqual(expected, UpdatePlan.Classify(rel));
 
         [Test] public void OrderForCopy_ExeLast_DataAndForbiddenExcluded_CaseInsensitiveSort()
@@ -40,7 +42,7 @@ namespace OpenMascotAI.Intro.Tests
         [TestCase("\\\\srv\\share", false)]
         public void IsSafeZipEntry(string name, bool ok) => Assert.AreEqual(ok, UpdatePlan.IsSafeZipEntry(name));
 
-        [Test] public void RequiredFreeBytes_Is3_5x() => Assert.AreEqual(350L, UpdatePlan.RequiredFreeBytes(100));
+        [Test] public void RequiredFreeBytes_Is4x() => Assert.AreEqual(400L, UpdatePlan.RequiredFreeBytes(100));
 
         [Test] public void Paths_AreUnderUpdateDir()
         {

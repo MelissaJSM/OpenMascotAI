@@ -1,3 +1,4 @@
+using System;
 using System.Globalization;
 
 namespace OpenMascotAI.Intro
@@ -34,18 +35,25 @@ namespace OpenMascotAI.Intro
             SemVer.TryParse(versionOrTag, out var v) ? "v" + v : versionOrTag ?? "";
 
         /// <summary>적용 모드 기동 인자. -batchmode -nographics = 창·렌더 없이(스탠드얼론 플레이어 명령줄 옵션).
-        /// appDir이 '\'로 끝나면 그 백슬래시를 두 번 써서 넘긴다 — Windows의 CommandLineToArgvW는 닫는 따옴표 앞의 '\'를
-        /// "\""로 보아 이스케이프된 따옴표로 해석하므로, "D:\"처럼 그대로 넘기면 인자 파싱이 깨진다("\\"는 런타임이 다시 '\' 하나로 되돌린다).</summary>
+        /// appDir이 '\'로 끝나면 끝의 백슬래시를 전부 두 배로 써서 넘긴다 — Windows의 CommandLineToArgvW는 닫는 따옴표 앞의 '\'를
+        /// "\""로 보아 이스케이프된 따옴표로 해석하므로, "D:\"처럼 그대로 넘기면 인자 파싱이 깨진다("\\"는 런타임이 다시 '\' 하나로 되돌린다).
+        /// 끝 백슬래시가 둘 이상이면 하나만 더 붙여서는 부족하다(홀수 개가 남아 다시 깨짐) — 개수만큼 더 붙인다.</summary>
         public static string BuildApplyArguments(string appDir, int pid)
         {
-            var quoted = appDir != null && appDir.EndsWith("\\") ? appDir + "\\" : appDir;
+            var quoted = appDir;
+            if (appDir != null)
+            {
+                int n = 0;
+                while (n < appDir.Length && appDir[appDir.Length - 1 - n] == '\\') n++;
+                quoted = appDir + new string('\\', n);
+            }
             return $"-batchmode -nographics {ApplyFlag} \"{quoted}\" {pid.ToString(CultureInfo.InvariantCulture)}";
         }
 
         /// <summary>"--apply-update"가 인자에 있기만 하면 절대 일반 부팅으로 흘러가면 안 된다 —
         /// 인자가 깨져 TryParseApplyArgs가 false를 반환해도 호출부(UpdateApplyBootstrap)가 이걸로 구분해서
         /// 로그를 남기고 Exit(1)하도록 한다.</summary>
-        public static bool HasApplyFlag(string[] args) => args != null && System.Array.IndexOf(args, ApplyFlag) >= 0;
+        public static bool HasApplyFlag(string[] args) => args != null && Array.IndexOf(args, ApplyFlag) >= 0;
 
         /// <summary>GetCommandLineArgs()에서 적용 모드 인자 추출(런타임이 따옴표를 벗긴 상태).</summary>
         public static bool TryParseApplyArgs(string[] args, out string appDir, out int pid)

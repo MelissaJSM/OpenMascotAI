@@ -37,6 +37,11 @@ namespace OpenMascotAI.Intro.Tests
             => Assert.AreEqual("-batchmode -nographics --apply-update \"D:\\\\\" 7",
                 UpdateFlowModel.BuildApplyArguments(@"D:\", 7));
 
+        [Test] public void ApplyArgs_Build_TwoTrailingBackslashes_AreDoubled()
+            // 끝 백슬래시가 여럿이면 전부 이스케이프 — 하나만 더 붙이면 "D:\\\" 꼴로 다시 깨진다.
+            => Assert.AreEqual("-batchmode -nographics --apply-update \"D:\\\\\\\\\" 7",
+                UpdateFlowModel.BuildApplyArguments(@"D:\\", 7));
+
         [Test] public void HasApplyFlag_True_WhenPresent()
             => Assert.IsTrue(UpdateFlowModel.HasApplyFlag(new[] { "OpenMascotAI.exe", "--apply-update", "C:\\x", "12" }));
 

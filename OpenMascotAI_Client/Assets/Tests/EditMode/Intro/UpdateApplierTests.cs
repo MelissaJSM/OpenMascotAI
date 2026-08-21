@@ -66,7 +66,18 @@ namespace OpenMascotAI.Intro.Tests
             Assert.IsFalse(Directory.Exists(AppPath(UpdatePlan.DataDirName + UpdatePlan.DataOldSuffix)), ".old 정리");
             Assert.IsFalse(Directory.Exists(AppPath(UpdatePlan.DataDirName + UpdatePlan.DataNewSuffix)), ".new 정리");
             Assert.IsFalse(Directory.Exists(AppPath(UpdatePlan.UpdateDirName, UpdatePlan.BackupDirName)), "backup 정리");
-            Assert.IsFalse(Directory.Exists(Path.Combine(_stage, UpdatePlan.DataDirName)), "stage의 _Data는 이동됐다(복사 아님)");
+            Assert.IsTrue(Directory.Exists(Path.Combine(_stage, UpdatePlan.DataDirName)), "stage의 _Data는 남아 있다(적용 프로세스 자신의 데이터 폴더 — 복사)");
+        }
+
+        [Test] public void ApplyFiles_SucceedsWhileStageDataFileIsHeldOpenShareRead()
+        {
+            // stage/_Data는 적용 프로세스(새 빌드) 자신의 데이터 폴더 — Unity 플레이어가 share-read로 열어 둔다.
+            // Move는 거부되지만 읽기(복사)는 돼야 한다.
+            var held = Path.Combine(_stage, UpdatePlan.DataDirName, "Resources", "a.bin");
+            using (new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.Read))
+                UpdateApplier.ApplyFiles(_stage, _app, null);
+            Assert.AreEqual("new-a", R(UpdatePlan.DataDirName + "/Resources/a.bin"));
+            Assert.AreEqual("new-exe", R(UpdatePlan.ExeName));
         }
 
         [Test] public void ApplyFiles_WhenCopyFails_RollsBackEverything()
@@ -96,6 +107,16 @@ namespace OpenMascotAI.Intro.Tests
             Assert.IsFalse(Directory.Exists(AppPath(UpdatePlan.DataDirName + UpdatePlan.DataOldSuffix)));
             Assert.IsFalse(Directory.Exists(AppPath(UpdatePlan.DataDirName + UpdatePlan.DataNewSuffix)));
             Assert.AreEqual("new-a", R(UpdatePlan.DataDirName + "/Resources/a.bin"));
+        }
+
+        [Test] public void ApplyFiles_RecoversOldDataLeftFromInterruptedSwap()
+        {
+            // 이전 적용이 두 rename 사이(_Data → .old 끝, .new → _Data 전)에서 죽은 상태: _Data 없음 + .old 있음.
+            Directory.Delete(AppPath(UpdatePlan.DataDirName), true);
+            W(_app, UpdatePlan.DataDirName + UpdatePlan.DataOldSuffix + "/Resources/a.bin", "old-a");
+            UpdateApplier.ApplyFiles(_stage, _app, null);
+            Assert.AreEqual("new-a", R(UpdatePlan.DataDirName + "/Resources/a.bin"));
+            Assert.IsFalse(Directory.Exists(AppPath(UpdatePlan.DataDirName + UpdatePlan.DataOldSuffix)), ".old 정리");
         }
 
         [Test] public void Run_WaitsForExit_AppliesAndRelaunches()
@@ -142,12 +163,20 @@ namespace OpenMascotAI.Intro.Tests
 
         [Test] public void Run_WhenApplyFails_RelaunchesOldAndReturns1()
         {
-            string launched = null;
-            var a = new UpdateApplier { Relaunch = exe => { launched = exe; return true; } };
+            string launched = null; var log = new List<string>();
+            var a = new UpdateApplier { Log = log.Add, Relaunch = exe => { launched = exe; return true; } };
             using (new FileStream(AppPath("GameAssembly.dll"), FileMode.Open, FileAccess.Read, FileShare.None))
                 Assert.AreEqual(1, a.Run(_stage, _app, 1));
             Assert.AreEqual("old-exe", R(UpdatePlan.ExeName));
             Assert.AreEqual(AppPath(UpdatePlan.ExeName), launched);
+            Assert.IsTrue(log.Exists(l => l.Contains("apply FAILED")), string.Join("\n", log));
+        }
+
+        [Test] public void Run_WhenApplied_ButRelaunchFails_Returns2()
+        {
+            var a = new UpdateApplier { Relaunch = _ => false };
+            Assert.AreEqual(2, a.Run(_stage, _app, 1));
+            Assert.AreEqual("new-exe", R(UpdatePlan.ExeName), "적용은 됐다");
         }
     }
 }

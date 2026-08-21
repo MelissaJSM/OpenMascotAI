@@ -62,6 +62,9 @@ namespace OpenMascotAI.Intro
                         SaveController.EnsureSettingsLoaded();
                         success = true;
                         break;
+                    case IntroStep.UpdateCheck:
+                        success = true;   // 임시 — Task 10(RunUpdateCheck)이 채운다. 빈 case로 두면 매 부팅 실패 화면이 뜬다.
+                        break;
                     case IntroStep.ServerHealth:
                         yield return CheckServerHealth(ok => success = ok);
                         break;

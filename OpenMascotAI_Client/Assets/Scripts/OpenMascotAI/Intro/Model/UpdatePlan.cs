@@ -25,7 +25,9 @@ namespace OpenMascotAI.Intro
         public const string DataNewSuffix = ".new";
         public const string DataOldSuffix = ".old";
 
-        static readonly string[] ForbiddenPrefixes = { "Characters/", UpdateDirName + "/" };
+        // 예약 폴더(_Data.new/·_Data.old/)는 적용 중 스왑·롤백이 쓰는 이름 — zip에 들어 있어도 쓰지 않는다.
+        static readonly string[] ForbiddenPrefixes =
+            { "Characters/", UpdateDirName + "/", DataDirName + DataNewSuffix + "/", DataDirName + DataOldSuffix + "/" };
         static readonly string[] ForbiddenFiles = { "settings.json" };
 
         /// <summary>stage 상대경로('/' 또는 '\' 구분) → 앱 폴더에 어떻게 들어가는가.</summary>
@@ -57,8 +59,8 @@ namespace OpenMascotAI.Intro
             return !n.Split('/').Any(seg => seg == "..");
         }
 
-        /// <summary>zip 크기 × 3.5 — zip + 해제본(Unity 빌드는 보통 zip의 ≈2배) + 여유. 적용 단계의 _Data는 같은 볼륨 안 Move라 추가 복사본이 없다.</summary>
-        public static long RequiredFreeBytes(long zipSize) => zipSize * 7 / 2;
+        /// <summary>zip 크기 × 4 — 다운로드 시 zip + 해제본(Unity 빌드는 보통 zip의 ≈2배), 적용 시 해제본 + _Data 복사본(.new) + 백업. zip은 해제 직후 지운다.</summary>
+        public static long RequiredFreeBytes(long zipSize) => zipSize * 4;
 
         public static string Normalize(string rel) => (rel ?? "").Replace('\\', '/').TrimStart('/');
 

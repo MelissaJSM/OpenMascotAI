@@ -227,6 +227,7 @@ namespace OpenMascotAI.Settings.Tests
             var luciaState = cur.CharacterState("Lucia");
             luciaState.hasPosition = true; luciaState.posX = 1f; luciaState.posY = 2f; luciaState.posZ = 3f;
             luciaState.scaleFactor = 1.5f;
+            cur.update.skippedVersion = "v9.9.9";
             cur.server.ip = "외부";   // 서버 IP는 의도적으로 비이월(설정창 입력 우선)
 
             SettingsService.CarryOverExternalFields(cur, draft);
@@ -240,6 +241,7 @@ namespace OpenMascotAI.Settings.Tests
             Assert.IsTrue(draftLucia.hasPosition);
             Assert.AreEqual(1f, draftLucia.posX); Assert.AreEqual(2f, draftLucia.posY); Assert.AreEqual(3f, draftLucia.posZ);
             Assert.AreEqual(1.5f, draftLucia.scaleFactor);
+            Assert.AreEqual("v9.9.9", draft.update.skippedVersion);
             // Draft 편집은 보존
             Assert.IsFalse(draft.character.idleMotion, "character 섹션 통째 이월 금지 — 편집 필드 보존");
             Assert.AreEqual("10.0.0.2", draft.server.ip, "서버 IP는 비이월");
