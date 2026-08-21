@@ -307,10 +307,13 @@ namespace OpenMascotAI.GUI
         void CheckConditions()
         {
             bool hasText = !string.IsNullOrEmpty(_currentText);
-            IsInputText = _isFocused || hasText;
-            DebugLog.Verbose(_isFocused
-                ? (hasText ? "포커스 O + 텍스트 있음" : "포커스 O + 텍스트 없음")
-                : (hasText ? "포커스 X + 텍스트 있음" : "포커스 없음"));
+            bool next = _isFocused || hasText;
+            // 키 입력마다 호출되므로 상태가 실제로 바뀔 때만 기록한다(디버그 버퍼 도배 방지)
+            if (next != IsInputText)
+                DebugLog.Verbose(_isFocused
+                    ? (hasText ? "포커스 O + 텍스트 있음" : "포커스 O + 텍스트 없음")
+                    : (hasText ? "포커스 X + 텍스트 있음" : "포커스 없음"));
+            IsInputText = next;
         }
 
         #endregion
@@ -357,7 +360,6 @@ namespace OpenMascotAI.GUI
         public void LockOfKorean(TMP_InputField inputField)
         {
             string inputText = inputField.text;
-            DebugLog.Verbose($"받아오는 입력 데이터 필드 : {inputText}");
 
             // 공백 제거 처리
             SpaceLock(inputField);

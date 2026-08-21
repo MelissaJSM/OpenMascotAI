@@ -20,6 +20,11 @@ namespace OpenMascotAI.AudioBridge
         private readonly Thread _thread;
         private volatile bool _disposed;
 
+        // Feed 예외 스로틀(워커 스레드에서만 접근): 같은 예외가 청크마다(~60/s) 반복되면
+        // 500건 링버퍼를 몇 초 만에 뒤덮으므로, 메시지가 바뀔 때와 100건마다만 기록한다.
+        private string _lastFeedError;
+        private int _suppressedFeedErrors;
+
         public VoicePipelineWorker(VoicePipeline pipeline)
         {
             _pipeline = pipeline ?? throw new ArgumentNullException(nameof(pipeline));
@@ -47,7 +52,15 @@ namespace OpenMascotAI.AudioBridge
                     catch (Exception e)
                     {
                         // 청크 하나의 실패로 파이프라인 전체를 멈추지 않는다
-                        DebugLog.Verbose(e.ToString());
+                        var msg = e.ToString();
+                        if (msg != _lastFeedError)
+                        {
+                            if (_suppressedFeedErrors > 0) DebugLog.Verbose($"[VoicePipeline] 같은 예외 {_suppressedFeedErrors}건 생략");
+                            _lastFeedError = msg;
+                            _suppressedFeedErrors = 0;
+                            DebugLog.Verbose(msg);
+                        }
+                        else if (++_suppressedFeedErrors % 100 == 0) DebugLog.Verbose($"[VoicePipeline] 같은 예외 반복 중 ({_suppressedFeedErrors}건)");
                     }
                 }
             }

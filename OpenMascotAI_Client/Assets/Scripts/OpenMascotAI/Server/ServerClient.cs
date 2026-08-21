@@ -809,6 +809,9 @@ namespace OpenMascotAI.Server
 
         private IEnumerator CheckHealthAndLog()
         {
+            // 실패 로그 스로틀: 1초 간격 재시도라 매번 기록하면 디버그 버퍼를 도배한다 —
+            // 첫 실패·코드/오류가 바뀔 때, 그리고 30회마다 한 줄만 남긴다.
+            long lastCode = -1; string lastErr = null; int attempts = 0;
             while (_run)
             {
                 using (var req = UnityWebRequest.Get(healthUrl))
@@ -819,7 +822,13 @@ namespace OpenMascotAI.Server
                     // 1. 통신 실패 (503 에러 등)
                     if (req.result != UnityWebRequest.Result.Success) 
                     {
-                        DebugLog.Verbose($"[WS] health check fail ({req.responseCode}): {req.error}. 서버 준비 대기중... (1초 후 재시도)");
+                        attempts++;
+                        if (req.responseCode != lastCode || req.error != lastErr)
+                        {
+                            lastCode = req.responseCode; lastErr = req.error;
+                            DebugLog.Verbose($"[WS] health check fail ({req.responseCode}): {req.error}. 서버 준비 대기중... (1초 후 재시도)");
+                        }
+                        else if (attempts % 30 == 0) DebugLog.Verbose($"[WS] health check 대기 중 ({attempts}회)");
                 
                         yield return new WaitForSeconds(1f); // 1초 대기 후 다음 루프로
                         continue; 
