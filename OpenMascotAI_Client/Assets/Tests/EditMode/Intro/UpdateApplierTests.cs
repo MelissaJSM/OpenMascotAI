@@ -125,6 +125,23 @@ namespace OpenMascotAI.Intro.Tests
             Assert.IsFalse(Directory.Exists(AppPath(UpdatePlan.DataDirName + UpdatePlan.DataNewSuffix)), ".new 잔존 금지");
         }
 
+        [Test] public void ApplyFiles_WhenSecondRenameFails_RestoresOldData()
+        {
+            // .new 안에 열린 핸들이 있으면 Windows가 .new → _Data rename을 거부한다(AV가 갓 복사된 파일을 스캔 중인 현실적 경로).
+            // 첫 rename(_Data → .old)은 이미 끝난 뒤라 movedToOld 플래그가 없으면 _Data가 사라진 채 남는다.
+            var junk = AppPath(UpdatePlan.DataDirName + UpdatePlan.DataNewSuffix, "junk.bin");
+            Directory.CreateDirectory(Path.GetDirectoryName(junk));
+            File.WriteAllText(junk, "junk");
+            using (new FileStream(junk, FileMode.Open, FileAccess.Read, FileShare.None))
+                Assert.Catch<Exception>(() => UpdateApplier.ApplyFiles(_stage, _app, null));   // 런타임별 예외 타입이 다를 수 있어 Catch<Exception>
+
+            Assert.AreEqual("old-a", R(UpdatePlan.DataDirName + "/Resources/a.bin"), "_Data는 옛 것으로 복귀");
+            Assert.AreEqual("stale", R(UpdatePlan.DataDirName + "/stale.bin"));
+            Assert.AreEqual("old-exe", R(UpdatePlan.ExeName));
+            Assert.IsFalse(Directory.Exists(AppPath(UpdatePlan.DataDirName + UpdatePlan.DataOldSuffix)), ".old 없음");
+            // .new 는 잠금 때문에 잔존할 수 있다 — 다음 실행의 잔재 정리가 지운다(부재를 단언하지 않는다)
+        }
+
         [Test] public void Run_WaitsForExit_AppliesAndRelaunches()
         {
             var log = new List<string>(); string launched = null; int waited = -1;
