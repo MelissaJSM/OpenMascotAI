@@ -68,3 +68,6 @@ OpenMascotAI_Server/mysqldata.sql
 Thumbs.db
 *.log
 .superpowers/
+
+# 릴리스 패키징 산출물 (scripts/package-release.ps1)
+/dist/
