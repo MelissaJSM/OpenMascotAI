@@ -23,6 +23,7 @@ from starlette.background import BackgroundTask
 
 import Core.gpu_info as gpu_info
 import Core.server_config as server_config
+from Core.__version__ import __version__
 from Core.manager import browse, config_service, db_service, startup_checks
 from Core.manager.downloads import DownloadManager
 from Core.manager.event_bus import EventBus
@@ -222,6 +223,7 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
             "llama_installed_build": build,
             "cpu_count": os.cpu_count(),
             "platform": platform.system(),
+            "version": __version__,
         }
 
     # start/restart는 수십 초가 걸리므로 응답을 붙잡지 않는다. 진행 상황은 WS의

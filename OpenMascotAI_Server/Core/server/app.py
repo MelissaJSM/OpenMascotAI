@@ -24,6 +24,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 # --- Core 모듈
 import Core.server_config as server_config
+from Core.__version__ import __version__
 import Core.asr as asr_core
 from Core.sql import DatabaseManager
 from Core.llm_handler import init_tokenizer, check_llm_backend_status
@@ -197,6 +198,7 @@ async def health():
     # 순수 텍스트 대신 JSON 형태로 응답
     return JSONResponse(content={
         "status": "ok",
+        "version": __version__,
         "model_name": server_config.LLM.LOCATION_MODEL,
         "character_name": server_config.LLM.LLM_CHARACTER_NAME
     })

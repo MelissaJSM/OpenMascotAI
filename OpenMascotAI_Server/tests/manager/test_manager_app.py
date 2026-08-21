@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 
 import Core.gpu_info as gpu_info
 import Core.server_config as server_config
+from Core.__version__ import __version__
 from Core.manager.app import create_app
 from Core.sql_schema import ensure_schema
 
@@ -121,6 +122,8 @@ def test_state_endpoint(tmp_path, monkeypatch):
         assert "Gemma4_31b" in body["downloads"]
         assert body["cpu_count"] >= 1
         assert body["platform"]
+        assert body["version"]            # Core/__version__
+        assert body["version"] == __version__
         assert "llama_installed_build" in body
         assert body["gpu"]["list"] == []
 
