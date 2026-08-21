@@ -117,11 +117,16 @@ def _strip_reasoning_tags(text: str) -> str:
     return cleaned.strip()
 
 
+def _jpeg_image_part(data: bytes) -> dict:
+    """JPEG 바이트를 OpenAI content part(base64 data URI)로 변환한다 — 실제 첨부·워밍업 공용."""
+    b64 = base64.b64encode(data).decode("utf-8")
+    return {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}}
+
+
 def _encode_image_part(path: str) -> dict:
     """이미지 파일을 OpenAI content part(base64 data URI)로 변환한다."""
     with open(path, "rb") as f:
-        b64 = base64.b64encode(f.read()).decode("utf-8")
-    return {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}}
+        return _jpeg_image_part(f.read())
 
 
 def _attach_images(messages: list, image_paths: List[str]) -> list:
@@ -161,10 +166,10 @@ def _warmup_jpeg_bytes(size: int = 256) -> bytes:
 
 def build_warmup_payload(with_image: bool) -> dict:
     """기동 직후 1회 보내는 최소 요청. 텍스트는 채팅 슬롯, 이미지는 관찰 슬롯을 데운다 —
-    이미지 첫 요청의 CLIP 셰이더 컴파일(실측 19s)을 사용자 첫 관찰/채팅 이전에 끝낸다."""
+    이미지 첫 요청의 비전 경로 초기화(셰이더 캐시가 없을 때 실측 최대 19s, 캐시가 있으면 ~2s)를
+    사용자 첫 관찰/채팅 이전에 끝낸다. 소요시간은 로그로 남겨 효과를 확인할 수 있게 한다."""
     if with_image:
-        b64 = base64.b64encode(_warmup_jpeg_bytes()).decode("utf-8")
-        content = [{"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}},
+        content = [_jpeg_image_part(_warmup_jpeg_bytes()),
                    {"type": "text", "text": "warmup"}]
         slot = SLOT_OBSERVE
     else:
@@ -178,12 +183,13 @@ def warmup_llm() -> None:
     """텍스트(슬롯 0) → 이미지(슬롯 1) 순서로 워밍업. 실패는 경고만 — 기동을 막지 않는다."""
     for with_image in (False, True):
         label = "이미지" if with_image else "텍스트"
+        started = time.perf_counter()
         try:
             with model_lock:
                 _call_llama_server(build_warmup_payload(with_image))
-            print(f"🔥 LLM 워밍업 완료 ({label})")
+            print(f"🔥 LLM 워밍업 완료 ({label}, {time.perf_counter() - started:.1f}s)")
         except Exception as e:
-            print(f"⚠️ LLM 워밍업 실패 ({label}): {e}")
+            print(f"⚠️ LLM 워밍업 실패 ({label}, {time.perf_counter() - started:.1f}s): {e}")
 
 
 def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_think: bool = False, json_schema: Optional[dict] = None, temperature: Optional[float] = None, id_slot: int = SLOT_CHAT):

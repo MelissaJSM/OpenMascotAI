@@ -145,7 +145,7 @@ async def lifespan(app: FastAPI):
                         pass
 
                     # 3. LLM 워밍업 — 텍스트(채팅 슬롯 0) + 이미지(관찰 슬롯 1). 이미지 첫 요청의
-                    #    CLIP 셰이더 컴파일(실측 19s)을 여기서 흡수한다. 실패는 llm_handler가 경고로 삼킨다.
+                    #    비전 경로 초기화(셰이더 캐시 없을 때 실측 최대 19s)를 여기서 흡수한다. 실패는 llm_handler가 경고로 삼킨다.
                     warmup_llm()
 
                     # 4. TTS 서버 워밍업
