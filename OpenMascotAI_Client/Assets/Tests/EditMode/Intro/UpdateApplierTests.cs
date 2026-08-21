@@ -1,0 +1,153 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using NUnit.Framework;
+using OpenMascotAI.Intro;
+
+namespace OpenMascotAI.Intro.Tests
+{
+    /// <summary>가짜 앱 폴더 + stage(새 빌드)로 실제 파일 작업을 검증한다. 프로세스 대기·재기동은 델리게이트로 대체.</summary>
+    public class UpdateApplierTests
+    {
+        string _root, _app, _stage;
+
+        [SetUp] public void SetUp()
+        {
+            _root = Path.Combine(Path.GetTempPath(), "om-apply-" + Guid.NewGuid().ToString("N"));
+            _app = Path.Combine(_root, "app");
+            _stage = Path.Combine(_app, UpdatePlan.UpdateDirName, UpdatePlan.StageDirName);
+            // 구 앱
+            W(_app, UpdatePlan.ExeName, "old-exe");
+            W(_app, "GameAssembly.dll", "old-dll");
+            W(_app, UpdatePlan.DataDirName + "/Resources/a.bin", "old-a");
+            W(_app, UpdatePlan.DataDirName + "/stale.bin", "stale");
+            W(_app, "CharacterPacks/Lucia/lucia.character.json", "old-pack");
+            W(_app, "Characters/Lucia/lucia.character.json", "USER-EDITED");
+            W(_app, "settings.json", "USER-SETTINGS");
+            // 새 빌드(stage) — zip에 사용자 데이터가 섞여 있어도 이기면 안 된다
+            W(_stage, UpdatePlan.ExeName, "new-exe");
+            W(_stage, "GameAssembly.dll", "new-dll");
+            W(_stage, "D3D12/new.dll", "new-d3d");
+            W(_stage, UpdatePlan.DataDirName + "/Resources/a.bin", "new-a");
+            W(_stage, UpdatePlan.DataDirName + "/b.bin", "new-b");
+            W(_stage, "CharacterPacks/Lucia/lucia.character.json", "new-pack");
+            W(_stage, "Characters/Lucia/lucia.character.json", "ZIP-SHOULD-NOT-WIN");
+            W(_stage, "settings.json", "ZIP-SHOULD-NOT-WIN");
+        }
+
+        [TearDown] public void TearDown() { if (Directory.Exists(_root)) Directory.Delete(_root, true); }
+
+        static void W(string root, string rel, string text)
+        {
+            var p = Path.Combine(root, rel.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(p));
+            File.WriteAllText(p, text);
+        }
+        string R(string rel)
+        {
+            var p = Path.Combine(_app, rel.Replace('/', Path.DirectorySeparatorChar));
+            return File.Exists(p) ? File.ReadAllText(p) : null;
+        }
+        string AppPath(params string[] parts) => Path.Combine(_app, Path.Combine(parts));
+
+        [Test] public void ApplyFiles_SwapsData_OverwritesRest_KeepsUserData_CleansUp()
+        {
+            UpdateApplier.ApplyFiles(_stage, _app, null);
+
+            Assert.AreEqual("new-exe", R(UpdatePlan.ExeName));
+            Assert.AreEqual("new-dll", R("GameAssembly.dll"));
+            Assert.AreEqual("new-d3d", R("D3D12/new.dll"));
+            Assert.AreEqual("new-a", R(UpdatePlan.DataDirName + "/Resources/a.bin"));
+            Assert.AreEqual("new-b", R(UpdatePlan.DataDirName + "/b.bin"));
+            Assert.IsNull(R(UpdatePlan.DataDirName + "/stale.bin"), "_Data는 통째 교체 — 옛 파일이 남지 않는다");
+            Assert.AreEqual("new-pack", R("CharacterPacks/Lucia/lucia.character.json"));
+            Assert.AreEqual("USER-EDITED", R("Characters/Lucia/lucia.character.json"), "Characters/ 불가침");
+            Assert.AreEqual("USER-SETTINGS", R("settings.json"), "settings.json 불가침");
+            Assert.IsFalse(Directory.Exists(AppPath(UpdatePlan.DataDirName + UpdatePlan.DataOldSuffix)), ".old 정리");
+            Assert.IsFalse(Directory.Exists(AppPath(UpdatePlan.DataDirName + UpdatePlan.DataNewSuffix)), ".new 정리");
+            Assert.IsFalse(Directory.Exists(AppPath(UpdatePlan.UpdateDirName, UpdatePlan.BackupDirName)), "backup 정리");
+            Assert.IsFalse(Directory.Exists(Path.Combine(_stage, UpdatePlan.DataDirName)), "stage의 _Data는 이동됐다(복사 아님)");
+        }
+
+        [Test] public void ApplyFiles_WhenCopyFails_RollsBackEverything()
+        {
+            // GameAssembly.dll 을 잠가 덮어쓰기를 실패시킨다. 이름순 정렬이라 CharacterPacks/… · D3D12/… 가
+            // 그 앞에 써지고, _Data 스왑은 이미 끝난 뒤다 — 전부 원상 복구돼야 한다.
+            using (new FileStream(AppPath("GameAssembly.dll"), FileMode.Open, FileAccess.Read, FileShare.None))
+                Assert.Throws<IOException>(() => UpdateApplier.ApplyFiles(_stage, _app, null));
+
+            Assert.AreEqual("old-exe", R(UpdatePlan.ExeName));
+            Assert.AreEqual("old-dll", R("GameAssembly.dll"));
+            Assert.AreEqual("old-pack", R("CharacterPacks/Lucia/lucia.character.json"), "먼저 덮어쓴 파일은 백업에서 복원");
+            Assert.IsNull(R("D3D12/new.dll"), "새로 생긴 파일은 삭제");
+            Assert.AreEqual("old-a", R(UpdatePlan.DataDirName + "/Resources/a.bin"), "_Data 스왑 복귀");
+            Assert.AreEqual("stale", R(UpdatePlan.DataDirName + "/stale.bin"));
+            Assert.IsNull(R(UpdatePlan.DataDirName + "/b.bin"));
+            Assert.IsFalse(Directory.Exists(AppPath(UpdatePlan.DataDirName + UpdatePlan.DataNewSuffix)));
+            Assert.IsFalse(Directory.Exists(AppPath(UpdatePlan.DataDirName + UpdatePlan.DataOldSuffix)));
+            Assert.AreEqual("USER-SETTINGS", R("settings.json"));
+        }
+
+        [Test] public void ApplyFiles_RemovesLeftoversFromPreviousCrash()
+        {
+            W(_app, UpdatePlan.DataDirName + UpdatePlan.DataOldSuffix + "/junk.bin", "junk");
+            W(_app, UpdatePlan.DataDirName + UpdatePlan.DataNewSuffix + "/junk.bin", "junk");
+            UpdateApplier.ApplyFiles(_stage, _app, null);
+            Assert.IsFalse(Directory.Exists(AppPath(UpdatePlan.DataDirName + UpdatePlan.DataOldSuffix)));
+            Assert.IsFalse(Directory.Exists(AppPath(UpdatePlan.DataDirName + UpdatePlan.DataNewSuffix)));
+            Assert.AreEqual("new-a", R(UpdatePlan.DataDirName + "/Resources/a.bin"));
+        }
+
+        [Test] public void Run_WaitsForExit_AppliesAndRelaunches()
+        {
+            var log = new List<string>(); string launched = null; int waited = -1;
+            var a = new UpdateApplier
+            {
+                Log = log.Add,
+                WaitForExit = (pid, t) => { waited = pid; return true; },
+                Relaunch = exe => { launched = exe; return true; },
+            };
+            Assert.AreEqual(0, a.Run(_stage, _app, 4242));
+            Assert.AreEqual(4242, waited);
+            Assert.AreEqual(AppPath(UpdatePlan.ExeName), launched);
+            Assert.AreEqual("new-exe", R(UpdatePlan.ExeName));
+            Assert.IsTrue(log.Exists(l => l.Contains("apply ok")), string.Join("\n", log));
+        }
+
+        [Test] public void Run_WhenOldProcessNeverExits_DoesNothing()
+        {
+            var a = new UpdateApplier
+            {
+                WaitForExit = (_, __) => false,
+                Relaunch = _ => { Assert.Fail("재기동하면 안 된다"); return false; },
+            };
+            Assert.AreEqual(1, a.Run(_stage, _app, 1));
+            Assert.AreEqual("old-exe", R(UpdatePlan.ExeName));
+            Assert.AreEqual("old-a", R(UpdatePlan.DataDirName + "/Resources/a.bin"));
+        }
+
+        [Test] public void Run_WhenAppDirHasNoExe_Aborts()
+        {
+            File.Delete(AppPath(UpdatePlan.ExeName));
+            Assert.AreEqual(1, new UpdateApplier().Run(_stage, _app, 1));
+            Assert.AreEqual("old-dll", R("GameAssembly.dll"));
+        }
+
+        [Test] public void Run_WhenStageHasNoExe_Aborts()
+        {
+            File.Delete(Path.Combine(_stage, UpdatePlan.ExeName));
+            Assert.AreEqual(1, new UpdateApplier().Run(_stage, _app, 1));
+            Assert.AreEqual("old-dll", R("GameAssembly.dll"));
+        }
+
+        [Test] public void Run_WhenApplyFails_RelaunchesOldAndReturns1()
+        {
+            string launched = null;
+            var a = new UpdateApplier { Relaunch = exe => { launched = exe; return true; } };
+            using (new FileStream(AppPath("GameAssembly.dll"), FileMode.Open, FileAccess.Read, FileShare.None))
+                Assert.AreEqual(1, a.Run(_stage, _app, 1));
+            Assert.AreEqual("old-exe", R(UpdatePlan.ExeName));
+            Assert.AreEqual(AppPath(UpdatePlan.ExeName), launched);
+        }
+    }
+}
