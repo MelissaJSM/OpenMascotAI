@@ -326,6 +326,9 @@ namespace OpenMascotAI.Status
         public string status;
         public string model_name;
         public string character_name;
+
+        [Tooltip("서버 버전(X.Y.Z) — 구버전 서버는 키가 없어 null (JsonUtility). 클라이언트 버전 호환 안내 근거")]
+        public string version;
     }
 
     #endregion

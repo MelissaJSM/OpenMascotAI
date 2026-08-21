@@ -1,0 +1,24 @@
+namespace OpenMascotAI.Intro
+{
+    /// <summary>클라이언트↔서버 버전 호환 수준. Unknown = 서버가 버전을 안 주거나 파싱 불가(구버전 서버).</summary>
+    public enum VersionCompatLevel { Unknown, Match, PatchDiff, Mismatch }
+
+    /// <summary>클라이언트↔서버 버전 호환 판정(스펙 서버 업데이트 §4) — major.minor 불일치만 경고, patch 차이는 호환.</summary>
+    public static class VersionCompat
+    {
+        public static VersionCompatLevel Judge(string clientVersion, string serverVersion)
+        {
+            if (!SemVer.TryParse(serverVersion, out var s) || !SemVer.TryParse(clientVersion, out var c)) return VersionCompatLevel.Unknown;
+            if (s.Major != c.Major || s.Minor != c.Minor) return VersionCompatLevel.Mismatch;
+            return s.Patch == c.Patch ? VersionCompatLevel.Match : VersionCompatLevel.PatchDiff;
+        }
+
+        /// <summary>설정창 서버 상태 줄("정상")에 덧붙일 꼬리 — 경고가 필요할 때만 비어 있지 않다.</summary>
+        public static string StatusSuffix(VersionCompatLevel level, string clientVersion, string serverVersion) => level switch
+        {
+            VersionCompatLevel.Mismatch => $" · 서버 {UpdateFlowModel.Display(serverVersion)} ≠ 클라 {UpdateFlowModel.Display(clientVersion)} — 서버 PC에서 업데이트하세요",
+            VersionCompatLevel.Unknown  => " · 서버 버전 확인 불가(구버전 서버)",
+            _ => "",
+        };
+    }
+}

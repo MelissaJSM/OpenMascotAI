@@ -14,5 +14,6 @@ namespace OpenMascotAI.Settings
         public static bool CanPressedPicture;  // 캡처 가능 상태
         public static bool IsExistedVad;       // VAD 모델 파일 존재
         public static string VadModelPath;     // VAD 모델 경로
+        public static string ServerVersion = "";   // /health.version (없으면 "") — 클라이언트 버전 호환 안내 근거
     }
 }

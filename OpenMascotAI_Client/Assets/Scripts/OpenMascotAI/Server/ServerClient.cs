@@ -108,6 +108,11 @@ namespace OpenMascotAI.Server
         private bool _closing;
         private bool _run = true;
         private Coroutine _audioWaitCo;
+
+        // 서버 버전 호환(스펙 서버 업데이트 §4) — /health.version으로 판정, 상태 줄 꼬리·로그로만 안내(부팅은 막지 않음).
+        // _healthChecked: 헬스체크가 한 번이라도 성공했는지. false면 연결 직후 Unknown 꼬리가 잠깐 붙는 것을 막는다.
+        private OpenMascotAI.Intro.VersionCompatLevel _serverCompat = OpenMascotAI.Intro.VersionCompatLevel.Unknown;
+        private bool _healthChecked;
         
         // 🔥 추가: 진행 중인 다운로드를 추적하기 위한 변수
         private Coroutine _downloadAudioCo; 
@@ -843,8 +848,18 @@ namespace OpenMascotAI.Server
                         OpenMascotAI.Settings.SettingsService.Save();
                         
                         _panelManager.SetTalkCharacterName();
-                        
-                
+
+                        // 서버 버전 호환 안내(스펙 서버 업데이트 §4) — 부팅을 막지 않고 상태 줄·로그로만.
+                        // 구버전 서버는 version 키가 없어 null → "" → Unknown("서버 버전 확인 불가").
+                        RuntimeState.ServerVersion = healthData.version ?? "";
+                        var compat = OpenMascotAI.Intro.VersionCompat.Judge(Application.version, RuntimeState.ServerVersion);
+                        bool newlyMismatched = compat == OpenMascotAI.Intro.VersionCompatLevel.Mismatch && _serverCompat != compat;
+                        _serverCompat = compat;
+                        _healthChecked = true;
+                        if (newlyMismatched)   // 재연결마다 헬스체크가 다시 돌아도 경고는 불일치로 바뀔 때 한 번만
+                            Debug.LogWarning($"[Version] 서버 {RuntimeState.ServerVersion} ≠ 클라 {Application.version} — 서버 업데이트 권장");
+                        SetConnectedStatus();   // 이미 "정상"으로 칠해진 상태 줄에 꼬리를 반영
+
                         // 1단계: 먼저 gemma3 (또는 gemma-3) 모델인지 확인합니다.
                         if (Regex.IsMatch(healthData.model_name, "gemma-?3", RegexOptions.IgnoreCase))
                         {
@@ -973,7 +988,7 @@ namespace OpenMascotAI.Server
             await _ws.ConnectAsync(new Uri(wsUrl), linked.Token);
             _main.Enqueue(() =>
             {
-                SetServerStatusText("정상", new Color32(50, 205, 50, 255));
+                SetConnectedStatus();
                 SetDbStatusText("서버 연결됨(내장 DB)", new Color32(50, 205, 50, 255));
             });
         }
@@ -1182,7 +1197,7 @@ namespace OpenMascotAI.Server
         private void OnMonitoring(MonitoringPacket res) {
             if (IsIntroScene()) return;
             SetLive2DIdle();
-            SetServerStatusText("정상", new Color32(50, 205, 50, 255));
+            SetConnectedStatus();
             if (res?.gpus is { Length: > 0 }) _saveController.OnMonitoringGuiServer(res.status ?? "success", res.gpus);
         }
 
@@ -1367,6 +1382,17 @@ namespace OpenMascotAI.Server
             if (_textManager == null) return;
             _textManager.Texts[(int)UISettingEnums.TextsEnum.ServerStatusText].text = text;
             _textManager.Texts[(int)UISettingEnums.TextsEnum.ServerStatusText].color = color;
+        }
+
+        /// <summary>"정상" 상태 줄 — 서버 버전 불일치면 꼬리를 붙이고 노란색(스펙 서버 업데이트 §4).
+        /// 헬스체크 전(_healthChecked=false)에는 Unknown이라도 꼬리를 붙이지 않는다 — 연결 직후 "확인 불가"가 잠깐 비치는 것 방지.</summary>
+        private void SetConnectedStatus()
+        {
+            string suffix = _healthChecked
+                ? OpenMascotAI.Intro.VersionCompat.StatusSuffix(_serverCompat, Application.version, RuntimeState.ServerVersion)
+                : "";
+            bool warn = _healthChecked && _serverCompat == OpenMascotAI.Intro.VersionCompatLevel.Mismatch;
+            SetServerStatusText("정상" + suffix, warn ? Color.yellow : new Color32(50, 205, 50, 255));
         }
 
         /// <summary>
