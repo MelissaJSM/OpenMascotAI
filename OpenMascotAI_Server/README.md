@@ -28,7 +28,7 @@ LLM(대규모 언어 모델), TTS(음성 합성), Vision(화면 인식), 감정 
 ## ✨ 주요 기능
 
 *   **통합 제어 패널 (관리 UI)**: 로컬 웹 대시보드(pywebview 네이티브 창)에서 서버 시작/중지, 하드웨어(GPU/CPU) 모니터링, 로그 확인, 설정 변경이 가능합니다.
-*   **고성능 로컬 LLM**: 프리빌드 `llama.cpp`(Vulkan) `llama-server` 바이너리를 사용하여 Gemma 3, Gemma 4 등의 최신 모델을 고속으로 추론합니다. (GGUF 양자화, 멀티 GPU, 인텔/AMD/엔비디아 GPU 지원, 런타임 LoRA·MTP 지정, 순정모드)
+*   **고성능 로컬 LLM**: 프리빌드 `llama.cpp`(Vulkan) `llama-server` 바이너리를 사용하여 Gemma 3, Gemma 4 등의 최신 모델을 고속으로 추론합니다. (GGUF 양자화, 멀티 GPU, 인텔/AMD/엔비디아 GPU 지원, 런타임 LoRA·MTP 지정, 순정모드, `--swa-full` 토글 — 요청당 고정 지연↓·콜드 프롬프트↓ 대신 VRAM 크게↑, 기본 꺼짐)
 *   **감성적인 TTS**: `GPT-SoVITS`를 활용하여 텍스트의 감정(기쁨, 슬픔, 분노 등)을 분석하고 그에 맞는 톤으로 음성을 생성합니다.
 *   **실시간 화면 인식 (Vision)**: 사용자의 화면을 캡처하여 상황을 분석하고, AI가 먼저 말을 거는 능동적인 상호작용을 지원합니다.
 *   **RAG 웹 검색**: `DuckDuckGo`(ddgs)를 통해 최신 웹 정보를 검색하여 답변의 정확도를 높입니다.
@@ -133,7 +133,7 @@ OpenMascotAI_Server/
 │   ├── manager/             # 관리 서버 (FastAPI) — 프로세스 감독·다운로드·자체 업데이트·이벤트/로그 버스
 │   │   ├── app.py / routes/     # 앱 조립·WS·정적 서빙 / 도메인별 REST 라우터 (system·config·db·downloads·update)
 │   │   ├── supervisor.py        # 자식 프로세스 생명주기 (헬스: supervisor_health.py, 기동: supervisor_launch.py)
-│   │   ├── downloads.py         # 다운로드 관리자 (잡 구현: download_jobs.py)
+│   │   ├── downloads.py         # 다운로드 관리자 (잡: download_jobs.py, HTTP: download_http.py)
 │   │   └── db_service.py        # 관리 앱 DB 작업 (설정 저장·브라우저; 백업·복원: db_backup.py)
 │   ├── server/              # 메인 서버 (FastAPI WebSocket) — app·handlers/(op별)·audio_store·connection·frame_gate
 │   ├── ai/                  # 추론 어댑터 — llm_handler(+llm_prompts)·memory·rag_search·intent_router·emotion_analyzer·tts_client·asr·onnx_*
