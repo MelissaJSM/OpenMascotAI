@@ -79,5 +79,46 @@ namespace OpenMascotAI.Diagnostics.Tests
         {
             Assert.Throws<ArgumentOutOfRangeException>(() => new DebugLogBuffer(0));
         }
+
+        [Test]
+        public void NullMessage_BecomesEmptyString()
+        {
+            var b = new DebugLogBuffer(2);
+            b.Add(DebugLogLevel.Log, null, T0);
+            Assert.AreEqual("", b.Snapshot()[0].Message);
+        }
+
+        [Test]
+        public void ClearAfterWrap_ThenAdd_RestartsCleanly()
+        {
+            var b = new DebugLogBuffer(3);
+            for (int i = 1; i <= 5; i++) b.Add(DebugLogLevel.Log, i.ToString(), T0);   // 한 바퀴 넘김
+            b.Clear();
+            b.Add(DebugLogLevel.Log, "x", T0);
+            b.Add(DebugLogLevel.Log, "y", T0);
+            CollectionAssert.AreEqual(new[] { "x", "y" }, b.Snapshot().ConvertAll(e => e.Message));
+            Assert.AreEqual(2, b.Count);
+        }
+
+        [Test]
+        public void ConcurrentAddWithReader_AllDistinctMessagesSurvive()
+        {
+            var b = new DebugLogBuffer(10000);
+            bool done = false;
+            var reader = new Thread(() => { while (!System.Threading.Volatile.Read(ref done)) { var s = b.Snapshot(); Assert.LessOrEqual(s.Count, b.Capacity); _ = b.Version; } });
+            reader.Start();
+            var writers = new Thread[4];
+            for (int t = 0; t < writers.Length; t++)
+            {
+                int id = t;
+                writers[t] = new Thread(() => { for (int i = 0; i < 1000; i++) b.Add(DebugLogLevel.Verbose, id + ":" + i, T0); });
+                writers[t].Start();
+            }
+            foreach (var th in writers) th.Join();
+            System.Threading.Volatile.Write(ref done, true);
+            reader.Join();
+            var msgs = new System.Collections.Generic.HashSet<string>(b.Snapshot().ConvertAll(e => e.Message));
+            Assert.AreEqual(4000, msgs.Count);
+        }
     }
 }
