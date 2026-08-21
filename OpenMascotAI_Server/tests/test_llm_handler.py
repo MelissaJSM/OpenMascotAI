@@ -427,3 +427,71 @@ def test_call_llama_server_sends_bearer_header_when_api_key_set(monkeypatch):
     monkeypatch.delenv("LLAMA_API_KEY")
     llm_handler._call_llama_server({"messages": []})
     assert "Authorization" not in captured["headers"]
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 요청 종류별 KV 슬롯 고정(id_slot) — 관찰/요약/알림이 채팅 캐시를 덮지 않게
+# ──────────────────────────────────────────────────────────────────────────────
+from Core.LlamaCpp.server_args import LLM_N_SLOTS
+
+
+def _capture_payload(monkeypatch, content="응답"):
+    captured = {}
+
+    def fake_call(payload):
+        captured["req"] = payload
+        return {"choices": [{"message": {"content": content}}]}
+
+    monkeypatch.setattr(llm_handler, "_call_llama_server", fake_call)
+    return captured
+
+
+def _no_rag(monkeypatch):
+    monkeypatch.setattr(llm_handler.intent_router, "classify",
+                        lambda text: {"label": "chat", "confidence": 1.0, "rule": "model"})
+    monkeypatch.setattr(llm_handler, "preprocess_webrag", lambda **kwargs: {"best_text": ""})
+
+
+def test_slot_constants_are_distinct_and_within_server_slots():
+    slots = [llm_handler.SLOT_CHAT, llm_handler.SLOT_OBSERVE,
+             llm_handler.SLOT_SUMMARY, llm_handler.SLOT_MISC]
+    assert len(set(slots)) == 4
+    assert all(0 <= s < LLM_N_SLOTS for s in slots)
+    assert llm_handler.SLOT_CHAT == 0   # 채팅이 슬롯 0 — 가장 긴 프롬프트, 캐시 가치 최대
+
+
+def test_chat_request_pins_chat_slot(monkeypatch):
+    _set_persona(monkeypatch); _no_rag(monkeypatch)
+    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
+    captured = _capture_payload(monkeypatch)
+    llm_handler.generate_llm_response("안녕", [], llm_handler.InputTypeValue.CHAT, "")
+    assert captured["req"]["id_slot"] == llm_handler.SLOT_CHAT
+
+
+def test_observe_request_pins_observe_slot(monkeypatch):
+    _set_persona(monkeypatch)
+    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
+    captured = _capture_payload(monkeypatch, '{"observation": "x", "speak": false}')
+    llm_handler.generate_llm_response("관찰", [], llm_handler.InputTypeValue.OBSERVE, "")
+    assert captured["req"]["id_slot"] == llm_handler.SLOT_OBSERVE
+
+
+def test_notification_and_feedback_share_misc_slot(monkeypatch):
+    _set_persona(monkeypatch)
+    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
+    monkeypatch.setattr(server_config.LLM, "LLM_FEEDBACK_FORMAT", "피드백({userName}/{characterName})")
+    monkeypatch.setattr(llm_handler.db_manager, "feedback_call",
+                        lambda log_id: {"user": "q", "assistant": "a"})
+    captured = _capture_payload(monkeypatch)
+
+    llm_handler.generate_llm_response("알림", [], llm_handler.InputTypeValue.NOTIFICATION, "Neutral")
+    assert captured["req"]["id_slot"] == llm_handler.SLOT_MISC
+
+    llm_handler.generate_llm_response("별로야", 1, llm_handler.InputTypeValue.FEEDBACK, "")
+    assert captured["req"]["id_slot"] == llm_handler.SLOT_MISC
+
+
+def test_summary_request_pins_summary_slot(monkeypatch):
+    captured = _capture_payload(monkeypatch, "- 요약")
+    llm_handler.run_summary_request([{"role": "user", "content": "u"}], 600)
+    assert captured["req"]["id_slot"] == llm_handler.SLOT_SUMMARY

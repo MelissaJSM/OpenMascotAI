@@ -22,6 +22,16 @@ LLAMA_SERVER_MODEL = os.environ.get("LLAMA_SERVER_MODEL", "lucia_gemma-4_31b_8_0
 # 일반 응답/요약 요청 공통 stop 토큰. 모델 스페셜 토큰이 그대로 새어나오는 것을 막는다.
 LLM_STOP_TOKENS = ["<end_of_turn>", "<eos>", "<|endoftext|>", "user:", "<turn|>", "<|turn>", "<|/think|>", "<|tool_response>"]
 
+# llama-server KV 슬롯 고정 (요청 payload의 id_slot). 슬롯을 지정하지 않으면 서버가
+# "앞부분이 가장 비슷한 슬롯"을 고르는데, 관찰 프롬프트는 채팅과 페르소나를 공유해
+# 채팅 슬롯을 재사용하며 히스토리 KV를 덮어썼다 (실측 2026-08-21: 채팅 +2.3~3.0s,
+# 관찰 +2.2~2.7s). 종류별로 슬롯을 나눠 서로의 캐시를 보존한다.
+# 상한은 Core/LlamaCpp/server_args.LLM_N_SLOTS(-np) — 테스트가 범위를 고정한다.
+SLOT_CHAT = 0      # 채팅 — 프롬프트가 가장 길어 캐시 가치 최대
+SLOT_OBSERVE = 1   # 화면 관찰(이미지 포함)
+SLOT_SUMMARY = 2   # 롤링 요약(백그라운드)
+SLOT_MISC = 3      # 알림·피드백 — 드물고 짧아 공유
+
 model_lock = threading.Lock()
 db_manager = DatabaseManager()
 
@@ -299,7 +309,7 @@ def _attach_images(messages: list, image_paths: List[str]) -> list:
     return messages
 
 
-def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_think: bool = False, json_schema: Optional[dict] = None, temperature: Optional[float] = None):
+def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_think: bool = False, json_schema: Optional[dict] = None, temperature: Optional[float] = None, id_slot: int = SLOT_CHAT):
     try:
         base_context = int(getattr(server_config.LLM, "CONTEXT", 4096))
     except (ValueError, TypeError):
@@ -339,7 +349,8 @@ def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_
         "stream": False,
         "max_tokens": dynamic_max_tokens,
         "chat_template_kwargs": {"enable_thinking": use_think},
-        "stop": LLM_STOP_TOKENS
+        "stop": LLM_STOP_TOKENS,
+        "id_slot": id_slot,   # 종류별 KV 슬롯 고정 (SLOT_*)
     }
 
     if json_schema:
@@ -380,25 +391,26 @@ def generate_llm_response(user_input, recent_conversation, inputType, emotion, i
         messages = _build_observe_messages(user_input, recent_conversation)
         return _execute_llm_request(messages, image_paths, use_think=False,
                                     json_schema=OBSERVE_JSON_SCHEMA,
-                                    temperature=server_config.LLM.OBSERVE_TEMPERATURE)
+                                    temperature=server_config.LLM.OBSERVE_TEMPERATURE,
+                                    id_slot=SLOT_OBSERVE)
 
     # 🟡 [2] 채팅 모드 (RAG 포함)
     elif inputType == InputTypeValue.CHAT:
         has_image = bool(image_paths)
         messages = _build_chat_messages(user_input, recent_conversation, emotion, user_info, has_image=has_image, summary=summary)
         print("💬 일반 대화 처리 (Legacy RAG 결합)")
-        return _execute_llm_request(messages, image_paths, use_think=use_think)
+        return _execute_llm_request(messages, image_paths, use_think=use_think, id_slot=SLOT_CHAT)
 
     # 🔵 [3] 피드백 모드
     elif inputType == InputTypeValue.FEEDBACK:
         messages = _build_feedback_messages(user_input, recent_conversation)
-        return _execute_llm_request(messages, image_paths, use_think=use_think)
+        return _execute_llm_request(messages, image_paths, use_think=use_think, id_slot=SLOT_MISC)
 
     # 🟠 [4] 알림 모드 (새로 추가)
     elif inputType == InputTypeValue.NOTIFICATION:
         messages = _build_notification_messages(user_input, emotion, user_info)
         print("🔔 알림 반응 처리 (웹 검색 스킵 적용됨)")
-        return _execute_llm_request(messages, image_paths, use_think=use_think)
+        return _execute_llm_request(messages, image_paths, use_think=use_think, id_slot=SLOT_MISC)
 
     else:
         print(f"❌ 알 수 없는 inputType: {inputType}")
@@ -414,7 +426,8 @@ def run_summary_request(messages, max_tokens: int) -> str:
         "max_tokens": int(max_tokens),
         "temperature": 0.2,
         "chat_template_kwargs": {"enable_thinking": False},
-        "stop": LLM_STOP_TOKENS
+        "stop": LLM_STOP_TOKENS,
+        "id_slot": SLOT_SUMMARY,
     }
     with model_lock:
         response = _call_llama_server(payload)
