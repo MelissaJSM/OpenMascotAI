@@ -323,7 +323,7 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
     async def tts_ref_audio_defaults():
         """감정 5종의 내장 참조 음성 기본값 — UI가 '기본' 행을 그릴 때 쓴다.
         tts_client는 requests를 끌어오므로 지연 import (기동 지연 로딩 원칙)."""
-        from Core import tts_client
+        from Core.ai import tts_client
         return {
             "emotions": [
                 {"key": key, "label": tts_client.EMOTION_LABELS[key],
@@ -343,7 +343,7 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
         """
         def probe():
             import time as _time
-            from Core import rag_search
+            from Core.ai import rag_search
             t0 = _time.perf_counter()
             docs = rag_search.run_ddgs_search("오늘 날씨", "text", 3)
             elapsed = int((_time.perf_counter() - t0) * 1000)

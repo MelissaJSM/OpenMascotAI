@@ -1,5 +1,5 @@
 # ──────────────────────────────────────────────────────────────────────────────
-# Core/intent_router.py
+# Core/ai/intent_router.py
 # KoELECTRA ONNX 기반 검색분류(IntentRouter) 모듈.
 # 사용자 발화를 text/images/videos/news/books/extract/chat 으로 분류한다.
 # 라우팅은 모델 단독 판정 — 키워드 1차 필터는 존재하지 않는다.
@@ -13,8 +13,8 @@ import re
 import threading
 
 import Core.runtime.server_config as server_config
-from Core import onnx_device
-from Core.onnx_classifier import OnnxTextClassifier
+from Core.ai import onnx_device
+from Core.ai.onnx_classifier import OnnxTextClassifier
 
 logger = logging.getLogger("llm.intent_router")
 

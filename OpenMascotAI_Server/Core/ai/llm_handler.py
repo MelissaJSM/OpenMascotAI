@@ -1,4 +1,4 @@
-# Core/llm_handler.py
+# Core/ai/llm_handler.py
 import os
 import time
 import base64
@@ -10,8 +10,8 @@ from typing import List, Optional
 from enum import IntEnum
 import pytz
 
-from Core.rag_search import preprocess_webrag
-from Core import intent_router
+from Core.ai.rag_search import preprocess_webrag
+from Core.ai import intent_router
 from Core.db.sql import DatabaseManager
 from transformers import AutoTokenizer
 import Core.runtime.server_config as server_config

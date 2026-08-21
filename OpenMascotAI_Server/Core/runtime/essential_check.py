@@ -172,7 +172,7 @@ def _check_model_dir(item, label: str) -> CheckResult:
     """HF 모델 폴더(감정분석/검색분류): 필요 파일 3종 전부 있어야 정상."""
     # 지연 import — onnx_classifier는 numpy/tokenizers를 끌고 와 관리 UI 기동을
     # ~65ms 늦춘다. 여기서는 파일명 상수만 필요하므로 사용 시점에 가져온다.
-    from Core.onnx_classifier import REQUIRED_FILES
+    from Core.ai.onnx_classifier import REQUIRED_FILES
 
     if not os.path.isdir(item.save_dir) or not os.listdir(item.save_dir):
         return CheckResult(item.key, label, "missing")

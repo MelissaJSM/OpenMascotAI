@@ -15,7 +15,7 @@ import requests
 
 URL = "http://127.0.0.1:3982/v1/chat/completions"
 
-# Core/llm_handler.OBSERVE_JSON_SCHEMA와 동기 유지 (standalone 스크립트라 import 대신 사본 사용)
+# Core/ai/llm_handler.OBSERVE_JSON_SCHEMA와 동기 유지 (standalone 스크립트라 import 대신 사본 사용)
 OBSERVE_JSON_SCHEMA = {
     "type": "object",
     "properties": {
@@ -32,7 +32,7 @@ messages = [
     {"role": "user", "content": "[지금까지의 관찰 메모]\n없음\n\n현재 상황을 관찰해 JSON으로 응답하십시오."},
 ]
 
-# 이미지 첨부: Core/llm_handler.py의 _attach_images와 동일하게 마지막 user 메시지의
+# 이미지 첨부: Core/ai/llm_handler.py의 _attach_images와 동일하게 마지막 user 메시지의
 # content를 [이미지 parts..., 텍스트 part]로 바꾼다 (base64 data URI 인라인).
 if len(sys.argv) > 1:
     image_path = sys.argv[1]

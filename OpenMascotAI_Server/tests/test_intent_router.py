@@ -1,4 +1,4 @@
-import Core.intent_router as intent_router
+import Core.ai.intent_router as intent_router
 import Core.runtime.server_config as server_config
 
 

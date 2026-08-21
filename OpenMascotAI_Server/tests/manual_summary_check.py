@@ -8,8 +8,8 @@ import sys
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-import Core.memory as memory
-import Core.llm_handler as llm_handler
+import Core.ai.memory as memory
+import Core.ai.llm_handler as llm_handler
 import Core.runtime.server_config as server_config
 
 SAMPLE_PAIRS = [

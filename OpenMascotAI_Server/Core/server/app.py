@@ -25,12 +25,12 @@ from fastapi.middleware.cors import CORSMiddleware
 # --- Core 모듈
 import Core.runtime.server_config as server_config
 from Core.__version__ import __version__
-import Core.asr as asr_core
+import Core.ai.asr as asr_core
 from Core.db.sql import DatabaseManager
-from Core.llm_handler import init_tokenizer, check_llm_backend_status
-from Core.emotion_analyzer import analyze_emotion
-from Core import intent_router
-from Core.tts_client import text_to_speech
+from Core.ai.llm_handler import init_tokenizer, check_llm_backend_status
+from Core.ai.emotion_analyzer import analyze_emotion
+from Core.ai import intent_router
+from Core.ai.tts_client import text_to_speech
 from Core.runtime.runtime_control import restart_auto
 from Core.hardware.gpu_info import get_all_vram_info
 from Core.runtime.process_utils import probe_host
@@ -147,7 +147,7 @@ async def lifespan(app: FastAPI):
                     # 3. LLM 서버 워밍업 (OpenAI 표준 JSON 계약 — llama-server)
                     try:
                         import requests
-                        from Core.llm_handler import _llm_auth_headers
+                        from Core.ai.llm_handler import _llm_auth_headers
                         requests.post(
                             f"http://{server_config.PORTS.LLAMA_HOST}:{server_config.PORTS.LLAMA_PORT}/v1/chat/completions",
                             json={"messages": [{"role": "user", "content": "ping"}], "max_tokens": 1},

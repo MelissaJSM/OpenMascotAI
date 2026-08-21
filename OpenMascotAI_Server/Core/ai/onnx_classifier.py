@@ -1,5 +1,5 @@
 # ──────────────────────────────────────────────────────────────────────────────
-# Core/onnx_classifier.py
+# Core/ai/onnx_classifier.py
 # ONNX 텍스트 분류 공용 모듈.
 # model.onnx + tokenizer.json + config.json 폴더 하나로 시퀀스 분류를 수행한다.
 # 감정분석(emotion_analyzer)과 검색분류(intent_router)가 같이 사용한다.

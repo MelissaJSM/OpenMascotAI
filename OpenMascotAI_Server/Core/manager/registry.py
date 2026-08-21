@@ -52,8 +52,8 @@ FFMPEG_URL = ("https://github.com/MelissaJSM/ProjectLucia_Finetuning_Server"
 EMOTION_REPO = "MelissaJ/koelectra-emotion-7-emotion-base-onnx"
 ROUTER_REPO = "MelissaJ/koelectra-search-7-base-onnx"
 
-# 음성인식(Qwen3-ASR) 리포/파일명 — Core/asr.py의 ASR_REPOS/_MODEL_FILES와 같은 값
-# (2026-08-13 스모크 실측 조합). Core.asr을 import하면 requests가 관리 UI 기동에
+# 음성인식(Qwen3-ASR) 리포/파일명 — Core/ai/asr.py의 ASR_REPOS/_MODEL_FILES와 같은 값
+# (2026-08-13 스모크 실측 조합). Core.ai.asr을 import하면 requests가 관리 UI 기동에
 # 딸려오므로 여기서는 리터럴로 두고, 정합은 tests/test_asr_registry.py가 고정한다.
 
 

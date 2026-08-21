@@ -1,5 +1,5 @@
 # ──────────────────────────────────────────────────────────────────────────────
-# Core/asr.py
+# Core/ai/asr.py
 # 음성인식(Qwen3-ASR) 모델 레지스트리 · llama-server 호출 · 출력 파서.
 # 인스턴스 기동은 Core/manager/supervisor_launch.py(_start_asr), HTTP 판정은
 # Core/server/app.py(/asr)가 담당한다 — 이 모듈은 순수 유틸만 둔다.

@@ -64,7 +64,7 @@ def _stub_binary(monkeypatch, env=None):
 
 def _make_asr_models(tmp_path, monkeypatch, model="0.6b"):
     """DOWNLOAD_DIR를 tmp로 돌리고 ASR 모델/mmproj 파일을 실제로 만들어 둔다."""
-    import Core.asr as asr_core
+    import Core.ai.asr as asr_core
     monkeypatch.setattr(server_config, "DOWNLOAD_DIR", str(tmp_path))
     model_path, mmproj_path = asr_core.model_paths(model)
     os.makedirs(os.path.dirname(model_path), exist_ok=True)

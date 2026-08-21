@@ -9,7 +9,7 @@ import pytest
 
 import Core.runtime.essential_check as ec
 from Core.runtime.essential_check import CheckResult, check_essential_files
-from Core.onnx_classifier import REQUIRED_FILES
+from Core.ai.onnx_classifier import REQUIRED_FILES
 
 
 class _Item:

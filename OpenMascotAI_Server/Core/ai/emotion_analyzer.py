@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
 # ──────────────────────────────────────────────────────────────────────────────
-# Core/emotion_analyzer.py
+# Core/ai/emotion_analyzer.py
 # KoELECTRA ONNX 기반 감정 분석 모듈 (7클래스: 기쁨/분노/상처/불안/당황/슬픔/중립).
 # 모델은 고정 경로(server_config.EMOTION.LOCATION_EMOTION = Lib/Emotion)의
 # ONNX 산출물(model.onnx + tokenizer.json + config.json)에서 로드한다.
 # GPU 사용 여부는 필터 탭 공통 설정(server_config.FILTER.FILTER_USE_GPU)을 따르며,
-# WebGPU EP 실패 시 CPU로 자동 폴백한다 (Core/onnx_classifier.py 공용 로직).
+# WebGPU EP 실패 시 CPU로 자동 폴백한다 (Core/ai/onnx_classifier.py 공용 로직).
 # 지정 GPU는 FILTER_GPU_INDEX(Vulkan gpu_id) — onnx_device가 세션을 고정한다.
 # ──────────────────────────────────────────────────────────────────────────────
 import logging
@@ -14,8 +14,8 @@ import threading
 from typing import Dict, List, Union
 
 import Core.runtime.server_config as server_config
-from Core import onnx_device
-from Core.onnx_classifier import OnnxTextClassifier
+from Core.ai import onnx_device
+from Core.ai.onnx_classifier import OnnxTextClassifier
 
 logger = logging.getLogger("system.emotion_analyzer")
 

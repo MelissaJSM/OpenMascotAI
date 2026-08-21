@@ -1,4 +1,4 @@
-import Core.rag_search as rag_search
+import Core.ai.rag_search as rag_search
 
 
 class FakeDDGS:

@@ -2,7 +2,7 @@ import os
 
 import pytest
 
-import Core.emotion_analyzer as ea
+import Core.ai.emotion_analyzer as ea
 import Core.runtime.server_config as server_config
 
 

@@ -4,7 +4,7 @@ from typing import Any, Dict, List, Tuple
 
 from Core.LlamaCpp.mmproj import find_mmproj_file
 
-# llama-server 슬롯 수 — Core/llm_handler의 SLOT_*(요청 종류별 id_slot) 계약의 상한.
+# llama-server 슬롯 수 — Core/ai/llm_handler의 SLOT_*(요청 종류별 id_slot) 계약의 상한.
 # 슬롯 0 = 채팅 단독, 슬롯 1 = 관찰·요약·알림·피드백 공유.
 # 실측(2026-08-21, gemma-4 31B): kv_unified(자동 기본)에서는 다른 슬롯의 요청(텍스트든
 # 이미지든)이 끝나면 채팅 슬롯의 KV 캐시가 통째로 사라져(cache_n=0) 슬롯 고정이
@@ -56,7 +56,7 @@ def build_server_args(
     --spec-draft-model은 일반 단일 인자라 --lora-scaled의 콜론 결합 문제가 없다.
     mtp_enabled=False면 mtp_path가 있어도 무시한다.
 
-    -np/--no-kv-unified는 항상 명시한다 — 요청별 id_slot 고정(Core/llm_handler) 계약.
+    -np/--no-kv-unified는 항상 명시한다 — 요청별 id_slot 고정(Core/ai/llm_handler) 계약.
     n_ctx는 호출자가 llm_total_context(CONTEXT)로 슬롯 수만큼 곱해 넘긴다.
     """
     args = [
@@ -79,7 +79,7 @@ def build_server_args(
         "--frequency-penalty", str(gen_params["frequency_penalty"]),
         "--jinja",      # 모델 채팅 템플릿 + chat_template_kwargs(think 제어) 지원에 필수
         "--no-ui",      # 내장 웹 UI 비활성화 (API 전용; --no-webui는 b10173에서 deprecated)
-        "-np", str(LLM_N_SLOTS),   # 요청별 id_slot 고정 계약 (Core/llm_handler.SLOT_*)
+        "-np", str(LLM_N_SLOTS),   # 요청별 id_slot 고정 계약 (Core/ai/llm_handler.SLOT_*)
         "--no-kv-unified",         # 슬롯별 독립 KV — unified면 다른 슬롯 요청이 캐시를 지운다(실측)
     ]
     if cache_type != "f16":

@@ -1,5 +1,5 @@
 import os
-from Core import asr
+from Core.ai import asr
 
 
 def test_parse_normal():

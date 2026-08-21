@@ -1,5 +1,5 @@
 ﻿# ──────────────────────────────────────────────────────────────────────────────
-# Core/tts_client.py
+# Core/ai/tts_client.py
 # GPT-SoVITS 서버와 통신하여 텍스트를 음성으로 변환(TTS)하는 클라이언트 모듈입니다.
 # ──────────────────────────────────────────────────────────────────────────────
 import os
@@ -22,7 +22,7 @@ TTS_SERVER_URL = os.environ.get("TTS_SERVER_URL", "http://127.0.0.1:4595")
 tts_lock = threading.Lock()
 
 # 프로젝트 루트 (OpenMascotAI_Server) — 기본 참조 음성 상대 경로의 기준
-PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
 # 감정 한국어 라벨 — UI 표시용 (키 순서는 server_config.TTS_EMOTION_KEYS가 진본)
 EMOTION_LABELS = {"neutral": "보통", "happy": "기쁨", "sad": "슬픔",

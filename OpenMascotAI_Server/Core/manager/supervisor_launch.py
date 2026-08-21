@@ -237,9 +237,9 @@ class SupervisorLaunchMixin:
             self._set_service("asr", "disabled")
             return True
 
-        # Core/asr.py는 톱레벨에서 requests를 import한다 — 관리 프로세스의 지연
+        # Core/ai/asr.py는 톱레벨에서 requests를 import한다 — 관리 프로세스의 지연
         # import 규율(안 쓰는 기능은 안 얹는다)을 지키려고 켬이 확정된 뒤에 불러온다.
-        import Core.asr as asr_core
+        import Core.ai.asr as asr_core
 
         self._set_service("asr", "booting")
         server_bin = await self._resolve_llm_binary(label="ASR")   # LLM과 같은 프리빌드 재사용

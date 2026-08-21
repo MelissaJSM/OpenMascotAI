@@ -1,6 +1,6 @@
 # tests/test_asr_registry.py
 # 필수 다운로드 Asr(0.6B) 항목 + 1.7B 선택 항목(Asr17) — 레지스트리·다운로드 배선 커버.
-# 파일명/리포 리터럴은 Core/asr.py와 중복이므로 정합 테스트로 단일 출처를 고정한다.
+# 파일명/리포 리터럴은 Core/ai/asr.py와 중복이므로 정합 테스트로 단일 출처를 고정한다.
 import os
 
 from Core.manager.registry import (
@@ -29,11 +29,11 @@ def test_asr_optional_17b():
 
 
 def test_registry_matches_core_asr_constants():
-    """registry의 리터럴이 Core/asr.py(로드 경로의 단일 출처)와 어긋나면 잡는다.
+    """registry의 리터럴이 Core/ai/asr.py(로드 경로의 단일 출처)와 어긋나면 잡는다.
 
-    registry가 Core.asr을 import하면 requests가 관리 UI 기동에 딸려오므로
+    registry가 Core.ai.asr을 import하면 requests가 관리 UI 기동에 딸려오므로
     (지연 import 원칙) 런타임 참조 대신 여기서 정합을 고정한다."""
-    from Core import asr
+    from Core.ai import asr
 
     essential = {i.key: i for i in build_essential_registry(system="Windows")}["Asr"]
     assert essential.source == asr.ASR_REPOS["0.6b"]
