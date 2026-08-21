@@ -23,10 +23,8 @@ namespace OpenMascotAI.Intro
 
         /// <summary>exe가 있는 폴더(= 포터블 루트). Application.dataPath = &lt;앱&gt;/OpenMascotAI_Data.</summary>
         public static string AppDir => Directory.GetParent(Application.dataPath)?.FullName ?? Application.dataPath;
-        public static int CurrentPid
-        {
-            get { using var p = Process.GetCurrentProcess(); return p.Id; }
-        }
+        /// <summary>Win32 직접 조회 — IL2CPP의 System.Diagnostics.Process는 반쪽이라 기대지 않는다(Win32Process 주석 참조).</summary>
+        public static int CurrentPid => Win32Process.CurrentPid;
 
         public static string ApiUrl(string overrideUrl) =>
             string.IsNullOrWhiteSpace(overrideUrl) ? ReleaseFeed.LatestApiUrl(Owner, Repo) : overrideUrl.Trim();

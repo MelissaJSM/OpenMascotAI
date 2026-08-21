@@ -25,6 +25,10 @@ namespace OpenMascotAI.Intro
         public const string DataNewSuffix = ".new";
         public const string DataOldSuffix = ".old";
 
+        /// <summary>_Data 안에 살지만 런타임이 내려받는 사용자 측 산출물 — 통째 스왑 뒤 옛 _Data에서 되살린다(새 빌드에 같은 파일이 없을 때만).
+        /// 지금은 VAD 모델(StreamingAssets/Vad/silero_vad.onnx — 인트로 VadEnsure·AudioModelDownloader가 기록)뿐. '/' 구분 상대경로.</summary>
+        public static readonly string[] PreservedDataDirs = { "StreamingAssets/Vad" };
+
         // 예약 폴더(_Data.new/·_Data.old/)는 적용 중 스왑·롤백이 쓰는 이름 — zip에 들어 있어도 쓰지 않는다.
         static readonly string[] ForbiddenPrefixes =
             { "Characters/", UpdateDirName + "/", DataDirName + DataNewSuffix + "/", DataDirName + DataOldSuffix + "/" };

@@ -80,6 +80,27 @@ namespace OpenMascotAI.Intro
                     if (Directory.Exists(data)) { Directory.Move(data, dataOld); movedToOld = true; }
                     Directory.Move(dataNew, data);
                     log("data swapped");
+
+                    // 1-1) 런타임이 내려받은 _Data 안 산출물(VAD 모델 등)은 스왑으로 사라진다 — 옛 _Data에서 되살린다(새 빌드에 없는 파일만).
+                    //      실패해도 적용을 막지 않는다(다음 부팅의 VadEnsure가 다시 내려받는다) — 로그만.
+                    if (movedToOld)
+                    {
+                        foreach (var sub in UpdatePlan.PreservedDataDirs)
+                        {
+                            var oldSub = Path.Combine(dataOld, sub.Replace('/', Path.DirectorySeparatorChar));
+                            var newSub = Path.Combine(data, sub.Replace('/', Path.DirectorySeparatorChar));
+                            if (!Directory.Exists(oldSub)) continue;
+                            int kept = 0;
+                            foreach (var f in Directory.GetFiles(oldSub, "*", SearchOption.AllDirectories))
+                            {
+                                var dst = Path.Combine(newSub, f.Substring(oldSub.Length).TrimStart('\\', '/'));
+                                if (File.Exists(dst)) continue;
+                                try { Directory.CreateDirectory(Path.GetDirectoryName(dst)); File.Copy(f, dst); kept++; }
+                                catch (Exception pe) { log($"preserve {sub} FAILED: {pe.Message}"); }
+                            }
+                            if (kept > 0) log($"preserved {kept} files from old {sub}");
+                        }
+                    }
                 }
 
                 // 2) 나머지 덮어쓰기(exe 마지막) — 기존 파일은 backup/ 에 보관

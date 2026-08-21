@@ -69,6 +69,22 @@ namespace OpenMascotAI.Intro.Tests
             Assert.IsTrue(Directory.Exists(Path.Combine(_stage, UpdatePlan.DataDirName)), "stage의 _Data는 남아 있다(적용 프로세스 자신의 데이터 폴더 — 복사)");
         }
 
+        [Test] public void ApplyFiles_PreservesRuntimeDownloadedVadModel_AcrossDataSwap()
+        {
+            // 런타임이 _Data/StreamingAssets/Vad 에 내려받은 모델은 zip에 없다 — 스왑 뒤에도 살아 있어야 오프라인에서 VadEnsure가 실패하지 않는다.
+            W(_app, UpdatePlan.DataDirName + "/StreamingAssets/Vad/silero_vad.onnx", "USER-VAD");
+            W(_app, UpdatePlan.DataDirName + "/StreamingAssets/Vad/stale.tmp", "stale");
+            W(_stage, UpdatePlan.DataDirName + "/StreamingAssets/Vad/shipped.txt", "SHIPPED");   // 새 빌드가 들고 온 파일은 그대로
+
+            UpdateApplier.ApplyFiles(_stage, _app, null);
+
+            Assert.AreEqual("USER-VAD", R(UpdatePlan.DataDirName + "/StreamingAssets/Vad/silero_vad.onnx"), "옛 _Data의 VAD 모델이 되살아남");
+            Assert.AreEqual("stale", R(UpdatePlan.DataDirName + "/StreamingAssets/Vad/stale.tmp"), "보존 폴더는 파일 단위로 전부 되살린다");
+            Assert.AreEqual("SHIPPED", R(UpdatePlan.DataDirName + "/StreamingAssets/Vad/shipped.txt"));
+            Assert.IsNull(R(UpdatePlan.DataDirName + "/stale.bin"), "보존 폴더 밖은 여전히 통째 교체");
+            Assert.IsFalse(Directory.Exists(AppPath(UpdatePlan.DataDirName + UpdatePlan.DataOldSuffix)), ".old 정리");
+        }
+
         [Test] public void ApplyFiles_SucceedsWhileStageDataFileIsHeldOpenShareRead()
         {
             // stage/_Data는 적용 프로세스(새 빌드) 자신의 데이터 폴더 — Unity 플레이어가 share-read로 열어 둔다.

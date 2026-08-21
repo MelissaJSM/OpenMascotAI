@@ -650,7 +650,7 @@ namespace OpenMascotAI.Intro.Tests
         [Test] public void ShouldAsk_False_WhenCurrentUnparseable() => Assert.IsFalse(UpdateFlowModel.ShouldAsk(true, "dev", "v1.2.6", ""));
 
         [Test] public void PromptText_UsesVPrefixBothSides()
-            => Assert.AreEqual("새 버전 v1.2.6을 사용할 수 있습니다 (현재 v1.2.5)", UpdateFlowModel.PromptText("1.2.5", "v1.2.6"));
+            => Assert.AreEqual("새 버전이 있습니다: v1.2.6 (현재 v1.2.5)", UpdateFlowModel.PromptText("1.2.5", "v1.2.6"));
         [Test] public void DownloadingStatus_MentionsVersion()
             => Assert.AreEqual("v1.2.6 빌드를 내려받고 있습니다…", UpdateFlowModel.DownloadingStatus("1.2.6"));
         [Test] public void Labels_AreFixed()
@@ -1993,16 +1993,16 @@ Expected: 기존 695 + 신규(약 60) 전부 통과, 실패는 기존과 동일�
 
 - [ ] **Step 2-1: 적용 모드 단독 확인 (E2E 전 필수 — 단위 테스트로 재현 불가한 실패 모드)**
 
-`C:\om-e2e\dist\OpenMascotAI-v1.2.6-win64.zip`을 `C:\om-e2epp\_update\stage\`에 수동으로 풀고, 구 앱이 **꺼진** 상태에서 PowerShell로:
+`C:\om-e2e\dist\OpenMascotAI-v1.2.6-win64.zip`을 `C:\om-e2e\app\_update\stage\`에 수동으로 풀고, 구 앱이 **꺼진** 상태에서 PowerShell로:
 ```powershell
-& "C:\om-e2epp\_update\stage\OpenMascotAI.exe" -batchmode -nographics --apply-update "C:\om-e2epp" 1
-Start-Sleep 20; Get-Content "C:\om-e2epp\_updatepply.log"
+& "C:\om-e2e\app\_update\stage\OpenMascotAI.exe" -batchmode -nographics --apply-update "C:\om-e2e\app" 1
+Start-Sleep 20; Get-Content "C:\om-e2e\app\_update\apply.log"
 ```
 Expected: 창 없이 수 초 안에 끝나고 `apply.log`에 `data swapped` · `overwrote N files` · `apply ok` · `relaunch ok`, 새 앱이 정식 경로에서 뜬다(pid 1은 존재하지 않는 프로세스라 대기가 즉시 통과). `apply FAILED`가 찍히면 로그의 예외로 원인을 잡고 Task 5로 돌아간다(예: stage/_Data 복사 중 공유 위반).
 
 - [ ] **Step 3: E2E 시나리오 체크리스트**
 
-- [ ] **나중에**: 앱 실행 → 인트로에 "새 버전 v1.2.6을 사용할 수 있습니다 (현재 v1.2.5)" + [지금 업데이트][나중에] → [나중에] → 정상 부팅. `settings.json`에 `"skippedVersion": "v1.2.6"`. 재실행하면 묻지 않는다. (`skippedVersion`을 비우고 다음으로)
+- [ ] **나중에**: 앱 실행 → 인트로에 "새 버전이 있습니다: v1.2.6 (현재 v1.2.5)" + [지금 업데이트][나중에] → [나중에] → 정상 부팅. `settings.json`에 `"skippedVersion": "v1.2.6"`. 재실행하면 묻지 않는다. (`skippedVersion`을 비우고 다음으로)
 - [ ] **지금 업데이트**: 진행률 바 → "검증" → "준비" → "다시 시작합니다…" → 앱이 내려가고 수 초 뒤 새 앱이 뜬다(창 깜빡임 없음 — stage exe는 배치모드). 새 앱 About/로그의 버전이 1.2.6. `C:\om-e2e\app\update-last.log`에 `data swapped` · `overwrote N files` · `apply ok` · `relaunch ok`. `_update\`는 사라짐(첫 부팅에 잠겨 있었으면 두 번째 부팅 후). `Characters\Lucia\lucia.character.json`의 `E2E-KEEP` 보존, `settings.json` 보존.
 - [ ] **실패 화면**: `latest.json`의 zip URL을 없는 파일로 바꾸고 [지금 업데이트] → "업데이트에 실패했습니다…" + [재시도][그래도 시작 (업데이트 없이)] → [그래도 시작] → 정상 부팅.
 - [ ] **sha 불일치**: `.sha256` 파일의 hex 한 글자를 바꾸고 [지금 업데이트] → 실패 화면(로그에 `SHA-256 불일치`).
