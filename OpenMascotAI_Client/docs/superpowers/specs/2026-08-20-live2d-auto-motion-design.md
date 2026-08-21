@@ -39,41 +39,48 @@ Live2D는 파라미터 ID가 모델마다 달라 VRM의 DefaultVrma처럼 앱이
 | 소유자 | 파라미터 | 생성 정책 |
 |---|---|---|
 | `CubismAutoEyeBlinkInput` | model3 `EyeBlink` 그룹(통상 ParamEyeL/ROpen) | 모션·표정 모두 **금지** |
-| `CubismAudioMouthInput` | model3 `LipSync` 그룹(통상 ParamMouthOpenY) | 모션·표정 모두 **금지** |
-| `CubismLookController` (Override, 시선 켜짐+UI 미차단 시) | AutoLook 7종: ParamAngleX/Y, ParamBodyAngleX/Y/Z, ParamEyeBallX/Y (manifest `lookParameters` 있으면 그 목록) | 표정 **금지**. 모션은 **허용하되**(시선 꺼짐 시 드러남 — 동봉 모션과 같은 지위), 시선이 켜져 있어도 살아 보이도록 시선 비소유 채널을 반드시 병행 |
+| `CubismAudioMouthInput` → `CubismMouthController`(**Additive**) | model3 `LipSync` 그룹(통상 ParamMouthOpenY — LiveroiD_A-Y01은 ParamMouthForm도 포함) | **허용**(2026-08-20 정정): Additive라 생성물 위에 진폭이 더해질 뿐 지우지 않는다. 초안의 전면 금지는 LipSync 그룹에 입꼬리를 넣은 모델에서 Sad/Angry 입꼬리를 통째로 막아 Sad가 사라지는 결함을 낳았다. 레시피가 MouthOpenY를 쓰지는 않는다 |
+| `CubismLookController` (**Additive** — 2026-08-20 품질 점검에서 Override→Additive로 변경; 시선 켜짐+UI 미차단 시) | AutoLook 7종: ParamAngleX/Y, ParamBodyAngleX/Y/Z, ParamEyeBallX/Y (manifest `lookParameters` 있으면 그 목록) | 표정 **금지**(표정 델타가 시선 중심을 밀어 버린다). 모션은 **허용** — `CubismLookParameter`가 0 중심 오프셋(목표×Factor)을 돌려주므로 Additive면 "모션 위에 시선"이 되어 시선이 켜져 있어도 대기·터치의 머리/몸 채널이 그대로 보인다(Override 시절엔 머리 Z만 남았다). 누적 없음: ParameterStore가 Save(150, 모션 직후·시선 이전) 값을 다음 프레임에 복원. 생존 채널 규약은 방어선으로 유지 |
+| `CubismHarmonicMotionController` (Override, ExecutionOrder 600 — 로더가 항상 부착, manifest harmonicParameters 또는 기본 ParamBreath 구동) | 하모닉 소유 ID | 모션·표정 모두 **금지** — 호출부가 하모닉 ID(기본 ParamBreath)를 금지 목록에 넣는다 (2026-08-20 리뷰에서 발견된 소유자) |
 
-시선 비소유 "생존 채널": **ParamAngleZ(머리 갸웃)**, **ParamBreath(호흡)**, 눈썹·입꼬리·볼·눈웃음.
+시선 비소유 "생존 채널": **ParamAngleZ(머리 갸웃)**, 눈썹·입꼬리·볼·눈웃음. (초안의 ParamBreath는 하모닉 컨트롤러 소유로 밝혀져 제외 — 2026-08-20 리뷰 정정.) 생존 채널은 클립마다 |f| ≥ 0.15의 가시 진폭으로 저작한다.
 모든 생성 대기 모션은 생존 채널을 최소 1개 포함해야 한다(시선 켜짐 상태에서도 정지해 보이지 않게).
 
 ## 5. 생성 세트 정의 (기본기 세트)
 
 파일명은 전부 `oma_` 접두사, model3.json과 같은 폴더에 기록.
 
-**표정 exp3 4종** (역할이 해석된 파라미터만 담는다; Blend는 0중심 파라미터 Add, 0..1 파라미터 Overwrite):
+**표정 exp3 4종** (역할이 해석된 파라미터만 담는다; Blend는 전부 Add — 값은 목표 − Default 델타. 초안의 "0..1은 Overwrite"는 2026-08-20 구현 리뷰에서 델타 Add로 통일·비준):
+
+눈썹 부호 규약(2026-08-20 품질 점검에서 정정): Cubism 표준에서 **Form −1 = 각진 화남 / +1 = 둥근 곤란·온화**, **Angle −1 = 화남 / +1 = 곤란**.
+근거는 이 리포 Hiyori 원작자 exp3(happy Form +0.67, angry Form −1)와 공식 Mao 샘플(angry Angle −1·Form −1, 곤란 Form +1). 초안 Sad의 "눈썹 높이 −0.7"은 눈썹을 내리눌러 화난 얼굴에 가까웠다.
 | 파일 | 슬롯 | 구성(역할 기준) |
 |---|---|---|
-| `oma_happy.exp3.json` | Happy | 눈웃음 L/R 1.0, 입꼬리 +1.0, 볼홍조 1.0, 눈썹 높이 +0.3 |
-| `oma_sad.exp3.json` | Sad | 눈썹 높이 −0.7, 눈썹 형태 −0.6, 입꼬리 −1.0 |
-| `oma_angry.exp3.json` | Angry | 눈썹 각도 −0.8, 눈썹 높이 −0.4, 입꼬리 −0.7 |
-| `oma_loading.exp3.json` | Loading | 눈썹 높이 좌우 비대칭(+0.5/−0.2), 입꼬리 −0.2 (생각하는 표정) |
+| `oma_happy.exp3.json` | Happy | 눈웃음 L/R 1.0, 입꼬리 +1.0, 볼홍조 1.0, 눈썹 Form +0.5, 눈썹 높이 +0.2 |
+| `oma_sad.exp3.json` | Sad | 눈썹 Angle +0.7, 눈썹 Form +0.6, 입꼬리 −1.0 |
+| `oma_angry.exp3.json` | Angry | 눈썹 Angle −0.8, 눈썹 Form −0.7, 눈썹 높이 −0.4, 입꼬리 −0.7 |
+| `oma_loading.exp3.json` | Loading | 눈썹 높이 좌우 비대칭(+0.5/−0.2), 왼눈썹 Angle +0.3, 입꼬리 −0.3 (생각하는 표정) |
 
 **대기 motion3 2~3종** (Loop=true, 4~6초, 시작=끝 값으로 루프 이음매 보장):
 | 파일 | 내용 | 생존 채널 |
 |---|---|---|
-| `oma_idle_breath.motion3.json` | 호흡 사이클 + 몸 X 미세 + 머리 Z 미세 | Breath, AngleZ |
-| `oma_idle_sway.motion3.json` | 몸 X/Z 좌우 스웨이 + 머리 X 동조 + 머리 Z 반대 위상 | AngleZ |
-| `oma_idle_look.motion3.json` | 머리 X/Y·눈동자 둘러보기 + 머리 Z 갸웃 (머리 역할 있을 때만 생성) | AngleZ |
+| `oma_idle_breath.motion3.json` | 호흡 사이클(하모닉 비소유 모델만 유효) + 몸 X·머리 Z 가시 진폭 | Breath, AngleZ |
+| `oma_idle_sway.motion3.json` | 몸 X/Z 좌우 스웨이 + 머리 X 카운터(몸이 이끄는 실루엣 — 초안의 "동조"를 구현 리뷰에서 카운터로 비준) + 머리 Z 반대 위상 | AngleZ |
+| `oma_idle_look.motion3.json` | 머리 X/Y·눈동자 둘러보기 + 머리 Z 갸웃 (머리 역할 있을 때만 생성) (머리 역할이 하나도 없으면 생성하지 않는다) | AngleZ |
 
 **터치 motion3 2종** (Loop=false, 1.5~2초, 시작·끝 = 기본값):
 | 파일 | 내용 |
 |---|---|
-| `oma_touch_startle.motion3.json` | 움찔 — 몸 X/Z 급반동 + 머리 Z 움츠림, 이후 진정(어깨 전용 표준 파라미터가 없어 몸·머리로만 표현. 반동은 0.25초 이상) |
-| `oma_touch_happy.motion3.json` | 기쁨 — 끄덕임 2박(머리 Y, 없으면 머리 Z 기울임) + 입꼬리·눈웃음 잠깐 |
+| `oma_touch_startle.motion3.json` | 움찔 — 몸 X/Z 급반동 + 머리 Z 움츠림 + 머리 Y 젖힘 + **눈썹 치켜뜸(+1→복귀)·입꼬리 살짝 처짐(얼굴 생존 채널, 2026-08-20 품질 점검에서 추가 — 시선 켜짐 시 몸·머리 Y가 덮여도 "!"로 읽힌다)**, 이후 진정(반동 0.25초 이상). 머리 Y는 2026-08-20 구현에서 추가·비준. |
+| `oma_touch_happy.motion3.json` | 기쁨 — 끄덕임 2박(머리 Y) + 머리 Z 기울임 + 입꼬리·눈웃음·볼. 머리 Z·볼은 구현에서 추가·비준(머리 Z가 시선 켜짐 상태의 생존 채널). |
 
 진폭은 절대값이 아니라 **해당 파라미터 [Min, Max] 범위의 비율**(Default 중심)로 계산한다 —
 "±2° 안 보임" 류의 진폭 실패를 원천 차단하고, 커브 값은 항상 [Min, Max]로 클램프한다.
-커브 저작에는 VRMA 실측 교훈을 적용한다: 진동은 극값 사이 영점 교차 키 필수, 부위별 위상 어긋냄,
-반동은 0.25초 이상(스프링 없음이지만 physics3이 있는 모델의 튐 방지).
+커브 보간은 **단조 3차 에르미트(Fritsch–Carlson) → 제한 베지어**(2026-08-20 품질 점검에서 Catmull-Rom 교체):
+키 사이 값이 두 키 값을 벗어나지 않으므로 **키가 곧 극값**이고(저작한 f가 그대로 나온다, 오버슈트 없음),
+양끝 접선 0으로 정지에서 출발·정지로 복귀한다(EmotialController는 loop:false 재생). 초안의 "극값 사이 영점 교차 키 필수"
+규약은 Catmull-Rom 오버슈트 회피용이었으므로 폐기. 부위별 위상 어긋냄, 반동 0.25초 이상(physics3 모델 튐 방지)은 유지.
+대기 클립의 생존 채널(머리 Z) 진폭은 0.2~0.3(±30° 모델에서 6~9°) — 시선이 켜진 기본 상태에서 이것만 보인다.
 
 ## 6. 파라미터 역할 해석
 
@@ -84,8 +91,10 @@ BrowLY, BrowRY, BrowLForm, BrowRForm, BrowLAngle, BrowRAngle, MouthForm, Cheek, 
 1. **표준 ID 정확 일치** — `ParamAngleX` → HeadX 등 Cubism 표준 표.
    대소문자 무시, `Param` 접두사 유무 허용(구형 모델 `PARAM_ANGLE_X` 표기 포함).
 2. **cdi3 표시 이름 휴리스틱** — model3의 `DisplayInfo`(cdi3.json)를 SDK `CubismDisplayInfo3Json`으로
-   파싱해 파라미터 표시 이름에 역할 키워드(한/영/일 소표)가 있으면 매칭.
-   예: HeadZ ← "머리 기울", "head z", "首かしげ" 등. 한 파라미터는 한 역할에만(선점).
+   파싱해 파라미터 표시 이름에 역할 키워드가 있으면 매칭. 키워드 표는 **Cubism 공식 표시 이름 한/영/일/중**
+   ("각도 X"·"몸의 회전 X"·"볼터치"·"입 변형"·"왼쪽 눈썹 모양"·"Body Rotation X"·"体の回転 X"·"身体旋转 X"·"脸红"·"眼珠 X" 등,
+   2026-08-20 품질 점검에서 확충) + 관용 표현. 한 파라미터는 한 역할에만(선점). 머리 행의 광역 키워드(anglex·각도x)는
+   몸·눈·머리카락·팔다리·꼬리·날개·치마·리본 마커가 있는 이름을 건너뛴다(도용 방지).
 3. **실패 시 건너뜀** — 그 역할을 쓰는 커브만 빠진다. 클립의 남은 커브가 0개면 그 클립은 생성하지 않는다.
 
 입력은 `CubismModel.Parameters`(Id·Min/Max/Default) + cdi3 이름. EyeBlink/LipSync/시선 소유 ID는
@@ -121,7 +130,8 @@ TotalSegmentCount·TotalPointCount는 커브에서 계산해 채운다(SDK 파�
 
 ## 8. UI 흐름 (매핑 창)
 
-- `Actions`에 "자동 생성" 버튼 추가(기존 Rescan/AutoMap 옆). Live2D 캐릭터가 아닐 때 비활성.
+- `Actions`에 버튼 추가(기존 Rescan/AutoMap 옆). Live2D 캐릭터가 아닐 때 비활성. **라벨(2026-08-20 정리 — "자동 생성"/"자동 매핑으로 되돌리기"가 헷갈린다는 피드백)**:
+  "표정·모션 만들기"(이 기능) / "목록 새로고침"(Rescan) / "폴더 파일로 자동 배정"(AutoMap, 확인 문구 "폴더의 표정·모션 파일을 이름 기준으로 다시 배정할까요? 지금 지정한 연결은 모두 초기화됩니다."). 버튼 위 두 줄 안내(`ActionsHint`)가 두 기능의 차이를 상시 표시.
 - 확인 카드 없이 즉시 실행한다 — 파일 추가 + 빈 슬롯 연결뿐이라 파괴적이지 않고,
   `oma_*` 덮어쓰기는 자기 생성물 갱신이다. (AutoMap의 확인 카드는 기존 매핑을 전부 갈아엎기 때문.)
 - 완료 후 진단 카드 맨 앞에 1회성 요약을 붙인다(AutoMapDoneLabel 패턴 재사용):
@@ -154,8 +164,10 @@ VRMA 교훈 그대로: "값이 그럴듯한가"가 아니라 "소비자가 실�
 
 ## 11. 리스크·미해결
 
-- **표정 Blend 세부**: 0중심(Add)/0..1(Overwrite) 구분은 파라미터 Default·Range로 판정하는데,
-  특이 모델(Default=Max 등)에서 뒤집힐 수 있다 → 범위 클램프가 하한 방어. 실모델 스모크로 확인.
+- **표정 Blend**: 전부 델타 Add로 비준(§5) — Add 중첩은 런타임 클램프가 상한을 지키므로 위험이 격하됨. 실모델 스모크에서 볼·눈웃음 포화만 확인.
 - **cdi3 키워드 표의 재현율**: 초판은 소표로 시작하고, 실패 사례가 모이면 확장한다(진단 문구가 수집 창구).
-- **시선 켜짐 기본값**이면 생성 대기 모션의 머리 X/Y 채널이 평소 안 보인다 — 생존 채널이 완화하지만,
-  "시선을 끄면 더 풍부해진다"는 안내를 진단 요약에 한 줄 남길지는 구현 시 판단.
+- ~~시선 켜짐 기본값이면 생성 대기 모션의 머리 X/Y 채널이 평소 안 보인다~~ → 2026-08-20 품질 점검에서 시선 블렌드를
+  Additive로 바꿔 해소(§4). 진단의 "시선을 끄면 더 풍부" 안내도 제거.
+- **대기 클립의 루프 플래그는 현재 런타임에서 무효**: `EmotialController`가 `loop:false`로 재생하므로 `Meta.Loop=true`는 사실상 쓰이지 않는다(시작=끝=기본값이라 무해). 루프 이음매 저작 규약은 향후 루프 재생을 켤 때를 위해 유지한다.
+- ~~생성 exp3에 `Version` 필드가 없다~~ → 비문제로 정정(2026-08-20 품질 점검): Cubism Editor 산출물(Hiyori·Mao exp3 실측)도 `Version` 없이 `Type/FadeInTime/FadeOutTime/Parameters`만 쓴다. 생성물과 동일 스키마.
+- **§4 소유권 목록의 단일 출처는 `CharacterLoader`의 네 질의**(Blink/Mouth/Harmonic/Look)다. 로더 배선을 바꾸면 생성기 금지 목록이 자동으로 따라온다 — 새 소유자가 생기면 질의를 추가하고 `RuntimeOwnedParameterIds`에 합류시킬 것.

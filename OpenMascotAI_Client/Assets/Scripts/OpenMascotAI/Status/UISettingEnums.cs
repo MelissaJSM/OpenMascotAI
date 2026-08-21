@@ -223,6 +223,8 @@ namespace OpenMascotAI.Status
 
             [Tooltip("스크린샷·화면 녹화에 캐릭터와 UI를 포함 (6차)")]
             IsCaptureVisible = 12,
+            [Tooltip("시작할 때 업데이트 확인 (업데이트 탭)")]
+            IsUpdateCheckOnStartup = 13,
         }
 
         /// <summary>
@@ -292,6 +294,8 @@ namespace OpenMascotAI.Status
             About = 8,
             [Tooltip("초기화 탭 — 설정 초기화")]
             Reset = 9,
+            [Tooltip("업데이트 탭 — 현재/최신 버전, 시작 시 확인 토글, 지금 업데이트")]
+            Update = 10,
         }
 
         #endregion

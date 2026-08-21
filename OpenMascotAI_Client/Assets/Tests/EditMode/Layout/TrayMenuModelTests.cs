@@ -16,7 +16,7 @@ namespace OpenMascotAI.Layout.Tests
                 ToggleDockLeft = () => { },
                 OpenLock = () => { },
                 OpenGuide = () => { }, OpenAbout = () => { }, OpenPassword = () => { },
-                ResetSettings = () => { },
+                ResetSettings = () => { }, OpenUpdate = () => { },
                 Restart = () => { }, Quit = () => { },
                 MicOn = () => true, RealTalkOn = () => false, ThinkOn = () => false,
                 DockLeft = () => false,
@@ -32,7 +32,7 @@ namespace OpenMascotAI.Layout.Tests
             {
                 "설정", "로그", "---",
                 "마이크", "리얼톡", "생각 모드", "상태등 왼쪽에 표시", "---",
-                "잠금", "가이드", "About me", "비밀번호 관리", "설정 초기화", "---",
+                "잠금", "가이드", "About me", "비밀번호 관리", "설정 초기화", "업데이트", "---",
                 "재시작", "종료",
             }));
         }
@@ -75,6 +75,56 @@ namespace OpenMascotAI.Layout.Tests
             var quit = TrayMenuModel.Build(a).First(i => i.Label == "종료");
             quit.Execute();
             Assert.That(called, Is.True);
+        }
+
+        // ── 잠금 중 항목 활성 여부 ─────────────────────────────────────────────
+        // 잠금(LockPanel)이 떠 있는 동안 트레이/캐릭터 우클릭 메뉴가 우회 통로가 되면
+        // 안 된다. 액션 델리게이트의 unlocked() 가드는 남기되(심층 방어), 메뉴 자체가
+        // 회색으로 보여야 "눌렀는데 반응이 없다"는 혼란이 없다.
+
+        static IEnumerable<TrayMenuItem> NonSeparators(IEnumerable<TrayMenuItem> items)
+            => items.Where(i => i.Kind != TrayItemKind.Separator);
+
+        [Test]
+        public void WhenLocked_OnlyRestartAndQuitStayEnabled()
+        {
+            var a = DummyActions();
+            a.Locked = () => true;
+            var enabled = NonSeparators(TrayMenuModel.Build(a))
+                .Where(i => i.IsEnabled == null || i.IsEnabled())
+                .Select(i => i.Label).ToArray();
+            Assert.That(enabled, Is.EquivalentTo(new[] { "재시작", "종료" }));
+        }
+
+        [Test]
+        public void WhenUnlocked_AllItemsEnabled()
+        {
+            var a = DummyActions();
+            a.Locked = () => false;
+            Assert.That(NonSeparators(TrayMenuModel.Build(a))
+                .All(i => i.IsEnabled == null || i.IsEnabled()), Is.True);
+        }
+
+        [Test]
+        public void WhenLockedDelegateMissing_AllItemsEnabled()
+        {
+            // Locked 미배선(기존 호출부·테스트 더미) = 잠금 개념 없음 → 전부 활성.
+            var items = TrayMenuModel.Build(DummyActions());
+            Assert.That(NonSeparators(items).All(i => i.IsEnabled == null || i.IsEnabled()), Is.True);
+        }
+
+        [Test]
+        public void IsEnabled_IsEvaluatedAtCallTime()
+        {
+            // 잠금은 메뉴 설치 후에 켜지고 꺼진다 — 설치 시점 값으로 굳으면 안 된다.
+            bool locked = false;
+            var a = DummyActions();
+            a.Locked = () => locked;
+            var settings = TrayMenuModel.Build(a).First(i => i.Label == "설정");
+
+            Assert.That(settings.IsEnabled(), Is.True);
+            locked = true;
+            Assert.That(settings.IsEnabled(), Is.False);
         }
     }
 }

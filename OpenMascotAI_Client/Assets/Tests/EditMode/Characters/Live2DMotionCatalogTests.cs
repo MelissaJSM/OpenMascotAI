@@ -1,0 +1,325 @@
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using OpenMascotAI.Characters.AutoGen;
+using OpenMascotAI.Characters.Motion;
+using Live2D.Cubism.Framework.Json;
+using UnityEngine;
+
+namespace OpenMascotAI.Characters.Tests
+{
+    public class Live2DMotionCatalogTests
+    {
+        static Live2DRoleMap FullMap()
+            => Live2DParamResolver.Resolve(Live2DParamResolverTests.StandardSet(), new string[0], Live2DParamResolverTests.LookOwned);
+
+        static Live2DAutoSetResult BuildAll()
+            => Live2DMotionCatalog.Build(FullMap(), EmotionSlots.All, needIdle: true, needTouch: true);
+
+        [Test]
+        public void Build_FullModel_GeneratesWholeBasicSet()
+        {
+            var r = BuildAll();
+            Assert.AreEqual(4, r.Expressions.Count);
+            Assert.AreEqual(3, r.Idle.Count);
+            Assert.AreEqual(2, r.Touch.Count);
+            Assert.IsTrue(r.Expressions.All(x => x.fileName.StartsWith("oma_") && x.fileName.EndsWith(".exp3.json")));
+            Assert.IsTrue(r.Idle.Concat(r.Touch).All(x => x.fileName.StartsWith("oma_") && x.fileName.EndsWith(".motion3.json")));
+        }
+
+        [Test]
+        public void Expressions_RoundtripAndUseOnlyAllowedParams()
+        {
+            var map = FullMap();
+            foreach (var (slot, fileName, json) in BuildAll().Expressions)
+            {
+                var e = CubismExp3Json.LoadFrom(json);
+                Assert.NotNull(e, fileName);
+                Assert.Greater(e.Parameters.Length, 0, fileName);
+                foreach (var p in e.Parameters)
+                {
+                    Assert.AreEqual("Add", p.Blend, fileName);
+                    // 시선 소유·깜빡임·립싱크 파라미터는 표정에 못 들어온다(스펙 §4)
+                    Assert.IsFalse(Live2DParamResolverTests.LookOwned.Contains(p.Id), $"{fileName}: 시선 소유 {p.Id}");
+                    Assert.AreNotEqual("ParamEyeLOpen", p.Id, fileName);
+                    Assert.AreNotEqual("ParamMouthOpenY", p.Id, fileName);
+                }
+            }
+        }
+
+        [Test]
+        public void Motions_RoundtripThroughMotionClipData()
+        {
+            var r = BuildAll();
+            foreach (var (fileName, json) in r.Idle.Concat(r.Touch))
+            {
+                var clip = MotionClipData.FromMotion3Json(json, fileName);
+                Assert.NotNull(clip, fileName);
+                Assert.Greater(clip.Length, 0f, fileName);
+                Assert.Greater(clip.CurveCount, 0, fileName);
+                Assert.IsTrue(clip.Kinds.All(k => k == MotionCurveKind.Parameter), fileName);
+            }
+        }
+
+        [Test]
+        public void IdleClips_LoopWithSeamlessEnds()
+        {
+            foreach (var (fileName, json) in BuildAll().Idle)
+            {
+                var clip = MotionClipData.FromMotion3Json(json, fileName);
+                Assert.IsTrue(clip.Loop, fileName);
+                for (int c = 0; c < clip.CurveCount; c++)
+                    Assert.AreEqual(clip.Curves[c].Evaluate(0f), clip.Curves[c].Evaluate(clip.Length), 1e-3f,
+                        $"{fileName} {clip.Ids[c]}: 루프 이음매가 어긋난다");
+            }
+        }
+
+        [Test]
+        public void TouchClips_DoNotLoop_AndReturnToStart()
+        {
+            foreach (var (fileName, json) in BuildAll().Touch)
+            {
+                var clip = MotionClipData.FromMotion3Json(json, fileName);
+                Assert.IsFalse(clip.Loop, fileName);
+                for (int c = 0; c < clip.CurveCount; c++)
+                    Assert.AreEqual(clip.Curves[c].Evaluate(0f), clip.Curves[c].Evaluate(clip.Length), 1e-3f,
+                        $"{fileName} {clip.Ids[c]}: 시작·끝이 다르면 재생 후 자세가 튄다");
+            }
+        }
+
+        [Test]
+        public void Motions_AllCurveValuesStayInParameterRange()
+        {
+            var map = FullMap();
+            var byId = map.Roles.Values.ToDictionary(p => p.Id, p => p);
+            var r = BuildAll();
+            foreach (var (fileName, json) in r.Idle.Concat(r.Touch))
+            {
+                var clip = MotionClipData.FromMotion3Json(json, fileName);
+                for (int c = 0; c < clip.CurveCount; c++)
+                {
+                    var p = byId[clip.Ids[c]];   // 커브 ID는 반드시 해석된 파라미터 중 하나(아니면 여기서 KeyNotFound로 실패)
+                    for (int i = 0; i <= 60; i++)
+                    {
+                        float v = clip.Curves[c].Evaluate(clip.Length * i / 60f);
+                        Assert.That(v, Is.InRange(p.Min - 1e-3f, p.Max + 1e-3f), $"{fileName} {p.Id} t={clip.Length * i / 60f:0.00}: {v}");
+                    }
+                }
+            }
+        }
+
+        [Test]
+        public void IdleClips_KeepASurvivalChannel()
+        {
+            // 시선이 켜져 있어도 살아 보여야 한다 — 대기 클립마다 시선 비소유 커브가 1개 이상(스펙 §4).
+            foreach (var (fileName, json) in BuildAll().Idle)
+            {
+                var clip = MotionClipData.FromMotion3Json(json, fileName);
+                Assert.IsTrue(clip.Ids.Any(id => !Live2DParamResolverTests.LookOwned.Contains(id)),
+                    fileName + ": 모든 커브가 시선 소유 — 시선이 켜지면 죽은 클립이 된다");
+            }
+        }
+
+        [Test]
+        public void IdleClips_SurvivalChannelHasVisibleAmplitude()
+        {
+            // 시선이 켜진 기본 상태에서 보이는 건 생존 채널뿐이다 — 그 채널의 진폭이 범위의 15% 미만이면 "멈춘 캐릭터"다(스펙 §4).
+            var map = FullMap();
+            var byId = map.Roles.Values.ToDictionary(p => p.Id, p => p);
+            foreach (var (fileName, json) in BuildAll().Idle)
+            {
+                var clip = MotionClipData.FromMotion3Json(json, fileName);
+                float best = 0f;
+                for (int c = 0; c < clip.CurveCount; c++)
+                {
+                    if (Live2DParamResolverTests.LookOwned.Contains(clip.Ids[c])) continue;
+                    var p = byId[clip.Ids[c]];
+                    float half = Mathf.Max(p.Max - p.Default, p.Default - p.Min);
+                    for (int i = 0; i <= 60; i++)
+                        best = Mathf.Max(best, Mathf.Abs(clip.Curves[c].Evaluate(clip.Length * i / 60f) - p.Default) / half);
+                }
+                Assert.GreaterOrEqual(best, 0.15f, fileName + ": 생존 채널 진폭이 너무 작다");
+            }
+        }
+
+        [Test]
+        public void TouchStartle_KeepsFaceSurvivalChannels()
+        {
+            // 시선이 켜지면 몸 X/Z·머리 Y가 덮여 머리 Z만 남는다 — 눈썹 치켜뜸이 있어야 "움찔"로 읽힌다.
+            var startle = BuildAll().Touch.First(x => x.fileName.Contains("startle"));
+            var clip = MotionClipData.FromMotion3Json(startle.json, startle.fileName);
+            Assert.IsTrue(clip.Ids.Contains("ParamBrowLY") && clip.Ids.Contains("ParamBrowRY"), "눈썹 생존 채널 없음");
+            int i = System.Array.IndexOf(clip.Ids, "ParamBrowLY");
+            Assert.Greater(clip.Curves[i].Evaluate(0.22f), 0.5f, "눈썹이 충분히 올라가지 않는다");
+            Assert.AreEqual(0f, clip.Curves[i].Evaluate(clip.Length), 1e-3f, "눈썹이 제자리로 돌아오지 않는다");
+        }
+
+        [Test]
+        public void Expressions_FollowCubismBrowConventions()
+        {
+            // 근거: 이 리포의 Hiyori 원작자 exp3(happy: BrowForm +0.67 / angry: BrowForm −1)와 공식 Mao 샘플
+            // (angry: BrowAngle −1 + BrowForm −1, troubled: BrowForm +1). 눈썹 Form/Angle 부호가 뒤집히면 감정이 뒤집힌다.
+            var byFile = BuildAll().Expressions.ToDictionary(x => x.fileName, x => CubismExp3Json.LoadFrom(x.json).Parameters.ToDictionary(p => p.Id, p => p.Value));
+            var happy = byFile["oma_happy.exp3.json"]; var sad = byFile["oma_sad.exp3.json"]; var angry = byFile["oma_angry.exp3.json"];
+            Assert.Greater(happy["ParamBrowLForm"], 0f, "Happy 눈썹 Form은 + (둥근 아치)");
+            Assert.Greater(happy["ParamEyeLSmile"], 0.9f);
+            Assert.Less(angry["ParamBrowLAngle"], 0f, "Angry 눈썹 Angle은 −");
+            Assert.Less(angry["ParamBrowLForm"], 0f, "Angry 눈썹 Form은 −");
+            Assert.Greater(sad["ParamBrowLAngle"], 0f, "Sad 눈썹 Angle은 + (곤란)");
+            Assert.Less(sad["ParamMouthForm"], -0.9f);
+            Assert.IsFalse(sad.TryGetValue("ParamBrowLY", out var y) && y < -0.3f, "Sad가 눈썹을 내리누르면 화난 얼굴이 된다");
+        }
+
+        [Test]
+        public void Sad_SurvivesOnBrowHeightOnlyModel()
+        {
+            // 눈썹 각도/모양·입꼬리가 없고 눈썹 높이만 있는 간이 모델 — Sad가 통째로 빠지면 안 된다(2026-08-20 신고: "슬픔이 등록되지 않는다").
+            var ps = new List<Live2DParamDescriptor>
+            { Live2DParamResolverTests.P("ParamBrowLY", -1f, 1f), Live2DParamResolverTests.P("ParamBrowRY", -1f, 1f) };
+            var map = Live2DParamResolver.Resolve(ps, new string[0], new string[0]);
+            var r = Live2DMotionCatalog.Build(map, new[] { EmotionSlots.Sad }, needIdle: false, needTouch: false);
+            Assert.AreEqual(1, r.Expressions.Count, string.Join(" | ", r.Notes));
+            var e = CubismExp3Json.LoadFrom(r.Expressions[0].json);
+            Assert.IsTrue(e.Parameters.All(p => p.Value < 0f && p.Value > -0.35f), "보조 단서는 약하게 내려야 화난 얼굴이 안 된다");
+        }
+
+        [Test]
+        public void SkippedExpression_NoteExplainsWhichRolesAndWhy()
+        {
+            // 입꼬리가 [0..1] 기본값 0(내릴 여지 없음)이고 눈썹은 아예 없는 모델 — 진단이 "무엇이 왜" 빠졌는지 말해야 한다.
+            var ps = new List<Live2DParamDescriptor> { Live2DParamResolverTests.P("ParamMouthForm", 0f, 1f, 0f) };
+            var map = Live2DParamResolver.Resolve(ps, new string[0], new string[0]);
+            var r = Live2DMotionCatalog.Build(map, new[] { EmotionSlots.Sad }, needIdle: false, needTouch: false);
+            Assert.AreEqual(0, r.Expressions.Count);
+            var note = r.Notes.Single(n => n.StartsWith(EmotionSlots.Sad));
+            StringAssert.Contains("눈썹 각도 없음", note);
+            StringAssert.Contains("입꼬리(ParamMouthForm) 기본값이 최솟값이라 내릴 여지 없음", note);
+        }
+
+        [Test]
+        public void LiveroiD_LikeModel_GetsAllFourExpressions()
+        {
+            // LiveroiD_A-Y01 실측 구성: 눈썹 높이 L/R + 통합 눈썹 모양(困り眉) + 눈웃음 L/R + 照れ顔(볼) + 입꼬리(LipSync 그룹에 들어 있음),
+            // 눈썹 각도 없음. 2026-08-20 신고: Sad가 생성되지 않았다(입꼬리 금지 + 통합 눈썹 미해석 + Sad에 눈썹 높이 없음).
+            var ps = new List<Live2DParamDescriptor>
+            {
+                Live2DParamResolverTests.P("ParamBrowLY", -1f, 1f, name: "左眉　上下"), Live2DParamResolverTests.P("ParamBrowRY", -1f, 1f, name: "右眉　上下"),
+                Live2DParamResolverTests.P("ParamBrowForm", -1f, 1f, name: "困り眉"),
+                Live2DParamResolverTests.P("ParamEyeLSmile", 0f, 1f, name: "左眼　笑顔"), Live2DParamResolverTests.P("ParamEyeRSmile", 0f, 1f, name: "右眼　笑顔"),
+                Live2DParamResolverTests.P("ParamBlush", 0f, 1f, name: "照れ顔"), Live2DParamResolverTests.P("ParamMouthForm", -1f, 1f, name: "口　変形"),
+                Live2DParamResolverTests.P("ParamMouthOpenY", 0f, 1f, name: "口　開閉"), Live2DParamResolverTests.P("ParamAngleZ"),
+            };
+            var info = new Model3Info { EyeBlinkIds = new[] { "ParamEyeLOpen", "ParamEyeROpen" }, LipSyncIds = new[] { "ParamMouthOpenY", "ParamMouthForm" } };
+            var banned = CharacterLoader.RuntimeOwnedParameterIds(new CharacterManifest(), info);
+            var map = Live2DParamResolver.Resolve(ps, banned, Live2DParamResolverTests.LookOwned);
+            var r = Live2DMotionCatalog.Build(map, EmotionSlots.All, needIdle: false, needTouch: false);
+            CollectionAssert.AreEquivalent(EmotionSlots.All, r.Expressions.Select(x => x.slot).ToList(), string.Join(" | ", r.Notes));
+            var sad = CubismExp3Json.LoadFrom(r.Expressions.First(x => x.slot == EmotionSlots.Sad).json).Parameters.ToDictionary(p => p.Id, p => p.Value);
+            Assert.AreEqual(-1f, sad["ParamMouthForm"], 1e-4f, "입꼬리(LipSync 그룹)가 Sad에 들어와야 한다");
+            Assert.Greater(sad["ParamBrowForm"], 0f, "통합 困り眉가 Sad에 +로 들어와야 한다");
+            Assert.IsFalse(sad.ContainsKey("ParamMouthOpenY"), "입 여닫기는 레시피에 없다");
+        }
+
+        [Test]
+        public void Build_OnlyRequestedSlots()
+        {
+            var r = Live2DMotionCatalog.Build(FullMap(), new[] { EmotionSlots.Sad }, needIdle: false, needTouch: true);
+            Assert.AreEqual(1, r.Expressions.Count);
+            Assert.AreEqual(EmotionSlots.Sad, r.Expressions[0].slot);
+            Assert.AreEqual(0, r.Idle.Count);
+            Assert.AreEqual(2, r.Touch.Count);
+        }
+
+        [Test]
+        public void Build_PoorModel_SkipsEmptyClipsWithNotes()
+        {
+            // 머리 기울임(HeadZ)만 있는 모델: 표정은 전부 건너뛰고, 모션은 HeadZ 커브가 있는 것만 생성된다.
+            var ps = new List<Live2DParamDescriptor> { Live2DParamResolverTests.P("ParamAngleZ") };
+            var map = Live2DParamResolver.Resolve(ps, new string[0], new string[0]);
+            var r = Live2DMotionCatalog.Build(map, EmotionSlots.All, needIdle: true, needTouch: true);
+            Assert.AreEqual(0, r.Expressions.Count);
+            Assert.Greater(r.Notes.Count, 0);
+            foreach (var (fileName, json) in r.Idle.Concat(r.Touch))
+                Assert.Greater(MotionClipData.FromMotion3Json(json, fileName).CurveCount, 0, fileName);
+        }
+
+        [Test]
+        public void Build_NothingResolved_EmptyResult()
+        {
+            var map = Live2DParamResolver.Resolve(new List<Live2DParamDescriptor>(), new string[0], new string[0]);
+            var r = Live2DMotionCatalog.Build(map, EmotionSlots.All, needIdle: true, needTouch: true);
+            Assert.IsTrue(r.IsEmpty);
+            Assert.Greater(r.Notes.Count, 0);
+        }
+
+        [Test]
+        public void Build_Deterministic()
+        {
+            var a = BuildAll(); var b = BuildAll();
+            CollectionAssert.AreEqual(a.Expressions.Select(x => x.json).ToList(), b.Expressions.Select(x => x.json).ToList());
+            CollectionAssert.AreEqual(a.Idle.Select(x => x.json).ToList(), b.Idle.Select(x => x.json).ToList());
+            CollectionAssert.AreEqual(a.Touch.Select(x => x.json).ToList(), b.Touch.Select(x => x.json).ToList());
+        }
+
+        [Test]
+        public void Expressions_SkipLookOwnedRoles_EvenNonDefaultOnes()
+        {
+            // manifest lookParameters는 어떤 ID든 시선 소유로 지정할 수 있다 — 입꼬리·볼이 시선 소유면 표정에서 빠져야 한다.
+            var map = Live2DParamResolver.Resolve(Live2DParamResolverTests.StandardSet(),
+                new string[0], new[] { "ParamMouthForm", "ParamCheek" });
+            var r = Live2DMotionCatalog.Build(map, new[] { EmotionSlots.Happy }, needIdle: false, needTouch: false);
+            Assert.AreEqual(1, r.Expressions.Count);
+            var e = CubismExp3Json.LoadFrom(r.Expressions[0].json);
+            Assert.IsFalse(e.Parameters.Any(p => p.Id == "ParamMouthForm" || p.Id == "ParamCheek"),
+                "시선 소유 파라미터가 표정에 들어갔다");
+        }
+
+        [Test]
+        public void Build_BreathOnlyModel_SkipsCurvelessClipsWithNotes()
+        {
+            // ParamBreath만 있는 모델: breath 클립만 남고 sway/look/터치 2종은 커브 0개로 건너뛴다(AddClip 스킵 경로).
+            var ps = new List<Live2DParamDescriptor> { Live2DParamResolverTests.P("ParamBreath", 0f, 1f) };
+            var map = Live2DParamResolver.Resolve(ps, new string[0], new string[0]);
+            var r = Live2DMotionCatalog.Build(map, EmotionSlots.All, needIdle: true, needTouch: true);
+            Assert.AreEqual(1, r.Idle.Count);
+            Assert.AreEqual("oma_idle_breath.motion3.json", r.Idle[0].fileName);
+            Assert.AreEqual(0, r.Touch.Count);
+            Assert.IsTrue(r.Notes.Any(n => n.Contains("oma_idle_sway")), "스킵 노트 없음");
+        }
+
+        [Test]
+        public void Expressions_DropZeroDeltaParams()
+        {
+            // Default가 Max에 붙은 파라미터(움직일 여지 0)는 델타 0이라 표정에서 빠진다.
+            var ps = Live2DParamResolverTests.StandardSet()
+                .Select(p => p.Id == "ParamCheek" ? Live2DParamResolverTests.P("ParamCheek", 0f, 1f, 1f) : p).ToList();
+            var map = Live2DParamResolver.Resolve(ps, new string[0], new string[0]);
+            var r = Live2DMotionCatalog.Build(map, new[] { EmotionSlots.Happy }, needIdle: false, needTouch: false);
+            var e = CubismExp3Json.LoadFrom(r.Expressions[0].json);
+            Assert.IsFalse(e.Parameters.Any(p => p.Id == "ParamCheek"), "델타 0 파라미터가 남았다");
+        }
+
+        [Test]
+        public void IdleClips_AllLookOwned_AreSkippedWithNotes()
+        {
+            // 머리 X·눈동자뿐이고 그마저 전부 시선 소유인 모델: 켜진 시선에 덮여 멈춰 보이므로 만들지 않는다.
+            var ps = new List<Live2DParamDescriptor>
+            { Live2DParamResolverTests.P("ParamAngleX"), Live2DParamResolverTests.P("ParamEyeBallX", -1f, 1f) };
+            var map = Live2DParamResolver.Resolve(ps, new string[0], Live2DParamResolverTests.LookOwned);
+            var r = Live2DMotionCatalog.Build(map, EmotionSlots.All, needIdle: true, needTouch: false);
+            Assert.AreEqual(0, r.Idle.Count);
+            Assert.IsTrue(r.Notes.Any(n => n.Contains("시선 소유")), "건너뛴 이유가 진단에 없다");
+        }
+
+        [Test]
+        public void IdleLook_RequiresAHeadRole()
+        {
+            // 눈동자만 있는 모델(시선 비소유): 둘러보기는 머리 역할이 없어 생성되지 않는다(스펙 §5).
+            var ps = new List<Live2DParamDescriptor> { Live2DParamResolverTests.P("ParamEyeBallX", -1f, 1f) };
+            var map = Live2DParamResolver.Resolve(ps, new string[0], new string[0]);
+            var r = Live2DMotionCatalog.Build(map, EmotionSlots.All, needIdle: true, needTouch: false);
+            Assert.IsFalse(r.Idle.Any(x => x.fileName.Contains("look")));
+            Assert.IsTrue(r.Notes.Any(n => n.Contains("머리 역할 없음")));
+        }
+    }
+}

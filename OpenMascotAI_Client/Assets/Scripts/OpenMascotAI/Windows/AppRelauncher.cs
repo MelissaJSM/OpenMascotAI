@@ -22,7 +22,11 @@ namespace OpenMascotAI.Windows
     public static class AppRelauncher
     {
         /// <summary>새 인스턴스를 띄웠으면 true. 실패하면 현 프로세스를 종료해선 안 된다.</summary>
-        public static bool Relaunch(string exePath)
+        public static bool Relaunch(string exePath) => Relaunch(exePath, null);
+
+        /// <summary>인자와 함께 기동 — 업데이트 적용 모드(`--apply-update …`)가 쓴다.
+        /// 따옴표·이스케이프는 호출부 책임(예: UpdateFlowModel.BuildApplyArguments).</summary>
+        public static bool Relaunch(string exePath, string arguments)
         {
             if (string.IsNullOrWhiteSpace(exePath))
             {
@@ -34,17 +38,18 @@ namespace OpenMascotAI.Windows
                 Debug.LogError("[Relaunch] 실행 파일을 찾을 수 없다: " + exePath);
                 return false;
             }
-            return TryManaged(exePath) || TryShellExecute(exePath);
+            return TryManaged(exePath, arguments) || TryShellExecute(exePath, arguments);
         }
 
         /// <summary>셸을 거치지 않는 기동(CreateProcess) — 정상 경로.</summary>
-        static bool TryManaged(string exePath)
+        static bool TryManaged(string exePath, string arguments)
         {
             try
             {
                 var psi = new ProcessStartInfo(exePath)
                 {
                     UseShellExecute = false,
+                    Arguments = arguments ?? string.Empty,
                     // 작업 디렉터리를 물려받으면 상대 경로로 찾는 자원이 어긋난다.
                     WorkingDirectory = Path.GetDirectoryName(exePath) ?? string.Empty,
                 };
@@ -65,13 +70,13 @@ namespace OpenMascotAI.Windows
         }
 
         /// <summary>OS의 ShellExecute 직접 호출 — 위 경로가 막혔을 때의 대비책.</summary>
-        static bool TryShellExecute(string exePath)
+        static bool TryShellExecute(string exePath, string arguments)
         {
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
             try
             {
                 var dir = Path.GetDirectoryName(exePath) ?? string.Empty;
-                var result = ShellExecute(IntPtr.Zero, "open", exePath, null, dir, ShowNormal);
+                var result = ShellExecute(IntPtr.Zero, "open", exePath, arguments, dir, ShowNormal);
                 // ShellExecute는 성공 시 32보다 큰 값을 준다 — 32 이하는 전부 오류 코드다.
                 if ((long)result > 32)
                 {

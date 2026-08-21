@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Live2D.Cubism.Core;
 using Live2D.Cubism.Framework;
 using Live2D.Cubism.Framework.Expression;
@@ -134,6 +135,54 @@ namespace OpenMascotAI.Characters
             ("ParamBodyAngleX", CubismLookAxis.X, 10f), ("ParamBodyAngleY", CubismLookAxis.Y, 10f), ("ParamBodyAngleZ", CubismLookAxis.X, 10f),
             ("ParamEyeBallX", CubismLookAxis.X, 1f), ("ParamEyeBallY", CubismLookAxis.Y, 1f),
         };
+
+        /// <summary>
+        /// 시선 시스템이 매 프레임 값을 더하는(Additive, 2026-08-20 이전엔 Override) 파라미터 ID들 — 자동 생성기가 표정에서
+        /// 이 파라미터들을 피한다(스펙 2026-08-20 §4; 표정 델타가 시선 중심을 밀어 버리므로). 모션은 Additive 덕에 시선 위에
+        /// 그대로 보인다. 매니페스트 지정이 있으면 그 목록, 없으면 AutoLook 기본 7종.
+        /// 주의: "선언된" 목록이라 모델에 없는 ID도 포함될 수 있다(로더는 실제 존재하는 것에만 컴포넌트를 붙인다) — 금지 목록 용도로는 무해하다.
+        /// </summary>
+        public static IEnumerable<string> LookOwnedParameterIds(CharacterManifest m)
+            => (m != null && m.hasLookParameters)
+                ? (m.lookParameters ?? new LookParameterSpec[0]).Select(s => s.id)
+                : AutoLook.Select(a => a.id);
+
+        /// <summary>
+        /// 립싱크가 소유한(매 프레임 쓰는) 파라미터 ID들 — Wire의 입 배선과 같은 결정을 한 곳에서 낸다.
+        /// 자동 생성기가 금지 목록에 넣는다(스펙 §4). 매니페스트 지정 > model3 LipSync 그룹 > 기본값 순.
+        /// </summary>
+        public static IEnumerable<string> MouthOwnedParameterIds(CharacterManifest m, Model3Info info)
+            => (m != null && m.hasMouthParameters) ? (m.mouthParameters ?? new string[0])
+             : (info != null && info.LipSyncIds != null && info.LipSyncIds.Length > 0) ? info.LipSyncIds
+             : new[] { "ParamMouthOpenY" };
+
+        /// <summary>
+        /// 눈 깜빡임이 소유한 파라미터 ID들 — model3 EyeBlink 그룹이 있으면 그것, 없으면 SDK 기본 쌍
+        /// (Wire의 폴백과 같은 결정). 자동 생성기가 금지 목록에 넣는다(스펙 §4).
+        /// </summary>
+        public static IEnumerable<string> BlinkOwnedParameterIds(Model3Info info)
+            => (info != null && info.EyeBlinkIds != null && info.EyeBlinkIds.Length > 0)
+                ? info.EyeBlinkIds
+                : new[] { "ParamEyeLOpen", "ParamEyeROpen" };
+
+        /// <summary>
+        /// 하모닉 모션(호흡)이 소유한 파라미터 ID들 — Wire의 호흡 배선과 같은 결정을 한 곳에서 낸다.
+        /// Override 블렌드라 모션 값을 덮어쓰므로 자동 생성기가 금지 목록에 넣는다(스펙 §4).
+        /// </summary>
+        public static IEnumerable<string> HarmonicOwnedParameterIds(CharacterManifest m)
+            => (m != null && m.hasHarmonicParameters) ? (m.harmonicParameters ?? new string[0])
+             : new[] { "ParamBreath" };
+
+        /// <summary>
+        /// 런타임이 매 프레임 값을 <b>덮어쓰거나 곱하는</b> 파라미터(깜빡임 Multiply·하모닉 Override) — 자동 생성기가
+        /// 모션·표정 어디에도 쓰면 안 되는 목록이다(스펙 §4). 립싱크(<see cref="MouthOwnedParameterIds"/>)는 Wire가
+        /// Additive로 배선하므로 생성물 위에 더해질 뿐 지우지 않는다 → 여기 넣지 않는다(2026-08-20 LiveroiD_A-Y01 실측:
+        /// model3 LipSync 그룹에 ParamMouthForm이 들어 있어 입꼬리가 통째로 금지되고 Sad 표정이 사라졌다).
+        /// 시선은 "표정에서만" 금지라 역시 여기 없다(<see cref="LookOwnedParameterIds"/>).
+        /// </summary>
+        public static IEnumerable<string> RuntimeOwnedParameterIds(CharacterManifest m, Model3Info info)
+            => BlinkOwnedParameterIds(info)
+                .Concat(HarmonicOwnedParameterIds(m));
 
         public static bool TryLoadSync(CharacterEntry entry, LoaderContext ctx, out LoadedCharacter result, out string error)
         {
@@ -319,15 +368,14 @@ namespace OpenMascotAI.Characters
             // 눈깜빡임
             if (root.GetComponent<CubismEyeBlinkController>() == null) root.AddComponent<CubismEyeBlinkController>();
             if (root.GetComponentsInChildren<CubismEyeBlinkParameter>().Length == 0)
-                foreach (var id in new[] { "ParamEyeLOpen", "ParamEyeROpen" })
+                foreach (var id in BlinkOwnedParameterIds(info))
                     if (paramById.TryGetValue(id, out var p)) p.gameObject.AddComponent<CubismEyeBlinkParameter>();
             if (root.GetComponentsInChildren<CubismEyeBlinkParameter>().Length == 0) c.Diagnostics.Add("눈깜빡임 파라미터 없음");
             var blink = root.AddComponent<CubismAutoEyeBlinkInput>();
             blink.Mean = 2.5f; blink.MaximumDeviation = 2f; blink.Timescale = 20f;
 
             // 립싱크
-            var mouthIds = m.hasMouthParameters ? m.mouthParameters
-                : (info.LipSyncIds != null && info.LipSyncIds.Length > 0 ? info.LipSyncIds : new[] { "ParamMouthOpenY" });
+            var mouthIds = MouthOwnedParameterIds(m, info);
             foreach (var id in mouthIds)
                 if (paramById.TryGetValue(id, out var p) && p.GetComponent<CubismMouthParameter>() == null)
                     p.gameObject.AddComponent<CubismMouthParameter>();
@@ -343,9 +391,14 @@ namespace OpenMascotAI.Characters
             }
             else c.Diagnostics.Add(DiagNoAudioSource);
 
-            // 시선
+            // 시선 — Additive(2026-08-20 품질 점검에서 Override→Additive): CubismLookParameter.TickAndEvaluate는
+            // "목표 위치 × Factor"라는 0 중심 오프셋을 돌려주므로 더하기 블렌드가 곧 "모션 위에 시선"이다.
+            // Override였을 때는 시선이 켜지면(기본값) 머리 X/Y·몸 X/Y/Z·눈동자 채널의 대기·터치 모션이 매 프레임 덮여
+            // 머리 Z만 보였다. 누적은 없다 — ParameterStore가 SaveParameters(150, 모션 직후·시선 이전) 값을 다음 프레임
+            // OnModelUpdate에서 복원하므로 표정 Add와 같은 규약으로 보호된다(CharacterLoaderTests.Lucia_ModelUpdate_RestoresParameterBaseline).
+            // 마우스 극단 + 모션 극값이 겹치면 Core 클램프로 포화될 뿐 떨림은 없다.
             var look = root.AddComponent<CubismLookController>();
-            look.BlendMode = CubismParameterBlendMode.Override; look.Damping = 0.15f;
+            look.BlendMode = CubismParameterBlendMode.Additive; look.Damping = 0.15f;
             // SDK(CubismLookController.OnLateUpdate) 계산식:
             //   GoalPosition = transform.InverseTransformPoint(target.GetPosition()) - Center.localPosition;
             // Center.localPosition이 목표에서 그대로 빠진다. 모델 루트를 주면 캐릭터 배치 좌표(구 씬 기준 수백 단위)만큼
@@ -388,7 +441,7 @@ namespace OpenMascotAI.Characters
             // CubismHarmonicMotionParameter.Evaluate()는 원점 ± 진폭의 "절대값"을 돌려준다 →
             // Additive로 두면 기준선에 절대값이 계속 더해져 파라미터가 최대치로 포화되고 호흡이 안 보인다.
             harmonic.BlendMode = CubismParameterBlendMode.Override; harmonic.ChannelTimescales = new[] { 1f };
-            var breathIds = m.hasHarmonicParameters ? m.harmonicParameters : new[] { "ParamBreath" };
+            var breathIds = HarmonicOwnedParameterIds(m);
             int breathCount = 0;
             foreach (var id in breathIds)
                 if (paramById.TryGetValue(id, out var p) && p.GetComponent<CubismHarmonicMotionParameter>() == null)

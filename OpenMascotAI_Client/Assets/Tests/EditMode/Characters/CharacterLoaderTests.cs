@@ -102,6 +102,8 @@ namespace OpenMascotAI.Characters.Tests
             // 입이 Multiply면 기본값 0 모델에서 안 열리고, 호흡이 Additive면 절대값 누적으로 포화된다.
             Assert.AreEqual(CubismParameterBlendMode.Additive, root.GetComponent<CubismMouthController>().BlendMode);
             Assert.AreEqual(CubismParameterBlendMode.Override, root.GetComponent<CubismHarmonicMotionController>().BlendMode);
+            // 시선은 Additive(2026-08-20): 0 중심 오프셋이라 모션 위에 얹힌다 — Override면 시선 ON에서 머리/몸 모션이 전부 덮인다.
+            Assert.AreEqual(CubismParameterBlendMode.Additive, look.BlendMode);
             Assert.IsNotNull(root.GetComponent<CubismAutoEyeBlinkInput>());
             Assert.AreEqual(2, root.GetComponentsInChildren<CubismEyeBlinkParameter>().Length);
             // 크기 정규화(스펙 2026-08-17 §2): 기준값 = 멜리사3 실측 캔버스 높이(1.414465) 그대로 → BaseScale 1.
@@ -116,6 +118,28 @@ namespace OpenMascotAI.Characters.Tests
             Assert.AreEqual(1.414465f, ci.CanvasHeight / ci.PixelsPerUnit, 1e-4f);   // 상수의 근거(멜리사3 캔버스 실측)
             // 진단: AudioInput 없음 경고 1건 이상, 치명 없음
             Assert.IsTrue(c.Diagnostics.Any(d => d == CharacterLoader.DiagNoAudioSource));
+        }
+
+        [Test]
+        public void Lucia_AutoGenerate_ProducesWholeBasicSetOnRealModel()
+        {
+            // 실모델(멜리사3) 파라미터·범위·cdi3 이름으로 매핑 창 "자동 생성" 경로를 그대로 돌린다 —
+            // "Sad가 등록되지 않는다" 신고의 재현 시도. 표정 4종이 전부 나와야 하고, 빠지면 진단 노트를 그대로 보여준다.
+            var c = LoadLucia();
+            var info = Model3Reader.FromFile(Path.Combine(c.Entry.Dir, c.Manifest.model3));
+            var names = AutoGen.Live2DAutoSet.DisplayNamesFromJson(File.ReadAllText(Path.Combine(c.Entry.Dir, info.DisplayInfo)));
+            var descs = c.Model.Parameters.Select(p => new AutoGen.Live2DParamDescriptor
+            {
+                Id = p.Id, Min = p.MinimumValue, Max = p.MaximumValue, Default = p.DefaultValue,
+                DisplayName = names.TryGetValue(p.Id, out var n) ? n : "",
+            }).ToList();
+            var map = AutoGen.Live2DParamResolver.Resolve(descs, CharacterLoader.RuntimeOwnedParameterIds(c.Manifest, info), CharacterLoader.LookOwnedParameterIds(c.Manifest));
+            var r = AutoGen.Live2DMotionCatalog.Build(map, EmotionSlots.All, needIdle: true, needTouch: true);
+            var ranges = string.Join(", ", map.Roles.Select(kv => $"{kv.Key}={kv.Value.Id}[{kv.Value.Min}..{kv.Value.Max} d{kv.Value.Default}]"));
+            var why = "notes: " + string.Join(" | ", r.Notes) + "\nroles: " + ranges;
+            CollectionAssert.AreEquivalent(EmotionSlots.All, r.Expressions.Select(x => x.slot).ToList(), why);
+            Assert.AreEqual(3, r.Idle.Count, why);
+            Assert.AreEqual(2, r.Touch.Count, why);
         }
 
         [Test]

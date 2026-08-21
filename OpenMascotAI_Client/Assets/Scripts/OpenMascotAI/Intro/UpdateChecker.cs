@@ -1,0 +1,195 @@
+using System;
+using System.Collections;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using OpenMascotAI.Server;
+using OpenMascotAI.Windows;
+using UnityEngine;
+using UnityEngine.Networking;
+using Debug = UnityEngine.Debug;
+using S = OpenMascotAI.Settings.SettingsService;
+
+namespace OpenMascotAI.Intro
+{
+    /// <summary>업데이트 확인·다운로드·스테이징·적용기 기동·잔재 정리 — 인트로 코루틴이 쓰는 정적 서비스(FileDownloadService와 같은 꼴).
+    /// 판정·문구는 UpdateFlowModel, 경로 규약은 UpdatePlan, 실제 교체는 UpdateApplier(새 빌드의 별 프로세스).</summary>
+    public static class UpdateChecker
+    {
+        public const string Owner = "MelissaJSM";
+        public const string Repo = "OpenMascotAI";
+        const int ApiTimeoutSec = 5;
+        const int ShaTimeoutSec = 15;
+
+        /// <summary>exe가 있는 폴더(= 포터블 루트). Application.dataPath = &lt;앱&gt;/OpenMascotAI_Data.</summary>
+        public static string AppDir => Directory.GetParent(Application.dataPath)?.FullName ?? Application.dataPath;
+        /// <summary>Win32 직접 조회 — IL2CPP의 System.Diagnostics.Process는 반쪽이라 기대지 않는다(Win32Process 주석 참조).</summary>
+        public static int CurrentPid => Win32Process.CurrentPid;
+
+        public static string ApiUrl(string overrideUrl) =>
+            string.IsNullOrWhiteSpace(overrideUrl) ? ReleaseFeed.LatestApiUrl(Owner, Repo) : overrideUrl.Trim();
+
+        /// <summary>스펙 §6 "HTTPS만" — override(개발용)가 켜져 있으면 file:///·http 허용, 아니면 https만.</summary>
+        public static bool IsAllowedUrl(string url, bool overrideActive) =>
+            !string.IsNullOrEmpty(url) && (overrideActive || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>latest 릴리스 1회 조회. 실패는 (null, 이유) — 호출부는 조용히 통과한다.
+        /// overrideActive: feedUrlOverride 사용 중(https 강제 해제).</summary>
+        public static IEnumerator FetchLatest(string apiUrl, bool overrideActive, Action<ReleaseInfo, string> done)
+        {
+            if (!IsAllowedUrl(apiUrl, overrideActive)) { done(null, "허용되지 않는 URL 스킴: " + apiUrl); yield break; }
+            using var req = UnityWebRequest.Get(apiUrl);
+            req.timeout = ApiTimeoutSec;
+            req.SetRequestHeader("Accept", "application/vnd.github+json");
+            req.SetRequestHeader("User-Agent", "OpenMascotAI/" + Application.version);
+            yield return req.SendWebRequest();
+            if (req.result != UnityWebRequest.Result.Success) { done(null, $"API 실패: {req.responseCode} {req.error}"); yield break; }
+            if (!ReleaseFeed.TryParse(req.downloadHandler.text, out var info, out var err)) { done(null, "응답 해석 실패: " + err); yield break; }
+            done(info, null);
+        }
+
+        /// <summary>zip 내려받기 → (sha256 사이드카 검증) → stage 압축 해제 → stage exe 확인. done(성공, 오류).
+        /// onStatus: 다운로드 뒤 단계 문구(검증/준비). overrideActive: feedUrlOverride 사용 중(https 강제 해제).</summary>
+        public static IEnumerator DownloadAndStage(ReleaseInfo info, string appDir, bool overrideActive,
+            Action<float, float> onProgress, Action<string> onStatus, Action<bool, string> done)
+        {
+            if (!IsAllowedUrl(info.ZipUrl, overrideActive)) { done(false, "허용되지 않는 URL 스킴: " + info.ZipUrl); yield break; }
+            if (!string.IsNullOrEmpty(info.Sha256Url) && !IsAllowedUrl(info.Sha256Url, overrideActive))
+            { done(false, "허용되지 않는 URL 스킴: " + info.Sha256Url); yield break; }
+
+            string updateDir = UpdatePlan.UpdateDir(appDir);
+            string zipPath = UpdatePlan.ZipPath(appDir);
+            string stageDir = UpdatePlan.StageDir(appDir);
+
+            string prepErr = null;
+            try
+            {
+                if (Directory.Exists(updateDir)) Directory.Delete(updateDir, true);
+                Directory.CreateDirectory(updateDir);
+            }
+            catch (Exception e) { prepErr = "작업 폴더 준비 실패: " + e.Message; }
+            if (prepErr != null) { done(false, prepErr); yield break; }
+
+            // 디스크 여유 (확인 자체가 실패하면 경고만 하고 진행)
+            string spaceErr = null;
+            try
+            {
+                var drive = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(appDir)));
+                long need = UpdatePlan.RequiredFreeBytes(info.ZipSize);
+                if (info.ZipSize > 0 && drive.AvailableFreeSpace < need)
+                    spaceErr = $"디스크 여유 부족 (필요 {need / 1048576}MB, 남음 {drive.AvailableFreeSpace / 1048576}MB)";
+            }
+            catch (Exception e) { if (S.Current.misc.debug) Debug.LogWarning("[Update] 디스크 여유 확인 실패 — 계속: " + e.Message); }
+            if (spaceErr != null) { done(false, spaceErr); yield break; }
+
+            // zip — SHA1 검증 없음(null): 아래 sha256 사이드카로 대신한다
+            var handle = new FileDownloadService.Handle();
+            yield return FileDownloadService.Download(info.ZipUrl, zipPath, null, null, onProgress, handle);
+            if (!handle.Success) { done(false, handle.Error); yield break; }
+
+            // sha256 사이드카(있을 때만)
+            if (!string.IsNullOrEmpty(info.Sha256Url))
+            {
+                onStatus?.Invoke(UpdateFlowModel.VerifyingStatus);
+                string expected = null;
+                using (var req = UnityWebRequest.Get(info.Sha256Url))
+                {
+                    req.timeout = ShaTimeoutSec;
+                    req.redirectLimit = 16;
+                    req.SetRequestHeader("User-Agent", "OpenMascotAI/" + Application.version);
+                    yield return req.SendWebRequest();
+                    if (req.result == UnityWebRequest.Result.Success) expected = FirstToken(req.downloadHandler.text);
+                }
+                if (string.IsNullOrEmpty(expected))
+                {
+                    FileDownloadService.SafeDeleteFile(zipPath);   // 수백 MB zip이 "그래도 시작" 뒤에 남지 않게
+                    done(false, "sha256 파일 형식 오류(64자리 hex가 아님) 또는 내려받기 실패"); yield break;
+                }
+                yield return null;   // 문구가 그려진 뒤 동기 해시
+                string actual = FileDownloadService.ComputeSha256(zipPath);
+                if (!DownloadMath.Sha1Matches(actual, expected))   // 대소문자 무시 동등 비교 — 해시 종류와 무관
+                {
+                    FileDownloadService.SafeDeleteFile(zipPath);
+                    done(false, $"SHA-256 불일치 (예상 {expected}, 실제 {actual})"); yield break;
+                }
+            }
+
+            // 압축 해제(경로 탈출 방어) → stage 루트에 exe가 있어야 한다
+            onStatus?.Invoke(UpdateFlowModel.ExtractingStatus);
+            yield return null;
+            string extractErr = null;
+            try { ExtractSafely(zipPath, stageDir); }
+            catch (Exception e) { extractErr = "압축 해제 실패: " + e.Message; }
+            if (extractErr != null) { done(false, extractErr); yield break; }
+            if (!File.Exists(Path.Combine(stageDir, UpdatePlan.ExeName)))
+            { done(false, "zip 루트에 " + UpdatePlan.ExeName + " 가 없음"); yield break; }
+
+            FileDownloadService.SafeDeleteFile(zipPath);
+            done(true, null);
+        }
+
+        /// <summary>stage 안의 새 exe를 적용 모드로 기동. true면 호출부가 현 프로세스를 종료한다.</summary>
+        public static bool LaunchApplier(string appDir, int pid)
+        {
+            string stageExe = Path.Combine(UpdatePlan.StageDir(appDir), UpdatePlan.ExeName);
+            return AppRelauncher.Relaunch(stageExe, UpdateFlowModel.BuildApplyArguments(appDir, pid));
+        }
+
+        /// <summary>정상 부팅 시 `_update/` 잔재 정리 — apply.log 는 앱 폴더의 update-last.log 로 한 장 보존.
+        /// stage exe가 아직 종료 중이라 잠겨 있으면 다음 부팅에 다시 시도한다.</summary>
+        public static void CleanupLeftovers(string appDir)
+        {
+            string updateDir = UpdatePlan.UpdateDir(appDir);
+            if (!Directory.Exists(updateDir)) return;
+            // 적용기(stage exe)가 아직 살아 있으면 통째로 건너뛴다 — 부분 삭제(backup/만 지워짐)로 진행 중인 롤백을 망가뜨리지 않기 위해. 다음 부팅에 재시도.
+            // 읽기 전용 open은 실행 중 이미지에도 성공할 수 있어(이미지 섹션은 공유 테이블에 안 잡힘) 쓰기 접근으로 프로브한다 — 직후 지울 파일이라 무해.
+            string stageExe = Path.Combine(UpdatePlan.StageDir(appDir), UpdatePlan.ExeName);
+            if (File.Exists(stageExe))
+            {
+                try { using (File.Open(stageExe, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { } }
+                catch { return; }
+            }
+            try
+            {
+                string log = UpdatePlan.ApplyLogPath(appDir);
+                if (File.Exists(log)) File.Copy(log, Path.Combine(appDir, UpdatePlan.LastLogName), true);
+                Directory.Delete(updateDir, true);
+            }
+            catch (Exception e)
+            {
+                if (S.Current.misc.debug) Debug.LogWarning("[Update] 잔재 정리 보류(다음 부팅에 재시도): " + e.Message);
+            }
+        }
+
+        static void ExtractSafely(string zipPath, string stageDir)
+        {
+            Directory.CreateDirectory(stageDir);
+            string root = Path.GetFullPath(stageDir + Path.DirectorySeparatorChar);
+            using var zip = ZipFile.OpenRead(zipPath);
+            foreach (var entry in zip.Entries)
+            {
+                var name = entry.FullName.Replace('\\', '/');   // 역슬래시 디렉터리 엔트리(윈도 압축기)도 같은 규칙으로
+                if (!UpdatePlan.IsSafeZipEntry(name)) throw new IOException("안전하지 않은 zip 경로: " + entry.FullName);
+                string dst = Path.GetFullPath(Path.Combine(stageDir, name.Replace('/', Path.DirectorySeparatorChar)));
+                if (!dst.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new IOException("zip 경로 탈출: " + entry.FullName);
+                if (name.EndsWith("/")) { Directory.CreateDirectory(dst); continue; }   // 디렉터리 엔트리
+                Directory.CreateDirectory(Path.GetDirectoryName(dst));
+                entry.ExtractToFile(dst, true);
+            }
+        }
+
+        /// <summary>"&lt;hex&gt;  &lt;파일명&gt;"(sha256sum 형식) 또는 hex 한 줄 → 소문자 hex. 64자리 hex가 아니면 null(형식 오류).</summary>
+        static string FirstToken(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return null;
+            text = text.TrimStart((char)0xFEFF);   // PS 5.1 `>` 리다이렉트로 만든 사이드카는 UTF-8 BOM이 붙는 경우가 있다
+            var parts = text.Trim().Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 0) return null;
+            string token = parts[0].ToLowerInvariant();
+            if (token.Length != 64) return null;
+            foreach (char c in token)
+                if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return null;
+            return token;
+        }
+    }
+}

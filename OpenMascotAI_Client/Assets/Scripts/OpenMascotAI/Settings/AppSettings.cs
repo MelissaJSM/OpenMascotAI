@@ -131,6 +131,19 @@ namespace OpenMascotAI.Settings
     }
 
     [Serializable]
+    public class UpdateSettings
+    {
+        /// <summary>인트로에서 GitHub Release 최신 버전 확인(설정창 '업데이트' 탭 토글로 편집).</summary>
+        public bool checkOnStartup = true;
+        /// <summary>[나중에]를 누른 태그(예 "v1.2.6") — 같은 버전은 다시 묻지 않는다. 더 새 버전이 나오면 다시 묻는다.</summary>
+        public string skippedVersion = "";
+        /// <summary>개발용: latest API URL 대체(file:///… 로컬 JSON·프리릴리스 URL 등). 비면 정식 URL.</summary>
+        public string feedUrlOverride = "";
+        /// <summary>설정창 '업데이트' 탭의 [지금 업데이트]가 남기는 태그 — 재시작 뒤 인트로가 묻지 않고 바로 내려받는다. 인트로가 소비 즉시 비운다.</summary>
+        public string pendingTag = "";
+    }
+
+    [Serializable]
     public class AppSettings
     {
         public const int CurrentVersion = 3;
@@ -148,6 +161,7 @@ namespace OpenMascotAI.Settings
         public List<WindowRect> windows = new List<WindowRect>();
         public MiscSettings misc = new MiscSettings();
         public CharactersSettings characters = new CharactersSettings();
+        public UpdateSettings update = new UpdateSettings();
 
         /// <summary>id로 창 레이아웃 항목을 찾는다 — 없으면 null (읽기 경로: 항목을 만들지 않는다).</summary>
         public WindowRect FindWindow(string id)

@@ -1,0 +1,350 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using NUnit.Framework;
+using OpenMascotAI.Characters.AutoGen;
+using OpenMascotAI.Characters.Ui;
+
+namespace OpenMascotAI.Characters.Tests
+{
+    public class Live2DAutoSetTests
+    {
+        [Test]
+        public void DisplayNamesFromJson_ParsesCdi3()
+        {
+            const string cdi3 = @"{""Version"":3,""Parameters"":[
+                {""Id"":""Param1"",""GroupId"":"""",""Name"":""머리 좌우""},
+                {""Id"":""Param2"",""GroupId"":"""",""Name"":""呼吸""}]}";
+            var d = Live2DAutoSet.DisplayNamesFromJson(cdi3);
+            Assert.AreEqual("머리 좌우", d["Param1"]);
+            Assert.AreEqual("呼吸", d["Param2"]);
+        }
+
+        [Test]
+        public void DisplayNamesFromJson_GarbageOrEmpty_ReturnsEmpty()
+        {
+            Assert.AreEqual(0, Live2DAutoSet.DisplayNamesFromJson(null).Count);
+            Assert.AreEqual(0, Live2DAutoSet.DisplayNamesFromJson("").Count);
+            Assert.AreEqual(0, Live2DAutoSet.DisplayNamesFromJson("not json at all").Count);
+        }
+
+        static Live2DAutoSetResult SampleResult()
+        {
+            var r = new Live2DAutoSetResult();
+            r.Expressions.Add((EmotionSlots.Happy, "oma_happy.exp3.json", "{}"));
+            r.Expressions.Add((EmotionSlots.Sad, "oma_sad.exp3.json", "{}"));
+            r.Idle.Add(("oma_idle_breath.motion3.json", "{}"));
+            r.Touch.Add(("oma_touch_startle.motion3.json", "{}"));
+            return r;
+        }
+
+        [Test]
+        public void Apply_FillsOnlyEmptySlots()
+        {
+            var m = new CharacterManifest();
+            m.SetExpression(EmotionSlots.Happy, "artist/original.exp3.json");   // 원작자 자산 — 건드리면 안 된다
+            m.idleMotions = new[] { "artist/idle.motion3.json" };
+            var summary = Live2DAutoSet.Apply(m, SampleResult(), "");
+            Assert.AreEqual("artist/original.exp3.json", m.ExpressionFor(EmotionSlots.Happy));
+            Assert.AreEqual("oma_sad.exp3.json", m.ExpressionFor(EmotionSlots.Sad));
+            CollectionAssert.AreEqual(new[] { "artist/idle.motion3.json" }, m.idleMotions);
+            CollectionAssert.AreEqual(new[] { "oma_touch_startle.motion3.json" }, m.touchMotions);
+            Assert.Greater(summary.Count, 0);
+        }
+
+        [Test]
+        public void Apply_PrefixesModel3BaseDir()
+        {
+            var m = new CharacterManifest();
+            Live2DAutoSet.Apply(m, SampleResult(), "live2d/");
+            Assert.AreEqual("live2d/oma_happy.exp3.json", m.ExpressionFor(EmotionSlots.Happy));
+            Assert.AreEqual("live2d/oma_idle_breath.motion3.json", m.idleMotions[0]);
+        }
+
+        [Test]
+        public void WriteAll_WritesValidFiles_PrunesInvalid()
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "oma_autoset_test_" + System.Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                // 유효한 표정 1 + 무효(빈 JSON) 표정 1 + 유효 모션 1 + 무효 모션 1
+                var valid = Live2DCurveWriter.ExpressionJson(new List<(string, float)> { ("ParamMouthForm", 1f) });
+                var seg = Live2DCurveWriter.ToSegments(new List<UnityEngine.Vector2>
+                    { new UnityEngine.Vector2(0f, 0f), new UnityEngine.Vector2(1f, 5f), new UnityEngine.Vector2(2f, 0f) }, -30f, 30f);
+                var validMotion = Live2DCurveWriter.MotionJson(2f, true, 1f, new List<(string, float[])> { ("ParamAngleZ", seg) });
+
+                var r = new Live2DAutoSetResult();
+                r.Expressions.Add((EmotionSlots.Happy, "oma_happy.exp3.json", valid));
+                r.Expressions.Add((EmotionSlots.Sad, "oma_sad.exp3.json", "{}"));
+                r.Idle.Add(("oma_idle_breath.motion3.json", validMotion));
+                r.Idle.Add(("oma_idle_sway.motion3.json", "broken"));
+
+                Live2DAutoSet.WriteAll(dir, r);
+
+                Assert.IsTrue(File.Exists(Path.Combine(dir, "oma_happy.exp3.json")));
+                Assert.IsTrue(File.Exists(Path.Combine(dir, "oma_idle_breath.motion3.json")));
+                Assert.IsFalse(File.Exists(Path.Combine(dir, "oma_sad.exp3.json")), "무효 표정이 기록됐다");
+                Assert.IsFalse(File.Exists(Path.Combine(dir, "oma_idle_sway.motion3.json")), "무효 모션이 기록됐다");
+                // 무효 항목은 결과에서도 빠져 매핑에 연결되지 않는다
+                Assert.AreEqual(1, r.Expressions.Count);
+                Assert.AreEqual(1, r.Idle.Count);
+                Assert.AreEqual(2, r.Notes.Count);
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
+        [Test]
+        public void WriteAll_MalformedExpressionJson_IsPrunedNotThrown()
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "oma_bad_exp_" + System.Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                var r = new Live2DAutoSetResult();
+                r.Expressions.Add((EmotionSlots.Happy, "oma_happy.exp3.json", "broken"));   // 파서가 예외를 던지는 입력
+                Assert.AreEqual(0, Live2DAutoSet.WriteAll(dir, r));
+                Assert.AreEqual(0, r.Expressions.Count);
+                Assert.AreEqual(1, r.Notes.Count);
+                Assert.IsFalse(File.Exists(Path.Combine(dir, "oma_happy.exp3.json")));
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
+        [Test]
+        public void WriteAll_RejectsNonOmaFileNames()
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "oma_prefix_" + System.Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                var valid = Live2DCurveWriter.ExpressionJson(new List<(string, float)> { ("ParamMouthForm", 1f) });
+                var r = new Live2DAutoSetResult();
+                r.Expressions.Add((EmotionSlots.Happy, "artist_original.exp3.json", valid));   // 원작자 자산 이름
+                r.Expressions.Add((EmotionSlots.Sad, "../oma_escape.exp3.json", valid));       // 폴더 탈출 시도
+                Assert.AreEqual(0, Live2DAutoSet.WriteAll(dir, r));
+                Assert.AreEqual(0, r.Expressions.Count);
+                Assert.IsFalse(File.Exists(Path.Combine(dir, "artist_original.exp3.json")));
+                Assert.AreEqual(0, Directory.GetFiles(dir).Length, "폴더에 아무것도 쓰이면 안 된다");
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
+        [Test]
+        public void WriteAll_MissingDirectory_PrunesEverythingWithoutThrowing()
+        {
+            var missing = Path.Combine(Path.GetTempPath(), "oma_missing_" + System.Guid.NewGuid().ToString("N"));
+            var valid = Live2DCurveWriter.ExpressionJson(new List<(string, float)> { ("ParamMouthForm", 1f) });
+            var r = new Live2DAutoSetResult();
+            r.Expressions.Add((EmotionSlots.Happy, "oma_happy.exp3.json", valid));
+            Assert.AreEqual(0, Live2DAutoSet.WriteAll(missing, r));   // DirectoryNotFoundException ⊂ IOException
+            Assert.AreEqual(0, r.Expressions.Count);
+            Assert.AreEqual(1, r.Notes.Count);
+        }
+
+        [Test]
+        public void Apply_NormalizesBaseDirSeparatorAndTrailingSlash()
+        {
+            foreach (var baseDir in new[] { "sub", "sub/", "sub\\" })
+            {
+                var m = new CharacterManifest();
+                Live2DAutoSet.Apply(m, SampleResult(), baseDir);
+                Assert.AreEqual("sub/oma_happy.exp3.json", m.ExpressionFor(EmotionSlots.Happy), "baseDir=" + baseDir);
+                Assert.AreEqual("sub/oma_idle_breath.motion3.json", m.idleMotions[0], "baseDir=" + baseDir);
+            }
+        }
+
+        [Test]
+        public void Apply_EmptyResult_LeavesManifestUntouched()
+        {
+            var m = new CharacterManifest();
+            var summary = Live2DAutoSet.Apply(m, new Live2DAutoSetResult(), "");
+            Assert.AreEqual(0, summary.Count);
+            Assert.AreEqual(0, m.idleMotions.Length);
+            Assert.AreEqual(0, m.touchMotions.Length);
+            Assert.IsTrue(EmotionSlots.All.All(s => string.IsNullOrEmpty(m.ExpressionFor(s))));
+        }
+
+        [Test]
+        public void Apply_NotesKeptSlotsAndUnwiredMotions()
+        {
+            var m = new CharacterManifest();
+            m.SetExpression(EmotionSlots.Happy, "artist/original.exp3.json");
+            m.idleMotions = new[] { "artist/idle.motion3.json" };
+            var summary = Live2DAutoSet.Apply(m, SampleResult(), "");
+            Assert.IsTrue(summary.Any(s => s.Contains("기존 파일 유지")), "유지된 슬롯이 요약에 없다");
+            Assert.IsTrue(summary.Any(s => s.Contains("연결하지 않음")), "연결 안 된 생성 모션이 요약에 없다");
+        }
+
+        [Test]
+        public void DisplayNamesFromJson_DuplicateId_FirstWins()
+        {
+            const string cdi3 = @"{""Version"":3,""Parameters"":[
+                {""Id"":""P"",""GroupId"":"""",""Name"":""첫번째""},
+                {""Id"":""P"",""GroupId"":"""",""Name"":""두번째""}]}";
+            Assert.AreEqual("첫번째", Live2DAutoSet.DisplayNamesFromJson(cdi3)["P"]);
+        }
+
+        [Test]
+        public void EndToEnd_EveryWiredPathExistsOnDisk()
+        {
+            // 카탈로그 → 기록 → 연결 전 구간 계약: 매니페스트가 가리키는 모든 경로가 실제 파일이어야 한다.
+            var dir = Path.Combine(Path.GetTempPath(), "oma_e2e_" + System.Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                var map = Live2DParamResolver.Resolve(Live2DParamResolverTests.StandardSet(),
+                    new string[0], Live2DParamResolverTests.LookOwned);
+                var r = Live2DMotionCatalog.Build(map, EmotionSlots.All, needIdle: true, needTouch: true);
+                Assert.AreEqual(9, Live2DAutoSet.WriteAll(dir, r), "표정 4 + 대기 3 + 터치 2가 전부 기록돼야 한다");
+
+                var m = new CharacterManifest();
+                Live2DAutoSet.Apply(m, r, "");
+                var wired = EmotionSlots.All.Select(s => m.ExpressionFor(s))
+                    .Concat(m.idleMotions).Concat(m.touchMotions)
+                    .Where(p => !string.IsNullOrEmpty(p)).ToList();
+                Assert.AreEqual(9, wired.Count);
+                foreach (var p in wired)
+                {
+                    Assert.IsTrue(p.StartsWith("oma_"), "생성물이 아닌 경로가 연결됐다: " + p);
+                    Assert.IsTrue(File.Exists(Path.Combine(dir, p)), "연결된 파일이 디스크에 없다: " + p);
+                }
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
+        [Test]
+        public void EndToEnd_WiredItemsShowSelectedInMappingUiAfterSaveAndReload()
+        {
+            // "생성됐는데 매핑 창에서 선택이 안 되어 있다" 재현 시도 — 버튼 경로 전체를 흉내 낸다:
+            // 생성 → 기록 → 연결 → 매니페스트 저장 → (재기동처럼) TryLoad+Validate → 폴더 스캔 → 드롭다운/체크리스트 모델.
+            var dir = Path.Combine(Path.GetTempPath(), "oma_ui_" + System.Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(Path.Combine(dir, "runtime"));
+            try
+            {
+                File.WriteAllText(Path.Combine(dir, "runtime", "x.model3.json"), "{}");   // Validate의 model3 존재 검사용
+                var map = Live2DParamResolver.Resolve(Live2DParamResolverTests.StandardSet(), new string[0], Live2DParamResolverTests.LookOwned);
+                var r = Live2DMotionCatalog.Build(map, EmotionSlots.All, needIdle: true, needTouch: true);
+                Assert.AreEqual(9, Live2DAutoSet.WriteAll(Path.Combine(dir, "runtime"), r));
+
+                var m = new CharacterManifest { model3 = "runtime/x.model3.json" };
+                Live2DAutoSet.Apply(m, r, "runtime/");
+                Assert.IsTrue(m.Save(dir));
+
+                Assert.IsTrue(CharacterManifest.TryLoad(dir, out var loaded, out var err), err);
+                var v = loaded.Validate(rel => File.Exists(Path.Combine(dir, rel)));
+                Assert.IsFalse(v.Fatal); Assert.AreEqual(0, v.Warnings.Count, string.Join("\n", v.Warnings));
+
+                var files = CharacterLibrary.RelativeFiles(dir).ToList();
+                foreach (var slot in EmotionSlots.All)
+                {
+                    var opt = CharacterUiModel.BuildExpressionOptions(files, loaded.ExpressionFor(slot));
+                    Assert.Greater(opt.SelectedIndex, 0, slot + " 드롭다운이 (없음)을 가리킨다: " + loaded.ExpressionFor(slot));
+                }
+                var motionRows = CharacterUiModel.MotionFiles(files);
+                Assert.AreEqual(5, motionRows.Count);
+                foreach (var row in motionRows)
+                    Assert.IsTrue(CharacterUiModel.Contains(loaded.idleMotions, row) || CharacterUiModel.Contains(loaded.touchMotions, row),
+                        "체크리스트 행이 선택되지 않았다: " + row);
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
+        [Test]
+        public void LookOwnedParameterIds_DefaultIsAutoLookSeven()
+        {
+            var ids = CharacterLoader.LookOwnedParameterIds(new CharacterManifest()).ToList();
+            CollectionAssert.AreEquivalent(new[]
+            { "ParamAngleX", "ParamAngleY", "ParamBodyAngleX", "ParamBodyAngleY", "ParamBodyAngleZ", "ParamEyeBallX", "ParamEyeBallY" }, ids);
+        }
+
+        [Test]
+        public void LookOwnedParameterIds_ManifestOverrides()
+        {
+            var m = new CharacterManifest { hasLookParameters = true, lookParameters = new[] { new LookParameterSpec { id = "MyHead" } } };
+            CollectionAssert.AreEqual(new[] { "MyHead" }, CharacterLoader.LookOwnedParameterIds(m).ToList());
+        }
+
+        [Test]
+        public void MouthOwnedParameterIds_PrefersManifestThenLipSyncGroupThenDefault()
+        {
+            var info = new Model3Info();
+            CollectionAssert.AreEqual(new[] { "ParamMouthOpenY" }, CharacterLoader.MouthOwnedParameterIds(new CharacterManifest(), info).ToList());
+
+            info.LipSyncIds = new[] { "MyMouth" };
+            CollectionAssert.AreEqual(new[] { "MyMouth" }, CharacterLoader.MouthOwnedParameterIds(new CharacterManifest(), info).ToList());
+
+            var m = new CharacterManifest { hasMouthParameters = true, mouthParameters = new[] { "Declared" } };
+            CollectionAssert.AreEqual(new[] { "Declared" }, CharacterLoader.MouthOwnedParameterIds(m, info).ToList());
+        }
+
+        [Test]
+        public void LookOwnedParameterIds_NullLookParameters_DoesNotThrow()
+        {
+            var m = new CharacterManifest { hasLookParameters = true, lookParameters = null };
+            Assert.AreEqual(0, CharacterLoader.LookOwnedParameterIds(m).Count());
+        }
+
+        [Test]
+        public void HarmonicOwnedParameterIds_PrefersManifestThenDefault()
+        {
+            CollectionAssert.AreEqual(new[] { "ParamBreath" }, CharacterLoader.HarmonicOwnedParameterIds(new CharacterManifest()).ToList());
+            var m = new CharacterManifest { hasHarmonicParameters = true, harmonicParameters = new[] { "MyBreath" } };
+            CollectionAssert.AreEqual(new[] { "MyBreath" }, CharacterLoader.HarmonicOwnedParameterIds(m).ToList());
+        }
+
+        [Test]
+        public void RuntimeOwnedParameterIds_UnionsBlinkAndHarmonic_NotMouth()
+        {
+            // 립싱크는 Additive 배선이라 생성물 위에 더해질 뿐 지우지 않는다 — 금지 목록에서 제외(2026-08-20 LiveroiD 실측:
+            // LipSync 그룹에 ParamMouthForm이 들어 있어 입꼬리가 금지되고 Sad가 사라졌다). 깜빡임(Multiply)·하모닉(Override)은 유지.
+            var info = new Model3Info { EyeBlinkIds = new[] { "Blink1" }, LipSyncIds = new[] { "ParamMouthOpenY", "ParamMouthForm" } };
+            var ids = CharacterLoader.RuntimeOwnedParameterIds(new CharacterManifest(), info).ToList();
+            CollectionAssert.AreEquivalent(new[] { "Blink1", "ParamBreath" }, ids);
+        }
+
+        [Test]
+        public void Apply_RefreshesSlotsAndListsThatOnlyPointAtOwnFiles()
+        {
+            // 이미 oma_*로 연결된 슬롯/목록은 자기 생성물이므로 다시 누르면 갱신된다; 원작자 파일이 하나라도 있으면 유지.
+            var m = new CharacterManifest();
+            m.SetExpression(EmotionSlots.Happy, "oma_happy.exp3.json");            // 자기 생성물 → 갱신
+            m.SetExpression(EmotionSlots.Sad, "artist/sad.exp3.json");              // 원작자 → 유지
+            m.idleMotions = new[] { "oma_idle_breath.motion3.json" };               // 전부 자기 생성물 → 갱신
+            m.touchMotions = new[] { "oma_touch_startle.motion3.json", "artist/tap.motion3.json" };   // 섞임 → 유지
+            var r = new Live2DAutoSetResult();
+            r.Expressions.Add((EmotionSlots.Happy, "oma_happy.exp3.json", "{}"));
+            r.Expressions.Add((EmotionSlots.Sad, "oma_sad.exp3.json", "{}"));
+            r.Idle.Add(("oma_idle_breath.motion3.json", "{}")); r.Idle.Add(("oma_idle_sway.motion3.json", "{}"));
+            r.Touch.Add(("oma_touch_happy.motion3.json", "{}"));
+            var summary = Live2DAutoSet.Apply(m, r, "");
+            Assert.AreEqual("oma_happy.exp3.json", m.ExpressionFor(EmotionSlots.Happy));
+            Assert.AreEqual("artist/sad.exp3.json", m.ExpressionFor(EmotionSlots.Sad));
+            CollectionAssert.AreEqual(new[] { "oma_idle_breath.motion3.json", "oma_idle_sway.motion3.json" }, m.idleMotions);
+            CollectionAssert.AreEqual(new[] { "oma_touch_startle.motion3.json", "artist/tap.motion3.json" }, m.touchMotions);
+            Assert.IsTrue(summary.Any(s => s.Contains("갱신")), "갱신이 요약에 없다");
+            Assert.IsTrue(summary.Any(s => s.Contains("Sad") && s.Contains("기존 파일 유지")));
+        }
+
+        [Test]
+        public void IsOwnFile_And_Fillable_Predicates()
+        {
+            Assert.IsTrue(Live2DAutoSet.IsOwnFile("oma_happy.exp3.json"));
+            Assert.IsTrue(Live2DAutoSet.IsOwnFile("sub/OMA_idle.motion3.json"));
+            Assert.IsFalse(Live2DAutoSet.IsOwnFile("artist/oma_x/happy.exp3.json"));   // 폴더 이름이 아니라 파일명만 본다
+            Assert.IsFalse(Live2DAutoSet.IsOwnFile(""));
+            Assert.IsTrue(Live2DAutoSet.IsFillableSlot("")); Assert.IsTrue(Live2DAutoSet.IsFillableSlot("oma_sad.exp3.json")); Assert.IsFalse(Live2DAutoSet.IsFillableSlot("a.exp3.json"));
+            Assert.IsTrue(Live2DAutoSet.IsFillableList(null)); Assert.IsTrue(Live2DAutoSet.IsFillableList(new string[0]));
+            Assert.IsTrue(Live2DAutoSet.IsFillableList(new[] { "oma_a.motion3.json" })); Assert.IsFalse(Live2DAutoSet.IsFillableList(new[] { "oma_a.motion3.json", "b.motion3.json" }));
+        }
+
+        [Test]
+        public void BlinkOwnedParameterIds_FallsBackToSdkPair()
+        {
+            CollectionAssert.AreEqual(new[] { "ParamEyeLOpen", "ParamEyeROpen" },
+                CharacterLoader.BlinkOwnedParameterIds(new Model3Info()).ToList());
+            CollectionAssert.AreEqual(new[] { "G1" },
+                CharacterLoader.BlinkOwnedParameterIds(new Model3Info { EyeBlinkIds = new[] { "G1" } }).ToList());
+        }
+    }
+}

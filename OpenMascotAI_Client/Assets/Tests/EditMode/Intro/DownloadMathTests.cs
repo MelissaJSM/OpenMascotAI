@@ -12,6 +12,9 @@ namespace OpenMascotAI.Intro.Tests
         [Test] public void FallbackUrl_쿼리있으면_앰퍼샌드로_붙인다()
             => Assert.AreEqual("http://a/f?x=1&download=1", DownloadMath.FallbackUrl("http://a/f?x=1"));
 
+        [Test] public void FallbackUrl_http가_아니면_그대로()
+            => Assert.AreEqual("file:///C:/t/a.zip", DownloadMath.FallbackUrl("file:///C:/t/a.zip"));
+
         // ── 5xx 재시도 판정 (구 DownloadRoutine의 재시도 규칙: 5xx만, 최대 2회) ──
         [Test] public void ShouldRetry_500번대_첫두번은_참()
         {

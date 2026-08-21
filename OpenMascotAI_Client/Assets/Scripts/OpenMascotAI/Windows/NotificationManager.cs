@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using OpenMascotAI.GUI;
 using OpenMascotAI.Notifications;
 using OpenMascotAI.Server;
 using UnityEngine;
@@ -66,17 +67,34 @@ namespace OpenMascotAI.Windows
         {
             if (!_toastOn && !_kakaoOn) return;
 
+            // 잠금 화면(LockPanel) 중에는 알림을 캐릭터에게 전달하지 않는다 — 잠긴 채로
+            // 카톡/토스트가 대화를 유발하면 잠금의 의미가 없다. 워처는 계속 돌리되(큐를
+            // 비우고 토스트 상태를 갱신) 결과만 버린다: 잠금 해제 순간 묵은 알림이 한꺼번에
+            // 쏟아지는 것도, 큐가 무한히 자라는 것도 막는다.
+            bool locked = IsLocked();
+
             while (_kakaoWatcher.TryDequeueCapture(out var capture))
+            {
+                if (locked) continue;
                 HandleKakaoCapture(capture);
+            }
 
             _toastResults.Clear();
             _toastWatcher.Poll(Time.unscaledDeltaTime, _toastResults);
+            if (locked) return;
             foreach (var toast in _toastResults)
             {
                 Debug.Log($"<color=green>[일반 알림]</color> {toast.AppName}: {toast.Content}");
                 if (serverClient != null)
                     serverClient.SendNotificationAlert(toast.AppName, toast.Content, null);
             }
+        }
+
+        /// <summary>잠금 화면이 떠 있는가 — 판정 원천은 다른 게이트와 같은 LockPanel.activeSelf.</summary>
+        private static bool IsLocked()
+        {
+            var gm = GameManager.Instance;
+            return gm != null && gm.ActionManager != null && gm.ActionManager.IsLockedPanelActive();
         }
 
         private void HandleKakaoCapture(KakaoPopupWatcher.Capture capture)

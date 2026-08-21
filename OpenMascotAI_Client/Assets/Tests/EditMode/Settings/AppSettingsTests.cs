@@ -159,5 +159,37 @@ namespace OpenMascotAI.Settings.Tests
             var w = s.Window("Win_Log");
             Assert.AreSame(w, s.FindWindow("Win_Log"));
         }
+
+        [Test]
+        public void Update_Defaults_CheckOn_NothingSkipped_NoOverride()
+        {
+            var s = new AppSettings();
+            Assert.IsTrue(s.update.checkOnStartup);
+            Assert.AreEqual("", s.update.skippedVersion);
+            Assert.AreEqual("", s.update.feedUrlOverride);
+            Assert.AreEqual("", s.update.pendingTag);
+        }
+
+        [Test]
+        public void Update_MissingInOldJson_FallsBackToDefaults()
+        {
+            // 기존 사용자의 settings.json에는 update 섹션이 없다 — 기본값으로 채워져야 한다(마이그레이션 불필요).
+            var s = JsonUtility.FromJson<AppSettings>("{\"version\":3,\"misc\":{\"debug\":true}}");
+            Assert.IsTrue(s.misc.debug);
+            Assert.IsNotNull(s.update);
+            Assert.IsTrue(s.update.checkOnStartup);
+            Assert.AreEqual("", s.update.skippedVersion);
+        }
+
+        [Test]
+        public void Update_RoundTripsThroughJson()
+        {
+            var s = new AppSettings();
+            s.update.checkOnStartup = false; s.update.skippedVersion = "v1.2.6"; s.update.feedUrlOverride = "file:///C:/t/latest.json";
+            var back = JsonUtility.FromJson<AppSettings>(JsonUtility.ToJson(s));
+            Assert.IsFalse(back.update.checkOnStartup);
+            Assert.AreEqual("v1.2.6", back.update.skippedVersion);
+            Assert.AreEqual("file:///C:/t/latest.json", back.update.feedUrlOverride);
+        }
     }
 }

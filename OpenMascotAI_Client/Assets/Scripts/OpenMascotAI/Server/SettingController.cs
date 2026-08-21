@@ -559,12 +559,17 @@ namespace OpenMascotAI.Server
         readonly WindowVoiceGate _voiceGate = new WindowVoiceGate();
 
         /// <summary>
-        /// 설정·로그 창이 하나라도 열려 있는지.
+        /// 설정·로그 창이 하나라도 열려 있는지 — 잠금 화면도 '열린 창'으로 센다.
         /// activeSelf가 아니라 플래그로 본다 — 닫기 애니메이션이 도는 동안 오브젝트는
         /// 아직 켜져 있어서, activeSelf로 판단하면 마지막 창을 닫아도 재개되지 않는다.
+        /// 잠금도 같은 이유로 패널이 아니라 locking.lockingOn 플래그를 본다 — LockController는
+        /// 잠글 때 플래그를 먼저 올리고(설정창 닫기의 재개 판정이 잠금을 보도록), 풀 때
+        /// 플래그를 내린 뒤 재개를 부른다.
         /// </summary>
         bool AnyWindowOpen() =>
-            settingsOpen || (_logController != null && _logController.LogsOpen);
+            settingsOpen
+            || (_logController != null && _logController.LogsOpen)
+            || (S.Initialized && S.Current.locking.lockingOn);
 
         /// <summary>창이 열릴 때 — 이미 다른 창 때문에 멈춰 있으면 아무것도 하지 않는다.</summary>
         public void PauseVoiceForWindow()

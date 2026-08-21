@@ -3,6 +3,7 @@
 using System.Collections;
 using UnityEngine;
 using System.Runtime.InteropServices; // 이 줄을 추가!
+using OpenMascotAI.GUI;
 using OpenMascotAI.Settings;
 using S = OpenMascotAI.Settings.SettingsService;
 
@@ -82,6 +83,17 @@ namespace OpenMascotAI.Capture
         void Update()
         {
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+            // 잠금 화면(LockPanel) 중에는 캡처 핫키를 무시한다 — 잠긴 채로 화면을 찍어
+            // 갤러리(→채팅 첨부)에 넣는 우회 통로가 되면 안 된다. 플래그는 소비해 버려야
+            // 잠금 해제 순간 묵혀 둔 핫키가 뒤늦게 발화하지 않는다.
+            if (IsLocked())
+            {
+                GlobalHotkey.ShiftPausePressed = false;
+                GlobalHotkey.PausePressed = false;
+                if (_isSelecting) CancelSelectionForLock();
+                return;
+            }
+
             // 글로벌 핫키 플래그 확인 (GlobalHotkey 스크립트 연동)
             if (GlobalHotkey.ShiftPausePressed && RuntimeState.CanPressedPicture)
             {
@@ -106,6 +118,25 @@ namespace OpenMascotAI.Capture
             // 선택 모드일 때 입력 처리
             if (_isSelecting)
                 HandleSelectionInput();
+        }
+
+        #endregion
+
+        #region Lock Gate (잠금 게이트)
+
+        /// <summary>잠금 화면이 떠 있는가 — 판정 원천은 다른 게이트와 같은 LockPanel.activeSelf.</summary>
+        static bool IsLocked()
+        {
+            var gm = GameManager.Instance;
+            return gm != null && gm.ActionManager != null && gm.ActionManager.IsLockedPanelActive();
+        }
+
+        /// <summary>영역 선택 도중 잠금이 켜지면 오버레이를 걷고 선택을 버린다(캡처 없음).</summary>
+        void CancelSelectionForLock()
+        {
+            _isSelecting = false;
+            if (selectionRect != null) selectionRect.sizeDelta = Vector2.zero;
+            if (overlayRoot != null) overlayRoot.SetActive(false);
         }
 
         #endregion

@@ -12,8 +12,9 @@ using S = OpenMascotAI.Settings.SettingsService;
 namespace OpenMascotAI.Intro
 {
     /// <summary>인트로 오케스트레이터 — 체크 단계를 순서대로 실행하는 코루틴 1개를 소유한다.
-    /// 흐름: 페이드인 → 설정 로드 → 서버 /health 1회 → VAD 확보(없음/손상 시 자동 다운로드)
-    /// → 페이드아웃 → MainScene. 실패 시 멈춰서 [재시도]/[그래도 시작]을 기다린다.
+    /// 흐름: 페이드인 → 설정 로드 → 업데이트 확인(새 버전이면 묻고, 동의 시 내려받아 적용 모드로 재기동)
+    /// → 서버 /health 1회 → VAD 확보(없음/손상 시 자동 다운로드) → 페이드아웃 → MainScene.
+    /// 실패 시 멈춰서 [재시도]/[그래도 시작]을 기다린다.
     /// 문구·전이는 IntroFlowModel, 다운로드는 FileDownloadService에 위임.</summary>
     public class IntroFlowController : MonoBehaviour
     {
@@ -62,6 +63,9 @@ namespace OpenMascotAI.Intro
                         SaveController.EnsureSettingsLoaded();
                         success = true;
                         break;
+                    case IntroStep.UpdateCheck:
+                        yield return RunUpdateCheck(ok => success = ok);
+                        break;
                     case IntroStep.ServerHealth:
                         yield return CheckServerHealth(ok => success = ok);
                         break;
@@ -86,6 +90,88 @@ namespace OpenMascotAI.Intro
             view.ShowLoading(IntroFlowModel.StatusText(IntroStep.Done));
             yield return view.FadeOut();
             SceneManager.LoadSceneAsync("MainScene");
+        }
+
+        /// <summary>업데이트 확인(스펙 §2). 확인 실패·오프라인·최신·건너뛴 버전 → 조용히 통과.
+        /// 새 버전이면 [지금 업데이트]/[나중에] — 나중에는 그 태그를 기억해 다시 묻지 않는다.
+        /// 지금 업데이트 뒤의 실패만 onDone(false) → 일반 실패 화면([재시도]=이 단계 재실행, [그래도 시작]=업데이트 없이 부팅).
+        /// 성공하면 적용 모드 프로세스를 띄우고 현 프로세스를 종료한다(이 코루틴은 돌아오지 않는다).
+        /// 설정창 [지금 업데이트] → pendingTag → 재시작 뒤 프롬프트 없이 진행(ShouldAutoProceed).</summary>
+        private IEnumerator RunUpdateCheck(System.Action<bool> onDone)
+        {
+            string appDir = UpdateChecker.AppDir;
+            UpdateChecker.CleanupLeftovers(appDir);   // 직전 업데이트의 _update/ 잔재 (apply.log → update-last.log)
+
+            var u = S.Current.update;
+            // [지금 업데이트](설정창)가 남긴 태그 — 소비 즉시 비운다(실패해도 다음 부팅에 자동 재시도하지 않음)
+            string pending = u.pendingTag ?? "";
+            if (pending.Length > 0)
+            {
+                u.pendingTag = "";
+                if (!S.Save() && S.Current.misc.debug) Debug.LogWarning("[Intro] pendingTag 소비 저장 실패 — 다음 부팅에 한 번 더 자동 진행될 수 있다");
+            }
+
+            if (!u.checkOnStartup && pending.Length == 0) { onDone(true); yield break; }
+            // 에디터: 프로젝트 루트가 '앱 폴더'가 되므로 override를 일부러 준 경우에만 흐름을 태운다(적용 단계는 아래서 차단).
+            bool overrideActive = !string.IsNullOrWhiteSpace(u.feedUrlOverride);
+            if (Application.isEditor && !overrideActive) { onDone(true); yield break; }
+
+            ReleaseInfo info = null; string err = null;
+            yield return UpdateChecker.FetchLatest(UpdateChecker.ApiUrl(u.feedUrlOverride), overrideActive, (i, e) => { info = i; err = e; });
+            if (info == null)
+            {
+                if (S.Current.misc.debug) Debug.Log("[Intro] 업데이트 확인 건너뜀: " + err);
+                onDone(true); yield break;
+            }
+
+            bool autoProceed = pending.Length > 0 && UpdateFlowModel.ShouldAutoProceed(pending, info.Tag, Application.version);
+            if (!autoProceed)
+            {
+                // checkOnStartup이 꺼진 채 pendingTag만 있고 그 사이 더 새 버전이 나온 경우 → 스펙대로 '일반 흐름' = 조용히 통과
+                if (!UpdateFlowModel.ShouldAsk(u.checkOnStartup, Application.version, info.Tag, u.skippedVersion)) { onDone(true); yield break; }
+
+                view.ShowPrompt(UpdateFlowModel.PromptText(Application.version, info.Tag),
+                    UpdateFlowModel.UpdateNowLabel, UpdateFlowModel.LaterLabel);
+                _decision = Decision.None;
+                yield return new WaitUntil(() => _decision != Decision.None);
+                if (_decision == Decision.Continue)   // 나중에
+                {
+                    u.skippedVersion = info.Tag;
+                    if (!S.Save() && S.Current.misc.debug) Debug.LogWarning("[Intro] skippedVersion 저장 실패 — 다음 부팅에 다시 묻는다");
+                    onDone(true); yield break;
+                }
+            }
+            else if (S.Current.misc.debug) Debug.Log("[Intro] pendingTag " + pending + " — 묻지 않고 바로 업데이트");
+
+            // 지금 업데이트 (또는 pendingTag 자동 진행)
+            view.ShowDownload(UpdateFlowModel.DownloadLabel, UpdateFlowModel.DownloadingStatus(info.Tag));
+            bool staged = false; string stageErr = null;
+            yield return UpdateChecker.DownloadAndStage(info, appDir, overrideActive,
+                onProgress: (p, elapsed) => view.SetDownloadProgress(p,
+                    DownloadMath.ProgressMeta(p, DownloadMath.EstimateRemainingSeconds(p, elapsed))),
+                onStatus: view.SetStatus,
+                done: (ok, e) => { staged = ok; stageErr = e; });
+            if (!staged)
+            {
+                Debug.LogWarning("[Intro] 업데이트 실패: " + stageErr);
+                onDone(false); yield break;
+            }
+            if (Application.isEditor)
+            {
+                Debug.Log("[Intro] 에디터 — 적용 단계 생략(스테이징까지만): " + UpdatePlan.StageDir(appDir));
+                onDone(true); yield break;
+            }
+            if (!UpdateChecker.LaunchApplier(appDir, UpdateChecker.CurrentPid))
+            {
+                Debug.LogWarning("[Intro] 적용기 기동 실패");
+                onDone(false); yield break;
+            }
+
+            view.ShowLoading(UpdateFlowModel.RestartingStatus);
+            Application.Quit();
+            yield return new WaitForSecondsRealtime(10f);   // Quit은 프레임 끝에 처리 — 그동안 다음 단계로 넘어가지 않게 붙잡는다
+            Debug.LogWarning("[Intro] Quit이 10초 안에 처리되지 않음 — 실패 화면으로");
+            onDone(false);
         }
 
         /// <summary>서버 /health 1회 — 구 CheckServerHealth+IntroHealthCheck(같은 URL 중복 2회)를 통합.</summary>

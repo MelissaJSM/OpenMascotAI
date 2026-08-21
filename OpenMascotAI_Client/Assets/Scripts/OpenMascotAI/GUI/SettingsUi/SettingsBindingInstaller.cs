@@ -153,6 +153,10 @@ namespace OpenMascotAI.GUI.SettingsUi
                     if (app != null) app.ApplyCaptureVisibility(v);
                 });
 
+            // ── Update ─────────────────────────────────────────────────
+            AddToggle(Pick(tg, (int)UISettingEnums.TogglesEnum.IsUpdateCheckOnStartup, "IsUpdateCheckOnStartup"),
+                () => S.update.checkOnStartup, v => S.update.checkOnStartup = v);
+
             // ── Profile ────────────────────────────────────────────────
             AddInput(Pick(inputs, (int)UISettingEnums.InputEnum.UserName, "UserName"),
                 () => S.profile.userName, v => S.profile.userName = v);

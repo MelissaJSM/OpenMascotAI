@@ -5,9 +5,12 @@ namespace OpenMascotAI.Intro
     /// <summary>다운로드 표시·재시도의 순수 계산 — 구 AudioModelDownloader에 흩어져 있던 규칙을 추출.</summary>
     public static class DownloadMath
     {
-        /// <summary>리다이렉트 미해석 시 최종 URL 폴백 (구 ResolveFinalUrl 규칙).</summary>
-        public static string FallbackUrl(string url) =>
-            url.Contains("?") ? url + "&download=1" : url + "?download=1";
+        /// <summary>리다이렉트 미해석 시 최종 URL 폴백 (구 ResolveFinalUrl 규칙). http(s)가 아니면(file:// 등) 그대로.</summary>
+        public static string FallbackUrl(string url)
+        {
+            if (url == null || !url.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return url;
+            return url.Contains("?") ? url + "&download=1" : url + "?download=1";
+        }
 
         /// <summary>5xx만, 최대 2회 재시도 (구 DownloadRoutine 규칙).</summary>
         public static bool ShouldRetry(long responseCode, int attempt) =>

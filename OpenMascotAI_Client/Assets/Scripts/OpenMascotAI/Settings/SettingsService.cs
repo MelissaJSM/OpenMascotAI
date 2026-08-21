@@ -100,6 +100,10 @@ namespace OpenMascotAI.Settings
             draft.locking = cur.locking;   // 잠금 탭은 Current에 직접 기록 — 섹션째 (Draft는 잠금을 편집하지 않음)
             draft.windows = cur.windows;   // 창 위치·크기 (DraggableWindow) — 참조 이월로 충분
             draft.characters = cur.characters;   // 캐릭터별 위치·배율·현재 캐릭터 — 참조 이월(창 목록과 동일 규약)
+            // update: 인트로·업데이트 탭이 Current에 직접 쓰는 필드만 이월. checkOnStartup은 설정창 토글이 Draft를 편집하므로 Draft 값 유지.
+            draft.update.skippedVersion  = cur.update.skippedVersion;
+            draft.update.pendingTag      = cur.update.pendingTag;
+            draft.update.feedUrlOverride = cur.update.feedUrlOverride;
         }
 
         /// <summary>설정 초기화(구 ResetSettings의 DeleteAll 대체) — 기본값 교체 + 저장.</summary>

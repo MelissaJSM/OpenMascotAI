@@ -6,8 +6,11 @@ namespace OpenMascotAI.Intro.Tests
     public class IntroFlowModelTests
     {
         // ── 단계 전이 ──
-        [Test] public void Next_설정로드_다음은_서버헬스()
-            => Assert.AreEqual(IntroStep.ServerHealth, IntroFlowModel.Next(IntroStep.LoadSettings));
+        [Test] public void Next_설정로드_다음은_업데이트확인()
+            => Assert.AreEqual(IntroStep.UpdateCheck, IntroFlowModel.Next(IntroStep.LoadSettings));
+
+        [Test] public void Next_업데이트확인_다음은_서버헬스()
+            => Assert.AreEqual(IntroStep.ServerHealth, IntroFlowModel.Next(IntroStep.UpdateCheck));
 
         [Test] public void Next_서버헬스_다음은_VAD확보()
             => Assert.AreEqual(IntroStep.VadEnsure, IntroFlowModel.Next(IntroStep.ServerHealth));
@@ -58,6 +61,20 @@ namespace OpenMascotAI.Intro.Tests
         [Test] public void VadModelPath_streamingAssets_Vad_파일명()
             => Assert.AreEqual(System.IO.Path.Combine("SA", "Vad", "silero_vad.onnx"),
                 IntroFlowModel.VadModelPath("SA", "silero_vad.onnx"));
+
+        // ── 업데이트 확인 단계 (2026-08-21) ──
+        [Test] public void StatusText_업데이트확인()
+            => Assert.AreEqual("업데이트를 확인하고 있습니다…", IntroFlowModel.StatusText(IntroStep.UpdateCheck));
+
+        [Test] public void FailureFor_업데이트확인_실패는_Update()
+            => Assert.AreEqual(IntroFailure.Update, IntroFlowModel.FailureFor(IntroStep.UpdateCheck));
+
+        [Test] public void FailureText_업데이트()
+            => Assert.AreEqual("업데이트에 실패했습니다. 네트워크 연결을 확인해 주세요.",
+                IntroFlowModel.FailureText(IntroFailure.Update));
+
+        [Test] public void ContinueLabel_업데이트는_업데이트없이()
+            => Assert.AreEqual("그래도 시작 (업데이트 없이)", IntroFlowModel.ContinueLabel(IntroFailure.Update));
 
         // ── 폴스루 가지 (품질 리뷰 반영: 종단·기본값 계약 고정) ──
         [Test] public void Next_완료는_완료에_머문다()
