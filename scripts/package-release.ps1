@@ -24,6 +24,14 @@ if (-not $Version) {
   $Version = $m.Matches[0].Groups[1].Value
 }
 $Version  = $Version.TrimStart('v','V')
+
+# 서버 버전 원천(Core/__version__.py)과 일치해야 한다 — 릴리스 태그 하나로 클라·서버 zip을 묶는다(스펙 §1).
+$verPy = Join-Path $PSScriptRoot "..\OpenMascotAI_Server\Core\__version__.py"
+$mv = Select-String -Path $verPy -Pattern '__version__\s*=\s*"([^"]+)"' | Select-Object -First 1
+if (-not $mv) { throw "서버 __version__ 을 찾지 못함: $verPy" }
+$serverVersion = $mv.Matches[0].Groups[1].Value
+if ($serverVersion -ne $Version) { throw "버전 불일치: 클라 bundleVersion=$Version, 서버 __version__=$serverVersion — 둘을 같게 맞추고 다시 실행" }
+
 $BuildDir = (Resolve-Path $BuildDir).Path
 if (-not (Test-Path (Join-Path $BuildDir "OpenMascotAI.exe"))) { throw "OpenMascotAI.exe 없음: $BuildDir" }
 
@@ -79,8 +87,37 @@ try {
 finally {
   Remove-Item $staging -Recurse -Force -ErrorAction SilentlyContinue
 }
+
+# ── 서버 zip: git이 추적하는 서버 파일 + release-manifest.json (스펙 §1) ─────────────────
+$serverRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\OpenMascotAI_Server")).Path
+$serverZipName = "OpenMascotAI-server-v$Version.zip"
+$serverZipPath = Join-Path $OutDir $serverZipName
+$files = & git -C $serverRoot ls-files
+if ($LASTEXITCODE -ne 0 -or -not $files) { throw "git ls-files 실패 — 서버 파일 목록을 얻지 못함" }
+$entries = @()
+if (Test-Path $serverZipPath) { Remove-Item $serverZipPath -Force }
+$szip = [System.IO.Compression.ZipFile]::Open($serverZipPath, [System.IO.Compression.ZipArchiveMode]::Create, [System.Text.Encoding]::UTF8)
+try {
+  foreach ($rel in ($files | Sort-Object)) {
+    $full = Join-Path $serverRoot $rel
+    if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { continue }   # 추적되지만 작업 트리에 없는 파일은 건너뜀
+    $h = (Get-FileHash -LiteralPath $full -Algorithm SHA256).Hash.ToLowerInvariant()
+    $entries += [ordered]@{ path = $rel; sha256 = $h; size = (Get-Item -LiteralPath $full).Length }
+    [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($szip, $full, $rel, [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
+  }
+  $manifest = [ordered]@{ version = $Version; files = @($entries) } | ConvertTo-Json -Depth 4 -Compress
+  $entry = $szip.CreateEntry("release-manifest.json")
+  $w = New-Object System.IO.StreamWriter($entry.Open(), (New-Object System.Text.UTF8Encoding($false)))
+  try { $w.Write($manifest) } finally { $w.Dispose() }
+}
+finally { $szip.Dispose() }
+$shash = (Get-FileHash $serverZipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+[System.IO.File]::WriteAllText("$serverZipPath.sha256", "$shash  $serverZipName`n", (New-Object System.Text.UTF8Encoding($false)))
+Write-Host "OK  $serverZipPath  ($([math]::Round((Get-Item $serverZipPath).Length / 1MB, 1))MB, $($entries.Count) files)"
+Write-Host "    $serverZipPath.sha256  $shash"
+
 $size = [math]::Round((Get-Item $zipPath).Length / 1MB)
 Write-Host "OK  $zipPath  (${size}MB)"
 Write-Host "    $zipPath.sha256  $hash"
 $global:LASTEXITCODE = 0   # robocopy 종료 코드(1=복사함)가 세션에 남지 않게
-Write-Host "다음: GitHub Release 'v$Version' 을 만들고 두 파일을 첨부한다 (테스트는 프리릴리스로 — latest 에 안 잡힌다)."
+Write-Host "다음: GitHub Release 'v$Version' 을 만들고 네 파일(클라 zip/sha256 + 서버 zip/sha256)을 첨부한다 (테스트는 프리릴리스로 — latest 에 안 잡힌다)."
