@@ -36,7 +36,7 @@ namespace OpenMascotAI.GUI
     /// 졸업하여 삭제됨 — 5차 리뷰 시점 커밋 기록 참고.)
     ///
     /// 경로는 전부 씬 YAML 실측 확인분이다 (5차 T8):
-    /// - SettingPanel/NavRail/NavButtons (자식 11 = TabsEnum: Nav_Live2D/그래픽/서버/음성/기타/잠금/비밀번호/가이드/About/초기화/업데이트)
+    /// - SettingPanel/NavRail/NavButtons (자식 12 = TabsEnum: Nav_Live2D/그래픽/서버/음성/기타/잠금/비밀번호/가이드/About/초기화/업데이트/디버그)
     /// - LogPanel/ToolBar/AllDeleteButton, LogPanel/ChatScroll/Viewport/Content
     /// - {SettingPanel,LogPanel}/ResizeGrip (Target/Window/MinSize 직렬화 완료)
     /// - TotalCanvas/Dimmers (직계) + 팝업 6종, 각 팝업의 ✕는 &lt;팝업&gt;/Alert/DialogClose
@@ -298,7 +298,7 @@ namespace OpenMascotAI.GUI
             WireResizeGrip(logRt, clickThrough, "로그");
             WireResizeGrip(mappingRt, clickThrough, "캐릭터 매핑");
 
-            // ── 8) NavRail 탭 11개(= TabsEnum) ───────────────────────────────────────────────
+            // ── 8) NavRail 탭 12개(= TabsEnum) ───────────────────────────────────────────────
             WireNavRail(settingRt, settingCtrl);
 
             // ── 9) 로그창 배선 (툴바 + 채팅 뷰) ─────────────────────────────────
@@ -357,6 +357,9 @@ namespace OpenMascotAI.GUI
 
             // ── 14-2) 업데이트 탭 — 재시작 액션을 트레이와 공유(이중 실행 가드 포함)
             WireUpdateTab(settingRt, host, trayActions != null ? trayActions.Restart : null);
+
+            // ── 14-3) 디버그 탭 — 성능/캐릭터/윈도우·입력/로그(탭 활성 중에만 갱신)
+            WireDebugTab(settingRt, host, charHost, bounds, hit, scaleCtrl, app);
 
             // ── 14-1) 캐릭터 우클릭 메뉴 (트레이 액션 공유) ─────────────────────
             // 캐릭터 우클릭 → 트레이와 동일한 메뉴. 항목은 열 때마다 새로 만들어야
@@ -461,9 +464,9 @@ namespace OpenMascotAI.GUI
         // ─────────────────────────────────────────────────────────────────────
 
         /// <summary>
-        /// NavRail 탭 버튼 11개(= TabsEnum) 배선. 씬 실측 경로 SettingPanel/NavRail/NavButtons —
+        /// NavRail 탭 버튼 12개(= TabsEnum) 배선. 씬 실측 경로 SettingPanel/NavRail/NavButtons —
         /// 자식은 생성 순서(= TabsEnum 순서) 그대로 Nav_Live2D / Nav_그래픽 / Nav_서버 /
-        /// Nav_음성 / Nav_기타 / … / Nav_초기화 / Nav_업데이트이며 각각 Button을 보유한다.
+        /// Nav_음성 / Nav_기타 / … / Nav_초기화 / Nav_업데이트 / Nav_디버그이며 각각 Button을 보유한다.
         ///
         /// tabButtons 리스트 자체는 T6이 이미 직렬화했지만(씬 YAML 실측 5건),
         /// 재대입해도 동일 참조라 무해하고 "탭 버튼의 권위 있는 출처는 NavRail"이라는
@@ -588,6 +591,16 @@ namespace OpenMascotAI.GUI
             if (page == null) { Debug.LogWarning("[UiBootstrap] 업데이트 탭 미발견 — 배선 생략"); return; }
             var ctrl = host.AddComponent<SettingsUi.UpdateTabController>();
             ctrl.Bind(page, restart);
+        }
+
+        /// <summary>설정창 '디버그' 탭(베이크: DebugTabBaker) 배선 — 성능/캐릭터/윈도우·입력 값과 로그 버퍼(필터·복사·지우기). 탭 활성 중에만 갱신.</summary>
+        static void WireDebugTab(RectTransform settingRt, GameObject host, CharacterHost charHost,
+            CharacterScreenBoundsProvider bounds, CharacterHitService hit, CharacterScaleController scaleCtrl, TransparentApp app)
+        {
+            var page = settingRt != null ? settingRt.Find("ContentArea/Debug") : null;
+            if (page == null) { Debug.LogWarning("[UiBootstrap] 디버그 탭 미발견 — 배선 생략"); return; }
+            var ctrl = host.AddComponent<SettingsUi.DebugTabController>();
+            ctrl.Bind(page, charHost, bounds, hit, scaleCtrl, app);
         }
 
         /// <summary>
