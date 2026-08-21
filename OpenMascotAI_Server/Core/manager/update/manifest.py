@@ -1,7 +1,11 @@
 """release-manifest.json — 릴리스 zip에 동봉되는 파일 목록(경로·sha256·크기)과 적용 계획.
 
 규칙(스펙 §1): 매니페스트의 파일만 덮어쓰고, 이전 매니페스트에만 있던 파일만 지운다. 사용자 데이터·런타임
-자산(`FORBIDDEN_*`)은 zip에 들어 있어도 쓰지 않고, 삭제 후보에서도 뺀다. 표준 라이브러리만 사용(적용기에서도 쓴다)."""
+자산(`FORBIDDEN_*`)은 zip에 들어 있어도 쓰지 않고, 삭제 후보에서도 뺀다. 표준 라이브러리만 사용(적용기에서도 쓴다).
+
+불가침 판정(`is_forbidden`)은 대소문자를 구분하지 않는다(윈도우 파일시스템 기준). 사용자 설정 규칙
+(`config*.json`, `*.migrated`, `mysqldata.sql`)은 서버 루트에 있는 파일에만 적용한다 — `Core/.../config_schema.json`
+처럼 하위 경로에 있는 동명 파일은 정상적으로 갱신되어야 한다."""
 import fnmatch
 import hashlib
 import json
@@ -11,8 +15,11 @@ from dataclasses import dataclass, field
 MANIFEST_NAME = "release-manifest.json"
 
 FORBIDDEN_PREFIXES = ("Lib/", "Models/", "data/", "venv/", ".venv/", "audio_files/", "temp_images/", "_update/")
+_FORBIDDEN_PREFIXES_CF = tuple(p.casefold() for p in FORBIDDEN_PREFIXES)
 FORBIDDEN_FILES = ("mysqldata.sql",)
+_FORBIDDEN_FILES_CF = tuple(f.casefold() for f in FORBIDDEN_FILES)
 FORBIDDEN_GLOBS = ("config*.json", "*.migrated")
+_FORBIDDEN_GLOBS_CF = tuple(g.casefold() for g in FORBIDDEN_GLOBS)
 
 
 def normalize(rel: str) -> str:
@@ -30,15 +37,19 @@ def is_safe_rel(rel: str) -> bool:
 
 
 def is_forbidden(rel: str) -> bool:
-    n = normalize(rel)
-    if any(n.startswith(p) for p in FORBIDDEN_PREFIXES):
+    n = normalize(rel).casefold()
+    if any(n.startswith(p) for p in _FORBIDDEN_PREFIXES_CF):
+        return True
+    if any(n == p.rstrip("/") for p in _FORBIDDEN_PREFIXES_CF):
         return True
     if "__pycache__/" in n:
         return True
-    base = n.rsplit("/", 1)[-1]
-    if n in FORBIDDEN_FILES or base in FORBIDDEN_FILES:
-        return True
-    return any(fnmatch.fnmatch(base, g) for g in FORBIDDEN_GLOBS)
+    if "/" not in n:
+        if n in _FORBIDDEN_FILES_CF:
+            return True
+        if any(fnmatch.fnmatchcase(n, g) for g in _FORBIDDEN_GLOBS_CF):
+            return True
+    return False
 
 
 def sha256_bytes(data: bytes) -> str:
@@ -97,7 +108,7 @@ class Plan:
 
 
 def plan(old_manifest, new_manifest) -> Plan:
-    new_paths = [normalize(f["path"]) for f in (new_manifest.get("files") or [])]
+    new_paths = list(dict.fromkeys(normalize(f.get("path", "")) for f in (new_manifest.get("files") or [])))
     new_set = set(new_paths)
     p = Plan(overwrite=[r for r in new_paths if is_safe_rel(r) and not is_forbidden(r)])
     if old_manifest:

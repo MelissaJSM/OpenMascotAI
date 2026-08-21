@@ -19,6 +19,15 @@ def test_parse_rejects(text):
     assert SemVer.parse(text) is None
 
 
+def test_parse_rejects_non_ascii_digits():
+    assert SemVer.parse("١.٢.٣") is None
+
+
+def test_lt_against_non_semver_raises_typeerror():
+    with pytest.raises(TypeError):
+        SemVer(1, 0, 0) < "1.0.0"
+
+
 def test_compare_numeric_not_lexical():
     assert SemVer(1, 2, 10) > SemVer(1, 2, 9)
     assert SemVer(1, 10, 0) > SemVer(1, 9, 9)

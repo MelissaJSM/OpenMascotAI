@@ -62,6 +62,12 @@ def test_fetch_propagates_network_error(monkeypatch):
         feed.fetch_latest(feed.LATEST_API_URL)
 
 
+def test_fetch_raises_when_response_is_not_an_object(monkeypatch):
+    _patch(monkeypatch, [])
+    with pytest.raises(RuntimeError):
+        feed.fetch_latest(feed.LATEST_API_URL)
+
+
 def test_feed_url_default_and_override():
     assert feed.feed_url({}) == (feed.LATEST_API_URL, False)
     assert feed.feed_url({feed.FEED_ENV: " file:///C:/t/latest.json "}) == ("file:///C:/t/latest.json", True)

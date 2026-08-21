@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from functools import total_ordering
 from typing import Optional
 
-_RE = re.compile(r"^[vV]?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:[-+].*)?$")
+_RE = re.compile(r"^[vV]?([0-9]+)(?:\.([0-9]+))?(?:\.([0-9]+))?(?:[-+].*)?$")
 
 
 @total_ordering
@@ -28,6 +28,8 @@ class SemVer:
         return (self.major, self.minor, self.patch)
 
     def __lt__(self, other):
+        if not isinstance(other, SemVer):
+            return NotImplemented
         return self._key() < other._key()
 
     def __eq__(self, other):

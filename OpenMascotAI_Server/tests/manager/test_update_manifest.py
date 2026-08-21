@@ -38,6 +38,9 @@ def test_save_and_load_roundtrip(tmp_path):
     (".venv/x", True), ("audio_files/a.wav", True), ("temp_images/i.png", True), ("_update/stage/x", True),
     ("config.json", True), ("config_hiyori.json", True), ("config.json.migrated", True), ("mysqldata.sql", True),
     ("Core/__pycache__/a.pyc", True),
+    ("LIB/x", True), ("lib/LlamaCpp/x", True), ("Lib", True),
+    ("Core/config_schema.json", False), ("Core/sample.migrated", False),
+    ("CONFIG.JSON", True), ("Data/x", True),
 ])
 def test_is_forbidden(rel, forbidden):
     assert mf.is_forbidden(rel) is forbidden
@@ -85,3 +88,11 @@ def test_plan_without_old_manifest_deletes_nothing():
     new = {"version": "1.2.6", "files": [{"path": "Core/a.py"}]}
     p = mf.plan(None, new)
     assert p.overwrite == ["Core/a.py"] and p.delete == []
+
+
+def test_plan_deduplicates_overwrite_preserving_order():
+    new = {"version": "1.2.6", "files": [
+        {"path": "Core/a.py"}, {"path": "Core/b.py"}, {"path": "Core/a.py"},
+    ]}
+    p = mf.plan(None, new)
+    assert p.overwrite == ["Core/a.py", "Core/b.py"]

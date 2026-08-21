@@ -42,6 +42,8 @@ def fetch_latest(url: str, timeout: float = 5.0) -> ReleaseInfo:
     })
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         data = json.load(resp)
+    if not isinstance(data, dict):
+        raise RuntimeError("릴리스 응답이 객체가 아닙니다(latest 엔드포인트인지 확인)")
     tag = data.get("tag_name") or ""
     zip_url = zip_name = sha_url = ""
     zip_size = 0
