@@ -407,11 +407,9 @@ Run: `PY <scratchpad>/move_core.py runtime`
 # ──────────────────────────────────────────────────────────────────────────────
 ```
 
-- [ ] **Step 3: server_config 내부 상대 경로 확인**
+- [ ] **Step 3: server_config 상대 경로 한 단계 보정 (정찰 확인: runtime 그룹 중 `__file__`을 쓰는 파일은 server_config.py뿐)**
 
-`Core/runtime/server_config.py`는 `os.path.dirname(__file__)` 기준으로 `..`를 써서 프로젝트 루트를 가리킨다(`DEFAULT_CFG`/`DOWNLOAD_DIR`/`LIB_DIR`/`DB_PATH`). 한 단계 깊어졌으므로 **`".."` → `"..", ".."`** 로 수정:
-Run: `grep -n 'os.path.dirname(__file__), ".."' Core/runtime/server_config.py Core/runtime/essential_check.py Core/runtime/process_utils.py Core/runtime/runtime_control.py Core/runtime/failure_diagnosis.py`
-각 발견 줄에서 `".."` 다음에 `, ".."`를 추가. 검증:
+`Core/runtime/server_config.py` 17·22·28·33줄의 `os.path.join(os.path.dirname(__file__), "..", …)` 4곳을 `os.path.join(os.path.dirname(__file__), "..", "..", …)`로. 같은 이유로 `tests/test_server_config.py:465`의 `os.path.join(os.path.dirname(server_config.__file__), "..", "Lib")` → `"..", "..", "Lib"`. 검증:
 Run: `PY -c "import Core.runtime.server_config as c, os; print(c.DB_PATH); assert c.DB_PATH.endswith(os.path.join('OpenMascotAI_Server','data','lucia.db')), c.DB_PATH; print(c.LIB_DIR)"`
 Expected: `…\OpenMascotAI_Server\data\lucia.db` / `…\OpenMascotAI_Server\Lib`.
 
@@ -435,7 +433,7 @@ Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>"
 
 - [ ] **Step 1:** `PY <scratchpad>/move_core.py hardware`
 - [ ] **Step 2:** `Core/hardware/__init__.py` 헤더: `# Core/hardware/` / `# GPU 열거·총 VRAM(Vulkan, gpu_info)과 사용량(PDH/NVML/sysfs, vram_usage).`
-- [ ] **Step 3:** `grep -n '__file__' Core/hardware/*.py` — 상대 경로 계산이 있으면 Task 6 Step 3처럼 한 단계 보정.
+- [ ] **Step 3:** (정찰 확인: gpu_info/vram_usage는 `__file__` 상대 경로를 쓰지 않는다 — 보정 없음.)
 - [ ] **Step 4:** 잔여 확인 `grep -rnE "\bCore\.(gpu_info|vram_usage)\b|from Core import (gpu_info|vram_usage)\b" Core tests … | grep -v "Core\.hardware\."` → 없음. `requirements.txt:41` 주석이 `Core/hardware/vram_usage.py`로 바뀌었는지 확인.
 - [ ] **Step 5:** 테스트 945 → 커밋 `refactor(server): Core/hardware/ — gpu_info·vram_usage 패키지화`.
 
@@ -445,7 +443,7 @@ Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>"
 
 - [ ] **Step 1:** `PY <scratchpad>/move_core.py ai`
 - [ ] **Step 2:** `Core/ai/__init__.py` 헤더: `# Core/ai/` / `# 추론 어댑터 — LLM(llama-server)·대화 기억·RAG·검색분류·감정분석·ONNX 공용·TTS·ASR.`
-- [ ] **Step 3:** 상대 경로 보정: `grep -n '__file__' Core/ai/*.py` → `tts_client.PROJECT_ROOT = abspath(join(dirname(__file__), ".."))`는 `"..", ".."`로. 다른 파일도 같은 패턴이면 동일 보정. 검증: `PY -c "import Core.ai.tts_client as t, os; assert os.path.basename(t.PROJECT_ROOT)=='OpenMascotAI_Server', t.PROJECT_ROOT"`.
+- [ ] **Step 3:** 상대 경로 보정(정찰 확인: ai 그룹 중 `__file__`은 tts_client.py 25줄뿐): `PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))` → `os.path.join(os.path.dirname(__file__), "..", "..")`. 검증: `PY -c "import Core.ai.tts_client as t, os; assert os.path.basename(t.PROJECT_ROOT)=='OpenMascotAI_Server', t.PROJECT_ROOT"`.
 - [ ] **Step 4:** 잔여 확인(9개 모듈명) + `tests/manual_summary_check.py`·`tests/manual_observe_schema_check.py` 주석까지 치환됐는지 확인.
 - [ ] **Step 5:** 테스트 945 → 커밋 `refactor(server): Core/ai/ — LLM·RAG·감정·TTS·ASR 어댑터 패키지화`.
 
@@ -473,7 +471,7 @@ Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>"
 | `tests/hardware/` | test_vram_info, test_vram_usage |
 | `tests/runtime/` | test_server_config, test_process_utils, test_essential_check, test_failure_diagnosis, test_port_wiring, test_version |
 | `tests/server/` | test_ws_observe, test_ws_logs, test_server_logging, test_audio_cleanup, test_frame_gate, test_asr_endpoint, test_asr_launch |
-| `tests/` 루트 유지 | test_openmascotai, test_repackage_gptsovits, test_requirements_onnx, test_requirements_server, test_setup_env, test_llamacpp_binaries, test_llamacpp_releases, test_model_registrys, test_web_ui_static, test_web_ui_static |
+| `tests/` 루트 유지 | test_openmascotai, test_repackage_gptsovits, test_requirements_onnx, test_requirements_server, test_setup_env, test_llamacpp_binaries, test_llamacpp_releases, test_model_registrys, test_web_ui_static |
 
 (`test_llamacpp_*`·`test_model_registrys`는 `Core/LlamaCpp`·`manager/registry` 대상이라 루트 유지; `test_asr_launch`는 supervisor 기동 테스트지만 `Core/server/app`의 asr 엔드포인트와 묶여 있어 server로.)
 
@@ -489,10 +487,9 @@ git mv tests/test_ws_observe.py tests/test_ws_logs.py tests/test_server_logging.
 git add tests/*/__init__.py
 ```
 
-- [ ] **Step 2: 파일 내부 상대 경로 확인**
+- [ ] **Step 2: 파일 내부 상대 경로 보정 (정찰 확인: 이동 대상 중 `__file__`로 경로를 만드는 것은 `test_ws_observe.py:212` 하나)**
 
-Run: `grep -rn "os.path.dirname(__file__)\|Path(__file__)" tests/db tests/ai tests/hardware tests/runtime tests/server`
-각 발견 지점(예: `test_web_ui_static`은 루트라 무관; `test_tts_decoder_cpu`/`test_tts_gpu_pin`/`test_setup_env`류가 `..`로 프로젝트 루트를 찾으면) `".."` → `"..", ".."`로 한 단계 보정.
+`tests/server/test_ws_observe.py:212` `project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))` → `os.path.join(os.path.dirname(__file__), "..", "..")`. (`test_server_config.py:465`는 Task 6에서 이미 보정.) 확인: `grep -rn "__file__" tests/db tests/ai tests/hardware tests/runtime tests/server` → 위 한 곳뿐.
 
 - [ ] **Step 3: 테스트 (수집 수 동일)**
 
@@ -562,6 +559,10 @@ Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>"
 - Create: `Core/manager/context.py`, `Core/manager/routes/__init__.py`, `Core/manager/routes/system.py`, `Core/manager/routes/config.py`, `Core/manager/routes/db.py`, `Core/manager/routes/downloads.py`, `Core/manager/routes/update.py`
 - Modify: `Core/manager/app.py` (라우트 블록 제거, include_router)
 - Test: 기존 `tests/manager/test_manager_app.py` 그대로 통과해야 함 (TestClient가 create_app 사용)
+
+- [ ] **Step 0: 분할 전 경로 목록 저장**
+
+Run: `PY -c "from Core.manager.app import create_app; app=create_app(run_startup_checks=False); print(sorted((r.path, tuple(sorted(getattr(r,'methods',[]) or []))) for r in app.routes))" > <scratchpad>/routes_before.txt`
 
 - [ ] **Step 1: `Core/manager/context.py`**
 
@@ -689,7 +690,7 @@ imports: `asyncio, APIRouter, HTTPException, ManagerContext`.
 - [ ] **Step 9: 경로 목록 불변 확인**
 
 Run: `PY -c "from Core.manager.app import create_app; app=create_app(run_startup_checks=False); print(sorted((r.path, tuple(sorted(getattr(r,'methods',[]) or []))) for r in app.routes))" > <scratchpad>/routes_after.txt`
-비교 대상은 분할 **전** 커밋에서 같은 명령으로 뽑은 `routes_before.txt`(Step 1 전에 먼저 뽑아 둘 것). `diff` → 차이 없음.
+Run: `diff <scratchpad>/routes_before.txt <scratchpad>/routes_after.txt` → Expected: 차이 없음.
 
 - [ ] **Step 10: 테스트·커밋**
 
@@ -1148,7 +1149,7 @@ RAG_MAX_CONTEXT_CHARS = 1200  # 프롬프트에 주입하는 검색 컨텍스트
   ```
   `used_engine = "DDGS" if docs else "None"` 유지.
 
-- [ ] **Step 3:** `PY -m pytest -q tests/ai/test_rag_search.py` 전부 PASS → 전체 `953 passed`(+4). 커밋:
+- [ ] **Step 3:** `PY -m pytest -q tests/ai/test_rag_search.py` 전부 PASS → 전체 `952 passed`(+3). 커밋:
 ```bash
 git add Core/ai/rag_search.py tests/ai/test_rag_search.py
 git commit -m "perf(server): RAG 검색 비용 절감 — 본문 추가 fetch 제거, 컨텍스트 1,200자 상한, ddgs 5s/전체 6s 타임아웃 폴백
@@ -1239,7 +1240,7 @@ def warmup_llm() -> None:
 
 `# 3. LLM 서버 워밍업 …` 블록(`try: import requests … except Exception as e: logger.warning(...)`)을 `warmup_llm()` 한 줄로. import: `from Core.ai.llm_handler import init_tokenizer, check_llm_backend_status, warmup_llm`. 주석: `# 3. LLM 워밍업 — 텍스트(채팅 슬롯)+이미지(관찰 슬롯). 이미지 첫 요청 19s를 여기서 흡수한다.`
 
-- [ ] **Step 4:** 테스트 → `956 passed`(+3). 커밋 `perf(server): 기동 시 멀티모달(이미지) 워밍업 — 관찰 슬롯에 더미 JPEG 1회 요청, CLIP 첫 요청 19s 선흡수`.
+- [ ] **Step 4:** 테스트 → `955 passed`(+3). 커밋 `perf(server): 기동 시 멀티모달(이미지) 워밍업 — 관찰 슬롯에 더미 JPEG 1회 요청, CLIP 첫 요청 19s 선흡수`.
 
 ---
 
@@ -1312,7 +1313,7 @@ init HTML의 `MTP 사용` fieldset 다음에:
 ```
 `applyConfig`: `if (has("SWA_FULL")) setRadio("llm-swa", truthy(data.SWA_FULL));` / `collectConfig`: `SWA_FULL: getRadio("llm-swa"),` (MTP_ENABLED 다음). 저장 시 재시작은 기존 PUT /api/config 규칙이 처리.
 
-- [ ] **Step 4:** 전체 테스트 → `963 passed`(+7). 기존 DB에서 컬럼 자동 추가 확인: `PY -c "from Core.db.sql import DatabaseManager; d=DatabaseManager(); d.connect(); print([r[1] for r in d.connection.execute('PRAGMA table_info(serverSettings)') if 'swa' in r[1]]); d.close()"` → `['llm_swa_full']` (실 DB에 컬럼이 붙는다 — 의도된 ensure_schema 동작).
+- [ ] **Step 4:** 전체 테스트 → `961 passed`(+6). 기존 DB에서 컬럼 자동 추가 확인: `PY -c "from Core.db.sql import DatabaseManager; d=DatabaseManager(); d.connect(); print([r[1] for r in d.connection.execute('PRAGMA table_info(serverSettings)') if 'swa' in r[1]]); d.close()"` → `['llm_swa_full']` (실 DB에 컬럼이 붙는다 — 의도된 ensure_schema 동작).
 - [ ] **Step 5:** 커밋 `feat(server): --swa-full 토글 (LLM 탭, 기본 꺼짐) — DB 컬럼 llm_swa_full·설정 라운드트립·llama-server 인자`.
 
 ---
@@ -1327,7 +1328,7 @@ init HTML의 `MTP 사용` fieldset 다음에:
   - (a) RAG: 메인 서버 로그에서 "서버 테스트" / "사람 중." 채팅 시 `[RAG Status]`가 찍히지 않고 `low_confidence` 폴백인지(`intent_router` 로그 또는 임시 print) 확인. 검색 요청("오늘 서울 날씨") 1회는 검색이 도는지 확인.
   - (b) 이미지: 기동 로그의 워밍업 완료 시각과 첫 관찰 프레임 처리 시간(`handle_observe` 로그 간격)이 ~1.2s 수준인지.
   - (c) swa-full on/off: 관리 UI에서 토글 → 저장 → 재시작 후 `nvidia-smi`(또는 GPU 탭) VRAM과 짧은 채팅 응답 시간 비교 기록.
-- [ ] **Step 2: 스펙에 "구현 결과" 절 추가**(커밋 해시·테스트 수 945→963·실측 수치), README에 swa-full 한 줄.
+- [ ] **Step 2: 스펙에 "구현 결과" 절 추가**(커밋 해시·테스트 수 945→961·실측 수치), README에 swa-full 한 줄.
 - [ ] **Step 3: 메모리 갱신** — `server-perf-baseline-2026-08-21.md`의 RAG/swa-full/이미지 워밍업 항목을 "적용 완료(값·효과)"로.
 - [ ] **Step 4:** 커밋 `docs(server): 2차 정리·최적화 결과 기록 (실측 전후·테스트 수)`.
 
@@ -1336,5 +1337,5 @@ init HTML의 `MTP 사용` fieldset 다음에:
 ## 자체 점검 결과 (작성자)
 
 - 스펙 대비: Phase 1-A(Task 1~3), 1-B(4~11), 1-C(12~17 — `ttsfilter` 분할은 tts/filter 대신 aux_gpu/ref_audio로 조정, 이유 Task 17 서두), 스모크(18), Phase 2 5-1(19·20)·5-2(21)·5-3(22), 실측·메모리(23). 누락 없음.
-- 테스트 수 추적: 960 → 947(Task 1) → 945(Task 2) → Phase 1 고정 → 949(19) → 953(20) → 956(21) → 963(22).
+- 테스트 수 추적: 960 → 947(Task 1) → 945(Task 2) → Phase 1 고정 → 949(19) → 952(20) → 955(21) → 961(22).
 - 이름 일관성: `ManagerContext.fire/gpu_payload`, `routes.ALL_BUILDERS`, `handlers.{observe,notification,chat,logs,common}`, `record_log/cleanup_temp_images`, `llm_prompts._build_*`, `download_http.close_quietly`, `RAG_MIN_CONFIDENCE`, `DDGS_TIMEOUT_SEC/RAG_SEARCH_TIMEOUT_SEC/RAG_MAX_CONTEXT_CHARS`, `build_warmup_payload/warmup_llm`, `LLM.SWA_FULL`/`llm_swa_full`/`swa_full` — 태스크 간 동일.
