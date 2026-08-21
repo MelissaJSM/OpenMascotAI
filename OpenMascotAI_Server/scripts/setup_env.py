@@ -133,7 +133,7 @@ _ESSENTIAL_ADVICE = "관리 UI의 라이브러리 → 필수 파일 탭에서 �
 def check_essentials(root, system=None):
     """관리 UI(필수 파일 탭) 다운로드 대상 — 키 파일 존재만 본다 (설치는 UI 담당).
 
-    주의: Core/essential_check.py에 더 정밀한 판정(손상 감지 등)이 있지만
+    주의: Core/runtime/essential_check.py에 더 정밀한 판정(손상 감지 등)이 있지만
     그쪽은 Core 의존성(numpy 등)이 필요하다. 이 스크립트는 pip 설치 전에도
     돌아야 하므로 표준 라이브러리만으로 존재 여부만 얕게 본다 — 의도된 중복.
     """

@@ -57,7 +57,7 @@ def status() -> dict:
 
 # SQLite 파일 매직 헤더 — https://www.sqlite.org/fileformat.html
 _SQLITE_MAGIC = b"SQLite format 3\x00"
-# 가져오기 시 존재를 요구하는 테이블 (Core/sql_schema.EXPECTED_SCHEMA의 3종)
+# 가져오기 시 존재를 요구하는 테이블 (Core/db/sql_schema.EXPECTED_SCHEMA의 3종)
 _REQUIRED_TABLES = ("logs", "memoryState", "serverSettings")
 
 

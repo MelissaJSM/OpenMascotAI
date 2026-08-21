@@ -1,7 +1,7 @@
 # ──────────────────────────────────────────────────────────────────────────────
-# Core/gpu_info.py
+# Core/hardware/gpu_info.py
 # Vulkan 기반 GPU 열거·VRAM 총량 조회 (NVIDIA/AMD/Intel 공통, Windows/리눅스).
-# 실시간 사용량은 Core/vram_usage.py(플랫폼별 provider)가 담당한다.
+# 실시간 사용량은 Core/hardware/vram_usage.py(플랫폼별 provider)가 담당한다.
 # UI(1초 폴링)와 서버(/hb/state)가 공용으로 쓴다. 인스턴스는 최초 1회만
 # 생성하고, 조회 실패 시에만 재생성한다.
 #
@@ -19,7 +19,7 @@ import logging
 import sys
 from typing import Any, Dict, List, Optional
 
-from Core import vram_usage
+from Core.hardware import vram_usage
 
 logger = logging.getLogger("system.gpu_info")
 

@@ -345,7 +345,7 @@ def test_main_install_failure_skips_prefetch(monkeypatch, capsys):
 
 # ── 드리프트 가드 (setup_env ↔ essential_check 정합) ───────────
 def test_tts_marker_matches_essential_check(tmp_path):
-    """setup_env의 TTS 판정과 Core/essential_check.gptsovits_installed가 어긋나면 안 된다."""
+    """setup_env의 TTS 판정과 Core/runtime/essential_check.gptsovits_installed가 어긋나면 안 된다."""
     from Core.runtime.essential_check import gptsovits_installed
     lib = tmp_path / "Lib" / "GptSoVits"
 

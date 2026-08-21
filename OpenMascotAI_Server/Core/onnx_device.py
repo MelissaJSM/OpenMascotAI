@@ -117,7 +117,7 @@ def make_pinned_session_options(gpu_luid=None, gpu_name=None,
 
 def _current_gpus():
     """현재 GPU 목록(gpu_info). 테스트 대역 주입용 seam."""
-    from Core import gpu_info
+    from Core.hardware import gpu_info
     return gpu_info.get_all_vram_info()
 
 

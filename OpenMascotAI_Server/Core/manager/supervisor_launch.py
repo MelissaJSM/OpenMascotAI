@@ -14,7 +14,7 @@ import platform
 import secrets
 import sys
 
-import Core.gpu_info as gpu_info
+import Core.hardware.gpu_info as gpu_info
 import Core.runtime.server_config as server_config
 from Core.LlamaCpp import gpu_config
 from Core.LlamaCpp.binaries import ServerBinary, resolve_server_binary

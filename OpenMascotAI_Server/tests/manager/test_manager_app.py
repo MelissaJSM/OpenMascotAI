@@ -14,7 +14,7 @@ import wave
 import pytest
 from fastapi.testclient import TestClient
 
-import Core.gpu_info as gpu_info
+import Core.hardware.gpu_info as gpu_info
 import Core.runtime.server_config as server_config
 from Core.__version__ import __version__
 from Core.manager.app import create_app

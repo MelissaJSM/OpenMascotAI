@@ -1,6 +1,6 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # tests/test_vram_usage.py
-# Core.vram_usage — 플랫폼별 시스템 전체 VRAM 사용량 provider 테스트.
+# Core.hardware.vram_usage — 플랫폼별 시스템 전체 VRAM 사용량 provider 테스트.
 # OS API(PDH/NVML/sysfs) 경계 함수는 monkeypatch로 대체하고, 매칭·파싱 순수
 # 로직을 검증한다. 실 OS 호출은 실 GPU 스모크로만 검증한다.
 # ──────────────────────────────────────────────────────────────────────────────
@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import Core.vram_usage as vram_usage
+import Core.hardware.vram_usage as vram_usage
 
 MB = 1024 ** 2
 

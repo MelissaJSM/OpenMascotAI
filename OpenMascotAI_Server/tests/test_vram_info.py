@@ -1,6 +1,6 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # tests/test_vram_info.py
-# Core.gpu_info.get_all_vram_info / get_gpu_status 회귀 테스트 (Vulkan 기반).
+# Core.hardware.gpu_info.get_all_vram_info / get_gpu_status 회귀 테스트 (Vulkan 기반).
 #
 # 배경(버그 리포트): "내 그래픽카드가 리스트에 안 나타나요."
 #  - 초기화 실패든 개별 GPU 조회 실패든 전부 조용히 삼켜져 빈 리스트가 되고,
@@ -15,7 +15,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import Core.gpu_info as gpu_info
+import Core.hardware.gpu_info as gpu_info
 
 MB = 1024 ** 2
 

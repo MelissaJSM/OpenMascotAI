@@ -32,7 +32,7 @@ from Core.emotion_analyzer import analyze_emotion
 from Core import intent_router
 from Core.tts_client import text_to_speech
 from Core.runtime.runtime_control import restart_auto
-from Core.gpu_info import get_all_vram_info
+from Core.hardware.gpu_info import get_all_vram_info
 from Core.runtime.process_utils import probe_host
 
 from Core.server.audio_store import (

@@ -26,7 +26,7 @@ NOISY_KEYWORDS = (
     "control-looking token",           # Gemma 토크나이저 메타데이터 소음
     "special_eog_ids contains",        # 〃
 )
-# ※ 진단 제외 목록(Core/failure_diagnosis._BENIGN_LINE_RE)과 취지를 같이한다 — 수정 시 함께 검토
+# ※ 진단 제외 목록(Core/runtime/failure_diagnosis._BENIGN_LINE_RE)과 취지를 같이한다 — 수정 시 함께 검토
 
 # pytz.timezone은 tz 데이터 파일을 읽어 모듈 import를 ~40ms 늦춘다 — 첫 사용
 # 시점(자식 프로세스 출력 도착)에 만들어 캐시한다. pytz 자체가 결과를 캐시하므로

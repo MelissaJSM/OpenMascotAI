@@ -1,5 +1,5 @@
 # ──────────────────────────────────────────────────────────────────────────────
-# Core/vram_usage.py
+# Core/hardware/vram_usage.py
 # 시스템 전체 VRAM 사용량 조회 (플랫폼별 provider).
 #
 # Vulkan(VK_EXT_memory_budget)은 타 프로세스의 VRAM 사용을 반영하지 않는 것이
