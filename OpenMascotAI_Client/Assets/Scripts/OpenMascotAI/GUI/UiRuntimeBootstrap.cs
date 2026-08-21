@@ -36,7 +36,7 @@ namespace OpenMascotAI.GUI
     /// 졸업하여 삭제됨 — 5차 리뷰 시점 커밋 기록 참고.)
     ///
     /// 경로는 전부 씬 YAML 실측 확인분이다 (5차 T8):
-    /// - SettingPanel/NavRail/NavButtons (자식 5: Nav_Live2D/그래픽/서버/음성/기타)
+    /// - SettingPanel/NavRail/NavButtons (자식 11 = TabsEnum: Nav_Live2D/그래픽/서버/음성/기타/잠금/비밀번호/가이드/About/초기화/업데이트)
     /// - LogPanel/ToolBar/AllDeleteButton, LogPanel/ChatScroll/Viewport/Content
     /// - {SettingPanel,LogPanel}/ResizeGrip (Target/Window/MinSize 직렬화 완료)
     /// - TotalCanvas/Dimmers (직계) + 팝업 6종, 각 팝업의 ✕는 &lt;팝업&gt;/Alert/DialogClose
@@ -298,7 +298,7 @@ namespace OpenMascotAI.GUI
             WireResizeGrip(logRt, clickThrough, "로그");
             WireResizeGrip(mappingRt, clickThrough, "캐릭터 매핑");
 
-            // ── 8) NavRail 탭 5개 ───────────────────────────────────────────────
+            // ── 8) NavRail 탭 11개(= TabsEnum) ───────────────────────────────────────────────
             WireNavRail(settingRt, settingCtrl);
 
             // ── 9) 로그창 배선 (툴바 + 채팅 뷰) ─────────────────────────────────
@@ -354,6 +354,9 @@ namespace OpenMascotAI.GUI
             var app = gm.TransparentApp;
             // 진입점 상실 방지 — 트레이 설치 성공 시에만 작업표시줄에서 숨긴다.
             if (tray != null && tray.Installed && app != null) app.EnableToolWindow();
+
+            // ── 14-2) 업데이트 탭 — 재시작 액션을 트레이와 공유(이중 실행 가드 포함)
+            WireUpdateTab(settingRt, host, trayActions != null ? trayActions.Restart : null);
 
             // ── 14-1) 캐릭터 우클릭 메뉴 (트레이 액션 공유) ─────────────────────
             // 캐릭터 우클릭 → 트레이와 동일한 메뉴. 항목은 열 때마다 새로 만들어야
@@ -458,9 +461,9 @@ namespace OpenMascotAI.GUI
         // ─────────────────────────────────────────────────────────────────────
 
         /// <summary>
-        /// NavRail 탭 버튼 5개 배선. 씬 실측 경로 SettingPanel/NavRail/NavButtons —
+        /// NavRail 탭 버튼 11개(= TabsEnum) 배선. 씬 실측 경로 SettingPanel/NavRail/NavButtons —
         /// 자식은 생성 순서(= TabsEnum 순서) 그대로 Nav_Live2D / Nav_그래픽 / Nav_서버 /
-        /// Nav_음성 / Nav_기타이며 각각 Button을 보유한다.
+        /// Nav_음성 / Nav_기타 / … / Nav_초기화 / Nav_업데이트이며 각각 Button을 보유한다.
         ///
         /// tabButtons 리스트 자체는 T6이 이미 직렬화했지만(씬 YAML 실측 5건),
         /// 재대입해도 동일 참조라 무해하고 "탭 버튼의 권위 있는 출처는 NavRail"이라는
@@ -576,6 +579,15 @@ namespace OpenMascotAI.GUI
             { Debug.LogError("[UiBootstrap] ProgramRebooter 미발견 — 초기화 버튼 죽음"); return; }
             btn.onClick.AddListener(rebooter.AlertDisplayReset);
             Debug.Log("[UiBootstrap] 초기화 탭 버튼 배선 완료 (확인 팝업 경유)");
+        }
+
+        /// <summary>설정창 '업데이트' 탭(베이크: UpdateTabBaker) 배선 — 버전 표시·최신 확인·지금 업데이트(재시작). 토글은 SettingsBindingInstaller.</summary>
+        static void WireUpdateTab(RectTransform settingRt, GameObject host, System.Action restart)
+        {
+            var page = settingRt != null ? settingRt.Find("ContentArea/Update") : null;
+            if (page == null) { Debug.LogWarning("[UiBootstrap] 업데이트 탭 미발견 — 배선 생략"); return; }
+            var ctrl = host.AddComponent<SettingsUi.UpdateTabController>();
+            ctrl.Bind(page, restart);
         }
 
         /// <summary>
@@ -927,6 +939,7 @@ namespace OpenMascotAI.GUI
                 OpenAbout = () => OpenTab(settingCtrl, unlocked, UISettingEnums.TabsEnum.About),
                 OpenPassword = () => OpenTab(settingCtrl, unlocked, UISettingEnums.TabsEnum.Password),
                 ResetSettings = () => OpenTab(settingCtrl, unlocked, UISettingEnums.TabsEnum.Reset),
+                OpenUpdate = () => OpenTab(settingCtrl, unlocked, UISettingEnums.TabsEnum.Update),
                 Restart = () =>
                 {
                     if (s_restarting) return; // 이중 실행 가드 — 새 프로세스 2개 기동 방지

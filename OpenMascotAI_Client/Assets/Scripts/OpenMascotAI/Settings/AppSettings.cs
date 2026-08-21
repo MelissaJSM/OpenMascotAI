@@ -133,7 +133,7 @@ namespace OpenMascotAI.Settings
     [Serializable]
     public class UpdateSettings
     {
-        /// <summary>인트로에서 GitHub Release 최신 버전 확인(설정창 UI 토글은 후속 — settings.json 편집으로만 끈다).</summary>
+        /// <summary>인트로에서 GitHub Release 최신 버전 확인(설정창 '업데이트' 탭 토글로 편집).</summary>
         public bool checkOnStartup = true;
         /// <summary>[나중에]를 누른 태그(예 "v1.2.6") — 같은 버전은 다시 묻지 않는다. 더 새 버전이 나오면 다시 묻는다.</summary>
         public string skippedVersion = "";

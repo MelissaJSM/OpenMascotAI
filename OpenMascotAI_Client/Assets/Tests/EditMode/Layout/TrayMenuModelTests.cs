@@ -16,7 +16,7 @@ namespace OpenMascotAI.Layout.Tests
                 ToggleDockLeft = () => { },
                 OpenLock = () => { },
                 OpenGuide = () => { }, OpenAbout = () => { }, OpenPassword = () => { },
-                ResetSettings = () => { },
+                ResetSettings = () => { }, OpenUpdate = () => { },
                 Restart = () => { }, Quit = () => { },
                 MicOn = () => true, RealTalkOn = () => false, ThinkOn = () => false,
                 DockLeft = () => false,
@@ -32,7 +32,7 @@ namespace OpenMascotAI.Layout.Tests
             {
                 "설정", "로그", "---",
                 "마이크", "리얼톡", "생각 모드", "상태등 왼쪽에 표시", "---",
-                "잠금", "가이드", "About me", "비밀번호 관리", "설정 초기화", "---",
+                "잠금", "가이드", "About me", "비밀번호 관리", "설정 초기화", "업데이트", "---",
                 "재시작", "종료",
             }));
         }

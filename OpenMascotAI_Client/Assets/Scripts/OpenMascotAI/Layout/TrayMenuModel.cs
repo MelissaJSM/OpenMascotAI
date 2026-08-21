@@ -22,7 +22,7 @@ namespace OpenMascotAI.Layout
     {
         public Action OpenSettings, OpenLogs;
         public Action ToggleMic, ToggleRealTalk, ToggleThink, ToggleDockLeft;
-        public Action OpenLock, OpenGuide, OpenAbout, OpenPassword, ResetSettings, Restart, Quit;
+        public Action OpenLock, OpenGuide, OpenAbout, OpenPassword, ResetSettings, OpenUpdate, Restart, Quit;
         public Func<bool> MicOn, RealTalkOn, ThinkOn, DockLeft;
         /// <summary>잠금 화면(LockPanel)이 떠 있는가. null이면 잠금 개념 없음(전부 활성).
         /// 잠금 중에는 재시작·종료만 남기고 전부 비활성 — 트레이/우클릭 메뉴가 잠금 우회
@@ -69,6 +69,7 @@ namespace OpenMascotAI.Layout
                 // 4차 F3: 전원 메뉴 진입점(NavFooter)이 트레이 폴백 전용이 되면서
                 // 트레이가 초기화의 상시 경로 — 델리게이트는 기존 확인 팝업 표시.
                 Act("설정 초기화", a.ResetSettings),
+                Act("업데이트", a.OpenUpdate),
                 Sep(),
                 Always("재시작", a.Restart),
                 Always("종료", a.Quit),
