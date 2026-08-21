@@ -117,3 +117,35 @@ def test_get_router_uses_filter_gpu_index_for_pinning(monkeypatch, tmp_path):
     assert router is not None
     assert captured["use_gpu"] is True
     assert captured["pinned_so"] == "SO-2"
+
+
+def test_route_low_confidence_search_falls_back_to_chat(monkeypatch):
+    """검색 라벨이라도 신뢰도가 임계값 미만이면 chat — 오탐(0.50·0.68 실측)을 거른다."""
+    monkeypatch.setattr(intent_router, "RAG_MIN_CONFIDENCE", 0.75)
+    router = _bare_router([{"label": "books", "score": 0.50}, {"label": "chat", "score": 0.30}])
+    result = router.route("사람 중.")
+    assert result == {"label": "chat", "confidence": 0.5, "rule": "low_confidence"}
+
+
+def test_route_high_confidence_search_passes(monkeypatch):
+    monkeypatch.setattr(intent_router, "RAG_MIN_CONFIDENCE", 0.75)
+    router = _bare_router([{"label": "news", "score": 0.91}])
+    assert router.route("오늘 무슨 사건 터졌어?")["label"] == "news"
+
+
+def test_route_chat_label_ignores_threshold(monkeypatch):
+    """chat 라벨은 점수가 낮아도 그대로 chat (임계값은 검색 라벨에만 적용)."""
+    monkeypatch.setattr(intent_router, "RAG_MIN_CONFIDENCE", 0.99)
+    router = _bare_router([{"label": "chat", "score": 0.40}])
+    assert router.route("심심해") == {"label": "chat", "confidence": 0.4, "rule": "model"}
+
+
+def test_min_confidence_env_override(monkeypatch):
+    import importlib
+    monkeypatch.setenv("RAG_MIN_CONFIDENCE", "0.66")
+    mod = importlib.reload(intent_router)
+    try:
+        assert mod.RAG_MIN_CONFIDENCE == 0.66
+    finally:
+        monkeypatch.delenv("RAG_MIN_CONFIDENCE")
+        importlib.reload(intent_router)

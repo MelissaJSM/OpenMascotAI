@@ -3,6 +3,7 @@
 # KoELECTRA ONNX 기반 검색분류(IntentRouter) 모듈.
 # 사용자 발화를 text/images/videos/news/books/extract/chat 으로 분류한다.
 # 라우팅은 모델 단독 판정 — 키워드 1차 필터는 존재하지 않는다.
+# 검색 라벨은 신뢰도 임계값(RAG_MIN_CONFIDENCE)을 넘어야 채택된다.
 # 모델은 고정 경로(server_config.FILTER.LOCATION_ROUTER = Lib/Search)에서
 # 로드하며, GPU 사용 여부는 필터 탭 공통 설정(FILTER_USE_GPU)을 따른다.
 # 지정 GPU는 FILTER_GPU_INDEX(Vulkan gpu_id) — onnx_device가 세션을 고정한다.
@@ -21,6 +22,13 @@ logger = logging.getLogger("llm.intent_router")
 # 의미 없는 문자(노이즈) 필터링용 정규식
 _CORE = re.compile(r"[가-힣a-zA-Z0-9]")
 
+# 검색 라벨 채택 최소 신뢰도 — 미만이면 chat으로 폴백한다(검색 생략).
+# 실측(2026-08-21): "서버 테스트"→images 0.68, "사람 중."→books 0.50 같은 오탐이 DDGS 2s +
+# 프롬프트 +1.7k 토큰(pp +3.9s)을 유발했다. 값은 Lib/Search 모델로 샘플 20문장을 돌려 정했다
+# (플랜 Task 19: 오탐 최고 0.6781 / 정탐 최저 0.9814 → 중간값 0.83). 환경변수
+# RAG_MIN_CONFIDENCE로 덮어쓸 수 있다 (UI 미노출).
+RAG_MIN_CONFIDENCE = float(os.environ.get("RAG_MIN_CONFIDENCE", "0.83"))
+
 
 class IntentRouter:
     def __init__(self, model_dir: str, use_gpu: bool = False, pinned_so=None):
@@ -36,11 +44,11 @@ class IntentRouter:
             return {"label": "chat", "confidence": 1.0, "rule": "noise_guard"}
 
         top = self.clf.predict(text)[0]
-        return {
-            "label": top["label"],
-            "confidence": round(float(top["score"]), 4),
-            "rule": "model",
-        }
+        score = round(float(top["score"]), 4)
+        # 모듈 전역을 매 호출 조회 — 환경변수/테스트 덮어쓰기가 즉시 반영되도록
+        if top["label"] != "chat" and score < RAG_MIN_CONFIDENCE:
+            return {"label": "chat", "confidence": score, "rule": "low_confidence"}
+        return {"label": top["label"], "confidence": score, "rule": "model"}
 
 
 # ──────────────────────────────────────────────────────────────────────────────
