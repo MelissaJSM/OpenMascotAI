@@ -841,7 +841,18 @@ namespace OpenMascotAI.Intro.Tests
             Assert.IsFalse(Directory.Exists(AppPath(UpdatePlan.DataDirName + UpdatePlan.DataOldSuffix)), ".old 정리");
             Assert.IsFalse(Directory.Exists(AppPath(UpdatePlan.DataDirName + UpdatePlan.DataNewSuffix)), ".new 정리");
             Assert.IsFalse(Directory.Exists(AppPath(UpdatePlan.UpdateDirName, UpdatePlan.BackupDirName)), "backup 정리");
-            Assert.IsFalse(Directory.Exists(Path.Combine(_stage, UpdatePlan.DataDirName)), "stage의 _Data는 이동됐다(복사 아님)");
+            Assert.IsTrue(Directory.Exists(Path.Combine(_stage, UpdatePlan.DataDirName)), "stage의 _Data는 남아 있다(적용 프로세스 자신의 데이터 폴더 — 복사)");
+        }
+
+        [Test] public void ApplyFiles_SucceedsWhileStageDataFileIsHeldOpenShareRead()
+        {
+            // stage/_Data는 적용 프로세스(새 빌드) 자신의 데이터 폴더 — Unity 플레이어가 share-read로 열어 둔다.
+            // Move는 거부되지만 읽기(복사)는 돼야 한다.
+            var held = Path.Combine(_stage, UpdatePlan.DataDirName, "Resources", "a.bin");
+            using (new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.Read))
+                UpdateApplier.ApplyFiles(_stage, _app, null);
+            Assert.AreEqual("new-a", R(UpdatePlan.DataDirName + "/Resources/a.bin"));
+            Assert.AreEqual("new-exe", R(UpdatePlan.ExeName));
         }
 
         [Test] public void ApplyFiles_WhenCopyFails_RollsBackEverything()
@@ -871,6 +882,16 @@ namespace OpenMascotAI.Intro.Tests
             Assert.IsFalse(Directory.Exists(AppPath(UpdatePlan.DataDirName + UpdatePlan.DataOldSuffix)));
             Assert.IsFalse(Directory.Exists(AppPath(UpdatePlan.DataDirName + UpdatePlan.DataNewSuffix)));
             Assert.AreEqual("new-a", R(UpdatePlan.DataDirName + "/Resources/a.bin"));
+        }
+
+        [Test] public void ApplyFiles_RecoversOldDataLeftFromInterruptedSwap()
+        {
+            // 이전 적용이 두 rename 사이(_Data → .old 끝, .new → _Data 전)에서 죽은 상태: _Data 없음 + .old 있음.
+            Directory.Delete(AppPath(UpdatePlan.DataDirName), true);
+            W(_app, UpdatePlan.DataDirName + UpdatePlan.DataOldSuffix + "/Resources/a.bin", "old-a");
+            UpdateApplier.ApplyFiles(_stage, _app, null);
+            Assert.AreEqual("new-a", R(UpdatePlan.DataDirName + "/Resources/a.bin"));
+            Assert.IsFalse(Directory.Exists(AppPath(UpdatePlan.DataDirName + UpdatePlan.DataOldSuffix)), ".old 정리");
         }
 
         [Test] public void Run_WaitsForExit_AppliesAndRelaunches()
@@ -917,12 +938,20 @@ namespace OpenMascotAI.Intro.Tests
 
         [Test] public void Run_WhenApplyFails_RelaunchesOldAndReturns1()
         {
-            string launched = null;
-            var a = new UpdateApplier { Relaunch = exe => { launched = exe; return true; } };
+            string launched = null; var log = new List<string>();
+            var a = new UpdateApplier { Log = log.Add, Relaunch = exe => { launched = exe; return true; } };
             using (new FileStream(AppPath("GameAssembly.dll"), FileMode.Open, FileAccess.Read, FileShare.None))
                 Assert.AreEqual(1, a.Run(_stage, _app, 1));
             Assert.AreEqual("old-exe", R(UpdatePlan.ExeName));
             Assert.AreEqual(AppPath(UpdatePlan.ExeName), launched);
+            Assert.IsTrue(log.Exists(l => l.Contains("apply FAILED")), string.Join("\n", log));
+        }
+
+        [Test] public void Run_WhenApplied_ButRelaunchFails_Returns2()
+        {
+            var a = new UpdateApplier { Relaunch = _ => false };
+            Assert.AreEqual(2, a.Run(_stage, _app, 1));
+            Assert.AreEqual("new-exe", R(UpdatePlan.ExeName), "적용은 됐다");
         }
     }
 }
@@ -954,7 +983,7 @@ namespace OpenMascotAI.Intro
         public Func<string, bool> Relaunch = _ => true;
         public TimeSpan ExitTimeout = TimeSpan.FromSeconds(30);
 
-        /// <summary>프로세스 종료 코드: 0 성공(새 버전 기동), 1 실패(롤백 후 구 버전 기동 시도 / 손대지 않음).</summary>
+        /// <summary>프로세스 종료 코드: 0 성공(새 버전 기동), 1 실패(롤백 후 구 버전 기동 시도 / 손대지 않음), 2 적용은 됐으나 재기동 실패.</summary>
         public int Run(string stageDir, string appDir, int oldPid)
         {
             var exe = Path.Combine(appDir, UpdatePlan.ExeName);
@@ -966,8 +995,9 @@ namespace OpenMascotAI.Intro
             {
                 ApplyFiles(stageDir, appDir, Log);
                 Log("apply ok");
-                Log(Relaunch(exe) ? "relaunch ok" : "relaunch FAILED");
-                return 0;
+                bool relaunched = Relaunch(exe);
+                Log(relaunched ? "relaunch ok" : "relaunch FAILED");
+                return relaunched ? 0 : 2;
             }
             catch (Exception e)
             {
@@ -987,18 +1017,21 @@ namespace OpenMascotAI.Intro
             string stageData = Path.Combine(stageDir, UpdatePlan.DataDirName);
             string backup = Path.Combine(UpdatePlan.UpdateDir(appDir), UpdatePlan.BackupDirName);
 
+            // 이전 적용이 두 rename 사이에서 죽었으면(_Data 없음 + .old 있음) 옛 것을 먼저 제자리로
+            if (!Directory.Exists(data) && Directory.Exists(dataOld)) Directory.Move(dataOld, data);
             // 이전 비정상 종료 잔재
             DeleteDir(dataNew); DeleteDir(dataOld); DeleteDir(backup);
 
             bool swapped = false;
-            var written = new List<string>();   // 덮어쓴 상대경로 — 롤백 때 백업에서 복원
+            var written = new List<(string rel, bool hadBackup)>();   // 덮어쓴 상대경로 — 롤백 때 백업에서 복원(백업 없던 신규 파일은 삭제)
             try
             {
-                // 1) _Data 스왑: stage → .new 이동 → 기존을 .old 로 → .new 를 정식 이름으로
-                //    (복사가 아니라 이동 — _update/는 appDir 안이라 같은 볼륨이다. 리뷰 반영: 디스크·시간 절약, stage는 어차피 일회용)
+                // 1) _Data 스왑: stage → .new 복사 → 기존을 .old 로 → .new 를 정식 이름으로
+                //    (이동이 아니라 복사 — stage/_Data는 지금 이 적용 프로세스(새 빌드)가 열어 둔 자기 데이터 폴더라
+                //     Windows가 rename을 거부한다. 읽기는 share-read라 복사는 된다. 디스크 여유는 UpdatePlan.RequiredFreeBytes가 잡는다)
                 if (Directory.Exists(stageData))
                 {
-                    Directory.Move(stageData, dataNew);
+                    CopyDir(stageData, dataNew);
                     if (Directory.Exists(data)) Directory.Move(data, dataOld);
                     Directory.Move(dataNew, data);
                     swapped = true;
@@ -1013,14 +1046,15 @@ namespace OpenMascotAI.Intro
                 {
                     var dst = Path.Combine(appDir, rel);
                     var src = Path.Combine(stageDir, rel);
-                    if (File.Exists(dst))
+                    bool hadBackup = File.Exists(dst);
+                    if (hadBackup)
                     {
                         var b = Path.Combine(backup, rel);
                         Directory.CreateDirectory(Path.GetDirectoryName(b));
                         File.Copy(dst, b, true);
                     }
                     Directory.CreateDirectory(Path.GetDirectoryName(dst));
-                    written.Add(rel);              // 복사 시도 전에 기록 — 반쯤 쓰인 파일도 롤백 대상
+                    written.Add((rel, hadBackup));   // 복사 시도 전에 기록 — 반쯤 쓰인 파일도 롤백 대상
                     File.Copy(src, dst, true);
                 }
                 log($"overwrote {written.Count} files");
@@ -1030,30 +1064,43 @@ namespace OpenMascotAI.Intro
             }
             catch
             {
-                // 롤백: 덮어쓴 파일은 백업에서 복원(백업이 없던 신규 파일은 삭제), _Data는 .old 복귀. 최선 노력.
-                foreach (var rel in written)
+                // 롤백: 덮어쓴 파일은 백업에서 복원(백업이 없던 신규 파일은 삭제), _Data는 .old 복귀. 최선 노력 — 실패는 로그로 남긴다.
+                foreach (var (rel, hadBackup) in written)
                 {
                     var dst = Path.Combine(appDir, rel);
                     var b = Path.Combine(backup, rel);
                     try
                     {
-                        if (File.Exists(b)) File.Copy(b, dst, true);
+                        if (hadBackup && File.Exists(b)) File.Copy(b, dst, true);
+                        else if (hadBackup) log($"ROLLBACK {rel}: backup missing");
                         else if (File.Exists(dst)) File.Delete(dst);
                     }
-                    catch { /* 최선 노력 */ }
+                    catch (Exception re) { log($"ROLLBACK {rel} FAILED: {re.Message}"); }
                 }
                 if (swapped)
                 {
+                    // rename 기반 복귀 — "삭제 후 이동"은 삭제가 반쯤 실패하면 이동이 막혀 _Data가 반파된 채 남는다.
                     try
                     {
-                        DeleteDir(data);
-                        if (Directory.Exists(dataOld)) Directory.Move(dataOld, data);
+                        if (Directory.Exists(data)) Directory.Move(data, dataNew);      // 새 것을 비켜 두고
+                        if (Directory.Exists(dataOld)) Directory.Move(dataOld, data);   // 옛 것을 제자리로
                     }
-                    catch { /* 최선 노력 */ }
+                    catch (Exception re) { log("ROLLBACK data swap FAILED: " + re); }
                 }
                 DeleteDir(dataNew); DeleteDir(backup);
                 throw;
             }
+        }
+
+        /// <summary>stage → .new 복사. Move가 아니라 복사인 이유: stage/_Data는 지금 이 적용 프로세스(새 빌드)가
+        /// 열어 둔 자기 데이터 폴더라 Windows가 rename을 거부한다. 읽기는 공유(share-read)라 복사는 된다.</summary>
+        static void CopyDir(string src, string dst)
+        {
+            Directory.CreateDirectory(dst);
+            foreach (var d in Directory.GetDirectories(src, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(dst, d.Substring(src.Length).TrimStart('\\', '/')));
+            foreach (var f in Directory.GetFiles(src, "*", SearchOption.AllDirectories))
+                File.Copy(f, Path.Combine(dst, f.Substring(src.Length).TrimStart('\\', '/')), true);
         }
 
         static void DeleteDir(string dir)
@@ -1068,7 +1115,7 @@ namespace OpenMascotAI.Intro
 - [ ] **Step 4: 통과 확인**
 
 Run: `-testFilter "OpenMascotAI.Intro.Tests.UpdateApplierTests"`, N=10
-Expected: `passed="8" failed="0"`.
+Expected: `passed="12" failed="0"`.
 
 롤백 테스트가 실패하면 흔한 원인: (a) `written.Add` 위치 — 복사 **전**에 기록해야 잠긴 파일 자리도 복원 시도한다(위 코드대로), (b) 정렬이 OrdinalIgnoreCase가 아니어서 `GameAssembly.dll`이 `CharacterPacks/`보다 먼저 써짐.
 
