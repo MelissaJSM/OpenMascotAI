@@ -67,5 +67,17 @@ namespace OpenMascotAI.Intro.Tests
         [Test] public void ApplyArgs_NonNumericPid_IsFalse() => Assert.IsFalse(UpdateFlowModel.TryParseApplyArgs(new[] { "--apply-update", "C:\\x", "abc" }, out _, out _));
         [Test] public void ApplyArgs_NoFlag_IsFalse() => Assert.IsFalse(UpdateFlowModel.TryParseApplyArgs(new[] { "OpenMascotAI.exe" }, out _, out _));
         [Test] public void ApplyArgs_Null_IsFalse() => Assert.IsFalse(UpdateFlowModel.TryParseApplyArgs(null, out _, out _));
+
+        [Test] public void ShouldAutoProceed_WhenLatestEqualsPending_AndNewer()
+            => Assert.IsTrue(UpdateFlowModel.ShouldAutoProceed("v1.2.6", "v1.2.6", "1.2.5"));
+        [Test] public void ShouldAutoProceed_False_WhenLatestMovedOn()
+            => Assert.IsFalse(UpdateFlowModel.ShouldAutoProceed("v1.2.6", "v1.2.7", "1.2.5"));
+        [Test] public void ShouldAutoProceed_False_WhenAlreadyCurrent()
+            => Assert.IsFalse(UpdateFlowModel.ShouldAutoProceed("v1.2.6", "v1.2.6", "1.2.6"));
+        [Test] public void ShouldAutoProceed_False_WhenPendingEmptyOrGarbage()
+        {
+            Assert.IsFalse(UpdateFlowModel.ShouldAutoProceed("", "v1.2.6", "1.2.5"));
+            Assert.IsFalse(UpdateFlowModel.ShouldAutoProceed("nightly", "v1.2.6", "1.2.5"));
+        }
     }
 }

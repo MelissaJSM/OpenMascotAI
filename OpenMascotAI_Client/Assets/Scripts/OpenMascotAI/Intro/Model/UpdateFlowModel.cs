@@ -70,5 +70,14 @@ namespace OpenMascotAI.Intro
             }
             return false;
         }
+
+        /// <summary>설정창 [지금 업데이트]가 남긴 pendingTag — 재시작 뒤 인트로가 묻지 않고 바로 내려받을지.
+        /// 최신이 그 사이 더 올라갔거나 현재와 같으면 false(일반 흐름으로).</summary>
+        public static bool ShouldAutoProceed(string pendingTag, string latestTag, string currentVersion)
+        {
+            if (!SemVer.TryParse(pendingTag, out var pending) || !SemVer.TryParse(latestTag, out var latest) ||
+                !SemVer.TryParse(currentVersion, out var current)) return false;
+            return latest.Equals(pending) && latest > current;
+        }
     }
 }
