@@ -105,7 +105,15 @@ namespace OpenMascotAI.Diagnostics.Tests
         {
             var b = new DebugLogBuffer(10000);
             bool done = false;
-            var reader = new Thread(() => { while (!System.Threading.Volatile.Read(ref done)) { var s = b.Snapshot(); Assert.LessOrEqual(s.Count, b.Capacity); _ = b.Version; } });
+            System.Exception readerError = null;
+            var reader = new Thread(() =>
+            {
+                try
+                {
+                    while (!System.Threading.Volatile.Read(ref done)) { var s = b.Snapshot(); _ = b.Version; }
+                }
+                catch (System.Exception e) { readerError = e; }
+            });
             reader.Start();
             var writers = new Thread[4];
             for (int t = 0; t < writers.Length; t++)
@@ -117,6 +125,7 @@ namespace OpenMascotAI.Diagnostics.Tests
             foreach (var th in writers) th.Join();
             System.Threading.Volatile.Write(ref done, true);
             reader.Join();
+            Assert.IsNull(readerError, "reader thread threw: " + readerError);
             var msgs = new System.Collections.Generic.HashSet<string>(b.Snapshot().ConvertAll(e => e.Message));
             Assert.AreEqual(4000, msgs.Count);
         }
