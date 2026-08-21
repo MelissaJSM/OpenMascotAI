@@ -1806,8 +1806,7 @@ namespace OpenMascotAI.Windows
             {
                 // 플래그는 있는데 인자가 깨짐(리뷰: 드라이브 루트 설치의 끝 백슬래시 등) — 절대 일반 부팅으로 흘러가면 안 된다.
                 // 그대로 두면 stage의 새 exe가 창 없는 유령 프로세스로 남고 구 앱은 이미 종료돼 있다.
-                try { File.AppendAllText(Path.Combine(stageDir ?? ".", "apply-args-error.log"), string.Join(" | ", args) + "
-"); } catch { /* ignored */ }
+                try { File.AppendAllText(Path.Combine(stageDir ?? ".", "apply-args-error.log"), string.Join(" | ", args) + "\n"); } catch { /* ignored */ }
                 Environment.Exit(1);
                 return;
             }
