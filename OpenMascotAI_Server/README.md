@@ -156,7 +156,7 @@ OpenMascotAI_Server/
 │       ├── index.html       # 관리 UI 화면
 │       ├── css/style.css
 │       ├── img/             # 캐릭터/GPU 이미지
-│       └── js/              # api·ws 클라이언트 + 탭별 로직(tabs/, LLM 탭은 tabs/llm/ 하위 모듈)
+│       └── js/              # api·ws 클라이언트 + 탭별 로직(tabs/; LLM 탭은 tabs/llm/, TTS/필터 탭은 tabs/ttsfilter/ 하위 모듈)
 ├── scripts/               # 보조 도구 (setup_env.py, repackage_gptsovits.py, apply_update.py)
 └── tests/                 # pytest 테스트 스위트 (db·ai·hardware·runtime·server·manager 하위 폴더)
 ```

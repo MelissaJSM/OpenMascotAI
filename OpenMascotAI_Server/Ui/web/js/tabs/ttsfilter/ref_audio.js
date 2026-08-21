@@ -1,0 +1,174 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Ui/web/js/tabs/ttsfilter/ref_audio.js
+// TTS/필터 탭 — 감정별 참조 음성(원샷 클로닝) 행 렌더·기본값 수신·수집/복원·저장 경고 표시
+// (tabs/ttsfilter.js에서 분리). refKeys/refDefaults/PROMPT_LANGS는 이 모듈이 소유한다.
+// ──────────────────────────────────────────────────────────────────────────────
+import { api } from "../../api.js";
+import { pickFile } from "../../filepicker.js";
+import { basename, dirOf } from "../llm/model_paths.js";
+import { appendLog } from "../monitoring.js";
+import { optionsHtml, setSelect } from "./util.js";
+
+// 참조 음성 대사 언어 — 기본은 서버(/api/tts/ref-audio/defaults의 langs)로 덮인다
+let PROMPT_LANGS = ["ko", "ja", "en", "zh"];
+// 감정별 참조 음성 기본값 — key → {label, path, text, lang}. 서버에서 1회 받는다.
+let refDefaults = {};
+let refKeys = ["neutral", "happy", "sad", "angry", "surprise"];   // 서버 응답 순서로 덮인다
+
+// ── 감정별 참조 음성 (원샷) ──────────────────────────────────────────────────
+// 행 상태는 row.dataset.custom("1"=사용자 지정 / ""=기본). 기본 행은 기본값을 회색으로
+// 보여 주고 [기본값] 버튼이 잠긴다. 저장은 사용자 지정 행만 TTS_REF_AUDIO_OVERRIDES로.
+// 경로·대사·라벨은 서버 문자열이므로 innerHTML에 섞지 않고 value/textContent로만 넣는다.
+function refRowHtml(key) {
+  return `
+          <div class="row tf-ref-row" data-key="${key}">
+            <span id="tf-ref-label-${key}" style="min-width:40px"></span>
+            <input type="text" id="tf-ref-path-${key}" class="grow" readonly placeholder="(.wav 파일)">
+            <button id="tf-ref-browse-${key}">찾기</button>
+            <input type="text" id="tf-ref-text-${key}" class="grow" placeholder="참조 음성의 대사">
+            <select id="tf-ref-lang-${key}">${optionsHtml(PROMPT_LANGS)}</select>
+            <span id="tf-ref-badge-${key}" class="muted">기본</span>
+            <button id="tf-ref-reset-${key}" disabled>기본값</button>
+            <span id="tf-ref-warn-${key}" class="log-warning"></span>
+          </div>`;
+}
+
+export function renderRefRows() {
+  const host = document.getElementById("tf-ref-rows");
+  host.innerHTML = refKeys.map(refRowHtml).join("");     // key는 화이트리스트 상수뿐
+  for (const key of refKeys) {
+    document.getElementById(`tf-ref-label-${key}`).textContent = refLabel(key);
+    document.getElementById(`tf-ref-browse-${key}`).addEventListener("click", () => onRefBrowse(key));
+    document.getElementById(`tf-ref-reset-${key}`).addEventListener("click", () => resetRefRow(key));
+    document.getElementById(`tf-ref-text-${key}`).addEventListener("input", () => markRefCustom(key));
+    document.getElementById(`tf-ref-lang-${key}`).addEventListener("change", () => markRefCustom(key));
+    setRefRow(key, refDefaults[key] || {}, false);
+  }
+}
+
+function refLabel(key) {
+  const d = refDefaults[key];
+  return (d && d.label) || key;
+}
+
+// 서버에서 기본값 1회 수신 — 이미 사용자 지정인 행은 건드리지 않고 기본 행만 채운다.
+export async function loadRefDefaults() {
+  let out;
+  try {
+    out = await api.get("/api/tts/ref-audio/defaults");
+  } catch (err) {
+    appendLog({ channel: "system", css: "log-warning",
+                message: `참조 음성 기본값을 불러오지 못했습니다: ${err.message}` });
+    for (const key of refKeys) {                 // 행은 그대로, 기본값 칸은 비운 채 사유만
+      const el = document.getElementById(`tf-ref-warn-${key}`);
+      if (el) el.textContent = "기본값을 불러오지 못했습니다";
+    }
+    return;
+  }
+  const emotions = (out && out.emotions) || [];
+  if (out && Array.isArray(out.langs) && out.langs.length) PROMPT_LANGS = out.langs.map(String);
+  if (emotions.length) {
+    refKeys = emotions.map((e) => e.key);
+    refDefaults = {};
+    for (const e of emotions) refDefaults[e.key] = e;
+  }
+  // 키 순서/언어 목록이 바뀌었을 수 있으므로 다시 그리되, 사용자 지정 행은 값 보존
+  const keep = collectRefOverrides();
+  renderRefRows();
+  applyRefOverrides(keep);
+}
+
+function refRow(key) {
+  return document.querySelector(`.tf-ref-row[data-key="${key}"]`);
+}
+
+function setRefRow(key, item, custom) {
+  const row = refRow(key);
+  if (!row) return;
+  const path = item.path ? String(item.path) : "";
+  const pathEl = document.getElementById(`tf-ref-path-${key}`);
+  pathEl.dataset.fullPath = path;
+  pathEl.value = path ? basename(path) : "";
+  pathEl.title = path;
+  document.getElementById(`tf-ref-text-${key}`).value = item.text ? String(item.text) : "";
+  setSelect(`tf-ref-lang-${key}`, item.lang || "ko");
+  row.dataset.custom = custom ? "1" : "";
+  pathEl.classList.toggle("muted", !custom);
+  document.getElementById(`tf-ref-text-${key}`).classList.toggle("muted", !custom);
+  document.getElementById(`tf-ref-badge-${key}`).textContent = custom ? "사용자" : "기본";
+  document.getElementById(`tf-ref-reset-${key}`).disabled = !custom;
+  document.getElementById(`tf-ref-warn-${key}`).textContent = "";
+}
+
+function markRefCustom(key) {
+  const row = refRow(key);
+  if (!row || row.dataset.custom === "1") return;
+  row.dataset.custom = "1";
+  document.getElementById(`tf-ref-path-${key}`).classList.remove("muted");
+  document.getElementById(`tf-ref-text-${key}`).classList.remove("muted");
+  document.getElementById(`tf-ref-badge-${key}`).textContent = "사용자";
+  document.getElementById(`tf-ref-reset-${key}`).disabled = false;
+}
+
+function resetRefRow(key) {
+  setRefRow(key, refDefaults[key] || {}, false);
+}
+
+// "전부 기본값" 버튼 — 모든 행을 서버 기본값으로 되돌린다 (기존 init의 클릭 핸들러 본문)
+export function resetAllRefRows() {
+  refKeys.forEach((k) => resetRefRow(k));
+}
+
+async function onRefBrowse(key) {
+  const cur = document.getElementById(`tf-ref-path-${key}`).dataset.fullPath || "";
+  const picked = await pickFile({ exts: [".wav"], start: cur ? dirOf(cur) : "" });
+  if (!picked) return;
+  const pathEl = document.getElementById(`tf-ref-path-${key}`);
+  pathEl.dataset.fullPath = picked;
+  pathEl.value = basename(picked);
+  pathEl.title = picked;
+  markRefCustom(key);
+}
+
+// 사용자 지정 행만 모은다 — 없으면 {} (= 서버의 덮어쓰기 전부 삭제)
+export function collectRefOverrides() {
+  const out = {};
+  for (const key of refKeys) {
+    const row = refRow(key);
+    if (!row || row.dataset.custom !== "1") continue;
+    out[key] = {
+      path: document.getElementById(`tf-ref-path-${key}`).dataset.fullPath || "",
+      text: document.getElementById(`tf-ref-text-${key}`).value,
+      lang: document.getElementById(`tf-ref-lang-${key}`).value,
+    };
+  }
+  return out;
+}
+
+export function applyRefOverrides(overrides) {
+  const dict = (overrides && typeof overrides === "object") ? overrides : {};
+  for (const key of refKeys) {
+    const item = dict[key];
+    if (item && typeof item === "object") setRefRow(key, item, true);
+    else setRefRow(key, refDefaults[key] || {}, false);
+  }
+}
+
+// 저장 응답의 경고/거부 사유를 "참조 음성[감정키]: ..." 형식에서 감정키로 찾아 행 옆에 표시한다.
+// 거부(400)는 여러 사유가 " / "로 이어져 오므로 쪼개서 각 행에 나눠 붙인다.
+export function showRefWarnings(warnings) {
+  for (const key of refKeys) {
+    const el = document.getElementById(`tf-ref-warn-${key}`);
+    if (el) el.textContent = "";
+  }
+  const re = /참조 음성\[([a-z]+)\]:\s*([^/]*)/g;
+  for (const w of warnings || []) {
+    let m;
+    while ((m = re.exec(String(w))) !== null) {
+      const el = document.getElementById(`tf-ref-warn-${m[1]}`);
+      if (!el) continue;
+      const msg = m[2].trim();
+      el.textContent = el.textContent ? `${el.textContent} · ${msg}` : msg;
+    }
+  }
+}

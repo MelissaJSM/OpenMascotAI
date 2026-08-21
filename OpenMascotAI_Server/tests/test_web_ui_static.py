@@ -24,11 +24,18 @@ def test_tts_language_list_uses_zh_not_cn():
 
 
 def test_ttsfilter_has_ref_audio_ui_contract():
+    # 탭 본체(tabs/ttsfilter.js): 저장 키·그룹/버튼 id·저장 결과 훅
     src = _read("tabs/ttsfilter.js")
-    for needle in ("TTS_REF_AUDIO_OVERRIDES", "/api/tts/ref-audio/defaults",
-                   "tf-ref-group", "tf-ref-reset-all", "export function onSaved",
-                   'pickFile({ exts: [".wav"]'):
+    for needle in ("TTS_REF_AUDIO_OVERRIDES", "tf-ref-group", "tf-ref-reset-all",
+                   "export function onSaved", "refAudio.collectRefOverrides()",
+                   "refAudio.applyRefOverrides(", "refAudio.showRefWarnings("):
         assert needle in src, f"{needle} 누락"
+    # 참조 음성 하위 모듈(tabs/ttsfilter/ref_audio.js): 기본값 API·.wav 파일 선택
+    sub = _read("tabs/ttsfilter/ref_audio.js")
+    for needle in ("/api/tts/ref-audio/defaults", 'pickFile({ exts: [".wav"]',
+                   "export function collectRefOverrides", "export function applyRefOverrides",
+                   "export function showRefWarnings"):
+        assert needle in sub, f"{needle} 누락"
 
 
 def test_main_passes_save_result_to_tabs():
@@ -50,7 +57,8 @@ def test_update_tab_contract():
 
 def test_js_modules_have_balanced_brackets():
     """Node가 없는 환경의 최소 문법 가드 — 문자열·템플릿·주석을 걷어낸 뒤 괄호 균형만 본다."""
-    for rel in ("api.js", "main.js", "tabs/ttsfilter.js", "tabs/update.js"):
+    for rel in ("api.js", "main.js", "tabs/ttsfilter.js", "tabs/ttsfilter/aux_gpu.js",
+                "tabs/ttsfilter/ref_audio.js", "tabs/ttsfilter/util.js", "tabs/update.js"):
         src = _read(rel)
         stripped = re.sub(r"//[^\n]*", "", src)                      # 줄 주석
         stripped = re.sub(r"/\*.*?\*/", "", stripped, flags=re.S)    # 블록 주석
