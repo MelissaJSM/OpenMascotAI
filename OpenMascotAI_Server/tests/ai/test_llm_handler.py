@@ -1,4 +1,5 @@
 import Core.ai.llm_handler as llm_handler
+import Core.ai.llm_prompts as llm_prompts
 import Core.runtime.server_config as server_config
 
 
@@ -93,7 +94,7 @@ def test_build_chat_messages_injects_summary_into_system(monkeypatch):
     monkeypatch.setattr(server_config.LLM, "LLM_CHARACTER_NAME", "루시아")
 
     # has_image=True 로 RAG(웹 검색) 경로를 우회한다
-    messages = llm_handler._build_chat_messages(
+    messages = llm_prompts._build_chat_messages(
         "안녕", [], "", None, has_image=True, summary="- 사용자는 고양이를 키운다"
     )
 
@@ -105,7 +106,7 @@ def test_build_chat_messages_injects_summary_into_system(monkeypatch):
 
 def test_build_chat_messages_no_summary_block_when_empty(monkeypatch):
     monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나 {userName} {characterName}")
-    messages = llm_handler._build_chat_messages("안녕", [], "", None, has_image=True, summary="")
+    messages = llm_prompts._build_chat_messages("안녕", [], "", None, has_image=True, summary="")
     assert "[과거 대화 요약]" not in messages[0]["content"]
 
 
@@ -143,7 +144,7 @@ def test_build_observe_messages_layout(monkeypatch):
         {"role": "assistant", "content": "첫 번째 발화"},
         {"role": "assistant", "content": "두 번째 발화"},
     ]
-    msgs = llm_handler._build_observe_messages("[지금까지의 관찰 메모]\n없음", history)
+    msgs = llm_prompts._build_observe_messages("[지금까지의 관찰 메모]\n없음", history)
 
     assert msgs[0]["role"] == "system"
     assert "페르소나(멜리사/루시아)" in msgs[0]["content"]
@@ -156,7 +157,7 @@ def test_build_observe_messages_layout(monkeypatch):
 
 def test_build_observe_messages_without_history(monkeypatch):
     _set_persona(monkeypatch)
-    msgs = llm_handler._build_observe_messages("메모 없음", None)
+    msgs = llm_prompts._build_observe_messages("메모 없음", None)
     assert [m["role"] for m in msgs] == ["system", "user"]
 
 
@@ -192,11 +193,11 @@ def test_chat_request_does_not_include_json_schema(monkeypatch):
     _set_persona(monkeypatch)
     monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
     monkeypatch.setattr(
-        llm_handler.intent_router, "classify",
+        llm_prompts.intent_router, "classify",
         lambda text: {"label": "chat", "confidence": 1.0, "rule": "model"},
     )
     monkeypatch.setattr(
-        llm_handler, "preprocess_webrag",
+        llm_prompts, "preprocess_webrag",
         lambda **kwargs: {"best_text": ""},
     )
 
@@ -226,13 +227,13 @@ def test_chat_request_does_not_include_json_schema(monkeypatch):
 def test_build_chat_messages_skips_search_on_chat_label(monkeypatch):
     """라우터가 chat으로 판정하면 ddgs 검색을 아예 실행하지 않아야 한다."""
     _set_persona(monkeypatch)
-    monkeypatch.setattr(llm_handler.intent_router, "classify",
+    monkeypatch.setattr(llm_prompts.intent_router, "classify",
                         lambda text: {"label": "chat", "confidence": 0.99, "rule": "model"})
     called = []
-    monkeypatch.setattr(llm_handler, "preprocess_webrag",
+    monkeypatch.setattr(llm_prompts, "preprocess_webrag",
                         lambda **kw: called.append(kw) or {"best_text": "x"})
 
-    messages = llm_handler._build_chat_messages("심심해", [], "", None, has_image=False)
+    messages = llm_prompts._build_chat_messages("심심해", [], "", None, has_image=False)
 
     assert called == [], "chat 판정인데 검색이 실행되었습니다"
     assert "[실시간 네트워크 참고 정보]" not in messages[-1]["content"]
@@ -242,7 +243,7 @@ def test_build_chat_messages_searches_with_router_category(monkeypatch):
     """라우터 판정 라벨이 그대로 ddgs 카테고리로 전달되어야 한다."""
     _set_persona(monkeypatch)
     monkeypatch.setattr(server_config.LLM, "LLM_RAG_SEARCH_FORMAT", "지시문 {userName} {characterName}")
-    monkeypatch.setattr(llm_handler.intent_router, "classify",
+    monkeypatch.setattr(llm_prompts.intent_router, "classify",
                         lambda text: {"label": "news", "confidence": 0.98, "rule": "model"})
     captured = {}
 
@@ -250,9 +251,9 @@ def test_build_chat_messages_searches_with_router_category(monkeypatch):
         captured.update(kwargs)
         return {"best_text": "### [문서 1 | DDGS News]\n- 제목: 속보"}
 
-    monkeypatch.setattr(llm_handler, "preprocess_webrag", fake_webrag)
+    monkeypatch.setattr(llm_prompts, "preprocess_webrag", fake_webrag)
 
-    messages = llm_handler._build_chat_messages("오늘 사건 뭐 있어?", [], "", None, has_image=False)
+    messages = llm_prompts._build_chat_messages("오늘 사건 뭐 있어?", [], "", None, has_image=False)
 
     assert captured["category"] == "news"
     assert captured["question"] == "오늘 사건 뭐 있어?"
@@ -264,10 +265,10 @@ def test_build_chat_messages_skips_router_when_image_present(monkeypatch):
     """멀티모달(이미지) 입력은 텍스트 전용 라우터를 태우지 않는다."""
     _set_persona(monkeypatch)
     called = []
-    monkeypatch.setattr(llm_handler.intent_router, "classify",
+    monkeypatch.setattr(llm_prompts.intent_router, "classify",
                         lambda text: called.append(text) or {"label": "text"})
 
-    llm_handler._build_chat_messages("이 사진 뭐야?", [], "", None, has_image=True)
+    llm_prompts._build_chat_messages("이 사진 뭐야?", [], "", None, has_image=True)
 
     assert called == [], "이미지 입력인데 라우터가 호출되었습니다"
 
@@ -447,9 +448,9 @@ def _capture_payload(monkeypatch, content="응답"):
 
 
 def _no_rag(monkeypatch):
-    monkeypatch.setattr(llm_handler.intent_router, "classify",
+    monkeypatch.setattr(llm_prompts.intent_router, "classify",
                         lambda text: {"label": "chat", "confidence": 1.0, "rule": "model"})
-    monkeypatch.setattr(llm_handler, "preprocess_webrag", lambda **kwargs: {"best_text": ""})
+    monkeypatch.setattr(llm_prompts, "preprocess_webrag", lambda **kwargs: {"best_text": ""})
 
 
 def test_chat_slot_is_exclusive_and_all_slots_within_server_slots():
@@ -480,7 +481,7 @@ def test_notification_and_feedback_share_misc_slot(monkeypatch):
     _set_persona(monkeypatch)
     monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
     monkeypatch.setattr(server_config.LLM, "LLM_FEEDBACK_FORMAT", "피드백({userName}/{characterName})")
-    monkeypatch.setattr(llm_handler.db_manager, "feedback_call",
+    monkeypatch.setattr(llm_prompts.db_manager, "feedback_call",
                         lambda log_id: {"user": "q", "assistant": "a"})
     captured = _capture_payload(monkeypatch)
 

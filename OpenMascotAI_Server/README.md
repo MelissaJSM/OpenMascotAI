@@ -136,7 +136,7 @@ OpenMascotAI_Server/
 │   │   ├── downloads.py         # 다운로드 관리자 (잡 구현: download_jobs.py)
 │   │   └── db_service.py        # 관리 앱 DB 작업 (설정 저장·브라우저; 백업·복원: db_backup.py)
 │   ├── server/              # 메인 서버 (FastAPI WebSocket) — app·handlers/(op별)·audio_store·connection·frame_gate
-│   ├── ai/                  # 추론 어댑터 — llm_handler·memory·rag_search·intent_router·emotion_analyzer·tts_client·asr·onnx_*
+│   ├── ai/                  # 추론 어댑터 — llm_handler(+llm_prompts)·memory·rag_search·intent_router·emotion_analyzer·tts_client·asr·onnx_*
 │   ├── db/                  # SQLite — sql(연결/쿼리)·sql_schema(명세/자동 등록)·sql_settings(설정 저장)
 │   ├── hardware/            # gpu_info(Vulkan 열거·총 VRAM)·vram_usage(PDH/NVML/sysfs)
 │   ├── runtime/             # server_config(전역 설정)·process_utils·runtime_control·essential_check·failure_diagnosis

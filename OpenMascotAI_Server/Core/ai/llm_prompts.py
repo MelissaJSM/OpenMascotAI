@@ -1,0 +1,177 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# Core/ai/llm_prompts.py
+# LLM 프롬프트 조립 — 채팅(RAG 라우팅·페르소나·기억 요약)·관찰(JSON 스키마)·알림·피드백 메시지 빌더.
+# ──────────────────────────────────────────────────────────────────────────────
+from datetime import datetime
+
+import pytz
+
+from Core.ai import intent_router
+from Core.ai.rag_search import preprocess_webrag
+from Core.db.sql import DatabaseManager
+import Core.runtime.server_config as server_config
+
+db_manager = DatabaseManager()
+
+
+def _build_chat_messages(user_input, history_log, emotion, user_info=None, has_image=False, summary=""):
+
+    tz = pytz.timezone("Asia/Seoul")
+    now = datetime.now(tz).strftime("%Y-%m-%d %H:%M:%S")
+
+    rag_context = ""
+    # 검색 여부/카테고리는 KoELECTRA 라우터가 단독 판정한다 (키워드 필터 없음).
+    # 라우터는 텍스트 전용 모델이므로 이미지 입력 시에는 태우지 않고 검색을 생략한다.
+    if not has_image:
+        route = intent_router.classify(user_input)
+        label = route.get("label", "chat")
+        if label != "chat":
+            search_result = preprocess_webrag(
+                question=user_input,
+                search_query=user_input,
+                category=label,
+                max_results_search=3,
+            )
+            rag_context = search_result.get("best_text", "")
+
+    if emotion and emotion.strip():
+        emotion_prompt = f" 현재 대화하는 사람의 감정 상태는 {emotion} 입니다. 이를 고려하여 반응하세요."
+    else:
+        emotion_prompt = ""
+        
+    time_prompt = f"현재 시간은 {now} 입니다. 시간 정보가 필요하면 이 시간을 참고해서 대화 하십시오."
+    
+    user_info_str = ""
+    if user_info:
+        user_name = user_info.get("name", server_config.LLM.LLM_USER_NAME)
+        user_gender = "남성" if user_info.get("gender") == "Man" else "여성"
+        user_birthday = user_info.get("birth_date", "비공개")
+
+        user_info_str = f"""
+    ### [대화 하고있는 상대방 {server_config.LLM.LLM_USER_NAME}님에 대한 인적 정보]
+    - **성함(혹은 닉네임):** {user_name}
+    - **성별:** {user_gender}
+    - **생년월일:** {user_birthday}
+    \n\n"""
+
+    # 1. 루시아의 기본 자아(페르소나) 호출
+    base_system_content = server_config.LLM.LLM_CHAT_FORMAT.format(userName=server_config.LLM.LLM_USER_NAME, characterName=server_config.LLM.LLM_CHARACTER_NAME)
+
+    # 2. 시스템 프롬프트는 턴이 바뀌어도 내용이 그대로인 부분만 남긴다.
+    #    llama.cpp(llama-server)는 이전 호출과 겹치는 프리픽스만큼 KV 캐시를 재사용하는데,
+    #    시간/감정/RAG처럼 매 턴 값이 바뀌는 내용이 맨 앞 system 메시지에 섞여 있으면
+    #    첫 메시지부터 프리픽스가 어긋나 history를 포함한 프롬프트 전체가 매번
+    #    재계산된다. 그래서 이 값들은 아래에서 마지막 user 메시지 쪽으로 옮기고,
+    #    system과 history는 턴이 바뀌어도 그대로 유지되도록 한다.
+    final_system_content = f"{base_system_content}{user_info_str}"
+
+    # 장기기억(롤링 요약) 주입: 요약은 트리밍 턴에만 바뀌므로 system에 넣어도
+    # 평상시 턴에는 KV 캐시 프리픽스가 유지된다.
+    if summary:
+        final_system_content += f"\n\n[과거 대화 요약]\n{summary}"
+
+    # 3. 최종 시스템 메시지 생성
+    messages = [{"role": "system", "content": final_system_content}]
+
+    # 4. 과거 대화 기록 삽입
+    if isinstance(history_log, list) and history_log:
+        messages.extend(history_log)
+    elif isinstance(history_log, str) and history_log:
+        messages.append({"role": "user", "content": f"[과거 대화 요약]\n{history_log}"})
+
+    # 5. 턴마다 바뀌는 정보(시간/감정/RAG)는 system이 아니라 현재 사용자 메시지에 붙인다.
+    dynamic_notes = f"{time_prompt}{emotion_prompt}"
+    if rag_context and "검색 결과가 없습니다" not in rag_context:
+        # 검색 지시문(포맷)을 불러옵니다.
+        rag_instruction = server_config.LLM.LLM_RAG_SEARCH_FORMAT.format(userName=server_config.LLM.LLM_USER_NAME, characterName=server_config.LLM.LLM_CHARACTER_NAME)
+        # 💡 중요: 지시문(rag_instruction)뿐만 아니라 실제 검색 데이터(rag_context)도 함께 넣어주어야 합니다!
+        dynamic_notes += f"\n\n[실시간 네트워크 참고 정보]\n{rag_context}\n\n[검색 관련 지시사항]\n{rag_instruction}"
+        print(f"🔍 [RAG 모드] 기본 페르소나 + 검색 데이터({len(rag_context)} chars) 적용 완료")
+    else:
+        print(f"💬 [일반 모드] 순수 기본 페르소나 적용 (검색 결과 없음)")
+
+    final_user_content = f"[참고 정보]\n{dynamic_notes}\n\n[사용자 메시지]\n{user_input}"
+
+    # 6. 현재 사용자 질문 추가
+    messages.append({"role": "user", "content": final_user_content})
+
+    return messages
+    
+
+def _build_feedback_messages(feedback_input, log_id):
+    feedback_data = db_manager.feedback_call(log_id)
+    formatted_input = f"질문: {feedback_data['user']}\n모델의 응답 : {feedback_data['assistant']}\n피드백: {feedback_input}"
+    system_content = server_config.LLM.LLM_FEEDBACK_FORMAT.format(userName=server_config.LLM.LLM_USER_NAME, characterName=server_config.LLM.LLM_CHARACTER_NAME)
+    
+    return [{"role": "system", "content": system_content}, {"role": "user", "content": formatted_input}]
+
+
+# 관찰 모드 구조화 출력 스키마: llama-server의 json_schema 파라미터로 전달되어
+# grammar 변환을 거쳐 출력이 문법 수준에서 강제된다.
+OBSERVE_JSON_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "observation": {"type": "string"},
+        "speak": {"type": "boolean"},
+        "utterance": {"type": "string"},
+    },
+    "required": ["observation", "speak"],
+    "additionalProperties": False,
+}
+
+
+def _build_observe_messages(user_input, history_log=None):
+    """관찰 모드: 페르소나를 유지한 채 단일 호출로 관찰 메모 갱신 + 발화 판단 + 대사
+    생성을 모두 처리한다. history_log에는 캐릭터의 최근 관찰 발화가 assistant 턴으로
+    들어와, 반복 회피가 외부 카운터가 아닌 자연스러운 대화 맥락으로 동작한다."""
+    persona = server_config.LLM.LLM_CHAT_FORMAT.format(
+        userName=server_config.LLM.LLM_USER_NAME,
+        characterName=server_config.LLM.LLM_CHARACTER_NAME,
+    )
+    observe_instruction = (
+        "\n\n[관찰 모드 지침]\n"
+        f"당신은 지금 {server_config.LLM.LLM_USER_NAME}님의 컴퓨터 화면을 옆에서 지켜보고 있습니다.\n"
+        "1. 첨부된 스크린샷과 [지금까지의 관찰 메모]를 비교해, 다음 관찰 때 맥락이 이어지도록 "
+        "현재 상황을 'observation'에 한두 문장으로 갱신해 서술하십시오. "
+        "화면에 실제로 보이는 것만 서술하고, 명확히 보이지 않는 프로그램 이름·작업 종류·상황은 "
+        "추측해서 지어내지 마십시오. 무엇인지 불분명하면 단정하지 말고 보이는 그대로만 "
+        "(예: '코드 편집기와 터미널 로그가 보임') 적으십시오.\n"
+        "2. 말을 걸 가치가 있는 새로운 변화나 흥미로운 상황일 때만 'speak'를 true로 하십시오. "
+        "사소한 변화라면 false입니다.\n"
+        "3. 'speak'가 true면 'utterance'에 캐릭터로서 할 말을 한국어 한 문장으로 쓰십시오.\n"
+        "4. 대화 기록에 있는 당신의 최근 발언과 의미가 겹치는 말은 하지 마십시오. "
+        "겹치면 'speak'를 false로 하십시오.\n"
+        "5. 다음 JSON 필드를 채우십시오: observation(문자열), speak(불리언), utterance(문자열, speak=true일 때만).\n"
+    )
+    messages = [{"role": "system", "content": persona + observe_instruction}]
+    if isinstance(history_log, list) and history_log:
+        messages.extend(history_log)
+    messages.append({"role": "user", "content": user_input})
+    return messages
+
+
+# 🔔 새로 추가된 알림 전용 메시지 빌더 (RAG 스킵)
+def _build_notification_messages(user_input, emotion, user_info=None):
+    tz = pytz.timezone("Asia/Seoul")
+    now = datetime.now(tz).strftime("%Y-%m-%d %H:%M:%S")
+
+    user_info_str = ""
+    if user_info:
+        # 각 정보가 없을 경우를 대비해 기본값(Default)을 설정해두면 더 안전해요!
+        user_name = user_info.get("name", server_config.LLM.LLM_USER_NAME)
+        user_gender = "남성" if user_info.get("gender") == "Man" else "여성"
+        user_birthday = user_info.get("birth_date", "비공개")
+
+        # 루시아의 시스템 프롬프트에 들어갈 서사적인 문구로 구성
+        user_info_str = f"""
+    ### [대화 하고있는 상대방  {server_config.LLM.LLM_USER_NAME}님에 대한 인적 정보 (상대방이 누군지 반드시 인지해주세요!)]
+    - **성함(혹은 닉네임):** {user_name}
+    - **성별:** {user_gender}
+    - **생년월일:** {user_birthday}
+    \n\n"""
+
+    # RAG 검색 결과를 넣지 않고 페르소나만 깔끔하게 넣습니다.
+    base_system_content = server_config.LLM.LLM_CHAT_FORMAT.format(userName=server_config.LLM.LLM_USER_NAME, characterName=server_config.LLM.LLM_CHARACTER_NAME)
+    final_system_content = f"{user_info_str}{base_system_content}"
+
+    return [{"role": "system", "content": final_system_content}, {"role": "user", "content": user_input}]
