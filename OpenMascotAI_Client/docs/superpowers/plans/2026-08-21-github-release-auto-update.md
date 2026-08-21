@@ -510,7 +510,7 @@ namespace OpenMascotAI.Intro.Tests
         [TestCase("", false)]
         public void IsSafeZipEntry(string name, bool ok) => Assert.AreEqual(ok, UpdatePlan.IsSafeZipEntry(name));
 
-        [Test] public void RequiredFreeBytes_Is2_5x() => Assert.AreEqual(250L, UpdatePlan.RequiredFreeBytes(100));
+        [Test] public void RequiredFreeBytes_Is4x() => Assert.AreEqual(400L, UpdatePlan.RequiredFreeBytes(100));
 
         [Test] public void Paths_AreUnderUpdateDir()
         {
@@ -591,8 +591,8 @@ namespace OpenMascotAI.Intro
             return !n.Split('/').Any(seg => seg == "..");
         }
 
-        /// <summary>zip 크기 × 2.5 (zip + 압축 해제본 + 여유).</summary>
-        public static long RequiredFreeBytes(long zipSize) => zipSize * 5 / 2;
+        /// <summary>zip 크기 × 4 — 다운로드 시 zip + 해제본(Unity 빌드는 보통 zip의 ≈2배), 적용 시 해제본 + _Data 복사본(.new) + 백업. zip은 해제 직후 지운다.</summary>
+        public static long RequiredFreeBytes(long zipSize) => zipSize * 4;
 
         public static string Normalize(string rel) => (rel ?? "").Replace('\\', '/').TrimStart('/');
 
@@ -1944,6 +1944,15 @@ Expected: 기존 695 + 신규(약 60) 전부 통과, 실패는 기존과 동일�
 ```
    `dist\` 두 파일을 `C:\om-e2e\dist\`로 옮긴다.
 4. `C:\om-e2e\app\OpenMascotAI.exe`를 한 번 실행해 `settings.json`이 생기게 한 뒤 종료하고, `settings.json`의 `"update"` 섹션에 `"feedUrlOverride": "file:///C:/om-e2e/latest.json"`을 넣는다. `Characters\Lucia\lucia.character.json`에 표시 이름을 고쳐 두면(예 `"displayName": "E2E-KEEP"`) 보존 여부를 눈으로 확인할 수 있다.
+
+- [ ] **Step 2-1: 적용 모드 단독 확인 (E2E 전 필수 — 단위 테스트로 재현 불가한 실패 모드)**
+
+`C:\om-e2e\dist\OpenMascotAI-v1.2.6-win64.zip`을 `C:\om-e2epp\_update\stage\`에 수동으로 풀고, 구 앱이 **꺼진** 상태에서 PowerShell로:
+```powershell
+& "C:\om-e2epp\_update\stage\OpenMascotAI.exe" -batchmode -nographics --apply-update "C:\om-e2epp" 1
+Start-Sleep 20; Get-Content "C:\om-e2epp\_updatepply.log"
+```
+Expected: 창 없이 수 초 안에 끝나고 `apply.log`에 `data swapped` · `overwrote N files` · `apply ok` · `relaunch ok`, 새 앱이 정식 경로에서 뜬다(pid 1은 존재하지 않는 프로세스라 대기가 즉시 통과). `apply FAILED`가 찍히면 로그의 예외로 원인을 잡고 Task 5로 돌아간다(예: stage/_Data 복사 중 공유 위반).
 
 - [ ] **Step 3: E2E 시나리오 체크리스트**
 

@@ -44,11 +44,11 @@ UpdateCheck
  ├ update.checkOnStartup == false → 통과
  ├ GitHub API(5초 타임아웃) 실패·오프라인·JSON 이상 → 조용히 통과 (실패 화면 아님)
  ├ 최신 ≤ 현재, 또는 최신 == update.skippedVersion → 통과
- └ 새 버전 → 프롬프트 "새 버전 v1.2.6이 있습니다 (현재 v1.2.5)"  [지금 업데이트] [나중에]
+ └ 새 버전 → 프롬프트 "새 버전이 있습니다: v1.2.6 (현재 v1.2.5)"  [지금 업데이트] [나중에]
       ├ 나중에 → update.skippedVersion = "v1.2.6" 저장 → 통과
       │          (같은 버전은 다시 묻지 않음, 더 새 버전이 나오면 다시 물음)
       └ 지금 업데이트
-          ├ 디스크 여유 확인(zip 크기 × 2.5 미만이면 실패)
+          ├ 디스크 여유 확인(zip 크기 × 4 미만이면 실패 — zip·해제본·_Data 복사본·백업)
           ├ zip 다운로드 → <앱폴더>/_update/download.zip (기존 진행률·남은 시간 UI)
           ├ sha256 사이드카가 있으면 검증, 불일치 → 실패
           ├ <앱폴더>/_update/stage/ 로 압축 해제 (엔트리 경로 탈출 거부, stage/OpenMascotAI.exe 존재 확인)
@@ -73,7 +73,7 @@ UpdateApplier.Run(stageDir, appDir, oldPid)
  0. 안전 검사: appDir 안에 OpenMascotAI.exe가 실제로 있을 때만 진행(엉뚱한 폴더 덮어쓰기 방지)
  1. oldPid 종료 대기 (최대 30초; 안 죽으면 중단·로그·Exit(1))
  2. 교체 계획(순수 함수 UpdatePlan):
-      OpenMascotAI_Data/  → stage 것을 OpenMascotAI_Data.new 로 복사
+      OpenMascotAI_Data/  → stage 것을 OpenMascotAI_Data.new 로 복사 (이동 불가 — stage/_Data는 적용 프로세스 자신이 열어 둔 데이터 폴더)
                            → 기존을 OpenMascotAI_Data.old 로 rename → .new 를 OpenMascotAI_Data 로 rename (스왑)
       루트 파일(GameAssembly.dll, UnityPlayer.dll, *.json, … , OpenMascotAI.exe) → 덮어쓰기, exe는 맨 마지막
       CharacterPacks/     → 파일 단위 덮어쓰기 (동봉 기본 팩 갱신; 런타임 사본 Characters/ 는 안 건드림)
