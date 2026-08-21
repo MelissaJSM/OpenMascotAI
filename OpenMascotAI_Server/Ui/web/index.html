@@ -38,36 +38,67 @@
     <section id="tab-character" class="tab"></section>
     <section id="tab-sql" class="tab"></section>
     <section id="tab-update" class="tab"></section>
-    <!-- About Me — 정적 콘텐츠 (Ui/untitled.ui의 AboutMeGroupBox 이식).
-         JS 모듈이 없는 유일한 탭이라 여기에 직접 둔다. -->
+    <!-- About Me — 정적 콘텐츠 (JS 모듈이 없는 유일한 탭이라 여기에 직접 둔다).
+         외부 라이브러리/모델 목록은 requirements.txt·Core/manager/registry.py·Lib/ 기준으로 유지한다. -->
     <section id="tab-about" class="tab">
       <div class="card" style="text-align:center">
         <h3 style="margin-bottom:12px">OpenMascotAI - Server</h3>
         <img src="img/sample.png" alt="루시아 발렌타인"
              title="이 아이는 루시아 발렌타인 이라고 합니다."
              style="width:291px;max-width:100%;border-radius:8px;border:1px solid var(--border)">
+        <p style="margin:12px 0 0;font-size:14px;color:var(--muted)">
+          Live2D / VRM 데스크톱 컴패니언 <b>OpenMascotAI</b>의 로컬 백엔드 — LLM 대화 · 음성인식(ASR) · 음성합성(TTS) ·
+          감정 분석 · 화면 관찰 · 웹 검색(RAG)을 모두 로컬 GPU(Vulkan)에서 처리합니다.
+        </p>
         <div class="row" style="justify-content:center;gap:28px;margin-top:14px">
-          <a href="https://github.com/MelissaJSM" target="_blank" rel="noopener"
+          <a href="https://github.com/MelissaJSM/OpenMascotAI" target="_blank" rel="noopener"
              style="font-size:18px;font-weight:600">GitHub</a>
+          <a href="https://github.com/MelissaJSM/OpenMascotAI/releases" target="_blank" rel="noopener"
+             style="font-size:18px;font-weight:600">Releases</a>
           <a href="mailto:jsm930602@gmail.com"
              style="font-size:18px;font-weight:600">E-Mail</a>
         </div>
+        <p style="margin:10px 0 0;font-size:13px;color:var(--muted)">개발: 멜리사J (MelissaJSM)</p>
       </div>
 
       <div class="card" style="text-align:center"
            title="상업적 허용, 대신 반드시 출처 표기 / 개발자를 위변조하여 표기 금지">
         <p style="font-size:16px;font-weight:600;margin:0">해당 프로젝트는 MIT 라이선스의 효과를 받습니다.</p>
-        <p style="font-size:16px;font-weight:600;margin:0">(일부 외부 라이브러리는 Apache의 효과를 받습니다.)</p>
+        <p style="font-size:14px;margin:6px 0 0;color:var(--muted)">
+          함께 쓰이는 외부 라이브러리·모델은 각자의 라이선스(MIT · Apache-2.0 · BSD · Gemma 이용약관 · LGPL 등)를 따릅니다.
+        </p>
       </div>
 
       <div class="card" title="이 외에 다양한 프로젝트를 참고하였습니다.">
-        <h3 style="font-size:14px">· 프로젝트에 사용된 외부 라이브러리 / 프로젝트는 다음과 같습니다.</h3>
-        <ul style="margin:10px 0 0;padding-left:22px;font-size:14px;line-height:1.9">
-          <li><a href="https://ai.google.dev/gemma?hl=ko" target="_blank" rel="noopener">Google / Gemma3, 4</a></li>
-          <li><a href="https://huggingface.co/MelissaJ/koelectra-emotion-6-emotion-base" target="_blank" rel="noopener">MelissaJ / koelectra-emotion-6-emotion-base</a></li>
-          <li><a href="https://github.com/RVC-Boss/GPT-SoVITS" target="_blank" rel="noopener">RVC-Boss / GPT-SoVITS</a></li>
-          <li><a href="https://github.com/ggml-org/llama.cpp" target="_blank" rel="noopener">ggml-org / llama.cpp</a></li>
-          <li><a href="https://unsloth.ai" target="_blank" rel="noopener">Unsloth</a></li>
+        <h3 style="font-size:14px">· 프로젝트에 사용된 외부 라이브러리 / 모델은 다음과 같습니다.</h3>
+
+        <h4 style="font-size:13px;margin:12px 0 0;color:var(--muted)">AI 모델</h4>
+        <ul style="margin:6px 0 0;padding-left:22px;font-size:14px;line-height:1.9">
+          <li><a href="https://ai.google.dev/gemma?hl=ko" target="_blank" rel="noopener">Google / Gemma 4</a> — 대화·관찰·요약 LLM (QAT GGUF, Gemma 이용약관)</li>
+          <li><a href="https://huggingface.co/MelissaJ/lucia_gemma4_31B_qat_gguf-GGUF" target="_blank" rel="noopener">MelissaJ / Lucia LoRA (Gemma 4)</a> — 루시아 페르소나 파인튜닝 LoRA (런타임 로드)</li>
+          <li><a href="https://huggingface.co/ggml-org/Qwen3-ASR-0.6B-GGUF" target="_blank" rel="noopener">Qwen / Qwen3-ASR 0.6B · 1.7B</a> — 음성인식 (GGUF by ggml-org, Apache-2.0)</li>
+          <li><a href="https://huggingface.co/MelissaJ/koelectra-emotion-7-emotion-base-onnx" target="_blank" rel="noopener">MelissaJ / koelectra-emotion-7-emotion-base-onnx</a> — 감정 분석 (7분류, ONNX)</li>
+          <li><a href="https://huggingface.co/MelissaJ/koelectra-search-7-base-onnx" target="_blank" rel="noopener">MelissaJ / koelectra-search-7-base-onnx</a> — 웹 검색 필요 여부 분류 (ONNX)</li>
+          <li><a href="https://github.com/monologg/KoELECTRA" target="_blank" rel="noopener">monologg / KoELECTRA</a> — 위 두 분류기의 베이스 모델 (Apache-2.0)</li>
+          <li><a href="https://unsloth.ai" target="_blank" rel="noopener">Unsloth</a> — LoRA 파인튜닝 · QAT GGUF 배포본 (Apache-2.0)</li>
+        </ul>
+
+        <h4 style="font-size:13px;margin:14px 0 0;color:var(--muted)">추론 엔진 / 런타임</h4>
+        <ul style="margin:6px 0 0;padding-left:22px;font-size:14px;line-height:1.9">
+          <li><a href="https://github.com/ggml-org/llama.cpp" target="_blank" rel="noopener">ggml-org / llama.cpp</a> — LLM·ASR 추론 (프리빌드 Vulkan llama-server, 최신 릴리스 자동 관리, MIT)</li>
+          <li><a href="https://github.com/RVC-Boss/GPT-SoVITS" target="_blank" rel="noopener">RVC-Boss / GPT-SoVITS</a> — 감정별 음성합성 TTS (ONNX 포팅본, MIT)</li>
+          <li><a href="https://onnxruntime.ai" target="_blank" rel="noopener">Microsoft / ONNX Runtime</a> — KoELECTRA·GPT-SoVITS 추론 (WebGPU/CPU, 전 GPU 벤더, MIT)</li>
+          <li><a href="https://ffmpeg.org" target="_blank" rel="noopener">FFmpeg</a> — TTS 오디오 변환 (Windows 동봉, LGPL/GPL)</li>
+        </ul>
+
+        <h4 style="font-size:13px;margin:14px 0 0;color:var(--muted)">서버 / 유틸리티</h4>
+        <ul style="margin:6px 0 0;padding-left:22px;font-size:14px;line-height:1.9">
+          <li><a href="https://fastapi.tiangolo.com" target="_blank" rel="noopener">FastAPI</a> · <a href="https://www.starlette.io" target="_blank" rel="noopener">Starlette</a> · <a href="https://www.uvicorn.org" target="_blank" rel="noopener">Uvicorn</a> — REST / WebSocket 서버 (MIT · BSD-3)</li>
+          <li><a href="https://pywebview.flowrl.com" target="_blank" rel="noopener">pywebview</a> — 이 관리 UI의 네이티브 창 (BSD-3)</li>
+          <li><a href="https://github.com/huggingface/transformers" target="_blank" rel="noopener">Hugging Face transformers · tokenizers · huggingface_hub</a> — 토크나이저 · 모델 다운로드 (Apache-2.0)</li>
+          <li><a href="https://github.com/deedy5/ddgs" target="_blank" rel="noopener">ddgs</a> — DuckDuckGo 웹 검색(RAG) (MIT)</li>
+          <li><a href="https://github.com/giampaolo/psutil" target="_blank" rel="noopener">psutil</a> · <a href="https://python-pillow.org" target="_blank" rel="noopener">Pillow</a> · <a href="https://www.python-httpx.org" target="_blank" rel="noopener">httpx</a> · <a href="https://requests.readthedocs.io" target="_blank" rel="noopener">requests</a> · <a href="https://pypi.org/project/nvidia-ml-py/" target="_blank" rel="noopener">nvidia-ml-py</a> — 프로세스/이미지/HTTP/GPU 유틸</li>
+          <li>SQLite(파이썬 표준 라이브러리) — 대화 로그·설정 저장</li>
         </ul>
       </div>
     </section>
