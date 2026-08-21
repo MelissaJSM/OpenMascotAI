@@ -63,7 +63,7 @@ namespace OpenMascotAI.Intro.Tests
 
         [Test] public void TryParse_BomPrefixed_StillParses()
         {
-            Assert.IsTrue(ReleaseFeed.TryParse("﻿" + Json, out var r, out var err), err);
+            Assert.IsTrue(ReleaseFeed.TryParse("\uFEFF" + Json, out var r, out var err), err);
             Assert.AreEqual("v1.2.6", r.Tag);
         }
 
