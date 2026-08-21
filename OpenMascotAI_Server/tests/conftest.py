@@ -6,17 +6,39 @@ import pytest
 
 import Core.server_config as server_config
 
+# 실제 사용자 DB 경로 — 어떤 테스트 픽스처도 돌기 전(conftest import 시점)에
+# 캡처한다. 아래 autouse 격리 픽스처가 DB_PATH를 바꾸므로 이후에 읽으면 tmp.
+REAL_DB_PATH = server_config.DB_PATH
+
+
+@pytest.fixture(autouse=True)
+def _isolate_db_path(tmp_path, monkeypatch):
+    """모든 테스트의 DB_PATH를 tmp로 강제 — 실 DB(data/lucia.db) 오염 방지.
+
+    배경(2026-08-21): 서버가 observe/chat 응답 시점에 logs 테이블을 직접
+    기록하게 된 뒤, DB_PATH를 격리하지 않은 핸들러 테스트가 실행마다 가짜 LLM
+    문장을 실 DB에 남겼다. 개별 테스트가 자체적으로 DB_PATH를 패치하면 그쪽이
+    이 값을 덮어쓰므로 기존 픽스처(db_env 등)와 충돌하지 않는다.
+    파일은 만들지 않는다 — 첫 DatabaseManager.connect()가 스키마와 함께 만든다.
+    """
+    monkeypatch.setattr(server_config, "DB_PATH", str(tmp_path / "isolated-lucia.db"))
+
+
+@pytest.fixture
+def real_db_path() -> str:
+    """실 DB 절대 경로 (격리 검증용). 테스트는 이 경로를 읽기 전용으로만 써야 한다."""
+    return REAL_DB_PATH
+
 
 @pytest.fixture
 def restore_config_after():
     """_apply()/reload()가 모듈 전역 상태를 바꾸므로 테스트 후 실 DB 기준으로 복원한다.
 
-    monkeypatch(DB_PATH)와의 teardown LIFO 순서상 이 픽스처가 먼저 풀리므로,
-    여기서 그냥 reload()만 부르면 아직 tmp DB를 읽어버린다 — 셋업 시점의
-    원 DB_PATH를 캡처해 직접 되돌린 뒤 reload해야 실값 복원이 된다.
-    (이후 monkeypatch의 undo가 같은 원값을 한 번 더 세팅하는 것은 무해.)
+    autouse 격리 픽스처 때문에 셋업 시점의 DB_PATH는 이미 tmp다 — 그래서 모듈
+    import 때 캡처한 REAL_DB_PATH로 직접 되돌린 뒤 reload()해야 실값 복원이 된다
+    (reload는 읽기만 한다). 이후 monkeypatch의 undo가 같은 원값을 한 번 더
+    세팅하는 것은 무해.
     """
-    original_db_path = server_config.DB_PATH
     yield
-    server_config.DB_PATH = original_db_path
+    server_config.DB_PATH = REAL_DB_PATH
     server_config.reload()
