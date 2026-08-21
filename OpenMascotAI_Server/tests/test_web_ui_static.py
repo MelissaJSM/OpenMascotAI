@@ -57,7 +57,8 @@ def test_update_tab_contract():
 
 def test_llm_tab_has_swa_full_toggle():
     src = _read("tabs/llm.js")
-    for needle in ("SWA_FULL", 'radioHtml("llm-swa"', "--swa-full", "VRAM"):
+    for needle in ('radioHtml("llm-swa"', "--swa-full", "VRAM",
+                   'setRadio("llm-swa"', "SWA_FULL: getRadio"):   # 적용·수집 양쪽 배선까지 고정
         assert needle in src, f"{needle} 누락"
 
 
