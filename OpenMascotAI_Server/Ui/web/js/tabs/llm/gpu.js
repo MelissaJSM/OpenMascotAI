@@ -89,14 +89,14 @@ export function applyGpuErrorLabel(err) {
   label.title = "";
 }
 
-export function onGpuCheckboxChanged(clicked) {
+function onGpuCheckboxChanged(clicked) {
   if (checkedGpuCount() === 0) {
     clicked.checked = true;                     // 최소 하나의 GPU는 선택되어야 한다
     log("최소 하나의 GPU는 선택되어야 합니다.");
   }
 }
 
-export function checkedGpuCount() {
+function checkedGpuCount() {
   let n = 0;
   for (let i = 0; i < GPU_SLOTS; i++) {
     const chk = document.getElementById(`llm-gpu-chk-${i}`);
@@ -142,7 +142,7 @@ export function onGpuTick(payload) {
 // config만 넘기므로, 여기서 직접 판정한다.
 // [주의] 백엔드 validate_gpu_config의 판정 규칙이 바뀌면 이 함수도 같이 고쳐야 한다
 // — 두 곳이 어긋나면 서버는 "구성 유효"인데 화면은 저장값을 무시하는 상태가 된다.
-export function gpuConfigValid(savedGpus) {
+function gpuConfigValid(savedGpus) {
   if (!Array.isArray(savedGpus) || !savedGpus.length) return false;
   if (savedGpus.length !== gpuList.length) return false;
   return savedGpus.every((s, i) =>
@@ -209,6 +209,6 @@ export function collectGpuSettings() {
 }
 
 // 기존 파일은 QDoubleSpinBox 값이라 "100.0" 형태로 저장됐다 — 같은 표기를 유지한다
-export function ratioText(n) {
+function ratioText(n) {
   return Number.isInteger(n) ? n.toFixed(1) : String(n);
 }

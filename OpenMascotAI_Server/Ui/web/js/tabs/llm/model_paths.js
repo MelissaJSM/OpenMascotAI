@@ -14,7 +14,7 @@ function log(message, css = "log-info") {
 }
 
 // ── 경로 문자열 유틸 ─────────────────────────────────────────────────────────
-export function sepIndex(p) {
+function sepIndex(p) {
   return Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\"));
 }
 
