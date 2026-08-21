@@ -1,9 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
 using UnityEngine;
-using OpenMascotAI.GUI;
-using OpenMascotAI.Status;
-using UnityEngine.SceneManagement;
 using S = OpenMascotAI.Settings.SettingsService;
 
 namespace OpenMascotAI.Windows

@@ -223,7 +223,7 @@ namespace OpenMascotAI.Settings.Tests
                 Assert.IsTrue(LegacyMigration.HasLegacyData(src), $"{key}만 있어도 마이그레이션 대상");
             }
             var foreign = new FakeLegacySource();
-            foreign.Data["Reporter_show"] = 1;
+            foreign.Data["OtherAsset_foo"] = 1;   // 진짜 외부(ThirdParty) 키
             Assert.IsFalse(LegacyMigration.HasLegacyData(foreign), "ThirdParty 키만으로는 대상 아님");
         }
 

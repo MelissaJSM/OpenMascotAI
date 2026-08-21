@@ -230,6 +230,11 @@ namespace OpenMascotAI.EditorTools
             foreach (var root in scene.GetRootGameObjects())
                 if (root.name == "Reporter") { Object.DestroyImmediate(root); break; }
 
+            // 구 FrameCounter 두 번째 사본 — 루트 GUI 오브젝트에 잠들어 있던 컴포넌트. 스크립트 삭제(Task 5) 후 Missing Script로 남는다.
+            foreach (var root in scene.GetRootGameObjects())
+                if (root.name == "GUI" && GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(root) > 0)
+                    GameObjectUtility.RemoveMonoBehavioursWithMissingScript(root);
+
             // 기타 탭의 디버그 토글 행(프리팹 인스턴스 루트 "Debug") — toggles[1] 참조로 찾는다
             var tmSo = new SerializedObject(tm);
             var toggles = tmSo.FindProperty("toggles") ?? throw new Exception("ToggleManager.toggles 없음");
@@ -357,6 +362,7 @@ namespace OpenMascotAI.EditorTools
             {
                 Must(root.name != "Reporter", "Reporter 루트 잔존");
                 Must(!(root.name == "Canvas" && root.transform.Find("FrameCounter") != null), "DebugCanvas 루트 잔존");
+                Must(GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(root) == 0, "루트 " + root.name + "에 Missing Script 잔존");
             }
             var resetCard = contentArea.Find("Reset/Viewport/Content/Card");
             Must(resetCard != null && resetCard.Find("ResetRow") != null, "원본 Reset 페이지가 훼손됨(ResetRow 없음)");
