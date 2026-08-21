@@ -10,7 +10,7 @@ import sqlite3
 import pytest
 
 import Core.runtime.server_config as server_config
-from Core.manager import db_service
+from Core.manager import db_backup, db_service
 from Core.db.sql_schema import ensure_schema
 
 
@@ -303,7 +303,7 @@ def test_import_reports_busy_db_on_permission_error(data_dir, tmp_path, monkeypa
     def busy(src, dst):
         raise PermissionError("in use")
 
-    monkeypatch.setattr(db_service.os, "replace", busy)
+    monkeypatch.setattr(db_backup.os, "replace", busy)
     result = db_service.import_db(_upload_bytes(tmp_path, rows=[("new", "n")]))
     assert result["ok"] is False and "사용 중" in result["error"]
     assert _current_users() == ["old"]
