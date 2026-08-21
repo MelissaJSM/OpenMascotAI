@@ -143,7 +143,7 @@ def test_log_query_db_failure_still_replies_empty_logs(db_env, monkeypatch):
     def boom(self, *args, **kwargs):
         raise RuntimeError("DB 죽음")
 
-    monkeypatch.setattr(handlers.DatabaseManager, "query_logs", boom)
+    monkeypatch.setattr(handlers.logs.DatabaseManager, "query_logs", boom)
 
     ws = FakeWebSocket()
     asyncio.run(handlers.handle_log_query(ws, {"request_id": "r4"}))
@@ -193,7 +193,7 @@ def test_log_delete_db_failure_still_replies_ok_false(db_env, monkeypatch):
     def boom(self, *args, **kwargs):
         raise RuntimeError("DB 죽음")
 
-    monkeypatch.setattr(handlers.DatabaseManager, "delete_log", boom)
+    monkeypatch.setattr(handlers.logs.DatabaseManager, "delete_log", boom)
 
     ws = FakeWebSocket()
     asyncio.run(handlers.handle_log_delete(
@@ -246,7 +246,7 @@ def test_log_delete_all_partial_failure_is_atomic(db_env, monkeypatch):
         real = orig_cursor(self)
         return FaultyCursor(real) if real is not None else None
 
-    monkeypatch.setattr(handlers.DatabaseManager, "_cursor", faulty_cursor)
+    monkeypatch.setattr(handlers.logs.DatabaseManager, "_cursor", faulty_cursor)
 
     ws = FakeWebSocket()
     asyncio.run(handlers.handle_log_delete_all(ws, {"request_id": "da2"}))
@@ -260,7 +260,7 @@ def test_log_delete_all_db_failure_still_replies_ok_false(db_env, monkeypatch):
     def boom(self, *args, **kwargs):
         raise RuntimeError("DB 죽음")
 
-    monkeypatch.setattr(handlers.DatabaseManager, "delete_all_logs", boom)
+    monkeypatch.setattr(handlers.logs.DatabaseManager, "delete_all_logs", boom)
 
     ws = FakeWebSocket()
     asyncio.run(handlers.handle_log_delete_all(ws, {"request_id": "da3"}))

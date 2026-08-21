@@ -1,0 +1,76 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# Core/server/handlers/logs.py
+# WebSocket op "log_query"/"log_delete"/"log_delete_all" — 클라이언트용 대화 로그 조회·삭제 (응답 계약 불변).
+# ──────────────────────────────────────────────────────────────────────────────
+import asyncio
+import logging
+
+from fastapi import WebSocket
+
+from Core.db.sql import DatabaseManager
+
+logger = logging.getLogger("server.handlers")
+
+
+# ─────────────────────────────────────────────────────────────────
+# 클라이언트용 로그 op 3종 (log_query / log_delete / log_delete_all)
+# 2단계 Unity 클라이언트가 이 계약에 맞춰 구현된다 — 응답 형태를 바꾸지 말 것:
+#   log_query      → {op:"log_query_result", request_id, logs:[...]}
+#   log_delete     → {op:"log_delete_result", request_id, ok}
+#   log_delete_all → {op:"log_delete_all_result", request_id, ok}
+# request_id는 요청-응답 짝짓기용 문자열 에코(없으면 빈 문자열), 최상위 필드.
+# DB 실패 시에도 반드시 응답을 보낸다 (클라이언트 대기 방지) — query는 logs:[],
+# delete류는 ok:false + 경고 로그.
+# ─────────────────────────────────────────────────────────────────
+
+def _echo_request_id(data: dict) -> str:
+    """request_id를 문자열로 에코한다. 없으면(None 포함) 빈 문자열."""
+    rid = data.get("request_id")
+    if isinstance(rid, str):
+        return rid
+    return "" if rid is None else str(rid)
+
+
+def _to_page_int(value) -> int:
+    """limit/offset용 int 강제 변환 — 음수·비정상 값은 0 취급 (0 = 전체/처음부터)."""
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        return 0
+    return n if n > 0 else 0
+
+
+async def handle_log_query(websocket: WebSocket, data: dict):
+    request_id = _echo_request_id(data)
+    limit = _to_page_int(data.get("limit", 0))
+    offset = _to_page_int(data.get("offset", 0))
+    try:
+        logs = await asyncio.to_thread(DatabaseManager().query_logs, limit, offset)
+    except Exception as e:
+        logger.warning(f"⚠️ 로그 조회 실패 (빈 목록으로 응답): {e}")
+        logs = []
+    await websocket.send_json(
+        {"op": "log_query_result", "request_id": request_id, "logs": logs})
+
+
+async def handle_log_delete(websocket: WebSocket, data: dict):
+    request_id = _echo_request_id(data)
+    try:
+        ok = bool(await asyncio.to_thread(
+            DatabaseManager().delete_log, data.get("log_id")))
+    except Exception as e:
+        logger.warning(f"⚠️ 로그 삭제 실패 (ok=false로 응답): {e}")
+        ok = False
+    await websocket.send_json(
+        {"op": "log_delete_result", "request_id": request_id, "ok": ok})
+
+
+async def handle_log_delete_all(websocket: WebSocket, data: dict):
+    request_id = _echo_request_id(data)
+    try:
+        ok = bool(await asyncio.to_thread(DatabaseManager().delete_all_logs))
+    except Exception as e:
+        logger.warning(f"⚠️ 로그 전체 삭제 실패 (ok=false로 응답): {e}")
+        ok = False
+    await websocket.send_json(
+        {"op": "log_delete_all_result", "request_id": request_id, "ok": ok})

@@ -30,10 +30,10 @@ def test_handler_log_lands_in_isolated_db(tmp_path, monkeypatch, real_db_path):
     img_dir.mkdir()
     img_path = img_dir / "frame.jpg"
     Image.new("RGB", (320, 200), (255, 255, 255)).save(img_path, "JPEG")
-    monkeypatch.setattr(handlers, "TEMP_IMAGE_PATH", str(img_dir))
+    monkeypatch.setattr(handlers.observe, "TEMP_IMAGE_PATH", str(img_dir))
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)
-    monkeypatch.setattr(handlers, "analyze_emotion", lambda text: "Neutral")
-    monkeypatch.setattr(handlers, "generate_llm_response", lambda **kw: json.dumps({
+    monkeypatch.setattr(handlers.observe, "analyze_emotion", lambda text: "Neutral")
+    monkeypatch.setattr(handlers.observe, "generate_llm_response", lambda **kw: json.dumps({
         "observation": "x", "speak": True, "utterance": "격리 DB 확인용 발화",
     }))
     handlers.client_states.clear()

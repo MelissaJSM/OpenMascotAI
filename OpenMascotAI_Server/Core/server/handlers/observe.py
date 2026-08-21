@@ -1,0 +1,169 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# Core/server/handlers/observe.py
+# WebSocket op "observe" — 화면 프레임 dHash 게이트 → 관찰 LLM 호출 → 발화/TTS → observe_result.
+# ──────────────────────────────────────────────────────────────────────────────
+import asyncio
+import json
+import logging
+import os
+import re
+from collections import deque
+from datetime import datetime
+
+from fastapi import WebSocket
+
+import Core.runtime.server_config as server_config
+from Core.ai.emotion_analyzer import analyze_emotion
+from Core.ai.llm_handler import generate_llm_response, InputTypeValue
+from Core.ai.tts_client import text_to_speech
+from Core.server.audio_store import TEMP_IMAGE_PATH, store_wav
+from Core.server.connection import client_states
+from Core.server.frame_gate import compute_dhash, hamming_distance
+from Core.server.handlers.common import cleanup_temp_images, record_log
+
+logger = logging.getLogger("server.handlers")
+
+
+async def handle_observe(websocket: WebSocket, client_id: str, data: dict):
+    user_name = data.get("user_name")
+    if user_name:
+        server_config.LLM.LLM_USER_NAME = user_name
+
+    current_image_id = data.get("image_id")
+    if not current_image_id:
+        return
+    current_image_path = os.path.join(TEMP_IMAGE_PATH, current_image_id)
+    if not os.path.exists(current_image_path):
+        return
+
+    if client_id not in client_states:
+        client_states[client_id] = {
+            "memo": "",                           # 롤링 관찰 메모 (모델이 매 호출 갱신)
+            "last_hash": None,                    # 직전 '처리된' 프레임의 dHash
+            "recent_utterances": deque(maxlen=5), # 최근 발화 (assistant 턴으로 주입)
+            "is_processing": False,
+        }
+    state = client_states[client_id]
+
+    # [Gate 0] 처리 중이면 이번 프레임은 조용히 폐기.
+    # 단일 연결에서는 수신 루프가 핸들러를 await하므로 이 분기는 사실상 도달 불가.
+    # 같은 client_id로 중복 연결(재접속 레이스)이 생기는 경우를 방어한다.
+    if state.get("is_processing"):
+        cleanup_temp_images([current_image_path])
+        return
+
+    # [Gate 1] dHash: 직전에 '처리된' 프레임과 비교한다. 폐기된 프레임으로 기준을
+    # 갱신하지 않으므로, 느리게 변하는 화면도 드리프트가 누적되면 결국 게이트를 넘는다.
+    try:
+        # PIL 디코드+리사이즈는 블로킹이므로 이벤트 루프 밖(스레드)에서 계산한다
+        current_hash = await asyncio.to_thread(compute_dhash, current_image_path)
+    except Exception as e:
+        logger.warning(f"⚠️ Observe: dHash 계산 실패 ({e})")
+        cleanup_temp_images([current_image_path])
+        return
+
+    threshold = int(getattr(server_config.LLM, "OBSERVE_HASH_THRESHOLD", 10))
+    last_hash = state.get("last_hash")
+    if last_hash is not None and hamming_distance(current_hash, last_hash) < threshold:
+        cleanup_temp_images([current_image_path])
+        return
+
+    state["is_processing"] = True
+    try:
+        memo = state["memo"] or "아직 관찰 기록이 없습니다. 이번이 첫 관찰입니다."
+        history = [{"role": "assistant", "content": u} for u in state["recent_utterances"]]
+        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        user_content = (
+            f"[지금까지의 관찰 메모]\n{memo}\n\n"
+            f"[현재 시간]\n{now_str}\n\n"
+            "첨부된 현재 화면을 보고 지침에 따라 JSON으로 응답하십시오."
+        )
+
+        def run_observe():
+            return generate_llm_response(
+                user_input=user_content,
+                recent_conversation=history,
+                inputType=InputTypeValue.OBSERVE,
+                emotion="",
+                image_paths=[current_image_path],
+            )
+
+        try:
+            raw = await asyncio.wait_for(asyncio.to_thread(run_observe), timeout=30.0)
+        except asyncio.TimeoutError:
+            logger.warning("⚠️ Observe: LLM 타임아웃 (30초). 틱 무시, 상태 변경 없음.")
+            return
+
+        try:
+            res = json.loads(raw)
+        except (json.JSONDecodeError, TypeError):
+            logger.warning(f"⚠️ Observe: JSON 파싱 실패. 틱 무시. Raw: {str(raw)[:80]}")
+            return
+        if not isinstance(res, dict):
+            logger.warning(f"⚠️ Observe: 예상 밖 JSON 타입({type(res).__name__}). 틱 무시.")
+            return
+
+        observation = (res.get("observation") or "").strip()
+        speak = bool(res.get("speak"))
+        utterance = (res.get("utterance") or "").strip()
+
+        # LLM 호출이 성공했으므로 이 프레임을 '처리된 프레임' 기준으로 확정
+        state["last_hash"] = current_hash
+        if observation:
+            # 모델이 장황한 observation을 내도 메모/프롬프트가 무한 성장하지 않도록 상한
+            state["memo"] = observation[:500]
+
+        reason = "Model decision"
+        if speak and not utterance:
+            speak = False
+            reason = "Empty utterance"
+
+        emotion_res = "Neutral"
+        audio_filename = None
+        audio_url = None
+
+        if speak:
+            def process_tts(text):
+                tts_text = re.sub(r'[^\u0000-\uFFFF]', '', text)
+                emo = analyze_emotion(text)
+                wav_bytes = text_to_speech(tts_text, emo) if server_config.TTS.TTS_MODE != 0 else None
+                return emo, wav_bytes
+
+            try:
+                emo, wav_bytes = await asyncio.to_thread(process_tts, utterance)
+                emotion_res = emo
+                if wav_bytes is not None:
+                    audio_filename, audio_url = store_wav(wav_bytes, websocket.url.hostname)
+            except Exception as e:
+                logger.warning(f"⚠️ Observe TTS Error: {e}")
+
+            state["recent_utterances"].append(utterance)
+
+        try:
+            await websocket.send_json({
+                "op": "observe_result",
+                "should_speak": speak,
+                "llm_response": utterance if speak else None,
+                "reason": reason,
+                "emotion": emotion_res,
+                "audio_filename": audio_filename,
+                "audio_url": audio_url,
+            })
+        except RuntimeError as e:
+            if "once a close message has been sent" in str(e):
+                logger.warning("⚠️ Observe: 클라이언트가 결과 수신 전에 연결을 끊었습니다.")
+            else:
+                raise
+        logger.info(f"👀 Observe[{client_id}]: speak={speak} ({reason}) / memo: {state['memo'][:60]}")
+
+        # 발화한 경우에만 백그라운드 이벤트로 기록 (현행 클라이언트 동작 재현)
+        if speak and utterance:
+            await record_log("System:BackgroundEvent", utterance, emotion_res)
+
+    except Exception as e:
+        logger.exception(f"⚠️ Observe Error: {e}")
+    finally:
+        # 프레임 파일은 어떤 경로로든 이 틱이 끝나면 즉시 삭제한다 (과거 이미지 보관 없음)
+        cleanup_temp_images([current_image_path])
+        if client_id in client_states:
+            client_states[client_id]["is_processing"] = False

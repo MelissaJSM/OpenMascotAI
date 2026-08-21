@@ -37,9 +37,9 @@ def _fresh_state(**overrides):
 
 @pytest.fixture
 def observe_env(tmp_path, monkeypatch):
-    monkeypatch.setattr(handlers, "TEMP_IMAGE_PATH", str(tmp_path))
+    monkeypatch.setattr(handlers.observe, "TEMP_IMAGE_PATH", str(tmp_path))
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)
-    monkeypatch.setattr(handlers, "analyze_emotion", lambda text: "Neutral")
+    monkeypatch.setattr(handlers.observe, "analyze_emotion", lambda text: "Neutral")
     monkeypatch.setattr(server_config.LLM, "OBSERVE_HASH_THRESHOLD", 10, raising=False)
     handlers.client_states.clear()
 
@@ -52,7 +52,7 @@ def observe_env(tmp_path, monkeypatch):
 def test_static_frame_dropped_without_llm_call(observe_env, monkeypatch):
     """직전 처리 프레임과 dHash가 같으면 LLM을 부르지 않고 조용히 폐기 + 파일 삭제."""
     called = []
-    monkeypatch.setattr(handlers, "generate_llm_response",
+    monkeypatch.setattr(handlers.observe, "generate_llm_response",
                         lambda **kw: called.append(kw) or "{}")
     handlers.client_states["c1"] = _fresh_state(
         memo="기존 메모",
@@ -76,7 +76,7 @@ def test_speak_true_sends_result_and_updates_state(observe_env, monkeypatch):
             "utterance": "오, 그 코드 재밌어 보여요!",
         })
 
-    monkeypatch.setattr(handlers, "generate_llm_response", fake_llm)
+    monkeypatch.setattr(handlers.observe, "generate_llm_response", fake_llm)
 
     ws = FakeWebSocket()
     asyncio.run(handlers.handle_observe(ws, "c1", {"image_id": observe_env.image_id}))
@@ -100,7 +100,7 @@ def test_speak_false_updates_memo_but_not_utterances(observe_env, monkeypatch):
     def fake_llm(**kwargs):
         return json.dumps({"observation": "같은 화면 계속", "speak": False, "utterance": ""})
 
-    monkeypatch.setattr(handlers, "generate_llm_response", fake_llm)
+    monkeypatch.setattr(handlers.observe, "generate_llm_response", fake_llm)
 
     ws = FakeWebSocket()
     asyncio.run(handlers.handle_observe(ws, "c1", {"image_id": observe_env.image_id}))
@@ -120,7 +120,7 @@ def test_recent_utterances_fed_back_as_assistant_history(observe_env, monkeypatc
         captured.update(kwargs)
         return json.dumps({"observation": "x", "speak": False})
 
-    monkeypatch.setattr(handlers, "generate_llm_response", fake_llm)
+    monkeypatch.setattr(handlers.observe, "generate_llm_response", fake_llm)
     handlers.client_states["c1"] = _fresh_state(
         recent_utterances=deque(["예전에 한 말"], maxlen=5),
     )
@@ -129,13 +129,13 @@ def test_recent_utterances_fed_back_as_assistant_history(observe_env, monkeypatc
     asyncio.run(handlers.handle_observe(ws, "c1", {"image_id": observe_env.image_id}))
 
     assert captured["recent_conversation"] == [{"role": "assistant", "content": "예전에 한 말"}]
-    assert captured["inputType"] == handlers.InputTypeValue.OBSERVE
+    assert captured["inputType"] == handlers.observe.InputTypeValue.OBSERVE
     assert captured["image_paths"] == [observe_env.image_path]
 
 
 def test_invalid_json_ignores_tick_and_keeps_state(observe_env, monkeypatch):
     """grammar 강제로 사실상 발생 불가지만, 파싱 실패 시 상태 불변 + 무응답 + 파일 삭제."""
-    monkeypatch.setattr(handlers, "generate_llm_response", lambda **kw: "JSON 아님")
+    monkeypatch.setattr(handlers.observe, "generate_llm_response", lambda **kw: "JSON 아님")
 
     ws = FakeWebSocket()
     asyncio.run(handlers.handle_observe(ws, "c1", {"image_id": observe_env.image_id}))
@@ -150,7 +150,7 @@ def test_invalid_json_ignores_tick_and_keeps_state(observe_env, monkeypatch):
 
 def test_busy_state_drops_frame_and_deletes_file(observe_env, monkeypatch):
     called = []
-    monkeypatch.setattr(handlers, "generate_llm_response",
+    monkeypatch.setattr(handlers.observe, "generate_llm_response",
                         lambda **kw: called.append(kw) or "{}")
     handlers.client_states["c1"] = _fresh_state(is_processing=True)
 
@@ -170,7 +170,7 @@ def test_llm_timeout_leaves_state_untouched(observe_env, monkeypatch):
         awaitable.close()  # 시작 전 코루틴 정리 (RuntimeWarning 방지)
         raise asyncio.TimeoutError()
 
-    monkeypatch.setattr(handlers.asyncio, "wait_for", fake_wait_for)
+    monkeypatch.setattr(handlers.observe.asyncio, "wait_for", fake_wait_for)
 
     ws = FakeWebSocket()
     asyncio.run(handlers.handle_observe(ws, "c1", {"image_id": observe_env.image_id}))
@@ -186,7 +186,7 @@ def test_llm_timeout_leaves_state_untouched(observe_env, monkeypatch):
 def test_tts_enabled_writes_audio_and_url(observe_env, monkeypatch, tmp_path):
     """TTS 활성 시 wav 저장 + audio_url 생성 경로 검증."""
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 1)
-    monkeypatch.setattr(handlers, "text_to_speech", lambda text, emo: b"RIFFfake")
+    monkeypatch.setattr(handlers.observe, "text_to_speech", lambda text, emo: b"RIFFfake")
     audio_dir = tmp_path / "audio"
     audio_dir.mkdir()
     monkeypatch.setattr(audio_store, "AUDIO_SAVE_PATH", str(audio_dir))
@@ -194,7 +194,7 @@ def test_tts_enabled_writes_audio_and_url(observe_env, monkeypatch, tmp_path):
     def fake_llm(**kwargs):
         return json.dumps({"observation": "x", "speak": True, "utterance": "안녕!"})
 
-    monkeypatch.setattr(handlers, "generate_llm_response", fake_llm)
+    monkeypatch.setattr(handlers.observe, "generate_llm_response", fake_llm)
 
     ws = FakeWebSocket()
     asyncio.run(handlers.handle_observe(ws, "c1", {"image_id": observe_env.image_id}))

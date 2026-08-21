@@ -49,10 +49,10 @@ def chat_env(db_env, monkeypatch):
     """LLM/TTS/컨텍스트 대역 — handle_chat이 chat_result까지 도달하게 한다."""
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)
     monkeypatch.setattr(server_config.LLM, "MEMORY_SUMMARY_ENABLE", False, raising=False)
-    monkeypatch.setattr(handlers, "analyze_emotion", lambda text: "Joy")
-    monkeypatch.setattr(handlers.memory, "fetch_chat_context",
+    monkeypatch.setattr(handlers.chat, "analyze_emotion", lambda text: "Joy")
+    monkeypatch.setattr(handlers.chat.memory, "fetch_chat_context",
                         lambda db, tokenizer, ctx: ([], ""))
-    monkeypatch.setattr(handlers, "generate_llm_response",
+    monkeypatch.setattr(handlers.chat, "generate_llm_response",
                         lambda **kw: "안녕하세요, 반가워요!")
 
 
@@ -87,7 +87,7 @@ def test_log_write_failure_does_not_block_reply(chat_env, monkeypatch):
     def boom(self, *args, **kwargs):
         raise RuntimeError("DB 죽음")
 
-    monkeypatch.setattr(handlers.DatabaseManager, "insert_log", boom)
+    monkeypatch.setattr(handlers.chat.DatabaseManager, "insert_log", boom)
 
     ws = FakeWebSocket()
     asyncio.run(handlers.handle_chat(ws, {"text": "기록 실패 테스트"}))
@@ -103,9 +103,9 @@ def test_log_write_failure_does_not_block_reply(chat_env, monkeypatch):
 def observe_env(db_env, tmp_path, monkeypatch):
     img_dir = tmp_path / "img"
     img_dir.mkdir()
-    monkeypatch.setattr(handlers, "TEMP_IMAGE_PATH", str(img_dir))
+    monkeypatch.setattr(handlers.observe, "TEMP_IMAGE_PATH", str(img_dir))
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)
-    monkeypatch.setattr(handlers, "analyze_emotion", lambda text: "Neutral")
+    monkeypatch.setattr(handlers.observe, "analyze_emotion", lambda text: "Neutral")
     monkeypatch.setattr(server_config.LLM, "OBSERVE_HASH_THRESHOLD", 10, raising=False)
     handlers.client_states.clear()
 
@@ -116,7 +116,7 @@ def observe_env(db_env, tmp_path, monkeypatch):
 
 
 def test_observe_speak_writes_background_event(observe_env, monkeypatch):
-    monkeypatch.setattr(handlers, "generate_llm_response", lambda **kw: json.dumps({
+    monkeypatch.setattr(handlers.observe, "generate_llm_response", lambda **kw: json.dumps({
         "observation": "유저가 코드를 보는 중",
         "speak": True,
         "utterance": "그 코드 재밌어 보여요!",
@@ -134,7 +134,7 @@ def test_observe_speak_writes_background_event(observe_env, monkeypatch):
 
 
 def test_observe_silent_writes_nothing(observe_env, monkeypatch):
-    monkeypatch.setattr(handlers, "generate_llm_response", lambda **kw: json.dumps({
+    monkeypatch.setattr(handlers.observe, "generate_llm_response", lambda **kw: json.dumps({
         "observation": "같은 화면 계속", "speak": False, "utterance": "",
     }))
 
@@ -146,8 +146,8 @@ def test_observe_silent_writes_nothing(observe_env, monkeypatch):
 
 def test_notification_writes_background_event(db_env, monkeypatch):
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)
-    monkeypatch.setattr(handlers, "analyze_emotion", lambda text: "Surprise")
-    monkeypatch.setattr(handlers, "generate_llm_response",
+    monkeypatch.setattr(handlers.notification, "analyze_emotion", lambda text: "Surprise")
+    monkeypatch.setattr(handlers.notification, "generate_llm_response",
                         lambda **kw: "새 메시지가 왔네요!")
 
     ws = FakeWebSocket()
@@ -168,7 +168,7 @@ def test_feedback_updates_log(db_env, monkeypatch):
     log_id = DatabaseManager().insert_log("질문", "원래 응답", "Neutral")
     assert log_id is not None
 
-    monkeypatch.setattr(handlers, "generate_llm_response",
+    monkeypatch.setattr(handlers.chat, "generate_llm_response",
                         lambda *a, **kw: "개선된 응답")
 
     ws = FakeWebSocket()
@@ -187,13 +187,13 @@ def test_feedback_updates_log(db_env, monkeypatch):
 def test_feedback_update_failure_does_not_block_reply(db_env, monkeypatch):
     log_id = DatabaseManager().insert_log("질문", "원래 응답", "Neutral")
 
-    monkeypatch.setattr(handlers, "generate_llm_response",
+    monkeypatch.setattr(handlers.chat, "generate_llm_response",
                         lambda *a, **kw: "개선된 응답")
 
     def boom(self, *args, **kwargs):
         raise RuntimeError("DB 죽음")
 
-    monkeypatch.setattr(handlers.DatabaseManager, "update_feedback", boom)
+    monkeypatch.setattr(handlers.chat.DatabaseManager, "update_feedback", boom)
 
     ws = FakeWebSocket()
     asyncio.run(handlers.handle_feedback(ws, {"feedback": "힌트", "number": log_id}))
