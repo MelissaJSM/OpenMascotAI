@@ -75,3 +75,10 @@
 ## 비범위
 
 - 설정창 내 다운로드 진행률(B안). 릴리스 노트 표시. 자동 재시도.
+
+## 구현 결과 (2026-08-21)
+
+- 커밋: `18aa930`(settings) · `fc6993f`(순수 판정) · `30355da`(씬 베이크 + enum) · `8e12645`(컨트롤러·배선·트레이) · `8e10c97`(인트로 pendingTag) · `754be05`(베이크 보정) · `e598417`(리뷰 반영). EditMode 전체 812/813(실패 1건은 기존 OnnxRuntime 패키지 테스트).
+- 설계 대비: 탭 행은 5개(최신 확인 버튼을 별도 행 `CheckRow`로 분리 — 라벨+버튼 행 템플릿 재사용이 더 단순). 인트로는 `checkOnStartup`이 꺼진 채 pendingTag만 있고 그 사이 더 새 버전이 나오면 묻지 않고 통과(일반 흐름 = 확인 끔).
+- 베이크: `Tools/OpenMascotAI/Bake Update Tab`(멱등, SelfCheck). 씬에 `NavRail/NavButtons/Nav_업데이트`(11번째, 마커 포함)·`ContentArea/Update`(CardHeader + CurrentVersionRow/LatestVersionRow/CheckRow/IsUpdateCheckOnStartup/UpdateNowRow), `PanelManager.tabs[10]`·`SettingController.tabButtons[10]`·`ToggleManager.toggles[13]`·`NavRailSelection.Markers[10]` 등록. `ControlSkinOriginals`에 `Nav_업데이트` 고스트 블록(스킨 재베이크 대비).
+- 남은 수동 확인(빌드): 탭 표시·[최신 버전 확인]·토글 반영·[지금 업데이트] → 재시작 → 인트로가 묻지 않고 적용. 환경 `C:\om-e2e`(계획 Task 7).
