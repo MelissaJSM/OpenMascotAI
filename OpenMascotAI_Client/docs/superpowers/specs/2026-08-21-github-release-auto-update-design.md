@@ -92,11 +92,12 @@ UpdateApplier.Run(stageDir, appDir, oldPid)
 | 단위 | 위치 | 역할 | 의존 |
 |---|---|---|---|
 | `SemVer` | `Intro/Model` (순수) | `v1.2.6`/`1.2.6` 파싱·비교 | 없음 |
-| `ReleaseFeed` | `Intro/Model` (순수) | GitHub latest JSON → (tag, zip URL, sha256 URL). 자산 이름 규약 `*-win64.zip` | JsonUtility |
+| `ReleaseFeed` | `Intro/Model` (순수) | GitHub latest JSON → (tag, zip URL, sha256 URL). 자산 이름 규약 `*-win64.zip` | 없음 — 엔진 비의존 어셈블리라 JsonUtility 대신 내장 `MiniJson` 스캐너(구현 시 변경) |
 | `UpdatePlan` | `Intro/Model` (순수) | stage 상대경로 목록 → 스왑/덮어쓰기/불가침 분류 · zip 엔트리 경로 탈출 판정 · 디스크 여유 계산 | 없음 |
 | `UpdateFlowModel` | `Intro/Model` (순수) | 단계 문구·버튼 라벨·"물어볼지" 판정(토글·skipped·비교) | SemVer |
 | `UpdateChecker` | `Intro/` | API 호출·다운로드·sha256 검증·압축 해제·stage 기동 코루틴 | FileDownloadService, IntroView |
-| `UpdateApplier` | `Windows/` | 적용 모드 진입점(인자 파싱) · 파일 스왑 · 롤백 · apply.log | UpdatePlan, AppRelauncher |
+| `UpdateApplier` | `Intro/Model` (순수, 파일 IO) | 파일 스왑 · 롤백 · Run(대기·재기동 주입) — EditMode 테스트 대상 | UpdatePlan |
+| `UpdateApplyBootstrap` | `Windows/` | 적용 모드 진입점(인자 파싱·apply.log·존재 폴링 대기·Process.Kill) | UpdateApplier, AppRelauncher |
 | `IntroFlowController` / `IntroView` | 기존 | `UpdateCheck` 단계·잔재 정리 추가 · `ShowPrompt(msg, primaryLabel, secondaryLabel)` 1개 추가 | — |
 | `AppSettings.update` | `Settings/` | `checkOnStartup=true`, `skippedVersion=""`, `feedUrlOverride=""`(개발용 — 공개 전 로컬 JSON/프리릴리스로 E2E 시험) | — |
 | `FileDownloadService` | 기존 | SHA-256 검증 옵션 추가(현재 SHA1 전용) | — |
