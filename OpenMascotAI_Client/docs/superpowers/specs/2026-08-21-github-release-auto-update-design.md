@@ -57,9 +57,9 @@ UpdateCheck
       실패 → 기존 실패 화면 "[재시도] [그래도 시작]" (그래도 시작 = 업데이트 없이 부팅)
 ```
 
-`LoadSettings` 직후(UpdateCheck 앞)에 **잔재 정리**: `_update/`가 있으면 `apply.log`를
-`update-last.log`로 한 장 남기고 stage·zip을 삭제한다. stage exe가 아직 종료 중이라 잠겨 있으면
-조용히 다음 부팅에 재시도.
+`LoadSettings` 직후(UpdateCheck 앞, `checkOnStartup`이 꺼져 있어도)에 **잔재 정리**: `_update/`가 있으면 `apply.log`를
+`update-last.log`로 한 장 남기고 stage·zip을 삭제한다. stage exe가 아직 살아 있으면(쓰기 open 프로브로 잠금 확인)
+부분 삭제 없이 통째로 건너뛰고 다음 부팅에 재시도.
 
 ## 3. 적용 모드 (`--apply-update`)
 
@@ -78,14 +78,19 @@ UpdateApplier.Run(stageDir, appDir, oldPid)
       루트 파일(GameAssembly.dll, UnityPlayer.dll, *.json, … , OpenMascotAI.exe) → 덮어쓰기, exe는 맨 마지막
       CharacterPacks/     → 파일 단위 덮어쓰기 (동봉 기본 팩 갱신; 런타임 사본 Characters/ 는 안 건드림)
       그 외 전부(Characters/, settings.json, 캡처·로그, 사용자가 둔 파일) → 불가침
- 3. 성공 → OpenMascotAI_Data.old 삭제 → <appDir>/OpenMascotAI.exe 를 AppRelauncher 로 기동 → Exit(0)
-    실패 → OpenMascotAI_Data.old 를 되돌려 놓고(롤백) 구 exe 기동 → Exit(1)
- 4. 모든 단계를 <appDir>/_update/apply.log 에 남김 (배치모드라 Unity 로그가 보이지 않으므로)
+ 2-1. 스왑 직후 옛 _Data의 `StreamingAssets/Vad/`(런타임이 내려받은 VAD 모델 — UpdatePlan.PreservedDataDirs)를 새 _Data로 되살림(새 빌드에 없는 파일만)
+ 3. 성공 → OpenMascotAI_Data.old 삭제 → <appDir>/OpenMascotAI.exe 를 AppRelauncher 로 기동 → 종료코드 0 (재기동만 실패하면 2)
+    실패 → 덮어쓴 파일은 _update/backup/ 에서 복원, _Data 는 rename 으로 .old 복귀(반쪽 스왑 포함) → 구 exe 기동 → 종료코드 1
+    stage 에 exe 가 없음 → 손대지 않고 구 exe 기동 → 1 / 구 프로세스가 30초 안에 안 죽음 → 손대지 않음(구 앱이 살아 있다) → 1
+ 4. 모든 단계를 <appDir>/_update/apply.log 에 남김 (배치모드라 Unity 로그가 보이지 않으므로). 종료코드는 stage/apply-exit.log.
+ 5. 프로세스 종료·대기는 Win32 직접 호출(ExitProcess·OpenProcess 폴링) — IL2CPP 의 System.Diagnostics.Process/Environment.Exit 는
+    프로세스를 끝내지 못해 유령 batchmode 프로세스가 남는다(2026-08-21 E2E 실측). 부트스트랩은 어떤 예외 경로에서도 finally 로 종료하며,
+    appDir 을 아는 상태에서 실패하면 최후 수단으로 거기 exe 를 띄운다.
 ```
 
 `_Data` 스왑이 핵심 안전장치다: 복사 도중 전원이 꺼져도 `.old`가 남아 복구 가능하고, 반쪽짜리
-`_Data`로 부팅하는 일이 없다. 이전 부팅의 `OpenMascotAI_Data.old`가 남아 있으면(비정상 종료) 적용
-시작 시 삭제한다.
+`_Data`로 부팅하는 일이 없다. 적용 시작 시 `_Data`가 없고 `.old`만 있으면(두 rename 사이 사망) `.old`를 먼저
+제자리로 돌리고, 그 밖의 `.new`/`.old`/`backup` 잔재는 삭제한다.
 
 ## 4. 코드 배치
 
@@ -95,12 +100,13 @@ UpdateApplier.Run(stageDir, appDir, oldPid)
 | `ReleaseFeed` | `Intro/Model` (순수) | GitHub latest JSON → (tag, zip URL, sha256 URL). 자산 이름 규약 `*-win64.zip` | 없음 — 엔진 비의존 어셈블리라 JsonUtility 대신 내장 `MiniJson` 스캐너(구현 시 변경) |
 | `UpdatePlan` | `Intro/Model` (순수) | stage 상대경로 목록 → 스왑/덮어쓰기/불가침 분류 · zip 엔트리 경로 탈출 판정 · 디스크 여유 계산 | 없음 |
 | `UpdateFlowModel` | `Intro/Model` (순수) | 단계 문구·버튼 라벨·"물어볼지" 판정(토글·skipped·비교) | SemVer |
-| `UpdateChecker` | `Intro/` | API 호출·다운로드·sha256 검증·압축 해제·stage 기동 코루틴 | FileDownloadService, IntroView |
+| `UpdateChecker` | `Intro/` | API 호출·다운로드·sha256 검증·안전 압축 해제·stage 기동·잔재 정리 코루틴(UI는 콜백 주입) | FileDownloadService, UpdatePlan, UpdateFlowModel, AppRelauncher, Win32Process |
 | `UpdateApplier` | `Intro/Model` (순수, 파일 IO) | 파일 스왑 · 롤백 · Run(대기·재기동 주입) — EditMode 테스트 대상 | UpdatePlan |
 | `UpdateApplyBootstrap` | `Windows/` | 적용 모드 진입점(인자 파싱·apply.log·존재 폴링 대기·Process.Kill) | UpdateApplier, AppRelauncher |
 | `IntroFlowController` / `IntroView` | 기존 | `UpdateCheck` 단계·잔재 정리 추가 · `ShowPrompt(msg, primaryLabel, secondaryLabel)` 1개 추가 | — |
 | `AppSettings.update` | `Settings/` | `checkOnStartup=true`, `skippedVersion=""`, `feedUrlOverride=""`(개발용 — 공개 전 로컬 JSON/프리릴리스로 E2E 시험) | — |
-| `FileDownloadService` | 기존 | SHA-256 검증 옵션 추가(현재 SHA1 전용) | — |
+| `FileDownloadService` | 기존 | 해시 검증 생략 옵션(expectedSha1 비움) + `ComputeSha256` — zip은 사이드카로 호출부가 검증 | — |
+| `Win32Process` | `Windows/` | kernel32 P/Invoke: 현재 pid·ExitProcess·존재 폴링 대기 | — |
 | `scripts/package-release.ps1` | 리포 루트 `scripts/` | zip + `.sha256` 생성 | — |
 
 `AppSettings.update` 섹션은 기본값이 있는 필드 추가라 스키마 버전 마이그레이션이 필요 없다.
