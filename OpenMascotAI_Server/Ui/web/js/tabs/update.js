@@ -48,6 +48,15 @@ export function init(state) {
   applyProgress(((state && state.downloads) || {})[KEY]);
   on("update_status", applyStatus);
   on("download_progress", (p) => { if (p && p.key === KEY) applyProgress(p); });
+  // 브라우저 탭으로 열어 둔 경우: 적용 뒤 새 관리 패널에 ws가 재연결되면 /api/state를 다시 읽어
+  // 현재 버전·phase("applying" 고착)·진행 표시를 새 패널 기준으로 맞춘다(pywebview 경로는 창이 새로 뜨므로 무관).
+  on("reconnect", async () => {
+    try {
+      const s = await api.get("/api/state");
+      applyStatus((s && s.update) || { current: s && s.version });
+      applyProgress(((s && s.downloads) || {})[KEY]);
+    } catch (_) { /* 재연결 직후 일시 실패는 다음 이벤트가 덮는다 */ }
+  });
 }
 
 function applyStatus(st) {
