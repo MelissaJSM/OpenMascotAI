@@ -2,11 +2,13 @@ using System.IO;
 
 namespace OpenMascotAI.Intro
 {
-    /// <summary>인트로 체크 단계. 순서: LoadSettings → ServerHealth → VadEnsure → Done.</summary>
-    public enum IntroStep { LoadSettings, ServerHealth, VadEnsure, Done }
+    /// <summary>인트로 체크 단계. 순서: LoadSettings → UpdateCheck → ServerHealth → VadEnsure → Done.
+    /// UpdateCheck는 설정 뒤(토글·건너뛴 버전), 서버 앞(서버가 꺼져 있어도 업데이트는 돼야 한다).</summary>
+    public enum IntroStep { LoadSettings, UpdateCheck, ServerHealth, VadEnsure, Done }
 
-    /// <summary>멈춤을 유발하는 실패 종류. LoadSettings는 실패 경로가 없다(settings.json 동기 로드 — 손상·읽기 실패도 기본값으로 기동).</summary>
-    public enum IntroFailure { None, Server, Download }
+    /// <summary>멈춤을 유발하는 실패 종류. LoadSettings는 실패 경로가 없다(settings.json 동기 로드 — 손상·읽기 실패도 기본값으로 기동).
+    /// Update는 '확인' 실패가 아니라 사용자가 [지금 업데이트]를 누른 뒤의 실패만이다(확인 실패는 조용히 통과).</summary>
+    public enum IntroFailure { None, Server, Download, Update }
 
     /// <summary>인트로 흐름의 순수 로직 — 전이·문구·버튼 구성·경로/URL 조립.
     /// 문구는 승인된 목업이 단일 출처다(임의 수정 금지).</summary>
@@ -14,7 +16,8 @@ namespace OpenMascotAI.Intro
     {
         public static IntroStep Next(IntroStep step) => step switch
         {
-            IntroStep.LoadSettings => IntroStep.ServerHealth,
+            IntroStep.LoadSettings => IntroStep.UpdateCheck,
+            IntroStep.UpdateCheck  => IntroStep.ServerHealth,
             IntroStep.ServerHealth => IntroStep.VadEnsure,
             _                      => IntroStep.Done,
         };
@@ -22,6 +25,7 @@ namespace OpenMascotAI.Intro
         public static string StatusText(IntroStep step) => step switch
         {
             IntroStep.LoadSettings => "사용자 설정을 불러오고 있습니다…",
+            IntroStep.UpdateCheck  => "업데이트를 확인하고 있습니다…",
             IntroStep.ServerHealth => "서버 상태를 확인하고 있습니다…",
             IntroStep.VadEnsure    => "음성 인식에 필요한 파일을 확인하고 있습니다…",
             _                      => "시작합니다…",
@@ -29,6 +33,7 @@ namespace OpenMascotAI.Intro
 
         public static IntroFailure FailureFor(IntroStep step) => step switch
         {
+            IntroStep.UpdateCheck  => IntroFailure.Update,
             IntroStep.ServerHealth => IntroFailure.Server,
             IntroStep.VadEnsure    => IntroFailure.Download,
             _                      => IntroFailure.None,
@@ -38,11 +43,16 @@ namespace OpenMascotAI.Intro
         {
             IntroFailure.Server   => "서버에 연결할 수 없습니다. 서버가 켜져 있는지 확인해 주세요.",
             IntroFailure.Download => "VAD 모델을 내려받지 못했습니다. 네트워크 연결을 확인해 주세요.",
+            IntroFailure.Update   => "업데이트에 실패했습니다. 네트워크 연결을 확인해 주세요.",
             _                     => "",
         };
 
-        public static string ContinueLabel(IntroFailure failure) =>
-            failure == IntroFailure.Download ? "그래도 시작 (음성 인식 꺼짐)" : "그래도 시작";
+        public static string ContinueLabel(IntroFailure failure) => failure switch
+        {
+            IntroFailure.Download => "그래도 시작 (음성 인식 꺼짐)",
+            IntroFailure.Update   => "그래도 시작 (업데이트 없이)",
+            _                     => "그래도 시작",
+        };
 
         /// <summary>구 IntroHealthCheck/MySQLManager.CheckServerHealth와 동일 규칙의 /health URL.</summary>
         public static string HealthUrl(string ip, string port) => $"http://{ip}:{port}/health";
