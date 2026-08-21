@@ -69,3 +69,19 @@ def test_js_modules_have_balanced_brackets():
             assert stripped.count(open_) == stripped.count(close), (
                 f"{rel}: {open_}{close} 불균형 {stripped.count(open_)} vs {stripped.count(close)}")
         assert src.count("`") % 2 == 0, f"{rel}: 백틱 홀수"
+
+
+def test_js_relative_imports_resolve():
+    """ES 모듈 상대 import 지정자가 실제 파일로 해석되는지 — 하위 폴더(tabs/llm, tabs/ttsfilter)로
+    모듈을 옮길 때 `../`를 한 단계 빠뜨리면 테스트는 통과한 채 탭만 런타임에 죽는다(Node 없는 CI 가드)."""
+    modules = []
+    for root, _dirs, names in os.walk(WEB):
+        for n in names:
+            if n.endswith(".js"):
+                modules.append(os.path.relpath(os.path.join(root, n), WEB).replace(os.sep, "/"))
+    assert modules, "JS 모듈을 찾지 못함"
+    for rel in modules:
+        base = os.path.dirname(os.path.join(WEB, rel))
+        for spec in re.findall(r'from\s+"(\.[^"]+)"', _read(rel)):
+            target = os.path.normpath(os.path.join(base, spec))
+            assert os.path.isfile(target), f"{rel} → {spec} (해석: {target})"

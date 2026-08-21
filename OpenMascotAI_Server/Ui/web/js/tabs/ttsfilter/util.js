@@ -1,7 +1,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/ttsfilter/util.js
 // TTS/필터 탭 공용 소형 유틸 — 라디오/셀렉트 HTML 조립·읽기·쓰기, 진릿값 해석.
-// tabs/ttsfilter.js의 잡동사니 섹션을 그대로 옮겼다 (aux_gpu.js·ref_audio.js도 쓴다).
+// tabs/ttsfilter.js의 잡동사니 섹션을 그대로 옮겼다 (ref_audio.js도 함께 쓴다).
 // ──────────────────────────────────────────────────────────────────────────────
 export function radioHtml(name, label, value, checked) {
   return `<label><input type="radio" name="${name}" value="${value}"` +
