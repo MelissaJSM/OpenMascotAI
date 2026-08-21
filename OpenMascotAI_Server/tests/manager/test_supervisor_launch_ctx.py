@@ -1,0 +1,44 @@
+"""_build_llm_invocation — llama-server -c 에 슬롯 예비분이 더해지는지."""
+from types import SimpleNamespace
+
+import Core.server_config as server_config
+from Core.LlamaCpp.server_args import SLOT_RESERVE_TOKENS
+from Core.manager.supervisor_launch import SupervisorLaunchMixin
+
+
+def _pairs(args):
+    out = {}
+    for i in range(len(args) - 1):
+        out.setdefault(args[i], args[i + 1])
+    return out
+
+
+def _set_llm_config(monkeypatch, context):
+    monkeypatch.setattr(server_config.LLM, "CONTEXT", context)
+    monkeypatch.setattr(server_config.LLM, "LOCATION", "D:/m")
+    monkeypatch.setattr(server_config.LLM, "LOCATION_MODEL", "model.gguf")
+    monkeypatch.setattr(server_config.LLM, "GPU_INDEX", "0")
+    monkeypatch.setattr(server_config.LLM, "GPU_SPLIT", "100")
+    monkeypatch.setattr(server_config.LLM, "CPU_THREADS", 4)
+    monkeypatch.setattr(server_config.LLM, "CACHE_QUANT", "f16")
+
+
+def _invoke():
+    server_bin = SimpleNamespace(exe_path="D:/bin/llama-server.exe", bin_dir="D:/bin", env={})
+    return SupervisorLaunchMixin._build_llm_invocation(
+        SimpleNamespace(), server_bin=server_bin, mmproj_path="D:/m/mmproj.gguf",
+        lora_path="", mtp_path="", mtp_enabled=False, llm_api_key="k")
+
+
+def test_llm_context_flag_includes_slot_reserve(monkeypatch, restore_config_after):
+    _set_llm_config(monkeypatch, 10240)
+    args, cwd = _invoke()
+    assert _pairs(args)["-c"] == str(10240 + SLOT_RESERVE_TOKENS)
+    assert cwd == "D:/bin"
+
+
+def test_llm_context_flag_aligns_before_reserve(monkeypatch, restore_config_after):
+    """UI 값이 256 배수가 아니면 먼저 올림 보정(align_context)한 뒤 예비분을 더한다."""
+    _set_llm_config(monkeypatch, 4000)
+    args, _ = _invoke()
+    assert _pairs(args)["-c"] == str(4096 + SLOT_RESERVE_TOKENS)

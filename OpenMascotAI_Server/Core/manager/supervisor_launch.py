@@ -18,7 +18,8 @@ import Core.gpu_info as gpu_info
 import Core.server_config as server_config
 from Core.LlamaCpp import gpu_config
 from Core.LlamaCpp.binaries import ServerBinary, resolve_server_binary
-from Core.LlamaCpp.server_args import build_server_args, resolve_model_files
+from Core.LlamaCpp.server_args import (build_server_args, llm_context_with_reserve,
+                                       resolve_model_files)
 from Core.manager.managed_process import init_server_settings
 from Core.process_utils import force_free_port, is_port_free
 
@@ -135,7 +136,10 @@ class SupervisorLaunchMixin:
                               llm_api_key: str) -> tuple[list[str], str]:
         """server_config에서 기동 인자(llama_args)와 실행 cwd를 구성한다."""
         llama_model_path = f"{server_config.LLM.LOCATION}/{server_config.LLM.LOCATION_MODEL}"
-        context_val = gpu_config.align_context(int(server_config.LLM.CONTEXT) if str(server_config.LLM.CONTEXT).isdigit() else 4096)
+        # UI의 CONTEXT는 채팅 예산의 기준(히스토리 70%·max_tokens)이고, 서버 -c에는
+        # 관찰/요약/알림 슬롯이 공유 KV에서 쓸 예비분을 더한다 (스펙 2026-08-21 슬롯 고정).
+        context_val = llm_context_with_reserve(gpu_config.align_context(
+            int(server_config.LLM.CONTEXT) if str(server_config.LLM.CONTEXT).isdigit() else 4096))
         tensor_split_str = gpu_config.select_active_tensor_split(
             str(server_config.LLM.GPU_INDEX), str(server_config.LLM.GPU_SPLIT)
         )
