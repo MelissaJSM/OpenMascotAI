@@ -1261,3 +1261,83 @@ def test_startup_check_logs_server_update(tmp_path, monkeypatch, caplog):
     with caplog.at_level(logging.INFO, logger="system.manager.startup"):
         startup_checks.log_server_update_check(svc)
     assert any("새 버전 v1.1.0" in r.message and r.levelno == logging.WARNING for r in caplog.records)
+
+
+# ── 서버 자체 업데이트: 잡 스레드 → 루프 스레드 핸드오프 ─────────────────────
+def _stage_zip(files: dict, version="9.9.9") -> bytes:
+    import io, zipfile
+    from Core.manager.update import manifest as mf
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        for rel, text in files.items():
+            zf.writestr(rel, text)
+        entries = [{"path": rel, "sha256": mf.sha256_bytes(files[rel].encode()), "size": len(files[rel].encode())}
+                   for rel in sorted(files)]
+        zf.writestr(mf.MANIFEST_NAME, json.dumps({"version": version, "files": entries}))
+    return buf.getvalue()
+
+
+class _StreamResp:
+    def __init__(self, data): self._d = data; self.headers = {"Content-Length": str(len(data))}
+    def raise_for_status(self): pass
+    def iter_content(self, chunk_size):
+        for i in range(0, len(self._d), chunk_size): yield self._d[i:i + chunk_size]
+    def close(self): pass
+
+
+def _arm_update(c, monkeypatch, tmp_path):
+    """최신 릴리즈가 있고 zip이 정상 stage로 풀리도록 꾸민다. 작업 폴더는 tmp로 돌린다."""
+    import Core.manager.download_jobs as jobs
+    from Core.manager.update import feed
+    svc = c.app.state.update_service
+    svc.root = str(tmp_path / "root")
+    os.makedirs(svc.root, exist_ok=True)
+    svc.job.save_dir = svc.update_dir
+    data = _stage_zip({"openmascotai.py": "new", "scripts/apply_update.py": "X"})
+    monkeypatch.setattr(feed, "fetch_latest",
+                        lambda url, timeout=5.0: feed.ReleaseInfo("v9.9.9", "https://e/s.zip", "s.zip", len(data), ""))
+    monkeypatch.setattr(jobs, "http_get_stream", lambda url: _StreamResp(data))
+    return svc
+
+
+def test_update_apply_hands_staging_off_to_loop(tmp_path, monkeypatch):
+    """잡 스레드의 on_staged가 루프 스레드에서 Supervisor.stop → 적용기 기동 → shutdown까지 간다."""
+    import Core.manager.update.service as service_mod
+    with make_client(tmp_path, monkeypatch) as c:
+        svc = _arm_update(c, monkeypatch, tmp_path)
+        launched = []
+        monkeypatch.setattr(service_mod.subprocess, "Popen", lambda cmd, **kw: launched.append(cmd))
+        stopped = []
+        async def stop(*a, **kw): stopped.append(1)
+        c.app.state.supervisor.stop = stop
+        assert c.post("/api/update/apply").status_code == 200
+        assert _pump(c, lambda: c.app.state.shutdown_event.is_set(), tries=200)
+        assert stopped and launched and launched[0][1].endswith("apply_update.py")
+        assert svc.snapshot()["phase"] == "applying"
+        c.app.state.shutdown_event.clear()     # lifespan 종료가 정상 경로로 돌게 둔다
+
+
+def test_update_apply_restarts_server_when_applier_fails(tmp_path, monkeypatch):
+    """적용기 기동 실패면 멈춘 서버를 다시 띄우고 관리 패널은 살아 있어야 한다."""
+    with make_client(tmp_path, monkeypatch) as c:
+        svc = _arm_update(c, monkeypatch, tmp_path)
+        svc.launch_applier = lambda: False
+        sup = c.app.state.supervisor
+        calls = []
+        async def stop(*a, **kw): calls.append("stop")
+        async def start(*a, **kw): calls.append("start")
+        sup.stop, sup.start = stop, start
+        assert c.post("/api/update/apply").status_code == 200
+        assert _pump(c, lambda: "start" in calls, tries=200)
+        assert calls == ["stop", "start"] and not c.app.state.shutdown_event.is_set()
+
+
+def test_update_apply_job_error_frees_phase(tmp_path, monkeypatch):
+    """다운로드 자체가 실패하면 phase가 downloading에 갇히지 않고 재시도가 허용된다."""
+    import Core.manager.download_jobs as jobs
+    with make_client(tmp_path, monkeypatch) as c:
+        svc = _arm_update(c, monkeypatch, tmp_path)
+        monkeypatch.setattr(jobs, "http_get_stream", lambda url: (_ for _ in ()).throw(OSError("conn reset")))
+        assert c.post("/api/update/apply").status_code == 200
+        assert _pump(c, lambda: svc.snapshot()["phase"] == "failed", tries=200)
+        assert c.post("/api/update/apply").status_code == 200

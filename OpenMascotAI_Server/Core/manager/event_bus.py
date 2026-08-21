@@ -23,6 +23,11 @@ class EventBus:
         """앱 기동 시 uvicorn 이벤트 루프를 연결한다. 연결 전 publish는 재생 버퍼에만 쌓인다."""
         self._loop = loop
 
+    @property
+    def loop(self) -> asyncio.AbstractEventLoop | None:
+        """bind_loop로 연결된 루프(없으면 None) — 워커 스레드가 call_soon_threadsafe로 넘길 때 쓴다."""
+        return self._loop
+
     def subscribe(self) -> asyncio.Queue:
         """(이벤트 루프 안에서 호출) 새 구독 큐를 만들고 log 재생 버퍼를 먼저 채워 돌려준다."""
         q: asyncio.Queue = asyncio.Queue(maxsize=QUEUE_MAX)

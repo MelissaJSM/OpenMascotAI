@@ -152,12 +152,30 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
         try:
             await supervisor.stop()
             if not update_service.launch_applier():
+                # 적용기를 못 띄웠다 — 멈춘 서버를 되살리고 관리 패널은 그대로 둔다
+                _fire(supervisor.start(), "적용 실패 후 서버 재시작")
                 return
         except Exception:
             logger.exception("[업데이트] 적용 준비 중 오류")
             return
         shutdown_event.set()
-    update_service.on_staged = lambda: _fire(_finish_update_apply(), "서버 업데이트 적용")
+
+    def _on_staged():
+        # 잡 스레드에서 호출된다 — 코루틴은 반드시 루프 스레드에서 스케줄해야 한다(create_task는 스레드 안전하지 않다).
+        loop = bus.loop
+        if loop is None or loop.is_closed():
+            logger.error("[업데이트] 이벤트 루프 없음 — 적용을 시작할 수 없습니다")
+            update_service.mark_failed("이벤트 루프 없음")
+            return
+        coro = _finish_update_apply()
+        try:
+            loop.call_soon_threadsafe(_fire, coro, "서버 업데이트 적용")
+        except RuntimeError:
+            # is_closed() 검사와 스케줄 사이에 루프가 닫힌 경우(TOCTOU) — 코루틴을 닫아 경고를 남기지 않는다
+            coro.close()
+            logger.error("[업데이트] 이벤트 루프 닫힘 — 적용을 시작할 수 없습니다")
+            update_service.mark_failed("이벤트 루프 닫힘")
+    update_service.on_staged = _on_staged
 
     # ── 수명 주기 ────────────────────────────────────────────────
     def _gpu_payload(infos: list) -> dict:
@@ -452,7 +470,7 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
         ok, reason = await asyncio.to_thread(update_service.start_apply)
         if not ok:
             raise HTTPException(409, reason)
-        _fire(asyncio.to_thread(update_service.job.run), "서버 업데이트 다운로드")
+        _fire(asyncio.to_thread(update_service.run_job), "서버 업데이트 다운로드")
         return {"ok": True}
 
     @app.get("/api/update/last-log")

@@ -34,7 +34,8 @@ class UpdateService:
         self.current = current_version
         self.env = os.environ if env is None else env
         self.on_staged = on_staged                    # 호출: stage 준비 완료(잡 스레드에서)
-        self._info = None
+        self._info = None                             # 마지막 check() 결과(새 버전일 때만)
+        self._pending = None                          # 진행 중인 적용의 정보 스냅샷 — 이후 check()에 흔들리지 않는다
         self._lock = threading.Lock()
         self.status = {"current": current_version, "latest": None, "available": False, "checked_at": None,
                        "error": None, "phase": "idle", "last_result": self._last_summary()}
@@ -93,24 +94,41 @@ class UpdateService:
             for u in (self._info.zip_url, self._info.sha_url):
                 if u and not feed.url_allowed(u, override):
                     return False, "허용되지 않는 자산 URL 스킴: " + u
+            self._pending = self._info
             shutil.rmtree(self.update_dir, ignore_errors=True)
             os.makedirs(self.update_dir, exist_ok=True)
             self._set(phase="downloading", error=None)
             return True, ""
 
+    def run_job(self):
+        """라우트가 to_thread로 돌린다 — 훅(_on_downloaded)까지 못 간 실패·취소에서도 phase를 되돌린다.
+        (잡 예외 → failed, 제공자 실패·취소처럼 error 없이 끝난 경우 → idle)"""
+        try:
+            self.job.run()
+        finally:
+            if self.status.get("phase") == "downloading":
+                err = self.job.last.get("error")
+                self._set(phase="failed" if err else "idle", error=err)
+            if self.status.get("phase") not in ("staged", "applying"):
+                self._pending = None
+
+    def mark_failed(self, reason: str):
+        """호출부(app.py)가 적용을 이어갈 수 없을 때 — 예: 이벤트 루프 없음."""
+        self._set(phase="failed", error=reason)
+
     def _provider(self):
         """ArchiveJob이 run() 시점에 부른다 — 저장 이름은 잡이 URL basename으로 정한다."""
-        if self._info is None:
+        if self._pending is None:
             raise RuntimeError("적용할 업데이트 정보가 없습니다")
-        return self._info.zip_url
+        return self._pending.zip_url
 
     def _on_downloaded(self, archive_path):
         """잡 스레드 — sha256 → 해제 → 매니페스트 검증 → on_staged."""
-        job = self.job
+        job, info = self.job, self._pending
         try:
-            if self._info and self._info.sha_url:
+            if info and info.sha_url:
                 job.report(status_text="상태: 검증 중(sha256)...")
-                expected = self._first_token(self._fetch_text(self._info.sha_url))
+                expected = self._first_token(self._fetch_text(info.sha_url))
                 if not expected or len(expected) != 64:
                     raise RuntimeError("sha256 사이드카 형식 오류")
                 if mf.sha256_file(archive_path) != expected:
@@ -142,7 +160,7 @@ class UpdateService:
                 pass
             shutil.rmtree(self.stage_dir, ignore_errors=True)
             self._set(phase="failed", error=f"{type(e).__name__}: {e}")
-            job.report(status_text=f"상태: 실패 — {e}")
+            job.report(done=False, error=type(e).__name__, status_text=f"상태: 실패 — {e}")
 
     def launch_applier(self) -> bool:
         """Supervisor.stop 뒤 호출(app.py). 적용기를 분리 프로세스로 띄운다. True면 호출부가 shutdown을 진행한다."""
@@ -214,7 +232,7 @@ class UpdateService:
     def _fetch_text(url: str, timeout: float = 15.0) -> str:
         req = urllib.request.Request(url, headers={"User-Agent": "OpenMascotAI"})
         with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return resp.read().decode("utf-8", errors="replace")
+            return resp.read(4096).decode("utf-8", errors="replace")   # 사이드카는 한 줄 — 상한을 둔다
 
     @staticmethod
     def _extract(zip_path: str, stage_dir: str):

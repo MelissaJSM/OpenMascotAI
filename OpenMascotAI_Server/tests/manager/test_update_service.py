@@ -146,3 +146,102 @@ def test_cleanup_and_apply_respect_live_applier_lock(tmp_path, monkeypatch):
     monkeypatch.undo()
     svc.cleanup_leftovers()
     assert not os.path.isdir(upd)
+
+
+# ── run_job: 훅까지 못 간 실패·취소에서도 phase를 되돌린다 ────────────────────
+def _newer(monkeypatch, data, sha_url=""):
+    monkeypatch.setattr(feed, "fetch_latest", lambda url, timeout=5.0: feed.ReleaseInfo("v1.2.6", "https://e/s.zip", "s.zip", len(data), sha_url))
+
+
+def test_run_job_error_resets_phase_to_failed_and_allows_retry(tmp_path, monkeypatch):
+    svc, bus, dl, staged = _service(tmp_path, monkeypatch)
+    _newer(monkeypatch, b"x")
+    monkeypatch.setattr(jobs, "http_get_stream", lambda url: (_ for _ in ()).throw(OSError("conn reset")))
+    assert svc.start_apply()[0]
+    svc.run_job()
+    st = svc.snapshot()
+    assert st["phase"] == "failed" and st["error"] == "OSError" and not staged.is_set()
+    # 실패 뒤에는 다시 적용을 시작할 수 있어야 한다 ("downloading"에 갇히지 않는다)
+    ok, reason = svc.start_apply()
+    assert ok, reason
+    assert svc.snapshot()["phase"] == "downloading"
+
+
+def test_run_job_provider_failure_resets_phase_to_idle(tmp_path, monkeypatch):
+    svc, bus, dl, staged = _service(tmp_path, monkeypatch)
+    _newer(monkeypatch, b"x")
+    monkeypatch.setattr(jobs, "http_get_stream", lambda url: _Resp(b"x"))
+    assert svc.start_apply()[0]
+    svc._pending = None                      # 제공자가 URL을 못 준다 — 잡은 에러 없이 조용히 끝난다
+    svc.run_job()
+    assert svc.snapshot()["phase"] == "idle" and not staged.is_set()
+
+
+def test_run_job_cancel_resets_phase_to_idle(tmp_path, monkeypatch):
+    svc, bus, dl, staged = _service(tmp_path, monkeypatch)
+    data = b"x" * 4096
+    _newer(monkeypatch, data)
+    def stream(url):
+        svc.job.cancel()                     # 수신 루프 첫 청크에서 InterruptedError
+        return _Resp(data)
+    monkeypatch.setattr(jobs, "http_get_stream", stream)
+    assert svc.start_apply()[0]
+    svc.run_job()
+    assert svc.snapshot()["phase"] == "idle" and svc.snapshot()["error"] is None
+
+
+def test_staged_phase_survives_run_job(tmp_path, monkeypatch):
+    svc, bus, dl, staged = _service(tmp_path, monkeypatch)
+    data = _zip_of_stage({"openmascotai.py": "new"})
+    _newer(monkeypatch, data)
+    monkeypatch.setattr(jobs, "http_get_stream", lambda url: _Resp(data))
+    assert svc.start_apply()[0]
+    svc.run_job()
+    assert staged.is_set() and svc.snapshot()["phase"] == "staged"
+
+
+# ── 적용 정보 스냅샷: 진행 중 check()가 실패해도 잡은 영향받지 않는다 ────────────
+def test_pending_snapshot_survives_later_check_error(tmp_path, monkeypatch):
+    svc, bus, dl, staged = _service(tmp_path, monkeypatch)
+    data = _zip_of_stage({"openmascotai.py": "new"})
+    _newer(monkeypatch, data)
+    monkeypatch.setattr(jobs, "http_get_stream", lambda url: _Resp(data))
+    assert svc.start_apply()[0]
+    monkeypatch.setattr(feed, "fetch_latest", lambda url, timeout=5.0: (_ for _ in ()).throw(OSError("offline")))
+    svc.check()                              # _info는 지워지지만 _pending은 그대로
+    assert svc._provider() == "https://e/s.zip"
+    svc.run_job()
+    assert staged.is_set() and svc.snapshot()["phase"] == "staged"
+
+
+def test_mark_failed_sets_phase_and_error(tmp_path, monkeypatch):
+    svc, bus, _, _ = _service(tmp_path, monkeypatch)
+    svc.mark_failed("이벤트 루프 없음")
+    st = svc.snapshot()
+    assert st["phase"] == "failed" and st["error"] == "이벤트 루프 없음"
+    assert ("update_status", st) in bus.events
+
+
+# ── 스테이징 실패는 잡 상태에도 error로 남는다 ───────────────────────────────
+def test_staging_failure_is_reported_on_job(tmp_path, monkeypatch):
+    svc, bus, dl, staged = _service(tmp_path, monkeypatch)
+    data = _zip_of_stage({"openmascotai.py": "new"})
+    _newer(monkeypatch, data, sha_url="https://e/s.zip.sha256")
+    monkeypatch.setattr(jobs, "http_get_stream", lambda url: _Resp(data))
+    monkeypatch.setattr(svc, "_fetch_text", lambda url: "0" * 64 + "  s.zip\n")
+    assert svc.start_apply()[0]
+    svc.run_job()
+    last = svc.job.last
+    assert last["done"] is False and last["error"] == "RuntimeError" and "실패" in last["status_text"]
+
+
+def test_fetch_text_reads_bounded(monkeypatch):
+    import urllib.request
+    calls = []
+    class _R:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self, n=-1): calls.append(n); return b"abc  s.zip\n" + b"x" * 10000
+    monkeypatch.setattr(urllib.request, "urlopen", lambda req, timeout=15.0: _R())
+    out = UpdateService._fetch_text("https://e/s.zip.sha256")
+    assert calls == [4096] and out.startswith("abc")
