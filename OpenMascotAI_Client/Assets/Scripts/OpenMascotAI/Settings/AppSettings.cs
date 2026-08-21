@@ -139,6 +139,8 @@ namespace OpenMascotAI.Settings
         public string skippedVersion = "";
         /// <summary>개발용: latest API URL 대체(file:///… 로컬 JSON·프리릴리스 URL 등). 비면 정식 URL.</summary>
         public string feedUrlOverride = "";
+        /// <summary>설정창 '업데이트' 탭의 [지금 업데이트]가 남기는 태그 — 재시작 뒤 인트로가 묻지 않고 바로 내려받는다. 인트로가 소비 즉시 비운다.</summary>
+        public string pendingTag = "";
     }
 
     [Serializable]

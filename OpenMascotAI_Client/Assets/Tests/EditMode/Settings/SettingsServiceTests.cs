@@ -219,6 +219,7 @@ namespace OpenMascotAI.Settings.Tests
             draft.character.idleMotion = false;
             draft.server.ip = "10.0.0.2";
             draft.profile.userName = "편집";
+            draft.update.checkOnStartup = false;
             // 설정창 밖 기록(Current만)
             cur.misc.statusDockLeft = true;
             cur.voice.callName = "서버가바꾼이름";
@@ -228,6 +229,7 @@ namespace OpenMascotAI.Settings.Tests
             luciaState.hasPosition = true; luciaState.posX = 1f; luciaState.posY = 2f; luciaState.posZ = 3f;
             luciaState.scaleFactor = 1.5f;
             cur.update.skippedVersion = "v9.9.9";
+            cur.update.pendingTag = "v9.9.9";
             cur.server.ip = "외부";   // 서버 IP는 의도적으로 비이월(설정창 입력 우선)
 
             SettingsService.CarryOverExternalFields(cur, draft);
@@ -242,6 +244,8 @@ namespace OpenMascotAI.Settings.Tests
             Assert.AreEqual(1f, draftLucia.posX); Assert.AreEqual(2f, draftLucia.posY); Assert.AreEqual(3f, draftLucia.posZ);
             Assert.AreEqual(1.5f, draftLucia.scaleFactor);
             Assert.AreEqual("v9.9.9", draft.update.skippedVersion);
+            Assert.AreEqual("v9.9.9", draft.update.pendingTag, "pendingTag는 탭이 Current에 직접 기록 — 이월");
+            Assert.IsFalse(draft.update.checkOnStartup, "checkOnStartup은 설정창 토글이 Draft를 편집 — Draft 값 유지");
             // Draft 편집은 보존
             Assert.IsFalse(draft.character.idleMotion, "character 섹션 통째 이월 금지 — 편집 필드 보존");
             Assert.AreEqual("10.0.0.2", draft.server.ip, "서버 IP는 비이월");

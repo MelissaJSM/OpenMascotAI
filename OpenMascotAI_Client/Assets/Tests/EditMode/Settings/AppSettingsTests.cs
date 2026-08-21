@@ -167,6 +167,7 @@ namespace OpenMascotAI.Settings.Tests
             Assert.IsTrue(s.update.checkOnStartup);
             Assert.AreEqual("", s.update.skippedVersion);
             Assert.AreEqual("", s.update.feedUrlOverride);
+            Assert.AreEqual("", s.update.pendingTag);
         }
 
         [Test]
