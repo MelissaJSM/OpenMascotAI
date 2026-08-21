@@ -106,3 +106,11 @@
 
 ## 비범위 / 후속
 - 자동 적용·주기 폴링, 릴리스 노트 표시, 델타 업데이트, Lib/(GptSoVits 코드 포함)·Models 갱신(기존 라이브러리 탭 경로), 서비스/데몬 등록.
+
+## 구현 결과 (2026-08-21)
+
+- 커밋(main): `851ffb5`(버전 노출) → `c713445`(semver) → `bd51967`(feed) → `2161598`(manifest) → `5f50b5c`·`fe4711b`(applier + 리뷰 반영: apply.lock, 진입점 예외, pip tee/롤백 후 재pip) → `8398580`·`7a83281`(UpdateService/API/기동 확인 + 리뷰 반영: 루프 스레드 인계, phase 복귀) → `e1e58eb`(package-release.ps1 서버 zip) → `9d1148c`(클라 VersionCompat·서버 상태 줄 꼬리) → `a0a311c`(탭 ws 재연결 재조회) → `543de09`(스펙 드리프트) → `2993103`(최종 리뷰 반영: `file://` 다운로드, 적용기 대기 120초·힌트, cwd=root, last_result 갱신 순서, LOCK 재사용, 매니페스트 version↔태그 검사, stop 실패 시 failed, .gitignore).
+- 메모: Task 7(`Ui/web` 탭·배너·CSS)은 동시 커밋 경합으로 `fe4711b`에 함께 들어갔다(내용은 정상, 히스토리 재작성 안 함).
+- 테스트: 서버 pytest 전체 943 passed(`tests/manager/test_update_*.py` 포함), 클라 EditMode 817/818(실패 1건은 기존 `OrtUnityEnvTest.GetOrtLibPathExists`).
+- E2E(Windows, 자동 스크립트): 1.2.5 복사본(`venv` junction) + `OPENMASCOTAI_UPDATE_FEED=file://…latest.json` + `package-release.ps1 -Version 1.2.6` 산출물 → `/api/update/check` available → `/api/update/apply` → 다운로드·sha256·매니페스트 검증 → Supervisor 정지 → 적용기 기동 → 구 패널 종료 → `update-last.log`에 `overwrote 232 files, deleted 0 / pip ok / apply ok / relaunch ok / exit code 0` → 새 패널 1.2.6 응답 → `_update/` 제거·`data/` 보존 → `/api/shutdown` 정상. 1차 실행에서 httpx가 `file://`를 거부해 `http_get_stream`에 `file://` 분기를 추가(`2993103`)한 뒤 통과.
+- 미수행(수동 확인 남음): 손상 zip 롤백 실 E2E(단위 테스트로만 검증), Linux 경로, 브라우저 탭 폴백 UX, 클라 빌드에서 버전 꼬리 표시, 공개 리포 `Owner/Repo`·프리릴리스 동작.
