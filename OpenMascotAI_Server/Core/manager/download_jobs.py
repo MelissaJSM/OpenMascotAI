@@ -1,6 +1,6 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/manager/download_jobs.py
-# 다운로드 잡 클래스 + HTTP 헬퍼 (Core/manager/downloads.py에서 분리).
+# 다운로드 잡 클래스 + HTTP 헬퍼 (Core/manager/downloads.py에서 분리, HTTP 헬퍼는 download_http.py).
 # 잡은 워커 스레드에서 동기로 돌고, 진행 상황은 이벤트 버스로만 보고한다.
 # 위젯 호출(lbl_status.setText 등)은 report(status_text=...)로, QTimer 속도 계산은
 # progress()의 시간 스로틀로 치환했을 뿐 다운로드 규율(크기 일치 스킵, .part→replace,
@@ -17,111 +17,19 @@ import threading
 import time
 import zipfile
 
-import httpx
+import httpx  # noqa: F401 — 스트림 헬퍼는 download_http로 옮겼지만 테스트가 이 모듈 전역(dl.httpx)을 패치한다
 
 import Core.runtime.server_config as server_config
 from Core.LlamaCpp import binaries
+from Core.manager.download_http import (  # noqa: F401 — 잡 클래스가 모듈 전역으로 참조하고,
+    HF_API_TIMEOUT, REQUEST_TIMEOUT, HfApi, hf_hub_url, http_get_stream,  # 테스트가 이 이름을 패치한다
+    close_quietly,
+)
 
 logger = logging.getLogger("system.manager.download_jobs")
 
-REQUEST_TIMEOUT = httpx.Timeout(30.0, connect=10.0)   # Ui/utils.REQUEST_TIMEOUT과 동일 취지
-# huggingface_hub은 내부적으로 requests를 쓰므로 (connect, read) 튜플을 그대로 넘긴다.
-HF_API_TIMEOUT = (10, 30)
 REPORT_INTERVAL = 0.5                                  # 진행 보고 최소 간격 (초)
 CHUNK_SIZE = 32768                                     # 32KB — 원본과 동일
-
-
-# huggingface_hub은 import에 ~80ms가 들어 관리 UI 기동을 늦춘다. 첫 사용 시점이
-# 다운로드 잡 실행(사용자 조작 이후)이므로 지연 import 래퍼로 감싼다.
-# 이름·호출 형태는 원본과 동일하게 유지한다 — 테스트가 이 모듈 전역
-# (HfApi/hf_hub_url)을 monkeypatch하므로 이름을 없애면 패치가 깨진다.
-def HfApi():
-    """huggingface_hub.HfApi 인스턴스 생성 (지연 import)."""
-    from huggingface_hub import HfApi as _HfApi
-    return _HfApi()
-
-
-def hf_hub_url(repo_id: str, filename: str) -> str:
-    """huggingface_hub.hf_hub_url 위임 (지연 import)."""
-    from huggingface_hub import hf_hub_url as _hf_hub_url
-    return _hf_hub_url(repo_id=repo_id, filename=filename)
-
-
-def http_get_stream(url: str):
-    """스트리밍 GET — 테스트에서 monkeypatch하는 단일 지점.
-
-    httpx 응답을 requests 유사 인터페이스(iter_content/raise_for_status)로 감싼다.
-    """
-    if url.lower().startswith("file://"):
-        # 개발/E2E 피드(OPENMASCOTAI_UPDATE_FEED=file://…)의 로컬 자산 — httpx는 file 스킴을 지원하지 않는다.
-        import urllib.request
-        resp = urllib.request.urlopen(url)          # 없는 파일이면 URLError → 호출자가 예외로 받는다
-        size = None
-        try:
-            size = int(resp.headers.get("Content-Length") or 0) or None
-        except (TypeError, ValueError):
-            size = None
-        if size is None:
-            from urllib.parse import urlparse
-            size = os.path.getsize(urllib.request.url2pathname(urlparse(url).path))
-
-        class _FileWrap:
-            headers = {"Content-Length": str(size or 0)}
-
-            def raise_for_status(self):
-                pass
-
-            def iter_content(self, chunk_size):
-                while True:
-                    chunk = resp.read(chunk_size)
-                    if not chunk:
-                        return
-                    yield chunk
-
-            def close(self):
-                resp.close()
-
-        return _FileWrap()
-
-    client = httpx.Client(timeout=REQUEST_TIMEOUT, follow_redirects=True)
-    try:
-        resp = client.send(client.build_request("GET", url), stream=True)
-    except BaseException:
-        # 연결 실패 시 _Wrap을 못 받으므로 호출자가 닫을 방법이 없다 — 여기서 닫는다.
-        client.close()
-        raise
-
-    class _Wrap:
-        headers = resp.headers
-
-        def raise_for_status(self):
-            resp.raise_for_status()
-
-        def iter_content(self, chunk_size):
-            return resp.iter_bytes(chunk_size)
-
-        def close(self):
-            resp.close()
-            client.close()
-
-    return _Wrap()
-
-
-def _close_quietly(response) -> None:
-    """응답에 close가 있으면 닫는다 — httpx는 호출마다 새 Client를 만들므로
-    명시적으로 닫지 않으면 연결이 반환되지 않는다.
-
-    close가 없는 응답(테스트 더블 등)은 그냥 넘어가고, 닫기 실패는 삼킨다 —
-    finally에서 부르므로 여기서 예외가 나면 원래 예외(취소 포함)를 가린다.
-    httpx의 close는 멱등이라 중복 호출도 안전하다.
-    """
-    close_fn = getattr(response, "close", None)
-    if close_fn is None:
-        return
-    try:
-        close_fn()
-    except Exception:
-        logger.debug("[다운로드] 응답 close 실패 — 무시", exc_info=True)
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -289,7 +197,7 @@ class HfRepoJob(BaseJob):
                             received += len(chunk)
                             self.progress(received, total)
             finally:
-                _close_quietly(response)
+                close_quietly(response)
 
         self.report(done=True, pct=100, received=received, total=total,
                     speed_bps=None, eta_s=None, status_text="상태: 다운로드 완료!")
@@ -380,7 +288,7 @@ class HfFilesJob(BaseJob):
                             self.progress(received, total)
                 os.replace(part_path, local_path)
             finally:
-                _close_quietly(response)
+                close_quietly(response)
 
         self.report(done=True, pct=100, received=received, total=total,
                     speed_bps=None, eta_s=None, status_text="상태: 다운로드 완료!")
@@ -465,7 +373,7 @@ class ArchiveJob(BaseJob):
         try:
             already_downloaded, total = self._receive(response)
         finally:
-            _close_quietly(response)
+            close_quietly(response)
 
         if already_downloaded and not self.extract_dir:
             self.report(done=True, pct=100, received=total, total=total,
