@@ -18,7 +18,7 @@ import Core.ai.llm_handler as llm_handler
 import Core.ai.memory as memory
 import Core.runtime.server_config as server_config
 from Core.ai.emotion_analyzer import analyze_emotion
-from Core.frame_gate import compute_dhash, hamming_distance
+from Core.server.frame_gate import compute_dhash, hamming_distance
 from Core.ai.llm_handler import generate_llm_response, InputTypeValue
 from Core.server.audio_store import TEMP_IMAGE_PATH, store_wav
 from Core.server.connection import client_states

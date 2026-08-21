@@ -12,7 +12,7 @@ from PIL import Image
 import Core.server.audio_store as audio_store
 import Core.server.handlers as handlers
 import Core.runtime.server_config as server_config
-from Core.frame_gate import compute_dhash
+from Core.server.frame_gate import compute_dhash
 
 
 class FakeWebSocket:

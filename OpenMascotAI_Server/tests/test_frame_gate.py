@@ -1,6 +1,6 @@
 from PIL import Image, ImageDraw
 
-from Core.frame_gate import compute_dhash, hamming_distance
+from Core.server.frame_gate import compute_dhash, hamming_distance
 
 
 def _save_gradient(path: str, reverse: bool = False):
