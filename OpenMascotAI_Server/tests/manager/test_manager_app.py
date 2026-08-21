@@ -1234,3 +1234,30 @@ def test_startup_checks_run_in_background_daemon_thread(tmp_path, monkeypatch):
     started = [t for t in spawned if t.name == "manager-startup-checks"]
     assert started, "기동 점검 스레드가 뜨지 않았다"
     assert all(t.daemon for t in started)
+
+
+# ── 서버 자체 업데이트 (/api/update/*, /api/state.update, 기동 점검) ─────────
+def test_state_has_update_section_and_update_check_route(tmp_path, monkeypatch):
+    from Core.manager.update import feed
+    monkeypatch.setattr(feed, "fetch_latest", lambda url, timeout=5.0: feed.ReleaseInfo("v9.9.9", "https://e/s.zip", "s.zip", 1, ""))
+    with make_client(tmp_path, monkeypatch) as c:
+        body = c.get("/api/state").json()
+        assert body["update"]["current"] and body["update"]["available"] is False
+        r = c.post("/api/update/check")
+        assert r.status_code == 200 and r.json()["available"] is True and r.json()["latest"] == "v9.9.9"
+        assert c.get("/api/state").json()["update"]["available"] is True
+        r = c.get("/api/update/last-log")
+        assert r.status_code == 200 and "text" in r.json()
+
+
+def test_startup_check_logs_server_update(tmp_path, monkeypatch, caplog):
+    import logging
+    from Core.manager import startup_checks
+    from Core.manager.update import feed
+    from Core.manager.update.service import UpdateService
+    svc = UpdateService(bus=type("B", (), {"publish": lambda self, t, p: None})(), root=str(tmp_path),
+                        downloads=type("D", (), {"jobs": {}})(), current_version="1.0.0", env={})
+    monkeypatch.setattr(feed, "fetch_latest", lambda url, timeout=5.0: feed.ReleaseInfo("v1.1.0", "https://e/s.zip", "s.zip", 1, ""))
+    with caplog.at_level(logging.INFO, logger="system.manager.startup"):
+        startup_checks.log_server_update_check(svc)
+    assert any("새 버전 v1.1.0" in r.message and r.levelno == logging.WARNING for r in caplog.records)

@@ -29,6 +29,7 @@ from Core.manager.downloads import DownloadManager
 from Core.manager.event_bus import EventBus
 from Core.manager.log_bus import setup_manager_loggers
 from Core.manager.supervisor import Supervisor
+from Core.manager.update.service import UpdateService
 
 logger = logging.getLogger("system")
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -140,6 +141,24 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
         task.add_done_callback(_done)
         return task
 
+    # ── 서버 자체 업데이트 ───────────────────────────────────────
+    # ArchiveJob(key=ServerUpdate)을 downloads.jobs에 끼워 넣으므로 진행률·취소는
+    # 기존 /api/downloads/* 경로를 그대로 쓴다. stage 준비가 끝나면(잡 스레드)
+    # on_staged → 루프에서 Supervisor.stop → 적용기 기동 → 관리 패널 종료.
+    update_service = UpdateService(bus, PROJECT_ROOT, downloads, current_version=__version__)
+    update_service.cleanup_leftovers()     # 직전 업데이트의 _update/ → update-last.log
+
+    async def _finish_update_apply():
+        try:
+            await supervisor.stop()
+            if not update_service.launch_applier():
+                return
+        except Exception:
+            logger.exception("[업데이트] 적용 준비 중 오류")
+            return
+        shutdown_event.set()
+    update_service.on_staged = lambda: _fire(_finish_update_apply(), "서버 업데이트 적용")
+
     # ── 수명 주기 ────────────────────────────────────────────────
     def _gpu_payload(infos: list) -> dict:
         """GPU 목록 + (비었을 때만) 조회 실패 사유.
@@ -165,6 +184,7 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
     def _startup_checks():
         startup_checks.log_essential_check()
         startup_checks.log_llamacpp_update_check()
+        startup_checks.log_server_update_check(update_service)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -200,6 +220,7 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
     app.state.supervisor = supervisor
     app.state.downloads = downloads
     app.state.shutdown_event = shutdown_event
+    app.state.update_service = update_service
 
     @app.middleware("http")
     async def guard_origin(request: Request, call_next):
@@ -224,6 +245,7 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
             "cpu_count": os.cpu_count(),
             "platform": platform.system(),
             "version": __version__,
+            "update": update_service.snapshot(),
         }
 
     # start/restart는 수십 초가 걸리므로 응답을 붙잡지 않는다. 진행 상황은 WS의
@@ -419,6 +441,23 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
         if job is None:
             raise HTTPException(404, f"unknown download key: {key}")
         return job
+
+    # ── 서버 자체 업데이트 ───────────────────────────────────────
+    @app.post("/api/update/check")
+    async def update_check():
+        return await asyncio.to_thread(update_service.check)
+
+    @app.post("/api/update/apply")
+    async def update_apply():
+        ok, reason = await asyncio.to_thread(update_service.start_apply)
+        if not ok:
+            raise HTTPException(409, reason)
+        _fire(asyncio.to_thread(update_service.job.run), "서버 업데이트 다운로드")
+        return {"ok": True}
+
+    @app.get("/api/update/last-log")
+    async def update_last_log():
+        return {"text": update_service.read_last_log()}
 
     # ── 파일 선택기 / 자동 선택 ──────────────────────────────────
     @app.get("/api/browse")

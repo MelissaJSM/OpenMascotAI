@@ -14,6 +14,7 @@ from Core.LlamaCpp import binaries, releases
 from Core.essential_check import check_essential_files
 from Core.manager.log_bus import SUCCESS_LEVEL
 from Core.manager.registry import build_essential_registry
+from Core.manager.update.semver import display as _ver
 
 logger = logging.getLogger("system.manager.startup")
 
@@ -91,3 +92,24 @@ def log_llamacpp_update_check() -> None:
                        f"[업데이트] llama.cpp 최신 버전입니다 ({installed.build})")
     except Exception:
         logger.exception("[업데이트] llama.cpp 업데이트 확인 중 오류")
+
+
+def log_server_update_check(service) -> None:
+    """(워커 스레드) 서버 자체 새 버전 확인 — llama.cpp 확인과 같은 자리·같은 문구 톤. 실패는 INFO.
+
+    service는 UpdateService — check()는 던지지 않고 status.error에 실패를 남기지만,
+    여기서도 한 번 더 감싸 점검이 기동을 막지 않게 한다.
+    """
+    try:
+        st = service.check()
+    except Exception:
+        logger.exception("[업데이트] 서버 업데이트 확인 중 오류")
+        return
+    if st.get("error"):
+        logger.info(f"[업데이트] 서버 업데이트 확인 실패 — 오프라인이면 무시하세요 ({st['error']})")
+    elif st.get("available"):
+        logger.warning(f"[업데이트] OpenMascotAI 서버 새 버전 {_ver(st['latest'])} 출시 "
+                       f"(현재 {_ver(st['current'])}) — 업데이트 탭에서 적용하세요")
+    else:
+        # SUCCESS 레벨 — 로그창에서 초록 계열로 표시된다 (llama.cpp 점검과 동일)
+        logger.log(SUCCESS_LEVEL, f"[업데이트] OpenMascotAI 서버 최신 버전입니다 ({_ver(st['current'])})")
