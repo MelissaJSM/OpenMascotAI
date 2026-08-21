@@ -74,6 +74,8 @@ namespace OpenMascotAI.GUI.SettingsUi
         static TMP_Text Value(Transform content, string row) => content.Find(row + "/Value")?.GetComponent<TMP_Text>();
         static Button Btn(Transform content, string path) => content.Find(path)?.GetComponent<Button>();
 
+        /// <summary>호스트 재활성화 시 보이는 페이지면 틱 재개 — OnDisable 리셋과 대칭.</summary>
+        void OnEnable() { if (_relay != null && _relay.IsVisible) OnVisibility(true); }
         /// <summary>호스트 비활성화로 코루틴이 죽으면 다음 표시 때 다시 시작할 수 있게 핸들을 비운다.</summary>
         void OnDisable() { _tick = null; _visible = false; }
         void OnDestroy() { if (_relay != null) _relay.VisibilityChanged -= OnVisibility; }
@@ -125,7 +127,8 @@ namespace OpenMascotAI.GUI.SettingsUi
             }
             else _boundsText.text = DebugTabModel.Dash;
 
-            _focus.text = DebugTabModel.FormatFocus(_app != null ? _app.IsProgramFocus : (bool?)null);
+            // 에디터에서는 창 집중 모드가 무의미(TransparentApp 창 로직이 컴파일 제외) → "—"
+            _focus.text = DebugTabModel.FormatFocus(_app != null && !Application.isEditor ? _app.IsProgramFocus : (bool?)null);
             Vector2 m = Input.mousePosition;   // Legacy Input — 투명 창 호환(ClickThroughController와 동일)
             string part = null;
             bool on = _hit != null && _hit.TryHitPart(m, out part);   // 반환값 = 캐릭터 위 여부(히트 판정 1회)
