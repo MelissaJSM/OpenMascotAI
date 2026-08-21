@@ -138,3 +138,15 @@ UpdateApplier.Run(stageDir, appDir, oldPid)
 - 서버 자동 업데이트.
 - 델타/증분 업데이트(항상 전체 zip).
 - 코드 서명(SmartScreen 경고는 이 설계와 무관한 배포 이슈).
+
+## 구현 결과 (2026-08-21)
+
+- 구현 커밋: `23e27e6`(SemVer) … `d6b55cc`(Win32 종료·VAD 보존) — 13 Task + 리뷰 반영 커밋. EditMode 전체 802/803(실패 1건은 기존과 동일한 OnnxRuntime 패키지 테스트), Intro 테스트 133개.
+- 설계 대비 달라진 점(모두 본문에 반영): `ReleaseFeed`는 MiniJson 내장 스캐너(엔진 비의존); `UpdateApplier`(순수, Intro/Model) + `UpdateApplyBootstrap`(Windows/) 분리;
+  stage `_Data`는 이동이 아니라 복사(적용 프로세스 자신의 데이터 폴더); 종료코드 0/1/2; 반쪽 스왑·`.old` 복구; `_Data/StreamingAssets/Vad` 보존;
+  프로세스 종료·대기는 Win32(`ExitProcess`/`OpenProcess` 폴링) — IL2CPP에서 `Environment.Exit`·`Process.Kill`이 프로세스를 끝내지 못하는 것을 실측;
+  디스크 여유 계수 ×4; 프롬프트 문구 "새 버전이 있습니다: vX (현재 vY)"; `package-release.ps1`은 엔트리 단위로 `/` 구분자 강제(.NET Framework `ZipFile` 결함)·8.3 경로 정규화.
+- 실측(적용 모드 단독, 최종 빌드 1.2.6): `data swapped` → `preserved 1 files from old StreamingAssets/Vad` → `overwrote 72 files` → `apply ok` → `relaunch ok`,
+  stage 프로세스는 수 초 안에 종료, 새 앱이 정식 경로에서 부팅하며 `_update/` 정리·`update-last.log` 생성, `Characters/`·`settings.json` 보존.
+- 남은 수동 E2E(버튼 클릭 필요): 계획 Task 13 Step 3 체크리스트 — 환경은 `C:\om-e2e\app`(1.2.5, `feedUrlOverride`=`file:///C:/om-e2e/latest.json`)·`C:\om-e2e\dist`(1.2.6 zip)로 준비됨.
+- 후속 권고(리뷰): zip 다운로드 중 취소/정체 타임아웃(현재 VAD 다운로드와 같은 한계), 실패 문구에 원인 요약, 설정창 '업데이트 확인' 토글.
