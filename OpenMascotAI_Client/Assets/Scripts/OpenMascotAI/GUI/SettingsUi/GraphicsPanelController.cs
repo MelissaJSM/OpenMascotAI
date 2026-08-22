@@ -4,7 +4,6 @@ using UnityEngine;
 using UnityEngine.Rendering.PostProcessing;
 using UnityEngine.UI;
 using OpenMascotAI.Settings;
-using OpenMascotAI.GUI;
 
 namespace OpenMascotAI.GUI.SettingsUi
 {

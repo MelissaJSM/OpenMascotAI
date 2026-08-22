@@ -4,8 +4,6 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using OpenMascotAI.Settings;
-using OpenMascotAI.GUI;
-using OpenMascotAI.Live2D;
 using OpenMascotAI.Windows;
 
 namespace OpenMascotAI.GUI.SettingsUi

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using UnityEngine;
-using StatusGpuInfo = OpenMascotAI.Server.GpuInfo;
 // ReSharper disable InconsistentNaming
 
 namespace OpenMascotAI.Server
@@ -166,7 +165,7 @@ namespace OpenMascotAI.Server
     }
         
     [Serializable] public class ChatResult { public string op; public string llm_response; public string emotion; public string audio_filename; }
-    [Serializable] public class MonitoringPacket { public string op; public string status; public StatusGpuInfo[] gpus; }
+    [Serializable] public class MonitoringPacket { public string op; public string status; public GpuInfo[] gpus; }
 
     #endregion
 

@@ -23,7 +23,6 @@ using OpenMascotAI.Settings;
 using OpenMascotAI.Windows;
 using S = OpenMascotAI.Settings.SettingsService;
 
-// Status의 GpuInfo를 직접 사용
 // ReSharper disable EmptyGeneralCatchClause
 // ReSharper disable InconsistentNaming
 // ReSharper disable AsyncVoidMethod
