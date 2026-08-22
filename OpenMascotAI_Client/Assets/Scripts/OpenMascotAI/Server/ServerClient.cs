@@ -346,6 +346,9 @@ namespace OpenMascotAI.Server
                 _observeTimeoutCo = null;
             }
 
+            // 자비스: 확인 패널 닫기 + 대기 중 도구 호출 superseded (스펙 충돌 #7)
+            GameManager.Instance?.JarvisHost?.CancelPending("superseded");
+
             // 모든 락(Lock) 초기화
             _hasActiveAnswer = false;
             IsUserTyping = false;
@@ -395,7 +398,8 @@ namespace OpenMascotAI.Server
                     user_birth_date = S.Current.profile.birthDate,
                     user_gender = S.Current.profile.gender == 0 ? "Man" : "Woman",
                     user_name = S.Current.profile.userName,
-                    user_time = userDateTime // 서버가 로그 기록 시 사용 (없으면 수신 시각 폴백)
+                    user_time = userDateTime, // 서버가 로그 기록 시 사용 (없으면 수신 시각 폴백)
+                    jarvis = OpenMascotAI.Jarvis.JarvisChatPayload.From(S.Current.jarvis)
                 }
             };
             SendJson(pkt);

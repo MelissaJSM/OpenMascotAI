@@ -48,6 +48,19 @@ namespace OpenMascotAI.Server
                     ResolvePending(json);
                     break;
 
+                case "tool_request":
+                    {
+                        var req = JsonUtility.FromJson<OpenMascotAI.Jarvis.ToolRequestMsg>(json);
+                        _main.Enqueue(() => OnToolRequest(req));
+                        break;
+                    }
+                case "status":
+                    {
+                        var st = JsonUtility.FromJson<OpenMascotAI.Jarvis.StatusMsg>(json);
+                        if (st != null && st.stage == "tool_running") _main.Enqueue(OnToolRunning);
+                        break;
+                    }
+
                 case "monitoring":
                     var monRes = JsonUtility.FromJson<MonitoringPacket>(json);
                     _main.Enqueue(() => OnMonitoring(monRes));

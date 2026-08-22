@@ -258,6 +258,9 @@ namespace OpenMascotAI.Server
         [Tooltip("사용자 입력 시각 (YYYY-MM-DD HH:MM:SS) — 서버가 로그 기록 시 사용, 없으면 수신 시각 폴백")]
         public string user_time;
 
+        [Tooltip("자비스 모드 설정(평면) — 서버 jarvis_tools가 읽는다. enabled=false면 서버는 기존 경로")]
+        public OpenMascotAI.Jarvis.JarvisChatPayload jarvis;
+
     }
 
     /// <summary>

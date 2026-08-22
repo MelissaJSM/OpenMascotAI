@@ -163,7 +163,7 @@ namespace OpenMascotAI.JarvisHost
             if (_announce.Count == 0 || _server == null) return;
             var (label, until) = _announce.Peek();
             if (Time.unscaledTime > until) { _announce.Dequeue(); return; }
-            if (_server.HasActiveAnswer || HasPendingConfirm || _busy) return;
+            if (_server.IsBusyForNotification || HasPendingConfirm || _busy) return;
             _announce.Dequeue();
             _server.SendNotificationAlert("타이머", $"'{label}' 시간이 됐어요", null);
         }
