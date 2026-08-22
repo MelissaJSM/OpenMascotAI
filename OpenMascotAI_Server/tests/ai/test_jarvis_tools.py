@@ -89,6 +89,8 @@ def test_build_tools_every_category_has_at_least_one_tool():
     ("launch_app", {"name_or_path": "C:\\x\\ps.lnk", "args": "-c"}, {}, "confirm"),
     ("launch_app", {"name_or_path": "C:\\x\\ps.lnk"}, {}, "safe"),
     ("open_with", {"path": "C:\\x\\evil.exe", "app": "explorer"}, {}, "confirm"),
+    ("launch_app", {"name_or_path": "탐색기", "args": "C:\\Users\\me\\Desktop"}, {}, "safe"),
+    ("launch_app", {"name_or_path": "explorer", "args": "C:\\x\\evil.exe"}, {}, "confirm"),
     # toggle_bluetooth는 설정 페이지만 열므로(직접 토글 미지원) 확인 없음
     ("toggle_bluetooth", {"on": True}, {}, "safe"),
 ])

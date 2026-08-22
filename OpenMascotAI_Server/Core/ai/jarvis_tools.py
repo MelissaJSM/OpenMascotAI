@@ -76,7 +76,7 @@ def _close_app_risk(args: dict) -> Optional[str]:
 # 셸 호스트(인자 있음)·스크립트 실행은 run_powershell과 같은 위험 — 클라이언트 AppAliases와 같은 규칙.
 _SHELL_HOSTS = {
     "cmd", "powershell", "pwsh", "wt", "wscript", "cscript",
-    "mshta", "rundll32", "regsvr32", "msiexec", "bash", "wsl", "explorer",
+    "mshta", "rundll32", "regsvr32", "msiexec", "bash", "wsl",
     "파워셸", "명령 프롬프트", "터미널",
 }
 _SCRIPT_EXTS = (".bat", ".cmd", ".ps1", ".vbs", ".js", ".wsf")
@@ -91,11 +91,25 @@ def _launch_risk(args: dict) -> Optional[str]:
     # 셸 호스트(또는 그 바로가기)·.lnk(대상 불명)에 인자를 붙이면 run_powershell과 같은 위험
     if args.get("args") and (_is_shell_host(name) or name.endswith(".lnk")):
         return "powershell"
+    # 탐색기는 폴더 열기가 일상이라 자유 — 인자가 실행파일·스크립트일 때만 위험
+    if _is_explorer(name) and _args_executable(args.get("args")):
+        return "powershell"
     return None
 
 
 # 실행 파일·바로가기 — 기본 앱으로 "열기"만 해도 실행되므로 스크립트와 같은 위험(클라이언트 AppAliases.IsExecutableFile 미러).
 _EXEC_EXTS = _SCRIPT_EXTS + (".exe", ".com", ".msi", ".scr", ".lnk")
+_EXPLORER_NAMES = {"explorer", "탐색기", "파일 탐색기"}
+
+
+def _is_explorer(name: str) -> bool:
+    base = os.path.splitext(os.path.basename(name.replace("\\", "/")))[0].strip().lower()
+    return base in _EXPLORER_NAMES
+
+
+def _args_executable(args_val) -> bool:
+    a = str(args_val or "").strip().strip('"').strip("'").lower()
+    return a.endswith(_EXEC_EXTS)
 
 
 def _is_shell_host(name: str) -> bool:
