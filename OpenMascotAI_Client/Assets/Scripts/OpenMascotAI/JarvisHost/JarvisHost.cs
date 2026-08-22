@@ -20,7 +20,7 @@ namespace OpenMascotAI.JarvisHost
     /// - 새 채팅 인터럽트(ServerClient.ForceStopResponse) → CancelPending("superseded"): 확인 패널 닫고 대기 호출 취소.
     /// - 입력창/음성 "응/아니"(InputHandler) → TryAnswerPendingConfirm.
     /// - 타이머 알림은 ServerClient가 바쁘면 버리므로 idle까지 재시도 큐(1s, 최대 5분).
-    /// 도구 등록(RegisterAll)은 플랜 ③ — 이 플랜에서는 레지스트리가 비어 전부 not_implemented.
+    /// 도구는 Bind에서 JarvisToolSet.CreateAll이 만든 목록을 레지스트리에 등록한다(등록 전 요청은 not_implemented).
     /// </summary>
     public sealed class JarvisHost : MonoBehaviour, IJarvisHost
     {

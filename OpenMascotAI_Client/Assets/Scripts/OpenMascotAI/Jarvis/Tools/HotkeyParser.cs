@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -35,11 +36,14 @@ namespace OpenMascotAI.Jarvis.Tools
             ["playpause"] = 0xB3,
         };
 
-        /// <summary>닫기/잠금/실행창 등 마스코트가 직접 보내면 안 되는 조합(정규화된 "a+b+c" 형태로 비교).</summary>
-        static readonly HashSet<string> Dangerous = new HashSet<string>
+        /// <summary>닫기/잠금/실행창 등 마스코트가 직접 보내면 안 되는 조합. 표기 순서는 사람이 읽기 좋은 쪽으로 두고, 비교는 Canonical(정렬)로 한다.</summary>
+        static readonly string[] DangerousCombos =
         {
             "alt+f4", "ctrl+alt+delete", "ctrl+alt+del", "win+l", "win+x", "win+r",
         };
+
+        /// <summary>모델이 "l+win"·"delete+ctrl+alt"처럼 순서를 바꿔 보내도 같은 조합으로 판정되게 — 토큰 정렬 후 비교한다.</summary>
+        static readonly HashSet<string> Dangerous = new HashSet<string>(DangerousCombos.Select(Canonical));
 
         /// <summary>"ctrl+shift+s" 같은 조합을 VK 코드 배열(누르는 순서)로. 모르는 토큰이 하나라도 있으면 null.</summary>
         public static byte[] Parse(string combo)
@@ -67,10 +71,11 @@ namespace OpenMascotAI.Jarvis.Tools
             return result.Count == 0 ? null : result.ToArray();
         }
 
-        static string Normalize(string combo)
-            => string.Join("+", combo.Split('+').Select(s => s.Trim().ToLowerInvariant()));
+        /// <summary>소문자·공백 제거 + 토큰 정렬 — 조합을 순서와 무관한 하나의 문자열로 만든다.</summary>
+        static string Canonical(string combo)
+            => string.Join("+", combo.Split('+').Select(s => s.Trim().ToLowerInvariant()).OrderBy(t => t, StringComparer.Ordinal));
 
         public static bool IsDangerous(string combo)
-            => !string.IsNullOrWhiteSpace(combo) && Dangerous.Contains(Normalize(combo));
+            => !string.IsNullOrWhiteSpace(combo) && Dangerous.Contains(Canonical(combo));
     }
 }

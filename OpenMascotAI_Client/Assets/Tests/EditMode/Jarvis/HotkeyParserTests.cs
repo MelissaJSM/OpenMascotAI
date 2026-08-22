@@ -32,5 +32,12 @@ namespace OpenMascotAI.Jarvis.Tests
             Assert.IsTrue(HotkeyParser.IsDangerous("win+l"));
             Assert.IsFalse(HotkeyParser.IsDangerous("ctrl+s"));
         }
+
+        /// <summary>모델은 수식키 순서를 지키지 않는다 — "l+win"·"delete+ctrl+alt"도 같은 위험 조합이어야 한다.</summary>
+        [TestCase("l+win", true)]
+        [TestCase("delete+ctrl+alt", true)]
+        [TestCase("ctrl+s", false)]
+        public void Dangerous_IgnoresKeyOrder(string combo, bool expected)
+            => Assert.AreEqual(expected, HotkeyParser.IsDangerous(combo));
     }
 }
