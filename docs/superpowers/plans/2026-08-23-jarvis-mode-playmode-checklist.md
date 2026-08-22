@@ -1,7 +1,8 @@
 # 자비스 모드 PlayMode 체크리스트 (사용자 실측용, 2026-08-23)
 
 플랜 ①~③ 구현이 끝난 뒤 실제 플레이어 빌드(`PlayerBuild.Win64` → `Builds/OpenMascotAI.exe`)에서 사용자가 확인해야 할 항목이다. EditMode/pytest로 검증할 수 없는 것(Win32·COM·트레이·실제 LLM·화면 캡처)만 모았다.
-준비: 서버 기동(자비스 카탈로그 포함) → 클라 실행 → 설정 ▸ 자비스 탭에서 **자비스 모드 ON**(또는 트레이 메뉴 토글) → 로그 창 열어 `[JARVIS]` 라인을 보면서 진행.
+**⚠ 선행 조건(부록 A 실측):** 페르소나 LoRA(scale 8.0)가 켜져 있으면 Gemma4 31B는 도구를 전혀 호출하지 않고(0/20) "실행했어요"라고 허위 보고한다. 체크리스트는 **LoRA 없는 stock 모드**로 서버를 띄워 진행할 것(LoRA 없음: 20/20 정상 호출·오호출 0). 생각(think) 모드는 기본 OFF.
+준비: 서버 기동(자비스 카탈로그 포함, stock 모드) → 클라 실행 → 설정 ▸ 자비스 탭에서 **자비스 모드 ON**(또는 트레이 메뉴 토글) → 로그 창 열어 `[JARVIS]` 라인을 보면서 진행.
 
 ## A. 기본 흐름 (플랜 ③ Task 9 Step 2)
 | # | 발화/조작 | 기대 결과 | 확인 |
@@ -37,6 +38,10 @@
 | 25 | `toggle_wifi` | 관리자 권한 없이 실행 → "권한" 안내 실패 메시지; 어댑터 이름이 `Wi-Fi`가 아니면 실패 문구 | ☐ |
 | 26 | `get_datetime`·한글 출력 | IL2CPP에서 ko-KR 포맷 정상(폴백 시 영문) | ☐ |
 | 27 | 밝기·야간모드·배경 | 노트북/외장 모니터에서 `set_brightness` 반영, `set_wallpaper` 확장자 제한 | ☐ |
+| 28 | 확인 패널 스크롤 | 긴 `run_powershell` 스크립트(>30줄)가 팝업 안에서 스크롤되고 전문이 보임, 버튼 클릭 정상, 흰 번쩍임 없음 | ☐ |
+| 29 | 셸 가드 | 셸 OFF에서 "a.ps1 열어줘"(`open_path`)·"powershell로 a.txt 열어"(`open_with`) → `shell_disabled` 거절; 셸 ON → powershell 확인 패널 | ☐ |
+| 30 | 시스템 폴더 보호 | "C:\Windows\x.txt 만들어줘" → `protected_path` 거절 | ☐ |
+| 31 | 자비스 OFF 중 도구 요청 | 턴 도중 트레이에서 자비스 OFF → 남은 도구 요청이 `jarvis_disabled`로 거절 | ☐ |
 
 ## C. 알려진 제한(후속)
 `ocr_active_window`·`clipboard_history`·`toggle_bluetooth` 직접 토글·`set_night_light` 직접 토글·`mascot move_to`는 `not_supported`(설정 페이지 열기/안내). 잠금 비밀번호 요구 옵션, 캡처 취소 시 서버 임시 이미지 잔류 정리는 후속.
