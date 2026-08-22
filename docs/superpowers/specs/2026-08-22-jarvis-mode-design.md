@@ -43,7 +43,7 @@
 
 | op | 방향 | 필드 |
 |---|---|---|
-| `chat` | C→S | 기존 필드 + `jarvis: {enabled, confirm_master, confirm_powershell, confirm_power, confirm_recycle, confirm_force_kill, confirm_file_overwrite, confirm_input, allow_app, allow_window, allow_system, allow_display, allow_file, allow_web, allow_shell, allow_media, allow_input, allow_timer, allow_clipboard, allow_notes, allow_screen, allow_self, allow_network, max_calls, tool_timeout, confirm_wait}` — 클라 JsonUtility 제약으로 **평면 필드**([Serializable] 클래스). enabled=false면 `jarvis` 자체를 생략 |
+| `chat` | C→S | 기존 필드 + `jarvis: {enabled, confirm_master, confirm_powershell, confirm_power, confirm_recycle, confirm_force_kill, confirm_file_overwrite, confirm_input, allow_app, allow_window, allow_system, allow_display, allow_file, allow_web, allow_shell, allow_media, allow_input, allow_timer, allow_clipboard, allow_notes, allow_screen, allow_self, allow_network, max_calls, tool_timeout, confirm_wait, use_lora}` — 클라 JsonUtility 제약으로 **평면 필드**([Serializable] 클래스). enabled=false면 `jarvis` 자체를 생략. `use_lora`(기본 false)는 도구 턴에 페르소나 LoRA를 쓸지 — false면 서버가 요청 payload에 `lora:[{id,scale:0}]`을 실어 그 턴만 LoRA를 내린다(부록 A) |
 | `tool_request` | S→C | `call_id(str), name, args_json(str — 인자 객체를 JSON 문자열로; 클라 JsonUtility가 dict를 못 읽으므로 클라 소형 JSON 리더로 파싱), risk("safe"\|"confirm"), say(str, 선택 — 캐릭터가 실행 전에 할 짧은 멘트)` |
 | `tool_result` | C→S | `call_id, ok(bool), output(str, ≤2000자 — 클라에서 잘라 보냄), error(str, 선택)`; 거부는 `ok:false, error:"denied_by_user"`, 시간 초과는 `"confirm_timeout"`, 미구현 `"not_implemented"`, 카테고리 차단 `"category_disabled"` |
 | `tool_result` (이미지) | C→S | `capture_screen` 계열은 기존 `POST /upload/image`로 먼저 올린 뒤 `output`에 `image_id`를 담아 보낸다. 서버는 이 `image_id`를 다음 LLM 호출의 이미지로 첨부한다(기존 `image_paths` 경로 재사용). |

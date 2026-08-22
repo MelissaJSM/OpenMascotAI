@@ -32,14 +32,15 @@ LLM_STOP_TOKENS = ["<end_of_turn>", "<eos>", "<|endoftext|>", "user:", "<turn|>"
 # 있으므로 제외한다. 나머지(모델 스페셜 토큰)는 유지. 스펙 §10 충돌 #4.
 JARVIS_STOP_TOKENS = [t for t in LLM_STOP_TOKENS if t != "user:"]
 
-# 자비스 턴에서만 페르소나 LoRA를 요청 단위로 내린다(scale 0). 실측(스펙 부록 A):
+# 자비스 턴은 기본적으로 페르소나 LoRA를 요청 단위로 내린다(scale 0). 실측(스펙 부록 A):
 # LoRA 8.0을 얹은 채로는 도구 의도 20발화 중 **0건**만 호출하고 "실행했어요"라고 거짓
 # 보고까지 했는데, 같은 프롬프트·같은 페르소나에서 LoRA만 빼면 20/20 정확히 호출한다.
 # llama-server는 요청 payload의 "lora": [{"id": n, "scale": 0.0}]로 어댑터별 스케일을
 # 그 요청에만 덮어쓸 수 있어(b10509 실측 확인), 서버를 순정모드로 재기동하지 않고도
 # 자비스 턴에서만 페르소나를 내릴 수 있다. 일반 채팅·관찰·요약 요청은 손대지 않으므로
-# 페르소나는 그대로 유지된다. 문제가 생기면 이 스위치만 False로 되돌리면 된다.
-JARVIS_LORA_OFF = True
+# 페르소나는 그대로 유지된다.
+# 켜고 끄는 것은 클라 자비스 설정 `use_lora`(기본 False = LoRA 해제)다 — 도구 호출을 섞어
+# 재학습한 LoRA가 오면 True로 올려 페르소나를 유지한 채 도구를 쓸 수 있다.
 
 # GET /lora-adapters 결과 캐시(프로세스 수명). llama-server는 supervisor가 메인 서버와
 # 함께 기동/재기동하므로 프로세스 수명 캐시로 충분하다 — 테스트용 리셋은 아래 함수.
@@ -271,7 +272,7 @@ def warmup_llm() -> None:
             print(f"⚠️ LLM 워밍업 실패 ({label}, {time.perf_counter() - started:.1f}s): {e}")
 
 
-def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_think: bool = False, json_schema: Optional[dict] = None, temperature: Optional[float] = None, id_slot: int = SLOT_CHAT, tools: Optional[list] = None, raw_message: bool = False, extra_prompt_tokens: int = 0, jarvis_turn: bool = False):
+def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_think: bool = False, json_schema: Optional[dict] = None, temperature: Optional[float] = None, id_slot: int = SLOT_CHAT, tools: Optional[list] = None, raw_message: bool = False, extra_prompt_tokens: int = 0, jarvis_turn: bool = False, use_lora: bool = False):
     try:
         base_context = int(getattr(server_config.LLM, "CONTEXT", 4096))
     except (ValueError, TypeError):
@@ -334,7 +335,7 @@ def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_
         payload["tools"] = tools
         payload["tool_choice"] = "auto"
 
-    if jarvis_turn and JARVIS_LORA_OFF:
+    if jarvis_turn and not use_lora:
         # 페르소나 LoRA를 이 요청에만 끈다 (부록 A: LoRA 8.0에서는 도구 호출 0/20).
         lora_override = _jarvis_lora_override()
         if lora_override:
@@ -427,9 +428,12 @@ def run_summary_request(messages, max_tokens: int) -> str:
 
 
 def run_jarvis_turn(messages: list, tools: list, use_think: bool = False,
-                    image_paths: Optional[List[str]] = None, extra_prompt_tokens: int = 0) -> dict:
+                    image_paths: Optional[List[str]] = None, extra_prompt_tokens: int = 0,
+                    use_lora: bool = False) -> dict:
     """자비스 루프 1스텝 — tools를 포함해 채팅 슬롯으로 호출하고 message dict(content·tool_calls)를 돌려준다.
-    tools가 비어 있으면(max_calls 초과 마무리 호출) 일반 채팅과 같은 stop/페이로드를 쓴다."""
+    tools가 비어 있으면(max_calls 초과 마무리 호출) 일반 채팅과 같은 stop/페이로드를 쓴다.
+    use_lora=False(기본)면 로드된 페르소나 LoRA를 이 요청에만 scale 0으로 내린다 — 부록 A."""
     return _execute_llm_request(messages, image_paths, use_think=use_think, id_slot=SLOT_CHAT,
                                 tools=tools or None, raw_message=True,
-                                extra_prompt_tokens=extra_prompt_tokens, jarvis_turn=True)
+                                extra_prompt_tokens=extra_prompt_tokens, jarvis_turn=True,
+                                use_lora=use_lora)

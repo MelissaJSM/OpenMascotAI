@@ -352,6 +352,8 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
     max_calls = _clamp_int(jarvis.get("max_calls", 4), 1, 8, 4)
     tool_timeout = _as_float(jarvis.get("tool_timeout", 30), 30.0, *_TOOL_TIMEOUT_RANGE)
     confirm_wait = _as_float(jarvis.get("confirm_wait", 30), 30.0, *_CONFIRM_WAIT_RANGE)
+    # 도구 턴에 페르소나 LoRA를 쓸지 — 기본 꺼짐(LoRA 8.0에서는 도구를 아예 호출하지 않는다, 부록 A).
+    use_lora = bool(jarvis.get("use_lora", False))
 
     tools = jarvis_tools.build_tools(jarvis)
     tools_tokens = jarvis_tools.estimate_tools_tokens(tools, llm_handler.GLOBAL_TOKENIZER)
@@ -392,7 +394,7 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
             image_paths = (valid_paths if calls_used == 0 else []) + extra_image_paths
             msg = await asyncio.to_thread(
                 llm_handler.run_jarvis_turn, messages, use_tools, use_think,
-                image_paths or None, tools_tokens if use_tools else 0
+                image_paths or None, tools_tokens if use_tools else 0, use_lora
             )
             cleanup_temp_images(extra_image_paths)
             extra_image_paths = []

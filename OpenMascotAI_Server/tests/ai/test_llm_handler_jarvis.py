@@ -153,11 +153,15 @@ def test_fallback_without_extra_keeps_legacy_ratio(monkeypatch):
 
 
 def test_jarvis_turn_payload_carries_lora_scale_zero(monkeypatch):
-    """자비스 턴은 로드된 어댑터를 전부 scale 0으로 내린 lora 목록을 함께 보낸다."""
+    """use_lora 미지정(기본 False)이면 로드된 어댑터를 전부 scale 0으로 내려 보낸다."""
     monkeypatch.setattr(llm_handler, "_lora_off_override", [{"id": 0, "scale": 0.0}])
     sent = _capture_payload(monkeypatch, {"content": "done"})
     llm_handler.run_jarvis_turn([{"role": "user", "content": "hi"}], tools=[])
     assert sent["lora"] == [{"id": 0, "scale": 0.0}]
+
+    sent_false = _capture_payload(monkeypatch, {"content": "done"})
+    llm_handler.run_jarvis_turn([{"role": "user", "content": "hi"}], tools=[], use_lora=False)
+    assert sent_false["lora"] == [{"id": 0, "scale": 0.0}]
 
 
 def test_non_jarvis_requests_never_carry_lora(monkeypatch):
@@ -182,11 +186,18 @@ def test_jarvis_turn_without_adapter_omits_lora_key(monkeypatch):
     assert "lora" not in sent
 
 
-def test_jarvis_lora_off_switch_disables_override(monkeypatch):
-    monkeypatch.setattr(llm_handler, "JARVIS_LORA_OFF", False)
+def test_use_lora_true_keeps_startup_scale(monkeypatch):
+    """use_lora=True면 override를 보내지 않아 어댑터가 기동 스케일 그대로 유지된다."""
     monkeypatch.setattr(llm_handler, "_lora_off_override", [{"id": 0, "scale": 0.0}])
     sent = _capture_payload(monkeypatch, {"content": "done"})
-    llm_handler.run_jarvis_turn([{"role": "user", "content": "hi"}], tools=[])
+    llm_handler.run_jarvis_turn([{"role": "user", "content": "hi"}], tools=[], use_lora=True)
+    assert "lora" not in sent
+
+
+def test_use_lora_true_without_adapter_also_omits_lora(monkeypatch):
+    monkeypatch.setattr(llm_handler, "_lora_off_override", [])
+    sent = _capture_payload(monkeypatch, {"content": "done"})
+    llm_handler.run_jarvis_turn([{"role": "user", "content": "hi"}], tools=[], use_lora=True)
     assert "lora" not in sent
 
 

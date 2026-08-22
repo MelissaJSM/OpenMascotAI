@@ -69,9 +69,12 @@ def env(monkeypatch):
     replies = []
     seen_messages = []
     seen_paths = []
+    seen_use_lora = []
 
-    def fake_turn(messages, tools, use_think=False, image_paths=None, extra_prompt_tokens=0):
+    def fake_turn(messages, tools, use_think=False, image_paths=None, extra_prompt_tokens=0,
+                  use_lora=False):
         seen_paths.append(list(image_paths or []))
+        seen_use_lora.append(use_lora)
         seen_messages.append(([dict(m) for m in messages], list(tools or [])))
         # 실제 _execute_llm_request와 같은 순서로 이미지를 붙여 본다 —
         # 호출자의 messages를 오염시키면(구 동작) 다음 턴 스냅샷에 list content가 남는다.
@@ -83,7 +86,7 @@ def env(monkeypatch):
     legacy = []
     monkeypatch.setattr(chat, "generate_llm_response", lambda **kw: legacy.append(kw) or "legacy reply")
     return SimpleNamespace(replies=replies, seen=seen_messages, paths=seen_paths,
-                           logged=logged, legacy=legacy)
+                           use_lora=seen_use_lora, logged=logged, legacy=legacy)
 
 
 def _run(ws, data, conn_key="c1", resolver=None):
@@ -146,6 +149,21 @@ def test_jarvis_enabled_no_tool_call_behaves_like_chat(env):
     assert ws.sent[-1]["op"] == "chat_result" and ws.sent[-1]["llm_response"] == "그냥 대화"
     assert env.seen[0][1], "tools가 주입되어야 한다"
     assert env.logged == [("기분 어때", "그냥 대화", "Neutral")]
+
+
+def test_use_lora_defaults_off_and_follows_client_setting(env):
+    """jarvis.use_lora 미지정=False(LoRA 해제), True면 그대로 전달된다 — 부록 A."""
+    env.replies.append(_msg("그냥 대화"))
+    _run(FakeWebSocket(), {"text": "기분 어때", "jarvis": _jarvis()})
+    assert env.use_lora == [False]
+
+    env.replies.append(_msg("그냥 대화"))
+    _run(FakeWebSocket(), {"text": "기분 어때", "jarvis": _jarvis(use_lora=True)})
+    assert env.use_lora[-1] is True
+
+    env.replies.append(_msg("그냥 대화"))
+    _run(FakeWebSocket(), {"text": "기분 어때", "jarvis": _jarvis(use_lora=False)})
+    assert env.use_lora[-1] is False
 
 
 def test_build_jarvis_chat_messages_runs_off_event_loop(env, monkeypatch):
@@ -413,7 +431,8 @@ def test_turn_failure_after_tool_round_reports_error_and_cleans_up(env, monkeypa
     monkeypatch.setattr(chat, "TEMP_IMAGE_PATH", str(tmp_path))
     calls = []
 
-    def boom_turn(messages, tools, use_think=False, image_paths=None, extra_prompt_tokens=0):
+    def boom_turn(messages, tools, use_think=False, image_paths=None, extra_prompt_tokens=0,
+                  use_lora=False):
         calls.append(list(image_paths or []))
         if len(calls) == 1:
             return _msg("", [("get_volume", {})])
