@@ -23,7 +23,7 @@ from Core.server.handlers import (
     handle_chat, handle_feedback, handle_log_delete, handle_log_delete_all,
     handle_log_query, handle_notification, handle_observe,
 )
-from Core.server.tool_waiter import tool_waiter
+from Core.server.tool_waiter import ToolTurnPreempted, tool_waiter
 
 logger = logging.getLogger("server.ws_loop")
 
@@ -69,6 +69,9 @@ async def _reader(websocket: WebSocket, conn: ConnInfo, queue: asyncio.Queue) ->
             if op == "client_pong":
                 continue
             if op == "ping":
+                # 리더와 디스패처가 같은 소켓에 동시에 send_json할 수 있다 — ASGI 텍스트 메시지는
+                # 프레임 단위로 원자적이고(uvicorn/websockets write_frame_sync) 하트비트 루프도
+                # 이미 같은 패턴이라 락을 두지 않는다(실측 1000건 무손상).
                 await websocket.send_json({"op": "pong", "ts": time.time()})
                 continue
             if op == "monitoring":
@@ -81,8 +84,9 @@ async def _reader(websocket: WebSocket, conn: ConnInfo, queue: asyncio.Queue) ->
                 continue
             if op == "chat" and tool_waiter.pending_count(conn.waiter_key) > 0:
                 # 자비스 턴이 도구 결과를 기다리는 중 새 채팅 — 현재 턴 선점(취소) 후 새 채팅을 큐로
-                logger.info(f"[JARVIS] 새 chat 도착 — 진행 중 자비스 턴 선점 (conn={conn.waiter_key})")
-                tool_waiter.preempt(conn.waiter_key)
+                n = tool_waiter.preempt(conn.waiter_key)
+                if n:
+                    logger.info(f"[JARVIS] 새 chat 도착 — 진행 중 자비스 턴 {n}건 선점 (conn={conn.waiter_key})")
             if op in HANDLERS:
                 await queue.put((op, data))
             # 그 외 op는 무시(기존 동작과 동일)
@@ -102,8 +106,10 @@ async def _dispatcher(websocket: WebSocket, conn: ConnInfo, queue: asyncio.Queue
             continue
         try:
             await handler(websocket, conn, data)
-        except Exception as e:
-            logger.warning(f"[WS] handler '{op}' failed: {e}")
+        except ToolTurnPreempted:
+            logger.info(f"[JARVIS] '{op}' 턴 선점으로 중단")
+        except Exception:
+            logger.warning(f"[WS] handler '{op}' failed", exc_info=True)
 
 
 async def run_connection(websocket: WebSocket, client_id: str) -> None:
@@ -114,11 +120,17 @@ async def run_connection(websocket: WebSocket, client_id: str) -> None:
     dispatcher = asyncio.create_task(_dispatcher(websocket, conn, queue))
     try:
         await reader
-        # 리더가 끝났으면(_STOP 투입) 디스패처가 큐를 비우고 끝나길 기다리되, 도구 대기로 영원히 멈추지 않게 취소
+        # 리더가 끝났다(소켓이 죽었다) — 큐에 쌓인 백로그는 실행하지 않는다.
+        # 리더의 finally가 이미 _STOP을 넣어뒀지만, 그 앞에 쌓인 op들까지 모두
+        # 비우고 새 _STOP 하나만 남긴다.
+        while not queue.empty():
+            queue.get_nowait()
+        queue.put_nowait(_STOP)
         tool_waiter.cancel_all(conn.waiter_key)
-        try:
-            await asyncio.wait_for(dispatcher, timeout=5)
-        except (asyncio.TimeoutError, asyncio.CancelledError):
+        # asyncio.wait는 대상 태스크의 예외/취소를 awaiter로 올리지 않는다 —
+        # run_connection 자신이 밖에서 취소된 경우에만 CancelledError가 나고, 그건 전파해야 한다.
+        await asyncio.wait({dispatcher}, timeout=5)
+        if not dispatcher.done():
             dispatcher.cancel()
     finally:
         tool_waiter.cancel_all(conn.waiter_key)

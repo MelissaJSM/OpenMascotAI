@@ -89,17 +89,21 @@ class ToolResultWaiter:
             if not bucket:
                 self._pending.pop(client_id, None)
 
-    def preempt(self, client_id: str) -> None:
+    def preempt(self, client_id: str) -> int:
         """새 chat 선점 — 이 연결의 대기 future를 전부 '선점' 표시 후 취소한다.
+        실제로 취소한 future 개수를 반환한다(호출측이 로그 여부를 판단할 수 있게).
 
         항목은 여기서 제거하지 않는다. wait()가 깨어나며 finally에서(또는
         cancel_all로) 제거될 때까지 pending으로 남는다.
         """
         pending = self._pending.get(client_id, {})
+        n = 0
         for fut in pending.values():
             if not fut.done():
                 fut._oma_preempted = True  # type: ignore[attr-defined]
                 fut.cancel()
+                n += 1
+        return n
 
     def cancel_all(self, client_id: str) -> None:
         """연결 종료 — 대기 future 전부 취소."""

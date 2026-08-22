@@ -115,28 +115,55 @@ def test_disconnect_cancels_pending_and_calls_manager_disconnect(loop_env, monke
     assert disconnected == ["c9"]
 
 
-def test_waiter_key_is_per_connection(loop_env):
+def test_waiter_key_is_per_connection(loop_env, monkeypatch):
     keys = []
 
     async def fake_chat(ws, conn, data):
         keys.append(conn.waiter_key)
 
-    import Core.server.ws_loop as m
-    m.HANDLERS["chat"] = fake_chat
+    monkeypatch.setitem(ws_loop.HANDLERS, "chat", fake_chat)
     asyncio.run(ws_loop.run_connection(ScriptedWebSocket([{"op": "chat", "data": {}}]), "c1"))
     asyncio.run(ws_loop.run_connection(ScriptedWebSocket([{"op": "chat", "data": {}}]), "c1"))
     assert len(keys) == 2 and keys[0] != keys[1] and all(k.startswith("c1:") for k in keys)
 
 
-def test_handler_exception_does_not_kill_dispatcher(loop_env):
+def test_handler_exception_does_not_kill_dispatcher(loop_env, monkeypatch):
     async def boom(ws, conn, data):
         raise RuntimeError("boom")
 
-    import Core.server.ws_loop as m
-    m.HANDLERS["observe"] = boom
+    monkeypatch.setitem(ws_loop.HANDLERS, "observe", boom)
     ws = ScriptedWebSocket([
         {"op": "observe", "data": {"image_id": "f1"}},
         {"op": "chat", "data": {"text": "after"}},
     ])
     asyncio.run(ws_loop.run_connection(ws, "c1"))
     assert ("chat", "after") in loop_env.calls
+
+
+def test_run_connection_external_cancel_propagates(loop_env):
+    async def run():
+        ws = ScriptedWebSocket(["WAIT"])        # 리더가 gate를 기다리며 멈춰 있는 동안
+        task = asyncio.create_task(ws_loop.run_connection(ws, "c1"))
+        await asyncio.sleep(0.01)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert task.cancelled()
+    asyncio.run(run())
+
+
+def test_backlog_is_dropped_when_socket_dies(loop_env):
+    ws = ScriptedWebSocket([
+        {"op": "chat", "data": {"text": "slow", "slow": True}},   # 핸들러가 tool_result를 기다리는 동안
+        "WAIT",
+        {"op": "observe", "data": {"image_id": "f1"}},            # 백로그에 쌓인 뒤
+        {"op": "observe", "data": {"image_id": "f2"}},            # 소켓이 끊긴다(스크립트 끝)
+    ])
+    asyncio.run(ws_loop.run_connection(ws, "c1"))
+    assert not any(c[0] == "observe" for c in loop_env.calls)
+
+
+def test_unknown_tool_result_is_ignored(loop_env):
+    ws = ScriptedWebSocket([{"op": "tool_result", "data": {"call_id": "zzz", "ok": True}}])
+    asyncio.run(ws_loop.run_connection(ws, "c1"))
+    assert ws.sent == [] and loop_env.calls == []

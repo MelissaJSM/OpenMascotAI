@@ -272,7 +272,7 @@ def test_log_delete_all_db_failure_still_replies_ok_false(db_env, monkeypatch):
 # Task 7(ws_loop 분리) 이후 op 분기는 app.py 인라인이 아니라
 # Core/server/ws_loop.py의 HANDLERS 딕셔너리에 있다.
 
-def test_dispatcher_wires_log_ops():
+def test_dispatcher_wires_log_ops(monkeypatch):
     """ws_loop.HANDLERS에 로그 op 3종이 각 handlers 함수로 배선돼 있어야 한다."""
     import Core.server.ws_loop as ws_loop
 
@@ -287,15 +287,12 @@ def test_dispatcher_wires_log_ops():
                    ("log_delete", "handle_log_delete"),
                    ("log_delete_all", "handle_log_delete_all")):
         calls = []
-        monkeypatch_target = getattr(handlers, fn)
 
         async def spy(websocket, data, _calls=calls):
             _calls.append((websocket, data))
 
-        setattr(ws_loop, fn, spy)
-        try:
-            asyncio.run(ws_loop.HANDLERS[op](ws, conn, {"request_id": "r1"}))
-        finally:
-            setattr(ws_loop, fn, monkeypatch_target)
+        assert getattr(ws_loop, fn) is getattr(handlers, fn)
+        monkeypatch.setattr(ws_loop, fn, spy)
+        asyncio.run(ws_loop.HANDLERS[op](ws, conn, {"request_id": "r1"}))
         assert calls == [(ws, {"request_id": "r1"})], \
             f"{op} 분기가 {fn}(websocket, data)로 호출되지 않음"
