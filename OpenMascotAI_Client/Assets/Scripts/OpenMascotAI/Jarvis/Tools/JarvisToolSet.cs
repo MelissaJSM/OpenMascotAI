@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace OpenMascotAI.Jarvis.Tools
@@ -5,8 +6,11 @@ namespace OpenMascotAI.Jarvis.Tools
     /// <summary>도구 조립 지점 — JarvisHost.Bind가 여기서 만든 목록을 레지스트리에 등록한다.</summary>
     public static class JarvisToolSet
     {
-        /// <summary>이후 태스크가 나머지 카테고리 도구를 계속 추가한다(timer·clipboard·notes·screen·self·network).</summary>
-        public static IEnumerable<IJarvisTool> CreateAll(JarvisPaths paths)
+        /// <summary>
+        /// 이후 태스크가 나머지 카테고리 도구를 계속 추가한다(screen·self·network).
+        /// 타이머·메모 저장소는 호스트가 들고 있으므로 인스턴스가 아니라 게터를 받는다(Bind 순서·재생성에 안 깨진다).
+        /// </summary>
+        public static IEnumerable<IJarvisTool> CreateAll(JarvisPaths paths, Func<TimerTools.Service> timers, Func<NotesStore> notes)
         {
             var list = new List<IJarvisTool>();
             list.AddRange(AppTools.Create(paths));
@@ -18,6 +22,9 @@ namespace OpenMascotAI.Jarvis.Tools
             list.AddRange(ShellTools.Create());
             list.AddRange(MediaTools.Create(paths));
             list.AddRange(InputTools.Create());
+            list.AddRange(TimerTools.Create(timers));
+            list.AddRange(ClipboardTools.Create());
+            list.AddRange(NotesTools.Create(notes));
             return list;
         }
     }

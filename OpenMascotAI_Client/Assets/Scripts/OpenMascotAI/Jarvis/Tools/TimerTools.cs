@@ -1,0 +1,115 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Threading.Tasks;
+using OpenMascotAI.Settings;
+
+namespace OpenMascotAI.Jarvis.Tools
+{
+    /// <summary>
+    /// 타이머 도구(set_timer·set_alarm·add_reminder·list_timers·cancel_timer·notify·get_datetime).
+    /// 만료 감시는 도구가 아니라 호스트의 매 프레임 Tick이 한다 — 도구 호출이 끝난 뒤에도 예약은 살아 있어야 하고,
+    /// 스레드를 따로 띄우면 종료·도메인 리로드에서 새기 때문이다.
+    /// </summary>
+    public static class TimerTools
+    {
+        /// <summary>저장소 + 만료 감시. JarvisHost가 하나 만들어 들고 Update에서 Tick한다.</summary>
+        public sealed class Service
+        {
+            /// <summary>만료 검사 주기(초) — 매 프레임 파일 시각을 비교할 이유가 없다.</summary>
+            const float TickSeconds = 1f;
+
+            public TimerStore Store { get; }
+            float _acc;
+
+            public Service(string dataDir)
+            {
+                Store = new TimerStore(Path.Combine(dataDir ?? "", "timers.json"));
+            }
+
+            /// <summary>메인스레드에서 매 프레임 호출. 만료된 예약마다 토스트 + 캐릭터 알림.</summary>
+            public void Tick(float dt, IJarvisHost host)
+            {
+                _acc += dt;
+                if (_acc < TickSeconds) return;
+                _acc = 0f;
+                List<TimerEntry> due;
+                try { due = Store.PopDue(DateTime.Now); }
+                catch (Exception) { return; }
+                foreach (var e in due)
+                {
+                    var label = string.IsNullOrEmpty(e.Label) ? TimerStore.KindName(e.Kind) : e.Label;
+                    host?.ShowToast("OpenMascotAI", $"{label} 시간이에요");
+                    host?.AnnounceTimer(label);
+                }
+            }
+        }
+
+        public static IEnumerable<IJarvisTool> Create(Func<Service> svc)
+        {
+            yield return new LambdaTool("set_timer", JarvisCategories.Timer, (a, h, ct) => With(svc, s =>
+            {
+                int seconds = a.GetInt("seconds", 60);
+                var now = DateTime.Now;
+                var e = s.Store.AddTimer(seconds, a.GetString("label"), now);
+                return ToolOutcome.Success($"[{e.Id}] {e.Label} — {TimerStore.Remaining(e.Due - now)} 뒤에 알려드릴게요");
+            }));
+
+            yield return new LambdaTool("set_alarm", JarvisCategories.Timer, (a, h, ct) => With(svc, s =>
+            {
+                var e = s.Store.AddAlarm(a.GetString("time"), a.GetString("label"), DateTime.Now);
+                return ToolOutcome.Success($"[{e.Id}] {e.Label} 알람 — {e.Due.ToString("MM-dd HH:mm", CultureInfo.InvariantCulture)}");
+            }));
+
+            yield return new LambdaTool("add_reminder", JarvisCategories.Timer, (a, h, ct) => With(svc, s =>
+            {
+                var e = s.Store.AddReminder(a.GetString("datetime"), a.GetString("text"), DateTime.Now);
+                return ToolOutcome.Success($"[{e.Id}] {e.Label} — {e.Due.ToString("MM-dd HH:mm", CultureInfo.InvariantCulture)}에 알려드릴게요");
+            }));
+
+            yield return new LambdaTool("list_timers", JarvisCategories.Timer,
+                (a, h, ct) => With(svc, s => ToolOutcome.Success(s.Store.Format(DateTime.Now))));
+
+            yield return new LambdaTool("cancel_timer", JarvisCategories.Timer, (a, h, ct) => With(svc, s =>
+            {
+                var key = a.GetString("id_or_label") ?? a.GetString("id") ?? a.GetString("label");
+                return s.Store.Cancel(key)
+                    ? ToolOutcome.Success($"'{key}' 취소했어요")
+                    : ToolOutcome.Failure("not_found", $"'{key}' 예약을 못 찾았어요");
+            }));
+
+            // 알림 창은 메인스레드에서 띄운다(호스트가 트레이 아이콘·UI를 만진다).
+            yield return new LambdaTool("notify", JarvisCategories.Timer, (a, h, ct) =>
+            {
+                var text = a.GetString("text", "");
+                if (h == null) return Task.FromResult(ToolOutcome.Failure("not_ready"));
+                h.ShowToast(a.GetString("title", "OpenMascotAI"), text);
+                return Task.FromResult(ToolOutcome.Success("알림을 띄웠어요"));
+            }, mainThread: true);
+
+            yield return new LambdaTool("get_datetime", JarvisCategories.Timer,
+                (a, h, ct) => Task.FromResult(ToolOutcome.Success(DateTime.Now.ToString("yyyy-MM-dd (ddd) HH:mm:ss", Korean))));
+        }
+
+        /// <summary>날짜 표시는 한국어 요일로 — 배치/서버 환경에서 문화권을 못 찾으면 불변 문화로 떨어진다.</summary>
+        static readonly CultureInfo Korean = MakeKorean();
+
+        static CultureInfo MakeKorean()
+        {
+            try { return CultureInfo.GetCultureInfo("ko-KR"); }
+            catch (CultureNotFoundException) { return CultureInfo.InvariantCulture; }
+        }
+
+        /// <summary>서비스가 아직 없으면 not_ready, 인자가 나쁘면 bad_arg — 도구마다 같은 껍데기를 반복하지 않는다.</summary>
+        static Task<ToolOutcome> With(Func<Service> svc, Func<Service, ToolOutcome> body)
+        {
+            Service s;
+            try { s = svc?.Invoke(); } catch (Exception) { s = null; }
+            if (s == null) return Task.FromResult(ToolOutcome.Failure("not_ready", "타이머 저장소가 아직 준비되지 않았어요"));
+            try { return Task.FromResult(body(s)); }
+            catch (ArgumentException e) { return Task.FromResult(ToolOutcome.Failure("bad_arg", e.Message)); }
+            catch (Exception e) { return Task.FromResult(ToolOutcome.Failure("timer_failed", e.Message)); }
+        }
+    }
+}

@@ -34,6 +34,9 @@ namespace OpenMascotAI.JarvisHost
         CancellationTokenSource _currentCts; bool _busy;
         readonly Queue<(string label, float until)> _announce = new Queue<(string, float)>();
         string _dataDir;
+        /// <summary>타이머·메모 영속 저장소 — Bind에서 만들고 도구들이 게터로 집어 간다(Update가 타이머 만료를 본다).</summary>
+        OpenMascotAI.Jarvis.Tools.TimerTools.Service _timers;
+        OpenMascotAI.Jarvis.Tools.NotesStore _notes;
         int _mainThreadId;
         bool _confirmAvailable;
         bool _shutdown;
@@ -55,7 +58,15 @@ namespace OpenMascotAI.JarvisHost
             _dataDir = Path.Combine(root, "Jarvis");
             try { Directory.CreateDirectory(_dataDir); } catch (Exception e) { Debug.LogWarning("[JarvisHost] 데이터 폴더 생성 실패: " + e.Message); }
 
-            Registry.RegisterAll(OpenMascotAI.Jarvis.Tools.JarvisToolSet.CreateAll(JarvisPaths.Default()));
+            // 저장소는 도구 등록보다 먼저 — 등록 직후 첫 tool_request가 들어와도 not_ready가 나오지 않게.
+            try
+            {
+                _timers = new OpenMascotAI.Jarvis.Tools.TimerTools.Service(_dataDir);
+                _notes = new OpenMascotAI.Jarvis.Tools.NotesStore(Path.Combine(_dataDir, "Notes"));
+            }
+            catch (Exception e) { Debug.LogWarning("[JarvisHost] 타이머·메모 저장소 준비 실패: " + e.Message); }
+
+            Registry.RegisterAll(OpenMascotAI.Jarvis.Tools.JarvisToolSet.CreateAll(JarvisPaths.Default(), () => _timers, () => _notes));
             Debug.Log($"[JarvisHost] 도구 {Registry.Count}개 등록");
         }
 
@@ -68,6 +79,8 @@ namespace OpenMascotAI.JarvisHost
         void Update()
         {
             while (_main.TryDequeue(out var a)) { try { a(); } catch (Exception e) { DebugLog.Verbose("[JarvisHost] " + e); } }
+            // 게임 시간 배속·일시정지와 무관하게 실제 시간으로 세야 한다.
+            _timers?.Tick(Time.unscaledDeltaTime, this);
             PumpAnnounce();
         }
 
@@ -208,6 +221,19 @@ namespace OpenMascotAI.JarvisHost
             if (_server.IsBusyForNotification || HasPendingConfirm || _busy) return;
             _announce.Dequeue();
             _server.SendNotificationAlert("타이머", $"'{label}' 시간이 됐어요", null);
+        }
+
+        // Unity의 클립보드 API는 메인스레드 전용이다 — 클립보드 도구가 NeedsMainThread=true라 그대로 부를 수 있다.
+        public string ClipboardGet()
+        {
+            try { return GUIUtility.systemCopyBuffer ?? ""; }
+            catch (Exception e) { DebugLog.Verbose("[JarvisHost] 클립보드 읽기 실패: " + e.Message); return ""; }
+        }
+
+        public void ClipboardSet(string text)
+        {
+            try { GUIUtility.systemCopyBuffer = text ?? ""; }
+            catch (Exception e) { DebugLog.Verbose("[JarvisHost] 클립보드 쓰기 실패: " + e.Message); }
         }
 
         public string MascotCommand(string action, string value) => null;   // 플랜 ③ SelfTools

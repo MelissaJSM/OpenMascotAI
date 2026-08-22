@@ -43,6 +43,10 @@ namespace OpenMascotAI.Jarvis
         void ShowToast(string title, string text);
         /// <summary>타이머·알람 만료를 캐릭터가 말하게 한다(서버 notification 경로, 바쁘면 재시도 큐).</summary>
         void AnnounceTimer(string label);
+        /// <summary>클립보드 텍스트 읽기 — 메인스레드에서만 부른다(클립보드 도구는 NeedsMainThread=true). 비었으면 빈 문자열.</summary>
+        string ClipboardGet();
+        /// <summary>클립보드 텍스트 쓰기 — 메인스레드 전용.</summary>
+        void ClipboardSet(string text);
         /// <summary>마스코트 자체 제어(self 카테고리). 처리했으면 결과 문자열, 미지원이면 null.</summary>
         string MascotCommand(string action, string value);
         string MascotStatus();
