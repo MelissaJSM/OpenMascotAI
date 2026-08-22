@@ -50,6 +50,10 @@ namespace OpenMascotAI.Capture
             if (bigPreviewRoot != null)
                 bigPreviewRoot.SetActive(false);
 
+            // 갤러리 패널(itemsParent=CapturePanel)은 항목이 있을 때만 켠다 — 배경 띠가 빈 채로 데스크톱 위에 떠 보이지 않게,
+            // 또 클릭스루 등록 rect(UiRuntimeBootstrap)가 빈 영역의 클릭을 삼키지 않게(비활성 rect는 히트 테스트에서 제외).
+            RefreshPanelVisibility();
+
             // 닫기 버튼 이벤트 연결
             if (bigPreviewCloseButton != null)
             {
@@ -74,13 +78,15 @@ namespace OpenMascotAI.Capture
                 return;
             }
 
-            // 아이템 생성 및 초기화
+            // 아이템 생성 및 초기화 — 부모를 먼저 켜서 생성물의 Awake/OnEnable 순서가 평소와 같게 한다.
+            if (!itemsParent.gameObject.activeSelf) itemsParent.gameObject.SetActive(true);
             var go = Instantiate(captureItemPrefab, itemsParent);
             var item = go.GetComponent<CaptureItem>();
             if (item == null)
             {
                 DebugLog.Verbose("CaptureGalleryManager: 프리팹에 CaptureItem 컴포넌트가 없습니다.");
                 Destroy(go);
+                RefreshPanelVisibility();
                 return;
             }
 
@@ -98,6 +104,7 @@ namespace OpenMascotAI.Capture
 
             _items.Remove(item);
             Destroy(item.gameObject);
+            RefreshPanelVisibility();
         }
 
         /// <summary>
@@ -111,6 +118,16 @@ namespace OpenMascotAI.Capture
                     Destroy(item.gameObject);
             }
             _items.Clear();
+            RefreshPanelVisibility();
+        }
+
+        /// <summary>
+        /// 갤러리 패널(itemsParent)을 항목 유무에 맞춰 켜고 끈다(항목 0개 → 숨김).
+        /// </summary>
+        private void RefreshPanelVisibility()
+        {
+            if (itemsParent != null)
+                itemsParent.gameObject.SetActive(_items.Count > 0);
         }
 
         #endregion
