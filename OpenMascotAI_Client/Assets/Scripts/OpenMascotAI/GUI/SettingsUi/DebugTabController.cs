@@ -236,7 +236,14 @@ namespace OpenMascotAI.GUI.SettingsUi
         {
             _idle.Reset(); _mCpuMs = 0; _mWallMs = 0; _mSeconds = 0; _mStartedAt = System.DateTime.Now;
             bool useGcThread = true;
-            try { System.GC.GetAllocatedBytesForCurrentThread(); }
+            try
+            {
+                // IL2CPP는 예외 없이 항상 0을 돌려줄 수 있다 — 호출 직후 작은 할당을 일으켜 카운터가 움직이는지로 판정한다.
+                long a0 = System.GC.GetAllocatedBytesForCurrentThread();
+                var probe = new byte[4096];
+                long a1 = System.GC.GetAllocatedBytesForCurrentThread();
+                if (a1 <= a0 || probe.Length == 0) useGcThread = false;
+            }
             catch (System.Exception) { useGcThread = false; }
             _mAllocMethod = useGcThread ? "GC.GetAllocatedBytesForCurrentThread 델타" : "Profiler.GetMonoUsedSizeLong 증가분(근사, IL2CPP 폴백)";
 
