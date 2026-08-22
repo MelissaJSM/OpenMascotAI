@@ -51,7 +51,7 @@ namespace OpenMascotAI.Characters
             if (entry?.Manifest != null && entry.Manifest.Kind == CharacterKind.Vrm) { result = null; error = "VRM 캐릭터는 비동기 로드만 지원합니다."; return false; }
             PerfProbe.BeginCharacterLoad(entry?.Id ?? "?");   // 측정 전용(PerfProbe.LastCharacterLoad) — 아래 LoadSteps 단계 경계가 표식을 찍는다
             LoadedCharacter r = null; string e = null;
-            var steps = LoadSteps(entry, ctx, (rr, ee) => { r = rr; e = ee; });
+            var steps = LoadSteps(entry, ctx, (rr, ee) => { r = rr; e = ee; }, blockingIo: true);
             while (steps.MoveNext()) { }
             result = r; error = e ?? "";
             return r != null;
@@ -64,10 +64,12 @@ namespace OpenMascotAI.Characters
             // 식 문맥에서 `Vrm.`은 LoadedCharacter.Vrm 필드가 아니라 네임스페이스임을 전체 이름으로 명시.
             PerfProbe.BeginCharacterLoad(entry?.Id ?? "?");   // 측정 전용 — VRM은 단계 표식 없이 Host의 adopt만 찍힌다
             if (entry?.Manifest != null && entry.Manifest.Kind == CharacterKind.Vrm) return OpenMascotAI.Characters.Vrm.VrmCharacterLoader.LoadAsync(entry, ctx, done);
-            return LoadSteps(entry, ctx, done);
+            return LoadSteps(entry, ctx, done, blockingIo: false);
         }
 
-        static IEnumerator LoadSteps(CharacterEntry entry, LoaderContext ctx, Action<LoadedCharacter, string> done)
+        /// <summary>blockingIo=true(동기 경로): 프리패치 결과를 블로킹으로 기다린다. false(코루틴): 읽기가 끝날 때까지 프레임을 넘긴다.
+        /// 어느 쪽이든 moc3·텍스처 파일 읽기는 워커에서 병렬로 먼저 시작된다(BeginPrefetch) — 메인은 검사·디코드만.</summary>
+        static IEnumerator LoadSteps(CharacterEntry entry, LoaderContext ctx, Action<LoadedCharacter, string> done, bool blockingIo)
         {
             if (entry == null || entry.Manifest == null) { done(null, "캐릭터 항목이 비어 있음"); yield break; }
             ctx = ctx ?? new LoaderContext();
@@ -84,9 +86,15 @@ namespace OpenMascotAI.Characters
                 if (!File.Exists(Path.Combine(dir, t))) { done(null, "텍스처 없음: " + t); yield break; }
             PerfProbe.MarkCharacterLoad("manifest");
 
-            // moc3는 GameObject를 만들기 전에 읽고 검사한다 — ToModel 안에서 실패하면 반쯤 만들어진 모델이 남는다.
+            // moc3·텍스처 파일을 워커에서 병렬로 읽기 시작(메인은 아래서 검사·디코드만). 텍스처 바이트는 LoadImage 직전까지 dict에만 산다.
             var mocFull = SafeFullPath(mocPath);
-            if (!TryReadAllBytes(mocFull, out var mocBytes, out var mocErr)) { done(null, "moc3 읽기 실패: " + info.Moc + " — " + mocErr); yield break; }
+            var readPaths = new List<string> { mocFull };
+            foreach (var t in info.Textures) readPaths.Add(SafeFullPath(Path.Combine(dir, t)));
+            var prefetch = BeginPrefetch(readPaths);
+
+            // moc3는 GameObject를 만들기 전에 읽고 검사한다 — ToModel 안에서 실패하면 반쯤 만들어진 모델이 남는다.
+            if (!blockingIo) while (!IsPrefetchReady(prefetch, mocFull)) yield return null;
+            if (!TryTakePrefetched(prefetch, mocFull, out var mocBytes, out var mocErr)) { done(null, "moc3 읽기 실패: " + info.Moc + " — " + mocErr); yield break; }
             if (!HasMocConsistency(mocBytes)) { done(null, "moc3 형식이 손상되었거나 지원 버전보다 높음: " + info.Moc); yield break; }
             PerfProbe.MarkCharacterLoad("moc");
 
@@ -98,7 +106,8 @@ namespace OpenMascotAI.Characters
             foreach (var t in info.Textures)
             {
                 var full = SafeFullPath(Path.Combine(dir, t));
-                if (!TryReadAllBytes(full, out var png, out var readErr)) { loaded.Dispose(); done(null, "텍스처 읽기 실패: " + t + " — " + readErr); yield break; }
+                if (!blockingIo) while (!IsPrefetchReady(prefetch, full)) yield return null;
+                if (!TryTakePrefetched(prefetch, full, out var png, out var readErr)) { loaded.Dispose(); done(null, "텍스처 읽기 실패: " + t + " — " + readErr); yield break; }
                 var tex = CharacterTextureLoader.Load(png, manifest.TextureQuality, out var diag);
                 if (tex == null) { loaded.Dispose(); done(null, "텍스처 디코드 실패: " + t + " (" + diag + ")"); yield break; }
                 tex.name = Path.GetFileName(t);
