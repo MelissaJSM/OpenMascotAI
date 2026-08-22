@@ -1,9 +1,12 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # tests/server/test_ws_chat_jarvis.py
-# 자비스 채팅 루프 — tools 주입·tool_request/tool_result 왕복·상한·타임아웃·선점·캡처 첨부·로그 요약.
+# 자비스 채팅 루프 — tools 주입·tool_request/tool_result 왕복·실행 수 상한·타임아웃·
+# 선점·캡처 첨부(비누적)·tool 메시지 연속성·로그 요약.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import json
+import logging
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -16,10 +19,25 @@ from Core.server.tool_waiter import tool_waiter
 class FakeWebSocket:
     def __init__(self):
         self.sent = []
+        self.requests = []
         self.url = SimpleNamespace(hostname="localhost")
+        self.tool_request_sent = asyncio.Event()
+        self._read = 0
 
     async def send_json(self, obj):
         self.sent.append(obj)
+        if obj.get("op") == "tool_request":
+            self.requests.append(obj)
+            self.tool_request_sent.set()
+
+    async def next_request(self, timeout=5.0):
+        """아직 읽지 않은 tool_request를 하나 꺼낸다 — 폴링 대신 이벤트 대기."""
+        while self._read >= len(self.requests):
+            self.tool_request_sent.clear()
+            await asyncio.wait_for(self.tool_request_sent.wait(), timeout)
+        req = self.requests[self._read]
+        self._read += 1
+        return req
 
 
 def _msg(content="", tool_calls=None):
@@ -49,22 +67,33 @@ def env(monkeypatch):
 
     replies = []
     seen_messages = []
+    seen_paths = []
 
     def fake_turn(messages, tools, use_think=False, image_paths=None, extra_prompt_tokens=0):
+        seen_paths.append(list(image_paths or []))
         seen_messages.append(([dict(m) for m in messages], list(tools or [])))
+        # 실제 _execute_llm_request와 같은 순서로 이미지를 붙여 본다 —
+        # 호출자의 messages를 오염시키면(구 동작) 다음 턴 스냅샷에 list content가 남는다.
+        if image_paths:
+            chat.llm_handler._attach_images(messages, list(image_paths))
         return replies.pop(0)
 
     monkeypatch.setattr(chat.llm_handler, "run_jarvis_turn", fake_turn)
     legacy = []
     monkeypatch.setattr(chat, "generate_llm_response", lambda **kw: legacy.append(kw) or "legacy reply")
-    return SimpleNamespace(replies=replies, seen=seen_messages, logged=logged, legacy=legacy)
+    return SimpleNamespace(replies=replies, seen=seen_messages, paths=seen_paths,
+                           logged=logged, legacy=legacy)
 
 
 def _run(ws, data, conn_key="c1", resolver=None):
     async def go():
         task = asyncio.create_task(chat.handle_chat(ws, data, conn_key=conn_key))
         if resolver:
-            await resolver(task)
+            try:
+                await resolver(task)
+            except BaseException:
+                task.cancel()
+                raise
         await task
     asyncio.run(go())
 
@@ -75,14 +104,21 @@ def _jarvis(**over):
     return d
 
 
-async def _first_request(ws, tries=100):
-    for _ in range(tries):
-        await asyncio.sleep(0.01)
-        req = next((m for m in ws.sent if m["op"] == "tool_request"), None)
-        if req:
-            return req
-    raise AssertionError("tool_request not sent")
+async def _resolve_next(ws, output="ok", conn_key="c1"):
+    req = await ws.next_request()
+    tool_waiter.resolve(conn_key, req["call_id"], {"call_id": req["call_id"], "ok": True, "output": output})
+    return req
 
+
+def _roles_after_assistant(messages):
+    """마지막 assistant(tool_calls) 메시지 뒤에 붙은 메시지들의 role 순서."""
+    for i in range(len(messages) - 1, -1, -1):
+        if messages[i]["role"] == "assistant":
+            return [m["role"] for m in messages[i + 1:]]
+    return []
+
+
+# ── 모드 OFF ─────────────────────────────────────────────────────
 
 def test_mode_off_uses_legacy_path_untouched(env):
     ws = FakeWebSocket()
@@ -90,6 +126,16 @@ def test_mode_off_uses_legacy_path_untouched(env):
     assert env.legacy and env.seen == []
     assert ws.sent[-1]["op"] == "chat_result" and ws.sent[-1]["llm_response"] == "legacy reply"
 
+
+def test_jarvis_disabled_flag_uses_legacy_path(env):
+    ws = FakeWebSocket()
+    _run(ws, {"text": "안녕", "jarvis": {"enabled": False}})
+    assert env.legacy and env.seen == []
+    assert ws.sent[-1]["op"] == "chat_result" and ws.sent[-1]["llm_response"] == "legacy reply"
+    assert env.logged == [("안녕", "legacy reply", "Neutral")]
+
+
+# ── 기본 왕복 ────────────────────────────────────────────────────
 
 def test_jarvis_enabled_no_tool_call_behaves_like_chat(env):
     env.replies.append(_msg("그냥 대화"))
@@ -107,7 +153,7 @@ def test_single_tool_roundtrip(env):
     ws = FakeWebSocket()
 
     async def resolver(task):
-        req = await _first_request(ws)
+        req = await ws.next_request()
         assert req["name"] == "launch_app"
         assert json.loads(req["args_json"]) == {"name_or_path": "notepad"}
         assert req["risk"] == "safe" and req["say"] == "메모장 켤게요"
@@ -131,7 +177,7 @@ def test_denied_result_is_passed_to_llm_and_reported(env):
     ws = FakeWebSocket()
 
     async def resolver(task):
-        req = await _first_request(ws)
+        req = await ws.next_request()
         assert req["risk"] == "confirm" and req["say"] is None
         tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": False, "error": "denied_by_user"})
 
@@ -145,10 +191,13 @@ def test_timeout_returns_timeout_error_to_llm(env):
     env.replies.append(_msg("", [("get_volume", {})]))
     env.replies.append(_msg("응답이 없네요"))
     ws = FakeWebSocket()
+    started = time.perf_counter()
     _run(ws, {"text": "볼륨?", "jarvis": _jarvis(tool_timeout=0.05, confirm_wait=0)})
+    elapsed = time.perf_counter() - started
     assert json.loads(env.seen[1][0][-1]["content"]) == {"ok": False, "error": "timeout"}
     assert ws.sent[-1]["llm_response"] == "응답이 없네요"
     assert tool_waiter.pending_count("c1") == 0
+    assert elapsed >= 0.9, "tool_timeout은 최소 1초로 클램프된다 (0.05초 설정을 그대로 쓰지 않는다)"
 
 
 def test_unknown_tool_and_bad_args_do_not_roundtrip(env):
@@ -162,6 +211,16 @@ def test_unknown_tool_and_bad_args_do_not_roundtrip(env):
     assert "wrong type" in json.loads(tools_msgs[1]["content"])["error"]
 
 
+def test_timeouts_are_clamped_to_sane_range():
+    assert chat._as_float(0.2, 30.0, 1.0, 300.0) == 1.0
+    assert chat._as_float(10_000, 30.0, 1.0, 300.0) == 300.0
+    assert chat._as_float("nope", 30.0, 1.0, 300.0) == 30.0
+    assert chat._as_float(float("nan"), 30.0, 1.0, 300.0) == 30.0
+    assert chat._as_float(-3, 30.0, 0.0, 300.0) == 0.0, "confirm_wait는 0까지 허용"
+
+
+# ── 실행 수 상한 ─────────────────────────────────────────────────
+
 def test_max_calls_exceeded_finishes_without_tools(env):
     for _ in range(2):
         env.replies.append(_msg("", [("get_datetime", {})]))
@@ -169,21 +228,52 @@ def test_max_calls_exceeded_finishes_without_tools(env):
     ws = FakeWebSocket()
 
     async def resolver(task):
-        seen = set()
-        for _ in range(300):
-            await asyncio.sleep(0.005)
-            for m in ws.sent:
-                if m["op"] == "tool_request" and m["call_id"] not in seen:
-                    seen.add(m["call_id"])
-                    tool_waiter.resolve("c1", m["call_id"], {"call_id": m["call_id"], "ok": True, "output": "12:00"})
-            if task.done():
-                break
+        await _resolve_next(ws, "12:00")
+        await _resolve_next(ws, "12:01")
 
     _run(ws, {"text": "x", "jarvis": _jarvis(max_calls=2)}, resolver=resolver)
     assert len(env.seen) == 3
     assert env.seen[2][1] == [], "상한 초과 마무리 호출은 tools 없이"
     assert ws.sent[-1]["llm_response"] == "여기까지 했어요"
 
+
+def test_batch_over_budget_executes_only_remaining_and_reports_rest(env):
+    env.replies.append(_msg("", [("get_volume", {}), ("get_datetime", {}), ("get_active_window", {})]))
+    env.replies.append(_msg("두 개만 했어요"))
+    ws = FakeWebSocket()
+
+    async def resolver(task):
+        await _resolve_next(ws, "a")
+        await _resolve_next(ws, "b")
+
+    _run(ws, {"text": "x", "jarvis": _jarvis(max_calls=2)}, resolver=resolver)
+    assert len([m for m in ws.sent if m["op"] == "tool_request"]) == 2, "예산만큼만 클라에 보낸다"
+    tool_msgs = [m for m in env.seen[1][0] if m["role"] == "tool"]
+    assert len(tool_msgs) == 3, "tool_call_id마다 tool 메시지 1건은 반드시 있어야 한다"
+    assert json.loads(tool_msgs[2]["content"]) == {"ok": False, "error": "call_budget_exceeded"}
+    assert env.seen[1][1] == [], "예산 소진 후 다음 호출은 tools 없이"
+    assert ws.sent[-1]["llm_response"] == "두 개만 했어요"
+
+
+def test_two_calls_in_one_batch_send_two_requests_and_keep_tool_messages_adjacent(env):
+    env.replies.append(_msg("확인해 볼게요", [("get_volume", {}), ("get_datetime", {})]))
+    env.replies.append(_msg("둘 다 봤어요"))
+    ws = FakeWebSocket()
+    seen_says = []
+
+    async def resolver(task):
+        for out in ("50%", "12:00"):
+            req = await ws.next_request()
+            seen_says.append(req["say"])
+            tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": True, "output": out})
+
+    _run(ws, {"text": "x", "jarvis": _jarvis()}, resolver=resolver)
+    assert seen_says == ["확인해 볼게요", None], "실행 전 한마디는 배치의 첫 요청에만"
+    assert _roles_after_assistant(env.seen[1][0]) == ["tool", "tool"]
+    assert len(env.seen) == 2 and tool_waiter.pending_count("c1") == 0
+
+
+# ── 설정·선점·오류 ───────────────────────────────────────────────
 
 def test_category_filter_from_settings_reaches_tools(env):
     env.replies.append(_msg("ok"))
@@ -198,7 +288,7 @@ def test_preempted_turn_ends_silently_without_chat_result(env):
     ws = FakeWebSocket()
 
     async def resolver(task):
-        await _first_request(ws)
+        await ws.next_request()
         tool_waiter.preempt("c1")
 
     _run(ws, {"text": "x", "jarvis": _jarvis()}, resolver=resolver)
@@ -223,27 +313,163 @@ def test_send_failure_discards_registration(env, monkeypatch):
     assert any(m["op"] == "error" for m in ws.sent)
 
 
+def test_turn_failure_after_tool_round_reports_error_and_cleans_up(env, monkeypatch, tmp_path):
+    img = tmp_path / "in.jpg"
+    img.write_bytes(b"\xff\xd8\xff\xd9")
+    monkeypatch.setattr(chat, "TEMP_IMAGE_PATH", str(tmp_path))
+    calls = []
+
+    def boom_turn(messages, tools, use_think=False, image_paths=None, extra_prompt_tokens=0):
+        calls.append(list(image_paths or []))
+        if len(calls) == 1:
+            return _msg("", [("get_volume", {})])
+        raise RuntimeError("llm 죽음")
+
+    monkeypatch.setattr(chat.llm_handler, "run_jarvis_turn", boom_turn)
+    ws = FakeWebSocket()
+
+    async def resolver(task):
+        await _resolve_next(ws, "50%")
+
+    _run(ws, {"text": "x", "image_ids": ["in.jpg"], "jarvis": _jarvis()}, resolver=resolver)
+    assert calls[0] == [str(img)]
+    err = [m for m in ws.sent if m["op"] == "error"]
+    assert err and "llm 죽음" in err[-1]["message"]
+    assert not any(m["op"] == "chat_result" for m in ws.sent)
+    assert tool_waiter.pending_count("c1") == 0
+    assert not img.exists(), "실패해도 입력 임시 이미지는 정리된다"
+
+
+def test_empty_conn_key_logs_warning_once(env, caplog):
+    env.replies.append(_msg("ok"))
+    ws = FakeWebSocket()
+    with caplog.at_level(logging.WARNING, logger="server.handlers"):
+        _run(ws, {"text": "x", "jarvis": _jarvis()}, conn_key="")
+    warns = [r for r in caplog.records if "연결 키" in r.message]
+    assert len(warns) == 1
+
+
+# ── 캡처 이미지 ──────────────────────────────────────────────────
+
 def test_capture_screen_result_attaches_image_to_next_turn(env, monkeypatch, tmp_path):
     img = tmp_path / "shot.jpg"
     img.write_bytes(b"\xff\xd8\xff\xd9")
     monkeypatch.setattr(chat, "TEMP_IMAGE_PATH", str(tmp_path))
     env.replies.append(_msg("", [("capture_screen", {})]))
     env.replies.append(_msg("화면에 메모장이 떠 있네요"))
-    captured_paths = []
-
-    def fake_turn(messages, tools, use_think=False, image_paths=None, extra_prompt_tokens=0):
-        captured_paths.append(list(image_paths or []))
-        env.seen.append(([dict(m) for m in messages], list(tools or [])))
-        return env.replies.pop(0)
-
-    monkeypatch.setattr(chat.llm_handler, "run_jarvis_turn", fake_turn)
     ws = FakeWebSocket()
 
     async def resolver(task):
-        req = await _first_request(ws)
-        tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": True, "output": "shot.jpg"})
+        await _resolve_next(ws, "shot.jpg")
 
     _run(ws, {"text": "화면에 뭐 있어?", "jarvis": _jarvis()}, resolver=resolver)
-    assert captured_paths[1] == [str(img)]
+    assert env.paths[1] == [str(img)]
     assert env.seen[1][0][-1]["role"] == "user" and "캡처" in env.seen[1][0][-1]["content"]
     assert not img.exists(), "턴 종료 후 임시 이미지 정리"
+
+
+def test_capture_image_is_not_reattached_on_later_turn(env, monkeypatch, tmp_path):
+    img = tmp_path / "shot.jpg"
+    img.write_bytes(b"\xff\xd8\xff\xd9")
+    monkeypatch.setattr(chat, "TEMP_IMAGE_PATH", str(tmp_path))
+    env.replies.append(_msg("", [("capture_screen", {})]))
+    env.replies.append(_msg("", [("get_volume", {})]))
+    env.replies.append(_msg("다 봤어요"))
+    ws = FakeWebSocket()
+
+    async def resolver(task):
+        await _resolve_next(ws, "shot.jpg")
+        await _resolve_next(ws, "50%")
+
+    _run(ws, {"text": "화면 보고 볼륨도 알려줘", "jarvis": _jarvis()}, resolver=resolver)
+    assert env.paths[1] == [str(img)] and env.paths[2] == [], "이미지는 한 턴만 붙는다"
+    third = env.seen[2][0]
+    assert not any(isinstance(m.get("content"), list) for m in third), \
+        "_attach_images가 호출자의 messages를 오염시키면 안 된다"
+
+
+def test_capture_followup_comes_after_all_tool_messages(env, monkeypatch, tmp_path):
+    img = tmp_path / "shot.jpg"
+    img.write_bytes(b"\xff\xd8\xff\xd9")
+    monkeypatch.setattr(chat, "TEMP_IMAGE_PATH", str(tmp_path))
+    env.replies.append(_msg("", [("capture_screen", {}), ("get_volume", {})]))
+    env.replies.append(_msg("둘 다 확인했어요"))
+    ws = FakeWebSocket()
+
+    async def resolver(task):
+        await _resolve_next(ws, "shot.jpg")
+        await _resolve_next(ws, "50%")
+
+    _run(ws, {"text": "x", "jarvis": _jarvis()}, resolver=resolver)
+    assert _roles_after_assistant(env.seen[1][0]) == ["tool", "tool", "user"], \
+        "tool 메시지는 tool_calls 바로 뒤에 연속으로 와야 한다"
+
+
+def test_two_captures_in_one_batch_emit_single_followup(env, monkeypatch, tmp_path):
+    for name in ("a.jpg", "b.jpg"):
+        (tmp_path / name).write_bytes(b"\xff\xd8\xff\xd9")
+    monkeypatch.setattr(chat, "TEMP_IMAGE_PATH", str(tmp_path))
+    env.replies.append(_msg("", [("capture_screen", {}), ("capture_screen", {"monitor": 2})]))
+    env.replies.append(_msg("두 화면 다 봤어요"))
+    ws = FakeWebSocket()
+
+    async def resolver(task):
+        await _resolve_next(ws, "a.jpg")
+        await _resolve_next(ws, "b.jpg")
+
+    _run(ws, {"text": "x", "jarvis": _jarvis()}, resolver=resolver)
+    assert _roles_after_assistant(env.seen[1][0]) == ["tool", "tool", "user"]
+    followup = env.seen[1][0][-1]["content"]
+    assert "2장" in followup
+    assert len(env.paths[1]) == 2
+
+
+def test_capture_output_is_basenamed(env, monkeypatch, tmp_path):
+    img = tmp_path / "shot.jpg"
+    img.write_bytes(b"\xff\xd8\xff\xd9")
+    monkeypatch.setattr(chat, "TEMP_IMAGE_PATH", str(tmp_path))
+    env.replies.append(_msg("", [("capture_screen", {})]))
+    env.replies.append(_msg("봤어요"))
+    ws = FakeWebSocket()
+
+    async def resolver(task):
+        await _resolve_next(ws, "../../secret/shot.jpg")
+
+    _run(ws, {"text": "x", "jarvis": _jarvis()}, resolver=resolver)
+    assert env.paths[1] == [str(img)], "경로 조각은 버리고 파일명만 쓴다"
+
+
+def test_capture_empty_output_is_rejected(env, monkeypatch, tmp_path):
+    monkeypatch.setattr(chat, "TEMP_IMAGE_PATH", str(tmp_path))
+    env.replies.append(_msg("", [("capture_screen", {})]))
+    env.replies.append(_msg("못 찍었네요"))
+    ws = FakeWebSocket()
+
+    async def resolver(task):
+        await _resolve_next(ws, "")
+
+    _run(ws, {"text": "x", "jarvis": _jarvis()}, resolver=resolver)
+    assert env.paths[1] == [], "빈 output은 디렉터리를 첨부하지 않는다"
+    assert json.loads(env.seen[1][0][-1]["content"]) == {"ok": False, "error": "captured image not found"}
+
+
+# ── 마무리 문장 ──────────────────────────────────────────────────
+
+def test_empty_final_text_falls_back_when_tools_ran(env):
+    env.replies.append(_msg("", [("get_volume", {})]))
+    env.replies.append(_msg("   "))
+    ws = FakeWebSocket()
+
+    async def resolver(task):
+        await _resolve_next(ws, "50%")
+
+    _run(ws, {"text": "볼륨?", "jarvis": _jarvis()}, resolver=resolver)
+    assert ws.sent[-1]["llm_response"] == chat._EMPTY_FINAL_FALLBACK
+    assert env.logged[0][1].startswith(chat._EMPTY_FINAL_FALLBACK)
+
+
+def test_empty_final_text_without_tools_is_sent_as_is(env):
+    env.replies.append(_msg("  "))
+    ws = FakeWebSocket()
+    _run(ws, {"text": "x", "jarvis": _jarvis()})
+    assert ws.sent[-1]["op"] == "chat_result" and ws.sent[-1]["llm_response"] == ""

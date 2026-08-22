@@ -161,7 +161,12 @@ def _attach_images(messages: list, image_paths: List[str]) -> list:
 
     구 FastAPI 서버가 하던 multipart→content parts 변환을 클라이언트로 이관한 것.
     유효한 이미지가 하나도 없으면 메시지를 그대로 돌려준다(텍스트 전용 요청).
+
+    호출자의 리스트는 절대 건드리지 않는다(항상 사본 반환) — 자비스 루프는 같은
+    messages 리스트를 턴마다 재사용하므로, 여기서 제자리 치환하면 한 번 붙인 이미지가
+    다음 턴에도 계속 따라가 토큰 여유 계산까지 어긋난다.
     """
+    messages = list(messages)
     parts = []
     for path in image_paths:
         if not os.path.exists(path):

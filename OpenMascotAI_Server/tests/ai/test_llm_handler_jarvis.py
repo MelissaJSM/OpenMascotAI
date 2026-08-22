@@ -119,6 +119,23 @@ def test_fallback_with_extra_prompt_tokens_accounts_for_prompt_chars(monkeypatch
     assert sent_small["max_tokens"] == int((8192 - (100 + 1000)) * 0.8)
 
 
+def test_attach_images_does_not_mutate_input(tmp_path):
+    img = tmp_path / "shot.jpg"
+    img.write_bytes(b"\xff\xd8\xff\xd9")
+    msgs = [{"role": "system", "content": "sys"}, {"role": "user", "content": "봐줘"}]
+    out = llm_handler._attach_images(msgs, [str(img)])
+
+    assert isinstance(out[-1]["content"], list), "반환된 사본에는 이미지 파트가 붙는다"
+    assert msgs[-1]["content"] == "봐줘", "호출자의 messages는 그대로여야 한다(자비스 루프 재사용)"
+    assert out is not msgs
+
+
+def test_attach_images_without_valid_paths_returns_copy(tmp_path):
+    msgs = [{"role": "user", "content": "hi"}]
+    out = llm_handler._attach_images(msgs, [str(tmp_path / "nope.jpg")])
+    assert out == msgs and out is not msgs
+
+
 def test_fallback_without_extra_keeps_legacy_ratio(monkeypatch):
     import Core.runtime.server_config as server_config
     monkeypatch.setattr(server_config.LLM, "CONTEXT", 8192)

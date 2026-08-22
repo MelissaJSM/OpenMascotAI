@@ -1,6 +1,7 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/server/handlers/chat.py
 # WebSocket op "chat"/"feedback" — 대화 컨텍스트 조회 → LLM → 감정/TTS → chat_result, 로그 기록·롤링 요약; 피드백 반영.
+# 자비스 모드가 켜져 있으면 도구 왕복 루프(_run_jarvis_chat)로 분기한다.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import json
@@ -56,23 +57,19 @@ async def handle_chat(websocket: WebSocket, data: dict, conn_key: str = None):
     await websocket.send_json({"op": "status", "stage": "fetch_context"})
     db = DatabaseManager()
     try:
-        try:
-            context_tokens = int(getattr(server_config.LLM, "CONTEXT", 4096))
-        except (ValueError, TypeError):
-            context_tokens = 4096
         recent_logs, past_summary = await asyncio.to_thread(
-            memory.fetch_chat_context, db, llm_handler.GLOBAL_TOKENIZER, context_tokens
+            memory.fetch_chat_context, db, llm_handler.GLOBAL_TOKENIZER, _context_tokens()
         )
     finally:
         db.close()
 
-    valid_paths = [os.path.join(TEMP_IMAGE_PATH, i) for i in img_ids if
-                   os.path.exists(os.path.join(TEMP_IMAGE_PATH, i))]
+    valid_paths = _existing_image_paths(img_ids)
 
     await websocket.send_json({"op": "status", "stage": "processing"})
 
-    def process_chat():
-        llm_out = generate_llm_response(
+    try:
+        llm_res = await asyncio.to_thread(
+            generate_llm_response,
             user_input=text,
             recent_conversation=recent_logs,
             inputType=InputTypeValue.CHAT,
@@ -82,54 +79,7 @@ async def handle_chat(websocket: WebSocket, data: dict, conn_key: str = None):
             use_think=use_think,  # 🟢 [추가] 추출한 값을 핸들러로 넘김
             summary=past_summary
         )
-        tts_text = re.sub(r'[^\u0000-\uFFFF]', '', llm_out)
-        emo_out = analyze_emotion(llm_out)
-
-        if server_config.TTS.TTS_MODE != 0:
-            wav_bytes = text_to_speech(tts_text, emo_out)
-        else:
-            wav_bytes = None
-
-        return llm_out, emo_out, wav_bytes
-
-    try:
-        llm_res, emo_res, wav_bytes = await asyncio.to_thread(process_chat)
-
-        audio_filename = None
-        audio_url = None
-
-        if wav_bytes is not None:
-            audio_filename, audio_url = store_wav(wav_bytes, websocket.url.hostname)
-
-        try:
-            await websocket.send_json({
-                "op": "chat_result",
-                "llm_response": llm_res,
-                "emotion": emo_res,
-                "audio_filename": audio_filename,
-                "audio_url": audio_url
-            })
-        except RuntimeError as e:
-            if "once a close message has been sent" in str(e):
-                logger.warning(f"⚠️ Client disconnected before receiving the chat result.")
-            else:
-                raise e
-
-        # 응답 시점에 대화 로그 기록 — 요약 워커보다 먼저 넣어야 이번 턴이
-        # 롤링 요약의 대상 범위에 포함된다. userTime은 클라이언트가 보낸
-        # 시각이 있으면 그대로, 없으면 수신(기록) 시각.
-        await record_log(text, llm_res, emo_res, user_time=data.get("user_time"))
-
-        # 윈도우에서 밀려난 대화가 있으면 백그라운드에서 롤링 요약 갱신
-        if server_config.LLM.MEMORY_SUMMARY_ENABLE:
-            def _summary_worker():
-                db = DatabaseManager()
-                try:
-                    memory.run_pending_summary(db, llm_handler.GLOBAL_TOKENIZER, llm_handler.run_summary_request)
-                finally:
-                    db.close()
-            threading.Thread(target=_summary_worker, daemon=True).start()
-
+        await _finalize_chat(websocket, data, text, llm_res)
     except Exception as e:
         logger.warning(f"⚠️ Chat Failed: {e}")
         await ws_error(websocket, str(e))
@@ -138,12 +88,106 @@ async def handle_chat(websocket: WebSocket, data: dict, conn_key: str = None):
 
 
 # ──────────────────────────────────────────────────────────────────────────────
+# 공용 — 컨텍스트 예산, 입력 이미지, 마무리(감정·TTS·전송·로그·요약)
+# ──────────────────────────────────────────────────────────────────────────────
+
+def _context_tokens() -> int:
+    try:
+        return int(getattr(server_config.LLM, "CONTEXT", 4096))
+    except (ValueError, TypeError):
+        return 4096
+
+
+def _existing_image_paths(img_ids: list) -> list:
+    """클라이언트가 올린 image_id 중 임시 폴더에 실제로 있는 파일만 고른다."""
+    paths = [os.path.join(TEMP_IMAGE_PATH, i) for i in img_ids]
+    return [p for p in paths if os.path.exists(p)]
+
+
+def _start_summary_worker():
+    """윈도우에서 밀려난 대화가 있으면 백그라운드에서 롤링 요약을 갱신한다."""
+    if not server_config.LLM.MEMORY_SUMMARY_ENABLE:
+        return
+
+    def _worker():
+        db = DatabaseManager()
+        try:
+            memory.run_pending_summary(db, llm_handler.GLOBAL_TOKENIZER, llm_handler.run_summary_request)
+        finally:
+            db.close()
+
+    threading.Thread(target=_worker, daemon=True).start()
+
+
+async def _finalize_chat(websocket: WebSocket, data: dict, text: str, reply_text: str,
+                         extra_log_line: str = ""):
+    """응답 한 문장을 마무리한다 — 감정 분석·TTS(스레드) → chat_result 전송 → 대화 로그 기록
+    → 롤링 요약 워커. 일반 경로와 자비스 경로가 같은 순서·같은 포맷을 쓰도록 한곳에 모았다.
+    extra_log_line은 로그에만 덧붙는다(TTS·화면 표시용 llm_response에는 넣지 않는다)."""
+
+    def synthesize():
+        tts_text = re.sub(r'[^\u0000-\uFFFF]', '', reply_text)
+        emo_out = analyze_emotion(reply_text)
+
+        if server_config.TTS.TTS_MODE != 0:
+            wav_bytes = text_to_speech(tts_text, emo_out)
+        else:
+            wav_bytes = None
+
+        return emo_out, wav_bytes
+
+    emo_res, wav_bytes = await asyncio.to_thread(synthesize)
+
+    audio_filename = None
+    audio_url = None
+
+    if wav_bytes is not None:
+        audio_filename, audio_url = store_wav(wav_bytes, websocket.url.hostname)
+
+    try:
+        await websocket.send_json({
+            "op": "chat_result",
+            "llm_response": reply_text,
+            "emotion": emo_res,
+            "audio_filename": audio_filename,
+            "audio_url": audio_url
+        })
+    except RuntimeError as e:
+        if "once a close message has been sent" in str(e):
+            logger.warning(f"⚠️ Client disconnected before receiving the chat result.")
+        else:
+            raise e
+
+    # 응답 시점에 대화 로그 기록 — 요약 워커보다 먼저 넣어야 이번 턴이
+    # 롤링 요약의 대상 범위에 포함된다. userTime은 클라이언트가 보낸
+    # 시각이 있으면 그대로, 없으면 수신(기록) 시각.
+    logged_text = f"{reply_text}\n{extra_log_line}" if extra_log_line else reply_text
+    await record_log(text, logged_text, emo_res, user_time=data.get("user_time"))
+
+    # 윈도우에서 밀려난 대화가 있으면 백그라운드에서 롤링 요약 갱신
+    _start_summary_worker()
+
+
+# ──────────────────────────────────────────────────────────────────────────────
 # 자비스 모드 — 도구 왕복 루프 (스펙 §3 프로토콜, §6.1 루프, §6.3 오류)
 # ──────────────────────────────────────────────────────────────────────────────
 
-# capture_screen 결과 이미지를 다음 턴에 붙일 때 모델에게 주는 안내 문구.
-_CAPTURE_FOLLOWUP = ("(자동 첨부) 방금 capture_screen으로 캡처한 화면 이미지입니다. "
-                     "이 이미지를 보고 이어서 답하세요.")
+# 실행 예산(max_calls)을 넘겨 클라 왕복 없이 되돌리는 호출의 오류 코드.
+_BUDGET_ERROR = "call_budget_exceeded"
+
+# 도구는 돌았는데 모델이 마무리 문장을 비워 보냈을 때 대신 말할 문장.
+_EMPTY_FINAL_FALLBACK = "요청하신 작업을 처리했어요."
+
+# 클라이언트가 보낸 대기 시간의 허용 범위(초) — 0에 가까운 값은 도구가 시작도 못 하고,
+# 너무 큰 값은 연결을 무한정 붙잡는다.
+_TOOL_TIMEOUT_RANGE = (1.0, 300.0)
+_CONFIRM_WAIT_RANGE = (0.0, 300.0)
+
+
+def _capture_followup(count: int) -> str:
+    """capture_screen 결과 이미지를 다음 턴에 붙일 때 모델에게 주는 안내 문구."""
+    return (f"(자동 첨부) 방금 capture_screen으로 캡처한 화면 이미지 {count}장입니다. "
+            "이 이미지를 보고 이어서 답하세요.")
 
 
 def _clamp_int(value, low: int, high: int, default: int) -> int:
@@ -154,11 +198,15 @@ def _clamp_int(value, low: int, high: int, default: int) -> int:
     return max(low, min(high, n))
 
 
-def _as_float(value, default: float) -> float:
+def _as_float(value, default: float, low: float, high: float) -> float:
+    """클라이언트가 보낸 초 단위 설정을 float으로 읽고 허용 범위로 클램프한다."""
     try:
-        return float(value)
+        n = float(value)
     except (TypeError, ValueError):
-        return default
+        n = default
+    if n != n:      # NaN — 비교가 모두 False라 클램프를 통과해 버린다
+        n = default
+    return max(low, min(high, n))
 
 
 def _tool_message(call_id: str, payload: dict) -> dict:
@@ -193,14 +241,110 @@ def _tool_result_payload(result: dict) -> dict:
     return payload
 
 
+def _captured_image_path(result: dict) -> str:
+    """capture_screen 결과의 image_id를 임시 폴더 안의 경로로 바꾼다.
+    파일명만 신뢰한다 — 클라이언트가 보낸 경로 조각으로 임시 폴더를 벗어나지 못하게 하고,
+    빈 이름이 디렉터리 자체를 가리키는 것도 막는다."""
+    name = os.path.basename(str(result.get("output") or "").strip())
+    if not name:
+        return ""
+    path = os.path.join(TEMP_IMAGE_PATH, name)
+    return path if os.path.isfile(path) else ""
+
+
+async def _request_tool_result(websocket: WebSocket, conn_key: str, call, risk: str, say,
+                               tool_timeout: float, confirm_wait: float) -> dict:
+    """tool_request 1건을 보내고 클라이언트의 tool_result를 기다린다(항상 dict를 돌려준다)."""
+    wire_id = jarvis_tools.new_call_id()
+    tool_waiter.register(conn_key, wire_id)
+    try:
+        await websocket.send_json({"op": "status", "stage": "tool_running"})
+        await websocket.send_json({
+            "op": "tool_request",
+            "call_id": wire_id,
+            "name": call.name,
+            "args_json": json.dumps(call.args, ensure_ascii=False),
+            "risk": risk,
+            "say": say,
+        })
+    except Exception:
+        tool_waiter.discard(conn_key, wire_id)
+        raise
+
+    # confirm 등급은 사용자가 확인 팝업을 볼 시간만큼 마감을 늘려준다.
+    timeout = tool_timeout + (confirm_wait if risk == "confirm" else 0)
+    try:
+        result = await tool_waiter.wait(conn_key, wire_id, timeout)
+    except asyncio.TimeoutError:
+        result = {"ok": False, "error": "timeout"}
+    return result if isinstance(result, dict) else {"ok": False, "error": "invalid tool_result"}
+
+
+async def _dispatch_tool_batch(websocket: WebSocket, conn_key: str, calls: list, jarvis: dict,
+                               say, tool_timeout: float, confirm_wait: float, budget: int,
+                               executed: list, extra_image_paths: list) -> list:
+    """툴콜 배치 하나를 처리해 모델에게 되먹일 메시지를 순서대로 만든다.
+
+    - tool 메시지는 assistant(tool_calls) 바로 뒤에 **연속으로** 와야 하므로(채팅 템플릿 제약)
+      capture_screen 안내용 user 메시지는 모아 두었다가 맨 뒤에 한 번만 붙인다.
+    - 남은 실행 예산(budget)을 넘는 호출은 클라 왕복 없이 call_budget_exceeded로 되돌린다 —
+      tool_call_id마다 tool 메시지 1건이라는 규칙을 깨지 않기 위해서다.
+    - executed/extra_image_paths는 호출자의 리스트에 그대로 덧붙인다(로그 요약·이미지 첨부용).
+    """
+    tool_msgs = []
+    captured = 0
+
+    for index, call in enumerate(calls):
+        err = _BUDGET_ERROR if index >= budget else (call.error or jarvis_tools.validate_args(call.name, call.args))
+        if err:
+            # 예산 초과·모르는 도구·잘못된 인자는 클라 왕복 없이 바로 모델에게 되돌린다.
+            executed.append((call.name, call.args, False, err))
+            tool_msgs.append(_tool_message(call.id, {"ok": False, "error": err}))
+            continue
+
+        risk = jarvis_tools.risk_for(call.name, call.args, jarvis)
+        result = await _request_tool_result(websocket, conn_key, call, risk, say,
+                                            tool_timeout, confirm_wait)
+        say = None      # 실행 전 한마디("메모장 켤게요")는 이번 배치의 첫 요청에만
+
+        ok = bool(result.get("ok"))
+        error = result.get("error")
+        arg_s = ", ".join(f"{k}={v}" for k, v in (call.args or {}).items())
+        logger.info(f"[JARVIS] {call.name}({arg_s}) → ok={ok} err={error}")
+        executed.append((call.name, call.args, ok, error))
+
+        if call.name == "capture_screen" and ok:
+            # 결과는 텍스트가 아니라 이미지다 — 파일을 다음 턴 입력으로 붙인다.
+            path = _captured_image_path(result)
+            if path:
+                extra_image_paths.append(path)
+                captured += 1
+                tool_msgs.append(_tool_message(call.id, {"ok": True,
+                                                         "output": "captured; image attached below"}))
+            else:
+                tool_msgs.append(_tool_message(call.id, {"ok": False,
+                                                         "error": "captured image not found"}))
+            continue
+
+        tool_msgs.append(_tool_message(call.id, _tool_result_payload(result)))
+
+    if captured:
+        tool_msgs.append({"role": "user", "content": _capture_followup(captured)})
+    return tool_msgs
+
+
 async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text: str,
                            is_emotion: bool, img_ids: list, user_info: dict,
                            use_think: bool, jarvis: dict):
     """자비스 턴 1회 — tools를 붙여 LLM을 돌리고, 툴콜이 나오면 클라이언트와 왕복한 뒤
-    결과를 되먹여 다시 돌린다. 툴콜이 없거나 호출 상한을 넘기면 마무리 응답으로 끝난다."""
+    결과를 되먹여 다시 돌린다. 툴콜이 없거나 실행 상한을 넘기면 마무리 응답으로 끝난다."""
+    if not conn_key:
+        logger.warning("⚠️ [JARVIS] 연결 키가 비어 있습니다 — tool_result를 받을 수 없어 "
+                       "모든 도구 호출이 타임아웃으로 끝납니다.")
+
     max_calls = _clamp_int(jarvis.get("max_calls", 4) or 4, 1, 8, 4)
-    tool_timeout = _as_float(jarvis.get("tool_timeout", 30) or 30, 30.0)
-    confirm_wait = _as_float(jarvis.get("confirm_wait", 30) or 30, 30.0)
+    tool_timeout = _as_float(jarvis.get("tool_timeout", 30) or 30, 30.0, *_TOOL_TIMEOUT_RANGE)
+    confirm_wait = _as_float(jarvis.get("confirm_wait", 30) or 30, 30.0, *_CONFIRM_WAIT_RANGE)
 
     tools = jarvis_tools.build_tools(jarvis)
     tools_tokens = jarvis_tools.estimate_tools_tokens(tools, llm_handler.GLOBAL_TOKENIZER)
@@ -208,20 +352,15 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
     await websocket.send_json({"op": "status", "stage": "fetch_context"})
     db = DatabaseManager()
     try:
-        try:
-            context_tokens = int(getattr(server_config.LLM, "CONTEXT", 4096))
-        except (ValueError, TypeError):
-            context_tokens = 4096
         # tools 정의가 프롬프트를 먹는 만큼 대화 컨텍스트 예산에서 미리 뺀다.
         recent_logs, past_summary = await asyncio.to_thread(
             memory.fetch_chat_context, db, llm_handler.GLOBAL_TOKENIZER,
-            max(512, context_tokens - tools_tokens)
+            max(512, _context_tokens() - tools_tokens)
         )
     finally:
         db.close()
 
-    valid_paths = [os.path.join(TEMP_IMAGE_PATH, i) for i in img_ids if
-                   os.path.exists(os.path.join(TEMP_IMAGE_PATH, i))]
+    valid_paths = _existing_image_paths(img_ids)
     extra_image_paths = []          # capture_screen 결과 — 다음 턴에만 붙이고 바로 지운다
     executed = []                   # [(name, args, ok, error)] — 대화 로그 한 줄 요약용
 
@@ -233,9 +372,9 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
 
     try:
         final_text = ""
-        calls_used = 0
+        calls_used = 0              # 지금까지 처리한 **도구 호출 수**(LLM 왕복 횟수가 아니다)
         while True:
-            # 상한을 넘기면 tools 없이 한 번 더 불러 마무리 문장만 받는다.
+            # 실행 예산을 다 쓰면 tools 없이 한 번 더 불러 마무리 문장만 받는다.
             use_tools = tools if calls_used < max_calls else []
             image_paths = (valid_paths if calls_used == 0 else []) + extra_image_paths
             msg = await asyncio.to_thread(
@@ -250,111 +389,21 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
                 final_text = (msg.get("content") or "").strip()
                 break
 
-            calls_used += 1
             messages.append(_assistant_tool_calls_message(msg, calls))
-            # 도구 실행 전 한마디("메모장 켤게요")는 이번 배치의 첫 요청에만 실어 보낸다.
-            say = (msg.get("content") or "").strip()[:60] or None
+            messages.extend(await _dispatch_tool_batch(
+                websocket, conn_key, calls, jarvis,
+                (msg.get("content") or "").strip()[:60] or None,
+                tool_timeout, confirm_wait, max_calls - calls_used,
+                executed, extra_image_paths))
+            calls_used += len(calls)
 
-            for call in calls:
-                err = call.error or jarvis_tools.validate_args(call.name, call.args)
-                if err:
-                    # 모르는 도구·잘못된 인자는 클라 왕복 없이 바로 모델에게 되돌린다.
-                    executed.append((call.name, call.args, False, err))
-                    messages.append(_tool_message(call.id, {"ok": False, "error": err}))
-                    continue
-
-                risk = jarvis_tools.risk_for(call.name, call.args, jarvis)
-                wire_id = jarvis_tools.new_call_id()
-                tool_waiter.register(conn_key, wire_id)
-                try:
-                    await websocket.send_json({"op": "status", "stage": "tool_running"})
-                    await websocket.send_json({
-                        "op": "tool_request",
-                        "call_id": wire_id,
-                        "name": call.name,
-                        "args_json": json.dumps(call.args, ensure_ascii=False),
-                        "risk": risk,
-                        "say": say,
-                    })
-                except Exception:
-                    tool_waiter.discard(conn_key, wire_id)
-                    raise
-                say = None
-
-                # confirm 등급은 사용자가 확인 팝업을 볼 시간만큼 마감을 늘려준다.
-                timeout = tool_timeout + (confirm_wait if risk == "confirm" else 0)
-                try:
-                    result = await tool_waiter.wait(conn_key, wire_id, timeout)
-                except asyncio.TimeoutError:
-                    result = {"ok": False, "error": "timeout"}
-                if not isinstance(result, dict):
-                    result = {"ok": False, "error": "invalid tool_result"}
-
-                ok = bool(result.get("ok"))
-                error = result.get("error")
-                arg_s = ", ".join(f"{k}={v}" for k, v in (call.args or {}).items())
-                logger.info(f"[JARVIS] {call.name}({arg_s}) → ok={ok} err={error}")
-                executed.append((call.name, call.args, ok, error))
-
-                if call.name == "capture_screen" and ok:
-                    # 결과는 텍스트가 아니라 이미지다 — 파일을 다음 턴 입력으로 붙인다.
-                    path = os.path.join(TEMP_IMAGE_PATH, str(result.get("output") or ""))
-                    if os.path.exists(path):
-                        extra_image_paths.append(path)
-                        messages.append(_tool_message(call.id, {"ok": True,
-                                                               "output": "captured; image attached below"}))
-                        messages.append({"role": "user", "content": _CAPTURE_FOLLOWUP})
-                    else:
-                        messages.append(_tool_message(call.id, {"ok": False,
-                                                               "error": "captured image not found"}))
-                    continue
-
-                messages.append(_tool_message(call.id, _tool_result_payload(result)))
-
-        def finish():
-            tts_text = re.sub(r'[^\u0000-\uFFFF]', '', final_text)
-            emo_out = analyze_emotion(final_text)
-            if server_config.TTS.TTS_MODE != 0:
-                wav = text_to_speech(tts_text, emo_out)
-            else:
-                wav = None
-            return emo_out, wav
-
-        emo_res, wav_bytes = await asyncio.to_thread(finish)
-
-        audio_filename = None
-        audio_url = None
-
-        if wav_bytes is not None:
-            audio_filename, audio_url = store_wav(wav_bytes, websocket.url.hostname)
-
-        try:
-            await websocket.send_json({
-                "op": "chat_result",
-                "llm_response": final_text,
-                "emotion": emo_res,
-                "audio_filename": audio_filename,
-                "audio_url": audio_url
-            })
-        except RuntimeError as e:
-            if "once a close message has been sent" in str(e):
-                logger.warning(f"⚠️ Client disconnected before receiving the chat result.")
-            else:
-                raise e
+        if not final_text and executed:
+            # 도구는 돌았는데 마무리 문장이 비었다 — 침묵 대신 최소한의 보고를 한다.
+            final_text = _EMPTY_FINAL_FALLBACK
 
         # 실제로 무엇을 했는지 한 줄로 붙여 로그에 남긴다 — 다음 턴 컨텍스트에서도 보인다.
-        summary_line = jarvis_tools.summarize_calls(executed)
-        logged_text = f"{final_text}\n{summary_line}" if summary_line else final_text
-        await record_log(text, logged_text, emo_res, user_time=data.get("user_time"))
-
-        if server_config.LLM.MEMORY_SUMMARY_ENABLE:
-            def _summary_worker():
-                db = DatabaseManager()
-                try:
-                    memory.run_pending_summary(db, llm_handler.GLOBAL_TOKENIZER, llm_handler.run_summary_request)
-                finally:
-                    db.close()
-            threading.Thread(target=_summary_worker, daemon=True).start()
+        await _finalize_chat(websocket, data, text, final_text,
+                             extra_log_line=jarvis_tools.summarize_calls(executed))
 
     except ToolTurnPreempted:
         # 같은 연결에서 새 chat이 들어와 이 턴은 버려진다 — 응답도 로그도 남기지 않는다.

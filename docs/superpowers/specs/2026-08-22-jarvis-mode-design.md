@@ -50,13 +50,13 @@
 | `status` | S→C | 기존 `stage` 값에 `"tool_running"` 추가 |
 
 - 서버는 `tool_request` 후 `tool_result`를 **`tool_timeout`**(기본 30s; risk=confirm이면 `confirm_wait + tool_timeout`) 동안 기다린다. 초과 시 LLM에 `ok:false, error:"timeout"`을 돌려준다.
-- 한 턴 최대 도구 왕복 `max_calls`(기본 4, 설정 1~8). 초과 시 tools 없이 마지막 호출을 1회 해 "여기까지 했다"는 발화를 받는다.
+- 한 턴 최대 **도구 실행 수** `max_calls`(기본 4, 설정 1~8) — LLM 호출 횟수가 아니라 실행된 도구 호출 수를 센다(한 응답에 여러 tool_calls가 오면 남은 예산만큼만 실행하고 나머지는 `call_budget_exceeded`로 되돌린다). 초과 시 tools 없이 마지막 호출을 1회 해 "여기까지 했다"는 발화를 받는다.
 - `call_id`는 서버가 발급(uuid4 앞 8자). 중복·지연 도착 `tool_result`는 무시. WS 끊김 시 대기 중인 future 모두 취소.
 - **수신 루프 재구성(충돌 #1)**: 현재 `app.py`는 `await handle_chat(...)`을 수신 루프 안에서 인라인으로 돌려 처리 중엔 소켓을 읽지 않는다 — 이대로면 `tool_result`를 영원히 못 받고(데드락), `HEARTBEAT_TIMEOUT=60s` 안에 `client_pong`도 못 읽어 끊긴다. 따라서 연결당 **리더 태스크 + asyncio.Queue**로 분리한다:
   - 리더: 항상 `receive_text` → `mark_seen` → `tool_result`는 `ToolResultWaiter.resolve`로 즉시 전달, `client_pong`/`ping`/`monitoring`은 즉답, 그 외 op는 큐에 넣는다.
   - 디스패처: 큐에서 꺼내 **지금과 같은 순차 처리**(handle_chat/observe/notification/log_* 의미 불변).
-  - 선점: 자비스 턴 대기 중 새 `chat`이 큐에 들어오면 리더가 현재 턴의 대기 future를 `CancelledError`로 깨운다 → `handle_chat`은 남은 루프를 중단하고 `chat_result` 없이 종료(클라도 이미 `ForceStopResponse`로 이전 응답을 버린 상태) → 디스패처가 새 chat 처리. 모드 OFF 경로의 동작은 동일하다.
-  - 연결 종료 시 리더가 `cancel_all(client_id)` 후 디스패처 태스크 취소.
+  - 선점: 자비스 턴이 **도구 결과를 기다리는 동안**(대기표에 항목이 있을 때) 새 `chat`이 들어오면 리더가 현재 턴의 대기 future를 선점 취소한다. 도구 요청 전(첫 LLM 추론 중)이나 도구 사이(LLM 재호출 중)에는 대기표가 비어 선점하지 않고 새 채팅은 큐에서 순서를 기다린다 — 구현 한계(2026-08-22 리뷰)로 기록; 필요하면 턴 시작 시 대기표에 "턴 진행 중" 표시를 두는 후속으로 확장. 선점 시 리더가 현재 턴의 대기 future를 `CancelledError`로 깨운다 → `handle_chat`은 남은 루프를 중단하고 `chat_result` 없이 종료(클라도 이미 `ForceStopResponse`로 이전 응답을 버린 상태) → 디스패처가 새 chat 처리. 모드 OFF 경로의 동작은 동일하다.
+  - 연결 종료 시 리더가 남은 큐(백로그)를 버리고 `cancel_all(연결 키)` 후 디스패처 태스크를 최대 5초 기다렸다 취소한다. 대기표 키는 `client_id:uuid8`(연결별) — client_id는 재접속에도 같아 겹치기 때문.
 
 ## 4. 도구 카탈로그 (v1)
 
