@@ -24,8 +24,15 @@ namespace OpenMascotAI.Server.Protocol
             UploadImage = uploadImage; Asr = asr; AsrStatus = asrStatus;
         }
 
+        public const string DefaultIp = "localhost";
+        public const string DefaultPort = "3545";
+
         public static ServerUrls Build(string ip, string port, string clientId)
         {
+            // 신규 설치(빈 settings)에서 인트로 HealthUrl과 같은 규칙으로 로컬 서버에 폴백 — 빈 값이면 "ws://:/ws"가 되어
+            // Uri 예외 → ConnectLoop가 조용히 재시도만 반복(메인 씬 영구 미연결)하던 불일치 방지.
+            if (string.IsNullOrWhiteSpace(ip)) ip = DefaultIp; else ip = ip.Trim();
+            if (string.IsNullOrWhiteSpace(port)) port = DefaultPort; else port = port.Trim();
             string audioBase;
             try
             {

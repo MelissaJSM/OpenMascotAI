@@ -29,6 +29,17 @@ namespace OpenMascotAI.Server.Protocol.Tests
         }
 
         [Test]
+        public void Build_EmptyIpPort_FallsBackToLocalServer()
+        {
+            // 인트로 IntroFlowModel.HealthUrl과 같은 기본값 — 두 경로의 판정이 어긋나면 "인트로 OK → 메인 미연결"이 된다.
+            var u = ServerUrls.Build("", "", "cid");
+            Assert.That(u.Ws, Is.EqualTo("ws://localhost:3545/ws?client_id=cid"));
+            Assert.That(u.AudioBase, Is.EqualTo("http://localhost:3546/audio/"));
+            Assert.That(ServerUrls.Build(null, "  ", "cid").Health, Is.EqualTo("http://localhost:3545/health"));
+            Assert.That(ServerUrls.Build(" 10.0.0.2 ", " 9000 ", "cid").Health, Is.EqualTo("http://10.0.0.2:9000/health"));
+        }
+
+        [Test]
         public void Build_EscapesClientId_AndTreatsNullAsEmpty()
         {
             Assert.That(ServerUrls.Build("h", "1", "a b&c").Ws, Is.EqualTo("ws://h:1/ws?client_id=a%20b%26c"));

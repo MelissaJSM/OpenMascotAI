@@ -91,3 +91,6 @@ Assets/StreamingAssets/
 
 # Live2D 캐릭터 런타임 작업 폴더 (CharacterPacks에서 첫 기동 시 복사됨)
 /Characters/
+
+# com.unity.test-framework.performance가 테스트 실행 시 생성하는 런 정보(커밋 금지)
+/Assets/Resources/PerformanceTestRun*.json*

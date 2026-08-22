@@ -100,7 +100,7 @@ namespace OpenMascotAI.GUI.SettingsUi
         /// <summary>호스트 재활성화 시 보이는 페이지면 틱 재개 — OnDisable 리셋과 대칭.</summary>
         void OnEnable() { if (_relay != null && _relay.IsVisible) OnVisibility(true); }
         /// <summary>호스트 비활성화로 코루틴이 죽으면 다음 표시 때 다시 시작할 수 있게 핸들을 비운다.</summary>
-        void OnDisable() { _tick = null; _visible = false; _measure = null; PaintMeasure(); }   // 호스트 비활성화로 측정 코루틴이 죽으면 버튼 상태만 맞춘다(정지는 60초 자동/수동만)
+        void OnDisable() { _tick = null; _visible = false; _measure = null; _mProc?.Dispose(); _mProc = null; PaintMeasure(); }   // 호스트 비활성화로 측정 코루틴이 죽으면 버튼 상태만 맞춘다(정지는 60초 자동/수동만)
         void OnDestroy()
         {
             if (_relay != null) _relay.VisibilityChanged -= OnVisibility;

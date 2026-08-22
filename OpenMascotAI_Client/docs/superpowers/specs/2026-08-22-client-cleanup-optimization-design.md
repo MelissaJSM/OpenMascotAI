@@ -77,9 +77,9 @@
 
 클라이언트 에셋 정리(프리팹·이미지·리소스) → 저장소 전반 잔여물. 각각 별도 spec.
 
-## 구현 결과 (2026-08-22, 커밋 d88a3a2..69adb81, 35커밋)
+## 구현 결과 (2026-08-22, 커밋 d88a3a2..HEAD, 38커밋)
 
-**테스트**: EditMode 850건 중 849 → **899건 중 898** 통과(실패 1건은 서드파티 `OrtUnityEnvTest.GetOrtLibPathExists` 기존). 배치 컴파일 error 0. 릴리스 빌드(IL2CPP, `PlayerBuild.Win64`) 2회 성공(Phase 1 말·최종) — 스모크에서 `MissingMethod/TypeLoad` 0건.
+**테스트**: EditMode 850건 중 849 → **900건 중 899** 통과(실패 1건은 서드파티 `OrtUnityEnvTest.GetOrtLibPathExists` 기존). 배치 컴파일 error 0. 릴리스 빌드(IL2CPP, `PlayerBuild.Win64`) 2회 성공(Phase 1 말·최종) — 스모크에서 `MissingMethod/TypeLoad` 0건.
 
 **Phase 1 (동작 불변)**: 일회성 에디터 도구 3종·미참조 타입 2종·`CaptureUseExample` 삭제, Missing Script 스캔 도구(0건) / `Status/` 해체(Server·Live2D·GUI, 네임스페이스=폴더; TMP 예제 3파일의 미사용 `using OpenMascotAI.Status` 제거) / partial 분할 7건 — `LockController`(+`Settings/LockPasswordHasher` asmdef·KAT 포함 테스트 6), `LogController`, `ServerClient`(+신규 `Server/Protocol` asmdef: `WsOpParser`·`ServerUrls` 불변 객체, 테스트 8), `SettingController`, `UiRuntimeBootstrap`, `CharacterLoader`(+`LoadedCharacter`·`Live2DOwnedParameters` 테스트 3), `CharacterUiBaker`(Editor) / 배치 빌드 진입점 `PlayerBuild.Win64` / 클라 `CLAUDE.md` 신설.
 - 빌드 스모크가 잡은 결함: 신규 포터블 설치(빈 `settings.json`) 첫 실행에서 `http://:/health` URI 예외로 인트로가 멈춤 → `HealthUrl` 빈 값 폴백(localhost:3545) + 예외 가드(63093c2). `AppSettings` 기본값은 레거시 마이그레이션 가드(`Defaults_MatchLegacyGetPlayerPrefDefaults`)를 지키려 변경하지 않음.
@@ -92,4 +92,8 @@
 **편차**: 1-C `ttsfilter.js` 항목은 서버 스펙의 것이며 클라에 없음 / 15-6 변경 없음(위) / 17-2 동시 발주 윈도 3(리뷰 반영) / 측정 모드는 `DebugTabModel`이 아닌 `PerfProbe`에 포맷 함수(계획 자기모순 정리).
 
 **실측(사용자 협조 필요)**: 수치는 릴리스 빌드 `<scratchpad>/build-after/OpenMascotAI.exe`(또는 에디터 PlayMode)에서 디버그 탭 측정 모드로 뽑는다 — (a) 유휴 60s(관찰 off/on) CPU%·frame·alloc/frame, (b) `capture:` 라인 3샘플(encode@worker 여부 포함), (c) `startup` 타임라인, (d) `load <id>` Live2D/VRM. 기준선(변경 전) 수치는 변경 전 빌드가 없어 **코드 근거 비교**로 대체한다(캡처당 할당 25MB→JPEG만, 유휴 Update 할당원 제거, 인트로 헬스 대기 시간 = 0).
+
+**최종 전체 리뷰 반영(7510dad 이후)**: `ServerUrls.Build`도 인트로 `HealthUrl`과 같은 빈 ip/port → `localhost:3545` 폴백(신규 설치에서 "인트로 OK → 메인 씬 WS 영구 미연결" 불일치 제거, 테스트 +1); `SettingController` 다운로드 busy 구독을 `OnEnable/OnDisable` 대칭으로; 측정 모드 `OnDisable`에서 Process 핸들 Dispose; `.gitignore`에 성능 테스트 패키지 생성물 `Assets/Resources/PerformanceTestRun*.json*`.
+
+**기록만(미착수, 스펙 허용)**: 5-1 "26개 Update 중 실제 작업 목록(ProfilerMarker)"은 산출하지 않음(대신 정찰 표·측정 모드로 대체) / 5-2 캡처 해상도·품질 정책, 클라 측 유사 프레임 선차단(서버 dHash 게이트와 중복) / 5-3 VRM 로드 재계산 제거·중복 로드 캐시. 후속 후보: `Assets/TextMesh Pro/Examples & Extras` 전체 삭제(프로젝트 using이 박혀 있던 서드파티 예제), `SettingController.cycleStatus` 죽은 직렬화 필드(씬 변경 동반) — 에셋 정리 단계.
 

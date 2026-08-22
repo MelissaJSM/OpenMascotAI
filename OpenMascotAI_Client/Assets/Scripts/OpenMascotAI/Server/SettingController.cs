@@ -228,9 +228,17 @@ namespace OpenMascotAI.Server
         {
             // 다운로드 중 UI 잠금 — 구 Update의 매 프레임 폴링(DataDownLoadLock은 내부에서 상태 불변이면 return)을
             // 다운로드 busy 전이 이벤트 1회 + 부팅 시 초기 판정 1회로 대체. 판정·적용 로직(PanelManager)은 불변.
-            if (_audioModelDownloader != null) _audioModelDownloader.DownloadBusyChanged += OnDownloadBusyChanged;
-            else Debug.LogWarning("[SettingController] AudioModelDownloader 없음 — 다운로드 중 UI 잠금(DataDownLoadLock) 전이 이벤트를 받지 못한다");
+            if (_audioModelDownloader == null)
+                Debug.LogWarning("[SettingController] AudioModelDownloader 없음 — 다운로드 중 UI 잠금(DataDownLoadLock) 전이 이벤트를 받지 못한다");
             _panelManager?.DataDownLoadLock(true);
+        }
+
+        // 구독은 OnEnable/OnDisable 대칭 — 호스트가 비활성→재활성되어도 전이 이벤트가 끊기지 않게(-= 후 += 로 멱등).
+        private void OnEnable()
+        {
+            if (_audioModelDownloader == null) return;
+            _audioModelDownloader.DownloadBusyChanged -= OnDownloadBusyChanged;
+            _audioModelDownloader.DownloadBusyChanged += OnDownloadBusyChanged;
         }
 
         private void OnDownloadBusyChanged(bool busy) => _panelManager?.DataDownLoadLock(true);
