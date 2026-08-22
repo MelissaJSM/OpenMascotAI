@@ -42,9 +42,21 @@ namespace OpenMascotAI.Intro
             StartCoroutine(Run());
         }
 
+        /// <summary>기동 타임라인 표식 — PerfProbe.Startup(절대 ms = 프로세스 기동 기준). 측정 전용, 흐름에 영향 없음.</summary>
+        private static void MarkStartup(string label) => PerfProbe.Startup.Mark(label, Time.realtimeSinceStartupAsDouble * 1000.0);
+        private static string StepLabel(IntroStep step) => step switch
+        {
+            IntroStep.LoadSettings => "settings",
+            IntroStep.UpdateCheck => "update_check",
+            IntroStep.ServerHealth => "health",
+            IntroStep.VadEnsure => "vad",
+            _ => step.ToString().ToLowerInvariant(),
+        };
+
         private IEnumerator Run()
         {
             yield return view.FadeIn();
+            MarkStartup("fade_in");
 
             // 창 스타일: 프레임 ≥1 시점이라 TransparentApp.Start(_hWnd 초기화)가 끝났음이 보장된다.
             // Toggle=true(클릭 가능) — 인트로는 실패 화면 버튼을 클릭해야 한다 (구 인트로는 버튼이 없어 false였음).
@@ -74,6 +86,7 @@ namespace OpenMascotAI.Intro
                         break;
                 }
 
+                MarkStartup(success ? StepLabel(step) : StepLabel(step) + "_fail");
                 if (!success)
                 {
                     var failure = IntroFlowModel.FailureFor(step);
@@ -89,6 +102,7 @@ namespace OpenMascotAI.Intro
 
             view.ShowLoading(IntroFlowModel.StatusText(IntroStep.Done));
             yield return view.FadeOut();
+            MarkStartup("fade_out");
             SceneManager.LoadSceneAsync("MainScene");
         }
 

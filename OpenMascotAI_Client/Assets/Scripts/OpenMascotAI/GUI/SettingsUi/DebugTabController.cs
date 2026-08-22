@@ -1,20 +1,28 @@
 using System.Collections;
+using System.Diagnostics;
+using System.Text;
 using OpenMascotAI.Characters;
 using OpenMascotAI.Diagnostics;
 using OpenMascotAI.Layout;
 using OpenMascotAI.Live2D;
+using OpenMascotAI.Settings;
 using OpenMascotAI.Windows;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using Debug = UnityEngine.Debug;
 
 namespace OpenMascotAI.GUI.SettingsUi
 {
     /// <summary>설정창 '디버그' 탭 — 성능/캐릭터/윈도우·입력 값과 로그 본문을 **탭이 보이는 동안만** 0.25초 틱으로 갱신한다.
-    /// 문자열 조립은 DebugTabModel(순수), 로그는 DebugLog.Buffer(전역 링 버퍼). 필터 토글·스크롤은 세션 한정(저장 안 함).</summary>
+    /// 문자열 조립은 DebugTabModel(순수), 로그는 DebugLog.Buffer(전역 링 버퍼). 필터 토글·스크롤은 세션 한정(저장 안 함).
+    /// '측정' 카드(측정 시작/정지·결과 복사·결과 텍스트)는 PerfProbe(순수)를 채우는 **측정 모드** — 유휴 60초 CPU/프레임/GC 할당을
+    /// 탭 가시성과 무관하게 누적하고(설정창을 닫고 유휴 상태를 만들 수 있게), 정지 시 기동·캐릭터 로드·캡처 분해와 함께 결과 블록을 만든다.</summary>
     public sealed class DebugTabController : MonoBehaviour
     {
         const float TickSeconds = 0.25f;
+        const float MeasureSeconds = 60f;          // 측정 모드 자동 정지
+        const string MeasureStartLabel = "측정 시작", MeasureStopLabel = "측정 정지";
 
         // 의존(배선 시 주입) — 비어 있으면 해당 값은 "—"
         CharacterHost _host;
@@ -23,8 +31,8 @@ namespace OpenMascotAI.GUI.SettingsUi
         CharacterScaleController _scale;
         TransparentApp _app;
 
-        TMP_Text _fps, _memory, _char, _posScale, _boundsText, _focus, _mouse, _hitPart, _logText;
-        Button _fVerbose, _fLog, _fWarning, _fError, _copy, _clear;
+        TMP_Text _fps, _memory, _char, _posScale, _boundsText, _focus, _mouse, _hitPart, _logText, _measureText;
+        Button _fVerbose, _fLog, _fWarning, _fError, _copy, _clear, _measureToggle, _measureCopy;
         ScrollRect _logScroll;
         PageVisibilityRelay _relay;
 
@@ -33,6 +41,13 @@ namespace OpenMascotAI.GUI.SettingsUi
         float _smoothedDelta;
         bool _visible;
         Coroutine _tick;
+
+        // 측정 모드 상태 — 코루틴은 탭 가시성과 무관(호스트 GO가 살아 있는 한), 60초 자동 정지 또는 수동 정지
+        Coroutine _measure;
+        readonly PerfProbe.IdleWindow _idle = new PerfProbe.IdleWindow();
+        string _measureResult = "";              // 마지막 결과 블록(복사 대상)
+        double _mCpuMs, _mWallMs, _mSeconds; string _mAllocMethod; System.DateTime _mStartedAt;
+        DesktopObserver _observer;
 
         /// <param name="page">SettingPanel/ContentArea/Debug</param>
         public void Bind(Transform page, CharacterHost host, CharacterScreenBoundsProvider bounds, CharacterHitService hit,
@@ -51,8 +66,11 @@ namespace OpenMascotAI.GUI.SettingsUi
             var logRow = content.Find("LogCard/LogRow");
             _logScroll = logRow != null ? logRow.GetComponent<ScrollRect>() : null;
             _logText = logRow != null ? logRow.Find("LogText")?.GetComponent<TMP_Text>() : null;
+            _measureToggle = Btn(content, "MeasureCard/MeasureRow/MeasureToggle"); _measureCopy = Btn(content, "MeasureCard/MeasureRow/MeasureCopy");
+            _measureText = content.Find("MeasureCard/MeasureResultRow/MeasureText")?.GetComponent<TMP_Text>();
             if (_fps == null || _memory == null || _char == null || _posScale == null || _boundsText == null || _focus == null || _mouse == null || _hitPart == null
-                || _fVerbose == null || _fLog == null || _fWarning == null || _fError == null || _copy == null || _clear == null || _logScroll == null || _logText == null)
+                || _fVerbose == null || _fLog == null || _fWarning == null || _fError == null || _copy == null || _clear == null || _logScroll == null || _logText == null
+                || _measureToggle == null || _measureCopy == null || _measureText == null)
             {
                 Debug.LogError("[DebugTab] 디버그 탭 위젯 결손(DebugTabBaker 재실행 필요) — 배선 생략");
                 return;
@@ -64,6 +82,10 @@ namespace OpenMascotAI.GUI.SettingsUi
             _fError.onClick.AddListener(() => ToggleLevel(DebugLogLevel.Error));
             _copy.onClick.AddListener(OnCopy);
             _clear.onClick.AddListener(() => { DebugLog.Buffer.Clear(); RenderLog(force: true); });
+            _measureToggle.onClick.AddListener(OnMeasureToggle);
+            _measureCopy.onClick.AddListener(OnMeasureCopy);
+            PerfProbe.Logged += OnProbeLogged;   // 계측점(캡처 분해 등)의 한 줄을 로그 버퍼로
+            PaintMeasure();
             PaintFilters();
 
             _relay = page.GetComponent<PageVisibilityRelay>() ?? page.gameObject.AddComponent<PageVisibilityRelay>();
@@ -77,8 +99,12 @@ namespace OpenMascotAI.GUI.SettingsUi
         /// <summary>호스트 재활성화 시 보이는 페이지면 틱 재개 — OnDisable 리셋과 대칭.</summary>
         void OnEnable() { if (_relay != null && _relay.IsVisible) OnVisibility(true); }
         /// <summary>호스트 비활성화로 코루틴이 죽으면 다음 표시 때 다시 시작할 수 있게 핸들을 비운다.</summary>
-        void OnDisable() { _tick = null; _visible = false; }
-        void OnDestroy() { if (_relay != null) _relay.VisibilityChanged -= OnVisibility; }
+        void OnDisable() { _tick = null; _visible = false; _measure = null; PaintMeasure(); }   // 호스트 비활성화로 측정 코루틴이 죽으면 버튼 상태만 맞춘다(정지는 60초 자동/수동만)
+        void OnDestroy()
+        {
+            if (_relay != null) _relay.VisibilityChanged -= OnVisibility;
+            PerfProbe.Logged -= OnProbeLogged;
+        }
 
         void OnVisibility(bool visible)
         {
@@ -87,6 +113,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             {
                 _smoothedDelta = Time.unscaledDeltaTime; _renderedVersion = -1;   // 열 때마다 새로 그린다(EMA는 현재 프레임 시간으로 시드 — 첫 표시값 과대 방지)
                 if (_tick == null) _tick = StartCoroutine(Tick());
+                PaintMeasure();   // 탭을 다시 열면 측정 결과/진행 문구 갱신(측정 코루틴은 탭이 숨겨진 동안에도 돌았다)
             }
             else if (_tick != null) { StopCoroutine(_tick); _tick = null; }
         }
@@ -174,6 +201,114 @@ namespace OpenMascotAI.GUI.SettingsUi
         {
             try { GUIUtility.systemCopyBuffer = DebugTabModel.RenderPlainText(DebugLog.Buffer.Snapshot(_mask)); }
             catch (System.Exception) { /* 클립보드 없음 — 무시(스펙 §3) */ }
+        }
+
+        // ── 측정 모드 ───────────────────────────────────────────────────────────
+        void OnProbeLogged(string line) => DebugLog.Verbose("[Perf] " + line);
+
+        void OnMeasureToggle()
+        {
+            if (_measure != null) { StopCoroutine(_measure); _measure = null; FinishMeasure(stoppedManually: true); return; }
+            _measure = StartCoroutine(Measure());
+            PaintMeasure();
+        }
+
+        void OnMeasureCopy()
+        {
+            try { GUIUtility.systemCopyBuffer = _measureResult; }
+            catch (System.Exception) { /* 클립보드 없음 — 무시 */ }
+        }
+
+        /// <summary>버튼 라벨(시작/정지)·결과 텍스트를 현재 상태로 칠한다 — 탭이 숨겨져 있어도 값은 맞춰 둔다(다음 표시 때 그대로 보인다).</summary>
+        void PaintMeasure()
+        {
+            if (_measureToggle == null || _measureText == null) return;
+            var label = _measureToggle.GetComponentInChildren<TMP_Text>(true);
+            if (label != null) label.text = _measure != null ? MeasureStopLabel : MeasureStartLabel;
+            _measureText.text = _measure != null
+                ? "측정 중… " + PerfProbe.RenderIdle(_idle, CurrentCpuPercent(), _mSeconds)
+                : (string.IsNullOrEmpty(_measureResult) ? "(측정 결과 없음 — 측정 시작 후 설정창을 닫고 유휴 상태를 만들면 60초 뒤 자동 정지)" : _measureResult);
+        }
+
+        /// <summary>유휴 측정 — 매 프레임 프레임 시간·관리 힙 할당 델타, 1초마다 프로세스 CPU 시간 델타. 60초 후 자동 정지.
+        /// alloc: GC.GetAllocatedBytesForCurrentThread 델타(정확, Mono) → 예외/미지원(IL2CPP)이면 Profiler.GetMonoUsedSizeLong 증가분의 양수만(근사 — GC 회수 사이의 상승분).</summary>
+        IEnumerator Measure()
+        {
+            _idle.Reset(); _mCpuMs = 0; _mWallMs = 0; _mSeconds = 0; _mStartedAt = System.DateTime.Now;
+            bool useGcThread = true;
+            try { System.GC.GetAllocatedBytesForCurrentThread(); }
+            catch (System.Exception) { useGcThread = false; }
+            _mAllocMethod = useGcThread ? "GC.GetAllocatedBytesForCurrentThread 델타" : "Profiler.GetMonoUsedSizeLong 증가분(근사, IL2CPP 폴백)";
+
+            Process proc = null; System.TimeSpan lastCpu = System.TimeSpan.Zero; bool cpuOk = true;
+            try { proc = Process.GetCurrentProcess(); }
+            catch (System.Exception) { cpuOk = false; }
+
+            yield return null;   // 시작 프레임(버튼 클릭·UI 재빌드)은 제외
+            long lastAlloc = ReadAlloc(useGcThread);
+            double lastRealtime = Time.realtimeSinceStartupAsDouble, sinceCpuSample = 0;
+            if (cpuOk) { try { proc.Refresh(); lastCpu = proc.TotalProcessorTime; } catch (System.Exception) { cpuOk = false; } }
+
+            while (_mSeconds < MeasureSeconds)
+            {
+                yield return null;
+                // 할당 델타는 프레임의 맨 앞에서 — 이 코루틴 자신의 작업(문자열 조립)이 섞이지 않게
+                long now = ReadAlloc(useGcThread);
+                long alloc = useGcThread ? now - lastAlloc : (now > lastAlloc ? now - lastAlloc : 0);
+                lastAlloc = now;
+                double nowRt = Time.realtimeSinceStartupAsDouble;
+                double frameMs = (nowRt - lastRealtime) * 1000.0; lastRealtime = nowRt;
+                _idle.AddFrame(frameMs, alloc);
+                _mSeconds += frameMs / 1000.0; sinceCpuSample += frameMs;
+
+                if (sinceCpuSample >= 1000.0)
+                {
+                    if (cpuOk)
+                    {
+                        try
+                        {
+                            proc.Refresh();
+                            var cpu = proc.TotalProcessorTime;
+                            _mCpuMs += (cpu - lastCpu).TotalMilliseconds; _mWallMs += sinceCpuSample; lastCpu = cpu;
+                        }
+                        catch (System.Exception) { cpuOk = false; }
+                    }
+                    sinceCpuSample = 0;
+                    if (_visible) PaintMeasure();   // 진행 표시(탭이 보일 때만 텍스트 재빌드)
+                }
+            }
+            _measure = null;
+            proc?.Dispose();
+            FinishMeasure(stoppedManually: false);
+        }
+
+        static long ReadAlloc(bool gcThread)
+            => gcThread ? System.GC.GetAllocatedBytesForCurrentThread() : UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong();
+
+        double CurrentCpuPercent() => PerfProbe.CpuPercent(_mCpuMs, _mWallMs, System.Environment.ProcessorCount);
+
+        /// <summary>결과 블록 = 유휴 요약 + 기동 타임라인 + 마지막 캐릭터 로드 + 마지막 캡처 분해 + 관찰 상태 + 측정 시각. 텍스트 표시·복사용 보관·DebugLog.Verbose.</summary>
+        void FinishMeasure(bool stoppedManually)
+        {
+            var sb = new StringBuilder();
+            sb.Append("[measure ").Append(_mStartedAt.ToString("yyyy-MM-dd HH:mm:ss")).Append(stoppedManually ? " · 수동 정지" : " · 자동 정지").Append(']').Append('\n');
+            sb.Append(PerfProbe.RenderIdle(_idle, CurrentCpuPercent(), _mSeconds)).Append(" · alloc=").Append(_mAllocMethod).Append('\n');
+            sb.Append(PerfProbe.Startup.Render()).Append('\n');
+            if (PerfProbe.LastCharacterLoad != null) sb.Append(PerfProbe.LastCharacterLoad.Render()).Append('\n');
+            if (PerfProbe.LastCapture != null) sb.Append(PerfProbe.RenderCapture(PerfProbe.LastCapture)).Append(" (alloc=버퍼 합 근사)").Append('\n');
+            sb.Append(ObserveStatusLine());
+            _measureResult = sb.ToString();
+            foreach (var line in _measureResult.Split('\n')) if (line.Length > 0) DebugLog.Verbose("[Perf] " + line);
+            PaintMeasure();
+        }
+
+        string ObserveStatusLine()
+        {
+            if (_observer == null) _observer = FindFirstObjectByType<DesktopObserver>();
+            string on = RuntimeState.IsRealTalk ? "on" : "off";
+            return _observer != null
+                ? string.Format(System.Globalization.CultureInfo.InvariantCulture, "observe: {0} · interval {1:0.0}s · res {2}px", on, _observer.minSendInterval, _observer.LowResSize)
+                : "observe: " + on + " · (DesktopObserver 없음)";
         }
     }
 }

@@ -31,6 +31,9 @@ namespace OpenMascotAI.Characters
         /// </summary>
         public event Action<string> EmotionImageChanged;
 
+        // 측정 전용 — 첫 Adopt(기동 캐릭터 표시) 시각을 PerfProbe.Startup에 한 번만 찍는다.
+        bool _startupShownMarked;
+
         /// <summary>핸들러별 격리 발행 — RaiseIsolated를 거친다(RaiseCharacterChanged와 동일 규약).</summary>
         public void NotifyEmotionImageChanged(string slot) => RaiseIsolated(EmotionImageChanged, slot);
 
@@ -202,6 +205,12 @@ namespace OpenMascotAI.Characters
             // 그 프레임의 위치·배율이 빈 바운즈로 계산된다. 발행이 던져도(RaiseIsolated가 삼킨다)
             // 이미 켜져 있으므로 캐릭터가 영영 안 보이는 일은 없다.
             next.ShowMeshes();
+            PerfProbe.MarkCharacterLoad("adopt");
+            if (!_startupShownMarked)
+            {
+                _startupShownMarked = true;
+                PerfProbe.Startup.Mark("character_shown", Time.realtimeSinceStartupAsDouble * 1000.0);
+            }
             RaiseCharacterChanged(next);
         }
 

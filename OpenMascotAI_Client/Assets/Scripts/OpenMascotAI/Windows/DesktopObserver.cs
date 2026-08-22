@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Threading.Tasks;
 using OpenMascotAI.Capture;
 using OpenMascotAI.GUI;
@@ -41,6 +42,9 @@ namespace OpenMascotAI.Windows
         /// 현재 사용자가 채팅 중인지 여부 (채팅 중에는 전송 중단)
         /// </summary>
         [HideInInspector] public bool isChatting;
+
+        /// <summary>전송 해상도(세로 px) — 디버그 탭 측정 결과의 관찰 상태 표기용(읽기 전용).</summary>
+        public int LowResSize => _lowResSize;
 
         #endregion
 
@@ -145,9 +149,21 @@ namespace OpenMascotAI.Windows
 
         #region Screen Capture & Send (화면 캡처 및 전송)
 
+        /// <summary>워커 스레드 결과 — 픽셀 + 크기 + 측정값(PerfProbe 계측: 동작에는 영향 없음).</summary>
+        readonly struct WorkerResult
+        {
+            public readonly Color32[] Pixels; public readonly int W, H;
+            public readonly double GrabMs, ConvertMs; public readonly long BufferBytes;
+            public WorkerResult(Color32[] px, int w, int h, double grabMs, double convertMs, long bufferBytes)
+            { Pixels = px; W = w; H = h; GrabMs = grabMs; ConvertMs = convertMs; BufferBytes = bufferBytes; }
+        }
+
         /// <summary>
         /// 화면을 캡처하고 서버로 전송하는 비동기 메서드입니다.
         /// 변화 여부 판단은 서버에서 수행합니다.
+        /// 측정(PerfProbe.LastCapture): grab=Raw 캡처, convert=bgrx→Color32+리사이즈(워커), main-thread=Texture2D 생성~EncodeToJPG, encode=EncodeToJPG만.
+        /// alloc은 **버퍼 합 근사**(raw bgrx + Color32 전체 + 저해상도 Color32 + JPG 바이트) — 워커 스레드 할당은 GC 스레드 카운터로 잴 수 없고,
+        /// 이 합이 곧 다음 최적화(복사 제거)가 줄일 대상이라 그대로 쓴다. UploadMs는 ServerClient.ProcessObserveRoutine이 채운다.
         /// </summary>
         async void CaptureAndSend()
         {
@@ -157,14 +173,17 @@ namespace OpenMascotAI.Windows
             await Task.Run(() =>
             {
                 // 1. 화면 캡처 (백그라운드 스레드에서 실행 가능한 Raw 캡처 사용)
+                var sw = Stopwatch.StartNew();
                 int width, height;
                 byte[] rawBytes = DesktopCapture.CaptureFullPrimaryDisplayRaw(out width, out height);
+                double grabMs = sw.Elapsed.TotalMilliseconds;
 
                 if (rawBytes == null)
                 {
-                    return ((Color32[])null, 0, 0);
+                    return new WorkerResult(null, 0, 0, grabMs, 0, 0);
                 }
 
+                sw.Restart();
                 // 2. Raw Byte Array -> Color32[] 변환 (리사이징을 위해)
                 Color32[] rawPixels = new Color32[width * height];
                 for (int i = 0; i < rawPixels.Length; i++)
@@ -179,12 +198,15 @@ namespace OpenMascotAI.Windows
                 int targetWidth = Mathf.RoundToInt(_lowResSize * aspectRatio); // 가로를 비율에 맞춰 계산
 
                 Color32[] currentLowRes = ResizeToLowRes(rawPixels, width, height, targetWidth, targetHeight);
+                double convertMs = sw.Elapsed.TotalMilliseconds;
+                long bufferBytes = (long)rawBytes.Length + (long)rawPixels.Length * 4 + (long)currentLowRes.Length * 4;
 
-                return (currentLowRes, targetWidth, targetHeight);
+                return new WorkerResult(currentLowRes, targetWidth, targetHeight, grabMs, convertMs, bufferBytes);
 
             }).ContinueWith(task =>
             {
-                var (currentLowRes, targetW, targetH) = task.Result;
+                var r = task.Result;
+                var currentLowRes = r.Pixels; int targetW = r.W, targetH = r.H;
 
                 if (currentLowRes == null)
                 {
@@ -194,14 +216,24 @@ namespace OpenMascotAI.Windows
                     return;
                 }
 
+                var swMain = Stopwatch.StartNew();
                 // 리사이징된 데이터를 사용하여 텍스처 생성 및 JPG 인코딩
                 Texture2D tex = new Texture2D(targetW, targetH, TextureFormat.RGBA32, false);
                 tex.SetPixels32(currentLowRes);
                 tex.Apply();
 
+                var swEncode = Stopwatch.StartNew();
                 byte[] imageData = tex.EncodeToJPG(75);
+                double encodeMs = swEncode.Elapsed.TotalMilliseconds;
+                double mainMs = swMain.Elapsed.TotalMilliseconds;
 
                 Destroy(tex); // 메모리 해제
+
+                PerfProbe.LastCapture = new PerfProbe.CaptureSample
+                {
+                    GrabMs = r.GrabMs, ConvertMs = r.ConvertMs, EncodeMs = encodeMs, MainThreadMs = mainMs,
+                    Bytes = imageData.Length, AllocBytes = r.BufferBytes + imageData.Length
+                };
 
                 if (!isChatting)
                 {

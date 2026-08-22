@@ -35,7 +35,9 @@ namespace OpenMascotAI.Server
             using (UnityWebRequest www = UnityWebRequest.Post(uploadImageUrl, form))
             {
                 www.timeout = requestTimeout;
+                var swUpload = System.Diagnostics.Stopwatch.StartNew();
                 yield return www.SendWebRequest();
+                ReportCaptureUpload(imageBytes, swUpload.Elapsed.TotalMilliseconds);
 
                 if (www.result == UnityWebRequest.Result.Success)
                 {
@@ -79,6 +81,15 @@ namespace OpenMascotAI.Server
             {
                 _isObservingBusy = false;
             }
+        }
+
+        /// <summary>측정 전용 — DesktopObserver가 만든 PerfProbe.LastCapture(같은 JPG 바이트)에 업로드 시간을 채우고 한 줄 로그(PerfProbe.Log).</summary>
+        static void ReportCaptureUpload(byte[] imageBytes, double uploadMs)
+        {
+            var s = PerfProbe.LastCapture;
+            if (s == null || imageBytes == null || s.Bytes != imageBytes.Length) return;
+            s.UploadMs = uploadMs;
+            PerfProbe.Log(PerfProbe.RenderCapture(s));
         }
 
         /// <summary>

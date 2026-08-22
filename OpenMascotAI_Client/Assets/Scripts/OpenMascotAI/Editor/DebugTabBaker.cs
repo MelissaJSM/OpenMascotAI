@@ -16,8 +16,9 @@ namespace OpenMascotAI.EditorTools
     /// <summary>
     /// 설정창 '디버그' 탭 베이크(1회, 멱등). MainScene의 SettingPanel에
     ///  - NavRail/NavButtons/Nav_디버그 (Nav_초기화 복제, 마지막), NavRailSelection.Markers[11]
-    ///  - ContentArea/Debug (Reset 페이지 복제 → 카드 4개: PerfCard(FPS/메모리) · CharCard(현재/위치배율/바운즈)
-    ///    · WindowCard(집중 모드/마우스/히트 파츠) · LogCard(FilterRow 버튼 6개 + LogRow ScrollRect 본문))
+    ///  - ContentArea/Debug (Reset 페이지 복제 → 카드 5개: PerfCard(FPS/메모리) · CharCard(현재/위치배율/바운즈)
+    ///    · WindowCard(집중 모드/마우스/히트 파츠) · MeasureCard(측정 시작/정지·결과 복사 버튼 + MeasureResultRow 결과 텍스트)
+    ///    · LogCard(FilterRow 버튼 6개 + LogRow ScrollRect 본문))
     ///  - PanelManager.tabs[11] · SettingController.tabButtons[11] 등록
     /// 을 만들고, 구 디버그 잔재를 **제거**한다: 루트 DebugCanvas("Canvas": HitList/MouseCoord/DebugText/FrameCounter),
     /// 루트 Reporter, 기타 탭의 디버그 토글 행(ToggleManager.toggles[1] → null)과 그 행만 담고 있던 빈 "디버그 설정" 카드
@@ -29,7 +30,9 @@ namespace OpenMascotAI.EditorTools
         const string ScenePath = "Assets/Scenes/MainScene.unity";
         public const string NavName = "Nav_디버그";
         public const string PageName = "Debug";
-        public const string PerfCard = "PerfCard", CharCard = "CharCard", WindowCard = "WindowCard", LogCard = "LogCard";
+        public const string PerfCard = "PerfCard", CharCard = "CharCard", WindowCard = "WindowCard", MeasureCard = "MeasureCard", LogCard = "LogCard";
+        public const string MeasureRow = "MeasureRow", MeasureResultRow = "MeasureResultRow", MeasureText = "MeasureText";
+        public const string MeasureToggle = "MeasureToggle", MeasureCopy = "MeasureCopy";
         public const string FpsRow = "FpsRow", MemoryRow = "MemoryRow";
         public const string CharRow = "CharRow", PosScaleRow = "PosScaleRow", BoundsRow = "BoundsRow";
         public const string FocusRow = "FocusRow", MouseRow = "MouseRow", HitRow = "HitRow";
@@ -75,11 +78,13 @@ namespace OpenMascotAI.EditorTools
             var perf = card0; perf.name = PerfCard;
             var chr = Object.Instantiate(perf.gameObject, content).transform; chr.name = CharCard;
             var win = Object.Instantiate(perf.gameObject, content).transform; win.name = WindowCard;
+            var measure = Object.Instantiate(perf.gameObject, content).transform; measure.name = MeasureCard;
             var log = Object.Instantiate(perf.gameObject, content).transform; log.name = LogCard;
 
             FillValueCard(perf, "성능", new[] { (FpsRow, "FPS"), (MemoryRow, "메모리") });
             FillValueCard(chr, "캐릭터", new[] { (CharRow, "현재"), (PosScaleRow, "위치·배율"), (BoundsRow, "화면 바운즈") });
             FillValueCard(win, "윈도우·입력", new[] { (FocusRow, "집중 모드"), (MouseRow, "마우스"), (HitRow, "히트 파츠") });
+            FillMeasureCard(measure);
             FillLogCard(log);
 
             // 3) 직렬화 목록 등록
@@ -119,6 +124,43 @@ namespace OpenMascotAI.EditorTools
                 var row = CloneRow(template, card, name, label);
                 ReplaceButtonWithValue(row, "—");
             }
+            Object.DestroyImmediate(template.gameObject);
+        }
+
+        /// <summary>측정 카드: MeasureRow(측정 시작/정지 · 측정 결과 복사 — 좌측 버튼 2개) + MeasureResultRow(여러 줄 TMP, 폭 stretch, 높이는 ContentSizeFitter).
+        /// 카드 VLG는 childControlHeight=0이라 행의 sizeDelta.y(=피터가 갱신)를 그대로 쓴다 — LogText와 같은 원리, 스크롤 없이 카드가 늘어난다.</summary>
+        static void FillMeasureCard(Transform card)
+        {
+            SetText(card.Find("CardHeader"), "측정");
+            var template = card.Find("ResetRow") ?? throw new Exception(card.name + "/ResetRow 없음(행 템플릿)");
+            var labelTmp = template.Find("Label").GetComponent<TMP_Text>();
+
+            var row = CloneRow(template, card, MeasureRow, "");
+            Object.DestroyImmediate(row.Find("Label").gameObject);   // 빈 라벨(죽은 레이캐스트 타깃) 제거 — FilterRow와 동일
+            var proto = row.Find("ResetButton")?.GetComponent<Button>() ?? throw new Exception("MeasureRow/ResetButton 없음");
+            MakeButton(row, proto, MeasureToggle, "측정 시작", UiTheme.Accent, left: true, x: 16f, width: 120f);
+            MakeButton(row, proto, MeasureCopy, "측정 결과 복사", UiTheme.TextPrimary, left: true, x: 140f, width: 140f);
+            Object.DestroyImmediate(proto.gameObject);
+
+            var resultGo = new GameObject(MeasureResultRow, typeof(RectTransform));
+            resultGo.layer = card.gameObject.layer;
+            var result = (RectTransform)resultGo.transform; result.SetParent(card, false);
+            result.sizeDelta = new Vector2(0f, 60f);
+            var bg = resultGo.AddComponent<Image>(); bg.color = UiTheme.Background; bg.raycastTarget = false;
+            var fitRow = resultGo.AddComponent<ContentSizeFitter>(); fitRow.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            var vlg = resultGo.AddComponent<VerticalLayoutGroup>();   // 자식 TMP의 preferredHeight를 행 높이로 전달
+            vlg.childControlWidth = true; vlg.childControlHeight = true; vlg.childForceExpandWidth = true; vlg.childForceExpandHeight = false;
+            vlg.padding = new RectOffset(0, 0, 0, 0);
+
+            var textGo = new GameObject(MeasureText, typeof(RectTransform));
+            textGo.layer = resultGo.layer;
+            var trt = (RectTransform)textGo.transform; trt.SetParent(result, false);
+            var tmp = textGo.AddComponent<TextMeshProUGUI>();
+            tmp.font = labelTmp.font; tmp.fontSize = 14f; tmp.color = UiTheme.TextPrimary; tmp.richText = false;
+            tmp.parseCtrlCharacters = false;
+            tmp.alignment = TextAlignmentOptions.TopLeft; tmp.textWrappingMode = TextWrappingModes.Normal; tmp.raycastTarget = false;
+            tmp.margin = new Vector4(8f, 6f, 8f, 6f); tmp.text = "(측정 결과 없음)";
+
             Object.DestroyImmediate(template.gameObject);
         }
 
@@ -334,7 +376,7 @@ namespace OpenMascotAI.EditorTools
             var sr = page.GetComponent<ScrollRect>();
             Must(sr != null && sr.content != null && sr.viewport != null && sr.content.IsChildOf(page.transform) && sr.viewport.IsChildOf(page.transform), "페이지 ScrollRect 참조가 복제 페이지 안을 가리키지 않음");
             var content = page.transform.Find("Viewport/Content");
-            foreach (var c in new[] { PerfCard, CharCard, WindowCard, LogCard })
+            foreach (var c in new[] { PerfCard, CharCard, WindowCard, MeasureCard, LogCard })
             {
                 Must(content.Find(c) != null, "카드 없음: " + c);
                 Must(content.Find(c + "/ResetRow") == null, "템플릿 ResetRow 잔존: " + c);
@@ -344,6 +386,13 @@ namespace OpenMascotAI.EditorTools
             foreach (var b in new[] { FilterVerbose, FilterLog, FilterWarning, FilterError, CopyButton, ClearButton })
                 Must(content.Find($"{LogCard}/{FilterRow}/{b}")?.GetComponent<Button>() != null, "필터 버튼 없음: " + b);
             Must(content.Find($"{LogCard}/{FilterRow}/ResetButton") == null, "FilterRow/ResetButton 원형 잔존");
+            foreach (var b in new[] { MeasureToggle, MeasureCopy })
+                Must(content.Find($"{MeasureCard}/{MeasureRow}/{b}")?.GetComponent<Button>() != null, "측정 버튼 없음: " + b);
+            Must(content.Find($"{MeasureCard}/{MeasureRow}/ResetButton") == null, "MeasureRow/ResetButton 원형 잔존");
+            Must(content.Find($"{MeasureCard}/{MeasureRow}/Label") == null, "MeasureRow/Label(빈 라벨) 잔존");
+            var measureText = content.Find($"{MeasureCard}/{MeasureResultRow}/{MeasureText}")?.GetComponent<TextMeshProUGUI>();
+            Must(measureText != null && !measureText.richText && !measureText.parseCtrlCharacters, "MeasureText 결손 또는 richText/parseCtrlCharacters 설정 불일치");
+            Must(content.Find($"{MeasureCard}/{MeasureResultRow}")?.GetComponent<ContentSizeFitter>() != null, "MeasureResultRow ContentSizeFitter 없음");
             var logRow = content.Find($"{LogCard}/{LogRow}");
             var logSr = logRow != null ? logRow.GetComponent<ScrollRect>() : null;
             var logText = content.Find($"{LogCard}/{LogRow}/{LogText}")?.GetComponent<TextMeshProUGUI>();

@@ -7,6 +7,7 @@ using Live2D.Cubism.Framework;
 using Live2D.Cubism.Framework.Expression;
 using Live2D.Cubism.Framework.Json;
 using OpenMascotAI.Characters.Motion;
+using OpenMascotAI.Diagnostics;
 using UnityEngine;
 
 namespace OpenMascotAI.Characters
@@ -48,6 +49,7 @@ namespace OpenMascotAI.Characters
         public static bool TryLoadSync(CharacterEntry entry, LoaderContext ctx, out LoadedCharacter result, out string error)
         {
             if (entry?.Manifest != null && entry.Manifest.Kind == CharacterKind.Vrm) { result = null; error = "VRM 캐릭터는 비동기 로드만 지원합니다."; return false; }
+            PerfProbe.BeginCharacterLoad(entry?.Id ?? "?");   // 측정 전용(PerfProbe.LastCharacterLoad) — 아래 LoadSteps 단계 경계가 표식을 찍는다
             LoadedCharacter r = null; string e = null;
             var steps = LoadSteps(entry, ctx, (rr, ee) => { r = rr; e = ee; });
             while (steps.MoveNext()) { }
@@ -60,6 +62,7 @@ namespace OpenMascotAI.Characters
         {
             // VRM은 전용 로더로 위임(스펙 2026-08-17 §3.3). 중첩 yield 없이 열거자를 그대로 넘긴다 — 수동 MoveNext 소비자(TryLoadSync 류)와도 호환.
             // 식 문맥에서 `Vrm.`은 LoadedCharacter.Vrm 필드가 아니라 네임스페이스임을 전체 이름으로 명시.
+            PerfProbe.BeginCharacterLoad(entry?.Id ?? "?");   // 측정 전용 — VRM은 단계 표식 없이 Host의 adopt만 찍힌다
             if (entry?.Manifest != null && entry.Manifest.Kind == CharacterKind.Vrm) return OpenMascotAI.Characters.Vrm.VrmCharacterLoader.LoadAsync(entry, ctx, done);
             return LoadSteps(entry, ctx, done);
         }
@@ -79,11 +82,13 @@ namespace OpenMascotAI.Characters
             if (string.IsNullOrEmpty(info.Moc) || !File.Exists(mocPath)) { done(null, "moc3 없음: " + info.Moc); yield break; }
             foreach (var t in info.Textures)
                 if (!File.Exists(Path.Combine(dir, t))) { done(null, "텍스처 없음: " + t); yield break; }
+            PerfProbe.MarkCharacterLoad("manifest");
 
             // moc3는 GameObject를 만들기 전에 읽고 검사한다 — ToModel 안에서 실패하면 반쯤 만들어진 모델이 남는다.
             var mocFull = SafeFullPath(mocPath);
             if (!TryReadAllBytes(mocFull, out var mocBytes, out var mocErr)) { done(null, "moc3 읽기 실패: " + info.Moc + " — " + mocErr); yield break; }
             if (!HasMocConsistency(mocBytes)) { done(null, "moc3 형식이 손상되었거나 지원 버전보다 높음: " + info.Moc); yield break; }
+            PerfProbe.MarkCharacterLoad("moc");
 
             var loaded = new LoadedCharacter { Id = entry.Id, Entry = entry };
             loaded.Diagnostics.AddRange(entry.Warnings);
@@ -102,6 +107,7 @@ namespace OpenMascotAI.Characters
                 loaded.Diagnostics.Add("텍스처 " + t + ": " + diag);
                 yield return null;
             }
+            PerfProbe.MarkCharacterLoad("textures");
 
             // 2) 모델
             GameObject root;
@@ -115,6 +121,7 @@ namespace OpenMascotAI.Characters
                 root = model.gameObject;
             }
             catch (Exception ex) { loaded.Dispose(); done(null, "모델 생성 실패: " + ex.Message); yield break; }
+            PerfProbe.MarkCharacterLoad("model");
 
             loaded.Root = root; loaded.Model = model;
             root.name = entry.Id;
@@ -129,8 +136,11 @@ namespace OpenMascotAI.Characters
             try
             {
                 Wire(loaded, info, manifest, ctx);
+                PerfProbe.MarkCharacterLoad("wire");
                 BuildExpressions(loaded, dir, manifest, loaded.Diagnostics);
+                PerfProbe.MarkCharacterLoad("expressions");
                 BuildMotions(loaded, dir, manifest, loaded.Diagnostics);
+                PerfProbe.MarkCharacterLoad("motions");
                 Normalize(loaded);
                 var upd = root.GetComponent<CubismUpdateController>();
                 if (upd != null) upd.Refresh();
@@ -146,8 +156,11 @@ namespace OpenMascotAI.Characters
             }
             catch (Exception ex) { loaded.Dispose(); done(null, "배선 실패: " + ex.Message); yield break; }
 
+            PerfProbe.MarkCharacterLoad("normalize");
+
             // 3) 감정 이미지(말풍선·채팅 프로필) — 실패는 슬롯 단위 진단, 캐릭터 로드는 계속.
             foreach (var slot in EmotionImageSlots.All) LoadEmotionImage(loaded, dir, manifest, slot, loaded.Diagnostics);
+            PerfProbe.MarkCharacterLoad("emotion_images");
 
             done(loaded, "");
         }
