@@ -33,7 +33,8 @@ ConnInfo = namedtuple("ConnInfo", "client_id waiter_key")
 HANDLERS = {
     "observe": lambda ws, conn, data: handle_observe(ws, conn.client_id, data),
     "notification": lambda ws, conn, data: handle_notification(ws, conn.client_id, data),
-    "chat": lambda ws, conn, data: handle_chat(ws, data),
+    # 자비스 턴은 conn.waiter_key로 대기표를 잡는다 — 리더의 resolve/preempt와 같은 키여야 한다.
+    "chat": lambda ws, conn, data: handle_chat(ws, data, conn_key=conn.waiter_key),
     "feedback": lambda ws, conn, data: handle_feedback(ws, data),
     "log_query": lambda ws, conn, data: handle_log_query(ws, data),
     "log_delete": lambda ws, conn, data: handle_log_delete(ws, data),
