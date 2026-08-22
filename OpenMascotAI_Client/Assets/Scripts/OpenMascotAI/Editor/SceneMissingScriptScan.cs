@@ -20,6 +20,27 @@ namespace OpenMascotAI.EditorTools
         [MenuItem("Tools/OpenMascotAI/Remove Missing Scripts (scenes+prefabs)")]
         public static void Remove() => Run(remove: true);
 
+        /// <summary>MainScene 루트의 고아 GameObject(컴포넌트가 Transform/RectTransform·CanvasRenderer뿐이고 자식 0)를 이름으로 지운다.
+        /// 헤드리스: -executeMethod OpenMascotAI.EditorTools.SceneMissingScriptScan.RemoveOrphanRoot -orphanName dump</summary>
+        [MenuItem("Tools/OpenMascotAI/Remove Orphan Root (-orphanName)")]
+        public static void RemoveOrphanRoot()
+        {
+            string name = "dump"; var args = System.Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length - 1; i++) if (args[i] == "-orphanName") name = args[i + 1];
+            var scene = EditorSceneManager.OpenScene(ScenePaths[0], OpenSceneMode.Single);
+            int removed = 0;
+            foreach (var root in scene.GetRootGameObjects())
+            {
+                if (root.name != name || root.transform.childCount != 0) continue;
+                var comps = root.GetComponents<Component>();
+                bool trivial = comps.All(c => c is Transform || c is CanvasRenderer);
+                if (!trivial) { Debug.LogWarning($"[OrphanRoot] '{name}'에 다른 컴포넌트가 있어 건너뜀: {string.Join(",", comps.Select(c => c.GetType().Name))}"); continue; }
+                Object.DestroyImmediate(root); removed++;
+            }
+            if (removed > 0) EditorSceneManager.SaveScene(scene);
+            Debug.Log($"[OrphanRoot] name={name} removed={removed}");
+        }
+
         static void Run(bool remove)
         {
             int found = 0;

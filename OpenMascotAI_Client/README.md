@@ -57,7 +57,7 @@ Unity 6 기반 클라이언트로, 모든 AI 추론(LLM · 음성인식 · 음�
 | | **UniVRM** 0.131 (VRM 1.0 / VRMA) | VRM 모델·애니메이션 |
 | **AI (로컬)** | **ONNX Runtime Unity** (asus4) + **Silero VAD** | 발화 구간 검출만 로컬 — 나머지 추론은 서버 |
 | **통신** | WebSocket(`/ws`) + HTTP(`/health`, `/asr`, `/upload/image`, `/audio/*`) | UnityWebRequest / System.Net |
-| **직렬화** | Newtonsoft.Json | 설정·프로토콜 |
+| **직렬화** | `JsonUtility`(Unity 내장) | 설정·프로토콜 |
 | **Windows 연동** | Win32 (트레이, 전역 핫키, GDI 캡처, 토스트/카톡 워처, 투명 창) | `LuciaToastListener` 네이티브 플러그인 |
 | **UI** | uGUI + TextMesh Pro, Input System | 트레이 상주 / 와이드 창 / 도킹 |
 
@@ -122,7 +122,6 @@ Assets/StreamingAssets/  silero_vad.onnx 등 런타임 자산
 | [UniVRM](https://github.com/vrm-c/UniVRM) | VRM 1.0 · VRMA | MIT |
 | [ONNX Runtime Unity (asus4)](https://github.com/asus4/onnxruntime-unity) | VAD 추론 | MIT |
 | [Silero VAD](https://github.com/snakers4/silero-vad) | 발화 구간 검출 모델 | MIT |
-| [Newtonsoft.Json](https://github.com/JamesNK/Newtonsoft.Json) | JSON | MIT |
 | Unity TextMesh Pro · Input System · uGUI | UI | Unity Companion License |
 
 서버 측 모델·라이브러리(Gemma 4, Qwen3-ASR, GPT-SoVITS, KoELECTRA, llama.cpp 등)는 서버 관리 UI의 **About Me** 탭과 서버 README를 참고하세요.
