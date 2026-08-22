@@ -127,6 +127,10 @@ DB 접속 설정은 필요 없습니다 — SQLite DB(`data/lucia.db`)가 자동
 {call_id, name, args_json, risk: "safe"|"confirm", say}`를 보내고 클라→서버 `tool_result {call_id, ok, output, error?}`를
 기다린 뒤(한 턴 최대 `max_calls`개 도구 호출) 평소와 같은 `chat_result`로 마무리한다. 처리 중 `status.stage == "tool_running"`이 흐른다.
 `jarvis`가 없거나 `enabled:false`면 기존 경로와 완전히 동일하다. 설계: `docs/superpowers/specs/2026-08-22-jarvis-mode-design.md`(루트).
+서버→클라 `tool_request`는 `{op, call_id, name, args_json, risk, say}` 형태의 최상위 평면 객체다(`data` 래핑 없음)인 반면,
+클라→서버 `tool_result`는 다른 op들과 같은 봉투 규칙을 따라 `{op: "tool_result", data: {call_id, ok, output, error?}}`로 감싼다.
+`capture_screen`은 클라가 캡처한 JPEG를 `POST /upload/image`로 먼저 올린 뒤 `output`에 그 `image_id`를 담아 `tool_result`로 돌려주면,
+서버가 임시 폴더에서 그 파일을 찾아 다음 LLM 호출의 입력 이미지로 첨부한다.
 
 ---
 

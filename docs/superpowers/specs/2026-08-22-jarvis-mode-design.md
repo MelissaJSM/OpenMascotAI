@@ -186,7 +186,7 @@
 ### 4.14 마스코트 자체 (`self`)
 | 도구 | 설명 | risk |
 |---|---|---|
-| `mascot(action: open_settings\|open_tab(name)\|toggle_observe(on)\|toggle_tts(on)\|set_tts_volume(level)\|hide\|show\|move_to(corner)\|set_character(name)\|open_log)` | 캐릭터/앱 자신을 제어 | safe |
+| `mascot(action: open_settings\|open_tab(name)\|toggle_observe(on)\|toggle_think(on)\|hide\|show\|move_to(corner)\|set_character(name)\|open_log)` | 캐릭터/앱 자신을 제어 | safe |
 | `mascot_status()` | 관찰 모드·TTS·현재 캐릭터·서버 연결 상태 | safe |
 
 ### 4.15 네트워크 (`network`)
@@ -202,6 +202,7 @@
 ## 5. 안전 등급제
 
 - 기본 `risk`는 서버 카탈로그에 고정(LLM은 바꿀 수 없다). 클라는 서버가 보낸 `risk`와 **자기 설정**을 다시 대조해 최종 판정한다(서버를 믿지 않는 이중 검사 — 클라 설정이 최종).
+- 클라이언트의 도구별 `RiskGroup(args)` 판정이 서버 `risk`를 **양방향**으로 덮는다 — 예: `write_text_file`은 서버가 confirm이지만 새 파일이면 클라가 safe로 내리고, `copy`/`move`는 서버가 safe지만 대상이 있으면 클라가 file_overwrite로 올린다.
 - confirm 그룹과 설정 토글 대응: `powershell`(shell 전체) · `power`(전원·네트워크 토글) · `recycle`(휴지통 이동·휴지통 비우기·메모 삭제) · `force_kill`(강제 종료) · `file_overwrite`(덮어쓰기·대상 존재 복사/이동) · `input`(입력 보조).
 - 확인 UI: 말풍선 아래 캐릭터 멘트("정말 종료할까요?") + **네/아니오 버튼** + 카운트다운. STT가 켜져 있고 설정이 허용하면 "응/네/해/아니/하지마" 음성으로도 답한다. 대기 시간 초과 = 거부.
 - `run_powershell`·`run_command`는 확인창에 스크립트 **전문**을 보여준다.

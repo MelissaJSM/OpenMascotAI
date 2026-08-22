@@ -425,14 +425,21 @@ def estimate_tools_tokens(tools: List[dict], tokenizer) -> int:
     return len(text) // 3
 
 
+def format_args(args: Optional[dict], max_len: int = 80) -> str:
+    """도구 인자를 로그용 문자열로 렌더링하고 길이를 자른다(대용량 스크립트 등이
+    로그 한 줄을 뒤덮지 않도록). 자를 때는 "..."을 포함해 max_len 이하가 되게 한다."""
+    arg_s = ", ".join(f"{k}={v}" for k, v in (args or {}).items())
+    if len(arg_s) > max_len:
+        arg_s = arg_s[:max_len - 3] + "..."
+    return arg_s
+
+
 def summarize_calls(results: List[Tuple[str, dict, bool, Optional[str]]]) -> str:
     """대화 로그에 남길 한 줄 요약. results = [(name, args, ok, error), ...]"""
     if not results:
         return ""
     parts = []
     for name, args, ok, error in results:
-        arg_s = ", ".join(f"{k}={v}" for k, v in (args or {}).items())
-        if len(arg_s) > 80:
-            arg_s = arg_s[:77] + "..."
+        arg_s = format_args(args)
         parts.append(f"{name}({arg_s}) " + ("ok" if ok else f"실패({error or 'error'})"))
     return "[도구] " + "; ".join(parts)

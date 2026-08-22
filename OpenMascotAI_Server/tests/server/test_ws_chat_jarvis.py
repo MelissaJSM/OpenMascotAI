@@ -6,6 +6,7 @@
 import asyncio
 import json
 import logging
+import threading
 import time
 from types import SimpleNamespace
 
@@ -147,6 +148,25 @@ def test_jarvis_enabled_no_tool_call_behaves_like_chat(env):
     assert env.logged == [("기분 어때", "그냥 대화", "Neutral")]
 
 
+def test_build_jarvis_chat_messages_runs_off_event_loop(env, monkeypatch):
+    """LLM 호출 없이도 KoELECTRA 인텐트 라우터 + 웹 RAG(최대 6s)가 도는 무거운 함수라
+    이벤트 루프 스레드에서 직접 부르면 다른 연결의 하트비트·tool_result 처리가 막힌다 —
+    asyncio.to_thread로 별도 스레드에서 돌아야 한다."""
+    main_thread_id = threading.get_ident()
+    seen_thread_ids = []
+
+    def fake_build(*a, **k):
+        seen_thread_ids.append(threading.get_ident())
+        return [{"role": "system", "content": "sys"}, {"role": "user", "content": a[0]}]
+
+    monkeypatch.setattr(chat.llm_prompts, "build_jarvis_chat_messages", fake_build)
+    env.replies.append(_msg("ok"))
+    ws = FakeWebSocket()
+    _run(ws, {"text": "x", "jarvis": _jarvis()})
+    assert seen_thread_ids, "build_jarvis_chat_messages가 호출되어야 한다"
+    assert seen_thread_ids[0] != main_thread_id, "이벤트 루프 스레드가 아닌 별도 스레드에서 돌아야 한다"
+
+
 def test_single_tool_roundtrip(env):
     env.replies.append(_msg("메모장 켤게요", [("launch_app", {"name_or_path": "notepad"})]))
     env.replies.append(_msg("켰어요!"))
@@ -187,7 +207,11 @@ def test_denied_result_is_passed_to_llm_and_reported(env):
     assert env.logged[0][1].endswith("[도구] move_to_recycle_bin(path=a.txt) 실패(denied_by_user)")
 
 
-def test_timeout_returns_timeout_error_to_llm(env):
+def test_timeout_returns_timeout_error_to_llm(env, monkeypatch):
+    # _ROUNDTRIP_SLACK_SEC(왕복 여유 3s)까지 실제로 기다리면 이 테스트가 느려진다 —
+    # 슬랙 자체는 별도 테스트(test_roundtrip_slack_is_added_to_timeout)로 검증하고
+    # 여기서는 0으로 죽여 tool_timeout 클램프 동작만 빠르게 확인한다.
+    monkeypatch.setattr(chat, "_ROUNDTRIP_SLACK_SEC", 0)
     env.replies.append(_msg("", [("get_volume", {})]))
     env.replies.append(_msg("응답이 없네요"))
     ws = FakeWebSocket()
@@ -200,9 +224,28 @@ def test_timeout_returns_timeout_error_to_llm(env):
     assert elapsed >= 0.9, "tool_timeout은 최소 1초로 클램프된다 (0.05초 설정을 그대로 쓰지 않는다)"
 
 
-def test_confirm_wait_zero_is_not_defaulted_to_thirty(env):
+def test_roundtrip_slack_is_added_to_timeout(env):
+    """서버는 클라가 쓴 tool_timeout보다 _ROUNDTRIP_SLACK_SEC만큼 더 기다려야 한다 —
+    클라 UI/왕복 지연 때문에 늦게 도착한 tool_result가 버려지지 않도록."""
+    env.replies.append(_msg("", [("get_volume", {})]))
+    env.replies.append(_msg("응답이 없네요"))
+    ws = FakeWebSocket()
+
+    async def resolver(task):
+        req = await ws.next_request()
+        # tool_timeout(1s)이 지난 뒤, 슬랙(3s) 안에는 도착 — 타임아웃 처리되면 안 된다.
+        await asyncio.sleep(1.5)
+        tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": True, "output": "50%"})
+
+    _run(ws, {"text": "볼륨?", "jarvis": _jarvis(tool_timeout=1, confirm_wait=0)}, resolver=resolver)
+    assert json.loads(env.seen[1][0][-1]["content"]) == {"ok": True, "output": "50%"}
+
+
+def test_confirm_wait_zero_is_not_defaulted_to_thirty(env, monkeypatch):
     """confirm_wait: 0은 `... or 30` 관용구로 30이 되면 안 된다 — 그러면 confirm 위험군
-    도구의 타임아웃이 tool_timeout+30까지 늘어나 버린다."""
+    도구의 타임아웃이 tool_timeout+30까지 늘어나 버린다. 왕복 슬랙은 별도 테스트 대상이라
+    여기서는 0으로 죽여 빠르게 확인한다."""
+    monkeypatch.setattr(chat, "_ROUNDTRIP_SLACK_SEC", 0)
     env.replies.append(_msg("", [("move_to_recycle_bin", {"path": "a.txt"})]))
     env.replies.append(_msg("응답이 없네요"))
     ws = FakeWebSocket()

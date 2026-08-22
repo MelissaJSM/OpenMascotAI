@@ -164,6 +164,16 @@ def test_full_catalog_token_budget_heuristic():
     assert jt.estimate_tools_tokens(jt.build_tools(all_on), None) <= 7500
 
 
+def test_format_args_caps_length():
+    s = jt.format_args({"script": "x" * 200})
+    assert len(s) <= 80
+    assert s.endswith("...")
+
+
+def test_format_args_short_is_untouched():
+    assert jt.format_args({"name_or_path": "notepad"}) == "name_or_path=notepad"
+
+
 def test_summarize_calls_and_new_call_id():
     s = jt.summarize_calls([
         ("launch_app", {"name_or_path": "notepad"}, True, None),

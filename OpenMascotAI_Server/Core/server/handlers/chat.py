@@ -4,6 +4,7 @@
 # 자비스 모드가 켜져 있으면 도구 왕복 루프(_run_jarvis_chat)로 분기한다.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
+import functools
 import json
 import logging
 import os
@@ -184,6 +185,10 @@ _EMPTY_FINAL_FALLBACK = "요청하신 작업을 처리했어요."
 _TOOL_TIMEOUT_RANGE = (1.0, 300.0)
 _CONFIRM_WAIT_RANGE = (0.0, 300.0)
 
+# 클라 UI/왕복 지연 — 클라가 자기 예산을 다 쓰고 보낸 결과가 버려지지 않게, 서버는
+# 클라보다 이 만큼 더 기다린 뒤에 타임아웃 처리한다.
+_ROUNDTRIP_SLACK_SEC = 3.0
+
 
 def _capture_followup(count: int) -> str:
     """capture_screen 결과 이미지를 다음 턴에 붙일 때 모델에게 주는 안내 문구."""
@@ -272,8 +277,9 @@ async def _request_tool_result(websocket: WebSocket, conn_key: str, call, risk: 
         tool_waiter.discard(conn_key, wire_id)
         raise
 
-    # confirm 등급은 사용자가 확인 팝업을 볼 시간만큼 마감을 늘려준다.
-    timeout = tool_timeout + (confirm_wait if risk == "confirm" else 0)
+    # confirm 등급은 사용자가 확인 팝업을 볼 시간만큼 마감을 늘려주고,
+    # 여기에 클라 UI/왕복 지연 여유(_ROUNDTRIP_SLACK_SEC)를 더한다.
+    timeout = tool_timeout + (confirm_wait if risk == "confirm" else 0) + _ROUNDTRIP_SLACK_SEC
     try:
         result = await tool_waiter.wait(conn_key, wire_id, timeout)
     except asyncio.TimeoutError:
@@ -310,7 +316,7 @@ async def _dispatch_tool_batch(websocket: WebSocket, conn_key: str, calls: list,
 
         ok = bool(result.get("ok"))
         error = result.get("error")
-        arg_s = ", ".join(f"{k}={v}" for k, v in (call.args or {}).items())
+        arg_s = jarvis_tools.format_args(call.args)
         logger.info(f"[JARVIS] {call.name}({arg_s}) → ok={ok} err={error}")
         executed.append((call.name, call.args, ok, error))
 
@@ -366,9 +372,15 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
     executed = []                   # [(name, args, ok, error)] — 대화 로그 한 줄 요약용
 
     await websocket.send_json({"op": "status", "stage": "processing"})
-    messages = llm_prompts.build_jarvis_chat_messages(
+    # KoELECTRA 인텐트 라우터 + 웹 RAG(최대 6s)가 도는 무거운 동기 함수 —
+    # 이벤트 루프 스레드에서 그대로 부르면 그동안 이 연결의 하트비트·다른 연결의
+    # tool_result 라우팅까지 막힌다. 별도 스레드로 넘긴다.
+    messages = await asyncio.to_thread(
+        functools.partial(
+            llm_prompts.build_jarvis_chat_messages,
+            user_info=user_info, has_image=bool(valid_paths), summary=past_summary
+        ),
         text, recent_logs, "Neutral" if is_emotion else "",
-        user_info=user_info, has_image=bool(valid_paths), summary=past_summary
     )
 
     try:

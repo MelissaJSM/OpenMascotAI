@@ -108,6 +108,9 @@ async def _dispatcher(websocket: WebSocket, conn: ConnInfo, queue: asyncio.Queue
         try:
             await handler(websocket, conn, data)
         except ToolTurnPreempted:
+            # 방어적 코드 — chat.py의 _run_jarvis_chat이 이미 이 예외를 자체적으로
+            # 잡아 조용히 끝내므로 실제로는 여기까지 올라오지 않는다. 앞으로 다른
+            # 핸들러가 tool_waiter.wait을 쓰면서 이 처리를 빠뜨리는 경우를 대비해 남긴다.
             logger.info(f"[JARVIS] '{op}' 턴 선점으로 중단")
         except Exception:
             logger.warning(f"[WS] handler '{op}' failed", exc_info=True)
