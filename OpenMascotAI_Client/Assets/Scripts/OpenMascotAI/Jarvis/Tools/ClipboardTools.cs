@@ -10,9 +10,6 @@ namespace OpenMascotAI.Jarvis.Tools
     /// </summary>
     public static class ClipboardTools
     {
-        /// <summary>모델에 넘길 최대 길이 — 디스패처도 자르지만 큰 문자열을 옮기지 않는 편이 낫다.</summary>
-        const int MaxChars = 2000;
-
         public static IEnumerable<IJarvisTool> Create()
         {
             yield return new LambdaTool("get_clipboard_text", JarvisCategories.Clipboard, (a, h, ct) =>
@@ -20,7 +17,7 @@ namespace OpenMascotAI.Jarvis.Tools
                 if (h == null) return Task.FromResult(ToolOutcome.Failure("not_ready"));
                 var text = h.ClipboardGet() ?? "";
                 if (text.Length == 0) return Task.FromResult(ToolOutcome.Success("(클립보드가 비어 있어요)"));
-                return Task.FromResult(ToolOutcome.Success(text.Length <= MaxChars ? text : text.Substring(0, MaxChars)));
+                return Task.FromResult(ToolOutcome.Success(text.Length <= ToolResultPayload.MaxOutputChars ? text : text.Substring(0, ToolResultPayload.MaxOutputChars)));
             }, mainThread: true);
 
             yield return new LambdaTool("set_clipboard_text", JarvisCategories.Clipboard, (a, h, ct) =>

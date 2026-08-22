@@ -28,6 +28,8 @@ namespace OpenMascotAI.Jarvis.Tools
         const int TitleMax = 40;
 
         readonly string _dir;
+        /// <summary>도구는 스레드풀에서 돈다 — 목록을 만지는 곳은 전부 이 락 안(타이머 저장소와 같은 규칙).</summary>
+        readonly object _gate = new object();
         readonly List<Note> _notes = new List<Note>();
         readonly List<Todo> _todos = new List<Todo>();
         int _nextNote = 1, _nextTodo = 1;
@@ -39,9 +41,9 @@ namespace OpenMascotAI.Jarvis.Tools
             LoadTodos();
         }
 
-        /// <summary>최근 것이 앞.</summary>
-        public IReadOnlyList<Note> Notes => _notes;
-        public IReadOnlyList<Todo> Todos => _todos;
+        /// <summary>최근 것이 앞. 내부 목록이 아니라 복사본을 돌려준다 — 밖에서 도는 동안 다른 스레드가 고쳐도 안전하게.</summary>
+        public IReadOnlyList<Note> Notes { get { lock (_gate) return new List<Note>(_notes); } }
+        public IReadOnlyList<Todo> Todos { get { lock (_gate) return new List<Todo>(_todos); } }
 
         string NotesFile => Path.Combine(_dir ?? "", "notes.json");
         string TodosFile => Path.Combine(_dir ?? "", "todos.json");
@@ -51,16 +53,19 @@ namespace OpenMascotAI.Jarvis.Tools
         public Note AddNote(string text, string title)
         {
             var body = (text ?? "").Trim();
-            var n = new Note
+            lock (_gate)
             {
-                Id = _nextNote++.ToString(CultureInfo.InvariantCulture),
-                Title = string.IsNullOrWhiteSpace(title) ? FirstLineTitle(body) : title.Trim(),
-                Text = body,
-                Created = DateTime.Now,
-            };
-            _notes.Insert(0, n);
-            SaveNotes();
-            return n;
+                var n = new Note
+                {
+                    Id = _nextNote++.ToString(CultureInfo.InvariantCulture),
+                    Title = string.IsNullOrWhiteSpace(title) ? FirstLineTitle(body) : title.Trim(),
+                    Text = body,
+                    Created = DateTime.Now,
+                };
+                _notes.Insert(0, n);
+                SaveNotes();
+                return n;
+            }
         }
 
         static string FirstLineTitle(string body)
@@ -78,10 +83,13 @@ namespace OpenMascotAI.Jarvis.Tools
             int limit = Math.Max(1, max);
             var hits = new List<Note>();
             var q = (query ?? "").Trim();
-            foreach (var n in _notes)
+            lock (_gate)
             {
-                if (hits.Count >= limit) break;
-                if (q.Length == 0 || Contains(n.Title, q) || Contains(n.Text, q)) hits.Add(n);
+                foreach (var n in _notes)
+                {
+                    if (hits.Count >= limit) break;
+                    if (q.Length == 0 || Contains(n.Title, q) || Contains(n.Text, q)) hits.Add(n);
+                }
             }
             return hits;
         }
@@ -94,14 +102,17 @@ namespace OpenMascotAI.Jarvis.Tools
         {
             var key = (id ?? "").Trim();
             if (key.Length == 0) return false;
-            int idx = _notes.FindIndex(n => string.Equals(n.Id, key, StringComparison.OrdinalIgnoreCase));
-            if (idx < 0) idx = _notes.FindIndex(n => string.Equals(n.Title, key, StringComparison.OrdinalIgnoreCase));
-            if (idx < 0) return false;
-            var gone = _notes[idx];
-            _notes.RemoveAt(idx);
-            AppendTrash(gone);
-            SaveNotes();
-            return true;
+            lock (_gate)
+            {
+                int idx = _notes.FindIndex(n => string.Equals(n.Id, key, StringComparison.OrdinalIgnoreCase));
+                if (idx < 0) idx = _notes.FindIndex(n => string.Equals(n.Title, key, StringComparison.OrdinalIgnoreCase));
+                if (idx < 0) return false;
+                var gone = _notes[idx];
+                _notes.RemoveAt(idx);
+                AppendTrash(gone);
+                SaveNotes();
+                return true;
+            }
         }
 
         void AppendTrash(Note n)
@@ -119,39 +130,46 @@ namespace OpenMascotAI.Jarvis.Tools
         // ── 할 일 ───────────────────────────────────────────────────────────
         public Todo AddTodo(string text)
         {
-            var t = new Todo
+            lock (_gate)
             {
-                Id = _nextTodo++.ToString(CultureInfo.InvariantCulture),
-                Text = (text ?? "").Trim(),
-                Done = false,
-                Created = DateTime.Now,
-            };
-            _todos.Insert(0, t);
-            SaveTodos();
-            return t;
+                var t = new Todo
+                {
+                    Id = _nextTodo++.ToString(CultureInfo.InvariantCulture),
+                    Text = (text ?? "").Trim(),
+                    Done = false,
+                    Created = DateTime.Now,
+                };
+                _todos.Insert(0, t);
+                SaveTodos();
+                return t;
+            }
         }
 
         public bool CompleteTodo(string id)
         {
             var key = (id ?? "").Trim();
             if (key.Length == 0) return false;
-            var t = _todos.Find(x => string.Equals(x.Id, key, StringComparison.OrdinalIgnoreCase))
-                 ?? _todos.Find(x => Contains(x.Text, key));
-            if (t == null) return false;
-            t.Done = true;
-            SaveTodos();
-            return true;
+            lock (_gate)
+            {
+                var t = _todos.Find(x => string.Equals(x.Id, key, StringComparison.OrdinalIgnoreCase))
+                     ?? _todos.Find(x => Contains(x.Text, key));
+                if (t == null) return false;
+                t.Done = true;
+                SaveTodos();
+                return true;
+            }
         }
 
         // ── 표시 ────────────────────────────────────────────────────────────
         /// <summary>메모 목록(제목만) — 본문은 read_notes로.</summary>
         public string FormatList()
         {
-            if (_notes.Count == 0) return "(저장된 메모가 없어요)";
+            var notes = Notes;
+            if (notes.Count == 0) return "(저장된 메모가 없어요)";
             var sb = new StringBuilder();
-            for (int i = 0; i < _notes.Count; i++)
+            for (int i = 0; i < notes.Count; i++)
             {
-                var n = _notes[i];
+                var n = notes[i];
                 if (i > 0) sb.Append('\n');
                 sb.Append('[').Append(n.Id).Append("] ").Append(n.Title)
                   .Append(" (").Append(n.Created.ToString("MM-dd HH:mm", CultureInfo.InvariantCulture)).Append(')');
@@ -177,11 +195,12 @@ namespace OpenMascotAI.Jarvis.Tools
 
         public string FormatTodos()
         {
-            if (_todos.Count == 0) return "(할 일이 없어요)";
+            var todos = Todos;
+            if (todos.Count == 0) return "(할 일이 없어요)";
             var sb = new StringBuilder();
-            for (int i = 0; i < _todos.Count; i++)
+            for (int i = 0; i < todos.Count; i++)
             {
-                var t = _todos[i];
+                var t = todos[i];
                 if (i > 0) sb.Append('\n');
                 sb.Append('[').Append(t.Id).Append("] ").Append(t.Done ? "[x] " : "[ ] ").Append(t.Text);
             }
@@ -211,6 +230,7 @@ namespace OpenMascotAI.Jarvis.Tools
         static DateTime Time(Dictionary<string, object> o, string key)
             => DateTime.TryParse(Str(o, key) ?? "", CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var d) ? d : DateTime.Now;
 
+        /// <summary>생성자에서만 부른다(락 밖) — 이후 목록 접근은 전부 _gate 안이다.</summary>
         void LoadNotes()
         {
             _notes.Clear(); _nextNote = 1;

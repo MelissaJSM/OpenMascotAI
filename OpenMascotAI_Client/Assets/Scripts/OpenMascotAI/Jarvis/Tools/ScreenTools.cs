@@ -38,7 +38,7 @@ namespace OpenMascotAI.Jarvis.Tools
                     var dir = Path.GetDirectoryName(path);
                     if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
                     File.WriteAllBytes(path, jpeg);
-                    return ToolOutcome.Success("saved " + path);   // 확장자를 바꿨을 수 있으니 최종 경로를 그대로 알린다
+                    return ToolOutcome.Success("저장했어요: " + path);   // 확장자를 바꿨을 수 있으니 최종 경로를 그대로 알린다
                 }
                 catch (Exception e) { return ToolOutcome.Failure("save_failed", e.Message); }
             }, risk: a => TargetExists(paths, a.GetString("path")) ? JarvisRiskGroups.FileOverwrite : null);
@@ -49,13 +49,13 @@ namespace OpenMascotAI.Jarvis.Tools
                     ToolOutcome.NotSupported("OCR은 아직 지원하지 않아요 — capture_screen으로 화면을 보고 설명할 수 있어요")));
         }
 
-        static string DefaultName() => $"screenshot_{DateTime.Now:yyyyMMdd_HHmmss}.jpg";
+        public static string DefaultName() => $"screenshot_{DateTime.Now:yyyyMMdd_HHmmss}.jpg";
 
-        static string DefaultPath(JarvisPaths paths)
+        public static string DefaultPath(JarvisPaths paths)
             => Path.Combine(paths.KnownFolder("pictures") ?? paths.Desktop, "Screenshots", DefaultName());
 
         /// <summary>인자 경로 → 실제로 쓸 파일 경로. 폴더면 그 안에 기본 이름, 확장자가 JPEG가 아니면 .jpg로 바꾼다(내용이 JPEG다).</summary>
-        static string ResolveTarget(JarvisPaths paths, string raw)
+        public static string ResolveTarget(JarvisPaths paths, string raw)
         {
             var path = paths.Normalize(raw) ?? DefaultPath(paths);
             // 폴더를 받았으면(있는 폴더거나 확장자가 없으면) 그 안에 기본 이름으로 저장한다.
@@ -68,7 +68,7 @@ namespace OpenMascotAI.Jarvis.Tools
         }
 
         /// <summary>덮어쓰기 확인 판정 — 예외가 나면 안전 쪽이 아니라 "확인 필요" 쪽으로 답한다(도구 계약).</summary>
-        static bool TargetExists(JarvisPaths paths, string raw)
+        public static bool TargetExists(JarvisPaths paths, string raw)
         {
             try { var p = ResolveTarget(paths, raw); return p != null && File.Exists(p); }
             catch (Exception) { return true; }

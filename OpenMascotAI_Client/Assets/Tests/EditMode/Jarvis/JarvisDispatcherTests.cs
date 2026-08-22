@@ -197,6 +197,7 @@ namespace OpenMascotAI.Jarvis.Tests
             _reg.Register(new FakeTool { Name = "t", Run = a => ToolOutcome.Success(new string('y', 9000)) });
             var r = Run(() => _d.HandleAsync(Req("t"), CancellationToken.None));
             Assert.AreEqual(ToolResultPayload.MaxOutputChars, r.output.Length);
+            StringAssert.EndsWith("…", r.output);
         }
 
         [Test]

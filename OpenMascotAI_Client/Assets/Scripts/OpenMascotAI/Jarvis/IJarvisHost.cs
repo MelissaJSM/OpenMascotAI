@@ -31,7 +31,10 @@ namespace OpenMascotAI.Jarvis
         /// 디스패처가 실행 로그 꼬리(JarvisExecutionLog.Add·Log)를 남길 때도 이걸로 메인스레드로 되돌아온다.
         /// </summary>
         Task<T> RunOnMainAsync<T>(Func<T> fn);
-        /// <summary>네/아니오 확인. 대기 시간 초과·취소·사용자 거부 모두 false.</summary>
+        /// <summary>
+        /// 네/아니오 확인. 사용자 거부와 대기 시간 초과는 false(초과는 ConfirmRequest.TimedOut으로 구분),
+        /// ct 취소(새 채팅 인터럽트)는 false가 아니라 OperationCanceledException으로 끝난다.
+        /// </summary>
         Task<bool> ConfirmAsync(ConfirmRequest req, CancellationToken ct);
         /// <summary>메인스레드에서 호출됨 — 구현체가 스레드 안전을 따로 챙기지 않아도 된다.</summary>
         void Log(string line);

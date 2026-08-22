@@ -37,7 +37,9 @@ namespace OpenMascotAI.Jarvis.Tests
             Assert.IsTrue(Run("zip", "{\"paths\":[\"sub\"],\"dst\":\"sub.zip\"}").Ok);
             Assert.IsTrue(File.Exists(Path.Combine(_dir, "sub.zip")));
             Assert.IsTrue(Run("unzip", "{\"src\":\"sub.zip\",\"dst\":\"out\"}").Ok);
-            Assert.IsTrue(File.Exists(Path.Combine(_dir, "out", "sub", "c.txt")) || File.Exists(Path.Combine(_dir, "out", "c.txt")));
+            // 폴더를 압축하면 폴더 이름이 엔트리 앞에 붙는다(sub/c.txt) — 풀면 out/sub/c.txt.
+            Assert.IsTrue(File.Exists(Path.Combine(_dir, "out", "sub", "c.txt")),
+                          "zip 엔트리 경로가 바뀌었어요: " + string.Join(", ", Directory.GetFiles(Path.Combine(_dir, "out"), "*", SearchOption.AllDirectories)));
             var ls = Run("list_dir", "{\"path\":\"sub\"}").Output;
             StringAssert.Contains("c.txt", ls); StringAssert.Contains("d.txt", ls);
             var f = Run("find_files", "{\"pattern\":\"*.txt\",\"root\":\"" + J(_dir) + "\"}").Output;

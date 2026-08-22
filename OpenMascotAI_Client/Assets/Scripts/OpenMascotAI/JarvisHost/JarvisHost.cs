@@ -282,15 +282,35 @@ namespace OpenMascotAI.JarvisHost
 
         public async Task<byte[]> CaptureScreenJpegAsync(int monitor, string windowTitle, CancellationToken ct)
         {
+            IntPtr previousFront = IntPtr.Zero;
             if (!string.IsNullOrWhiteSpace(windowTitle))
             {
                 // 최소화·뒤에 가린 창을 그대로 BitBlt하면 반쯤 그려진 화면이나 다른 창이 찍힌다 —
-                // 복원·전면화 뒤 잠깐 기다렸다가 찍는다.
+                // 복원·전면화 뒤 잠깐 기다렸다가 찍는다. 남의 창을 앞으로 꺼냈으니 찍고 나서 되돌린다.
+                previousFront = await RunOnMainAsync(() => SafeForegroundWindow()).ConfigureAwait(false);
                 if (!await RunOnMainAsync(() => BringWindowToFront(windowTitle)).ConfigureAwait(false)) return null;
                 try { await Task.Delay(WindowSettleMs, ct).ConfigureAwait(false); }
-                catch (OperationCanceledException) { return null; }
+                catch (OperationCanceledException) { RestoreForeground(previousFront); return null; }
             }
-            return await RunOnMainAsync(() => CaptureJpeg(monitor, windowTitle)).ConfigureAwait(false);
+            var jpeg = await RunOnMainAsync(() => CaptureJpeg(monitor, windowTitle)).ConfigureAwait(false);
+            RestoreForeground(previousFront);
+            return jpeg;
+        }
+
+        static IntPtr SafeForegroundWindow()
+        {
+            try { return Win32.GetForegroundWindow(); } catch (Exception) { return IntPtr.Zero; }
+        }
+
+        /// <summary>캡처 때문에 앞으로 꺼낸 창을 원래 앞창으로 되돌린다(원래 창이 없거나 사라졌으면 아무것도 안 한다).</summary>
+        void RestoreForeground(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero || _shutdown) return;
+            Post(() =>
+            {
+                try { if (Win32.IsWindowVisible(hwnd)) Win32.SetForegroundWindow(hwnd); }
+                catch (Exception e) { DebugLog.Verbose("[JarvisHost] 캡처 후 앞창 복구 실패: " + e.Message); }
+            });
         }
 
         /// <summary>메인스레드 전용 — 캡처 대상 창을 복원·전면화한다. 창을 못 찾으면 false.</summary>
@@ -385,7 +405,7 @@ namespace OpenMascotAI.JarvisHost
                 var tray = GetComponent<OpenMascotAI.Windows.TrayIconService>()
                            ?? FindFirstObjectByType<OpenMascotAI.Windows.TrayIconService>();
                 if (tray != null) tray.ShowBalloon(title, text);
-                else DebugLog.Verbose($"[JARVIS] 알림: {title} — {text}");
+                else DebugLog.Verbose($"[JARVIS] 알림: {title} — {text}");   // 트레이 미설치(에디터)
             }
             catch (Exception e) { DebugLog.Verbose("[JarvisHost] 알림 실패: " + e.Message); }
         }
@@ -460,7 +480,7 @@ namespace OpenMascotAI.JarvisHost
                         if (gm.ToggleManager == null) return null;
                         bool want = WantOn(value, RuntimeState.IsThink);
                         if (RuntimeState.IsThink != want) gm.ToggleManager.IsThink();
-                        return "추론 모드를 " + (want ? "켰어요" : "껐어요");
+                        return "생각 모드를 " + (want ? "켰어요" : "껐어요");
                     }
 
                     case "hide":
@@ -495,10 +515,10 @@ namespace OpenMascotAI.JarvisHost
             string character = gm != null && gm.CharacterHost != null && gm.CharacterHost.Current != null
                 ? gm.CharacterHost.Current.Id : "(없음)";
             bool connected = _server != null && _server.IsConnected;
-            return $"observe(리얼톡): {(RuntimeState.IsRealTalk ? "on" : "off")}, " +
-                   $"think: {(RuntimeState.IsThink ? "on" : "off")}, " +
-                   $"character: {character}, server: {(connected ? "connected" : "disconnected")}, " +
-                   $"tools: {Registry.Count}";
+            return $"리얼톡(관찰): {(RuntimeState.IsRealTalk ? "켜짐" : "꺼짐")}, " +
+                   $"생각 모드: {(RuntimeState.IsThink ? "켜짐" : "꺼짐")}, " +
+                   $"캐릭터: {character}, 서버: {(connected ? "연결됨" : "끊김")}, " +
+                   $"도구: {Registry.Count}개";
         }
 
         /// <summary>"on"/"true"/"켜기" 등은 켜기, "off"/"false"/"끄기"는 끄기, 값이 없으면 현재 상태를 뒤집는다.</summary>

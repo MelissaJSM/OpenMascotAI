@@ -168,7 +168,7 @@ namespace OpenMascotAI.Windows
                 uFlags = NifMessage | NifTip | (hasIcon ? NifIcon : 0),
                 uCallbackMessage = WmTrayIcon,
                 hIcon = hasIcon ? _icon : IntPtr.Zero,
-                szTip = tooltip ?? string.Empty,
+                szTip = Clamp(tooltip, 127),   // NOTIFYICONDATA.szTip은 128자(널 포함) — 넘기면 등록이 통째로 실패한다
             };
             Installed = Shell_NotifyIcon(NimAdd, ref _data);
             if (!Installed)
@@ -289,6 +289,7 @@ namespace OpenMascotAI.Windows
             {
                 foreach (var item in _items)
                 {
+                    if (item == null) continue;   // 배선 실수로 null이 섞여도 메뉴 전체가 죽지 않게
                     if (item.Kind == TrayItemKind.Separator)
                     {
                         AppendMenu(menu, MfSeparator, IntPtr.Zero, null);
@@ -300,7 +301,7 @@ namespace OpenMascotAI.Windows
                     // 잠금 중 항목은 회색(선택 불가) — 메뉴가 잠금 우회 통로로 보이지 않게.
                     if (item.IsEnabled != null && !item.IsEnabled())
                         flags |= MfGrayed;
-                    AppendMenu(menu, flags, (IntPtr)item.CommandId, item.Label);
+                    AppendMenu(menu, flags, (IntPtr)item.CommandId, item.Label ?? string.Empty);
                 }
 
                 // 메뉴 밖 클릭으로 닫히게 하려면 소유 창이 전경이어야 함 (MSDN 권장 패턴)

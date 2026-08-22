@@ -40,7 +40,7 @@ namespace OpenMascotAI.Jarvis.Tools
                 foreach (var e in due)
                 {
                     var label = string.IsNullOrEmpty(e.Label) ? TimerStore.KindName(e.Kind) : e.Label;
-                    host?.ShowToast("OpenMascotAI", $"{label} 시간이에요");
+                    host?.ShowToast(AppInfo.DisplayName, $"{label} 시간이에요");
                     host?.AnnounceTimer(label);
                 }
             }
@@ -84,7 +84,7 @@ namespace OpenMascotAI.Jarvis.Tools
             {
                 var text = a.GetString("text", "");
                 if (h == null) return Task.FromResult(ToolOutcome.Failure("not_ready"));
-                h.ShowToast(a.GetString("title", "OpenMascotAI"), text);
+                h.ShowToast(a.GetString("title", AppInfo.DisplayName), text);
                 return Task.FromResult(ToolOutcome.Success("알림을 띄웠어요"));
             }, mainThread: true);
 
@@ -103,15 +103,7 @@ namespace OpenMascotAI.Jarvis.Tools
             catch (Exception) { return CultureInfo.InvariantCulture; }
         }
 
-        /// <summary>서비스가 아직 없으면 not_ready, 인자가 나쁘면 bad_arg — 도구마다 같은 껍데기를 반복하지 않는다.</summary>
         static Task<ToolOutcome> With(Func<Service> svc, Func<Service, ToolOutcome> body)
-        {
-            Service s;
-            try { s = svc?.Invoke(); } catch (Exception) { s = null; }
-            if (s == null) return Task.FromResult(ToolOutcome.Failure("not_ready", "타이머 저장소가 아직 준비되지 않았어요"));
-            try { return Task.FromResult(body(s)); }
-            catch (ArgumentException e) { return Task.FromResult(ToolOutcome.Failure("bad_arg", e.Message)); }
-            catch (Exception e) { return Task.FromResult(ToolOutcome.Failure("timer_failed", e.Message)); }
-        }
+            => StoreTool.With(svc, body, "타이머 저장소가 아직 준비되지 않았어요", "timer_failed");
     }
 }

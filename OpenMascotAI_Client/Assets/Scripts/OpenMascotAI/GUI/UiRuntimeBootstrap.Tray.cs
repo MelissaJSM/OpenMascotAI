@@ -129,7 +129,7 @@ namespace OpenMascotAI.GUI
             actionsOut = actions;
 
             var tray = host.AddComponent<TrayIconService>();
-            tray.Install(TrayMenuModel.Build(actions), "Lucia",
+            tray.Install(TrayMenuModel.Build(actions), OpenMascotAI.Settings.AppInfo.DisplayName,
                 app != null ? app.HWnd : System.IntPtr.Zero);
             return tray;
         }

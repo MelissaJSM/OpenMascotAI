@@ -37,6 +37,9 @@ namespace OpenMascotAI.Jarvis.Tests
         {
             var ok = ToolResultPayload.Success("c1", new string('x', 5000));
             Assert.IsTrue(ok.ok); Assert.AreEqual(ToolResultPayload.MaxOutputChars, ok.output.Length); Assert.IsTrue(string.IsNullOrEmpty(ok.error));
+            // 잘린 흔적(…)이 남아야 모델이 "여기서 끊겼다"를 안다.
+            StringAssert.EndsWith("…", ok.output);
+            Assert.AreEqual(ToolResultPayload.MaxOutputChars - 1, ok.output.TrimEnd('…').Length);
             var fail = ToolResultPayload.Failure("c1", "denied_by_user");
             Assert.IsFalse(fail.ok); Assert.AreEqual("denied_by_user", fail.error);
             var json = JsonUtility.ToJson(fail);

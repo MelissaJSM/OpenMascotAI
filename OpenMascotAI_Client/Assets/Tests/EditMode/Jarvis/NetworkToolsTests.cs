@@ -16,6 +16,16 @@ namespace OpenMascotAI.Jarvis.Tests
         }
 
         [Test]
+        public void ParseNetsh_DoesNotMatchLongerKeyOnAnotherLine()
+        {
+            // "BSSID : aa"가 먼저 나와도 SSID 줄을 정확히 집어야 한다(줄 시작 앵커 + 키 완전 일치).
+            Assert.AreEqual("x", NetworkTools.ParseNetsh("    BSSID : aa\r\n    SSID : x", "SSID"));
+            Assert.AreEqual("aa", NetworkTools.ParseNetsh("    BSSID : aa\r\n    SSID : x", "BSSID"));
+            Assert.IsNull(NetworkTools.ParseNetsh("", "SSID"));
+            Assert.IsNull(NetworkTools.ParseNetsh("SSID : x", ""));
+        }
+
+        [Test]
         public void Status_ReturnsSomething()
         {
             // 외부 패킷도, netsh 프로세스도 띄우지 않는다 — 테스트가 기계 상태·속도에 매달리면 안 된다.

@@ -141,7 +141,8 @@ namespace OpenMascotAI.Jarvis
             return ToolResultPayload.Failure(req.call_id, "timeout");
         }
 
-        static string BuildConfirmMessage(string tool, ToolArgs args)
+        /// <summary>확인 패널 첫 줄 — 도구별로 사람이 읽을 문장을 만든다(테스트가 문구 분기를 지킨다).</summary>
+        public static string BuildConfirmMessage(string tool, ToolArgs args)
         {
             switch (tool)
             {

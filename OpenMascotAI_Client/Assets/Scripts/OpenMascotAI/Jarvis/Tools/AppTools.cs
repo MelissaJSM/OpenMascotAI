@@ -38,8 +38,14 @@ namespace OpenMascotAI.Jarvis.Tools
             });
             yield return new LambdaTool("list_processes", JarvisCategories.App, async (a, h, ct) => await ListProcesses(a.GetString("sort", "cpu"), a.GetInt("top", 10), ct).ConfigureAwait(false));
             yield return new LambdaTool("kill_process", JarvisCategories.App, (a, h, ct) => Task.FromResult(Kill(a.GetString("name_or_pid"))), risk: _ => JarvisRiskGroups.ForceKill);
-            yield return new LambdaTool("is_running", JarvisCategories.App, (a, h, ct) => Task.FromResult(ToolOutcome.Success(
-                FindProcesses(a.GetString("name")).Any() ? $"running: {a.GetString("name")}" : $"not running: {a.GetString("name")}")));
+            yield return new LambdaTool("is_running", JarvisCategories.App, (a, h, ct) =>
+            {
+                var name = a.GetString("name");
+                var procs = FindProcesses(name).ToList();
+                bool on = procs.Count > 0;
+                DisposeAll(procs);
+                return Task.FromResult(ToolOutcome.Success(on ? $"running: {name}" : $"not running: {name}"));
+            });
         }
 
         public static ToolOutcome Launch(string nameOrPath, string args, JarvisPaths paths, JarvisSettings settings = null)
@@ -144,16 +150,36 @@ namespace OpenMascotAI.Jarvis.Tools
             Process[] all; try { all = Process.GetProcesses(); } catch { return Enumerable.Empty<Process>(); }
             int self = SelfPid;
             var exact = all.Where(p => p.Id != self && string.Equals(p.ProcessName, pn, StringComparison.OrdinalIgnoreCase)).ToList();
-            if (exact.Count > 0) return exact;
+            if (exact.Count > 0) { DisposeExcept(all, exact); return exact; }
             // 창 제목으로도 찾는다("카카오톡" 창 등)
             var byTitle = new HashSet<int>(Win32.ListWindows(pid => "").Where(w => w.Title.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0).Select(w => w.Pid));
-            return all.Where(p => p.Id != self && byTitle.Contains(p.Id)).ToList();
+            var hits = all.Where(p => p.Id != self && byTitle.Contains(p.Id)).ToList();
+            DisposeExcept(all, hits);
+            return hits;
+        }
+
+        /// <summary>고른 것만 남기고 나머지 Process 핸들은 즉시 닫는다 — GetProcesses()는 프로세스마다 핸들을 연다.</summary>
+        static void DisposeExcept(Process[] all, List<Process> keep)
+        {
+            foreach (var p in all) if (!keep.Contains(p)) { try { p.Dispose(); } catch (Exception) { } }
+        }
+
+        /// <summary>FindProcesses가 돌려준 목록을 다 쓰고 닫는다(호출자 책임).</summary>
+        public static void DisposeAll(IEnumerable<Process> procs)
+        {
+            if (procs == null) return;
+            foreach (var p in procs) { try { p.Dispose(); } catch (Exception) { } }
         }
 
         static string FindProcessPath(string name)
         {
-            foreach (var p in FindProcesses(name)) { try { return p.MainModule?.FileName; } catch { } }
-            return null;
+            var procs = FindProcesses(name).ToList();
+            try
+            {
+                foreach (var p in procs) { try { return p.MainModule?.FileName; } catch { } }
+                return null;
+            }
+            finally { DisposeAll(procs); }
         }
 
         public static ToolOutcome Close(string name, bool force)
@@ -161,16 +187,20 @@ namespace OpenMascotAI.Jarvis.Tools
             var procs = FindProcesses(name).ToList();
             if (procs.Count == 0) return ToolOutcome.Failure("not_running", $"'{name}' 실행 중이 아님");
             int n = 0;
-            foreach (var p in procs)
+            try
             {
-                try
+                foreach (var p in procs)
                 {
-                    if (force) { p.Kill(); n++; continue; }
-                    if (p.MainWindowHandle != IntPtr.Zero) { Win32.PostMessage(p.MainWindowHandle, Win32.WM_CLOSE, IntPtr.Zero, IntPtr.Zero); n++; }
-                    else if (p.CloseMainWindow()) n++;
+                    try
+                    {
+                        if (force) { p.Kill(); n++; continue; }
+                        if (p.MainWindowHandle != IntPtr.Zero) { Win32.PostMessage(p.MainWindowHandle, Win32.WM_CLOSE, IntPtr.Zero, IntPtr.Zero); n++; }
+                        else if (p.CloseMainWindow()) n++;
+                    }
+                    catch { }
                 }
-                catch { }
             }
+            finally { DisposeAll(procs); }
             return n > 0 ? ToolOutcome.Success($"{(force ? "killed" : "closed")}: {name} ({n})") : ToolOutcome.Failure("no_window", "닫을 창이 없어요(백그라운드 프로세스) — force=true로 종료 가능");
         }
 
@@ -181,7 +211,8 @@ namespace OpenMascotAI.Jarvis.Tools
                 if (int.TryParse(nameOrPid, out int pid))
                 {
                     if (pid == SelfPid) return ToolOutcome.Failure("refused", "자기 자신은 종료할 수 없어요");
-                    Process.GetProcessById(pid).Kill(); return ToolOutcome.Success($"killed pid {pid}");
+                    using (var p = Process.GetProcessById(pid)) p.Kill();
+                    return ToolOutcome.Success($"killed pid {pid}");
                 }
                 return Close(nameOrPid, true);
             }
@@ -192,21 +223,25 @@ namespace OpenMascotAI.Jarvis.Tools
         {
             top = Math.Max(1, Math.Min(50, top));
             var procs = Process.GetProcesses();
-            var t0 = new Dictionary<int, TimeSpan>();
-            foreach (var p in procs) { try { t0[p.Id] = p.TotalProcessorTime; } catch { } }
-            await Task.Delay(500, ct).ConfigureAwait(false);
             var rows = new List<(string name, int pid, double cpu, long mem)>();
-            int cores = Environment.ProcessorCount;
-            foreach (var p in procs)
+            try
             {
-                try
+                var t0 = new Dictionary<int, TimeSpan>();
+                foreach (var p in procs) { try { t0[p.Id] = p.TotalProcessorTime; } catch { } }
+                await Task.Delay(500, ct).ConfigureAwait(false);
+                int cores = Environment.ProcessorCount;
+                foreach (var p in procs)
                 {
-                    double cpu = 0;
-                    if (t0.TryGetValue(p.Id, out var a)) cpu = (p.TotalProcessorTime - a).TotalMilliseconds / 500.0 / cores * 100.0;
-                    rows.Add((p.ProcessName, p.Id, cpu, p.WorkingSet64));
+                    try
+                    {
+                        double cpu = 0;
+                        if (t0.TryGetValue(p.Id, out var a)) cpu = (p.TotalProcessorTime - a).TotalMilliseconds / 500.0 / cores * 100.0;
+                        rows.Add((p.ProcessName, p.Id, cpu, p.WorkingSet64));
+                    }
+                    catch { }
                 }
-                catch { }
             }
+            finally { DisposeAll(procs); }   // GetProcesses()가 연 핸들은 전부 닫는다
             var sorted = sort == "memory" ? rows.OrderByDescending(r => r.mem) : rows.OrderByDescending(r => r.cpu);
             var sb = new StringBuilder();
             foreach (var r in sorted.Take(top)) sb.AppendLine($"{r.name} (pid {r.pid}) cpu {r.cpu:F1}% mem {r.mem / 1048576} MB");

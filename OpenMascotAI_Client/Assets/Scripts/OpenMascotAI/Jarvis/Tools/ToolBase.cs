@@ -12,10 +12,24 @@ namespace OpenMascotAI.Jarvis.Tools
         public virtual string RiskGroup(ToolArgs args) => null;
         public virtual bool NeedsMainThread => false;
         public abstract Task<ToolOutcome> RunAsync(ToolArgs args, IJarvisHost host, CancellationToken ct);
+    }
 
-        protected static Task<ToolOutcome> Ok(string output) => Task.FromResult(ToolOutcome.Success(output));
-        protected static Task<ToolOutcome> Fail(string error, string output = null) => Task.FromResult(ToolOutcome.Failure(error, output));
-        protected static Task<ToolOutcome> NotSupported(string why) => Task.FromResult(ToolOutcome.NotSupported(why));
+    /// <summary>
+    /// 저장소(타이머·메모)를 쓰는 도구들의 공용 껍데기 — 저장소가 아직 없으면 not_ready,
+    /// 인자가 나쁘면 bad_arg, 나머지는 도구별 오류 코드. 같은 try/catch를 파일마다 베끼지 않는다.
+    /// </summary>
+    public static class StoreTool
+    {
+        public static Task<ToolOutcome> With<T>(System.Func<T> getter, System.Func<T, ToolOutcome> body, string notReady, string failCode)
+            where T : class
+        {
+            T s;
+            try { s = getter?.Invoke(); } catch (System.Exception) { s = null; }
+            if (s == null) return Task.FromResult(ToolOutcome.Failure("not_ready", notReady));
+            try { return Task.FromResult(body(s)); }
+            catch (System.ArgumentException e) { return Task.FromResult(ToolOutcome.Failure("bad_arg", e.Message)); }
+            catch (System.Exception e) { return Task.FromResult(ToolOutcome.Failure(failCode, e.Message)); }
+        }
     }
 
     /// <summary>람다로 만드는 간단 도구 — 한 파일에 여러 도구를 선언할 때.</summary>

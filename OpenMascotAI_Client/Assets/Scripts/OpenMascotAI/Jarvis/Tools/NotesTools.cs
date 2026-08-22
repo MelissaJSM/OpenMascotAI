@@ -63,12 +63,6 @@ namespace OpenMascotAI.Jarvis.Tools
         }
 
         static Task<ToolOutcome> With(Func<NotesStore> store, Func<NotesStore, ToolOutcome> body)
-        {
-            NotesStore s;
-            try { s = store?.Invoke(); } catch (Exception) { s = null; }
-            if (s == null) return Task.FromResult(ToolOutcome.Failure("not_ready", "메모 저장소가 아직 준비되지 않았어요"));
-            try { return Task.FromResult(body(s)); }
-            catch (Exception e) { return Task.FromResult(ToolOutcome.Failure("notes_failed", e.Message)); }
-        }
+            => StoreTool.With(store, body, "메모 저장소가 아직 준비되지 않았어요", "notes_failed");
     }
 }

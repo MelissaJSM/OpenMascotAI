@@ -18,7 +18,7 @@ namespace OpenMascotAI.Jarvis.Tools
         {
             int self = 0;
             try { self = Process.GetCurrentProcess().Id; } catch { }
-            var list = Win32.ListWindows(pid => { try { return Process.GetProcessById(pid).ProcessName; } catch { return ""; } });
+            var list = Win32.ListWindows(pid => { try { using var p = Process.GetProcessById(pid); return p.ProcessName; } catch { return ""; } });
             if (self != 0) list.RemoveAll(w => w.Pid == self);
             return list;
         }

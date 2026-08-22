@@ -101,6 +101,7 @@ Assets/Scripts/OpenMascotAI/
  ├─ Diagnostics          디버그 로그 링 버퍼(디버그 탭)
  ├─ GUI, Layout          GUI=런타임 UI 배선·컨트롤러(MonoBehaviour, 열거형/상수 포함) · Layout=설정창/로그창/가이드/트레이 메뉴 순수 모델(asmdef)
  ├─ Intro                인트로 흐름 · 업데이트 확인/적용
+ ├─ Jarvis, JarvisHost   Jarvis=자비스 모드 도구 85종·디스패처·위험 판정·Win32/COM 인터롭(Tools/, Tools/Native/, asmdef) · JarvisHost=Unity 글루(IJarvisHost 구현·확인 패널)
  ├─ Live2D               Cubism 제어(표정·모션·립싱크)
  ├─ Notifications, Windows  토스트/카톡 워처 · 트레이 · 투명 창 · Win32 유틸
  ├─ Server               서버 클라이언트(WS/HTTP) · 프로토콜 DTO/파서(Protocol/, asmdef) · 설정 컨트롤러 · 모델 다운로더

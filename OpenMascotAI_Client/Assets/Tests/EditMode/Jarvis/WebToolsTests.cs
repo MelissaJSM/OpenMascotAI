@@ -24,8 +24,18 @@ namespace OpenMascotAI.Jarvis.Tests
 
         [TestCase("naver.com", "https://naver.com")]
         [TestCase("https://x.y/z", "https://x.y/z")]
+        [TestCase("http://x.y/z", "http://x.y/z")]
+        [TestCase("HTTPS://x.y", "HTTPS://x.y")]
         [TestCase("file:///C:/a", null)]
         [TestCase("javascript:alert(1)", null)]
+        [TestCase("mailto:a@b.c", null)]
+        [TestCase("ftp://x.y", null)]
+        // 포트가 붙은 주소는 스킴이 아니다 — "localhost:8080"의 앞부분은 호스트다(로컬 서버 열기).
+        [TestCase("localhost:8080/x", "https://localhost:8080/x")]
+        [TestCase("127.0.0.1:5000", "https://127.0.0.1:5000")]
+        [TestCase("localhost", "https://localhost")]
+        [TestCase("", null)]
+        [TestCase(null, null)]
         public void NormalizeUrl(string input, string expected) => Assert.AreEqual(expected, WebTools.NormalizeUrl(input));
 
         [Test]

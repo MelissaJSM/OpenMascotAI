@@ -254,13 +254,13 @@
   - `OpenMascotAI.Jarvis` asmdef(참조 없음, 순수 .NET + P/Invoke): 설정 모델, `JarvisJson`(소형 JSON 리더/라이터 — 충돌 #2), `IJarvisTool`·레지스트리·디스패처 로직·리스크 판정, 경로 정규화, 앱/창/시스템/디스플레이/파일/웹/셸/미디어/입력/클립보드/네트워크 도구, 타이머·메모 영속. 호스트 의존은 `IJarvisHost` 인터페이스(메인스레드 디스패치, 확인 UI 요청, 로그, 캡처→업로드, 알림 발사, 마스코트 제어)로 추상화.
   - `Assembly-CSharp` 글루(`Jarvis/Host/`): `JarvisHost : MonoBehaviour, IJarvisHost`, `ServerClient.Jarvis.cs` partial, `JarvisConfirmPanel`, 화면·마스코트·타이머 알림 도구의 호스트 구현, 설정 탭 바인딩.
 - `JarvisSettings`(AppSettings 필드 묶음) — enabled, lockRequired, confirm.*, allow.*, confirmWaitSec(30), maxCalls(4), toolTimeoutSec(30), voiceConfirm(true), showInLog(true).
-- `IJarvisTool { string Name; JarvisRisk Evaluate(args); Task<ToolOutcome> Run(args, CancellationToken); bool NeedsMainThread; }`
+- `IJarvisTool { string Name; string Category; string RiskGroup(ToolArgs); Task<ToolOutcome> RunAsync(args, IJarvisHost, CancellationToken); bool NeedsMainThread; }` — 위험 그룹은 열거형이 아니라 `JarvisRiskGroups` 문자열(서버 `RISK_GROUPS`와 1:1), null이면 안전.
 - `JarvisToolRegistry` — 이름 → 구현. 카테고리별 클래스: `AppTools`, `WindowTools`, `SystemTools`, `DisplayTools`, `FileTools`, `WebTools`, `ShellTools`, `MediaTools`, `InputTools`, `TimerTools`, `ClipboardTools`, `NotesTools`, `ScreenTools`, `SelfTools`, `NetworkTools`.
 - `JarvisToolDispatcher` — `tool_request` 수신 → 카테고리 허용 검사 → 구현 조회 → `risk` 최종 판정(서버 risk ∨ 로컬 Evaluate, 설정 토글 반영) → confirm이면 `JarvisConfirmPanel` → 실행(스레드풀; `NeedsMainThread`면 메인 디스패치) → 출력 2000자 절단 → `tool_result`. 동시 실행 없음(큐; 턴당 순차).
 - `JarvisConfirmPanel` — 말풍선 하단 네/아니오 + 카운트다운 + (shell) 스크립트 전문 스크롤 박스. 기존 팝업 크롬 재사용, CanvasGroup 알파 0 프레임 렌더 금지 규칙 적용. STT 음성 확인 훅. (충돌 #7) `ServerClient.ForceStopResponse`(새 채팅 인터럽트)에서 패널을 닫고 대기 중 호출에 `tool_result {ok:false, error:"superseded"}`를 보낸다.
 - `JarvisExecutionLog` — 링버퍼 20건 + 기존 로그창 `[JARVIS]` 라인.
 - `ServerClient.Jarvis.cs` partial — `SendChat`에 `jarvis` 직렬화, `WsOpParser`에 `tool_request`/`status tool_running` 케이스, `SendToolResult`.
-- Win32 interop은 기존 `Windows/Win32Process.cs`·`WorkAreaProvider.cs`·`NotificationManager.cs`·`Capture/`를 재사용하고, 새 P/Invoke(CoreAudio COM, SHFileOperation, SendInput, SetSuspendState, SystemParametersInfo, WMI 밝기)는 `Jarvis/Native/`에 모은다. WinRT(OCR·NowPlaying·클립보드 기록)는 IL2CPP에서 `Windows.winmd` 참조로 접근 — 실패하면 해당 도구만 `not_supported` 반환(빌드 실패로 번지지 않게 try/catch + 런타임 probe).
+- Win32 interop은 기존 `Windows/Win32Process.cs`·`WorkAreaProvider.cs`·`NotificationManager.cs`·`Capture/`를 재사용하고, 새 P/Invoke(CoreAudio COM, SHFileOperation, SendInput, SetSuspendState, SystemParametersInfo, WMI 밝기)는 `Jarvis/Tools/Native/`에 모은다. WinRT(OCR·NowPlaying·클립보드 기록)는 IL2CPP에서 `Windows.winmd` 참조로 접근 — 실패하면 해당 도구만 `not_supported` 반환(빌드 실패로 번지지 않게 try/catch + 런타임 probe).
 - 타이머/리마인더/메모/할일은 `SettingsPaths` 아래 `Jarvis/` 폴더 JSON·MD 파일로 영속.
 - (충돌 #8) `ServerClient.SendNotificationAlert`는 바쁠 때 알림을 버린다 → 타이머/알람 만료는 `JarvisHost`가 **idle까지 재시도 큐**(1s 간격, 최대 5분)에 넣었다가 전달한다.
 

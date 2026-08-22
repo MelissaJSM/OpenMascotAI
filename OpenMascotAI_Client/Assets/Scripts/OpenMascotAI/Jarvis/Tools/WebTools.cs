@@ -9,7 +9,10 @@ namespace OpenMascotAI.Jarvis.Tools
     /// <summary>웹 도구(open_url·web_search_open·open_site). URL은 http/https만 허용 — file:/javascript: 등은 거부.</summary>
     public static class WebTools
     {
-        static readonly Regex SchemeRegex = new Regex(@"^[a-zA-Z][a-zA-Z0-9+.\-]*:");
+        /// <summary>진짜 스킴은 "://"가 따라온다 — "localhost:8080/x"의 앞부분은 스킴이 아니라 호스트다.</summary>
+        static readonly Regex SchemeRegex = new Regex(@"^([a-zA-Z][a-zA-Z0-9+.\-]*)://");
+        /// <summary>"//" 없이 쓰는 스킴들 — 웹이 아니므로 https를 붙이지 않고 그대로 거부한다.</summary>
+        static readonly Regex BareSchemeRegex = new Regex(@"^(mailto|ms-settings|ms-screenclip|javascript|vbscript|data|file|tel|steam):", RegexOptions.IgnoreCase);
 
         /// <summary>별칭 → 대표 URL. 여러 별칭(한글 포함)이 같은 사이트를 가리킨다.</summary>
         static readonly Dictionary<string, string> Sites = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -61,13 +64,11 @@ namespace OpenMascotAI.Jarvis.Tools
             var m = SchemeRegex.Match(u);
             if (m.Success)
             {
-                var scheme = m.Value.TrimEnd(':').ToLowerInvariant();
+                var scheme = m.Groups[1].Value.ToLowerInvariant();
                 if (scheme != "http" && scheme != "https") return null;
             }
-            else
-            {
-                u = "https://" + u;
-            }
+            else if (BareSchemeRegex.IsMatch(u)) return null;
+            else u = "https://" + u;
             if (!Uri.TryCreate(u, UriKind.Absolute, out var uri)) return null;
             if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) return null;
             return u;
