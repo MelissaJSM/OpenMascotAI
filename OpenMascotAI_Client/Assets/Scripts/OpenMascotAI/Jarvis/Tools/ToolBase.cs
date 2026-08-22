@@ -20,6 +20,7 @@ namespace OpenMascotAI.Jarvis.Tools
     /// </summary>
     public static class StoreTool
     {
+        /// <summary>ArgumentException은 bad_arg로 바꿔 돌려준다 — 타이머·노트 도구가 같은 규칙을 쓴다(잘못된 인자 = 사용자 실수).</summary>
         public static Task<ToolOutcome> With<T>(System.Func<T> getter, System.Func<T, ToolOutcome> body, string notReady, string failCode)
             where T : class
         {

@@ -44,22 +44,46 @@ namespace OpenMascotAI.Jarvis.Tools
             return string.IsNullOrEmpty(n) ? r.Trim() : n;
         }
 
-        /// <summary>인자를 붙이면 사실상 임의 명령 실행이 되는 셸/스크립트 호스트(확장자 뺀 파일명 기준).</summary>
+        /// <summary>
+        /// 인자를 붙이면 사실상 임의 명령 실행이 되는 셸/스크립트 호스트(확장자 뺀 파일명 기준).
+        /// explorer는 경로·URI를 그대로 넘기면 무엇이든 실행하므로 셸과 같이 본다.
+        /// 바로가기 이름에 섞여 나오는 낱말(powershell·terminal·터미널 …)도 여기 두면 IsShellHost가 알아본다.
+        /// </summary>
         public static readonly HashSet<string> ShellHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "cmd", "powershell", "pwsh", "wt", "wscript", "cscript",
-            "mshta", "rundll32", "regsvr32", "msiexec", "bash", "wsl",
+            "mshta", "rundll32", "regsvr32", "msiexec", "bash", "wsl", "explorer",
+            "terminal", "파워셸", "터미널", "명령 프롬프트",
         };
 
         static readonly string[] ScriptExts = { ".bat", ".cmd", ".ps1", ".vbs", ".js", ".wsf" };
         /// <summary>스크립트는 아니지만 "여는" 순간 코드가 도는 확장자 — open_path·play_file 위험 판정용.</summary>
         static readonly string[] ExecExts = { ".exe", ".com", ".msi", ".scr", ".lnk" };
 
+        static readonly char[] WordSeps = { ' ', '\t', '-', '_' };
+
+        /// <summary>
+        /// 셸 호스트인가. 파일명이 그대로 목록에 있거나("cmd.exe"·"명령 프롬프트"),
+        /// 시작 메뉴 바로가기처럼 이름에 셸 낱말을 품고 있으면("Windows PowerShell"·"windows-terminal") 참이다.
+        /// .lnk 대상을 실제로 푸는(IShellLink) 대신 이름만 보는 값싼 판정 — 위험 판정은 메인스레드 동기 호출이다.
+        /// </summary>
         public static bool IsShellHost(string target)
         {
             var b = BaseName(target);
-            return b.Length > 0 && ShellHosts.Contains(b);
+            if (b.Length == 0) return false;
+            if (ShellHosts.Contains(b)) return true;
+            bool command = false, prompt = false;
+            foreach (var w in b.Split(WordSeps, StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (ShellHosts.Contains(w)) return true;
+                if (string.Equals(w, "command", StringComparison.OrdinalIgnoreCase)) command = true;
+                else if (string.Equals(w, "prompt", StringComparison.OrdinalIgnoreCase)) prompt = true;
+            }
+            return command && prompt;   // "Command Prompt"
         }
+
+        /// <summary>바로가기(.lnk) — 무엇을 가리키는지 이름만으로는 알 수 없으므로 인자를 붙이면 셸과 같이 본다.</summary>
+        public static bool IsShortcut(string target) => Ext(target) == ".lnk";
 
         public static bool IsScriptFile(string target)
         {

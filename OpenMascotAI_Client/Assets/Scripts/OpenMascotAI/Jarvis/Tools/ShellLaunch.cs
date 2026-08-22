@@ -19,11 +19,16 @@ namespace OpenMascotAI.Jarvis.Tools
         const string ShellDisabledText = "셸·스크립트 실행은 설정에서 '셸' 카테고리를 켠 뒤에 할 수 있어요";
 
         /// <summary>
-        /// 인자를 붙인 셸 호스트(cmd /c …) 또는 스크립트 파일(.bat/.ps1 …)인가.
-        /// 인자 없는 cmd·wt는 콘솔 창만 열리므로 셸 실행으로 보지 않는다(launch_app 위험 판정과 같은 규칙).
+        /// 인자를 붙인 셸 호스트(cmd /c …)·바로가기(.lnk) 또는 스크립트 파일(.bat/.ps1 …)인가.
+        /// 인자 없는 cmd·wt·바로가기는 창만 열리므로 셸 실행으로 보지 않는다(launch_app 위험 판정과 같은 규칙).
+        /// .lnk는 대상이 무엇인지 이름만으론 알 수 없으니 인자가 붙으면 셸로 친다.
         /// </summary>
         public static bool IsShellish(string target, string args)
-            => AppAliases.IsScriptFile(target) || (AppAliases.IsShellHost(target) && !string.IsNullOrWhiteSpace(args));
+        {
+            if (AppAliases.IsScriptFile(target)) return true;
+            if (string.IsNullOrWhiteSpace(args)) return false;
+            return AppAliases.IsShellHost(target) || AppAliases.IsShortcut(target);
+        }
 
         /// <summary>앱/실행 대상 열기 — 허용 대상(.exe/.lnk/.bat/.cmd/.msc·URI) 검사 + 셸 게이트.</summary>
         public static ToolOutcome Open(string target, string args, JarvisSettings settings, string okMessage = null, string failCode = "launch_failed")

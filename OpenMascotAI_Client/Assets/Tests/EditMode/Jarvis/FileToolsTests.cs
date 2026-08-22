@@ -92,6 +92,12 @@ namespace OpenMascotAI.Jarvis.Tests
             Assert.AreEqual("powershell", ow.RiskGroup(A("app", "powershell.exe", "path", "a.txt")));
             Assert.AreEqual("powershell", ow.RiskGroup(A("app", "파워셸", "path", "a.txt")));
             Assert.AreEqual("powershell", ow.RiskGroup(A("app", "notepad", "path", "a.ps1")));
+            // 앱이 무엇이든 대상이 실행 파일이면 코드가 돈다 — explorer로 열면 그냥 실행이다.
+            Assert.AreEqual("powershell", ow.RiskGroup(A("app", "explorer.exe", "path", @"C:\x\evil.exe")));
+            Assert.AreEqual("powershell", ow.RiskGroup(A("app", "notepad", "path", @"C:\x\evil.exe")));
+            // 앱이 바로가기·시작 메뉴 셸 이름이면 대상이 안 보인다.
+            Assert.AreEqual("powershell", ow.RiskGroup(A("app", @"C:\x\ps.lnk", "path", "a.txt")));
+            Assert.AreEqual("powershell", ow.RiskGroup(A("app", "Windows PowerShell", "path", "a.txt")));
             Assert.IsNull(ow.RiskGroup(A("app", "notepad", "path", "a.txt")));
 
             // 셸 카테고리가 꺼져 있으면 프로세스를 시작하기 전에 거부한다.

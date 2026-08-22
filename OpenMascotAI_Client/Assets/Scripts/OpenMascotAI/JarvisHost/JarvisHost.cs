@@ -207,17 +207,23 @@ namespace OpenMascotAI.JarvisHost
             ct.Register(() => { Post(() => _confirm?.Answer(false)); tcs.TrySetCanceled(); });
             // 워치독 — 패널이 어떤 이유로든(코루틴 중단·오브젝트 비활성) 카운트다운을 끝내지 못해도
             // 대기 시간 + 5초면 아니오로 닫는다. 도구 하나가 턴을 영원히 잡고 있으면 안 된다.
-            _ = ConfirmWatchdog(tcs, Mathf.Max(1, req.WaitSec), ct);
+            _ = ConfirmWatchdog(tcs, req, Mathf.Max(1, req.WaitSec), ct);
             return tcs.Task;
         }
 
-        /// <summary>확인 대기 감시 — 대기 시간 + 5초가 지나도 답이 없으면 패널을 닫고 아니오로 끝낸다.</summary>
-        async Task ConfirmWatchdog(TaskCompletionSource<bool> tcs, int waitSec, CancellationToken ct)
+        /// <summary>
+        /// 확인 대기 감시 — 대기 시간 + 5초가 지나도 답이 없으면 패널을 닫고 아니오로 끝낸다.
+        /// 사용자가 거부한 것이 아니라 시간이 초과된 것이므로 ConfirmRequest.TimedOut을 세워
+        /// 디스패처가 denied_by_user 대신 confirm_timeout으로 보고하게 한다(패널 자체 카운트다운과 같은 결론).
+        /// 플래그는 tcs를 끝내기 전에 직접 세운다 — Post는 다음 Update라 디스패처가 먼저 읽을 수 있다.
+        /// </summary>
+        async Task ConfirmWatchdog(TaskCompletionSource<bool> tcs, ConfirmRequest req, int waitSec, CancellationToken ct)
         {
             try { await Task.Delay((waitSec + 5) * 1000, ct).ConfigureAwait(false); }
             catch (Exception) { return; }   // 취소(인터럽트)는 ct.Register가 이미 처리한다
             if (tcs.Task.IsCompleted) return;
-            Post(() => _confirm?.Answer(false));
+            if (req != null) req.TimedOut = true;
+            Post(() => _confirm?.AnswerTimeout());
             tcs.TrySetResult(false);
         }
 

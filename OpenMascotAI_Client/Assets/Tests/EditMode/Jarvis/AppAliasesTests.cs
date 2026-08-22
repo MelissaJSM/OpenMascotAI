@@ -73,12 +73,29 @@ namespace OpenMascotAI.Jarvis.Tests
         [TestCase("msiexec.exe", true)]
         [TestCase("bash.exe", true)]
         [TestCase("wsl.exe", true)]
+        [TestCase("explorer.exe", true)]                        // 경로·URI를 그대로 실행한다
+        // 시작 메뉴 바로가기 이름은 대상이 안 보인다 — 이름에 셸 낱말이 있으면 셸로 본다.
+        [TestCase("Windows PowerShell", true)]
+        [TestCase("windows-terminal", true)]
+        [TestCase("Windows_Terminal", true)]
+        [TestCase("Command Prompt", true)]
+        [TestCase("명령 프롬프트", true)]
+        [TestCase(@"C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Windows PowerShell.lnk", true)]
+        [TestCase("notepad", false)]
+        [TestCase("Windows Photo Viewer", false)]
         [TestCase("notepad.exe", false)]
         [TestCase(@"C:\a\b.bat", false)]
         [TestCase("ms-settings:", false)]
         [TestCase("", false)]
         [TestCase(null, false)]
         public void IsShellHost_Table(string target, bool expected) => Assert.AreEqual(expected, AppAliases.IsShellHost(target));
+
+        [TestCase(@"C:\a\b.lnk", true)]
+        [TestCase("Windows PowerShell.LNK", true)]
+        [TestCase("b.exe", false)]
+        [TestCase("", false)]
+        [TestCase(null, false)]
+        public void IsShortcut_Table(string target, bool expected) => Assert.AreEqual(expected, AppAliases.IsShortcut(target));
 
         [TestCase(@"C:\a\run.bat", true)]
         [TestCase("run.CMD", true)]
@@ -112,6 +129,20 @@ namespace OpenMascotAI.Jarvis.Tests
             Assert.AreEqual("powershell", launch.RiskGroup(Args("name_or_path", "x.bat")));
             Assert.IsNull(launch.RiskGroup(Args("name_or_path", "notepad", "args", "a.txt")));
             Assert.IsNull(launch.RiskGroup(Args()));
+        }
+
+        /// <summary>
+        /// 바로가기(.lnk)는 대상이 무엇인지 알 수 없고, 시작 메뉴 이름("Windows PowerShell")도 셸을 가리킬 수 있다 —
+        /// 인자가 붙으면 둘 다 run_powershell과 같은 확인 그룹(색인이 없어도 이름만으로 판정한다).
+        /// </summary>
+        [Test]
+        public void LaunchApp_ShortcutOrStartMenuShellName_WithArgs_IsPowershellRisk()
+        {
+            var launch = LaunchTool();
+            Assert.AreEqual("powershell", launch.RiskGroup(Args("name_or_path", @"C:\x\ps.lnk", "args", "-c")));
+            Assert.IsNull(launch.RiskGroup(Args("name_or_path", @"C:\x\ps.lnk")));            // 그냥 열기 = 안전
+            Assert.AreEqual("powershell", launch.RiskGroup(Args("name_or_path", "Windows PowerShell", "args", "-Command ls")));
+            Assert.IsNull(launch.RiskGroup(Args("name_or_path", "Windows PowerShell")));
         }
 
         /// <summary>셸 카테고리가 꺼져 있으면 launch_app으로 우회할 수 없다(프로세스 시작 전에 거부).</summary>

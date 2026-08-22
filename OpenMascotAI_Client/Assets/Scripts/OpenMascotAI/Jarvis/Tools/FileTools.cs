@@ -175,12 +175,19 @@ namespace OpenMascotAI.Jarvis.Tools
             return n.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
         }
 
-        /// <summary>open_with의 위험 판정 — 셸 호스트를 앱으로 지정했거나 스크립트를 열면 run_powershell과 같은 그룹.</summary>
+        /// <summary>
+        /// open_with의 위험 판정 — 셸 호스트·바로가기를 앱으로 지정했거나 실행 파일을 열면 run_powershell과 같은 그룹.
+        /// open_with는 앱에 경로를 인자로 붙여 실행하므로 셸 호스트를 고르면 그대로 임의 명령 실행이 된다.
+        /// </summary>
         static string OpenWithRisk(JarvisPaths P, ToolArgs a)
         {
-            var app = AppAliases.ResolveTarget(a.GetString("app"), P, false);   // 위험 판정은 시작 메뉴를 훑지 않는다
-            if (AppAliases.IsShellHost(app) || AppAliases.IsScriptFile(app)) return JarvisRiskGroups.Powershell;
-            if (AppAliases.IsScriptFile(a.GetString("path"))) return JarvisRiskGroups.Powershell;
+            var raw = a.GetString("app");
+            var app = AppAliases.ResolveTarget(raw, P, false);   // 위험 판정은 시작 메뉴를 훑지 않는다
+            if (AppAliases.IsShellHost(app) || AppAliases.IsShellHost(raw) || AppAliases.IsScriptFile(app)
+                || AppAliases.IsShortcut(app) || AppAliases.IsShortcut(raw))
+                return JarvisRiskGroups.Powershell;
+            // 어떤 앱으로 열든 대상이 실행 파일이면 코드가 돈다(open_path·play_file과 같은 규칙).
+            if (AppAliases.IsExecutableFile(a.GetString("path"))) return JarvisRiskGroups.Powershell;
             return null;
         }
 

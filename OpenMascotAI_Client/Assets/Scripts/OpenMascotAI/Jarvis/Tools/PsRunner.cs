@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace OpenMascotAI.Jarvis.Tools
 {
@@ -48,6 +49,10 @@ namespace OpenMascotAI.Jarvis.Tools
                     KillTree(p);
                     r.TimedOut = !canceled; r.Canceled = canceled;
                     r.ExitCode = -1; r.Stderr = canceled ? "canceled" : "timeout";
+                    // 버리고 가는 읽기 태스크의 예외는 여기서 관찰한다 — 안 그러면 파이프가 끊기며 난 예외가
+                    // GC 뒤 TaskScheduler.UnobservedTaskException으로 올라와 엉뚱한 곳에 로그를 남긴다.
+                    _ = so.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+                    _ = se.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
                     return r;
                 }
                 r.ExitCode = p.ExitCode;

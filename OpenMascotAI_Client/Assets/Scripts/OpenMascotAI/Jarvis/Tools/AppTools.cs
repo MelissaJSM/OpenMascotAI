@@ -22,10 +22,15 @@ namespace OpenMascotAI.Jarvis.Tools
                                         {
                                             // 셸 호스트에 인자를 붙이거나 스크립트를 실행하는 건 run_powershell과 같은 위험 —
                                             // 실행 경로와 같은 ResolveTarget으로 판정해 우회를 막는다(인자 없는 cmd는 콘솔만 열리므로 안전).
-                                            var t = AppAliases.ResolveTarget(a.GetString("name_or_path"), paths, false);
+                                            var raw = a.GetString("name_or_path");
+                                            var t = AppAliases.ResolveTarget(raw, paths, false);
                                             if (t == null) return null;
                                             if (AppAliases.IsScriptFile(t)) return JarvisRiskGroups.Powershell;
-                                            if (AppAliases.IsShellHost(t) && !string.IsNullOrWhiteSpace(a.GetString("args"))) return JarvisRiskGroups.Powershell;
+                                            // 이름("Windows PowerShell")·바로가기(.lnk) 둘 다 본다 — 시작 메뉴 색인이 없어도 같은 결론이어야 한다.
+                                            if (!string.IsNullOrWhiteSpace(a.GetString("args"))
+                                                && (AppAliases.IsShellHost(t) || AppAliases.IsShellHost(raw)
+                                                    || AppAliases.IsShortcut(t) || AppAliases.IsShortcut(raw)))
+                                                return JarvisRiskGroups.Powershell;
                                             return null;
                                         });
             yield return new LambdaTool("close_app", JarvisCategories.App, (a, h, ct) => Task.FromResult(Close(a.GetString("name"), a.GetBool("force"))),
