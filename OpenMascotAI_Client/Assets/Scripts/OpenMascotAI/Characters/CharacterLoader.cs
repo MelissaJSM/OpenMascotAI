@@ -151,6 +151,7 @@ namespace OpenMascotAI.Characters
 
             done(loaded, "");
         }
+
         /// <summary>diag = 기록 대상(로드 시 c.Diagnostics, 재빌드 시 c.RebuildDiagnostics).</summary>
         static void BuildExpressions(LoadedCharacter c, string dir, CharacterManifest m, List<string> diag)
         {
@@ -255,6 +256,7 @@ namespace OpenMascotAI.Characters
             c.Motions.Clear();
             BuildMotions(c, c.Entry.Dir, c.Manifest, c.RebuildDiagnostics);
         }
+
         /// <summary>미리보기 재생용 — 캐시에 있으면 그것, 없으면 파일에서 파싱(캐시에 넣지 않음).</summary>
         public static MotionClipData LoadMotionForPreview(LoadedCharacter c, string relFile)
         {
