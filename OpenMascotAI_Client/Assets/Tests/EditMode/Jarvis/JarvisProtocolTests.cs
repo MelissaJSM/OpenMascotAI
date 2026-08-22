@@ -1,3 +1,6 @@
+using System.Linq;
+using System.Reflection;
+using System.Text;
 using NUnit.Framework;
 using OpenMascotAI.Jarvis;
 using OpenMascotAI.Settings;
@@ -58,6 +61,74 @@ namespace OpenMascotAI.Jarvis.Tests
                                         "allow_file", "allow_web", "allow_shell", "allow_media", "allow_input", "allow_timer", "allow_clipboard",
                                         "allow_notes", "allow_screen", "allow_self", "allow_network", "max_calls", "tool_timeout", "confirm_wait" })
                 StringAssert.Contains("\"" + key + "\":", json, "서버 build_tools/risk_for 키와 1:1");
+        }
+
+        /// <summary>settings 필드명(camelCase) → payload 필드명(snake_case). "textConfirm"→"text_confirm" 처럼
+        /// 대문자 앞에 '_'를 넣고 소문자화한다. int 필드(Sec 접미사 등)는 명시적으로 이름이 다르다.</summary>
+        static string ToSnake(string s)
+        {
+            var sb = new StringBuilder();
+            foreach (char c in s)
+            {
+                if (char.IsUpper(c)) { sb.Append('_'); sb.Append(char.ToLowerInvariant(c)); }
+                else sb.Append(c);
+            }
+            return sb.ToString();
+        }
+
+        [Test]
+        public void JarvisChatPayload_From_PerFieldMapping()
+        {
+            var settingsType = typeof(JarvisSettings);
+            var payloadType = typeof(JarvisChatPayload);
+            var payloadFields = payloadType.GetFields(BindingFlags.Public | BindingFlags.Instance);
+            var baseline = JarvisChatPayload.From(new JarvisSettings());
+
+            void AssertOnlyFieldChanged(JarvisChatPayload p, FieldInfo changed, string because)
+            {
+                foreach (var pf in payloadFields)
+                {
+                    var baseVal = pf.GetValue(baseline);
+                    var newVal = pf.GetValue(p);
+                    if (pf == changed) Assert.AreNotEqual(baseVal, newVal, $"{because}: {pf.Name}이(가) 바뀌어야 한다");
+                    else Assert.AreEqual(baseVal, newVal, $"{because}: {pf.Name}이(가) 바뀌면 안 된다");
+                }
+            }
+
+            // bool 필드 23개(카멜 케이스 자동 변환: enabled 1 + confirm_* 7 + allow_* 15) — 페이로드에
+            // 대응 필드가 없는 textConfirm/showInLog는 자동 제외.
+            var boolFields = settingsType.GetFields(BindingFlags.Public | BindingFlags.Instance)
+                .Where(f => f.FieldType == typeof(bool)).ToList();
+            int mappedBoolCount = 0;
+            foreach (var sf in boolFields)
+            {
+                var pf = payloadType.GetField(ToSnake(sf.Name), BindingFlags.Public | BindingFlags.Instance);
+                if (pf == null) continue;
+                mappedBoolCount++;
+
+                var s = new JarvisSettings();
+                sf.SetValue(s, !(bool)sf.GetValue(s));
+                AssertOnlyFieldChanged(JarvisChatPayload.From(s), pf, sf.Name);
+            }
+            Assert.AreEqual(23, mappedBoolCount, "23개 bool 필드가 페이로드로 매핑되어야 한다");
+
+            // int 필드 3개 — 이름이 기계적으로 대응되지 않아 명시적 맵을 쓴다.
+            var intMap = new (string settingsField, string payloadField)[]
+            {
+                ("confirmWaitSec", "confirm_wait"),
+                ("maxCalls", "max_calls"),
+                ("toolTimeoutSec", "tool_timeout"),
+            };
+            foreach (var (settingsField, payloadField) in intMap)
+            {
+                var sf = settingsType.GetField(settingsField, BindingFlags.Public | BindingFlags.Instance);
+                var pf = payloadType.GetField(payloadField, BindingFlags.Public | BindingFlags.Instance);
+                Assert.IsNotNull(sf, settingsField); Assert.IsNotNull(pf, payloadField);
+
+                var s = new JarvisSettings();
+                sf.SetValue(s, (int)sf.GetValue(s) + 1);
+                AssertOnlyFieldChanged(JarvisChatPayload.From(s), pf, settingsField);
+            }
         }
 
         [Test]

@@ -23,10 +23,17 @@ namespace OpenMascotAI.Jarvis.Tests
             Assert.IsTrue(a.GetBool("bs"));
             Assert.IsFalse(a.GetBool("missing"));
             Assert.IsTrue(a.GetBool("missing", true));
-            CollectionAssert.AreEqual(new[] { "a", "1", "True" }, a.GetStringList("list"));
+            CollectionAssert.AreEqual(new[] { "a", "1", "true" }, a.GetStringList("list"));
             Assert.AreEqual(0, a.GetStringList("nil").Count);
             Assert.IsTrue(a.Has("s")); Assert.IsFalse(a.Has("nil")); Assert.IsFalse(a.Has("missing"));
             Assert.AreEqual(8, a.Count);
+        }
+
+        [Test]
+        public void GetString_NestedObject_ReturnsJsonText()
+        {
+            var a = Args("{\"o\":{\"k\":1}}");
+            Assert.AreEqual("{\"k\":1}", a.GetString("o"));
         }
 
         [Test]

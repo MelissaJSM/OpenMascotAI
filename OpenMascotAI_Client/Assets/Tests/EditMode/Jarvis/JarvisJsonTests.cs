@@ -83,21 +83,38 @@ namespace OpenMascotAI.Jarvis.Tests
             Assert.AreEqual("{\"a\":null}", JarvisJson.Write(new Dictionary<string, object> { ["a"] = float.NaN }));
         }
 
-        [Test]
-        public void Parse_TooDeep_ThrowsInsteadOfStackOverflow()
+        /// <summary>정확히 depth개 중첩된 빈 리스트를 만든다(가장 안쪽도 리스트) — 읽기/쓰기 깊이 한도 경계 테스트용.</summary>
+        static object BuildNested(int depth)
         {
-            var deep = new string('[', 200) + new string(']', 200);
-            Assert.Throws<JarvisJsonException>(() => JarvisJson.Parse(deep));
-            var ok = new string('[', 32) + new string(']', 32);
+            object v = new List<object>();
+            for (int i = 1; i < depth; i++) v = new List<object> { v };
+            return v;
+        }
+
+        [Test]
+        public void Parse_64Deep_DoesNotThrow()
+        {
+            var ok = new string('[', JarvisJson.MaxDepth) + new string(']', JarvisJson.MaxDepth);
             Assert.DoesNotThrow(() => JarvisJson.Parse(ok));
         }
 
         [Test]
-        public void Write_TooDeep_Throws()
+        public void Parse_65Deep_Throws()
         {
-            object v = new List<object>();
-            for (int i = 0; i < 200; i++) v = new List<object> { v };
-            Assert.Throws<JarvisJsonException>(() => JarvisJson.Write(v));
+            var deep = new string('[', JarvisJson.MaxDepth + 1) + new string(']', JarvisJson.MaxDepth + 1);
+            Assert.Throws<JarvisJsonException>(() => JarvisJson.Parse(deep));
+        }
+
+        [Test]
+        public void Write_64Deep_DoesNotThrow()
+        {
+            Assert.DoesNotThrow(() => JarvisJson.Write(BuildNested(JarvisJson.MaxDepth)));
+        }
+
+        [Test]
+        public void Write_65Deep_Throws()
+        {
+            Assert.Throws<JarvisJsonException>(() => JarvisJson.Write(BuildNested(JarvisJson.MaxDepth + 1)));
         }
 
         [Test]

@@ -47,6 +47,16 @@ namespace OpenMascotAI.Settings.Tests
         }
 
         [Test]
+        public void Categories_And_RiskGroups_Constants_MatchDefaults()
+        {
+            var j = new JarvisSettings();
+            foreach (var c in JarvisCategories.All)
+                Assert.AreEqual(c != JarvisCategories.Shell, j.IsCategoryAllowed(c), $"category={c}");
+            foreach (var g in JarvisRiskGroups.All)
+                Assert.IsTrue(j.ShouldConfirm(g), $"group={g}");
+        }
+
+        [Test]
         public void Normalize_ClampsRanges()
         {
             var j = new JarvisSettings { confirmWaitSec = 999, maxCalls = 0, toolTimeoutSec = -5 };

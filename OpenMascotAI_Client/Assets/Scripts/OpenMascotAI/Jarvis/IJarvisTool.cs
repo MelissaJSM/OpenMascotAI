@@ -54,7 +54,7 @@ namespace OpenMascotAI.Jarvis
             if (v is List<object> items)
             {
                 foreach (var it in items)
-                    list.Add(it is string s ? s : it == null ? "" : it is double d ? NumberToString(d) : it.ToString());
+                    list.Add(it is string s ? s : it == null ? "" : it is double d ? NumberToString(d) : it is bool b ? (b ? "true" : "false") : it.ToString());
             }
             else if (v is string one) list.Add(one);
             return list;
@@ -79,7 +79,12 @@ namespace OpenMascotAI.Jarvis
         string Name { get; }
         /// <summary>서버 카테고리(app/window/system/display/file/web/shell/media/input/timer/clipboard/notes/screen/self/network) — 설정의 allow_* 대조용.</summary>
         string Category { get; }
-        /// <summary>인자에 따른 로컬 위험 그룹(null=안전). 예: write_text_file은 대상이 존재하면 "file_overwrite".</summary>
+        /// <summary>
+        /// 인자에 따른 로컬 위험 그룹(null=안전). 예: write_text_file은 대상이 존재하면 "file_overwrite".
+        /// 예외를 던지면 안 된다 — I/O 오류 등은 구현 내부에서 잡아, 안전 쪽이 아니라 위험 그룹 쪽으로
+        /// 판정한다(확인을 건너뛰는 것보다 한 번 더 묻는 편이 낫다). 디스패처 호출 스레드(메인스레드일 수 있음)에서
+        /// 동기 호출되므로 파일 존재 확인 정도로 빠르게 끝나야 한다.
+        /// </summary>
         string RiskGroup(ToolArgs args);
         /// <summary>Unity 메인스레드에서 실행해야 하는가(UI·Texture·Application API 등). false면 스레드풀.</summary>
         bool NeedsMainThread { get; }

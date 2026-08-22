@@ -171,11 +171,11 @@ namespace OpenMascotAI.Settings
         {
             switch (category)
             {
-                case "app": return allowApp;         case "window": return allowWindow;   case "system": return allowSystem;
-                case "display": return allowDisplay; case "file": return allowFile;       case "web": return allowWeb;
-                case "shell": return allowShell;     case "media": return allowMedia;     case "input": return allowInput;
-                case "timer": return allowTimer;     case "clipboard": return allowClipboard; case "notes": return allowNotes;
-                case "screen": return allowScreen;   case "self": return allowSelf;       case "network": return allowNetwork;
+                case JarvisCategories.App: return allowApp;         case JarvisCategories.Window: return allowWindow;   case JarvisCategories.System: return allowSystem;
+                case JarvisCategories.Display: return allowDisplay; case JarvisCategories.File: return allowFile;       case JarvisCategories.Web: return allowWeb;
+                case JarvisCategories.Shell: return allowShell;     case JarvisCategories.Media: return allowMedia;     case JarvisCategories.Input: return allowInput;
+                case JarvisCategories.Timer: return allowTimer;     case JarvisCategories.Clipboard: return allowClipboard; case JarvisCategories.Notes: return allowNotes;
+                case JarvisCategories.Screen: return allowScreen;   case JarvisCategories.Self: return allowSelf;       case JarvisCategories.Network: return allowNetwork;
                 default: return false;
             }
         }
@@ -184,15 +184,15 @@ namespace OpenMascotAI.Settings
         public bool ShouldConfirm(string group)
         {
             if (string.IsNullOrEmpty(group)) return false;
-            if (group == "powershell") return confirmPowershell;
+            if (group == JarvisRiskGroups.Powershell) return confirmPowershell;
             if (!confirmMaster) return false;
             switch (group)
             {
-                case "power": return confirmPower;
-                case "recycle": return confirmRecycle;
-                case "force_kill": return confirmForceKill;
-                case "file_overwrite": return confirmFileOverwrite;
-                case "input": return confirmInput;
+                case JarvisRiskGroups.Power: return confirmPower;
+                case JarvisRiskGroups.Recycle: return confirmRecycle;
+                case JarvisRiskGroups.ForceKill: return confirmForceKill;
+                case JarvisRiskGroups.FileOverwrite: return confirmFileOverwrite;
+                case JarvisRiskGroups.Input: return confirmInput;
                 default: return true;
             }
         }

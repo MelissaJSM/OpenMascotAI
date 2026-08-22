@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using OpenMascotAI.Settings;
 
 namespace OpenMascotAI.Jarvis
 {
@@ -64,7 +65,7 @@ namespace OpenMascotAI.Jarvis
                     ToolName = tool.Name,
                     Title = "정말 할까요?",
                     Message = BuildConfirmMessage(tool.Name, args),
-                    Detail = tool.Category == "shell" ? (args.GetString("script") ?? args.GetString("cmd") ?? "") : null,
+                    Detail = tool.Category == JarvisCategories.Shell ? (args.GetString("script") ?? args.GetString("cmd") ?? "") : null,
                     WaitSec = settings.confirmWaitSec,
                 };
                 bool yes = await _host.ConfirmAsync(creq, ct).ConfigureAwait(false);

@@ -60,7 +60,9 @@ namespace OpenMascotAI.Jarvis
         public static string Write(object value)
         {
             var sb = new StringBuilder();
-            WriteValue(sb, value, 0);
+            // depth 1부터 시작 — Reader가 최상위 컨테이너 진입 시 _depth를 1로 올리는 것과 대칭.
+            // 그래야 읽기/쓰기 모두 정확히 MaxDepth(64)단계까지 허용하고 65에서 던진다.
+            WriteValue(sb, value, 1);
             return sb.ToString();
         }
 
