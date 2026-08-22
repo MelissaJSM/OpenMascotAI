@@ -224,6 +224,7 @@ namespace OpenMascotAI.GUI
                     hit.Bind(next, cam);
                     drag.Model = root != null ? root.transform : null;
                     bounds.Recalculate();
+                    engine.MarkDirty(); // 새 바운즈로 위성 UI 즉시 재배치
                     if (root != null)
                     {
                         scaleCtrl.Bind(root.transform, Vector3.one * next.BaseScale, bounds.WorldBounds);

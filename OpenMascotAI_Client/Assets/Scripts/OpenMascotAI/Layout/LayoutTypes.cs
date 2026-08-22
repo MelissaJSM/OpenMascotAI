@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace OpenMascotAI.Layout
@@ -8,8 +9,9 @@ namespace OpenMascotAI.Layout
         Right
     }
 
-    /// <summary>솔버 입력. 모든 좌표는 스크린 픽셀(원점 좌하단).</summary>
-    public struct LayoutInput
+    /// <summary>솔버 입력. 모든 좌표는 스크린 픽셀(원점 좌하단).
+    /// 값 동등성(<see cref="Equals(LayoutInput)"/>)은 엔진이 "입력이 바뀐 프레임에만 Solve"하는 dirty 판정에 쓴다.</summary>
+    public struct LayoutInput : IEquatable<LayoutInput>
     {
         public Rect CharacterRect;
         public Vector2 ScreenSize;
@@ -37,6 +39,33 @@ namespace OpenMascotAI.Layout
         public float Spacing;
         /// <summary>화면 가장자리 최소 여백(px).</summary>
         public float EdgeMargin;
+
+        /// <summary>모든 필드의 정확 비교(float은 == — 근사 없음). 한 필드라도 다르면 false.</summary>
+        public bool Equals(LayoutInput o)
+        {
+            return CharacterRect == o.CharacterRect
+                && ScreenSize.x == o.ScreenSize.x && ScreenSize.y == o.ScreenSize.y
+                && EmotionVisible == o.EmotionVisible
+                && EmotionSize.x == o.EmotionSize.x && EmotionSize.y == o.EmotionSize.y
+                && BubbleVisible == o.BubbleVisible
+                && BubbleSize.x == o.BubbleSize.x && BubbleSize.y == o.BubbleSize.y
+                && InputVisible == o.InputVisible
+                && InputSize.x == o.InputSize.x && InputSize.y == o.InputSize.y
+                && IconCount == o.IconCount
+                && IconCellSize.x == o.IconCellSize.x && IconCellSize.y == o.IconCellSize.y
+                && StatusSize.x == o.StatusSize.x && StatusSize.y == o.StatusSize.y
+                && HasPreviousSide == o.HasPreviousSide
+                && PreviousSpeechSide == o.PreviousSpeechSide
+                && HasPreviousIconsHorizontal == o.HasPreviousIconsHorizontal
+                && PreviousIconsHorizontal == o.PreviousIconsHorizontal
+                && Spacing == o.Spacing
+                && EdgeMargin == o.EdgeMargin;
+        }
+
+        public override bool Equals(object obj) => obj is LayoutInput o && Equals(o);
+
+        public override int GetHashCode()
+            => HashCode.Combine(CharacterRect, ScreenSize, EmotionSize, BubbleSize, InputSize, IconCount, StatusSize, Spacing);
     }
 
     /// <summary>솔버 출력. 모든 Rect는 스크린 픽셀(원점 좌하단) 기준이다.</summary>

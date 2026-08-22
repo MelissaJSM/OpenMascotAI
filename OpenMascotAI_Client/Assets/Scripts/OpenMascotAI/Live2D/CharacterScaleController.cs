@@ -115,7 +115,7 @@ namespace OpenMascotAI.Live2D
             Model.position = ScaleMath.PreserveFoot(
                 Model.position, _footOffsetAtUnit, old, newFactor);
 
-            if (Engine != null) Engine.UiScale = newFactor;
+            if (Engine != null) { Engine.UiScale = newFactor; Engine.MarkDirty(); }
             if (BoundsProvider != null) BoundsProvider.Recalculate();
 
             if (stage)

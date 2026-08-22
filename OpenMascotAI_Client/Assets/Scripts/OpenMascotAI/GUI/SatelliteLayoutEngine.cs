@@ -6,8 +6,11 @@ using UnityEngine;
 namespace OpenMascotAI.GUI
 {
     /// <summary>
-    /// 매 프레임 솔버를 호출해 위성 UI(RectTransform)를 스크린 좌표에 배치한다.
+    /// 솔버를 호출해 위성 UI(RectTransform)를 스크린 좌표에 배치한다.
     /// 전제: 오버레이 캔버스, 각 요소는 pivot/anchor (0,0)으로 정규화됨(설치기 담당).
+    /// 유휴 비용: 솔버 입력(<see cref="LayoutInput"/>)이 직전 프레임과 같으면 Solve/Apply를 생략하고,
+    /// 바운즈 재계산(Renderer 순회)은 모델 transform 변화·<see cref="BoundsPollInterval"/> 폴링·
+    /// 안정화 수렴 중일 때만 돌린다. 회귀 안전망으로 <see cref="ForceInterval"/>마다 1회는 무조건 재평가한다.
     /// </summary>
     public class SatelliteLayoutEngine : MonoBehaviour
     {
@@ -30,6 +33,11 @@ namespace OpenMascotAI.GUI
         /// </summary>
         public const float InputScaleFactor = 0.8f;
 
+        /// <summary>모델 transform이 불변이어도 바운즈를 다시 재는 주기(초) — transform 밖 변화(아이들 모션 등) 안전망.</summary>
+        public const float BoundsPollInterval = 0.1f;
+        /// <summary>입력이 불변이어도 Solve/Apply를 강제하는 주기(초) — 외부에서 위성 transform을 건드린 경우의 회귀 안전망.</summary>
+        public const float ForceInterval = 0.5f;
+
         HorizontalSide _prevSide;
         bool _hasPrev;
         bool _prevIconsHorizontal;
@@ -37,12 +45,34 @@ namespace OpenMascotAI.GUI
         Rect[] _iconBuffer;
         readonly List<RectTransform> _activeIcons = new List<RectTransform>();
 
+        // dirty 판정 상태
+        bool _dirty = true;          // MarkDirty / 최초 프레임
+        bool _boundsSettled;         // 직전 Recalculate가 ScreenRect를 바꾸지 않았는지(안정화 수렴 완료)
+        float _nextBoundsPollAt;
+        float _nextForceAt;
+        LayoutInput _lastInput;
+        bool _hasLastInput;
+
         public HorizontalSide CurrentSpeechSide => _prevSide;
+
+        /// <summary>다음 LateUpdate에서 바운즈 재계산·Solve·Apply를 강제한다(캐릭터 교체·배율 변경 등 외부 이벤트용).</summary>
+        public void MarkDirty() { _dirty = true; }
 
         void LateUpdate()
         {
             if (BoundsProvider == null) return;
-            BoundsProvider.Recalculate();
+            float now = Time.unscaledTime;
+            bool force = _dirty || now >= _nextForceAt;
+
+            // 바운즈(Renderer 순회)는 필요할 때만: 강제·수렴 중·입력 변화·폴링 주기
+            if (force || !_boundsSettled || BoundsProvider.NeedsRecalculate() || now >= _nextBoundsPollAt)
+            {
+                bool hadBounds = BoundsProvider.HasBounds;
+                var prevRect = BoundsProvider.ScreenRect;
+                BoundsProvider.Recalculate();
+                _boundsSettled = BoundsProvider.HasBounds == hadBounds && BoundsProvider.ScreenRect == prevRect;
+                _nextBoundsPollAt = now + BoundsPollInterval;
+            }
             if (!BoundsProvider.HasBounds) return;
 
             // 비활성 아이콘은 솔버 입력에서 제외 (invisible Rect 무효 계약 준수)
@@ -78,6 +108,12 @@ namespace OpenMascotAI.GUI
                 Spacing = Spacing * uiScale,
                 EdgeMargin = EdgeMargin,
             };
+            if (!force && _hasLastInput && input.Equals(_lastInput)) return; // 입력 불변 — Solve/Apply 생략
+            _dirty = false;
+            _nextForceAt = now + ForceInterval;
+            _lastInput = input;
+            _hasLastInput = true;
+
             var result = SatelliteLayoutSolver.Solve(input, _iconBuffer);
 
             ApplyScale(Emotion, uiScale); Apply(Emotion, result.EmotionRect);

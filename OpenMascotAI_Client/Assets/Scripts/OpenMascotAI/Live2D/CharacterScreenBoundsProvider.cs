@@ -5,8 +5,9 @@ namespace OpenMascotAI.Live2D
 {
     /// <summary>
     /// Live2D 모델의 월드 바운드를 스크린 Rect로 계산해 캐시한다.
-    /// 매 프레임 1회 계산은 SatelliteLayoutEngine.LateUpdate가 Recalculate()를 호출해 보장한다
-    /// (자체 Update 없음 — 중복 계산 방지). 다른 모든 컨트롤러는 이 값을 소비한다
+    /// 계산은 SatelliteLayoutEngine.LateUpdate가 Recalculate()를 호출해 구동한다(자체 Update 없음 —
+    /// 중복 계산 방지). 엔진은 <see cref="NeedsRecalculate"/>(모델 transform·화면 크기 변화, O(1))가
+    /// 참이거나 주기 폴링 시점에만 Renderer 순회를 돌린다. 다른 모든 컨트롤러는 이 값을 소비한다
     /// (캐릭터 비의존 — 모델 참조만 갈아끼우면 됨).
     /// </summary>
     public class CharacterScreenBoundsProvider : MonoBehaviour
@@ -27,7 +28,10 @@ namespace OpenMascotAI.Live2D
         const int StableCaptureDelayFrames = 6;   // 로드 프레임의 T포즈·스프링본 초기 출렁임을 피해 A포즈가 잡힌 뒤 캡처(스프링본 리셋 뒤 한두 프레임 여유 포함, 2026-08-18)
 
         /// <summary>틸트/배율 변경 등으로 고정 박스를 다시 잡아야 할 때.</summary>
-        public void RecaptureStable() { _stableCaptured = false; _bindFrame = Time.frameCount; }
+        public void RecaptureStable() { _stableCaptured = false; _bindFrame = Time.frameCount; _snapshotValid = false; }
+
+        // 변경 감지 스냅샷 — 마지막 Recalculate 시점의 모델 transform·화면 크기. NeedsRecalculate()가 비교한다.
+        bool _snapshotValid; Vector3 _snapPos, _snapScale; Quaternion _snapRot; int _snapW, _snapH;
 
         public bool HasBounds { get; private set; }
         /// <summary>스크린 픽셀 Rect (원점 좌하단).</summary>
@@ -43,15 +47,41 @@ namespace OpenMascotAI.Live2D
             _renderers = model != null ? model.GetComponentsInChildren<Renderer>(true) : null;
             HasBounds = false;
             _stableCaptured = false; _bindFrame = Time.frameCount;
+            _snapshotValid = false;
             // 모델 교체 시 이전 모델의 안정화 상태를 들고 가면 첫 프레임에 엉뚱한
             // 위치에서 스무딩이 시작된다 — 새 원시값을 즉시 채택하도록 초기화.
             _stabilizer.Reset();
+        }
+
+        /// <summary>
+        /// 마지막 Recalculate 이후 입력이 바뀌어 재계산이 필요한지 — 모델 transform(위치·배율·회전)·
+        /// 화면 크기·Bind/RecaptureStable·안정 포즈 캡처 대기. Renderer 순회 없이 O(1).
+        /// 모델 transform 밖의 변화(아이들 모션의 드로어블 이동 등)는 잡지 못하므로 호출자가 주기 폴링을 겸한다.
+        /// </summary>
+        public bool NeedsRecalculate()
+        {
+            if (!_snapshotValid) return true;
+            if (_model == null) return HasBounds;          // 모델이 사라졌으면 HasBounds를 내리기 위해 1회
+            if (StablePose && !_stableCaptured) return true; // 고정 박스 캡처 대기 중(바인드 직후 수 프레임)
+            var t = _model.transform;
+            return t.position != _snapPos || t.lossyScale != _snapScale || t.rotation != _snapRot
+                || Screen.width != _snapW || Screen.height != _snapH;
+        }
+
+        void Snapshot()
+        {
+            _snapW = Screen.width; _snapH = Screen.height;
+            if (_model == null) { _snapshotValid = false; return; }
+            var t = _model.transform;
+            _snapPos = t.position; _snapScale = t.lossyScale; _snapRot = t.rotation;
+            _snapshotValid = true;
         }
 
         /// <summary>드래그/스케일 직후 같은 프레임에 최신값이 필요할 때 직접 호출.</summary>
         public void Recalculate()
         {
             HasBounds = false;
+            Snapshot();
             if (_model == null || _cam == null || _renderers == null) return;
 
             var has = false;
