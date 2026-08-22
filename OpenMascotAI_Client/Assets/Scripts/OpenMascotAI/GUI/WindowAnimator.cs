@@ -34,6 +34,21 @@ namespace OpenMascotAI.GUI
         static readonly bool DebugHold = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-uianimdebug") >= 0;
         static readonly WaitForSecondsRealtime DebugHoldWait = new WaitForSecondsRealtime(2f);
 
+        /// <summary>진단: 멈춤 프레임의 백버퍼를 RGBA(알파 포함)로 읽어 persistentDataPath에 PNG로 남긴다 — 투명 창 합성 문제의
+        /// 원인(프리멀티플라이 여부·알파 값·색 반전)을 실제 출력값으로 판정하기 위해. 창 rect(화면 좌표)도 로그에 적는다.</summary>
+        IEnumerator DebugDump(string tag)
+        {
+            yield return new WaitForEndOfFrame();
+            var tex = new Texture2D(Screen.width, Screen.height, TextureFormat.RGBA32, false);
+            tex.ReadPixels(new Rect(0, 0, Screen.width, Screen.height), 0, 0);
+            tex.Apply();
+            var path = System.IO.Path.Combine(Application.persistentDataPath, $"uianim_{name}_{tag}_{Time.frameCount}.png");
+            System.IO.File.WriteAllBytes(path, tex.EncodeToPNG());
+            Destroy(tex);
+            var c = new Vector3[4]; ((RectTransform)transform).GetWorldCorners(c);
+            Debug.Log($"[WindowAnimator:{name}] dump {tag} alpha={_cg.alpha:0.00} rect=({c[0].x:0},{c[0].y:0})-({c[2].x:0},{c[2].y:0}) screen={Screen.width}x{Screen.height} → {path}");
+        }
+
         CanvasGroup _cg;
         Coroutine _running;
         Action _pendingHidden; // Hide 완료 콜백 — 코루틴이 외부 SetActive(false)로 죽어도 OnDisable이 flush
@@ -91,7 +106,7 @@ namespace OpenMascotAI.GUI
             // 시작 상태를 먼저 그린다 — 첫 프레임이 이전 상태(대개 알파 1)로 한 번
             // 번쩍이지 않게. 단 알파 0은 렌더하지 않는다(MinRenderedAlpha — 흰색 번쩍임).
             ApplyFrame(Mathf.Max(from, MinRenderedAlpha));
-            if (DebugHold) { Debug.Log($"[WindowAnimator:{name}] hold start alpha={from:0.00}"); yield return DebugHoldWait; }
+            if (DebugHold) { yield return DebugDump("start"); yield return DebugHoldWait; }
 
             // 등장은 여는 프레임을 통째로 건너뛴다. 창을 여는 쪽은 SetActive 직후
             // 설정 로드·탭 전환·레이아웃 재계산을 같은 프레임에서 마치기 때문에 그
@@ -107,13 +122,13 @@ namespace OpenMascotAI.GUI
                 if (t >= dur) break;   // 끝 프레임은 루프 밖에서 — 퇴장의 alpha 0을 렌더하지 않기 위해(아래)
                 float p = WindowAnimMath.Progress(t, dur);
                 ApplyFrame(Mathf.Max(Mathf.Lerp(from, to, p), MinRenderedAlpha));
-                if (DebugHold && !midHeld && p >= 0.5f) { midHeld = true; Debug.Log($"[WindowAnimator:{name}] hold mid alpha={_cg.alpha:0.00}"); yield return DebugHoldWait; }
+                if (DebugHold && !midHeld && p >= 0.5f) { midHeld = true; yield return DebugDump("mid"); yield return DebugHoldWait; }
                 yield return null;
             }
             // 등장: 알파 1로 마감. 퇴장: 알파 0은 같은 프레임의 onDone→SetActive(false)에 묻혀 렌더되지 않는다
             // (진단 플래그일 때만 일부러 2초 보여 준다 — 흰색 번쩍임 재현용).
             ApplyFrame(to);
-            if (DebugHold) { Debug.Log($"[WindowAnimator:{name}] hold end alpha={to:0.00}"); yield return DebugHoldWait; }
+            if (DebugHold) { yield return DebugDump("end"); yield return DebugHoldWait; }
             _running = null;
             onDone?.Invoke();
         }

@@ -10745,6 +10745,14 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 2140502589}
     m_Modifications:
+    - target: {fileID: 5962804264858644, guid: b4c332a7ef8a8fc4982b6beb44e1e6e5, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3194917592154783539, guid: b4c332a7ef8a8fc4982b6beb44e1e6e5, type: 3}
+      propertyPath: m_Color.a
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 6271257809814620892, guid: b4c332a7ef8a8fc4982b6beb44e1e6e5, type: 3}
       propertyPath: m_Name
       value: SettingPanel
@@ -14680,7 +14688,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   m_Material: {fileID: 0}
-  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_Color: {r: 1, g: 1, b: 1, a: 0}
   m_RaycastTarget: 1
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -34364,6 +34372,14 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 2140502589}
     m_Modifications:
+    - target: {fileID: 5962804264858644, guid: b4c332a7ef8a8fc4982b6beb44e1e6e5, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3194917592154783539, guid: b4c332a7ef8a8fc4982b6beb44e1e6e5, type: 3}
+      propertyPath: m_Color.a
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 6271257809814620892, guid: b4c332a7ef8a8fc4982b6beb44e1e6e5, type: 3}
       propertyPath: m_Name
       value: LogPanel
@@ -75017,7 +75033,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &1590801920
 RectTransform:
   m_ObjectHideFlags: 0
