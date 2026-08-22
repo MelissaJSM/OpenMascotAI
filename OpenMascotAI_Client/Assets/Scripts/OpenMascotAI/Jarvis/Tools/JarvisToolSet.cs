@@ -14,6 +14,7 @@ namespace OpenMascotAI.Jarvis.Tools
             list.AddRange(WindowTools.Create());
             list.AddRange(SystemTools.Create(paths));
             list.AddRange(DisplayTools.Create());
+            list.AddRange(FileTools.Create(paths));
             return list;
         }
     }
