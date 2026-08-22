@@ -257,6 +257,9 @@ namespace OpenMascotAI.Server
                 return;
             }
 
+            // 자비스: 새 채팅은 서버가 진행 중 도구 턴을 선점한다(ws_loop) — 확인 패널·대기 호출도 함께 정리(스펙 §10 #7).
+            GameManager.Instance?.JarvisHost?.CancelPending("superseded");
+
             // [1순위 인터럽트] 루시아가 말하고 있거나 관찰/알림 분석 중이면 즉시 끊어버림
             if (_hasActiveAnswer || _isObservingBusy)
             {

@@ -35,6 +35,8 @@ namespace OpenMascotAI.JarvisHost
         readonly Queue<(string label, float until)> _announce = new Queue<(string, float)>();
         string _dataDir;
         int _mainThreadId;
+        bool _confirmAvailable;
+        bool _shutdown;
 
         public JarvisSettings Settings => S.Current != null ? S.Current.jarvis : null;
         public string DataDir => _dataDir;
@@ -43,14 +45,21 @@ namespace OpenMascotAI.JarvisHost
 
         public void Bind(ServerClient server, Transform dimmers)
         {
+            if (_dispatcher != null) { Debug.LogWarning("[JarvisHost] Bind 중복 호출 무시"); return; }
             _server = server;
             _mainThreadId = Thread.CurrentThread.ManagedThreadId;
             _dispatcher = new JarvisDispatcher(Registry, this, ExecutionLog);
             _confirm = gameObject.AddComponent<JarvisConfirmPanel>();
-            _confirm.Build(dimmers);
+            _confirmAvailable = _confirm.Build(dimmers);
             var root = Path.GetDirectoryName(S.FilePath ?? SettingsPaths.ResolveDefault()) ?? Application.persistentDataPath;
             _dataDir = Path.Combine(root, "Jarvis");
             try { Directory.CreateDirectory(_dataDir); } catch (Exception e) { Debug.LogWarning("[JarvisHost] 데이터 폴더 생성 실패: " + e.Message); }
+        }
+
+        void OnDestroy()
+        {
+            _shutdown = true;
+            CancelPending("shutdown");
         }
 
         void Update()
@@ -95,8 +104,9 @@ namespace OpenMascotAI.JarvisHost
         /// <summary>새 채팅 인터럽트 — 확인 패널 닫기 + 진행 중/대기 중 요청 전부 superseded.</summary>
         public void CancelPending(string reason)
         {
-            if (_confirm != null && _confirm.IsOpen) _confirm.Answer(false);
+            // _currentCts를 먼저 취소해야 진행 중 작업의 결과가 "superseded"로 결정적으로 끝난다(ConfirmAsync 콜백보다 먼저).
             try { _currentCts?.Cancel(); } catch { }
+            if (_confirm != null && _confirm.IsOpen) _confirm.Answer(false);
             while (_pending.Count > 0)
             {
                 var (req, done) = _pending.Dequeue();
@@ -117,6 +127,7 @@ namespace OpenMascotAI.JarvisHost
         // ── IJarvisHost ──────────────────────────────────────────────────────
         public Task<T> RunOnMainAsync<T>(Func<T> fn)
         {
+            if (_shutdown) return Task.FromCanceled<T>(new CancellationToken(true));
             // 이미 메인스레드면 곧바로 실행한다 — 큐에 넣으면 다음 Update까지 기다리게 되고,
             // 메인스레드가 결과를 블로킹 대기하는 경로에선 그대로 교착이다.
             if (Thread.CurrentThread.ManagedThreadId == _mainThreadId)
@@ -130,6 +141,12 @@ namespace OpenMascotAI.JarvisHost
 
         public Task<bool> ConfirmAsync(ConfirmRequest req, CancellationToken ct)
         {
+            if (_shutdown) return Task.FromResult(false);
+            if (!_confirmAvailable)
+            {
+                DebugLog.Verbose("[JARVIS] 확인 패널 없음 — 위험 작업 거부");
+                return Task.FromResult(false);
+            }
             var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             _main.Enqueue(() =>
             {
@@ -144,8 +161,8 @@ namespace OpenMascotAI.JarvisHost
         public void Log(string line)
         {
             var s = Settings;
+            // "숨김"은 정말로 출력 없음을 뜻한다 — Debug.Log도 로그 창 훅에 걸리므로 else 분기에서 호출하면 안 됨.
             if (s == null || s.showInLog) DebugLog.Verbose(line);
-            else Debug.Log(line);
         }
 
         public Task<string> CaptureScreenToImageIdAsync(int monitor, string windowTitle, CancellationToken ct)

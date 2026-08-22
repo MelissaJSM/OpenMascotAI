@@ -14,13 +14,13 @@ namespace OpenMascotAI.Server
         {
             if (req == null || string.IsNullOrEmpty(req.call_id)) return;
             var host = GameManager.Instance != null ? GameManager.Instance.JarvisHost : null;
-            if (!string.IsNullOrEmpty(req.say) && _panelManager != null) _panelManager.ResponseTextProcess(req.say, true);
             if (host == null)
             {
                 DebugLog.Verbose("[JARVIS] 호스트 미설치 — client_not_ready");
                 SendToolResult(ToolResultPayload.Failure(req.call_id, "client_not_ready"));
                 return;
             }
+            if (!string.IsNullOrEmpty(req.say) && _panelManager != null) _panelManager.ResponseTextProcess(req.say, true);
             host.HandleToolRequest(req, SendToolResult);
         }
 

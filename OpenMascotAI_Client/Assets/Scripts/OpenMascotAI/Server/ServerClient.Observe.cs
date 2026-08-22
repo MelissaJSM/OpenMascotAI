@@ -99,7 +99,7 @@ namespace OpenMascotAI.Server
         public void SendNotificationAlert(string appName, string content, string imagePath)
         {
             // 2순위: 현재 유저가 채팅 중이거나 응답을 기다리거나, 다른 말을 하고 있으면 알림은 무시합니다.
-            if (!IsOpen || IsUserTyping || _hasActiveAnswer || _isWaitingForChatResult || _isObservingBusy)
+            if (IsBusyForNotification)
             {
                 DebugLog.Verbose($"[알림 무시됨] 현재 루시아가 바쁩니다. ({appName}: {content})");
                 return;
