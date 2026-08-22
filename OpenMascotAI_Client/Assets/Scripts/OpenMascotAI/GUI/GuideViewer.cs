@@ -359,6 +359,7 @@ namespace OpenMascotAI.GUI
             colors.highlightedColor = new Color(danger.r, danger.g, danger.b, 0.85f);
             colors.pressedColor = new Color(
                 danger.r * 0.8f, danger.g * 0.8f, danger.b * 0.8f, 0.95f);
+            colors.selectedColor = colors.normalColor;   // 클릭 후 Selected(기본 0.96 불투명)로 흰 상자가 남지 않게
             colors.fadeDuration = 0.08f;
             btn.colors = colors;
             closeImg.CrossFadeColor(colors.normalColor, 0f, true, true); // 흰색→투명 페이드 번쩍임 방지(ContextMenu.BuildItem과 동일 원인)

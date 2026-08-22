@@ -176,6 +176,7 @@ namespace OpenMascotAI.GUI
                 colors.normalColor = new Color(1f, 1f, 1f, 0f);
                 colors.highlightedColor = new Color(1f, 1f, 1f, 0.08f); // 호버 하이라이트
                 colors.pressedColor = new Color(1f, 1f, 1f, 0.14f);
+                colors.selectedColor = colors.normalColor;   // 클릭 후 Selected(기본 0.96 불투명)로 흰 상자가 남지 않게
                 colors.fadeDuration = 0.08f;
                 btn.colors = colors;
                 // 틴트를 즉시 확정한다 — 위 대입 순서(targetGraphic → colors)는 Selectable이 CanvasRenderer 기본색(불투명 흰색)에서

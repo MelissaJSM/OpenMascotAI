@@ -7052,7 +7052,7 @@ MonoBehaviour:
     m_NormalColor: {r: 1, g: 1, b: 1, a: 0}
     m_HighlightedColor: {r: 1, g: 0.37, b: 0.34, a: 0.85}
     m_PressedColor: {r: 0.8, g: 0.3, b: 0.27, a: 0.95}
-    m_SelectedColor: {r: 0.96, g: 0.96, b: 0.96, a: 1}
+    m_SelectedColor: {r: 1, g: 1, b: 1, a: 0}
     m_DisabledColor: {r: 0.78, g: 0.78, b: 0.78, a: 0.5}
     m_ColorMultiplier: 1
     m_FadeDuration: 0.1
@@ -42529,7 +42529,7 @@ MonoBehaviour:
     m_NormalColor: {r: 1, g: 1, b: 1, a: 0}
     m_HighlightedColor: {r: 1, g: 0.37, b: 0.34, a: 0.85}
     m_PressedColor: {r: 0.8, g: 0.3, b: 0.27, a: 0.95}
-    m_SelectedColor: {r: 0.96, g: 0.96, b: 0.96, a: 1}
+    m_SelectedColor: {r: 1, g: 1, b: 1, a: 0}
     m_DisabledColor: {r: 0.78, g: 0.78, b: 0.78, a: 0.5}
     m_ColorMultiplier: 1
     m_FadeDuration: 0.1
@@ -61101,7 +61101,7 @@ MonoBehaviour:
     m_NormalColor: {r: 1, g: 1, b: 1, a: 0}
     m_HighlightedColor: {r: 1, g: 0.37, b: 0.34, a: 0.85}
     m_PressedColor: {r: 0.8, g: 0.3, b: 0.27, a: 0.95}
-    m_SelectedColor: {r: 0.96, g: 0.96, b: 0.96, a: 1}
+    m_SelectedColor: {r: 1, g: 1, b: 1, a: 0}
     m_DisabledColor: {r: 0.78, g: 0.78, b: 0.78, a: 0.5}
     m_ColorMultiplier: 1
     m_FadeDuration: 0.1
@@ -68228,7 +68228,7 @@ MonoBehaviour:
     m_NormalColor: {r: 1, g: 1, b: 1, a: 0}
     m_HighlightedColor: {r: 1, g: 0.37, b: 0.34, a: 0.85}
     m_PressedColor: {r: 0.8, g: 0.3, b: 0.27, a: 0.95}
-    m_SelectedColor: {r: 0.96, g: 0.96, b: 0.96, a: 1}
+    m_SelectedColor: {r: 1, g: 1, b: 1, a: 0}
     m_DisabledColor: {r: 0.78, g: 0.78, b: 0.78, a: 0.5}
     m_ColorMultiplier: 1
     m_FadeDuration: 0.1
@@ -76732,7 +76732,7 @@ MonoBehaviour:
     m_NormalColor: {r: 1, g: 1, b: 1, a: 0}
     m_HighlightedColor: {r: 1, g: 0.37, b: 0.34, a: 0.85}
     m_PressedColor: {r: 0.8, g: 0.3, b: 0.27, a: 0.95}
-    m_SelectedColor: {r: 0.96, g: 0.96, b: 0.96, a: 1}
+    m_SelectedColor: {r: 1, g: 1, b: 1, a: 0}
     m_DisabledColor: {r: 0.78, g: 0.78, b: 0.78, a: 0.5}
     m_ColorMultiplier: 1
     m_FadeDuration: 0.1
@@ -80939,7 +80939,7 @@ MonoBehaviour:
     m_NormalColor: {r: 1, g: 1, b: 1, a: 0}
     m_HighlightedColor: {r: 1, g: 0.37, b: 0.34, a: 0.85}
     m_PressedColor: {r: 0.8, g: 0.3, b: 0.27, a: 0.95}
-    m_SelectedColor: {r: 0.96, g: 0.96, b: 0.96, a: 1}
+    m_SelectedColor: {r: 1, g: 1, b: 1, a: 0}
     m_DisabledColor: {r: 0.78, g: 0.78, b: 0.78, a: 0.5}
     m_ColorMultiplier: 1
     m_FadeDuration: 0.1
@@ -82427,7 +82427,7 @@ MonoBehaviour:
     m_NormalColor: {r: 1, g: 1, b: 1, a: 0}
     m_HighlightedColor: {r: 1, g: 0.37, b: 0.34, a: 0.85}
     m_PressedColor: {r: 0.8, g: 0.3, b: 0.27, a: 0.95}
-    m_SelectedColor: {r: 0.96, g: 0.96, b: 0.96, a: 1}
+    m_SelectedColor: {r: 1, g: 1, b: 1, a: 0}
     m_DisabledColor: {r: 0.78, g: 0.78, b: 0.78, a: 0.5}
     m_ColorMultiplier: 1
     m_FadeDuration: 0.1
@@ -83502,7 +83502,7 @@ MonoBehaviour:
     m_NormalColor: {r: 1, g: 1, b: 1, a: 0}
     m_HighlightedColor: {r: 1, g: 0.37, b: 0.34, a: 0.85}
     m_PressedColor: {r: 0.8, g: 0.3, b: 0.27, a: 0.95}
-    m_SelectedColor: {r: 0.96, g: 0.96, b: 0.96, a: 1}
+    m_SelectedColor: {r: 1, g: 1, b: 1, a: 0}
     m_DisabledColor: {r: 0.78, g: 0.78, b: 0.78, a: 0.5}
     m_ColorMultiplier: 1
     m_FadeDuration: 0.1
@@ -95264,7 +95264,7 @@ MonoBehaviour:
     m_NormalColor: {r: 1, g: 1, b: 1, a: 0}
     m_HighlightedColor: {r: 1, g: 0.37, b: 0.34, a: 0.85}
     m_PressedColor: {r: 0.8, g: 0.3, b: 0.27, a: 0.95}
-    m_SelectedColor: {r: 0.96, g: 0.96, b: 0.96, a: 1}
+    m_SelectedColor: {r: 1, g: 1, b: 1, a: 0}
     m_DisabledColor: {r: 0.78, g: 0.78, b: 0.78, a: 0.5}
     m_ColorMultiplier: 1
     m_FadeDuration: 0.1
@@ -95481,7 +95481,7 @@ MonoBehaviour:
     m_NormalColor: {r: 1, g: 1, b: 1, a: 0}
     m_HighlightedColor: {r: 1, g: 0.37, b: 0.34, a: 0.85}
     m_PressedColor: {r: 0.8, g: 0.3, b: 0.27, a: 0.95}
-    m_SelectedColor: {r: 0.96, g: 0.96, b: 0.96, a: 1}
+    m_SelectedColor: {r: 1, g: 1, b: 1, a: 0}
     m_DisabledColor: {r: 0.78, g: 0.78, b: 0.78, a: 0.5}
     m_ColorMultiplier: 1
     m_FadeDuration: 0.1
