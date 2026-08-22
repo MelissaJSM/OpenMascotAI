@@ -54,6 +54,9 @@ namespace OpenMascotAI.JarvisHost
             var root = Path.GetDirectoryName(S.FilePath ?? SettingsPaths.ResolveDefault()) ?? Application.persistentDataPath;
             _dataDir = Path.Combine(root, "Jarvis");
             try { Directory.CreateDirectory(_dataDir); } catch (Exception e) { Debug.LogWarning("[JarvisHost] 데이터 폴더 생성 실패: " + e.Message); }
+
+            Registry.RegisterAll(OpenMascotAI.Jarvis.Tools.JarvisToolSet.CreateAll(JarvisPaths.Default()));
+            Debug.Log($"[JarvisHost] 도구 {Registry.Count}개 등록");
         }
 
         void OnDestroy()
