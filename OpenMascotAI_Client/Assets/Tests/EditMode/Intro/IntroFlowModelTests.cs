@@ -57,6 +57,18 @@ namespace OpenMascotAI.Intro.Tests
         [Test] public void HealthUrl_IP와_포트로_조립()
             => Assert.AreEqual("http://127.0.0.1:8000/health", IntroFlowModel.HealthUrl("127.0.0.1", "8000"));
 
+        [Test] public void HealthUrl_빈_ip포트는_기본_로컬서버로_폴백()
+        {
+            // 신규 포터블 설치 첫 실행: 설정이 비어 "http://:/health"가 되어 UriFormatException으로 인트로가 멈추던 결함.
+            Assert.AreEqual("http://localhost:3545/health", IntroFlowModel.HealthUrl("", ""));
+            Assert.AreEqual("http://localhost:3545/health", IntroFlowModel.HealthUrl(null, null));
+            Assert.AreEqual("http://10.0.0.2:3545/health", IntroFlowModel.HealthUrl("10.0.0.2", "  "));
+            Assert.AreEqual("http://localhost:9000/health", IntroFlowModel.HealthUrl(" ", "9000"));
+        }
+
+        [Test] public void HealthUrl_앞뒤공백은_제거()
+            => Assert.AreEqual("http://h:1/health", IntroFlowModel.HealthUrl(" h ", " 1 "));
+
         // ── VAD 경로 조립 (구 MicrophoneRecord.IsExistedVadFind와 동일 규칙) ──
         [Test] public void VadModelPath_streamingAssets_Vad_파일명()
             => Assert.AreEqual(System.IO.Path.Combine("SA", "Vad", "silero_vad.onnx"),

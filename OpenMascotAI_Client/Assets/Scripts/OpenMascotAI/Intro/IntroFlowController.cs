@@ -178,13 +178,28 @@ namespace OpenMascotAI.Intro
         private IEnumerator CheckServerHealth(System.Action<bool> onDone)
         {
             string url = IntroFlowModel.HealthUrl(S.Current.server.ip, S.Current.server.port);
-            using var req = UnityWebRequest.Get(url);
-            req.timeout = HealthTimeoutSec;
-            yield return req.SendWebRequest();
+            UnityWebRequest req;
+            try
+            {
+                req = UnityWebRequest.Get(url);
+            }
+            catch (System.Exception e)
+            {
+                // 잘못된 ip/port(예: 공백·금지 문자)로 URI 자체가 안 만들어지면 예외로 코루틴이 죽어
+                // 실패 화면(재시도/그래도 시작)조차 뜨지 않았다 — 실패로 귀결시켜 UI에 맡긴다.
+                Debug.LogWarning($"[Intro] 서버 헬스체크 URL 생성 실패 ({url}): {e.Message}");
+                onDone(false);
+                yield break;
+            }
+            using (req)
+            {
+                req.timeout = HealthTimeoutSec;
+                yield return req.SendWebRequest();
 
-            bool ok = req.result == UnityWebRequest.Result.Success && req.responseCode == 200;
-            DebugLog.Verbose($"[Intro] 서버 헬스체크: {ok} ({url})");
-            onDone(ok);
+                bool ok = req.result == UnityWebRequest.Result.Success && req.responseCode == 200;
+                DebugLog.Verbose($"[Intro] 서버 헬스체크: {ok} ({url})");
+                onDone(ok);
+            }
         }
 
         /// <summary>VAD 확보 — 존재+SHA1 일치면 통과, 아니면 자동 다운로드 (손상 파일은 삭제 후).</summary>

@@ -54,8 +54,17 @@ namespace OpenMascotAI.Intro
             _                     => "그래도 시작",
         };
 
-        /// <summary>구 IntroHealthCheck/MySQLManager.CheckServerHealth와 동일 규칙의 /health URL.</summary>
-        public static string HealthUrl(string ip, string port) => $"http://{ip}:{port}/health";
+        public const string DefaultServerIp = "localhost";
+        public const string DefaultServerPort = "3545";
+
+        /// <summary>구 IntroHealthCheck/MySQLManager.CheckServerHealth와 동일 규칙의 /health URL.
+        /// ip/port가 비어 있으면(신규 설치·손상 설정) 기본 로컬 서버로 폴백해 유효한 URI를 보장한다.</summary>
+        public static string HealthUrl(string ip, string port)
+        {
+            if (string.IsNullOrWhiteSpace(ip)) ip = DefaultServerIp;
+            if (string.IsNullOrWhiteSpace(port)) port = DefaultServerPort;
+            return $"http://{ip.Trim()}:{port.Trim()}/health";
+        }
 
         /// <summary>구 MicrophoneRecord.IsExistedVadFind와 동일 규칙의 VAD 모델 전체 경로.</summary>
         public static string VadModelPath(string streamingAssetsPath, string fileName) =>
