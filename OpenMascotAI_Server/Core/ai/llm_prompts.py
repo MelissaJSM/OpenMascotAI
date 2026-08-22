@@ -1,6 +1,6 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/ai/llm_prompts.py
-# LLM 프롬프트 조립 — 채팅(RAG 라우팅·페르소나·기억 요약)·관찰(JSON 스키마)·알림·피드백 메시지 빌더.
+# LLM 프롬프트 조립 — 채팅(RAG 라우팅·페르소나·기억 요약)·관찰(JSON 스키마)·알림·피드백 메시지 빌더·자비스 모드 지시문.
 # ──────────────────────────────────────────────────────────────────────────────
 from datetime import datetime
 
@@ -176,3 +176,29 @@ def _build_notification_messages(user_input, emotion, user_info=None):
     final_system_content = f"{user_info_str}{base_system_content}"
 
     return [{"role": "system", "content": final_system_content}, {"role": "user", "content": user_input}]
+
+
+# ── 자비스 모드 ──────────────────────────────────────────────────────────────
+# 자비스 ON일 때만 system 프롬프트 끝에 붙는 짧은 지시. tools 정의는 템플릿이 system 영역에 넣으므로
+# 이 문구와 함께 프리픽스로 고정되어 KV 캐시에 남는다(스펙 §6.2). 모드 OFF면 한 글자도 붙지 않는다.
+JARVIS_SYSTEM_ADDENDUM = """
+
+[자비스 모드]
+- 사용자가 컴퓨터에서 무언가를 해 달라고 하면 말로만 답하지 말고 해당 도구를 호출해 실제로 수행한다.
+- 도구 결과를 받은 뒤에는 원문을 그대로 읽지 말고, 평소 말투로 한두 문장으로 결과를 보고한다.
+- 실패·거부(denied_by_user)·시간 초과는 숨기지 말고 솔직히 말한다. 거부된 작업은 다시 시도하지 않는다.
+- 대상이 불확실하면 list_windows·find_files·list_dir로 먼저 확인한 뒤 실행한다.
+- 사용자가 명시하지 않은 삭제·종료·덮어쓰기 같은 파괴적 작업은 하지 않는다.
+- 도구가 필요 없는 일반 대화·질문에는 도구를 호출하지 않고 평소처럼 대화한다."""
+
+
+def build_jarvis_chat_messages(user_input, history_log, emotion, user_info=None, has_image=False, summary=""):
+    """일반 채팅 메시지를 그대로 만든 뒤 system 끝에 자비스 지시를 덧붙인다."""
+    messages = _build_chat_messages(user_input, history_log, emotion, user_info=user_info,
+                                    has_image=has_image, summary=summary)
+    if messages and messages[0].get("role") == "system":
+        messages[0] = dict(messages[0])
+        messages[0]["content"] = f"{messages[0]['content']}{JARVIS_SYSTEM_ADDENDUM}"
+    else:
+        messages.insert(0, {"role": "system", "content": JARVIS_SYSTEM_ADDENDUM.strip()})
+    return messages
