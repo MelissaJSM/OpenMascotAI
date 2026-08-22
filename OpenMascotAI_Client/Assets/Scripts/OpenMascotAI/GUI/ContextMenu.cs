@@ -178,6 +178,10 @@ namespace OpenMascotAI.GUI
                 colors.pressedColor = new Color(1f, 1f, 1f, 0.14f);
                 colors.fadeDuration = 0.08f;
                 btn.colors = colors;
+                // 틴트를 즉시 확정한다 — 위 대입 순서(targetGraphic → colors)는 Selectable이 CanvasRenderer 기본색(불투명 흰색)에서
+                // normalColor(알파 0)로 fadeDuration 동안 페이드하게 만들어, 메뉴가 열릴 때 항목들이 흰 사각형으로 한 번
+                // 번쩍인다(2026-08-22 빌드 실측). duration 0의 CrossFadeColor는 진행 중 트윈을 끊고 바로 적용한다.
+                bg.CrossFadeColor(colors.normalColor, 0f, true, true);
                 var run = item.Run;
                 btn.onClick.AddListener(() =>
                 {

@@ -361,6 +361,7 @@ namespace OpenMascotAI.GUI
                 danger.r * 0.8f, danger.g * 0.8f, danger.b * 0.8f, 0.95f);
             colors.fadeDuration = 0.08f;
             btn.colors = colors;
+            closeImg.CrossFadeColor(colors.normalColor, 0f, true, true); // 흰색→투명 페이드 번쩍임 방지(ContextMenu.BuildItem과 동일 원인)
             btn.onClick.AddListener(Hide);
 
             var xRt = NewRect("X", closeRt);
