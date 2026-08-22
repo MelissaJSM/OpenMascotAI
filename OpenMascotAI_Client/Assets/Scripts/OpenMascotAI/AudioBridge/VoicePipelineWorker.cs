@@ -22,6 +22,9 @@ namespace OpenMascotAI.AudioBridge
         // 크기는 인플라이트 수(큐 용량+2)를 넘지 않는다.
         private readonly ConcurrentBag<float[]> _pool = new ConcurrentBag<float[]>();
         private const int MinPooledLength = 512;
+        // 총 할당 버퍼 수 상한(= 큐 용량 + 여유) — 작은 버퍼 반환으로 풀이 자라는 경우의 안전망. Enqueue(메인 스레드)에서만 갱신.
+        private const int MaxPooledBuffers = 256 + 8;
+        private int _allocated;
         private readonly Thread _thread;
         private volatile bool _disposed;
 
@@ -42,8 +45,14 @@ namespace OpenMascotAI.AudioBridge
         public void Enqueue(float[] samples, int count)
         {
             if (_disposed || samples == null || count <= 0) return;
-            if (!_pool.TryTake(out var buf) || buf.Length < count)
-                buf = new float[Math.Max(count, MinPooledLength)];
+            if (_pool.TryTake(out var buf) && buf.Length < count)
+            {
+                // 작은 버퍼는 버리지 않고 풀에 되돌린 뒤 새로 할당한다. 단, 되돌린 작은 버퍼를 다음 Enqueue가 다시 꺼내는 순환(ConcurrentBag은
+                // 같은 스레드가 넣은 것을 먼저 꺼낸다)으로 풀이 끝없이 자라지 않게 총 할당 수에 상한을 두고, 상한 뒤엔 폐기한다.
+                if (_allocated < MaxPooledBuffers) _pool.Add(buf);
+                buf = null;
+            }
+            if (buf == null) { buf = new float[Math.Max(count, MinPooledLength)]; _allocated++; }
             Array.Copy(samples, buf, count);
             if (!_queue.TryAdd((buf, count))) _pool.Add(buf);   // 폐기 — 버퍼는 회수
         }

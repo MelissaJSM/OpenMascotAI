@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using JetBrains.Annotations;
+using OpenMascotAI.Audio;
 using OpenMascotAI.Settings;
 using TMPro;
 using UnityEngine;
@@ -97,6 +98,8 @@ namespace OpenMascotAI.AudioBridge
         public bool isRecording;
         public IEnumerable<string> AvailableMicDevices => Microphone.devices;
 
+        // 링 길이(샘플). 모노 전제(Microphone.Start 클립은 1채널) — channels == 1이라 샘플 인덱스 = 프레임 인덱스이며
+        // MicRingBlocks 오프셋 산술도 이 전제를 쓴다.
         private int ClipSamples => _clip.samples * _clip.channels;
 
         /// <summary>
@@ -106,6 +109,7 @@ namespace OpenMascotAI.AudioBridge
         /// </summary>
         public const int BlockSamples = 160;
         private float[] _block;   // 재사용 블록 버퍼 — 구독자는 콜백 동안만 유효(보관 금지: VoicePipelineWorker는 자체 풀로 복사)
+        private int[] _blockOffsets; // 프레임당 읽을 블록 오프셋(MicRingBlocks.PlanBlocks 출력) — 링 전체 블록 수만큼 1회 할당(StartRecordAsync)
 
         #endregion
 
@@ -126,17 +130,18 @@ namespace OpenMascotAI.AudioBridge
             int micPos = Microphone.GetPosition(RecordStartMicDevice);
             if (micPos < 0) return;
 
-            int avail = GetMicPosDist(_lastMicPos, micPos);
-            if (avail < BlockSamples) return;   // 블록 미만 잔여분은 링에 남겨 다음 프레임에 읽는다
+            // 블록 계획은 순수 산술(MicRingBlocks, EditMode 테스트) — 블록 미만 잔여분은 링에 남겨 다음 프레임에 읽는다
+            int clipSamples = ClipSamples;
+            int n = MicRingBlocks.PlanBlocks(_lastMicPos, micPos, clipSamples, BlockSamples, _blockOffsets, out int newLastPos);
+            if (n == 0) return;
 
             _block ??= new float[BlockSamples];
-            int clipSamples = ClipSamples;
-            while (avail >= BlockSamples)
+            for (int i = 0; i < n; i++)
             {
-                ReadBlock(_block, _lastMicPos, clipSamples);
-                _lastMicPos = (_lastMicPos + BlockSamples) % clipSamples;
-                avail -= BlockSamples;
+                ReadBlock(_block, _blockOffsets[i], clipSamples);
+                _lastMicPos = i + 1 < n ? _blockOffsets[i + 1] : newLastPos;   // 블록마다 전진(콜백 예외 시에도 읽은 만큼만 소비)
                 OnAudioChunk?.Invoke(_block, BlockSamples);
+                if (!isRecording || _clip == null) return;   // 콜백이 StopRecord를 불렀으면 중단(클립 파괴됨)
             }
         }
 
@@ -207,6 +212,8 @@ namespace OpenMascotAI.AudioBridge
                 throw new InvalidOperationException("마이크를 시작할 수 없습니다.");
 
             _lastMicPos = 0;
+            int blockCount = Math.Max(1, ClipSamples / BlockSamples);
+            if (_blockOffsets == null || _blockOffsets.Length != blockCount) _blockOffsets = new int[blockCount];
             isRecording = true;
             return Task.CompletedTask;
         }
@@ -252,12 +259,6 @@ namespace OpenMascotAI.AudioBridge
             var b = new float[dst.Length - first];
             _clip.GetData(b, 0);
             Array.Copy(b, 0, dst, first, b.Length);
-        }
-
-        private int GetMicPosDist(int prevPos, int newPos)
-        {
-            if (newPos >= prevPos) return newPos - prevPos;
-            return ClipSamples - prevPos + newPos;   // 랩어라운드
         }
 
         #endregion
