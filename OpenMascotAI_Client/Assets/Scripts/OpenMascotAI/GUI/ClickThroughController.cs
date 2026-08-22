@@ -28,6 +28,15 @@ namespace OpenMascotAI.GUI
         /// <summary>마우스가 현재 UI 위인지 (드래그 게이트로 소비 — 구 IsMouseOverButton 대체).</summary>
         public bool IsPointerOverUi { get; private set; }
 
+        /// <summary>마우스가 정지해 있어도 히트 테스트를 다시 도는 주기(초) — 커서 아래로 캐릭터가 움직이거나(드래그·모션)
+        /// UI가 나타나는 경우의 안전망.</summary>
+        public const float ForceInterval = 0.1f;
+
+        Vector2 _lastMouse;
+        bool _hasLast;
+        float _nextForceAt;
+        bool _lastHit;   // 직전 히트 테스트 결과: UI Rect ∪ EventSystem ∪ 캐릭터 실루엣
+
         /// <summary>
         /// 클릭을 받아야 하는 UI 요소 등록 (설치기가 호출).
         /// CanvasGroup은 이 시점에 1회만 조회해 캐시한다 — 매 프레임 GetComponent 금지.
@@ -43,18 +52,30 @@ namespace OpenMascotAI.GUI
         {
             if (App == null) return;
             Vector2 mouse = Input.mousePosition; // Legacy Input — 투명 창 호환 필수
+            float now = Time.unscaledTime;
 
-            bool overUi = AnyRectContains(mouse);
-            IsPointerOverUi = overUi;
+            // 비싼 판정(Rect 전수·EventSystem·캐릭터 실루엣 히트)은 마우스가 움직였거나 ForceInterval이 지났을 때만.
+            if (!_hasLast || mouse != _lastMouse || now >= _nextForceAt)
+            {
+                bool overUi = AnyRectContains(mouse);
+                IsPointerOverUi = overUi;
 
-            // EventSystem 폴백: 등록 리스트에 없는 런타임 생성 UI(TMP 드롭다운 리스트 등) 커버.
-            // 드롭다운은 창이 인터랙티브한 상태에서만 열리므로 패널 밖으로 넘친 리스트도 정확히 잡힌다.
+                // EventSystem 폴백: 등록 리스트에 없는 런타임 생성 UI(TMP 드롭다운 리스트 등) 커버.
+                // 드롭다운은 창이 인터랙티브한 상태에서만 열리므로 패널 밖으로 넘친 리스트도 정확히 잡힌다.
+                _lastHit = overUi
+                    || (UnityEngine.EventSystems.EventSystem.current != null
+                        && UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject())
+                    || (HitService != null && HitService.IsPointOnCharacter(mouse));
+
+                _lastMouse = mouse;
+                _hasLast = true;
+                _nextForceAt = now + ForceInterval;
+            }
+
+            // 경량 게이트(플래그 읽기)는 매 프레임 그대로
             bool interactive =
                 (SnippingOverlayRoot != null && SnippingOverlayRoot.activeSelf)
-                || overUi
-                || (UnityEngine.EventSystems.EventSystem.current != null
-                    && UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject())
-                || (HitService != null && HitService.IsPointOnCharacter(mouse))
+                || _lastHit
                 || (Drag != null && Drag.IsPressing)
                 || AnyGripResizing();
 
