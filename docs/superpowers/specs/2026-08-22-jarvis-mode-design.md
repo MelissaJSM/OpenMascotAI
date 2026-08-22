@@ -235,7 +235,7 @@
 - `Core/server/app.py` — §3의 리더/디스패처 구조로 재구성(`Core/server/ws_loop.py` 신설: `run_reader`, `run_dispatcher`, 선점 신호). `ToolResultWaiter`는 `Core/server/tool_waiter.py` 신설(연결별 `dict[call_id, Future]`, `resolve/cancel_all/preempt`). 기존 `tests/server/test_ws_*`가 그대로 통과해야 한다(op 처리 순서·응답 포맷 불변).
 
 ### 6.2 프롬프트 토큰·KV 캐시
-- 70개 도구 전체 ≈ 3.5~4k 토큰. 설명 ≤12단어, enum 인자, `description` 없는 인자로 압축해 **≤3.5k** 목표. 카테고리 OFF면 그만큼 빠진다(기본 shell OFF).
+- 70개 도구 전체(JSON 렌더링 기준) ≈ 5~6k 토큰 추정(3문자≈1토큰 휴리스틱; 모델 실측으로 확정). 설명 ≤12단어, enum 인자, 짧은 인자 설명으로 압축하고, 카테고리 OFF면 그만큼 빠진다(기본 shell OFF). 컨텍스트 예산에서 차감하므로 `CONTEXT`가 8k 미만이면 히스토리가 크게 줄어든다 — 자비스 모드는 컨텍스트 16k 이상을 권장(설정 탭 도움말에 표기).
 - tools는 채팅 템플릿이 system 영역에 넣으므로 대화 앞 접두로 고정 → SLOT_CHAT KV 캐시에 남아 **모드 ON 유지 시 첫 턴만 pp +2~4s**, 이후 0에 수렴. 모드 토글·카테고리 변경 시 접두가 바뀌어 1회 재처리.
 - `fetch_chat_context`에 넘기는 예산에서 tools 토큰을 빼 컨텍스트 초과를 막는다.
 - 도구 호출 턴은 LLM 호출 +1회(27B 기준 +3~6s). `say`로 캐릭터가 먼저 한마디 하게 해 체감을 줄인다.
