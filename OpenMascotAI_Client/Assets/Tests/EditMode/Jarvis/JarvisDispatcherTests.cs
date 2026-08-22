@@ -1,0 +1,192 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+using NUnit.Framework;
+using OpenMascotAI.Jarvis;
+using OpenMascotAI.Settings;
+
+namespace OpenMascotAI.Jarvis.Tests
+{
+    sealed class FakeHost : IJarvisHost
+    {
+        public JarvisSettings Settings { get; set; } = new JarvisSettings();
+        public string DataDir => System.IO.Path.GetTempPath();
+        public List<string> Logs = new List<string>();
+        public List<ConfirmRequest> Confirms = new List<ConfirmRequest>();
+        public bool ConfirmAnswer = true;
+        public int MainCalls;
+        public Task<T> RunOnMainAsync<T>(Func<T> fn) { MainCalls++; return Task.FromResult(fn()); }
+        public Task<bool> ConfirmAsync(ConfirmRequest req, CancellationToken ct) { Confirms.Add(req); return Task.FromResult(ConfirmAnswer); }
+        public void Log(string line) => Logs.Add(line);
+        public Task<string> CaptureScreenToImageIdAsync(int monitor, string windowTitle, CancellationToken ct) => Task.FromResult<string>(null);
+        public void ShowToast(string title, string text) { }
+        public void AnnounceTimer(string label) { }
+        public string MascotCommand(string action, string value) => null;
+        public string MascotStatus() => "";
+    }
+
+    sealed class FakeTool : IJarvisTool
+    {
+        public string Name { get; set; } = "fake";
+        public string Category { get; set; } = "app";
+        public string Group;
+        public bool NeedsMainThread { get; set; }
+        public Func<ToolArgs, ToolOutcome> Run = a => ToolOutcome.Success("ran " + a.GetString("x", ""));
+        public int Delay;
+        public string RiskGroup(ToolArgs args) => Group;
+        public async Task<ToolOutcome> RunAsync(ToolArgs args, IJarvisHost host, CancellationToken ct)
+        {
+            if (Delay > 0) await Task.Delay(Delay, ct).ConfigureAwait(false);
+            return Run(args);
+        }
+    }
+
+    public class JarvisDispatcherTests
+    {
+        FakeHost _host; JarvisToolRegistry _reg; JarvisExecutionLog _log; JarvisDispatcher _d;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _host = new FakeHost(); _reg = new JarvisToolRegistry(); _log = new JarvisExecutionLog(20);
+            _d = new JarvisDispatcher(_reg, _host, _log);
+        }
+
+        /// <summary>
+        /// Unity EditMode 테스트는 메인스레드에 SynchronizationContext를 깔아둔다. 그 스레드에서 바로
+        /// Task.Result/.Wait()로 막으면, ConfigureAwait(false) 없는 컨티뉴에이션이 같은 스레드로 돌아오려다
+        /// 교착될 수 있다. 별도 스레드에서 태스크를 시작·대기해 메인스레드를 막지 않는다.
+        /// </summary>
+        static T Run<T>(Func<Task<T>> f) => Task.Run(f).GetAwaiter().GetResult();
+
+        static ToolRequestMsg Req(string name, string argsJson = "{}", string risk = "safe", string id = "c1")
+            => new ToolRequestMsg { call_id = id, name = name, args_json = argsJson, risk = risk };
+
+        [Test]
+        public void NotImplemented_WhenToolMissing()
+        {
+            var r = Run(() => _d.HandleAsync(Req("no_such"), CancellationToken.None));
+            Assert.IsFalse(r.ok); Assert.AreEqual("not_implemented", r.error); Assert.AreEqual("c1", r.call_id);
+            Assert.AreEqual(1, _log.Count);
+        }
+
+        [Test]
+        public void CategoryDisabled_BlocksBeforeRun()
+        {
+            int ran = 0;
+            _reg.Register(new FakeTool { Name = "t", Category = "shell", Run = a => { ran++; return ToolOutcome.Success("x"); } });
+            var r = Run(() => _d.HandleAsync(Req("t"), CancellationToken.None));
+            Assert.AreEqual("category_disabled", r.error); Assert.AreEqual(0, ran);
+        }
+
+        [Test]
+        public void SafeTool_RunsWithoutConfirm_AndReturnsOutput()
+        {
+            _reg.Register(new FakeTool { Name = "t" });
+            var r = Run(() => _d.HandleAsync(Req("t", "{\"x\":\"1\"}"), CancellationToken.None));
+            Assert.IsTrue(r.ok); Assert.AreEqual("ran 1", r.output); Assert.AreEqual(0, _host.Confirms.Count);
+            StringAssert.Contains("[JARVIS] t", _host.Logs[0]);
+        }
+
+        [Test]
+        public void ConfirmTool_AsksHost_DeniedReturnsDeniedByUser()
+        {
+            _reg.Register(new FakeTool { Name = "t", Group = "recycle" });
+            _host.ConfirmAnswer = false;
+            var r = Run(() => _d.HandleAsync(Req("t"), CancellationToken.None));
+            Assert.IsFalse(r.ok); Assert.AreEqual("denied_by_user", r.error);
+            Assert.AreEqual(1, _host.Confirms.Count); Assert.AreEqual("t", _host.Confirms[0].ToolName);
+            Assert.AreEqual(30, _host.Confirms[0].WaitSec);
+        }
+
+        [Test]
+        public void ServerConfirm_WithMasterOff_DoesNotAsk()
+        {
+            _reg.Register(new FakeTool { Name = "t" });
+            _host.Settings.confirmMaster = false;
+            var r = Run(() => _d.HandleAsync(Req("t", risk: "confirm"), CancellationToken.None));
+            Assert.IsTrue(r.ok); Assert.AreEqual(0, _host.Confirms.Count);
+        }
+
+        [Test]
+        public void ShellScript_GoesToConfirmDetail()
+        {
+            _reg.Register(new FakeTool { Name = "run_powershell", Category = "shell", Group = "powershell" });
+            _host.Settings.allowShell = true;
+            Run(() => _d.HandleAsync(Req("run_powershell", "{\"script\":\"Get-Process | Sort CPU\"}"), CancellationToken.None));
+            Assert.AreEqual("Get-Process | Sort CPU", _host.Confirms[0].Detail);
+        }
+
+        [Test]
+        public void MainThreadTool_UsesHostMainThread()
+        {
+            _reg.Register(new FakeTool { Name = "t", NeedsMainThread = true });
+            Run(() => _d.HandleAsync(Req("t"), CancellationToken.None));
+            Assert.AreEqual(1, _host.MainCalls);
+        }
+
+        [Test]
+        public void ToolException_BecomesError()
+        {
+            _reg.Register(new FakeTool { Name = "t", Run = a => throw new InvalidOperationException("boom") });
+            var r = Run(() => _d.HandleAsync(Req("t"), CancellationToken.None));
+            Assert.IsFalse(r.ok); StringAssert.Contains("boom", r.error);
+        }
+
+        [Test]
+        public void Timeout_ReturnsTimeoutError()
+        {
+            _reg.Register(new FakeTool { Name = "t", Delay = 2000 });
+            _d.TimeoutOverrideMs = 50;
+            var r = Run(() => _d.HandleAsync(Req("t"), CancellationToken.None));
+            Assert.IsFalse(r.ok); Assert.AreEqual("timeout", r.error);
+        }
+
+        [Test]
+        public void Cancellation_ReturnsSuperseded()
+        {
+            _reg.Register(new FakeTool { Name = "t", Delay = 2000 });
+            var cts = new CancellationTokenSource();
+            var task = Task.Run(() => _d.HandleAsync(Req("t"), cts.Token));
+            cts.Cancel();
+            var r = task.GetAwaiter().GetResult();
+            Assert.IsFalse(r.ok); Assert.AreEqual("superseded", r.error);
+        }
+
+        [Test]
+        public void Output_IsTruncated()
+        {
+            _reg.Register(new FakeTool { Name = "t", Run = a => ToolOutcome.Success(new string('y', 9000)) });
+            var r = Run(() => _d.HandleAsync(Req("t"), CancellationToken.None));
+            Assert.AreEqual(ToolResultPayload.MaxOutputChars, r.output.Length);
+        }
+
+        [Test]
+        public void RiskGroupException_IsTreatedAsSafe_NotCrash()
+        {
+            var t = new FakeTool { Name = "t" };
+            _reg.Register(new ThrowingRiskTool());
+            var r = Run(() => _d.HandleAsync(Req("throwing"), CancellationToken.None));
+            Assert.IsTrue(r.ok);
+        }
+
+        sealed class ThrowingRiskTool : IJarvisTool
+        {
+            public string Name => "throwing"; public string Category => "app"; public bool NeedsMainThread => false;
+            public string RiskGroup(ToolArgs args) => throw new Exception("risk boom");
+            public Task<ToolOutcome> RunAsync(ToolArgs a, IJarvisHost h, CancellationToken ct) => Task.FromResult(ToolOutcome.Success("ok"));
+        }
+
+        [Test]
+        public void ExecutionLog_KeepsLastN_NewestFirst()
+        {
+            var log = new JarvisExecutionLog(3);
+            for (int i = 0; i < 5; i++) log.Add(new JarvisExecutionEntry { Tool = "t" + i, Ok = true, Summary = "", ElapsedMs = i });
+            Assert.AreEqual(3, log.Count);
+            Assert.AreEqual("t4", log.Entries[0].Tool);
+            Assert.AreEqual("t2", log.Entries[2].Tool);
+            log.Clear(); Assert.AreEqual(0, log.Count);
+        }
+    }
+}
