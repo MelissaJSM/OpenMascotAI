@@ -26,7 +26,7 @@ namespace OpenMascotAI.Windows
         const int WmLButtonUp = 0x0202;
         const int TrayId = 1;              // NOTIFYICONDATA.uID (콜백 wParam으로 회신됨)
 
-        /// <summary>NOTIFYICONDATAW 표준 전체 필드 — NIF_INFO는 미사용이지만
+        /// <summary>NOTIFYICONDATAW 표준 전체 필드 — 풍선 알림(NIF_INFO)과
         /// cbSize 정합(셸 버전 판정)을 위해 전체를 선언한다.</summary>
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         struct NotifyIconData
@@ -87,7 +87,8 @@ namespace OpenMascotAI.Windows
         static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 
         const int NimAdd = 0, NimModify = 1, NimDelete = 2;
-        const int NifMessage = 1, NifIcon = 2, NifTip = 4;
+        const int NifMessage = 1, NifIcon = 2, NifTip = 4, NifInfo = 0x10;
+        const int NiifInfo = 1;   // NIIF_INFO — 풍선 아이콘(정보)
         const int GwlpWndProc = -4;
         const int MfString = 0, MfSeparator = 0x800, MfChecked = 8, MfGrayed = 1;
         const int TpmReturnCmd = 0x100, TpmRightButton = 2;
@@ -177,6 +178,25 @@ namespace OpenMascotAI.Windows
                 s_instance = null;
             }
 #endif
+        }
+
+        /// <summary>트레이 풍선 알림(자비스 notify/타이머). 미설치(에디터)면 로그만.</summary>
+        public void ShowBalloon(string title, string text)
+        {
+            if (!Installed) { Debug.Log($"[Tray] balloon: {title} — {text}"); return; }
+            // 등록본(_data)은 그대로 두고 복사본에만 NIF_INFO를 얹는다 — 다음 NIM_MODIFY(재등록 등)가 풍선을 다시 띄우지 않게.
+            var d = _data;
+            d.uFlags |= NifInfo;
+            d.szInfoTitle = Clamp(title, 63);
+            d.szInfo = Clamp(text, 255);
+            d.dwInfoFlags = NiifInfo;
+            Shell_NotifyIcon(NimModify, ref d);
+        }
+
+        static string Clamp(string s, int max)
+        {
+            s = s ?? string.Empty;
+            return s.Length > max ? s.Substring(0, max) : s;
         }
 
         void OnApplicationQuit() => Remove();

@@ -7,7 +7,7 @@ namespace OpenMascotAI.Jarvis.Tools
     public static class JarvisToolSet
     {
         /// <summary>
-        /// 이후 태스크가 나머지 카테고리 도구를 계속 추가한다(screen·self·network).
+        /// 서버 카탈로그(Core/ai/jarvis_tools.py)의 15개 카테고리 전부를 여기서 조립한다.
         /// 타이머·메모 저장소는 호스트가 들고 있으므로 인스턴스가 아니라 게터를 받는다(Bind 순서·재생성에 안 깨진다).
         /// </summary>
         public static IEnumerable<IJarvisTool> CreateAll(JarvisPaths paths, Func<TimerTools.Service> timers, Func<NotesStore> notes)
@@ -25,6 +25,9 @@ namespace OpenMascotAI.Jarvis.Tools
             list.AddRange(TimerTools.Create(timers));
             list.AddRange(ClipboardTools.Create());
             list.AddRange(NotesTools.Create(notes));
+            list.AddRange(ScreenTools.Create(paths));
+            list.AddRange(SelfTools.Create());
+            list.AddRange(NetworkTools.Create());
             return list;
         }
     }

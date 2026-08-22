@@ -27,6 +27,7 @@ namespace OpenMascotAI.Jarvis.Tests
         }
         public void Log(string line) => Logs.Add(line);
         public Task<string> CaptureScreenToImageIdAsync(int monitor, string windowTitle, CancellationToken ct) => Task.FromResult<string>(null);
+        public Task<byte[]> CaptureScreenJpegAsync(int monitor, string windowTitle, CancellationToken ct) => Task.FromResult<byte[]>(null);
         public void ShowToast(string title, string text) { }
         public void AnnounceTimer(string label) { }
         public string Clip = "";

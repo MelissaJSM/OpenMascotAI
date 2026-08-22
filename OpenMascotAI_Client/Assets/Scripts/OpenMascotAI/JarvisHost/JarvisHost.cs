@@ -4,9 +4,11 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using OpenMascotAI.Capture;
 using OpenMascotAI.Diagnostics;
 using OpenMascotAI.GUI;
 using OpenMascotAI.Jarvis;
+using OpenMascotAI.Jarvis.Tools.Native;
 using OpenMascotAI.Server;
 using OpenMascotAI.Settings;
 using UnityEngine;
@@ -203,10 +205,109 @@ namespace OpenMascotAI.JarvisHost
             if (s == null || s.showInLog) DebugLog.Verbose(line);
         }
 
-        public Task<string> CaptureScreenToImageIdAsync(int monitor, string windowTitle, CancellationToken ct)
-            => Task.FromResult<string>(null);   // 플랜 ③(ScreenTools)에서 채운다
+        /// <summary>캡처 이미지 긴 변 상한 — 서버 비전 모델이 보기에 충분하고, 업로드·인코딩도 가볍다.</summary>
+        const int CaptureMaxSide = 1280;
+        const int CaptureJpegQuality = 80;
 
-        public void ShowToast(string title, string text) { /* 플랜 ③ TrayIconService.ShowBalloon */ }
+        public async Task<string> CaptureScreenToImageIdAsync(int monitor, string windowTitle, CancellationToken ct)
+        {
+            var jpeg = await CaptureScreenJpegAsync(monitor, windowTitle, ct).ConfigureAwait(false);
+            if (jpeg == null || jpeg.Length == 0 || _server == null || _shutdown) return null;
+            var tcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using (ct.Register(() => tcs.TrySetResult(null)))
+            {
+                // 업로드는 코루틴(UnityWebRequest)이라 메인스레드에서 시작해야 한다.
+                _main.Enqueue(() =>
+                {
+                    try { _server.UploadImage(jpeg, id => tcs.TrySetResult(id)); }
+                    catch (Exception e) { DebugLog.Verbose("[JarvisHost] 화면 업로드 시작 실패: " + e.Message); tcs.TrySetResult(null); }
+                });
+                return await tcs.Task.ConfigureAwait(false);
+            }
+        }
+
+        public Task<byte[]> CaptureScreenJpegAsync(int monitor, string windowTitle, CancellationToken ct)
+            => RunOnMainAsync(() => CaptureJpeg(monitor, windowTitle));
+
+        /// <summary>메인스레드 전용 — 창/모니터/주 화면을 GDI로 찍어 축소 후 JPEG 인코딩. 실패는 null.</summary>
+        static byte[] CaptureJpeg(int monitor, string windowTitle)
+        {
+            Texture2D shot = null, scaled = null;
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(windowTitle))
+                {
+                    var w = OpenMascotAI.Jarvis.Tools.WindowQuery.Match(OpenMascotAI.Jarvis.Tools.WindowQuery.Live(), windowTitle);
+                    if (w == null) return null;
+                    var r = w.Rect;
+                    // 최소화된 창은 화면에 픽셀이 없다 — 복원한 뒤 최신 좌표로 찍는다.
+                    if (w.Minimized)
+                    {
+                        Win32.ShowWindow(w.Handle, Win32.SW_RESTORE);
+                        if (Win32.GetWindowRect(w.Handle, out var live) && live.W > 0 && live.H > 0) r = live;
+                    }
+                    if (r.W <= 0 || r.H <= 0) return null;
+                    shot = DesktopCapture.CaptureRegion(r.Left, r.Top, r.W, r.H);
+                }
+                else if (monitor >= 2)
+                {
+                    var mons = Win32.ListMonitors();
+                    if (monitor > mons.Count) return null;
+                    var b = mons[monitor - 1].Bounds;
+                    shot = DesktopCapture.CaptureRegion(b.Left, b.Top, b.W, b.H);
+                }
+                else shot = DesktopCapture.CaptureFullPrimaryDisplay();
+
+                if (shot == null) return null;
+                var source = shot;
+                if (Mathf.Max(shot.width, shot.height) > CaptureMaxSide)
+                {
+                    scaled = Downscale(shot, CaptureMaxSide);
+                    if (scaled != null) source = scaled;
+                }
+                return source.EncodeToJPG(CaptureJpegQuality);
+            }
+            catch (Exception e) { DebugLog.Verbose("[JarvisHost] 화면 캡처 실패: " + e.Message); return null; }
+            finally
+            {
+                if (shot != null) Destroy(shot);
+                if (scaled != null) Destroy(scaled);
+            }
+        }
+
+        /// <summary>긴 변이 maxSide가 되도록 GPU에서 축소(Blit → ReadPixels). 실패하면 null(원본 그대로 쓴다).</summary>
+        static Texture2D Downscale(Texture2D src, int maxSide)
+        {
+            float scale = (float)maxSide / Mathf.Max(src.width, src.height);
+            int w = Mathf.Max(1, Mathf.RoundToInt(src.width * scale));
+            int h = Mathf.Max(1, Mathf.RoundToInt(src.height * scale));
+            var rt = RenderTexture.GetTemporary(w, h, 0, RenderTextureFormat.ARGB32);
+            var prev = RenderTexture.active;
+            try
+            {
+                Graphics.Blit(src, rt);
+                RenderTexture.active = rt;
+                var dst = new Texture2D(w, h, TextureFormat.RGB24, false);
+                dst.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+                dst.Apply();
+                return dst;
+            }
+            catch (Exception e) { DebugLog.Verbose("[JarvisHost] 캡처 축소 실패: " + e.Message); return null; }
+            finally { RenderTexture.active = prev; RenderTexture.ReleaseTemporary(rt); }
+        }
+
+        public void ShowToast(string title, string text)
+        {
+            try
+            {
+                // 트레이 서비스는 같은 호스트 오브젝트에 붙어 있다(UiRuntimeBootstrap.Tray) — 없으면 씬에서 한 번 찾는다.
+                var tray = GetComponent<OpenMascotAI.Windows.TrayIconService>()
+                           ?? FindFirstObjectByType<OpenMascotAI.Windows.TrayIconService>();
+                if (tray != null) tray.ShowBalloon(title, text);
+                else DebugLog.Verbose($"[JARVIS] 알림: {title} — {text}");
+            }
+            catch (Exception e) { DebugLog.Verbose("[JarvisHost] 알림 실패: " + e.Message); }
+        }
 
         public void AnnounceTimer(string label)
         {
@@ -236,7 +337,127 @@ namespace OpenMascotAI.JarvisHost
             catch (Exception e) { DebugLog.Verbose("[JarvisHost] 클립보드 쓰기 실패: " + e.Message); }
         }
 
-        public string MascotCommand(string action, string value) => null;   // 플랜 ③ SelfTools
-        public string MascotStatus() => "";                                  // 플랜 ③
+        // ── self 카테고리(SelfTools) — 전부 메인스레드에서 호출된다 ────────────
+        /// <summary>마스코트 자기 제어. 모르는 action이면 null(도구가 NotSupported로 바꾼다).</summary>
+        public string MascotCommand(string action, string value)
+        {
+            var gm = GameManager.Instance;
+            if (gm == null) return null;
+            var act = (action ?? "").Trim().ToLowerInvariant();
+            try
+            {
+                switch (act)
+                {
+                    case "open_settings":
+                        if (gm.SettingController == null) return null;
+                        gm.SettingController.OnSettings();
+                        return "설정 창을 열었어요";
+
+                    case "open_tab":
+                    {
+                        if (gm.SettingController == null) return null;
+                        if (!TryParseTab(value, out var tab)) return null;
+                        gm.SettingController.OpenAtTab((int)tab);
+                        return $"설정 창 '{tab}' 탭을 열었어요";
+                    }
+
+                    case "open_log":
+                        if (gm.LogController == null) return null;
+                        gm.LogController.OnLogs();
+                        return "로그 창을 열었어요";
+
+                    case "toggle_observe":
+                    {
+                        if (gm.SettingController == null) return null;
+                        bool want = WantOn(value, RuntimeState.IsRealTalk);
+                        if (RuntimeState.IsRealTalk != want) gm.SettingController.OnClickRealTalk();
+                        return "리얼톡(관찰) 모드를 " + (want ? "켰어요" : "껐어요");
+                    }
+
+                    case "toggle_think":
+                    {
+                        if (gm.ToggleManager == null) return null;
+                        bool want = WantOn(value, RuntimeState.IsThink);
+                        if (RuntimeState.IsThink != want) gm.ToggleManager.IsThink();
+                        return "추론 모드를 " + (want ? "켰어요" : "껐어요");
+                    }
+
+                    case "hide":
+                    case "show":
+                    {
+                        var hwnd = gm.TransparentApp != null ? gm.TransparentApp.HWnd : IntPtr.Zero;
+                        if (hwnd == IntPtr.Zero) return null;
+                        bool hide = act == "hide";
+                        Win32.ShowWindow(hwnd, hide ? Win32.SW_HIDE : Win32.SW_SHOW);
+                        return hide ? "잠깐 숨을게요 — 트레이 메뉴나 '나와'로 다시 부르시면 돼요" : "다시 나왔어요";
+                    }
+
+                    case "set_character":
+                        return SwitchCharacter(gm, value);
+
+                    default:
+                        return null;
+                }
+            }
+            catch (Exception e)
+            {
+                DebugLog.Verbose($"[JarvisHost] mascot({act}) 실패: {e.Message}");
+                return null;
+            }
+        }
+
+        public string MascotStatus()
+        {
+            var gm = GameManager.Instance;
+            string character = gm != null && gm.CharacterHost != null && gm.CharacterHost.Current != null
+                ? gm.CharacterHost.Current.Id : "(없음)";
+            bool connected = _server != null && _server.IsConnected;
+            return $"observe(리얼톡): {(RuntimeState.IsRealTalk ? "on" : "off")}, " +
+                   $"think: {(RuntimeState.IsThink ? "on" : "off")}, " +
+                   $"character: {character}, server: {(connected ? "connected" : "disconnected")}, " +
+                   $"tools: {Registry.Count}";
+        }
+
+        /// <summary>"on"/"true"/"켜기" 등은 켜기, "off"/"false"/"끄기"는 끄기, 값이 없으면 현재 상태를 뒤집는다.</summary>
+        static bool WantOn(string value, bool current)
+        {
+            var v = (value ?? "").Trim().ToLowerInvariant();
+            if (v.Length == 0) return !current;
+            if (v == "on" || v == "true" || v == "1" || v == "yes" || v.StartsWith("켜")) return true;
+            if (v == "off" || v == "false" || v == "0" || v == "no" || v.StartsWith("끄") || v.StartsWith("꺼")) return false;
+            return !current;
+        }
+
+        static bool TryParseTab(string value, out UISettingEnums.TabsEnum tab)
+        {
+            tab = default;
+            var v = (value ?? "").Trim();
+            if (v.Length == 0) return false;
+            if (!Enum.TryParse(v, true, out tab)) return false;
+            return Enum.IsDefined(typeof(UISettingEnums.TabsEnum), tab);   // 범위 밖 숫자 거부
+        }
+
+        /// <summary>id 또는 표시 이름으로 캐릭터를 찾아 전환(비동기 — 결과는 로그). 못 찾으면 후보를 알려준다.</summary>
+        static string SwitchCharacter(GameManager gm, string value)
+        {
+            var host = gm.CharacterHost;
+            if (host == null || host.Library == null) return null;
+            var key = (value ?? "").Trim();
+            if (key.Length == 0) return null;
+            var entries = host.Library.Scan();
+            OpenMascotAI.Characters.CharacterEntry found = null;
+            foreach (var e in entries)
+                if (string.Equals(e.Id, key, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(e.DisplayName, key, StringComparison.OrdinalIgnoreCase)) { found = e; break; }
+            if (found == null)
+            {
+                var names = new List<string>();
+                foreach (var e in entries) names.Add(e.DisplayName);
+                return $"'{key}' 캐릭터가 없어요 — 있는 캐릭터: {(names.Count > 0 ? string.Join(", ", names) : "(없음)")}";
+            }
+            var id = found.Id;
+            host.SwitchTo(id, (ok, err) => DebugLog.Verbose(ok ? $"[JARVIS] 캐릭터 전환: {id}" : $"[JARVIS] 캐릭터 전환 실패: {err}"));
+            return $"'{found.DisplayName}'(으)로 바꾸고 있어요";
+        }
     }
 }

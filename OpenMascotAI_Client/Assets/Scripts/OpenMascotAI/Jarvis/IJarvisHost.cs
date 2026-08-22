@@ -39,6 +39,8 @@ namespace OpenMascotAI.Jarvis
         // ── 플랜 ③ 도구들이 쓰는 호스트 기능 ───────────────────────────────
         /// <summary>화면(모니터/창)을 JPEG로 캡처해 서버 /upload/image에 올리고 image_id를 돌려준다. 실패 시 null.</summary>
         Task<string> CaptureScreenToImageIdAsync(int monitor, string windowTitle, CancellationToken ct);
+        /// <summary>메인스레드에서 화면(모니터/창)을 캡처해 JPEG 바이트로 돌려준다(파일 저장용). 실패 시 null.</summary>
+        Task<byte[]> CaptureScreenJpegAsync(int monitor, string windowTitle, CancellationToken ct);
         /// <summary>Windows 토스트/풍선 알림.</summary>
         void ShowToast(string title, string text);
         /// <summary>타이머·알람 만료를 캐릭터가 말하게 한다(서버 notification 경로, 바쁘면 재시도 큐).</summary>
