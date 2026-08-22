@@ -1,0 +1,172 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using OpenMascotAI.Diagnostics;
+using OpenMascotAI.Server.Protocol;
+
+namespace OpenMascotAI.Server
+{
+    /// <summary>ServerClient의 로그 RPC(log_query/log_delete/log_delete_all 요청-응답 상관·타임아웃) 부분(partial).</summary>
+    public partial class ServerClient
+    {
+        #region Log RPC (로그 원격 호출)
+
+        /// <summary>
+        /// 서버에 로그 목록을 요청합니다. (limit=0, offset=0이면 전체 조회)
+        /// 응답이 오면 메인 스레드에서 onResult가 실행되며, 타임아웃/연결 끊김 시 빈 목록이 전달됩니다.
+        /// </summary>
+        public void RequestLogQuery(int limit, int offset, Action<List<LogData>> onResult)
+        {
+            if (!IsOpen)
+            {
+                DebugLog.Verbose("Server not connected. Log query ignored.");
+                onResult?.Invoke(new List<LogData>());
+                return;
+            }
+
+            var rid = Guid.NewGuid().ToString("N");
+            RegisterPending(rid,
+                json =>
+                {
+                    var res = JsonUtility.FromJson<LogQueryResult>(json);
+                    onResult?.Invoke(res?.logs ?? new List<LogData>());
+                },
+                onTimeout: () => onResult?.Invoke(new List<LogData>()));
+            SendJson(new Packet<LogQueryPayload>
+            {
+                op = "log_query",
+                data = new LogQueryPayload { request_id = rid, limit = limit, offset = offset }
+            });
+        }
+
+        /// <summary>
+        /// 서버에 로그 1건 삭제를 요청합니다. 타임아웃/연결 끊김 시 false가 전달됩니다.
+        /// </summary>
+        public void RequestLogDelete(int logId, Action<bool> onDone)
+        {
+            if (!IsOpen)
+            {
+                DebugLog.Verbose("Server not connected. Log delete ignored.");
+                onDone?.Invoke(false);
+                return;
+            }
+
+            var rid = Guid.NewGuid().ToString("N");
+            RegisterPending(rid,
+                json =>
+                {
+                    var res = JsonUtility.FromJson<LogOpResult>(json);
+                    onDone?.Invoke(res is { ok: true });
+                },
+                onTimeout: () => onDone?.Invoke(false));
+            SendJson(new Packet<LogDeletePayload>
+            {
+                op = "log_delete",
+                data = new LogDeletePayload { request_id = rid, log_id = logId }
+            });
+        }
+
+        /// <summary>
+        /// 서버에 로그 전체 삭제를 요청합니다. 타임아웃/연결 끊김 시 false가 전달됩니다.
+        /// </summary>
+        public void RequestLogDeleteAll(Action<bool> onDone)
+        {
+            if (!IsOpen)
+            {
+                DebugLog.Verbose("Server not connected. Log delete-all ignored.");
+                onDone?.Invoke(false);
+                return;
+            }
+
+            var rid = Guid.NewGuid().ToString("N");
+            RegisterPending(rid,
+                json =>
+                {
+                    var res = JsonUtility.FromJson<LogOpResult>(json);
+                    onDone?.Invoke(res is { ok: true });
+                },
+                onTimeout: () => onDone?.Invoke(false));
+            SendJson(new Packet<LogDeleteAllPayload>
+            {
+                op = "log_delete_all",
+                data = new LogDeleteAllPayload { request_id = rid }
+            });
+        }
+
+        /// <summary>
+        /// pending 등록 + 타임아웃 코루틴 시작. (공개 RPC는 메인 스레드에서 호출된다고 가정 — 코루틴 시작 안전)
+        /// </summary>
+        private void RegisterPending(string rid, Action<string> onJson, Action onTimeout)
+        {
+            lock (_pendingLogOps)
+            {
+                _pendingLogOps[rid] = onJson;
+                _pendingLogTimeouts[rid] = onTimeout;
+            }
+            StartCoroutine(LogOpTimeoutRoutine(rid));
+        }
+
+        /// <summary>
+        /// LogOpTimeoutSec 경과 후에도 응답이 없으면 pending을 제거하고 타임아웃 콜백을 실행합니다.
+        /// (응답이 먼저 도착했다면 pending에서 이미 제거되어 있으므로 자가 확인 후 조용히 종료)
+        /// </summary>
+        private IEnumerator LogOpTimeoutRoutine(string rid)
+        {
+            yield return new WaitForSeconds(LogOpTimeoutSec);
+
+            Action onTimeout;
+            lock (_pendingLogOps)
+            {
+                if (!_pendingLogTimeouts.TryGetValue(rid, out onTimeout)) yield break;
+                _pendingLogOps.Remove(rid);
+                _pendingLogTimeouts.Remove(rid);
+            }
+
+            DebugLog.Verbose($"[LogRPC] 응답 타임아웃 ({rid})");
+            onTimeout?.Invoke(); // 코루틴은 메인 스레드에서 실행되므로 직접 호출해도 안전
+        }
+
+        /// <summary>
+        /// 수신 스레드에서 호출: request_id로 pending 콜백을 찾아 메인 스레드 큐(_main)로 실행을 넘깁니다.
+        /// </summary>
+        private void ResolvePending(string json)
+        {
+            var rid = WsOpParser.QuickRequestId(json);
+            if (string.IsNullOrEmpty(rid)) return;
+
+            Action<string> onJson;
+            lock (_pendingLogOps)
+            {
+                if (!_pendingLogOps.TryGetValue(rid, out onJson)) return; // 타임아웃으로 이미 제거된 늦은 응답
+                _pendingLogOps.Remove(rid);
+                _pendingLogTimeouts.Remove(rid);
+            }
+
+            _main.Enqueue(() => onJson(json));
+        }
+
+        /// <summary>
+        /// 연결 종료/재연결 시 pending 전부를 타임아웃 콜백(빈 목록/false)으로 실패 처리합니다.
+        /// </summary>
+        private void FlushPendingLogOps()
+        {
+            List<Action> timeouts;
+            lock (_pendingLogOps)
+            {
+                if (_pendingLogTimeouts.Count == 0) return;
+                timeouts = new List<Action>(_pendingLogTimeouts.Values);
+                _pendingLogOps.Clear();
+                _pendingLogTimeouts.Clear();
+            }
+
+            foreach (var onTimeout in timeouts)
+            {
+                var cb = onTimeout;
+                _main.Enqueue(() => cb?.Invoke());
+            }
+        }
+
+        #endregion
+    }
+}

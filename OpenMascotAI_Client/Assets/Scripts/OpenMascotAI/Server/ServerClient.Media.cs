@@ -1,0 +1,185 @@
+using System;
+using System.Collections;
+using UnityEngine;
+using UnityEngine.Networking;
+using OpenMascotAI.Diagnostics;
+using OpenMascotAI.GUI;
+
+namespace OpenMascotAI.Server
+{
+    /// <summary>ServerClient의 미디어(ASR 업로드/상태 조회, 응답 완료 후 오디오 재생·텍스트 읽기 대기) 부분(partial).</summary>
+    public partial class ServerClient
+    {
+        #region ASR (음성 인식 업로드/상태 조회)
+
+        /// <summary>발화 WAV를 서버 /asr로 보내고 판정 결과를 콜백한다. 실패 시 null.</summary>
+        public void RequestAsr(byte[] wavBytes, Action<AsrResponse> onDone)
+        {
+            StartCoroutine(CoRequestAsr(wavBytes, onDone));
+        }
+
+        private IEnumerator CoRequestAsr(byte[] wavBytes, Action<AsrResponse> onDone)
+        {
+            WWWForm form = new WWWForm();
+            form.AddBinaryData("file", wavBytes, "utterance.wav", "audio/wav");
+            using UnityWebRequest www = UnityWebRequest.Post(asrUrl, form);
+            www.timeout = 20;   // 서버 내부 15초 타임아웃 + 여유
+            yield return www.SendWebRequest();
+
+            if (www.result != UnityWebRequest.Result.Success)
+            {
+                DebugLog.Verbose($"[ASR] 요청 실패: {www.error}");
+                onDone?.Invoke(null);
+                yield break;
+            }
+            AsrResponse res = null;
+            try { res = JsonUtility.FromJson<AsrResponse>(www.downloadHandler.text); }
+            catch (Exception e) { DebugLog.Verbose(e.ToString()); }
+            onDone?.Invoke(res);
+        }
+
+        /// <summary>마이크 시작 게이트용 — 서버 ASR 설정/준비 상태 조회. 실패 시 null.</summary>
+        public void RequestAsrStatus(Action<AsrStatusResponse> onDone)
+        {
+            StartCoroutine(CoRequestAsrStatus(onDone));
+        }
+
+        private IEnumerator CoRequestAsrStatus(Action<AsrStatusResponse> onDone)
+        {
+            using UnityWebRequest www = UnityWebRequest.Get(asrStatusUrl);
+            www.timeout = 5;
+            yield return www.SendWebRequest();
+
+            if (www.result != UnityWebRequest.Result.Success)
+            {
+                DebugLog.Verbose($"[ASR] 상태 조회 실패: {www.error}");
+                onDone?.Invoke(null);
+                yield break;
+            }
+            AsrStatusResponse res = null;
+            try { res = JsonUtility.FromJson<AsrStatusResponse>(www.downloadHandler.text); }
+            catch (Exception e) { DebugLog.Verbose(e.ToString()); }
+            onDone?.Invoke(res);
+        }
+
+        #endregion
+
+        #region Media (응답 완료 처리 · 오디오 재생)
+
+        /// <summary>
+        /// 응답 처리 완료 핸들러 (오디오 재생 또는 텍스트 읽기 대기)
+        /// </summary>
+        private void HandleResponseCompletion(string text, string audioFilename)
+        {
+            if (!string.IsNullOrEmpty(audioFilename))
+            {
+                var audioUrl = httpAudioBase + audioFilename;
+                // 🔥 추가: 기존 다운로드 코루틴이 있다면 종료 후 시작
+                if (_downloadAudioCo != null) StopCoroutine(_downloadAudioCo);
+                _downloadAudioCo = StartCoroutine(DownloadAndPlayAudio(audioUrl, text));
+            }
+            else
+            {
+                // 오디오 파일이 없으면 텍스트 길이에 맞춰 대기
+                float duration = CalculateReadingDuration(text);
+                if (_audioWaitCo != null) StopCoroutine(_audioWaitCo);
+                _audioWaitCo = StartCoroutine(WaitForTextReadRoutine(duration));
+            }
+        }
+
+        /// <summary>
+        /// 텍스트 길이에 따른 읽기 시간 계산 (평균 읽기 속도 기반)
+        /// </summary>
+        private float CalculateReadingDuration(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return 3.0f;
+            return Mathf.Max(3.0f, text.Length * 0.3f + 2.0f);
+        }
+
+        /// <summary>
+        /// 텍스트 읽기 시간만큼 대기 후 말풍선 닫기
+        /// </summary>
+        private IEnumerator WaitForTextReadRoutine(float duration)
+        {
+            yield return new WaitForSeconds(duration);
+            _panelManager.ResponseTextEnd(true);
+            SetLive2DIdle();
+            _hasActiveAnswer = false;
+            _audioWaitCo = null;
+        }
+
+        private IEnumerator DownloadAndPlayAudio(string audioUrl, string textContent)
+        {
+            using var req = new UnityWebRequest(audioUrl, UnityWebRequest.kHttpVerbGET);
+            _activeAudioReq = req; // 🔥 통신 추적 시작
+
+            // 🔥 수정: streamAudio를 false로 변경! (파일이 작으므로 한 번에 받는 것이 훨씬 안전함)
+            var dh = new DownloadHandlerAudioClip(audioUrl, AudioType.WAV) { streamAudio = false };
+            req.downloadHandler = dh;
+            
+            // 🔥 수정: 오디오 다운로드 타임아웃을 600초(10분)에서 15초로 대폭 단축하여 무한 멈춤 방지
+            req.timeout = 15; 
+
+            yield return req.SendWebRequest();
+
+            _activeAudioReq = null; // 🔥 통신 추적 해제
+
+            if (req.result != UnityWebRequest.Result.Success) 
+            {
+                DebugLog.Verbose($"Audio download failed: {req.error}. Fallback to text wait.");
+                float duration = CalculateReadingDuration(textContent);
+                if (_audioWaitCo != null) StopCoroutine(_audioWaitCo);
+                _audioWaitCo = StartCoroutine(WaitForTextReadRoutine(duration));
+                yield break;
+            }
+            
+            var clip = DownloadHandlerAudioClip.GetContent(req);
+            if (clip == null) 
+            {
+                float duration = CalculateReadingDuration(textContent);
+                if (_audioWaitCo != null) StopCoroutine(_audioWaitCo);
+                _audioWaitCo = StartCoroutine(WaitForTextReadRoutine(duration));
+                yield break;
+            }
+
+            if (_audioWaitCo != null) { StopCoroutine(_audioWaitCo); _audioSource.Stop(); _audioWaitCo = null; }
+            _audioSource.clip = clip;
+            // 에코 방어: TTS 재생 직전 마이크 입력을 폐기한다.
+            // 채팅 경로는 전송 시점에 이미 Suppress돼 있어 중복 호출이지만(플래그 설정이라 무해),
+            // 관찰/알림 선톡(observe_result·notification_result) 경로는 여기가 유일한 방어선이다.
+            // 해제는 WaitForAudioEndRoutine → ResponseTextEnd(true) → ResumeListening()으로 보장된다
+            // (재생이 멈추지 않아도 maxWaitTime에 강제 종료되고, 인터럽트 시엔 ForceStopResponse가 같은 경로를 탄다).
+            GameManager.Instance.StreamingSampleMic?.SuppressListening();
+            _audioSource.Play();
+            _audioWaitCo = StartCoroutine(WaitForAudioEndRoutine(_audioSource));
+            yield return _audioWaitCo;
+        }
+
+        private IEnumerator WaitForAudioEndRoutine(AudioSource audioSource)
+        {
+            // ✨ 안전장치: 오디오 길이보다 조금 더 긴 '최대 대기 시간' 계산
+            // 만약 사운드 장치 문제로 isPlaying이 안 꺼져도 이 시간이 지나면 강제 종료됩니다.
+            float maxWaitTime = audioSource.clip.length + 5.0f; 
+            float startTime = Time.realtimeSinceStartup;
+
+            while (audioSource.isPlaying)
+            {
+                // 장치 문제로 무한 루프에 빠지는 것을 방지
+                if (Time.realtimeSinceStartup - startTime > maxWaitTime)
+                {
+                    DebugLog.Verbose("[Client] 오디오 재생이 비정상적으로 길어짐. 강제 종료합니다.");
+                    break; 
+                }
+                yield return null;
+            }
+
+            yield return _wait2Sec; 
+            _panelManager.ResponseTextEnd(true);
+            SetLive2DIdle();
+            _hasActiveAnswer = false;
+            _audioWaitCo = null;
+        }
+
+        #endregion
+    }
+}

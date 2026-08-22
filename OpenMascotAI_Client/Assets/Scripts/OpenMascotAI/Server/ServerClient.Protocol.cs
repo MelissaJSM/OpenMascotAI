@@ -1,0 +1,128 @@
+using UnityEngine;
+using OpenMascotAI.Diagnostics;
+using OpenMascotAI.Server.Protocol;
+
+namespace OpenMascotAI.Server
+{
+    /// <summary>ServerClient의 수신 프로토콜 처리(op 분기·결과 핸들러) 부분(partial).</summary>
+    public partial class ServerClient
+    {
+        #region Incoming Handling (프로토콜 처리)
+
+        private void HandleIncoming(string json)
+        {
+            var op = WsOpParser.QuickOp(json);
+            switch (op)
+            {
+                case "server_ping":
+                    _lastServerPingAt = Time.realtimeSinceStartup;
+                    var pong = new Packet<ClientPongPayload> { op = "client_pong", data = new ClientPongPayload { ts = Time.time } };
+                    SendJson(pong);
+                    break;
+
+                // 관찰 결과와 알림 결과는 동일한 포맷(ObserveResult)으로 처리합니다.
+                case "observe_result":
+                case "notification_result":
+                    {
+                        var res = JsonUtility.FromJson<ObserveResult>(json);
+                        _main.Enqueue(() => OnObserveResult(res));
+                        break;
+                    }
+
+                case "chat_result":
+                    {
+                        var res = JsonUtility.FromJson<ChatResult>(json);
+                        _main.Enqueue(() => OnChatResult(res));
+                        break;
+                    }
+                
+                case "feedback_result":
+                    var fbRes = JsonUtility.FromJson<FeedbackResult>(json);
+                    _main.Enqueue(() => OnFeedbackResult(fbRes));
+                    break;
+
+                // 로그 RPC 응답 — request_id로 pending 콜백 매칭 (파싱·실행은 _main 큐에서)
+                case "log_query_result":
+                case "log_delete_result":
+                case "log_delete_all_result":
+                    ResolvePending(json);
+                    break;
+
+                case "monitoring":
+                    var monRes = JsonUtility.FromJson<MonitoringPacket>(json);
+                    _main.Enqueue(() => OnMonitoring(monRes));
+                    break;
+                case "error":
+                    DebugLog.Verbose(json);
+                    break;
+            }
+        }
+
+        private void OnObserveResult(ObserveResult res)
+        {
+            // 서버 응답 도달 시 타임아웃 코루틴 해제 및 락 동기화
+            if (_observeTimeoutCo != null)
+            {
+                StopCoroutine(_observeTimeoutCo);
+                _observeTimeoutCo = null;
+            }
+            _isObservingBusy = false;
+
+            if (res.should_speak)
+            {
+                // [2순위 설움] 유저가 채팅 응답을 기다리는 중이거나 이미 대화 중이면 무시
+                if (_isWaitingForChatResult || _hasActiveAnswer)
+                {
+                    DebugLog.Verbose("[관찰/알림 무시] 현재 유저 채팅 처리 중이거나 대화 중입니다.");
+                    return;
+                }
+
+                DebugLog.Verbose($"<color=cyan>[System 선톡]: {res.llm_response}</color> (이유: {res.reason})");
+
+                if (IsIntroScene()) return;
+
+                _hasActiveAnswer = true;
+
+                _emotialController.UpdateLive2DExpression(string.IsNullOrEmpty(res.emotion) ? "Neutral" : res.emotion);
+                _panelManager.ResponseTextProcess(res.llm_response, true);
+
+                // 로그 기록은 서버가 직접 수행 (2026-08-07 WS 로그 RPC 전환) — 답변 처리 완료 흐름(오디오 재생 등)만 실행
+                HandleResponseCompletion(res.llm_response, res.audio_filename);
+            }
+            else
+            {
+                if (desktopObserver.showDebugLog) DebugLog.Verbose($"[관찰/알림]: 할 말 없음 ({res.reason})");
+            }
+        }
+
+        private void OnChatResult(ChatResult res)
+        {
+            if (IsIntroScene()) return;
+
+            _isWaitingForChatResult = false; 
+            if (_hasActiveAnswer) ForceStopResponse(); 
+
+            _hasActiveAnswer = true;
+            _emotialController.UpdateLive2DExpression(string.IsNullOrEmpty(res.emotion) ? "Neutral" : res.emotion);
+            _panelManager.ResponseTextProcess(res.llm_response, true);
+
+            // 로그 기록은 서버가 직접 수행 (2026-08-07 WS 로그 RPC 전환)
+            HandleResponseCompletion(res.llm_response, res.audio_filename);
+        }
+
+        private void OnFeedbackResult(FeedbackResult res) {
+            // 피드백 UPDATE는 서버가 feedback_result 시점에 직접 수행 — 클라이언트는 UI 콜백만 실행
+            _onFeedbackCompleted?.Invoke(res.result);
+            _onFeedbackCompleted = null;
+        }
+
+        private void OnMonitoring(MonitoringPacket res) {
+            if (IsIntroScene()) return;
+            SetLive2DIdle();
+            SetConnectedStatus();
+            if (res?.gpus is { Length: > 0 }) _saveController.OnMonitoringGuiServer(res.status ?? "success", res.gpus);
+        }
+
+        #endregion
+    }
+}

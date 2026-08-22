@@ -1,0 +1,172 @@
+using System.Collections;
+using System.IO;
+using UnityEngine;
+using UnityEngine.Networking;
+using OpenMascotAI.Diagnostics;
+using S = OpenMascotAI.Settings.SettingsService;
+
+namespace OpenMascotAI.Server
+{
+    /// <summary>ServerClient의 화면 관찰(Observer)·알림(Notification) 업로드/전송 부분(partial).</summary>
+    public partial class ServerClient
+    {
+        #region Observer & Notification Logic (관찰 및 알림 로직)
+
+        /// <summary>
+        /// 화면 변화 감지 시 이미지를 업로드하고 관찰 패킷을 전송하는 코루틴입니다.
+        /// </summary>
+        private IEnumerator ProcessObserveRoutine(byte[] imageBytes)
+        {
+            // 방어 코드: 유저가 타이핑 중이거나, AI가 답변 중이거나, 채팅 응답 대기 중이거나, 이미 이미지 처리 중이면 스킵 (2순위)
+            if (IsUserTyping || _hasActiveAnswer || _isObservingBusy || _isWaitingForChatResult)
+            {
+                yield break;
+            }
+
+            // [LOCK] 잠금 시작
+            _isObservingBusy = true;
+            if (desktopObserver.showDebugLog) DebugLog.Verbose("[Client] 화면 변화 감지 -> 이미지 업로드 시작...");
+
+            // 1. 이미지 HTTP 업로드
+            string imageId = null;
+            WWWForm form = new WWWForm();
+            form.AddBinaryData("file", imageBytes, "screen.jpg", "image/jpeg");
+
+            using (UnityWebRequest www = UnityWebRequest.Post(uploadImageUrl, form))
+            {
+                www.timeout = requestTimeout;
+                yield return www.SendWebRequest();
+
+                if (www.result == UnityWebRequest.Result.Success)
+                {
+                    var json = www.downloadHandler.text;
+                    var res = JsonUtility.FromJson<UploadImageResponse>(json);
+                    if (res is { ok: true })
+                    {
+                        imageId = res.image_id;
+                    }
+                }
+                else
+                {
+                    DebugLog.Verbose($"[Client] Observe Upload Fail: {www.error}");
+                    _isObservingBusy = false; // 실패 시 잠금 해제
+                    yield break;
+                }
+            }
+
+            // 2. WS 패킷 전송 (업로드 성공 시)
+            // 업로드 하는 동안 상태가 변했을 수 있으므로 다시 체크
+            if (!string.IsNullOrEmpty(imageId) && !IsUserTyping && !_hasActiveAnswer && !_isWaitingForChatResult)
+            {
+                if (desktopObserver.showDebugLog) DebugLog.Verbose($"[Client] Sending Observe Packet ({imageId})");
+                
+                var pkt = new Packet<ObservePayload>
+                {
+                    op = "observe",
+                    data = new ObservePayload 
+                    { 
+                        image_id = imageId,
+                        user_name = S.Current.profile.userName // <-- ObservePayload 안으로 이동
+                    }
+                };
+                SendJson(pkt);
+
+                // 안전장치: 응답 누락 대비 60초 타임아웃
+                if (_observeTimeoutCo != null) StopCoroutine(_observeTimeoutCo);
+                _observeTimeoutCo = StartCoroutine(ReleaseBusyFlagAfterDelay(60.0f));
+            }
+            else
+            {
+                _isObservingBusy = false;
+            }
+        }
+
+        /// <summary>
+        /// 외부(NotificationManager 등)에서 알림이 발생했을 때 호출되는 메서드입니다.
+        /// </summary>
+        public void SendNotificationAlert(string appName, string content, string imagePath)
+        {
+            // 2순위: 현재 유저가 채팅 중이거나 응답을 기다리거나, 다른 말을 하고 있으면 알림은 무시합니다.
+            if (!IsOpen || IsUserTyping || _hasActiveAnswer || _isWaitingForChatResult || _isObservingBusy)
+            {
+                DebugLog.Verbose($"[알림 무시됨] 현재 루시아가 바쁩니다. ({appName}: {content})");
+                return;
+            }
+
+            StartCoroutine(NotificationRoutine(appName, content, imagePath));
+        }
+
+        private IEnumerator NotificationRoutine(string appName, string content, string imagePath)
+        {
+            _isObservingBusy = true; // 관찰과 락을 공유 (중복 실행 방지)
+            string imageId = null;
+
+            // 이미지가 있다면 (카카오톡 캡처 등) 업로드 먼저 수행
+            if (!string.IsNullOrEmpty(imagePath) && File.Exists(imagePath))
+            {
+                byte[] imageBytes = File.ReadAllBytes(imagePath);
+                
+                // 파일 전송 준비가 끝났으므로 원본 삭제 (용량 관리)
+                try { File.Delete(imagePath); } catch { }
+
+                WWWForm form = new WWWForm();
+                form.AddBinaryData("file", imageBytes, "noti.jpg", "image/jpeg");
+
+                using UnityWebRequest www = UnityWebRequest.Post(uploadImageUrl, form);
+                www.timeout = requestTimeout;
+                yield return www.SendWebRequest();
+
+                if (www.result == UnityWebRequest.Result.Success)
+                {
+                    var res = JsonUtility.FromJson<UploadImageResponse>(www.downloadHandler.text);
+                    if (res is { ok: true })
+                    {
+                        imageId = res.image_id;
+                    }
+                }
+                else
+                {
+                    DebugLog.Verbose($"[Client] Notification Image Upload Fail: {www.error}");
+                }
+            }
+
+            // 업로드 하는 동안 유저가 채팅을 쳤는지 다시 확인
+            if (IsUserTyping || _hasActiveAnswer || _isWaitingForChatResult)
+            {
+                _isObservingBusy = false;
+                yield break;
+            }
+
+            // 알림 패킷 생성 및 전송
+            var pkt = new Packet<NotificationPayload>
+            {
+                op = "notification", // 서버 백엔드에서 해당 op 처리 필요
+                data = new NotificationPayload
+                {
+                    app_name = appName,
+                    content = content,
+                    image_id = imageId,
+                    user_name = S.Current.profile.userName
+                }
+            };
+            SendJson(pkt);
+
+            // 안전장치 타임아웃
+            if (_observeTimeoutCo != null) StopCoroutine(_observeTimeoutCo);
+            _observeTimeoutCo = StartCoroutine(ReleaseBusyFlagAfterDelay(60.0f));
+        }
+
+        private IEnumerator ReleaseBusyFlagAfterDelay(float delay)
+        {
+            yield return new WaitForSeconds(delay);
+            if (_isObservingBusy)
+            {
+                DebugLog.Verbose("[Client] 관찰/알림 응답 타임아웃. 락을 강제 해제합니다.");
+                _isObservingBusy = false;
+            }
+            _observeTimeoutCo = null;
+        }
+
+        #endregion
+    }
+}

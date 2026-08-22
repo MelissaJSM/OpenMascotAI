@@ -1,0 +1,30 @@
+using System;
+
+namespace OpenMascotAI.Server.Protocol
+{
+    /// <summary>
+    /// WS 수신 JSON을 JsonUtility로 파싱하기 전에 최상위 문자열 필드 하나만 경량 추출합니다.
+    /// (수신 스레드에서 op 분기·request_id 상관용 — 없으면 null)
+    /// </summary>
+    public static class WsOpParser
+    {
+        /// <summary>최상위 "op" 문자열 값. 없으면 null.</summary>
+        public static string QuickOp(string json) => QuickString(json, "\"op\"");
+
+        /// <summary>최상위 "request_id" 문자열 값. 없으면 null. (QuickOp과 동일 기법)</summary>
+        public static string QuickRequestId(string json) => QuickString(json, "\"request_id\"");
+
+        private static string QuickString(string json, string key)
+        {
+            int i = json.IndexOf(key, StringComparison.Ordinal);
+            if (i < 0) return null;
+            int c = json.IndexOf(':', i + key.Length);
+            if (c < 0) return null;
+            int q1 = json.IndexOf('"', c + 1);
+            if (q1 < 0) return null;
+            int q2 = json.IndexOf('"', q1 + 1);
+            if (q2 < 0) return null;
+            return json.Substring(q1 + 1, q2 - q1 - 1);
+        }
+    }
+}

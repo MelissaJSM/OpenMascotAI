@@ -103,7 +103,7 @@ Assets/Scripts/OpenMascotAI/
  ├─ Intro                인트로 흐름 · 업데이트 확인/적용
  ├─ Live2D               Cubism 제어(표정·모션·립싱크)
  ├─ Notifications, Windows  토스트/카톡 워처 · 트레이 · 투명 창 · Win32 유틸
- ├─ Server               서버 클라이언트(WS/HTTP) · 프로토콜 DTO · 설정 컨트롤러 · 모델 다운로더
+ ├─ Server               서버 클라이언트(WS/HTTP) · 프로토콜 DTO/파서(Protocol/, asmdef) · 설정 컨트롤러 · 모델 다운로더
  ├─ Settings             설정 서비스 · 그래픽 프리셋 · 마이그레이션(asmdef)
  └─ Editor               씬 베이커(설정 탭·스킨·캐릭터 UI 등)
 CharacterPacks/          기본 캐릭터 팩(Lucia, RadDoll, DefaultVrma)

@@ -1,0 +1,327 @@
+using System;
+using System.Collections;
+using System.Net.WebSockets;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using UnityEngine;
+using UnityEngine.Networking;
+using OpenMascotAI.Diagnostics;
+using OpenMascotAI.GUI;
+using OpenMascotAI.Settings;
+
+namespace OpenMascotAI.Server
+{
+    /// <summary>ServerClient의 통신(WebSocket 연결·수신·감시·종료·재연결, 헬스체크, JSON 송신) 부분(partial).</summary>
+    public partial class ServerClient
+    {
+        #region Transport & Lifecycle (통신 및 생명주기)
+        
+        private void ResetTransport()
+        {
+            try { _ws?.Abort(); } catch { }
+            try { _ws?.Dispose(); } catch { }
+            _ws = null;
+            try { _cts?.Cancel(); } catch { }
+            try { _cts?.Dispose(); } catch { }
+            _cts = null;
+            _lastServerPingAt = -999f;
+        }
+
+        private IEnumerator CheckHealthAndLog()
+        {
+            // 실패 로그 스로틀: 1초 간격 재시도라 매번 기록하면 디버그 버퍼를 도배한다 —
+            // 첫 실패·코드/오류가 바뀔 때, 그리고 30회마다 한 줄만 남긴다.
+            long lastCode = -1; string lastErr = null; int attempts = 0;
+            while (_run)
+            {
+                using (var req = UnityWebRequest.Get(healthUrl))
+                {
+                    req.timeout = 3;
+                    yield return req.SendWebRequest();
+
+                    // 1. 통신 실패 (503 에러 등)
+                    if (req.result != UnityWebRequest.Result.Success) 
+                    {
+                        attempts++;
+                        if (req.responseCode != lastCode || req.error != lastErr)
+                        {
+                            lastCode = req.responseCode; lastErr = req.error;
+                            DebugLog.Verbose($"[WS] health check fail ({req.responseCode}): {req.error}. 서버 준비 대기중... (1초 후 재시도)");
+                        }
+                        else if (attempts % 30 == 0) DebugLog.Verbose($"[WS] health check 대기 중 ({attempts}회)");
+                
+                        yield return new WaitForSeconds(1f); // 1초 대기 후 다음 루프로
+                        continue; 
+                    }
+
+                    // 2. 통신 성공 -> 파싱 시도
+                    string jsonResponse = req.downloadHandler.text;
+                    bool isSuccess = false; // 파싱 성공 여부를 저장할 변수
+
+                    try
+                    {
+                        HealthResponse healthData = JsonUtility.FromJson<HealthResponse>(jsonResponse);
+
+                        DebugLog.Verbose($"[WS] health ok. 연결된 모델: {healthData.model_name}");
+                        DebugLog.Verbose($"[WS] health ok. 연결된 캐릭터 이름: {healthData.character_name}");
+                        
+                        // 설정창 밖 직접 기록.
+                        // 설정창이 열려 있을 때의 커밋 안전성(Task 11 리뷰 I1): 확인 시
+                        // SettingController.OnSettingsApply가 이 필드를 Draft로 이월한다
+                        // (이월 목록에 필드를 추가할 때 그쪽도 함께 갱신할 것).
+                        OpenMascotAI.Settings.SettingsService.EnsureInitialized();
+                        OpenMascotAI.Settings.SettingsService.Current.voice.callName = healthData.character_name;
+                        OpenMascotAI.Settings.SettingsService.Save();
+                        
+                        _panelManager.SetTalkCharacterName();
+
+                        // 서버 버전 호환 안내(스펙 서버 업데이트 §4) — 부팅을 막지 않고 상태 줄·로그로만.
+                        // 구버전 서버는 version 키가 없어 null → "" → Unknown("서버 버전 확인 불가").
+                        RuntimeState.ServerVersion = healthData.version ?? "";
+                        var compat = OpenMascotAI.Intro.VersionCompat.Judge(Application.version, RuntimeState.ServerVersion);
+                        bool newlyMismatched = compat == OpenMascotAI.Intro.VersionCompatLevel.Mismatch && _serverCompat != compat;
+                        _serverCompat = compat;
+                        _healthChecked = true;
+                        if (newlyMismatched)   // 재연결마다 헬스체크가 다시 돌아도 경고는 불일치로 바뀔 때 한 번만
+                            Debug.LogWarning($"[Version] 서버 {RuntimeState.ServerVersion} ≠ 클라 {Application.version} — 서버 업데이트 권장");
+                        SetConnectedStatus();   // 이미 "정상"으로 칠해진 상태 줄에 꼬리를 반영
+
+                        // 1단계: 먼저 gemma3 (또는 gemma-3) 모델인지 확인합니다.
+                        if (Regex.IsMatch(healthData.model_name, "gemma-?3", RegexOptions.IgnoreCase))
+                        {
+                            // 2단계: gemma3 모델 중에서도 1b 또는 270m 사이즈인지 확인합니다.
+                            if (Regex.IsMatch(healthData.model_name, "1b|270m", RegexOptions.IgnoreCase))
+                            {
+                                DebugLog.Verbose($"경고! 작은 사이즈의 모델({healthData.model_name})이 감지되었습니다. 멀티모달을 비활성화합니다.");
+            
+                                if (RuntimeState.IsRealTalk)
+                                {
+                                    _settingController.OnClickRealTalk();
+                                }
+
+                                RuntimeState.CanPressedPicture = false;
+                                // 액션 아이콘 퇴역(5차) — 이 파일의 메인 UI 버튼 제어는 전부
+                                // SetMainUiInteractable 경유. 참조가 비어도 정상 동작한다.
+                                _settingController.SetMainUiInteractable(UISettingEnums.MainUiButtonEnum.RealTalkButton, false);
+                            }
+                            // 3단계: gemma3 모델이지만, 1b/270m이 아닌 경우 (예: 8b, 27b 등 일반/대형 모델)
+                            else
+                            {
+                                DebugLog.Verbose($"Gemma 3 일반 모델({healthData.model_name})이 감지되었습니다. 정상 작동합니다.");
+            
+                                // 필요하다면 이곳에 일반 Gemma 3 전용 로직을 추가할 수 있습니다.
+                                RuntimeState.CanPressedPicture = true;
+                                _settingController.SetMainUiInteractable(UISettingEnums.MainUiButtonEnum.RealTalkButton, true);
+                            }
+
+                            if (RuntimeState.IsThink)
+                            {
+                                _toggleManager.IsThink();
+                            }
+                            _settingController.SetMainUiInteractable(UISettingEnums.MainUiButtonEnum.ThinkButton, false);
+                        }
+                        else
+                        {
+                            RuntimeState.CanPressedPicture = true;
+                            _settingController.SetMainUiInteractable(UISettingEnums.MainUiButtonEnum.RealTalkButton, true);
+                            _settingController.SetMainUiInteractable(UISettingEnums.MainUiButtonEnum.ThinkButton, true);
+                        }
+                        
+                        _settingController.SetMainUiInteractable(UISettingEnums.MainUiButtonEnum.MicsButton, true);
+                        
+
+                        isSuccess = true; // 에러 없이 여기까지 왔다면 성공!
+                    }
+                    catch (Exception e)
+                    {
+                        DebugLog.Verbose($"[WS] health JSON 파싱 실패: {e.Message}. 1초 후 재시도...");
+                    }
+
+                    // 3. try-catch 블록 밖에서 yield 처리
+                    if (isSuccess)
+                    {
+                        yield break; // 완벽하게 성공했으므로 코루틴(반복) 종료
+                    }
+                    else
+                    {
+                        yield return new WaitForSeconds(1f); // 파싱 실패 시 1초 대기 후 다음 루프로
+                    }
+                }
+            }
+        }
+
+        private async Task ConnectLoop()
+        {
+            float backoff = reconnectInitialDelay;
+            while (_run)
+            {
+                if (_connecting || IsOpen) { await Task.Delay(200); continue; }
+                _connecting = true;
+                try
+                {
+                    await ConnectOnce();
+                    backoff = reconnectInitialDelay;
+                    _ = ReceiveLoop();
+                    _ = WatchdogLoop();
+            
+                    _main.Enqueue(() => 
+                    {
+                        wsDetect.sprite = wsConnect;
+                        StartCoroutine(CheckHealthAndLog());
+                    });
+                }
+                catch
+                {
+                    wsDetect.sprite = wsError;
+                    ResetTransport();
+                    if (!autoReconnect) break;
+                    await Task.Delay(TimeSpan.FromSeconds(backoff));
+                    backoff = Mathf.Min(backoff * 2f, reconnectMaxDelay);
+                    
+                    if (_streamingSampleMic.IsRunning)
+                    {
+                        _streamingSampleMic.OnButtonPressed();
+                    }
+                    _settingController.SetMainUiInteractable(UISettingEnums.MainUiButtonEnum.MicsButton, false);
+                    
+                    if (RuntimeState.IsRealTalk)
+                    {
+                        _settingController.OnClickRealTalk();
+                    }
+                    _settingController.SetMainUiInteractable(UISettingEnums.MainUiButtonEnum.RealTalkButton, false);
+                    if (RuntimeState.IsThink)
+                    {
+                        _toggleManager.IsThink();
+                    }
+                    _settingController.SetMainUiInteractable(UISettingEnums.MainUiButtonEnum.ThinkButton, false);
+                    RuntimeState.CanPressedPicture = false;
+                }
+                finally { _connecting = false; }
+            }
+        }
+
+        private async Task ConnectOnce()
+        {
+            ResetTransport();
+            _cts = new CancellationTokenSource();
+            _ws = new ClientWebSocket();
+            _ws.Options.KeepAliveInterval = TimeSpan.FromSeconds(30);
+            using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(connectTimeout));
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token, timeoutCts.Token);
+            await _ws.ConnectAsync(new Uri(wsUrl), linked.Token);
+            _main.Enqueue(() =>
+            {
+                SetConnectedStatus();
+                SetDbStatusText("서버 연결됨(내장 DB)", new Color32(50, 205, 50, 255));
+            });
+        }
+
+        private async Task ReceiveLoop()
+        {
+            var buf = new byte[64 * 1024];
+            try
+            {
+                while (IsOpen && _cts is { IsCancellationRequested: false })
+                {
+                    var ms = new System.IO.MemoryStream();
+                    WebSocketReceiveResult res;
+                    do
+                    {
+                        res = await _ws.ReceiveAsync(new ArraySegment<byte>(buf), _cts.Token);
+                        if (res.MessageType == WebSocketMessageType.Close) { await Close("server close", hard: true); return; }
+                        ms.Write(buf, 0, res.Count);
+                    } while (!res.EndOfMessage);
+
+                    if (res.MessageType == WebSocketMessageType.Text) HandleIncoming(Encoding.UTF8.GetString(ms.ToArray()));
+                }
+            }
+            catch { await Close("recv exception", hard: true); }
+        }
+
+        private async Task WatchdogLoop()
+        {
+            while (IsOpen && _cts is { IsCancellationRequested: false })
+            {
+                if (_lastServerPingAt > 0 && (Time.realtimeSinceStartup - _lastServerPingAt) > heartbeatGrace)
+                {
+                    await Close("server_ping timeout", hard: true);
+                    break;
+                }
+                await Task.Delay(250);
+            }
+        }
+
+        private bool IsOpen => _ws is { State: WebSocketState.Open };
+
+        private async Task Close(string reason, bool hard = false)
+        {
+            if (_closing) return;
+            _closing = true;
+            try
+            {
+                if (_ws is { State: WebSocketState.Open } && !hard)
+                {
+                    using var t = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                    await _ws.CloseAsync(WebSocketCloseStatus.NormalClosure, reason, t.Token);
+                }
+                else _ws?.Abort();
+            }
+            catch { }
+            finally
+            {
+                ResetTransport();
+                _closing = false;
+
+                // 연결이 끊기면 대기 중인 로그 RPC는 전부 실패(빈 목록/false) 처리
+                FlushPendingLogOps();
+
+                _main.Enqueue(() =>
+                {
+                    if (!IsIntroScene() && !_hasActiveAnswer && _audioWaitCo == null)
+                    {
+                        SetServerStatusText("연결 끊김", Color.red);
+                        SetDbStatusText("서버 연결 안 됨", Color.red);
+                        _actionManager.ErrorCharacterAction(0, false);
+                    }
+                });
+            }
+        }
+        
+        
+        /// <summary>
+        /// 새로운 서버 설정을 적용하고 기존 연결을 강제로 끊어 재연결을 유도합니다.
+        /// </summary>
+        public void ApplyServerSettingsAndReconnect()
+        {
+            // 1. 새로운 IP와 포트로 URL 문자열들을 갱신합니다.
+            BuildUrlsFromSettings();
+
+            // 2. 기존에 연결되어 있던 웹소켓을 강제로 닫습니다.
+            // 연결이 끊어지면 ConnectLoop()가 이를 감지하고 바뀐 URL로 다시 연결을 시도하게 됩니다.
+            if (IsOpen || _connecting)
+            {
+                _ = Close("Settings changed", hard: true);
+            }
+        }
+
+        private void SendJson<T>(Packet<T> pkt)
+        {
+            if (!IsOpen) { DebugLog.Verbose("WS not connected"); return; }
+            try
+            {
+                var json = JsonUtility.ToJson(pkt);
+                var bytes = Encoding.UTF8.GetBytes(json);
+                _ = _ws.SendAsync(bytes, WebSocketMessageType.Text, true, _cts.Token);
+            }
+            catch (Exception ex)
+            {
+                DebugLog.Verbose($"SendJson failed: {ex.Message}");
+                _ = Close("send failed", hard: true);
+            }
+        }
+
+        #endregion
+    }
+}
