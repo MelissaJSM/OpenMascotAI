@@ -103,7 +103,9 @@ namespace OpenMascotAI.Jarvis.Tools
                 const string key = @"HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
                 var r = PsRunner.Run($"Set-ItemProperty -Path '{key}' -Name AppsUseLightTheme -Value {light} -Type DWord; " +
                                      $"Set-ItemProperty -Path '{key}' -Name SystemUsesLightTheme -Value {light} -Type DWord", 15);
-                return Task.FromResult(r.ExitCode == 0
+                // PowerShell은 Set-ItemProperty가 실패해도(권한·키 없음) 종료 코드 0으로 끝나는 일이 있다 —
+                // 오류 스트림에 뭔가 찍혔으면 실패로 본다(DisplayTools 밝기와 같은 판정).
+                return Task.FromResult(r.ExitCode == 0 && r.Stderr.Length == 0
                     ? ToolOutcome.Success(on ? "어두운 모드로 바꿨어요" : "밝은 모드로 바꿨어요")
                     : ToolOutcome.Failure("theme_failed", r.Combined));
             });
@@ -113,6 +115,9 @@ namespace OpenMascotAI.Jarvis.Tools
                 string path = paths.Normalize(a.GetString("path"));
                 if (string.IsNullOrEmpty(path)) return Task.FromResult(ToolOutcome.Failure("missing path"));
                 if (!File.Exists(path)) return Task.FromResult(ToolOutcome.Failure("not_found", path));
+                // SystemParametersInfo는 그림이 아닌 파일에도 true를 돌려주고 배경을 검게 만든다 — 확장자를 먼저 거른다.
+                if (Array.IndexOf(WallpaperExt, Path.GetExtension(path).ToLowerInvariant()) < 0)
+                    return Task.FromResult(ToolOutcome.Failure("not_image", "배경화면은 jpg·png·bmp 그림만 쓸 수 있어요"));
                 try
                 {
                     bool ok = Win32.SystemParametersInfo(Win32.SPI_SETDESKWALLPAPER, 0, path,
@@ -123,6 +128,9 @@ namespace OpenMascotAI.Jarvis.Tools
                 catch (Exception e) { return Task.FromResult(ToolOutcome.Failure("wallpaper_failed", e.Message)); }
             });
         }
+
+        /// <summary>배경화면으로 허용하는 확장자 — 윈도우가 바탕화면 배경으로 받아주는 형식.</summary>
+        static readonly string[] WallpaperExt = { ".jpg", ".jpeg", ".png", ".bmp" };
 
         // ── 설정 페이지 별칭 ──────────────────────────────────────────────
         static readonly Dictionary<string, string> SettingsPages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -225,7 +233,8 @@ namespace OpenMascotAI.Jarvis.Tools
             {
                 foreach (var d in DriveInfo.GetDrives())
                 {
-                    if (!d.IsReady || d.DriveType != DriveType.Fixed) continue;
+                    // DriveType을 먼저 본다 — IsReady는 네트워크/광학 드라이브에서 수 초씩 멈출 수 있다(메인스레드 정지).
+                    if (d.DriveType != DriveType.Fixed || !d.IsReady) continue;
                     sb.Append("Disk ").Append(d.Name).Append(": ").Append(Gb(d.AvailableFreeSpace)).Append(" free / ").Append(Gb(d.TotalSize)).Append('\n');
                 }
             }

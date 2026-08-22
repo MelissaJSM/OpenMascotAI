@@ -66,7 +66,11 @@ namespace OpenMascotAI.Jarvis.Tools
                 var p = Need(P, a, "path"); if (!File.Exists(p)) return ToolOutcome.Failure("file_not_found", p);
                 if (!TextExt.Contains(Path.GetExtension(p).ToLowerInvariant())) return ToolOutcome.Failure("not_text", "텍스트 파일만 읽을 수 있어요");
                 int max = Math.Max(1, Math.Min(4000, a.GetInt("max_chars", 4000)));
-                var s = File.ReadAllText(p); return ToolOutcome.Success(s.Length <= max ? s : s.Substring(0, max));
+                // 통째로 읽으면 수백 MB짜리 로그 하나에 메모리가 터진다 — 앞의 max자만 흘려 읽는다.
+                var buf = new char[max];
+                int n;
+                using (var sr = new StreamReader(p, true)) n = sr.ReadBlock(buf, 0, max);
+                return ToolOutcome.Success(new string(buf, 0, n));
             }));
             yield return new LambdaTool("write_text_file", JarvisCategories.File, (a, h, ct) => Do(() =>
             {

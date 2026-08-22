@@ -78,6 +78,8 @@ namespace OpenMascotAI.Jarvis.Tools.Native
         public const int SW_HIDE = 0, SW_SHOWNORMAL = 1, SW_MAXIMIZE = 3, SW_SHOW = 5, SW_MINIMIZE = 6, SW_RESTORE = 9;
         public const uint WM_CLOSE = 0x0010, WM_SYSCOMMAND = 0x0112;
         public const int SC_MONITORPOWER = 0xF170;
+        /// <summary>SendMessageTimeout 플래그 — 받는 창이 멈춰 있으면 기다리지 않고 곧바로 돌아온다.</summary>
+        public const uint SMTO_ABORTIFHUNG = 0x0002;
         public const uint SWP_NOSIZE = 0x0001, SWP_NOMOVE = 0x0002, SWP_NOZORDER = 0x0004, SWP_NOACTIVATE = 0x0010, SWP_SHOWWINDOW = 0x0040;
         public static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
         public static readonly IntPtr HWND_NOTOPMOST = new IntPtr(-2);
@@ -114,6 +116,9 @@ namespace OpenMascotAI.Jarvis.Tools.Native
         [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
         [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
         [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+        // HWND_BROADCAST로 SendMessage를 쓰면 응답 없는 창 하나 때문에 무한정 멈춘다 — 브로드캐스트는 Timeout 판을 쓴다.
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam, uint fuFlags, uint uTimeout, out IntPtr lpdwResult);
         // GetWindowLongPtrW는 64비트 user32에만 있는 export다(32비트에는 GetWindowLong뿐).
         // 이 프로젝트는 x64 전용 빌드이므로 분기 없이 W 진입점을 직접 부른다.
         [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", CharSet = CharSet.Unicode, SetLastError = true)]

@@ -22,7 +22,9 @@ namespace OpenMascotAI.Jarvis.Tools
                 int level = Math.Max(0, Math.Min(100, a.GetInt("level", 50)));
                 try
                 {
-                    var r = PsRunner.Run($"(Get-WmiObject -Namespace root/WMI -Class WmiMonitorBrightnessMethods).WmiSetBrightness(1,{level})", 15);
+                    // 인스턴스가 없으면 (…) 는 $null이 되고 .WmiSetBrightness 호출이 조용히 죽는다(패널이 여럿일 때도 첫 개만).
+                    // ForEach-Object로 돌리면 0개일 때는 아무 일도 없고, 여러 개면 전부 적용된다.
+                    var r = PsRunner.Run($"Get-WmiObject -Namespace root/WMI -Class WmiMonitorBrightnessMethods | ForEach-Object {{ $_.WmiSetBrightness(1,{level}) }}", 15);
                     if (r.ExitCode != 0 || r.Stderr.Length > 0)
                         return Task.FromResult(ToolOutcome.NotSupported("이 모니터는 밝기 조절을 지원하지 않아요 — 노트북 내장 화면만 됩니다"));
                     return Task.FromResult(ToolOutcome.Success($"brightness: {level}%"));
@@ -35,7 +37,9 @@ namespace OpenMascotAI.Jarvis.Tools
                 try
                 {
                     // SC_MONITORPOWER lParam 2 = 전원 끔(1=절전, -1=켬)
-                    Win32.SendMessage(Win32.HWND_BROADCAST, Win32.WM_SYSCOMMAND, (IntPtr)Win32.SC_MONITORPOWER, (IntPtr)2);
+                    // 브로드캐스트에 SendMessage를 쓰면 응답 없는 창 하나 때문에 메인스레드가 통째로 멈춘다 — 1초 타임아웃.
+                    Win32.SendMessageTimeout(Win32.HWND_BROADCAST, Win32.WM_SYSCOMMAND, (IntPtr)Win32.SC_MONITORPOWER, (IntPtr)2,
+                                             Win32.SMTO_ABORTIFHUNG, 1000, out _);
                     return Task.FromResult(ToolOutcome.Success("화면을 껐어요 — 마우스나 키보드를 누르면 다시 켜져요"));
                 }
                 catch (Exception e) { return Task.FromResult(ToolOutcome.Failure("display_off_failed", e.Message)); }

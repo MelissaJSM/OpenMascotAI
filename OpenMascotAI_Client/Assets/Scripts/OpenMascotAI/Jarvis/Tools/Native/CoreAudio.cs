@@ -199,9 +199,19 @@ namespace OpenMascotAI.Jarvis.Tools.Native
         static IAudioEndpointVolume EndpointVolume(out IMMDevice device)
         {
             device = DefaultRenderDevice();
-            var iid = typeof(IAudioEndpointVolume).GUID;
-            Check(device.Activate(ref iid, CLSCTX_ALL, IntPtr.Zero, out object obj), "Activate(IAudioEndpointVolume)");
-            return (IAudioEndpointVolume)obj;
+            try
+            {
+                var iid = typeof(IAudioEndpointVolume).GUID;
+                Check(device.Activate(ref iid, CLSCTX_ALL, IntPtr.Zero, out object obj), "Activate(IAudioEndpointVolume)");
+                return (IAudioEndpointVolume)obj;
+            }
+            catch
+            {
+                // 여기서 던지면 호출부의 try/finally(Release(device))가 아예 시작되지 않아 RCW가 샌다 — 직접 놓아준다.
+                Release(device);
+                device = null;
+                throw;
+            }
         }
 
         static float Clamp01(float v) => v < 0f ? 0f : v > 1f ? 1f : v;
