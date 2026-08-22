@@ -314,9 +314,9 @@ CATALOG: List[ToolSpec] = [
     ToolSpec("ocr_active_window", "screen", "Extract text from the active window (OCR, max 2000 chars)"),
     # ── 4.14 self (the mascot itself) ─────────────────────────────────────────
     ToolSpec("mascot", "self", "Control the mascot app itself",
-             {"action": _s(enum=["open_settings", "open_tab", "toggle_observe", "toggle_tts", "set_tts_volume",
+             {"action": _s(enum=["open_settings", "open_tab", "toggle_observe", "toggle_think",
                                  "hide", "show", "move_to", "set_character", "open_log"]),
-              "value": _s("tab name / on|off / 0-100 / corner / character name")},
+              "value": _s("tab name / on|off / corner / character name")},
              ("action",)),
     ToolSpec("mascot_status", "self", "Observe mode, TTS, character, server connection status"),
     # ── 4.15 network ──────────────────────────────────────────────────────────
