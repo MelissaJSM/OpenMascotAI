@@ -1,0 +1,247 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# Core/ai/jarvis_tools.py
+# 자비스 모드 도구 카탈로그(단일 출처) — 도구 정의·카테고리 필터·위험등급·툴콜 파싱·토큰 추정.
+# 클라이언트는 여기 이름으로만 디스패치한다(정의를 따로 들지 않는다). 스펙 §4·§5·§6.1.
+# ──────────────────────────────────────────────────────────────────────────────
+from __future__ import annotations
+
+import json
+import re
+import uuid
+from dataclasses import dataclass, field
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+# 설정 탭의 '도구 허용' 토글 단위. 꺼진 카테고리의 도구는 프롬프트에서 빠진다.
+CATEGORIES = [
+    "app", "window", "system", "display", "file", "web", "shell", "media",
+    "input", "timer", "clipboard", "notes", "screen", "self", "network",
+]
+# 기본 허용값 — shell만 OFF.
+DEFAULT_ALLOW = {c: (c != "shell") for c in CATEGORIES}
+
+# 확인(confirm) 그룹 — 설정 탭의 '한 번 더 묻기' 토글 단위.
+RISK_GROUPS = ["powershell", "power", "recycle", "force_kill", "file_overwrite", "input"]
+
+MAX_OUTPUT_CHARS = 2000
+
+
+@dataclass(frozen=True)
+class ToolSpec:
+    name: str
+    category: str
+    description: str
+    parameters: Dict[str, Any] = field(default_factory=dict)   # JSON Schema properties
+    required: Tuple[str, ...] = ()
+    risk_group: Optional[str] = None                            # 고정 confirm 그룹
+    dynamic_risk: Optional[Callable[[dict], Optional[str]]] = None  # 인자에 따른 그룹
+
+
+def _s(desc: str = "", enum: Optional[List[str]] = None) -> dict:
+    d: Dict[str, Any] = {"type": "string"}
+    if desc: d["description"] = desc
+    if enum: d["enum"] = enum
+    return d
+
+
+def _i(desc: str = "", minimum: Optional[int] = None, maximum: Optional[int] = None) -> dict:
+    d: Dict[str, Any] = {"type": "integer"}
+    if desc: d["description"] = desc
+    if minimum is not None: d["minimum"] = minimum
+    if maximum is not None: d["maximum"] = maximum
+    return d
+
+
+def _b(desc: str = "") -> dict:
+    d: Dict[str, Any] = {"type": "boolean"}
+    if desc: d["description"] = desc
+    return d
+
+
+def _arr_s(desc: str = "") -> dict:
+    d: Dict[str, Any] = {"type": "array", "items": {"type": "string"}}
+    if desc: d["description"] = desc
+    return d
+
+
+def _power_risk(args: dict) -> Optional[str]:
+    return None if args.get("action") == "lock" else "power"
+
+
+def _close_app_risk(args: dict) -> Optional[str]:
+    return "force_kill" if args.get("force") else None
+
+
+def _write_risk(args: dict) -> Optional[str]:
+    # 덮어쓰기 여부는 파일 존재를 아는 클라이언트가 최종 판정(스펙 §5). append면 확인 불필요.
+    return None if args.get("append") else "file_overwrite"
+
+
+LEVEL = _i("0-100", 0, 100)
+PATH = _s("file or folder path; ~, %ENV%, desktop-relative allowed")
+TITLE = _s("window title substring (case-insensitive)")
+
+CATALOG: List[ToolSpec] = [
+    # ── 4.1 app ───────────────────────────────────────────────────────────────
+    ToolSpec("launch_app", "app", "Launch an app by alias, Start-menu name, or path",
+             {"name_or_path": _s("e.g. notepad, 계산기, chrome, C:\\\\x.exe"), "args": _s("command-line args")},
+             ("name_or_path",)),
+    ToolSpec("close_app", "app", "Close an app gracefully; force=true kills it",
+             {"name": _s("process or window name"), "force": _b()}, ("name",), dynamic_risk=_close_app_risk),
+    ToolSpec("restart_app", "app", "Close then relaunch an app", {"name": _s()}, ("name",)),
+    ToolSpec("list_processes", "app", "Top processes by cpu or memory",
+             {"sort": _s(enum=["cpu", "memory"]), "top": _i("default 10", 1, 50)}),
+    ToolSpec("kill_process", "app", "Force-kill a process by name or pid", {"name_or_pid": _s()}, ("name_or_pid",),
+             risk_group="force_kill"),
+    ToolSpec("is_running", "app", "Check whether a process is running", {"name": _s()}, ("name",)),
+    # ── 4.2 window ────────────────────────────────────────────────────────────
+    ToolSpec("list_windows", "window", "List visible top-level windows (title, process, monitor)"),
+    ToolSpec("get_active_window", "window", "Get the focused window"),
+    ToolSpec("focus_window", "window", "Bring a window to front", {"title": TITLE}, ("title",)),
+    ToolSpec("arrange_window", "window", "Minimize/maximize/restore or snap a window",
+             {"title": TITLE,
+              "action": _s(enum=["minimize", "maximize", "restore", "left", "right", "center", "fullscreen_off"]),
+              "monitor": _i("1-based monitor index", 1, 8)},
+             ("title", "action")),
+    ToolSpec("close_window", "window", "Close a window (WM_CLOSE)", {"title": TITLE}, ("title",)),
+    ToolSpec("set_always_on_top", "window", "Pin/unpin a window on top", {"title": TITLE, "on": _b()}, ("title", "on")),
+    ToolSpec("show_desktop", "window", "Minimize all windows and show the desktop"),
+    ToolSpec("snap_layout", "window", "Arrange several windows side by side",
+             {"layout": _s(enum=["two_side_by_side", "three_columns"]), "titles": _arr_s("windows in order")},
+             ("layout", "titles")),
+    # ── 4.3 system ────────────────────────────────────────────────────────────
+    ToolSpec("set_volume", "system", "Set master volume", {"level": LEVEL}, ("level",)),
+    ToolSpec("get_volume", "system", "Get master volume and mute state"),
+    ToolSpec("set_mute", "system", "Mute or unmute master volume", {"on": _b()}, ("on",)),
+    ToolSpec("set_app_volume", "system", "Set volume of one app in the mixer",
+             {"app": _s("process name"), "level": LEVEL}, ("app", "level")),
+    ToolSpec("power", "system", "Lock/sleep/hibernate/shutdown/restart/sign out",
+             {"action": _s(enum=["lock", "sleep", "hibernate", "shutdown", "restart", "sign_out"]),
+              "delay_sec": _i("delay before shutdown/restart", 0, 3600)},
+             ("action",), dynamic_risk=_power_risk),
+    ToolSpec("cancel_shutdown", "system", "Cancel a pending shutdown/restart"),
+    ToolSpec("get_system_info", "system", "CPU/RAM/GPU/VRAM/disk/battery/uptime summary"),
+    ToolSpec("get_battery", "system", "Battery percent, charging state, estimate"),
+    ToolSpec("empty_recycle_bin", "system", "Empty the recycle bin", risk_group="recycle"),
+    ToolSpec("open_settings_page", "system", "Open a Windows Settings page",
+             {"page": _s("alias e.g. display, sound, bluetooth, network, update, apps, privacy, night_light, or ms-settings: uri")},
+             ("page",)),
+    ToolSpec("toggle_dark_mode", "system", "Switch Windows app/system theme", {"on": _b("true=dark")}, ("on",)),
+    ToolSpec("set_wallpaper", "system", "Set desktop wallpaper from an image path", {"path": PATH}, ("path",)),
+    # ── 4.4 display ───────────────────────────────────────────────────────────
+    ToolSpec("set_brightness", "display", "Set screen brightness (laptops/supported monitors)", {"level": LEVEL}, ("level",)),
+    ToolSpec("turn_off_display", "display", "Turn the display off (any input wakes it)"),
+    ToolSpec("set_night_light", "display", "Turn Night light on/off", {"on": _b()}, ("on",)),
+    ToolSpec("list_monitors", "display", "List monitors with resolution and primary flag"),
+    # ── 4.5 file ──────────────────────────────────────────────────────────────
+    ToolSpec("open_path", "file", "Open a file/folder with its default app or Explorer", {"path": PATH}, ("path",)),
+    ToolSpec("open_with", "file", "Open a file with a specific app", {"path": PATH, "app": _s()}, ("path", "app")),
+    ToolSpec("list_dir", "file", "List a folder (max 200 entries)", {"path": PATH, "pattern": _s("glob like *.pdf")}, ("path",)),
+    ToolSpec("find_files", "file", "Find files by glob under desktop/documents/downloads or root",
+             {"pattern": _s("glob, e.g. *보고서*.docx"), "root": PATH, "max": _i("default 50", 1, 50)}, ("pattern",)),
+    ToolSpec("get_file_info", "file", "Size, dates, type of a path", {"path": PATH}, ("path",)),
+    ToolSpec("read_text_file", "file", "Read a text file (max 4000 chars)",
+             {"path": PATH, "max_chars": _i("", 1, 4000)}, ("path",)),
+    ToolSpec("write_text_file", "file", "Write or append text to a file (overwrite asks confirmation)",
+             {"path": PATH, "text": _s(), "append": _b()}, ("path", "text"), dynamic_risk=_write_risk),
+    ToolSpec("create_folder", "file", "Create a folder", {"path": PATH}, ("path",)),
+    ToolSpec("rename", "file", "Rename a file or folder", {"path": PATH, "new_name": _s()}, ("path", "new_name")),
+    ToolSpec("copy", "file", "Copy a file/folder (overwrite asks confirmation)",
+             {"src": PATH, "dst": PATH}, ("src", "dst"), risk_group=None),
+    ToolSpec("move", "file", "Move a file/folder (overwrite asks confirmation)",
+             {"src": PATH, "dst": PATH}, ("src", "dst"), risk_group=None),
+    ToolSpec("move_to_recycle_bin", "file", "Send a file/folder to the recycle bin (no permanent delete)",
+             {"path": PATH}, ("path",), risk_group="recycle"),
+    ToolSpec("zip", "file", "Zip files/folders into an archive", {"paths": _arr_s(), "dst": PATH}, ("paths", "dst")),
+    ToolSpec("unzip", "file", "Extract a zip archive", {"src": PATH, "dst": PATH}, ("src",)),
+    ToolSpec("recent_files", "file", "Recently used files", {"max": _i("default 20", 1, 50)}),
+    # ── 4.6 web ───────────────────────────────────────────────────────────────
+    ToolSpec("open_url", "web", "Open a URL in the default browser", {"url": _s()}, ("url",)),
+    ToolSpec("web_search_open", "web", "Open a search results page in the browser",
+             {"query": _s(), "engine": _s(enum=["google", "naver", "youtube", "bing", "duckduckgo"])}, ("query",)),
+    ToolSpec("open_site", "web", "Open a well-known site by alias",
+             {"alias": _s("e.g. youtube, netflix, gmail, github, naver, chatgpt")}, ("alias",)),
+    # ── 4.7 shell (default OFF) ───────────────────────────────────────────────
+    ToolSpec("run_powershell", "shell", "Run a PowerShell script (always confirmed; output max 2000 chars)",
+             {"script": _s(), "timeout": _i("seconds, default 30", 1, 300)}, ("script",), risk_group="powershell"),
+    ToolSpec("run_command", "shell", "Run one cmd.exe command line (always confirmed)",
+             {"cmd": _s()}, ("cmd",), risk_group="powershell"),
+    # ── 4.8 media ─────────────────────────────────────────────────────────────
+    ToolSpec("media_control", "media", "Send a media key",
+             {"action": _s(enum=["play_pause", "next", "prev", "stop"])}, ("action",)),
+    ToolSpec("get_now_playing", "media", "Currently playing media (title, artist, app)"),
+    ToolSpec("play_file", "media", "Play a media file with its default app", {"path": PATH}, ("path",)),
+    ToolSpec("open_camera", "media", "Open the Camera app"),
+    ToolSpec("open_sound_mixer", "media", "Open the volume mixer"),
+    # ── 4.9 input ─────────────────────────────────────────────────────────────
+    ToolSpec("type_text", "input", "Type text into the active (or named) window",
+             {"text": _s(), "window": TITLE}, ("text",), risk_group="input"),
+    ToolSpec("send_hotkey", "input", "Press a key combo like ctrl+s, alt+f4, win+d",
+             {"keys": _s(), "window": TITLE}, ("keys",), risk_group="input"),
+    ToolSpec("press_key", "input", "Press a single key like enter, esc, f5",
+             {"key": _s()}, ("key",), risk_group="input"),
+    # ── 4.10 timer ────────────────────────────────────────────────────────────
+    ToolSpec("set_timer", "timer", "Start a countdown; the character announces when it ends",
+             {"seconds": _i("", 1, 86400), "label": _s()}, ("seconds",)),
+    ToolSpec("set_alarm", "timer", "Set an alarm at HH:MM today/tomorrow", {"time": _s("HH:MM"), "label": _s()}, ("time",)),
+    ToolSpec("add_reminder", "timer", "Remind at a date-time (persists across restarts)",
+             {"datetime": _s("YYYY-MM-DD HH:MM"), "text": _s()}, ("datetime", "text")),
+    ToolSpec("list_timers", "timer", "List active timers, alarms, reminders"),
+    ToolSpec("cancel_timer", "timer", "Cancel a timer/alarm/reminder by id or label", {"id_or_label": _s()}, ("id_or_label",)),
+    ToolSpec("notify", "timer", "Show a Windows toast notification", {"title": _s(), "text": _s()}, ("text",)),
+    ToolSpec("get_datetime", "timer", "Current date, time, weekday"),
+    # ── 4.11 clipboard ────────────────────────────────────────────────────────
+    ToolSpec("get_clipboard_text", "clipboard", "Read clipboard text"),
+    ToolSpec("set_clipboard_text", "clipboard", "Put text on the clipboard", {"text": _s()}, ("text",)),
+    ToolSpec("clipboard_history", "clipboard", "Recent clipboard history (Win+V)", {"max": _i("", 1, 25)}),
+    # ── 4.12 notes ────────────────────────────────────────────────────────────
+    ToolSpec("take_note", "notes", "Save a note", {"text": _s(), "title": _s()}, ("text",)),
+    ToolSpec("read_notes", "notes", "Search/read saved notes", {"query": _s(), "max": _i("", 1, 20)}),
+    ToolSpec("list_notes", "notes", "List saved notes"),
+    ToolSpec("delete_note", "notes", "Delete a note (moved to trash folder)", {"id": _s()}, ("id",), risk_group="recycle"),
+    ToolSpec("add_todo", "notes", "Add a to-do item", {"text": _s()}, ("text",)),
+    ToolSpec("list_todos", "notes", "List to-do items"),
+    ToolSpec("complete_todo", "notes", "Mark a to-do done", {"id": _s()}, ("id",)),
+    # ── 4.13 screen (read-only vision) ────────────────────────────────────────
+    ToolSpec("capture_screen", "screen", "Capture the screen so you can look at it (image is attached next)",
+             {"monitor": _i("", 1, 8), "window": TITLE}),
+    ToolSpec("save_screenshot", "screen", "Save a screenshot to a file", {"path": PATH}),
+    ToolSpec("ocr_active_window", "screen", "Extract text from the active window (OCR, max 2000 chars)"),
+    # ── 4.14 self (the mascot itself) ─────────────────────────────────────────
+    ToolSpec("mascot", "self", "Control the mascot app itself",
+             {"action": _s(enum=["open_settings", "open_tab", "toggle_observe", "toggle_think",
+                                 "hide", "show", "move_to", "set_character", "open_log"]),
+              "value": _s("tab name / on|off / corner / character name")},
+             ("action",)),
+    ToolSpec("mascot_status", "self", "Observe mode, TTS, character, server connection status"),
+    # ── 4.15 network ──────────────────────────────────────────────────────────
+    ToolSpec("get_network_status", "network", "Connection type, SSID, IP, internet reachability"),
+    ToolSpec("toggle_wifi", "network", "Turn Wi-Fi on/off", {"on": _b()}, ("on",), risk_group="power"),
+    ToolSpec("toggle_bluetooth", "network", "Turn Bluetooth on/off", {"on": _b()}, ("on",), risk_group="power"),
+    ToolSpec("ping", "network", "Ping a host 4 times", {"host": _s()}, ("host",)),
+    ToolSpec("speed_test_open", "network", "Open fast.com speed test"),
+]
+
+_BY_NAME: Dict[str, ToolSpec] = {s.name: s for s in CATALOG}
+
+
+def get_tool(name: str) -> Optional[ToolSpec]:
+    return _BY_NAME.get(name)
+
+
+def _allowed_categories(settings: dict) -> set:
+    return {c for c in CATEGORIES if bool(settings.get(f"allow_{c}", DEFAULT_ALLOW[c]))}
+
+
+def _to_openai(spec: ToolSpec) -> dict:
+    params: Dict[str, Any] = {"type": "object", "properties": dict(spec.parameters)}
+    if spec.required:
+        params["required"] = list(spec.required)
+    return {"type": "function",
+            "function": {"name": spec.name, "description": spec.description, "parameters": params}}
+
+
+def build_tools(settings: Optional[dict]) -> List[dict]:
+    """jarvis 설정(평면 dict)의 allow_* 토글로 카탈로그를 걸러 OpenAI tools 배열을 만든다."""
+    settings = settings or {}
+    allowed = _allowed_categories(settings)
+    return [_to_openai(s) for s in CATALOG if s.category in allowed]
