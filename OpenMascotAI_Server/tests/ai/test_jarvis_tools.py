@@ -173,3 +173,15 @@ def test_summarize_calls_and_new_call_id():
     assert jt.summarize_calls([]) == ""
     a, b = jt.new_call_id(), jt.new_call_id()
     assert len(a) == 8 and a != b
+
+
+def test_parse_tool_calls_native_non_dict_function_is_skipped():
+    assert jt.parse_tool_calls({"tool_calls": [{"id": "x", "function": "not_a_dict"}]}) == []
+
+
+def test_parse_tool_calls_tag_fallback_nested_braces_and_multiple_calls():
+    content = ('<tool_call>{"name": "a", "arguments": {"x": {"y": 1}}}</tool_call> 그리고 '
+               '<tool_call>{"name": "b", "arguments": {"t": "a{b}c"}}</tool_call>')
+    calls = jt.parse_tool_calls({"content": content})
+    assert [c.name for c in calls] == ["a", "b"]
+    assert calls[0].args == {"x": {"y": 1}} and calls[1].args == {"t": "a{b}c"}

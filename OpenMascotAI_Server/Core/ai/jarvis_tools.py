@@ -377,6 +377,8 @@ def parse_tool_calls(message: Optional[dict]) -> List[ToolCall]:
             if not isinstance(item, dict):
                 continue
             fn = item.get("function") or {}
+            if not isinstance(fn, dict):
+                continue
             name = fn.get("name")
             if not isinstance(name, str) or not name:
                 continue
