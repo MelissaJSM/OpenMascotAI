@@ -76,6 +76,21 @@ def test_build_tools_every_category_has_at_least_one_tool():
     ("launch_app", {"name_or_path": "C:\\x\\run.bat"}, {}, "confirm"),
     ("launch_app", {"name_or_path": "notepad", "args": "a.txt"}, {}, "safe"),
     ("launch_app", {"name_or_path": "cmd", "args": "/c dir"}, {"confirm_master": False}, "confirm"),
+    # open_path/open_with/play_file: 실행 파일·스크립트·셸 호스트는 launch_app과 같은 powershell 위험(클라 ShellLaunch 미러)
+    ("open_path", {"path": "C:\\x\\run.bat"}, {}, "confirm"),
+    ("open_path", {"path": "C:\\x\\tool.exe"}, {"confirm_master": False}, "confirm"),
+    ("open_path", {"path": "a.txt"}, {}, "safe"),
+    ("open_with", {"path": "a.ps1", "app": "powershell"}, {}, "confirm"),
+    ("open_with", {"path": "a.txt", "app": "cmd.exe"}, {}, "confirm"),
+    ("open_with", {"path": "a.txt", "app": "notepad"}, {}, "safe"),
+    ("play_file", {"path": "song.mp3"}, {}, "safe"),
+    ("play_file", {"path": "evil.scr"}, {}, "confirm"),
+    ("launch_app", {"name_or_path": "Windows PowerShell", "args": "-Command ls"}, {}, "confirm"),
+    ("launch_app", {"name_or_path": "C:\\x\\ps.lnk", "args": "-c"}, {}, "confirm"),
+    ("launch_app", {"name_or_path": "C:\\x\\ps.lnk"}, {}, "safe"),
+    ("open_with", {"path": "C:\\x\\evil.exe", "app": "explorer"}, {}, "confirm"),
+    # toggle_bluetooth는 설정 페이지만 열므로(직접 토글 미지원) 확인 없음
+    ("toggle_bluetooth", {"on": True}, {}, "safe"),
 ])
 def test_risk_for(name, args, settings, expected):
     assert jt.risk_for(name, args, settings) == expected

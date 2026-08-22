@@ -76,7 +76,7 @@ def _close_app_risk(args: dict) -> Optional[str]:
 # 셸 호스트(인자 있음)·스크립트 실행은 run_powershell과 같은 위험 — 클라이언트 AppAliases와 같은 규칙.
 _SHELL_HOSTS = {
     "cmd", "powershell", "pwsh", "wt", "wscript", "cscript",
-    "mshta", "rundll32", "regsvr32", "msiexec", "bash", "wsl",
+    "mshta", "rundll32", "regsvr32", "msiexec", "bash", "wsl", "explorer",
     "파워셸", "명령 프롬프트", "터미널",
 }
 _SCRIPT_EXTS = (".bat", ".cmd", ".ps1", ".vbs", ".js", ".wsf")
@@ -88,10 +88,38 @@ def _launch_risk(args: dict) -> Optional[str]:
         return None
     if name.endswith(_SCRIPT_EXTS):
         return "powershell"
-    base = os.path.splitext(os.path.basename(name.replace("\\", "/")))[0].strip()
-    if base in _SHELL_HOSTS and args.get("args"):
+    # 셸 호스트(또는 그 바로가기)·.lnk(대상 불명)에 인자를 붙이면 run_powershell과 같은 위험
+    if args.get("args") and (_is_shell_host(name) or name.endswith(".lnk")):
         return "powershell"
     return None
+
+
+# 실행 파일·바로가기 — 기본 앱으로 "열기"만 해도 실행되므로 스크립트와 같은 위험(클라이언트 AppAliases.IsExecutableFile 미러).
+_EXEC_EXTS = _SCRIPT_EXTS + (".exe", ".com", ".msi", ".scr", ".lnk")
+
+
+def _is_shell_host(name: str) -> bool:
+    """기본 이름이 셸 호스트이거나, 시작메뉴 바로가기 이름처럼 셸 호스트 단어를 품고 있으면 True
+    ("Windows PowerShell", "Command Prompt", "터미널")."""
+    base = os.path.splitext(os.path.basename(name.replace("\\", "/")))[0].strip().lower()
+    if base in _SHELL_HOSTS:
+        return True
+    words = set(base.replace("-", " ").replace("_", " ").split())
+    return bool(words & _SHELL_HOSTS) or ("command" in words and "prompt" in words)
+
+
+def _open_risk(args: dict) -> Optional[str]:
+    """open_path / play_file: 실행 파일·스크립트를 열면 run_powershell과 같은 위험."""
+    path = str(args.get("path") or "").strip().lower()
+    return "powershell" if path.endswith(_EXEC_EXTS) else None
+
+
+def _open_with_risk(args: dict) -> Optional[str]:
+    """open_with: 앱이 셸 호스트이거나(인자=path) 대상이 실행 파일·스크립트면 powershell 위험."""
+    app = str(args.get("app") or "").strip().lower()
+    if app and (_is_shell_host(app) or app.endswith(_SCRIPT_EXTS) or app.endswith(".lnk")):
+        return "powershell"
+    return _open_risk(args)
 
 
 def _write_risk(args: dict) -> Optional[str]:
@@ -157,8 +185,10 @@ CATALOG: List[ToolSpec] = [
     ToolSpec("set_night_light", "display", "Turn Night light on/off", {"on": _b()}, ("on",)),
     ToolSpec("list_monitors", "display", "List monitors with resolution and primary flag"),
     # ── 4.5 file ──────────────────────────────────────────────────────────────
-    ToolSpec("open_path", "file", "Open a file/folder with its default app or Explorer", {"path": PATH}, ("path",)),
-    ToolSpec("open_with", "file", "Open a file with a specific app", {"path": PATH, "app": _s()}, ("path", "app")),
+    ToolSpec("open_path", "file", "Open a file/folder with its default app or Explorer", {"path": PATH}, ("path",),
+             dynamic_risk=_open_risk),
+    ToolSpec("open_with", "file", "Open a file with a specific app", {"path": PATH, "app": _s()}, ("path", "app"),
+             dynamic_risk=_open_with_risk),
     ToolSpec("list_dir", "file", "List a folder (max 200 entries)", {"path": PATH, "pattern": _s("glob like *.pdf")}, ("path",)),
     ToolSpec("find_files", "file", "Find files by glob under desktop/documents/downloads or root",
              {"pattern": _s("glob, e.g. *보고서*.docx"), "root": PATH, "max": _i("default 50", 1, 50)}, ("pattern",)),
@@ -194,7 +224,8 @@ CATALOG: List[ToolSpec] = [
     ToolSpec("media_control", "media", "Send a media key",
              {"action": _s(enum=["play_pause", "next", "prev", "stop"])}, ("action",)),
     ToolSpec("get_now_playing", "media", "Currently playing media (title, artist, app)"),
-    ToolSpec("play_file", "media", "Play a media file with its default app", {"path": PATH}, ("path",)),
+    ToolSpec("play_file", "media", "Play a media file with its default app", {"path": PATH}, ("path",),
+             dynamic_risk=_open_risk),
     ToolSpec("open_camera", "media", "Open the Camera app"),
     ToolSpec("open_sound_mixer", "media", "Open the volume mixer"),
     # ── 4.9 input ─────────────────────────────────────────────────────────────
@@ -227,7 +258,8 @@ CATALOG: List[ToolSpec] = [
     ToolSpec("list_todos", "notes", "List to-do items"),
     ToolSpec("complete_todo", "notes", "Mark a to-do done", {"id": _s()}, ("id",)),
     # ── 4.13 screen (read-only vision) ────────────────────────────────────────
-    ToolSpec("capture_screen", "screen", "Capture the screen so you can look at it (image is attached next)",
+    ToolSpec("capture_screen", "screen",
+             "Take a screenshot so you can SEE the screen: what is on screen, read/describe UI or text (image is attached next)",
              {"monitor": _i("", 1, 8), "window": TITLE}),
     ToolSpec("save_screenshot", "screen", "Save a screenshot to a file", {"path": PATH}),
     ToolSpec("ocr_active_window", "screen", "Extract text from the active window (OCR, max 2000 chars)"),
@@ -241,7 +273,7 @@ CATALOG: List[ToolSpec] = [
     # ── 4.15 network ──────────────────────────────────────────────────────────
     ToolSpec("get_network_status", "network", "Connection type, SSID, IP, internet reachability"),
     ToolSpec("toggle_wifi", "network", "Turn Wi-Fi on/off", {"on": _b()}, ("on",), risk_group="power"),
-    ToolSpec("toggle_bluetooth", "network", "Turn Bluetooth on/off", {"on": _b()}, ("on",), risk_group="power"),
+    ToolSpec("toggle_bluetooth", "network", "Open Bluetooth settings to turn it on/off (no direct toggle)", {"on": _b()}, ("on",)),
     ToolSpec("ping", "network", "Ping a host 4 times", {"host": _s()}, ("host",)),
     ToolSpec("speed_test_open", "network", "Open fast.com speed test"),
 ]
