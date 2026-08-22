@@ -1,0 +1,14 @@
+{
+    "name": "OpenMascotAI.Capture.Sampling",
+    "rootNamespace": "OpenMascotAI.Capture.Sampling",
+    "references": [],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": true
+}

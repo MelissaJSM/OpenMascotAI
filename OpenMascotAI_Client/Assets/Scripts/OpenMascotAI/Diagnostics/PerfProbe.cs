@@ -69,7 +69,7 @@ namespace OpenMascotAI.Diagnostics
             }
         }
 
-        /// <summary>캡처 1회 분해. AllocBytes는 계측점이 어떤 방식(GC 델타/버퍼 합 근사)으로 채웠는지 주석·보고에 명시한다.</summary>
+        /// <summary>캡처 1회 분해. AllocBytes = 그 캡처에서 실제 새로 할당된 바이트(DesktopObserver: 재사용 버퍼 재할당분 + JPG 바이트; 보통은 JPG 바이트만) — 계측점 주석·보고에 의미를 명시한다.</summary>
         public sealed class CaptureSample
         {
             public double GrabMs, ConvertMs, EncodeMs, UploadMs, MainThreadMs;

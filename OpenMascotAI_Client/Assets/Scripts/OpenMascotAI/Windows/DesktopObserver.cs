@@ -1,12 +1,14 @@
 using System.Diagnostics;
 using System.Threading.Tasks;
 using OpenMascotAI.Capture;
+using OpenMascotAI.Capture.Sampling;
 using OpenMascotAI.GUI;
 using OpenMascotAI.Server;
 using OpenMascotAI.Settings;
 using OpenMascotAI.Live2D;
 using S = OpenMascotAI.Settings.SettingsService;
 using UnityEngine;
+using UnityEngine.Experimental.Rendering;
 using UnityEngine.SceneManagement;
 using OpenMascotAI.Diagnostics;
 
@@ -149,90 +151,100 @@ namespace OpenMascotAI.Windows
 
         #region Screen Capture & Send (화면 캡처 및 전송)
 
-        /// <summary>워커 스레드 결과 — 픽셀 + 크기 + 측정값(PerfProbe 계측: 동작에는 영향 없음).</summary>
+        /// <summary>워커 스레드 결과 — JPG 바이트 + 측정값(PerfProbe 계측: 동작에는 영향 없음). Jpeg == null이면 캡처 실패.</summary>
         readonly struct WorkerResult
         {
-            public readonly Color32[] Pixels; public readonly int W, H;
-            public readonly double GrabMs, ConvertMs; public readonly long BufferBytes;
-            public WorkerResult(Color32[] px, int w, int h, double grabMs, double convertMs, long bufferBytes)
-            { Pixels = px; W = w; H = h; GrabMs = grabMs; ConvertMs = convertMs; BufferBytes = bufferBytes; }
+            public readonly byte[] Jpeg;
+            public readonly double GrabMs, ConvertMs, EncodeMs; public readonly long AllocBytes;
+            public WorkerResult(byte[] jpeg, double grabMs, double convertMs, double encodeMs, long allocBytes)
+            { Jpeg = jpeg; GrabMs = grabMs; ConvertMs = convertMs; EncodeMs = encodeMs; AllocBytes = allocBytes; }
         }
+
+        // 재사용 버퍼(워커 스레드 전용). 캡처는 _isProcessing 가드로 1회씩 직렬이고, 메인 스레드는 워커가 돌려준 JPG 바이트(새 배열)만 읽으므로
+        // 두 버퍼를 워커가 쓰는 동안 메인이 읽는 구간은 없다. _bgrx는 화면 해상도가 바뀔 때만, _lowRgba는 전송 해상도(_lowResSize)·종횡비가 바뀔 때만 재할당.
+        private byte[] _bgrx;     // GDI 원본 32bpp BGRX bottom-up (w*h*4)
+        private byte[] _lowRgba;  // 저해상 RGBA bottom-up (targetW*targetH*4) — EncodeArrayToJPG 입력
 
         /// <summary>
         /// 화면을 캡처하고 서버로 전송하는 비동기 메서드입니다.
         /// 변화 여부 판단은 서버에서 수행합니다.
-        /// 측정(PerfProbe.LastCapture): grab=Raw 캡처, convert=bgrx→Color32+리사이즈(워커), main-thread=Texture2D 생성~EncodeToJPG, encode=EncodeToJPG만.
-        /// alloc은 **버퍼 합 근사**(raw bgrx + Color32 전체 + 저해상도 Color32 + JPG 바이트) — 워커 스레드 할당은 GC 스레드 카운터로 잴 수 없고,
-        /// 이 합이 곧 다음 최적화(복사 제거)가 줄일 대상이라 그대로 쓴다. UploadMs는 ServerClient.ProcessObserveRoutine이 채운다.
+        /// 워커(Task.Run): GDI 캡처(bgrx 재사용 버퍼) → PixelSampler로 저해상 RGBA 직접 샘플링(전화면 변환 없음) → ImageConversion.EncodeArrayToJPG(75).
+        /// 메인(ContinueWith): 측정값 기록 + OnScreenChanged 호출만(Texture2D 생성/인코딩 없음).
+        /// 방향 규약: GetDIBits(양수 높이) = bottom-up, 샘플러 출력도 bottom-up(row 0 = 아래) = Unity 텍스처 원시 데이터 규약 → EncodeArrayToJPG 결과는
+        /// 기존 SetPixels32+EncodeToJPG 경로와 같은(화면과 같은) 방향이다.
+        /// 측정(PerfProbe.LastCapture): grab=GDI 캡처, convert=샘플링+JPG 인코딩(워커 합), encode=JPG 인코딩만, main-thread=메인 구간(측정값 기록 전까지; 이제 거의 0),
+        /// alloc=**이번 캡처에서 실제 새로 할당된 바이트**(재사용 버퍼가 재할당된 경우 그 크기 + JPG 바이트; 보통은 JPG 바이트만). UploadMs는 ServerClient.ProcessObserveRoutine이 채운다.
         /// </summary>
         async void CaptureAndSend()
         {
             _isProcessing = true;
 
-            // 비동기 작업 시작 (캡처, 리사이징 모두 백그라운드 스레드에서 수행)
+            // 비동기 작업 시작 (캡처, 샘플링, JPG 인코딩 모두 백그라운드 스레드에서 수행)
             await Task.Run(() =>
             {
-                // 1. 화면 캡처 (백그라운드 스레드에서 실행 가능한 Raw 캡처 사용)
+                // 1. 화면 캡처 (GDI 원본 BGRX를 재사용 버퍼에)
                 var sw = Stopwatch.StartNew();
-                int width, height;
-                byte[] rawBytes = DesktopCapture.CaptureFullPrimaryDisplayRaw(out width, out height);
+                bool ok = DesktopCapture.CaptureFullPrimaryDisplayBgrx(ref _bgrx, out int width, out int height, out bool bgrxRealloc);
                 double grabMs = sw.Elapsed.TotalMilliseconds;
 
-                if (rawBytes == null)
+                if (!ok)
                 {
-                    return new WorkerResult(null, 0, 0, grabMs, 0, 0);
+                    return new WorkerResult(null, grabMs, 0, 0, 0);
                 }
 
                 sw.Restart();
-                // 2. Raw Byte Array -> Color32[] 변환 (리사이징을 위해)
-                Color32[] rawPixels = new Color32[width * height];
-                for (int i = 0; i < rawPixels.Length; i++)
+                // 2. 저해상 크기 계산 (세로 = 드롭다운 설정값, 가로 = 종횡비)
+                float aspectRatio = (float)width / height;
+                int targetHeight = _lowResSize;
+                int targetWidth = Mathf.RoundToInt(_lowResSize * aspectRatio);
+
+                long allocBytes = bgrxRealloc ? (long)_bgrx.Length : 0;
+                int lowNeeded = targetWidth * targetHeight * 4;
+                if (_lowRgba == null || _lowRgba.Length != lowNeeded)
                 {
-                    int idx = i * 4;
-                    rawPixels[i] = new Color32(rawBytes[idx], rawBytes[idx + 1], rawBytes[idx + 2], rawBytes[idx + 3]);
+                    _lowRgba = new byte[lowNeeded]; // 크기가 정확히 맞아야 EncodeArrayToJPG가 배열 길이로 검증을 통과한다
+                    allocBytes += lowNeeded;
                 }
 
-                // 3. 리사이징 (비동기)
-                float aspectRatio = (float)width / height;
-                int targetHeight = _lowResSize; // 세로를 드롭다운 설정값으로 고정
-                int targetWidth = Mathf.RoundToInt(_lowResSize * aspectRatio); // 가로를 비율에 맞춰 계산
+                // 3. bgrx → 저해상 RGBA 직접 샘플링 (nearest, 채널 변환 포함, 행 순서 bottom-up 유지)
+                PixelSampler.SampleBgrxToRgba(_bgrx, width, height, bottomUp: true, targetWidth, targetHeight, _lowRgba);
 
-                Color32[] currentLowRes = ResizeToLowRes(rawPixels, width, height, targetWidth, targetHeight);
+                // 4. JPG 인코딩 (스레드 안전 API — 메인 스레드 불필요)
+                var swEncode = Stopwatch.StartNew();
+                byte[] imageData = ImageConversion.EncodeArrayToJPG(_lowRgba, GraphicsFormat.R8G8B8A8_UNorm,
+                    (uint)targetWidth, (uint)targetHeight, 0, 75);
+                double encodeMs = swEncode.Elapsed.TotalMilliseconds;
                 double convertMs = sw.Elapsed.TotalMilliseconds;
-                long bufferBytes = (long)rawBytes.Length + (long)rawPixels.Length * 4 + (long)currentLowRes.Length * 4;
+                if (imageData != null) allocBytes += imageData.Length;
 
-                return new WorkerResult(currentLowRes, targetWidth, targetHeight, grabMs, convertMs, bufferBytes);
+                return new WorkerResult(imageData, grabMs, convertMs, encodeMs, allocBytes);
 
             }).ContinueWith(task =>
             {
-                var r = task.Result;
-                var currentLowRes = r.Pixels; int targetW = r.W, targetH = r.H;
-
-                if (currentLowRes == null)
+                if (task.IsFaulted)
                 {
-                    // 캡처 실패
-                    if (showDebugLog) DebugLog.Verbose("[Observer] 캡쳐 실패");
+                    // 워커 예외(샘플러 인자 오류 등) — 플래그가 영영 true로 남지 않게 풀고 로그만 남긴다
+                    DebugLog.Verbose($"[Observer] 캡처 워커 예외: {task.Exception?.GetBaseException().Message}");
                     _isProcessing = false;
                     return;
                 }
 
                 var swMain = Stopwatch.StartNew();
-                // 리사이징된 데이터를 사용하여 텍스처 생성 및 JPG 인코딩
-                Texture2D tex = new Texture2D(targetW, targetH, TextureFormat.RGBA32, false);
-                tex.SetPixels32(currentLowRes);
-                tex.Apply();
+                var r = task.Result;
+                byte[] imageData = r.Jpeg;
 
-                var swEncode = Stopwatch.StartNew();
-                byte[] imageData = tex.EncodeToJPG(75);
-                double encodeMs = swEncode.Elapsed.TotalMilliseconds;
-                double mainMs = swMain.Elapsed.TotalMilliseconds;
-
-                Destroy(tex); // 메모리 해제
+                if (imageData == null || imageData.Length == 0)
+                {
+                    // 캡처(또는 인코딩) 실패
+                    if (showDebugLog) DebugLog.Verbose("[Observer] 캡쳐 실패");
+                    _isProcessing = false;
+                    return;
+                }
 
                 PerfProbe.LastCapture = new PerfProbe.CaptureSample
                 {
-                    GrabMs = r.GrabMs, ConvertMs = r.ConvertMs, EncodeMs = encodeMs, MainThreadMs = mainMs,
-                    Bytes = imageData.Length, AllocBytes = r.BufferBytes + imageData.Length,
+                    GrabMs = r.GrabMs, ConvertMs = r.ConvertMs, EncodeMs = r.EncodeMs, MainThreadMs = swMain.Elapsed.TotalMilliseconds,
+                    Bytes = imageData.Length, AllocBytes = r.AllocBytes,
                     ImageRef = imageData
                 };
 
@@ -249,37 +261,6 @@ namespace OpenMascotAI.Windows
                 _isProcessing = false;
 
             }, TaskScheduler.FromCurrentSynchronizationContext()); // 메인 스레드 복귀
-        }
-
-        #endregion
-
-        #region Helper Methods (보조 메서드)
-
-        /// <summary>
-        /// 픽셀 배열을 저해상도로 리사이징합니다. (Nearest Neighbor 방식)
-        /// </summary>
-        Color32[] ResizeToLowRes(Color32[] originalPixels, int srcW, int srcH, int targetW, int targetH)
-        {
-            Color32[] resultPixels = new Color32[targetW * targetH];
-
-            float xStride = (float)srcW / targetW;
-            float yStride = (float)srcH / targetH;
-
-            for (int y = 0; y < targetH; y++)
-            {
-                for (int x = 0; x < targetW; x++)
-                {
-                    int px = Mathf.FloorToInt(x * xStride);
-                    int py = Mathf.FloorToInt(y * yStride);
-
-                    int index = py * srcW + px;
-                    if (index < originalPixels.Length)
-                    {
-                        resultPixels[y * targetW + x] = originalPixels[index];
-                    }
-                }
-            }
-            return resultPixels;
         }
 
         #endregion

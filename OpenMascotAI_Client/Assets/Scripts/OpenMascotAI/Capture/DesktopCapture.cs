@@ -137,13 +137,17 @@ namespace OpenMascotAI.Capture
         }
 
         /// <summary>
-        /// 윈도우 전체(주 모니터)를 캡처하여 Raw Byte Array (RGBA)로 반환합니다.
+        /// 윈도우 전체(주 모니터)를 GDI 원본 그대로(32bpp BGRX, bottom-up = row 0이 화면 아래쪽) 재사용 버퍼에 캡처합니다.
+        /// (메인 스레드가 아닌 곳에서도 호출 가능 — DesktopObserver 관찰 경로 전용)
+        /// <paramref name="buffer"/>가 null이거나 width*height*4보다 작을 때만 새로 할당하고 <paramref name="reallocated"/>=true를 돌려준다
+        /// (해상도/모니터가 바뀌지 않으면 매 캡처마다 같은 배열을 다시 채운다). 변환·복사는 하지 않는다 — 저해상 샘플링은 PixelSampler가 맡는다.
         /// </summary>
-        public static byte[] CaptureFullPrimaryDisplayRaw(out int width, out int height)
+        /// <returns>성공 여부(실패 시 buffer 내용은 정의되지 않음)</returns>
+        public static bool CaptureFullPrimaryDisplayBgrx(ref byte[] buffer, out int width, out int height, out bool reallocated)
         {
             width = GetSystemMetrics(SM_CXSCREEN);
             height = GetSystemMetrics(SM_CYSCREEN);
-            return CaptureRegionRaw(0, 0, width, height);
+            return CaptureRegionBgrx(0, 0, width, height, ref buffer, out reallocated);
         }
 
         /// <summary>
@@ -165,13 +169,38 @@ namespace OpenMascotAI.Capture
         /// <summary>
         /// 화면의 특정 영역을 캡처하여 Raw Byte Array (RGBA)로 반환합니다.
         /// (메인 스레드가 아닌 곳에서도 호출 가능)
+        /// 행 순서는 GDI bottom-up 그대로(row 0 = 아래쪽) — Unity 텍스처 원시 데이터 규약과 같아 LoadRawTextureData에 바로 넣으면 화면과 같은 방향이 된다.
         /// </summary>
         public static byte[] CaptureRegionRaw(int screenX, int screenY, int width, int height)
         {
+            byte[] bgrx = null;
+            if (!CaptureRegionBgrx(screenX, screenY, width, height, ref bgrx, out _)) return null;
+
+            // BGRX → RGBA 채널 변환(행 순서 유지)
+            int n = width * height;
+            byte[] rgba = new byte[n * 4];
+            for (int i = 0; i < n; i++)
+            {
+                int o = i * 4;
+                rgba[o + 0] = bgrx[o + 2]; // R
+                rgba[o + 1] = bgrx[o + 1]; // G
+                rgba[o + 2] = bgrx[o + 0]; // B
+                rgba[o + 3] = 255;         // A
+            }
+            return rgba;
+        }
+
+        /// <summary>
+        /// 화면의 특정 영역을 GDI(BitBlt→GetDIBits)로 32bpp BGRX(bottom-up, stride = width*4) 버퍼에 캡처합니다 — 모든 캡처 경로의 공통 코어.
+        /// <paramref name="buffer"/>는 충분히 크면 그대로 재사용하고, null이거나 작으면 새로 할당한다(<paramref name="reallocated"/>).
+        /// </summary>
+        static bool CaptureRegionBgrx(int screenX, int screenY, int width, int height, ref byte[] buffer, out bool reallocated)
+        {
+            reallocated = false;
             if (width <= 0 || height <= 0)
             {
                 DebugLog.Verbose($"CaptureRegion: 유효하지 않은 크기입니다 ({width}x{height})");
-                return null;
+                return false;
             }
 
             IntPtr hScreenDC = IntPtr.Zero;
@@ -186,7 +215,7 @@ namespace OpenMascotAI.Capture
                 if (hScreenDC == IntPtr.Zero)
                 {
                     DebugLog.Verbose("CaptureRegion: GetDC 실패");
-                    return null;
+                    return false;
                 }
 
                 // 호환 DC 생성
@@ -194,7 +223,7 @@ namespace OpenMascotAI.Capture
                 if (hMemDC == IntPtr.Zero)
                 {
                     DebugLog.Verbose("CaptureRegion: CreateCompatibleDC 실패");
-                    return null;
+                    return false;
                 }
 
                 // 호환 비트맵 생성
@@ -202,7 +231,7 @@ namespace OpenMascotAI.Capture
                 if (hBitmap == IntPtr.Zero)
                 {
                     DebugLog.Verbose("CaptureRegion: CreateCompatibleBitmap 실패");
-                    return null;
+                    return false;
                 }
 
                 // 비트맵 선택
@@ -210,14 +239,14 @@ namespace OpenMascotAI.Capture
                 if (hOld == IntPtr.Zero)
                 {
                     DebugLog.Verbose("CaptureRegion: SelectObject 실패");
-                    return null;
+                    return false;
                 }
 
                 // 화면 → 메모리 비트맵 복사 (BitBlt)
                 if (!BitBlt(hMemDC, 0, 0, width, height, hScreenDC, screenX, screenY, SRCCOPY))
                 {
                     DebugLog.Verbose("CaptureRegion: BitBlt 실패");
-                    return null;
+                    return false;
                 }
 
                 // 32bpp BGRX DIB 설정 (※ 여기서 높이는 "양수" = bottom-up 방식)
@@ -230,52 +259,30 @@ namespace OpenMascotAI.Capture
                 bmi.bmiHeader.biCompression = (int)BI_RGB;
                 bmi.bmiHeader.biSizeImage = width * height * 4;
 
-                byte[] bgrx = new byte[width * height * 4];
+                int needed = width * height * 4;
+                if (buffer == null || buffer.Length < needed)
+                {
+                    buffer = new byte[needed];
+                    reallocated = true;
+                }
 
-                // 비트맵 데이터 가져오기
+                // 비트맵 데이터 가져오기 (32bpp라 행 패딩 없음: stride = width*4)
                 int scanLines = GetDIBits(
                     hScreenDC,
                     hBitmap,
                     0,
                     (uint)height,
-                    bgrx,
+                    buffer,
                     ref bmi,
                     DIB_RGB_COLORS);
 
                 if (scanLines == 0)
                 {
                     DebugLog.Verbose("CaptureRegion: GetDIBits 실패");
-                    return null;
+                    return false;
                 }
 
-                // BGRX(bottom-up) → RGBA(top-down)로 변환
-                int stride = width * 4;
-                byte[] rgba = new byte[width * height * 4];
-
-                for (int y = 0; y < height; y++)
-                {
-                    int srcRow  = y;  
-                    int srcBase = srcRow * stride;
-                    int dstBase = y * stride;
-
-                    for (int x = 0; x < width; x++)
-                    {
-                        int s = srcBase + x * 4;
-                        int d = dstBase + x * 4;
-
-                        byte b = bgrx[s + 0];
-                        byte g = bgrx[s + 1];
-                        byte r = bgrx[s + 2];
-
-                        // BGRX -> RGBA 변환
-                        rgba[d + 0] = r;
-                        rgba[d + 1] = g;
-                        rgba[d + 2] = b;
-                        rgba[d + 3] = 255; // Alpha
-                    }
-                }
-
-                return rgba;
+                return true;
             }
             finally
             {
