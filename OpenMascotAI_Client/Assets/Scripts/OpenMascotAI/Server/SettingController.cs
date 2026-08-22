@@ -1,28 +1,22 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
-using TMPro;
 using UnityEngine;
-using UnityEngine.Networking; 
 using UnityEngine.Rendering.PostProcessing;
 using UnityEngine.UI;
-using OpenMascotAI.Layout;
 using OpenMascotAI.GUI;
 using OpenMascotAI.GUI.SettingsUi;
 using OpenMascotAI.Live2D;
 using OpenMascotAI.AudioBridge;
-using OpenMascotAI.Settings;
 using OpenMascotAI.Windows;
-using S = OpenMascotAI.Settings.SettingsService;
-using OpenMascotAI.Diagnostics;
 
 namespace OpenMascotAI.Server
 {
     /// <summary>
     /// 설정(Settings) UI의 전반적인 동작을 제어하는 컨트롤러입니다.
     /// 패널 전환, 설정 값 적용/취소, 서버 연결 설정, RealTalk 모드 전환 등을 관리합니다.
+    /// 탭 전환은 .Tabs.cs, 음성·리얼톡은 .Voice.cs, 서버 탭은 .ServerTab.cs로 분할(partial).
     /// </summary>
-    public class SettingController : MonoBehaviour
+    public partial class SettingController : MonoBehaviour
     {
         #region Inspector Fields (인스펙터 설정)
 
@@ -419,103 +413,7 @@ namespace OpenMascotAI.Server
 
         #endregion
 
-        #region Tab Control (탭 제어)
-
-        public void OnTabLive2D()
-        {
-            OnStopServerStatus();
-            _panelManager.TabUpdate((int)UISettingEnums.TabsEnum.Live2D);
-            cycleStatus = false;
-            OkButton(!cycleStatus);
-            TabInteractable((int)UISettingEnums.TabsEnum.Live2D);
-        }
-
-        public void OnTabGrapic()
-        {
-            OnStopServerStatus();
-            _panelManager.TabUpdate((int)UISettingEnums.TabsEnum.Graphic);
-            cycleStatus = false;
-            OkButton(!cycleStatus);
-            TabInteractable((int)UISettingEnums.TabsEnum.Graphic);
-        }
-
-        public void OnTabServer()
-        {
-            _panelManager.TabUpdate((int)UISettingEnums.TabsEnum.Server);
-
-            if (!_monitoringScheduled)
-            {
-                _monitoringScheduled = true;
-                InvokeRepeating(nameof(SendMonitoringRequest), 0f, 5f);
-            }
-
-            cycleStatus = true;
-            OkButton(!cycleStatus);
-            TabInteractable((int)UISettingEnums.TabsEnum.Server);
-        }
-
-        public void OnTabVoice()
-        {
-            OnStopServerStatus();
-
-            // 구 GPU 매칭 게이트(로컬 전사 모델의 VRAM 검사 전제)는 서버 ASR 전환으로 삭제 —
-            // 음성 탭은 항상 열리고 VAD 모델 유무만 분기한다.
-            _audioModelDownloader.VoiceList.SetActive(true);
-            _audioModelDownloader.VadDownloadScreen.SetActive(!RuntimeState.IsExistedVad);
-            _audioModelDownloader.VadDownloadStatus.SetActive(RuntimeState.IsExistedVad);
-
-            _panelManager.TabUpdate((int)UISettingEnums.TabsEnum.Voice);
-            cycleStatus = false;
-            OkButton(!cycleStatus);
-            TabInteractable((int)UISettingEnums.TabsEnum.Voice);
-        }
-
-        public void OnTabEtc()
-        {
-            OnStopServerStatus();
-            // RAG 관련 다운로드 화면 로직 삭제됨 (키워드 모델 상태 필드도 함께 사라졌다)
-
-            _panelManager.TabUpdate((int)UISettingEnums.TabsEnum.Etc);
-            cycleStatus = false;
-
-
-            OkButton(!cycleStatus);
-            TabInteractable((int)UISettingEnums.TabsEnum.Etc);
-        }
-
-        /// <summary>
-        /// 항목별 탭 전환 (6차) — 잠금/비밀번호/가이드/About/초기화.
-        /// 이 탭들은 폴링·다운로드 같은 탭 고유 부수효과가 없어 OnTab* 5종을 따로 두는 대신
-        /// 인덱스 하나로 처리한다(구조는 OnTabEtc와 동일: 서버 상태 폴링 중단 후 전환).
-        /// </summary>
-        public void OnTabSimple(int tabIndex)
-        {
-            OnStopServerStatus();
-
-            _panelManager.TabUpdate(tabIndex);
-            cycleStatus = false;
-
-            OkButton(!cycleStatus);
-            TabInteractable(tabIndex);
-        }
-
-        /// <summary>설정창을 연 뒤 특정 탭으로 이동 (트레이 진입점 — 6차).
-        /// 팝업 내용이 탭으로 옮겨가면서 트레이는 '창 열고 해당 탭 선택'으로 동작한다.
-        /// 이미 열려 있으면 탭만 바꾼다(토글식 OnSettings를 그대로 쓰면 닫혀버린다).</summary>
-        public void OpenAtTab(int tabIndex)
-        {
-            if (!SettingsOpen) OnSettings();
-            OnTabSimple(tabIndex);
-        }
-
-        #endregion
-
         #region Helper Methods (보조 메서드)
-
-        public void SendMonitoringRequest()
-        {
-            _serverClient.SendMonitoringToServer();
-        }
 
         private void OkButton(bool result)
         {
@@ -539,110 +437,6 @@ namespace OpenMascotAI.Server
             else panel.SetActive(false);
         }
 
-        private void TabInteractable(int value)
-        {
-            DebugLog.Verbose($"탭 밸류값 : {value}");
-            var list = TabButtons;
-            for (int i = 0, n = list.Count; i < n; i++)
-            {
-                list[i].interactable = i != value;
-            }
-            TabSelected?.Invoke(value); // NavRail 선택 마커 동기화 (W2)
-        }
-
-        // ── 창과 음성 녹음 ───────────────────────────────────────────────────────
-        //
-        // 설정·로그는 각자 독립된 창이라 동시에 열린다. 그래서 "열면 멈추고 닫으면 재개"를
-        // 창마다 그대로 부르면 어긋난다 — 판정은 WindowVoiceGate에 맡기고 여기서는
-        // 남은 창이 있는지만 알려준다.
-
-        readonly WindowVoiceGate _voiceGate = new WindowVoiceGate();
-
-        /// <summary>
-        /// 설정·로그 창이 하나라도 열려 있는지 — 잠금 화면도 '열린 창'으로 센다.
-        /// activeSelf가 아니라 플래그로 본다 — 닫기 애니메이션이 도는 동안 오브젝트는
-        /// 아직 켜져 있어서, activeSelf로 판단하면 마지막 창을 닫아도 재개되지 않는다.
-        /// 잠금도 같은 이유로 패널이 아니라 locking.lockingOn 플래그를 본다 — LockController는
-        /// 잠글 때 플래그를 먼저 올리고(설정창 닫기의 재개 판정이 잠금을 보도록), 풀 때
-        /// 플래그를 내린 뒤 재개를 부른다.
-        /// </summary>
-        bool AnyWindowOpen() =>
-            settingsOpen
-            || (_logController != null && _logController.LogsOpen)
-            || (S.Initialized && S.Current.locking.lockingOn);
-
-        /// <summary>창이 열릴 때 — 이미 다른 창 때문에 멈춰 있으면 아무것도 하지 않는다.</summary>
-        public void PauseVoiceForWindow()
-        {
-            if (_voiceGate.OnWindowOpened()) VoiceRecordChecking(true);
-        }
-
-        /// <summary>창이 닫힐 때 — 남은 창이 없을 때만 재개한다. 호출부는 창 플래그를
-        /// 내린 **뒤에** 부른다.</summary>
-        public void ResumeVoiceIfNoWindowLeft()
-        {
-            if (_voiceGate.OnWindowClosed(AnyWindowOpen())) VoiceRecordChecking(false);
-        }
-
-        public void VoiceRecordChecking(bool isOpening)
-        {
-            if (isOpening)
-            {
-                if (_microphoneRecord.isRecording)
-                {
-                    _isRecordingMemory = true;
-                    _streamingSampleMic.OnButtonPressed(); 
-                }
-                else
-                {
-                    _isRecordingMemory = false; 
-                }
-            }
-            else
-            {
-                if (_isRecordingMemory)
-                {
-                    _streamingSampleMic.OnButtonPressed(); 
-                    _isRecordingMemory = false; 
-                }
-            }
-        }
-
-        // 구 클라 전사 모델 조회(모델 파일 스캔)는 서버 ASR 전환으로 삭제됨
-
-        public void OnClickMyIP(bool isServer)
-        {
-            StartCoroutine(CoFetchPublicIp(isServer));
-        }
-
-        private IEnumerator CoFetchPublicIp(bool isServer)
-        {
-            TMP_InputField inputIP = isServer
-                ? _inputHandler.Inputs[(int)UISettingEnums.InputEnum.ServerIP]
-                : _inputHandler.Inputs[(int)UISettingEnums.InputEnum.SqlIP];
-
-            inputIP.text = "조회중..";
-
-            using var req = UnityWebRequest.Get("https://api.ipify.org");
-            req.timeout = 5; 
-            yield return req.SendWebRequest();
-
-            if (req.result != UnityWebRequest.Result.Success)
-            {
-                inputIP.text = "조회실패";   // 표시만 — Draft에는 흘리지 않는다
-                yield break;
-            }
-
-            var ip = req.downloadHandler.text.Trim();
-            inputIP.text = ip;
-            // TMP_InputField.text 대입은 onValueChanged만 발화하고 onEndEdit은 발화하지 않는데,
-            // 서버 IP 바인딩(InputWidget)은 onEndEdit에만 걸려 있어 조회값이 Draft에 반영되지
-            // 않았다 — 이후 '서버 적용'/'확인'이 옛 주소로 재접속·저장하는 회귀(감사 D1).
-            // 사용자가 직접 입력을 마친 것과 같은 경로로 흘려 바인딩이 Active.server.ip를 갱신하게 한다.
-            // (InputHandler.HandleInput은 선택 오브젝트가 입력창이 아니면 즉시 반환하므로 무해.)
-            inputIP.onEndEdit.Invoke(ip);
-        }
-
         public void OnClickViewPassword()
         {
             // MySQL 직접 접근 제거(2026-08-07)로 SQL 비밀번호 표시 토글 배선 제거 —
@@ -650,78 +444,6 @@ namespace OpenMascotAI.Server
         }
 
         // OnClickRAG 메서드 삭제됨
-
-        public void OnClickRealTalk()
-        {
-            RuntimeState.IsRealTalk = !RuntimeState.IsRealTalk;
-            bool isReal = RuntimeState.IsRealTalk;
-
-            DebugLog.Verbose($"리얼톡 모드 {(isReal ? "활성화" : "비활성화")}");
-
-            int index = isReal ? 1 : 0;
-
-            // 액션 아이콘 퇴역(5차) — realTalkButton은 OptionPanel의 RealTalkButton
-            // (mainUiButtons[3]과 동일 오브젝트)이라 베이크 후 참조가 빈다. 참조가 비어도
-            // 정상 동작해야 한다(진입점은 트레이 '리얼톡'이 대체).
-            // MicrophoneRecord.vadButton을 다루는 StreamingSampleMic:419와 같은 패턴.
-            // realTalkImage(StatusPanel/RealDetector)는 생존하므로 가드 밖에서 항상 갱신.
-            realTalkImage.sprite = realTalkImageList[index];
-
-            if (realTalkButton != null)
-            {
-                realTalkButton.image.sprite = realTalkImageList[index];
-
-                SpriteState newSpriteState = realTalkButton.spriteState;
-                newSpriteState.highlightedSprite = realTalkImageFocusList[index];
-                newSpriteState.pressedSprite = realTalkImageClickList[index];
-
-                realTalkButton.spriteState = newSpriteState;
-            }
-        }
-
-        public void OnStopServerStatus()
-        {
-            if (_monitoringScheduled)
-            {
-                CancelInvoke(nameof(SendMonitoringRequest));
-                _monitoringScheduled = false;
-                DebugLog.Verbose("모니터링 반복작업 종료");
-            }
-        }
-
-        public void MySqlApplySettings(bool isApply)
-        {
-            // MySQL 직접 접근 제거(2026-08-07)로 5필드 배선 제거 —
-            // 씬(버튼 onClick)에서 참조 중이므로 메서드 자체는 no-op으로 유지 (씬 정리는 사용자가 추후 에디터에서)
-        }
-        
-        public void ServerSettingApply(bool isApply)
-        {
-            _inputHandler.SetserverIP(isApply);
-            _inputHandler.SetserverPort(isApply);
-            if (isApply)
-            {
-                // '서버 적용'은 즉시 확정 경로(구 동작: SetserverIP(true)가 미러+PlayerPrefs에 즉시 기록,
-                // 취소와 무관하게 유지) — 입력 바인딩이 Draft(Active)에 써 둔 값을 Current로 승격·저장한
-                // 뒤 재접속한다. ServerClient.BuildUrlsFromSettings는 Current.server를 읽으므로,
-                // 승격을 건너뛰면 설정창이 열려 있는 동안 입력한 새 주소가 아니라 옛 주소로
-                // 조용히 재접속하는 결함이 생긴다.
-                // 부수효과: OnSettingsApply의 재접속 게이트(prevIp 비교)가 같은 값을 보게 되어
-                // '서버 적용' 후 확인 시 이중 재접속(Task 11 리뷰 M2)도 함께 해소된다.
-                var active = OpenMascotAI.Settings.SettingsService.Active;
-                var cur = OpenMascotAI.Settings.SettingsService.Current;
-                cur.server.ip = active.server.ip;
-                cur.server.port = active.server.port;
-                OpenMascotAI.Settings.SettingsService.Save();
-
-                _serverClient.ApplyServerSettingsAndReconnect();
-            }
-        }
-
-        public void ServerLlmSettingApply()
-        {
-            _serverClient.SendRestartingToServer();
-        }
 
         public void CheckDimmer()
         {
