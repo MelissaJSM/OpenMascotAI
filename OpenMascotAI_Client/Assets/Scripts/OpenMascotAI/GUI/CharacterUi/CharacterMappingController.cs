@@ -43,6 +43,9 @@ namespace OpenMascotAI.GUI.CharacterUi
         /// <summary>표정·모션 만들기 직후 1회만 진단 맨 앞에 붙는 요약 — 다음 Populate에서 사라진다.</summary>
         const string AutoGenDoneLabel = "표정·모션 만들기 완료.";
 
+        /// <summary>3D(VRM)에서 진단 맨 앞에 붙는 안내 — 대기·터치 목록이 비어 있고 만들기 버튼이 꺼진 이유를 창 안에서 설명한다(2026-08-22 테스트 피드백).</summary>
+        const string VrmModeHint = "3D 캐릭터: 대기·터치 목록은 캐릭터 폴더의 .vrma만 보여 줍니다(비어 있으면 기본 모션 세트 CharacterPacks/DefaultVrma를 씁니다). 표정·모션 만들기는 2D 전용입니다.";
+
         public void Bind(CharacterHost host, EmotialController emotial, CharacterDragController drag)
             => Bind(host, emotial, drag, motionRowPrefab, groupRowPrefab);
 
@@ -103,29 +106,66 @@ namespace OpenMascotAI.GUI.CharacterUi
         public void Populate()
         {
             SetPicking(-1);   // 다시 채우면 고르기 안내 문구가 사라진다 — 무장도 함께 푼다(억제 해제 포함)
+            bool vrm = M != null && M.Kind == CharacterKind.Vrm;
             // 자동 생성은 Live2D 전용(스펙 §8) — 캐릭터가 없을 때도 비활성(눌러도 아무 일이 없는 버튼을 막는다).
-            if (_generateBtn != null) _generateBtn.interactable = M != null && M.Kind != CharacterKind.Vrm;
-            if (C == null || M == null) return;
-            _confirmCard?.SetActive(false);
-            _files = CharacterLibrary.RelativeFiles(C.Entry.Dir).ToList();
-            _suppress = true;
-            foreach (var slot in EmotionSlots.All)
+            // 3D에서는 라벨에도 이유를 적는다 — 꺼진 버튼만 보면 "화면이 안 바뀐 것"으로 오인된다(2026-08-22 테스트 피드백).
+            if (_generateBtn != null)
             {
-                if (!_exprDd.TryGetValue(slot, out var dd)) continue;
-                // 표정 소스 분기: VRM은 모델의 표정 키(프리셋+커스텀), Live2D는 폴더의 exp3 파일.
-                var opt = M.Kind == CharacterKind.Vrm
-                    ? CharacterUiModel.BuildVrmExpressionOptions(VrmExpressionKeys(), M.ExpressionFor(slot))
-                    : CharacterUiModel.BuildExpressionOptions(_files, M.ExpressionFor(slot));
-                _exprOpt[slot] = opt;
-                dd.ClearOptions(); dd.AddOptions(opt.Labels); dd.SetValueWithoutNotify(opt.SelectedIndex); dd.RefreshShownValue();
+                _generateBtn.interactable = M != null && !vrm;
+                var lbl = _generateBtn.GetComponentInChildren<TMP_Text>(true);
+                if (lbl != null) lbl.text = vrm ? GenerateTitle + " (2D 전용)" : GenerateTitle;
             }
-            _suppress = false;
-            FillMotionList(_idleList, M.idleMotions, (file, on) => { M.idleMotions = CharacterUiModel.ToggleInList(M.idleMotions, file, on); SaveAndRebuildMotions(); });
-            FillMotionList(_touchList, M.touchMotions, (file, on) => { M.touchMotions = CharacterUiModel.ToggleInList(M.touchMotions, file, on); SaveAndRebuildMotions(); });
-            FillGroups();
-            // 로드 진단(불변) + 최근 재빌드 진단(갈아 끼움) + 재로드 안내 푸터.
-            if (_diag != null) _diag.text = CharacterUiModel.BuildDiagnosticsText(C.Entry, C.Diagnostics, C.RebuildDiagnostics);
-            RebuildLayout();
+            if (C == null || M == null)
+            {
+                // 캐릭터가 없으면 이전 캐릭터의 행을 남기지 않는다 — 옛 목록이 "현재 캐릭터의 것"처럼 보이면 안 된다.
+                Debug.LogWarning("[CharacterMapping] 현재 캐릭터/매니페스트 없음 — 목록을 비움");
+                ClearLists();
+                RebuildLayout();
+                return;
+            }
+            _confirmCard?.SetActive(false);
+            try
+            {
+                _files = CharacterLibrary.RelativeFiles(C.Entry.Dir).ToList();
+                _suppress = true;
+                foreach (var slot in EmotionSlots.All)
+                {
+                    if (!_exprDd.TryGetValue(slot, out var dd)) continue;
+                    // 표정 소스 분기: VRM은 모델의 표정 키(프리셋+커스텀), Live2D는 폴더의 exp3 파일.
+                    var opt = vrm
+                        ? CharacterUiModel.BuildVrmExpressionOptions(VrmExpressionKeys(), M.ExpressionFor(slot))
+                        : CharacterUiModel.BuildExpressionOptions(_files, M.ExpressionFor(slot));
+                    _exprOpt[slot] = opt;
+                    dd.ClearOptions(); dd.AddOptions(opt.Labels); dd.SetValueWithoutNotify(opt.SelectedIndex); dd.RefreshShownValue();
+                }
+                _suppress = false;
+                FillMotionList(_idleList, M.idleMotions, (file, on) => { M.idleMotions = CharacterUiModel.ToggleInList(M.idleMotions, file, on); SaveAndRebuildMotions(); });
+                FillMotionList(_touchList, M.touchMotions, (file, on) => { M.touchMotions = CharacterUiModel.ToggleInList(M.touchMotions, file, on); SaveAndRebuildMotions(); });
+                FillGroups();
+                // 로드 진단(불변) + 최근 재빌드 진단(갈아 끼움) + 재로드 안내 푸터. 3D는 안내 한 줄을 맨 앞에.
+                if (_diag != null)
+                    _diag.text = (vrm ? VrmModeHint + "\n" : "") + CharacterUiModel.BuildDiagnosticsText(C.Entry, C.Diagnostics, C.RebuildDiagnostics);
+            }
+            catch (System.Exception ex)
+            {
+                // 도중에 실패하면 이전 캐릭터의 행이 남고 _suppress가 박혀 체크박스까지 먹통이 된다 — 목록을 비우고 창 안에 원인을 적는다.
+                Debug.LogException(ex);
+                ClearLists();
+                if (_diag != null) _diag.text = "⚠ 매핑 정보를 채우지 못했습니다: " + ex.GetType().Name + " — " + ex.Message;
+            }
+            finally
+            {
+                _suppress = false;
+                RebuildLayout();
+            }
+        }
+
+        /// <summary>대기·터치·그룹 목록의 행을 모두 떼어 낸다(채우기 실패·캐릭터 없음일 때 옛 행이 남지 않게).</summary>
+        void ClearLists()
+        {
+            if (_idleList != null) Clear(_idleList);
+            if (_touchList != null) Clear(_touchList);
+            if (_groupList != null) Clear(_groupList);
         }
 
         /// <summary>
@@ -157,8 +197,9 @@ namespace OpenMascotAI.GUI.CharacterUi
 
         void FillMotionList(Transform list, string[] selected, System.Action<string, bool> onToggle)
         {
-            if (list == null || _motionRowPrefab == null) return;
-            Clear(list);
+            if (list == null) return;
+            Clear(list);   // 프리팹이 없어도 옛 행은 지운다
+            if (_motionRowPrefab == null) return;
             // 대기·터치·그룹 세 목록이 모두 이 함수로 채워진다 — 종류 분기는 여기 한 곳(VRM은 .vrma, Live2D는 .motion3.json).
             var motionFiles = M.Kind == CharacterKind.Vrm ? CharacterUiModel.VrmaFiles(_files) : CharacterUiModel.MotionFiles(_files);
             foreach (var file in motionFiles)
@@ -174,8 +215,9 @@ namespace OpenMascotAI.GUI.CharacterUi
 
         void FillGroups()
         {
-            if (_groupList == null || _groupRowPrefab == null) return;
-            Clear(_groupList);
+            if (_groupList == null) return;
+            Clear(_groupList);   // 프리팹이 없어도 옛 행은 지운다
+            if (_groupRowPrefab == null) return;
             for (int gi = 0; gi < M.partGroups.Length; gi++)
             {
                 var g = M.partGroups[gi]; int index = gi;
