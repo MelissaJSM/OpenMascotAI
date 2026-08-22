@@ -15,8 +15,13 @@ namespace OpenMascotAI.AudioBridge
     public sealed class VoicePipelineWorker : IDisposable
     {
         private readonly VoicePipeline _pipeline;
-        private readonly BlockingCollection<float[]> _queue =
-            new BlockingCollection<float[]>(boundedCapacity: 256);
+        // (버퍼, 유효 샘플 수) — 버퍼는 풀에서 빌려 Enqueue에서 복사해 넣고, Feed 뒤 풀로 돌려준다.
+        private readonly BlockingCollection<(float[] buf, int count)> _queue =
+            new BlockingCollection<(float[] buf, int count)>(boundedCapacity: 256);
+        // 재사용 버퍼 풀 — 마이크 쪽이 버퍼 1개를 재사용하므로(MicrophoneRecord.OnAudioChunk 계약) 여기서 복사해 보관한다.
+        // 크기는 인플라이트 수(큐 용량+2)를 넘지 않는다.
+        private readonly ConcurrentBag<float[]> _pool = new ConcurrentBag<float[]>();
+        private const int MinPooledLength = 512;
         private readonly Thread _thread;
         private volatile bool _disposed;
 
@@ -32,22 +37,26 @@ namespace OpenMascotAI.AudioBridge
             _thread.Start();
         }
 
-        /// <summary>메인 스레드에서 호출. 큐가 가득 차면 청크를 버린다 (추론 병목 백프레셔).</summary>
-        public void Enqueue(float[] samples)
+        /// <summary>메인 스레드에서 호출. samples의 앞 count개를 풀 버퍼에 복사해 큐에 넣는다(호출자 버퍼는 보관하지 않음).
+        /// 큐가 가득 차면 청크를 버린다 (추론 병목 백프레셔).</summary>
+        public void Enqueue(float[] samples, int count)
         {
-            if (_disposed || samples == null || samples.Length == 0) return;
-            _queue.TryAdd(samples);
+            if (_disposed || samples == null || count <= 0) return;
+            if (!_pool.TryTake(out var buf) || buf.Length < count)
+                buf = new float[Math.Max(count, MinPooledLength)];
+            Array.Copy(samples, buf, count);
+            if (!_queue.TryAdd((buf, count))) _pool.Add(buf);   // 폐기 — 버퍼는 회수
         }
 
         private void Loop()
         {
             try
             {
-                foreach (var samples in _queue.GetConsumingEnumerable())
+                foreach (var (buf, count) in _queue.GetConsumingEnumerable())
                 {
                     try
                     {
-                        _pipeline.Feed(samples, samples.Length);
+                        _pipeline.Feed(buf, count);
                     }
                     catch (Exception e)
                     {
@@ -61,6 +70,10 @@ namespace OpenMascotAI.AudioBridge
                             DebugLog.Verbose(msg);
                         }
                         else if (++_suppressedFeedErrors % 100 == 0) DebugLog.Verbose($"[VoicePipeline] 같은 예외 반복 중 ({_suppressedFeedErrors}건)");
+                    }
+                    finally
+                    {
+                        _pool.Add(buf);
                     }
                 }
             }

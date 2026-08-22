@@ -312,8 +312,8 @@ namespace OpenMascotAI.AudioBridge
 
         #region Pipeline Event Handlers
 
-        // 메인 스레드 (MicrophoneRecord.Update)
-        private void OnAudioChunk(float[] chunk) => _worker?.Enqueue(chunk);
+        // 메인 스레드 (MicrophoneRecord.Update). chunk는 마이크 쪽 재사용 버퍼 — 워커가 Enqueue 안에서 복사한다.
+        private void OnAudioChunk(float[] chunk, int count) => _worker?.Enqueue(chunk, count);
 
         // 워커 스레드 → 메인 스레드 디스패치
         private void OnSpeechActivityChanged(bool active)
