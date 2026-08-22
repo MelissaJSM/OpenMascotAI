@@ -62,6 +62,54 @@ namespace OpenMascotAI.Characters.Tests
         }
 
         [Test]
+        public void HasOwnFiles_TrueOnlyWhenSomeFileIsOma()
+        {
+            Assert.IsFalse(Live2DAutoSet.HasOwnFiles(null));
+            Assert.IsFalse(Live2DAutoSet.HasOwnFiles(new[] { "artist/idle.motion3.json", "model.model3.json" }));
+            Assert.IsTrue(Live2DAutoSet.HasOwnFiles(new[] { "artist/idle.motion3.json", "live2d/oma_sad.exp3.json" }));
+        }
+
+        [Test]
+        public void Unapply_ClearsOnlyOwnReferences()
+        {
+            var m = new CharacterManifest();
+            m.SetExpression(EmotionSlots.Happy, "artist/original.exp3.json");   // 원작자 — 유지
+            m.SetExpression(EmotionSlots.Sad, "live2d/oma_sad.exp3.json");       // 생성물 — 해제
+            m.idleMotions = new[] { "artist/idle.motion3.json", "oma_idle_breath.motion3.json" };
+            m.touchMotions = new[] { "oma_touch_startle.motion3.json" };
+            var summary = Live2DAutoSet.Unapply(m);
+            Assert.AreEqual("artist/original.exp3.json", m.ExpressionFor(EmotionSlots.Happy));
+            Assert.AreEqual("", m.ExpressionFor(EmotionSlots.Sad));
+            CollectionAssert.AreEqual(new[] { "artist/idle.motion3.json" }, m.idleMotions);
+            Assert.AreEqual(0, m.touchMotions.Length);
+            Assert.AreEqual(3, summary.Count);   // 표정 1 + 대기 1 + 터치 1
+        }
+
+        [Test]
+        public void DeleteOwnFiles_DeletesOnlyOmaInsideCharacterDir()
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "oma_autoset_del_" + System.Guid.NewGuid().ToString("N"));
+            var sub = Path.Combine(dir, "live2d");
+            Directory.CreateDirectory(sub);
+            var own = Path.Combine(sub, "oma_sad.exp3.json");
+            var artist = Path.Combine(sub, "original.exp3.json");
+            File.WriteAllText(own, "{}"); File.WriteAllText(artist, "{}");
+            var outside = Path.Combine(Path.GetTempPath(), "oma_outside_" + System.Guid.NewGuid().ToString("N") + ".exp3.json");
+            File.WriteAllText(outside, "{}");
+            try
+            {
+                var notes = new List<string>();
+                int n = Live2DAutoSet.DeleteOwnFiles(dir, new[] { "live2d/oma_sad.exp3.json", "live2d/original.exp3.json", "../" + Path.GetFileName(outside), "live2d/oma_missing.motion3.json" }, notes);
+                Assert.AreEqual(1, n);
+                Assert.IsFalse(File.Exists(own));
+                Assert.IsTrue(File.Exists(artist));
+                Assert.IsTrue(File.Exists(outside), "폴더 밖 파일은 건드리지 않는다");
+                Assert.IsTrue(notes.Any(x => x.Contains("캐릭터 폴더 밖")));
+            }
+            finally { Directory.Delete(dir, true); File.Delete(outside); }
+        }
+
+        [Test]
         public void WriteAll_WritesValidFiles_PrunesInvalid()
         {
             var dir = Path.Combine(Path.GetTempPath(), "oma_autoset_test_" + System.Guid.NewGuid().ToString("N"));

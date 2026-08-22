@@ -40,6 +40,67 @@ namespace OpenMascotAI.Characters.AutoGen
         /// <summary>목록이 "채울 수 있는" 상태인가 — 비어 있거나 전부 자동 생성물이다(원작자 파일이 하나라도 있으면 false).</summary>
         public static bool IsFillableList(string[] list) => list == null || list.Length == 0 || list.All(IsOwnFile);
 
+        /// <summary>캐릭터 폴더 상대 경로 목록에 자동 생성물(oma_*)이 하나라도 있는가 — 매핑 창의 "만들기/삭제" 버튼 전환 기준.</summary>
+        public static bool HasOwnFiles(IEnumerable<string> relFiles) => relFiles != null && relFiles.Any(IsOwnFile);
+
+        /// <summary>
+        /// <see cref="Apply"/>의 역 — 매니페스트에서 자동 생성물(oma_*)을 가리키는 연결만 푼다(표정 슬롯은 빈 값으로,
+        /// 대기·터치 목록에서는 제거). 원작자 파일 연결은 건드리지 않는다. 반환: 진단용 요약 줄들.
+        /// 파일 삭제(<see cref="DeleteOwnFiles"/>)와 짝으로 쓴다 — 연결만 풀고 파일을 남기면 다음 만들기가 "갱신"으로 처리한다.
+        /// </summary>
+        public static List<string> Unapply(CharacterManifest m)
+        {
+            var summary = new List<string>();
+            if (m == null) return summary;
+            foreach (var slot in EmotionSlots.All)
+            {
+                var cur = m.ExpressionFor(slot);
+                if (!IsOwnFile(cur)) continue;
+                m.SetExpression(slot, "");
+                summary.Add("표정 " + slot + ": 연결 해제(" + cur + ")");
+            }
+            int idle = RemoveOwn(ref m.idleMotions), touch = RemoveOwn(ref m.touchMotions);
+            if (idle > 0) summary.Add("대기 모션 " + idle + "개 연결 해제");
+            if (touch > 0) summary.Add("터치 모션 " + touch + "개 연결 해제");
+            return summary;
+        }
+
+        static int RemoveOwn(ref string[] list)
+        {
+            if (list == null || list.Length == 0) return 0;
+            var kept = list.Where(f => !IsOwnFile(f)).ToArray();
+            int removed = list.Length - kept.Length;
+            list = kept;
+            return removed;
+        }
+
+        /// <summary>
+        /// 캐릭터 폴더 안의 자동 생성물(oma_*) 파일만 지운다 — relFiles(캐릭터 폴더 상대 경로)에서 <see cref="IsOwnFile"/>인 것만,
+        /// 그리고 실제 경로가 캐릭터 폴더 안일 때만(매니페스트·목록은 사용자가 손댈 수 있는 텍스트다). 실패는 notes에 남기고 계속.
+        /// 반환: 지운 파일 수.
+        /// </summary>
+        public static int DeleteOwnFiles(string characterDirAbs, IEnumerable<string> relFiles, List<string> notes)
+        {
+            if (string.IsNullOrEmpty(characterDirAbs) || relFiles == null) return 0;
+            int deleted = 0;
+            foreach (var rel in relFiles)
+            {
+                if (!IsOwnFile(rel)) continue;
+                string abs;
+                try { abs = Path.GetFullPath(Path.Combine(characterDirAbs, CharacterPaths.NormalizeRelative(rel).Replace('/', Path.DirectorySeparatorChar))); }
+                catch (Exception e) { notes?.Add(rel + ": 경로 해석 실패(" + e.GetType().Name + ")"); continue; }
+                if (!CharacterPaths.IsInside(characterDirAbs, abs)) { notes?.Add(rel + ": 캐릭터 폴더 밖이라 지우지 않음"); continue; }
+                try
+                {
+                    if (!File.Exists(abs)) continue;
+                    File.Delete(abs);
+                    deleted++;
+                }
+                catch (Exception e) { notes?.Add(rel + ": 삭제 실패(" + e.GetType().Name + ")"); }
+            }
+            return deleted;
+        }
+
         /// <summary>
         /// 생성 결과를 매니페스트의 "채울 수 있는 곳"에만 연결한다(스펙 §2 — 원작자 자산 우선): 빈 슬롯/목록과
         /// <b>이미 자동 생성물(oma_*)만 가리키는</b> 슬롯/목록. 후자는 스펙 §8의 "oma_* 덮어쓰기 = 자기 생성물 갱신"에 따라

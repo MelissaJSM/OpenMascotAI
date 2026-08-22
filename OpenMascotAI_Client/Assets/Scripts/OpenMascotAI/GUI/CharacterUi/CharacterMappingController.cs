@@ -26,7 +26,8 @@ namespace OpenMascotAI.GUI.CharacterUi
         CharacterHost _host; EmotialController _emotial; CharacterDragController _drag;
         GameObject _motionRowPrefab, _groupRowPrefab;
         Transform _content; TMP_Text _diag; GameObject _confirmCard;
-        Button _generateBtn;
+        Button _generateBtn; TMP_Text _actionsHint;
+        bool _ownFilesPresent;   // 캐릭터 폴더에 자동 생성물(oma_*)이 있다 → 만들기 버튼이 "삭제"로 바뀐다(2026-08-22, 테스트 편의)
         readonly Dictionary<string, TMP_Dropdown> _exprDd = new Dictionary<string, TMP_Dropdown>();
         readonly Dictionary<string, CharacterUiModel.Options> _exprOpt = new Dictionary<string, CharacterUiModel.Options>();
         Transform _idleList, _touchList, _groupList;
@@ -42,6 +43,15 @@ namespace OpenMascotAI.GUI.CharacterUi
 
         /// <summary>표정·모션 만들기 직후 1회만 진단 맨 앞에 붙는 요약 — 다음 Populate에서 사라진다.</summary>
         const string AutoGenDoneLabel = "표정·모션 만들기 완료.";
+
+        /// <summary>만든 표정·모션이 이미 있을 때 같은 버튼이 갖는 이름 — 누르면 oma_* 파일 삭제 + 연결 해제(재생성 테스트 편의, 2026-08-22).</summary>
+        const string DeleteGeneratedTitle = "만든 표정·모션 삭제";
+        const string DeleteGeneratedDoneLabel = "만든 표정·모션 삭제 완료.";
+
+        // 버튼 위 안내(ActionsHint) — 베이커(CharacterUiBaker)의 기본 문구와 같고, 버튼이 "삭제"일 때 첫 줄만 바뀐다.
+        const string GenerateHint = "표정·모션 만들기: 이 모델의 파라미터로 표정·모션을 새로 만들어 빈 칸에 연결합니다(원작자 파일은 건드리지 않음).";
+        const string DeleteGeneratedHint = "만든 표정·모션 삭제: 자동으로 만든 oma_ 파일을 지우고 연결을 풉니다(원작자 파일은 그대로). 지운 뒤 버튼은 다시 '만들기'가 됩니다.";
+        const string AutoMapHint = "폴더 파일로 자동 배정: 폴더에 있는 표정·모션 파일을 이름 기준으로 다시 배정합니다(현재 연결 초기화).";
 
         /// <summary>3D(VRM)에서 진단 맨 앞에 붙는 안내 — 대기·터치 목록이 비어 있고 만들기 버튼이 꺼진 이유를 창 안에서 설명한다(2026-08-22 테스트 피드백).</summary>
         const string VrmModeHint = "3D 캐릭터: 대기·터치 목록은 캐릭터 폴더의 .vrma만 보여 줍니다(비어 있으면 기본 모션 세트 CharacterPacks/DefaultVrma를 씁니다). 표정·모션 만들기는 2D 전용입니다.";
@@ -74,7 +84,8 @@ namespace OpenMascotAI.GUI.CharacterUi
                 _content.Find("GroupCard/GroupActions/AddGroup")?.GetComponent<Button>()?.onClick.AddListener(OnAddGroup);
                 transform.Find("Actions/RescanButton")?.GetComponent<Button>()?.onClick.AddListener(Populate);
                 _generateBtn = transform.Find("Actions/GenerateButton")?.GetComponent<Button>();
-                if (_generateBtn != null) _generateBtn.onClick.AddListener(OnGenerate);
+                if (_generateBtn != null) _generateBtn.onClick.AddListener(OnGenerateButton);
+                _actionsHint = transform.Find("ActionsHint")?.GetComponent<TMP_Text>();
                 transform.Find("Actions/AutoMapButton")?.GetComponent<Button>()?.onClick.AddListener(ShowConfirm);
                 _content.Find("ConfirmCard/MapConfirm/ConfirmOk")?.GetComponent<Button>()?.onClick.AddListener(OnAutoMap);
                 _content.Find("ConfirmCard/MapConfirm/ConfirmCancel")?.GetComponent<Button>()?.onClick.AddListener(() => _confirmCard?.SetActive(false));
@@ -109,16 +120,13 @@ namespace OpenMascotAI.GUI.CharacterUi
             bool vrm = M != null && M.Kind == CharacterKind.Vrm;
             // 자동 생성은 Live2D 전용(스펙 §8) — 캐릭터가 없을 때도 비활성(눌러도 아무 일이 없는 버튼을 막는다).
             // 3D에서는 라벨에도 이유를 적는다 — 꺼진 버튼만 보면 "화면이 안 바뀐 것"으로 오인된다(2026-08-22 테스트 피드백).
-            if (_generateBtn != null)
-            {
-                _generateBtn.interactable = M != null && !vrm;
-                var lbl = _generateBtn.GetComponentInChildren<TMP_Text>(true);
-                if (lbl != null) lbl.text = vrm ? GenerateTitle + " (2D 전용)" : GenerateTitle;
-            }
+            if (_generateBtn != null) _generateBtn.interactable = M != null && !vrm;
             if (C == null || M == null)
             {
                 // 캐릭터가 없으면 이전 캐릭터의 행을 남기지 않는다 — 옛 목록이 "현재 캐릭터의 것"처럼 보이면 안 된다.
                 Debug.LogWarning("[CharacterMapping] 현재 캐릭터/매니페스트 없음 — 목록을 비움");
+                _ownFilesPresent = false;
+                RefreshActionLabels(vrm: false);
                 ClearLists();
                 RebuildLayout();
                 return;
@@ -127,6 +135,8 @@ namespace OpenMascotAI.GUI.CharacterUi
             try
             {
                 _files = CharacterLibrary.RelativeFiles(C.Entry.Dir).ToList();
+                _ownFilesPresent = !vrm && Live2DAutoSet.HasOwnFiles(_files);
+                RefreshActionLabels(vrm);
                 _suppress = true;
                 foreach (var slot in EmotionSlots.All)
                 {
@@ -158,6 +168,17 @@ namespace OpenMascotAI.GUI.CharacterUi
                 _suppress = false;
                 RebuildLayout();
             }
+        }
+
+        /// <summary>만들기/삭제 버튼 라벨과 버튼 위 안내를 현재 상태에 맞춘다 — 3D는 "(2D 전용)", 2D는 생성물 유무로 만들기↔삭제.</summary>
+        void RefreshActionLabels(bool vrm)
+        {
+            if (_generateBtn != null)
+            {
+                var lbl = _generateBtn.GetComponentInChildren<TMP_Text>(true);
+                if (lbl != null) lbl.text = vrm ? GenerateTitle + " (2D 전용)" : (_ownFilesPresent ? DeleteGeneratedTitle : GenerateTitle);
+            }
+            if (_actionsHint != null) _actionsHint.text = (_ownFilesPresent ? DeleteGeneratedHint : GenerateHint) + "\n" + AutoMapHint;
         }
 
         /// <summary>대기·터치·그룹 목록의 행을 모두 떼어 낸다(채우기 실패·캐릭터 없음일 때 옛 행이 남지 않게).</summary>
@@ -432,6 +453,35 @@ namespace OpenMascotAI.GUI.CharacterUi
         /// 빈 슬롯에만 연결한다. oma_* 파일만 쓰므로 원작자 자산은 건드리지 않는다(확인 카드 불필요).
         /// 호출 순서 계약: WriteAll이 기록 실패 항목을 결과에서 지운 뒤에야 Apply가 존재하는 파일만 연결한다.
         /// </summary>
+        /// <summary>같은 버튼이 상태에 따라 만들기/삭제를 한다 — 라벨은 Populate의 RefreshActionLabels가 맞춘다.</summary>
+        void OnGenerateButton() { if (_ownFilesPresent) OnDeleteGenerated(); else OnGenerate(); }
+
+        /// <summary>
+        /// 만든 표정·모션 삭제(2026-08-22) — 캐릭터 폴더의 oma_* 파일만 지우고(원작자 파일은 그대로) 매니페스트의 oma_ 연결을 풀어
+        /// 만들기를 다시 시험할 수 있게 한다. 파일은 한 번 더 만들면 복원되므로 확인 카드 없이 바로 지운다.
+        /// </summary>
+        void OnDeleteGenerated()
+        {
+            if (C == null || M == null || M.Kind == CharacterKind.Vrm) return;
+            var notes = new List<string>();
+            var files = CharacterLibrary.RelativeFiles(C.Entry.Dir).ToList();   // 버튼을 누른 시점의 폴더를 다시 읽는다
+            int deleted = Live2DAutoSet.DeleteOwnFiles(C.Entry.Dir, files, notes);
+            var cleared = Live2DAutoSet.Unapply(M);
+            bool saved = SaveManifest();
+            CharacterLoader.RebuildExpressions(C);
+            CharacterLoader.RebuildMotions(C, clearDiagnostics: false);
+            Populate();   // 폴더 재스캔 → 버튼이 다시 "만들기"로
+            if (_diag != null)
+            {
+                var lines = new List<string> { DeleteGeneratedDoneLabel + " 파일 " + deleted + "개" };
+                if (!saved) lines.Add("⚠ 매니페스트 저장 실패 — 다음 실행에는 연결 해제가 남지 않습니다");
+                lines.AddRange(cleared);
+                lines.AddRange(notes);
+                _diag.text = string.Join("\n", lines) + "\n" + _diag.text;
+                RebuildLayout();
+            }
+        }
+
         void OnGenerate()
         {
             if (C == null || M == null || M.Kind == CharacterKind.Vrm) return;
