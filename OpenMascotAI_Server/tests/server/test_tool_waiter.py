@@ -9,9 +9,9 @@ from Core.server.tool_waiter import ToolResultWaiter, ToolTurnPreempted
 def test_resolve_delivers_payload_to_waiter():
     async def run():
         w = ToolResultWaiter()
-        fut = w.register("c1", "abc")
+        w.register("c1", "abc")
         assert w.resolve("c1", "abc", {"call_id": "abc", "ok": True, "output": "done"}) is True
-        res = await asyncio.wait_for(fut, 1)
+        res = await w.wait("c1", "abc", 1)
         assert res["ok"] is True and res["output"] == "done"
         assert w.pending_count("c1") == 0
     asyncio.run(run())
@@ -21,10 +21,10 @@ def test_resolve_unknown_or_duplicate_is_ignored():
     async def run():
         w = ToolResultWaiter()
         assert w.resolve("c1", "nope", {}) is False
-        fut = w.register("c1", "abc")
+        w.register("c1", "abc")
         assert w.resolve("c1", "abc", {"ok": True}) is True
         assert w.resolve("c1", "abc", {"ok": False}) is False   # 중복/지연 도착 무시
-        assert (await fut)["ok"] is True
+        assert (await w.wait("c1", "abc", 1))["ok"] is True
     asyncio.run(run())
 
 
@@ -133,6 +133,16 @@ def test_reregister_same_call_id_cancels_previous_future():
         f2 = w.register("c1", "a")
         assert f1.cancelled() and not f2.done()
         assert w.pending_count("c1") == 1
+    asyncio.run(run())
+
+
+def test_discard_removes_registered_entry_without_wait():
+    async def run():
+        w = ToolResultWaiter()
+        w.register("c1", "a")
+        w.discard("c1", "a")
+        assert w.pending_count("c1") == 0
+        w.discard("c1", "a")   # 멱등
     asyncio.run(run())
 
 
