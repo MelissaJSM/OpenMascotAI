@@ -1,0 +1,84 @@
+# tests/ai/test_llm_handler_jarvis.py
+import Core.ai.llm_handler as llm_handler
+
+
+def test_message_text_handles_none_list_and_tool_calls():
+    assert llm_handler._message_text({"role": "tool", "content": None}) == ""
+    assert llm_handler._message_text({"role": "user", "content": "hi"}) == "hi"
+    assert llm_handler._message_text({"role": "user", "content": [
+        {"type": "image_url", "image_url": {"url": "data:..."}}, {"type": "text", "text": "look"}]}) == "look"
+    m = {"role": "assistant", "content": None,
+         "tool_calls": [{"function": {"name": "set_volume", "arguments": "{\"level\": 30}"}}]}
+    assert "set_volume" in llm_handler._message_text(m) and "30" in llm_handler._message_text(m)
+
+
+def test_jarvis_stop_tokens_drop_user_prefix_only():
+    assert "user:" in llm_handler.LLM_STOP_TOKENS
+    assert "user:" not in llm_handler.JARVIS_STOP_TOKENS
+    assert "<|tool_response>" in llm_handler.JARVIS_STOP_TOKENS
+    assert set(llm_handler.JARVIS_STOP_TOKENS) == set(llm_handler.LLM_STOP_TOKENS) - {"user:"}
+
+
+def _capture_payload(monkeypatch, reply_message):
+    sent = {}
+
+    def fake_call(payload):
+        sent.update(payload)
+        return {"choices": [{"message": reply_message, "finish_reason": "stop"}]}
+
+    monkeypatch.setattr(llm_handler, "_call_llama_server", fake_call)
+    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
+    return sent
+
+
+def test_execute_without_tools_payload_unchanged(monkeypatch):
+    sent = _capture_payload(monkeypatch, {"content": "안녕"})
+    out = llm_handler._execute_llm_request([{"role": "user", "content": "hi"}])
+    assert out == "안녕"
+    assert "tools" not in sent and "tool_choice" not in sent
+    assert sent["stop"] == llm_handler.LLM_STOP_TOKENS
+
+
+def test_execute_with_tools_sets_tools_choice_and_jarvis_stop(monkeypatch):
+    tools = [{"type": "function", "function": {"name": "x", "description": "d", "parameters": {"type": "object", "properties": {}}}}]
+    sent = _capture_payload(monkeypatch, {"content": "", "tool_calls": [{"id": "1", "function": {"name": "x", "arguments": "{}"}}]})
+    msg = llm_handler._execute_llm_request([{"role": "user", "content": "hi"}], tools=tools, raw_message=True)
+    assert sent["tools"] == tools and sent["tool_choice"] == "auto"
+    assert sent["stop"] == llm_handler.JARVIS_STOP_TOKENS
+    assert isinstance(msg, dict) and msg["tool_calls"][0]["function"]["name"] == "x"
+    assert msg["content"] == ""
+
+
+def test_raw_message_strips_reasoning_from_content(monkeypatch):
+    _capture_payload(monkeypatch, {"content": "<|channel>thought 생각중<channel|>결과"})
+    msg = llm_handler._execute_llm_request([{"role": "user", "content": "hi"}], raw_message=True)
+    assert msg["content"] == "결과"
+
+
+def test_extra_prompt_tokens_reduces_max_tokens(monkeypatch):
+    class Tok:
+        def encode(self, text):
+            return [0] * len(text)
+
+    sent_a, sent_b = {}, {}
+
+    def make(store):
+        def fake_call(payload):
+            store.update(payload)
+            return {"choices": [{"message": {"content": "ok"}}]}
+        return fake_call
+
+    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", Tok())
+    monkeypatch.setattr(llm_handler, "_call_llama_server", make(sent_a))
+    llm_handler._execute_llm_request([{"role": "user", "content": "x" * 100}])
+    monkeypatch.setattr(llm_handler, "_call_llama_server", make(sent_b))
+    llm_handler._execute_llm_request([{"role": "user", "content": "x" * 100}], extra_prompt_tokens=500)
+    assert sent_b["max_tokens"] < sent_a["max_tokens"]
+
+
+def test_run_jarvis_turn_uses_chat_slot_and_returns_message(monkeypatch):
+    sent = _capture_payload(monkeypatch, {"content": "done"})
+    msg = llm_handler.run_jarvis_turn([{"role": "user", "content": "hi"}], tools=[], use_think=False)
+    assert msg["content"] == "done"
+    assert sent["id_slot"] == llm_handler.SLOT_CHAT
+    assert sent["chat_template_kwargs"] == {"enable_thinking": False}

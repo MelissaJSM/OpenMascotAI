@@ -5,6 +5,7 @@
 import os
 import time
 import base64
+import json
 import threading
 import requests
 import re
@@ -26,6 +27,10 @@ LLAMA_SERVER_MODEL = os.environ.get("LLAMA_SERVER_MODEL", "lucia_gemma-4_31b_8_0
 
 # 일반 응답/요약 요청 공통 stop 토큰. 모델 스페셜 토큰이 그대로 새어나오는 것을 막는다.
 LLM_STOP_TOKENS = ["<end_of_turn>", "<eos>", "<|endoftext|>", "user:", "<turn|>", "<|turn>", "<|/think|>", "<|tool_response>"]
+
+# 자비스(tools 포함) 턴 전용 stop — "user:"는 도구 인자(파일 내용 등)에 흔히 등장해 생성을 끊을 수
+# 있으므로 제외한다. 나머지(모델 스페셜 토큰)는 유지. 스펙 §10 충돌 #4.
+JARVIS_STOP_TOKENS = [t for t in LLM_STOP_TOKENS if t != "user:"]
 
 # llama-server KV 슬롯 고정 (요청 payload의 id_slot). 슬롯을 지정하지 않으면 서버가
 # "앞부분이 가장 비슷한 슬롯"을 고르는데, 관찰 프롬프트는 채팅과 페르소나를 공유해
@@ -129,6 +134,23 @@ def _encode_image_part(path: str) -> dict:
         return _jpeg_image_part(f.read())
 
 
+def _message_text(m: dict) -> str:
+    """토큰 추정용 텍스트. content가 None(tool_calls 메시지)·list(이미지 parts)·str 모두 처리하고,
+    assistant의 tool_calls 인자 문자열도 포함한다 — 자비스 루프의 role:tool 메시지에서 " ".join이 깨지던 문제(스펙 §10 충돌 #3)."""
+    content = m.get("content")
+    if isinstance(content, str):
+        text = content
+    elif isinstance(content, list):
+        text = " ".join(p.get("text", "") for p in content if isinstance(p, dict) and p.get("type") == "text")
+    else:
+        text = ""
+    for tc in m.get("tool_calls") or []:
+        fn = (tc or {}).get("function") or {}
+        args = fn.get("arguments")
+        text += f" {fn.get('name', '')} {args if isinstance(args, str) else json.dumps(args or {}, ensure_ascii=False)}"
+    return text
+
+
 def _attach_images(messages: list, image_paths: List[str]) -> list:
     """마지막 user 메시지의 content를 [이미지 parts..., 텍스트 part]로 바꾼다.
 
@@ -192,7 +214,7 @@ def warmup_llm() -> None:
             print(f"⚠️ LLM 워밍업 실패 ({label}, {time.perf_counter() - started:.1f}s): {e}")
 
 
-def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_think: bool = False, json_schema: Optional[dict] = None, temperature: Optional[float] = None, id_slot: int = SLOT_CHAT):
+def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_think: bool = False, json_schema: Optional[dict] = None, temperature: Optional[float] = None, id_slot: int = SLOT_CHAT, tools: Optional[list] = None, raw_message: bool = False, extra_prompt_tokens: int = 0):
     try:
         base_context = int(getattr(server_config.LLM, "CONTEXT", 4096))
     except (ValueError, TypeError):
@@ -203,8 +225,8 @@ def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_
 
     # 토큰 계산은 이미지 인라인 전(문자열 content 상태)에 수행한다
     if GLOBAL_TOKENIZER:
-        prompt_text = " ".join([m["content"] for m in messages])
-        prompt_tokens = len(GLOBAL_TOKENIZER.encode(prompt_text))
+        prompt_text = " ".join(_message_text(m) for m in messages)
+        prompt_tokens = len(GLOBAL_TOKENIZER.encode(prompt_text)) + int(extra_prompt_tokens)
         available_space = aligned_context - prompt_tokens
 
         if image_paths:
@@ -220,7 +242,7 @@ def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_
         print(f"📊 [유연한 토큰 계산] 컨텍스트: {aligned_context} / 입력: {prompt_tokens} / 응답 한도: {dynamic_max_tokens}")
     else:
         dynamic_max_tokens = int(aligned_context * (0.3 if image_paths else 0.7))
-        dynamic_max_tokens = max(dynamic_max_tokens, MIN_RESPONSE_TOKENS)
+        dynamic_max_tokens = max(dynamic_max_tokens - int(extra_prompt_tokens), MIN_RESPONSE_TOKENS)
         print(f"📊 [토크나이저 미탑재 폴백] 응답 한도: {dynamic_max_tokens}")
 
     if image_paths:
@@ -232,12 +254,16 @@ def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_
         "stream": False,
         "max_tokens": dynamic_max_tokens,
         "chat_template_kwargs": {"enable_thinking": use_think},
-        "stop": LLM_STOP_TOKENS,
+        "stop": JARVIS_STOP_TOKENS if tools else LLM_STOP_TOKENS,
         "id_slot": id_slot,   # 종류별 KV 슬롯 고정 (SLOT_*)
     }
 
     if json_schema:
         payload["json_schema"] = json_schema
+
+    if tools:
+        payload["tools"] = tools
+        payload["tool_choice"] = "auto"
 
     # temperature 미지정(None) 시에는 키를 넣지 않아 llama-server 기동 기본값을 그대로 쓴다.
     # 관찰 모드는 낮은 온도를 명시적으로 넘겨 화면에 없는 디테일 작화를 억제한다.
@@ -253,11 +279,18 @@ def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_
         choice = response["choices"][0]
         message = choice["message"]
         result = (message.get("content") or "").strip()
-        if not result:
+        if not result and not message.get("tool_calls"):
             # Gemma4는 reasoning이 max_tokens를 먼저 소진해 content가 빌 수 있다
             print(f"⚠️ content가 비어 있습니다 (finish_reason={choice.get('finish_reason')}) "
                   f"— reasoning이 응답 토큰을 소진했을 수 있습니다.")
         result = _strip_reasoning_tags(result)
+
+        if raw_message:
+            out = dict(message)
+            out["content"] = result
+            print(f"🔹 LLM 응답(raw): content={result[:80]!r} tool_calls={len(message.get('tool_calls') or [])}")
+            return out
+
         print(f"🔹 LLM 응답: {result}")
         return result
 
@@ -316,3 +349,12 @@ def run_summary_request(messages, max_tokens: int) -> str:
         response = _call_llama_server(payload)
     content = (response["choices"][0]["message"].get("content") or "").strip()
     return _strip_reasoning_tags(content)
+
+
+def run_jarvis_turn(messages: list, tools: list, use_think: bool = False,
+                    image_paths: Optional[List[str]] = None, extra_prompt_tokens: int = 0) -> dict:
+    """자비스 루프 1스텝 — tools를 포함해 채팅 슬롯으로 호출하고 message dict(content·tool_calls)를 돌려준다.
+    tools가 비어 있으면(max_calls 초과 마무리 호출) 일반 채팅과 같은 stop/페이로드를 쓴다."""
+    return _execute_llm_request(messages, image_paths, use_think=use_think, id_slot=SLOT_CHAT,
+                                tools=tools or None, raw_message=True,
+                                extra_prompt_tokens=extra_prompt_tokens)
