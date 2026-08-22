@@ -44,12 +44,24 @@ namespace OpenMascotAI.Characters.Tests
         public void VrmExpressionOptions_PresetsFirst_CustomAfter_ProceduralExcluded()
         {
             var keys = new[] { "aa", "blink", "Wink", "sad", "happy", "lookUp", "neutral", "angry", "surprised", "relaxed", "Zzz" };
-            var o = CharacterUiModel.BuildVrmExpressionOptions(keys, "Wink");
+            var o = CharacterUiModel.BuildVrmExpressionOptions(keys, "Wink", EmotionSlots.Happy);   // 로딩 슬롯이 아니면 합성 로딩 항목 없음
             Assert.AreEqual(CharacterUiModel.NoneLabel, o.Labels[0]); Assert.AreEqual("", o.Ids[0]);
             CollectionAssert.AreEqual(new[] { "", "happy", "angry", "sad", "relaxed", "surprised", "neutral", "Wink", "Zzz" }, o.Ids);
             Assert.AreEqual(7, o.SelectedIndex);
             Assert.AreEqual("happy (기쁨)", o.Labels[1]);   // 프리셋은 한글 힌트
             Assert.AreEqual("Wink", o.Labels[7]);
+        }
+
+        [Test]
+        public void VrmExpressionOptions_LoadingSlot_OffersSyntheticLoadingFirst()
+        {
+            var keys = new[] { "happy", "surprised", "lookUp" };
+            var o = CharacterUiModel.BuildVrmExpressionOptions(keys, OpenMascotAI.Characters.Vrm.VrmSyntheticExpressions.LoadingKey, EmotionSlots.Loading);
+            CollectionAssert.AreEqual(new[] { "", OpenMascotAI.Characters.Vrm.VrmSyntheticExpressions.LoadingKey, "happy", "surprised" }, o.Ids);
+            Assert.AreEqual(1, o.SelectedIndex);
+            // 슬롯 미지정(기본)도 포함, 다른 슬롯이라도 현재 값이 합성 키면 보존을 위해 포함
+            Assert.Contains(OpenMascotAI.Characters.Vrm.VrmSyntheticExpressions.LoadingKey, CharacterUiModel.BuildVrmExpressionOptions(keys, "").Ids);
+            Assert.Contains(OpenMascotAI.Characters.Vrm.VrmSyntheticExpressions.LoadingKey, CharacterUiModel.BuildVrmExpressionOptions(keys, OpenMascotAI.Characters.Vrm.VrmSyntheticExpressions.LoadingKey, EmotionSlots.Happy).Ids);
         }
 
         [Test]

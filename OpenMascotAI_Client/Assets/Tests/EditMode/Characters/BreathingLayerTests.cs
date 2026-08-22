@@ -43,22 +43,28 @@ namespace OpenMascotAI.Characters.Tests
         }
 
         [Test]
-        public void Sample_UsesBreathCurve_ForChestAndBob()
+        public void Sample_UsesBreathCurve_ForChestSpineAndShoulders()
         {
             var layer = new BreathingLayer();
             float t = 1.0f;
             float phase = (t * BreathingLayer.BreathHz) % 1f;
             var s = layer.Sample(t);
-            Assert.AreEqual(BreathingLayer.ChestAmpDeg * BreathingLayer.BreathCurve(phase), s.ChestPitchDeg, 1e-4f);
-            Assert.AreEqual(BreathingLayer.HipsBobAmp * BreathingLayer.BreathCurve(phase), s.HipsBobMeters, 1e-6f);
+            float br = BreathingLayer.BreathCurve(phase);
+            Assert.AreEqual(BreathingLayer.ChestAmpDeg * br, s.ChestPitchDeg, 1e-4f);
+            Assert.AreEqual(BreathingLayer.SpineAmpDeg * br, s.SpinePitchDeg, 1e-4f);
+            Assert.AreEqual(BreathingLayer.ShoulderLiftAmpDeg * br, s.ShoulderLiftDeg, 1e-4f);
         }
 
         [Test]
-        public void Amplitudes_AreVisibleOnRealModels()
+        public void Amplitudes_AreVisibleOnRealModels_AndNeverMoveTheRoot()
         {
             // ±1°는 과거 실측에서 "거의 안 보인다"는 피드백을 받은 규모다.
             Assert.GreaterOrEqual(BreathingLayer.ChestAmpDeg, 2.5f);
-            Assert.GreaterOrEqual(BreathingLayer.HipsBobAmp, 0.010f);
+            Assert.Greater(BreathingLayer.SpineAmpDeg, 0f);
+            Assert.Greater(BreathingLayer.ShoulderLiftAmpDeg, 0f);
+            // 발 고정(2026-08-22): 샘플에는 힙 위치/회전 성분이 없어야 한다 — 힙을 옮기면 발이 떠서 부유하는 것처럼 보인다.
+            CollectionAssert.AreEquivalent(new[] { "ChestPitchDeg", "SpinePitchDeg", "ShoulderLiftDeg", "SwayYawDeg", "SwayRollDeg" },
+                System.Array.ConvertAll(typeof(BreathingLayer.Sampled).GetFields(), f => f.Name));
         }
 
         [Test]

@@ -143,7 +143,7 @@ namespace OpenMascotAI.GUI.CharacterUi
                     if (!_exprDd.TryGetValue(slot, out var dd)) continue;
                     // 표정 소스 분기: VRM은 모델의 표정 키(프리셋+커스텀), Live2D는 폴더의 exp3 파일.
                     var opt = vrm
-                        ? CharacterUiModel.BuildVrmExpressionOptions(VrmExpressionKeys(), M.ExpressionFor(slot))
+                        ? CharacterUiModel.BuildVrmExpressionOptions(VrmExpressionKeys(), M.ExpressionFor(slot), slot)
                         : CharacterUiModel.BuildExpressionOptions(_files, M.ExpressionFor(slot));
                     _exprOpt[slot] = opt;
                     dd.ClearOptions(); dd.AddOptions(opt.Labels); dd.SetValueWithoutNotify(opt.SelectedIndex); dd.RefreshShownValue();

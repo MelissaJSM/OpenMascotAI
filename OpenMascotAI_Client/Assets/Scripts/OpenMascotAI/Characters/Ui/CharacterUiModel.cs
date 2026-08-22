@@ -64,12 +64,15 @@ namespace OpenMascotAI.Characters.Ui
         };
         static readonly HashSet<string> VrmProceduralKeys = new HashSet<string>(StringComparer.Ordinal) { "aa", "ih", "ou", "ee", "oh", "blink", "blinkLeft", "blinkRight", "lookUp", "lookDown", "lookLeft", "lookRight" };
 
-        public static Options BuildVrmExpressionOptions(IEnumerable<string> expressionKeys, string currentKey)
+        /// <summary>VRM 표정 드롭다운: 없음 → (로딩 슬롯·슬롯 미지정·현재 값이 합성 키이면) 합성 로딩 → 프리셋(한글 힌트) → 커스텀(절차 키 제외).</summary>
+        public static Options BuildVrmExpressionOptions(IEnumerable<string> expressionKeys, string currentKey, string slot = null)
         {
             var o = new Options();
             o.Labels.Add(NoneLabel); o.Ids.Add("");
             var keys = new HashSet<string>(expressionKeys ?? Array.Empty<string>(), StringComparer.Ordinal);
             void Add(string key, string label) { if (string.Equals(key, currentKey, StringComparison.Ordinal)) o.SelectedIndex = o.Ids.Count; o.Labels.Add(label); o.Ids.Add(key); }
+            if (slot == null || slot == EmotionSlots.Loading || string.Equals(currentKey, OpenMascotAI.Characters.Vrm.VrmSyntheticExpressions.LoadingKey, StringComparison.Ordinal))
+                Add(OpenMascotAI.Characters.Vrm.VrmSyntheticExpressions.LoadingKey, OpenMascotAI.Characters.Vrm.VrmSyntheticExpressions.LoadingLabel);
             foreach (var (key, label) in VrmPresetOrder) if (keys.Contains(key)) Add(key, label);
             var presetSet = new HashSet<string>(VrmPresetOrder.Select(p => p.key), StringComparer.Ordinal);
             foreach (var k in keys.Where(k => !presetSet.Contains(k) && !VrmProceduralKeys.Contains(k)).OrderBy(k => k, StringComparer.Ordinal)) Add(k, k);

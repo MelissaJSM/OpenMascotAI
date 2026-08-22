@@ -37,7 +37,7 @@ namespace OpenMascotAI.Characters.Tests
             Assert.AreEqual("happy", m.ExpressionFor(EmotionSlots.Happy));
             Assert.AreEqual("sad", m.ExpressionFor(EmotionSlots.Sad));
             Assert.AreEqual("angry", m.ExpressionFor(EmotionSlots.Angry));
-            Assert.AreEqual("", m.ExpressionFor(EmotionSlots.Loading));
+            Assert.AreEqual(VrmSyntheticExpressions.LoadingKey, m.ExpressionFor(EmotionSlots.Loading));   // 로딩은 합성 표정(2026-08-22)
             Assert.AreEqual(6, m.partGroups.Length);
             Assert.AreEqual("Head", m.partGroups[0].name);
             CollectionAssert.AreEqual(new[] { "Head" }, m.partGroups[0].bones);

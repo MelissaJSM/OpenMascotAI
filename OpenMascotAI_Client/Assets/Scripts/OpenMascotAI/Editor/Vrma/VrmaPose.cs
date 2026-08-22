@@ -13,7 +13,7 @@ namespace OpenMascotAI.Vrma
         readonly Dictionary<HumanBodyBones, Vector3> _rot = new Dictionary<HumanBodyBones, Vector3>();
 
         /// <summary>
-        /// 힙 수평 오프셋(미터). 체중 이동용 — 상하 bob은 런타임 BreathingLayer 담당이라 여기선 y를 쓰지 않는다.
+        /// 힙 수평 오프셋(미터). 체중 이동용 — y(상하)는 쓰지 않는다(런타임 BreathingLayer도 2026-08-22부터 힙을 옮기지 않음 — 발 고정).
         /// 힙 "회전"은 <see cref="Set"/>(HumanBodyBones.Hips, ...)로 별도 설정한다 — 둘은 다른 개념이니 혼동 주의.
         /// </summary>
         public Vector3 HipsOffset;

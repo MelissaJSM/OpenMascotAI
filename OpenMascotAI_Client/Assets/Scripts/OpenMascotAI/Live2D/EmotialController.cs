@@ -283,7 +283,10 @@ namespace OpenMascotAI.Live2D
             var slot = !string.IsNullOrEmpty(emotion) && EmotionToSlot.TryGetValue(emotion, out var s0) ? s0 : null;
             if (_character.Kind == CharacterKind.Vrm)
             {
-                _character.VrmDriver.SetEmotionKey(slot != null ? _character.Manifest.ExpressionFor(slot) : "");
+                var key = slot != null ? _character.Manifest.ExpressionFor(slot) : "";
+                // 로딩 슬롯이 비어 있으면 합성 로딩 표정 — 기존 캐릭터(재매핑 전)도 로딩 중 무표정이 되지 않게(2026-08-22).
+                if (slot == EmotionSlots.Loading && string.IsNullOrEmpty(key)) key = OpenMascotAI.Characters.Vrm.VrmSyntheticExpressions.LoadingKey;
+                _character.VrmDriver.SetEmotionKey(key);
                 var mood = DefaultVrmaScan.MoodBucketOf(slot);
                 if (mood != _moodBucket)
                 {

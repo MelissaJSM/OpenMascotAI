@@ -171,9 +171,9 @@ namespace OpenMascotAI.Characters.Tests
 
             var keys = c.Vrm.Runtime.Expression.ExpressionKeys.Select(k => k.Name).ToList();
             Assert.Greater(keys.Count, 0, $"{packId}: Expression 키 0개");
-            // 매니페스트가 가리키는 표정 키는 모델에 실제로 있어야 한다.
+            // 매니페스트가 가리키는 표정 키는 모델에 실제로 있어야 한다 — 합성 키(oma:loading 등)는 성분 중 하나라도 있으면 된다(2026-08-22).
             foreach (var e in m.expressions.Where(e => !string.IsNullOrEmpty(e.file)))
-                Assert.IsTrue(keys.Contains(e.file), $"{packId}: 표정 슬롯 '{e.slot}' → 키 '{e.file}' 가 모델에 없음");
+                Assert.IsTrue(VrmSyntheticExpressions.IsUsable(e.file, keys.Contains), $"{packId}: 표정 슬롯 '{e.slot}' → 키 '{e.file}' 가 모델에 없음");
 
             Assert.DoesNotThrow(() => { for (int i = 0; i < 10; i++) c.VrmDriver.SimulateFrameForTest(1f / 60f); }, $"{packId}: 드라이버 틱 예외");
         }

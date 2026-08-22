@@ -8,10 +8,14 @@ namespace OpenMascotAI.Characters.Vrm
     ///
     /// 곡선은 대칭 사인파가 아니라 들숨이 빠르고 날숨이 느린 비대칭 곡선이다(실제 호흡의 리듬).
     /// 진폭은 과거 실측(±1~2°는 실모델에서 거의 안 보임)에 따라 올려 잡았다.
+    ///
+    /// <b>발 고정(2026-08-22)</b>: 예전엔 힙(루트) 위치를 상하 bob하고 힙 요/롤로 체중을 옮겼는데, 힙은 다리의 부모라 발까지 함께
+    /// 떠올랐다 내려가 "공중에 떠서 부유하는" 모습이 됐다. 이제 호흡은 가슴 피치 + 척추 피치 + 어깨 들썩임, 체중 이동은 척추 요/롤로만
+    /// 표현하고 힙은 위치·회전 모두 건드리지 않는다.
     /// </summary>
     public sealed class BreathingLayer
     {
-        public const float BreathHz = 0.25f, ChestAmpDeg = 3f, HipsBobAmp = 0.012f, SwayYawAmp = 2.5f, SwayRollAmp = 1.8f, SwayHz = 0.07f;
+        public const float BreathHz = 0.25f, ChestAmpDeg = 3f, SpineAmpDeg = 1.2f, ShoulderLiftAmpDeg = 1.2f, SwayYawAmp = 2.5f, SwayRollAmp = 1.8f, SwayHz = 0.07f;
 
         /// <summary>주기 중 들숨이 차지하는 비율. 0.4 = 들숨 40%·날숨 60%.</summary>
         public const float InhaleRatio = 0.4f;
@@ -21,8 +25,9 @@ namespace OpenMascotAI.Characters.Vrm
 
         public readonly struct Sampled
         {
-            public readonly float ChestPitchDeg, HipsBobMeters, HipsYawDeg, HipsRollDeg;
-            public Sampled(float c, float b, float y, float r) { ChestPitchDeg = c; HipsBobMeters = b; HipsYawDeg = y; HipsRollDeg = r; }
+            public readonly float ChestPitchDeg, SpinePitchDeg, ShoulderLiftDeg, SwayYawDeg, SwayRollDeg;
+            public Sampled(float chest, float spine, float shoulder, float yaw, float roll)
+            { ChestPitchDeg = chest; SpinePitchDeg = spine; ShoulderLiftDeg = shoulder; SwayYawDeg = yaw; SwayRollDeg = roll; }
         }
 
         /// <summary>위상 p∈[0,1) → −1..1. p=0이 날숨 끝(최소), p=InhaleRatio가 들숨 끝(최대). 주기 경계에서 연속.</summary>
@@ -42,7 +47,7 @@ namespace OpenMascotAI.Characters.Vrm
         {
             float breath = BreathCurve(time * BreathHz);
             float sway = 2f * Mathf.PI * SwayHz * time;
-            return new Sampled(ChestAmpDeg * breath, HipsBobAmp * breath,
+            return new Sampled(ChestAmpDeg * breath, SpineAmpDeg * breath, ShoulderLiftAmpDeg * breath,
                                SwayYawAmp * Mathf.Sin(sway), SwayRollAmp * Mathf.Sin(sway * 0.7f + 1f));
         }
     }

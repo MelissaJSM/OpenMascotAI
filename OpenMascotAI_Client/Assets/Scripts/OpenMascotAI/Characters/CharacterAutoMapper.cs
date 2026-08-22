@@ -130,8 +130,10 @@ namespace OpenMascotAI.Characters
             var m = new CharacterManifest { displayName = displayName ?? "", vrm = CharacterPaths.NormalizeRelative(vrmRelativePath) };
             m.Kind = CharacterKind.Vrm;
 
+            // 로딩은 모델 키가 아니라 합성 표정(VrmSyntheticExpressions.LoadingKey) — 프리셋 표정으로는 "생각 중"이 없고, 비워 두면 로딩 중 무표정이 된다(2026-08-22).
             foreach (var slot in EmotionSlots.All)
-                m.SetExpression(slot, VrmSlotPreset.TryGetValue(slot, out var preset) && info.HasExpression(preset) ? preset : "");
+                m.SetExpression(slot, slot == EmotionSlots.Loading ? OpenMascotAI.Characters.Vrm.VrmSyntheticExpressions.LoadingKey
+                    : VrmSlotPreset.TryGetValue(slot, out var preset) && info.HasExpression(preset) ? preset : "");
 
             var idle = new List<string>(); var touch = new List<string>();
             foreach (var f in files.Where(f => f.EndsWith(".vrma", StringComparison.OrdinalIgnoreCase)))

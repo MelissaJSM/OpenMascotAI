@@ -44,11 +44,12 @@ namespace OpenMascotAI.Characters.Vrm
         readonly Dictionary<string, ExpressionKey> _keyCache = new Dictionary<string, ExpressionKey>(StringComparer.Ordinal);
         readonly HashSet<ExpressionKey> _touched = new HashSet<ExpressionKey>();
         readonly HashSet<ExpressionKey> _live = new HashSet<ExpressionKey>();
+        readonly Dictionary<ExpressionKey, float> _acc = new Dictionary<ExpressionKey, float>();   // 이번 프레임 감정 표정 가중치 합산(합성 키 성분 포함)
         readonly List<string> _diagnostics = new List<string>();
         readonly VrmMotionScheduler _motions = new VrmMotionScheduler();
         List<(HumanBodyBones bone, HumanBodyBones parent)> _pairs;   // 싱크(컨트롤 리그) 본·부모 쌍 — Bind에서 1회
         Vector3 _sinkHipsT; bool _hasHipsT;                          // 싱크 T포즈 힙 위치(안식 자세 기준·힙 스케일 리타깃 기준)
-        Vector3 _motionHips; bool _hasMotionHips;                    // 이번 프레임 모션이 정한 힙 위치(ApplyBreathing이 bob을 더해 적용)
+        Vector3 _motionHips; bool _hasMotionHips;                    // 이번 프레임 모션이 정한 힙 위치(ApplyBreathing이 그대로 적용 — bob 없음)
         float _motionWeight;                                         // 이번 프레임 최대 레이어 가중치 — 호흡 감쇠용(모션과 이중으로 흔들리지 않게)
         float _t;
         bool _bound;
@@ -103,7 +104,7 @@ namespace OpenMascotAI.Characters.Vrm
         public void SetEmotionKey(string key)
         {
             key = key ?? "";
-            if (key.Length > 0 && !_keyCache.ContainsKey(key))
+            if (key.Length > 0 && !_keyCache.ContainsKey(key) && !VrmSyntheticExpressions.IsUsable(key, _keyCache.ContainsKey))
             {
                 var d = "표정 키 없음: " + key;
                 if (!_diagnostics.Contains(d)) _diagnostics.Add(d);
@@ -209,10 +210,10 @@ namespace OpenMascotAI.Characters.Vrm
                     }
                 }
             }
-            _motionHips = hips; _hasMotionHips = true;   // ApplyBreathing이 bob을 더해 SetRawHipsPosition
+            _motionHips = hips; _hasMotionHips = true;   // ApplyBreathing이 SetRawHipsPosition(상하 bob 없음 — 발 고정)
         }
 
-        /// <summary>호흡·체중 이동을 모션 결과 위에 곱/더한다: 가슴 피치 곱, 힙 요/롤 곱, 힙 위치 = (모션 힙 또는 T포즈 힙) + bob.
+        /// <summary>호흡·체중 이동을 모션 결과 위에 곱한다: 가슴 피치·척추(피치+요/롤)·어깨 들썩임. 힙은 위치·회전 모두 건드리지 않는다(발 고정).
         /// 모션이 전개된 만큼(_motionWeight) 호흡을 줄인다 — 큰 모션 위에 전량으로 얹으면 흔들림이 겹쳐 보인다.</summary>
         void ApplyBreathing(Vrm10RuntimeControlRig rig)
         {
@@ -220,12 +221,13 @@ namespace OpenMascotAI.Characters.Vrm
             float bs = BreathingLayer.ScaleForMotionWeight(_motionWeight);
             var chest = rig.GetBoneTransform(HumanBodyBones.UpperChest) != null ? HumanBodyBones.UpperChest : HumanBodyBones.Chest;
             Mul(rig, chest, Quaternion.Euler(s.ChestPitchDeg * bs, 0f, 0f));
-            Mul(rig, HumanBodyBones.Hips, Quaternion.Euler(0f, s.HipsYawDeg * bs, s.HipsRollDeg * bs));
+            // 체중 이동(요/롤)과 호흡 보조 피치는 힙이 아니라 척추에 — 힙을 돌리거나 옮기면 다리·발이 함께 움직여 공중에 떠 있는 것처럼 보인다(2026-08-22 실측).
+            Mul(rig, HumanBodyBones.Spine, Quaternion.Euler(s.SpinePitchDeg * bs, s.SwayYawDeg * bs, s.SwayRollDeg * bs));
+            Mul(rig, HumanBodyBones.LeftShoulder, Quaternion.Euler(0f, 0f, s.ShoulderLiftDeg * bs));
+            Mul(rig, HumanBodyBones.RightShoulder, Quaternion.Euler(0f, 0f, -s.ShoulderLiftDeg * bs));
+            // 힙 위치는 모션(또는 T포즈) 값 그대로 — 상하 bob 없음(발 고정).
             if (_hasHipsT || _hasMotionHips)
-            {
-                var basePos = _hasMotionHips ? _motionHips : _sinkHipsT;
-                ((INormalizedPoseApplicable)rig).SetRawHipsPosition(basePos + new Vector3(0f, s.HipsBobMeters * bs, 0f));
-            }
+                ((INormalizedPoseApplicable)rig).SetRawHipsPosition(_hasMotionHips ? _motionHips : _sinkHipsT);
             _hasMotionHips = false;
         }
 
@@ -274,9 +276,10 @@ namespace OpenMascotAI.Characters.Vrm
         {
             var ex = _vrm.Runtime.Expression;
             _fader.Step(dt);
-            _live.Clear();
-            if (_fader.Current.Length > 0 && _keyCache.TryGetValue(_fader.Current, out var cur)) { ex.SetWeight(cur, _fader.CurrentWeight); _live.Add(cur); }
-            if (_fader.Previous.Length > 0 && _keyCache.TryGetValue(_fader.Previous, out var prev)) { ex.SetWeight(prev, _fader.PreviousWeight); _live.Add(prev); }
+            _live.Clear(); _acc.Clear();
+            AccumulateEmotion(_fader.Current, _fader.CurrentWeight);
+            AccumulateEmotion(_fader.Previous, _fader.PreviousWeight);
+            foreach (var kv in _acc) { ex.SetWeight(kv.Key, Mathf.Min(1f, kv.Value)); _live.Add(kv.Key); }
             foreach (var k in _touched) if (!_live.Contains(k)) ex.SetWeight(k, 0f);
             _touched.Clear(); foreach (var k in _live) _touched.Add(k);
 
@@ -291,6 +294,20 @@ namespace OpenMascotAI.Characters.Vrm
             }
             _lip.Update(rms, dt);
             if (_keyCache.TryGetValue("aa", out var aa)) ex.SetWeight(aa, _lip.Value);
+        }
+
+        /// <summary>표정 키 1개의 가중치를 성분별로 모은다 — 합성 키(<see cref="VrmSyntheticExpressions"/>)는 레시피 성분에 나눠 주고,
+        /// 현재/이전 표정이 같은 성분을 공유하면 합산한다(적용 시 1로 클램프).</summary>
+        void AccumulateEmotion(string key, float weight)
+        {
+            if (string.IsNullOrEmpty(key) || weight <= 0f) return;
+            if (VrmSyntheticExpressions.TryGetRecipe(key, out var recipe))
+            {
+                foreach (var (k, f) in recipe)
+                    if (_keyCache.TryGetValue(k, out var ek)) _acc[ek] = (_acc.TryGetValue(ek, out var v) ? v : 0f) + f * weight;
+                return;
+            }
+            if (_keyCache.TryGetValue(key, out var e)) _acc[e] = (_acc.TryGetValue(e, out var v0) ? v0 : 0f) + weight;
         }
 
         static void Set(Vrm10RuntimeControlRig rig, HumanBodyBones bone, Quaternion q)

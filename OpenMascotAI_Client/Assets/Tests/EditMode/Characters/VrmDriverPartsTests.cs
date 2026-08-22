@@ -90,12 +90,12 @@ namespace OpenMascotAI.Characters.Tests
             var b = new BreathingLayer();
             var s0 = b.Sample(0f); var s2 = b.Sample(4f);   // 0.25Hz → 4s 주기
             Assert.AreEqual(s0.ChestPitchDeg, s2.ChestPitchDeg, 1e-3f);
-            Assert.AreEqual(s0.HipsBobMeters, s2.HipsBobMeters, 1e-5f);
+            Assert.AreEqual(s0.SpinePitchDeg, s2.SpinePitchDeg, 1e-3f);
             Assert.AreEqual(-BreathingLayer.ChestAmpDeg, s0.ChestPitchDeg, 1e-3f);       // 위상 0 = 날숨 끝(최저)
             var s1 = b.Sample(1f);                                                       // 위상 0.25 — 들숨 도중
             Assert.AreEqual(BreathingLayer.ChestAmpDeg * BreathingLayer.BreathCurve(0.25f), s1.ChestPitchDeg, 1e-3f);
-            Assert.LessOrEqual(Mathf.Abs(s1.HipsBobMeters), BreathingLayer.HipsBobAmp + 1e-6f);
-            Assert.LessOrEqual(Mathf.Abs(b.Sample(2.7f).HipsYawDeg), BreathingLayer.SwayYawAmp + 1e-6f);
+            Assert.LessOrEqual(Mathf.Abs(s1.SpinePitchDeg), BreathingLayer.SpineAmpDeg + 1e-6f);
+            Assert.LessOrEqual(Mathf.Abs(b.Sample(2.7f).SwayYawDeg), BreathingLayer.SwayYawAmp + 1e-6f);
         }
 
         [Test]
