@@ -142,6 +142,69 @@ namespace OpenMascotAI.Settings
         public string pendingTag = "";
     }
 
+    /// <summary>자비스 모드(대화 + Windows 작업 제어) 설정 — 스펙 2026-08-22 §7.2. 평면 bool 필드(JsonUtility·WS 페이로드 공용).
+    /// enabled(마스터)는 설정 탭·트레이 모두 **Current에 직접 기록 + 즉시 저장**(CarryOverExternalFields 이월), 나머지는 Draft 편집.</summary>
+    [Serializable]
+    public class JarvisSettings
+    {
+        public bool enabled = false;
+        // 확인(안전 등급) — 마스터 + 그룹별. powershell은 마스터와 독립.
+        public bool confirmMaster = true;
+        public bool confirmPowershell = true;
+        public bool confirmPower = true;
+        public bool confirmRecycle = true;
+        public bool confirmForceKill = true;
+        public bool confirmFileOverwrite = true;
+        public bool confirmInput = true;
+        public int confirmWaitSec = 30;        // 5~120
+        public bool textConfirm = true;        // 입력창/음성 "응·아니"로 확인 허용
+        // 도구 허용(카테고리) — shell만 기본 OFF
+        public bool allowApp = true, allowWindow = true, allowSystem = true, allowDisplay = true, allowFile = true,
+                    allowWeb = true, allowShell = false, allowMedia = true, allowInput = true, allowTimer = true,
+                    allowClipboard = true, allowNotes = true, allowScreen = true, allowSelf = true, allowNetwork = true;
+        // 한도
+        public int maxCalls = 4;               // 1~8
+        public int toolTimeoutSec = 30;        // 5~300
+        public bool showInLog = true;
+
+        public bool IsCategoryAllowed(string category)
+        {
+            switch (category)
+            {
+                case "app": return allowApp;         case "window": return allowWindow;   case "system": return allowSystem;
+                case "display": return allowDisplay; case "file": return allowFile;       case "web": return allowWeb;
+                case "shell": return allowShell;     case "media": return allowMedia;     case "input": return allowInput;
+                case "timer": return allowTimer;     case "clipboard": return allowClipboard; case "notes": return allowNotes;
+                case "screen": return allowScreen;   case "self": return allowSelf;       case "network": return allowNetwork;
+                default: return false;
+            }
+        }
+
+        /// <summary>그룹(null=안전)에 대해 한 번 더 물을지. powershell은 마스터와 무관, 모르는 그룹은 마스터 ON이면 묻는다.</summary>
+        public bool ShouldConfirm(string group)
+        {
+            if (string.IsNullOrEmpty(group)) return false;
+            if (group == "powershell") return confirmPowershell;
+            if (!confirmMaster) return false;
+            switch (group)
+            {
+                case "power": return confirmPower;
+                case "recycle": return confirmRecycle;
+                case "force_kill": return confirmForceKill;
+                case "file_overwrite": return confirmFileOverwrite;
+                case "input": return confirmInput;
+                default: return true;
+            }
+        }
+
+        public void Normalize()
+        {
+            confirmWaitSec = Mathf.Clamp(confirmWaitSec, 5, 120);
+            maxCalls = Mathf.Clamp(maxCalls, 1, 8);
+            toolTimeoutSec = Mathf.Clamp(toolTimeoutSec, 5, 300);
+        }
+    }
+
     [Serializable]
     public class AppSettings
     {
@@ -161,6 +224,7 @@ namespace OpenMascotAI.Settings
         public MiscSettings misc = new MiscSettings();
         public CharactersSettings characters = new CharactersSettings();
         public UpdateSettings update = new UpdateSettings();
+        public JarvisSettings jarvis = new JarvisSettings();
 
         /// <summary>id로 창 레이아웃 항목을 찾는다 — 없으면 null (읽기 경로: 항목을 만들지 않는다).</summary>
         public WindowRect FindWindow(string id)
@@ -280,6 +344,8 @@ namespace OpenMascotAI.Settings
                         -OpenMascotAI.Settings.CharacterState.CameraYawLimit,
                         OpenMascotAI.Settings.CharacterState.CameraYawLimit);
             }
+            if (jarvis == null) jarvis = new JarvisSettings();
+            jarvis.Normalize();
         }
     }
 }
