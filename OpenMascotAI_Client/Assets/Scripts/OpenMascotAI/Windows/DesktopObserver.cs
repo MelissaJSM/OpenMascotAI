@@ -232,7 +232,8 @@ namespace OpenMascotAI.Windows
                 PerfProbe.LastCapture = new PerfProbe.CaptureSample
                 {
                     GrabMs = r.GrabMs, ConvertMs = r.ConvertMs, EncodeMs = encodeMs, MainThreadMs = mainMs,
-                    Bytes = imageData.Length, AllocBytes = r.BufferBytes + imageData.Length
+                    Bytes = imageData.Length, AllocBytes = r.BufferBytes + imageData.Length,
+                    ImageRef = imageData
                 };
 
                 if (!isChatting)

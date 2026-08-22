@@ -47,6 +47,7 @@ namespace OpenMascotAI.GUI.SettingsUi
         readonly PerfProbe.IdleWindow _idle = new PerfProbe.IdleWindow();
         string _measureResult = "";              // 마지막 결과 블록(복사 대상)
         double _mCpuMs, _mWallMs, _mSeconds; string _mAllocMethod; System.DateTime _mStartedAt;
+        Process _mProc;   // 측정 중인 Process 핸들(수동 정지 시 Dispose)
         DesktopObserver _observer;
 
         /// <param name="page">SettingPanel/ContentArea/Debug</param>
@@ -204,11 +205,12 @@ namespace OpenMascotAI.GUI.SettingsUi
         }
 
         // ── 측정 모드 ───────────────────────────────────────────────────────────
-        void OnProbeLogged(string line) => DebugLog.Verbose("[Perf] " + line);
+        // 측정 중일 때만 흘린다 — 측정을 켜지 않은 상시 운용에서 관찰 주기마다 문자열을 만들어 로그 버퍼를 채우지 않게.
+        void OnProbeLogged(string line) { if (_measure != null) DebugLog.Verbose("[Perf] " + line); }
 
         void OnMeasureToggle()
         {
-            if (_measure != null) { StopCoroutine(_measure); _measure = null; FinishMeasure(stoppedManually: true); return; }
+            if (_measure != null) { StopCoroutine(_measure); _measure = null; _mProc?.Dispose(); _mProc = null; FinishMeasure(stoppedManually: true); return; }
             _measure = StartCoroutine(Measure());
             PaintMeasure();
         }
@@ -248,7 +250,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             _mAllocMethod = useGcThread ? "GC.GetAllocatedBytesForCurrentThread 델타" : "Profiler.GetMonoUsedSizeLong 증가분(근사, IL2CPP 폴백)";
 
             Process proc = null; System.TimeSpan lastCpu = System.TimeSpan.Zero; bool cpuOk = true;
-            try { proc = Process.GetCurrentProcess(); }
+            try { proc = Process.GetCurrentProcess(); _mProc = proc; }   // 수동 정지(StopCoroutine) 경로에서도 Dispose되도록 필드에 보관
             catch (System.Exception) { cpuOk = false; }
 
             yield return null;   // 시작 프레임(버튼 클릭·UI 재빌드)은 제외
@@ -285,7 +287,7 @@ namespace OpenMascotAI.GUI.SettingsUi
                 }
             }
             _measure = null;
-            proc?.Dispose();
+            proc?.Dispose(); _mProc = null;
             FinishMeasure(stoppedManually: false);
         }
 
@@ -298,7 +300,7 @@ namespace OpenMascotAI.GUI.SettingsUi
         void FinishMeasure(bool stoppedManually)
         {
             var sb = new StringBuilder();
-            sb.Append("[measure ").Append(_mStartedAt.ToString("yyyy-MM-dd HH:mm:ss")).Append(stoppedManually ? " · 수동 정지" : " · 자동 정지").Append(']').Append('\n');
+            sb.Append("[measure ").Append(_mStartedAt.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)).Append(stoppedManually ? " · 수동 정지" : " · 자동 정지").Append(']').Append('\n');
             sb.Append(PerfProbe.RenderIdle(_idle, CurrentCpuPercent(), _mSeconds)).Append(" · alloc=").Append(_mAllocMethod).Append('\n');
             sb.Append(PerfProbe.Startup.Render()).Append('\n');
             if (PerfProbe.LastCharacterLoad != null) sb.Append(PerfProbe.LastCharacterLoad.Render()).Append('\n');

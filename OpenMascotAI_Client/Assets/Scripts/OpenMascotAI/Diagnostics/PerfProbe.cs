@@ -74,6 +74,8 @@ namespace OpenMascotAI.Diagnostics
         {
             public double GrabMs, ConvertMs, EncodeMs, UploadMs, MainThreadMs;
             public long Bytes, AllocBytes;
+            /// <summary>업로드 시간 매칭용 — 이 샘플이 가리키는 JPG 바이트 배열(참조 동일성으로 짝을 맞춘다; 렌더에는 쓰지 않음).</summary>
+            public object ImageRef;
         }
 
         public static string RenderCapture(CaptureSample c)

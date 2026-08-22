@@ -87,7 +87,8 @@ namespace OpenMascotAI.Server
         static void ReportCaptureUpload(byte[] imageBytes, double uploadMs)
         {
             var s = PerfProbe.LastCapture;
-            if (s == null || imageBytes == null || s.Bytes != imageBytes.Length) return;
+            // 인플라이트 중 새 캡처가 LastCapture를 덮어쓸 수 있으므로 바이트 길이가 아니라 참조 동일성으로 짝을 맞춘다.
+            if (s == null || imageBytes == null || !ReferenceEquals(s.ImageRef, imageBytes)) return;
             s.UploadMs = uploadMs;
             PerfProbe.Log(PerfProbe.RenderCapture(s));
         }
