@@ -1,0 +1,79 @@
+using System;
+using System.Collections.Generic;
+using OpenMascotAI.Settings;
+
+namespace OpenMascotAI.Jarvis
+{
+    /// <summary>서버 → 클라 `tool_request` (스펙 §3, 최상위 평면 객체). args는 JsonUtility가 못 읽는 자유 형식이라 args_json 문자열로 온다.</summary>
+    [Serializable]
+    public class ToolRequestMsg
+    {
+        public string op;
+        public string call_id;
+        public string name;
+        public string args_json;
+        public string risk;     // "safe" | "confirm"
+        public string say;      // 선택 — 실행 전 캐릭터 한마디
+
+        public ToolArgs ParseArgs()
+        {
+            if (!string.IsNullOrEmpty(args_json) && JarvisJson.TryParseObject(args_json, out var o)) return new ToolArgs(o);
+            return new ToolArgs(new Dictionary<string, object>());
+        }
+    }
+
+    /// <summary>서버 → 클라 `status` (stage == "tool_running" 등).</summary>
+    [Serializable]
+    public class StatusMsg { public string op; public string stage; }
+
+    /// <summary>클라 → 서버 `tool_result` data(Packet&lt;T&gt;.data로 감싸 보낸다).</summary>
+    [Serializable]
+    public class ToolResultPayload
+    {
+        public const int MaxOutputChars = 2000;
+        public string call_id;
+        public bool ok;
+        public string output;
+        public string error;
+
+        public static ToolResultPayload Success(string callId, string output)
+            => new ToolResultPayload { call_id = callId, ok = true, output = Truncate(output) ?? "", error = "" };
+
+        public static ToolResultPayload Failure(string callId, string error, string output = null)
+            => new ToolResultPayload { call_id = callId, ok = false, output = Truncate(output) ?? "", error = error ?? "error" };
+
+        public static string Truncate(string s)
+        {
+            if (s == null) return null;
+            return s.Length <= MaxOutputChars ? s : s.Substring(0, MaxOutputChars - 1) + "…";
+        }
+    }
+
+    /// <summary>`chat` 요청의 `jarvis` 객체 — 서버 jarvis_tools.build_tools/risk_for가 읽는 평면 키(스펙 §3). JarvisSettings와 1:1.</summary>
+    [Serializable]
+    public class JarvisChatPayload
+    {
+        public bool enabled;
+        public bool confirm_master, confirm_powershell, confirm_power, confirm_recycle, confirm_force_kill, confirm_file_overwrite, confirm_input;
+        public bool allow_app, allow_window, allow_system, allow_display, allow_file, allow_web, allow_shell, allow_media,
+                    allow_input, allow_timer, allow_clipboard, allow_notes, allow_screen, allow_self, allow_network;
+        public int max_calls, tool_timeout, confirm_wait;
+
+        public static JarvisChatPayload From(JarvisSettings s)
+        {
+            if (s == null) return new JarvisChatPayload { enabled = false };
+            return new JarvisChatPayload
+            {
+                enabled = s.enabled,
+                confirm_master = s.confirmMaster, confirm_powershell = s.confirmPowershell, confirm_power = s.confirmPower,
+                confirm_recycle = s.confirmRecycle, confirm_force_kill = s.confirmForceKill, confirm_file_overwrite = s.confirmFileOverwrite,
+                confirm_input = s.confirmInput,
+                allow_app = s.allowApp, allow_window = s.allowWindow, allow_system = s.allowSystem, allow_display = s.allowDisplay,
+                allow_file = s.allowFile, allow_web = s.allowWeb, allow_shell = s.allowShell, allow_media = s.allowMedia,
+                allow_input = s.allowInput, allow_timer = s.allowTimer, allow_clipboard = s.allowClipboard, allow_notes = s.allowNotes,
+                allow_screen = s.allowScreen, allow_self = s.allowSelf, allow_network = s.allowNetwork,
+                max_calls = s.maxCalls, tool_timeout = s.toolTimeoutSec, confirm_wait = s.confirmWaitSec,
+            };
+        }
+    }
+}

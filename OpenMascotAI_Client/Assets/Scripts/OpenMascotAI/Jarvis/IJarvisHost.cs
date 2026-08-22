@@ -1,0 +1,40 @@
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using OpenMascotAI.Settings;
+
+namespace OpenMascotAI.Jarvis
+{
+    /// <summary>확인 UI 요청 — 패널 문구·스크립트 전문(shell)·대기 시간.</summary>
+    public sealed class ConfirmRequest
+    {
+        public string ToolName; public string Title; public string Message; public string Detail; public int WaitSec;
+    }
+
+    /// <summary>
+    /// 순수 어셈블리(OpenMascotAI.Jarvis)가 Unity/씬 세계에 기대는 기능을 추상화한다.
+    /// 구현은 Assembly-CSharp의 JarvisHost(MonoBehaviour). 테스트는 페이크로 대체한다. (스펙 §7.1, 충돌 #5)
+    /// </summary>
+    public interface IJarvisHost
+    {
+        JarvisSettings Settings { get; }
+        /// <summary>데이터 폴더(타이머·메모·할일 영속) — settings.json 옆 Jarvis/.</summary>
+        string DataDir { get; }
+        /// <summary>메인스레드 실행(도구가 NeedsMainThread=false인데 일부만 메인이 필요할 때).</summary>
+        Task<T> RunOnMainAsync<T>(Func<T> fn);
+        /// <summary>네/아니오 확인. 대기 시간 초과·취소·사용자 거부 모두 false.</summary>
+        Task<bool> ConfirmAsync(ConfirmRequest req, CancellationToken ct);
+        void Log(string line);
+
+        // ── 플랜 ③ 도구들이 쓰는 호스트 기능 ───────────────────────────────
+        /// <summary>화면(모니터/창)을 JPEG로 캡처해 서버 /upload/image에 올리고 image_id를 돌려준다. 실패 시 null.</summary>
+        Task<string> CaptureScreenToImageIdAsync(int monitor, string windowTitle, CancellationToken ct);
+        /// <summary>Windows 토스트/풍선 알림.</summary>
+        void ShowToast(string title, string text);
+        /// <summary>타이머·알람 만료를 캐릭터가 말하게 한다(서버 notification 경로, 바쁘면 재시도 큐).</summary>
+        void AnnounceTimer(string label);
+        /// <summary>마스코트 자체 제어(self 카테고리). 처리했으면 결과 문자열, 미지원이면 null.</summary>
+        string MascotCommand(string action, string value);
+        string MascotStatus();
+    }
+}
