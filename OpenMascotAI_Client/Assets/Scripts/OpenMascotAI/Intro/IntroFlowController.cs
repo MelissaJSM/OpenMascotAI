@@ -2,7 +2,6 @@ using System.Collections;
 using System.IO;
 using OpenMascotAI.Server;
 using OpenMascotAI.Settings;
-using OpenMascotAI.Status;
 using OpenMascotAI.Windows;
 using UnityEngine;
 using UnityEngine.Networking;

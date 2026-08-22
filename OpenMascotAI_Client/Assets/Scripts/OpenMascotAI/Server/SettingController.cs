@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using TMPro;
@@ -12,7 +12,6 @@ using OpenMascotAI.GUI.SettingsUi;
 using OpenMascotAI.Live2D;
 using OpenMascotAI.AudioBridge;
 using OpenMascotAI.Settings;
-using OpenMascotAI.Status;
 using OpenMascotAI.Windows;
 using S = OpenMascotAI.Settings.SettingsService;
 using OpenMascotAI.Diagnostics;

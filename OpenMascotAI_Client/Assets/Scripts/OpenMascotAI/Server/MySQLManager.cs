@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using OpenMascotAI.GUI;
-using OpenMascotAI.Status;
 using UnityEngine;
 
 namespace OpenMascotAI.Server

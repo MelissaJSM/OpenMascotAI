@@ -2,7 +2,6 @@ using Live2D.Cubism.Core;
 using Live2D.Cubism.Framework.LookAt;
 using UnityEngine;
 using OpenMascotAI.GUI;
-using OpenMascotAI.Status;
 using S = OpenMascotAI.Settings.SettingsService;
 using OpenMascotAI.Diagnostics;
 

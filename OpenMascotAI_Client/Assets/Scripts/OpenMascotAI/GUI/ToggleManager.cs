@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using OpenMascotAI.Server;
 using OpenMascotAI.Settings;
-using OpenMascotAI.Status;
+using OpenMascotAI.Live2D;
 using UnityEngine;
 using UnityEngine.UI;
 using S = OpenMascotAI.Settings.SettingsService;

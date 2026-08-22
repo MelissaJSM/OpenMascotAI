@@ -1,7 +1,7 @@
 using UnityEngine;
 // ReSharper disable InconsistentNaming
 
-namespace OpenMascotAI.Status
+namespace OpenMascotAI.GUI
 {
     /// <summary>
     /// UI 요소 및 설정 관련 열거형(Enum)들을 관리하는 정적 클래스입니다.

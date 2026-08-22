@@ -5,7 +5,6 @@ using OpenMascotAI.Characters.Motion;
 using OpenMascotAI.Characters.Ui;
 using OpenMascotAI.Characters.Vrm.Motion;
 using OpenMascotAI.GUI;
-using OpenMascotAI.Status;
 using UnityEngine;
 using UnityEngine.UI;
 using Random = UnityEngine.Random;

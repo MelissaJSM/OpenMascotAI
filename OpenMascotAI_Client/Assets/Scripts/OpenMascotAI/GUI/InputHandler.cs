@@ -5,7 +5,6 @@ using OpenMascotAI.Live2D;
 using TMPro;
 using OpenMascotAI.Server;
 using OpenMascotAI.Settings;
-using OpenMascotAI.Status;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using S = OpenMascotAI.Settings.SettingsService;

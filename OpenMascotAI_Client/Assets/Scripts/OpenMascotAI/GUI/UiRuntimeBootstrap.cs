@@ -5,7 +5,6 @@ using OpenMascotAI.Layout;
 using OpenMascotAI.Live2D;
 using OpenMascotAI.Server;
 using OpenMascotAI.Settings;
-using OpenMascotAI.Status;
 using OpenMascotAI.Windows;
 using UnityEngine;
 using UnityEngine.UI;

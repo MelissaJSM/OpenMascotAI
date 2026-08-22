@@ -1,13 +1,12 @@
 using System.Collections;
 using System.Collections.Generic;
 using OpenMascotAI.GUI;
-using OpenMascotAI.Live2D;
 using UnityEngine;
 using Random = UnityEngine.Random;
 using S = OpenMascotAI.Settings.SettingsService;
 using OpenMascotAI.Diagnostics;
 
-namespace OpenMascotAI.Status
+namespace OpenMascotAI.Live2D
 {
     /// <summary>
     /// 캐릭터의 행동(Action) 및 상태 메시지, 대기 모션(Idle Motion)을 관리하는 매니저 클래스입니다.

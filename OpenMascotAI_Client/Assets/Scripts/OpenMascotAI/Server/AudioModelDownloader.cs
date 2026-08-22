@@ -6,7 +6,6 @@ using UnityEngine.UI;
 using TMPro;
 using OpenMascotAI.AudioBridge;
 using OpenMascotAI.GUI;
-using OpenMascotAI.Status;
 using S = OpenMascotAI.Settings.SettingsService;
 using OpenMascotAI.Diagnostics;
 

@@ -3,7 +3,6 @@ using System.Security.Cryptography;
 using System.Text;
 using OpenMascotAI.Server;
 using OpenMascotAI.Settings;
-using OpenMascotAI.Status;
 using TMPro;
 using UnityEngine;
 

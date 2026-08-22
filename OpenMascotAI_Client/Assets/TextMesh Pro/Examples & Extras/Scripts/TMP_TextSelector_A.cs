@@ -1,7 +1,6 @@
 ﻿using UnityEngine;
 using UnityEngine.EventSystems;
 using System.Collections;
-using OpenMascotAI.Status;
 
 
 namespace TMPro.Examples

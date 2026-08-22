@@ -20,7 +20,6 @@ using OpenMascotAI.AudioBridge;
 using OpenMascotAI.GUI;
 using OpenMascotAI.Live2D;
 using OpenMascotAI.Settings;
-using OpenMascotAI.Status;
 using OpenMascotAI.Windows;
 using S = OpenMascotAI.Settings.SettingsService;
 

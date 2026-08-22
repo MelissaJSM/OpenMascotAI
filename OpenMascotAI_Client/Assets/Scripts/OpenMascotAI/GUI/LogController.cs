@@ -8,7 +8,7 @@ using UnityEngine.UI;
 using OpenMascotAI.Characters;
 using OpenMascotAI.Characters.Ui;
 using OpenMascotAI.Server;
-using OpenMascotAI.Status;
+using OpenMascotAI.Live2D;
 using S = OpenMascotAI.Settings.SettingsService;
 using OpenMascotAI.Diagnostics;
 

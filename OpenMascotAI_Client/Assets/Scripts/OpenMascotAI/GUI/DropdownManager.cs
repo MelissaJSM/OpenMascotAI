@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using OpenMascotAI.Server;
-using OpenMascotAI.Status;
 using TMPro;
 using UnityEngine;
 

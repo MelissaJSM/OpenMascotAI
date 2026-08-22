@@ -1,4 +1,4 @@
-namespace OpenMascotAI.Status
+namespace OpenMascotAI.Server
 {
     #region Download Configuration (다운로드 URL 및 설정)
     // 설정 재구축 17(Stage 5): 구 Status/SettingData.cs에서 분리됐다 — 같은 파일에 있던

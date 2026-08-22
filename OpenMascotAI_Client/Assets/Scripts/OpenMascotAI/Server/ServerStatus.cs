@@ -2,10 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using UnityEngine;
-using StatusGpuInfo = OpenMascotAI.Status.GpuInfo;
+using StatusGpuInfo = OpenMascotAI.Server.GpuInfo;
 // ReSharper disable InconsistentNaming
 
-namespace OpenMascotAI.Status
+namespace OpenMascotAI.Server
 {
     #region Request Data Structures (요청 데이터 구조)
 

@@ -1,7 +1,6 @@
-﻿using UnityEngine;
+using UnityEngine;
 using OpenMascotAI.GUI;
 using OpenMascotAI.Live2D;
-using OpenMascotAI.Status;
 using OpenMascotAI.Windows;
 using OpenMascotAI.Layout;
 using Debug = UnityEngine.Debug;

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using OpenMascotAI.Server;
-using OpenMascotAI.Status;
 using TMPro;
 using UnityEngine;
 using S = OpenMascotAI.Settings.SettingsService;

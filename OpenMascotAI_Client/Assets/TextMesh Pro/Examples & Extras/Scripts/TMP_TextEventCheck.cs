@@ -1,5 +1,4 @@
-﻿using OpenMascotAI.Status;
-using UnityEngine;
+﻿using UnityEngine;
 
 
 namespace TMPro.Examples

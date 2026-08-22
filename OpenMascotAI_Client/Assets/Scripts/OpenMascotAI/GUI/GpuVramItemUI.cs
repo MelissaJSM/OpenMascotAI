@@ -1,5 +1,5 @@
 using OpenMascotAI.Layout;
-using OpenMascotAI.Status;
+using OpenMascotAI.Server;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;

@@ -3,7 +3,7 @@ using OpenMascotAI.Capture;
 using OpenMascotAI.GUI;
 using OpenMascotAI.Server;
 using OpenMascotAI.Settings;
-using OpenMascotAI.Status;
+using OpenMascotAI.Live2D;
 using S = OpenMascotAI.Settings.SettingsService;
 using UnityEngine;
 using UnityEngine.SceneManagement;

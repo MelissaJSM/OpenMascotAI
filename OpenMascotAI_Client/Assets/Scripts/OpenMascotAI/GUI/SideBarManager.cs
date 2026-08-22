@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using OpenMascotAI.Live2D;
 using OpenMascotAI.Server;
 using OpenMascotAI.Settings;
-using OpenMascotAI.Status;
 using UnityEngine;
 using UnityEngine.UI;
 
