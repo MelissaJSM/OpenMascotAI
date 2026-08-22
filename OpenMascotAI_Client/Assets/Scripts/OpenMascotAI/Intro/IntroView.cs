@@ -119,17 +119,22 @@ namespace OpenMascotAI.Intro
             yield return Fade(1f, 0f);
         }
 
+        /// <summary>렌더되는 프레임의 알파 하한 — 투명 창에서 CanvasGroup 알파가 정확히 0인 프레임은 화면 전체가 흰색으로
+        /// 번쩍인다(2026-08-22 빌드 실측, WindowAnimator.MinRenderedAlpha와 같은 원인). 페이드아웃 끝도 0이 아니라 이 값에 둔다 —
+        /// 바로 메인 씬으로 넘어가므로 눈에 띄지 않는다.</summary>
+        private const float MinRenderedAlpha = 0.02f;
+
         private IEnumerator Fade(float from, float to)
         {
             float t = 0f;
-            rootGroup.alpha = from;
+            rootGroup.alpha = Mathf.Max(from, MinRenderedAlpha);
             while (t < FadeDuration)
             {
                 t += Time.deltaTime;
-                rootGroup.alpha = Mathf.Lerp(from, to, t / FadeDuration);
+                rootGroup.alpha = Mathf.Max(Mathf.Lerp(from, to, t / FadeDuration), MinRenderedAlpha);
                 yield return null;
             }
-            rootGroup.alpha = to;
+            rootGroup.alpha = Mathf.Max(to, MinRenderedAlpha);
         }
 
         private void SetDownloadMetaVisible(bool visible)
