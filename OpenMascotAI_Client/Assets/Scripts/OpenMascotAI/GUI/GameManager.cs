@@ -112,6 +112,9 @@ namespace OpenMascotAI.GUI
         /// 부트스트랩 이전·에디터 결손 시 null — 소비자는 널 가드 필수.</summary>
         public ClickThroughController ClickThrough { get; set; }
 
+        /// <summary>자비스 모드 호스트(UiRuntimeBootstrap.WireJarvis가 설치). tool_request 처리·확인 패널·실행 로그. 부트스트랩 이전엔 null — 널 가드 필수.</summary>
+        public OpenMascotAI.JarvisHost.JarvisHost JarvisHost { get; set; }
+
         #endregion
 
         #region System & Network Components (시스템 및 네트워크 관련 컴포넌트)
