@@ -95,16 +95,16 @@ Unity 6 기반 클라이언트로, 모든 AI 추론(LLM · 음성인식 · 음�
 
 ```
 Assets/Scripts/OpenMascotAI/
- ├─ Audio, AudioBridge   마이크 캡처 · Silero VAD 파이프라인(워커 스레드)
+ ├─ Audio, AudioBridge   Audio=Silero VAD 파이프라인(순수 C#, asmdef) · AudioBridge=마이크 캡처/메인스레드 디스패처(MonoBehaviour)
  ├─ Capture              화면 캡처 · 전역 핫키 · 캡처 갤러리
  ├─ Characters           캐릭터 팩 로더(Live2D/VRM) · 자동 매핑 · 감정 이미지
  ├─ Diagnostics          디버그 로그 링 버퍼(디버그 탭)
- ├─ GUI, Layout          설정창/로그창/가이드/트레이 메뉴 모델 · 런타임 UI 배선
+ ├─ GUI, Layout          GUI=런타임 UI 배선·컨트롤러(MonoBehaviour, 열거형/상수 포함) · Layout=설정창/로그창/가이드/트레이 메뉴 순수 모델(asmdef)
  ├─ Intro                인트로 흐름 · 업데이트 확인/적용
  ├─ Live2D               Cubism 제어(표정·모션·립싱크)
  ├─ Notifications, Windows  토스트/카톡 워처 · 트레이 · 투명 창 · Win32 유틸
- ├─ Server               서버 클라이언트(WS/HTTP) · 설정 컨트롤러 · 모델 다운로더
- ├─ Settings, Status     설정 서비스 · 열거형/상수
+ ├─ Server               서버 클라이언트(WS/HTTP) · 프로토콜 DTO · 설정 컨트롤러 · 모델 다운로더
+ ├─ Settings             설정 서비스 · 그래픽 프리셋 · 마이그레이션(asmdef)
  └─ Editor               씬 베이커(설정 탭·스킨·캐릭터 UI 등)
 CharacterPacks/          기본 캐릭터 팩(Lucia, RadDoll, DefaultVrma)
 Assets/StreamingAssets/  silero_vad.onnx 등 런타임 자산
