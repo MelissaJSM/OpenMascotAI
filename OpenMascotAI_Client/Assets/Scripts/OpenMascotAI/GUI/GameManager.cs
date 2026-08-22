@@ -219,6 +219,7 @@ namespace OpenMascotAI.GUI
             }
 
             Instance = this; // 현재 인스턴스를 싱글톤으로 설정
+            s_quitting = false; // 에디터 도메인 리로드 없이 재생을 반복해도 종료 표식이 남지 않게
 
             // 캐릭터 런타임 로드(동기) — 다른 컴포넌트의 Start보다 앞서야 EmotialController/부트스트랩이 모델을 본다.
             if (live2DParent == null)
@@ -265,6 +266,21 @@ namespace OpenMascotAI.GUI
 
             // 초기화 완료 플래그 해제
             RuntimeState.IsStartMode = false;
+        }
+
+        /// <summary>OnApplicationQuit은 모든 OnDestroy보다 앞서 불린다 — 종료 중 표식.</summary>
+        static bool s_quitting;
+        private void OnApplicationQuit() => s_quitting = true;
+
+        private void OnDestroy()
+        {
+            if (Instance != this) return;   // Awake가 파괴한 중복 인스턴스
+            // 씬 전환(MainScene → IntroScene 재시작/초기화) 때 미사용 에셋 회수 1회. 구 InputHandler/SettingController/
+            // LogController/ActionManager/ProgramMonitor/AudioModelDownloader의 OnDestroy가 저마다 부르던
+            // Resources.UnloadUnusedAssets(같은 프레임에 연속 6회)를 여기 한 곳으로 통합(Task 17-3).
+            // 앱 종료 중에는 프로세스가 곧 사라지므로 회수가 무의미 — 종료 지연만 늘린다 → 생략.
+            if (s_quitting) return;
+            Resources.UnloadUnusedAssets();
         }
 
         #endregion

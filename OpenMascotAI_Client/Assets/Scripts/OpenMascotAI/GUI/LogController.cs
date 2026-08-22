@@ -176,7 +176,7 @@ namespace OpenMascotAI.GUI
             DetachCharacterHost();
             DeleteAllprefabs();
             RightClickVariable.Reset();
-            Resources.UnloadUnusedAssets();
+            // 미사용 에셋 회수는 GameManager.OnDestroy 1회로 통합(Task 17-3)
         }
 
         #endregion

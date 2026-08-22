@@ -79,7 +79,7 @@ namespace OpenMascotAI.Windows
                 StopCoroutine(_programMonitorCoroutine);
                 _programMonitorCoroutine = null;
             }
-            Resources.UnloadUnusedAssets();
+            // 미사용 에셋 회수는 GameManager.OnDestroy 1회로 통합(Task 17-3)
         }
     }
 }
