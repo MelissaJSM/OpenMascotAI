@@ -1,0 +1,139 @@
+using OpenMascotAI.AudioBridge;
+using OpenMascotAI.Layout;
+using OpenMascotAI.Server;
+using OpenMascotAI.Settings;
+using OpenMascotAI.Windows;
+using UnityEngine;
+using S = OpenMascotAI.Settings.SettingsService;
+
+namespace OpenMascotAI.GUI
+{
+    /// <summary>UiRuntimeBootstrap의 시스템 트레이 배선 — 메뉴 액션 묶음(TrayMenuActions)·종료/재시작·입력창 표시 정책 정규화 부분(partial).</summary>
+    public static partial class UiRuntimeBootstrap
+    {
+        /// <summary>
+        /// 트레이 메뉴 델리게이트를 기존 기능 경로로 배선하고 TrayIconService를 설치한다.
+        /// 경로 근거 (실코드/씬 실측):
+        /// - 설정/로그: SettingController.OnSettings / LogController.OnLogs
+        /// - 마이크: StreamingSampleMic.OnButtonPressed, 상태 = IsRunning
+        /// - 리얼톡: SettingController.OnClickRealTalk, 상태 = RuntimeState.IsRealTalk
+        /// - 생각 모드: ToggleManager.IsThink, 상태 = RuntimeState.IsThink
+        /// - 잠금: LockController.OnLockDimmer (잠금 실행/부팅 잠금 메뉴 팝업)
+        /// - 가이드/About: InstructionController.OnInstruction / OnInstructionAboutMe
+        /// - 비밀번호: LockController.OnLockPasswordChange
+        ///   (팝업 3종은 Dimmers째 TotalCanvas 직계라 설정 창 선행 없이 단독 표시된다)
+        /// - 설정 초기화: ProgramRebooter.AlertDisplayReset (AlartDimmerReset 확인 팝업)
+        /// - 종료: ProgramShutdown.QuitGame(true) 즉시 종료 — 트레이 관례 유지
+        /// - 재시작: 새 프로세스 기동(Process.Start) 성공 시에만 기존 종료 경로 호출
+        /// </summary>
+        /// <returns>설치를 시도한 TrayIconService (호출부가 Installed로 판단).</returns>
+        static TrayIconService InstallTray(GameManager gm, GameObject host,
+            SettingController settingCtrl, LogController logCtrl, GameObject lockPanelGo,
+            out TrayMenuActions actionsOut)
+        {
+            var mic = gm.StreamingSampleMic != null
+                ? gm.StreamingSampleMic : Object.FindFirstObjectByType<StreamingSampleMic>();
+            var toggleManager = gm.ToggleManager != null
+                ? gm.ToggleManager : Object.FindFirstObjectByType<ToggleManager>();
+            var instruction = Object.FindFirstObjectByType<InstructionController>();
+            var lockCtrl = gm.LockController != null
+                ? gm.LockController : Object.FindFirstObjectByType<LockController>();
+            var shutdown = gm.ProgramShutdown != null
+                ? gm.ProgramShutdown : Object.FindFirstObjectByType<ProgramShutdown>();
+            var rebooter = gm.ProgramRebooter != null
+                ? gm.ProgramRebooter : Object.FindFirstObjectByType<ProgramRebooter>();
+            var app = gm.TransparentApp;
+
+            // 잠금 화면 중에는 종료/재시작 외 전부 차단 — 트레이·캐릭터 우클릭 메뉴가
+            // 잠금(LockPanel) 우회 통로가 되면 안 된다. 메뉴 항목은 Locked로 회색 처리되고
+            // (TrayMenuModel), 액션의 unlocked() 가드는 심층 방어로 남긴다.
+            System.Func<bool> unlocked = () => lockPanelGo == null || !lockPanelGo.activeSelf;
+
+            var actions = new TrayMenuActions
+            {
+                Locked = () => !unlocked(),
+                OpenSettings = () => { if (unlocked() && settingCtrl != null) settingCtrl.OnSettings(); },
+                OpenLogs = () => { if (unlocked() && logCtrl != null) logCtrl.OnLogs(); },
+                ToggleMic = () => { if (unlocked() && mic != null) mic.OnButtonPressed(); },
+                MicOn = () => mic != null && mic.IsRunning,
+                ToggleRealTalk = () => { if (unlocked() && settingCtrl != null) settingCtrl.OnClickRealTalk(); },
+                RealTalkOn = () => RuntimeState.IsRealTalk,
+                ToggleThink = () => { if (unlocked() && toggleManager != null) toggleManager.IsThink(); },
+                ThinkOn = () => RuntimeState.IsThink,
+                ToggleDockLeft = () =>
+                {
+                    if (!unlocked()) return; // 잠금 중 설정 파일 기록 금지 (메뉴는 회색이지만 심층 방어)
+                    // 도킹 실반영·부팅 로드는 StatusDock — 설정창 밖 직접 기록이라 즉시 저장한다.
+                    // 설정창이 열려 있을 때의 커밋 안전성(Task 11 리뷰 I1): 확인 시
+                    // SettingController.OnSettingsApply가 이 필드를 Draft로 이월한다
+                    // (이월 목록에 필드를 추가할 때 그쪽도 함께 갱신할 것).
+                    S.EnsureInitialized();
+                    var misc = S.Current.misc;
+                    misc.statusDockLeft = !misc.statusDockLeft;
+                    S.Save();
+                },
+                DockLeft = () => S.Current.misc.statusDockLeft,
+                // 6차: 팝업 내용이 항목별 탭으로 옮겨가 팝업은 더 이상 진입점이 아니다.
+                // 트레이는 '설정창을 열고 해당 탭 선택'으로 동작한다 — 도착지만 바뀌고
+                // 메뉴 구성은 그대로라 익숙함이 유지된다.
+                OpenLock = () => OpenTab(settingCtrl, unlocked, UISettingEnums.TabsEnum.Lock),
+                OpenGuide = () => OpenTab(settingCtrl, unlocked, UISettingEnums.TabsEnum.Guide),
+                OpenAbout = () => OpenTab(settingCtrl, unlocked, UISettingEnums.TabsEnum.About),
+                OpenPassword = () => OpenTab(settingCtrl, unlocked, UISettingEnums.TabsEnum.Password),
+                ResetSettings = () => OpenTab(settingCtrl, unlocked, UISettingEnums.TabsEnum.Reset),
+                OpenUpdate = () => OpenTab(settingCtrl, unlocked, UISettingEnums.TabsEnum.Update),
+                Restart = () =>
+                {
+                    if (s_restarting) return; // 이중 실행 가드 — 새 프로세스 2개 기동 방지
+                    s_restarting = true;
+#if !UNITY_EDITOR
+                    if (!AppRelauncher.Relaunch(TrayIconService.ExecutablePath()))
+                    {
+                        s_restarting = false; // 기동 실패 — 현 프로세스 유지, 재시도 허용
+                        return; // 새 프로세스가 못 떴으면 현 프로세스를 죽이지 않는다
+                    }
+#endif
+                    QuitNow(shutdown);
+                },
+                Quit = () => QuitNow(shutdown),
+            };
+
+            // 캐릭터 우클릭 메뉴가 같은 액션 묶음을 쓴다 — 잠금 가드와 토글 상태 소스를 공유한다.
+            actionsOut = actions;
+
+            var tray = host.AddComponent<TrayIconService>();
+            tray.Install(TrayMenuModel.Build(actions), "Lucia",
+                app != null ? app.HWnd : System.IntPtr.Zero);
+            return tray;
+        }
+
+        static void QuitNow(ProgramShutdown shutdown)
+        {
+            // 기존 종료 경로(ProgramShutdown.QuitGame(true) → Application.Quit) 사용 —
+            // TransparentApp.OnApplicationQuit의 창 스타일 복원 등 정리 경로가 함께 돈다.
+            if (shutdown != null) shutdown.QuitGame(true);
+            else Application.Quit();
+        }
+
+        /// <summary>
+        /// 입력창 표시 정책 저장값 정규화. 관할이 "아이콘/상태등 페이드"에서 "입력창 표시
+        /// 정책"으로 축소되며(P6) 옵션이 3개(없음/일부만/전체) → 2개(항상/근접)로 줄었다.
+        /// 드롭다운 옵션·라벨 텍스트는 T6이 씬에 구웠고, 구 저장값 매핑(0→0, 1·2→1)만
+        /// 런타임 상태라 매 기동 접어 준다 — IconVisibilityController의 "1·2 동작 동일"
+        /// 규칙 및 AppSettings.Normalize의 저장값 정규화와 동일하다.
+        /// </summary>
+        static void NormalizeIconFadeValue(GameManager gm)
+        {
+            var dm = gm.DropdownManager != null
+                ? gm.DropdownManager : Object.FindFirstObjectByType<DropdownManager>();
+            int idx = (int)UISettingEnums.DropDownEnum.IconFade;
+            if (dm == null || dm.Dropdowns == null
+                || idx >= dm.Dropdowns.Count || dm.Dropdowns[idx] == null)
+            {
+                Debug.LogWarning("[UiBootstrap] IconFade 드롭다운 미발견 — 저장값 정규화 생략");
+                return;
+            }
+            dm.Dropdowns[idx].SetValueWithoutNotify(S.Current.chat.iconFade);
+        }
+    }
+}
