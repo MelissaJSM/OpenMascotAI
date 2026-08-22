@@ -132,6 +132,8 @@ namespace OpenMascotAI.Jarvis.Tools.Native
         // ── powrprof / kernel32 ─────────────────────────────────────────
         [DllImport("powrprof.dll")] public static extern bool SetSuspendState(bool hibernate, bool forceCritical, bool disableWakeEvent);
         [DllImport("kernel32.dll")] public static extern bool GetSystemPowerStatus(out SYSTEM_POWER_STATUS lpSystemPowerStatus);
+        // Environment.TickCount64는 Unity의 netstandard 프로파일에 없고 TickCount는 24.8일마다 뒤집힌다 — 부팅 후 밀리초는 여기서 직접 받는다.
+        [DllImport("kernel32.dll")] public static extern ulong GetTickCount64();
 
         // ── shell32 ──────────────────────────────────────────────────────
         [DllImport("shell32.dll", EntryPoint = "SHFileOperationW", CharSet = CharSet.Unicode, SetLastError = true)] public static extern int SHFileOperation(ref SHFILEOPSTRUCT lpFileOp);

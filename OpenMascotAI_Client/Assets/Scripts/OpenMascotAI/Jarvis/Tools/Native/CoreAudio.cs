@@ -1,0 +1,219 @@
+using System;
+using System.Runtime.InteropServices;
+
+namespace OpenMascotAI.Jarvis.Tools.Native
+{
+    /// <summary>
+    /// Windows Core Audio(MMDevice/EndpointVolume/AudioSession) COM 인터롭 — 마스터 볼륨·음소거·앱별 볼륨.
+    /// 볼륨 키(keybd_event)는 단계가 2씩 뛰고 절대값을 못 정하므로 여기서 직접 다룬다.
+    /// 인터페이스 vtable 순서가 곧 ABI다 — 메서드를 지우거나 순서를 바꾸면 엉뚱한 함수가 불린다(쓰지 않는 것도 자리를 남긴다).
+    /// </summary>
+    public static class CoreAudio
+    {
+        const int EDataFlowRender = 0;   // eRender
+        const int ERoleConsole = 0;      // eConsole
+        const int CLSCTX_ALL = 0x17;
+
+        // ── COM 인터페이스 ────────────────────────────────────────────────
+        [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
+        class MMDeviceEnumeratorComObject { }
+
+        [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IMMDeviceEnumerator
+        {
+            [PreserveSig] int EnumAudioEndpoints(int dataFlow, uint stateMask, [MarshalAs(UnmanagedType.IUnknown)] out object devices);
+            [PreserveSig] int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice endpoint);
+            [PreserveSig] int GetDevice([MarshalAs(UnmanagedType.LPWStr)] string id, out IMMDevice device);
+            [PreserveSig] int RegisterEndpointNotificationCallback(IntPtr client);
+            [PreserveSig] int UnregisterEndpointNotificationCallback(IntPtr client);
+        }
+
+        [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IMMDevice
+        {
+            [PreserveSig] int Activate(ref Guid iid, int clsCtx, IntPtr activationParams, [MarshalAs(UnmanagedType.IUnknown)] out object iface);
+            [PreserveSig] int OpenPropertyStore(uint access, [MarshalAs(UnmanagedType.IUnknown)] out object store);
+            [PreserveSig] int GetId([MarshalAs(UnmanagedType.LPWStr)] out string id);
+            [PreserveSig] int GetState(out uint state);
+        }
+
+        [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IAudioEndpointVolume
+        {
+            [PreserveSig] int RegisterControlChangeNotify(IntPtr notify);
+            [PreserveSig] int UnregisterControlChangeNotify(IntPtr notify);
+            [PreserveSig] int GetChannelCount(out uint count);
+            [PreserveSig] int SetMasterVolumeLevel(float levelDb, ref Guid eventContext);
+            [PreserveSig] int SetMasterVolumeLevelScalar(float level, ref Guid eventContext);
+            [PreserveSig] int GetMasterVolumeLevel(out float levelDb);
+            [PreserveSig] int GetMasterVolumeLevelScalar(out float level);
+            [PreserveSig] int SetChannelVolumeLevel(uint channel, float levelDb, ref Guid eventContext);
+            [PreserveSig] int SetChannelVolumeLevelScalar(uint channel, float level, ref Guid eventContext);
+            [PreserveSig] int GetChannelVolumeLevel(uint channel, out float levelDb);
+            [PreserveSig] int GetChannelVolumeLevelScalar(uint channel, out float level);
+            [PreserveSig] int SetMute([MarshalAs(UnmanagedType.Bool)] bool mute, ref Guid eventContext);
+            [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool mute);
+            [PreserveSig] int GetVolumeStepInfo(out uint step, out uint stepCount);
+            [PreserveSig] int VolumeStepUp(ref Guid eventContext);
+            [PreserveSig] int VolumeStepDown(ref Guid eventContext);
+            [PreserveSig] int QueryHardwareSupport(out uint mask);
+            [PreserveSig] int GetVolumeRange(out float minDb, out float maxDb, out float incrementDb);
+        }
+
+        [ComImport, Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IAudioSessionManager2
+        {
+            [PreserveSig] int GetAudioSessionControl(ref Guid sessionGuid, uint streamFlags, [MarshalAs(UnmanagedType.IUnknown)] out object session);
+            [PreserveSig] int GetSimpleAudioVolume(ref Guid sessionGuid, uint streamFlags, [MarshalAs(UnmanagedType.IUnknown)] out object volume);
+            [PreserveSig] int GetSessionEnumerator(out IAudioSessionEnumerator sessions);
+            [PreserveSig] int RegisterSessionNotification(IntPtr notify);
+            [PreserveSig] int UnregisterSessionNotification(IntPtr notify);
+            [PreserveSig] int RegisterDuckNotification([MarshalAs(UnmanagedType.LPWStr)] string sessionId, IntPtr notify);
+            [PreserveSig] int UnregisterDuckNotification(IntPtr notify);
+        }
+
+        [ComImport, Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IAudioSessionEnumerator
+        {
+            [PreserveSig] int GetCount(out int count);
+            [PreserveSig] int GetSession(int index, [MarshalAs(UnmanagedType.IUnknown)] out object session);
+        }
+
+        [ComImport, Guid("bfb7ff88-7239-4fc9-8fa2-07c950be9c6d"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IAudioSessionControl2
+        {
+            // IAudioSessionControl
+            [PreserveSig] int GetState(out int state);
+            [PreserveSig] int GetDisplayName([MarshalAs(UnmanagedType.LPWStr)] out string name);
+            [PreserveSig] int SetDisplayName([MarshalAs(UnmanagedType.LPWStr)] string name, ref Guid eventContext);
+            [PreserveSig] int GetIconPath([MarshalAs(UnmanagedType.LPWStr)] out string path);
+            [PreserveSig] int SetIconPath([MarshalAs(UnmanagedType.LPWStr)] string path, ref Guid eventContext);
+            [PreserveSig] int GetGroupingParam(out Guid groupingParam);
+            [PreserveSig] int SetGroupingParam(ref Guid groupingParam, ref Guid eventContext);
+            [PreserveSig] int RegisterAudioSessionNotification(IntPtr notify);
+            [PreserveSig] int UnregisterAudioSessionNotification(IntPtr notify);
+            // IAudioSessionControl2
+            [PreserveSig] int GetSessionIdentifier([MarshalAs(UnmanagedType.LPWStr)] out string id);
+            [PreserveSig] int GetSessionInstanceIdentifier([MarshalAs(UnmanagedType.LPWStr)] out string id);
+            [PreserveSig] int GetProcessId(out int pid);
+            [PreserveSig] int IsSystemSoundsSession();
+            [PreserveSig] int SetDuckingPreference([MarshalAs(UnmanagedType.Bool)] bool optOut);
+        }
+
+        [ComImport, Guid("87CE5498-68D6-44E5-9215-6DA47EF883D8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface ISimpleAudioVolume
+        {
+            [PreserveSig] int SetMasterVolume(float level, ref Guid eventContext);
+            [PreserveSig] int GetMasterVolume(out float level);
+            [PreserveSig] int SetMute([MarshalAs(UnmanagedType.Bool)] bool mute, ref Guid eventContext);
+            [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool mute);
+        }
+
+        // ── 공개 API ─────────────────────────────────────────────────────
+        /// <summary>기본 재생 장치의 마스터 볼륨(0~100).</summary>
+        public static int GetMasterVolume()
+        {
+            var vol = EndpointVolume(out var device);
+            try
+            {
+                Check(vol.GetMasterVolumeLevelScalar(out float level), "GetMasterVolumeLevelScalar");
+                return (int)Math.Round(Clamp01(level) * 100f);
+            }
+            finally { Release(vol); Release(device); }
+        }
+
+        public static bool GetMute()
+        {
+            var vol = EndpointVolume(out var device);
+            try { Check(vol.GetMute(out bool mute), "GetMute"); return mute; }
+            finally { Release(vol); Release(device); }
+        }
+
+        public static void SetMasterVolume(int level)
+        {
+            var vol = EndpointVolume(out var device);
+            try { var ctx = Guid.Empty; Check(vol.SetMasterVolumeLevelScalar(Math.Max(0, Math.Min(100, level)) / 100f, ref ctx), "SetMasterVolumeLevelScalar"); }
+            finally { Release(vol); Release(device); }
+        }
+
+        public static void SetMute(bool on)
+        {
+            var vol = EndpointVolume(out var device);
+            try { var ctx = Guid.Empty; Check(vol.SetMute(on, ref ctx), "SetMute"); }
+            finally { Release(vol); Release(device); }
+        }
+
+        /// <summary>프로세스 이름(확장자 없이)이 같은 오디오 세션의 볼륨을 바꾼다. 반환 = 바꾼 세션 수(0이면 해당 앱이 소리를 내고 있지 않은 것).</summary>
+        public static int SetAppVolume(string processName, int level, Func<int, string> pidToName)
+        {
+            if (string.IsNullOrWhiteSpace(processName)) return 0;
+            float scalar = Math.Max(0, Math.Min(100, level)) / 100f;
+            int hits = 0;
+
+            object mgrObj = null; IMMDevice device = null; IAudioSessionEnumerator sessions = null;
+            try
+            {
+                device = DefaultRenderDevice();
+                var iid = typeof(IAudioSessionManager2).GUID;
+                Check(device.Activate(ref iid, CLSCTX_ALL, IntPtr.Zero, out mgrObj), "Activate(IAudioSessionManager2)");
+                var mgr = (IAudioSessionManager2)mgrObj;
+                Check(mgr.GetSessionEnumerator(out sessions), "GetSessionEnumerator");
+                Check(sessions.GetCount(out int count), "GetCount");
+
+                for (int i = 0; i < count; i++)
+                {
+                    object sessionObj = null;
+                    try
+                    {
+                        if (sessions.GetSession(i, out sessionObj) != 0 || sessionObj == null) continue;
+                        var ctl = sessionObj as IAudioSessionControl2;
+                        if (ctl == null || ctl.GetProcessId(out int pid) != 0 || pid <= 0) continue;
+                        string name;
+                        try { name = pidToName?.Invoke(pid); } catch { name = null; }
+                        if (string.IsNullOrEmpty(name) || !string.Equals(name, processName, StringComparison.OrdinalIgnoreCase)) continue;
+                        var sav = sessionObj as ISimpleAudioVolume;   // 캐스트가 곧 QueryInterface
+                        if (sav == null) continue;
+                        var ctx = Guid.Empty;
+                        if (sav.SetMasterVolume(scalar, ref ctx) == 0) hits++;
+                    }
+                    catch { /* 세션 하나가 사라졌을 뿐 — 나머지는 계속 */ }
+                    finally { Release(sessionObj); }
+                }
+            }
+            finally { Release(sessions); Release(mgrObj); Release(device); }
+            return hits;
+        }
+
+        // ── 내부 ─────────────────────────────────────────────────────────
+        static IMMDevice DefaultRenderDevice()
+        {
+            var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();
+            try
+            {
+                Check(enumerator.GetDefaultAudioEndpoint(EDataFlowRender, ERoleConsole, out var device), "GetDefaultAudioEndpoint");
+                return device;
+            }
+            finally { Release(enumerator); }
+        }
+
+        static IAudioEndpointVolume EndpointVolume(out IMMDevice device)
+        {
+            device = DefaultRenderDevice();
+            var iid = typeof(IAudioEndpointVolume).GUID;
+            Check(device.Activate(ref iid, CLSCTX_ALL, IntPtr.Zero, out object obj), "Activate(IAudioEndpointVolume)");
+            return (IAudioEndpointVolume)obj;
+        }
+
+        static float Clamp01(float v) => v < 0f ? 0f : v > 1f ? 1f : v;
+
+        static void Check(int hr, string what)
+        {
+            if (hr != 0) throw new COMException($"CoreAudio.{what} failed (0x{hr:X8})", hr);
+        }
+
+        static void Release(object o)
+        {
+            if (o != null && Marshal.IsComObject(o)) { try { Marshal.ReleaseComObject(o); } catch { } }
+        }
+    }
+}
