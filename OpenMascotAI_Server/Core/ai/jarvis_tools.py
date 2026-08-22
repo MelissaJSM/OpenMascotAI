@@ -69,12 +69,12 @@ def _power_risk(args: dict) -> Optional[str]:
 
 
 def _close_app_risk(args: dict) -> Optional[str]:
-    return "force_kill" if args.get("force") else None
+    return "force_kill" if args.get("force") is True else None
 
 
 def _write_risk(args: dict) -> Optional[str]:
     # 덮어쓰기 여부는 파일 존재를 아는 클라이언트가 최종 판정(스펙 §5). append면 확인 불필요.
-    return None if args.get("append") else "file_overwrite"
+    return None if args.get("append") is True else "file_overwrite"
 
 
 LEVEL = _i("0-100", 0, 100)
@@ -256,6 +256,7 @@ def risk_for(name: str, args: Optional[dict], settings: Optional[dict]) -> str:
     - 그룹이 없으면 safe.
     - powershell 그룹은 confirm_master와 무관하게 confirm_powershell(기본 True)만 본다.
     - 나머지 그룹은 confirm_master(기본 True)가 꺼져 있으면 safe, 켜져 있으면 confirm_<group>(기본 True).
+    인자는 validate_args를 통과한 값이어야 한다(불리언은 실제 bool만 인정).
     """
     settings = settings or {}
     args = args if isinstance(args, dict) else {}
@@ -319,3 +320,117 @@ def validate_args(name: str, args: Any) -> Optional[str]:
             if "maximum" in schema and value > schema["maximum"]:
                 return f"argument '{key}' above maximum {schema['maximum']}"
     return None
+
+
+@dataclass
+class ToolCall:
+    id: str
+    name: str
+    args: dict
+    error: Optional[str] = None   # 인자 JSON 오류 등 — 클라 왕복 없이 tool 메시지로 되돌린다
+
+
+def new_call_id() -> str:
+    return uuid.uuid4().hex[:8]
+
+
+_TOOL_CALL_TAG = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.DOTALL)
+
+
+def _coerce_args(raw: Any) -> Tuple[dict, Optional[str]]:
+    if raw is None or raw == "":
+        return {}, None
+    if isinstance(raw, dict):
+        return raw, None
+    if isinstance(raw, str):
+        try:
+            parsed = json.loads(raw)
+        except json.JSONDecodeError as e:
+            return {}, f"invalid JSON arguments: {e.msg}"
+        if isinstance(parsed, dict):
+            return parsed, None
+        return {}, "arguments must be a JSON object"
+    return {}, "arguments must be a JSON object"
+
+
+def _from_obj(obj: dict, call_id: Optional[str] = None) -> Optional[ToolCall]:
+    """{"name":..., "arguments"|"parameters": {...}} 형태의 dict 하나를 ToolCall로."""
+    name = obj.get("name")
+    if not isinstance(name, str) or not name:
+        return None
+    raw_args = obj.get("arguments", obj.get("parameters"))
+    args, err = _coerce_args(raw_args)
+    return ToolCall(id=call_id or new_call_id(), name=name, args=args, error=err)
+
+
+def parse_tool_calls(message: Optional[dict]) -> List[ToolCall]:
+    """llama-server 응답 message에서 도구 호출을 뽑는다.
+    1) message.tool_calls(OpenAI 포맷, --jinja 네이티브 파싱) 우선
+    2) 없으면 content의 <tool_call>{...}</tool_call> 또는 content 전체가 {"name":..,"arguments"|"parameters":..}인 경우 1회 폴백
+    평문이면 []."""
+    if not message:
+        return []
+    calls: List[ToolCall] = []
+    native = message.get("tool_calls")
+    if isinstance(native, list) and native:
+        for item in native:
+            if not isinstance(item, dict):
+                continue
+            fn = item.get("function") or {}
+            name = fn.get("name")
+            if not isinstance(name, str) or not name:
+                continue
+            args, err = _coerce_args(fn.get("arguments"))
+            calls.append(ToolCall(id=str(item.get("id") or new_call_id()), name=name, args=args, error=err))
+        return calls
+
+    content = message.get("content")
+    if not isinstance(content, str) or not content.strip():
+        return []
+    for m in _TOOL_CALL_TAG.finditer(content):
+        try:
+            obj = json.loads(m.group(1))
+        except json.JSONDecodeError:
+            continue
+        if isinstance(obj, dict):
+            tc = _from_obj(obj)
+            if tc: calls.append(tc)
+    if calls:
+        return calls
+    stripped = content.strip()
+    if stripped.startswith("{") and stripped.endswith("}"):
+        try:
+            obj = json.loads(stripped)
+        except json.JSONDecodeError:
+            return []
+        if isinstance(obj, dict) and isinstance(obj.get("name"), str) and ("arguments" in obj or "parameters" in obj):
+            tc = _from_obj(obj)
+            if tc: return [tc]
+    return []
+
+
+def estimate_tools_tokens(tools: List[dict], tokenizer) -> int:
+    """tools 정의가 프롬프트에서 차지할 토큰 수 추정 — 컨텍스트 예산 차감·max_tokens 계산용.
+    토크나이저가 없으면 3문자≈1토큰 휴리스틱."""
+    if not tools:
+        return 0
+    text = json.dumps(tools, ensure_ascii=False)
+    if tokenizer is not None:
+        try:
+            return len(tokenizer.encode(text))
+        except Exception:
+            pass
+    return len(text) // 3
+
+
+def summarize_calls(results: List[Tuple[str, dict, bool, Optional[str]]]) -> str:
+    """대화 로그에 남길 한 줄 요약. results = [(name, args, ok, error), ...]"""
+    if not results:
+        return ""
+    parts = []
+    for name, args, ok, error in results:
+        arg_s = ", ".join(f"{k}={v}" for k, v in (args or {}).items())
+        if len(arg_s) > 80:
+            arg_s = arg_s[:77] + "..."
+        parts.append(f"{name}({arg_s}) " + ("ok" if ok else f"실패({error or 'error'})"))
+    return "[도구] " + "; ".join(parts)

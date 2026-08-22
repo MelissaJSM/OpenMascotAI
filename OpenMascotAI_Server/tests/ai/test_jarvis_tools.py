@@ -20,6 +20,7 @@ def test_catalog_names_unique_and_categories_known():
         assert isinstance(spec.parameters, dict)
         for req in spec.required:
             assert req in spec.parameters, f"{spec.name}: required {req}가 parameters에 없음"
+        assert not (spec.risk_group and spec.dynamic_risk), f"{spec.name}: risk_group과 dynamic_risk는 동시에 쓰지 않는다"
 
 
 def test_build_tools_default_settings_excludes_shell_only():
@@ -67,6 +68,8 @@ def test_build_tools_every_category_has_at_least_one_tool():
     ("run_powershell", {"script": "ls"}, {"confirm_master": False}, "confirm"),
     ("run_powershell", {"script": "ls"}, {"confirm_master": False, "confirm_powershell": False}, "safe"),
     ("toggle_wifi", {"on": False}, {}, "confirm"),
+    ("close_app", {"name": "x", "force": "false"}, {}, "safe"),
+    ("write_text_file", {"path": "a", "text": "x", "append": "false"}, {}, "confirm"),
 ])
 def test_risk_for(name, args, settings, expected):
     assert jt.risk_for(name, args, settings) == expected
@@ -96,3 +99,77 @@ def test_to_openai_does_not_alias_shared_schema_objects():
     a["function"]["parameters"]["properties"]["level"]["maximum"] = 5
     assert b["function"]["parameters"]["properties"]["level"]["maximum"] == 100
     assert jt.LEVEL["maximum"] == 100
+
+
+def test_parse_tool_calls_native_openai_format():
+    msg = {"role": "assistant", "content": "",
+           "tool_calls": [{"id": "call_1", "type": "function",
+                           "function": {"name": "set_volume", "arguments": "{\"level\": 30}"}}]}
+    calls = jt.parse_tool_calls(msg)
+    assert len(calls) == 1
+    c = calls[0]
+    assert (c.id, c.name, c.args, c.error) == ("call_1", "set_volume", {"level": 30}, None)
+
+
+def test_parse_tool_calls_arguments_may_be_dict_and_missing_id_gets_generated():
+    msg = {"tool_calls": [{"type": "function", "function": {"name": "get_volume", "arguments": {}}}]}
+    calls = jt.parse_tool_calls(msg)
+    assert calls[0].name == "get_volume" and calls[0].args == {} and calls[0].id
+
+
+def test_parse_tool_calls_bad_json_arguments_reports_error():
+    msg = {"tool_calls": [{"id": "x", "function": {"name": "set_volume", "arguments": "{level: 30"}}]}
+    calls = jt.parse_tool_calls(msg)
+    assert calls[0].name == "set_volume" and calls[0].args == {} and "invalid JSON" in calls[0].error
+
+
+def test_parse_tool_calls_fallback_tool_call_tag_in_content():
+    msg = {"content": "좋아요! <tool_call>{\"name\": \"launch_app\", \"arguments\": {\"name_or_path\": \"notepad\"}}</tool_call>"}
+    calls = jt.parse_tool_calls(msg)
+    assert len(calls) == 1 and calls[0].name == "launch_app" and calls[0].args == {"name_or_path": "notepad"}
+
+
+def test_parse_tool_calls_fallback_whole_content_json_with_parameters_key():
+    msg = {"content": "{\"name\": \"set_volume\", \"parameters\": {\"level\": 10}}"}
+    calls = jt.parse_tool_calls(msg)
+    assert calls[0].name == "set_volume" and calls[0].args == {"level": 10}
+
+
+def test_parse_tool_calls_plain_text_returns_empty():
+    assert jt.parse_tool_calls({"content": "오늘 기분 좋아요!"}) == []
+    assert jt.parse_tool_calls({"content": "{\"mood\": \"happy\"}"}) == []
+    assert jt.parse_tool_calls({}) == []
+
+
+def test_estimate_tools_tokens_with_and_without_tokenizer():
+    tools = jt.build_tools({})
+
+    class Tok:
+        def encode(self, text):
+            return text.split()
+
+    with_tok = jt.estimate_tools_tokens(tools, Tok())
+    without = jt.estimate_tools_tokens(tools, None)
+    assert with_tok > 0 and without > 0
+    assert jt.estimate_tools_tokens([], None) == 0
+
+
+def test_full_catalog_token_budget_heuristic():
+    """전체 ON 기준 tools JSON 크기 가드 — 설명이 늘어나 프롬프트가 비대해지는 회귀를 막는다.
+    (토크나이저 없는 환경 — 3문자≈1토큰 휴리스틱. 실제 토큰은 모델 실측 단계에서 기록; 스펙 §6.2)
+    상한 7500 — 실측 카탈로그(85개 도구, 설명 최대 120자)가 계획서 초안(약 70개·≤12단어) 대비
+    커진 상태를 반영한 값이다(2026-08-22 측정치 7274 + 여유분). 도구를 더 추가/장문화하면 이 상한을
+    다시 검토할 것."""
+    all_on = {f"allow_{c}": True for c in jt.CATEGORIES}
+    assert jt.estimate_tools_tokens(jt.build_tools(all_on), None) <= 7500
+
+
+def test_summarize_calls_and_new_call_id():
+    s = jt.summarize_calls([
+        ("launch_app", {"name_or_path": "notepad"}, True, None),
+        ("set_volume", {"level": 30}, False, "denied_by_user"),
+    ])
+    assert s == "[도구] launch_app(name_or_path=notepad) ok; set_volume(level=30) 실패(denied_by_user)"
+    assert jt.summarize_calls([]) == ""
+    a, b = jt.new_call_id(), jt.new_call_id()
+    assert len(a) == 8 and a != b
