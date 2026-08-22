@@ -15,9 +15,16 @@ namespace OpenMascotAI.Jarvis.Tests
         public List<string> Logs = new List<string>();
         public List<ConfirmRequest> Confirms = new List<ConfirmRequest>();
         public bool ConfirmAnswer = true;
+        /// <summary>true면 "대기 시간 초과"를 흉내낸다 — 답은 false지만 ConfirmRequest.TimedOut을 세운다(실제 패널의 카운트다운과 같은 동작).</summary>
+        public bool ConfirmTimeout;
         public int MainCalls;
         public Task<T> RunOnMainAsync<T>(Func<T> fn) { MainCalls++; return Task.FromResult(fn()); }
-        public Task<bool> ConfirmAsync(ConfirmRequest req, CancellationToken ct) { Confirms.Add(req); return Task.FromResult(ConfirmAnswer); }
+        public Task<bool> ConfirmAsync(ConfirmRequest req, CancellationToken ct)
+        {
+            Confirms.Add(req);
+            if (ConfirmTimeout) { req.TimedOut = true; return Task.FromResult(false); }
+            return Task.FromResult(ConfirmAnswer);
+        }
         public void Log(string line) => Logs.Add(line);
         public Task<string> CaptureScreenToImageIdAsync(int monitor, string windowTitle, CancellationToken ct) => Task.FromResult<string>(null);
         public void ShowToast(string title, string text) { }
@@ -101,6 +108,17 @@ namespace OpenMascotAI.Jarvis.Tests
             Assert.IsFalse(r.ok); Assert.AreEqual("denied_by_user", r.error);
             Assert.AreEqual(1, _host.Confirms.Count); Assert.AreEqual("t", _host.Confirms[0].ToolName);
             Assert.AreEqual(30, _host.Confirms[0].WaitSec);
+        }
+
+        [Test]
+        public void ConfirmTool_Timeout_ReturnsConfirmTimeout()
+        {
+            // 대답이 없어 저절로 닫힌 경우는 '거부'와 구분해야 서버가 다르게 이어 말할 수 있다.
+            _reg.Register(new FakeTool { Name = "t", Group = "recycle" });
+            _host.ConfirmTimeout = true;
+            var r = Run(() => _d.HandleAsync(Req("t"), CancellationToken.None));
+            Assert.IsFalse(r.ok); Assert.AreEqual("confirm_timeout", r.error);
+            Assert.AreEqual(1, _host.Confirms.Count); Assert.IsTrue(_host.Confirms[0].TimedOut);
         }
 
         [Test]

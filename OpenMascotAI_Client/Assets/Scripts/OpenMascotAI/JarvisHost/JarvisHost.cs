@@ -155,10 +155,32 @@ namespace OpenMascotAI.JarvisHost
             {
                 if (_confirm == null) { tcs.TrySetResult(false); return; }
                 GameManager.Instance?.PanelManager?.ResponseTextProcess(req.Message, true);
-                _confirm.Show(req, yes => tcs.TrySetResult(yes));
+                // 스펙 §5 — 음성으로 "응/아니"에 답할 수 있어야 한다. 한 턴 동안 마이크는 계속 눌려 있다
+                // (InputHandler·StreamingSampleMic가 전송 직전 SuppressListening → PanelManager.ResponseTextEnd(true)에서만 Resume).
+                // 확인 패널이 떠 있는 동안만 마이크를 되살리고, 답이 오면 곧바로 다시 눌러 턴의 나머지는 원래대로 둔다.
+                ResumeMicForConfirm();
+                _confirm.Show(req, yes =>
+                {
+                    SuppressMicAfterConfirm();
+                    tcs.TrySetResult(yes);
+                });
             });
             ct.Register(() => { _main.Enqueue(() => _confirm?.Answer(false)); tcs.TrySetCanceled(); });
             return tcs.Task;
+        }
+
+        /// <summary>확인 패널이 뜬 동안만 음성 인식을 되살린다(스펙 §5 — 음성 "응/아니"). 마이크가 꺼져 있으면 무해한 no-op.</summary>
+        static void ResumeMicForConfirm()
+        {
+            try { GameManager.Instance?.StreamingSampleMic?.ResumeListening(); }
+            catch (Exception e) { DebugLog.Verbose("[JarvisHost] 확인 중 마이크 복구 실패: " + e.Message); }
+        }
+
+        /// <summary>확인이 끝나면 턴의 나머지는 원래대로 억제 상태로 되돌린다(ResponseTextEnd(true)가 최종 해제).</summary>
+        static void SuppressMicAfterConfirm()
+        {
+            try { GameManager.Instance?.StreamingSampleMic?.SuppressListening(); }
+            catch (Exception e) { DebugLog.Verbose("[JarvisHost] 확인 후 마이크 억제 실패: " + e.Message); }
         }
 
         public void Log(string line)

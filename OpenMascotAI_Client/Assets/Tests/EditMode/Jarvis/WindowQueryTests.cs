@@ -53,6 +53,15 @@ namespace OpenMascotAI.Jarvis.Tests
         }
 
         [Test]
+        public void Live_ExcludesOwnProcess()
+        {
+            // 마스코트 자신의 창이 목록에 있으면 "그 창 닫아"가 자기 자신에게 떨어진다.
+            int self = System.Diagnostics.Process.GetCurrentProcess().Id;
+            foreach (var w in WindowQuery.Live())
+                Assert.AreNotEqual(self, w.Pid, "자기 프로세스 창이 목록에 남아 있다: " + w.Title);
+        }
+
+        [Test]
         public void Create_RegistersEightWindowTools()
         {
             var names = new List<string>();

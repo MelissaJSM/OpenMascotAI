@@ -71,7 +71,9 @@ namespace OpenMascotAI.GUI
                     j.enabled = !j.enabled;
                     if (S.Draft != null) S.Draft.jarvis.enabled = j.enabled;
                     S.Save();
-                    gm.SettingsBindings?.LoadAll(gm);   // 설정 탭 마스터 토글 동기화(열려 있으면 즉시 보인다)
+                    // 자비스 마스터 한 줄만 다시 읽는다 — LoadAll(gm)은 설정창 전체 위젯을 저장값으로 되돌려
+                    // 사용자가 편집 중이던 다른 탭의 미확정 값을 날려 버린다(트레이 토글의 관할 밖).
+                    gm.JarvisTab?.RefreshMaster();
                 },
                 JarvisOn = () => S.Current != null && S.Current.jarvis.enabled,
                 ToggleDockLeft = () =>

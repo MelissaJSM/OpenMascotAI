@@ -18,7 +18,7 @@ namespace OpenMascotAI.JarvisHost
         const string CloneName = "JarvisConfirm";
         const int MaxDetailChars = 1200;
         Transform _popup; TMP_Text _head, _main; Button _yes, _no, _close;
-        Action<bool> _onAnswer; Coroutine _countdown; bool _open;
+        Action<bool> _onAnswer; Coroutine _countdown; bool _open; ConfirmRequest _req;
 
         public bool IsOpen => _open;
 
@@ -71,7 +71,7 @@ namespace OpenMascotAI.JarvisHost
         {
             if (_popup == null) { onAnswer?.Invoke(false); return; }
             if (_open) Answer(false);   // 겹치면 이전 건은 거부
-            _onAnswer = onAnswer; _open = true;
+            _onAnswer = onAnswer; _open = true; _req = req;
             var detail = ClampDetail(req.Detail);
             _main.text = string.IsNullOrEmpty(detail) ? req.Message : req.Message + "\n\n" + detail;
             _popup.gameObject.SetActive(true);
@@ -87,8 +87,18 @@ namespace OpenMascotAI.JarvisHost
             _open = false;
             if (_countdown != null) { StopCoroutine(_countdown); _countdown = null; }
             if (_popup != null) _popup.gameObject.SetActive(false);
+            _req = null;
             var cb = _onAnswer; _onAnswer = null;
             cb?.Invoke(yes);
+        }
+
+        /// <summary>대기 시간 초과로 저절로 닫힘 — 답은 '아니오'지만 ConfirmRequest.TimedOut을 세워
+        /// 디스패처가 denied_by_user 대신 confirm_timeout으로 보고하게 한다.</summary>
+        public void AnswerTimeout()
+        {
+            if (!_open) return;
+            if (_req != null) _req.TimedOut = true;
+            Answer(false);
         }
 
         /// <summary>긴 셸 스크립트 등 Detail을 팝업 안에 다 그리지 못하니 1200자로 자른다(전체 스크립트 스크롤 박스는 후속 과제).</summary>
@@ -104,7 +114,7 @@ namespace OpenMascotAI.JarvisHost
             while (_open)
             {
                 int left = Mathf.CeilToInt(end - Time.unscaledTime);
-                if (left <= 0) { Answer(false); yield break; }
+                if (left <= 0) { AnswerTimeout(); yield break; }
                 _head.text = $"{title} ({left})";
                 yield return new WaitForSecondsRealtime(0.25f);
             }

@@ -9,9 +9,19 @@ namespace OpenMascotAI.Jarvis.Tools
     /// <summary>창 목록 조회·검색·배치 계산 — 순수 로직(창 API 호출은 Win32 쪽). WindowTools가 이 위에서 실제 동작을 수행한다.</summary>
     public static class WindowQuery
     {
-        /// <summary>현재 살아있는 창 목록(프로세스 이름 포함).</summary>
+        /// <summary>
+        /// 현재 살아있는 창 목록(프로세스 이름 포함). **자기 프로세스(마스코트) 창은 뺀다** —
+        /// 목록·검색에 남아 있으면 "창 닫아"·"최소화해" 같은 지시가 마스코트 자신에게 떨어진다
+        /// (자기 제어는 self 카테고리 전용).
+        /// </summary>
         public static List<Win32.WindowInfo> Live()
-            => Win32.ListWindows(pid => { try { return Process.GetProcessById(pid).ProcessName; } catch { return ""; } });
+        {
+            int self = 0;
+            try { self = Process.GetCurrentProcess().Id; } catch { }
+            var list = Win32.ListWindows(pid => { try { return Process.GetProcessById(pid).ProcessName; } catch { return ""; } });
+            if (self != 0) list.RemoveAll(w => w.Pid == self);
+            return list;
+        }
 
         /// <summary>제목 부분일치(대소문자 무시) → 별칭표 경유 프로세스명 일치 → 프로세스명 부분일치 순으로 찾는다.</summary>
         public static Win32.WindowInfo Match(List<Win32.WindowInfo> list, string title)

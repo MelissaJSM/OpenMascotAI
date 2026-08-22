@@ -96,7 +96,8 @@ namespace OpenMascotAI.Jarvis
                 };
                 bool yes = await _host.ConfirmAsync(creq, ct).ConfigureAwait(false);
                 ct.ThrowIfCancellationRequested();
-                if (!yes) return ToolResultPayload.Failure(req.call_id, "denied_by_user");
+                // 거부와 시간 초과는 서버가 다르게 이어 말해야 한다("싫으시면 말고" vs "대답이 없어서 안 했어요").
+                if (!yes) return ToolResultPayload.Failure(req.call_id, creq.TimedOut ? "confirm_timeout" : "denied_by_user");
             }
 
             int timeoutMs = TimeoutOverrideMs > 0 ? TimeoutOverrideMs : Math.Max(1, settings.toolTimeoutSec) * 1000;

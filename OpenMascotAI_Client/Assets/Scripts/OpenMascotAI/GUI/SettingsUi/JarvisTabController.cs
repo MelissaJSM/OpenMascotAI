@@ -37,6 +37,7 @@ namespace OpenMascotAI.GUI.SettingsUi
         Action _onMasterChanged;
         PageVisibilityRelay _relay;
         TMP_Text _history;
+        Binding<bool> _masterBinding;
         readonly List<Toggle> _confirmChildren = new List<Toggle>();
         readonly List<TMP_Text> _confirmChildLabels = new List<TMP_Text>();
 
@@ -71,6 +72,13 @@ namespace OpenMascotAI.GUI.SettingsUi
             if (_log != null) _log.Changed -= OnLogChanged;
         }
 
+        /// <summary>
+        /// 자비스 마스터 토글 한 줄만 저장값에서 다시 읽는다 — 트레이·우클릭 메뉴가 jarvis.enabled를
+        /// 바꿨을 때 설정창이 열려 있으면 즉시 보이게 하려고 쓴다. 설정창 전체를 되돌리는
+        /// BindingSet.LoadAll과 달리 편집 중인 다른 값은 건드리지 않는다.
+        /// </summary>
+        public void RefreshMaster() => _masterBinding?.LoadFromSource();
+
         void OnVisibility(bool visible) { if (visible) PaintHistory(); }
         void OnLogChanged() { if (_relay == null || _relay.IsVisible) PaintHistory(); }
 
@@ -88,7 +96,8 @@ namespace OpenMascotAI.GUI.SettingsUi
                     if (A != S.Current) A.jarvis.enabled = v;   // 설정창 편집 중이면 Draft에도 — 확인 때 되돌아가지 않게
                     S.Save();
                     _onMasterChanged?.Invoke();
-                });
+                },
+                onBound: b => _masterBinding = b);   // 트레이 토글이 이 한 줄만 다시 읽는다(RefreshMaster)
             NoteText("설정 저장 없이 즉시 적용됩니다. 트레이/우클릭 메뉴에서도 켜고 끌 수 있어요. 서버 컨텍스트 16k 이상 권장.");
 
             // 한 번 더 묻기 (안전 등급)
@@ -220,14 +229,17 @@ namespace OpenMascotAI.GUI.SettingsUi
             tmp.fontSize = 22f;
         }
 
-        Toggle ToggleRow(string label, Func<bool> get, Action<bool> set, Action<bool> onChanged = null)
+        /// <param name="onBound">등록된 Binding을 받아 둘 곳(선택) — 나중에 그 줄만 다시 읽고 싶을 때.</param>
+        Toggle ToggleRow(string label, Func<bool> get, Action<bool> set, Action<bool> onChanged = null,
+                         Action<Binding<bool>> onBound = null)
         {
             var row = CloneRow(_toggleTemplate, "Toggle_" + label);
             var tmp = LabelOf(row);
             if (tmp != null) tmp.text = label;
             var toggle = row.GetComponent<Toggle>();
             if (toggle == null) { Debug.LogWarning("[JarvisTab] 토글 템플릿에 Toggle 없음 — " + label); return null; }
-            _bindings.Add(new ToggleWidget(toggle), get, set, onChanged);
+            var binding = _bindings.Add(new ToggleWidget(toggle), get, set, onChanged);
+            onBound?.Invoke(binding);
             return toggle;
         }
 

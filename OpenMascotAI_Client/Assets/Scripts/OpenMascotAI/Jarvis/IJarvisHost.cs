@@ -9,6 +9,12 @@ namespace OpenMascotAI.Jarvis
     public sealed class ConfirmRequest
     {
         public string ToolName; public string Title; public string Message; public string Detail; public int WaitSec;
+        /// <summary>
+        /// 호스트가 채운다 — 사용자가 "아니오"를 누른 게 아니라 대기 시간이 끝나 저절로 닫혔을 때 true.
+        /// ConfirmAsync는 둘 다 false를 돌려주므로(계약 유지), 디스패처가 이 플래그로 오류 코드를
+        /// denied_by_user / confirm_timeout으로 갈라 서버에 알린다.
+        /// </summary>
+        public bool TimedOut;
     }
 
     /// <summary>

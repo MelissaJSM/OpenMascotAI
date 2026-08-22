@@ -115,6 +115,11 @@ namespace OpenMascotAI.GUI
         /// <summary>자비스 모드 호스트(UiRuntimeBootstrap.WireJarvis가 설치). tool_request 처리·확인 패널·실행 로그. 부트스트랩 이전엔 null — 널 가드 필수.</summary>
         public OpenMascotAI.JarvisHost.JarvisHost JarvisHost { get; set; }
 
+        /// <summary>설정창 '자비스' 탭 컨트롤러(UiRuntimeBootstrap.WireJarvis가 설치).
+        /// 트레이/우클릭 메뉴가 마스터 토글을 바꿨을 때 그 한 줄만 다시 읽히려고 참조한다(RefreshMaster).
+        /// 탭 베이크 미실행 시 null — 널 가드 필수.</summary>
+        public OpenMascotAI.GUI.SettingsUi.JarvisTabController JarvisTab { get; set; }
+
         #endregion
 
         #region System & Network Components (시스템 및 네트워크 관련 컴포넌트)
