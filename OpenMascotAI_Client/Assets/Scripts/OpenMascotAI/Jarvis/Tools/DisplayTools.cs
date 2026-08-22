@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Text;
 using System.Threading.Tasks;
 using OpenMascotAI.Jarvis.Tools.Native;
@@ -48,7 +47,7 @@ namespace OpenMascotAI.Jarvis.Tools
             yield return new LambdaTool("set_night_light", JarvisCategories.Display, (a, h, ct) =>
             {
                 bool on = a.GetBool("on", true);
-                try { Process.Start(new ProcessStartInfo("ms-settings:nightlight") { UseShellExecute = true }); } catch { }
+                ShellLaunch.OpenUrl("ms-settings:nightlight");
                 return Task.FromResult(ToolOutcome.NotSupported(
                     $"야간 모드는 윈도우가 자동 전환 API를 열어두지 않아 제가 직접 {(on ? "켤" : "끌")} 수 없어요 — 설정 창을 열어뒀으니 스위치만 눌러주세요"));
             });

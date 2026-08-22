@@ -10,7 +10,8 @@ namespace OpenMascotAI.Jarvis.Tests
 {
     sealed class FakeHost : IJarvisHost
     {
-        public JarvisSettings Settings { get; set; } = new JarvisSettings();
+        // 디스패처가 settings.enabled를 보므로 테스트 기본값은 "켜짐"이다(기본 설정은 꺼짐).
+        public JarvisSettings Settings { get; set; } = new JarvisSettings { enabled = true };
         public string DataDir => System.IO.Path.GetTempPath();
         public List<string> Logs = new List<string>();
         public List<ConfirmRequest> Confirms = new List<ConfirmRequest>();
@@ -80,6 +81,16 @@ namespace OpenMascotAI.Jarvis.Tests
             var r = Run(() => _d.HandleAsync(Req("no_such"), CancellationToken.None));
             Assert.IsFalse(r.ok); Assert.AreEqual("not_implemented", r.error); Assert.AreEqual("c1", r.call_id);
             Assert.AreEqual(1, _log.Count);
+        }
+
+        [Test]
+        public void JarvisDisabled_BlocksBeforeRun()
+        {
+            int ran = 0;
+            _reg.Register(new FakeTool { Name = "t", Run = a => { ran++; return ToolOutcome.Success("x"); } });
+            _host.Settings.enabled = false;
+            var r = Run(() => _d.HandleAsync(Req("t"), CancellationToken.None));
+            Assert.IsFalse(r.ok); Assert.AreEqual("jarvis_disabled", r.error); Assert.AreEqual(0, ran);
         }
 
         [Test]

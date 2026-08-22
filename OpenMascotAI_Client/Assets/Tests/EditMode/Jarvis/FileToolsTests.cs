@@ -75,6 +75,99 @@ namespace OpenMascotAI.Jarvis.Tests
             Assert.AreEqual("not_found", Run("open_path", "{\"path\":\"nope\"}").Error);
         }
 
+        // ── 셸/스크립트 가드 · 위험 등급 · 시스템 폴더 보호 ─────────────────
+        static ToolArgs A(params object[] kv)
+        {
+            var d = new Dictionary<string, object>();
+            for (int i = 0; i + 1 < kv.Length; i += 2) d[(string)kv[i]] = kv[i + 1];
+            return new ToolArgs(d);
+        }
+
+        [Test]
+        public void OpenWith_ShellHostApp_IsPowershellRisk_AndBlockedWhenShellOff()
+        {
+            var ow = _tools["open_with"];
+            Assert.AreEqual("powershell", ow.RiskGroup(A("app", "powershell.exe", "path", "a.txt")));
+            Assert.AreEqual("powershell", ow.RiskGroup(A("app", "파워셸", "path", "a.txt")));
+            Assert.AreEqual("powershell", ow.RiskGroup(A("app", "notepad", "path", "a.ps1")));
+            Assert.IsNull(ow.RiskGroup(A("app", "notepad", "path", "a.txt")));
+
+            // 셸 카테고리가 꺼져 있으면 프로세스를 시작하기 전에 거부한다.
+            var host = new FakeHost(); host.Settings.allowShell = false;
+            File.WriteAllText(Path.Combine(_dir, "a.txt"), "x");
+            var r = Task.Run(() => ow.RunAsync(A("app", "powershell.exe", "path", "a.txt"), host, CancellationToken.None)).GetAwaiter().GetResult();
+            Assert.IsFalse(r.Ok); Assert.AreEqual("shell_disabled", r.Error);
+        }
+
+        [Test]
+        public void OpenPath_ExecutableOrScript_IsPowershellRisk()
+        {
+            var op = _tools["open_path"];
+            Assert.AreEqual("powershell", op.RiskGroup(A("path", "x.bat")));
+            Assert.AreEqual("powershell", op.RiskGroup(A("path", @"C:\tools\setup.exe")));
+            Assert.AreEqual("powershell", op.RiskGroup(A("path", "a.lnk")));
+            Assert.IsNull(op.RiskGroup(A("path", "x.txt")));
+            Assert.IsNull(op.RiskGroup(A()));
+        }
+
+        [Test]
+        public void Zip_Unzip_RiskGroups_OnlyWhenTargetInTheWay()
+        {
+            var zip = _tools["zip"]; var unzip = _tools["unzip"];
+            Assert.IsNull(zip.RiskGroup(A("paths", "sub", "dst", "new")));
+            File.WriteAllText(Path.Combine(_dir, "have.zip"), "x");
+            Assert.AreEqual("file_overwrite", zip.RiskGroup(A("paths", "sub", "dst", "have.zip")));
+            Assert.AreEqual("file_overwrite", zip.RiskGroup(A("paths", "sub", "dst", "have")));   // .zip 보정 뒤 판정
+
+            Assert.IsNull(unzip.RiskGroup(A("src", "have.zip", "dst", "nowhere")));
+            var outDir = Path.Combine(_dir, "full"); Directory.CreateDirectory(outDir);
+            Assert.IsNull(unzip.RiskGroup(A("src", "have.zip", "dst", "full")));                  // 비어 있으면 안 묻는다
+            File.WriteAllText(Path.Combine(outDir, "old.txt"), "x");
+            Assert.AreEqual("file_overwrite", unzip.RiskGroup(A("src", "have.zip", "dst", "full")));
+        }
+
+        [Test]
+        public void Rename_RejectsPathsInNewName()
+        {
+            File.WriteAllText(Path.Combine(_dir, "r.txt"), "x");
+            Assert.AreEqual("invalid_name", Run("rename", "{\"path\":\"r.txt\",\"new_name\":\"sub\\\\r.txt\"}").Error);
+            Assert.AreEqual("invalid_name", Run("rename", "{\"path\":\"r.txt\",\"new_name\":\"sub/r.txt\"}").Error);
+            Assert.AreEqual("invalid_name", Run("rename", "{\"path\":\"r.txt\",\"new_name\":\"../r.txt\"}").Error);
+            Assert.AreEqual("invalid_name", Run("rename", "{\"path\":\"r.txt\",\"new_name\":\"C:/r.txt\"}").Error);
+            Assert.IsTrue(Run("rename", "{\"path\":\"r.txt\",\"new_name\":\"ok.txt\"}").Ok);
+            Assert.IsTrue(File.Exists(Path.Combine(_dir, "ok.txt")));
+        }
+
+        [Test]
+        public void ProtectedSystemPaths_AreRefusedForWrites_ButReadsStayOpen()
+        {
+            // 가짜 시스템 폴더를 주입한다 — 진짜 C:\Windows를 건드리지 않고 규칙만 확인한다.
+            var win = Path.Combine(_dir, "FakeWin"); Directory.CreateDirectory(win);
+            var paths = new JarvisPaths(_dir, _dir, _ => null, new[] { win });
+            var tools = new Dictionary<string, IJarvisTool>();
+            foreach (var t in FileTools.Create(paths)) tools[t.Name] = t;
+            ToolOutcome R(string name, string json)
+                => Task.Run(() => tools[name].RunAsync(new ToolArgs((Dictionary<string, object>)JarvisJson.Parse(json)), null, CancellationToken.None)).GetAwaiter().GetResult();
+
+            var zipSrc = Path.Combine(_dir, "z"); Directory.CreateDirectory(zipSrc);
+            File.WriteAllText(Path.Combine(zipSrc, "f.txt"), "x");
+            System.IO.Compression.ZipFile.CreateFromDirectory(zipSrc, Path.Combine(_dir, "a.zip"));
+
+            var target = J(Path.Combine(win, "hack.txt"));
+            Assert.AreEqual("protected_path", R("write_text_file", "{\"path\":\"" + target + "\",\"text\":\"x\"}").Error);
+            Assert.AreEqual("protected_path", R("copy", "{\"src\":\"a.txt\",\"dst\":\"" + target + "\"}").Error);
+            Assert.AreEqual("protected_path", R("move", "{\"src\":\"a.txt\",\"dst\":\"" + target + "\"}").Error);
+            Assert.AreEqual("protected_path", R("move_to_recycle_bin", "{\"path\":\"" + J(win) + "\"}").Error);
+            Assert.AreEqual("protected_path", R("zip", "{\"paths\":[\"a\"],\"dst\":\"" + J(Path.Combine(win, "x.zip")) + "\"}").Error);
+            Assert.AreEqual("protected_path", R("unzip", "{\"src\":\"a.zip\",\"dst\":\"" + target + "\"}").Error);
+            Assert.IsFalse(File.Exists(Path.Combine(win, "hack.txt")));
+
+            // 읽기는 그대로 허용 — 시스템 폴더를 들여다보는 것까지 막지는 않는다.
+            File.WriteAllText(Path.Combine(win, "note.txt"), "hello");
+            Assert.AreEqual("hello", R("read_text_file", "{\"path\":\"" + J(Path.Combine(win, "note.txt")) + "\"}").Output);
+            StringAssert.Contains("note.txt", R("list_dir", "{\"path\":\"" + J(win) + "\"}").Output);
+        }
+
         [Test]
         public void Create_RegistersFifteenFileTools()
         {

@@ -30,6 +30,7 @@ namespace OpenMascotAI.Jarvis.Tools
                 try { path = ResolveTarget(paths, a.GetString("path")); }
                 catch (Exception e) { return ToolOutcome.Failure("bad_path", e.Message); }
                 if (path == null) return ToolOutcome.Failure("bad_path", "저장 경로를 알아듣지 못했어요");
+                if (paths.IsProtected(path)) return ToolOutcome.Failure("protected_path", "시스템 폴더는 자비스가 건드리지 않아요");
                 var jpeg = await h.CaptureScreenJpegAsync(0, null, ct).ConfigureAwait(false);
                 if (jpeg == null || jpeg.Length == 0) return ToolOutcome.Failure("capture_failed", "화면을 캡처하지 못했어요");
                 try

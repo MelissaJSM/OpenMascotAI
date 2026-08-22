@@ -88,12 +88,7 @@ namespace OpenMascotAI.Jarvis.Tools
                 string page = a.GetString("page", "home");
                 string uri = SettingsUri(page);
                 if (uri == null) return Task.FromResult(ToolOutcome.Failure("unknown_page", $"'{page}' 설정 페이지를 몰라요"));
-                try
-                {
-                    Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true });
-                    return Task.FromResult(ToolOutcome.Success("opened: " + uri));
-                }
-                catch (Exception e) { return Task.FromResult(ToolOutcome.Failure("open_failed", e.Message)); }
+                return Task.FromResult(ShellLaunch.OpenUrl(uri, "opened: " + uri));
             });
 
             yield return new LambdaTool("toggle_dark_mode", JarvisCategories.System, (a, h, ct) =>

@@ -48,5 +48,42 @@ namespace OpenMascotAI.Jarvis.Tests
             var p = JarvisPaths.Default();
             Assert.IsNotNull(p.Desktop);
         }
+
+        // ── 시스템 폴더 보호(쓰기·삭제 도구만 본다) ─────────────────────────
+        static JarvisPaths Protected()
+            => new JarvisPaths(@"C:\Users\me", @"C:\Users\me\Desktop", _ => null,
+                               new[] { @"C:\FakeWin", @"C:\Fake Program Files\", @"C:\FakeData\Microsoft" });
+
+        [TestCase(@"C:\FakeWin", true)]
+        [TestCase(@"C:\FakeWin\", true)]
+        [TestCase(@"C:\FakeWin\System32\drivers\etc\hosts", true)]
+        [TestCase(@"c:\fakewin\system32\x.dll", true)]              // 대소문자 무시
+        [TestCase(@"C:\FakeWin\..\Users\me\a.txt", false)]          // 정규화 뒤 밖이면 보호 아님
+        [TestCase(@"C:\Fake Program Files\App\a.exe", true)]
+        [TestCase(@"C:\FakeData\Microsoft\Windows\x", true)]
+        [TestCase(@"C:\FakeData\Other\x", false)]
+        [TestCase(@"C:\FakeWindows\x.txt", false)]                  // 접두만 같은 다른 폴더
+        [TestCase(@"C:\Users\me\Desktop\a.txt", false)]
+        [TestCase(null, false)]
+        [TestCase("   ", false)]
+        public void IsProtected_Table(string input, bool expected)
+            => Assert.AreEqual(expected, Protected().IsProtected(input));
+
+        [Test]
+        public void IsProtected_NoRoots_IsAlwaysFalse()
+        {
+            // env가 아무것도 못 주는 환경(테스트·비윈도우)에서는 보호 목록이 비고, 어떤 경로도 막지 않는다.
+            Assert.IsFalse(_p.IsProtected(@"C:\Windows\System32\x"));
+        }
+
+        [Test]
+        public void IsProtected_DefaultRootsComeFromEnvironment()
+        {
+            var p = new JarvisPaths(@"C:\Users\me", @"C:\Users\me\Desktop",
+                                    name => name == "WINDIR" ? @"C:\FakeWin" : name == "ProgramData" ? @"C:\FakeData" : null);
+            Assert.IsTrue(p.IsProtected(@"C:\FakeWin\System32\x.dll"));
+            Assert.IsTrue(p.IsProtected(@"C:\FakeData\Microsoft\x"));
+            Assert.IsFalse(p.IsProtected(@"C:\FakeData\Steam\x"));
+        }
     }
 }

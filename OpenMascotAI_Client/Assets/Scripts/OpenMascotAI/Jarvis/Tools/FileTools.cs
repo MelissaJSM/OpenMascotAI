@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -24,13 +23,17 @@ namespace OpenMascotAI.Jarvis.Tools
             yield return new LambdaTool("open_path", JarvisCategories.File, (a, h, ct) => Do(() =>
             {
                 var p = Need(P, a, "path"); if (!File.Exists(p) && !Directory.Exists(p)) return ToolOutcome.Failure("not_found", p);
-                Process.Start(new ProcessStartInfo(p) { UseShellExecute = true }); return ToolOutcome.Success("opened " + p);
-            }));
+                return ShellLaunch.OpenDocument(p, h?.Settings, "opened " + p);
+            }), risk: a => AppAliases.IsExecutableFile(a.GetString("path")) ? JarvisRiskGroups.Powershell : null);
             yield return new LambdaTool("open_with", JarvisCategories.File, (a, h, ct) => Do(() =>
             {
-                var p = Need(P, a, "path"); var app = AppAliases.Resolve(a.GetString("app")) ?? a.GetString("app");
-                Process.Start(new ProcessStartInfo(app, "\"" + p + "\"") { UseShellExecute = true }); return ToolOutcome.Success($"opened {p} with {app}");
-            }));
+                // app은 launch_app의 name_or_path와 똑같이 해석·검증한다(별칭 → 실제 경로 → 시작 메뉴) —
+                // 여기만 느슨하면 open_with가 launch_app 가드의 우회로가 된다.
+                var app = AppAliases.ResolveTarget(a.GetString("app"), P);
+                if (string.IsNullOrWhiteSpace(app)) return ToolOutcome.Failure("missing app");
+                var p = Need(P, a, "path");
+                return ShellLaunch.Open(app, "\"" + p + "\"", h?.Settings, $"opened {p} with {app}");
+            }), risk: a => OpenWithRisk(P, a));
             yield return new LambdaTool("list_dir", JarvisCategories.File, (a, h, ct) => Do(() =>
             {
                 var p = Need(P, a, "path"); if (!Directory.Exists(p)) return ToolOutcome.Failure("not_found", p);
@@ -74,20 +77,27 @@ namespace OpenMascotAI.Jarvis.Tools
             }));
             yield return new LambdaTool("write_text_file", JarvisCategories.File, (a, h, ct) => Do(() =>
             {
-                var p = Need(P, a, "path"); Directory.CreateDirectory(Path.GetDirectoryName(p) ?? P.Desktop);
+                var p = Need(P, a, "path"); var g = Guard(P, p); if (g != null) return g;
+                Directory.CreateDirectory(Path.GetDirectoryName(p) ?? P.Desktop);
                 if (a.GetBool("append")) File.AppendAllText(p, a.GetString("text", "")); else File.WriteAllText(p, a.GetString("text", ""));
                 return ToolOutcome.Success("written " + p);
             }), risk: a => !a.GetBool("append") && Exists(P, a.GetString("path")) ? JarvisRiskGroups.FileOverwrite : null);
             yield return new LambdaTool("create_folder", JarvisCategories.File, (a, h, ct) => Do(() => { var p = Need(P, a, "path"); Directory.CreateDirectory(p); return ToolOutcome.Success("created " + p); }));
             yield return new LambdaTool("rename", JarvisCategories.File, (a, h, ct) => Do(() =>
             {
-                var p = Need(P, a, "path"); var dst = Path.Combine(Path.GetDirectoryName(p), a.GetString("new_name"));
+                var p = Need(P, a, "path");
+                var name = a.GetString("new_name");
+                // new_name은 순수 파일 이름이어야 한다 — 경로 구분자·..·루트가 들어오면 rename이 곧 move가 된다.
+                if (!IsBareName(name)) return ToolOutcome.Failure("invalid_name", "새 이름에는 폴더 경로를 넣을 수 없어요");
+                var dst = Path.Combine(Path.GetDirectoryName(p) ?? P.Desktop, name.Trim());
+                var g = Guard(P, p, dst); if (g != null) return g;
                 if (File.Exists(p)) File.Move(p, dst); else if (Directory.Exists(p)) Directory.Move(p, dst); else return ToolOutcome.Failure("not_found", p);
                 return ToolOutcome.Success($"renamed to {dst}");
             }));
             yield return new LambdaTool("copy", JarvisCategories.File, (a, h, ct) => Do(() =>
             {
                 var s = Need(P, a, "src"); var d = Need(P, a, "dst");
+                var g = Guard(P, d); if (g != null) return g;
                 if (File.Exists(s)) { Directory.CreateDirectory(Path.GetDirectoryName(d)); File.Copy(s, d, true); }
                 else if (Directory.Exists(s)) CopyDir(s, d); else return ToolOutcome.Failure("not_found", s);
                 return ToolOutcome.Success($"copied to {d}");
@@ -95,18 +105,21 @@ namespace OpenMascotAI.Jarvis.Tools
             yield return new LambdaTool("move", JarvisCategories.File, (a, h, ct) => Do(() =>
             {
                 var s = Need(P, a, "src"); var d = Need(P, a, "dst");
+                var g = Guard(P, s, d); if (g != null) return g;
                 if (File.Exists(s)) { Directory.CreateDirectory(Path.GetDirectoryName(d)); if (File.Exists(d)) File.Delete(d); File.Move(s, d); }
                 else if (Directory.Exists(s)) Directory.Move(s, d); else return ToolOutcome.Failure("not_found", s);
                 return ToolOutcome.Success($"moved to {d}");
             }), risk: a => Exists(P, a.GetString("dst")) ? JarvisRiskGroups.FileOverwrite : null);
             yield return new LambdaTool("move_to_recycle_bin", JarvisCategories.File, (a, h, ct) => Do(() =>
             {
-                var p = Need(P, a, "path"); if (!File.Exists(p) && !Directory.Exists(p)) return ToolOutcome.Failure("not_found", p);
+                var p = Need(P, a, "path"); var g = Guard(P, p); if (g != null) return g;
+                if (!File.Exists(p) && !Directory.Exists(p)) return ToolOutcome.Failure("not_found", p);
                 return Win32.MoveToRecycleBin(p) ? ToolOutcome.Success("recycled " + p) : ToolOutcome.Failure("recycle_failed", p);
             }), risk: _ => JarvisRiskGroups.Recycle);
             yield return new LambdaTool("zip", JarvisCategories.File, (a, h, ct) => Do(() =>
             {
-                var dst = Need(P, a, "dst"); if (!dst.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) dst += ".zip";
+                var dst = ZipTarget(P, a); var g = Guard(P, dst); if (g != null) return g;
+                // 이미 있는 zip을 지우는 건 덮어쓰기다 — risk 델리게이트가 file_overwrite로 확인을 받은 뒤에만 여기 온다.
                 if (File.Exists(dst)) File.Delete(dst);
                 int n = 0;
                 using (var z = ZipFile.Open(dst, ZipArchiveMode.Create))
@@ -119,13 +132,13 @@ namespace OpenMascotAI.Jarvis.Tools
                     }
                 }
                 return ToolOutcome.Success($"zipped {n} files → {dst}");
-            }));
+            }), risk: a => ZipTargetExists(P, a) ? JarvisRiskGroups.FileOverwrite : null);
             yield return new LambdaTool("unzip", JarvisCategories.File, (a, h, ct) => Do(() =>
             {
                 var src = Need(P, a, "src"); if (!File.Exists(src)) return ToolOutcome.Failure("not_found", src);
-                var dst = a.Has("dst") ? P.Normalize(a.GetString("dst")) : Path.Combine(Path.GetDirectoryName(src), Path.GetFileNameWithoutExtension(src));
+                var dst = UnzipTarget(P, a, src); var g = Guard(P, dst); if (g != null) return g;
                 ZipFile.ExtractToDirectory(src, dst, true); return ToolOutcome.Success("extracted to " + dst);
-            }));
+            }), risk: a => UnzipTargetNotEmpty(P, a) ? JarvisRiskGroups.FileOverwrite : null);
             yield return new LambdaTool("recent_files", JarvisCategories.File, (a, h, ct) => Do(() =>
             {
                 var recent = Environment.GetFolderPath(Environment.SpecialFolder.Recent);
@@ -140,6 +153,67 @@ namespace OpenMascotAI.Jarvis.Tools
 
         /// <summary>대상 존재 여부(위험 판정용). 정규화·조회 실패는 true로 — 확인을 건너뛰는 것보다 한 번 더 묻는 편이 낫다.</summary>
         static bool Exists(JarvisPaths P, string raw) { try { var p = P.Normalize(raw); return p != null && (File.Exists(p) || Directory.Exists(p)); } catch { return true; } }
+
+        /// <summary>시스템 폴더(Windows·Program Files·ProgramData\Microsoft) 쓰기·삭제 차단. 걸리면 Failure, 아니면 null.</summary>
+        static ToolOutcome Guard(JarvisPaths P, params string[] paths)
+        {
+            foreach (var p in paths)
+                if (p != null && P.IsProtected(p))
+                    return ToolOutcome.Failure("protected_path", "시스템 폴더는 자비스가 건드리지 않아요");
+            return null;
+        }
+
+        /// <summary>rename의 new_name 검사 — 경로 구분자·상위 이동·루트 경로를 거부한다.</summary>
+        static bool IsBareName(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return false;
+            var n = name.Trim();
+            if (n.IndexOf('\\') >= 0 || n.IndexOf('/') >= 0) return false;
+            if (n.Contains("..")) return false;
+            if (n == "." ) return false;
+            try { if (Path.IsPathRooted(n)) return false; } catch (Exception) { return false; }
+            return n.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
+        }
+
+        /// <summary>open_with의 위험 판정 — 셸 호스트를 앱으로 지정했거나 스크립트를 열면 run_powershell과 같은 그룹.</summary>
+        static string OpenWithRisk(JarvisPaths P, ToolArgs a)
+        {
+            var app = AppAliases.ResolveTarget(a.GetString("app"), P);
+            if (AppAliases.IsShellHost(app) || AppAliases.IsScriptFile(app)) return JarvisRiskGroups.Powershell;
+            if (AppAliases.IsScriptFile(a.GetString("path"))) return JarvisRiskGroups.Powershell;
+            return null;
+        }
+
+        /// <summary>zip이 실제로 만들 파일 경로(.zip 보정 포함) — 실행과 위험 판정이 같은 결론을 보도록 한 곳에서 만든다.</summary>
+        static string ZipTarget(JarvisPaths P, ToolArgs a)
+        {
+            var dst = P.Normalize(a.GetString("dst")) ?? throw new ArgumentException("missing dst");
+            return dst.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ? dst : dst + ".zip";
+        }
+
+        static bool ZipTargetExists(JarvisPaths P, ToolArgs a)
+        {
+            try { return File.Exists(ZipTarget(P, a)); } catch (Exception) { return true; }
+        }
+
+        /// <summary>unzip이 풀어놓을 폴더 — dst가 없으면 zip 이름의 형제 폴더.</summary>
+        static string UnzipTarget(JarvisPaths P, ToolArgs a, string src)
+            => a.Has("dst") ? P.Normalize(a.GetString("dst"))
+                            : Path.Combine(Path.GetDirectoryName(src) ?? P.Desktop, Path.GetFileNameWithoutExtension(src));
+
+        /// <summary>풀 폴더가 이미 있고 비어 있지 않으면 덮어쓰기 확인 — ExtractToDirectory(overwrite:true)가 파일을 갈아치운다.</summary>
+        static bool UnzipTargetNotEmpty(JarvisPaths P, ToolArgs a)
+        {
+            try
+            {
+                var src = P.Normalize(a.GetString("src"));
+                if (src == null) return false;
+                var dst = UnzipTarget(P, a, src);
+                if (dst == null || !Directory.Exists(dst)) return false;
+                return Directory.EnumerateFileSystemEntries(dst).Any();
+            }
+            catch (Exception) { return true; }
+        }
 
         public static string Size(long b) => b < 1024 ? b + " B" : b < 1048576 ? (b / 1024.0).ToString("0.#") + " KB" : b < 1073741824 ? (b / 1048576.0).ToString("0.#") + " MB" : (b / 1073741824.0).ToString("0.##") + " GB";
 

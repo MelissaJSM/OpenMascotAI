@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text;
@@ -115,7 +114,7 @@ namespace OpenMascotAI.Jarvis.Tools
             yield return new LambdaTool("toggle_bluetooth", JarvisCategories.Network, (a, h, ct) =>
             {
                 bool on = a.GetBool("on", true);
-                try { Process.Start(new ProcessStartInfo("ms-settings:bluetooth") { UseShellExecute = true }); } catch (Exception) { }
+                ShellLaunch.OpenUrl("ms-settings:bluetooth");
                 return Task.FromResult(ToolOutcome.NotSupported(
                     $"블루투스는 제가 직접 {(on ? "켤" : "끌")} 수 없어요 — 설정 창을 열어뒀으니 스위치만 눌러주세요"));
             });
@@ -150,9 +149,8 @@ namespace OpenMascotAI.Jarvis.Tools
 
             yield return new LambdaTool("speed_test_open", JarvisCategories.Network, (a, h, ct) =>
             {
-                try { Process.Start(new ProcessStartInfo("https://fast.com/") { UseShellExecute = true }); }
-                catch (Exception e) { return Task.FromResult(ToolOutcome.Failure("open_failed", e.Message)); }
-                return Task.FromResult(ToolOutcome.Success("속도 측정 페이지(fast.com)를 열었어요"));
+                var r = ShellLaunch.OpenUrl("https://fast.com/", "속도 측정 페이지(fast.com)를 열었어요");
+                return Task.FromResult(r);
             });
         }
     }

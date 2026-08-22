@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using OpenMascotAI.Settings;
@@ -98,10 +97,6 @@ namespace OpenMascotAI.Jarvis.Tools
             });
         }
 
-        static ToolOutcome Open(string url)
-        {
-            try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); return ToolOutcome.Success("opened " + url); }
-            catch (Exception e) { return ToolOutcome.Failure("open_failed", e.Message); }
-        }
+        static ToolOutcome Open(string url) => ShellLaunch.OpenUrl(url, "opened " + url);
     }
 }

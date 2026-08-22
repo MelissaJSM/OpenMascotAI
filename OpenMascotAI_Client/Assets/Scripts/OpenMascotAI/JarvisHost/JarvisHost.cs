@@ -90,6 +90,9 @@ namespace OpenMascotAI.JarvisHost
         public void HandleToolRequest(ToolRequestMsg req, Action<ToolResultPayload> done)
         {
             if (_dispatcher == null) { done(ToolResultPayload.Failure(req.call_id, "client_not_ready")); return; }
+            // 자비스가 꺼져 있으면 큐에 넣지도 않는다(디스패처도 한 번 더 본다 — 이중 방어).
+            var s0 = Settings;
+            if (s0 == null || !s0.enabled) { done(ToolResultPayload.Failure(req.call_id, "jarvis_disabled", "자비스 모드가 꺼져 있어요")); return; }
             _pending.Enqueue((req, done));
             PumpPending();
         }

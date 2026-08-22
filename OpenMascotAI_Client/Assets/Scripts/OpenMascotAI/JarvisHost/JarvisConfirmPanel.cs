@@ -16,8 +16,8 @@ namespace OpenMascotAI.JarvisHost
     public sealed class JarvisConfirmPanel : MonoBehaviour
     {
         const string CloneName = "JarvisConfirm";
-        const int MaxDetailChars = 1200;
         Transform _popup; TMP_Text _head, _main; Button _yes, _no, _close;
+        ScrollRect _scroll;
         Action<bool> _onAnswer; Coroutine _countdown; bool _open; ConfirmRequest _req;
 
         public bool IsOpen => _open;
@@ -57,8 +57,9 @@ namespace OpenMascotAI.JarvisHost
             _yes.onClick.AddListener(() => Answer(true));
             _no.onClick.AddListener(() => Answer(false));
             if (_close != null) { _close.onClick.RemoveAllListeners(); _close.onClick.AddListener(() => Answer(false)); }
-            // 셸 스크립트 등 긴 Detail이 잘리지 않도록 줄바꿈 + Overflow(스크롤 박스는 후속 과제 — 지금은 넘치는 대로 그린다).
+            // 셸 스크립트 전문을 보여줘야 하므로 자르지 않는다 — 본문 영역을 스크롤 박스로 바꿔 넘치는 만큼 굴린다.
             _main.textWrappingMode = TextWrappingModes.Normal; _main.overflowMode = TextOverflowModes.Overflow;
+            _scroll = BuildScroll(_main);
 
             // 클릭스루 등록 — 이 복제본은 UiRuntimeBootstrap.WirePopupCloses가 Dimmers를 훑은 뒤에 생기므로
             // 등록해 주지 않으면 투명 창에서 패널 위 클릭이 바탕화면으로 빠져 네/아니오를 누를 수 없다.
@@ -72,8 +73,10 @@ namespace OpenMascotAI.JarvisHost
             if (_popup == null) { onAnswer?.Invoke(false); return; }
             if (_open) Answer(false);   // 겹치면 이전 건은 거부
             _onAnswer = onAnswer; _open = true; _req = req;
-            var detail = ClampDetail(req.Detail);
+            var detail = JarvisConfirmText.ClampDetail(req.Detail);
             _main.text = string.IsNullOrEmpty(detail) ? req.Message : req.Message + "\n\n" + detail;
+            // 새 확인은 항상 맨 위(첫 줄 = 질문)부터 보여준다 — 이전 스크립트의 스크롤 위치가 남으면 안 된다.
+            if (_scroll != null) _scroll.verticalNormalizedPosition = 1f;
             _popup.gameObject.SetActive(true);
             _popup.SetAsLastSibling();
             if (_countdown != null) StopCoroutine(_countdown);
@@ -101,11 +104,59 @@ namespace OpenMascotAI.JarvisHost
             Answer(false);
         }
 
-        /// <summary>긴 셸 스크립트 등 Detail을 팝업 안에 다 그리지 못하니 1200자로 자른다(전체 스크립트 스크롤 박스는 후속 과제).</summary>
-        static string ClampDetail(string detail)
+        /// <summary>
+        /// 본문 텍스트를 스크롤 박스 안으로 옮긴다 — 원래 텍스트가 차지하던 사각형이 뷰포트(잘리는 창)가 되고,
+        /// 텍스트 자체는 내용 높이만큼 늘어나는 콘텐츠가 된다. 스크롤바는 달지 않는다(휠·드래그로만 — 팝업 크롬 유지).
+        /// 구조를 못 만들면 null이고, 그때는 예전처럼 넘치는 대로 그린다(확인 자체는 계속 동작해야 한다).
+        /// </summary>
+        static ScrollRect BuildScroll(TMP_Text text)
         {
-            if (string.IsNullOrEmpty(detail) || detail.Length <= MaxDetailChars) return detail;
-            return detail.Substring(0, MaxDetailChars) + "…(이하 생략)";
+            try
+            {
+                var content = text.rectTransform;
+                var parent = content.parent as RectTransform;
+                if (parent == null) return null;
+
+                var viewGo = new GameObject("JarvisDetailScroll", typeof(RectTransform));
+                var view = (RectTransform)viewGo.transform;
+                view.SetParent(parent, false);
+                view.SetSiblingIndex(content.GetSiblingIndex());
+                // 원래 텍스트가 있던 자리를 그대로 물려받는다(베이크된 팝업 여백을 건드리지 않는다).
+                view.anchorMin = content.anchorMin; view.anchorMax = content.anchorMax;
+                view.pivot = content.pivot; view.anchoredPosition = content.anchoredPosition;
+                view.sizeDelta = content.sizeDelta; view.offsetMin = content.offsetMin; view.offsetMax = content.offsetMax;
+
+                // 드래그를 받으려면 그래픽이 하나 필요하다 — 알파 0이라 아무것도 그리지 않는다(흰 상자 방지).
+                var pad = viewGo.AddComponent<Image>();
+                pad.color = new Color(0f, 0f, 0f, 0f);
+                pad.raycastTarget = true;
+                viewGo.AddComponent<RectMask2D>();
+
+                content.SetParent(view, false);
+                content.anchorMin = new Vector2(0f, 1f); content.anchorMax = new Vector2(1f, 1f);
+                content.pivot = new Vector2(0.5f, 1f);
+                content.offsetMin = new Vector2(0f, content.offsetMin.y);
+                content.offsetMax = Vector2.zero;
+                content.anchoredPosition = Vector2.zero;
+
+                var fitter = content.GetComponent<ContentSizeFitter>();
+                if (fitter == null) fitter = content.gameObject.AddComponent<ContentSizeFitter>();
+                fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+                fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+                var sr = viewGo.AddComponent<ScrollRect>();
+                sr.content = content; sr.viewport = view;
+                sr.horizontal = false; sr.vertical = true;
+                sr.movementType = ScrollRect.MovementType.Clamped;
+                sr.scrollSensitivity = 24f;
+                sr.verticalNormalizedPosition = 1f;
+                return sr;
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[JarvisConfirm] 스크롤 박스 구성 실패 — 전문이 넘칠 수 있어요: " + e.Message);
+                return null;
+            }
         }
 
         IEnumerator Countdown(string title, int sec)

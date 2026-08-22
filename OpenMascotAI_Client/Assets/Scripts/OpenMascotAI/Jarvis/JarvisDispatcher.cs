@@ -74,7 +74,9 @@ namespace OpenMascotAI.Jarvis
             var settings = _host.Settings;
             var tool = _registry.Find(req.name);
             if (tool == null) return ToolResultPayload.Failure(req.call_id, "not_implemented");
-            if (settings == null || !settings.IsCategoryAllowed(tool.Category)) return ToolResultPayload.Failure(req.call_id, "category_disabled");
+            // 클라 설정이 최종이다(스펙 §5) — 서버가 자비스를 켠 채로 요청을 보내도, 여기서 꺼져 있으면 아무것도 하지 않는다.
+            if (settings == null || !settings.enabled) return ToolResultPayload.Failure(req.call_id, "jarvis_disabled", "자비스 모드가 꺼져 있어요");
+            if (!settings.IsCategoryAllowed(tool.Category)) return ToolResultPayload.Failure(req.call_id, "category_disabled");
 
             string group;
             try { group = tool.RiskGroup(args); }

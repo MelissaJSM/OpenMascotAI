@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Threading.Tasks;
 using OpenMascotAI.Jarvis.Tools.Native;
@@ -53,21 +52,14 @@ namespace OpenMascotAI.Jarvis.Tools
             {
                 var p = paths.Normalize(a.GetString("path"));
                 if (p == null || !File.Exists(p)) return Task.FromResult(ToolOutcome.Failure("not_found", p));
-                try { Process.Start(new ProcessStartInfo(p) { UseShellExecute = true }); return Task.FromResult(ToolOutcome.Success("playing " + p)); }
-                catch (Exception e) { return Task.FromResult(ToolOutcome.Failure("play_failed", e.Message)); }
-            });
+                return Task.FromResult(ShellLaunch.OpenDocument(p, h?.Settings, "playing " + p, "play_failed"));
+            }, risk: a => AppAliases.IsExecutableFile(a.GetString("path")) ? JarvisRiskGroups.Powershell : null);
 
             yield return new LambdaTool("open_camera", JarvisCategories.Media,
-                (a, h, ct) => Task.FromResult(OpenUri("microsoft.windows.camera:", "camera opened")));
+                (a, h, ct) => Task.FromResult(ShellLaunch.OpenUrl("microsoft.windows.camera:", "camera opened")));
 
             yield return new LambdaTool("open_sound_mixer", JarvisCategories.Media,
-                (a, h, ct) => Task.FromResult(OpenUri("ms-settings:apps-volume", "sound mixer opened")));
-        }
-
-        static ToolOutcome OpenUri(string uri, string okMessage)
-        {
-            try { Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true }); return ToolOutcome.Success(okMessage); }
-            catch (Exception e) { return ToolOutcome.Failure("open_failed", e.Message); }
+                (a, h, ct) => Task.FromResult(ShellLaunch.OpenUrl("ms-settings:apps-volume", "sound mixer opened")));
         }
 
         // AsTask 리플렉션 헬퍼로 WinRT IAsyncOperation을 동기 대기 — 세션/미디어 속성이 없으면(예외) 'NONE'을 찍는다.

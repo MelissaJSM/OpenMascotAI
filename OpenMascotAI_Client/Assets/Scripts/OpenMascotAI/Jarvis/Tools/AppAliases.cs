@@ -52,6 +52,8 @@ namespace OpenMascotAI.Jarvis.Tools
         };
 
         static readonly string[] ScriptExts = { ".bat", ".cmd", ".ps1", ".vbs", ".js", ".wsf" };
+        /// <summary>스크립트는 아니지만 "여는" 순간 코드가 도는 확장자 — open_path·play_file 위험 판정용.</summary>
+        static readonly string[] ExecExts = { ".exe", ".com", ".msi", ".scr", ".lnk" };
 
         public static bool IsShellHost(string target)
         {
@@ -63,6 +65,14 @@ namespace OpenMascotAI.Jarvis.Tools
         {
             var ext = Ext(target);
             return ext.Length > 0 && Array.IndexOf(ScriptExts, ext) >= 0;
+        }
+
+        /// <summary>스크립트(.bat/.ps1 …) + 실행 파일(.exe/.msi/.lnk …) — "열기"만으로 코드가 도는 대상.</summary>
+        public static bool IsExecutableFile(string target)
+        {
+            var ext = Ext(target);
+            if (ext.Length == 0) return false;
+            return Array.IndexOf(ScriptExts, ext) >= 0 || Array.IndexOf(ExecExts, ext) >= 0;
         }
 
         static string BaseName(string target)

@@ -46,19 +46,8 @@ namespace OpenMascotAI.Jarvis.Tools
         {
             if (string.IsNullOrWhiteSpace(nameOrPath)) return ToolOutcome.Failure("missing name_or_path");
             string target = AppAliases.ResolveTarget(nameOrPath, paths);
-            if (!AppAliases.IsAllowedTarget(target)) return ToolOutcome.Failure("not_allowed", "실행 파일(.exe/.lnk/.bat/.cmd)·URI만 실행할 수 있어요");
-            // 셸 카테고리가 꺼져 있으면 launch_app으로 셸/스크립트를 우회 실행할 수 없다.
-            bool shellish = AppAliases.IsScriptFile(target) || (AppAliases.IsShellHost(target) && !string.IsNullOrWhiteSpace(args));
-            if (shellish && settings != null && !settings.allowShell)
-                return ToolOutcome.Failure("shell_disabled", "셸 실행은 설정에서 '셸' 카테고리를 켜고 run_powershell로 하세요");
-            try
-            {
-                var psi = new ProcessStartInfo(target) { UseShellExecute = true };
-                if (!string.IsNullOrEmpty(args)) psi.Arguments = args;
-                Process.Start(psi);
-                return ToolOutcome.Success($"launched: {target}");
-            }
-            catch (Exception e) { return ToolOutcome.Failure("launch_failed", e.Message); }
+            // 허용 대상 검사 + 셸/스크립트 게이트는 ShellLaunch 한 곳에 있다(open_with·open_path와 같은 규칙).
+            return ShellLaunch.Open(target, args, settings, $"launched: {target}");
         }
 
         static readonly string[] StartMenuRoots =
