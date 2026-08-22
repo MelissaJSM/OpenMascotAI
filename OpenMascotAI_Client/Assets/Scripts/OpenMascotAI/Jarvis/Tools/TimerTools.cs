@@ -97,8 +97,10 @@ namespace OpenMascotAI.Jarvis.Tools
 
         static CultureInfo MakeKorean()
         {
+            // ICU가 빠진 빌드에서는 CultureNotFoundException이 아니라 다른 예외(플랫폼별)가 날 수 있다 —
+            // 날짜 한 줄 때문에 도구가 죽으면 안 되니 무엇이 나오든 불변 문화로 떨어진다.
             try { return CultureInfo.GetCultureInfo("ko-KR"); }
-            catch (CultureNotFoundException) { return CultureInfo.InvariantCulture; }
+            catch (Exception) { return CultureInfo.InvariantCulture; }
         }
 
         /// <summary>서비스가 아직 없으면 not_ready, 인자가 나쁘면 bad_arg — 도구마다 같은 껍데기를 반복하지 않는다.</summary>

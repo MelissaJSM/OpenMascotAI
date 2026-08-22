@@ -19,26 +19,31 @@ namespace OpenMascotAI.Jarvis.Tools
     /// <summary>
     /// 타이머·알람·리마인더 영속 저장소(JSON 한 파일). 앱을 껐다 켜도 남아야 하므로 변경 때마다 곧바로 쓴다.
     /// 시각 계산에 "지금"을 인자로 받는다 — 테스트가 시계를 고정할 수 있고, 만료 검사(PopDue)도 같은 규칙을 쓴다.
+    ///
+    /// **스레드 안전**: 만료 검사(PopDue)는 호스트의 메인스레드 Tick이, 추가·취소·조회는 도구(스레드풀)가 부른다.
+    /// 같은 List를 두 스레드가 동시에 만지면 목록이 깨지거나 저장 파일이 반쯤 쓰인다 — 공개 멤버 전부를
+    /// 하나의 락(_gate)으로 감싼다(파일 저장도 락 안에서 — 동시 쓰기 금지).
     /// </summary>
     public sealed class TimerStore
     {
         public const string KindTimer = "timer", KindAlarm = "alarm", KindReminder = "reminder";
 
         readonly string _file;
+        readonly object _gate = new object();
         readonly List<TimerEntry> _entries = new List<TimerEntry>();
         int _nextId = 1;
 
-        public TimerStore(string file) { _file = file; Load(); }
+        public TimerStore(string file) { _file = file; lock (_gate) Load(); }
 
-        /// <summary>만료 시각 오름차순.</summary>
-        public IReadOnlyList<TimerEntry> Entries => _entries;
+        /// <summary>만료 시각 오름차순 스냅샷 — 훑는 동안 다른 스레드가 목록을 바꿔도 안전하다.</summary>
+        public IReadOnlyList<TimerEntry> Entries { get { lock (_gate) return _entries.ToArray(); } }
 
         // ── 추가 ────────────────────────────────────────────────────────────
         /// <summary>지금부터 <paramref name="seconds"/>초 뒤.</summary>
         public TimerEntry AddTimer(int seconds, string label, DateTime now)
         {
             if (seconds <= 0) throw new ArgumentException("타이머는 1초 이상이어야 해요");
-            return Add(KindTimer, Label(label, "타이머"), now.AddSeconds(seconds));
+            lock (_gate) return Add(KindTimer, Label(label, "타이머"), now.AddSeconds(seconds));
         }
 
         /// <summary>"HH:mm"·"H:mm"·"HHmm" 시각. 오늘 그 시각이 이미 지났으면 내일로 잡는다.</summary>
@@ -47,15 +52,19 @@ namespace OpenMascotAI.Jarvis.Tools
             ParseHourMinute(time, out int h, out int m);
             var due = new DateTime(now.Year, now.Month, now.Day, h, m, 0, now.Kind);
             if (due <= now) due = due.AddDays(1);
-            return Add(KindAlarm, Label(label, "알람"), due);
+            lock (_gate) return Add(KindAlarm, Label(label, "알람"), due);
         }
 
         /// <summary>"yyyy-MM-dd HH:mm"(T 구분자·초 포함 허용) 또는 연도 없는 "MM-dd HH:mm"(지났으면 내년).</summary>
         public TimerEntry AddReminder(string when, string text, DateTime now)
-            => Add(KindReminder, Label(text, "알림"), ParseDateTime(when, now));
+        {
+            var due = ParseDateTime(when, now);   // 파싱 예외는 락 밖에서 던진다
+            lock (_gate) return Add(KindReminder, Label(text, "알림"), due);
+        }
 
         static string Label(string raw, string fallback) => string.IsNullOrWhiteSpace(raw) ? fallback : raw.Trim();
 
+        /// <summary>락을 잡은 채로만 부른다.</summary>
         TimerEntry Add(string kind, string label, DateTime due)
         {
             var e = new TimerEntry { Id = _nextId++.ToString(CultureInfo.InvariantCulture), Kind = kind, Label = label, Due = due };
@@ -69,45 +78,58 @@ namespace OpenMascotAI.Jarvis.Tools
         /// <summary>만료된 항목을 목록에서 빼서 돌려준다(빠른 순서대로). 호출자가 알림을 띄운다.</summary>
         public List<TimerEntry> PopDue(DateTime now)
         {
-            var due = new List<TimerEntry>();
-            for (int i = _entries.Count - 1; i >= 0; i--)
+            lock (_gate)
             {
-                if (_entries[i].Due > now) continue;
-                due.Add(_entries[i]);
-                _entries.RemoveAt(i);
+                var due = new List<TimerEntry>();
+                for (int i = _entries.Count - 1; i >= 0; i--)
+                {
+                    if (_entries[i].Due > now) continue;
+                    due.Add(_entries[i]);
+                    _entries.RemoveAt(i);
+                }
+                if (due.Count > 0) { due.Reverse(); Save(); }
+                return due;
             }
-            if (due.Count > 0) { due.Reverse(); Save(); }
-            return due;
         }
 
-        /// <summary>id 우선, 없으면 라벨 완전 일치, 그다음 라벨 부분 일치 하나를 지운다.</summary>
+        /// <summary>
+        /// id 완전 일치 우선, 없으면 라벨 완전 일치, 그다음 라벨 부분 일치 하나를 지운다.
+        /// 숫자만으로 된 질의는 부분 일치를 쓰지 않는다 — "1"이 "회의 1차"를 지우면 안 된다.
+        /// </summary>
         public bool Cancel(string idOrLabel)
         {
             var q = (idOrLabel ?? "").Trim();
             if (q.Length == 0) return false;
-            int idx = _entries.FindIndex(e => string.Equals(e.Id, q, StringComparison.OrdinalIgnoreCase));
-            if (idx < 0) idx = _entries.FindIndex(e => string.Equals(e.Label, q, StringComparison.OrdinalIgnoreCase));
-            if (idx < 0) idx = _entries.FindIndex(e => (e.Label ?? "").IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0);
-            if (idx < 0) return false;
-            _entries.RemoveAt(idx);
-            Save();
-            return true;
+            lock (_gate)
+            {
+                int idx = _entries.FindIndex(e => string.Equals(e.Id, q, StringComparison.OrdinalIgnoreCase));
+                if (idx < 0) idx = _entries.FindIndex(e => string.Equals(e.Label, q, StringComparison.OrdinalIgnoreCase));
+                if (idx < 0 && !AllDigits(q))
+                    idx = _entries.FindIndex(e => (e.Label ?? "").IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0);
+                if (idx < 0) return false;
+                _entries.RemoveAt(idx);
+                Save();
+                return true;
+            }
         }
 
         // ── 표시 ────────────────────────────────────────────────────────────
         public string Format(DateTime now)
         {
-            if (_entries.Count == 0) return "(예약된 타이머·알람이 없어요)";
-            var sb = new StringBuilder();
-            for (int i = 0; i < _entries.Count; i++)
+            lock (_gate)
             {
-                var e = _entries[i];
-                if (i > 0) sb.Append('\n');
-                sb.Append('[').Append(e.Id).Append("] ").Append(KindName(e.Kind)).Append(' ').Append(e.Label)
-                  .Append(" — ").Append(e.Due.ToString("MM-dd HH:mm", CultureInfo.InvariantCulture))
-                  .Append(" (").Append(Remaining(e.Due - now)).Append(" 남음)");
+                if (_entries.Count == 0) return "(예약된 타이머·알람이 없어요)";
+                var sb = new StringBuilder();
+                for (int i = 0; i < _entries.Count; i++)
+                {
+                    var e = _entries[i];
+                    if (i > 0) sb.Append('\n');
+                    sb.Append('[').Append(e.Id).Append("] ").Append(KindName(e.Kind)).Append(' ').Append(e.Label)
+                      .Append(" — ").Append(e.Due.ToString("MM-dd HH:mm", CultureInfo.InvariantCulture))
+                      .Append(" (").Append(Remaining(e.Due - now)).Append(" 남음)");
+                }
+                return sb.ToString();
             }
-            return sb.ToString();
         }
 
         public static string KindName(string kind)
@@ -184,6 +206,7 @@ namespace OpenMascotAI.Jarvis.Tools
         // ── 영속 ────────────────────────────────────────────────────────────
         void Sort() => _entries.Sort((x, y) => x.Due.CompareTo(y.Due));
 
+        /// <summary>생성자 전용 — 락을 잡은 채로 부른다.</summary>
         void Load()
         {
             _entries.Clear();
@@ -217,6 +240,7 @@ namespace OpenMascotAI.Jarvis.Tools
 
         static string Str(Dictionary<string, object> o, string key) => o.TryGetValue(key, out var v) ? v as string : null;
 
+        /// <summary>락을 잡은 채로만 부른다 — 두 스레드가 같은 파일을 동시에 쓰면 반쯤 쓰인 JSON이 남는다.</summary>
         void Save()
         {
             try
