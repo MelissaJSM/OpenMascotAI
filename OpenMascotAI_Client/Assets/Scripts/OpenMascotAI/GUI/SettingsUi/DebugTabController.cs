@@ -304,7 +304,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             sb.Append(PerfProbe.RenderIdle(_idle, CurrentCpuPercent(), _mSeconds)).Append(" · alloc=").Append(_mAllocMethod).Append('\n');
             sb.Append(PerfProbe.Startup.Render()).Append('\n');
             if (PerfProbe.LastCharacterLoad != null) sb.Append(PerfProbe.LastCharacterLoad.Render()).Append('\n');
-            if (PerfProbe.LastCapture != null) sb.Append(PerfProbe.RenderCapture(PerfProbe.LastCapture)).Append(" (alloc=새 할당 바이트: 보통 JPG만, 버퍼 재할당 시 포함)").Append('\n');
+            if (PerfProbe.LastCapture != null) sb.Append(PerfProbe.RenderCapture(PerfProbe.LastCapture)).Append(" (alloc=새 할당 바이트: 보통 JPG만, 버퍼 재할당 시 포함 · encode@=JPG 인코딩 스레드)").Append('\n');
             sb.Append(ObserveStatusLine());
             _measureResult = sb.ToString();
             foreach (var line in _measureResult.Split('\n')) if (line.Length > 0) DebugLog.Verbose("[Perf] " + line);

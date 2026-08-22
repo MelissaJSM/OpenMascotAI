@@ -30,7 +30,15 @@ namespace OpenMascotAI.Diagnostics.Tests
         {
             var c = new PerfProbe.CaptureSample { GrabMs = 12.5, ConvertMs = 3.2, EncodeMs = 4.1, UploadMs = 30, MainThreadMs = 7.3, Bytes = 12345, AllocBytes = 16777216 };
             Assert.That(PerfProbe.RenderCapture(c),
-                Is.EqualTo("capture: grab 12.5ms · convert 3.2ms · encode 4.1ms · upload 30.0ms · main-thread 7.3ms · jpeg 12.1KB · alloc 16.0MB"));
+                Is.EqualTo("capture: grab 12.5ms · convert 3.2ms · encode 4.1ms · upload 30.0ms · main-thread 7.3ms · jpeg 12.1KB · alloc 16.0MB · encode@main"));
+        }
+
+        [Test] public void CaptureSample_RendersEncodeThread()
+        {
+            var c = new PerfProbe.CaptureSample { EncodeOnWorker = true };
+            Assert.That(PerfProbe.RenderCapture(c), Does.EndWith(" · encode@worker"));
+            c.EncodeOnWorker = false;
+            Assert.That(PerfProbe.RenderCapture(c), Does.EndWith(" · encode@main"));
         }
     }
 }

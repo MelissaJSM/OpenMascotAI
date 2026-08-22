@@ -74,14 +74,16 @@ namespace OpenMascotAI.Diagnostics
         {
             public double GrabMs, ConvertMs, EncodeMs, UploadMs, MainThreadMs;
             public long Bytes, AllocBytes;
+            /// <summary>JPG 인코딩이 워커 스레드에서 됐으면 true, 메인 스레드(폴백)면 false — DesktopObserver가 채운다(워커 EncodeArrayToJPG 지원 여부 확인용).</summary>
+            public bool EncodeOnWorker;
             /// <summary>업로드 시간 매칭용 — 이 샘플이 가리키는 JPG 바이트 배열(참조 동일성으로 짝을 맞춘다; 렌더에는 쓰지 않음).</summary>
             public object ImageRef;
         }
 
         public static string RenderCapture(CaptureSample c)
             => string.Format(Inv,
-                "capture: grab {0:0.0}ms · convert {1:0.0}ms · encode {2:0.0}ms · upload {3:0.0}ms · main-thread {4:0.0}ms · jpeg {5:0.0}KB · alloc {6:0.0}MB",
-                c.GrabMs, c.ConvertMs, c.EncodeMs, c.UploadMs, c.MainThreadMs, c.Bytes / 1024.0, c.AllocBytes / 1048576.0);
+                "capture: grab {0:0.0}ms · convert {1:0.0}ms · encode {2:0.0}ms · upload {3:0.0}ms · main-thread {4:0.0}ms · jpeg {5:0.0}KB · alloc {6:0.0}MB · encode@{7}",
+                c.GrabMs, c.ConvertMs, c.EncodeMs, c.UploadMs, c.MainThreadMs, c.Bytes / 1024.0, c.AllocBytes / 1048576.0, c.EncodeOnWorker ? "worker" : "main");
 
         public static string RenderIdle(IdleWindow w, double cpuPercent, double seconds)
             => string.Format(Inv,

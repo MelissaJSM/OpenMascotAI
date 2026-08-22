@@ -151,35 +151,53 @@ namespace OpenMascotAI.Windows
 
         #region Screen Capture & Send (화면 캡처 및 전송)
 
-        /// <summary>워커 스레드 결과 — JPG 바이트 + 측정값(PerfProbe 계측: 동작에는 영향 없음). Jpeg == null이면 캡처 실패.</summary>
+        /// <summary>워커 스레드 결과 — JPG 바이트 + 측정값(PerfProbe 계측: 동작에는 영향 없음).
+        /// CaptureOk == false면 GDI 캡처 실패. CaptureOk인데 Jpeg가 null/빈 배열이면 워커 인코딩을 건너뛰었거나(s_encodeOnMain) 실패한 것(EncodeError) — 메인이 _lowRgba를 다시 인코딩한다.</summary>
         readonly struct WorkerResult
         {
+            public readonly bool CaptureOk;
             public readonly byte[] Jpeg;
+            public readonly int Width, Height;      // 저해상 크기(메인 폴백 인코딩 인자)
             public readonly double GrabMs, ConvertMs, EncodeMs; public readonly long AllocBytes;
-            public WorkerResult(byte[] jpeg, double grabMs, double convertMs, double encodeMs, long allocBytes)
-            { Jpeg = jpeg; GrabMs = grabMs; ConvertMs = convertMs; EncodeMs = encodeMs; AllocBytes = allocBytes; }
+            public readonly string EncodeError;     // 워커 EncodeArrayToJPG 예외 메시지(없으면 null)
+            public WorkerResult(bool captureOk, byte[] jpeg, int width, int height, double grabMs, double convertMs, double encodeMs, long allocBytes, string encodeError)
+            {
+                CaptureOk = captureOk; Jpeg = jpeg; Width = width; Height = height;
+                GrabMs = grabMs; ConvertMs = convertMs; EncodeMs = encodeMs; AllocBytes = allocBytes; EncodeError = encodeError;
+            }
         }
 
-        // 재사용 버퍼(워커 스레드 전용). 캡처는 _isProcessing 가드로 1회씩 직렬이고, 메인 스레드는 워커가 돌려준 JPG 바이트(새 배열)만 읽으므로
-        // 두 버퍼를 워커가 쓰는 동안 메인이 읽는 구간은 없다. _bgrx는 화면 해상도가 바뀔 때만, _lowRgba는 전송 해상도(_lowResSize)·종횡비가 바뀔 때만 재할당.
+        // 재사용 버퍼. 캡처는 _isProcessing 가드로 1회씩 직렬이라 워커가 쓰는 동안 메인이 읽는 구간은 없다(메인 폴백 인코딩은 Task 완료 후 continuation에서 _lowRgba를 읽는다).
+        // _bgrx는 화면 해상도가 바뀔 때만, _lowRgba는 전송 해상도(_lowResSize)·종횡비가 바뀔 때만 재할당.
         private byte[] _bgrx;     // GDI 원본 32bpp BGRX bottom-up (w*h*4)
         private byte[] _lowRgba;  // 저해상 RGBA bottom-up (targetW*targetH*4) — EncodeArrayToJPG 입력
+
+        // 인코딩 입력 포맷 = sRGB. 구 경로는 new Texture2D(w,h,TextureFormat.RGBA32,false)(= sRGB 텍스처)에 SetPixels32→EncodeToJPG였으므로
+        // 같은 바이트를 같은 해석(sRGB)으로 넘겨야 톤이 같다(프로젝트는 Linear 컬러스페이스라 UNorm(선형)으로 넘기면 인코더가 감마 변환을 적용할 수 있다).
+        const GraphicsFormat JpegInputFormat = GraphicsFormat.R8G8B8A8_SRGB;
+        const int JpegQuality = 75;
+
+        // 워커 인코딩 지원 여부 — 이 Unity 버전의 ImageConversion에는 스레드 안전(IsThreadSafe) 바인딩 근거가 없어, 워커에서 EncodeArrayToJPG가 예외/null을 내면
+        // 그 캡처는 메인에서 다시 인코딩하고 이후 캡처는 바로 메인에서 인코딩한다(매번 워커 예외를 내지 않게). 경고 로그는 1회. 정적: 프로세스 수명 동안 유지.
+        private static bool s_encodeOnMain;
 
         /// <summary>
         /// 화면을 캡처하고 서버로 전송하는 비동기 메서드입니다.
         /// 변화 여부 판단은 서버에서 수행합니다.
-        /// 워커(Task.Run): GDI 캡처(bgrx 재사용 버퍼) → PixelSampler로 저해상 RGBA 직접 샘플링(전화면 변환 없음) → ImageConversion.EncodeArrayToJPG(75).
-        /// 메인(ContinueWith): 측정값 기록 + OnScreenChanged 호출만(Texture2D 생성/인코딩 없음).
+        /// 워커(Task.Run): GDI 캡처(bgrx 재사용 버퍼) → PixelSampler로 저해상 RGBA 직접 샘플링(전화면 변환 없음) → (지원되면) ImageConversion.EncodeArrayToJPG(75).
+        /// 메인(ContinueWith): (워커 인코딩 실패/미지원 시 메인 인코딩 폴백) + 측정값 기록 + OnScreenChanged 호출(Texture2D 생성 없음).
         /// 방향 규약: GetDIBits(양수 높이) = bottom-up, 샘플러 출력도 bottom-up(row 0 = 아래) = Unity 텍스처 원시 데이터 규약 → EncodeArrayToJPG 결과는
         /// 기존 SetPixels32+EncodeToJPG 경로와 같은(화면과 같은) 방향이다.
-        /// 측정(PerfProbe.LastCapture): grab=GDI 캡처, convert=샘플링+JPG 인코딩(워커 합), encode=JPG 인코딩만, main-thread=메인 구간(측정값 기록 전까지; 이제 거의 0),
-        /// alloc=**이번 캡처에서 실제 새로 할당된 바이트**(재사용 버퍼가 재할당된 경우 그 크기 + JPG 바이트; 보통은 JPG 바이트만). UploadMs는 ServerClient.ProcessObserveRoutine이 채운다.
+        /// 측정(PerfProbe.LastCapture): grab=GDI 캡처, convert=샘플링만, encode=JPG 인코딩만(워커 또는 메인), main-thread=메인 구간(메인 폴백 인코딩 포함, 측정값 기록 전까지),
+        /// encode@worker|main=인코딩이 어느 스레드에서 됐는지, alloc=**이번 캡처에서 실제 새로 할당된 바이트**(재사용 버퍼가 재할당된 경우 그 크기 + JPG 바이트; 보통은 JPG 바이트만).
+        /// UploadMs는 ServerClient.ProcessObserveRoutine이 채운다.
+        /// 실패 경로(워커 예외·캡처 실패·인코딩 null)는 모두 _lastSentTime을 갱신해 minSendInterval만큼 백오프한다(매 프레임 전체 화면 GDI 캡처 폭주 방지).
         /// </summary>
         async void CaptureAndSend()
         {
             _isProcessing = true;
 
-            // 비동기 작업 시작 (캡처, 샘플링, JPG 인코딩 모두 백그라운드 스레드에서 수행)
+            // 비동기 작업 시작 (캡처, 샘플링, (가능하면) JPG 인코딩을 백그라운드 스레드에서 수행)
             await Task.Run(() =>
             {
                 // 1. 화면 캡처 (GDI 원본 BGRX를 재사용 버퍼에)
@@ -189,7 +207,7 @@ namespace OpenMascotAI.Windows
 
                 if (!ok)
                 {
-                    return new WorkerResult(null, grabMs, 0, 0, 0);
+                    return new WorkerResult(false, null, 0, 0, grabMs, 0, 0, 0, null);
                 }
 
                 sw.Restart();
@@ -208,57 +226,102 @@ namespace OpenMascotAI.Windows
 
                 // 3. bgrx → 저해상 RGBA 직접 샘플링 (nearest, 채널 변환 포함, 행 순서 bottom-up 유지)
                 PixelSampler.SampleBgrxToRgba(_bgrx, width, height, bottomUp: true, targetWidth, targetHeight, _lowRgba);
+                double convertMs = sw.Elapsed.TotalMilliseconds; // 샘플링만(인코딩 제외)
 
-                // 4. JPG 인코딩 (스레드 안전 API — 메인 스레드 불필요)
-                var swEncode = Stopwatch.StartNew();
-                byte[] imageData = ImageConversion.EncodeArrayToJPG(_lowRgba, GraphicsFormat.R8G8B8A8_UNorm,
-                    (uint)targetWidth, (uint)targetHeight, 0, 75);
-                double encodeMs = swEncode.Elapsed.TotalMilliseconds;
-                double convertMs = sw.Elapsed.TotalMilliseconds;
-                if (imageData != null) allocBytes += imageData.Length;
+                // 4. JPG 인코딩 시도 (워커 지원이 확인되지 않았으면 건너뛰고 메인이 인코딩)
+                byte[] imageData = null;
+                double encodeMs = 0;
+                string encodeError = null;
+                if (!s_encodeOnMain)
+                {
+                    var swEncode = Stopwatch.StartNew();
+                    try
+                    {
+                        imageData = ImageConversion.EncodeArrayToJPG(_lowRgba, JpegInputFormat, (uint)targetWidth, (uint)targetHeight, 0, JpegQuality);
+                    }
+                    catch (System.Exception e)
+                    {
+                        imageData = null;
+                        encodeError = e.GetType().Name + ": " + e.Message;
+                    }
+                    encodeMs = swEncode.Elapsed.TotalMilliseconds;
+                    if (imageData != null) allocBytes += imageData.Length;
+                }
 
-                return new WorkerResult(imageData, grabMs, convertMs, encodeMs, allocBytes);
+                return new WorkerResult(true, imageData, targetWidth, targetHeight, grabMs, convertMs, encodeMs, allocBytes, encodeError);
 
             }).ContinueWith(task =>
             {
-                if (task.IsFaulted)
+                try
                 {
-                    // 워커 예외(샘플러 인자 오류 등) — 플래그가 영영 true로 남지 않게 풀고 로그만 남긴다
-                    DebugLog.Verbose($"[Observer] 캡처 워커 예외: {task.Exception?.GetBaseException().Message}");
+                    if (task.IsFaulted)
+                    {
+                        // 워커 예외(캡처·샘플러 인자 오류 등) — 백오프 후 로그만 남긴다
+                        DebugLog.Verbose($"[Observer] 캡처 워커 예외: {task.Exception?.GetBaseException().Message}");
+                        _lastSentTime = Time.time;
+                        return;
+                    }
+
+                    var swMain = Stopwatch.StartNew();
+                    var r = task.Result;
+
+                    if (!r.CaptureOk)
+                    {
+                        if (showDebugLog) DebugLog.Verbose("[Observer] 캡쳐 실패");
+                        _lastSentTime = Time.time;
+                        return;
+                    }
+
+                    byte[] imageData = r.Jpeg;
+                    bool encodeOnWorker = imageData != null && imageData.Length > 0;
+                    double encodeMs = r.EncodeMs;
+                    long allocBytes = r.AllocBytes;
+
+                    if (!encodeOnWorker)
+                    {
+                        // 워커 인코딩 실패/미지원 → 메인 스레드 인코딩 폴백(같은 버퍼·같은 포맷; 메인 호출은 확실히 지원). 이후 캡처는 바로 메인에서 인코딩.
+                        if (!s_encodeOnMain)
+                        {
+                            s_encodeOnMain = true;
+                            UnityEngine.Debug.LogWarning("[Observer] 워커 스레드 JPG 인코딩 실패 — 이후 캡처는 메인 스레드에서 인코딩합니다. "
+                                + (r.EncodeError ?? "EncodeArrayToJPG가 null/빈 배열을 반환"));
+                        }
+
+                        var swEncode = Stopwatch.StartNew();
+                        imageData = ImageConversion.EncodeArrayToJPG(_lowRgba, JpegInputFormat, (uint)r.Width, (uint)r.Height, 0, JpegQuality);
+                        encodeMs = swEncode.Elapsed.TotalMilliseconds;
+
+                        if (imageData == null || imageData.Length == 0)
+                        {
+                            if (showDebugLog) DebugLog.Verbose("[Observer] JPG 인코딩 실패(메인)");
+                            _lastSentTime = Time.time;
+                            return;
+                        }
+                        allocBytes += imageData.Length;
+                    }
+
+                    PerfProbe.LastCapture = new PerfProbe.CaptureSample
+                    {
+                        GrabMs = r.GrabMs, ConvertMs = r.ConvertMs, EncodeMs = encodeMs, MainThreadMs = swMain.Elapsed.TotalMilliseconds,
+                        Bytes = imageData.Length, AllocBytes = allocBytes, EncodeOnWorker = encodeOnWorker,
+                        ImageRef = imageData
+                    };
+
+                    if (!isChatting)
+                    {
+                        if (showDebugLog) DebugLog.Verbose("<color=green>[Observer] 화면 캡처 -> 전송!</color>");
+
+                        // 이벤트 발생 (이미지 전송)
+                        OnScreenChanged?.Invoke(imageData);
+
+                        _lastSentTime = Time.time;
+                    }
+                }
+                finally
+                {
+                    // 구독자 예외 등 어떤 경로에서도 플래그가 영영 true로 남지 않게
                     _isProcessing = false;
-                    return;
                 }
-
-                var swMain = Stopwatch.StartNew();
-                var r = task.Result;
-                byte[] imageData = r.Jpeg;
-
-                if (imageData == null || imageData.Length == 0)
-                {
-                    // 캡처(또는 인코딩) 실패
-                    if (showDebugLog) DebugLog.Verbose("[Observer] 캡쳐 실패");
-                    _isProcessing = false;
-                    return;
-                }
-
-                PerfProbe.LastCapture = new PerfProbe.CaptureSample
-                {
-                    GrabMs = r.GrabMs, ConvertMs = r.ConvertMs, EncodeMs = r.EncodeMs, MainThreadMs = swMain.Elapsed.TotalMilliseconds,
-                    Bytes = imageData.Length, AllocBytes = r.AllocBytes,
-                    ImageRef = imageData
-                };
-
-                if (!isChatting)
-                {
-                    if (showDebugLog) DebugLog.Verbose("<color=green>[Observer] 화면 캡처 -> 전송!</color>");
-
-                    // 이벤트 발생 (이미지 전송)
-                    OnScreenChanged?.Invoke(imageData);
-
-                    _lastSentTime = Time.time;
-                }
-
-                _isProcessing = false;
 
             }, TaskScheduler.FromCurrentSynchronizationContext()); // 메인 스레드 복귀
         }
