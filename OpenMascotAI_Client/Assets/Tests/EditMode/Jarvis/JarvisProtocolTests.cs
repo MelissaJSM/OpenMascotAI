@@ -50,11 +50,13 @@ namespace OpenMascotAI.Jarvis.Tests
         [Test]
         public void JarvisChatPayload_From_MapsAllFlatFields()
         {
-            var s = new JarvisSettings { enabled = true, confirmMaster = false, allowShell = true, maxCalls = 6, toolTimeoutSec = 45, confirmWaitSec = 20 };
+            var s = new JarvisSettings { enabled = true, confirmMaster = false, allowShell = true, maxCalls = 6, toolTimeoutSec = 45, confirmWaitSec = 20, useLora = true };
             var p = JarvisChatPayload.From(s);
             Assert.IsTrue(p.enabled);
             Assert.IsFalse(p.confirm_master);
             Assert.IsTrue(p.allow_shell);
+            Assert.IsTrue(p.use_lora);
+            Assert.IsFalse(JarvisChatPayload.From(new JarvisSettings()).use_lora, "기본은 LoRA 없이 도는 자비스 턴");
             Assert.AreEqual(6, p.max_calls);
             Assert.AreEqual(45, p.tool_timeout);
             Assert.AreEqual(20, p.confirm_wait);
@@ -62,7 +64,8 @@ namespace OpenMascotAI.Jarvis.Tests
             foreach (var key in new[] { "enabled", "confirm_master", "confirm_powershell", "confirm_power", "confirm_recycle", "confirm_force_kill",
                                         "confirm_file_overwrite", "confirm_input", "allow_app", "allow_window", "allow_system", "allow_display",
                                         "allow_file", "allow_web", "allow_shell", "allow_media", "allow_input", "allow_timer", "allow_clipboard",
-                                        "allow_notes", "allow_screen", "allow_self", "allow_network", "max_calls", "tool_timeout", "confirm_wait" })
+                                        "allow_notes", "allow_screen", "allow_self", "allow_network", "use_lora",
+                                        "max_calls", "tool_timeout", "confirm_wait" })
                 StringAssert.Contains("\"" + key + "\":", json, "서버 build_tools/risk_for 키와 1:1");
         }
 
@@ -98,7 +101,7 @@ namespace OpenMascotAI.Jarvis.Tests
                 }
             }
 
-            // bool 필드 23개(카멜 케이스 자동 변환: enabled 1 + confirm_* 7 + allow_* 15) — 페이로드에
+            // bool 필드 24개(카멜 케이스 자동 변환: enabled 1 + confirm_* 7 + allow_* 15 + useLora 1) — 페이로드에
             // 대응 필드가 없는 textConfirm/showInLog는 자동 제외.
             var boolFields = settingsType.GetFields(BindingFlags.Public | BindingFlags.Instance)
                 .Where(f => f.FieldType == typeof(bool)).ToList();
@@ -113,7 +116,7 @@ namespace OpenMascotAI.Jarvis.Tests
                 sf.SetValue(s, !(bool)sf.GetValue(s));
                 AssertOnlyFieldChanged(JarvisChatPayload.From(s), pf, sf.Name);
             }
-            Assert.AreEqual(23, mappedBoolCount, "23개 bool 필드가 페이로드로 매핑되어야 한다");
+            Assert.AreEqual(24, mappedBoolCount, "24개 bool 필드가 페이로드로 매핑되어야 한다");
 
             // int 필드 3개 — 이름이 기계적으로 대응되지 않아 명시적 맵을 쓴다.
             var intMap = new (string settingsField, string payloadField)[]

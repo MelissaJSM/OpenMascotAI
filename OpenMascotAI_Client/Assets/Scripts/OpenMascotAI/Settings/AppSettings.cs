@@ -166,6 +166,10 @@ namespace OpenMascotAI.Settings
         public int maxCalls = 4;               // 1~8
         public int toolTimeoutSec = 30;        // 5~300
         public bool showInLog = true;
+        /// <summary>도구 턴에도 페르소나 LoRA를 쓸지(서버 `jarvis.use_lora`) — 기본 OFF.
+        /// 현행 LoRA는 도구 호출 샘플 없이 학습돼 도구 호출을 억누른다(실측 0/20)라 자비스 턴은 scale 0으로 돈다.
+        /// 도구 샘플을 포함해 재학습한 LoRA로 교체한 뒤에만 켠다.</summary>
+        public bool useLora = false;
 
         public bool IsCategoryAllowed(string category)
         {

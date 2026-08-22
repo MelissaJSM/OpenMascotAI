@@ -21,6 +21,7 @@ namespace OpenMascotAI.Settings.Tests
             Assert.AreEqual(4, j.maxCalls);
             Assert.AreEqual(30, j.toolTimeoutSec);
             Assert.IsTrue(j.showInLog);
+            Assert.IsFalse(j.useLora, "도구 턴 페르소나 LoRA는 기본 꺼짐(현행 LoRA가 도구 호출을 억누름)");
         }
 
         [Test]
@@ -73,10 +74,11 @@ namespace OpenMascotAI.Settings.Tests
         {
             var s = new AppSettings();
             Assert.IsNotNull(s.jarvis);
-            s.jarvis.enabled = true; s.jarvis.allowShell = true; s.jarvis.maxCalls = 6;
+            s.jarvis.enabled = true; s.jarvis.allowShell = true; s.jarvis.maxCalls = 6; s.jarvis.useLora = true;
             var back = JsonUtility.FromJson<AppSettings>(JsonUtility.ToJson(s));
             Assert.IsTrue(back.jarvis.enabled && back.jarvis.allowShell);
             Assert.AreEqual(6, back.jarvis.maxCalls);
+            Assert.IsTrue(back.jarvis.useLora);
         }
 
         [Test]
@@ -99,6 +101,24 @@ namespace OpenMascotAI.Settings.Tests
             SettingsService.CarryOverExternalFields(cur, draft);
             Assert.IsTrue(draft.jarvis.enabled);
             Assert.IsTrue(draft.jarvis.allowShell);
+        }
+
+        /// <summary>useLora는 설정창 전용(Draft) 토글이다 — 이월 대상이 아니다.
+        /// 이월하면 Current의 옛 값이 설정창에서 방금 켠 값을 덮어써 확인이 삼켜진다.</summary>
+        [Test]
+        public void CarryOver_JarvisUseLora_FollowsDraft_NotCurrent()
+        {
+            var cur = new AppSettings();
+            var draft = SettingsService.Clone(cur);
+            draft.jarvis.useLora = true;        // 설정창 편집
+            SettingsService.CarryOverExternalFields(cur, draft);
+            Assert.IsTrue(draft.jarvis.useLora, "설정창에서 켠 값이 살아남아야 한다");
+
+            var cur2 = new AppSettings { };
+            cur2.jarvis.useLora = true;         // Current만 켜져 있어도 Draft(끔)를 되살리지 않는다
+            var draft2 = SettingsService.Clone(new AppSettings());
+            SettingsService.CarryOverExternalFields(cur2, draft2);
+            Assert.IsFalse(draft2.jarvis.useLora);
         }
     }
 }

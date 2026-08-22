@@ -164,6 +164,12 @@ namespace OpenMascotAI.GUI.SettingsUi
             Cycle("도구 실행 타임아웃", TimeoutOptions, "초",
                 () => A.jarvis.toolTimeoutSec, v => A.jarvis.toolTimeoutSec = v);
 
+            // 기타/고급
+            Header("기타/고급");
+            ToggleRow("도구 턴에 페르소나 LoRA 사용",
+                () => A.jarvis.useLora, v => A.jarvis.useLora = v);
+            NoteText("재학습(도구 샘플 포함) LoRA일 때만 켜세요 — 꺼져 있으면 자비스 턴은 LoRA 없이 동작");
+
             // 기록
             Header("기록");
             ToggleRow("실행 로그를 로그창에 표시",
