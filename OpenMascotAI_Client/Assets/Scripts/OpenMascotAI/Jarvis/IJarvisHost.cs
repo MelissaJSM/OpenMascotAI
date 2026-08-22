@@ -20,10 +20,14 @@ namespace OpenMascotAI.Jarvis
         JarvisSettings Settings { get; }
         /// <summary>데이터 폴더(타이머·메모·할일 영속) — settings.json 옆 Jarvis/.</summary>
         string DataDir { get; }
-        /// <summary>메인스레드 실행(도구가 NeedsMainThread=false인데 일부만 메인이 필요할 때).</summary>
+        /// <summary>
+        /// 메인스레드 실행(도구가 NeedsMainThread=false인데 일부만 메인이 필요할 때).
+        /// 디스패처가 실행 로그 꼬리(JarvisExecutionLog.Add·Log)를 남길 때도 이걸로 메인스레드로 되돌아온다.
+        /// </summary>
         Task<T> RunOnMainAsync<T>(Func<T> fn);
         /// <summary>네/아니오 확인. 대기 시간 초과·취소·사용자 거부 모두 false.</summary>
         Task<bool> ConfirmAsync(ConfirmRequest req, CancellationToken ct);
+        /// <summary>메인스레드에서 호출됨 — 구현체가 스레드 안전을 따로 챙기지 않아도 된다.</summary>
         void Log(string line);
 
         // ── 플랜 ③ 도구들이 쓰는 호스트 기능 ───────────────────────────────

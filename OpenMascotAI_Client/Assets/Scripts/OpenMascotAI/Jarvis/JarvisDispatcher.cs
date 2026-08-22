@@ -25,11 +25,14 @@ namespace OpenMascotAI.Jarvis
         public async Task<ToolResultPayload> HandleAsync(ToolRequestMsg req, CancellationToken ct)
         {
             var sw = Stopwatch.StartNew();
-            var args = req.ParseArgs();
-            var summary = Summarize(args);
             ToolResultPayload result;
+            string summary = "";
             try
             {
+                // req.ParseArgs()/Summarize도 try 안에서 — 잘못된 args_json 등은 tool_result의
+                // exception: 결과로 이어져야지, HandleAsync 자체를 죽여선 안 된다.
+                var args = req.ParseArgs();
+                summary = Summarize(args);
                 // ConfigureAwait(false): 이 어셈블리는 순수 로직이라 원 컨텍스트로 돌아올 필요가 없다.
                 // Unity EditMode 테스트는 메인스레드에 SynchronizationContext를 깔아두므로, 여기서 캡처한 채
                 // 테스트가 .Result/.Wait()로 메인스레드를 막으면 컨티뉴에이션이 못 돌아와 교착된다.
@@ -44,8 +47,25 @@ namespace OpenMascotAI.Jarvis
                 result = ToolResultPayload.Failure(req.call_id, "exception: " + e.Message);
             }
             sw.Stop();
-            _log?.Add(new JarvisExecutionEntry { Tool = req.name, Summary = summary, Ok = result.ok, Error = result.error, ElapsedMs = sw.ElapsedMilliseconds });
-            _host?.Log($"[JARVIS] {req.name}({summary}) → {(result.ok ? "ok" : "err:" + result.error)} ({sw.ElapsedMilliseconds}ms)");
+
+            var entry = new JarvisExecutionEntry { Tool = req.name, Summary = summary, Ok = result.ok, Error = result.error, ElapsedMs = sw.ElapsedMilliseconds };
+            var line = $"[JARVIS] {req.name}({summary}) → {(result.ok ? "ok" : "err:" + result.error)} ({sw.ElapsedMilliseconds}ms)";
+            var settings = _host?.Settings;
+            if (_host != null)
+            {
+                // JarvisExecutionLog와 IJarvisHost.Log는 메인스레드 전용 계약이다(UI 바인딩). 도구가
+                // 스레드풀에서 끝났더라도 로그 꼬리는 반드시 메인스레드로 되돌려 남긴다.
+                await _host.RunOnMainAsync(() =>
+                {
+                    _log?.Add(entry);
+                    if (settings?.showInLog != false) _host.Log(line);
+                    return 0;
+                }).ConfigureAwait(false);
+            }
+            else
+            {
+                _log?.Add(entry);
+            }
             return result;
         }
 
@@ -56,8 +76,14 @@ namespace OpenMascotAI.Jarvis
             if (tool == null) return ToolResultPayload.Failure(req.call_id, "not_implemented");
             if (settings == null || !settings.IsCategoryAllowed(tool.Category)) return ToolResultPayload.Failure(req.call_id, "category_disabled");
 
-            string group = null;
-            try { group = tool.RiskGroup(args); } catch { group = null; }
+            string group;
+            try { group = tool.RiskGroup(args); }
+            catch (Exception e)
+            {
+                // Fail-closed: 위험 그룹 판정이 죽으면 "안전"이 아니라 "모름"으로 취급해 한 번 더 묻는다.
+                group = "unknown";
+                _host?.Log($"[JARVIS] {req.name} RiskGroup 실패 — 확인으로 처리: {e.Message}");
+            }
             if (JarvisRiskPolicy.ShouldConfirm(req.risk, group, settings))
             {
                 var creq = new ConfirmRequest
@@ -74,22 +100,36 @@ namespace OpenMascotAI.Jarvis
             }
 
             int timeoutMs = TimeoutOverrideMs > 0 ? TimeoutOverrideMs : Math.Max(1, settings.toolTimeoutSec) * 1000;
-            using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
             Task<ToolOutcome> run = tool.NeedsMainThread
                 ? _host.RunOnMainAsync(() => tool.RunAsync(args, _host, linked.Token)).Unwrap()
                 : Task.Run(() => tool.RunAsync(args, _host, linked.Token), linked.Token);
-            var finished = await Task.WhenAny(run, Task.Delay(timeoutMs, linked.Token)).ConfigureAwait(false);
-            if (finished != run)
+
+            using var delayCts = CancellationTokenSource.CreateLinkedTokenSource(linked.Token);
+            var delay = Task.Delay(timeoutMs, delayCts.Token);
+            var finished = await Task.WhenAny(run, delay).ConfigureAwait(false);
+            if (finished == run)
             {
-                ct.ThrowIfCancellationRequested();
-                linked.Cancel();
-                run.ContinueWith(_ => { }, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously);
-                return ToolResultPayload.Failure(req.call_id, "timeout");
+                delayCts.Cancel();
+                try
+                {
+                    var outcome = await run.ConfigureAwait(false);   // 예외는 HandleAsync에서 처리
+                    return outcome.Ok
+                        ? ToolResultPayload.Success(req.call_id, outcome.Output)
+                        : ToolResultPayload.Failure(req.call_id, outcome.Error, outcome.Output);
+                }
+                finally
+                {
+                    linked.Dispose();
+                }
             }
-            var outcome = await run.ConfigureAwait(false);   // 예외는 HandleAsync에서 처리
-            return outcome.Ok
-                ? ToolResultPayload.Success(req.call_id, outcome.Output)
-                : ToolResultPayload.Failure(req.call_id, outcome.Error, outcome.Output);
+
+            // 타임아웃 또는 상위 취소(ct)로 포기 — run이 아직 linked.Token을 참조 중일 수 있으니,
+            // run이 실제로 끝난 뒤에(컨티뉴에이션) linked를 정리한다(더 이상 관찰하지 않는 예외는 흡수).
+            linked.Cancel();
+            run.ContinueWith(t => { _ = t.Exception; linked.Dispose(); }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            ct.ThrowIfCancellationRequested();
+            return ToolResultPayload.Failure(req.call_id, "timeout");
         }
 
         static string BuildConfirmMessage(string tool, ToolArgs args)
@@ -122,11 +162,11 @@ namespace OpenMascotAI.Jarvis
             var sb = new StringBuilder();
             foreach (var k in args.Keys)
             {
+                if (sb.Length > 120) break;
                 if (sb.Length > 0) sb.Append(", ");
-                sb.Append(k).Append('=').Append(Trim(args.GetString(k, ""), 40));
-                if (sb.Length > 120) { sb.Append("…"); break; }
+                sb.Append(Trim(k, 40)).Append('=').Append(Trim(args.GetString(k, ""), 40));
             }
-            return sb.ToString();
+            return Trim(sb.ToString(), 120);
         }
     }
 }

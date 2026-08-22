@@ -87,6 +87,9 @@ namespace OpenMascotAI.Jarvis.Tests
             var r = Run(() => _d.HandleAsync(Req("t", "{\"x\":\"1\"}"), CancellationToken.None));
             Assert.IsTrue(r.ok); Assert.AreEqual("ran 1", r.output); Assert.AreEqual(0, _host.Confirms.Count);
             StringAssert.Contains("[JARVIS] t", _host.Logs[0]);
+            // 도구 자체는 스레드풀에서 돌았지만(NeedsMainThread=false), 로그 꼬리(ExecutionLog.Add·host.Log)는
+            // 메인스레드로 마샬링돼야 한다 — RunOnMainAsync가 최소 1번은 불려야 한다.
+            Assert.IsTrue(_host.MainCalls >= 1);
         }
 
         [Test]
@@ -123,7 +126,8 @@ namespace OpenMascotAI.Jarvis.Tests
         {
             _reg.Register(new FakeTool { Name = "t", NeedsMainThread = true });
             Run(() => _d.HandleAsync(Req("t"), CancellationToken.None));
-            Assert.AreEqual(1, _host.MainCalls);
+            // 도구 실행(NeedsMainThread) 1번 + 로그 꼬리 마샬링 1번 = 2번.
+            Assert.AreEqual(2, _host.MainCalls);
         }
 
         [Test]
@@ -163,12 +167,23 @@ namespace OpenMascotAI.Jarvis.Tests
         }
 
         [Test]
-        public void RiskGroupException_IsTreatedAsSafe_NotCrash()
+        public void RiskGroupException_IsTreatedAsConfirm()
         {
-            var t = new FakeTool { Name = "t" };
             _reg.Register(new ThrowingRiskTool());
             var r = Run(() => _d.HandleAsync(Req("throwing"), CancellationToken.None));
             Assert.IsTrue(r.ok);
+            // fail-closed: RiskGroup()이 죽으면 "unknown" 그룹으로 취급 → 마스터 확인 ON이면 한 번 물어야 한다.
+            Assert.AreEqual(1, _host.Confirms.Count);
+        }
+
+        [Test]
+        public void RiskGroupException_WithConfirmMasterOff_StillRunsWithoutAsking()
+        {
+            _host.Settings.confirmMaster = false;
+            _reg.Register(new ThrowingRiskTool());
+            var r = Run(() => _d.HandleAsync(Req("throwing"), CancellationToken.None));
+            Assert.IsTrue(r.ok);
+            Assert.AreEqual(0, _host.Confirms.Count);
         }
 
         sealed class ThrowingRiskTool : IJarvisTool
@@ -176,6 +191,26 @@ namespace OpenMascotAI.Jarvis.Tests
             public string Name => "throwing"; public string Category => "app"; public bool NeedsMainThread => false;
             public string RiskGroup(ToolArgs args) => throw new Exception("risk boom");
             public Task<ToolOutcome> RunAsync(ToolArgs a, IJarvisHost h, CancellationToken ct) => Task.FromResult(ToolOutcome.Success("ok"));
+        }
+
+        [Test]
+        public void Summarize_IsBoundedEvenWithHugeKeyAndValue()
+        {
+            var huge = new string('k', 10000);
+            var d = new Dictionary<string, object> { { huge, new string('v', 10000) } };
+            var summary = JarvisDispatcher.Summarize(new ToolArgs(d));
+            Assert.LessOrEqual(summary.Length, 121);
+        }
+
+        [Test]
+        public void ShowInLog_False_SuppressesHostLog_ButKeepsExecutionLog()
+        {
+            _reg.Register(new FakeTool { Name = "t" });
+            _host.Settings.showInLog = false;
+            var r = Run(() => _d.HandleAsync(Req("t"), CancellationToken.None));
+            Assert.IsTrue(r.ok);
+            Assert.AreEqual(0, _host.Logs.Count);
+            Assert.AreEqual(1, _log.Count);
         }
 
         [Test]
@@ -187,6 +222,22 @@ namespace OpenMascotAI.Jarvis.Tests
             Assert.AreEqual("t4", log.Entries[0].Tool);
             Assert.AreEqual("t2", log.Entries[2].Tool);
             log.Clear(); Assert.AreEqual(0, log.Count);
+        }
+
+        [Test]
+        public void ExecutionLog_Add_Null_IsNoOp()
+        {
+            var log = new JarvisExecutionLog(3);
+            Assert.DoesNotThrow(() => log.Add(null));
+            Assert.AreEqual(0, log.Count);
+        }
+
+        [Test]
+        public void ToolRegistry_RegisterAll_Null_IsNoOp()
+        {
+            var reg = new JarvisToolRegistry();
+            Assert.DoesNotThrow(() => reg.RegisterAll(null));
+            Assert.AreEqual(0, reg.Count);
         }
     }
 }
