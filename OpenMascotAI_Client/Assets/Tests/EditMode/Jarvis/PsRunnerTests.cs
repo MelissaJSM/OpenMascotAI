@@ -32,5 +32,18 @@ namespace OpenMascotAI.Jarvis.Tests
         {
             Assert.AreEqual("it''s", PsRunner.Q("it's"));
         }
+
+        [Test]
+        public void Run_Canceled_KillsProcessAndReportsCanceled()
+        {
+            // 새 채팅 인터럽트(취소)는 타임아웃과 달라야 한다 — 프로세스는 죽이고 Canceled로 알린다.
+            var cts = new System.Threading.CancellationTokenSource(300);
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var r = PsRunner.Run("Start-Sleep -Seconds 30", 60, cts.Token);
+            sw.Stop();
+            Assert.IsTrue(r.Canceled, "취소 플래그");
+            Assert.IsFalse(r.TimedOut, "취소는 타임아웃이 아니다");
+            Assert.Less(sw.ElapsedMilliseconds, 20000, "취소 즉시 돌아와야 한다");
+        }
     }
 }

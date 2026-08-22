@@ -43,26 +43,47 @@ namespace OpenMascotAI.Server
         /// </summary>
         public void UploadImage(byte[] jpeg, Action<string> done)
         {
-            if (jpeg == null || jpeg.Length == 0) { done?.Invoke(null); return; }
+            // 콜백을 한 번은 반드시 부른다 — 호출자(JarvisHost)가 TaskCompletionSource로 기다리고 있어서
+            // 조용히 돌아가면 도구가 타임아웃까지 매달린다.
+            if (jpeg == null || jpeg.Length == 0) { Finish(done, null, "빈 이미지"); return; }
+            if (string.IsNullOrEmpty(uploadImageUrl)) { Finish(done, null, "업로드 주소 미설정"); return; }
             StartCoroutine(UploadImageRoutine(jpeg, done));
         }
 
         private IEnumerator UploadImageRoutine(byte[] jpeg, Action<string> done)
         {
             string imageId = null;
-            var form = new WWWForm();
-            form.AddBinaryData("file", jpeg, "jarvis.jpg", "image/jpeg");
-            using (UnityWebRequest www = UnityWebRequest.Post(uploadImageUrl, form))
+            try
             {
-                www.timeout = requestTimeout;
-                yield return www.SendWebRequest();
-                if (www.result == UnityWebRequest.Result.Success)
+                var form = new WWWForm();
+                form.AddBinaryData("file", jpeg, "jarvis.jpg", "image/jpeg");
+                using (UnityWebRequest www = UnityWebRequest.Post(uploadImageUrl, form))
                 {
-                    var res = JsonUtility.FromJson<UploadImageResponse>(www.downloadHandler.text);
-                    if (res is { ok: true }) imageId = res.image_id;
+                    www.timeout = requestTimeout;
+                    yield return www.SendWebRequest();
+                    if (www.result == UnityWebRequest.Result.Success)
+                    {
+                        // 응답이 JSON이 아니면 FromJson이 던진다 — 코루틴을 죽이지 않고 실패로 본다.
+                        try
+                        {
+                            var res = JsonUtility.FromJson<UploadImageResponse>(www.downloadHandler.text);
+                            if (res is { ok: true }) imageId = res.image_id;
+                        }
+                        catch (Exception e) { DebugLog.Verbose("[JARVIS] 업로드 응답 해석 실패: " + e.Message); }
+                    }
+                    else DebugLog.Verbose("[JARVIS] 화면 업로드 실패: " + www.error);
                 }
-                else DebugLog.Verbose("[JARVIS] 화면 업로드 실패: " + www.error);
             }
+            finally
+            {
+                // 중간에 무엇이 터지든(코루틴 중단 포함) 콜백은 정확히 한 번.
+                Finish(done, imageId, null);
+            }
+        }
+
+        private static void Finish(Action<string> done, string imageId, string why)
+        {
+            if (why != null) DebugLog.Verbose("[JARVIS] 화면 업로드 생략: " + why);
             try { done?.Invoke(imageId); }
             catch (Exception e) { DebugLog.Verbose("[JARVIS] 업로드 콜백 실패: " + e.Message); }
         }

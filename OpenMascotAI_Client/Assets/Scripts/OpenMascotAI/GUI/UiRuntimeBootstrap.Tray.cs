@@ -56,9 +56,10 @@ namespace OpenMascotAI.GUI
                 OpenLogs = () => { if (unlocked() && logCtrl != null) logCtrl.OnLogs(); },
                 // 자비스 'mascot hide'(ShowWindow SW_HIDE)로 창이 사라지면 화면에 누를 것이 없다 —
                 // 트레이가 확실한 복구 경로다. 숨김이 아닐 때 눌러도 무해(이미 보이는 창을 다시 보이게).
+                // 잠금 중에도 막지 않는다 — 창을 되살려 봐야 보이는 건 잠금 패널이라 우회가 아니고,
+                // 여기서 막으면 '숨긴 채 잠긴' 상태에서 빠져나올 길이 사라진다.
                 ShowMascot = () =>
                 {
-                    if (!unlocked()) return;
                     var hwnd = app != null ? app.HWnd : System.IntPtr.Zero;
                     if (hwnd == System.IntPtr.Zero) return;
                     OpenMascotAI.Jarvis.Tools.Native.Win32.ShowWindow(hwnd, OpenMascotAI.Jarvis.Tools.Native.Win32.SW_SHOW);

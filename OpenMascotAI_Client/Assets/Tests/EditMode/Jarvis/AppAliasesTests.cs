@@ -131,6 +131,23 @@ namespace OpenMascotAI.Jarvis.Tests
             Assert.AreEqual("shell_disabled", r2.Error);
         }
 
+        /// <summary>
+        /// 위험 판정은 시작 메뉴를 훑지 않는다 — 색인이 준비돼 있을 때만 쓰고, 없으면 이름 그대로 본다.
+        /// (디스패처가 메인스레드에서 동기로 부르는 경로라 수천 개 파일 열거가 끼면 안 된다.)
+        /// </summary>
+        [Test]
+        public void StartMenuLookup_CachedVariant_NeverScans_AndAgreesAfterBuild()
+        {
+            const string missing = "__없는앱_zzz__";
+            Assert.IsNull(AppTools.FindStartMenuShortcutCached(missing));
+            Assert.IsNull(AppTools.FindStartMenuShortcut(missing));      // 색인을 만든 뒤에도 없는 건 없다
+            Assert.IsNull(AppTools.FindStartMenuShortcutCached(missing));
+
+            // 색인 유무와 상관없이 셸 호스트 판정은 같아야 한다(우회 방지).
+            Assert.AreEqual("powershell.exe", AppAliases.ResolveTarget("파워셸", Paths(), false));
+            Assert.AreEqual("cmd.exe", AppAliases.ResolveTarget("cmd.exe", Paths(), false));
+        }
+
         /// <summary>자기 자신(마스코트 프로세스)은 종료 대상 목록에 들어가면 안 된다.</summary>
         [Test]
         public void FindProcesses_NeverReturnsSelf()

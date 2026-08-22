@@ -55,12 +55,18 @@ namespace OpenMascotAI.Jarvis
             {
                 // JarvisExecutionLog와 IJarvisHost.Log는 메인스레드 전용 계약이다(UI 바인딩). 도구가
                 // 스레드풀에서 끝났더라도 로그 꼬리는 반드시 메인스레드로 되돌려 남긴다.
-                await _host.RunOnMainAsync(() =>
+                // 종료 중이면 RunOnMainAsync가 취소된 태스크를 준다 — 로그 한 줄 때문에 이미 끝난
+                // 결과가 exception으로 뒤바뀌면 안 되므로 여기서 삼킨다(로그만 포기).
+                try
                 {
-                    _log?.Add(entry);
-                    if (settings?.showInLog != false) _host.Log(line);
-                    return 0;
-                }).ConfigureAwait(false);
+                    await _host.RunOnMainAsync(() =>
+                    {
+                        _log?.Add(entry);
+                        if (settings?.showInLog != false) _host.Log(line);
+                        return 0;
+                    }).ConfigureAwait(false);
+                }
+                catch (Exception) { }   // 로그는 메인스레드 전용이라 여기서 대신 남길 수도 없다
             }
             else
             {

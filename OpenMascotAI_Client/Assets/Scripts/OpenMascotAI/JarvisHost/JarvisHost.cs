@@ -31,7 +31,10 @@ namespace OpenMascotAI.JarvisHost
         JarvisDispatcher _dispatcher;
         JarvisConfirmPanel _confirm;
         ServerClient _server;
-        readonly ConcurrentQueue<Action> _main = new ConcurrentQueue<Action>();
+        /// <summary>메인스레드 작업 큐 — 종료(OnDestroy) 때 남은 항목을 실행 대신 취소로 정리하려고 짝을 함께 담는다.</summary>
+        readonly ConcurrentQueue<(Action run, Action cancel)> _main = new ConcurrentQueue<(Action, Action)>();
+        /// <summary>Update 예외를 종류당 한 번만 남기기 위한 집합(매 프레임 같은 줄로 로그를 채우지 않는다).</summary>
+        readonly HashSet<string> _loggedUpdateErrors = new HashSet<string>();
         readonly Queue<(ToolRequestMsg req, Action<ToolResultPayload> done)> _pending = new Queue<(ToolRequestMsg, Action<ToolResultPayload>)>();
         CancellationTokenSource _currentCts; bool _busy;
         readonly Queue<(string label, float until)> _announce = new Queue<(string, float)>();
@@ -76,14 +79,29 @@ namespace OpenMascotAI.JarvisHost
         {
             _shutdown = true;
             CancelPending("shutdown");
+            // 큐에 남은 메인스레드 작업은 다시 실행될 기회가 없다 — 기다리는 쪽(TaskCompletionSource)을
+            // 전부 풀어 주지 않으면 await가 영원히 매달린다.
+            while (_main.TryDequeue(out var item)) { try { item.cancel?.Invoke(); } catch (Exception) { } }
+            try { _currentCts?.Dispose(); } catch (Exception) { }
+            _currentCts = null;
         }
+
+        /// <summary>메인스레드 큐에 넣기 — cancel은 종료 때 run 대신 불린다(대기 중인 TCS 해제용).</summary>
+        void Post(Action run, Action cancel = null) => _main.Enqueue((run, cancel));
 
         void Update()
         {
-            while (_main.TryDequeue(out var a)) { try { a(); } catch (Exception e) { DebugLog.Verbose("[JarvisHost] " + e); } }
+            while (_main.TryDequeue(out var item)) { try { item.run(); } catch (Exception e) { DebugLog.Verbose("[JarvisHost] " + e); } }
+            // 타이머 만료·알림 펌프가 한 번 던졌다고 Update 전체가 멈추면 안 된다(같은 예외는 한 번만 기록).
             // 게임 시간 배속·일시정지와 무관하게 실제 시간으로 세야 한다.
-            _timers?.Tick(Time.unscaledDeltaTime, this);
-            PumpAnnounce();
+            try { _timers?.Tick(Time.unscaledDeltaTime, this); } catch (Exception e) { LogUpdateError("timer", e); }
+            try { PumpAnnounce(); } catch (Exception e) { LogUpdateError("announce", e); }
+        }
+
+        void LogUpdateError(string where, Exception e)
+        {
+            var key = where + ":" + e.GetType().FullName;
+            if (_loggedUpdateErrors.Add(key)) DebugLog.Verbose($"[JarvisHost] Update({where}) 예외: {e}");
         }
 
         // ── tool_request 처리 ────────────────────────────────────────────────
@@ -112,14 +130,14 @@ namespace OpenMascotAI.JarvisHost
             ToolResultPayload result;
             try { result = await _dispatcher.HandleAsync(req, cts.Token).ConfigureAwait(false); }
             catch (Exception e) { result = ToolResultPayload.Failure(req.call_id, "exception: " + e.Message); }
-            _main.Enqueue(() =>
+            Post(() =>
             {
                 _busy = false;
                 if (_currentCts == cts) _currentCts = null;
                 cts.Dispose();
                 try { done(result); } catch (Exception e) { DebugLog.Verbose("[JarvisHost] done 콜백 실패: " + e.Message); }
                 PumpPending();
-            });
+            }, () => { try { cts.Dispose(); } catch (Exception) { } });
         }
 
         /// <summary>새 채팅 인터럽트 — 확인 패널 닫기 + 진행 중/대기 중 요청 전부 superseded.</summary>
@@ -156,7 +174,8 @@ namespace OpenMascotAI.JarvisHost
                 try { return Task.FromResult(fn()); } catch (Exception e) { return Task.FromException<T>(e); }
             }
             var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-            _main.Enqueue(() => { try { tcs.SetResult(fn()); } catch (Exception e) { tcs.SetException(e); } });
+            Post(() => { try { tcs.TrySetResult(fn()); } catch (Exception e) { tcs.TrySetException(e); } },
+                 () => tcs.TrySetCanceled());
             return tcs.Task;
         }
 
@@ -169,7 +188,7 @@ namespace OpenMascotAI.JarvisHost
                 return Task.FromResult(false);
             }
             var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            _main.Enqueue(() =>
+            Post(() =>
             {
                 if (_confirm == null) { tcs.TrySetResult(false); return; }
                 // mascot hide로 창이 숨겨져 있으면 확인 패널도 안 보인다 — 물어보기 전에 창을 되살린다.
@@ -184,9 +203,22 @@ namespace OpenMascotAI.JarvisHost
                     SuppressMicAfterConfirm();
                     tcs.TrySetResult(yes);
                 });
-            });
-            ct.Register(() => { _main.Enqueue(() => _confirm?.Answer(false)); tcs.TrySetCanceled(); });
+            }, () => tcs.TrySetResult(false));
+            ct.Register(() => { Post(() => _confirm?.Answer(false)); tcs.TrySetCanceled(); });
+            // 워치독 — 패널이 어떤 이유로든(코루틴 중단·오브젝트 비활성) 카운트다운을 끝내지 못해도
+            // 대기 시간 + 5초면 아니오로 닫는다. 도구 하나가 턴을 영원히 잡고 있으면 안 된다.
+            _ = ConfirmWatchdog(tcs, Mathf.Max(1, req.WaitSec), ct);
             return tcs.Task;
+        }
+
+        /// <summary>확인 대기 감시 — 대기 시간 + 5초가 지나도 답이 없으면 패널을 닫고 아니오로 끝낸다.</summary>
+        async Task ConfirmWatchdog(TaskCompletionSource<bool> tcs, int waitSec, CancellationToken ct)
+        {
+            try { await Task.Delay((waitSec + 5) * 1000, ct).ConfigureAwait(false); }
+            catch (Exception) { return; }   // 취소(인터럽트)는 ct.Register가 이미 처리한다
+            if (tcs.Task.IsCompleted) return;
+            Post(() => _confirm?.Answer(false));
+            tcs.TrySetResult(false);
         }
 
         /// <summary>숨김(mascot hide) 상태면 창을 다시 보이게 한다 — 보이지 않는 확인 패널에는 답할 수 없다.</summary>
@@ -236,11 +268,11 @@ namespace OpenMascotAI.JarvisHost
             using (ct.Register(() => tcs.TrySetResult(null)))
             {
                 // 업로드는 코루틴(UnityWebRequest)이라 메인스레드에서 시작해야 한다.
-                _main.Enqueue(() =>
+                Post(() =>
                 {
                     try { _server.UploadImage(jpeg, id => tcs.TrySetResult(id)); }
                     catch (Exception e) { DebugLog.Verbose("[JarvisHost] 화면 업로드 시작 실패: " + e.Message); tcs.TrySetResult(null); }
-                });
+                }, () => tcs.TrySetResult(null));
                 return await tcs.Task.ConfigureAwait(false);
             }
         }
@@ -360,7 +392,7 @@ namespace OpenMascotAI.JarvisHost
 
         public void AnnounceTimer(string label)
         {
-            _main.Enqueue(() => _announce.Enqueue((label, Time.unscaledTime + 300f)));
+            Post(() => _announce.Enqueue((label, Time.unscaledTime + 300f)));
         }
 
         void PumpAnnounce()

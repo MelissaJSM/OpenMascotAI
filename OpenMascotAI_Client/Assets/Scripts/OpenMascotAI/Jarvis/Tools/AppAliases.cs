@@ -92,13 +92,22 @@ namespace OpenMascotAI.Jarvis.Tools
         /// 위험 판정(RiskGroup)과 실행(Launch)이 반드시 같은 결론을 보도록 한 곳에 모은다.
         /// </summary>
         public static string ResolveTarget(string nameOrPath, JarvisPaths paths)
+            => ResolveTarget(nameOrPath, paths, true);
+
+        /// <param name="scanStartMenu">
+        /// false면 시작 메뉴를 훑지 않고 이미 만들어 둔 색인만 본다 — 위험 판정(RiskGroup)은
+        /// 메인스레드에서 동기 호출되므로 수천 개 파일 열거를 하면 안 된다(스펙 IJarvisTool.RiskGroup 계약).
+        /// 색인이 없으면 평범한 이름으로 취급한다(셸 호스트 판정은 이름만으로도 충분하다).
+        /// </param>
+        public static string ResolveTarget(string nameOrPath, JarvisPaths paths, bool scanStartMenu)
         {
             if (string.IsNullOrWhiteSpace(nameOrPath)) return null;
             var alias = Resolve(nameOrPath);
             if (alias != null) return alias;
             var norm = paths?.Normalize(nameOrPath);
             if (norm != null && (File.Exists(norm) || Directory.Exists(norm))) return norm;
-            return AppTools.FindStartMenuShortcut(nameOrPath) ?? nameOrPath;   // 없으면 PATH/ShellExecute에 맡긴다
+            var lnk = scanStartMenu ? AppTools.FindStartMenuShortcut(nameOrPath) : AppTools.FindStartMenuShortcutCached(nameOrPath);
+            return lnk ?? nameOrPath;   // 없으면 PATH/ShellExecute에 맡긴다
         }
 
         public static bool IsAllowedTarget(string target)

@@ -178,7 +178,7 @@ namespace OpenMascotAI.Jarvis.Tools
         /// <summary>open_with의 위험 판정 — 셸 호스트를 앱으로 지정했거나 스크립트를 열면 run_powershell과 같은 그룹.</summary>
         static string OpenWithRisk(JarvisPaths P, ToolArgs a)
         {
-            var app = AppAliases.ResolveTarget(a.GetString("app"), P);
+            var app = AppAliases.ResolveTarget(a.GetString("app"), P, false);   // 위험 판정은 시작 메뉴를 훑지 않는다
             if (AppAliases.IsShellHost(app) || AppAliases.IsScriptFile(app)) return JarvisRiskGroups.Powershell;
             if (AppAliases.IsScriptFile(a.GetString("path"))) return JarvisRiskGroups.Powershell;
             return null;

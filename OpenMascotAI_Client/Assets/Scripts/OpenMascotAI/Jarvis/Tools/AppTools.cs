@@ -22,7 +22,7 @@ namespace OpenMascotAI.Jarvis.Tools
                                         {
                                             // 셸 호스트에 인자를 붙이거나 스크립트를 실행하는 건 run_powershell과 같은 위험 —
                                             // 실행 경로와 같은 ResolveTarget으로 판정해 우회를 막는다(인자 없는 cmd는 콘솔만 열리므로 안전).
-                                            var t = AppAliases.ResolveTarget(a.GetString("name_or_path"), paths);
+                                            var t = AppAliases.ResolveTarget(a.GetString("name_or_path"), paths, false);
                                             if (t == null) return null;
                                             if (AppAliases.IsScriptFile(t)) return JarvisRiskGroups.Powershell;
                                             if (AppAliases.IsShellHost(t) && !string.IsNullOrWhiteSpace(a.GetString("args"))) return JarvisRiskGroups.Powershell;
@@ -56,20 +56,77 @@ namespace OpenMascotAI.Jarvis.Tools
             Environment.GetFolderPath(Environment.SpecialFolder.Programs),
         };
 
+        // ── 시작 메뉴 바로가기 색인(캐시) ──────────────────────────────────
+        // 시작 메뉴 전체를 훑는 건 수천 개 파일 열거라 수백 ms가 걸린다. 위험 판정(RiskGroup)은
+        // 디스패처가 메인스레드에서 동기로 부르므로 절대 훑으면 안 된다 — 색인이 준비돼 있을 때만 쓴다.
+        const int CacheMinutes = 5;
+        static readonly object CacheLock = new object();
+        /// <summary>루트별 (소문자 파일이름, 전체 경로) 목록 — 루트 순서(공용 → 사용자)가 우선순위다.</summary>
+        static List<KeyValuePair<string, string>>[] _index;
+        static DateTime _indexBuilt;
+        static bool _indexBuilding;
+
+        /// <summary>시작 메뉴에서 바로가기 찾기 — 색인이 없으면 여기서 만든다(느릴 수 있으니 실행 경로에서만).</summary>
         public static string FindStartMenuShortcut(string name)
+            => Lookup(name, EnsureIndex(true));
+
+        /// <summary>이미 만들어 둔 색인으로만 찾는다 — 없으면 백그라운드 준비만 시키고 null(위험 판정 전용).</summary>
+        public static string FindStartMenuShortcutCached(string name)
+            => Lookup(name, EnsureIndex(false));
+
+        static List<KeyValuePair<string, string>>[] EnsureIndex(bool build)
         {
-            var key = name.Trim().ToLowerInvariant();
-            foreach (var root in StartMenuRoots)
+            lock (CacheLock)
             {
-                if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) continue;
-                IEnumerable<string> files;
-                try { files = Directory.EnumerateFiles(root, "*.lnk", SearchOption.AllDirectories); } catch { continue; }
-                string best = null; int bestScore = int.MaxValue;
-                foreach (var f in files)
+                bool fresh = _index != null && (DateTime.UtcNow - _indexBuilt).TotalMinutes < CacheMinutes;
+                if (fresh) return _index;
+                if (!build)
                 {
-                    var fn = Path.GetFileNameWithoutExtension(f).ToLowerInvariant();
-                    int score = fn == key ? 0 : fn.StartsWith(key) ? 1 : fn.Contains(key) ? 2 : -1;
-                    if (score >= 0 && score < bestScore) { best = f; bestScore = score; if (score == 0) break; }
+                    // 오래됐어도 있는 색인은 그대로 쓰고(없으면 null), 갱신은 백그라운드에 맡긴다.
+                    if (!_indexBuilding)
+                    {
+                        _indexBuilding = true;
+                        Task.Run(() => { try { Rebuild(); } catch (Exception) { } finally { lock (CacheLock) _indexBuilding = false; } });
+                    }
+                    return _index;
+                }
+            }
+            Rebuild();
+            lock (CacheLock) return _index;
+        }
+
+        static void Rebuild()
+        {
+            var built = new List<KeyValuePair<string, string>>[StartMenuRoots.Length];
+            for (int i = 0; i < StartMenuRoots.Length; i++)
+            {
+                var list = new List<KeyValuePair<string, string>>();
+                built[i] = list;
+                var root = StartMenuRoots[i];
+                if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) continue;
+                try
+                {
+                    foreach (var f in Directory.EnumerateFiles(root, "*.lnk", SearchOption.AllDirectories))
+                        list.Add(new KeyValuePair<string, string>(Path.GetFileNameWithoutExtension(f).ToLowerInvariant(), f));
+                }
+                catch (Exception) { }
+            }
+            lock (CacheLock) { _index = built; _indexBuilt = DateTime.UtcNow; }
+        }
+
+        /// <summary>완전 일치 → 접두 일치 → 부분 일치 순, 앞 루트(공용 프로그램)가 우선.</summary>
+        static string Lookup(string name, List<KeyValuePair<string, string>>[] index)
+        {
+            if (index == null || string.IsNullOrWhiteSpace(name)) return null;
+            var key = name.Trim().ToLowerInvariant();
+            foreach (var list in index)
+            {
+                string best = null; int bestScore = int.MaxValue;
+                foreach (var kv in list)
+                {
+                    var fn = kv.Key;
+                    int score = fn == key ? 0 : fn.StartsWith(key, StringComparison.Ordinal) ? 1 : fn.Contains(key) ? 2 : -1;
+                    if (score >= 0 && score < bestScore) { best = kv.Value; bestScore = score; if (score == 0) break; }
                 }
                 if (best != null) return best;
             }

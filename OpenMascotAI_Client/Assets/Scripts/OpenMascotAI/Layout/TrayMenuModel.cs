@@ -58,7 +58,9 @@ namespace OpenMascotAI.Layout
             {
                 Act("설정", a.OpenSettings),
                 Act("로그", a.OpenLogs),
-                Act("마스코트 보이기", a.ShowMascot),
+                // 잠금 중에도 살려 둔다 — 자비스 'mascot hide'로 창이 숨겨진 채 잠기면 트레이가 유일한
+                // 복구 경로다. 창을 다시 보이게 해도 보이는 건 잠금 패널이므로 우회가 아니다.
+                Always("마스코트 보이기", a.ShowMascot),
                 Sep(),
                 Tog("마이크", a.ToggleMic, a.MicOn),
                 Tog("리얼톡", a.ToggleRealTalk, a.RealTalkOn),

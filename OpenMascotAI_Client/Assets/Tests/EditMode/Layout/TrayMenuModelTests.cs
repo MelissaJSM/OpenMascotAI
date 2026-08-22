@@ -88,14 +88,16 @@ namespace OpenMascotAI.Layout.Tests
             => items.Where(i => i.Kind != TrayItemKind.Separator);
 
         [Test]
-        public void WhenLocked_OnlyRestartAndQuitStayEnabled()
+        public void WhenLocked_OnlyShowMascotRestartAndQuitStayEnabled()
         {
+            // '마스코트 보이기'는 잠금 중에도 살아 있다 — 자비스 hide로 창이 숨겨진 채 잠기면
+            // 트레이가 유일한 복구 경로이고, 창을 되살려도 보이는 건 잠금 패널이라 우회가 아니다.
             var a = DummyActions();
             a.Locked = () => true;
             var enabled = NonSeparators(TrayMenuModel.Build(a))
                 .Where(i => i.IsEnabled == null || i.IsEnabled())
                 .Select(i => i.Label).ToArray();
-            Assert.That(enabled, Is.EquivalentTo(new[] { "재시작", "종료" }));
+            Assert.That(enabled, Is.EquivalentTo(new[] { "마스코트 보이기", "재시작", "종료" }));
         }
 
         [Test]
