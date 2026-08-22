@@ -48,6 +48,20 @@ namespace OpenMascotAI.Server
         /// <summary>VAD 다운로드 진행 중 여부 — PanelManager의 UI 잠금 판정용.</summary>
         public bool IsDownloadBusy => _handle is { Done: false };
 
+        /// <summary>IsDownloadBusy가 바뀔 때 발화(시작 true / 완료·실패·취소 false). 메인 스레드.
+        /// SettingController가 구독해 DataDownLoadLock을 1회 호출한다(구 매 프레임 폴링 대체).</summary>
+        public event System.Action<bool> DownloadBusyChanged;
+        private bool _lastBusyNotified;
+
+        /// <summary>_handle 대입 직후마다 호출 — busy 전이가 있을 때만 이벤트.</summary>
+        private void NotifyBusy()
+        {
+            bool busy = IsDownloadBusy;
+            if (busy == _lastBusyNotified) return;
+            _lastBusyNotified = busy;
+            DownloadBusyChanged?.Invoke(busy);
+        }
+
         // 다운로드 중인 파일명
         private string _currentVadFileName;
 
@@ -156,6 +170,7 @@ namespace OpenMascotAI.Server
                 string fullPath = Path.Combine(Application.streamingAssetsPath, VadFolder, fileName);
                 _handle = new FileDownloadService.Handle();
                 var handle = _handle;
+                NotifyBusy();
 
                 yield return StartCoroutine(FileDownloadService.Download(
                     url, fullPath, sha1,
@@ -179,6 +194,7 @@ namespace OpenMascotAI.Server
                     SafeSetUIError(_vadUI, "실패", handle.Error != null && handle.Error.Contains("SHA1") ? "무결성 오류" : "오류 발생");
                     _vadCoroutine = null;
                     _handle = null;
+                    NotifyBusy();
                     yield break;
                 }
 
@@ -190,6 +206,7 @@ namespace OpenMascotAI.Server
             if (vadDownloadScreen != null) vadDownloadScreen.SetActive(false);
             _vadCoroutine = null;
             _handle = null;
+            NotifyBusy();
         }
 
         #endregion
@@ -203,6 +220,7 @@ namespace OpenMascotAI.Server
             // responseCode/result/error를 읽다가 예외로 죽어 Handle.Done이 영원히 false가 된다.
             _handle?.Cancel();
             _handle = null;
+            NotifyBusy();
 
             if (_vadCoroutine != null)
             {
@@ -228,6 +246,7 @@ namespace OpenMascotAI.Server
             // CancelVadDownload와 동일한 이유로 Abort만 — Dispose 금지 (소유권은 서비스 코루틴).
             _handle?.Cancel();
             _handle = null;
+            NotifyBusy();
 
             if (_vadCoroutine != null)
             {

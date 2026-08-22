@@ -16,6 +16,15 @@ namespace OpenMascotAI.Server
             _serverClient.SendMonitoringToServer();
         }
 
+        /// <summary>서버 탭 진입 시 5초 주기 상태 폴링 시작(멱등). 종료는 <see cref="OnStopServerStatus"/> —
+        /// 시작/종료를 같은 partial에 둔다(Task 8 리뷰 M3).</summary>
+        public void StartServerStatusPolling()
+        {
+            if (_monitoringScheduled) return;
+            _monitoringScheduled = true;
+            InvokeRepeating(nameof(SendMonitoringRequest), 0f, 5f);
+        }
+
         public void OnStopServerStatus()
         {
             if (_monitoringScheduled)

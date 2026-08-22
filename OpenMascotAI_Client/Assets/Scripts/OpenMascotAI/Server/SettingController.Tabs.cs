@@ -30,12 +30,7 @@ namespace OpenMascotAI.Server
         public void OnTabServer()
         {
             _panelManager.TabUpdate((int)UISettingEnums.TabsEnum.Server);
-
-            if (!_monitoringScheduled)
-            {
-                _monitoringScheduled = true;
-                InvokeRepeating(nameof(SendMonitoringRequest), 0f, 5f);
-            }
+            StartServerStatusPolling();
 
             cycleStatus = true;
             OkButton(!cycleStatus);

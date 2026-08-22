@@ -224,14 +224,19 @@ namespace OpenMascotAI.Server
             _gameManager = GameManager.Instance;
         }
 
-        public void Update()
+        private void Start()
         {
-            // 다운로드 중 UI 잠금 처리
+            // 다운로드 중 UI 잠금 — 구 Update의 매 프레임 폴링(DataDownLoadLock은 내부에서 상태 불변이면 return)을
+            // 다운로드 busy 전이 이벤트 1회 + 부팅 시 초기 판정 1회로 대체. 판정·적용 로직(PanelManager)은 불변.
+            if (_audioModelDownloader != null) _audioModelDownloader.DownloadBusyChanged += OnDownloadBusyChanged;
             _panelManager?.DataDownLoadLock(true);
         }
 
+        private void OnDownloadBusyChanged(bool busy) => _panelManager?.DataDownLoadLock(true);
+
         private void OnDestroy()
         {
+            if (_audioModelDownloader != null) _audioModelDownloader.DownloadBusyChanged -= OnDownloadBusyChanged;
             OnStopServerStatus();
             Resources.UnloadUnusedAssets();
         }
