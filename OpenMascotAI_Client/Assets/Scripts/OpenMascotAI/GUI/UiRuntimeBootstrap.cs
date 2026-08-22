@@ -102,6 +102,7 @@ namespace OpenMascotAI.GUI
 
             // ── 3) 클릭스루 ─────────────────────────────────────────────────────
             var clickThrough = host.AddComponent<ClickThroughController>();
+            gm.ClickThrough = clickThrough; // 창 열기/닫기 경로(SettingController·LogController)의 RequestReevaluate 접근 경로
             clickThrough.HitService = hit;
             clickThrough.App = gm.TransparentApp;
             if (clickThrough.App == null)

@@ -12,7 +12,7 @@ namespace OpenMascotAI.GUI
     /// Show()는 활성 상태에서도 등장을 처음부터 재시작한다 — Hide 진행 중 재열기 경합 해소.
     /// 퇴장은 Hide() 호출자(크롬 ✕ 등)만 애니메이션 — 기존 SetActive(false) 경로는 즉시 닫힘(허용).
     /// 주의: 말풍선(SatelliteLayoutEngine이 관리하는 위성)에 붙이면 스케일 트랙이 무력화된다 —
-    /// SatelliteLayoutEngine.ApplyScale이 매 프레임 transform.localScale=uiScale로 덮어써서
+    /// SatelliteLayoutEngine.ApplyScale이 입력 변화 시·ForceInterval(≤0.5s)마다 transform.localScale=uiScale로 덮어써서
     /// 팝 스케일 효과는 보이지 않는다(엔진이 localScale 전체를 덮음(z=1 포함) — 값 충돌은 없다.
     /// 허용, 페이드만 동작). 엔진 관리 밖의 설정/로그 창 등에서는 스케일+페이드 모두 정상 동작한다.</summary>
     public class WindowAnimator : MonoBehaviour

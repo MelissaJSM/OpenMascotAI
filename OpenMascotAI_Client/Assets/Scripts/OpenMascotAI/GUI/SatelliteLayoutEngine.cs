@@ -28,13 +28,15 @@ namespace OpenMascotAI.GUI
 
         /// <summary>
         /// 입력창 전용 추가 축소 배율. 다른 위성 UI보다 작게 보이도록 UiScale에 곱한다.
-        /// (localScale은 매 LateUpdate가 덮어쓰므로 씬에서 크기를 줄여도 되돌아간다 —
+        /// (localScale은 LateUpdate의 Apply가 덮어쓰므로(입력 변화 시·ForceInterval(≤0.5s)마다) 씬에서 크기를 줄여도 되돌아간다 —
         ///  입력창 크기 조정은 반드시 이 상수를 통해야 한다.)
         /// </summary>
         public const float InputScaleFactor = 0.8f;
 
-        /// <summary>모델 transform이 불변이어도 바운즈를 다시 재는 주기(초) — transform 밖 변화(아이들 모션 등) 안전망.</summary>
-        public const float BoundsPollInterval = 0.1f;
+        /// <summary>모델 transform이 불변이어도 바운즈를 다시 재는 주기(초) — transform 밖 변화 안전망.
+        /// Live2D 드로어블 모션(아이들·호흡·표정)은 transform을 바꾸지 않아 폴링으로만 잡힌다 — 30Hz(0.033s)로 둔다.
+        /// 0.1s였을 때 CharacterScreenBoundsProvider의 스무딩(0.35/호출)이 호출 간격만큼 늦어져 체감 지연이 2배가 됐다.</summary>
+        public const float BoundsPollInterval = 0.033f;
         /// <summary>입력이 불변이어도 Solve/Apply를 강제하는 주기(초) — 외부에서 위성 transform을 건드린 경우의 회귀 안전망.</summary>
         public const float ForceInterval = 0.5f;
 

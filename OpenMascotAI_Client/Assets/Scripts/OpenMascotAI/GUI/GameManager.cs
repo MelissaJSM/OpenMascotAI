@@ -108,6 +108,10 @@ namespace OpenMascotAI.GUI
         /// </summary>
         public OpenMascotAI.GUI.CharacterUi.CharacterCardController CharacterCard { get; set; }
 
+        /// <summary>클릭스루 판정기(UiRuntimeBootstrap이 설치). 창 열기/닫기 경로가 즉시 재평가(RequestReevaluate)를 요청할 때 쓴다.
+        /// 부트스트랩 이전·에디터 결손 시 null — 소비자는 널 가드 필수.</summary>
+        public ClickThroughController ClickThrough { get; set; }
+
         #endregion
 
         #region System & Network Components (시스템 및 네트워크 관련 컴포넌트)

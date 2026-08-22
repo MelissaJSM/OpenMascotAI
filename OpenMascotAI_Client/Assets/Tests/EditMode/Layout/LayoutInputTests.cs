@@ -1,3 +1,4 @@
+using System.Reflection;
 using NUnit.Framework;
 using OpenMascotAI.Layout;
 using UnityEngine;
@@ -53,6 +54,36 @@ namespace OpenMascotAI.Layout.Tests
 
             b = Sample(); b.Spacing = 9f;
             Assert.That(a.Equals(b), Is.False, "Spacing");
+        }
+
+        /// <summary>모든 public 필드 각각을 바꾸면 Equals가 false — 필드를 추가하고 Equals 비교에 빠뜨리면 여기서 잡힌다.</summary>
+        [Test]
+        public void Equals_EveryPublicField_ParticipatesInComparison()
+        {
+            var a = Sample();
+            var fields = typeof(LayoutInput).GetFields(BindingFlags.Public | BindingFlags.Instance);
+            Assert.That(fields.Length, Is.GreaterThan(0));
+            foreach (var f in fields)
+            {
+                object boxed = Sample();
+                f.SetValue(boxed, Perturb(f.GetValue(boxed), f.Name));
+                var b = (LayoutInput)boxed;
+                Assert.That(a.Equals(b), Is.False, f.Name + " 변경이 Equals에 반영되지 않음");
+            }
+        }
+
+        static object Perturb(object v, string name)
+        {
+            switch (v)
+            {
+                case bool b: return !b;
+                case int i: return i + 1;
+                case float f: return f + 1f;
+                case Vector2 v2: return new Vector2(v2.x + 1f, v2.y);
+                case Rect r: return new Rect(r.x + 1f, r.y, r.width, r.height);
+                case HorizontalSide s: return s == HorizontalSide.Left ? HorizontalSide.Right : HorizontalSide.Left;
+                default: throw new System.NotSupportedException("Perturb 미지원 필드 타입: " + name + " " + v?.GetType());
+            }
         }
     }
 }

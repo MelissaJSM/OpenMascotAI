@@ -229,10 +229,17 @@ namespace OpenMascotAI.Server
             // 다운로드 중 UI 잠금 — 구 Update의 매 프레임 폴링(DataDownLoadLock은 내부에서 상태 불변이면 return)을
             // 다운로드 busy 전이 이벤트 1회 + 부팅 시 초기 판정 1회로 대체. 판정·적용 로직(PanelManager)은 불변.
             if (_audioModelDownloader != null) _audioModelDownloader.DownloadBusyChanged += OnDownloadBusyChanged;
+            else Debug.LogWarning("[SettingController] AudioModelDownloader 없음 — 다운로드 중 UI 잠금(DataDownLoadLock) 전이 이벤트를 받지 못한다");
             _panelManager?.DataDownLoadLock(true);
         }
 
         private void OnDownloadBusyChanged(bool busy) => _panelManager?.DataDownLoadLock(true);
+
+        // 종료 시퀀스(OnDisable → OnDestroy)에서 PanelManager가 먼저 파괴된 뒤 busy 전이가 오면 MissingReference — OnDisable에서도 끊는다(중복 해제는 무해).
+        private void OnDisable()
+        {
+            if (_audioModelDownloader != null) _audioModelDownloader.DownloadBusyChanged -= OnDownloadBusyChanged;
+        }
 
         private void OnDestroy()
         {
@@ -259,6 +266,7 @@ namespace OpenMascotAI.Server
 
                 // 설정창 열기 및 초기화
                 _panelManager.Panels[(int)UISettingEnums.PanelsEnum.SettingPanel].SetActive(true);
+                GameManager.Instance?.ClickThrough?.RequestReevaluate(); // 마우스가 멈춰 있어도 다음 프레임에 창 영역을 인터랙티브로
                 // 미리보기가 Draft를 편집 — 취소 시 Current 무손상 (Task 9 리뷰 C1)
                 OpenMascotAI.Settings.SettingsService.BeginDraft();
                 SettingsOpened?.Invoke();
@@ -440,6 +448,7 @@ namespace OpenMascotAI.Server
             var animator = panel.GetComponent<WindowAnimator>();
             if (animator != null) animator.Hide();
             else panel.SetActive(false);
+            GameManager.Instance?.ClickThrough?.RequestReevaluate(); // 닫힘 직후 클릭스루 복귀(페이드 중엔 alpha<0.5부터 통과)
         }
 
         public void OnClickViewPassword()

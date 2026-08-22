@@ -7,7 +7,7 @@ namespace OpenMascotAI.Live2D
     /// 캐릭터 드래그 이동 (구 CubismHitTest 드래그 대체).
     /// - 시작 판정: 실루엣 위(CharacterHitService) && UI 위 아님(ClickThroughController/EventSystem)
     /// - 임계값 4px 초과 이동 시 드래그 전환, 범위 무제한(화면 밖 허용 — 사용자 결정)
-    /// - 드래그 중에도 SatelliteLayoutEngine이 매 프레임 따라오므로 UI 동결 없음
+    /// - 드래그 중에도 SatelliteLayoutEngine이 따라오므로(바운즈 입력 변화 → 재배치; 불변이어도 ≤0.5s 강제) UI 동결 없음
     ///   (구 시스템의 "말풍선 표시 중 드래그 금지" 정책은 폐지)
     /// - 클릭(임계값 미만)이면 CharacterClicked 이벤트 발화 (Task 14가 파츠 매핑 구독)
     /// - 드래그 종료 시 SaveController.SaveLive2DLocation으로 위치 저장(Character 섹션)

@@ -36,6 +36,11 @@ namespace OpenMascotAI.GUI
         bool _hasLast;
         float _nextForceAt;
         bool _lastHit;   // 직전 히트 테스트 결과: UI Rect ∪ EventSystem ∪ 캐릭터 실루엣
+        bool _reevaluateRequested;
+
+        /// <summary>다음 Update에서 마우스가 정지해 있어도 히트 테스트를 1회 강제한다 — 패널 표시/숨김 직후(설정창·로그창 열기/닫기)
+        /// ForceInterval(0.1s)을 기다리지 않고 즉시 클릭 가능/클릭스루로 전환하기 위한 훅.</summary>
+        public void RequestReevaluate() { _reevaluateRequested = true; }
 
         /// <summary>
         /// 클릭을 받아야 하는 UI 요소 등록 (설치기가 호출).
@@ -55,8 +60,9 @@ namespace OpenMascotAI.GUI
             float now = Time.unscaledTime;
 
             // 비싼 판정(Rect 전수·EventSystem·캐릭터 실루엣 히트)은 마우스가 움직였거나 ForceInterval이 지났을 때만.
-            if (!_hasLast || mouse != _lastMouse || now >= _nextForceAt)
+            if (!_hasLast || _reevaluateRequested || mouse != _lastMouse || now >= _nextForceAt)
             {
+                _reevaluateRequested = false;
                 bool overUi = AnyRectContains(mouse);
                 IsPointerOverUi = overUi;
 

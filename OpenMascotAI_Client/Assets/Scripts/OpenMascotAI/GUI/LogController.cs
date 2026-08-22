@@ -237,6 +237,8 @@ namespace OpenMascotAI.GUI
                 
                 _actionManager.AnnounceCharacterAction(4); // 로그 닫힘 모션
             }
+
+            GameManager.Instance?.ClickThrough?.RequestReevaluate(); // 열기/닫기 직후 클릭스루 즉시 재평가(마우스 정지 중이어도)
         }
 
         #endregion
