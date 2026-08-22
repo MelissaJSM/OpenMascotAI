@@ -47,3 +47,52 @@ def test_build_tools_every_category_has_at_least_one_tool():
     names = set(_names(jt.build_tools(all_on)))
     for c in jt.CATEGORIES:
         assert any(s.name in names for s in jt.CATALOG if s.category == c), c
+
+
+@pytest.mark.parametrize("name,args,settings,expected", [
+    ("launch_app", {"name_or_path": "notepad"}, {}, "safe"),
+    ("move_to_recycle_bin", {"path": "a.txt"}, {}, "confirm"),
+    ("move_to_recycle_bin", {"path": "a.txt"}, {"confirm_recycle": False}, "safe"),
+    ("move_to_recycle_bin", {"path": "a.txt"}, {"confirm_master": False}, "safe"),
+    ("power", {"action": "lock"}, {}, "safe"),
+    ("power", {"action": "shutdown"}, {}, "confirm"),
+    ("close_app", {"name": "notepad"}, {}, "safe"),
+    ("close_app", {"name": "notepad", "force": True}, {}, "confirm"),
+    ("close_app", {"name": "notepad", "force": True}, {"confirm_force_kill": False}, "safe"),
+    ("write_text_file", {"path": "a.txt", "text": "x"}, {}, "confirm"),
+    ("write_text_file", {"path": "a.txt", "text": "x", "append": True}, {}, "safe"),
+    ("type_text", {"text": "hi"}, {}, "confirm"),
+    ("type_text", {"text": "hi"}, {"confirm_input": False}, "safe"),
+    # PowerShell은 마스터가 꺼져도 자기 토글로 독립 제어
+    ("run_powershell", {"script": "ls"}, {"confirm_master": False}, "confirm"),
+    ("run_powershell", {"script": "ls"}, {"confirm_master": False, "confirm_powershell": False}, "safe"),
+    ("toggle_wifi", {"on": False}, {}, "confirm"),
+])
+def test_risk_for(name, args, settings, expected):
+    assert jt.risk_for(name, args, settings) == expected
+
+
+def test_risk_for_unknown_tool_is_safe():
+    assert jt.risk_for("no_such_tool", {}, {}) == "safe"
+
+
+def test_validate_args_ok_and_errors():
+    assert jt.validate_args("set_volume", {"level": 30}) is None
+    assert "unknown_tool" in jt.validate_args("nope", {})
+    assert "missing" in jt.validate_args("set_volume", {})
+    assert "type" in jt.validate_args("set_volume", {"level": "loud"})
+    assert "enum" in jt.validate_args("power", {"action": "explode"})
+    assert "type" in jt.validate_args("zip", {"paths": "a.txt", "dst": "a.zip"})
+    assert jt.validate_args("zip", {"paths": ["a.txt"], "dst": "a.zip"}) is None
+    # 정수 필드에 정수형 실수(30.0)는 허용, 불리언은 정수로 취급하지 않음
+    assert jt.validate_args("set_volume", {"level": 30.0}) is None
+    assert "type" in jt.validate_args("set_volume", {"level": True})
+    assert "args must be an object" in jt.validate_args("set_volume", ["x"])
+
+
+def test_to_openai_does_not_alias_shared_schema_objects():
+    a = next(t for t in jt.build_tools({}) if t["function"]["name"] == "set_volume")
+    b = next(t for t in jt.build_tools({}) if t["function"]["name"] == "set_brightness")
+    a["function"]["parameters"]["properties"]["level"]["maximum"] = 5
+    assert b["function"]["parameters"]["properties"]["level"]["maximum"] == 100
+    assert jt.LEVEL["maximum"] == 100

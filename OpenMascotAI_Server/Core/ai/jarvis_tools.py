@@ -5,6 +5,7 @@
 # ──────────────────────────────────────────────────────────────────────────────
 from __future__ import annotations
 
+import copy
 import json
 import re
 import uuid
@@ -145,6 +146,7 @@ CATALOG: List[ToolSpec] = [
              {"path": PATH, "text": _s(), "append": _b()}, ("path", "text"), dynamic_risk=_write_risk),
     ToolSpec("create_folder", "file", "Create a folder", {"path": PATH}, ("path",)),
     ToolSpec("rename", "file", "Rename a file or folder", {"path": PATH, "new_name": _s()}, ("path", "new_name")),
+    # 덮어쓰기 확인은 대상 존재 여부를 아는 클라이언트가 판정 — 서버는 risk_group 없음
     ToolSpec("copy", "file", "Copy a file/folder (overwrite asks confirmation)",
              {"src": PATH, "dst": PATH}, ("src", "dst"), risk_group=None),
     ToolSpec("move", "file", "Move a file/folder (overwrite asks confirmation)",
@@ -233,7 +235,8 @@ def _allowed_categories(settings: dict) -> set:
 
 
 def _to_openai(spec: ToolSpec) -> dict:
-    params: Dict[str, Any] = {"type": "object", "properties": dict(spec.parameters)}
+    # LEVEL/PATH/TITLE 등은 여러 ToolSpec이 같은 dict 객체를 공유하므로 깊은 복사로 끊어준다.
+    params: Dict[str, Any] = {"type": "object", "properties": copy.deepcopy(spec.parameters)}
     if spec.required:
         params["required"] = list(spec.required)
     return {"type": "function",
@@ -245,3 +248,74 @@ def build_tools(settings: Optional[dict]) -> List[dict]:
     settings = settings or {}
     allowed = _allowed_categories(settings)
     return [_to_openai(s) for s in CATALOG if s.category in allowed]
+
+
+def risk_for(name: str, args: Optional[dict], settings: Optional[dict]) -> str:
+    """서버 측 기본 위험등급. 클라이언트는 이 값과 자기 설정을 다시 대조해 최종 판정한다(스펙 §5).
+
+    - 그룹이 없으면 safe.
+    - powershell 그룹은 confirm_master와 무관하게 confirm_powershell(기본 True)만 본다.
+    - 나머지 그룹은 confirm_master(기본 True)가 꺼져 있으면 safe, 켜져 있으면 confirm_<group>(기본 True).
+    """
+    settings = settings or {}
+    args = args if isinstance(args, dict) else {}
+    spec = get_tool(name)
+    if spec is None:
+        return "safe"
+    group = spec.risk_group
+    if spec.dynamic_risk is not None:
+        group = spec.dynamic_risk(args) or group
+    if group is None:
+        return "safe"
+    if group == "powershell":
+        return "confirm" if bool(settings.get("confirm_powershell", True)) else "safe"
+    if not bool(settings.get("confirm_master", True)):
+        return "safe"
+    return "confirm" if bool(settings.get(f"confirm_{group}", True)) else "safe"
+
+
+def _type_ok(value: Any, schema: dict) -> bool:
+    t = schema.get("type")
+    if t == "string":
+        return isinstance(value, str)
+    if t == "boolean":
+        return isinstance(value, bool)
+    if t == "integer":
+        if isinstance(value, bool):
+            return False
+        return isinstance(value, int) or (isinstance(value, float) and value.is_integer())
+    if t == "number":
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+    if t == "array":
+        if not isinstance(value, list):
+            return False
+        item_schema = schema.get("items") or {}
+        return all(_type_ok(v, item_schema) for v in value) if item_schema else True
+    return True
+
+
+def validate_args(name: str, args: Any) -> Optional[str]:
+    """카탈로그 스키마로 인자를 가볍게 검증한다. 문제 없으면 None, 있으면 에러 문자열.
+    (jsonschema 의존 없이 type/required/enum/min/max만 본다 — 클라 왕복 전에 명백한 오류를 걸러낸다)"""
+    spec = get_tool(name)
+    if spec is None:
+        return f"unknown_tool: {name}"
+    if not isinstance(args, dict):
+        return "args must be an object"
+    for req in spec.required:
+        if req not in args or args[req] is None:
+            return f"missing required argument: {req}"
+    for key, value in args.items():
+        schema = spec.parameters.get(key)
+        if schema is None or value is None:
+            continue  # 모르는 인자는 무시(모델이 덧붙인 잡음), None은 미지정으로 취급
+        if not _type_ok(value, schema):
+            return f"argument '{key}' has wrong type (expected {schema.get('type')})"
+        if "enum" in schema and value not in schema["enum"]:
+            return f"argument '{key}' not in enum {schema['enum']}"
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            if "minimum" in schema and value < schema["minimum"]:
+                return f"argument '{key}' below minimum {schema['minimum']}"
+            if "maximum" in schema and value > schema["maximum"]:
+                return f"argument '{key}' above maximum {schema['maximum']}"
+    return None
