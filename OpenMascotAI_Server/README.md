@@ -121,6 +121,13 @@ DB 접속 설정은 필요 없습니다 — SQLite DB(`data/lucia.db`)가 자동
 ### 4. 클라이언트 연결
 *   Unity, Unreal Engine, 또는 웹 클라이언트에서 `ws://<SERVER_IP>:3545/ws`로 WebSocket 연결을 시도합니다.
 
+#### 자비스 모드(도구 호출) 프로토콜
+`chat` 요청에 `jarvis: {enabled: true, allow_<카테고리>: bool, confirm_<그룹>: bool, max_calls, tool_timeout, confirm_wait}`를 실으면
+서버가 `Core/ai/jarvis_tools.py` 카탈로그를 LLM에 주입한다. 모델이 도구를 호출하면 서버→클라 `tool_request
+{call_id, name, args_json, risk: "safe"|"confirm", say}`를 보내고 클라→서버 `tool_result {call_id, ok, output, error?}`를
+기다린 뒤(한 턴 최대 `max_calls`개 도구 호출) 평소와 같은 `chat_result`로 마무리한다. 처리 중 `status.stage == "tool_running"`이 흐른다.
+`jarvis`가 없거나 `enabled:false`면 기존 경로와 완전히 동일하다. 설계: `docs/superpowers/specs/2026-08-22-jarvis-mode-design.md`(루트).
+
 ---
 
 ## 📂 프로젝트 구조
@@ -135,8 +142,8 @@ OpenMascotAI_Server/
 │   │   ├── supervisor.py        # 자식 프로세스 생명주기 (헬스: supervisor_health.py, 기동: supervisor_launch.py)
 │   │   ├── downloads.py         # 다운로드 관리자 (잡: download_jobs.py, HTTP: download_http.py)
 │   │   └── db_service.py        # 관리 앱 DB 작업 (설정 저장·브라우저; 백업·복원: db_backup.py)
-│   ├── server/              # 메인 서버 (FastAPI WebSocket) — app·handlers/(op별)·audio_store·connection·frame_gate
-│   ├── ai/                  # 추론 어댑터 — llm_handler(+llm_prompts)·memory·rag_search·intent_router·emotion_analyzer·tts_client·asr·onnx_*
+│   ├── server/              # 메인 서버 (FastAPI WebSocket) — app·handlers/(op별)·audio_store·connection·frame_gate·ws_loop·tool_waiter
+│   ├── ai/                  # 추론 어댑터 — llm_handler(+llm_prompts)·memory·rag_search·intent_router·emotion_analyzer·tts_client·asr·onnx_*·jarvis_tools
 │   ├── db/                  # SQLite — sql(연결/쿼리)·sql_schema(명세/자동 등록)·sql_settings(설정 저장)
 │   ├── hardware/            # gpu_info(Vulkan 열거·총 VRAM)·vram_usage(PDH/NVML/sysfs)
 │   ├── runtime/             # server_config(전역 설정)·process_utils·runtime_control·essential_check·failure_diagnosis

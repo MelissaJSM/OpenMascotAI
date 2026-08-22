@@ -99,8 +99,9 @@ def _context_tokens() -> int:
 
 
 def _existing_image_paths(img_ids: list) -> list:
-    """클라이언트가 올린 image_id 중 임시 폴더에 실제로 있는 파일만 고른다."""
-    paths = [os.path.join(TEMP_IMAGE_PATH, i) for i in img_ids]
+    """클라이언트가 올린 image_id 중 임시 폴더에 실제로 있는 파일만 고른다.
+    basename으로 걸러 "../" 등이 섞인 id가 임시 폴더 밖으로 빠져나가지 못하게 막는다."""
+    paths = [os.path.join(TEMP_IMAGE_PATH, os.path.basename(i)) for i in img_ids]
     return [p for p in paths if os.path.exists(p)]
 
 
@@ -342,9 +343,9 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
         logger.warning("⚠️ [JARVIS] 연결 키가 비어 있습니다 — tool_result를 받을 수 없어 "
                        "모든 도구 호출이 타임아웃으로 끝납니다.")
 
-    max_calls = _clamp_int(jarvis.get("max_calls", 4) or 4, 1, 8, 4)
-    tool_timeout = _as_float(jarvis.get("tool_timeout", 30) or 30, 30.0, *_TOOL_TIMEOUT_RANGE)
-    confirm_wait = _as_float(jarvis.get("confirm_wait", 30) or 30, 30.0, *_CONFIRM_WAIT_RANGE)
+    max_calls = _clamp_int(jarvis.get("max_calls", 4), 1, 8, 4)
+    tool_timeout = _as_float(jarvis.get("tool_timeout", 30), 30.0, *_TOOL_TIMEOUT_RANGE)
+    confirm_wait = _as_float(jarvis.get("confirm_wait", 30), 30.0, *_CONFIRM_WAIT_RANGE)
 
     tools = jarvis_tools.build_tools(jarvis)
     tools_tokens = jarvis_tools.estimate_tools_tokens(tools, llm_handler.GLOBAL_TOKENIZER)

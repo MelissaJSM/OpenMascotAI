@@ -200,6 +200,19 @@ def test_timeout_returns_timeout_error_to_llm(env):
     assert elapsed >= 0.9, "tool_timeout은 최소 1초로 클램프된다 (0.05초 설정을 그대로 쓰지 않는다)"
 
 
+def test_confirm_wait_zero_is_not_defaulted_to_thirty(env):
+    """confirm_wait: 0은 `... or 30` 관용구로 30이 되면 안 된다 — 그러면 confirm 위험군
+    도구의 타임아웃이 tool_timeout+30까지 늘어나 버린다."""
+    env.replies.append(_msg("", [("move_to_recycle_bin", {"path": "a.txt"})]))
+    env.replies.append(_msg("응답이 없네요"))
+    ws = FakeWebSocket()
+    started = time.perf_counter()
+    _run(ws, {"text": "x", "jarvis": _jarvis(tool_timeout=1, confirm_wait=0)})
+    elapsed = time.perf_counter() - started
+    assert json.loads(env.seen[1][0][-1]["content"]) == {"ok": False, "error": "timeout"}
+    assert elapsed < 5.0, "confirm_wait: 0이 30으로 되돌아가면 타임아웃이 31초 가까이 걸린다"
+
+
 def test_unknown_tool_and_bad_args_do_not_roundtrip(env):
     env.replies.append(_msg("", [("fly_to_moon", {}), ("set_volume", {"level": "loud"})]))
     env.replies.append(_msg("그건 못 해요"))
@@ -219,6 +232,28 @@ def test_timeouts_are_clamped_to_sane_range():
     assert chat._as_float(-3, 30.0, 0.0, 300.0) == 0.0, "confirm_wait는 0까지 허용"
 
 
+def test_settings_zero_is_not_defaulted_by_or_idiom():
+    """호출부가 `jarvis.get("x", default) or default`였을 때 0은 falsy라 default로
+    되돌아가 하한(0.0/1)을 낼 수 없었다. 헬퍼에 None이 아닌 0을 그대로 넘겨야 한다."""
+    assert chat._as_float(0, 30.0, *chat._CONFIRM_WAIT_RANGE) == 0.0, "confirm_wait: 0 → 0.0"
+    assert chat._as_float(0, 30.0, *chat._TOOL_TIMEOUT_RANGE) == 1.0, "tool_timeout: 0 → 하한 1.0"
+    assert chat._clamp_int(0, 1, 8, 4) == 1, "max_calls: 0 → 하한 1"
+
+
+def test_existing_image_paths_basenames_untrusted_ids(monkeypatch, tmp_path):
+    """image_id는 클라이언트가 그대로 보내는 값이라 "../" 등이 섞여도 TEMP_IMAGE_PATH
+    밖으로 나가면 안 된다 — basename만 취해 join한다."""
+    monkeypatch.setattr(chat, "TEMP_IMAGE_PATH", str(tmp_path))
+    (tmp_path / "safe.png").write_bytes(b"x")
+
+    paths = chat._existing_image_paths(["safe.png", "../../etc/passwd", "sub/dir/nope.png"])
+
+    assert len(paths) == 1, "basename 후 실제로 존재하는 파일만 남는다 — 경로 탈출 id는 걸러진다"
+    import os
+    assert os.path.dirname(paths[0]) == str(tmp_path)
+    assert os.path.basename(paths[0]) == "safe.png"
+
+
 # ── 실행 수 상한 ─────────────────────────────────────────────────
 
 def test_max_calls_exceeded_finishes_without_tools(env):
@@ -234,6 +269,22 @@ def test_max_calls_exceeded_finishes_without_tools(env):
     _run(ws, {"text": "x", "jarvis": _jarvis(max_calls=2)}, resolver=resolver)
     assert len(env.seen) == 3
     assert env.seen[2][1] == [], "상한 초과 마무리 호출은 tools 없이"
+    assert ws.sent[-1]["llm_response"] == "여기까지 했어요"
+
+
+def test_max_calls_zero_is_clamped_to_one_not_defaulted_to_four(env):
+    """max_calls: 0은 `... or 4` 관용구로 4가 되면 안 되고 하한 1로 클램프되어야 한다 —
+    즉 첫 도구 호출 이후 곧바로 tools 없이 마무리해야 한다."""
+    env.replies.append(_msg("", [("get_datetime", {})]))
+    env.replies.append(_msg("여기까지 했어요"))
+    ws = FakeWebSocket()
+
+    async def resolver(task):
+        await _resolve_next(ws, "12:00")
+
+    _run(ws, {"text": "x", "jarvis": _jarvis(max_calls=0)}, resolver=resolver)
+    assert len(env.seen) == 2
+    assert env.seen[1][1] == [], "max_calls: 0 → 하한 1이라 첫 호출 뒤 tools 없이 마무리"
     assert ws.sent[-1]["llm_response"] == "여기까지 했어요"
 
 
