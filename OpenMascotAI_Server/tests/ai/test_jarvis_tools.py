@@ -70,6 +70,12 @@ def test_build_tools_every_category_has_at_least_one_tool():
     ("toggle_wifi", {"on": False}, {}, "confirm"),
     ("close_app", {"name": "x", "force": "false"}, {}, "safe"),
     ("write_text_file", {"path": "a", "text": "x", "append": "false"}, {}, "confirm"),
+    # launch_app: 셸 호스트에 인자를 붙이거나 스크립트를 실행하면 run_powershell과 같은 위험
+    ("launch_app", {"name_or_path": "cmd", "args": "/c dir"}, {}, "confirm"),
+    ("launch_app", {"name_or_path": "cmd"}, {}, "safe"),
+    ("launch_app", {"name_or_path": "C:\\x\\run.bat"}, {}, "confirm"),
+    ("launch_app", {"name_or_path": "notepad", "args": "a.txt"}, {}, "safe"),
+    ("launch_app", {"name_or_path": "cmd", "args": "/c dir"}, {"confirm_master": False}, "confirm"),
 ])
 def test_risk_for(name, args, settings, expected):
     assert jt.risk_for(name, args, settings) == expected

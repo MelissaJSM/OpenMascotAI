@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import re
 import uuid
 from dataclasses import dataclass, field
@@ -72,6 +73,27 @@ def _close_app_risk(args: dict) -> Optional[str]:
     return "force_kill" if args.get("force") is True else None
 
 
+# 셸 호스트(인자 있음)·스크립트 실행은 run_powershell과 같은 위험 — 클라이언트 AppAliases와 같은 규칙.
+_SHELL_HOSTS = {
+    "cmd", "powershell", "pwsh", "wt", "wscript", "cscript",
+    "mshta", "rundll32", "regsvr32", "msiexec", "bash", "wsl",
+    "파워셸", "명령 프롬프트", "터미널",
+}
+_SCRIPT_EXTS = (".bat", ".cmd", ".ps1", ".vbs", ".js", ".wsf")
+
+
+def _launch_risk(args: dict) -> Optional[str]:
+    name = str(args.get("name_or_path") or "").strip().lower()
+    if not name:
+        return None
+    if name.endswith(_SCRIPT_EXTS):
+        return "powershell"
+    base = os.path.splitext(os.path.basename(name.replace("\\", "/")))[0].strip()
+    if base in _SHELL_HOSTS and args.get("args"):
+        return "powershell"
+    return None
+
+
 def _write_risk(args: dict) -> Optional[str]:
     # 덮어쓰기 여부는 파일 존재를 아는 클라이언트가 최종 판정(스펙 §5). append면 확인 불필요.
     return None if args.get("append") is True else "file_overwrite"
@@ -83,9 +105,10 @@ TITLE = _s("window title substring (case-insensitive)")
 
 CATALOG: List[ToolSpec] = [
     # ── 4.1 app ───────────────────────────────────────────────────────────────
-    ToolSpec("launch_app", "app", "Launch an app by alias, Start-menu name, or path",
+    ToolSpec("launch_app", "app",
+             "Launch an app by alias, Start-menu name, or path (shell/script targets with args need confirmation)",
              {"name_or_path": _s("e.g. notepad, 계산기, chrome, C:\\\\x.exe"), "args": _s("command-line args")},
-             ("name_or_path",)),
+             ("name_or_path",), dynamic_risk=_launch_risk),
     ToolSpec("close_app", "app", "Close an app gracefully; force=true kills it",
              {"name": _s("process or window name"), "force": _b()}, ("name",), dynamic_risk=_close_app_risk),
     ToolSpec("restart_app", "app", "Close then relaunch an app", {"name": _s()}, ("name",)),
