@@ -1,0 +1,302 @@
+# 자비스 모드(Jarvis Mode) 설계 — 대화 + Windows 작업 제어
+
+- 날짜: 2026-08-22
+- 범위: 서버(`OpenMascotAI_Server`) + 클라이언트(`OpenMascotAI_Client`) 공통 → 루트 `docs/superpowers/specs/`에 둔다.
+- 단계: **1단계 = 명령형 도구 제어**(이 문서). 2단계(화면 보고 클릭·타이핑하는 GUI 에이전트)는 같은 카탈로그에 `ui_*` 도구를 추가하는 형태로 별도 스펙.
+
+## 1. 목표와 비목표
+
+### 목표
+- 설정창의 **자비스 모드 토글**을 켜면, 기존 대화(페르소나·기억·요약·감정·TTS·RAG)는 그대로 유지한 채 캐릭터가 **말과 동시에 Windows 작업을 수행**한다.
+  - "메모장 켜줘" → 실행 → 캐릭터 말투로 "켰어요" + TTS.
+  - "오늘 기분 어때?" → 도구 없이 평소처럼 대화.
+  - "내일 비 와?" → 기존 RAG 웹검색이 답한다(자비스는 RAG를 대체하지 않는다).
+- 위험한 작업은 **안전 등급제**: 기본적으로 되묻고, 사용자가 설정 탭에서 항목별로 끌 수 있다.
+- 모드 OFF일 때는 **기존 코드 경로와 100% 동일**(회귀 0, 프롬프트에 한 글자도 추가하지 않음).
+- LLM 후보 Qwen3 27B(1순위)·Gemma4 27B 모두에서 동작. llama.cpp `--jinja` 네이티브 툴콜 사용, 실패 시 JSON 폴백.
+
+### 비목표 (1단계)
+- 스크린샷 좌표 클릭/드래그 등 GUI 에이전트(2단계).
+- 별도 사이드카 프로세스(A안: Unity 클라가 직접 실행).
+- RAG 웹검색을 도구로 전환하는 것(현재 라우터 유지).
+- 서버 측 설정 저장(자비스 설정은 클라 한 곳에만 저장하고 요청마다 실어 보낸다).
+
+## 2. 전체 구조
+
+```
+[클라 Unity]                                        [서버 FastAPI]                         [llama.cpp]
+ 채팅 입력 ── op:chat {text, jarvis:{...}} ───────▶ handle_chat
+                                                      ├ jarvis.enabled → tools 구성(설정 필터) ─▶ /v1/chat/completions (tools, tool_choice:auto)
+                                                      │                                      ◀─ tool_calls | 일반 답변
+ ◀── op:tool_request {call_id,name,args,risk,say} ────┤ (tool_calls 있을 때, 호출당 1건)
+ JarvisToolDispatcher: 허용/확인 판정 → 실행
+ ── op:tool_result {call_id,ok,output,error?} ───────▶├ role:tool 메시지 추가 → 재호출 (최대 max_calls)
+ ◀── op:status {stage:"tool_running"}                  │
+ ◀── op:chat_result {llm_response,emotion,audio...} ──┘ (기존 포맷 그대로)
+```
+
+- 서버 = "머리": LLM 루프, **도구 카탈로그(정의·인자 스키마·카테고리·기본 위험등급)의 단일 출처**, 위험등급 계산.
+- 클라 = "손": 이름으로 디스패치해 실행, 확인 UI, 로그. 클라는 도구 정의를 따로 들고 있지 않고 `name`→구현 매핑만 가진다.
+- 도구 정의 추가는 서버 카탈로그 1곳 + 클라 구현 1곳. 카탈로그에 있는데 클라에 구현이 없으면 클라가 `ok:false, error:"not_implemented"`를 돌려주고 캐릭터가 "아직 못 해요"라고 말한다.
+
+## 3. WS 프로토콜 추가분
+
+| op | 방향 | 필드 |
+|---|---|---|
+| `chat` | C→S | 기존 필드 + `jarvis: {enabled, confirm:{master, powershell, power, recycle, force_kill, file_overwrite, input}, allow:{app, window, system, display, file, web, shell, media, input, timer, clipboard, notes, screen, self, network}, max_calls, tool_timeout}` (enabled=false면 나머지 생략 가능) |
+| `tool_request` | S→C | `call_id(str), name, args(dict), risk("safe"\|"confirm"), say(str, 선택 — 캐릭터가 실행 전에 할 짧은 멘트)` |
+| `tool_result` | C→S | `call_id, ok(bool), output(str, ≤2000자 — 클라에서 잘라 보냄), error(str, 선택)`; 거부는 `ok:false, error:"denied_by_user"`, 시간 초과는 `"confirm_timeout"`, 미구현 `"not_implemented"`, 카테고리 차단 `"category_disabled"` |
+| `tool_result` (이미지) | C→S | `capture_screen` 계열은 기존 `POST /upload/image`로 먼저 올린 뒤 `output`에 `image_id`를 담아 보낸다. 서버는 이 `image_id`를 다음 LLM 호출의 이미지로 첨부한다(기존 `image_paths` 경로 재사용). |
+| `status` | S→C | 기존 `stage` 값에 `"tool_running"` 추가 |
+
+- 서버는 `tool_request` 후 `tool_result`를 **`tool_timeout`**(기본 30s; risk=confirm이면 `confirm_wait + tool_timeout`) 동안 기다린다. 초과 시 LLM에 `ok:false, error:"timeout"`을 돌려준다.
+- 한 턴 최대 도구 왕복 `max_calls`(기본 4, 설정 1~8). 초과 시 tools 없이 마지막 호출을 1회 해 "여기까지 했다"는 발화를 받는다.
+- `call_id`는 서버가 발급(uuid4 앞 8자). 중복·지연 도착 `tool_result`는 무시. WS 끊김 시 대기 중인 future 모두 취소.
+- `tool_result`는 `handle_chat`이 돌고 있는 동안 같은 WS 수신 루프로 들어오므로, `app.py` 수신 루프는 `op=="tool_result"`를 **연결별 대기 테이블**(`call_id → asyncio.Future`)에 resolve한다. `handle_chat` 내부 루프는 `await` 구조(기존 `asyncio.to_thread(process_chat)` 단일 호출을 "LLM 호출은 to_thread, 도구 대기는 await" 루프로 분해).
+
+## 4. 도구 카탈로그 (v1)
+
+표기: `이름(인자)` — 설명 / 기본 risk. **카테고리**는 설정 탭의 허용 토글 단위이며, 꺼진 카테고리의 도구는 프롬프트에서 빠진다.
+모든 `output`은 ≤2000자로 자른다. 경로 인자는 `~`·환경변수(`%USERPROFILE%`)·상대경로(바탕화면 기준)를 클라가 정규화한다.
+
+### 4.1 앱·프로세스 (`app`)
+| 도구 | 설명 | risk |
+|---|---|---|
+| `launch_app(name_or_path, args?)` | 별칭표(메모장·계산기·그림판·탐색기·터미널·설정·작업관리자·브라우저·카카오톡·디스코드 등) → Start 메뉴 `.lnk` 검색 → 경로/PATH 순으로 해석해 실행. `.exe/.lnk/.bat/.cmd`·URI만 허용 | safe |
+| `close_app(name, force?)` | 창에 WM_CLOSE. `force=true`면 Kill | safe / force=confirm |
+| `restart_app(name)` | close → launch | safe |
+| `list_processes(sort: cpu\|memory, top?)` | 상위 N개 프로세스(이름·PID·CPU%·메모리) | safe |
+| `kill_process(name_or_pid)` | 강제 종료 | confirm |
+| `is_running(name)` | 실행 여부 | safe |
+
+### 4.2 창 (`window`)
+| 도구 | 설명 | risk |
+|---|---|---|
+| `list_windows()` | 보이는 최상위 창 제목·프로세스·모니터 | safe |
+| `get_active_window()` | 현재 포커스 창 | safe |
+| `focus_window(title)` | 부분 일치 포커스 | safe |
+| `arrange_window(title, action: minimize\|maximize\|restore\|left\|right\|center\|fullscreen_off, monitor?)` | 배치/이동(기존 `WorkAreaProvider` 재사용) | safe |
+| `close_window(title)` | WM_CLOSE | safe |
+| `set_always_on_top(title, on)` | 항상 위 | safe |
+| `show_desktop()` / `minimize_all()` | 바탕화면 보기 | safe |
+| `snap_layout(layout: two_side_by_side\|three_columns, titles[])` | 여러 창 동시에 배치 | safe |
+
+### 4.3 시스템 (`system`)
+| 도구 | 설명 | risk |
+|---|---|---|
+| `set_volume(level 0-100)` / `get_volume()` / `set_mute(on)` | CoreAudio | safe |
+| `set_app_volume(app, level)` | 앱별 믹서 볼륨 | safe |
+| `power(action: lock\|sleep\|hibernate\|shutdown\|restart\|sign_out, delay_sec?)` | lock만 safe, 나머지 confirm | safe / confirm |
+| `cancel_shutdown()` | `shutdown /a` | safe |
+| `get_system_info()` | CPU/RAM/GPU·VRAM/디스크/배터리/가동시간(기존 모니터링 재사용) | safe |
+| `get_battery()` | 잔량·충전 여부·예상 시간 | safe |
+| `empty_recycle_bin()` | 휴지통 비우기 | confirm |
+| `open_settings_page(page)` | `ms-settings:` URI(디스플레이·소리·블루투스·네트워크·업데이트·앱·개인정보…) 별칭표 | safe |
+| `toggle_dark_mode(on)` | 앱/시스템 테마(레지스트리) | safe |
+| `set_wallpaper(path)` | 배경화면 | safe |
+
+### 4.4 디스플레이 (`display`)
+| 도구 | 설명 | risk |
+|---|---|---|
+| `set_brightness(level)` | WMI(노트북/지원 모니터). 미지원이면 에러 반환 | safe |
+| `turn_off_display()` | SC_MONITORPOWER | safe |
+| `set_night_light(on)` | 레지스트리 토글(지원 안 되면 `open_settings_page("night_light")` 안내) | safe |
+| `list_monitors()` | 모니터·해상도·주모니터 | safe |
+
+### 4.5 파일·폴더 (`file`)
+| 도구 | 설명 | risk |
+|---|---|---|
+| `open_path(path)` | 탐색기/연결 프로그램 | safe |
+| `open_with(path, app)` | 지정 앱으로 열기 | safe |
+| `list_dir(path, pattern?)` | 항목 ≤200 | safe |
+| `find_files(pattern, root?, max?)` | 바탕화면/문서/다운로드 기본 루트, 결과 ≤50 | safe |
+| `get_file_info(path)` | 크기·날짜·종류 | safe |
+| `read_text_file(path, max_chars?)` | 텍스트 ≤4000자(.txt/.md/.json/.csv/.log 등) | safe |
+| `write_text_file(path, text, append?)` | 새 파일 safe, **기존 파일 덮어쓰기 confirm** | safe / confirm |
+| `create_folder(path)` | | safe |
+| `rename(path, new_name)` | | safe |
+| `copy(src, dst)` / `move(src, dst)` | 대상 존재 시 confirm | safe / confirm |
+| `move_to_recycle_bin(path)` | **영구 삭제 도구는 없음** | confirm |
+| `zip(paths[], dst)` / `unzip(src, dst)` | | safe |
+| `recent_files(max?)` | 최근 항목 | safe |
+
+### 4.6 웹 (`web`)
+| 도구 | 설명 | risk |
+|---|---|---|
+| `open_url(url)` | 기본 브라우저 | safe |
+| `web_search_open(query, engine?: google\|naver\|youtube\|bing\|duckduckgo)` | 검색 결과 페이지 열기 | safe |
+| `open_site(alias)` | 유튜브·넷플릭스·지메일·깃허브·네이버 등 별칭표 | safe |
+
+### 4.7 셸 (`shell`) — 기본 **비활성**
+| 도구 | 설명 | risk |
+|---|---|---|
+| `run_powershell(script, timeout?)` | `powershell.exe -NoProfile -NonInteractive`, 출력 ≤2000자, 타임아웃 기본 30s. 확인창에 스크립트 전문 표시 | **confirm(항상; 마스터 OFF여도 shell 토글로 독립 제어)** |
+| `run_command(cmd)` | cmd.exe 한 줄 | confirm(동일) |
+
+### 4.8 미디어 (`media`)
+| 도구 | 설명 | risk |
+|---|---|---|
+| `media_control(action: play_pause\|next\|prev\|stop)` | VK_MEDIA_* | safe |
+| `get_now_playing()` | GlobalSystemMediaTransportControls(WinRT) — 제목·아티스트·앱; 미지원 시 에러 | safe |
+| `play_file(path)` | 연결 프로그램으로 재생 | safe |
+| `open_camera()` / `open_sound_mixer()` | 해당 앱 | safe |
+
+### 4.9 입력 보조 (`input`)
+| 도구 | 설명 | risk |
+|---|---|---|
+| `type_text(text, window?)` | 지정/활성 창에 텍스트 입력(SendInput, 유니코드) | confirm(설정 `confirm.input`, 기본 ON) |
+| `send_hotkey(keys, window?)` | `ctrl+s`, `alt+f4`, `win+d` 등 | confirm(동일) |
+| `press_key(key)` | 단일 키 | confirm(동일) |
+- 1단계에서 허용하는 유일한 "GUI 직접 조작"이며 좌표는 쓰지 않는다. 기본 묻기 ON.
+
+### 4.10 타이머·알림 (`timer`)
+| 도구 | 설명 | risk |
+|---|---|---|
+| `set_timer(seconds, label)` / `set_alarm(time "HH:MM", label)` | 만료 시 기존 notification 경로로 캐릭터가 말한다 | safe |
+| `add_reminder(datetime, text)` | 날짜 지정 알림(앱 재시작 후에도 유지 — 클라 로컬 저장) | safe |
+| `list_timers()` / `cancel_timer(id_or_label)` | | safe |
+| `notify(title, text)` | Windows 토스트(기존 `NotificationManager`) | safe |
+| `get_datetime()` | 현재 날짜·시각·요일 | safe |
+
+### 4.11 클립보드 (`clipboard`)
+| 도구 | 설명 | risk |
+|---|---|---|
+| `get_clipboard_text()` / `set_clipboard_text(text)` | | safe |
+| `clipboard_history(max?)` | Win+V 기록 (WinRT `Clipboard.GetHistoryItemsAsync`, 미지원 시 에러) | safe |
+
+### 4.12 메모 (`notes`)
+| 도구 | 설명 | risk |
+|---|---|---|
+| `take_note(text, title?)` | 클라 로컬 `Notes/` 마크다운에 추가 | safe |
+| `read_notes(query?, max?)` / `list_notes()` | | safe |
+| `delete_note(id)` | 휴지통 폴더로 이동 | confirm(recycle) |
+| `add_todo(text)` / `list_todos()` / `complete_todo(id)` | 간단 할 일 목록 | safe |
+
+### 4.13 화면 (`screen`) — 읽기 전용 비전
+| 도구 | 설명 | risk |
+|---|---|---|
+| `capture_screen(monitor?\|window?)` | 기존 캡처 경로로 JPEG → `/upload/image` → `image_id` 반환 → 서버가 다음 LLM 호출에 첨부 ("지금 화면에 뭐 떠 있어?", "이 오류창 뭐야?") | safe |
+| `save_screenshot(path?)` | 파일로 저장(기본 Pictures/Screenshots) | safe |
+| `ocr_active_window()` | Windows.Media.Ocr(WinRT) 텍스트 추출 ≤2000자 | safe |
+
+### 4.14 마스코트 자체 (`self`)
+| 도구 | 설명 | risk |
+|---|---|---|
+| `mascot(action: open_settings\|open_tab(name)\|toggle_observe(on)\|toggle_tts(on)\|set_tts_volume(level)\|hide\|show\|move_to(corner)\|set_character(name)\|open_log)` | 캐릭터/앱 자신을 제어 | safe |
+| `mascot_status()` | 관찰 모드·TTS·현재 캐릭터·서버 연결 상태 | safe |
+
+### 4.15 네트워크 (`network`)
+| 도구 | 설명 | risk |
+|---|---|---|
+| `get_network_status()` | 연결 종류·SSID·IP·인터넷 가능 여부 | safe |
+| `toggle_wifi(on)` / `toggle_bluetooth(on)` | `netsh`/WinRT Radios | confirm(power 그룹) |
+| `ping(host)` | 4회 평균 | safe |
+| `speed_test_open()` | fast.com 열기 | safe |
+
+총 **약 70개**. 프롬프트 토큰 관리는 §6 참고.
+
+## 5. 안전 등급제
+
+- 기본 `risk`는 서버 카탈로그에 고정(LLM은 바꿀 수 없다). 클라는 서버가 보낸 `risk`와 **자기 설정**을 다시 대조해 최종 판정한다(서버를 믿지 않는 이중 검사 — 클라 설정이 최종).
+- confirm 그룹과 설정 토글 대응: `powershell`(shell 전체) · `power`(전원·네트워크 토글) · `recycle`(휴지통 이동·휴지통 비우기·메모 삭제) · `force_kill`(강제 종료) · `file_overwrite`(덮어쓰기·대상 존재 복사/이동) · `input`(입력 보조).
+- 확인 UI: 말풍선 아래 캐릭터 멘트("정말 종료할까요?") + **네/아니오 버튼** + 카운트다운. STT가 켜져 있고 설정이 허용하면 "응/네/해/아니/하지마" 음성으로도 답한다. 대기 시간 초과 = 거부.
+- `run_powershell`·`run_command`는 확인창에 스크립트 **전문**을 보여준다.
+- 영구 삭제·포맷·레지스트리 임의 편집·관리자 권한 상승 도구는 **제공하지 않는다**(필요하면 사용자가 PowerShell을 켜고 확인을 거친다).
+- 모든 실행은 클라 로그에 `[JARVIS] name(args) → ok/err (ms)`로 남고, 자비스 탭 "최근 실행 기록"(20건)과 기존 로그창에서 볼 수 있다.
+- 자비스 모드 토글 및 탭 진입에 **잠금 비밀번호 요구** 옵션(기본 OFF).
+
+## 6. 서버 설계
+
+### 6.1 파일
+- 신설 `Core/ai/jarvis_tools.py`
+  - `CATALOG: list[ToolSpec]` — `name, category, description(≤12단어), parameters(JSON Schema), risk_group(None|"powershell"|"power"|"recycle"|"force_kill"|"file_overwrite"|"input"), dynamic_risk(callable(args)->group|None)`(예: `close_app`의 `force`, `write_text_file`의 덮어쓰기는 클라가 판정 — 서버는 힌트만).
+  - `build_tools(jarvis_settings) -> (tools_json: list, risk_of: Callable[[name,args], "safe"|"confirm"])` — `allow` 카테고리 필터 + `confirm` 설정 반영.
+  - `estimate_tools_tokens(tools_json, tokenizer) -> int` — 컨텍스트 예산 차감용.
+  - `parse_tool_calls(message) -> list[ToolCall]` — `message.tool_calls` 우선, 없으면 `content`가 `{"name":..,"arguments":..}`(또는 `<tool_call>` 태그)로 보이면 1회 폴백 파싱. 인자 JSON 오류는 `ToolCall(error=...)`.
+- `Core/ai/llm_handler.py`
+  - `_execute_llm_request(..., tools: list|None=None, raw_message: bool=False)` — tools 있으면 payload에 `tools`, `tool_choice:"auto"`; `raw_message=True`면 `content` 문자열 대신 `message` dict 반환(툴콜 루프용). 기존 호출자는 변화 없음.
+  - `generate_llm_response(...)`는 그대로 두고, 신규 `build_chat_messages(...)`(현재 내부에서 만드는 messages를 꺼내 쓰는 함수)와 `run_jarvis_turn(messages, tools, ...)`를 추가 — 루프는 `chat.py`가 돈다.
+- `Core/ai/llm_prompts.py` — `JARVIS_SYSTEM_ADDENDUM`(자비스 ON일 때만 시스템 프롬프트 끝에 붙는 4~6줄): 도구로 할 수 있는 일은 말만 하지 말고 호출 / 결과 받은 뒤 캐릭터 말투로 1~2문장 보고 / 실패·거부는 솔직히 / 불확실하면 `list_windows`·`find_files`로 먼저 확인 / 사용자가 명시하지 않은 파괴적 작업은 하지 않음 / 도구 결과 원문을 그대로 읽지 말 것.
+- `Core/server/handlers/chat.py`
+  - `jarvis = data.get("jarvis")`; `enabled`가 아니면 기존 경로 그대로.
+  - enabled면: `tools, risk_of = build_tools(jarvis)` → 컨텍스트 토큰 예산에서 `estimate_tools_tokens` 차감해 `fetch_chat_context` 호출 → 루프:
+    1. `msg = await to_thread(run_jarvis_turn, messages, tools)`
+    2. `calls = parse_tool_calls(msg)`; 없으면 `llm_out = content` → 기존 감정/TTS/`chat_result`.
+    3. 있으면 각 call에 대해 `status tool_running` 전송 → `tool_request`(call_id, risk=risk_of(name,args), say=msg.content 앞 60자 or None) → `await wait_tool_result(client_id, call_id, timeout)` → `messages += [assistant(tool_calls), tool(result)]` → 1로. `max_calls` 초과 시 tools 없이 마지막 호출.
+  - 인자 스키마 위반·미등록 도구는 클라 왕복 없이 서버가 `tool` 메시지로 에러 반환.
+  - 대화 로그 기록: `record_log(text, llm_res, ...)`에 더해 실행 도구 요약 한 줄(`[도구] launch_app(notepad) ok; set_volume(30) ok`)을 **assistant 응답 뒤에 괄호로 덧붙여** 저장한다 → 다음 턴 문맥에 남는다. TTS/화면 표시용 `llm_response`에는 넣지 않는다.
+- `Core/server/app.py` — 수신 루프에 `op=="tool_result"` → `ToolResultWaiter.resolve(client_id, call_id, data)`; 연결 종료 시 `ToolResultWaiter.cancel_all(client_id)`. `ToolResultWaiter`는 `Core/server/tool_waiter.py` 신설(연결별 `dict[call_id, Future]`).
+
+### 6.2 프롬프트 토큰·KV 캐시
+- 70개 도구 전체 ≈ 3.5~4k 토큰. 설명 ≤12단어, enum 인자, `description` 없는 인자로 압축해 **≤3.5k** 목표. 카테고리 OFF면 그만큼 빠진다(기본 shell OFF).
+- tools는 채팅 템플릿이 system 영역에 넣으므로 대화 앞 접두로 고정 → SLOT_CHAT KV 캐시에 남아 **모드 ON 유지 시 첫 턴만 pp +2~4s**, 이후 0에 수렴. 모드 토글·카테고리 변경 시 접두가 바뀌어 1회 재처리.
+- `fetch_chat_context`에 넘기는 예산에서 tools 토큰을 빼 컨텍스트 초과를 막는다.
+- 도구 호출 턴은 LLM 호출 +1회(27B 기준 +3~6s). `say`로 캐릭터가 먼저 한마디 하게 해 체감을 줄인다.
+
+### 6.3 오류 처리
+- LLM이 `tool_calls`를 냈지만 이름이 카탈로그에 없음 → `tool` 메시지 `{"ok":false,"error":"unknown_tool"}`.
+- 클라 `ok:false` → 그대로 `tool` 메시지로 전달, 캐릭터가 사유 설명.
+- 타임아웃·거부·WS 끊김 → 위와 동일 혹은 루프 중단(끊김).
+- 폴백 파서가 실패하면 content를 일반 답변으로 취급(무한 루프 없음).
+
+## 7. 클라이언트 설계
+
+### 7.1 구조 (`Assets/Scripts/OpenMascotAI/Jarvis/`, asmdef `OpenMascotAI.Jarvis`)
+- `JarvisSettings`(AppSettings 필드 묶음) — enabled, lockRequired, confirm.*, allow.*, confirmWaitSec(30), maxCalls(4), toolTimeoutSec(30), voiceConfirm(true), showInLog(true).
+- `IJarvisTool { string Name; JarvisRisk Evaluate(args); Task<ToolOutcome> Run(args, CancellationToken); bool NeedsMainThread; }`
+- `JarvisToolRegistry` — 이름 → 구현. 카테고리별 클래스: `AppTools`, `WindowTools`, `SystemTools`, `DisplayTools`, `FileTools`, `WebTools`, `ShellTools`, `MediaTools`, `InputTools`, `TimerTools`, `ClipboardTools`, `NotesTools`, `ScreenTools`, `SelfTools`, `NetworkTools`.
+- `JarvisToolDispatcher` — `tool_request` 수신 → 카테고리 허용 검사 → 구현 조회 → `risk` 최종 판정(서버 risk ∨ 로컬 Evaluate, 설정 토글 반영) → confirm이면 `JarvisConfirmPanel` → 실행(스레드풀; `NeedsMainThread`면 메인 디스패치) → 출력 2000자 절단 → `tool_result`. 동시 실행 없음(큐; 턴당 순차).
+- `JarvisConfirmPanel` — 말풍선 하단 네/아니오 + 카운트다운 + (shell) 스크립트 전문 스크롤 박스. 기존 팝업 크롬 재사용, CanvasGroup 알파 0 프레임 렌더 금지 규칙 적용. STT 음성 확인 훅.
+- `JarvisExecutionLog` — 링버퍼 20건 + 기존 로그창 `[JARVIS]` 라인.
+- `ServerClient.Jarvis.cs` partial — `SendChat`에 `jarvis` 직렬화, `WsOpParser`에 `tool_request`/`status tool_running` 케이스, `SendToolResult`.
+- Win32 interop은 기존 `Windows/Win32Process.cs`·`WorkAreaProvider.cs`·`NotificationManager.cs`·`Capture/`를 재사용하고, 새 P/Invoke(CoreAudio COM, SHFileOperation, SendInput, SetSuspendState, SystemParametersInfo, WMI 밝기)는 `Jarvis/Native/`에 모은다. WinRT(OCR·NowPlaying·클립보드 기록)는 IL2CPP에서 `Windows.winmd` 참조로 접근 — 실패하면 해당 도구만 `not_supported` 반환(빌드 실패로 번지지 않게 try/catch + 런타임 probe).
+- 타이머/리마인더/메모/할일은 `SettingsPaths` 아래 `Jarvis/` 폴더 JSON·MD 파일로 영속.
+
+### 7.2 설정창 자비스 탭 (`TabsEnum.Jarvis` 추가)
+| 구역 | 항목 | 기본 |
+|---|---|---|
+| 모드 | 자비스 모드 켜기 | OFF |
+| | 모드 변경·탭 진입에 잠금 비밀번호 요구 | OFF |
+| 확인 | 위험 작업 전에 한 번 더 묻기(마스터) | ON |
+| | ├ PowerShell/명령 실행 (마스터와 독립) | ON |
+| | ├ 전원·네트워크 토글 | ON |
+| | ├ 휴지통 이동·비우기·메모 삭제 | ON |
+| | ├ 강제 종료 | ON |
+| | ├ 파일 덮어쓰기 | ON |
+| | ├ 키보드 입력 보조 | ON |
+| | 확인 대기 시간(초) | 30 |
+| | 음성으로 확인 허용(STT 켜짐일 때만 활성) | ON |
+| 도구 허용 | 앱·프로세스 / 창 / 시스템 / 디스플레이 / 파일 / 웹 / 셸 / 미디어 / 입력 보조 / 타이머·알림 / 클립보드 / 메모·할일 / 화면 / 마스코트 / 네트워크 | 전부 ON, **셸 OFF** |
+| 한도 | 한 턴 최대 도구 호출 수 | 4 (1~8) |
+| | 도구 실행 타임아웃(초) | 30 |
+| 기록 | 실행 로그를 로그창에 표시 | ON |
+| | 최근 실행 기록(읽기 전용 20건) + 지우기 | — |
+| 도움 | 카테고리별 "이런 말을 할 수 있어요" 예문(접이식) | — |
+
+- 마스터 묻기 OFF → 하위(PowerShell 제외) 비활성 표시. 바인딩은 `SettingsBindingInstaller` 패턴, 저장은 `AppSettings`/`SettingsStore` 기존 경로.
+- 트레이 메뉴에 "자비스 모드" 체크 항목 추가(설정 탭과 동기화).
+
+### 7.3 연출
+- `status tool_running` → 기존 로딩 표정(`oma:loading`) 재사용, 말풍선에 "…작업 중".
+- `tool_request.say`가 있으면 즉시 말풍선에 표시(TTS는 최종 응답만 — 중복 음성 방지).
+
+## 8. 테스트
+
+### 서버 (pytest, 기존 966 유지)
+- `tests/ai/test_jarvis_tools.py` — 카탈로그 무결성(이름 중복·스키마 유효·설명 길이·카테고리), `build_tools` 필터/risk 계산표, 토큰 추정 ≤3.5k(전체 ON), `parse_tool_calls` 네이티브/폴백/오류.
+- `tests/server/test_chat_jarvis.py` — 가짜 llama(시퀀스 응답)·가짜 WS로: 도구 없음 경로 = 기존과 동일 payload, 도구 1회·2회 루프, max_calls 초과, timeout, denied, unknown_tool, 스키마 위반, WS 끊김 취소, 로그 기록 문자열, 컨텍스트 예산 차감.
+- `tests/server/test_tool_waiter.py`.
+
+### 클라이언트
+- EditMode: 디스패처 허용/확인 판정표(서버 risk × 로컬 설정), 인자 정규화(경로·별칭), 출력 절단, 큐 순차성, 타이머 영속 직렬화, 메모 파일, 폴백 `not_implemented`.
+- PlayMode 체크리스트(사용자 실측): 메모장 실행/종료, 창 좌우 배치, 볼륨, 휴지통 이동 확인·거부·타임아웃, PowerShell 확인창 전문 표시, 화면 캡처 → "화면에 뭐 있어?", 타이머 만료 알림, 모드 OFF 회귀(기존 대화 동일).
+
+### 모델 실측
+- Qwen3 27B·Gemma4 27B 각각: 도구 발화 20 + 일반 대화 20 + 애매한 10("메모장 켜는 법 알아?"는 호출 안 해야 함) → 오호출/미호출/인자 오류 표 → `JARVIS_SYSTEM_ADDENDUM` 문구·도구 설명 조정. 결과는 `docs/superpowers/specs/`에 부록으로 기록.
+
+## 9. 구현 순서(요약 — 상세는 플랜)
+1. 서버 카탈로그·`build_tools`·파서 + 테스트.
+2. 서버 루프(`chat.py`·`tool_waiter`·`llm_handler` tools) + 테스트.
+3. 클라 프로토콜·디스패처·확인 패널·설정 탭(도구 0개로도 왕복이 되는 골격).
+4. 클라 도구 카테고리별 구현(앱·창·시스템·파일·웹 → 타이머·클립보드·메모·미디어·디스플레이 → 입력·화면·마스코트·네트워크·셸).
+5. 모델 실측·프롬프트 튜닝 → 빌드·PlayMode 체크리스트.
