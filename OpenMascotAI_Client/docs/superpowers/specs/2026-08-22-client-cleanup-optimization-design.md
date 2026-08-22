@@ -76,3 +76,20 @@
 ## 후속(이번 범위 밖)
 
 클라이언트 에셋 정리(프리팹·이미지·리소스) → 저장소 전반 잔여물. 각각 별도 spec.
+
+## 구현 결과 (2026-08-22, 커밋 d88a3a2..69adb81, 35커밋)
+
+**테스트**: EditMode 850건 중 849 → **899건 중 898** 통과(실패 1건은 서드파티 `OrtUnityEnvTest.GetOrtLibPathExists` 기존). 배치 컴파일 error 0. 릴리스 빌드(IL2CPP, `PlayerBuild.Win64`) 2회 성공(Phase 1 말·최종) — 스모크에서 `MissingMethod/TypeLoad` 0건.
+
+**Phase 1 (동작 불변)**: 일회성 에디터 도구 3종·미참조 타입 2종·`CaptureUseExample` 삭제, Missing Script 스캔 도구(0건) / `Status/` 해체(Server·Live2D·GUI, 네임스페이스=폴더; TMP 예제 3파일의 미사용 `using OpenMascotAI.Status` 제거) / partial 분할 7건 — `LockController`(+`Settings/LockPasswordHasher` asmdef·KAT 포함 테스트 6), `LogController`, `ServerClient`(+신규 `Server/Protocol` asmdef: `WsOpParser`·`ServerUrls` 불변 객체, 테스트 8), `SettingController`, `UiRuntimeBootstrap`, `CharacterLoader`(+`LoadedCharacter`·`Live2DOwnedParameters` 테스트 3), `CharacterUiBaker`(Editor) / 배치 빌드 진입점 `PlayerBuild.Win64` / 클라 `CLAUDE.md` 신설.
+- 빌드 스모크가 잡은 결함: 신규 포터블 설치(빈 `settings.json`) 첫 실행에서 `http://:/health` URI 예외로 인트로가 멈춤 → `HealthUrl` 빈 값 폴백(localhost:3545) + 예외 가드(63093c2). `AppSettings` 기본값은 레거시 마이그레이션 가드(`Defaults_MatchLegacyGetPlayerPrefDefaults`)를 지키려 변경하지 않음.
+
+**Phase 2 (성능)** — 측정 인프라: `Diagnostics/PerfProbe`(순수, 테스트) + 디버그 탭 **측정 모드**(설정창을 닫아도 60초 측정 지속; 유휴 CPU%·프레임·alloc/frame, `startup`·`load <id>` 단계 타임라인, `capture:` 분해 grab/convert/encode/upload/main-thread/jpeg/alloc/encode@worker|main). 개선:
+- 유휴: `SatelliteLayoutEngine` dirty 플래그(입력 `LayoutInput` 동등 비교, 바운즈 폴링 0.033s, 0.5s 강제 재평가), `SettingController.Update`의 매 프레임 `DataDownLoadLock` 제거(다운로드 busy 이벤트), IME 모드 변경 시에만 대입, `MicrophoneRecord` 160샘플 블록 버퍼 재사용(+`Audio/MicRingBlocks` 순수 산술 테스트 7, 워커 풀 복사), `ClickThroughController` 마우스 정지 시 히트테스트 생략(0.1s + 창 열기/닫기 즉시 재평가). 15-6(부팅 시 그래픽 설정 복원)은 코드 추적 결과 `UiRuntimeBootstrap.Install → SettingsBindingInstaller.LoadAll → ApplyPreview`로 **이미 적용됨** — 정찰 오류, 변경 없음.
+- 캡처: bgrx 직접 nearest 샘플링(`Capture/Sampling/PixelSampler` asmdef, 테스트 7), 버퍼 재사용, JPEG 인코딩 워커 이전(`EncodeArrayToJPG`, sRGB 포맷 = 구 Texture2D RGBA32와 동일 해석; 워커 미지원 시 메인 폴백 1회 경고·이후 고정), 실패 백오프·`try/finally`. 캡처당 할당 ≈25MB → JPEG 바이트만(첫 캡처만 버퍼 8.3MB), 메인 스레드 인코딩 제거(워커 지원 시).
+- 기동·로드: 인트로 업데이트 확인·헬스 체크 병렬(`PrefetchSlot` 세대 토큰+Discard, 테스트 4), VAD SHA1 워커, Live2D 로더 파일 I/O 프리패치(`FilePrefetchQueue` 윈도 3, 테스트 3+LoadAsync 경로 1), `UnloadUnusedAssets` 6회→`GameManager.OnDestroy` 1회(종료 시 생략).
+
+**편차**: 1-C `ttsfilter.js` 항목은 서버 스펙의 것이며 클라에 없음 / 15-6 변경 없음(위) / 17-2 동시 발주 윈도 3(리뷰 반영) / 측정 모드는 `DebugTabModel`이 아닌 `PerfProbe`에 포맷 함수(계획 자기모순 정리).
+
+**실측(사용자 협조 필요)**: 수치는 릴리스 빌드 `<scratchpad>/build-after/OpenMascotAI.exe`(또는 에디터 PlayMode)에서 디버그 탭 측정 모드로 뽑는다 — (a) 유휴 60s(관찰 off/on) CPU%·frame·alloc/frame, (b) `capture:` 라인 3샘플(encode@worker 여부 포함), (c) `startup` 타임라인, (d) `load <id>` Live2D/VRM. 기준선(변경 전) 수치는 변경 전 빌드가 없어 **코드 근거 비교**로 대체한다(캡처당 할당 25MB→JPEG만, 유휴 Update 할당원 제거, 인트로 헬스 대기 시간 = 0).
+

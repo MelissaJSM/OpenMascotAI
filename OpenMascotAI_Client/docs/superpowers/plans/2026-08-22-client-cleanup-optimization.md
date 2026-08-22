@@ -578,3 +578,12 @@ namespace OpenMascotAI.Diagnostics
 - 테스트 수 추적: 849 → Task 5 +5=854 → Task 7 +5=859 → Task 10 +3=862 → Task 13 +4=866 → Task 15 (+1~) → 이후 증가만. (Task 1·2 삭제는 테스트 파일을 건드리지 않으므로 불변.)
 - 이름 일관성: `LockPasswordHasher.{GenerateSalt,ComputeHash,FixedTimeEquals,Verify,DefaultPassword}`, `WsOpParser.{QuickOp,QuickRequestId}`, `ServerUrls.Build(ip,port,clientId)`+필드 `{Ws,AudioBase,Restart,Health,UploadImage,Asr,AsrStatus}`, `Live2DOwnedParameters.*OwnedParameterIds`, `PerfProbe.{IdleWindow,CpuPercent,StageTimeline,CaptureSample,RenderCapture,RenderIdle,Startup,LastCharacterLoad,LastCapture,Log}`, `PlayerBuild.Win64`, `SceneMissingScriptScan.{Scan,Remove}` — 태스크 간 동일.
 - 알려진 불확실성(플랜에 "원본대로" 지시로 흡수): ServerUrls 정확한 URL 포맷, LockPasswordHasher salt/hash 포맷, Live2DOwnedParameters 합집합 불변식, `DataDownLoadLock` 의도, `GC.GetAllocatedBytesForCurrentThread` IL2CPP 지원 여부.
+
+---
+
+## 실행 결과 메모 (2026-08-22, 서브에이전트 주도 실행 — 체크박스 대신 여기 기록)
+
+전 태스크 완료(Task 14 기준선 실측은 사용자 협조 항목으로 이월), 최종 EditMode 898/899. 커밋: T0 d88a3a2 · T1 40df11b · T2 55a370b · T3 a983faa/4b0df46 · T4 273f1c0 · T5 f6579d8/8a31fca · T6 a967ee7 · T7 0bf8b12/d2d1018 · T8 069999c · T9 75506af/1cb822e · T10 c1bb92a/fa28c7a · T11 536d37a · T12 d767bbc(+63093c2 스모크 결함 수정) · T13 52b4508/13d1b64/02710b2 · T15 5506c86/732b771/225f4dc/e3e4a2c/b725bb0(+95b89b8) · T16 036d7eb(+f0a341a) · T17 2f62c9b/10171cc/671d8e2(+16377d2/69adb81) · 후속 5e0533b · T18 (이 커밋).
+
+드리프트: T2 후보 7건 중 삭제 1건(`CaptureUseExample`), 나머지는 메뉴/빌드 훅 · T3 TMP 예제 3파일 미사용 using 제거(정찰 누락) · T5 해시 API는 byte[] 기반이라 테스트를 원본 시그니처에 맞춤, KAT 추가 · T7 `ServerUrls.Build(ip, port:string, clientId)`·QuickOp는 null 반환 · T10 `*OwnedParameterIds`는 메서드(컬렉션 아님) — 테스트 재작성, `RuntimeOwned = Blink ∪ Harmonic` · T11 베이커 비멱등(Destroy→재생성 fileID) 확인 후 씬 변경 되돌림 · T12 인트로 URI 결함 발견·수정 · T13 포맷 함수는 PerfProbe에, `CaptureSample_RendersStages` 기대 문자열은 `encode@main` 접미 형식으로 변경 · T15-6 변경 없음(이미 적용) · T16 sRGB 포맷·메인 폴백·백오프 추가 · T17 윈도 3·PrefetchSlot.Discard · T14 실측은 빌드(`build-after`) 준비 후 사용자 협조로.
+

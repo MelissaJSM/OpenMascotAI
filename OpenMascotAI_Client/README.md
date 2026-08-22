@@ -95,8 +95,8 @@ Unity 6 기반 클라이언트로, 모든 AI 추론(LLM · 음성인식 · 음�
 
 ```
 Assets/Scripts/OpenMascotAI/
- ├─ Audio, AudioBridge   Audio=Silero VAD 파이프라인(순수 C#, asmdef) · AudioBridge=마이크 캡처/메인스레드 디스패처(MonoBehaviour)
- ├─ Capture              화면 캡처 · 전역 핫키 · 캡처 갤러리
+ ├─ Audio, AudioBridge   Audio=Silero VAD 파이프라인·마이크 링 블록 산술(순수 C#, asmdef) · AudioBridge=마이크 캡처/메인스레드 디스패처(MonoBehaviour)
+ ├─ Capture              화면 캡처 · 전역 핫키 · 캡처 갤러리 · 저해상 샘플러(Sampling/, asmdef)
  ├─ Characters           캐릭터 팩 로더(Live2D/VRM) · 자동 매핑 · 감정 이미지
  ├─ Diagnostics          디버그 로그 링 버퍼(디버그 탭)
  ├─ GUI, Layout          GUI=런타임 UI 배선·컨트롤러(MonoBehaviour, 열거형/상수 포함) · Layout=설정창/로그창/가이드/트레이 메뉴 순수 모델(asmdef)
