@@ -169,6 +169,8 @@ namespace OpenMascotAI.JarvisHost
             _main.Enqueue(() =>
             {
                 if (_confirm == null) { tcs.TrySetResult(false); return; }
+                // mascot hide로 창이 숨겨져 있으면 확인 패널도 안 보인다 — 물어보기 전에 창을 되살린다.
+                EnsureWindowVisible();
                 GameManager.Instance?.PanelManager?.ResponseTextProcess(req.Message, true);
                 // 스펙 §5 — 음성으로 "응/아니"에 답할 수 있어야 한다. 한 턴 동안 마이크는 계속 눌려 있다
                 // (InputHandler·StreamingSampleMic가 전송 직전 SuppressListening → PanelManager.ResponseTextEnd(true)에서만 Resume).
@@ -182,6 +184,20 @@ namespace OpenMascotAI.JarvisHost
             });
             ct.Register(() => { _main.Enqueue(() => _confirm?.Answer(false)); tcs.TrySetCanceled(); });
             return tcs.Task;
+        }
+
+        /// <summary>숨김(mascot hide) 상태면 창을 다시 보이게 한다 — 보이지 않는 확인 패널에는 답할 수 없다.</summary>
+        static void EnsureWindowVisible()
+        {
+            try
+            {
+                var app = GameManager.Instance != null ? GameManager.Instance.TransparentApp : null;
+                var hwnd = app != null ? app.HWnd : IntPtr.Zero;
+                if (hwnd == IntPtr.Zero || Win32.IsWindowVisible(hwnd)) return;
+                Win32.ShowWindow(hwnd, Win32.SW_SHOW);
+                Win32.SetForegroundWindow(hwnd);
+            }
+            catch (Exception e) { DebugLog.Verbose("[JarvisHost] 확인 전 창 복구 실패: " + e.Message); }
         }
 
         /// <summary>확인 패널이 뜬 동안만 음성 인식을 되살린다(스펙 §5 — 음성 "응/아니"). 마이크가 꺼져 있으면 무해한 no-op.</summary>
@@ -226,8 +242,35 @@ namespace OpenMascotAI.JarvisHost
             }
         }
 
-        public Task<byte[]> CaptureScreenJpegAsync(int monitor, string windowTitle, CancellationToken ct)
-            => RunOnMainAsync(() => CaptureJpeg(monitor, windowTitle));
+        /// <summary>창을 앞으로 꺼낸 뒤 복원 애니메이션·리페인트가 끝나길 기다리는 시간(ms).</summary>
+        const int WindowSettleMs = 300;
+
+        public async Task<byte[]> CaptureScreenJpegAsync(int monitor, string windowTitle, CancellationToken ct)
+        {
+            if (!string.IsNullOrWhiteSpace(windowTitle))
+            {
+                // 최소화·뒤에 가린 창을 그대로 BitBlt하면 반쯤 그려진 화면이나 다른 창이 찍힌다 —
+                // 복원·전면화 뒤 잠깐 기다렸다가 찍는다.
+                if (!await RunOnMainAsync(() => BringWindowToFront(windowTitle)).ConfigureAwait(false)) return null;
+                try { await Task.Delay(WindowSettleMs, ct).ConfigureAwait(false); }
+                catch (OperationCanceledException) { return null; }
+            }
+            return await RunOnMainAsync(() => CaptureJpeg(monitor, windowTitle)).ConfigureAwait(false);
+        }
+
+        /// <summary>메인스레드 전용 — 캡처 대상 창을 복원·전면화한다. 창을 못 찾으면 false.</summary>
+        static bool BringWindowToFront(string windowTitle)
+        {
+            try
+            {
+                var w = OpenMascotAI.Jarvis.Tools.WindowQuery.Match(OpenMascotAI.Jarvis.Tools.WindowQuery.Live(), windowTitle);
+                if (w == null) return false;
+                if (w.Minimized) Win32.ShowWindow(w.Handle, Win32.SW_RESTORE);
+                Win32.SetForegroundWindow(w.Handle);
+                return true;
+            }
+            catch (Exception e) { DebugLog.Verbose("[JarvisHost] 캡처 대상 창 전면화 실패: " + e.Message); return false; }
+        }
 
         /// <summary>메인스레드 전용 — 창/모니터/주 화면을 GDI로 찍어 축소 후 JPEG 인코딩. 실패는 null.</summary>
         static byte[] CaptureJpeg(int monitor, string windowTitle)
@@ -239,13 +282,9 @@ namespace OpenMascotAI.JarvisHost
                 {
                     var w = OpenMascotAI.Jarvis.Tools.WindowQuery.Match(OpenMascotAI.Jarvis.Tools.WindowQuery.Live(), windowTitle);
                     if (w == null) return null;
+                    // 복원·전면화(BringWindowToFront) 뒤라 좌표가 달라졌을 수 있다 — 지금 좌표를 다시 읽는다.
                     var r = w.Rect;
-                    // 최소화된 창은 화면에 픽셀이 없다 — 복원한 뒤 최신 좌표로 찍는다.
-                    if (w.Minimized)
-                    {
-                        Win32.ShowWindow(w.Handle, Win32.SW_RESTORE);
-                        if (Win32.GetWindowRect(w.Handle, out var live) && live.W > 0 && live.H > 0) r = live;
-                    }
+                    if (Win32.GetWindowRect(w.Handle, out var live) && live.W > 0 && live.H > 0) r = live;
                     if (r.W <= 0 || r.H <= 0) return null;
                     shot = DesktopCapture.CaptureRegion(r.Left, r.Top, r.W, r.H);
                 }
@@ -283,16 +322,23 @@ namespace OpenMascotAI.JarvisHost
             int h = Mathf.Max(1, Mathf.RoundToInt(src.height * scale));
             var rt = RenderTexture.GetTemporary(w, h, 0, RenderTextureFormat.ARGB32);
             var prev = RenderTexture.active;
+            Texture2D dst = null;
             try
             {
                 Graphics.Blit(src, rt);
                 RenderTexture.active = rt;
-                var dst = new Texture2D(w, h, TextureFormat.RGB24, false);
+                dst = new Texture2D(w, h, TextureFormat.RGB24, false);
                 dst.ReadPixels(new Rect(0, 0, w, h), 0, 0);
                 dst.Apply();
                 return dst;
             }
-            catch (Exception e) { DebugLog.Verbose("[JarvisHost] 캡처 축소 실패: " + e.Message); return null; }
+            catch (Exception e)
+            {
+                // ReadPixels·Apply가 던지면 반쯤 만든 텍스처가 남는다 — 원본으로 되돌아가기 전에 지운다.
+                if (dst != null) Destroy(dst);
+                DebugLog.Verbose("[JarvisHost] 캡처 축소 실패: " + e.Message);
+                return null;
+            }
             finally { RenderTexture.active = prev; RenderTexture.ReleaseTemporary(rt); }
         }
 
@@ -389,7 +435,9 @@ namespace OpenMascotAI.JarvisHost
                         if (hwnd == IntPtr.Zero) return null;
                         bool hide = act == "hide";
                         Win32.ShowWindow(hwnd, hide ? Win32.SW_HIDE : Win32.SW_SHOW);
-                        return hide ? "잠깐 숨을게요 — 트레이 메뉴나 '나와'로 다시 부르시면 돼요" : "다시 나왔어요";
+                        return hide
+                            ? "잠깐 숨을게요 — '보여줘'/'나와'라고 말하거나 트레이 메뉴의 '마스코트 보이기'로 다시 부르시면 돼요"
+                            : "다시 나왔어요";
                     }
 
                     case "set_character":

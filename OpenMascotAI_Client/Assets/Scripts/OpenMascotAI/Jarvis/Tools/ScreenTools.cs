@@ -26,20 +26,21 @@ namespace OpenMascotAI.Jarvis.Tools
             yield return new LambdaTool("save_screenshot", JarvisCategories.Screen, async (a, h, ct) =>
             {
                 if (h == null) return ToolOutcome.Failure("not_ready");
+                string path;
+                try { path = ResolveTarget(paths, a.GetString("path")); }
+                catch (Exception e) { return ToolOutcome.Failure("bad_path", e.Message); }
+                if (path == null) return ToolOutcome.Failure("bad_path", "저장 경로를 알아듣지 못했어요");
                 var jpeg = await h.CaptureScreenJpegAsync(0, null, ct).ConfigureAwait(false);
                 if (jpeg == null || jpeg.Length == 0) return ToolOutcome.Failure("capture_failed", "화면을 캡처하지 못했어요");
                 try
                 {
-                    var path = paths.Normalize(a.GetString("path")) ?? DefaultPath(paths);
-                    // 폴더를 받았으면(있는 폴더거나 확장자가 없으면) 그 안에 기본 이름으로 저장한다.
-                    if (Directory.Exists(path) || Path.GetExtension(path).Length == 0) path = Path.Combine(path, DefaultName());
                     var dir = Path.GetDirectoryName(path);
                     if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
                     File.WriteAllBytes(path, jpeg);
-                    return ToolOutcome.Success("saved " + path);
+                    return ToolOutcome.Success("saved " + path);   // 확장자를 바꿨을 수 있으니 최종 경로를 그대로 알린다
                 }
                 catch (Exception e) { return ToolOutcome.Failure("save_failed", e.Message); }
-            });
+            }, risk: a => TargetExists(paths, a.GetString("path")) ? JarvisRiskGroups.FileOverwrite : null);
 
             // OCR 엔진을 싣지 않는다(용량·라이선스) — 대신 캡처해서 모델이 직접 읽는 길을 안내한다.
             yield return new LambdaTool("ocr_active_window", JarvisCategories.Screen,
@@ -51,5 +52,25 @@ namespace OpenMascotAI.Jarvis.Tools
 
         static string DefaultPath(JarvisPaths paths)
             => Path.Combine(paths.KnownFolder("pictures") ?? paths.Desktop, "Screenshots", DefaultName());
+
+        /// <summary>인자 경로 → 실제로 쓸 파일 경로. 폴더면 그 안에 기본 이름, 확장자가 JPEG가 아니면 .jpg로 바꾼다(내용이 JPEG다).</summary>
+        static string ResolveTarget(JarvisPaths paths, string raw)
+        {
+            var path = paths.Normalize(raw) ?? DefaultPath(paths);
+            // 폴더를 받았으면(있는 폴더거나 확장자가 없으면) 그 안에 기본 이름으로 저장한다.
+            if (Directory.Exists(path) || Path.GetExtension(path).Length == 0) path = Path.Combine(path, DefaultName());
+            var ext = Path.GetExtension(path);
+            if (!string.Equals(ext, ".jpg", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(ext, ".jpeg", StringComparison.OrdinalIgnoreCase))
+                path = Path.ChangeExtension(path, ".jpg");
+            return path;
+        }
+
+        /// <summary>덮어쓰기 확인 판정 — 예외가 나면 안전 쪽이 아니라 "확인 필요" 쪽으로 답한다(도구 계약).</summary>
+        static bool TargetExists(JarvisPaths paths, string raw)
+        {
+            try { var p = ResolveTarget(paths, raw); return p != null && File.Exists(p); }
+            catch (Exception) { return true; }
+        }
     }
 }

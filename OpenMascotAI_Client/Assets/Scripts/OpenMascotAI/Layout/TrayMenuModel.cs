@@ -21,6 +21,8 @@ namespace OpenMascotAI.Layout
     public sealed class TrayMenuActions
     {
         public Action OpenSettings, OpenLogs;
+        /// <summary>자비스 mascot hide로 창을 숨긴 뒤의 복구 경로 — 트레이가 유일한 확실한 진입점이다(창이 안 보이면 클릭할 곳이 없다).</summary>
+        public Action ShowMascot;
         public Action ToggleMic, ToggleRealTalk, ToggleThink, ToggleDockLeft;
         /// <summary>자비스 모드(대화 + Windows 작업 제어) 마스터 토글 — 설정 탭과 같은 값(jarvis.enabled)을 즉시 저장한다.</summary>
         public Action ToggleJarvis;
@@ -56,6 +58,7 @@ namespace OpenMascotAI.Layout
             {
                 Act("설정", a.OpenSettings),
                 Act("로그", a.OpenLogs),
+                Act("마스코트 보이기", a.ShowMascot),
                 Sep(),
                 Tog("마이크", a.ToggleMic, a.MicOn),
                 Tog("리얼톡", a.ToggleRealTalk, a.RealTalkOn),

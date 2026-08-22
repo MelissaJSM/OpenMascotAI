@@ -54,6 +54,16 @@ namespace OpenMascotAI.GUI
                 Locked = () => !unlocked(),
                 OpenSettings = () => { if (unlocked() && settingCtrl != null) settingCtrl.OnSettings(); },
                 OpenLogs = () => { if (unlocked() && logCtrl != null) logCtrl.OnLogs(); },
+                // 자비스 'mascot hide'(ShowWindow SW_HIDE)로 창이 사라지면 화면에 누를 것이 없다 —
+                // 트레이가 확실한 복구 경로다. 숨김이 아닐 때 눌러도 무해(이미 보이는 창을 다시 보이게).
+                ShowMascot = () =>
+                {
+                    if (!unlocked()) return;
+                    var hwnd = app != null ? app.HWnd : System.IntPtr.Zero;
+                    if (hwnd == System.IntPtr.Zero) return;
+                    OpenMascotAI.Jarvis.Tools.Native.Win32.ShowWindow(hwnd, OpenMascotAI.Jarvis.Tools.Native.Win32.SW_SHOW);
+                    OpenMascotAI.Jarvis.Tools.Native.Win32.SetForegroundWindow(hwnd);
+                },
                 ToggleMic = () => { if (unlocked() && mic != null) mic.OnButtonPressed(); },
                 MicOn = () => mic != null && mic.IsRunning,
                 ToggleRealTalk = () => { if (unlocked() && settingCtrl != null) settingCtrl.OnClickRealTalk(); },

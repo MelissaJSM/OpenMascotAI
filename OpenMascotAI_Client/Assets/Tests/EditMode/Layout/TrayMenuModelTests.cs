@@ -11,7 +11,7 @@ namespace OpenMascotAI.Layout.Tests
         {
             return new TrayMenuActions
             {
-                OpenSettings = () => { }, OpenLogs = () => { },
+                OpenSettings = () => { }, OpenLogs = () => { }, ShowMascot = () => { },
                 ToggleMic = () => { }, ToggleRealTalk = () => { }, ToggleThink = () => { },
                 ToggleJarvis = () => { },
                 ToggleDockLeft = () => { },
@@ -32,7 +32,7 @@ namespace OpenMascotAI.Layout.Tests
             var labels = items.Select(i => i.Kind == TrayItemKind.Separator ? "---" : i.Label).ToArray();
             Assert.That(labels, Is.EqualTo(new[]
             {
-                "설정", "로그", "---",
+                "설정", "로그", "마스코트 보이기", "---",
                 "마이크", "리얼톡", "생각 모드", "자비스 모드", "상태등 왼쪽에 표시", "---",
                 "잠금", "가이드", "About me", "비밀번호 관리", "설정 초기화", "업데이트", "---",
                 "재시작", "종료",

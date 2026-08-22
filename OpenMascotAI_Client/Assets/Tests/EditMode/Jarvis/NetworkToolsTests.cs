@@ -18,7 +18,8 @@ namespace OpenMascotAI.Jarvis.Tests
         [Test]
         public void Status_ReturnsSomething()
         {
-            var s = NetworkTools.StatusText(probeInternet: false);
+            // 외부 패킷도, netsh 프로세스도 띄우지 않는다 — 테스트가 기계 상태·속도에 매달리면 안 된다.
+            var s = NetworkTools.StatusText(probeInternet: false, probeWifi: false);
             StringAssert.Contains("network:", s);
         }
 
