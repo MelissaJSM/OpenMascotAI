@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Threading.Tasks;
 using Live2D.Cubism.Core;
 using UnityEngine;
 
@@ -33,38 +32,28 @@ namespace OpenMascotAI.Characters
             catch (Exception e) { error = e.Message; return false; }
         }
 
-        // ── 파일 프리패치(워커 병렬 읽기) ──────────────────────────────────────────
+        // ── 파일 프리패치(워커 읽기, 슬라이딩 윈도) ─────────────────────────────────
         // moc3·텍스처 PNG는 메인 스레드에서 한 장씩 ReadAllBytes 하던 것을, 경로를 먼저 모아 워커(Task.Run)에서
-        // 동시에 읽어 두고 메인은 형식 검사·디코드만 한다. 동기 경로(TryLoadSync, 기동)는 Take에서 블로킹 대기,
-        // 코루틴 경로(LoadAsync)는 IsPrefetchReady로 프레임을 넘기며 기다린다. dict에 없으면 직접 읽기로 폴백.
+        // 읽어 두고 메인은 형식 검사·디코드만 한다. 동기 경로(TryLoadSync, 기동)는 Take에서 블로킹 대기,
+        // 코루틴 경로(LoadAsync)는 IsPrefetchReady로 프레임을 넘기며 기다린다. 큐에 없는 경로는 직접 읽기로 폴백.
+        // 동시 발주는 FilePrefetchQueue.Window(3)개 — moc3 + 첫 텍스처 2장만 선행 발주하고, 앞 파일을 take할 때 다음 하나를 발주한다.
+        // 이유: 기동 동기 로드(TryLoadSync)는 take 사이에 프레임을 넘기지 않아, 전 파일을 한꺼번에 발주하면 텍스처 PNG 전부가
+        // 동시에 관리 힙(LOH)에 상주해 피크가 올라간다. 윈도로 피크 바이트를 최대 3파일분으로 묶는다.
 
-        /// <summary>경로 목록 → 경로별 읽기 Task(중복 경로는 한 번만). 예외는 Task에 담겨 TryTakePrefetched에서 사유 문자열이 된다.</summary>
-        static Dictionary<string, Task<byte[]>> BeginPrefetch(IEnumerable<string> fullPaths)
+        /// <summary>경로 목록 → 프리패치 큐(중복 경로는 한 번만). 예외는 Task에 담겨 TryTakePrefetched에서 사유 문자열이 된다.</summary>
+        static FilePrefetchQueue BeginPrefetch(IEnumerable<string> fullPaths) => new FilePrefetchQueue(fullPaths, File.ReadAllBytes);
+
+        /// <summary>코루틴 경로용 — 이 경로의 읽기가 끝났는가(큐에 없으면 곧바로 true: 폴백 직접 읽기). 아직 발주 전이면 지금 발주한다.</summary>
+        static bool IsPrefetchReady(FilePrefetchQueue prefetch, string fullPath)
+            => prefetch == null || prefetch.IsReady(fullPath);
+
+        /// <summary>프리패치 결과를 꺼낸다(아직이면 블로킹 대기, 큐에서 제거해 바이트 수명을 소비자에게 넘기고 다음 파일을 발주한다).
+        /// 큐에 없으면 TryReadAllBytes 폴백. 실패 사유는 TryReadAllBytes와 같은 예외 메시지.</summary>
+        static bool TryTakePrefetched(FilePrefetchQueue prefetch, string fullPath, out byte[] bytes, out string error)
         {
-            var d = new Dictionary<string, Task<byte[]>>(StringComparer.OrdinalIgnoreCase);
-            foreach (var p in fullPaths)
-            {
-                if (string.IsNullOrEmpty(p) || d.ContainsKey(p)) continue;
-                var path = p;
-                d[path] = Task.Run(() => File.ReadAllBytes(path));
-            }
-            return d;
-        }
-
-        /// <summary>코루틴 경로용 — 이 경로의 읽기가 끝났는가(프리패치에 없으면 곧바로 true: 폴백 직접 읽기).</summary>
-        static bool IsPrefetchReady(Dictionary<string, Task<byte[]>> prefetch, string fullPath)
-            => prefetch == null || !prefetch.TryGetValue(fullPath, out var t) || t.IsCompleted;
-
-        /// <summary>프리패치 결과를 꺼낸다(아직이면 블로킹 대기, dict에서 제거해 바이트 수명을 소비자에게 넘긴다).
-        /// 없으면 TryReadAllBytes 폴백. 실패 사유는 TryReadAllBytes와 같은 예외 메시지.</summary>
-        static bool TryTakePrefetched(Dictionary<string, Task<byte[]>> prefetch, string fullPath, out byte[] bytes, out string error)
-        {
-            if (prefetch == null || !prefetch.TryGetValue(fullPath, out var task))
+            if (prefetch == null || !prefetch.Contains(fullPath))
                 return TryReadAllBytes(fullPath, out bytes, out error);
-            prefetch.Remove(fullPath);
-            bytes = null; error = "";
-            try { bytes = task.GetAwaiter().GetResult(); return true; }   // AggregateException 없이 원 예외 그대로
-            catch (Exception e) { error = e.Message; return false; }
+            return prefetch.TryTake(fullPath, out bytes, out error);
         }
 
         /// <summary>moc3 형식 검사(손상·미지원 버전). 네이티브 호출이므로 예외까지 실패로 처리한다.</summary>

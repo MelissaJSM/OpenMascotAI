@@ -158,6 +158,32 @@ namespace OpenMascotAI.Characters.Tests
                 "OnModelUpdate가 기준선을 복원하지 않음 → Multiply/Additive 블렌드가 매 프레임 누적된다");
         }
 
+        /// <summary>LoadAsync(blockingIo:false) 경로 — 코루틴을 EditMode에서 수동 MoveNext로 끝까지 돌린다(프리패치 대기 yield는 그냥 계속 돌림).
+        /// 동기 경로(TryLoadSync)와 같은 결과(LoadedCharacter)가 나와야 한다 — 프리패치 윈도·IsPrefetchReady 대기 경로의 회귀 안전망.</summary>
+        [Test]
+        public void Lucia_LoadAsync_ManualMoveNext_LoadsLikeSync()
+        {
+            var lib = new CharacterLibrary(_runtime, LuciaPack.PackRoot);
+            Assert.IsTrue(lib.EnsureDefault(out var err), err);
+            var entry = lib.Get(CharacterPaths.DefaultId);
+            var ctx = new LoaderContext { Parent = _parent.transform, AudioInput = null, LookTarget = null, LookCenter = _lookCenter.transform, SortingOrder = 22 };
+
+            LoadedCharacter result = null; string loadErr = null; int calls = 0;
+            var steps = CharacterLoader.LoadAsync(entry, ctx, (r, e) => { result = r; loadErr = e; calls++; });
+            int guard = 0;
+            while (steps.MoveNext()) { if (++guard > 2_000_000) Assert.Fail("LoadAsync 코루틴이 끝나지 않음"); }   // yield 값은 무시(null·커스텀 모두)
+
+            Assert.That(calls, Is.EqualTo(1), "done 콜백은 정확히 1회");
+            Assert.IsNotNull(result, loadErr);
+            _loaded = result;
+            Assert.AreEqual(_parent.transform, result.Root.transform.parent);
+            Assert.AreEqual(CharacterPaths.DefaultId, result.Root.name);
+            Assert.IsNotNull(result.Model);
+            Assert.Greater(result.Model.Drawables.Length, 100);
+            Assert.IsNotNull(result.Driver); Assert.IsTrue(result.Driver.IsBound);
+            Assert.AreEqual(4, result.ExpressionList.CubismExpressionObjects.Length);
+        }
+
         [Test]
         public void MissingMoc_FailsWithoutCreatingObjects()
         {
