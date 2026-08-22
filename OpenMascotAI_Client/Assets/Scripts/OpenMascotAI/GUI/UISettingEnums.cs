@@ -300,6 +300,8 @@ namespace OpenMascotAI.GUI
             Update = 10,
             [Tooltip("디버그 탭 — 성능/캐릭터/윈도우·입력/로그 뷰어 (구 디버그 모드·Reporter 대체)")]
             Debug = 11,
+            [Tooltip("자비스 탭 — 대화 + Windows 작업 제어 모드·안전 등급·도구 허용·한도·실행 기록")]
+            Jarvis = 12,
         }
 
         #endregion

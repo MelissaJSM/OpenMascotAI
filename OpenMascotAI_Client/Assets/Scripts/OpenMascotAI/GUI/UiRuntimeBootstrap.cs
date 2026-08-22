@@ -32,7 +32,7 @@ namespace OpenMascotAI.GUI
     /// 졸업하여 삭제됨 — 5차 리뷰 시점 커밋 기록 참고.)
     ///
     /// 경로는 전부 씬 YAML 실측 확인분이다 (5차 T8):
-    /// - SettingPanel/NavRail/NavButtons (자식 12 = TabsEnum: Nav_Live2D/그래픽/서버/음성/기타/잠금/비밀번호/가이드/About/초기화/업데이트/디버그)
+    /// - SettingPanel/NavRail/NavButtons (자식 13 = TabsEnum: Nav_Live2D/그래픽/서버/음성/기타/잠금/비밀번호/가이드/About/초기화/업데이트/디버그/자비스)
     /// - LogPanel/ToolBar/AllDeleteButton, LogPanel/ChatScroll/Viewport/Content
     /// - {SettingPanel,LogPanel}/ResizeGrip (Target/Window/MinSize 직렬화 완료)
     /// - TotalCanvas/Dimmers (직계) + 팝업 6종, 각 팝업의 ✕는 &lt;팝업&gt;/Alert/DialogClose
@@ -296,7 +296,7 @@ namespace OpenMascotAI.GUI
             WireResizeGrip(logRt, clickThrough, "로그");
             WireResizeGrip(mappingRt, clickThrough, "캐릭터 매핑");
 
-            // ── 8) NavRail 탭 12개(= TabsEnum) ───────────────────────────────────────────────
+            // ── 8) NavRail 탭 13개(= TabsEnum) ───────────────────────────────────────────────
             WireNavRail(settingRt, settingCtrl);
 
             // ── 9) 로그창 배선 (툴바 + 채팅 뷰) ─────────────────────────────────
@@ -378,6 +378,11 @@ namespace OpenMascotAI.GUI
             // 재사용하면 파괴된 위젯에 리스너를 단 껍데기가 남는다.
             var settingsBindings = new SettingsUi.SettingsBindingInstaller();
             settingsBindings.Install(gm);
+            // ── 15-1) 자비스 모드 — 호스트 설치 + 설정 탭 조립 ─────────────────
+            // 설치 직후·LoadAll 직전에 끼운다: 탭이 등록하는 바인딩도 아래 1회 LoadAll을 함께 타야
+            // 저장값이 토글/순환 버튼에 반영된다. 확인 패널은 Dimmers 아래에 만들어지므로
+            // 팝업 ✕ 재배선(WirePopupCloses)·ClickThrough 등록이 끝난 뒤여야 한다.
+            WireJarvis(gm, host, settingRt, dimmers, settingsBindings);
             gm.SettingsBindings = settingsBindings;
             // 부팅 순서상 SaveController.LoadSettings는 여기보다 앞서 끝났다(그때는
             // SettingsBindings가 null이라 위젯 동기화를 건너뛴다) — 저장값 → 위젯·엔진

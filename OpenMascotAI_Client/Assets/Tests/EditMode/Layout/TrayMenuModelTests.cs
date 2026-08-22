@@ -13,12 +13,14 @@ namespace OpenMascotAI.Layout.Tests
             {
                 OpenSettings = () => { }, OpenLogs = () => { },
                 ToggleMic = () => { }, ToggleRealTalk = () => { }, ToggleThink = () => { },
+                ToggleJarvis = () => { },
                 ToggleDockLeft = () => { },
                 OpenLock = () => { },
                 OpenGuide = () => { }, OpenAbout = () => { }, OpenPassword = () => { },
                 ResetSettings = () => { }, OpenUpdate = () => { },
                 Restart = () => { }, Quit = () => { },
                 MicOn = () => true, RealTalkOn = () => false, ThinkOn = () => false,
+                JarvisOn = () => false,
                 DockLeft = () => false,
             };
         }
@@ -31,7 +33,7 @@ namespace OpenMascotAI.Layout.Tests
             Assert.That(labels, Is.EqualTo(new[]
             {
                 "설정", "로그", "---",
-                "마이크", "리얼톡", "생각 모드", "상태등 왼쪽에 표시", "---",
+                "마이크", "리얼톡", "생각 모드", "자비스 모드", "상태등 왼쪽에 표시", "---",
                 "잠금", "가이드", "About me", "비밀번호 관리", "설정 초기화", "업데이트", "---",
                 "재시작", "종료",
             }));

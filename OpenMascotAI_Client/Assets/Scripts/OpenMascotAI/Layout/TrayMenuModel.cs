@@ -22,8 +22,11 @@ namespace OpenMascotAI.Layout
     {
         public Action OpenSettings, OpenLogs;
         public Action ToggleMic, ToggleRealTalk, ToggleThink, ToggleDockLeft;
+        /// <summary>자비스 모드(대화 + Windows 작업 제어) 마스터 토글 — 설정 탭과 같은 값(jarvis.enabled)을 즉시 저장한다.</summary>
+        public Action ToggleJarvis;
         public Action OpenLock, OpenGuide, OpenAbout, OpenPassword, ResetSettings, OpenUpdate, Restart, Quit;
         public Func<bool> MicOn, RealTalkOn, ThinkOn, DockLeft;
+        public Func<bool> JarvisOn;
         /// <summary>잠금 화면(LockPanel)이 떠 있는가. null이면 잠금 개념 없음(전부 활성).
         /// 잠금 중에는 재시작·종료만 남기고 전부 비활성 — 트레이/우클릭 메뉴가 잠금 우회
         /// 통로가 되면 안 된다(액션 쪽 unlocked() 가드는 심층 방어로 그대로 둔다).</summary>
@@ -57,6 +60,7 @@ namespace OpenMascotAI.Layout
                 Tog("마이크", a.ToggleMic, a.MicOn),
                 Tog("리얼톡", a.ToggleRealTalk, a.RealTalkOn),
                 Tog("생각 모드", a.ToggleThink, a.ThinkOn),
+                Tog("자비스 모드", a.ToggleJarvis, a.JarvisOn),
                 Tog("상태등 왼쪽에 표시", a.ToggleDockLeft, a.DockLeft),
                 Sep(),
                 // 최종 리뷰: NavFooter(잠금 버튼)가 트레이 폴백 전용이 되면서 잠금

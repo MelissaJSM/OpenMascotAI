@@ -9,13 +9,13 @@ using S = OpenMascotAI.Settings.SettingsService;
 
 namespace OpenMascotAI.GUI
 {
-    /// <summary>UiRuntimeBootstrap의 설정창 탭 배선 — NavRail 12탭 전환과 탭별 위젯(가이드·초기화·업데이트·디버그·잠금·비밀번호·캐포처·생년월일) 부분(partial).</summary>
+    /// <summary>UiRuntimeBootstrap의 설정창 탭 배선 — NavRail 13탭 전환과 탭별 위젯(가이드·초기화·업데이트·디버그·자비스·잠금·비밀번호·캡처·생년월일) 부분(partial).</summary>
     public static partial class UiRuntimeBootstrap
     {
         /// <summary>
-        /// NavRail 탭 버튼 12개(= TabsEnum) 배선. 씬 실측 경로 SettingPanel/NavRail/NavButtons —
+        /// NavRail 탭 버튼 13개(= TabsEnum) 배선. 씬 실측 경로 SettingPanel/NavRail/NavButtons —
         /// 자식은 생성 순서(= TabsEnum 순서) 그대로 Nav_Live2D / Nav_그래픽 / Nav_서버 /
-        /// Nav_음성 / Nav_기타 / … / Nav_초기화 / Nav_업데이트 / Nav_디버그이며 각각 Button을 보유한다.
+        /// Nav_음성 / Nav_기타 / … / Nav_초기화 / Nav_업데이트 / Nav_디버그 / Nav_자비스이며 각각 Button을 보유한다.
         ///
         /// tabButtons 리스트 자체는 T6이 이미 직렬화했지만(씬 YAML 실측 5건),
         /// 재대입해도 동일 참조라 무해하고 "탭 버튼의 권위 있는 출처는 NavRail"이라는
@@ -82,8 +82,8 @@ namespace OpenMascotAI.GUI
                 case 2: sc.OnTabServer(); break;
                 case 3: sc.OnTabVoice(); break;
                 case 4: sc.OnTabEtc(); break;
-                // 5~9(잠금/비밀번호/가이드/About/초기화)는 탭 고유 부수효과가 없어
-                // 인덱스 하나로 처리 (6차).
+                // 5~9(잠금/비밀번호/가이드/About/초기화)와 10~12(업데이트/디버그/자비스)는 탭 고유
+                // 부수효과가 없어 인덱스 하나로 처리 (6차).
                 default: sc.OnTabSimple(index); break;
             }
         }

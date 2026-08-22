@@ -60,6 +60,20 @@ namespace OpenMascotAI.GUI
                 RealTalkOn = () => RuntimeState.IsRealTalk,
                 ToggleThink = () => { if (unlocked() && toggleManager != null) toggleManager.IsThink(); },
                 ThinkOn = () => RuntimeState.IsThink,
+                // 자비스 모드 마스터 — 설정 탭 토글과 같은 필드(jarvis.enabled). 설정창 밖 기록이라
+                // Current에 직접 쓰고 즉시 저장한다(SettingsService.CarryOverExternalFields가 커밋 시 이월).
+                // 설정창이 열려 편집 중이면 Draft에도 같이 반영해야 확인(Apply) 때 되돌아가지 않는다.
+                ToggleJarvis = () =>
+                {
+                    if (!unlocked()) return;   // 잠금 중 설정 파일 기록 금지 (메뉴는 회색이지만 심층 방어)
+                    S.EnsureInitialized();
+                    var j = S.Current.jarvis;
+                    j.enabled = !j.enabled;
+                    if (S.Draft != null) S.Draft.jarvis.enabled = j.enabled;
+                    S.Save();
+                    gm.SettingsBindings?.LoadAll(gm);   // 설정 탭 마스터 토글 동기화(열려 있으면 즉시 보인다)
+                },
+                JarvisOn = () => S.Current != null && S.Current.jarvis.enabled,
                 ToggleDockLeft = () =>
                 {
                     if (!unlocked()) return; // 잠금 중 설정 파일 기록 금지 (메뉴는 회색이지만 심층 방어)
