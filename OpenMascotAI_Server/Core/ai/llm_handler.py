@@ -144,8 +144,13 @@ def _message_text(m: dict) -> str:
         text = " ".join(p.get("text", "") for p in content if isinstance(p, dict) and p.get("type") == "text")
     else:
         text = ""
-    for tc in m.get("tool_calls") or []:
-        fn = (tc or {}).get("function") or {}
+    tool_calls = m.get("tool_calls")
+    for tc in tool_calls if isinstance(tool_calls, list) else []:
+        if not isinstance(tc, dict):
+            continue
+        fn = tc.get("function")
+        if not isinstance(fn, dict):
+            continue
         args = fn.get("arguments")
         text += f" {fn.get('name', '')} {args if isinstance(args, str) else json.dumps(args or {}, ensure_ascii=False)}"
     return text
@@ -214,7 +219,7 @@ def warmup_llm() -> None:
             print(f"⚠️ LLM 워밍업 실패 ({label}, {time.perf_counter() - started:.1f}s): {e}")
 
 
-def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_think: bool = False, json_schema: Optional[dict] = None, temperature: Optional[float] = None, id_slot: int = SLOT_CHAT, tools: Optional[list] = None, raw_message: bool = False, extra_prompt_tokens: int = 0):
+def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_think: bool = False, json_schema: Optional[dict] = None, temperature: Optional[float] = None, id_slot: int = SLOT_CHAT, tools: Optional[list] = None, raw_message: bool = False, extra_prompt_tokens: int = 0, jarvis_turn: bool = False):
     try:
         base_context = int(getattr(server_config.LLM, "CONTEXT", 4096))
     except (ValueError, TypeError):
@@ -241,9 +246,21 @@ def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_
         dynamic_max_tokens = max(dynamic_max_tokens, MIN_RESPONSE_TOKENS)
         print(f"📊 [유연한 토큰 계산] 컨텍스트: {aligned_context} / 입력: {prompt_tokens} / 응답 한도: {dynamic_max_tokens}")
     else:
-        dynamic_max_tokens = int(aligned_context * (0.3 if image_paths else 0.7))
-        dynamic_max_tokens = max(dynamic_max_tokens - int(extra_prompt_tokens), MIN_RESPONSE_TOKENS)
-        print(f"📊 [토크나이저 미탑재 폴백] 응답 한도: {dynamic_max_tokens}")
+        if extra_prompt_tokens > 0:
+            # 자비스 턴(tools 주입) — 고정 비율 대신 문자 수 기반으로 프롬프트를 추정해 tools 토큰을 뺀다.
+            # (3문자≈1토큰 휴리스틱 — jarvis_tools.estimate_tools_tokens와 같은 기준)
+            prompt_text = " ".join(_message_text(m) for m in messages)
+            est_prompt = len(prompt_text) // 3 + int(extra_prompt_tokens) + (len(image_paths or []) * 2048)
+            dynamic_max_tokens = max(int((aligned_context - est_prompt) * 0.8), MIN_RESPONSE_TOKENS)
+            if dynamic_max_tokens == MIN_RESPONSE_TOKENS:
+                print(f"⚠️ [자비스] 컨텍스트 {aligned_context}에 프롬프트≈{est_prompt}토큰(tools {extra_prompt_tokens} 포함) — "
+                      f"응답 한도가 최소치({MIN_RESPONSE_TOKENS})로 잘렸습니다. CONTEXT를 늘리거나 도구 카테고리를 줄이세요.")
+            else:
+                print(f"📊 [자비스 토큰 추정] 컨텍스트: {aligned_context} / 프롬프트≈{est_prompt} (tools {extra_prompt_tokens}) / 응답 한도: {dynamic_max_tokens}")
+        else:
+            dynamic_max_tokens = int(aligned_context * (0.3 if image_paths else 0.7))
+            dynamic_max_tokens = max(dynamic_max_tokens, MIN_RESPONSE_TOKENS)
+            print(f"📊 [토크나이저 미탑재 폴백] 응답 한도: {dynamic_max_tokens}")
 
     if image_paths:
         messages = _attach_images(messages, image_paths)
@@ -254,7 +271,7 @@ def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_
         "stream": False,
         "max_tokens": dynamic_max_tokens,
         "chat_template_kwargs": {"enable_thinking": use_think},
-        "stop": JARVIS_STOP_TOKENS if tools else LLM_STOP_TOKENS,
+        "stop": JARVIS_STOP_TOKENS if (tools or jarvis_turn) else LLM_STOP_TOKENS,
         "id_slot": id_slot,   # 종류별 KV 슬롯 고정 (SLOT_*)
     }
 
@@ -357,4 +374,4 @@ def run_jarvis_turn(messages: list, tools: list, use_think: bool = False,
     tools가 비어 있으면(max_calls 초과 마무리 호출) 일반 채팅과 같은 stop/페이로드를 쓴다."""
     return _execute_llm_request(messages, image_paths, use_think=use_think, id_slot=SLOT_CHAT,
                                 tools=tools or None, raw_message=True,
-                                extra_prompt_tokens=extra_prompt_tokens)
+                                extra_prompt_tokens=extra_prompt_tokens, jarvis_turn=True)
