@@ -356,15 +356,4 @@ namespace OpenMascotAI.Status
 
         #endregion
     }
-
-    /// <summary>
-    /// Live2D 관련 열거형들을 관리하는 정적 클래스입니다.
-    /// </summary>
-    public static class Live2DEnums
-    {
-        // 구 Live2DList(Idle=-1 … Angry=3)는 캐릭터 교체 시스템(3단계)에서 삭제 —
-        // 표정 인덱스는 매니페스트 슬롯 → LoadedCharacter.SlotToIndex가 결정하고,
-        // "표정 없음"은 CurrentExpressionIndex = -1로 직접 표현한다.
-        // 구 SpriteEnum(채팅 프로필)·ThinkBalloonEnum(말풍선)은 감정 이미지 슬롯(EmotionImageSlots)으로 통합·삭제(2026-08-16).
-    }
 }
