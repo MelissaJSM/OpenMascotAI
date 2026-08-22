@@ -1,7 +1,8 @@
-﻿# OpenMascotAI
+# OpenMascotAI (Client)
 
-**OpenMascotAI**는 Live2D 캐릭터와 실시간으로 소통할 수 있는 **인터랙티브 AI 데스크톱 어시스턴트**입니다.  
-사용자의 목소리를 인식하고, 화자를 검증하며, 감정에 따라 반응하는 Live2D 캐릭터를 통해 몰입감 있는 대화 경험을 제공합니다.
+**OpenMascotAI**는 바탕화면 위에 Live2D / VRM 캐릭터가 상주하며 사용자와 실시간으로 대화하는 **Windows 데스크톱 컴패니언**입니다.
+Unity 6 기반 클라이언트로, 모든 AI 추론(LLM · 음성인식 · 음성합성 · 감정 분석 · 화면 관찰 · 웹 검색)은 함께 배포되는
+[OpenMascotAI Server](../OpenMascotAI_Server/README.md)가 로컬 GPU에서 처리하고, 클라이언트는 캐릭터 표현과 입출력(텍스트·마이크·화면·알림)을 담당합니다.
 
 ---
 
@@ -9,35 +10,41 @@
 1. [소개](#-소개)
 2. [주요 기능](#-주요-기능)
 3. [기술 스택](#-기술-스택)
-4. [설치 방법](#-설치-방법)
+4. [설치 및 실행](#-설치-및-실행)
 5. [사용법](#-사용법)
+6. [프로젝트 구조](#-프로젝트-구조)
+7. [외부 라이브러리 / 라이선스](#-외부-라이브러리--라이선스)
 
 ---
 
 ## 📝 소개
-이 프로젝트는 Unity 엔진을 기반으로 개발되었으며, 단순한 챗봇을 넘어 시각적(Live2D) 및 청각적(Voice) 상호작용을 강화한 AI 비서입니다.  
-사용자의 목소리를 듣고(STT), 누구인지 확인(ASV)하며, 대화 내용을 데이터베이스(MySQL)에 저장하여 기억합니다. 또한, RAG(검색 증강 생성) 기술을 통해 문맥에 맞는 답변을 제공할 수 있도록 설계되었습니다.
+
+작업표시줄에는 나타나지 않고 **시스템 트레이**에 상주하며, 캐릭터와 UI가 없는 영역의 클릭은 바탕화면으로 그대로 통과하는 투명 창 앱입니다.
+캐릭터 곁의 입력창 또는 마이크로 말을 걸면 서버가 답변을 생성하고, 감정에 맞는 표정·모션·음성으로 반응합니다.
+사용자의 화면·알림을 관찰해 먼저 말을 거는 능동적 상호작용(리얼톡)도 지원합니다.
 
 ---
 
 ## ✨ 주요 기능
 
-### 1. Live2D 캐릭터 상호작용
-- **감정 표현**: 대화 내용에 따라 기쁨, 슬픔, 화남 등 다양한 표정과 모션을 보여줍니다.
-- **터치 및 드래그**: 캐릭터의 머리나 몸을 터치하면 반응하며, 마우스로 드래그하여 화면 내 위치를 자유롭게 이동시킬 수 있습니다.
-- **동적 UI 배치**: 캐릭터의 크기나 위치에 따라 말풍선 및 UI가 자동으로 조정됩니다.
+### 1. 캐릭터 (Live2D · VRM)
+- **Live2D Cubism** 모델(`*.model3.json`)과 **VRM 1.0** 모델(`*.vrm`, VRMA 모션)을 모두 런타임에 가져와 교체할 수 있습니다 (캐릭터 팩).
+- 감정에 따른 표정·모션, 터치 반응, 립싱크, 시선 추적, 깜빡임·호흡(VRM).
+- 드래그 이동, Ctrl+휠 크기 조절, 캐릭터별 감정 이미지(말풍선·로그 프로필) 설정.
 
-### 2. 고급 음성 인식 및 화자 인증
-- **Whisper STT**: OpenAI의 Whisper 모델을 사용하여 높은 정확도의 음성 인식을 지원합니다.
-- **Silero VAD**: 목소리가 들릴 때만 녹음을 수행하여 효율성을 높입니다.
-- **화자 인증 (Speaker Verification)**: ONNX Runtime과 VoxCeleb 모델을 사용하여 등록된 사용자(주인님)의 목소리인지 검증합니다. 타인의 목소리는 무시하거나 차단할 수 있습니다.
+### 2. 음성 대화
+- 마이크 입력을 **Silero VAD(ONNX, 로컬)**로 발화 구간만 잘라 서버 `/asr`(Qwen3-ASR)로 보내 전사합니다. 화자 인증·로컬 전사 모델은 제거되었습니다 — 서버 ASR로 일원화.
+- 서버의 GPT-SoVITS 음성을 받아 재생하며, 재생 중 립싱크가 동작합니다.
 
-### 3. 데이터 관리 및 기억
-- **MySQL 연동**: 모든 대화 로그를 데이터베이스에 저장하고 조회할 수 있습니다.
-- **피드백 시스템**: 대화 로그에서 AI의 답변을 수정하거나 피드백을 보내 학습 데이터를 개선할 수 있습니다.
+### 3. 관찰 · 알림 (리얼톡)
+- 화면 캡처(전체/영역, 전역 핫키) 및 주기적 데스크톱 관찰 이미지를 서버로 보내 상황에 맞는 말을 먼저 걸게 합니다.
+- Windows 토스트 알림·카카오톡 팝업을 프로세스 내부 워처로 감시해 대화에 반영합니다 (설정에서 끄기/윈도우만/윈도우+카톡).
 
-### 4. 지능형 대화 (RAG)
-- **키워드 추출**: 사용자 입력에서 핵심 키워드를 추출(ONNX 기반)하여 관련 정보를 검색하거나 RAG 서버로 전송합니다.
+### 4. 설정 · 운영
+- 설정 창 탭: Live2D · 그래픽 · 서버 · 음성 · 기타 · 잠금 · 비밀번호 · 가이드 · About me · 초기화 · 업데이트 · 디버그.
+- 잠금 화면(비밀번호), 로그 창(대화 기록·피드백·삭제), 내장 가이드 뷰어.
+- **자동 업데이트**: 시작 시 GitHub Release(`MelissaJSM/OpenMascotAI`)를 확인해 새 버전을 내려받아 적용·재기동합니다. 설정의 '업데이트' 탭에서 수동 확인도 가능합니다.
+- 대화 로그·설정은 서버의 SQLite에 저장되며 클라이언트는 WebSocket RPC로 조회합니다 (클라이언트 측 DB 없음).
 
 ---
 
@@ -45,54 +52,80 @@
 
 | 분류 | 기술 | 비고 |
 | :--- | :--- | :--- |
-| **Engine** | **Unity** | 2021.3+ (C#) |
-| **Visual** | **Live2D Cubism SDK** | 캐릭터 애니메이션 및 상호작용 |
-| **AI / ML** | **OpenAI Whisper** | 음성 인식 (STT) |
-| | **ONNX Runtime** | 화자 인증(VoxCeleb), VAD(Silero), 키워드 추출 |
-| **Database** | **MySQL** | 대화 로그 및 설정 저장 (MySqlConnector) |
-| **Network** | **UnityWebRequest** | REST API 통신 |
+| **Engine** | **Unity 6** (6000.3.x, C#, IL2CPP) | Windows x64 |
+| **캐릭터** | **Live2D Cubism SDK for Unity** 5-r.3 | Live2D 모델 렌더링·모션·립싱크 |
+| | **UniVRM** 0.131 (VRM 1.0 / VRMA) | VRM 모델·애니메이션 |
+| **AI (로컬)** | **ONNX Runtime Unity** (asus4) + **Silero VAD** | 발화 구간 검출만 로컬 — 나머지 추론은 서버 |
+| **통신** | WebSocket(`/ws`) + HTTP(`/health`, `/asr`, `/upload/image`, `/audio/*`) | UnityWebRequest / System.Net |
+| **직렬화** | Newtonsoft.Json | 설정·프로토콜 |
+| **Windows 연동** | Win32 (트레이, 전역 핫키, GDI 캡처, 토스트/카톡 워처, 투명 창) | `LuciaToastListener` 네이티브 플러그인 |
+| **UI** | uGUI + TextMesh Pro, Input System | 트레이 상주 / 와이드 창 / 도킹 |
 
 ---
 
-## 📦 설치 방법
+## 📦 설치 및 실행
 
-### 1. 사전 요구 사항
-- **Unity Editor**: 프로젝트 버전에 맞는 Unity 에디터 설치.
-- **MySQL Server**: 로컬 또는 원격 서버에 MySQL 데이터베이스가 설치되어 있어야 합니다.
-- **Backend Server**: 이 클라이언트와 통신할 AI 추론 서버(Python/FastAPI 등)가 필요합니다.
+### 사용자 (릴리스 빌드)
+1. [GitHub Releases](https://github.com/MelissaJSM/OpenMascotAI/releases)에서 최신 클라이언트 zip(win64)을 내려받아 압축을 풉니다.
+2. 같은 릴리스의 **서버**를 먼저 설치·실행합니다 (서버 README 참고).
+3. `OpenMascotAI.exe`를 실행합니다. 인트로에서 업데이트 확인 → 서버 `/health` 확인 → VAD 모델(없으면 자동 다운로드) 순으로 준비한 뒤 메인 화면으로 진입합니다.
 
-### 2. 프로젝트 설정
-1. 저장소를 클론합니다.
+### 개발자 (Unity 프로젝트)
+1. 저장소를 클론하고 Unity Hub에서 `OpenMascotAI_Client`를 **Unity 6000.3.5f2**로 엽니다.
    ```bash
-   git clone https://github.com/YourAccount/OpenMascotAI.git
+   git clone https://github.com/MelissaJSM/OpenMascotAI.git
    ```
-2. Unity Hub에 프로젝트를 추가하고 엽니다.
-3. `StreamingAssets` 폴더 내에 필요한 AI 모델 파일(`voxceleb.onnx`, `silero_vad.onnx` 등)이 있는지 확인합니다. (없다면 다운로더가 자동으로 받거나 별도 설정 필요)
-
-### 3. 데이터베이스 설정
-- MySQL에 접속하여 프로젝트에서 사용할 데이터베이스와 테이블(`logs` 등)을 생성합니다.
+2. 패키지(UniVRM, ONNX Runtime Unity 등)는 `Packages/manifest.json`의 scoped registry/git URL로 자동 복원됩니다.
+3. `Assets/Scenes/MainScene.unity`(메인) · 인트로 씬으로 구성되며, 설정창 탭 등은 `Assets/Scripts/OpenMascotAI/Editor/*Baker.cs`로 베이크되어 있습니다.
+4. EditMode 테스트: `Assets/Tests/EditMode` (Test Runner). 릴리스 패키징: `../scripts/package-release.ps1`.
 
 ---
 
 ## 🎮 사용법
 
-### 초기 설정 (Settings)
-1. 앱을 실행하고 **설정(Settings)** 메뉴로 진입합니다.
-2. **서버 설정**: AI 백엔드 서버의 IP와 포트를 입력합니다.
-3. **DB 설정**: MySQL IP, 포트, ID, 비밀번호, DB 이름을 입력합니다.
-4. **마이크 설정**: 사용할 마이크 장치를 선택합니다.
-
-### 대화하기
-- **음성 대화**: 마이크에 대고 말을 걸면 VAD가 목소리를 감지하고, 화자 인증을 거쳐 답변을 생성합니다.
-- **텍스트 대화**: 하단 입력창을 통해 텍스트로 대화할 수 있습니다.
-
-### 로그 및 피드백
-- **로그 확인**: 우측 메뉴에서 로그 버튼을 눌러 지난 대화 내역을 확인합니다.
-- **피드백**: AI의 답변이 마음에 들지 않으면 로그를 우클릭하여 수정된 답변(피드백)을 전송할 수 있습니다.
-
-### 캐릭터 조작
-- **이동**: 캐릭터를 마우스 왼쪽 버튼으로 드래그하여 원하는 위치로 옮깁니다.
-- **터치**: 캐릭터를 클릭하면 랜덤한 모션이나 표정 반응을 보입니다.
+- **대화**: 캐릭터 곁 입력창에 입력하거나, 트레이 메뉴에서 '마이크'를 켜고 말을 겁니다.
+- **트레이 메뉴(우클릭)**: 설정 / 로그 / 마이크 / 리얼톡 / 생각 모드 / 상태등 위치 / 잠금 / 가이드 / About me / 비밀번호 관리 / 설정 초기화 / 업데이트 / 재시작 / 종료.
+- **서버 연결**: 설정 > 서버에서 주소·포트를 지정합니다. 화면 하단 상태등이 연결 상태를 표시합니다.
+- **캐릭터 교체**: 설정 > Live2D > 캐릭터에서 Live2D(`*.model3.json`) 또는 VRM(`*.vrm`)을 가져와 드롭다운으로 교체, '매핑 편집'에서 표정·모션·터치 파츠를 조정합니다.
+- **로그 창**: 행 우클릭으로 삭제 / 피드백 / 위치 초기화. 자세한 조작법은 앱 내 **가이드**를 참고하세요.
 
 ---
-*Developed by OpenMascotAI Team*
+
+## 🗂 프로젝트 구조
+
+```
+Assets/Scripts/OpenMascotAI/
+ ├─ Audio, AudioBridge   마이크 캡처 · Silero VAD 파이프라인(워커 스레드)
+ ├─ Capture              화면 캡처 · 전역 핫키 · 캡처 갤러리
+ ├─ Characters           캐릭터 팩 로더(Live2D/VRM) · 자동 매핑 · 감정 이미지
+ ├─ Diagnostics          디버그 로그 링 버퍼(디버그 탭)
+ ├─ GUI, Layout          설정창/로그창/가이드/트레이 메뉴 모델 · 런타임 UI 배선
+ ├─ Intro                인트로 흐름 · 업데이트 확인/적용
+ ├─ Live2D               Cubism 제어(표정·모션·립싱크)
+ ├─ Notifications, Windows  토스트/카톡 워처 · 트레이 · 투명 창 · Win32 유틸
+ ├─ Server               서버 클라이언트(WS/HTTP) · 설정 컨트롤러 · 모델 다운로더
+ ├─ Settings, Status     설정 서비스 · 열거형/상수
+ └─ Editor               씬 베이커(설정 탭·스킨·캐릭터 UI 등)
+CharacterPacks/          기본 캐릭터 팩(Lucia, RadDoll, DefaultVrma)
+Assets/StreamingAssets/  silero_vad.onnx 등 런타임 자산
+```
+
+---
+
+## 📜 외부 라이브러리 / 라이선스
+
+이 프로젝트는 **MIT 라이선스**를 따릅니다. 함께 쓰이는 외부 구성요소는 각자의 라이선스를 따릅니다.
+
+| 구성요소 | 용도 | 라이선스 |
+| :--- | :--- | :--- |
+| [Live2D Cubism SDK for Unity](https://www.live2d.com/en/sdk/download/unity) | Live2D 캐릭터 | Live2D Proprietary / Open Software License |
+| [UniVRM](https://github.com/vrm-c/UniVRM) | VRM 1.0 · VRMA | MIT |
+| [ONNX Runtime Unity (asus4)](https://github.com/asus4/onnxruntime-unity) | VAD 추론 | MIT |
+| [Silero VAD](https://github.com/snakers4/silero-vad) | 발화 구간 검출 모델 | MIT |
+| [Newtonsoft.Json](https://github.com/JamesNK/Newtonsoft.Json) | JSON | MIT |
+| Unity TextMesh Pro · Input System · uGUI | UI | Unity Companion License |
+
+서버 측 모델·라이브러리(Gemma 4, Qwen3-ASR, GPT-SoVITS, KoELECTRA, llama.cpp 등)는 서버 관리 UI의 **About Me** 탭과 서버 README를 참고하세요.
+
+---
+*Developed by 멜리사J (MelissaJSM) — jsm930602@gmail.com*
