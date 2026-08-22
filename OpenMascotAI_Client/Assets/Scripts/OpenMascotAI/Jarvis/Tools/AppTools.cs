@@ -26,10 +26,14 @@ namespace OpenMascotAI.Jarvis.Tools
                                             var t = AppAliases.ResolveTarget(raw, paths, false);
                                             if (t == null) return null;
                                             if (AppAliases.IsScriptFile(t)) return JarvisRiskGroups.Powershell;
+                                            var args = a.GetString("args");
+                                            if (string.IsNullOrWhiteSpace(args)) return null;
+                                            // 탐색기는 폴더 열기가 흔하므로 인자가 실행 파일·스크립트일 때만 확인을 받는다(ShellLaunch.IsShellish와 같은 규칙).
+                                            if (AppAliases.IsExplorer(t) || AppAliases.IsExplorer(raw))
+                                                return AppAliases.IsExecutableFile(args) ? JarvisRiskGroups.Powershell : null;
                                             // 이름("Windows PowerShell")·바로가기(.lnk) 둘 다 본다 — 시작 메뉴 색인이 없어도 같은 결론이어야 한다.
-                                            if (!string.IsNullOrWhiteSpace(a.GetString("args"))
-                                                && (AppAliases.IsShellHost(t) || AppAliases.IsShellHost(raw)
-                                                    || AppAliases.IsShortcut(t) || AppAliases.IsShortcut(raw)))
+                                            if (AppAliases.IsShellHost(t) || AppAliases.IsShellHost(raw)
+                                                || AppAliases.IsShortcut(t) || AppAliases.IsShortcut(raw))
                                                 return JarvisRiskGroups.Powershell;
                                             return null;
                                         });

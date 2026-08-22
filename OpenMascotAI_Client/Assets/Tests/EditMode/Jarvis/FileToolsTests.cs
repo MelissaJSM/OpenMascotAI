@@ -99,6 +99,7 @@ namespace OpenMascotAI.Jarvis.Tests
             Assert.AreEqual("powershell", ow.RiskGroup(A("app", @"C:\x\ps.lnk", "path", "a.txt")));
             Assert.AreEqual("powershell", ow.RiskGroup(A("app", "Windows PowerShell", "path", "a.txt")));
             Assert.IsNull(ow.RiskGroup(A("app", "notepad", "path", "a.txt")));
+            Assert.IsNull(ow.RiskGroup(A("app", "탐색기", "path", "a.txt")));   // 탐색기로 문서 열기는 자유
 
             // 셸 카테고리가 꺼져 있으면 프로세스를 시작하기 전에 거부한다.
             var host = new FakeHost(); host.Settings.allowShell = false;

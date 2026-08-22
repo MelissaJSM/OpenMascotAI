@@ -22,11 +22,15 @@ namespace OpenMascotAI.Jarvis.Tools
         /// 인자를 붙인 셸 호스트(cmd /c …)·바로가기(.lnk) 또는 스크립트 파일(.bat/.ps1 …)인가.
         /// 인자 없는 cmd·wt·바로가기는 창만 열리므로 셸 실행으로 보지 않는다(launch_app 위험 판정과 같은 규칙).
         /// .lnk는 대상이 무엇인지 이름만으론 알 수 없으니 인자가 붙으면 셸로 친다.
+        /// explorer만 예외 — 인자가 실행 파일일 때만 셸이다(폴더 열기는 자유).
         /// </summary>
         public static bool IsShellish(string target, string args)
         {
             if (AppAliases.IsScriptFile(target)) return true;
             if (string.IsNullOrWhiteSpace(args)) return false;
+            // 탐색기는 폴더를 여는 흔한 쓰임이라 막지 않는다 — 인자가 실행 파일·스크립트일 때만 셸로 본다
+            // (IsExecutableFile은 앞뒤 따옴표를 벗기고 확장자를 본다).
+            if (AppAliases.IsExplorer(target)) return AppAliases.IsExecutableFile(args);
             return AppAliases.IsShellHost(target) || AppAliases.IsShortcut(target);
         }
 

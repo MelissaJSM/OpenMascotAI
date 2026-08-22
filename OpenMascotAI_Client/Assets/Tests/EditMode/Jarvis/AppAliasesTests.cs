@@ -73,7 +73,7 @@ namespace OpenMascotAI.Jarvis.Tests
         [TestCase("msiexec.exe", true)]
         [TestCase("bash.exe", true)]
         [TestCase("wsl.exe", true)]
-        [TestCase("explorer.exe", true)]                        // 경로·URI를 그대로 실행한다
+        [TestCase("explorer.exe", false)]                       // 폴더 열기가 흔하다 — IsExplorer로 따로 본다
         // 시작 메뉴 바로가기 이름은 대상이 안 보인다 — 이름에 셸 낱말이 있으면 셸로 본다.
         [TestCase("Windows PowerShell", true)]
         [TestCase("windows-terminal", true)]
@@ -96,6 +96,16 @@ namespace OpenMascotAI.Jarvis.Tests
         [TestCase("", false)]
         [TestCase(null, false)]
         public void IsShortcut_Table(string target, bool expected) => Assert.AreEqual(expected, AppAliases.IsShortcut(target));
+
+        [TestCase("explorer", true)]
+        [TestCase("explorer.exe", true)]
+        [TestCase(@"C:\Windows\explorer.exe", true)]
+        [TestCase("탐색기", true)]
+        [TestCase("파일 탐색기", true)]
+        [TestCase("notepad.exe", false)]
+        [TestCase("", false)]
+        [TestCase(null, false)]
+        public void IsExplorer_Table(string target, bool expected) => Assert.AreEqual(expected, AppAliases.IsExplorer(target));
 
         [TestCase(@"C:\a\run.bat", true)]
         [TestCase("run.CMD", true)]
@@ -143,6 +153,23 @@ namespace OpenMascotAI.Jarvis.Tests
             Assert.IsNull(launch.RiskGroup(Args("name_or_path", @"C:\x\ps.lnk")));            // 그냥 열기 = 안전
             Assert.AreEqual("powershell", launch.RiskGroup(Args("name_or_path", "Windows PowerShell", "args", "-Command ls")));
             Assert.IsNull(launch.RiskGroup(Args("name_or_path", "Windows PowerShell")));
+        }
+
+        /// <summary>
+        /// 탐색기로 폴더를 여는 건("바탕화면 열어줘") 가장 흔한 부탁이라 확인을 받지 않는다 —
+        /// explorer가 위험한 건 인자가 실행 파일일 때뿐이다(explorer가 그대로 실행해 준다).
+        /// </summary>
+        [Test]
+        public void LaunchApp_Explorer_OnlyRiskyWhenArgIsExecutable()
+        {
+            var launch = LaunchTool();
+            Assert.IsNull(launch.RiskGroup(Args("name_or_path", "탐색기", "args", @"C:\Users\me\Desktop")));
+            Assert.IsNull(launch.RiskGroup(Args("name_or_path", "explorer", "args", @"C:\Users\me\Desktop")));
+            Assert.AreEqual("powershell", launch.RiskGroup(Args("name_or_path", "explorer", "args", @"C:\x\evil.exe")));
+            Assert.AreEqual("powershell", launch.RiskGroup(Args("name_or_path", "탐색기", "args", @"C:\x\evil.bat")));
+            // 셸 카테고리가 꺼져 있어도 폴더 열기는 게이트에 걸리지 않는다(프로세스는 띄우지 않고 판정만 본다).
+            Assert.IsFalse(ShellLaunch.IsShellish("explorer.exe", @"C:\Users\me\Desktop"));
+            Assert.IsTrue(ShellLaunch.IsShellish("explorer.exe", "\"" + @"C:\x\evil.exe" + "\""));
         }
 
         /// <summary>셸 카테고리가 꺼져 있으면 launch_app으로 우회할 수 없다(프로세스 시작 전에 거부).</summary>

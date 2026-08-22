@@ -187,6 +187,7 @@ namespace OpenMascotAI.Jarvis.Tools
                 || AppAliases.IsShortcut(app) || AppAliases.IsShortcut(raw))
                 return JarvisRiskGroups.Powershell;
             // 어떤 앱으로 열든 대상이 실행 파일이면 코드가 돈다(open_path·play_file과 같은 규칙).
+            // 탐색기도 여기에 걸린다 — open_with의 인자가 곧 path라 "탐색기로 evil.exe 열기"는 실행과 같다.
             if (AppAliases.IsExecutableFile(a.GetString("path"))) return JarvisRiskGroups.Powershell;
             return null;
         }

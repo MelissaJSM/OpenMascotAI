@@ -18,6 +18,11 @@ namespace OpenMascotAI.Jarvis.Tests
         [TestCase(@"C:\x\a.lnk", "x", true)]                // 바로가기 + 인자 = 대상 불명의 임의 실행
         [TestCase(@"C:\x\a.lnk", "", false)]                // 그냥 열기
         [TestCase(@"C:\x\a.lnk", null, false)]
+        [TestCase("explorer.exe", @"C:\Users\me\Desktop", false)]   // 폴더 열기는 자유
+        [TestCase("탐색기", @"C:\Users\me\Desktop", false)]
+        [TestCase("explorer.exe", @"C:\x\evil.exe", true)]           // 인자를 그대로 실행해 준다
+        [TestCase("explorer.exe", "\"" + @"C:\x\evil.exe" + "\"", true)]      // 따옴표를 벗기고 본다
+        [TestCase("explorer.exe", @"C:\x\evil.bat", true)]
         [TestCase("notepad.exe", "a.txt", false)]
         [TestCase("ms-settings:", null, false)]
         [TestCase(null, "x", false)]

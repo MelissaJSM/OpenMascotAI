@@ -46,13 +46,13 @@ namespace OpenMascotAI.Jarvis.Tools
 
         /// <summary>
         /// 인자를 붙이면 사실상 임의 명령 실행이 되는 셸/스크립트 호스트(확장자 뺀 파일명 기준).
-        /// explorer는 경로·URI를 그대로 넘기면 무엇이든 실행하므로 셸과 같이 본다.
+        /// explorer는 여기 넣지 않는다 — 폴더 열기가 흔한 쓰임이라 IsExplorer로 따로, 인자가 실행 파일일 때만 본다.
         /// 바로가기 이름에 섞여 나오는 낱말(powershell·terminal·터미널 …)도 여기 두면 IsShellHost가 알아본다.
         /// </summary>
         public static readonly HashSet<string> ShellHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "cmd", "powershell", "pwsh", "wt", "wscript", "cscript",
-            "mshta", "rundll32", "regsvr32", "msiexec", "bash", "wsl", "explorer",
+            "mshta", "rundll32", "regsvr32", "msiexec", "bash", "wsl",
             "terminal", "파워셸", "터미널", "명령 프롬프트",
         };
 
@@ -84,6 +84,18 @@ namespace OpenMascotAI.Jarvis.Tools
 
         /// <summary>바로가기(.lnk) — 무엇을 가리키는지 이름만으로는 알 수 없으므로 인자를 붙이면 셸과 같이 본다.</summary>
         public static bool IsShortcut(string target) => Ext(target) == ".lnk";
+
+        /// <summary>
+        /// 탐색기(explorer)인가 — 별칭("탐색기"·"파일 탐색기")과 파일명 둘 다 알아본다.
+        /// explorer는 인자를 그대로 열어 주므로 인자가 실행 파일이면 셸과 같지만, 폴더 열기는 지극히 평범한 쓰임이다.
+        /// 그래서 ShellHosts에 넣지 않고 여기서 따로 판정한다(IsShellish·launch_app 위험 판정).
+        /// </summary>
+        public static bool IsExplorer(string nameOrPath)
+        {
+            if (string.IsNullOrWhiteSpace(nameOrPath)) return false;
+            if (string.Equals(Resolve(nameOrPath), "explorer.exe", StringComparison.OrdinalIgnoreCase)) return true;
+            return string.Equals(BaseName(nameOrPath), "explorer", StringComparison.OrdinalIgnoreCase);
+        }
 
         public static bool IsScriptFile(string target)
         {
