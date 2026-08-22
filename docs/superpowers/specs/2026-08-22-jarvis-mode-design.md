@@ -43,8 +43,8 @@
 
 | op | 방향 | 필드 |
 |---|---|---|
-| `chat` | C→S | 기존 필드 + `jarvis: {enabled, confirm:{master, powershell, power, recycle, force_kill, file_overwrite, input}, allow:{app, window, system, display, file, web, shell, media, input, timer, clipboard, notes, screen, self, network}, max_calls, tool_timeout}` (enabled=false면 나머지 생략 가능) |
-| `tool_request` | S→C | `call_id(str), name, args(dict), risk("safe"\|"confirm"), say(str, 선택 — 캐릭터가 실행 전에 할 짧은 멘트)` |
+| `chat` | C→S | 기존 필드 + `jarvis: {enabled, confirm_master, confirm_powershell, confirm_power, confirm_recycle, confirm_force_kill, confirm_file_overwrite, confirm_input, allow_app, allow_window, allow_system, allow_display, allow_file, allow_web, allow_shell, allow_media, allow_input, allow_timer, allow_clipboard, allow_notes, allow_screen, allow_self, allow_network, max_calls, tool_timeout, confirm_wait}` — 클라 JsonUtility 제약으로 **평면 필드**([Serializable] 클래스). enabled=false면 `jarvis` 자체를 생략 |
+| `tool_request` | S→C | `call_id(str), name, args_json(str — 인자 객체를 JSON 문자열로; 클라 JsonUtility가 dict를 못 읽으므로 클라 소형 JSON 리더로 파싱), risk("safe"\|"confirm"), say(str, 선택 — 캐릭터가 실행 전에 할 짧은 멘트)` |
 | `tool_result` | C→S | `call_id, ok(bool), output(str, ≤2000자 — 클라에서 잘라 보냄), error(str, 선택)`; 거부는 `ok:false, error:"denied_by_user"`, 시간 초과는 `"confirm_timeout"`, 미구현 `"not_implemented"`, 카테고리 차단 `"category_disabled"` |
 | `tool_result` (이미지) | C→S | `capture_screen` 계열은 기존 `POST /upload/image`로 먼저 올린 뒤 `output`에 `image_id`를 담아 보낸다. 서버는 이 `image_id`를 다음 LLM 호출의 이미지로 첨부한다(기존 `image_paths` 경로 재사용). |
 | `status` | S→C | 기존 `stage` 값에 `"tool_running"` 추가 |
@@ -52,7 +52,11 @@
 - 서버는 `tool_request` 후 `tool_result`를 **`tool_timeout`**(기본 30s; risk=confirm이면 `confirm_wait + tool_timeout`) 동안 기다린다. 초과 시 LLM에 `ok:false, error:"timeout"`을 돌려준다.
 - 한 턴 최대 도구 왕복 `max_calls`(기본 4, 설정 1~8). 초과 시 tools 없이 마지막 호출을 1회 해 "여기까지 했다"는 발화를 받는다.
 - `call_id`는 서버가 발급(uuid4 앞 8자). 중복·지연 도착 `tool_result`는 무시. WS 끊김 시 대기 중인 future 모두 취소.
-- `tool_result`는 `handle_chat`이 돌고 있는 동안 같은 WS 수신 루프로 들어오므로, `app.py` 수신 루프는 `op=="tool_result"`를 **연결별 대기 테이블**(`call_id → asyncio.Future`)에 resolve한다. `handle_chat` 내부 루프는 `await` 구조(기존 `asyncio.to_thread(process_chat)` 단일 호출을 "LLM 호출은 to_thread, 도구 대기는 await" 루프로 분해).
+- **수신 루프 재구성(충돌 #1)**: 현재 `app.py`는 `await handle_chat(...)`을 수신 루프 안에서 인라인으로 돌려 처리 중엔 소켓을 읽지 않는다 — 이대로면 `tool_result`를 영원히 못 받고(데드락), `HEARTBEAT_TIMEOUT=60s` 안에 `client_pong`도 못 읽어 끊긴다. 따라서 연결당 **리더 태스크 + asyncio.Queue**로 분리한다:
+  - 리더: 항상 `receive_text` → `mark_seen` → `tool_result`는 `ToolResultWaiter.resolve`로 즉시 전달, `client_pong`/`ping`/`monitoring`은 즉답, 그 외 op는 큐에 넣는다.
+  - 디스패처: 큐에서 꺼내 **지금과 같은 순차 처리**(handle_chat/observe/notification/log_* 의미 불변).
+  - 선점: 자비스 턴 대기 중 새 `chat`이 큐에 들어오면 리더가 현재 턴의 대기 future를 `CancelledError`로 깨운다 → `handle_chat`은 남은 루프를 중단하고 `chat_result` 없이 종료(클라도 이미 `ForceStopResponse`로 이전 응답을 버린 상태) → 디스패처가 새 chat 처리. 모드 OFF 경로의 동작은 동일하다.
+  - 연결 종료 시 리더가 `cancel_all(client_id)` 후 디스패처 태스크 취소.
 
 ## 4. 도구 카탈로그 (v1)
 
@@ -214,7 +218,10 @@
   - `estimate_tools_tokens(tools_json, tokenizer) -> int` — 컨텍스트 예산 차감용.
   - `parse_tool_calls(message) -> list[ToolCall]` — `message.tool_calls` 우선, 없으면 `content`가 `{"name":..,"arguments":..}`(또는 `<tool_call>` 태그)로 보이면 1회 폴백 파싱. 인자 JSON 오류는 `ToolCall(error=...)`.
 - `Core/ai/llm_handler.py`
-  - `_execute_llm_request(..., tools: list|None=None, raw_message: bool=False)` — tools 있으면 payload에 `tools`, `tool_choice:"auto"`; `raw_message=True`면 `content` 문자열 대신 `message` dict 반환(툴콜 루프용). 기존 호출자는 변화 없음.
+  - `_execute_llm_request(..., tools: list|None=None, raw_message: bool=False, extra_prompt_tokens: int=0)` — tools 있으면 payload에 `tools`, `tool_choice:"auto"`; `raw_message=True`면 `content` 문자열 대신 `message` dict 반환(툴콜 루프용). 기존 호출자는 변화 없음.
+  - (충돌 #3) 토큰 계산의 `" ".join([m["content"] ...])`는 `role:tool`·`tool_calls` 메시지(content None/list)에서 깨진다 → `_message_text(m)` 헬퍼(content None→"", list→텍스트 파트만, tool_calls→arguments 문자열 포함)로 교체하고, tools 정의 토큰은 `extra_prompt_tokens`로 더해 max_tokens 과대 산정을 막는다.
+  - (충돌 #4) `LLM_STOP_TOKENS`의 `"user:"`는 도구 인자(예: 파일 내용)에 나올 수 있어 자비스 턴(tools 포함 호출)에서는 stop 목록에서 제외한다. `<|tool_response>`(Gemma4 도구 응답 마커)는 생성에 나오면 안 되는 토큰이라 유지. 모델 실측 항목에 "툴콜 마크업 절단 여부"를 포함한다.
+  - messages 구성은 기존 `llm_prompts._build_chat_messages(...)`를 그대로 재사용하고, 자비스 ON이면 system 끝에 `JARVIS_SYSTEM_ADDENDUM`을 덧붙인다.
   - `generate_llm_response(...)`는 그대로 두고, 신규 `build_chat_messages(...)`(현재 내부에서 만드는 messages를 꺼내 쓰는 함수)와 `run_jarvis_turn(messages, tools, ...)`를 추가 — 루프는 `chat.py`가 돈다.
 - `Core/ai/llm_prompts.py` — `JARVIS_SYSTEM_ADDENDUM`(자비스 ON일 때만 시스템 프롬프트 끝에 붙는 4~6줄): 도구로 할 수 있는 일은 말만 하지 말고 호출 / 결과 받은 뒤 캐릭터 말투로 1~2문장 보고 / 실패·거부는 솔직히 / 불확실하면 `list_windows`·`find_files`로 먼저 확인 / 사용자가 명시하지 않은 파괴적 작업은 하지 않음 / 도구 결과 원문을 그대로 읽지 말 것.
 - `Core/server/handlers/chat.py`
@@ -225,7 +232,7 @@
     3. 있으면 각 call에 대해 `status tool_running` 전송 → `tool_request`(call_id, risk=risk_of(name,args), say=msg.content 앞 60자 or None) → `await wait_tool_result(client_id, call_id, timeout)` → `messages += [assistant(tool_calls), tool(result)]` → 1로. `max_calls` 초과 시 tools 없이 마지막 호출.
   - 인자 스키마 위반·미등록 도구는 클라 왕복 없이 서버가 `tool` 메시지로 에러 반환.
   - 대화 로그 기록: `record_log(text, llm_res, ...)`에 더해 실행 도구 요약 한 줄(`[도구] launch_app(notepad) ok; set_volume(30) ok`)을 **assistant 응답 뒤에 괄호로 덧붙여** 저장한다 → 다음 턴 문맥에 남는다. TTS/화면 표시용 `llm_response`에는 넣지 않는다.
-- `Core/server/app.py` — 수신 루프에 `op=="tool_result"` → `ToolResultWaiter.resolve(client_id, call_id, data)`; 연결 종료 시 `ToolResultWaiter.cancel_all(client_id)`. `ToolResultWaiter`는 `Core/server/tool_waiter.py` 신설(연결별 `dict[call_id, Future]`).
+- `Core/server/app.py` — §3의 리더/디스패처 구조로 재구성(`Core/server/ws_loop.py` 신설: `run_reader`, `run_dispatcher`, 선점 신호). `ToolResultWaiter`는 `Core/server/tool_waiter.py` 신설(연결별 `dict[call_id, Future]`, `resolve/cancel_all/preempt`). 기존 `tests/server/test_ws_*`가 그대로 통과해야 한다(op 처리 순서·응답 포맷 불변).
 
 ### 6.2 프롬프트 토큰·KV 캐시
 - 70개 도구 전체 ≈ 3.5~4k 토큰. 설명 ≤12단어, enum 인자, `description` 없는 인자로 압축해 **≤3.5k** 목표. 카테고리 OFF면 그만큼 빠진다(기본 shell OFF).
@@ -241,18 +248,23 @@
 
 ## 7. 클라이언트 설계
 
-### 7.1 구조 (`Assets/Scripts/OpenMascotAI/Jarvis/`, asmdef `OpenMascotAI.Jarvis`)
+### 7.1 구조 (`Assets/Scripts/OpenMascotAI/Jarvis/`)
+- (충돌 #5) 프로젝트 asmdef들은 `Assembly-CSharp`(ServerClient·Win32Process·DesktopCapture·NotificationManager·PanelManager 등)를 참조할 수 없다. 따라서 **코어/글루 분리**:
+  - `OpenMascotAI.Jarvis` asmdef(참조 없음, 순수 .NET + P/Invoke): 설정 모델, `JarvisJson`(소형 JSON 리더/라이터 — 충돌 #2), `IJarvisTool`·레지스트리·디스패처 로직·리스크 판정, 경로 정규화, 앱/창/시스템/디스플레이/파일/웹/셸/미디어/입력/클립보드/네트워크 도구, 타이머·메모 영속. 호스트 의존은 `IJarvisHost` 인터페이스(메인스레드 디스패치, 확인 UI 요청, 로그, 캡처→업로드, 알림 발사, 마스코트 제어)로 추상화.
+  - `Assembly-CSharp` 글루(`Jarvis/Host/`): `JarvisHost : MonoBehaviour, IJarvisHost`, `ServerClient.Jarvis.cs` partial, `JarvisConfirmPanel`, 화면·마스코트·타이머 알림 도구의 호스트 구현, 설정 탭 바인딩.
 - `JarvisSettings`(AppSettings 필드 묶음) — enabled, lockRequired, confirm.*, allow.*, confirmWaitSec(30), maxCalls(4), toolTimeoutSec(30), voiceConfirm(true), showInLog(true).
 - `IJarvisTool { string Name; JarvisRisk Evaluate(args); Task<ToolOutcome> Run(args, CancellationToken); bool NeedsMainThread; }`
 - `JarvisToolRegistry` — 이름 → 구현. 카테고리별 클래스: `AppTools`, `WindowTools`, `SystemTools`, `DisplayTools`, `FileTools`, `WebTools`, `ShellTools`, `MediaTools`, `InputTools`, `TimerTools`, `ClipboardTools`, `NotesTools`, `ScreenTools`, `SelfTools`, `NetworkTools`.
 - `JarvisToolDispatcher` — `tool_request` 수신 → 카테고리 허용 검사 → 구현 조회 → `risk` 최종 판정(서버 risk ∨ 로컬 Evaluate, 설정 토글 반영) → confirm이면 `JarvisConfirmPanel` → 실행(스레드풀; `NeedsMainThread`면 메인 디스패치) → 출력 2000자 절단 → `tool_result`. 동시 실행 없음(큐; 턴당 순차).
-- `JarvisConfirmPanel` — 말풍선 하단 네/아니오 + 카운트다운 + (shell) 스크립트 전문 스크롤 박스. 기존 팝업 크롬 재사용, CanvasGroup 알파 0 프레임 렌더 금지 규칙 적용. STT 음성 확인 훅.
+- `JarvisConfirmPanel` — 말풍선 하단 네/아니오 + 카운트다운 + (shell) 스크립트 전문 스크롤 박스. 기존 팝업 크롬 재사용, CanvasGroup 알파 0 프레임 렌더 금지 규칙 적용. STT 음성 확인 훅. (충돌 #7) `ServerClient.ForceStopResponse`(새 채팅 인터럽트)에서 패널을 닫고 대기 중 호출에 `tool_result {ok:false, error:"superseded"}`를 보낸다.
 - `JarvisExecutionLog` — 링버퍼 20건 + 기존 로그창 `[JARVIS]` 라인.
 - `ServerClient.Jarvis.cs` partial — `SendChat`에 `jarvis` 직렬화, `WsOpParser`에 `tool_request`/`status tool_running` 케이스, `SendToolResult`.
 - Win32 interop은 기존 `Windows/Win32Process.cs`·`WorkAreaProvider.cs`·`NotificationManager.cs`·`Capture/`를 재사용하고, 새 P/Invoke(CoreAudio COM, SHFileOperation, SendInput, SetSuspendState, SystemParametersInfo, WMI 밝기)는 `Jarvis/Native/`에 모은다. WinRT(OCR·NowPlaying·클립보드 기록)는 IL2CPP에서 `Windows.winmd` 참조로 접근 — 실패하면 해당 도구만 `not_supported` 반환(빌드 실패로 번지지 않게 try/catch + 런타임 probe).
 - 타이머/리마인더/메모/할일은 `SettingsPaths` 아래 `Jarvis/` 폴더 JSON·MD 파일로 영속.
+- (충돌 #8) `ServerClient.SendNotificationAlert`는 바쁠 때 알림을 버린다 → 타이머/알람 만료는 `JarvisHost`가 **idle까지 재시도 큐**(1s 간격, 최대 5분)에 넣었다가 전달한다.
 
-### 7.2 설정창 자비스 탭 (`TabsEnum.Jarvis` 추가)
+### 7.2 설정창 자비스 탭 (`TabsEnum.Jarvis = 12` 추가)
+- (충돌 #6) 탭은 enum 인덱스 = NavRail 자식 순서(현재 12개, `UiRuntimeBootstrap.Tabs`·`TabCount`)이므로 enum 끝에 추가하고, `DebugTabBaker`/`UpdateTabBaker` 패턴으로 에디터 베이커(`JarvisTabBaker`)를 만들어 NavRail 버튼·패널을 생성한다. 트레이 메뉴는 `OpenAtTab((int)TabsEnum.Jarvis)`.
 | 구역 | 항목 | 기본 |
 |---|---|---|
 | 모드 | 자비스 모드 켜기 | OFF |
@@ -285,10 +297,11 @@
 ### 서버 (pytest, 기존 966 유지)
 - `tests/ai/test_jarvis_tools.py` — 카탈로그 무결성(이름 중복·스키마 유효·설명 길이·카테고리), `build_tools` 필터/risk 계산표, 토큰 추정 ≤3.5k(전체 ON), `parse_tool_calls` 네이티브/폴백/오류.
 - `tests/server/test_chat_jarvis.py` — 가짜 llama(시퀀스 응답)·가짜 WS로: 도구 없음 경로 = 기존과 동일 payload, 도구 1회·2회 루프, max_calls 초과, timeout, denied, unknown_tool, 스키마 위반, WS 끊김 취소, 로그 기록 문자열, 컨텍스트 예산 차감.
-- `tests/server/test_tool_waiter.py`.
+- `tests/server/test_tool_waiter.py`, `tests/server/test_ws_loop.py`(리더/디스패처: 순차성 유지, tool_result 즉시 라우팅, 선점 취소, 종료 시 정리, 기존 `test_ws_observe`/`test_ws_logs` 회귀).
+- `tests/ai/test_llm_handler.py` 보강: `_message_text` (None/list/tool_calls), `extra_prompt_tokens` 반영, 자비스 턴 stop 목록.
 
 ### 클라이언트
-- EditMode: 디스패처 허용/확인 판정표(서버 risk × 로컬 설정), 인자 정규화(경로·별칭), 출력 절단, 큐 순차성, 타이머 영속 직렬화, 메모 파일, 폴백 `not_implemented`.
+- EditMode: `JarvisJson` 파서/라이터(중첩·배열·유니코드·이스케이프·오류), 디스패처 허용/확인 판정표(서버 risk × 로컬 설정), 인자 정규화(경로·별칭), 출력 절단, 큐 순차성, 타이머 영속 직렬화, 메모 파일, 폴백 `not_implemented`, 알림 재시도 큐.
 - PlayMode 체크리스트(사용자 실측): 메모장 실행/종료, 창 좌우 배치, 볼륨, 휴지통 이동 확인·거부·타임아웃, PowerShell 확인창 전문 표시, 화면 캡처 → "화면에 뭐 있어?", 타이머 만료 알림, 모드 OFF 회귀(기존 대화 동일).
 
 ### 모델 실측
@@ -300,3 +313,18 @@
 3. 클라 프로토콜·디스패처·확인 패널·설정 탭(도구 0개로도 왕복이 되는 골격).
 4. 클라 도구 카테고리별 구현(앱·창·시스템·파일·웹 → 타이머·클립보드·메모·미디어·디스플레이 → 입력·화면·마스코트·네트워크·셸).
 5. 모델 실측·프롬프트 튜닝 → 빌드·PlayMode 체크리스트.
+
+## 10. 기존 기능과의 충돌 검토 (2026-08-22)
+
+| # | 지점 | 영향 | 조정(반영 절) |
+|---|---|---|---|
+| 1 | 서버 WS 수신 루프가 `await handle_chat` 인라인 직렬 — 처리 중 소켓 미수신 | `tool_result` 데드락, 60s 하트비트 끊김 | 리더 태스크+큐, 선점 취소 (§3, §6.1) |
+| 2 | 클라 JSON = `JsonUtility`(dict·객체 다형 미지원) | `args` 객체 파싱 불가, 설정 중첩 객체 불편 | `args_json` 문자열 + `JarvisJson` 리더, 설정 평면 필드 (§3, §7.1) |
+| 3 | `_execute_llm_request` 토큰 계산이 문자열 content 전제, tools 토큰 미반영 | tool 메시지에서 TypeError, 컨텍스트 초과 위험 | `_message_text`, `extra_prompt_tokens`, 예산 차감 (§6.1, §6.2) |
+| 4 | `LLM_STOP_TOKENS`의 `user:` | 도구 인자 텍스트 절단 가능 | 자비스 턴에서 제외, 실측 확인 (§6.1) |
+| 5 | asmdef → Assembly-CSharp 참조 불가 | 새 asmdef에서 ServerClient·캡처·알림 접근 불가 | 코어/글루 분리 + `IJarvisHost` (§7.1) |
+| 6 | 설정 탭 = enum 인덱스 ↔ NavRail 자식 순서(12개) | 탭 추가 시 베이크 필요 | `TabsEnum.Jarvis=12` + `JarvisTabBaker` (§7.2) |
+| 7 | 클라 `ForceStopResponse`가 새 채팅 시 진행 응답 중단 | 확인 패널·대기 호출 방치 | 패널 닫기 + `superseded` 결과 (§7.1) |
+| 8 | `SendNotificationAlert`가 바쁠 때 알림 폐기 | 대화 중 울린 타이머 유실 | idle 재시도 큐 (§7.1) |
+
+충돌 없음(확인): 관찰 모드(`_isWaitingForChatResult`로 턴 동안 억제, SLOT 분리), `model_lock`(도구 대기는 락 밖), 롤링 요약·감정·TTS(최종 답변만 대상), 설정 파일(누락 필드 기본값 → 마이그레이션 불필요), 잠금·트레이·캡처 갤러리, 기존 `chat_result` 포맷.
