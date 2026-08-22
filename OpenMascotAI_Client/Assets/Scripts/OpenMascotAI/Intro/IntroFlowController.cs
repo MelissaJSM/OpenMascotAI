@@ -212,6 +212,8 @@ namespace OpenMascotAI.Intro
             {
                 float deadline = Time.realtimeSinceStartup + HealthTimeoutSec + 2f;
                 while (_healthPrefetch.IsPending && Time.realtimeSinceStartup < deadline) yield return null;
+                // 만료 — 선행 검사를 버린다(세대 무효화). 그래야 이 뒤에 늦게 도착한 결과가 슬롯에 남아 다음 [재시도]의 TryTake로 소비되지 않는다.
+                if (_healthPrefetch.IsPending) _healthPrefetch.Discard();
             }
             if (_healthPrefetch.TryTake(out bool prefetched)) { onDone(prefetched); yield break; }
             yield return CheckServerHealth(onDone);
@@ -257,7 +259,14 @@ namespace OpenMascotAI.Intro
                 // ComputeSha1은 예외를 삼키고 null을 돌려주므로(불일치 → 재다운로드) 판정 규칙은 동기 시절과 같다.
                 var sha1Task = Task.Run(() => FileDownloadService.ComputeSha1(fullPath));
                 while (!sha1Task.IsCompleted) yield return null;
-                string actual = sha1Task.Status == TaskStatus.RanToCompletion ? sha1Task.Result : null;
+                string actual = null;
+                if (sha1Task.Status == TaskStatus.RanToCompletion) actual = sha1Task.Result;
+                else
+                {
+                    // 실패(예외/취소)는 불일치(null)로 — 예외는 한 번 읽어 관측해 둔다(UnobservedTaskException 경고 방지). 판정 규칙은 그대로.
+                    var ex = sha1Task.Exception;
+                    if (ex != null) Debug.LogWarning("[Intro] VAD SHA1 워커 예외 — 불일치로 처리: " + ex.GetBaseException().Message);
+                }
                 if (DownloadMath.Sha1Matches(actual, DownloadSha1.VadExpectedSHA1))
                 {
                     RuntimeState.IsExistedVad = true;

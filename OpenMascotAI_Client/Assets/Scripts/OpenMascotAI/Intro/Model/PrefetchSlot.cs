@@ -26,6 +26,16 @@ namespace OpenMascotAI.Intro
             return _generation;
         }
 
+        /// <summary>현재 검사를 버린다 — 세대를 올려 늦게 오는 이전 세대 완료를 거부하고, 대기·값도 비운다.
+        /// 호출자가 대기 만료로 폴백(직접 검사)하기 직전에 불러, 늦은 결과가 다음 재시도의 TryTake로 소비되지 않게 한다.</summary>
+        public void Discard()
+        {
+            _generation++;
+            _pending = false;
+            _hasValue = false;
+            _value = default;
+        }
+
         /// <summary>검사 완료 보고. 현재 세대의 대기 중인 검사일 때만 받아들인다(아니면 false).</summary>
         public bool Complete(int token, T value)
         {

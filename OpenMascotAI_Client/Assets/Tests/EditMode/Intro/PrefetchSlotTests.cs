@@ -36,6 +36,20 @@ namespace OpenMascotAI.Intro.Tests
             Assert.IsFalse(slot.Complete(fresh, true), "같은 세대라도 이미 완료된 뒤의 중복 보고는 거부");
         }
 
+        [Test] public void 완료전_Discard하면_이전토큰_완료는_거부되고_꺼낼것이_없다()
+        {
+            var slot = new PrefetchSlot<bool>();
+            int token = slot.Begin();
+            Assert.IsTrue(slot.IsPending);
+
+            slot.Discard();                                  // 대기 만료 → 폴백 직전
+            Assert.IsFalse(slot.IsPending); Assert.IsFalse(slot.HasValue);
+
+            Assert.IsFalse(slot.Complete(token, true), "버린 세대의 늦은 완료는 거부");
+            Assert.IsFalse(slot.HasValue);
+            Assert.IsFalse(slot.TryTake(out _), "다음 재시도가 늦은 결과를 소비하면 안 된다");
+        }
+
         [Test] public void 결과가_남아있어도_Begin이_비운다()
         {
             var slot = new PrefetchSlot<bool>();
