@@ -108,15 +108,16 @@ namespace OpenMascotAI.Jarvis.Tools.Native
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
         [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out int lpdwProcessId);
         [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
-        [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+        [DllImport("user32.dll", SetLastError = true)] public static extern bool SetForegroundWindow(IntPtr hWnd);
         [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
-        [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+        [DllImport("user32.dll", SetLastError = true)] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
         [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
         [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
         [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
-        [DllImport("user32.dll", EntryPoint = "GetWindowLongPtr")] static extern IntPtr GetWindowLongPtr64(IntPtr hWnd, int nIndex);
-        [DllImport("user32.dll", EntryPoint = "GetWindowLong")] static extern int GetWindowLong32(IntPtr hWnd, int nIndex);
-        public static IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex) => IntPtr.Size == 8 ? GetWindowLongPtr64(hWnd, nIndex) : (IntPtr)GetWindowLong32(hWnd, nIndex);
+        // GetWindowLongPtrW는 64비트 user32에만 있는 export다(32비트에는 GetWindowLong뿐).
+        // 이 프로젝트는 x64 전용 빌드이므로 분기 없이 W 진입점을 직접 부른다.
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", CharSet = CharSet.Unicode, SetLastError = true)]
+        public static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
         [DllImport("user32.dll")] public static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint dwFlags);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFOEX lpmi);
         [DllImport("user32.dll")] public static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr lprcClip, MonitorEnumProc lpfnEnum, IntPtr dwData);
@@ -133,8 +134,8 @@ namespace OpenMascotAI.Jarvis.Tools.Native
         [DllImport("kernel32.dll")] public static extern bool GetSystemPowerStatus(out SYSTEM_POWER_STATUS lpSystemPowerStatus);
 
         // ── shell32 ──────────────────────────────────────────────────────
-        [DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern int SHFileOperation(ref SHFILEOPSTRUCT lpFileOp);
-        [DllImport("shell32.dll")] public static extern int SHEmptyRecycleBin(IntPtr hwnd, string pszRootPath, uint dwFlags);
+        [DllImport("shell32.dll", EntryPoint = "SHFileOperationW", CharSet = CharSet.Unicode, SetLastError = true)] public static extern int SHFileOperation(ref SHFILEOPSTRUCT lpFileOp);
+        [DllImport("shell32.dll", EntryPoint = "SHEmptyRecycleBinW", CharSet = CharSet.Unicode)] public static extern int SHEmptyRecycleBin(IntPtr hwnd, string pszRootPath, uint dwFlags);
 
         // ── 헬퍼: 창 ─────────────────────────────────────────────────────
         public static string GetTitle(IntPtr h)
@@ -151,39 +152,63 @@ namespace OpenMascotAI.Jarvis.Tools.Native
             public IntPtr Handle; public string Title; public int Pid; public string Process; public RECT Rect; public int Monitor; public bool Minimized;
         }
 
+        /// <summary>EnumWindows 콜백이 lParam(GCHandle)으로 받는 상태 — 클로저를 쓰지 않기 위한 그릇.</summary>
+        sealed class WindowEnumState
+        {
+            public List<WindowInfo> Result;
+            public List<MonitorInfo> Monitors;
+            public Func<int, string> ProcessName;
+        }
+
+        // 델리게이트를 정적 필드로 고정한다(호출마다 임시 델리게이트를 만들어 GC 대상이 되는 것을 막는다).
+        static readonly EnumWindowsProc WindowEnumCallback = EnumWindowsCallback;
+        static readonly MonitorEnumProc MonitorEnumCallback = EnumMonitorsCallback;
+
         /// <summary>보이고 제목이 있는 창만. 앱 창이 아닌 툴 창·클록된(가상 데스크톱 등) 창은 제외. 모니터는 1부터(주 모니터 우선 목록 기준).</summary>
         public static List<WindowInfo> ListWindows(Func<int, string> processName)
         {
-            var monitors = ListMonitors();
-            var result = new List<WindowInfo>();
-            EnumWindows((h, l) =>
+            var state = new WindowEnumState { Result = new List<WindowInfo>(), Monitors = ListMonitors(), ProcessName = processName };
+            var gch = GCHandle.Alloc(state);
+            try { EnumWindows(WindowEnumCallback, GCHandle.ToIntPtr(gch)); }
+            finally { gch.Free(); }
+            return state.Result;
+        }
+
+        /// <summary>
+        /// IL2CPP는 클로저·인스턴스 델리게이트를 네이티브 콜백으로 마샬하지 못한다 —
+        /// 정적 메서드 + [AOT.MonoPInvokeCallback], 상태는 lParam의 GCHandle로 넘긴다(KakaoPopupWatcher와 같은 방식).
+        /// </summary>
+        [AOT.MonoPInvokeCallback(typeof(EnumWindowsProc))]
+        static bool EnumWindowsCallback(IntPtr h, IntPtr lParam)
+        {
+            try
             {
-                try
-                {
-                    if (!IsWindowVisible(h)) return true;
-                    string title = GetTitle(h);
-                    if (string.IsNullOrEmpty(title)) return true;
-                    long ex = (long)GetWindowLongPtr(h, GWL_EXSTYLE);
-                    bool isToolWindowOnly = (ex & WS_EX_TOOLWINDOW) != 0 && (ex & WS_EX_APPWINDOW) == 0;
-                    if (isToolWindowOnly) return true;
-                    if (DwmGetWindowAttribute(h, DWMWA_CLOAKED, out int cloaked, sizeof(int)) == 0 && cloaked != 0) return true;
+                var state = GCHandle.FromIntPtr(lParam).Target as WindowEnumState;
+                if (state == null) return true;
 
-                    GetWindowRect(h, out var rect);
-                    GetWindowThreadProcessId(h, out int pid);
-                    string proc;
-                    try { proc = processName?.Invoke(pid) ?? ""; } catch { proc = ""; }
+                if (!IsWindowVisible(h)) return true;
+                string title = GetTitle(h);
+                if (string.IsNullOrEmpty(title)) return true;
+                long ex = (long)GetWindowLongPtr(h, GWL_EXSTYLE);
+                bool isToolWindowOnly = (ex & WS_EX_TOOLWINDOW) != 0 && (ex & WS_EX_APPWINDOW) == 0;
+                if (isToolWindowOnly) return true;
+                if (DwmGetWindowAttribute(h, DWMWA_CLOAKED, out int cloaked, sizeof(int)) == 0 && cloaked != 0) return true;
 
-                    var mon = MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST);
-                    int monIndex = 1;
-                    for (int i = 0; i < monitors.Count; i++)
-                        if (monitors[i].Handle == mon) { monIndex = i + 1; break; }
+                GetWindowRect(h, out var rect);
+                GetWindowThreadProcessId(h, out int pid);
+                string proc;
+                try { proc = state.ProcessName?.Invoke(pid) ?? ""; } catch { proc = ""; }
 
-                    result.Add(new WindowInfo { Handle = h, Title = title, Pid = pid, Process = proc, Rect = rect, Monitor = monIndex, Minimized = IsIconic(h) });
-                }
-                catch { /* 개별 창 조회 실패는 건너뛴다 */ }
-                return true;
-            }, IntPtr.Zero);
-            return result;
+                var mon = MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST);
+                int monIndex = 1;
+                var monitors = state.Monitors;
+                for (int i = 0; i < monitors.Count; i++)
+                    if (monitors[i].Handle == mon) { monIndex = i + 1; break; }
+
+                state.Result.Add(new WindowInfo { Handle = h, Title = title, Pid = pid, Process = proc, Rect = rect, Monitor = monIndex, Minimized = IsIconic(h) });
+            }
+            catch { /* 개별 창 조회 실패는 건너뛴다 */ }
+            return true;
         }
 
         /// <summary>창을 앞으로. 최소화면 복원 후, Alt 탭으로 포그라운드 전환 제약을 우회한다.</summary>
@@ -227,8 +252,21 @@ namespace OpenMascotAI.Jarvis.Tools.Native
         public static List<MonitorInfo> ListMonitors()
         {
             var list = new List<MonitorInfo>();
-            EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr hMonitor, IntPtr hdc, ref RECT rect, IntPtr data) =>
+            var gch = GCHandle.Alloc(list);
+            try { EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, MonitorEnumCallback, GCHandle.ToIntPtr(gch)); }
+            finally { gch.Free(); }
+            list.Sort((a, b) => (b.Primary ? 1 : 0) - (a.Primary ? 1 : 0));
+            return list;
+        }
+
+        /// <summary>ListWindows의 콜백과 같은 이유로 정적 — 목록은 dwData의 GCHandle로 받는다.</summary>
+        [AOT.MonoPInvokeCallback(typeof(MonitorEnumProc))]
+        static bool EnumMonitorsCallback(IntPtr hMonitor, IntPtr hdc, ref RECT rect, IntPtr dwData)
+        {
+            try
             {
+                var list = GCHandle.FromIntPtr(dwData).Target as List<MonitorInfo>;
+                if (list == null) return true;
                 var mi = new MONITORINFOEX { cbSize = Marshal.SizeOf(typeof(MONITORINFOEX)) };
                 if (GetMonitorInfo(hMonitor, ref mi))
                 {
@@ -241,10 +279,9 @@ namespace OpenMascotAI.Jarvis.Tools.Native
                         Device = mi.szDevice,
                     });
                 }
-                return true;
-            }, IntPtr.Zero);
-            list.Sort((a, b) => (b.Primary ? 1 : 0) - (a.Primary ? 1 : 0));
-            return list;
+            }
+            catch { /* 개별 모니터 조회 실패는 건너뛴다 */ }
+            return true;
         }
 
         // ── 헬퍼: 휴지통 ──────────────────────────────────────────────────
