@@ -1,3 +1,8 @@
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using OpenMascotAI.Jarvis.Tools;
 
@@ -52,6 +57,95 @@ namespace OpenMascotAI.Jarvis.Tests
             Assert.IsNull(close.RiskGroup(new ToolArgs(new System.Collections.Generic.Dictionary<string, object> { ["name"] = "x" })));
             Assert.AreEqual("force_kill", close.RiskGroup(new ToolArgs(new System.Collections.Generic.Dictionary<string, object> { ["name"] = "x", ["force"] = true })));
             Assert.AreEqual("force_kill", tools.Find(t => t.Name == "kill_process").RiskGroup(new ToolArgs(null)));
+        }
+
+        // ── 셸/스크립트 대상 판정 ────────────────────────────────────────
+        [TestCase("cmd.exe", true)]
+        [TestCase(@"C:\Windows\System32\cmd.exe", true)]
+        [TestCase("PowerShell.exe", true)]
+        [TestCase("pwsh", true)]
+        [TestCase("wt.exe", true)]
+        [TestCase("wscript.exe", true)]
+        [TestCase("cscript.exe", true)]
+        [TestCase("mshta.exe", true)]
+        [TestCase("rundll32.exe", true)]
+        [TestCase("regsvr32.exe", true)]
+        [TestCase("msiexec.exe", true)]
+        [TestCase("bash.exe", true)]
+        [TestCase("wsl.exe", true)]
+        [TestCase("notepad.exe", false)]
+        [TestCase(@"C:\a\b.bat", false)]
+        [TestCase("ms-settings:", false)]
+        [TestCase("", false)]
+        [TestCase(null, false)]
+        public void IsShellHost_Table(string target, bool expected) => Assert.AreEqual(expected, AppAliases.IsShellHost(target));
+
+        [TestCase(@"C:\a\run.bat", true)]
+        [TestCase("run.CMD", true)]
+        [TestCase("a.ps1", true)]
+        [TestCase("a.vbs", true)]
+        [TestCase("a.js", true)]
+        [TestCase("a.wsf", true)]
+        [TestCase("notepad.exe", false)]
+        [TestCase("a.txt", false)]
+        [TestCase("", false)]
+        [TestCase(null, false)]
+        public void IsScriptFile_Table(string target, bool expected) => Assert.AreEqual(expected, AppAliases.IsScriptFile(target));
+
+        static JarvisPaths Paths() => new JarvisPaths(@"C:\u", @"C:\u\Desktop", _ => null);
+        static ToolArgs Args(params object[] kv)
+        {
+            var d = new Dictionary<string, object>();
+            for (int i = 0; i + 1 < kv.Length; i += 2) d[(string)kv[i]] = kv[i + 1];
+            return new ToolArgs(d);
+        }
+        static IJarvisTool LaunchTool() => AppTools.Create(Paths()).First(t => t.Name == "launch_app");
+        static T Run<T>(System.Func<Task<T>> f) => Task.Run(f).GetAwaiter().GetResult();
+
+        /// <summary>셸 호스트에 인자를 붙이면 사실상 임의 명령 실행 — run_powershell과 같은 확인 그룹을 태운다.</summary>
+        [Test]
+        public void LaunchApp_ShellHostWithArgs_IsPowershellRisk()
+        {
+            var launch = LaunchTool();
+            Assert.AreEqual("powershell", launch.RiskGroup(Args("name_or_path", "cmd", "args", "/c dir")));
+            Assert.IsNull(launch.RiskGroup(Args("name_or_path", "cmd")));                       // 콘솔만 열기 = 안전
+            Assert.AreEqual("powershell", launch.RiskGroup(Args("name_or_path", "x.bat")));
+            Assert.IsNull(launch.RiskGroup(Args("name_or_path", "notepad", "args", "a.txt")));
+            Assert.IsNull(launch.RiskGroup(Args()));
+        }
+
+        /// <summary>셸 카테고리가 꺼져 있으면 launch_app으로 우회할 수 없다(프로세스 시작 전에 거부).</summary>
+        [Test]
+        public void LaunchApp_ShellDisabled_RefusesShellTargets()
+        {
+            var host = new FakeHost();
+            host.Settings.allowShell = false;
+            var launch = LaunchTool();
+
+            var r = Run(() => launch.RunAsync(Args("name_or_path", "cmd", "args", "/c dir"), host, CancellationToken.None));
+            Assert.IsFalse(r.Ok);
+            Assert.AreEqual("shell_disabled", r.Error);
+
+            var r2 = Run(() => launch.RunAsync(Args("name_or_path", "x.bat"), host, CancellationToken.None));
+            Assert.IsFalse(r2.Ok);
+            Assert.AreEqual("shell_disabled", r2.Error);
+        }
+
+        /// <summary>자기 자신(마스코트 프로세스)은 종료 대상 목록에 들어가면 안 된다.</summary>
+        [Test]
+        public void FindProcesses_NeverReturnsSelf()
+        {
+            var self = Process.GetCurrentProcess();
+            var found = AppTools.FindProcesses(self.ProcessName).ToList();
+            CollectionAssert.DoesNotContain(found.Select(p => p.Id).ToList(), self.Id);
+        }
+
+        [Test]
+        public void Kill_RefusesOwnPid()
+        {
+            var r = AppTools.Kill(Process.GetCurrentProcess().Id.ToString());
+            Assert.IsFalse(r.Ok);
+            Assert.AreEqual("refused", r.Error);
         }
     }
 }

@@ -16,14 +16,25 @@ namespace OpenMascotAI.Jarvis.Tools
     {
         public static IEnumerable<IJarvisTool> Create(JarvisPaths paths)
         {
-            yield return new LambdaTool("launch_app", JarvisCategories.App, (a, h, ct) => Task.FromResult(Launch(a.GetString("name_or_path"), a.GetString("args"), paths)));
+            yield return new LambdaTool("launch_app", JarvisCategories.App,
+                                        (a, h, ct) => Task.FromResult(Launch(a.GetString("name_or_path"), a.GetString("args"), paths, h?.Settings)),
+                                        risk: a =>
+                                        {
+                                            // 셸 호스트에 인자를 붙이거나 스크립트를 실행하는 건 run_powershell과 같은 위험 —
+                                            // 실행 경로와 같은 ResolveTarget으로 판정해 우회를 막는다(인자 없는 cmd는 콘솔만 열리므로 안전).
+                                            var t = AppAliases.ResolveTarget(a.GetString("name_or_path"), paths);
+                                            if (t == null) return null;
+                                            if (AppAliases.IsScriptFile(t)) return JarvisRiskGroups.Powershell;
+                                            if (AppAliases.IsShellHost(t) && !string.IsNullOrWhiteSpace(a.GetString("args"))) return JarvisRiskGroups.Powershell;
+                                            return null;
+                                        });
             yield return new LambdaTool("close_app", JarvisCategories.App, (a, h, ct) => Task.FromResult(Close(a.GetString("name"), a.GetBool("force"))),
                                         risk: a => a.GetBool("force") ? JarvisRiskGroups.ForceKill : null);
             yield return new LambdaTool("restart_app", JarvisCategories.App, async (a, h, ct) =>
             {
                 var name = a.GetString("name"); var path = FindProcessPath(name);
                 Close(name, false); await Task.Delay(1500, ct).ConfigureAwait(false);
-                return Launch(path ?? name, null, paths);
+                return Launch(path ?? name, null, paths, h?.Settings);
             });
             yield return new LambdaTool("list_processes", JarvisCategories.App, async (a, h, ct) => await ListProcesses(a.GetString("sort", "cpu"), a.GetInt("top", 10), ct).ConfigureAwait(false));
             yield return new LambdaTool("kill_process", JarvisCategories.App, (a, h, ct) => Task.FromResult(Kill(a.GetString("name_or_pid"))), risk: _ => JarvisRiskGroups.ForceKill);
@@ -31,17 +42,15 @@ namespace OpenMascotAI.Jarvis.Tools
                 FindProcesses(a.GetString("name")).Any() ? $"running: {a.GetString("name")}" : $"not running: {a.GetString("name")}")));
         }
 
-        public static ToolOutcome Launch(string nameOrPath, string args, JarvisPaths paths)
+        public static ToolOutcome Launch(string nameOrPath, string args, JarvisPaths paths, JarvisSettings settings = null)
         {
             if (string.IsNullOrWhiteSpace(nameOrPath)) return ToolOutcome.Failure("missing name_or_path");
-            string target = AppAliases.Resolve(nameOrPath);
-            if (target == null)
-            {
-                var norm = paths.Normalize(nameOrPath);
-                if (norm != null && (File.Exists(norm) || Directory.Exists(norm))) target = norm;
-                else target = FindStartMenuShortcut(nameOrPath) ?? nameOrPath;   // 없으면 PATH/ShellExecute에 맡긴다
-            }
+            string target = AppAliases.ResolveTarget(nameOrPath, paths);
             if (!AppAliases.IsAllowedTarget(target)) return ToolOutcome.Failure("not_allowed", "실행 파일(.exe/.lnk/.bat/.cmd)·URI만 실행할 수 있어요");
+            // 셸 카테고리가 꺼져 있으면 launch_app으로 셸/스크립트를 우회 실행할 수 없다.
+            bool shellish = AppAliases.IsScriptFile(target) || (AppAliases.IsShellHost(target) && !string.IsNullOrWhiteSpace(args));
+            if (shellish && settings != null && !settings.allowShell)
+                return ToolOutcome.Failure("shell_disabled", "셸 실행은 설정에서 '셸' 카테고리를 켜고 run_powershell로 하세요");
             try
             {
                 var psi = new ProcessStartInfo(target) { UseShellExecute = true };
@@ -78,16 +87,21 @@ namespace OpenMascotAI.Jarvis.Tools
             return null;
         }
 
+        /// <summary>자기 자신(마스코트 프로세스)의 pid. 조회 실패 시 0(어떤 pid와도 같지 않다).</summary>
+        static int SelfPid { get { try { return Process.GetCurrentProcess().Id; } catch { return 0; } } }
+
+        /// <summary>close_app·kill_process가 마스코트 자신을 끄지 못하도록 자기 프로세스는 결과에서 제외한다.</summary>
         public static IEnumerable<Process> FindProcesses(string name)
         {
             var pn = AppAliases.ProcessNameFor(name);
             if (string.IsNullOrEmpty(pn)) return Enumerable.Empty<Process>();
             Process[] all; try { all = Process.GetProcesses(); } catch { return Enumerable.Empty<Process>(); }
-            var exact = all.Where(p => string.Equals(p.ProcessName, pn, StringComparison.OrdinalIgnoreCase)).ToList();
+            int self = SelfPid;
+            var exact = all.Where(p => p.Id != self && string.Equals(p.ProcessName, pn, StringComparison.OrdinalIgnoreCase)).ToList();
             if (exact.Count > 0) return exact;
             // 창 제목으로도 찾는다("카카오톡" 창 등)
             var byTitle = new HashSet<int>(Win32.ListWindows(pid => "").Where(w => w.Title.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0).Select(w => w.Pid));
-            return all.Where(p => byTitle.Contains(p.Id)).ToList();
+            return all.Where(p => p.Id != self && byTitle.Contains(p.Id)).ToList();
         }
 
         static string FindProcessPath(string name)
@@ -118,7 +132,11 @@ namespace OpenMascotAI.Jarvis.Tools
         {
             try
             {
-                if (int.TryParse(nameOrPid, out int pid)) { Process.GetProcessById(pid).Kill(); return ToolOutcome.Success($"killed pid {pid}"); }
+                if (int.TryParse(nameOrPid, out int pid))
+                {
+                    if (pid == SelfPid) return ToolOutcome.Failure("refused", "자기 자신은 종료할 수 없어요");
+                    Process.GetProcessById(pid).Kill(); return ToolOutcome.Success($"killed pid {pid}");
+                }
                 return Close(nameOrPid, true);
             }
             catch (Exception e) { return ToolOutcome.Failure("kill_failed", e.Message); }

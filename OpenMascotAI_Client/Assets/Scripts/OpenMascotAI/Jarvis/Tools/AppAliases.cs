@@ -44,6 +44,53 @@ namespace OpenMascotAI.Jarvis.Tools
             return string.IsNullOrEmpty(n) ? r.Trim() : n;
         }
 
+        /// <summary>인자를 붙이면 사실상 임의 명령 실행이 되는 셸/스크립트 호스트(확장자 뺀 파일명 기준).</summary>
+        public static readonly HashSet<string> ShellHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "cmd", "powershell", "pwsh", "wt", "wscript", "cscript",
+            "mshta", "rundll32", "regsvr32", "msiexec", "bash", "wsl",
+        };
+
+        static readonly string[] ScriptExts = { ".bat", ".cmd", ".ps1", ".vbs", ".js", ".wsf" };
+
+        public static bool IsShellHost(string target)
+        {
+            var b = BaseName(target);
+            return b.Length > 0 && ShellHosts.Contains(b);
+        }
+
+        public static bool IsScriptFile(string target)
+        {
+            var ext = Ext(target);
+            return ext.Length > 0 && Array.IndexOf(ScriptExts, ext) >= 0;
+        }
+
+        static string BaseName(string target)
+        {
+            if (string.IsNullOrWhiteSpace(target)) return "";
+            try { return Path.GetFileNameWithoutExtension(target.Trim().Trim('"')) ?? ""; } catch { return ""; }
+        }
+
+        static string Ext(string target)
+        {
+            if (string.IsNullOrWhiteSpace(target)) return "";
+            try { return (Path.GetExtension(target.Trim().Trim('"')) ?? "").ToLowerInvariant(); } catch { return ""; }
+        }
+
+        /// <summary>
+        /// launch_app이 실제로 실행할 대상 — 별칭 → 정규화된 실제 경로 → 시작 메뉴 바로가기 → 원문.
+        /// 위험 판정(RiskGroup)과 실행(Launch)이 반드시 같은 결론을 보도록 한 곳에 모은다.
+        /// </summary>
+        public static string ResolveTarget(string nameOrPath, JarvisPaths paths)
+        {
+            if (string.IsNullOrWhiteSpace(nameOrPath)) return null;
+            var alias = Resolve(nameOrPath);
+            if (alias != null) return alias;
+            var norm = paths?.Normalize(nameOrPath);
+            if (norm != null && (File.Exists(norm) || Directory.Exists(norm))) return norm;
+            return AppTools.FindStartMenuShortcut(nameOrPath) ?? nameOrPath;   // 없으면 PATH/ShellExecute에 맡긴다
+        }
+
         public static bool IsAllowedTarget(string target)
         {
             if (string.IsNullOrWhiteSpace(target)) return false;
