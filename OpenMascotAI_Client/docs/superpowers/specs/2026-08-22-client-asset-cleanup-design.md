@@ -27,3 +27,12 @@
 
 ## 후속
 저장소 전반 잔여물(루트·서버·클라 공통: `.idea`, `Builds/` 구 산출물 안내, 문서) — 다음 단계.
+
+## 구현 결과 (2026-08-22, 커밋 1ba7518..472964f)
+- `4a32504` 미참조 에셋 삭제: `TextMesh Pro/Examples & Extras`(284파일), `Icons/` 100개(남은 45개는 참조 중), `SampleSounds/`, `UI Toolkit/`, `Scenes/SampleScene_Profiles/`, `csc.rsp`/`mcs.rsp`, `NuGet/`+`packages.config`+`NuGet.config`+`Assets/Packages/Newtonsoft.Json.13.0.4`(코드 사용 0 — `JsonUtility`). 544 파일 / 118k줄 삭제.
+- `d9d8166` README 직렬화 표기 `JsonUtility`로 정정, `SceneMissingScriptScan.RemoveOrphanRoot(-orphanName)` 추가.
+- `472964f` MainScene 고아 루트 `dump` 제거(배치; diff = 해당 3블록 46줄 삭제만).
+- 검증: 컴파일 error 0, EditMode **899/900 유지**, IL2CPP 빌드 Succeeded(errors 0, warnings 4→1), 빌드 40s 실행 `Player.log` 예외 0(서버 미기동 상태 — 로드 타임만).
+- 판정 보정: 정찰의 "Images 6 referenced"는 경로 공백 글롭 오류였고 실제 참조는 `lucia_intro_idle`(앱 아이콘+씬)·`lucia_intro_{happy,angry,sad,think}`(씬)뿐 → 감정 이미지 5종·`Lucia_SD`·`lucia_intro_surprise`·`emotion_idle` 삭제(사용자 결정). 이름 참조로 보였던 `in_panel2/object_panel/screen_normal`은 `GpuVramItemUI`의 `sprite.name` 판별(민무늬 배경)이라 스프라이트 부재 시 무해 → 삭제.
+- 수동 확인(사용자): 설정창·로그창·캡처 뷰·잠금 패널 등 UI 스프라이트 깨짐(흰 사각형/분홍) 없는지 1회 훑기, 앱 아이콘 정상.
+
