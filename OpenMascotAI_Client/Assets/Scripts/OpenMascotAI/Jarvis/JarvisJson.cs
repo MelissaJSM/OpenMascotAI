@@ -5,6 +5,9 @@ using System.Text;
 
 namespace OpenMascotAI.Jarvis
 {
+    /// <summary>
+    /// <see cref="JarvisJson"/> 파싱·직렬화 중 발생하는 오류(문법 오류, 중첩 깊이 초과 등)를 나타낸다.
+    /// </summary>
     public sealed class JarvisJsonException : Exception
     {
         public JarvisJsonException(string message) : base(message) { }
@@ -17,6 +20,17 @@ namespace OpenMascotAI.Jarvis
     /// </summary>
     public static class JarvisJson
     {
+        /// <summary>
+        /// 읽기/쓰기 모두에 적용되는 최대 중첩 깊이(객체/배열). 이 값을 넘으면
+        /// <see cref="JarvisJsonException"/>을 던져 스택 오버플로우를 방지한다.
+        /// </summary>
+        public const int MaxDepth = 64;
+
+        /// <summary>
+        /// JSON 문자열을 파싱한다. 객체는 <see cref="Dictionary{TKey, TValue}"/>(string, object),
+        /// 배열은 <see cref="List{T}"/>(object), 그 외 string/double/bool/null로 반환한다.
+        /// 문법 오류이거나 중첩 깊이가 <see cref="MaxDepth"/>를 초과하면 <see cref="JarvisJsonException"/>을 던진다.
+        /// </summary>
         public static object Parse(string json)
         {
             if (json == null) throw new JarvisJsonException("null");
@@ -28,6 +42,10 @@ namespace OpenMascotAI.Jarvis
             return v;
         }
 
+        /// <summary>
+        /// JSON 문자열을 파싱해 최상위 값이 객체일 때만 <paramref name="obj"/>에 담아 true를 반환한다.
+        /// 파싱 실패이거나 최상위 값이 객체가 아니면 false를 반환하며 예외를 던지지 않는다.
+        /// </summary>
         public static bool TryParseObject(string json, out Dictionary<string, object> obj)
         {
             obj = null;
@@ -35,16 +53,21 @@ namespace OpenMascotAI.Jarvis
             return obj != null;
         }
 
+        /// <summary>
+        /// 값을 JSON 문자열로 직렬화한다. 중첩 깊이가 <see cref="MaxDepth"/>를 초과하면
+        /// <see cref="JarvisJsonException"/>을 던진다.
+        /// </summary>
         public static string Write(object value)
         {
             var sb = new StringBuilder();
-            WriteValue(sb, value);
+            WriteValue(sb, value, 0);
             return sb.ToString();
         }
 
         // ── Writer ──────────────────────────────────────────────────────────
-        static void WriteValue(StringBuilder sb, object v)
+        static void WriteValue(StringBuilder sb, object v, int depth)
         {
+            if (depth > MaxDepth) throw new JarvisJsonException("nesting too deep");
             switch (v)
             {
                 case null: sb.Append("null"); break;
@@ -52,22 +75,30 @@ namespace OpenMascotAI.Jarvis
                 case bool b: sb.Append(b ? "true" : "false"); break;
                 case int i: sb.Append(i.ToString(CultureInfo.InvariantCulture)); break;
                 case long l: sb.Append(l.ToString(CultureInfo.InvariantCulture)); break;
-                case float f: WriteNumber(sb, f); break;
+                case float f: WriteFloat(sb, f); break;
                 case double d: WriteNumber(sb, d); break;
                 case Dictionary<string, object> o:
                     sb.Append('{'); bool first = true;
                     foreach (var kv in o)
                     {
                         if (!first) sb.Append(','); first = false;
-                        WriteString(sb, kv.Key); sb.Append(':'); WriteValue(sb, kv.Value);
+                        WriteString(sb, kv.Key); sb.Append(':'); WriteValue(sb, kv.Value, depth + 1);
                     }
                     sb.Append('}'); break;
                 case IEnumerable<object> list:
                     sb.Append('['); bool f1 = true;
-                    foreach (var item in list) { if (!f1) sb.Append(','); f1 = false; WriteValue(sb, item); }
+                    foreach (var item in list) { if (!f1) sb.Append(','); f1 = false; WriteValue(sb, item, depth + 1); }
                     sb.Append(']'); break;
                 default: WriteString(sb, v.ToString()); break;
             }
+        }
+
+        // -0.0 → "0"으로 부호가 사라지는 것은 의도된 동작이다(도구 인자·응답에서 음수 0을 구분할 필요가 없음).
+        static void WriteFloat(StringBuilder sb, float f)
+        {
+            if (float.IsNaN(f) || float.IsInfinity(f)) { sb.Append("null"); return; }
+            if (Math.Abs(f) < 1e15f && f == MathF.Floor(f)) sb.Append(((long)f).ToString(CultureInfo.InvariantCulture));
+            else sb.Append(f.ToString("R", CultureInfo.InvariantCulture));
         }
 
         static void WriteNumber(StringBuilder sb, double d)
@@ -104,6 +135,7 @@ namespace OpenMascotAI.Jarvis
         sealed class Reader
         {
             readonly string _s; public int Pos;
+            int _depth;
             public Reader(string s) { _s = s; }
             public bool End => Pos >= _s.Length;
             char Cur => _s[Pos];
@@ -132,41 +164,51 @@ namespace OpenMascotAI.Jarvis
 
             Dictionary<string, object> ReadObject()
             {
-                var o = new Dictionary<string, object>();
-                Pos++; SkipWs();
-                if (!End && Cur == '}') { Pos++; return o; }
-                while (true)
+                if (++_depth > MaxDepth) throw new JarvisJsonException("nesting too deep");
+                try
                 {
-                    SkipWs();
-                    if (End || Cur != '"') throw new JarvisJsonException($"expected key at {Pos}");
-                    var key = ReadString();
-                    SkipWs();
-                    if (End || Cur != ':') throw new JarvisJsonException($"expected ':' at {Pos}");
+                    var o = new Dictionary<string, object>();
                     Pos++; SkipWs();
-                    o[key] = ReadValue();
-                    SkipWs();
-                    if (End) throw new JarvisJsonException("unterminated object");
-                    if (Cur == ',') { Pos++; continue; }
-                    if (Cur == '}') { Pos++; return o; }
-                    throw new JarvisJsonException($"expected ',' or '}}' at {Pos}");
+                    if (!End && Cur == '}') { Pos++; return o; }
+                    while (true)
+                    {
+                        SkipWs();
+                        if (End || Cur != '"') throw new JarvisJsonException($"expected key at {Pos}");
+                        var key = ReadString();
+                        SkipWs();
+                        if (End || Cur != ':') throw new JarvisJsonException($"expected ':' at {Pos}");
+                        Pos++; SkipWs();
+                        o[key] = ReadValue();
+                        SkipWs();
+                        if (End) throw new JarvisJsonException("unterminated object");
+                        if (Cur == ',') { Pos++; continue; }
+                        if (Cur == '}') { Pos++; return o; }
+                        throw new JarvisJsonException($"expected ',' or '}}' at {Pos}");
+                    }
                 }
+                finally { _depth--; }
             }
 
             List<object> ReadArray()
             {
-                var a = new List<object>();
-                Pos++; SkipWs();
-                if (!End && Cur == ']') { Pos++; return a; }
-                while (true)
+                if (++_depth > MaxDepth) throw new JarvisJsonException("nesting too deep");
+                try
                 {
-                    SkipWs();
-                    a.Add(ReadValue());
-                    SkipWs();
-                    if (End) throw new JarvisJsonException("unterminated array");
-                    if (Cur == ',') { Pos++; continue; }
-                    if (Cur == ']') { Pos++; return a; }
-                    throw new JarvisJsonException($"expected ',' or ']' at {Pos}");
+                    var a = new List<object>();
+                    Pos++; SkipWs();
+                    if (!End && Cur == ']') { Pos++; return a; }
+                    while (true)
+                    {
+                        SkipWs();
+                        a.Add(ReadValue());
+                        SkipWs();
+                        if (End) throw new JarvisJsonException("unterminated array");
+                        if (Cur == ',') { Pos++; continue; }
+                        if (Cur == ']') { Pos++; return a; }
+                        throw new JarvisJsonException($"expected ',' or ']' at {Pos}");
+                    }
                 }
+                finally { _depth--; }
             }
 
             string ReadString()

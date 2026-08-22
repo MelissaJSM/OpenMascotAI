@@ -74,5 +74,37 @@ namespace OpenMascotAI.Jarvis.Tests
             Assert.AreEqual("{\"a\":30}", JarvisJson.Write(new Dictionary<string, object> { ["a"] = 30 }));
             Assert.AreEqual("{\"a\":null}", JarvisJson.Write(new Dictionary<string, object> { ["a"] = double.NaN }));
         }
+
+        [Test]
+        public void Write_Float_UsesShortRoundTrip()
+        {
+            Assert.AreEqual("{\"a\":1.1}", JarvisJson.Write(new Dictionary<string, object> { ["a"] = 1.1f }));
+            Assert.AreEqual("{\"a\":2}", JarvisJson.Write(new Dictionary<string, object> { ["a"] = 2f }));
+            Assert.AreEqual("{\"a\":null}", JarvisJson.Write(new Dictionary<string, object> { ["a"] = float.NaN }));
+        }
+
+        [Test]
+        public void Parse_TooDeep_ThrowsInsteadOfStackOverflow()
+        {
+            var deep = new string('[', 200) + new string(']', 200);
+            Assert.Throws<JarvisJsonException>(() => JarvisJson.Parse(deep));
+            var ok = new string('[', 32) + new string(']', 32);
+            Assert.DoesNotThrow(() => JarvisJson.Parse(ok));
+        }
+
+        [Test]
+        public void Write_TooDeep_Throws()
+        {
+            object v = new List<object>();
+            for (int i = 0; i < 200; i++) v = new List<object> { v };
+            Assert.Throws<JarvisJsonException>(() => JarvisJson.Write(v));
+        }
+
+        [Test]
+        public void Parse_SurrogatePairEscape()
+        {
+            var o = (Dictionary<string, object>)JarvisJson.Parse("{\"e\":\"\\ud83d\\ude00\"}");
+            Assert.AreEqual("😀", o["e"]);
+        }
     }
 }
