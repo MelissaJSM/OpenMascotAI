@@ -1,0 +1,157 @@
+using System;
+using System.Collections.Generic;
+using Live2D.Cubism.Core;
+using Live2D.Cubism.Framework;
+using Live2D.Cubism.Framework.Expression;
+using Live2D.Cubism.Framework.HarmonicMotion;
+using Live2D.Cubism.Framework.LookAt;
+using Live2D.Cubism.Framework.MotionFade;
+using Live2D.Cubism.Framework.MouthMovement;
+using Live2D.Cubism.Framework.Raycasting;
+using Live2D.Cubism.Rendering;
+using Live2D.Cubism.Rendering.Masking;
+using OpenMascotAI.Characters.Motion;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace OpenMascotAI.Characters
+{
+    /// <summary>CharacterLoader의 씬 배선(렌더·마스킹·레이캐스트·눈깜빡임·립싱크·시선·호흡·표정/모션 컨트롤러) 부분(partial).</summary>
+    public static partial class CharacterLoader
+    {
+        static void Wire(LoadedCharacter c, Model3Info info, CharacterManifest m, LoaderContext ctx)
+        {
+            var root = c.Root; var model = c.Model;
+
+            // Playables 경로 제거(스펙 §4.1-3)
+            var fade = root.GetComponent<CubismFadeController>(); if (fade != null) Object.DestroyImmediate(fade);
+            var animator = root.GetComponent<Animator>(); if (animator != null) Object.DestroyImmediate(animator);
+
+            // moc 소유(언로드 시 파괴)
+            if (model.Moc != null) c.Owned.Add(model.Moc);
+
+            // 렌더
+            var render = root.GetComponent<CubismRenderController>();
+            render.SortingMode = CubismSortingMode.BackToFrontOrder;
+            render.SortingOrder = ctx.SortingOrder;
+            render.Opacity = 1f;
+
+            // 마스크 텍스처(씬 에셋과 동일 값)
+            var mask = root.GetComponent<CubismMaskController>();
+            if (mask != null)
+            {
+                var mt = ScriptableObject.CreateInstance<CubismMaskTexture>();
+                mt.Size = 1024; mt.Subdivisions = 3;
+                mask.MaskTexture = mt;
+                c.Owned.Add(mt);
+            }
+
+            // 레이캐스트: 전 드로어블
+            foreach (var d in model.Drawables)
+                if (d.GetComponent<CubismRaycastable>() == null)
+                    d.gameObject.AddComponent<CubismRaycastable>().Precision = CubismRaycastablePrecision.BoundingBox;
+            if (root.GetComponent<CubismRaycaster>() == null) root.AddComponent<CubismRaycaster>();
+
+            var paramById = new Dictionary<string, CubismParameter>();
+            foreach (var p in model.Parameters) if (!paramById.ContainsKey(p.Id)) paramById[p.Id] = p;
+
+            // 눈깜빡임
+            if (root.GetComponent<CubismEyeBlinkController>() == null) root.AddComponent<CubismEyeBlinkController>();
+            if (root.GetComponentsInChildren<CubismEyeBlinkParameter>().Length == 0)
+                foreach (var id in BlinkOwnedParameterIds(info))
+                    if (paramById.TryGetValue(id, out var p)) p.gameObject.AddComponent<CubismEyeBlinkParameter>();
+            if (root.GetComponentsInChildren<CubismEyeBlinkParameter>().Length == 0) c.Diagnostics.Add("눈깜빡임 파라미터 없음");
+            var blink = root.AddComponent<CubismAutoEyeBlinkInput>();
+            blink.Mean = 2.5f; blink.MaximumDeviation = 2f; blink.Timescale = 20f;
+
+            // 립싱크
+            var mouthIds = MouthOwnedParameterIds(m, info);
+            foreach (var id in mouthIds)
+                if (paramById.TryGetValue(id, out var p) && p.GetComponent<CubismMouthParameter>() == null)
+                    p.gameObject.AddComponent<CubismMouthParameter>();
+            var mouth = root.GetComponent<CubismMouthController>() ?? root.AddComponent<CubismMouthController>();
+            // 구 씬 실측 BlendMode 1 = Additive(enum은 Override=0/Additive=1/Multiply=2).
+            // Multiply면 기본값 0인 모델에서 0을 곱하게 되어 입이 아예 안 열린다.
+            mouth.BlendMode = CubismParameterBlendMode.Additive; mouth.MouthOpening = 1f;
+            if (root.GetComponentsInChildren<CubismMouthParameter>().Length == 0) c.Diagnostics.Add("립싱크 파라미터 없음");
+            if (ctx.AudioInput != null)
+            {
+                var ami = root.AddComponent<CubismAudioMouthInput>();
+                ami.AudioInput = ctx.AudioInput; ami.SamplingQuality = CubismAudioSamplingQuality.High; ami.Gain = 2f; ami.Smoothing = 0.2f;
+            }
+            else c.Diagnostics.Add(DiagNoAudioSource);
+
+            // 시선 — Additive(2026-08-20 품질 점검에서 Override→Additive): CubismLookParameter.TickAndEvaluate는
+            // "목표 위치 × Factor"라는 0 중심 오프셋을 돌려주므로 더하기 블렌드가 곧 "모션 위에 시선"이다.
+            // Override였을 때는 시선이 켜지면(기본값) 머리 X/Y·몸 X/Y/Z·눈동자 채널의 대기·터치 모션이 매 프레임 덮여
+            // 머리 Z만 보였다. 누적은 없다 — ParameterStore가 SaveParameters(150, 모션 직후·시선 이전) 값을 다음 프레임
+            // OnModelUpdate에서 복원하므로 표정 Add와 같은 규약으로 보호된다(CharacterLoaderTests.Lucia_ModelUpdate_RestoresParameterBaseline).
+            // 마우스 극단 + 모션 극값이 겹치면 Core 클램프로 포화될 뿐 떨림은 없다.
+            var look = root.AddComponent<CubismLookController>();
+            look.BlendMode = CubismParameterBlendMode.Additive; look.Damping = 0.15f;
+            // SDK(CubismLookController.OnLateUpdate) 계산식:
+            //   GoalPosition = transform.InverseTransformPoint(target.GetPosition()) - Center.localPosition;
+            // Center.localPosition이 목표에서 그대로 빠진다. 모델 루트를 주면 캐릭터 배치 좌표(구 씬 기준 수백 단위)만큼
+            // 목표가 밀려 시선 파라미터가 한쪽 극단에 고정된다. 구 씬은 Main Camera Transform을 썼다
+            // (localPosition (0,0,-2000) — z만 있고 어떤 시선 축도 z를 쓰지 않는다).
+            look.Center = ctx.LookCenter != null ? ctx.LookCenter : (ctx.Parent != null ? ctx.Parent : root.transform);
+            if (ctx.LookCenter == null)
+                c.Diagnostics.Add(ctx.Parent != null
+                    ? "시선 Center 미지정 → 부모 앵커로 대체"
+                    : "시선 Center 미지정 → 모델 루트로 대체(배치 좌표만큼 시선이 어긋날 수 있음)");
+            if (ctx.LookTarget != null) look.Target = ctx.LookTarget; else c.Diagnostics.Add("CubismLookTarget 없음 → 시선 추적 비활성");
+            int lookCount = 0;
+            if (m.hasLookParameters)
+            {
+                foreach (var spec in m.lookParameters)
+                    if (paramById.TryGetValue(spec.id, out var p))
+                    {
+                        // 매니페스트가 같은 id를 두 번 적어도 컴포넌트는 하나만 — 중복이면 앞선 설정을 갱신한다.
+                        var lp = p.GetComponent<CubismLookParameter>();
+                        if (lp == null) { lp = p.gameObject.AddComponent<CubismLookParameter>(); lookCount++; }
+                        lp.Axis = string.Equals(spec.axis, "Y", StringComparison.OrdinalIgnoreCase) ? CubismLookAxis.Y
+                            : string.Equals(spec.axis, "Z", StringComparison.OrdinalIgnoreCase) ? CubismLookAxis.Z : CubismLookAxis.X;
+                        lp.Factor = spec.factor;
+                    }
+                    else c.Diagnostics.Add("시선 파라미터 없음(매니페스트): " + spec.id);
+            }
+            else
+                foreach (var (id, axis, factor) in Live2DOwnedParameters.AutoLook)
+                    if (paramById.TryGetValue(id, out var p))
+                    {
+                        var lp = p.GetComponent<CubismLookParameter>();
+                        if (lp == null) { lp = p.gameObject.AddComponent<CubismLookParameter>(); lookCount++; }
+                        lp.Axis = axis; lp.Factor = factor;
+                    }
+            c.Diagnostics.Add("시선 파라미터 " + lookCount + "개");
+
+            // 호흡
+            var harmonic = root.AddComponent<CubismHarmonicMotionController>();
+            // 구 씬 실측 BlendMode 0 = Override(enum은 Override=0/Additive=1/Multiply=2).
+            // CubismHarmonicMotionParameter.Evaluate()는 원점 ± 진폭의 "절대값"을 돌려준다 →
+            // Additive로 두면 기준선에 절대값이 계속 더해져 파라미터가 최대치로 포화되고 호흡이 안 보인다.
+            harmonic.BlendMode = CubismParameterBlendMode.Override; harmonic.ChannelTimescales = new[] { 1f };
+            var breathIds = HarmonicOwnedParameterIds(m);
+            int breathCount = 0;
+            foreach (var id in breathIds)
+                if (paramById.TryGetValue(id, out var p) && p.GetComponent<CubismHarmonicMotionParameter>() == null)
+                {
+                    var hp = p.gameObject.AddComponent<CubismHarmonicMotionParameter>();
+                    // 자연스러운 전 구간 호흡: 원점 중앙 ± 전 진폭, 3초 주기.
+                    hp.Direction = CubismHarmonicMotionDirection.Centric;
+                    hp.NormalizedOrigin = 0.5f; hp.NormalizedRange = 0.5f; hp.Duration = 3f;
+                    breathCount++;
+                }
+            c.Diagnostics.Add("호흡 파라미터 " + breathCount + "개");
+
+            // 표정 컨트롤러(ToModel OW=true가 부착) 확보
+            c.Expression = root.GetComponent<CubismExpressionController>() ?? root.AddComponent<CubismExpressionController>();
+            // 씬 실측: MainScene 오버라이드 UseLegacyBlendCalculation=1 — 표정 전환 블렌딩을 현재 앱과 동일하게
+            c.Expression.UseLegacyBlendCalculation = true;
+
+            // 모션 드라이버
+            c.Driver = root.AddComponent<CubismMotionDriver>();
+            c.Driver.Bind(model);
+        }
+    }
+}
