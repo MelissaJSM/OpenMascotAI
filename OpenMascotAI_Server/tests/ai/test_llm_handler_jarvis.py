@@ -1,5 +1,13 @@
 # tests/ai/test_llm_handler_jarvis.py
+import pytest
+
 import Core.ai.llm_handler as llm_handler
+
+
+@pytest.fixture(autouse=True)
+def _no_lora_probe(monkeypatch):
+    """기본값: LoRA 미탑재로 본다 — 테스트가 llama-server에 GET /lora-adapters를 쏘지 않게."""
+    monkeypatch.setattr(llm_handler, "_lora_off_override", [])
 
 
 def test_message_text_handles_none_list_and_tool_calls():
@@ -142,3 +150,90 @@ def test_fallback_without_extra_keeps_legacy_ratio(monkeypatch):
     sent = _capture_payload(monkeypatch, {"content": "ok"})
     llm_handler._execute_llm_request([{"role": "user", "content": "x" * 9000}])
     assert sent["max_tokens"] == int(8192 * 0.7)
+
+
+def test_jarvis_turn_payload_carries_lora_scale_zero(monkeypatch):
+    """자비스 턴은 로드된 어댑터를 전부 scale 0으로 내린 lora 목록을 함께 보낸다."""
+    monkeypatch.setattr(llm_handler, "_lora_off_override", [{"id": 0, "scale": 0.0}])
+    sent = _capture_payload(monkeypatch, {"content": "done"})
+    llm_handler.run_jarvis_turn([{"role": "user", "content": "hi"}], tools=[])
+    assert sent["lora"] == [{"id": 0, "scale": 0.0}]
+
+
+def test_non_jarvis_requests_never_carry_lora(monkeypatch):
+    """일반 채팅·관찰·요약은 페르소나를 유지해야 하므로 lora 키가 붙지 않는다."""
+    monkeypatch.setattr(llm_handler, "_lora_off_override", [{"id": 0, "scale": 0.0}])
+    sent = _capture_payload(monkeypatch, {"content": "안녕"})
+    llm_handler._execute_llm_request([{"role": "user", "content": "hi"}])
+    assert "lora" not in sent
+
+    tools = [{"type": "function", "function": {"name": "x", "description": "d",
+                                               "parameters": {"type": "object", "properties": {}}}}]
+    sent2 = _capture_payload(monkeypatch, {"content": "안녕"})
+    llm_handler._execute_llm_request([{"role": "user", "content": "hi"}], tools=tools)
+    assert "lora" not in sent2, "tools만 붙은(jarvis_turn=False) 요청도 건드리지 않는다"
+
+
+def test_jarvis_turn_without_adapter_omits_lora_key(monkeypatch):
+    """LoRA가 하나도 로드되지 않았으면(순정모드 등) lora 키 자체를 넣지 않는다."""
+    monkeypatch.setattr(llm_handler, "_lora_off_override", [])
+    sent = _capture_payload(monkeypatch, {"content": "done"})
+    llm_handler.run_jarvis_turn([{"role": "user", "content": "hi"}], tools=[])
+    assert "lora" not in sent
+
+
+def test_jarvis_lora_off_switch_disables_override(monkeypatch):
+    monkeypatch.setattr(llm_handler, "JARVIS_LORA_OFF", False)
+    monkeypatch.setattr(llm_handler, "_lora_off_override", [{"id": 0, "scale": 0.0}])
+    sent = _capture_payload(monkeypatch, {"content": "done"})
+    llm_handler.run_jarvis_turn([{"role": "user", "content": "hi"}], tools=[])
+    assert "lora" not in sent
+
+
+def test_lora_override_probes_server_once_and_caches(monkeypatch):
+    """GET /lora-adapters는 한 번만 조회하고 결과를 캐시한다."""
+    calls = []
+
+    class Resp:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return [{"id": 0, "path": "a.gguf", "scale": 8.0},
+                    {"id": 1, "path": "b.gguf", "scale": 1.0}]
+
+    def fake_get(url, headers=None, timeout=None):
+        calls.append(url)
+        return Resp()
+
+    llm_handler.reset_lora_override_cache()
+    monkeypatch.setattr(llm_handler.requests, "get", fake_get)
+    assert llm_handler._jarvis_lora_override() == [{"id": 0, "scale": 0.0}, {"id": 1, "scale": 0.0}]
+    assert llm_handler._jarvis_lora_override() == [{"id": 0, "scale": 0.0}, {"id": 1, "scale": 0.0}]
+    assert len(calls) == 1, "조회는 1회뿐이어야 한다"
+    assert calls[0].endswith("/lora-adapters")
+    llm_handler.reset_lora_override_cache()
+
+
+def test_lora_override_falls_back_to_configured_lora(monkeypatch):
+    """조회가 실패하면 기동 설정(LORA_PATH·STOCK_MODE)으로 폴백한다."""
+    import Core.runtime.server_config as server_config
+
+    def boom(url, headers=None, timeout=None):
+        raise OSError("connection refused")
+
+    monkeypatch.setattr(llm_handler.requests, "get", boom)
+    monkeypatch.setattr(server_config.LLM, "LORA_PATH", "C:/models/persona.lora.gguf")
+    monkeypatch.setattr(server_config.LLM, "STOCK_MODE", False)
+    llm_handler.reset_lora_override_cache()
+    assert llm_handler._jarvis_lora_override() == [{"id": 0, "scale": 0.0}]
+
+    monkeypatch.setattr(server_config.LLM, "STOCK_MODE", True)
+    llm_handler.reset_lora_override_cache()
+    assert llm_handler._jarvis_lora_override() == []
+
+    monkeypatch.setattr(server_config.LLM, "STOCK_MODE", False)
+    monkeypatch.setattr(server_config.LLM, "LORA_PATH", "")
+    llm_handler.reset_lora_override_cache()
+    assert llm_handler._jarvis_lora_override() == []
+    llm_handler.reset_lora_override_cache()

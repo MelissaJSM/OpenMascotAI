@@ -131,6 +131,7 @@ DB 접속 설정은 필요 없습니다 — SQLite DB(`data/lucia.db`)가 자동
 클라→서버 `tool_result`는 다른 op들과 같은 봉투 규칙을 따라 `{op: "tool_result", data: {call_id, ok, output, error?}}`로 감싼다.
 `capture_screen`은 클라가 캡처한 JPEG를 `POST /upload/image`로 먼저 올린 뒤 `output`에 그 `image_id`를 담아 `tool_result`로 돌려주면,
 서버가 임시 폴더에서 그 파일을 찾아 다음 LLM 호출의 입력 이미지로 첨부한다.
+자비스 턴은 요청 payload에 `lora: [{id, scale: 0.0}]`을 실어 **페르소나 LoRA를 그 요청에만 끈다** — LoRA 8.0을 얹은 채로는 도구를 한 번도 호출하지 않고 "실행했어요"라고 거짓 보고하는 것이 실측으로 확인됐다(스펙 부록 A). 일반 채팅·관찰·요약 요청은 그대로라 페르소나는 유지되며, 되돌리려면 `Core/ai/llm_handler.py`의 `JARVIS_LORA_OFF`를 `False`로 두면 된다.
 
 ---
 

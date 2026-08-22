@@ -32,6 +32,19 @@ LLM_STOP_TOKENS = ["<end_of_turn>", "<eos>", "<|endoftext|>", "user:", "<turn|>"
 # 있으므로 제외한다. 나머지(모델 스페셜 토큰)는 유지. 스펙 §10 충돌 #4.
 JARVIS_STOP_TOKENS = [t for t in LLM_STOP_TOKENS if t != "user:"]
 
+# 자비스 턴에서만 페르소나 LoRA를 요청 단위로 내린다(scale 0). 실측(스펙 부록 A):
+# LoRA 8.0을 얹은 채로는 도구 의도 20발화 중 **0건**만 호출하고 "실행했어요"라고 거짓
+# 보고까지 했는데, 같은 프롬프트·같은 페르소나에서 LoRA만 빼면 20/20 정확히 호출한다.
+# llama-server는 요청 payload의 "lora": [{"id": n, "scale": 0.0}]로 어댑터별 스케일을
+# 그 요청에만 덮어쓸 수 있어(b10509 실측 확인), 서버를 순정모드로 재기동하지 않고도
+# 자비스 턴에서만 페르소나를 내릴 수 있다. 일반 채팅·관찰·요약 요청은 손대지 않으므로
+# 페르소나는 그대로 유지된다. 문제가 생기면 이 스위치만 False로 되돌리면 된다.
+JARVIS_LORA_OFF = True
+
+# GET /lora-adapters 결과 캐시(프로세스 수명). llama-server는 supervisor가 메인 서버와
+# 함께 기동/재기동하므로 프로세스 수명 캐시로 충분하다 — 테스트용 리셋은 아래 함수.
+_lora_off_override = None
+
 # llama-server KV 슬롯 고정 (요청 payload의 id_slot). 슬롯을 지정하지 않으면 서버가
 # "앞부분이 가장 비슷한 슬롯"을 고르는데, 관찰 프롬프트는 채팅과 페르소나를 공유해
 # 채팅 슬롯을 재사용하며 히스토리 KV를 덮어썼다 (실측 2026-08-21: 채팅 +2.3~3.0s,
@@ -103,6 +116,40 @@ def check_llm_backend_status() -> dict:
         return {"status": "error", "detail": f"HTTP {resp.status_code}", "latency_ms": latency_ms}
     except Exception as e:
         return {"status": "down", "detail": str(e)}
+
+
+def reset_lora_override_cache() -> None:
+    """캐시된 LoRA 어댑터 목록을 지운다 — llama-server 재기동·테스트용."""
+    global _lora_off_override
+    _lora_off_override = None
+
+
+def _configured_lora_ids() -> list:
+    """llama-server 조회가 실패했을 때의 폴백 — 기동 설정으로 어댑터 수를 추정한다.
+    build_server_args는 LoRA를 최대 1개(--lora-scaled)만 붙이므로 id는 0 하나뿐이다."""
+    if bool(getattr(server_config.LLM, "STOCK_MODE", False)):
+        return []
+    return [0] if str(getattr(server_config.LLM, "LORA_PATH", "") or "").strip() else []
+
+
+def _jarvis_lora_override() -> list:
+    """자비스 턴 payload에 넣을 "lora" 값 — 로드된 어댑터를 전부 scale 0으로 내린다.
+    어댑터가 하나도 없으면(순정모드 등) 빈 리스트를 돌려주고 호출자는 키를 넣지 않는다."""
+    global _lora_off_override
+    if _lora_off_override is not None:
+        return _lora_off_override
+    try:
+        url = LLAMA_SERVER_URL.rstrip("/") + "/lora-adapters"
+        resp = requests.get(url, headers=_llm_auth_headers(), timeout=5)
+        resp.raise_for_status()
+        ids = [a["id"] for a in resp.json() if isinstance(a, dict) and "id" in a]
+    except Exception as e:
+        ids = _configured_lora_ids()
+        print(f"⚠️ LoRA 어댑터 목록 조회 실패 — 기동 설정으로 폴백합니다(ids={ids}): {e}")
+    _lora_off_override = [{"id": int(i), "scale": 0.0} for i in ids]
+    if _lora_off_override:
+        print(f"🧩 자비스 턴 LoRA 해제 대상 어댑터: {[o['id'] for o in _lora_off_override]}")
+    return _lora_off_override
 
 
 _REASONING_BLOCK_PATTERN = re.compile(r"<\|channel>thought.*?<channel\|>", re.DOTALL)
@@ -286,6 +333,12 @@ def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_
     if tools:
         payload["tools"] = tools
         payload["tool_choice"] = "auto"
+
+    if jarvis_turn and JARVIS_LORA_OFF:
+        # 페르소나 LoRA를 이 요청에만 끈다 (부록 A: LoRA 8.0에서는 도구 호출 0/20).
+        lora_override = _jarvis_lora_override()
+        if lora_override:
+            payload["lora"] = lora_override
 
     # temperature 미지정(None) 시에는 키를 넣지 않아 llama-server 기동 기본값을 그대로 쓴다.
     # 관찰 모드는 낮은 온도를 명시적으로 넘겨 화면에 없는 디테일 작화를 억제한다.
