@@ -123,6 +123,40 @@ def test_external_cancel_after_preempt_mark_is_still_cancelled_error():
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await task
+        assert w.pending_count("c1") == 0
+    asyncio.run(run())
+
+
+def test_stale_waiter_finally_does_not_evict_reregistered_future():
+    async def run():
+        w = ToolResultWaiter()
+        w.register("c1", "a")
+
+        async def old_waiter():
+            return await w.wait("c1", "a", timeout=5)
+
+        task = asyncio.create_task(old_waiter())
+        await asyncio.sleep(0)
+        w.preempt("c1")
+        f2 = w.register("c1", "a")                 # 새 턴이 같은 call_id로 재등록
+        with pytest.raises(ToolTurnPreempted):
+            await task                             # 옛 waiter가 finally로 정리하지만 f2는 남아야 한다
+        assert w.pending_count("c1") == 1
+        assert w.resolve("c1", "a", {"ok": True, "output": "new"}) is True
+        assert (await w.wait("c1", "a", 1))["output"] == "new"
+        assert w.pending_count("c1") == 0
+    asyncio.run(run())
+
+
+def test_reregister_displaced_waiter_sees_preempted():
+    async def run():
+        w = ToolResultWaiter()
+        w.register("c1", "a")
+        task = asyncio.create_task(w.wait("c1", "a", timeout=5))
+        await asyncio.sleep(0)
+        w.register("c1", "a")
+        with pytest.raises(ToolTurnPreempted):
+            await task
     asyncio.run(run())
 
 

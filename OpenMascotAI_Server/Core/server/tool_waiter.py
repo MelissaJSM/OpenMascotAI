@@ -37,6 +37,7 @@ class ToolResultWaiter:
         bucket = self._pending.setdefault(client_id, {})
         prev = bucket.get(call_id)
         if prev is not None and not prev.done():
+            prev._oma_preempted = True  # type: ignore[attr-defined]
             prev.cancel()
         fut: asyncio.Future = loop.create_future()
         fut._oma_preempted = False  # type: ignore[attr-defined]
@@ -72,12 +73,18 @@ class ToolResultWaiter:
                 raise ToolTurnPreempted() from None
             raise
         finally:
-            self.discard(client_id, call_id)
+            self.discard(client_id, call_id, fut)
 
-    def discard(self, client_id: str, call_id: str) -> None:
-        """대기표에서 항목을 제거한다(있으면). 내부 딕셔너리가 비면 client_id 자체도 제거. 멱등적."""
+    def discard(self, client_id: str, call_id: str, fut: asyncio.Future | None = None) -> None:
+        """대기표에서 항목을 제거한다(있으면). 내부 딕셔너리가 비면 client_id 자체도 제거. 멱등적.
+
+        fut가 주어졌는데 현재 등록된 future가 그것과 다르면(이미 새 턴이 같은
+        call_id로 재등록함) 아무것도 하지 않는다 — 남의 항목을 지우지 않는다.
+        """
         bucket = self._pending.get(client_id)
         if bucket is not None:
+            if fut is not None and bucket.get(call_id) is not fut:
+                return
             bucket.pop(call_id, None)
             if not bucket:
                 self._pending.pop(client_id, None)
