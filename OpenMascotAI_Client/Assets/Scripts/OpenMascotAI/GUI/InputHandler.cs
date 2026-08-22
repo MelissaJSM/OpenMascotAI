@@ -160,8 +160,12 @@ namespace OpenMascotAI.GUI
         void LateUpdate()
         {
             // IME 모드 제어 (Legacy Input System 사용)
-            // _isLockIme가 true이면 IME를 꺼서 한글 입력을 막거나 영문 전용으로 설정
-            Input.imeCompositionMode = _isLockIme ? IMECompositionMode.Off : IMECompositionMode.On;
+            // _isLockIme가 true이면 IME를 꺼서 한글 입력을 막거나 영문 전용으로 설정.
+            // 엔진의 현재값과 다를 때만 대입 — 매 프레임 네이티브 setter 호출 제거. "마지막 대입값"이 아니라
+            // 현재값과 비교하는 이유: TMP_InputField가 포커스 진입/해제 시 On/Auto로 되돌리므로(ActivateInputField/
+            // DeactivateInputField) 그 경우에도 잠금 모드가 다시 강제되어야 기존 동작과 같다.
+            var want = _isLockIme ? IMECompositionMode.Off : IMECompositionMode.On;
+            if (Input.imeCompositionMode != want) Input.imeCompositionMode = want;
         }
 
         private void OnDestroy()
