@@ -16,7 +16,7 @@ namespace OpenMascotAI.Server
     /// <summary>ServerClient의 통신(WebSocket 연결·수신·감시·종료·재연결, 헬스체크, JSON 송신) 부분(partial).</summary>
     public partial class ServerClient
     {
-        #region Transport & Lifecycle (통신 및 생명주기)
+        #region Transport (통신: 연결·수신·감시·종료)
         
         private void ResetTransport()
         {

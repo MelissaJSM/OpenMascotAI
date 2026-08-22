@@ -17,5 +17,22 @@ namespace OpenMascotAI.Server.Protocol.Tests
             Assert.That(u.Asr, Is.EqualTo("http://127.0.0.1:3545/asr"));
             Assert.That(u.AsrStatus, Is.EqualTo("http://127.0.0.1:3545/asr/status"));
         }
+
+        [Test]
+        public void Build_NonNumericPort_AudioBaseIsEmpty_OthersIntact()
+        {
+            // 원본 동작: 오디오 포트(port+1) 계산만 try/catch — 실패해도 나머지 URL은 그대로 조립된다.
+            var u = ServerUrls.Build("h", "abc", "cid");
+            Assert.That(u.AudioBase, Is.EqualTo(""));
+            Assert.That(u.Health, Is.EqualTo("http://h:abc/health"));
+            Assert.That(u.Ws, Is.EqualTo("ws://h:abc/ws?client_id=cid"));
+        }
+
+        [Test]
+        public void Build_EscapesClientId_AndTreatsNullAsEmpty()
+        {
+            Assert.That(ServerUrls.Build("h", "1", "a b&c").Ws, Is.EqualTo("ws://h:1/ws?client_id=a%20b%26c"));
+            Assert.That(ServerUrls.Build("h", "1", null).Ws, Is.EqualTo("ws://h:1/ws?client_id="));
+        }
     }
 }

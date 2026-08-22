@@ -3,8 +3,10 @@ using System;
 namespace OpenMascotAI.Server.Protocol
 {
     /// <summary>
-    /// WS 수신 JSON을 JsonUtility로 파싱하기 전에 최상위 문자열 필드 하나만 경량 추출합니다.
+    /// WS 수신 JSON을 JsonUtility로 파싱하기 전에 문자열 필드 하나만 경량 추출합니다.
     /// (수신 스레드에서 op 분기·request_id 상관용 — 없으면 null)
+    /// 엄밀한 JSON 파싱이 아니라 키의 "첫 출현" 기준 IndexOf 스캔이다 — 서버가 op/request_id를
+    /// 최상위에 두고 같은 키가 문자열 값 안에 먼저 나오지 않는다는 전제(현 프로토콜)에서만 정확하다.
     /// </summary>
     public static class WsOpParser
     {
