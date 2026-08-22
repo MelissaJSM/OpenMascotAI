@@ -71,7 +71,7 @@ async def _reader(websocket: WebSocket, conn: ConnInfo, queue: asyncio.Queue) ->
             if op == "ping":
                 # 리더와 디스패처가 같은 소켓에 동시에 send_json할 수 있다 — ASGI 텍스트 메시지는
                 # 프레임 단위로 원자적이고(uvicorn/websockets write_frame_sync) 하트비트 루프도
-                # 이미 같은 패턴이라 락을 두지 않는다(실측 1000건 무손상).
+                # 이미 같은 패턴이라 락을 두지 않는다.
                 await websocket.send_json({"op": "pong", "ts": time.time()})
                 continue
             if op == "monitoring":

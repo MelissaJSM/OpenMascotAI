@@ -140,11 +140,15 @@ def test_handler_exception_does_not_kill_dispatcher(loop_env, monkeypatch):
     assert ("chat", "after") in loop_env.calls
 
 
-def test_run_connection_external_cancel_propagates(loop_env):
+def test_run_connection_external_cancel_propagates(loop_env, monkeypatch):
+    async def busy(ws, conn, data):
+        await asyncio.sleep(3)          # 리더는 끝나고 디스패처만 남은 상태를 만든다
+    monkeypatch.setitem(ws_loop.HANDLERS, "chat", busy)
+
     async def run():
-        ws = ScriptedWebSocket(["WAIT"])        # 리더가 gate를 기다리며 멈춰 있는 동안
+        ws = ScriptedWebSocket([{"op": "chat", "data": {"text": "a"}}])
         task = asyncio.create_task(ws_loop.run_connection(ws, "c1"))
-        await asyncio.sleep(0.01)
+        await asyncio.sleep(0.05)       # run_connection이 asyncio.wait(dispatcher)에 들어간 뒤 취소
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await task
@@ -152,12 +156,28 @@ def test_run_connection_external_cancel_propagates(loop_env):
     asyncio.run(run())
 
 
-def test_backlog_is_dropped_when_socket_dies(loop_env):
+def test_pending_tool_wait_is_cancelled_when_socket_dies(loop_env):
     ws = ScriptedWebSocket([
         {"op": "chat", "data": {"text": "slow", "slow": True}},   # 핸들러가 tool_result를 기다리는 동안
         "WAIT",
         {"op": "observe", "data": {"image_id": "f1"}},            # 백로그에 쌓인 뒤
         {"op": "observe", "data": {"image_id": "f2"}},            # 소켓이 끊긴다(스크립트 끝)
+    ])
+    asyncio.run(ws_loop.run_connection(ws, "c1"))
+    assert not any(c[0] == "observe" for c in loop_env.calls)
+
+
+def test_backlog_is_dropped_when_socket_dies(loop_env, monkeypatch):
+    async def slow(ws, conn, data):
+        loop_env.calls.append(("chat", data.get("text")))
+        ws.gate.set()
+        await asyncio.sleep(0.05)       # 리더가 백로그를 쌓고 끊길 시간을 준다
+    monkeypatch.setitem(ws_loop.HANDLERS, "chat", slow)
+    ws = ScriptedWebSocket([
+        {"op": "chat", "data": {"text": "a"}},
+        "WAIT",
+        {"op": "observe", "data": {"image_id": "f1"}},
+        {"op": "observe", "data": {"image_id": "f2"}},
     ])
     asyncio.run(ws_loop.run_connection(ws, "c1"))
     assert not any(c[0] == "observe" for c in loop_env.calls)
