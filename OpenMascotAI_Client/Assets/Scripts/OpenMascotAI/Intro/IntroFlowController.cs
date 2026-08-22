@@ -1,5 +1,6 @@
 using System.Collections;
 using System.IO;
+using System.Threading.Tasks;
 using OpenMascotAI.Server;
 using OpenMascotAI.Settings;
 using OpenMascotAI.Windows;
@@ -29,6 +30,10 @@ namespace OpenMascotAI.Intro
 
         private enum Decision { None, Retry, Continue }
         private Decision _decision;
+
+        /// <summary>서버 헬스체크 선행 결과 — UpdateCheck 단계 시작 시 함께 띄우고 ServerHealth 단계가 소비한다(서로 독립).
+        /// UpdateCheck를 재시도하면 Begin()으로 세대가 바뀌어 이전 검사의 늦은 결과는 버려진다(순차 실행과 같은 '업데이트 뒤의 최신 상태').</summary>
+        private readonly PrefetchSlot<bool> _healthPrefetch = new PrefetchSlot<bool>();
 
         private void Awake()
         {
@@ -76,10 +81,14 @@ namespace OpenMascotAI.Intro
                         success = true;
                         break;
                     case IntroStep.UpdateCheck:
+                        // 헬스체크는 업데이트 확인과 독립(설정만 필요) — 같은 프레임에 먼저 띄워 두고 ServerHealth 단계에서 결과만 받는다.
+                        // 실패 판정·UI 순서는 단계 순서 그대로(업데이트 실패가 먼저, 서버 실패는 그 다음) — 표식 update_check는
+                        // 병렬 구간 전체, health는 남은 대기(대개 0ms)를 뜻한다.
+                        BeginHealthPrefetch();
                         yield return RunUpdateCheck(ok => success = ok);
                         break;
                     case IntroStep.ServerHealth:
-                        yield return CheckServerHealth(ok => success = ok);
+                        yield return TakeOrCheckServerHealth(ok => success = ok);
                         break;
                     case IntroStep.VadEnsure:
                         yield return EnsureVadModel(ok => success = ok);
@@ -188,6 +197,26 @@ namespace OpenMascotAI.Intro
             onDone(false);
         }
 
+        /// <summary>헬스체크를 별도 코루틴으로 먼저 띄운다(UpdateCheck 단계와 병렬). 결과는 _healthPrefetch로.</summary>
+        private void BeginHealthPrefetch()
+        {
+            int token = _healthPrefetch.Begin();
+            StartCoroutine(CheckServerHealth(ok => _healthPrefetch.Complete(token, ok)));
+        }
+
+        /// <summary>ServerHealth 단계 — 선행 결과가 있으면(또는 곧 오면) 그것을 쓰고, 없으면(이 단계 [재시도] 등) 직접 검사한다.
+        /// 선행 코루틴이 어떤 이유로 죽어 영영 안 오면 요청 타임아웃+여유 뒤 직접 검사로 폴백 — 인트로가 멈추지 않게.</summary>
+        private IEnumerator TakeOrCheckServerHealth(System.Action<bool> onDone)
+        {
+            if (_healthPrefetch.IsPending)
+            {
+                float deadline = Time.realtimeSinceStartup + HealthTimeoutSec + 2f;
+                while (_healthPrefetch.IsPending && Time.realtimeSinceStartup < deadline) yield return null;
+            }
+            if (_healthPrefetch.TryTake(out bool prefetched)) { onDone(prefetched); yield break; }
+            yield return CheckServerHealth(onDone);
+        }
+
         /// <summary>서버 /health 1회 — 구 CheckServerHealth+IntroHealthCheck(같은 URL 중복 2회)를 통합.</summary>
         private IEnumerator CheckServerHealth(System.Action<bool> onDone)
         {
@@ -219,17 +248,22 @@ namespace OpenMascotAI.Intro
         /// <summary>VAD 확보 — 존재+SHA1 일치면 통과, 아니면 자동 다운로드 (손상 파일은 삭제 후).</summary>
         private IEnumerator EnsureVadModel(System.Action<bool> onDone)
         {
-            yield return null; // 상태 문구가 그려진 뒤 SHA1 동기 검사 (FileDownloadService 검증 패턴과 동일)
-
             string fullPath = IntroFlowModel.VadModelPath(Application.streamingAssetsPath, vadFileName);
             RuntimeState.VadModelPath = fullPath; // 구 IsExistedVadFind가 하던 경로 기록을 보존
 
-            if (File.Exists(fullPath) &&
-                DownloadMath.Sha1Matches(FileDownloadService.ComputeSha1(fullPath), DownloadSha1.VadExpectedSHA1))
+            if (File.Exists(fullPath))
             {
-                RuntimeState.IsExistedVad = true;
-                onDone(true);
-                yield break;
+                // SHA1(파일 크기 비례)은 워커에서 — 메인 스레드는 상태 문구를 그리며 완료만 기다린다.
+                // ComputeSha1은 예외를 삼키고 null을 돌려주므로(불일치 → 재다운로드) 판정 규칙은 동기 시절과 같다.
+                var sha1Task = Task.Run(() => FileDownloadService.ComputeSha1(fullPath));
+                while (!sha1Task.IsCompleted) yield return null;
+                string actual = sha1Task.Status == TaskStatus.RanToCompletion ? sha1Task.Result : null;
+                if (DownloadMath.Sha1Matches(actual, DownloadSha1.VadExpectedSHA1))
+                {
+                    RuntimeState.IsExistedVad = true;
+                    onDone(true);
+                    yield break;
+                }
             }
 
             FileDownloadService.SafeDeleteFile(fullPath); // 손상 파일 정리 후 재다운로드

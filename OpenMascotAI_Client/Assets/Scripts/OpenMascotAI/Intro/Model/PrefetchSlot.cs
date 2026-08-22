@@ -1,0 +1,49 @@
+namespace OpenMascotAI.Intro
+{
+    /// <summary>
+    /// 먼저 띄워 둔 검사의 결과를 한 칸에 받아 두는 슬롯(인트로 병렬화용 순수 로직).
+    /// Begin()이 세대 토큰을 돌려주고, Complete(token, value)는 같은 세대일 때만 받는다 —
+    /// 재시도로 검사를 다시 띄우면 이전 검사의 늦은 완료는 무시된다. TryTake는 값을 한 번만 꺼낸다(소비 후 비움).
+    /// </summary>
+    public sealed class PrefetchSlot<T>
+    {
+        int _generation;
+        bool _pending, _hasValue;
+        T _value;
+
+        /// <summary>검사가 띄워졌고 아직 결과가 오지 않았다.</summary>
+        public bool IsPending => _pending;
+        /// <summary>결과가 도착해 TryTake로 꺼낼 수 있다.</summary>
+        public bool HasValue => _hasValue;
+
+        /// <summary>새 검사 시작 — 이전 결과·대기는 버리고 새 세대 토큰을 돌려준다.</summary>
+        public int Begin()
+        {
+            _generation++;
+            _pending = true;
+            _hasValue = false;
+            _value = default;
+            return _generation;
+        }
+
+        /// <summary>검사 완료 보고. 현재 세대의 대기 중인 검사일 때만 받아들인다(아니면 false).</summary>
+        public bool Complete(int token, T value)
+        {
+            if (!_pending || token != _generation) return false;
+            _pending = false;
+            _hasValue = true;
+            _value = value;
+            return true;
+        }
+
+        /// <summary>도착한 결과를 꺼낸다(꺼내면 비운다). 없으면 false.</summary>
+        public bool TryTake(out T value)
+        {
+            value = _value;
+            if (!_hasValue) return false;
+            _hasValue = false;
+            _value = default;
+            return true;
+        }
+    }
+}
