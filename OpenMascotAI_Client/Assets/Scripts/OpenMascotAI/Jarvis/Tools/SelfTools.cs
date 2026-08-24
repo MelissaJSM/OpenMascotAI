@@ -22,7 +22,9 @@ namespace OpenMascotAI.Jarvis.Tools
                 return Task.FromResult(result == null
                     ? ToolOutcome.NotSupported($"'{action}'은(는) 제가 할 수 없는 동작이에요")
                     : ToolOutcome.Success(result));
-            }, mainThread: true);
+            }, mainThread: true,
+            // quit/restart는 앱 자신을 끄는 동작이라 되돌릴 수 없다 — 전용 등급(app_exit)으로 항상 확인을 거친다.
+            risk: a => JarvisShutdownSchedule.Parse(a.GetString("action")) != JarvisShutdownKind.None ? JarvisRiskGroups.AppExit : null);
 
             yield return new LambdaTool("mascot_status", JarvisCategories.Self, (a, h, ct) =>
             {

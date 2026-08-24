@@ -161,8 +161,16 @@ namespace OpenMascotAI.Jarvis
                 case "toggle_wifi": return $"Wi-Fi를 {(args.GetBool("on") ? "켤" : "끌")}까요?";
                 case "toggle_bluetooth": return $"블루투스를 {(args.GetBool("on") ? "켤" : "끌")}까요?";
                 case "delete_note": return "메모를 삭제할까요?";
-                default: return $"'{tool}'을(를) 실행할까요? ({Summarize(args)})";
+                // app_exit — 앱이 죽으면 되돌릴 방법이 없다. 종료와 재시작은 되돌림 비용이 달라 문장을 나눈다.
+                case "mascot":
+                {
+                    var kind = JarvisShutdownSchedule.Parse(args.GetString("action"));
+                    if (kind == JarvisShutdownKind.Quit) return "지금 마스코트를 종료할까요? 다시 부르려면 바탕화면에서 직접 실행해야 해요.";
+                    if (kind == JarvisShutdownKind.Restart) return "마스코트를 다시 시작할까요?";
+                    break;   // 그 밖의 mascot 동작은 아래 기본 문장
+                }
             }
+            return $"'{tool}'을(를) 실행할까요? ({Summarize(args)})";
         }
 
         static string Trim(string s, int n) => string.IsNullOrEmpty(s) ? "" : (s.Length <= n ? s : s.Substring(0, n) + "…");

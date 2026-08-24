@@ -118,6 +118,10 @@ namespace OpenMascotAI.GUI.SettingsUi
                 () => A.jarvis.confirmInput, v => A.jarvis.confirmInput = v);
             ToggleRow("PowerShell·명령 실행은 항상 묻기 (위 설정과 별개)",
                 () => A.jarvis.confirmPowershell, v => A.jarvis.confirmPowershell = v);
+            // 마스터와 독립 — AddConfirmChild가 아니라 일반 행이라 '한 번 더 묻기'를 꺼도 조작 가능하고 회색이 되지 않는다.
+            ToggleRow("앱 종료·재시작 확인",
+                () => A.jarvis.confirmAppExit, v => A.jarvis.confirmAppExit = v);
+            NoteText("되돌릴 수 없어서 '확인 전부 끄기'와 무관하게 항상 물어봅니다");
             Cycle("확인 대기 시간", WaitOptions, "초",
                 () => A.jarvis.confirmWaitSec, v => A.jarvis.confirmWaitSec = v);
             ToggleRow("입력창·음성 \"응/아니\"로 답하기 허용",

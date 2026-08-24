@@ -148,7 +148,7 @@ namespace OpenMascotAI.Settings
     public class JarvisSettings
     {
         public bool enabled = false;
-        // 확인(안전 등급) — 마스터 + 그룹별. powershell은 마스터와 독립.
+        // 확인(안전 등급) — 마스터 + 그룹별. powershell·app_exit은 마스터와 독립.
         public bool confirmMaster = true;
         public bool confirmPowershell = true;
         public bool confirmPower = true;
@@ -156,6 +156,8 @@ namespace OpenMascotAI.Settings
         public bool confirmForceKill = true;
         public bool confirmFileOverwrite = true;
         public bool confirmInput = true;
+        /// <summary>앱 종료·재시작(mascot quit/restart)은 되돌릴 수 없어 마스터 토글과 무관하게 물어본다 — 끄면 모델이 말없이 앱을 닫을 수 있다.</summary>
+        public bool confirmAppExit = true;
         public int confirmWaitSec = 30;        // 5~120
         public bool textConfirm = true;        // 입력창/음성 "응·아니"로 확인 허용
         // 도구 허용(카테고리) — shell만 기본 OFF
@@ -184,11 +186,12 @@ namespace OpenMascotAI.Settings
             }
         }
 
-        /// <summary>그룹(null=안전)에 대해 한 번 더 물을지. powershell은 마스터와 무관, 모르는 그룹은 마스터 ON이면 묻는다.</summary>
+        /// <summary>그룹(null=안전)에 대해 한 번 더 물을지. powershell·app_exit은 마스터와 무관, 모르는 그룹은 마스터 ON이면 묻는다.</summary>
         public bool ShouldConfirm(string group)
         {
             if (string.IsNullOrEmpty(group)) return false;
             if (group == JarvisRiskGroups.Powershell) return confirmPowershell;
+            if (group == JarvisRiskGroups.AppExit) return confirmAppExit;
             if (!confirmMaster) return false;
             switch (group)
             {

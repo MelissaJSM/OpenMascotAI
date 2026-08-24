@@ -13,6 +13,7 @@ namespace OpenMascotAI.Settings.Tests
             Assert.IsFalse(j.enabled);
             Assert.IsTrue(j.confirmMaster);
             Assert.IsTrue(j.confirmPowershell && j.confirmPower && j.confirmRecycle && j.confirmForceKill && j.confirmFileOverwrite && j.confirmInput);
+            Assert.IsTrue(j.confirmAppExit, "앱 종료·재시작 확인은 기본 켜짐");
             Assert.AreEqual(30, j.confirmWaitSec);
             Assert.IsTrue(j.textConfirm);
             Assert.IsFalse(j.allowShell, "셸만 기본 OFF");
@@ -39,11 +40,13 @@ namespace OpenMascotAI.Settings.Tests
         [TestCase("recycle", false, true, false)]       // 마스터 OFF → 일반 그룹은 묻지 않음
         [TestCase("powershell", false, true, true)]     // 파워셸은 마스터와 독립
         [TestCase("powershell", false, false, false)]
+        [TestCase("app_exit", false, true, true)]       // 앱 종료·재시작도 마스터와 독립 — '전부 끄기'가 조용한 종료로 이어지면 안 된다
+        [TestCase("app_exit", true, false, false)]      // 이 그룹만 끄면 묻지 않는다
         [TestCase(null, true, true, false)]
         [TestCase("unknown", true, true, true)]         // 모르는 그룹은 보수적으로 묻는다(마스터 ON일 때)
         public void ShouldConfirm_Table(string group, bool master, bool groupFlag, bool expected)
         {
-            var j = new JarvisSettings { confirmMaster = master, confirmRecycle = groupFlag, confirmPowershell = groupFlag };
+            var j = new JarvisSettings { confirmMaster = master, confirmRecycle = groupFlag, confirmPowershell = groupFlag, confirmAppExit = groupFlag };
             Assert.AreEqual(expected, j.ShouldConfirm(group));
         }
 
@@ -55,6 +58,28 @@ namespace OpenMascotAI.Settings.Tests
                 Assert.AreEqual(c != JarvisCategories.Shell, j.IsCategoryAllowed(c), $"category={c}");
             foreach (var g in JarvisRiskGroups.All)
                 Assert.IsTrue(j.ShouldConfirm(g), $"group={g}");
+        }
+
+        /// <summary>위험 그룹 목록은 서버 jarvis_tools.RISK_GROUPS와 1:1이다 — 리터럴로 못 박아,
+        /// 한쪽만 늘거나 이름이 어긋나면(=확인 우회) 여기가 먼저 깨지게 한다.</summary>
+        [Test]
+        public void RiskGroups_All_MatchesServerList()
+        {
+            CollectionAssert.AreEquivalent(
+                new[] { "powershell", "power", "recycle", "force_kill", "file_overwrite", "input", "app_exit" },
+                JarvisRiskGroups.All);
+            CollectionAssert.Contains(JarvisRiskGroups.All, JarvisRiskGroups.AppExit);
+            Assert.AreEqual("app_exit", JarvisRiskGroups.AppExit);
+        }
+
+        /// <summary>마스터와 독립인 두 그룹(powershell·app_exit)은 '확인 전부 끄기'로도 꺼지지 않는다.</summary>
+        [Test]
+        public void MasterOff_StillConfirms_PowershellAndAppExit()
+        {
+            var j = new JarvisSettings { confirmMaster = false };
+            Assert.IsTrue(j.ShouldConfirm(JarvisRiskGroups.Powershell));
+            Assert.IsTrue(j.ShouldConfirm(JarvisRiskGroups.AppExit));
+            Assert.IsFalse(j.ShouldConfirm(JarvisRiskGroups.Recycle));
         }
 
         [Test]
@@ -75,10 +100,23 @@ namespace OpenMascotAI.Settings.Tests
             var s = new AppSettings();
             Assert.IsNotNull(s.jarvis);
             s.jarvis.enabled = true; s.jarvis.allowShell = true; s.jarvis.maxCalls = 6; s.jarvis.useLora = true;
+            s.jarvis.confirmAppExit = false;
             var back = JsonUtility.FromJson<AppSettings>(JsonUtility.ToJson(s));
             Assert.IsTrue(back.jarvis.enabled && back.jarvis.allowShell);
             Assert.AreEqual(6, back.jarvis.maxCalls);
             Assert.IsTrue(back.jarvis.useLora);
+            Assert.IsFalse(back.jarvis.confirmAppExit);
+        }
+
+        /// <summary>자비스가 없던 저장 파일은 물론, 자비스는 있는데 app_exit 키만 없는 구 파일에서도
+        /// 확인이 켜진 상태로 올라와야 한다(누락 = 조용한 종료 허용이 되면 안 된다).</summary>
+        [Test]
+        public void OldJarvisJsonWithoutAppExitKey_DefaultsToConfirm()
+        {
+            var s = JsonUtility.FromJson<AppSettings>("{\"version\":3,\"jarvis\":{\"enabled\":true,\"confirmMaster\":false}}");
+            s.Normalize();
+            Assert.IsTrue(s.jarvis.confirmAppExit);
+            Assert.IsTrue(s.jarvis.ShouldConfirm(JarvisRiskGroups.AppExit));
         }
 
         [Test]

@@ -12,7 +12,8 @@ namespace OpenMascotAI.Settings
     /// <summary>확인(안전 등급) 그룹 이름 — 서버 jarvis_tools.RISK_GROUPS와 1:1. 오타는 확인 우회로 이어질 수 있어 문자열 리터럴 대신 이 상수를 쓴다.</summary>
     public static class JarvisRiskGroups
     {
-        public const string Powershell = "powershell", Power = "power", Recycle = "recycle", ForceKill = "force_kill", FileOverwrite = "file_overwrite", Input = "input";
-        public static readonly string[] All = { Powershell, Power, Recycle, ForceKill, FileOverwrite, Input };
+        public const string Powershell = "powershell", Power = "power", Recycle = "recycle", ForceKill = "force_kill", FileOverwrite = "file_overwrite", Input = "input",
+            AppExit = "app_exit";
+        public static readonly string[] All = { Powershell, Power, Recycle, ForceKill, FileOverwrite, Input, AppExit };
     }
 }

@@ -51,6 +51,23 @@ namespace OpenMascotAI.Jarvis.Tests
             StringAssert.Contains("ctrl+s", JarvisDispatcher.BuildConfirmMessage("send_hotkey", A("keys", "ctrl+s")));
         }
 
+        /// <summary>app_exit — 종료와 재시작은 되돌림 비용이 달라 문장이 갈라져야 한다.
+        /// 그 밖의 mascot 동작(창 열기 등)까지 "종료할까요?"로 물으면 동의의 뜻이 달라진다.</summary>
+        [Test]
+        public void AppExit_QuitAndRestart_HaveDistinctWording()
+        {
+            var quit = JarvisDispatcher.BuildConfirmMessage("mascot", A("action", "quit"));
+            StringAssert.Contains("종료할까요", quit);
+            StringAssert.Contains("바탕화면", quit);          // 다시 부르는 방법을 알려 준다
+            var restart = JarvisDispatcher.BuildConfirmMessage("mascot", A("action", "restart"));
+            StringAssert.Contains("다시 시작할까요", restart);
+            Assert.AreNotEqual(quit, restart);
+
+            var other = JarvisDispatcher.BuildConfirmMessage("mascot", A("action", "open_log"));
+            StringAssert.DoesNotContain("종료", other);
+            StringAssert.Contains("mascot", other);           // 기본 문구로 떨어진다
+        }
+
         [Test]
         public void UnknownTool_FallsBackToNameAndArgs()
         {

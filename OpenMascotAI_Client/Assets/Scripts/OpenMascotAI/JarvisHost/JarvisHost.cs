@@ -45,6 +45,19 @@ namespace OpenMascotAI.JarvisHost
         int _mainThreadId;
         bool _confirmAvailable;
         bool _shutdown;
+        /// <summary>`mascot quit`/`restart` 예약 — 도구는 예약만 하고 곧바로 결과를 돌려준다(앱이 죽으면 보고할 수단이 없다).</summary>
+        readonly JarvisShutdownSchedule _exit = new JarvisShutdownSchedule();
+
+        /// <summary>
+        /// 실제 종료·재시작 경로 — 트레이 메뉴의 액션을 그대로 꽂아 쓴다(UiRuntimeBootstrap.InstallTray가 등록).
+        /// 종료 절차(재시작 시 새 프로세스 기동 성공 확인 → ProgramShutdown.QuitGame(true) → 창 스타일 복원)를
+        /// 여기서 다시 구현하면 두 경로가 갈라진다. 등록이 없으면(에디터·트레이 미설치) 예약하지 않고 null을
+        /// 돌려줘 도구가 not_supported로 보고한다 — 되는 척하지 않는다.
+        /// </summary>
+        static Action s_restartHook, s_quitHook;
+
+        /// <summary>트레이 배선이 설치 시 1회 등록한다. 씬 재로드(재부팅)로 다시 불려도 최신 델리게이트로 덮어쓴다.</summary>
+        public static void SetShutdownHooks(Action restart, Action quit) { s_restartHook = restart; s_quitHook = quit; }
 
         public JarvisSettings Settings => S.Current != null ? S.Current.jarvis : null;
         public string DataDir => _dataDir;
@@ -78,6 +91,7 @@ namespace OpenMascotAI.JarvisHost
         void OnDestroy()
         {
             _shutdown = true;
+            _exit.Cancel();          // 예약된 종료는 이 호스트와 함께 사라진다(씬 재로드 뒤 뒤늦게 터지지 않게)
             CancelPending("shutdown");
             // 큐에 남은 메인스레드 작업은 다시 실행될 기회가 없다 — 기다리는 쪽(TaskCompletionSource)을
             // 전부 풀어 주지 않으면 await가 영원히 매달린다.
@@ -96,6 +110,7 @@ namespace OpenMascotAI.JarvisHost
             // 게임 시간 배속·일시정지와 무관하게 실제 시간으로 세야 한다.
             try { _timers?.Tick(Time.unscaledDeltaTime, this); } catch (Exception e) { LogUpdateError("timer", e); }
             try { PumpAnnounce(); } catch (Exception e) { LogUpdateError("announce", e); }
+            try { PumpShutdown(); } catch (Exception e) { LogUpdateError("shutdown", e); }
         }
 
         void LogUpdateError(string where, Exception e)
@@ -431,6 +446,19 @@ namespace OpenMascotAI.JarvisHost
             _server.SendNotificationAlert("타이머", $"'{label}' 시간이 됐어요", null);
         }
 
+        /// <summary>예약된 종료·재시작 실행 — 작별 인사가 나가기 시작한 뒤(또는 30초 상한).</summary>
+        void PumpShutdown()
+        {
+            if (_shutdown || !_exit.IsPending) return;
+            bool serverBusy = _server != null && _server.IsBusyForNotification;
+            if (!_exit.ShouldFire(Time.unscaledTime, serverBusy, HasPendingConfirm, _busy)) return;
+            var kind = _exit.Take();
+            var hook = kind == JarvisShutdownKind.Restart ? s_restartHook : s_quitHook;
+            Debug.Log($"[JarvisHost] 자비스 요청으로 {(kind == JarvisShutdownKind.Restart ? "재시작" : "종료")} 실행");
+            try { hook?.Invoke(); }
+            catch (Exception e) { Debug.LogWarning("[JarvisHost] 종료 경로 실패: " + e.Message); }
+        }
+
         // Unity의 클립보드 API는 메인스레드 전용이다 — 클립보드 도구가 NeedsMainThread=true라 그대로 부를 수 있다.
         public string ClipboardGet()
         {
@@ -448,6 +476,10 @@ namespace OpenMascotAI.JarvisHost
         /// <summary>마스코트 자기 제어. 모르는 action이면 null(도구가 NotSupported로 바꾼다).</summary>
         public string MascotCommand(string action, string value)
         {
+            // 종료·재시작은 GameManager가 아니라 트레이 종료 경로를 쓴다 — 창·컨트롤러가 없어도 성립하므로 먼저 본다.
+            var exitKind = JarvisShutdownSchedule.Parse(action);
+            if (exitKind != JarvisShutdownKind.None) return ScheduleShutdown(exitKind);
+
             var gm = GameManager.Instance;
             if (gm == null) return null;
             var act = (action ?? "").Trim().ToLowerInvariant();
@@ -513,6 +545,20 @@ namespace OpenMascotAI.JarvisHost
                 DebugLog.Verbose($"[JarvisHost] mascot({act}) 실패: {e.Message}");
                 return null;
             }
+        }
+
+        /// <summary>
+        /// 종료·재시작 예약. 앱이 죽으면 도구 결과를 보고할 수 없으므로 **예약만 하고 즉시** 문장을 돌려준다 —
+        /// 모델은 이 말을 받아 작별 인사를 하고, 실제 종료는 그 인사가 나간 뒤 Update(PumpShutdown)가 실행한다.
+        /// 이미 예약돼 있으면 다시 예약하지 않는다(같은 턴에 두 번 부르면 종료가 앞당겨질 뿐이다).
+        /// </summary>
+        string ScheduleShutdown(JarvisShutdownKind kind)
+        {
+            var hook = kind == JarvisShutdownKind.Restart ? s_restartHook : s_quitHook;
+            if (hook == null) return null;                    // 트레이 미설치 — 도구가 not_supported로 보고한다
+            if (_exit.IsPending) return JarvisShutdownSchedule.AlreadyReply;
+            if (!_exit.Schedule(kind, Time.unscaledTime)) return JarvisShutdownSchedule.AlreadyReply;
+            return JarvisShutdownSchedule.ReplyFor(kind);
         }
 
         public string MascotStatus()

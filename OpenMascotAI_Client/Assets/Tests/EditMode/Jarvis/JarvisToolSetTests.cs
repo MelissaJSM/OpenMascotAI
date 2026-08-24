@@ -43,6 +43,26 @@ namespace OpenMascotAI.Jarvis.Tests
                 CollectionAssert.Contains(JarvisCategories.All, t.Category, $"{t.Name}의 카테고리가 목록 밖: {t.Category}");
         }
 
+        /// <summary>mascot quit/restart는 앱 자신을 끄는 동작이라 전용 등급(app_exit)이어야 한다 —
+        /// 여기서 null이 나오면 서버 risk와 무관하게 확인 없이 앱이 닫힌다.</summary>
+        [Test]
+        public void MascotTool_QuitAndRestart_AreAppExit_OtherActionsAreSafe()
+        {
+            var mascot = All().Find(t => t.Name == "mascot");
+            Assert.IsNotNull(mascot, "mascot 도구가 없어요");
+            Assert.AreEqual(JarvisRiskGroups.AppExit, mascot.RiskGroup(Args("action", "quit")));
+            Assert.AreEqual(JarvisRiskGroups.AppExit, mascot.RiskGroup(Args("action", " Restart ")));
+            Assert.IsNull(mascot.RiskGroup(Args("action", "open_log")));
+            Assert.IsNull(mascot.RiskGroup(new ToolArgs(null)));
+        }
+
+        static ToolArgs Args(params string[] kv)
+        {
+            var d = new Dictionary<string, object>();
+            for (int i = 0; i + 1 < kv.Length; i += 2) d[kv[i]] = kv[i + 1];
+            return new ToolArgs(d);
+        }
+
         [Test]
         public void EveryTool_RiskGroup_IsKnownOrNull_AndNeverThrows()
         {

@@ -128,6 +128,10 @@ namespace OpenMascotAI.GUI
             // 캐릭터 우클릭 메뉴가 같은 액션 묶음을 쓴다 — 잠금 가드와 토글 상태 소스를 공유한다.
             actionsOut = actions;
 
+            // 자비스 `mascot quit`/`restart`도 같은 액션을 쓴다 — 종료 절차(재시작 시 기동 성공 확인 →
+            // ProgramShutdown.QuitGame(true))를 호스트에서 다시 구현하면 두 경로가 갈라진다.
+            OpenMascotAI.JarvisHost.JarvisHost.SetShutdownHooks(actions.Restart, actions.Quit);
+
             var tray = host.AddComponent<TrayIconService>();
             tray.Install(TrayMenuModel.Build(actions), OpenMascotAI.Settings.AppInfo.DisplayName,
                 app != null ? app.HWnd : System.IntPtr.Zero);
