@@ -42,6 +42,9 @@
 | 29 | 셸 가드 | 셸 OFF에서 "a.ps1 열어줘"(`open_path`)·"powershell로 a.txt 열어"(`open_with`) → `shell_disabled` 거절; 셸 ON → powershell 확인 패널 | ☐ |
 | 30 | 시스템 폴더 보호 | "C:\Windows\x.txt 만들어줘" → `protected_path` 거절 | ☐ |
 | 31 | 자비스 OFF 중 도구 요청 | 턴 도중 트레이에서 자비스 OFF → 남은 도구 요청이 `jarvis_disabled`로 거절 | ☐ |
+| 32 | 마스코트 종료(`quit`) | "이제 널 끌게" → 확인 패널(복구 방법 문구 포함) → **작별 인사·TTS가 끝난 뒤** 창이 닫히는지 | ☐ |
+| 33 | 마스코트 재시작(`restart`) | "다시 시작해봐" → 확인 → 프로세스가 **하나만** 새로 뜨는지(중복 실행 없음) | ☐ |
+| 34 | 확인 등급 구분 | 자비스 탭에서 '확인 전부 끄기' → **앱 종료·재시작 행은 그대로 활성**, '캐릭터·생각 모드 변경 확인' 행만 흐려지는지 / 캐릭터 교체 확인 문구 확인 | ☐ |
 
 ## C. 알려진 제한(후속)
 `ocr_active_window`·`clipboard_history`·`toggle_bluetooth` 직접 토글·`set_night_light` 직접 토글·`mascot move_to`는 `not_supported`(설정 페이지 열기/안내). 잠금 비밀번호 요구 옵션, 캡처 취소 시 서버 임시 이미지 잔류 정리는 후속.
