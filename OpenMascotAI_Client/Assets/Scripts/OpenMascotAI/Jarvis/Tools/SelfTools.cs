@@ -23,8 +23,8 @@ namespace OpenMascotAI.Jarvis.Tools
                     ? ToolOutcome.NotSupported($"'{action}'은(는) 제가 할 수 없는 동작이에요")
                     : ToolOutcome.Success(result));
             }, mainThread: true,
-            // quit/restart는 앱 자신을 끄는 동작이라 되돌릴 수 없다 — 전용 등급(app_exit)으로 항상 확인을 거친다.
-            risk: a => JarvisShutdownSchedule.Parse(a.GetString("action")) != JarvisShutdownKind.None ? JarvisRiskGroups.AppExit : null);
+            // action별 위험 그룹(quit/restart=app_exit, 캐릭터·생각 모드=mascot_mode) — 표는 JarvisMascotActions 한 곳.
+            risk: a => JarvisMascotActions.RiskGroup(a.GetString("action")));
 
             yield return new LambdaTool("mascot_status", JarvisCategories.Self, (a, h, ct) =>
             {

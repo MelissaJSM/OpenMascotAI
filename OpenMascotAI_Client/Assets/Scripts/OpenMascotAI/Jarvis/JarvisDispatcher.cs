@@ -167,7 +167,13 @@ namespace OpenMascotAI.Jarvis
                     var kind = JarvisShutdownSchedule.Parse(args.GetString("action"));
                     if (kind == JarvisShutdownKind.Quit) return "지금 마스코트를 종료할까요? 다시 부르려면 바탕화면에서 직접 실행해야 해요.";
                     if (kind == JarvisShutdownKind.Restart) return "마스코트를 다시 시작할까요?";
-                    break;   // 그 밖의 mascot 동작은 아래 기본 문장
+                    // mascot_mode — 되돌릴 수 있지만 대화의 인상이 통째로 바뀐다. 무엇이 바뀌는지 함께 말한다.
+                    var act = JarvisMascotActions.Normalize(args.GetString("action"));
+                    if (act == JarvisMascotActions.SetCharacter)
+                        return $"캐릭터를 '{args.GetString("value")}'(으)로 바꿀까요? 지금 대화 말투와 목소리가 바뀌어요.";
+                    if (act == JarvisMascotActions.ToggleThink && JarvisMascotActions.TryParseOnOff(args.GetString("value"), out bool on))
+                        return $"생각 모드를 {(on ? "켤" : "끌")}까요? 켜면 답이 느려지는 대신 더 오래 생각해요.";
+                    break;   // 그 밖의 mascot 동작(값 없는 toggle_think 포함)은 아래 기본 문장
                 }
             }
             return $"'{tool}'을(를) 실행할까요? ({Summarize(args)})";

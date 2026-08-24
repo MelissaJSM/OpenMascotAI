@@ -55,7 +55,7 @@ namespace OpenMascotAI.Jarvis
     {
         public bool enabled;
         public bool confirm_master, confirm_powershell, confirm_power, confirm_recycle, confirm_force_kill, confirm_file_overwrite, confirm_input,
-                    confirm_app_exit;
+                    confirm_app_exit, confirm_mascot_mode;
         public bool allow_app, allow_window, allow_system, allow_display, allow_file, allow_web, allow_shell, allow_media,
                     allow_input, allow_timer, allow_clipboard, allow_notes, allow_screen, allow_self, allow_network;
         /// <summary>도구 턴에도 페르소나 LoRA를 쓸지 — 기본 false면 서버가 이 요청만 LoRA scale 0으로 내린다.</summary>
@@ -70,7 +70,7 @@ namespace OpenMascotAI.Jarvis
                 enabled = s.enabled,
                 confirm_master = s.confirmMaster, confirm_powershell = s.confirmPowershell, confirm_power = s.confirmPower,
                 confirm_recycle = s.confirmRecycle, confirm_force_kill = s.confirmForceKill, confirm_file_overwrite = s.confirmFileOverwrite,
-                confirm_input = s.confirmInput, confirm_app_exit = s.confirmAppExit,
+                confirm_input = s.confirmInput, confirm_app_exit = s.confirmAppExit, confirm_mascot_mode = s.confirmMascotMode,
                 allow_app = s.allowApp, allow_window = s.allowWindow, allow_system = s.allowSystem, allow_display = s.allowDisplay,
                 allow_file = s.allowFile, allow_web = s.allowWeb, allow_shell = s.allowShell, allow_media = s.allowMedia,
                 allow_input = s.allowInput, allow_timer = s.allowTimer, allow_clipboard = s.allowClipboard, allow_notes = s.allowNotes,

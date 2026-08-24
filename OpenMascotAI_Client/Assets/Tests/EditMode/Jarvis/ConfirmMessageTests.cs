@@ -68,6 +68,25 @@ namespace OpenMascotAI.Jarvis.Tests
             StringAssert.Contains("mascot", other);           // 기본 문구로 떨어진다
         }
 
+        /// <summary>mascot_mode — 되돌릴 수 있지만 대화의 인상이 통째로 바뀐다. 무엇이 바뀌는지 문장이 말해 줘야
+        /// 사용자가 "예"의 뜻을 안다. on/off를 모를 때(값 없는 토글)는 단정하지 않고 기본 문구로 떨어진다.</summary>
+        [Test]
+        public void MascotMode_SetCharacterAndToggleThink_SayWhatChanges()
+        {
+            var ch = JarvisDispatcher.BuildConfirmMessage("mascot", A("action", "set_character", "value", "루시아"));
+            StringAssert.Contains("루시아", ch);
+            StringAssert.Contains("말투", ch);
+
+            StringAssert.Contains("켤까요", JarvisDispatcher.BuildConfirmMessage("mascot", A("action", "toggle_think", "value", "on")));
+            StringAssert.Contains("끌까요", JarvisDispatcher.BuildConfirmMessage("mascot", A("action", "toggle_think", "value", "꺼줘")));
+
+            // 값이 없으면 현재 상태의 반대라 켠다/끈다를 단정할 수 없다 — 기본 문구.
+            var noValue = JarvisDispatcher.BuildConfirmMessage("mascot", A("action", "toggle_think"));
+            StringAssert.DoesNotContain("켤까요", noValue);
+            StringAssert.DoesNotContain("끌까요", noValue);
+            StringAssert.Contains("mascot", noValue);
+        }
+
         [Test]
         public void UnknownTool_FallsBackToNameAndArgs()
         {

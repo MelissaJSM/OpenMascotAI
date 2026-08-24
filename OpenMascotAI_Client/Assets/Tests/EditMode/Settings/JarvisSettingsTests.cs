@@ -14,6 +14,7 @@ namespace OpenMascotAI.Settings.Tests
             Assert.IsTrue(j.confirmMaster);
             Assert.IsTrue(j.confirmPowershell && j.confirmPower && j.confirmRecycle && j.confirmForceKill && j.confirmFileOverwrite && j.confirmInput);
             Assert.IsTrue(j.confirmAppExit, "앱 종료·재시작 확인은 기본 켜짐");
+            Assert.IsTrue(j.confirmMascotMode, "캐릭터 교체·생각 모드 확인은 기본 켜짐");
             Assert.AreEqual(30, j.confirmWaitSec);
             Assert.IsTrue(j.textConfirm);
             Assert.IsFalse(j.allowShell, "셸만 기본 OFF");
@@ -42,11 +43,15 @@ namespace OpenMascotAI.Settings.Tests
         [TestCase("powershell", false, false, false)]
         [TestCase("app_exit", false, true, true)]       // 앱 종료·재시작도 마스터와 독립 — '전부 끄기'가 조용한 종료로 이어지면 안 된다
         [TestCase("app_exit", true, false, false)]      // 이 그룹만 끄면 묻지 않는다
+        [TestCase("mascot_mode", true, true, true)]
+        [TestCase("mascot_mode", true, false, false)]
+        [TestCase("mascot_mode", false, true, false)]   // 되돌릴 수 있는 변경이라 마스터를 따른다(app_exit과의 차이)
         [TestCase(null, true, true, false)]
         [TestCase("unknown", true, true, true)]         // 모르는 그룹은 보수적으로 묻는다(마스터 ON일 때)
         public void ShouldConfirm_Table(string group, bool master, bool groupFlag, bool expected)
         {
-            var j = new JarvisSettings { confirmMaster = master, confirmRecycle = groupFlag, confirmPowershell = groupFlag, confirmAppExit = groupFlag };
+            var j = new JarvisSettings { confirmMaster = master, confirmRecycle = groupFlag, confirmPowershell = groupFlag,
+                                         confirmAppExit = groupFlag, confirmMascotMode = groupFlag };
             Assert.AreEqual(expected, j.ShouldConfirm(group));
         }
 
@@ -65,21 +70,29 @@ namespace OpenMascotAI.Settings.Tests
         [Test]
         public void RiskGroups_All_MatchesServerList()
         {
-            CollectionAssert.AreEquivalent(
-                new[] { "powershell", "power", "recycle", "force_kill", "file_overwrite", "input", "app_exit" },
+            CollectionAssert.AreEqual(   // 순서까지 서버 RISK_GROUPS와 같게 둔다
+                new[] { "powershell", "power", "recycle", "force_kill", "file_overwrite", "input", "app_exit", "mascot_mode" },
                 JarvisRiskGroups.All);
-            CollectionAssert.Contains(JarvisRiskGroups.All, JarvisRiskGroups.AppExit);
             Assert.AreEqual("app_exit", JarvisRiskGroups.AppExit);
+            Assert.AreEqual("mascot_mode", JarvisRiskGroups.MascotMode);
         }
 
-        /// <summary>마스터와 독립인 두 그룹(powershell·app_exit)은 '확인 전부 끄기'로도 꺼지지 않는다.</summary>
+        /// <summary>마스터와 독립인 두 그룹(powershell·app_exit)은 '확인 전부 끄기'로도 꺼지지 않는다.
+        /// 반대로 mascot_mode는 되돌릴 수 있는 변경이라 마스터를 따른다 — 두 성격을 한 자리에서 못 박는다.</summary>
         [Test]
-        public void MasterOff_StillConfirms_PowershellAndAppExit()
+        public void MasterOff_StillConfirms_PowershellAndAppExit_ButNotMascotMode()
         {
             var j = new JarvisSettings { confirmMaster = false };
             Assert.IsTrue(j.ShouldConfirm(JarvisRiskGroups.Powershell));
             Assert.IsTrue(j.ShouldConfirm(JarvisRiskGroups.AppExit));
             Assert.IsFalse(j.ShouldConfirm(JarvisRiskGroups.Recycle));
+            Assert.IsFalse(j.ShouldConfirm(JarvisRiskGroups.MascotMode), "마스터를 끄면 캐릭터·생각 모드는 묻지 않는다");
+
+            var on = new JarvisSettings { confirmMaster = true };
+            Assert.IsTrue(on.ShouldConfirm(JarvisRiskGroups.MascotMode));
+            on.confirmMascotMode = false;
+            Assert.IsFalse(on.ShouldConfirm(JarvisRiskGroups.MascotMode), "그룹만 꺼도 묻지 않는다");
+            Assert.IsTrue(on.ShouldConfirm(JarvisRiskGroups.AppExit), "다른 그룹은 영향 없음");
         }
 
         [Test]
@@ -100,12 +113,13 @@ namespace OpenMascotAI.Settings.Tests
             var s = new AppSettings();
             Assert.IsNotNull(s.jarvis);
             s.jarvis.enabled = true; s.jarvis.allowShell = true; s.jarvis.maxCalls = 6; s.jarvis.useLora = true;
-            s.jarvis.confirmAppExit = false;
+            s.jarvis.confirmAppExit = false; s.jarvis.confirmMascotMode = false;
             var back = JsonUtility.FromJson<AppSettings>(JsonUtility.ToJson(s));
             Assert.IsTrue(back.jarvis.enabled && back.jarvis.allowShell);
             Assert.AreEqual(6, back.jarvis.maxCalls);
             Assert.IsTrue(back.jarvis.useLora);
             Assert.IsFalse(back.jarvis.confirmAppExit);
+            Assert.IsFalse(back.jarvis.confirmMascotMode);
         }
 
         /// <summary>자비스가 없던 저장 파일은 물론, 자비스는 있는데 app_exit 키만 없는 구 파일에서도
@@ -116,6 +130,7 @@ namespace OpenMascotAI.Settings.Tests
             var s = JsonUtility.FromJson<AppSettings>("{\"version\":3,\"jarvis\":{\"enabled\":true,\"confirmMaster\":false}}");
             s.Normalize();
             Assert.IsTrue(s.jarvis.confirmAppExit);
+            Assert.IsTrue(s.jarvis.confirmMascotMode);
             Assert.IsTrue(s.jarvis.ShouldConfirm(JarvisRiskGroups.AppExit));
         }
 

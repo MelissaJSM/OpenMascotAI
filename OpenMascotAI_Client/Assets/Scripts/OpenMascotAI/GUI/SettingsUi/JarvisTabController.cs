@@ -114,8 +114,10 @@ namespace OpenMascotAI.GUI.SettingsUi
                 () => A.jarvis.confirmForceKill, v => A.jarvis.confirmForceKill = v);
             AddConfirmChild("  ├ 파일 덮어쓰기",
                 () => A.jarvis.confirmFileOverwrite, v => A.jarvis.confirmFileOverwrite = v);
-            AddConfirmChild("  └ 키보드 입력 보조 (대신 타이핑·단축키)",
+            AddConfirmChild("  ├ 키보드 입력 보조 (대신 타이핑·단축키)",
                 () => A.jarvis.confirmInput, v => A.jarvis.confirmInput = v);
+            AddConfirmChild("  └ 캐릭터·생각 모드 변경 확인",
+                () => A.jarvis.confirmMascotMode, v => A.jarvis.confirmMascotMode = v);
             ToggleRow("PowerShell·명령 실행은 항상 묻기 (위 설정과 별개)",
                 () => A.jarvis.confirmPowershell, v => A.jarvis.confirmPowershell = v);
             // 마스터와 독립 — AddConfirmChild가 아니라 일반 행이라 '한 번 더 묻기'를 꺼도 조작 가능하고 회색이 되지 않는다.
