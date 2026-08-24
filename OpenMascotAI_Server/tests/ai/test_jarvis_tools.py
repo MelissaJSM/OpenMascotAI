@@ -106,6 +106,8 @@ def test_build_tools_every_category_has_at_least_one_tool():
     ("mascot", {"action": "set_character", "value": "x"}, {"confirm_mascot_mode": False}, "safe"),
     ("mascot", {"action": "toggle_think"}, {"confirm_master": False}, "safe"),
     ("mascot", {"action": "toggle_observe"}, {}, "safe"),
+    # search_in_files: 읽기 전용이라 확인 없음
+    ("search_in_files", {"query": "계약", "root": "~/Documents"}, {}, "safe"),
     # toggle_bluetooth는 설정 페이지만 열므로(직접 토글 미지원) 확인 없음
     ("toggle_bluetooth", {"on": True}, {}, "safe"),
 ])
@@ -125,6 +127,9 @@ def test_validate_args_ok_and_errors():
     assert "enum" in jt.validate_args("power", {"action": "explode"})
     assert "type" in jt.validate_args("zip", {"paths": "a.txt", "dst": "a.zip"})
     assert jt.validate_args("zip", {"paths": ["a.txt"], "dst": "a.zip"}) is None
+    assert jt.validate_args("search_in_files", {"query": "x"}) is None
+    assert "missing" in jt.validate_args("search_in_files", {"root": "~"})
+    assert "maximum" in jt.validate_args("search_in_files", {"query": "x", "max": 99})
     # 정수 필드에 정수형 실수(30.0)는 허용, 불리언은 정수로 취급하지 않음
     assert jt.validate_args("set_volume", {"level": 30.0}) is None
     assert "type" in jt.validate_args("set_volume", {"level": True})
@@ -195,11 +200,12 @@ def test_estimate_tools_tokens_with_and_without_tokenizer():
 def test_full_catalog_token_budget_heuristic():
     """전체 ON 기준 tools JSON 크기 가드 — 설명이 늘어나 프롬프트가 비대해지는 회귀를 막는다.
     (토크나이저 없는 환경 — 3문자≈1토큰 휴리스틱. 실제 토큰은 모델 실측 단계에서 기록; 스펙 §6.2)
-    상한 7500 — 실측 카탈로그(85개 도구, 설명 최대 120자)가 계획서 초안(약 70개·≤12단어) 대비
-    커진 상태를 반영한 값이다(2026-08-22 측정치 7274 + 여유분). 도구를 더 추가/장문화하면 이 상한을
-    다시 검토할 것."""
+    상한 7700 — 실측 카탈로그(86개 도구, 설명 최대 120자)가 계획서 초안(약 70개·≤12단어) 대비
+    커진 상태를 반영한 값이다(2026-08-22 측정 7274 → 2026-08-24 search_in_files 추가로 7547 + 여유분).
+    슬롯 컨텍스트 10240 중 도구 선언이 차지하는 몫이라, 더 늘릴 때는 실측(부록 A: 실제 4,630 토큰,
+    휴리스틱이 1.53배 과대추정)과 오호출률을 함께 확인할 것."""
     all_on = {f"allow_{c}": True for c in jt.CATEGORIES}
-    assert jt.estimate_tools_tokens(jt.build_tools(all_on), None) <= 7500
+    assert jt.estimate_tools_tokens(jt.build_tools(all_on), None) <= 7700
 
 
 def test_format_args_caps_length():
