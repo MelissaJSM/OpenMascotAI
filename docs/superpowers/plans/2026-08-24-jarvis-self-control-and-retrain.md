@@ -56,11 +56,11 @@
 - [x] `mascot_mode`: 위험 그룹·설정(`confirmMascotMode`)·payload·탭 행·확인 문구 — `f52c6e2`
 - [x] EditMode 1263/1262(기존 ONNX 1건만 실패), 배치 컴파일 0 에러
 
-### C. 데이터셋 (`MelissaJ/ProjectLucia_Hera` · `MelissaJ/SampleToHiyori` 의 `tools` config)
-- [ ] 기존 행의 `mascot` 스키마를 새 enum(11개)으로 갱신
-- [ ] 신규 ~70행/페르소나: `quit`/`restart` 정상 40(거부 6 포함) + 하드 네거티브 30("졸려 자야겠다"에 끄지 않기)
-- [ ] 대조 샘플 ~20행/페르소나: "컴퓨터 꺼줘"→`power` vs "너만 꺼줘"→`mascot`, 애매하면 되묻기
-- [ ] 심판 <1% → 검증 → 업로드 폴더 재구성 → **사용자 승인 후 push**
+### C. 데이터셋 (완료 — 2026-08-24 푸시: 루시아 `c060f58`, 히요리 `a5d48b1`)
+- [x] 기존 행의 `mascot` 스키마를 새 enum(11개)으로 갱신 — 페르소나별 853행
+- [x] 신규 96행/페르소나: `quit`/`restart` 40 + 거부 6 + 하드 네거티브 30
+- [x] 대조 샘플 20행/페르소나(PC 11 + 앱 6 + 애매 3)
+- [x] 심판 신규 96행 표시 0건 → 검증 통과 → 푸시 완료(총 4,571 train / 243 eval)
 
 ### D. 재학습 (사용자)
 - [ ] 노트북 실행: 루시아 `Gemma4_Lucia_jarvis_unsloth_gguf` / `_local` / `Qwen38_Lucia_jarvis_unsloth_gguf`,
