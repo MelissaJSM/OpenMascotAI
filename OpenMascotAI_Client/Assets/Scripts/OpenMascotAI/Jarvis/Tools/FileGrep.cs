@@ -1,0 +1,160 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+
+namespace OpenMascotAI.Jarvis.Tools
+{
+    /// <summary>
+    /// search_in_files의 알맹이 — 이름이 아니라 "내용"으로 파일을 찾는 grep(FileTools.Create가 등록한다).
+    /// 통째로 읽지 않고 한 줄씩 흘려 읽으며, 시간·개수 상한에 걸리면 말없이 자르지 않고 마지막 줄에 그 사실을 적는다.
+    /// </summary>
+    public static class FileGrep
+    {
+        /// <summary>pattern을 안 주면 훑을 확장자 — 바이너리를 열어보느라 시간을 버리지 않도록 텍스트 계열만.</summary>
+        public const string DefaultPattern = "*.txt;*.md;*.log;*.csv;*.json;*.xml;*.ini;*.yml;*.yaml;*.cs;*.py;*.js;*.ts;*.html;*.css;*.bat;*.ps1";
+        public const long MaxFileBytes = 5L * 1024 * 1024;   // 이보다 큰 파일은 건너뛴다(로그 한 개에 예산을 다 쓰지 않도록)
+        public const int MaxFilesScanned = 20000;
+        public const int TimeBudgetMs = 8000;
+        public const int MaxLineChars = 120;
+        public const string NoMatchMessage = "(내용이 일치하는 파일이 없어요)";
+        public const string LimitMessage = "(시간/개수 제한으로 여기까지만 훑었어요 — 폴더를 좁혀서 다시 시도해 보세요)";
+
+        public static ToolOutcome Search(JarvisPaths P, ToolArgs a, CancellationToken ct)
+            => Search(P, a, ct, TimeBudgetMs, MaxFilesScanned);
+
+        /// <summary>상한을 인자로 받는 본체 — 테스트가 8초를 기다리지 않도록 열어 둔다.</summary>
+        public static ToolOutcome Search(JarvisPaths P, ToolArgs a, CancellationToken ct, int budgetMs, int fileCap)
+        {
+            var query = (a.GetString("query") ?? "").Trim();
+            if (query.Length == 0) return ToolOutcome.Failure("bad_arg", "파일 안에서 무엇을 찾을지 알려주세요");
+            int max = Math.Max(1, Math.Min(50, a.GetInt("max", 20)));
+            var globs = Globs(a.GetString("pattern", DefaultPattern));
+            // 기본 검색 범위는 find_files와 같다 — 바탕화면·문서·다운로드.
+            var roots = a.Has("root") ? new[] { P.Normalize(a.GetString("root")) }
+                                      : new[] { P.KnownFolder("desktop"), P.KnownFolder("documents"), P.KnownFolder("downloads") };
+            bool multi = roots.Length > 1;
+
+            var sw = Stopwatch.StartNew();
+            var sb = new StringBuilder();
+            int hits = 0, scanned = 0; bool stopped = false;
+            foreach (var root in roots)
+            {
+                if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root)) continue;
+                var prefix = multi ? Path.GetFileName(root.TrimEnd('\\', '/')) : null;
+                foreach (var file in SafeWalk(root))
+                {
+                    if (ct.IsCancellationRequested || sw.ElapsedMilliseconds > budgetMs || scanned >= fileCap) { stopped = true; break; }
+                    scanned++;
+                    if (!MatchesAny(Path.GetFileName(file), globs)) continue;
+                    var name = Relative(root, file);
+                    hits += ScanFile(file, query, prefix == null ? name : Path.Combine(prefix, name), max - hits, sb, ct);
+                    if (hits >= max) break;
+                }
+                if (stopped || hits >= max) break;
+            }
+
+            var text = sb.ToString().TrimEnd();
+            if (text.Length == 0) text = NoMatchMessage;
+            if (stopped) text += "\n" + LimitMessage;
+            return ToolOutcome.Success(text);
+        }
+
+        /// <summary>파일 하나를 줄 단위로 훑어 sb에 적고, 적은 줄 수를 돌려준다. 파일별 오류는 삼킨다(한 파일 때문에 검색 전체가 죽지 않도록).</summary>
+        static int ScanFile(string path, string query, string display, int remaining, StringBuilder sb, CancellationToken ct)
+        {
+            if (remaining <= 0) return 0;
+            int added = 0;
+            try
+            {
+                var fi = new FileInfo(path);
+                if (!fi.Exists || fi.Length > MaxFileBytes) return 0;
+                using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                {
+                    if (LooksBinary(fs)) return 0;   // 앞 4KB에 0x00이 있으면 텍스트가 아니다 — 깨진 글자를 뱉지 않는다
+                    fs.Position = 0;
+                    using (var sr = new StreamReader(fs, Encoding.UTF8, true))
+                    {
+                        string line; int no = 0;
+                        while (added < remaining && (line = sr.ReadLine()) != null)
+                        {
+                            no++;
+                            if (ct.IsCancellationRequested) break;
+                            if (line.IndexOf(query, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                            sb.Append(display).Append(':').Append(no).Append(": ").AppendLine(Shorten(line));
+                            added++;
+                        }
+                    }
+                }
+            }
+            catch (UnauthorizedAccessException) { }
+            catch (PathTooLongException) { }
+            catch (IOException) { }
+            catch (NotSupportedException) { }
+            catch (ArgumentException) { }
+            return added;
+        }
+
+        static bool LooksBinary(Stream fs)
+        {
+            var buf = new byte[4096];
+            int n = fs.Read(buf, 0, buf.Length);
+            for (int i = 0; i < n; i++) if (buf[i] == 0) return true;
+            return false;
+        }
+
+        static string Shorten(string line)
+        {
+            var t = (line ?? "").Trim();
+            return t.Length <= MaxLineChars ? t : t.Substring(0, MaxLineChars - 1) + "…";
+        }
+
+        static string Relative(string root, string file)
+        {
+            try { return Path.GetRelativePath(root, file); } catch (Exception) { return file; }
+        }
+
+        /// <summary>"*.md;*.txt"·"보고서" 같은 이름 필터를 정규식으로 — 와일드카드가 없으면 find_files처럼 *…*로 감싼다.</summary>
+        static List<Regex> Globs(string pattern)
+        {
+            var list = new List<Regex>();
+            foreach (var raw in (pattern ?? "").Split(';', ',', '|'))
+            {
+                var g = raw.Trim();
+                if (g.Length == 0) continue;
+                if (!g.Contains("*") && !g.Contains("?")) g = "*" + g + "*";
+                var rx = "^" + Regex.Escape(g).Replace("\\*", ".*").Replace("\\?", ".") + "$";
+                try { list.Add(new Regex(rx, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)); } catch (ArgumentException) { }
+            }
+            if (list.Count == 0) list.Add(new Regex(".*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant));
+            return list;
+        }
+
+        static bool MatchesAny(string name, List<Regex> globs)
+        {
+            foreach (var g in globs) if (g.IsMatch(name ?? "")) return true;
+            return false;
+        }
+
+        /// <summary>접근 거부·긴 경로로 한 폴더가 막혀도 검색 전체가 멈추지 않도록 스택으로 직접 내려간다(FileTools.SafeEnumerate와 같은 규칙).</summary>
+        static IEnumerable<string> SafeWalk(string root)
+        {
+            var stack = new Stack<string>(); stack.Push(root);
+            while (stack.Count > 0)
+            {
+                var d = stack.Pop();
+                List<string> files = null, dirs = null;
+                try { files = new List<string>(Directory.EnumerateFiles(d)); dirs = new List<string>(Directory.EnumerateDirectories(d)); }
+                catch (UnauthorizedAccessException) { }
+                catch (PathTooLongException) { }
+                catch (IOException) { }
+                catch (ArgumentException) { }
+                if (files != null) foreach (var f in files) yield return f;
+                if (dirs != null) foreach (var s in dirs) stack.Push(s);
+            }
+        }
+    }
+}

@@ -57,6 +57,8 @@ namespace OpenMascotAI.Jarvis.Tools
                 }
                 return ToolOutcome.Success(n == 0 ? "(no match)" : sb.ToString().TrimEnd());
             }));
+            // 이름이 아니라 내용을 기억할 때 쓰는 grep — 알맹이는 FileGrep(줄 단위 스트리밍·시간/개수 상한).
+            yield return new LambdaTool("search_in_files", JarvisCategories.File, (a, h, ct) => Do(() => FileGrep.Search(P, a, ct)));
             yield return new LambdaTool("get_file_info", JarvisCategories.File, (a, h, ct) => Do(() =>
             {
                 var p = Need(P, a, "path");

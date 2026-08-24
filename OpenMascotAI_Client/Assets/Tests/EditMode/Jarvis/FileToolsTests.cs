@@ -178,9 +178,9 @@ namespace OpenMascotAI.Jarvis.Tests
         }
 
         [Test]
-        public void Create_RegistersFifteenFileTools()
+        public void Create_RegistersSixteenFileTools()
         {
-            CollectionAssert.AreEquivalent(new[] { "open_path", "open_with", "list_dir", "find_files", "get_file_info", "read_text_file", "write_text_file", "create_folder", "rename", "copy", "move", "move_to_recycle_bin", "zip", "unzip", "recent_files" }, new List<string>(_tools.Keys));
+            CollectionAssert.AreEquivalent(new[] { "open_path", "open_with", "list_dir", "find_files", "search_in_files", "get_file_info", "read_text_file", "write_text_file", "create_folder", "rename", "copy", "move", "move_to_recycle_bin", "zip", "unzip", "recent_files" }, new List<string>(_tools.Keys));
             foreach (var t in _tools.Values) Assert.AreEqual("file", t.Category);
         }
     }

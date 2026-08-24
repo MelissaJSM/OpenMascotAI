@@ -13,7 +13,7 @@ namespace OpenMascotAI.Jarvis.Tests
     public class JarvisToolSetTests
     {
         /// <summary>서버 카탈로그(Core/ai/jarvis_tools.py)와 맞춰 둔 도구 개수.</summary>
-        const int ExpectedToolCount = 85;
+        const int ExpectedToolCount = 86;
 
         static List<IJarvisTool> All()
         {
@@ -57,6 +57,17 @@ namespace OpenMascotAI.Jarvis.Tests
             Assert.IsNull(mascot.RiskGroup(Args("action", "toggle_observe")), "관찰 모드는 대화의 인상을 바꾸지 않는다");
             Assert.IsNull(mascot.RiskGroup(Args("action", "open_log")));
             Assert.IsNull(mascot.RiskGroup(new ToolArgs(null)));
+        }
+
+        /// <summary>search_in_files는 읽기 전용 file 도구 — 확인 등급이 붙으면 grep 한 번마다 확인창이 뜨게 된다.</summary>
+        [Test]
+        public void SearchInFiles_IsReadOnlyFileTool()
+        {
+            var t = All().Find(x => x.Name == "search_in_files");
+            Assert.IsNotNull(t, "search_in_files 도구가 없어요");
+            Assert.AreEqual(JarvisCategories.File, t.Category);
+            Assert.IsNull(t.RiskGroup(Args("query", "계약")), "읽기 전용이라 확인 등급이 없어야 해요");
+            Assert.IsFalse(t.NeedsMainThread, "스레드풀에서 돌아야 해요");
         }
 
         static ToolArgs Args(params string[] kv)
