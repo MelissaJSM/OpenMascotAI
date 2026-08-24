@@ -91,6 +91,15 @@ def test_build_tools_every_category_has_at_least_one_tool():
     ("open_with", {"path": "C:\\x\\evil.exe", "app": "explorer"}, {}, "confirm"),
     ("launch_app", {"name_or_path": "탐색기", "args": "C:\\Users\\me\\Desktop"}, {}, "safe"),
     ("launch_app", {"name_or_path": "explorer", "args": "C:\\x\\evil.exe"}, {}, "confirm"),
+    # mascot quit/restart: 되돌릴 수 없어 confirm_master 와 무관하게 app_exit 토글만 본다
+    ("mascot", {"action": "quit"}, {}, "confirm"),
+    ("mascot", {"action": "restart"}, {}, "confirm"),
+    ("mascot", {"action": "quit"}, {"confirm_master": False}, "confirm"),
+    ("mascot", {"action": "restart"}, {"confirm_master": False}, "confirm"),
+    ("mascot", {"action": "quit"}, {"confirm_app_exit": False}, "safe"),
+    ("mascot", {"action": "QUIT"}, {}, "confirm"),
+    ("mascot", {"action": "open_settings"}, {}, "safe"),
+    ("mascot", {"action": "hide"}, {"confirm_master": True}, "safe"),
     # toggle_bluetooth는 설정 페이지만 열므로(직접 토글 미지원) 확인 없음
     ("toggle_bluetooth", {"on": True}, {}, "safe"),
 ])

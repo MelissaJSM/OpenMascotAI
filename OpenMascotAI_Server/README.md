@@ -131,6 +131,8 @@ DB 접속 설정은 필요 없습니다 — SQLite DB(`data/lucia.db`)가 자동
 클라→서버 `tool_result`는 다른 op들과 같은 봉투 규칙을 따라 `{op: "tool_result", data: {call_id, ok, output, error?}}`로 감싼다.
 `capture_screen`은 클라가 캡처한 JPEG를 `POST /upload/image`로 먼저 올린 뒤 `output`에 그 `image_id`를 담아 `tool_result`로 돌려주면,
 서버가 임시 폴더에서 그 파일을 찾아 다음 LLM 호출의 입력 이미지로 첨부한다.
+확인 등급 중 `powershell`(임의 코드 실행)과 `app_exit`(`mascot quit`/`restart` — 마스코트 앱 종료·재시작)은 `confirm_master`를 꺼도 각자의 토글(`confirm_powershell`·`confirm_app_exit`, 기본 켜짐)만 본다. 앱 종료·재시작은 되돌릴 수 없고(어시스턴트로는 복구 불가) 실행 뒤 결과를 보고할 수도 없어, 클라이언트는 도구 결과를 먼저 돌려주고 작별 발화가 끝난 뒤에 실제로 종료한다.
+
 자비스 턴은 기본적으로 요청 payload에 `lora: [{id, scale: 0.0}]`을 실어 **페르소나 LoRA를 그 요청에만 끈다** — LoRA 8.0을 얹은 채로는 도구를 한 번도 호출하지 않고 "실행했어요"라고 거짓 보고하는 것이 실측으로 확인됐다(스펙 부록 A). 일반 채팅·관찰·요약 요청은 그대로라 페르소나는 유지된다. 클라 자비스 설정의 `use_lora`("도구 턴에 페르소나 LoRA 사용", **기본 꺼짐**)를 켜면 override를 보내지 않아 어댑터가 기동 스케일 그대로 쓰인다 — 도구 호출 샘플을 섞어 재학습한 LoRA가 준비되면 그때 켠다.
 
 ---

@@ -22,7 +22,7 @@ CATEGORIES = [
 DEFAULT_ALLOW = {c: (c != "shell") for c in CATEGORIES}
 
 # 확인(confirm) 그룹 — 설정 탭의 '한 번 더 묻기' 토글 단위.
-RISK_GROUPS = ["powershell", "power", "recycle", "force_kill", "file_overwrite", "input"]
+RISK_GROUPS = ["powershell", "power", "recycle", "force_kill", "file_overwrite", "input", "app_exit"]
 
 MAX_OUTPUT_CHARS = 2000
 
@@ -134,6 +134,14 @@ def _open_with_risk(args: dict) -> Optional[str]:
     if app and (_is_shell_host(app) or app.endswith(_SCRIPT_EXTS) or app.endswith(".lnk")):
         return "powershell"
     return _open_risk(args)
+
+
+# 앱 종료·재시작은 되돌릴 수 없고(어시스턴트로는 복구 불가) 결과 보고도 못 하므로 항상 확인한다.
+_APP_EXIT_ACTIONS = {"quit", "restart"}
+
+
+def _mascot_risk(args: dict) -> Optional[str]:
+    return "app_exit" if str(args.get("action") or "").strip().lower() in _APP_EXIT_ACTIONS else None
 
 
 def _write_risk(args: dict) -> Optional[str]:
@@ -278,11 +286,12 @@ CATALOG: List[ToolSpec] = [
     ToolSpec("save_screenshot", "screen", "Save a screenshot to a file", {"path": PATH}),
     ToolSpec("ocr_active_window", "screen", "Extract text from the active window (OCR, max 2000 chars)"),
     # ── 4.14 self (the mascot itself) ─────────────────────────────────────────
-    ToolSpec("mascot", "self", "Control the mascot app itself",
+    ToolSpec("mascot", "self", "Control the mascot app itself (quit/restart close or relaunch the app)",
              {"action": _s(enum=["open_settings", "open_tab", "toggle_observe", "toggle_think",
-                                 "hide", "show", "move_to", "set_character", "open_log"]),
+                                 "hide", "show", "move_to", "set_character", "open_log",
+                                 "quit", "restart"]),
               "value": _s("tab name / on|off / corner / character name")},
-             ("action",)),
+             ("action",), dynamic_risk=_mascot_risk),
     ToolSpec("mascot_status", "self", "Observe mode, TTS, character, server connection status"),
     # ── 4.15 network ──────────────────────────────────────────────────────────
     ToolSpec("get_network_status", "network", "Connection type, SSID, IP, internet reachability"),
@@ -337,8 +346,10 @@ def risk_for(name: str, args: Optional[dict], settings: Optional[dict]) -> str:
         group = spec.dynamic_risk(args) or group
     if group is None:
         return "safe"
-    if group == "powershell":
-        return "confirm" if bool(settings.get("confirm_powershell", True)) else "safe"
+    # powershell(임의 코드 실행)·app_exit(앱 종료·재시작, 되돌릴 수 없음)은
+    # confirm_master 를 꺼도 각자의 토글만 본다.
+    if group in ("powershell", "app_exit"):
+        return "confirm" if bool(settings.get(f"confirm_{group}", True)) else "safe"
     if not bool(settings.get("confirm_master", True)):
         return "safe"
     return "confirm" if bool(settings.get(f"confirm_{group}", True)) else "safe"
