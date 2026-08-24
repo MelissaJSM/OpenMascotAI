@@ -100,6 +100,12 @@ def test_build_tools_every_category_has_at_least_one_tool():
     ("mascot", {"action": "QUIT"}, {}, "confirm"),
     ("mascot", {"action": "open_settings"}, {}, "safe"),
     ("mascot", {"action": "hide"}, {"confirm_master": True}, "safe"),
+    # 캐릭터 교체·생각 모드는 마스터 토글을 따르는 mascot_mode 그룹
+    ("mascot", {"action": "set_character", "value": "히요리"}, {}, "confirm"),
+    ("mascot", {"action": "toggle_think", "value": "on"}, {}, "confirm"),
+    ("mascot", {"action": "set_character", "value": "x"}, {"confirm_mascot_mode": False}, "safe"),
+    ("mascot", {"action": "toggle_think"}, {"confirm_master": False}, "safe"),
+    ("mascot", {"action": "toggle_observe"}, {}, "safe"),
     # toggle_bluetooth는 설정 페이지만 열므로(직접 토글 미지원) 확인 없음
     ("toggle_bluetooth", {"on": True}, {}, "safe"),
 ])

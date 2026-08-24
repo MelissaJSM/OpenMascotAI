@@ -22,7 +22,8 @@ CATEGORIES = [
 DEFAULT_ALLOW = {c: (c != "shell") for c in CATEGORIES}
 
 # 확인(confirm) 그룹 — 설정 탭의 '한 번 더 묻기' 토글 단위.
-RISK_GROUPS = ["powershell", "power", "recycle", "force_kill", "file_overwrite", "input", "app_exit"]
+RISK_GROUPS = ["powershell", "power", "recycle", "force_kill", "file_overwrite", "input", "app_exit",
+               "mascot_mode"]
 
 MAX_OUTPUT_CHARS = 2000
 
@@ -138,10 +139,17 @@ def _open_with_risk(args: dict) -> Optional[str]:
 
 # 앱 종료·재시작은 되돌릴 수 없고(어시스턴트로는 복구 불가) 결과 보고도 못 하므로 항상 확인한다.
 _APP_EXIT_ACTIONS = {"quit", "restart"}
+# 캐릭터 교체·생각 모드는 되돌릴 수 있지만 어시스턴트 자신의 동작 방식을 바꾼다 — 한 번 묻는다.
+_MASCOT_MODE_ACTIONS = {"set_character", "toggle_think"}
 
 
 def _mascot_risk(args: dict) -> Optional[str]:
-    return "app_exit" if str(args.get("action") or "").strip().lower() in _APP_EXIT_ACTIONS else None
+    act = str(args.get("action") or "").strip().lower()
+    if act in _APP_EXIT_ACTIONS:
+        return "app_exit"
+    if act in _MASCOT_MODE_ACTIONS:
+        return "mascot_mode"
+    return None
 
 
 def _write_risk(args: dict) -> Optional[str]:
