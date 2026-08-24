@@ -186,7 +186,9 @@
 ### 4.14 마스코트 자체 (`self`)
 | 도구 | 설명 | risk |
 |---|---|---|
-| `mascot(action: open_settings\|open_tab(name)\|toggle_observe(on)\|toggle_think(on)\|hide\|show\|move_to(corner)\|set_character(name)\|open_log)` | 캐릭터/앱 자신을 제어 | safe |
+| `mascot(action: open_settings\|open_tab(name)\|toggle_observe(on)\|hide\|show\|move_to(corner)\|open_log)` | 캐릭터/앱 자신을 제어 | safe |
+| `mascot(action: set_character(name)\|toggle_think(on))` | 대화 말투·생성 방식이 바뀌는 모드 변경 | confirm(`mascot_mode`) |
+| `mascot(action: quit\|restart)` | 마스코트 앱 종료·재시작(결과 반환 후 작별 발화가 끝나면 실행) | confirm(`app_exit`, 마스터 토글과 독립) |
 | `mascot_status()` | 관찰 모드·TTS·현재 캐릭터·서버 연결 상태 | safe |
 
 ### 4.15 네트워크 (`network`)
