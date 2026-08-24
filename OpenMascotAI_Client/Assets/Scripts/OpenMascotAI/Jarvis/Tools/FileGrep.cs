@@ -36,22 +36,19 @@ namespace OpenMascotAI.Jarvis.Tools
             // 기본 검색 범위는 find_files와 같다 — 바탕화면·문서·다운로드.
             var roots = a.Has("root") ? new[] { P.Normalize(a.GetString("root")) }
                                       : new[] { P.KnownFolder("desktop"), P.KnownFolder("documents"), P.KnownFolder("downloads") };
-            bool multi = roots.Length > 1;
-
             var sw = Stopwatch.StartNew();
             var sb = new StringBuilder();
             int hits = 0, scanned = 0; bool stopped = false;
             foreach (var root in roots)
             {
                 if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root)) continue;
-                var prefix = multi ? Path.GetFileName(root.TrimEnd('\\', '/')) : null;
                 foreach (var file in SafeWalk(root))
                 {
                     if (ct.IsCancellationRequested || sw.ElapsedMilliseconds > budgetMs || scanned >= fileCap) { stopped = true; break; }
                     scanned++;
                     if (!MatchesAny(Path.GetFileName(file), globs)) continue;
-                    var name = Relative(root, file);
-                    hits += ScanFile(file, query, prefix == null ? name : Path.Combine(prefix, name), max - hits, sb, ct);
+                    // find_files와 같은 절대 경로를 그대로 적는다 — 모델이 결과를 바로 read_text_file·open_path에 넘길 수 있게.
+                    hits += ScanFile(file, query, Full(file), max - hits, sb, ct);
                     if (hits >= max) break;
                 }
                 if (stopped || hits >= max) break;
@@ -112,9 +109,10 @@ namespace OpenMascotAI.Jarvis.Tools
             return t.Length <= MaxLineChars ? t : t.Substring(0, MaxLineChars - 1) + "…";
         }
 
-        static string Relative(string root, string file)
+        /// <summary>결과에 적을 경로 — 항상 절대 경로여야 후속 도구가 그대로 다시 쓸 수 있다(길어도 자르지 않는다).</summary>
+        static string Full(string file)
         {
-            try { return Path.GetRelativePath(root, file); } catch (Exception) { return file; }
+            try { return Path.GetFullPath(file); } catch (Exception) { return file; }
         }
 
         /// <summary>"*.md;*.txt"·"보고서" 같은 이름 필터를 정규식으로 — 와일드카드가 없으면 find_files처럼 *…*로 감싼다.</summary>

@@ -33,6 +33,7 @@ namespace OpenMascotAI.Jarvis.Tests
         static string J(string p) => p.Replace("\\", "\\\\");
         string Root => "\"root\":\"" + J(_dir) + "\"";
         void Write(string name, string text) => File.WriteAllText(Path.Combine(_dir, name), text);
+        string Full(params string[] parts) => Path.GetFullPath(Path.Combine(_dir, Path.Combine(parts)));
         static int Lines(string s) => s.Split('\n').Length;
 
         [Test]
@@ -41,7 +42,10 @@ namespace OpenMascotAI.Jarvis.Tests
             Write("note.txt", "first line\nhello world\nlast line\n");
             var r = Run("{\"query\":\"HELLO\"," + Root + "}");   // 대소문자 무시
             Assert.IsTrue(r.Ok, r.Error);
-            StringAssert.Contains("note.txt:2: hello world", r.Output);
+            // 경로는 find_files처럼 절대 경로로 적는다 — 모델이 그대로 read_text_file·open_path에 다시 넘기는 경로다.
+            Assert.AreEqual(Full("note.txt") + ":2: hello world", r.Output);
+            var shown = r.Output.Split(new[] { ":2: " }, System.StringSplitOptions.None)[0];
+            Assert.IsTrue(Path.IsPathRooted(shown), "결과 경로가 절대 경로가 아니에요: " + shown);
         }
 
         [Test]
@@ -50,7 +54,7 @@ namespace OpenMascotAI.Jarvis.Tests
             Write("memo.md", "계약서 초안\n");
             var r = Run("{\"query\":\"계약\"}");
             Assert.IsTrue(r.Ok, r.Error);
-            StringAssert.Contains("memo.md:1: 계약서 초안", r.Output);
+            Assert.AreEqual(Full("memo.md") + ":1: 계약서 초안", r.Output);
         }
 
         [Test]
@@ -146,21 +150,22 @@ namespace OpenMascotAI.Jarvis.Tests
         public void LongLine_IsTruncated()
         {
             Write("long.txt", "needle " + new string('y', 400) + "\n");
+            var head = Full("long.txt") + ":1: ";
             var line = Run("{\"query\":\"needle\"," + Root + "}").Output.Split('\n')[0];
-            var text = line.Substring(line.IndexOf(": ") + 2);
+            StringAssert.StartsWith(head, line, "경로는 길어도 자르지 않는다");
+            var text = line.Substring(head.Length);
             Assert.AreEqual(FileGrep.MaxLineChars, text.Length, "줄이 잘리지 않았어요: " + text.Length);
             StringAssert.EndsWith("…", text);
         }
 
         [Test]
-        public void SubfoldersAreSearched_WithRelativePath()
+        public void SubfoldersAreSearched_WithAbsolutePath()
         {
             var sub = Path.Combine(_dir, "sub", "deep"); Directory.CreateDirectory(sub);
             File.WriteAllText(Path.Combine(sub, "buried.txt"), "line\nneedle\n");
             var r = Run("{\"query\":\"needle\"," + Root + "}");
             Assert.IsTrue(r.Ok, r.Error);
-            StringAssert.Contains("buried.txt:2: needle", r.Output);
-            StringAssert.Contains("sub", r.Output, "상대 경로가 보여야 어느 폴더인지 안다");
+            Assert.AreEqual(Full("sub", "deep", "buried.txt") + ":2: needle", r.Output);
         }
     }
 }
