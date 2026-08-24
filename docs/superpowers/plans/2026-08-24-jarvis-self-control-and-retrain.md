@@ -49,12 +49,12 @@
 
 ### A. 서버 (완료)
 - [x] `mascot` enum + `quit`/`restart`, `app_exit` 그룹(마스터 독립), 테스트 8건, README — `ecc667e`
-- [ ] `mascot_mode` 그룹 + `set_character`/`toggle_think` 동적 위험 + 테스트
+- [x] `mascot_mode` 그룹 + `set_character`/`toggle_think` 동적 위험 + 테스트 — `f864a34` (pytest 1119 passed)
 
-### B. 클라이언트
-- [ ] `app_exit`: 위험 그룹·설정(`confirmAppExit`, 기본 켜짐)·payload·자비스 탭 행·확인 문구·지연 종료(트레이와 같은 경로 재사용)
-- [ ] `mascot_mode`: 위험 그룹·설정(`confirmMascotMode`)·payload·탭 행·확인 문구
-- [ ] EditMode 기준선 유지(1218/1217, 기존 ONNX 1건 실패), 배치 컴파일 0 에러
+### B. 클라이언트 (완료)
+- [x] `app_exit`: 위험 그룹·설정(`confirmAppExit`, 기본 켜짐)·payload·자비스 탭 행·확인 문구·지연 종료(트레이와 같은 경로 재사용) — `9708749`
+- [x] `mascot_mode`: 위험 그룹·설정(`confirmMascotMode`)·payload·탭 행·확인 문구 — `f52c6e2`
+- [x] EditMode 1263/1262(기존 ONNX 1건만 실패), 배치 컴파일 0 에러
 
 ### C. 데이터셋 (`MelissaJ/ProjectLucia_Hera` · `MelissaJ/SampleToHiyori` 의 `tools` config)
 - [ ] 기존 행의 `mascot` 스키마를 새 enum(11개)으로 갱신
