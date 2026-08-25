@@ -417,8 +417,11 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
     valid_paths = _existing_image_paths(img_ids)
     extra_image_paths = []          # capture_screen 결과 — 다음 턴에만 붙이고 바로 지운다
     executed = []                   # [(name, args, ok, error)] — 대화 로그 한 줄 요약용
-    # 이번 턴에서만 사는 검색 캐시(정규화 질의 → docs). 자동 RAG 경로가 이미 검색했다면
-    # web_search 도구가 그 문서를 그대로 재사용한다(전역 캐시가 아니라 턴 단위 — 최신성 유지).
+    # 이번 턴에서만 사는 검색 캐시(정규화 검색어 → docs). 같은 턴에서 같은 검색어를 두 번
+    # 부르면 네트워크는 한 번만 탄다(전역 캐시가 아니라 턴 단위 — 최신성 유지).
+    # 자동 RAG 경로도 자기가 찾은 문서를 여기에 담지만, 그쪽 키는 '사용자 발화 원문'이고 모델은
+    # 검색어를 새로 쓰기 때문에 경로 간 히트는 드물다(실측 0/21). 자비스 턴에서 자동 경로가
+    # 기본으로 꺼진 지금은 그 교차 경로 자체가 거의 없다(스펙 부록 B).
     turn_cache = {}
 
     await websocket.send_json({"op": "status", "stage": "processing"})

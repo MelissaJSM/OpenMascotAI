@@ -56,9 +56,10 @@ def _fake_search(monkeypatch, docs, calls):
 
 
 def test_jarvis_turn_fills_search_cache_for_web_search_tool(monkeypatch):
-    """자동 RAG가 실제로 검색한 문서를 턴 캐시에 남긴다 — 같은 턴의 web_search가 재사용한다."""
+    """JARVIS_AUTOSEARCH=on일 때: 자동 RAG가 찾은 문서를 턴 캐시에 남긴다.
+    (실측상 모델이 검색어를 새로 써서 교차 히트는 드물다 — 메커니즘만 고정한다)"""
     _persona(monkeypatch)
-    monkeypatch.delenv("JARVIS_AUTOSEARCH", raising=False)
+    monkeypatch.setenv("JARVIS_AUTOSEARCH", "on")
     calls, docs = [], [{"title": "t", "url": "u", "snippet": "맑음"}]
     _fake_search(monkeypatch, docs, calls)
 
@@ -71,7 +72,7 @@ def test_jarvis_turn_fills_search_cache_for_web_search_tool(monkeypatch):
 
 def test_jarvis_turn_does_not_cache_empty_docs(monkeypatch):
     _persona(monkeypatch)
-    monkeypatch.delenv("JARVIS_AUTOSEARCH", raising=False)
+    monkeypatch.setenv("JARVIS_AUTOSEARCH", "on")
     calls = []
     _fake_search(monkeypatch, [], calls)
     cache = {}
@@ -79,9 +80,11 @@ def test_jarvis_turn_does_not_cache_empty_docs(monkeypatch):
     assert cache == {}
 
 
-def test_autosearch_off_skips_auto_rag_on_jarvis_turns_only(monkeypatch):
+def test_autosearch_defaults_to_off_and_skips_auto_rag_on_jarvis_turns_only(monkeypatch):
+    """자비스 턴의 기본값은 off — 자동 RAG 문맥을 넣어 주면 모델이 도구를 부르지 않고
+    근거 없는 회피 답변이 늘어난다는 것이 실측됐다(스펙 부록 B). 일반 채팅 턴은 그대로다."""
     _persona(monkeypatch)
-    monkeypatch.setenv("JARVIS_AUTOSEARCH", "off")
+    monkeypatch.delenv("JARVIS_AUTOSEARCH", raising=False)
     calls = []
     _fake_search(monkeypatch, [{"title": "t", "url": "u", "snippet": "맑음"}], calls)
 
@@ -93,4 +96,15 @@ def test_autosearch_off_skips_auto_rag_on_jarvis_turns_only(monkeypatch):
     # 일반 채팅 턴은 영향 없음 — 그대로 검색한다.
     plain = llm_prompts._build_chat_messages("오늘 서울 날씨", [], "", None, has_image=False)
     assert "[실시간 네트워크 참고 정보]" in plain[-1]["content"]
+    assert len(calls) == 1
+
+
+def test_autosearch_on_restores_the_old_auto_rag_behaviour(monkeypatch):
+    _persona(monkeypatch)
+    monkeypatch.setenv("JARVIS_AUTOSEARCH", "on")
+    calls = []
+    _fake_search(monkeypatch, [{"title": "t", "url": "u", "snippet": "맑음"}], calls)
+
+    messages = llm_prompts.build_jarvis_chat_messages("오늘 서울 날씨", [], "")
+    assert "[실시간 네트워크 참고 정보]" in messages[-1]["content"]
     assert len(calls) == 1

@@ -152,11 +152,12 @@ def test_normalize_query():
     assert web_tools.normalize_query(None) == ""
 
 
-# ── JARVIS_AUTOSEARCH ────────────────────────────────────────────
+# ── JARVIS_AUTOSEARCH (기본 off — 2026-08-25 E2E 실측으로 뒤집었다) ─
 
 @pytest.mark.parametrize("value,expected", [
-    (None, True), ("on", True), ("1", True), ("", True),
-    ("off", False), ("OFF", False), ("0", False), ("false", False), ("no", False),
+    (None, False),            # 기본 꺼짐 — 자비스 턴은 web_search 도구 경로만 쓴다(스펙 부록 B)
+    ("off", False), ("0", False), ("false", False), ("no", False), ("", False), ("아무거나", False),
+    ("on", True), ("ON", True), (" on ", True), ("1", True), ("true", True), ("yes", True),
 ])
 def test_autosearch_enabled_env(monkeypatch, value, expected):
     monkeypatch.delenv("JARVIS_AUTOSEARCH", raising=False)

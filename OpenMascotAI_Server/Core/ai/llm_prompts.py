@@ -110,7 +110,14 @@ def _build_chat_messages(user_input, history_log, emotion, user_info=None, has_i
 
 def _remember_search(search_cache, search_result, user_input):
     """자동 RAG가 이번 턴에 실제로 찾은 문서를 턴 캐시에 남긴다(web_search 중복 검색 방지).
-    빈 결과는 담지 않는다 — 같은 질의라도 도구 쪽 검색은 성공할 수 있기 때문."""
+    빈 결과는 담지 않는다 — 같은 질의라도 도구 쪽 검색은 성공할 수 있기 때문.
+
+    한계(실측 2026-08-25): 여기서 쓰는 키는 '사용자 발화 원문'인데 모델은 도구를 부를 때
+    검색어를 늘 새로 쓴다(6/6 재작성) — 그래서 두 경로가 캐시에서 만나는 일은 사실상 없었다(0/21).
+    자비스 턴에서 자동 경로가 기본으로 꺼진 뒤로는(JARVIS_AUTOSEARCH 기본 off) 이 교차 히트 자체가
+    거의 발생하지 않는 상황이라 키 설계는 그대로 둔다 — 턴 캐시의 실효는 같은 턴의 동일 검색어
+    중복 호출을 막는 쪽이다(스펙 부록 B).
+    """
     if not isinstance(search_cache, dict):
         return
     docs = (search_result or {}).get("docs") or []
@@ -217,11 +224,15 @@ def build_jarvis_chat_messages(user_input, history_log, emotion, user_info=None,
                                *, search_cache=None):
     """일반 채팅 메시지를 그대로 만든 뒤 system 끝에 자비스 지시를 덧붙인다.
 
-    자동 RAG 주입은 JARVIS_AUTOSEARCH=off로 끌 수 있다(자비스 턴만 — 일반 채팅은 그대로).
-    끄면 최신 정보는 모델이 web_search 도구를 직접 부르는 경로로만 들어온다."""
+    자동 RAG 주입은 자비스 턴에서 **기본으로 꺼져 있다**(일반 채팅 턴은 그대로 자동 검색).
+    최신 정보는 모델이 web_search 도구를 직접 부르는 경로로 들어온다 — 프롬프트에 검색 문맥을
+    미리 넣어 두면 모델이 도구를 부르지 않고 근거 없는 회피 답변을 하는 것이 실측됐다(스펙 부록 B).
+    JARVIS_AUTOSEARCH=on을 주면 예전처럼 자동 주입을 되살린다."""
     autosearch = web_tools.autosearch_enabled()
-    if not autosearch:
-        print("🔕 [자비스] JARVIS_AUTOSEARCH=off — 자동 검색 생략 (web_search 도구 경로만 사용)")
+    if autosearch:
+        print("🔎 [자비스] JARVIS_AUTOSEARCH=on — 자동 RAG 주입 사용 (도구 경로와 병행)")
+    else:
+        print("🔕 [자비스] JARVIS_AUTOSEARCH=off(기본) — 자동 검색 생략, web_search 도구 경로만 사용")
     messages = _build_chat_messages(user_input, history_log, emotion, user_info=user_info,
                                     has_image=has_image, summary=summary,
                                     autosearch=autosearch, search_cache=search_cache)
