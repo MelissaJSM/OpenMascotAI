@@ -1,8 +1,10 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # tests/ai/test_llm_prompts_jarvis.py
 # 자비스 모드 시스템 지시문(build_jarvis_chat_messages) — system 메시지 끝에만 덧붙는지 검증.
+# 자동 RAG 경로 토글(JARVIS_AUTOSEARCH)·턴 검색 캐시 채우기도 여기서 본다.
 # ──────────────────────────────────────────────────────────────────────────────
 import Core.ai.llm_prompts as llm_prompts
+import Core.runtime.server_config as server_config
 
 
 def test_build_jarvis_chat_messages_appends_addendum_to_system_only(monkeypatch):
@@ -30,3 +32,65 @@ def test_addendum_mentions_core_rules():
     for kw in ("도구", "호출", "거부", "list_windows"):
         assert kw in a
     assert len(a) < 900, "프롬프트 토큰 절약 — 짧게 유지"
+
+
+# ── 자동 RAG 경로 토글·턴 캐시 ───────────────────────────────────
+
+def _persona(monkeypatch):
+    monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나({userName}/{characterName})")
+    monkeypatch.setattr(server_config.LLM, "LLM_RAG_SEARCH_FORMAT", "검색지시({userName})")
+    monkeypatch.setattr(server_config.LLM, "LLM_USER_NAME", "멜리사")
+    monkeypatch.setattr(server_config.LLM, "LLM_CHARACTER_NAME", "루시아")
+
+
+def _fake_search(monkeypatch, docs, calls):
+    monkeypatch.setattr(llm_prompts.intent_router, "classify",
+                        lambda text: {"label": "text", "confidence": 0.99, "rule": "model"})
+
+    def fake(**kw):
+        calls.append(kw)
+        return {"best_text": "### [문서 1 | DDGS Text] 내용: 맑음",
+                "search_query": kw.get("search_query"), "docs": docs}
+
+    monkeypatch.setattr(llm_prompts, "preprocess_webrag", fake)
+
+
+def test_jarvis_turn_fills_search_cache_for_web_search_tool(monkeypatch):
+    """자동 RAG가 실제로 검색한 문서를 턴 캐시에 남긴다 — 같은 턴의 web_search가 재사용한다."""
+    _persona(monkeypatch)
+    monkeypatch.delenv("JARVIS_AUTOSEARCH", raising=False)
+    calls, docs = [], [{"title": "t", "url": "u", "snippet": "맑음"}]
+    _fake_search(monkeypatch, docs, calls)
+
+    cache = {}
+    messages = llm_prompts.build_jarvis_chat_messages("오늘 서울 날씨", [], "", search_cache=cache)
+    assert "[실시간 네트워크 참고 정보]" in messages[-1]["content"]
+    assert cache == {"오늘 서울 날씨": docs}
+    assert len(calls) == 1
+
+
+def test_jarvis_turn_does_not_cache_empty_docs(monkeypatch):
+    _persona(monkeypatch)
+    monkeypatch.delenv("JARVIS_AUTOSEARCH", raising=False)
+    calls = []
+    _fake_search(monkeypatch, [], calls)
+    cache = {}
+    llm_prompts.build_jarvis_chat_messages("오늘 서울 날씨", [], "", search_cache=cache)
+    assert cache == {}
+
+
+def test_autosearch_off_skips_auto_rag_on_jarvis_turns_only(monkeypatch):
+    _persona(monkeypatch)
+    monkeypatch.setenv("JARVIS_AUTOSEARCH", "off")
+    calls = []
+    _fake_search(monkeypatch, [{"title": "t", "url": "u", "snippet": "맑음"}], calls)
+
+    cache = {}
+    jarvis = llm_prompts.build_jarvis_chat_messages("오늘 서울 날씨", [], "", search_cache=cache)
+    assert "[실시간 네트워크 참고 정보]" not in jarvis[-1]["content"]
+    assert calls == [] and cache == {}
+
+    # 일반 채팅 턴은 영향 없음 — 그대로 검색한다.
+    plain = llm_prompts._build_chat_messages("오늘 서울 날씨", [], "", None, has_image=False)
+    assert "[실시간 네트워크 참고 정보]" in plain[-1]["content"]
+    assert len(calls) == 1

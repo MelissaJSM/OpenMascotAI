@@ -586,3 +586,135 @@ def test_empty_final_text_without_tools_is_sent_as_is(env):
     ws = FakeWebSocket()
     _run(ws, {"text": "x", "jarvis": _jarvis()})
     assert ws.sent[-1]["op"] == "chat_result" and ws.sent[-1]["llm_response"] == ""
+
+
+# ── 서버 실행 도구(web_search·read_webpage) ──────────────────────
+
+@pytest.fixture
+def fake_ddgs(monkeypatch):
+    """ddgs 계층 대역 — 실제 네트워크는 절대 타지 않는다."""
+    calls = []
+
+    def fake_search(query, category, max_results):
+        calls.append((query, category, max_results))
+        return [{"title": "날씨", "url": "https://w/1", "snippet": "맑음"}]
+
+    monkeypatch.setattr(chat.web_tools, "run_ddgs_search", fake_search)
+    monkeypatch.setattr(chat.web_tools, "fetch_full_content", lambda url: "# 문서\n본문")
+    return calls
+
+
+def _tool_payloads(messages):
+    return [json.loads(m["content"]) for m in messages if m["role"] == "tool"]
+
+
+def test_web_search_runs_on_the_server_without_client_roundtrip(env, fake_ddgs):
+    env.replies.append(_msg("찾아볼게요", [("web_search", {"query": "오늘 서울 날씨"})]))
+    env.replies.append(_msg("맑대요!"))
+    ws = FakeWebSocket()
+
+    _run(ws, {"text": "오늘 날씨?", "jarvis": _jarvis()})
+
+    assert [s for s in ws.sent if s["op"] == "tool_request"] == [], "클라로 내려가면 안 된다"
+    assert fake_ddgs == [("오늘 서울 날씨", "text", 5)]
+    assert _tool_payloads(env.seen[1][0]) == [
+        {"ok": True, "output": "1. 날씨 — https://w/1\n   맑음"}]
+    assert any(s.get("stage") == "tool_running" for s in ws.sent)
+    assert ws.sent[-1]["llm_response"] == "맑대요!"
+    assert "web_search(query=오늘 서울 날씨) ok" in env.logged[0][1]
+
+
+def test_read_webpage_runs_on_the_server(env, fake_ddgs):
+    env.replies.append(_msg("", [("read_webpage", {"url": "https://w/1"})]))
+    env.replies.append(_msg("요약했어요"))
+    ws = FakeWebSocket()
+
+    _run(ws, {"text": "이 페이지 읽어줘", "jarvis": _jarvis()})
+
+    assert ws.requests == []
+    assert _tool_payloads(env.seen[1][0]) == [
+        {"ok": True, "output": "title: 문서\nurl: https://w/1\n---\n# 문서\n본문"}]
+
+
+def test_turn_cache_prevents_a_second_search_for_the_same_query(env, fake_ddgs):
+    env.replies.append(_msg("", [("web_search", {"query": "오늘 서울 날씨"}),
+                                 ("web_search", {"query": "  오늘   서울 날씨 "})]))
+    env.replies.append(_msg("정리했어요"))
+    ws = FakeWebSocket()
+
+    _run(ws, {"text": "날씨", "jarvis": _jarvis()})
+
+    assert len(fake_ddgs) == 1, "같은 턴의 동일 질의는 한 번만 검색한다"
+    payloads = _tool_payloads(env.seen[1][0])
+    assert len(payloads) == 2 and payloads[0] == payloads[1] and payloads[0]["ok"] is True
+
+
+def test_turn_cache_is_per_turn_not_global(env, fake_ddgs):
+    for _ in range(2):
+        env.replies.append(_msg("", [("web_search", {"query": "같은 질문"})]))
+        env.replies.append(_msg("ok"))
+    for _ in range(2):
+        _run(FakeWebSocket(), {"text": "날씨", "jarvis": _jarvis()})
+    assert len(fake_ddgs) == 2, "턴이 바뀌면 캐시도 사라진다(최신성 유지)"
+
+
+def test_server_tool_with_web_disabled_returns_category_disabled(env, fake_ddgs):
+    env.replies.append(_msg("", [("web_search", {"query": "q"})]))
+    env.replies.append(_msg("못 찾았어요"))
+    ws = FakeWebSocket()
+
+    _run(ws, {"text": "날씨", "jarvis": _jarvis(allow_web=False)})
+
+    assert fake_ddgs == [] and ws.requests == []
+    assert _tool_payloads(env.seen[1][0]) == [{"ok": False, "error": chat._CATEGORY_DISABLED}]
+
+
+def test_server_tool_error_is_returned_to_the_model(env, monkeypatch):
+    monkeypatch.setattr(chat.web_tools, "run_ddgs_search", lambda *a: [])
+    env.replies.append(_msg("", [("web_search", {"query": "없는것"})]))
+    env.replies.append(_msg("결과가 없네요"))
+    ws = FakeWebSocket()
+
+    _run(ws, {"text": "?", "jarvis": _jarvis()})
+    assert _tool_payloads(env.seen[1][0]) == [{"ok": False, "error": "no_results"}]
+
+
+def test_server_tool_respects_tool_timeout_clamp(env, monkeypatch):
+    def slow(*a):
+        time.sleep(2.0)
+        return []
+
+    monkeypatch.setattr(chat.web_tools, "run_ddgs_search", slow)
+    env.replies.append(_msg("", [("web_search", {"query": "q"})]))
+    env.replies.append(_msg("시간이 초과됐어요"))
+    ws = FakeWebSocket()
+
+    _run(ws, {"text": "?", "jarvis": _jarvis(tool_timeout=1)})
+    assert _tool_payloads(env.seen[1][0]) == [{"ok": False, "error": "timeout"}]
+
+
+def test_server_tool_counts_against_max_calls(env, fake_ddgs):
+    env.replies.append(_msg("", [("web_search", {"query": "a"}), ("web_search", {"query": "b"})]))
+    env.replies.append(_msg("끝"))
+    ws = FakeWebSocket()
+
+    _run(ws, {"text": "?", "jarvis": _jarvis(max_calls=1)})
+    payloads = _tool_payloads(env.seen[1][0])
+    assert payloads[0]["ok"] is True
+    assert payloads[1] == {"ok": False, "error": chat._BUDGET_ERROR}
+    assert len(fake_ddgs) == 1
+    assert env.seen[1][1] == [], "예산을 다 쓴 마무리 턴에는 tools를 붙이지 않는다"
+
+
+def test_say_is_kept_for_the_first_client_tool_after_a_server_tool(env, fake_ddgs):
+    env.replies.append(_msg("검색하고 켤게요", [("web_search", {"query": "q"}),
+                                                ("launch_app", {"name_or_path": "notepad"})]))
+    env.replies.append(_msg("했어요"))
+    ws = FakeWebSocket()
+
+    async def resolver(task):
+        await _resolve_next(ws)
+
+    _run(ws, {"text": "?", "jarvis": _jarvis()}, resolver=resolver)
+    assert len(ws.requests) == 1 and ws.requests[0]["name"] == "launch_app"
+    assert ws.requests[0]["say"] == "검색하고 켤게요"

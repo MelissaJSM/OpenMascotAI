@@ -37,6 +37,7 @@ class ToolSpec:
     required: Tuple[str, ...] = ()
     risk_group: Optional[str] = None                            # 고정 confirm 그룹
     dynamic_risk: Optional[Callable[[dict], Optional[str]]] = None  # 인자에 따른 그룹
+    server_side: bool = False                                   # True면 서버가 직접 실행(클라 왕복 없음)
 
 
 def _s(desc: str = "", enum: Optional[List[str]] = None) -> dict:
@@ -251,6 +252,15 @@ CATALOG: List[ToolSpec] = [
              {"query": _s(), "engine": _s(enum=["google", "naver", "youtube", "bing", "duckduckgo"])}, ("query",)),
     ToolSpec("open_site", "web", "Open a well-known site by alias",
              {"alias": _s("e.g. youtube, netflix, gmail, github, naver, chatgpt")}, ("alias",)),
+    # ↓ 서버 실행 도구(server_side=True) — 클라이언트로 tool_request가 내려가지 않는다.
+    #   설명·인자·출력 포맷은 재학습 데이터셋과 글자 단위로 일치해야 한다(바꾸면 LoRA를 다시 학습해야 함).
+    ToolSpec("web_search", "web",
+             "Search the web and return top results (title, url, snippet). Use for current events, "
+             "facts you are unsure of, prices, weather, news, or anything that needs up-to-date information",
+             {"query": _s(), "max_results": _i("default 5", 1, 8)}, ("query",), server_side=True),
+    ToolSpec("read_webpage", "web",
+             "Fetch a web page and return its main text (max 2000 chars) so you can read or summarize it",
+             {"url": _s()}, ("url",), server_side=True),
     # ── 4.7 shell (default OFF) ───────────────────────────────────────────────
     ToolSpec("run_powershell", "shell", "Run a PowerShell script (always confirmed; output max 2000 chars)",
              {"script": _s(), "timeout": _i("seconds, default 30", 1, 300)}, ("script",), risk_group="powershell"),
@@ -317,6 +327,10 @@ CATALOG: List[ToolSpec] = [
 
 _BY_NAME: Dict[str, ToolSpec] = {s.name: s for s in CATALOG}
 
+# 서버가 직접 실행하는 도구 — 나머지(86개)는 클라이언트가 구현·실행한다.
+# 카탈로그는 88개지만 클라이언트 디스패처가 아는 이름은 86개다(이 둘은 클라로 내려가지 않는다).
+SERVER_TOOLS = {s.name for s in CATALOG if s.server_side}
+
 
 def get_tool(name: str) -> Optional[ToolSpec]:
     return _BY_NAME.get(name)
@@ -324,6 +338,15 @@ def get_tool(name: str) -> Optional[ToolSpec]:
 
 def _allowed_categories(settings: dict) -> set:
     return {c for c in CATEGORIES if bool(settings.get(f"allow_{c}", DEFAULT_ALLOW[c]))}
+
+
+def category_allowed(name: str, settings: Optional[dict]) -> bool:
+    """도구의 카테고리가 이번 턴 설정에서 허용됐는지. 꺼진 카테고리의 도구는 애초에
+    프롬프트에 없지만(build_tools), 서버 실행 도구는 왕복 없이 바로 돌기 때문에 방어적으로 한 번 더 본다."""
+    spec = get_tool(name)
+    if spec is None:
+        return False
+    return spec.category in _allowed_categories(settings or {})
 
 
 def _to_openai(spec: ToolSpec) -> dict:

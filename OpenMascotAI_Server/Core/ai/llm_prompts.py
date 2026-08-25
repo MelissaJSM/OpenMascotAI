@@ -6,7 +6,7 @@ from datetime import datetime
 
 import pytz
 
-from Core.ai import intent_router
+from Core.ai import intent_router, web_tools
 from Core.ai.rag_search import NO_RESULT_TEXT, preprocess_webrag
 from Core.db.sql import DatabaseManager
 import Core.runtime.server_config as server_config
@@ -14,7 +14,15 @@ import Core.runtime.server_config as server_config
 db_manager = DatabaseManager()
 
 
-def _build_chat_messages(user_input, history_log, emotion, user_info=None, has_image=False, summary=""):
+def _build_chat_messages(user_input, history_log, emotion, user_info=None, has_image=False, summary="",
+                         *, autosearch=True, search_cache=None):
+    """채팅 프롬프트 조립.
+
+    autosearch=False면 자동 RAG(라우터 판정 → 검색 주입)를 통째로 건너뛴다 — 자비스 턴에서
+    web_search 도구와 A/B 하기 위한 스위치(JARVIS_AUTOSEARCH=off). search_cache(dict)를 주면
+    자동 경로가 실제로 검색한 문서를 정규화 질의 → docs로 담아 둔다. 같은 턴의 web_search 도구가
+    이 캐시를 먼저 보고 같은 질의를 두 번 검색하지 않는다.
+    """
 
     tz = pytz.timezone("Asia/Seoul")
     now = datetime.now(tz).strftime("%Y-%m-%d %H:%M:%S")
@@ -22,7 +30,7 @@ def _build_chat_messages(user_input, history_log, emotion, user_info=None, has_i
     rag_context = ""
     # 검색 여부/카테고리는 KoELECTRA 라우터가 단독 판정한다 (키워드 필터 없음).
     # 라우터는 텍스트 전용 모델이므로 이미지 입력 시에는 태우지 않고 검색을 생략한다.
-    if not has_image:
+    if not has_image and autosearch:
         route = intent_router.classify(user_input)
         label = route.get("label", "chat")
         if label != "chat":
@@ -33,6 +41,7 @@ def _build_chat_messages(user_input, history_log, emotion, user_info=None, has_i
                 max_results_search=3,
             )
             rag_context = search_result.get("best_text", "")
+            _remember_search(search_cache, search_result, user_input)
 
     if emotion and emotion.strip():
         emotion_prompt = f" 현재 대화하는 사람의 감정 상태는 {emotion} 입니다. 이를 고려하여 반응하세요."
@@ -98,6 +107,18 @@ def _build_chat_messages(user_input, history_log, emotion, user_info=None, has_i
 
     return messages
     
+
+def _remember_search(search_cache, search_result, user_input):
+    """자동 RAG가 이번 턴에 실제로 찾은 문서를 턴 캐시에 남긴다(web_search 중복 검색 방지).
+    빈 결과는 담지 않는다 — 같은 질의라도 도구 쪽 검색은 성공할 수 있기 때문."""
+    if not isinstance(search_cache, dict):
+        return
+    docs = (search_result or {}).get("docs") or []
+    if not docs:
+        return
+    query = (search_result or {}).get("search_query") or user_input
+    search_cache[web_tools.normalize_query(query)] = docs
+
 
 def _build_feedback_messages(feedback_input, log_id):
     feedback_data = db_manager.feedback_call(log_id)
@@ -192,10 +213,18 @@ JARVIS_SYSTEM_ADDENDUM = """
 - 도구가 필요 없는 일반 대화·질문에는 도구를 호출하지 않고 평소처럼 대화한다."""
 
 
-def build_jarvis_chat_messages(user_input, history_log, emotion, user_info=None, has_image=False, summary=""):
-    """일반 채팅 메시지를 그대로 만든 뒤 system 끝에 자비스 지시를 덧붙인다."""
+def build_jarvis_chat_messages(user_input, history_log, emotion, user_info=None, has_image=False, summary="",
+                               *, search_cache=None):
+    """일반 채팅 메시지를 그대로 만든 뒤 system 끝에 자비스 지시를 덧붙인다.
+
+    자동 RAG 주입은 JARVIS_AUTOSEARCH=off로 끌 수 있다(자비스 턴만 — 일반 채팅은 그대로).
+    끄면 최신 정보는 모델이 web_search 도구를 직접 부르는 경로로만 들어온다."""
+    autosearch = web_tools.autosearch_enabled()
+    if not autosearch:
+        print("🔕 [자비스] JARVIS_AUTOSEARCH=off — 자동 검색 생략 (web_search 도구 경로만 사용)")
     messages = _build_chat_messages(user_input, history_log, emotion, user_info=user_info,
-                                    has_image=has_image, summary=summary)
+                                    has_image=has_image, summary=summary,
+                                    autosearch=autosearch, search_cache=search_cache)
     if messages and messages[0].get("role") == "system":
         messages[0] = dict(messages[0])
         messages[0]["content"] = f"{messages[0]['content']}{JARVIS_SYSTEM_ADDENDUM}"

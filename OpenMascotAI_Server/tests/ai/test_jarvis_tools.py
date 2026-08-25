@@ -16,7 +16,10 @@ def test_catalog_names_unique_and_categories_known():
     for spec in jt.CATALOG:
         assert spec.category in jt.CATEGORIES, spec.name
         assert spec.risk_group in (None, *jt.RISK_GROUPS), spec.name
-        assert len(spec.description) <= 120, f"{spec.name} 설명이 너무 길다"
+        # 서버 실행 도구(web_search·read_webpage)의 설명은 재학습 데이터셋과 글자 단위로
+        # 같아야 해서 예외 — 나머지는 프롬프트 비대화를 막기 위해 120자 상한.
+        limit = 200 if spec.server_side else 120
+        assert len(spec.description) <= limit, f"{spec.name} 설명이 너무 길다"
         assert isinstance(spec.parameters, dict)
         for req in spec.required:
             assert req in spec.parameters, f"{spec.name}: required {req}가 parameters에 없음"
@@ -200,12 +203,13 @@ def test_estimate_tools_tokens_with_and_without_tokenizer():
 def test_full_catalog_token_budget_heuristic():
     """전체 ON 기준 tools JSON 크기 가드 — 설명이 늘어나 프롬프트가 비대해지는 회귀를 막는다.
     (토크나이저 없는 환경 — 3문자≈1토큰 휴리스틱. 실제 토큰은 모델 실측 단계에서 기록; 스펙 §6.2)
-    상한 7700 — 실측 카탈로그(86개 도구, 설명 최대 120자)가 계획서 초안(약 70개·≤12단어) 대비
-    커진 상태를 반영한 값이다(2026-08-22 측정 7274 → 2026-08-24 search_in_files 추가로 7547 + 여유분).
+    상한 7950 — 실측 카탈로그(88개 도구, 설명 최대 120자·서버 실행 도구만 200자)가 계획서 초안
+    (약 70개·≤12단어) 대비 커진 상태를 반영한 값이다(2026-08-22 측정 7274 → 2026-08-24
+    search_in_files 추가로 7547 → 2026-08-25 web_search·read_webpage 추가로 7786 + 여유분).
     슬롯 컨텍스트 10240 중 도구 선언이 차지하는 몫이라, 더 늘릴 때는 실측(부록 A: 실제 4,630 토큰,
     휴리스틱이 1.53배 과대추정)과 오호출률을 함께 확인할 것."""
     all_on = {f"allow_{c}": True for c in jt.CATEGORIES}
-    assert jt.estimate_tools_tokens(jt.build_tools(all_on), None) <= 7700
+    assert jt.estimate_tools_tokens(jt.build_tools(all_on), None) <= 7950
 
 
 def test_format_args_caps_length():

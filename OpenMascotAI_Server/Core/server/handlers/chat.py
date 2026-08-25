@@ -17,6 +17,7 @@ import Core.ai.jarvis_tools as jarvis_tools
 import Core.ai.llm_handler as llm_handler
 import Core.ai.llm_prompts as llm_prompts
 import Core.ai.memory as memory
+import Core.ai.web_tools as web_tools
 import Core.runtime.server_config as server_config
 from Core.ai.emotion_analyzer import analyze_emotion
 from Core.ai.llm_handler import generate_llm_response, InputTypeValue
@@ -258,6 +259,43 @@ def _captured_image_path(result: dict) -> str:
     return path if os.path.isfile(path) else ""
 
 
+# 꺼진 카테고리의 도구는 애초에 프롬프트에 없지만(build_tools), 서버 실행 도구는
+# 클라 왕복 없이 바로 돌기 때문에 실행 직전에 한 번 더 방어적으로 본다.
+_CATEGORY_DISABLED = "category_disabled"
+
+
+def _execute_server_tool(name: str, args: dict, turn_cache: dict) -> tuple:
+    """서버가 직접 실행하는 도구(web_search·read_webpage)의 동기 본체 — 워커 스레드에서 돈다."""
+    if name == "web_search":
+        return web_tools.search(str(args.get("query") or ""),
+                                args.get("max_results", web_tools.DEFAULT_MAX_RESULTS),
+                                cache=turn_cache)
+    if name == "read_webpage":
+        return web_tools.read_page(str(args.get("url") or ""))
+    return False, f"unknown_tool: {name}"
+
+
+async def _run_server_tool(websocket: WebSocket, call, jarvis: dict, tool_timeout: float,
+                           turn_cache: dict) -> dict:
+    """서버 실행 도구 1건. 클라이언트로 tool_request를 보내지 않는다(확인 팝업도 없다 —
+    둘 다 읽기 전용이라 위험 그룹이 없다). 결과 모양은 클라 tool_result와 같다."""
+    if not jarvis_tools.category_allowed(call.name, jarvis):
+        return {"ok": False, "error": _CATEGORY_DISABLED}
+
+    # 실행 중 표시는 클라 도구와 똑같이 흘려준다(사용자에겐 같은 '도구 실행 중').
+    await websocket.send_json({"op": "status", "stage": "tool_running"})
+    try:
+        ok, output = await asyncio.wait_for(
+            asyncio.to_thread(_execute_server_tool, call.name, call.args, turn_cache),
+            timeout=tool_timeout)
+    except asyncio.TimeoutError:
+        return {"ok": False, "error": "timeout"}
+    except Exception as e:
+        logger.warning(f"⚠️ [JARVIS] 서버 실행 도구 실패 ({call.name}): {e}")
+        return {"ok": False, "error": "fetch_failed"}
+    return {"ok": True, "output": output} if ok else {"ok": False, "error": output}
+
+
 async def _request_tool_result(websocket: WebSocket, conn_key: str, call, risk: str, say,
                                tool_timeout: float, confirm_wait: float) -> dict:
     """tool_request 1건을 보내고 클라이언트의 tool_result를 기다린다(항상 dict를 돌려준다)."""
@@ -289,7 +327,8 @@ async def _request_tool_result(websocket: WebSocket, conn_key: str, call, risk: 
 
 async def _dispatch_tool_batch(websocket: WebSocket, conn_key: str, calls: list, jarvis: dict,
                                say, tool_timeout: float, confirm_wait: float, budget: int,
-                               executed: list, extra_image_paths: list) -> list:
+                               executed: list, extra_image_paths: list,
+                               turn_cache: dict) -> list:
     """툴콜 배치 하나를 처리해 모델에게 되먹일 메시지를 순서대로 만든다.
 
     - tool 메시지는 assistant(tool_calls) 바로 뒤에 **연속으로** 와야 하므로(채팅 템플릿 제약)
@@ -297,6 +336,8 @@ async def _dispatch_tool_batch(websocket: WebSocket, conn_key: str, calls: list,
     - 남은 실행 예산(budget)을 넘는 호출은 클라 왕복 없이 call_budget_exceeded로 되돌린다 —
       tool_call_id마다 tool 메시지 1건이라는 규칙을 깨지 않기 위해서다.
     - executed/extra_image_paths는 호출자의 리스트에 그대로 덧붙인다(로그 요약·이미지 첨부용).
+    - SERVER_TOOLS(web_search·read_webpage)는 클라 왕복 없이 서버가 직접 실행한다 —
+      turn_cache로 자동 RAG 경로·같은 턴의 재검색과 중복을 막는다.
     """
     tool_msgs = []
     captured = 0
@@ -309,10 +350,14 @@ async def _dispatch_tool_batch(websocket: WebSocket, conn_key: str, calls: list,
             tool_msgs.append(_tool_message(call.id, {"ok": False, "error": err}))
             continue
 
-        risk = jarvis_tools.risk_for(call.name, call.args, jarvis)
-        result = await _request_tool_result(websocket, conn_key, call, risk, say,
-                                            tool_timeout, confirm_wait)
-        say = None      # 실행 전 한마디("메모장 켤게요")는 이번 배치의 첫 요청에만
+        if call.name in jarvis_tools.SERVER_TOOLS:
+            # 서버 실행 — tool_request를 보내지 않으므로 say(실행 전 한마디)도 소비하지 않는다.
+            result = await _run_server_tool(websocket, call, jarvis, tool_timeout, turn_cache)
+        else:
+            risk = jarvis_tools.risk_for(call.name, call.args, jarvis)
+            result = await _request_tool_result(websocket, conn_key, call, risk, say,
+                                                tool_timeout, confirm_wait)
+            say = None  # 실행 전 한마디("메모장 켤게요")는 이번 배치의 첫 요청에만
 
         ok = bool(result.get("ok"))
         error = result.get("error")
@@ -372,6 +417,9 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
     valid_paths = _existing_image_paths(img_ids)
     extra_image_paths = []          # capture_screen 결과 — 다음 턴에만 붙이고 바로 지운다
     executed = []                   # [(name, args, ok, error)] — 대화 로그 한 줄 요약용
+    # 이번 턴에서만 사는 검색 캐시(정규화 질의 → docs). 자동 RAG 경로가 이미 검색했다면
+    # web_search 도구가 그 문서를 그대로 재사용한다(전역 캐시가 아니라 턴 단위 — 최신성 유지).
+    turn_cache = {}
 
     await websocket.send_json({"op": "status", "stage": "processing"})
     # KoELECTRA 인텐트 라우터 + 웹 RAG(최대 6s)가 도는 무거운 동기 함수 —
@@ -380,7 +428,8 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
     messages = await asyncio.to_thread(
         functools.partial(
             llm_prompts.build_jarvis_chat_messages,
-            user_info=user_info, has_image=bool(valid_paths), summary=past_summary
+            user_info=user_info, has_image=bool(valid_paths), summary=past_summary,
+            search_cache=turn_cache
         ),
         text, recent_logs, "Neutral" if is_emotion else "",
     )
@@ -409,7 +458,7 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
                 websocket, conn_key, calls, jarvis,
                 (msg.get("content") or "").strip()[:60] or None,
                 tool_timeout, confirm_wait, max_calls - calls_used,
-                executed, extra_image_paths))
+                executed, extra_image_paths, turn_cache))
             calls_used += len(calls)
 
         if not final_text and executed:
