@@ -257,7 +257,8 @@ CATALOG: List[ToolSpec] = [
     ToolSpec("web_search", "web",
              "Search the web and return top results (title, url, snippet). Use for current events, "
              "facts you are unsure of, prices, weather, news, or anything that needs up-to-date information",
-             {"query": _s(), "max_results": _i("default 5", 1, 8)}, ("query",), server_side=True),
+             {"query": _s("the search query in the language most likely to find good results"),
+              "max_results": _i("default 5", 1, 8)}, ("query",), server_side=True),
     ToolSpec("read_webpage", "web",
              "Fetch a web page and return its main text (max 2000 chars) so you can read or summarize it",
              {"url": _s()}, ("url",), server_side=True),
