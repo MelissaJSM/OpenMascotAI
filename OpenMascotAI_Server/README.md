@@ -133,6 +133,10 @@ DB 접속 설정은 필요 없습니다 — SQLite DB(`data/lucia.db`)가 자동
 서버가 임시 폴더에서 그 파일을 찾아 다음 LLM 호출의 입력 이미지로 첨부한다.
 확인 등급 중 `powershell`(임의 코드 실행)과 `app_exit`(`mascot quit`/`restart` — 마스코트 앱 종료·재시작)은 `confirm_master`를 꺼도 각자의 토글(`confirm_powershell`·`confirm_app_exit`, 기본 켜짐)만 본다. 앱 종료·재시작은 되돌릴 수 없고(어시스턴트로는 복구 불가) 실행 뒤 결과를 보고할 수도 없어, 클라이언트는 도구 결과를 먼저 돌려주고 작별 발화가 끝난 뒤에 실제로 종료한다.
 
+카탈로그 88개 중 **`web_search`·`read_webpage` 두 도구는 서버가 직접 실행한다** — 이 둘만은 `tool_request`가 클라이언트로 내려가지 않고(확인 팝업도 없다 — 읽기 전용) 서버가 기존 RAG 모듈(`Core/ai/rag_search.py`)의 ddgs 코드를 그대로 돌려 결과를 모델에게 되먹인다. 클라이언트가 구현하는 도구는 나머지 86개다. 출력 포맷은 재학습 데이터셋과 글자 단위로 맞춰져 있다 — `web_search`는 `1. {제목} — {url}` + 공백 3칸 들여쓴 스니펫, `read_webpage`는 `title:`/`url:`/`---`/본문(2,000자 상한), 실패는 `timeout`·`no_results`·`fetch_failed` 셋 중 하나다. `allow_web`이 꺼져 있으면 애초에 프롬프트에서 빠지고, 그래도 호출되면 `category_disabled`로 되돌린다.
+
+중복 검색은 **턴 캐시**로 막는다. 자비스 턴이 시작될 때 (정규화 질의 → 문서) 딕셔너리를 하나 만들어, KoELECTRA 라우터가 판정해 도는 기존 자동 RAG 경로가 찾은 문서를 여기에 담아 둔다. 같은 턴의 `web_search`가 같은 질의를 부르면 네트워크를 다시 타지 않고 그 문서를 재사용하며, 같은 턴에서 같은 질의를 두 번 불러도 검색은 한 번뿐이다. 캐시는 턴이 끝나면 사라진다(전역 캐시가 아니다 — 최신성 유지). 어느 경로가 답을 채웠는지는 로그에 남는다. 환경변수 `JARVIS_AUTOSEARCH=off`를 주면 **자비스 턴에서만** 자동 RAG 주입을 끄고 도구 경로(`web_search`)만 쓰게 할 수 있다 — 일반 채팅 턴의 자동 검색은 그대로다. 두 경로의 정밀도·지연을 A/B 하기 위한 스위치다.
+
 자비스 턴은 기본적으로 요청 payload에 `lora: [{id, scale: 0.0}]`을 실어 **페르소나 LoRA를 그 요청에만 끈다** — LoRA 8.0을 얹은 채로는 도구를 한 번도 호출하지 않고 "실행했어요"라고 거짓 보고하는 것이 실측으로 확인됐다(스펙 부록 A). 일반 채팅·관찰·요약 요청은 그대로라 페르소나는 유지된다. 클라 자비스 설정의 `use_lora`("도구 턴에 페르소나 LoRA 사용", **기본 꺼짐**)를 켜면 override를 보내지 않아 어댑터가 기동 스케일 그대로 쓰인다 — 도구 호출 샘플을 섞어 재학습한 LoRA가 준비되면 그때 켠다.
 
 ---
@@ -150,7 +154,7 @@ OpenMascotAI_Server/
 │   │   ├── downloads.py         # 다운로드 관리자 (잡: download_jobs.py, HTTP: download_http.py)
 │   │   └── db_service.py        # 관리 앱 DB 작업 (설정 저장·브라우저; 백업·복원: db_backup.py)
 │   ├── server/              # 메인 서버 (FastAPI WebSocket) — app·handlers/(op별)·audio_store·connection·frame_gate·ws_loop·tool_waiter
-│   ├── ai/                  # 추론 어댑터 — llm_handler(+llm_prompts)·memory·rag_search·intent_router·emotion_analyzer·tts_client·asr·onnx_*·jarvis_tools
+│   ├── ai/                  # 추론 어댑터 — llm_handler(+llm_prompts)·memory·rag_search·intent_router·emotion_analyzer·tts_client·asr·onnx_*·jarvis_tools·web_tools
 │   ├── db/                  # SQLite — sql(연결/쿼리)·sql_schema(명세/자동 등록)·sql_settings(설정 저장)
 │   ├── hardware/            # gpu_info(Vulkan 열거·총 VRAM)·vram_usage(PDH/NVML/sysfs)
 │   ├── runtime/             # server_config(전역 설정)·process_utils·runtime_control·essential_check·failure_diagnosis

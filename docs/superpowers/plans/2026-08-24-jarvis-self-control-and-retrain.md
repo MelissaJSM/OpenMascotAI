@@ -85,7 +85,8 @@
 - [ ] 하네스로 50발화 재측정 + `web_search` vs RAG 비교 → 스펙 부록 A에 추가
 
 ### E. 마무리
-- [ ] `web_search`/`read_webpage` 서버 실행 도구 구현(기존 RAG 모듈 재사용)
+- [x] `web_search`/`read_webpage` 서버 실행 도구 구현(기존 RAG 모듈 재사용) — `Core/ai/web_tools.py`,
+      카탈로그 88개(클라 구현 86개)·턴 검색 캐시·`JARVIS_AUTOSEARCH=off` 토글
 - [ ] PlayMode 체크리스트 31항목 실측(`2026-08-23-jarvis-mode-playmode-checklist.md`) → 버그 수정
 - [ ] `feature/jarvis-mode` → main 병합
 
