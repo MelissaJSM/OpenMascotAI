@@ -13,9 +13,10 @@ namespace OpenMascotAI.GUI
     public static partial class UiRuntimeBootstrap
     {
         /// <summary>
-        /// NavRail 탭 버튼 13개(= TabsEnum) 배선. 씬 실측 경로 SettingPanel/NavRail/NavButtons —
-        /// 자식은 생성 순서(= TabsEnum 순서) 그대로 Nav_Live2D / Nav_그래픽 / Nav_서버 /
-        /// Nav_음성 / Nav_기타 / … / Nav_초기화 / Nav_업데이트 / Nav_디버그 / Nav_자비스이며 각각 Button을 보유한다.
+        /// NavRail 탭 버튼 13개(= TabsEnum) 배선. 씬 실측 경로 SettingPanel/NavRail/NavButtons.
+        /// 자식 순서는 SettingTabOrderBaker.Order가 정하며 그 순서가 곧 TabsEnum 값이다.
+        /// NavButtons에는 그룹 구분선도 자식으로 섞여 있으므로 **Button을 가진 자식만** 센다 —
+        /// 그래야 i번째 버튼이 TabsEnum i번 탭이 된다.
         ///
         /// tabButtons 리스트 자체는 T6이 이미 직렬화했지만(씬 YAML 실측 5건),
         /// 재대입해도 동일 참조라 무해하고 "탭 버튼의 권위 있는 출처는 NavRail"이라는
@@ -72,18 +73,23 @@ namespace OpenMascotAI.GUI
             else Debug.LogWarning("[UiBootstrap] NavRail에 NavRailSelection 없음 — 선택 마커 동기화 생략");
         }
 
-        /// <summary>탭 인덱스 → SettingController.OnTab* (UISettingEnums.TabsEnum 순서).</summary>
+        /// <summary>
+        /// 탭 인덱스 → SettingController.OnTab*.
+        ///
+        /// 숫자가 아니라 TabsEnum으로 분기한다 — 탭 순서는 SettingTabOrderBaker.Order가
+        /// 정하고 enum 값이 그걸 따라 움직이므로, 여기에 숫자를 적어 두면 재배치 때마다
+        /// 조용히 엉뚱한 탭을 여는 두 번째 정의가 된다.
+        /// 나머지 탭은 고유 부수효과가 없어 인덱스 하나로 처리한다(6차).
+        /// </summary>
         static void InvokeTab(SettingController sc, int index)
         {
-            switch (index)
+            switch ((UISettingEnums.TabsEnum)index)
             {
-                case 0: sc.OnTabLive2D(); break;
-                case 1: sc.OnTabGrapic(); break;
-                case 2: sc.OnTabServer(); break;
-                case 3: sc.OnTabVoice(); break;
-                case 4: sc.OnTabEtc(); break;
-                // 5~9(잠금/비밀번호/가이드/About/초기화)와 10~12(업데이트/디버그/자비스)는 탭 고유
-                // 부수효과가 없어 인덱스 하나로 처리 (6차).
+                case UISettingEnums.TabsEnum.Live2D:  sc.OnTabLive2D(); break;
+                case UISettingEnums.TabsEnum.Graphic: sc.OnTabGrapic(); break;
+                case UISettingEnums.TabsEnum.Server:  sc.OnTabServer(); break;
+                case UISettingEnums.TabsEnum.Voice:   sc.OnTabVoice(); break;
+                case UISettingEnums.TabsEnum.Etc:     sc.OnTabEtc(); break;
                 default: sc.OnTabSimple(index); break;
             }
         }

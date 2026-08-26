@@ -15,11 +15,11 @@ namespace OpenMascotAI.EditorTools
 {
     /// <summary>
     /// 설정창 '디버그' 탭 베이크(1회, 멱등). MainScene의 SettingPanel에
-    ///  - NavRail/NavButtons/Nav_디버그 (Nav_초기화 복제, 마지막), NavRailSelection.Markers[11]
+    ///  - NavRail/NavButtons/Nav_디버그 (Nav_초기화 복제), NavRailSelection.Markers[TabIndex]
     ///  - ContentArea/Debug (Reset 페이지 복제 → 카드 5개: PerfCard(FPS/메모리) · CharCard(현재/위치배율/바운즈)
     ///    · WindowCard(집중 모드/마우스/히트 파츠) · MeasureCard(측정 시작/정지·결과 복사 버튼 + MeasureResultRow 결과 텍스트)
     ///    · LogCard(FilterRow 버튼 6개 + LogRow ScrollRect 본문))
-    ///  - PanelManager.tabs[11] · SettingController.tabButtons[11] 등록
+    ///  - PanelManager.tabs[TabIndex] · SettingController.tabButtons[TabIndex] 등록
     /// 을 만들고, 구 디버그 잔재를 **제거**한다: 루트 DebugCanvas("Canvas": HitList/MouseCoord/DebugText/FrameCounter),
     /// 루트 Reporter, 기타 탭의 디버그 토글 행(ToggleManager.toggles[1] → null)과 그 행만 담고 있던 빈 "디버그 설정" 카드
     /// (+ 비활성 잔재 DebugTitle), TextManager.texts[8..10] → null.
@@ -39,7 +39,7 @@ namespace OpenMascotAI.EditorTools
         public const string FilterRow = "FilterRow", LogRow = "LogRow", LogText = "LogText", ValueName = "Value";
         public const string FilterVerbose = "FilterVerbose", FilterLog = "FilterLog", FilterWarning = "FilterWarning", FilterError = "FilterError";
         public const string CopyButton = "CopyButton", ClearButton = "ClearButton";
-        const int TabIndex = 11;            // UISettingEnums.TabsEnum.Debug
+        const int TabIndex = 10;            // UISettingEnums.TabsEnum.Debug
         const int DebugToggleIndex = 1;     // UISettingEnums.TogglesEnum.IsDebug (결번)
         static readonly int[] DeadTextIndices = { 8, 9, 10 };   // TextsEnum.MouseCoordText/HitText/DebugText (결번)
         const float LogViewHeight = 360f;
@@ -66,7 +66,6 @@ namespace OpenMascotAI.EditorTools
             var selected = nav.transform.Find("Selected")?.gameObject ?? throw new Exception("Nav 마커(Selected) 없음");
             selected.SetActive(false);
             ClearPersistentCallsInTree(nav.transform);
-            ((RectTransform)navButtons).sizeDelta = new Vector2(-16f, 540f);   // 12 × 40 + 11 × 4 = 524 (+여유)
 
             // 2) 페이지 — Reset 복제. 카드를 먼저 3개 더 복제(각각 CardHeader + ResetRow 템플릿을 가진 상태)한 뒤 채운다.
             var pageSrc = contentArea.Find("Reset") ?? throw new Exception("ContentArea/Reset 없음(복제 원본)");
@@ -90,7 +89,8 @@ namespace OpenMascotAI.EditorTools
             // 3) 직렬화 목록 등록
             var selection = navRail.GetComponent<NavRailSelection>() ?? throw new Exception("NavRailSelection 없음");
             var markers = selection.Markers.ToList();
-            while (markers.Count < TabIndex + 1) markers.Add(null);
+            // 자리만 확보한다 — 최종 배열은 SettingTabOrderBaker.Apply가 순서대로 다시 쓴다.
+            while (markers.Count < SettingTabOrderBaker.TabCount) markers.Add(null);
             markers[TabIndex] = selected;
             selection.Markers = markers.ToArray();
             EditorUtility.SetDirty(selection);
@@ -106,6 +106,9 @@ namespace OpenMascotAI.EditorTools
             RemoveLegacyDebugObjects(scene, settingPanel, pm, tm, txm);
 
             // 5) 검증 → 저장
+            // 자리·구분선·치수는 순서 정본이 정한다 — 여기서는 만들고 등록만 한다.
+            SettingTabOrderBaker.Apply(settingPanel);
+
             SelfCheck(scene, navButtons, contentArea, nav, page, selection, pm, sc, tm, txm);
             EditorSceneManager.MarkSceneDirty(scene);
             if (!EditorSceneManager.SaveScene(scene)) throw new Exception("씬 저장 실패");
@@ -367,11 +370,13 @@ namespace OpenMascotAI.EditorTools
             NavRailSelection selection, PanelManager pm, SettingController sc, ToggleManager tm, TextManager txm)
         {
             void Must(bool ok, string what) { if (!ok) throw new Exception("SelfCheck 실패: " + what); }
-            Must(navButtons.childCount == TabIndex + 1, $"NavButtons 자식 {navButtons.childCount}개 (기대 {TabIndex + 1})");
-            Must(navButtons.GetChild(TabIndex).name == NavName, "Nav_디버그가 마지막이 아님");
+            Must(SettingTabOrderBaker.TabIndexOfNav(NavName) == TabIndex, "TabIndex가 순서 정본과 다르다");
+            Must(SettingTabOrderBaker.TabPositionOfNav(navButtons, NavName) == TabIndex, $"Nav_디버그가 {TabIndex}번째 탭이 아님");
             Must(nav.GetComponent<Button>().colors.normalColor.a < 0.01f, "Nav 버튼 normal 알파가 0이 아님(고스트 스킨 손실)");
             Must(nav.transform.Find("Label").GetComponent<TMP_Text>().text == "디버그", "Nav 라벨 텍스트");
-            Must(contentArea.childCount == TabIndex + 1 && contentArea.GetChild(TabIndex).name == PageName, "ContentArea/Debug가 마지막 페이지가 아님");
+            Must(contentArea.childCount == SettingTabOrderBaker.TabCount
+                 && contentArea.GetChild(TabIndex).name == PageName,
+                $"ContentArea/Debug가 {TabIndex}번째 페이지가 아님");
             Must(!page.activeSelf, "페이지는 기본 비활성이어야 함");
             var sr = page.GetComponent<ScrollRect>();
             Must(sr != null && sr.content != null && sr.viewport != null && sr.content.IsChildOf(page.transform) && sr.viewport.IsChildOf(page.transform), "페이지 ScrollRect 참조가 복제 페이지 안을 가리키지 않음");
@@ -400,10 +405,10 @@ namespace OpenMascotAI.EditorTools
             Must(logText != null && logText.richText && !logText.parseCtrlCharacters, "LogText는 richText=true, parseCtrlCharacters=false");
             foreach (var b in page.GetComponentsInChildren<Button>(true))
                 Must(new SerializedObject(b).FindProperty("m_OnClick.m_PersistentCalls.m_Calls").arraySize == 0, "영속 onClick 잔존: " + b.name);
-            Must(selection.Markers.Length == TabIndex + 1 && selection.Markers[TabIndex] == nav.transform.Find("Selected").gameObject, "NavRailSelection.Markers[11] 불일치");
-            Must(ListSize(pm, "tabs") == TabIndex + 1 && ListRef(pm, "tabs", TabIndex) == page, "PanelManager.tabs[11]");
-            Must(ListSize(sc, "tabButtons") == TabIndex + 1, "SettingController.tabButtons 길이 != 12");
-            Must(ListRef(sc, "tabButtons", TabIndex) == nav.GetComponent<Button>(), "SettingController.tabButtons[11]이 새 Nav 버튼이 아님");
+            Must(selection.Markers.Length == SettingTabOrderBaker.TabCount && selection.Markers[TabIndex] == nav.transform.Find("Selected").gameObject, $"NavRailSelection.Markers[{TabIndex}] 불일치");
+            Must(ListSize(pm, "tabs") == SettingTabOrderBaker.TabCount && ListRef(pm, "tabs", TabIndex) == page, $"PanelManager.tabs[{TabIndex}]");
+            Must(ListSize(sc, "tabButtons") == SettingTabOrderBaker.TabCount, "SettingController.tabButtons 길이 불일치");
+            Must(ListRef(sc, "tabButtons", TabIndex) == nav.GetComponent<Button>(), $"tabButtons[{TabIndex}]이 새 Nav 버튼이 아님");
             // 제거 확인
             Must(ListSize(tm, "toggles") > DebugToggleIndex && ListRef(tm, "toggles", DebugToggleIndex) == null, "ToggleManager.toggles[1]이 비어 있지 않음");
             foreach (var i in DeadTextIndices) Must(ListRef(txm, "texts", i) == null, $"TextManager.texts[{i}]이 비어 있지 않음");

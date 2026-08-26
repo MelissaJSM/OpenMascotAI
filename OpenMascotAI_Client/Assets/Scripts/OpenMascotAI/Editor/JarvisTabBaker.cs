@@ -15,9 +15,9 @@ namespace OpenMascotAI.EditorTools
 {
     /// <summary>
     /// 설정창 '자비스' 탭 베이크(1회, 멱등). MainScene의 SettingPanel에
-    ///  - NavRail/NavButtons/Nav_자비스 (Nav_초기화 복제, 마지막), NavRailSelection.Markers[12]
+    ///  - NavRail/NavButtons/Nav_자비스 (Nav_초기화 복제), NavRailSelection.Markers[TabIndex]
     ///  - ContentArea/Jarvis (Reset 페이지 복제 → 카드 하나 + **행 템플릿 2종**)
-    ///  - PanelManager.tabs[12] · SettingController.tabButtons[12] 등록
+    ///  - PanelManager.tabs[TabIndex] · SettingController.tabButtons[TabIndex] 등록
     /// 을 만들고 SelfCheck 뒤 씬을 저장한다.
     ///
     /// 다른 탭 베이커와 다른 점: 행을 씬에 굽지 않고 **템플릿만** 굽는다(RowTemplate/ToggleTemplate,
@@ -35,8 +35,14 @@ namespace OpenMascotAI.EditorTools
         public const string RowTemplateName = "RowTemplate";       // 라벨 좌 + 버튼(ResetButton) 우
         public const string ToggleTemplateName = "ToggleTemplate"; // 라벨 좌 + 스위치 우
         public const string LabelName = "Label", ButtonName = "ResetButton";
-        const int TabIndex = 12;   // UISettingEnums.TabsEnum.Jarvis
+        const int TabIndex = 2;   // UISettingEnums.TabsEnum.Jarvis
         const float RowHeight = 50f;
+        /// <summary>행 라벨의 왼쪽 여백(px). 행 템플릿·복제 원본의 기존 값과 같다.</summary>
+        const float LabelLeftInset = 16f;
+        /// <summary>라벨과 스위치 사이 최소 간격(px).</summary>
+        const float LabelGap = 8f;
+        /// <summary>라벨 높이(px). 50px 행 안에서 세로 중앙.</summary>
+        const float LabelHeight = 34f;
 
         [MenuItem("Tools/OpenMascotAI/Bake Jarvis Tab")]
         public static void Bake()
@@ -60,7 +66,6 @@ namespace OpenMascotAI.EditorTools
             var selected = nav.transform.Find("Selected")?.gameObject ?? throw new Exception("Nav 마커(Selected) 없음");
             selected.SetActive(false);
             ClearPersistentCallsInTree(nav.transform);
-            ((RectTransform)navButtons).sizeDelta = new Vector2(-16f, 584f);   // 13 × 40 + 12 × 4 = 568 (+여유)
 
             // 2) 페이지 — Reset 복제 후 카드를 템플릿 보관소로 바꾼다
             var pageSrc = contentArea.Find("Reset") ?? throw new Exception("ContentArea/Reset 없음(복제 원본)");
@@ -85,7 +90,8 @@ namespace OpenMascotAI.EditorTools
             // 3) 직렬화 목록 등록
             var selection = navRail.GetComponent<NavRailSelection>() ?? throw new Exception("NavRailSelection 없음");
             var markers = selection.Markers.ToList();
-            while (markers.Count < TabIndex + 1) markers.Add(null);
+            // 자리만 확보한다 — 최종 배열은 SettingTabOrderBaker.Apply가 순서대로 다시 쓴다.
+            while (markers.Count < SettingTabOrderBaker.TabCount) markers.Add(null);
             markers[TabIndex] = selected;
             selection.Markers = markers.ToArray();
             EditorUtility.SetDirty(selection);
@@ -96,6 +102,9 @@ namespace OpenMascotAI.EditorTools
             SetListElement(sc, "tabButtons", TabIndex, nav.GetComponent<Button>());
 
             // 4) 검증 → 저장
+            // 자리·구분선·치수는 순서 정본이 정한다 — 여기서는 만들고 등록만 한다.
+            SettingTabOrderBaker.Apply(settingPanel);
+
             SelfCheck(navButtons, contentArea, nav, page, rowTemplate, toggleTemplate, selection, pm, sc);
             EditorSceneManager.MarkSceneDirty(scene);
             if (!EditorSceneManager.SaveScene(scene)) throw new Exception("씬 저장 실패");
@@ -104,7 +113,9 @@ namespace OpenMascotAI.EditorTools
         }
 
         // ── 조립 ────────────────────────────────────────────────────────────────
-        /// <summary>IsCaptureVisible 토글 행을 복제해 비활성 템플릿으로 만든다. 라벨은 24pt·NoWrap·말줄임·폭 540(스위치와 겹치지 않는 범위).</summary>
+        /// <summary>IsCaptureVisible 토글 행을 복제해 비활성 템플릿으로 만든다.
+        /// 라벨은 24pt·NoWrap·말줄임에, 왼쪽 16px부터 스위치 앞까지 **가로 스트레치** —
+        /// 창을 넓히면 라벨도 함께 넓어진다(SettingRowLayoutBaker가 드롭다운에 하는 것과 같은 규칙).</summary>
         static RectTransform CloneToggleTemplate(Transform settingPanel, Transform card)
         {
             var src = FindByName(settingPanel, "IsCaptureVisible") ?? throw new Exception("IsCaptureVisible 토글 행 없음(복제 원본)");
@@ -120,10 +131,39 @@ namespace OpenMascotAI.EditorTools
             tmp.fontSize = 24f;
             tmp.textWrappingMode = TextWrappingModes.NoWrap;
             tmp.overflowMode = TextOverflowModes.Ellipsis;
-            ((RectTransform)label).sizeDelta = new Vector2(540f, 34f);
+            StretchLabel((RectTransform)label, rt);
             ClearPersistentCallsInTree(rt);
             go.SetActive(false);
             return rt;
+        }
+
+        /// <summary>
+        /// 토글 행 라벨을 왼쪽 여백부터 스위치 앞까지 늘린다.
+        ///
+        /// 원본(기타 탭 IsCaptureVisible)은 라벨이 **고정 폭**이라 창을 아무리 넓혀도 긴 문구가
+        /// 말줄임으로 잘렸다(2026-08-26 제보). 자비스 탭은 "이름 — 설명" 형식이라 라벨이 길다.
+        /// 오른쪽 여백은 스위치 폭을 하드코딩하지 않고 형제들의 실제 왼쪽 끝에서 구한다 —
+        /// 스위치 비주얼이 바뀌어도 겹치지 않는다.
+        /// </summary>
+        static void StretchLabel(RectTransform label, RectTransform row)
+        {
+            float rightInset = LabelLeftInset;   // 형제가 없으면 좌우 대칭 여백
+            foreach (Transform child in row)
+            {
+                if (child == label) continue;
+                var c = child as RectTransform;
+                if (c == null || !Mathf.Approximately(c.anchorMin.x, 1f) || !Mathf.Approximately(c.anchorMax.x, 1f))
+                    continue;   // 행 오른쪽에 붙은 것만 라벨의 자리를 뺏는다
+                // 오른쪽 앵커 기준 왼쪽 끝(음수). 가장 왼쪽까지 온 형제가 라벨의 한계선이다.
+                var leftEdge = c.anchoredPosition.x - c.sizeDelta.x * c.pivot.x;
+                rightInset = Mathf.Max(rightInset, -leftEdge + LabelGap);
+            }
+
+            label.anchorMin = new Vector2(0f, 0.5f);
+            label.anchorMax = new Vector2(1f, 0.5f);
+            label.pivot = new Vector2(0f, 0.5f);
+            label.offsetMin = new Vector2(LabelLeftInset, -LabelHeight * 0.5f);
+            label.offsetMax = new Vector2(-rightInset, LabelHeight * 0.5f);
         }
 
         // ── 유틸 (UpdateTabBaker와 동일) ─────────────────────────────────────────
@@ -190,11 +230,13 @@ namespace OpenMascotAI.EditorTools
             Transform rowTemplate, RectTransform toggleTemplate, NavRailSelection selection, PanelManager pm, SettingController sc)
         {
             void Must(bool ok, string what) { if (!ok) throw new Exception("SelfCheck 실패: " + what); }
-            Must(navButtons.childCount == TabIndex + 1, $"NavButtons 자식 {navButtons.childCount}개 (기대 {TabIndex + 1})");
-            Must(navButtons.GetChild(TabIndex).name == NavName, "Nav_자비스가 마지막이 아님");
+            Must(SettingTabOrderBaker.TabIndexOfNav(NavName) == TabIndex, "TabIndex가 순서 정본과 다르다");
+            Must(SettingTabOrderBaker.TabPositionOfNav(navButtons, NavName) == TabIndex, $"Nav_자비스가 {TabIndex}번째 탭이 아님");
             Must(nav.GetComponent<Button>().colors.normalColor.a < 0.01f, "Nav 버튼 normal 알파가 0이 아님(고스트 스킨 손실)");
             Must(nav.transform.Find("Label").GetComponent<TMP_Text>().text == "자비스", "Nav 라벨 텍스트");
-            Must(contentArea.childCount == TabIndex + 1 && contentArea.GetChild(TabIndex).name == PageName, "ContentArea/Jarvis가 마지막 페이지가 아님");
+            Must(contentArea.childCount == SettingTabOrderBaker.TabCount
+                 && contentArea.GetChild(TabIndex).name == PageName,
+                $"ContentArea/Jarvis가 {TabIndex}번째 페이지가 아님");
             Must(!page.activeSelf, "페이지는 기본 비활성이어야 함");
             var sr = page.GetComponent<ScrollRect>();
             Must(sr != null && sr.content != null && sr.viewport != null && sr.content.IsChildOf(page.transform) && sr.viewport.IsChildOf(page.transform),
@@ -213,6 +255,18 @@ namespace OpenMascotAI.EditorTools
             Must(toggleTemplate.Find(LabelName)?.GetComponent<TMP_Text>() != null, "ToggleTemplate/Label(TMP) 없음");
             var toggleLabel = toggleTemplate.Find(LabelName).GetComponent<TMP_Text>();
             Must(Mathf.Approximately(toggleLabel.fontSize, 24f) && toggleLabel.textWrappingMode == TextWrappingModes.NoWrap, "토글 라벨 24pt/NoWrap");
+            var toggleLabelRt = (RectTransform)toggleLabel.transform;
+            Must(Mathf.Approximately(toggleLabelRt.anchorMin.x, 0f) && Mathf.Approximately(toggleLabelRt.anchorMax.x, 1f),
+                "토글 라벨이 가로 스트레치가 아님 → 폭이 고정이라 창을 넓혀도 긴 문구가 말줄임으로 잘린다");
+            foreach (Transform sib in toggleTemplate)
+            {
+                var c = sib as RectTransform;
+                if (c == null || c == toggleLabelRt) continue;
+                if (!Mathf.Approximately(c.anchorMin.x, 1f) || !Mathf.Approximately(c.anchorMax.x, 1f)) continue;
+                var sibLeft = c.anchoredPosition.x - c.sizeDelta.x * c.pivot.x;
+                Must(toggleLabelRt.offsetMax.x <= sibLeft + 0.01f,
+                    $"토글 라벨이 '{sib.name}'을 침범한다 (라벨 끝 {toggleLabelRt.offsetMax.x:F0} > 형제 왼쪽 {sibLeft:F0})");
+            }
             var tv = toggleTemplate.GetComponent<ToggleSwitchVisual>();
             Must(tv != null, "ToggleTemplate에 ToggleSwitchVisual 없음");
             var tso = new SerializedObject(tv);
@@ -227,9 +281,9 @@ namespace OpenMascotAI.EditorTools
             foreach (var t in page.GetComponentsInChildren<Toggle>(true))
                 Must(new SerializedObject(t).FindProperty("onValueChanged.m_PersistentCalls.m_Calls").arraySize == 0, "영속 onValueChanged 잔존: " + t.name);
 
-            Must(selection.Markers.Length == TabIndex + 1 && selection.Markers[TabIndex] == nav.transform.Find("Selected").gameObject, "NavRailSelection.Markers[12] 불일치");
-            Must(ListSize(pm, "tabs") == TabIndex + 1 && ListRef(pm, "tabs", TabIndex) == page, "PanelManager.tabs[12]");
-            Must(ListSize(sc, "tabButtons") == TabIndex + 1 && ListRef(sc, "tabButtons", TabIndex) == nav.GetComponent<Button>(), "SettingController.tabButtons[12]");
+            Must(selection.Markers.Length == SettingTabOrderBaker.TabCount && selection.Markers[TabIndex] == nav.transform.Find("Selected").gameObject, $"NavRailSelection.Markers[{TabIndex}] 불일치");
+            Must(ListSize(pm, "tabs") == SettingTabOrderBaker.TabCount && ListRef(pm, "tabs", TabIndex) == page, $"PanelManager.tabs[{TabIndex}]");
+            Must(ListSize(sc, "tabButtons") == SettingTabOrderBaker.TabCount && ListRef(sc, "tabButtons", TabIndex) == nav.GetComponent<Button>(), "SettingController.tabButtons[{TabIndex}]");
 
             var resetCard = contentArea.Find("Reset/Viewport/Content/Card");
             Must(resetCard != null && resetCard.Find("ResetRow") != null, "원본 Reset 페이지가 훼손됨(ResetRow 없음)");
