@@ -12,7 +12,8 @@ using S = OpenMascotAI.Settings.SettingsService;
 namespace OpenMascotAI.GUI.SettingsUi
 {
     /// <summary>
-    /// 설정창 '자비스' 탭 — 모드 마스터·안전 등급(한 번 더 묻기)·도구 허용 15종·한도·실행 기록·예시 문구.
+    /// 설정창 '자비스' 탭 — 모드 마스터 · 도구 허용 15종 · 한 번 더 묻기(안전 등급) · 한도 · 실행 기록 · 고급 · 예시 문구.
+    /// 큰 구역은 Header, 그 안의 묶음은 SubHeader 두 단계까지만 쓴다.
     ///
     /// 행은 씬에 굽지 않는다: JarvisTabBaker가 카드 안에 비활성 템플릿 두 개(RowTemplate = 라벨+버튼,
     /// ToggleTemplate = 라벨+스위치)만 굽고, 여기서 복제해 순서대로 쌓는다. 항목이 30개가 넘고 문구·순서가
@@ -83,9 +84,13 @@ namespace OpenMascotAI.GUI.SettingsUi
         void OnLogChanged() { if (_relay == null || _relay.IsVisible) PaintHistory(); }
 
         // ── 행 구성 ──────────────────────────────────────────────────────────
+        /// <summary>
+        /// 위에서 아래로 "켤까 → 무엇을 시킬까 → 언제 물어볼까 → 얼마나 → 무엇이 남았나 → 고급 → 예시" 순.
+        /// 큰 구역은 Header, 그 안의 묶음은 SubHeader로 두 단계만 쓴다.
+        /// </summary>
         void BuildRows()
         {
-            // 모드
+            // 1) 모드 — 마스터 한 줄
             Header("모드");
             ToggleRow("자비스 모드 켜기 (대화 + Windows 작업 제어)",
                 () => S.Current != null && S.Current.jarvis.enabled,
@@ -100,7 +105,49 @@ namespace OpenMascotAI.GUI.SettingsUi
                 onBound: b => _masterBinding = b);   // 트레이 토글이 이 한 줄만 다시 읽는다(RefreshMaster)
             NoteText("설정 저장 없이 즉시 적용됩니다. 트레이/우클릭 메뉴에서도 켜고 끌 수 있어요. 서버 컨텍스트 16k 이상 권장.");
 
-            // 한 번 더 묻기 (안전 등급)
+            // 2) 도구 허용 — 성격별 4묶음(일상 6 · 확인 4 · 메모 3 · 위험 2 = 15종)
+            Header("도구 허용");
+            NoteText("끄면 캐릭터가 그 종류의 일을 시도하지 않아요.");
+            SubHeader("일상 조작");
+            ToggleRow("앱·프로세스 — 프로그램 켜기·끄기, 실행 중 목록",
+                () => A.jarvis.allowApp, v => A.jarvis.allowApp = v);
+            ToggleRow("창 — 최소화·최대화·정렬·모니터 이동",
+                () => A.jarvis.allowWindow, v => A.jarvis.allowWindow = v);
+            ToggleRow("파일·폴더 — 찾기·열기·복사·압축",
+                () => A.jarvis.allowFile, v => A.jarvis.allowFile = v);
+            ToggleRow("웹 — 사이트 열기·검색",
+                () => A.jarvis.allowWeb, v => A.jarvis.allowWeb = v);
+            ToggleRow("미디어 — 재생·일시정지·다음 곡",
+                () => A.jarvis.allowMedia, v => A.jarvis.allowMedia = v);
+            ToggleRow("마스코트 자신 — 표정·크기·위치 바꾸기",
+                () => A.jarvis.allowSelf, v => A.jarvis.allowSelf = v);
+
+            SubHeader("상태 확인·조절");
+            ToggleRow("시스템 — 볼륨·절전·잠금·배터리 확인",
+                () => A.jarvis.allowSystem, v => A.jarvis.allowSystem = v);
+            ToggleRow("디스플레이 — 밝기·해상도·야간 모드",
+                () => A.jarvis.allowDisplay, v => A.jarvis.allowDisplay = v);
+            ToggleRow("네트워크 — 연결 상태 확인·Wi-Fi 토글",
+                () => A.jarvis.allowNetwork, v => A.jarvis.allowNetwork = v);
+            ToggleRow("화면 보기 — 지금 화면에 무엇이 떠 있는지",
+                () => A.jarvis.allowScreen, v => A.jarvis.allowScreen = v);
+
+            SubHeader("메모·알림");
+            // 라벨에 방향을 박아 둔다 — 기타 탭의 '알림 감지'는 남의 알림을 **받는** 기능이고 이건 **띄우는** 권한이다.
+            ToggleRow("타이머·알람·리마인더 — 예약해 두고 때 되면 알림 띄우기",
+                () => A.jarvis.allowTimer, v => A.jarvis.allowTimer = v);
+            ToggleRow("메모·할 일 — 적어 두기·목록 관리",
+                () => A.jarvis.allowNotes, v => A.jarvis.allowNotes = v);
+            ToggleRow("클립보드 — 읽기·쓰기",
+                () => A.jarvis.allowClipboard, v => A.jarvis.allowClipboard = v);
+
+            SubHeader("조심해서 쓰는 것");
+            ToggleRow("입력 보조 — 대신 타이핑·단축키 누르기",
+                () => A.jarvis.allowInput, v => A.jarvis.allowInput = v);
+            ToggleRow("셸 — PowerShell·cmd (기본 꺼짐, 항상 확인)",
+                () => A.jarvis.allowShell, v => A.jarvis.allowShell = v);
+
+            // 3) 한 번 더 묻기 — 마스터+하위 / 마스터 무관 / 확인 방식 세 묶음
             Header("한 번 더 묻기 (안전 등급)");
             ToggleRow("되돌리기 어려운 일은 한 번 더 묻기",
                 () => A.jarvis.confirmMaster,
@@ -118,72 +165,43 @@ namespace OpenMascotAI.GUI.SettingsUi
                 () => A.jarvis.confirmInput, v => A.jarvis.confirmInput = v);
             AddConfirmChild("  └ 캐릭터·생각 모드 변경 확인",
                 () => A.jarvis.confirmMascotMode, v => A.jarvis.confirmMascotMode = v);
-            ToggleRow("PowerShell·명령 실행은 항상 묻기 (위 설정과 별개)",
-                () => A.jarvis.confirmPowershell, v => A.jarvis.confirmPowershell = v);
+            SetConfirmChildrenEnabled(A.jarvis.confirmMaster);
+
             // 마스터와 독립 — AddConfirmChild가 아니라 일반 행이라 '한 번 더 묻기'를 꺼도 조작 가능하고 회색이 되지 않는다.
-            ToggleRow("앱 종료·재시작 확인",
+            SubHeader("위 설정과 무관하게 항상 묻기");
+            ToggleRow("PowerShell·명령 실행",
+                () => A.jarvis.confirmPowershell, v => A.jarvis.confirmPowershell = v);
+            ToggleRow("앱 종료·재시작",
                 () => A.jarvis.confirmAppExit, v => A.jarvis.confirmAppExit = v);
-            NoteText("되돌릴 수 없어서 '확인 전부 끄기'와 무관하게 항상 물어봅니다");
+            NoteText("되돌릴 수 없어서 '한 번 더 묻기'를 꺼도 항상 물어봅니다");
+
+            SubHeader("확인 방식");
             Cycle("확인 대기 시간", WaitOptions, "초",
                 () => A.jarvis.confirmWaitSec, v => A.jarvis.confirmWaitSec = v);
             ToggleRow("입력창·음성 \"응/아니\"로 답하기 허용",
                 () => A.jarvis.textConfirm, v => A.jarvis.textConfirm = v);
-            SetConfirmChildrenEnabled(A.jarvis.confirmMaster);
 
-            // 도구 허용
-            Header("도구 허용 (끄면 캐릭터가 그 종류의 일을 시도하지 않아요)");
-            ToggleRow("앱·프로세스 — 프로그램 켜기·끄기, 실행 중 목록",
-                () => A.jarvis.allowApp, v => A.jarvis.allowApp = v);
-            ToggleRow("창 — 최소화·최대화·정렬·모니터 이동",
-                () => A.jarvis.allowWindow, v => A.jarvis.allowWindow = v);
-            ToggleRow("시스템 — 볼륨·절전·잠금·배터리 확인",
-                () => A.jarvis.allowSystem, v => A.jarvis.allowSystem = v);
-            ToggleRow("디스플레이 — 밝기·해상도·야간 모드",
-                () => A.jarvis.allowDisplay, v => A.jarvis.allowDisplay = v);
-            ToggleRow("파일·폴더 — 찾기·열기·복사·압축",
-                () => A.jarvis.allowFile, v => A.jarvis.allowFile = v);
-            ToggleRow("웹 — 사이트 열기·검색",
-                () => A.jarvis.allowWeb, v => A.jarvis.allowWeb = v);
-            ToggleRow("셸 — PowerShell·cmd (기본 꺼짐, 항상 확인)",
-                () => A.jarvis.allowShell, v => A.jarvis.allowShell = v);
-            ToggleRow("미디어 — 재생·일시정지·다음 곡",
-                () => A.jarvis.allowMedia, v => A.jarvis.allowMedia = v);
-            ToggleRow("입력 보조 — 대신 타이핑·단축키 누르기",
-                () => A.jarvis.allowInput, v => A.jarvis.allowInput = v);
-            ToggleRow("타이머·알람·리마인더·토스트 알림",
-                () => A.jarvis.allowTimer, v => A.jarvis.allowTimer = v);
-            ToggleRow("클립보드 — 읽기·쓰기",
-                () => A.jarvis.allowClipboard, v => A.jarvis.allowClipboard = v);
-            ToggleRow("메모·할 일 — 적어 두기·목록 관리",
-                () => A.jarvis.allowNotes, v => A.jarvis.allowNotes = v);
-            ToggleRow("화면 보기 — 지금 화면에 무엇이 떠 있는지",
-                () => A.jarvis.allowScreen, v => A.jarvis.allowScreen = v);
-            ToggleRow("마스코트 자신 — 표정·크기·위치 바꾸기",
-                () => A.jarvis.allowSelf, v => A.jarvis.allowSelf = v);
-            ToggleRow("네트워크 — 연결 상태 확인·Wi-Fi 토글",
-                () => A.jarvis.allowNetwork, v => A.jarvis.allowNetwork = v);
-
-            // 한도
+            // 4) 한도
             Header("한도");
             Cycle("한 턴 최대 도구 호출 수", MaxCallOptions, "회",
                 () => A.jarvis.maxCalls, v => A.jarvis.maxCalls = v);
             Cycle("도구 실행 타임아웃", TimeoutOptions, "초",
                 () => A.jarvis.toolTimeoutSec, v => A.jarvis.toolTimeoutSec = v);
 
-            // 기타/고급
-            Header("기타/고급");
-            ToggleRow("도구 턴에 페르소나 LoRA 사용",
-                () => A.jarvis.useLora, v => A.jarvis.useLora = v);
-            NoteText("재학습(도구 샘플 포함) LoRA일 때만 켜세요 — 꺼져 있으면 자비스 턴은 LoRA 없이 동작");
-
-            // 기록
+            // 5) 기록
             Header("기록");
             ToggleRow("실행 로그를 로그창에 표시",
                 () => A.jarvis.showInLog, v => A.jarvis.showInLog = v);
             Row("최근 실행 기록 (20건)", "지우기", () => { _log?.Clear(); PaintHistory(); });
             _history = NoteText("—");
 
-            // 예시
+            // 6) 고급
+            Header("고급");
+            ToggleRow("도구 턴에 페르소나 LoRA 사용",
+                () => A.jarvis.useLora, v => A.jarvis.useLora = v);
+            NoteText("재학습(도구 샘플 포함) LoRA일 때만 켜세요 — 꺼져 있으면 자비스 턴은 LoRA 없이 동작");
+
+            // 7) 예시
             Header("이런 말을 할 수 있어요");
             NoteText("“메모장 켜줘” · “크롬 창 왼쪽으로 붙여” · “볼륨 30으로” · “바탕화면 보고서 찾아줘” · "
                      + "“이 폴더 zip으로 묶어” · “유튜브 열어줘” · “10분 타이머” · “지금 화면에 뭐 떠 있어?” · "
@@ -239,6 +257,20 @@ namespace OpenMascotAI.GUI.SettingsUi
             tmp.color = UiTheme.Accent;
             tmp.fontStyle = FontStyles.Bold;
             tmp.fontSize = 22f;
+        }
+
+        /// <summary>소구역 제목 — Header 한 단계 아래(34px, 회색 볼드 19pt). 항목이 많은 구역을 성격별로 묶는다.</summary>
+        void SubHeader(string text)
+        {
+            var row = CloneRow(_rowTemplate, "SubHeader_" + text);
+            row.sizeDelta = new Vector2(row.sizeDelta.x, 34f);
+            Kill(row.Find(JarvisTabNames.Button));
+            var tmp = LabelOf(row);
+            if (tmp == null) return;
+            tmp.text = text;
+            tmp.color = UiTheme.TextSecondary;
+            tmp.fontStyle = FontStyles.Bold;
+            tmp.fontSize = 19f;
         }
 
         /// <param name="onBound">등록된 Binding을 받아 둘 곳(선택) — 나중에 그 줄만 다시 읽고 싶을 때.</param>
