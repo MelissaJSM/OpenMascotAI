@@ -180,10 +180,16 @@ namespace OpenMascotAI.Windows
 #endif
         }
 
+        /// <summary>이 앱이 방금 띄운 풍선 기록 — NotificationManager가 토스트 되먹임을 걸러 낼 때 대조한다.</summary>
+        public OpenMascotAI.Notifications.SelfToastFilter SelfToasts { get; } = new OpenMascotAI.Notifications.SelfToastFilter();
+
         /// <summary>트레이 풍선 알림(자비스 notify/타이머). 미설치(에디터)면 로그만.</summary>
         public void ShowBalloon(string title, string text)
         {
             if (!Installed) { Debug.Log($"[Tray] balloon: {title} — {text}"); return; }
+            // 셸이 이 풍선을 토스트로 바꿔 액션 센터에 넣고, 우리 토스트 리스너가 그걸 되잡는다 —
+            // 캐릭터가 자기 알림에 반응하지 않도록 내용을 남겨 둔다(SelfToastFilter).
+            SelfToasts.Remember(title, text, Time.unscaledTime);
             // 등록본(_data)은 그대로 두고 복사본에만 NIF_INFO를 얹는다 — 다음 NIM_MODIFY(재등록 등)가 풍선을 다시 띄우지 않게.
             var d = _data;
             d.uFlags |= NifInfo;
