@@ -18,6 +18,9 @@ namespace OpenMascotAI.EditorTools
     ///
     /// 오른쪽 앵커로 바꾸므로 창을 리사이즈해도 오른쪽 끝에서 같은 여백을 유지한다.
     /// 크기(96×28)와 세로 중앙 정렬은 그대로 둔다.
+    ///
+    /// 세로도 함께 본다: 채팅 영역이 툴바 바로 아래 0px에 붙어 있어 버튼 아래로 2px밖에
+    /// 남지 않았다. 제목줄↔툴바와 같은 간격을 아래에도 줘 버튼 위아래를 맞춘다.
     /// </summary>
     public static class LogToolbarBaker
     {
@@ -26,6 +29,8 @@ namespace OpenMascotAI.EditorTools
 
         /// <summary>툴바 가장자리 여백(px). 옮기기 전 왼쪽 여백과 같은 값이라 시각적 무게가 유지된다.</summary>
         const float EdgeInset = 12f;
+        /// <summary>툴바와 채팅 영역 사이 간격(px). 제목줄↔툴바 간격과 같은 값이다.</summary>
+        const float ToolBarGap = 8f;
 
         [MenuItem("Tools/OpenMascotAI/Bake Log Toolbar")]
         public static void Bake()
@@ -45,14 +50,39 @@ namespace OpenMascotAI.EditorTools
             rt.anchoredPosition = new Vector2(-EdgeInset, 0f);
             MarkChanged(rt);
 
-            SelfCheck(rt, toolbar);
+            var chat = toolbar.parent.Find("ChatScroll") as RectTransform
+                       ?? throw new Exception("LogPanel/ChatScroll 없음");
+            OpenGapBelowToolBar(toolbar, chat);
+
+            SelfCheck(rt, toolbar, chat);
             EditorSceneManager.MarkSceneDirty(scene);
             if (!EditorSceneManager.SaveScene(scene)) throw new Exception("씬 저장 실패");
             AssetDatabase.SaveAssets();
-            Debug.Log($"[LogToolbarBaker] OK — 전체 삭제 버튼을 오른쪽으로 (여백 {EdgeInset}px, 크기 {rt.sizeDelta})");
+            Debug.Log($"[LogToolbarBaker] OK — 버튼 오른쪽 여백 {EdgeInset}px, 채팅 영역 위 여백 {ChatTopInsetFor(toolbar):F0}px (툴바 아래 {ToolBarGap:F0}px)");
         }
 
-        static void SelfCheck(RectTransform button, RectTransform toolbar)
+        /// <summary>
+        /// 채팅 영역 위를 툴바만큼 + 간격만큼 비운다.
+        ///
+        /// ChatScroll이 툴바 바로 아래 0px에 붙어 있어 버튼 아래로 2px밖에 남지 않았다
+        /// (2026-08-26 제보). 위쪽 제목줄과는 10px이 있어서 아래만 붙은 것처럼 보였다.
+        /// 간격을 제목줄↔툴바와 같은 값으로 주면 버튼 기준 위아래가 10px로 맞는다.
+        ///
+        /// 툴바의 실제 위치·높이에서 계산한다 — 툴바가 커지거나 내려가도 따라간다.
+        /// </summary>
+        static void OpenGapBelowToolBar(RectTransform toolbar, RectTransform chat)
+        {
+            var wanted = -(ChatTopInsetFor(toolbar));
+            if (Mathf.Approximately(chat.offsetMax.y, wanted)) return;   // 이미 맞다(멱등)
+            chat.offsetMax = new Vector2(chat.offsetMax.x, wanted);
+            MarkChanged(chat);
+        }
+
+        /// <summary>채팅 영역의 위쪽 여백(px) — 툴바 아래 끝 + 간격.</summary>
+        static float ChatTopInsetFor(RectTransform toolbar)
+            => -toolbar.anchoredPosition.y + toolbar.sizeDelta.y + ToolBarGap;
+
+        static void SelfCheck(RectTransform button, RectTransform toolbar, RectTransform chat)
         {
             void Must(bool ok, string what) { if (!ok) throw new Exception("SelfCheck 실패: " + what); }
 
@@ -72,6 +102,12 @@ namespace OpenMascotAI.EditorTools
             var toolbarAtMin = window.MinSize.x + toolbar.sizeDelta.x;
             Must(EdgeInset + button.sizeDelta.x <= toolbarAtMin,
                 $"최소 창에서 버튼이 툴바를 넘는다 (필요 {EdgeInset + button.sizeDelta.x:F0} > 툴바 {toolbarAtMin:F0})");
+
+            // 채팅 영역이 툴바에 다시 붙지 않았는지 — 붙으면 버튼이 아래 영역과 맞닿아 보인다.
+            Must(Mathf.Approximately(chat.offsetMax.y, -ChatTopInsetFor(toolbar)),
+                $"ChatScroll 위쪽 여백이 {-chat.offsetMax.y:F0}px — 기대 {ChatTopInsetFor(toolbar):F0}px (툴바 아래 {ToolBarGap:F0}px 간격)");
+            Must(Mathf.Approximately(chat.anchorMin.y, 0f) && Mathf.Approximately(chat.anchorMax.y, 1f),
+                "ChatScroll이 세로 스트레치가 아님 — 위쪽 여백 계산이 성립하지 않는다");
 
             // 툴바에 다른 항목이 생기면 오른쪽 배치가 겹칠 수 있다.
             Must(toolbar.childCount == 1,

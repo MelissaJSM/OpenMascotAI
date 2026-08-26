@@ -72,6 +72,15 @@ namespace OpenMascotAI.EditorTools
             var page = Object.Instantiate(pageSrc.gameObject, contentArea);
             page.name = PageName; page.transform.SetAsLastSibling(); page.SetActive(false);
             UnpackIfInstance(page);
+
+            // 복제 원본이 자기 몫으로 갖는 카드는 따라오면 안 된다 — 초기화 탭의 인라인 확인
+            // 카드(ResetTabBaker)가 그렇다. 자비스 페이지는 Card 하나(템플릿 보관소)만 쓴다.
+            var pageContent = page.transform.Find("Viewport/Content") ?? throw new Exception("Jarvis/Viewport/Content 없음");
+            for (int i = pageContent.childCount - 1; i >= 0; i--)
+            {
+                var child = pageContent.GetChild(i);
+                if (child.name != "Card") Object.DestroyImmediate(child.gameObject);
+            }
             var card = page.transform.Find("Viewport/Content/Card") ?? throw new Exception("Jarvis/Viewport/Content/Card 없음");
             SetText(card.Find("CardHeader"), "자비스 모드");
 
@@ -249,6 +258,7 @@ namespace OpenMascotAI.EditorTools
             Must(!rowTemplate.gameObject.activeSelf, "RowTemplate은 비활성이어야 함(런타임 복제 원본)");
             Must(!toggleTemplate.gameObject.activeSelf, "ToggleTemplate은 비활성이어야 함(런타임 복제 원본)");
             Must(card.Find("ResetRow") == null, "카드에 ResetRow가 남아 있음(RowTemplate으로 개명되어야 함)");
+            Must(card.parent.childCount == 1, $"Jarvis/Viewport/Content 자식이 {card.parent.childCount}개 — 복제 원본(초기화 탭)의 카드가 따라왔다");
             Must(rowTemplate.Find(LabelName)?.GetComponent<TMP_Text>() != null, "RowTemplate/Label(TMP) 없음");
             Must(rowTemplate.Find(ButtonName)?.GetComponent<Button>() != null, "RowTemplate/ResetButton(Button) 없음");
             Must(toggleTemplate.GetComponent<Toggle>() != null, "ToggleTemplate에 Toggle 없음");

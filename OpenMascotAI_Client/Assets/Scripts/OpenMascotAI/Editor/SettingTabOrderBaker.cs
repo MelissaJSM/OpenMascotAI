@@ -128,11 +128,15 @@ namespace OpenMascotAI.EditorTools
             var pm = Object.FindFirstObjectByType<PanelManager>(FindObjectsInactive.Include) ?? throw new Exception("PanelManager 없음");
             var sc = Object.FindFirstObjectByType<SettingController>(FindObjectsInactive.Include) ?? throw new Exception("SettingController 없음");
 
-            // 1) 기존 구분선 제거 — 그룹 경계가 바뀌었을 수 있으니 매번 새로 넣는다(멱등).
+            // 1) 이제 필요 없는 구분선만 지운다. 남은 것은 아래에서 재사용한다 —
+            //    매번 지웠다 새로 만들면 fileID가 바뀌어 내용이 같은데도 씬 diff가 생긴다.
+            var wanted = new HashSet<string>();
+            for (int i = 1; i < Order.Length; i++)
+                if (Order[i].Group != Order[i - 1].Group) wanted.Add(DividerPrefix + Order[i].Group);
             for (int i = navButtons.childCount - 1; i >= 0; i--)
             {
                 var child = navButtons.GetChild(i);
-                if (child.name.StartsWith(DividerPrefix, StringComparison.Ordinal))
+                if (child.name.StartsWith(DividerPrefix, StringComparison.Ordinal) && !wanted.Contains(child.name))
                     Object.DestroyImmediate(child.gameObject);
             }
 
@@ -158,7 +162,9 @@ namespace OpenMascotAI.EditorTools
             for (int i = Order.Length - 1; i >= 1; i--)
             {
                 if (Order[i].Group == Order[i - 1].Group) continue;
-                CreateDivider(navButtons, Order[i].Group).SetSiblingIndex(navs[i].GetSiblingIndex());
+                var existing = navButtons.Find(DividerPrefix + Order[i].Group);
+                var divider = existing != null ? (RectTransform)existing : CreateDivider(navButtons, Order[i].Group);
+                divider.SetSiblingIndex(navs[i].GetSiblingIndex());
             }
 
             // 4) 레이아웃 값 — 간격과 컨테이너 높이를 실제 내용에 맞춘다.

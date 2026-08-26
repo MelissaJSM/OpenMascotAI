@@ -125,9 +125,12 @@ namespace OpenMascotAI.GUI
         }
 
         /// <summary>
-        /// 초기화 탭 버튼 배선 (6차). 팝업의 문구·확인 버튼은 AlartDimmer 프리팹 내부
-        /// 오브젝트라 탭으로 옮길 수 없어(실측), 탭에는 안내 문구 + 버튼만 두고 버튼이
-        /// 기존 확인 팝업을 띄운다. 되돌릴 수 없는 동작이라 확인 단계를 없애지 않는 편이 맞다.
+        /// 초기화 탭 배선. '초기화'는 팝업 대신 **같은 탭 안의 확인 카드**(베이크: ResetTabBaker)를
+        /// 연다 — 잠금 탭과 같은 방식이다. 되돌릴 수 없는 동작이라 확인 단계 자체는 유지한다.
+        ///
+        /// 전에는 AlartDimmerReset 팝업을 띄웠다. 팝업 내용을 탭으로 옮길 수 없다는 제약 때문이었는데,
+        /// 잠금 탭이 '옮기는 대신 카드를 새로 만드는' 방법으로 이미 우회한 것을 초기화에도 적용했다.
+        /// 팝업 자체는 씬에 남는다(CharacterUiBaker가 복제 원본·외관 기준으로 쓴다).
         /// </summary>
         static void WireResetTab(RectTransform settingRt, ProgramRebooter rebooter)
         {
@@ -142,8 +145,27 @@ namespace OpenMascotAI.GUI
             { Debug.LogError("[UiBootstrap] 초기화 탭 ResetRow/버튼 미발견 — 초기화 불능"); return; }
             if (rebooter == null)
             { Debug.LogError("[UiBootstrap] ProgramRebooter 미발견 — 초기화 버튼 죽음"); return; }
-            btn.onClick.AddListener(rebooter.AlertDisplayReset);
-            Debug.Log("[UiBootstrap] 초기화 탭 버튼 배선 완료 (확인 팝업 경유)");
+
+            var confirm = FindByName(page, "ConfirmCard");
+            var ok = FindByName(page, "ConfirmOk")?.GetComponent<Button>();
+            var cancel = FindByName(page, "ConfirmCancel")?.GetComponent<Button>();
+            if (confirm == null || ok == null || cancel == null)
+            {
+                Debug.LogError($"[UiBootstrap] 초기화 탭 확인 카드 결손(ResetTabBaker 재실행 필요) — " +
+                               $"카드 {confirm != null}, 확인 {ok != null}, 취소 {cancel != null}");
+                return;   // 확인 없이 초기화되는 배선은 만들지 않는다
+            }
+
+            var confirmGo = confirm.gameObject;
+            confirmGo.SetActive(false);
+            btn.onClick.AddListener(() => confirmGo.SetActive(true));
+            cancel.onClick.AddListener(() => confirmGo.SetActive(false));
+            ok.onClick.AddListener(() =>
+            {
+                confirmGo.SetActive(false);
+                rebooter.OnReset();   // 설정 되돌리기 + IntroScene 재시작
+            });
+            Debug.Log("[UiBootstrap] 초기화 탭 배선 완료 (인라인 확인 카드)");
         }
 
         /// <summary>설정창 '업데이트' 탭(베이크: UpdateTabBaker) 배선 — 버전 표시·최신 확인·지금 업데이트(재시작). 토글은 SettingsBindingInstaller.</summary>

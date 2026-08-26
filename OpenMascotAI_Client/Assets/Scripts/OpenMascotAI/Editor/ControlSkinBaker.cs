@@ -73,9 +73,62 @@ namespace OpenMascotAI.EditorTools
             fadeDuration     = 0.1f,
         };
 
-        /// <summary>이 컨트롤이 가져야 할 ColorBlock. 원래 ColorTint 였으면 그 값 그대로, 아니면 표준.</summary>
+        /// <summary>
+        /// 팝업 ✕(DialogClose)의 틴트 — 평상시 완전히 투명하고 호버에서 빨갛게 뜨는 고스트 버튼.
+        ///
+        /// 인스턴스별 스냅숏(ControlSkinOriginals)에서 가져오면 로그창의 두 개만 옛 불투명 값으로
+        /// 남는다(9개 중 7개는 이미 이 값이다) — 같은 ✕가 팝업마다 다르게 보이던 원인이라
+        /// 규칙으로 승격시킨다. 값은 Dimmers 팝업들이 쓰던 것 그대로다.
+        /// </summary>
+        static ColorBlock GhostClose => new ColorBlock
+        {
+            normalColor      = new Color(1.00f, 1.00f, 1.00f, 0.00f),
+            highlightedColor = new Color(1.00f, 0.37f, 0.34f, 0.85f),
+            pressedColor     = new Color(0.80f, 0.30f, 0.27f, 0.95f),
+            selectedColor    = new Color(0.96f, 0.96f, 0.96f, 1.00f),
+            disabledColor    = new Color(0.78f, 0.78f, 0.78f, 0.50f),
+            colorMultiplier  = 1f,
+            fadeDuration     = 0.1f,
+        };
+
+        /// <summary>
+        /// NavRail 탭 버튼의 틴트 — 평상시 완전히 투명하고 호버에서 살짝 밝아지는 고스트 버튼.
+        /// 선택 표시는 배경이 아니라 Selected/AccentBar가 담당하는 설계다.
+        ///
+        /// ✕와 같은 이유로 규칙이다: 스냅숏(2026-08-19)에는 그 시점의 탭 12개만 있어서
+        /// 그 뒤에 생긴 탭(자비스)이 기본값 DarkStandard로 칠해져 혼자 불투명해졌다
+        /// (2026-08-26 제보). 앞으로 탭을 더 만들어도 여기서 자동으로 맞는다.
+        /// </summary>
+        static ColorBlock GhostNav => new ColorBlock
+        {
+            normalColor      = new Color(1.00f, 1.00f, 1.00f, 0.00f),
+            highlightedColor = new Color(1.00f, 1.00f, 1.00f, 0.06f),
+            pressedColor     = new Color(1.00f, 1.00f, 1.00f, 0.12f),
+            selectedColor    = new Color(1.00f, 1.00f, 1.00f, 0.00f),
+            disabledColor    = new Color(1.00f, 1.00f, 1.00f, 0.00f),
+            colorMultiplier  = 1f,
+            fadeDuration     = 0.1f,
+        };
+
+        /// <summary>NavRail/NavButtons 바로 아래의 탭 버튼인가.</summary>
+        static bool IsNavRailTab(Transform t)
+        {
+            var parent = t.parent;
+            return parent != null && parent.name == "NavButtons"
+                && parent.parent != null && parent.parent.name == "NavRail";
+        }
+
+        /// <summary>
+        /// 이 컨트롤이 가져야 할 ColorBlock. 팝업 ✕와 NavRail 탭은 규칙,
+        /// 원래 ColorTint 였으면 그 값 그대로, 아니면 표준.
+        /// </summary>
         static ColorBlock WantedFor(Selectable s)
         {
+            // ✕는 스냅숏보다 규칙이 먼저다 — 스냅숏에는 로그창 둘만 옛 불투명 값이라
+            // 여기서 걸러 주지 않으면 매 베이크마다 불투명으로 썼다가 되돌리는 헛일을 한다.
+            if (s.name == "DialogClose") return GhostClose;
+            if (IsNavRailTab(s.transform)) return GhostNav;
+
             var key = SnapshotPath(s.transform);
             if (!ControlSkinOriginals.WasSpriteSwap.Contains(key)
                 && ControlSkinOriginals.Blocks.TryGetValue(key, out var original))
