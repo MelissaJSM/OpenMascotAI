@@ -431,19 +431,20 @@ namespace OpenMascotAI.JarvisHost
             catch (Exception e) { DebugLog.Verbose("[JarvisHost] 알림 실패: " + e.Message); }
         }
 
-        public void AnnounceTimer(string label)
+        public void AnnounceTimer(string text)
         {
-            Post(() => _announce.Enqueue((label, Time.unscaledTime + 300f)));
+            Post(() => _announce.Enqueue((text, Time.unscaledTime + 300f)));
         }
 
         void PumpAnnounce()
         {
             if (_announce.Count == 0 || _server == null) return;
-            var (label, until) = _announce.Peek();
+            var (text, until) = _announce.Peek();
             if (Time.unscaledTime > until) { _announce.Dequeue(); return; }
             if (_server.IsBusyForNotification || HasPendingConfirm || _busy) return;
             _announce.Dequeue();
-            _server.SendNotificationAlert("타이머", $"'{label}' 시간이 됐어요", null);
+            // 문구는 TimerStore.DueAnnouncement가 이미 완성해 뒀다 — 여기서 다시 감싸지 않는다.
+            _server.SendNotificationAlert("타이머", text, null);
         }
 
         /// <summary>예약된 종료·재시작 실행 — 작별 인사가 나가기 시작한 뒤(또는 30초 상한).</summary>

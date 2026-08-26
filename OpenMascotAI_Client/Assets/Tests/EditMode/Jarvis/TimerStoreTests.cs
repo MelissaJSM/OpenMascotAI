@@ -90,5 +90,79 @@ namespace OpenMascotAI.Jarvis.Tests
             Assert.AreEqual("회의 1차", left[0].Label);
             Assert.IsFalse(store.Cancel("3"));   // 없는 id가 라벨 부분 일치로 새지 않는다
         }
+
+        // ── 만료 통보 문구 ──────────────────────────────────────────────────
+        // 서버 알림 프롬프트에는 이 문자열 하나만 전달된다 — 길이가 빠지면 모델이 지어낸다
+        // (2026-08-26 실측: 30초 타이머를 "1분짜리 타이머 끝났어요"라고 말했다).
+
+        [Test]
+        public void DueAnnouncement_Timer_CarriesDuration()
+        {
+            var now = new DateTime(2026, 8, 26, 9, 17, 0);
+            var s = new TimerStore(_file);
+            var e = s.AddTimer(30, "멜리사님 타이머", now);
+            Assert.AreEqual("'멜리사님 타이머' 시간이 됐어요 (30초 타이머)", TimerStore.DueAnnouncement(e));
+        }
+
+        [Test]
+        public void DueAnnouncement_Alarm_And_Reminder_CarryDueTime()
+        {
+            var now = new DateTime(2026, 8, 26, 9, 17, 0);
+            var s = new TimerStore(_file);
+            var alarm = s.AddAlarm("07:30", "기상", now);
+            var rem = s.AddReminder("2026-08-27 14:05", "약 먹기", now);
+            Assert.AreEqual("'기상' 시간이 됐어요 (07:30 알람)", TimerStore.DueAnnouncement(alarm));
+            Assert.AreEqual("'약 먹기' 시간이 됐어요 (14:05 알림)", TimerStore.DueAnnouncement(rem));
+        }
+
+        [Test]
+        public void DueAnnouncement_EmptyLabel_FallsBackToKindName()
+        {
+            var now = new DateTime(2026, 8, 26, 9, 17, 0);
+            var s = new TimerStore(_file);
+            var e = s.AddTimer(90, null, now);
+            // 라벨이 비면 AddTimer가 "타이머"를 채운다 — 문구가 라벨 없이 깨지지 않는지만 본다.
+            Assert.AreEqual("'타이머' 시간이 됐어요 (1분 30초 타이머)", TimerStore.DueAnnouncement(e));
+        }
+
+        [Test]
+        public void DueAnnouncement_LegacyEntryWithoutCreated_OmitsDuration()
+        {
+            // created 필드가 없던 시절의 timers.json — 길이를 모르니 종류만 말한다(빈 괄호·엉뚱한 숫자 금지).
+            File.WriteAllText(_file,
+                "[{\"id\":\"1\",\"kind\":\"timer\",\"label\":\"구버전\",\"due\":\"2026-08-26T09:20:00.0000000\"}]");
+            var s = new TimerStore(_file);
+            Assert.AreEqual(1, s.Entries.Count);
+            Assert.AreEqual("'구버전' 시간이 됐어요 (타이머)", TimerStore.DueAnnouncement(s.Entries[0]));
+        }
+
+        [Test]
+        public void Created_SurvivesSaveAndLoad()
+        {
+            var now = new DateTime(2026, 8, 26, 9, 17, 0, DateTimeKind.Local);
+            new TimerStore(_file).AddTimer(45, "왕복", now);
+            var reloaded = new TimerStore(_file);
+            Assert.AreEqual("'왕복' 시간이 됐어요 (45초 타이머)", TimerStore.DueAnnouncement(reloaded.Entries[0]));
+        }
+
+        [Test]
+        public void DueAnnouncement_NullEntry_IsEmpty()
+        {
+            Assert.AreEqual("", TimerStore.DueAnnouncement(null));
+        }
+
+        [TestCase(0, "0초")]
+        [TestCase(45, "45초")]
+        [TestCase(60, "1분")]
+        [TestCase(90, "1분 30초")]
+        [TestCase(3600, "1시간")]
+        [TestCase(3900, "1시간 5분")]
+        [TestCase(86400, "1일")]
+        [TestCase(90000, "1일 1시간")]
+        public void Duration_DropsZeroUnits(int seconds, string expected)
+        {
+            // Remaining과 달리 "1분 0초"처럼 0인 자리를 남기지 않는다.
+            Assert.AreEqual(expected, TimerStore.Duration(TimeSpan.FromSeconds(seconds)));
+        }
     }
 }

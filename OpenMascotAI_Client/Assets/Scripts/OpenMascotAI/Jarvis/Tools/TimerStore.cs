@@ -14,6 +14,8 @@ namespace OpenMascotAI.Jarvis.Tools
         public string Kind;
         public string Label;
         public DateTime Due;
+        /// <summary>예약한 시각 — 타이머 길이(Due - Created) 계산용. 구 저장 파일에는 없어서 MinValue일 수 있다.</summary>
+        public DateTime Created;
     }
 
     /// <summary>
@@ -43,7 +45,7 @@ namespace OpenMascotAI.Jarvis.Tools
         public TimerEntry AddTimer(int seconds, string label, DateTime now)
         {
             if (seconds <= 0) throw new ArgumentException("타이머는 1초 이상이어야 해요");
-            lock (_gate) return Add(KindTimer, Label(label, "타이머"), now.AddSeconds(seconds));
+            lock (_gate) return Add(KindTimer, Label(label, "타이머"), now.AddSeconds(seconds), now);
         }
 
         /// <summary>"HH:mm"·"H:mm"·"HHmm" 시각. 오늘 그 시각이 이미 지났으면 내일로 잡는다.</summary>
@@ -52,22 +54,22 @@ namespace OpenMascotAI.Jarvis.Tools
             ParseHourMinute(time, out int h, out int m);
             var due = new DateTime(now.Year, now.Month, now.Day, h, m, 0, now.Kind);
             if (due <= now) due = due.AddDays(1);
-            lock (_gate) return Add(KindAlarm, Label(label, "알람"), due);
+            lock (_gate) return Add(KindAlarm, Label(label, "알람"), due, now);
         }
 
         /// <summary>"yyyy-MM-dd HH:mm"(T 구분자·초 포함 허용) 또는 연도 없는 "MM-dd HH:mm"(지났으면 내년).</summary>
         public TimerEntry AddReminder(string when, string text, DateTime now)
         {
             var due = ParseDateTime(when, now);   // 파싱 예외는 락 밖에서 던진다
-            lock (_gate) return Add(KindReminder, Label(text, "알림"), due);
+            lock (_gate) return Add(KindReminder, Label(text, "알림"), due, now);
         }
 
         static string Label(string raw, string fallback) => string.IsNullOrWhiteSpace(raw) ? fallback : raw.Trim();
 
         /// <summary>락을 잡은 채로만 부른다.</summary>
-        TimerEntry Add(string kind, string label, DateTime due)
+        TimerEntry Add(string kind, string label, DateTime due, DateTime now)
         {
-            var e = new TimerEntry { Id = _nextId++.ToString(CultureInfo.InvariantCulture), Kind = kind, Label = label, Due = due };
+            var e = new TimerEntry { Id = _nextId++.ToString(CultureInfo.InvariantCulture), Kind = kind, Label = label, Due = due, Created = now };
             _entries.Add(e);
             Sort();
             Save();
@@ -130,6 +132,38 @@ namespace OpenMascotAI.Jarvis.Tools
                 }
                 return sb.ToString();
             }
+        }
+
+        /// <summary>
+        /// 만료 통보 문구. 서버 알림 프롬프트(notification.py)에는 이 문자열 하나만 전달되므로
+        /// 종류·길이가 빠지면 모델이 지어낸다 — 2026-08-26 실측에서 30초 타이머를 "1분짜리 타이머"라고 말했다.
+        /// </summary>
+        public static string DueAnnouncement(TimerEntry e)
+        {
+            if (e == null) return "";
+            string label = string.IsNullOrEmpty(e.Label) ? KindName(e.Kind) : e.Label;
+            return "'" + label + "' 시간이 됐어요 (" + DueDetail(e) + ")";
+        }
+
+        /// <summary>괄호 안 상세 — 타이머는 길이, 알람·알림은 예정 시각. 길이를 모르면(구 저장 파일) 종류만.</summary>
+        static string DueDetail(TimerEntry e)
+        {
+            if (e.Kind != KindAlarm && e.Kind != KindReminder)
+            {
+                var span = e.Due - e.Created;
+                return e.Created > DateTime.MinValue && span.Ticks > 0 ? Duration(span) + " 타이머" : "타이머";
+            }
+            return e.Due.ToString("HH:mm", CultureInfo.InvariantCulture) + " " + KindName(e.Kind);
+        }
+
+        /// <summary>기간 한국어 표기 — Remaining과 달리 0인 자리를 떨군다("1분 0초"가 아니라 "1분").</summary>
+        public static string Duration(TimeSpan ts)
+        {
+            if (ts.Ticks <= 0) return "0초";
+            if (ts.TotalDays >= 1) return ts.Hours > 0 ? $"{(int)ts.TotalDays}일 {ts.Hours}시간" : $"{(int)ts.TotalDays}일";
+            if (ts.TotalHours >= 1) return ts.Minutes > 0 ? $"{(int)ts.TotalHours}시간 {ts.Minutes}분" : $"{(int)ts.TotalHours}시간";
+            if (ts.TotalMinutes >= 1) return ts.Seconds > 0 ? $"{(int)ts.TotalMinutes}분 {ts.Seconds}초" : $"{(int)ts.TotalMinutes}분";
+            return $"{ts.Seconds}초";
         }
 
         public static string KindName(string kind)
@@ -222,6 +256,10 @@ namespace OpenMascotAI.Jarvis.Tools
                     if (!(Str(o, "due") is string ds)) continue;
                     if (!DateTime.TryParse(ds, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var due)) continue;
                     var e = new TimerEntry { Id = Str(o, "id"), Kind = Str(o, "kind") ?? KindTimer, Label = Str(o, "label") ?? "", Due = due };
+                    // created는 나중에 추가된 필드 — 없는 구 파일도 그대로 읽고, 길이 표기만 생략된다.
+                    if (Str(o, "created") is string cs
+                        && DateTime.TryParse(cs, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var created))
+                        e.Created = created;
                     if (string.IsNullOrEmpty(e.Id)) noId.Add(e);
                     else if (int.TryParse(e.Id, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) && n > max) max = n;
                     _entries.Add(e);
@@ -254,6 +292,7 @@ namespace OpenMascotAI.Jarvis.Tools
                     {
                         ["id"] = e.Id, ["kind"] = e.Kind, ["label"] = e.Label,
                         ["due"] = e.Due.ToString("o", CultureInfo.InvariantCulture),
+                        ["created"] = e.Created.ToString("o", CultureInfo.InvariantCulture),
                     });
                 File.WriteAllText(_file, JarvisJson.Write(list), Encoding.UTF8);
             }

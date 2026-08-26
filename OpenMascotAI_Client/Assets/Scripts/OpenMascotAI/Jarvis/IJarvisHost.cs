@@ -46,8 +46,10 @@ namespace OpenMascotAI.Jarvis
         Task<byte[]> CaptureScreenJpegAsync(int monitor, string windowTitle, CancellationToken ct);
         /// <summary>Windows 토스트/풍선 알림.</summary>
         void ShowToast(string title, string text);
-        /// <summary>타이머·알람 만료를 캐릭터가 말하게 한다(서버 notification 경로, 바쁘면 재시도 큐).</summary>
-        void AnnounceTimer(string label);
+        /// <summary>타이머·알람 만료를 캐릭터가 말하게 한다(서버 notification 경로, 바쁘면 재시도 큐).
+        /// 라벨이 아니라 **완성된 통보 문구**를 받는다 — 서버 알림 프롬프트에 이 문자열만 전달되므로
+        /// 종류·길이가 빠지면 모델이 지어낸다(TimerStore.DueAnnouncement).</summary>
+        void AnnounceTimer(string text);
         /// <summary>클립보드 텍스트 읽기 — 메인스레드에서만 부른다(클립보드 도구는 NeedsMainThread=true). 비었으면 빈 문자열.</summary>
         string ClipboardGet();
         /// <summary>클립보드 텍스트 쓰기 — 메인스레드 전용.</summary>

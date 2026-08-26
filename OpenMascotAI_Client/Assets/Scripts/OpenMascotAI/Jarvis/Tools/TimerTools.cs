@@ -41,7 +41,8 @@ namespace OpenMascotAI.Jarvis.Tools
                 {
                     var label = string.IsNullOrEmpty(e.Label) ? TimerStore.KindName(e.Kind) : e.Label;
                     host?.ShowToast(AppInfo.DisplayName, $"{label} 시간이에요");
-                    host?.AnnounceTimer(label);
+                    // 캐릭터에게는 종류·길이까지 실어 보낸다 — 라벨만 주면 모델이 길이를 지어낸다(실측).
+                    host?.AnnounceTimer(TimerStore.DueAnnouncement(e));
                 }
             }
         }
