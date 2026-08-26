@@ -30,7 +30,10 @@ namespace OpenMascotAI.Jarvis.Tools
                     default: return Task.FromResult(ToolOutcome.Failure("unknown_action", action));
                 }
                 Win32.Tap(vk);
-                return Task.FromResult(ToolOutcome.Success(action));
+                // 미디어 키는 '보냈다'까지만 안다 — 어떤 앱이 어떻게 반응했는지, 지금 무슨 곡인지는 알 수 없다.
+                // 모르는 자리를 비워 두면 모델이 채워 넣는다(타이머 길이를 지어낸 것과 같은 계열) — 모른다고 적는다.
+                return Task.FromResult(ToolOutcome.Success(
+                    $"미디어 키 '{MediaActionName(action)}'를 보냈어요 — 지금 재생 중인 곡은 알 수 없어요(get_now_playing으로 확인)"));
             });
 
             yield return new LambdaTool("get_now_playing", JarvisCategories.Media, (a, h, ct) => Task.Run(() =>
@@ -41,9 +44,9 @@ namespace OpenMascotAI.Jarvis.Tools
                     var line = (r.Stdout ?? "").Trim();
                     if (r.ExitCode != 0 || line.Length == 0 || line == "NONE")
                         return ToolOutcome.NotSupported("재생 중인 미디어가 없어요");
-                    var parts = line.Split('|');
-                    if (parts.Length < 4) return ToolOutcome.NotSupported("재생 중인 미디어가 없어요");
-                    return ToolOutcome.Success($"{parts[0]} | {parts[1]} | {parts[2]} | {parts[3]}");
+                    var text = FormatNowPlaying(line);
+                    if (text == null) return ToolOutcome.NotSupported("재생 중인 미디어가 없어요");
+                    return ToolOutcome.Success(text);
                 }
                 catch (Exception e) { return ToolOutcome.NotSupported("지금 재생 정보를 가져오지 못했어요: " + e.Message); }
             }, ct));
@@ -63,6 +66,41 @@ namespace OpenMascotAI.Jarvis.Tools
         }
 
         // AsTask 리플렉션 헬퍼로 WinRT IAsyncOperation을 동기 대기 — 세션/미디어 속성이 없으면(예외) 'NONE'을 찍는다.
+        /// <summary>media_control 동작 이름 — 결과 문구용. 모르는 값은 그대로 돌려준다(호출부가 이미 걸렀다).</summary>
+        public static string MediaActionName(string action)
+        {
+            switch ((action ?? "").Trim().ToLowerInvariant())
+            {
+                case "play_pause": return "재생/일시정지";
+                case "next": return "다음 곡";
+                case "prev": return "이전 곡";
+                case "stop": return "정지";
+                default: return action ?? "";
+            }
+        }
+
+        /// <summary>
+        /// NowPlayingScript 출력("제목|아티스트|앱|상태")을 라벨 붙인 한 줄로. 쓸 수 없으면 null.
+        ///
+        /// 라벨이 필요한 이유: 라벨 없이 넘기면 모델이 어느 칸이 제목이고 어느 칸이 가수인지 뒤집는다.
+        /// 빈 칸도 "(없음)"으로 채운다 — 비워 두면 모델이 지어낸다.
+        /// </summary>
+        public static string FormatNowPlaying(string line)
+        {
+            var raw = (line ?? "").Trim();
+            if (raw.Length == 0 || raw == "NONE") return null;
+            var parts = raw.Split('|');
+            if (parts.Length < 4) return null;
+            return "제목: " + Field(parts[0]) + " | 아티스트: " + Field(parts[1])
+                 + " | 앱: " + Field(parts[2]) + " | 상태: " + Field(parts[3]);
+        }
+
+        static string Field(string v)
+        {
+            var t = (v ?? "").Trim();
+            return t.Length == 0 ? "(없음)" : t;
+        }
+
         const string NowPlayingScript = @"
 try {
     Add-Type -AssemblyName System.Runtime.WindowsRuntime
