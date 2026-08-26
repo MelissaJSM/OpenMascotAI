@@ -34,6 +34,20 @@ def test_addendum_mentions_core_rules():
     assert len(a) < 900, "프롬프트 토큰 절약 — 짧게 유지"
 
 
+def test_addendum_forbids_faking_scheduled_tool_completion():
+    """예약형 도구(타이머·알람·리마인더)의 결과를 완료로 각색하지 말라는 지시가 있어야 한다.
+
+    2026-08-26 실측: set_timer가 "10초 뒤에 알려드릴게요"를 돌려줬는데 모델이 만료 5초 전에
+    "[알람] [띠링! 10초 끝났어요!"라고 응답했다. 실제 알림은 클라이언트가 따로 보내므로
+    사용자에게는 같은 사건이 두 번 온 것처럼 보인다.
+    """
+    a = llm_prompts.JARVIS_SYSTEM_ADDENDUM
+    for kw in ("타이머", "알람", "리마인더", "예약"):
+        assert kw in a, f"예약형 도구 지시에 '{kw}'가 없다"
+    scheduled = next(ln for ln in a.splitlines() if "타이머" in ln)
+    assert "지어내지" in scheduled, "완료를 지어내지 말라는 금지가 명시되어야 한다"
+
+
 # ── 자동 RAG 경로 토글·턴 캐시 ───────────────────────────────────
 
 def _persona(monkeypatch):

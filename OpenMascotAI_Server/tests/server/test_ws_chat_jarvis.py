@@ -209,6 +209,95 @@ def test_single_tool_roundtrip(env):
     assert tool_waiter.pending_count("c1") == 0
 
 
+def test_scheduled_tool_result_is_marked_pending(env):
+    """예약형 도구(set_timer)의 결과에는 '아직 안 울렸다'는 표시가 붙어야 한다.
+
+    2026-08-26 실측: 표시가 없을 때 모델이 만료 5초 전에 "[알람] 띠링! 10초 끝났어요!"라고
+    완료를 지어냈고, 그 응답이 로그→히스토리로 돌아 재발을 부추겼다.
+    """
+    env.replies.append(_msg("타이머 걸게요", [("set_timer", {"seconds": 30, "label": "테스트"})]))
+    env.replies.append(_msg("30초 뒤에 알려줄게요"))
+    ws = FakeWebSocket()
+
+    async def resolver(task):
+        req = await ws.next_request()
+        tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": True,
+                                                   "output": "[1] 테스트 — 30초 뒤에 알려드릴게요"})
+
+    _run(ws, {"text": "30초 타이머", "jarvis": _jarvis()}, resolver=resolver)
+    payload = json.loads(env.seen[1][0][-1]["content"])
+    assert payload["pending"] is True, "예약형 도구 결과에 pending 표시가 없다"
+    assert "지어내지" in payload["note"]
+    assert payload["output"] == "[1] 테스트 — 30초 뒤에 알려드릴게요", "원래 출력은 그대로 남는다"
+
+
+@pytest.mark.parametrize("delay,expected", [(30, True), (0, False)])
+def test_power_is_pending_only_when_delayed(env, delay, expected):
+    """power는 인자에 달렸다 — delay_sec>0이면 예약 종료라 아직 아무 일도 안 일어났다."""
+    env.replies.append(_msg("", [("power", {"action": "shutdown", "delay_sec": delay})]))
+    env.replies.append(_msg("알겠어요"))
+    ws = FakeWebSocket()
+
+    async def resolver(task):
+        req = await ws.next_request()
+        tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": True, "output": "종료할게요"})
+
+    _run(ws, {"text": "꺼줘", "jarvis": _jarvis()}, resolver=resolver)
+    payload = json.loads(env.seen[1][0][-1]["content"])
+    assert payload.get("pending", False) is expected
+
+
+@pytest.mark.parametrize("args", [
+    {"action": "shutdown", "delay_sec": "곧"},   # 숫자가 아님(스키마가 막지만 판정이 죽으면 안 된다)
+    {"action": "shutdown", "delay_sec": None},
+    {"action": "lock"},                          # delay_sec 자체가 없음
+    None,                                        # 인자 없음
+])
+def test_is_scheduled_never_raises_on_odd_power_args(args):
+    """예약 판정은 어떤 인자가 와도 예외 없이 False로 떨어져야 한다 — 여기서 던지면 턴 전체가 깨진다."""
+    assert chat._is_scheduled("power", args) is False
+
+
+def test_is_scheduled_covers_all_reservation_tools():
+    """전수조사(2026-08-26)에서 추린 예약형 목록 — 새 예약 도구가 생기면 여기에 추가한다."""
+    for name in ("set_timer", "set_alarm", "add_reminder"):
+        assert chat._is_scheduled(name, {}) is True
+    assert chat._is_scheduled("power", {"delay_sec": 30}) is True
+    assert chat._is_scheduled("power", {"delay_sec": 0}) is False
+    for name in ("launch_app", "notify", "media_control", "mascot"):
+        assert chat._is_scheduled(name, {"delay_sec": 30}) is False, name
+
+
+def test_non_scheduled_tool_result_has_no_pending_marker(env):
+    """즉시 끝나는 도구에는 pending을 붙이지 않는다 — 불필요한 토큰·혼동 방지."""
+    env.replies.append(_msg("", [("launch_app", {"name_or_path": "notepad"})]))
+    env.replies.append(_msg("켰어요"))
+    ws = FakeWebSocket()
+
+    async def resolver(task):
+        req = await ws.next_request()
+        tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": True, "output": "pid 1"})
+
+    _run(ws, {"text": "메모장", "jarvis": _jarvis()}, resolver=resolver)
+    payload = json.loads(env.seen[1][0][-1]["content"])
+    assert "pending" not in payload and "note" not in payload
+
+
+def test_failed_scheduled_tool_is_not_marked_pending(env):
+    """실패한 예약은 예약된 게 아니다 — pending을 붙이면 모델이 걸린 줄 안다."""
+    env.replies.append(_msg("", [("set_alarm", {"time": "99:99"})]))
+    env.replies.append(_msg("시간을 못 알아듣겠어요"))
+    ws = FakeWebSocket()
+
+    async def resolver(task):
+        req = await ws.next_request()
+        tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": False, "error": "bad_time"})
+
+    _run(ws, {"text": "알람", "jarvis": _jarvis()}, resolver=resolver)
+    payload = json.loads(env.seen[1][0][-1]["content"])
+    assert payload["ok"] is False and "pending" not in payload
+
+
 def test_denied_result_is_passed_to_llm_and_reported(env):
     env.replies.append(_msg("", [("move_to_recycle_bin", {"path": "a.txt"})]))
     env.replies.append(_msg("알겠어요, 안 지울게요"))

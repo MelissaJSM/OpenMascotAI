@@ -236,8 +236,36 @@ def _assistant_tool_calls_message(msg: dict, calls: list) -> dict:
     }
 
 
-def _tool_result_payload(result: dict) -> dict:
-    """클라이언트 tool_result를 모델에게 돌려줄 최소 페이로드로 축약(출력은 길이 상한)."""
+# 예약형 도구 — 결과가 '앞으로 일어날 약속'이라 모델이 완료로 각색하기 쉽다.
+# 실측(2026-08-26): set_timer가 "10초 뒤에 알려드릴게요"를 돌려줬는데 만료 5초 전에
+# "[알람] 띠링! 10초 끝났어요!"라고 응답했다. 시스템 프롬프트 지시(JARVIS_SYSTEM_ADDENDUM)만으로도
+# 깨끗한 히스토리에서는 잡히지만, 한 번 지어내면 그 응답이 로그→히스토리로 돌아 재발을 부른다.
+# 그래서 생성 지점 바로 옆인 도구 결과에도 못을 박는다.
+_SCHEDULED_TOOLS = frozenset({"set_timer", "set_alarm", "add_reminder"})
+_PENDING_NOTE = "예약만 됐다. 아직 실행되지 않았으니 완료·알림을 지어내지 말 것. 결과는 때가 되면 따로 온다."
+
+
+def _is_scheduled(name: str, args: dict) -> bool:
+    """결과가 '앞으로 일어날 약속'인 호출인가.
+
+    power는 이름만으로는 알 수 없다 — delay_sec>0이면 예약 종료(shutdown /t)라 아직 아무 일도
+    일어나지 않았고, 0이면 잠금·절전처럼 그 자리에서 끝난다. 전수조사 2026-08-26.
+    """
+    if name in _SCHEDULED_TOOLS:
+        return True
+    if name == "power":
+        try:
+            return int((args or {}).get("delay_sec") or 0) > 0
+        except (TypeError, ValueError):
+            return False
+    return False
+
+
+def _tool_result_payload(result: dict, name: str = "", args: dict = None) -> dict:
+    """클라이언트 tool_result를 모델에게 돌려줄 최소 페이로드로 축약(출력은 길이 상한).
+
+    예약형 호출이 성공하면 pending 표시를 덧붙인다 — 완료로 읽히지 않게.
+    """
     payload = {"ok": bool(result.get("ok"))}
     output = result.get("output")
     if output is not None:
@@ -245,6 +273,9 @@ def _tool_result_payload(result: dict) -> dict:
     error = result.get("error")
     if error:
         payload["error"] = str(error)
+    if payload["ok"] and _is_scheduled(name, args):
+        payload["pending"] = True
+        payload["note"] = _PENDING_NOTE
     return payload
 
 
@@ -378,7 +409,7 @@ async def _dispatch_tool_batch(websocket: WebSocket, conn_key: str, calls: list,
                                                          "error": "captured image not found"}))
             continue
 
-        tool_msgs.append(_tool_message(call.id, _tool_result_payload(result)))
+        tool_msgs.append(_tool_message(call.id, _tool_result_payload(result, call.name, call.args)))
 
     if captured:
         tool_msgs.append({"role": "user", "content": _capture_followup(captured)})
