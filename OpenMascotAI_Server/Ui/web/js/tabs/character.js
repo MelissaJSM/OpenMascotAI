@@ -86,7 +86,8 @@ export function init(_state) {
   const status = document.getElementById("ch-generate-status");
 
   const refreshGate = () => {
-    btn.disabled = serverRunning;
+    // 생성 요청 중(busy)에는 status 재수신(running=false)이 와도 버튼을 다시 켜지 않는다
+    btn.disabled = serverRunning || !!btn.dataset.busy;
     if (serverRunning) status.textContent = "서버 구동 중에는 생성할 수 없습니다 — 서버 정지 후 사용";
     else if (!btn.dataset.busy) status.textContent = "";
   };
