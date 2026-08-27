@@ -369,9 +369,12 @@ async def _dispatch_tool_batch(websocket: WebSocket, conn_key: str, calls: list,
     - executed/extra_image_paths는 호출자의 리스트에 그대로 덧붙인다(로그 요약·이미지 첨부용).
     - SERVER_TOOLS(web_search·read_webpage)는 클라 왕복 없이 서버가 직접 실행한다 —
       turn_cache로 자동 RAG 경로·같은 턴의 재검색과 중복을 막는다.
+    - say(실행 전 한마디)가 비어 있으면 첫 클라 요청에 한해 jarvis_tools.default_say로
+      채운다 — 모델이 준 한마디가 있으면 그대로 쓴다.
     """
     tool_msgs = []
     captured = 0
+    say_pending = True          # 실행 전 한마디는 이번 배치의 **첫 클라 요청**에만 붙인다
 
     for index, call in enumerate(calls):
         err = _BUDGET_ERROR if index >= budget else (call.error or jarvis_tools.validate_args(call.name, call.args))
@@ -386,9 +389,12 @@ async def _dispatch_tool_batch(websocket: WebSocket, conn_key: str, calls: list,
             result = await _run_server_tool(websocket, call, jarvis, tool_timeout, turn_cache)
         else:
             risk = jarvis_tools.risk_for(call.name, call.args, jarvis)
-            result = await _request_tool_result(websocket, conn_key, call, risk, say,
+            # 모델이 tool_calls와 함께 평문을 안 낸 경우(재학습 Qwen LoRA 실측 0/26,
+            # 스펙 부록 D)만 카테고리별 기본 문구로 채운다 — 모델이 준 한마디는 덮지 않는다.
+            req_say = (say or jarvis_tools.default_say(call.name, call.id)) if say_pending else None
+            result = await _request_tool_result(websocket, conn_key, call, risk, req_say,
                                                 tool_timeout, confirm_wait)
-            say = None  # 실행 전 한마디("메모장 켤게요")는 이번 배치의 첫 요청에만
+            say_pending = False   # 실행 전 한마디("메모장 켤게요")는 이번 배치의 첫 요청에만
 
         ok = bool(result.get("ok"))
         error = result.get("error")

@@ -206,8 +206,9 @@ def test_full_catalog_token_budget_heuristic():
     상한 7950 — 실측 카탈로그(88개 도구, 설명 최대 120자·서버 실행 도구만 200자)가 계획서 초안
     (약 70개·≤12단어) 대비 커진 상태를 반영한 값이다(2026-08-22 측정 7274 → 2026-08-24
     search_in_files 추가로 7547 → 2026-08-25 web_search·read_webpage 추가로 7786 + 여유분).
-    슬롯 컨텍스트 10240 중 도구 선언이 차지하는 몫이라, 더 늘릴 때는 실측(부록 A: 실제 4,630 토큰,
-    휴리스틱이 1.53배 과대추정)과 오호출률을 함께 확인할 것."""
+    슬롯 컨텍스트 12288(2026-08-27 상향, 이전 10240) 중 도구 선언이 차지하는 몫이라, 더 늘릴 때는
+    실측(부록 A: gemma-4 실제 4,630 토큰으로 휴리스틱이 1.53배 과대추정 / 부록 C: Qwen3.8 실제
+    6,533 토큰으로 1.16배)과 오호출률을 함께 확인할 것."""
     all_on = {f"allow_{c}": True for c in jt.CATEGORIES}
     assert jt.estimate_tools_tokens(jt.build_tools(all_on), None) <= 7950
 
@@ -243,3 +244,55 @@ def test_parse_tool_calls_tag_fallback_nested_braces_and_multiple_calls():
     calls = jt.parse_tool_calls({"content": content})
     assert [c.name for c in calls] == ["a", "b"]
     assert calls[0].args == {"x": {"y": 1}} and calls[1].args == {"t": "a{b}c"}
+
+
+# ── default_say — 모델이 say를 안 줬을 때의 기본 한마디 (스펙 부록 D.9) ────────
+
+def test_default_say_covers_every_category_within_limits():
+    """카테고리 전수 + 길이·변형 수 가드. 20자를 넘으면 클라 말풍선이 두 줄로 터진다."""
+    assert set(jt.DEFAULT_SAY) == set(jt.CATEGORIES)
+    for category, variants in jt.DEFAULT_SAY.items():
+        assert 2 <= len(variants) <= 3, category
+        for line in variants:
+            assert line.strip() == line and line
+            assert len(line) <= jt.SAY_MAX_CHARS, (category, line)
+
+
+def test_default_say_lines_have_no_addressee():
+    """호칭은 캐릭터마다 다르다(멜리사님/오빠) — 기본 문구는 호칭 없이 정중체만 쓴다."""
+    for variants in list(jt.DEFAULT_SAY.values()) + [jt.GENERIC_SAY]:
+        for line in variants:
+            for banned in ("님", "오빠", "당신", "너"):
+                assert banned not in line, line
+
+
+def test_default_say_is_deterministic_per_call_id():
+    for call_id in ("tc0", "abc123", ""):
+        assert jt.default_say("launch_app", call_id) == jt.default_say("launch_app", call_id)
+
+
+def test_default_say_varies_across_call_ids():
+    """같은 도구라도 턴이 바뀌면(call_id가 바뀌면) 늘 같은 대사를 반복하지 않는다."""
+    seen = {jt.default_say("launch_app", f"tc{i}") for i in range(20)}
+    assert len(seen) >= 2
+    assert seen <= set(jt.DEFAULT_SAY["app"])
+
+
+def test_default_say_follows_the_tool_category():
+    assert jt.default_say("take_note", "a") in jt.DEFAULT_SAY["notes"]
+    assert jt.default_say("web_search", "a") in jt.DEFAULT_SAY["web"]
+    assert jt.default_say("capture_screen", "a") in jt.DEFAULT_SAY["screen"]
+
+
+def test_default_say_unknown_tool_falls_back_without_raising():
+    for name in ("does_not_exist", "", None, 123):
+        assert jt.default_say(name, "tc0") in jt.GENERIC_SAY
+    assert jt.default_say("launch_app", None) in jt.DEFAULT_SAY["app"]
+
+
+def test_default_say_hash_is_stable_across_processes():
+    """내장 hash()는 프로세스마다 시드가 달라진다 — crc32 고정 해시여야 한다."""
+    import zlib
+    variants = jt.DEFAULT_SAY["app"]
+    expected = variants[zlib.crc32(b"tc7") % len(variants)]
+    assert jt.default_say("launch_app", "tc7") == expected

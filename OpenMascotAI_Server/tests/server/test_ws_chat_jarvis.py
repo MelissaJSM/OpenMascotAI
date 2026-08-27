@@ -12,6 +12,7 @@ from types import SimpleNamespace
 
 import pytest
 
+import Core.ai.jarvis_tools as jarvis_tools
 import Core.runtime.server_config as server_config
 import Core.server.handlers.chat as chat
 from Core.server.tool_waiter import tool_waiter
@@ -305,7 +306,9 @@ def test_denied_result_is_passed_to_llm_and_reported(env):
 
     async def resolver(task):
         req = await ws.next_request()
-        assert req["risk"] == "confirm" and req["say"] is None
+        assert req["risk"] == "confirm"
+        # 모델이 content를 비워 보내도 침묵하지 않는다 — file 카테고리 기본 한마디
+        assert req["say"] in jarvis_tools.DEFAULT_SAY["file"]
         tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": False, "error": "denied_by_user"})
 
     _run(ws, {"text": "a.txt 지워", "jarvis": _jarvis()}, resolver=resolver)
@@ -807,3 +810,63 @@ def test_say_is_kept_for_the_first_client_tool_after_a_server_tool(env, fake_ddg
     _run(ws, {"text": "?", "jarvis": _jarvis()}, resolver=resolver)
     assert len(ws.requests) == 1 and ws.requests[0]["name"] == "launch_app"
     assert ws.requests[0]["say"] == "검색하고 켤게요"
+
+
+# ── say 기본 문구 폴백 (재학습 Qwen LoRA content='' 회귀, 스펙 부록 D.9) ──────
+
+def _first_say(env, ws, content, tool=("launch_app", {"name_or_path": "notepad"})):
+    env.replies.append(_msg(content, [tool]))
+    env.replies.append(_msg("했어요"))
+
+    async def resolver(task):
+        await _resolve_next(ws)
+
+    _run(ws, {"text": "?", "jarvis": _jarvis()}, resolver=resolver)
+    return ws.requests[0]["say"]
+
+
+@pytest.mark.parametrize("content", ["", "   ", "\n\t"])
+def test_empty_model_say_is_replaced_by_a_category_default(env, content):
+    """모델이 tool_calls만 내고 평문을 비우면(신 LoRA 실측 0/26) 침묵 대신 기본 한마디."""
+    say = _first_say(env, FakeWebSocket(), content)
+    assert say in jarvis_tools.DEFAULT_SAY["app"]
+    assert 0 < len(say) <= jarvis_tools.SAY_MAX_CHARS
+
+
+def test_real_model_say_is_never_overridden(env):
+    assert _first_say(env, FakeWebSocket(), "메모장 켤게요") == "메모장 켤게요"
+
+
+def test_default_say_matches_the_tool_category(env):
+    say = _first_say(env, FakeWebSocket(), "", ("take_note", {"text": "회의 10시"}))
+    assert say in jarvis_tools.DEFAULT_SAY["notes"]
+
+
+def test_default_say_only_goes_to_the_first_request_of_a_batch(env):
+    """기본 문구를 채워도 '배치의 첫 요청에만'이라는 기존 규칙은 그대로다."""
+    env.replies.append(_msg("", [("get_volume", {}), ("get_datetime", {})]))
+    env.replies.append(_msg("둘 다 봤어요"))
+    ws = FakeWebSocket()
+    seen = []
+
+    async def resolver(task):
+        for out in ("50%", "12:00"):
+            req = await ws.next_request()
+            seen.append(req["say"])
+            tool_waiter.resolve("c1", req["call_id"],
+                                {"call_id": req["call_id"], "ok": True, "output": out})
+
+    _run(ws, {"text": "x", "jarvis": _jarvis()}, resolver=resolver)
+    assert seen[0] in jarvis_tools.DEFAULT_SAY["system"] and seen[1] is None
+
+
+def test_server_executed_tools_send_no_tool_request_even_with_a_default_say(env, fake_ddgs):
+    """web_search·read_webpage는 클라 왕복 자체가 없다 — 기본 문구가 유출되면 안 된다."""
+    env.replies.append(_msg("", [("web_search", {"query": "q"}),
+                                 ("read_webpage", {"url": "https://e.com"})]))
+    env.replies.append(_msg("찾았어요"))
+    ws = FakeWebSocket()
+
+    _run(ws, {"text": "?", "jarvis": _jarvis()})
+    assert ws.requests == [], "서버 실행 도구는 tool_request를 보내지 않는다"
+    assert not [m for m in ws.sent if m["op"] == "tool_request"]

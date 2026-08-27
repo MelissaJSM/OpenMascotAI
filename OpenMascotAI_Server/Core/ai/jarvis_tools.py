@@ -10,6 +10,7 @@ import json
 import os
 import re
 import uuid
+import zlib
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -527,6 +528,56 @@ def parse_tool_calls(message: Optional[dict]) -> List[ToolCall]:
             tc = _from_obj(obj)
             if tc: return [tc]
     return []
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# tool_request.say — 실행 전 한마디 기본 문구
+#
+# say는 원래 모델이 tool_calls와 함께 낸 평문(content)이다. 그런데 재학습 Qwen LoRA는
+# 순수 함수 호출만 내보내 content=''가 되고(실측 2026-08-26, 0/26 — 스펙 부록 D),
+# 확인 팝업이 뜨거나 검색이 도는 동안 마스코트가 그냥 침묵한다. 모델이 아무것도 주지
+# 않았을 때만 이 표에서 한 줄을 골라 채운다 — **모델이 준 한마디는 절대 덮지 않는다.**
+#
+# 규칙: 카테고리별 2~3개, 각 20자 이하, 정중체, **호칭 없음**
+# (캐릭터마다 멜리사님/오빠로 갈리므로 호칭이 들어가면 다른 캐릭터에서 어색해진다).
+# 어떤 줄을 고를지는 call_id 해시로 정한다 — 같은 call_id면 늘 같은 줄(테스트 안정),
+# 턴이 바뀌면 call_id가 바뀌어 매번 똑같은 대사를 반복하지 않는다.
+# ──────────────────────────────────────────────────────────────────────────────
+DEFAULT_SAY: Dict[str, Tuple[str, ...]] = {
+    "app":       ("바로 할게요", "지금 열게요", "금방 해드릴게요"),
+    "window":    ("바로 할게요", "창 좀 볼게요", "금방 정리할게요"),
+    "system":    ("바로 볼게요", "시스템 좀 볼게요", "금방 확인할게요"),
+    "display":   ("화면 좀 만질게요", "바로 맞출게요", "금방 조절할게요"),
+    "file":      ("파일 좀 볼게요", "파일 찾아볼게요", "바로 처리할게요"),
+    "web":       ("확인해 볼게요", "찾아볼게요", "검색해 볼게요"),
+    "shell":     ("바로 실행할게요", "조심히 해볼게요", "금방 돌려볼게요"),
+    "media":     ("소리 좀 만질게요", "바로 틀게요", "금방 맞출게요"),
+    "input":     ("바로 입력할게요", "제가 눌러둘게요", "금방 해둘게요"),
+    "timer":     ("적어둘게요", "타이머 맞출게요", "시간 맞춰둘게요"),
+    "clipboard": ("적어둘게요", "복사해 둘게요", "잠깐 담아둘게요"),
+    "notes":     ("적어둘게요", "메모해 둘게요", "받아 적을게요"),
+    "screen":    ("확인해 볼게요", "화면 좀 볼게요", "잠깐 볼게요"),
+    "self":      ("바로 바꿀게요", "제 모습 좀 바꿀게요", "금방 할게요"),
+    "network":   ("연결 좀 볼게요", "확인해 볼게요", "금방 확인할게요"),
+}
+# 카탈로그에 없는 이름(모델 환각·구버전 클라이언트)이 와도 예외 없이 무난한 한마디를 준다.
+GENERIC_SAY: Tuple[str, ...] = ("잠시만요", "바로 할게요", "금방 할게요")
+SAY_MAX_CHARS = 20
+
+
+def default_say(name: str, call_id: str = "") -> str:
+    """모델이 say를 안 줬을 때 쓸 기본 한마디 — 도구 카테고리별 표에서 call_id로 고른다.
+
+    순수 함수이며 예외를 던지지 않는다: 모르는 도구/빈 이름은 GENERIC_SAY로 떨어진다.
+    call_id 해시는 zlib.crc32 — 파이썬 내장 hash()는 프로세스마다 시드가 달라
+    같은 call_id가 재기동 뒤 다른 줄을 고른다(테스트도 불안정해진다).
+    """
+    spec = get_tool(name) if isinstance(name, str) else None
+    variants = DEFAULT_SAY.get(spec.category) if spec is not None else None
+    if not variants:
+        variants = GENERIC_SAY
+    key = str(call_id or "").encode("utf-8", "replace")
+    return variants[zlib.crc32(key) % len(variants)]
 
 
 def estimate_tools_tokens(tools: List[dict], tokenizer) -> int:
