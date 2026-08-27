@@ -65,7 +65,7 @@ OS 단축키(Win+Shift+화살표)로 옮겨도 주 모니터로 되돌아온다.
   (`UISettingEnums.DropDownEnum` 신규 항목 + 씬 편집).
 - 목록은 설정 창을 열 때마다 현재 모니터 목록으로 갱신.
 - 바인딩은 기존 `SettingsBindingInstaller`의 `AddDropdownText` 패턴,
-  onChanged에서 ②를 호출해 즉시 적용.
+  확인 커밋 시(`RunCommitSideEffects`) 변경된 경우에만 ②를 호출해 적용.
 
 ## 오류 처리
 
