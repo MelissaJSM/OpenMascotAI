@@ -114,7 +114,8 @@ export function init(_state) {
       document.getElementById("ch-search").value = res.search;
       status.textContent = "완료 — 컨셉·검색 지시어를 확인하고 '적용'으로 저장하세요";
     } catch (err) {
-      status.textContent = `실패: ${err.message}`;
+      // 서버가 준 사유(detail)만 보여준다 — "POST /api/... → 400" 프리픽스는 소음
+      status.textContent = `실패: ${err.detail || err.message}`;
     } finally {
       delete btn.dataset.busy;
       btn.disabled = serverRunning;
