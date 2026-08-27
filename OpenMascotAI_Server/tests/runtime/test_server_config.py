@@ -581,3 +581,9 @@ def test_character_profile_parses_db_json_string(restore_config_after):
     base["CHARACTER_PROFILE"] = "깨진 json"
     sc._apply(base)
     assert sc.snapshot()["CHARACTER_PROFILE"] == {}
+    base["CHARACTER_PROFILE"] = "[1, 2]"    # JSON이지만 비객체 → {}
+    sc._apply(base)
+    assert sc.snapshot()["CHARACTER_PROFILE"] == {}
+    base["CHARACTER_PROFILE"] = ""          # 빈 문자열 → {}
+    sc._apply(base)
+    assert sc.snapshot()["CHARACTER_PROFILE"] == {}

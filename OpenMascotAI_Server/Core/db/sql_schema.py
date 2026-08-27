@@ -86,6 +86,11 @@ EXPECTED_SCHEMA = {
             "asr_port": "INTEGER NOT NULL DEFAULT 3983",
             # TTS 감정별 참조 음성 덮어쓰기 (JSON 객체 문자열, 2026-08-20) — '{}' = 전부 기본값
             "tts_ref_audio": "TEXT DEFAULT '{}'",
+            # 유저 프로필 이관 + 컨셉 생성 재료 (2026-08-27) — 기존 값은 재입력 정책
+            "user_name": "TEXT DEFAULT ''",
+            "user_gender": "TEXT DEFAULT ''",
+            "user_birth": "TEXT DEFAULT ''",
+            "character_profile": "TEXT DEFAULT '{}'",
         },
     },
 }

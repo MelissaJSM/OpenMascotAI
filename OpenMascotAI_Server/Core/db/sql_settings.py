@@ -31,6 +31,8 @@ SAVE_COLUMNS = (
     "observe_hash_threshold", "observe_temperature",
     "asr_enabled", "asr_model", "asr_gpu_index", "asr_port",
     "tts_ref_audio",
+    # 유저 프로필 이관 + 컨셉 생성 재료 (2026-08-27)
+    "user_name", "user_gender", "user_birth", "character_profile",
 )
 
 
@@ -121,6 +123,10 @@ class SettingsMixin:
             int(server_config.PORTS.ASR_PORT),
             json.dumps(getattr(server_config.TTS, "REF_AUDIO_OVERRIDES", {}) or {},
                        ensure_ascii=False),
+            server_config.LLM.LLM_USER_NAME,
+            server_config.LLM.USER_GENDER,
+            server_config.LLM.USER_BIRTH,
+            json.dumps(server_config.LLM.CHARACTER_PROFILE or {}, ensure_ascii=False),
         )
 
         try:

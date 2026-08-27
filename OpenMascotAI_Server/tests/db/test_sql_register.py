@@ -108,6 +108,8 @@ def test_expected_schema_covers_all_code_columns():
         "audio_server_host", "audio_server_port",
         "main_server_host", "main_server_port",
         "observe_hash_threshold", "observe_temperature",
+        # 유저 프로필 이관 + 컨셉 생성 재료 (2026-08-27)
+        "user_name", "user_gender", "user_birth", "character_profile",
     }
     assert required <= expected, f"누락: {required - expected}"
     # 제거된 컬럼이 신규 DB에 다시 생기지 않아야 한다
