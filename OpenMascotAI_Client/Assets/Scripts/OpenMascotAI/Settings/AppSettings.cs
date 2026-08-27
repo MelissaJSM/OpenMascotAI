@@ -97,14 +97,6 @@ namespace OpenMascotAI.Settings
     }
 
     [Serializable]
-    public class ProfileSettings
-    {
-        public string userName = "";           // 구 UserName
-        public string birthDate = "2000-01-01";// 구 UserBirthDate
-        public int gender = 0;                 // 구 UserGender
-    }
-
-    [Serializable]
     public class LockSettings
     {
         public bool lockingOn = false;         // 구 IsLockingOn
@@ -235,7 +227,6 @@ namespace OpenMascotAI.Settings
         public ServerSettings server = new ServerSettings();
         public VoiceSettings voice = new VoiceSettings();
         public DesktopSettings desktop = new DesktopSettings();
-        public ProfileSettings profile = new ProfileSettings();
         public LockSettings locking = new LockSettings();
         public List<WindowRect> windows = new List<WindowRect>();
         public MiscSettings misc = new MiscSettings();
@@ -341,7 +332,6 @@ namespace OpenMascotAI.Settings
             graphics.frameLimit = Clamp01OrDefault(graphics.frameLimit, 0.3f);
             graphics.custom.Normalize();
             desktop.minSendInterval = Clamp01OrDefault(desktop.minSendInterval, 9f / 59f);
-            profile.gender = Mathf.Clamp(profile.gender, 0, 2);
             misc.alertNotification = Mathf.Clamp(misc.alertNotification, 0, 2);
             if (characters == null) characters = new CharactersSettings();
             if (string.IsNullOrEmpty(characters.currentId)) characters.currentId = CharactersSettings.DefaultId;

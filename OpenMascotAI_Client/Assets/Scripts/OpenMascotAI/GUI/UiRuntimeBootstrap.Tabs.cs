@@ -5,11 +5,10 @@ using OpenMascotAI.Server;
 using OpenMascotAI.Windows;
 using UnityEngine;
 using UnityEngine.UI;
-using S = OpenMascotAI.Settings.SettingsService;
 
 namespace OpenMascotAI.GUI
 {
-    /// <summary>UiRuntimeBootstrap의 설정창 탭 배선 — NavRail 13탭 전환과 탭별 위젯(가이드·초기화·업데이트·디버그·자비스·잠금·비밀번호·캡처·생년월일) 부분(partial).</summary>
+    /// <summary>UiRuntimeBootstrap의 설정창 탭 배선 — NavRail 13탭 전환과 탭별 위젯(가이드·초기화·업데이트·디버그·자비스·잠금·비밀번호·캡처) 부분(partial).</summary>
     public static partial class UiRuntimeBootstrap
     {
         /// <summary>
@@ -258,34 +257,6 @@ namespace OpenMascotAI.GUI
             { Debug.LogError("[UiBootstrap] ToggleManager 미발견 — 캡처 토글이 죽는다"); return; }
             toggle.onValueChanged.AddListener(_ => toggleManager.IsCaptureVisibleController(true));
             Debug.Log("[UiBootstrap] 스크린샷 포함 토글 배선 완료");
-        }
-
-        /// <summary>
-        /// 생년월일 입력 배선 (6차 F19). 씬에는 년·월·일 드롭다운 세 개만 구워져 있고
-        /// 옵션(연도 120개 등)은 여기서 채운다 — 목록을 씬에 굽으면 해가 바뀔 때마다
-        /// 다시 구워야 한다.
-        /// </summary>
-        static void WireBirthDate(RectTransform settingRt, SettingController settingCtrl)
-        {
-            var year = FindByName(settingRt, "BirthYear");
-            var month = FindByName(settingRt, "BirthMonth");
-            var day = FindByName(settingRt, "BirthDay");
-            if (year == null || month == null || day == null)
-            {
-                Debug.LogError($"[UiBootstrap] 생년월일 드롭다운 결손 — 년 {year != null}, " +
-                               $"월 {month != null}, 일 {day != null}");
-                return;
-            }
-            if (settingCtrl == null)
-            { Debug.LogError("[UiBootstrap] SettingController 미발견 — 생년월일 값 연결 실패"); return; }
-
-            var field = year.gameObject.AddComponent<BirthDateField>();
-            field.Bind(year.GetComponent<TMPro.TMP_Dropdown>(),
-                       month.GetComponent<TMPro.TMP_Dropdown>(),
-                       day.GetComponent<TMPro.TMP_Dropdown>(),
-                       System.DateTime.Now.Year);
-            settingCtrl.BirthDateField = field;
-            field.Value = S.Current.profile.birthDate;   // 저장값 반영 (첫 열기 전에도 맞게)
         }
     }
 }

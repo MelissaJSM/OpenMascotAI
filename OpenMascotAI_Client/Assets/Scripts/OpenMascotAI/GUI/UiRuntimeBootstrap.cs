@@ -327,10 +327,6 @@ namespace OpenMascotAI.GUI
             WireCaptureToggle(settingRt, gm.ToggleManager != null
                 ? gm.ToggleManager : Object.FindFirstObjectByType<ToggleManager>());
 
-            // ── 11-5) 생년월일 입력 (6차 F19) ──────────────────────────────────
-            WireBirthDate(settingRt, gm.SettingController != null
-                ? gm.SettingController : Object.FindFirstObjectByType<SettingController>());
-
             // ── 12) 입력창 표시 정책 저장값 정규화 ──────────────────────────────
             // 드롭다운 옵션·행 라벨 재작성은 T6이 씬에 구웠다. 구 3옵션 시절 저장값(2)을
             // 2옵션 체계(0/1)로 접는 정규화는 AppSettings.Normalize가 로드 시 끝내므로,
@@ -373,7 +369,7 @@ namespace OpenMascotAI.GUI
                 charMenuFont);
 
             // ── 15) 설정 위젯 선언 바인딩 (설정 재구축 Stage 3) ─────────────────
-            // 모든 위젯 배선(생년월일 포함)이 끝난 뒤에 1회. 설치기는 매번 새로 만든다 —
+            // 모든 위젯 배선이 끝난 뒤에 1회. 설치기는 매번 새로 만든다 —
             // 재부팅으로 씬이 다시 로드되면 위젯이 전부 새 인스턴스라, 구 설치기를
             // 재사용하면 파괴된 위젯에 리스너를 단 껍데기가 남는다.
             var settingsBindings = new SettingsUi.SettingsBindingInstaller();

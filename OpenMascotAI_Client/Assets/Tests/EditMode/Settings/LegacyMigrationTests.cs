@@ -64,9 +64,6 @@ namespace OpenMascotAI.Settings.Tests
             src.Data["BubbleTextValue"] = 1;
             src.Data["RealTalkPixel"] = "High";
             src.Data["MinSendInterval"] = 0.4f;
-            src.Data["UserBirthDate"] = "1993-06-02";
-            src.Data["UserGender"] = 1;
-            src.Data["UserName"] = "멜리사";
             src.Data["presetIndex"] = 6;
             src.Data["FrameLimit"] = 0.9f;
             src.Data["DynamicResolution"] = 0;
@@ -122,9 +119,6 @@ namespace OpenMascotAI.Settings.Tests
             Assert.AreEqual(1, m.chat.bubbleText);
             Assert.AreEqual("High", m.desktop.realTalkPixel);
             Assert.AreEqual(0.4f, m.desktop.minSendInterval, 1e-5f);
-            Assert.AreEqual("1993-06-02", m.profile.birthDate);
-            Assert.AreEqual(1, m.profile.gender);
-            Assert.AreEqual("멜리사", m.profile.userName);
             Assert.AreEqual(6, m.graphics.presetId);
             Assert.AreEqual(0.9f, m.graphics.frameLimit, 1e-5f);
             Assert.IsFalse(m.graphics.custom.dynamicResolution);

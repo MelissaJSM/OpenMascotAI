@@ -135,10 +135,6 @@ namespace OpenMascotAI.Server
         [SerializeField] private GameObject fontSizeObject;
         public GameObject FontSizeObject => fontSizeObject;
 
-        /// <summary>생년월일 입력(년·월·일 드롭다운). 부트스트랩이 배선한다 —
-        /// 옛 달력 위젯을 대체하면서 씬 참조가 아니라 런타임 배선으로 바뀌었다.</summary>
-        public OpenMascotAI.GUI.BirthDateField BirthDateField;
-
         #endregion
 
         #region Public Properties & Enums (공개 속성 및 열거형)

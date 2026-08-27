@@ -111,9 +111,6 @@ namespace OpenMascotAI.Settings
             s.desktop.minSendInterval = src.GetFloat("MinSendInterval", 9f / 59f);
             s.desktop.realTalkPixel   = src.GetString("RealTalkPixel", "Low");
             s.desktop.captureVisible  = B("IsCaptureVisible", true);
-            s.profile.userName  = src.GetString("UserName", "");
-            s.profile.birthDate = src.GetString("UserBirthDate", "2000-01-01");
-            s.profile.gender    = src.GetInt("UserGender", 0);
 
             // Lock
             s.locking.lockingOn     = B("IsLockingOn", false);
@@ -151,7 +148,6 @@ namespace OpenMascotAI.Settings
                 "IsIdleMotionRandom", "IsThinkBalloon", "IdleMotionRandomMax",
                 "IdleMotionRandomMin", "IdleMotionFixed", "talkingFontSize",
                 "BubbleTextValue", "RealTalkPixel", "MinSendInterval",
-                "UserBirthDate", "UserGender", "UserName",
                 "presetIndex", "FrameLimit", "DynamicResolution", "RenderingPath",
                 "IconFade", "antiIndex", "Vsync", "FXAAFastMode", "FXAAAlphaKeep",
                 "JitterSpread", "StaionaryBlending", "MotionBlending", "Sharpness",

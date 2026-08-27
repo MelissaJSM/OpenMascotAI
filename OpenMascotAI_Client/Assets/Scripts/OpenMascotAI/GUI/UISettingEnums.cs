@@ -41,8 +41,7 @@ namespace OpenMascotAI.GUI
             NewPasswordCheck = 11,
             [Tooltip("잠금 화면 비밀번호 입력 필드")]
             LockPasswordInput = 12,
-            [Tooltip("사용자 이름 입력 필드")]
-            UserName = 13
+            // 13번은 구 사용자 이름 입력 자리 — 유저 프로필 서버 이관으로 결번(inputs[13]은 null).
         }
 
         /// <summary>
@@ -80,8 +79,7 @@ namespace OpenMascotAI.GUI
             IconFade = 12,
             [Tooltip("말풍선 텍스트 표시 설정")]
             BubbleText = 13,
-            [Tooltip("사용자 성별 선택")]
-            UserGender = 14,
+            // 14번은 구 사용자 성별 드롭다운 자리 — 유저 프로필 서버 이관으로 결번(dropdowns[14]는 null).
             // 15번은 구 클라 전사 양자화 드롭다운 자리 — 서버 ASR 전환으로 결번.
             [Tooltip("알림 설정")]
             Notification = 16,
