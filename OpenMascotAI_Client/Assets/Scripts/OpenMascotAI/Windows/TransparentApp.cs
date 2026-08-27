@@ -202,7 +202,8 @@ namespace OpenMascotAI.Windows
         public void SetWindows()
         {
             BringWindowToTop(_hWnd);
-            SetWindowPos(_hWnd, HwndTopmost, 0, 0, 0, 0, SwpNosize);
+            // SWP_NOMOVE 필수 — 없으면 (0,0)=주 모니터로 끌려가 표시 모니터 이동이 첫 전환에 풀린다
+            SetWindowPos(_hWnd, HwndTopmost, 0, 0, 0, 0, SwpNosize | SwpNomove);
 
             uint flags = (_toggle ? WsExLayered : (WsExLayered | WsExTransparent)) | ToolWindowFlag;
             SetWindowLong(_hWnd, GwlExstyle, flags);
@@ -211,6 +212,12 @@ namespace OpenMascotAI.Windows
         #endregion
 
         #region Monitor Selection (표시 모니터)
+
+#if !UNITY_EDITOR
+        // 진행 중인 모니터 이동 — 새 요청이 오면 이전 이동을 중단하고 갈아탄다
+        // (두 이동이 겹치면 낡은 검증이 새 이동을 실패로 판정해 창모드 폴백으로 떨어뜨린다).
+        Coroutine _moveRoutine;
+#endif
 
         /// <summary>
         /// 저장된 표시 모니터(desktop.targetMonitor)로 창을 옮긴다 — 기동 시(Start)와
@@ -241,7 +248,8 @@ namespace OpenMascotAI.Windows
             int idx = Layout.MonitorSelectionModel.ResolveIndex(saved, labels);
             if (idx < 0 && !string.IsNullOrEmpty(saved))
                 Debug.LogWarning($"[TransparentApp] 저장된 모니터 '{saved}' 미발견 — 주 모니터 폴백 (설정은 보존)");
-            StartCoroutine(MoveToDisplay(displays[Mathf.Max(0, idx)]));
+            if (_moveRoutine != null) StopCoroutine(_moveRoutine);
+            _moveRoutine = StartCoroutine(MoveToDisplay(displays[Mathf.Max(0, idx)]));
 #endif
         }
 
@@ -275,6 +283,7 @@ namespace OpenMascotAI.Windows
             }
 
             UpdateCaptureRect();
+            _moveRoutine = null;
         }
 
         /// <summary>창이 실제로 올라간 모니터의 가상 데스크톱 rect를 캡처에 공급한다.</summary>
