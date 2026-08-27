@@ -48,6 +48,27 @@ def test_addendum_forbids_faking_scheduled_tool_completion():
     assert "지어내지" in scheduled, "완료를 지어내지 말라는 금지가 명시되어야 한다"
 
 
+def test_addendum_carries_the_prompt_variant_guards():
+    """2026-08-27 프롬프트 변형 실측(스펙 부록 F)에서 채택한 세 줄이 남아 있어야 한다.
+
+    V0(기존 7줄) 대비 V3(10줄)이 전체 정확도 86→90 %, HOWTO 81→91 %, 특이도 79→86 %,
+    CMD_SOFT 재현율 96→100 %. 세 줄 중 하나라도 빠지면 그 실측이 무효가 된다.
+    """
+    lines = llm_prompts.JARVIS_SYSTEM_ADDENDUM.splitlines()
+
+    howto = next((ln for ln in lines if "방법·가능 여부" in ln), None)
+    assert howto, "방법·능력 질문 가드 줄이 없다"
+    assert "도구를 부르지 말고" in howto and "실제로 해 달라는 요청일 때만" in howto, \
+        "가드가 진짜 명령까지 죽이지 않도록 '실제 요청일 때만 부른다'는 반대쪽 문구가 함께 있어야 한다"
+
+    mixed = next((ln for ln in lines if "잡담과 명령이 한 턴에" in ln), None)
+    assert mixed and "잡담에도 한 마디 답한다" in mixed, "잡담+명령 혼합 턴 지시가 없다"
+
+    cancel = next((ln for ln in lines if "취소" in ln and "되돌려" in ln), None)
+    assert cancel, '"취소"·"되돌려" 판단 기준 줄이 없다'
+    assert "직전에 실제로 한 동작" in cancel and "되묻는다" in cancel
+
+
 # ── 자동 RAG 경로 토글·턴 캐시 ───────────────────────────────────
 
 def _persona(monkeypatch):
