@@ -37,7 +37,9 @@ OS 단축키(Win+Shift+화살표)로 옮겨도 주 모니터로 되돌아온다.
 - 모니터 적용 메서드 신설: `Screen.GetDisplayLayout()`에서 대상 `DisplayInfo`를
   찾아 `MoveMainWindowTo()`(비동기) → 완료 후 대상 모니터 해상도로
   `Screen.SetResolution(…, FullScreenWindow)`.
-- 기동 시(`Start`)와 설정 변경 시(즉시 적용) 모두 같은 경로를 탄다.
+- 기동 시(`Start`)와 설정 확인(커밋) 시 모두 같은 경로를 탄다 — Draft 커밋 모델
+  (`RunCommitSideEffects`)과 일치, RealtimePixel과 같은 방식. (구현 중 보정: "변경
+  즉시 적용"은 취소 시 창을 되돌리는 복잡성이 있어 커밋 시 적용으로 확정.)
 - 이동 완료 후 ③의 캡처 좌표와 ④의 작업 영역이 갱신되도록 후처리를 건다.
 
 ### ③ 캡처 추종 (DesktopCapture)
@@ -49,6 +51,8 @@ OS 단축키(Win+Shift+화살표)로 옮겨도 주 모니터로 되돌아온다.
   `(0,0,SM_CXSCREEN,SM_CYSCREEN)` 대신 이 좌표를 쓴다. 미설정이면 기존처럼
   주 모니터(하위 호환·에디터 경로).
 - `CaptureRegionBgrx` 코어는 이미 임의 가상 데스크톱 좌표를 받으므로 무변경.
+- (구현 중 추가) 영역 지정 캡처(`SnippingOverlay`)의 좌표 매핑도 주 모니터
+  하드코딩이라 대상 모니터 원점·크기 기준으로 보정 — Task 4b.
 
 ### ④ 작업 영역 (WorkAreaProvider)
 - `SPI_GETWORKAREA`(주 모니터 전용) 대신 `MonitorFromWindow(hWnd)` +
@@ -81,6 +85,8 @@ OS 단축키(Win+Shift+화살표)로 옮겨도 주 모니터로 되돌아온다.
 ## 알려진 리스크
 
 - 모니터별 DPI 배율이 다르면 GDI 캡처 좌표가 어긋날 수 있다 — 실측 시 배율이
-  다른 구성으로 1회 확인한다.
+  다른 구성으로 1회 확인한다. 혼합 DPI에서는 이동 성공 판정(모니터 크기 일치)이
+  어긋나 이미 있는 모니터로 재커밋 시 창모드 폴백 플리커가 한 번 보일 수 있다
+  (동작은 정상, 코스메틱).
 - 같은 모델 모니터 2대면 라벨이 같아질 수 있어 라벨에 순번을 포함한다
   (`"1: …"`, `"2: …"`).
