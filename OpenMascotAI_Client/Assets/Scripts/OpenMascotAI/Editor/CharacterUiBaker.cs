@@ -63,11 +63,13 @@ namespace OpenMascotAI.EditorTools
             var cards = Children(live2dContent).Where(t => t.name == "Card").ToList();
             Transform CardByHeader(string header) => cards.FirstOrDefault(c => c.Find("CardHeader")?.GetComponent<TMP_Text>()?.text == header)
                                                      ?? throw new Exception("Card 없음: " + header);
-            var userCard = CardByHeader("사용자 설정");
             var sizeCard = CardByHeader("캐릭터 사이즈 설정");
             var reactionCard = CardByHeader("캐릭터 반응 설정");
-            var dropdownRow = userCard.Find("UserGender") ?? throw new Exception("UserGender 행 없음");
-            var inputRow = userCard.Find("UserName") ?? throw new Exception("UserName 행 없음");
+            // 구 '사용자 설정' 카드는 유저 프로필 서버 이관(2026-08-27)으로 삭제됨 —
+            // 드롭다운/입력 행 템플릿은 다른 탭의 동종 행에서 가져온다
+            // (AddDropdownRow/CloneRow가 Normalize를 돌리므로 배치 차이는 무해).
+            var dropdownRow = FindDeep(settingPanel, "IconFade") ?? throw new Exception("IconFade 행 없음");
+            var inputRow = FindDeep(settingPanel, "ServerPort") ?? throw new Exception("ServerPort 행 없음");
             var toggleRow = reactionCard.Find("IsTouchMotion") ?? throw new Exception("IsTouchMotion 행 없음");
             s_font = dropdownRow.GetComponentInChildren<TMP_Text>(true)?.font ?? throw new Exception("폰트 캡처 실패");
             s_rowLabel = toggleRow.Find("Text (TMP)")?.GetComponent<TMP_Text>() ?? toggleRow.GetComponentInChildren<TMP_Text>(true) ?? throw new Exception("행 라벨 캡처 실패");
@@ -273,6 +275,16 @@ namespace OpenMascotAI.EditorTools
         static IEnumerable<GameObject> SceneRoots() => UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects();
         static IEnumerable<Transform> Children(Transform t) { for (int i = 0; i < t.childCount; i++) yield return t.GetChild(i); }
         static void DestroyIfExists(Transform parent, string name) { var t = parent.Find(name); if (t != null) Object.DestroyImmediate(t.gameObject); }
+
+        /// <summary>root 아래 전체(비활성 포함)에서 이름이 정확히 일치하는 첫 Transform을 찾는다 — Transform.Find와
+        /// 달리 직계 자식 경로가 아니라 임의 깊이에 있는 다른 탭의 행 템플릿을 찾을 때 쓴다(Task 11: 사용자 설정 카드 삭제 후
+        /// 드롭다운/입력 행 템플릿을 다른 탭에서 빌려올 때).</summary>
+        static Transform FindDeep(Transform root, string name)
+        {
+            foreach (var t in root.GetComponentsInChildren<Transform>(true))
+                if (t.name == name) return t;
+            return null;
+        }
 
         static string PathOf(Transform t)
         {
