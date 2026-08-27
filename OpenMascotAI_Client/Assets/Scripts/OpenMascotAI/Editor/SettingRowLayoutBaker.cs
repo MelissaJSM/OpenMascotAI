@@ -22,7 +22,8 @@ namespace OpenMascotAI.EditorTools
     ///  · 드롭다운을 라벨 오른쪽부터 행 끝까지 가로 스트레치 — 창 리사이즈에도 같이 늘어난다.
     ///  · 캡션·항목 텍스트를 `wrap=false / overflow=Ellipsis` — 값이 아무리 길어도 한 줄이 보장된다.
     ///
-    /// 한 행에 드롭다운이 둘 이상이면(생년월일 년/월/일) 서로 자리를 나눠 쓰는 배치라 건드리지 않는다.
+    /// 한 행에 드롭다운이 둘 이상이면 서로 자리를 나눠 쓰는 배치라 건드리지 않는다
+    /// (과거 생년월일 년/월/일 행이 이런 배치였다 — 유저 프로필 서버 이관으로 현재는 없음).
     /// </summary>
     public static class SettingRowLayoutBaker
     {
