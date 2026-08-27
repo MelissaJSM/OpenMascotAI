@@ -19,6 +19,15 @@ namespace OpenMascotAI.Jarvis.Tests
         [TestCase("깃허브", "https://github.com/")]
         [TestCase("네이버", "https://www.naver.com/")]
         [TestCase("chatgpt", "https://chatgpt.com/")]
+        // 별칭표 확장(2026-08-28) — 치지직은 사용자 필수 요청
+        [TestCase("치지직", "https://chzzk.naver.com/")]
+        [TestCase("chzzk", "https://chzzk.naver.com/")]
+        [TestCase("숲", "https://www.sooplive.co.kr/")]
+        [TestCase("아프리카tv", "https://www.sooplive.co.kr/")]
+        [TestCase("디시인사이드", "https://www.dcinside.com/")]
+        [TestCase("에펨코리아", "https://www.fmkorea.com/")]
+        [TestCase("나무위키", "https://namu.wiki/")]
+        [TestCase("멜론", "https://www.melon.com/")]
         [TestCase("없는사이트", null)]
         public void SiteUrl(string alias, string expected) => Assert.AreEqual(expected, WebTools.SiteUrl(alias));
 
