@@ -29,6 +29,14 @@ def test_build_messages_forbids_placeholders_in_instruction():
     assert "사용자 이름" not in msgs[1]["content"]   # 유저 이름 비면 생략
 
 
+def test_build_search_messages_forbids_placeholders_and_carries_concept():
+    msgs = concept_gen.build_search_messages("당신은 루시아입니다.")
+    assert msgs[0]["role"] == "system"
+    assert "변수" in msgs[0]["content"] or "플레이스홀더" in msgs[0]["content"]
+    assert msgs[1]["role"] == "user"
+    assert "당신은 루시아입니다." in msgs[1]["content"]
+
+
 class _Proc:
     def __init__(self, alive): self.alive = alive
 
@@ -75,8 +83,12 @@ def test_generate_success_path_spawns_and_cleans_up(monkeypatch, tmp_path):
     async def fake_wait_ready(proc):
         return None
 
-    def fake_complete(messages, api_key):
-        return "당신은 루시아입니다."
+    calls = {"n": 0, "messages": []}
+
+    def fake_complete(messages, api_key, max_tokens=concept_gen.GEN_MAX_TOKENS):
+        calls["n"] += 1
+        calls["messages"].append(messages)
+        return "당신은 루시아입니다." if calls["n"] == 1 else "검색 지시어입니다."
 
     monkeypatch.setattr(concept_gen, "_spawn_llama", fake_spawn)
     monkeypatch.setattr(concept_gen, "_wait_ready", fake_wait_ready)
@@ -84,10 +96,14 @@ def test_generate_success_path_spawns_and_cleans_up(monkeypatch, tmp_path):
 
     bus = _Bus()
     out = asyncio.run(concept_gen.generate({}, _Sup(alive=False), bus))
-    assert out == "당신은 루시아입니다."
+    assert out == {"concept": "당신은 루시아입니다.", "search": "검색 지시어입니다."}
     assert killed["n"] >= 1                              # 임시 프로세스 정리 보장
+    # 2회차(검색 지시어) 호출에는 1회차 결과(컨셉)가 컨텍스트로 포함돼야 한다
+    assert "당신은 루시아입니다." in calls["messages"][1][1]["content"]
     stages = [p["stage"] for t, p in bus.events if t == "concept_gen"]
-    assert stages[0] == "loading" and "generating" in stages and stages[-1] == "done"
+    assert stages[0] == "loading" and stages[-1] == "done"
+    assert "generating" in stages and "generating_search" in stages
+    assert stages.index("generating") < stages.index("generating_search")
 
 
 def test_generate_failure_still_cleans_up(monkeypatch, tmp_path):
@@ -192,10 +208,11 @@ def test_generate_route_maps_errors(monkeypatch):
     assert res.status_code == 400
 
     async def ok(fields, supervisor, bus):
-        return "당신은 루시아입니다."
+        return {"concept": "당신은 루시아입니다.", "search": "검색 지시어입니다."}
     monkeypatch.setattr(character_routes.concept_gen, "generate", ok)
     res = client.post("/api/character/generate", json={"profile": {}})
-    assert res.status_code == 200 and res.json() == {"ok": True, "concept": "당신은 루시아입니다."}
+    assert res.status_code == 200 and res.json() == {
+        "ok": True, "concept": "당신은 루시아입니다.", "search": "검색 지시어입니다."}
 
 
 def test_server_start_route_rejects_while_generating(monkeypatch):

@@ -4,6 +4,7 @@
 //   · 생성은 서버(Supervisor) 정지 상태에서만 — 버튼 활성은 WS status로 따라간다
 //   · 생성 결과는 컨셉 textarea에 채우기만 한다(저장은 상단 '적용' 버튼)
 //   · {characterName}/{userName} 변수 체계는 폐기 — 실명이 그대로 들어간다
+//   · 컨셉 생성 시 같은 임시 기동 안에서 검색 지시어도 함께 생성해 채운다(스펙 §3.4, B안)
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import { on } from "../ws.js";
@@ -94,7 +95,8 @@ export function init(_state) {
   on("status", (payload) => { serverRunning = !!payload.running; refreshGate(); });
 
   const STAGE_TEXT = { loading: "모델 로드 중…(수십 초 걸릴 수 있습니다)",
-                       generating: "컨셉 생성 중…", done: "완료", error: "실패" };
+                       generating: "컨셉 생성 중…", generating_search: "검색 지시어 생성 중…",
+                       done: "완료", error: "실패" };
   on("concept_gen", (p) => {
     status.textContent = `${STAGE_TEXT[p.stage] || p.stage}${p.detail ? ` — ${p.detail}` : ""}`;
   });
@@ -109,7 +111,8 @@ export function init(_state) {
         profile: collectProfile(),
       });
       document.getElementById("ch-concept").value = res.concept;
-      status.textContent = "완료 — 내용을 확인하고 '적용'으로 저장하세요";
+      document.getElementById("ch-search").value = res.search;
+      status.textContent = "완료 — 컨셉·검색 지시어를 확인하고 '적용'으로 저장하세요";
     } catch (err) {
       status.textContent = `실패: ${err.message}`;
     } finally {

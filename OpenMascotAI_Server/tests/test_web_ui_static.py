@@ -117,6 +117,13 @@ def test_character_tab_user_fields_are_fixed_set():
     assert keys == {"USER_NAME", "USER_GENDER", "USER_BIRTH"}
 
 
+def test_character_tab_generates_search_directive_alongside_concept():
+    """검색 지시어 동시 생성(B안) — generating_search 스테이지 문구·res.search 배선."""
+    js = _read("tabs/character.js")
+    assert "generating_search" in js, "generating_search 스테이지 문구 누락"
+    assert "res.search" in js, "res.search를 ch-search에 채우는 배선 누락"
+
+
 def test_character_tab_has_no_legacy_variable_hint():
     """{characterName}/{userName} 변수 체계는 폐기 — 안내 문구·미사용 상수 잔여 금지."""
     js = _read("tabs/character.js")
