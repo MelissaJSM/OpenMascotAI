@@ -69,7 +69,7 @@ def test_reload_seed_row_yields_code_defaults(tmp_path, monkeypatch,
     _seed_db(tmp_path, monkeypatch)
     assert server_config.reload() is True
     assert server_config.LLM.GPU_LAYERS == -1
-    assert server_config.LLM.CONTEXT == 1024
+    assert server_config.LLM.CONTEXT == 12288
     assert server_config.LLM.CPU_THREADS == 1
     assert server_config.TTS.TTS_MODE == 0
     assert server_config.TTS.TTS_LANGUAGE == "ko"
@@ -527,3 +527,24 @@ def test_reload_reads_tts_ref_audio_json_column(tmp_path, monkeypatch, restore_c
     assert server_config.reload() is True
     assert server_config.TTS.REF_AUDIO_OVERRIDES == {
         "angry": {"path": "C:/a.wav", "text": "화", "lang": "ko"}}
+
+
+def test_history_budget_at_the_shipped_slot_context():
+    """자비스 턴의 히스토리 예산 = (CONTEXT − tools 추정) × HISTORY_BUDGET_RATIO.
+
+    실측(스펙 부록 C.3): Qwen3.8은 자비스 프롬프트가 슬롯 10,240의 78%를 먹어 히스토리가
+    1,851토큰(대화 6~10턴)까지 쪼그라들었다. 12,288 상향의 목적이 이 예산 회복이므로
+    수치를 가드한다 — CONTEXT나 카탈로그 크기가 움직이면 여기서 먼저 걸린다."""
+    import Core.ai.jarvis_tools as jt
+    import Core.db.sql_schema as sql_schema
+
+    def budget(context):
+        tools_tokens = jt.estimate_tools_tokens(jt.build_tools({}), None)
+        return int(max(512, context - tools_tokens) * server_config.LLM.HISTORY_BUDGET_RATIO)
+
+    assert server_config.LLM.HISTORY_BUDGET_RATIO == 0.7
+    before, after = budget(10240), budget(sql_schema.DEFAULT_SLOT_CONTEXT)
+    assert before < 2000, "구 기본값에서 예산이 얇았다는 전제"
+    assert after >= 3000, "상향 뒤에는 3,000토큰 이상 확보돼야 한다"
+    # +2048토큰 × 0.7 (int() 절사로 ±1 오차)
+    assert abs((after - before) - 2048 * server_config.LLM.HISTORY_BUDGET_RATIO) <= 1

@@ -79,7 +79,12 @@ class LLM:
     
     # 시스템 리소스
     CPU_THREADS = 1             # CPU 스레드 수
-    CONTEXT = 1024              # 컨텍스트 길이 (cache_size)
+    # 슬롯당 컨텍스트 길이(cache_size). llama-server의 -c는 여기에 슬롯 수를 곱한 값이다
+    # (Core/LlamaCpp/server_args.llm_total_context). 자비스 도구 카탈로그(88개)가
+    # 프롬프트에서 8천 토큰 가까이 먹기 때문에 10,240에서 12,288로 올렸다(2026-08-27,
+    # 스펙 부록 C.7). DDL DEFAULT(sql_schema.serverSettings.context_length)와 같아야 한다 —
+    # 기존 사용자의 저장값은 sql_schema.VALUE_MIGRATIONS가 1회 상향한다.
+    CONTEXT = 12288
 
     # 프롬프트 템플릿 (DB 또는 config.json에서 로드)
     LLM_CHAT_FORMAT: str = ""
@@ -251,7 +256,7 @@ def _apply(data: dict):
     LLM.FREQUENCY_PENALTY = data.get("LLM_FREQUENCY_PENALTY", "0.0")
     
     LLM.CPU_THREADS = int(data.get("CPU_THREADS", 1))
-    LLM.CONTEXT = data.get("CONTEXT", 1024)
+    LLM.CONTEXT = data.get("CONTEXT", 12288)
 
     LLM.LLM_CHARACTER_NAME = data.get("CHARACTER_NAME","")
     LLM.LLM_CHAT_FORMAT = data.get("CHARACTER_CONCEPT", "")

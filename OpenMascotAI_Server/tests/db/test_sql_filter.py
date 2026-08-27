@@ -113,7 +113,7 @@ def test_settings_row_excludes_removed_llm_columns(db):
     row = _settings_row(db)
     assert "llm_tensor_parallel" not in row
     assert "llm_model_type" not in row
-    assert row["context_length"] == 1024  # 스키마 기본값
+    assert row["context_length"] == 12288  # 스키마 기본값
 
 
 # ── 설정 저장 (save_command) ─────────────────────────────────────
@@ -307,7 +307,7 @@ def test_reset_settings_restores_ddl_defaults_and_keeps_logs(db):
 
     row = _settings_row(db)
     assert row["cpu_threads"] == 1          # DDL DEFAULT
-    assert row["context_length"] == 1024    # DDL DEFAULT
+    assert row["context_length"] == 12288   # DDL DEFAULT
     assert len(db.fetch_logs_after(0)) == 1              # logs 무손상
     assert db.fetch_memory_state()["summary"] == "- 기억"  # memoryState 무손상
 

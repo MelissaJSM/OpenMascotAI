@@ -160,3 +160,87 @@ def test_register_schema_and_insert_default_sql_are_removed():
     import Core.db.sql_schema as sql_schema
     assert not hasattr(sql_schema, "register_schema")
     assert not hasattr(sql_schema, "INSERT_DEFAULT_SERVER_SETTINGS_SQL")
+
+
+# ── 값 마이그레이션 (PRAGMA user_version) ────────────────────────────────────
+
+def test_slot_context_default_is_in_sync_with_code_default(restore_config_after):
+    """DDL DEFAULT = server_config 코드 기본값 = 마이그레이션 목표값 (세 곳이 어긋나면 안 된다).
+
+    _apply({})는 DB에 값이 없을 때의 코드 기본값 경로다 — 실 DB의 사용자 값과 무관하게
+    "신규 설치 시드 행 = 코드 기본값" 계약만 본다."""
+    import Core.db.sql_schema as sql_schema
+    import Core.runtime.server_config as server_config
+    assert sql_schema.DEFAULT_SLOT_CONTEXT == 12288
+    assert (EXPECTED_SCHEMA["serverSettings"]["columns"]["context_length"]
+            == f"INTEGER DEFAULT {sql_schema.DEFAULT_SLOT_CONTEXT}")
+    server_config._apply({})
+    assert server_config.LLM.CONTEXT == sql_schema.DEFAULT_SLOT_CONTEXT
+
+
+def _user_version(conn) -> int:
+    return int(conn.execute("PRAGMA user_version").fetchone()[0])
+
+
+def _context(conn) -> int:
+    return conn.execute("SELECT context_length FROM serverSettings WHERE id = 1").fetchone()[0]
+
+
+def test_new_db_gets_the_new_context_default_and_current_version(tmp_path):
+    import Core.db.sql_schema as sql_schema
+    conn = sqlite3.connect(tmp_path / "t.db")
+    report = ensure_schema(conn)
+    assert _context(conn) == sql_schema.DEFAULT_SLOT_CONTEXT
+    assert _user_version(conn) == sql_schema.SCHEMA_VERSION
+    assert report["migrated"] == []      # 새 DB에서는 잡을 행이 없다(WHERE 불일치)
+
+
+def test_existing_install_is_migrated_from_the_legacy_slot_context(tmp_path):
+    """기존 사용자가 웹 UI를 손대지 않아도 새 기본값을 받아야 한다 (10240 → 12288)."""
+    import Core.db.sql_schema as sql_schema
+    path = tmp_path / "t.db"
+    conn = sqlite3.connect(path)
+    ensure_schema(conn)
+    # 마이그레이션 이전 상태 재현 — 구 값 + user_version 0
+    conn.execute("UPDATE serverSettings SET context_length = ? WHERE id = 1",
+                 (sql_schema.LEGACY_SLOT_CONTEXT,))
+    conn.execute("PRAGMA user_version = 0")
+    conn.commit()
+
+    report = ensure_schema(conn)
+    assert _context(conn) == sql_schema.DEFAULT_SLOT_CONTEXT
+    assert _user_version(conn) == sql_schema.SCHEMA_VERSION
+    assert len(report["migrated"]) == 1
+    conn.close()
+
+
+def test_value_migration_runs_exactly_once(tmp_path):
+    """사용자가 나중에 UI에서 구 값으로 되돌리면 그 선택을 존중한다 (재기동에 다시 안 덮는다)."""
+    import Core.db.sql_schema as sql_schema
+    conn = sqlite3.connect(tmp_path / "t.db")
+    ensure_schema(conn)
+    conn.execute("UPDATE serverSettings SET context_length = ? WHERE id = 1",
+                 (sql_schema.LEGACY_SLOT_CONTEXT,))
+    conn.commit()
+
+    report = ensure_schema(conn)
+    assert report["migrated"] == []
+    assert _context(conn) == sql_schema.LEGACY_SLOT_CONTEXT
+
+
+def test_value_migration_leaves_other_custom_values_alone(tmp_path):
+    conn = sqlite3.connect(tmp_path / "t.db")
+    ensure_schema(conn)
+    conn.execute("UPDATE serverSettings SET context_length = 4096 WHERE id = 1")
+    conn.execute("PRAGMA user_version = 0")
+    conn.commit()
+
+    ensure_schema(conn)
+    assert _context(conn) == 4096, "직접 고른 값은 건드리지 않는다"
+
+
+def test_value_migrations_are_versioned_in_order():
+    import Core.db.sql_schema as sql_schema
+    versions = [m[0] for m in sql_schema.VALUE_MIGRATIONS]
+    assert versions == sorted(versions) == list(range(1, len(versions) + 1))
+    assert sql_schema.SCHEMA_VERSION == versions[-1]

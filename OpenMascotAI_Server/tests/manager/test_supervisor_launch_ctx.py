@@ -31,10 +31,18 @@ def _invoke():
 
 
 def test_llm_context_flag_is_slots_times_context(monkeypatch, restore_config_after):
-    _set_llm_config(monkeypatch, 10240)
+    _set_llm_config(monkeypatch, 12288)
     args, cwd = _invoke()
-    assert _pairs(args)["-c"] == str(LLM_N_SLOTS * 10240)
+    assert _pairs(args)["-c"] == str(LLM_N_SLOTS * 12288) == "24576"
     assert cwd == "D:/bin"
+
+
+def test_llm_context_flag_uses_the_shipped_default(monkeypatch, restore_config_after):
+    """기본값(슬롯당 12,288)이 그대로 llama-server -c 24576으로 나간다 — 12288은 256의
+    배수라 align_context가 손대지 않는다."""
+    import Core.db.sql_schema as sql_schema
+    _set_llm_config(monkeypatch, sql_schema.DEFAULT_SLOT_CONTEXT)
+    assert _pairs(_invoke()[0])["-c"] == "24576"
 
 
 def test_llm_context_flag_aligns_before_multiplying(monkeypatch, restore_config_after):
