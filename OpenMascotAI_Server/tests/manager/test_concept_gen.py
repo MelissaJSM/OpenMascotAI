@@ -48,3 +48,71 @@ def test_generate_rejects_when_model_unset(monkeypatch):
     monkeypatch.setattr(sc.LLM, "LOCATION_MODEL", "")
     with pytest.raises(concept_gen.ConceptGenError):
         asyncio.run(concept_gen.generate({}, _Sup(alive=False), bus=None))
+
+
+class _Bus:
+    def __init__(self): self.events = []
+    def publish(self, type_, payload): self.events.append((type_, payload))
+
+
+def test_generate_success_path_spawns_and_cleans_up(monkeypatch, tmp_path):
+    import Core.runtime.server_config as sc
+    monkeypatch.setattr(sc.LLM, "LOCATION", str(tmp_path))
+    monkeypatch.setattr(sc.LLM, "LOCATION_MODEL", "model.gguf")
+    monkeypatch.setattr(sc.LLM, "LLM_CHARACTER_NAME", "루시아")
+
+    killed = {"n": 0}
+
+    class _FakeProc:
+        returncode = None
+        def terminate(self): killed["n"] += 1
+        def kill(self): killed["n"] += 1
+        async def wait(self): return 0
+
+    async def fake_spawn(messages, bus):
+        return _FakeProc()
+
+    async def fake_wait_ready(proc, bus):
+        return None
+
+    def fake_complete(messages):
+        return "당신은 루시아입니다."
+
+    monkeypatch.setattr(concept_gen, "_spawn_llama", fake_spawn)
+    monkeypatch.setattr(concept_gen, "_wait_ready", fake_wait_ready)
+    monkeypatch.setattr(concept_gen, "_request_completion", fake_complete)
+
+    bus = _Bus()
+    out = asyncio.run(concept_gen.generate({}, _Sup(alive=False), bus))
+    assert out == "당신은 루시아입니다."
+    assert killed["n"] >= 1                              # 임시 프로세스 정리 보장
+    stages = [p["stage"] for t, p in bus.events if t == "concept_gen"]
+    assert stages[0] == "loading" and "generating" in stages and stages[-1] == "done"
+
+
+def test_generate_failure_still_cleans_up(monkeypatch, tmp_path):
+    import Core.runtime.server_config as sc
+    monkeypatch.setattr(sc.LLM, "LOCATION", str(tmp_path))
+    monkeypatch.setattr(sc.LLM, "LOCATION_MODEL", "model.gguf")
+
+    killed = {"n": 0}
+
+    class _FakeProc:
+        returncode = None
+        def terminate(self): killed["n"] += 1
+        def kill(self): killed["n"] += 1
+        async def wait(self): return 0
+
+    async def fake_spawn(messages, bus): return _FakeProc()
+    async def fake_wait_ready(proc, bus):
+        raise concept_gen.ConceptGenError("로드 실패")
+
+    monkeypatch.setattr(concept_gen, "_spawn_llama", fake_spawn)
+    monkeypatch.setattr(concept_gen, "_wait_ready", fake_wait_ready)
+
+    bus = _Bus()
+    with pytest.raises(concept_gen.ConceptGenError):
+        asyncio.run(concept_gen.generate({}, _Sup(alive=False), bus))
+    assert killed["n"] >= 1
+    stages = [p["stage"] for t, p in bus.events if t == "concept_gen"]
+    assert stages[-1] == "error"

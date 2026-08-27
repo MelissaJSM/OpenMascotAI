@@ -45,6 +45,9 @@ GEN_MAX_TOKENS = 1024
 LOAD_TIMEOUT_S = 300      # 모델 로드 대기 상한 (대형 모델 + 첫 압축 해제 여유)
 COMPLETE_TIMEOUT_S = 180  # 생성 자체의 상한
 
+# 대기 경로 금지 불변식: generate()가 locked() 선검사로 즉시 거부하므로 이 락은
+# 절대 대기(waiter) 경로에 들어가지 않는다 — 대기 경로는 이벤트 루프에 바인딩되므로
+# (asyncio.run을 여러 번 도는 테스트에서 RuntimeError) 선검사를 제거하지 말 것.
 _lock = asyncio.Lock()
 
 
@@ -86,12 +89,137 @@ async def generate(fields: dict, supervisor, bus) -> str:
             raise ConceptGenError("LLM 모델이 설정되지 않았습니다 — LLM 탭에서 모델을 지정하세요")
         fields = fields if isinstance(fields, dict) else {}
         messages = build_messages(
-            fields.get("character_name", server_config.LLM.LLM_CHARACTER_NAME),
-            fields.get("user_name", server_config.LLM.LLM_USER_NAME),
-            fields.get("profile", server_config.LLM.CHARACTER_PROFILE),
+            fields.get("character_name") or server_config.LLM.LLM_CHARACTER_NAME,
+            fields.get("user_name") or server_config.LLM.LLM_USER_NAME,
+            fields.get("profile") or server_config.LLM.CHARACTER_PROFILE,
         )
         return await _run_generation(messages, bus)
 
 
 async def _run_generation(messages: list, bus) -> str:
-    raise ConceptGenError("생성 실행부 미구현")   # Task 6에서 교체
+    """임시 llama-server 기동 → 준비 대기 → 1회 completion → 무조건 종료."""
+    _publish(bus, "loading", "모델 로드 중")
+    proc = await _spawn_llama(messages, bus)
+    try:
+        await _wait_ready(proc, bus)
+        _publish(bus, "generating", "컨셉 생성 중")
+        text = await asyncio.wait_for(
+            asyncio.to_thread(_request_completion, messages), COMPLETE_TIMEOUT_S)
+        _publish(bus, "done", "")
+        return text
+    except asyncio.TimeoutError:
+        _publish(bus, "error", "생성 시간 초과")
+        raise ConceptGenError(f"생성이 {COMPLETE_TIMEOUT_S}초 안에 끝나지 않았습니다")
+    except ConceptGenError as e:
+        _publish(bus, "error", str(e))
+        raise
+    finally:
+        try:
+            proc.terminate()
+        except ProcessLookupError:
+            pass
+        try:
+            await asyncio.wait_for(proc.wait(), 10)
+        except (asyncio.TimeoutError, ProcessLookupError):
+            try:
+                proc.kill()
+            except ProcessLookupError:
+                pass
+
+
+async def _spawn_llama(messages: list, bus):
+    """LoRA 없는 최소 구성으로 llama-server 서브프로세스를 띄운다."""
+    # 무거운 의존은 지연 import — 관리 서버 기동 경로에 얹지 않는다.
+    from Core.LlamaCpp.binaries import resolve_server_binary
+    from Core.LlamaCpp.server_args import build_server_args, resolve_model_files
+    from Core.runtime.process_utils import force_free_port, is_port_free
+
+    workdir = os.getcwd()
+    try:
+        server_bin = await asyncio.to_thread(
+            resolve_server_binary, os.path.join(workdir, "Lib", "LlamaCpp"))
+    except Exception as e:
+        raise ConceptGenError(f"llama-server 바이너리 준비 실패 — {e}")
+
+    try:
+        # stock_mode=True 강제: 컨셉 생성은 항상 순정(LoRA 제외)으로 (스펙 §2)
+        mmproj_path, _lora, _mtp = resolve_model_files(
+            server_config.LLM.LOCATION,
+            getattr(server_config.LLM, "MMPROJ_PATH", ""), "", True, "")
+    except ValueError as e:
+        raise ConceptGenError(f"모델 파일 검증 실패 — {e}")
+
+    host = server_config.PORTS.LLAMA_HOST
+    port = int(server_config.PORTS.LLAMA_PORT)
+    if not is_port_free(host, port) and not force_free_port(port, retries=3):
+        raise ConceptGenError(f"LLM 포트 {port}를 확보할 수 없습니다")
+
+    args = build_server_args(
+        model_path=f"{server_config.LLM.LOCATION}/{server_config.LLM.LOCATION_MODEL}",
+        mmproj_path=mmproj_path, host=host, port=port,
+        n_ctx=4096, n_gpu_layers=int(getattr(server_config.LLM, "GPU_LAYERS", -1)),
+        split_mode="layer",
+        n_threads=int(server_config.LLM.CPU_THREADS) if str(server_config.LLM.CPU_THREADS).isdigit() else 1,
+        cache_type="f16",
+        gen_params={"temperature": GEN_TEMPERATURE, "top_k": 40, "top_p": 0.9,
+                    "min_p": 0.05, "repetition_penalty": 1.05,
+                    "presence_penalty": 0, "frequency_penalty": 0},
+        tensor_split="", lora_filename="", mtp_enabled=False, mtp_path="",
+        swa_full=False, api_key="")
+
+    env = dict(os.environ)
+    if server_config.LLM.GPU_INDEX:
+        env["GGML_VK_VISIBLE_DEVICES"] = str(server_config.LLM.GPU_INDEX)
+    for key, value in server_bin.env.items():
+        prev = env.get(key, "")
+        env[key] = value + (os.pathsep + prev if prev else "")
+
+    logger.info(f"컨셉 생성용 llama-server 임시 기동: {server_bin.exe_path}")
+    try:
+        return await asyncio.create_subprocess_exec(
+            server_bin.exe_path, *args, cwd=server_bin.bin_dir, env=env,
+            stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+    except OSError as e:
+        raise ConceptGenError(f"llama-server 기동 실패 — {e}")
+
+
+async def _wait_ready(proc, bus):
+    """/health 200까지 폴링. 프로세스가 먼저 죽거나 시간 초과면 실패."""
+    import requests
+    url = (f"http://{server_config.PORTS.LLAMA_HOST}:"
+           f"{server_config.PORTS.LLAMA_PORT}/health")
+    deadline = asyncio.get_running_loop().time() + LOAD_TIMEOUT_S
+    while asyncio.get_running_loop().time() < deadline:
+        if proc.returncode is not None:
+            raise ConceptGenError("llama-server가 로드 중 종료됐습니다 — 모델·VRAM을 확인하세요")
+        ok = await asyncio.to_thread(_health_ok, requests, url)
+        if ok:
+            return
+        await asyncio.sleep(1.0)
+    raise ConceptGenError(f"모델 로드가 {LOAD_TIMEOUT_S}초 안에 끝나지 않았습니다")
+
+
+def _health_ok(requests, url) -> bool:
+    try:
+        return requests.get(url, timeout=2).status_code == 200
+    except requests.RequestException:
+        return False
+
+
+def _request_completion(messages: list) -> str:
+    """1회 chat completion — 워커 스레드에서 실행된다."""
+    import requests
+    url = (f"http://{server_config.PORTS.LLAMA_HOST}:"
+           f"{server_config.PORTS.LLAMA_PORT}/v1/chat/completions")
+    payload = {"messages": messages, "stream": False,
+               "max_tokens": GEN_MAX_TOKENS, "temperature": GEN_TEMPERATURE,
+               "chat_template_kwargs": {"enable_thinking": False}}
+    try:
+        res = requests.post(url, json=payload, timeout=COMPLETE_TIMEOUT_S)
+        res.raise_for_status()
+        text = (res.json()["choices"][0]["message"].get("content") or "").strip()
+    except (requests.RequestException, KeyError, IndexError, ValueError) as e:
+        raise ConceptGenError(f"생성 요청 실패 — {e}")
+    if not text:
+        raise ConceptGenError("모델이 빈 응답을 돌려줬습니다 — 다시 시도해 보세요")
+    return text
