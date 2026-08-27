@@ -171,10 +171,13 @@ namespace OpenMascotAI.Settings
         public int maxCalls = 4;               // 1~8
         public int toolTimeoutSec = 30;        // 5~300
         public bool showInLog = true;
-        /// <summary>도구 턴에도 페르소나 LoRA를 쓸지(서버 `jarvis.use_lora`) — 기본 OFF.
-        /// 현행 LoRA는 도구 호출 샘플 없이 학습돼 도구 호출을 억누른다(실측 0/20)라 자비스 턴은 scale 0으로 돈다.
-        /// 도구 샘플을 포함해 재학습한 LoRA로 교체한 뒤에만 켠다.</summary>
-        public bool useLora = false;
+        /// <summary>도구 턴에도 페르소나 LoRA를 쓸지(서버 `jarvis.use_lora`) — 기본 ON.
+        /// 도구 샘플을 포함해 재학습한 Qwen LoRA(scale 8.0) 실측(스펙 부록 D·E)에서 켠 쪽이 모든 축에서 앞선다:
+        /// 도구 호출 20/20 vs 18/20(같은 세션 대조), 잡담 특이도 85.7 % vs 82.1 %, 한자 혼입 1.3 % vs 5.1 %,
+        /// 지연도 전 구간 더 짧다. 특히 경계선 발화에서 "말없이 실행"이 0건 vs 5건 — 끈 쪽은 "눈이 아프다"에
+        /// 화면을 끄고 "소리가 안 들려"에 볼륨을 100으로 올렸다. 즉 LoRA-ON이 더 낫고 더 안전한 기본값이다.
+        /// 끄는 경우는 하나뿐 — 도구 데이터 없이 학습한 구 LoRA를 쓸 때(도구 호출을 억누른다).</summary>
+        public bool useLora = true;
 
         public bool IsCategoryAllowed(string category)
         {

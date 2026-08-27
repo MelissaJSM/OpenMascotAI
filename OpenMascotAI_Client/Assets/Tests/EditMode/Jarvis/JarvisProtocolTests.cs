@@ -50,15 +50,15 @@ namespace OpenMascotAI.Jarvis.Tests
         [Test]
         public void JarvisChatPayload_From_MapsAllFlatFields()
         {
-            var s = new JarvisSettings { enabled = true, confirmMaster = false, allowShell = true, maxCalls = 6, toolTimeoutSec = 45, confirmWaitSec = 20, useLora = true };
+            var s = new JarvisSettings { enabled = true, confirmMaster = false, allowShell = true, maxCalls = 6, toolTimeoutSec = 45, confirmWaitSec = 20, useLora = false };
             var p = JarvisChatPayload.From(s);
             Assert.IsTrue(p.enabled);
             Assert.IsFalse(p.confirm_master);
             Assert.IsTrue(p.allow_shell);
-            Assert.IsTrue(p.use_lora);
+            Assert.IsFalse(p.use_lora, "설정에서 끈 값(기본값 ON의 반대)이 그대로 실려야 한다");
             Assert.IsTrue(p.confirm_app_exit, "앱 종료 확인은 기본 켜짐 — 서버가 mascot quit/restart를 confirm으로 표시한다");
             Assert.IsTrue(p.confirm_mascot_mode, "캐릭터 교체·생각 모드 확인도 기본 켜짐");
-            Assert.IsFalse(JarvisChatPayload.From(new JarvisSettings()).use_lora, "기본은 LoRA 없이 도는 자비스 턴");
+            Assert.IsTrue(JarvisChatPayload.From(new JarvisSettings()).use_lora, "기본은 페르소나 LoRA를 얹은 자비스 턴(재학습 LoRA 실측)");
             Assert.AreEqual(6, p.max_calls);
             Assert.AreEqual(45, p.tool_timeout);
             Assert.AreEqual(20, p.confirm_wait);

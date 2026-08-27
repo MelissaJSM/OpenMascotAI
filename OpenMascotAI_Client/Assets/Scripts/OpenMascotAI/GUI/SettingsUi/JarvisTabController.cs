@@ -199,7 +199,8 @@ namespace OpenMascotAI.GUI.SettingsUi
             Header("고급");
             ToggleRow("도구 턴에 페르소나 LoRA 사용",
                 () => A.jarvis.useLora, v => A.jarvis.useLora = v);
-            NoteText("재학습(도구 샘플 포함) LoRA일 때만 켜세요 — 꺼져 있으면 자비스 턴은 LoRA 없이 동작");
+            NoteText("재학습(도구 샘플 포함) LoRA면 켠 채로 두세요 — 도구 데이터 없이 학습한 구 LoRA일 때만 끕니다"
+                     + "(그쪽은 도구 호출을 억누름: 실측 Gemma4 0/20 · Qwen3.8 2/20)");
 
             // 7) 예시
             Header("이런 말을 할 수 있어요");

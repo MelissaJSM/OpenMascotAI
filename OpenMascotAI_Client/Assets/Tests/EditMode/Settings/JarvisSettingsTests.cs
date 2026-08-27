@@ -23,7 +23,20 @@ namespace OpenMascotAI.Settings.Tests
             Assert.AreEqual(4, j.maxCalls);
             Assert.AreEqual(30, j.toolTimeoutSec);
             Assert.IsTrue(j.showInLog);
-            Assert.IsFalse(j.useLora, "도구 턴 페르소나 LoRA는 기본 꺼짐(현행 LoRA가 도구 호출을 억누름)");
+            Assert.IsTrue(j.useLora, "도구 턴 페르소나 LoRA는 기본 켜짐(재학습 LoRA 실측)");
+        }
+
+        /// <summary>기본값이 ON이라는 사실 자체를 못박는 테스트 — 근거는 재학습 Qwen LoRA(scale 8.0) 실측(스펙 부록 D·E).
+        /// 켠 쪽이 도구 호출 20/20 vs 18/20, 잡담 특이도 85.7 % vs 82.1 %, 한자 혼입 1.3 % vs 5.1 %로 앞서고,
+        /// 경계선 발화에서 "말없이 실행"이 0건 vs 5건이라 더 안전하기까지 하다. 즉 되돌릴 때는 실측을 다시 해야 한다.
+        /// 기존 사용자의 settings.json 값은 CarryOverExternalFields가 useLora를 이월하지 않으므로 그대로 유지된다(아래 테스트).</summary>
+        [Test]
+        public void UseLora_DefaultsOn_ForRetrainedLora()
+        {
+            Assert.IsTrue(new JarvisSettings().useLora, "재학습 LoRA가 기본 전제 — 켜짐이 더 낫고 더 안전한 기본값");
+            var j = new JarvisSettings();
+            j.Normalize();
+            Assert.IsTrue(j.useLora, "Normalize()가 기본값을 되돌리면 안 된다");
         }
 
         [Test]
@@ -112,12 +125,13 @@ namespace OpenMascotAI.Settings.Tests
         {
             var s = new AppSettings();
             Assert.IsNotNull(s.jarvis);
-            s.jarvis.enabled = true; s.jarvis.allowShell = true; s.jarvis.maxCalls = 6; s.jarvis.useLora = true;
+            // useLora는 기본이 ON이라 라운드트립을 실제로 태우려면 기본값이 아닌 false를 넣어야 한다.
+            s.jarvis.enabled = true; s.jarvis.allowShell = true; s.jarvis.maxCalls = 6; s.jarvis.useLora = false;
             s.jarvis.confirmAppExit = false; s.jarvis.confirmMascotMode = false;
             var back = JsonUtility.FromJson<AppSettings>(JsonUtility.ToJson(s));
             Assert.IsTrue(back.jarvis.enabled && back.jarvis.allowShell);
             Assert.AreEqual(6, back.jarvis.maxCalls);
-            Assert.IsTrue(back.jarvis.useLora);
+            Assert.IsFalse(back.jarvis.useLora, "기본값(ON)이 아닌 값도 라운드트립에서 살아남아야 한다");
             Assert.IsFalse(back.jarvis.confirmAppExit);
             Assert.IsFalse(back.jarvis.confirmMascotMode);
         }
@@ -162,6 +176,7 @@ namespace OpenMascotAI.Settings.Tests
         public void CarryOver_JarvisUseLora_FollowsDraft_NotCurrent()
         {
             var cur = new AppSettings();
+            cur.jarvis.useLora = false;         // Current는 옛 값(끔)
             var draft = SettingsService.Clone(cur);
             draft.jarvis.useLora = true;        // 설정창 편집
             SettingsService.CarryOverExternalFields(cur, draft);
@@ -170,6 +185,7 @@ namespace OpenMascotAI.Settings.Tests
             var cur2 = new AppSettings { };
             cur2.jarvis.useLora = true;         // Current만 켜져 있어도 Draft(끔)를 되살리지 않는다
             var draft2 = SettingsService.Clone(new AppSettings());
+            draft2.jarvis.useLora = false;      // 설정창에서 끔
             SettingsService.CarryOverExternalFields(cur2, draft2);
             Assert.IsFalse(draft2.jarvis.useLora);
         }
