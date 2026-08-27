@@ -233,6 +233,9 @@ namespace OpenMascotAI.Settings
         public CharactersSettings characters = new CharactersSettings();
         public UpdateSettings update = new UpdateSettings();
         public JarvisSettings jarvis = new JarvisSettings();
+        // 구 profile(이름·생일·성별)은 유저 프로필 서버 이관(2026-08-27)으로 삭제 —
+        // 기존 settings.json에 남은 "profile" 객체는 JsonUtility가 조용히 무시하고
+        // 다음 Save에서 자연 소멸한다 (버전 승격 불필요).
 
         /// <summary>id로 창 레이아웃 항목을 찾는다 — 없으면 null (읽기 경로: 항목을 만들지 않는다).</summary>
         public WindowRect FindWindow(string id)
