@@ -41,9 +41,12 @@ namespace OpenMascotAI.Jarvis.Tests
         [Test]
         public void SiteOrSearchUrl_UnknownAlias_FallsBackToGoogleSearch()
         {
-            // 별칭표에 없는 사이트는 실패 대신 구글 검색 결과를 연다(2026-08-28 사용자 요청)
-            Assert.AreEqual("https://www.google.com/search?q=%EB%94%94%EC%8B%9C%EC%9D%B8%EC%82%AC%EC%9D%B4%EB%93%9C",
-                WebTools.SiteOrSearchUrl("디시인사이드", out bool fallback));
+            // 별칭표에 없는 사이트는 실패 대신 구글 검색 결과를 연다(2026-08-28 사용자 요청).
+            // 별칭표가 커져도 깨지지 않게, 등록될 리 없는 이름 + SearchUrl 기준 비교를 쓴다
+            // (처음엔 "디시인사이드"였는데 별칭표 확장으로 등록되며 전제가 깨졌다).
+            const string alias = "등록될리없는사이트9x";
+            Assert.AreEqual(WebTools.SearchUrl("google", alias),
+                WebTools.SiteOrSearchUrl(alias, out bool fallback));
             Assert.IsTrue(fallback);
         }
 
