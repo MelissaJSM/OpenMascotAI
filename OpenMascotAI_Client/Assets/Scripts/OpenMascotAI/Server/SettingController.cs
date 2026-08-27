@@ -334,6 +334,7 @@ namespace OpenMascotAI.Server
             // 재접속 판정을 위해 승격 '전'의 서버 접속 정보를 기억해 둔다.
             string prevIp = cur != null ? cur.server.ip : null;
             string prevPort = cur != null ? cur.server.port : null;
+            string prevMonitor = cur != null ? cur.desktop.targetMonitor : null;
 
             // 설정창 밖(바인딩 미경유)에서 Current에 직접 기록되는 필드(트레이 도킹·서버 캐릭터명·잠금·
             // 창 목록·캐릭터 위치/스케일)는 Draft에 이월 후 커밋 — 목록은 SettingsService.CarryOverExternalFields
@@ -344,7 +345,7 @@ namespace OpenMascotAI.Server
             bool committed = draft != null;
             OpenMascotAI.Settings.SettingsService.CommitDraft();
             if (!committed) _saveController.SaveSettings();   // Draft 부재(비정상 진입) 백스톱
-            RunCommitSideEffects(prevIp, prevPort);
+            RunCommitSideEffects(prevIp, prevPort, prevMonitor);
             OnStopServerStatus();
             // 액션 아이콘 퇴역(5차) — 참조가 비어도 정상 동작
             SetMainUiInteractable(UISettingEnums.MainUiButtonEnum.LogsButton, true);
@@ -400,7 +401,8 @@ namespace OpenMascotAI.Server
         /// <summary>확인 버튼 커밋 후 부수효과 — 구 CallSettingData(true) 후처리 이관.</summary>
         /// <param name="prevIp">승격 전 서버 IP (변경 여부 판정용)</param>
         /// <param name="prevPort">승격 전 서버 포트</param>
-        private void RunCommitSideEffects(string prevIp, string prevPort)
+        /// <param name="prevMonitor">승격 전 표시 모니터 라벨 (변경 여부 판정용)</param>
+        private void RunCommitSideEffects(string prevIp, string prevPort, string prevMonitor)
         {
             var s = OpenMascotAI.Settings.SettingsService.Current;
 
@@ -416,6 +418,14 @@ namespace OpenMascotAI.Server
             // 리얼톡 픽셀 — 구 SetRealtimePixel(true)의 즉시 갱신
             var observer = FindFirstObjectByType<DesktopObserver>();
             if (observer != null) observer.UpdateRealtimePixelSetting();
+
+            // 표시 모니터 — 바뀌었을 때만 창 이동(이동은 화면이 출렁이므로 무조건 부르지 않는다)
+            if (s != null && s.desktop.targetMonitor != prevMonitor)
+            {
+                var app = FindFirstObjectByType<OpenMascotAI.Windows.TransparentApp>();
+                if (app != null) app.ApplyMonitorSelection();
+                else Debug.LogWarning("[Setting] TransparentApp 미발견 — 모니터 이동 생략(에디터에선 정상)");
+            }
 
             // 대기 모션 상태 재판정 + 위젯 재동기화 (구 IsIdleMotion*Controller(false) 후처리).
             // 미러가 갱신된 뒤라 IdleCharacterAction이 확정값으로 코루틴을 다시 건다.

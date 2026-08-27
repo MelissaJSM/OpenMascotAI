@@ -30,6 +30,9 @@ namespace OpenMascotAI.GUI.SettingsUi
         DesktopObserver Observer
             => _observer != null ? _observer : (_observer = UnityEngine.Object.FindFirstObjectByType<DesktopObserver>());
 
+        // 표시 모니터 드롭다운 — 옵션은 설정을 열 때마다 현재 모니터 목록으로 갱신(LoadAll).
+        TMP_Dropdown _monitorDropdown;
+
         /// <summary>GameManager 배선 완료 후 1회 호출 (UiRuntimeBootstrap.Install 끝에서).</summary>
         public void Install(GameManager gm)
         {
@@ -151,6 +154,13 @@ namespace OpenMascotAI.GUI.SettingsUi
                     var app = gm.TransparentApp;
                     if (app != null) app.ApplyCaptureVisibility(v);
                 });
+            _monitorDropdown = Pick(dd, (int)UISettingEnums.DropDownEnum.TargetMonitor, "TargetMonitor");
+            RefreshMonitorOptions();
+            AddDropdownText(_monitorDropdown,
+                () => string.IsNullOrEmpty(S.desktop.targetMonitor)
+                    ? OpenMascotAI.Layout.MonitorSelectionModel.DefaultLabel
+                    : S.desktop.targetMonitor,
+                v => S.desktop.targetMonitor = OpenMascotAI.Layout.MonitorSelectionModel.SettingFromOption(v));
 
             // ── Update ─────────────────────────────────────────────────
             AddToggle(Pick(tg, (int)UISettingEnums.TogglesEnum.IsUpdateCheckOnStartup, "IsUpdateCheckOnStartup"),
@@ -199,8 +209,23 @@ namespace OpenMascotAI.GUI.SettingsUi
             if (gm == null) return;
             SettingsService.EnsureInitialized();
             IdleModel.LoadFrom01(S.character.idleRandomMin, S.character.idleRandomMax);
+            RefreshMonitorOptions();   // 모니터 연결/해제 반영 — 저장값 매칭은 LoadAll의 SetSilently가 수행
             Bindings.LoadAll();
             if (gm.SettingController != null) gm.SettingController.GraphicsPanel.LoadFromActive();
+        }
+
+        /// <summary>표시 모니터 드롭다운 옵션 재구성 — [기본, 1: …, 2: …]. 저장 라벨이 목록에
+        /// 없으면 DropdownTextWidget.SetSilently가 0번(기본)을 표시한다(저장값은 보존).</summary>
+        void RefreshMonitorOptions()
+        {
+            if (_monitorDropdown == null) return;
+            var displays = new List<DisplayInfo>();
+            Screen.GetDisplayLayout(displays);
+            var descs = new List<OpenMascotAI.Layout.MonitorSelectionModel.MonitorDesc>(displays.Count);
+            foreach (var d in displays)
+                descs.Add(new OpenMascotAI.Layout.MonitorSelectionModel.MonitorDesc(d.name, d.width, d.height));
+            var options = OpenMascotAI.Layout.MonitorSelectionModel.BuildOptions(descs);
+            _monitorDropdown.options = options.ConvertAll(t => new TMP_Dropdown.OptionData(t));
         }
 
         // ── 등록 헬퍼 ──────────────────────────────────────────────────

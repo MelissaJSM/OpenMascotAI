@@ -85,6 +85,8 @@ namespace OpenMascotAI.GUI
             // 15번은 구 클라 전사 양자화 드롭다운 자리 — 서버 ASR 전환으로 결번.
             [Tooltip("알림 설정")]
             Notification = 16,
+            [Tooltip("표시 모니터 선택")]
+            TargetMonitor = 17,
         }
 
         /// <summary>
