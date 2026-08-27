@@ -125,14 +125,13 @@ namespace OpenMascotAI.Server
     public class ObservePayload
     {
         public string image_id;
-        public string user_name;
     }
         
     // 알림 전송용 페이로드
     [Serializable]
     public class NotificationPayload
     {
-        public string app_name; public string content; public string image_id; public string user_name;
+        public string app_name; public string content; public string image_id;
     }
 
     [Serializable] public class ObserveResult 
@@ -222,17 +221,7 @@ namespace OpenMascotAI.Server
 
         [Tooltip("첨부된 이미지 ID 목록")]
         public List<string> image_ids;
-        
-        // User Info
-        [Tooltip("사용자 생년월일")]
-        public string user_birth_date;
 
-        [Tooltip("사용자 성별")]
-        public string user_gender;
-
-        [Tooltip("사용자 이름")]
-        public string user_name;
-        
         [Tooltip("사고 모드")]
         public bool think;
 

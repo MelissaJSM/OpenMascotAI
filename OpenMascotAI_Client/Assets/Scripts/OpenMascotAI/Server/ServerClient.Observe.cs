@@ -3,7 +3,6 @@ using System.IO;
 using UnityEngine;
 using UnityEngine.Networking;
 using OpenMascotAI.Diagnostics;
-using S = OpenMascotAI.Settings.SettingsService;
 
 namespace OpenMascotAI.Server
 {
@@ -65,10 +64,9 @@ namespace OpenMascotAI.Server
                 var pkt = new Packet<ObservePayload>
                 {
                     op = "observe",
-                    data = new ObservePayload 
-                    { 
-                        image_id = imageId,
-                        user_name = S.Current.profile.userName // <-- ObservePayload 안으로 이동
+                    data = new ObservePayload
+                    {
+                        image_id = imageId
                     }
                 };
                 SendJson(pkt);
@@ -157,8 +155,7 @@ namespace OpenMascotAI.Server
                 {
                     app_name = appName,
                     content = content,
-                    image_id = imageId,
-                    user_name = S.Current.profile.userName
+                    image_id = imageId
                 }
             };
             SendJson(pkt);

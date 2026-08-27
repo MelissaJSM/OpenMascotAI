@@ -372,9 +372,6 @@ namespace OpenMascotAI.Server
                     emotion = S.Current.misc.emotion,
                     image_ids = imageIds,
                     think = useThink,
-                    user_birth_date = S.Current.profile.birthDate,
-                    user_gender = S.Current.profile.gender == 0 ? "Man" : "Woman",
-                    user_name = S.Current.profile.userName,
                     user_time = userDateTime, // 서버가 로그 기록 시 사용 (없으면 수신 시각 폴백)
                     jarvis = OpenMascotAI.Jarvis.JarvisChatPayload.From(S.Current.jarvis)
                 }
