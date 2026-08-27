@@ -7,6 +7,7 @@
 import asyncio
 import logging
 import os
+import secrets
 
 import Core.runtime.server_config as server_config
 
@@ -97,14 +98,19 @@ async def generate(fields: dict, supervisor, bus) -> str:
 
 
 async def _run_generation(messages: list, bus) -> str:
-    """임시 llama-server 기동 → 준비 대기 → 1회 completion → 무조건 종료."""
+    """임시 llama-server 기동 → 준비 대기 → 1회 completion → 무조건 종료.
+
+    "loading" 발행 이후의 모든 이탈은 터미널 스테이지(done/error)를 남긴다 —
+    스폰 실패·취소 포함. 버스 구독 UI가 '로드 중'에 영구히 멈추지 않게."""
+    proc = None
+    api_key = secrets.token_hex(32)
     _publish(bus, "loading", "모델 로드 중")
-    proc = await _spawn_llama(messages, bus)
     try:
-        await _wait_ready(proc, bus)
+        proc = await _spawn_llama(api_key)
+        await _wait_ready(proc)
         _publish(bus, "generating", "컨셉 생성 중")
         text = await asyncio.wait_for(
-            asyncio.to_thread(_request_completion, messages), COMPLETE_TIMEOUT_S)
+            asyncio.to_thread(_request_completion, messages, api_key), COMPLETE_TIMEOUT_S)
         _publish(bus, "done", "")
         return text
     except asyncio.TimeoutError:
@@ -113,25 +119,33 @@ async def _run_generation(messages: list, bus) -> str:
     except ConceptGenError as e:
         _publish(bus, "error", str(e))
         raise
+    except BaseException:
+        # 취소(CancelledError) 등 — 정리는 finally가 하고, 스트림만 터미널로 닫는다.
+        _publish(bus, "error", "생성이 중단됐습니다")
+        raise
     finally:
-        try:
-            proc.terminate()
-        except ProcessLookupError:
-            pass
-        try:
-            await asyncio.wait_for(proc.wait(), 10)
-        except (asyncio.TimeoutError, ProcessLookupError):
+        if proc is not None:
             try:
-                proc.kill()
+                proc.terminate()
             except ProcessLookupError:
                 pass
+            try:
+                await asyncio.wait_for(proc.wait(), 10)
+            except BaseException as e:
+                # 종료 대기 실패(타임아웃)·정리 중 재취소 — 어느 쪽이든 킬은 보장한다.
+                try:
+                    proc.kill()
+                except ProcessLookupError:
+                    pass
+                if not isinstance(e, (asyncio.TimeoutError, ProcessLookupError)):
+                    raise
 
 
-async def _spawn_llama(messages: list, bus):
+async def _spawn_llama(api_key: str):
     """LoRA 없는 최소 구성으로 llama-server 서브프로세스를 띄운다."""
     # 무거운 의존은 지연 import — 관리 서버 기동 경로에 얹지 않는다.
     from Core.LlamaCpp.binaries import resolve_server_binary
-    from Core.LlamaCpp.server_args import build_server_args, resolve_model_files
+    from Core.LlamaCpp.server_args import build_server_args, llm_total_context, resolve_model_files
     from Core.runtime.process_utils import force_free_port, is_port_free
 
     workdir = os.getcwd()
@@ -157,15 +171,17 @@ async def _spawn_llama(messages: list, bus):
     args = build_server_args(
         model_path=f"{server_config.LLM.LOCATION}/{server_config.LLM.LOCATION_MODEL}",
         mmproj_path=mmproj_path, host=host, port=port,
-        n_ctx=4096, n_gpu_layers=int(getattr(server_config.LLM, "GPU_LAYERS", -1)),
+        # -np 2(-c 균등 분할)는 공용 빌더에 박혀 있다 — 슬롯당 4096을 확보하려면 곱해 넘긴다
+        n_ctx=llm_total_context(4096), n_gpu_layers=int(getattr(server_config.LLM, "GPU_LAYERS", -1)),
         split_mode="layer",
         n_threads=int(server_config.LLM.CPU_THREADS) if str(server_config.LLM.CPU_THREADS).isdigit() else 1,
         cache_type="f16",
         gen_params={"temperature": GEN_TEMPERATURE, "top_k": 40, "top_p": 0.9,
                     "min_p": 0.05, "repetition_penalty": 1.05,
                     "presence_penalty": 0, "frequency_penalty": 0},
+        # GPU_SPLIT은 의도적으로 무시 — 임시 소형 구성이라 기본 분할로 충분 (가시성은 GGML_VK_VISIBLE_DEVICES가 제한)
         tensor_split="", lora_filename="", mtp_enabled=False, mtp_path="",
-        swa_full=False, api_key="")
+        swa_full=False, api_key=api_key)
 
     env = dict(os.environ)
     if server_config.LLM.GPU_INDEX:
@@ -183,30 +199,30 @@ async def _spawn_llama(messages: list, bus):
         raise ConceptGenError(f"llama-server 기동 실패 — {e}")
 
 
-async def _wait_ready(proc, bus):
+async def _wait_ready(proc):
     """/health 200까지 폴링. 프로세스가 먼저 죽거나 시간 초과면 실패."""
-    import requests
     url = (f"http://{server_config.PORTS.LLAMA_HOST}:"
            f"{server_config.PORTS.LLAMA_PORT}/health")
     deadline = asyncio.get_running_loop().time() + LOAD_TIMEOUT_S
     while asyncio.get_running_loop().time() < deadline:
         if proc.returncode is not None:
             raise ConceptGenError("llama-server가 로드 중 종료됐습니다 — 모델·VRAM을 확인하세요")
-        ok = await asyncio.to_thread(_health_ok, requests, url)
+        ok = await asyncio.to_thread(_health_ok, url)
         if ok:
             return
         await asyncio.sleep(1.0)
     raise ConceptGenError(f"모델 로드가 {LOAD_TIMEOUT_S}초 안에 끝나지 않았습니다")
 
 
-def _health_ok(requests, url) -> bool:
+def _health_ok(url) -> bool:
+    import requests
     try:
         return requests.get(url, timeout=2).status_code == 200
     except requests.RequestException:
         return False
 
 
-def _request_completion(messages: list) -> str:
+def _request_completion(messages: list, api_key: str) -> str:
     """1회 chat completion — 워커 스레드에서 실행된다."""
     import requests
     url = (f"http://{server_config.PORTS.LLAMA_HOST}:"
@@ -214,8 +230,9 @@ def _request_completion(messages: list) -> str:
     payload = {"messages": messages, "stream": False,
                "max_tokens": GEN_MAX_TOKENS, "temperature": GEN_TEMPERATURE,
                "chat_template_kwargs": {"enable_thinking": False}}
+    headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
     try:
-        res = requests.post(url, json=payload, timeout=COMPLETE_TIMEOUT_S)
+        res = requests.post(url, json=payload, headers=headers, timeout=COMPLETE_TIMEOUT_S)
         res.raise_for_status()
         text = (res.json()["choices"][0]["message"].get("content") or "").strip()
     except (requests.RequestException, KeyError, IndexError, ValueError) as e:

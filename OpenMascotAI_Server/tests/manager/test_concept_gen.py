@@ -69,13 +69,13 @@ def test_generate_success_path_spawns_and_cleans_up(monkeypatch, tmp_path):
         def kill(self): killed["n"] += 1
         async def wait(self): return 0
 
-    async def fake_spawn(messages, bus):
+    async def fake_spawn(api_key):
         return _FakeProc()
 
-    async def fake_wait_ready(proc, bus):
+    async def fake_wait_ready(proc):
         return None
 
-    def fake_complete(messages):
+    def fake_complete(messages, api_key):
         return "당신은 루시아입니다."
 
     monkeypatch.setattr(concept_gen, "_spawn_llama", fake_spawn)
@@ -103,8 +103,8 @@ def test_generate_failure_still_cleans_up(monkeypatch, tmp_path):
         def kill(self): killed["n"] += 1
         async def wait(self): return 0
 
-    async def fake_spawn(messages, bus): return _FakeProc()
-    async def fake_wait_ready(proc, bus):
+    async def fake_spawn(api_key): return _FakeProc()
+    async def fake_wait_ready(proc):
         raise concept_gen.ConceptGenError("로드 실패")
 
     monkeypatch.setattr(concept_gen, "_spawn_llama", fake_spawn)
@@ -116,3 +116,50 @@ def test_generate_failure_still_cleans_up(monkeypatch, tmp_path):
     assert killed["n"] >= 1
     stages = [p["stage"] for t, p in bus.events if t == "concept_gen"]
     assert stages[-1] == "error"
+
+
+def test_generate_spawn_failure_publishes_error_stage(monkeypatch, tmp_path):
+    import Core.runtime.server_config as sc
+    monkeypatch.setattr(sc.LLM, "LOCATION", str(tmp_path))
+    monkeypatch.setattr(sc.LLM, "LOCATION_MODEL", "model.gguf")
+
+    async def fake_spawn(api_key):
+        raise concept_gen.ConceptGenError("바이너리 준비 실패")
+    monkeypatch.setattr(concept_gen, "_spawn_llama", fake_spawn)
+
+    bus = _Bus()
+    with pytest.raises(concept_gen.ConceptGenError):
+        asyncio.run(concept_gen.generate({}, _Sup(alive=False), bus))
+    stages = [p["stage"] for t, p in bus.events if t == "concept_gen"]
+    assert stages[0] == "loading" and stages[-1] == "error"
+
+
+def test_spawn_llama_uses_full_context_and_api_key(monkeypatch, tmp_path):
+    """-np 슬롯 분할 보정: -c는 llm_total_context(4096)로, --api-key는 요청 키로."""
+    import Core.LlamaCpp.binaries as binaries
+    import Core.LlamaCpp.server_args as server_args
+    import Core.runtime.process_utils as process_utils
+    import Core.runtime.server_config as sc
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(sc.LLM, "LOCATION", str(tmp_path))
+    monkeypatch.setattr(sc.LLM, "LOCATION_MODEL", "model.gguf")
+    monkeypatch.setattr(binaries, "resolve_server_binary",
+                        lambda base: SimpleNamespace(exe_path="llama-server.exe",
+                                                     bin_dir=str(tmp_path), env={}))
+    monkeypatch.setattr(server_args, "resolve_model_files",
+                        lambda *a, **kw: ("mmproj.gguf", "", ""))
+    monkeypatch.setattr(process_utils, "is_port_free", lambda host, port: True)
+
+    captured = {}
+
+    async def fake_exec(exe, *args, **kw):
+        captured["args"] = list(args)
+        return SimpleNamespace(returncode=None)
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_exec)
+
+    asyncio.run(concept_gen._spawn_llama("test-key"))
+    args = captured["args"]
+    ctx = int(args[args.index("-c") + 1])
+    assert ctx == server_args.llm_total_context(4096)   # 슬롯 분할 보정
+    assert args[args.index("--api-key") + 1] == "test-key"
