@@ -83,11 +83,12 @@ def test_generate_success_path_spawns_and_cleans_up(monkeypatch, tmp_path):
     async def fake_wait_ready(proc):
         return None
 
-    calls = {"n": 0, "messages": []}
+    calls = {"n": 0, "messages": [], "max_tokens": []}
 
     def fake_complete(messages, api_key, max_tokens=concept_gen.GEN_MAX_TOKENS):
         calls["n"] += 1
         calls["messages"].append(messages)
+        calls["max_tokens"].append(max_tokens)
         return "당신은 루시아입니다." if calls["n"] == 1 else "검색 지시어입니다."
 
     monkeypatch.setattr(concept_gen, "_spawn_llama", fake_spawn)
@@ -100,6 +101,8 @@ def test_generate_success_path_spawns_and_cleans_up(monkeypatch, tmp_path):
     assert killed["n"] >= 1                              # 임시 프로세스 정리 보장
     # 2회차(검색 지시어) 호출에는 1회차 결과(컨셉)가 컨텍스트로 포함돼야 한다
     assert "당신은 루시아입니다." in calls["messages"][1][1]["content"]
+    # 검색 지시어 호출은 소형 상한(SEARCH_MAX_TOKENS)을 써야 한다
+    assert calls["max_tokens"] == [concept_gen.GEN_MAX_TOKENS, concept_gen.SEARCH_MAX_TOKENS]
     stages = [p["stage"] for t, p in bus.events if t == "concept_gen"]
     assert stages[0] == "loading" and stages[-1] == "done"
     assert "generating" in stages and "generating_search" in stages

@@ -128,9 +128,11 @@ async def _run_generation(messages: list, bus) -> dict:
     try:
         proc = await _spawn_llama(api_key)
         await _wait_ready(proc)
+        stage_label = "컨셉"   # 타임아웃 메시지가 어느 단계였는지 밝히기 위한 표지
         _publish(bus, "generating", "컨셉 생성 중")
         text = await asyncio.wait_for(
             asyncio.to_thread(_request_completion, messages, api_key), COMPLETE_TIMEOUT_S)
+        stage_label = "검색 지시어"
         _publish(bus, "generating_search", "검색 지시어 생성 중")
         search = await asyncio.wait_for(
             asyncio.to_thread(_request_completion, build_search_messages(text), api_key,
@@ -138,8 +140,8 @@ async def _run_generation(messages: list, bus) -> dict:
         _publish(bus, "done", "")
         return {"concept": text, "search": search}
     except asyncio.TimeoutError:
-        _publish(bus, "error", "생성 시간 초과")
-        raise ConceptGenError(f"생성이 {COMPLETE_TIMEOUT_S}초 안에 끝나지 않았습니다")
+        _publish(bus, "error", f"{stage_label} 생성 시간 초과")
+        raise ConceptGenError(f"{stage_label} 생성이 {COMPLETE_TIMEOUT_S}초 안에 끝나지 않았습니다")
     except ConceptGenError as e:
         _publish(bus, "error", str(e))
         raise
