@@ -299,9 +299,17 @@ namespace OpenMascotAI.Capture
             int unityW = Screen.width;
             int unityH = Screen.height;
 
-            // 실제 윈도우(프라이머리 모니터) 해상도
-            int sysW = DesktopCapture.PrimaryWidth;
-            int sysH = DesktopCapture.PrimaryHeight;
+            // 실제 창이 덮는 모니터의 해상도·가상 데스크톱 원점 (미지정 시 주 모니터 = 종전 동작)
+            int originX = 0, originY = 0, sysW, sysH;
+            if (DesktopCapture.TryGetTargetMonitorRect(out int monLeft, out int monTop, out int monW, out int monH))
+            {
+                originX = monLeft; originY = monTop; sysW = monW; sysH = monH;
+            }
+            else
+            {
+                sysW = DesktopCapture.PrimaryWidth;
+                sysH = DesktopCapture.PrimaryHeight;
+            }
 
             // 해상도 비율 보정 (DPI 스케일링 대응 등)
             float scaleX = (float)sysW / unityW;
@@ -314,11 +322,11 @@ namespace OpenMascotAI.Capture
             float yMaxU = selection.yMax;
 
             // 윈도우 좌표계 (좌상단 원점)로 변환
-            int screenX      = Mathf.RoundToInt(xMinU * scaleX);
+            int screenX      = originX + Mathf.RoundToInt(xMinU * scaleX);
             int captureWidth = Mathf.RoundToInt((xMaxU - xMinU) * scaleX);
 
             // Unity의 위쪽 경계(yMaxU)가 윈도우에서의 시작 Y가 됨 (Y축 반전)
-            int screenY       = Mathf.RoundToInt(sysH - (yMaxU * scaleY));
+            int screenY       = originY + Mathf.RoundToInt(sysH - (yMaxU * scaleY));
             int captureHeight = Mathf.RoundToInt((yMaxU - yMinU) * scaleY);
 
             if (captureWidth <= 0 || captureHeight <= 0)

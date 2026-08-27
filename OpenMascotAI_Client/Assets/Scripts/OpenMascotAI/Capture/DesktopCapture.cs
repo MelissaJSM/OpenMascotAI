@@ -141,6 +141,15 @@ namespace OpenMascotAI.Capture
             s_targetMonitor = width > 0 && height > 0 ? new MonitorRect(left, top, width, height) : null;
         }
 
+        /// <summary>현재 대상 모니터 rect 스냅숏(가상 데스크톱 좌표). 미지정이면 false(주 모니터).</summary>
+        public static bool TryGetTargetMonitorRect(out int left, out int top, out int width, out int height)
+        {
+            var mon = s_targetMonitor;
+            if (mon == null) { left = 0; top = 0; width = 0; height = 0; return false; }
+            left = mon.Left; top = mon.Top; width = mon.Width; height = mon.Height;
+            return true;
+        }
+
         #endregion
 
         #region Public API (공개 메서드)
