@@ -457,6 +457,23 @@ def test_save_command_persists_tts_ref_audio_json(db, monkeypatch):
     assert json.loads(row[0]) == {"happy": {"path": "C:/v/h.wav", "text": "기뻐", "lang": "ko"}}
 
 
+def test_save_command_persists_user_profile_columns(db, monkeypatch):
+    """user_*·character_profile 4종 — 인접 동일 타입(TEXT)이라 위치 전치는 셋 가드가
+    못 잡는다. tts_ref_audio 선례대로 컬럼명 기준 raw SELECT로 자리까지 고정한다."""
+    monkeypatch.setattr(server_config.LLM, "LLM_USER_NAME", "철수")
+    monkeypatch.setattr(server_config.LLM, "USER_GENDER", "남성")
+    monkeypatch.setattr(server_config.LLM, "USER_BIRTH", "1993-06-02")
+    monkeypatch.setattr(server_config.LLM, "CHARACTER_PROFILE", {"traits": "밝음"})
+    assert db.save_command() is True
+    raw = sqlite3.connect(server_config.DB_PATH)
+    row = raw.execute(
+        "SELECT user_name, user_gender, user_birth, character_profile "
+        "FROM serverSettings WHERE id = 1").fetchone()
+    raw.close()
+    assert row[:3] == ("철수", "남성", "1993-06-02")
+    assert json.loads(row[3]) == {"traits": "밝음"}
+
+
 def test_schema_seeds_tts_ref_audio_as_empty_object(db):
     """신규 설치 시드 행의 DDL 기본값 '{}' = 전부 내장 기본 음성 (코드 기본값 {}와 일치)."""
     assert db.connect() is True

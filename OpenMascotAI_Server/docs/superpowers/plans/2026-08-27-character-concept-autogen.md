@@ -188,6 +188,10 @@ git add OpenMascotAI_Server/Core/db/sql_schema.py OpenMascotAI_Server/Core/db/sq
 git commit -m "feat(server): serverSettings에 user_*·character_profile 컬럼·저장 경로 추가"
 ```
 
+> 구현 노트(2026-08-27): 삽입 위치는 지시(command_search 뒤)와 달리 파일 관례에 따라
+> 세 목록 모두 꼬리(tts_ref_audio 뒤)에 배치했다. 위치 전치 방지용 raw SELECT
+> 라운드트립 테스트(test_save_command_persists_user_profile_columns)를 리뷰 반영으로 추가.
+
 ---
 
 ### Task 3: 프롬프트 — 설정 기반 인적 정보 + 변수 체계 폐기
