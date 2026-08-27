@@ -68,6 +68,12 @@ namespace OpenMascotAI.Windows
             set => _hWnd = value;
         }
 
+        /// <summary>
+        /// 메인 창 핸들 — WorkAreaProvider 등 정적 소비자용. 에디터에서는 Zero
+        /// (Start가 실빌드 전용이라 잡지 않는다).
+        /// </summary>
+        public static IntPtr MainWindowHandle { get; private set; }
+
         private const uint SwpNosize = 0x0001;
         private const uint SwpNomove = 0x0002;
         private const uint SwpFramechanged = 0x0020; // 스타일 변경을 셸에 통지
@@ -134,6 +140,7 @@ namespace OpenMascotAI.Windows
             Application.runInBackground = true;
         
             _hWnd = GetActiveWindow();
+            MainWindowHandle = _hWnd;
 
             // 앱 창(아바타 + 오버레이)을 모든 화면 캡처에서 제외한다.
             // 사용자에게는 정상적으로 보이지만, BitBlt/DXGI/Graphics Capture 결과에는 빠진다.
@@ -160,6 +167,11 @@ namespace OpenMascotAI.Windows
             SetWindowPos(_hWnd, HwndTopmost, 0, 0, screenWidth, screenHeight, 0);
 
             Screen.SetResolution(screenWidth, screenHeight, FullScreenMode.FullScreenWindow);
+
+            // 표시 모니터 — 주 모니터가 아니면 이동(스타일 적용 후, 프레임 0).
+            // 기본("")이면 종전 경로 그대로 두어 이동·캡처 좌표 계산을 생략한다.
+            if (!string.IsNullOrEmpty(S.Current.desktop.targetMonitor))
+                ApplyMonitorSelection();
         }
 
         // 🔥 [핵심 수정] 앱 종료 시 창을 먼저 숨긴 후 안전하게 스타일 복원
@@ -195,6 +207,89 @@ namespace OpenMascotAI.Windows
             uint flags = (_toggle ? WsExLayered : (WsExLayered | WsExTransparent)) | ToolWindowFlag;
             SetWindowLong(_hWnd, GwlExstyle, flags);
         }
+
+        #endregion
+
+        #region Monitor Selection (표시 모니터)
+
+        /// <summary>
+        /// 저장된 표시 모니터(desktop.targetMonitor)로 창을 옮긴다 — 기동 시(Start)와
+        /// 설정 확인 커밋 시(RunCommitSideEffects) 호출. 라벨이 현재 목록에 없으면
+        /// (모니터 분리·구성 변경) 주 모니터 폴백 — 설정값은 지우지 않는다(재연결 시 복귀).
+        /// 에디터에서는 창 핸들이 없어 아무 일도 하지 않는다.
+        /// </summary>
+        public void ApplyMonitorSelection()
+        {
+#if !UNITY_EDITOR
+            if (_hWnd == IntPtr.Zero) return;
+            S.EnsureInitialized();
+            string saved = S.Current.desktop.targetMonitor;
+
+            var displays = new System.Collections.Generic.List<DisplayInfo>();
+            Screen.GetDisplayLayout(displays);
+            if (displays.Count == 0)
+            {
+                Debug.LogWarning("[TransparentApp] 디스플레이 목록이 비어 있음 — 모니터 이동 생략");
+                return;
+            }
+
+            var descs = new System.Collections.Generic.List<Layout.MonitorSelectionModel.MonitorDesc>(displays.Count);
+            foreach (var d in displays)
+                descs.Add(new Layout.MonitorSelectionModel.MonitorDesc(d.name, d.width, d.height));
+            var labels = Layout.MonitorSelectionModel.BuildLabels(descs);
+
+            int idx = Layout.MonitorSelectionModel.ResolveIndex(saved, labels);
+            if (idx < 0 && !string.IsNullOrEmpty(saved))
+                Debug.LogWarning($"[TransparentApp] 저장된 모니터 '{saved}' 미발견 — 주 모니터 폴백 (설정은 보존)");
+            StartCoroutine(MoveToDisplay(displays[Mathf.Max(0, idx)]));
+#endif
+        }
+
+#if !UNITY_EDITOR
+        /// <summary>
+        /// 이동 → 해상도 재설정 → 캡처 좌표 갱신. FullScreenWindow 상태의 직접 이동이
+        /// 무시되는 환경 폴백으로 창모드 경유를 둔다(이동 성공은 HMONITOR 변화 +
+        /// 모니터 크기 일치로 판정).
+        /// </summary>
+        System.Collections.IEnumerator MoveToDisplay(DisplayInfo target)
+        {
+            IntPtr before = MonitorInterop.MonitorHandleOf(_hWnd);
+
+            var op = Screen.MoveMainWindowTo(in target, Vector2Int.zero);
+            while (op != null && !op.isDone) yield return null;
+            Screen.SetResolution(target.width, target.height, FullScreenMode.FullScreenWindow);
+            yield return null; // 해상도 적용 프레임
+
+            bool moved = MonitorInterop.MonitorHandleOf(_hWnd) != before;
+            bool sizeOk = MonitorInterop.TryGetMonitorRects(_hWnd, out var mon, out _)
+                          && mon.Right - mon.Left == target.width && mon.Bottom - mon.Top == target.height;
+            if (!moved && !sizeOk)
+            {
+                Debug.LogWarning("[TransparentApp] 전체화면 직접 이동 실패 — 창모드 경유 폴백");
+                Screen.SetResolution(Mathf.Min(target.width, 1280), Mathf.Min(target.height, 720), FullScreenMode.Windowed);
+                yield return null;
+                var op2 = Screen.MoveMainWindowTo(in target, Vector2Int.zero);
+                while (op2 != null && !op2.isDone) yield return null;
+                Screen.SetResolution(target.width, target.height, FullScreenMode.FullScreenWindow);
+                yield return null;
+            }
+
+            UpdateCaptureRect();
+        }
+
+        /// <summary>창이 실제로 올라간 모니터의 가상 데스크톱 rect를 캡처에 공급한다.</summary>
+        void UpdateCaptureRect()
+        {
+            if (!MonitorInterop.TryGetMonitorRects(_hWnd, out var mon, out _))
+            {
+                Debug.LogWarning("[TransparentApp] GetMonitorInfo 실패 — 캡처는 주 모니터 유지");
+                return;
+            }
+            Capture.DesktopCapture.SetTargetMonitorRect(
+                mon.Left, mon.Top, mon.Right - mon.Left, mon.Bottom - mon.Top);
+            DebugLog.Verbose($"[TransparentApp] 캡처 대상 모니터 rc=({mon.Left},{mon.Top})~({mon.Right},{mon.Bottom})");
+        }
+#endif
 
         #endregion
 
