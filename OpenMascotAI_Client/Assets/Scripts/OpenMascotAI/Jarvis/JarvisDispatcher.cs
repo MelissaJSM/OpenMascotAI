@@ -49,7 +49,10 @@ namespace OpenMascotAI.Jarvis
             sw.Stop();
 
             var entry = new JarvisExecutionEntry { Tool = req.name, Summary = summary, Ok = result.ok, Error = result.error, ElapsedMs = sw.ElapsedMilliseconds };
-            var line = $"[JARVIS] {req.name}({summary}) → {(result.ok ? "ok" : "err:" + result.error)} ({sw.ElapsedMilliseconds}ms)";
+            // 실패 시 상세(output)도 함께 — 코드만 남기면 원인 조사가 서버 로그·재현에 의존하게 된다
+            // (실측 2026-08-28: launch_failed의 실제 예외 문구가 어디에도 안 남아 IL2CPP 원인 추적이 늦어졌다).
+            var detail = !result.ok && !string.IsNullOrEmpty(result.output) ? " — " + result.output : "";
+            var line = $"[JARVIS] {req.name}({summary}) → {(result.ok ? "ok" : "err:" + result.error + detail)} ({sw.ElapsedMilliseconds}ms)";
             var settings = _host?.Settings;
             if (_host != null)
             {

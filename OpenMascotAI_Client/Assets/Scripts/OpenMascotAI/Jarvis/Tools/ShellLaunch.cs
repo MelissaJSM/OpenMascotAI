@@ -66,6 +66,8 @@ namespace OpenMascotAI.Jarvis.Tools
 
         static ToolOutcome Start(string target, string args, string okMessage, string failCode)
         {
+#if UNITY_EDITOR
+            // 에디터(Mono)에서는 BCL 경로가 정상 동작한다 — 개발 중 편의를 위해 유지.
             try
             {
                 var psi = new ProcessStartInfo(target) { UseShellExecute = true };
@@ -74,6 +76,43 @@ namespace OpenMascotAI.Jarvis.Tools
                 return ToolOutcome.Success(okMessage);
             }
             catch (Exception e) { return ToolOutcome.Failure(failCode, e.Message); }
+#else
+            // IL2CPP 플레이어에는 Process.Start의 UseShellExecute=true 경로가 없다 —
+            // 실측(2026-08-28): launch_app·open_url 전부 launch_failed(에디터·순수 .NET은 정상).
+            // AppRelauncher(2026-08-21)와 같은 결론이라 OS ShellExecute를 직접 부른다.
+            // 동사(verb)는 null = 형식별 기본 동작(문서·URI 호환이 "open" 고정보다 넓다).
+            try
+            {
+                var result = (long)ShellExecuteW(IntPtr.Zero, null, target,
+                    string.IsNullOrEmpty(args) ? null : args, null, ShowNormal);
+                if (result > 32) return ToolOutcome.Success(okMessage);   // 문서 계약: >32 = 성공
+                return ToolOutcome.Failure(failCode, $"ShellExecute 오류 {result}({DescribeShellError(result)}): {target}");
+            }
+            catch (Exception e) { return ToolOutcome.Failure(failCode, e.Message); }
+#endif
         }
+
+#if !UNITY_EDITOR
+        const int ShowNormal = 1; // SW_SHOWNORMAL
+
+        [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        static extern IntPtr ShellExecuteW(IntPtr hwnd, string operation, string file,
+            string parameters, string directory, int showCmd);
+
+        /// <summary>ShellExecute 오류 코드(≤32) 중 흔한 것의 한 줄 설명 — 로그만 보고 원인을 좁히기 위함.</summary>
+        static string DescribeShellError(long code)
+        {
+            switch (code)
+            {
+                case 2: return "파일 없음";
+                case 3: return "경로 없음";
+                case 5: return "접근 거부";
+                case 8: return "메모리 부족";
+                case 31: return "연결된 앱 없음";
+                case 32: return "DLL 없음";
+                default: return "기타";
+            }
+        }
+#endif
     }
 }
