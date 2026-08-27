@@ -45,6 +45,12 @@ namespace OpenMascotAI.Settings.Tests
         }
 
         [Test]
+        public void Desktop_TargetMonitor_DefaultsToEmpty()
+        {
+            Assert.That(new AppSettings().desktop.targetMonitor, Is.EqualTo(""));
+        }
+
+        [Test]
         public void GraphicsConfig_Defaults_MatchLegacy()
         {
             var c = new GraphicsConfig();

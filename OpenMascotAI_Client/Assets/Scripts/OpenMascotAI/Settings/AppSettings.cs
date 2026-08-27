@@ -94,6 +94,7 @@ namespace OpenMascotAI.Settings
         public float minSendInterval = 9f / 59f; // 구 MinSendInterval 기본 InverseLerp(1,60,10)
         public string realTalkPixel = "Low";     // 구 RealTalkPixel
         public bool captureVisible = true;       // 구 IsCaptureVisible
+        public string targetMonitor = "";        // 표시 모니터 라벨("" = 주 모니터) — MonitorSelectionModel
     }
 
     [Serializable]
