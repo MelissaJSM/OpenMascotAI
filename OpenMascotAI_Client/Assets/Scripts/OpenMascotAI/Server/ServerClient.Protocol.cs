@@ -36,11 +36,6 @@ namespace OpenMascotAI.Server
                         break;
                     }
                 
-                case "feedback_result":
-                    var fbRes = JsonUtility.FromJson<FeedbackResult>(json);
-                    _main.Enqueue(() => OnFeedbackResult(fbRes));
-                    break;
-
                 // 로그 RPC 응답 — request_id로 pending 콜백 매칭 (파싱·실행은 _main 큐에서)
                 case "log_query_result":
                 case "log_delete_result":
@@ -121,12 +116,6 @@ namespace OpenMascotAI.Server
 
             // 로그 기록은 서버가 직접 수행 (2026-08-07 WS 로그 RPC 전환)
             HandleResponseCompletion(res.llm_response, res.audio_filename);
-        }
-
-        private void OnFeedbackResult(FeedbackResult res) {
-            // 피드백 UPDATE는 서버가 feedback_result 시점에 직접 수행 — 클라이언트는 UI 콜백만 실행
-            _onFeedbackCompleted?.Invoke(res.result);
-            _onFeedbackCompleted = null;
         }
 
         private void OnMonitoring(MonitoringPacket res) {

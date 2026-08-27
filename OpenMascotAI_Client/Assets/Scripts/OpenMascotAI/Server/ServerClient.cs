@@ -28,7 +28,7 @@ namespace OpenMascotAI.Server
 {
     /// <summary>
     /// 서버와의 통신(WebSocket, HTTP)을 담당하는 클라이언트 클래스입니다.
-    /// 채팅, 피드백, 오디오 재생, 화면 관찰(Observer) 및 알림(Notification) 기능을 통합 관리합니다.
+    /// 채팅, 오디오 재생, 화면 관찰(Observer) 및 알림(Notification) 기능을 통합 관리합니다.
     /// (partial: Transport=연결/수신/송신, Protocol=수신 op 분기, LogRpc=로그 RPC, Media=ASR·오디오 재생, Observe=관찰·알림)
     /// </summary>
     public partial class ServerClient : MonoBehaviour
@@ -129,9 +129,6 @@ namespace OpenMascotAI.Server
             get => desktopObserver != null && desktopObserver.isChatting;
             set { if (desktopObserver != null) desktopObserver.isChatting = value; }
         }
-
-        // 상태 저장 (피드백용)
-        private Action<string> _onFeedbackCompleted;
 
         // 로그용
         [HideInInspector] public string userDateTime;
@@ -289,29 +286,6 @@ namespace OpenMascotAI.Server
                 SendChatPacket(message, null, useThink);
         }
 
-        /// <summary>
-        /// 피드백을 서버로 전송합니다.
-        /// </summary>
-        public void SendFeedbackToServer(string feedbackMessage, int feedbackID, Action<string> onCompleted = null)
-        {
-            if (!IsOpen)
-            {
-                DebugLog.Verbose("Server not connected. Feedback ignored.");
-                _actionManager.ErrorCharacterAction(1,false);
-                return;
-            }
-
-            _actionManager.LoadingCharacterAction(10);
-            _onFeedbackCompleted = onCompleted;
-
-            var pkt = new Packet<FeedbackPayload>
-            {
-                op = "feedback",
-                data = new FeedbackPayload { feedback = feedbackMessage, number = feedbackID }
-            };
-            SendJson(pkt);
-        }
-        
         /// <summary>
         /// 서버 모니터링 요청을 전송합니다.
         /// </summary>

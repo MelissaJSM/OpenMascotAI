@@ -57,7 +57,6 @@ namespace OpenMascotAI.EditorTools
         {
             // 로그창 안에 사는 팝업 — 디머가 창을 덮어야 카드가 창 정중앙에 온다.
             new Target("LogPanel/AllDeleteAlert",        "삭제",   "취소", true),
-            new Target("LogPanel/FeedbackAlert",         null,     null,   true),
 
             // 전체 화면 Dimmers 아래 — 배치는 이미 맞다.
             new Target("Dimmers/AlartDimmerReset",       "초기화", "취소", false),

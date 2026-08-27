@@ -85,7 +85,7 @@ namespace OpenMascotAI.GUI
         /// 빈 배열임을 확인했다(= 이 배선이 유일한 동작 경로).
         ///
         /// 경로: &lt;팝업 루트&gt;/Alert/DialogClose (씬 YAML 실측 — Dimmers 하위 6종 +
-        /// 로그창 팝업 2종 = 8건). 동작은 DarkDialog와 동일하게 "팝업 SetActive(false)
+        /// 로그창 팝업 1종 = 7건). 동작은 DarkDialog와 동일하게 "팝업 SetActive(false)
         /// → onClose" 순서.
         ///
         /// LockPasswordChange만 onClose를 갖는다: 잠금 메뉴 재표시 없이 입력 3종 클리어
@@ -100,7 +100,7 @@ namespace OpenMascotAI.GUI
         /// 인터랙티브해져 데스크톱 클릭 통과가 죽는다.)
         /// </summary>
         static void WirePopupCloses(Transform dimmers, RectTransform logRt, LockController lockCtrl,
-            LogController logCtrl, ClickThroughController clickThrough)
+            ClickThroughController clickThrough)
         {
             if (dimmers != null)
             {
@@ -115,14 +115,9 @@ namespace OpenMascotAI.GUI
             }
             else Debug.LogError("[UiBootstrap] Dimmers 미발견 — 팝업 ✕ 재배선·클릭스루 등록 전부 생략");
 
-            // 로그 팝업 2종은 로그창 내부 모달로 남아 있다 (LogPanel 직계 — 씬 실측).
+            // 로그 팝업은 로그창 내부 모달로 남아 있다 (LogPanel 직계 — 씬 실측).
             if (logRt == null) return;
             WireDialogClose(logRt.Find("AllDeleteAlert"), "LogPanel/AllDeleteAlert", null);
-            // 피드백 팝업은 닫을 때 입력칸을 비워야 한다. 구 스킨 ✕(Head/Exit)가 씬 배선으로
-            // EndRightAlertPanel을 부르던 몫인데, 그 ✕가 DialogClose와 중복이라 제거되면서
-            // 여기로 옮겨왔다. 없으면 다음에 열 때 이전 입력이 남는다.
-            WireDialogClose(logRt.Find("FeedbackAlert"), "LogPanel/FeedbackAlert",
-                logCtrl != null ? (System.Action)logCtrl.EndRightAlertPanel : null);
         }
 
         /// <summary>팝업 1개의 ✕ 배선. <paramref name="path"/>는 진단 전용 경로 문자열 —

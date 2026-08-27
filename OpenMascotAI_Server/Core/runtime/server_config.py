@@ -89,7 +89,6 @@ class LLM:
     # 프롬프트 템플릿 (DB 또는 config.json에서 로드)
     LLM_CHAT_FORMAT: str = ""
     LLM_RAG_SEARCH_FORMAT: str = ""
-    LLM_FEEDBACK_FORMAT: str = ""
     LLM_CHARACTER_NAME: str = ""
     LLM_USER_NAME: str = ""
 
@@ -192,7 +191,7 @@ DB_TO_APPLY = {
     "memory_summary_enable": "MEMORY_SUMMARY_ENABLE",
     "filter_use_gpu": "FILTER_USE_GPU", "filter_gpu_index": "FILTER_GPU_INDEX",
     "character_name": "CHARACTER_NAME", "character_concept": "CHARACTER_CONCEPT",
-    "command_feedback": "COMMAND_FEEDBACK", "command_search": "COMMAND_SEARCH",
+    "command_search": "COMMAND_SEARCH",
     # 설정 SQLite 단일화(2026-08-07): config.json에만 있던 값들
     "gpu_devices": "GPU_DEVICES",
     "llama_host": "LLAMA_HOST", "llama_port": "LLAMA_PORT",
@@ -260,7 +259,6 @@ def _apply(data: dict):
 
     LLM.LLM_CHARACTER_NAME = data.get("CHARACTER_NAME","")
     LLM.LLM_CHAT_FORMAT = data.get("CHARACTER_CONCEPT", "")
-    LLM.LLM_FEEDBACK_FORMAT = data.get("COMMAND_FEEDBACK", "")
     LLM.LLM_RAG_SEARCH_FORMAT = data.get("COMMAND_SEARCH", "")
     
     LLM.MEMORY_SUMMARY_ENABLE = bool(data.get("MEMORY_SUMMARY_ENABLE", True))
@@ -328,7 +326,6 @@ def snapshot() -> dict:
         "CPU_THREADS": LLM.CPU_THREADS, "CONTEXT": LLM.CONTEXT,
         "CHARACTER_NAME": LLM.LLM_CHARACTER_NAME,
         "CHARACTER_CONCEPT": LLM.LLM_CHAT_FORMAT,
-        "COMMAND_FEEDBACK": LLM.LLM_FEEDBACK_FORMAT,
         "COMMAND_SEARCH": LLM.LLM_RAG_SEARCH_FORMAT,
         "MEMORY_SUMMARY_ENABLE": LLM.MEMORY_SUMMARY_ENABLE,
         "OBSERVE_HASH_THRESHOLD": LLM.OBSERVE_HASH_THRESHOLD,

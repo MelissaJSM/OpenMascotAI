@@ -477,18 +477,12 @@ def test_observe_request_pins_observe_slot(monkeypatch):
     assert captured["req"]["id_slot"] == llm_handler.SLOT_OBSERVE
 
 
-def test_notification_and_feedback_share_misc_slot(monkeypatch):
+def test_notification_pins_misc_slot(monkeypatch):
     _set_persona(monkeypatch)
     monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
-    monkeypatch.setattr(server_config.LLM, "LLM_FEEDBACK_FORMAT", "피드백({userName}/{characterName})")
-    monkeypatch.setattr(llm_prompts.db_manager, "feedback_call",
-                        lambda log_id: {"user": "q", "assistant": "a"})
     captured = _capture_payload(monkeypatch)
 
     llm_handler.generate_llm_response("알림", [], llm_handler.InputTypeValue.NOTIFICATION, "Neutral")
-    assert captured["req"]["id_slot"] == llm_handler.SLOT_MISC
-
-    llm_handler.generate_llm_response("별로야", 1, llm_handler.InputTypeValue.FEEDBACK, "")
     assert captured["req"]["id_slot"] == llm_handler.SLOT_MISC
 
 

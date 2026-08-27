@@ -36,7 +36,7 @@ namespace OpenMascotAI.GUI
     /// - LogPanel/ToolBar/AllDeleteButton, LogPanel/ChatScroll/Viewport/Content
     /// - {SettingPanel,LogPanel}/ResizeGrip (Target/Window/MinSize 직렬화 완료)
     /// - TotalCanvas/Dimmers (직계) + 팝업 6종, 각 팝업의 ✕는 &lt;팝업&gt;/Alert/DialogClose
-    /// - LogPanel/{AllDeleteAlert,FeedbackAlert}/Alert/DialogClose
+    /// - LogPanel/AllDeleteAlert/Alert/DialogClose
     /// </summary>
     public static partial class UiRuntimeBootstrap
     {
@@ -305,7 +305,7 @@ namespace OpenMascotAI.GUI
             // ── 10) 팝업 ✕ 재배선 ──────────────────────────────────────────────
             var lockCtrl = gm.LockController != null
                 ? gm.LockController : Object.FindFirstObjectByType<LockController>();
-            WirePopupCloses(dimmers, logRt, lockCtrl, logCtrl, clickThrough);
+            WirePopupCloses(dimmers, logRt, lockCtrl, clickThrough);
             // 캐릭터 메시지 팝업(✕는 위 WirePopupCloses가, 확인 버튼은 여기서).
             CharacterUi.CharacterAlert.Wire(dimmers);
 
@@ -489,6 +489,19 @@ namespace OpenMascotAI.GUI
             if (allDelete != null) allDelete.onClick.AddListener(logCtrl.AlertDisplay);
             else Debug.LogError("[UiBootstrap] LogPanel/ToolBar/AllDeleteButton 미발견 — "
                                 + "전체 삭제 배선 생략");
+
+            // '대화만 보기' — 시스템이 먼저 말을 건 턴(알림 감지·화면 관찰)을 숨긴다.
+            // 저장값을 먼저 넣고 리스너를 건다: SetIsOnWithoutNotify라 초기 주입이
+            // SetConversationOnly를 발화시키지 않는다(창을 열 때마다 저장이 도는 것 방지).
+            var filterTr = logRt.Find("ToolBar/ConversationOnly");
+            var filter = filterTr != null ? filterTr.GetComponent<Toggle>() : null;
+            if (filter != null)
+            {
+                filter.SetIsOnWithoutNotify(S.Current.misc.logConversationOnly);
+                filter.onValueChanged.AddListener(logCtrl.SetConversationOnly);
+            }
+            else Debug.LogWarning("[UiBootstrap] LogPanel/ToolBar/ConversationOnly 미발견 "
+                                  + "(LogToolbarBaker 재실행 필요) — '대화만 보기' 배선 생략");
 
             var chatScroll = logRt.Find("ChatScroll");
             var content = chatScroll != null ? chatScroll.Find("Viewport/Content") : null;

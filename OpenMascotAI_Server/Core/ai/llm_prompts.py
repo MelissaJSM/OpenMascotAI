@@ -1,6 +1,6 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/ai/llm_prompts.py
-# LLM 프롬프트 조립 — 채팅(RAG 라우팅·페르소나·기억 요약)·관찰(JSON 스키마)·알림·피드백 메시지 빌더·자비스 모드 지시문.
+# LLM 프롬프트 조립 — 채팅(RAG 라우팅·페르소나·기억 요약)·관찰(JSON 스키마)·알림 메시지 빌더·자비스 모드 지시문.
 # ──────────────────────────────────────────────────────────────────────────────
 from datetime import datetime
 
@@ -8,10 +8,7 @@ import pytz
 
 from Core.ai import intent_router, web_tools
 from Core.ai.rag_search import NO_RESULT_TEXT, preprocess_webrag
-from Core.db.sql import DatabaseManager
 import Core.runtime.server_config as server_config
-
-db_manager = DatabaseManager()
 
 
 def _build_chat_messages(user_input, history_log, emotion, user_info=None, has_image=False, summary="",
@@ -125,14 +122,6 @@ def _remember_search(search_cache, search_result, user_input):
         return
     query = (search_result or {}).get("search_query") or user_input
     search_cache[web_tools.normalize_query(query)] = docs
-
-
-def _build_feedback_messages(feedback_input, log_id):
-    feedback_data = db_manager.feedback_call(log_id)
-    formatted_input = f"질문: {feedback_data['user']}\n모델의 응답 : {feedback_data['assistant']}\n피드백: {feedback_input}"
-    system_content = server_config.LLM.LLM_FEEDBACK_FORMAT.format(userName=server_config.LLM.LLM_USER_NAME, characterName=server_config.LLM.LLM_CHARACTER_NAME)
-    
-    return [{"role": "system", "content": system_content}, {"role": "user", "content": formatted_input}]
 
 
 # 관찰 모드 구조화 출력 스키마: llama-server의 json_schema 파라미터로 전달되어

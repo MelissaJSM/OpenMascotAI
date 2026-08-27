@@ -31,8 +31,8 @@ namespace OpenMascotAI.GUI
             SqlPassword = 6,
             [Tooltip("MySQL 포트 입력 필드")]
             SqlPort = 7,
-            [Tooltip("피드백 입력 필드")]
-            Feedback = 8,
+            // 8번은 구 피드백 입력 필드 자리 — 피드백 기능 제거로 결번(inputs[8]은 null).
+            // 모든 항목이 명시적 값을 갖고 있어 제거해도 뒤 항목 인덱스는 밀리지 않는다(씬 배열과 결합).
             [Tooltip("기존 비밀번호 입력 필드 (잠금 해제 등)")]
             OldPassword = 9,
             [Tooltip("새 비밀번호 입력 필드")]

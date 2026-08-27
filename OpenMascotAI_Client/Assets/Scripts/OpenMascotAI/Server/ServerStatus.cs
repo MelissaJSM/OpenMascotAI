@@ -21,19 +21,6 @@ namespace OpenMascotAI.Server
         public bool emotion;
     }
 
-    /// <summary>
-    /// 피드백 전송 요청 데이터를 담는 클래스입니다.
-    /// </summary>
-    [Serializable]
-    class RequestDataFeedback
-    {
-        [Tooltip("사용자가 입력한 피드백 내용")]
-        public string feedback; // text → feedback
-
-        [Tooltip("피드백 대상 로그의 고유 번호 (ID)")]
-        public int number; // feedbackID → number
-    }
-
     #endregion
 
     #region Response Data Structures (응답 데이터 구조)
@@ -133,12 +120,6 @@ namespace OpenMascotAI.Server
         public bool ready;
     }
 
-    /// <summary>
-    /// 피드백 처리 결과 상세 내용을 담는 클래스입니다.
-    /// </summary>
-    [Serializable] public class FeedbackResult { public string op; public string result; }
-
-    
     // [DTO Definition]
     [Serializable]
     public class ObservePayload
@@ -264,19 +245,6 @@ namespace OpenMascotAI.Server
     }
 
     /// <summary>
-    /// 피드백 전송용 페이로드입니다.
-    /// </summary>
-    [Serializable]
-    public class FeedbackPayload
-    {
-        [Tooltip("피드백 내용")]
-        public string feedback;
-
-        [Tooltip("대상 로그 번호")]
-        public int number;
-    }
-    
-    /// <summary>
     /// 클라이언트 핑/퐁 응답용 페이로드입니다.
     /// </summary>
     [Serializable]
@@ -310,7 +278,7 @@ namespace OpenMascotAI.Server
     [Serializable] public class LogDeleteAllPayload { public string request_id; }
 
     /// <summary>
-    /// 로그 목록 조회 응답입니다. (request_id는 최상위 — logs는 LogData 9필드와 1:1)
+    /// 로그 목록 조회 응답입니다. (request_id는 최상위 — logs는 LogData 6필드와 1:1)
     /// </summary>
     [Serializable] public class LogQueryResult { public string op; public string request_id; public List<LogData> logs; }
 

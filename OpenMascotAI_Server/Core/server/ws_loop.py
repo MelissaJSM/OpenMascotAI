@@ -20,7 +20,7 @@ from fastapi import WebSocket, WebSocketDisconnect
 from Core.hardware.gpu_info import get_all_vram_info
 from Core.server.connection import manager
 from Core.server.handlers import (
-    handle_chat, handle_feedback, handle_log_delete, handle_log_delete_all,
+    handle_chat, handle_log_delete, handle_log_delete_all,
     handle_log_query, handle_notification, handle_observe,
 )
 from Core.server.tool_waiter import ToolTurnPreempted, tool_waiter
@@ -35,7 +35,6 @@ HANDLERS = {
     "notification": lambda ws, conn, data: handle_notification(ws, conn.client_id, data),
     # 자비스 턴은 conn.waiter_key로 대기표를 잡는다 — 리더의 resolve/preempt와 같은 키여야 한다.
     "chat": lambda ws, conn, data: handle_chat(ws, data, conn_key=conn.waiter_key),
-    "feedback": lambda ws, conn, data: handle_feedback(ws, data),
     "log_query": lambda ws, conn, data: handle_log_query(ws, data),
     "log_delete": lambda ws, conn, data: handle_log_delete(ws, data),
     "log_delete_all": lambda ws, conn, data: handle_log_delete_all(ws, data),

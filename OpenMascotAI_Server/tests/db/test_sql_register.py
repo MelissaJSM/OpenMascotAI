@@ -51,6 +51,23 @@ def test_ensure_schema_adds_missing_column(tmp_path):
     assert _cols(conn, "logs") == _full_columns("logs")
 
 
+def test_ensure_schema_drops_removed_columns(tmp_path):
+    """소멸 컬럼(REMOVED_COLUMNS)은 기존 DB에서 DROP COLUMN으로 정리된다(멱등)."""
+    conn = sqlite3.connect(tmp_path / "t.db")
+    ensure_schema(conn)
+    # 피드백 기능 시절의 컬럼을 가진 구버전 DB를 흉내낸다
+    conn.execute("ALTER TABLE logs ADD COLUMN isFeedback INTEGER NOT NULL DEFAULT 0")
+    conn.execute("ALTER TABLE logs ADD COLUMN feedbackData TEXT")
+    conn.execute("ALTER TABLE serverSettings ADD COLUMN command_feedback TEXT")
+    report = ensure_schema(conn)
+    assert set(report["dropped"]["logs"]) == {"isFeedback", "feedbackData"}
+    assert report["dropped"]["serverSettings"] == ["command_feedback"]
+    assert _cols(conn, "logs") == _full_columns("logs")
+    assert _cols(conn, "serverSettings") == _full_columns("serverSettings")
+    # 재실행 시 더 떨어질 것이 없어야 한다
+    assert ensure_schema(conn)["dropped"] == {}
+
+
 def test_ensure_schema_seeds_default_rows(tmp_path):
     conn = sqlite3.connect(tmp_path / "t.db")
     ensure_schema(conn)
@@ -76,7 +93,7 @@ def test_expected_schema_covers_all_code_columns():
     expected = _full_columns("serverSettings")
     required = {
         "id", "memory_summary_enable", "character_concept", "character_name",
-        "command_feedback", "command_search", "llm_location", "llm_model_file",
+        "command_search", "llm_location", "llm_model_file",
         "context_length", "tts_enable", "cpu_threads",
         "llm_cache_quant", "llm_gpu_index", "llm_gpu_split",
         "llm_mmproj_path", "llm_lora_path", "llm_stock_mode",
@@ -102,13 +119,14 @@ def test_expected_schema_covers_all_code_columns():
         "tts_repetition_penalty", "tts_speed_factor", "gpu_filter",
         "emotion_location", "emotion_model_file", "router_location", "router_model_file",
         "tts_text_split_method",
+        # 피드백 기능 제거(2026-08-27)
+        "command_feedback",
     }
     assert not (removed & expected), f"제거 대상 컬럼이 스키마에 남아있음: {removed & expected}"
 
-    # logs: 서버가 읽고 쓰는 컬럼 전부
+    # logs: 서버가 읽고 쓰는 컬럼 전부 (피드백 컬럼 4종은 기능 제거로 소멸)
     assert _full_columns("logs") == {
         "id", "user", "assistant", "emotion", "userTime", "assistantTime",
-        "isFeedback", "isLearning", "feedbackData", "feedbackHint",
     }
 
     # memoryState: 롤링 요약 상태

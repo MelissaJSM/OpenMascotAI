@@ -15,7 +15,6 @@ from enum import IntEnum
 from Core.ai.llm_prompts import (
     OBSERVE_JSON_SCHEMA,
     _build_chat_messages,
-    _build_feedback_messages,
     _build_notification_messages,
     _build_observe_messages,
 )
@@ -54,15 +53,14 @@ _lora_off_override = None
 SLOT_CHAT = 0      # 채팅 단독 — 프롬프트가 가장 길어 캐시 가치 최대
 SLOT_OBSERVE = 1   # 화면 관찰(이미지 포함)
 SLOT_SUMMARY = 1   # 롤링 요약(백그라운드, 드묾) — 관찰과 공유
-SLOT_MISC = 1      # 알림·피드백(드물고 짧음) — 관찰과 공유
+SLOT_MISC = 1      # 알림(드물고 짧음) — 관찰과 공유
 
 model_lock = threading.Lock()
 
 
 class InputTypeValue(IntEnum):
     CHAT = 0
-    FEEDBACK = 3
-    OBSERVE = 4  
+    OBSERVE = 4
     NOTIFICATION = 5  # 🔔 알림 반응 모드 (웹 검색/RAG 강제 스킵용) 추가!
 
 
@@ -392,11 +390,6 @@ def generate_llm_response(user_input, recent_conversation, inputType, emotion, i
         messages = _build_chat_messages(user_input, recent_conversation, emotion, user_info, has_image=has_image, summary=summary)
         print("💬 일반 대화 처리 (Legacy RAG 결합)")
         return _execute_llm_request(messages, image_paths, use_think=use_think, id_slot=SLOT_CHAT)
-
-    # 🔵 [3] 피드백 모드
-    elif inputType == InputTypeValue.FEEDBACK:
-        messages = _build_feedback_messages(user_input, recent_conversation)
-        return _execute_llm_request(messages, image_paths, use_think=use_think, id_slot=SLOT_MISC)
 
     # 🟠 [4] 알림 모드 (새로 추가)
     elif inputType == InputTypeValue.NOTIFICATION:

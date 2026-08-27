@@ -1,6 +1,6 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/server/handlers/chat.py
-# WebSocket op "chat"/"feedback" — 대화 컨텍스트 조회 → LLM → 감정/TTS → chat_result, 로그 기록·롤링 요약; 피드백 반영.
+# WebSocket op "chat" — 대화 컨텍스트 조회 → LLM → 감정/TTS → chat_result, 로그 기록·롤링 요약.
 # 자비스 모드가 켜져 있으면 도구 왕복 루프(_run_jarvis_chat)로 분기한다.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
@@ -518,19 +518,3 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
     finally:
         cleanup_temp_images(valid_paths)
         cleanup_temp_images(extra_image_paths)
-
-
-async def handle_feedback(websocket: WebSocket, data: dict):
-    # number = 대상 로그 id (클라이언트 _lastFeedbackId), feedback = 피드백 원문
-    fb_text = data.get("feedback", "")
-    num = data.get("number")
-    if fb_text and num is not None:
-        res = await asyncio.to_thread(generate_llm_response, fb_text, num, InputTypeValue.FEEDBACK, "")
-        await websocket.send_json({"op": "feedback_result", "result": res})
-
-        # 응답 시점에 해당 로그 갱신 (feedbackData=결과, feedbackHint=피드백 원문,
-        # isFeedback=1). 실패해도 응답은 이미 전송됨 — 경고만 남긴다.
-        try:
-            await asyncio.to_thread(DatabaseManager().update_feedback, num, res, fb_text)
-        except Exception as e:
-            logger.warning(f"⚠️ 피드백 로그 갱신 실패 (응답 전송에는 영향 없음): {e}")

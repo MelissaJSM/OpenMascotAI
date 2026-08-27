@@ -8,7 +8,7 @@ from Core.server.connection import client_states  # noqa: F401 — 관찰 상태
 from Core.server.handlers.common import ws_error  # noqa: F401
 from Core.server.handlers.observe import handle_observe  # noqa: F401
 from Core.server.handlers.notification import handle_notification  # noqa: F401
-from Core.server.handlers.chat import handle_chat, handle_feedback  # noqa: F401
+from Core.server.handlers.chat import handle_chat  # noqa: F401
 from Core.server.handlers.logs import (  # noqa: F401
     handle_log_query, handle_log_delete, handle_log_delete_all,
 )

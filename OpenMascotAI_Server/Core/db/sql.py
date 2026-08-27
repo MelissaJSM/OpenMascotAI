@@ -240,25 +240,6 @@ class DatabaseManager(SettingsMixin):
             self.close()
             return []
 
-    def feedback_call(self, number):
-        """특정 로그 ID에 대한 피드백 데이터를 조회합니다."""
-        cur = self._cursor()
-        if cur is None:
-            return None
-        try:
-            cur.execute(
-                "SELECT user, userTime, assistant, assistantTime FROM logs WHERE id = ?",
-                (number,),
-            )
-            row = cur.fetchone()
-            cur.close()
-            self.close()
-            return dict(row) if row else None
-        except sqlite3.Error as e:
-            print(f"DB 에러 발생: {e}")
-            self.close()
-            return None
-
     # ─────────────────────────────────────────────────────────────
     # 로그(logs) 기록/삭제 메서드 — 서버 직접 기록 + 클라이언트 WS op용
     # ─────────────────────────────────────────────────────────────
@@ -275,9 +256,8 @@ class DatabaseManager(SettingsMixin):
         try:
             now = _now_str()
             cur.execute(
-                "INSERT INTO logs (user, assistant, emotion, userTime, assistantTime, "
-                "isFeedback, isLearning, feedbackData, feedbackHint) "
-                "VALUES (?, ?, ?, ?, ?, 0, 0, '', '')",
+                "INSERT INTO logs (user, assistant, emotion, userTime, assistantTime) "
+                "VALUES (?, ?, ?, ?, ?)",
                 (user, assistant, emotion, user_time or now, assistant_time or now),
             )
             self.connection.commit()
@@ -287,27 +267,6 @@ class DatabaseManager(SettingsMixin):
         except sqlite3.Error as e:
             print(f"❌ 로그 기록 실패: {e}")
             return None
-        finally:
-            self.close()
-
-    def update_feedback(self, log_id, feedback_data, feedback_hint) -> bool:
-        """해당 로그에 피드백 결과를 반영한다 (isFeedback=1)."""
-        cur = self._cursor()
-        if cur is None:
-            return False
-        try:
-            cur.execute(
-                "UPDATE logs SET isFeedback = 1, feedbackData = ?, feedbackHint = ? "
-                "WHERE id = ?",
-                (feedback_data, feedback_hint, int(log_id)),
-            )
-            self.connection.commit()
-            updated = cur.rowcount > 0
-            cur.close()
-            return updated
-        except sqlite3.Error as e:
-            print(f"❌ 피드백 갱신 실패: {e}")
-            return False
         finally:
             self.close()
 
@@ -321,17 +280,11 @@ class DatabaseManager(SettingsMixin):
             return []
         try:
             cur.execute(
-                "SELECT id, user, assistant, emotion, userTime, assistantTime, "
-                "isFeedback, isLearning, feedbackData FROM logs "
+                "SELECT id, user, assistant, emotion, userTime, assistantTime FROM logs "
                 "ORDER BY userTime DESC, id DESC LIMIT ? OFFSET ?",
                 (int(limit) if int(limit) > 0 else -1, int(offset)),
             )
             rows = [dict(r) for r in cur.fetchall()]
-            # SQLite INTEGER(0/1)를 bool로 — JSON에 true/false로 나가야
-            # Unity JsonUtility의 C# bool 필드(isFeedback/isLearning)가 안전하게 파싱한다.
-            for row in rows:
-                row["isFeedback"] = bool(row["isFeedback"])
-                row["isLearning"] = bool(row["isLearning"])
             cur.close()
             return rows
         except sqlite3.Error as e:

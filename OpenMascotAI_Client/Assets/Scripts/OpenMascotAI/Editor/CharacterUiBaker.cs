@@ -149,7 +149,7 @@ namespace OpenMascotAI.EditorTools
             UnpackIfInstanceRoot(win);   // 복제본은 SidePanel 프리팹 인스턴스 — 구조 개편이 자유롭도록 언팩
             win.name = "CharacterMappingPanel";
             win.transform.SetSiblingIndex(logPanel.GetSiblingIndex() + 1);   // Dimmers 아래 유지
-            foreach (var body in new[] { "ToolBar", "ChatScroll", "AllDeleteAlert", "FeedbackAlert" })
+            foreach (var body in new[] { "ToolBar", "ChatScroll", "AllDeleteAlert" })
             { var t = win.transform.Find(body); if (t != null) Object.DestroyImmediate(t.gameObject); }
             var winRt = (RectTransform)win.transform;
             winRt.anchorMin = winRt.anchorMax = winRt.pivot = new Vector2(0.5f, 0.5f);

@@ -234,7 +234,7 @@ def test_insert_log_returns_rowid_and_defaults(db):
     assert log_id == 1
     rows = db.fetch_logs_after(0)
     assert rows == [{"id": 1, "user": "안녕", "assistant": "반가워요"}]
-    row = db.feedback_call(1)
+    row = db.query_logs()[0]
     assert row["user"] == "안녕" and row["assistant"] == "반가워요"
     assert row["userTime"] and row["assistantTime"]  # None이면 now()로 채운다
 
@@ -242,7 +242,7 @@ def test_insert_log_returns_rowid_and_defaults(db):
 def test_insert_log_uses_explicit_times_when_given(db):
     db.insert_log("u", "a", "neutral",
                   user_time="2026-08-05 22:43:42", assistant_time="2026-08-05 22:43:55")
-    row = db.feedback_call(1)
+    row = db.query_logs()[0]
     assert row["userTime"] == "2026-08-05 22:43:42"
     assert row["assistantTime"] == "2026-08-05 22:43:55"
 
@@ -261,20 +261,6 @@ def test_fetch_logs_between_and_after_skip_empty_assistant(db):
     assert [r["id"] for r in between] == [2, 4]
 
 
-def test_update_feedback_marks_row(db):
-    log_id = db.insert_log("u", "a", "neutral")
-    assert db.update_feedback(log_id, "피드백 데이터", "힌트") is True
-    raw = sqlite3.connect(server_config.DB_PATH)
-    row = raw.execute(
-        "SELECT isFeedback, feedbackData, feedbackHint FROM logs WHERE id=?",
-        (log_id,)).fetchone()
-    assert row == (1, "피드백 데이터", "힌트")
-
-
-def test_update_feedback_missing_id_returns_false(db):
-    assert db.update_feedback(999, "x", "") is False
-
-
 def test_query_logs_orders_and_paginates(db):
     db.insert_log("u1", "a1", "neutral", user_time="2026-08-01 10:00:00")
     db.insert_log("u2", "a2", "neutral", user_time="2026-08-03 10:00:00")
@@ -283,8 +269,7 @@ def test_query_logs_orders_and_paginates(db):
     all_rows = db.query_logs()
     assert [r["user"] for r in all_rows] == ["u2", "u3", "u1"]  # userTime DESC
     assert set(all_rows[0]) == {"id", "user", "assistant", "emotion", "userTime",
-                                "assistantTime", "isFeedback", "isLearning",
-                                "feedbackData"}
+                                "assistantTime"}
 
     page = db.query_logs(limit=1, offset=1)
     assert [r["user"] for r in page] == ["u3"]
@@ -349,17 +334,6 @@ def test_reset_settings_failure_rolls_back(db, monkeypatch):
     monkeypatch.setattr(type(db), "_cursor", real_cursor)
 
     assert _settings_row(db)["cpu_threads"] == 7  # 롤백으로 보존
-
-
-def test_query_logs_flags_are_bool(db):
-    """isFeedback/isLearning은 JSON에 true/false로 나가야 한다 —
-    Unity JsonUtility의 C# bool 필드가 숫자(0/1) 파싱을 보장하지 않으므로 서버가 캐스팅한다."""
-    log_id = db.insert_log("u", "a", "neutral")
-    db.update_feedback(log_id, "고침", "힌트")
-
-    row = db.query_logs()[0]
-    assert row["isFeedback"] is True
-    assert row["isLearning"] is False
 
 
 def test_delete_log(db):

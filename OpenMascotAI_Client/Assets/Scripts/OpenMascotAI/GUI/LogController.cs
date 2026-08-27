@@ -12,7 +12,7 @@ namespace OpenMascotAI.GUI
 {
     /// <summary>
     /// 대화 로그(Log) UI를 관리하는 컨트롤러입니다.
-    /// 로그 목록 표시, 우클릭 메뉴, 피드백 전송, 로그 삭제 등의 기능을 담당합니다.
+    /// 로그 목록 표시, 우클릭 메뉴, 로그 삭제 등의 기능을 담당합니다.
     /// </summary>
     public partial class LogController : MonoBehaviour
     {
@@ -26,9 +26,7 @@ namespace OpenMascotAI.GUI
         [Tooltip("전체 로그 삭제 확인 팝업")]
         [SerializeField] private GameObject alertDisplay;
 
-        [Tooltip("피드백 입력을 위한 팝업 패널")]
-        [SerializeField] private GameObject feedbackAlert;
-        
+
         [Header("Right-Click (UI Raycast)")]
         [Tooltip("UI 클릭 감지를 위한 GraphicRaycaster")]
         public GraphicRaycaster graphicRaycaster;
@@ -43,9 +41,6 @@ namespace OpenMascotAI.GUI
         [Tooltip("감정별 프로필 스프라이트 리스트")]
         [SerializeField] private List<Sprite> emotionSprite;
         public List<Sprite> EmotionSprite => emotionSprite;
-        
-        // 구 feedbackPanel(+FeedbackPanel)은 5차 T10에서 제거 — 4차 F4에서 피드백 표시가
-        // ChatRowBuilder.MarkFeedback 틴트로 전환된 뒤 소비자 0건으로 남아 있었다.
 
         #endregion
 
@@ -70,12 +65,12 @@ namespace OpenMascotAI.GUI
         private PanelManager _panelManager;
         private SettingController _settingController;
         private MySQLManager _mySQLManager;
-        private ServerClient _serverClient;
         private ActionManager _actionManager;
-        private InputHandler _inputHandler;
 
         // 코루틴 추적 (최적화용)
         private Coroutine _createPrefabsCoroutine;
+        /// <summary>마지막으로 서버에서 받은 로그 목록 — '대화만 보기' 토글이 서버 재조회 없이 다시 그린다.</summary>
+        private List<LogData> _lastLogData;
 
         // [4차 F4] 코드 생성 행/컨텍스트 메뉴용 폰트 — LOGPanel 기존 TMP에서 1회 차용
         // (런타임 생성 TMP는 기본 폰트라 한글이 없다 — WideWindowBuilder와 동일 기법)
@@ -96,9 +91,7 @@ namespace OpenMascotAI.GUI
             _panelManager          = GameManager.Instance.PanelManager;
             _settingController     = GameManager.Instance.SettingController;
             _mySQLManager          = GameManager.Instance.MySQLManager;
-            _serverClient          = GameManager.Instance.ServerClient;
             _actionManager         = GameManager.Instance.ActionManager;
-            _inputHandler          = GameManager.Instance.InputHandler;
 
             // 필수 컴포넌트 누락 경고
             if (!graphicRaycaster) DebugLog.Verbose("[LogController] GraphicRaycaster가 누락되었습니다.");
@@ -145,24 +138,13 @@ namespace OpenMascotAI.GUI
         }
 
         /// <summary>
-        /// [4차 F4] 우클릭 컨텍스트 메뉴 구성·표시. 피드백 항목은 어시스턴트 행의
-        /// 피드백 미반영 상태에서만 활성(run=null이면 ContextMenu가 회색 비활성 표시 —
-        /// 구 CheckFeedbackAvailability의 interactable 게이트와 등가).
+        /// [4차 F4] 우클릭 컨텍스트 메뉴 구성·표시.
         /// </summary>
         private void ShowContextMenu(LogID logID)
         {
-            bool canFeedback = false;
-            foreach (var row in logID.GetComponentsInChildren<ChatRow>())
-            {
-                if (row.IsUser) continue;
-                canFeedback = !row.FeedbackApplied;
-                break;
-            }
-
             var items = new List<(string label, System.Action run)>
             {
                 ("대화 삭제", (System.Action)DeletePrefabs),
-                ("피드백", canFeedback ? (System.Action)OnFeedbackPanel : null),
             };
             if (ResetPlacementAction != null)
                 items.Add(("위치 초기화", ResetPlacementAction));
@@ -205,6 +187,7 @@ namespace OpenMascotAI.GUI
                     // 응답 도착 전에 패널이 닫혔으면 무시
                     if (!_logsOpen) return;
 
+                    _lastLogData = list;
                     if (list is { Count: > 0 })
                     {
                         if (_createPrefabsCoroutine != null) StopCoroutine(_createPrefabsCoroutine);
@@ -278,31 +261,6 @@ namespace OpenMascotAI.GUI
         /// 전체 삭제 확인 팝업을 표시합니다.
         /// </summary>
         public void AlertDisplay() => alertDisplay?.SetActive(true);
-
-        /// <summary>
-        /// 피드백 입력 패널을 엽니다.
-        /// </summary>
-        public void OnFeedbackPanel()
-        {
-            if (feedbackAlert)   feedbackAlert.SetActive(true);
-        }
-
-        /// <summary>
-        /// 우클릭 메뉴 및 피드백 패널을 닫고 상태를 초기화합니다.
-        /// </summary>
-        public void EndRightAlertPanel()
-        {
-            if (feedbackAlert)   feedbackAlert.SetActive(false);
-
-            if (_inputHandler != null && _inputHandler.Inputs.Count > (int)UISettingEnums.InputEnum.Feedback)
-            {
-                var field = _inputHandler.Inputs[(int)UISettingEnums.InputEnum.Feedback];
-                if (field) field.text = "";
-            }
-        }
-
-        // CheckFeedbackAvailability(구 우클릭 팝업의 피드백 버튼 게이트)는 4차 F4에서
-        // ShowContextMenu의 ChatRow.FeedbackApplied 판정으로 대체·삭제됨.
 
         #endregion
     }

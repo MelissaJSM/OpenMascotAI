@@ -21,10 +21,6 @@ EXPECTED_SCHEMA = {
             "emotion": "TEXT",
             "userTime": "TEXT",
             "assistantTime": "TEXT",
-            "isFeedback": "INTEGER NOT NULL DEFAULT 0",
-            "isLearning": "INTEGER NOT NULL DEFAULT 0",
-            "feedbackData": "TEXT",
-            "feedbackHint": "TEXT",
         },
     },
     "memoryState": {
@@ -40,7 +36,6 @@ EXPECTED_SCHEMA = {
         "columns": {
             "id": "INTEGER PRIMARY KEY",
             "character_concept": "TEXT",
-            "command_feedback": "TEXT",
             "command_search": "TEXT",
             "context_length": "INTEGER DEFAULT 12288",
             "cpu_threads": "INTEGER DEFAULT 1",
@@ -93,6 +88,13 @@ EXPECTED_SCHEMA = {
             "tts_ref_audio": "TEXT DEFAULT '{}'",
         },
     },
+}
+
+# 기능 제거로 소멸한 컬럼 — 기존 DB에서 발견되면 DROP COLUMN으로 떨어뜨린다(멱등).
+# 피드백 기능 제거(2026-08-27): 로그 우클릭 피드백의 저장 컬럼 4종 + 피드백 지시어 설정.
+REMOVED_COLUMNS = {
+    "logs": ("isFeedback", "isLearning", "feedbackData", "feedbackHint"),
+    "serverSettings": ("command_feedback",),
 }
 
 # 기본 행(id=1) 시드 — 멱등(INSERT OR IGNORE). ensure_schema()가 매번 실행한다.
@@ -155,15 +157,17 @@ def ensure_schema(conn) -> dict:
     """열린 sqlite3 연결에 기대 스키마를 보장한다 (멱등).
 
     - 없는 테이블은 CREATE TABLE (컬럼 정의는 EXPECTED_SCHEMA에서 생성)
-    - 있는 테이블은 PRAGMA table_info로 실제 컬럼을 조회해 빠진 컬럼만 ADD COLUMN
+    - 있는 테이블은 PRAGMA table_info로 실제 컬럼을 조회해 빠진 컬럼만 ADD COLUMN,
+      소멸 컬럼(REMOVED_COLUMNS)은 DROP COLUMN으로 정리
     - 기본 행(id=1)은 INSERT OR IGNORE로 시드
     - 마지막으로 값 마이그레이션(apply_value_migrations)을 DB당 1회 적용
     마지막에 commit까지 수행한다.
 
     Returns:
-        dict: {"created": [테이블...], "added": {테이블: [컬럼...]}, "migrated": [설명...]}
+        dict: {"created": [테이블...], "added": {테이블: [컬럼...]},
+               "dropped": {테이블: [컬럼...]}, "migrated": [설명...]}
     """
-    report = {"created": [], "added": {}, "migrated": []}
+    report = {"created": [], "added": {}, "dropped": {}, "migrated": []}
 
     for table, spec in EXPECTED_SCHEMA.items():
         exists = conn.execute(
@@ -182,6 +186,14 @@ def ensure_schema(conn) -> dict:
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {spec['columns'][name]}")
             if missing:
                 report["added"][table] = missing
+
+            # 소멸 컬럼 정리 — 새 DB에는 애초에 없고, 기존 DB에서만 1회 떨어진다.
+            # (DROP COLUMN은 SQLite 3.35+ — 파이썬 3.11 내장 sqlite면 항상 지원)
+            stale = [c for c in REMOVED_COLUMNS.get(table, ()) if c in existing]
+            for name in stale:
+                conn.execute(f"ALTER TABLE {table} DROP COLUMN {name}")
+            if stale:
+                report["dropped"][table] = stale
 
     for seed in _SEED_SQL:
         conn.execute(seed)
