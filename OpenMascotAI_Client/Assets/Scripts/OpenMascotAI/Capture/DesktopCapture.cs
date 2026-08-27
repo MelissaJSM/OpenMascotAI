@@ -118,6 +118,31 @@ namespace OpenMascotAI.Capture
 
         #endregion
 
+        #region Target Monitor (대상 모니터)
+
+        /// <summary>대상 모니터의 가상 데스크톱 rect — 불변 객체라 참조 교체가 원자적(백그라운드 캡처 스레드 안전).</summary>
+        private sealed class MonitorRect
+        {
+            public readonly int Left, Top, Width, Height;
+            public MonitorRect(int left, int top, int width, int height)
+            {
+                Left = left; Top = top; Width = width; Height = height;
+            }
+        }
+
+        private static volatile MonitorRect s_targetMonitor;
+
+        /// <summary>
+        /// 전체 화면 캡처의 대상 모니터를 지정한다(가상 데스크톱 좌표) — 창 이동 완료 후
+        /// TransparentApp가 호출. 미지정(기본)이면 종전대로 주 모니터를 캡처한다.
+        /// </summary>
+        public static void SetTargetMonitorRect(int left, int top, int width, int height)
+        {
+            s_targetMonitor = width > 0 && height > 0 ? new MonitorRect(left, top, width, height) : null;
+        }
+
+        #endregion
+
         #region Public API (공개 메서드)
 
         // ─────────────────────────────────────────
@@ -125,19 +150,21 @@ namespace OpenMascotAI.Capture
         // ─────────────────────────────────────────
 
         /// <summary>
-        /// 윈도우 전체(주 모니터)를 캡처하여 Texture2D로 반환합니다.
+        /// 대상 모니터 전체(미지정 시 주 모니터)를 캡처하여 Texture2D로 반환합니다.
         /// (예: Shift + Pause 단축키 기능 등에서 사용)
         /// </summary>
         /// <returns>캡처된 화면 이미지 (Texture2D)</returns>
         public static Texture2D CaptureFullPrimaryDisplay()
         {
+            var mon = s_targetMonitor;
+            if (mon != null) return CaptureRegion(mon.Left, mon.Top, mon.Width, mon.Height);
             int width = GetSystemMetrics(SM_CXSCREEN);
             int height = GetSystemMetrics(SM_CYSCREEN);
             return CaptureRegion(0, 0, width, height);
         }
 
         /// <summary>
-        /// 윈도우 전체(주 모니터)를 GDI 원본 그대로(32bpp BGRX, bottom-up = row 0이 화면 아래쪽) 재사용 버퍼에 캡처합니다.
+        /// 대상 모니터 전체(미지정 시 주 모니터)를 GDI 원본 그대로(32bpp BGRX, bottom-up = row 0이 화면 아래쪽) 재사용 버퍼에 캡처합니다.
         /// (메인 스레드가 아닌 곳에서도 호출 가능 — DesktopObserver 관찰 경로 전용)
         /// <paramref name="buffer"/>가 null이거나 width*height*4보다 작을 때만 새로 할당하고 <paramref name="reallocated"/>=true를 돌려준다
         /// (해상도/모니터가 바뀌지 않으면 매 캡처마다 같은 배열을 다시 채운다). 변환·복사는 하지 않는다 — 저해상 샘플링은 PixelSampler가 맡는다.
@@ -145,6 +172,13 @@ namespace OpenMascotAI.Capture
         /// <returns>성공 여부(실패 시 buffer 내용은 정의되지 않음)</returns>
         public static bool CaptureFullPrimaryDisplayBgrx(ref byte[] buffer, out int width, out int height, out bool reallocated)
         {
+            var mon = s_targetMonitor;
+            if (mon != null)
+            {
+                width = mon.Width;
+                height = mon.Height;
+                return CaptureRegionBgrx(mon.Left, mon.Top, width, height, ref buffer, out reallocated);
+            }
             width = GetSystemMetrics(SM_CXSCREEN);
             height = GetSystemMetrics(SM_CYSCREEN);
             return CaptureRegionBgrx(0, 0, width, height, ref buffer, out reallocated);
