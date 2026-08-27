@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException
 
 import Core.hardware.gpu_info as gpu_info
 from Core.__version__ import __version__
-from Core.manager import browse
+from Core.manager import browse, concept_gen
 from Core.manager.context import ManagerContext
 
 logger = logging.getLogger("system")
@@ -41,6 +41,8 @@ def build_router(ctx: ManagerContext) -> APIRouter:
     # status/log 이벤트로 흐르고, 중복 호출은 Supervisor의 락이 직렬화한다.
     @router.post("/api/server/start")
     async def server_start():
+        if concept_gen.is_running():
+            raise HTTPException(409, "컨셉 생성이 진행 중입니다 — 끝난 뒤 서버를 시작하세요")
         ctx.fire(supervisor.start(), "서버 시작")
         return {"ok": True}
 

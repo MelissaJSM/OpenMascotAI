@@ -163,3 +163,63 @@ def test_spawn_llama_uses_full_context_and_api_key(monkeypatch, tmp_path):
     ctx = int(args[args.index("-c") + 1])
     assert ctx == server_args.llm_total_context(4096)   # 슬롯 분할 보정
     assert args[args.index("--api-key") + 1] == "test-key"
+
+
+# ── 라우트: /api/character/generate, /api/server/start 상호배제 가드 ─────────
+def test_generate_route_maps_errors(monkeypatch):
+    from types import SimpleNamespace
+
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from Core.manager.routes import character as character_routes
+
+    async def busy(fields, supervisor, bus):
+        raise concept_gen.ConceptGenBusy("서버 구동 중")
+    monkeypatch.setattr(character_routes.concept_gen, "generate", busy)
+
+    app = FastAPI()
+    ctx = SimpleNamespace(supervisor=_Sup(alive=True), bus=_Bus())
+    app.include_router(character_routes.build_router(ctx))
+    client = TestClient(app)
+    res = client.post("/api/character/generate", json={"profile": {}})
+    assert res.status_code == 409
+
+    async def fail(fields, supervisor, bus):
+        raise concept_gen.ConceptGenError("모델 미설정")
+    monkeypatch.setattr(character_routes.concept_gen, "generate", fail)
+    res = client.post("/api/character/generate", json={"profile": {}})
+    assert res.status_code == 400
+
+    async def ok(fields, supervisor, bus):
+        return "당신은 루시아입니다."
+    monkeypatch.setattr(character_routes.concept_gen, "generate", ok)
+    res = client.post("/api/character/generate", json={"profile": {}})
+    assert res.status_code == 200 and res.json() == {"ok": True, "concept": "당신은 루시아입니다."}
+
+
+def test_server_start_route_rejects_while_generating(monkeypatch):
+    """컨셉 생성 중에는 /api/server/start가 409로 거부돼야 한다 (상호배타 가드)."""
+    from types import SimpleNamespace
+
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from Core.manager.routes import system as system_routes
+
+    monkeypatch.setattr(system_routes.concept_gen, "is_running", lambda: True)
+
+    calls = {"fire": 0}
+
+    def fire(coro, label):
+        calls["fire"] += 1
+        coro.close()      # 호출되면 안 되지만, 혹시 몰라 코루틴 경고는 막아 둔다
+
+    ctx = SimpleNamespace(
+        supervisor=_Sup(alive=False), downloads=None, update_service=None, fire=fire)
+    app = FastAPI()
+    app.include_router(system_routes.build_router(ctx))
+    client = TestClient(app)
+    res = client.post("/api/server/start")
+    assert res.status_code == 409
+    assert calls["fire"] == 0
