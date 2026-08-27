@@ -18,7 +18,7 @@ const USER_FIELDS = [
 
 // 캐릭터 특성(CHARACTER_PROFILE JSON 키 1:1 — 서버 concept_gen.FIELD_LABELS와 키·순서 동일)
 const PROFILE_FIELDS = [
-  { key: "gender", label: "성별", type: "text" },
+  { key: "gender", label: "성별", type: "select", options: ["", "남성", "여성"] },
   { key: "birth", label: "생년월일", type: "date" },
   { key: "traits", label: "성격·특성", type: "textarea" },
   { key: "speech", label: "말투", type: "text" },
