@@ -88,8 +88,8 @@ namespace OpenMascotAI.Server
             // (mainUiButtons[3]과 동일 오브젝트)이라 베이크 후 참조가 빈다. 참조가 비어도
             // 정상 동작해야 한다(진입점은 트레이 '리얼톡'이 대체).
             // MicrophoneRecord.vadButton을 다루는 StreamingSampleMic:419와 같은 패턴.
-            // realTalkImage(StatusPanel/RealDetector)는 생존하므로 가드 밖에서 항상 갱신.
-            realTalkImage.sprite = realTalkImageList[index];
+            // 상태등(StatusPanel/RealDetector)은 더 이상 여기서 갈아끼우지 않는다 —
+            // 색 구동은 StatusLights 한 곳이 RuntimeState.IsRealTalk을 읽어 처리한다.
 
             if (realTalkButton != null)
             {

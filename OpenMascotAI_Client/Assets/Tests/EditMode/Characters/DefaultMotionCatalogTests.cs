@@ -353,6 +353,55 @@ namespace OpenMascotAI.Characters.Tests
             return Mathf.Abs(elevation) < TPoseElevationDeg && bend < TPoseBendDeg;
         }
 
+        /// <summary>대기(loading) 클립의 발 이동 상한(m) — 세계 좌표 실측 기준.</summary>
+        const float LoadingFootSwayX = 0.13f, LoadingFootSwayZ = 0.04f;
+
+        /// <summary>
+        /// 대기 클립은 발이 공중에서 흔들리면 안 된다.
+        ///
+        /// 서버 응답을 기다리는 동안 **루프로 계속** 도는 클립이라(VrmMotionScheduler, loop=true)
+        /// idle보다 차분해야 한다. 각도가 아니라 발의 월드 좌표를 재는 이유는 위 손목 검사와 같다 —
+        /// 다리 각도만 보면 클립이 거짓말한다.
+        ///
+        /// 회귀 방어(2026-08-26): sway_wait이 허벅지와 정강이를 **반대쪽 다리끼리** 짝지어
+        /// (LeftUpperLeg + RightLowerLeg) 어느 쪽도 무릎 보정을 못 받았다. 발 앞뒤 이동이
+        /// 0.088 m로 같은 동작을 하는 light_step(0.034)의 2.6배였다. 골반 roll·이동도 커서
+        /// 좌우로 0.22 m를 쓸었다.
+        /// </summary>
+        [Test]
+        public void LoadingClips_KeepFeetPlanted()
+        {
+            var rig = BuildExportRig(out var bones);
+            try
+            {
+                var bad = new List<string>();
+                foreach (var e in DefaultMotionCatalog.All.Where(x => x.Bucket == "loading"))
+                {
+                    var b = e.Build();
+                    foreach (var foot in new[] { HumanBodyBones.LeftFoot, HumanBodyBones.RightFoot })
+                    {
+                        float minX = float.MaxValue, maxX = float.MinValue;
+                        float minZ = float.MaxValue, maxZ = float.MinValue;
+                        for (int i = 0; i <= 60; i++)
+                        {
+                            ApplyExportPose(bones, b.SampleAt(b.Length * i / 60f));
+                            var pos = bones[foot].position;
+                            minX = Mathf.Min(minX, pos.x); maxX = Mathf.Max(maxX, pos.x);
+                            minZ = Mathf.Min(minZ, pos.z); maxZ = Mathf.Max(maxZ, pos.z);
+                        }
+                        float spanX = maxX - minX, spanZ = maxZ - minZ;
+                        if (spanX > LoadingFootSwayX)
+                            bad.Add($"{Id(e)} {foot} 좌우 {spanX:F3} m > {LoadingFootSwayX:F2}");
+                        if (spanZ > LoadingFootSwayZ)
+                            bad.Add($"{Id(e)} {foot} 앞뒤 {spanZ:F3} m > {LoadingFootSwayZ:F2} " +
+                                    "(허벅지·정강이를 같은 쪽끼리 짝지었는지 확인 — 엇갈리면 무릎 보정이 안 된다)");
+                    }
+                }
+                Assert.IsEmpty(bad, "대기 중 발이 뜬다 — " + string.Join(" / ", bad));
+            }
+            finally { Object.DestroyImmediate(rig); }
+        }
+
         static string Fmt(Vector3 v) => $"({v.x:+0.000;-0.000}, {v.y:0.000}, {v.z:+0.000;-0.000})";
 
         /// <summary>클립을 t에서 샘플해 골격에 얹고 본의 월드 위치를 읽는다.</summary>

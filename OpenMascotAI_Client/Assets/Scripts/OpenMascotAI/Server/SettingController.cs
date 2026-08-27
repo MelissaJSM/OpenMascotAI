@@ -454,9 +454,26 @@ namespace OpenMascotAI.Server
             var panel = _panelManager.Panels[(int)UISettingEnums.PanelsEnum.SettingPanel];
             if (panel == null) return;
             var animator = panel.GetComponent<WindowAnimator>();
-            if (animator != null) animator.Hide();
-            else panel.SetActive(false);
+            // 대기 모션 복구는 **완전히 숨겨진 뒤**에 해야 한다 — 아래 주석 참조.
+            if (animator != null) animator.Hide(RearmIdleMotion);
+            else { panel.SetActive(false); RearmIdleMotion(); }
             GameManager.Instance?.ClickThrough?.RequestReevaluate(); // 닫힘 직후 클릭스루 복귀(페이드 중엔 alpha<0.5부터 통과)
+        }
+
+        /// <summary>
+        /// 설정창이 닫힌 뒤 대기 모션 코루틴을 다시 건다. 세 닫기 경로(확인·취소·설정 버튼 재클릭)가
+        /// 모두 CloseSettingPanel을 지나므로 여기 한 곳이면 충분하다.
+        ///
+        /// **왜 Hide의 콜백이어야 하나**: OnSettings가 창을 열 때 StopIdleMotion으로 코루틴을 멈추고,
+        /// IdleCharacterAction은 "설정창이 떠 있으면 시작 안 함"을 SettingPanel.activeSelf로 판정한다.
+        /// 그런데 WindowAnimator.Hide는 페이드가 끝나야 SetActive(false)를 하므로, 닫기 직후에 부르면
+        /// activeSelf가 아직 true라 조기 반환한다 — 확인으로 닫는 경로의 LoadAll → IdleCharacterAction이
+        /// 바로 그래서 no-op이었고, 설정창을 한 번 열면 대기 모션이 영영 돌아오지 않았다(2026-08-26).
+        /// IdleCharacterAction은 멱등이라 확인 경로에서 LoadAll과 겹쳐 불려도 코루틴이 늘지 않는다.
+        /// </summary>
+        private void RearmIdleMotion()
+        {
+            if (_actionManager != null) _actionManager.IdleCharacterAction();
         }
 
         public void OnClickViewPassword()

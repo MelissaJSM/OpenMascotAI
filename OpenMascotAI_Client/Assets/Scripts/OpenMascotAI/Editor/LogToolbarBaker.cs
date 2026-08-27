@@ -1,5 +1,6 @@
 using System;
 using OpenMascotAI.GUI;
+using TMPro;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -32,6 +33,17 @@ namespace OpenMascotAI.EditorTools
         /// <summary>툴바와 채팅 영역 사이 간격(px). 제목줄↔툴바 간격과 같은 값이다.</summary>
         const float ToolBarGap = 8f;
 
+        const string SwitchSrcName = "IsCaptureVisible";   // 설정창 기타 탭의 스위치 행 (복제 원본)
+        /// <summary>'대화만 보기' 토글 오브젝트 이름 — 런타임 배선(WireLogWindow)과의 계약.</summary>
+        public const string FilterToggleName = "ConversationOnly";
+        const string FilterLabel = "대화만 보기";
+        /// <summary>토글 묶음(라벨 + 스위치)의 폭(px)과 툴바 항목 높이(px).</summary>
+        const float FilterWidth = 172f, ItemHeight = 28f;
+        /// <summary>묶음 안 라벨 폭(px). 남는 자리는 스위치가 오른쪽 끝에서 쓴다.</summary>
+        const float FilterLabelWidth = 104f;
+        /// <summary>툴바 라벨 글자 크기(px) — '전체 삭제' 버튼 라벨과 같은 값.</summary>
+        const float FilterLabelSize = 13.5f;
+
         [MenuItem("Tools/OpenMascotAI/Bake Log Toolbar")]
         public static void Bake()
         {
@@ -50,15 +62,86 @@ namespace OpenMascotAI.EditorTools
             rt.anchoredPosition = new Vector2(-EdgeInset, 0f);
             MarkChanged(rt);
 
+            var filter = EnsureFilterToggle(scene, toolbar);
+
             var chat = toolbar.parent.Find("ChatScroll") as RectTransform
                        ?? throw new Exception("LogPanel/ChatScroll 없음");
             OpenGapBelowToolBar(toolbar, chat);
 
-            SelfCheck(rt, toolbar, chat);
+            SelfCheck(rt, toolbar, chat, filter);
             EditorSceneManager.MarkSceneDirty(scene);
             if (!EditorSceneManager.SaveScene(scene)) throw new Exception("씬 저장 실패");
             AssetDatabase.SaveAssets();
             Debug.Log($"[LogToolbarBaker] OK — 버튼 오른쪽 여백 {EdgeInset}px, 채팅 영역 위 여백 {ChatTopInsetFor(toolbar):F0}px (툴바 아래 {ToolBarGap:F0}px)");
+        }
+
+        /// <summary>
+        /// 툴바 왼쪽의 '대화만 보기' 토글을 만들거나 제자리에 맞춘다(멱등).
+        ///
+        /// 설정창 기타 탭의 스위치 행(IsCaptureVisible)을 **씬 인스턴스째 복제**한다 —
+        /// ToggleSwitchVisual의 _toggle/_track/_knob 직렬화 참조를 Instantiate가 서브트리
+        /// 안으로 재매핑해 주고, 스킨 베이크를 받은 외관도 그대로 따라온다(프리팹에서 새로
+        /// 만들면 구 스킨이 되살아난다). 원본의 영속 onValueChanged(캡처 토글)는 지운다 —
+        /// 배선은 런타임(WireLogWindow) 전용이다.
+        /// </summary>
+        static RectTransform EnsureFilterToggle(Scene scene, RectTransform toolbar)
+        {
+            var existing = toolbar.Find(FilterToggleName) as RectTransform;
+            if (existing == null)
+            {
+                var src = FindInScene(scene, "GUI/TotalCanvas/SettingPanel")?.GetComponentsInChildren<Transform>(true)
+                    is { } all ? Array.Find(all, t => t.name == SwitchSrcName) : null;
+                if (src == null) throw new Exception($"설정창에서 {SwitchSrcName} 스위치 행을 찾지 못했다(복제 원본)");
+                var go = UnityEngine.Object.Instantiate(src.gameObject, toolbar);
+                go.name = FilterToggleName;
+                if (PrefabUtility.IsAnyPrefabInstanceRoot(go))
+                    PrefabUtility.UnpackPrefabInstance(go, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+                existing = (RectTransform)go.transform;
+            }
+
+            existing.SetAsFirstSibling();          // 왼쪽 묶음이 먼저
+            existing.anchorMin = new Vector2(0f, 0.5f);
+            existing.anchorMax = new Vector2(0f, 0.5f);
+            existing.pivot = new Vector2(0f, 0.5f);
+            existing.anchoredPosition = new Vector2(EdgeInset, 0f);
+            existing.sizeDelta = new Vector2(FilterWidth, ItemHeight);
+
+            var label = existing.Find("Text (TMP)") ?? existing.Find("Label")
+                        ?? throw new Exception("복제한 스위치 행에 라벨이 없다");
+            label.name = "Label";
+            var lrt = (RectTransform)label;
+            lrt.anchorMin = new Vector2(0f, 0.5f);
+            lrt.anchorMax = new Vector2(0f, 0.5f);
+            lrt.pivot = new Vector2(0f, 0.5f);
+            lrt.anchoredPosition = Vector2.zero;
+            lrt.sizeDelta = new Vector2(FilterLabelWidth, ItemHeight);
+            var tmp = label.GetComponent<TMP_Text>() ?? throw new Exception("라벨에 TMP가 없다");
+            tmp.text = FilterLabel;
+            tmp.fontSize = FilterLabelSize;
+            tmp.textWrappingMode = TextWrappingModes.NoWrap;
+            tmp.overflowMode = TextOverflowModes.Ellipsis;
+            tmp.alignment = TextAlignmentOptions.MidlineLeft;
+
+            // 스위치·구 체크박스 그래픽은 묶음 오른쪽 끝에 겹쳐 둔다(원본과 같은 관계).
+            foreach (var child in new[] { "SwitchTrack", "Background" })
+            {
+                var c = existing.Find(child) as RectTransform;
+                if (c == null) continue;
+                c.anchorMin = new Vector2(1f, 0.5f);
+                c.anchorMax = new Vector2(1f, 0.5f);
+                c.pivot = new Vector2(1f, 0.5f);
+                c.anchoredPosition = Vector2.zero;
+            }
+
+            foreach (var t in existing.GetComponentsInChildren<Toggle>(true))
+            {
+                var so = new SerializedObject(t);
+                var calls = so.FindProperty("onValueChanged.m_PersistentCalls.m_Calls");
+                if (calls != null && calls.arraySize > 0) { calls.arraySize = 0; so.ApplyModifiedPropertiesWithoutUndo(); }
+            }
+
+            MarkChanged(existing);
+            return existing;
         }
 
         /// <summary>
@@ -82,7 +165,7 @@ namespace OpenMascotAI.EditorTools
         static float ChatTopInsetFor(RectTransform toolbar)
             => -toolbar.anchoredPosition.y + toolbar.sizeDelta.y + ToolBarGap;
 
-        static void SelfCheck(RectTransform button, RectTransform toolbar, RectTransform chat)
+        static void SelfCheck(RectTransform button, RectTransform toolbar, RectTransform chat, RectTransform filter)
         {
             void Must(bool ok, string what) { if (!ok) throw new Exception("SelfCheck 실패: " + what); }
 
@@ -109,9 +192,31 @@ namespace OpenMascotAI.EditorTools
             Must(Mathf.Approximately(chat.anchorMin.y, 0f) && Mathf.Approximately(chat.anchorMax.y, 1f),
                 "ChatScroll이 세로 스트레치가 아님 — 위쪽 여백 계산이 성립하지 않는다");
 
-            // 툴바에 다른 항목이 생기면 오른쪽 배치가 겹칠 수 있다.
-            Must(toolbar.childCount == 1,
-                $"ToolBar 자식이 {toolbar.childCount}개 — 항목이 늘었으면 나란히 놓을 규칙을 정하고 이 베이커를 고쳐라");
+            // 툴바는 왼쪽 '대화만 보기' 묶음 + 오른쪽 '전체 삭제' 두 항목이다.
+            Must(toolbar.childCount == 2,
+                $"ToolBar 자식이 {toolbar.childCount}개 (기대 2) — 항목이 늘었으면 나란히 놓을 규칙을 정하고 이 베이커를 고쳐라");
+
+            Must(filter.GetComponent<Toggle>() != null, "'대화만 보기'에 Toggle이 없다");
+            var visual = filter.GetComponent<ToggleSwitchVisual>();
+            Must(visual != null, "'대화만 보기'에 ToggleSwitchVisual이 없다 — 스위치로 보이지 않는다");
+            var vso = new SerializedObject(visual);
+            foreach (var f in new[] { "_toggle", "_track", "_knob" })
+            {
+                var obj = vso.FindProperty(f)?.objectReferenceValue as Component;
+                Must(obj != null && obj.transform.IsChildOf(filter),
+                    $"ToggleSwitchVisual.{f} 참조가 묶음 밖을 가리킨다 — 복제가 재매핑되지 않았다");
+            }
+            var flabel = filter.Find("Label")?.GetComponent<TMP_Text>();
+            Must(flabel != null && flabel.text == FilterLabel, $"'대화만 보기' 라벨 문구가 '{FilterLabel}'이 아니다");
+            foreach (var t in filter.GetComponentsInChildren<Toggle>(true))
+                Must(new SerializedObject(t).FindProperty("onValueChanged.m_PersistentCalls.m_Calls").arraySize == 0,
+                    "'대화만 보기'에 영속 onValueChanged가 남아 있다(복제 원본의 캡처 토글 배선) — 배선은 런타임 전용");
+
+            // 두 항목이 겹치지 않아야 한다 — 최소 창 폭에서가 최악이다.
+            var filterRight = filter.anchoredPosition.x + filter.sizeDelta.x;
+            var buttonLeft = toolbarAtMin - (EdgeInset + button.sizeDelta.x);
+            Must(filterRight <= buttonLeft,
+                $"최소 창에서 '대화만 보기'({filterRight:F0})가 '전체 삭제'({buttonLeft:F0})와 겹친다");
         }
 
         static Transform FindInScene(Scene scene, string path)

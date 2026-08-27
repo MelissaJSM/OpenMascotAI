@@ -6,11 +6,34 @@ import os
 import re
 
 WEB = os.path.join(os.path.dirname(__file__), "..", "Ui", "web", "js")
+CSS = os.path.join(os.path.dirname(__file__), "..", "Ui", "web", "css")
 
 
 def _read(rel):
     with open(os.path.join(WEB, rel), encoding="utf-8") as f:
         return f.read()
+
+
+def _read_css(rel):
+    with open(os.path.join(CSS, rel), encoding="utf-8") as f:
+        return f.read()
+
+
+def test_log_pane_stays_selectable_under_pywebview():
+    """로그창은 끌어서 복사할 수 있어야 한다.
+
+    관리 UI는 pywebview 창으로 뜨는데(openmascotai.try_native_window), pywebview는
+    창을 네이티브 앱처럼 보이게 하려고 `body {user-select: none; cursor: default}`를
+    주입한다(create_window의 text_select 기본값이 False, webview/js/customize.js).
+    상속으로 내려오는 값이라 .log-pane에 요소 규칙을 두면 되돌릴 수 있다 —
+    창 전체를 선택 가능하게 바꾸지 않고 로그창만 되살린다.
+    """
+    src = _read_css("style.css")
+    m = re.search(r"\.log-pane\s*\{([^}]*)\}", src)
+    assert m, ".log-pane 규칙을 찾을 수 없음"
+    rule = m.group(1)
+    for needle in ("-webkit-user-select: text", "user-select: text", "cursor: text"):
+        assert needle in rule, f".log-pane에 {needle} 누락 — pywebview 상속을 못 이긴다"
 
 
 def test_tts_language_list_uses_zh_not_cn():

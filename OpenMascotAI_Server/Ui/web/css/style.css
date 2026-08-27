@@ -276,6 +276,14 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 4px; }
   border-radius: var(--radius-sm);
   white-space: pre-wrap;
   word-break: break-all;
+  /* 관리 UI는 pywebview 창으로 뜨고, pywebview는 네이티브 앱처럼 보이게 하려고
+     body에 `user-select: none; cursor: default`를 주입한다(create_window의
+     text_select 기본값 False). 로그창만은 끌어서 복사할 수 있어야 하므로 —
+     오류를 그대로 붙여 넣어 물어볼 수 있어야 한다 — 요소 규칙으로 되돌린다.
+     상속값을 요소 규칙이 이기므로 창 전체를 선택 가능하게 바꾸지 않아도 된다. */
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: text;
 }
 .log-pane > div { min-height: 1.45em; }
 

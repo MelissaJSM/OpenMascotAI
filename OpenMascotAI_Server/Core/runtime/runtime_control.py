@@ -43,6 +43,33 @@ def restart_worker():
         # SIGTERM이 실패하면 강제 종료
         os._exit(0)
 
+def reexec_command(executable: str, argv: list, main_spec_name):
+    """현재 프로세스를 그대로 다시 띄우는 명령줄을 만듭니다.
+
+    `python -m pkg` 로 실행된 프로세스는 sys.argv[0]이 **모듈 파일의 절대 경로**다
+    (runpy가 그렇게 채운다). 그걸 그대로 execv에 넘기면 "스크립트를 경로로 실행"이
+    되어 sys.path[0]이 그 파일의 폴더로 바뀐다 — 감독자가 쓰는 `-m uvicorn`에서는
+    site-packages/uvicorn 이 되고, 그 안의 logging.py가 표준 라이브러리를 가려
+    `logging.Formatter`에서 죽는다(2026-08-26 실측). 그래서 `-m` 형태를 복원한다.
+
+    Args:
+        executable: 파이썬 인터프리터 경로 (sys.executable)
+        argv: 실행 인자 (sys.argv)
+        main_spec_name: __main__ 모듈의 spec 이름. `-m pkg`면 "pkg.__main__",
+            `-m pkg.mod`면 "pkg.mod", 스크립트 직행이면 None.
+
+    Returns:
+        list: execv에 넘길 명령줄
+    """
+    name = main_spec_name or ""
+    if name.endswith(".__main__"):
+        name = name[: -len(".__main__")]
+    # 되살릴 모듈명이 없으면(스크립트 직행) argv가 이미 올바른 명령줄이다.
+    if not name or name == "__main__":
+        return [executable] + list(argv)
+    return [executable, "-m", name] + list(argv[1:])
+
+
 def reexec_self():
     """
     단독 실행 환경(python main.py, uvicorn 직행 등)에서 자기 자신을 재실행(execv)합니다.
@@ -50,10 +77,12 @@ def reexec_self():
     """
     logger.info("🔄 단독 실행 환경 감지: os.execv를 사용하여 프로세스를 재실행합니다.")
     time.sleep(0.5) # 로그 플러시 대기
-    
-    python = sys.executable
-    # 현재 파이썬 인터프리터와 인자를 그대로 사용하여 재실행
-    os.execv(python, [python] + sys.argv)
+
+    main = sys.modules.get("__main__")
+    spec = getattr(main, "__spec__", None)
+    cmd = reexec_command(sys.executable, sys.argv, getattr(spec, "name", None))
+    logger.info("재실행 명령: " + " ".join(cmd))
+    os.execv(cmd[0], cmd)
 
 def restart_auto():
     """

@@ -168,13 +168,13 @@ namespace OpenMascotAI.Server
             
                     _main.Enqueue(() => 
                     {
-                        wsDetect.sprite = wsConnect;
+                        // 상태등 색은 StatusLights가 IsConnected로 칠한다.
                         StartCoroutine(CheckHealthAndLog());
                     });
                 }
                 catch
                 {
-                    wsDetect.sprite = wsError;
+                    // 상태등 색은 StatusLights가 IsConnected로 칠한다.
                     ResetTransport();
                     if (!autoReconnect) break;
                     await Task.Delay(TimeSpan.FromSeconds(backoff));

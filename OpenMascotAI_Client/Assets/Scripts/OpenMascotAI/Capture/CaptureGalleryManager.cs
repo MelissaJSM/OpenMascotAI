@@ -181,9 +181,27 @@ namespace OpenMascotAI.Capture
                 return;
 
             bigPreviewImage.texture = tex;
-            // 필요 시 원본 비율로 조정: bigPreviewImage.SetNativeSize();
+            ApplyAspect(bigPreviewImage, tex);
 
             bigPreviewRoot.SetActive(true);
+        }
+
+        /// <summary>
+        /// 텍스처의 가로/세로 비를 AspectRatioFitter에 실어 원본 비율을 지킨다.
+        ///
+        /// 전에는 텍스처만 대입하고 사각형은 고정이라 세로로 긴 캡처는 눌리고 가로로 긴
+        /// 캡처는 늘어졌다. Fitter(FitInParent)는 부모 안에 들어가는 최대 크기로 맞춰 주므로
+        /// 남는 쪽에 여백이 생기고 잘리는 곳은 없다.
+        ///
+        /// Fitter가 없으면(베이크 누락) 조용히 넘어간다 — 비율이 예전처럼 어긋날 뿐,
+        /// 캡처를 못 보는 것보다 낫다.
+        /// </summary>
+        public static void ApplyAspect(RawImage image, Texture2D tex)
+        {
+            if (image == null || tex == null) return;
+            var fitter = image.GetComponent<AspectRatioFitter>();
+            if (fitter == null) return;
+            fitter.aspectRatio = Sampling.ImageAspect.Of(tex.width, tex.height);
         }
 
         /// <summary>
