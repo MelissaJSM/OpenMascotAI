@@ -43,7 +43,8 @@ EMOTION_MAP_KO_EN = {
 
 
 # 이름 뒤에 붙는 호칭·조사 — 이름 직후에만 매칭되므로 일반 단어를 침식하지 않는다.
-_NAME_SUFFIX = r"(?:님|씨|야|아)?(?:은|는|이|가|을|를|도|만|의|와|과|랑|이랑|한테|에게|께서)?"
+# 다지선다는 최장 우선(이랑 < 이) — 짧은 것이 먼저면 긴 조사가 반쯤 남는다(리뷰 반영).
+_NAME_SUFFIX = r"(?:님|씨|야|아)?(?:이랑|한테|에게|께서|은|는|이|가|을|를|도|만|의|와|과|랑)?"
 
 
 def _strip_known_names(text: str) -> str:
@@ -52,11 +53,14 @@ def _strip_known_names(text: str) -> str:
     이 감정 모델은 중립 클래스를 챗봇 일상 질문·뉴스 제목으로 학습해서, 등록된
     이름이 호명으로 등장하면 문장 전체가 중립 로짓 ~11로 포화된다(실측). 서버가
     아는 두 이름만 지워도 상당수가 정상 판정으로 복귀한다. 근본 해결은 재학습.
+    이름이 일반 단어와 겹치는 경우(예: '하나')의 침식은 한국어 특성상 정규식으로
+    막을 수 없어 수용한다 — 완화 입력에서 단어 하나를 잃는 정도라 무해.
     """
-    for name in (server_config.LLM.LLM_CHARACTER_NAME, server_config.LLM.LLM_USER_NAME):
-        name = str(name or "").strip()
-        if not name:
-            continue
+    names = [str(n or "").strip() for n in
+             (server_config.LLM.LLM_CHARACTER_NAME, server_config.LLM.LLM_USER_NAME)]
+    # 긴 이름 먼저 — 한 이름이 다른 이름의 부분 문자열일 때(예: '리사'/'멜리사')
+    # 짧은 쪽을 먼저 지우면 긴 이름이 반쯤 남는다(리뷰 반영).
+    for name in sorted((n for n in names if n), key=len, reverse=True):
         text = re.sub(re.escape(name) + _NAME_SUFFIX, " ", text)
     return re.sub(r"\s{2,}", " ", text).strip()
 
