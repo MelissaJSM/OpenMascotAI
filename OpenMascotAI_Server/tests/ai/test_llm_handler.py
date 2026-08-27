@@ -95,7 +95,7 @@ def test_build_chat_messages_injects_summary_into_system(monkeypatch):
 
     # has_image=True 로 RAG(웹 검색) 경로를 우회한다
     messages = llm_prompts._build_chat_messages(
-        "안녕", [], "", None, has_image=True, summary="- 사용자는 고양이를 키운다"
+        "안녕", [], "", has_image=True, summary="- 사용자는 고양이를 키운다"
     )
 
     system = messages[0]
@@ -106,7 +106,7 @@ def test_build_chat_messages_injects_summary_into_system(monkeypatch):
 
 def test_build_chat_messages_no_summary_block_when_empty(monkeypatch):
     monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나 {userName} {characterName}")
-    messages = llm_prompts._build_chat_messages("안녕", [], "", None, has_image=True, summary="")
+    messages = llm_prompts._build_chat_messages("안녕", [], "", has_image=True, summary="")
     assert "[과거 대화 요약]" not in messages[0]["content"]
 
 
@@ -132,7 +132,7 @@ def test_run_summary_request_uses_no_think_and_low_temperature(monkeypatch):
 
 
 def _set_persona(monkeypatch):
-    monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나({userName}/{characterName})")
+    monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나")
     monkeypatch.setattr(server_config.LLM, "LLM_USER_NAME", "멜리사")
     monkeypatch.setattr(server_config.LLM, "LLM_CHARACTER_NAME", "루시아")
 
@@ -147,7 +147,8 @@ def test_build_observe_messages_layout(monkeypatch):
     msgs = llm_prompts._build_observe_messages("[지금까지의 관찰 메모]\n없음", history)
 
     assert msgs[0]["role"] == "system"
-    assert "페르소나(멜리사/루시아)" in msgs[0]["content"]
+    assert "페르소나" in msgs[0]["content"]  # 컨셉은 치환 없이 원문 그대로(변수 체계 폐기)
+    assert "멜리사" in msgs[0]["content"]    # 관찰 지침 문구에 설정 기반 이름이 들어간다
     assert "[관찰 모드 지침]" in msgs[0]["content"]
     assert msgs[1] == {"role": "assistant", "content": "첫 번째 발화"}
     assert msgs[2] == {"role": "assistant", "content": "두 번째 발화"}
@@ -233,7 +234,7 @@ def test_build_chat_messages_skips_search_on_chat_label(monkeypatch):
     monkeypatch.setattr(llm_prompts, "preprocess_webrag",
                         lambda **kw: called.append(kw) or {"best_text": "x"})
 
-    messages = llm_prompts._build_chat_messages("심심해", [], "", None, has_image=False)
+    messages = llm_prompts._build_chat_messages("심심해", [], "", has_image=False)
 
     assert called == [], "chat 판정인데 검색이 실행되었습니다"
     assert "[실시간 네트워크 참고 정보]" not in messages[-1]["content"]
@@ -253,7 +254,7 @@ def test_build_chat_messages_searches_with_router_category(monkeypatch):
 
     monkeypatch.setattr(llm_prompts, "preprocess_webrag", fake_webrag)
 
-    messages = llm_prompts._build_chat_messages("오늘 사건 뭐 있어?", [], "", None, has_image=False)
+    messages = llm_prompts._build_chat_messages("오늘 사건 뭐 있어?", [], "", has_image=False)
 
     assert captured["category"] == "news"
     assert captured["question"] == "오늘 사건 뭐 있어?"
@@ -268,7 +269,7 @@ def test_build_chat_messages_skips_router_when_image_present(monkeypatch):
     monkeypatch.setattr(llm_prompts.intent_router, "classify",
                         lambda text: called.append(text) or {"label": "text"})
 
-    llm_prompts._build_chat_messages("이 사진 뭐야?", [], "", None, has_image=True)
+    llm_prompts._build_chat_messages("이 사진 뭐야?", [], "", has_image=True)
 
     assert called == [], "이미지 입력인데 라우터가 호출되었습니다"
 

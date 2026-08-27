@@ -13,7 +13,7 @@ def test_build_jarvis_chat_messages_appends_addendum_to_system_only(monkeypatch)
             {"role": "user", "content": "[사용자 메시지]\n메모장 켜줘"}]
     monkeypatch.setattr(llm_prompts, "_build_chat_messages", lambda *a, **k: [dict(m) for m in base])
 
-    out = llm_prompts.build_jarvis_chat_messages("메모장 켜줘", [], "", user_info=None, has_image=False, summary="")
+    out = llm_prompts.build_jarvis_chat_messages("메모장 켜줘", [], "", has_image=False, summary="")
     assert out[0]["role"] == "system"
     assert out[0]["content"].startswith("페르소나")
     assert llm_prompts.JARVIS_SYSTEM_ADDENDUM.strip() in out[0]["content"]
@@ -129,7 +129,7 @@ def test_autosearch_defaults_to_off_and_skips_auto_rag_on_jarvis_turns_only(monk
     assert calls == [] and cache == {}
 
     # 일반 채팅 턴은 영향 없음 — 그대로 검색한다.
-    plain = llm_prompts._build_chat_messages("오늘 서울 날씨", [], "", None, has_image=False)
+    plain = llm_prompts._build_chat_messages("오늘 서울 날씨", [], "", has_image=False)
     assert "[실시간 네트워크 참고 정보]" in plain[-1]["content"]
     assert len(calls) == 1
 

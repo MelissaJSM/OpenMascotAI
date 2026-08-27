@@ -11,7 +11,26 @@ from Core.ai.rag_search import NO_RESULT_TEXT, preprocess_webrag
 import Core.runtime.server_config as server_config
 
 
-def _build_chat_messages(user_input, history_log, emotion, user_info=None, has_image=False, summary="",
+def _user_info_block() -> str:
+    """설정 기반 인적 정보 블록 — 이름이 비면 통째로 생략(유저 프로필 이관 2026-08-27)."""
+    name = str(server_config.LLM.LLM_USER_NAME or "").strip()
+    if not name:
+        return ""
+    lines = [f"- **성함(혹은 닉네임):** {name}"]
+    gender = str(getattr(server_config.LLM, "USER_GENDER", "") or "").strip()
+    if gender:
+        lines.append(f"- **성별:** {gender}")
+    birth = str(getattr(server_config.LLM, "USER_BIRTH", "") or "").strip()
+    if birth:
+        lines.append(f"- **생년월일:** {birth}")
+    body = "\n    ".join(lines)
+    return f"""
+    ### [대화 하고있는 상대방 {name}님에 대한 인적 정보]
+    {body}
+    \n\n"""
+
+
+def _build_chat_messages(user_input, history_log, emotion, has_image=False, summary="",
                          *, autosearch=True, search_cache=None):
     """채팅 프롬프트 조립.
 
@@ -47,21 +66,10 @@ def _build_chat_messages(user_input, history_log, emotion, user_info=None, has_i
         
     time_prompt = f"현재 시간은 {now} 입니다. 시간 정보가 필요하면 이 시간을 참고해서 대화 하십시오."
     
-    user_info_str = ""
-    if user_info:
-        user_name = user_info.get("name", server_config.LLM.LLM_USER_NAME)
-        user_gender = "남성" if user_info.get("gender") == "Man" else "여성"
-        user_birthday = user_info.get("birth_date", "비공개")
+    user_info_str = _user_info_block()
 
-        user_info_str = f"""
-    ### [대화 하고있는 상대방 {server_config.LLM.LLM_USER_NAME}님에 대한 인적 정보]
-    - **성함(혹은 닉네임):** {user_name}
-    - **성별:** {user_gender}
-    - **생년월일:** {user_birthday}
-    \n\n"""
-
-    # 1. 루시아의 기본 자아(페르소나) 호출
-    base_system_content = server_config.LLM.LLM_CHAT_FORMAT.format(userName=server_config.LLM.LLM_USER_NAME, characterName=server_config.LLM.LLM_CHARACTER_NAME)
+    # 1. 루시아의 기본 자아(페르소나) 호출 — 컨셉은 순수 텍스트로 그대로 쓴다(변수 체계 폐기).
+    base_system_content = server_config.LLM.LLM_CHAT_FORMAT
 
     # 2. 시스템 프롬프트는 턴이 바뀌어도 내용이 그대로인 부분만 남긴다.
     #    llama.cpp(llama-server)는 이전 호출과 겹치는 프리픽스만큼 KV 캐시를 재사용하는데,
@@ -89,8 +97,8 @@ def _build_chat_messages(user_input, history_log, emotion, user_info=None, has_i
     dynamic_notes = f"{time_prompt}{emotion_prompt}"
     # 결과 없음/타임아웃 폴백 문구는 주입하지 않는다 (문자열 불일치로 가드가 죽어 있던 선행 버그 — 상수로 통일).
     if rag_context and rag_context != NO_RESULT_TEXT:
-        # 검색 지시문(포맷)을 불러옵니다.
-        rag_instruction = server_config.LLM.LLM_RAG_SEARCH_FORMAT.format(userName=server_config.LLM.LLM_USER_NAME, characterName=server_config.LLM.LLM_CHARACTER_NAME)
+        # 검색 지시문 — 순수 텍스트로 그대로 쓴다(변수 체계 폐기).
+        rag_instruction = server_config.LLM.LLM_RAG_SEARCH_FORMAT
         # 💡 중요: 지시문(rag_instruction)뿐만 아니라 실제 검색 데이터(rag_context)도 함께 넣어주어야 합니다!
         dynamic_notes += f"\n\n[실시간 네트워크 참고 정보]\n{rag_context}\n\n[검색 관련 지시사항]\n{rag_instruction}"
         print(f"🔍 [RAG 모드] 기본 페르소나 + 검색 데이터({len(rag_context)} chars) 적용 완료")
@@ -142,13 +150,10 @@ def _build_observe_messages(user_input, history_log=None):
     """관찰 모드: 페르소나를 유지한 채 단일 호출로 관찰 메모 갱신 + 발화 판단 + 대사
     생성을 모두 처리한다. history_log에는 캐릭터의 최근 관찰 발화가 assistant 턴으로
     들어와, 반복 회피가 외부 카운터가 아닌 자연스러운 대화 맥락으로 동작한다."""
-    persona = server_config.LLM.LLM_CHAT_FORMAT.format(
-        userName=server_config.LLM.LLM_USER_NAME,
-        characterName=server_config.LLM.LLM_CHARACTER_NAME,
-    )
+    persona = server_config.LLM.LLM_CHAT_FORMAT
     observe_instruction = (
         "\n\n[관찰 모드 지침]\n"
-        f"당신은 지금 {server_config.LLM.LLM_USER_NAME}님의 컴퓨터 화면을 옆에서 지켜보고 있습니다.\n"
+        f"당신은 지금 {server_config.LLM.LLM_USER_NAME or '사용자'}님의 컴퓨터 화면을 옆에서 지켜보고 있습니다.\n"
         "1. 첨부된 스크린샷과 [지금까지의 관찰 메모]를 비교해, 다음 관찰 때 맥락이 이어지도록 "
         "현재 상황을 'observation'에 한두 문장으로 갱신해 서술하십시오. "
         "화면에 실제로 보이는 것만 서술하고, 명확히 보이지 않는 프로그램 이름·작업 종류·상황은 "
@@ -169,27 +174,14 @@ def _build_observe_messages(user_input, history_log=None):
 
 
 # 🔔 새로 추가된 알림 전용 메시지 빌더 (RAG 스킵)
-def _build_notification_messages(user_input, emotion, user_info=None):
+def _build_notification_messages(user_input, emotion):
     tz = pytz.timezone("Asia/Seoul")
     now = datetime.now(tz).strftime("%Y-%m-%d %H:%M:%S")
 
-    user_info_str = ""
-    if user_info:
-        # 각 정보가 없을 경우를 대비해 기본값(Default)을 설정해두면 더 안전해요!
-        user_name = user_info.get("name", server_config.LLM.LLM_USER_NAME)
-        user_gender = "남성" if user_info.get("gender") == "Man" else "여성"
-        user_birthday = user_info.get("birth_date", "비공개")
+    user_info_str = _user_info_block()
 
-        # 루시아의 시스템 프롬프트에 들어갈 서사적인 문구로 구성
-        user_info_str = f"""
-    ### [대화 하고있는 상대방  {server_config.LLM.LLM_USER_NAME}님에 대한 인적 정보 (상대방이 누군지 반드시 인지해주세요!)]
-    - **성함(혹은 닉네임):** {user_name}
-    - **성별:** {user_gender}
-    - **생년월일:** {user_birthday}
-    \n\n"""
-
-    # RAG 검색 결과를 넣지 않고 페르소나만 깔끔하게 넣습니다.
-    base_system_content = server_config.LLM.LLM_CHAT_FORMAT.format(userName=server_config.LLM.LLM_USER_NAME, characterName=server_config.LLM.LLM_CHARACTER_NAME)
+    # RAG 검색 결과를 넣지 않고 페르소나만 깔끔하게 넣습니다. 컨셉은 순수 텍스트 그대로.
+    base_system_content = server_config.LLM.LLM_CHAT_FORMAT
     final_system_content = f"{user_info_str}{base_system_content}"
 
     return [{"role": "system", "content": final_system_content}, {"role": "user", "content": user_input}]
@@ -228,7 +220,7 @@ JARVIS_SYSTEM_ADDENDUM = """
 - "취소"·"되돌려"는 직전에 실제로 한 동작을 기준으로 판단하고, 대상이 불분명하면 되묻는다."""
 
 
-def build_jarvis_chat_messages(user_input, history_log, emotion, user_info=None, has_image=False, summary="",
+def build_jarvis_chat_messages(user_input, history_log, emotion, has_image=False, summary="",
                                *, search_cache=None):
     """일반 채팅 메시지를 그대로 만든 뒤 system 끝에 자비스 지시를 덧붙인다.
 
@@ -241,7 +233,7 @@ def build_jarvis_chat_messages(user_input, history_log, emotion, user_info=None,
         print("🔎 [자비스] JARVIS_AUTOSEARCH=on — 자동 RAG 주입 사용 (도구 경로와 병행)")
     else:
         print("🔕 [자비스] JARVIS_AUTOSEARCH=off(기본) — 자동 검색 생략, web_search 도구 경로만 사용")
-    messages = _build_chat_messages(user_input, history_log, emotion, user_info=user_info,
+    messages = _build_chat_messages(user_input, history_log, emotion,
                                     has_image=has_image, summary=summary,
                                     autosearch=autosearch, search_cache=search_cache)
     if messages and messages[0].get("role") == "system":

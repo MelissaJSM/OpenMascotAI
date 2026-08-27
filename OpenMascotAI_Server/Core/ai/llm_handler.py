@@ -374,8 +374,8 @@ def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_
         raise
 
 
-def generate_llm_response(user_input, recent_conversation, inputType, emotion, image_paths: Optional[List[str]] = None, user_info: dict = None, use_think: bool = False, summary: str = ""):
-    
+def generate_llm_response(user_input, recent_conversation, inputType, emotion, image_paths: Optional[List[str]] = None, use_think: bool = False, summary: str = ""):
+
     # 🟢 [1] 관찰 모드: 페르소나 단일 호출 + grammar 강제 JSON
     if inputType == InputTypeValue.OBSERVE:
         messages = _build_observe_messages(user_input, recent_conversation)
@@ -387,13 +387,13 @@ def generate_llm_response(user_input, recent_conversation, inputType, emotion, i
     # 🟡 [2] 채팅 모드 (RAG 포함)
     elif inputType == InputTypeValue.CHAT:
         has_image = bool(image_paths)
-        messages = _build_chat_messages(user_input, recent_conversation, emotion, user_info, has_image=has_image, summary=summary)
+        messages = _build_chat_messages(user_input, recent_conversation, emotion, has_image=has_image, summary=summary)
         print("💬 일반 대화 처리 (Legacy RAG 결합)")
         return _execute_llm_request(messages, image_paths, use_think=use_think, id_slot=SLOT_CHAT)
 
     # 🟠 [4] 알림 모드 (새로 추가)
     elif inputType == InputTypeValue.NOTIFICATION:
-        messages = _build_notification_messages(user_input, emotion, user_info)
+        messages = _build_notification_messages(user_input, emotion)
         print("🔔 알림 반응 처리 (웹 검색 스킵 적용됨)")
         return _execute_llm_request(messages, image_paths, use_think=use_think, id_slot=SLOT_MISC)
 
