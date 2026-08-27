@@ -21,10 +21,6 @@ logger = logging.getLogger("server.handlers")
 
 
 async def handle_notification(websocket: WebSocket, client_id: str, data: dict):
-    user_name = data.get("user_name")
-    if user_name:
-        server_config.LLM.LLM_USER_NAME = user_name
-        
     app_name = data.get("app_name", "System")
     content = data.get("content", "")
     image_id = data.get("image_id")
@@ -39,9 +35,9 @@ async def handle_notification(websocket: WebSocket, client_id: str, data: dict):
         if os.path.exists(img_path):
             valid_paths.append(img_path)
 
-    # 1. 루시아 페르소나 및 알림 상황 프롬프트 설정
+    # 1. 루시아 페르소나 및 알림 상황 프롬프트 설정 — 컨셉은 순수 텍스트로 그대로 쓴다(변수 체계 폐기).
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    lucia_persona = server_config.LLM.LLM_CHAT_FORMAT.format(userName=server_config.LLM.LLM_USER_NAME, characterName=server_config.LLM.LLM_CHARACTER_NAME)
+    lucia_persona = server_config.LLM.LLM_CHAT_FORMAT
 
     prompt = (
         f"{lucia_persona}\n"

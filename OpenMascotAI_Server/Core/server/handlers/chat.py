@@ -39,21 +39,13 @@ async def handle_chat(websocket: WebSocket, data: dict, conn_key: str = None):
     # 🟢 [추가] 클라이언트에서 'think' 값을 받아옵니다. (안 보내면 기본값 False로 초고속 모드)
     use_think = bool(data.get("think", False))
 
-    user_info = {
-        "name": data.get("user_name"),
-        "gender": data.get("user_gender"),
-        "birth_date": data.get("user_birth_date")
-    }
-
-    server_config.LLM.LLM_USER_NAME = user_info["name"]
-
     if not text and not img_ids: return
 
     # 자비스 모드가 켜져 있으면 도구 왕복 루프로 분기 — 꺼져 있으면 아래 기존 경로 그대로.
     jarvis = data.get("jarvis")
     if isinstance(jarvis, dict) and jarvis.get("enabled"):
         await _run_jarvis_chat(websocket, data, conn_key or "", text, is_emotion, img_ids,
-                               user_info, use_think, jarvis)
+                               use_think, jarvis)
         return
 
     await websocket.send_json({"op": "status", "stage": "fetch_context"})
@@ -77,7 +69,6 @@ async def handle_chat(websocket: WebSocket, data: dict, conn_key: str = None):
             inputType=InputTypeValue.CHAT,
             emotion="Neutral" if is_emotion else "",
             image_paths=valid_paths,
-            user_info=user_info,
             use_think=use_think,  # 🟢 [추가] 추출한 값을 핸들러로 넘김
             summary=past_summary
         )
@@ -423,7 +414,7 @@ async def _dispatch_tool_batch(websocket: WebSocket, conn_key: str, calls: list,
 
 
 async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text: str,
-                           is_emotion: bool, img_ids: list, user_info: dict,
+                           is_emotion: bool, img_ids: list,
                            use_think: bool, jarvis: dict):
     """자비스 턴 1회 — tools를 붙여 LLM을 돌리고, 툴콜이 나오면 클라이언트와 왕복한 뒤
     결과를 되먹여 다시 돌린다. 툴콜이 없거나 실행 상한을 넘기면 마무리 응답으로 끝난다."""
@@ -468,7 +459,7 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
     messages = await asyncio.to_thread(
         functools.partial(
             llm_prompts.build_jarvis_chat_messages,
-            user_info=user_info, has_image=bool(valid_paths), summary=past_summary,
+            has_image=bool(valid_paths), summary=past_summary,
             search_cache=turn_cache
         ),
         text, recent_logs, "Neutral" if is_emotion else "",
