@@ -164,14 +164,20 @@ namespace OpenMascotAI.Windows
             // _toolWindow만 세워져 있으므로 여기서 합류한다.
             SetWindowLong(_hWnd, GwlExstyle, WsExLayered | ToolWindowFlag);
 
-            SetWindowPos(_hWnd, HwndTopmost, 0, 0, screenWidth, screenHeight, 0);
-
-            Screen.SetResolution(screenWidth, screenHeight, FullScreenMode.FullScreenWindow);
-
-            // 표시 모니터 — 주 모니터가 아니면 이동(스타일 적용 후, 프레임 0).
-            // 기본("")이면 종전 경로 그대로 두어 이동·캡처 좌표 계산을 생략한다.
-            if (!string.IsNullOrEmpty(S.Current.desktop.targetMonitor))
+            bool hasTarget = !string.IsNullOrEmpty(S.Current.desktop.targetMonitor);
+            if (hasTarget)
+            {
+                // 표시 모니터가 저장돼 있으면 주 모니터 좌표로 스냅하지 않는다 — 씬 전환
+                // (Intro→Main)마다 Start가 다시 돌므로, 스냅하면 매 기동 주 모니터 왕복
+                // 플래시가 보인다(최종 리뷰). 위치·해상도는 MoveToDisplay 코루틴이 잡는다.
+                SetWindowPos(_hWnd, HwndTopmost, 0, 0, 0, 0, SwpNosize | SwpNomove);
                 ApplyMonitorSelection();
+            }
+            else
+            {
+                SetWindowPos(_hWnd, HwndTopmost, 0, 0, screenWidth, screenHeight, 0);
+                Screen.SetResolution(screenWidth, screenHeight, FullScreenMode.FullScreenWindow);
+            }
         }
 
         // 🔥 [핵심 수정] 앱 종료 시 창을 먼저 숨긴 후 안전하게 스타일 복원
