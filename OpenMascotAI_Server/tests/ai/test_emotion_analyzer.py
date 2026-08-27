@@ -139,9 +139,9 @@ def test_load_uses_filter_gpu_index_for_pinning(monkeypatch):
     assert captured["pinned_so"] == "SO-2"
 
 
-def test_analyze_emotion_strips_known_names(monkeypatch):
-    """중립 포화 완화(2026-08-27) — 캐릭터·유저 이름(+호칭·조사)은 분석 입력에서 제거된다.
-    학습 데이터 도메인 충돌로 이름 호명이 문장 전체를 중립 1.0으로 뒤집는 실측 때문."""
+def test_analyze_emotion_passes_text_verbatim(monkeypatch):
+    """입력은 가공 없이 모델로 간다 — 구 이름 스트립 완화(모델 v1 중립 포화 대응)는
+    v2(스타일 증강 재학습) 배포로 제거됨: v2는 호명을 감정 문맥으로 활용한다(실측)."""
     monkeypatch.setattr(server_config.LLM, "LLM_CHARACTER_NAME", "루시아")
     monkeypatch.setattr(server_config.LLM, "LLM_USER_NAME", "멜리사")
     captured = {}
@@ -152,36 +152,9 @@ def test_analyze_emotion_strips_known_names(monkeypatch):
             return [{"label": "분노", "score": 0.9}, {"label": "중립", "score": 0.1}]
 
     monkeypatch.setattr(ea, "_classifier", _Fake())
-    out = ea.analyze_emotion("멜리사님는 화나게 하고, 루시아가 화났어요!")
+    out = ea.analyze_emotion("멜리사님! 정말 화가 난다!")
     assert out == "angry"
-    assert "멜리사" not in captured["text"] and "루시아" not in captured["text"]
-    assert "님" not in captured["text"]          # 이름에 붙은 호칭까지 제거
-    assert "화나게 하고" in captured["text"]     # 본문은 보존
-
-
-def test_analyze_emotion_keeps_text_when_names_unset(monkeypatch):
-    monkeypatch.setattr(server_config.LLM, "LLM_CHARACTER_NAME", "")
-    monkeypatch.setattr(server_config.LLM, "LLM_USER_NAME", "")
-    captured = {}
-
-    class _Fake:
-        def predict(self, text):
-            captured["text"] = text
-            return [{"label": "기쁨", "score": 0.9}]
-
-    monkeypatch.setattr(ea, "_classifier", _Fake())
-    ea.analyze_emotion("오늘 정말 즐거웠어요!")
-    assert captured["text"] == "오늘 정말 즐거웠어요!"
-
-
-def test_strip_known_names_pure_cases(monkeypatch):
-    monkeypatch.setattr(server_config.LLM, "LLM_CHARACTER_NAME", "루시아")
-    monkeypatch.setattr(server_config.LLM, "LLM_USER_NAME", "멜리사")
-    s = ea._strip_known_names
-    assert s("멜리사님는 나한테 일만 시키지!") == "나한테 일만 시키지!"
-    assert s("루시아님이 보고 싶어요") == "보고 싶어요"
-    assert s("멜리사! 정말 화가 난다!") == "! 정말 화가 난다!" or s("멜리사! 정말 화가 난다!") == "정말 화가 난다!"
-    assert s("이름 없는 문장") == "이름 없는 문장"
+    assert captured["text"] == "멜리사님! 정말 화가 난다!"   # 이름 포함 원문 그대로
 
 
 def test_analyze_emotion_survives_predict_exception(monkeypatch):

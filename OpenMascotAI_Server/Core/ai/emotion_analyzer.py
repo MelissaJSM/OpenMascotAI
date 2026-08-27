@@ -10,7 +10,6 @@
 # ──────────────────────────────────────────────────────────────────────────────
 import logging
 import os
-import re
 import threading
 from typing import Dict, List, Union
 
@@ -42,27 +41,10 @@ EMOTION_MAP_KO_EN = {
 }
 
 
-# 이름 뒤에 붙는 호칭·조사 — 이름 직후에만 매칭되므로 일반 단어를 침식하지 않는다.
-# 다지선다는 최장 우선(이랑 < 이) — 짧은 것이 먼저면 긴 조사가 반쯤 남는다(리뷰 반영).
-_NAME_SUFFIX = r"(?:님|씨|야|아)?(?:이랑|한테|에게|께서|은|는|이|가|을|를|도|만|의|와|과|랑)?"
-
-
-def _strip_known_names(text: str) -> str:
-    """캐릭터·유저 이름(+호칭·조사)을 분석 입력에서 지운다 — 중립 포화 완화(2026-08-27).
-
-    이 감정 모델은 중립 클래스를 챗봇 일상 질문·뉴스 제목으로 학습해서, 등록된
-    이름이 호명으로 등장하면 문장 전체가 중립 로짓 ~11로 포화된다(실측). 서버가
-    아는 두 이름만 지워도 상당수가 정상 판정으로 복귀한다. 근본 해결은 재학습.
-    이름이 일반 단어와 겹치는 경우(예: '하나')의 침식은 한국어 특성상 정규식으로
-    막을 수 없어 수용한다 — 완화 입력에서 단어 하나를 잃는 정도라 무해.
-    """
-    names = [str(n or "").strip() for n in
-             (server_config.LLM.LLM_CHARACTER_NAME, server_config.LLM.LLM_USER_NAME)]
-    # 긴 이름 먼저 — 한 이름이 다른 이름의 부분 문자열일 때(예: '리사'/'멜리사')
-    # 짧은 쪽을 먼저 지우면 긴 이름이 반쯤 남는다(리뷰 반영).
-    for name in sorted((n for n in names if n), key=len, reverse=True):
-        text = re.sub(re.escape(name) + _NAME_SUFFIX, " ", text)
-    return re.sub(r"\s{2,}", " ", text).strip()
+# 구 이름 스트립 완화(2026-08-27, 반나절 수명)는 모델 v2 배포로 제거 — v1은 호명이
+# 문장을 중립으로 포화시켜 이름을 지웠지만, 스타일 증강으로 재학습한 v2는 호명을
+# 감정 문맥으로 활용하므로 지우면 오히려 판정이 나빠진다(실측: "루시아님이 보고
+# 싶어서 눈물이 났어요" 스트립 시 중립, 원문 그대로면 상처→sad).
 
 
 def load_emotion_model():
@@ -116,8 +98,6 @@ def analyze_emotion(
     # 로드 실패/미설정 시 폴백 — 채팅 파이프라인은 계속 동작해야 한다
     if _classifier is None:
         return [] if (return_all_scores or top_k is not None) else "neutral"
-
-    text = _strip_known_names(text)
 
     try:
         scores = _classifier.predict(text)  # 확률 내림차순 [{"label","score"}, ...]
