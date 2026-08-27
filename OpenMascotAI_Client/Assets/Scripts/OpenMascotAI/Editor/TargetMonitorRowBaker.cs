@@ -21,6 +21,7 @@ namespace OpenMascotAI.EditorTools
         const string ScenePath = "Assets/Scenes/MainScene.unity";
         public const string CardName = "TargetMonitorCard";
         const string HeaderText = "표시 모니터";
+        const string RowLabelText = "모니터 선택";
         const int SrcDropdownIndex = 11;   // UISettingEnums.DropDownEnum.RealtimePixel
         const int DropdownIndex = 17;      // UISettingEnums.DropDownEnum.TargetMonitor
         const float CardGap = 16f;
@@ -58,6 +59,9 @@ namespace OpenMascotAI.EditorTools
             foreach (var t in ddRow.GetComponentsInChildren<Transform>(true))
                 if (t.name.StartsWith("RealtimePixel", StringComparison.Ordinal))
                     t.name = "TargetMonitor" + t.name.Substring("RealtimePixel".Length);
+            // 행 라벨 교체 — 복제 원본 문구("분석 해상도")가 남지 않게. 드롭다운 서브트리
+            // (캡션 Label·팝업 항목) 밖에 있는 행 직속 라벨 TMP가 대상이다.
+            SetText(RowLabelOf(ddRow, dd), RowLabelText);
             // 드롭다운 팝업(Template)도 스크롤바를 갖고 있다 — 드롭다운 행 밖의 스크롤바
             // (SideBar 인스턴스 = MinSendInterval 행)만 통째로 제거
             var scrollbar = card.GetComponentsInChildren<Scrollbar>(true)
@@ -108,6 +112,15 @@ namespace OpenMascotAI.EditorTools
         }
 
         // ── 유틸 ────────────────────────────────────────────────────────────────
+        /// <summary>드롭다운 행의 라벨 TMP — 드롭다운(메뉴) 서브트리 밖에 있는 첫 TMP_Text.</summary>
+        static Transform RowLabelOf(Transform ddRow, TMP_Dropdown dd)
+        {
+            var label = ddRow.GetComponentsInChildren<TMP_Text>(true)
+                             .FirstOrDefault(t => !t.transform.IsChildOf(dd.transform))
+                        ?? throw new Exception("드롭다운 행 라벨 TMP 없음: " + PathOf(ddRow));
+            return label.transform;
+        }
+
         /// <summary>서브 노드 t를 담고 있는 card 직계 자식.</summary>
         static Transform CardChildOf(Transform card, Transform t)
         {
@@ -186,6 +199,7 @@ namespace OpenMascotAI.EditorTools
             Must(card.Find("CardHeader").GetComponent<TMP_Text>().text == HeaderText, "카드 헤더 텍스트");
             // 드롭다운 팝업(Template) 자체 스크롤바는 남는 게 정상 — 행 밖 스크롤바만 금지
             var ddRow = CardChildOf(card, dd.transform);
+            Must(RowLabelOf(ddRow, dd).GetComponent<TMP_Text>().text == RowLabelText, "행 라벨 텍스트");
             Must(card.GetComponentsInChildren<Scrollbar>(true).All(s => s.transform.IsChildOf(ddRow)),
                 "스크롤바 행(SideBar)이 남아 있음");
             Must(card.sizeDelta.y >= LowestChildBottom(card), "자식이 카드 높이를 벗어남");
