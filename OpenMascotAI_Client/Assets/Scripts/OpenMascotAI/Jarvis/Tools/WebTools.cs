@@ -43,6 +43,21 @@ namespace OpenMascotAI.Jarvis.Tools
             return Sites.TryGetValue(alias.Trim(), out var url) ? url : null;
         }
 
+        /// <summary>
+        /// 별칭 URL, 없으면 구글 검색 URL 폴백(fallback=true). unknown_site로 끝내면 모델이
+        /// 검색 재시도를 하다 말을 흐리는 실측(2026-08-28)이 있어, 모르는 사이트는 여기서
+        /// 바로 검색 결과 창을 연다. 빈 별칭만 null.
+        /// </summary>
+        public static string SiteOrSearchUrl(string alias, out bool fallback)
+        {
+            fallback = false;
+            var url = SiteUrl(alias);
+            if (url != null) return url;
+            if (string.IsNullOrWhiteSpace(alias)) return null;
+            fallback = true;
+            return SearchUrl("google", alias.Trim());
+        }
+
         public static string SearchUrl(string engine, string query)
         {
             string q = Uri.EscapeDataString(query ?? "");
@@ -92,9 +107,12 @@ namespace OpenMascotAI.Jarvis.Tools
 
             yield return new LambdaTool("open_site", JarvisCategories.Web, (a, h, ct) =>
             {
-                var url = SiteUrl(a.GetString("alias"));
-                if (url == null) return Task.FromResult(ToolOutcome.Failure("unknown_site", "모르는 사이트예요"));
-                return Task.FromResult(Open(url));
+                var alias = a.GetString("alias");
+                var url = SiteOrSearchUrl(alias, out bool fallback);
+                if (url == null) return Task.FromResult(ToolOutcome.Failure("missing alias"));
+                if (!fallback) return Task.FromResult(Open(url));
+                return Task.FromResult(ShellLaunch.OpenUrl(url,
+                    $"등록된 사이트가 아니라 구글 검색 결과를 열었어요: {alias}"));
             });
         }
 

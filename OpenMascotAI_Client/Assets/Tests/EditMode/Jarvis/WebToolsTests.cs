@@ -22,6 +22,31 @@ namespace OpenMascotAI.Jarvis.Tests
         [TestCase("없는사이트", null)]
         public void SiteUrl(string alias, string expected) => Assert.AreEqual(expected, WebTools.SiteUrl(alias));
 
+        [Test]
+        public void SiteOrSearchUrl_KnownAlias_ReturnsSiteUrl()
+        {
+            Assert.AreEqual("https://www.youtube.com/", WebTools.SiteOrSearchUrl("유튜브", out bool fallback));
+            Assert.IsFalse(fallback);
+        }
+
+        [Test]
+        public void SiteOrSearchUrl_UnknownAlias_FallsBackToGoogleSearch()
+        {
+            // 별칭표에 없는 사이트는 실패 대신 구글 검색 결과를 연다(2026-08-28 사용자 요청)
+            Assert.AreEqual("https://www.google.com/search?q=%EB%94%94%EC%8B%9C%EC%9D%B8%EC%82%AC%EC%9D%B4%EB%93%9C",
+                WebTools.SiteOrSearchUrl("디시인사이드", out bool fallback));
+            Assert.IsTrue(fallback);
+        }
+
+        [TestCase("")]
+        [TestCase(null)]
+        [TestCase("  ")]
+        public void SiteOrSearchUrl_EmptyAlias_ReturnsNull(string alias)
+        {
+            Assert.IsNull(WebTools.SiteOrSearchUrl(alias, out bool fallback));
+            Assert.IsFalse(fallback);
+        }
+
         [TestCase("naver.com", "https://naver.com")]
         [TestCase("https://x.y/z", "https://x.y/z")]
         [TestCase("http://x.y/z", "http://x.y/z")]
