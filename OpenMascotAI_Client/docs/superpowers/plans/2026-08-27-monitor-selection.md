@@ -422,6 +422,58 @@ git commit -m "feat(client): DesktopCapture 대상 모니터 rect 지원 — 미
 
 ---
 
+### Task 4b: SnippingOverlay 영역 캡처 좌표 — 대상 모니터 매핑 (Task 4 품질 리뷰 발견)
+
+**Files:**
+- Modify: `Assets/Scripts/OpenMascotAI/Capture/DesktopCapture.cs` (대상 rect 읽기 접근자 추가)
+- Modify: `Assets/Scripts/OpenMascotAI/Capture/SnippingOverlay.cs:297-333` (CaptureSelectionCoroutine)
+
+배경: 영역 지정 캡처(Shift+Pause)가 Unity 창 좌표 → 스크린 좌표 변환 시
+`PrimaryWidth/Height` + 원점 (0,0)을 하드코딩한다. 창이 보조 모니터로 이동하면
+주 모니터의 엉뚱한 픽셀이 잘린다(Task 10 체크리스트 4번이 실패). 대상 모니터
+rect가 설정돼 있으면 그 원점·크기를 쓴다.
+
+- [ ] **Step 1: DesktopCapture 접근자** — Target Monitor region에 추가:
+
+```csharp
+        /// <summary>현재 대상 모니터 rect 스냅숏(가상 데스크톱 좌표). 미지정이면 false(주 모니터).</summary>
+        public static bool TryGetTargetMonitorRect(out int left, out int top, out int width, out int height)
+        {
+            var mon = s_targetMonitor;
+            if (mon == null) { left = 0; top = 0; width = 0; height = 0; return false; }
+            left = mon.Left; top = mon.Top; width = mon.Width; height = mon.Height;
+            return true;
+        }
+```
+
+- [ ] **Step 2: CaptureSelectionCoroutine 수정** — 해상도·원점을 대상 모니터 우선으로:
+
+```csharp
+            // 실제 창이 덮는 모니터의 해상도·가상 데스크톱 원점 (미지정 시 주 모니터 = 종전 동작)
+            int originX = 0, originY = 0, sysW, sysH;
+            if (DesktopCapture.TryGetTargetMonitorRect(out int monLeft, out int monTop, out int monW, out int monH))
+            {
+                originX = monLeft; originY = monTop; sysW = monW; sysH = monH;
+            }
+            else
+            {
+                sysW = DesktopCapture.PrimaryWidth;
+                sysH = DesktopCapture.PrimaryHeight;
+            }
+```
+
+`screenX`/`screenY` 계산에 원점 합류:
+
+```csharp
+            int screenX      = originX + Mathf.RoundToInt(xMinU * scaleX);
+            ...
+            int screenY       = originY + Mathf.RoundToInt(sysH - (yMaxU * scaleY));
+```
+
+- [ ] **Step 3: 커밋** — `fix(client): 영역 캡처 좌표를 대상 모니터 기준으로 — 보조 모니터에서 어긋남 방지`
+
+---
+
 ### Task 5: MonitorInterop + TransparentApp 모니터 적용 경로
 
 **Files:**
