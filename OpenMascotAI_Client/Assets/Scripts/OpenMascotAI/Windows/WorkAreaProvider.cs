@@ -13,6 +13,8 @@ namespace OpenMascotAI.Windows
     ///
     /// 윈도우가 아니거나 값을 신뢰할 수 없으면 화면 전체를 돌려준다 — 겹쳐 보일지언정
     /// 엉뚱한 곳으로 사라지지는 않게 한다.
+    ///
+    /// 창이 속한 모니터 기준으로 계산한다(보조 모니터 지원) — 핸들이 없으면 주 모니터 SPI 폴백.
     /// </summary>
     public static class WorkAreaProvider
     {
@@ -29,15 +31,27 @@ namespace OpenMascotAI.Windows
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
             try
             {
-                if (!SystemParametersInfo(SpiGetWorkArea, 0, out var work, 0)) return full;
+                Rect area;
+                // 창이 속한 모니터 기준(보조 모니터 지원). SPI_GETWORKAREA는 주 모니터 전용이라
+                // 핸들을 못 얻은 경우에만 폴백으로 쓴다.
+                if (MonitorInterop.TryGetMonitorRects(TransparentApp.MainWindowHandle,
+                        out var mon, out var work))
+                {
+                    area = OpenMascotAI.Layout.MonitorMath.WorkAreaToUnity(
+                        mon.Left, mon.Top, mon.Right, mon.Bottom,
+                        work.Left, work.Top, work.Right, work.Bottom);
+                }
+                else if (SystemParametersInfo(SpiGetWorkArea, 0, out var wa, 0))
+                {
+                    // Win32 RECT는 원점이 좌상단이고 y가 아래로 자란다 — Unity와 y가 뒤집혀 있다.
+                    float left = wa.Left;
+                    float right = screenWidth - wa.Right;
+                    float bottom = screenHeight - wa.Bottom;   // 작업표시줄이 아래에 있을 때의 높이
+                    float top = wa.Top;
+                    area = Rect.MinMaxRect(left, bottom, screenWidth - right, screenHeight - top);
+                }
+                else return full;
 
-                // Win32 RECT는 원점이 좌상단이고 y가 아래로 자란다 — Unity와 y가 뒤집혀 있다.
-                float left = work.Left;
-                float right = screenWidth - work.Right;
-                float bottom = screenHeight - work.Bottom;   // 작업표시줄이 아래에 있을 때의 높이
-                float top = work.Top;
-
-                var area = Rect.MinMaxRect(left, bottom, screenWidth - right, screenHeight - top);
                 if (area.width < screenWidth * MinPlausibleRatio ||
                     area.height < screenHeight * MinPlausibleRatio)
                 {
