@@ -81,8 +81,13 @@ DB_TO_APPLY/SAVE_COLUMNS/스냅샷에 왕복 매핑 추가(기존 드리프트 �
   3. 시스템 프롬프트: "다음 정보로 한국어 캐릭터 페르소나 시스템 프롬프트를
      작성하라. 캐릭터 이름과 유저 이름은 실명으로 쓰고, 변수/플레이스홀더를
      쓰지 마라." + 유저 메시지: 필드 정리본.
-  4. 1회 completion 수신 → llama-server 종료(정리 보장 — finally).
-  5. 결과 텍스트를 응답으로 반환. 웹 UI가 컨셉 textarea에 채운다(저장 안 함).
+  4. **같은 임시 기동 안에서 completion 2회**(2026-08-27 B안 확정): ① 컨셉 생성
+     → ② 방금 생성된 컨셉을 컨텍스트로 검색 지시어(COMMAND_SEARCH — 웹 검색
+     결과를 캐릭터 말투로 대화에 활용하는 지시문)를 이어서 생성. 모델 로드는
+     1회, 각 completion에 개별 타임아웃. 파싱 불필요(호출 분리).
+  5. llama-server 종료(정리 보장 — finally). 결과 `{concept, search}`를 응답으로
+     반환. 웹 UI가 컨셉·검색 지시어 textarea를 각각 채운다(저장 안 함).
+     진행 스테이지: loading → generating → generating_search → done/error.
 - **상수(구현 확정)**: temperature 0.7 · top_k 40 · top_p 0.9 · min_p 0.05 ·
   repetition 1.05, max_tokens 1024, 로드 타임아웃 300초 · 생성 타임아웃 180초.
 - **진행 표시**: 기존 매니저 이벤트 버스(/ws 상태 스트림)로
