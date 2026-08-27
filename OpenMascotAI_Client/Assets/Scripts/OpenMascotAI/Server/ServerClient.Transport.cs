@@ -168,13 +168,13 @@ namespace OpenMascotAI.Server
             
                     _main.Enqueue(() => 
                     {
-                        wsDetect.sprite = wsConnect;
+                        // 상태등 색은 StatusLights가 IsConnected로 칠한다.
                         StartCoroutine(CheckHealthAndLog());
                     });
                 }
                 catch
                 {
-                    wsDetect.sprite = wsError;
+                    // 상태등 색은 StatusLights가 IsConnected로 칠한다.
                     ResetTransport();
                     if (!autoReconnect) break;
                     await Task.Delay(TimeSpan.FromSeconds(backoff));
@@ -279,6 +279,12 @@ namespace OpenMascotAI.Server
 
                 _main.Enqueue(() =>
                 {
+                    // 스펙 §10 충돌 — 끊김 시 대기 플래그/확인 패널 정리.
+                    // 연결이 끊기면 chat_result는 영원히 오지 않는다. 대기 플래그를 그대로 두면 재연결 뒤에도
+                    // 관찰·알림이 전부 "바쁨"으로 막히고, 떠 있던 자비스 확인 패널은 아무도 닫아 주지 않는다.
+                    _isWaitingForChatResult = false;
+                    GameManager.Instance?.JarvisHost?.CancelPending("disconnected");
+
                     if (!IsIntroScene() && !_hasActiveAnswer && _audioWaitCo == null)
                     {
                         SetServerStatusText("연결 끊김", Color.red);

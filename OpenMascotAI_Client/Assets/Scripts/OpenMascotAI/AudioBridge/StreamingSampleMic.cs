@@ -321,9 +321,8 @@ namespace OpenMascotAI.AudioBridge
             _dispatcher.Execute(() =>
             {
                 if (_isDestroyed || microphoneRecord == null) return;
-                if (microphoneRecord.vadIndicatorImage != null && microphoneRecord.VadImages.Count >= 2)
-                    microphoneRecord.vadIndicatorImage.sprite =
-                        active ? microphoneRecord.VadImages[1] : microphoneRecord.VadImages[0];
+                // 상태등 색은 StatusLights가 마이크 동작 여부로 칠한다 —
+                // 여기서 스프라이트를 갈아끼우면 새 아이콘이 옛 그림으로 되돌아간다.
             });
         }
 
@@ -419,9 +418,7 @@ namespace OpenMascotAI.AudioBridge
                 spriteState.pressedSprite = microphoneRecord.VadClickImages[idx];
                 microphoneRecord.vadButton.spriteState = spriteState;
 
-                if (!recording && microphoneRecord.vadIndicatorImage != null &&
-                    microphoneRecord.VadImages.Count >= 3)
-                    microphoneRecord.vadIndicatorImage.sprite = microphoneRecord.VadImages[2];
+                // 상태등(vadIndicatorImage)은 StatusLights가 색으로 처리한다.
             }
             catch (Exception e)
             {

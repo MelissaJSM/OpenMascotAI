@@ -34,8 +34,11 @@ const PATH_ROWS = [
 // 숫자 입력 — min/max/step/def는 Ui/untitled.ui의 해당 스핀박스 속성 그대로다
 // (명시되지 않은 속성은 Qt 기본값: QSpinBox min 0, QDoubleSpinBox min 0·max 99.99).
 // 신규 설치(config.json 없음)에서 첫 [설정 적용]이 Qt판과 같은 값을 저장해야 한다.
+// 예외: CONTEXT의 def는 Qt판(1024)이 아니라 서버 코드 기본값(server_config.LLM.CONTEXT =
+// serverSettings.context_length DDL DEFAULT = 12288)을 따른다 — 자비스 도구 카탈로그가
+// 프롬프트에서 8천 토큰 가까이 먹어 1024로는 대화가 성립하지 않는다(2026-08-27).
 const PARAM_NUMS = [
-  { key: "CONTEXT", id: "context", label: "컨텍스트", min: 0, max: 128000, step: 1, def: 1024, int: true },
+  { key: "CONTEXT", id: "context", label: "컨텍스트", min: 0, max: 128000, step: 1, def: 12288, int: true },
   { key: "GPU_LAYERS", id: "gpu-layers", label: "GPU 레이어", min: -1, max: 999, step: 1, def: -1, int: true },
 ];
 const SAMPLING_NUMS = [

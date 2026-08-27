@@ -1,65 +1,155 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/character.js
-// 캐릭터 탭 — 이름 + 컨셉/피드백/검색 지시어 프롬프트.
-// 기존 PyQt 위젯(Ui/untitled.ui의 CharacterLineEdit / Character*TextEdit)의
-// 라벨·플레이스홀더를 그대로 옮겼다.
-//   · applyConfig는 "키가 있을 때만" 반영 — 없는 키는 기존 화면 값을 보존한다
-//   · 값은 GET /api/config(main.js)가 내려주는 스냅샷에서 온다 — 설정 단일화
-//     (2026-08-07)로 [DB에서 불러오기] 버튼과 /api/db/character 경로는 소멸했다
+// 캐릭터 탭 — 사용자 정보(서버 이관) + 캐릭터 특성 입력 + 컨셉 자동 생성.
+//   · 생성은 서버(Supervisor) 정지 상태에서만 — 버튼 활성은 WS status로 따라간다
+//   · 생성 결과는 컨셉 textarea에 채우기만 한다(저장은 상단 '적용' 버튼)
+//   · {characterName}/{userName} 변수 체계는 폐기 — 실명이 그대로 들어간다
+//   · 컨셉 생성 시 같은 임시 기동 안에서 검색 지시어도 함께 생성해 채운다(스펙 §3.4, B안)
 // ──────────────────────────────────────────────────────────────────────────────
+import { api } from "../api.js";
+import { on } from "../ws.js";
 
-// 프롬프트 3종의 원본 툴팁 — 참조 변수 안내를 화면에도 한 줄로 남긴다
-const VARS_HINT = "참조 변수 : {characterName} = 캐릭터 이름 / {userName} = 유저 이름";
-
-// config 키 / DOM 접두사 / 그룹 제목 / 플레이스홀더 (문구는 .ui 그대로)
-const NAME_FIELD = {
-  key: "CHARACTER_NAME", id: "name", title: "캐릭터 이름",
-  ph: "원하시는 캐릭터의 이름을 입력 해 주세요",
-};
-const TEXT_FIELDS = [
-  { key: "CHARACTER_CONCEPT", id: "concept", title: "캐릭터 컨셉" },
-  { key: "COMMAND_FEEDBACK", id: "feedback", title: "피드백 지시어" },
-  { key: "COMMAND_SEARCH", id: "search", title: "검색 지시어" },
+// 사용자 정보(설정 키 1:1)
+const USER_FIELDS = [
+  { key: "USER_NAME", id: "user-name", label: "사용자 이름", type: "text" },
+  { key: "USER_GENDER", id: "user-gender", label: "사용자 성별", type: "select",
+    options: ["", "남성", "여성"] },
+  { key: "USER_BIRTH", id: "user-birth", label: "사용자 생년월일", type: "date" },
 ];
 
-// ── DOM 조립 ─────────────────────────────────────────────────────────────────
+// 캐릭터 특성(CHARACTER_PROFILE JSON 키 1:1 — 서버 concept_gen.FIELD_LABELS와 키·순서 동일)
+const PROFILE_FIELDS = [
+  { key: "gender", label: "성별", type: "select", options: ["", "남성", "여성"] },
+  { key: "birth", label: "생년월일", type: "date" },
+  { key: "traits", label: "성격·특성", type: "textarea" },
+  { key: "speech", label: "말투", type: "text" },
+  { key: "relation", label: "사용자와의 관계·호칭", type: "text" },
+  { key: "job", label: "직업·배경", type: "text" },
+  { key: "likes", label: "좋아하는 것", type: "text" },
+  { key: "dislikes", label: "싫어하는 것", type: "text" },
+  { key: "taboo", label: "금지사항", type: "text" },
+  { key: "first_person", label: "1인칭", type: "text" },
+];
+
+let serverRunning = false;   // WS status.running — 생성 버튼 게이트 표시용
+
+function inputHtml(f, idPrefix) {
+  const id = `${idPrefix}${f.id || f.key}`;
+  if (f.type === "select")
+    return `<select id="${id}">` +
+      f.options.map((o) => `<option value="${o}">${o || "선택 안 함"}</option>`).join("") +
+      `</select>`;
+  if (f.type === "textarea") return `<textarea id="${id}" class="grow" rows="4"></textarea>`;
+  return `<input type="${f.type}" id="${id}" class="grow">`;
+}
+
+function rowHtml(f, idPrefix) {
+  return `<div class="row"><span style="min-width:160px">${f.label}</span>${inputHtml(f, idPrefix)}</div>`;
+}
+
 export function init(_state) {
   document.getElementById("tab-character").innerHTML = `
     <div class="card">
-      <div class="row"><h3>${NAME_FIELD.title}</h3></div>
+      <div class="row"><h3>사용자 정보</h3>
+        <span class="spacer"></span>
+        <span class="muted">클라이언트에서 이관됨 — 여기서 입력합니다</span></div>
+      ${USER_FIELDS.map((f) => rowHtml(f, "ch-")).join("")}
+    </div>
+    <div class="card">
+      <div class="row"><h3>캐릭터 이름</h3></div>
       <div class="row">
-        <input type="text" id="ch-${NAME_FIELD.id}" class="grow"
-               placeholder="${NAME_FIELD.ph}">
+        <input type="text" id="ch-name" class="grow"
+               placeholder="원하시는 캐릭터의 이름을 입력 해 주세요">
       </div>
     </div>
-    ${TEXT_FIELDS.map(textCardHtml).join("")}`;
+    <div class="card">
+      <div class="row"><h3>캐릭터 정보</h3>
+        <span class="spacer"></span>
+        <span class="muted">빈 칸은 생성에서 생략됩니다</span></div>
+      ${PROFILE_FIELDS.map((f) => rowHtml(f, "cp-")).join("")}
+      <div class="row">
+        <button id="ch-generate">컨셉 생성</button>
+        <span id="ch-generate-status" class="muted"></span>
+      </div>
+    </div>
+    <div class="card">
+      <div class="row"><h3>캐릭터 컨셉</h3>
+        <span class="spacer"></span>
+        <span class="muted">생성 결과를 검토·수정한 뒤 상단 '적용'으로 저장하세요</span></div>
+      <div class="row"><textarea id="ch-concept" class="grow" rows="10"></textarea></div>
+    </div>
+    <div class="card">
+      <div class="row"><h3>검색 지시어</h3></div>
+      <div class="row"><textarea id="ch-search" class="grow" rows="6"></textarea></div>
+    </div>`;
+
+  const btn = document.getElementById("ch-generate");
+  const status = document.getElementById("ch-generate-status");
+
+  const refreshGate = () => {
+    // 생성 요청 중(busy)에는 status 재수신(running=false)이 와도 버튼을 다시 켜지 않는다
+    btn.disabled = serverRunning || !!btn.dataset.busy;
+    if (serverRunning) status.textContent = "서버 구동 중에는 생성할 수 없습니다 — 서버 정지 후 사용";
+    else if (!btn.dataset.busy) status.textContent = "";
+  };
+  on("status", (payload) => { serverRunning = !!payload.running; refreshGate(); });
+
+  const STAGE_TEXT = { loading: "모델 로드 중…(수십 초 걸릴 수 있습니다)",
+                       generating: "컨셉 생성 중…", generating_search: "검색 지시어 생성 중…",
+                       done: "완료", error: "실패" };
+  on("concept_gen", (p) => {
+    status.textContent = `${STAGE_TEXT[p.stage] || p.stage}${p.detail ? ` — ${p.detail}` : ""}`;
+  });
+
+  btn.addEventListener("click", async () => {
+    btn.disabled = true; btn.dataset.busy = "1";
+    status.textContent = "요청 중…";
+    try {
+      const res = await api.post("/api/character/generate", {
+        character_name: document.getElementById("ch-name").value,
+        user_name: document.getElementById("ch-user-name").value,
+        profile: collectProfile(),
+      });
+      document.getElementById("ch-concept").value = res.concept;
+      document.getElementById("ch-search").value = res.search;
+      status.textContent = "완료 — 컨셉·검색 지시어를 확인하고 '적용'으로 저장하세요";
+    } catch (err) {
+      // 서버가 준 사유(detail)만 보여준다 — "POST /api/... → 400" 프리픽스는 소음
+      status.textContent = `실패: ${err.detail || err.message}`;
+    } finally {
+      delete btn.dataset.busy;
+      btn.disabled = serverRunning;
+    }
+  });
+  refreshGate();
 }
 
-function textCardHtml(f) {
-  return `
-    <div class="card">
-      <div class="row"><h3>${f.title}</h3>
-        <span class="spacer"></span><span class="muted">${VARS_HINT}</span></div>
-      <div class="row">
-        <textarea id="ch-${f.id}" class="grow" rows="8"></textarea>
-      </div>
-    </div>`;
+function collectProfile() {
+  const out = {};
+  for (const f of PROFILE_FIELDS) out[f.key] = document.getElementById(`cp-${f.key}`).value;
+  return out;
 }
 
 // ── 모듈 계약 ────────────────────────────────────────────────────────────────
 export function applyConfig(data) {
   if (!data) return;
-  for (const f of [NAME_FIELD].concat(TEXT_FIELDS)) {
-    // 키가 없거나 None이면 화면 값을 보존한다 (config_binding의 None 보존 규칙)
-    if (data[f.key] === undefined || data[f.key] === null) continue;
-    document.getElementById(`ch-${f.id}`).value = String(data[f.key]);
-  }
+  const setVal = (id, v) => { if (v !== undefined && v !== null) document.getElementById(id).value = String(v); };
+  setVal("ch-name", data.CHARACTER_NAME);
+  setVal("ch-concept", data.CHARACTER_CONCEPT);
+  setVal("ch-search", data.COMMAND_SEARCH);
+  for (const f of USER_FIELDS) setVal(`ch-${f.id}`, data[f.key]);
+  const profile = data.CHARACTER_PROFILE;
+  if (profile && typeof profile === "object")
+    for (const f of PROFILE_FIELDS) setVal(`cp-${f.key}`, profile[f.key] ?? "");
 }
 
 export function collectConfig() {
-  const out = {};
-  for (const f of [NAME_FIELD].concat(TEXT_FIELDS)) {
-    out[f.key] = document.getElementById(`ch-${f.id}`).value;
-  }
+  const out = {
+    CHARACTER_NAME: document.getElementById("ch-name").value,
+    CHARACTER_CONCEPT: document.getElementById("ch-concept").value,
+    COMMAND_SEARCH: document.getElementById("ch-search").value,
+    CHARACTER_PROFILE: collectProfile(),
+  };
+  for (const f of USER_FIELDS) out[f.key] = document.getElementById(`ch-${f.id}`).value;
   return out;
 }

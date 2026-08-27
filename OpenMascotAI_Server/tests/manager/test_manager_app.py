@@ -1353,3 +1353,57 @@ def test_update_apply_job_error_frees_phase(tmp_path, monkeypatch):
         assert c.post("/api/update/apply").status_code == 200
         assert _pump(c, lambda: svc.snapshot()["phase"] == "failed", tries=200)
         assert c.post("/api/update/apply").status_code == 200
+
+
+# ── DB 값 마이그레이션 훅 (슬롯당 컨텍스트 상향) ──────────────────────────────
+def test_db_migration_hook_bumps_legacy_slot_context(tmp_path, monkeypatch):
+    """기존 설치(슬롯당 10,240 저장됨)가 손대지 않아도 새 기본값으로 뜬다.
+
+    server_config는 import 시점에 DB를 읽으므로 마이그레이션보다 전역이 앞설 수 있다 —
+    create_app이 마이그레이션 뒤 reload까지 해야 이번 기동의 -c와 컨텍스트 예산이 맞는다."""
+    import Core.db.sql_schema as sql_schema
+    db_path = tmp_path / "lucia.db"
+    conn = sqlite3.connect(str(db_path))
+    ensure_schema(conn)
+    conn.execute("UPDATE serverSettings SET context_length = ? WHERE id = 1",
+                 (sql_schema.LEGACY_SLOT_CONTEXT,))
+    conn.execute("PRAGMA user_version = 0")
+    conn.commit()
+    conn.close()
+    server_config.LLM.CONTEXT = sql_schema.LEGACY_SLOT_CONTEXT   # import 시점 전역 재현
+
+    with make_db_client(tmp_path, monkeypatch):
+        assert _db_value(tmp_path, "context_length") == sql_schema.DEFAULT_SLOT_CONTEXT
+        assert server_config.LLM.CONTEXT == sql_schema.DEFAULT_SLOT_CONTEXT
+
+
+def test_db_migration_hook_keeps_a_deliberate_custom_context(tmp_path, monkeypatch):
+    db_path = tmp_path / "lucia.db"
+    conn = sqlite3.connect(str(db_path))
+    ensure_schema(conn)
+    conn.execute("UPDATE serverSettings SET context_length = 6144 WHERE id = 1")
+    conn.commit()
+    conn.close()
+
+    with make_db_client(tmp_path, monkeypatch):
+        assert _db_value(tmp_path, "context_length") == 6144
+        assert server_config.LLM.CONTEXT == 6144
+
+
+def test_legacy_config_json_no_longer_pins_the_old_slot_context(tmp_path, monkeypatch):
+    """구버전 config.json의 CONTEXT(10,240)가 새 기본값을 다시 덮어쓰면 안 된다
+    (파일 값이 DB 값을 이기는 이관 훅의 성질 때문에 별도 처리가 필요하다)."""
+    import Core.db.sql_schema as sql_schema
+    (tmp_path / "config.json").write_text(
+        json.dumps({"CONTEXT": sql_schema.LEGACY_SLOT_CONTEXT, "CPU_THREADS": 7}),
+        encoding="utf-8")
+
+    with make_db_client(tmp_path, monkeypatch):
+        assert _db_value(tmp_path, "context_length") == sql_schema.DEFAULT_SLOT_CONTEXT
+        assert _db_value(tmp_path, "cpu_threads") == 7      # 나머지 값은 그대로 이관
+
+
+def test_legacy_config_json_custom_context_is_preserved(tmp_path, monkeypatch):
+    (tmp_path / "config.json").write_text(json.dumps({"CONTEXT": 8192}), encoding="utf-8")
+    with make_db_client(tmp_path, monkeypatch):
+        assert _db_value(tmp_path, "context_length") == 8192

@@ -51,6 +51,23 @@ def test_ensure_schema_adds_missing_column(tmp_path):
     assert _cols(conn, "logs") == _full_columns("logs")
 
 
+def test_ensure_schema_drops_removed_columns(tmp_path):
+    """소멸 컬럼(REMOVED_COLUMNS)은 기존 DB에서 DROP COLUMN으로 정리된다(멱등)."""
+    conn = sqlite3.connect(tmp_path / "t.db")
+    ensure_schema(conn)
+    # 피드백 기능 시절의 컬럼을 가진 구버전 DB를 흉내낸다
+    conn.execute("ALTER TABLE logs ADD COLUMN isFeedback INTEGER NOT NULL DEFAULT 0")
+    conn.execute("ALTER TABLE logs ADD COLUMN feedbackData TEXT")
+    conn.execute("ALTER TABLE serverSettings ADD COLUMN command_feedback TEXT")
+    report = ensure_schema(conn)
+    assert set(report["dropped"]["logs"]) == {"isFeedback", "feedbackData"}
+    assert report["dropped"]["serverSettings"] == ["command_feedback"]
+    assert _cols(conn, "logs") == _full_columns("logs")
+    assert _cols(conn, "serverSettings") == _full_columns("serverSettings")
+    # 재실행 시 더 떨어질 것이 없어야 한다
+    assert ensure_schema(conn)["dropped"] == {}
+
+
 def test_ensure_schema_seeds_default_rows(tmp_path):
     conn = sqlite3.connect(tmp_path / "t.db")
     ensure_schema(conn)
@@ -76,7 +93,7 @@ def test_expected_schema_covers_all_code_columns():
     expected = _full_columns("serverSettings")
     required = {
         "id", "memory_summary_enable", "character_concept", "character_name",
-        "command_feedback", "command_search", "llm_location", "llm_model_file",
+        "command_search", "llm_location", "llm_model_file",
         "context_length", "tts_enable", "cpu_threads",
         "llm_cache_quant", "llm_gpu_index", "llm_gpu_split",
         "llm_mmproj_path", "llm_lora_path", "llm_stock_mode",
@@ -91,6 +108,8 @@ def test_expected_schema_covers_all_code_columns():
         "audio_server_host", "audio_server_port",
         "main_server_host", "main_server_port",
         "observe_hash_threshold", "observe_temperature",
+        # 유저 프로필 이관 + 컨셉 생성 재료 (2026-08-27)
+        "user_name", "user_gender", "user_birth", "character_profile",
     }
     assert required <= expected, f"누락: {required - expected}"
     # 제거된 컬럼이 신규 DB에 다시 생기지 않아야 한다
@@ -102,13 +121,14 @@ def test_expected_schema_covers_all_code_columns():
         "tts_repetition_penalty", "tts_speed_factor", "gpu_filter",
         "emotion_location", "emotion_model_file", "router_location", "router_model_file",
         "tts_text_split_method",
+        # 피드백 기능 제거(2026-08-27)
+        "command_feedback",
     }
     assert not (removed & expected), f"제거 대상 컬럼이 스키마에 남아있음: {removed & expected}"
 
-    # logs: 서버가 읽고 쓰는 컬럼 전부
+    # logs: 서버가 읽고 쓰는 컬럼 전부 (피드백 컬럼 4종은 기능 제거로 소멸)
     assert _full_columns("logs") == {
         "id", "user", "assistant", "emotion", "userTime", "assistantTime",
-        "isFeedback", "isLearning", "feedbackData", "feedbackHint",
     }
 
     # memoryState: 롤링 요약 상태
@@ -160,3 +180,87 @@ def test_register_schema_and_insert_default_sql_are_removed():
     import Core.db.sql_schema as sql_schema
     assert not hasattr(sql_schema, "register_schema")
     assert not hasattr(sql_schema, "INSERT_DEFAULT_SERVER_SETTINGS_SQL")
+
+
+# ── 값 마이그레이션 (PRAGMA user_version) ────────────────────────────────────
+
+def test_slot_context_default_is_in_sync_with_code_default(restore_config_after):
+    """DDL DEFAULT = server_config 코드 기본값 = 마이그레이션 목표값 (세 곳이 어긋나면 안 된다).
+
+    _apply({})는 DB에 값이 없을 때의 코드 기본값 경로다 — 실 DB의 사용자 값과 무관하게
+    "신규 설치 시드 행 = 코드 기본값" 계약만 본다."""
+    import Core.db.sql_schema as sql_schema
+    import Core.runtime.server_config as server_config
+    assert sql_schema.DEFAULT_SLOT_CONTEXT == 12288
+    assert (EXPECTED_SCHEMA["serverSettings"]["columns"]["context_length"]
+            == f"INTEGER DEFAULT {sql_schema.DEFAULT_SLOT_CONTEXT}")
+    server_config._apply({})
+    assert server_config.LLM.CONTEXT == sql_schema.DEFAULT_SLOT_CONTEXT
+
+
+def _user_version(conn) -> int:
+    return int(conn.execute("PRAGMA user_version").fetchone()[0])
+
+
+def _context(conn) -> int:
+    return conn.execute("SELECT context_length FROM serverSettings WHERE id = 1").fetchone()[0]
+
+
+def test_new_db_gets_the_new_context_default_and_current_version(tmp_path):
+    import Core.db.sql_schema as sql_schema
+    conn = sqlite3.connect(tmp_path / "t.db")
+    report = ensure_schema(conn)
+    assert _context(conn) == sql_schema.DEFAULT_SLOT_CONTEXT
+    assert _user_version(conn) == sql_schema.SCHEMA_VERSION
+    assert report["migrated"] == []      # 새 DB에서는 잡을 행이 없다(WHERE 불일치)
+
+
+def test_existing_install_is_migrated_from_the_legacy_slot_context(tmp_path):
+    """기존 사용자가 웹 UI를 손대지 않아도 새 기본값을 받아야 한다 (10240 → 12288)."""
+    import Core.db.sql_schema as sql_schema
+    path = tmp_path / "t.db"
+    conn = sqlite3.connect(path)
+    ensure_schema(conn)
+    # 마이그레이션 이전 상태 재현 — 구 값 + user_version 0
+    conn.execute("UPDATE serverSettings SET context_length = ? WHERE id = 1",
+                 (sql_schema.LEGACY_SLOT_CONTEXT,))
+    conn.execute("PRAGMA user_version = 0")
+    conn.commit()
+
+    report = ensure_schema(conn)
+    assert _context(conn) == sql_schema.DEFAULT_SLOT_CONTEXT
+    assert _user_version(conn) == sql_schema.SCHEMA_VERSION
+    assert len(report["migrated"]) == 1
+    conn.close()
+
+
+def test_value_migration_runs_exactly_once(tmp_path):
+    """사용자가 나중에 UI에서 구 값으로 되돌리면 그 선택을 존중한다 (재기동에 다시 안 덮는다)."""
+    import Core.db.sql_schema as sql_schema
+    conn = sqlite3.connect(tmp_path / "t.db")
+    ensure_schema(conn)
+    conn.execute("UPDATE serverSettings SET context_length = ? WHERE id = 1",
+                 (sql_schema.LEGACY_SLOT_CONTEXT,))
+    conn.commit()
+
+    report = ensure_schema(conn)
+    assert report["migrated"] == []
+    assert _context(conn) == sql_schema.LEGACY_SLOT_CONTEXT
+
+
+def test_value_migration_leaves_other_custom_values_alone(tmp_path):
+    conn = sqlite3.connect(tmp_path / "t.db")
+    ensure_schema(conn)
+    conn.execute("UPDATE serverSettings SET context_length = 4096 WHERE id = 1")
+    conn.execute("PRAGMA user_version = 0")
+    conn.commit()
+
+    ensure_schema(conn)
+    assert _context(conn) == 4096, "직접 고른 값은 건드리지 않는다"
+
+
+def test_value_migrations_are_versioned_in_order():
+    import Core.db.sql_schema as sql_schema
+    versions = [m[0] for m in sql_schema.VALUE_MIGRATIONS]
+    assert versions == sorted(versions) == list(range(1, len(versions) + 1))
+    assert sql_schema.SCHEMA_VERSION == versions[-1]

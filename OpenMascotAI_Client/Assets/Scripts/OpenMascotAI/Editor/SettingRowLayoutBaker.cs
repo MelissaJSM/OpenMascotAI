@@ -13,7 +13,8 @@ namespace OpenMascotAI.EditorTools
     /// <summary>
     /// 설정 행(드롭다운·스크롤바)의 폭·줄바꿈 정규화 베이크(멱등).
     ///
-    /// 행 템플릿(UserGender)이 드롭다운을 오른쪽 280px 고정으로 두는 바람에
+    /// 행 템플릿(구 UserGender — 유저 프로필 서버 이관으로 삭제, 현재는 IconFade 등 동종 드롭다운 행에 남은 배치)이
+    /// 드롭다운을 오른쪽 280px 고정으로 두는 바람에
     /// ① 라벨과 드롭다운 사이 약 190px이 놀고 ② 캡션이 `wrap=true / overflow=Overflow`라
     /// 긴 값(캐릭터 이름·마이크 장치명·VRM 표정 키)이 두 줄로 흘러내렸다(2026-08-19 제보).
     ///
@@ -21,7 +22,8 @@ namespace OpenMascotAI.EditorTools
     ///  · 드롭다운을 라벨 오른쪽부터 행 끝까지 가로 스트레치 — 창 리사이즈에도 같이 늘어난다.
     ///  · 캡션·항목 텍스트를 `wrap=false / overflow=Ellipsis` — 값이 아무리 길어도 한 줄이 보장된다.
     ///
-    /// 한 행에 드롭다운이 둘 이상이면(생년월일 년/월/일) 서로 자리를 나눠 쓰는 배치라 건드리지 않는다.
+    /// 한 행에 드롭다운이 둘 이상이면 서로 자리를 나눠 쓰는 배치라 건드리지 않는다
+    /// (과거 생년월일 년/월/일 행이 이런 배치였다 — 유저 프로필 서버 이관으로 현재는 없음).
     /// </summary>
     public static class SettingRowLayoutBaker
     {

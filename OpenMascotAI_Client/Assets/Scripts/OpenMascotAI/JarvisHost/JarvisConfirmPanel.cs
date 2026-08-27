@@ -1,0 +1,174 @@
+using System;
+using System.Collections;
+using OpenMascotAI.Jarvis;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+using Object = UnityEngine.Object;
+
+namespace OpenMascotAI.JarvisHost
+{
+    /// <summary>
+    /// 자비스 확인 패널 — Dimmers/CharacterAlert(베이크 팝업: Alert/Head/Text (TMP) · Alert/Main/Text (TMP) · Alert/Bottom/ok · Alert/DialogClose)를
+    /// 런타임에 복제해 "네/아니오" 두 버튼 + 카운트다운으로 쓴다. 씬을 새로 굽지 않는다(다른 팝업과 같은 크롬).
+    /// 표시/숨김은 SetActive만 쓴다(투명 창에서 CanvasGroup 알파 0 프레임 렌더 금지 규칙).
+    /// </summary>
+    public sealed class JarvisConfirmPanel : MonoBehaviour
+    {
+        const string CloneName = "JarvisConfirm";
+        Transform _popup; TMP_Text _head, _main; Button _yes, _no, _close;
+        ScrollRect _scroll;
+        Action<bool> _onAnswer; Coroutine _countdown; bool _open; ConfirmRequest _req;
+
+        public bool IsOpen => _open;
+
+        /// <summary>Dimmers 아래 CharacterAlert를 복제해 준비한다. 실패(원본 없음)하면 false — 호출자는 확인을 '거부'로 처리.</summary>
+        public bool Build(Transform dimmers)
+        {
+            if (_popup != null) return true;
+            var src = dimmers != null ? dimmers.Find("CharacterAlert") : null;
+            if (src == null) { Debug.LogWarning("[JarvisConfirm] Dimmers/CharacterAlert 미발견 — 확인 패널 없음(위험 작업은 전부 거부된다)"); return false; }
+            // 씬 인스턴스를 복제한다(프리팹 원본이 아니라) — 프리팹은 ControlSkinBaker 베이크를 받지 않아
+            // 복제하면 구 스킨이 되살아난다(ControlSkinBaker.NormalizeTree 주석, 2026-08-19 실측).
+            var go = Object.Instantiate(src.gameObject, dimmers);
+            go.name = CloneName; go.SetActive(false);
+            _popup = go.transform;
+            _head = _popup.Find("Alert/Head/Text (TMP)")?.GetComponent<TMP_Text>();
+            _main = _popup.Find("Alert/Main/Text (TMP)")?.GetComponent<TMP_Text>();
+            var ok = _popup.Find("Alert/Bottom/ok");
+            _close = _popup.Find("Alert/DialogClose")?.GetComponent<Button>();
+            if (_head == null || _main == null || ok == null) { Debug.LogWarning("[JarvisConfirm] 팝업 구조가 예상과 다름 — 확인 패널 없음"); Object.Destroy(go); _popup = null; return false; }
+
+            // 프리팹의 cancel은 ProgramShutdown.QuitGame 영속 콜을 달고 있다(CharacterUiBaker가 지우고 숨겨 둠).
+            // 런타임에는 영속 콜을 지울 수 없으므로, 되살아나지 않도록 확실히 비활성으로 못 박는다.
+            var strayCancel = _popup.Find("Alert/Bottom/cancel");
+            if (strayCancel != null) strayCancel.gameObject.SetActive(false);
+
+            _yes = ok.GetComponent<Button>();
+            var okLabel = ok.GetComponentInChildren<TMP_Text>(true); if (okLabel != null) okLabel.text = "네";
+            var noGo = Object.Instantiate(ok.gameObject, ok.parent); noGo.name = "no";
+            _no = noGo.GetComponent<Button>();
+            var noLabel = noGo.GetComponentInChildren<TMP_Text>(true); if (noLabel != null) noLabel.text = "아니오";
+            var okRt = (RectTransform)ok; var noRt = (RectTransform)noGo.transform;
+            float half = okRt.sizeDelta.x * 0.5f + 12f;
+            okRt.anchoredPosition = new Vector2(okRt.anchoredPosition.x + half, okRt.anchoredPosition.y);
+            noRt.anchoredPosition = new Vector2(noRt.anchoredPosition.x - half, noRt.anchoredPosition.y);
+            _yes.onClick.RemoveAllListeners(); _no.onClick.RemoveAllListeners();
+            _yes.onClick.AddListener(() => Answer(true));
+            _no.onClick.AddListener(() => Answer(false));
+            if (_close != null) { _close.onClick.RemoveAllListeners(); _close.onClick.AddListener(() => Answer(false)); }
+            // 셸 스크립트 전문을 보여줘야 하므로 자르지 않는다 — 본문 영역을 스크롤 박스로 바꿔 넘치는 만큼 굴린다.
+            _main.textWrappingMode = TextWrappingModes.Normal; _main.overflowMode = TextOverflowModes.Overflow;
+            _scroll = BuildScroll(_main);
+
+            // 클릭스루 등록 — 이 복제본은 UiRuntimeBootstrap.WirePopupCloses가 Dimmers를 훑은 뒤에 생기므로
+            // 등록해 주지 않으면 투명 창에서 패널 위 클릭이 바탕화면으로 빠져 네/아니오를 누를 수 없다.
+            var gm = OpenMascotAI.GUI.GameManager.Instance;
+            if (gm != null && gm.ClickThrough != null) gm.ClickThrough.Register(_popup as RectTransform);
+            return true;
+        }
+
+        public void Show(ConfirmRequest req, Action<bool> onAnswer)
+        {
+            if (_popup == null) { onAnswer?.Invoke(false); return; }
+            if (_open) Answer(false);   // 겹치면 이전 건은 거부
+            _onAnswer = onAnswer; _open = true; _req = req;
+            var detail = JarvisConfirmText.ClampDetail(req.Detail);
+            _main.text = string.IsNullOrEmpty(detail) ? req.Message : req.Message + "\n\n" + detail;
+            // 새 확인은 항상 맨 위(첫 줄 = 질문)부터 보여준다 — 이전 스크립트의 스크롤 위치가 남으면 안 된다.
+            if (_scroll != null) _scroll.verticalNormalizedPosition = 1f;
+            _popup.gameObject.SetActive(true);
+            _popup.SetAsLastSibling();
+            if (_countdown != null) StopCoroutine(_countdown);
+            _countdown = StartCoroutine(Countdown(req.Title, Mathf.Max(1, req.WaitSec)));
+        }
+
+        /// <summary>외부(새 채팅 인터럽트·음성 '응/아니')에서 답/닫기.</summary>
+        public void Answer(bool yes)
+        {
+            if (!_open) return;
+            _open = false;
+            if (_countdown != null) { StopCoroutine(_countdown); _countdown = null; }
+            if (_popup != null) _popup.gameObject.SetActive(false);
+            _req = null;
+            var cb = _onAnswer; _onAnswer = null;
+            cb?.Invoke(yes);
+        }
+
+        /// <summary>대기 시간 초과로 저절로 닫힘 — 답은 '아니오'지만 ConfirmRequest.TimedOut을 세워
+        /// 디스패처가 denied_by_user 대신 confirm_timeout으로 보고하게 한다.</summary>
+        public void AnswerTimeout()
+        {
+            if (!_open) return;
+            if (_req != null) _req.TimedOut = true;
+            Answer(false);
+        }
+
+        /// <summary>
+        /// 본문 텍스트를 스크롤 박스 안으로 옮긴다 — 원래 텍스트가 차지하던 사각형이 뷰포트(잘리는 창)가 되고,
+        /// 텍스트 자체는 내용 높이만큼 늘어나는 콘텐츠가 된다. 스크롤바는 달지 않는다(휠·드래그로만 — 팝업 크롬 유지).
+        /// 구조를 못 만들면 null이고, 그때는 예전처럼 넘치는 대로 그린다(확인 자체는 계속 동작해야 한다).
+        /// </summary>
+        static ScrollRect BuildScroll(TMP_Text text)
+        {
+            try
+            {
+                var content = text.rectTransform;
+                var parent = content.parent as RectTransform;
+                if (parent == null) return null;
+
+                var viewGo = new GameObject("JarvisDetailScroll", typeof(RectTransform));
+                var view = (RectTransform)viewGo.transform;
+                view.SetParent(parent, false);
+                view.SetSiblingIndex(content.GetSiblingIndex());
+                // 원래 텍스트가 있던 자리를 그대로 물려받는다(베이크된 팝업 여백을 건드리지 않는다).
+                view.anchorMin = content.anchorMin; view.anchorMax = content.anchorMax;
+                view.pivot = content.pivot; view.anchoredPosition = content.anchoredPosition;
+                view.sizeDelta = content.sizeDelta; view.offsetMin = content.offsetMin; view.offsetMax = content.offsetMax;
+
+                // 드래그를 받으려면 그래픽이 하나 필요하다 — 알파 0이라 아무것도 그리지 않는다(흰 상자 방지).
+                var pad = viewGo.AddComponent<Image>();
+                pad.color = new Color(0f, 0f, 0f, 0f);
+                pad.raycastTarget = true;
+                viewGo.AddComponent<RectMask2D>();
+
+                content.SetParent(view, false);
+                content.anchorMin = new Vector2(0f, 1f); content.anchorMax = new Vector2(1f, 1f);
+                content.pivot = new Vector2(0.5f, 1f);
+                content.offsetMin = new Vector2(0f, content.offsetMin.y);
+                content.offsetMax = Vector2.zero;
+                content.anchoredPosition = Vector2.zero;
+
+                var fitter = content.GetComponent<ContentSizeFitter>();
+                if (fitter == null) fitter = content.gameObject.AddComponent<ContentSizeFitter>();
+                fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+                fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+                var sr = viewGo.AddComponent<ScrollRect>();
+                sr.content = content; sr.viewport = view;
+                sr.horizontal = false; sr.vertical = true;
+                sr.movementType = ScrollRect.MovementType.Clamped;
+                sr.scrollSensitivity = 24f;
+                sr.verticalNormalizedPosition = 1f;
+                return sr;
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[JarvisConfirm] 스크롤 박스 구성 실패 — 전문이 넘칠 수 있어요: " + e.Message);
+                return null;
+            }
+        }
+
+        IEnumerator Countdown(string title, int sec)
+        {
+            float end = Time.unscaledTime + sec;
+            while (_open)
+            {
+                int left = Mathf.CeilToInt(end - Time.unscaledTime);
+                if (left <= 0) { AnswerTimeout(); yield break; }
+                _head.text = $"{title} ({left})";
+                yield return new WaitForSecondsRealtime(0.25f);
+            }
+        }
+    }
+}

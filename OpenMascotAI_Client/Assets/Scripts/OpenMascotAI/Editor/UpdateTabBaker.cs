@@ -16,9 +16,9 @@ namespace OpenMascotAI.EditorTools
 {
     /// <summary>
     /// 설정창 '업데이트' 탭 베이크(1회, 멱등). MainScene의 SettingPanel에
-    ///  - NavRail/NavButtons/Nav_업데이트 (Nav_초기화 복제, 마지막),  NavRailSelection.Markers[10]
+    ///  - NavRail/NavButtons/Nav_업데이트 (Nav_초기화 복제),  NavRailSelection.Markers[TabIndex]
     ///  - ContentArea/Update (Reset 페이지 복제 → 행 5개: 현재 버전 / 최신 버전 / 최신 확인 / 시작 시 확인 토글 / 지금 업데이트)
-    ///  - PanelManager.tabs[10] · SettingController.tabButtons[10] · ToggleManager.toggles[13] 등록
+    ///  - PanelManager.tabs[TabIndex] · SettingController.tabButtons[TabIndex] · ToggleManager.toggles[13] 등록
     /// 을 만들고 SelfCheck 뒤 씬을 저장한다. onClick/onValueChanged 배선은 전부 런타임(UiRuntimeBootstrap) — 5차 베이크 원칙.
     /// 스킨 정규화(ControlSkinBaker.NormalizeTree)는 돌리지 않는다 — 복제 원본의 비주얼을 그대로 물려받는다.
     /// </summary>
@@ -30,7 +30,7 @@ namespace OpenMascotAI.EditorTools
         public const string ToggleName = "IsUpdateCheckOnStartup";
         public const string CurrentRow = "CurrentVersionRow", LatestRow = "LatestVersionRow", CheckRow = "CheckRow", UpdateNowRow = "UpdateNowRow";
         public const string CheckButtonName = "CheckButton", UpdateNowButtonName = "UpdateNowButton", ValueName = "Value";
-        const int TabIndex = 10;      // UISettingEnums.TabsEnum.Update
+        const int TabIndex = 8;      // UISettingEnums.TabsEnum.Update
         const int ToggleIndex = 13;   // UISettingEnums.TogglesEnum.IsUpdateCheckOnStartup
 
         [MenuItem("Tools/OpenMascotAI/Bake Update Tab")]
@@ -55,7 +55,6 @@ namespace OpenMascotAI.EditorTools
             var selected = nav.transform.Find("Selected")?.gameObject ?? throw new Exception("Nav 마커(Selected) 없음");
             selected.SetActive(false);
             ClearPersistentCallsInTree(nav.transform);
-            ((RectTransform)navButtons).sizeDelta = new Vector2(-16f, 496f);   // 11 × 40 + 10 × 4 = 480 (+여유)
 
             // 2) 페이지 — Reset 복제 후 카드 내용 재구성
             var pageSrc = contentArea.Find("Reset") ?? throw new Exception("ContentArea/Reset 없음(복제 원본)");
@@ -80,7 +79,8 @@ namespace OpenMascotAI.EditorTools
             // 3) 직렬화 목록 등록
             var selection = navRail.GetComponent<NavRailSelection>() ?? throw new Exception("NavRailSelection 없음");
             var markers = selection.Markers.ToList();
-            while (markers.Count < TabIndex + 1) markers.Add(null);
+            // 자리만 확보한다 — 최종 배열은 SettingTabOrderBaker.Apply가 순서대로 다시 쓴다.
+            while (markers.Count < SettingTabOrderBaker.TabCount) markers.Add(null);
             markers[TabIndex] = selected;
             selection.Markers = markers.ToArray();
             EditorUtility.SetDirty(selection);
@@ -93,6 +93,9 @@ namespace OpenMascotAI.EditorTools
             SetListElement(tm, "toggles", ToggleIndex, toggleRow.GetComponent<Toggle>());
 
             // 4) 검증 → 저장
+            // 자리·구분선·치수는 순서 정본이 정한다 — 여기서는 만들고 등록만 한다.
+            SettingTabOrderBaker.Apply(settingPanel);
+
             SelfCheck(navButtons, contentArea, nav, page, toggleRow, selection, pm, sc, tm);
             EditorSceneManager.MarkSceneDirty(scene);
             if (!EditorSceneManager.SaveScene(scene)) throw new Exception("씬 저장 실패");
@@ -223,10 +226,12 @@ namespace OpenMascotAI.EditorTools
             NavRailSelection selection, PanelManager pm, SettingController sc, ToggleManager tm)
         {
             void Must(bool ok, string what) { if (!ok) throw new Exception("SelfCheck 실패: " + what); }
-            Must(navButtons.childCount == TabIndex + 1, $"NavButtons 자식 {navButtons.childCount}개 (기대 {TabIndex + 1})");
-            Must(navButtons.GetChild(TabIndex).name == NavName, "Nav_업데이트가 마지막이 아님");
+            Must(SettingTabOrderBaker.TabIndexOfNav(NavName) == TabIndex, "TabIndex가 순서 정본과 다르다");
+            Must(SettingTabOrderBaker.TabPositionOfNav(navButtons, NavName) == TabIndex, $"Nav_업데이트가 {TabIndex}번째 탭이 아님");
             Must(nav.GetComponent<Button>().colors.normalColor.a < 0.01f, "Nav 버튼 normal 알파가 0이 아님(고스트 스킨 손실)");
-            Must(contentArea.childCount == TabIndex + 1 && contentArea.GetChild(TabIndex).name == PageName, "ContentArea/Update가 마지막 페이지가 아님");
+            Must(contentArea.childCount == SettingTabOrderBaker.TabCount
+                 && contentArea.GetChild(TabIndex).name == PageName,
+                $"ContentArea/Update가 {TabIndex}번째 페이지가 아님");
             Must(!page.activeSelf, "페이지는 기본 비활성이어야 함");
             var sr = page.GetComponent<ScrollRect>();
             Must(sr != null && sr.content != null && sr.viewport != null && sr.content.IsChildOf(page.transform) && sr.viewport.IsChildOf(page.transform), "ScrollRect 참조가 복제 페이지 안을 가리키지 않음");
@@ -246,13 +251,13 @@ namespace OpenMascotAI.EditorTools
             }
             foreach (var b in page.GetComponentsInChildren<Button>(true))
                 Must(new SerializedObject(b).FindProperty("m_OnClick.m_PersistentCalls.m_Calls").arraySize == 0, "영속 onClick 잔존: " + b.name);
-            Must(selection.Markers.Length == TabIndex + 1 && selection.Markers[TabIndex] == nav.transform.Find("Selected").gameObject, "NavRailSelection.Markers[10] 불일치");
-            Must(ListSize(pm, "tabs") == TabIndex + 1, "PanelManager.tabs 길이 != 11");
-            Must(ListSize(sc, "tabButtons") == TabIndex + 1, "SettingController.tabButtons 길이 != 11");
+            Must(selection.Markers.Length == SettingTabOrderBaker.TabCount && selection.Markers[TabIndex] == nav.transform.Find("Selected").gameObject, $"NavRailSelection.Markers[{TabIndex}] 불일치");
+            Must(ListSize(pm, "tabs") == SettingTabOrderBaker.TabCount, "PanelManager.tabs 길이 불일치");
+            Must(ListSize(sc, "tabButtons") == SettingTabOrderBaker.TabCount, "SettingController.tabButtons 길이 불일치");
             Must(ListSize(tm, "toggles") == ToggleIndex + 1, "ToggleManager.toggles 길이 != 14");
             foreach (var t in page.GetComponentsInChildren<Toggle>(true))
                 Must(new SerializedObject(t).FindProperty("onValueChanged.m_PersistentCalls.m_Calls").arraySize == 0, "영속 onValueChanged 잔존: " + t.name);
-            Must(new SerializedObject(pm).FindProperty("tabs").GetArrayElementAtIndex(TabIndex).objectReferenceValue == page, "PanelManager.tabs[10]이 새 페이지가 아님");
+            Must(new SerializedObject(pm).FindProperty("tabs").GetArrayElementAtIndex(TabIndex).objectReferenceValue == page, $"PanelManager.tabs[{TabIndex}]이 새 페이지가 아님");
             Must(new SerializedObject(tm).FindProperty("toggles").GetArrayElementAtIndex(ToggleIndex).objectReferenceValue == toggleRow.GetComponent<Toggle>(), "ToggleManager.toggles[13]이 새 토글이 아님");
             var resetCard = contentArea.Find("Reset/Viewport/Content/Card");
             Must(resetCard != null && resetCard.Find("ResetRow") != null, "원본 Reset 페이지가 훼손됨(ResetRow 없음)");

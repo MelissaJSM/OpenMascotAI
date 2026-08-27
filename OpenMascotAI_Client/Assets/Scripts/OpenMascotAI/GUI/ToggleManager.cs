@@ -240,7 +240,6 @@ namespace OpenMascotAI.GUI
                     thinkButton.spriteState = newSpriteState;
                 }
 
-                thinkDetector.sprite = thinkTextures[(int)UISettingEnums.ThinkButtonEnums.yes_idle];
             }
             else
             {
@@ -255,7 +254,6 @@ namespace OpenMascotAI.GUI
                     thinkButton.spriteState = newSpriteState;
                 }
 
-                thinkDetector.sprite = thinkTextures[(int)UISettingEnums.ThinkButtonEnums.no_idle];
             }
         }
         

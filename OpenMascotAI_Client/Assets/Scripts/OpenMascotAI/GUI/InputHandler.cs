@@ -65,7 +65,6 @@ namespace OpenMascotAI.GUI
         private ServerClient _serverClient;
         private PanelManager _panelManager;
         private LockController _lockController;
-        private LogController _logController;
 
         private EmotialController _emotialController;
         // RAG 관련 필드 제거됨
@@ -83,7 +82,6 @@ namespace OpenMascotAI.GUI
             _serverClient = GameManager.Instance.ServerClient;
             _panelManager = GameManager.Instance.PanelManager;
             _lockController = GameManager.Instance.LockController;
-            _logController = GameManager.Instance.LogController;
             _emotialController = GameManager.Instance.EmotialController;
             // RAG 관련 필드 제거됨
             // _keywordExtractorOnnx = GameManager.Instance.KeywordExtractorOnnx;
@@ -239,10 +237,6 @@ namespace OpenMascotAI.GUI
                 {
                     _lockController.LockPasswordChanger(); // 비밀번호 변경 시도
                 }
-                else if (index == (int)UISettingEnums.InputEnum.Feedback)
-                {
-                    _logController.FeedbackPrefabs(inputField); // 피드백 전송
-                }
             }
         }
 
@@ -263,6 +257,11 @@ namespace OpenMascotAI.GUI
             if (!_settingController.SettingsOpen && !lockPanel.gameObject.activeSelf)
             {
                 DebugLog.Verbose($"처리된 값: {input}");
+
+                // 자비스 확인 대기 중 "응/아니" 같은 짧은 답은 채팅이 아니라 확인 응답으로 소비한다(스펙 §5).
+                var jarvis = GameManager.Instance != null ? GameManager.Instance.JarvisHost : null;
+                if (jarvis != null && jarvis.TryAnswerPendingConfirm(input)) { ClearInputField(); return; }
+
                 if (!string.IsNullOrEmpty(input))
                 {
                     // RAG 분기 로직 제거됨 -> 무조건 일반 메시지 전송
@@ -270,6 +269,12 @@ namespace OpenMascotAI.GUI
                 }
             }
 
+            ClearInputField();
+        }
+
+        /// <summary>채팅 입력 필드를 비우고 포커스를 해제합니다.</summary>
+        private void ClearInputField()
+        {
             // 입력 필드 초기화
             if (_inputHandler != null && _inputHandler.Inputs is { Count: > (int)UISettingEnums.InputEnum.InputField })
             {
@@ -394,9 +399,9 @@ namespace OpenMascotAI.GUI
                 if (inputField.text == " ")
                 {
                     DebugLog.Verbose("공백상태에서 띄어쓰기가 입력됨");
-                    inputField.SetTextWithoutNotify(null); 
+                    inputField.SetTextWithoutNotify(null);
                 }
-                else if  (inputField.name != "FeedbackInput") // 피드백 입력창은 공백 허용
+                else
                 {
                     DebugLog.Verbose("텍스트 입력 상태에서 띄어쓰기가 입력됨");
                     inputField.SetTextWithoutNotify(SpaceRegex.Replace(inputText, ""));

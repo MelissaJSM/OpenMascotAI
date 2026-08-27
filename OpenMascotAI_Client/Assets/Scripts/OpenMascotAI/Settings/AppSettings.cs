@@ -98,14 +98,6 @@ namespace OpenMascotAI.Settings
     }
 
     [Serializable]
-    public class ProfileSettings
-    {
-        public string userName = "";           // 구 UserName
-        public string birthDate = "2000-01-01";// 구 UserBirthDate
-        public int gender = 0;                 // 구 UserGender
-    }
-
-    [Serializable]
     public class LockSettings
     {
         public bool lockingOn = false;         // 구 IsLockingOn
@@ -128,6 +120,9 @@ namespace OpenMascotAI.Settings
         public bool emotion = false;           // 구 IsEmotion
         public int alertNotification = 0;      // 구 IsAlertNotification
         public bool statusDockLeft = false;    // 구 StatusDockLeft
+        /// <summary>로그창 '대화만 보기' — 시스템이 먼저 말을 건 턴(알림 감지·화면 관찰)을 숨긴다.
+        /// 설정창이 아니라 로그창 툴바에서 켜므로 Current에 직접 기록한다(CarryOverExternalFields가 이월).</summary>
+        public bool logConversationOnly = false;
     }
 
     [Serializable]
@@ -143,6 +138,83 @@ namespace OpenMascotAI.Settings
         public string pendingTag = "";
     }
 
+    /// <summary>자비스 모드(대화 + Windows 작업 제어) 설정 — 스펙 2026-08-22 §7.2. 평면 bool 필드(JsonUtility·WS 페이로드 공용).
+    /// enabled(마스터)는 설정 탭·트레이 모두 **Current에 직접 기록 + 즉시 저장**(CarryOverExternalFields 이월), 나머지는 Draft 편집.</summary>
+    [Serializable]
+    public class JarvisSettings
+    {
+        public bool enabled = false;
+        // 확인(안전 등급) — 마스터 + 그룹별. powershell·app_exit은 마스터와 독립.
+        public bool confirmMaster = true;
+        public bool confirmPowershell = true;
+        public bool confirmPower = true;
+        public bool confirmRecycle = true;
+        public bool confirmForceKill = true;
+        public bool confirmFileOverwrite = true;
+        public bool confirmInput = true;
+        /// <summary>앱 종료·재시작(mascot quit/restart)은 되돌릴 수 없어 마스터 토글과 무관하게 물어본다 — 끄면 모델이 말없이 앱을 닫을 수 있다.</summary>
+        public bool confirmAppExit = true;
+        /// <summary>캐릭터 교체·생각 모드(mascot set_character/toggle_think) — 말투·목소리·응답 속도가 통째로 바뀐다.
+        /// 되돌릴 수 있는 변경이라 app_exit과 달리 마스터 토글을 따른다(일반 그룹).</summary>
+        public bool confirmMascotMode = true;
+        public int confirmWaitSec = 30;        // 5~120
+        public bool textConfirm = true;        // 입력창/음성 "응·아니"로 확인 허용
+        // 도구 허용(카테고리) — shell만 기본 OFF
+        public bool allowApp = true, allowWindow = true, allowSystem = true, allowDisplay = true, allowFile = true,
+                    allowWeb = true, allowShell = false, allowMedia = true, allowInput = true, allowTimer = true,
+                    allowClipboard = true, allowNotes = true, allowScreen = true, allowSelf = true, allowNetwork = true;
+        // 한도
+        public int maxCalls = 4;               // 1~8
+        public int toolTimeoutSec = 30;        // 5~300
+        public bool showInLog = true;
+        /// <summary>도구 턴에도 페르소나 LoRA를 쓸지(서버 `jarvis.use_lora`) — 기본 ON.
+        /// 도구 샘플을 포함해 재학습한 Qwen LoRA(scale 8.0) 실측(스펙 부록 D·E)에서 켠 쪽이 모든 축에서 앞선다:
+        /// 도구 호출 20/20 vs 18/20(같은 세션 대조), 잡담 특이도 85.7 % vs 82.1 %, 한자 혼입 1.3 % vs 5.1 %,
+        /// 지연도 전 구간 더 짧다. 특히 경계선 발화에서 "말없이 실행"이 0건 vs 5건 — 끈 쪽은 "눈이 아프다"에
+        /// 화면을 끄고 "소리가 안 들려"에 볼륨을 100으로 올렸다. 즉 LoRA-ON이 더 낫고 더 안전한 기본값이다.
+        /// 끄는 경우는 하나뿐 — 도구 데이터 없이 학습한 구 LoRA를 쓸 때(도구 호출을 억누른다).</summary>
+        public bool useLora = true;
+
+        public bool IsCategoryAllowed(string category)
+        {
+            switch (category)
+            {
+                case JarvisCategories.App: return allowApp;         case JarvisCategories.Window: return allowWindow;   case JarvisCategories.System: return allowSystem;
+                case JarvisCategories.Display: return allowDisplay; case JarvisCategories.File: return allowFile;       case JarvisCategories.Web: return allowWeb;
+                case JarvisCategories.Shell: return allowShell;     case JarvisCategories.Media: return allowMedia;     case JarvisCategories.Input: return allowInput;
+                case JarvisCategories.Timer: return allowTimer;     case JarvisCategories.Clipboard: return allowClipboard; case JarvisCategories.Notes: return allowNotes;
+                case JarvisCategories.Screen: return allowScreen;   case JarvisCategories.Self: return allowSelf;       case JarvisCategories.Network: return allowNetwork;
+                default: return false;
+            }
+        }
+
+        /// <summary>그룹(null=안전)에 대해 한 번 더 물을지. powershell·app_exit은 마스터와 무관, 모르는 그룹은 마스터 ON이면 묻는다.</summary>
+        public bool ShouldConfirm(string group)
+        {
+            if (string.IsNullOrEmpty(group)) return false;
+            if (group == JarvisRiskGroups.Powershell) return confirmPowershell;
+            if (group == JarvisRiskGroups.AppExit) return confirmAppExit;
+            if (!confirmMaster) return false;
+            switch (group)
+            {
+                case JarvisRiskGroups.Power: return confirmPower;
+                case JarvisRiskGroups.Recycle: return confirmRecycle;
+                case JarvisRiskGroups.ForceKill: return confirmForceKill;
+                case JarvisRiskGroups.FileOverwrite: return confirmFileOverwrite;
+                case JarvisRiskGroups.Input: return confirmInput;
+                case JarvisRiskGroups.MascotMode: return confirmMascotMode;
+                default: return true;
+            }
+        }
+
+        public void Normalize()
+        {
+            confirmWaitSec = Mathf.Clamp(confirmWaitSec, 5, 120);
+            maxCalls = Mathf.Clamp(maxCalls, 1, 8);
+            toolTimeoutSec = Mathf.Clamp(toolTimeoutSec, 5, 300);
+        }
+    }
+
     [Serializable]
     public class AppSettings
     {
@@ -156,12 +228,15 @@ namespace OpenMascotAI.Settings
         public ServerSettings server = new ServerSettings();
         public VoiceSettings voice = new VoiceSettings();
         public DesktopSettings desktop = new DesktopSettings();
-        public ProfileSettings profile = new ProfileSettings();
         public LockSettings locking = new LockSettings();
         public List<WindowRect> windows = new List<WindowRect>();
         public MiscSettings misc = new MiscSettings();
         public CharactersSettings characters = new CharactersSettings();
         public UpdateSettings update = new UpdateSettings();
+        public JarvisSettings jarvis = new JarvisSettings();
+        // 구 profile(이름·생일·성별)은 유저 프로필 서버 이관(2026-08-27)으로 삭제 —
+        // 기존 settings.json에 남은 "profile" 객체는 JsonUtility가 조용히 무시하고
+        // 다음 Save에서 자연 소멸한다 (버전 승격 불필요).
 
         /// <summary>id로 창 레이아웃 항목을 찾는다 — 없으면 null (읽기 경로: 항목을 만들지 않는다).</summary>
         public WindowRect FindWindow(string id)
@@ -261,7 +336,6 @@ namespace OpenMascotAI.Settings
             graphics.frameLimit = Clamp01OrDefault(graphics.frameLimit, 0.3f);
             graphics.custom.Normalize();
             desktop.minSendInterval = Clamp01OrDefault(desktop.minSendInterval, 9f / 59f);
-            profile.gender = Mathf.Clamp(profile.gender, 0, 2);
             misc.alertNotification = Mathf.Clamp(misc.alertNotification, 0, 2);
             if (characters == null) characters = new CharactersSettings();
             if (string.IsNullOrEmpty(characters.currentId)) characters.currentId = CharactersSettings.DefaultId;
@@ -281,6 +355,8 @@ namespace OpenMascotAI.Settings
                         -OpenMascotAI.Settings.CharacterState.CameraYawLimit,
                         OpenMascotAI.Settings.CharacterState.CameraYawLimit);
             }
+            if (jarvis == null) jarvis = new JarvisSettings();
+            jarvis.Normalize();
         }
     }
 }

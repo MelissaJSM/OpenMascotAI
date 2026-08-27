@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import os
 import sys
@@ -17,7 +16,7 @@ from contextlib import asynccontextmanager
 # --- FastAPI / WebSocket
 from fastapi import (
     BackgroundTasks, FastAPI, File, HTTPException, Request, UploadFile,
-    WebSocket, WebSocketDisconnect, status,
+    WebSocket, status,
 )
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
@@ -40,10 +39,7 @@ from Core.server.audio_store import (
     cleanup_audio_files, audio_cleanup_loop, start_file_server,
 )
 from Core.server.connection import manager, heartbeat_loop
-from Core.server.handlers import (
-    handle_observe, handle_notification, handle_chat, handle_feedback,
-    handle_log_query, handle_log_delete, handle_log_delete_all,
-)
+from Core.server.ws_loop import run_connection
 
 # ── 서버 프로세스 로깅: stdout으로 내보내 부모(Core/manager/supervisor)가 파이프로
 #    받아 관리 UI 로그창까지 흘려보내는 캡처 체인을 유지한다.
@@ -273,61 +269,4 @@ async def websocket_endpoint(websocket: WebSocket):
 
     client_id = websocket.query_params.get("client_id") or f"client-{uuid.uuid4().hex[:8]}"
     await manager.connect(websocket, client_id)
-
-    try:
-        while True:
-            try:
-                data_str = await websocket.receive_text()
-            except WebSocketDisconnect:
-                break
-            except Exception:
-                break
-
-            manager.mark_seen(client_id)
-
-            try:
-                obj = json.loads(data_str)
-            except Exception:
-                continue
-
-            op = obj.get("op", "")
-            data = obj.get("data", {})
-
-            if op == "client_pong": continue
-            if op == "ping":
-                await websocket.send_json({"op": "pong", "ts": time.time()})
-                continue
-            if op == "monitoring":
-                await websocket.send_json({"op": "monitoring", "gpus": get_all_vram_info()})
-                continue
-
-            if op == "observe":
-                await handle_observe(websocket, client_id, data)
-                continue
-
-            if op == "notification":
-                await handle_notification(websocket, client_id, data)
-                continue
-
-            if op == "chat":
-                await handle_chat(websocket, data)
-                continue
-
-            if op == "feedback":
-                await handle_feedback(websocket, data)
-                continue
-
-            if op == "log_query":
-                await handle_log_query(websocket, data)
-                continue
-
-            if op == "log_delete":
-                await handle_log_delete(websocket, data)
-                continue
-
-            if op == "log_delete_all":
-                await handle_log_delete_all(websocket, data)
-                continue
-
-    finally:
-        manager.disconnect(client_id)
+    await run_connection(websocket, client_id)

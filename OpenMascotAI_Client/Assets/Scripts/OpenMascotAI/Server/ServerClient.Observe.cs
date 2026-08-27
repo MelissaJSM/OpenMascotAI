@@ -3,7 +3,6 @@ using System.IO;
 using UnityEngine;
 using UnityEngine.Networking;
 using OpenMascotAI.Diagnostics;
-using S = OpenMascotAI.Settings.SettingsService;
 
 namespace OpenMascotAI.Server
 {
@@ -65,10 +64,9 @@ namespace OpenMascotAI.Server
                 var pkt = new Packet<ObservePayload>
                 {
                     op = "observe",
-                    data = new ObservePayload 
-                    { 
-                        image_id = imageId,
-                        user_name = S.Current.profile.userName // <-- ObservePayload 안으로 이동
+                    data = new ObservePayload
+                    {
+                        image_id = imageId
                     }
                 };
                 SendJson(pkt);
@@ -99,7 +97,7 @@ namespace OpenMascotAI.Server
         public void SendNotificationAlert(string appName, string content, string imagePath)
         {
             // 2순위: 현재 유저가 채팅 중이거나 응답을 기다리거나, 다른 말을 하고 있으면 알림은 무시합니다.
-            if (!IsOpen || IsUserTyping || _hasActiveAnswer || _isWaitingForChatResult || _isObservingBusy)
+            if (IsBusyForNotification)
             {
                 DebugLog.Verbose($"[알림 무시됨] 현재 루시아가 바쁩니다. ({appName}: {content})");
                 return;
@@ -157,8 +155,7 @@ namespace OpenMascotAI.Server
                 {
                     app_name = appName,
                     content = content,
-                    image_id = imageId,
-                    user_name = S.Current.profile.userName
+                    image_id = imageId
                 }
             };
             SendJson(pkt);

@@ -21,9 +21,14 @@ namespace OpenMascotAI.Layout
     public sealed class TrayMenuActions
     {
         public Action OpenSettings, OpenLogs;
+        /// <summary>자비스 mascot hide로 창을 숨긴 뒤의 복구 경로 — 트레이가 유일한 확실한 진입점이다(창이 안 보이면 클릭할 곳이 없다).</summary>
+        public Action ShowMascot;
         public Action ToggleMic, ToggleRealTalk, ToggleThink, ToggleDockLeft;
+        /// <summary>자비스 모드(대화 + Windows 작업 제어) 마스터 토글 — 설정 탭과 같은 값(jarvis.enabled)을 즉시 저장한다.</summary>
+        public Action ToggleJarvis;
         public Action OpenLock, OpenGuide, OpenAbout, OpenPassword, ResetSettings, OpenUpdate, Restart, Quit;
         public Func<bool> MicOn, RealTalkOn, ThinkOn, DockLeft;
+        public Func<bool> JarvisOn;
         /// <summary>잠금 화면(LockPanel)이 떠 있는가. null이면 잠금 개념 없음(전부 활성).
         /// 잠금 중에는 재시작·종료만 남기고 전부 비활성 — 트레이/우클릭 메뉴가 잠금 우회
         /// 통로가 되면 안 된다(액션 쪽 unlocked() 가드는 심층 방어로 그대로 둔다).</summary>
@@ -53,10 +58,14 @@ namespace OpenMascotAI.Layout
             {
                 Act("설정", a.OpenSettings),
                 Act("로그", a.OpenLogs),
+                // 잠금 중에도 살려 둔다 — 자비스 'mascot hide'로 창이 숨겨진 채 잠기면 트레이가 유일한
+                // 복구 경로다. 창을 다시 보이게 해도 보이는 건 잠금 패널이므로 우회가 아니다.
+                Always("마스코트 보이기", a.ShowMascot),
                 Sep(),
                 Tog("마이크", a.ToggleMic, a.MicOn),
                 Tog("리얼톡", a.ToggleRealTalk, a.RealTalkOn),
                 Tog("생각 모드", a.ToggleThink, a.ThinkOn),
+                Tog("자비스 모드", a.ToggleJarvis, a.JarvisOn),
                 Tog("상태등 왼쪽에 표시", a.ToggleDockLeft, a.DockLeft),
                 Sep(),
                 // 최종 리뷰: NavFooter(잠금 버튼)가 트레이 폴백 전용이 되면서 잠금

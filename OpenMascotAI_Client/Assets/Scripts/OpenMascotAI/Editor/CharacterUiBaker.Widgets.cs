@@ -19,7 +19,7 @@ namespace OpenMascotAI.EditorTools
         {
             var row = CloneRow(templateDropdownRow, card, name, label);
             var dd = row.GetComponentInChildren<TMP_Dropdown>(true) ?? throw new Exception("TMP_Dropdown 없음: " + name);
-            dd.gameObject.name = "Dropdown";   // 원본(UserGenderDropDown) 이름을 런타임이 찾기 쉬운 고정 이름으로
+            dd.gameObject.name = "Dropdown";   // 원본(템플릿마다 다른 이름, 예 IconFadeDropDown) 대신 런타임이 찾기 쉬운 고정 이름으로
             dd.ClearOptions(); dd.AddOptions(options.ToList()); dd.SetValueWithoutNotify(0);
             if (labelSize > 0f)
             {
@@ -31,7 +31,7 @@ namespace OpenMascotAI.EditorTools
                 var rle = row.GetComponent<LayoutElement>();
                 if (rle != null) { rle.preferredHeight = MapRowH; if (rle.minHeight > 0f) rle.minHeight = MapRowH; }
             }
-            // 복제 원본(UserGender 행)이 아직 옛 배치면 여기서 바로잡는다 — 캐릭터 이름·표정 키가
+            // 복제 원본(드롭다운 행 템플릿, 구 UserGender → 현재 IconFade)이 아직 옛 배치면 여기서 바로잡는다 — 캐릭터 이름·표정 키가
             // 길어도 두 줄로 흐르지 않고, 라벨 오른쪽의 남는 폭을 드롭다운이 쓴다.
             SettingRowLayoutBaker.Normalize(dd);
             // 복제 원본이 구 스킨 SpriteSwap이면 상태 변화 때 배경이 통째로 갈아끼워진다.

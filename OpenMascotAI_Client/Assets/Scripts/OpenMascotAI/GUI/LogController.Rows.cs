@@ -6,6 +6,7 @@ using UnityEngine.UI;
 using OpenMascotAI.Characters;
 using OpenMascotAI.Characters.Ui;
 using OpenMascotAI.Server;
+using OpenMascotAI.Server.Protocol;
 using S = OpenMascotAI.Settings.SettingsService;
 using OpenMascotAI.Diagnostics;
 
@@ -76,8 +77,11 @@ namespace OpenMascotAI.GUI
             int count = 0;
             const int batchSize = 10; // 한 프레임당 생성 개수
 
+            bool conversationOnly = S.Current != null && S.Current.misc.logConversationOnly;
             foreach (var log in logDataList)
             {
+                // 시스템이 먼저 말을 건 턴(알림 감지·화면 관찰)은 '대화만 보기'에서 숨긴다.
+                if (!ChatLogFilter.ShouldShow(log.user, conversationOnly)) continue;
                 CreateSingleLogItem(log);
                 count++;
 
@@ -112,25 +116,47 @@ namespace OpenMascotAI.GUI
 
             var entry = ChatRowBuilder.CreateEntry(chatContainer, log.id);
 
-            string userName = S.Current.profile.userName == null || S.Current.profile.userName.Trim() == ""
-                ? "사용자" : S.Current.profile.userName;
+            string userName = "사용자";   // 유저 프로필 서버 이관(2026-08-27) — 사용자 행은 이름 미표시라 표시 영향 없음
             string assistantName = S.Current.voice.callName == null || S.Current.voice.callName.Trim() == ""
                 ? "루시아 발렌타인" : S.Current.voice.callName;
 
             // 사용자 행 — 이름/프로필 없음(카톡 관례: 본인 메시지는 버블+시간만)
             ChatRowBuilder.Build(entry, true, userName, log.user, log.userTime, null, font);
 
-            // 어시스턴트 행 — 피드백/학습 반영분은 피드백 텍스트를 본문으로 (구 동작 유지)
-            string assistantText = (log.isLearning || log.isFeedback) ? log.feedbackData : log.assistant;
+            // 어시스턴트 행
             var slot = EmotionImageSlots.ChatSlotFor(log.emotion);
             Sprite profile = ResolveProfile(slot);
 
             var assistantRow = ChatRowBuilder.Build(
-                entry, false, assistantName, assistantText, log.assistantTime, profile, font);
+                entry, false, assistantName, log.assistant, log.assistantTime, profile, font);
             var chatRow = assistantRow.GetComponent<ChatRow>();
             if (chatRow != null) chatRow.EmotionSlot = slot;
-            if (log.isLearning || log.isFeedback)
-                ChatRowBuilder.MarkFeedback(assistantRow); // 틴트+마커 (구 스프라이트 교체 대체)
+        }
+
+        /// <summary>
+        /// 로그창 툴바의 '대화만 보기' 토글. 받아둔 목록으로 다시 그리므로 서버를 다시 부르지 않는다.
+        /// 설정창 밖에서 켜는 값이라 Current에 직접 쓰고 즉시 저장한다
+        /// (SettingsService.CarryOverExternalFields가 확인 시 Draft로 이월).
+        /// </summary>
+        public void SetConversationOnly(bool on)
+        {
+            S.EnsureInitialized();
+            if (S.Current.misc.logConversationOnly == on) return;
+            S.Current.misc.logConversationOnly = on;
+            if (S.Draft != null) S.Draft.misc.logConversationOnly = on;   // 편집 중이면 확인 때 되돌아가지 않게
+            S.Save();
+            RebuildRows();
+        }
+
+        /// <summary>받아둔 목록으로 행을 다시 만든다(필터 변경용). 목록이 없으면 no-op.</summary>
+        private void RebuildRows()
+        {
+            if (!_logsOpen || _lastLogData == null) return;
+            if (_createPrefabsCoroutine != null) { StopCoroutine(_createPrefabsCoroutine); _createPrefabsCoroutine = null; }
+            ContextMenu.Close();   // 사라질 행을 가리키던 메뉴 정리
+            DeleteAllprefabs();
+            if (_lastLogData.Count > 0)
+                _createPrefabsCoroutine = StartCoroutine(CreatePrefabsRoutine(_lastLogData));
         }
 
         /// <summary>

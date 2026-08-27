@@ -139,6 +139,24 @@ def test_load_uses_filter_gpu_index_for_pinning(monkeypatch):
     assert captured["pinned_so"] == "SO-2"
 
 
+def test_analyze_emotion_passes_text_verbatim(monkeypatch):
+    """입력은 가공 없이 모델로 간다 — 구 이름 스트립 완화(모델 v1 중립 포화 대응)는
+    v2(스타일 증강 재학습) 배포로 제거됨: v2는 호명을 감정 문맥으로 활용한다(실측)."""
+    monkeypatch.setattr(server_config.LLM, "LLM_CHARACTER_NAME", "루시아")
+    monkeypatch.setattr(server_config.LLM, "LLM_USER_NAME", "멜리사")
+    captured = {}
+
+    class _Fake:
+        def predict(self, text):
+            captured["text"] = text
+            return [{"label": "분노", "score": 0.9}, {"label": "중립", "score": 0.1}]
+
+    monkeypatch.setattr(ea, "_classifier", _Fake())
+    out = ea.analyze_emotion("멜리사님! 정말 화가 난다!")
+    assert out == "angry"
+    assert captured["text"] == "멜리사님! 정말 화가 난다!"   # 이름 포함 원문 그대로
+
+
 def test_analyze_emotion_survives_predict_exception(monkeypatch):
     """추론 시점 예외(EP 크래시 등)에도 채팅 파이프라인이 죽지 않고 neutral 폴백."""
     class BrokenClassifier:

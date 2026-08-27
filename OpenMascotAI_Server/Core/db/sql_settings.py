@@ -15,7 +15,7 @@ import Core.runtime.server_config as server_config
 # 일치해야 한다 — 드리프트는 tests/test_sql_filter.py의 가드가 잡는다.
 SAVE_COLUMNS = (
     "memory_summary_enable", "character_concept", "character_name",
-    "command_feedback", "command_search",
+    "command_search",
     "llm_location", "llm_model_file", "llm_mmproj_path", "llm_lora_path",
     "llm_stock_mode", "llm_mtp_path", "llm_mtp_enabled", "llm_swa_full",
     "context_length", "tts_enable", "cpu_threads",
@@ -31,6 +31,8 @@ SAVE_COLUMNS = (
     "observe_hash_threshold", "observe_temperature",
     "asr_enabled", "asr_model", "asr_gpu_index", "asr_port",
     "tts_ref_audio",
+    # 유저 프로필 이관 + 컨셉 생성 재료 (2026-08-27)
+    "user_name", "user_gender", "user_birth", "character_profile",
 )
 
 
@@ -77,7 +79,6 @@ class SettingsMixin:
             1 if server_config.LLM.MEMORY_SUMMARY_ENABLE else 0,
             server_config.LLM.LLM_CHAT_FORMAT,
             server_config.LLM.LLM_CHARACTER_NAME,
-            server_config.LLM.LLM_FEEDBACK_FORMAT,
             server_config.LLM.LLM_RAG_SEARCH_FORMAT,
             server_config.LLM.LOCATION,
             server_config.LLM.LOCATION_MODEL,
@@ -122,6 +123,10 @@ class SettingsMixin:
             int(server_config.PORTS.ASR_PORT),
             json.dumps(getattr(server_config.TTS, "REF_AUDIO_OVERRIDES", {}) or {},
                        ensure_ascii=False),
+            server_config.LLM.LLM_USER_NAME,
+            server_config.LLM.USER_GENDER,
+            server_config.LLM.USER_BIRTH,
+            json.dumps(server_config.LLM.CHARACTER_PROFILE or {}, ensure_ascii=False),
         )
 
         try:

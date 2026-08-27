@@ -1,0 +1,245 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# tests/manager/test_concept_gen.py
+# 캐릭터 컨셉 자동 생성 — 프롬프트 빌더(순수)·게이트 테스트. llama-server는 띄우지 않는다.
+# ──────────────────────────────────────────────────────────────────────────────
+import asyncio
+
+import pytest
+
+from Core.manager import concept_gen
+
+
+def test_build_messages_includes_only_filled_fields():
+    msgs = concept_gen.build_messages(
+        "루시아", "멜리사",
+        {"traits": "다정함", "speech": "반말", "job": "", "likes": None})
+    assert msgs[0]["role"] == "system"
+    user = msgs[1]["content"]
+    assert "캐릭터 이름: 루시아" in user
+    assert "사용자 이름: 멜리사" in user
+    assert "성격·특성: 다정함" in user
+    assert "말투: 반말" in user
+    assert "직업" not in user            # 빈 값 생략
+    assert "좋아하는 것" not in user     # None 생략
+
+
+def test_build_messages_forbids_placeholders_in_instruction():
+    msgs = concept_gen.build_messages("루시아", "", {})
+    assert "변수" in msgs[0]["content"] or "플레이스홀더" in msgs[0]["content"]
+    assert "사용자 이름" not in msgs[1]["content"]   # 유저 이름 비면 생략
+
+
+def test_build_search_messages_forbids_placeholders_and_carries_concept():
+    msgs = concept_gen.build_search_messages("당신은 루시아입니다.")
+    assert msgs[0]["role"] == "system"
+    assert "변수" in msgs[0]["content"] or "플레이스홀더" in msgs[0]["content"]
+    assert msgs[1]["role"] == "user"
+    assert "당신은 루시아입니다." in msgs[1]["content"]
+
+
+class _Proc:
+    def __init__(self, alive): self.alive = alive
+
+
+class _Sup:
+    def __init__(self, alive): self.procs = {"main": _Proc(alive), "llm": _Proc(False)}
+
+
+def test_generate_rejects_while_server_running():
+    with pytest.raises(concept_gen.ConceptGenBusy):
+        asyncio.run(concept_gen.generate({}, _Sup(alive=True), bus=None))
+
+
+def test_generate_rejects_when_model_unset(monkeypatch):
+    import Core.runtime.server_config as sc
+    monkeypatch.setattr(sc.LLM, "LOCATION", "")
+    monkeypatch.setattr(sc.LLM, "LOCATION_MODEL", "")
+    with pytest.raises(concept_gen.ConceptGenError):
+        asyncio.run(concept_gen.generate({}, _Sup(alive=False), bus=None))
+
+
+class _Bus:
+    def __init__(self): self.events = []
+    def publish(self, type_, payload): self.events.append((type_, payload))
+
+
+def test_generate_success_path_spawns_and_cleans_up(monkeypatch, tmp_path):
+    import Core.runtime.server_config as sc
+    monkeypatch.setattr(sc.LLM, "LOCATION", str(tmp_path))
+    monkeypatch.setattr(sc.LLM, "LOCATION_MODEL", "model.gguf")
+    monkeypatch.setattr(sc.LLM, "LLM_CHARACTER_NAME", "루시아")
+
+    killed = {"n": 0}
+
+    class _FakeProc:
+        returncode = None
+        def terminate(self): killed["n"] += 1
+        def kill(self): killed["n"] += 1
+        async def wait(self): return 0
+
+    async def fake_spawn(api_key):
+        return _FakeProc()
+
+    async def fake_wait_ready(proc):
+        return None
+
+    calls = {"n": 0, "messages": [], "max_tokens": []}
+
+    def fake_complete(messages, api_key, max_tokens=concept_gen.GEN_MAX_TOKENS):
+        calls["n"] += 1
+        calls["messages"].append(messages)
+        calls["max_tokens"].append(max_tokens)
+        return "당신은 루시아입니다." if calls["n"] == 1 else "검색 지시어입니다."
+
+    monkeypatch.setattr(concept_gen, "_spawn_llama", fake_spawn)
+    monkeypatch.setattr(concept_gen, "_wait_ready", fake_wait_ready)
+    monkeypatch.setattr(concept_gen, "_request_completion", fake_complete)
+
+    bus = _Bus()
+    out = asyncio.run(concept_gen.generate({}, _Sup(alive=False), bus))
+    assert out == {"concept": "당신은 루시아입니다.", "search": "검색 지시어입니다."}
+    assert killed["n"] >= 1                              # 임시 프로세스 정리 보장
+    # 2회차(검색 지시어) 호출에는 1회차 결과(컨셉)가 컨텍스트로 포함돼야 한다
+    assert "당신은 루시아입니다." in calls["messages"][1][1]["content"]
+    # 검색 지시어 호출은 소형 상한(SEARCH_MAX_TOKENS)을 써야 한다
+    assert calls["max_tokens"] == [concept_gen.GEN_MAX_TOKENS, concept_gen.SEARCH_MAX_TOKENS]
+    stages = [p["stage"] for t, p in bus.events if t == "concept_gen"]
+    assert stages[0] == "loading" and stages[-1] == "done"
+    assert "generating" in stages and "generating_search" in stages
+    assert stages.index("generating") < stages.index("generating_search")
+
+
+def test_generate_failure_still_cleans_up(monkeypatch, tmp_path):
+    import Core.runtime.server_config as sc
+    monkeypatch.setattr(sc.LLM, "LOCATION", str(tmp_path))
+    monkeypatch.setattr(sc.LLM, "LOCATION_MODEL", "model.gguf")
+
+    killed = {"n": 0}
+
+    class _FakeProc:
+        returncode = None
+        def terminate(self): killed["n"] += 1
+        def kill(self): killed["n"] += 1
+        async def wait(self): return 0
+
+    async def fake_spawn(api_key): return _FakeProc()
+    async def fake_wait_ready(proc):
+        raise concept_gen.ConceptGenError("로드 실패")
+
+    monkeypatch.setattr(concept_gen, "_spawn_llama", fake_spawn)
+    monkeypatch.setattr(concept_gen, "_wait_ready", fake_wait_ready)
+
+    bus = _Bus()
+    with pytest.raises(concept_gen.ConceptGenError):
+        asyncio.run(concept_gen.generate({}, _Sup(alive=False), bus))
+    assert killed["n"] >= 1
+    stages = [p["stage"] for t, p in bus.events if t == "concept_gen"]
+    assert stages[-1] == "error"
+
+
+def test_generate_spawn_failure_publishes_error_stage(monkeypatch, tmp_path):
+    import Core.runtime.server_config as sc
+    monkeypatch.setattr(sc.LLM, "LOCATION", str(tmp_path))
+    monkeypatch.setattr(sc.LLM, "LOCATION_MODEL", "model.gguf")
+
+    async def fake_spawn(api_key):
+        raise concept_gen.ConceptGenError("바이너리 준비 실패")
+    monkeypatch.setattr(concept_gen, "_spawn_llama", fake_spawn)
+
+    bus = _Bus()
+    with pytest.raises(concept_gen.ConceptGenError):
+        asyncio.run(concept_gen.generate({}, _Sup(alive=False), bus))
+    stages = [p["stage"] for t, p in bus.events if t == "concept_gen"]
+    assert stages[0] == "loading" and stages[-1] == "error"
+
+
+def test_spawn_llama_uses_full_context_and_api_key(monkeypatch, tmp_path):
+    """-np 슬롯 분할 보정: -c는 llm_total_context(4096)로, --api-key는 요청 키로."""
+    import Core.LlamaCpp.binaries as binaries
+    import Core.LlamaCpp.server_args as server_args
+    import Core.runtime.process_utils as process_utils
+    import Core.runtime.server_config as sc
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(sc.LLM, "LOCATION", str(tmp_path))
+    monkeypatch.setattr(sc.LLM, "LOCATION_MODEL", "model.gguf")
+    monkeypatch.setattr(binaries, "resolve_server_binary",
+                        lambda base: SimpleNamespace(exe_path="llama-server.exe",
+                                                     bin_dir=str(tmp_path), env={}))
+    monkeypatch.setattr(server_args, "resolve_model_files",
+                        lambda *a, **kw: ("mmproj.gguf", "", ""))
+    monkeypatch.setattr(process_utils, "is_port_free", lambda host, port: True)
+
+    captured = {}
+
+    async def fake_exec(exe, *args, **kw):
+        captured["args"] = list(args)
+        return SimpleNamespace(returncode=None)
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_exec)
+
+    asyncio.run(concept_gen._spawn_llama("test-key"))
+    args = captured["args"]
+    ctx = int(args[args.index("-c") + 1])
+    assert ctx == server_args.llm_total_context(4096)   # 슬롯 분할 보정
+    assert args[args.index("--api-key") + 1] == "test-key"
+
+
+# ── 라우트: /api/character/generate, /api/server/start 상호배제 가드 ─────────
+def test_generate_route_maps_errors(monkeypatch):
+    from types import SimpleNamespace
+
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from Core.manager.routes import character as character_routes
+
+    async def busy(fields, supervisor, bus):
+        raise concept_gen.ConceptGenBusy("서버 구동 중")
+    monkeypatch.setattr(character_routes.concept_gen, "generate", busy)
+
+    app = FastAPI()
+    ctx = SimpleNamespace(supervisor=_Sup(alive=True), bus=_Bus())
+    app.include_router(character_routes.build_router(ctx))
+    client = TestClient(app)
+    res = client.post("/api/character/generate", json={"profile": {}})
+    assert res.status_code == 409
+
+    async def fail(fields, supervisor, bus):
+        raise concept_gen.ConceptGenError("모델 미설정")
+    monkeypatch.setattr(character_routes.concept_gen, "generate", fail)
+    res = client.post("/api/character/generate", json={"profile": {}})
+    assert res.status_code == 400
+
+    async def ok(fields, supervisor, bus):
+        return {"concept": "당신은 루시아입니다.", "search": "검색 지시어입니다."}
+    monkeypatch.setattr(character_routes.concept_gen, "generate", ok)
+    res = client.post("/api/character/generate", json={"profile": {}})
+    assert res.status_code == 200 and res.json() == {
+        "ok": True, "concept": "당신은 루시아입니다.", "search": "검색 지시어입니다."}
+
+
+def test_server_start_route_rejects_while_generating(monkeypatch):
+    """컨셉 생성 중에는 /api/server/start가 409로 거부돼야 한다 (상호배타 가드)."""
+    from types import SimpleNamespace
+
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from Core.manager.routes import system as system_routes
+
+    monkeypatch.setattr(system_routes.concept_gen, "is_running", lambda: True)
+
+    calls = {"fire": 0}
+
+    def fire(coro, label):
+        calls["fire"] += 1
+        coro.close()      # 호출되면 안 되지만, 혹시 몰라 코루틴 경고는 막아 둔다
+
+    ctx = SimpleNamespace(
+        supervisor=_Sup(alive=False), downloads=None, update_service=None, fire=fire)
+    app = FastAPI()
+    app.include_router(system_routes.build_router(ctx))
+    client = TestClient(app)
+    res = client.post("/api/server/start")
+    assert res.status_code == 409
+    assert calls["fire"] == 0

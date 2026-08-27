@@ -79,14 +79,21 @@ class LLM:
     
     # 시스템 리소스
     CPU_THREADS = 1             # CPU 스레드 수
-    CONTEXT = 1024              # 컨텍스트 길이 (cache_size)
+    # 슬롯당 컨텍스트 길이(cache_size). llama-server의 -c는 여기에 슬롯 수를 곱한 값이다
+    # (Core/LlamaCpp/server_args.llm_total_context). 자비스 도구 카탈로그(88개)가
+    # 프롬프트에서 8천 토큰 가까이 먹기 때문에 10,240에서 12,288로 올렸다(2026-08-27,
+    # 스펙 부록 C.7). DDL DEFAULT(sql_schema.serverSettings.context_length)와 같아야 한다 —
+    # 기존 사용자의 저장값은 sql_schema.VALUE_MIGRATIONS가 1회 상향한다.
+    CONTEXT = 12288
 
     # 프롬프트 템플릿 (DB 또는 config.json에서 로드)
     LLM_CHAT_FORMAT: str = ""
     LLM_RAG_SEARCH_FORMAT: str = ""
-    LLM_FEEDBACK_FORMAT: str = ""
     LLM_CHARACTER_NAME: str = ""
     LLM_USER_NAME: str = ""
+    USER_GENDER: str = ""     # 유저 성별 (프롬프트 인적 정보용, 자유 문자열)
+    USER_BIRTH: str = ""      # 유저 생년월일 yyyy-MM-dd
+    CHARACTER_PROFILE: dict = {}   # 컨셉 생성 재료 (gender/birth/traits/speech/relation/job/likes/dislikes/taboo/first_person)
 
     # 대화 기억 설정
     MEMORY_SUMMARY_ENABLE = True   # 장기기억(롤링 요약) 사용 여부
@@ -187,7 +194,9 @@ DB_TO_APPLY = {
     "memory_summary_enable": "MEMORY_SUMMARY_ENABLE",
     "filter_use_gpu": "FILTER_USE_GPU", "filter_gpu_index": "FILTER_GPU_INDEX",
     "character_name": "CHARACTER_NAME", "character_concept": "CHARACTER_CONCEPT",
-    "command_feedback": "COMMAND_FEEDBACK", "command_search": "COMMAND_SEARCH",
+    "command_search": "COMMAND_SEARCH",
+    "user_name": "USER_NAME", "user_gender": "USER_GENDER",
+    "user_birth": "USER_BIRTH", "character_profile": "CHARACTER_PROFILE",
     # 설정 SQLite 단일화(2026-08-07): config.json에만 있던 값들
     "gpu_devices": "GPU_DEVICES",
     "llama_host": "LLAMA_HOST", "llama_port": "LLAMA_PORT",
@@ -251,13 +260,25 @@ def _apply(data: dict):
     LLM.FREQUENCY_PENALTY = data.get("LLM_FREQUENCY_PENALTY", "0.0")
     
     LLM.CPU_THREADS = int(data.get("CPU_THREADS", 1))
-    LLM.CONTEXT = data.get("CONTEXT", 1024)
+    LLM.CONTEXT = data.get("CONTEXT", 12288)
 
     LLM.LLM_CHARACTER_NAME = data.get("CHARACTER_NAME","")
     LLM.LLM_CHAT_FORMAT = data.get("CHARACTER_CONCEPT", "")
-    LLM.LLM_FEEDBACK_FORMAT = data.get("COMMAND_FEEDBACK", "")
     LLM.LLM_RAG_SEARCH_FORMAT = data.get("COMMAND_SEARCH", "")
-    
+
+    LLM.LLM_USER_NAME = data.get("USER_NAME", "")
+    LLM.USER_GENDER = data.get("USER_GENDER", "")
+    LLM.USER_BIRTH = data.get("USER_BIRTH", "")
+    # 컨셉 생성 재료 — DB에는 JSON 문자열로 저장되므로 GPU_DEVICES와 같은 방식으로 정규화한다.
+    # 빈 문자열/깨진 JSON/dict가 아닌 값은 전부 {} (컨셉 생성 불가 → 무효).
+    profile = data.get("CHARACTER_PROFILE", {})
+    if isinstance(profile, str):
+        try:
+            profile = json.loads(profile) if profile.strip() else {}
+        except ValueError:
+            profile = {}
+    LLM.CHARACTER_PROFILE = profile if isinstance(profile, dict) else {}
+
     LLM.MEMORY_SUMMARY_ENABLE = bool(data.get("MEMORY_SUMMARY_ENABLE", True))
     LLM.OBSERVE_HASH_THRESHOLD = int(data.get("OBSERVE_HASH_THRESHOLD", 10))
     LLM.OBSERVE_TEMPERATURE = float(data.get("OBSERVE_TEMPERATURE", 0.3))
@@ -323,8 +344,10 @@ def snapshot() -> dict:
         "CPU_THREADS": LLM.CPU_THREADS, "CONTEXT": LLM.CONTEXT,
         "CHARACTER_NAME": LLM.LLM_CHARACTER_NAME,
         "CHARACTER_CONCEPT": LLM.LLM_CHAT_FORMAT,
-        "COMMAND_FEEDBACK": LLM.LLM_FEEDBACK_FORMAT,
         "COMMAND_SEARCH": LLM.LLM_RAG_SEARCH_FORMAT,
+        "USER_NAME": LLM.LLM_USER_NAME, "USER_GENDER": LLM.USER_GENDER,
+        "USER_BIRTH": LLM.USER_BIRTH,
+        "CHARACTER_PROFILE": dict(LLM.CHARACTER_PROFILE),
         "MEMORY_SUMMARY_ENABLE": LLM.MEMORY_SUMMARY_ENABLE,
         "OBSERVE_HASH_THRESHOLD": LLM.OBSERVE_HASH_THRESHOLD,
         "OBSERVE_TEMPERATURE": LLM.OBSERVE_TEMPERATURE,

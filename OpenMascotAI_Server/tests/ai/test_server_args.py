@@ -251,5 +251,12 @@ def test_parallel_slots_and_separate_kv_always_explicit():
 def test_total_context_multiplies_by_slot_count():
     """슬롯별 독립 KV는 -c를 슬롯 수로 균등 분할하므로, 채팅 슬롯이 CONTEXT를 온전히
     갖도록 슬롯 수만큼 곱한다."""
-    assert llm_total_context(10240) == 2 * 10240
+    assert llm_total_context(12288) == 2 * 12288 == 24576
     assert llm_total_context(4096) == 8192
+
+
+def test_total_context_at_the_shipped_default():
+    """기본 설정(슬롯당 12,288)에서 llama-server가 받는 -c — VRAM 추정의 기준값이다.
+    실측 기울기(총 컨텍스트 1024토큰당 약 0.2GB, gemma-4 31B f16 KV)로 -np 2 → 약 25.5GB."""
+    import Core.db.sql_schema as sql_schema
+    assert llm_total_context(sql_schema.DEFAULT_SLOT_CONTEXT) == 24576

@@ -1,6 +1,6 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # tests/test_server_logging.py
-# 서버 직접 로그 기록 테스트 — chat/observe/notification/feedback 응답 시점에
+# 서버 직접 로그 기록 테스트 — chat/observe/notification 응답 시점에
 # 서버가 logs 테이블에 기록한다 (기존 Unity 클라이언트의 INSERT/UPDATE 이관).
 # 실DB(tmp_path SQLite)로 왕복 검증. 기록 실패는 응답 전송을 막지 않아야 한다.
 # ──────────────────────────────────────────────────────────────────────────────
@@ -69,7 +69,6 @@ def test_chat_result_writes_log(chat_env):
     assert row["user"] == "오늘 날씨 어때?"
     assert row["assistant"] == "안녕하세요, 반가워요!"
     assert row["emotion"] == "Joy"
-    assert row["isFeedback"] == 0
     assert row["userTime"] and row["assistantTime"]
 
 
@@ -160,42 +159,3 @@ def test_notification_writes_background_event(db_env, monkeypatch):
     assert rows[0]["user"] == "System:BackgroundEvent"
     assert rows[0]["assistant"] == "새 메시지가 왔네요!"
     assert rows[0]["emotion"] == "Surprise"
-
-
-# ── feedback ─────────────────────────────────────────────────────
-
-def test_feedback_updates_log(db_env, monkeypatch):
-    log_id = DatabaseManager().insert_log("질문", "원래 응답", "Neutral")
-    assert log_id is not None
-
-    monkeypatch.setattr(handlers.chat, "generate_llm_response",
-                        lambda *a, **kw: "개선된 응답")
-
-    ws = FakeWebSocket()
-    asyncio.run(handlers.handle_feedback(
-        ws, {"feedback": "말투를 부드럽게 해줘", "number": log_id}))
-
-    assert ws.sent[-1] == {"op": "feedback_result", "result": "개선된 응답"}
-    rows = _fetch_logs()
-    assert len(rows) == 1
-    row = rows[0]
-    assert row["isFeedback"] == 1
-    assert row["feedbackData"] == "개선된 응답"
-    assert row["feedbackHint"] == "말투를 부드럽게 해줘"
-
-
-def test_feedback_update_failure_does_not_block_reply(db_env, monkeypatch):
-    log_id = DatabaseManager().insert_log("질문", "원래 응답", "Neutral")
-
-    monkeypatch.setattr(handlers.chat, "generate_llm_response",
-                        lambda *a, **kw: "개선된 응답")
-
-    def boom(self, *args, **kwargs):
-        raise RuntimeError("DB 죽음")
-
-    monkeypatch.setattr(handlers.chat.DatabaseManager, "update_feedback", boom)
-
-    ws = FakeWebSocket()
-    asyncio.run(handlers.handle_feedback(ws, {"feedback": "힌트", "number": log_id}))
-
-    assert ws.sent[-1] == {"op": "feedback_result", "result": "개선된 응답"}

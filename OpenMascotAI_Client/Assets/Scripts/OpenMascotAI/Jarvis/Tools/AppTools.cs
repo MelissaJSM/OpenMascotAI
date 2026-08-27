@@ -1,0 +1,260 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using OpenMascotAI.Jarvis.Tools.Native;
+using OpenMascotAI.Settings;
+
+namespace OpenMascotAI.Jarvis.Tools
+{
+    /// <summary>앱·프로세스 도구(launch_app·close_app·restart_app·list_processes·kill_process·is_running).</summary>
+    public static class AppTools
+    {
+        public static IEnumerable<IJarvisTool> Create(JarvisPaths paths)
+        {
+            yield return new LambdaTool("launch_app", JarvisCategories.App,
+                                        (a, h, ct) => Task.FromResult(Launch(a.GetString("name_or_path"), a.GetString("args"), paths, h?.Settings)),
+                                        risk: a =>
+                                        {
+                                            // 셸 호스트에 인자를 붙이거나 스크립트를 실행하는 건 run_powershell과 같은 위험 —
+                                            // 실행 경로와 같은 ResolveTarget으로 판정해 우회를 막는다(인자 없는 cmd는 콘솔만 열리므로 안전).
+                                            var raw = a.GetString("name_or_path");
+                                            var t = AppAliases.ResolveTarget(raw, paths, false);
+                                            if (t == null) return null;
+                                            if (AppAliases.IsScriptFile(t)) return JarvisRiskGroups.Powershell;
+                                            var args = a.GetString("args");
+                                            if (string.IsNullOrWhiteSpace(args)) return null;
+                                            // 탐색기는 폴더 열기가 흔하므로 인자가 실행 파일·스크립트일 때만 확인을 받는다(ShellLaunch.IsShellish와 같은 규칙).
+                                            if (AppAliases.IsExplorer(t) || AppAliases.IsExplorer(raw))
+                                                return AppAliases.IsExecutableFile(args) ? JarvisRiskGroups.Powershell : null;
+                                            // 이름("Windows PowerShell")·바로가기(.lnk) 둘 다 본다 — 시작 메뉴 색인이 없어도 같은 결론이어야 한다.
+                                            if (AppAliases.IsShellHost(t) || AppAliases.IsShellHost(raw)
+                                                || AppAliases.IsShortcut(t) || AppAliases.IsShortcut(raw))
+                                                return JarvisRiskGroups.Powershell;
+                                            return null;
+                                        });
+            yield return new LambdaTool("close_app", JarvisCategories.App, (a, h, ct) => Task.FromResult(Close(a.GetString("name"), a.GetBool("force"))),
+                                        risk: a => a.GetBool("force") ? JarvisRiskGroups.ForceKill : null);
+            yield return new LambdaTool("restart_app", JarvisCategories.App, async (a, h, ct) =>
+            {
+                var name = a.GetString("name"); var path = FindProcessPath(name);
+                Close(name, false); await Task.Delay(1500, ct).ConfigureAwait(false);
+                return Launch(path ?? name, null, paths, h?.Settings);
+            });
+            yield return new LambdaTool("list_processes", JarvisCategories.App, async (a, h, ct) => await ListProcesses(a.GetString("sort", "cpu"), a.GetInt("top", 10), ct).ConfigureAwait(false));
+            yield return new LambdaTool("kill_process", JarvisCategories.App, (a, h, ct) => Task.FromResult(Kill(a.GetString("name_or_pid"))), risk: _ => JarvisRiskGroups.ForceKill);
+            yield return new LambdaTool("is_running", JarvisCategories.App, (a, h, ct) =>
+            {
+                var name = a.GetString("name");
+                var procs = FindProcesses(name).ToList();
+                bool on = procs.Count > 0;
+                DisposeAll(procs);
+                return Task.FromResult(ToolOutcome.Success(on ? $"running: {name}" : $"not running: {name}"));
+            });
+        }
+
+        public static ToolOutcome Launch(string nameOrPath, string args, JarvisPaths paths, JarvisSettings settings = null)
+        {
+            if (string.IsNullOrWhiteSpace(nameOrPath)) return ToolOutcome.Failure("missing name_or_path");
+            string target = AppAliases.ResolveTarget(nameOrPath, paths);
+            // 허용 대상 검사 + 셸/스크립트 게이트는 ShellLaunch 한 곳에 있다(open_with·open_path와 같은 규칙).
+            return ShellLaunch.Open(target, args, settings, $"launched: {target}");
+        }
+
+        static readonly string[] StartMenuRoots =
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms),
+            Environment.GetFolderPath(Environment.SpecialFolder.Programs),
+        };
+
+        // ── 시작 메뉴 바로가기 색인(캐시) ──────────────────────────────────
+        // 시작 메뉴 전체를 훑는 건 수천 개 파일 열거라 수백 ms가 걸린다. 위험 판정(RiskGroup)은
+        // 디스패처가 메인스레드에서 동기로 부르므로 절대 훑으면 안 된다 — 색인이 준비돼 있을 때만 쓴다.
+        const int CacheMinutes = 5;
+        static readonly object CacheLock = new object();
+        /// <summary>루트별 (소문자 파일이름, 전체 경로) 목록 — 루트 순서(공용 → 사용자)가 우선순위다.</summary>
+        static List<KeyValuePair<string, string>>[] _index;
+        static DateTime _indexBuilt;
+        static bool _indexBuilding;
+
+        /// <summary>시작 메뉴에서 바로가기 찾기 — 색인이 없으면 여기서 만든다(느릴 수 있으니 실행 경로에서만).</summary>
+        public static string FindStartMenuShortcut(string name)
+            => Lookup(name, EnsureIndex(true));
+
+        /// <summary>이미 만들어 둔 색인으로만 찾는다 — 없으면 백그라운드 준비만 시키고 null(위험 판정 전용).</summary>
+        public static string FindStartMenuShortcutCached(string name)
+            => Lookup(name, EnsureIndex(false));
+
+        static List<KeyValuePair<string, string>>[] EnsureIndex(bool build)
+        {
+            lock (CacheLock)
+            {
+                bool fresh = _index != null && (DateTime.UtcNow - _indexBuilt).TotalMinutes < CacheMinutes;
+                if (fresh) return _index;
+                if (!build)
+                {
+                    // 오래됐어도 있는 색인은 그대로 쓰고(없으면 null), 갱신은 백그라운드에 맡긴다.
+                    if (!_indexBuilding)
+                    {
+                        _indexBuilding = true;
+                        Task.Run(() => { try { Rebuild(); } catch (Exception) { } finally { lock (CacheLock) _indexBuilding = false; } });
+                    }
+                    return _index;
+                }
+            }
+            Rebuild();
+            lock (CacheLock) return _index;
+        }
+
+        static void Rebuild()
+        {
+            var built = new List<KeyValuePair<string, string>>[StartMenuRoots.Length];
+            for (int i = 0; i < StartMenuRoots.Length; i++)
+            {
+                var list = new List<KeyValuePair<string, string>>();
+                built[i] = list;
+                var root = StartMenuRoots[i];
+                if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) continue;
+                try
+                {
+                    foreach (var f in Directory.EnumerateFiles(root, "*.lnk", SearchOption.AllDirectories))
+                        list.Add(new KeyValuePair<string, string>(Path.GetFileNameWithoutExtension(f).ToLowerInvariant(), f));
+                }
+                catch (Exception) { }
+            }
+            lock (CacheLock) { _index = built; _indexBuilt = DateTime.UtcNow; }
+        }
+
+        /// <summary>완전 일치 → 접두 일치 → 부분 일치 순, 앞 루트(공용 프로그램)가 우선.</summary>
+        static string Lookup(string name, List<KeyValuePair<string, string>>[] index)
+        {
+            if (index == null || string.IsNullOrWhiteSpace(name)) return null;
+            var key = name.Trim().ToLowerInvariant();
+            foreach (var list in index)
+            {
+                string best = null; int bestScore = int.MaxValue;
+                foreach (var kv in list)
+                {
+                    var fn = kv.Key;
+                    int score = fn == key ? 0 : fn.StartsWith(key, StringComparison.Ordinal) ? 1 : fn.Contains(key) ? 2 : -1;
+                    if (score >= 0 && score < bestScore) { best = kv.Value; bestScore = score; if (score == 0) break; }
+                }
+                if (best != null) return best;
+            }
+            return null;
+        }
+
+        /// <summary>자기 자신(마스코트 프로세스)의 pid. 조회 실패 시 0(어떤 pid와도 같지 않다).</summary>
+        static int SelfPid { get { try { return Process.GetCurrentProcess().Id; } catch { return 0; } } }
+
+        /// <summary>close_app·kill_process가 마스코트 자신을 끄지 못하도록 자기 프로세스는 결과에서 제외한다.</summary>
+        public static IEnumerable<Process> FindProcesses(string name)
+        {
+            var pn = AppAliases.ProcessNameFor(name);
+            if (string.IsNullOrEmpty(pn)) return Enumerable.Empty<Process>();
+            Process[] all; try { all = Process.GetProcesses(); } catch { return Enumerable.Empty<Process>(); }
+            int self = SelfPid;
+            var exact = all.Where(p => p.Id != self && string.Equals(p.ProcessName, pn, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (exact.Count > 0) { DisposeExcept(all, exact); return exact; }
+            // 창 제목으로도 찾는다("카카오톡" 창 등)
+            var byTitle = new HashSet<int>(Win32.ListWindows(pid => "").Where(w => w.Title.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0).Select(w => w.Pid));
+            var hits = all.Where(p => p.Id != self && byTitle.Contains(p.Id)).ToList();
+            DisposeExcept(all, hits);
+            return hits;
+        }
+
+        /// <summary>고른 것만 남기고 나머지 Process 핸들은 즉시 닫는다 — GetProcesses()는 프로세스마다 핸들을 연다.</summary>
+        static void DisposeExcept(Process[] all, List<Process> keep)
+        {
+            foreach (var p in all) if (!keep.Contains(p)) { try { p.Dispose(); } catch (Exception) { } }
+        }
+
+        /// <summary>FindProcesses가 돌려준 목록을 다 쓰고 닫는다(호출자 책임).</summary>
+        public static void DisposeAll(IEnumerable<Process> procs)
+        {
+            if (procs == null) return;
+            foreach (var p in procs) { try { p.Dispose(); } catch (Exception) { } }
+        }
+
+        static string FindProcessPath(string name)
+        {
+            var procs = FindProcesses(name).ToList();
+            try
+            {
+                foreach (var p in procs) { try { return p.MainModule?.FileName; } catch { } }
+                return null;
+            }
+            finally { DisposeAll(procs); }
+        }
+
+        public static ToolOutcome Close(string name, bool force)
+        {
+            var procs = FindProcesses(name).ToList();
+            if (procs.Count == 0) return ToolOutcome.Failure("not_running", $"'{name}' 실행 중이 아님");
+            int n = 0;
+            try
+            {
+                foreach (var p in procs)
+                {
+                    try
+                    {
+                        if (force) { p.Kill(); n++; continue; }
+                        if (p.MainWindowHandle != IntPtr.Zero) { Win32.PostMessage(p.MainWindowHandle, Win32.WM_CLOSE, IntPtr.Zero, IntPtr.Zero); n++; }
+                        else if (p.CloseMainWindow()) n++;
+                    }
+                    catch { }
+                }
+            }
+            finally { DisposeAll(procs); }
+            return n > 0 ? ToolOutcome.Success($"{(force ? "killed" : "closed")}: {name} ({n})") : ToolOutcome.Failure("no_window", "닫을 창이 없어요(백그라운드 프로세스) — force=true로 종료 가능");
+        }
+
+        public static ToolOutcome Kill(string nameOrPid)
+        {
+            try
+            {
+                if (int.TryParse(nameOrPid, out int pid))
+                {
+                    if (pid == SelfPid) return ToolOutcome.Failure("refused", "자기 자신은 종료할 수 없어요");
+                    using (var p = Process.GetProcessById(pid)) p.Kill();
+                    return ToolOutcome.Success($"killed pid {pid}");
+                }
+                return Close(nameOrPid, true);
+            }
+            catch (Exception e) { return ToolOutcome.Failure("kill_failed", e.Message); }
+        }
+
+        static async Task<ToolOutcome> ListProcesses(string sort, int top, CancellationToken ct)
+        {
+            top = Math.Max(1, Math.Min(50, top));
+            var procs = Process.GetProcesses();
+            var rows = new List<(string name, int pid, double cpu, long mem)>();
+            try
+            {
+                var t0 = new Dictionary<int, TimeSpan>();
+                foreach (var p in procs) { try { t0[p.Id] = p.TotalProcessorTime; } catch { } }
+                await Task.Delay(500, ct).ConfigureAwait(false);
+                int cores = Environment.ProcessorCount;
+                foreach (var p in procs)
+                {
+                    try
+                    {
+                        double cpu = 0;
+                        if (t0.TryGetValue(p.Id, out var a)) cpu = (p.TotalProcessorTime - a).TotalMilliseconds / 500.0 / cores * 100.0;
+                        rows.Add((p.ProcessName, p.Id, cpu, p.WorkingSet64));
+                    }
+                    catch { }
+                }
+            }
+            finally { DisposeAll(procs); }   // GetProcesses()가 연 핸들은 전부 닫는다
+            var sorted = sort == "memory" ? rows.OrderByDescending(r => r.mem) : rows.OrderByDescending(r => r.cpu);
+            var sb = new StringBuilder();
+            foreach (var r in sorted.Take(top)) sb.AppendLine($"{r.name} (pid {r.pid}) cpu {r.cpu:F1}% mem {r.mem / 1048576} MB");
+            return ToolOutcome.Success(sb.ToString().TrimEnd());
+        }
+    }
+}

@@ -5,17 +5,17 @@ using OpenMascotAI.Server;
 using OpenMascotAI.Windows;
 using UnityEngine;
 using UnityEngine.UI;
-using S = OpenMascotAI.Settings.SettingsService;
 
 namespace OpenMascotAI.GUI
 {
-    /// <summary>UiRuntimeBootstrap의 설정창 탭 배선 — NavRail 12탭 전환과 탭별 위젯(가이드·초기화·업데이트·디버그·잠금·비밀번호·캐포처·생년월일) 부분(partial).</summary>
+    /// <summary>UiRuntimeBootstrap의 설정창 탭 배선 — NavRail 13탭 전환과 탭별 위젯(가이드·초기화·업데이트·디버그·자비스·잠금·비밀번호·캡처) 부분(partial).</summary>
     public static partial class UiRuntimeBootstrap
     {
         /// <summary>
-        /// NavRail 탭 버튼 12개(= TabsEnum) 배선. 씬 실측 경로 SettingPanel/NavRail/NavButtons —
-        /// 자식은 생성 순서(= TabsEnum 순서) 그대로 Nav_Live2D / Nav_그래픽 / Nav_서버 /
-        /// Nav_음성 / Nav_기타 / … / Nav_초기화 / Nav_업데이트 / Nav_디버그이며 각각 Button을 보유한다.
+        /// NavRail 탭 버튼 13개(= TabsEnum) 배선. 씬 실측 경로 SettingPanel/NavRail/NavButtons.
+        /// 자식 순서는 SettingTabOrderBaker.Order가 정하며 그 순서가 곧 TabsEnum 값이다.
+        /// NavButtons에는 그룹 구분선도 자식으로 섞여 있으므로 **Button을 가진 자식만** 센다 —
+        /// 그래야 i번째 버튼이 TabsEnum i번 탭이 된다.
         ///
         /// tabButtons 리스트 자체는 T6이 이미 직렬화했지만(씬 YAML 실측 5건),
         /// 재대입해도 동일 참조라 무해하고 "탭 버튼의 권위 있는 출처는 NavRail"이라는
@@ -72,18 +72,23 @@ namespace OpenMascotAI.GUI
             else Debug.LogWarning("[UiBootstrap] NavRail에 NavRailSelection 없음 — 선택 마커 동기화 생략");
         }
 
-        /// <summary>탭 인덱스 → SettingController.OnTab* (UISettingEnums.TabsEnum 순서).</summary>
+        /// <summary>
+        /// 탭 인덱스 → SettingController.OnTab*.
+        ///
+        /// 숫자가 아니라 TabsEnum으로 분기한다 — 탭 순서는 SettingTabOrderBaker.Order가
+        /// 정하고 enum 값이 그걸 따라 움직이므로, 여기에 숫자를 적어 두면 재배치 때마다
+        /// 조용히 엉뚱한 탭을 여는 두 번째 정의가 된다.
+        /// 나머지 탭은 고유 부수효과가 없어 인덱스 하나로 처리한다(6차).
+        /// </summary>
         static void InvokeTab(SettingController sc, int index)
         {
-            switch (index)
+            switch ((UISettingEnums.TabsEnum)index)
             {
-                case 0: sc.OnTabLive2D(); break;
-                case 1: sc.OnTabGrapic(); break;
-                case 2: sc.OnTabServer(); break;
-                case 3: sc.OnTabVoice(); break;
-                case 4: sc.OnTabEtc(); break;
-                // 5~9(잠금/비밀번호/가이드/About/초기화)는 탭 고유 부수효과가 없어
-                // 인덱스 하나로 처리 (6차).
+                case UISettingEnums.TabsEnum.Live2D:  sc.OnTabLive2D(); break;
+                case UISettingEnums.TabsEnum.Graphic: sc.OnTabGrapic(); break;
+                case UISettingEnums.TabsEnum.Server:  sc.OnTabServer(); break;
+                case UISettingEnums.TabsEnum.Voice:   sc.OnTabVoice(); break;
+                case UISettingEnums.TabsEnum.Etc:     sc.OnTabEtc(); break;
                 default: sc.OnTabSimple(index); break;
             }
         }
@@ -119,9 +124,12 @@ namespace OpenMascotAI.GUI
         }
 
         /// <summary>
-        /// 초기화 탭 버튼 배선 (6차). 팝업의 문구·확인 버튼은 AlartDimmer 프리팹 내부
-        /// 오브젝트라 탭으로 옮길 수 없어(실측), 탭에는 안내 문구 + 버튼만 두고 버튼이
-        /// 기존 확인 팝업을 띄운다. 되돌릴 수 없는 동작이라 확인 단계를 없애지 않는 편이 맞다.
+        /// 초기화 탭 배선. '초기화'는 팝업 대신 **같은 탭 안의 확인 카드**(베이크: ResetTabBaker)를
+        /// 연다 — 잠금 탭과 같은 방식이다. 되돌릴 수 없는 동작이라 확인 단계 자체는 유지한다.
+        ///
+        /// 전에는 AlartDimmerReset 팝업을 띄웠다. 팝업 내용을 탭으로 옮길 수 없다는 제약 때문이었는데,
+        /// 잠금 탭이 '옮기는 대신 카드를 새로 만드는' 방법으로 이미 우회한 것을 초기화에도 적용했다.
+        /// 팝업 자체는 씬에 남는다(CharacterUiBaker가 복제 원본·외관 기준으로 쓴다).
         /// </summary>
         static void WireResetTab(RectTransform settingRt, ProgramRebooter rebooter)
         {
@@ -136,8 +144,27 @@ namespace OpenMascotAI.GUI
             { Debug.LogError("[UiBootstrap] 초기화 탭 ResetRow/버튼 미발견 — 초기화 불능"); return; }
             if (rebooter == null)
             { Debug.LogError("[UiBootstrap] ProgramRebooter 미발견 — 초기화 버튼 죽음"); return; }
-            btn.onClick.AddListener(rebooter.AlertDisplayReset);
-            Debug.Log("[UiBootstrap] 초기화 탭 버튼 배선 완료 (확인 팝업 경유)");
+
+            var confirm = FindByName(page, "ConfirmCard");
+            var ok = FindByName(page, "ConfirmOk")?.GetComponent<Button>();
+            var cancel = FindByName(page, "ConfirmCancel")?.GetComponent<Button>();
+            if (confirm == null || ok == null || cancel == null)
+            {
+                Debug.LogError($"[UiBootstrap] 초기화 탭 확인 카드 결손(ResetTabBaker 재실행 필요) — " +
+                               $"카드 {confirm != null}, 확인 {ok != null}, 취소 {cancel != null}");
+                return;   // 확인 없이 초기화되는 배선은 만들지 않는다
+            }
+
+            var confirmGo = confirm.gameObject;
+            confirmGo.SetActive(false);
+            btn.onClick.AddListener(() => confirmGo.SetActive(true));
+            cancel.onClick.AddListener(() => confirmGo.SetActive(false));
+            ok.onClick.AddListener(() =>
+            {
+                confirmGo.SetActive(false);
+                rebooter.OnReset();   // 설정 되돌리기 + IntroScene 재시작
+            });
+            Debug.Log("[UiBootstrap] 초기화 탭 배선 완료 (인라인 확인 카드)");
         }
 
         /// <summary>설정창 '업데이트' 탭(베이크: UpdateTabBaker) 배선 — 버전 표시·최신 확인·지금 업데이트(재시작). 토글은 SettingsBindingInstaller.</summary>
@@ -230,34 +257,6 @@ namespace OpenMascotAI.GUI
             { Debug.LogError("[UiBootstrap] ToggleManager 미발견 — 캡처 토글이 죽는다"); return; }
             toggle.onValueChanged.AddListener(_ => toggleManager.IsCaptureVisibleController(true));
             Debug.Log("[UiBootstrap] 스크린샷 포함 토글 배선 완료");
-        }
-
-        /// <summary>
-        /// 생년월일 입력 배선 (6차 F19). 씬에는 년·월·일 드롭다운 세 개만 구워져 있고
-        /// 옵션(연도 120개 등)은 여기서 채운다 — 목록을 씬에 굽으면 해가 바뀔 때마다
-        /// 다시 구워야 한다.
-        /// </summary>
-        static void WireBirthDate(RectTransform settingRt, SettingController settingCtrl)
-        {
-            var year = FindByName(settingRt, "BirthYear");
-            var month = FindByName(settingRt, "BirthMonth");
-            var day = FindByName(settingRt, "BirthDay");
-            if (year == null || month == null || day == null)
-            {
-                Debug.LogError($"[UiBootstrap] 생년월일 드롭다운 결손 — 년 {year != null}, " +
-                               $"월 {month != null}, 일 {day != null}");
-                return;
-            }
-            if (settingCtrl == null)
-            { Debug.LogError("[UiBootstrap] SettingController 미발견 — 생년월일 값 연결 실패"); return; }
-
-            var field = year.gameObject.AddComponent<BirthDateField>();
-            field.Bind(year.GetComponent<TMPro.TMP_Dropdown>(),
-                       month.GetComponent<TMPro.TMP_Dropdown>(),
-                       day.GetComponent<TMPro.TMP_Dropdown>(),
-                       System.DateTime.Now.Year);
-            settingCtrl.BirthDateField = field;
-            field.Value = S.Current.profile.birthDate;   // 저장값 반영 (첫 열기 전에도 맞게)
         }
     }
 }

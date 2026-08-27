@@ -1,0 +1,280 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Threading.Tasks;
+using OpenMascotAI.Jarvis.Tools.Native;
+using OpenMascotAI.Settings;
+
+namespace OpenMascotAI.Jarvis.Tools
+{
+    /// <summary>
+    /// 시스템 도구(볼륨·음소거·앱별 볼륨·전원·시스템 정보·배터리·휴지통·설정 페이지·다크 모드·배경화면).
+    /// 볼륨은 Core Audio COM(CoreAudio), 전원은 Win32/shutdown.exe, 나머지는 셸 URI·레지스트리.
+    /// </summary>
+    public static class SystemTools
+    {
+        public static IEnumerable<IJarvisTool> Create(JarvisPaths paths)
+        {
+            yield return new LambdaTool("set_volume", JarvisCategories.System, (a, h, ct) => Task.FromResult(Audio(() =>
+            {
+                int level = Math.Max(0, Math.Min(100, a.GetInt("level", 50)));
+                CoreAudio.SetMasterVolume(level);
+                return $"volume: {level}%";
+            })));
+
+            yield return new LambdaTool("get_volume", JarvisCategories.System, (a, h, ct) => Task.FromResult(Audio(()
+                => $"volume: {CoreAudio.GetMasterVolume()}%{(CoreAudio.GetMute() ? " (muted)" : "")}")));
+
+            yield return new LambdaTool("set_mute", JarvisCategories.System, (a, h, ct) => Task.FromResult(Audio(() =>
+            {
+                bool on = a.GetBool("on", true);
+                CoreAudio.SetMute(on);
+                return on ? "muted" : "unmuted";
+            })));
+
+            yield return new LambdaTool("set_app_volume", JarvisCategories.System, (a, h, ct) =>
+            {
+                string app = a.GetString("app");
+                if (string.IsNullOrWhiteSpace(app)) return Task.FromResult(ToolOutcome.Failure("missing app"));
+                int level = Math.Max(0, Math.Min(100, a.GetInt("level", 50)));
+                try
+                {
+                    int hits = CoreAudio.SetAppVolume(AppAliases.ProcessNameFor(app), level, ProcessNameOf);
+                    return Task.FromResult(hits > 0
+                        ? ToolOutcome.Success($"{app} volume: {level}% ({hits} session{(hits > 1 ? "s" : "")})")
+                        : ToolOutcome.Failure("session_not_found", $"'{app}' 오디오 세션이 없어요 — 소리를 내고 있는 앱만 조절할 수 있어요"));
+                }
+                catch (Exception e) { return Task.FromResult(ToolOutcome.Failure("audio_failed", e.Message)); }
+            });
+
+            yield return new LambdaTool("power", JarvisCategories.System,
+                (a, h, ct) => Task.FromResult(Power(a.GetString("action"), a.GetInt("delay_sec", 0))),
+                // 잠금은 되돌릴 수 있으니 확인 없이, 종료·재시작·절전·최대 절전·로그아웃은 power 확인.
+                risk: a => IsLock(a.GetString("action")) ? null : JarvisRiskGroups.Power);
+
+            yield return new LambdaTool("cancel_shutdown", JarvisCategories.System, (a, h, ct) =>
+            {
+                var r = PsRunner.RunCmd("shutdown /a", 10);
+                return Task.FromResult(r.ExitCode == 0
+                    ? ToolOutcome.Success("예약된 종료를 취소했어요")
+                    : ToolOutcome.Success("취소할 예약된 종료가 없어요"));
+            });
+
+            yield return new LambdaTool("get_system_info", JarvisCategories.System,
+                (a, h, ct) => Task.FromResult(ToolOutcome.Success(SystemInfoText())), mainThread: true);
+
+            yield return new LambdaTool("get_battery", JarvisCategories.System,
+                (a, h, ct) => Task.FromResult(ToolOutcome.Success(BatteryText())));
+
+            yield return new LambdaTool("empty_recycle_bin", JarvisCategories.System, (a, h, ct) =>
+            {
+                try
+                {
+                    // SHERB_NOCONFIRMATION(1) | SHERB_NOPROGRESSUI(2) | SHERB_NOSOUND(4)
+                    int rc = Win32.SHEmptyRecycleBin(IntPtr.Zero, null, 1 | 2 | 4);
+                    // 0x8000FFFF(E_UNEXPECTED)는 "이미 비어 있음"으로 오는 경우가 많다.
+                    return Task.FromResult(rc == 0 || rc == unchecked((int)0x8000FFFF)
+                        ? ToolOutcome.Success("휴지통을 비웠어요")
+                        : ToolOutcome.Failure("empty_failed", $"0x{rc:X8}"));
+                }
+                catch (Exception e) { return Task.FromResult(ToolOutcome.Failure("empty_failed", e.Message)); }
+            }, risk: _ => JarvisRiskGroups.Recycle);
+
+            yield return new LambdaTool("open_settings_page", JarvisCategories.System, (a, h, ct) =>
+            {
+                string page = a.GetString("page", "home");
+                string uri = SettingsUri(page);
+                if (uri == null) return Task.FromResult(ToolOutcome.Failure("unknown_page", $"'{page}' 설정 페이지를 몰라요"));
+                return Task.FromResult(ShellLaunch.OpenUrl(uri, "opened: " + uri));
+            });
+
+            yield return new LambdaTool("toggle_dark_mode", JarvisCategories.System, (a, h, ct) =>
+            {
+                bool on = a.GetBool("on", true);
+                int light = on ? 0 : 1;   // AppsUseLightTheme=0 이면 어두운 모드
+                const string key = @"HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+                var r = PsRunner.Run($"Set-ItemProperty -Path '{key}' -Name AppsUseLightTheme -Value {light} -Type DWord; " +
+                                     $"Set-ItemProperty -Path '{key}' -Name SystemUsesLightTheme -Value {light} -Type DWord", 15);
+                // PowerShell은 Set-ItemProperty가 실패해도(권한·키 없음) 종료 코드 0으로 끝나는 일이 있다 —
+                // 오류 스트림에 뭔가 찍혔으면 실패로 본다(DisplayTools 밝기와 같은 판정).
+                return Task.FromResult(r.ExitCode == 0 && r.Stderr.Length == 0
+                    ? ToolOutcome.Success(on ? "어두운 모드로 바꿨어요" : "밝은 모드로 바꿨어요")
+                    : ToolOutcome.Failure("theme_failed", r.Combined));
+            });
+
+            yield return new LambdaTool("set_wallpaper", JarvisCategories.System, (a, h, ct) =>
+            {
+                string path = paths.Normalize(a.GetString("path"));
+                if (string.IsNullOrEmpty(path)) return Task.FromResult(ToolOutcome.Failure("missing path"));
+                if (!File.Exists(path)) return Task.FromResult(ToolOutcome.Failure("not_found", path));
+                // SystemParametersInfo는 그림이 아닌 파일에도 true를 돌려주고 배경을 검게 만든다 — 확장자를 먼저 거른다.
+                if (Array.IndexOf(WallpaperExt, Path.GetExtension(path).ToLowerInvariant()) < 0)
+                    return Task.FromResult(ToolOutcome.Failure("not_image", "배경화면은 jpg·png·bmp 그림만 쓸 수 있어요"));
+                try
+                {
+                    bool ok = Win32.SystemParametersInfo(Win32.SPI_SETDESKWALLPAPER, 0, path,
+                                                         Win32.SPIF_UPDATEINIFILE | Win32.SPIF_SENDWININICHANGE);
+                    return Task.FromResult(ok ? ToolOutcome.Success("배경화면을 바꿨어요: " + Path.GetFileName(path))
+                                              : ToolOutcome.Failure("wallpaper_failed", path));
+                }
+                catch (Exception e) { return Task.FromResult(ToolOutcome.Failure("wallpaper_failed", e.Message)); }
+            });
+        }
+
+        /// <summary>배경화면으로 허용하는 확장자 — 윈도우가 바탕화면 배경으로 받아주는 형식.</summary>
+        static readonly string[] WallpaperExt = { ".jpg", ".jpeg", ".png", ".bmp" };
+
+        // ── 설정 페이지 별칭 ──────────────────────────────────────────────
+        static readonly Dictionary<string, string> SettingsPages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["display"] = "display", ["디스플레이"] = "display", ["화면"] = "display",
+            ["sound"] = "sound", ["소리"] = "sound", ["사운드"] = "sound",
+            ["bluetooth"] = "bluetooth", ["블루투스"] = "bluetooth",
+            ["network"] = "network", ["네트워크"] = "network", ["wifi"] = "network", ["와이파이"] = "network",
+            ["update"] = "windowsupdate", ["업데이트"] = "windowsupdate", ["windows update"] = "windowsupdate",
+            ["apps"] = "appsfeatures", ["앱"] = "appsfeatures",
+            ["privacy"] = "privacy", ["개인정보"] = "privacy",
+            ["night_light"] = "nightlight", ["야간 모드"] = "nightlight", ["nightlight"] = "nightlight",
+            ["personalization"] = "personalization", ["개인 설정"] = "personalization", ["배경"] = "personalization",
+            ["power"] = "powersleep", ["전원"] = "powersleep", ["절전"] = "powersleep",
+            ["storage"] = "storagesense", ["저장소"] = "storagesense",
+            ["notifications"] = "notifications", ["알림"] = "notifications",
+            ["mouse"] = "mousetouchpad", ["마우스"] = "mousetouchpad",
+            ["keyboard"] = "typing", ["키보드"] = "typing",
+            ["language"] = "regionlanguage", ["언어"] = "regionlanguage",
+            ["datetime"] = "dateandtime", ["시간"] = "dateandtime", ["날짜"] = "dateandtime",
+            ["about"] = "about", ["정보"] = "about",
+            ["home"] = "", ["홈"] = "",
+        };
+
+        /// <summary>설정 페이지 별칭 → ms-settings URI. 이미 `ms-settings:`면 그대로. 모르면 null.</summary>
+        public static string SettingsUri(string page)
+        {
+            var p = (page ?? "").Trim();
+            if (p.Length == 0) return null;
+            if (p.StartsWith("ms-settings:", StringComparison.OrdinalIgnoreCase)) return p;
+            return SettingsPages.TryGetValue(p, out var tail) ? "ms-settings:" + tail : null;
+        }
+
+        // ── 전원 ─────────────────────────────────────────────────────────
+        static bool IsLock(string action) => string.Equals((action ?? "").Trim(), "lock", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>shutdown.exe 인자. 잠금·절전·최대 절전은 shutdown.exe를 쓰지 않으므로 null.</summary>
+        public static string ShutdownArgs(string action, int delaySec)
+        {
+            int d = Math.Max(0, delaySec);
+            switch ((action ?? "").Trim().ToLowerInvariant())
+            {
+                case "shutdown": return $"/s /t {d}";
+                case "restart": return $"/r /t {d}";
+                case "sign_out": return "/l";
+                default: return null;
+            }
+        }
+
+        public static ToolOutcome Power(string action, int delaySec)
+        {
+            var act = (action ?? "").Trim().ToLowerInvariant();
+            try
+            {
+                switch (act)
+                {
+                    case "lock":
+                        Win32.LockWorkStation();
+                        return ToolOutcome.Success("잠갔어요");
+                    case "sleep":
+                        Win32.SetSuspendState(false, false, false);
+                        return ToolOutcome.Success("절전으로 들어갈게요");
+                    case "hibernate":
+                        Win32.SetSuspendState(true, false, false);
+                        return ToolOutcome.Success("최대 절전으로 들어갈게요");
+                    case "shutdown":
+                    case "restart":
+                    case "sign_out":
+                    {
+                        var args = ShutdownArgs(act, delaySec);
+                        Process.Start(new ProcessStartInfo("shutdown.exe", args) { UseShellExecute = false, CreateNoWindow = true });
+                        string what = act == "shutdown" ? "종료" : act == "restart" ? "재시작" : "로그아웃";
+                        return ToolOutcome.Success(delaySec > 0 && act != "sign_out" ? $"{delaySec}초 뒤 {what}할게요 (cancel_shutdown으로 취소)" : $"{what}할게요");
+                    }
+                    default:
+                        return ToolOutcome.Failure("unknown_action", $"'{action}' — lock/sleep/hibernate/shutdown/restart/sign_out 중에서 골라주세요");
+                }
+            }
+            catch (Exception e) { return ToolOutcome.Failure("power_failed", e.Message); }
+        }
+
+        // ── 시스템 정보 ───────────────────────────────────────────────────
+        /// <summary>바이트 → "12.3 GB".</summary>
+        public static string Gb(long bytes)
+            => (bytes / 1073741824.0).ToString("0.#", CultureInfo.InvariantCulture) + " GB";
+
+        static string SystemInfoText()
+        {
+            var sb = new StringBuilder();
+            try
+            {
+                sb.Append("OS: ").Append(UnityEngine.SystemInfo.operatingSystem).Append('\n');
+                sb.Append("CPU: ").Append(UnityEngine.SystemInfo.processorType).Append(" (").Append(UnityEngine.SystemInfo.processorCount).Append(" threads)\n");
+                sb.Append("RAM: ").Append(UnityEngine.SystemInfo.systemMemorySize).Append(" MB\n");
+                sb.Append("GPU: ").Append(UnityEngine.SystemInfo.graphicsDeviceName).Append(" (").Append(UnityEngine.SystemInfo.graphicsMemorySize).Append(" MB)\n");
+            }
+            catch { /* 배치/테스트 환경에서 일부 값이 없을 수 있다 */ }
+
+            try
+            {
+                foreach (var d in DriveInfo.GetDrives())
+                {
+                    // DriveType을 먼저 본다 — IsReady는 네트워크/광학 드라이브에서 수 초씩 멈출 수 있다(메인스레드 정지).
+                    if (d.DriveType != DriveType.Fixed || !d.IsReady) continue;
+                    sb.Append("Disk ").Append(d.Name).Append(": ").Append(Gb(d.AvailableFreeSpace)).Append(" free / ").Append(Gb(d.TotalSize)).Append('\n');
+                }
+            }
+            catch { }
+
+            try
+            {
+                var up = TimeSpan.FromMilliseconds(Win32.GetTickCount64());
+                sb.Append("Uptime: ").Append((int)up.TotalHours).Append("시간 ").Append(up.Minutes).Append("분\n");
+            }
+            catch { }
+
+            sb.Append("Battery: ").Append(BatteryText());
+            return sb.ToString().TrimEnd();
+        }
+
+        static string BatteryText()
+        {
+            try
+            {
+                if (!Win32.GetSystemPowerStatus(out var s)) return "unknown";
+                // BatteryFlag 128 = 배터리 없음, LifePercent 255 = 알 수 없음 → 데스크톱
+                if ((s.BatteryFlag & 128) != 0 || s.BatteryLifePercent == 255) return "none (desktop)";
+                string ac = s.ACLineStatus == 1 ? "charging" : "on battery";
+                var sb = new StringBuilder();
+                sb.Append(s.BatteryLifePercent).Append("% (").Append(ac).Append(')');
+                if (s.ACLineStatus != 1 && s.BatteryLifeTime > 0)
+                    sb.Append(" — 약 ").Append(s.BatteryLifeTime / 3600).Append("시간 ").Append(s.BatteryLifeTime % 3600 / 60).Append("분 남음");
+                return sb.ToString();
+            }
+            catch (Exception e) { return "unknown (" + e.Message + ")"; }
+        }
+
+        // ── 헬퍼 ─────────────────────────────────────────────────────────
+        /// <summary>Core Audio COM 호출을 한 겹 감싼다 — 오디오 장치가 없거나 COM이 막힌 환경에서 도구가 죽지 않게.</summary>
+        static ToolOutcome Audio(Func<string> act)
+        {
+            try { return ToolOutcome.Success(act()); }
+            catch (Exception e) { return ToolOutcome.Failure("audio_failed", e.Message); }
+        }
+
+        static string ProcessNameOf(int pid)
+        {
+            try { using var p = Process.GetProcessById(pid); return p.ProcessName; }
+            catch { return null; }
+        }
+    }
+}

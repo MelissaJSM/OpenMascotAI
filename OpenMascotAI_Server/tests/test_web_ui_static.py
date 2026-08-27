@@ -6,11 +6,40 @@ import os
 import re
 
 WEB = os.path.join(os.path.dirname(__file__), "..", "Ui", "web", "js")
+CSS = os.path.join(os.path.dirname(__file__), "..", "Ui", "web", "css")
+CORE = os.path.join(os.path.dirname(__file__), "..", "Core")
 
 
 def _read(rel):
     with open(os.path.join(WEB, rel), encoding="utf-8") as f:
         return f.read()
+
+
+def _read_core(rel):
+    with open(os.path.join(CORE, rel), encoding="utf-8") as f:
+        return f.read()
+
+
+def _read_css(rel):
+    with open(os.path.join(CSS, rel), encoding="utf-8") as f:
+        return f.read()
+
+
+def test_log_pane_stays_selectable_under_pywebview():
+    """로그창은 끌어서 복사할 수 있어야 한다.
+
+    관리 UI는 pywebview 창으로 뜨는데(openmascotai.try_native_window), pywebview는
+    창을 네이티브 앱처럼 보이게 하려고 `body {user-select: none; cursor: default}`를
+    주입한다(create_window의 text_select 기본값이 False, webview/js/customize.js).
+    상속으로 내려오는 값이라 .log-pane에 요소 규칙을 두면 되돌릴 수 있다 —
+    창 전체를 선택 가능하게 바꾸지 않고 로그창만 되살린다.
+    """
+    src = _read_css("style.css")
+    m = re.search(r"\.log-pane\s*\{([^}]*)\}", src)
+    assert m, ".log-pane 규칙을 찾을 수 없음"
+    rule = m.group(1)
+    for needle in ("-webkit-user-select: text", "user-select: text", "cursor: text"):
+        assert needle in rule, f".log-pane에 {needle} 누락 — pywebview 상속을 못 이긴다"
 
 
 def test_tts_language_list_uses_zh_not_cn():
@@ -62,10 +91,51 @@ def test_llm_tab_has_swa_full_toggle():
         assert needle in src, f"{needle} 누락"
 
 
+def test_character_tab_profile_fields_match_concept_gen_labels():
+    """웹 UI PROFILE_FIELDS ↔ 서버 concept_gen.FIELD_LABELS 키·순서 1:1 (스펙 2026-08-27)."""
+    js = _read("tabs/character.js")
+    m = re.search(r"const PROFILE_FIELDS = \[([\s\S]*?)\n\];", js)
+    assert m, "PROFILE_FIELDS 상수를 찾을 수 없음"
+    js_keys = re.findall(r'\{\s*key:\s*"([a-z_]+)"', m.group(1))
+    assert js_keys, "PROFILE_FIELDS에서 key를 추출하지 못함"
+
+    py = _read_core(os.path.join("manager", "concept_gen.py"))
+    m = re.search(r"FIELD_LABELS = \(([\s\S]*?)\n\)", py)
+    assert m, "FIELD_LABELS 상수를 찾을 수 없음"
+    py_keys = re.findall(r'\("([a-z_]+)",', m.group(1))
+    assert py_keys, "FIELD_LABELS에서 key를 추출하지 못함"
+
+    assert js_keys == py_keys, f"키·순서 불일치: JS={js_keys} vs PY={py_keys}"
+
+
+def test_character_tab_user_fields_are_fixed_set():
+    """USER_FIELDS는 USER_NAME/USER_GENDER/USER_BIRTH 세 설정 키에 1:1 대응해야 한다."""
+    js = _read("tabs/character.js")
+    m = re.search(r"const USER_FIELDS = \[([\s\S]*?)\n\];", js)
+    assert m, "USER_FIELDS 상수를 찾을 수 없음"
+    keys = set(re.findall(r'key:\s*"([A-Z_]+)"', m.group(1)))
+    assert keys == {"USER_NAME", "USER_GENDER", "USER_BIRTH"}
+
+
+def test_character_tab_generates_search_directive_alongside_concept():
+    """검색 지시어 동시 생성(B안) — generating_search 스테이지 문구·res.search 배선."""
+    js = _read("tabs/character.js")
+    assert "generating_search" in js, "generating_search 스테이지 문구 누락"
+    assert "res.search" in js, "res.search를 ch-search에 채우는 배선 누락"
+
+
+def test_character_tab_has_no_legacy_variable_hint():
+    """{characterName}/{userName} 변수 체계는 폐기 — 안내 문구·미사용 상수 잔여 금지."""
+    js = _read("tabs/character.js")
+    for needle in ("VARS_HINT", "COMMAND_FEEDBACK"):
+        assert needle not in js, f"{needle} 잔여 발견"
+
+
 def test_js_modules_have_balanced_brackets():
     """Node가 없는 환경의 최소 문법 가드 — 문자열·템플릿·주석을 걷어낸 뒤 괄호 균형만 본다."""
-    for rel in ("api.js", "main.js", "tabs/ttsfilter.js", "tabs/ttsfilter/aux_gpu.js",
-                "tabs/ttsfilter/ref_audio.js", "tabs/ttsfilter/util.js", "tabs/update.js"):
+    for rel in ("api.js", "main.js", "tabs/character.js", "tabs/ttsfilter.js",
+                "tabs/ttsfilter/aux_gpu.js", "tabs/ttsfilter/ref_audio.js",
+                "tabs/ttsfilter/util.js", "tabs/update.js"):
         src = _read(rel)
         stripped = re.sub(r"//[^\n]*", "", src)                      # 줄 주석
         stripped = re.sub(r"/\*.*?\*/", "", stripped, flags=re.S)    # 블록 주석

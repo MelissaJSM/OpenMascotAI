@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  IL2CPP 관리 코드 스트리핑(High) 대비 — 리플렉션·P/Invoke만으로 닿는 타입은 링커가 못 보고 지운다.
+  OpenMascotAI.Jarvis.Tools.Native(Win32·CoreAudio)는 DllImport·COM 인터페이스 묶음이라
+  호출 그래프만으로는 남길 근거가 약하다. 순수 어셈블리라 [Preserve](UnityEngine 의존)를 못 쓰므로 여기서 보존한다.
+-->
+<linker>
+  <assembly fullname="OpenMascotAI.Jarvis">
+    <namespace fullname="OpenMascotAI.Jarvis.Tools.Native" preserve="all" />
+  </assembly>
+</linker>

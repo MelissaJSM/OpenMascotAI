@@ -96,6 +96,7 @@ namespace OpenMascotAI.Settings
         {
             if (cur == null || draft == null) return;
             draft.misc.statusDockLeft = cur.misc.statusDockLeft;   // 트레이 상태등 도킹 (UiRuntimeBootstrap)
+            draft.misc.logConversationOnly = cur.misc.logConversationOnly;   // 로그창 '대화만 보기' 토글 (LogController)
             draft.voice.callName = cur.voice.callName;             // 서버 health의 캐릭터명 (ServerClient)
             draft.locking = cur.locking;   // 잠금 탭은 Current에 직접 기록 — 섹션째 (Draft는 잠금을 편집하지 않음)
             draft.windows = cur.windows;   // 창 위치·크기 (DraggableWindow) — 참조 이월로 충분
@@ -104,6 +105,8 @@ namespace OpenMascotAI.Settings
             draft.update.skippedVersion  = cur.update.skippedVersion;
             draft.update.pendingTag      = cur.update.pendingTag;
             draft.update.feedUrlOverride = cur.update.feedUrlOverride;
+            // 자비스 마스터 토글은 탭·트레이가 Current에 직접 기록 — 나머지 jarvis 필드는 Draft 편집.
+            if (cur.jarvis != null && draft.jarvis != null) draft.jarvis.enabled = cur.jarvis.enabled;
         }
 
         /// <summary>설정 초기화(구 ResetSettings의 DeleteAll 대체) — 기본값 교체 + 저장.</summary>

@@ -113,7 +113,7 @@ def test_settings_row_excludes_removed_llm_columns(db):
     row = _settings_row(db)
     assert "llm_tensor_parallel" not in row
     assert "llm_model_type" not in row
-    assert row["context_length"] == 1024  # 스키마 기본값
+    assert row["context_length"] == 12288  # 스키마 기본값
 
 
 # ── 설정 저장 (save_command) ─────────────────────────────────────
@@ -234,7 +234,7 @@ def test_insert_log_returns_rowid_and_defaults(db):
     assert log_id == 1
     rows = db.fetch_logs_after(0)
     assert rows == [{"id": 1, "user": "안녕", "assistant": "반가워요"}]
-    row = db.feedback_call(1)
+    row = db.query_logs()[0]
     assert row["user"] == "안녕" and row["assistant"] == "반가워요"
     assert row["userTime"] and row["assistantTime"]  # None이면 now()로 채운다
 
@@ -242,7 +242,7 @@ def test_insert_log_returns_rowid_and_defaults(db):
 def test_insert_log_uses_explicit_times_when_given(db):
     db.insert_log("u", "a", "neutral",
                   user_time="2026-08-05 22:43:42", assistant_time="2026-08-05 22:43:55")
-    row = db.feedback_call(1)
+    row = db.query_logs()[0]
     assert row["userTime"] == "2026-08-05 22:43:42"
     assert row["assistantTime"] == "2026-08-05 22:43:55"
 
@@ -261,20 +261,6 @@ def test_fetch_logs_between_and_after_skip_empty_assistant(db):
     assert [r["id"] for r in between] == [2, 4]
 
 
-def test_update_feedback_marks_row(db):
-    log_id = db.insert_log("u", "a", "neutral")
-    assert db.update_feedback(log_id, "피드백 데이터", "힌트") is True
-    raw = sqlite3.connect(server_config.DB_PATH)
-    row = raw.execute(
-        "SELECT isFeedback, feedbackData, feedbackHint FROM logs WHERE id=?",
-        (log_id,)).fetchone()
-    assert row == (1, "피드백 데이터", "힌트")
-
-
-def test_update_feedback_missing_id_returns_false(db):
-    assert db.update_feedback(999, "x", "") is False
-
-
 def test_query_logs_orders_and_paginates(db):
     db.insert_log("u1", "a1", "neutral", user_time="2026-08-01 10:00:00")
     db.insert_log("u2", "a2", "neutral", user_time="2026-08-03 10:00:00")
@@ -283,8 +269,7 @@ def test_query_logs_orders_and_paginates(db):
     all_rows = db.query_logs()
     assert [r["user"] for r in all_rows] == ["u2", "u3", "u1"]  # userTime DESC
     assert set(all_rows[0]) == {"id", "user", "assistant", "emotion", "userTime",
-                                "assistantTime", "isFeedback", "isLearning",
-                                "feedbackData"}
+                                "assistantTime"}
 
     page = db.query_logs(limit=1, offset=1)
     assert [r["user"] for r in page] == ["u3"]
@@ -307,7 +292,7 @@ def test_reset_settings_restores_ddl_defaults_and_keeps_logs(db):
 
     row = _settings_row(db)
     assert row["cpu_threads"] == 1          # DDL DEFAULT
-    assert row["context_length"] == 1024    # DDL DEFAULT
+    assert row["context_length"] == 12288   # DDL DEFAULT
     assert len(db.fetch_logs_after(0)) == 1              # logs 무손상
     assert db.fetch_memory_state()["summary"] == "- 기억"  # memoryState 무손상
 
@@ -349,17 +334,6 @@ def test_reset_settings_failure_rolls_back(db, monkeypatch):
     monkeypatch.setattr(type(db), "_cursor", real_cursor)
 
     assert _settings_row(db)["cpu_threads"] == 7  # 롤백으로 보존
-
-
-def test_query_logs_flags_are_bool(db):
-    """isFeedback/isLearning은 JSON에 true/false로 나가야 한다 —
-    Unity JsonUtility의 C# bool 필드가 숫자(0/1) 파싱을 보장하지 않으므로 서버가 캐스팅한다."""
-    log_id = db.insert_log("u", "a", "neutral")
-    db.update_feedback(log_id, "고침", "힌트")
-
-    row = db.query_logs()[0]
-    assert row["isFeedback"] is True
-    assert row["isLearning"] is False
 
 
 def test_delete_log(db):
@@ -481,6 +455,23 @@ def test_save_command_persists_tts_ref_audio_json(db, monkeypatch):
     row = raw.execute("SELECT tts_ref_audio FROM serverSettings WHERE id = 1").fetchone()
     raw.close()
     assert json.loads(row[0]) == {"happy": {"path": "C:/v/h.wav", "text": "기뻐", "lang": "ko"}}
+
+
+def test_save_command_persists_user_profile_columns(db, monkeypatch):
+    """user_*·character_profile 4종 — 인접 동일 타입(TEXT)이라 위치 전치는 셋 가드가
+    못 잡는다. tts_ref_audio 선례대로 컬럼명 기준 raw SELECT로 자리까지 고정한다."""
+    monkeypatch.setattr(server_config.LLM, "LLM_USER_NAME", "철수")
+    monkeypatch.setattr(server_config.LLM, "USER_GENDER", "남성")
+    monkeypatch.setattr(server_config.LLM, "USER_BIRTH", "1993-06-02")
+    monkeypatch.setattr(server_config.LLM, "CHARACTER_PROFILE", {"traits": "밝음"})
+    assert db.save_command() is True
+    raw = sqlite3.connect(server_config.DB_PATH)
+    row = raw.execute(
+        "SELECT user_name, user_gender, user_birth, character_profile "
+        "FROM serverSettings WHERE id = 1").fetchone()
+    raw.close()
+    assert row[:3] == ("철수", "남성", "1993-06-02")
+    assert json.loads(row[3]) == {"traits": "밝음"}
 
 
 def test_schema_seeds_tts_ref_audio_as_empty_object(db):

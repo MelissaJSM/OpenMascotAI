@@ -22,8 +22,6 @@ namespace OpenMascotAI.GUI
     /// </summary>
     public static class ChatRowBuilder
     {
-        /// <summary>어시스턴트 행의 이름 라벨 뒤에 붙는 피드백 반영 마커.</summary>
-        const string FeedbackTag = " · 피드백 반영";
         /// <summary>같은 대화 왕복(사용자→어시스턴트) 안의 행 간격.</summary>
         const float RowGap = 6f;
 
@@ -135,21 +133,6 @@ namespace OpenMascotAI.GUI
             return rowRt.gameObject;
         }
 
-        /// <summary>어시스턴트 행에 피드백 반영 상태 표시 — 버블을 Accent 톤으로
-        /// 틴트하고 이름 라벨에 마커를 붙인다(구 chat_assistant→feedbackPanel 스프라이트
-        /// 교체의 대체). FeedbackApplied는 컨텍스트 메뉴의 피드백 항목 활성 판정이 소비.</summary>
-        public static void MarkFeedback(GameObject rowGo)
-        {
-            if (rowGo == null) return;
-            var row = rowGo.GetComponent<ChatRow>();
-            if (row == null || row.IsUser) return;
-            row.FeedbackApplied = true;
-            if (row.BubbleImage != null)
-                row.BubbleImage.color = Color.Lerp(UiTheme.Surface, UiTheme.Accent, 0.28f);
-            if (row.NameText != null && !row.NameText.text.EndsWith(FeedbackTag))
-                row.NameText.text += FeedbackTag;
-        }
-
         static RectTransform NewRect(string name, Transform parent)
         {
             var go = new GameObject(name, typeof(RectTransform));
@@ -163,8 +146,8 @@ namespace OpenMascotAI.GUI
     /// 채팅 행 레이아웃 — 부모 VLG(childControlWidth/Height)에 preferredHeight를
     /// 공급(ILayoutElement)하고, 자기 자식(프로필/이름/버블/텍스트/시간)을 수동
     /// 배치(ILayoutGroup — SetLayoutVertical 시점엔 행 폭이 확정돼 있다). 버블 폭은
-    /// 행 폭 70% 상한에서 TMP 실측(preferred)으로 수축 — 텍스트 변경(피드백 반영)·창
-    /// 리사이즈 시 레이아웃 패스가 자동 재계산한다. 상태 없음(텍스트를 매번 실측).
+    /// 행 폭 70% 상한에서 TMP 실측(preferred)으로 수축 — 창 리사이즈 시 레이아웃
+    /// 패스가 자동 재계산한다. 상태 없음(텍스트를 매번 실측).
     /// </summary>
     public sealed class ChatRow : MonoBehaviour, ILayoutElement, ILayoutGroup
     {
@@ -178,8 +161,6 @@ namespace OpenMascotAI.GUI
         public const float MaxBubbleFraction = 0.7f;
 
         public bool IsUser;
-        /// <summary>피드백 반영 완료 — 컨텍스트 메뉴 '피드백' 항목 비활성 근거.</summary>
-        public bool FeedbackApplied;
         /// <summary>어시스턴트 행이 쓰는 감정 이미지 슬롯(EmotionImageSlots) — 캐릭터/슬롯 이미지 변경 시 재대입 근거(사용자 행 null).</summary>
         public string EmotionSlot;
 

@@ -5,12 +5,14 @@ from typing import Any, Dict, List, Tuple
 from Core.LlamaCpp.mmproj import find_mmproj_file
 
 # llama-server 슬롯 수 — Core/ai/llm_handler의 SLOT_*(요청 종류별 id_slot) 계약의 상한.
-# 슬롯 0 = 채팅 단독, 슬롯 1 = 관찰·요약·알림·피드백 공유.
+# 슬롯 0 = 채팅 단독, 슬롯 1 = 관찰·요약·알림 공유.
 # 실측(2026-08-21, gemma-4 31B): kv_unified(자동 기본)에서는 다른 슬롯의 요청(텍스트든
 # 이미지든)이 끝나면 채팅 슬롯의 KV 캐시가 통째로 사라져(cache_n=0) 슬롯 고정이
 # 무의미했다. --no-kv-unified(슬롯별 독립 KV)에서만 보존된다. 슬롯별 컨텍스트는
 # -c를 슬롯 수로 균등 분할하므로 -c = LLM_N_SLOTS × CONTEXT로 넘긴다(llm_total_context).
-# -np 2 -c 2×10240: VRAM 24.7GB(unified 14336의 25.4GB보다 낮음) / -np 4 -c 4×10240: 28.7GB.
+# 실측(gemma-4 31B, f16 KV): -np 2 -c 2×10240 → VRAM 24.7GB(unified 14336의 25.4GB보다 낮음),
+# -np 4 -c 4×10240 → 28.7GB. 두 점의 기울기 = 총 컨텍스트 1024토큰당 약 0.2GB.
+# CONTEXT 기본값이 12288로 오른 뒤(2026-08-27) 추정: -np 2 → 약 25.5GB, -np 4 → 약 30.3GB.
 LLM_N_SLOTS = 2
 
 

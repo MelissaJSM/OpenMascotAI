@@ -28,7 +28,7 @@ namespace OpenMascotAI.Server
 {
     /// <summary>
     /// 서버와의 통신(WebSocket, HTTP)을 담당하는 클라이언트 클래스입니다.
-    /// 채팅, 피드백, 오디오 재생, 화면 관찰(Observer) 및 알림(Notification) 기능을 통합 관리합니다.
+    /// 채팅, 오디오 재생, 화면 관찰(Observer) 및 알림(Notification) 기능을 통합 관리합니다.
     /// (partial: Transport=연결/수신/송신, Protocol=수신 op 분기, LogRpc=로그 RPC, Media=ASR·오디오 재생, Observe=관찰·알림)
     /// </summary>
     public partial class ServerClient : MonoBehaviour
@@ -129,9 +129,6 @@ namespace OpenMascotAI.Server
             get => desktopObserver != null && desktopObserver.isChatting;
             set { if (desktopObserver != null) desktopObserver.isChatting = value; }
         }
-
-        // 상태 저장 (피드백용)
-        private Action<string> _onFeedbackCompleted;
 
         // 로그용
         [HideInInspector] public string userDateTime;
@@ -257,6 +254,9 @@ namespace OpenMascotAI.Server
                 return;
             }
 
+            // 자비스: 새 채팅은 서버가 진행 중 도구 턴을 선점한다(ws_loop) — 확인 패널·대기 호출도 함께 정리(스펙 §10 #7).
+            GameManager.Instance?.JarvisHost?.CancelPending("superseded");
+
             // [1순위 인터럽트] 루시아가 말하고 있거나 관찰/알림 분석 중이면 즉시 끊어버림
             if (_hasActiveAnswer || _isObservingBusy)
             {
@@ -286,29 +286,6 @@ namespace OpenMascotAI.Server
                 SendChatPacket(message, null, useThink);
         }
 
-        /// <summary>
-        /// 피드백을 서버로 전송합니다.
-        /// </summary>
-        public void SendFeedbackToServer(string feedbackMessage, int feedbackID, Action<string> onCompleted = null)
-        {
-            if (!IsOpen)
-            {
-                DebugLog.Verbose("Server not connected. Feedback ignored.");
-                _actionManager.ErrorCharacterAction(1,false);
-                return;
-            }
-
-            _actionManager.LoadingCharacterAction(10);
-            _onFeedbackCompleted = onCompleted;
-
-            var pkt = new Packet<FeedbackPayload>
-            {
-                op = "feedback",
-                data = new FeedbackPayload { feedback = feedbackMessage, number = feedbackID }
-            };
-            SendJson(pkt);
-        }
-        
         /// <summary>
         /// 서버 모니터링 요청을 전송합니다.
         /// </summary>
@@ -345,6 +322,9 @@ namespace OpenMascotAI.Server
                 StopCoroutine(_observeTimeoutCo);
                 _observeTimeoutCo = null;
             }
+
+            // 자비스: 확인 패널 닫기 + 대기 중 도구 호출 superseded (스펙 충돌 #7)
+            GameManager.Instance?.JarvisHost?.CancelPending("superseded");
 
             // 모든 락(Lock) 초기화
             _hasActiveAnswer = false;
@@ -392,10 +372,8 @@ namespace OpenMascotAI.Server
                     emotion = S.Current.misc.emotion,
                     image_ids = imageIds,
                     think = useThink,
-                    user_birth_date = S.Current.profile.birthDate,
-                    user_gender = S.Current.profile.gender == 0 ? "Man" : "Woman",
-                    user_name = S.Current.profile.userName,
-                    user_time = userDateTime // 서버가 로그 기록 시 사용 (없으면 수신 시각 폴백)
+                    user_time = userDateTime, // 서버가 로그 기록 시 사용 (없으면 수신 시각 폴백)
+                    jarvis = OpenMascotAI.Jarvis.JarvisChatPayload.From(S.Current.jarvis)
                 }
             };
             SendJson(pkt);

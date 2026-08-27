@@ -21,10 +21,6 @@ EXPECTED_SCHEMA = {
             "emotion": "TEXT",
             "userTime": "TEXT",
             "assistantTime": "TEXT",
-            "isFeedback": "INTEGER NOT NULL DEFAULT 0",
-            "isLearning": "INTEGER NOT NULL DEFAULT 0",
-            "feedbackData": "TEXT",
-            "feedbackHint": "TEXT",
         },
     },
     "memoryState": {
@@ -40,9 +36,8 @@ EXPECTED_SCHEMA = {
         "columns": {
             "id": "INTEGER PRIMARY KEY",
             "character_concept": "TEXT",
-            "command_feedback": "TEXT",
             "command_search": "TEXT",
-            "context_length": "INTEGER DEFAULT 1024",
+            "context_length": "INTEGER DEFAULT 12288",
             "cpu_threads": "INTEGER DEFAULT 1",
             "llm_cache_quant": "TEXT DEFAULT ''",
             "llm_gpu_index": "TEXT DEFAULT '0'",
@@ -91,8 +86,20 @@ EXPECTED_SCHEMA = {
             "asr_port": "INTEGER NOT NULL DEFAULT 3983",
             # TTS 감정별 참조 음성 덮어쓰기 (JSON 객체 문자열, 2026-08-20) — '{}' = 전부 기본값
             "tts_ref_audio": "TEXT DEFAULT '{}'",
+            # 유저 프로필 이관 + 컨셉 생성 재료 (2026-08-27) — 기존 값은 재입력 정책
+            "user_name": "TEXT DEFAULT ''",
+            "user_gender": "TEXT DEFAULT ''",
+            "user_birth": "TEXT DEFAULT ''",
+            "character_profile": "TEXT DEFAULT '{}'",
         },
     },
+}
+
+# 기능 제거로 소멸한 컬럼 — 기존 DB에서 발견되면 DROP COLUMN으로 떨어뜨린다(멱등).
+# 피드백 기능 제거(2026-08-27): 로그 우클릭 피드백의 저장 컬럼 4종 + 피드백 지시어 설정.
+REMOVED_COLUMNS = {
+    "logs": ("isFeedback", "isLearning", "feedbackData", "feedbackHint"),
+    "serverSettings": ("command_feedback",),
 }
 
 # 기본 행(id=1) 시드 — 멱등(INSERT OR IGNORE). ensure_schema()가 매번 실행한다.
@@ -103,18 +110,69 @@ _SEED_SQL = (
 )
 
 
+# ──────────────────────────────────────────────────────────────────────────────
+# 값 마이그레이션 — 스키마(테이블·컬럼)가 아니라 **이미 저장된 설정 값**을 새 기본값으로
+# 옮겨야 할 때 쓴다. 기존 사용자가 웹 UI를 손으로 고치지 않아도 새 기본값을 받는다.
+#
+# 적용 기록은 SQLite 내장 `PRAGMA user_version`(DB 헤더의 정수 1개)에 남긴다 — 별도
+# 테이블을 만들지 않으므로 DB 브라우저·백업 필수 테이블 목록(db_backup._REQUIRED_TABLES)에
+# 영향이 없고, 파일 복사/backup API로 뜬 백업에도 그대로 따라간다.
+# 각 항목은 DB당 정확히 1회만 돈다 — 사용자가 나중에 UI에서 되돌린 값을 매 기동마다
+# 다시 덮어쓰지 않는다. 새 DB(user_version=0)에서도 한 번 돌지만, 시드 행은 이미 DDL
+# 기본값이라 WHERE 절이 아무것도 잡지 않는다(무해).
+#
+# (version, 설명, SQL) — version은 1부터 오름차순. 새 항목은 뒤에 덧붙이기만 한다.
+# ──────────────────────────────────────────────────────────────────────────────
+LEGACY_SLOT_CONTEXT = 10240     # 2026-08-27 이전의 슬롯당 컨텍스트
+DEFAULT_SLOT_CONTEXT = 12288    # serverSettings.context_length DDL DEFAULT와 같아야 한다
+
+VALUE_MIGRATIONS = (
+    (
+        1,
+        f"슬롯당 컨텍스트 {LEGACY_SLOT_CONTEXT} → {DEFAULT_SLOT_CONTEXT}",
+        "UPDATE serverSettings SET context_length = ? "
+        "WHERE id = 1 AND context_length = ?",
+        (DEFAULT_SLOT_CONTEXT, LEGACY_SLOT_CONTEXT),
+    ),
+)
+SCHEMA_VERSION = max(m[0] for m in VALUE_MIGRATIONS)
+
+
+def apply_value_migrations(conn) -> list:
+    """PRAGMA user_version보다 뒤에 추가된 값 마이그레이션만 실행하고 버전을 올린다.
+
+    commit은 호출자(ensure_schema)가 한다. 반환값은 이번에 적용한 설명 목록.
+    """
+    current = int(conn.execute("PRAGMA user_version").fetchone()[0] or 0)
+    if current >= SCHEMA_VERSION:
+        return []
+    applied = []
+    for version, label, sql, params in VALUE_MIGRATIONS:
+        if version <= current:
+            continue
+        # 실제로 행을 바꾼 항목만 보고한다 — 새 DB에서는 WHERE가 아무것도 잡지 않는다.
+        if conn.execute(sql, params).rowcount:
+            applied.append(label)
+    # PRAGMA는 바인딩 파라미터를 받지 않는다 — 값은 코드 상수(정수)라 삽입이 안전하다.
+    conn.execute(f"PRAGMA user_version = {int(SCHEMA_VERSION)}")
+    return applied
+
+
 def ensure_schema(conn) -> dict:
     """열린 sqlite3 연결에 기대 스키마를 보장한다 (멱등).
 
     - 없는 테이블은 CREATE TABLE (컬럼 정의는 EXPECTED_SCHEMA에서 생성)
-    - 있는 테이블은 PRAGMA table_info로 실제 컬럼을 조회해 빠진 컬럼만 ADD COLUMN
+    - 있는 테이블은 PRAGMA table_info로 실제 컬럼을 조회해 빠진 컬럼만 ADD COLUMN,
+      소멸 컬럼(REMOVED_COLUMNS)은 DROP COLUMN으로 정리
     - 기본 행(id=1)은 INSERT OR IGNORE로 시드
+    - 마지막으로 값 마이그레이션(apply_value_migrations)을 DB당 1회 적용
     마지막에 commit까지 수행한다.
 
     Returns:
-        dict: {"created": [테이블...], "added": {테이블: [컬럼...]}}
+        dict: {"created": [테이블...], "added": {테이블: [컬럼...]},
+               "dropped": {테이블: [컬럼...]}, "migrated": [설명...]}
     """
-    report = {"created": [], "added": {}}
+    report = {"created": [], "added": {}, "dropped": {}, "migrated": []}
 
     for table, spec in EXPECTED_SCHEMA.items():
         exists = conn.execute(
@@ -134,8 +192,18 @@ def ensure_schema(conn) -> dict:
             if missing:
                 report["added"][table] = missing
 
+            # 소멸 컬럼 정리 — 새 DB에는 애초에 없고, 기존 DB에서만 1회 떨어진다.
+            # (DROP COLUMN은 SQLite 3.35+ — 파이썬 3.11 내장 sqlite면 항상 지원)
+            stale = [c for c in REMOVED_COLUMNS.get(table, ()) if c in existing]
+            for name in stale:
+                conn.execute(f"ALTER TABLE {table} DROP COLUMN {name}")
+            if stale:
+                report["dropped"][table] = stale
+
     for seed in _SEED_SQL:
         conn.execute(seed)
+
+    report["migrated"] = apply_value_migrations(conn)
 
     conn.commit()
     return report

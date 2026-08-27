@@ -21,6 +21,7 @@ from fastapi.staticfiles import StaticFiles
 import Core.hardware.gpu_info as gpu_info
 import Core.runtime.server_config as server_config
 from Core.__version__ import __version__
+from Core.db.sql_schema import DEFAULT_SLOT_CONTEXT, LEGACY_SLOT_CONTEXT
 from Core.manager import db_service, routes, startup_checks
 from Core.manager.context import ManagerContext
 from Core.manager.downloads import DownloadManager
@@ -57,6 +58,39 @@ def origin_allowed(origin: str | None) -> bool:
     return host in _LOOPBACK_HOSTS
 
 
+def _as_int(value, default: int = 0) -> int:
+    """설정 값(문자열일 수 있다)을 int로 — 못 읽으면 default."""
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _apply_db_migrations() -> None:
+    """DB 스키마·값 마이그레이션을 기동 시 1회 적용하고 전역 설정을 다시 읽는다.
+
+    server_config는 import 시점에 raw sqlite3로 DB를 한 번 읽는다(모듈 말미 reload()).
+    그 시점은 ensure_schema(= 값 마이그레이션이 도는 곳)보다 앞설 수 있으므로, 연결을
+    한 번 열어 마이그레이션을 확정한 뒤 전역을 다시 읽어야 이번 기동부터 새 기본값이
+    llama-server 인자(-c)와 컨텍스트 예산에 반영된다.
+
+    어떤 실패도 기동을 막지 않는다 — 경고만 남기고 기존 전역값으로 뜬다.
+    """
+    from Core.db.sql import DatabaseManager   # DB 없는 환경에서도 앱이 뜨게 (db_service와 같은 관례)
+    try:
+        db = DatabaseManager()
+        try:
+            if not db.connect():
+                logger.warning("DB 마이그레이션 확인 실패 — 기존 설정값으로 기동합니다")
+                return
+        finally:
+            db.close()
+    except Exception as e:
+        logger.warning(f"DB 마이그레이션 확인 실패(무시하고 기동): {e}")
+        return
+    server_config.reload()
+
+
 def _migrate_legacy_config(path: str) -> bool:
     """구버전 config.json 1회 이관 — DB(serverSettings)로 흡수하고 .migrated로 개명.
 
@@ -81,6 +115,11 @@ def _migrate_legacy_config(path: str) -> bool:
             # 우선돼 버리므로 빼서 _apply의 TTS_ENABLE 폴백이 살아나게 한다
             merged.pop("TTS_MODE", None)
         merged.update(legacy)
+        # 파일 값이 DB 값을 이긴다 — 그래서 구버전 config.json에 남아 있는 슬롯당
+        # 컨텍스트(10,240)가 새 기본값을 다시 덮어쓰지 못하게 여기서 같은 규칙을 적용한다
+        # (DB 쪽 상향은 sql_schema.VALUE_MIGRATIONS가 담당).
+        if _as_int(merged.get("CONTEXT")) == LEGACY_SLOT_CONTEXT:
+            merged["CONTEXT"] = DEFAULT_SLOT_CONTEXT
         server_config._apply(merged)
         if not db_service.save_command():
             logger.warning(f"config.json 이관 중 DB 저장 실패 — "
@@ -109,6 +148,7 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
     bus = EventBus()
     setup_manager_loggers(bus)
     _migrate_legacy_config(config_path or server_config.DEFAULT_CFG)
+    _apply_db_migrations()
     save_dir = os.path.normpath(save_dir or os.path.join(PROJECT_ROOT, "Models"))
     os.makedirs(save_dir, exist_ok=True)
     server_config.DOWNLOAD_DIR = save_dir

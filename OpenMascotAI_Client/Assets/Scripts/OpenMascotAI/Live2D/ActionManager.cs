@@ -225,16 +225,20 @@ namespace OpenMascotAI.Live2D
 
         /// <summary>
         /// 대기 모션(Idle Motion)을 시작합니다. 설정에 따라 랜덤 또는 고정 간격으로 재생됩니다.
+        ///
+        /// 어떤 경로로 들어오든 **먼저 기존 코루틴을 회수한다**. 예전에는 핸들만 덮어써서
+        /// 앞의 코루틴이 고아로 계속 돌았고(대기 모션이 중복으로 나온다), StopIdleMotion은
+        /// 최신 핸들 하나만 멈출 수 있어 설정창을 열어도 잔재가 계속 모션을 재생했다.
+        /// 이제 이 메서드는 몇 번을 불러도 결과가 같다(코루틴은 항상 0개 또는 1개).
         /// </summary>
         public void IdleCharacterAction()
         {
+            StopIdleMotion();
+
             // 설정창 열려 있으면 대기 모션 시작 안 함
             if (_panelManager.Panels[(int)UISettingEnums.PanelsEnum.SettingPanel].activeSelf)
-            {
-                StopIdleMotion();
                 return;
-            }
-                
+
             //////////////////////////////////////////////////////////////////
 
             if (S.Current.character.idleMotionRandom && S.Current.character.idleMotion)
@@ -254,10 +258,7 @@ namespace OpenMascotAI.Live2D
                 var fixedMin = Mathf.Max(1, Mathf.RoundToInt(Mathf.Lerp(1, 60, S.Current.character.idleFixed)));
                 _idleMotionCoroutine = StartCoroutine(IdleMotionFixedStart(fixedMin));
             }
-            else
-            {
-                StopIdleMotion();
-            }
+            // 대기 모션 꺼짐 — 위에서 이미 회수했으므로 여기서는 아무것도 하지 않는다.
         }
 
         /// <summary>

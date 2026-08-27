@@ -1,0 +1,196 @@
+using System;
+using System.Diagnostics;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using OpenMascotAI.Settings;
+
+namespace OpenMascotAI.Jarvis
+{
+    /// <summary>
+    /// tool_request 1건 처리: 카테고리 허용 → 도구 조회 → 위험 판정 → (확인) → 실행(메인/스레드풀, 타임아웃) → 출력 절단 → tool_result.
+    /// 동시 실행은 호출자(JarvisHost)가 막는다(턴당 순차). 스펙 §5·§7.1.
+    /// </summary>
+    public sealed class JarvisDispatcher
+    {
+        readonly JarvisToolRegistry _registry;
+        readonly IJarvisHost _host;
+        readonly JarvisExecutionLog _log;
+        /// <summary>테스트용 — 설정의 toolTimeoutSec 대신 쓸 ms(0이면 설정값).</summary>
+        public int TimeoutOverrideMs;
+
+        public JarvisDispatcher(JarvisToolRegistry registry, IJarvisHost host, JarvisExecutionLog log)
+        { _registry = registry; _host = host; _log = log; }
+
+        public async Task<ToolResultPayload> HandleAsync(ToolRequestMsg req, CancellationToken ct)
+        {
+            var sw = Stopwatch.StartNew();
+            ToolResultPayload result;
+            string summary = "";
+            try
+            {
+                // req.ParseArgs()/Summarize도 try 안에서 — 잘못된 args_json 등은 tool_result의
+                // exception: 결과로 이어져야지, HandleAsync 자체를 죽여선 안 된다.
+                var args = req.ParseArgs();
+                summary = Summarize(args);
+                // ConfigureAwait(false): 이 어셈블리는 순수 로직이라 원 컨텍스트로 돌아올 필요가 없다.
+                // Unity EditMode 테스트는 메인스레드에 SynchronizationContext를 깔아두므로, 여기서 캡처한 채
+                // 테스트가 .Result/.Wait()로 메인스레드를 막으면 컨티뉴에이션이 못 돌아와 교착된다.
+                result = await HandleCore(req, args, ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                result = ToolResultPayload.Failure(req.call_id, "superseded");
+            }
+            catch (Exception e)
+            {
+                result = ToolResultPayload.Failure(req.call_id, "exception: " + e.Message);
+            }
+            sw.Stop();
+
+            var entry = new JarvisExecutionEntry { Tool = req.name, Summary = summary, Ok = result.ok, Error = result.error, ElapsedMs = sw.ElapsedMilliseconds };
+            var line = $"[JARVIS] {req.name}({summary}) → {(result.ok ? "ok" : "err:" + result.error)} ({sw.ElapsedMilliseconds}ms)";
+            var settings = _host?.Settings;
+            if (_host != null)
+            {
+                // JarvisExecutionLog와 IJarvisHost.Log는 메인스레드 전용 계약이다(UI 바인딩). 도구가
+                // 스레드풀에서 끝났더라도 로그 꼬리는 반드시 메인스레드로 되돌려 남긴다.
+                // 종료 중이면 RunOnMainAsync가 취소된 태스크를 준다 — 로그 한 줄 때문에 이미 끝난
+                // 결과가 exception으로 뒤바뀌면 안 되므로 여기서 삼킨다(로그만 포기).
+                try
+                {
+                    await _host.RunOnMainAsync(() =>
+                    {
+                        _log?.Add(entry);
+                        if (settings?.showInLog != false) _host.Log(line);
+                        return 0;
+                    }).ConfigureAwait(false);
+                }
+                catch (Exception) { }   // 로그는 메인스레드 전용이라 여기서 대신 남길 수도 없다
+            }
+            else
+            {
+                _log?.Add(entry);
+            }
+            return result;
+        }
+
+        async Task<ToolResultPayload> HandleCore(ToolRequestMsg req, ToolArgs args, CancellationToken ct)
+        {
+            var settings = _host.Settings;
+            var tool = _registry.Find(req.name);
+            if (tool == null) return ToolResultPayload.Failure(req.call_id, "not_implemented");
+            // 클라 설정이 최종이다(스펙 §5) — 서버가 자비스를 켠 채로 요청을 보내도, 여기서 꺼져 있으면 아무것도 하지 않는다.
+            if (settings == null || !settings.enabled) return ToolResultPayload.Failure(req.call_id, "jarvis_disabled", "자비스 모드가 꺼져 있어요");
+            if (!settings.IsCategoryAllowed(tool.Category)) return ToolResultPayload.Failure(req.call_id, "category_disabled");
+
+            string group;
+            try { group = tool.RiskGroup(args); }
+            catch (Exception e)
+            {
+                // Fail-closed: 위험 그룹 판정이 죽으면 "안전"이 아니라 "모름"으로 취급해 한 번 더 묻는다.
+                group = "unknown";
+                _host?.Log($"[JARVIS] {req.name} RiskGroup 실패 — 확인으로 처리: {e.Message}");
+            }
+            if (JarvisRiskPolicy.ShouldConfirm(req.risk, group, settings))
+            {
+                var creq = new ConfirmRequest
+                {
+                    ToolName = tool.Name,
+                    Title = "정말 할까요?",
+                    Message = BuildConfirmMessage(tool.Name, args),
+                    Detail = tool.Category == JarvisCategories.Shell ? (args.GetString("script") ?? args.GetString("cmd") ?? "") : null,
+                    WaitSec = settings.confirmWaitSec,
+                };
+                bool yes = await _host.ConfirmAsync(creq, ct).ConfigureAwait(false);
+                ct.ThrowIfCancellationRequested();
+                // 거부와 시간 초과는 서버가 다르게 이어 말해야 한다("싫으시면 말고" vs "대답이 없어서 안 했어요").
+                if (!yes) return ToolResultPayload.Failure(req.call_id, creq.TimedOut ? "confirm_timeout" : "denied_by_user");
+            }
+
+            int timeoutMs = TimeoutOverrideMs > 0 ? TimeoutOverrideMs : Math.Max(1, settings.toolTimeoutSec) * 1000;
+            var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            Task<ToolOutcome> run = tool.NeedsMainThread
+                ? _host.RunOnMainAsync(() => tool.RunAsync(args, _host, linked.Token)).Unwrap()
+                : Task.Run(() => tool.RunAsync(args, _host, linked.Token), linked.Token);
+
+            using var delayCts = CancellationTokenSource.CreateLinkedTokenSource(linked.Token);
+            var delay = Task.Delay(timeoutMs, delayCts.Token);
+            var finished = await Task.WhenAny(run, delay).ConfigureAwait(false);
+            if (finished == run)
+            {
+                delayCts.Cancel();
+                try
+                {
+                    var outcome = await run.ConfigureAwait(false);   // 예외는 HandleAsync에서 처리
+                    return outcome.Ok
+                        ? ToolResultPayload.Success(req.call_id, outcome.Output)
+                        : ToolResultPayload.Failure(req.call_id, outcome.Error, outcome.Output);
+                }
+                finally
+                {
+                    linked.Dispose();
+                }
+            }
+
+            // 타임아웃 또는 상위 취소(ct)로 포기 — run이 아직 linked.Token을 참조 중일 수 있으니,
+            // run이 실제로 끝난 뒤에(컨티뉴에이션) linked를 정리한다(더 이상 관찰하지 않는 예외는 흡수).
+            linked.Cancel();
+            run.ContinueWith(t => { _ = t.Exception; linked.Dispose(); }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            ct.ThrowIfCancellationRequested();
+            return ToolResultPayload.Failure(req.call_id, "timeout");
+        }
+
+        /// <summary>확인 패널 첫 줄 — 도구별로 사람이 읽을 문장을 만든다(테스트가 문구 분기를 지킨다).</summary>
+        public static string BuildConfirmMessage(string tool, ToolArgs args)
+        {
+            switch (tool)
+            {
+                case "power": return $"전원 동작 '{args.GetString("action")}'을(를) 실행할까요?";
+                case "move_to_recycle_bin": return $"'{args.GetString("path")}'을(를) 휴지통으로 보낼까요?";
+                case "empty_recycle_bin": return "휴지통을 비울까요?";
+                case "kill_process": return $"'{args.GetString("name_or_pid")}' 프로세스를 강제 종료할까요?";
+                case "close_app": return $"'{args.GetString("name")}'을(를) 강제 종료할까요?";
+                case "write_text_file": return $"'{args.GetString("path")}' 파일을 덮어쓸까요?";
+                case "copy": case "move": return $"'{args.GetString("dst")}'에 이미 파일이 있어요. 덮어쓸까요?";
+                case "run_powershell": return "아래 PowerShell 스크립트를 실행할까요?";
+                case "run_command": return "아래 명령을 실행할까요?";
+                case "type_text": return $"활성 창에 텍스트를 입력할까요? \"{Trim(args.GetString("text"), 60)}\"";
+                case "send_hotkey": return $"단축키 '{args.GetString("keys")}'를 보낼까요?";
+                case "press_key": return $"키 '{args.GetString("key")}'를 누를까요?";
+                case "toggle_wifi": return $"Wi-Fi를 {(args.GetBool("on") ? "켤" : "끌")}까요?";
+                case "toggle_bluetooth": return $"블루투스를 {(args.GetBool("on") ? "켤" : "끌")}까요?";
+                case "delete_note": return "메모를 삭제할까요?";
+                // app_exit — 앱이 죽으면 되돌릴 방법이 없다. 종료와 재시작은 되돌림 비용이 달라 문장을 나눈다.
+                case "mascot":
+                {
+                    var kind = JarvisShutdownSchedule.Parse(args.GetString("action"));
+                    if (kind == JarvisShutdownKind.Quit) return "지금 마스코트를 종료할까요? 다시 부르려면 바탕화면에서 직접 실행해야 해요.";
+                    if (kind == JarvisShutdownKind.Restart) return "마스코트를 다시 시작할까요?";
+                    // mascot_mode — 되돌릴 수 있지만 대화의 인상이 통째로 바뀐다. 무엇이 바뀌는지 함께 말한다.
+                    var act = JarvisMascotActions.Normalize(args.GetString("action"));
+                    if (act == JarvisMascotActions.SetCharacter)
+                        return $"캐릭터를 '{args.GetString("value")}'(으)로 바꿀까요? 지금 대화 말투와 목소리가 바뀌어요.";
+                    if (act == JarvisMascotActions.ToggleThink && JarvisMascotActions.TryParseOnOff(args.GetString("value"), out bool on))
+                        return $"생각 모드를 {(on ? "켤" : "끌")}까요? 켜면 답이 느려지는 대신 더 오래 생각해요.";
+                    break;   // 그 밖의 mascot 동작(값 없는 toggle_think 포함)은 아래 기본 문장
+                }
+            }
+            return $"'{tool}'을(를) 실행할까요? ({Summarize(args)})";
+        }
+
+        static string Trim(string s, int n) => string.IsNullOrEmpty(s) ? "" : (s.Length <= n ? s : s.Substring(0, n) + "…");
+
+        public static string Summarize(ToolArgs args)
+        {
+            var sb = new StringBuilder();
+            foreach (var k in args.Keys)
+            {
+                if (sb.Length > 120) break;
+                if (sb.Length > 0) sb.Append(", ");
+                sb.Append(Trim(k, 40)).Append('=').Append(Trim(args.GetString(k, ""), 40));
+            }
+            return Trim(sb.ToString(), 120);
+        }
+    }
+}

@@ -34,12 +34,12 @@ namespace OpenMascotAI.Settings.Tests
         {
             var path = PathOf("settings.json");
             var s = new AppSettings();
-            s.profile.userName = "왕복";
+            s.voice.micDevice = "왕복";
             s.graphics.presetId = 6;
             SettingsStore.Save(path, s);
             var r = SettingsStore.Load(path);
             Assert.IsNotNull(r);
-            Assert.AreEqual("왕복", r.profile.userName);
+            Assert.AreEqual("왕복", r.voice.micDevice);
             Assert.AreEqual(6, r.graphics.presetId);
             Assert.IsFalse(File.Exists(path + ".tmp"), "임시 파일이 남으면 안 된다");
         }
@@ -50,9 +50,9 @@ namespace OpenMascotAI.Settings.Tests
             var path = PathOf("settings.json");
             var s = new AppSettings();
             SettingsStore.Save(path, s);
-            s.profile.userName = "두번째";
+            s.voice.micDevice = "두번째";
             SettingsStore.Save(path, s);
-            Assert.AreEqual("두번째", SettingsStore.Load(path).profile.userName);
+            Assert.AreEqual("두번째", SettingsStore.Load(path).voice.micDevice);
         }
 
         [Test]
@@ -97,15 +97,15 @@ namespace OpenMascotAI.Settings.Tests
         {
             // 기존 파일을 독점 잠금 → 임시 파일까지는 써지지만 교체(Replace)가 실패한다.
             var path = PathOf("settings.json");
-            var first = new AppSettings(); first.profile.userName = "원본";
+            var first = new AppSettings(); first.voice.micDevice = "원본";
             Assert.IsTrue(SettingsStore.Save(path, first));
             using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
             {
-                var second = new AppSettings(); second.profile.userName = "덮어쓰기";
+                var second = new AppSettings(); second.voice.micDevice = "덮어쓰기";
                 Assert.IsFalse(SettingsStore.Save(path, second), "교체 실패는 false");
                 Assert.IsFalse(File.Exists(path + ".tmp"), "고아 임시 파일 정리");
             }
-            Assert.AreEqual("원본", SettingsStore.Load(path).profile.userName, "기존 파일은 손상 없이 보존");
+            Assert.AreEqual("원본", SettingsStore.Load(path).voice.micDevice, "기존 파일은 손상 없이 보존");
         }
 
         [Test]
@@ -113,14 +113,14 @@ namespace OpenMascotAI.Settings.Tests
         {
             // 일시적 IO 실패(공유 위반)는 손상이 아니다 — 파일을 치우지 않고 null만 돌려준다.
             var path = PathOf("settings.json");
-            var s = new AppSettings(); s.profile.userName = "잠김";
+            var s = new AppSettings(); s.voice.micDevice = "잠김";
             SettingsStore.Save(path, s);
             using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
             {
                 Assert.DoesNotThrow(() => Assert.IsNull(SettingsStore.Load(path)));
                 Assert.IsFalse(File.Exists(path + ".bak"), "IO 실패는 .bak 이동 대상이 아니다");
             }
-            Assert.AreEqual("잠김", SettingsStore.Load(path).profile.userName, "잠금 해제 후 정상 로드");
+            Assert.AreEqual("잠김", SettingsStore.Load(path).voice.micDevice, "잠금 해제 후 정상 로드");
         }
     }
 }

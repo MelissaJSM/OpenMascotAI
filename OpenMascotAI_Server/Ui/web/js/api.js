@@ -13,7 +13,9 @@ async function req(method, path, body) {
       const j = await r.json();
       if (j && typeof j.detail === "string") detail = j.detail;
     } catch (_) { /* 본문이 JSON이 아니면 상태 코드만 */ }
-    throw new Error(`${method} ${path} → ${r.status}${detail ? ` (${detail})` : ""}`);
+    const err = new Error(`${method} ${path} → ${r.status}${detail ? ` (${detail})` : ""}`);
+    err.detail = detail;   // 사용자向 문구만 쓰고 싶은 소비자용 (없으면 빈 문자열)
+    throw err;
   }
   return r.json();
 }

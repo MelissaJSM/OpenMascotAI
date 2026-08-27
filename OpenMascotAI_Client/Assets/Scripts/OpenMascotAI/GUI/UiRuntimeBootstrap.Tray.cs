@@ -54,12 +54,39 @@ namespace OpenMascotAI.GUI
                 Locked = () => !unlocked(),
                 OpenSettings = () => { if (unlocked() && settingCtrl != null) settingCtrl.OnSettings(); },
                 OpenLogs = () => { if (unlocked() && logCtrl != null) logCtrl.OnLogs(); },
+                // 자비스 'mascot hide'(ShowWindow SW_HIDE)로 창이 사라지면 화면에 누를 것이 없다 —
+                // 트레이가 확실한 복구 경로다. 숨김이 아닐 때 눌러도 무해(이미 보이는 창을 다시 보이게).
+                // 잠금 중에도 막지 않는다 — 창을 되살려 봐야 보이는 건 잠금 패널이라 우회가 아니고,
+                // 여기서 막으면 '숨긴 채 잠긴' 상태에서 빠져나올 길이 사라진다.
+                ShowMascot = () =>
+                {
+                    var hwnd = app != null ? app.HWnd : System.IntPtr.Zero;
+                    if (hwnd == System.IntPtr.Zero) return;
+                    OpenMascotAI.Jarvis.Tools.Native.Win32.ShowWindow(hwnd, OpenMascotAI.Jarvis.Tools.Native.Win32.SW_SHOW);
+                    OpenMascotAI.Jarvis.Tools.Native.Win32.SetForegroundWindow(hwnd);
+                },
                 ToggleMic = () => { if (unlocked() && mic != null) mic.OnButtonPressed(); },
                 MicOn = () => mic != null && mic.IsRunning,
                 ToggleRealTalk = () => { if (unlocked() && settingCtrl != null) settingCtrl.OnClickRealTalk(); },
                 RealTalkOn = () => RuntimeState.IsRealTalk,
                 ToggleThink = () => { if (unlocked() && toggleManager != null) toggleManager.IsThink(); },
                 ThinkOn = () => RuntimeState.IsThink,
+                // 자비스 모드 마스터 — 설정 탭 토글과 같은 필드(jarvis.enabled). 설정창 밖 기록이라
+                // Current에 직접 쓰고 즉시 저장한다(SettingsService.CarryOverExternalFields가 커밋 시 이월).
+                // 설정창이 열려 편집 중이면 Draft에도 같이 반영해야 확인(Apply) 때 되돌아가지 않는다.
+                ToggleJarvis = () =>
+                {
+                    if (!unlocked()) return;   // 잠금 중 설정 파일 기록 금지 (메뉴는 회색이지만 심층 방어)
+                    S.EnsureInitialized();
+                    var j = S.Current.jarvis;
+                    j.enabled = !j.enabled;
+                    if (S.Draft != null) S.Draft.jarvis.enabled = j.enabled;
+                    S.Save();
+                    // 자비스 마스터 한 줄만 다시 읽는다 — LoadAll(gm)은 설정창 전체 위젯을 저장값으로 되돌려
+                    // 사용자가 편집 중이던 다른 탭의 미확정 값을 날려 버린다(트레이 토글의 관할 밖).
+                    gm.JarvisTab?.RefreshMaster();
+                },
+                JarvisOn = () => S.Current != null && S.Current.jarvis.enabled,
                 ToggleDockLeft = () =>
                 {
                     if (!unlocked()) return; // 잠금 중 설정 파일 기록 금지 (메뉴는 회색이지만 심층 방어)
@@ -101,8 +128,12 @@ namespace OpenMascotAI.GUI
             // 캐릭터 우클릭 메뉴가 같은 액션 묶음을 쓴다 — 잠금 가드와 토글 상태 소스를 공유한다.
             actionsOut = actions;
 
+            // 자비스 `mascot quit`/`restart`도 같은 액션을 쓴다 — 종료 절차(재시작 시 기동 성공 확인 →
+            // ProgramShutdown.QuitGame(true))를 호스트에서 다시 구현하면 두 경로가 갈라진다.
+            OpenMascotAI.JarvisHost.JarvisHost.SetShutdownHooks(actions.Restart, actions.Quit);
+
             var tray = host.AddComponent<TrayIconService>();
-            tray.Install(TrayMenuModel.Build(actions), "Lucia",
+            tray.Install(TrayMenuModel.Build(actions), OpenMascotAI.Settings.AppInfo.DisplayName,
                 app != null ? app.HWnd : System.IntPtr.Zero);
             return tray;
         }

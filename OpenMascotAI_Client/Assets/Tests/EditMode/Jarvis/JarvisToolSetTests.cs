@@ -1,0 +1,94 @@
+using System.Collections.Generic;
+using System.IO;
+using NUnit.Framework;
+using OpenMascotAI.Jarvis.Tools;
+using OpenMascotAI.Settings;
+
+namespace OpenMascotAI.Jarvis.Tests
+{
+    /// <summary>
+    /// 도구 카탈로그 파리티 — 이름 중복·카테고리 오타·위험 그룹 오타는 전부 확인 우회나
+    /// not_implemented로 이어진다. 도구를 더할 때 여기가 먼저 깨지도록 한 곳에 모아 검사한다.
+    /// </summary>
+    public class JarvisToolSetTests
+    {
+        /// <summary>서버 카탈로그(Core/ai/jarvis_tools.py)와 맞춰 둔 도구 개수.</summary>
+        const int ExpectedToolCount = 86;
+
+        static List<IJarvisTool> All()
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "jarvis-set-" + System.Guid.NewGuid().ToString("N"));
+            var paths = new JarvisPaths(dir, dir, _ => null);
+            return new List<IJarvisTool>(JarvisToolSet.CreateAll(paths, () => null, () => null));
+        }
+
+        [Test]
+        public void CreateAll_YieldsExpectedCount_WithUniqueNames()
+        {
+            var all = All();
+            Assert.AreEqual(ExpectedToolCount, all.Count, "도구 개수가 서버 카탈로그와 달라졌어요");
+            var names = new HashSet<string>();
+            foreach (var t in all)
+            {
+                Assert.IsFalse(string.IsNullOrWhiteSpace(t.Name), "이름 없는 도구");
+                Assert.IsTrue(names.Add(t.Name), $"이름 중복: {t.Name}");
+            }
+            Assert.AreEqual(ExpectedToolCount, names.Count);
+        }
+
+        [Test]
+        public void EveryTool_HasKnownCategory()
+        {
+            foreach (var t in All())
+                CollectionAssert.Contains(JarvisCategories.All, t.Category, $"{t.Name}의 카테고리가 목록 밖: {t.Category}");
+        }
+
+        /// <summary>mascot quit/restart는 앱 자신을 끄는 동작이라 전용 등급(app_exit), 캐릭터 교체·생각 모드는
+        /// mascot_mode여야 한다 — 여기서 null이 나오면 서버 risk와 무관하게 확인 없이 실행된다.</summary>
+        [Test]
+        public void MascotTool_ActionsMapToTheirRiskGroups()
+        {
+            var mascot = All().Find(t => t.Name == "mascot");
+            Assert.IsNotNull(mascot, "mascot 도구가 없어요");
+            Assert.AreEqual(JarvisRiskGroups.AppExit, mascot.RiskGroup(Args("action", "quit")));
+            Assert.AreEqual(JarvisRiskGroups.AppExit, mascot.RiskGroup(Args("action", " Restart ")));
+            Assert.AreEqual(JarvisRiskGroups.MascotMode, mascot.RiskGroup(Args("action", "set_character", "value", "루시아")));
+            Assert.AreEqual(JarvisRiskGroups.MascotMode, mascot.RiskGroup(Args("action", "toggle_think")));
+            Assert.IsNull(mascot.RiskGroup(Args("action", "toggle_observe")), "관찰 모드는 대화의 인상을 바꾸지 않는다");
+            Assert.IsNull(mascot.RiskGroup(Args("action", "open_log")));
+            Assert.IsNull(mascot.RiskGroup(new ToolArgs(null)));
+        }
+
+        /// <summary>search_in_files는 읽기 전용 file 도구 — 확인 등급이 붙으면 grep 한 번마다 확인창이 뜨게 된다.</summary>
+        [Test]
+        public void SearchInFiles_IsReadOnlyFileTool()
+        {
+            var t = All().Find(x => x.Name == "search_in_files");
+            Assert.IsNotNull(t, "search_in_files 도구가 없어요");
+            Assert.AreEqual(JarvisCategories.File, t.Category);
+            Assert.IsNull(t.RiskGroup(Args("query", "계약")), "읽기 전용이라 확인 등급이 없어야 해요");
+            Assert.IsFalse(t.NeedsMainThread, "스레드풀에서 돌아야 해요");
+        }
+
+        static ToolArgs Args(params string[] kv)
+        {
+            var d = new Dictionary<string, object>();
+            for (int i = 0; i + 1 < kv.Length; i += 2) d[kv[i]] = kv[i + 1];
+            return new ToolArgs(d);
+        }
+
+        [Test]
+        public void EveryTool_RiskGroup_IsKnownOrNull_AndNeverThrows()
+        {
+            var empty = new ToolArgs(null);
+            foreach (var t in All())
+            {
+                string group;
+                try { group = t.RiskGroup(empty); }
+                catch (System.Exception e) { Assert.Fail($"{t.Name}.RiskGroup이 예외를 던짐: {e.Message}"); return; }
+                if (group == null) continue;
+                CollectionAssert.Contains(JarvisRiskGroups.All, group, $"{t.Name}의 위험 그룹이 목록 밖: {group}");
+            }
+        }
+    }
+}

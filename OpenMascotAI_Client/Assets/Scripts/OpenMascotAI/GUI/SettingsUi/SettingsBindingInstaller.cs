@@ -166,16 +166,6 @@ namespace OpenMascotAI.GUI.SettingsUi
             AddToggle(Pick(tg, (int)UISettingEnums.TogglesEnum.IsUpdateCheckOnStartup, "IsUpdateCheckOnStartup"),
                 () => S.update.checkOnStartup, v => S.update.checkOnStartup = v);
 
-            // ── Profile ────────────────────────────────────────────────
-            AddInput(Pick(inputs, (int)UISettingEnums.InputEnum.UserName, "UserName"),
-                () => S.profile.userName, v => S.profile.userName = v);
-            AddDropdown(Pick(dd, (int)UISettingEnums.DropDownEnum.UserGender, "UserGender"),
-                () => S.profile.gender, v => S.profile.gender = v);
-            // 생년월일 — BirthDateField(복합 위젯)는 별도 어댑터 없이 직접 훅.
-            // 값 복원은 SaveController.LoadSettings가 Value 대입으로 수행한다(Changed 미발화).
-            if (settingController != null && settingController.BirthDateField != null)
-                settingController.BirthDateField.Changed += v => S.profile.birthDate = v;
-
             // ── Server ─────────────────────────────────────────────────
             AddInput(Pick(inputs, (int)UISettingEnums.InputEnum.ServerIP, "ServerIP"),
                 () => S.server.ip, v => S.server.ip = v);

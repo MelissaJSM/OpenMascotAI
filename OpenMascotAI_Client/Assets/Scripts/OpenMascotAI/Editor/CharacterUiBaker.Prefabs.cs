@@ -44,8 +44,8 @@ namespace OpenMascotAI.EditorTools
             // 높이 제어형: 부모 GroupList(VLG childControlHeight=true)가 이 VLG의 선호 높이(줄 34+34+접힌 목록)로 행을 키운다 — CSF 없음.
             var vlg = root.gameObject.AddComponent<VerticalLayoutGroup>(); vlg.padding = new RectOffset(8, 8, 6, 6); vlg.spacing = 4f;
             vlg.childControlWidth = true; vlg.childForceExpandWidth = true; vlg.childControlHeight = true; vlg.childForceExpandHeight = false;
-            // UserName 인스턴스는 InputObject를 "UserNameInput"으로 개명해 뒀다(씬 실측) — 이름 대신 컴포넌트로 찾는다.
-            var srcInputField = inputRow.GetComponentInChildren<TMP_InputField>(true) ?? throw new Exception("UserName 행에 TMP_InputField 없음");
+            // 입력 행 템플릿(구 UserName, 현재는 ServerPort)마다 InputObject 이름이 다르게 개명돼 있다(씬 실측) — 이름 대신 컴포넌트로 찾는다.
+            var srcInputField = inputRow.GetComponentInChildren<TMP_InputField>(true) ?? throw new Exception("입력 행 템플릿에 TMP_InputField 없음: " + inputRow.name);
             var srcInput = srcInputField.transform;
             // 1행: 입력 2개. 한 줄에 버튼 3개까지 밀어 넣으면 접두사 칸이 60px로 찌그러져 글자가 겹쳤다 → 2줄로 나눈다.
             var line = NewUi("Line", root); line.sizeDelta = new Vector2(0, 34f);

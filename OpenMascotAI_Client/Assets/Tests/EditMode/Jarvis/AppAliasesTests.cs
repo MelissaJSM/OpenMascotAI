@@ -1,0 +1,226 @@
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using NUnit.Framework;
+using OpenMascotAI.Jarvis.Tools;
+
+namespace OpenMascotAI.Jarvis.Tests
+{
+    public class AppAliasesTests
+    {
+        [TestCase("메모장", "notepad.exe")]
+        [TestCase("notepad", "notepad.exe")]
+        [TestCase("계산기", "calc.exe")]
+        [TestCase("그림판", "mspaint.exe")]
+        [TestCase("탐색기", "explorer.exe")]
+        [TestCase("설정", "ms-settings:")]
+        [TestCase("작업 관리자", "taskmgr.exe")]
+        [TestCase("작업관리자", "taskmgr.exe")]
+        [TestCase("터미널", "wt.exe")]
+        [TestCase("크롬", "chrome.exe")]
+        [TestCase("엣지", "msedge.exe")]
+        [TestCase("브라우저", "https://")]
+        [TestCase("카카오톡", "KakaoTalk.exe")]
+        [TestCase("디스코드", "Discord.exe")]
+        [TestCase("없는앱", null)]
+        public void Resolve_Table(string input, string expected) => Assert.AreEqual(expected, AppAliases.Resolve(input));
+
+        [Test]
+        public void ProcessNameFor_StripsExeAndPath()
+        {
+            Assert.AreEqual("notepad", AppAliases.ProcessNameFor(@"C:\Windows\notepad.exe"));
+            Assert.AreEqual("KakaoTalk", AppAliases.ProcessNameFor("카카오톡"));
+            Assert.AreEqual("chrome", AppAliases.ProcessNameFor("Chrome"));
+        }
+
+        [Test]
+        public void IsAllowedLaunchTarget()
+        {
+            Assert.IsTrue(AppAliases.IsAllowedTarget(@"C:\a\b.exe"));
+            Assert.IsTrue(AppAliases.IsAllowedTarget(@"C:\a\b.lnk"));
+            Assert.IsTrue(AppAliases.IsAllowedTarget("ms-settings:display"));
+            Assert.IsTrue(AppAliases.IsAllowedTarget("https://x.y"));
+            Assert.IsFalse(AppAliases.IsAllowedTarget(@"C:\a\b.dll"));
+            Assert.IsFalse(AppAliases.IsAllowedTarget(@"C:\a\b.txt"));
+        }
+
+        [Test]
+        public void Create_RegistersSixAppTools_WithCategoryAndRisk()
+        {
+            var tools = new System.Collections.Generic.List<IJarvisTool>(AppTools.Create(new JarvisPaths(@"C:\u", @"C:\u\Desktop", _ => null)));
+            CollectionAssert.AreEquivalent(new[] { "launch_app", "close_app", "restart_app", "list_processes", "kill_process", "is_running" },
+                                           tools.ConvertAll(t => t.Name));
+            Assert.IsTrue(tools.TrueForAll(t => t.Category == "app"));
+            var close = tools.Find(t => t.Name == "close_app");
+            Assert.IsNull(close.RiskGroup(new ToolArgs(new System.Collections.Generic.Dictionary<string, object> { ["name"] = "x" })));
+            Assert.AreEqual("force_kill", close.RiskGroup(new ToolArgs(new System.Collections.Generic.Dictionary<string, object> { ["name"] = "x", ["force"] = true })));
+            Assert.AreEqual("force_kill", tools.Find(t => t.Name == "kill_process").RiskGroup(new ToolArgs(null)));
+        }
+
+        // ── 셸/스크립트 대상 판정 ────────────────────────────────────────
+        [TestCase("cmd.exe", true)]
+        [TestCase(@"C:\Windows\System32\cmd.exe", true)]
+        [TestCase("PowerShell.exe", true)]
+        [TestCase("pwsh", true)]
+        [TestCase("wt.exe", true)]
+        [TestCase("wscript.exe", true)]
+        [TestCase("cscript.exe", true)]
+        [TestCase("mshta.exe", true)]
+        [TestCase("rundll32.exe", true)]
+        [TestCase("regsvr32.exe", true)]
+        [TestCase("msiexec.exe", true)]
+        [TestCase("bash.exe", true)]
+        [TestCase("wsl.exe", true)]
+        [TestCase("explorer.exe", false)]                       // 폴더 열기가 흔하다 — IsExplorer로 따로 본다
+        // 시작 메뉴 바로가기 이름은 대상이 안 보인다 — 이름에 셸 낱말이 있으면 셸로 본다.
+        [TestCase("Windows PowerShell", true)]
+        [TestCase("windows-terminal", true)]
+        [TestCase("Windows_Terminal", true)]
+        [TestCase("Command Prompt", true)]
+        [TestCase("명령 프롬프트", true)]
+        [TestCase(@"C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Windows PowerShell.lnk", true)]
+        [TestCase("notepad", false)]
+        [TestCase("Windows Photo Viewer", false)]
+        [TestCase("notepad.exe", false)]
+        [TestCase(@"C:\a\b.bat", false)]
+        [TestCase("ms-settings:", false)]
+        [TestCase("", false)]
+        [TestCase(null, false)]
+        public void IsShellHost_Table(string target, bool expected) => Assert.AreEqual(expected, AppAliases.IsShellHost(target));
+
+        [TestCase(@"C:\a\b.lnk", true)]
+        [TestCase("Windows PowerShell.LNK", true)]
+        [TestCase("b.exe", false)]
+        [TestCase("", false)]
+        [TestCase(null, false)]
+        public void IsShortcut_Table(string target, bool expected) => Assert.AreEqual(expected, AppAliases.IsShortcut(target));
+
+        [TestCase("explorer", true)]
+        [TestCase("explorer.exe", true)]
+        [TestCase(@"C:\Windows\explorer.exe", true)]
+        [TestCase("탐색기", true)]
+        [TestCase("파일 탐색기", true)]
+        [TestCase("notepad.exe", false)]
+        [TestCase("", false)]
+        [TestCase(null, false)]
+        public void IsExplorer_Table(string target, bool expected) => Assert.AreEqual(expected, AppAliases.IsExplorer(target));
+
+        [TestCase(@"C:\a\run.bat", true)]
+        [TestCase("run.CMD", true)]
+        [TestCase("a.ps1", true)]
+        [TestCase("a.vbs", true)]
+        [TestCase("a.js", true)]
+        [TestCase("a.wsf", true)]
+        [TestCase("notepad.exe", false)]
+        [TestCase("a.txt", false)]
+        [TestCase("", false)]
+        [TestCase(null, false)]
+        public void IsScriptFile_Table(string target, bool expected) => Assert.AreEqual(expected, AppAliases.IsScriptFile(target));
+
+        static JarvisPaths Paths() => new JarvisPaths(@"C:\u", @"C:\u\Desktop", _ => null);
+        static ToolArgs Args(params object[] kv)
+        {
+            var d = new Dictionary<string, object>();
+            for (int i = 0; i + 1 < kv.Length; i += 2) d[(string)kv[i]] = kv[i + 1];
+            return new ToolArgs(d);
+        }
+        static IJarvisTool LaunchTool() => AppTools.Create(Paths()).First(t => t.Name == "launch_app");
+        static T Run<T>(System.Func<Task<T>> f) => Task.Run(f).GetAwaiter().GetResult();
+
+        /// <summary>셸 호스트에 인자를 붙이면 사실상 임의 명령 실행 — run_powershell과 같은 확인 그룹을 태운다.</summary>
+        [Test]
+        public void LaunchApp_ShellHostWithArgs_IsPowershellRisk()
+        {
+            var launch = LaunchTool();
+            Assert.AreEqual("powershell", launch.RiskGroup(Args("name_or_path", "cmd", "args", "/c dir")));
+            Assert.IsNull(launch.RiskGroup(Args("name_or_path", "cmd")));                       // 콘솔만 열기 = 안전
+            Assert.AreEqual("powershell", launch.RiskGroup(Args("name_or_path", "x.bat")));
+            Assert.IsNull(launch.RiskGroup(Args("name_or_path", "notepad", "args", "a.txt")));
+            Assert.IsNull(launch.RiskGroup(Args()));
+        }
+
+        /// <summary>
+        /// 바로가기(.lnk)는 대상이 무엇인지 알 수 없고, 시작 메뉴 이름("Windows PowerShell")도 셸을 가리킬 수 있다 —
+        /// 인자가 붙으면 둘 다 run_powershell과 같은 확인 그룹(색인이 없어도 이름만으로 판정한다).
+        /// </summary>
+        [Test]
+        public void LaunchApp_ShortcutOrStartMenuShellName_WithArgs_IsPowershellRisk()
+        {
+            var launch = LaunchTool();
+            Assert.AreEqual("powershell", launch.RiskGroup(Args("name_or_path", @"C:\x\ps.lnk", "args", "-c")));
+            Assert.IsNull(launch.RiskGroup(Args("name_or_path", @"C:\x\ps.lnk")));            // 그냥 열기 = 안전
+            Assert.AreEqual("powershell", launch.RiskGroup(Args("name_or_path", "Windows PowerShell", "args", "-Command ls")));
+            Assert.IsNull(launch.RiskGroup(Args("name_or_path", "Windows PowerShell")));
+        }
+
+        /// <summary>
+        /// 탐색기로 폴더를 여는 건("바탕화면 열어줘") 가장 흔한 부탁이라 확인을 받지 않는다 —
+        /// explorer가 위험한 건 인자가 실행 파일일 때뿐이다(explorer가 그대로 실행해 준다).
+        /// </summary>
+        [Test]
+        public void LaunchApp_Explorer_OnlyRiskyWhenArgIsExecutable()
+        {
+            var launch = LaunchTool();
+            Assert.IsNull(launch.RiskGroup(Args("name_or_path", "탐색기", "args", @"C:\Users\me\Desktop")));
+            Assert.IsNull(launch.RiskGroup(Args("name_or_path", "explorer", "args", @"C:\Users\me\Desktop")));
+            Assert.AreEqual("powershell", launch.RiskGroup(Args("name_or_path", "explorer", "args", @"C:\x\evil.exe")));
+            Assert.AreEqual("powershell", launch.RiskGroup(Args("name_or_path", "탐색기", "args", @"C:\x\evil.bat")));
+            // 셸 카테고리가 꺼져 있어도 폴더 열기는 게이트에 걸리지 않는다(프로세스는 띄우지 않고 판정만 본다).
+            Assert.IsFalse(ShellLaunch.IsShellish("explorer.exe", @"C:\Users\me\Desktop"));
+            Assert.IsTrue(ShellLaunch.IsShellish("explorer.exe", "\"" + @"C:\x\evil.exe" + "\""));
+        }
+
+        /// <summary>셸 카테고리가 꺼져 있으면 launch_app으로 우회할 수 없다(프로세스 시작 전에 거부).</summary>
+        [Test]
+        public void LaunchApp_ShellDisabled_RefusesShellTargets()
+        {
+            var host = new FakeHost();
+            host.Settings.allowShell = false;
+            var launch = LaunchTool();
+
+            var r = Run(() => launch.RunAsync(Args("name_or_path", "cmd", "args", "/c dir"), host, CancellationToken.None));
+            Assert.IsFalse(r.Ok);
+            Assert.AreEqual("shell_disabled", r.Error);
+
+            var r2 = Run(() => launch.RunAsync(Args("name_or_path", "x.bat"), host, CancellationToken.None));
+            Assert.IsFalse(r2.Ok);
+            Assert.AreEqual("shell_disabled", r2.Error);
+        }
+
+        /// <summary>
+        /// 위험 판정은 시작 메뉴를 훑지 않는다 — 색인이 준비돼 있을 때만 쓰고, 없으면 이름 그대로 본다.
+        /// (디스패처가 메인스레드에서 동기로 부르는 경로라 수천 개 파일 열거가 끼면 안 된다.)
+        /// </summary>
+        [Test]
+        public void StartMenuLookup_CachedVariant_NeverScans_AndAgreesAfterBuild()
+        {
+            const string missing = "__없는앱_zzz__";
+            Assert.IsNull(AppTools.FindStartMenuShortcutCached(missing));
+            Assert.IsNull(AppTools.FindStartMenuShortcut(missing));      // 색인을 만든 뒤에도 없는 건 없다
+            Assert.IsNull(AppTools.FindStartMenuShortcutCached(missing));
+
+            // 색인 유무와 상관없이 셸 호스트 판정은 같아야 한다(우회 방지).
+            Assert.AreEqual("powershell.exe", AppAliases.ResolveTarget("파워셸", Paths(), false));
+            Assert.AreEqual("cmd.exe", AppAliases.ResolveTarget("cmd.exe", Paths(), false));
+        }
+
+        /// <summary>자기 자신(마스코트 프로세스)은 종료 대상 목록에 들어가면 안 된다.</summary>
+        [Test]
+        public void FindProcesses_NeverReturnsSelf()
+        {
+            var self = Process.GetCurrentProcess();
+            var found = AppTools.FindProcesses(self.ProcessName).ToList();
+            CollectionAssert.DoesNotContain(found.Select(p => p.Id).ToList(), self.Id);
+        }
+
+        [Test]
+        public void Kill_RefusesOwnPid()
+        {
+            var r = AppTools.Kill(Process.GetCurrentProcess().Id.ToString());
+            Assert.IsFalse(r.Ok);
+            Assert.AreEqual("refused", r.Error);
+        }
+    }
+}

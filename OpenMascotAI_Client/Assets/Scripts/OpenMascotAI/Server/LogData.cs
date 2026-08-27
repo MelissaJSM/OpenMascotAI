@@ -41,21 +41,6 @@ namespace OpenMascotAI.Server
         /// AI가 응답한 시간
         /// </summary>
         public string assistantTime;
-
-        /// <summary>
-        /// 피드백이 존재하는지 여부
-        /// </summary>
-        public bool isFeedback;
-
-        /// <summary>
-        /// 학습이 완료되었는지 여부 (학습 완료 시 수정/삭제 제한 등에 사용 가능)
-        /// </summary>
-        public bool isLearning;
-
-        /// <summary>
-        /// 사용자가 남긴 피드백 데이터 내용
-        /// </summary>
-        public string feedbackData;
     }
 
     // ServerSettingData 클래스는 MySQL 직접 접근 제거(2026-08-07)로 참조가 0건이 되어 삭제됨

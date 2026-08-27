@@ -46,9 +46,12 @@ namespace OpenMascotAI.Capture
             _texture = tex;
             _manager = manager;
 
-            // 이미지 UI 설정
+            // 이미지 UI 설정 — 타일이 정사각이라 비율을 지키지 않으면 찌그러진다.
             if (image != null)
+            {
                 image.texture = tex;
+                CaptureGalleryManager.ApplyAspect(image, tex);
+            }
 
             // 닫기 버튼 이벤트 연결
             if (closeButton != null)

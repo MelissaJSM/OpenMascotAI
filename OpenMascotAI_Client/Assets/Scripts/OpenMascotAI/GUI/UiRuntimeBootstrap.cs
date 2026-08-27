@@ -32,11 +32,11 @@ namespace OpenMascotAI.GUI
     /// 졸업하여 삭제됨 — 5차 리뷰 시점 커밋 기록 참고.)
     ///
     /// 경로는 전부 씬 YAML 실측 확인분이다 (5차 T8):
-    /// - SettingPanel/NavRail/NavButtons (자식 12 = TabsEnum: Nav_Live2D/그래픽/서버/음성/기타/잠금/비밀번호/가이드/About/초기화/업데이트/디버그)
+    /// - SettingPanel/NavRail/NavButtons (자식 13 = TabsEnum: Nav_Live2D/그래픽/서버/음성/기타/잠금/비밀번호/가이드/About/초기화/업데이트/디버그/자비스)
     /// - LogPanel/ToolBar/AllDeleteButton, LogPanel/ChatScroll/Viewport/Content
     /// - {SettingPanel,LogPanel}/ResizeGrip (Target/Window/MinSize 직렬화 완료)
     /// - TotalCanvas/Dimmers (직계) + 팝업 6종, 각 팝업의 ✕는 &lt;팝업&gt;/Alert/DialogClose
-    /// - LogPanel/{AllDeleteAlert,FeedbackAlert}/Alert/DialogClose
+    /// - LogPanel/AllDeleteAlert/Alert/DialogClose
     /// </summary>
     public static partial class UiRuntimeBootstrap
     {
@@ -296,7 +296,7 @@ namespace OpenMascotAI.GUI
             WireResizeGrip(logRt, clickThrough, "로그");
             WireResizeGrip(mappingRt, clickThrough, "캐릭터 매핑");
 
-            // ── 8) NavRail 탭 12개(= TabsEnum) ───────────────────────────────────────────────
+            // ── 8) NavRail 탭 13개(= TabsEnum) ───────────────────────────────────────────────
             WireNavRail(settingRt, settingCtrl);
 
             // ── 9) 로그창 배선 (툴바 + 채팅 뷰) ─────────────────────────────────
@@ -305,7 +305,7 @@ namespace OpenMascotAI.GUI
             // ── 10) 팝업 ✕ 재배선 ──────────────────────────────────────────────
             var lockCtrl = gm.LockController != null
                 ? gm.LockController : Object.FindFirstObjectByType<LockController>();
-            WirePopupCloses(dimmers, logRt, lockCtrl, logCtrl, clickThrough);
+            WirePopupCloses(dimmers, logRt, lockCtrl, clickThrough);
             // 캐릭터 메시지 팝업(✕는 위 WirePopupCloses가, 확인 버튼은 여기서).
             CharacterUi.CharacterAlert.Wire(dimmers);
 
@@ -326,10 +326,6 @@ namespace OpenMascotAI.GUI
             // ── 11-4) 스크린샷 포함 토글 (6차 F16) ─────────────────────────────
             WireCaptureToggle(settingRt, gm.ToggleManager != null
                 ? gm.ToggleManager : Object.FindFirstObjectByType<ToggleManager>());
-
-            // ── 11-5) 생년월일 입력 (6차 F19) ──────────────────────────────────
-            WireBirthDate(settingRt, gm.SettingController != null
-                ? gm.SettingController : Object.FindFirstObjectByType<SettingController>());
 
             // ── 12) 입력창 표시 정책 저장값 정규화 ──────────────────────────────
             // 드롭다운 옵션·행 라벨 재작성은 T6이 씬에 구웠다. 구 3옵션 시절 저장값(2)을
@@ -373,11 +369,16 @@ namespace OpenMascotAI.GUI
                 charMenuFont);
 
             // ── 15) 설정 위젯 선언 바인딩 (설정 재구축 Stage 3) ─────────────────
-            // 모든 위젯 배선(생년월일 포함)이 끝난 뒤에 1회. 설치기는 매번 새로 만든다 —
+            // 모든 위젯 배선이 끝난 뒤에 1회. 설치기는 매번 새로 만든다 —
             // 재부팅으로 씬이 다시 로드되면 위젯이 전부 새 인스턴스라, 구 설치기를
             // 재사용하면 파괴된 위젯에 리스너를 단 껍데기가 남는다.
             var settingsBindings = new SettingsUi.SettingsBindingInstaller();
             settingsBindings.Install(gm);
+            // ── 15-1) 자비스 모드 — 호스트 설치 + 설정 탭 조립 ─────────────────
+            // 설치 직후·LoadAll 직전에 끼운다: 탭이 등록하는 바인딩도 아래 1회 LoadAll을 함께 타야
+            // 저장값이 토글/순환 버튼에 반영된다. 확인 패널은 Dimmers 아래에 만들어지므로
+            // 팝업 ✕ 재배선(WirePopupCloses)·ClickThrough 등록이 끝난 뒤여야 한다.
+            WireJarvis(gm, host, settingRt, dimmers, settingsBindings);
             gm.SettingsBindings = settingsBindings;
             // 부팅 순서상 SaveController.LoadSettings는 여기보다 앞서 끝났다(그때는
             // SettingsBindings가 null이라 위젯 동기화를 건너뛴다) — 저장값 → 위젯·엔진
@@ -484,6 +485,19 @@ namespace OpenMascotAI.GUI
             if (allDelete != null) allDelete.onClick.AddListener(logCtrl.AlertDisplay);
             else Debug.LogError("[UiBootstrap] LogPanel/ToolBar/AllDeleteButton 미발견 — "
                                 + "전체 삭제 배선 생략");
+
+            // '대화만 보기' — 시스템이 먼저 말을 건 턴(알림 감지·화면 관찰)을 숨긴다.
+            // 저장값을 먼저 넣고 리스너를 건다: SetIsOnWithoutNotify라 초기 주입이
+            // SetConversationOnly를 발화시키지 않는다(창을 열 때마다 저장이 도는 것 방지).
+            var filterTr = logRt.Find("ToolBar/ConversationOnly");
+            var filter = filterTr != null ? filterTr.GetComponent<Toggle>() : null;
+            if (filter != null)
+            {
+                filter.SetIsOnWithoutNotify(S.Current.misc.logConversationOnly);
+                filter.onValueChanged.AddListener(logCtrl.SetConversationOnly);
+            }
+            else Debug.LogWarning("[UiBootstrap] LogPanel/ToolBar/ConversationOnly 미발견 "
+                                  + "(LogToolbarBaker 재실행 필요) — '대화만 보기' 배선 생략");
 
             var chatScroll = logRt.Find("ChatScroll");
             var content = chatScroll != null ? chatScroll.Find("Viewport/Content") : null;

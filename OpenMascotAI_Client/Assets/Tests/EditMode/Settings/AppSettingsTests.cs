@@ -34,8 +34,6 @@ namespace OpenMascotAI.Settings.Tests
             Assert.AreEqual(9f / 59f, s.desktop.minSendInterval, 1e-5f);
             Assert.AreEqual("Low", s.desktop.realTalkPixel);
             Assert.IsTrue(s.desktop.captureVisible);
-            Assert.AreEqual("2000-01-01", s.profile.birthDate);
-            Assert.AreEqual(0, s.profile.gender);
             Assert.IsFalse(s.locking.lockingOn);
             Assert.AreEqual("", s.locking.pwHash);
             Assert.AreEqual(0, s.windows.Count);
@@ -116,14 +114,14 @@ namespace OpenMascotAI.Settings.Tests
         public void JsonRoundtrip_PreservesValues()
         {
             var s = new AppSettings();
-            s.profile.userName = "테스터";
+            s.voice.micDevice = "테스터";
             s.graphics.presetId = 6;
             s.graphics.custom.antiMode = 4;
             s.Window("Win_Log").hasSize = true;
             s.Window("Win_Log").w = 640f;
             var json = JsonUtility.ToJson(s);
             var r = JsonUtility.FromJson<AppSettings>(json);
-            Assert.AreEqual("테스터", r.profile.userName);
+            Assert.AreEqual("테스터", r.voice.micDevice);
             Assert.AreEqual(6, r.graphics.presetId);
             Assert.AreEqual(4, r.graphics.custom.antiMode);
             Assert.AreEqual(640f, r.Window("Win_Log").w);
@@ -141,15 +139,13 @@ namespace OpenMascotAI.Settings.Tests
         }
 
         [Test]
-        public void Normalize_ClampsGenderAlertAndIdleRandom()
+        public void Normalize_ClampsAlertAndIdleRandom()
         {
             var s = new AppSettings();
-            s.profile.gender = 7;
             s.misc.alertNotification = -3;
             s.character.idleRandomMax = 5f;
             s.character.idleRandomMin = float.NaN;
             s.Normalize();
-            Assert.AreEqual(2, s.profile.gender);
             Assert.AreEqual(0, s.misc.alertNotification);
             Assert.AreEqual(1f, s.character.idleRandomMax);
             Assert.AreEqual(0f, s.character.idleRandomMin);

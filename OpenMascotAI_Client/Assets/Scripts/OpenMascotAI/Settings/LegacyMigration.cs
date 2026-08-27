@@ -111,9 +111,6 @@ namespace OpenMascotAI.Settings
             s.desktop.minSendInterval = src.GetFloat("MinSendInterval", 9f / 59f);
             s.desktop.realTalkPixel   = src.GetString("RealTalkPixel", "Low");
             s.desktop.captureVisible  = B("IsCaptureVisible", true);
-            s.profile.userName  = src.GetString("UserName", "");
-            s.profile.birthDate = src.GetString("UserBirthDate", "2000-01-01");
-            s.profile.gender    = src.GetInt("UserGender", 0);
 
             // Lock
             s.locking.lockingOn     = B("IsLockingOn", false);
@@ -151,7 +148,6 @@ namespace OpenMascotAI.Settings
                 "IsIdleMotionRandom", "IsThinkBalloon", "IdleMotionRandomMax",
                 "IdleMotionRandomMin", "IdleMotionFixed", "talkingFontSize",
                 "BubbleTextValue", "RealTalkPixel", "MinSendInterval",
-                "UserBirthDate", "UserGender", "UserName",
                 "presetIndex", "FrameLimit", "DynamicResolution", "RenderingPath",
                 "IconFade", "antiIndex", "Vsync", "FXAAFastMode", "FXAAAlphaKeep",
                 "JitterSpread", "StaionaryBlending", "MotionBlending", "Sharpness",
@@ -166,6 +162,9 @@ namespace OpenMascotAI.Settings
                 "IsLockingOn", "IsBootingLocked", "LockPasswordHash", "LockPasswordSalt",
                 "Live2DScaleFactor", "Live2D_X", "Live2D_Y", "Live2D_Z",
                 // 죽은 키 (값을 읽지 않고 삭제만 — 구 DeleteKey 대상 일체)
+                // 유저 프로필 서버 이관(2026-08-27): 이름·생일·성별은 더 읽지 않지만
+                // PII라 레지스트리에 남기지 않는다 (MarkerKeys의 감지가 삭제보다 먼저 돈다)
+                "UserName", "UserBirthDate", "UserGender",
                 "ChangeThreshold", "StabilityDuration", "CheckInterval",
                 "IsWhisperModel", "WhisperQuantization", "SimilarityThreshold",
                 "defaultModel", "SavedGPUName",

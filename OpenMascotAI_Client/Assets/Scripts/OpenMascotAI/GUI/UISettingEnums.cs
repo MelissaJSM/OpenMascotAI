@@ -31,8 +31,8 @@ namespace OpenMascotAI.GUI
             SqlPassword = 6,
             [Tooltip("MySQL 포트 입력 필드")]
             SqlPort = 7,
-            [Tooltip("피드백 입력 필드")]
-            Feedback = 8,
+            // 8번은 구 피드백 입력 필드 자리 — 피드백 기능 제거로 결번(inputs[8]은 null).
+            // 모든 항목이 명시적 값을 갖고 있어 제거해도 뒤 항목 인덱스는 밀리지 않는다(씬 배열과 결합).
             [Tooltip("기존 비밀번호 입력 필드 (잠금 해제 등)")]
             OldPassword = 9,
             [Tooltip("새 비밀번호 입력 필드")]
@@ -41,8 +41,7 @@ namespace OpenMascotAI.GUI
             NewPasswordCheck = 11,
             [Tooltip("잠금 화면 비밀번호 입력 필드")]
             LockPasswordInput = 12,
-            [Tooltip("사용자 이름 입력 필드")]
-            UserName = 13
+            // 13번은 구 사용자 이름 입력 자리 — 유저 프로필 서버 이관으로 결번(inputs[13]은 null).
         }
 
         /// <summary>
@@ -80,8 +79,7 @@ namespace OpenMascotAI.GUI
             IconFade = 12,
             [Tooltip("말풍선 텍스트 표시 설정")]
             BubbleText = 13,
-            [Tooltip("사용자 성별 선택")]
-            UserGender = 14,
+            // 14번은 구 사용자 성별 드롭다운 자리 — 유저 프로필 서버 이관으로 결번(dropdowns[14]는 null).
             // 15번은 구 클라 전사 양자화 드롭다운 자리 — 서버 ASR 전환으로 결번.
             [Tooltip("알림 설정")]
             Notification = 16,
@@ -274,34 +272,51 @@ namespace OpenMascotAI.GUI
         /// <summary>
         /// 설정 탭(Tab)들의 인덱스 정의
         /// </summary>
+        /// <remarks>
+        /// 값 = NavRail에서의 자리다(SettingTabOrderBaker.Order가 정본, 그쪽 SelfCheck가 일치를 강제).
+        /// 2026-08-26에 성격별로 재배치했다 — 그전까지는 탭을 만든 순서 그대로여서 자비스가
+        /// 맨 아래(12번)에 있었고, 그 자리는 기본 창 크기에서 레일 밖으로 잘려 보이지 않았다.
+        /// 순서를 바꿀 때는 이 enum이 아니라 SettingTabOrderBaker.Order를 고치고 베이크한다.
+        /// </remarks>
         public enum TabsEnum
         {
+            // ── 캐릭터·화면 ──
             [Tooltip("Live2D 설정 탭")]
             Live2D = 0,
             [Tooltip("그래픽 설정 탭")]
             Graphic = 1,
-            [Tooltip("서버 설정 탭")]
-            Server = 2,
+
+            // ── 대화·기능 ──
+            [Tooltip("자비스 탭 — 대화 + Windows 작업 제어 모드·안전 등급·도구 허용·한도·실행 기록")]
+            Jarvis = 2,
             [Tooltip("음성 설정 탭")]
             Voice = 3,
+            [Tooltip("서버 설정 탭")]
+            Server = 4,
             [Tooltip("기타 설정 탭")]
-            Etc = 4,
+            Etc = 5,
+
+            // ── 보안 ──
             // 6차: 트레이 전용이던 기능을 항목별 탭으로 편입. 팝업 내용을 탭으로 옮겼으므로
             // 트레이는 '설정창 열고 해당 탭 선택'으로 동작한다.
             [Tooltip("잠금 탭 — 잠금 활성화/부팅 잠금")]
-            Lock = 5,
+            Lock = 6,
             [Tooltip("비밀번호 탭 — 비밀번호 변경")]
-            Password = 6,
-            [Tooltip("가이드 탭 — 사용 설명 본문")]
-            Guide = 7,
-            [Tooltip("About me 탭 — 프로젝트/라이선스 정보")]
-            About = 8,
+            Password = 7,
+
+            // ── 관리 ──
+            [Tooltip("업데이트 탭 — 현재/최신 버전, 시작 시 확인 토글, 지금 업데이트")]
+            Update = 8,
             [Tooltip("초기화 탭 — 설정 초기화")]
             Reset = 9,
-            [Tooltip("업데이트 탭 — 현재/최신 버전, 시작 시 확인 토글, 지금 업데이트")]
-            Update = 10,
             [Tooltip("디버그 탭 — 성능/캐릭터/윈도우·입력/로그 뷰어 (구 디버그 모드·Reporter 대체)")]
-            Debug = 11,
+            Debug = 10,
+
+            // ── 도움말 ──
+            [Tooltip("가이드 탭 — 사용 설명 본문")]
+            Guide = 11,
+            [Tooltip("About me 탭 — 프로젝트/라이선스 정보")]
+            About = 12,
         }
 
         #endregion

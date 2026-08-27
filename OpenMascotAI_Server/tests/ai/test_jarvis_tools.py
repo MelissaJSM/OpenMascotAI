@@ -1,0 +1,298 @@
+# tests/ai/test_jarvis_tools.py
+import json
+
+import pytest
+
+import Core.ai.jarvis_tools as jt
+
+
+def _names(tools):
+    return [t["function"]["name"] for t in tools]
+
+
+def test_catalog_names_unique_and_categories_known():
+    names = [s.name for s in jt.CATALOG]
+    assert len(names) == len(set(names)), "도구 이름 중복"
+    for spec in jt.CATALOG:
+        assert spec.category in jt.CATEGORIES, spec.name
+        assert spec.risk_group in (None, *jt.RISK_GROUPS), spec.name
+        # 서버 실행 도구(web_search·read_webpage)의 설명은 재학습 데이터셋과 글자 단위로
+        # 같아야 해서 예외 — 나머지는 프롬프트 비대화를 막기 위해 120자 상한.
+        limit = 200 if spec.server_side else 120
+        assert len(spec.description) <= limit, f"{spec.name} 설명이 너무 길다"
+        assert isinstance(spec.parameters, dict)
+        for req in spec.required:
+            assert req in spec.parameters, f"{spec.name}: required {req}가 parameters에 없음"
+        assert not (spec.risk_group and spec.dynamic_risk), f"{spec.name}: risk_group과 dynamic_risk는 동시에 쓰지 않는다"
+
+
+def test_build_tools_default_settings_excludes_shell_only():
+    tools = jt.build_tools({})
+    names = _names(tools)
+    assert "launch_app" in names
+    assert "run_powershell" not in names, "shell 카테고리는 기본 OFF"
+    for t in tools:
+        assert t["type"] == "function"
+        fn = t["function"]
+        assert fn["parameters"]["type"] == "object"
+        assert "properties" in fn["parameters"]
+        json.dumps(t)  # 직렬화 가능
+
+
+def test_build_tools_respects_allow_flags():
+    tools = jt.build_tools({"allow_app": False, "allow_shell": True})
+    names = _names(tools)
+    assert "launch_app" not in names
+    assert "run_powershell" in names
+
+
+def test_build_tools_every_category_has_at_least_one_tool():
+    all_on = {f"allow_{c}": True for c in jt.CATEGORIES}
+    names = set(_names(jt.build_tools(all_on)))
+    for c in jt.CATEGORIES:
+        assert any(s.name in names for s in jt.CATALOG if s.category == c), c
+
+
+@pytest.mark.parametrize("name,args,settings,expected", [
+    ("launch_app", {"name_or_path": "notepad"}, {}, "safe"),
+    ("move_to_recycle_bin", {"path": "a.txt"}, {}, "confirm"),
+    ("move_to_recycle_bin", {"path": "a.txt"}, {"confirm_recycle": False}, "safe"),
+    ("move_to_recycle_bin", {"path": "a.txt"}, {"confirm_master": False}, "safe"),
+    ("power", {"action": "lock"}, {}, "safe"),
+    ("power", {"action": "shutdown"}, {}, "confirm"),
+    ("close_app", {"name": "notepad"}, {}, "safe"),
+    ("close_app", {"name": "notepad", "force": True}, {}, "confirm"),
+    ("close_app", {"name": "notepad", "force": True}, {"confirm_force_kill": False}, "safe"),
+    ("write_text_file", {"path": "a.txt", "text": "x"}, {}, "confirm"),
+    ("write_text_file", {"path": "a.txt", "text": "x", "append": True}, {}, "safe"),
+    ("type_text", {"text": "hi"}, {}, "confirm"),
+    ("type_text", {"text": "hi"}, {"confirm_input": False}, "safe"),
+    # PowerShell은 마스터가 꺼져도 자기 토글로 독립 제어
+    ("run_powershell", {"script": "ls"}, {"confirm_master": False}, "confirm"),
+    ("run_powershell", {"script": "ls"}, {"confirm_master": False, "confirm_powershell": False}, "safe"),
+    ("toggle_wifi", {"on": False}, {}, "confirm"),
+    ("close_app", {"name": "x", "force": "false"}, {}, "safe"),
+    ("write_text_file", {"path": "a", "text": "x", "append": "false"}, {}, "confirm"),
+    # launch_app: 셸 호스트에 인자를 붙이거나 스크립트를 실행하면 run_powershell과 같은 위험
+    ("launch_app", {"name_or_path": "cmd", "args": "/c dir"}, {}, "confirm"),
+    ("launch_app", {"name_or_path": "cmd"}, {}, "safe"),
+    ("launch_app", {"name_or_path": "C:\\x\\run.bat"}, {}, "confirm"),
+    ("launch_app", {"name_or_path": "notepad", "args": "a.txt"}, {}, "safe"),
+    ("launch_app", {"name_or_path": "cmd", "args": "/c dir"}, {"confirm_master": False}, "confirm"),
+    # open_path/open_with/play_file: 실행 파일·스크립트·셸 호스트는 launch_app과 같은 powershell 위험(클라 ShellLaunch 미러)
+    ("open_path", {"path": "C:\\x\\run.bat"}, {}, "confirm"),
+    ("open_path", {"path": "C:\\x\\tool.exe"}, {"confirm_master": False}, "confirm"),
+    ("open_path", {"path": "a.txt"}, {}, "safe"),
+    ("open_with", {"path": "a.ps1", "app": "powershell"}, {}, "confirm"),
+    ("open_with", {"path": "a.txt", "app": "cmd.exe"}, {}, "confirm"),
+    ("open_with", {"path": "a.txt", "app": "notepad"}, {}, "safe"),
+    ("play_file", {"path": "song.mp3"}, {}, "safe"),
+    ("play_file", {"path": "evil.scr"}, {}, "confirm"),
+    ("launch_app", {"name_or_path": "Windows PowerShell", "args": "-Command ls"}, {}, "confirm"),
+    ("launch_app", {"name_or_path": "C:\\x\\ps.lnk", "args": "-c"}, {}, "confirm"),
+    ("launch_app", {"name_or_path": "C:\\x\\ps.lnk"}, {}, "safe"),
+    ("open_with", {"path": "C:\\x\\evil.exe", "app": "explorer"}, {}, "confirm"),
+    ("launch_app", {"name_or_path": "탐색기", "args": "C:\\Users\\me\\Desktop"}, {}, "safe"),
+    ("launch_app", {"name_or_path": "explorer", "args": "C:\\x\\evil.exe"}, {}, "confirm"),
+    # mascot quit/restart: 되돌릴 수 없어 confirm_master 와 무관하게 app_exit 토글만 본다
+    ("mascot", {"action": "quit"}, {}, "confirm"),
+    ("mascot", {"action": "restart"}, {}, "confirm"),
+    ("mascot", {"action": "quit"}, {"confirm_master": False}, "confirm"),
+    ("mascot", {"action": "restart"}, {"confirm_master": False}, "confirm"),
+    ("mascot", {"action": "quit"}, {"confirm_app_exit": False}, "safe"),
+    ("mascot", {"action": "QUIT"}, {}, "confirm"),
+    ("mascot", {"action": "open_settings"}, {}, "safe"),
+    ("mascot", {"action": "hide"}, {"confirm_master": True}, "safe"),
+    # 캐릭터 교체·생각 모드는 마스터 토글을 따르는 mascot_mode 그룹
+    ("mascot", {"action": "set_character", "value": "히요리"}, {}, "confirm"),
+    ("mascot", {"action": "toggle_think", "value": "on"}, {}, "confirm"),
+    ("mascot", {"action": "set_character", "value": "x"}, {"confirm_mascot_mode": False}, "safe"),
+    ("mascot", {"action": "toggle_think"}, {"confirm_master": False}, "safe"),
+    ("mascot", {"action": "toggle_observe"}, {}, "safe"),
+    # search_in_files: 읽기 전용이라 확인 없음
+    ("search_in_files", {"query": "계약", "root": "~/Documents"}, {}, "safe"),
+    # toggle_bluetooth는 설정 페이지만 열므로(직접 토글 미지원) 확인 없음
+    ("toggle_bluetooth", {"on": True}, {}, "safe"),
+])
+def test_risk_for(name, args, settings, expected):
+    assert jt.risk_for(name, args, settings) == expected
+
+
+def test_risk_for_unknown_tool_is_safe():
+    assert jt.risk_for("no_such_tool", {}, {}) == "safe"
+
+
+def test_validate_args_ok_and_errors():
+    assert jt.validate_args("set_volume", {"level": 30}) is None
+    assert "unknown_tool" in jt.validate_args("nope", {})
+    assert "missing" in jt.validate_args("set_volume", {})
+    assert "type" in jt.validate_args("set_volume", {"level": "loud"})
+    assert "enum" in jt.validate_args("power", {"action": "explode"})
+    assert "type" in jt.validate_args("zip", {"paths": "a.txt", "dst": "a.zip"})
+    assert jt.validate_args("zip", {"paths": ["a.txt"], "dst": "a.zip"}) is None
+    assert jt.validate_args("search_in_files", {"query": "x"}) is None
+    assert "missing" in jt.validate_args("search_in_files", {"root": "~"})
+    assert "maximum" in jt.validate_args("search_in_files", {"query": "x", "max": 99})
+    # 정수 필드에 정수형 실수(30.0)는 허용, 불리언은 정수로 취급하지 않음
+    assert jt.validate_args("set_volume", {"level": 30.0}) is None
+    assert "type" in jt.validate_args("set_volume", {"level": True})
+    assert "args must be an object" in jt.validate_args("set_volume", ["x"])
+
+
+def test_to_openai_does_not_alias_shared_schema_objects():
+    a = next(t for t in jt.build_tools({}) if t["function"]["name"] == "set_volume")
+    b = next(t for t in jt.build_tools({}) if t["function"]["name"] == "set_brightness")
+    a["function"]["parameters"]["properties"]["level"]["maximum"] = 5
+    assert b["function"]["parameters"]["properties"]["level"]["maximum"] == 100
+    assert jt.LEVEL["maximum"] == 100
+
+
+def test_parse_tool_calls_native_openai_format():
+    msg = {"role": "assistant", "content": "",
+           "tool_calls": [{"id": "call_1", "type": "function",
+                           "function": {"name": "set_volume", "arguments": "{\"level\": 30}"}}]}
+    calls = jt.parse_tool_calls(msg)
+    assert len(calls) == 1
+    c = calls[0]
+    assert (c.id, c.name, c.args, c.error) == ("call_1", "set_volume", {"level": 30}, None)
+
+
+def test_parse_tool_calls_arguments_may_be_dict_and_missing_id_gets_generated():
+    msg = {"tool_calls": [{"type": "function", "function": {"name": "get_volume", "arguments": {}}}]}
+    calls = jt.parse_tool_calls(msg)
+    assert calls[0].name == "get_volume" and calls[0].args == {} and calls[0].id
+
+
+def test_parse_tool_calls_bad_json_arguments_reports_error():
+    msg = {"tool_calls": [{"id": "x", "function": {"name": "set_volume", "arguments": "{level: 30"}}]}
+    calls = jt.parse_tool_calls(msg)
+    assert calls[0].name == "set_volume" and calls[0].args == {} and "invalid JSON" in calls[0].error
+
+
+def test_parse_tool_calls_fallback_tool_call_tag_in_content():
+    msg = {"content": "좋아요! <tool_call>{\"name\": \"launch_app\", \"arguments\": {\"name_or_path\": \"notepad\"}}</tool_call>"}
+    calls = jt.parse_tool_calls(msg)
+    assert len(calls) == 1 and calls[0].name == "launch_app" and calls[0].args == {"name_or_path": "notepad"}
+
+
+def test_parse_tool_calls_fallback_whole_content_json_with_parameters_key():
+    msg = {"content": "{\"name\": \"set_volume\", \"parameters\": {\"level\": 10}}"}
+    calls = jt.parse_tool_calls(msg)
+    assert calls[0].name == "set_volume" and calls[0].args == {"level": 10}
+
+
+def test_parse_tool_calls_plain_text_returns_empty():
+    assert jt.parse_tool_calls({"content": "오늘 기분 좋아요!"}) == []
+    assert jt.parse_tool_calls({"content": "{\"mood\": \"happy\"}"}) == []
+    assert jt.parse_tool_calls({}) == []
+
+
+def test_estimate_tools_tokens_with_and_without_tokenizer():
+    tools = jt.build_tools({})
+
+    class Tok:
+        def encode(self, text):
+            return text.split()
+
+    with_tok = jt.estimate_tools_tokens(tools, Tok())
+    without = jt.estimate_tools_tokens(tools, None)
+    assert with_tok > 0 and without > 0
+    assert jt.estimate_tools_tokens([], None) == 0
+
+
+def test_full_catalog_token_budget_heuristic():
+    """전체 ON 기준 tools JSON 크기 가드 — 설명이 늘어나 프롬프트가 비대해지는 회귀를 막는다.
+    (토크나이저 없는 환경 — 3문자≈1토큰 휴리스틱. 실제 토큰은 모델 실측 단계에서 기록; 스펙 §6.2)
+    상한 7950 — 실측 카탈로그(88개 도구, 설명 최대 120자·서버 실행 도구만 200자)가 계획서 초안
+    (약 70개·≤12단어) 대비 커진 상태를 반영한 값이다(2026-08-22 측정 7274 → 2026-08-24
+    search_in_files 추가로 7547 → 2026-08-25 web_search·read_webpage 추가로 7786 + 여유분).
+    슬롯 컨텍스트 12288(2026-08-27 상향, 이전 10240) 중 도구 선언이 차지하는 몫이라, 더 늘릴 때는
+    실측(부록 A: gemma-4 실제 4,630 토큰으로 휴리스틱이 1.53배 과대추정 / 부록 C: Qwen3.8 실제
+    6,533 토큰으로 1.16배)과 오호출률을 함께 확인할 것."""
+    all_on = {f"allow_{c}": True for c in jt.CATEGORIES}
+    assert jt.estimate_tools_tokens(jt.build_tools(all_on), None) <= 7950
+
+
+def test_format_args_caps_length():
+    s = jt.format_args({"script": "x" * 200})
+    assert len(s) <= 80
+    assert s.endswith("...")
+
+
+def test_format_args_short_is_untouched():
+    assert jt.format_args({"name_or_path": "notepad"}) == "name_or_path=notepad"
+
+
+def test_summarize_calls_and_new_call_id():
+    s = jt.summarize_calls([
+        ("launch_app", {"name_or_path": "notepad"}, True, None),
+        ("set_volume", {"level": 30}, False, "denied_by_user"),
+    ])
+    assert s == "[도구] launch_app(name_or_path=notepad) ok; set_volume(level=30) 실패(denied_by_user)"
+    assert jt.summarize_calls([]) == ""
+    a, b = jt.new_call_id(), jt.new_call_id()
+    assert len(a) == 8 and a != b
+
+
+def test_parse_tool_calls_native_non_dict_function_is_skipped():
+    assert jt.parse_tool_calls({"tool_calls": [{"id": "x", "function": "not_a_dict"}]}) == []
+
+
+def test_parse_tool_calls_tag_fallback_nested_braces_and_multiple_calls():
+    content = ('<tool_call>{"name": "a", "arguments": {"x": {"y": 1}}}</tool_call> 그리고 '
+               '<tool_call>{"name": "b", "arguments": {"t": "a{b}c"}}</tool_call>')
+    calls = jt.parse_tool_calls({"content": content})
+    assert [c.name for c in calls] == ["a", "b"]
+    assert calls[0].args == {"x": {"y": 1}} and calls[1].args == {"t": "a{b}c"}
+
+
+# ── default_say — 모델이 say를 안 줬을 때의 기본 한마디 (스펙 부록 D.9) ────────
+
+def test_default_say_covers_every_category_within_limits():
+    """카테고리 전수 + 길이·변형 수 가드. 20자를 넘으면 클라 말풍선이 두 줄로 터진다."""
+    assert set(jt.DEFAULT_SAY) == set(jt.CATEGORIES)
+    for category, variants in jt.DEFAULT_SAY.items():
+        assert 2 <= len(variants) <= 3, category
+        for line in variants:
+            assert line.strip() == line and line
+            assert len(line) <= jt.SAY_MAX_CHARS, (category, line)
+
+
+def test_default_say_lines_have_no_addressee():
+    """호칭은 캐릭터마다 다르다(멜리사님/오빠) — 기본 문구는 호칭 없이 정중체만 쓴다."""
+    for variants in list(jt.DEFAULT_SAY.values()) + [jt.GENERIC_SAY]:
+        for line in variants:
+            for banned in ("님", "오빠", "당신", "너"):
+                assert banned not in line, line
+
+
+def test_default_say_is_deterministic_per_call_id():
+    for call_id in ("tc0", "abc123", ""):
+        assert jt.default_say("launch_app", call_id) == jt.default_say("launch_app", call_id)
+
+
+def test_default_say_varies_across_call_ids():
+    """같은 도구라도 턴이 바뀌면(call_id가 바뀌면) 늘 같은 대사를 반복하지 않는다."""
+    seen = {jt.default_say("launch_app", f"tc{i}") for i in range(20)}
+    assert len(seen) >= 2
+    assert seen <= set(jt.DEFAULT_SAY["app"])
+
+
+def test_default_say_follows_the_tool_category():
+    assert jt.default_say("take_note", "a") in jt.DEFAULT_SAY["notes"]
+    assert jt.default_say("web_search", "a") in jt.DEFAULT_SAY["web"]
+    assert jt.default_say("capture_screen", "a") in jt.DEFAULT_SAY["screen"]
+
+
+def test_default_say_unknown_tool_falls_back_without_raising():
+    for name in ("does_not_exist", "", None, 123):
+        assert jt.default_say(name, "tc0") in jt.GENERIC_SAY
+    assert jt.default_say("launch_app", None) in jt.DEFAULT_SAY["app"]
+
+
+def test_default_say_hash_is_stable_across_processes():
+    """내장 hash()는 프로세스마다 시드가 달라진다 — crc32 고정 해시여야 한다."""
+    import zlib
+    variants = jt.DEFAULT_SAY["app"]
+    expected = variants[zlib.crc32(b"tc7") % len(variants)]
+    assert jt.default_say("launch_app", "tc7") == expected

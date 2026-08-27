@@ -26,7 +26,7 @@ namespace OpenMascotAI.Windows
         const int WmLButtonUp = 0x0202;
         const int TrayId = 1;              // NOTIFYICONDATA.uID (콜백 wParam으로 회신됨)
 
-        /// <summary>NOTIFYICONDATAW 표준 전체 필드 — NIF_INFO는 미사용이지만
+        /// <summary>NOTIFYICONDATAW 표준 전체 필드 — 풍선 알림(NIF_INFO)과
         /// cbSize 정합(셸 버전 판정)을 위해 전체를 선언한다.</summary>
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         struct NotifyIconData
@@ -87,7 +87,8 @@ namespace OpenMascotAI.Windows
         static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 
         const int NimAdd = 0, NimModify = 1, NimDelete = 2;
-        const int NifMessage = 1, NifIcon = 2, NifTip = 4;
+        const int NifMessage = 1, NifIcon = 2, NifTip = 4, NifInfo = 0x10;
+        const int NiifInfo = 1;   // NIIF_INFO — 풍선 아이콘(정보)
         const int GwlpWndProc = -4;
         const int MfString = 0, MfSeparator = 0x800, MfChecked = 8, MfGrayed = 1;
         const int TpmReturnCmd = 0x100, TpmRightButton = 2;
@@ -167,7 +168,7 @@ namespace OpenMascotAI.Windows
                 uFlags = NifMessage | NifTip | (hasIcon ? NifIcon : 0),
                 uCallbackMessage = WmTrayIcon,
                 hIcon = hasIcon ? _icon : IntPtr.Zero,
-                szTip = tooltip ?? string.Empty,
+                szTip = Clamp(tooltip, 127),   // NOTIFYICONDATA.szTip은 128자(널 포함) — 넘기면 등록이 통째로 실패한다
             };
             Installed = Shell_NotifyIcon(NimAdd, ref _data);
             if (!Installed)
@@ -177,6 +178,31 @@ namespace OpenMascotAI.Windows
                 s_instance = null;
             }
 #endif
+        }
+
+        /// <summary>이 앱이 방금 띄운 풍선 기록 — NotificationManager가 토스트 되먹임을 걸러 낼 때 대조한다.</summary>
+        public OpenMascotAI.Notifications.SelfToastFilter SelfToasts { get; } = new OpenMascotAI.Notifications.SelfToastFilter();
+
+        /// <summary>트레이 풍선 알림(자비스 notify/타이머). 미설치(에디터)면 로그만.</summary>
+        public void ShowBalloon(string title, string text)
+        {
+            if (!Installed) { Debug.Log($"[Tray] balloon: {title} — {text}"); return; }
+            // 셸이 이 풍선을 토스트로 바꿔 액션 센터에 넣고, 우리 토스트 리스너가 그걸 되잡는다 —
+            // 캐릭터가 자기 알림에 반응하지 않도록 내용을 남겨 둔다(SelfToastFilter).
+            SelfToasts.Remember(title, text, Time.unscaledTime);
+            // 등록본(_data)은 그대로 두고 복사본에만 NIF_INFO를 얹는다 — 다음 NIM_MODIFY(재등록 등)가 풍선을 다시 띄우지 않게.
+            var d = _data;
+            d.uFlags |= NifInfo;
+            d.szInfoTitle = Clamp(title, 63);
+            d.szInfo = Clamp(text, 255);
+            d.dwInfoFlags = NiifInfo;
+            Shell_NotifyIcon(NimModify, ref d);
+        }
+
+        static string Clamp(string s, int max)
+        {
+            s = s ?? string.Empty;
+            return s.Length > max ? s.Substring(0, max) : s;
         }
 
         void OnApplicationQuit() => Remove();
@@ -269,6 +295,7 @@ namespace OpenMascotAI.Windows
             {
                 foreach (var item in _items)
                 {
+                    if (item == null) continue;   // 배선 실수로 null이 섞여도 메뉴 전체가 죽지 않게
                     if (item.Kind == TrayItemKind.Separator)
                     {
                         AppendMenu(menu, MfSeparator, IntPtr.Zero, null);
@@ -280,7 +307,7 @@ namespace OpenMascotAI.Windows
                     // 잠금 중 항목은 회색(선택 불가) — 메뉴가 잠금 우회 통로로 보이지 않게.
                     if (item.IsEnabled != null && !item.IsEnabled())
                         flags |= MfGrayed;
-                    AppendMenu(menu, flags, (IntPtr)item.CommandId, item.Label);
+                    AppendMenu(menu, flags, (IntPtr)item.CommandId, item.Label ?? string.Empty);
                 }
 
                 // 메뉴 밖 클릭으로 닫히게 하려면 소유 창이 전경이어야 함 (MSDN 권장 패턴)

@@ -13,7 +13,6 @@
 # DB 실패 시에도 클라이언트가 항상 응답을 받아야 한다 (fire-and-forget 방지).
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
-import re
 import sqlite3
 from types import SimpleNamespace
 
@@ -86,10 +85,9 @@ def test_log_query_returns_logs_with_request_id(db_env):
     # userTime DESC — 최신이 먼저
     assert res["logs"][0]["user"] == "둘째 질문"
     assert res["logs"][1]["user"] == "첫 질문"
-    # 계약 키 9종 정확히
+    # 계약 키 6종 정확히 (피드백 필드 3종은 기능 제거로 소멸)
     assert set(res["logs"][0]) == {
         "id", "user", "assistant", "emotion", "userTime", "assistantTime",
-        "isFeedback", "isLearning", "feedbackData",
     }
 
 
@@ -270,18 +268,30 @@ def test_log_delete_all_db_failure_still_replies_ok_false(db_env, monkeypatch):
 
 
 # ── 디스패처 배선 가드 ───────────────────────────────────────────
+# Task 7(ws_loop 분리) 이후 op 분기는 app.py 인라인이 아니라
+# Core/server/ws_loop.py의 HANDLERS 딕셔너리에 있다.
 
-def test_dispatcher_wires_log_ops():
-    """app.py의 op 분기에 3종이 기존 스타일대로 배선돼 있어야 한다."""
-    import inspect
-    import Core.server.app as server_app
+def test_dispatcher_wires_log_ops(monkeypatch):
+    """ws_loop.HANDLERS에 로그 op 3종이 각 handlers 함수로 배선돼 있어야 한다."""
+    import Core.server.ws_loop as ws_loop
 
-    src = inspect.getsource(server_app)
     for op, fn in (("log_query", "handle_log_query"),
                    ("log_delete", "handle_log_delete"),
                    ("log_delete_all", "handle_log_delete_all")):
-        pattern = (rf'if op == "{op}":\s*\n\s*await {fn}\(websocket, data\)'
-                   rf'\s*\n\s*continue')
-        assert re.search(pattern, src), f"{op} 분기가 app.py에 없음"
-        assert getattr(server_app, fn, None) is getattr(handlers, fn), \
-            f"{fn}이 handlers에서 import되지 않음"
+        assert op in ws_loop.HANDLERS, f"{op} 분기가 ws_loop.HANDLERS에 없음"
+
+    ws = FakeWebSocket()
+    conn = SimpleNamespace(client_id="c1", waiter_key="c1:x")
+    for op, fn in (("log_query", "handle_log_query"),
+                   ("log_delete", "handle_log_delete"),
+                   ("log_delete_all", "handle_log_delete_all")):
+        calls = []
+
+        async def spy(websocket, data, _calls=calls):
+            _calls.append((websocket, data))
+
+        assert getattr(ws_loop, fn) is getattr(handlers, fn)
+        monkeypatch.setattr(ws_loop, fn, spy)
+        asyncio.run(ws_loop.HANDLERS[op](ws, conn, {"request_id": "r1"}))
+        assert calls == [(ws, {"request_id": "r1"})], \
+            f"{op} 분기가 {fn}(websocket, data)로 호출되지 않음"

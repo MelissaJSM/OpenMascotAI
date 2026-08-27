@@ -89,9 +89,6 @@ namespace OpenMascotAI.Server
             _panelManager.SetTalkCharacterName();
             _settingController.ServerSettingApply(false);        // 서버 입력창 표시
             _lockController.LockBootController(false);           // 잠금 부팅 상태 라벨
-            if (_settingController.BirthDateField != null)
-                _settingController.BirthDateField.Value =
-                    OpenMascotAI.Settings.SettingsService.Active.profile.birthDate;
 
             // 다운로드 동의 상태 초기화
             _toggleManager.IsSetDownloadAgree((int)UISettingEnums.DownloadEnums.All);

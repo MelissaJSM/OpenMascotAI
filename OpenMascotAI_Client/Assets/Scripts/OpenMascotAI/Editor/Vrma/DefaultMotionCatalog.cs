@@ -1155,7 +1155,7 @@ namespace OpenMascotAI.Vrma
                     .Set(HumanBodyBones.Neck, yaw: 6f, roll: 4f)
                     .Set(HumanBodyBones.Chest, yaw: 5f)
                     .Set(HumanBodyBones.Hips, yaw: 3f, roll: 2f)
-                    .Hips(x: 0.015f, z: 0f))
+                    .Hips(x: 0.012f, z: 0f))
                 .Key(2.8f, p => p
                     .Set(HumanBodyBones.Head, pitch: -4f, yaw: 10f, roll: 12f)
                     .Set(HumanBodyBones.Neck, yaw: 5f, roll: 4f)
@@ -1177,27 +1177,39 @@ namespace OpenMascotAI.Vrma
                 .Lag(HumanBodyBones.Head, 0.17f)
                 .Noise(ampDeg: 0.5f, freq: 1.0f, seed: 201);
 
-        /// <summary>체중을 좌우로 옮기며 기다림 — 중간에 안식 자세를 지나가므로(영점 교차) 전환에서 속도가 살아난다.</summary>
+        /// <summary>
+        /// 체중을 좌우로 옮기며 기다림 — 중간에 안식 자세를 지나가므로(영점 교차) 전환에서 속도가 살아난다.
+        ///
+        /// 다리는 light_step과 같은 규약이다: 체중이 실린 반대쪽 무릎이 접히고, **같은 다리의**
+        /// 허벅지(pitch −3)와 정강이(pitch +7)가 짝을 이뤄 발을 제자리에 남긴다.
+        /// 예전에는 허벅지와 정강이를 반대쪽 다리끼리 짝지어(LeftUpperLeg + RightLowerLeg) 어느
+        /// 쪽도 무릎 보정을 못 받았고, 발이 앞뒤로 0.088 m 휘둘렸다(2026-08-26 제보).
+        ///
+        /// 골반 진폭도 줄였다(roll 5→2.5, yaw 8→5, 이동 0.03→0.012). 이 클립은 서버 응답을 기다리는 내내
+        /// **루프로 돌기 때문에** idle보다 차분해야 한다 — IK가 없어 골반이 기운 만큼 발이
+        /// 옆으로 쓸리므로, roll이 곧 발의 좌우 이동이다.
+        /// 상한은 DefaultMotionCatalogTests.LoadingClips_KeepFeetPlanted가 지킨다.
+        /// </summary>
         static VrmaBuilder BuildSwayWait()
             => new VrmaBuilder("sway_wait", 5.5f)
                 .Key(0f, p => { })
-                .Key(1.2f, p => p
-                    .Set(HumanBodyBones.Hips, yaw: -8f, roll: -5f)
-                    .Set(HumanBodyBones.Spine, roll: 3f)
-                    .Set(HumanBodyBones.Chest, yaw: 5f, roll: 2f)
+                .Key(1.2f, p => p   // 왼쪽으로 체중 — 오른 무릎이 접힌다
+                    .Set(HumanBodyBones.Hips, yaw: -5f, roll: -2.5f)
+                    .Set(HumanBodyBones.Spine, roll: 2f)
+                    .Set(HumanBodyBones.Chest, yaw: 4f, roll: 2f)
                     .Set(HumanBodyBones.Head, yaw: 8f, roll: -3f)
-                    .Set(HumanBodyBones.LeftUpperLeg, pitch: -4f)
-                    .Set(HumanBodyBones.RightLowerLeg, pitch: 6f)
-                    .Hips(x: -0.03f, z: 0f))
+                    .Set(HumanBodyBones.RightUpperLeg, pitch: -3f)
+                    .Set(HumanBodyBones.RightLowerLeg, pitch: 7f)
+                    .Hips(x: -0.012f, z: 0f))
                 .Key(2.4f, p => { })   // 영점 교차 키 — 극값만 찍으면 이 구간이 SmoothStep과 같아져 뻣뻣해진다
-                .Key(3.6f, p => p
-                    .Set(HumanBodyBones.Hips, yaw: 8f, roll: 5f)
-                    .Set(HumanBodyBones.Spine, roll: -3f)
-                    .Set(HumanBodyBones.Chest, yaw: -5f, roll: -2f)
+                .Key(3.6f, p => p   // 오른쪽으로 체중 — 왼 무릎이 접힌다
+                    .Set(HumanBodyBones.Hips, yaw: 5f, roll: 2.5f)
+                    .Set(HumanBodyBones.Spine, roll: -2f)
+                    .Set(HumanBodyBones.Chest, yaw: -4f, roll: -2f)
                     .Set(HumanBodyBones.Head, yaw: -8f, roll: 3f)
-                    .Set(HumanBodyBones.RightUpperLeg, pitch: -4f)
-                    .Set(HumanBodyBones.LeftLowerLeg, pitch: 6f)
-                    .Hips(x: 0.03f, z: 0f))
+                    .Set(HumanBodyBones.LeftUpperLeg, pitch: -3f)
+                    .Set(HumanBodyBones.LeftLowerLeg, pitch: 7f)
+                    .Hips(x: 0.015f, z: 0f))
                 .Key(5.5f, p => { })
                 .Lag(HumanBodyBones.Chest, 0.09f)
                 .Lag(HumanBodyBones.Neck, 0.13f)

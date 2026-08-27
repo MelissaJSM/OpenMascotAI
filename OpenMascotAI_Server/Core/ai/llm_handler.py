@@ -5,6 +5,7 @@
 import os
 import time
 import base64
+import json
 import threading
 import requests
 import re
@@ -14,7 +15,6 @@ from enum import IntEnum
 from Core.ai.llm_prompts import (
     OBSERVE_JSON_SCHEMA,
     _build_chat_messages,
-    _build_feedback_messages,
     _build_notification_messages,
     _build_observe_messages,
 )
@@ -27,6 +27,24 @@ LLAMA_SERVER_MODEL = os.environ.get("LLAMA_SERVER_MODEL", "lucia_gemma-4_31b_8_0
 # 일반 응답/요약 요청 공통 stop 토큰. 모델 스페셜 토큰이 그대로 새어나오는 것을 막는다.
 LLM_STOP_TOKENS = ["<end_of_turn>", "<eos>", "<|endoftext|>", "user:", "<turn|>", "<|turn>", "<|/think|>", "<|tool_response>"]
 
+# 자비스(tools 포함) 턴 전용 stop — "user:"는 도구 인자(파일 내용 등)에 흔히 등장해 생성을 끊을 수
+# 있으므로 제외한다. 나머지(모델 스페셜 토큰)는 유지. 스펙 §10 충돌 #4.
+JARVIS_STOP_TOKENS = [t for t in LLM_STOP_TOKENS if t != "user:"]
+
+# 자비스 턴은 기본적으로 페르소나 LoRA를 요청 단위로 내린다(scale 0). 실측(스펙 부록 A):
+# LoRA 8.0을 얹은 채로는 도구 의도 20발화 중 **0건**만 호출하고 "실행했어요"라고 거짓
+# 보고까지 했는데, 같은 프롬프트·같은 페르소나에서 LoRA만 빼면 20/20 정확히 호출한다.
+# llama-server는 요청 payload의 "lora": [{"id": n, "scale": 0.0}]로 어댑터별 스케일을
+# 그 요청에만 덮어쓸 수 있어(b10509 실측 확인), 서버를 순정모드로 재기동하지 않고도
+# 자비스 턴에서만 페르소나를 내릴 수 있다. 일반 채팅·관찰·요약 요청은 손대지 않으므로
+# 페르소나는 그대로 유지된다.
+# 켜고 끄는 것은 클라 자비스 설정 `use_lora`(기본 False = LoRA 해제)다 — 도구 호출을 섞어
+# 재학습한 LoRA가 오면 True로 올려 페르소나를 유지한 채 도구를 쓸 수 있다.
+
+# GET /lora-adapters 결과 캐시(프로세스 수명). llama-server는 supervisor가 메인 서버와
+# 함께 기동/재기동하므로 프로세스 수명 캐시로 충분하다 — 테스트용 리셋은 아래 함수.
+_lora_off_override = None
+
 # llama-server KV 슬롯 고정 (요청 payload의 id_slot). 슬롯을 지정하지 않으면 서버가
 # "앞부분이 가장 비슷한 슬롯"을 고르는데, 관찰 프롬프트는 채팅과 페르소나를 공유해
 # 채팅 슬롯을 재사용하며 히스토리 KV를 덮어썼다 (실측 2026-08-21: 채팅 +2.3~3.0s,
@@ -35,15 +53,14 @@ LLM_STOP_TOKENS = ["<end_of_turn>", "<eos>", "<|endoftext|>", "user:", "<turn|>"
 SLOT_CHAT = 0      # 채팅 단독 — 프롬프트가 가장 길어 캐시 가치 최대
 SLOT_OBSERVE = 1   # 화면 관찰(이미지 포함)
 SLOT_SUMMARY = 1   # 롤링 요약(백그라운드, 드묾) — 관찰과 공유
-SLOT_MISC = 1      # 알림·피드백(드물고 짧음) — 관찰과 공유
+SLOT_MISC = 1      # 알림(드물고 짧음) — 관찰과 공유
 
 model_lock = threading.Lock()
 
 
 class InputTypeValue(IntEnum):
     CHAT = 0
-    FEEDBACK = 3
-    OBSERVE = 4  
+    OBSERVE = 4
     NOTIFICATION = 5  # 🔔 알림 반응 모드 (웹 검색/RAG 강제 스킵용) 추가!
 
 
@@ -100,6 +117,40 @@ def check_llm_backend_status() -> dict:
         return {"status": "down", "detail": str(e)}
 
 
+def reset_lora_override_cache() -> None:
+    """캐시된 LoRA 어댑터 목록을 지운다 — llama-server 재기동·테스트용."""
+    global _lora_off_override
+    _lora_off_override = None
+
+
+def _configured_lora_ids() -> list:
+    """llama-server 조회가 실패했을 때의 폴백 — 기동 설정으로 어댑터 수를 추정한다.
+    build_server_args는 LoRA를 최대 1개(--lora-scaled)만 붙이므로 id는 0 하나뿐이다."""
+    if bool(getattr(server_config.LLM, "STOCK_MODE", False)):
+        return []
+    return [0] if str(getattr(server_config.LLM, "LORA_PATH", "") or "").strip() else []
+
+
+def _jarvis_lora_override() -> list:
+    """자비스 턴 payload에 넣을 "lora" 값 — 로드된 어댑터를 전부 scale 0으로 내린다.
+    어댑터가 하나도 없으면(순정모드 등) 빈 리스트를 돌려주고 호출자는 키를 넣지 않는다."""
+    global _lora_off_override
+    if _lora_off_override is not None:
+        return _lora_off_override
+    try:
+        url = LLAMA_SERVER_URL.rstrip("/") + "/lora-adapters"
+        resp = requests.get(url, headers=_llm_auth_headers(), timeout=5)
+        resp.raise_for_status()
+        ids = [a["id"] for a in resp.json() if isinstance(a, dict) and "id" in a]
+    except Exception as e:
+        ids = _configured_lora_ids()
+        print(f"⚠️ LoRA 어댑터 목록 조회 실패 — 기동 설정으로 폴백합니다(ids={ids}): {e}")
+    _lora_off_override = [{"id": int(i), "scale": 0.0} for i in ids]
+    if _lora_off_override:
+        print(f"🧩 자비스 턴 LoRA 해제 대상 어댑터: {[o['id'] for o in _lora_off_override]}")
+    return _lora_off_override
+
+
 _REASONING_BLOCK_PATTERN = re.compile(r"<\|channel>thought.*?<channel\|>", re.DOTALL)
 
 _STANDALONE_TAGS = [
@@ -129,12 +180,39 @@ def _encode_image_part(path: str) -> dict:
         return _jpeg_image_part(f.read())
 
 
+def _message_text(m: dict) -> str:
+    """토큰 추정용 텍스트. content가 None(tool_calls 메시지)·list(이미지 parts)·str 모두 처리하고,
+    assistant의 tool_calls 인자 문자열도 포함한다 — 자비스 루프의 role:tool 메시지에서 " ".join이 깨지던 문제(스펙 §10 충돌 #3)."""
+    content = m.get("content")
+    if isinstance(content, str):
+        text = content
+    elif isinstance(content, list):
+        text = " ".join(p.get("text", "") for p in content if isinstance(p, dict) and p.get("type") == "text")
+    else:
+        text = ""
+    tool_calls = m.get("tool_calls")
+    for tc in tool_calls if isinstance(tool_calls, list) else []:
+        if not isinstance(tc, dict):
+            continue
+        fn = tc.get("function")
+        if not isinstance(fn, dict):
+            continue
+        args = fn.get("arguments")
+        text += f" {fn.get('name', '')} {args if isinstance(args, str) else json.dumps(args or {}, ensure_ascii=False)}"
+    return text
+
+
 def _attach_images(messages: list, image_paths: List[str]) -> list:
     """마지막 user 메시지의 content를 [이미지 parts..., 텍스트 part]로 바꾼다.
 
     구 FastAPI 서버가 하던 multipart→content parts 변환을 클라이언트로 이관한 것.
     유효한 이미지가 하나도 없으면 메시지를 그대로 돌려준다(텍스트 전용 요청).
+
+    호출자의 리스트는 절대 건드리지 않는다(항상 사본 반환) — 자비스 루프는 같은
+    messages 리스트를 턴마다 재사용하므로, 여기서 제자리 치환하면 한 번 붙인 이미지가
+    다음 턴에도 계속 따라가 토큰 여유 계산까지 어긋난다.
     """
+    messages = list(messages)
     parts = []
     for path in image_paths:
         if not os.path.exists(path):
@@ -192,7 +270,7 @@ def warmup_llm() -> None:
             print(f"⚠️ LLM 워밍업 실패 ({label}, {time.perf_counter() - started:.1f}s): {e}")
 
 
-def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_think: bool = False, json_schema: Optional[dict] = None, temperature: Optional[float] = None, id_slot: int = SLOT_CHAT):
+def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_think: bool = False, json_schema: Optional[dict] = None, temperature: Optional[float] = None, id_slot: int = SLOT_CHAT, tools: Optional[list] = None, raw_message: bool = False, extra_prompt_tokens: int = 0, jarvis_turn: bool = False, use_lora: bool = False):
     try:
         base_context = int(getattr(server_config.LLM, "CONTEXT", 4096))
     except (ValueError, TypeError):
@@ -203,8 +281,8 @@ def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_
 
     # 토큰 계산은 이미지 인라인 전(문자열 content 상태)에 수행한다
     if GLOBAL_TOKENIZER:
-        prompt_text = " ".join([m["content"] for m in messages])
-        prompt_tokens = len(GLOBAL_TOKENIZER.encode(prompt_text))
+        prompt_text = " ".join(_message_text(m) for m in messages)
+        prompt_tokens = len(GLOBAL_TOKENIZER.encode(prompt_text)) + int(extra_prompt_tokens)
         available_space = aligned_context - prompt_tokens
 
         if image_paths:
@@ -219,9 +297,21 @@ def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_
         dynamic_max_tokens = max(dynamic_max_tokens, MIN_RESPONSE_TOKENS)
         print(f"📊 [유연한 토큰 계산] 컨텍스트: {aligned_context} / 입력: {prompt_tokens} / 응답 한도: {dynamic_max_tokens}")
     else:
-        dynamic_max_tokens = int(aligned_context * (0.3 if image_paths else 0.7))
-        dynamic_max_tokens = max(dynamic_max_tokens, MIN_RESPONSE_TOKENS)
-        print(f"📊 [토크나이저 미탑재 폴백] 응답 한도: {dynamic_max_tokens}")
+        if extra_prompt_tokens > 0:
+            # 자비스 턴(tools 주입) — 고정 비율 대신 문자 수 기반으로 프롬프트를 추정해 tools 토큰을 뺀다.
+            # (3문자≈1토큰 휴리스틱 — jarvis_tools.estimate_tools_tokens와 같은 기준)
+            prompt_text = " ".join(_message_text(m) for m in messages)
+            est_prompt = len(prompt_text) // 3 + int(extra_prompt_tokens) + (len(image_paths or []) * 2048)
+            dynamic_max_tokens = max(int((aligned_context - est_prompt) * 0.8), MIN_RESPONSE_TOKENS)
+            if dynamic_max_tokens == MIN_RESPONSE_TOKENS:
+                print(f"⚠️ [자비스] 컨텍스트 {aligned_context}에 프롬프트≈{est_prompt}토큰(tools {extra_prompt_tokens} 포함) — "
+                      f"응답 한도가 최소치({MIN_RESPONSE_TOKENS})로 잘렸습니다. CONTEXT를 늘리거나 도구 카테고리를 줄이세요.")
+            else:
+                print(f"📊 [자비스 토큰 추정] 컨텍스트: {aligned_context} / 프롬프트≈{est_prompt} (tools {extra_prompt_tokens}) / 응답 한도: {dynamic_max_tokens}")
+        else:
+            dynamic_max_tokens = int(aligned_context * (0.3 if image_paths else 0.7))
+            dynamic_max_tokens = max(dynamic_max_tokens, MIN_RESPONSE_TOKENS)
+            print(f"📊 [토크나이저 미탑재 폴백] 응답 한도: {dynamic_max_tokens}")
 
     if image_paths:
         messages = _attach_images(messages, image_paths)
@@ -232,12 +322,22 @@ def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_
         "stream": False,
         "max_tokens": dynamic_max_tokens,
         "chat_template_kwargs": {"enable_thinking": use_think},
-        "stop": LLM_STOP_TOKENS,
+        "stop": JARVIS_STOP_TOKENS if (tools or jarvis_turn) else LLM_STOP_TOKENS,
         "id_slot": id_slot,   # 종류별 KV 슬롯 고정 (SLOT_*)
     }
 
     if json_schema:
         payload["json_schema"] = json_schema
+
+    if tools:
+        payload["tools"] = tools
+        payload["tool_choice"] = "auto"
+
+    if jarvis_turn and not use_lora:
+        # 페르소나 LoRA를 이 요청에만 끈다 (부록 A: LoRA 8.0에서는 도구 호출 0/20).
+        lora_override = _jarvis_lora_override()
+        if lora_override:
+            payload["lora"] = lora_override
 
     # temperature 미지정(None) 시에는 키를 넣지 않아 llama-server 기동 기본값을 그대로 쓴다.
     # 관찰 모드는 낮은 온도를 명시적으로 넘겨 화면에 없는 디테일 작화를 억제한다.
@@ -253,11 +353,18 @@ def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_
         choice = response["choices"][0]
         message = choice["message"]
         result = (message.get("content") or "").strip()
-        if not result:
+        if not result and not message.get("tool_calls"):
             # Gemma4는 reasoning이 max_tokens를 먼저 소진해 content가 빌 수 있다
             print(f"⚠️ content가 비어 있습니다 (finish_reason={choice.get('finish_reason')}) "
                   f"— reasoning이 응답 토큰을 소진했을 수 있습니다.")
         result = _strip_reasoning_tags(result)
+
+        if raw_message:
+            out = dict(message)
+            out["content"] = result
+            print(f"🔹 LLM 응답(raw): content={result[:80]!r} tool_calls={len(message.get('tool_calls') or [])}")
+            return out
+
         print(f"🔹 LLM 응답: {result}")
         return result
 
@@ -267,8 +374,8 @@ def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_
         raise
 
 
-def generate_llm_response(user_input, recent_conversation, inputType, emotion, image_paths: Optional[List[str]] = None, user_info: dict = None, use_think: bool = False, summary: str = ""):
-    
+def generate_llm_response(user_input, recent_conversation, inputType, emotion, image_paths: Optional[List[str]] = None, use_think: bool = False, summary: str = ""):
+
     # 🟢 [1] 관찰 모드: 페르소나 단일 호출 + grammar 강제 JSON
     if inputType == InputTypeValue.OBSERVE:
         messages = _build_observe_messages(user_input, recent_conversation)
@@ -280,18 +387,13 @@ def generate_llm_response(user_input, recent_conversation, inputType, emotion, i
     # 🟡 [2] 채팅 모드 (RAG 포함)
     elif inputType == InputTypeValue.CHAT:
         has_image = bool(image_paths)
-        messages = _build_chat_messages(user_input, recent_conversation, emotion, user_info, has_image=has_image, summary=summary)
+        messages = _build_chat_messages(user_input, recent_conversation, emotion, has_image=has_image, summary=summary)
         print("💬 일반 대화 처리 (Legacy RAG 결합)")
         return _execute_llm_request(messages, image_paths, use_think=use_think, id_slot=SLOT_CHAT)
 
-    # 🔵 [3] 피드백 모드
-    elif inputType == InputTypeValue.FEEDBACK:
-        messages = _build_feedback_messages(user_input, recent_conversation)
-        return _execute_llm_request(messages, image_paths, use_think=use_think, id_slot=SLOT_MISC)
-
     # 🟠 [4] 알림 모드 (새로 추가)
     elif inputType == InputTypeValue.NOTIFICATION:
-        messages = _build_notification_messages(user_input, emotion, user_info)
+        messages = _build_notification_messages(user_input, emotion)
         print("🔔 알림 반응 처리 (웹 검색 스킵 적용됨)")
         return _execute_llm_request(messages, image_paths, use_think=use_think, id_slot=SLOT_MISC)
 
@@ -316,3 +418,15 @@ def run_summary_request(messages, max_tokens: int) -> str:
         response = _call_llama_server(payload)
     content = (response["choices"][0]["message"].get("content") or "").strip()
     return _strip_reasoning_tags(content)
+
+
+def run_jarvis_turn(messages: list, tools: list, use_think: bool = False,
+                    image_paths: Optional[List[str]] = None, extra_prompt_tokens: int = 0,
+                    use_lora: bool = False) -> dict:
+    """자비스 루프 1스텝 — tools를 포함해 채팅 슬롯으로 호출하고 message dict(content·tool_calls)를 돌려준다.
+    tools가 비어 있으면(max_calls 초과 마무리 호출) 일반 채팅과 같은 stop/페이로드를 쓴다.
+    use_lora=False(기본)면 로드된 페르소나 LoRA를 이 요청에만 scale 0으로 내린다 — 부록 A."""
+    return _execute_llm_request(messages, image_paths, use_think=use_think, id_slot=SLOT_CHAT,
+                                tools=tools or None, raw_message=True,
+                                extra_prompt_tokens=extra_prompt_tokens, jarvis_turn=True,
+                                use_lora=use_lora)

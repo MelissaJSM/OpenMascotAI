@@ -69,7 +69,7 @@ def test_reload_seed_row_yields_code_defaults(tmp_path, monkeypatch,
     _seed_db(tmp_path, monkeypatch)
     assert server_config.reload() is True
     assert server_config.LLM.GPU_LAYERS == -1
-    assert server_config.LLM.CONTEXT == 1024
+    assert server_config.LLM.CONTEXT == 12288
     assert server_config.LLM.CPU_THREADS == 1
     assert server_config.TTS.TTS_MODE == 0
     assert server_config.TTS.TTS_LANGUAGE == "ko"
@@ -230,6 +230,8 @@ _TYPED_SENTINELS = {
     "ASR_MODEL": "1.7b",              # 허용값 "0.6b"/"1.7b" 중 비기본값
     # 감정별 참조 음성 덮어쓰기 — parse가 화이트리스트 키·dict 항목만 남기므로 그 형태로
     "TTS_REF_AUDIO_OVERRIDES": {"happy": {"path": "C:/s/h.wav", "text": "센티널", "lang": "ko"}},
+    # CHARACTER_PROFILE은 dict 캐스트 대상 (GPU_DEVICES와 같은 정규화) — 문자열이면 JSON 파싱 실패로 {}가 된다
+    "CHARACTER_PROFILE": {"traits": "센티널 특성", "speech": "존댓말"},
 }
 _INT_KEYS = frozenset({
     "CONTEXT", "CPU_THREADS", "GPU_LAYERS", "TTS_GPU_INDEX", "FILTER_GPU_INDEX",
@@ -527,3 +529,61 @@ def test_reload_reads_tts_ref_audio_json_column(tmp_path, monkeypatch, restore_c
     assert server_config.reload() is True
     assert server_config.TTS.REF_AUDIO_OVERRIDES == {
         "angry": {"path": "C:/a.wav", "text": "화", "lang": "ko"}}
+
+
+def test_history_budget_at_the_shipped_slot_context():
+    """자비스 턴의 히스토리 예산 = (CONTEXT − tools 추정) × HISTORY_BUDGET_RATIO.
+
+    실측(스펙 부록 C.3): Qwen3.8은 자비스 프롬프트가 슬롯 10,240의 78%를 먹어 히스토리가
+    1,851토큰(대화 6~10턴)까지 쪼그라들었다. 12,288 상향의 목적이 이 예산 회복이므로
+    수치를 가드한다 — CONTEXT나 카탈로그 크기가 움직이면 여기서 먼저 걸린다."""
+    import Core.ai.jarvis_tools as jt
+    import Core.db.sql_schema as sql_schema
+
+    def budget(context):
+        tools_tokens = jt.estimate_tools_tokens(jt.build_tools({}), None)
+        return int(max(512, context - tools_tokens) * server_config.LLM.HISTORY_BUDGET_RATIO)
+
+    assert server_config.LLM.HISTORY_BUDGET_RATIO == 0.7
+    before, after = budget(10240), budget(sql_schema.DEFAULT_SLOT_CONTEXT)
+    assert before < 2000, "구 기본값에서 예산이 얇았다는 전제"
+    assert after >= 3000, "상향 뒤에는 3,000토큰 이상 확보돼야 한다"
+    # +2048토큰 × 0.7 (int() 절사로 ±1 오차)
+    assert abs((after - before) - 2048 * server_config.LLM.HISTORY_BUDGET_RATIO) <= 1
+
+
+# ── 유저 프로필·캐릭터 특성 (2026-08-27) ─────────────────────────────────────
+
+def test_user_profile_and_character_profile_roundtrip(restore_config_after):
+    """유저 프로필 이관(2026-08-27) — USER_*·CHARACTER_PROFILE이 _apply/snapshot을 왕복한다."""
+    import Core.runtime.server_config as sc
+    data = sc.snapshot()
+    data.update({"USER_NAME": "멜리사", "USER_GENDER": "여성", "USER_BIRTH": "1993-06-02",
+                 "CHARACTER_PROFILE": {"traits": "다정하고 장난기 많음", "speech": "반말"}})
+    sc._apply(data)
+    snap = sc.snapshot()
+    assert snap["USER_NAME"] == "멜리사"
+    assert snap["USER_GENDER"] == "여성"
+    assert snap["USER_BIRTH"] == "1993-06-02"
+    assert snap["CHARACTER_PROFILE"] == {"traits": "다정하고 장난기 많음", "speech": "반말"}
+    assert sc.LLM.LLM_USER_NAME == "멜리사"          # 프롬프트 소비 지점과 동기
+    sc._apply(snap)
+    assert sc.snapshot() == snap                     # 라운드트립 안정
+
+
+def test_character_profile_parses_db_json_string(restore_config_after):
+    """DB에는 JSON 문자열로 저장된다 — 문자열/깨진 JSON/비객체는 {}로 정규화."""
+    import Core.runtime.server_config as sc
+    base = sc.snapshot()
+    base["CHARACTER_PROFILE"] = '{"traits": "츤데레"}'
+    sc._apply(base)
+    assert sc.snapshot()["CHARACTER_PROFILE"] == {"traits": "츤데레"}
+    base["CHARACTER_PROFILE"] = "깨진 json"
+    sc._apply(base)
+    assert sc.snapshot()["CHARACTER_PROFILE"] == {}
+    base["CHARACTER_PROFILE"] = "[1, 2]"    # JSON이지만 비객체 → {}
+    sc._apply(base)
+    assert sc.snapshot()["CHARACTER_PROFILE"] == {}
+    base["CHARACTER_PROFILE"] = ""          # 빈 문자열 → {}
+    sc._apply(base)
+    assert sc.snapshot()["CHARACTER_PROFILE"] == {}

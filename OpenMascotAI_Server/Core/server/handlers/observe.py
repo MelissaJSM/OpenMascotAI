@@ -25,10 +25,6 @@ logger = logging.getLogger("server.handlers")
 
 
 async def handle_observe(websocket: WebSocket, client_id: str, data: dict):
-    user_name = data.get("user_name")
-    if user_name:
-        server_config.LLM.LLM_USER_NAME = user_name
-
     current_image_id = data.get("image_id")
     if not current_image_id:
         return

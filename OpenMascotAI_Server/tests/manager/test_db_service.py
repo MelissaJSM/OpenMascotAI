@@ -230,7 +230,7 @@ def test_import_upgrades_old_schema(data_dir, tmp_path):
 
     raw = sqlite3.connect(server_config.DB_PATH)
     log_cols = {r[1] for r in raw.execute("PRAGMA table_info(logs)")}
-    assert {"feedbackHint", "isFeedback", "emotion"} <= log_cols
+    assert {"emotion", "userTime", "assistantTime"} <= log_cols
     settings_cols = {r[1] for r in raw.execute("PRAGMA table_info(serverSettings)")}
     assert "llm_stock_mode" in settings_cols
     # 기본 행(id=1) 시드까지 수행된다
