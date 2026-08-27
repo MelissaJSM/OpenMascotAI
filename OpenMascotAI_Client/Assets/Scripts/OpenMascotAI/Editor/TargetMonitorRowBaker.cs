@@ -13,7 +13,8 @@ namespace OpenMascotAI.EditorTools
     /// <summary>
     /// 설정창 '표시 모니터' 드롭다운 카드 베이크(1회, 멱등). 기타 탭의 RealtimePixel 카드
     /// (CardHeader + 드롭다운 + 스크롤바)를 복제해 스크롤바를 떼고 헤더를 바꾼 뒤
-    /// 콘텐츠 맨 아래에 배치하고 DropdownManager.dropdowns[17]에 등록한다.
+    /// 그래픽 탭(dropdowns[0] Preset 카드가 속한 콘텐츠) 맨 아래에 배치하고
+    /// DropdownManager.dropdowns[17]에 등록한다(사용자 피드백: 표시 모니터는 그래픽 소속).
     /// 옵션·onValueChanged 배선은 전부 런타임(SettingsBindingInstaller) — 5차 베이크 원칙.
     /// </summary>
     public static class TargetMonitorRowBaker
@@ -23,6 +24,7 @@ namespace OpenMascotAI.EditorTools
         const string HeaderText = "표시 모니터";
         const string RowLabelText = "모니터 선택";
         const int SrcDropdownIndex = 11;   // UISettingEnums.DropDownEnum.RealtimePixel
+        const int DestDropdownIndex = 0;   // UISettingEnums.DropDownEnum.Preset — 그래픽 탭 위치 기준
         const int DropdownIndex = 17;      // UISettingEnums.DropDownEnum.TargetMonitor
         const float CardGap = 16f;
         const float BottomPad = 16f;
@@ -42,14 +44,41 @@ namespace OpenMascotAI.EditorTools
             var srcCard = (RectTransform)srcRow.parent;
             if (srcCard.Find("CardHeader") == null)
                 throw new Exception($"복제 원본이 카드 구조가 아님: {PathOf(srcCard)}");
-            var content = (RectTransform)srcCard.parent;
+            var srcContent = (RectTransform)srcCard.parent;
 
-            // 멱등 — 재실행 시 기존 산출물 제거
-            var old = content.Find(CardName);
-            if (old != null) Object.DestroyImmediate(old.gameObject);
+            // 목적지: 그래픽 탭 콘텐츠 — dropdowns[0](Preset) 행의 부모 카드가 속한 콘텐츠.
+            // 씬 실측: 그래픽 카드도 CardHeader + DropDown.prefab 행의 동일 구조다.
+            var destDd = dm.Dropdowns.Count > DestDropdownIndex ? dm.Dropdowns[DestDropdownIndex] : null;
+            if (destDd == null) throw new Exception($"dropdowns[{DestDropdownIndex}](Preset) 없음");
+            var destCard = (RectTransform)destDd.transform.parent.parent;
+            if (destCard.Find("CardHeader") == null)
+                throw new Exception($"목적지 기준이 카드 구조가 아님: {PathOf(destCard)}");
+            var destContent = (RectTransform)destCard.parent;
+            if (destContent == srcContent)
+                throw new Exception("목적지 콘텐츠가 원본(기타 탭)과 동일 — 씬 구조 확인 필요");
+
+            // 멱등 — 재실행·탭 이동 시 기존 산출물을 원본(기타)·목적지 양쪽에서 제거.
+            // 이전 베이크가 늘린 콘텐츠 높이는 남은 자식 극점 기준으로 되감는다(빈 스크롤 방지).
+            foreach (var c in new[] { srcContent, destContent })
+            {
+                var old = c.Find(CardName);
+                if (old == null) continue;
+                Object.DestroyImmediate(old.gameObject);
+                float fit = 0f;
+                foreach (RectTransform sibling in c)
+                {
+                    float bottom = -(sibling.anchoredPosition.y - sibling.sizeDelta.y * sibling.pivot.y);
+                    if (bottom > fit) fit = bottom;
+                }
+                if (fit > 0f && c.sizeDelta.y > fit + BottomPad)
+                {
+                    c.sizeDelta = new Vector2(c.sizeDelta.x, fit + BottomPad);
+                    MarkChanged(c);
+                }
+            }
 
             // 1) 카드 복제 → 스크롤바 행 제거 → 헤더 교체
-            var card = (RectTransform)Object.Instantiate(srcCard.gameObject, content).transform;
+            var card = (RectTransform)Object.Instantiate(srcCard.gameObject, destContent).transform;
             card.gameObject.name = CardName;
             UnpackIfInstance(card.gameObject);
             var dd = card.GetComponentInChildren<TMP_Dropdown>(true)
@@ -75,23 +104,23 @@ namespace OpenMascotAI.EditorTools
             float newHeight = LowestChildBottom(card) + BottomPad;
             card.sizeDelta = new Vector2(card.sizeDelta.x, newHeight);
 
-            // 3) 콘텐츠 맨 아래 배치 (카드 절대 배치·pivot 0.5/0.5·top-left 앵커 규약)
+            // 3) 목적지 콘텐츠 맨 아래 배치 (카드 절대 배치·pivot 0.5/0.5·top-left 앵커 규약)
             float minBottom = 0f;   // 콘텐츠 상단 기준 아래 방향(음수)
-            foreach (RectTransform sibling in content)
+            foreach (RectTransform sibling in destContent)
             {
                 if (sibling == card) continue;
                 float bottom = sibling.anchoredPosition.y - sibling.sizeDelta.y * sibling.pivot.y;
                 if (bottom < minBottom) minBottom = bottom;
             }
-            card.anchoredPosition = new Vector2(srcCard.anchoredPosition.x,
+            card.anchoredPosition = new Vector2(destCard.anchoredPosition.x,
                 minBottom - CardGap - newHeight * 0.5f);
 
-            // 4) 콘텐츠 높이 확장 (스크롤 범위)
+            // 4) 목적지 콘텐츠 높이 확장 (스크롤 범위)
             float needed = -(card.anchoredPosition.y - newHeight * 0.5f) + BottomPad;
-            if (content.sizeDelta.y < needed)
+            if (destContent.sizeDelta.y < needed)
             {
-                content.sizeDelta = new Vector2(content.sizeDelta.x, needed);
-                MarkChanged(content);
+                destContent.sizeDelta = new Vector2(destContent.sizeDelta.x, needed);
+                MarkChanged(destContent);
             }
 
             // 5) 드롭다운 정규화(폭 스트레치·줄바꿈 차단) + 자리표시 옵션
@@ -104,7 +133,7 @@ namespace OpenMascotAI.EditorTools
             SetListElement(dm, "dropdowns", DropdownIndex, dd);
 
             // 7) 검증 → 저장
-            SelfCheck(dm, content, card, dd);
+            SelfCheck(dm, srcContent, destContent, card, dd);
             EditorSceneManager.MarkSceneDirty(scene);
             if (!EditorSceneManager.SaveScene(scene)) throw new Exception("씬 저장 실패");
             AssetDatabase.SaveAssets();
@@ -188,7 +217,8 @@ namespace OpenMascotAI.EditorTools
         static string PathOf(Transform t) => t.parent == null ? t.name : PathOf(t.parent) + "/" + t.name;
 
         // ── 검증 ────────────────────────────────────────────────────────────────
-        static void SelfCheck(DropdownManager dm, RectTransform content, RectTransform card, TMP_Dropdown dd)
+        static void SelfCheck(DropdownManager dm, RectTransform srcContent, RectTransform destContent,
+            RectTransform card, TMP_Dropdown dd)
         {
             void Must(bool ok, string what) { if (!ok) throw new Exception("SelfCheck 실패: " + what); }
             var so = new SerializedObject(dm);
@@ -196,6 +226,14 @@ namespace OpenMascotAI.EditorTools
             Must(list.arraySize == DropdownIndex + 1, $"dropdowns 길이 {list.arraySize} (기대 {DropdownIndex + 1})");
             Must(list.GetArrayElementAtIndex(DropdownIndex).objectReferenceValue == dd, "dropdowns[17]이 새 드롭다운이 아님");
             Must(list.GetArrayElementAtIndex(SrcDropdownIndex).objectReferenceValue != null, "원본 dropdowns[11]이 사라짐");
+            // 탭 소속 — 카드는 그래픽 탭(destContent)에만 있어야 한다(사용자 피드백)
+            Must(card.parent == destContent, "카드가 목적지(그래픽 탭) 콘텐츠에 있지 않음");
+            Must(srcContent.Find(CardName) == null, "기타 탭 콘텐츠에 " + CardName + " 잔존");
+            // 목적지 기준 카드(dropdowns[0] Preset) 무결성
+            var destDd = (TMP_Dropdown)list.GetArrayElementAtIndex(DestDropdownIndex).objectReferenceValue;
+            Must(destDd != null, "기준 dropdowns[0](Preset)이 사라짐");
+            Must(destDd.transform.parent.parent.Find("CardHeader") != null,
+                "기준 그래픽 카드(CardHeader) 구조 훼손");
             Must(card.Find("CardHeader").GetComponent<TMP_Text>().text == HeaderText, "카드 헤더 텍스트");
             // 드롭다운 팝업(Template) 자체 스크롤바는 남는 게 정상 — 행 밖 스크롤바만 금지
             var ddRow = CardChildOf(card, dd.transform);
@@ -210,9 +248,9 @@ namespace OpenMascotAI.EditorTools
             var srcCard = (RectTransform)srcRow.parent;
             Must(srcCard.GetComponentsInChildren<Scrollbar>(true).Any(s => !s.transform.IsChildOf(srcRow)),
                 "원본 카드의 스크롤바 행(SideBar)이 사라짐");
-            // 콘텐츠가 새 카드를 다 담는지
+            // 목적지 콘텐츠가 새 카드를 다 담는지
             float cardBottom = -(card.anchoredPosition.y - card.sizeDelta.y * 0.5f);
-            Must(content.sizeDelta.y + 0.5f >= cardBottom, "콘텐츠 높이가 새 카드보다 짧음");
+            Must(destContent.sizeDelta.y + 0.5f >= cardBottom, "콘텐츠 높이가 새 카드보다 짧음");
             Must(dd.options.Count >= 1, "자리표시 옵션 없음");
         }
     }
