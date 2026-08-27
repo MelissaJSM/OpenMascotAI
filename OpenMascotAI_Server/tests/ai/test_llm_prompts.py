@@ -8,8 +8,8 @@ import Core.runtime.server_config as server_config
 
 
 def _set_persona(monkeypatch):
-    monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나({userName}/{characterName})")
-    monkeypatch.setattr(server_config.LLM, "LLM_RAG_SEARCH_FORMAT", "검색지시({userName})")
+    monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나")
+    monkeypatch.setattr(server_config.LLM, "LLM_RAG_SEARCH_FORMAT", "검색지시")
     monkeypatch.setattr(server_config.LLM, "LLM_USER_NAME", "멜리사")
     monkeypatch.setattr(server_config.LLM, "LLM_CHARACTER_NAME", "루시아")
 
@@ -70,3 +70,16 @@ def test_user_info_block_omitted_when_name_empty(monkeypatch):
                         lambda text: {"label": "chat", "confidence": 1.0, "rule": "model"})
     msgs = llm_prompts._build_chat_messages("안녕", [], "")
     assert "인적 정보" not in msgs[0]["content"]
+
+
+def test_search_instruction_is_used_verbatim(monkeypatch):
+    """검색 지시어(LLM_RAG_SEARCH_FORMAT)도 치환 없이 원문 그대로 — {중괄호} 안전."""
+    monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "컨셉")
+    monkeypatch.setattr(server_config.LLM, "LLM_RAG_SEARCH_FORMAT", "검색시 {지시} 그대로")
+    monkeypatch.setattr(llm_prompts.intent_router, "classify",
+                        lambda text: {"label": "news", "confidence": 1.0, "rule": "model"})
+    monkeypatch.setattr(llm_prompts, "preprocess_webrag",
+                        lambda **kw: {"best_text": "검색결과", "docs": [], "search_query": "q"})
+    msgs = llm_prompts._build_chat_messages("오늘 뉴스", [], "")
+    joined = "\n".join(m["content"] for m in msgs)
+    assert "검색시 {지시} 그대로" in joined

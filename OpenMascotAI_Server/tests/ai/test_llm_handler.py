@@ -89,7 +89,7 @@ def test_strip_reasoning_tags_noop_when_no_thinking_present():
 def test_build_chat_messages_injects_summary_into_system(monkeypatch):
     """롤링 요약은 시스템 메시지 끝에 [과거 대화 요약] 블록으로 붙어야 한다.
     (요약은 트리밍 턴에만 바뀌므로 system에 넣어도 평상시 KV 캐시가 유지된다)"""
-    monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나 {userName} {characterName}")
+    monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나")
     monkeypatch.setattr(server_config.LLM, "LLM_USER_NAME", "멜리사")
     monkeypatch.setattr(server_config.LLM, "LLM_CHARACTER_NAME", "루시아")
 
@@ -105,7 +105,7 @@ def test_build_chat_messages_injects_summary_into_system(monkeypatch):
 
 
 def test_build_chat_messages_no_summary_block_when_empty(monkeypatch):
-    monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나 {userName} {characterName}")
+    monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나")
     messages = llm_prompts._build_chat_messages("안녕", [], "", has_image=True, summary="")
     assert "[과거 대화 요약]" not in messages[0]["content"]
 
@@ -243,7 +243,7 @@ def test_build_chat_messages_skips_search_on_chat_label(monkeypatch):
 def test_build_chat_messages_searches_with_router_category(monkeypatch):
     """라우터 판정 라벨이 그대로 ddgs 카테고리로 전달되어야 한다."""
     _set_persona(monkeypatch)
-    monkeypatch.setattr(server_config.LLM, "LLM_RAG_SEARCH_FORMAT", "지시문 {userName} {characterName}")
+    monkeypatch.setattr(server_config.LLM, "LLM_RAG_SEARCH_FORMAT", "지시문")
     monkeypatch.setattr(llm_prompts.intent_router, "classify",
                         lambda text: {"label": "news", "confidence": 0.98, "rule": "model"})
     captured = {}

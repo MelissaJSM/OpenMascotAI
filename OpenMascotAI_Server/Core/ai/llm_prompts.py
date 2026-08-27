@@ -151,9 +151,10 @@ def _build_observe_messages(user_input, history_log=None):
     생성을 모두 처리한다. history_log에는 캐릭터의 최근 관찰 발화가 assistant 턴으로
     들어와, 반복 회피가 외부 카운터가 아닌 자연스러운 대화 맥락으로 동작한다."""
     persona = server_config.LLM.LLM_CHAT_FORMAT
+    observer_name = str(server_config.LLM.LLM_USER_NAME or "").strip() or "사용자"
     observe_instruction = (
         "\n\n[관찰 모드 지침]\n"
-        f"당신은 지금 {server_config.LLM.LLM_USER_NAME or '사용자'}님의 컴퓨터 화면을 옆에서 지켜보고 있습니다.\n"
+        f"당신은 지금 {observer_name}님의 컴퓨터 화면을 옆에서 지켜보고 있습니다.\n"
         "1. 첨부된 스크린샷과 [지금까지의 관찰 메모]를 비교해, 다음 관찰 때 맥락이 이어지도록 "
         "현재 상황을 'observation'에 한두 문장으로 갱신해 서술하십시오. "
         "화면에 실제로 보이는 것만 서술하고, 명확히 보이지 않는 프로그램 이름·작업 종류·상황은 "

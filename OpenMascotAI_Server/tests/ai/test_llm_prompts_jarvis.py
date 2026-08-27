@@ -72,8 +72,8 @@ def test_addendum_carries_the_prompt_variant_guards():
 # ── 자동 RAG 경로 토글·턴 캐시 ───────────────────────────────────
 
 def _persona(monkeypatch):
-    monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나({userName}/{characterName})")
-    monkeypatch.setattr(server_config.LLM, "LLM_RAG_SEARCH_FORMAT", "검색지시({userName})")
+    monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나")
+    monkeypatch.setattr(server_config.LLM, "LLM_RAG_SEARCH_FORMAT", "검색지시")
     monkeypatch.setattr(server_config.LLM, "LLM_USER_NAME", "멜리사")
     monkeypatch.setattr(server_config.LLM, "LLM_CHARACTER_NAME", "루시아")
 
