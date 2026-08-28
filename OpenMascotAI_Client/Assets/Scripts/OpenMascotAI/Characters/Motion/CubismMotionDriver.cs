@@ -9,6 +9,7 @@ namespace OpenMascotAI.Characters.Motion
     /// <summary>
     /// 기존 CubismFadeController 자리(실행 순서 100)에서 MotionPlayer를 구동해 파라미터·파츠·모델 불투명도에
     /// 기록한다(스펙 §5.3). 기준선 복원은 CubismModel이 매 프레임 이미 하므로 여기서는 값 기록만.
+    /// 민감 부위 절차 터치 반응(StartTouchReaction — 스펙 2026-08-28 §6)도 같은 파이프라인 위에 얹어 구동한다.
     /// </summary>
     public sealed class CubismMotionDriver : MonoBehaviour, ICubismUpdatable, IMotionTarget
     {
@@ -62,15 +63,15 @@ namespace OpenMascotAI.Characters.Motion
                 var o = _touch.Sample(Time.time);
                 if (_touchTwist)
                 {
-                    AddParam("ParamBodyAngleX", o.BodyX); AddParam("ParamBodyAngleZ", o.BodyZ);
-                    AddParam("ParamAngleX", o.AngleX); AddParam("ParamAngleZ", o.AngleZ);
+                    AddParameter("ParamBodyAngleX", o.BodyX); AddParameter("ParamBodyAngleZ", o.BodyZ);
+                    AddParameter("ParamAngleX", o.AngleX); AddParameter("ParamAngleZ", o.AngleZ);
                 }
                 // 홍조는 덮어쓰기(모션과 합산하면 1을 넘는다) — 파라미터가 없는 모델은 조용히 생략
                 SetParameter("ParamCheek", o.Cheek);
             }
         }
 
-        void AddParam(string id, float delta)
+        void AddParameter(string id, float delta)
         { if (_params != null && _params.TryGetValue(id, out var p)) p.Value += delta; }
 
         // SDK 컨트롤러와 같은 규약: UpdateController가 없을 때만 자체 LateUpdate로 구동
