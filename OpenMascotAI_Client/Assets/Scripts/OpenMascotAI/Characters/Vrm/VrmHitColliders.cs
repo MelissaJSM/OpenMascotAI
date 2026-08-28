@@ -16,6 +16,7 @@ namespace OpenMascotAI.Characters.Vrm
             foreach (var spec in VrmBoneGroups.Colliders)
             {
                 var from = Bone(vrm, spec.From);
+                if (from == null && spec.From == HumanBodyBones.UpperChest) from = Bone(vrm, HumanBodyBones.Chest);   // UpperChest 없는 모델
                 if (from == null) continue;
                 var to = spec.To == HumanBodyBones.LastBone ? null : Bone(vrm, spec.To);
                 if (spec.To == HumanBodyBones.Neck && to == null) to = Bone(vrm, HumanBodyBones.Head);   // 목 없는 모델

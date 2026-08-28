@@ -10,7 +10,9 @@ namespace OpenMascotAI.Characters.Vrm
     public static class VrmBoneGroups
     {
         public const string Head = "Head", Body = "Body", LeftArm = "LeftArm", RightArm = "RightArm", LeftLeg = "LeftLeg", RightLeg = "RightLeg";
-        public static readonly string[] All = { Head, Body, LeftArm, RightArm, LeftLeg, RightLeg };
+        /// <summary>민감 부위 그룹(스펙 2026-08-28). 몸통 캡슐과 겹치므로 히트 우선순위(HitBeats)가 세부를 우선한다.</summary>
+        public const string Chest = "Chest", LowerBody = "LowerBody";
+        public static readonly string[] All = { Head, Body, LeftArm, RightArm, LeftLeg, RightLeg, Chest, LowerBody };
 
         static readonly Dictionary<HumanBodyBones, string> BoneToGroup = new Dictionary<HumanBodyBones, string>
         {
@@ -26,6 +28,7 @@ namespace OpenMascotAI.Characters.Vrm
 
         /// <summary>기본 세트 터치 폴더명(DefaultVrmaScan.Parts와 같은 어휘 — 한쪽만 고쳐 어긋나지 않게 상수로 둔다).</summary>
         public const string TouchHead = "head", TouchBody = "body", TouchArm = "arm", TouchLeg = "leg", TouchGeneral = "general";
+        public const string TouchChest = "chest", TouchLower = "lower";
 
         /// <summary>
         /// 터치 그룹 → 기본 세트 폴더명(스펙 §3). 좌우를 하나로 접는다 — 만진 쪽 정보는 미러링이 처리하므로
@@ -35,10 +38,15 @@ namespace OpenMascotAI.Characters.Vrm
         {
             if (group == Head) return TouchHead;
             if (group == Body) return TouchBody;
+            if (group == Chest) return TouchChest;
+            if (group == LowerBody) return TouchLower;
             if (group == LeftArm || group == RightArm) return TouchArm;
             if (group == LeftLeg || group == RightLeg) return TouchLeg;
             return TouchGeneral;
         }
+
+        /// <summary>민감 폴더인가 — 에스컬레이션·표정 오버라이드 적용 대상(스펙 2026-08-28 §3).</summary>
+        public static bool IsSensitiveFolder(string folder) => folder == TouchChest || folder == TouchLower;
 
         /// <summary>파츠 ID(그룹 토큰 또는 본 이름)가 오른쪽인가 — "Right" 접두사.</summary>
         public static bool IsRightSide(string partId)
@@ -65,6 +73,16 @@ namespace OpenMascotAI.Characters.Vrm
             => IsRightSide(partId)
                && (sourceBucket == TouchArm || sourceBucket == TouchLeg);
 
+        /// <summary>히트 후보 비교: 민감 그룹(우선순위 1)이 일반(0)을 이긴다. 같은 우선순위면 가까운 쪽.
+        /// 민감 구는 몸통 캡슐 '안'에 있어 표면 거리로는 캡슐이 항상 먼저 맞기 때문에 거리만으로는 세부를 못 고른다.</summary>
+        public static bool HitBeats(string group, float distance, string bestGroup, float bestDistance)
+        {
+            int p = IsSensitiveFolder(TouchFolderOf(group)) ? 1 : 0;
+            int bp = bestGroup != null && IsSensitiveFolder(TouchFolderOf(bestGroup)) ? 1 : 0;
+            if (p != bp) return p > bp;
+            return distance < bestDistance;
+        }
+
         /// <summary>콜라이더 정의: From→To 본 사이 캡슐(To가 LastBone이면 From 위치의 구). Radius는 키 1.6m 기준.</summary>
         public readonly struct ColliderSpec
         {
@@ -81,6 +99,8 @@ namespace OpenMascotAI.Characters.Vrm
             new ColliderSpec(RightArm, HumanBodyBones.RightUpperArm, HumanBodyBones.RightHand, 0.05f),
             new ColliderSpec(LeftLeg, HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftFoot, 0.08f),
             new ColliderSpec(RightLeg, HumanBodyBones.RightUpperLeg, HumanBodyBones.RightFoot, 0.08f),
+            new ColliderSpec(Chest, HumanBodyBones.UpperChest, HumanBodyBones.LastBone, 0.09f, new Vector3(0f, 0.03f, 0.07f)),   // 가슴: UpperChest(없으면 Build가 Chest로 폴백) 앞쪽 구
+            new ColliderSpec(LowerBody, HumanBodyBones.Hips, HumanBodyBones.LastBone, 0.07f, new Vector3(0f, -0.06f, 0.05f)),    // 아래: 힙 앞·아래 구
         };
     }
 }
