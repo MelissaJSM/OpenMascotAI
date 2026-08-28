@@ -80,6 +80,7 @@ namespace OpenMascotAI.Live2D
             // 이전 캐릭터의 VrmMotionSet은 CharacterHost.Adopt에서 이미 Dispose됐다 — 남은 클립 참조는 전부 폐기물이다.
             // 특히 _loadingLoopClip은 Update가 다시 재생하려 들므로 반드시 여기서 끊는다. 감정도 새 캐릭터 기준으로 다시 판정한다.
             _lastIdleClip = null; _lastTouchClip = null; _loadingLoopClip = null; _loadingReviveAt = 0f; _noLoadingClips = false; _moodBucket = "neutral";
+            _escalation.Clear(); _touchExprRestore = null;
             if (_pendingEmotion != null && IsReady) { var e = _pendingEmotion; _pendingEmotion = null; UpdateLive2DExpression(e); }
             if (_lastBalloonSlot != null && IsThinkPanelActive()) ApplyBalloonSprite(_lastBalloonSlot);
         }
@@ -111,6 +112,9 @@ namespace OpenMascotAI.Live2D
         string _moodBucket = "neutral";
         IVrmMotionClip _lastIdleClip;
         IVrmMotionClip _lastTouchClip;
+        readonly OpenMascotAI.Characters.TouchEscalation _escalation = new OpenMascotAI.Characters.TouchEscalation();
+        /// <summary>민감 반응 표정 오버라이드 전의 키(VRM). null = 오버라이드 없음.</summary>
+        string _touchExprRestore;
         /// <summary>로딩 중 걸어 둔 루프 클립. 감정이 바뀔 때 이걸 먼저 멈춰야 이후 감정 반응이 막히지 않는다.</summary>
         IVrmMotionClip _loadingLoopClip;
         /// <summary>루프가 밀려난 뒤 되살릴 시각(Time.time). 0 = 예약 없음.</summary>
@@ -204,24 +208,67 @@ namespace OpenMascotAI.Live2D
         {
             if (SuppressTouch) return;
             if (!IsReady) return;
+            var group = FindPartGroup(partId);
+            // 민감 부위 판정: 3D는 그룹 토큰, 2D는 매핑된 그룹 이름이 토큰이다(매니페스트 Normalize가 보장)
+            string folder = _character.Kind == CharacterKind.Vrm
+                ? TouchFolderFor(partId)
+                : OpenMascotAI.Characters.Vrm.VrmBoneGroups.TouchFolderOf(group != null ? group.name : null);
+            bool sensitive = OpenMascotAI.Characters.Vrm.VrmBoneGroups.IsSensitiveFolder(folder);
+            int stage = sensitive ? _escalation.OnTouch(folder, Time.time) : 0;
+
             if (_character.Kind == CharacterKind.Vrm)
             {
                 var set = _character.VrmMotions; var m = _character.Manifest;
-                var vgroup = FindPartGroup(partId);
                 IVrmMotionClip vclip = null; string vsource = null;
                 if (set != null)
-                    vclip = set.PickBucket(vgroup != null ? vgroup.motions : m?.touchMotions,
-                                           set.DefaultTouchByPart, TouchFolderFor(partId),
-                                           OpenMascotAI.Characters.Vrm.VrmBoneGroups.TouchGeneral,
-                                           set.DefaultTouch, Rand, _lastTouchClip, out vsource);
+                {
+                    // 민감: 매니페스트 목록 우선(단계 없음) → 기본 버킷에서 단계 픽 → 이하 기존 폴백
+                    if (sensitive && (group == null || group.motions == null || group.motions.Length == 0)
+                        && set.DefaultTouchByPart.TryGetValue(folder, out var pool) && pool.Count > 0)
+                    { vclip = set.PickStaged(pool, stage, Rand, _lastTouchClip); vsource = folder; }
+                    if (vclip == null)
+                        vclip = set.PickBucket(group != null ? group.motions : m?.touchMotions,
+                                               set.DefaultTouchByPart, folder,
+                                               OpenMascotAI.Characters.Vrm.VrmBoneGroups.TouchGeneral,
+                                               set.DefaultTouch, Rand, _lastTouchClip, out vsource);
+                }
                 if (vclip != null) { _lastTouchClip = vclip; _character.VrmDriver.PlayMotion(vclip, VrmMotionPriority.Force, false, VariedSpeed(), VariedAmplitude(), ShouldMirror(vsource, partId)); }
                 else _character.VrmDriver.PlayTouchReaction();   // 모션 전무 → 끄덕
+                if (sensitive) ApplySensitiveExpression(stage);
                 return;
             }
-            var group = FindPartGroup(partId);
+
             var clip = group != null ? PickRandom(group.motions) : null;
             if (clip != null) PlayMotion(clip);
-            else PlayMotion();   // 미매핑 파츠/그룹 모션 없음 → 전신 랜덤(구 CharacterProfile 폴백과 동일)
+            else if (!sensitive) PlayMotion();   // 미매핑 파츠/그룹 모션 없음 → 전신 랜덤(기존 폴백)
+            // 민감: 모션이 있으면 홍조만, 없으면 절차 반응(비틀림+홍조) — 전신 랜덤 폴백은 반응 취지에 안 맞아 쓰지 않는다
+            if (sensitive) _character.Driver.StartTouchReaction(stage, twist: clip == null);
+        }
+
+        /// <summary>민감 반응 표정(스펙 §5): 0·1단계 창피(oma:shy), 2단계 angry 슬롯(없으면 shy).
+        /// 모션 종료(MotionEnded) 시 원래 키로 복귀 — 구독은 오버라이드 중에만 유지한다.</summary>
+        void ApplySensitiveExpression(int stage)
+        {
+            var d = _character.VrmDriver;
+            var angry = _character.Manifest != null ? _character.Manifest.ExpressionFor(EmotionSlots.Angry) : "";
+            var key = stage >= 2 && !string.IsNullOrEmpty(angry) ? angry : OpenMascotAI.Characters.Vrm.VrmSyntheticExpressions.ShyKey;
+            if (_touchExprRestore == null)   // 연타 중엔 최초의 원래 키만 기억
+            {
+                _touchExprRestore = d.CurrentEmotionKey ?? "";
+                d.MotionEnded += RestoreTouchExpression;
+            }
+            d.SetEmotionKey(key);
+        }
+
+        void RestoreTouchExpression(IVrmMotionClip _)
+        {
+            if (_touchExprRestore == null) return;
+            if (IsReady && _character.Kind == CharacterKind.Vrm)
+            {
+                _character.VrmDriver.SetEmotionKey(_touchExprRestore);
+                _character.VrmDriver.MotionEnded -= RestoreTouchExpression;
+            }
+            _touchExprRestore = null;
         }
 
         /// <summary>접두사 중복 시 먼저 정의된 그룹 우선(구 CharacterProfile.FindGroup 규약 계승).</summary>
