@@ -205,6 +205,11 @@ namespace OpenMascotAI.Characters.Vrm
                     {
                         float scaling = _sinkHipsT.y / srcT.Value.Translation.y;
                         var offset = (clip.Pose.GetRawHipsPosition() - srcT.Value.Translation) * scaling;
+                        // 수평 재센터링: 외부 저작 클립(사용자 캐릭터의 idle_loop류)은 골반이 옆으로 치우친 채
+                        // 저작돼 있어 캐릭터가 통째로 밀린다(2026-08-28 제보). 클립 전 구간 평균(HipsXBias)을 빼
+                        // 좌우 흔들림은 남기고 치우침만 없앤다 — 동봉 클립은 평균 상한 계약(±1cm) 덕에 ~0이라 무영향.
+                        // z는 빼지 않는다: 뒷걸음(step_back·shrink_back)처럼 지속 z가 의도인 클립이 있다.
+                        offset.x -= clip.HipsXBias * scaling;
                         if (mirror) offset.x = -offset.x;   // 회전만 뒤집고 루트 오프셋을 두면 체중은 왼쪽·상체는 오른쪽으로 어긋난다
                         hips = Vector3.Lerp(hips, _sinkHipsT + offset, w);
                     }

@@ -39,5 +39,50 @@ namespace OpenMascotAI.Characters.Tests
             }
             finally { Object.DestroyImmediate(holder); }
         }
+
+        /// <summary>
+        /// 외부 저작 클립의 수평 재센터링(2026-08-28 3차 제보: 사용자 캐릭터의 idle_loop.vrma가
+        /// 골반 X 오프셋을 품은 채 재생돼 캐릭터가 옆으로 밀렸다). 로드 시 클립 전 구간의 골반 X
+        /// 오프셋 평균을 재서(HipsXBias) 드라이버가 빼게 한다 — 앱 동봉 클립은 평균이 ~0이라 무영향.
+        /// </summary>
+        [Test]
+        public void LoadSync_MeasuresHipsXBias_ForOffCenterClip()
+        {
+            // 클립 내내 골반이 +5cm 옆에 있는 "옆으로 저작된" 클립을 만들어 내보낸다.
+            var b = new OpenMascotAI.Vrma.VrmaBuilder("bias_test", 1.0f)
+                .Key(0f, p => p.Hips(x: 0.05f, z: 0f))
+                .Key(1.0f, p => p.Hips(x: 0.05f, z: 0f));
+            var path = Path.Combine(Path.GetTempPath(), "oma_bias_test.vrma");
+            var holder = new GameObject("holder");
+            try
+            {
+                OpenMascotAI.Vrma.VrmaExporter.Write(b, path);
+                var clip = VrmaClip.LoadSync(path, holder.transform, out var err);
+                Assert.IsNotNull(clip, err);
+                Assert.AreEqual(0.05f, clip.HipsXBias, 0.01f, "클립 전 구간의 골반 X 오프셋 평균이 잡혀야 한다");
+                clip.Dispose();
+            }
+            finally
+            {
+                Object.DestroyImmediate(holder);
+                if (File.Exists(path)) File.Delete(path);
+            }
+        }
+
+        [Test]
+        public void LoadSync_HipsXBias_IsNearZero_ForShippedClips()
+        {
+            var path = FirstVrma();
+            if (path == null) Assert.Ignore("CharacterPacks/DefaultVrma/{idle,touch}에 .vrma 없음 — 건너뜀");
+            var holder = new GameObject("holder");
+            try
+            {
+                var clip = VrmaClip.LoadSync(path, holder.transform, out var err);
+                Assert.IsNotNull(clip, err);
+                Assert.AreEqual(0f, clip.HipsXBias, 0.012f, "동봉 클립은 평균 상한(±1cm) 계약 덕에 바이어스가 거의 0이어야 한다");
+                clip.Dispose();
+            }
+            finally { Object.DestroyImmediate(holder); }
+        }
     }
 }

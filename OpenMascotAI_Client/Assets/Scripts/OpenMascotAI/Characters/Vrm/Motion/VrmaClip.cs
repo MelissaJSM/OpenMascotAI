@@ -20,6 +20,10 @@ namespace OpenMascotAI.Characters.Vrm.Motion
         public float FadeOutTime => DefaultFadeSeconds;
         public INormalizedPoseProvider Pose { get; private set; }
         public ITPoseProvider TPose { get; private set; }
+        /// <summary>클립 전 구간의 골반 X 오프셋 평균(클립 좌표, m). 외부 저작 클립이 옆으로 치우쳐
+        /// 있으면(사용자 캐릭터의 idle_loop류 — 2026-08-28 제보) 캐릭터가 통째로 밀리므로,
+        /// 드라이버가 이 값을 빼서 수평 재센터링한다. 앱 동봉 클립은 평균 상한 계약(±1cm) 덕에 ~0.</summary>
+        public float HipsXBias { get; private set; }
 
         RuntimeGltfInstance _instance;
         Animation _animation;
@@ -55,10 +59,26 @@ namespace OpenMascotAI.Characters.Vrm.Motion
                     Pose = anim.ControlRig.Item1, TPose = anim.ControlRig.Item2,
                     _instance = instance, _animation = animation, _state = state,
                 };
+                clip.MeasureHipsXBias();
                 clip.Sample(0f);
                 return clip;
             }
             catch (Exception e) { error = "VRMA 로드 실패(" + Path.GetFileName(path) + "): " + e.Message; return null; }
+        }
+
+        /// <summary>클립 전 구간을 샘플링해 골반 X 오프셋 평균(HipsXBias)을 잰다 — LoadSync에서 1회.</summary>
+        void MeasureHipsXBias()
+        {
+            var tpose = TPose.GetWorldTransform(HumanBodyBones.Hips);
+            if (!tpose.HasValue || Length <= 0f) { HipsXBias = 0f; return; }
+            const int samples = 30;
+            float sum = 0f;
+            for (int i = 0; i <= samples; i++)
+            {
+                Sample(Length * i / samples);
+                sum += Pose.GetRawHipsPosition().x - tpose.Value.Translation.x;
+            }
+            HipsXBias = sum / (samples + 1);
         }
 
         /// <summary>클립 시각 t(초)의 포즈를 인스턴스에 적용(이후 Pose/TPose가 그 프레임 값을 돌려준다).</summary>
