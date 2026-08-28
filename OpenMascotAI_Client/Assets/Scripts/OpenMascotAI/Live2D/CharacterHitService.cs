@@ -112,16 +112,12 @@ namespace OpenMascotAI.Live2D
                     var zone = _physHits[i].collider != null ? _physHits[i].collider.GetComponent<VrmHitZone>() : null;
                     if (zone == null || !zone.transform.IsChildOf(_character.Root.transform)) continue;
                     // 민감 구(가슴/아래)는 몸통 캡슐 안에 겹쳐 있어 거리만으로는 캡슐이 항상 이긴다 — 우선순위 비교(VrmBoneGroups.HitBeats)
-                    if (VrmHitZoneBeats(zone.Group, _physHits[i].distance, partId, best)) { best = _physHits[i].distance; partId = zone.Group; result = true; }
+                    if (VrmBoneGroups.HitBeats(zone.Group, _physHits[i].distance, partId, best)) { best = _physHits[i].distance; partId = zone.Group; result = true; }
                 }
             }
             _cachedFrame = Time.frameCount; _cachedPos = screenPos; _cachedResult = result; _cachedPartId = partId; _cachedDrawable = null;
             return result;
         }
-
-        // 민감 그룹 우선순위 비교(순수 로직은 VrmBoneGroups.HitBeats에 위임 — 여기서는 배선만).
-        static bool VrmHitZoneBeats(string group, float distance, string bestGroup, float bestDistance)
-            => VrmBoneGroups.HitBeats(group, distance, bestGroup, bestDistance);
 
         /// <summary>2D 전용 — 히트 드로어블. 종류 무관 판정은 TryHitPart를 쓴다.</summary>
         public bool TryHit(Vector2 screenPos, out CubismDrawable drawable)
