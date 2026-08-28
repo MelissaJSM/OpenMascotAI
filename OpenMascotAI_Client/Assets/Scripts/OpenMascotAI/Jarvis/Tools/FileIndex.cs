@@ -64,13 +64,24 @@ namespace OpenMascotAI.Jarvis.Tools
             return string.IsNullOrEmpty(home) ? Array.Empty<string>() : new[] { home };
         }
 
+        /// <summary>기동 직후 캐릭터·에셋 로딩과 디스크를 다투지 않도록 첫 전체 스캔을 미룬다.</summary>
+        const int InitialScanDelayMs = 10_000;
+        /// <summary>스캔 스로틀 — 이만큼 항목을 훑을 때마다 잠깐 쉰다(할당 폭주로 인한 GC 정지·IO 독점 완화).</summary>
+        const int ScanBatch = 2048;
+        const int ScanBatchSleepMs = 10;
+
+        static CancellationTokenSource _cts;
+
         /// <summary>
-        /// 기동(JarvisHost.Bind, 메인스레드). dataDir가 null이면 비활성(테스트 격리·폴백만 동작).
-        /// watch=false는 테스트용 — 감시 없이 캐시·스캔만.
+        /// 기동(JarvisHost.Bind) — 메인스레드에서는 설정만 잡고 즉시 돌아온다. 캐시 로드·감시자
+        /// 생성·전체 스캔은 전부 최저 우선순위 백그라운드 스레드에서 한다(실측 2026-08-28:
+        /// 캐시 파싱·스캔의 할당 폭주가 기동 직후 화면 멈춤처럼 보였다). dataDir가 null이면
+        /// 비활성(테스트 격리·폴백만 동작). watch=false는 테스트용.
         /// </summary>
         public static void Start(string dataDir, string[] roots = null, Action<string> log = null, bool watch = true)
         {
             Stop();
+            CancellationToken token;
             lock (Lock)
             {
                 _log = log;
@@ -78,19 +89,40 @@ namespace OpenMascotAI.Jarvis.Tools
                 _roots = (roots ?? DefaultRoots()).Where(Directory.Exists).ToArray();
                 _entries = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
                 _ready = false; _capReached = false; _dirty = false;
+                if (_cachePath == null || _roots.Length == 0) return;
+                _cts = new CancellationTokenSource();
+                token = _cts.Token;
             }
-            if (_cachePath == null || _roots.Length == 0) return;
-            TryLoadCache();
-            if (watch) StartWatchers();
-            Task.Run(() => { try { RescanNow(); } catch (Exception e) { _log?.Invoke("[FileIndex] 재스캔 실패: " + e.Message); } });
+            Task.Run(() =>
+            {
+                try
+                {
+                    Thread.CurrentThread.Priority = ThreadPriority.Lowest;
+                    TryLoadCache();                              // 있으면 이 시점부터 검색 즉답
+                    if (token.IsCancellationRequested) return;
+                    if (watch) StartWatchers(token);
+                    // 첫 전체 스캔은 기동 러시가 끝난 뒤 — 그 전에는 캐시(또는 폴백)가 답한다.
+                    for (int waited = 0; waited < InitialScanDelayMs && !token.IsCancellationRequested; waited += 250)
+                        Thread.Sleep(250);
+                    if (token.IsCancellationRequested) return;
+                    RescanNow(token);
+                }
+                catch (Exception e) { _log?.Invoke("[FileIndex] 색인 준비 실패: " + e.Message); }
+            });
         }
 
-        /// <summary>감시 중지 + 미저장분 저장 — JarvisHost.OnDestroy·재기동(Start 서두)에서.</summary>
+        /// <summary>감시·진행 중 스캔 중지 + 미저장분 저장 — JarvisHost.OnDestroy·재기동(Start 서두)에서.</summary>
         public static void Stop()
         {
-            foreach (var w in _watchers) { try { w.EnableRaisingEvents = false; w.Dispose(); } catch (Exception) { } }
-            _watchers.Clear();
-            _saveTimer?.Dispose(); _saveTimer = null;
+            List<FileSystemWatcher> watchers;
+            lock (Lock)
+            {
+                _cts?.Cancel(); _cts = null;
+                watchers = new List<FileSystemWatcher>(_watchers);
+                _watchers.Clear();
+                _saveTimer?.Dispose(); _saveTimer = null;
+            }
+            foreach (var w in watchers) { try { w.EnableRaisingEvents = false; w.Dispose(); } catch (Exception) { } }
             SaveIfDirty();
         }
 
@@ -185,25 +217,29 @@ namespace OpenMascotAI.Jarvis.Tools
             return false;
         }
 
-        /// <summary>전체 재스캔(동기) — 백그라운드 Task와 테스트가 함께 쓴다. 결과로 통째 교체.</summary>
-        public static void RescanNow()
+        /// <summary>전체 재스캔(동기) — 백그라운드 Task와 테스트가 함께 쓴다. 결과로 통째 교체.
+        /// 취소되면 반쯤 만든 결과를 버리고 기존 색인을 유지한다.</summary>
+        public static void RescanNow(CancellationToken token = default)
         {
             string[] roots; lock (Lock) roots = _roots;
             var fresh = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
             bool cap = false;
             foreach (var root in roots)
-                if (!ScanInto(fresh, root)) { cap = true; break; }
+                if (!ScanInto(fresh, root, token)) { cap = true; break; }
+            if (token.IsCancellationRequested) return;
             lock (Lock) { _entries = fresh; _ready = true; _capReached = cap; _dirty = true; }
             ScheduleSave();
             _log?.Invoke($"[FileIndex] 색인 {fresh.Count:N0}개 / 루트 {roots.Length}곳" + (cap ? " (상한 도달 — 일부 생략)" : ""));
         }
 
-        static bool ScanInto(Dictionary<string, bool> into, string root)
+        static bool ScanInto(Dictionary<string, bool> into, string root, CancellationToken token = default)
         {
             var stack = new Stack<string>();
             stack.Push(root);
+            int sinceBreath = 0;
             while (stack.Count > 0)
             {
+                if (token.IsCancellationRequested) return true;   // 취소 — 호출자가 결과를 버린다
                 var dir = stack.Pop();
                 IEnumerable<string> subs, files;
                 try { subs = Directory.EnumerateDirectories(dir); files = Directory.EnumerateFiles(dir); }
@@ -223,15 +259,25 @@ namespace OpenMascotAI.Jarvis.Tools
                     into[f] = false;
                     if (into.Count > MaxEntries) return false;
                 }
+                // 스로틀 — 대량 스캔의 문자열 할당 폭주는 GC 정지로 메인스레드까지 멈추게 한다
+                // (실측 2026-08-28: 기동 직후 화면 멈춤). 배치마다 잠깐 쉬어 할당·IO를 시간에 편다.
+                sinceBreath += 1;
+                if (sinceBreath >= ScanBatch / 32)   // 디렉터리 단위 호흡(대략 배치당 수천 항목)
+                {
+                    sinceBreath = 0;
+                    if (token != default) Thread.Sleep(ScanBatchSleepMs);
+                }
             }
             return true;
         }
 
         // ── 상주 감시 ───────────────────────────────────────────────────────
-        static void StartWatchers()
+        static void StartWatchers(CancellationToken token)
         {
-            foreach (var root in _roots)
+            string[] roots; lock (Lock) roots = _roots;
+            foreach (var root in roots)
             {
+                if (token.IsCancellationRequested) return;
                 try
                 {
                     var w = new FileSystemWatcher(root)
@@ -246,7 +292,11 @@ namespace OpenMascotAI.Jarvis.Tools
                     w.Renamed += (_, e) => { NotifyDeleted(e.OldFullPath); NotifyCreated(e.FullPath, r); };
                     w.Error += (_, __) => QueueRescan();   // 버퍼 넘침 — 이벤트 유실이므로 전체 대조
                     w.EnableRaisingEvents = true;
-                    _watchers.Add(w);
+                    lock (Lock)
+                    {
+                        if (token.IsCancellationRequested) { w.EnableRaisingEvents = false; w.Dispose(); return; }
+                        _watchers.Add(w);
+                    }
                 }
                 catch (Exception e) { _log?.Invoke($"[FileIndex] {root} 감시 실패(재스캔만으로 동작): {e.Message}"); }
             }
@@ -295,9 +345,16 @@ namespace OpenMascotAI.Jarvis.Tools
         static void QueueRescan()
         {
             if (Interlocked.Exchange(ref _rescanQueued, 1) == 1) return;
+            CancellationToken token;
+            lock (Lock) token = _cts != null ? _cts.Token : new CancellationToken(true);
             Task.Run(() =>
             {
-                try { Thread.Sleep(2000); RescanNow(); }
+                try
+                {
+                    Thread.CurrentThread.Priority = ThreadPriority.Lowest;
+                    Thread.Sleep(2000);
+                    if (!token.IsCancellationRequested) RescanNow(token);
+                }
                 catch (Exception e) { _log?.Invoke("[FileIndex] 재스캔 실패: " + e.Message); }
                 finally { Interlocked.Exchange(ref _rescanQueued, 0); }
             });
