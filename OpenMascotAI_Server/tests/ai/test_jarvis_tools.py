@@ -26,6 +26,14 @@ def test_catalog_names_unique_and_categories_known():
         assert not (spec.risk_group and spec.dynamic_risk), f"{spec.name}: risk_group과 dynamic_risk는 동시에 쓰지 않는다"
 
 
+def test_power_all_actions_including_lock_require_confirm():
+    """잠금 포함 전 동작 power 확인 — 구현 초기의 lock 무확인 예외는 설정 탭 문구·체크리스트와
+    어긋나 제거됐다(2026-08-28 실측 제보). 클라 SystemTools 위험 판정과 파리티."""
+    spec = jt.get_tool("power")
+    assert spec.risk_group == "power"
+    assert spec.dynamic_risk is None
+
+
 def test_build_tools_default_settings_excludes_shell_only():
     tools = jt.build_tools({})
     names = _names(tools)

@@ -59,6 +59,18 @@ namespace OpenMascotAI.Jarvis.Tests
             Assert.IsNull(mascot.RiskGroup(new ToolArgs(null)));
         }
 
+        /// <summary>전원 도구는 잠금 포함 전 동작이 power 확인이다 — 구현 초기의 lock 무확인 예외는
+        /// 설정 탭 문구·체크리스트와 어긋나 제거됐다(2026-08-28 실측 제보). 여기서 못 박아 재발을 막는다.</summary>
+        [Test]
+        public void PowerTool_AllActionsIncludingLock_ArePowerRisk()
+        {
+            var power = All().Find(t => t.Name == "power");
+            Assert.IsNotNull(power, "power 도구가 없어요");
+            Assert.AreEqual(JarvisRiskGroups.Power, power.RiskGroup(Args("action", "lock")), "잠금도 확인을 거쳐야 해요");
+            Assert.AreEqual(JarvisRiskGroups.Power, power.RiskGroup(Args("action", "shutdown")));
+            Assert.AreEqual(JarvisRiskGroups.Power, power.RiskGroup(Args("action", "restart")));
+        }
+
         /// <summary>search_in_files는 읽기 전용 file 도구 — 확인 등급이 붙으면 grep 한 번마다 확인창이 뜨게 된다.</summary>
         [Test]
         public void SearchInFiles_IsReadOnlyFileTool()

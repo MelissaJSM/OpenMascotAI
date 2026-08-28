@@ -68,10 +68,6 @@ def _arr_s(desc: str = "") -> dict:
     return d
 
 
-def _power_risk(args: dict) -> Optional[str]:
-    return None if args.get("action") == "lock" else "power"
-
-
 def _close_app_risk(args: dict) -> Optional[str]:
     return "force_kill" if args.get("force") is True else None
 
@@ -201,7 +197,9 @@ CATALOG: List[ToolSpec] = [
     ToolSpec("power", "system", "Lock/sleep/hibernate/shutdown/restart/sign out",
              {"action": _s(enum=["lock", "sleep", "hibernate", "shutdown", "restart", "sign_out"]),
               "delay_sec": _i("delay before shutdown/restart", 0, 3600)},
-             ("action",), dynamic_risk=_power_risk),
+             # 잠금 포함 전 동작 power 확인 — 구현 초기의 lock 무확인 예외는 설정 탭 문구·체크리스트와
+             # 어긋났고 실측 제보(2026-08-28: 묻지 않고 잠김)로 제거(클라 SystemTools와 파리티).
+             ("action",), risk_group="power"),
     ToolSpec("cancel_shutdown", "system", "Cancel a pending shutdown/restart"),
     ToolSpec("get_system_info", "system", "CPU/RAM/GPU/VRAM/disk/battery/uptime summary"),
     ToolSpec("get_battery", "system", "Battery percent, charging state, estimate"),

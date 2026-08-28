@@ -52,8 +52,10 @@ namespace OpenMascotAI.Jarvis.Tools
 
             yield return new LambdaTool("power", JarvisCategories.System,
                 (a, h, ct) => Task.FromResult(Power(a.GetString("action"), a.GetInt("delay_sec", 0))),
-                // 잠금은 되돌릴 수 있으니 확인 없이, 종료·재시작·절전·최대 절전·로그아웃은 power 확인.
-                risk: a => IsLock(a.GetString("action")) ? null : JarvisRiskGroups.Power);
+                // 잠금 포함 전 동작 power 확인 — 구현 초기에 "잠금은 되돌릴 수 있으니 확인 없이"
+                // 예외를 뒀지만, 설정 탭 문구("전원·네트워크 토글 (잠금·절전…)")·체크리스트 10번과
+                // 어긋났고 실측에서도 묻지 않고 잠겨 놀랐다는 제보(2026-08-28) — 예외 제거.
+                risk: a => JarvisRiskGroups.Power);
 
             yield return new LambdaTool("cancel_shutdown", JarvisCategories.System, (a, h, ct) =>
             {
@@ -160,8 +162,6 @@ namespace OpenMascotAI.Jarvis.Tools
         }
 
         // ── 전원 ─────────────────────────────────────────────────────────
-        static bool IsLock(string action) => string.Equals((action ?? "").Trim(), "lock", StringComparison.OrdinalIgnoreCase);
-
         /// <summary>shutdown.exe 인자. 잠금·절전·최대 절전은 shutdown.exe를 쓰지 않으므로 null.</summary>
         public static string ShutdownArgs(string action, int delaySec)
         {
