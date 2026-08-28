@@ -75,5 +75,17 @@ namespace OpenMascotAI.Characters.Tests
                                     MotionSourcePolicy.Mixed, out var src3);
             Assert.AreSame(fallbackClip, m3); Assert.AreEqual("general", src3);
         }
+
+        [Test]
+        public void Live2D_FilterBySource_KeepsOnlyGeneratedForBuiltin()
+        {
+            var files = new[] { "motion1.motion3.json", "oma_idle_sway.motion3.json" };
+            var builtin = OpenMascotAI.Characters.AutoGen.Live2DAutoSet.FilterBySource(files, MotionSourcePolicy.Builtin);
+            CollectionAssert.AreEqual(new[] { "oma_idle_sway.motion3.json" }, builtin);
+            // Author/Mixed는 그대로(2D는 목록에 이미 생성물이 공존 — 스펙 §3의 문서화된 한계)
+            CollectionAssert.AreEqual(files, OpenMascotAI.Characters.AutoGen.Live2DAutoSet.FilterBySource(files, MotionSourcePolicy.Author));
+            CollectionAssert.AreEqual(files, OpenMascotAI.Characters.AutoGen.Live2DAutoSet.FilterBySource(files, MotionSourcePolicy.Mixed));
+            Assert.IsNull(OpenMascotAI.Characters.AutoGen.Live2DAutoSet.FilterBySource(null, MotionSourcePolicy.Builtin));
+        }
     }
 }

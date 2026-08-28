@@ -43,6 +43,14 @@ namespace OpenMascotAI.Characters.AutoGen
         /// <summary>캐릭터 폴더 상대 경로 목록에 자동 생성물(oma_*)이 하나라도 있는가 — 매핑 창의 "만들기/삭제" 버튼 전환 기준.</summary>
         public static bool HasOwnFiles(IEnumerable<string> relFiles) => relFiles != null && relFiles.Any(IsOwnFile);
 
+        /// <summary>모션 출처 정책에 따른 목록 필터(스펙 2026-08-28 모션 출처 §3). Builtin = 자동 생성물(oma_*)만.
+        /// Author/Mixed는 그대로 — 2D 목록엔 원작자·생성물이 이미 공존하므로 둘의 동작이 같다(문서화된 한계).</summary>
+        public static string[] FilterBySource(string[] files, MotionSourcePolicy policy)
+        {
+            if (files == null || policy != MotionSourcePolicy.Builtin) return files;
+            return files.Where(IsOwnFile).ToArray();
+        }
+
         /// <summary>
         /// <see cref="Apply"/>의 역 — 매니페스트에서 자동 생성물(oma_*)을 가리키는 연결만 푼다(표정 슬롯은 빈 값으로,
         /// 대기·터치 목록에서는 제거). 원작자 파일 연결은 건드리지 않는다. 반환: 진단용 요약 줄들.
