@@ -43,6 +43,25 @@ namespace OpenMascotAI.Characters.Vrm.Motion
         }
 
         /// <summary>
+        /// 단계별 픽(스펙 2026-08-28 §4): 해당 단계(sN_ 접두사) 후보 → 없으면 공용(접두사 없음) → 그것도 없으면 전체.
+        /// 사용자 매니페스트 클립엔 단계 개념이 없으므로 이 메서드는 기본 세트 버킷에만 쓴다.
+        /// </summary>
+        public IVrmMotionClip PickStaged(List<IVrmMotionClip> pool, int stage, Func<int> randIndex, IVrmMotionClip exclude)
+        {
+            if (pool == null || pool.Count == 0) return null;
+            var staged = new List<IVrmMotionClip>();
+            var common = new List<IVrmMotionClip>();
+            foreach (var c in pool)
+            {
+                int s = DefaultVrmaScan.StageOfName(c.Name);
+                if (s == stage) staged.Add(c);
+                else if (s < 0) common.Add(c);
+            }
+            var candidates = staged.Count > 0 ? staged : common.Count > 0 ? common : pool;
+            return Pick(null, candidates, randIndex, exclude);
+        }
+
+        /// <summary>
         /// 클립을 매니페스트 목록에서 골랐을 때 <see cref="PickBucket(string[],Dictionary{string,List{IVrmMotionClip}},string,string,List{IVrmMotionClip},Func{int},IVrmMotionClip,out string)"/>이 돌려주는 출처.
         /// 버킷 이름과 절대 겹치지 않게 폴더 어휘(DefaultVrmaScan.Parts/Moods) 밖의 값을 쓴다.
         /// </summary>

@@ -12,7 +12,7 @@ namespace OpenMascotAI.Characters.Vrm.Motion
     public static class DefaultVrmaScan
     {
         public static readonly string[] Moods = { "neutral", "happy", "sad", "angry", "loading" };
-        public static readonly string[] Parts = { "head", "body", "arm", "leg", "general" };
+        public static readonly string[] Parts = { "head", "body", "arm", "leg", "general", "chest", "lower" };
 
         /// <summary>
         /// 감정 슬롯(EmotionSlots) → 기본 세트 감정 폴더명. 슬롯 없음(Idle/Neutral)·알 수 없는 값은 neutral.
@@ -26,6 +26,16 @@ namespace OpenMascotAI.Characters.Vrm.Motion
             if (slot == EmotionSlots.Angry) return "angry";
             if (slot == EmotionSlots.Loading) return "loading";
             return "neutral";
+        }
+
+        /// <summary>파일명 단계 접두사(s0_/s1_/s2_) 파싱. 없거나 정의 밖(0..2 아님)이면 -1 = 전 단계 공용.
+        /// 폴더 어휘와 같은 파일에 두는 이유는 MoodBucketOf와 동일 — 한쪽만 고쳐 어긋나지 않게.</summary>
+        public static int StageOfName(string fileName)
+        {
+            if (string.IsNullOrEmpty(fileName) || fileName.Length < 3) return -1;
+            if ((fileName[0] | 0x20) != 's' || fileName[2] != '_') return -1;
+            int d = fileName[1] - '0';
+            return d >= 0 && d <= 2 ? d : -1;
         }
 
         public readonly struct Found

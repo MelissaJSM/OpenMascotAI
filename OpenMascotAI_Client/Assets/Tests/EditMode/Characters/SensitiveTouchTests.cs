@@ -69,5 +69,39 @@ namespace OpenMascotAI.Characters.Tests
             e.Clear();
             Assert.AreEqual(0, e.OnTouch("chest", 103f), "Clear 후 처음부터");
         }
+
+        sealed class FakeClip : OpenMascotAI.Characters.Vrm.Motion.IVrmMotionClip
+        {
+            public string Name { get; set; } = "";
+            public float Length => 1f; public float FadeInTime => 0.5f; public float FadeOutTime => 0.5f;
+        }
+
+        [Test]
+        public void Scan_ParsesStagePrefixAndKnowsSensitiveParts()
+        {
+            Assert.Contains("chest", OpenMascotAI.Characters.Vrm.Motion.DefaultVrmaScan.Parts);
+            Assert.Contains("lower", OpenMascotAI.Characters.Vrm.Motion.DefaultVrmaScan.Parts);
+            Assert.AreEqual(0, OpenMascotAI.Characters.Vrm.Motion.DefaultVrmaScan.StageOfName("s0_cover_flinch.vrma"));
+            Assert.AreEqual(2, OpenMascotAI.Characters.Vrm.Motion.DefaultVrmaScan.StageOfName("s2_swat_angry.vrma"));
+            Assert.AreEqual(-1, OpenMascotAI.Characters.Vrm.Motion.DefaultVrmaScan.StageOfName("wave.vrma"), "접두사 없음 = 전 단계 공용");
+            Assert.AreEqual(-1, OpenMascotAI.Characters.Vrm.Motion.DefaultVrmaScan.StageOfName("s9_x.vrma"), "정의 밖 단계는 공용 취급");
+        }
+
+        [Test]
+        public void PickStaged_PrefersStageThenCommonThenAll()
+        {
+            var set = new OpenMascotAI.Characters.Vrm.Motion.VrmMotionSet();
+            var s0 = new FakeClip { Name = "s0_a.vrma" };
+            var s2 = new FakeClip { Name = "s2_b.vrma" };
+            var common = new FakeClip { Name = "plain.vrma" };
+            var pool = new System.Collections.Generic.List<OpenMascotAI.Characters.Vrm.Motion.IVrmMotionClip> { s0, s2, common };
+            Assert.AreSame(s0, set.PickStaged(pool, 0, () => 0, null));
+            Assert.AreSame(s2, set.PickStaged(pool, 2, () => 0, null));
+            // 단계 1 클립이 없다 → 공용(접두사 없음)으로
+            Assert.AreSame(common, set.PickStaged(pool, 1, () => 0, null));
+            // 공용도 없다 → 전체에서
+            var onlyStaged = new System.Collections.Generic.List<OpenMascotAI.Characters.Vrm.Motion.IVrmMotionClip> { s0, s2 };
+            Assert.IsNotNull(set.PickStaged(onlyStaged, 1, () => 0, null));
+        }
     }
 }

@@ -96,7 +96,8 @@ namespace OpenMascotAI.Characters.Tests
         public void BucketLists_MatchSpec()
         {
             CollectionAssert.AreEqual(new[] { "neutral", "happy", "sad", "angry", "loading" }, DefaultVrmaScan.Moods);
-            CollectionAssert.AreEqual(new[] { "head", "body", "arm", "leg", "general" }, DefaultVrmaScan.Parts);
+            // chest/lower(민감 부위 터치 반응 스펙 2026-08-28)로 확장 — VrmBoneGroups.TouchFolderOf와 짝을 이룬다
+            CollectionAssert.AreEqual(new[] { "head", "body", "arm", "leg", "general", "chest", "lower" }, DefaultVrmaScan.Parts);
         }
     }
 }
