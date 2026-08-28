@@ -133,6 +133,43 @@ namespace OpenMascotAI.Jarvis.Tests
         }
 
         [Test]
+        public void CandidateFiles_ListsIndexedFilesOnly_WithRootScope()
+        {
+            FileIndex.Start(null);
+            Assert.IsNull(FileIndex.CandidateFiles(), "미준비면 null(호출자 폴백)");
+            BuildTree();
+            StartOnTemp();
+            var all = FileIndex.CandidateFiles();
+            Assert.AreEqual(2, all.Count, "파일만 — 폴더·제외 폴더(.git/node_modules) 내부는 빠진다");
+            CollectionAssert.Contains(all, Path.Combine(_root, "보고서.txt"));
+            CollectionAssert.Contains(all, Path.Combine(_root, "sub", "b.png"));
+            Assert.IsNull(FileIndex.CandidateFiles(@"C:\definitely\outside"), "색인 밖 root면 null");
+            CollectionAssert.AreEqual(new[] { Path.Combine(_root, "sub", "b.png") },
+                FileIndex.CandidateFiles(Path.Combine(_root, "sub")));
+        }
+
+        /// <summary>내용 검색이 색인 경로를 실제로 타는지 — 색인은 .git을 후보에서 빼고
+        /// 기존 워크는 빼지 않으므로, 결과 차이가 곧 어느 경로를 탔는지의 증거다.</summary>
+        [Test]
+        public void FileGrep_RoutesThroughIndex_WhenReady_FallsBackWhenOff()
+        {
+            BuildTree();
+            File.WriteAllText(Path.Combine(_root, ".git", "c.txt"), "needle\n");
+            StartOnTemp();
+            var paths = new JarvisPaths(_root, _root, _ => null);
+            var args = new ToolArgs(new Dictionary<string, object> { ["query"] = "needle", ["root"] = _root, ["pattern"] = "*.txt" });
+
+            var viaIndex = FileGrep.Search(paths, args, System.Threading.CancellationToken.None, 5000, 1000);
+            Assert.IsTrue(viaIndex.Ok);
+            StringAssert.Contains(FileGrep.NoMatchMessage, viaIndex.Output, "색인 경로면 .git는 후보에 없다");
+
+            FileIndex.Start(null);   // 색인 끔 — 기존 워크 폴백
+            var legacy = FileGrep.Search(paths, args, System.Threading.CancellationToken.None, 5000, 1000);
+            Assert.IsTrue(legacy.Ok);
+            StringAssert.Contains("c.txt", legacy.Output, "폴백 워크는 .git도 훑는다(종전 동작 보존)");
+        }
+
+        [Test]
         public void NotifyCreated_Directory_IndexesItsSubtree()
         {
             BuildTree();

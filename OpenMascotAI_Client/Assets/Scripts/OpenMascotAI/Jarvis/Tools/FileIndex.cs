@@ -159,6 +159,30 @@ namespace OpenMascotAI.Jarvis.Tools
             return outLines;
         }
 
+        /// <summary>
+        /// 내용 검색(search_in_files)의 후보 파일 열거 — 폴더 워크 없이 색인된 "파일"만 스냅숏으로
+        /// 돌려준다(경로 정렬 — 예산에 걸려도 훑는 순서가 결정적이게). 이름 필터·내용 읽기는
+        /// 호출자 몫. 준비 전이거나 rootFilter가 색인 밖이면 null(호출자가 기존 워크로 폴백).
+        /// </summary>
+        public static List<string> CandidateFiles(string rootFilter = null)
+        {
+            List<string> list;
+            lock (Lock)
+            {
+                if (!_ready) return null;
+                if (rootFilter != null && !_roots.Any(r => IsUnderRoot(rootFilter, r))) return null;
+                list = new List<string>(_entries.Count);
+                foreach (var kv in _entries)
+                {
+                    if (kv.Value) continue;   // 폴더 제외 — 내용 검색은 파일만
+                    if (rootFilter != null && !IsUnderRoot(kv.Key, rootFilter)) continue;
+                    list.Add(kv.Key);
+                }
+            }
+            list.Sort(StringComparer.OrdinalIgnoreCase);
+            return list;
+        }
+
         /// <summary>패턴 → 매처(순수). '\' 포함이면 전체 경로, 아니면 이름만 본다.</summary>
         public static Func<string, bool> BuildMatcher(string pattern)
         {
