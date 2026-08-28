@@ -26,8 +26,6 @@ namespace OpenMascotAI.Characters.Vrm
             ("surprised", 0.4f), ("sad", 0.3f), ("lookDown", 0.3f),
         };
 
-        public static bool IsSynthetic(string key) => TryGetRecipe(key, out _);
-
         public static bool TryGetRecipe(string key, out (string key, float weight)[] recipe)
         {
             if (string.Equals(key, LoadingKey, StringComparison.Ordinal)) { recipe = LoadingRecipe; return true; }

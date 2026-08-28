@@ -271,6 +271,16 @@ namespace OpenMascotAI.Live2D
             _touchExprRestore = null;
         }
 
+        /// <summary>감정이 새로 확정되면 터치 표정 오버라이드는 끝난 것 — 대기 중인 복귀를 취소한다.
+        /// 취소하지 않으면 반응 모션이 끝날 때 터치 '이전'의 낡은 키가 새 감정을 덮어쓴다(2026-08-28 최종 리뷰 #1).</summary>
+        void CancelTouchExpressionOverride()
+        {
+            if (_touchExprRestore == null) return;
+            if (IsReady && _character.Kind == CharacterKind.Vrm)
+                _character.VrmDriver.MotionEnded -= RestoreTouchExpression;
+            _touchExprRestore = null;
+        }
+
         /// <summary>접두사 중복 시 먼저 정의된 그룹 우선(구 CharacterProfile.FindGroup 규약 계승).</summary>
         PartGroup FindPartGroup(string id)
         {
@@ -334,6 +344,7 @@ namespace OpenMascotAI.Live2D
                 // 로딩 슬롯이 비어 있으면 합성 로딩 표정 — 기존 캐릭터(재매핑 전)도 로딩 중 무표정이 되지 않게(2026-08-22).
                 if (slot == EmotionSlots.Loading && string.IsNullOrEmpty(key)) key = OpenMascotAI.Characters.Vrm.VrmSyntheticExpressions.LoadingKey;
                 _character.VrmDriver.SetEmotionKey(key);
+                CancelTouchExpressionOverride();   // 새 감정이 터치 표정 오버라이드를 대체 — 낡은 복귀 예약을 지운다
                 var mood = DefaultVrmaScan.MoodBucketOf(slot);
                 if (mood != _moodBucket)
                 {
@@ -398,6 +409,7 @@ namespace OpenMascotAI.Live2D
         public void ClearExpression()
         {
             _pendingEmotion = null;
+            CancelTouchExpressionOverride();   // 표정 해제도 새 감정(없음) 확정과 같은 의미 — 낡은 복귀 예약을 지운다
             // 표정 해제 = 감정 없음(neutral). 로딩 중에 들어오면(서버 대기 취소 등) 루프도 같이 내린다 —
             // 안 그러면 대기가 끝났는데도 루프가 계속 돌며 이후 감정 반응을 전부 막는다.
             _moodBucket = "neutral";
