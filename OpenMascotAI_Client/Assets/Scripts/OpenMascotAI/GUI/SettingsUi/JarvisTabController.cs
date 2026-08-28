@@ -195,6 +195,18 @@ namespace OpenMascotAI.GUI.SettingsUi
             Row("최근 실행 기록 (20건)", "지우기", () => { _log?.Clear(); PaintHistory(); });
             _history = NoteText("—");
 
+            // 5.4) 파일 색인 (2026-08-28) — Everything 원리 자체 구현. 적용은 확인 커밋 시
+            // (JarvisHost.ApplyFileIndexSettings — SettingsCommitted 구독, 바뀐 경우에만 재기동).
+            Header("파일 색인");
+            ToggleRow("파일 이름 색인 사용 — \"찾아줘\"가 미리 만든 색인에서 즉시 답해요",
+                () => A.jarvis.fileIndexOn, v => A.jarvis.fileIndexOn = v);
+            ToggleRow("  ├ 범위를 내 폴더 전체로 (끄면 바탕화면·문서·다운로드·사진·동영상·음악)",
+                () => A.jarvis.fileIndexFullProfile, v => A.jarvis.fileIndexFullProfile = v);
+            ToggleRow("  └ 상주 감시 — 파일 생성·삭제를 실시간 반영",
+                () => A.jarvis.fileIndexWatch, v => A.jarvis.fileIndexWatch = v);
+            NoteText("색인이 꺼져 있거나 범위 밖 폴더는 예전처럼 실시간으로 훑습니다. "
+                     + "개발 폴더 노이즈(.git·node_modules·Library 등)와 숨김 폴더는 색인에서 제외됩니다.");
+
             // 5.5) 사용자 별칭 (2026-08-28) — 내장 별칭·시작 메뉴 검색보다 우선하는 개인 등록표
             Header("사용자 별칭");
             Row("자주 쓰는 사이트·앱 직접 등록", "파일 편집", () =>

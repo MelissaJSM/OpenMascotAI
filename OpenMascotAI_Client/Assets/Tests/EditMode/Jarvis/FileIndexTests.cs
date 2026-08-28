@@ -1,0 +1,147 @@
+using System.Collections.Generic;
+using System.IO;
+using NUnit.Framework;
+using OpenMascotAI.Jarvis.Tools;
+
+namespace OpenMascotAI.Jarvis.Tests
+{
+    /// <summary>
+    /// 파일 색인 — 매칭·제외·경계·캐시(순수)와 임시 폴더 스캔·증분(통합).
+    /// FileIndex는 전역 상태라 TearDown에서 반드시 비활성으로 되돌린다.
+    /// 상주 감시(FileSystemWatcher)는 타이밍 취약이라 여기서 다루지 않는다(수동 실측).
+    /// </summary>
+    public class FileIndexTests
+    {
+        string _root, _data;
+
+        [SetUp]
+        public void SetUp()
+        {
+            var baseDir = Path.Combine(Path.GetTempPath(), "omai-fileindex-" + Path.GetRandomFileName());
+            _root = Path.Combine(baseDir, "root");
+            _data = Path.Combine(baseDir, "data");
+            Directory.CreateDirectory(_root);
+            Directory.CreateDirectory(_data);
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            FileIndex.Start(null);
+            try { Directory.Delete(Path.GetDirectoryName(_root), true); } catch (System.Exception) { }
+        }
+
+        // ── 매칭(순수) ──────────────────────────────────────────────────────
+        [TestCase("보고서", @"C:\u\문서\보고서_최종.txt", true)]
+        [TestCase("*보고서*", @"C:\u\문서\보고서_최종.txt", true)]
+        [TestCase("보고서", @"C:\u\문서\메모.txt", false)]
+        [TestCase("*.png", @"C:\u\사진\a.png", true)]
+        [TestCase("*.png", @"C:\u\사진\a.pngx", false)]
+        [TestCase("repor?.txt", @"C:\u\report.txt", true)]
+        [TestCase(@"문서\보고", @"C:\u\문서\보고서.txt", true)]     // '\' 포함 → 전체 경로 매칭
+        [TestCase(@"사진\보고", @"C:\u\문서\보고서.txt", false)]
+        public void BuildMatcher_Table(string pattern, string path, bool expected)
+            => Assert.AreEqual(expected, FileIndex.BuildMatcher(pattern)(path));
+
+        [TestCase(".git", true)]
+        [TestCase(".venv", true)]
+        [TestCase("node_modules", true)]
+        [TestCase("Library", true)]
+        [TestCase("__pycache__", true)]
+        [TestCase("obj", true)]
+        [TestCase("문서", false)]
+        [TestCase("Libraries", false)]
+        public void IsExcludedDirName_Table(string name, bool expected)
+            => Assert.AreEqual(expected, FileIndex.IsExcludedDirName(name));
+
+        [TestCase(@"C:\A\Docs\x.txt", @"C:\A\Docs", true)]
+        [TestCase(@"C:\A\Docs", @"C:\A\Docs", true)]
+        [TestCase(@"C:\A\Docs\", @"C:\A\Docs", true)]
+        [TestCase(@"C:\A\DocsEvil\x.txt", @"C:\A\Docs", false)]   // 경계 확인 — 접두 문자열 오탐 금지
+        [TestCase(@"C:\A", @"C:\A\Docs", false)]
+        public void IsUnderRoot_Table(string path, string root, bool expected)
+            => Assert.AreEqual(expected, FileIndex.IsUnderRoot(path, root));
+
+        [Test]
+        public void CacheText_RoundTrips_AndRejectsBadHeader()
+        {
+            var src = new Dictionary<string, bool> { [@"C:\u\a.txt"] = false, [@"C:\u\sub"] = true };
+            var parsed = FileIndex.ParseCacheText(FileIndex.WriteCacheText(src));
+            Assert.AreEqual(2, parsed.Count);
+            Assert.IsFalse(parsed[@"C:\u\a.txt"]);
+            Assert.IsTrue(parsed[@"C:\u\sub"]);
+            Assert.IsNull(FileIndex.ParseCacheText("v999\nC:\\x"));
+            Assert.IsNull(FileIndex.ParseCacheText(""));
+        }
+
+        // ── 통합(임시 폴더) ─────────────────────────────────────────────────
+        void BuildTree()
+        {
+            File.WriteAllText(Path.Combine(_root, "보고서.txt"), "");
+            Directory.CreateDirectory(Path.Combine(_root, "sub"));
+            File.WriteAllText(Path.Combine(_root, "sub", "b.png"), "");
+            Directory.CreateDirectory(Path.Combine(_root, ".git"));
+            File.WriteAllText(Path.Combine(_root, ".git", "c.txt"), "");
+            Directory.CreateDirectory(Path.Combine(_root, "node_modules"));
+            File.WriteAllText(Path.Combine(_root, "node_modules", "d.js"), "");
+        }
+
+        void StartOnTemp()
+        {
+            FileIndex.Start(_data, new[] { _root }, log: null, watch: false);
+            FileIndex.RescanNow();   // 백그라운드와 무관하게 결정적으로
+        }
+
+        [Test]
+        public void Scan_IndexesFilesAndDirs_ExcludingNoise()
+        {
+            BuildTree();
+            StartOnTemp();
+            Assert.IsTrue(FileIndex.IsReady);
+            var r = FileIndex.Search("보고서", 50);
+            Assert.AreEqual(1, r.Count);
+            StringAssert.EndsWith("보고서.txt", r[0]);
+            CollectionAssert.AreEqual(new[] { "[dir] " + Path.Combine(_root, "sub") }, FileIndex.Search("sub", 50));
+            Assert.AreEqual(0, FileIndex.Search("c.txt", 50).Count, ".git 안은 색인 제외");
+            Assert.AreEqual(0, FileIndex.Search("d.js", 50).Count, "node_modules 안은 색인 제외");
+        }
+
+        [Test]
+        public void Search_FallsBackToNull_WhenNotReadyOrOutsideRoot()
+        {
+            FileIndex.Start(null);
+            Assert.IsNull(FileIndex.Search("x", 50), "미준비면 null(호출자 폴백)");
+            BuildTree();
+            StartOnTemp();
+            Assert.IsNull(FileIndex.Search("x", 50, @"C:\definitely\outside"), "색인 밖 root면 null");
+            Assert.IsNotNull(FileIndex.Search("보고서", 50, _root), "색인 루트 하위 root는 색인으로");
+        }
+
+        [Test]
+        public void NotifyCreatedAndDeleted_UpdateIndex()
+        {
+            BuildTree();
+            StartOnTemp();
+            var extra = Path.Combine(_root, "새파일.md");
+            File.WriteAllText(extra, "");
+            FileIndex.NotifyCreated(extra, _root);
+            Assert.AreEqual(1, FileIndex.Search("새파일", 50).Count);
+
+            FileIndex.NotifyDeleted(Path.Combine(_root, "sub"));
+            Assert.AreEqual(0, FileIndex.Search("b.png", 50).Count, "폴더 삭제는 하위까지 일괄 제거");
+            Assert.AreEqual(0, FileIndex.Search("sub", 50).Count);
+        }
+
+        [Test]
+        public void NotifyCreated_Directory_IndexesItsSubtree()
+        {
+            BuildTree();
+            StartOnTemp();
+            var moved = Path.Combine(_root, "옮긴폴더");
+            Directory.CreateDirectory(moved);
+            File.WriteAllText(Path.Combine(moved, "안쪽.txt"), "");
+            FileIndex.NotifyCreated(moved, _root);   // 폴더째 이동 — 이벤트는 폴더 하나만 온다
+            Assert.AreEqual(1, FileIndex.Search("안쪽", 50).Count);
+        }
+    }
+}

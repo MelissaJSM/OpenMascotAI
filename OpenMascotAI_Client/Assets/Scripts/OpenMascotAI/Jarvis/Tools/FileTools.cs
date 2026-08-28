@@ -47,6 +47,11 @@ namespace OpenMascotAI.Jarvis.Tools
                 var pat = a.GetString("pattern"); if (string.IsNullOrWhiteSpace(pat)) return ToolOutcome.Failure("missing pattern");
                 if (!pat.Contains("*") && !pat.Contains("?")) pat = "*" + pat + "*";
                 int max = Math.Max(1, Math.Min(50, a.GetInt("max", 50)));
+                // 색인 즉답 경로(2026-08-28, Everything 원리) — 준비돼 있고 root가 색인 범위면
+                // 스캔 없이 반환. 미준비·색인 밖 root·색인 꺼짐이면 null이 와 기존 열거로 폴백.
+                var indexed = FileIndex.Search(pat, max, a.Has("root") ? P.Normalize(a.GetString("root")) : null);
+                if (indexed != null)
+                    return ToolOutcome.Success(indexed.Count == 0 ? "(no match)" : string.Join("\n", indexed));
                 var roots = a.Has("root") ? new[] { P.Normalize(a.GetString("root")) } : new[] { P.KnownFolder("desktop"), P.KnownFolder("documents"), P.KnownFolder("downloads") };
                 var sb = new StringBuilder(); int n = 0;
                 foreach (var root in roots)

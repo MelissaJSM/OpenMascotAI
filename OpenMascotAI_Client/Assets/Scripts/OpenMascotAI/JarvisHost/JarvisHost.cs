@@ -88,10 +88,38 @@ namespace OpenMascotAI.JarvisHost
 
             Registry.RegisterAll(OpenMascotAI.Jarvis.Tools.JarvisToolSet.CreateAll(JarvisPaths.Default(), () => _timers, () => _notes));
             Debug.Log($"[JarvisHost] 도구 {Registry.Count}개 등록");
+
+            ApplyFileIndexSettings();   // 파일 이름 색인 — 설정(범위·감시)대로 기동
+        }
+
+        // 마지막으로 적용한 색인 설정 — 설정 확인 커밋 때 바뀐 경우에만 재기동한다(색인 재구축은 무겁다).
+        (bool on, bool full, bool watch)? _fileIndexApplied;
+
+        /// <summary>
+        /// 파일 색인을 현재 설정(jarvis.fileIndex*)대로 (재)기동 — Bind와 설정 커밋
+        /// (UiRuntimeBootstrap.WireJarvis가 SettingsCommitted에 연결)에서 부른다.
+        /// </summary>
+        public void ApplyFileIndexSettings()
+        {
+            var j = Settings; if (j == null) return;
+            var key = (j.fileIndexOn, j.fileIndexFullProfile, j.fileIndexWatch);
+            if (_fileIndexApplied == key) return;
+            _fileIndexApplied = key;
+            if (!j.fileIndexOn)
+            {
+                OpenMascotAI.Jarvis.Tools.FileIndex.Start(null);   // 중지 + 비활성(검색은 실시간 열거 폴백)
+                Debug.Log("[JarvisHost] 파일 색인 꺼짐 — find_files는 실시간 열거만 사용");
+                return;
+            }
+            var roots = j.fileIndexFullProfile
+                ? OpenMascotAI.Jarvis.Tools.FileIndex.ProfileRoots()
+                : OpenMascotAI.Jarvis.Tools.FileIndex.DefaultRoots();
+            OpenMascotAI.Jarvis.Tools.FileIndex.Start(_dataDir, roots, Debug.Log, watch: j.fileIndexWatch);
         }
 
         void OnDestroy()
         {
+            OpenMascotAI.Jarvis.Tools.FileIndex.Stop();   // 감시 해제 + 미저장 색인 캐시 저장
             _shutdown = true;
             _exit.Cancel();          // 예약된 종료는 이 호스트와 함께 사라진다(씬 재로드 뒤 뒤늦게 터지지 않게)
             CancelPending("shutdown");

@@ -20,6 +20,10 @@ namespace OpenMascotAI.GUI
             var jarvis = host.AddComponent<OpenMascotAI.JarvisHost.JarvisHost>();
             jarvis.Bind(gm.ServerClient, dimmers);
             gm.JarvisHost = jarvis;
+            // 파일 색인 설정(범위·감시)은 설정창 확인 커밋을 따라간다 — 바뀐 경우에만 재기동.
+            // 두 컴포넌트 모두 씬 수명이라 구독 해제는 씬 언로드가 대신한다.
+            if (gm.SettingController != null)
+                gm.SettingController.SettingsCommitted += jarvis.ApplyFileIndexSettings;
 
             var page = settingRt != null ? settingRt.Find("ContentArea/Jarvis") : null;
             if (page == null)
