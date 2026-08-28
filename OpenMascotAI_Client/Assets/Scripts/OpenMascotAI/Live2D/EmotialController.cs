@@ -42,6 +42,10 @@ namespace OpenMascotAI.Live2D
         private string _pendingEmotion;   // 로드 중 도착한 마지막 감정 — 교체 완료 후 1회 재적용
         private string _lastBalloonSlot;  // 마지막으로 말풍선에 띄운 슬롯 — 슬롯 이미지 변경/캐릭터 교체 시 즉시 갱신 근거
 
+        /// <summary>현재 캐릭터의 모션 출처 정책(스펙 2026-08-28 모션 출처). 매니페스트 없음 = Author(현행 동작).</summary>
+        OpenMascotAI.Characters.MotionSourcePolicy MotionPolicy
+            => _character?.Manifest != null ? _character.Manifest.MotionSource : OpenMascotAI.Characters.MotionSourcePolicy.Author;
+
         public bool IsReady => _character != null && _character.Root != null &&
                                (_character.Kind == CharacterKind.Vrm
                                    ? _character.VrmDriver != null && _character.VrmDriver.IsBound
@@ -98,7 +102,7 @@ namespace OpenMascotAI.Live2D
         public void PlayMotion()
         {
             if (_character != null && _character.Kind == CharacterKind.Vrm) return;   // 2B
-            PlayMotion(PickRandom(_character?.Manifest?.touchMotions));
+            PlayMotion(PickRandom(OpenMascotAI.Characters.AutoGen.Live2DAutoSet.FilterBySource(_character?.Manifest?.touchMotions, MotionPolicy)));
         }
 
         /// <summary>
@@ -223,14 +227,15 @@ namespace OpenMascotAI.Live2D
                 if (set != null)
                 {
                     // 민감: 매니페스트 목록 우선(단계 없음) → 기본 버킷에서 단계 픽 → 이하 기존 폴백
-                    if (sensitive && (group == null || group.motions == null || group.motions.Length == 0)
+                    // Builtin이면 매니페스트 그룹 모션도 무시하고 내장 단계 픽
+                    if (sensitive && (MotionPolicy == OpenMascotAI.Characters.MotionSourcePolicy.Builtin || group == null || group.motions == null || group.motions.Length == 0)
                         && set.DefaultTouchByPart.TryGetValue(folder, out var pool) && pool.Count > 0)
                     { vclip = set.PickStaged(pool, stage, Rand, _lastTouchClip); vsource = folder; }
                     if (vclip == null)
                         vclip = set.PickBucket(group != null ? group.motions : m?.touchMotions,
                                                set.DefaultTouchByPart, folder,
                                                OpenMascotAI.Characters.Vrm.VrmBoneGroups.TouchGeneral,
-                                               set.DefaultTouch, Rand, _lastTouchClip, out vsource);
+                                               set.DefaultTouch, Rand, _lastTouchClip, MotionPolicy, out vsource);
                 }
                 if (vclip != null) { _lastTouchClip = vclip; _character.VrmDriver.PlayMotion(vclip, VrmMotionPriority.Force, false, VariedSpeed(), VariedAmplitude(), ShouldMirror(vsource, partId)); }
                 else _character.VrmDriver.PlayTouchReaction();   // 모션 전무 → 끄덕
@@ -238,7 +243,7 @@ namespace OpenMascotAI.Live2D
                 return;
             }
 
-            var clip = group != null ? PickRandom(group.motions) : null;
+            var clip = group != null ? PickRandom(OpenMascotAI.Characters.AutoGen.Live2DAutoSet.FilterBySource(group.motions, MotionPolicy)) : null;
             if (clip != null) PlayMotion(clip);
             else if (!sensitive) PlayMotion();   // 미매핑 파츠/그룹 모션 없음 → 전신 랜덤(기존 폴백)
             // 민감: 모션이 있으면 홍조만, 없으면 절차 반응(비틀림+홍조) — 전신 랜덤 폴백은 반응 취지에 안 맞아 쓰지 않는다
@@ -303,12 +308,13 @@ namespace OpenMascotAI.Live2D
                 if (!IsReady) return;
                 var set = _character.VrmMotions;
                 var vclip = set?.PickBucket(_character.Manifest?.idleMotions, set.DefaultIdleByMood,
-                                            _moodBucket, "neutral", set.DefaultIdle, Rand, _lastIdleClip);
+                                            _moodBucket, "neutral", set.DefaultIdle, Rand, _lastIdleClip,
+                                            MotionPolicy, out _);
                 if (vclip != null) { _lastIdleClip = vclip; _character.VrmDriver.PlayMotion(vclip, VrmMotionPriority.Idle, false, VariedSpeed(), VariedAmplitude()); }
                 else DebugLog.Verbose("[EmotialController] VRM 대기 모션 없음");
                 return;
             }
-            var clip = PickRandom(_character?.Manifest?.idleMotions);
+            var clip = PickRandom(OpenMascotAI.Characters.AutoGen.Live2DAutoSet.FilterBySource(_character?.Manifest?.idleMotions, MotionPolicy));
             if (clip == null) { DebugLog.Verbose("[EmotialController] 대기 모션 없음"); return; }
             PlayMotion(clip);
         }
