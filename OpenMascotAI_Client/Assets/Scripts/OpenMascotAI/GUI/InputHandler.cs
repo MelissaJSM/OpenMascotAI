@@ -141,8 +141,12 @@ namespace OpenMascotAI.GUI
                 DebugLog.Verbose($"esc 키 감지");
             }
 
-            // 채팅 입력창에서 숫자패드 엔터키가 눌렸을 때 처리
-            if (Keyboard.current != null && Keyboard.current.numpadEnterKey.wasPressedThisFrame)
+            // 채팅 입력창에서 엔터키가 눌렸을 때 처리 — 메인 엔터도 원시 폴링으로 잡는다.
+            // TMP의 submit(onEndEdit) 경로는 한글 IME 조합 중이면 엔터가 조합 확정에
+            // 소비되어 도달하지 않는다. 원시 키 상태는 IME와 무관하게 감지되고,
+            // TMP 경로와 같은 프레임에 겹쳐도 ProcessInput이 입력창을 비우고 포커스를
+            // 해제하므로(빈 문자열은 미전송) 이중 전송은 없다 — 숫자패드 엔터와 동일 구조.
+            if (Keyboard.current != null && (Keyboard.current.enterKey.wasPressedThisFrame || Keyboard.current.numpadEnterKey.wasPressedThisFrame))
             {
                 var currentObj = EventSystem.current.currentSelectedGameObject;
                 var chatInput = inputs[(int)UISettingEnums.InputEnum.InputField];
