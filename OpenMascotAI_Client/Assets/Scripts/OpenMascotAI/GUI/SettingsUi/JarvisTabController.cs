@@ -198,11 +198,9 @@ namespace OpenMascotAI.GUI.SettingsUi
             // 5.4) 파일 색인 (2026-08-28) — Everything 원리 자체 구현. 적용은 확인 커밋 시
             // (JarvisHost.ApplyFileIndexSettings — SettingsCommitted 구독, 바뀐 경우에만 재기동).
             Header("파일 색인");
-            ToggleRow("파일 이름 색인 사용 — \"찾아줘\"가 미리 만든 색인에서 즉시 답해요",
+            ToggleRow("파일 이름 색인 사용 — \"찾아줘\"가 미리 만든 색인에서 즉시 답해요 (기본: 내 폴더 전체)",
                 () => A.jarvis.fileIndexOn, v => A.jarvis.fileIndexOn = v);
-            ToggleRow("  ├ 범위를 내 폴더 전체로 (끄면 바탕화면·문서·다운로드·사진·동영상·음악)",
-                () => A.jarvis.fileIndexFullProfile, v => A.jarvis.fileIndexFullProfile = v);
-            ToggleRow("  ├ 범위를 모든 드라이브로 — 고정 드라이브 전체, 위 옵션보다 우선 (첫 색인 오래 걸림)",
+            ToggleRow("  ├ 범위를 모든 드라이브로 넓히기 — 고정 드라이브 전체 (첫 색인 오래 걸림)",
                 () => A.jarvis.fileIndexAllDrives, v => A.jarvis.fileIndexAllDrives = v);
             ToggleRow("  └ 상주 감시 — 파일 생성·삭제를 실시간 반영",
                 () => A.jarvis.fileIndexWatch, v => A.jarvis.fileIndexWatch = v);

@@ -146,8 +146,9 @@ namespace OpenMascotAI.Settings
         public bool enabled = false;
         // 파일 이름 색인(Everything 원리 자체 구현, 2026-08-28) — find_files 즉답용.
         public bool fileIndexOn = true;            // 끄면 기존 실시간 열거만 쓴다
-        public bool fileIndexFullProfile = false;  // false=주요 폴더 6종, true=내 폴더(프로필) 전체
-        public bool fileIndexAllDrives = false;    // true=고정 드라이브 전체(프로필 전체보다 우선) — 2026-08-28
+        // 기본 범위 = 내 폴더(프로필) 전체 — 범위 토글 2개가 헷갈린다는 피드백(2026-08-28)으로
+        // 주요 폴더/프로필 선택(구 fileIndexFullProfile)을 없앴다. 구 설정 키는 JsonUtility가 조용히 무시.
+        public bool fileIndexAllDrives = false;    // true=고정 드라이브 전체(기본은 내 폴더 전체)
         public bool fileIndexWatch = true;         // 상주 감시 — 생성·삭제 즉시 반영
         // 확인(안전 등급) — 마스터 + 그룹별. powershell·app_exit은 마스터와 독립.
         public bool confirmMaster = true;

@@ -93,17 +93,17 @@ namespace OpenMascotAI.JarvisHost
         }
 
         // 마지막으로 적용한 색인 설정 — 설정 확인 커밋 때 바뀐 경우에만 재기동한다(색인 재구축은 무겁다).
-        (bool on, bool full, bool drives, bool watch)? _fileIndexApplied;
+        (bool on, bool drives, bool watch)? _fileIndexApplied;
 
         /// <summary>
         /// 파일 색인을 현재 설정(jarvis.fileIndex*)대로 (재)기동 — Bind와 설정 커밋
         /// (UiRuntimeBootstrap.WireJarvis가 SettingsCommitted에 연결)에서 부른다.
-        /// 범위 우선순위: 모든 드라이브 > 프로필 전체 > 주요 폴더.
+        /// 기본 범위 = 내 폴더(프로필) 전체, 토글 시 모든 드라이브(범위 2단 단순화 — 2026-08-28 피드백).
         /// </summary>
         public void ApplyFileIndexSettings()
         {
             var j = Settings; if (j == null) return;
-            var key = (j.fileIndexOn, j.fileIndexFullProfile, j.fileIndexAllDrives, j.fileIndexWatch);
+            var key = (j.fileIndexOn, j.fileIndexAllDrives, j.fileIndexWatch);
             if (_fileIndexApplied == key) return;
             _fileIndexApplied = key;
             if (!j.fileIndexOn)
@@ -112,9 +112,9 @@ namespace OpenMascotAI.JarvisHost
                 Debug.Log("[JarvisHost] 파일 색인 꺼짐 — find_files는 실시간 열거만 사용");
                 return;
             }
-            var roots = j.fileIndexAllDrives ? OpenMascotAI.Jarvis.Tools.FileIndex.DriveRoots()
-                      : j.fileIndexFullProfile ? OpenMascotAI.Jarvis.Tools.FileIndex.ProfileRoots()
-                      : OpenMascotAI.Jarvis.Tools.FileIndex.DefaultRoots();
+            var roots = j.fileIndexAllDrives
+                ? OpenMascotAI.Jarvis.Tools.FileIndex.DriveRoots()
+                : OpenMascotAI.Jarvis.Tools.FileIndex.ProfileRoots();
             OpenMascotAI.Jarvis.Tools.FileIndex.Start(_dataDir, roots, Debug.Log, watch: j.fileIndexWatch);
         }
 

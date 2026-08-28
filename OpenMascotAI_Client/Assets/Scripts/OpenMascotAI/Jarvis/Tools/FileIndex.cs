@@ -77,7 +77,7 @@ namespace OpenMascotAI.Jarvis.Tools
                         .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         }
 
-        /// <summary>프로필 전체 범위(설정 fileIndexFullProfile) — AppData 등은 제외 규칙이 걸러준다.</summary>
+        /// <summary>기본 범위 = 내 폴더(프로필) 전체(2026-08-28 단순화) — AppData 등은 제외 규칙이 걸러준다.</summary>
         public static string[] ProfileRoots()
         {
             var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
