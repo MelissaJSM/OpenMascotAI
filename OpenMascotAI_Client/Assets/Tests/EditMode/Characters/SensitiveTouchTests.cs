@@ -104,5 +104,36 @@ namespace OpenMascotAI.Characters.Tests
             var onlyStaged = new System.Collections.Generic.List<OpenMascotAI.Characters.Vrm.Motion.IVrmMotionClip> { s0, s2 };
             Assert.AreSame(s0, set.PickStaged(onlyStaged, 1, () => 0, null));
         }
+
+        [Test]
+        public void ShySynthetic_HasRecipeAndUsability()
+        {
+            Assert.IsTrue(OpenMascotAI.Characters.Vrm.VrmSyntheticExpressions.TryGetRecipe(
+                OpenMascotAI.Characters.Vrm.VrmSyntheticExpressions.ShyKey, out var recipe));
+            Assert.Greater(recipe.Length, 0);
+            Assert.IsTrue(OpenMascotAI.Characters.Vrm.VrmSyntheticExpressions.IsUsable(
+                OpenMascotAI.Characters.Vrm.VrmSyntheticExpressions.ShyKey, k => k == "surprised"));
+            // 기존 로딩 합성 회귀 없음
+            Assert.IsTrue(OpenMascotAI.Characters.Vrm.VrmSyntheticExpressions.TryGetRecipe(
+                OpenMascotAI.Characters.Vrm.VrmSyntheticExpressions.LoadingKey, out _));
+        }
+
+        [Test]
+        public void ProceduralReaction_DampsToZeroAndFadesCheek()
+        {
+            var r = new ProceduralTouchReaction();
+            r.Start(stage: 0, now: 10f);
+            Assert.IsTrue(r.IsActive(10.1f));
+            var early = r.Sample(10.1f);
+            Assert.Greater(early.Cheek, 0.5f, "홍조는 빠르게 올라온다");
+            Assert.AreNotEqual(0f, early.BodyX, "몸 비틀림 진동");
+            var end = r.Sample(10f + ProceduralTouchReaction.Duration);
+            Assert.AreEqual(0f, end.Cheek, 0.05f, "끝에서 홍조 소거");
+            Assert.AreEqual(0f, end.BodyX, 0.5f, "끝에서 진동 감쇠");
+            Assert.IsFalse(r.IsActive(10f + ProceduralTouchReaction.Duration + 0.01f));
+            // 2단계는 진폭이 크다
+            r.Start(2, 20f);
+            Assert.Greater(Mathf.Abs(r.Sample(20.1f).AngleX), Mathf.Abs(early.AngleX));
+        }
     }
 }

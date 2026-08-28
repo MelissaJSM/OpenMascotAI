@@ -19,11 +19,20 @@ namespace OpenMascotAI.Characters.Vrm
             ("lookUp", 0.55f), ("surprised", 0.2f), ("oh", 0.1f),
         };
 
-        public static bool IsSynthetic(string key) => string.Equals(key, LoadingKey, StringComparison.Ordinal);
+        /// <summary>창피(수줍음) 얼굴 — 민감 부위 터치 반응(스펙 2026-08-28 §5). VRM 표준 프리셋만 조합.</summary>
+        public const string ShyKey = "oma:shy";
+        public static readonly (string key, float weight)[] ShyRecipe =
+        {
+            ("surprised", 0.4f), ("sad", 0.3f), ("lookDown", 0.3f),
+        };
+
+        public static bool IsSynthetic(string key)
+            => string.Equals(key, LoadingKey, StringComparison.Ordinal) || string.Equals(key, ShyKey, StringComparison.Ordinal);
 
         public static bool TryGetRecipe(string key, out (string key, float weight)[] recipe)
         {
-            if (IsSynthetic(key)) { recipe = LoadingRecipe; return true; }
+            if (string.Equals(key, LoadingKey, StringComparison.Ordinal)) { recipe = LoadingRecipe; return true; }
+            if (string.Equals(key, ShyKey, StringComparison.Ordinal)) { recipe = ShyRecipe; return true; }
             recipe = null; return false;
         }
 
