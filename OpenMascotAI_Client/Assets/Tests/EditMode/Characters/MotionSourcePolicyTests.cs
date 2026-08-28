@@ -67,6 +67,13 @@ namespace OpenMascotAI.Characters.Tests
             var m2 = set.PickBucket(null, byBucket, "body", "general", null, () => 0, null,
                                     MotionSourcePolicy.Mixed, out var src2);
             Assert.AreSame(bucketClip, m2); Assert.AreEqual("body", src2);
+            // 합산 풀이 완전히 비면(매니페스트·요청 버킷 모두 없음) 기존 체인의 폴백 버킷으로 내려간다
+            var fallbackClip = new FakeClip { Name = "general.vrma" };
+            var byBucket2 = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<OpenMascotAI.Characters.Vrm.Motion.IVrmMotionClip>>
+            { ["general"] = new() { fallbackClip } };
+            var m3 = set.PickBucket(null, byBucket2, "body", "general", null, () => 0, null,
+                                    MotionSourcePolicy.Mixed, out var src3);
+            Assert.AreSame(fallbackClip, m3); Assert.AreEqual("general", src3);
         }
     }
 }
