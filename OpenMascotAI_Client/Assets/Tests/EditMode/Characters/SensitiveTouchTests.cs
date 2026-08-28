@@ -47,5 +47,27 @@ namespace OpenMascotAI.Characters.Tests
             Assert.IsTrue(chest, "Chest 구 콜라이더 스펙 없음");
             Assert.IsTrue(lower, "LowerBody 구 콜라이더 스펙 없음");
         }
+
+        [Test]
+        public void Escalation_StagesRiseAndClampAndReset()
+        {
+            var e = new TouchEscalation();
+            Assert.AreEqual(0, e.OnTouch("chest", 100f));   // 첫 터치
+            Assert.AreEqual(1, e.OnTouch("chest", 103f));   // 10초 내 반복
+            Assert.AreEqual(2, e.OnTouch("chest", 106f));
+            Assert.AreEqual(2, e.OnTouch("chest", 109f));   // 상한 유지
+            Assert.AreEqual(0, e.OnTouch("chest", 120f));   // 마지막(109) + 10초 초과 → 리셋
+        }
+
+        [Test]
+        public void Escalation_GroupsAreIndependentAndClearable()
+        {
+            var e = new TouchEscalation();
+            e.OnTouch("chest", 100f);
+            Assert.AreEqual(0, e.OnTouch("lower", 101f), "그룹별 독립 카운트");
+            Assert.AreEqual(1, e.OnTouch("chest", 102f));
+            e.Clear();
+            Assert.AreEqual(0, e.OnTouch("chest", 103f), "Clear 후 처음부터");
+        }
     }
 }
