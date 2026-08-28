@@ -72,6 +72,8 @@ namespace OpenMascotAI.Characters
         public string model3 = "";
         /// <summary>"Live2D" | "Vrm". 비어 있으면 Live2D(schema 1 파일 호환). 코드는 Kind로 읽는다.</summary>
         public string type = "";
+        /// <summary>모션 출처 정책: "author"(기본)/"builtin"/"mixed". 비어 있거나 알 수 없으면 Author — 코드는 MotionSource로 읽는다.</summary>
+        public string motionSource = "";
         /// <summary>VRM 전용 — 캐릭터 폴더 기준 .vrm 파일명. Live2D는 비움. VRM에서는 expressions[].file이 파일이 아니라 VRM 표정 키(happy/sad/…/커스텀 이름)다.</summary>
         public string vrm = "";
         public string textureQuality = "Original";
@@ -115,6 +117,14 @@ namespace OpenMascotAI.Characters
         {
             get => string.Equals(type, "Vrm", StringComparison.OrdinalIgnoreCase) ? CharacterKind.Vrm : CharacterKind.Live2D;
             set => type = value == CharacterKind.Vrm ? "Vrm" : "Live2D";
+        }
+
+        public MotionSourcePolicy MotionSource
+        {
+            get => string.Equals(motionSource, "builtin", StringComparison.OrdinalIgnoreCase) ? MotionSourcePolicy.Builtin
+                 : string.Equals(motionSource, "mixed", StringComparison.OrdinalIgnoreCase) ? MotionSourcePolicy.Mixed
+                 : MotionSourcePolicy.Author;
+            set => motionSource = value == MotionSourcePolicy.Builtin ? "builtin" : value == MotionSourcePolicy.Mixed ? "mixed" : "author";
         }
 
         public string ExpressionFor(string slot)
@@ -240,6 +250,7 @@ namespace OpenMascotAI.Characters
                 if (g.bones == null) g.bones = new string[0];
             }
             if (type == null) type = "";
+            if (motionSource == null) motionSource = "";
             if (vrm == null) vrm = "";
             if (lookParameters == null) lookParameters = new LookParameterSpec[0];
             if (mouthParameters == null) mouthParameters = new string[0];
