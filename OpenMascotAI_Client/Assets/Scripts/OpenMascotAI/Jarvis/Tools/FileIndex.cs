@@ -111,19 +111,35 @@ namespace OpenMascotAI.Jarvis.Tools
             });
         }
 
-        /// <summary>감시·진행 중 스캔 중지 + 미저장분 저장 — JarvisHost.OnDestroy·재기동(Start 서두)에서.</summary>
+        /// <summary>
+        /// 감시·진행 중 스캔 중지 — JarvisHost.OnDestroy·재기동(Start 서두)에서, 메인스레드에서 불린다.
+        /// 호출 스레드에서는 취소 신호만 보내고 즉시 돌아온다(실측 2026-08-28: 설정 확인 커밋 때
+        /// 여기서 감시자 해제 + 수십만 항목 동기 직렬화가 메인스레드를 잡아 응답없음). 감시자
+        /// 해제(런타임에 따라 이벤트 스레드 합류를 기다릴 수 있다)와 캐시 저장은 백그라운드로 —
+        /// 앱 종료 직전이면 저장이 못 끝날 수 있는데, 캐시는 최적화일 뿐이라 다음 기동 재스캔이 대가다.
+        /// </summary>
         public static void Stop()
         {
             List<FileSystemWatcher> watchers;
+            string savePath = null; Dictionary<string, bool> saveEntries = null;
             lock (Lock)
             {
                 _cts?.Cancel(); _cts = null;
+                if (_watchers.Count == 0 && !_dirty) { _saveTimer?.Dispose(); _saveTimer = null; return; }
                 watchers = new List<FileSystemWatcher>(_watchers);
                 _watchers.Clear();
                 _saveTimer?.Dispose(); _saveTimer = null;
+                if (_dirty && _cachePath != null)
+                {
+                    // 저장 대상을 여기서 캡처 — 곧이어 Start가 상태를 리셋해도 스냅숏은 살아남는다.
+                    savePath = _cachePath; saveEntries = _entries; _dirty = false;
+                }
             }
-            foreach (var w in watchers) { try { w.EnableRaisingEvents = false; w.Dispose(); } catch (Exception) { } }
-            SaveIfDirty();
+            Task.Run(() =>
+            {
+                foreach (var w in watchers) { try { w.EnableRaisingEvents = false; w.Dispose(); } catch (Exception) { } }
+                if (savePath != null) SaveSnapshot(savePath, saveEntries);
+            });
         }
 
         // ── 검색 ────────────────────────────────────────────────────────────
@@ -225,8 +241,10 @@ namespace OpenMascotAI.Jarvis.Tools
         }
 
         // ── 스캔·제외 규칙 ──────────────────────────────────────────────────
+        // AppData: 스캔은 숨김 속성으로 걸러지지만 감시 이벤트(NotifyCreated)는 이름 규칙만 보므로,
+        // 프로필 전체 감시에서 Temp·브라우저 캐시 폭주가 색인으로 새지 않게 이름으로도 못 박는다.
         static readonly HashSet<string> ExcludedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        { "node_modules", "__pycache__", "Library", "obj", "bin" };
+        { "node_modules", "__pycache__", "Library", "obj", "bin", "AppData" };
 
         /// <summary>제외 폴더인가(순수) — '.' 시작(.git/.vs/.venv…)과 개발 노이즈 이름. 스펙의 색인 폭발 방지.</summary>
         public static bool IsExcludedDirName(string name)
@@ -438,16 +456,26 @@ namespace OpenMascotAI.Jarvis.Tools
 
         static void SaveIfDirty()
         {
-            string path, text;
+            string path; Dictionary<string, bool> entries;
             lock (Lock)
             {
                 if (!_dirty || _cachePath == null) return;
                 path = _cachePath;
-                text = WriteCacheText(_entries);
+                entries = _entries;   // 직렬화는 잠금 밖에서 — 수십만 항목을 잠금 안에서 만들면 감시 스레드가 줄선다
                 _dirty = false;
             }
+            SaveSnapshot(path, entries);
+        }
+
+        /// <summary>스냅숏 저장(호출 스레드에서 직렬화·쓰기 — 백그라운드 전용). entries는 캡처 후
+        /// 드물게 이벤트가 겹쳐 쓸 수 있지만 캐시는 최적화라 근사치로 충분하다.</summary>
+        static void SaveSnapshot(string path, Dictionary<string, bool> entries)
+        {
             try
             {
+                KeyValuePair<string, bool>[] snap;
+                lock (Lock) snap = System.Linq.Enumerable.ToArray(entries);
+                var text = WriteCacheText(snap);
                 var tmp = path + ".tmp";
                 File.WriteAllText(tmp, text, new UTF8Encoding(false));
                 if (File.Exists(path)) File.Delete(path);
