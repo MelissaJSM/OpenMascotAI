@@ -34,9 +34,14 @@ namespace OpenMascotAI.Characters
             if (t < 0f || t > Duration) return default;
             float amp = _stage == 0 ? 0.8f : _stage == 1 ? 1.0f : 1.5f;
             float osc = amp * (float)(Math.Exp(-3.0 * t / Duration) * Math.Sin(2.0 * Math.PI * Freq * t));
-            // 2단계: 홱 돌아서는 바이어스(빠르게 소멸) — 화난 몸짓. 진동과 반대 부호로 두면 상쇄돼 진폭이 죽어버리므로
-            // 진동과 같은 부호로 보태 첫 움찔을 더 크게 만든다(2단계 = 더 격렬한 반응이라는 의도 그대로 보장).
-            float bias = _stage == 2 ? 15f * Math.Sign(osc) * (float)Math.Exp(-4.0 * t / Duration) : 0f;
+            float bias = 0f;
+            if (_stage == 2)
+            {
+                // 화난 몸짓: 반대 방향으로 홱 — 진동 위상을 뒤집고 그 위에 고정 바이어스(빠르게 소멸)를 얹는다.
+                // 위상 반전으로 진동과 바이어스가 같은(음수) 방향에서 시작해 상쇄되지 않는다(계획 원안의 상쇄 버그 수정).
+                osc = -osc;
+                bias = -15f * (float)Math.Exp(-4.0 * t / Duration);
+            }
             float cheekLevel = _stage == 2 ? 0.3f : 1f;   // 화날 땐 홍조보단 몸짓
             float rise = t < CheekRise ? t / CheekRise : 1f;
             float fall = t > Duration - CheekFall ? (Duration - t) / CheekFall : 1f;

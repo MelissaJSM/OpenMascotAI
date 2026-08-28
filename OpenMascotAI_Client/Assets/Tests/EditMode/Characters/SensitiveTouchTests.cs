@@ -134,6 +134,7 @@ namespace OpenMascotAI.Characters.Tests
             // 2단계는 진폭이 크다
             r.Start(2, 20f);
             Assert.Greater(Mathf.Abs(r.Sample(20.1f).AngleX), Mathf.Abs(early.AngleX));
+            Assert.Less(r.Sample(20.1f).AngleX, 0f, "2단계는 반대 방향으로 홱(음수 바이어스)");
         }
     }
 }
