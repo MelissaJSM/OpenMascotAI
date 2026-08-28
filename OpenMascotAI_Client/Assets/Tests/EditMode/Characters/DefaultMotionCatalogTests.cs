@@ -402,6 +402,50 @@ namespace OpenMascotAI.Characters.Tests
             finally { Object.DestroyImmediate(rig); }
         }
 
+        /// <summary>전 클립 공통, 발 X 변위(안식 자세 기준)의 시간 평균 상한(m).</summary>
+        const float SustainedFootShiftX = 0.010f;
+
+        /// <summary>
+        /// 어떤 클립도 캐릭터를 옆으로 끌고 가서 세워 두면 안 된다.
+        ///
+        /// 풋 IK가 없어 골반 X 오프셋·roll이 그대로 발의 좌우 이동이 된다. 좌우 왕복(sway·light_step)은
+        /// 생동감이라 순간 이동폭을 재면 억울하게 걸리므로, **시간 평균**을 잰다 — 왕복은 평균이 0에
+        /// 가깝고, 한쪽 오프셋을 클립 내내 유지하는 클립(think_tilt·weight_off류)만 걸린다.
+        /// 그 클립이 재생되는 동안 캐릭터 전체가 옆으로 밀려나 있다가 끝나야 돌아온다는 뜻이기 때문이다
+        /// (2026-08-28 제보: "재생 중 왼쪽으로 살짝 이동했다가 끝나면 원위치").
+        /// 체중이 실린 "기울기" 인상은 골반 roll·yaw 회전이 만들므로 위치 오프셋을 줄여도 남는다.
+        /// </summary>
+        [Test]
+        public void AllClips_DoNotParkSideways()
+        {
+            var rig = BuildExportRig(out var bones);
+            try
+            {
+                var bad = new List<string>();
+                foreach (var e in DefaultMotionCatalog.All)
+                {
+                    var b = e.Build();
+                    foreach (var foot in new[] { HumanBodyBones.LeftFoot, HumanBodyBones.RightFoot })
+                    {
+                        ApplyExportPose(bones, b.SampleAt(0f));   // t=0 = 안식 자세(EveryEntry_StartsAndEndsAtRestPose가 보장)
+                        float restX = bones[foot].position.x;
+                        float sum = 0f;
+                        const int samples = 60;
+                        for (int i = 0; i <= samples; i++)
+                        {
+                            ApplyExportPose(bones, b.SampleAt(b.Length * i / samples));
+                            sum += bones[foot].position.x - restX;
+                        }
+                        float mean = sum / (samples + 1);
+                        if (Mathf.Abs(mean) > SustainedFootShiftX)
+                            bad.Add($"{Id(e)} {foot} 평균 좌우 이동 {mean:+0.000;-0.000} m > ±{SustainedFootShiftX:F3}");
+                    }
+                }
+                Assert.IsEmpty(bad, "클립이 캐릭터를 옆으로 세워 둔다 — 지속 골반 X 오프셋(또는 편측 roll)을 줄일 것:\n" + string.Join("\n", bad));
+            }
+            finally { Object.DestroyImmediate(rig); }
+        }
+
         static string Fmt(Vector3 v) => $"({v.x:+0.000;-0.000}, {v.y:0.000}, {v.z:+0.000;-0.000})";
 
         /// <summary>클립을 t에서 샘플해 골격에 얹고 본의 월드 위치를 읽는다.</summary>
