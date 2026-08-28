@@ -84,10 +84,11 @@ namespace OpenMascotAI.Settings.Tests
         public void RiskGroups_All_MatchesServerList()
         {
             CollectionAssert.AreEqual(   // 순서까지 서버 RISK_GROUPS와 같게 둔다
-                new[] { "powershell", "power", "recycle", "force_kill", "file_overwrite", "input", "app_exit", "mascot_mode" },
+                new[] { "powershell", "power", "recycle", "force_kill", "file_overwrite", "input", "app_exit", "mascot_mode", "alias_register" },
                 JarvisRiskGroups.All);
             Assert.AreEqual("app_exit", JarvisRiskGroups.AppExit);
             Assert.AreEqual("mascot_mode", JarvisRiskGroups.MascotMode);
+            Assert.AreEqual("alias_register", JarvisRiskGroups.AliasRegister);
         }
 
         /// <summary>마스터와 독립인 두 그룹(powershell·app_exit)은 '확인 전부 끄기'로도 꺼지지 않는다.
@@ -98,6 +99,7 @@ namespace OpenMascotAI.Settings.Tests
             var j = new JarvisSettings { confirmMaster = false };
             Assert.IsTrue(j.ShouldConfirm(JarvisRiskGroups.Powershell));
             Assert.IsTrue(j.ShouldConfirm(JarvisRiskGroups.AppExit));
+            Assert.IsTrue(j.ShouldConfirm(JarvisRiskGroups.AliasRegister), "별칭 등록은 전용 토글 없이 항상 확인");
             Assert.IsFalse(j.ShouldConfirm(JarvisRiskGroups.Recycle));
             Assert.IsFalse(j.ShouldConfirm(JarvisRiskGroups.MascotMode), "마스터를 끄면 캐릭터·생각 모드는 묻지 않는다");
 
