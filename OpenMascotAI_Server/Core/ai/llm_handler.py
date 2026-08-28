@@ -270,7 +270,7 @@ def warmup_llm() -> None:
             print(f"⚠️ LLM 워밍업 실패 ({label}, {time.perf_counter() - started:.1f}s): {e}")
 
 
-def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_think: bool = False, json_schema: Optional[dict] = None, temperature: Optional[float] = None, id_slot: int = SLOT_CHAT, tools: Optional[list] = None, raw_message: bool = False, extra_prompt_tokens: int = 0, jarvis_turn: bool = False, use_lora: bool = False):
+def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_think: bool = False, json_schema: Optional[dict] = None, temperature: Optional[float] = None, id_slot: int = SLOT_CHAT, tools: Optional[list] = None, raw_message: bool = False, extra_prompt_tokens: int = 0, jarvis_turn: bool = False, use_lora: bool = False, max_response_tokens: Optional[int] = None):
     try:
         base_context = int(getattr(server_config.LLM, "CONTEXT", 4096))
     except (ValueError, TypeError):
@@ -312,6 +312,11 @@ def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_
             dynamic_max_tokens = int(aligned_context * (0.3 if image_paths else 0.7))
             dynamic_max_tokens = max(dynamic_max_tokens, MIN_RESPONSE_TOKENS)
             print(f"📊 [토크나이저 미탑재 폴백] 응답 한도: {dynamic_max_tokens}")
+
+    # 경로별 상한(알림 등) — 동적 계산치가 수천이어도 짧아야 하는 응답을 서버에서 강제한다
+    # (프롬프트의 "짧게"는 stock 모드에서 무시될 수 있다 — 2026-08-28 알림 2천+ 토큰 실측).
+    if max_response_tokens:
+        dynamic_max_tokens = min(dynamic_max_tokens, int(max_response_tokens))
 
     if image_paths:
         messages = _attach_images(messages, image_paths)
@@ -395,7 +400,8 @@ def generate_llm_response(user_input, recent_conversation, inputType, emotion, i
     elif inputType == InputTypeValue.NOTIFICATION:
         messages = _build_notification_messages(user_input, emotion)
         print("🔔 알림 반응 처리 (웹 검색 스킵 적용됨)")
-        return _execute_llm_request(messages, image_paths, use_think=use_think, id_slot=SLOT_MISC)
+        return _execute_llm_request(messages, image_paths, use_think=use_think, id_slot=SLOT_MISC,
+                                    max_response_tokens=server_config.LLM.NOTIFY_MAX_TOKENS)
 
     else:
         print(f"❌ 알 수 없는 inputType: {inputType}")

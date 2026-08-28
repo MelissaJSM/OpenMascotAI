@@ -131,6 +131,26 @@ def test_run_summary_request_uses_no_think_and_low_temperature(monkeypatch):
     assert captured["stream"] is False
 
 
+def test_notification_request_caps_max_tokens(monkeypatch):
+    """알림 응답은 짧아야 한다 — 동적 한도가 수천이어도 NOTIFY_MAX_TOKENS로 강제.
+    (2026-08-28 실측: stock 모드가 프롬프트의 "짧게"를 무시하고 2천+ 토큰을 수 분간 생성)"""
+    _set_persona(monkeypatch)
+    captured = {}
+
+    def fake_call(payload):
+        captured.update(payload)
+        return {"choices": [{"message": {"content": "알림 봤어요!"}}]}
+
+    monkeypatch.setattr(llm_handler, "_call_llama_server", fake_call)
+
+    out = llm_handler.generate_llm_response(
+        "카톡 알림: 회의 10분 전", [], llm_handler.InputTypeValue.NOTIFICATION, "중립")
+
+    assert out == "알림 봤어요!"
+    assert captured["max_tokens"] == server_config.LLM.NOTIFY_MAX_TOKENS
+    assert captured["max_tokens"] <= 512
+
+
 def _set_persona(monkeypatch):
     monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나")
     monkeypatch.setattr(server_config.LLM, "LLM_USER_NAME", "멜리사")
