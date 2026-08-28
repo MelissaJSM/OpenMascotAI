@@ -15,9 +15,10 @@ namespace OpenMascotAI.Characters.Tests
         }
 
         [Test]
-        public void BoneGroups_SixTokens_CoverExpectedBones()
+        public void BoneGroups_Tokens_CoverExpectedBones()
         {
-            CollectionAssert.AreEqual(new[] { "Head", "Body", "LeftArm", "RightArm", "LeftLeg", "RightLeg" }, VrmBoneGroups.All);
+            // 민감 그룹 추가(2026-08-28)로 8개
+            CollectionAssert.AreEqual(new[] { "Head", "Body", "LeftArm", "RightArm", "LeftLeg", "RightLeg", "Chest", "LowerBody" }, VrmBoneGroups.All);
             Assert.AreEqual("Head", VrmBoneGroups.GroupOf(HumanBodyBones.Head));
             Assert.AreEqual("Head", VrmBoneGroups.GroupOf(HumanBodyBones.Neck));
             Assert.AreEqual("Body", VrmBoneGroups.GroupOf(HumanBodyBones.Chest));
@@ -27,7 +28,7 @@ namespace OpenMascotAI.Characters.Tests
         }
 
         [Test]
-        public void BuildVrm_MapsPresetSlots_LoadingEmpty_SixGroups()
+        public void BuildVrm_MapsPresetSlots_LoadingEmpty_EightGroups()
         {
             var m = CharacterAutoMapper.BuildVrm(Info("happy", "angry", "sad", "relaxed", "aa", "blink"), "doll.vrm", new[] { "doll.vrm" }, "Doll");
             Assert.AreEqual(CharacterKind.Vrm, m.Kind);
@@ -38,7 +39,7 @@ namespace OpenMascotAI.Characters.Tests
             Assert.AreEqual("sad", m.ExpressionFor(EmotionSlots.Sad));
             Assert.AreEqual("angry", m.ExpressionFor(EmotionSlots.Angry));
             Assert.AreEqual(VrmSyntheticExpressions.LoadingKey, m.ExpressionFor(EmotionSlots.Loading));   // 로딩은 합성 표정(2026-08-22)
-            Assert.AreEqual(6, m.partGroups.Length);
+            Assert.AreEqual(8, m.partGroups.Length);   // 민감 그룹 추가(2026-08-28)로 8개
             Assert.AreEqual("Head", m.partGroups[0].name);
             CollectionAssert.AreEqual(new[] { "Head" }, m.partGroups[0].bones);
             Assert.IsTrue(m.partGroups.All(g => g.motions.Length == 0 && g.drawableIdPrefixes.Length == 0));
@@ -67,7 +68,7 @@ namespace OpenMascotAI.Characters.Tests
         {
             var m = CharacterAutoMapper.BuildVrm(null, "d.vrm", null, "");
             Assert.AreEqual(CharacterKind.Vrm, m.Kind);
-            Assert.AreEqual(6, m.partGroups.Length);
+            Assert.AreEqual(8, m.partGroups.Length);   // 민감 그룹 추가(2026-08-28)로 8개
         }
     }
 }
