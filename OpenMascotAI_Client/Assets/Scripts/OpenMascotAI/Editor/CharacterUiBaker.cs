@@ -198,6 +198,11 @@ namespace OpenMascotAI.EditorTools
             AddDropdownRow(exprCard, dropdownRow, "Expr_Sad", "슬픔", new[] { "없음" }, labelSize: MapLabelSize);
             AddDropdownRow(exprCard, dropdownRow, "Expr_Angry", "화남", new[] { "없음" }, labelSize: MapLabelSize);
             AddDropdownRow(exprCard, dropdownRow, "Expr_Loading", "로딩", new[] { "없음" }, labelSize: MapLabelSize);
+            // 모션 출처(스펙 2026-08-28 모션 출처 §4) — 표정 카드 바로 아래·모션 목록 카드들(대기/터치/그룹) 위.
+            // 표정과 달리 대기·터치·파츠 그룹·감정 반응 전체에 일괄 적용되는 정책이라 표정 카드 안에 끼워 넣지 않고 인접한 전용 카드로 둔다.
+            var motionSourceCard = MakeHeightDriven(CloneCard(sizeCard, bodyContent, "MotionSourceCard", "모션 출처"));
+            AddDropdownRow(motionSourceCard, dropdownRow, "MotionSourceRow", "모션 출처",
+                new[] { "원작자 우선(기본)", "프로그램 모션만", "둘 다 섞기" }, labelSize: MapLabelSize);
             var idleCard = MakeHeightDriven(CloneCard(sizeCard, bodyContent, "IdleCard", "대기 모션")); AddListContainer(idleCard, "IdleList");
             var touchCard = MakeHeightDriven(CloneCard(sizeCard, bodyContent, "TouchCard", "터치 모션")); AddListContainer(touchCard, "TouchList");
             var groupCard = MakeHeightDriven(CloneCard(sizeCard, bodyContent, "GroupCard", "파츠 그룹")); AddListContainer(groupCard, "GroupList");

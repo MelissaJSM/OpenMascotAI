@@ -28,8 +28,12 @@ namespace OpenMascotAI.GUI.CharacterUi
         Transform _content; TMP_Text _diag; GameObject _confirmCard;
         Button _generateBtn; TMP_Text _actionsHint;
         bool _ownFilesPresent;   // 캐릭터 폴더에 자동 생성물(oma_*)이 있다 → 만들기 버튼이 "삭제"로 바뀐다(2026-08-22, 테스트 편의)
+        /// <summary>2D && 모션 출처=프로그램 모션만 && 연결된 모션 목록(대기+터치+그룹)에 자동 생성물이 없다 —
+        /// 이 상태면 재생할 모션이 하나도 없다(스펙 2026-08-28 모션 출처 §3) → ActionsHint에 안내를 덧붙인다.</summary>
+        bool _needsBuiltinMotionSetup;
         readonly Dictionary<string, TMP_Dropdown> _exprDd = new Dictionary<string, TMP_Dropdown>();
         readonly Dictionary<string, CharacterUiModel.Options> _exprOpt = new Dictionary<string, CharacterUiModel.Options>();
+        TMP_Dropdown _motionSourceDd;
         Transform _idleList, _touchList, _groupList;
         List<string> _files = new List<string>();
         bool _suppress, _wired, _previewing; int _pickingGroup = -1; Coroutine _previewCo;
@@ -52,6 +56,9 @@ namespace OpenMascotAI.GUI.CharacterUi
         const string GenerateHint = "표정·모션 만들기: 이 모델의 파라미터로 표정·모션을 새로 만들어 빈 칸에 연결합니다(원작자 파일은 건드리지 않음).";
         const string DeleteGeneratedHint = "만든 표정·모션 삭제: 자동으로 만든 oma_ 파일을 지우고 연결을 풉니다(원작자 파일은 그대로). 지운 뒤 버튼은 다시 '만들기'가 됩니다.";
         const string AutoMapHint = "폴더 파일로 자동 배정: 폴더에 있는 표정·모션 파일을 이름 기준으로 다시 배정합니다(현재 연결 초기화).";
+
+        /// <summary>모션 출처=프로그램 모션만인데 연결된 모션 목록에 자동 생성물이 없을 때(스펙 2026-08-28 모션 출처 §3) — 재생할 모션이 없다.</summary>
+        const string BuiltinMotionSetupHint = "⚠ 모션 출처가 '프로그램 모션만'인데 자동 생성 세트가 없어 재생할 모션이 없습니다 — 아래 '표정·모션 만들기'로 먼저 만드세요.";
 
         /// <summary>3D(VRM)에서 진단 맨 앞에 붙는 안내 — 대기·터치 목록이 비어 있고 만들기 버튼이 꺼진 이유를 창 안에서 설명한다(2026-08-22 테스트 피드백).</summary>
         const string VrmModeHint = "3D 캐릭터: 대기·터치 목록은 캐릭터 폴더의 .vrma만 보여 줍니다(비어 있으면 기본 모션 세트 CharacterPacks/DefaultVrma를 씁니다). 표정·모션 만들기는 2D 전용입니다.";
@@ -81,6 +88,9 @@ namespace OpenMascotAI.GUI.CharacterUi
                     var s = slot; dd.onValueChanged.AddListener(i => OnExpression(s, i));
                     _exprDd[slot] = dd;
                 }
+                _motionSourceDd = _content.Find("MotionSourceCard/MotionSourceRow")?.GetComponentInChildren<TMP_Dropdown>(true);
+                if (_motionSourceDd == null) Debug.LogError("[CharacterMapping] MotionSourceRow 없음");
+                else _motionSourceDd.onValueChanged.AddListener(OnMotionSource);
                 _content.Find("GroupCard/GroupActions/AddGroup")?.GetComponent<Button>()?.onClick.AddListener(OnAddGroup);
                 transform.Find("Actions/RescanButton")?.GetComponent<Button>()?.onClick.AddListener(Populate);
                 _generateBtn = transform.Find("Actions/GenerateButton")?.GetComponent<Button>();
@@ -126,6 +136,7 @@ namespace OpenMascotAI.GUI.CharacterUi
                 // 캐릭터가 없으면 이전 캐릭터의 행을 남기지 않는다 — 옛 목록이 "현재 캐릭터의 것"처럼 보이면 안 된다.
                 Debug.LogWarning("[CharacterMapping] 현재 캐릭터/매니페스트 없음 — 목록을 비움");
                 _ownFilesPresent = false;
+                _needsBuiltinMotionSetup = false;
                 RefreshActionLabels(vrm: false);
                 ClearLists();
                 RebuildLayout();
@@ -136,8 +147,10 @@ namespace OpenMascotAI.GUI.CharacterUi
             {
                 _files = CharacterLibrary.RelativeFiles(C.Entry.Dir).ToList();
                 _ownFilesPresent = !vrm && Live2DAutoSet.HasOwnFiles(_files);
+                _needsBuiltinMotionSetup = !vrm && M.MotionSource == MotionSourcePolicy.Builtin && !Live2DAutoSet.HasOwnFiles(MotionUnion());
                 RefreshActionLabels(vrm);
                 _suppress = true;
+                _motionSourceDd?.SetValueWithoutNotify((int)M.MotionSource);
                 foreach (var slot in EmotionSlots.All)
                 {
                     if (!_exprDd.TryGetValue(slot, out var dd)) continue;
@@ -178,8 +191,14 @@ namespace OpenMascotAI.GUI.CharacterUi
                 var lbl = _generateBtn.GetComponentInChildren<TMP_Text>(true);
                 if (lbl != null) lbl.text = vrm ? GenerateTitle + " (2D 전용)" : (_ownFilesPresent ? DeleteGeneratedTitle : GenerateTitle);
             }
-            if (_actionsHint != null) _actionsHint.text = (_ownFilesPresent ? DeleteGeneratedHint : GenerateHint) + "\n" + AutoMapHint;
+            if (_actionsHint != null)
+                _actionsHint.text = (_needsBuiltinMotionSetup ? BuiltinMotionSetupHint + "\n" : "")
+                                   + (_ownFilesPresent ? DeleteGeneratedHint : GenerateHint) + "\n" + AutoMapHint;
         }
+
+        /// <summary>모션 출처 정책이 적용되는 모션 목록 전체(스펙 §1 "모션 선택 전체") — 대기+터치+파츠 그룹.</summary>
+        IEnumerable<string> MotionUnion()
+            => M.idleMotions.Concat(M.touchMotions).Concat(M.partGroups.SelectMany(g => g.motions ?? new string[0]));
 
         /// <summary>대기·터치·그룹 목록의 행을 모두 떼어 낸다(채우기 실패·캐릭터 없음일 때 옛 행이 남지 않게).</summary>
         void ClearLists()
@@ -305,6 +324,19 @@ namespace OpenMascotAI.GUI.CharacterUi
             }
             CharacterLoader.RebuildExpressions(C);
             if (!string.IsNullOrEmpty(file) && C.SlotToIndex.TryGetValue(slot, out var idx)) StartPreviewExpression(idx);
+        }
+
+        /// <summary>모션 출처 변경(스펙 2026-08-28 모션 출처 §4) — 즉시 저장. 재빌드는 불필요(3D 픽·2D 필터가
+        /// 모션 선택 시점에 매니페스트를 직접 읽는다 — Task 2/3/4). 안내(ActionsHint)만 다시 계산한다.</summary>
+        void OnMotionSource(int value)
+        {
+            if (_suppress || M == null) return;
+            M.MotionSource = (MotionSourcePolicy)value;
+            SaveManifest();
+            bool vrm = M.Kind == CharacterKind.Vrm;
+            _needsBuiltinMotionSetup = !vrm && M.MotionSource == MotionSourcePolicy.Builtin && !Live2DAutoSet.HasOwnFiles(MotionUnion());
+            RefreshActionLabels(vrm);
+            RebuildLayout();
         }
 
         void StartPreviewExpression(int index)
