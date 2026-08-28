@@ -243,8 +243,11 @@ namespace OpenMascotAI.Jarvis.Tools
         // ── 스캔·제외 규칙 ──────────────────────────────────────────────────
         // AppData: 스캔은 숨김 속성으로 걸러지지만 감시 이벤트(NotifyCreated)는 이름 규칙만 보므로,
         // 프로필 전체 감시에서 Temp·브라우저 캐시 폭주가 색인으로 새지 않게 이름으로도 못 박는다.
+        // venv·Temp·Logs·Build(s): 프로필 실측(2026-08-28)에서 상한 30만 초과의 주범 — GitHub 폴더만
+        // 12.1만 → 3.0만(서버 venv·Unity Temp/Logs/빌드 산출물 ≈ 9만이 순수 캐시였다). 같은 이름의
+        // 일반 폴더도 빠지는 비용은 감수하고 문서화한다(자비스 탭 안내 문구).
         static readonly HashSet<string> ExcludedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        { "node_modules", "__pycache__", "Library", "obj", "bin", "AppData" };
+        { "node_modules", "__pycache__", "Library", "obj", "bin", "AppData", "venv", "Temp", "Logs", "Build", "Builds" };
 
         /// <summary>제외 폴더인가(순수) — '.' 시작(.git/.vs/.venv…)과 개발 노이즈 이름. 스펙의 색인 폭발 방지.</summary>
         public static bool IsExcludedDirName(string name)

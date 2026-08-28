@@ -205,7 +205,8 @@ namespace OpenMascotAI.GUI.SettingsUi
             ToggleRow("  └ 상주 감시 — 파일 생성·삭제를 실시간 반영",
                 () => A.jarvis.fileIndexWatch, v => A.jarvis.fileIndexWatch = v);
             NoteText("색인이 꺼져 있거나 범위 밖 폴더는 예전처럼 실시간으로 훑습니다. "
-                     + "개발 폴더 노이즈(.git·node_modules·Library 등)와 숨김 폴더는 색인에서 제외됩니다.");
+                     + "개발 폴더 노이즈(.git·node_modules·Library·venv·Temp·Logs·Build 등)와 숨김 폴더는 "
+                     + "색인에서 제외됩니다 — 같은 이름의 일반 폴더도 함께 빠지니 참고하세요.");
 
             // 5.5) 사용자 별칭 (2026-08-28) — 내장 별칭·시작 메뉴 검색보다 우선하는 개인 등록표
             Header("사용자 별칭");

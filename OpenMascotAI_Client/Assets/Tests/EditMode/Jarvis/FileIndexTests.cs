@@ -50,6 +50,10 @@ namespace OpenMascotAI.Jarvis.Tests
         [TestCase("__pycache__", true)]
         [TestCase("obj", true)]
         [TestCase("AppData", true)]   // 감시 이벤트는 이름 규칙만 보므로 프로필 감시의 Temp 폭주 차단
+        [TestCase("venv", true)]      // 프로필 실측(2026-08-28) 상한 초과 주범 — 개발 캐시 4종
+        [TestCase("Temp", true)]
+        [TestCase("Logs", true)]
+        [TestCase("Builds", true)]
         [TestCase("문서", false)]
         [TestCase("Libraries", false)]
         public void IsExcludedDirName_Table(string name, bool expected)
