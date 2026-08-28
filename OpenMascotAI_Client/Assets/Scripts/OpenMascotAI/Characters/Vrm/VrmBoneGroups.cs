@@ -4,7 +4,7 @@ using UnityEngine;
 namespace OpenMascotAI.Characters.Vrm
 {
     /// <summary>
-    /// 3D 터치 파츠 그룹 6개(스펙 2026-08-17 §3.2). 토큰은 매니페스트 partGroups[].bones와 히트 판정(VrmHitZone.Group)이 공유한다.
+    /// 3D 터치 파츠 그룹 8개(기본 6개: 스펙 2026-08-17 §3.2 + 민감 2개: 스펙 2026-08-28). 토큰은 매니페스트 partGroups[].bones와 히트 판정(VrmHitZone.Group)이 공유한다.
     /// 캡슐/구 콜라이더 스펙(반지름은 키 1.6m 기준 — 로더가 모델 키 비율로 곱한다).
     /// </summary>
     public static class VrmBoneGroups
