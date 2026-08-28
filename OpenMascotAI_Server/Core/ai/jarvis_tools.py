@@ -24,7 +24,7 @@ DEFAULT_ALLOW = {c: (c != "shell") for c in CATEGORIES}
 
 # 확인(confirm) 그룹 — 설정 탭의 '한 번 더 묻기' 토글 단위.
 RISK_GROUPS = ["powershell", "power", "recycle", "force_kill", "file_overwrite", "input", "app_exit",
-               "mascot_mode"]
+               "mascot_mode", "alias_register"]
 
 MAX_OUTPUT_CHARS = 2000
 
@@ -253,6 +253,11 @@ CATALOG: List[ToolSpec] = [
              {"query": _s(), "engine": _s(enum=["google", "naver", "youtube", "bing", "duckduckgo"])}, ("query",)),
     ToolSpec("open_site", "web", "Open a well-known site by alias",
              {"alias": _s("e.g. youtube, netflix, gmail, github, naver, chatgpt")}, ("alias",)),
+    ToolSpec("register_alias", "web",
+             "Register a personal alias for a site URL or app path, when the user asks to remember one",
+             {"name": _s("alias the user will say"),
+              "target": _s("https:// URL or full app path")},
+             ("name", "target"), risk_group="alias_register"),
     # ↓ 서버 실행 도구(server_side=True) — 클라이언트로 tool_request가 내려가지 않는다.
     #   설명·인자·출력 포맷은 재학습 데이터셋과 글자 단위로 일치해야 한다(바꾸면 LoRA를 다시 학습해야 함).
     ToolSpec("web_search", "web",

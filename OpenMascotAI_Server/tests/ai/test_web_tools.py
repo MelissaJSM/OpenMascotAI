@@ -170,8 +170,8 @@ def test_autosearch_enabled_env(monkeypatch, value, expected):
 
 def test_server_tools_set_and_catalog_entries():
     assert jt.SERVER_TOOLS == {"web_search", "read_webpage"}
-    assert len(jt.CATALOG) == 88
-    assert len([s for s in jt.CATALOG if not s.server_side]) == 86, "클라이언트 구현 도구 수"
+    assert len(jt.CATALOG) == 89
+    assert len([s for s in jt.CATALOG if not s.server_side]) == 87, "클라이언트 구현 도구 수"
     for name in jt.SERVER_TOOLS:
         spec = jt.get_tool(name)
         assert spec.category == "web" and spec.server_side is True

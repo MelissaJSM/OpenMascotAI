@@ -194,6 +194,9 @@ namespace OpenMascotAI.Settings
             if (string.IsNullOrEmpty(group)) return false;
             if (group == JarvisRiskGroups.Powershell) return confirmPowershell;
             if (group == JarvisRiskGroups.AppExit) return confirmAppExit;
+            // 별칭 등록은 전용 토글 없이 항상 확인 — 모델이 엉뚱한 대상을 별칭 파일에
+            // 적어 두면 이후 "열어줘"가 계속 그리로 가므로, 드문 동작 한 번의 확인이 싸다.
+            if (group == JarvisRiskGroups.AliasRegister) return true;
             if (!confirmMaster) return false;
             switch (group)
             {

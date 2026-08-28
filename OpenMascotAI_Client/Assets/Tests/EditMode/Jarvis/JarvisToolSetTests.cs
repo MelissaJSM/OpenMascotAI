@@ -13,7 +13,7 @@ namespace OpenMascotAI.Jarvis.Tests
     public class JarvisToolSetTests
     {
         /// <summary>서버 카탈로그(Core/ai/jarvis_tools.py)와 맞춰 둔 도구 개수.</summary>
-        const int ExpectedToolCount = 86;
+        const int ExpectedToolCount = 87;
 
         static List<IJarvisTool> All()
         {

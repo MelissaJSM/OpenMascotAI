@@ -90,6 +90,62 @@ namespace OpenMascotAI.Jarvis.Tools
             return map;
         }
 
+        /// <summary>
+        /// register_alias 도구의 실행부 — 검증(이름 형식·대상 실존) 후 파일 끝에 한 줄 추가한다.
+        /// 파서가 "마지막 것이 이긴다"라 같은 이름 재등록은 자연히 갱신이 된다.
+        /// URL은 open_url과 같은 DNS 존재 확인, 앱 경로는 파일 실존 확인 — 모델이 지어낸
+        /// 대상이 별칭 파일에 눌러앉는 것을 막는다(확인 패널은 디스패처의 alias_register 등급이 담당).
+        /// </summary>
+        public static async System.Threading.Tasks.Task<ToolOutcome> RegisterAsync(string name, string target)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return ToolOutcome.Failure("missing name");
+            name = name.Trim();
+            if (name.IndexOfAny(new[] { '=', '\n', '\r' }) >= 0)
+                return ToolOutcome.Failure("invalid_name", "이름에 =나 줄바꿈은 쓸 수 없어요");
+            if (string.IsNullOrWhiteSpace(target)) return ToolOutcome.Failure("missing target");
+            target = target.Trim();
+            if (target.IndexOfAny(new[] { '\n', '\r' }) >= 0)
+                return ToolOutcome.Failure("invalid_target", "대상에 줄바꿈은 쓸 수 없어요");
+
+            string path;
+            lock (Lock) path = _path;
+            if (path == null) return ToolOutcome.Failure("not_ready", "자비스 데이터 폴더가 아직 준비되지 않았어요");
+
+            var url = WebTools.NormalizeUrl(target);
+            if (url != null)
+            {
+                if (!await WebTools.HostResolvesAsync(url))
+                    return ToolOutcome.Failure("host_not_found", "존재하지 않는 주소예요 — 정확한 주소를 확인해 주세요");
+                target = url;
+            }
+            else
+            {
+                var probe = target.Trim('"');
+                if (!File.Exists(probe) && !Directory.Exists(probe))
+                    return ToolOutcome.Failure("target_not_found", "대상 파일을 찾을 수 없어요 — 실행 파일의 전체 경로로 알려 주세요");
+            }
+
+            try
+            {
+                EnsureTemplate();
+                lock (Lock)
+                {
+                    var prefix = "";
+                    try
+                    {
+                        var existing = File.Exists(path) ? File.ReadAllText(path) : "";
+                        if (existing.Length > 0 && !existing.EndsWith("\n")) prefix = Environment.NewLine;
+                    }
+                    catch (Exception) { }
+                    File.AppendAllText(path, prefix + name + " = " + target + Environment.NewLine,
+                                       new System.Text.UTF8Encoding(false));
+                    _stamp = default;   // 쓰기 직후 저장 시각 해상도와 무관하게 다음 조회에서 재로드
+                }
+            }
+            catch (Exception e) { return ToolOutcome.Failure("io_error", e.Message); }
+            return ToolOutcome.Success($"등록했어요: {name} = {target}");
+        }
+
         /// <summary>편집용으로 파일 열기(자비스 탭 버튼) — 없으면 안내 주석이 든 템플릿을 먼저 만든다.</summary>
         public static ToolOutcome OpenForEdit()
         {

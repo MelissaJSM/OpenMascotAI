@@ -204,7 +204,8 @@ namespace OpenMascotAI.GUI.SettingsUi
             });
             NoteText("메모장이 열리면 \"이름 = 대상\" 형식으로 한 줄씩 적고 저장하세요. "
                      + "대상이 https:// 주소면 사이트, 실행 파일 경로면 앱으로 동작하고, 저장하면 바로 반영됩니다. "
-                     + "예: 치지직생방 = https://chzzk.naver.com/lives");
+                     + "예: 치지직생방 = https://chzzk.naver.com/lives. "
+                     + "캐릭터에게 \"이 주소를 ○○로 등록해 둬\"라고 말해도 됩니다(항상 확인창을 거칩니다).");
 
             // 6) 고급
             Header("고급");

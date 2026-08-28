@@ -13,7 +13,7 @@ namespace OpenMascotAI.Settings
     public static class JarvisRiskGroups
     {
         public const string Powershell = "powershell", Power = "power", Recycle = "recycle", ForceKill = "force_kill", FileOverwrite = "file_overwrite", Input = "input",
-            AppExit = "app_exit", MascotMode = "mascot_mode";
-        public static readonly string[] All = { Powershell, Power, Recycle, ForceKill, FileOverwrite, Input, AppExit, MascotMode };
+            AppExit = "app_exit", MascotMode = "mascot_mode", AliasRegister = "alias_register";
+        public static readonly string[] All = { Powershell, Power, Recycle, ForceKill, FileOverwrite, Input, AppExit, MascotMode, AliasRegister };
     }
 }

@@ -79,7 +79,7 @@ namespace OpenMascotAI.Jarvis.Tests
         public void Create_RegistersCategoriesAndRisks()
         {
             var web = new System.Collections.Generic.List<IJarvisTool>(WebTools.Create());
-            CollectionAssert.AreEquivalent(new[] { "open_url", "web_search_open", "open_site" }, web.ConvertAll(t => t.Name));
+            CollectionAssert.AreEquivalent(new[] { "open_url", "web_search_open", "open_site", "register_alias" }, web.ConvertAll(t => t.Name));
             var shell = new System.Collections.Generic.List<IJarvisTool>(ShellTools.Create());
             CollectionAssert.AreEquivalent(new[] { "run_powershell", "run_command" }, shell.ConvertAll(t => t.Name));
             Assert.IsTrue(shell.TrueForAll(t => t.Category == "shell" && t.RiskGroup(new ToolArgs(null)) == "powershell"));

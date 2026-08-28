@@ -287,6 +287,11 @@ namespace OpenMascotAI.Jarvis.Tools
                 return Task.FromResult(ShellLaunch.OpenUrl(url,
                     $"등록된 사이트가 아니라 구글 검색 결과를 열었어요: {alias}"));
             });
+
+            // 사용자 별칭 등록(2026-08-28) — 항상 확인(alias_register)을 거친 뒤 aliases.txt에 기록
+            yield return new LambdaTool("register_alias", JarvisCategories.Web,
+                (a, h, ct) => UserAliases.RegisterAsync(a.GetString("name"), a.GetString("target")),
+                risk: a => OpenMascotAI.Settings.JarvisRiskGroups.AliasRegister);
         }
 
         static ToolOutcome Open(string url) => ShellLaunch.OpenUrl(url, "opened " + url);

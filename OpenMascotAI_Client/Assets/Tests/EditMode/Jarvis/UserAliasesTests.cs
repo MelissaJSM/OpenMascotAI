@@ -133,5 +133,64 @@ namespace OpenMascotAI.Jarvis.Tests
             File.WriteAllText(UserAliases.FilePath, "유튜브 = C:\\x\\y.exe");
             Assert.AreEqual("https://www.youtube.com/", WebTools.SiteUrl("유튜브"));
         }
+
+        // ── register_alias 실행부 ────────────────────────────────────────────
+        static ToolOutcome Register(string name, string target)
+            => UserAliases.RegisterAsync(name, target).GetAwaiter().GetResult();
+
+        [Test]
+        public void Register_InvalidName_Refused()
+        {
+            Assert.AreEqual("missing name", Register(null, "x").Error);
+            Assert.AreEqual("invalid_name", Register("이름=금지", "x").Error);
+        }
+
+        [Test]
+        public void Register_Uninitialized_NotReady()
+        {
+            UserAliases.Initialize(null);
+            Assert.AreEqual("not_ready", Register("포토샵", "C:\\x.exe").Error);
+        }
+
+        [Test]
+        public void Register_MissingAppPath_Refused()
+        {
+            // 모델이 지어낸 실행 경로가 별칭 파일에 눌러앉지 않게 — 실존 확인
+            UserAliases.Initialize(_dir);
+            var r = Register("포토샵", Path.Combine(_dir, "없는파일.exe"));
+            Assert.AreEqual("target_not_found", r.Error);
+        }
+
+        [Test]
+        public void Register_UnresolvableUrl_Refused()
+        {
+            // .invalid TLD는 RFC상 항상 NXDOMAIN — 오프라인에서도 DNS 실패로 같은 결과
+            UserAliases.Initialize(_dir);
+            var r = Register("가짜", "https://definitely-not-real-9x8y7z.invalid/");
+            Assert.AreEqual("host_not_found", r.Error);
+        }
+
+        [Test]
+        public void Register_ExistingAppPath_AppendsAndResolves()
+        {
+            UserAliases.Initialize(_dir);
+            var exe = Path.Combine(_dir, "p.exe");
+            File.WriteAllText(exe, "");
+            var r = Register("포토샵", exe);
+            Assert.IsTrue(r.Ok, r.Error + " " + r.Output);
+            Assert.AreEqual(exe, UserAliases.Lookup("포토샵"));
+            StringAssert.Contains("포토샵 = " + exe, File.ReadAllText(UserAliases.FilePath));   // 템플릿 주석 보존 + 추가
+        }
+
+        [Test]
+        public void Register_SameNameAgain_LastWins()
+        {
+            UserAliases.Initialize(_dir);
+            var a = Path.Combine(_dir, "a.exe"); File.WriteAllText(a, "");
+            var b = Path.Combine(_dir, "b.exe"); File.WriteAllText(b, "");
+            Assert.IsTrue(Register("도구", a).Ok);
+            Assert.IsTrue(Register("도구", b).Ok);
+            Assert.AreEqual(b, UserAliases.Lookup("도구"));
+        }
     }
 }
