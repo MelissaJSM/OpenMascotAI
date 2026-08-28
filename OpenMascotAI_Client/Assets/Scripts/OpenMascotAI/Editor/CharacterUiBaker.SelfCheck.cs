@@ -104,9 +104,14 @@ namespace OpenMascotAI.EditorTools
                 tabCount++;
                 if (!tvlg.childControlHeight) throw new Exception("SelfCheck: 설정 탭 Content가 자식 높이를 제어하지 않음: " + PathOf(content));
                 if (content.GetComponent<ContentSizeFitter>() == null) throw new Exception("SelfCheck: 설정 탭 Content에 CSF 없음(스크롤 루트): " + PathOf(content));
-                foreach (var csf in content.GetComponentsInChildren<ContentSizeFitter>(true))
-                    if (csf.transform != content && csf.transform.parent != null && csf.transform.parent.GetComponent<LayoutGroup>() != null)
-                        throw new Exception("SelfCheck: 설정 탭의 레이아웃 그룹 밑 ContentSizeFitter: " + PathOf(csf.transform));
+                // 디버그 탭은 DebugTabBaker 소유 — 그쪽 SelfCheck(DebugTabBaker.cs:400 부근)는 MeasureResultRow의 CSF를
+                // 오히려 요구한다. 두 베이커의 규칙이 충돌해 2026-08-2X 이후 CharacterUiBaker.Bake가 항상 실패했다
+                // (2026-08-28 발견). 각 베이커는 자기 영역만 검증한다 — 이 규칙(레이아웃 그룹 밑 CSF 금지)만
+                // 디버그 탭 서브트리를 제외하고, 위의 다른 검사(childControlHeight·루트 CSF)는 그대로 적용한다.
+                if (tab.name != "Debug")
+                    foreach (var csf in content.GetComponentsInChildren<ContentSizeFitter>(true))
+                        if (csf.transform != content && csf.transform.parent != null && csf.transform.parent.GetComponent<LayoutGroup>() != null)
+                            throw new Exception("SelfCheck: 설정 탭의 레이아웃 그룹 밑 ContentSizeFitter: " + PathOf(csf.transform));
             }
             if (tabCount < 10) throw new Exception("SelfCheck: 설정 탭 Content가 " + tabCount + "개뿐 — ContentArea 구조가 바뀌었나?");
             var settingContentPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/SettingContent.prefab") ?? throw new Exception("SelfCheck: SettingContent.prefab 없음");
