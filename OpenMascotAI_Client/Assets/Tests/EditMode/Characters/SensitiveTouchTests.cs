@@ -85,6 +85,7 @@ namespace OpenMascotAI.Characters.Tests
             Assert.AreEqual(2, OpenMascotAI.Characters.Vrm.Motion.DefaultVrmaScan.StageOfName("s2_swat_angry.vrma"));
             Assert.AreEqual(-1, OpenMascotAI.Characters.Vrm.Motion.DefaultVrmaScan.StageOfName("wave.vrma"), "접두사 없음 = 전 단계 공용");
             Assert.AreEqual(-1, OpenMascotAI.Characters.Vrm.Motion.DefaultVrmaScan.StageOfName("s9_x.vrma"), "정의 밖 단계는 공용 취급");
+            Assert.AreEqual(0, OpenMascotAI.Characters.Vrm.Motion.DefaultVrmaScan.StageOfName("S0_x.vrma"), "대문자 접두사도 인식");
         }
 
         [Test]
@@ -101,7 +102,7 @@ namespace OpenMascotAI.Characters.Tests
             Assert.AreSame(common, set.PickStaged(pool, 1, () => 0, null));
             // 공용도 없다 → 전체에서
             var onlyStaged = new System.Collections.Generic.List<OpenMascotAI.Characters.Vrm.Motion.IVrmMotionClip> { s0, s2 };
-            Assert.IsNotNull(set.PickStaged(onlyStaged, 1, () => 0, null));
+            Assert.AreSame(s0, set.PickStaged(onlyStaged, 1, () => 0, null));
         }
     }
 }

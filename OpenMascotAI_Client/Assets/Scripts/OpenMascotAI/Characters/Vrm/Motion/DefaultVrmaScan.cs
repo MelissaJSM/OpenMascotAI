@@ -33,7 +33,7 @@ namespace OpenMascotAI.Characters.Vrm.Motion
         public static int StageOfName(string fileName)
         {
             if (string.IsNullOrEmpty(fileName) || fileName.Length < 3) return -1;
-            if ((fileName[0] | 0x20) != 's' || fileName[2] != '_') return -1;
+            if ((fileName[0] != 's' && fileName[0] != 'S') || fileName[2] != '_') return -1;
             int d = fileName[1] - '0';
             return d >= 0 && d <= 2 ? d : -1;
         }
