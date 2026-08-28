@@ -13,6 +13,7 @@ namespace OpenMascotAI.Characters
         const float Freq = 3.2f;                 // Hz — 움찔거림 주기
         const float CheekRise = 0.15f;           // 초 — 홍조 도달
         const float CheekFall = 0.4f;            // 초 — 끝나기 전 소거 구간
+        const float BodyXAmp = 8f, BodyZAmp = 4f, AngleXAmp = 10f, AngleZAmp = 6f;   // 도 — 채널별 진동 배율
 
         public readonly struct Offsets
         {
@@ -45,7 +46,7 @@ namespace OpenMascotAI.Characters
             float cheekLevel = _stage == 2 ? 0.3f : 1f;   // 화날 땐 홍조보단 몸짓
             float rise = t < CheekRise ? t / CheekRise : 1f;
             float fall = t > Duration - CheekFall ? (Duration - t) / CheekFall : 1f;
-            return new Offsets(8f * osc, 4f * osc, 10f * osc + bias, 6f * osc, cheekLevel * rise * (fall < 0f ? 0f : fall));
+            return new Offsets(BodyXAmp * osc, BodyZAmp * osc, AngleXAmp * osc + bias, AngleZAmp * osc, cheekLevel * rise * fall);
         }
     }
 }
