@@ -77,6 +77,12 @@ namespace OpenMascotAI.Vrma
             new Entry("react", "sad", "shoulders_sag", BuildSadShouldersSag),
             new Entry("react", "angry", "arms_cross", BuildAngryArmsCross),
             new Entry("react", "angry", "foot_stomp", BuildAngryFootStomp),
+            new Entry("touch", "chest", "s0_cover_flinch", BuildChestCoverFlinch),
+            new Entry("touch", "chest", "s1_shrink_back", BuildChestShrinkBack),
+            new Entry("touch", "chest", "s2_swat_angry", BuildChestSwatAngry),
+            new Entry("touch", "lower", "s0_hands_guard", BuildLowerHandsGuard),
+            new Entry("touch", "lower", "s1_crouch_shy", BuildLowerCrouchShy),
+            new Entry("touch", "lower", "s2_stomp_angry", BuildLowerStompAngry),
         };
 
         [MenuItem("Tools/OpenMascotAI/Dev/기본 VRMA 생성(DefaultVrma)")]
@@ -164,6 +170,14 @@ namespace OpenMascotAI.Vrma
         static readonly ArmTarget HairSweepL = new ArmTarget(new Vector3(-6f, 0f, -6f), new Vector3(24f, 16f, -32f), -148f);
         // 하품 — 젖혀진 머리의 입가로.
         static readonly ArmTarget YawnR = new ArmTarget(new Vector3(8f, 0f, 2f), new Vector3(25f, -125f, -36f), 143f);
+        // 아래 가림 — 두 손목이 골반 앞 중앙으로 내려온다. 매달린 팔에서 yaw가 손을 중앙선으로 보낸다(상단 함정 주석 참조).
+        // 초기 추정치(위팔 roll 55/-55, LowerRoll ∓55)는 손목이 1.065 m로 가슴 쪽에 남아
+        // SensitiveClips_HandsLandOnGuardedRegions(y 상한 1.00)에 걸렸다 — 위팔 roll 크기를 62(완전 안식)
+        // 너머 85까지 늘리고(팔이 더 늘어져 내려간다) 위팔 pitch를 18→6, LowerRoll을 ∓55→∓35로 줄여(팔꿈치를 편다)
+        // 낮췄다. 실측(s0_hands_guard, t=1.0s): L=(-0.096, 0.929, 0.036), R=(0.092, 0.927, 0.035) — 목표 박스
+        // (|x|≤0.15, y 0.70~1.00, z 0.00~0.22) 안.
+        static readonly ArmTarget GuardL = new ArmTarget(new Vector3(8f, 0f, -6f), new Vector3(6f, 143f, 85f), -35f);
+        static readonly ArmTarget GuardR = new ArmTarget(new Vector3(8f, 0f, 6f), new Vector3(6f, -143f, -85f), 35f);
 
         // ──────────────────────────────────────────── idle/neutral
 
@@ -2138,6 +2152,222 @@ namespace OpenMascotAI.Vrma
                 .Lag(HumanBodyBones.Neck, 0.12f)
                 .Lag(HumanBodyBones.Head, 0.17f)
                 .Noise(ampDeg: 0.5f, freq: 2.76f, seed: 409);
+
+        // ──────────────────────────────────────────── touch/chest·touch/lower
+        // 민감 부위 접촉 반응(스펙 2026-08-28 §4). 단계 접두사(s0/s1/s2)로 강도를 나눈다 —
+        // s0 가림/움찔, s1 물러남/움츠림, s2 화내며 쳐냄/구름. SensitiveClips_HandsLandOnGuardedRegions가
+        // s0 두 클립의 홀드 손 위치(t=1.0s)를 강제한다.
+
+        /// <summary>가슴 가림+움찔(0단계) — 자기 포옹 팔(HugL/HugR)로 가슴을 가리고 몸을 움츠리며 반쯤 돌아선다.</summary>
+        static VrmaBuilder BuildChestCoverFlinch()
+            => new VrmaBuilder("s0_cover_flinch", 2.2f)
+                .Key(0f, p => { })
+                .Key(0.35f, p => Arms(p, HugL, HugR, 0.6f)     // 팔이 급히 올라온다
+                    .Set(HumanBodyBones.Spine, pitch: 6f)
+                    .Set(HumanBodyBones.Chest, pitch: 5f, yaw: -6f)
+                    .Set(HumanBodyBones.Head, pitch: 8f, yaw: -8f)
+                    .Set(HumanBodyBones.LeftShoulder, roll: -5f)
+                    .Set(HumanBodyBones.RightShoulder, roll: 5f))
+                .Key(1.0f, p => Arms(p, HugL, HugR, 1f)        // 가림 완성 — 홀드
+                    .Set(HumanBodyBones.Spine, pitch: 8f)
+                    .Set(HumanBodyBones.Chest, pitch: 6f, yaw: -10f)
+                    .Set(HumanBodyBones.Neck, pitch: 4f, yaw: -4f)
+                    .Set(HumanBodyBones.Head, pitch: 10f, yaw: -12f, roll: 4f)
+                    .Set(HumanBodyBones.LeftShoulder, roll: -6f)
+                    .Set(HumanBodyBones.RightShoulder, roll: 6f)
+                    .Set(HumanBodyBones.Hips, yaw: -4f))
+                .Key(1.5f, p => Arms(p, HugL, HugR, 1f)        // 미세 유지 — 완전 정지 방지
+                    .Set(HumanBodyBones.Spine, pitch: 8f)
+                    .Set(HumanBodyBones.Chest, pitch: 6f, yaw: -11f)
+                    .Set(HumanBodyBones.Neck, pitch: 4f, yaw: -4f)
+                    .Set(HumanBodyBones.Head, pitch: 11f, yaw: -13f, roll: 5f)
+                    .Set(HumanBodyBones.LeftShoulder, roll: -6f)
+                    .Set(HumanBodyBones.RightShoulder, roll: 6f)
+                    .Set(HumanBodyBones.Hips, yaw: -4f))
+                .Key(2.2f, p => { })
+                .Lag(HumanBodyBones.LeftLowerArm, 0.05f).Lag(HumanBodyBones.RightLowerArm, 0.05f)
+                .Lag(HumanBodyBones.Chest, 0.08f).Lag(HumanBodyBones.Neck, 0.12f).Lag(HumanBodyBones.Head, 0.15f)
+                .Lag(HumanBodyBones.LeftHand, 0.18f).Lag(HumanBodyBones.RightHand, 0.18f)
+                .Noise(ampDeg: 0.5f, freq: 2.3f, seed: 801);
+
+        /// <summary>가린 채 움츠러들며 물러남(1단계) — cover와 같은 팔, 몸이 더 접히고 반 발 뒤로(z 음수 = 뒤).</summary>
+        static VrmaBuilder BuildChestShrinkBack()
+            => new VrmaBuilder("s1_shrink_back", 2.4f)
+                .Key(0f, p => { })
+                .Key(0.4f, p => Arms(p, HugL, HugR, 0.7f)
+                    .Set(HumanBodyBones.Spine, pitch: 10f)
+                    .Set(HumanBodyBones.Chest, pitch: 8f)
+                    .Set(HumanBodyBones.Head, pitch: 12f, yaw: -6f)
+                    .Set(HumanBodyBones.LeftShoulder, roll: -8f)
+                    .Set(HumanBodyBones.RightShoulder, roll: 8f)
+                    .Hips(x: 0f, z: -0.02f))
+                .Key(1.1f, p => Arms(p, HugL, HugR, 1.01f)     // 꽉 안음 + 뒤로 물러남 홀드
+                    .Set(HumanBodyBones.Spine, pitch: 13f)
+                    .Set(HumanBodyBones.Chest, pitch: 9f, yaw: -8f)
+                    .Set(HumanBodyBones.Neck, pitch: 5f)
+                    .Set(HumanBodyBones.Head, pitch: 14f, yaw: -10f, roll: -4f)
+                    .Set(HumanBodyBones.LeftShoulder, roll: -9f)
+                    .Set(HumanBodyBones.RightShoulder, roll: 9f)
+                    .Set(HumanBodyBones.LeftLowerLeg, pitch: 8f)
+                    .Set(HumanBodyBones.LeftUpperLeg, pitch: -4f)
+                    .Hips(x: 0f, z: -0.035f))
+                .Key(1.7f, p => Arms(p, HugL, HugR, 1f)
+                    .Set(HumanBodyBones.Spine, pitch: 12f)
+                    .Set(HumanBodyBones.Chest, pitch: 9f, yaw: -7f)
+                    .Set(HumanBodyBones.Neck, pitch: 5f)
+                    .Set(HumanBodyBones.Head, pitch: 13f, yaw: -9f, roll: -3f)
+                    .Set(HumanBodyBones.LeftShoulder, roll: -8f)
+                    .Set(HumanBodyBones.RightShoulder, roll: 8f)
+                    .Set(HumanBodyBones.LeftLowerLeg, pitch: 6f)
+                    .Set(HumanBodyBones.LeftUpperLeg, pitch: -3f)
+                    .Hips(x: 0f, z: -0.028f))
+                .Key(2.4f, p => { })
+                .Lag(HumanBodyBones.LeftLowerArm, 0.05f).Lag(HumanBodyBones.RightLowerArm, 0.05f)
+                .Lag(HumanBodyBones.Chest, 0.08f).Lag(HumanBodyBones.Neck, 0.12f).Lag(HumanBodyBones.Head, 0.15f)
+                .Noise(ampDeg: 0.5f, freq: 2.1f, seed: 802);
+
+        /// <summary>화내며 쳐내기(2단계) — 오른팔이 바깥으로 홱 쓸고(쳐냄) 고개를 돌리며 발을 구른다. wave_off보다 크고 날카롭다.</summary>
+        static VrmaBuilder BuildChestSwatAngry()
+            => new VrmaBuilder("s2_swat_angry", 2.2f)
+                .Key(0f, p => { })
+                .Key(0.30f, p => p   // 예비 동작 — 팔을 안으로
+                    .Set(HumanBodyBones.RightUpperArm, pitch: -10f, roll: -35f)
+                    .Set(HumanBodyBones.RightLowerArm, roll: 40f)
+                    .Set(HumanBodyBones.Chest, yaw: 6f)
+                    .Set(HumanBodyBones.Head, pitch: 4f, yaw: 6f))
+                .Key(0.62f, p => p   // 쳐냄 — 바깥으로 스윙(0.32s — 각속도 상한 고려해 0.25s 이상)
+                    .Set(HumanBodyBones.RightUpperArm, pitch: -14f, roll: -55f)
+                    .Set(HumanBodyBones.RightLowerArm, roll: 8f)
+                    .Set(HumanBodyBones.RightShoulder, roll: 6f)
+                    .Set(HumanBodyBones.Chest, yaw: -8f)
+                    .Set(HumanBodyBones.Spine, yaw: -4f)
+                    .Set(HumanBodyBones.Head, pitch: -4f, yaw: -14f, roll: 4f))
+                .Key(1.05f, p => p   // 발 구름 + 노려봄
+                    .Set(HumanBodyBones.RightUpperArm, pitch: -6f, roll: -50f)
+                    .Set(HumanBodyBones.RightLowerArm, roll: 12f)
+                    .Set(HumanBodyBones.Chest, yaw: -6f, pitch: -3f)
+                    .Set(HumanBodyBones.Spine, yaw: -3f)
+                    .Set(HumanBodyBones.Neck, pitch: -2f, yaw: -5f)
+                    .Set(HumanBodyBones.Head, pitch: -6f, yaw: -12f, roll: 3f)
+                    .Set(HumanBodyBones.LeftLowerLeg, pitch: 18f)
+                    .Set(HumanBodyBones.LeftUpperLeg, pitch: -6f)
+                    .Set(HumanBodyBones.LeftFoot, pitch: 9f))
+                .Key(1.35f, p => p   // 쿵 — 무릎 복귀
+                    .Set(HumanBodyBones.RightUpperArm, roll: -48f)
+                    .Set(HumanBodyBones.Chest, yaw: -5f)
+                    .Set(HumanBodyBones.Head, pitch: -3f, yaw: -10f)
+                    .Set(HumanBodyBones.LeftLowerLeg, pitch: 2f)
+                    .Set(HumanBodyBones.LeftUpperLeg, pitch: -1f))
+                .Key(2.2f, p => { })
+                .Lag(HumanBodyBones.RightLowerArm, 0.06f)
+                .Lag(HumanBodyBones.Chest, 0.07f).Lag(HumanBodyBones.Neck, 0.10f).Lag(HumanBodyBones.Head, 0.14f)
+                .Lag(HumanBodyBones.RightHand, 0.16f)
+                .Noise(ampDeg: 0.5f, freq: 2.5f, seed: 803);
+
+        /// <summary>아래 가림(0단계) — 두 손이 골반 앞 중앙으로 내려오고 무릎이 모이며 상체가 앞으로 숙는다.</summary>
+        static VrmaBuilder BuildLowerHandsGuard()
+            => new VrmaBuilder("s0_hands_guard", 2.2f)
+                .Key(0f, p => { })
+                .Key(0.35f, p => Arms(p, GuardL, GuardR, 0.6f)
+                    .Set(HumanBodyBones.Spine, pitch: 8f)
+                    .Set(HumanBodyBones.Head, pitch: 10f))
+                .Key(1.0f, p => Arms(p, GuardL, GuardR, 1f)    // 가림 완성 — 무릎 안쪽으로
+                    .Set(HumanBodyBones.Spine, pitch: 12f)
+                    .Set(HumanBodyBones.Chest, pitch: 6f)
+                    .Set(HumanBodyBones.Neck, pitch: 4f)
+                    .Set(HumanBodyBones.Head, pitch: 12f, yaw: -6f, roll: 3f)
+                    // 무릎 안쪽 모음은 UpperLeg roll로 표현하려 했으나(±6°) AllClips_DoNotParkSideways가
+                    // 지속 발 좌우 이동 0.045/0.043m로 걸렸다(2026-08-28 튠 1회차) — roll 없이 무릎 굽힘(pitch)만으로 암시한다.
+                    .Set(HumanBodyBones.LeftLowerLeg, pitch: 5f)
+                    .Set(HumanBodyBones.RightLowerLeg, pitch: 5f))
+                .Key(1.5f, p => Arms(p, GuardL, GuardR, 1.01f) // 홀드
+                    .Set(HumanBodyBones.Spine, pitch: 13f)
+                    .Set(HumanBodyBones.Chest, pitch: 6f)
+                    .Set(HumanBodyBones.Neck, pitch: 4f)
+                    .Set(HumanBodyBones.Head, pitch: 13f, yaw: -7f, roll: 3f)
+                    .Set(HumanBodyBones.LeftLowerLeg, pitch: 5f)
+                    .Set(HumanBodyBones.RightLowerLeg, pitch: 5f))
+                .Key(2.2f, p => { })
+                .Lag(HumanBodyBones.LeftLowerArm, 0.05f).Lag(HumanBodyBones.RightLowerArm, 0.05f)
+                .Lag(HumanBodyBones.Chest, 0.08f).Lag(HumanBodyBones.Neck, 0.12f).Lag(HumanBodyBones.Head, 0.15f)
+                .Lag(HumanBodyBones.LeftHand, 0.17f).Lag(HumanBodyBones.RightHand, 0.17f)
+                .Noise(ampDeg: 0.5f, freq: 2.3f, seed: 804);
+
+        /// <summary>주저앉듯 움츠림(1단계) — guard 자세에서 무릎을 굽혀 낮아지고(웅크림) 몸을 옆으로 뺀다.</summary>
+        static VrmaBuilder BuildLowerCrouchShy()
+            => new VrmaBuilder("s1_crouch_shy", 2.4f)
+                .Key(0f, p => { })
+                .Key(0.4f, p => Arms(p, GuardL, GuardR, 0.7f)
+                    .Set(HumanBodyBones.Spine, pitch: 12f)
+                    .Set(HumanBodyBones.Head, pitch: 12f, yaw: -8f))
+                .Key(1.1f, p => Arms(p, GuardL, GuardR, 1f)    // 웅크림 최대 — 무릎 굽힘(힙 y는 못 내리므로 다리로만 암시)
+                    .Set(HumanBodyBones.Spine, pitch: 16f)
+                    .Set(HumanBodyBones.Chest, pitch: 8f, yaw: -6f)
+                    .Set(HumanBodyBones.Neck, pitch: 5f)
+                    .Set(HumanBodyBones.Head, pitch: 15f, yaw: -10f, roll: -4f)
+                    // UpperLeg roll(±5°)도 hands_guard와 같은 이유로 뺐다 — 웅크림은 pitch(무릎 굽힘)만으로 암시한다.
+                    .Set(HumanBodyBones.LeftUpperLeg, pitch: -14f)
+                    .Set(HumanBodyBones.RightUpperLeg, pitch: -14f)
+                    .Set(HumanBodyBones.LeftLowerLeg, pitch: 20f)
+                    .Set(HumanBodyBones.RightLowerLeg, pitch: 20f)
+                    .Set(HumanBodyBones.LeftFoot, pitch: 8f)
+                    .Set(HumanBodyBones.RightFoot, pitch: 8f)
+                    .Set(HumanBodyBones.Hips, yaw: -6f))
+                .Key(1.8f, p => Arms(p, GuardL, GuardR, 1f)    // 조금 풀림
+                    .Set(HumanBodyBones.Spine, pitch: 13f)
+                    .Set(HumanBodyBones.Chest, pitch: 6f, yaw: -4f)
+                    .Set(HumanBodyBones.Head, pitch: 12f, yaw: -8f, roll: -3f)
+                    .Set(HumanBodyBones.LeftUpperLeg, pitch: -9f)
+                    .Set(HumanBodyBones.RightUpperLeg, pitch: -9f)
+                    .Set(HumanBodyBones.LeftLowerLeg, pitch: 13f)
+                    .Set(HumanBodyBones.RightLowerLeg, pitch: 13f)
+                    .Set(HumanBodyBones.Hips, yaw: -4f))
+                .Key(2.4f, p => { })
+                .Lag(HumanBodyBones.LeftLowerArm, 0.05f).Lag(HumanBodyBones.RightLowerArm, 0.05f)
+                .Lag(HumanBodyBones.Chest, 0.08f).Lag(HumanBodyBones.Neck, 0.12f).Lag(HumanBodyBones.Head, 0.15f)
+                .Noise(ampDeg: 0.5f, freq: 2.1f, seed: 805);
+
+        /// <summary>발 구르며 화냄(2단계) — foot_stomp 계열이되 두 손을 허리로, 고개를 홱 돌린다.</summary>
+        static VrmaBuilder BuildLowerStompAngry()
+            => new VrmaBuilder("s2_stomp_angry", 2.4f)
+                .Key(0f, p => { })
+                .Key(0.35f, p => p   // 무릎 올림 + 고개 돌리기 시작
+                    .Set(HumanBodyBones.LeftUpperLeg, pitch: -18f, roll: -3f)
+                    .Set(HumanBodyBones.LeftLowerLeg, pitch: 30f)
+                    .Set(HumanBodyBones.LeftFoot, pitch: 12f)
+                    .Set(HumanBodyBones.Hips, roll: 3f)
+                    .Set(HumanBodyBones.RightUpperLeg, roll: -3f)
+                    .Set(HumanBodyBones.Chest, yaw: 5f)
+                    .Set(HumanBodyBones.Head, pitch: 4f, yaw: 8f))
+                .Key(0.63f, p => p   // 내리꽂음(0.28s)
+                    .Set(HumanBodyBones.LeftUpperLeg, pitch: 0f, roll: -1f)
+                    .Set(HumanBodyBones.LeftLowerLeg, pitch: 2f)
+                    .Set(HumanBodyBones.LeftFoot, pitch: 0f)
+                    .Set(HumanBodyBones.Hips, roll: 1f)
+                    .Set(HumanBodyBones.RightUpperLeg, roll: -1f)
+                    .Set(HumanBodyBones.Chest, pitch: -4f, yaw: -6f)
+                    .Set(HumanBodyBones.Neck, pitch: -2f)
+                    .Set(HumanBodyBones.Head, pitch: -6f, yaw: -12f, roll: 3f))
+                .Key(1.2f, p => p    // 허리 손 — 위팔을 뒤로 벌리고 팔꿈치 접음
+                    .Set(HumanBodyBones.LeftUpperArm, pitch: -12f, roll: 48f)
+                    .Set(HumanBodyBones.LeftLowerArm, roll: -70f)
+                    .Set(HumanBodyBones.RightUpperArm, pitch: -12f, roll: -48f)
+                    .Set(HumanBodyBones.RightLowerArm, roll: 70f)
+                    .Set(HumanBodyBones.Chest, pitch: -5f, yaw: -5f)
+                    .Set(HumanBodyBones.Neck, pitch: -2f)
+                    .Set(HumanBodyBones.Head, pitch: -7f, yaw: -10f, roll: 3f))
+                .Key(1.8f, p => p    // 홀드 — 노려봄 유지
+                    .Set(HumanBodyBones.LeftUpperArm, pitch: -12f, roll: 48f)
+                    .Set(HumanBodyBones.LeftLowerArm, roll: -70f)
+                    .Set(HumanBodyBones.RightUpperArm, pitch: -12f, roll: -48f)
+                    .Set(HumanBodyBones.RightLowerArm, roll: 70f)
+                    .Set(HumanBodyBones.Chest, pitch: -4f, yaw: -5f)
+                    .Set(HumanBodyBones.Head, pitch: -6f, yaw: -11f, roll: 3f))
+                .Key(2.4f, p => { })
+                .Lag(HumanBodyBones.LeftFoot, 0.06f)
+                .Lag(HumanBodyBones.Chest, 0.07f).Lag(HumanBodyBones.Neck, 0.10f).Lag(HumanBodyBones.Head, 0.14f)
+                .Lag(HumanBodyBones.LeftHand, 0.17f).Lag(HumanBodyBones.RightHand, 0.17f)
+                .Noise(ampDeg: 0.5f, freq: 2.4f, seed: 806);
 
         // ──────────────────────────────────────────── react/happy·sad·angry
         // 감정이 바뀌는 순간 한 번만 재생되는 전환 반응(loading과 달리 루프가 아니다). 서버 응답마다

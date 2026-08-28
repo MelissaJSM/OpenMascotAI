@@ -446,6 +446,42 @@ namespace OpenMascotAI.Characters.Tests
             finally { Object.DestroyImmediate(rig); }
         }
 
+        /// <summary>민감 반응 클립(스펙 2026-08-28 §4)의 손 위치 계약 — 각도가 아니라 월드 좌표를 잰다(HandTargets와 같은 이유).</summary>
+        [Test]
+        public void SensitiveClips_HandsLandOnGuardedRegions()
+        {
+            var rig = BuildExportRig(out var bones);
+            try
+            {
+                // 가슴 가림(s0_cover_flinch, 홀드 1.0s): 두 손목이 가슴 앞 영역(|x|≤0.20, y 1.00~1.40, z 0.00~0.25)
+                foreach (var bone in new[] { HumanBodyBones.LeftHand, HumanBodyBones.RightHand })
+                {
+                    var w = WorldPos(bones, "s0_cover_flinch", 1.0f, bone);
+                    Assert.LessOrEqual(Mathf.Abs(w.x), 0.20f, $"cover_flinch {bone} x={w.x:F3}");
+                    Assert.IsTrue(w.y >= 1.00f && w.y <= 1.40f, $"cover_flinch {bone} y={w.y:F3}");
+                    Assert.IsTrue(w.z >= 0.00f && w.z <= 0.25f, $"cover_flinch {bone} z={w.z:F3}");
+                }
+                // 아래 가림(s0_hands_guard, 홀드 1.0s): 두 손목이 골반 앞(|x|≤0.15, y 0.70~1.00, z 0.00~0.22)
+                foreach (var bone in new[] { HumanBodyBones.LeftHand, HumanBodyBones.RightHand })
+                {
+                    var w = WorldPos(bones, "s0_hands_guard", 1.0f, bone);
+                    Assert.LessOrEqual(Mathf.Abs(w.x), 0.15f, $"hands_guard {bone} x={w.x:F3}");
+                    Assert.IsTrue(w.y >= 0.70f && w.y <= 1.00f, $"hands_guard {bone} y={w.y:F3}");
+                    Assert.IsTrue(w.z >= 0.00f && w.z <= 0.22f, $"hands_guard {bone} z={w.z:F3}");
+                }
+            }
+            finally { Object.DestroyImmediate(rig); }
+        }
+
+        [Test]
+        public void SensitiveClips_AreRegisteredWithStagePrefixes()
+        {
+            string[] expected = { "s0_cover_flinch", "s1_shrink_back", "s2_swat_angry", "s0_hands_guard", "s1_crouch_shy", "s2_stomp_angry" };
+            foreach (var name in expected)
+                Assert.IsTrue(DefaultMotionCatalog.All.Any(e => e.FileName == name && (e.Bucket == "chest" || e.Bucket == "lower")),
+                    $"카탈로그에 {name} 없음");
+        }
+
         static string Fmt(Vector3 v) => $"({v.x:+0.000;-0.000}, {v.y:0.000}, {v.z:+0.000;-0.000})";
 
         /// <summary>클립을 t에서 샘플해 골격에 얹고 본의 월드 위치를 읽는다.</summary>
