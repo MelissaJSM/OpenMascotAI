@@ -29,7 +29,7 @@ namespace OpenMascotAI.Jarvis.Tools
         static readonly object Lock = new object();
         // 키 = 전체 경로, 값 = 폴더 여부.
         static Dictionary<string, bool> _entries = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-        static readonly List<FileSystemWatcher> _watchers = new List<FileSystemWatcher>();
+        static readonly List<IDisposable> _watchers = new List<IDisposable>();
         static string _cachePath;
         static string[] _roots = Array.Empty<string>();
         static bool _ready, _capReached, _dirty;
@@ -120,13 +120,13 @@ namespace OpenMascotAI.Jarvis.Tools
         /// </summary>
         public static void Stop()
         {
-            List<FileSystemWatcher> watchers;
+            List<IDisposable> watchers;
             string savePath = null; Dictionary<string, bool> saveEntries = null;
             lock (Lock)
             {
                 _cts?.Cancel(); _cts = null;
                 if (_watchers.Count == 0 && !_dirty) { _saveTimer?.Dispose(); _saveTimer = null; return; }
-                watchers = new List<FileSystemWatcher>(_watchers);
+                watchers = new List<IDisposable>(_watchers);
                 _watchers.Clear();
                 _saveTimer?.Dispose(); _saveTimer = null;
                 if (_dirty && _cachePath != null)
@@ -137,7 +137,7 @@ namespace OpenMascotAI.Jarvis.Tools
             }
             Task.Run(() =>
             {
-                foreach (var w in watchers) { try { w.EnableRaisingEvents = false; w.Dispose(); } catch (Exception) { } }
+                foreach (var w in watchers) { try { w.Dispose(); } catch (Exception) { } }
                 if (savePath != null) SaveSnapshot(savePath, saveEntries);
             });
         }
@@ -314,6 +314,9 @@ namespace OpenMascotAI.Jarvis.Tools
         }
 
         // ── 상주 감시 ───────────────────────────────────────────────────────
+        // FileSystemWatcher가 아니라 Win32DirectoryWatcher(ReadDirectoryChangesW 직접)인 이유:
+        // Unity(Mono) FSW는 감시 시작 시 하위 폴더를 스스로 열거해, Documents의 접근 거부 정션
+        // ("My Music" 등)에서 루트 전체 감시가 죽었다(실측 2026-08-28). 커널 알림은 열거가 없다.
         static void StartWatchers(CancellationToken token)
         {
             string[] roots; lock (Lock) roots = _roots;
@@ -322,21 +325,14 @@ namespace OpenMascotAI.Jarvis.Tools
                 if (token.IsCancellationRequested) return;
                 try
                 {
-                    var w = new FileSystemWatcher(root)
-                    {
-                        IncludeSubdirectories = true,
-                        InternalBufferSize = 64 * 1024,
-                        NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName,
-                    };
                     string r = root;
-                    w.Created += (_, e) => NotifyCreated(e.FullPath, r);
-                    w.Deleted += (_, e) => NotifyDeleted(e.FullPath);
-                    w.Renamed += (_, e) => { NotifyDeleted(e.OldFullPath); NotifyCreated(e.FullPath, r); };
-                    w.Error += (_, __) => QueueRescan();   // 버퍼 넘침 — 이벤트 유실이므로 전체 대조
-                    w.EnableRaisingEvents = true;
+                    var w = new Win32DirectoryWatcher(root,
+                        onCreated: p => NotifyCreated(p, r),
+                        onDeleted: NotifyDeleted,
+                        onLost: QueueRescan);   // 버퍼 넘침·핸들 오류 — 이벤트 유실이므로 전체 대조
                     lock (Lock)
                     {
-                        if (token.IsCancellationRequested) { w.EnableRaisingEvents = false; w.Dispose(); return; }
+                        if (token.IsCancellationRequested) { w.Dispose(); return; }
                         _watchers.Add(w);
                     }
                 }
