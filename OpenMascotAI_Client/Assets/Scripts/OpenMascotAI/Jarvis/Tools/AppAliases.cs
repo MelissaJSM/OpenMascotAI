@@ -33,6 +33,8 @@ namespace OpenMascotAI.Jarvis.Tools
         public static string Resolve(string nameOrPath)
         {
             if (string.IsNullOrWhiteSpace(nameOrPath)) return null;
+            var user = UserAliases.Lookup(nameOrPath);   // 사용자 별칭이 내장표보다 우선(2026-08-28)
+            if (user != null) return user;
             return Map.TryGetValue(nameOrPath.Trim(), out var v) ? v : null;
         }
 

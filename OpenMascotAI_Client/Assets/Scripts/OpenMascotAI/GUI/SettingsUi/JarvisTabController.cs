@@ -195,6 +195,17 @@ namespace OpenMascotAI.GUI.SettingsUi
             Row("최근 실행 기록 (20건)", "지우기", () => { _log?.Clear(); PaintHistory(); });
             _history = NoteText("—");
 
+            // 5.5) 사용자 별칭 (2026-08-28) — 내장 별칭·시작 메뉴 검색보다 우선하는 개인 등록표
+            Header("사용자 별칭");
+            Row("자주 쓰는 사이트·앱 직접 등록", "파일 편집", () =>
+            {
+                var r = OpenMascotAI.Jarvis.Tools.UserAliases.OpenForEdit();
+                if (!r.Ok) Debug.LogWarning("[JarvisTab] 별칭 파일 열기 실패: " + r.Error + " — " + r.Output);
+            });
+            NoteText("메모장이 열리면 \"이름 = 대상\" 형식으로 한 줄씩 적고 저장하세요. "
+                     + "대상이 https:// 주소면 사이트, 실행 파일 경로면 앱으로 동작하고, 저장하면 바로 반영됩니다. "
+                     + "예: 치지직생방 = https://chzzk.naver.com/lives");
+
             // 6) 고급
             Header("고급");
             ToggleRow("도구 턴에 페르소나 LoRA 사용",

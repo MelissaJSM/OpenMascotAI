@@ -173,6 +173,14 @@ namespace OpenMascotAI.Jarvis.Tools
         public static string SiteUrl(string alias)
         {
             if (string.IsNullOrWhiteSpace(alias)) return null;
+            // 사용자 별칭이 내장표보다 우선(2026-08-28) — URL로 정규화되는 값만 사이트로 본다
+            // (앱 경로가 등록된 이름이면 open_site가 아니라 launch_app 쪽에서 잡힌다).
+            var user = UserAliases.Lookup(alias);
+            if (user != null)
+            {
+                var normalized = NormalizeUrl(user);
+                if (normalized != null) return normalized;
+            }
             return Sites.TryGetValue(alias.Trim(), out var url) ? url : null;
         }
 

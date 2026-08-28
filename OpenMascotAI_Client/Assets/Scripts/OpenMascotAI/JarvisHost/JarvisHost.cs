@@ -75,6 +75,8 @@ namespace OpenMascotAI.JarvisHost
             var root = Path.GetDirectoryName(S.FilePath ?? SettingsPaths.ResolveDefault()) ?? Application.persistentDataPath;
             _dataDir = Path.Combine(root, "Jarvis");
             try { Directory.CreateDirectory(_dataDir); } catch (Exception e) { Debug.LogWarning("[JarvisHost] 데이터 폴더 생성 실패: " + e.Message); }
+            // 사용자 별칭(aliases.txt) — 도구 등록 전에 초기화해야 첫 tool_request부터 반영된다
+            OpenMascotAI.Jarvis.Tools.UserAliases.Initialize(_dataDir);
 
             // 저장소는 도구 등록보다 먼저 — 등록 직후 첫 tool_request가 들어와도 not_ready가 나오지 않게.
             try
