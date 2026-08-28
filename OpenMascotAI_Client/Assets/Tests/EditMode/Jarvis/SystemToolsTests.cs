@@ -36,7 +36,8 @@ namespace OpenMascotAI.Jarvis.Tests
             CollectionAssert.AreEquivalent(new[] { "set_volume", "get_volume", "set_mute", "set_app_volume", "power", "cancel_shutdown", "get_system_info", "get_battery", "empty_recycle_bin", "open_settings_page", "toggle_dark_mode", "set_wallpaper" }, sys.ConvertAll(t => t.Name));
             Assert.IsTrue(sys.TrueForAll(t => t.Category == "system"));
             var power = sys.Find(t => t.Name == "power");
-            Assert.IsNull(power.RiskGroup(new ToolArgs(new Dictionary<string, object> { ["action"] = "lock" })));
+            // 잠금 무확인 예외 제거(2026-08-28) — 잠금 포함 전 동작 power 확인
+            Assert.AreEqual("power", power.RiskGroup(new ToolArgs(new Dictionary<string, object> { ["action"] = "lock" })));
             Assert.AreEqual("power", power.RiskGroup(new ToolArgs(new Dictionary<string, object> { ["action"] = "shutdown" })));
             Assert.AreEqual("recycle", sys.Find(t => t.Name == "empty_recycle_bin").RiskGroup(new ToolArgs(null)));
             var disp = new List<IJarvisTool>(DisplayTools.Create());
