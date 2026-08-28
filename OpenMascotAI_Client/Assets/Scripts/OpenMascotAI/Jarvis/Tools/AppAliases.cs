@@ -141,11 +141,53 @@ namespace OpenMascotAI.Jarvis.Tools
         {
             if (string.IsNullOrWhiteSpace(nameOrPath)) return null;
             var alias = Resolve(nameOrPath);
-            if (alias != null) return alias;
+            if (alias != null)
+                return ResolveAliasExe(alias, nameOrPath, Native.Win32.FindOnPath,
+                    key => scanStartMenu ? AppTools.FindStartMenuShortcut(key) : AppTools.FindStartMenuShortcutCached(key));
             var norm = paths?.Normalize(nameOrPath);
             if (norm != null && (File.Exists(norm) || Directory.Exists(norm))) return norm;
             var lnk = scanStartMenu ? AppTools.FindStartMenuShortcut(nameOrPath) : AppTools.FindStartMenuShortcutCached(nameOrPath);
             return lnk ?? nameOrPath;   // 없으면 PATH/ShellExecute에 맡긴다
+        }
+
+        /// <summary>
+        /// 별칭이 준 실행 대상 확정. 맨 exe 이름은 ShellExecute가 System32·PATH·App Paths 등록 앱만 찾는다 —
+        /// 카카오톡처럼 App Paths 미등록 앱은 오류 2(파일 없음)로 죽는다(실측 2026-08-28). 그래서
+        /// PATH에서 못 찾으면 시작 메뉴 바로가기로 폴백한다: 입력 원문 → 같은 exe를 가리키는 별칭 동의어
+        /// ("카톡" 입력도 "카카오톡.lnk"를 찾도록) → exe 이름 순. 그래도 없으면 맨 이름 그대로
+        /// (App Paths 등록 앱은 ShellExecute가 마지막으로 찾아 준다).
+        /// onPath·findShortcut은 환경 의존이라 주입받는다(테스트가 순수하게 표를 검증할 수 있게).
+        /// </summary>
+        public static string ResolveAliasExe(string alias, string original, Func<string, bool> onPath, Func<string, string> findShortcut)
+        {
+            if (!IsBareExeName(alias)) return alias;        // URI(ms-settings:)·경로 지정은 그대로
+            if (onPath(alias)) return alias;                // 메모장·계산기·셸 호스트 — 기존 동작 유지
+            foreach (var key in ShortcutKeys(alias, original))
+            {
+                var lnk = findShortcut(key);
+                if (lnk != null) return lnk;
+            }
+            return alias;
+        }
+
+        /// <summary>경로·스킴 없이 exe 파일명만 있는가("KakaoTalk.exe") — 별칭표 값의 기본 꼴.</summary>
+        static bool IsBareExeName(string target)
+        {
+            if (string.IsNullOrWhiteSpace(target)) return false;
+            var t = target.Trim();
+            if (t.IndexOf('\\') >= 0 || t.IndexOf('/') >= 0 || t.IndexOf(':') >= 0) return false;
+            return t.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>시작 메뉴 폴백에서 시도할 검색어 — 입력 원문, 같은 exe의 별칭 동의어, exe 이름(중복 제거).</summary>
+        static IEnumerable<string> ShortcutKeys(string alias, string original)
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (!string.IsNullOrWhiteSpace(original) && seen.Add(original.Trim())) yield return original.Trim();
+            foreach (var kv in Map)
+                if (string.Equals(kv.Value, alias, StringComparison.OrdinalIgnoreCase) && seen.Add(kv.Key)) yield return kv.Key;
+            var bare = BaseName(alias);
+            if (bare.Length > 0 && seen.Add(bare)) yield return bare;
         }
 
         public static bool IsAllowedTarget(string target)

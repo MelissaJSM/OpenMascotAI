@@ -139,6 +139,23 @@ namespace OpenMascotAI.Jarvis.Tools.Native
         [DllImport("kernel32.dll")] public static extern bool GetSystemPowerStatus(out SYSTEM_POWER_STATUS lpSystemPowerStatus);
         // Environment.TickCount64는 Unity의 netstandard 프로파일에 없고 TickCount는 24.8일마다 뒤집힌다 — 부팅 후 밀리초는 여기서 직접 받는다.
         [DllImport("kernel32.dll")] public static extern ulong GetTickCount64();
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern int SearchPathW(string lpPath, string lpFileName, string lpExtension, int nBufferLength, StringBuilder lpBuffer, IntPtr lpFilePart);
+
+        /// <summary>
+        /// System32·현재 PATH에서 실행 파일이 찾아지는가 — ShellExecute가 맨 exe 이름으로 실행할 수 있는지의 근사.
+        /// (ShellExecute는 App Paths 레지스트리도 보지만, 거긴 못 찾아도 마지막 폴백이 어차피 맨 이름이라 무해하다.)
+        /// </summary>
+        public static bool FindOnPath(string fileName)
+        {
+            if (string.IsNullOrWhiteSpace(fileName)) return false;
+            try
+            {
+                var sb = new StringBuilder(520);
+                return SearchPathW(null, fileName.Trim(), null, sb.Capacity, sb, IntPtr.Zero) > 0;
+            }
+            catch (Exception) { return false; }
+        }
 
         // ── shell32 ──────────────────────────────────────────────────────
         [DllImport("shell32.dll", EntryPoint = "SHFileOperationW", CharSet = CharSet.Unicode, SetLastError = true)] public static extern int SHFileOperation(ref SHFILEOPSTRUCT lpFileOp);

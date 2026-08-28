@@ -206,6 +206,65 @@ namespace OpenMascotAI.Jarvis.Tests
             Assert.AreEqual("cmd.exe", AppAliases.ResolveTarget("cmd.exe", Paths(), false));
         }
 
+        // ── 별칭 exe 폴백(카카오톡 실측 2026-08-28: App Paths 미등록 앱은 맨 이름으로 못 연다) ──
+
+        /// <summary>PATH에서 찾아지면 기존처럼 맨 이름 그대로 — 시작 메뉴는 보지도 않는다.</summary>
+        [Test]
+        public void ResolveAliasExe_OnPath_KeepsBareName()
+        {
+            var r = AppAliases.ResolveAliasExe("notepad.exe", "메모장", _ => true,
+                                               _ => throw new System.InvalidOperationException("PATH에 있으면 시작 메뉴를 보면 안 된다"));
+            Assert.AreEqual("notepad.exe", r);
+        }
+
+        /// <summary>PATH에 없으면 시작 메뉴 바로가기로 폴백 — 입력 원문이 먼저다.</summary>
+        [Test]
+        public void ResolveAliasExe_OffPath_FallsBackToShortcut_ByOriginalName()
+        {
+            var r = AppAliases.ResolveAliasExe("KakaoTalk.exe", "카카오톡", _ => false,
+                                               key => key == "카카오톡" ? @"C:\SM\카카오톡.lnk" : null);
+            Assert.AreEqual(@"C:\SM\카카오톡.lnk", r);
+        }
+
+        /// <summary>"카톡"은 바로가기 이름과 부분 일치도 안 된다 — 같은 exe를 가리키는 동의어("카카오톡")로도 찾는다.</summary>
+        [Test]
+        public void ResolveAliasExe_OffPath_TriesAliasSynonyms()
+        {
+            var tried = new List<string>();
+            var r = AppAliases.ResolveAliasExe("KakaoTalk.exe", "카톡", _ => false,
+                                               key => { tried.Add(key); return key == "카카오톡" ? @"C:\SM\카카오톡.lnk" : null; });
+            Assert.AreEqual(@"C:\SM\카카오톡.lnk", r);
+            CollectionAssert.Contains(tried, "카톡");          // 원문이 먼저
+            CollectionAssert.Contains(tried, "카카오톡");
+        }
+
+        /// <summary>바로가기까지 없으면 맨 이름 그대로 — App Paths 등록 앱은 ShellExecute가 찾아 준다.</summary>
+        [Test]
+        public void ResolveAliasExe_NothingFound_ReturnsBareName()
+        {
+            var r = AppAliases.ResolveAliasExe("WINWORD.EXE", "워드", _ => false, _ => null);
+            Assert.AreEqual("WINWORD.EXE", r);
+        }
+
+        /// <summary>URI·경로 지정 별칭은 폴백 대상이 아니다 — 환경 조회 없이 그대로.</summary>
+        [Test]
+        public void ResolveAliasExe_UriOrPath_PassesThrough()
+        {
+            System.Func<string, bool> noPath = _ => throw new System.InvalidOperationException("조회하면 안 된다");
+            System.Func<string, string> noLnk = _ => throw new System.InvalidOperationException("조회하면 안 된다");
+            Assert.AreEqual("ms-settings:", AppAliases.ResolveAliasExe("ms-settings:", "설정", noPath, noLnk));
+            Assert.AreEqual("https://", AppAliases.ResolveAliasExe("https://", "브라우저", noPath, noLnk));
+            Assert.AreEqual(@"C:\x\a.exe", AppAliases.ResolveAliasExe(@"C:\x\a.exe", "a", noPath, noLnk));
+        }
+
+        /// <summary>실제 환경 훑기: System32 앱 별칭은 여전히 맨 이름으로 확정된다(SearchPathW 실호출).</summary>
+        [Test]
+        public void ResolveTarget_SystemApps_StayBareNames()
+        {
+            Assert.AreEqual("notepad.exe", AppAliases.ResolveTarget("메모장", Paths(), false));
+            Assert.AreEqual("calc.exe", AppAliases.ResolveTarget("계산기", Paths(), false));
+        }
+
         /// <summary>자기 자신(마스코트 프로세스)은 종료 대상 목록에 들어가면 안 된다.</summary>
         [Test]
         public void FindProcesses_NeverReturnsSelf()
