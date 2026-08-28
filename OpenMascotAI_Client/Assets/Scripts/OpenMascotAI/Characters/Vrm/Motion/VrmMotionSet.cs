@@ -110,6 +110,33 @@ namespace OpenMascotAI.Characters.Vrm.Motion
             return flat;
         }
 
+        /// <summary>정책 반영 픽(스펙 2026-08-28 모션 출처 §3): Author=기존 체인, Builtin=매니페스트 목록 건너뜀,
+        /// Mixed=매니페스트 후보+요청 버킷 후보 합산(합산 픽이 매니페스트 클립이면 source=SourceManifest).
+        /// Mixed에서 합산 풀이 비면 기존 체인(폴백 버킷→평탄)으로 계속 흘러간다.</summary>
+        public IVrmMotionClip PickBucket(string[] files, Dictionary<string, List<IVrmMotionClip>> byBucket,
+                                         string bucket, string fallbackBucket, List<IVrmMotionClip> flatDefaults,
+                                         Func<int> randIndex, IVrmMotionClip exclude,
+                                         MotionSourcePolicy policy, out string source)
+        {
+            if (policy == MotionSourcePolicy.Builtin)
+                return PickBucket(null, byBucket, bucket, fallbackBucket, flatDefaults, randIndex, exclude, out source);
+            if (policy == MotionSourcePolicy.Mixed)
+            {
+                var manifest = new List<IVrmMotionClip>();
+                if (files != null) foreach (var f in files) if (!string.IsNullOrEmpty(f) && Clips.TryGetValue(f, out var c)) manifest.Add(c);
+                var pooled = new List<IVrmMotionClip>(manifest);
+                if (byBucket != null && !string.IsNullOrEmpty(bucket) && byBucket.TryGetValue(bucket, out var bp)) pooled.AddRange(bp);
+                if (pooled.Count > 0)
+                {
+                    var picked = Pick(null, pooled, randIndex, exclude);
+                    if (picked != null) { source = manifest.Contains(picked) ? SourceManifest : bucket; return picked; }
+                }
+                // 합산 풀이 비었거나 못 골랐다 → 기존 체인(매니페스트 없이)으로 폴백
+                return PickBucket(null, byBucket, bucket, fallbackBucket, flatDefaults, randIndex, exclude, out source);
+            }
+            return PickBucket(files, byBucket, bucket, fallbackBucket, flatDefaults, randIndex, exclude, out source);
+        }
+
         /// <summary>
         /// 폴더 .vrma(매니페스트 idle/touch/그룹 목록의 합집합)와 기본 세트를 동기 로드. 실패는 diagnostics에.
         /// LoadRoutine을 그 자리에서 끝까지 돌리는 것뿐이라 결과 상태는 프레임 분산판과 완전히 같다

@@ -21,5 +21,52 @@ namespace OpenMascotAI.Characters.Tests
             var junk = CharacterManifest.FromJson("{\"schemaVersion\":2,\"motionSource\":\"banana\"}");
             Assert.AreEqual(MotionSourcePolicy.Author, junk.MotionSource);
         }
+
+        sealed class FakeClip : OpenMascotAI.Characters.Vrm.Motion.IVrmMotionClip
+        {
+            public string Name { get; set; } = "";
+            public float Length => 1f; public float FadeInTime => 0.5f; public float FadeOutTime => 0.5f;
+        }
+
+        [Test]
+        public void PickBucket_Builtin_SkipsManifestList()
+        {
+            var set = new OpenMascotAI.Characters.Vrm.Motion.VrmMotionSet();
+            var authorClip = new FakeClip { Name = "author.vrma" };
+            var bucketClip = new FakeClip { Name = "bucket.vrma" };
+            set.Clips["author.vrma"] = authorClip;
+            var byBucket = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<OpenMascotAI.Characters.Vrm.Motion.IVrmMotionClip>>
+            { ["body"] = new() { bucketClip } };
+            // Author: 매니페스트 목록 우선
+            var a = set.PickBucket(new[] { "author.vrma" }, byBucket, "body", "general", null, () => 0, null,
+                                   MotionSourcePolicy.Author, out var srcA);
+            Assert.AreSame(authorClip, a); Assert.AreEqual(OpenMascotAI.Characters.Vrm.Motion.VrmMotionSet.SourceManifest, srcA);
+            // Builtin: 목록 무시 → 버킷
+            var b = set.PickBucket(new[] { "author.vrma" }, byBucket, "body", "general", null, () => 0, null,
+                                   MotionSourcePolicy.Builtin, out var srcB);
+            Assert.AreSame(bucketClip, b); Assert.AreEqual("body", srcB);
+        }
+
+        [Test]
+        public void PickBucket_Mixed_PoolsBothAndReportsSource()
+        {
+            var set = new OpenMascotAI.Characters.Vrm.Motion.VrmMotionSet();
+            var authorClip = new FakeClip { Name = "author.vrma" };
+            var bucketClip = new FakeClip { Name = "bucket.vrma" };
+            set.Clips["author.vrma"] = authorClip;
+            var byBucket = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<OpenMascotAI.Characters.Vrm.Motion.IVrmMotionClip>>
+            { ["body"] = new() { bucketClip } };
+            // randIndex 0 → 합산 풀의 첫 후보(매니페스트 쪽), 1 → 버킷 쪽. Pick의 나머지 연산 규약과 동일.
+            var m0 = set.PickBucket(new[] { "author.vrma" }, byBucket, "body", "general", null, () => 0, null,
+                                    MotionSourcePolicy.Mixed, out var src0);
+            var m1 = set.PickBucket(new[] { "author.vrma" }, byBucket, "body", "general", null, () => 1, null,
+                                    MotionSourcePolicy.Mixed, out var src1);
+            Assert.AreSame(authorClip, m0); Assert.AreEqual(OpenMascotAI.Characters.Vrm.Motion.VrmMotionSet.SourceManifest, src0);
+            Assert.AreSame(bucketClip, m1); Assert.AreEqual("body", src1);
+            // 매니페스트 후보가 없으면 Mixed는 기존 체인과 동일
+            var m2 = set.PickBucket(null, byBucket, "body", "general", null, () => 0, null,
+                                    MotionSourcePolicy.Mixed, out var src2);
+            Assert.AreSame(bucketClip, m2); Assert.AreEqual("body", src2);
+        }
     }
 }
