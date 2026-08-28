@@ -16,6 +16,10 @@ namespace OpenMascotAI.JarvisHost
     public sealed class JarvisConfirmPanel : MonoBehaviour
     {
         const string CloneName = "JarvisConfirm";
+        // 원본(캐릭터 알림)은 300×200 소형 카드 + 고정 크기 디머다. 도구 확인은 인자·스크립트
+        // 전문이 실려 그 크기로는 잘리고, 바탕화면 위에 반투명 상자가 어중간하게 떠 구버전
+        // 팝업처럼 보인다(2026-08-28 스크린샷 제보). 복제본만 키운다 — 씬 원본·다른 팝업은 소형 유지.
+        const float CardWidth = 560f, CardHeight = 380f, HeadHeight = 40f, BottomHeight = 50f;
         Transform _popup; TMP_Text _head, _main; Button _yes, _no, _close;
         ScrollRect _scroll;
         Action<bool> _onAnswer; Coroutine _countdown; bool _open; ConfirmRequest _req;
@@ -57,6 +61,9 @@ namespace OpenMascotAI.JarvisHost
             _yes.onClick.AddListener(() => Answer(true));
             _no.onClick.AddListener(() => Answer(false));
             if (_close != null) { _close.onClick.RemoveAllListeners(); _close.onClick.AddListener(() => Answer(false)); }
+
+            Enlarge();
+
             // 셸 스크립트 전문을 보여줘야 하므로 자르지 않는다 — 본문 영역을 스크롤 박스로 바꿔 넘치는 만큼 굴린다.
             _main.textWrappingMode = TextWrappingModes.Normal; _main.overflowMode = TextOverflowModes.Overflow;
             _scroll = BuildScroll(_main);
@@ -102,6 +109,44 @@ namespace OpenMascotAI.JarvisHost
             if (!_open) return;
             if (_req != null) _req.TimedOut = true;
             Answer(false);
+        }
+
+        /// <summary>
+        /// 복제본 확장 — ① 디머(반투명 배경)를 화면 전체로: 확인이 떠 있는 동안은 모달이므로
+        /// 바탕 전체가 살짝 어두워지는 것이 맞고, 클릭스루 등록 사각형도 전체가 되어 팝업 밖
+        /// 오클릭이 바탕화면으로 새지 않는다. ② 카드를 도구 확인 크기(560×380)로: 헤더 40 ·
+        /// 본문(나머지) · 버튼줄 50 구성은 원본 세로 레이아웃 그대로, 본문 높이만 늘린다.
+        /// 본문 텍스트는 컨테이너에 여백 스트레치로 다시 붙이고(원본은 소형 카드 기준 rect),
+        /// ✕도 카드 우상단에 다시 고정한다. BuildScroll보다 먼저 불러야 뷰포트가 커진 rect를 물려받는다.
+        /// </summary>
+        void Enlarge()
+        {
+            var root = (RectTransform)_popup;
+            root.anchorMin = Vector2.zero; root.anchorMax = Vector2.one;
+            root.pivot = new Vector2(0.5f, 0.5f);
+            root.offsetMin = Vector2.zero; root.offsetMax = Vector2.zero;
+
+            var card = _popup.Find("Alert") as RectTransform;
+            if (card == null) return;
+            card.sizeDelta = new Vector2(CardWidth, CardHeight);
+
+            var main = _main.rectTransform.parent as RectTransform;   // Alert/Main
+            if (main != null && main != card)
+                main.sizeDelta = new Vector2(main.sizeDelta.x, CardHeight - HeadHeight - BottomHeight);
+
+            var text = _main.rectTransform;
+            text.anchorMin = Vector2.zero; text.anchorMax = Vector2.one;
+            text.pivot = new Vector2(0.5f, 1f);
+            text.offsetMin = new Vector2(20f, 10f); text.offsetMax = new Vector2(-20f, -10f);
+            _main.alignment = TextAlignmentOptions.TopLeft;   // 인자·스크립트가 실리는 본문 — 가운데 정렬은 읽기 어렵다
+
+            if (_close != null)
+            {
+                var close = (RectTransform)_close.transform;
+                close.anchorMin = close.anchorMax = new Vector2(1f, 1f);
+                close.pivot = new Vector2(0.5f, 0.5f);
+                close.anchoredPosition = new Vector2(-HeadHeight * 0.5f, -HeadHeight * 0.5f);
+            }
         }
 
         /// <summary>
