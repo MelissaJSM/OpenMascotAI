@@ -66,7 +66,7 @@ def test_build_tools_every_category_has_at_least_one_tool():
     ("move_to_recycle_bin", {"path": "a.txt"}, {}, "confirm"),
     ("move_to_recycle_bin", {"path": "a.txt"}, {"confirm_recycle": False}, "safe"),
     ("move_to_recycle_bin", {"path": "a.txt"}, {"confirm_master": False}, "safe"),
-    ("power", {"action": "lock"}, {}, "safe"),
+    ("power", {"action": "lock"}, {}, "confirm"),   # 잠금 무확인 예외 제거(2026-08-28)
     ("power", {"action": "shutdown"}, {}, "confirm"),
     ("close_app", {"name": "notepad"}, {}, "safe"),
     ("close_app", {"name": "notepad", "force": True}, {}, "confirm"),
