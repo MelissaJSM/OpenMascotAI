@@ -108,7 +108,7 @@ namespace OpenMascotAI.EditorTools
                 // 오히려 요구한다. 두 베이커의 규칙이 충돌해 2026-08-2X 이후 CharacterUiBaker.Bake가 항상 실패했다
                 // (2026-08-28 발견). 각 베이커는 자기 영역만 검증한다 — 이 규칙(레이아웃 그룹 밑 CSF 금지)만
                 // 디버그 탭 서브트리를 제외하고, 위의 다른 검사(childControlHeight·루트 CSF)는 그대로 적용한다.
-                if (tab.name != "Debug")
+                if (tab.name != DebugTabBaker.PageName)
                     foreach (var csf in content.GetComponentsInChildren<ContentSizeFitter>(true))
                         if (csf.transform != content && csf.transform.parent != null && csf.transform.parent.GetComponent<LayoutGroup>() != null)
                             throw new Exception("SelfCheck: 설정 탭의 레이아웃 그룹 밑 ContentSizeFitter: " + PathOf(csf.transform));
