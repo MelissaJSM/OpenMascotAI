@@ -254,6 +254,18 @@ namespace OpenMascotAI.Characters
                     if (i >= 0) canon[i].file = CharacterPaths.NormalizeRelative(e.file);
                 }
             emotionImages = canon;
+
+            // 민감 부위 그룹(스펙 2026-08-28)은 항상 존재해야 매핑 UI에 노출되고 3D 그룹 토큰 매칭이 된다.
+            // 기존 캐릭터(구 매니페스트)도 로드 시 여기서 보충된다. Live2D는 drawableIdPrefixes를 비워 두고 사용자가 매핑한다.
+            foreach (var token in new[] { Vrm.VrmBoneGroups.Chest, Vrm.VrmBoneGroups.LowerBody })
+            {
+                bool exists = false;
+                foreach (var g in partGroups) if (g != null && g.name == token) { exists = true; break; }
+                if (exists) continue;
+                var list = new List<PartGroup>(partGroups)
+                { new PartGroup { name = token, bones = new[] { token }, motions = new string[0], drawableIdPrefixes = new string[0] } };
+                partGroups = list.ToArray();
+            }
         }
 
         /// <summary>원자적 저장(SettingsStore.Save와 동일 취지) — 임시 파일 경유 후 교체, 성공 시에만 true.</summary>

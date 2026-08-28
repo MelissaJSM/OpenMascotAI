@@ -119,6 +119,24 @@ namespace OpenMascotAI.Characters.Tests
         }
 
         [Test]
+        public void Manifest_NormalizeAppendsSensitiveGroups()
+        {
+            var m = CharacterManifest.FromJson("{\"schemaVersion\":2,\"displayName\":\"t\"}");
+            bool chest = false, lower = false;
+            foreach (var g in m.partGroups)
+            {
+                if (g.name == VrmBoneGroups.Chest) { chest = true; Assert.Contains(VrmBoneGroups.Chest, g.bones); }
+                if (g.name == VrmBoneGroups.LowerBody) lower = true;
+            }
+            Assert.IsTrue(chest && lower, "기존 매니페스트에도 민감 그룹이 보충돼야 매핑 UI에 노출된다");
+            // 이미 있으면 중복 추가하지 않는다
+            var again = CharacterManifest.FromJson(UnityEngine.JsonUtility.ToJson(m));
+            int count = 0;
+            foreach (var g in again.partGroups) if (g.name == VrmBoneGroups.Chest) count++;
+            Assert.AreEqual(1, count);
+        }
+
+        [Test]
         public void ProceduralReaction_DampsToZeroAndFadesCheek()
         {
             var r = new ProceduralTouchReaction();
