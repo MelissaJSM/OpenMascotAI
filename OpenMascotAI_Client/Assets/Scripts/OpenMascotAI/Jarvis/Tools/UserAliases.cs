@@ -114,7 +114,8 @@ namespace OpenMascotAI.Jarvis.Tools
             var url = WebTools.NormalizeUrl(target);
             if (url != null)
             {
-                if (!await WebTools.HostResolvesAsync(url))
+                // ConfigureAwait(false) — 파일 추가는 스레드 무관(잠금 보호), 블로킹 대기 호출자와 교착 방지
+                if (!await WebTools.HostResolvesAsync(url).ConfigureAwait(false))
                     return ToolOutcome.Failure("host_not_found", "존재하지 않는 주소예요 — 정확한 주소를 확인해 주세요");
                 target = url;
             }

@@ -248,7 +248,9 @@ namespace OpenMascotAI.Jarvis.Tools
             }
             catch { return false; }
             var lookup = System.Net.Dns.GetHostAddressesAsync(host);
-            var done = await Task.WhenAny(lookup, Task.Delay(2000));
+            // ConfigureAwait(false) — 메인스레드를 막고 결과를 기다리는 호출자(EditMode 테스트의
+            // GetResult 등)와 교착하지 않게 연속 실행을 스레드풀로 보낸다(디스패처 주석의 함정).
+            var done = await Task.WhenAny(lookup, Task.Delay(2000)).ConfigureAwait(false);
             if (done != lookup)
             {
                 // 시간 초과 — 늦게 끝난 조회의 예외가 미관찰 예외로 남지 않게 관찰만 붙인다
