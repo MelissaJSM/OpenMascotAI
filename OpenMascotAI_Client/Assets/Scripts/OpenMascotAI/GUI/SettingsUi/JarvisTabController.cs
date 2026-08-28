@@ -202,6 +202,8 @@ namespace OpenMascotAI.GUI.SettingsUi
                 () => A.jarvis.fileIndexOn, v => A.jarvis.fileIndexOn = v);
             ToggleRow("  ├ 범위를 내 폴더 전체로 (끄면 바탕화면·문서·다운로드·사진·동영상·음악)",
                 () => A.jarvis.fileIndexFullProfile, v => A.jarvis.fileIndexFullProfile = v);
+            ToggleRow("  ├ 범위를 모든 드라이브로 — 고정 드라이브 전체, 위 옵션보다 우선 (첫 색인 오래 걸림)",
+                () => A.jarvis.fileIndexAllDrives, v => A.jarvis.fileIndexAllDrives = v);
             ToggleRow("  └ 상주 감시 — 파일 생성·삭제를 실시간 반영",
                 () => A.jarvis.fileIndexWatch, v => A.jarvis.fileIndexWatch = v);
             NoteText("색인이 꺼져 있거나 범위 밖 폴더는 예전처럼 실시간으로 훑습니다. "

@@ -67,16 +67,23 @@ namespace OpenMascotAI.Jarvis.Tests
         public void IsUnderRoot_Table(string path, string root, bool expected)
             => Assert.AreEqual(expected, FileIndex.IsUnderRoot(path, root));
 
+        /// <summary>캐시 v2 왕복 — 저장 후 완전 리셋하고 재기동하면 재스캔(10초 지연) 전에
+        /// 캐시 로드만으로 검색이 되는지. 포맷은 내부지만 왕복 동작으로 계약을 못 박는다.</summary>
         [Test]
-        public void CacheText_RoundTrips_AndRejectsBadHeader()
+        public void Cache_RoundTrips_AcrossRestart()
         {
-            var src = new Dictionary<string, bool> { [@"C:\u\a.txt"] = false, [@"C:\u\sub"] = true };
-            var parsed = FileIndex.ParseCacheText(FileIndex.WriteCacheText(src));
-            Assert.AreEqual(2, parsed.Count);
-            Assert.IsFalse(parsed[@"C:\u\a.txt"]);
-            Assert.IsTrue(parsed[@"C:\u\sub"]);
-            Assert.IsNull(FileIndex.ParseCacheText("v999\nC:\\x"));
-            Assert.IsNull(FileIndex.ParseCacheText(""));
+            BuildTree();
+            StartOnTemp();
+            FileIndex.SaveCacheNowForTest();
+            FileIndex.Start(null);   // 완전 리셋(비활성)
+            Assert.IsNull(FileIndex.Search("보고서", 50));
+
+            FileIndex.Start(_data, new[] { _root }, log: null, watch: false);
+            for (int i = 0; i < 300 && !FileIndex.IsReady; i++) System.Threading.Thread.Sleep(10);
+            Assert.IsTrue(FileIndex.IsReady, "캐시 로드만으로 준비돼야 한다(재스캔은 10초 뒤)");
+            var r = FileIndex.Search("보고서", 50);
+            Assert.AreEqual(1, r.Count);
+            StringAssert.EndsWith("보고서.txt", r[0]);
         }
 
         // ── 통합(임시 폴더) ─────────────────────────────────────────────────
@@ -138,19 +145,21 @@ namespace OpenMascotAI.Jarvis.Tests
         }
 
         [Test]
-        public void CandidateFiles_ListsIndexedFilesOnly_WithRootScope()
+        public void CandidateFiles_ListsIndexedFilesOnly_WithRootScopeAndNameFilter()
         {
             FileIndex.Start(null);
-            Assert.IsNull(FileIndex.CandidateFiles(), "미준비면 null(호출자 폴백)");
+            Assert.IsNull(FileIndex.CandidateFiles(null, _ => true, 100), "미준비면 null(호출자 폴백)");
             BuildTree();
             StartOnTemp();
-            var all = FileIndex.CandidateFiles();
+            var all = FileIndex.CandidateFiles(null, _ => true, 100);
             Assert.AreEqual(2, all.Count, "파일만 — 폴더·제외 폴더(.git/node_modules) 내부는 빠진다");
             CollectionAssert.Contains(all, Path.Combine(_root, "보고서.txt"));
             CollectionAssert.Contains(all, Path.Combine(_root, "sub", "b.png"));
-            Assert.IsNull(FileIndex.CandidateFiles(@"C:\definitely\outside"), "색인 밖 root면 null");
+            Assert.IsNull(FileIndex.CandidateFiles(@"C:\definitely\outside", _ => true, 100), "색인 밖 root면 null");
             CollectionAssert.AreEqual(new[] { Path.Combine(_root, "sub", "b.png") },
-                FileIndex.CandidateFiles(Path.Combine(_root, "sub")));
+                FileIndex.CandidateFiles(Path.Combine(_root, "sub"), _ => true, 100));
+            CollectionAssert.AreEqual(new[] { Path.Combine(_root, "sub", "b.png") },
+                FileIndex.CandidateFiles(null, n => n.EndsWith(".png"), 100), "이름 필터는 색인 안에서 적용");
         }
 
         /// <summary>내용 검색이 색인 경로를 실제로 타는지 — 색인은 .git을 후보에서 빼고

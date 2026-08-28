@@ -43,13 +43,14 @@ namespace OpenMascotAI.Jarvis.Tools
             // 범위는 색인 루트 전체(find_files와 동일하게 넓어짐). 파일 개수 상한은 "실제로 연 파일"
             // 기준 — 후보 나열은 공짜이므로 이름 필터 탈락을 세지 않는다. 미준비·색인 밖 root·색인
             // 꺼짐이면 null이 와 기존 워크 폴백.
-            var indexed = FileIndex.CandidateFiles(a.Has("root") ? P.Normalize(a.GetString("root")) : null);
+            var indexed = FileIndex.CandidateFiles(
+                a.Has("root") ? P.Normalize(a.GetString("root")) : null,
+                name => MatchesAny(name, globs), fileCap);
             if (indexed != null)
             {
                 foreach (var file in indexed)
                 {
                     if (ct.IsCancellationRequested || sw.ElapsedMilliseconds > budgetMs || scanned >= fileCap) { stopped = true; break; }
-                    if (!MatchesAny(Path.GetFileName(file), globs)) continue;
                     scanned++;
                     // find_files와 같은 절대 경로를 그대로 적는다 — 모델이 결과를 바로 read_text_file·open_path에 넘길 수 있게.
                     hits += ScanFile(file, query, Full(file), max - hits, sb, ct);
