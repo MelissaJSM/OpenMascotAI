@@ -15,6 +15,8 @@ namespace OpenMascotAI.Characters.Tests
             m.MotionSource = MotionSourcePolicy.Builtin;
             var again = CharacterManifest.FromJson(UnityEngine.JsonUtility.ToJson(m));
             Assert.AreEqual(MotionSourcePolicy.Builtin, again.MotionSource);
+            m.MotionSource = MotionSourcePolicy.Mixed;
+            Assert.AreEqual(MotionSourcePolicy.Mixed, CharacterManifest.FromJson(UnityEngine.JsonUtility.ToJson(m)).MotionSource);
             // 알 수 없는 값은 Author로 보정
             var junk = CharacterManifest.FromJson("{\"schemaVersion\":2,\"motionSource\":\"banana\"}");
             Assert.AreEqual(MotionSourcePolicy.Author, junk.MotionSource);

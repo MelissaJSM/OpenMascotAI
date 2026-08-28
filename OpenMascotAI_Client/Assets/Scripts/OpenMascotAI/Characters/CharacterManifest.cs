@@ -20,6 +20,10 @@ namespace OpenMascotAI.Characters
     /// <summary>캐릭터 종류(스펙 2026-08-17 §3.2). 매니페스트 `type` 문자열 ↔ enum.</summary>
     public enum CharacterKind { Live2D, Vrm }
 
+    /// <summary>캐릭터별 모션 출처 정책(스펙 2026-08-28 모션 출처 §1). 매니페스트 motionSource로 직렬화.
+    /// Author = 원작자 우선(현행: 원작자 목록 있으면 그것, 없으면 내장 폴백), Builtin = 내장만, Mixed = 합산.</summary>
+    public enum MotionSourcePolicy { Author, Builtin, Mixed }
+
     [Serializable] public class ExpressionSlot { public string slot = ""; public string file = ""; }
 
     /// <summary>감정 이미지 슬롯(스펙 2026-08-16 §3.2) — ExpressionSlot과 같은 꼴, 혼용 방지를 위해 별도 타입.</summary>
