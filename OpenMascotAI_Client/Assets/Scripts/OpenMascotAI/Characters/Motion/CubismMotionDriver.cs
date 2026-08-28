@@ -18,6 +18,12 @@ namespace OpenMascotAI.Characters.Motion
         Dictionary<string, CubismPart> _parts;
         CubismRenderController _render;
 
+        /// <summary>민감 부위 절차 반응(스펙 2026-08-28 §6). 진동은 twist=true일 때만, 홍조는 항상.</summary>
+        readonly ProceduralTouchReaction _touch = new ProceduralTouchReaction();
+        bool _touchTwist;
+
+        public void StartTouchReaction(int stage, bool twist) { _touch.Start(stage, Time.time); _touchTwist = twist; }
+
         public int ExecutionOrder => CubismUpdateExecutionOrder.CubismFadeController;
         public bool NeedsUpdateOnEditing => false;
         public bool HasUpdateController { get; set; }
@@ -40,6 +46,7 @@ namespace OpenMascotAI.Characters.Motion
         public void Unbind()
         {
             Player.StopAll();
+            _touch.Stop();
             _params = null;
             _parts = null;
             _render = null;
@@ -49,7 +56,22 @@ namespace OpenMascotAI.Characters.Motion
         {
             if (_params == null) return;
             Player.Update(Time.time, this);
+
+            if (_touch.IsActive(Time.time))
+            {
+                var o = _touch.Sample(Time.time);
+                if (_touchTwist)
+                {
+                    AddParam("ParamBodyAngleX", o.BodyX); AddParam("ParamBodyAngleZ", o.BodyZ);
+                    AddParam("ParamAngleX", o.AngleX); AddParam("ParamAngleZ", o.AngleZ);
+                }
+                // 홍조는 덮어쓰기(모션과 합산하면 1을 넘는다) — 파라미터가 없는 모델은 조용히 생략
+                SetParameter("ParamCheek", o.Cheek);
+            }
         }
+
+        void AddParam(string id, float delta)
+        { if (_params != null && _params.TryGetValue(id, out var p)) p.Value += delta; }
 
         // SDK 컨트롤러와 같은 규약: UpdateController가 없을 때만 자체 LateUpdate로 구동
         void LateUpdate() { if (!HasUpdateController) OnLateUpdate(); }
