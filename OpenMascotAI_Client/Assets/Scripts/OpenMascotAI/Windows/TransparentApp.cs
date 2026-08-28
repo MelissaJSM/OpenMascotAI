@@ -151,6 +151,9 @@ namespace OpenMascotAI.Windows
             S.EnsureInitialized();
             ApplyCaptureVisibility(S.Current.desktop.captureVisible);
 
+            // 자동 시작 값 갱신 — 업데이트·폴더 이동으로 exe 경로가 바뀌어도 유지. 토글 OFF면 손대지 않는다.
+            if (S.Current.misc.launchOnStartup) StartupRegistrar.Sync(true);
+
             // 창 속성을 변경하기 전에 원래 상태 백업
             _originalStyle = GetWindowLong(_hWnd, GwlExstyle);
 

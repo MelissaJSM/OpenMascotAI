@@ -178,6 +178,9 @@ namespace OpenMascotAI.GUI.SettingsUi
             AddDropdown(Pick(dd, (int)UISettingEnums.DropDownEnum.Notification, "Notification"),
                 () => S.misc.alertNotification, v => S.misc.alertNotification = v,
                 v => { if (gm.NotificationManager != null) gm.NotificationManager.SetMode(v); });
+            // 레지스트리 반영은 커밋 부수효과(SettingController.RunCommitSideEffects) — 미리보기 없음
+            AddToggle(Pick(tg, (int)UISettingEnums.TogglesEnum.IsLaunchOnStartup, "IsLaunchOnStartup"),
+                () => S.misc.launchOnStartup, v => S.misc.launchOnStartup = v);
         }
 
         /// <summary>구 SetMotionCheck: 대기 모션 토글 조합에 따른 슬라이더 표시.</summary>

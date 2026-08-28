@@ -123,6 +123,9 @@ namespace OpenMascotAI.Settings
         /// <summary>로그창 '대화만 보기' — 시스템이 먼저 말을 건 턴(알림 감지·화면 관찰)을 숨긴다.
         /// 설정창이 아니라 로그창 툴바에서 켜므로 Current에 직접 기록한다(CarryOverExternalFields가 이월).</summary>
         public bool logConversationOnly = false;
+        /// <summary>윈도우 시작 시 자동 실행(HKCU Run) — 레지스트리 반영은 StartupRegistrar.Sync
+        /// (커밋 부수효과·부팅 갱신). 설정창 기타 탭 토글이 Draft를 편집한다.</summary>
+        public bool launchOnStartup = false;
     }
 
     [Serializable]

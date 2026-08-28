@@ -227,6 +227,8 @@ namespace OpenMascotAI.GUI
             IsCaptureVisible = 12,
             [Tooltip("시작할 때 업데이트 확인 (업데이트 탭)")]
             IsUpdateCheckOnStartup = 13,
+            [Tooltip("윈도우 시작 시 자동 실행 (기타 탭)")]
+            IsLaunchOnStartup = 14,
         }
 
         /// <summary>

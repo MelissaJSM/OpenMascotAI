@@ -423,6 +423,9 @@ namespace OpenMascotAI.Server
                 else Debug.LogWarning("[Setting] TransparentApp 미발견 — 모니터 이동 생략(에디터에선 정상)");
             }
 
+            // 윈도우 시작 시 자동 실행 — 멱등 동기화(ON=현재 exe 경로 기록, OFF=값 삭제). 에디터 no-op.
+            if (s != null) OpenMascotAI.Windows.StartupRegistrar.Sync(s.misc.launchOnStartup);
+
             // 대기 모션 상태 재판정 + 위젯 재동기화 (구 IsIdleMotion*Controller(false) 후처리).
             // 미러가 갱신된 뒤라 IdleCharacterAction이 확정값으로 코루틴을 다시 건다.
             if (_gameManager != null && _gameManager.SettingsBindings != null)
