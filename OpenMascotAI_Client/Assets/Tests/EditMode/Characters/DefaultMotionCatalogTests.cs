@@ -162,6 +162,11 @@ namespace OpenMascotAI.Characters.Tests
             ("pull_away", 0.75f, HumanBodyBones.LeftHand, new Vector3(-0.433f, 1.013f, -0.040f)),
             // 손 잡기 — 손이 잡아주는 사람 쪽(앞)으로 이끌린다(옛 값은 등 뒤 z −0.08)
             ("hold_hand", 1.60f, HumanBodyBones.LeftHand, new Vector3(-0.554f, 1.186f, 0.043f)),
+            // 민감 반응 — 가슴 가림(자기 포옹 팔)·아래 가림(2026-08-28 실측)
+            ("s0_cover_flinch", 1.0f, HumanBodyBones.LeftHand, new Vector3(0.033f, 1.309f, 0.195f)),
+            ("s0_cover_flinch", 1.0f, HumanBodyBones.RightHand, new Vector3(-0.095f, 1.366f, 0.126f)),
+            ("s0_hands_guard", 1.0f, HumanBodyBones.LeftHand, new Vector3(-0.096f, 0.929f, 0.036f)),
+            ("s0_hands_guard", 1.0f, HumanBodyBones.RightHand, new Vector3(0.092f, 0.927f, 0.035f)),
         };
 
         [Test]
