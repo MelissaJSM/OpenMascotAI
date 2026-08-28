@@ -451,6 +451,50 @@ namespace OpenMascotAI.Characters.Tests
             finally { Object.DestroyImmediate(rig); }
         }
 
+        /// <summary>전 클립 공통, 발 X 변위(안식 자세 기준)의 순간 상한(m).</summary>
+        const float TransientFootShiftX = 0.020f;
+
+        /// <summary>
+        /// 왕복형 체중 이동도 발을 옆으로 몇 cm씩 끌면 안 된다.
+        ///
+        /// AllClips_DoNotParkSideways는 시간 평균만 재서 좌우 왕복(sway·light_step·sway_wait류)을
+        /// 통과시켰는데, 그 클립들은 순간적으로 골반 roll 4~6°가 발을 한쪽으로 4~10cm씩 끌었다 —
+        /// 화면에서는 "캐릭터가 왼쪽으로 살짝 이동했다가 원위치"로 보인다(2026-08-28 2차 제보:
+        /// 평균 상한 도입 후에도 대기 모션에서 재현). 순간 |Δx|를 상한으로 잡아 왕복형까지 막는다.
+        /// 체중 이동 인상은 골반 roll(+양쪽 허벅지 카운터 roll로 발 고정)·척추 기울기가 만든다.
+        /// </summary>
+        [Test]
+        public void AllClips_KeepFeetNearHome()
+        {
+            var rig = BuildExportRig(out var bones);
+            try
+            {
+                var bad = new List<string>();
+                foreach (var e in DefaultMotionCatalog.All)
+                {
+                    var b = e.Build();
+                    foreach (var foot in new[] { HumanBodyBones.LeftFoot, HumanBodyBones.RightFoot })
+                    {
+                        ApplyExportPose(bones, b.SampleAt(0f));
+                        float restX = bones[foot].position.x;
+                        float worst = 0f; float worstT = 0f;
+                        const int samples = 60;
+                        for (int i = 0; i <= samples; i++)
+                        {
+                            float t = b.Length * i / samples;
+                            ApplyExportPose(bones, b.SampleAt(t));
+                            float dx = bones[foot].position.x - restX;
+                            if (Mathf.Abs(dx) > Mathf.Abs(worst)) { worst = dx; worstT = t; }
+                        }
+                        if (Mathf.Abs(worst) > TransientFootShiftX)
+                            bad.Add($"{Id(e)} {foot} 순간 좌우 이동 {worst:+0.000;-0.000} m (t={worstT:0.00}s) > ±{TransientFootShiftX:F3}");
+                    }
+                }
+                Assert.IsEmpty(bad, "발이 옆으로 쓸린다 — 골반 roll엔 양쪽 허벅지 카운터 roll, X 오프셋은 ±0.012 이하로:\n" + string.Join("\n", bad));
+            }
+            finally { Object.DestroyImmediate(rig); }
+        }
+
         /// <summary>민감 반응 클립(스펙 2026-08-28 §4)의 손 위치 계약 — 각도가 아니라 월드 좌표를 잰다(HandTargets와 같은 이유).</summary>
         [Test]
         public void SensitiveClips_HandsLandOnGuardedRegions()

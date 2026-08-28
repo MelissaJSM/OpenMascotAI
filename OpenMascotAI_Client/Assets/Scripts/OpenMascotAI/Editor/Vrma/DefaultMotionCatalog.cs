@@ -186,22 +186,26 @@ namespace OpenMascotAI.Vrma
             => new VrmaBuilder("sway", 4.4f)
                 .Key(0f, p => { })
                 .Key(1.1f, p => p
-                    .Set(HumanBodyBones.Hips, yaw: 10f, roll: 4f)
+                    .Set(HumanBodyBones.Hips, yaw: 5.5f, roll: 2.3f)
                     .Set(HumanBodyBones.Spine, pitch: 3f)
                     .Set(HumanBodyBones.Chest, yaw: -6f)
                     .Set(HumanBodyBones.Head, yaw: 12f)
                     .Set(HumanBodyBones.LeftUpperArm, pitch: 8f)     // roll은 Rest()의 62°가 유지된다(Set은 병합)
                     .Set(HumanBodyBones.RightUpperArm, pitch: -8f)
-                    .Hips(x: 0.02f, z: 0f))
+                    .Set(HumanBodyBones.LeftUpperLeg, roll: -2.3f)     // 골반 roll 카운터 — 발 고정
+                    .Set(HumanBodyBones.RightUpperLeg, roll: -2.3f)
+                    .Hips(x: 0.0062f, z: 0f))
                 .Key(2.2f, p => { })
                 .Key(3.3f, p => p
-                    .Set(HumanBodyBones.Hips, yaw: -10f, roll: -4f)
+                    .Set(HumanBodyBones.Hips, yaw: -5.5f, roll: -2.3f)
                     .Set(HumanBodyBones.Spine, pitch: -3f)
                     .Set(HumanBodyBones.Chest, yaw: 6f)
                     .Set(HumanBodyBones.Head, yaw: -12f)
                     .Set(HumanBodyBones.LeftUpperArm, pitch: -8f)
                     .Set(HumanBodyBones.RightUpperArm, pitch: 8f)
-                    .Hips(x: -0.02f, z: 0f))
+                    .Set(HumanBodyBones.LeftUpperLeg, roll: 2.3f)
+                    .Set(HumanBodyBones.RightUpperLeg, roll: 2.3f)
+                    .Hips(x: -0.0062f, z: 0f))
                 .Key(4.4f, p => { })
                 .Lag(HumanBodyBones.Chest, 0.08f)
                 .Lag(HumanBodyBones.Neck, 0.12f)
@@ -438,16 +442,17 @@ namespace OpenMascotAI.Vrma
             => new VrmaBuilder("light_step", 4.5f)
                 .Key(0f, p => { })
                 .Key(0.55f, p => p   // 오른쪽으로 체중 — 왼 무릎이 접힌다
-                    .Set(HumanBodyBones.Hips, yaw: 6f, roll: 6f)
+                    .Set(HumanBodyBones.Hips, yaw: 4.5f, roll: 4.5f)
                     .Set(HumanBodyBones.Spine, roll: -2f)
                     .Set(HumanBodyBones.Chest, yaw: -3f, roll: -3f)
                     .Set(HumanBodyBones.Neck, pitch: 2f, yaw: 1f)
                     .Set(HumanBodyBones.Head, pitch: 7f, yaw: 4f, roll: -2f)
                     .Set(HumanBodyBones.LeftLowerLeg, pitch: 7f)
-                    .Set(HumanBodyBones.LeftUpperLeg, pitch: -3f)
+                    .Set(HumanBodyBones.LeftUpperLeg, pitch: -3f, roll: -4.5f)  // 골반 roll 카운터 — 발 고정
+                    .Set(HumanBodyBones.RightUpperLeg, roll: -4.5f)
                     .Set(HumanBodyBones.LeftUpperArm, pitch: 5f)
                     .Set(HumanBodyBones.RightUpperArm, pitch: -5f)
-                    .Hips(x: 0.03f, z: 0f))
+                    .Hips(x: 0.009f, z: 0f))
                 .Key(1.10f, p => p   // 골반 영교차 — 머리 yaw는 여기서 극값
                     .Set(HumanBodyBones.Hips, yaw: 0f, roll: 0f)
                     .Set(HumanBodyBones.Spine, roll: 0f)
@@ -458,16 +463,17 @@ namespace OpenMascotAI.Vrma
                     .Set(HumanBodyBones.LeftUpperLeg, pitch: 0f)
                     .Hips(x: 0f, z: 0f))
                 .Key(1.65f, p => p   // 왼쪽으로 체중 — 오른 무릎이 접힌다
-                    .Set(HumanBodyBones.Hips, yaw: -6f, roll: -6f)
+                    .Set(HumanBodyBones.Hips, yaw: -4.5f, roll: -4.5f)
                     .Set(HumanBodyBones.Spine, roll: 2f)
                     .Set(HumanBodyBones.Chest, yaw: 3f, roll: 3f)
                     .Set(HumanBodyBones.Neck, pitch: -1f, yaw: 0f)
                     .Set(HumanBodyBones.Head, pitch: -5f, yaw: 0f, roll: 2f)
                     .Set(HumanBodyBones.RightLowerLeg, pitch: 7f)
-                    .Set(HumanBodyBones.RightUpperLeg, pitch: -3f)
+                    .Set(HumanBodyBones.RightUpperLeg, pitch: -3f, roll: 4.5f)  // 골반 roll 카운터 — 발 고정
+                    .Set(HumanBodyBones.LeftUpperLeg, roll: 4.5f)
                     .Set(HumanBodyBones.LeftUpperArm, pitch: -5f)
                     .Set(HumanBodyBones.RightUpperArm, pitch: 5f)
-                    .Hips(x: -0.03f, z: 0f))
+                    .Hips(x: -0.009f, z: 0f))
                 .Key(2.20f, p => p   // 골반 영교차 — 머리 yaw 반대쪽 극값
                     .Set(HumanBodyBones.Hips, yaw: 0f, roll: 0f)
                     .Set(HumanBodyBones.Spine, roll: 0f)
@@ -478,16 +484,17 @@ namespace OpenMascotAI.Vrma
                     .Set(HumanBodyBones.RightUpperLeg, pitch: 0f)
                     .Hips(x: 0f, z: 0f))
                 .Key(2.75f, p => p   // 오른쪽 2회차
-                    .Set(HumanBodyBones.Hips, yaw: 6f, roll: 6f)
+                    .Set(HumanBodyBones.Hips, yaw: 4.5f, roll: 4.5f)
                     .Set(HumanBodyBones.Spine, roll: -2f)
                     .Set(HumanBodyBones.Chest, yaw: -3f, roll: -3f)
                     .Set(HumanBodyBones.Neck, pitch: 2f, yaw: 0f)
                     .Set(HumanBodyBones.Head, pitch: 6f, yaw: 0f, roll: -2f)
                     .Set(HumanBodyBones.LeftLowerLeg, pitch: 7f)
-                    .Set(HumanBodyBones.LeftUpperLeg, pitch: -3f)
+                    .Set(HumanBodyBones.LeftUpperLeg, pitch: -3f, roll: -4.5f)  // 골반 roll 카운터 — 발 고정
+                    .Set(HumanBodyBones.RightUpperLeg, roll: -4.5f)
                     .Set(HumanBodyBones.LeftUpperArm, pitch: 5f)
                     .Set(HumanBodyBones.RightUpperArm, pitch: -5f)
-                    .Hips(x: 0.03f, z: 0f))
+                    .Hips(x: 0.009f, z: 0f))
                 .Key(3.30f, p => p   // 골반 영교차 — 머리 yaw 극값
                     .Set(HumanBodyBones.Hips, yaw: 0f, roll: 0f)
                     .Set(HumanBodyBones.Spine, roll: 0f)
@@ -498,22 +505,25 @@ namespace OpenMascotAI.Vrma
                     .Set(HumanBodyBones.LeftUpperLeg, pitch: 0f)
                     .Hips(x: 0f, z: 0f))
                 .Key(3.85f, p => p   // 왼쪽 2회차 — 마지막이라 얕다
-                    .Set(HumanBodyBones.Hips, yaw: -4f, roll: -4f)
+                    .Set(HumanBodyBones.Hips, yaw: -3f, roll: -3f)
                     .Set(HumanBodyBones.Spine, roll: 1f)
                     .Set(HumanBodyBones.Chest, yaw: 2f, roll: 2f)
                     .Set(HumanBodyBones.Neck, pitch: -1f, yaw: 1f)
                     .Set(HumanBodyBones.Head, pitch: -4f, yaw: 2f, roll: 1f)
                     .Set(HumanBodyBones.RightLowerLeg, pitch: 5f)
-                    .Set(HumanBodyBones.RightUpperLeg, pitch: -2f)
+                    .Set(HumanBodyBones.RightUpperLeg, pitch: -2f, roll: 3f)  // 골반 roll 카운터 — 발 고정
+                    .Set(HumanBodyBones.LeftUpperLeg, roll: 3f)
                     .Set(HumanBodyBones.LeftUpperArm, pitch: -3f)
                     .Set(HumanBodyBones.RightUpperArm, pitch: 3f)
-                    .Hips(x: -0.02f, z: 0f))
+                    .Hips(x: -0.006f, z: 0f))
                 .Key(4.20f, p => p   // 잔여 — 두 채널 모두 0을 향해 단조 복귀
-                    .Set(HumanBodyBones.Hips, yaw: -2f, roll: -2f)
+                    .Set(HumanBodyBones.Hips, yaw: -1.5f, roll: -1.5f)
                     .Set(HumanBodyBones.Chest, yaw: 1f, roll: 1f)
                     .Set(HumanBodyBones.Head, pitch: -1f, yaw: -2f)
                     .Set(HumanBodyBones.RightLowerLeg, pitch: 2f)
-                    .Hips(x: -0.008f, z: 0f))
+                    .Set(HumanBodyBones.RightUpperLeg, roll: 1.5f)  // 골반 roll 카운터 — 발 고정
+                    .Set(HumanBodyBones.LeftUpperLeg, roll: 1.5f)
+                    .Hips(x: -0.0024f, z: 0f))
                 .Key(4.5f, p => { })
                 .Lag(HumanBodyBones.Chest, 0.07f)
                 .Lag(HumanBodyBones.Neck, 0.10f)
@@ -542,7 +552,9 @@ namespace OpenMascotAI.Vrma
                     .Set(HumanBodyBones.LeftShoulder, roll: -2f)
                     .Set(HumanBodyBones.LeftUpperArm, pitch: 4f, roll: 63f)
                     .Set(HumanBodyBones.RightUpperArm, pitch: -4f, roll: -61f)
-                    .Hips(x: 0.012f, z: 0f))
+                    .Set(HumanBodyBones.LeftUpperLeg, roll: -2f)   // 골반 roll 카운터 — 발 고정
+                    .Set(HumanBodyBones.RightUpperLeg, roll: -2f)
+                    .Hips(x: 0.0041f, z: 0f))
                 .Key(1.30f, p => p   // 0.5초 뒤 골반이 도착 — 머리는 벌써 되돌아오는 중
                     .Set(HumanBodyBones.Head, pitch: -2f, yaw: 13f, roll: -8f)
                     .Set(HumanBodyBones.Neck, yaw: 5f, roll: -3f)
@@ -552,7 +564,9 @@ namespace OpenMascotAI.Vrma
                     .Set(HumanBodyBones.LeftShoulder, roll: -2f)
                     .Set(HumanBodyBones.LeftUpperArm, pitch: 9f, roll: 64f)
                     .Set(HumanBodyBones.RightUpperArm, pitch: -9f, roll: -60f)
-                    .Hips(x: 0.035f, z: 0f))
+                    .Set(HumanBodyBones.LeftUpperLeg, roll: -5f)   // 골반 roll 카운터 — 발 고정
+                    .Set(HumanBodyBones.RightUpperLeg, roll: -5f)
+                    .Hips(x: 0.012f, z: 0f))
                 .Key(1.95f, p => p   // 골반이 가운데를 지날 때 머리는 이미 왼쪽으로 넘어가 있다
                     .Set(HumanBodyBones.Head, pitch: -1f, yaw: -5f, roll: 2f)
                     .Set(HumanBodyBones.Neck, yaw: -2f, roll: 1f)
@@ -571,7 +585,9 @@ namespace OpenMascotAI.Vrma
                     .Set(HumanBodyBones.RightShoulder, roll: 2f)
                     .Set(HumanBodyBones.LeftUpperArm, pitch: -4f, roll: 61f)
                     .Set(HumanBodyBones.RightUpperArm, pitch: 4f, roll: -63f)
-                    .Hips(x: -0.012f, z: 0f))
+                    .Set(HumanBodyBones.LeftUpperLeg, roll: 2f)   // 골반 roll 카운터 — 발 고정
+                    .Set(HumanBodyBones.RightUpperLeg, roll: 2f)
+                    .Hips(x: -0.0041f, z: 0f))
                 .Key(3.05f, p => p   // 골반이 뒤늦게 왼쪽 끝에 도착
                     .Set(HumanBodyBones.Head, pitch: -2f, yaw: -14f, roll: 8f)
                     .Set(HumanBodyBones.Neck, yaw: -6f, roll: 3f)
@@ -581,7 +597,9 @@ namespace OpenMascotAI.Vrma
                     .Set(HumanBodyBones.RightShoulder, roll: 2f)
                     .Set(HumanBodyBones.LeftUpperArm, pitch: -9f, roll: 60f)
                     .Set(HumanBodyBones.RightUpperArm, pitch: 9f, roll: -64f)
-                    .Hips(x: -0.035f, z: 0f))
+                    .Set(HumanBodyBones.LeftUpperLeg, roll: 5f)   // 골반 roll 카운터 — 발 고정
+                    .Set(HumanBodyBones.RightUpperLeg, roll: 5f)
+                    .Hips(x: -0.012f, z: 0f))
                 .Key(3.75f, p => p   // 세 번째 반박자 — 머리는 벌써 정점, 골반은 가운데 통과
                     .Set(HumanBodyBones.Head, pitch: -2f, yaw: 10f, roll: -4f)
                     .Set(HumanBodyBones.Neck, yaw: 4f, roll: -2f)
@@ -599,7 +617,9 @@ namespace OpenMascotAI.Vrma
                     .Set(HumanBodyBones.Hips, yaw: 4f, roll: 2f)
                     .Set(HumanBodyBones.LeftUpperArm, pitch: 3f, roll: 63f)
                     .Set(HumanBodyBones.RightUpperArm, pitch: -3f, roll: -61f)
-                    .Hips(x: 0.016f, z: 0f))
+                    .Set(HumanBodyBones.LeftUpperLeg, roll: -2f)   // 골반 roll 카운터 — 발 고정
+                    .Set(HumanBodyBones.RightUpperLeg, roll: -2f)
+                    .Hips(x: 0.0055f, z: 0f))
                 .Key(5.0f, p => { })
                 .Lag(HumanBodyBones.Chest, 0.06f)   // 머리가 앞서는 게 요점이라 Neck·Head에는 Lag를 걸지 않는다
                 .Lag(HumanBodyBones.LeftHand, 0.18f)
@@ -694,7 +714,9 @@ namespace OpenMascotAI.Vrma
                     .Set(HumanBodyBones.Chest, yaw: 0.5f * s, roll: -0.2f * s)
                     .Set(HumanBodyBones.Spine, yaw: 0.25f * s)
                     .Set(HumanBodyBones.Hips, yaw: 0.75f * s, roll: 0.38f * s)
-                    .Hips(x: 0.0025f * s, z: 0f));
+                    .Set(HumanBodyBones.LeftUpperLeg, roll: -0.38f * s)    // 골반 roll 카운터 — 발 고정
+                    .Set(HumanBodyBones.RightUpperLeg, roll: -0.38f * s)
+                    .Hips(x: 0.0015f * s, z: 0f));
             }
             return b
                 .Lag(HumanBodyBones.Chest, 0.07f)
@@ -949,12 +971,12 @@ namespace OpenMascotAI.Vrma
                     .Set(HumanBodyBones.Chest, pitch: -4f * a, yaw: 0.45f * y, roll: -1.1f * v)
                     .Set(HumanBodyBones.Neck, pitch: -3f * a, yaw: 0.42f * y)
                     .Set(HumanBodyBones.Head, pitch: -6f * a, yaw: y, roll: -0.22f * y)
-                    .Set(HumanBodyBones.Hips, yaw: 1.1f * v, roll: 2.4f * v)
+                    .Set(HumanBodyBones.Hips, yaw: 1.1f * v, roll: 2.0f * v)
                     .Set(HumanBodyBones.LeftLowerLeg, pitch: 2.6f * leftLeg)
-                    .Set(HumanBodyBones.LeftUpperLeg, pitch: -1.0f * leftLeg)
+                    .Set(HumanBodyBones.LeftUpperLeg, pitch: -1.0f * leftLeg, roll: -2.0f * v)   // 골반 roll 카운터 — 발 고정
                     .Set(HumanBodyBones.RightLowerLeg, pitch: 2.6f * rightLeg)
-                    .Set(HumanBodyBones.RightUpperLeg, pitch: -1.0f * rightLeg)
-                    .Hips(x: 0.014f * v, z: 0f));
+                    .Set(HumanBodyBones.RightUpperLeg, pitch: -1.0f * rightLeg, roll: -2.0f * v)
+                    .Hips(x: 0.0090f * v, z: 0f));
             }
             return b
                 .Lag(HumanBodyBones.LeftLowerArm, 0.07f)
@@ -1041,7 +1063,7 @@ namespace OpenMascotAI.Vrma
                     .Set(HumanBodyBones.RightShoulder, pitch: -0.14f * u, roll: -0.08f * u)
                     .Set(HumanBodyBones.LeftUpperArm, pitch: 0.25f * u, roll: 62f + 0.07f * u)
                     .Set(HumanBodyBones.RightUpperArm, pitch: -0.25f * u, roll: -62f + 0.05f * u)
-                    .Hips(x: 0.0002f * u, z: 0f));
+                    .Hips(x: 0.0001f * u, z: 0f));
             }
             return b
                 .Lag(HumanBodyBones.Chest, 0.07f)
@@ -1217,22 +1239,24 @@ namespace OpenMascotAI.Vrma
             => new VrmaBuilder("sway_wait", 5.5f)
                 .Key(0f, p => { })
                 .Key(1.2f, p => p   // 왼쪽으로 체중 — 오른 무릎이 접힌다
-                    .Set(HumanBodyBones.Hips, yaw: -5f, roll: -2.5f)
+                    .Set(HumanBodyBones.Hips, yaw: -2.7f, roll: -1.4f)
                     .Set(HumanBodyBones.Spine, roll: 2f)
                     .Set(HumanBodyBones.Chest, yaw: 4f, roll: 2f)
                     .Set(HumanBodyBones.Head, yaw: 8f, roll: -3f)
-                    .Set(HumanBodyBones.RightUpperLeg, pitch: -3f)
+                    .Set(HumanBodyBones.RightUpperLeg, pitch: -3f, roll: 1.4f)   // 골반 roll 카운터 — 발 고정
+                    .Set(HumanBodyBones.LeftUpperLeg, roll: 1.4f)
                     .Set(HumanBodyBones.RightLowerLeg, pitch: 7f)
-                    .Hips(x: -0.012f, z: 0f))
+                    .Hips(x: -0.0062f, z: 0f))
                 .Key(2.4f, p => { })   // 영점 교차 키 — 극값만 찍으면 이 구간이 SmoothStep과 같아져 뻣뻣해진다
                 .Key(3.6f, p => p   // 오른쪽으로 체중 — 왼 무릎이 접힌다
-                    .Set(HumanBodyBones.Hips, yaw: 5f, roll: 2.5f)
+                    .Set(HumanBodyBones.Hips, yaw: 2.7f, roll: 1.4f)
                     .Set(HumanBodyBones.Spine, roll: -2f)
                     .Set(HumanBodyBones.Chest, yaw: -4f, roll: -2f)
                     .Set(HumanBodyBones.Head, yaw: -8f, roll: 3f)
-                    .Set(HumanBodyBones.LeftUpperLeg, pitch: -3f)
+                    .Set(HumanBodyBones.LeftUpperLeg, pitch: -3f, roll: -1.4f)   // 골반 roll 카운터 — 발 고정
+                    .Set(HumanBodyBones.RightUpperLeg, roll: -1.4f)
                     .Set(HumanBodyBones.LeftLowerLeg, pitch: 7f)
-                    .Hips(x: 0.015f, z: 0f))
+                    .Hips(x: 0.0062f, z: 0f))
                 .Key(5.5f, p => { })
                 .Lag(HumanBodyBones.Chest, 0.09f)
                 .Lag(HumanBodyBones.Neck, 0.13f)
@@ -1475,7 +1499,7 @@ namespace OpenMascotAI.Vrma
                     .Set(HumanBodyBones.Hips, yaw: 6f)
                     .Set(HumanBodyBones.LeftShoulder, roll: -9f)
                     .Set(HumanBodyBones.RightShoulder, roll: 9f)
-                    .Hips(x: 0.015f, z: 0f))
+                    .Hips(x: 0.012f, z: 0f))
                 .Key(0.85f, p => p   // 영교차 — 비틀림만 0을 지나고 웅크림은 유지
                     .Set(HumanBodyBones.Spine, yaw: 0f, roll: 0f)
                     .Set(HumanBodyBones.Chest, yaw: 0f, roll: 0f)
@@ -1493,7 +1517,7 @@ namespace OpenMascotAI.Vrma
                     .Set(HumanBodyBones.Hips, yaw: -6f)
                     .Set(HumanBodyBones.LeftShoulder, roll: -9f)
                     .Set(HumanBodyBones.RightShoulder, roll: 9f)
-                    .Hips(x: -0.015f, z: 0f))
+                    .Hips(x: -0.012f, z: 0f))
                 .Key(1.85f, p => p   // 영교차 + 진정 시작
                     .Set(HumanBodyBones.Spine, yaw: 0f, roll: 0f)
                     .Set(HumanBodyBones.Chest, yaw: 0f, roll: 0f)
@@ -2648,17 +2672,19 @@ namespace OpenMascotAI.Vrma
             => new VrmaBuilder("foot_stomp", 1.8f)
                 .Key(0f, p => { })
                 .Key(0.32f, p => p   // 무릎 들기 — 체중은 오른다리로
-                    .Set(HumanBodyBones.LeftUpperLeg, pitch: 14f, roll: -3f)
+                    .Set(HumanBodyBones.LeftUpperLeg, pitch: 14f, roll: -3f)   // 골반 roll 카운터 — 발 고정
+                    .Set(HumanBodyBones.RightUpperLeg, roll: -3f)
                     .Set(HumanBodyBones.LeftLowerLeg, pitch: 34f)
                     .Set(HumanBodyBones.LeftFoot, pitch: 10f)
-                    .Set(HumanBodyBones.Hips, yaw: -2f, roll: 4f)
+                    .Set(HumanBodyBones.Hips, yaw: -2f, roll: 3f)
                     .Set(HumanBodyBones.Spine, roll: -3f)
                     .Set(HumanBodyBones.Chest, yaw: 2f, roll: -4f)
                     .Set(HumanBodyBones.Neck, pitch: -2f)
                     .Set(HumanBodyBones.Head, pitch: -5f, roll: -3f)
-                    .Hips(x: 0.020f, z: 0f))
+                    .Hips(x: 0.009f, z: 0f))
                 .Key(0.58f, p => p   // 접지 — 무릎이 펴지고 골반 roll이 뒤집힌다
-                    .Set(HumanBodyBones.LeftUpperLeg, pitch: -2f, roll: -1f)
+                    .Set(HumanBodyBones.LeftUpperLeg, pitch: -2f, roll: 2f)   // 골반 roll 카운터 — 발 고정
+                    .Set(HumanBodyBones.RightUpperLeg, roll: 2f)
                     .Set(HumanBodyBones.LeftLowerLeg, pitch: 4f)
                     .Set(HumanBodyBones.LeftFoot, pitch: 0f)
                     .Set(HumanBodyBones.Hips, pitch: 2f, yaw: 0f, roll: -2f)
@@ -2668,9 +2694,10 @@ namespace OpenMascotAI.Vrma
                     .Set(HumanBodyBones.Head, pitch: 2f)
                     .Set(HumanBodyBones.LeftShoulder, roll: -4f)
                     .Set(HumanBodyBones.RightShoulder, roll: 4f)
-                    .Hips(x: -0.006f, z: 0f))
+                    .Hips(x: -0.0036f, z: 0f))
                 .Key(0.74f, p => p   // 충격 흡수 — 가슴이 눌리고 고개가 짧게 떨어진다
-                    .Set(HumanBodyBones.LeftUpperLeg, pitch: -1f)
+                    .Set(HumanBodyBones.LeftUpperLeg, pitch: -1f, roll: 2f)   // 골반 roll 카운터 — 발 고정
+                    .Set(HumanBodyBones.RightUpperLeg, roll: 2f)
                     .Set(HumanBodyBones.LeftLowerLeg, pitch: 8f)
                     .Set(HumanBodyBones.LeftFoot, pitch: 2f)
                     .Set(HumanBodyBones.Hips, pitch: 3f, roll: -2f)
@@ -2680,9 +2707,11 @@ namespace OpenMascotAI.Vrma
                     .Set(HumanBodyBones.Head, pitch: 14f, yaw: 2f)
                     .Set(HumanBodyBones.LeftShoulder, roll: -6f)
                     .Set(HumanBodyBones.RightShoulder, roll: 6f)
-                    .Hips(x: -0.008f, z: 0f))
+                    .Hips(x: -0.0048f, z: 0f))
                 .Key(1.10f, p => p   // 되튐 — 중립을 조금 지나친다
                     .Set(HumanBodyBones.LeftLowerLeg, pitch: 3f)
+                    .Set(HumanBodyBones.LeftUpperLeg, roll: -1f)   // 골반 roll 카운터 — 발 고정
+                    .Set(HumanBodyBones.RightUpperLeg, roll: -1f)
                     .Set(HumanBodyBones.Hips, pitch: -1f, roll: 1f)
                     .Set(HumanBodyBones.Spine, pitch: -1f)
                     .Set(HumanBodyBones.Chest, pitch: -2f)
@@ -2690,12 +2719,12 @@ namespace OpenMascotAI.Vrma
                     .Set(HumanBodyBones.Head, pitch: -4f)
                     .Set(HumanBodyBones.LeftShoulder, roll: -2f)
                     .Set(HumanBodyBones.RightShoulder, roll: 2f)
-                    .Hips(x: -0.004f, z: 0f))
+                    .Hips(x: -0.0024f, z: 0f))
                 .Key(1.45f, p => p   // 잔여
                     .Set(HumanBodyBones.LeftLowerLeg, pitch: 1f)
                     .Set(HumanBodyBones.Chest, pitch: 1f)
                     .Set(HumanBodyBones.Head, pitch: 1f)
-                    .Hips(x: -0.001f, z: 0f))
+                    .Hips(x: -0.0006f, z: 0f))
                 .Key(1.8f, p => { })
                 .Lag(HumanBodyBones.LeftFoot, 0.06f)
                 .Lag(HumanBodyBones.Chest, 0.07f)
