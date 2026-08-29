@@ -276,5 +276,29 @@ namespace OpenMascotAI.Characters.Tests
                 System.Array.ConvertAll(old.emotionImages, e => e.file),
                 System.Array.ConvertAll(fresh.emotionImages, e => e.file));
         }
+
+        [Test]
+        public void Save_RetriesThroughTransientLock()
+        {
+            // 2026-08-29 제보: 매핑 창에서 정책을 연달아 바꾸다 저장 1회가 백신/인덱서류의 일시 잠금에 튕겼다.
+            // 읽기(ReadAllTextWithRetry)와 같은 재시도 정책이 쓰기에도 있어야 한다 — 15ms 잠금은 재시도 예산(3회·20ms) 안.
+            var dir = Path.Combine(Path.GetTempPath(), "oma_save_retry_" + System.Guid.NewGuid().ToString("N"));
+            try
+            {
+                var m = new CharacterManifest();
+                Assert.IsTrue(m.Save(dir), "최초 저장");
+                var path = Path.Combine(dir, CharacterManifest.FileName);
+                var gate = new System.Threading.ManualResetEventSlim(false);
+                var locker = new System.Threading.Thread(() =>
+                {
+                    using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                    { gate.Set(); System.Threading.Thread.Sleep(15); }
+                });
+                locker.Start(); gate.Wait();
+                Assert.IsTrue(m.Save(dir), "일시 잠금은 재시도로 넘겨야 한다");
+                locker.Join();
+            }
+            finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+        }
     }
 }

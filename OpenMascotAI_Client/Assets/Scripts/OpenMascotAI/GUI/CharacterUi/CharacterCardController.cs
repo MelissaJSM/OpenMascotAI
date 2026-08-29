@@ -157,7 +157,7 @@ namespace OpenMascotAI.GUI.CharacterUi
             var m = _host.Current.Manifest;
             if (m == null || m.TextureQuality == q) return;
             m.TextureQuality = q;
-            if (!m.Save(_host.Current.Entry.Dir)) { CharacterAlert.Show("저장 실패", "lucia.character.json을 저장하지 못했습니다."); return; }
+            if (!m.Save(_host.Current.Entry.Dir)) { CharacterAlert.Show("저장 실패", CharacterUiModel.ManifestSaveFailedMessage(m.displayName)); return; }
             _lastError = ""; SetBusy(true);
             _host.ReloadCurrent((ok, err) => { if (!ok) { _lastError = err; CharacterAlert.Show("재로드 실패", err); } Refresh(); });
         }

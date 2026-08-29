@@ -68,8 +68,9 @@ namespace OpenMascotAI.Characters
         public const string FileName = "lucia.character.json";
         public const int CurrentSchemaVersion = 2;
 
-        const int ReadRetries = 3;
-        const int ReadRetryDelayMs = 20;
+        // 일시적 IO 실패(백신·인덱서·탐색기류의 순간 잠금) 재시도 정책 — 읽기·쓰기 공통(2026-08-29 쓰기도 합류).
+        const int IoRetries = 3;
+        const int IoRetryDelayMs = 20;
 
         public int schemaVersion = CurrentSchemaVersion;
         public string displayName = "";
@@ -283,24 +284,33 @@ namespace OpenMascotAI.Characters
             }
         }
 
-        /// <summary>원자적 저장(SettingsStore.Save와 동일 취지) — 임시 파일 경유 후 교체, 성공 시에만 true.</summary>
+        /// <summary>원자적 저장(SettingsStore.Save와 동일 취지) — 임시 파일 경유 후 교체, 성공 시에만 true.
+        /// 교체(File.Replace)는 대상이 일시적으로 잠겨 있으면(백신·인덱서·탐색기류) 튕긴다 — 매핑 창에서
+        /// 정책을 연달아 바꾸다 저장 1회가 실패한 제보(2026-08-29)로, 읽기와 같은 정책으로 재시도한다.</summary>
         public bool Save(string characterDir)
         {
             Directory.CreateDirectory(characterDir);
             var path = Path.Combine(characterDir, FileName);
             var tmp = path + ".tmp";
-            try
+            for (int attempt = 1; ; attempt++)
             {
-                File.WriteAllText(tmp, ToJson(), new System.Text.UTF8Encoding(false));
-                if (File.Exists(path)) File.Replace(tmp, path, null);
-                else File.Move(tmp, path);
-                return true;
-            }
-            catch (Exception e)
-            {
-                Debug.LogWarning($"[CharacterManifest] 저장 실패({path}): {e.Message}");
-                try { if (File.Exists(tmp)) File.Delete(tmp); } catch { /* 정리 실패 무시 */ }
-                return false;
+                try
+                {
+                    File.WriteAllText(tmp, ToJson(), new System.Text.UTF8Encoding(false));
+                    if (File.Exists(path)) File.Replace(tmp, path, null);
+                    else File.Move(tmp, path);
+                    return true;
+                }
+                catch (Exception e) when ((e is IOException || e is UnauthorizedAccessException) && attempt < IoRetries)
+                {
+                    System.Threading.Thread.Sleep(IoRetryDelayMs);
+                }
+                catch (Exception e)
+                {
+                    Debug.LogWarning($"[CharacterManifest] 저장 실패({path}): {e.Message}");
+                    try { if (File.Exists(tmp)) File.Delete(tmp); } catch { /* 정리 실패 무시 */ }
+                    return false;
+                }
             }
         }
 
@@ -308,7 +318,7 @@ namespace OpenMascotAI.Characters
         public static bool TryLoad(string characterDir, out CharacterManifest manifest, out string error)
             => TryLoad(characterDir, out manifest, out error, out _);
 
-        /// <summary>Missing/Corrupt/Unreadable을 구분해 돌려준다. 읽기 IO 실패는 최대 ReadRetries회 재시도.</summary>
+        /// <summary>Missing/Corrupt/Unreadable을 구분해 돌려준다. 읽기 IO 실패는 최대 IoRetries회 재시도.</summary>
         public static bool TryLoad(string characterDir, out CharacterManifest manifest, out string error, out ManifestLoadStatus status)
         {
             manifest = null; error = ""; status = ManifestLoadStatus.Missing;
@@ -354,9 +364,9 @@ namespace OpenMascotAI.Characters
             for (int attempt = 1; ; attempt++)
             {
                 try { return File.ReadAllText(path); }
-                catch (IOException) when (attempt < ReadRetries)
+                catch (IOException) when (attempt < IoRetries)
                 {
-                    System.Threading.Thread.Sleep(ReadRetryDelayMs);
+                    System.Threading.Thread.Sleep(IoRetryDelayMs);
                 }
             }
         }

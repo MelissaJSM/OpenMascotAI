@@ -186,5 +186,18 @@ namespace OpenMascotAI.Characters.Tests
             Assert.AreEqual(OpenMascotAI.Settings.CharacterState.CameraYawLimit,
                 CharacterUiModel.YawRange, 1e-5f);
         }
+
+        [Test]
+        public void ManifestSaveFailedMessage_NamesCharacterAndHintsLock()
+        {
+            // 2026-08-29 제보: 파일명이 전 캐릭터 공통(lucia.character.json)이라 "루시아 에러"로 오인했다 —
+            // 캐릭터 표시명과 잠금 힌트를 함께 보여줘야 한다.
+            var msg = CharacterUiModel.ManifestSaveFailedMessage("히요리");
+            StringAssert.Contains("히요리", msg);
+            StringAssert.Contains(CharacterManifest.FileName, msg);
+            StringAssert.Contains("잠갔", msg);
+            // 표시명이 비어도 문장이 성립한다
+            StringAssert.Contains(CharacterManifest.FileName, CharacterUiModel.ManifestSaveFailedMessage(""));
+        }
     }
 }

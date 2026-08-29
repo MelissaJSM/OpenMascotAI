@@ -119,7 +119,7 @@ namespace OpenMascotAI.GUI.CharacterUi
                 Refresh();
                 return;
             }
-            if (!saved) CharacterAlert.Show("저장 실패", "lucia.character.json을 저장하지 못했습니다. 이미지는 적용됐고 다음 저장 때 함께 기록됩니다.");
+            if (!saved) CharacterAlert.Show("저장 실패", CharacterUiModel.ManifestSaveFailedMessage(m.displayName) + "\n이미지는 적용됐고 다음 저장 때 함께 기록됩니다.");
             // 성공하되 경고 진단(예: 4096 초과 축소)이 있으면 괄호로 덧붙인다.
             _lastMessage = EmotionImageSlots.Label(slot) + " 이미지를 바꿨습니다." + (string.IsNullOrEmpty(diag) ? "" : " (" + diag + ")");
             _host.NotifyEmotionImageChanged(slot);
@@ -137,7 +137,7 @@ namespace OpenMascotAI.GUI.CharacterUi
             if (!m.Save(dir))
             {
                 m.SetEmotionImage(slot, previous);
-                CharacterAlert.Show("저장 실패", "lucia.character.json을 저장하지 못했습니다.");
+                CharacterAlert.Show("저장 실패", CharacterUiModel.ManifestSaveFailedMessage(m.displayName));
                 return;
             }
             CharacterEmotionImageStore.Reset(dir, slot, previous);   // emotion/ 안의 관리 파일만 삭제

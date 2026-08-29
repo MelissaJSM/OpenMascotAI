@@ -169,5 +169,14 @@ namespace OpenMascotAI.Characters.Ui
             if (entry != null) foreach (var w in entry.Warnings) sb.Append("⚠ ").Append(w).Append('\n');
             if (diagnostics != null) foreach (var d in diagnostics) sb.Append(d).Append('\n');
         }
+
+        /// <summary>매니페스트 저장 실패 알림 본문. 파일명이 전 캐릭터 공통(lucia.character.json — 레거시 명명)이라
+        /// 파일명만 보여주면 "루시아 에러"로 오인한다(2026-08-29 제보) — 캐릭터 표시명과 잠금 힌트를 함께 담는다.</summary>
+        public static string ManifestSaveFailedMessage(string displayName)
+        {
+            var who = string.IsNullOrEmpty(displayName) ? "캐릭터 설정" : "'" + displayName + "'의 캐릭터 설정";
+            return who + "(" + CharacterManifest.FileName + ")을 저장하지 못했습니다.\n"
+                 + "다른 프로그램(백신·압축 프로그램 등)이 파일을 잠갔을 수 있습니다 — 잠시 후 다시 시도하세요.";
+        }
     }
 }

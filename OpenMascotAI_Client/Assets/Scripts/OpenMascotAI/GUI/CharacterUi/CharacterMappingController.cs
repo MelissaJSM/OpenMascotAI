@@ -456,7 +456,7 @@ namespace OpenMascotAI.GUI.CharacterUi
         {
             if (C == null || M == null) return false;
             if (M.Save(C.Entry.Dir)) return true;
-            CharacterAlert.Show("저장 실패", "lucia.character.json을 저장하지 못했습니다.");
+            CharacterAlert.Show("저장 실패", CharacterUiModel.ManifestSaveFailedMessage(M?.displayName));
             return false;
         }
         void SaveAndRebuildMotions() { SaveManifest(); CharacterLoader.RebuildMotions(C); }
