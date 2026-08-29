@@ -154,6 +154,15 @@
 단, **루시아는 페르소나 텍스트도 함께 바뀌었으므로** 캐릭터 지표 변화를 이번 데이터 탓으로
 돌리지 말 것. 히요리는 이번이 도구 데이터를 제대로 학습하는 첫 회일 수 있다.
 
+### C-5. 히요리 데이터셋 형식 수정 (2026-08-29)
+`SampleToHiyori`는 `default`가 JSON, `tools`가 parquet이라 `datasets`가 저장소 전체에 JSON 리더를 적용해
+`load_dataset(..., "tools")`가 **실패**하고 있었다(실측 재현). 노트북 셀 11의 try/except가 이를 삼켜
+`USE_TOOLS_DATA=False`로 넘어가므로, 그대로 두면 히요리 재학습이 **도구 데이터 없이** 돌아간다.
+- 조치: `data/train.json`(4,924행) → `data/train-00000-of-00001.parquet` 변환 후 json 삭제, 카드 경로 갱신.
+  전 행 내용 동일성 대조 통과, 변환 후 `default/train` 4,924 · `tools/train` 4,695 · `tools/eval` 252 로드 확인.
+- 노트북 6종에는 parquet 직접 로드 폴백도 함께 들어가 있다(이중 안전장치).
+- 루시아는 처음부터 둘 다 parquet이라 영향 없음.
+
 ### D. 재학습 (사용자)
 - [ ] 노트북 실행: 루시아 `Gemma4_Lucia_jarvis_unsloth_gguf` / `_local` / `Qwen38_Lucia_jarvis_unsloth_gguf`,
       히요리 `Gemma4_Hiyori_unsloth_gguf` / `_local` / `Qwen38_Hiyori_unsloth_gguf`
