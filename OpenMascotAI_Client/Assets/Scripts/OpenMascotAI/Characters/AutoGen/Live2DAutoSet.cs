@@ -134,27 +134,27 @@ namespace OpenMascotAI.Characters.AutoGen
                 m.SetExpression(slot, b + fileName);
                 summary.Add("표정 " + slot + (string.IsNullOrEmpty(cur) ? " ← " : " ↻ ") + fileName);
             }
-            if (r.Idle.Count > 0)
-            {
-                if (IsFillableList(m.idleMotions))
-                {
-                    bool refresh = m.idleMotions.Length > 0;
-                    m.idleMotions = r.Idle.Select(x => b + x.fileName).ToArray();
-                    summary.Add("대기 모션 " + (refresh ? "갱신: " : "연결: ") + string.Join(", ", r.Idle.Select(x => x.fileName)));
-                }
-                else summary.Add("대기 모션: 기존 목록 유지(생성 " + r.Idle.Count + "개는 연결하지 않음)");
-            }
-            if (r.Touch.Count > 0)
-            {
-                if (IsFillableList(m.touchMotions))
-                {
-                    bool refresh = m.touchMotions.Length > 0;
-                    m.touchMotions = r.Touch.Select(x => b + x.fileName).ToArray();
-                    summary.Add("터치 모션 " + (refresh ? "갱신: " : "연결: ") + string.Join(", ", r.Touch.Select(x => x.fileName)));
-                }
-                else summary.Add("터치 모션: 기존 목록 유지(생성 " + r.Touch.Count + "개는 연결하지 않음)");
-            }
+            m.idleMotions = WireMotions(m.idleMotions, r.Idle, b, "대기 모션", summary);
+            m.touchMotions = WireMotions(m.touchMotions, r.Touch, b, "터치 모션", summary);
             return summary;
+        }
+
+        /// <summary>모션 목록 연결(2026-08-29 결정: "일단 만들고 고민"): 목록이 비었거나 전부 생성물이면 통째 교체(자기 갱신),
+        /// 원작자 파일이 있으면 예전처럼 양보하지 않고 생성물을 뒤에 덧붙인다(중복 없이) — 양보만 하면
+        /// 모션 출처 '프로그램 모션만'이 재생할 것 없는 빈 풀이 됐다. 원작자 연결은 어떤 경우에도 지우지 않는다.</summary>
+        static string[] WireMotions(string[] current, List<(string fileName, string json)> built, string baseDir, string label, List<string> summary)
+        {
+            if (built.Count == 0) return current;
+            if (IsFillableList(current))
+            {
+                bool refresh = current != null && current.Length > 0;
+                summary.Add(label + " " + (refresh ? "갱신: " : "연결: ") + string.Join(", ", built.Select(x => x.fileName)));
+                return built.Select(x => baseDir + x.fileName).ToArray();
+            }
+            var added = built.Select(x => baseDir + x.fileName).Where(f => !current.Contains(f)).ToArray();
+            summary.Add(added.Length > 0 ? label + " 추가: " + string.Join(", ", added) + " (원작자 연결 유지)"
+                                         : label + ": 생성물이 이미 연결돼 있어 추가 없음");
+            return added.Length > 0 ? current.Concat(added).ToArray() : current;
         }
 
         /// <summary>

@@ -481,8 +481,10 @@ namespace OpenMascotAI.GUI.CharacterUi
         }
 
         /// <summary>
-        /// 자동 생성(스펙 2026-08-20) — 로드된 모델의 파라미터만으로 기본기 세트를 model3 옆에 합성하고
-        /// 빈 슬롯에만 연결한다. oma_* 파일만 쓰므로 원작자 자산은 건드리지 않는다(확인 카드 불필요).
+        /// 자동 생성(스펙 2026-08-20, 2026-08-29 개정) — 로드된 모델의 파라미터만으로 기본기 세트 **전부**를
+        /// model3 옆에 합성한다("일단 만들고 고민": 원작자 자산이 있어도 파일은 다 만든다). 연결은 Apply가 정한다 —
+        /// 표정 슬롯은 원작자 유지(만든 파일은 드롭다운 후보로만 노출), 모션 목록은 원작자가 있어도 생성물을 덧붙인다
+        /// (안 그러면 모션 출처 '프로그램 모션만'이 빈 풀이 된다). oma_* 파일만 쓰므로 원작자 자산은 건드리지 않는다.
         /// 호출 순서 계약: WriteAll이 기록 실패 항목을 결과에서 지운 뒤에야 Apply가 존재하는 파일만 연결한다.
         /// </summary>
         /// <summary>같은 버튼이 상태에 따라 만들기/삭제를 한다 — 라벨은 Populate의 RefreshActionLabels가 맞춘다.</summary>
@@ -537,12 +539,11 @@ namespace OpenMascotAI.GUI.CharacterUi
             var info = Model3Reader.FromFile(model3Abs);
             if (info == null) { CharacterAlert.Show(GenerateTitle, "model3.json을 읽을 수 없습니다: " + M.model3); return; }
 
-            // "채울 수 있는" 곳 = 빈 슬롯/목록 + 이미 자동 생성물(oma_*)만 가리키는 슬롯/목록(자기 생성물 갱신, 스펙 §8).
-            // 원작자 파일이 하나라도 연결돼 있으면 그 슬롯/목록은 건드리지 않는다.
-            var empty = EmotionSlots.All.Where(s => Live2DAutoSet.IsFillableSlot(M.ExpressionFor(s))).ToList();
-            bool needIdle = Live2DAutoSet.IsFillableList(M.idleMotions), needTouch = Live2DAutoSet.IsFillableList(M.touchMotions);
-            if (empty.Count == 0 && !needIdle && !needTouch)
-            { CharacterAlert.Show(GenerateTitle, "만들 것이 없습니다 — 표정·대기·터치 슬롯이 모두 원작자 파일로 채워져 있습니다.\n(만든 파일을 다시 만들려면 그 슬롯에는 oma_ 파일만 남겨 두세요)"); return; }
+            // 항상 전부 만든다(2026-08-29 결정: "일단 만들고 고민") — 원작자 자산이 있어도 파일은 전 슬롯·전 목록 생성.
+            // 예전엔 "채울 수 있는" 곳만 골라 생성해서, 원작자 모션이 있는 캐릭터는 모션 출처를 '프로그램 모션만'으로
+            // 바꿔도 재생할 생성물이 아예 없었다. 연결 규칙(표정 유지·모션 덧붙임)은 Live2DAutoSet.Apply가 정한다.
+            var slots = EmotionSlots.All.ToList();
+            const bool needIdle = true, needTouch = true;
 
             // cdi3 표시 이름은 보조 힌트 — 없거나 못 읽어도 표준 ID 단계는 그대로 간다(스펙 §9)
             var names = new Dictionary<string, string>();
@@ -565,15 +566,14 @@ namespace OpenMascotAI.GUI.CharacterUi
             var banned = CharacterLoader.RuntimeOwnedParameterIds(M, info);
             var map = Live2DParamResolver.Resolve(descs, banned, CharacterLoader.LookOwnedParameterIds(M));
 
-            var result = Live2DMotionCatalog.Build(map, empty, needIdle, needTouch);
+            var result = Live2DMotionCatalog.Build(map, slots, needIdle, needTouch);
             bool nothingBuilt = result.IsEmpty;   // 기록 전에 잡는다 — WriteAll이 실패 항목을 지우면 원인을 구분할 수 없다
             int written = Live2DAutoSet.WriteAll(model3DirAbs, result);
             if (written == 0)
             {
-                bool wholeSet = empty.Count == EmotionSlots.All.Length && needIdle && needTouch;
+                // 항상 전 세트를 요청하므로(2026-08-29) "남은 슬롯" 분기는 사라졌다 — 못 만들었다면 파라미터 자체가 없는 것.
                 var reason = nothingBuilt
-                    ? (wholeSet ? "이 모델에서 표준 ID/cdi3 이름 어느 쪽으로도 쓸 파라미터를 찾지 못했습니다."
-                                : "남은 슬롯에 쓸 파라미터가 없습니다.")
+                    ? "이 모델에서 표준 ID/cdi3 이름 어느 쪽으로도 쓸 파라미터를 찾지 못했습니다."
                     : "만든 파일을 폴더에 저장하지 못했습니다(권한·잠금 확인).";
                 Populate();   // 실패 요약도 성공 경로처럼 카드를 다시 세운 뒤 얹는다(반복 클릭 시 누적 방지)
                 if (_diag != null)

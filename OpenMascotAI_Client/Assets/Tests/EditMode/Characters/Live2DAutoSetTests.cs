@@ -39,17 +39,28 @@ namespace OpenMascotAI.Characters.Tests
         }
 
         [Test]
-        public void Apply_FillsOnlyEmptySlots()
+        public void Apply_KeepsAuthorExpressions_AndAppendsMotions()
         {
+            // 2026-08-29 결정("일단 만들고 고민"): 표정 슬롯은 원작자 유지(파일만 만들어 후보로 노출),
+            // 모션 목록은 원작자가 있어도 생성물을 덧붙인다 — 안 그러면 '프로그램 모션만'이 빈 풀이 된다.
             var m = new CharacterManifest();
             m.SetExpression(EmotionSlots.Happy, "artist/original.exp3.json");   // 원작자 자산 — 건드리면 안 된다
             m.idleMotions = new[] { "artist/idle.motion3.json" };
             var summary = Live2DAutoSet.Apply(m, SampleResult(), "");
             Assert.AreEqual("artist/original.exp3.json", m.ExpressionFor(EmotionSlots.Happy));
             Assert.AreEqual("oma_sad.exp3.json", m.ExpressionFor(EmotionSlots.Sad));
-            CollectionAssert.AreEqual(new[] { "artist/idle.motion3.json" }, m.idleMotions);
+            CollectionAssert.AreEqual(new[] { "artist/idle.motion3.json", "oma_idle_breath.motion3.json" }, m.idleMotions);
             CollectionAssert.AreEqual(new[] { "oma_touch_startle.motion3.json" }, m.touchMotions);
             Assert.Greater(summary.Count, 0);
+        }
+
+        [Test]
+        public void Apply_AppendDoesNotDuplicate_OnRerun()
+        {
+            var m = new CharacterManifest();
+            m.idleMotions = new[] { "artist/idle.motion3.json", "oma_idle_breath.motion3.json" };   // 이미 한 번 덧붙인 상태
+            Live2DAutoSet.Apply(m, SampleResult(), "");
+            CollectionAssert.AreEqual(new[] { "artist/idle.motion3.json", "oma_idle_breath.motion3.json" }, m.idleMotions);
         }
 
         [Test]
@@ -214,14 +225,14 @@ namespace OpenMascotAI.Characters.Tests
         }
 
         [Test]
-        public void Apply_NotesKeptSlotsAndUnwiredMotions()
+        public void Apply_NotesKeptSlotsAndAppendedMotions()
         {
             var m = new CharacterManifest();
             m.SetExpression(EmotionSlots.Happy, "artist/original.exp3.json");
             m.idleMotions = new[] { "artist/idle.motion3.json" };
             var summary = Live2DAutoSet.Apply(m, SampleResult(), "");
-            Assert.IsTrue(summary.Any(s => s.Contains("기존 파일 유지")), "유지된 슬롯이 요약에 없다");
-            Assert.IsTrue(summary.Any(s => s.Contains("연결하지 않음")), "연결 안 된 생성 모션이 요약에 없다");
+            Assert.IsTrue(summary.Any(s => s.Contains("기존 파일 유지")), "유지된 표정 슬롯이 요약에 없다");
+            Assert.IsTrue(summary.Any(s => s.Contains("추가")), "덧붙인 생성 모션이 요약에 없다");
         }
 
         [Test]
@@ -354,12 +365,13 @@ namespace OpenMascotAI.Characters.Tests
         [Test]
         public void Apply_RefreshesSlotsAndListsThatOnlyPointAtOwnFiles()
         {
-            // 이미 oma_*로 연결된 슬롯/목록은 자기 생성물이므로 다시 누르면 갱신된다; 원작자 파일이 하나라도 있으면 유지.
+            // 이미 oma_*로 연결된 슬롯/목록은 자기 생성물이므로 다시 누르면 갱신된다; 원작자 파일이 있으면
+            // 표정 슬롯은 유지, 모션 목록은 생성물을 덧붙인다(2026-08-29 개정 — 원작자 연결은 보존).
             var m = new CharacterManifest();
             m.SetExpression(EmotionSlots.Happy, "oma_happy.exp3.json");            // 자기 생성물 → 갱신
             m.SetExpression(EmotionSlots.Sad, "artist/sad.exp3.json");              // 원작자 → 유지
             m.idleMotions = new[] { "oma_idle_breath.motion3.json" };               // 전부 자기 생성물 → 갱신
-            m.touchMotions = new[] { "oma_touch_startle.motion3.json", "artist/tap.motion3.json" };   // 섞임 → 유지
+            m.touchMotions = new[] { "oma_touch_startle.motion3.json", "artist/tap.motion3.json" };   // 섞임 → 생성물 덧붙임
             var r = new Live2DAutoSetResult();
             r.Expressions.Add((EmotionSlots.Happy, "oma_happy.exp3.json", "{}"));
             r.Expressions.Add((EmotionSlots.Sad, "oma_sad.exp3.json", "{}"));
@@ -369,7 +381,7 @@ namespace OpenMascotAI.Characters.Tests
             Assert.AreEqual("oma_happy.exp3.json", m.ExpressionFor(EmotionSlots.Happy));
             Assert.AreEqual("artist/sad.exp3.json", m.ExpressionFor(EmotionSlots.Sad));
             CollectionAssert.AreEqual(new[] { "oma_idle_breath.motion3.json", "oma_idle_sway.motion3.json" }, m.idleMotions);
-            CollectionAssert.AreEqual(new[] { "oma_touch_startle.motion3.json", "artist/tap.motion3.json" }, m.touchMotions);
+            CollectionAssert.AreEqual(new[] { "oma_touch_startle.motion3.json", "artist/tap.motion3.json", "oma_touch_happy.motion3.json" }, m.touchMotions);
             Assert.IsTrue(summary.Any(s => s.Contains("갱신")), "갱신이 요약에 없다");
             Assert.IsTrue(summary.Any(s => s.Contains("Sad") && s.Contains("기존 파일 유지")));
         }
