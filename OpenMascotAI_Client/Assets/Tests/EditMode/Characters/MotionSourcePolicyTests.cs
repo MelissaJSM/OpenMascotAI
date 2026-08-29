@@ -77,15 +77,22 @@ namespace OpenMascotAI.Characters.Tests
         }
 
         [Test]
-        public void Live2D_FilterBySource_KeepsOnlyGeneratedForBuiltin()
+        public void Live2D_FilterBySource_MatchesPolicyDisplayContract()
         {
+            // 2026-08-29 개정(표시=재생 통일): Author=원작자만(없으면 전체 폴백), Builtin=생성물만, Mixed=전부.
             var files = new[] { "motion1.motion3.json", "oma_idle_sway.motion3.json" };
-            var builtin = OpenMascotAI.Characters.AutoGen.Live2DAutoSet.FilterBySource(files, MotionSourcePolicy.Builtin);
-            CollectionAssert.AreEqual(new[] { "oma_idle_sway.motion3.json" }, builtin);
-            // Author/Mixed는 그대로(2D는 목록에 이미 생성물이 공존 — 스펙 §3의 문서화된 한계)
-            CollectionAssert.AreEqual(files, OpenMascotAI.Characters.AutoGen.Live2DAutoSet.FilterBySource(files, MotionSourcePolicy.Author));
-            CollectionAssert.AreEqual(files, OpenMascotAI.Characters.AutoGen.Live2DAutoSet.FilterBySource(files, MotionSourcePolicy.Mixed));
+            CollectionAssert.AreEqual(new[] { "oma_idle_sway.motion3.json" },
+                OpenMascotAI.Characters.AutoGen.Live2DAutoSet.FilterBySource(files, MotionSourcePolicy.Builtin));
+            CollectionAssert.AreEqual(new[] { "motion1.motion3.json" },
+                OpenMascotAI.Characters.AutoGen.Live2DAutoSet.FilterBySource(files, MotionSourcePolicy.Author));
+            CollectionAssert.AreEqual(files,
+                OpenMascotAI.Characters.AutoGen.Live2DAutoSet.FilterBySource(files, MotionSourcePolicy.Mixed));
+            // Author인데 원작자가 0개 = "원작자 우선, 없으면 내장 폴백" — 전체(생성물)로 폴백해 기존 캐릭터가 벙어리가 되지 않는다
+            var onlyGenerated = new[] { "oma_idle_sway.motion3.json" };
+            CollectionAssert.AreEqual(onlyGenerated,
+                OpenMascotAI.Characters.AutoGen.Live2DAutoSet.FilterBySource(onlyGenerated, MotionSourcePolicy.Author));
             Assert.IsNull(OpenMascotAI.Characters.AutoGen.Live2DAutoSet.FilterBySource(null, MotionSourcePolicy.Builtin));
+            Assert.IsNull(OpenMascotAI.Characters.AutoGen.Live2DAutoSet.FilterBySource(null, MotionSourcePolicy.Author));
         }
     }
 }
