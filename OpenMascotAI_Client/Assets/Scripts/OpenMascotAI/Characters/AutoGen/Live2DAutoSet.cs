@@ -158,6 +158,29 @@ namespace OpenMascotAI.Characters.AutoGen
             return null;
         }
 
+        /// <summary>감정별 대기 후보 목록 — "idle_"+mood 토큰(스펙 2026-08-29 2차)의 알려진 전부.</summary>
+        static readonly string[] IdleMoodTokens = { "happy", "sad", "angry", "loading" };
+
+        /// <summary>
+        /// 대기 모션 목록을 현재 감정(mood)에 맞춰 좁힌다(2D 감정별 대기 선택, 2026-08-29 2차). 파일명에
+        /// "idle_"+mood가 들어간 후보가 있으면 그것만, 없으면 어떤 mood 토큰(happy/sad/angry/loading)도
+        /// 들어 있지 않은 중립 후보만, 그것도 없으면 전체를 그대로 돌려준다("아무것도 재생 못 함"을 피한다).
+        /// null 입력은 null — 호출부(FilterBySource 다음 단계)가 그대로 처리한다.
+        /// </summary>
+        public static string[] FilterIdleByMood(string[] files, string mood)
+        {
+            if (files == null) return null;
+            if (!string.IsNullOrEmpty(mood))
+            {
+                var needle = "idle_" + mood;
+                var matched = files.Where(f => !string.IsNullOrEmpty(f) && f.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0).ToArray();
+                if (matched.Length > 0) return matched;
+            }
+            var neutral = files.Where(f => !string.IsNullOrEmpty(f)
+                && !IdleMoodTokens.Any(t => f.IndexOf("idle_" + t, StringComparison.OrdinalIgnoreCase) >= 0)).ToArray();
+            return neutral.Length > 0 ? neutral : files;
+        }
+
         /// <summary>모션 목록 연결(2026-08-29 결정: "일단 만들고 고민"): 목록이 비었거나 전부 생성물이면 통째 교체(자기 갱신),
         /// 원작자 파일이 있으면 예전처럼 양보하지 않고 생성물을 뒤에 덧붙인다(중복 없이) — 양보만 하면
         /// 모션 출처 '프로그램 모션만'이 재생할 것 없는 빈 풀이 됐다. 원작자 연결은 어떤 경우에도 지우지 않는다.</summary>

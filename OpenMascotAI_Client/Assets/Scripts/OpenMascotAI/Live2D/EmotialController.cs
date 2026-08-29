@@ -314,7 +314,10 @@ namespace OpenMascotAI.Live2D
                 else DebugLog.Verbose("[EmotialController] VRM 대기 모션 없음");
                 return;
             }
-            var clip = PickRandom(OpenMascotAI.Characters.AutoGen.Live2DAutoSet.FilterBySource(_character?.Manifest?.idleMotions, MotionPolicy));
+            // 2026-08-29 2차: 모션 출처 정책 필터 다음, 현재 mood로 한 번 더 좁힌다(감정별 대기 선택).
+            var idleFiles = OpenMascotAI.Characters.AutoGen.Live2DAutoSet.FilterBySource(_character?.Manifest?.idleMotions, MotionPolicy);
+            idleFiles = OpenMascotAI.Characters.AutoGen.Live2DAutoSet.FilterIdleByMood(idleFiles, _moodBucket);
+            var clip = PickRandom(idleFiles);
             if (clip == null) { DebugLog.Verbose("[EmotialController] 대기 모션 없음"); return; }
             PlayMotion(clip);
         }
@@ -379,17 +382,16 @@ namespace OpenMascotAI.Live2D
 
                 // 2026-08-29: 2D도 VRM과 대칭으로 mood 전환 순간 반응 모션을 1회 재생한다. Update()의 로딩 루프는
                 // "_character.Kind != Vrm이면 즉시 리턴"하는 가드가 있어 _moodBucket="loading"이 되어도 2D에는 영향이 없다.
+                // 2026-08-29 2차: oma_react_loading이 생겨 loading 전환 제외를 없앴다 — 클립이 없는 기존 캐릭터는
+                // PickReactFile이 null을 돌려주므로 그대로 안전하다.
                 var mood = DefaultVrmaScan.MoodBucketOf(slot);
                 if (mood != _moodBucket)
                 {
                     _moodBucket = mood;
-                    if (mood != "loading")   // 2D는 로딩 루프 개념이 없다 — 대응 반응이 있어도 재생하지 않는다
-                    {
-                        var reactFiles = OpenMascotAI.Characters.AutoGen.Live2DAutoSet.FilterBySource(_character.Manifest?.reactMotions, MotionPolicy);
-                        var pick = OpenMascotAI.Characters.AutoGen.Live2DAutoSet.PickReactFile(reactFiles, mood);
-                        if (pick != null && _character.Motions.TryGetValue(pick, out var reactClip))
-                            PlayMotion(reactClip);   // 기본값 Force·비루프
-                    }
+                    var reactFiles = OpenMascotAI.Characters.AutoGen.Live2DAutoSet.FilterBySource(_character.Manifest?.reactMotions, MotionPolicy);
+                    var pick = OpenMascotAI.Characters.AutoGen.Live2DAutoSet.PickReactFile(reactFiles, mood);
+                    if (pick != null && _character.Motions.TryGetValue(pick, out var reactClip))
+                        PlayMotion(reactClip);   // 기본값 Force·비루프
                 }
             }
 

@@ -258,7 +258,7 @@ namespace OpenMascotAI.Characters.Tests
         public void EndToEnd_EveryWiredPathExistsOnDisk()
         {
             // 카탈로그 → 기록 → 연결 전 구간 계약: 매니페스트가 가리키는 모든 경로가 실제 파일이어야 한다.
-            // 2026-08-29: 대기 2종(nod/tilt) + 반응 2종(needReact 기본 true) 추가로 9 → 13.
+            // 2026-08-29 2차: 9종 → 21종 확충(대기 6·터치 4·반응 2 추가)으로 13 → 25.
             var dir = Path.Combine(Path.GetTempPath(), "oma_e2e_" + System.Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(dir);
             try
@@ -266,14 +266,14 @@ namespace OpenMascotAI.Characters.Tests
                 var map = Live2DParamResolver.Resolve(Live2DParamResolverTests.StandardSet(),
                     new string[0], Live2DParamResolverTests.LookOwned);
                 var r = Live2DMotionCatalog.Build(map, EmotionSlots.All, needIdle: true, needTouch: true);
-                Assert.AreEqual(13, Live2DAutoSet.WriteAll(dir, r), "표정 4 + 대기 5 + 터치 2 + 반응 2가 전부 기록돼야 한다");
+                Assert.AreEqual(25, Live2DAutoSet.WriteAll(dir, r), "표정 4 + 대기 11 + 터치 6 + 반응 4가 전부 기록돼야 한다");
 
                 var m = new CharacterManifest();
                 Live2DAutoSet.Apply(m, r, "");
                 var wired = EmotionSlots.All.Select(s => m.ExpressionFor(s))
                     .Concat(m.idleMotions).Concat(m.touchMotions).Concat(m.reactMotions)
                     .Where(p => !string.IsNullOrEmpty(p)).ToList();
-                Assert.AreEqual(13, wired.Count);
+                Assert.AreEqual(25, wired.Count);
                 foreach (var p in wired)
                 {
                     Assert.IsTrue(p.StartsWith("oma_"), "생성물이 아닌 경로가 연결됐다: " + p);
@@ -295,7 +295,7 @@ namespace OpenMascotAI.Characters.Tests
                 File.WriteAllText(Path.Combine(dir, "runtime", "x.model3.json"), "{}");   // Validate의 model3 존재 검사용
                 var map = Live2DParamResolver.Resolve(Live2DParamResolverTests.StandardSet(), new string[0], Live2DParamResolverTests.LookOwned);
                 var r = Live2DMotionCatalog.Build(map, EmotionSlots.All, needIdle: true, needTouch: true);
-                Assert.AreEqual(13, Live2DAutoSet.WriteAll(Path.Combine(dir, "runtime"), r));
+                Assert.AreEqual(25, Live2DAutoSet.WriteAll(Path.Combine(dir, "runtime"), r));
 
                 var m = new CharacterManifest { model3 = "runtime/x.model3.json" };
                 Live2DAutoSet.Apply(m, r, "runtime/");
@@ -312,7 +312,7 @@ namespace OpenMascotAI.Characters.Tests
                     Assert.Greater(opt.SelectedIndex, 0, slot + " 드롭다운이 (없음)을 가리킨다: " + loaded.ExpressionFor(slot));
                 }
                 var motionRows = CharacterUiModel.MotionFiles(files);
-                Assert.AreEqual(9, motionRows.Count);
+                Assert.AreEqual(21, motionRows.Count);
                 foreach (var row in motionRows)
                     Assert.IsTrue(CharacterUiModel.Contains(loaded.idleMotions, row) || CharacterUiModel.Contains(loaded.touchMotions, row)
                         || CharacterUiModel.Contains(loaded.reactMotions, row),
@@ -435,6 +435,61 @@ namespace OpenMascotAI.Characters.Tests
             Assert.IsNull(Live2DAutoSet.PickReactFile(null, "happy"));
             Assert.IsNull(Live2DAutoSet.PickReactFile(new[] { "oma_react_happy.motion3.json" }, ""));
             Assert.IsNull(Live2DAutoSet.PickReactFile(new[] { "oma_react_happy.motion3.json" }, null));
+        }
+
+        [Test]
+        public void FilterIdleByMood_PicksMoodTaggedFiles_WhenPresent()
+        {
+            // Part 1(2026-08-29 2차) — EmotialController.RandomIdleMotion의 2D 경로가 FilterBySource 다음에 적용한다.
+            var files = new[]
+            {
+                "live2d/oma_idle_breath.motion3.json", "live2d/oma_idle_sway.motion3.json",
+                "live2d/oma_idle_happy_sway.motion3.json", "live2d/oma_idle_happy_hum.motion3.json",
+                "live2d/oma_idle_sad_droop.motion3.json",
+            };
+            CollectionAssert.AreEquivalent(
+                new[] { "live2d/oma_idle_happy_sway.motion3.json", "live2d/oma_idle_happy_hum.motion3.json" },
+                Live2DAutoSet.FilterIdleByMood(files, "happy"));
+        }
+
+        [Test]
+        public void FilterIdleByMood_NoMoodMatch_FallsBackToNeutralCandidates()
+        {
+            // mood 후보가 없으면(예: angry 클립 없음) 어떤 mood 토큰도 없는 중립 클립(breath/sway 등)만 남는다.
+            var files = new[]
+            {
+                "live2d/oma_idle_breath.motion3.json", "live2d/oma_idle_sway.motion3.json",
+                "live2d/oma_idle_happy_sway.motion3.json", "live2d/oma_idle_sad_droop.motion3.json",
+            };
+            CollectionAssert.AreEquivalent(
+                new[] { "live2d/oma_idle_breath.motion3.json", "live2d/oma_idle_sway.motion3.json" },
+                Live2DAutoSet.FilterIdleByMood(files, "angry"));
+        }
+
+        [Test]
+        public void FilterIdleByMood_NoMoodAndNoNeutralCandidates_FallsBackToEverything()
+        {
+            // 전부 다른 mood 전용 클립뿐이면(예: happy/sad만 있고 요청은 angry) 아무것도 재생 못 하는 것보다 전체를 돌려준다.
+            var files = new[] { "live2d/oma_idle_happy_sway.motion3.json", "live2d/oma_idle_sad_droop.motion3.json" };
+            CollectionAssert.AreEquivalent(files, Live2DAutoSet.FilterIdleByMood(files, "angry"));
+        }
+
+        [Test]
+        public void FilterIdleByMood_NeutralMood_ReturnsNeutralCandidatesDirectly()
+        {
+            // mood="neutral"은 "idle_neutral" 파일이 없어 1단계에서 매치가 안 나고, 2단계(중립 후보)로 자연히 떨어진다.
+            var files = new[] { "live2d/oma_idle_breath.motion3.json", "live2d/oma_idle_happy_sway.motion3.json" };
+            CollectionAssert.AreEquivalent(new[] { "live2d/oma_idle_breath.motion3.json" },
+                Live2DAutoSet.FilterIdleByMood(files, "neutral"));
+        }
+
+        [Test]
+        public void FilterIdleByMood_NullOrEmptyInputs_HandledSafely()
+        {
+            Assert.IsNull(Live2DAutoSet.FilterIdleByMood(null, "happy"));
+            var files = new[] { "oma_idle_breath.motion3.json" };
+            CollectionAssert.AreEqual(files, Live2DAutoSet.FilterIdleByMood(files, null));
+            CollectionAssert.AreEqual(files, Live2DAutoSet.FilterIdleByMood(files, ""));
         }
 
         [Test]
