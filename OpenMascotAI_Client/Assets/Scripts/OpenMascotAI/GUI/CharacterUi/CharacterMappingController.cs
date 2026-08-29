@@ -32,6 +32,8 @@ namespace OpenMascotAI.GUI.CharacterUi
         /// <summary>2D && 모션 출처=프로그램 모션만 && 연결된 모션 목록(대기+터치+그룹)에 자동 생성물이 없다 —
         /// 이 상태면 재생할 모션이 하나도 없다(스펙 2026-08-28 모션 출처 §3) → ActionsHint에 안내를 덧붙인다.</summary>
         bool _needsBuiltinMotionSetup;
+        /// <summary>모션 출처=원작자 우선인데 원작자 모션이 0개 — 프로그램 모션 폴백이 표시·재생 중(스펙 §1·§4).</summary>
+        bool _authorFallbackActive;
         readonly Dictionary<string, TMP_Dropdown> _exprDd = new Dictionary<string, TMP_Dropdown>();
         readonly Dictionary<string, CharacterUiModel.Options> _exprOpt = new Dictionary<string, CharacterUiModel.Options>();
         TMP_Dropdown _motionSourceDd;
@@ -60,6 +62,9 @@ namespace OpenMascotAI.GUI.CharacterUi
 
         /// <summary>모션 출처=프로그램 모션만인데 연결된 모션 목록에 자동 생성물이 없을 때(스펙 2026-08-28 모션 출처 §3) — 재생할 모션이 없다.</summary>
         const string BuiltinMotionSetupHint = "⚠ 모션 출처가 '프로그램 모션만'인데 자동 생성 세트가 없어 재생할 모션이 없습니다 — 아래 '표정·모션 만들기'로 먼저 만드세요.";
+
+        /// <summary>"원작자 우선"인데 원작자 모션이 0개일 때 — 폴백으로 프로그램 모션이 표시·재생되는 이유를 알린다(2026-08-29 실측 피드백).</summary>
+        const string AuthorFallbackHint = "ℹ 원작자 모션이 없어 프로그램 모션으로 폴백 중입니다 — 그래서 목록에 프로그램 모션이 보입니다. 원작자 모션 파일을 폴더에 추가하면 그것만 표시·재생됩니다.";
 
         /// <summary>3D(VRM)에서 진단 맨 앞에 붙는 안내 — 대기·터치 목록이 비어 있고 만들기 버튼이 꺼진 이유를 창 안에서 설명한다(2026-08-22 테스트 피드백).</summary>
         const string VrmModeHint = "3D 캐릭터: 대기·터치 목록은 캐릭터 폴더의 .vrma만 보여 줍니다(비어 있으면 기본 모션 세트 CharacterPacks/DefaultVrma를 씁니다). 표정·모션 만들기는 2D 전용입니다.";
@@ -138,6 +143,7 @@ namespace OpenMascotAI.GUI.CharacterUi
                 Debug.LogWarning("[CharacterMapping] 현재 캐릭터/매니페스트 없음 — 목록을 비움");
                 _ownFilesPresent = false;
                 _needsBuiltinMotionSetup = false;
+                _authorFallbackActive = false;
                 RefreshActionLabels(vrm: false);
                 ClearLists();
                 RebuildLayout();
@@ -149,6 +155,11 @@ namespace OpenMascotAI.GUI.CharacterUi
                 _files = CharacterLibrary.RelativeFiles(C.Entry.Dir).ToList();
                 _ownFilesPresent = !vrm && Live2DAutoSet.HasOwnFiles(_files);
                 _needsBuiltinMotionSetup = !vrm && M.MotionSource == MotionSourcePolicy.Builtin && !Live2DAutoSet.HasOwnFiles(MotionUnion());
+                // "원작자 우선"인데 원작자 모션이 0개 → 프로그램 모션으로 폴백 중(스펙 §1) — 리스트에 내장/생성물이
+                // 보이는 이유를 안내한다(2026-08-29 실측 피드백: 폴백인 줄 몰라 당황).
+                _authorFallbackActive = M.MotionSource == MotionSourcePolicy.Author
+                    && (vrm ? CharacterUiModel.VrmaFiles(_files).Count == 0
+                            : !CharacterUiModel.MotionFiles(_files).Any(f => !Live2DAutoSet.IsOwnFile(f)));
                 RefreshActionLabels(vrm);
                 _suppress = true;
                 _motionSourceDd?.SetValueWithoutNotify((int)M.MotionSource);
@@ -199,6 +210,7 @@ namespace OpenMascotAI.GUI.CharacterUi
             }
             if (_actionsHint != null)
                 _actionsHint.text = (_needsBuiltinMotionSetup ? BuiltinMotionSetupHint + "\n" : "")
+                                   + (_authorFallbackActive ? AuthorFallbackHint + "\n" : "")
                                    + (_ownFilesPresent ? DeleteGeneratedHint : GenerateHint) + "\n" + AutoMapHint;
         }
 
