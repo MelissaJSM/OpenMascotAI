@@ -376,6 +376,21 @@ namespace OpenMascotAI.Live2D
                 int index = -1;
                 if (slot != null && _character.SlotToIndex.TryGetValue(slot, out var i)) index = i;
                 _character.Expression.CurrentExpressionIndex = index;   // -1 = 표정 없음(구 Live2DList.Idle)
+
+                // 2026-08-29: 2D도 VRM과 대칭으로 mood 전환 순간 반응 모션을 1회 재생한다. Update()의 로딩 루프는
+                // "_character.Kind != Vrm이면 즉시 리턴"하는 가드가 있어 _moodBucket="loading"이 되어도 2D에는 영향이 없다.
+                var mood = DefaultVrmaScan.MoodBucketOf(slot);
+                if (mood != _moodBucket)
+                {
+                    _moodBucket = mood;
+                    if (mood != "loading")   // 2D는 로딩 루프 개념이 없다 — 대응 반응이 있어도 재생하지 않는다
+                    {
+                        var reactFiles = OpenMascotAI.Characters.AutoGen.Live2DAutoSet.FilterBySource(_character.Manifest?.reactMotions, MotionPolicy);
+                        var pick = OpenMascotAI.Characters.AutoGen.Live2DAutoSet.PickReactFile(reactFiles, mood);
+                        if (pick != null && _character.Motions.TryGetValue(pick, out var reactClip))
+                            PlayMotion(reactClip);   // 기본값 Force·비루프
+                    }
+                }
             }
 
             if (string.IsNullOrEmpty(emotion) || !S.Current.character.thinkBalloon || _panelManager == null) return;
