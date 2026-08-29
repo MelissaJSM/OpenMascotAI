@@ -85,6 +85,9 @@ namespace OpenMascotAI.Characters
         public ExpressionSlot[] expressions = DefaultSlots();
         public string[] idleMotions = new string[0];
         public string[] touchMotions = new string[0];
+        /// <summary>감정 전환 반응 모션(2026-08-29 추가) — 캐릭터 폴더 기준 상대 경로. 파일명에 "react_"+mood가 들어간
+        /// 항목을 EmotialController가 감정 전환 순간 골라 재생한다(Live2DAutoSet.PickReactFile).</summary>
+        public string[] reactMotions = new string[0];
         public PartGroup[] partGroups = new PartGroup[0];
         /// <summary>감정 이미지(말풍선·채팅 프로필) 5슬롯 — 캐릭터 폴더 기준 상대 경로, 빈 값 = 내장 폴백.</summary>
         public EmotionImageSlot[] emotionImages = DefaultEmotionImageSlots();
@@ -172,7 +175,7 @@ namespace OpenMascotAI.Characters
             var seen = new HashSet<string>(StringComparer.Ordinal);
             var result = new List<string>();
             void Add(IEnumerable<string> files) { if (files == null) return; foreach (var f in files) if (!string.IsNullOrEmpty(f) && seen.Add(f)) result.Add(f); }
-            Add(idleMotions); Add(touchMotions);
+            Add(idleMotions); Add(touchMotions); Add(reactMotions);
             if (partGroups != null) foreach (var g in partGroups) Add(g.motions);
             return result;
         }
@@ -201,6 +204,7 @@ namespace OpenMascotAI.Characters
                     if (e != null && !string.IsNullOrEmpty(e.file) && !fileExists(e.file)) { r.Warnings.Add($"감정 이미지 파일 없음({e.slot}): {e.file}"); e.file = ""; }
             idleMotions = Filter(idleMotions, fileExists, r, "대기 모션");
             touchMotions = Filter(touchMotions, fileExists, r, "터치 모션");
+            reactMotions = Filter(reactMotions, fileExists, r, "반응 모션");
             if (partGroups != null)
                 foreach (var g in partGroups) g.motions = Filter(g.motions, fileExists, r, $"파츠 '{g.name}' 모션");
             return r;
@@ -246,6 +250,7 @@ namespace OpenMascotAI.Characters
             if (expressions == null || expressions.Length == 0) expressions = DefaultSlots();
             if (idleMotions == null) idleMotions = new string[0];
             if (touchMotions == null) touchMotions = new string[0];
+            if (reactMotions == null) reactMotions = new string[0];
             if (partGroups == null) partGroups = new PartGroup[0];
             foreach (var g in partGroups)
             {

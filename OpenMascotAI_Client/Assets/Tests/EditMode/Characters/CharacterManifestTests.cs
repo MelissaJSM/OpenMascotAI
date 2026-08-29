@@ -25,6 +25,7 @@ namespace OpenMascotAI.Characters.Tests
             var m = new CharacterManifest { displayName = "A", model3 = "a.model3.json" };
             m.SetExpression(EmotionSlots.Happy, "h.exp3.json");
             m.idleMotions = new[] { "i.motion3.json" };
+            m.reactMotions = new[] { "r.motion3.json" };
             m.partGroups = new[] { new PartGroup { name = "Head", drawableIdPrefixes = new[] { "ArtMesh1" }, motions = new[] { "t.motion3.json" } } };
             m.hasLookParameters = true;
             m.lookParameters = new[] { new LookParameterSpec { id = "ParamAngleX", axis = "X", factor = 30f } };
@@ -36,6 +37,7 @@ namespace OpenMascotAI.Characters.Tests
             Assert.AreEqual("A", back.displayName);
             Assert.AreEqual("h.exp3.json", back.ExpressionFor(EmotionSlots.Happy));
             Assert.AreEqual("", back.ExpressionFor(EmotionSlots.Sad));
+            CollectionAssert.AreEqual(new[] { "r.motion3.json" }, back.reactMotions);
             Assert.AreEqual("Head", back.partGroups[0].name);
             Assert.IsTrue(back.hasLookParameters);
             Assert.AreEqual(1, back.lookParameters.Length);
@@ -70,12 +72,25 @@ namespace OpenMascotAI.Characters.Tests
         }
 
         [Test]
+        public void AllMotionFiles_IncludesReactMotions()
+        {
+            // 2026-08-29 — 반응 모션도 로드 목록(CharacterLoader.BuildMotions)에 들어가야 EmotialController가 재생할 수 있다.
+            var m = new CharacterManifest
+            {
+                idleMotions = new[] { "a.motion3.json" },
+                reactMotions = new[] { "a.motion3.json", "react_happy.motion3.json" },
+            };
+            CollectionAssert.AreEquivalent(new[] { "a.motion3.json", "react_happy.motion3.json" }, m.AllMotionFiles());
+        }
+
+        [Test]
         public void Validate_RemovesMissingReferences_ButKeepsGoing()
         {
             var m = new CharacterManifest { model3 = "m.model3.json" };
             m.SetExpression(EmotionSlots.Happy, "gone.exp3.json");
             m.SetExpression(EmotionSlots.Sad, "ok.exp3.json");
             m.idleMotions = new[] { "ok.motion3.json", "gone.motion3.json" };
+            m.reactMotions = new[] { "ok.motion3.json", "gone_react.motion3.json" };
             m.partGroups = new[] { new PartGroup { name = "g", motions = new[] { "gone.motion3.json" } } };
             var exists = new HashSet<string> { "m.model3.json", "ok.exp3.json", "ok.motion3.json" };
             var r = m.Validate(f => exists.Contains(f));
@@ -83,8 +98,9 @@ namespace OpenMascotAI.Characters.Tests
             Assert.AreEqual("", m.ExpressionFor(EmotionSlots.Happy));
             Assert.AreEqual("ok.exp3.json", m.ExpressionFor(EmotionSlots.Sad));
             CollectionAssert.AreEqual(new[] { "ok.motion3.json" }, m.idleMotions);
+            CollectionAssert.AreEqual(new[] { "ok.motion3.json" }, m.reactMotions);
             Assert.AreEqual(0, m.partGroups[0].motions.Length);
-            Assert.AreEqual(3, r.Warnings.Count);
+            Assert.AreEqual(4, r.Warnings.Count);
         }
 
         [Test]

@@ -216,7 +216,7 @@ namespace OpenMascotAI.GUI.CharacterUi
 
         /// <summary>모션 출처 정책이 적용되는 모션 목록 전체(스펙 §1 "모션 선택 전체") — 대기+터치+파츠 그룹.</summary>
         IEnumerable<string> MotionUnion()
-            => M.idleMotions.Concat(M.touchMotions).Concat(M.partGroups.SelectMany(g => g.motions ?? new string[0]));
+            => M.idleMotions.Concat(M.touchMotions).Concat(M.reactMotions).Concat(M.partGroups.SelectMany(g => g.motions ?? new string[0]));
 
         /// <summary>대기·터치·그룹 목록의 행을 모두 떼어 낸다(채우기 실패·캐릭터 없음일 때 옛 행이 남지 않게).</summary>
         void ClearLists()

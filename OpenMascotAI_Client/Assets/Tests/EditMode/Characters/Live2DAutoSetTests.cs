@@ -35,6 +35,7 @@ namespace OpenMascotAI.Characters.Tests
             r.Expressions.Add((EmotionSlots.Sad, "oma_sad.exp3.json", "{}"));
             r.Idle.Add(("oma_idle_breath.motion3.json", "{}"));
             r.Touch.Add(("oma_touch_startle.motion3.json", "{}"));
+            r.React.Add(("oma_react_happy.motion3.json", "{}"));
             return r;
         }
 
@@ -51,6 +52,7 @@ namespace OpenMascotAI.Characters.Tests
             Assert.AreEqual("oma_sad.exp3.json", m.ExpressionFor(EmotionSlots.Sad));
             CollectionAssert.AreEqual(new[] { "artist/idle.motion3.json", "oma_idle_breath.motion3.json" }, m.idleMotions);
             CollectionAssert.AreEqual(new[] { "oma_touch_startle.motion3.json" }, m.touchMotions);
+            CollectionAssert.AreEqual(new[] { "oma_react_happy.motion3.json" }, m.reactMotions);
             Assert.Greater(summary.Count, 0);
         }
 
@@ -70,6 +72,7 @@ namespace OpenMascotAI.Characters.Tests
             Live2DAutoSet.Apply(m, SampleResult(), "live2d/");
             Assert.AreEqual("live2d/oma_happy.exp3.json", m.ExpressionFor(EmotionSlots.Happy));
             Assert.AreEqual("live2d/oma_idle_breath.motion3.json", m.idleMotions[0]);
+            Assert.AreEqual("live2d/oma_react_happy.motion3.json", m.reactMotions[0]);
         }
 
         [Test]
@@ -88,12 +91,14 @@ namespace OpenMascotAI.Characters.Tests
             m.SetExpression(EmotionSlots.Sad, "live2d/oma_sad.exp3.json");       // 생성물 — 해제
             m.idleMotions = new[] { "artist/idle.motion3.json", "oma_idle_breath.motion3.json" };
             m.touchMotions = new[] { "oma_touch_startle.motion3.json" };
+            m.reactMotions = new[] { "artist/react.motion3.json", "oma_react_happy.motion3.json" };
             var summary = Live2DAutoSet.Unapply(m);
             Assert.AreEqual("artist/original.exp3.json", m.ExpressionFor(EmotionSlots.Happy));
             Assert.AreEqual("", m.ExpressionFor(EmotionSlots.Sad));
             CollectionAssert.AreEqual(new[] { "artist/idle.motion3.json" }, m.idleMotions);
             Assert.AreEqual(0, m.touchMotions.Length);
-            Assert.AreEqual(3, summary.Count);   // 표정 1 + 대기 1 + 터치 1
+            CollectionAssert.AreEqual(new[] { "artist/react.motion3.json" }, m.reactMotions);
+            Assert.AreEqual(4, summary.Count);   // 표정 1 + 대기 1 + 터치 1 + 반응 1
         }
 
         [Test]
@@ -138,17 +143,22 @@ namespace OpenMascotAI.Characters.Tests
                 r.Expressions.Add((EmotionSlots.Sad, "oma_sad.exp3.json", "{}"));
                 r.Idle.Add(("oma_idle_breath.motion3.json", validMotion));
                 r.Idle.Add(("oma_idle_sway.motion3.json", "broken"));
+                r.React.Add(("oma_react_happy.motion3.json", validMotion));
+                r.React.Add(("oma_react_sad.motion3.json", "broken"));
 
                 Live2DAutoSet.WriteAll(dir, r);
 
                 Assert.IsTrue(File.Exists(Path.Combine(dir, "oma_happy.exp3.json")));
                 Assert.IsTrue(File.Exists(Path.Combine(dir, "oma_idle_breath.motion3.json")));
+                Assert.IsTrue(File.Exists(Path.Combine(dir, "oma_react_happy.motion3.json")));
                 Assert.IsFalse(File.Exists(Path.Combine(dir, "oma_sad.exp3.json")), "무효 표정이 기록됐다");
                 Assert.IsFalse(File.Exists(Path.Combine(dir, "oma_idle_sway.motion3.json")), "무효 모션이 기록됐다");
+                Assert.IsFalse(File.Exists(Path.Combine(dir, "oma_react_sad.motion3.json")), "무효 반응 모션이 기록됐다");
                 // 무효 항목은 결과에서도 빠져 매핑에 연결되지 않는다
                 Assert.AreEqual(1, r.Expressions.Count);
                 Assert.AreEqual(1, r.Idle.Count);
-                Assert.AreEqual(2, r.Notes.Count);
+                Assert.AreEqual(1, r.React.Count);
+                Assert.AreEqual(3, r.Notes.Count);
             }
             finally { Directory.Delete(dir, true); }
         }
@@ -248,6 +258,7 @@ namespace OpenMascotAI.Characters.Tests
         public void EndToEnd_EveryWiredPathExistsOnDisk()
         {
             // 카탈로그 → 기록 → 연결 전 구간 계약: 매니페스트가 가리키는 모든 경로가 실제 파일이어야 한다.
+            // 2026-08-29: 대기 2종(nod/tilt) + 반응 2종(needReact 기본 true) 추가로 9 → 13.
             var dir = Path.Combine(Path.GetTempPath(), "oma_e2e_" + System.Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(dir);
             try
@@ -255,14 +266,14 @@ namespace OpenMascotAI.Characters.Tests
                 var map = Live2DParamResolver.Resolve(Live2DParamResolverTests.StandardSet(),
                     new string[0], Live2DParamResolverTests.LookOwned);
                 var r = Live2DMotionCatalog.Build(map, EmotionSlots.All, needIdle: true, needTouch: true);
-                Assert.AreEqual(9, Live2DAutoSet.WriteAll(dir, r), "표정 4 + 대기 3 + 터치 2가 전부 기록돼야 한다");
+                Assert.AreEqual(13, Live2DAutoSet.WriteAll(dir, r), "표정 4 + 대기 5 + 터치 2 + 반응 2가 전부 기록돼야 한다");
 
                 var m = new CharacterManifest();
                 Live2DAutoSet.Apply(m, r, "");
                 var wired = EmotionSlots.All.Select(s => m.ExpressionFor(s))
-                    .Concat(m.idleMotions).Concat(m.touchMotions)
+                    .Concat(m.idleMotions).Concat(m.touchMotions).Concat(m.reactMotions)
                     .Where(p => !string.IsNullOrEmpty(p)).ToList();
-                Assert.AreEqual(9, wired.Count);
+                Assert.AreEqual(13, wired.Count);
                 foreach (var p in wired)
                 {
                     Assert.IsTrue(p.StartsWith("oma_"), "생성물이 아닌 경로가 연결됐다: " + p);
@@ -284,7 +295,7 @@ namespace OpenMascotAI.Characters.Tests
                 File.WriteAllText(Path.Combine(dir, "runtime", "x.model3.json"), "{}");   // Validate의 model3 존재 검사용
                 var map = Live2DParamResolver.Resolve(Live2DParamResolverTests.StandardSet(), new string[0], Live2DParamResolverTests.LookOwned);
                 var r = Live2DMotionCatalog.Build(map, EmotionSlots.All, needIdle: true, needTouch: true);
-                Assert.AreEqual(9, Live2DAutoSet.WriteAll(Path.Combine(dir, "runtime"), r));
+                Assert.AreEqual(13, Live2DAutoSet.WriteAll(Path.Combine(dir, "runtime"), r));
 
                 var m = new CharacterManifest { model3 = "runtime/x.model3.json" };
                 Live2DAutoSet.Apply(m, r, "runtime/");
@@ -301,9 +312,10 @@ namespace OpenMascotAI.Characters.Tests
                     Assert.Greater(opt.SelectedIndex, 0, slot + " 드롭다운이 (없음)을 가리킨다: " + loaded.ExpressionFor(slot));
                 }
                 var motionRows = CharacterUiModel.MotionFiles(files);
-                Assert.AreEqual(5, motionRows.Count);
+                Assert.AreEqual(9, motionRows.Count);
                 foreach (var row in motionRows)
-                    Assert.IsTrue(CharacterUiModel.Contains(loaded.idleMotions, row) || CharacterUiModel.Contains(loaded.touchMotions, row),
+                    Assert.IsTrue(CharacterUiModel.Contains(loaded.idleMotions, row) || CharacterUiModel.Contains(loaded.touchMotions, row)
+                        || CharacterUiModel.Contains(loaded.reactMotions, row),
                         "체크리스트 행이 선택되지 않았다: " + row);
             }
             finally { Directory.Delete(dir, true); }
@@ -396,6 +408,33 @@ namespace OpenMascotAI.Characters.Tests
             Assert.IsTrue(Live2DAutoSet.IsFillableSlot("")); Assert.IsTrue(Live2DAutoSet.IsFillableSlot("oma_sad.exp3.json")); Assert.IsFalse(Live2DAutoSet.IsFillableSlot("a.exp3.json"));
             Assert.IsTrue(Live2DAutoSet.IsFillableList(null)); Assert.IsTrue(Live2DAutoSet.IsFillableList(new string[0]));
             Assert.IsTrue(Live2DAutoSet.IsFillableList(new[] { "oma_a.motion3.json" })); Assert.IsFalse(Live2DAutoSet.IsFillableList(new[] { "oma_a.motion3.json", "b.motion3.json" }));
+        }
+
+        [Test]
+        public void PickReactFile_MatchesFileNameContainingReactAndMood()
+        {
+            // Part D — EmotialController의 2D 반응 재생 배선이 쓰는 순수 판단 로직.
+            var files = new[] { "live2d/oma_react_happy.motion3.json", "live2d/oma_react_sad.motion3.json" };
+            Assert.AreEqual("live2d/oma_react_happy.motion3.json", Live2DAutoSet.PickReactFile(files, "happy"));
+            Assert.AreEqual("live2d/oma_react_sad.motion3.json", Live2DAutoSet.PickReactFile(files, "sad"));
+        }
+
+        [Test]
+        public void PickReactFile_NoMatch_ReturnsNull()
+        {
+            // neutral/angry/loading처럼 대응 클립이 없는 mood는 조용히 건너뛰어야 한다(2D는 로딩 루프 개념도 없다).
+            var files = new[] { "live2d/oma_react_happy.motion3.json" };
+            Assert.IsNull(Live2DAutoSet.PickReactFile(files, "angry"));
+            Assert.IsNull(Live2DAutoSet.PickReactFile(files, "loading"));
+            Assert.IsNull(Live2DAutoSet.PickReactFile(files, "neutral"));
+        }
+
+        [Test]
+        public void PickReactFile_NullOrEmptyInputs_ReturnNullWithoutThrowing()
+        {
+            Assert.IsNull(Live2DAutoSet.PickReactFile(null, "happy"));
+            Assert.IsNull(Live2DAutoSet.PickReactFile(new[] { "oma_react_happy.motion3.json" }, ""));
+            Assert.IsNull(Live2DAutoSet.PickReactFile(new[] { "oma_react_happy.motion3.json" }, null));
         }
 
         [Test]

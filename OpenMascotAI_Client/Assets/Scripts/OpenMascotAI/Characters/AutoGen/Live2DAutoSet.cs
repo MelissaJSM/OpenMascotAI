@@ -57,7 +57,7 @@ namespace OpenMascotAI.Characters.AutoGen
 
         /// <summary>
         /// <see cref="Apply"/>의 역 — 매니페스트에서 자동 생성물(oma_*)을 가리키는 연결만 푼다(표정 슬롯은 빈 값으로,
-        /// 대기·터치 목록에서는 제거). 원작자 파일 연결은 건드리지 않는다. 반환: 진단용 요약 줄들.
+        /// 대기·터치·반응 목록에서는 제거). 원작자 파일 연결은 건드리지 않는다. 반환: 진단용 요약 줄들.
         /// 파일 삭제(<see cref="DeleteOwnFiles"/>)와 짝으로 쓴다 — 연결만 풀고 파일을 남기면 다음 만들기가 "갱신"으로 처리한다.
         /// </summary>
         public static List<string> Unapply(CharacterManifest m)
@@ -71,9 +71,10 @@ namespace OpenMascotAI.Characters.AutoGen
                 m.SetExpression(slot, "");
                 summary.Add("표정 " + slot + ": 연결 해제(" + cur + ")");
             }
-            int idle = RemoveOwn(ref m.idleMotions), touch = RemoveOwn(ref m.touchMotions);
+            int idle = RemoveOwn(ref m.idleMotions), touch = RemoveOwn(ref m.touchMotions), react = RemoveOwn(ref m.reactMotions);
             if (idle > 0) summary.Add("대기 모션 " + idle + "개 연결 해제");
             if (touch > 0) summary.Add("터치 모션 " + touch + "개 연결 해제");
+            if (react > 0) summary.Add("반응 모션 " + react + "개 연결 해제");
             return summary;
         }
 
@@ -140,7 +141,21 @@ namespace OpenMascotAI.Characters.AutoGen
             }
             m.idleMotions = WireMotions(m.idleMotions, r.Idle, b, "대기 모션", summary);
             m.touchMotions = WireMotions(m.touchMotions, r.Touch, b, "터치 모션", summary);
+            m.reactMotions = WireMotions(m.reactMotions, r.React, b, "반응 모션", summary);
             return summary;
+        }
+
+        /// <summary>
+        /// 반응 모션 목록에서 파일명에 "react_"+mood가 들어간 항목을 고른다(2D 감정 전환 반응 배선, 2026-08-29).
+        /// mood가 neutral/loading처럼 대응 클립이 없으면 null — 호출부가 조용히 재생을 건너뛴다.
+        /// </summary>
+        public static string PickReactFile(string[] reactMotions, string mood)
+        {
+            if (reactMotions == null || string.IsNullOrEmpty(mood)) return null;
+            var needle = "react_" + mood;
+            foreach (var f in reactMotions)
+                if (!string.IsNullOrEmpty(f) && f.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0) return f;
+            return null;
         }
 
         /// <summary>모션 목록 연결(2026-08-29 결정: "일단 만들고 고민"): 목록이 비었거나 전부 생성물이면 통째 교체(자기 갱신),
@@ -180,6 +195,7 @@ namespace OpenMascotAI.Characters.AutoGen
             }
             written += PruneAndWrite(r.Idle, model3DirAbs, r.Notes);
             written += PruneAndWrite(r.Touch, model3DirAbs, r.Notes);
+            written += PruneAndWrite(r.React, model3DirAbs, r.Notes);
             return written;
         }
 
