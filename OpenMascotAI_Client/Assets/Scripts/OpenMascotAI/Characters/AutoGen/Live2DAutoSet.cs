@@ -269,5 +269,28 @@ namespace OpenMascotAI.Characters.AutoGen
             catch (Exception e)   // 부분 성공 계약(스펙 §9) — 어떤 실패든 이 파일만 건너뛰고 진단에 남긴다
             { notes.Add(fileName + ": 쓰기 실패(" + e.GetType().Name + ") → 건너뜀"); return false; }
         }
+
+        // 민감 부위 자동 제안 어휘 — 드로어블 이름 부분 문자열(대소문자 무시). 모델별 명명이 제각각이라
+        // 오탐이 적은 단어만 보수적으로 잡는다(치마·바지류는 영역이 넓어 제외).
+        static readonly string[] ChestNameHints = { "bust", "breast", "chest", "mune", "oppai", "胸" };
+        static readonly string[] LowerNameHints = { "crotch", "groin", "pelvis", "股" };
+
+        /// <summary>드로어블 이름 목록에서 민감 부위(가슴/아래) 후보를 이름 휴리스틱으로 골라낸다
+        /// (2026-08-29 사용자 요청 "자동으로 할 수 있는 건 자동으로"). 로더가 로드 시 빈 Chest/LowerBody
+        /// 그룹에 메모리로만 채운다 — 디스크 기록 없음(로드마다 결정적으로 재제안), 사용자가 매핑 창에서
+        /// 수정하면 그때 함께 저장된다. 이름이 비표준인 모델은 후보 0개 = 기존처럼 수동 매핑.</summary>
+        public static (string[] chest, string[] lower) SuggestSensitiveDrawables(IEnumerable<string> drawableIds)
+        {
+            var chest = new List<string>(); var lower = new List<string>();
+            if (drawableIds != null)
+                foreach (var id in drawableIds)
+                {
+                    if (string.IsNullOrEmpty(id)) continue;
+                    var k = id.ToLowerInvariant();
+                    if (ChestNameHints.Any(h => k.Contains(h))) chest.Add(id);
+                    else if (LowerNameHints.Any(h => k.Contains(h))) lower.Add(id);
+                }
+            return (chest.ToArray(), lower.ToArray());
+        }
     }
 }

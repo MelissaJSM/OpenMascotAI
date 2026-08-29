@@ -500,5 +500,19 @@ namespace OpenMascotAI.Characters.Tests
             CollectionAssert.AreEqual(new[] { "G1" },
                 CharacterLoader.BlinkOwnedParameterIds(new Model3Info { EyeBlinkIds = new[] { "G1" } }).ToList());
         }
+
+        [Test]
+        public void SuggestSensitiveDrawables_MatchesCommonNames_CaseInsensitive()
+        {
+            // 2026-08-29 사용자 요청("자동으로 할 수 있는 건 자동으로") — 드로어블 이름 휴리스틱으로 가슴/아래 후보 제안.
+            var (chest, lower) = Live2DAutoSet.SuggestSensitiveDrawables(new[]
+                { "D_BUST_L", "ArtMesh_chest01", "Mune_R", "D_BODY_03", "GroinShadow", "Leg_L", null, "" });
+            CollectionAssert.AreEquivalent(new[] { "D_BUST_L", "ArtMesh_chest01", "Mune_R" }, chest);
+            CollectionAssert.AreEquivalent(new[] { "GroinShadow" }, lower);
+            var none = Live2DAutoSet.SuggestSensitiveDrawables(new[] { "Head", "Arm_L" });
+            Assert.AreEqual(0, none.chest.Length); Assert.AreEqual(0, none.lower.Length);
+            var nullIn = Live2DAutoSet.SuggestSensitiveDrawables(null);
+            Assert.AreEqual(0, nullIn.chest.Length); Assert.AreEqual(0, nullIn.lower.Length);
+        }
     }
 }

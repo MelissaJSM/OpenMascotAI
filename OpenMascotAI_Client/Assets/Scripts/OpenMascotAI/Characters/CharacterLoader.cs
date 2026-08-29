@@ -149,6 +149,7 @@ namespace OpenMascotAI.Characters
                 BuildExpressions(loaded, dir, manifest, loaded.Diagnostics);
                 PerfProbe.MarkCharacterLoad("expressions");
                 BuildMotions(loaded, dir, manifest, loaded.Diagnostics);
+                SuggestSensitiveGroups(loaded, manifest, loaded.Diagnostics);
                 PerfProbe.MarkCharacterLoad("motions");
                 Normalize(loaded);
                 var upd = root.GetComponent<CubismUpdateController>();
@@ -172,6 +173,34 @@ namespace OpenMascotAI.Characters
             PerfProbe.MarkCharacterLoad("emotion_images");
 
             done(loaded, "");
+        }
+
+        /// <summary>2D 민감 부위(Chest/LowerBody) 자동 제안(2026-08-29 사용자 요청 "자동으로 할 수 있는 건 자동으로") —
+        /// 그룹이 비어 있으면 드로어블 이름 휴리스틱(Live2DAutoSet.SuggestSensitiveDrawables)으로 **메모리에서만** 채운다.
+        /// 저장하지 않는 이유: 로드마다 결정적으로 재제안되므로 영속화가 불필요하고, 오탐이면 사용자가 매핑 창에서
+        /// 고치는 순간 그 저장에 함께 실린다. 사용자가 이미 지정한 그룹(접두사 있음)은 절대 건드리지 않는다.
+        /// 3D는 본 콜라이더가 자동이라 해당 없음.</summary>
+        static void SuggestSensitiveGroups(LoadedCharacter c, CharacterManifest m, List<string> diag)
+        {
+            if (c.Model == null || m?.partGroups == null) return;
+            var ids = new List<string>();
+            foreach (var d in c.Model.Drawables) if (d != null) ids.Add(d.name);   // 히트 판정(CharacterHitService)이 쓰는 것과 같은 이름
+            var (chest, lower) = AutoGen.Live2DAutoSet.SuggestSensitiveDrawables(ids);
+            FillSensitiveGroup(m, Vrm.VrmBoneGroups.Chest, chest, "가슴", diag);
+            FillSensitiveGroup(m, Vrm.VrmBoneGroups.LowerBody, lower, "아래", diag);
+        }
+
+        static void FillSensitiveGroup(CharacterManifest m, string token, string[] found, string label, List<string> diag)
+        {
+            if (found.Length == 0) return;
+            foreach (var g in m.partGroups)
+            {
+                if (g == null || g.name != token) continue;
+                if (g.drawableIdPrefixes != null && g.drawableIdPrefixes.Length > 0) return;   // 사용자 지정 존중
+                g.drawableIdPrefixes = found;
+                diag?.Add(label + " 부위 자동 매핑(이름 휴리스틱): " + string.Join(", ", found) + " — 틀리면 매핑 창에서 수정");
+                return;
+            }
         }
 
         /// <summary>diag = 기록 대상(로드 시 c.Diagnostics, 재빌드 시 c.RebuildDiagnostics).</summary>
