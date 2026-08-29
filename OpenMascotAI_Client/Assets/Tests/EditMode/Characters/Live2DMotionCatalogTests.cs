@@ -19,12 +19,23 @@ namespace OpenMascotAI.Characters.Tests
         [Test]
         public void Build_FullModel_GeneratesWholeBasicSet()
         {
+            // 2026-08-29: 대기 클립 2종(oma_idle_nod/tilt) 추가로 3 → 5, 반응 클립 2종(needReact 기본 true)이 새로 생긴다.
             var r = BuildAll();
             Assert.AreEqual(4, r.Expressions.Count);
-            Assert.AreEqual(3, r.Idle.Count);
+            Assert.AreEqual(5, r.Idle.Count);
             Assert.AreEqual(2, r.Touch.Count);
+            Assert.AreEqual(2, r.React.Count);
             Assert.IsTrue(r.Expressions.All(x => x.fileName.StartsWith("oma_") && x.fileName.EndsWith(".exp3.json")));
-            Assert.IsTrue(r.Idle.Concat(r.Touch).All(x => x.fileName.StartsWith("oma_") && x.fileName.EndsWith(".motion3.json")));
+            Assert.IsTrue(r.Idle.Concat(r.Touch).Concat(r.React).All(x => x.fileName.StartsWith("oma_") && x.fileName.EndsWith(".motion3.json")));
+        }
+
+        [Test]
+        public void Build_FullModel_GeneratesReactClips()
+        {
+            // Part B — needReact 기본값 true로 감정 전환 반응 클립 2종이 생성돼야 한다.
+            var r = BuildAll();
+            CollectionAssert.AreEquivalent(new[] { "oma_react_happy.motion3.json", "oma_react_sad.motion3.json" },
+                r.React.Select(x => x.fileName).ToList());
         }
 
         [Test]
@@ -51,7 +62,7 @@ namespace OpenMascotAI.Characters.Tests
         public void Motions_RoundtripThroughMotionClipData()
         {
             var r = BuildAll();
-            foreach (var (fileName, json) in r.Idle.Concat(r.Touch))
+            foreach (var (fileName, json) in r.Idle.Concat(r.Touch).Concat(r.React))
             {
                 var clip = MotionClipData.FromMotion3Json(json, fileName);
                 Assert.NotNull(clip, fileName);
@@ -88,12 +99,26 @@ namespace OpenMascotAI.Characters.Tests
         }
 
         [Test]
+        public void ReactClips_DoNotLoop_AndReturnToStart()
+        {
+            // Part B — 반응 클립도 터치처럼 비루프 단발이고 시작=끝이어야 재생 후 자세가 튀지 않는다.
+            foreach (var (fileName, json) in BuildAll().React)
+            {
+                var clip = MotionClipData.FromMotion3Json(json, fileName);
+                Assert.IsFalse(clip.Loop, fileName);
+                for (int c = 0; c < clip.CurveCount; c++)
+                    Assert.AreEqual(clip.Curves[c].Evaluate(0f), clip.Curves[c].Evaluate(clip.Length), 1e-3f,
+                        $"{fileName} {clip.Ids[c]}: 시작·끝이 다르면 재생 후 자세가 튄다");
+            }
+        }
+
+        [Test]
         public void Motions_AllCurveValuesStayInParameterRange()
         {
             var map = FullMap();
             var byId = map.Roles.Values.ToDictionary(p => p.Id, p => p);
             var r = BuildAll();
-            foreach (var (fileName, json) in r.Idle.Concat(r.Touch))
+            foreach (var (fileName, json) in r.Idle.Concat(r.Touch).Concat(r.React))
             {
                 var clip = MotionClipData.FromMotion3Json(json, fileName);
                 for (int c = 0; c < clip.CurveCount; c++)
@@ -123,7 +148,8 @@ namespace OpenMascotAI.Characters.Tests
         [Test]
         public void IdleClips_SurvivalChannelHasVisibleAmplitude()
         {
-            // 시선이 켜진 기본 상태에서 보이는 건 생존 채널뿐이다 — 그 채널의 진폭이 범위의 15% 미만이면 "멈춘 캐릭터"다(스펙 §4).
+            // 시선이 켜진 기본 상태에서 보이는 건 생존 채널뿐이다 — 그 채널의 진폭이 범위의 30% 미만이면 "멈춘 캐릭터"다(스펙 §4).
+            // 2026-08-29: "살짝 까딱거리고 끝" 신고에 따라 하한을 0.15 → 0.3으로 상향(사용자 결정: 현행 대비 2.5배 수준 강화).
             var map = FullMap();
             var byId = map.Roles.Values.ToDictionary(p => p.Id, p => p);
             foreach (var (fileName, json) in BuildAll().Idle)
@@ -138,7 +164,7 @@ namespace OpenMascotAI.Characters.Tests
                     for (int i = 0; i <= 60; i++)
                         best = Mathf.Max(best, Mathf.Abs(clip.Curves[c].Evaluate(clip.Length * i / 60f) - p.Default) / half);
                 }
-                Assert.GreaterOrEqual(best, 0.15f, fileName + ": 생존 채널 진폭이 너무 작다");
+                Assert.GreaterOrEqual(best, 0.3f, fileName + ": 생존 채널 진폭이 너무 작다");
             }
         }
 
@@ -259,6 +285,7 @@ namespace OpenMascotAI.Characters.Tests
             CollectionAssert.AreEqual(a.Expressions.Select(x => x.json).ToList(), b.Expressions.Select(x => x.json).ToList());
             CollectionAssert.AreEqual(a.Idle.Select(x => x.json).ToList(), b.Idle.Select(x => x.json).ToList());
             CollectionAssert.AreEqual(a.Touch.Select(x => x.json).ToList(), b.Touch.Select(x => x.json).ToList());
+            CollectionAssert.AreEqual(a.React.Select(x => x.json).ToList(), b.React.Select(x => x.json).ToList());
         }
 
         [Test]
