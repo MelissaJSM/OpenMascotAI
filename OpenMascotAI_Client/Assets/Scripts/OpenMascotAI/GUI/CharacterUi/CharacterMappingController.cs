@@ -5,6 +5,7 @@ using System.Linq;
 using OpenMascotAI.Characters;
 using OpenMascotAI.Characters.AutoGen;
 using OpenMascotAI.Characters.Ui;
+using OpenMascotAI.Characters.Vrm.Motion;
 using OpenMascotAI.Live2D;
 using TMPro;
 using UnityEngine;
@@ -162,8 +163,13 @@ namespace OpenMascotAI.GUI.CharacterUi
                     dd.ClearOptions(); dd.AddOptions(opt.Labels); dd.SetValueWithoutNotify(opt.SelectedIndex); dd.RefreshShownValue();
                 }
                 _suppress = false;
-                FillMotionList(_idleList, M.idleMotions, (file, on) => { M.idleMotions = CharacterUiModel.ToggleInList(M.idleMotions, file, on); SaveAndRebuildMotions(); });
-                FillMotionList(_touchList, M.touchMotions, (file, on) => { M.touchMotions = CharacterUiModel.ToggleInList(M.touchMotions, file, on); SaveAndRebuildMotions(); });
+                // 대기·터치 리스트는 모션 출처 정책의 필터를 그대로 반영한다("표시=재생 일치", 2026-08-29 스펙 개정 §3/§4).
+                // 그룹(파츠) 목록은 이 정책의 적용 대상이 아니다(스펙: 대기/터치만) — FillGroups는 이 후보를 쓰지 않는다.
+                var (motionCandidates, showBuiltin) = MotionSourceCandidates(vrm);
+                FillMotionList(_idleList, motionCandidates, M.idleMotions, (file, on) => { M.idleMotions = CharacterUiModel.ToggleInList(M.idleMotions, file, on); SaveAndRebuildMotions(); },
+                               showBuiltin ? C.VrmMotions?.DefaultIdle : null);
+                FillMotionList(_touchList, motionCandidates, M.touchMotions, (file, on) => { M.touchMotions = CharacterUiModel.ToggleInList(M.touchMotions, file, on); SaveAndRebuildMotions(); },
+                               showBuiltin ? C.VrmMotions?.DefaultTouch : null);
                 FillGroups();
                 // 로드 진단(불변) + 최근 재빌드 진단(갈아 끼움) + 재로드 안내 푸터. 3D는 안내 한 줄을 맨 앞에.
                 if (_diag != null)
@@ -235,14 +241,39 @@ namespace OpenMascotAI.GUI.CharacterUi
             foreach (var k in v.Runtime.Expression.ExpressionKeys) yield return k.Name;
         }
 
-        void FillMotionList(Transform list, string[] selected, System.Action<string, bool> onToggle)
+        /// <summary>
+        /// 대기·터치 목록의 정책 필터링 후보(스펙 2026-08-28 모션 출처 §3, 2026-08-29 "표시=재생 일치" 개정) +
+        /// 3D 내장 세트 표시 여부. 2D는 재생 픽과 <b>같은 함수</b>(<see cref="Live2DAutoSet.FilterBySource"/>)를
+        /// 써서 표시=재생을 자동으로 맞춘다. 3D 원작자 파일엔 oma_* 같은 출처 표식이 없어 FilterBySource를 억지로
+        /// 쓰지 않고 정책별 규칙을 직접 분기한다: Author=원작자만(0개면 내장 폴백 표시) / Builtin=내장만(원작자 숨김) /
+        /// Mixed=원작자+내장 모두. 그룹(파츠) 목록은 이 정책의 적용 대상이 아니다(스펙: 대기/터치만).
+        /// </summary>
+        (List<string> files, bool showBuiltin) MotionSourceCandidates(bool vrm)
+        {
+            if (!vrm)
+                return (Live2DAutoSet.FilterBySource(CharacterUiModel.MotionFiles(_files).ToArray(), M.MotionSource)?.ToList() ?? new List<string>(), false);
+            var authorFiles = CharacterUiModel.VrmaFiles(_files);
+            switch (M.MotionSource)
+            {
+                case MotionSourcePolicy.Builtin: return (new List<string>(), true);              // 내장만 — 원작자 숨김
+                case MotionSourcePolicy.Mixed: return (authorFiles, true);                        // 원작자 + 내장 모두
+                default: return (authorFiles, authorFiles.Count == 0);                            // Author — 0개일 때만 내장 폴백
+            }
+        }
+
+        /// <summary>
+        /// 대기·터치·그룹 세 목록이 모두 이 함수로 채워진다. <paramref name="candidateFiles"/>는 호출부가 정한
+        /// 후보(대기/터치=정책 필터 적용, 그룹=필터 없이 전체)이고, <paramref name="builtinPool"/>이 있으면 그 뒤에
+        /// 3D 내장 세트 행을 덧붙인다. 내장 행은 정책 단위 풀(개별 클립 연결 개념이 없음)이라 표시·미리보기 전용 —
+        /// 체크박스는 항상 켜진 채 비활성(interactable=false)이고 onToggle 리스너를 달지 않는다.
+        /// </summary>
+        void FillMotionList(Transform list, IEnumerable<string> candidateFiles, string[] selected, System.Action<string, bool> onToggle,
+            IReadOnlyList<IVrmMotionClip> builtinPool = null)
         {
             if (list == null) return;
             Clear(list);   // 프리팹이 없어도 옛 행은 지운다
             if (_motionRowPrefab == null) return;
-            // 대기·터치·그룹 세 목록이 모두 이 함수로 채워진다 — 종류 분기는 여기 한 곳(VRM은 .vrma, Live2D는 .motion3.json).
-            var motionFiles = M.Kind == CharacterKind.Vrm ? CharacterUiModel.VrmaFiles(_files) : CharacterUiModel.MotionFiles(_files);
-            foreach (var file in motionFiles)
+            foreach (var file in candidateFiles)
             {
                 var row = Instantiate(_motionRowPrefab, list); row.name = file;
                 var lbl = row.transform.Find("Text (TMP)")?.GetComponent<TMP_Text>(); if (lbl != null) lbl.text = file;
@@ -250,6 +281,16 @@ namespace OpenMascotAI.GUI.CharacterUi
                 if (tg != null) { tg.SetIsOnWithoutNotify(CharacterUiModel.Contains(selected, file)); var f = file; tg.onValueChanged.AddListener(on => { if (!_suppress) onToggle(f, on); }); }
                 var play = row.transform.Find("Play")?.GetComponent<Button>();
                 if (play != null) { var f = file; play.onClick.AddListener(() => PreviewMotion(f)); }
+            }
+            if (builtinPool == null) return;
+            foreach (var clip in builtinPool)
+            {
+                var row = Instantiate(_motionRowPrefab, list); row.name = "builtin_" + clip.Name;
+                var lbl = row.transform.Find("Text (TMP)")?.GetComponent<TMP_Text>(); if (lbl != null) lbl.text = "(내장) " + clip.Name;
+                var tg = row.GetComponent<Toggle>();
+                if (tg != null) { tg.SetIsOnWithoutNotify(true); tg.interactable = false; }   // 표시 전용 — 리스너 등록 금지
+                var play = row.transform.Find("Play")?.GetComponent<Button>();
+                if (play != null) { var c = clip; play.onClick.AddListener(() => { if (C?.VrmDriver != null) C.VrmDriver.PlayMotion(c); }); }
             }
         }
 
@@ -293,7 +334,12 @@ namespace OpenMascotAI.GUI.CharacterUi
                 {
                     if (list == null) return;
                     bool open = !list.gameObject.activeSelf; list.gameObject.SetActive(open);
-                    if (open) FillMotionList(list, g.motions, (file, on) => { g.motions = CharacterUiModel.ToggleInList(g.motions, file, on); SaveAndRebuildMotions(); });
+                    // 그룹 목록은 모션 출처 정책의 필터 대상이 아니다(스펙: 대기/터치만) — 폴더 후보 전체, 내장 행 없음.
+                    if (open)
+                    {
+                        var groupCandidates = M.Kind == CharacterKind.Vrm ? CharacterUiModel.VrmaFiles(_files) : CharacterUiModel.MotionFiles(_files);
+                        FillMotionList(list, groupCandidates, g.motions, (file, on) => { g.motions = CharacterUiModel.ToggleInList(g.motions, file, on); SaveAndRebuildMotions(); });
+                    }
                     RebuildLayout();
                 });
             }
@@ -326,17 +372,17 @@ namespace OpenMascotAI.GUI.CharacterUi
             if (!string.IsNullOrEmpty(file) && C.SlotToIndex.TryGetValue(slot, out var idx)) StartPreviewExpression(idx);
         }
 
-        /// <summary>모션 출처 변경(스펙 2026-08-28 모션 출처 §4) — 즉시 저장. 재빌드는 불필요(3D 픽·2D 필터가
-        /// 모션 선택 시점에 매니페스트를 직접 읽는다 — Task 2/3/4). 안내(ActionsHint)만 다시 계산한다.</summary>
+        /// <summary>모션 출처 변경(스펙 2026-08-28 모션 출처 §4) — 즉시 저장. 재생 자체는 재빌드 불필요(3D 픽·2D
+        /// 필터가 모션 선택 시점에 매니페스트를 직접 읽는다). 다만 2026-08-29 개정으로 대기/터치 리스트가
+        /// "표시=재생 일치"를 지켜야 하므로 정책이 바뀌면 그 자리에서 다시 채운다 — 가장 단순하게 Populate() 전체
+        /// 재구성을 쓴다(클릭 빈도 낮음, 기존 만들기/자동배정도 같은 방식). Populate가 드롭다운을
+        /// SetValueWithoutNotify로 되돌리므로 재귀 호출 위험은 없다.</summary>
         void OnMotionSource(int value)
         {
             if (_suppress || M == null) return;
             M.MotionSource = (MotionSourcePolicy)value;
             SaveManifest();
-            bool vrm = M.Kind == CharacterKind.Vrm;
-            _needsBuiltinMotionSetup = !vrm && M.MotionSource == MotionSourcePolicy.Builtin && !Live2DAutoSet.HasOwnFiles(MotionUnion());
-            RefreshActionLabels(vrm);
-            RebuildLayout();
+            Populate();
         }
 
         void StartPreviewExpression(int index)
