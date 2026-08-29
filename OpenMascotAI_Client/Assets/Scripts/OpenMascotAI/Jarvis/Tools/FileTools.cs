@@ -29,10 +29,11 @@ namespace OpenMascotAI.Jarvis.Tools
             {
                 // app은 launch_app의 name_or_path와 똑같이 해석·검증한다(별칭 → 실제 경로 → 시작 메뉴) —
                 // 여기만 느슨하면 open_with가 launch_app 가드의 우회로가 된다.
-                var app = AppAliases.ResolveTarget(a.GetString("app"), P);
+                var rawApp = a.GetString("app");
+                var app = AppAliases.ResolveTarget(rawApp, P);
                 if (string.IsNullOrWhiteSpace(app)) return ToolOutcome.Failure("missing app");
                 var p = Need(P, a, "path");
-                return ShellLaunch.Open(app, "\"" + p + "\"", h?.Settings, $"opened {p} with {app}");
+                return ShellLaunch.OpenResolved(app, rawApp, "\"" + p + "\"", h?.Settings, $"opened {p} with {app}");
             }), risk: a => OpenWithRisk(P, a));
             yield return new LambdaTool("list_dir", JarvisCategories.File, (a, h, ct) => Do(() =>
             {

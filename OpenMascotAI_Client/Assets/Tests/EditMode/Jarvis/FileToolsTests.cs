@@ -106,6 +106,12 @@ namespace OpenMascotAI.Jarvis.Tests
             File.WriteAllText(Path.Combine(_dir, "a.txt"), "x");
             var r = Task.Run(() => ow.RunAsync(A("app", "powershell.exe", "path", "a.txt"), host, CancellationToken.None)).GetAwaiter().GetResult();
             Assert.IsFalse(r.Ok); Assert.AreEqual("shell_disabled", r.Error);
+            // 별칭("cmd"·"파워셸")으로 불러도 같다 — 게이트는 원문과 해석된 경로를 둘 다 본다.
+            foreach (var app in new[] { "cmd", "파워셸", @"C:\Windows\System32\cmd.exe" })
+            {
+                var r2 = Task.Run(() => ow.RunAsync(A("app", app, "path", "a.txt"), host, CancellationToken.None)).GetAwaiter().GetResult();
+                Assert.IsFalse(r2.Ok, app); Assert.AreEqual("shell_disabled", r2.Error, app);
+            }
         }
 
         [Test]

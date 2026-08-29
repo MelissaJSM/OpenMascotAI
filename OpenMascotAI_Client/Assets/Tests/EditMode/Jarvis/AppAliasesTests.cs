@@ -168,8 +168,9 @@ namespace OpenMascotAI.Jarvis.Tests
             Assert.AreEqual("powershell", launch.RiskGroup(Args("name_or_path", "explorer", "args", @"C:\x\evil.exe")));
             Assert.AreEqual("powershell", launch.RiskGroup(Args("name_or_path", "탐색기", "args", @"C:\x\evil.bat")));
             // 셸 카테고리가 꺼져 있어도 폴더 열기는 게이트에 걸리지 않는다(프로세스는 띄우지 않고 판정만 본다).
-            Assert.IsFalse(ShellLaunch.IsShellish("explorer.exe", @"C:\Users\me\Desktop"));
-            Assert.IsTrue(ShellLaunch.IsShellish("explorer.exe", "\"" + @"C:\x\evil.exe" + "\""));
+            Assert.IsFalse(ShellLaunch.IsShellGated("explorer.exe", @"C:\Users\me\Desktop"));
+            Assert.IsFalse(ShellLaunch.IsShellGated("explorer.exe", null));
+            Assert.IsTrue(ShellLaunch.IsShellGated("explorer.exe", "\"" + @"C:\x\evil.exe" + "\""));
         }
 
         /// <summary>셸 카테고리가 꺼져 있으면 launch_app으로 우회할 수 없다(프로세스 시작 전에 거부).</summary>
@@ -187,6 +188,54 @@ namespace OpenMascotAI.Jarvis.Tests
             var r2 = Run(() => launch.RunAsync(Args("name_or_path", "x.bat"), host, CancellationToken.None));
             Assert.IsFalse(r2.Ok);
             Assert.AreEqual("shell_disabled", r2.Error);
+        }
+
+        /// <summary>
+        /// 인자 없는 셸 호스트도 막는다 — 실측(스펙 부록 H.7, 2026-08-29)에서 allow_shell:false인데도
+        /// 모델이 launch_app{"powershell"}로 콘솔을 띄워 게이트를 우회했다. 별칭·전체 경로 어느 쪽으로 불러도 같다.
+        /// (동작이 의도적으로 바뀐 지점 — 예전에는 인자 없는 셸 호스트가 그대로 실행됐다.)
+        /// </summary>
+        [TestCase("powershell")]
+        [TestCase("cmd")]
+        [TestCase("파워셸")]
+        [TestCase("터미널")]
+        [TestCase(@"C:\Windows\System32\cmd.exe")]
+        public void LaunchApp_ShellDisabled_RefusesBareShellHost(string nameOrPath)
+        {
+            var host = new FakeHost();
+            host.Settings.allowShell = false;
+            var r = Run(() => LaunchTool().RunAsync(Args("name_or_path", nameOrPath), host, CancellationToken.None));
+            Assert.IsFalse(r.Ok, nameOrPath);
+            Assert.AreEqual("shell_disabled", r.Error, nameOrPath);
+        }
+
+        /// <summary>
+        /// 셸이 꺼져 있어도 평범한 앱은 게이트에 걸리지 않는다 — 실제로 실행하면 메모장이 뜨므로
+        /// 프로세스를 띄우지 않고 판정만 본다(게이트가 보는 값은 원문과 해석된 경로 둘 다다).
+        /// </summary>
+        [Test]
+        public void LaunchApp_ShellDisabled_LeavesOrdinaryAppsAlone()
+        {
+            Assert.IsFalse(ShellLaunch.IsShellGated("notepad", null));
+            Assert.IsFalse(ShellLaunch.IsShellGated(AppAliases.ResolveTarget("notepad", Paths(), false), null));
+            Assert.IsFalse(ShellLaunch.IsShellGated(AppAliases.ResolveTarget("메모장", Paths(), false), null));
+            Assert.IsFalse(ShellLaunch.IsShellGated("calc.exe", null));
+        }
+
+        /// <summary>
+        /// 셸을 켠 사용자에게는 빈 콘솔이 예전처럼 확인 없이 열린다 — 게이트를 조여도 확인 그룹은 그대로 null.
+        /// (프로세스를 띄우지 않으려고 실행 대신 게이트·위험 판정으로 나눠 본다.)
+        /// </summary>
+        [Test]
+        public void LaunchApp_ShellEnabled_BareConsoleStaysSafeGrade()
+        {
+            var launch = LaunchTool();
+            Assert.IsNull(launch.RiskGroup(Args("name_or_path", "cmd")));                       // 확인 없음
+            Assert.IsNull(launch.RiskGroup(Args("name_or_path", "파워셸")));
+            Assert.AreEqual("powershell", launch.RiskGroup(Args("name_or_path", "cmd", "args", "/c dir")));
+            // 게이트는 걸리지만(allowShell이 꺼졌을 때만 본다) 위험은 아니다 — 이 어긋남이 의도된 설계다.
+            Assert.IsTrue(ShellLaunch.IsShellGated("cmd.exe", null));
+            Assert.IsFalse(ShellLaunch.IsShellRisky("cmd.exe", null));
         }
 
         /// <summary>

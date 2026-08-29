@@ -90,7 +90,7 @@ namespace OpenMascotAI.Jarvis.Tools
         /// <summary>
         /// 탐색기(explorer)인가 — 별칭("탐색기"·"파일 탐색기")과 파일명 둘 다 알아본다.
         /// explorer는 인자를 그대로 열어 주므로 인자가 실행 파일이면 셸과 같지만, 폴더 열기는 지극히 평범한 쓰임이다.
-        /// 그래서 ShellHosts에 넣지 않고 여기서 따로 판정한다(IsShellish·launch_app 위험 판정).
+        /// 그래서 ShellHosts에 넣지 않고 여기서 따로 판정한다(IsShellGated·IsShellRisky·launch_app 위험 판정).
         /// </summary>
         public static bool IsExplorer(string nameOrPath)
         {

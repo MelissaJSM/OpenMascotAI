@@ -28,7 +28,7 @@ namespace OpenMascotAI.Jarvis.Tools
                                             if (AppAliases.IsScriptFile(t)) return JarvisRiskGroups.Powershell;
                                             var args = a.GetString("args");
                                             if (string.IsNullOrWhiteSpace(args)) return null;
-                                            // 탐색기는 폴더 열기가 흔하므로 인자가 실행 파일·스크립트일 때만 확인을 받는다(ShellLaunch.IsShellish와 같은 규칙).
+                                            // 탐색기는 폴더 열기가 흔하므로 인자가 실행 파일·스크립트일 때만 확인을 받는다(ShellLaunch.IsShellRisky와 같은 규칙).
                                             if (AppAliases.IsExplorer(t) || AppAliases.IsExplorer(raw))
                                                 return AppAliases.IsExecutableFile(args) ? JarvisRiskGroups.Powershell : null;
                                             // 이름("Windows PowerShell")·바로가기(.lnk) 둘 다 본다 — 시작 메뉴 색인이 없어도 같은 결론이어야 한다.
@@ -62,7 +62,9 @@ namespace OpenMascotAI.Jarvis.Tools
             if (string.IsNullOrWhiteSpace(nameOrPath)) return ToolOutcome.Failure("missing name_or_path");
             string target = AppAliases.ResolveTarget(nameOrPath, paths);
             // 허용 대상 검사 + 셸/스크립트 게이트는 ShellLaunch 한 곳에 있다(open_with·open_path와 같은 규칙).
-            return ShellLaunch.Open(target, args, settings, $"launched: {target}");
+            // 원문 이름도 함께 넘긴다 — "파워셸"·"Windows PowerShell"은 색인 유무에 따라 해석 결과가 달라질 수 있어
+            // 해석된 경로만 보면 게이트에 구멍이 남는다(위험 판정도 raw·resolved를 둘 다 본다).
+            return ShellLaunch.OpenResolved(target, nameOrPath, args, settings, $"launched: {target}");
         }
 
         static readonly string[] StartMenuRoots =
