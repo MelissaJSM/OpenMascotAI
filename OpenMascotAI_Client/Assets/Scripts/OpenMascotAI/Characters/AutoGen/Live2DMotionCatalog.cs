@@ -81,16 +81,29 @@ namespace OpenMascotAI.Characters.AutoGen
                 else r.Notes.Add("oma_idle_look.motion3.json: 머리 역할 없음 → 건너뜀");
                 AddClip(r.Idle, r.Notes, "oma_idle_nod.motion3.json", 5.5f, true, 1.0f, IdleNodCurves(map), map);
                 AddClip(r.Idle, r.Notes, "oma_idle_tilt.motion3.json", 6.5f, true, 1.0f, IdleTiltCurves(map), map);
+                // 2026-08-29(2차): 감정별 대기 6종 — 파일명 "idle_"+mood 규약(Live2DAutoSet.FilterIdleByMood가 이 규약으로 고른다).
+                AddClip(r.Idle, r.Notes, "oma_idle_happy_sway.motion3.json", 5.5f, true, 1.0f, IdleHappySwayCurves(map), map);
+                AddClip(r.Idle, r.Notes, "oma_idle_happy_hum.motion3.json", 5.0f, true, 1.0f, IdleHappyHumCurves(map), map);
+                AddClip(r.Idle, r.Notes, "oma_idle_sad_droop.motion3.json", 6.5f, true, 1.0f, IdleSadDroopCurves(map), map);
+                AddClip(r.Idle, r.Notes, "oma_idle_sad_sigh.motion3.json", 6.0f, true, 1.0f, IdleSadSighCurves(map), map);
+                AddClip(r.Idle, r.Notes, "oma_idle_angry_glance.motion3.json", 5.0f, true, 1.0f, IdleAngryGlanceCurves(map), map);
+                AddClip(r.Idle, r.Notes, "oma_idle_angry_tap.motion3.json", 4.5f, true, 1.0f, IdleAngryTapCurves(map), map);
             }
             if (needTouch)
             {
                 AddClip(r.Touch, r.Notes, "oma_touch_startle.motion3.json", 1.6f, false, 0.3f, StartleCurves(map));
                 AddClip(r.Touch, r.Notes, "oma_touch_happy.motion3.json", 1.8f, false, 0.3f, TouchHappyCurves(map));
+                AddClip(r.Touch, r.Notes, "oma_touch_shy.motion3.json", 2.0f, false, 0.3f, TouchShyCurves(map));
+                AddClip(r.Touch, r.Notes, "oma_touch_dislike.motion3.json", 1.8f, false, 0.3f, TouchDislikeCurves(map));
+                AddClip(r.Touch, r.Notes, "oma_touch_tickle.motion3.json", 2.2f, false, 0.3f, TouchTickleCurves(map));
+                AddClip(r.Touch, r.Notes, "oma_touch_tilt.motion3.json", 1.6f, false, 0.3f, TouchTiltCurves(map));
             }
             if (needReact)
             {
                 AddClip(r.React, r.Notes, "oma_react_happy.motion3.json", 2.0f, false, 0.3f, ReactHappyCurves(map));
                 AddClip(r.React, r.Notes, "oma_react_sad.motion3.json", 2.2f, false, 0.3f, ReactSadCurves(map));
+                AddClip(r.React, r.Notes, "oma_react_angry.motion3.json", 2.0f, false, 0.3f, ReactAngryCurves(map));
+                AddClip(r.React, r.Notes, "oma_react_loading.motion3.json", 1.8f, false, 0.3f, ReactLoadingCurves(map));
             }
             return r;
         }
@@ -269,6 +282,150 @@ namespace OpenMascotAI.Characters.AutoGen
             Add(c, m, Live2DRole.MouthForm, (0f, 0f), (0.5f, -0.7f), (1.5f, -0.55f), (2.2f, 0f));
             Add(c, m, Live2DRole.BrowLY, (0f, 0f), (0.5f, -0.3f), (1.5f, -0.2f), (2.2f, 0f));
             Add(c, m, Live2DRole.BrowRY, (0f, 0f), (0.5f, -0.3f), (1.5f, -0.2f), (2.2f, 0f));
+            return c;
+        }
+
+        // ── 감정별 대기 6종(2026-08-29 2차, 9종 → 21종 확충) ──────────────────
+        // 파일명 규약 "oma_idle_<mood>_<이름>"은 Live2DAutoSet.FilterIdleByMood가 "idle_"+mood 부분 문자열로 고른다.
+
+        /// <summary>대기(기쁨) — 들뜬 스웨이. 몸 X 큰 왕복 + 몸 Y 통통 + 눈웃음 잔결 + 입꼬리 유지(생존 채널).</summary>
+        static List<(string id, float[] seg)> IdleHappySwayCurves(Live2DRoleMap m)
+        {
+            var c = new List<(string, float[])>();
+            Add(c, m, Live2DRole.BodyX, (0f, 0f), (1.1f, 0.75f), (2.6f, 0f), (4f, -0.7f), (5.5f, 0f));
+            Add(c, m, Live2DRole.BodyY, (0f, 0f), (0.7f, 0.35f), (1.4f, 0f), (2.1f, 0.32f), (2.8f, 0f), (3.5f, 0.3f), (4.2f, 0f), (4.9f, 0.28f), (5.5f, 0f));
+            Add(c, m, Live2DRole.EyeSmileL, (0f, 0f), (0.5f, 0.4f), (2.5f, 0.35f), (4.5f, 0.1f), (5.5f, 0f));
+            Add(c, m, Live2DRole.EyeSmileR, (0f, 0f), (0.5f, 0.4f), (2.5f, 0.35f), (4.5f, 0.1f), (5.5f, 0f));
+            Add(c, m, Live2DRole.MouthForm, (0f, 0f), (0.4f, 0.45f), (2.7f, 0.42f), (5f, 0.1f), (5.5f, 0f));
+            return c;
+        }
+
+        /// <summary>대기(기쁨) — 콧노래 끄덕. HeadY 2박 끄덕 + HeadZ 리듬(생존 채널) + 볼 홍조 은은.</summary>
+        static List<(string id, float[] seg)> IdleHappyHumCurves(Live2DRoleMap m)
+        {
+            var c = new List<(string, float[])>();
+            Add(c, m, Live2DRole.HeadY, (0f, 0f), (1f, -0.4f), (1.8f, 0f), (2.6f, -0.35f), (3.4f, 0f), (5f, 0f));
+            Add(c, m, Live2DRole.HeadZ, (0f, 0f), (0.8f, 0.35f), (1.6f, -0.3f), (2.4f, 0.32f), (3.2f, -0.28f), (4f, 0.3f), (4.6f, 0f), (5f, 0f));
+            Add(c, m, Live2DRole.Cheek, (0f, 0f), (1f, 0.25f), (3f, 0.2f), (4.5f, 0f), (5f, 0f));
+            return c;
+        }
+
+        /// <summary>대기(슬픔) — 축 처짐. HeadY 숙임(−0.5 부근 느린 흔들림) + 몸 Y 가라앉음 + 눈썹 시무룩(생존 채널) 유지.
+        /// 루프 시작=끝 규약대로 0에서 빠르게 유지값에 닿았다 끝에서 다시 0으로 돌아온다.</summary>
+        static List<(string id, float[] seg)> IdleSadDroopCurves(Live2DRoleMap m)
+        {
+            var c = new List<(string, float[])>();
+            Add(c, m, Live2DRole.HeadY, (0f, 0f), (0.5f, -0.5f), (2f, -0.55f), (4f, -0.45f), (5.8f, -0.5f), (6.2f, -0.2f), (6.5f, 0f));
+            Add(c, m, Live2DRole.BodyY, (0f, 0f), (0.6f, -0.4f), (3f, -0.42f), (5.8f, -0.38f), (6.2f, -0.15f), (6.5f, 0f));
+            Add(c, m, Live2DRole.BrowLY, (0f, 0f), (0.5f, -0.35f), (3f, -0.34f), (5.8f, -0.33f), (6.2f, -0.1f), (6.5f, 0f));
+            Add(c, m, Live2DRole.BrowRY, (0f, 0f), (0.5f, -0.35f), (3f, -0.34f), (5.8f, -0.33f), (6.2f, -0.1f), (6.5f, 0f));
+            return c;
+        }
+
+        /// <summary>대기(슬픔) — 한숨풍. 몸 Y가 천천히 부풀었다 훅 꺼지고 HeadY가 살짝 떨어지며 입꼬리(생존 채널)가 처진다.</summary>
+        static List<(string id, float[] seg)> IdleSadSighCurves(Live2DRoleMap m)
+        {
+            var c = new List<(string, float[])>();
+            Add(c, m, Live2DRole.BodyY, (0f, 0f), (3f, 0.4f), (3.8f, -0.5f), (4.6f, -0.1f), (6f, 0f));
+            Add(c, m, Live2DRole.HeadY, (0f, 0f), (3.2f, -0.15f), (4f, -0.4f), (5f, -0.15f), (6f, 0f));
+            Add(c, m, Live2DRole.MouthForm, (0f, 0f), (3.5f, -0.35f), (4.5f, -0.33f), (5.7f, -0.05f), (6f, 0f));
+            return c;
+        }
+
+        /// <summary>대기(분노) — 홱홱 곁눈질. HeadX/EyeBallX가 0.25초 이상 반동을 두고 한쪽을 노려본 뒤 천천히 복귀,
+        /// 눈썹(생존 채널)은 성난 채로 유지한다.</summary>
+        static List<(string id, float[] seg)> IdleAngryGlanceCurves(Live2DRoleMap m)
+        {
+            var c = new List<(string, float[])>();
+            Add(c, m, Live2DRole.HeadX, (0f, 0f), (0.28f, 0.65f), (1.5f, 0.55f), (2.4f, 0f), (2.68f, -0.6f), (3.9f, -0.5f), (5f, 0f));
+            Add(c, m, Live2DRole.EyeBallX, (0f, 0f), (0.26f, 0.8f), (1.5f, 0.65f), (2.4f, 0f), (2.66f, -0.8f), (3.9f, -0.65f), (5f, 0f));
+            Add(c, m, Live2DRole.BrowLY, (0f, 0f), (0.4f, -0.35f), (2.3f, -0.33f), (4.6f, -0.33f), (5f, 0f));
+            Add(c, m, Live2DRole.BrowRY, (0f, 0f), (0.4f, -0.35f), (2.3f, -0.33f), (4.6f, -0.33f), (5f, 0f));
+            return c;
+        }
+
+        /// <summary>대기(분노) — 발구름풍 리듬. 몸 Y/Z가 짧은 박자로 반복하고 HeadZ(생존 채널)가 까딱거린다.</summary>
+        static List<(string id, float[] seg)> IdleAngryTapCurves(Live2DRoleMap m)
+        {
+            var c = new List<(string, float[])>();
+            Add(c, m, Live2DRole.BodyY, (0f, 0f), (0.35f, -0.45f), (0.7f, 0f), (1.35f, -0.45f), (1.7f, 0f), (2.35f, -0.45f), (2.7f, 0f), (3.35f, -0.45f), (3.7f, 0f), (4.5f, 0f));
+            Add(c, m, Live2DRole.BodyZ, (0f, 0f), (0.3f, 0.3f), (0.7f, 0f), (1.3f, 0.3f), (1.7f, 0f), (2.3f, 0.3f), (2.7f, 0f), (3.3f, 0.3f), (3.7f, 0f), (4.5f, 0f));
+            Add(c, m, Live2DRole.HeadZ, (0f, 0f), (0.4f, 0.35f), (0.9f, 0f), (1.4f, 0.35f), (1.9f, 0f), (2.4f, 0.35f), (2.9f, 0f), (3.4f, 0.35f), (3.9f, 0f), (4.5f, 0f));
+            return c;
+        }
+
+        // ── 터치 4종(2026-08-29 2차) ────────────────────────────────────────
+
+        /// <summary>터치 — 부끄럼. 볼 홍조 최대 + 고개를 옆·아래로 돌리며(HeadX/HeadY) 눈웃음이 반쯤 어린다.</summary>
+        static List<(string id, float[] seg)> TouchShyCurves(Live2DRoleMap m)
+        {
+            var c = new List<(string, float[])>();
+            Add(c, m, Live2DRole.Cheek, (0f, 0f), (0.4f, 1f), (1.5f, 1f), (2f, 0f));
+            Add(c, m, Live2DRole.HeadX, (0f, 0f), (0.35f, 0.5f), (1.4f, 0.45f), (2f, 0f));
+            Add(c, m, Live2DRole.HeadY, (0f, 0f), (0.4f, 0.3f), (1.4f, 0.25f), (2f, 0f));
+            Add(c, m, Live2DRole.EyeSmileL, (0f, 0f), (0.45f, 0.5f), (1.4f, 0.5f), (2f, 0f));
+            Add(c, m, Live2DRole.EyeSmileR, (0f, 0f), (0.45f, 0.5f), (1.4f, 0.5f), (2f, 0f));
+            return c;
+        }
+
+        /// <summary>터치 — 싫어. 몸·머리가 0.27초 반동으로 홱 물러난 뒤 눈썹을 찡그리고(−) 입꼬리도 처진다(−).</summary>
+        static List<(string id, float[] seg)> TouchDislikeCurves(Live2DRoleMap m)
+        {
+            var c = new List<(string, float[])>();
+            Add(c, m, Live2DRole.BodyZ, (0f, 0f), (0.27f, -0.6f), (0.75f, -0.4f), (1.2f, 0.05f), (1.8f, 0f));
+            Add(c, m, Live2DRole.HeadY, (0f, 0f), (0.28f, -0.6f), (0.75f, -0.4f), (1.2f, 0.05f), (1.8f, 0f));
+            Add(c, m, Live2DRole.BrowLForm, (0f, 0f), (0.3f, -0.6f), (1f, -0.4f), (1.8f, 0f));
+            Add(c, m, Live2DRole.BrowRForm, (0f, 0f), (0.3f, -0.6f), (1f, -0.4f), (1.8f, 0f));
+            Add(c, m, Live2DRole.MouthForm, (0f, 0f), (0.3f, -0.6f), (1f, -0.4f), (1.8f, 0f));
+            return c;
+        }
+
+        /// <summary>터치 — 간지럼. 몸 Z가 좌우로 3박 비틀리며 눈웃음·입꼬리가 함께 밝아진다.</summary>
+        static List<(string id, float[] seg)> TouchTickleCurves(Live2DRoleMap m)
+        {
+            var c = new List<(string, float[])>();
+            Add(c, m, Live2DRole.BodyZ, (0f, 0f), (0.3f, 0.6f), (0.65f, -0.55f), (1f, 0.55f), (1.35f, -0.5f), (1.7f, 0.3f), (2.2f, 0f));
+            Add(c, m, Live2DRole.EyeSmileL, (0f, 0f), (0.4f, 0.9f), (1.6f, 0.85f), (2.2f, 0f));
+            Add(c, m, Live2DRole.EyeSmileR, (0f, 0f), (0.4f, 0.9f), (1.6f, 0.85f), (2.2f, 0f));
+            Add(c, m, Live2DRole.MouthForm, (0f, 0f), (0.4f, 0.8f), (1.6f, 0.75f), (2.2f, 0f));
+            return c;
+        }
+
+        /// <summary>터치 — 갸웃. 머리를 크게 한쪽으로 기울이고(HeadZ) 눈동자가 위로 향해(EyeBallY) "응?" 느낌을 낸다.</summary>
+        static List<(string id, float[] seg)> TouchTiltCurves(Live2DRoleMap m)
+        {
+            var c = new List<(string, float[])>();
+            Add(c, m, Live2DRole.HeadZ, (0f, 0f), (0.3f, 0.75f), (1.1f, 0.65f), (1.6f, 0f));
+            Add(c, m, Live2DRole.EyeBallY, (0f, 0f), (0.3f, 0.6f), (1.1f, 0.5f), (1.6f, 0f));
+            return c;
+        }
+
+        // ── 반응 2종(2026-08-29 2차) ────────────────────────────────────────
+
+        /// <summary>감정 전환 반응 — 분노. 몸 X/HeadX가 0.26초 반동으로 홱 돌아섰다 복귀하고, 눈썹이 곤두서며(각도·모양)
+        /// 입꼬리가 처진다(2026-08-29 2차 — 2D 감정 전환 반응 재생 배선용).</summary>
+        static List<(string id, float[] seg)> ReactAngryCurves(Live2DRoleMap m)
+        {
+            var c = new List<(string, float[])>();
+            Add(c, m, Live2DRole.BodyX, (0f, 0f), (0.28f, 0.75f), (0.8f, 0.55f), (1.4f, 0.1f), (2f, 0f));
+            Add(c, m, Live2DRole.HeadX, (0f, 0f), (0.26f, 0.7f), (0.8f, 0.5f), (1.4f, 0.1f), (2f, 0f));
+            Add(c, m, Live2DRole.BrowLAngle, (0f, 0f), (0.3f, -0.8f), (1.2f, -0.6f), (2f, 0f));
+            Add(c, m, Live2DRole.BrowRAngle, (0f, 0f), (0.3f, -0.8f), (1.2f, -0.6f), (2f, 0f));
+            Add(c, m, Live2DRole.BrowLForm, (0f, 0f), (0.3f, -0.7f), (1.2f, -0.5f), (2f, 0f));
+            Add(c, m, Live2DRole.BrowRForm, (0f, 0f), (0.3f, -0.7f), (1.2f, -0.5f), (2f, 0f));
+            Add(c, m, Live2DRole.MouthForm, (0f, 0f), (0.3f, -0.6f), (1.2f, -0.4f), (2f, 0f));
+            return c;
+        }
+
+        /// <summary>감정 전환 반응 — 로딩(생각 진입). 머리를 갸웃하고(HeadZ) 눈동자가 위로(EyeBallY), 눈썹 한쪽만
+        /// 들어 "음…" 하는 표정을 낸다(2026-08-29 2차 — 2D는 로딩 루프가 없어 이 단발 반응만 재생한다).</summary>
+        static List<(string id, float[] seg)> ReactLoadingCurves(Live2DRoleMap m)
+        {
+            var c = new List<(string, float[])>();
+            Add(c, m, Live2DRole.HeadZ, (0f, 0f), (0.4f, 0.55f), (1.2f, 0.5f), (1.8f, 0f));
+            Add(c, m, Live2DRole.EyeBallY, (0f, 0f), (0.4f, 0.5f), (1.2f, 0.45f), (1.8f, 0f));
+            Add(c, m, Live2DRole.BrowLY, (0f, 0f), (0.4f, 0.5f), (1.2f, 0.45f), (1.8f, 0f));
+            Add(c, m, Live2DRole.BrowRY, (0f, 0f), (0.4f, -0.2f), (1.2f, -0.15f), (1.8f, 0f));
             return c;
         }
     }

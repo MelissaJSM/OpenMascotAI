@@ -19,12 +19,12 @@ namespace OpenMascotAI.Characters.Tests
         [Test]
         public void Build_FullModel_GeneratesWholeBasicSet()
         {
-            // 2026-08-29: 대기 클립 2종(oma_idle_nod/tilt) 추가로 3 → 5, 반응 클립 2종(needReact 기본 true)이 새로 생긴다.
+            // 2026-08-29 2차: 9종 → 21종 확충 — 감정별 대기 6종(Idle 5→11), 터치 4종(2→6), 반응 2종(2→4).
             var r = BuildAll();
             Assert.AreEqual(4, r.Expressions.Count);
-            Assert.AreEqual(5, r.Idle.Count);
-            Assert.AreEqual(2, r.Touch.Count);
-            Assert.AreEqual(2, r.React.Count);
+            Assert.AreEqual(11, r.Idle.Count);
+            Assert.AreEqual(6, r.Touch.Count);
+            Assert.AreEqual(4, r.React.Count);
             Assert.IsTrue(r.Expressions.All(x => x.fileName.StartsWith("oma_") && x.fileName.EndsWith(".exp3.json")));
             Assert.IsTrue(r.Idle.Concat(r.Touch).Concat(r.React).All(x => x.fileName.StartsWith("oma_") && x.fileName.EndsWith(".motion3.json")));
         }
@@ -32,10 +32,37 @@ namespace OpenMascotAI.Characters.Tests
         [Test]
         public void Build_FullModel_GeneratesReactClips()
         {
-            // Part B — needReact 기본값 true로 감정 전환 반응 클립 2종이 생성돼야 한다.
+            // needReact 기본값 true로 감정 전환 반응 클립 4종(2026-08-29 2차: angry/loading 추가)이 생성돼야 한다.
             var r = BuildAll();
-            CollectionAssert.AreEquivalent(new[] { "oma_react_happy.motion3.json", "oma_react_sad.motion3.json" },
+            CollectionAssert.AreEquivalent(new[]
+            { "oma_react_happy.motion3.json", "oma_react_sad.motion3.json", "oma_react_angry.motion3.json", "oma_react_loading.motion3.json" },
                 r.React.Select(x => x.fileName).ToList());
+        }
+
+        [Test]
+        public void Build_FullModel_GeneratesMoodIdleClips()
+        {
+            // 2026-08-29 2차 — 감정별 대기 6종이 "idle_"+mood 파일명 규약대로 생성돼야 FilterIdleByMood가 고를 수 있다.
+            var r = BuildAll();
+            var names = r.Idle.Select(x => x.fileName).ToList();
+            CollectionAssert.Contains(names, "oma_idle_happy_sway.motion3.json");
+            CollectionAssert.Contains(names, "oma_idle_happy_hum.motion3.json");
+            CollectionAssert.Contains(names, "oma_idle_sad_droop.motion3.json");
+            CollectionAssert.Contains(names, "oma_idle_sad_sigh.motion3.json");
+            CollectionAssert.Contains(names, "oma_idle_angry_glance.motion3.json");
+            CollectionAssert.Contains(names, "oma_idle_angry_tap.motion3.json");
+        }
+
+        [Test]
+        public void Build_FullModel_GeneratesTouchClips()
+        {
+            // 2026-08-29 2차 — 터치 신규 4종.
+            var r = BuildAll();
+            var names = r.Touch.Select(x => x.fileName).ToList();
+            CollectionAssert.Contains(names, "oma_touch_shy.motion3.json");
+            CollectionAssert.Contains(names, "oma_touch_dislike.motion3.json");
+            CollectionAssert.Contains(names, "oma_touch_tickle.motion3.json");
+            CollectionAssert.Contains(names, "oma_touch_tilt.motion3.json");
         }
 
         [Test]
@@ -253,7 +280,7 @@ namespace OpenMascotAI.Characters.Tests
             Assert.AreEqual(1, r.Expressions.Count);
             Assert.AreEqual(EmotionSlots.Sad, r.Expressions[0].slot);
             Assert.AreEqual(0, r.Idle.Count);
-            Assert.AreEqual(2, r.Touch.Count);
+            Assert.AreEqual(6, r.Touch.Count);   // 2026-08-29 2차: 터치 4종 추가(2 → 6)
         }
 
         [Test]

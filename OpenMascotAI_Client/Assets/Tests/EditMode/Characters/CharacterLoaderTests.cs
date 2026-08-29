@@ -138,8 +138,8 @@ namespace OpenMascotAI.Characters.Tests
             var ranges = string.Join(", ", map.Roles.Select(kv => $"{kv.Key}={kv.Value.Id}[{kv.Value.Min}..{kv.Value.Max} d{kv.Value.Default}]"));
             var why = "notes: " + string.Join(" | ", r.Notes) + "\nroles: " + ranges;
             CollectionAssert.AreEquivalent(EmotionSlots.All, r.Expressions.Select(x => x.slot).ToList(), why);
-            Assert.AreEqual(5, r.Idle.Count, why);   // 2026-08-29: 대기 클립 2종(oma_idle_nod/tilt) 추가
-            Assert.AreEqual(2, r.Touch.Count, why);
+            Assert.AreEqual(11, r.Idle.Count, why);   // 2026-08-29 2차: 감정별 대기 6종 추가(5 → 11)
+            Assert.AreEqual(6, r.Touch.Count, why);   // 2026-08-29 2차: 터치 4종 추가(2 → 6)
         }
 
         [Test]
