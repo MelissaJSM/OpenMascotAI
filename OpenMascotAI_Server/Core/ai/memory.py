@@ -9,6 +9,7 @@
 import re
 import threading
 import Core.runtime.server_config as server_config
+from Core.ai.jarvis_tools import TOOL_SUMMARY_PREFIX
 
 # 토크나이저 미로드 시 근사치 (한국어 기준 대략 2.5글자 = 1토큰, 보수적으로 잡음)
 CHARS_PER_TOKEN = 2.5
@@ -47,9 +48,48 @@ def estimate_tokens(text, tokenizer=None) -> int:
     return int(len(text) / CHARS_PER_TOKEN) + 1
 
 
+def strip_tool_summary(text):
+    """저장된 assistant 텍스트에서 **끝에 붙은** 도구 요약 줄을 걷어낸다.
+
+    자비스 턴은 `_finalize_chat(extra_log_line=...)`이 대화 로그에 응답 본문 다음 줄로
+    `[도구] set_volume(level=30) ok`를 붙여 저장한다. DB에는 그대로 두어야 하지만
+    (로그 창 표시·summarize_calls 동작 불변), 그 문자열이 다음 턴 프롬프트에
+    **모델 자신의 발화(assistant)로** 되돌아오는 것이 문제다. 모델은 그 형식을
+    자기 출력으로 흉내 내, 도구를 한 번도 부르지 않은 채 `[도구] 이름(인자) ok`를
+    위조하고 완료를 보고한다(2차 재학습 LoRA 실측 = 164턴 중 17턴 허위 완료 보고,
+    그중 13턴이 마커 위조 — 스펙 부록 I.4·I.11). 학습 데이터에는 이 문자열이
+    한 건도 없었다(도구 4,695행·대화 9,742행에 0건) — 프롬프트 히스토리를 보고
+    따라 한 in-context 모방이다. 그래서 프롬프트에서 형식 자체를 없앤다.
+
+    **정보를 다른 형식으로 되살리지 않는다.** 모델의 본문 응답이 이미 자연어로
+    같은 내용을 담고 있어("볼륨 30으로 맞췄어요") 맥락은 그대로 살아 있고,
+    새 주석 형식을 넣으면 흉내 낼 대상이 하나 더 생길 뿐이다.
+
+    규칙(의도적으로 보수적):
+    - 텍스트 **끝**에서부터 빈 줄과 `TOOL_SUMMARY_PREFIX`로 **줄이 시작하는** 줄만 걷어낸다.
+      들여쓴 줄·따옴표로 감싼 줄·문장 중간의 같은 문자열은 건드리지 않는다
+      (사용자가 이 형식을 인용해 이야기하는 산문을 살려 두기 위한 안전한 쪽 선택).
+    - 중간에 낀 줄은 남긴다 — 서버가 붙이는 위치는 언제나 맨 끝이다.
+    - 결과는 rstrip한다. 요약 줄이 내용의 전부였다면 빈 문자열이 된다.
+    """
+    if not text:
+        return ""
+    lines = text.splitlines()
+    end = len(lines)
+    while end > 0:
+        line = lines[end - 1]
+        if not line.strip() or line.startswith(TOOL_SUMMARY_PREFIX):
+            end -= 1
+            continue
+        break
+    return "\n".join(lines[:end]).rstrip()
+
+
 def _pair_tokens(pair, tokenizer=None) -> int:
+    # assistant는 프롬프트에 실제로 들어가는 형태(도구 요약 줄 제거 후)로 센다 —
+    # 예산 계산과 전송 내용이 어긋나지 않게.
     return (estimate_tokens(pair.get("user") or "", tokenizer)
-            + estimate_tokens(pair.get("assistant") or "", tokenizer))
+            + estimate_tokens(strip_tool_summary(pair.get("assistant") or ""), tokenizer))
 
 
 def trim_window(pairs, budget_tokens, tokenizer=None):
@@ -84,20 +124,30 @@ def trim_window(pairs, budget_tokens, tokenizer=None):
 
 
 def pairs_to_messages(pairs):
-    """로그 쌍 목록을 role이 분리된 메시지 배열로 변환한다."""
+    """로그 쌍 목록을 role이 분리된 메시지 배열로 변환한다.
+
+    assistant 텍스트에서는 도구 요약 줄을 걷어낸다(strip_tool_summary 참고).
+    DB 원문은 그대로 두고 **프롬프트로 나가는 뷰만** 거른다. 요약 줄이 내용의
+    전부였던 턴도 빈 content로 메시지를 남겨 user/assistant 교대를 깨지 않는다.
+    """
     messages = []
     for p in pairs:
         messages.append({"role": "user", "content": p["user"]})
-        messages.append({"role": "assistant", "content": p["assistant"]})
+        messages.append({"role": "assistant", "content": strip_tool_summary(p["assistant"])})
     return messages
 
 
 def build_summary_messages(old_summary, pairs):
-    """기존 요약과 밀려난 대화 쌍으로 요약 갱신 요청 메시지를 만든다."""
+    """기존 요약과 밀려난 대화 쌍으로 요약 갱신 요청 메시지를 만든다.
+
+    여기서도 도구 요약 줄을 걷어낸다 — 이 텍스트는 모델에게 그대로 읽히고,
+    요약문은 이후 모든 채팅 프롬프트에 실려 다시 돌아온다. 거르지 않으면
+    같은 형식이 장기기억을 통해 영구히 살아남는다.
+    """
     lines = []
     for p in pairs:
         lines.append(f"user: {p['user']}")
-        lines.append(f"assistant: {p['assistant']}")
+        lines.append(f"assistant: {strip_tool_summary(p['assistant'])}")
     user_content = (
         f"[기존 요약]\n{(old_summary or '').strip() or '(없음)'}\n\n"
         f"[새로 밀려난 대화]\n" + "\n".join(lines)

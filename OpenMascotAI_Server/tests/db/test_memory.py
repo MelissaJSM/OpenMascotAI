@@ -125,6 +125,121 @@ def test_validate_summary_rejects_bullet_wrapped_dialog_remnants():
     assert memory.validate_summary("- 좋은 요약\n- assistant: 네네", 600, None) is False
 
 
+# ── 도구 요약 줄 필터 (스펙 부록 I.11) ──────────────────────────
+# 자비스 턴이 로그에 남기는 "[도구] 이름(인자) ok" 줄은 DB에는 그대로 두되,
+# 프롬프트 히스토리에서는 걷어낸다 — 모델이 자기 발화로 그 형식을 흉내 내
+# 도구를 부르지 않고 완료를 위조했다(부록 I.4).
+
+MARKER = "[도구] set_volume(level=30) ok"
+
+
+def test_strip_tool_summary_removes_trailing_marker_line():
+    assert memory.strip_tool_summary("볼륨 30으로 맞췄어요.\n" + MARKER) == "볼륨 30으로 맞췄어요."
+
+
+def test_strip_tool_summary_without_marker_is_unchanged():
+    assert memory.strip_tool_summary("그냥 인사예요") == "그냥 인사예요"
+
+
+def test_strip_tool_summary_marker_only_becomes_empty():
+    """요약 줄이 내용의 전부면 빈 문자열이 된다 (교대를 위해 메시지는 남는다)."""
+    assert memory.strip_tool_summary(MARKER) == ""
+    assert memory.strip_tool_summary("\n" + MARKER + "\n") == ""
+
+
+def test_strip_tool_summary_handles_trailing_whitespace_and_blank_lines():
+    assert memory.strip_tool_summary("했어요.\n\n" + MARKER + "  \n\n") == "했어요."
+    assert memory.strip_tool_summary("했어요.   \n") == "했어요."
+
+
+def test_strip_tool_summary_removes_several_stacked_marker_lines():
+    """한 턴에 요약 줄이 여러 개 쌓여 있어도 꼬리 전체를 걷어낸다."""
+    text = "정리했어요.\n" + MARKER + "\n[도구] launch_app(name_or_path=notepad) ok"
+    assert memory.strip_tool_summary(text) == "정리했어요."
+
+
+def test_strip_tool_summary_empty_input():
+    assert memory.strip_tool_summary("") == ""
+    assert memory.strip_tool_summary(None) == ""
+
+
+def test_strip_tool_summary_keeps_marker_quoted_inside_prose():
+    """규칙은 '줄 맨 앞에서 시작하는 꼬리 줄'만이다 — 문장 안이나 들여쓴 인용은 살린다."""
+    inline = '아까 "' + MARKER + '" 같은 줄이 왜 나오죠?'
+    assert memory.strip_tool_summary(inline) == inline
+    indented = "예를 들면 이런 거예요:\n    " + MARKER
+    assert memory.strip_tool_summary(indented) == indented
+
+
+def test_strip_tool_summary_keeps_marker_line_in_the_middle():
+    """서버는 언제나 맨 끝에 붙인다 — 중간 줄은 사용자 텍스트로 보고 남긴다."""
+    text = MARKER + "\n그 뒤에 이어지는 진짜 대사"
+    assert memory.strip_tool_summary(text) == text
+
+
+# ── pairs_to_messages ────────────────────────────────────────────
+
+def test_pairs_to_messages_strips_tool_summary_from_assistant():
+    pairs = [{"id": 1, "user": "볼륨 30", "assistant": "맞췄어요.\n" + MARKER}]
+    msgs = memory.pairs_to_messages(pairs)
+    assert msgs == [
+        {"role": "user", "content": "볼륨 30"},
+        {"role": "assistant", "content": "맞췄어요."},
+    ]
+
+
+def test_pairs_to_messages_leaves_stored_pairs_untouched():
+    """필터링되는 것은 '프롬프트로 나가는 뷰'뿐 — 원본 dict는 건드리지 않는다."""
+    stored = "맞췄어요.\n" + MARKER
+    pairs = [{"id": 1, "user": "볼륨 30", "assistant": stored}]
+    memory.pairs_to_messages(pairs)
+    assert pairs[0]["assistant"] == stored
+
+
+def test_pairs_to_messages_multi_turn_history_comes_out_clean():
+    pairs = [
+        {"id": 1, "user": "메모장 켜줘",
+         "assistant": "켰어요!\n[도구] launch_app(name_or_path=notepad) ok"},
+        {"id": 2, "user": "고마워", "assistant": "천만에요~"},
+        {"id": 3, "user": "볼륨 30", "assistant": "맞췄어요.\n" + MARKER},
+    ]
+    msgs = memory.pairs_to_messages(pairs)
+    assert [m["content"] for m in msgs if m["role"] == "assistant"] == [
+        "켰어요!", "천만에요~", "맞췄어요.",
+    ]
+    assert not any("[도구]" in m["content"] for m in msgs)
+
+
+def test_pairs_to_messages_keeps_alternation_when_marker_was_everything():
+    pairs = [{"id": 1, "user": "볼륨 30", "assistant": MARKER}]
+    msgs = memory.pairs_to_messages(pairs)
+    assert [m["role"] for m in msgs] == ["user", "assistant"]
+    assert msgs[1]["content"] == ""
+
+
+def test_build_summary_messages_strips_tool_summary():
+    """롤링 요약도 모델이 읽는 텍스트다 — 거르지 않으면 형식이 장기기억에 영구히 남는다."""
+    pairs = [{"id": 1, "user": "볼륨 30", "assistant": "맞췄어요.\n" + MARKER}]
+    msgs = memory.build_summary_messages("", pairs)
+    assert "[도구]" not in msgs[1]["content"]
+    assert "assistant: 맞췄어요." in msgs[1]["content"]
+
+
+def test_trim_window_budget_counts_stripped_assistant():
+    """예산 계산은 '실제로 보내는 텍스트' 기준이어야 한다 — 요약 줄은 세지 않는다."""
+    marker_pairs = [{"id": i, "user": "aaaa", "assistant": "aaaa\n" + MARKER}
+                    for i in range(1, 4)]
+    plain_pairs = [{"id": i, "user": "aaaa", "assistant": "aaaa"} for i in range(1, 4)]
+    tok = FakeTokenizer()
+    # 저장 원문은 훨씬 길지만, 걷어낸 뒤 토큰 수는 평범한 쌍과 같아야 한다.
+    assert (memory._pair_tokens(marker_pairs[0], tok)
+            == memory._pair_tokens(plain_pairs[0], tok))
+    # 그래서 예산 24토큰(=3쌍×8)에서 아무것도 잘리지 않는다.
+    kept, new_start = memory.trim_window(marker_pairs, budget_tokens=24, tokenizer=tok)
+    assert len(kept) == 3
+    assert new_start is None
+
+
 # ── 오케스트레이션 (실SQLite 왕복 — mock 대신 DatabaseManager 사용) ──────────
 
 
@@ -270,3 +385,17 @@ def test_run_pending_summary_skips_when_already_running(db, monkeypatch):
         memory._summary_lock.release()
     assert ok is False
     assert db.fetch_memory_state()["last_summary_log_id"] == 0
+
+
+def test_fetch_chat_context_filters_marker_but_db_keeps_it(db, monkeypatch):
+    """프롬프트에서는 사라지고 DB(로그 창 조회)에는 그대로 남아야 한다."""
+    monkeypatch.setattr(server_config.LLM, "HISTORY_BUDGET_RATIO", 0.5)
+    monkeypatch.setattr(server_config.LLM, "MEMORY_SUMMARY_ENABLE", True)
+    stored = "볼륨 30으로 맞췄어요.\n" + MARKER
+    db.insert_log("볼륨 30으로", stored, "neutral")
+
+    messages, _ = memory.fetch_chat_context(db, FakeTokenizer(), context_tokens=2000)
+    assert messages[1] == {"role": "assistant", "content": "볼륨 30으로 맞췄어요."}
+
+    assert db.query_logs()[0]["assistant"] == stored
+    assert db.fetch_logs_after(0)[0]["assistant"] == stored

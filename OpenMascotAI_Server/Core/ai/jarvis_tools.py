@@ -606,6 +606,11 @@ def format_args(args: Optional[dict], max_len: int = 80) -> str:
     return arg_s
 
 
+# 대화 로그에 붙는 도구 요약 줄의 머리말(단일 출처). Core.ai.memory가 프롬프트 히스토리를
+# 만들 때 이 머리말로 시작하는 꼬리 줄을 걷어낸다 — 리터럴을 양쪽에 복제하지 않는다.
+TOOL_SUMMARY_PREFIX = "[도구] "
+
+
 def summarize_calls(results: List[Tuple[str, dict, bool, Optional[str]]]) -> str:
     """대화 로그에 남길 한 줄 요약. results = [(name, args, ok, error), ...]"""
     if not results:
@@ -614,4 +619,4 @@ def summarize_calls(results: List[Tuple[str, dict, bool, Optional[str]]]) -> str
     for name, args, ok, error in results:
         arg_s = format_args(args)
         parts.append(f"{name}({arg_s}) " + ("ok" if ok else f"실패({error or 'error'})"))
-    return "[도구] " + "; ".join(parts)
+    return TOOL_SUMMARY_PREFIX + "; ".join(parts)
