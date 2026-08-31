@@ -90,6 +90,11 @@ async def _reader(websocket: WebSocket, conn: ConnInfo, queue: asyncio.Queue) ->
                 if stream_sessions.cancel(conn.waiter_key):
                     logger.info(f"[STREAM] chat_cancel — 진행 중 스트리밍 턴 취소 "
                                 f"(conn={conn.waiter_key}, client_turn_id={data.get('turn_id', '')})")
+                # 자비스 도구 대기도 함께 선점한다 (게이트 스펙 §2 — 사용자 중단 = 도구 왕복도 중단.
+                # 이미 실행 중인 클라 도구는 완료되지만 결과는 무시된다).
+                n = tool_waiter.preempt(conn.waiter_key)
+                if n:
+                    logger.info(f"[JARVIS] chat_cancel — 대기 중 도구 호출 {n}건 선점 (conn={conn.waiter_key})")
                 continue
             if op == "chat":
                 # 새 채팅은 진행 중 스트리밍 턴을 선점한다 (자비스 선점과 같은 계층).
