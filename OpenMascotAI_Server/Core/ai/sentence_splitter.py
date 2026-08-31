@@ -7,8 +7,7 @@
 
 SENTENCE_ENDERS = ".!?…。！？"
 # 경계 부호 뒤에 붙어 문장에 함께 딸려가는 닫힘 문자(따옴표·괄호)
-# Double quote, single quote, U+2018 left single quotation, U+2019 right single quotation, Japanese angles, parens, brackets, braces
-TRAILING_CLOSERS = '"' + "'" + '‘' + '’' + '」』)]}'
+TRAILING_CLOSERS = "\"'”’」』)]}"
 # 경계 앞 누적이 이보다 짧으면 문장으로 확정하지 않고 다음 경계까지 미룬다 ("네." 등)
 MIN_SENTENCE_CHARS = 5
 
