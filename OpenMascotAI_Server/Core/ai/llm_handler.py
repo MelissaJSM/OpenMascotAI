@@ -270,7 +270,13 @@ def warmup_llm() -> None:
             print(f"⚠️ LLM 워밍업 실패 ({label}, {time.perf_counter() - started:.1f}s): {e}")
 
 
-def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_think: bool = False, json_schema: Optional[dict] = None, temperature: Optional[float] = None, id_slot: int = SLOT_CHAT, tools: Optional[list] = None, raw_message: bool = False, extra_prompt_tokens: int = 0, jarvis_turn: bool = False, use_lora: bool = False, max_response_tokens: Optional[int] = None):
+def _prepare_llm_payload(messages, image_paths: Optional[List[str]] = None, use_think: bool = False,
+                         json_schema: Optional[dict] = None, temperature: Optional[float] = None,
+                         id_slot: int = SLOT_CHAT, tools: Optional[list] = None,
+                         extra_prompt_tokens: int = 0, jarvis_turn: bool = False,
+                         use_lora: bool = False, max_response_tokens: Optional[int] = None) -> dict:
+    """요청 payload 조립 — 컨텍스트 예산·max_tokens 계산·이미지 인라인 포함.
+    _execute_llm_request(비스트리밍)와 generate_chat_response_stream(스트리밍)이 공유한다."""
     try:
         base_context = int(getattr(server_config.LLM, "CONTEXT", 4096))
     except (ValueError, TypeError):
@@ -348,6 +354,17 @@ def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_
     # 관찰 모드는 낮은 온도를 명시적으로 넘겨 화면에 없는 디테일 작화를 억제한다.
     if temperature is not None:
         payload["temperature"] = temperature
+
+    return payload
+
+
+def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_think: bool = False, json_schema: Optional[dict] = None, temperature: Optional[float] = None, id_slot: int = SLOT_CHAT, tools: Optional[list] = None, raw_message: bool = False, extra_prompt_tokens: int = 0, jarvis_turn: bool = False, use_lora: bool = False, max_response_tokens: Optional[int] = None):
+    payload = _prepare_llm_payload(messages, image_paths, use_think=use_think,
+                                   json_schema=json_schema, temperature=temperature,
+                                   id_slot=id_slot, tools=tools,
+                                   extra_prompt_tokens=extra_prompt_tokens,
+                                   jarvis_turn=jarvis_turn, use_lora=use_lora,
+                                   max_response_tokens=max_response_tokens)
 
     print(f"🚀 LLM 요청 시작 (Model: {LLAMA_SERVER_MODEL} | Think 모드: {'켜짐' if use_think else '꺼짐'})")
 
