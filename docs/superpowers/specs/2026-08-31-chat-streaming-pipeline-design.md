@@ -104,17 +104,17 @@ LLM 스트림 소비(스레드) ──문장 큐──▶ TTS 워커(스레드) 
 ## 4. 프로토콜 (WS op)
 
 ```json
-// 서버→클라: 문장 세그먼트 (문장마다 1회)
-{"op":"chat_segment","data":{
-  "turn_id":"<uuid>", "seq":0, "text":"안녕! 오늘 하루는 어땠어?",
-  "emotion":"happy", "audio_filename":"<uuid>.wav", "audio_url":"http://..."}}
+// 서버→클라: 문장 세그먼트 (문장마다 1회) — 기존 chat_result처럼 flat(op+필드 최상위)
+{"op":"chat_segment", "turn_id":"<uuid>", "seq":0,
+ "text":"안녕! 오늘 하루는 어땠어?", "emotion":"happy",
+ "audio_filename":"<uuid>.wav", "audio_url":"http://..."}
 
-// 서버→클라: 턴 종료 (항상 1회 — 정상·오류·취소 공통)
-{"op":"chat_end","data":{
-  "turn_id":"<uuid>", "llm_response":"<전문>", "emotion":"<최종 감정>",
-  "segments":5, "error":""}}
+// 서버→클라: 턴 종료 — 세그먼트가 1개 이상 나간 턴은 정상·오류·취소 모두 이걸로 끝난다.
+// 예외: 한 문장도 방출되기 전의 오류는 기존 error op로 끝난다(클라가 turn_id를 모르는 턴).
+{"op":"chat_end", "turn_id":"<uuid>", "llm_response":"<전문>",
+ "emotion":"<최종 감정>", "segments":5, "error":""}
 
-// 클라→서버: 진행 중 턴 중단
+// 클라→서버: 진행 중 턴 중단 (클라→서버는 기존 Packet 래핑 유지)
 {"op":"chat_cancel","data":{"turn_id":"<uuid>"}}
 ```
 
