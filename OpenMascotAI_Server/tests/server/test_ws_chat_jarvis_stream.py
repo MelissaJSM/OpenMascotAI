@@ -69,6 +69,7 @@ def env(monkeypatch):
 
     # 각 LLM 호출을 (이벤트 목록) 스크립트로 흉내낸다 — pop(0)씩 소비.
     # 이벤트: ("content", str) / ("message", dict) / ("gate", threading.Event) — gate는 대기 후 통과
+    # / ("error", Exception) — 이 지점에서 예외를 던진다
     turns = []
 
     def fake_stream_jarvis_turn(messages, tools, use_think=False, image_paths=None,
@@ -80,6 +81,8 @@ def env(monkeypatch):
             if item[0] == "gate":
                 item[1].wait(5)
                 continue
+            if item[0] == "error":
+                raise item[1]
             yield item
 
     monkeypatch.setattr(chat.llm_handler, "stream_jarvis_turn", fake_stream_jarvis_turn)
@@ -211,3 +214,48 @@ def test_legacy_jarvis_when_flag_off(env, monkeypatch):
     _run(ws, {"text": "안녕", "jarvis": _jarvis()})
     assert legacy and ws.frames("chat_result")
     assert not ws.frames("chat_segment")
+
+
+def test_error_after_emit_sends_chat_end_with_error(env):
+    """방출 후 LLM 오류 — chat_end(error=사유) 1건, error op 없음, 방출분 로그 (스펙 §5)."""
+    env.turns.append([("content", "첫 문장은 나갑니다. "), ("error", RuntimeError("boom"))])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "hi", "jarvis": _jarvis()})
+    end = ws.frames("chat_end")[0]
+    assert "boom" in end["error"]
+    assert not ws.frames("error")
+    assert env.logged and env.logged[0][1].startswith("첫 문장은 나갑니다.")
+
+
+def test_preempt_after_emit_sends_cancelled_without_log(env):
+    """방출 후 도구 대기 중 선점 — chat_end(실 turn_id, cancelled) 1건, 로그 없음."""
+    env.turns.append([("content", "한마디 했어요. "),
+                      ("message", _msg("한마디 했어요. ", [("launch_app", {"name_or_path": "메모장"})]))])
+    ws = FakeWebSocket()
+
+    async def preempt():
+        await ws.next_request()
+        tool_waiter.preempt("c1")
+
+    _run(ws, {"text": "메모장 열어줘", "jarvis": _jarvis()}, during=preempt)
+    end = ws.frames("chat_end")[0]
+    assert end["error"] == "cancelled" and end["turn_id"]
+    assert end["segments"] == 1
+    assert not env.logged
+
+
+def test_cancel_short_circuits_tool_batch(env):
+    """취소 후 잔여 도구 호출은 클라 왕복 없이 단락되고 다음 LLM 호출도 없다."""
+    env.turns.append([("message", _msg("", [("launch_app", {"name_or_path": "메모장"}),
+                                            ("launch_app", {"name_or_path": "계산기"})]))])
+    ws = FakeWebSocket()
+
+    async def cancel_then_resolve():
+        req = await ws.next_request()
+        stream_sessions.cancel("c1")
+        tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": True, "output": "ok"})
+
+    _run(ws, {"text": "둘 다 열어줘", "jarvis": _jarvis()}, during=cancel_then_resolve)
+    assert len(ws.frames("tool_request")) == 1     # 두 번째 호출은 단락
+    end = ws.frames("chat_end")[0]
+    assert end["error"] == "cancelled"

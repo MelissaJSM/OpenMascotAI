@@ -56,8 +56,12 @@ async def handle_chat(websocket: WebSocket, data: dict, conn_key: str = None):
                 logger.warning(f"⚠️ Jarvis Chat(stream) Failed: {e}")
                 await ws_error(websocket, str(e))
         else:
-            await _run_jarvis_chat(websocket, data, conn_key or "", text, is_emotion, img_ids,
-                                   use_think, jarvis)
+            try:
+                await _run_jarvis_chat(websocket, data, conn_key or "", text, is_emotion,
+                                       img_ids, use_think, jarvis)
+            except Exception as e:
+                logger.warning(f"⚠️ Jarvis Chat Failed (준비 단계): {e}")
+                await ws_error(websocket, str(e))
         return
 
     await websocket.send_json({"op": "status", "stage": "fetch_context"})
@@ -522,7 +526,7 @@ async def _request_tool_result(websocket: WebSocket, conn_key: str, call, risk: 
 async def _dispatch_tool_batch(websocket: WebSocket, conn_key: str, calls: list, jarvis: dict,
                                say, tool_timeout: float, confirm_wait: float, budget: int,
                                executed: list, extra_image_paths: list,
-                               turn_cache: dict) -> list:
+                               turn_cache: dict, cancel_ev=None) -> list:
     """툴콜 배치 하나를 처리해 모델에게 되먹일 메시지를 순서대로 만든다.
 
     - tool 메시지는 assistant(tool_calls) 바로 뒤에 **연속으로** 와야 하므로(채팅 템플릿 제약)
@@ -534,12 +538,20 @@ async def _dispatch_tool_batch(websocket: WebSocket, conn_key: str, calls: list,
       turn_cache로 자동 RAG 경로·같은 턴의 재검색과 중복을 막는다.
     - say(실행 전 한마디)가 비어 있으면 첫 클라 요청에 한해 jarvis_tools.default_say로
       채운다 — 모델이 준 한마디가 있으면 그대로 쓴다.
+    - cancel_ev(자비스 스트리밍 전용, 레거시는 안 넘김)가 세팅돼 있으면 남은 호출을
+      클라 왕복 없이 cancelled로 단락한다 — tool_call_id 1:1 규칙은 유지한다.
     """
     tool_msgs = []
     captured = 0
     say_pending = True          # 실행 전 한마디는 이번 배치의 **첫 클라 요청**에만 붙인다
 
     for index, call in enumerate(calls):
+        if cancel_ev is not None and cancel_ev.is_set():
+            # 취소/선점 후 잔여 호출 — 클라 왕복 없이 단락 (tool_call_id 1:1 규칙은 유지)
+            executed.append((call.name, call.args, False, "cancelled"))
+            tool_msgs.append(_tool_message(call.id, {"ok": False, "error": "cancelled"}))
+            continue
+
         err = _BUDGET_ERROR if index >= budget else (call.error or jarvis_tools.validate_args(call.name, call.args))
         if err:
             # 예산 초과·모르는 도구·잘못된 인자는 클라 왕복 없이 바로 모델에게 되돌린다.
@@ -801,8 +813,10 @@ async def _run_jarvis_chat_streaming(websocket: WebSocket, data: dict, conn_key:
                 ctx.messages.extend(await _dispatch_tool_batch(
                     websocket, conn_key, calls, jarvis, say,
                     ctx.tool_timeout, ctx.confirm_wait, ctx.max_calls - calls_used,
-                    executed, extra_image_paths, ctx.turn_cache))
+                    executed, extra_image_paths, ctx.turn_cache, cancel_ev=cancel_ev))
                 calls_used += len(calls)
+                if cancel_ev.is_set():
+                    break       # 도구 배치 중 취소/선점 — 다음 LLM 호출(model_lock)을 태우지 않는다
         except ToolTurnPreempted:
             logger.info(f"[JARVIS] 진행 중이던 자비스 스트리밍 턴이 새 chat으로 선점됨 (conn={conn_key})")
             preempted = True
@@ -829,7 +843,7 @@ async def _run_jarvis_chat_streaming(websocket: WebSocket, data: dict, conn_key:
             await websocket.send_json({
                 "op": "chat_end", "turn_id": "", "llm_response": "",
                 "emotion": "", "segments": 0,
-                "error": "superseded" if (preempted or was_cancelled) else "",
+                "error": "superseded" if preempted else ("cancelled" if was_cancelled else ""),
             })
         except Exception:
             pass
