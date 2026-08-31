@@ -211,8 +211,12 @@ async def _handle_chat_streaming(websocket: WebSocket, data: dict, text: str, co
         except Exception as e:
             err = e
         finally:
-            gen.close()     # model_lock 해제 보장 (제너레이터 미소진 케이스)
-        q.put(("done", (err, "".join(raw_parts))))
+            try:
+                gen.close()     # model_lock 해제 보장 (제너레이터 미소진 케이스)
+            except Exception as close_err:
+                logger.warning(f"⚠️ [STREAM] 제너레이터 close 실패: {close_err}")
+            # done 센티널은 어떤 경우에도 반드시 들어가야 한다 — 소비자 영구 블록 방지
+            q.put(("done", (err, "".join(raw_parts))))
 
     threading.Thread(target=producer, daemon=True).start()
 
@@ -230,6 +234,8 @@ async def _handle_chat_streaming(websocket: WebSocket, data: dict, text: str, co
                 break
             if cancel_ev.is_set():
                 continue    # 취소됨 — done 센티널까지 큐만 비운다
+            # 비-think 모드 잔여 태그 방어. 한계: 사고 블록이 문장 경계에 걸쳐 갈라지면
+            # 양쪽 다 패턴 불일치로 새어나갈 수 있다(enable_thinking=False 기본에선 발생 희박).
             sent_text = llm_handler._strip_reasoning_tags(val)
             if not sent_text:
                 continue
@@ -255,6 +261,12 @@ async def _handle_chat_streaming(websocket: WebSocket, data: dict, text: str, co
                 continue
             emitted.append(sent_text)
             seq += 1
+    except BaseException:
+        # 오류·태스크 취소로 나가는 길 — 프로듀서와 LLM 스트림도 같이 세운다.
+        # (안 세우면 producer가 model_lock을 쥔 채 생성을 끝까지 태우고,
+        #  레지스트리 엔트리는 아래 end()가 지워버려 어떤 cancel도 못 닿는 고아가 된다)
+        cancel_ev.set()
+        raise
     finally:
         # 예외로 빠져나가도 레지스트리에 낡은 턴이 남지 않게 한다
         # (cancel로 이미 pop된 경우와 그 사이 begin된 새 턴은 end가 건드리지 않는다).
@@ -262,8 +274,8 @@ async def _handle_chat_streaming(websocket: WebSocket, data: dict, text: str, co
 
     was_cancelled = cancel_ev.is_set()
 
-    if was_cancelled:
-        full_text = " ".join(emitted)       # 클라가 실제로 받은 데까지만
+    if was_cancelled or stream_err is not None:
+        full_text = " ".join(emitted)       # 클라가 실제로 받은 데까지만 (스펙 §7)
     else:
         full_text = llm_handler._strip_reasoning_tags(raw_text or "") or " ".join(emitted)
 

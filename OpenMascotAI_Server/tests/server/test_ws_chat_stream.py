@@ -65,6 +65,8 @@ def env(monkeypatch):
         for p in pieces:
             if cancel is not None and cancel.is_set():
                 return
+            if isinstance(p, Exception):
+                raise p
             if isinstance(p, threading.Event):
                 p.wait(5)       # 취소 테스트용 — 이벤트가 세트될 때까지 대기
                 continue
@@ -171,3 +173,26 @@ def test_stream_flag_off_uses_legacy(env, monkeypatch):
     assert env.legacy                                  # 기존 경로 호출됨
     assert ws.frames("chat_result")                    # 단일 chat_result
     assert not ws.frames("chat_segment")
+
+
+def test_stream_error_after_segments_sends_chat_end_with_error(env):
+    """스트림 중간 오류(스펙 §7 1행) — 방출분까지 유효, chat_end.error에 사유, 부분 로그."""
+    env.pieces.extend(["첫 문장은 나갑니다. ", RuntimeError("boom")])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "hi"})
+    assert len(ws.frames("chat_segment")) == 1
+    end = ws.frames("chat_end")[0]
+    assert "boom" in end["error"]
+    assert end["llm_response"] == "첫 문장은 나갑니다."      # 방출분까지만
+    assert env.logged and env.logged[0][1] == "첫 문장은 나갑니다."
+
+
+def test_stream_error_before_any_segment_uses_ws_error(env):
+    """한 문장도 못 나간 오류 — 기존 경로처럼 error op, chat_end 없음(클라는 turn_id를 모른다)."""
+    env.pieces.append(RuntimeError("early boom"))
+    ws = FakeWebSocket()
+    _run(ws, {"text": "hi"})
+    assert not ws.frames("chat_segment")
+    assert not ws.frames("chat_end")
+    assert ws.frames("error")           # ws_error 프레임
+    assert not env.logged
