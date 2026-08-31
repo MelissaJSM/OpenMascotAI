@@ -27,16 +27,15 @@ namespace OpenMascotAI.EditorTools
         const string PartGroupRowPrefabPath = "Assets/Prefabs/UiObject/PartGroupRow.prefab";
         const string AlertPrefabPath = "Assets/Prefabs/AlartDimmer Variant.prefab";
         const float RowH = 50f, ButtonH = 32f;
-        // 매핑 창 타이포 — 설정 행 프리팹의 라벨 TMP는 기본 30px(오토사이즈 없음)이라 12~13px 버튼/진단과
-        // 섞이면 라벨만 거대해 보인다. 매핑 창 안에서만 명시 축소하고 설정 카드 행은 원래 모습을 유지한다.
-        const float MapLabelSize = 18f;    // 매핑 창 행 라벨(표정 슬롯 등)
-        const float MapInputSize = 14f;    // 매핑 창 입력칸 글자
-        const float ButtonFontSize = 13f;  // 버튼 라벨 공통
-        const float DiagFontSize = 13f;    // 진단 문단
+        // 매핑 창 타이포 — UiTheme 공통 스케일(2026-08-31 크롬 UI 폰트 통일). 설정 카드 행도 같은 값으로 구워졌다.
+        const float MapLabelSize = UiTheme.FontBody;      // 매핑 창 행 라벨(표정 슬롯 등)
+        const float MapInputSize = UiTheme.FontMedium;    // 매핑 창 입력칸 글자
+        const float ButtonFontSize = UiTheme.FontSmall;   // 버튼 라벨 공통
+        const float DiagFontSize = UiTheme.FontSmall;     // 진단 문단
         const float MapRowH = 44f;         // 매핑 창 드롭다운 행 높이
         const float EmotionRowH = 56f;     // 감정 이미지 슬롯 행(썸네일 48 + 여백)
         const float ThumbSize = 48f;
-        const float HintFontSize = 13f;
+        const float HintFontSize = UiTheme.FontSmall;
         const float EmotionButtonW = 84f;
         const float ResetButtonWidth = 55f;
         /// <summary>행 오른쪽 여백 — 다른 행과 같은 값.</summary>

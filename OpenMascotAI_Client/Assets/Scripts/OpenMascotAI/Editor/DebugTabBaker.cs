@@ -159,7 +159,7 @@ namespace OpenMascotAI.EditorTools
             textGo.layer = resultGo.layer;
             var trt = (RectTransform)textGo.transform; trt.SetParent(result, false);
             var tmp = textGo.AddComponent<TextMeshProUGUI>();
-            tmp.font = labelTmp.font; tmp.fontSize = 14f; tmp.color = UiTheme.TextPrimary; tmp.richText = false;
+            tmp.font = labelTmp.font; tmp.fontSize = UiTheme.FontMedium; tmp.color = UiTheme.TextPrimary; tmp.richText = false;
             tmp.parseCtrlCharacters = false;
             tmp.alignment = TextAlignmentOptions.TopLeft; tmp.textWrappingMode = TextWrappingModes.Normal; tmp.raycastTarget = false;
             tmp.margin = new Vector4(8f, 6f, 8f, 6f); tmp.text = "(측정 결과 없음)";
@@ -203,7 +203,7 @@ namespace OpenMascotAI.EditorTools
             trt.anchorMin = new Vector2(0f, 1f); trt.anchorMax = new Vector2(1f, 1f); trt.pivot = new Vector2(0.5f, 1f);
             trt.anchoredPosition = Vector2.zero; trt.sizeDelta = new Vector2(0f, 40f);
             var tmp = textGo.AddComponent<TextMeshProUGUI>();
-            tmp.font = labelTmp.font; tmp.fontSize = 14f; tmp.color = UiTheme.TextPrimary; tmp.richText = true;
+            tmp.font = labelTmp.font; tmp.fontSize = UiTheme.FontMedium; tmp.color = UiTheme.TextPrimary; tmp.richText = true;
             tmp.parseCtrlCharacters = false;   // 로그 속 "\n"·"\t"·"\u####"(윈도우 경로 등)가 제어문자로 바뀌지 않게(DebugTabModel 요구)
             tmp.alignment = TextAlignmentOptions.TopLeft; tmp.textWrappingMode = TextWrappingModes.Normal; tmp.raycastTarget = false;
             tmp.margin = new Vector4(8f, 6f, 8f, 6f); tmp.text = "(로그 없음)";
@@ -225,7 +225,7 @@ namespace OpenMascotAI.EditorTools
             return rt;
         }
 
-        /// <summary>행의 버튼(ResetButton)을 오른쪽 정렬 값 라벨(TMP 18pt, 폭 480, 말줄임)로 바꾼다.</summary>
+        /// <summary>행의 버튼(ResetButton)을 오른쪽 정렬 값 라벨(TMP 본문 크기, 폭 480, 말줄임)로 바꾼다.</summary>
         static void ReplaceButtonWithValue(RectTransform row, string initial)
         {
             var btn = row.Find("ResetButton") ?? throw new Exception(row.name + ": ResetButton 없음");
@@ -237,7 +237,7 @@ namespace OpenMascotAI.EditorTools
             rt.anchorMin = new Vector2(1f, 0.5f); rt.anchorMax = new Vector2(1f, 0.5f); rt.pivot = new Vector2(1f, 0.5f);
             rt.anchoredPosition = new Vector2(-16f, 0f); rt.sizeDelta = new Vector2(480f, 34f);
             var tmp = go.AddComponent<TextMeshProUGUI>();
-            tmp.font = labelTmp.font; tmp.fontSize = 18f; tmp.color = UiTheme.TextPrimary; tmp.text = initial;
+            tmp.font = labelTmp.font; tmp.fontSize = UiTheme.FontBody; tmp.color = UiTheme.TextPrimary; tmp.text = initial;
             tmp.alignment = TextAlignmentOptions.MidlineRight; tmp.textWrappingMode = TextWrappingModes.NoWrap; tmp.overflowMode = TextOverflowModes.Ellipsis; tmp.raycastTarget = false;
         }
 

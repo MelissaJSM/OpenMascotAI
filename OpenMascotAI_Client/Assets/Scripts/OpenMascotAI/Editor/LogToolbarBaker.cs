@@ -1,5 +1,6 @@
 using System;
 using OpenMascotAI.GUI;
+using OpenMascotAI.Layout;
 using TMPro;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -41,8 +42,8 @@ namespace OpenMascotAI.EditorTools
         const float FilterWidth = 172f, ItemHeight = 28f;
         /// <summary>묶음 안 라벨 폭(px). 남는 자리는 스위치가 오른쪽 끝에서 쓴다.</summary>
         const float FilterLabelWidth = 104f;
-        /// <summary>툴바 라벨 글자 크기(px) — '전체 삭제' 버튼 라벨과 같은 값.</summary>
-        const float FilterLabelSize = 13.5f;
+        /// <summary>툴바 라벨 글자 크기(px) — '전체 삭제' 버튼 라벨과 같은 값(공통 소형 크기).</summary>
+        const float FilterLabelSize = UiTheme.FontSmall;
 
         [MenuItem("Tools/OpenMascotAI/Bake Log Toolbar")]
         public static void Bake()

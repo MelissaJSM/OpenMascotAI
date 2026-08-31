@@ -129,7 +129,7 @@ namespace OpenMascotAI.EditorTools
             rt.anchorMin = new Vector2(1f, 0.5f); rt.anchorMax = new Vector2(1f, 0.5f); rt.pivot = new Vector2(1f, 0.5f);
             rt.anchoredPosition = new Vector2(-16f, 0f); rt.sizeDelta = new Vector2(340f, 34f);
             var tmp = go.AddComponent<TextMeshProUGUI>();
-            tmp.font = labelTmp.font; tmp.fontSize = 22f; tmp.color = UiTheme.TextPrimary; tmp.text = initial;
+            tmp.font = labelTmp.font; tmp.fontSize = UiTheme.FontBody; tmp.color = UiTheme.TextPrimary; tmp.text = initial;
             tmp.alignment = TextAlignmentOptions.MidlineRight; tmp.textWrappingMode = TextWrappingModes.NoWrap; tmp.overflowMode = TextOverflowModes.Ellipsis; tmp.raycastTarget = false;
         }
 
@@ -154,9 +154,9 @@ namespace OpenMascotAI.EditorTools
             var rt = (RectTransform)go.transform;
             rt.sizeDelta = new Vector2(rt.sizeDelta.x, 50f);
             SetText(rt.Find("Text (TMP)"), label);
-            // 원본(IsCaptureVisible) 라벨은 30pt·폭 290 — "시작할 때 업데이트 확인"은 두 줄로 접혀 50px 행을 넘친다(리뷰). 같은 카드의 24pt 행과 맞춘다.
+            // 원본(IsCaptureVisible) 라벨은 폭 290 고정 — "시작할 때 업데이트 확인"은 두 줄로 접혀 50px 행을 넘친다(리뷰). 같은 카드의 본문 크기 행과 맞춘다.
             var labelTmp = rt.Find("Text (TMP)").GetComponent<TMP_Text>();
-            labelTmp.fontSize = 24f;
+            labelTmp.fontSize = UiTheme.FontBody;
             labelTmp.textWrappingMode = TextWrappingModes.NoWrap;
             labelTmp.overflowMode = TextOverflowModes.Ellipsis;
             ((RectTransform)labelTmp.transform).sizeDelta = new Vector2(540f, 34f);   // 스위치(우측 -16, 폭 56)와 겹치지 않는 범위

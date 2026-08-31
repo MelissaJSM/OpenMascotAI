@@ -25,8 +25,9 @@ namespace OpenMascotAI.EditorTools
             {
                 var lbl = row.Find("Text (TMP)")?.GetComponent<TMP_Text>() ?? row.GetComponentInChildren<TMP_Text>(true);
                 if (lbl != null) { lbl.enableAutoSizing = false; lbl.fontSize = labelSize; }
-                // 드롭다운 안쪽 글자(캡션 Label · 템플릿 Item Label)는 별도 TMP다 — 함께 줄이지 않으면 라벨만 작아진다.
-                foreach (var t in dd.GetComponentsInChildren<TMP_Text>(true)) { t.enableAutoSizing = false; t.fontSize = labelSize - 2f; }
+                // 드롭다운 안쪽 글자(캡션 Label · 템플릿 Item Label)는 별도 TMP다 — 행 라벨과 같은 크기로 맞춘다
+                // (캡션이 라벨보다 작으면 "값만 작다"고 보인다는 실측 피드백, 2026-08-31).
+                foreach (var t in dd.GetComponentsInChildren<TMP_Text>(true)) { t.enableAutoSizing = false; t.fontSize = labelSize; }
                 row.sizeDelta = new Vector2(row.sizeDelta.x, MapRowH);
                 var rle = row.GetComponent<LayoutElement>();
                 if (rle != null) { rle.preferredHeight = MapRowH; if (rle.minHeight > 0f) rle.minHeight = MapRowH; }

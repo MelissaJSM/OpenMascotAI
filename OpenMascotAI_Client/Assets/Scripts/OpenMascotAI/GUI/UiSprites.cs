@@ -7,23 +7,33 @@ namespace OpenMascotAI.GUI
     /// 소비자 측 null 가드는 방어적 관례일 뿐 실제 null 경로는 없다.</summary>
     public static class UiSprites
     {
-        static Sprite _window, _control, _circle, _shadow;
+        static Sprite _window, _titleBar, _control, _circle, _shadow;
 
         public static Sprite RoundedWindow  => _window  ??= MakeRounded((int)Layout.UiTheme.WindowCornerRadius);
+        /// <summary>타이틀바 전용 — 위 코너만 라운드, 아래는 직각. 하단 구분선과 만나는
+        /// 좌우 아래 라운드가 어색하다는 실측 피드백(2026-08-31)으로 분리.</summary>
+        public static Sprite RoundedTitleBar => _titleBar ??= MakeRounded((int)Layout.UiTheme.WindowCornerRadius, topOnly: true);
         public static Sprite RoundedControl => _control ??= MakeRounded((int)Layout.UiTheme.ControlCornerRadius);
         public static Sprite Circle         => _circle  ??= MakeCircle(24);
         public static Sprite Shadow         => _shadow  ??= MakeShadow(32, 12);
 
-        /// <summary>흰색 라운드 사각형 (radius px 코너, 9-slice). 색은 Image.color로 입힌다.</summary>
-        static Sprite MakeRounded(int radius)
+        /// <summary>흰색 라운드 사각형 (radius px 코너, 9-slice). 색은 Image.color로 입힌다.
+        /// <paramref name="topOnly"/>면 아래쪽 반을 꽉 채워 위 코너만 라운드(타이틀바용).</summary>
+        static Sprite MakeRounded(int radius, bool topOnly = false)
         {
             int size = radius * 2 + 4; // 중앙 2px 스트레치 영역
             var tex = NewTex(size, size);
             for (int y = 0; y < size; y++)
             for (int x = 0; x < size; x++)
-                tex.SetPixel(x, y, new Color(1f, 1f, 1f, RoundedAlpha(x, y, size, size, radius)));
+            {
+                // 텍스처 y=0이 아래쪽 — topOnly면 아래 반(y < size/2)은 직각으로 채운다.
+                float a = topOnly && y < size / 2 ? 1f : RoundedAlpha(x, y, size, size, radius);
+                tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+            }
             tex.Apply();
-            var border = Vector4.one * (radius + 1);
+            var border = topOnly
+                ? new Vector4(radius + 1, 2f, radius + 1, radius + 1)   // (좌, 하, 우, 상)
+                : Vector4.one * (radius + 1);
             return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f),
                 100f, 0, SpriteMeshType.FullRect, border);
         }

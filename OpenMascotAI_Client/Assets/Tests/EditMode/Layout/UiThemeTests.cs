@@ -38,6 +38,19 @@ namespace OpenMascotAI.Layout.Tests
         }
 
         [Test]
+        public void FontScale_IsStrictlyOrdered()
+        {
+            // 크롬 UI 폰트 통일(2026-08-31, 2차) — 토큰 간 위계가 무너지면 다시 들쑥날쑥해진다.
+            Assert.That(UiTheme.FontSmall, Is.LessThan(UiTheme.FontMedium));
+            Assert.That(UiTheme.FontMedium, Is.LessThan(UiTheme.FontBody));
+            Assert.That(UiTheme.FontTitle, Is.EqualTo(UiTheme.FontBody), "타이틀바는 본문과 같은 크기(배경으로 구분)");
+            Assert.That(UiTheme.FontBody, Is.LessThan(UiTheme.FontDialog));
+            Assert.That(UiTheme.FontDialog, Is.LessThan(UiTheme.FontHeading));
+            Assert.That(UiTheme.FontSmall, Is.GreaterThanOrEqualTo(11f), "최소 가독 크기");
+            Assert.That(UiTheme.FontHeading, Is.LessThanOrEqualTo(24f), "크롬 상한");
+        }
+
+        [Test]
         public void Durations_ArePositiveAndShort()
         {
             Assert.That(UiTheme.WindowShowDuration, Is.InRange(0.05f, 0.5f));

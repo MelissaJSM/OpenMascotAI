@@ -123,7 +123,7 @@ namespace OpenMascotAI.EditorTools
 
         // ── 조립 ────────────────────────────────────────────────────────────────
         /// <summary>IsCaptureVisible 토글 행을 복제해 비활성 템플릿으로 만든다.
-        /// 라벨은 24pt·NoWrap·말줄임에, 왼쪽 16px부터 스위치 앞까지 **가로 스트레치** —
+        /// 라벨은 본문 크기(UiTheme.FontBody)·NoWrap·말줄임에, 왼쪽 16px부터 스위치 앞까지 **가로 스트레치** —
         /// 창을 넓히면 라벨도 함께 넓어진다(SettingRowLayoutBaker가 드롭다운에 하는 것과 같은 규칙).</summary>
         static RectTransform CloneToggleTemplate(Transform settingPanel, Transform card)
         {
@@ -137,7 +137,7 @@ namespace OpenMascotAI.EditorTools
             var label = rt.Find("Text (TMP)") ?? rt.Find(LabelName) ?? throw new Exception("토글 원본 라벨(Text (TMP)) 없음");
             label.name = LabelName;
             var tmp = label.GetComponent<TMP_Text>() ?? throw new Exception("토글 라벨 TMP 없음");
-            tmp.fontSize = 24f;
+            tmp.fontSize = UiTheme.FontBody;
             tmp.textWrappingMode = TextWrappingModes.NoWrap;
             tmp.overflowMode = TextOverflowModes.Ellipsis;
             StretchLabel((RectTransform)label, rt);

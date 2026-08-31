@@ -146,7 +146,7 @@ namespace OpenMascotAI.GUI
             titleBar.offsetMin = new Vector2(0f, -UiTheme.TitleBarHeight);
             titleBar.offsetMax = Vector2.zero;
             var titleBarImg = titleBar.gameObject.AddComponent<Image>();
-            titleBarImg.sprite = UiSprites.RoundedWindow;
+            titleBarImg.sprite = UiSprites.RoundedTitleBar;   // 위 코너만 라운드 — 하단 구분선과 직각으로 만난다
             titleBarImg.type = Image.Type.Sliced;
             titleBarImg.color = UiTheme.TitleBar;
             titleBarImg.raycastTarget = false;
@@ -158,7 +158,7 @@ namespace OpenMascotAI.GUI
             var title = titleRt.gameObject.AddComponent<TextMeshProUGUI>();
             if (font != null) title.font = font;
             title.text = "설명서";
-            title.fontSize = 15f;
+            title.fontSize = UiTheme.FontTitle;
             title.color = UiTheme.TextPrimary;
             title.alignment = TextAlignmentOptions.MidlineLeft;
             title.raycastTarget = false;
@@ -370,7 +370,7 @@ namespace OpenMascotAI.GUI
             var x = xRt.gameObject.AddComponent<TextMeshProUGUI>();
             if (font != null) x.font = font;
             x.text = font != null && font.HasCharacter('✕') ? "✕" : "X";
-            x.fontSize = 13f;
+            x.fontSize = UiTheme.FontSmall;
             x.color = UiTheme.TextPrimary;
             x.alignment = TextAlignmentOptions.Center;
             x.raycastTarget = false;

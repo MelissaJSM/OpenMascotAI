@@ -216,7 +216,7 @@ namespace OpenMascotAI.GUI
             var text = labelRt.gameObject.AddComponent<TextMeshProUGUI>();
             if (font != null) text.font = font;
             text.text = item.Label ?? "";
-            text.fontSize = 13f;
+            text.fontSize = UiTheme.FontSmall;
             text.color = enabled ? UiTheme.TextPrimary : UiTheme.TextSecondary;
             text.alignment = TextAlignmentOptions.MidlineLeft;
             text.textWrappingMode = TextWrappingModes.NoWrap;

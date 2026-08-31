@@ -282,10 +282,10 @@ namespace OpenMascotAI.GUI.SettingsUi
             tmp.text = text;
             tmp.color = UiTheme.Accent;
             tmp.fontStyle = FontStyles.Bold;
-            tmp.fontSize = 22f;
+            tmp.fontSize = UiTheme.FontHeading;
         }
 
-        /// <summary>소구역 제목 — Header 한 단계 아래(34px, 회색 볼드 19pt). 항목이 많은 구역을 성격별로 묶는다.</summary>
+        /// <summary>소구역 제목 — Header 한 단계 아래(34px, 회색 볼드 본문 크기). 항목이 많은 구역을 성격별로 묶는다.</summary>
         void SubHeader(string text)
         {
             var row = CloneRow(_rowTemplate, "SubHeader_" + text);
@@ -296,7 +296,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             tmp.text = text;
             tmp.color = UiTheme.TextSecondary;
             tmp.fontStyle = FontStyles.Bold;
-            tmp.fontSize = 19f;
+            tmp.fontSize = UiTheme.FontBody;
         }
 
         /// <param name="onBound">등록된 Binding을 받아 둘 곳(선택) — 나중에 그 줄만 다시 읽고 싶을 때.</param>
@@ -347,7 +347,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             if (tmp == null) return null;
             tmp.text = text;
             tmp.color = UiTheme.TextSecondary;
-            tmp.fontSize = 18f;
+            tmp.fontSize = UiTheme.FontMedium;
             tmp.fontStyle = FontStyles.Normal;
             tmp.alignment = TextAlignmentOptions.TopLeft;
             tmp.textWrappingMode = TextWrappingModes.Normal;

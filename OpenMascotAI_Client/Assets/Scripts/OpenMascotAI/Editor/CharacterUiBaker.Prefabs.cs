@@ -25,7 +25,7 @@ namespace OpenMascotAI.EditorTools
                 var lrt = (RectTransform)lbl.transform;
                 lrt.anchorMin = new Vector2(0f, 0.5f); lrt.anchorMax = new Vector2(1f, 0.5f); lrt.pivot = new Vector2(0f, 0.5f);
                 lrt.offsetMin = new Vector2(16f, -20f); lrt.offsetMax = new Vector2(-120f, 20f);
-                lbl.enableAutoSizing = false; lbl.fontSize = 16f;
+                lbl.enableAutoSizing = false; lbl.fontSize = UiTheme.FontMedium;
                 lbl.overflowMode = TextOverflowModes.Ellipsis; lbl.textWrappingMode = TextWrappingModes.NoWrap;
                 lbl.alignment = TextAlignmentOptions.MidlineLeft;
             }
