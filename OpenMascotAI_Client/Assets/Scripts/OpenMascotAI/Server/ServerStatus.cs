@@ -147,7 +147,7 @@ namespace OpenMascotAI.Server
     [Serializable] public class ChatResult { public string op; public string llm_response; public string emotion; public string audio_filename; }
 
     /// <summary>스트리밍 채팅 문장 세그먼트(서버→클라, flat) — 스펙 2026-08-31 §4.</summary>
-    [Serializable] public class ChatSegment { public string op; public string turn_id; public int seq; public string text; public string emotion; public string audio_filename; }
+    [Serializable] public class ChatSegment { public string op; public string turn_id; public int seq; public string text; public string emotion; public string audio_filename; public bool tts_enabled; }
 
     /// <summary>스트리밍 채팅 턴 종료(서버→클라, flat). emotion은 전문 재분석 결과 — 표정만 갱신.</summary>
     [Serializable] public class ChatEnd { public string op; public string turn_id; public string llm_response; public string emotion; public int segments; public string error; }

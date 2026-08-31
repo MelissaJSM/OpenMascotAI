@@ -16,6 +16,7 @@ namespace OpenMascotAI.Server
             public int seq;
             public string text;
             public string audioFilename;
+            public bool ttsEnabled;     // 서버 TTS 활성 여부 (꺼짐이면 audioFilename 없이도 폴백 대기하지 않는다)
             public AudioClip clip;      // 다운로드 성공 시에만 채워짐
             public bool ready;          // 재생 가능(다운로드 완료 — 실패 포함, 실패면 읽기 시간 폴백)
         }
@@ -56,7 +57,7 @@ namespace OpenMascotAI.Server
                 BeginStreamTurn(seg);
             }
 
-            var entry = new StreamSegment { seq = seg.seq, text = seg.text, audioFilename = seg.audio_filename };
+            var entry = new StreamSegment { seq = seg.seq, text = seg.text, audioFilename = seg.audio_filename, ttsEnabled = seg.tts_enabled };
             if (string.IsNullOrEmpty(seg.audio_filename))
                 entry.ready = true;                                     // TTS 꺼짐/실패 — 읽기 시간 폴백
             else
@@ -130,6 +131,8 @@ namespace OpenMascotAI.Server
         {
             int next = 0;
             bool finished = false;
+            bool anyAudioPlayed = false;
+            var shownText = new System.Text.StringBuilder();
             while (!finished)
             {
                 // 다음 세그먼트의 다운로드 완료(또는 턴 종료·타임아웃)를 기다린다
@@ -151,9 +154,11 @@ namespace OpenMascotAI.Server
 
                 // 자막은 이 문장의 재생(또는 읽기) 시작 시점에 누적 (스펙 §6)
                 _panelManager.ResponseTextAppend(seg.text, true);
+                shownText.Append(seg.text).Append(' ');
 
                 if (seg.clip != null)
                 {
+                    anyAudioPlayed = true;
                     // 에코 방어 — 첫 재생부터 Suppress, 해제는 턴 종료의 ResponseTextEnd(true)가 보장
                     GameManager.Instance.StreamingSampleMic?.SuppressListening();
                     _audioSource.clip = seg.clip;
@@ -170,16 +175,22 @@ namespace OpenMascotAI.Server
                         yield return null;
                     }
                 }
-                else
+                else if (seg.ttsEnabled)
                 {
+                    // TTS 실패 문장 — 읽기 시간 폴백 (스펙 §7)
                     yield return new WaitForSeconds(CalculateReadingDuration(seg.text));
                 }
+                // tts_enabled=false(TTS 꺼짐) — 자막만 즉시 누적하고 바로 다음 문장 (스펙 §2)
                 if (seg.clip != null) { Destroy(seg.clip); seg.clip = null; }
                 next++;
             }
 
-            // 턴 종료 — 기존 WaitForAudioEndRoutine과 같은 마무리 순서
-            yield return _wait2Sec;
+            // 턴 종료 — 오디오가 하나도 없던 턴(TTS 꺼짐)은 전문 기준 읽기 시간으로 1회 대기,
+            // 그 외는 기존과 같은 2초 여유 (기존 WaitForAudioEndRoutine 마무리 순서)
+            if (!anyAudioPlayed && shownText.Length > 0)
+                yield return new WaitForSeconds(CalculateReadingDuration(shownText.ToString()));
+            else
+                yield return _wait2Sec;
             _panelManager.ResponseTextEnd(true);
             SetLive2DIdle();
             _hasActiveAnswer = false;
