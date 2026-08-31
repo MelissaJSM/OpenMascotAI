@@ -500,6 +500,28 @@ def test_preempted_turn_ends_silently_without_chat_result(env):
     assert not any(m["op"] in ("chat_result", "error") for m in ws.sent)
     assert env.logged == []
     assert tool_waiter.pending_count("c1") == 0
+    # 클라 대기 회계(chat 1건 = 종결 프레임 1건) 계약 추가 이후: 선점도 로그 없이
+    # 응답 없이 끝나지만, credit 누수를 막기 위해 chat_end(segments:0, error:superseded)
+    # 프레임 정확히 1건은 나간다 — 아래 test_preempted_turn_sends_superseded_chat_end 참고.
+    assert len([m for m in ws.sent if m["op"] == "chat_end"]) == 1
+
+
+def test_preempted_turn_sends_superseded_chat_end(env):
+    """선점된 자비스 턴도 클라 채팅 대기 회계를 위해 chat_end 종결 프레임 1건을 보낸다
+    (segments:0, error:'superseded') — 안 보내면 관찰·알림 게이트가 영구 고착된다."""
+    env.replies.append(_msg("", [("get_volume", {})]))
+    ws = FakeWebSocket()
+
+    async def resolver(task):
+        await ws.next_request()
+        tool_waiter.preempt("c1")
+
+    _run(ws, {"text": "x", "jarvis": _jarvis()}, resolver=resolver)
+    ends = [m for m in ws.sent if m["op"] == "chat_end"]
+    assert len(ends) == 1
+    assert ends[0]["segments"] == 0
+    assert ends[0]["error"] == "superseded"
+    assert ends[0]["llm_response"] == "" and ends[0]["emotion"] == ""
 
 
 def test_send_failure_discards_registration(env, monkeypatch):

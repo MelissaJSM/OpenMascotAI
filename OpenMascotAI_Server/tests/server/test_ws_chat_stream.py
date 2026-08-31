@@ -196,3 +196,36 @@ def test_stream_error_before_any_segment_uses_ws_error(env):
     assert not ws.frames("chat_end")
     assert ws.frames("error")           # ws_error 프레임
     assert not env.logged
+
+
+def test_segment_carries_tts_enabled_flag(env, monkeypatch):
+    env.pieces.extend(["소리 있는 문장입니다."])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "hi"})
+    assert ws.frames("chat_segment")[0]["tts_enabled"] is True
+
+    monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)
+    env.pieces.clear()
+    env.pieces.extend(["소리 없는 문장입니다."])
+    ws2 = FakeWebSocket()
+    _run(ws2, {"text": "hi"})
+    assert ws2.frames("chat_segment")[0]["tts_enabled"] is False
+
+
+def test_final_emotion_failure_keeps_first_sentence_emotion(env, monkeypatch):
+    """전문 재분석 실패 — ws_error로 새지 않고 첫 문장 감정으로 chat_end가 나간다."""
+    calls = {"n": 0}
+
+    def flaky_emotion(text):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return "happy"
+        raise RuntimeError("emotion boom")
+
+    monkeypatch.setattr(chat, "analyze_emotion", flaky_emotion)
+    env.pieces.extend(["한 문장입니다."])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "hi"})
+    end = ws.frames("chat_end")[0]
+    assert end["emotion"] == "happy" and end["error"] == ""
+    assert not ws.frames("error")

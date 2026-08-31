@@ -255,6 +255,7 @@ async def _handle_chat_streaming(websocket: WebSocket, data: dict, text: str, co
                     "op": "chat_segment", "turn_id": turn_id, "seq": seq,
                     "text": sent_text, "emotion": emo,
                     "audio_filename": audio_filename, "audio_url": audio_url,
+                    "tts_enabled": server_config.TTS.TTS_MODE != 0,
                 })
             except Exception:
                 cancel_ev.set()     # 소켓이 죽었다 — 남은 파이프라인 중단
@@ -284,7 +285,10 @@ async def _handle_chat_streaming(websocket: WebSocket, data: dict, text: str, co
 
     final_emo = emo or "neutral"
     if full_text:
-        final_emo = await asyncio.to_thread(analyze_emotion, full_text)
+        try:
+            final_emo = await asyncio.to_thread(analyze_emotion, full_text)
+        except Exception as e:
+            logger.warning(f"⚠️ [STREAM] 전문 감정 재분석 실패 — 첫 문장 감정 유지: {e}")
 
     try:
         await websocket.send_json({
@@ -641,7 +645,16 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
 
     except ToolTurnPreempted:
         # 같은 연결에서 새 chat이 들어와 이 턴은 버려진다 — 응답도 로그도 남기지 않는다.
+        # 단, 클라이언트의 채팅 대기 회계(chat 1건 = 종결 프레임 1건)를 위해
+        # 종결 프레임 1건은 보낸다 — 디스패처가 직렬이라 새 chat의 첫 프레임보다 먼저 도착한다.
         logger.info(f"[JARVIS] 진행 중이던 자비스 턴이 새 chat으로 선점됨 (conn={conn_key})")
+        try:
+            await websocket.send_json({
+                "op": "chat_end", "turn_id": "", "llm_response": "",
+                "emotion": "", "segments": 0, "error": "superseded",
+            })
+        except Exception:
+            pass
     except Exception as e:
         logger.warning(f"⚠️ Jarvis Chat Failed: {e}")
         await ws_error(websocket, str(e))
