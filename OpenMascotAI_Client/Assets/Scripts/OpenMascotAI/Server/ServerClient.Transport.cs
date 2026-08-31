@@ -283,6 +283,7 @@ namespace OpenMascotAI.Server
                     // 연결이 끊기면 chat_result는 영원히 오지 않는다. 대기 플래그를 그대로 두면 재연결 뒤에도
                     // 관찰·알림이 전부 "바쁨"으로 막히고, 떠 있던 자비스 확인 패널은 아무도 닫아 주지 않는다.
                     _isWaitingForChatResult = false;
+                    _pendingChats = 0;
                     GameManager.Instance?.JarvisHost?.CancelPending("disconnected");
 
                     if (!IsIntroScene() && !_hasActiveAnswer && _audioWaitCo == null)
