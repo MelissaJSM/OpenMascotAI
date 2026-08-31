@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Networking;
 using OpenMascotAI.Diagnostics;
+using OpenMascotAI.GUI;
 
 namespace OpenMascotAI.Server
 {
