@@ -115,6 +115,8 @@ LLM 스트림 소비(스레드) ──문장 큐──▶ TTS 워커(스레드) 
  "emotion":"<최종 감정>", "segments":5, "error":""}
 
 // 클라→서버: 진행 중 턴 중단 (클라→서버는 기존 Packet 래핑 유지)
+// 서버는 turn_id를 검증하지 않는다 — 연결당 활성 턴 최대 1개(stream_session 불변식)라
+// "현재 턴 취소"로 충분하며, 값은 디버깅 로그용이다.
 {"op":"chat_cancel","data":{"turn_id":"<uuid>"}}
 ```
 
