@@ -103,7 +103,9 @@ def _call_llama_server(payload: dict) -> dict:
 
 def _stream_llm_sse(payload):
     """llama-server SSE 스트림에서 content 델타를 순서대로 yield한다.
-    청크 경계가 줄 중간에 걸릴 수 있어 바이트 버퍼로 줄을 복원한다."""
+    청크 경계가 줄 중간에 걸릴 수 있어 바이트 버퍼로 줄을 복원한다.
+    정상 종료는 반드시 `data: [DONE]` 수신으로만 인정한다 — 그 외에 스트림이
+    끊기면(서버 조기 종료 등) RuntimeError를 던진다(스펙 §7: 무음 절단 금지)."""
     url = LLAMA_SERVER_URL.rstrip("/") + "/v1/chat/completions"
     timeout = getattr(server_config.LLM, "TIMEOUT", 120)
     with requests.post(url, json=payload, headers=_llm_auth_headers(),
@@ -127,6 +129,7 @@ def _stream_llm_sse(payload):
                 piece = delta.get("content") or ""
                 if piece:
                     yield piece
+    raise RuntimeError("LLM SSE 스트림이 [DONE] 없이 끊겼습니다 — 응답이 잘렸을 수 있습니다.")
 
 
 def check_llm_backend_status() -> dict:

@@ -5,6 +5,8 @@
 import json
 import threading
 
+import pytest
+
 import Core.ai.llm_handler as llm_handler
 
 
@@ -83,3 +85,42 @@ def test_stream_think_flush_when_no_close(monkeypatch):
     _patch_stream(monkeypatch, [_sse("그냥 답변만 왔다."), _DONE])
     out = list(llm_handler.generate_chat_response_stream("hi", [], "", use_think=True))
     assert out == ["그냥 답변만 왔다."]
+
+
+def test_stream_ends_without_done_raises(monkeypatch):
+    """[DONE] 없이 스트림이 끝나면 무음 절단 대신 예외 — 소비자가 chat_end.error로 구분한다."""
+    _patch_stream(monkeypatch, [_sse("잘린 응답")])
+    gen = llm_handler.generate_chat_response_stream("hi", [], "")
+    with pytest.raises(RuntimeError):
+        list(gen)
+    assert not llm_handler.model_lock.locked()
+
+
+def test_gen_close_releases_model_lock(monkeypatch):
+    """중도 gen.close()가 model_lock을 해제한다 — 전역 락이라 회귀 시 서버 전체 데드락."""
+    _patch_stream(monkeypatch, [_sse("첫"), _sse("둘"), _DONE])
+    gen = llm_handler.generate_chat_response_stream("hi", [], "")
+    assert next(gen) == "첫"
+    assert llm_handler.model_lock.locked()
+    gen.close()
+    assert not llm_handler.model_lock.locked()
+
+
+def test_stream_error_releases_model_lock(monkeypatch):
+    """스트림 도중 예외에도 model_lock이 해제된다."""
+
+    class BoomResp(FakeResp):
+        def iter_content(self, chunk_size=None):
+            yield _sse("첫")
+            raise ConnectionError("boom")
+
+    def fake_post(url, json=None, headers=None, timeout=None, stream=False):
+        return BoomResp([])
+
+    monkeypatch.setattr(llm_handler.requests, "post", fake_post)
+    monkeypatch.setattr(llm_handler, "_build_chat_messages",
+                        lambda *a, **k: [{"role": "user", "content": "hi"}])
+    gen = llm_handler.generate_chat_response_stream("hi", [], "")
+    with pytest.raises(ConnectionError):
+        list(gen)
+    assert not llm_handler.model_lock.locked()
