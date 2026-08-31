@@ -1,0 +1,213 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# tests/server/test_ws_chat_jarvis_stream.py
+# 자비스 스트리밍 게이트 — 한마디 방출→도구 왕복→후속 문장(같은 turn_id), say 비움,
+# 도구 없는 대화, 취소(부분 로그), 선점 superseded, 폴백 <tool_call 차단.
+# ──────────────────────────────────────────────────────────────────────────────
+import asyncio
+import json
+import threading
+from types import SimpleNamespace
+
+import pytest
+
+import Core.runtime.server_config as server_config
+import Core.server.handlers.chat as chat
+from Core.server.stream_session import stream_sessions
+from Core.server.tool_waiter import tool_waiter
+
+
+class FakeWebSocket:
+    def __init__(self):
+        self.sent = []
+        self.url = SimpleNamespace(hostname="localhost")
+        self.tool_request_sent = asyncio.Event()
+        self._read = 0
+
+    async def send_json(self, obj):
+        self.sent.append(obj)
+        if obj.get("op") == "tool_request":
+            self.tool_request_sent.set()
+
+    def frames(self, op):
+        return [f for f in self.sent if f.get("op") == op]
+
+    async def next_request(self, timeout=5.0):
+        while self._read >= len(self.frames("tool_request")):
+            self.tool_request_sent.clear()
+            await asyncio.wait_for(self.tool_request_sent.wait(), timeout)
+        req = self.frames("tool_request")[self._read]
+        self._read += 1
+        return req
+
+
+def _msg(content="", tool_calls=None):
+    m = {"role": "assistant", "content": content}
+    if tool_calls:
+        m["tool_calls"] = [{"id": f"tc{i}", "type": "function",
+                            "function": {"name": n, "arguments": json.dumps(a, ensure_ascii=False)}}
+                           for i, (n, a) in enumerate(tool_calls)]
+    return m
+
+
+@pytest.fixture
+def env(monkeypatch):
+    monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", True, raising=False)
+    monkeypatch.setattr(server_config.LLM, "MEMORY_SUMMARY_ENABLE", False)
+    monkeypatch.setattr(server_config.LLM, "CONTEXT", 8192)
+    monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)     # 오디오 없이 문장 프레임만 검증
+    monkeypatch.setattr(chat, "analyze_emotion", lambda text: "neutral")
+    monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx: ([], ""))
+    monkeypatch.setattr(chat.llm_prompts, "build_jarvis_chat_messages",
+                        lambda *a, **k: [{"role": "system", "content": "sys"},
+                                         {"role": "user", "content": a[0]}])
+    logged = []
+
+    async def fake_record_log(user, assistant, emotion, user_time=None, assistant_time=None):
+        logged.append((user, assistant, emotion))
+
+    monkeypatch.setattr(chat, "record_log", fake_record_log)
+
+    # 각 LLM 호출을 (이벤트 목록) 스크립트로 흉내낸다 — pop(0)씩 소비.
+    # 이벤트: ("content", str) / ("message", dict) / ("gate", threading.Event) — gate는 대기 후 통과
+    turns = []
+
+    def fake_stream_jarvis_turn(messages, tools, use_think=False, image_paths=None,
+                                extra_prompt_tokens=0, use_lora=False, cancel=None):
+        script = turns.pop(0)
+        for item in script:
+            if cancel is not None and cancel.is_set():
+                return
+            if item[0] == "gate":
+                item[1].wait(5)
+                continue
+            yield item
+
+    monkeypatch.setattr(chat.llm_handler, "stream_jarvis_turn", fake_stream_jarvis_turn)
+    return SimpleNamespace(turns=turns, logged=logged)
+
+
+def _run(ws, data, conn_key="c1", during=None):
+    async def go():
+        task = asyncio.create_task(chat.handle_chat(ws, data, conn_key=conn_key))
+        if during:
+            try:
+                await during()
+            except BaseException:
+                task.cancel()
+                raise
+        await task
+    asyncio.run(go())
+
+
+def _jarvis(**over):
+    d = {"enabled": True, "max_calls": 4, "tool_timeout": 1, "confirm_wait": 1}
+    d.update(over)
+    return d
+
+
+def test_say_then_tool_then_final_same_turn(env):
+    """한마디 방출 → 도구 왕복 → 후속 문장 — 같은 turn_id, say는 비워진다."""
+    env.turns.append([("content", "메모장을 열게요. "),
+                      ("message", _msg("메모장을 열게요. ", [("launch_app", {"name_or_path": "메모장"})]))])
+    env.turns.append([("content", "메모장을 열었어요! "),
+                      ("message", _msg("메모장을 열었어요! "))])
+    ws = FakeWebSocket()
+
+    async def resolve_tool():
+        req = await ws.next_request()
+        assert req.get("say") in (None, "")            # 한마디가 이미 방출됨 — say 비움
+        tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": True, "output": "ok"})
+
+    _run(ws, {"text": "메모장 열어줘", "jarvis": _jarvis()}, during=resolve_tool)
+
+    segs = ws.frames("chat_segment")
+    assert [s["text"] for s in segs] == ["메모장을 열게요.", "메모장을 열었어요!"]
+    assert len({s["turn_id"] for s in segs}) == 1      # 도구 전후가 한 턴
+    end = ws.frames("chat_end")[0]
+    assert end["segments"] == 2 and end["error"] == ""
+    assert "launch_app" in env.logged[0][1]              # 도구 요약 줄이 로그에 붙는다
+
+
+def test_no_content_tool_keeps_default_say(env):
+    """한마디 없이 즉시 도구 — say는 기존 규칙(default_say)대로 채워진다."""
+    env.turns.append([("message", _msg("", [("launch_app", {"name_or_path": "메모장"})]))])
+    env.turns.append([("content", "완료했어요!"), ("message", _msg("완료했어요!"))])
+    ws = FakeWebSocket()
+
+    async def resolve_tool():
+        req = await ws.next_request()
+        assert req.get("say")                          # default_say가 붙는다
+        tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": True, "output": "ok"})
+
+    _run(ws, {"text": "메모장 열어줘", "jarvis": _jarvis()}, during=resolve_tool)
+    assert [s["text"] for s in ws.frames("chat_segment")] == ["완료했어요!"]
+
+
+def test_plain_jarvis_chat_streams(env):
+    """도구 없는 자비스 대화 — 일반 채팅처럼 문장 스트리밍."""
+    env.turns.append([("content", "안녕하세요! 반가워요. "),
+                      ("message", _msg("안녕하세요! 반가워요. "))])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "안녕", "jarvis": _jarvis()})
+    assert [s["text"] for s in ws.frames("chat_segment")] == ["안녕하세요!", "반가워요."]
+    assert ws.frames("chat_end")[0]["error"] == ""
+
+
+def test_cancel_mid_stream_logs_partial(env):
+    gate = threading.Event()
+    env.turns.append([("content", "첫 문장은 나갑니다. "), ("gate", gate),
+                      ("message", _msg("첫 문장은 나갑니다."))])
+    ws = FakeWebSocket()
+
+    async def cancel_after_first():
+        while not ws.frames("chat_segment"):
+            await asyncio.sleep(0.01)
+        stream_sessions.cancel("c1")
+        gate.set()
+
+    _run(ws, {"text": "hi", "jarvis": _jarvis()}, during=cancel_after_first)
+    end = ws.frames("chat_end")[0]
+    assert end["error"] == "cancelled"
+    assert env.logged and env.logged[0][1].startswith("첫 문장은 나갑니다.")
+
+
+def test_preempt_during_tool_wait_without_emit_sends_superseded(env):
+    """방출 0 상태에서 도구 대기 중 선점 — superseded 종결 프레임(기존 계약)."""
+    env.turns.append([("message", _msg("", [("launch_app", {"name_or_path": "메모장"})]))])
+    ws = FakeWebSocket()
+
+    async def preempt():
+        await ws.next_request()
+        tool_waiter.preempt("c1")
+
+    _run(ws, {"text": "메모장 열어줘", "jarvis": _jarvis()}, during=preempt)
+    end = ws.frames("chat_end")[0]
+    assert end["segments"] == 0 and end["error"] == "superseded"
+    assert not env.logged
+
+
+def test_budget_exhausted_final_turn_streams(env):
+    """실행 예산 소진 후 마무리 턴(tools 없음)도 스트리밍된다 (게이트 스펙 §5)."""
+    env.turns.append([("message", _msg("", [("launch_app", {"name_or_path": "메모장"})]))])
+    env.turns.append([("content", "예산을 다 썼지만 마무리는 말로 해요. "),
+                      ("message", _msg("예산을 다 썼지만 마무리는 말로 해요."))])
+    ws = FakeWebSocket()
+
+    async def resolve_tool():
+        req = await ws.next_request()
+        tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": True, "output": "ok"})
+
+    _run(ws, {"text": "메모장 열어줘", "jarvis": _jarvis(max_calls=1)}, during=resolve_tool)
+    assert [s["text"] for s in ws.frames("chat_segment")] == ["예산을 다 썼지만 마무리는 말로 해요."]
+    assert ws.frames("chat_end")[0]["error"] == ""
+
+
+def test_legacy_jarvis_when_flag_off(env, monkeypatch):
+    monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", False, raising=False)
+    legacy = []
+    monkeypatch.setattr(chat.llm_handler, "run_jarvis_turn",
+                        lambda *a, **k: legacy.append(1) or _msg("레거시 응답입니다."))
+    ws = FakeWebSocket()
+    _run(ws, {"text": "안녕", "jarvis": _jarvis()})
+    assert legacy and ws.frames("chat_result")
+    assert not ws.frames("chat_segment")
