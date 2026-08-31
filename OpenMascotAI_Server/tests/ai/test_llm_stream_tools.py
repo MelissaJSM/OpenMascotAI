@@ -127,6 +127,20 @@ def test_cancel_stops_without_message(monkeypatch):
     assert not llm_handler.model_lock.locked()
 
 
+def test_unclosed_think_tail_with_toolcall_text_suppressed(monkeypatch):
+    """미종결 사고 블록의 flush tail에 실린 <tool_call> 텍스트도 방출되지 않는다
+    (flush 경로 센티널 방어 — 품질 리뷰 재현 케이스)."""
+    chunks = [_sse_delta({"content": "생각중... <tool_call>{\"name\":\"open_app\",\"arguments\":{}}</tool_call>"}),
+              _DONE]
+    _patch(monkeypatch, chunks)
+    ev = list(llm_handler.stream_jarvis_turn(
+        [{"role": "user", "content": "hi"}], [{"type": "function"}], use_think=True))
+    emitted = "".join(v for k, v in ev if k == "content")
+    assert "<tool_call" not in emitted
+    msg = ev[-1][1]
+    assert "<tool_call>" in msg["content"]     # 폴백 파서용 원문은 유지
+
+
 def test_think_filter_reused_by_chat_stream(monkeypatch):
     """_ThinkFilter 추출 후에도 기존 채팅 스트리밍의 think 동작이 유지된다(회귀 앵커)."""
     monkeypatch.setattr(llm_handler, "_build_chat_messages",

@@ -648,6 +648,12 @@ def stream_jarvis_turn(messages: list, tools: list, use_think: bool = False,
         content_parts.append(tail)
         if not suppress:
             hold += tail
+            # flush 경로도 루프와 동일한 센티널 방어 — 미종결 사고 블록의 tail에
+            # <tool_call> 텍스트가 통째로 실려 올 수 있다 (품질 리뷰 재현 2026-08-31).
+            cut = hold.find(_TOOL_CALL_SENTINEL)
+            if cut != -1:
+                suppress = True
+                hold = hold[:cut]
     if not suppress and hold:
         yield ("content", hold)
 
