@@ -259,3 +259,21 @@ def test_cancel_short_circuits_tool_batch(env):
     assert len(ws.frames("tool_request")) == 1     # 두 번째 호출은 단락
     end = ws.frames("chat_end")[0]
     assert end["error"] == "cancelled"
+
+
+def test_tool_wait_resends_tool_running_heartbeat(env, monkeypatch):
+    """도구 대기 중 tool_running 하트비트 재송신 — 클라 30s 타이머 조기 발화 방지 (최종 리뷰)."""
+    monkeypatch.setattr(chat, "_TOOL_RUNNING_HEARTBEAT_SEC", 0.05)
+    env.turns.append([("message", _msg("", [("launch_app", {"name_or_path": "메모장"})]))])
+    env.turns.append([("content", "완료했어요! "), ("message", _msg("완료했어요! "))])
+    ws = FakeWebSocket()
+
+    async def slow_resolve():
+        req = await ws.next_request()
+        await asyncio.sleep(0.2)        # 하트비트 몇 번 돌 시간
+        tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": True, "output": "ok"})
+
+    _run(ws, {"text": "메모장 열어줘", "jarvis": _jarvis()}, during=slow_resolve)
+    running = [f for f in ws.sent if f.get("op") == "status" and f.get("stage") == "tool_running"]
+    assert len(running) >= 3            # 최초 1회 + 하트비트 2회 이상
+    assert ws.frames("chat_end")[0]["error"] == ""

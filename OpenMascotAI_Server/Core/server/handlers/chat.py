@@ -357,6 +357,10 @@ _CONFIRM_WAIT_RANGE = (0.0, 300.0)
 # 클라보다 이 만큼 더 기다린 뒤에 타임아웃 처리한다.
 _ROUNDTRIP_SLACK_SEC = 3.0
 
+# 도구 대기 중 클라 스트리밍 타이머(SegmentWaitTimeoutSec 30s)가 조기 발화하지 않도록
+# 재송신하는 tool_running 하트비트 주기 — 클라는 수신 시각으로 대기 기준을 미룬다(게이트 §4).
+_TOOL_RUNNING_HEARTBEAT_SEC = 10.0
+
 
 def _capture_followup(count: int) -> str:
     """capture_screen 결과 이미지를 다음 턴에 붙일 때 모델에게 주는 안내 문구."""
@@ -516,10 +520,24 @@ async def _request_tool_result(websocket: WebSocket, conn_key: str, call, risk: 
     # confirm 등급은 사용자가 확인 팝업을 볼 시간만큼 마감을 늘려주고,
     # 여기에 클라 UI/왕복 지연 여유(_ROUNDTRIP_SLACK_SEC)를 더한다.
     timeout = tool_timeout + (confirm_wait if risk == "confirm" else 0) + _ROUNDTRIP_SLACK_SEC
+
+    async def _heartbeat():
+        # 클라가 확인 팝업·긴 도구 실행 중에도 스트리밍 대기 타이머를 유지하게 한다.
+        # 레거시 클라는 같은 "…작업 중" 표시를 갱신할 뿐이라 무해하다.
+        try:
+            while True:
+                await asyncio.sleep(_TOOL_RUNNING_HEARTBEAT_SEC)
+                await websocket.send_json({"op": "status", "stage": "tool_running"})
+        except Exception:
+            pass    # 소켓 사망·태스크 취소 — 대기 본선이 알아서 정리된다
+
+    hb = asyncio.create_task(_heartbeat())
     try:
         result = await tool_waiter.wait(conn_key, wire_id, timeout)
     except asyncio.TimeoutError:
         result = {"ok": False, "error": "timeout"}
+    finally:
+        hb.cancel()
     return result if isinstance(result, dict) else {"ok": False, "error": "invalid tool_result"}
 
 
