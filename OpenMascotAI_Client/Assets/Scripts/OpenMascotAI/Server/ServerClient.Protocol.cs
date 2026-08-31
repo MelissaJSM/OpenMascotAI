@@ -74,6 +74,15 @@ namespace OpenMascotAI.Server
                     break;
                 case "error":
                     DebugLog.Verbose(json);
+                    _main.Enqueue(() =>
+                    {
+                        // 무방출 오류 턴(chat_end 없이 error로 종료) — 대기 상태·로딩 표정 정리
+                        if (_isWaitingForChatResult)
+                        {
+                            _isWaitingForChatResult = false;
+                            SetLive2DIdle();
+                        }
+                    });
                     break;
             }
         }

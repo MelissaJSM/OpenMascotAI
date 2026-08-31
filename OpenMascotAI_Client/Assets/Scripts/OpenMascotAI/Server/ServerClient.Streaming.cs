@@ -34,8 +34,10 @@ namespace OpenMascotAI.Server
 
             if (_streamTurnId != seg.turn_id)
             {
-                // 취소 직후 전송 중이던 낡은 턴의 프레임 방어 (스펙 §3-2)
-                if (seg.seq != 0)
+                // 취소 직후 전송 중이던 낡은 턴의 프레임 방어 (스펙 §3-2).
+                // seq 0이라도 우리가 응답을 기다리는 중이 아니면 stale — 중단 직후 도착한
+                // 취소된 턴의 첫 프레임이 새 턴으로 승격되는 레이스를 막는다.
+                if (seg.seq != 0 || !_isWaitingForChatResult)
                 {
                     DebugLog.Verbose($"[Stream] stale 세그먼트 무시 (turn={seg.turn_id}, seq={seg.seq})");
                     return;
@@ -56,8 +58,13 @@ namespace OpenMascotAI.Server
         private void BeginStreamTurn(ChatSegment first)
         {
             _isWaitingForChatResult = false;
-            if (_hasActiveAnswer) ForceStopResponse();                  // 관찰 선톡 등 이전 재생 정리
-            ResetStreamingState(sendCancel: false);                     // ForceStop이 정리했지만 방어적 초기화
+            // 이전 재생(관찰 선톡 등) 로컬 정리 — ForceStopResponse는 쓰지 않는다:
+            // 그 안의 chat_cancel 발신이 서버의 '현재 턴'(= 방금 시작된 이 턴)을 잘라먹는다.
+            if (_audioWaitCo != null) { StopCoroutine(_audioWaitCo); _audioSource.Stop(); _audioWaitCo = null; }
+            if (_downloadAudioCo != null) { StopCoroutine(_downloadAudioCo); _downloadAudioCo = null; }
+            if (_activeAudioReq != null) { _activeAudioReq.Abort(); _activeAudioReq = null; }
+            _panelManager.ResponseTextEnd(true);        // 이전 말풍선 정리 (곧 첫 세그먼트가 다시 연다)
+            ResetStreamingState(sendCancel: false);
             _hasActiveAnswer = true;
             _streamTurnId = first.turn_id;
             // 첫 문장 감정으로 표정 시작 + 로딩 표정 해제 (chat_end에서 전문 감정으로 갱신될 수 있다)
@@ -151,6 +158,7 @@ namespace OpenMascotAI.Server
                 {
                     yield return new WaitForSeconds(CalculateReadingDuration(seg.text));
                 }
+                if (seg.clip != null) { Destroy(seg.clip); seg.clip = null; }
                 next++;
             }
 
@@ -175,10 +183,17 @@ namespace OpenMascotAI.Server
                 };
                 SendJson(pkt);
             }
-            if (_streamPlayCo != null) { StopCoroutine(_streamPlayCo); _streamPlayCo = null; }
+            if (_streamPlayCo != null)
+            {
+                StopCoroutine(_streamPlayCo);
+                _streamPlayCo = null;
+                _audioSource.Stop();    // 스트리밍 재생 중이던 오디오 즉시 정지 (스펙 §6)
+            }
             foreach (var co in _streamDownloadCos)
                 if (co != null) StopCoroutine(co);
             _streamDownloadCos.Clear();
+            foreach (var s in _streamSegments.Values)
+                if (s.clip != null) Destroy(s.clip);
             _streamSegments.Clear();
             _streamTurnId = null;
             _streamEndReceived = false;
