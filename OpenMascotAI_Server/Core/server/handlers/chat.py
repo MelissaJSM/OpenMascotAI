@@ -177,6 +177,55 @@ async def _finalize_chat(websocket: WebSocket, data: dict, text: str, reply_text
     _start_summary_worker()
 
 
+class _SegmentEmitter:
+    """한 턴(turn_id)의 문장 방출기 — 일반 채팅과 자비스 스트리밍이 공유한다 (게이트 스펙 §3-2).
+
+    감정 정책(§5): 첫 방출 문장에서 analyze_emotion 1회 → 턴 전체의 TTS 참조·세그먼트 표기 고정.
+    취소·전송 실패 시 False를 돌려주고(전송 실패는 cancel_ev도 세운다) 이후 emit은 no-op이 된다.
+    """
+
+    def __init__(self, websocket: WebSocket, turn_id: str, cancel_ev):
+        self._websocket = websocket
+        self.turn_id = turn_id
+        self._cancel_ev = cancel_ev
+        self.emo = None          # 첫 방출 문장 감정 (None = 아직 없음)
+        self.seq = 0
+        self.emitted = []        # 실제로 나간 문장들 (로그·취소 범위)
+
+    async def emit(self, sentence: str) -> bool:
+        if self._cancel_ev.is_set():
+            return False
+        # 비-think 모드 잔여 태그 방어. 한계: 사고 블록이 문장 경계에 걸쳐 갈라지면
+        # 양쪽 다 패턴 불일치로 새어나갈 수 있다(enable_thinking=False 기본에선 발생 희박).
+        sent_text = llm_handler._strip_reasoning_tags(sentence)
+        if not sent_text:
+            return False
+        if self.emo is None:
+            self.emo = await asyncio.to_thread(analyze_emotion, sent_text)
+        wav_bytes = None
+        if server_config.TTS.TTS_MODE != 0:
+            tts_text = re.sub(r'[^\u0000-\uFFFF]', '', sent_text)
+            wav_bytes = await asyncio.to_thread(text_to_speech, tts_text, self.emo)
+        if self._cancel_ev.is_set():
+            return False
+        audio_filename, audio_url = "", ""
+        if wav_bytes is not None:
+            audio_filename, audio_url = store_wav(wav_bytes, self._websocket.url.hostname)
+        try:
+            await self._websocket.send_json({
+                "op": "chat_segment", "turn_id": self.turn_id, "seq": self.seq,
+                "text": sent_text, "emotion": self.emo,
+                "audio_filename": audio_filename, "audio_url": audio_url,
+                "tts_enabled": server_config.TTS.TTS_MODE != 0,
+            })
+        except Exception:
+            self._cancel_ev.set()     # 소켓이 죽었다 — 남은 파이프라인 중단
+            return False
+        self.emitted.append(sent_text)
+        self.seq += 1
+        return True
+
+
 async def _handle_chat_streaming(websocket: WebSocket, data: dict, text: str, conn_key: str,
                                  use_think: bool, is_emotion: bool, valid_paths: list,
                                  recent_logs, past_summary: str):
@@ -220,9 +269,7 @@ async def _handle_chat_streaming(websocket: WebSocket, data: dict, text: str, co
 
     threading.Thread(target=producer, daemon=True).start()
 
-    emo = None          # 첫 문장 감정 — 턴 전체의 TTS 참조·세그먼트 표기용
-    seq = 0
-    emitted = []        # 클라이언트에 실제로 나간 문장들 (취소 시 로그 범위)
+    emitter = _SegmentEmitter(websocket, turn_id, cancel_ev)
     stream_err = None
     raw_text = ""
 
@@ -234,34 +281,7 @@ async def _handle_chat_streaming(websocket: WebSocket, data: dict, text: str, co
                 break
             if cancel_ev.is_set():
                 continue    # 취소됨 — done 센티널까지 큐만 비운다
-            # 비-think 모드 잔여 태그 방어. 한계: 사고 블록이 문장 경계에 걸쳐 갈라지면
-            # 양쪽 다 패턴 불일치로 새어나갈 수 있다(enable_thinking=False 기본에선 발생 희박).
-            sent_text = llm_handler._strip_reasoning_tags(val)
-            if not sent_text:
-                continue
-            if emo is None:
-                emo = await asyncio.to_thread(analyze_emotion, sent_text)
-            wav_bytes = None
-            if server_config.TTS.TTS_MODE != 0:
-                tts_text = re.sub(r'[^\u0000-\uFFFF]', '', sent_text)
-                wav_bytes = await asyncio.to_thread(text_to_speech, tts_text, emo)
-            if cancel_ev.is_set():
-                continue
-            audio_filename, audio_url = "", ""
-            if wav_bytes is not None:
-                audio_filename, audio_url = store_wav(wav_bytes, websocket.url.hostname)
-            try:
-                await websocket.send_json({
-                    "op": "chat_segment", "turn_id": turn_id, "seq": seq,
-                    "text": sent_text, "emotion": emo,
-                    "audio_filename": audio_filename, "audio_url": audio_url,
-                    "tts_enabled": server_config.TTS.TTS_MODE != 0,
-                })
-            except Exception:
-                cancel_ev.set()     # 소켓이 죽었다 — 남은 파이프라인 중단
-                continue
-            emitted.append(sent_text)
-            seq += 1
+            await emitter.emit(val)
     except BaseException:
         # 오류·태스크 취소로 나가는 길 — 프로듀서와 LLM 스트림도 같이 세운다.
         # (안 세우면 producer가 model_lock을 쥔 채 생성을 끝까지 태우고,
@@ -276,14 +296,14 @@ async def _handle_chat_streaming(websocket: WebSocket, data: dict, text: str, co
     was_cancelled = cancel_ev.is_set()
 
     if was_cancelled or stream_err is not None:
-        full_text = " ".join(emitted)       # 클라가 실제로 받은 데까지만 (스펙 §7)
+        full_text = " ".join(emitter.emitted)       # 클라가 실제로 받은 데까지만 (스펙 §7)
     else:
-        full_text = llm_handler._strip_reasoning_tags(raw_text or "") or " ".join(emitted)
+        full_text = llm_handler._strip_reasoning_tags(raw_text or "") or " ".join(emitter.emitted)
 
-    if stream_err is not None and not emitted:
+    if stream_err is not None and not emitter.emitted:
         raise stream_err                     # 한 문장도 못 나감 — 기존 경로처럼 ws_error
 
-    final_emo = emo or "neutral"
+    final_emo = emitter.emo or "neutral"
     if full_text:
         try:
             final_emo = await asyncio.to_thread(analyze_emotion, full_text)
@@ -293,7 +313,7 @@ async def _handle_chat_streaming(websocket: WebSocket, data: dict, text: str, co
     try:
         await websocket.send_json({
             "op": "chat_end", "turn_id": turn_id, "llm_response": full_text,
-            "emotion": final_emo, "segments": seq,
+            "emotion": final_emo, "segments": emitter.seq,
             "error": "cancelled" if was_cancelled else
                      ("" if stream_err is None else str(stream_err)),
         })
