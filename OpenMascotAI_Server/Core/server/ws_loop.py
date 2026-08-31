@@ -85,8 +85,11 @@ async def _reader(websocket: WebSocket, conn: ConnInfo, queue: asyncio.Queue) ->
                 continue
             if op == "chat_cancel":
                 # 진행 중 스트리밍 턴 중단(클라 재생 중단 조작) — 즉답 op, 큐에 넣지 않는다.
+                # turn_id는 검증하지 않는다: 연결당 활성 턴이 최대 1개(stream_session 불변식)라
+                # "현재 턴 취소"로 충분하다 — 값은 디버깅용으로만 로그에 남긴다.
                 if stream_sessions.cancel(conn.waiter_key):
-                    logger.info(f"[STREAM] chat_cancel — 진행 중 스트리밍 턴 취소 (conn={conn.waiter_key})")
+                    logger.info(f"[STREAM] chat_cancel — 진행 중 스트리밍 턴 취소 "
+                                f"(conn={conn.waiter_key}, client_turn_id={data.get('turn_id', '')})")
                 continue
             if op == "chat":
                 # 새 채팅은 진행 중 스트리밍 턴을 선점한다 (자비스 선점과 같은 계층).
@@ -139,6 +142,7 @@ async def run_connection(websocket: WebSocket, client_id: str) -> None:
         while not queue.empty():
             queue.get_nowait()
         queue.put_nowait(_STOP)
+        stream_sessions.cancel(conn.waiter_key)   # 리더가 죽었다 — 진행 중 스트림도 즉시 취소 (finally는 안전망)
         tool_waiter.cancel_all(conn.waiter_key)
         # asyncio.wait는 대상 태스크의 예외/취소를 awaiter로 올리지 않는다 —
         # run_connection 자신이 밖에서 취소된 경우에만 CancelledError가 나고, 그건 전파해야 한다.
