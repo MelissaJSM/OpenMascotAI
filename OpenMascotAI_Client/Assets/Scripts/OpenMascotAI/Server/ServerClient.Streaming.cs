@@ -29,6 +29,11 @@ namespace OpenMascotAI.Server
         private int _streamTotal = -1;                                  // chat_end.segments (-1 = 미수신)
         private const float SegmentWaitTimeoutSec = 30f;                // 다음 세그먼트 대기 안전 상한
 
+        // 도구 실행 신호(tool_running/tool_request)의 마지막 수신 시각 — 자비스 스트리밍 턴에서
+        // 도구가 도는 동안(confirm 대기 최대 300초) 세그먼트 대기 30초 타임아웃이 턴을
+        // 조기 종료하지 않도록, 대기 기준 시각을 이 값으로 미룬다 (게이트 스펙 §4).
+        private float _streamWaitEpoch;
+
         // 보냈지만 아직 턴(세그먼트/결과/오류)으로 소모되지 않은 chat 수.
         // 미지 seq0 수락 자격을 이 카운터로 센다 — 불리언이면 연타·오류 인터리빙에서
         // 고스트 턴이 자격을 소모해 진짜 턴이 드랍된다 (2026-08-31 리뷰).
@@ -142,7 +147,8 @@ namespace OpenMascotAI.Server
                 {
                     if (_streamSegments.TryGetValue(next, out var s) && s.ready) { seg = s; break; }
                     if (_streamEndReceived && _streamTotal >= 0 && next >= _streamTotal) { finished = true; break; }
-                    if (Time.realtimeSinceStartup - waitStart > SegmentWaitTimeoutSec)
+                    float baseTime = Mathf.Max(waitStart, _streamWaitEpoch);
+                    if (Time.realtimeSinceStartup - baseTime > SegmentWaitTimeoutSec)
                     {
                         DebugLog.Verbose("[Stream] 세그먼트 대기 타임아웃 — 턴을 종료합니다.");
                         finished = true;
@@ -225,6 +231,7 @@ namespace OpenMascotAI.Server
             _streamTurnId = null;
             _streamEndReceived = false;
             _streamTotal = -1;
+            _streamWaitEpoch = 0f;
         }
     }
 }
