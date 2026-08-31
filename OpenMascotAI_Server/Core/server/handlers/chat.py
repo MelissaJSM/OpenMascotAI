@@ -8,6 +8,7 @@ import functools
 import json
 import logging
 import os
+import queue
 import re
 import threading
 
@@ -21,10 +22,12 @@ import Core.ai.web_tools as web_tools
 import Core.runtime.server_config as server_config
 from Core.ai.emotion_analyzer import analyze_emotion
 from Core.ai.llm_handler import generate_llm_response, InputTypeValue
+from Core.ai.sentence_splitter import SentenceSplitter
 from Core.ai.tts_client import text_to_speech
 from Core.db.sql import DatabaseManager
 from Core.server.audio_store import TEMP_IMAGE_PATH, store_wav
 from Core.server.handlers.common import cleanup_temp_images, record_log, ws_error
+from Core.server.stream_session import stream_sessions
 from Core.server.tool_waiter import ToolTurnPreempted, tool_waiter
 
 logger = logging.getLogger("server.handlers")
@@ -60,6 +63,18 @@ async def handle_chat(websocket: WebSocket, data: dict, conn_key: str = None):
     valid_paths = _existing_image_paths(img_ids)
 
     await websocket.send_json({"op": "status", "stage": "processing"})
+
+    if getattr(server_config.LLM, "STREAM_CHAT", False):
+        try:
+            await _handle_chat_streaming(websocket, data, text, conn_key or "",
+                                         use_think, is_emotion, valid_paths,
+                                         recent_logs, past_summary)
+        except Exception as e:
+            logger.warning(f"⚠️ Chat(stream) Failed: {e}")
+            await ws_error(websocket, str(e))
+        finally:
+            cleanup_temp_images(valid_paths)
+        return
 
     try:
         llm_res = await asyncio.to_thread(
@@ -160,6 +175,118 @@ async def _finalize_chat(websocket: WebSocket, data: dict, text: str, reply_text
 
     # 윈도우에서 밀려난 대화가 있으면 백그라운드에서 롤링 요약 갱신
     _start_summary_worker()
+
+
+async def _handle_chat_streaming(websocket: WebSocket, data: dict, text: str, conn_key: str,
+                                 use_think: bool, is_emotion: bool, valid_paths: list,
+                                 recent_logs, past_summary: str):
+    """채팅 스트리밍 종착점(스펙 2026-08-31 §3-1) — LLM 델타를 문장으로 잘라
+    문장별 TTS→chat_segment, 종료 시 전문 재분석 감정과 함께 chat_end→로그·요약.
+
+    감정 정책(§5): 목소리 톤(TTS 참조)은 첫 문장 감정으로 턴 전체 고정,
+    chat_end.emotion은 전문 재분석 결과(클라가 표정만 갱신), DB 로그도 최종 감정.
+    취소(§3-2): stream_sessions 이벤트 — LLM 중단·잔여 큐 폐기·방출분까지만 로그.
+    """
+    turn_id, cancel_ev = stream_sessions.begin(conn_key)
+    q: queue.Queue = queue.Queue()
+
+    def producer():
+        splitter = SentenceSplitter()
+        raw_parts = []
+        err = None
+        gen = llm_handler.generate_chat_response_stream(
+            user_input=text, recent_conversation=recent_logs,
+            emotion="Neutral" if is_emotion else "", image_paths=valid_paths,
+            use_think=use_think, summary=past_summary, cancel=cancel_ev)
+        try:
+            for piece in gen:
+                raw_parts.append(piece)
+                for s in splitter.feed(piece):
+                    q.put(("sent", s))
+                if cancel_ev.is_set():
+                    break
+            tail = splitter.flush()
+            if tail:
+                q.put(("sent", tail))
+        except Exception as e:
+            err = e
+        finally:
+            gen.close()     # model_lock 해제 보장 (제너레이터 미소진 케이스)
+        q.put(("done", (err, "".join(raw_parts))))
+
+    threading.Thread(target=producer, daemon=True).start()
+
+    emo = None          # 첫 문장 감정 — 턴 전체의 TTS 참조·세그먼트 표기용
+    seq = 0
+    emitted = []        # 클라이언트에 실제로 나간 문장들 (취소 시 로그 범위)
+    stream_err = None
+    raw_text = ""
+
+    try:
+        while True:
+            kind, val = await asyncio.to_thread(q.get)
+            if kind == "done":
+                stream_err, raw_text = val
+                break
+            if cancel_ev.is_set():
+                continue    # 취소됨 — done 센티널까지 큐만 비운다
+            sent_text = llm_handler._strip_reasoning_tags(val)
+            if not sent_text:
+                continue
+            if emo is None:
+                emo = await asyncio.to_thread(analyze_emotion, sent_text)
+            wav_bytes = None
+            if server_config.TTS.TTS_MODE != 0:
+                tts_text = re.sub(r'[^\u0000-\uFFFF]', '', sent_text)
+                wav_bytes = await asyncio.to_thread(text_to_speech, tts_text, emo)
+            if cancel_ev.is_set():
+                continue
+            audio_filename, audio_url = "", ""
+            if wav_bytes is not None:
+                audio_filename, audio_url = store_wav(wav_bytes, websocket.url.hostname)
+            try:
+                await websocket.send_json({
+                    "op": "chat_segment", "turn_id": turn_id, "seq": seq,
+                    "text": sent_text, "emotion": emo,
+                    "audio_filename": audio_filename, "audio_url": audio_url,
+                })
+            except Exception:
+                cancel_ev.set()     # 소켓이 죽었다 — 남은 파이프라인 중단
+                continue
+            emitted.append(sent_text)
+            seq += 1
+    finally:
+        # 예외로 빠져나가도 레지스트리에 낡은 턴이 남지 않게 한다
+        # (cancel로 이미 pop된 경우와 그 사이 begin된 새 턴은 end가 건드리지 않는다).
+        stream_sessions.end(conn_key, turn_id)
+
+    was_cancelled = cancel_ev.is_set()
+
+    if was_cancelled:
+        full_text = " ".join(emitted)       # 클라가 실제로 받은 데까지만
+    else:
+        full_text = llm_handler._strip_reasoning_tags(raw_text or "") or " ".join(emitted)
+
+    if stream_err is not None and not emitted:
+        raise stream_err                     # 한 문장도 못 나감 — 기존 경로처럼 ws_error
+
+    final_emo = emo or "neutral"
+    if full_text:
+        final_emo = await asyncio.to_thread(analyze_emotion, full_text)
+
+    try:
+        await websocket.send_json({
+            "op": "chat_end", "turn_id": turn_id, "llm_response": full_text,
+            "emotion": final_emo, "segments": seq,
+            "error": "cancelled" if was_cancelled else
+                     ("" if stream_err is None else str(stream_err)),
+        })
+    except Exception:
+        pass
+
+    if full_text:
+        await record_log(text, full_text, final_emo, user_time=data.get("user_time"))
+        _start_summary_worker()
 
 
 # ──────────────────────────────────────────────────────────────────────────────

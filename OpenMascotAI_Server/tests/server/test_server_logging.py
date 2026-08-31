@@ -49,6 +49,7 @@ def chat_env(db_env, monkeypatch):
     """LLM/TTS/컨텍스트 대역 — handle_chat이 chat_result까지 도달하게 한다."""
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)
     monkeypatch.setattr(server_config.LLM, "MEMORY_SUMMARY_ENABLE", False, raising=False)
+    monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", False, raising=False)
     monkeypatch.setattr(handlers.chat, "analyze_emotion", lambda text: "Joy")
     monkeypatch.setattr(handlers.chat.memory, "fetch_chat_context",
                         lambda db, tokenizer, ctx: ([], ""))

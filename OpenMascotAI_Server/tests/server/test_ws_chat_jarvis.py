@@ -56,6 +56,7 @@ def env(monkeypatch):
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)
     monkeypatch.setattr(server_config.LLM, "MEMORY_SUMMARY_ENABLE", False)
     monkeypatch.setattr(server_config.LLM, "CONTEXT", 8192)
+    monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", False, raising=False)
     monkeypatch.setattr(chat, "analyze_emotion", lambda text: "Neutral")
     monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx: ([], ""))
     monkeypatch.setattr(chat.llm_prompts, "build_jarvis_chat_messages",
