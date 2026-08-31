@@ -35,7 +35,19 @@ namespace OpenMascotAI.Server
                         _main.Enqueue(() => OnChatResult(res));
                         break;
                     }
-                
+                case "chat_segment":
+                    {
+                        var seg = JsonUtility.FromJson<ChatSegment>(json);
+                        _main.Enqueue(() => OnChatSegment(seg));
+                        break;
+                    }
+                case "chat_end":
+                    {
+                        var end = JsonUtility.FromJson<ChatEnd>(json);
+                        _main.Enqueue(() => OnChatEnd(end));
+                        break;
+                    }
+
                 // 로그 RPC 응답 — request_id로 pending 콜백 매칭 (파싱·실행은 _main 큐에서)
                 case "log_query_result":
                 case "log_delete_result":

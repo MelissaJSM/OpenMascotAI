@@ -1,0 +1,187 @@
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Networking;
+using OpenMascotAI.Diagnostics;
+
+namespace OpenMascotAI.Server
+{
+    /// <summary>ServerClient의 스트리밍 채팅(chat_segment/chat_end 수신·prefetch·순차 재생) 부분(partial).
+    /// 스펙: docs/superpowers/specs/2026-08-31-chat-streaming-pipeline-design.md §6.</summary>
+    public partial class ServerClient
+    {
+        private class StreamSegment
+        {
+            public int seq;
+            public string text;
+            public string audioFilename;
+            public AudioClip clip;      // 다운로드 성공 시에만 채워짐
+            public bool ready;          // 재생 가능(다운로드 완료 — 실패 포함, 실패면 읽기 시간 폴백)
+        }
+
+        private string _streamTurnId;                                   // 진행 중 턴 (null = 없음)
+        private readonly Dictionary<int, StreamSegment> _streamSegments = new();
+        private readonly List<Coroutine> _streamDownloadCos = new();
+        private Coroutine _streamPlayCo;
+        private bool _streamEndReceived;
+        private int _streamTotal = -1;                                  // chat_end.segments (-1 = 미수신)
+        private const float SegmentWaitTimeoutSec = 30f;                // 다음 세그먼트 대기 안전 상한
+
+        private void OnChatSegment(ChatSegment seg)
+        {
+            if (IsIntroScene()) return;
+
+            if (_streamTurnId != seg.turn_id)
+            {
+                // 취소 직후 전송 중이던 낡은 턴의 프레임 방어 (스펙 §3-2)
+                if (seg.seq != 0)
+                {
+                    DebugLog.Verbose($"[Stream] stale 세그먼트 무시 (turn={seg.turn_id}, seq={seg.seq})");
+                    return;
+                }
+                BeginStreamTurn(seg);
+            }
+
+            var entry = new StreamSegment { seq = seg.seq, text = seg.text, audioFilename = seg.audio_filename };
+            if (string.IsNullOrEmpty(seg.audio_filename))
+                entry.ready = true;                                     // TTS 꺼짐/실패 — 읽기 시간 폴백
+            else
+                _streamDownloadCos.Add(StartCoroutine(DownloadSegmentAudio(entry)));   // prefetch
+            _streamSegments[seg.seq] = entry;
+
+            _streamPlayCo ??= StartCoroutine(StreamPlaybackLoop());
+        }
+
+        private void BeginStreamTurn(ChatSegment first)
+        {
+            _isWaitingForChatResult = false;
+            if (_hasActiveAnswer) ForceStopResponse();                  // 관찰 선톡 등 이전 재생 정리
+            ResetStreamingState(sendCancel: false);                     // ForceStop이 정리했지만 방어적 초기화
+            _hasActiveAnswer = true;
+            _streamTurnId = first.turn_id;
+            // 첫 문장 감정으로 표정 시작 + 로딩 표정 해제 (chat_end에서 전문 감정으로 갱신될 수 있다)
+            _emotialController.UpdateLive2DExpression(string.IsNullOrEmpty(first.emotion) ? "Neutral" : first.emotion);
+        }
+
+        private void OnChatEnd(ChatEnd end)
+        {
+            if (IsIntroScene()) return;
+
+            if (_streamTurnId == null || end.turn_id != _streamTurnId)
+            {
+                // 세그먼트가 하나도 없던 턴(빈 응답·전량 취소) — 대기 상태만 푼다
+                if (end.segments == 0 && _isWaitingForChatResult)
+                {
+                    _isWaitingForChatResult = false;
+                    SetLive2DIdle();
+                    if (!string.IsNullOrEmpty(end.error))
+                        DebugLog.Verbose($"[Stream] 턴이 세그먼트 없이 종료됨 (error={end.error})");
+                }
+                return;
+            }
+
+            _streamEndReceived = true;
+            _streamTotal = end.segments;
+            // 전문 재분석 감정 — 재생 중이라도 표정만 갱신 (목소리 톤은 이미 고정, 스펙 §5)
+            if (!string.IsNullOrEmpty(end.emotion))
+                _emotialController.UpdateLive2DExpression(end.emotion);
+        }
+
+        private IEnumerator DownloadSegmentAudio(StreamSegment seg)
+        {
+            var url = httpAudioBase + seg.audioFilename;
+            using var req = new UnityWebRequest(url, UnityWebRequest.kHttpVerbGET);
+            req.downloadHandler = new DownloadHandlerAudioClip(url, AudioType.WAV) { streamAudio = false };
+            req.timeout = 15;
+            yield return req.SendWebRequest();
+
+            if (req.result == UnityWebRequest.Result.Success)
+                seg.clip = DownloadHandlerAudioClip.GetContent(req);
+            else
+                DebugLog.Verbose($"[Stream] 세그먼트 오디오 다운로드 실패 (seq={seg.seq}): {req.error} — 읽기 시간 폴백");
+            seg.ready = true;
+        }
+
+        private IEnumerator StreamPlaybackLoop()
+        {
+            int next = 0;
+            bool finished = false;
+            while (!finished)
+            {
+                // 다음 세그먼트의 다운로드 완료(또는 턴 종료·타임아웃)를 기다린다
+                float waitStart = Time.realtimeSinceStartup;
+                StreamSegment seg = null;
+                while (true)
+                {
+                    if (_streamSegments.TryGetValue(next, out var s) && s.ready) { seg = s; break; }
+                    if (_streamEndReceived && _streamTotal >= 0 && next >= _streamTotal) { finished = true; break; }
+                    if (Time.realtimeSinceStartup - waitStart > SegmentWaitTimeoutSec)
+                    {
+                        DebugLog.Verbose("[Stream] 세그먼트 대기 타임아웃 — 턴을 종료합니다.");
+                        finished = true;
+                        break;
+                    }
+                    yield return null;
+                }
+                if (finished) break;
+
+                // 자막은 이 문장의 재생(또는 읽기) 시작 시점에 누적 (스펙 §6)
+                _panelManager.ResponseTextAppend(seg.text, true);
+
+                if (seg.clip != null)
+                {
+                    // 에코 방어 — 첫 재생부터 Suppress, 해제는 턴 종료의 ResponseTextEnd(true)가 보장
+                    GameManager.Instance.StreamingSampleMic?.SuppressListening();
+                    _audioSource.clip = seg.clip;
+                    _audioSource.Play();
+                    float maxWait = seg.clip.length + 5.0f;
+                    float t0 = Time.realtimeSinceStartup;
+                    while (_audioSource.isPlaying)
+                    {
+                        if (Time.realtimeSinceStartup - t0 > maxWait)
+                        {
+                            DebugLog.Verbose("[Stream] 세그먼트 재생이 비정상적으로 길어짐. 다음으로 넘어갑니다.");
+                            break;
+                        }
+                        yield return null;
+                    }
+                }
+                else
+                {
+                    yield return new WaitForSeconds(CalculateReadingDuration(seg.text));
+                }
+                next++;
+            }
+
+            // 턴 종료 — 기존 WaitForAudioEndRoutine과 같은 마무리 순서
+            yield return _wait2Sec;
+            _panelManager.ResponseTextEnd(true);
+            SetLive2DIdle();
+            _hasActiveAnswer = false;
+            _streamPlayCo = null;                   // 자기 자신 — StopCoroutine 대신 참조만 끊는다
+            ResetStreamingState(sendCancel: false);
+        }
+
+        /// <summary>스트리밍 상태 정리. sendCancel=true면 서버에 chat_cancel도 보낸다(사용자 중단·새 메시지).</summary>
+        private void ResetStreamingState(bool sendCancel)
+        {
+            if (sendCancel && _streamTurnId != null && IsOpen)
+            {
+                var pkt = new Packet<ChatCancelPayload>
+                {
+                    op = "chat_cancel",
+                    data = new ChatCancelPayload { turn_id = _streamTurnId }
+                };
+                SendJson(pkt);
+            }
+            if (_streamPlayCo != null) { StopCoroutine(_streamPlayCo); _streamPlayCo = null; }
+            foreach (var co in _streamDownloadCos)
+                if (co != null) StopCoroutine(co);
+            _streamDownloadCos.Clear();
+            _streamSegments.Clear();
+            _streamTurnId = null;
+            _streamEndReceived = false;
+            _streamTotal = -1;
+        }
+    }
+}

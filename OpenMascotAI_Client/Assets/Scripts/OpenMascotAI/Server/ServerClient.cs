@@ -305,6 +305,9 @@ namespace OpenMascotAI.Server
         /// </summary>
         public void ForceStopResponse()
         {
+            // 스트리밍 턴 정리 + 서버 스트림 중단 요청 (스펙 §3-2 — 사용자 중단·새 메시지·종료 공통)
+            ResetStreamingState(sendCancel: true);
+
             // 기존 오디오 재생 중지
             if (_audioWaitCo != null) { StopCoroutine(_audioWaitCo); _audioSource.Stop(); _audioWaitCo = null; }
             
