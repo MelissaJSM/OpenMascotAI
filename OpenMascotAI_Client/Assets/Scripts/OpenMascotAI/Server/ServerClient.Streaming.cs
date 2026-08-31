@@ -28,6 +28,17 @@ namespace OpenMascotAI.Server
         private int _streamTotal = -1;                                  // chat_end.segments (-1 = 미수신)
         private const float SegmentWaitTimeoutSec = 30f;                // 다음 세그먼트 대기 안전 상한
 
+        // 보냈지만 아직 턴(세그먼트/결과/오류)으로 소모되지 않은 chat 수.
+        // 미지 seq0 수락 자격을 이 카운터로 센다 — 불리언이면 연타·오류 인터리빙에서
+        // 고스트 턴이 자격을 소모해 진짜 턴이 드랍된다 (2026-08-31 리뷰).
+        private int _pendingChats;
+
+        private void ConsumePendingChat()
+        {
+            if (_pendingChats > 0) _pendingChats--;
+            _isWaitingForChatResult = _pendingChats > 0;
+        }
+
         private void OnChatSegment(ChatSegment seg)
         {
             if (IsIntroScene()) return;
@@ -35,9 +46,9 @@ namespace OpenMascotAI.Server
             if (_streamTurnId != seg.turn_id)
             {
                 // 취소 직후 전송 중이던 낡은 턴의 프레임 방어 (스펙 §3-2).
-                // seq 0이라도 우리가 응답을 기다리는 중이 아니면 stale — 중단 직후 도착한
-                // 취소된 턴의 첫 프레임이 새 턴으로 승격되는 레이스를 막는다.
-                if (seg.seq != 0 || !_isWaitingForChatResult)
+                // seq 0이라도 우리가 응답을 기다리는 중이 아니면(대기 자격 0) stale — 중단 직후
+                // 도착한 취소된 턴의 첫 프레임이 새 턴으로 승격되는 레이스를 막는다.
+                if (seg.seq != 0 || _pendingChats == 0)
                 {
                     DebugLog.Verbose($"[Stream] stale 세그먼트 무시 (turn={seg.turn_id}, seq={seg.seq})");
                     return;
@@ -57,13 +68,18 @@ namespace OpenMascotAI.Server
 
         private void BeginStreamTurn(ChatSegment first)
         {
-            _isWaitingForChatResult = false;
+            ConsumePendingChat();
             // 이전 재생(관찰 선톡 등) 로컬 정리 — ForceStopResponse는 쓰지 않는다:
             // 그 안의 chat_cancel 발신이 서버의 '현재 턴'(= 방금 시작된 이 턴)을 잘라먹는다.
-            if (_audioWaitCo != null) { StopCoroutine(_audioWaitCo); _audioSource.Stop(); _audioWaitCo = null; }
-            if (_downloadAudioCo != null) { StopCoroutine(_downloadAudioCo); _downloadAudioCo = null; }
-            if (_activeAudioReq != null) { _activeAudioReq.Abort(); _activeAudioReq = null; }
-            _panelManager.ResponseTextEnd(true);        // 이전 말풍선 정리 (곧 첫 세그먼트가 다시 연다)
+            // 선톡 인수 시에만 필요 — 평상시 턴 시작에서 ResponseTextEnd(true)는 전송 시점에
+            // 이미 걸린 마이크 Suppress를 풀어버리는 블립이 생긴다.
+            if (_hasActiveAnswer)
+            {
+                if (_audioWaitCo != null) { StopCoroutine(_audioWaitCo); _audioSource.Stop(); _audioWaitCo = null; }
+                if (_downloadAudioCo != null) { StopCoroutine(_downloadAudioCo); _downloadAudioCo = null; }
+                if (_activeAudioReq != null) { _activeAudioReq.Abort(); _activeAudioReq = null; }
+                _panelManager.ResponseTextEnd(true);        // 이전 말풍선 정리 (곧 첫 세그먼트가 다시 연다)
+            }
             ResetStreamingState(sendCancel: false);
             _hasActiveAnswer = true;
             _streamTurnId = first.turn_id;
@@ -77,11 +93,11 @@ namespace OpenMascotAI.Server
 
             if (_streamTurnId == null || end.turn_id != _streamTurnId)
             {
-                // 세그먼트가 하나도 없던 턴(빈 응답·전량 취소) — 대기 상태만 푼다
-                if (end.segments == 0 && _isWaitingForChatResult)
+                // 세그먼트가 하나도 없던 턴(빈 응답·전량 취소) — 해당 chat의 대기 자격만 소모
+                if (end.segments == 0 && _pendingChats > 0)
                 {
-                    _isWaitingForChatResult = false;
-                    SetLive2DIdle();
+                    ConsumePendingChat();
+                    if (_pendingChats == 0) SetLive2DIdle();
                     if (!string.IsNullOrEmpty(end.error))
                         DebugLog.Verbose($"[Stream] 턴이 세그먼트 없이 종료됨 (error={end.error})");
                 }

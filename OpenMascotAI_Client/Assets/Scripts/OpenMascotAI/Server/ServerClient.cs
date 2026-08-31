@@ -265,9 +265,10 @@ namespace OpenMascotAI.Server
             }
 
             // 채팅 대기 락(Lock) 설정
-            IsUserTyping = true; 
-            _isWaitingForChatResult = true; 
-            
+            IsUserTyping = true;
+            _isWaitingForChatResult = true;
+            _pendingChats++;
+
             DebugLog.Verbose("Sending message to server : " + message);
             userDateTime = NowString();
             _actionManager.LoadingCharacterAction(3545);
@@ -334,6 +335,7 @@ namespace OpenMascotAI.Server
             IsUserTyping = false;
             _isObservingBusy = false;
             _isWaitingForChatResult = false;
+            _pendingChats = 0;
         }
 
         #endregion

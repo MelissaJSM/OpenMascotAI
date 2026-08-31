@@ -76,11 +76,11 @@ namespace OpenMascotAI.Server
                     DebugLog.Verbose(json);
                     _main.Enqueue(() =>
                     {
-                        // 무방출 오류 턴(chat_end 없이 error로 종료) — 대기 상태·로딩 표정 정리
-                        if (_isWaitingForChatResult)
+                        // 무방출 오류 턴(chat_end 없이 error로 종료) — 해당 chat의 대기 자격만 소모
+                        if (_pendingChats > 0)
                         {
-                            _isWaitingForChatResult = false;
-                            SetLive2DIdle();
+                            ConsumePendingChat();
+                            if (_pendingChats == 0) SetLive2DIdle();
                         }
                     });
                     break;
@@ -128,8 +128,8 @@ namespace OpenMascotAI.Server
         {
             if (IsIntroScene()) return;
 
-            _isWaitingForChatResult = false; 
-            if (_hasActiveAnswer) ForceStopResponse(); 
+            ConsumePendingChat();
+            if (_hasActiveAnswer) ForceStopResponse();
 
             _hasActiveAnswer = true;
             _emotialController.UpdateLive2DExpression(string.IsNullOrEmpty(res.emotion) ? "Neutral" : res.emotion);
