@@ -101,6 +101,34 @@ def _call_llama_server(payload: dict) -> dict:
     return resp.json()
 
 
+def _stream_llm_sse(payload):
+    """llama-server SSE 스트림에서 content 델타를 순서대로 yield한다.
+    청크 경계가 줄 중간에 걸릴 수 있어 바이트 버퍼로 줄을 복원한다."""
+    url = LLAMA_SERVER_URL.rstrip("/") + "/v1/chat/completions"
+    timeout = getattr(server_config.LLM, "TIMEOUT", 120)
+    with requests.post(url, json=payload, headers=_llm_auth_headers(),
+                       timeout=timeout, stream=True) as resp:
+        resp.raise_for_status()
+        buf = b""
+        for chunk in resp.iter_content(chunk_size=None):
+            buf += chunk
+            while b"\n" in buf:
+                raw, buf = buf.split(b"\n", 1)
+                line = raw.decode("utf-8", errors="replace").strip()
+                if not line.startswith("data: "):
+                    continue
+                body = line[6:].strip()
+                if body == "[DONE]":
+                    return
+                try:
+                    delta = ((json.loads(body).get("choices") or [{}])[0].get("delta") or {})
+                except json.JSONDecodeError:
+                    continue
+                piece = delta.get("content") or ""
+                if piece:
+                    yield piece
+
+
 def check_llm_backend_status() -> dict:
     """llama-server의 /health를 조회한다. 200=ok, 503=loading(모델 로딩 중), 연결 실패=down."""
     url = LLAMA_SERVER_URL.rstrip("/") + "/health"
@@ -276,7 +304,8 @@ def _prepare_llm_payload(messages, image_paths: Optional[List[str]] = None, use_
                          extra_prompt_tokens: int = 0, jarvis_turn: bool = False,
                          use_lora: bool = False, max_response_tokens: Optional[int] = None) -> dict:
     """요청 payload 조립 — 컨텍스트 예산·max_tokens 계산·이미지 인라인 포함.
-    _execute_llm_request(비스트리밍)와 generate_chat_response_stream(스트리밍)이 공유한다."""
+    _execute_llm_request(비스트리밍)와 generate_chat_response_stream(스트리밍)이 공유한다.
+    payload는 "stream": False를 기본 포함한다 — 스트리밍 호출자는 이 키를 True로 덮어쓴다."""
     try:
         base_context = int(getattr(server_config.LLM, "CONTEXT", 4096))
     except (ValueError, TypeError):
@@ -423,6 +452,55 @@ def generate_llm_response(user_input, recent_conversation, inputType, emotion, i
     else:
         print(f"❌ 알 수 없는 inputType: {inputType}")
         return None
+
+
+def generate_chat_response_stream(user_input, recent_conversation, emotion,
+                                  image_paths: Optional[List[str]] = None,
+                                  use_think: bool = False, summary: str = "",
+                                  cancel=None):
+    """채팅 전용 스트리밍 생성 — 텍스트 조각을 순서대로 yield한다.
+
+    - 프롬프트 조립·RAG·토큰 예산은 비스트리밍 채팅 경로와 동일(_build_chat_messages
+      + _prepare_llm_payload, 슬롯 0).
+    - cancel(threading.Event)이 세트되면 다음 조각 경계에서 중단한다.
+    - use_think=True면 사고 블록이 닫힐 때까지(<channel|>) 방출을 보류하고,
+      끝내 닫히지 않으면 종료 시 _strip_reasoning_tags로 벗겨 방출한다.
+    - model_lock은 제너레이터 소진(또는 close)까지 보유한다 — 호출자는 반드시
+      끝까지 소비하거나 gen.close()를 불러야 한다.
+    """
+    has_image = bool(image_paths)
+    messages = _build_chat_messages(user_input, recent_conversation, emotion,
+                                    has_image=has_image, summary=summary)
+    payload = _prepare_llm_payload(messages, image_paths, use_think=use_think,
+                                   id_slot=SLOT_CHAT)
+    payload["stream"] = True
+    print(f"🚀 LLM 스트리밍 요청 시작 (Model: {LLAMA_SERVER_MODEL} | Think 모드: {'켜짐' if use_think else '꺼짐'})")
+
+    thinking = bool(use_think)
+    held = ""
+    with model_lock:
+        for piece in _stream_llm_sse(payload):
+            if cancel is not None and cancel.is_set():
+                return
+            if thinking:
+                held += piece
+                if "<channel|>" in held:
+                    # 사고 블록만 제거하고 바깥 공백은 보존한다 — _strip_reasoning_tags의
+                    # 끝 .strip()을 그대로 쓰면 블록 직후 실 콘텐츠와의 사이 공백이
+                    # 사라져(예: "진짜 " → "진짜") 다음에 스트리밍될 조각과 붙어버린다.
+                    remainder = _REASONING_BLOCK_PATTERN.sub("", held)
+                    for tag in _STANDALONE_TAGS:
+                        remainder = remainder.replace(tag, "")
+                    thinking = False
+                    held = ""
+                    if remainder:
+                        yield remainder
+                continue
+            yield piece
+    if thinking and held:
+        remainder = _strip_reasoning_tags(held)
+        if remainder:
+            yield remainder
 
 
 def run_summary_request(messages, max_tokens: int) -> str:
