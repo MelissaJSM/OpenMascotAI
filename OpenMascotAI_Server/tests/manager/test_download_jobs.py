@@ -468,6 +468,45 @@ def test_hf_job_skips_file_when_size_matches(tmp_path, monkeypatch):
     assert bus.events[-1][1]["done"] is True
 
 
+def test_hf_job_reports_already_installed_when_every_file_matches(tmp_path, monkeypatch):
+    """리포 파일이 전부 크기 일치로 건너뛰어지면 '다운로드 완료'가 아니라 '이미 설치됨'.
+
+    감정분석/검색분류 모델이 이미 있는데도 클릭할 때마다 '다운로드 완료!'로
+    보고되던 문제 — 받은 게 없으면 완료라고 말하면 안 된다.
+    """
+    def never(url):
+        raise AssertionError("크기가 맞으면 네트워크에 접근하면 안 된다")
+    _fake_hf(monkeypatch, {"model.onnx": 4, "config.json": 2}, never)
+    d = tmp_path / "Custom"
+    d.mkdir()
+    (d / "model.onnx").write_bytes(b"onnx")
+    (d / "config.json").write_bytes(b"{}")
+
+    bus = FakeBus()
+    HfRepoJob(bus=bus, key="Custom", repo_id="me/repo", save_dir=str(tmp_path)).run()
+
+    final = [p for t, p in bus.events if p.get("done")][-1]
+    assert "이미 설치됨" in final["status_text"]
+    assert "다운로드 완료" not in final["status_text"]
+    assert final["pct"] == 100 and final["received"] == 6 and final["total"] == 6
+
+
+def test_hf_job_reports_download_complete_when_any_file_fetched(tmp_path, monkeypatch):
+    """일부만 건너뛰고 하나라도 실제로 받았으면 '다운로드 완료!'."""
+    _fake_hf(monkeypatch, {"model.onnx": 4, "config.json": 2},
+             lambda url: _Resp(b"{}"))
+    d = tmp_path / "Custom"
+    d.mkdir()
+    (d / "model.onnx").write_bytes(b"onnx")      # 일치 → 스킵, config.json은 없음 → 수신
+
+    bus = FakeBus()
+    HfRepoJob(bus=bus, key="Custom", repo_id="me/repo", save_dir=str(tmp_path)).run()
+
+    final = [p for t, p in bus.events if p.get("done")][-1]
+    assert "다운로드 완료" in final["status_text"]
+    assert (d / "config.json").read_bytes() == b"{}"
+
+
 # ──────────────────────────────────────────────────────────────────────────────
 # 아카이브 규율 (Ui/archive_download_task.py 포팅분)
 # ──────────────────────────────────────────────────────────────────────────────
