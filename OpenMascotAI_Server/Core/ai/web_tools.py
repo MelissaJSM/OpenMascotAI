@@ -44,22 +44,35 @@ _MD_HEADING_RE = re.compile(r"^#{1,6}\s+(.*\S)\s*$")
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# 자동 RAG 경로 토글 — 자비스 턴에서만 자동 검색 주입을 켜고 끈다(일반 채팅 턴은 영향 없음).
+# 자동 RAG 경로 토글 — 자비스 턴·일반 채팅 턴 모두의 자동 검색 주입(KoELECTRA 라우터)을 켜고 끈다.
 #
 # 기본값 off. E2E 실측(2026-08-25, 실모델·실네트워크 21턴, 요청 단위 LoRA 해제 = 출하 기본):
 # 자동 RAG가 문서를 얻은 11턴에서 모델은 web_search를 **0번** 불렀고(프롬프트에 이미
 # [실시간 네트워크 참고 정보]가 있으니 "이미 검색됐다"고 보고 그대로 답한다) 그중 5턴은
 # "정확한 수치가 없다"며 물러났다. 같은 질문을 off로 돌리면 6/6이 구체적 수치를 근거와 함께
 # 답했고, 한 턴은 스스로 web_search → read_webpage 2단계까지 갔다. 대가는 검색 턴당 +4~5s.
-# JARVIS_AUTOSEARCH=on으로 예전 동작(자동 주입)을 그대로 되돌릴 수 있다. 스펙 부록 B.
+# 2026-09-02: 일반 채팅도 같은 도구 경로를 쓰게 되어 토글 이름을 AUTOSEARCH로 일반화했다.
+# JARVIS_AUTOSEARCH는 하위 호환 별칭. on이면 예전 동작(자동 주입)이 도구 경로와 병행된다.
+# 스펙: 2026-09-02-llm-autonomous-web-search-design.md §2-3, 자비스 스펙 부록 B.
 # ──────────────────────────────────────────────────────────────────────────────
 _ON_VALUES = {"1", "on", "true", "yes"}
+_AUTOSEARCH_KEYS = ("AUTOSEARCH", "JARVIS_AUTOSEARCH")
+
+
+def _env_on(key: str, default: str) -> bool:
+    return os.environ.get(key, default).strip().lower() in _ON_VALUES
 
 
 def autosearch_enabled() -> bool:
-    """자비스 턴에서 자동 RAG 주입을 쓸지(기본 꺼짐).
-    매 호출 환경변수를 읽는다 — 테스트·재시작 없는 토글."""
-    return os.environ.get("JARVIS_AUTOSEARCH", "off").strip().lower() in _ON_VALUES
+    """자동 RAG 주입(KoELECTRA 라우터 → 검색 → 프롬프트 주입)을 쓸지 — 기본 꺼짐.
+    매 호출 환경변수를 읽는다(테스트·재시작 없는 토글). 별칭 중 하나라도 on이면 on."""
+    return any(_env_on(key, "off") for key in _AUTOSEARCH_KEYS)
+
+
+def chat_web_tools_enabled() -> bool:
+    """일반 채팅(자비스 OFF) 턴에 web_search·read_webpage 2개를 실어 모델이 스스로 검색하게 할지 —
+    기본 켜짐. off면 도구 없는 예전 순수 대화 경로로 간다(라우터 삭제 커밋에서 UI 토글로 대체 예정)."""
+    return _env_on("CHAT_WEB_TOOLS", "on")
 
 
 def normalize_query(query: str) -> str:

@@ -152,18 +152,38 @@ def test_normalize_query():
     assert web_tools.normalize_query(None) == ""
 
 
-# ── JARVIS_AUTOSEARCH (기본 off — 2026-08-25 E2E 실측으로 뒤집었다) ─
+# ── AUTOSEARCH (기본 off — 2026-08-25 E2E 실측으로 뒤집었고, 2026-09-02 일반 채팅까지 확장) ─
 
 @pytest.mark.parametrize("value,expected", [
-    (None, False),            # 기본 꺼짐 — 자비스 턴은 web_search 도구 경로만 쓴다(스펙 부록 B)
-    ("off", False), ("0", False), ("false", False), ("no", False), ("", False), ("아무거나", False),
-    ("on", True), ("ON", True), (" on ", True), ("1", True), ("true", True), ("yes", True),
+    (None, False), ("", False), ("off", False), ("0", False), ("no", False),
+    ("on", True), ("1", True), ("true", True), ("YES", True), (" On ", True),
 ])
 def test_autosearch_enabled_env(monkeypatch, value, expected):
+    monkeypatch.delenv("AUTOSEARCH", raising=False)
     monkeypatch.delenv("JARVIS_AUTOSEARCH", raising=False)
     if value is not None:
-        monkeypatch.setenv("JARVIS_AUTOSEARCH", value)
+        monkeypatch.setenv("AUTOSEARCH", value)
     assert web_tools.autosearch_enabled() is expected
+
+
+def test_autosearch_legacy_alias_still_works(monkeypatch):
+    """JARVIS_AUTOSEARCH는 하위 호환 별칭 — 둘 중 하나라도 on이면 on."""
+    monkeypatch.delenv("AUTOSEARCH", raising=False)
+    monkeypatch.setenv("JARVIS_AUTOSEARCH", "on")
+    assert web_tools.autosearch_enabled() is True
+    monkeypatch.setenv("AUTOSEARCH", "off")
+    assert web_tools.autosearch_enabled() is True
+
+
+@pytest.mark.parametrize("value,expected", [
+    (None, True), ("on", True), ("1", True), ("off", False), ("0", False), ("no", False),
+])
+def test_chat_web_tools_enabled_env(monkeypatch, value, expected):
+    """일반 채팅에 웹 도구 2개를 실을지 — 기본 on. off면 예전 순수 대화 경로."""
+    monkeypatch.delenv("CHAT_WEB_TOOLS", raising=False)
+    if value is not None:
+        monkeypatch.setenv("CHAT_WEB_TOOLS", value)
+    assert web_tools.chat_web_tools_enabled() is expected
 
 
 # ── 카탈로그 계약 ────────────────────────────────────────────────
