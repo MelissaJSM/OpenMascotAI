@@ -111,12 +111,17 @@ def test_build_tools_every_category_has_at_least_one_tool():
     ("mascot", {"action": "QUIT"}, {}, "confirm"),
     ("mascot", {"action": "open_settings"}, {}, "safe"),
     ("mascot", {"action": "hide"}, {"confirm_master": True}, "safe"),
-    # 캐릭터 교체·생각 모드는 마스터 토글을 따르는 mascot_mode 그룹
+    # 캐릭터 교체·생각 모드·관찰 모드는 마스터 토글을 따르는 mascot_mode 그룹
     ("mascot", {"action": "set_character", "value": "히요리"}, {}, "confirm"),
     ("mascot", {"action": "toggle_think", "value": "on"}, {}, "confirm"),
     ("mascot", {"action": "set_character", "value": "x"}, {"confirm_mascot_mode": False}, "safe"),
     ("mascot", {"action": "toggle_think"}, {"confirm_master": False}, "safe"),
-    ("mascot", {"action": "toggle_observe"}, {}, "safe"),
+    # toggle_observe: 실사용 로그에서 서술문을 명령으로 오인해 조용히 켜진 사례가 나와 mascot_mode로 옮겼다(2026-09-01).
+    ("mascot", {"action": "toggle_observe", "value": "on"}, {}, "confirm"),
+    ("mascot", {"action": "toggle_observe"}, {}, "confirm"),
+    ("mascot", {"action": "toggle_observe"}, {"confirm_mascot_mode": False}, "safe"),
+    # app_exit와 달리 mascot_mode는 마스터를 따른다 — 마스터를 끄면 관찰 모드도 묻지 않는다.
+    ("mascot", {"action": "toggle_observe"}, {"confirm_master": False}, "safe"),
     # search_in_files: 읽기 전용이라 확인 없음
     ("search_in_files", {"query": "계약", "root": "~/Documents"}, {}, "safe"),
     # toggle_bluetooth는 설정 페이지만 열므로(직접 토글 미지원) 확인 없음

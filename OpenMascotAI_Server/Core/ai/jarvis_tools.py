@@ -137,8 +137,12 @@ def _open_with_risk(args: dict) -> Optional[str]:
 
 # 앱 종료·재시작은 되돌릴 수 없고(어시스턴트로는 복구 불가) 결과 보고도 못 하므로 항상 확인한다.
 _APP_EXIT_ACTIONS = {"quit", "restart"}
-# 캐릭터 교체·생각 모드는 되돌릴 수 있지만 어시스턴트 자신의 동작 방식을 바꾼다 — 한 번 묻는다.
-_MASCOT_MODE_ACTIONS = {"set_character", "toggle_think"}
+# 캐릭터 교체·생각 모드·관찰 모드는 되돌릴 수 있지만 어시스턴트 자신의 동작 방식을 바꾼다 — 한 번 묻는다.
+# toggle_observe는 처음에 "DesktopObserver만 켜고 끄며 음성으로 되돌릴 수 있다"는 이유로 무확인이었으나,
+# 실사용 로그에서 의도치 않은 모드 전환 확인(2026-09-01): 사용자가 자기 행동을 서술한 문장
+# ("이번엔 자비스모드를 켰어. 키고서 일반대화가 되는지 테스트…")을 모델이 명령으로 읽고
+# toggle_observe(on)을 실행 — 확인 패널 없이 관찰(리얼톡) 모드가 조용히 켜졌다. 판단을 뒤집어 mascot_mode에 넣는다.
+_MASCOT_MODE_ACTIONS = {"set_character", "toggle_think", "toggle_observe"}
 
 
 def _mascot_risk(args: dict) -> Optional[str]:
