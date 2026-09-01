@@ -9,16 +9,20 @@ namespace OpenMascotAI.Jarvis
     /// </summary>
     public static class JarvisMascotActions
     {
-        public const string SetCharacter = "set_character", ToggleThink = "toggle_think";
+        public const string SetCharacter = "set_character", ToggleThink = "toggle_think",
+                            ToggleObserve = "toggle_observe";
 
         /// <summary>action의 위험 그룹(null=안전).
-        /// quit/restart는 되돌릴 수 없어 app_exit(마스터와 독립), 캐릭터 교체·생각 모드는 되돌릴 수 있어
-        /// mascot_mode(마스터를 따름) — 그래도 말투·목소리·응답 속도가 통째로 바뀌므로 한 번은 묻는다.</summary>
+        /// quit/restart는 되돌릴 수 없어 app_exit(마스터와 독립), 캐릭터 교체·생각 모드·관찰 모드는 되돌릴 수 있어
+        /// mascot_mode(마스터를 따름) — 그래도 말투·목소리·응답 속도·먼저 말 걸기가 통째로 바뀌므로 한 번은 묻는다.
+        /// toggle_observe는 "DesktopObserver만 켜고 끄니 음성으로 되돌릴 수 있다"며 무확인이었으나,
+        /// 실사용 로그에서 의도치 않은 모드 전환 확인(2026-09-01) — 사용자가 자기 행동을 서술한 문장을
+        /// 모델이 명령으로 읽고 관찰 모드를 조용히 켰다. 판단을 뒤집어 mascot_mode로 옮겼다.</summary>
         public static string RiskGroup(string action)
         {
             if (JarvisShutdownSchedule.Parse(action) != JarvisShutdownKind.None) return JarvisRiskGroups.AppExit;
             var a = Normalize(action);
-            if (a == SetCharacter || a == ToggleThink) return JarvisRiskGroups.MascotMode;
+            if (a == SetCharacter || a == ToggleThink || a == ToggleObserve) return JarvisRiskGroups.MascotMode;
             return null;
         }
 

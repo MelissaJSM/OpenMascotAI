@@ -23,7 +23,7 @@ namespace OpenMascotAI.Jarvis.Tools
                     ? ToolOutcome.NotSupported($"'{action}'은(는) 제가 할 수 없는 동작이에요")
                     : ToolOutcome.Success(result));
             }, mainThread: true,
-            // action별 위험 그룹(quit/restart=app_exit, 캐릭터·생각 모드=mascot_mode) — 표는 JarvisMascotActions 한 곳.
+            // action별 위험 그룹(quit/restart=app_exit, 캐릭터·생각·관찰 모드=mascot_mode) — 표는 JarvisMascotActions 한 곳.
             risk: a => JarvisMascotActions.RiskGroup(a.GetString("action")));
 
             yield return new LambdaTool("mascot_status", JarvisCategories.Self, (a, h, ct) =>

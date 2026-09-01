@@ -163,7 +163,8 @@ namespace OpenMascotAI.Settings
         public bool confirmInput = true;
         /// <summary>앱 종료·재시작(mascot quit/restart)은 되돌릴 수 없어 마스터 토글과 무관하게 물어본다 — 끄면 모델이 말없이 앱을 닫을 수 있다.</summary>
         public bool confirmAppExit = true;
-        /// <summary>캐릭터 교체·생각 모드(mascot set_character/toggle_think) — 말투·목소리·응답 속도가 통째로 바뀐다.
+        /// <summary>캐릭터 교체·생각 모드·관찰 모드(mascot set_character/toggle_think/toggle_observe) —
+        /// 말투·목소리·응답 속도와 먼저 말 걸기가 통째로 바뀐다.
         /// 되돌릴 수 있는 변경이라 app_exit과 달리 마스터 토글을 따른다(일반 그룹).</summary>
         public bool confirmMascotMode = true;
         public int confirmWaitSec = 30;        // 5~120

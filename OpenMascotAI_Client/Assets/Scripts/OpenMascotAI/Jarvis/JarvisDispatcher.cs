@@ -176,7 +176,9 @@ namespace OpenMascotAI.Jarvis
                         return $"캐릭터를 '{args.GetString("value")}'(으)로 바꿀까요? 지금 대화 말투와 목소리가 바뀌어요.";
                     if (act == JarvisMascotActions.ToggleThink && JarvisMascotActions.TryParseOnOff(args.GetString("value"), out bool on))
                         return $"생각 모드를 {(on ? "켤" : "끌")}까요? 켜면 답이 느려지는 대신 더 오래 생각해요.";
-                    break;   // 그 밖의 mascot 동작(값 없는 toggle_think 포함)은 아래 기본 문장
+                    if (act == JarvisMascotActions.ToggleObserve && JarvisMascotActions.TryParseOnOff(args.GetString("value"), out bool obs))
+                        return $"관찰 모드를 {(obs ? "켤" : "끌")}까요? 켜면 화면을 지켜보다가 먼저 말을 걸어요.";
+                    break;   // 그 밖의 mascot 동작(값 없는 toggle_think·toggle_observe 포함)은 아래 기본 문장
                 }
             }
             return $"'{tool}'을(를) 실행할까요? ({Summarize(args)})";

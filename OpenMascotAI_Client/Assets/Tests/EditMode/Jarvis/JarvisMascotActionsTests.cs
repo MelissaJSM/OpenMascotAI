@@ -14,7 +14,10 @@ namespace OpenMascotAI.Jarvis.Tests
         [TestCase("restart", "app_exit")]
         [TestCase("set_character", "mascot_mode")]
         [TestCase("  TOGGLE_THINK ", "mascot_mode")]
-        [TestCase("toggle_observe", null)]      // 관찰 모드는 말투·목소리를 바꾸지 않는다
+        // toggle_observe: 처음에는 무확인이었으나 실사용 로그에서 의도치 않은 모드 전환 확인(2026-09-01) —
+        // 서술문을 명령으로 오인해 관찰(리얼톡) 모드가 조용히 켜졌다. 판단을 뒤집어 mascot_mode로 옮겼다.
+        [TestCase("toggle_observe", "mascot_mode")]
+        [TestCase(" Toggle_Observe ", "mascot_mode")]
         [TestCase("open_settings", null)]
         [TestCase("", null)]
         [TestCase(null, null)]
