@@ -336,9 +336,12 @@ CATALOG: List[ToolSpec] = [
 
 _BY_NAME: Dict[str, ToolSpec] = {s.name: s for s in CATALOG}
 
-# 서버가 직접 실행하는 도구 — 나머지(86개)는 클라이언트가 구현·실행한다.
-# 카탈로그는 88개지만 클라이언트 디스패처가 아는 이름은 86개다(이 둘은 클라로 내려가지 않는다).
+# 서버가 직접 실행하는 도구 — 나머지(87개)는 클라이언트가 구현·실행한다.
+# 카탈로그는 89개지만 클라이언트 디스패처가 아는 이름은 87개다(이 둘은 클라로 내려가지 않는다).
 SERVER_TOOLS = {s.name for s in CATALOG if s.server_side}
+
+# 일반 채팅(자비스 OFF) 턴에 싣는 도구 — 서버 실행 도구 2개, 이 순서 고정(스펙 2026-09-02 §2-1).
+WEB_TOOL_NAMES: Tuple[str, ...] = ("web_search", "read_webpage")
 
 
 def get_tool(name: str) -> Optional[ToolSpec]:
@@ -372,6 +375,12 @@ def build_tools(settings: Optional[dict]) -> List[dict]:
     settings = settings or {}
     allowed = _allowed_categories(settings)
     return [_to_openai(s) for s in CATALOG if s.category in allowed]
+
+
+def build_web_tools() -> List[dict]:
+    """일반 채팅용 OpenAI tools 배열 — web_search·read_webpage만. 자비스 카테고리 토글과 무관하다.
+    정의 JSON은 build_tools와 같은 _to_openai를 거치므로 데이터셋의 도구 정의와 바이트 단위로 같다."""
+    return [_to_openai(_BY_NAME[name]) for name in WEB_TOOL_NAMES]
 
 
 def risk_for(name: str, args: Optional[dict], settings: Optional[dict]) -> str:
@@ -571,16 +580,27 @@ DEFAULT_SAY: Dict[str, Tuple[str, ...]] = {
 GENERIC_SAY: Tuple[str, ...] = ("잠시만요", "바로 할게요", "금방 할게요")
 SAY_MAX_CHARS = 20
 
+# 서버 실행 도구의 도구별 한마디 — 카테고리표(DEFAULT_SAY["web"])보다 우선한다.
+# 스트리밍 루프가 모델 평문 없이 web_search를 부르면 이 문구를 chat_segment로 먼저 내보낸다
+# (스펙 2026-09-02 §3-2). 결과를 미리 단정하지 않는 형태만 쓴다("찾아볼게요" O, "~래요" X).
+TOOL_SAY: Dict[str, Tuple[str, ...]] = {
+    "web_search":   ("잠깐 찾아볼게요", "웹에서 확인해 볼게요", "한번 검색해 볼게요",
+                     "금방 찾아볼게요", "인터넷에서 찾아볼게요", "잠시 확인해 볼게요"),
+    "read_webpage": ("페이지를 좀 읽어볼게요", "내용을 자세히 볼게요", "좀 더 읽어볼게요"),
+}
+
 
 def default_say(name: str, call_id: str = "") -> str:
-    """모델이 say를 안 줬을 때 쓸 기본 한마디 — 도구 카테고리별 표에서 call_id로 고른다.
+    """모델이 say를 안 줬을 때 쓸 기본 한마디 — 도구별 표(TOOL_SAY) → 카테고리별 표 순으로 고른다.
 
     순수 함수이며 예외를 던지지 않는다: 모르는 도구/빈 이름은 GENERIC_SAY로 떨어진다.
     call_id 해시는 zlib.crc32 — 파이썬 내장 hash()는 프로세스마다 시드가 달라
     같은 call_id가 재기동 뒤 다른 줄을 고른다(테스트도 불안정해진다).
     """
-    spec = get_tool(name) if isinstance(name, str) else None
-    variants = DEFAULT_SAY.get(spec.category) if spec is not None else None
+    variants = TOOL_SAY.get(name) if isinstance(name, str) else None
+    if not variants:
+        spec = get_tool(name) if isinstance(name, str) else None
+        variants = DEFAULT_SAY.get(spec.category) if spec is not None else None
     if not variants:
         variants = GENERIC_SAY
     key = str(call_id or "").encode("utf-8", "replace")

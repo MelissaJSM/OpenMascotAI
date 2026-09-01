@@ -294,7 +294,7 @@ def test_default_say_varies_across_call_ids():
 
 def test_default_say_follows_the_tool_category():
     assert jt.default_say("take_note", "a") in jt.DEFAULT_SAY["notes"]
-    assert jt.default_say("web_search", "a") in jt.DEFAULT_SAY["web"]
+    assert jt.default_say("open_url", "a") in jt.DEFAULT_SAY["web"]
     assert jt.default_say("capture_screen", "a") in jt.DEFAULT_SAY["screen"]
 
 
@@ -302,6 +302,46 @@ def test_default_say_unknown_tool_falls_back_without_raising():
     for name in ("does_not_exist", "", None, 123):
         assert jt.default_say(name, "tc0") in jt.GENERIC_SAY
     assert jt.default_say("launch_app", None) in jt.DEFAULT_SAY["app"]
+
+
+# ── 서버 실행 도구의 도구별 한마디(TOOL_SAY) — 카테고리표보다 우선 (스펙 2026-09-02 §3-2) ───
+
+def test_tool_say_overrides_category_for_server_tools():
+    assert jt.default_say("web_search", "a") in jt.TOOL_SAY["web_search"]
+    assert jt.default_say("read_webpage", "a") in jt.TOOL_SAY["read_webpage"]
+    assert set(jt.TOOL_SAY) == set(jt.SERVER_TOOLS)
+
+
+def test_tool_say_lines_are_short_neutral_and_non_committal():
+    """20자 이내·호칭 없음·결과를 미리 단정하지 않는다("찾아볼게요"는 되고 "~래요"는 안 된다)."""
+    assert len(jt.TOOL_SAY["web_search"]) >= 5 and len(jt.TOOL_SAY["read_webpage"]) >= 3
+    for name, variants in jt.TOOL_SAY.items():
+        for line in variants:
+            assert line.strip() == line and 4 <= len(line) <= jt.SAY_MAX_CHARS, (name, line)
+            for banned in ("님", "오빠", "당신", "너", "래요", "라고", "이었", "였어"):
+                assert banned not in line, (name, line)
+            assert line.endswith("게요"), (name, line)
+
+
+def test_tool_say_varies_across_call_ids():
+    seen = {jt.default_say("web_search", f"tc{i}") for i in range(30)}
+    assert len(seen) >= 3
+
+
+# ── build_web_tools — 일반 채팅에 싣는 서버 실행 도구 2개 (스펙 2026-09-02 §2-1) ────────
+
+def test_build_web_tools_returns_exactly_the_two_server_tools_in_catalog_form():
+    tools = jt.build_web_tools()
+    assert [t["function"]["name"] for t in tools] == ["web_search", "read_webpage"]
+    full = {t["function"]["name"]: t for t in jt.build_tools({})}
+    for t in tools:
+        assert t == full[t["function"]["name"]]      # 자비스 프롬프트와 같은 정의(=데이터셋과 동일)
+
+
+def test_build_web_tools_ignores_category_toggles():
+    """일반 채팅의 웹 도구는 자비스 카테고리 토글과 무관하게 항상 2개."""
+    assert len(jt.build_web_tools()) == 2
+    assert jt.category_allowed("web_search", {}) is True
 
 
 def test_default_say_hash_is_stable_across_processes():
