@@ -1,6 +1,14 @@
+import pytest
+
 import Core.ai.llm_handler as llm_handler
 import Core.ai.llm_prompts as llm_prompts
 import Core.runtime.server_config as server_config
+
+
+@pytest.fixture(autouse=True)
+def _autosearch_on(monkeypatch):
+    """이 파일은 자동 RAG 주입 경로 자체를 검증한다 — 2026-09-02부터 기본 off라 명시적으로 켠다."""
+    monkeypatch.setenv("AUTOSEARCH", "on")
 
 
 def test_init_tokenizer_uses_gguf_file_argument(monkeypatch):

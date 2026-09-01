@@ -2,9 +2,17 @@
 # tests/ai/test_llm_prompts.py
 # 프롬프트 빌더(Core/ai/llm_prompts) — RAG 컨텍스트 주입 규칙.
 # ──────────────────────────────────────────────────────────────────────────────
+import pytest
+
 import Core.ai.llm_prompts as llm_prompts
 import Core.ai.rag_search as rag_search
 import Core.runtime.server_config as server_config
+
+
+@pytest.fixture(autouse=True)
+def _autosearch_on(monkeypatch):
+    """이 파일은 자동 RAG 주입 경로 자체를 검증한다 — 2026-09-02부터 기본 off라 명시적으로 켠다."""
+    monkeypatch.setenv("AUTOSEARCH", "on")
 
 
 def _set_persona(monkeypatch):

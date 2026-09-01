@@ -31,14 +31,17 @@ def _user_info_block() -> str:
 
 
 def _build_chat_messages(user_input, history_log, emotion, has_image=False, summary="",
-                         *, autosearch=True, search_cache=None):
+                         *, autosearch=None, search_cache=None):
     """채팅 프롬프트 조립.
 
-    autosearch=False면 자동 RAG(라우터 판정 → 검색 주입)를 통째로 건너뛴다 — 자비스 턴에서
-    web_search 도구와 A/B 하기 위한 스위치(JARVIS_AUTOSEARCH=off). search_cache(dict)를 주면
-    자동 경로가 실제로 검색한 문서를 정규화 질의 → docs로 담아 둔다. 같은 턴의 web_search 도구가
-    이 캐시를 먼저 보고 같은 질의를 두 번 검색하지 않는다.
+    autosearch: 자동 RAG(KoELECTRA 라우터 판정 → 검색 → 주입) 사용 여부. None(기본)이면
+    환경변수 AUTOSEARCH(기본 off, 별칭 JARVIS_AUTOSEARCH)를 따른다 — 2026-09-02부터 일반 채팅도
+    web_search 도구 경로를 쓰므로 자동 주입은 양쪽 모두 기본 꺼짐이다(스펙 §2-3).
+    search_cache(dict)를 주면 자동 경로가 실제로 검색한 문서를 정규화 질의 → docs로 담아 둔다.
+    같은 턴의 web_search 도구가 이 캐시를 먼저 보고 같은 질의를 두 번 검색하지 않는다.
     """
+    if autosearch is None:
+        autosearch = web_tools.autosearch_enabled()
 
     tz = pytz.timezone("Asia/Seoul")
     now = datetime.now(tz).strftime("%Y-%m-%d %H:%M:%S")
@@ -188,7 +191,7 @@ def _build_notification_messages(user_input, emotion):
     return [{"role": "system", "content": final_system_content}, {"role": "user", "content": user_input}]
 
 
-# ── 자비스 모드 ──────────────────────────────────────────────────────────────
+# ── 자비스 모드 / 웹 검색 지시문 ────────────────────────────────────────────
 # 자비스 ON일 때만 system 프롬프트 끝에 붙는 짧은 지시. tools 정의는 템플릿이 system 영역에 넣으므로
 # 이 문구와 함께 프리픽스로 고정되어 KV 캐시에 남는다(스펙 §6.2). 모드 OFF면 한 글자도 붙지 않는다.
 #
@@ -202,10 +205,9 @@ def _build_notification_messages(user_input, emotion):
 # 특이도 79→86 % 로 최고였고 CMD_SOFT 재현율은 96→100 % 로 오히려 올랐다(가드가 진짜 명령을
 # 죽이지 않는다는 확인). 재학습 없이 프롬프트만으로 얻은 개선이다.
 #
-# ⚠️ train/infer 드리프트 — 서버 프롬프트가 4줄 늘었다(6줄 → 10줄). 푸시된 데이터셋의 tools
-#    config 시스템 프롬프트와 학습 노트북 6종의 JARVIS_SYSTEM_ADDENDUM 상수는 아직 옛 6줄
-#    버전이다(타이머 예약 줄 + 위 세 줄이 없음). **다음 재학습 때 데이터셋 tools config의 시스템
-#    프롬프트도 아래와 같은 문구로 갱신할 것.** 그때까지 노트북 상수는 데이터셋과 맞춘 채 둔다.
+# train/infer 일치(2026-09-02 확인): 데이터셋 tools config의 system(4,817행)과 학습 노트북 6종의
+# JARVIS_SYSTEM_ADDENDUM 상수는 이 10줄판과 바이트 단위로 같다(2026-08-29 재푸시).
+# ⚠️ 문구를 바꾸면 데이터셋·노트북도 함께 바꾸고 재학습해야 한다.
 JARVIS_SYSTEM_ADDENDUM = """
 
 [자비스 모드]
@@ -220,26 +222,49 @@ JARVIS_SYSTEM_ADDENDUM = """
 - 잡담과 명령이 한 턴에 섞이면 도구를 실행한 뒤 잡담에도 한 마디 답한다.
 - "취소"·"되돌려"는 직전에 실제로 한 동작을 기준으로 판단하고, 대상이 불분명하면 되묻는다."""
 
+# 웹 검색 지시문 — 일반 채팅(자비스 OFF)에서는 이것만, 자비스 ON에서는 [자비스 모드] 뒤에 붙는다.
+# 서버 실행 도구 web_search·read_webpage가 프롬프트에 실릴 때 항상 함께 간다.
+# 두 번째 줄("한마디 먼저")이 스트리밍 게이트의 '실행 전 한마디' 계약(스펙 §3)을 모델에게 알린다 —
+# 모델이 평문을 비워 보내면 서버가 jarvis_tools.TOOL_SAY로 보충한다.
+# ⚠️ 데이터셋 tools config(양쪽 전 행)·노트북 6종 상수와 바이트 단위로 같아야 한다. 바꾸면 재학습.
+WEB_SEARCH_SYSTEM_ADDENDUM = """
+
+[웹 검색]
+- 최신 정보·시세·날씨·뉴스·확실하지 않은 사실은 지어내지 말고 web_search로 확인한 뒤 답한다.
+- 검색을 시작하기 전에 무엇을 찾아볼지 평소 말투로 짧게 한마디 먼저 하고 도구를 부른다.
+- 검색 결과는 원문을 읽지 말고 평소 말투로 요약해 답하고, 결과가 없거나 부족하면 솔직히 말한다.
+- 일반 대화·감정·창작·이미 잘 아는 상식에는 검색하지 않는다."""
+
+
+def _append_system_addendum(messages, addendum):
+    """system 메시지 끝에 지시문을 덧붙인다. system이 없으면(테스트·비정상 히스토리) 하나 만든다.
+    원본 dict는 바꾸지 않는다(호출자가 재사용할 수 있다)."""
+    if messages and messages[0].get("role") == "system":
+        messages[0] = dict(messages[0])
+        messages[0]["content"] = f"{messages[0]['content']}{addendum}"
+    else:
+        messages.insert(0, {"role": "system", "content": addendum.strip()})
+    return messages
+
+
+def build_web_chat_messages(user_input, history_log, emotion, has_image=False, summary="",
+                            *, search_cache=None):
+    """일반 채팅(자비스 OFF) 턴 — 페르소나 뒤에 [웹 검색] 지시문만 붙인다.
+    자동 RAG 주입은 AUTOSEARCH(기본 off)를 따른다. 최신 정보는 모델이 web_search를 직접 부르는
+    경로로 들어온다(스펙 2026-09-02 §2-1)."""
+    messages = _build_chat_messages(user_input, history_log, emotion,
+                                    has_image=has_image, summary=summary,
+                                    search_cache=search_cache)
+    return _append_system_addendum(messages, WEB_SEARCH_SYSTEM_ADDENDUM)
+
 
 def build_jarvis_chat_messages(user_input, history_log, emotion, has_image=False, summary="",
                                *, search_cache=None):
-    """일반 채팅 메시지를 그대로 만든 뒤 system 끝에 자비스 지시를 덧붙인다.
+    """자비스 턴 — 페르소나 뒤에 [자비스 모드] 10줄 + [웹 검색] 4줄을 이 순서로 붙인다.
 
-    자동 RAG 주입은 자비스 턴에서 **기본으로 꺼져 있다**(일반 채팅 턴은 그대로 자동 검색).
-    최신 정보는 모델이 web_search 도구를 직접 부르는 경로로 들어온다 — 프롬프트에 검색 문맥을
-    미리 넣어 두면 모델이 도구를 부르지 않고 근거 없는 회피 답변을 하는 것이 실측됐다(스펙 부록 B).
-    JARVIS_AUTOSEARCH=on을 주면 예전처럼 자동 주입을 되살린다."""
-    autosearch = web_tools.autosearch_enabled()
-    if autosearch:
-        print("🔎 [자비스] JARVIS_AUTOSEARCH=on — 자동 RAG 주입 사용 (도구 경로와 병행)")
-    else:
-        print("🔕 [자비스] JARVIS_AUTOSEARCH=off(기본) — 자동 검색 생략, web_search 도구 경로만 사용")
+    자동 RAG 주입은 AUTOSEARCH(기본 off)를 따른다. 프롬프트에 검색 문맥을 미리 넣어 두면 모델이
+    도구를 부르지 않고 근거 없는 회피 답변을 하는 것이 실측됐다(자비스 스펙 부록 B)."""
     messages = _build_chat_messages(user_input, history_log, emotion,
                                     has_image=has_image, summary=summary,
-                                    autosearch=autosearch, search_cache=search_cache)
-    if messages and messages[0].get("role") == "system":
-        messages[0] = dict(messages[0])
-        messages[0]["content"] = f"{messages[0]['content']}{JARVIS_SYSTEM_ADDENDUM}"
-    else:
-        messages.insert(0, {"role": "system", "content": JARVIS_SYSTEM_ADDENDUM.strip()})
-    return messages
+                                    search_cache=search_cache)
+    return _append_system_addendum(messages, JARVIS_SYSTEM_ADDENDUM + WEB_SEARCH_SYSTEM_ADDENDUM)
