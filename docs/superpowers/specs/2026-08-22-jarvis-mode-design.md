@@ -186,10 +186,15 @@
 ### 4.14 마스코트 자체 (`self`)
 | 도구 | 설명 | risk |
 |---|---|---|
-| `mascot(action: open_settings\|open_tab(name)\|toggle_observe(on)\|hide\|show\|move_to(corner)\|open_log)` | 캐릭터/앱 자신을 제어 | safe |
-| `mascot(action: set_character(name)\|toggle_think(on))` | 대화 말투·생성 방식이 바뀌는 모드 변경 | confirm(`mascot_mode`) |
+| `mascot(action: open_settings\|open_tab(name)\|hide\|show\|move_to(corner)\|open_log)` | 캐릭터/앱 자신을 제어 | safe |
+| `mascot(action: set_character(name)\|toggle_think(on)\|toggle_observe(on))` | 대화 말투·생성 방식·먼저 말 걸기가 바뀌는 모드 변경 | confirm(`mascot_mode`) |
 | `mascot(action: quit\|restart)` | 마스코트 앱 종료·재시작(결과 반환 후 작별 발화가 끝나면 실행) | confirm(`app_exit`, 마스터 토글과 독립) |
 | `mascot_status()` | 관찰 모드·TTS·현재 캐릭터·서버 연결 상태 | safe |
+
+> **2026-09-01 변경**: `toggle_observe`는 원래 safe였다("`DesktopObserver`만 켜고 끄며 음성으로 되돌릴 수 있다").
+> 출하된 v3 어댑터 실사용 로그에서 사용자가 자기 행동을 서술한 문장("이번엔 자비스모드를 켰어. 키고서 일반대화가되는지 테스트…")을
+> 모델이 명령으로 읽고 `toggle_observe(on)`을 실행 — 확인 패널 없이 관찰(리얼톡) 모드가 조용히 켜졌다.
+> "되돌릴 수 있다"는 근거는 **모드가 바뀐 걸 사용자가 알아챈 뒤에만** 성립한다. 판단을 뒤집어 `mascot_mode`로 옮겼다.
 
 ### 4.15 네트워크 (`network`)
 | 도구 | 설명 | risk |
