@@ -105,6 +105,8 @@ def _build_chat_messages(user_input, history_log, emotion, has_image=False, summ
         # 💡 중요: 지시문(rag_instruction)뿐만 아니라 실제 검색 데이터(rag_context)도 함께 넣어주어야 합니다!
         dynamic_notes += f"\n\n[실시간 네트워크 참고 정보]\n{rag_context}\n\n[검색 관련 지시사항]\n{rag_instruction}"
         print(f"🔍 [RAG 모드] 기본 페르소나 + 검색 데이터({len(rag_context)} chars) 적용 완료")
+    elif not autosearch:
+        print("💬 [일반 모드] 자동검색 off — 페르소나만 적용")
     else:
         print(f"💬 [일반 모드] 순수 기본 페르소나 적용 (검색 결과 없음)")
 
@@ -122,7 +124,7 @@ def _remember_search(search_cache, search_result, user_input):
 
     한계(실측 2026-08-25): 여기서 쓰는 키는 '사용자 발화 원문'인데 모델은 도구를 부를 때
     검색어를 늘 새로 쓴다(6/6 재작성) — 그래서 두 경로가 캐시에서 만나는 일은 사실상 없었다(0/21).
-    자비스 턴에서 자동 경로가 기본으로 꺼진 뒤로는(JARVIS_AUTOSEARCH 기본 off) 이 교차 히트 자체가
+    자동 경로가 양쪽 모두 기본으로 꺼진 뒤로는(AUTOSEARCH 기본 off) 이 교차 히트 자체가
     거의 발생하지 않는 상황이라 키 설계는 그대로 둔다 — 턴 캐시의 실효는 같은 턴의 동일 검색어
     중복 호출을 막는 쪽이다(스펙 부록 B).
     """
@@ -238,7 +240,7 @@ WEB_SEARCH_SYSTEM_ADDENDUM = """
 
 def _append_system_addendum(messages, addendum):
     """system 메시지 끝에 지시문을 덧붙인다. system이 없으면(테스트·비정상 히스토리) 하나 만든다.
-    원본 dict는 바꾸지 않는다(호출자가 재사용할 수 있다)."""
+    리스트는 제자리에서 바꾸고 그대로 돌려준다(원본 dict는 바꾸지 않는다)."""
     if messages and messages[0].get("role") == "system":
         messages[0] = dict(messages[0])
         messages[0]["content"] = f"{messages[0]['content']}{addendum}"

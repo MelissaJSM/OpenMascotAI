@@ -3,6 +3,8 @@
 # [웹 검색] 지시문 — 일반 채팅 빌더(build_web_chat_messages)와 자비스 빌더가 같은 상수를
 # 같은 순서로 붙이는지, 라우터가 AUTOSEARCH 기본 off에서 일반 채팅에서도 꺼지는지.
 # ──────────────────────────────────────────────────────────────────────────────
+import hashlib
+
 import Core.ai.llm_prompts as llm_prompts
 import Core.runtime.server_config as server_config
 
@@ -34,6 +36,8 @@ def test_web_addendum_text_is_pinned():
     for kw in ("web_search", "한마디 먼저", "지어내지", "솔직히", "검색하지 않는다"):
         assert kw in a
     assert len(a) < 400, "프롬프트 토큰 절약 — 짧게 유지"
+    # 문구를 바꾸면 데이터셋·노트북도 함께 바꾸고 재학습 — 그때 이 해시도 갱신.
+    assert hashlib.sha256(a.encode("utf-8")).hexdigest() == "d058cbde8178f72abc42e6df57d72abf0278722a7c5c083fab66fe9c57a28ab1"
 
 
 def test_build_web_chat_messages_appends_only_web_addendum(monkeypatch):

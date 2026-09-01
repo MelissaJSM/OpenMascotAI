@@ -16,10 +16,18 @@ def test_warmup_router_skipped_when_autosearch_off(monkeypatch):
 
 def test_warmup_router_loaded_when_autosearch_on(monkeypatch):
     monkeypatch.setenv("AUTOSEARCH", "on")
-    loaded = []
-    monkeypatch.setattr(app.intent_router, "get_router", lambda: loaded.append(1))
+    router_instance = object()
+    calls = []
+    monkeypatch.setattr(app.intent_router, "get_router", lambda: (calls.append(1), router_instance)[1])
     assert app._warmup_router() is True
-    assert loaded == [1]
+    assert calls == [1]
+
+
+def test_warmup_router_false_when_autosearch_on_but_model_missing(monkeypatch):
+    """AUTOSEARCH=on인데 get_router()가 None을 돌려주면(모델 폴더 없음) False — 예외를 던지지 않는다."""
+    monkeypatch.setenv("AUTOSEARCH", "on")
+    monkeypatch.setattr(app.intent_router, "get_router", lambda: None)
+    assert app._warmup_router() is False
 
 
 def test_warmup_router_swallows_load_errors(monkeypatch):

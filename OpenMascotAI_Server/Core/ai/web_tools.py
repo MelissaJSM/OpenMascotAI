@@ -60,7 +60,10 @@ _AUTOSEARCH_KEYS = ("AUTOSEARCH", "JARVIS_AUTOSEARCH")
 
 
 def _env_on(key: str, default: str) -> bool:
-    return os.environ.get(key, default).strip().lower() in _ON_VALUES
+    # 빈 문자열(예: CHAT_WEB_TOOLS=)은 "명시적으로 뭔가 설정함"이 아니라 "값 없음"으로 본다 —
+    # 안 그러면 CI/도커 컴포즈가 흔히 하는 빈 값 주입이 기본값(on)을 off로 뒤집어 버린다.
+    raw = os.environ.get(key, "").strip() or default
+    return raw.strip().lower() in _ON_VALUES
 
 
 def autosearch_enabled() -> bool:

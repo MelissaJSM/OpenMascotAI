@@ -176,10 +176,11 @@ def test_autosearch_legacy_alias_still_works(monkeypatch):
 
 
 @pytest.mark.parametrize("value,expected", [
-    (None, True), ("on", True), ("1", True), ("off", False), ("0", False), ("no", False),
+    (None, True), ("", True), ("on", True), ("1", True), ("off", False), ("0", False), ("no", False),
 ])
 def test_chat_web_tools_enabled_env(monkeypatch, value, expected):
-    """일반 채팅에 웹 도구 2개를 실을지 — 기본 on. off면 예전 순수 대화 경로."""
+    """일반 채팅에 웹 도구 2개를 실을지 — 기본 on. off면 예전 순수 대화 경로.
+    빈 문자열(CHAT_WEB_TOOLS=)은 "값 없음"으로 흡수되어 기본값(on)을 따른다."""
     monkeypatch.delenv("CHAT_WEB_TOOLS", raising=False)
     if value is not None:
         monkeypatch.setenv("CHAT_WEB_TOOLS", value)

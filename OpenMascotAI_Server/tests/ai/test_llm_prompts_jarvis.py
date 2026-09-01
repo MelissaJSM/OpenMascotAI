@@ -3,6 +3,8 @@
 # 자비스 모드 시스템 지시문(build_jarvis_chat_messages) — system 메시지 끝에만 덧붙는지 검증.
 # 자동 RAG 경로 토글(JARVIS_AUTOSEARCH)·턴 검색 캐시 채우기도 여기서 본다.
 # ──────────────────────────────────────────────────────────────────────────────
+import hashlib
+
 import Core.ai.llm_prompts as llm_prompts
 import Core.runtime.server_config as server_config
 
@@ -33,6 +35,13 @@ def test_addendum_mentions_core_rules():
     for kw in ("도구", "호출", "거부", "list_windows"):
         assert kw in a
     assert len(a) < 900, "프롬프트 토큰 절약 — 짧게 유지"
+
+
+def test_addendum_text_is_pinned():
+    """서버 상수 = 데이터셋 tools config system = 노트북 6종 상수(바이트 고정).
+    문구를 바꾸면 데이터셋·노트북도 함께 바꾸고 재학습 — 그때 이 해시도 갱신."""
+    a = llm_prompts.JARVIS_SYSTEM_ADDENDUM
+    assert hashlib.sha256(a.encode("utf-8")).hexdigest() == "35784a22f4dfd2e4498cfd172efe54990920e1413e39273870cebc936047069e"
 
 
 def test_addendum_forbids_faking_scheduled_tool_completion():
