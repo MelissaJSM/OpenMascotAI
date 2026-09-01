@@ -171,7 +171,9 @@ def test_cancel_mid_stream_logs_partial(env):
     _run(ws, {"text": "hi", "jarvis": _jarvis()}, during=cancel_after_first)
     end = ws.frames("chat_end")[0]
     assert end["error"] == "cancelled"
-    assert env.logged and env.logged[0][1].startswith("첫 문장은 나갑니다.")
+    logged = env.logged[0][1]
+    assert logged.startswith("첫 문장은 나갑니다.")
+    assert "[중단됨]" in logged      # 중단 표식 꼬리 줄 (자비스 스트리밍도 동일)
 
 
 def test_preempt_during_tool_wait_without_emit_sends_superseded(env):

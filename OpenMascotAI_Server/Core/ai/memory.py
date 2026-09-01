@@ -14,6 +14,11 @@ from Core.ai.jarvis_tools import TOOL_SUMMARY_PREFIX
 # 토크나이저 미로드 시 근사치 (한국어 기준 대략 2.5글자 = 1토큰, 보수적으로 잡음)
 CHARS_PER_TOKEN = 2.5
 
+# 중단된 스트리밍 턴의 로그 표식 접두 — 서버(handlers/chat.py)가 로그 맨 끝 줄로 붙인다.
+# DB·로그 창에는 남기고(중단 턴의 부분 로그가 "잘림"으로 보이던 문제, 2026-09-01 제보),
+# 프롬프트로 나가는 뷰에서는 도구 요약 줄과 같은 이유로 걷어낸다(형식 모방 방지).
+CANCELLED_MARKER_PREFIX = "[중단됨]"
+
 # 요약 1회당 처리할 최대 대화 쌍 수 — 밀린 백로그를 청크 단위로 나눠 따라잡는다.
 # (한 번에 전부 보내면 검증 상한을 영원히 넘겨 진행이 막힐 수 있다)
 SUMMARY_MAX_PAIRS = 20
@@ -66,7 +71,8 @@ def strip_tool_summary(text):
     새 주석 형식을 넣으면 흉내 낼 대상이 하나 더 생길 뿐이다.
 
     규칙(의도적으로 보수적):
-    - 텍스트 **끝**에서부터 빈 줄과 `TOOL_SUMMARY_PREFIX`로 **줄이 시작하는** 줄만 걷어낸다.
+    - 텍스트 **끝**에서부터 빈 줄과 `TOOL_SUMMARY_PREFIX`(또는 `CANCELLED_MARKER_PREFIX`)로
+      **줄이 시작하는** 줄만 걷어낸다.
       들여쓴 줄·따옴표로 감싼 줄·문장 중간의 같은 문자열은 건드리지 않는다
       (사용자가 이 형식을 인용해 이야기하는 산문을 살려 두기 위한 안전한 쪽 선택).
     - 중간에 낀 줄은 남긴다 — 서버가 붙이는 위치는 언제나 맨 끝이다.
@@ -78,7 +84,8 @@ def strip_tool_summary(text):
     end = len(lines)
     while end > 0:
         line = lines[end - 1]
-        if not line.strip() or line.startswith(TOOL_SUMMARY_PREFIX):
+        if (not line.strip() or line.startswith(TOOL_SUMMARY_PREFIX)
+                or line.startswith(CANCELLED_MARKER_PREFIX)):
             end -= 1
             continue
         break

@@ -190,6 +190,12 @@ async def _finalize_chat(websocket: WebSocket, data: dict, text: str, reply_text
     _start_summary_worker()
 
 
+# 중단된 스트리밍 턴 로그의 표식 줄 — 스펙 §3-2의 "방출분까지 기록"이 로그 창에서
+# 잘림 버그로 보이는 문제(2026-09-01 제보)를 해소한다. 히스토리에서는
+# memory.strip_tool_summary가 접두(CANCELLED_MARKER_PREFIX) 기준으로 걷어낸다.
+_CANCELLED_LOG_MARKER = memory.CANCELLED_MARKER_PREFIX + " 재생 중단 — 이후 내용은 전달되지 않았어요"
+
+
 class _SegmentEmitter:
     """한 턴(turn_id)의 문장 방출기 — 일반 채팅과 자비스 스트리밍이 공유한다 (게이트 스펙 §3-2).
 
@@ -334,7 +340,11 @@ async def _handle_chat_streaming(websocket: WebSocket, data: dict, text: str, co
         pass
 
     if full_text:
-        await record_log(text, full_text, final_emo, user_time=data.get("user_time"))
+        # 중단된 턴은 표식 줄을 붙여 로그 창에서 "왜 짧게 끝났는지"가 보이게 한다
+        # (2026-09-01 제보: 부분 로그가 잘림 버그로 보임). 프롬프트 히스토리에서는
+        # memory.strip_tool_summary가 걷어낸다 — [도구] 줄과 동일 취급.
+        logged_text = f"{full_text}\n{_CANCELLED_LOG_MARKER}" if was_cancelled else full_text
+        await record_log(text, logged_text, final_emo, user_time=data.get("user_time"))
         _start_summary_worker()
 
 
@@ -888,5 +898,7 @@ async def _run_jarvis_chat_streaming(websocket: WebSocket, data: dict, conn_key:
     if not preempted:
         summary_line = jarvis_tools.summarize_calls(executed)
         logged_text = f"{full_text}\n{summary_line}" if summary_line else full_text
+        if was_cancelled:
+            logged_text = f"{logged_text}\n{_CANCELLED_LOG_MARKER}"   # 일반 경로와 동일한 중단 표식
         await record_log(text, logged_text, final_emo, user_time=data.get("user_time"))
         _start_summary_worker()

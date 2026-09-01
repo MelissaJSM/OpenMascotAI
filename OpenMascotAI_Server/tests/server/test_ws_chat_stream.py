@@ -162,8 +162,12 @@ def test_cancel_logs_partial(env):
     _run(ws, {"text": "hi"}, during=cancel_after_first)
     end = ws.frames("chat_end")[0]
     assert end["error"] == "cancelled"
-    # 방출된 문장까지만 로그에 남는다
-    assert env.logged and env.logged[0][1] == "첫 문장은 나갑니다."
+    # 방출된 문장까지만 로그에 남고, 중단 표식이 꼬리 줄로 붙는다 (로그 창에서
+    # "왜 짧은지"가 보이도록 — 2026-09-01 제보). 프레임 본문에는 붙지 않는다.
+    logged = env.logged[0][1]
+    assert logged.startswith("첫 문장은 나갑니다.")
+    assert "[중단됨]" in logged
+    assert "[중단됨]" not in end["llm_response"]
 
 
 def test_stream_flag_off_uses_legacy(env, monkeypatch):
