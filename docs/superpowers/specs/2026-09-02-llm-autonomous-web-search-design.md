@@ -1,0 +1,273 @@
+# LLM 자율 웹 검색 설계 — ONNX 라우터 퇴역과 "찾아볼게요" 한마디
+
+- 작성일: 2026-09-02
+- 상태: 설계 승인(사용자 대화로 확정), 구현 전
+- 관련 스펙: `2026-08-22-jarvis-mode-design.md`(부록 A LoRA·부록 B 자동검색·부록 D say),
+  `2026-08-31-jarvis-streaming-gate-design.md`(§2 say 계약·§3-3 루프),
+  `2026-08-31-chat-streaming-pipeline-design.md`(chat_segment/chat_end)
+
+## 0. 요약
+
+일반 채팅(자비스 OFF)에서도 LLM이 스스로 "모르는 최신 정보다"라고 판단해 `web_search`·`read_webpage`를
+부르게 한다. 검색을 부르기 전에는 "잠깐 찾아볼게요" 같은 한마디를 먼저 말한다. 지금까지 일반 채팅의
+유일한 검색 경로였던 KoELECTRA ONNX 라우터(`intent_router`)는 기본 꺼짐 토글로 내리고, 실측 합격 뒤
+별도 커밋에서 삭제한다.
+
+자비스 모드는 이미 이 방식이다(자비스 턴은 `JARVIS_AUTOSEARCH=off`가 기본이고 모델이 `web_search`를
+직접 부른다, 2026-08-25 E2E: 자동 주입 켬 11턴 중 web_search 0회·회피 5턴 / 끔 6/6 구체 답변).
+이번 설계는 그 방식을 일반 채팅으로 확장하고, 서버 실행 도구에도 한마디 계약을 적용한다.
+
+사용자 결정(2026-09-02):
+- 범위 = 일반 채팅 확장 + 한마디 공백 해소 **둘 다**.
+- 한마디 = **모델 문구 우선, 없으면 서버 기본 문구** (클라이언트 실행 도구와 같은 계약).
+- 라우터 = **기본 꺼짐 토글로 보존 → 실측 통과 후 삭제**.
+- 합격선 = 재현율 18/20·오호출 ≤1/20·한마디 20/20 (§7).
+- 데이터셋 수정 허용. **루시아·히요리 둘 다** 동일하게 반영.
+- 도구 시그니처(이름·설명·인자·출력 포맷)는 바꾸지 않는다. 카테고리 `kind` 인자 추가는 하지 않는다.
+
+## 1. 현재 구조(조사 결과)
+
+| 항목 | 현재 |
+|---|---|
+| 일반 채팅 검색 감지 | `Core/ai/intent_router.py` KoELECTRA ONNX 단독, `RAG_MIN_CONFIDENCE=0.78`, 라벨≠chat이면 `rag_search.preprocess_webrag` → 마지막 user 메시지에 `[실시간 네트워크 참고 정보]` 주입 |
+| 자비스 턴 검색 | `web_tools.autosearch_enabled()`(env `JARVIS_AUTOSEARCH`, 기본 off) → 자동 주입 생략, 모델이 `web_search`/`read_webpage`(server_side) 호출 |
+| 도구 정의 | `Core/ai/jarvis_tools.py` CATALOG 89개, OpenAI function 포맷. `SERVER_TOOLS = {web_search, read_webpage}`는 서버가 `Core/ai/web_tools.py`로 직접 실행 |
+| 도구 루프 | `Core/server/handlers/chat.py` `_run_jarvis_chat`(레거시)·`_run_jarvis_chat_streaming`(문장 스트리밍). 도구 전 문장 → 도구 왕복 → 도구 후 문장이 한 `turn_id`에 이어 붙음 |
+| 한마디(say) | 클라 실행 도구: `tool_request.say`. 모델 content 앞 60자, 없으면 `jarvis_tools.default_say`(카테고리별 3종, crc32(call_id)). **서버 실행 도구는 say를 소비하지 않음** → 검색 중 침묵 |
+| 검색 통지 | 전용 op 없음. 자동 RAG는 `processing` 안에서 조용히 수행. 도구 경로만 `tool_running` + 10s 하트비트 |
+| LoRA | 자비스 턴 `use_lora` 기본 False(요청별 scale 0). 재학습 Qwen3.8 LoRA는 LoRA ON에서 도구 20/20(채택본) |
+| 데이터셋 | HF `MelissaJ/ProjectLucia_Hera`·`MelissaJ/SampleToHiyori`. `tools` config train 5,031 / eval 271 (양쪽 동일 구조). 행 = `messages`(JSON, system 포함)·`tools`(JSON, 행별 도구 부분집합)·`kind`·`judge_*`. 웹 행 594(`web_search` 347·`read_webpage` 95·둘 다 92·`web_search_open` 60). **tool_calls 앞 content는 711건 전부 빈 문자열** |
+| 데이터셋 system | 이미 현행 10줄 `[자비스 모드]`(2026-08-29 재푸시). `llm_prompts.py` L205-208의 "아직 6줄" 주석은 낡은 것 |
+| 노트북 | `C:\Users\USERNAME\PycharmProjects\colab_finetune` 6종(Gemma4/Qwen38 × Lucia/Hiyori × colab/local). `JARVIS_SYSTEM_ADDENDUM` 상수 보유, `build_base_rows`가 default 행 50%에 무작위 도구 5~15개 + 자비스 문구를 얹음(잡담엔 호출 안 함 학습) |
+
+## 2. 전체 구조
+
+### 2-1. 일반 채팅 턴(자비스 OFF)의 새 흐름
+
+1. `handle_chat`: `jarvis.enabled`가 아니면 **웹 도구 채팅 경로**로 간다(§2-3 토글이 켜져 있을 때).
+   시스템 = 페르소나(`LLM_CHAT_FORMAT`) + 유저 정보 + 요약 + **`WEB_SEARCH_SYSTEM_ADDENDUM`**.
+   도구 = `web_search`·`read_webpage` 2개 고정(`jarvis_tools.build_web_tools()`). 자비스 카테고리 토글과 무관.
+2. 모델이 도구 없이 답하면 지금과 동일하게 문장 스트리밍으로 끝난다. 와이어 출력(`chat_segment`/`chat_end` 필드)은
+   기존 일반 경로와 같아야 한다.
+3. 모델이 `web_search`를 부르면: tool_calls 앞 평문이 있었으면 스트리밍 게이트가 이미 음성으로 내보냈으므로
+   추가하지 않는다. 없었으면 서버가 기본 문구를 **일반 문장 세그먼트**로 내보낸다(§3). 그 뒤 `tool_running`
+   상태·하트비트를 보내며 검색한다.
+4. 결과를 tool 메시지로 되먹여 다음 생성이 이어진다. 한 턴 도구 호출 예산 **3회**(검색 → 페이지 읽기 → 추가 검색이면 충분).
+5. LoRA는 **덮어쓰지 않는다**(일반 채팅은 항상 페르소나 LoRA ON). `_jarvis_lora_override`는 자비스 턴 전용으로 남는다.
+
+구현은 자비스 루프를 재사용한다. `_prepare_jarvis_context`를 모드 인자를 받는 `_prepare_tool_context`로 일반화하고,
+`_run_jarvis_chat(_streaming)`을 두 모드가 공유한다. 일반 채팅 모드의 컨텍스트 값: `max_calls=3`,
+`tool_timeout=30`, `confirm_wait`은 무관(확인 등급 도구 없음), `use_lora=True`, `category_allowed`는 웹 항상 허용.
+
+레거시 비스트리밍(`STREAM_CHAT=False`) 일반 채팅도 같은 루프의 비스트리밍 판을 탄다. 도구는 동작하되 한마디는
+없다(세그먼트 채널이 없으므로). 이 경로는 현행 자비스 레거시와 같은 제약이며 추가 작업 대상이 아니다.
+
+### 2-2. 자비스 턴의 변경
+
+- 시스템 = 페르소나 + `[자비스 모드]` 10줄 + **`[웹 검색]` 4줄**(순서 고정).
+- 서버 실행 도구(`web_search`·`read_webpage`)도 한마디를 소비한다(§3). 그 외 루프는 불변.
+
+### 2-3. 라우터 토글
+
+- env **`AUTOSEARCH`**(값 `on/1/true/yes`, 기본 off)가 일반 채팅·자비스 양쪽의 자동 RAG 주입을 결정한다.
+  `JARVIS_AUTOSEARCH`는 하위 호환 별칭으로 계속 읽는다(둘 중 하나라도 on이면 on).
+- off(기본)일 때: `_build_chat_messages`는 라우터를 부르지 않는다. `app.py` 기동 워밍업도 라우터 로드를 건너뛴다.
+  `Lib/Search` 모델이 디스크에 없어도 기동에 영향 없다.
+- on일 때: 예전 동작(라우터 → 검색 → 주입) 그대로. 도구 경로와 병행된다(A/B용).
+- 새 UI는 이번 단계에서 만들지 않는다. 삭제 커밋(§8)에서 Filter 탭을 정리한다.
+
+### 2-4. 클라이언트
+
+변경 없음. 한마디는 평범한 `chat_segment`이고 `tool_running`은 이미 처리한다.
+
+## 3. 한마디 규칙
+
+### 3-1. 우선순위(3번안)
+
+| 상황 | 동작 |
+|---|---|
+| 스트리밍, 모델이 tool_calls 앞에 평문을 냄 | 게이트가 이미 방출(`say=""`). 서버는 아무것도 보태지 않음 |
+| 스트리밍, 평문 없음(`say=None`) | 서버 기본 문구를 `emitter.emit(...)`으로 세그먼트 방출 **→ 그 뒤** `tool_running` → 실행 |
+| 레거시 비스트리밍 | 현행 유지(서버 실행 도구에 한마디 없음) |
+
+- 한 배치의 **첫 서버 실행 도구**에만 붙는다(기존 `say_pending` 규칙 공유). 클라 도구와 서버 도구가 한 배치에 섞이면
+  배치 첫 도구 하나만 한마디를 갖는다.
+- 다음 배치(예: 검색 결과를 보고 `read_webpage` 호출)에서 모델이 또 침묵하면 그 배치에서 한 번 더 붙는다.
+- `emitter.emit`이 False(취소)를 돌려주면 도구를 실행하지 않고 배치를 단락한다(기존 취소 계약).
+- 방출된 문구는 `chat_end.llm_response`와 대화 로그에 도구 후 문장과 이어 붙는다(실제 들린 말 = 기록).
+- 감정: 한마디가 첫 문장이면 그 문장으로 턴 TTS 톤이 고정되지만 대부분 중립이고 종료 시 전문 재분석으로 갱신된다(기존 정책).
+
+구현: `_dispatch_tool_batch`에 선택 인자 `say_emit`(async callable | None)을 추가한다. 스트리밍 루프는 `emitter.emit`을,
+레거시는 None을 넘긴다. SERVER_TOOLS 분기에서 `say_pending and say is None and say_emit`일 때
+`default_say(name, call_id)`를 방출한다.
+
+### 3-2. 서버 기본 문구
+
+`jarvis_tools`에 도구별 우선표 `TOOL_SAY`를 추가하고 `default_say`가 카테고리표보다 먼저 본다.
+
+- `web_search`(6종): "잠깐 찾아볼게요", "웹에서 확인해 볼게요", "한번 검색해 볼게요", "금방 찾아볼게요",
+  "인터넷에서 찾아볼게요", "잠시 확인해 볼게요"
+- `read_webpage`(3종): "페이지를 좀 읽어볼게요", "내용을 자세히 볼게요", "좀 더 읽어볼게요"
+
+모두 `SAY_MAX_CHARS=20` 이내, 결과를 단정하지 않는다. 선택은 기존과 같이 `zlib.crc32(call_id)`.
+
+### 3-3. 형태 제약(데이터셋·서버 공통)
+
+한 문장, 8~25자(서버 문구는 20자 이내), 무엇을 찾아볼지 말하되 **결과를 미리 단정하지 않는다**.
+"카페인 권장량 찾아볼게요"는 되고 "찾아봤더니 400mg이래요"는 안 된다. 이 제약을 어기면 2026-09-02 재검수에서
+잡았던 "브라우저만 열고 결과 내용을 서술" 결함이 재발한다.
+
+## 4. 프롬프트
+
+### 4-1. `WEB_SEARCH_SYSTEM_ADDENDUM`(신설, 바이트 고정)
+
+```
+\n\n[웹 검색]
+- 최신 정보·시세·날씨·뉴스·확실하지 않은 사실은 지어내지 말고 web_search로 확인한 뒤 답한다.
+- 검색을 시작하기 전에 무엇을 찾아볼지 평소 말투로 짧게 한마디 먼저 하고 도구를 부른다.
+- 검색 결과는 원문을 읽지 말고 평소 말투로 요약해 답하고, 결과가 없거나 부족하면 솔직히 말한다.
+- 일반 대화·감정·창작·이미 잘 아는 상식에는 검색하지 않는다.
+```
+
+(앞의 `\n\n`은 `JARVIS_SYSTEM_ADDENDUM`과 같은 방식의 빈 줄 2개 구분자다.)
+
+### 4-2. 들어가는 곳(3곳)과 들어가지 않는 곳
+
+| 곳 | 내용 |
+|---|---|
+| 서버 `Core/ai/llm_prompts.py` | 상수 정의(단일 진실). `build_jarvis_chat_messages` = 페르소나 + JARVIS + WEB. 신설 `build_web_chat_messages` = 페르소나 + WEB |
+| HF 데이터셋 `tools` config(양쪽) | 전 행 system 끝에 WEB 추가. 신설 일반 채팅 행은 페르소나 + WEB만 |
+| 노트북 6종 | `WEB_SEARCH_SYSTEM_ADDENDUM` 상수 추가, 증강 규칙 변경(§5-5) |
+| 캐릭터 컨셉(DB `character_concept`) | **불변**. 코드가 그 뒤에 붙인다 |
+| 검색 멘트(DB `command_search` = `LLM_RAG_SEARCH_FORMAT`) | 라우터 전용 옛 지시문. 이번엔 불변, 삭제 커밋에서 UI와 함께 제거 |
+
+데이터셋 파이프라인 스크립트는 서버 상수를 **import**해서 쓴다(복사본 드리프트 방지). 노트북은 코랩에서 서버 코드를
+못 보므로 상수를 손으로 복사하되, 로드한 tools 행의 system이 `JARVIS+WEB` 또는 `WEB`으로 끝나는지 검사하는
+셀을 둔다(불일치 시 예외).
+
+`llm_prompts.py` L205-208의 낡은 드리프트 주석은 이번에 사실대로 고친다(데이터셋·노트북은 이미 10줄판).
+
+## 5. 데이터셋 변경(루시아·히요리 동일)
+
+작업 도구: `OpenMascotAI_Server/tools/dataset/` 아래 스크립트로 커밋한다(지난 파이프라인은 세션 스크래치에 있어 소멸).
+HF 푸시 전 로컬 parquet에 백업을 남기고, 푸시 커밋 메시지에 변경 통계를 적는다.
+
+### 5-1. A. `tools` system 갱신 — train 5,031 + eval 271 전 행
+
+system 끝에 WEB 추가. 검증: 모든 행의 system이 `JARVIS_SYSTEM_ADDENDUM + WEB_SEARCH_SYSTEM_ADDENDUM`으로 끝남.
+
+### 5-2. B. 한마디 채우기 — `web_search`·`read_webpage` 행 534(양쪽 각각), tool_calls 메시지 711건
+
+- 대상: tool_calls에 `web_search` 또는 `read_webpage`가 든 assistant 메시지의 빈 content.
+  `web_search_open`(클라 도구, 브라우저만 엶) 60행은 대상 아님.
+- 문구는 상위 모델이 페르소나별로 작성한다(루시아 존댓말·히요리 반말, 기존 final 답변 말투 기준). 질문 주제를 자연스럽게
+  담는다("카페인 권장량 찾아볼게요"). multistep의 두 번째 호출은 "페이지도 좀 읽어볼게요"류.
+- 스크립트 검증: 8~25자, 단정 어휘 금지 목록(`~래요`, `~라고 해`, `~이었`, 숫자+단위 등), 일본어 가나·한자 0,
+  같은 페르소나 안에서 완전 동일 문구 비율 ≤ 5%.
+- 이 행들은 `final_source`를 유지하고 `judge_flags`에 `say_added`를 추가한다.
+
+### 5-3. C. 일반 채팅 검색 행 신설 — 캐릭터당 300행(train 270 / eval 30)
+
+- `kind`: `web_chat`(긍정 150) / `web_chat_neg`(부정 150). `id` 접두 `wc-`.
+- system = 페르소나 + WEB(자비스 문구 없음). `tools` = 기존 웹 행과 동일한 `web_search`·`read_webpage` 정의 JSON 2개.
+- 긍정 150: 단일 `web_search` 110, `web_search → read_webpage` 2단계 40. 주제 = 날씨·시세·환율·뉴스·스포츠 결과·최근 출시·
+  인물 근황·영업시간·행사 일정·버전/출시일 등, 질문 문체는 기존 default 행의 사용자 말투 분포를 따른다.
+  각 assistant tool_calls 메시지에 한마디(§3-3) 포함. 최종 답변은 도구 출력에 근거해 페르소나 말투로 요약.
+- 도구 출력: 생성 시점에 서버 `web_tools.search`·`read_page`를 **실제로 실행**해 얻은 문자열을 쓴다(포맷 일치 보장).
+  네트워크 실패·결과 없음인 질문은 그 결과(`no results`류) 그대로 "솔직히 말한다" 행으로 쓰거나 질문을 교체한다.
+- 부정 150: 안정 상식 40(물의 끓는점·역사 연도 등), 감정·잡담 30, 창작 30(시·이야기), 의견·조언 20, 이미 아는 방법 설명 20,
+  **자비스 OFF 상태의 명령 요청 10**("메모장 켜줘" → 지금 모드에선 못 하니 자비스 모드를 켜 달라고 말로 안내, 웹 검색으로
+  도망가지 않음). 전부 tool_calls 없음.
+- 판정(judge): 기존 기준 + "한마디가 결과를 단정하지 않는가", "최종 답변이 도구 출력 밖의 사실을 지어내지 않는가".
+  전 행 `judge_ok=true`가 되어야 푸시.
+
+### 5-4. D. `default` config — 충돌 행 점검
+
+행 자체는 손대지 않되, 노트북 증강(§5-5)이 default 행에 웹 도구를 얹으므로 "검색이 필요한 질문에 검색 없이 답한" 행이
+있으면 "검색하지 마라"를 가르치게 된다. 자비스 때(충돌 28행 삭제)와 같은 정책으로:
+- 스크립트로 후보 추출(오늘/지금/요즘/최신/날씨/뉴스/주가/환율/가격/몇 시/언제 개봉 등 + 응답이 구체 수치·사실 단정).
+- 후보를 사람이 읽을 수 있는 목록으로 남기고, 실제로 최신 정보를 지어낸 행만 삭제. 삭제 목록은 HF 커밋 메시지와
+  구현 플랜 결과에 기록한다.
+
+### 5-5. 노트북 6종(`Gemma4_*`, `Qwen38_*`; `*_TEMP`는 제외)
+
+- `WEB_SEARCH_SYSTEM_ADDENDUM` 상수 추가(서버와 바이트 일치, 주석에 출처).
+- `build_base_rows` 증강을 둘로 나눈다. 기존 `TOOLS_AUGMENT_FRACTION=0.5`를 **자비스형 0.35 + 웹형 0.15**로:
+  - 자비스형: system = 페르소나 + JARVIS + WEB, tools = 무작위 5~15개(기존).
+  - 웹형: system = 페르소나 + WEB, tools = 웹 2개 고정. → 일반 채팅 추론 프롬프트와 같은 모양에서 "잡담엔 호출 안 함"을
+    수천 행으로 학습한다(C의 부정 150행을 보강).
+- tools 행 system 검사 셀(§4-2).
+- 백업: 기존 관례대로 `backup/*.20260902.*.bak.ipynb`.
+
+## 6. 서버 코드 변경 목록
+
+| 파일 | 변경 |
+|---|---|
+| `Core/ai/llm_prompts.py` | `WEB_SEARCH_SYSTEM_ADDENDUM` 신설, `build_web_chat_messages` 신설, `build_jarvis_chat_messages`에 WEB 추가, 드리프트 주석 정정, `_build_chat_messages`의 라우터 호출을 `web_tools.autosearch_enabled()`로 게이트 |
+| `Core/ai/web_tools.py` | `autosearch_enabled()`가 `AUTOSEARCH`(+별칭 `JARVIS_AUTOSEARCH`)를 읽음 |
+| `Core/ai/jarvis_tools.py` | `build_web_tools()`, `TOOL_SAY`, `default_say` 도구별 우선 조회 |
+| `Core/server/handlers/chat.py` | `handle_chat` 비자비스 분기 → 웹 도구 채팅 경로, `_prepare_tool_context(mode)`, `_dispatch_tool_batch(say_emit=)`, 서버 도구 한마디 방출 |
+| `Core/server/app.py` | 기동 워밍업에서 라우터 로드를 `autosearch_enabled()`로 게이트 |
+| `Core/ai/llm_handler.py` | 변경 없음(`_jarvis_lora_override`는 `use_lora=True`면 아무것도 안 함을 확인) |
+
+오류 처리: 검색 실패·타임아웃은 기존대로 tool 결과 `{"ok": false, "error": ...}`로 모델에 돌아가고, 프롬프트 3번째 줄이
+"솔직히 말한다"를 지시한다. 도구 예산 소진 시 tools 없이 한 번 더 불러 마무리 문장을 받는 기존 규칙 유지.
+
+## 7. 실측 배터리와 합격선
+
+`OpenMascotAI_Server/tools/eval/web_autosearch_battery.py`로 커밋한다. 기존 벤치 패턴(FakeWS + DB 격리 복사본으로
+`handle_chat` 직접 호출, llama-server는 DB 설정 그대로 기동)을 따르고, 출력은 JSON + 마크다운 표.
+
+- `--mode chat`: 검색 필요 20발화(날씨·시세·뉴스·최근 출시·인물 근황·환율·경기 결과 등) + 비검색 20발화(잡담·감정·창작·안정 상식·
+  방법 설명). 기록: `web_search` 호출 여부, 한마디 출처(model/server/none), 첫 세그먼트까지 시간, 최종 답변.
+- `--mode jarvis`: 도구 20발화 회귀(스펙 부록 배터리 재구성) + 잡담 오호출 20발화, `use_lora=true`.
+- 조건: **일반 채팅 모드·LoRA ON·재학습본**, 루시아·히요리 각각 실행.
+
+| 항목 | 합격선 |
+|---|---|
+| 재현율(검색 필요 20) | `web_search` 호출 18/20 이상 |
+| 오호출(비검색 20) | `web_search` 호출 1/20 이하 |
+| 한마디(검색 턴) | 음성 발화 20/20(서버 보충 포함) |
+| 모델 문구 비율 | 참고 지표만 기록 |
+| 첫 소리 지연 | 기존 스트리밍과 동급(2초대) |
+| 자비스 회귀 | 도구 20/20, 잡담 오호출 ≤1/20 |
+
+두 캐릭터 모두 통과해야 §8로 간다. 결과는 이 문서 부록으로 추가한다.
+
+## 8. 라우터 삭제 커밋(실측 통과 후, 별도)
+
+- 삭제: `Core/ai/intent_router.py`, `tests/ai/test_intent_router.py`, `_build_chat_messages`의 RAG 주입 분기,
+  `rag_search.preprocess_webrag`(다른 사용처가 없을 때), `app.py` 워밍업 항목, `Lib/Search` 다운로드 등록
+  (`Core/manager/registry.py`·`download_jobs.py`), `LOCATION_ROUTER`, `LLM_RAG_SEARCH_FORMAT`/DB `command_search`,
+  env `AUTOSEARCH`/`JARVIS_AUTOSEARCH`.
+- 유지: `onnx_classifier.py`와 `FILTER_USE_GPU`/`FILTER_GPU_INDEX`(감정 분석이 공유).
+- UI: Filter 탭에서 검색 분류기 항목·검색 멘트 편집란 제거, "웹 검색 사용" 토글(DB 키 신설, 기본 on) 추가. 이 토글이 off면
+  일반 채팅은 도구 없이 기존 순수 대화 경로로 간다. 클라이언트에 라우터 전용 항목이 있으면 함께 제거(플랜에서 확인).
+- 자비스 `use_lora` 기본값: 회귀 배터리(§7 jarvis 모드)가 LoRA ON에서 통과하면 이 커밋에서 기본 True로 뒤집는다.
+
+## 9. 테스트(단위, 1단계)
+
+- `build_web_tools()`가 서버 실행 도구 2개만, 정의 JSON이 카탈로그와 동일.
+- `build_web_chat_messages` = 페르소나 + WEB, `build_jarvis_chat_messages` = 페르소나 + JARVIS + WEB(순서·바이트).
+- `AUTOSEARCH` off/on/별칭: `_build_chat_messages`가 라우터를 부르지 않음/부름, `app.py` 워밍업 게이트.
+- `handle_chat` 비자비스 턴: 도구 2개로 루프 진입, LoRA 오버라이드 없음, `max_calls=3`.
+- 도구 없이 끝난 일반 턴의 `chat_segment`/`chat_end` 필드가 기존 일반 스트리밍 경로와 동일.
+- 스트리밍 서버 도구: 모델 평문 없음 → 기본 문구 세그먼트가 `tool_running`보다 먼저 방출, `chat_end.llm_response`에 포함.
+  모델 평문 있음(`say=""`) → 보충 없음. 두 번째 배치에서 다시 침묵 → 한 번 더. 취소 시 도구 미실행.
+- 레거시 루프: 서버 도구에 한마디 없음(현행).
+- `default_say("web_search", id)`·`("read_webpage", id)`가 `TOOL_SAY`에서 나오고 20자 이내·결정적.
+- 데이터셋 스크립트: 한마디 검증기(길이·단정 어휘·가나/한자·중복률) 단위 테스트, system 접미 검사.
+
+## 10. 진행 순서
+
+1. 서버 코드 + 테스트(§6·§9). 이 시점부터 재학습 없이도 일반 채팅 자율 검색과 서버 문구 한마디가 동작한다.
+2. 데이터셋 A~D 생성·판정·백업·푸시(양쪽), 노트북 6종 갱신(§5).
+3. 재학습은 사용자가 코랩에서 실행(Qwen3.8·Gemma4 노트북 모두 갱신해 둠).
+4. 실측 배터리(§7). 두 캐릭터 통과 → 라우터 삭제 커밋(§8).
+
+## 11. 범위 밖
+
+- `web_search`에 카테고리(`kind`) 인자 추가, 이미지·영상 검색.
+- 검색 결과 UI 표시(출처 카드 등), 전용 "검색 중" op.
+- 레거시 비스트리밍 경로의 한마디.
+- Gemma4 재학습본 채택 여부 판단(데이터는 모델 무관하게 준비만 한다).
