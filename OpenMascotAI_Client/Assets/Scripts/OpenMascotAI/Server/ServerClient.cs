@@ -201,7 +201,7 @@ namespace OpenMascotAI.Server
             // DesktopObserver 이벤트 구독
             if (desktopObserver != null)
             {
-                desktopObserver.OnScreenChanged += (imageBytes) =>
+                desktopObserver.OnScreenChanged += (imageBytes, meta) =>
                 {
                     // 백그라운드 스레드에서 이벤트가 발생하므로 메인 스레드 큐로 전달
                     _main.Enqueue(() =>
@@ -209,7 +209,7 @@ namespace OpenMascotAI.Server
                         // 연결 상태이고, 인트로 씬이 아닐 때만 처리
                         if (IsOpen && !IsIntroScene())
                         {
-                            StartCoroutine(ProcessObserveRoutine(imageBytes));
+                            StartCoroutine(ProcessObserveRoutine(imageBytes, meta));
                         }
                     });
                 };

@@ -15,14 +15,16 @@ using OpenMascotAI.Diagnostics;
 namespace OpenMascotAI.Windows
 {
     /// <summary>
-    /// 캡처한 화면 이미지를 전송하는 이벤트 델리게이트입니다.
+    /// 캡처한 화면 이미지와 캡처 시점의 활성 창 정보를 전송하는 이벤트 델리게이트입니다.
     /// </summary>
     /// <param name="imageBytes">JPG로 인코딩된 이미지 데이터</param>
-    public delegate void ScreenChangedHandler(byte[] imageBytes);
+    /// <param name="meta">활성 창 프로세스명·제목(조회 실패 시 빈 값)</param>
+    public delegate void ScreenChangedHandler(byte[] imageBytes, ScreenMeta meta);
 
     /// <summary>
     /// 데스크톱 화면을 주기적으로 캡처하여 서버로 전송하는 클래스입니다.
     /// 화면 변화 감지는 서버에서 수행하므로, 클라이언트는 캡처와 전송만 담당합니다.
+    /// 캡처마다 활성 창 프로세스명·제목을 함께 보내고, 사용자 입력이 idleStopSeconds 이상 없으면 캡처를 멈춘다(스펙 2026-09-02).
     /// </summary>
     public class DesktopObserver : MonoBehaviour
     {
@@ -35,6 +37,9 @@ namespace OpenMascotAI.Windows
         [Header("Timing Logic (타이밍 로직)")]
         [Tooltip("전송 후 다음 전송까지의 최소 대기 시간 (초)")]
         public float minSendInterval = 5.0f;
+
+        [Tooltip("마지막 키보드·마우스 입력 후 이 시간(초)이 지나면 캡처를 멈춘다. 0이면 유휴 정지 없음")]
+        public float idleStopSeconds = 300f;
 
         #endregion
 
@@ -100,29 +105,23 @@ namespace OpenMascotAI.Windows
 
         void Update()
         {
-            // 전송 조건 확인
-            if (isChatting || !RuntimeState.IsRealTalk) return;
-
-            // UI 조작 중에는 전송 중단
-            if (_inputHandler.IsInputText || _settingController.SettingsOpen || _logController.LogsOpen) return;
-
-            // 서버가 응답 중(말하는 중)이면 전송 중단
-            if (_serverClient != null && _serverClient.HasActiveAnswer) return;
-
             var scene = SceneManager.GetActiveScene();
             if (scene.name == "IntroScene")
                 return;
 
-            if (_actionManager.IsLockedPanelActive())
-            {
-                return;
-            }
+            // UI 조작 중·잠금 패널 = uiBusy. 판정은 순수 함수(ObserveSendPolicy)가 하고, 유휴 초(P/Invoke)는
+            // 싼 조건을 다 통과했을 때만 조회된다.
+            bool uiBusy = _inputHandler.IsInputText || _settingController.SettingsOpen || _logController.LogsOpen
+                          || _actionManager.IsLockedPanelActive();
+            bool answering = _serverClient != null && _serverClient.HasActiveAnswer;
 
-            // 주기적 캡처 및 전송 (최소 전송 간격 경과 시에만 캡처 수행)
-            if (!_isProcessing && Time.time - _lastSentTime >= minSendInterval)
-            {
-                CaptureAndSend();
-            }
+            if (!ObserveSendPolicy.ShouldCapture(
+                    RuntimeState.IsRealTalk, isChatting, uiBusy, answering, _isProcessing,
+                    Time.time - _lastSentTime, minSendInterval,
+                    ForegroundProbe.IdleSeconds, idleStopSeconds))
+                return;
+
+            CaptureAndSend();
         }
 
         #endregion
@@ -196,6 +195,9 @@ namespace OpenMascotAI.Windows
         async void CaptureAndSend()
         {
             _isProcessing = true;
+
+            // 활성 창 정보는 캡처와 같은 시점에 메인 스레드에서 읽는다(워커가 캡처하는 동안 창이 바뀔 수 있으니 먼저)
+            var meta = ForegroundProbe.Query();
 
             // 비동기 작업 시작 (캡처, 샘플링, (가능하면) JPG 인코딩을 백그라운드 스레드에서 수행)
             await Task.Run(() =>
@@ -312,7 +314,7 @@ namespace OpenMascotAI.Windows
                         if (showDebugLog) DebugLog.Verbose("<color=green>[Observer] 화면 캡처 -> 전송!</color>");
 
                         // 이벤트 발생 (이미지 전송)
-                        OnScreenChanged?.Invoke(imageData);
+                        OnScreenChanged?.Invoke(imageData, meta);
 
                         _lastSentTime = Time.time;
                     }

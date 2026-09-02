@@ -3,6 +3,7 @@ using System.IO;
 using UnityEngine;
 using UnityEngine.Networking;
 using OpenMascotAI.Diagnostics;
+using OpenMascotAI.Windows;
 
 namespace OpenMascotAI.Server
 {
@@ -13,8 +14,9 @@ namespace OpenMascotAI.Server
 
         /// <summary>
         /// 화면 변화 감지 시 이미지를 업로드하고 관찰 패킷을 전송하는 코루틴입니다.
+        /// 활성 창 메타(process·title)는 캡처 시점 값을 그대로 싣는다 — 업로드 중 창이 바뀌어도 이미지와 짝이 맞아야 한다.
         /// </summary>
-        private IEnumerator ProcessObserveRoutine(byte[] imageBytes)
+        private IEnumerator ProcessObserveRoutine(byte[] imageBytes, ScreenMeta meta)
         {
             // 방어 코드: 유저가 타이핑 중이거나, AI가 답변 중이거나, 채팅 응답 대기 중이거나, 이미 이미지 처리 중이면 스킵 (2순위)
             if (IsUserTyping || _hasActiveAnswer || _isObservingBusy || _isWaitingForChatResult)
@@ -66,7 +68,9 @@ namespace OpenMascotAI.Server
                     op = "observe",
                     data = new ObservePayload
                     {
-                        image_id = imageId
+                        image_id = imageId,
+                        process = meta.process ?? "",
+                        title = meta.title ?? "",
                     }
                 };
                 SendJson(pkt);
