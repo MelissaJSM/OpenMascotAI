@@ -128,8 +128,19 @@ LLM 호출이 성공해 JSON을 파싱했을 때만 핸들러가 부른다(기�
   단일 연결에서 직렬로 호출되므로 스레드 안전 장치는 두지 않는다) → `drop`이면 파일 삭제
   후 종료 → `pass`면 기존 LLM 경로 → 성공 시 `gate.commit(cfg, meta, decision.current_hash, spoke, rule=decision.rule)`.
 - `hash_fn` 예외는 기존 dHash 실패 경로(경고 후 폐기, 상태 불변)로 처리한다.
-- 예산 폐기·쿨다운 폐기·해시 폐기는 모두 `is_processing`을 세우기 전에 끝나므로 채팅
-  양보 레지스트리(`bg_sessions`)와 무관하다.
+- **폐기 틱에도 응답한다(리뷰 반영 2026-09-02).** 클라는 `observe`를 보내면
+  `_isObservingBusy`를 세우고 `observe_result`가 오거나 60초 워치독이 풀릴 때까지 다음
+  전송을 막는다. 서버가 폐기 틱에 침묵하면(구 dHash 폐기가 그랬다) 매 폐기마다 60초
+  잠금이 걸려 실제 관찰 주기가 5초가 아니라 60초가 된다. 그래서 폐기 틱은
+  `{"op":"observe_result","should_speak":false,"reason":"gated:<rule>", ...}` 한 프레임을
+  보내 잠금을 즉시 푼다. 클라는 `should_speak=false`를 이미 "할 말 없음"으로 처리하므로
+  클라 변경은 없다.
+- `is_processing`은 `decide` **전에** 세운다(중복 연결이 같은 게이트에 `decide`를 겹쳐 돌리지
+  않게). 예산·쿨다운·해시 폐기는 `bg_sessions.begin` 전에 끝나므로 채팅 양보 레지스트리와
+  무관하고, 모든 이른 반환은 `finally`에서 파일 삭제·`is_processing` 해제를 거친다.
+- 메타 문자열은 공백(줄바꿈 포함)을 한 칸으로 접은 뒤 자른다 — 웹 페이지가 정하는 창
+  제목에 줄바꿈을 넣어 `[현재 시간]` 같은 프롬프트 블록을 위조하지 못하게 한다.
+- 틱 로그는 `commit` 직후에 남긴다(`send_json` 실패에도 기록).
 
 ### 3-5. 틱 로그
 
@@ -284,6 +295,12 @@ Code — observe.py - OpenMascotAI
 - 새 설정 4개의 웹 UI 노출.
 - 알림(`notification`) 경로에는 예산·메타데이터를 적용하지 않는다.
 - 캡처 간격(5초) 설정화.
+- **정상 종료 시 게이트 상태 소실**(리뷰 지적 2026-09-02): `ConnectionManager.disconnect`가
+  `client_states`를 지우므로 클라 재시작은 발화 예산·동적 창 표를 초기화한다(같은 client_id의
+  중복 접속만 잇는다). 영속화 항목과 함께 다룬다.
+- **`budget` 규칙의 원인 분리**(리뷰 지적): 쿨다운과 시간당 상한이 같은 `drop/budget`으로
+  찍혀 둘을 따로 튜닝할 근거가 약하다. 로그 축적 후 `budget_cooldown`/`budget_cap` 분리 검토.
+  같은 시점에 drop 줄을 DEBUG로 내리는 것도 검토.
 - **LLM 호출 자체의 예산**(리뷰 지적 2026-09-02): 예산은 발화만 세므로, 두 프로그램을 매 틱
   번갈아 쓰면 `process_change`가 매번 통과해 말은 안 하면서 비전 LLM이 5초마다 돌 수 있다.
   실사용 로그(§3-5)로 빈도를 본 뒤 `process_change` 최소 간격 또는 호출 예산을 추가한다.

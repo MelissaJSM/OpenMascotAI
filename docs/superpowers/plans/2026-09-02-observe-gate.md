@@ -1319,6 +1319,8 @@ Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_016P2UPDUcp4VjfkacNptJGL"
 ```
 
+- [ ] **Step 7 (리뷰 반영, 2026-09-02 실행 중 추가):** 코드 리뷰 지적으로 후속 커밋에서 — ① 폐기 틱에 `observe_result{should_speak:false, reason:"gated:<rule>"}` 프레임 전송(`_send_gated`; 침묵하면 클라 `_isObservingBusy`가 60초 워치독까지 잠겨 주기가 60초가 되던 기존 결함), ② `_frame_meta`가 공백·줄바꿈을 한 칸으로 접음(프롬프트 블록 위조 방지), ③ `is_processing`을 `decide` 전에 세우고 폐기·예외 경로도 `finally`로 정리(중복 연결 경합), ④ 틱 로그를 `commit` 직후로. 테스트: 정적 프레임·예산 폐기 테스트의 `ws.sent` 단언을 gated 프레임으로 바꾸고, 공백 정규화·게이트 예외·동적 창 쿨다운 핸들러 테스트 3건 추가. 스펙 §3-4·§8 반영.
+
 ---
 
 ### Task 8: 클라 — `ObserveSendPolicy` (순수 판정) + EditMode 테스트
