@@ -310,9 +310,11 @@ namespace OpenMascotAI.Server
                 // 액션 아이콘 퇴역(5차) — 참조가 비어도 정상 동작
                 SetMainUiInteractable(UISettingEnums.MainUiButtonEnum.LogsButton, true);
 
-                if (_panelManager.Panels[(int)UISettingEnums.PanelsEnum.TalikngPanel].activeSelf)
+                // 발화 중이면 말풍선을 보존한다. 아니면 안내 문구만 닫는다 — isTalk=false: 마이크는
+                // ResumeVoiceIfNoWindowLeft가 소유하므로 여기서 되살리지 않는다 (스펙 2026-09-02 §5-5, C7)
+                if (_panelManager.Panels[(int)UISettingEnums.PanelsEnum.TalikngPanel].activeSelf && !_serverClient.HasActiveAnswer)
                 {
-                    _panelManager.ResponseTextEnd(true);
+                    _panelManager.ResponseTextEnd(false);
                 }
 
                 ResumeVoiceIfNoWindowLeft(); // 로그 창이 남아 있으면 멈춘 채로 둔다
@@ -352,9 +354,11 @@ namespace OpenMascotAI.Server
             // 액션 아이콘 퇴역(5차) — 참조가 비어도 정상 동작
             SetMainUiInteractable(UISettingEnums.MainUiButtonEnum.LogsButton, true);
             ResumeVoiceIfNoWindowLeft();
-            if (_panelManager.Panels[(int)UISettingEnums.PanelsEnum.TalikngPanel].activeSelf)
+            // 발화 중이면 말풍선을 보존한다. 아니면 안내 문구만 닫는다 — isTalk=false: 마이크는
+            // ResumeVoiceIfNoWindowLeft가 소유하므로 여기서 되살리지 않는다 (스펙 2026-09-02 §5-5, C7)
+            if (_panelManager.Panels[(int)UISettingEnums.PanelsEnum.TalikngPanel].activeSelf && !_serverClient.HasActiveAnswer)
             {
-                _panelManager.ResponseTextEnd(true);
+                _panelManager.ResponseTextEnd(false);
             }
             SettingsCommitted?.Invoke();
             _actionManager.AnnounceCharacterAction(1); // 설정 완료 모션
@@ -376,9 +380,11 @@ namespace OpenMascotAI.Server
             SetMainUiInteractable(UISettingEnums.MainUiButtonEnum.LogsButton, true);
             ResumeVoiceIfNoWindowLeft();
 
-            if (_panelManager.Panels[(int)UISettingEnums.PanelsEnum.TalikngPanel].activeSelf)
+            // 발화 중이면 말풍선을 보존한다. 아니면 안내 문구만 닫는다 — isTalk=false: 마이크는
+            // ResumeVoiceIfNoWindowLeft가 소유하므로 여기서 되살리지 않는다 (스펙 2026-09-02 §5-5, C7)
+            if (_panelManager.Panels[(int)UISettingEnums.PanelsEnum.TalikngPanel].activeSelf && !_serverClient.HasActiveAnswer)
             {
-                _panelManager.ResponseTextEnd(true);
+                _panelManager.ResponseTextEnd(false);
             }
 
             if (!_panelManager.Panels[(int)UISettingEnums.PanelsEnum.LockPanel].gameObject.activeSelf)

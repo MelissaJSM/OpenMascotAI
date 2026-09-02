@@ -35,8 +35,11 @@ namespace OpenMascotAI.Server
         private void OnToolRunning()
         {
             _streamWaitEpoch = Time.realtimeSinceStartup;   // 도구 실행 중 — 세그먼트 대기 연장 (게이트 스펙 §4)
-            // 로딩 표정은 채팅 전송 시 이미 LoadingCharacterAction(3545)로 시작됨. 말풍선에 진행 표시만.
-            if (_panelManager != null) _panelManager.ResponseTextProcess("…작업 중", true);
+            // 로딩 표정은 채팅 전송 시 이미 LoadingCharacterAction(3545)로 시작됨.
+            // 세그먼트 자막이 이미 떠 있으면 유지한다(게이트 스펙 §5 "말풍선 유지") — 덮어쓰면 앞 문장이 사라진다.
+            // 자막이 없을 때만 일시 상태로 표시 — 다음 문장이 오면 누적되지 않고 교체된다 (스펙 2026-09-02 §5-4, C2).
+            if (_panelManager == null || _ledger.CurrentTurnId != null) return;
+            _panelManager.ShowTransientStatus("…작업 중");
         }
 
         /// <summary>

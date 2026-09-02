@@ -44,6 +44,8 @@ namespace OpenMascotAI.JarvisHost
         OpenMascotAI.Jarvis.Tools.NotesStore _notes;
         int _mainThreadId;
         bool _confirmAvailable;
+        /// <summary>confirm 패널이 떴지만 한마디 오디오가 아직 재생 중 — 재생이 끝난 뒤 마이크를 되살린다(자기 목소리 에코 방지, 스펙 2026-09-02 §5-5).</summary>
+        bool _confirmMicPending;
         bool _shutdown;
         /// <summary>`mascot quit`/`restart` 예약 — 도구는 예약만 하고 곧바로 결과를 돌려준다(앱이 죽으면 보고할 수단이 없다).</summary>
         readonly JarvisShutdownSchedule _exit = new JarvisShutdownSchedule();
@@ -140,6 +142,7 @@ namespace OpenMascotAI.JarvisHost
             // 타이머 만료·알림 펌프가 한 번 던졌다고 Update 전체가 멈추면 안 된다(같은 예외는 한 번만 기록).
             // 게임 시간 배속·일시정지와 무관하게 실제 시간으로 세야 한다.
             try { _timers?.Tick(Time.unscaledDeltaTime, this); } catch (Exception e) { LogUpdateError("timer", e); }
+            try { PumpConfirmMic(); } catch (Exception e) { LogUpdateError("confirm-mic", e); }
             try { PumpAnnounce(); } catch (Exception e) { LogUpdateError("announce", e); }
             try { PumpShutdown(); } catch (Exception e) { LogUpdateError("shutdown", e); }
         }
@@ -189,6 +192,7 @@ namespace OpenMascotAI.JarvisHost
         /// <summary>새 채팅 인터럽트 — 확인 패널 닫기 + 진행 중/대기 중 요청 전부 superseded.</summary>
         public void CancelPending(string reason)
         {
+            _confirmMicPending = false;
             // _currentCts를 먼저 취소해야 진행 중 작업의 결과가 "superseded"로 결정적으로 끝난다(ConfirmAsync 콜백보다 먼저).
             try { _currentCts?.Cancel(); } catch { }
             if (_confirm != null && _confirm.IsOpen) _confirm.Answer(false);
@@ -239,13 +243,14 @@ namespace OpenMascotAI.JarvisHost
                 if (_confirm == null) { tcs.TrySetResult(false); return; }
                 // mascot hide로 창이 숨겨져 있으면 확인 패널도 안 보인다 — 물어보기 전에 창을 되살린다.
                 EnsureWindowVisible();
-                GameManager.Instance?.PanelManager?.ResponseTextProcess(req.Message, true);
-                // 스펙 §5 — 음성으로 "응/아니"에 답할 수 있어야 한다. 한 턴 동안 마이크는 계속 눌려 있다
-                // (InputHandler·StreamingSampleMic가 전송 직전 SuppressListening → PanelManager.ResponseTextEnd(true)에서만 Resume).
-                // 확인 패널이 떠 있는 동안만 마이크를 되살리고, 답이 오면 곧바로 다시 눌러 턴의 나머지는 원래대로 둔다.
-                ResumeMicForConfirm();
+                GameManager.Instance?.PanelManager?.ShowTransientStatus(req.Message);     // 다음 문장이 오면 교체되는 일시 상태 (C2)
+                // 스펙 §5 — 음성으로 "응/아니"에 답할 수 있어야 한다. 단, 도구 호출 전 한마디가 아직 재생 중이면
+                // 자기 목소리가 마이크로 들어가 일반 채팅으로 전송돼 이 턴을 스스로 취소한다(C3) —
+                // 재생이 끝난 뒤에 되살린다(PumpConfirmMic).
+                _confirmMicPending = true;
                 _confirm.Show(req, yes =>
                 {
+                    _confirmMicPending = false;
                     SuppressMicAfterConfirm();
                     tcs.TrySetResult(yes);
                 });
@@ -285,6 +290,17 @@ namespace OpenMascotAI.JarvisHost
                 Win32.SetForegroundWindow(hwnd);
             }
             catch (Exception e) { DebugLog.Verbose("[JarvisHost] 확인 전 창 복구 실패: " + e.Message); }
+        }
+
+        /// <summary>confirm 대기 중 마이크 부활 — 스피커에서 한마디가 끝난 뒤 1회. 패널이 닫혔으면 취소.</summary>
+        void PumpConfirmMic()
+        {
+            if (!_confirmMicPending) return;
+            if (!HasPendingConfirm) { _confirmMicPending = false; return; }
+            var src = GameManager.Instance != null ? GameManager.Instance.AudioSource : null;
+            if (src != null && src.isPlaying) return;       // 아직 말하는 중 — 에코 방지
+            _confirmMicPending = false;
+            ResumeMicForConfirm();
         }
 
         /// <summary>확인 패널이 뜬 동안만 음성 인식을 되살린다(스펙 §5 — 음성 "응/아니"). 마이크가 꺼져 있으면 무해한 no-op.</summary>
