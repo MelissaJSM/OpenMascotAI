@@ -223,6 +223,33 @@ def test_apply_fact_patch_empty_patch_still_advances_watermark(db):
     assert db.fetch_memory_state()["last_fact_log_id"] == 9
 
 
+# ── apply_fact_patch 워터마크 CAS (최종 리뷰) ─────────────────────────────────
+
+_ADD = {"add": [{"content": "추출된 사실", "category": "other"}], "update": [], "delete": []}
+
+
+def test_apply_fact_patch_cas_miss_rolls_back_and_keeps_watermark(db):
+    """배치를 가져온 뒤 워터마크가 움직였으면(로그 삭제 등) 사실도 안 들어가고 워터마크도 그대로."""
+    db.advance_fact_watermark(3)
+    db.delete_all_logs()                                           # 워터마크 0으로 리셋 — 경합 시뮬레이션
+    assert db.apply_fact_patch(_ADD, source_log_ids=[4], watermark=5, expected_watermark=3) is False
+    assert db.fetch_facts() == []
+    assert db.fetch_memory_state()["last_fact_log_id"] == 0
+
+
+def test_apply_fact_patch_cas_hit_applies_and_advances(db):
+    db.advance_fact_watermark(3)
+    assert db.apply_fact_patch(_ADD, source_log_ids=[4], watermark=5, expected_watermark=3) is True
+    assert [f["content"] for f in db.fetch_facts()] == ["추출된 사실"]
+    assert db.fetch_memory_state()["last_fact_log_id"] == 5
+
+
+def test_apply_fact_patch_without_expected_watermark_advances_unconditionally(db):
+    db.advance_fact_watermark(3)
+    assert db.apply_fact_patch(_ADD, source_log_ids=[4], watermark=5) is True   # expected_watermark=None
+    assert db.fetch_memory_state()["last_fact_log_id"] == 5
+
+
 def test_ensure_schema_adds_fact_watermark_column_to_old_db_and_keeps_values(tmp_path):
     conn = sqlite3.connect(tmp_path / "old.db")
     conn.execute("CREATE TABLE memoryState (id INTEGER PRIMARY KEY, window_start_log_id INTEGER DEFAULT 0, updated_at TEXT)")

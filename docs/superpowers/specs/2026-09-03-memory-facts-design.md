@@ -174,6 +174,8 @@ def fetch_chat_context(db, tokenizer, context_tokens) -> (messages, memory_block
 
 지금과 같은 트리밍·경계 저장을 하고, `MEMORY_ENABLE`이 꺼져 있으면 `memory_block`은 빈
 문자열이다. 트리밍으로 경계가 전진한 **그 턴의** `window_start_log_id`(새 값)로 가시성을 판단한다.
+예외: 추출의 update/delete가 현재 노출 중인 extracted 사실을 바꾸면(update는 윈도우 안 출처가 붙어
+숨김으로 전환) 다음 턴 system이 1회 바뀐다 — 트리밍과 같은 빈도의 의도된 변화.
 
 ### 4-4. 추출 프롬프트와 스키마
 
@@ -306,18 +308,19 @@ def run_memory_request(messages, cancel=None) -> str:
 임포트한다). 임포트 방향은 그대로 `llm_handler → memory`.
 
 - `generate_llm_response(..., summary="")`·`generate_chat_response_stream(..., summary="")`의
-  인자를 `memory=""`로 바꾼다(호출부 `chat.py` 동시 수정).
+  인자를 `memory_block=""`로 바꾼다(호출부 `chat.py` 동시 수정; `memory`가 아닌 `memory_block`인 것은
+  `memory` 모듈 이름을 가리지 않기 위해서다).
 
 ### 6-2. `Core/ai/llm_prompts.py`
 
-`_build_chat_messages(user_input, history_log, emotion, has_image=False, memory="")`:
-`[과거 대화 요약]` 주입을 `memory` 블록(이미 4-3 형식으로 조립됨) 그대로 system 끝에 붙이는 것으로
+`_build_chat_messages(user_input, history_log, emotion, has_image=False, memory_block="")`:
+`[과거 대화 요약]` 주입을 `memory_block`(이미 4-3 형식으로 조립됨) 그대로 system 끝에 붙이는 것으로
 바꾼다. `build_web_chat_messages`·`build_jarvis_chat_messages`도 같은 인자명. 그 외 불변.
 
 ### 6-3. `Core/server/handlers/chat.py`
 
 `recent_logs, past_summary = memory.fetch_chat_context(...)` 두 곳의 변수명을 `memory_block`으로,
-전달 인자를 `memory=`로 바꾼다. 나머지 흐름 불변.
+전달 인자를 `memory_block=`으로 바꾼다. 나머지 흐름 불변.
 
 ## 7. DB 메서드 (`Core/db/sql.py`)
 
@@ -328,7 +331,7 @@ def run_memory_request(messages, cancel=None) -> str:
 |---|---|
 | `fetch_logs_for_extraction(after_id, limit)` | `id > ? AND assistant != ''` 오래된 순 `LIMIT ?`; 컬럼 `id, user, assistant, userTime` |
 | `fetch_facts()` | 전체 사실 + 각 사실의 `sources`(log_id 오름차순 목록). id 오름차순 |
-| `apply_fact_patch(patch, source_log_ids, watermark)` | 한 트랜잭션: add(origin=extracted, 출처=source_log_ids 전부), update(content·updated_at; extracted면 출처에 source_log_ids 추가), delete(사실+출처), `last_fact_log_id = watermark`. 실패 시 롤백·False |
+| `apply_fact_patch(patch, source_log_ids, watermark, expected_watermark=None)` | 한 트랜잭션: add(origin=extracted, 출처=source_log_ids 전부), update(content·updated_at; extracted면 출처에 source_log_ids 추가), delete(사실+출처), `last_fact_log_id = watermark`. 실패 시 롤백·False. `expected_watermark`가 주어지면 워터마크 갱신을 CAS(`WHERE last_fact_log_id = ?`)로 하고, LLM 호출 중 워터마크가 움직였으면(로그 전체 삭제의 0 리셋 등) 롤백·False — 호출부는 워터마크를 다시 읽어 바뀌었으면 실패로 세지 않고 패치만 폐기한다 |
 | `advance_fact_watermark(log_id)` | 워터마크만 전진 |
 | `insert_fact(content, category)` | origin=user, 출처 없음. 새 id 반환 |
 | `update_fact(fact_id, content=None, category=None)` | 값 갱신 + `origin='user'` + 출처 전부 삭제. 없는 id면 False |
@@ -400,7 +403,7 @@ DB 브라우저: `memoryFacts`·`memoryFactSources`는 조회만 된다. `_BROWS
   `tests/manual_summary_check.py`, `llm_handler.run_summary_request`, `memory`의 요약 심볼,
   `sql.update_memory_summary`·`fetch_logs_between`.
 - 이름 변경: `summary_worker` → `memory_worker`, `SLOT_SUMMARY` → `SLOT_MEMORY`, 프롬프트·핸들러의
-  `summary` 인자 → `memory`.
+  `summary` 인자 → `memory_block`.
 - 주석 정정: `chat.py`·`ws_loop.py`·`sql_schema.py`·`db_service.py`의 "롤링 요약" 언급.
 - `observe.py`·`notification.py`의 `"System:BackgroundEvent"` 리터럴 → `memory.BACKGROUND_EVENT_USER`.
 
@@ -446,6 +449,8 @@ DB 브라우저: `memoryFacts`·`memoryFactSources`는 조회만 된다. `_BROWS
 - 클라이언트 설정창에서 기억 보기.
 - 히스토리에 날짜 구분(세션 경계) 표식.
 - 사실 추출 품질 배터리(자동 평가).
-- 출처 삽입 시 존재하는 log id만 기록(추출 중 로그 삭제 경합의 dangling 출처).
+- 워터마크 CAS는 도입됨(`apply_fact_patch(expected_watermark=)` — 추출 중 로그 전체 삭제로 워터마크가
+  되돌아가면 패치 폐기). dangling 출처 항목은 그대로 후속: 출처 삽입 시 존재하는 log id만 기록(워터마크가
+  움직이지 않는 개별 로그 삭제 경합에서는 CAS가 잡지 못한다).
 - 추출 파이프라인을 `Core/ai/memory_extract.py`로 분리(memory.py 책임 둘로 갈림).
 - `format_memory_block`에서 단일 사실이 상한을 넘는 경우의 명시적 처리.

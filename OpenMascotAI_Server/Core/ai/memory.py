@@ -342,7 +342,13 @@ def run_pending_extraction(db, llm_call) -> bool:
             return False
 
         patch = validate_patch(parsed, facts, cfg.MEMORY_FACTS_MAX_COUNT, cfg.MEMORY_FACT_MAX_CHARS)
-        if not db.apply_fact_patch(patch, [p["id"] for p in pairs], watermark):
+        # after_id = 이 배치를 가져올 때의 워터마크(건너뛰기 루프가 전진시킨 최종값). LLM 호출 동안 그대로일 때만
+        # 적용한다(CAS) — 그 사이 로그 전체 삭제가 0으로 되돌렸으면 패치는 지워진 로그 기반이다.
+        if not db.apply_fact_patch(patch, [p["id"] for p in pairs], watermark, expected_watermark=after_id):
+            if db.fetch_memory_state()["last_fact_log_id"] != after_id:
+                # CAS 미스 — 모델 결함이 아니므로 실패로 세지 않는다(다음 턴에 새 워터마크부터 다시 본다)
+                print(f"⚠️ [기억] 워터마크가 바뀜(로그 삭제 등) — 이번 패치 폐기 (기준 log id {after_id})")
+                return False
             # 적용 실패도 같은 회계를 탄다 — 아니면 워터마크가 멈춘 채 매 턴 같은 배치로 LLM을 부른다
             _note_batch_failure(db, batch_key, watermark, "패치 적용 실패")
             return False

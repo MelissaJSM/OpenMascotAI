@@ -81,12 +81,16 @@ class MemoryFactsMixin:
         cur.execute("DELETE FROM memoryFactSources "
                     "WHERE fact_id NOT IN (SELECT id FROM memoryFacts)")
 
-    def apply_fact_patch(self, patch: dict, source_log_ids, watermark: int) -> bool:
+    def apply_fact_patch(self, patch: dict, source_log_ids, watermark: int, expected_watermark=None) -> bool:
         """검증된 패치(add/update/delete)를 한 트랜잭션으로 적용하고 워터마크를 전진한다.
 
         add는 origin=extracted + 출처 source_log_ids. update는 content 갱신 + (extracted면) 출처 누적 —
         user 사실은 origin·출처를 건드리지 않는다(로그 삭제 면역 유지). delete는 extracted 사실만 지운다
         (추출 중 관리 UI가 user로 바꾼 사실을 오래된 스냅샷 기반 delete가 지우지 못하게) — 이후 고아 출처 정리.
+
+        expected_watermark가 주어지면 워터마크 전진을 CAS로 한다: 현재 last_fact_log_id가 그 값일 때만
+        갱신하고, 아니면(LLM 호출 중 delete_all_logs가 0으로 되돌렸거나 다른 프로세스가 전진시킨 경우 —
+        패치가 지워진 로그를 근거로 삼는다) 전부 롤백하고 False. None이면 무조건 전진(종전 동작).
         """
         cur = self._cursor()
         if cur is None:
@@ -108,8 +112,18 @@ class MemoryFactsMixin:
                             (item["content"], item["category"], now, now))
                 self._insert_sources(cur, cur.lastrowid, source_log_ids)
             self._purge_orphan_sources(cur)
-            cur.execute("UPDATE memoryState SET last_fact_log_id = ?, updated_at = ? WHERE id = 1",
-                        (int(watermark), now))
+            if expected_watermark is None:
+                cur.execute("UPDATE memoryState SET last_fact_log_id = ?, updated_at = ? WHERE id = 1",
+                            (int(watermark), now))
+            else:
+                cur.execute("UPDATE memoryState SET last_fact_log_id = ?, updated_at = ? "
+                            "WHERE id = 1 AND last_fact_log_id = ?",
+                            (int(watermark), now, int(expected_watermark)))
+                if cur.rowcount == 0:
+                    # 배치를 가져온 뒤 워터마크가 움직였다 — 패치의 근거 로그가 사라졌으니 통째로 버린다
+                    self.connection.rollback()
+                    cur.close()
+                    return False
             self.connection.commit()
             cur.close()
             return True

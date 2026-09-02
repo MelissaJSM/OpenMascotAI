@@ -534,6 +534,23 @@ def test_run_pending_extraction_skips_batch_after_max_failures(extract_env):
     assert memory._batch_failures == {}
 
 
+def test_run_pending_extraction_discards_patch_when_logs_cleared_during_llm_call(extract_env):
+    """LLM 호출 중 로그 전체 삭제(워터마크 0 리셋) — 패치는 폐기하되 실패로 세지 않는다."""
+    extract_env.insert_log("u1", "a1", "neutral")
+    extract_env.insert_log("u2", "a2", "neutral")
+    assert memory.run_pending_extraction(extract_env, lambda m: _patch_json()) is True   # 워터마크 2
+    extract_env.insert_log("u3", "a3", "neutral")
+
+    def clear_then_patch(messages):
+        assert extract_env.delete_all_logs() is True                # 동시 삭제 시뮬레이션 → 워터마크 0
+        return _patch_json(add=[{"content": "지워진 로그 기반 사실", "category": "other"}])
+
+    assert memory.run_pending_extraction(extract_env, clear_then_patch) is False
+    assert extract_env.fetch_facts() == []
+    assert memory._batch_failures == {}
+    assert extract_env.fetch_memory_state()["last_fact_log_id"] == 0
+
+
 def test_run_pending_extraction_invalid_json_counts_as_failure(extract_env):
     extract_env.insert_log("u", "a", "neutral")
     assert memory.run_pending_extraction(extract_env, lambda m: "not json") is False

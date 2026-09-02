@@ -60,13 +60,28 @@ def test_llm_call_binds_yield_event_and_maps_cancel_to_none(monkeypatch):
     assert mw._llm_call([]) is None
 
 
-def test_llm_call_maps_connection_error_to_none(monkeypatch):
-    """llama-server 재기동 중 등 연결 실패는 모델 결함이 아니다 — None(실패 카운터 미반영)."""
+@pytest.mark.parametrize("exc", [
+    requests.exceptions.ConnectionError("refused"),
+    requests.exceptions.HTTPError("503 Service Unavailable"),   # raise_for_status — 재기동 중 503
+    requests.exceptions.ReadTimeout("read timed out"),
+])
+def test_llm_call_maps_request_exceptions_to_none(monkeypatch, exc):
+    """llama-server 재기동 중 등 환경 실패(연결·HTTP·타임아웃)는 모델 결함이 아니다 — None(실패 카운터 미반영)."""
     def down(messages, cancel=None):
-        raise requests.exceptions.ConnectionError("refused")
+        raise exc
 
     monkeypatch.setattr(mw.llm_handler, "run_memory_request", down)
     assert mw._llm_call([{"role": "user", "content": "u"}]) is None
+
+
+def test_llm_call_propagates_non_request_exceptions(monkeypatch):
+    """requests 계열이 아닌 예외는 그대로 올라가 memory의 실패 회계를 탄다."""
+    def broken(messages, cancel=None):
+        raise RuntimeError("model went sideways")
+
+    monkeypatch.setattr(mw.llm_handler, "run_memory_request", broken)
+    with pytest.raises(RuntimeError):
+        mw._llm_call([{"role": "user", "content": "u"}])
 
 
 def test_yield_during_grace_skips_run(fast):

@@ -57,14 +57,19 @@ def yield_to_chat() -> None:
 
 
 def _llm_call(messages):
-    """추출 LLM 호출 — 양보(LLMCancelled)와 연결 실패(ConnectionError, llama-server 재기동 중 등)는 None으로 바꿔 memory가 실패로 세지 않게 한다."""
+    """추출 LLM 호출 — 양보와 환경 실패(연결·타임아웃·HTTP 오류)는 None — 모델 응답 결함만 실패로 센다.
+
+    양보(LLMCancelled)와 RequestException(ConnectionError·Timeout·HTTPError의 공통 조상 — llama-server
+    재기동 중의 연결 거부·503(raise_for_status)·읽기 타임아웃)은 None으로 바꿔 memory가 배치 실패로 세지
+    않게 한다. 그 외 예외(모델 응답 결함 등)는 그대로 올라가 실패 카운터를 탄다.
+    """
     try:
         return llm_handler.run_memory_request(messages, cancel=_yield)
     except llm_handler.LLMCancelled:
         return None
-    except requests.exceptions.ConnectionError as e:
-        # llama-server 재기동 중 등 환경 실패 — 모델 응답 결함이 아니므로 배치 실패 카운터에 태우지 않는다
-        logger.warning(f"⚠️ 기억 추출 LLM 연결 실패(다음 턴에 재시도): {e}")
+    except requests.exceptions.RequestException as e:
+        # 환경 실패 — 모델 응답 결함이 아니므로 배치 실패 카운터에 태우지 않는다(워터마크 그대로, 다음 턴 재시도)
+        logger.warning(f"⚠️ 기억 추출 LLM 환경 실패(연결·타임아웃·HTTP — 다음 턴에 재시도): {e}")
         return None
 
 
