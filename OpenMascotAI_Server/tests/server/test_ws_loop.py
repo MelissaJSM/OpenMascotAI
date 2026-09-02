@@ -39,7 +39,7 @@ def loop_env(monkeypatch):
     calls = []
     seen = []
     monkeypatch.setattr(ws_loop.manager, "mark_seen", lambda cid: seen.append(cid))
-    monkeypatch.setattr(ws_loop.manager, "disconnect", lambda cid: None)
+    monkeypatch.setattr(ws_loop.manager, "disconnect", lambda cid, ws=None: None)
     monkeypatch.setattr(ws_loop, "get_all_vram_info", lambda: [{"gpu": 0}])
 
     async def fake_chat(ws, conn, data):
@@ -58,9 +58,19 @@ def loop_env(monkeypatch):
     return SimpleNamespace(calls=calls, seen=seen)
 
 
-def test_ops_are_dispatched_sequentially_in_order(loop_env):
+def test_ops_are_dispatched_sequentially_in_order(loop_env, monkeypatch):
+    """S1'(스펙 2026-09-02 §4-1) 도입 후: 큐에서 대기 중이던 chat은 더 새 chat이 도착하면 선점되어
+    핸들러를 타지 않는다. 스크립트 소켓은 프레임을 즉시 다 읽으므로 예전처럼 chat 2건을 연달아 넣으면
+    앞 chat이 선점된다(선점 자체는 test_ws_loop_cancel.py에서 검증) — 여기서는 각 chat이 디스패치된
+    뒤에 다음 프레임이 오도록 게이트로 직렬화해 '순서' 자체만 본다."""
+    async def chat(ws, conn, data):
+        loop_env.calls.append(("chat", data.get("text")))
+        ws.gate.set()                       # 이 chat이 처리된 뒤에야 다음 프레임을 읽는다
+
+    monkeypatch.setitem(ws_loop.HANDLERS, "chat", chat)
     ws = ScriptedWebSocket([
         {"op": "chat", "data": {"text": "a"}},
+        "WAIT",
         {"op": "observe", "data": {"image_id": "f1"}},
         {"op": "chat", "data": {"text": "b"}},
     ])
@@ -109,7 +119,7 @@ def test_new_chat_preempts_waiting_tool_turn(loop_env, monkeypatch):
 
 def test_disconnect_cancels_pending_and_calls_manager_disconnect(loop_env, monkeypatch):
     disconnected = []
-    monkeypatch.setattr(ws_loop.manager, "disconnect", lambda cid: disconnected.append(cid))
+    monkeypatch.setattr(ws_loop.manager, "disconnect", lambda cid, ws=None: disconnected.append(cid))
     ws = ScriptedWebSocket([{"op": "chat", "data": {"text": "x"}}])
     asyncio.run(ws_loop.run_connection(ws, "c9"))
     assert disconnected == ["c9"]
@@ -130,7 +140,7 @@ def test_waiter_key_is_per_connection(loop_env, monkeypatch):
 def test_chat_handler_receives_conn_key(monkeypatch):
     """HANDLERS['chat']가 conn.waiter_key를 conn_key로 넘겨야 자비스 턴이 대기표를 공유한다."""
     monkeypatch.setattr(ws_loop.manager, "mark_seen", lambda cid: None)
-    monkeypatch.setattr(ws_loop.manager, "disconnect", lambda cid: None)
+    monkeypatch.setattr(ws_loop.manager, "disconnect", lambda cid, ws=None: None)
     got = []
 
     async def spy(ws, data, conn_key=None):

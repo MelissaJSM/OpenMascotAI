@@ -5,6 +5,8 @@
 # 배경: 기존 app.py는 핸들러를 수신 루프 안에서 await해 처리 중엔 소켓을 읽지 않았다 —
 # 자비스 턴이 tool_result를 기다리면 데드락, 60s 하트비트도 못 읽는다(스펙 §10 충돌 #1).
 # 대기표(tool_waiter) 키는 연결별 토큰(client_id:uuid) — client_id는 재접속에도 같아 겹친다.
+# chat 도착은 진행 중 관찰/알림 턴(bg_sessions)도 취소하고 롤링 요약을 양보시키며, 세대 번호(chat_gen)로
+# 큐에서 대기 중이던 옛 chat을 디스패처가 시작 전에 superseded로 걸러낸다(스펙 2026-09-02 §4-1).
 # ──────────────────────────────────────────────────────────────────────────────
 from __future__ import annotations
 
@@ -13,7 +15,6 @@ import json
 import logging
 import time
 import uuid
-from collections import namedtuple
 
 from fastapi import WebSocket, WebSocketDisconnect
 
@@ -23,17 +24,29 @@ from Core.server.handlers import (
     handle_chat, handle_log_delete, handle_log_delete_all,
     handle_log_query, handle_notification, handle_observe,
 )
-from Core.server.stream_session import stream_sessions
+from Core.server.handlers.common import send_chat_superseded
+import Core.server.summary_worker as summary_worker
+from Core.server.stream_session import bg_sessions, stream_sessions
 from Core.server.tool_waiter import ToolTurnPreempted, tool_waiter
 
 logger = logging.getLogger("server.ws_loop")
 
-ConnInfo = namedtuple("ConnInfo", "client_id waiter_key")
+
+class ConnInfo:
+    """연결 1개의 식별자 묶음. chat_gen은 리더가 chat마다 올리는 세대 번호 — 디스패처가 큐에서 꺼낸
+    chat의 세대가 최신이 아니면(뒤에 더 새 chat이 도착) 시작하지 않고 superseded로 종결한다(스펙 2026-09-02 §4-1)."""
+    __slots__ = ("client_id", "waiter_key", "chat_gen")
+
+    def __init__(self, client_id: str, waiter_key: str):
+        self.client_id = client_id
+        self.waiter_key = waiter_key
+        self.chat_gen = 0
+
 
 # op → async handler(websocket, conn, data). 기존 시그니처 차이는 람다로 흡수한다.
 HANDLERS = {
-    "observe": lambda ws, conn, data: handle_observe(ws, conn.client_id, data),
-    "notification": lambda ws, conn, data: handle_notification(ws, conn.client_id, data),
+    "observe": lambda ws, conn, data: handle_observe(ws, conn.client_id, data, conn_key=conn.waiter_key),
+    "notification": lambda ws, conn, data: handle_notification(ws, conn.client_id, data, conn_key=conn.waiter_key),
     # 자비스 턴은 conn.waiter_key로 대기표를 잡는다 — 리더의 resolve/preempt와 같은 키여야 한다.
     "chat": lambda ws, conn, data: handle_chat(ws, data, conn_key=conn.waiter_key),
     "log_query": lambda ws, conn, data: handle_log_query(ws, data),
@@ -97,7 +110,9 @@ async def _reader(websocket: WebSocket, conn: ConnInfo, queue: asyncio.Queue) ->
                     logger.info(f"[JARVIS] chat_cancel — 대기 중 도구 호출 {n}건 선점 (conn={conn.waiter_key})")
                 continue
             if op == "chat":
-                # 새 채팅은 진행 중 스트리밍 턴을 선점한다 (자비스 선점과 같은 계층).
+                # 새 채팅은 진행 중인 모든 것을 선점한다(사용자 우선, 스펙 2026-09-02 §4-1):
+                # 스트리밍 턴 · 자비스 도구 대기 · 관찰/알림 턴 · 롤링 요약(양보).
+                # 큐에서 기다리는 옛 chat은 세대 번호로 디스패처가 걸러낸다.
                 if stream_sessions.cancel(conn.waiter_key):
                     logger.info(f"[STREAM] 새 chat 도착 — 진행 중 스트리밍 턴 선점 (conn={conn.waiter_key})")
                 if tool_waiter.pending_count(conn.waiter_key) > 0:
@@ -105,8 +120,14 @@ async def _reader(websocket: WebSocket, conn: ConnInfo, queue: asyncio.Queue) ->
                     n = tool_waiter.preempt(conn.waiter_key)
                     if n:
                         logger.info(f"[JARVIS] 새 chat 도착 — 진행 중 자비스 턴 {n}건 선점 (conn={conn.waiter_key})")
+                if bg_sessions.cancel(conn.waiter_key):
+                    logger.info(f"[BG] 새 chat 도착 — 진행 중 관찰/알림 턴 취소 (conn={conn.waiter_key})")
+                summary_worker.yield_to_chat()
+                conn.chat_gen += 1
+                await queue.put((op, data, conn.chat_gen))
+                continue
             if op in HANDLERS:
-                await queue.put((op, data))
+                await queue.put((op, data, 0))
             # 그 외 op는 무시(기존 동작과 동일)
     finally:
         await queue.put(_STOP)
@@ -118,9 +139,14 @@ async def _dispatcher(websocket: WebSocket, conn: ConnInfo, queue: asyncio.Queue
         item = await queue.get()
         if item is _STOP:
             return
-        op, data = item
+        op, data, gen = item
         handler = HANDLERS.get(op)
         if handler is None:
+            continue
+        if op == "chat" and gen != conn.chat_gen:
+            # 큐에서 기다리는 동안 더 새 chat이 도착했다 — 시작도 않고 무방출 종결(스펙 §4-1, S1')
+            logger.info(f"[STREAM] 대기 중이던 chat 세대 {gen} 선점됨 (최신 {conn.chat_gen}, conn={conn.waiter_key})")
+            await send_chat_superseded(websocket, str((data or {}).get("req_id") or ""))
             continue
         try:
             await handler(websocket, conn, data)
@@ -148,6 +174,7 @@ async def run_connection(websocket: WebSocket, client_id: str) -> None:
             queue.get_nowait()
         queue.put_nowait(_STOP)
         stream_sessions.cancel(conn.waiter_key)   # 리더가 죽었다 — 진행 중 스트림도 즉시 취소 (finally는 안전망)
+        bg_sessions.cancel(conn.waiter_key)
         tool_waiter.cancel_all(conn.waiter_key)
         # asyncio.wait는 대상 태스크의 예외/취소를 awaiter로 올리지 않는다 —
         # run_connection 자신이 밖에서 취소된 경우에만 CancelledError가 나고, 그건 전파해야 한다.
@@ -156,7 +183,8 @@ async def run_connection(websocket: WebSocket, client_id: str) -> None:
             dispatcher.cancel()
     finally:
         stream_sessions.cancel(conn.waiter_key)     # WS 종료 — 진행 중 스트림 자동 취소
+        bg_sessions.cancel(conn.waiter_key)
         tool_waiter.cancel_all(conn.waiter_key)
         if not dispatcher.done():
             dispatcher.cancel()
-        manager.disconnect(client_id)
+        manager.disconnect(client_id, websocket)   # 재접속 레이스 방어 — 이 소켓이 현재 등록분일 때만

@@ -9,7 +9,7 @@ import pytest
 from fastapi import WebSocketDisconnect
 
 import Core.server.ws_loop as ws_loop
-from Core.server.stream_session import stream_sessions
+from Core.server.stream_session import stream_sessions, bg_sessions
 from Core.server.tool_waiter import ToolTurnPreempted, tool_waiter
 
 
@@ -101,3 +101,97 @@ def test_chat_cancel_preempts_jarvis_tool_wait():
         asyncio.run(_run())
     finally:
         tool_waiter.cancel_all(conn.waiter_key)
+
+
+def test_conninfo_has_mutable_chat_gen():
+    conn = ws_loop.ConnInfo("cid", "cid:g")
+    assert conn.client_id == "cid" and conn.waiter_key == "cid:g" and conn.chat_gen == 0
+
+
+def test_new_chat_cancels_bg_session_and_yields_summary(monkeypatch):
+    """스펙 §4-1 — chat 도착은 관찰·알림 턴을 취소하고 요약 워커를 양보시킨다."""
+    conn = ws_loop.ConnInfo("cid", "cid:t6")
+    _, bg_ev = bg_sessions.begin(conn.waiter_key)
+    yielded = []
+    monkeypatch.setattr(ws_loop.summary_worker, "yield_to_chat", lambda: yielded.append(1))
+    ws = FakeWS([json.dumps({"op": "chat", "data": {"text": "q"}})])
+    q = asyncio.Queue()
+    asyncio.run(ws_loop._reader(ws, conn, q))
+    assert bg_ev.is_set() and yielded == [1]
+    assert conn.chat_gen == 1
+
+
+def test_chat_cancel_does_not_touch_bg_session():
+    """사용자 중단(chat_cancel)은 관찰·알림 턴을 건드리지 않는다."""
+    conn = ws_loop.ConnInfo("cid", "cid:t7")
+    _, bg_ev = bg_sessions.begin(conn.waiter_key)
+    ws = FakeWS([json.dumps({"op": "chat_cancel", "data": {}})])
+    asyncio.run(ws_loop._reader(ws, conn, asyncio.Queue()))
+    assert not bg_ev.is_set()
+    bg_sessions.cancel(conn.waiter_key)
+
+
+def test_queued_stale_chat_is_superseded_without_handler(monkeypatch):
+    """S1' — 큐에 쌓인 chat A 뒤에 chat B가 도착하면 A는 핸들러를 타지 않고 superseded 종결만 받는다."""
+    conn = ws_loop.ConnInfo("cid", "cid:t8")
+    ran = []
+
+    async def fake_chat(ws, c, data):
+        ran.append(data["text"])
+
+    monkeypatch.setitem(ws_loop.HANDLERS, "chat", fake_chat)
+    ws = FakeWS([json.dumps({"op": "chat", "data": {"text": "A", "req_id": "ra"}}),
+                 json.dumps({"op": "chat", "data": {"text": "B", "req_id": "rb"}})])
+    q = asyncio.Queue()
+
+    async def go():
+        await ws_loop._reader(ws, conn, q)          # 둘 다 큐에 쌓인 뒤 리더 종료(_STOP 포함)
+        await ws_loop._dispatcher(ws, conn, q)
+
+    asyncio.run(go())
+    assert ran == ["B"]
+    ends = [f for f in ws.sent if f["op"] == "chat_end"]
+    assert ends == [{"op": "chat_end", "turn_id": "", "llm_response": "", "emotion": "",
+                     "segments": 0, "error": "superseded", "req_id": "ra"}]
+
+
+def test_run_connection_cancels_bg_session_on_socket_death(monkeypatch):
+    """소켓이 죽으면 run_connection 정리가 진행 중 관찰 턴(bg_sessions)도 취소한다.
+    주의: 리더가 끝나면 run_connection이 큐 백로그를 버리므로, 핸들러가 실제로 돈 뒤에 소켓이 끊기도록
+    receive_text를 핸들러 완료 이벤트에 묶는다."""
+    monkeypatch.setattr(ws_loop.manager, "mark_seen", lambda cid: None)
+    monkeypatch.setattr(ws_loop.manager, "disconnect", lambda cid, ws=None: None)
+    seen = {}
+
+    class GateWS(FakeWS):
+        def __init__(self):
+            super().__init__([json.dumps({"op": "observe", "data": {"image_id": "f"}})])
+            self.handled = asyncio.Event()
+
+        async def receive_text(self):
+            if self._frames:
+                return self._frames.pop(0)
+            await self.handled.wait()           # 핸들러가 bg 턴을 등록한 뒤에 끊긴다
+            raise WebSocketDisconnect(1000)
+
+    async def fake_observe(ws, conn, data):
+        _, ev = bg_sessions.begin(conn.waiter_key)
+        seen["ev"] = ev
+        ws.handled.set()
+
+    monkeypatch.setitem(ws_loop.HANDLERS, "observe", fake_observe)
+
+    async def run():
+        await ws_loop.run_connection(GateWS(), "c1")
+
+    asyncio.run(run())
+    assert seen["ev"].is_set()
+
+
+def test_run_connection_passes_socket_to_disconnect(monkeypatch):
+    monkeypatch.setattr(ws_loop.manager, "mark_seen", lambda cid: None)
+    got = []
+    monkeypatch.setattr(ws_loop.manager, "disconnect", lambda cid, ws=None: got.append((cid, ws)))
+    ws = FakeWS([])
+    asyncio.run(ws_loop.run_connection(ws, "c3"))
+    assert got == [("c3", ws)]
