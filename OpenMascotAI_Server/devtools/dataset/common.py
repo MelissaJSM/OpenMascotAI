@@ -43,11 +43,16 @@ def local_dir(persona: str) -> Path:
     return WORK / persona
 
 
-def download(persona: str) -> dict:
-    """세 parquet을 work/<persona>/data/ 아래로 내려받고 최초 1회 backup/에 사본을 남긴다."""
+def download(persona: str, *, force: bool = False) -> dict:
+    """세 parquet을 work/<persona>/data/ 아래로 내려받고 최초 1회 backup/에 사본을 남긴다.
+
+    로컬 파일이 이미 있으면 **내려받지 않는다**(force=False). 단계 A~D가 같은 파일을 제자리에서 고쳐 나가므로,
+    hf_hub_download가 원격 원본으로 덮어써 앞 단계 결과를 지우는 일을 막는다. 처음부터 다시 하려면 force=True."""
     out = {}
     for key, rel in FILES.items():
-        path = Path(hf_hub_download(REPOS[persona], rel, repo_type="dataset", local_dir=local_dir(persona)))
+        path = local_dir(persona) / rel
+        if force or not path.exists():
+            path = Path(hf_hub_download(REPOS[persona], rel, repo_type="dataset", local_dir=local_dir(persona)))
         backup = local_dir(persona) / "backup" / Path(rel).name
         if not backup.exists():
             backup.parent.mkdir(parents=True, exist_ok=True)
