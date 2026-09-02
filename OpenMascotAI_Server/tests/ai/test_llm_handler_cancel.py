@@ -122,11 +122,11 @@ def test_execute_request_preset_cancel_skips_request(monkeypatch):
     assert called == []
 
 
-def test_summary_request_passes_cancel(monkeypatch):
+def test_memory_request_passes_cancel(monkeypatch):
     monkeypatch.setattr(llm_handler, "_call_llama_server_cancellable",
-                        lambda p, c: {"choices": [{"message": {"content": " 요약 "}}]})
-    out = llm_handler.run_summary_request([{"role": "user", "content": "x"}], 100, cancel=threading.Event())
-    assert out == "요약"
+                        lambda p, c: {"choices": [{"message": {"content": " {} "}}]})
+    out = llm_handler.run_memory_request([{"role": "user", "content": "x"}], cancel=threading.Event())
+    assert out == "{}"
 
 
 def test_generate_llm_response_forwards_cancel_for_observe_and_notification(monkeypatch):

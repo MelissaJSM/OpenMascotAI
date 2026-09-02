@@ -95,7 +95,7 @@ async def _handle_chat_body(websocket: WebSocket, data: dict, conn_key: str, tex
     await websocket.send_json({"op": "status", "stage": "fetch_context"})
     db = DatabaseManager()
     try:
-        recent_logs, past_summary = await asyncio.to_thread(
+        recent_logs, memory_block = await asyncio.to_thread(
             memory.fetch_chat_context, db, llm_handler.GLOBAL_TOKENIZER, _context_tokens()
         )
     except Exception as e:
@@ -118,7 +118,7 @@ async def _handle_chat_body(websocket: WebSocket, data: dict, conn_key: str, tex
         try:
             await _handle_chat_streaming(websocket, data, text, conn_key,
                                          use_think, is_emotion, valid_paths,
-                                         recent_logs, past_summary, turn=turn, req_id=req_id)
+                                         recent_logs, memory_block, turn=turn, req_id=req_id)
         except Exception as e:
             logger.warning(f"⚠️ Chat(stream) Failed: {e}")
             await ws_error(websocket, str(e), req_id=req_id)
@@ -136,7 +136,7 @@ async def _handle_chat_body(websocket: WebSocket, data: dict, conn_key: str, tex
             emotion="Neutral" if is_emotion else "",
             image_paths=valid_paths,
             use_think=use_think,  # 🟢 [추가] 추출한 값을 핸들러로 넘김
-            summary=past_summary
+            memory_block=memory_block
         )
         await _finalize_chat(websocket, data, text, llm_res)
     except Exception as e:
@@ -277,7 +277,7 @@ class _SegmentEmitter:
 
 async def _handle_chat_streaming(websocket: WebSocket, data: dict, text: str, conn_key: str,
                                  use_think: bool, is_emotion: bool, valid_paths: list,
-                                 recent_logs, past_summary: str, turn=None, req_id: str = ""):
+                                 recent_logs, memory_block: str, turn=None, req_id: str = ""):
     """채팅 스트리밍 종착점(스펙 2026-08-31 §3-1) — LLM 델타를 문장으로 잘라
     문장별 TTS→chat_segment, 종료 시 전문 재분석 감정과 함께 chat_end→로그·요약.
 
@@ -295,7 +295,7 @@ async def _handle_chat_streaming(websocket: WebSocket, data: dict, text: str, co
         gen = llm_handler.generate_chat_response_stream(
             user_input=text, recent_conversation=recent_logs,
             emotion="Neutral" if is_emotion else "", image_paths=valid_paths,
-            use_think=use_think, summary=past_summary, cancel=cancel_ev)
+            use_think=use_think, memory_block=memory_block, cancel=cancel_ev)
         try:
             for piece in gen:
                 raw_parts.append(piece)
@@ -735,7 +735,7 @@ async def _prepare_tool_context(websocket: WebSocket, text: str,
     db = DatabaseManager()
     try:
         # tools 정의가 프롬프트를 먹는 만큼 대화 컨텍스트 예산에서 미리 뺀다.
-        recent_logs, past_summary = await asyncio.to_thread(
+        recent_logs, memory_block = await asyncio.to_thread(
             memory.fetch_chat_context, db, llm_handler.GLOBAL_TOKENIZER,
             max(512, _context_tokens() - tools_tokens)
         )
@@ -753,7 +753,7 @@ async def _prepare_tool_context(websocket: WebSocket, text: str,
     messages = await asyncio.to_thread(
         functools.partial(
             builder,
-            has_image=bool(valid_paths), summary=past_summary,
+            has_image=bool(valid_paths), memory_block=memory_block,
         ),
         text, recent_logs, "Neutral" if is_emotion else "",
     )

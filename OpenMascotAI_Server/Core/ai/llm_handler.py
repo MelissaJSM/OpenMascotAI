@@ -1,6 +1,6 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/ai/llm_handler.py
-# llama-server(OpenAI 호환) 호출 — 토크나이저·토큰 예산·이미지 첨부·KV 슬롯 고정·요약 호출. 프롬프트 조립은 llm_prompts.py.
+# llama-server(OpenAI 호환) 호출 — 토크나이저·토큰 예산·이미지 첨부·KV 슬롯 고정·사실 기억 추출 호출. 프롬프트 조립은 llm_prompts.py.
 # ──────────────────────────────────────────────────────────────────────────────
 import os
 import time
@@ -21,11 +21,12 @@ from Core.ai.llm_prompts import (
 )
 from transformers import AutoTokenizer
 import Core.runtime.server_config as server_config
+import Core.ai.memory as memory
 
 LLAMA_SERVER_URL = os.environ.get("LLAMA_SERVER_URL", "http://127.0.0.1:3982")
 LLAMA_SERVER_MODEL = os.environ.get("LLAMA_SERVER_MODEL", "lucia_gemma-4_31b_8_0")
 
-# 일반 응답/요약 요청 공통 stop 토큰. 모델 스페셜 토큰이 그대로 새어나오는 것을 막는다.
+# 일반 응답/기억 추출 요청 공통 stop 토큰. 모델 스페셜 토큰이 그대로 새어나오는 것을 막는다.
 LLM_STOP_TOKENS = ["<end_of_turn>", "<eos>", "<|endoftext|>", "user:", "<turn|>", "<|turn>", "<|/think|>", "<|tool_response>"]
 
 # 자비스(tools 포함) 턴 전용 stop — "user:"는 도구 인자(파일 내용 등)에 흔히 등장해 생성을 끊을 수
@@ -37,7 +38,7 @@ JARVIS_STOP_TOKENS = [t for t in LLM_STOP_TOKENS if t != "user:"]
 # 보고까지 했는데, 같은 프롬프트·같은 페르소나에서 LoRA만 빼면 20/20 정확히 호출한다.
 # llama-server는 요청 payload의 "lora": [{"id": n, "scale": 0.0}]로 어댑터별 스케일을
 # 그 요청에만 덮어쓸 수 있어(b10509 실측 확인), 서버를 순정모드로 재기동하지 않고도
-# 자비스 턴에서만 페르소나를 내릴 수 있다. 일반 채팅·관찰·요약 요청은 손대지 않으므로
+# 자비스 턴에서만 페르소나를 내릴 수 있다. 일반 채팅·관찰·기억 추출 요청은 손대지 않으므로
 # 페르소나는 그대로 유지된다.
 # 켜고 끄는 것은 클라 자비스 설정 `use_lora`(기본 False = LoRA 해제)다 — 도구 호출을 섞어
 # 재학습한 LoRA가 오면 True로 올려 페르소나를 유지한 채 도구를 쓸 수 있다.
@@ -53,7 +54,7 @@ _lora_off_override = None
 # (--no-kv-unified, server_args)라야 보존된다. 상한은 server_args.LLM_N_SLOTS(-np).
 SLOT_CHAT = 0      # 채팅 단독 — 프롬프트가 가장 길어 캐시 가치 최대
 SLOT_OBSERVE = 1   # 화면 관찰(이미지 포함)
-SLOT_SUMMARY = 1   # 롤링 요약(백그라운드, 드묾) — 관찰과 공유
+SLOT_MEMORY = 1    # 사실 기억 추출(백그라운드, 턴당 1회) — 관찰과 공유
 SLOT_MISC = 1      # 알림(드물고 짧음) — 관찰과 공유
 
 model_lock = threading.Lock()
@@ -103,7 +104,7 @@ def _call_llama_server(payload: dict) -> dict:
 
 
 class LLMCancelled(Exception):
-    """cancel 이벤트로 중단된 LLM 호출 — 호출자는 결과 없이 조용히 끝낸다(관찰·알림·요약). 스펙 2026-09-02 §4-3."""
+    """cancel 이벤트로 중단된 LLM 호출 — 호출자는 결과 없이 조용히 끝낸다(관찰·알림·기억 추출). 스펙 2026-09-02 §4-3."""
 
 
 def _call_llama_server_cancellable(payload: dict, cancel) -> dict:
@@ -115,7 +116,7 @@ def _call_llama_server_cancellable(payload: dict, cancel) -> dict:
     그 이후 cancel이 세트돼 있어도 결과를 그대로 돌려준다 — 조기 종료(취소로 끊긴
     경우)일 때만 LLMCancelled을 던진다. finish_reason은 실제 종료 청크 값을 그대로
     보존한다(관찰 모드의 "reasoning이 토큰 소진" 진단 등 하류 로직이 의존한다).
-    관찰·알림·요약처럼 '사용자 chat에 양보'해야 하는 백그라운드 호출 전용 — 채팅 스트리밍은 자기
+    관찰·알림·기억 추출처럼 '사용자 chat에 양보'해야 하는 백그라운드 호출 전용 — 채팅 스트리밍은 자기
     제너레이터(generate_chat_response_stream / stream_jarvis_turn)를 쓴다.
     """
     payload = dict(payload)
@@ -577,7 +578,7 @@ def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_
         raise
 
 
-def generate_llm_response(user_input, recent_conversation, inputType, emotion, image_paths: Optional[List[str]] = None, use_think: bool = False, summary: str = "", cancel=None):
+def generate_llm_response(user_input, recent_conversation, inputType, emotion, image_paths: Optional[List[str]] = None, use_think: bool = False, memory_block: str = "", cancel=None):
 
     # 🟢 [1] 관찰 모드: 페르소나 단일 호출 + grammar 강제 JSON
     if inputType == InputTypeValue.OBSERVE:
@@ -590,7 +591,7 @@ def generate_llm_response(user_input, recent_conversation, inputType, emotion, i
     # 🟡 [2] 채팅 모드 (RAG 포함)
     elif inputType == InputTypeValue.CHAT:
         has_image = bool(image_paths)
-        messages = _build_chat_messages(user_input, recent_conversation, emotion, has_image=has_image, summary=summary)
+        messages = _build_chat_messages(user_input, recent_conversation, emotion, has_image=has_image, memory_block=memory_block)
         print("💬 일반 대화 처리 (Legacy RAG 결합)")
         return _execute_llm_request(messages, image_paths, use_think=use_think, id_slot=SLOT_CHAT)
 
@@ -609,7 +610,7 @@ def generate_llm_response(user_input, recent_conversation, inputType, emotion, i
 
 def generate_chat_response_stream(user_input, recent_conversation, emotion,
                                   image_paths: Optional[List[str]] = None,
-                                  use_think: bool = False, summary: str = "",
+                                  use_think: bool = False, memory_block: str = "",
                                   cancel=None):
     """채팅 전용 스트리밍 생성 — 텍스트 조각을 순서대로 yield한다.
 
@@ -623,7 +624,7 @@ def generate_chat_response_stream(user_input, recent_conversation, emotion,
     """
     has_image = bool(image_paths)
     messages = _build_chat_messages(user_input, recent_conversation, emotion,
-                                    has_image=has_image, summary=summary)
+                                    has_image=has_image, memory_block=memory_block)
     payload = _prepare_llm_payload(messages, image_paths, use_think=use_think,
                                    id_slot=SLOT_CHAT)
     payload["stream"] = True
@@ -642,27 +643,13 @@ def generate_chat_response_stream(user_input, recent_conversation, emotion,
         yield tail
 
 
-def run_summary_request(messages, max_tokens: int, cancel=None) -> str:
-    """롤링 요약 전용 LLM 호출. 페르소나 억제를 위해 think 끔 + 낮은 temperature.
-    cancel(요약 워커의 양보 이벤트)이 세트되면 LLMCancelled — 사용자 chat이 락을 기다리게 하지 않는다."""
-    payload = {
-        "model": LLAMA_SERVER_MODEL,
-        "messages": messages,
-        "stream": False,
-        "max_tokens": int(max_tokens),
-        "temperature": 0.2,
-        "chat_template_kwargs": {"enable_thinking": False},
-        "stop": LLM_STOP_TOKENS,
-        "id_slot": SLOT_SUMMARY,
-    }
-    with model_lock:
-        if cancel is not None and cancel.is_set():
-            print("🛑 LLM 호출 취소 — 사용자 chat에 양보")
-            raise LLMCancelled()
-        response = (_call_llama_server_cancellable(payload, cancel) if cancel is not None
-                    else _call_llama_server(payload))
-    content = (response["choices"][0]["message"].get("content") or "").strip()
-    return _strip_reasoning_tags(content)
+def run_memory_request(messages, cancel=None) -> str:
+    """사실 기억 추출 전용 호출 — think 끔, temperature 0.2, JSON 스키마 강제(memory.EXTRACT_JSON_SCHEMA),
+    응답 상한 MEMORY_EXTRACT_MAX_TOKENS, 기억 슬롯. cancel(워커의 양보 이벤트)이 세트되면 LLMCancelled."""
+    return _execute_llm_request(messages, use_think=False, json_schema=memory.EXTRACT_JSON_SCHEMA,
+                                temperature=0.2, id_slot=SLOT_MEMORY,
+                                max_response_tokens=server_config.LLM.MEMORY_EXTRACT_MAX_TOKENS,
+                                cancel=cancel)
 
 
 def run_jarvis_turn(messages: list, tools: list, use_think: bool = False,
@@ -783,3 +770,9 @@ def stream_jarvis_turn(messages: list, tools: list, use_think: bool = False,
     if tool_calls:
         msg["tool_calls"] = tool_calls
     yield ("message", msg)
+
+
+def run_summary_request(messages, max_tokens: int, cancel=None) -> str:
+    """(과도기 호환 — Task 6에서 summary_worker와 함께 삭제) 옛 롤링 요약 호출."""
+    return _execute_llm_request(messages, use_think=False, temperature=0.2, id_slot=SLOT_MEMORY,
+                                max_response_tokens=int(max_tokens), cancel=cancel)

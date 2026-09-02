@@ -64,7 +64,7 @@ def env(monkeypatch):
     pieces = []     # 테스트가 채우는 LLM 델타 목록
 
     def fake_stream(user_input, recent_conversation, emotion, image_paths=None,
-                    use_think=False, summary="", cancel=None):
+                    use_think=False, memory_block="", cancel=None):
         for p in pieces:
             if cancel is not None and cancel.is_set():
                 return

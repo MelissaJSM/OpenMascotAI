@@ -28,8 +28,8 @@ def _user_info_block() -> str:
     \n\n"""
 
 
-def _build_chat_messages(user_input, history_log, emotion, has_image=False, summary=""):
-    """채팅 프롬프트 조립 — 페르소나(system) + 기억 요약 + 히스토리 + 현재 발화(시간·감정 메모 포함).
+def _build_chat_messages(user_input, history_log, emotion, has_image=False, memory_block=""):
+    """채팅 프롬프트 조립 — 페르소나(system) + 사실 기억 블록 + 히스토리 + 현재 발화(시간·감정 메모 포함).
 
     최신 정보는 프롬프트에 미리 넣지 않는다 — 모델이 web_search/read_webpage 도구를 직접 부른다
     (스펙 2026-09-02 §2-1). KoELECTRA 검색분류 라우터의 자동 검색 주입 경로는 §8 삭제 커밋에서 제거됐다.
@@ -58,10 +58,10 @@ def _build_chat_messages(user_input, history_log, emotion, has_image=False, summ
     #    system과 history는 턴이 바뀌어도 그대로 유지되도록 한다.
     final_system_content = f"{base_system_content}{user_info_str}"
 
-    # 장기기억(롤링 요약) 주입: 요약은 트리밍 턴에만 바뀌므로 system에 넣어도
-    # 평상시 턴에는 KV 캐시 프리픽스가 유지된다.
-    if summary:
-        final_system_content += f"\n\n[과거 대화 요약]\n{summary}"
+    # 사실 기억 주입(스펙 2026-09-03 §4-3): 노출 집합은 트리밍 턴·편집 시에만 바뀌므로 system에 넣어도
+    # 평상시 턴에는 KV 캐시 프리픽스가 유지된다. 블록은 memory.format_memory_block이 조립해 온다.
+    if memory_block:
+        final_system_content += f"\n\n{memory_block}"
 
     # 3. 최종 시스템 메시지 생성
     messages = [{"role": "system", "content": final_system_content}]
@@ -197,19 +197,19 @@ def _append_system_addendum(messages, addendum):
     return messages
 
 
-def build_web_chat_messages(user_input, history_log, emotion, has_image=False, summary=""):
+def build_web_chat_messages(user_input, history_log, emotion, has_image=False, memory_block=""):
     """일반 채팅(자비스 OFF) 턴 — 페르소나 뒤에 [웹 검색] 지시문만 붙인다.
     최신 정보는 모델이 web_search를 직접 부르는 경로로 들어온다(스펙 2026-09-02 §2-1)."""
     messages = _build_chat_messages(user_input, history_log, emotion,
-                                    has_image=has_image, summary=summary)
+                                    has_image=has_image, memory_block=memory_block)
     return _append_system_addendum(messages, WEB_SEARCH_SYSTEM_ADDENDUM)
 
 
-def build_jarvis_chat_messages(user_input, history_log, emotion, has_image=False, summary=""):
+def build_jarvis_chat_messages(user_input, history_log, emotion, has_image=False, memory_block=""):
     """자비스 턴 — 페르소나 뒤에 [자비스 모드] 10줄 + [웹 검색] 4줄을 이 순서로 붙인다.
 
     검색 문맥을 프롬프트에 미리 넣지 않는다 — 넣어 두면 모델이 도구를 부르지 않고 근거 없는
     회피 답변을 하는 것이 실측됐다(자비스 스펙 부록 B)."""
     messages = _build_chat_messages(user_input, history_log, emotion,
-                                    has_image=has_image, summary=summary)
+                                    has_image=has_image, memory_block=memory_block)
     return _append_system_addendum(messages, JARVIS_SYSTEM_ADDENDUM + WEB_SEARCH_SYSTEM_ADDENDUM)

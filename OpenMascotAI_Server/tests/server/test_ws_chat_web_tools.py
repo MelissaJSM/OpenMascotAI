@@ -232,7 +232,7 @@ def test_chat_web_tools_off_falls_back_to_plain_stream(env, monkeypatch):
     used = []
 
     def fake_plain(user_input, recent_conversation, emotion, image_paths=None,
-                   use_think=False, summary="", cancel=None):
+                   use_think=False, memory_block="", cancel=None):
         used.append(user_input)
         yield "예전 경로예요."
 

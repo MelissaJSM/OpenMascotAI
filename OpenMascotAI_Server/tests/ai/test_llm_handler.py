@@ -88,48 +88,44 @@ def test_strip_reasoning_tags_noop_when_no_thinking_present():
     assert llm_handler._strip_reasoning_tags(raw) == raw
 
 
-def test_build_chat_messages_injects_summary_into_system(monkeypatch):
-    """롤링 요약은 시스템 메시지 끝에 [과거 대화 요약] 블록으로 붙어야 한다.
-    (요약은 트리밍 턴에만 바뀌므로 system에 넣어도 평상시 KV 캐시가 유지된다)"""
+def test_build_chat_messages_injects_memory_block_into_system(monkeypatch):
+    """사실 기억 블록은 시스템 메시지 끝에 그대로 붙는다.
+    (노출 집합은 트리밍 턴에만 바뀌므로 system에 넣어도 평상시 KV 캐시가 유지된다)"""
     monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나")
     monkeypatch.setattr(server_config.LLM, "LLM_USER_NAME", "멜리사")
     monkeypatch.setattr(server_config.LLM, "LLM_CHARACTER_NAME", "루시아")
-
-    # has_image=True 로 RAG(웹 검색) 경로를 우회한다
-    messages = llm_prompts._build_chat_messages(
-        "안녕", [], "", has_image=True, summary="- 사용자는 고양이를 키운다"
-    )
-
+    block = "[기억하고 있는 사실]\n- (관계) 사용자는 고양이를 키운다"
+    messages = llm_prompts._build_chat_messages("안녕", [], "", has_image=True, memory_block=block)
     system = messages[0]
     assert system["role"] == "system"
-    assert "[과거 대화 요약]" in system["content"]
-    assert system["content"].rstrip().endswith("- 사용자는 고양이를 키운다")
+    assert system["content"].rstrip().endswith(block)
+    assert "[과거 대화 요약]" not in system["content"]
 
 
-def test_build_chat_messages_no_summary_block_when_empty(monkeypatch):
+def test_build_chat_messages_no_memory_block_when_empty(monkeypatch):
     monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나")
-    messages = llm_prompts._build_chat_messages("안녕", [], "", has_image=True, summary="")
-    assert "[과거 대화 요약]" not in messages[0]["content"]
+    messages = llm_prompts._build_chat_messages("안녕", [], "", has_image=True, memory_block="")
+    assert "[기억하고 있는 사실]" not in messages[0]["content"]
 
 
-def test_run_summary_request_uses_no_think_and_low_temperature(monkeypatch):
-    """요약 요청은 think 끔(chat_template_kwargs) + 낮은 temperature + 토큰 상한으로 나가야 한다."""
+def test_run_memory_request_forces_json_schema_no_think_low_temperature(monkeypatch):
+    """추출 요청은 JSON 스키마 강제 + think 끔 + temperature 0.2 + 응답 상한 + 기억 슬롯으로 나가야 한다."""
     captured = {}
 
     def fake_call(payload):
         captured.update(payload)
-        return {"choices": [{"message": {"content": "- 요약 결과"}}]}
+        return {"choices": [{"message": {"content": '{"add":[],"update":[],"delete":[]}'}}]}
 
     monkeypatch.setattr(llm_handler, "_call_llama_server", fake_call)
-
-    result = llm_handler.run_summary_request(
-        [{"role": "system", "content": "s"}, {"role": "user", "content": "u"}], 600
-    )
-
-    assert result == "- 요약 결과"
+    monkeypatch.setattr(server_config.LLM, "MEMORY_EXTRACT_MAX_TOKENS", 1024)
+    result = llm_handler.run_memory_request(
+        [{"role": "system", "content": "s"}, {"role": "user", "content": "u"}])
+    assert result == '{"add":[],"update":[],"delete":[]}'
     assert captured["chat_template_kwargs"] == {"enable_thinking": False}
     assert captured["temperature"] == 0.2
-    assert captured["max_tokens"] == 600
+    assert captured["json_schema"] is llm_handler.memory.EXTRACT_JSON_SCHEMA
+    assert captured["max_tokens"] <= 1024
+    assert captured["id_slot"] == llm_handler.SLOT_MEMORY
     assert captured["stream"] is False
 
 
@@ -420,7 +416,7 @@ def _capture_payload(monkeypatch, content="응답"):
 
 def test_chat_slot_is_exclusive_and_all_slots_within_server_slots():
     """채팅은 슬롯 0 단독(다른 종류가 덮지 않음), 나머지는 슬롯 범위 안에서 공유."""
-    others = [llm_handler.SLOT_OBSERVE, llm_handler.SLOT_SUMMARY, llm_handler.SLOT_MISC]
+    others = [llm_handler.SLOT_OBSERVE, llm_handler.SLOT_MEMORY, llm_handler.SLOT_MISC]
     assert llm_handler.SLOT_CHAT == 0   # 채팅이 슬롯 0 — 가장 긴 프롬프트, 캐시 가치 최대
     assert all(s != llm_handler.SLOT_CHAT for s in others)
     assert all(0 <= s < LLM_N_SLOTS for s in [llm_handler.SLOT_CHAT] + others)
@@ -451,10 +447,10 @@ def test_notification_pins_misc_slot(monkeypatch):
     assert captured["req"]["id_slot"] == llm_handler.SLOT_MISC
 
 
-def test_summary_request_pins_summary_slot(monkeypatch):
-    captured = _capture_payload(monkeypatch, "- 요약")
-    llm_handler.run_summary_request([{"role": "user", "content": "u"}], 600)
-    assert captured["req"]["id_slot"] == llm_handler.SLOT_SUMMARY
+def test_memory_request_pins_memory_slot(monkeypatch):
+    captured = _capture_payload(monkeypatch, "{}")
+    llm_handler.run_memory_request([{"role": "user", "content": "u"}])
+    assert captured["req"]["id_slot"] == llm_handler.SLOT_MEMORY
 
 
 def test_build_warmup_payload_text_pins_chat_slot():

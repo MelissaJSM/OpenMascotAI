@@ -15,7 +15,7 @@ def test_build_jarvis_chat_messages_appends_addendum_to_system_only(monkeypatch)
             {"role": "user", "content": "[사용자 메시지]\n메모장 켜줘"}]
     monkeypatch.setattr(llm_prompts, "_build_chat_messages", lambda *a, **k: [dict(m) for m in base])
 
-    out = llm_prompts.build_jarvis_chat_messages("메모장 켜줘", [], "", has_image=False, summary="")
+    out = llm_prompts.build_jarvis_chat_messages("메모장 켜줘", [], "", has_image=False, memory_block="")
     assert out[0]["role"] == "system"
     assert out[0]["content"].startswith("페르소나")
     assert llm_prompts.JARVIS_SYSTEM_ADDENDUM.strip() in out[0]["content"]
