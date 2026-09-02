@@ -12,5 +12,5 @@ def find_mmproj_file(model_dir: str) -> Optional[str]:
     if not model_dir or not os.path.isdir(model_dir):
         return None
 
-    candidates = sorted(glob.glob(os.path.join(model_dir, "*mmproj*.gguf")))
+    candidates = sorted(glob.glob(os.path.join(glob.escape(model_dir), "*mmproj*.gguf")))
     return candidates[0] if candidates else None

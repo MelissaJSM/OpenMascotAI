@@ -1,6 +1,9 @@
 import os
 
-from Core.LlamaCpp.autoselect import resolve_model_folder
+from Core.LlamaCpp.autoselect import (
+    describe_model_folder, is_under, list_lora_files, list_model_folders,
+    resolve_model_folder,
+)
 
 
 def _touch(path):
@@ -135,3 +138,110 @@ def test_resolve_mtp_wins_over_lora_name(tmp_path):
 
     assert os.path.basename(result["mtp"]) == "model.lora.mtp.gguf"
     assert result["lora"] is None
+
+
+# ── 드롭다운용 폴더 스캔 (스펙 2026-09-02 llm-model-dropdown §2-1) ──────────
+
+def test_list_lora_files_returns_all_sorted_and_excludes_mtp(tmp_path):
+    folder = tmp_path / "m"
+    folder.mkdir()
+    _touch(folder / "core.gguf")
+    _touch(folder / "zeta.lora.gguf")
+    _touch(folder / "alpha.lora.gguf")
+    _touch(folder / "model.lora.mtp.gguf")     # mtp가 가져간다
+    names = [os.path.basename(p) for p in list_lora_files(str(folder))]
+    assert names == ["alpha.lora.gguf", "zeta.lora.gguf"]
+    assert list_lora_files(str(tmp_path / "none")) == []
+    assert list_lora_files("") == []
+
+
+def test_describe_model_folder_ok(tmp_path):
+    folder = tmp_path / "Gemma4_31b"
+    folder.mkdir()
+    _touch(folder / "gemma-4-31b-it-qat-q4_0.gguf")
+    _touch(folder / "mmproj-F16.gguf")
+    _touch(folder / "lucia-gemma4_31b.lora.gguf")
+    _touch(folder / "gemma-4-31b-mtp-F16.gguf")
+    d = describe_model_folder(str(folder))
+    assert d["id"] == "Gemma4_31b" and d["folder"] == str(folder)
+    assert d["model_file"] == "gemma-4-31b-it-qat-q4_0.gguf"      # 파일명만
+    assert os.path.basename(d["mmproj"]) == "mmproj-F16.gguf"    # 절대경로
+    assert os.path.isabs(d["mtp"])
+    assert os.path.basename(d["mtp"]) == "gemma-4-31b-mtp-F16.gguf"
+    assert d["loras"] == [{"name": "lucia-gemma4_31b.lora.gguf",
+                           "path": str(folder / "lucia-gemma4_31b.lora.gguf")}]
+    assert d["status"] == "ok" and d["problem"] == ""
+
+
+def test_describe_model_folder_reports_missing_core_then_mmproj(tmp_path):
+    empty = tmp_path / "Empty"
+    empty.mkdir()
+    d = describe_model_folder(str(empty))
+    assert d["status"] == "invalid" and d["problem"] == "코어 GGUF 없음"
+    assert d["model_file"] is None and d["loras"] == []
+
+    no_mmproj = tmp_path / "NoMmproj"
+    no_mmproj.mkdir()
+    _touch(no_mmproj / "core.gguf")
+    d = describe_model_folder(str(no_mmproj))
+    assert d["status"] == "invalid" and d["problem"] == "mmproj GGUF 없음"
+    assert d["model_file"] == "core.gguf"
+
+
+def test_folder_name_with_glob_metachars_is_scanned(tmp_path):
+    """glob 메타문자([, ], ?, *)가 폴더명에 있어도 glob.escape로 정상 스캔한다."""
+    folder = tmp_path / "Gemma[4]_31b"
+    folder.mkdir()
+    _touch(folder / "core.gguf")
+    _touch(folder / "mmproj.gguf")
+    _touch(folder / "x.lora.gguf")
+    _touch(folder / "m-mtp.gguf")
+    d = describe_model_folder(str(folder))
+    assert d["status"] == "ok"
+    assert d["model_file"] == "core.gguf"
+    assert len(d["loras"]) == 1
+    assert d["mtp"] is not None
+
+
+def test_list_model_folders_lists_dirs_only_sorted_and_skips_hidden(tmp_path):
+    root = tmp_path / "LLM"
+    (root / "Zeta").mkdir(parents=True)
+    (root / "Alpha").mkdir()
+    (root / "beta").mkdir()
+    (root / ".hidden").mkdir()
+    _touch(root / "stray.gguf")                 # 루트 바로 아래 파일은 무시
+    _touch(root / "Alpha" / "core.gguf")
+    _touch(root / "Alpha" / "mmproj.gguf")
+    out = list_model_folders(str(root))
+    assert [d["id"] for d in out] == ["Alpha", "beta", "Zeta"]
+    assert out[0]["status"] == "ok" and out[2]["status"] == "invalid"
+    assert list_model_folders(str(tmp_path / "missing")) == []
+    assert list_model_folders("") == []
+
+
+def test_list_model_folders_returns_empty_on_listdir_permission_error(tmp_path, monkeypatch):
+    """os.listdir이 권한 오류로 실패해도 예외를 전파하지 않고 빈 목록을 돌려준다."""
+    root = tmp_path / "LLM"
+    root.mkdir()
+    root_str = str(root)
+    real_listdir = os.listdir
+
+    def _raise(path):
+        if str(path) == root_str:
+            raise PermissionError("denied")
+        return real_listdir(path)
+
+    monkeypatch.setattr(os, "listdir", _raise)
+    assert list_model_folders(root_str) == []
+
+
+def test_is_under_normalizes_case_and_separators(tmp_path):
+    root = tmp_path / "Models" / "LLM"
+    (root / "A").mkdir(parents=True)
+    assert is_under(str(root / "A"), str(root)) is True
+    if os.name == "nt":
+        # ntpath.normcase만 대소문자·구분자를 정규화한다
+        assert is_under(str(root / "A").replace("\\", "/").upper(), str(root)) is True
+    assert is_under(str(root), str(root)) is False                # 루트 자신은 하위가 아니다
+    assert is_under(str(tmp_path / "Models" / "LLM2" / "A"), str(root)) is False   # 접두 문자열 함정
+    assert is_under("", str(root)) is False
