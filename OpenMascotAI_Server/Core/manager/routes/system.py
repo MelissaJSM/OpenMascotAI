@@ -1,6 +1,6 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/manager/routes/system.py
-# 상태 조회·서버 제어·파일 선택기·자동 선택·종료 (Core/manager/app.py에서 분리).
+# 상태 조회·서버 제어·파일 선택기·LLM 모델 목록·종료 (Core/manager/app.py에서 분리).
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import logging
@@ -10,7 +10,9 @@ import platform
 from fastapi import APIRouter, HTTPException
 
 import Core.hardware.gpu_info as gpu_info
+import Core.runtime.server_config as server_config
 from Core.__version__ import __version__
+from Core.LlamaCpp.autoselect import describe_model_folder, is_under, list_model_folders
 from Core.manager import browse, concept_gen
 from Core.manager.context import ManagerContext
 
@@ -56,7 +58,7 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         ctx.fire(supervisor.restart(), "서버 재시작")
         return {"ok": True}
 
-    # ── 파일 선택기 / 자동 선택 ──────────────────────────────────
+    # ── 파일 선택기(참조 음성 탭) ──────────────────────────────────
     @router.get("/api/browse")
     async def api_browse(dir: str | None = None, exts: str | None = None):
         roots = await asyncio.to_thread(browse.list_roots)
@@ -73,10 +75,25 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         out["roots"] = roots
         return out
 
-    @router.post("/api/models/autoselect")
-    async def models_autoselect(body: dict):
-        from Core.LlamaCpp.autoselect import resolve_model_folder
-        return await asyncio.to_thread(resolve_model_folder, body.get("folder", ""))
+    # ── LLM 모델 목록 (LLM 탭 드롭다운, 스펙 2026-09-02 llm-model-dropdown §2-1) ──
+    @router.get("/api/models/llm")
+    async def models_llm():
+        """Models/LLM/ 하위 폴더 나열 + 현재 설정이 그 밖이면 '(외부)' 항목.
+        스캔(autoselect)도 외부 판정(realpath)도 디스크를 만지므로 통째로 스레드에 넘긴다 —
+        LOCATION이 죽은 네트워크 경로면 이벤트 루프가 멎는다. 루트·LOCATION도 같은 스레드에서 읽어
+        PUT /api/config와 겹쳐도 한 스냅샷으로 판정한다."""
+        def scan():
+            # 다운로드 저장 레이아웃(download_jobs.HfRepoJob: <save_dir>/LLM/<키>)과 같은 루트
+            root = os.path.join(server_config.DOWNLOAD_DIR, "LLM")
+            models = list_model_folders(root)
+            external = None
+            location = str(server_config.LLM.LOCATION or "").strip()
+            if location and not is_under(location, root):
+                external = describe_model_folder(location)
+                external["id"] = f"(외부) {external['id']}"
+            return {"root": root, "models": models, "external": external}
+
+        return await asyncio.to_thread(scan)
 
     # ── 종료 ────────────────────────────────────────────────────
     @router.post("/api/shutdown")

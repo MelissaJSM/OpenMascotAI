@@ -734,15 +734,54 @@ def test_browse_oserror_becomes_404(tmp_path, monkeypatch):
         assert c.get("/api/browse", params={"dir": r"\\dead\share"}).status_code == 404
 
 
-def test_models_autoselect(tmp_path, monkeypatch):
-    folder = tmp_path / "M"
-    folder.mkdir()
-    (folder / "model-Q4_0.gguf").write_bytes(b"x")
-    (folder / "mmproj-model.gguf").write_bytes(b"x")
+def test_models_llm_lists_download_root_folders(tmp_path, monkeypatch):
+    """GET /api/models/llm — DOWNLOAD_DIR/LLM 하위 폴더를 나열하고, 설정 경로가 그 안이면 external=null."""
+    root = tmp_path / "Models" / "LLM"
+    good = root / "Gemma4_31b"
+    good.mkdir(parents=True)
+    (good / "model-Q4_0.gguf").write_bytes(b"x")
+    (good / "mmproj-model.gguf").write_bytes(b"x")
+    (good / "lucia-gemma4_31b.lora.gguf").write_bytes(b"x")
+    (root / "Broken").mkdir()
+    monkeypatch.setattr(server_config.LLM, "LOCATION", str(good))
     with make_client(tmp_path, monkeypatch) as c:
-        picked = c.post("/api/models/autoselect", json={"folder": str(folder)}).json()
-        assert os.path.basename(picked["model_file"]) == "model-Q4_0.gguf"
-        assert os.path.basename(picked["mmproj"]) == "mmproj-model.gguf"
+        body = c.get("/api/models/llm").json()
+    assert body["root"] == str(root)
+    assert [m["id"] for m in body["models"]] == ["Broken", "Gemma4_31b"]
+    gemma = body["models"][1]
+    assert gemma["status"] == "ok" and gemma["model_file"] == "model-Q4_0.gguf"
+    assert gemma["loras"][0]["name"] == "lucia-gemma4_31b.lora.gguf"
+    assert body["models"][0]["status"] == "invalid"
+    assert body["external"] is None
+
+
+def test_models_llm_reports_external_location(tmp_path, monkeypatch):
+    """설정 LOCATION이 Models/LLM 밖이면 '(외부) 폴더명' 항목으로 덧붙인다 — 기존 사용자의 경로가 계속 보이게."""
+    ext = tmp_path / "elsewhere" / "qwen"
+    ext.mkdir(parents=True)
+    (ext / "core.gguf").write_bytes(b"x")
+    (ext / "mmproj.gguf").write_bytes(b"x")
+    monkeypatch.setattr(server_config.LLM, "LOCATION", str(ext))
+    with make_client(tmp_path, monkeypatch) as c:
+        body = c.get("/api/models/llm").json()
+    assert body["models"] == []                       # Models/LLM 이 아직 없음 → 빈 목록(오류 아님)
+    assert body["external"]["id"] == "(외부) qwen"
+    assert body["external"]["folder"] == str(ext) and body["external"]["status"] == "ok"
+
+
+def test_models_llm_external_none_when_location_unset(tmp_path, monkeypatch):
+    """LOCATION 미설정(신규 설치) — '(외부)' 항목 없이 빈 목록."""
+    monkeypatch.setattr(server_config.LLM, "LOCATION", "")
+    with make_client(tmp_path, monkeypatch) as c:
+        body = c.get("/api/models/llm").json()
+    assert body["models"] == [] and body["external"] is None
+
+
+def test_models_autoselect_route_is_gone(tmp_path, monkeypatch):
+    """미등록 경로는 루트 StaticFiles 마운트로 떨어진다 — GET만 받으므로 POST는 405
+    (test_mysql_era_sql_routes_are_removed과 같은 관례)."""
+    with make_client(tmp_path, monkeypatch) as c:
+        assert c.post("/api/models/autoselect", json={"folder": "x"}).status_code in (404, 405)
 
 
 # ── WebSocket / 종료 ─────────────────────────────────────────────────────────
