@@ -98,6 +98,13 @@ class LLM:
     MEMORY_ENABLE = True   # 장기기억(사실 기억) 사용 여부
     HISTORY_BUDGET_RATIO = 0.7     # 컨텍스트 중 히스토리 토큰 예산 비율 (코드 상수, UI 미노출)
     SUMMARY_MAX_TOKENS = 600       # 롤링 요약 최대 토큰 (코드 상수, UI 미노출)
+    # 항목별 사실 기억(2026-09-03 스펙 §4-1) — 코드 상수, UI 미노출
+    MEMORY_EXTRACT_MAX_PAIRS = 10     # 추출 1회당 검토할 최대 대화 쌍
+    MEMORY_FACT_MAX_CHARS = 120       # 사실 한 줄 최대 글자
+    MEMORY_FACTS_MAX_COUNT = 80       # 사실 총 건수 상한 (넘는 add는 버린다)
+    MEMORY_PROMPT_MAX_TOKENS = 1500   # 프롬프트 [기억하고 있는 사실] 블록 토큰 상한
+    MEMORY_EXTRACT_MAX_TOKENS = 1024  # 추출 응답(JSON 패치) 토큰 상한
+    MEMORY_BATCH_MAX_FAILURES = 3     # 같은 배치 연속 실패 상한 — 도달하면 건너뛴다
     NOTIFY_MAX_TOKENS = 512        # 알림 반응 최대 토큰 (코드 상수, UI 미노출) — 프롬프트의 "짧게"를
                                    # 무시하고 폭주하는 사례(2026-08-28 실측: stock 모드에서 2천+ 토큰,
                                    # 동적 한도가 수천이라 수 분간 생성)를 서버에서 강제로 자른다.

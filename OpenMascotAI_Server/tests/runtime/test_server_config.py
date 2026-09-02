@@ -320,6 +320,12 @@ def test_memory_constants_exist():
     """히스토리 예산 비율과 요약 토큰 상한은 코드 상수로 존재해야 한다 (UI 미노출)."""
     assert server_config.LLM.HISTORY_BUDGET_RATIO == 0.7
     assert server_config.LLM.SUMMARY_MAX_TOKENS == 600
+    assert server_config.LLM.MEMORY_EXTRACT_MAX_PAIRS == 10
+    assert server_config.LLM.MEMORY_FACT_MAX_CHARS == 120
+    assert server_config.LLM.MEMORY_FACTS_MAX_COUNT == 80
+    assert server_config.LLM.MEMORY_PROMPT_MAX_TOKENS == 1500
+    assert server_config.LLM.MEMORY_EXTRACT_MAX_TOKENS == 1024
+    assert server_config.LLM.MEMORY_BATCH_MAX_FAILURES == 3
 
 
 def test_gpu_layers_defaults_when_key_missing(restore_config_after):

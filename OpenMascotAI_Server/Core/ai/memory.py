@@ -1,11 +1,12 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/ai/memory.py
-# 토큰 예산 기반 대화 윈도우 관리 + 롤링 요약(장기기억)
+# 토큰 예산 기반 대화 윈도우 관리 + 롤링 요약(장기기억) + 항목별 사실 기억(memoryFacts)
 #
 # DB 커넥션(DatabaseManager), 토크나이저, LLM 호출 함수는 전부 인자로 주입받는다.
 # Core.ai.llm_handler를 임포트하지 않으므로 순환 참조가 없고, 테스트에서 fake로
 # 대체할 수 있다.
 # ──────────────────────────────────────────────────────────────────────────────
+import json
 import re
 import threading
 import Core.runtime.server_config as server_config
@@ -46,6 +47,262 @@ SUMMARY_SYSTEM_PROMPT = (
 
 # 요약 결과에 남은 대화체 잔재 감지 (줄 시작의 user:/assistant:, 불릿으로 감싼 경우 포함)
 _DIALOG_REMNANT_PATTERN = re.compile(r"^\s*(?:-\s*)?(user|assistant)\s*:", re.IGNORECASE | re.MULTILINE)
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 항목별 사실 기억 (스펙 2026-09-03)
+# ──────────────────────────────────────────────────────────────────────────────
+FACT_CATEGORIES = ("profile", "preference", "relationship", "plan", "event", "other")
+FACT_CATEGORY_LABELS = {
+    "profile": "인적사항", "preference": "취향", "relationship": "관계",
+    "plan": "약속·일정", "event": "사건", "other": "기타",
+}
+
+MEMORY_BLOCK_HEADER = (
+    "[기억하고 있는 사실]\n"
+    "이전 대화에서 알게 된 사실입니다. 자연스럽게 참고하되, 목록을 읽어주듯 나열하지 마십시오."
+)
+
+# 추출은 프로세스 내에서 동시에 하나만 실행한다 (중복 실행 시 lost-update 방지)
+_extract_lock = threading.Lock()
+# 배치 시작 log id → 연속 실패 횟수. 프로세스 메모리 — 재시작이면 0부터(무해).
+_batch_failures = {}
+
+# llama-server json_schema 파라미터로 전달 — 출력이 문법 수준에서 강제된다(관찰 모드와 같은 경로).
+EXTRACT_JSON_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "add": {"type": "array", "items": {
+            "type": "object",
+            "properties": {"content": {"type": "string"},
+                           "category": {"type": "string", "enum": list(FACT_CATEGORIES)}},
+            "required": ["content", "category"], "additionalProperties": False}},
+        "update": {"type": "array", "items": {
+            "type": "object",
+            "properties": {"id": {"type": "integer"}, "content": {"type": "string"}},
+            "required": ["id", "content"], "additionalProperties": False}},
+        "delete": {"type": "array", "items": {"type": "integer"}},
+    },
+    "required": ["add", "update", "delete"],
+    "additionalProperties": False,
+}
+
+EXTRACT_SYSTEM_PROMPT = (
+    "[시스템: 대화 기억 추출 엔진]\n"
+    "당신은 캐릭터 자아를 버리고 대화에서 오래 기억할 사실만 골라내는 엔진입니다.\n\n"
+    "[규칙]\n"
+    "1. 사용자의 인적 사항(profile), 취향(preference), 관계·가족·친구·반려동물(relationship), "
+    "약속·일정(plan), 중요한 사건(event)만 기억합니다. 인사·잡담·일회성 감상·캐릭터의 말은 기억하지 않습니다.\n"
+    "2. 각 사실은 3인칭 한 문장(120자 이하)으로 씁니다. \"사용자는 …\" 형태.\n"
+    "3. 시점이 중요한 사실(약속·일정·사건)은 그 대화의 날짜를 기준으로 절대 날짜(YYYY-MM-DD)를 내용에 "
+    "포함합니다. \"내일\"·\"다음주\" 같은 상대 표현은 절대 날짜로 바꿉니다.\n"
+    "4. [현재 기억 목록]과 겹치면 add하지 말고, 바뀐 내용이면 그 id로 update합니다. 더는 사실이 아니게 된 "
+    "항목은 delete합니다. 단, 표시가 [직접 작성]인 항목은 delete하지 마십시오.\n"
+    "5. 기억 목록이 상한에 가까우면 비슷한 항목을 update로 합치고 사소한 항목을 delete하십시오.\n"
+    "6. 새로 기억할 것이 없으면 세 배열을 모두 비워 둡니다.\n"
+    "7. JSON 외에는 어떠한 텍스트도 출력하지 마십시오.\n"
+)
+
+_WS_RUN = re.compile(r"\s+")
+
+
+def _category_rank(category) -> int:
+    return FACT_CATEGORIES.index(category) if category in FACT_CATEGORIES else len(FACT_CATEGORIES)
+
+
+def _category_label(category) -> str:
+    return FACT_CATEGORY_LABELS.get(category, FACT_CATEGORY_LABELS["other"])
+
+
+def select_visible_facts(facts, window_start_log_id):
+    """프롬프트에 노출할 사실 — 직접 작성(user)이거나, 출처가 없거나, 출처 로그가 전부 윈도우 밖.
+
+    아직 윈도우 안에 원문이 있는 사실은 숨긴다: 원문과 중복이고, 매 턴 system이 바뀌면
+    llama.cpp KV 캐시 프리픽스가 깨진다. 트리밍(경계 전진) 시점에만 노출 집합이 바뀐다.
+    정렬은 분류 순서(FACT_CATEGORIES) → id 오름차순.
+    """
+    visible = []
+    for f in facts:
+        sources = f.get("sources") or []
+        if f.get("origin") == "user" or not sources or max(sources) <= window_start_log_id:
+            visible.append(f)
+    return sorted(visible, key=lambda f: (_category_rank(f.get("category")), f["id"]))
+
+
+def _fact_line(fact) -> str:
+    return f"- ({_category_label(fact.get('category'))}) {fact['content']}"
+
+
+def format_memory_block(facts, tokenizer, max_tokens) -> str:
+    """[기억하고 있는 사실] 블록. 상한을 넘으면 updated_at이 오래된 것부터 뺀다(남은 순서는 유지)."""
+    if not facts:
+        return ""
+    kept = list(facts)
+
+    def render(items):
+        return MEMORY_BLOCK_HEADER + "\n" + "\n".join(_fact_line(f) for f in items)
+
+    if estimate_tokens(render(kept), tokenizer) > max_tokens:
+        by_age = sorted(kept, key=lambda f: (f.get("updated_at") or "", f["id"]))
+        while len(kept) > 1 and estimate_tokens(render(kept), tokenizer) > max_tokens:
+            dropped = by_age.pop(0)
+            kept = [f for f in kept if f["id"] != dropped["id"]]
+        print(f"⚠️ [기억] 프롬프트 상한 {max_tokens}토큰 초과 — 오래된 {len(facts) - len(kept)}건 제외")
+    return render(kept)
+
+
+def build_extract_messages(facts, pairs):
+    """현재 기억 목록(id 포함) + 새 대화(날짜 구분선)로 추출 요청 메시지를 만든다.
+
+    user 칸은 원문 그대로 쓴다 — 관찰·알림 행(BACKGROUND_EVENT_USER)은 run_pending_extraction이
+    미리 걸러내므로 여기까지 오지 않는다. assistant는 도구 요약 줄을 걷어낸다(strip_tool_summary).
+    """
+    if facts:
+        lines = []
+        for f in facts:
+            mark = " [직접 작성]" if f.get("origin") == "user" else ""
+            lines.append(f"#{f['id']} ({_category_label(f.get('category'))}){mark} {f['content']}")
+        fact_text = "\n".join(lines)
+    else:
+        fact_text = "(없음)"
+
+    dialog, last_date = [], None
+    for p in pairs:
+        date = (p.get("userTime") or "")[:10] or "날짜 미상"
+        if date != last_date:
+            dialog.append(f"--- {date} ---")
+            last_date = date
+        dialog.append(f"user: {p['user']}")
+        dialog.append(f"assistant: {strip_tool_summary(p['assistant'])}")
+
+    max_count = server_config.LLM.MEMORY_FACTS_MAX_COUNT
+    user_content = (
+        f"[현재 기억 목록] ({len(facts)}/{max_count}건)\n{fact_text}\n\n"
+        f"[새 대화]\n" + "\n".join(dialog)
+    )
+    return [
+        {"role": "system", "content": EXTRACT_SYSTEM_PROMPT},
+        {"role": "user", "content": user_content},
+    ]
+
+
+def sanitize_fact_content(text, max_chars):
+    """사실 한 줄 정제 — 공백 접기·strip·길이 자르기. 빈 값·대화체 잔재·서버 표식은 None."""
+    if not isinstance(text, str):
+        return None
+    s = _WS_RUN.sub(" ", text).strip()
+    if not s or _DIALOG_REMNANT_PATTERN.search(s):
+        return None
+    if s.startswith(TOOL_SUMMARY_PREFIX) or s.startswith(CANCELLED_MARKER_PREFIX):
+        return None
+    return s[:max_chars].rstrip()
+
+
+def validate_patch(raw, facts, max_count, max_chars) -> dict:
+    """모델 패치를 정제한다 — 없는 id·직접 작성 삭제·중복·빈 내용·상한 초과를 걸러낸 add/update/delete."""
+    patch = {"add": [], "update": [], "delete": []}
+    if not isinstance(raw, dict):
+        return patch
+    by_id = {f["id"]: f for f in facts}
+    existing = {f["content"] for f in facts}
+
+    for fid in raw.get("delete") or []:
+        if not isinstance(fid, int) or fid not in by_id:
+            continue
+        if by_id[fid].get("origin") == "user":
+            print(f"⚠️ [기억] 직접 작성 항목 #{fid} 삭제 요청 무시")
+            continue
+        patch["delete"].append(fid)
+    deleted = set(patch["delete"])
+
+    for item in raw.get("update") or []:
+        if not isinstance(item, dict):
+            continue
+        fid = item.get("id")
+        if not isinstance(fid, int) or fid not in by_id or fid in deleted:
+            continue
+        content = sanitize_fact_content(item.get("content"), max_chars)
+        if content is None or content == by_id[fid]["content"]:
+            continue
+        patch["update"].append({"id": fid, "content": content})
+        existing.add(content)
+
+    count = len(facts) - len(deleted)
+    for item in raw.get("add") or []:
+        if not isinstance(item, dict):
+            continue
+        content = sanitize_fact_content(item.get("content"), max_chars)
+        if content is None or content in existing:
+            continue
+        if count >= max_count:
+            print(f"⚠️ [기억] 상한 {max_count}건 도달 — 추가 무시: {content[:40]}")
+            continue
+        category = item.get("category")
+        if category not in FACT_CATEGORIES:
+            category = "other"
+        patch["add"].append({"content": content, "category": category})
+        existing.add(content)
+        count += 1
+    return patch
+
+
+def run_pending_extraction(db, llm_call) -> bool:
+    """워터마크 이후의 새 대화 쌍에서 사실 패치를 추출해 반영한다.
+
+    채팅 응답 전송 후 백그라운드(memory_worker)에서 호출된다.
+
+    Args:
+        db: DatabaseManager (fetch_memory_state/fetch_logs_for_extraction/fetch_facts/
+            apply_fact_patch/advance_fact_watermark 제공)
+        llm_call: callable(messages) -> str(JSON) | None — None은 양보(취소)로, 상태를 바꾸지 않고
+            실패로도 세지 않는다.
+    Returns:
+        bool: 패치가 반영되었는지
+    """
+    cfg = server_config.LLM
+    if not cfg.MEMORY_ENABLE:
+        return False
+    if not _extract_lock.acquire(blocking=False):
+        return False  # 이미 다른 추출이 진행 중 — 다음 기회에 처리
+    try:
+        state = db.fetch_memory_state()
+        rows = db.fetch_logs_for_extraction(state["last_fact_log_id"], cfg.MEMORY_EXTRACT_MAX_PAIRS)
+        if not rows:
+            return False
+        watermark = rows[-1]["id"]
+        pairs = [r for r in rows if r["user"] != BACKGROUND_EVENT_USER]
+        if not pairs:
+            # 관찰·알림 발화만 있는 구간 — LLM 없이 워터마크만 전진해 같은 행을 다시 읽지 않는다
+            db.advance_fact_watermark(watermark)
+            return False
+
+        facts = db.fetch_facts()
+        messages = build_extract_messages(facts, pairs)
+        batch_key = rows[0]["id"]
+        try:
+            raw = llm_call(messages)
+            if raw is None:
+                return False
+            parsed = json.loads(raw)
+        except Exception as e:
+            n = _batch_failures.get(batch_key, 0) + 1
+            if n >= cfg.MEMORY_BATCH_MAX_FAILURES:
+                print(f"⚠️ [기억] 배치(log {batch_key}~{watermark}) {n}회 연속 실패 — 건너뜀: {e}")
+                _batch_failures.pop(batch_key, None)
+                db.advance_fact_watermark(watermark)
+            else:
+                _batch_failures[batch_key] = n
+                print(f"⚠️ [기억] 추출 실패 {n}/{cfg.MEMORY_BATCH_MAX_FAILURES} (다음 턴 재시도): {e}")
+            return False
+        _batch_failures.pop(batch_key, None)
+
+        patch = validate_patch(parsed, facts, cfg.MEMORY_FACTS_MAX_COUNT, cfg.MEMORY_FACT_MAX_CHARS)
+        ok = db.apply_fact_patch(patch, [p["id"] for p in pairs], watermark)
+        if ok:
+            print(f"🧠 [기억 갱신] +{len(patch['add'])} ~{len(patch['update'])} -{len(patch['delete'])} "
+                  f"(log id {watermark}까지)")
+        return ok
+    finally:
+        _extract_lock.release()
 
 
 def estimate_tokens(text, tokenizer=None) -> int:
