@@ -92,7 +92,7 @@ mean_embedding(list) -> np.ndarray                       # 평균 후 L2 정규�
 check_consistency(embs, min_pairwise=0.30) -> int|None   # 나머지와 가장 동떨어진 샘플 인덱스(있으면)
 window_similarities(samples, ref, win=2.0, hop=1.0) -> list[float]
 suggest_threshold(sims, margin=0.05) -> float            # clamp(min(sims) - margin, 0.30, 0.80)
-is_ready() -> bool                                       # 모델 파일 존재 + 로드 가능
+is_ready() -> bool                                       # 모델 파일 존재(로드는 첫 임베딩 때)
 ```
 - 추출기는 모듈 전역 1개, 첫 호출에 로드. 스트림은 호출마다 생성. `asyncio.to_thread`로 실행.
 - `margin`·`min_pairwise` 상수는 배터리 실측 후 조정한다(초기값 0.05 / 0.30).
@@ -177,6 +177,8 @@ URL·SHA1은 `Server/DownloadInfo.cs`; 현재 대상은 `StreamingAssets/Vad/sil
 - **모델 교체**: 프로필 `model` ≠ 현재 모델 → `speaker_enrolled=false, speaker_stale=true`. 카드 "재등록 필요". 판정은 미등록처럼 생략.
 - **TTS 자기 목소리**: 기존 `Suppress`가 1차, 화자 판정이 2차. 재생 직후 에코도 등록 화자와 달라 거부된다.
 - **동시성**: 추출기 호출은 락으로 직렬화. 등록/보정 중 `/asr` 판정 요청이 와도 순서대로 처리된다.
+- **비정상 임베딩(NaN/inf)**: 유사도를 0으로 취급해 거부한다(닫힘).
+- **잘린 WAV**: 데이터 청크가 선언보다 짧으면 bad_format.
 
 ## 6. 테스트
 

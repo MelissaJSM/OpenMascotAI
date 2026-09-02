@@ -1,6 +1,7 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/ai/speaker.py
 # 화자 검증(내 목소리만 듣기) — 화자 임베딩 추출·비교·등록 프로필.
+# 스펙: docs/superpowers/specs/2026-09-02-speaker-verification-design.md
 #
 # 입력은 클라 WavEncoder가 만든 16kHz 모노 16bit PCM WAV만 허용한다 — 이전 화자 검증이
 # 44.1kHz 참조 vs 16kHz 입력 불일치로 무력화됐던 실패를 코드로 막는다(bad_format).
@@ -52,7 +53,12 @@ def is_ready() -> bool:
 
 # ── WAV ───────────────────────────────────────────────────────────────────────
 def decode_wav(wav_bytes: bytes) -> np.ndarray:
-    """WAV 바이트 → float32[-1,1]. 16kHz 모노 16bit가 아니면 SpeakerFormatError."""
+    """WAV 바이트 → float32[-1,1]. 16kHz 모노 16bit가 아니면 SpeakerFormatError.
+
+    데이터 청크가 헤더 선언보다 짧게 잘려 온 경우(전송 중 끊김 등)도 여기서 걸러야
+    한다 — np.frombuffer가 홀수 바이트에 ValueError를 던지는데, 그게 새어나가면
+    호출부가 SpeakerFormatError만 잡는 계약이 깨진다.
+    """
     try:
         with wave.open(io.BytesIO(wav_bytes), "rb") as w:
             ch, width, rate = w.getnchannels(), w.getsampwidth(), w.getframerate()
@@ -60,8 +66,11 @@ def decode_wav(wav_bytes: bytes) -> np.ndarray:
                 raise SpeakerFormatError(
                     f"16kHz 모노 16bit만 허용 (받은 값: {rate}Hz {ch}ch {width * 8}bit)")
             raw = w.readframes(w.getnframes())
+    except SpeakerFormatError:
+        raise
     except (wave.Error, EOFError) as e:
         raise SpeakerFormatError(f"WAV 파싱 실패: {e}") from e
+    raw = raw[: len(raw) - (len(raw) % 2)]  # 잘린 데이터 청크 → 짝수 바이트로 절단
     return np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768.0
 
 
@@ -71,17 +80,24 @@ def duration_seconds(samples) -> float:
 
 # ── 벡터 산술 ─────────────────────────────────────────────────────────────────
 def l2_normalize(v) -> np.ndarray:
+    """L2 정규화. 영벡터·NaN/inf가 섞인 벡터는 정규화가 무의미하므로 영벡터로
+    fail-open한다 — 그래야 similarity()가 이런 임베딩을 0으로 취급해 닫힌다."""
     v = np.asarray(v, dtype=np.float32)
     n = float(np.linalg.norm(v))
-    return v / n if n > 0 else v
+    if not np.isfinite(n) or n <= 0:
+        return np.zeros_like(v)
+    return v / n
 
 
 def similarity(a, b) -> float:
-    """코사인 유사도."""
-    return float(np.dot(l2_normalize(a), l2_normalize(b)))
+    """코사인 유사도. NaN/inf가 섞여 결과가 finite가 아니면 0.0(닫힘)."""
+    s = float(np.dot(l2_normalize(a), l2_normalize(b)))
+    return s if np.isfinite(s) else 0.0
 
 
 def mean_embedding(embs) -> np.ndarray:
+    if not embs:
+        raise ValueError("샘플이 비어 있다")
     return l2_normalize(np.mean(np.stack([l2_normalize(e) for e in embs]), axis=0))
 
 
@@ -132,6 +148,8 @@ def _load_extractor():
 
 def _get_extractor():
     global _extractor
+    # 로드 실패 sticky 플래그를 두지 않는다 — 미설치는 is_ready()가 싸게 거르고,
+    # 라이브러리 탭에서 받은 뒤 재시작 없이 쓰이게 하려는 의도.
     if _extractor is None:
         if not is_ready():
             raise SpeakerModelError("화자 모델 미설치 — 라이브러리 탭에서 다운로드: " + model_path())
@@ -162,8 +180,10 @@ def embed(samples, max_seconds: float = MAX_EMBED_SECONDS) -> np.ndarray:
 
 def window_similarities(samples, ref, embed_fn=None,
                         win: float = WINDOW_SECONDS, hop: float = HOP_SECONDS) -> list:
-    """2초 창·1초 간격으로 잘라 ref와의 유사도 목록. 창보다 짧으면 통째 1개."""
+    """2초 창·1초 간격으로 잘라 ref와의 유사도 목록. 창보다 짧으면 통째 1개.
+    입력은 MAX_EMBED_SECONDS(10초)까지만 본다 — embed()와 동일한 상한."""
     embed_fn = embed_fn or embed
+    samples = np.asarray(samples, dtype=np.float32)[: int(MAX_EMBED_SECONDS * SAMPLE_RATE)]
     w, h = int(win * SAMPLE_RATE), int(hop * SAMPLE_RATE)
     if len(samples) <= w:
         return [similarity(embed_fn(samples), ref)]
@@ -178,6 +198,8 @@ def reset_for_tests():
 
 # ── 프로필 ────────────────────────────────────────────────────────────────────
 def build_profile(sample_embs, model_file: str) -> dict:
+    if not sample_embs:
+        raise ValueError("샘플이 비어 있다")
     mean = mean_embedding(sample_embs)
     sims = [similarity(e, mean) for e in sample_embs]
     return {
@@ -191,7 +213,8 @@ def build_profile(sample_embs, model_file: str) -> dict:
 
 
 def is_enrolled(profile) -> bool:
-    return bool(profile) and isinstance(profile.get("embedding"), list) and len(profile["embedding"]) > 0
+    return (isinstance(profile, dict) and isinstance(profile.get("embedding"), list)
+            and len(profile["embedding"]) > 0)
 
 
 def is_stale(profile, model_file: str) -> bool:

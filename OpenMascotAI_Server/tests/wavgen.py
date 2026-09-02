@@ -14,5 +14,6 @@ def make_wav(seconds=3.0, rate=16000, channels=1, width=2, freq=220.0) -> bytes:
     buf = io.BytesIO()
     with wave.open(buf, "wb") as w:
         w.setnchannels(channels); w.setsampwidth(width); w.setframerate(rate)
-        w.writeframes(pcm.tobytes() if width == 2 else (pcm >> 8).astype("i1").tobytes())
+        # WAV의 8bit PCM은 부호 없는(unsigned) 표준 — signed로 쓰면 다른 도구가 못 읽는다.
+        w.writeframes(pcm.tobytes() if width == 2 else ((pcm >> 8) + 128).astype("u1").tobytes())
     return buf.getvalue()

@@ -1,22 +1,18 @@
 # tests/ai/test_speaker.py
 # Core/ai/speaker.py — 화자 검증 순수 함수·추출기 대역 커버.
-import io
 import os
-import wave
 
 import numpy as np
 import pytest
 
 import Core.runtime.server_config as server_config
+from Core.ai import speaker
+from wavgen import make_wav
 
 
 def test_speaker_config_constants():
     assert server_config.SPEAKER.LOCATION_SPEAKER.endswith(os.path.join("Lib", "Speaker"))
     assert server_config.SPEAKER.MODEL_FILE.endswith(".onnx")
-
-
-from Core.ai import speaker
-from wavgen import make_wav
 
 
 def test_decode_wav_ok():
@@ -38,6 +34,18 @@ def test_decode_wav_rejects_garbage():
         speaker.decode_wav(b"RIFFfakewav")
 
 
+def test_decode_wav_truncated_data_chunk_never_raises_other_exception():
+    """데이터 청크가 헤더 선언보다 짧게 잘린 WAV(홀수 바이트 절단) — 정상 디코드되거나
+    SpeakerFormatError여야 하며, np.frombuffer의 '홀수 바이트' ValueError 같은 다른
+    예외가 새어나가면 안 된다(호출부는 SpeakerFormatError만 잡는 계약)."""
+    truncated = make_wav(1.0)[:-1]
+    try:
+        samples = speaker.decode_wav(truncated)
+        assert samples.dtype == np.float32
+    except speaker.SpeakerFormatError:
+        pass
+
+
 def test_similarity_and_mean():
     a = np.array([1.0, 0.0, 0.0]); b = np.array([0.0, 1.0, 0.0]); c = np.array([2.0, 0.0, 0.0])
     assert speaker.similarity(a, b) == pytest.approx(0.0)
@@ -45,6 +53,18 @@ def test_similarity_and_mean():
     m = speaker.mean_embedding([a, c])
     assert np.linalg.norm(m) == pytest.approx(1.0)
     assert speaker.similarity(m, a) == pytest.approx(1.0)
+
+
+def test_similarity_and_l2_normalize_fail_open_on_nan_or_zero():
+    """비정상 임베딩(NaN/inf)·영벡터는 유사도 0으로 취급해 거부한다(닫힘) — 예외를
+    던지거나 우연히 높은 유사도로 통과시키면 안 된다."""
+    assert speaker.similarity(np.array([np.nan, 1.0, 0.0]), np.array([1.0, 0.0, 0.0])) == 0.0
+    assert speaker.similarity(np.array([np.inf, 0.0, 0.0]), np.array([1.0, 0.0, 0.0])) == 0.0
+    assert speaker.similarity(np.zeros(3), np.array([1.0, 0.0, 0.0])) == 0.0
+    zero = speaker.l2_normalize(np.zeros(3))
+    assert np.array_equal(zero, np.zeros(3, dtype=np.float32))
+    nan_norm = speaker.l2_normalize(np.array([np.nan, 1.0, 0.0]))
+    assert np.array_equal(nan_norm, np.zeros(3, dtype=np.float32))
 
 
 def test_check_consistency_finds_outlier():
@@ -82,6 +102,18 @@ def test_window_similarities_uses_embed_fn():
     assert len(speaker.window_similarities(short, ref, embed_fn=fake_embed)) == 1
 
 
+def test_window_similarities_caps_input_at_10_seconds():
+    """30초 입력도 MAX_EMBED_SECONDS(10초)만 본다 — 창 개수 = (160000-32000)/16000+1 = 9개."""
+    calls = []
+    def fake_embed(s):
+        calls.append(len(s)); return np.array([1.0, 0.0])
+    ref = np.array([1.0, 0.0])
+    samples = np.zeros(16000 * 30, dtype=np.float32)
+    sims = speaker.window_similarities(samples, ref, embed_fn=fake_embed)
+    assert len(sims) == 9
+    assert len(calls) == 9
+
+
 def test_build_profile_and_flags():
     embs = [np.array([1.0, 0.0]), np.array([0.9, 0.1])]
     p = speaker.build_profile(embs, "m.onnx")
@@ -91,6 +123,19 @@ def test_build_profile_and_flags():
     assert speaker.is_enrolled(p) and not speaker.is_stale(p, "m.onnx")
     assert speaker.is_stale(p, "other.onnx")
     assert not speaker.is_enrolled({}) and not speaker.is_stale({}, "m.onnx")
+
+
+def test_mean_embedding_and_build_profile_reject_empty():
+    with pytest.raises(ValueError):
+        speaker.mean_embedding([])
+    with pytest.raises(ValueError):
+        speaker.build_profile([], "m.onnx")
+
+
+def test_is_enrolled_rejects_non_dict():
+    assert not speaker.is_enrolled(None)
+    assert not speaker.is_enrolled([1, 2, 3])
+    assert not speaker.is_enrolled("not a profile")
 
 
 class FakeStream:
