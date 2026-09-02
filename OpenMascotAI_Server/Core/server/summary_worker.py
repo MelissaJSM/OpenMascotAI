@@ -21,6 +21,7 @@ SUMMARY_GRACE_SEC = 2.0     # 턴 종료 → 요약 시작까지 유예. 연속 
 _yield = threading.Event()  # 세트 = 사용자 chat이 우선 — 진행 중 요약 LLM은 조각 경계에서 중단된다
 _lock = threading.Lock()
 _timer = None               # threading.Timer (유예 중) — None이면 예약 없음
+_running = False            # 요약 LLM 진행 중 — 이때 schedule()은 양보 표시를 지우지 않는다(취소 무효화 방지)
 
 
 def schedule() -> None:
@@ -31,7 +32,8 @@ def schedule() -> None:
     with _lock:
         if _timer is not None:
             _timer.cancel()
-        _yield.clear()                      # 새 유예 창 — 이전 턴의 양보 표시는 소멸
+        if not _running:
+            _yield.clear()                  # 새 유예 창 — 이전 턴의 양보 표시는 소멸(진행 중 요약의 취소는 유지)
         _timer = threading.Timer(SUMMARY_GRACE_SEC, _run)
         _timer.daemon = True
         _timer.start()
@@ -48,7 +50,7 @@ def yield_to_chat() -> None:
 
 
 def _run() -> None:
-    global _timer
+    global _timer, _running
     with _lock:
         # Timer는 Thread라 current_thread()가 곧 방금 발화한 타이머다 — 발화 직후 schedule()이
         # 더 새 타이머를 걸었으면 그것을 지우지 않는다(옛 발화가 새 예약을 고아로 만드는 레이스).
@@ -58,6 +60,8 @@ def _run() -> None:
         return
     db = None
     try:
+        with _lock:
+            _running = True
         db = DatabaseManager()
         memory.run_pending_summary(
             db, llm_handler.GLOBAL_TOKENIZER,
@@ -65,5 +69,7 @@ def _run() -> None:
     except Exception as e:
         logger.warning(f"⚠️ 롤링 요약 워커 실패(다음 턴에 재시도): {e}")
     finally:
+        with _lock:
+            _running = False
         if db is not None:
             db.close()

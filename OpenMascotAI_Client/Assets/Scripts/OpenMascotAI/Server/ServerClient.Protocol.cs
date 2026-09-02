@@ -79,7 +79,11 @@ namespace OpenMascotAI.Server
                         _main.Enqueue(() =>
                         {
                             // 무방출 오류 턴(chat_end 없이 error로 종료) — 해당 chat의 대기 자격만 소모 (C6)
-                            if (_ledger.Resolve(reqId) && !_ledger.IsWaiting && !_hasActiveAnswer) SetLive2DIdle();
+                            if (_ledger.Resolve(reqId) && !_ledger.IsWaiting && !_hasActiveAnswer)
+                            {
+                                _panelManager.ResponseTextEnd(true);   // 세그먼트 없이 오류로 끝난 턴 — 남은 텍스트를 닫고 마이크를 돌려준다(전송 시 Suppress됨)
+                                SetLive2DIdle();
+                            }
                         });
                         break;
                     }

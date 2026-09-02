@@ -356,6 +356,7 @@ namespace OpenMascotAI.Live2D
         private bool SuppressAnnouncement(string kind, int code)
         {
             if (_serverClient == null || !_serverClient.IsSpeakingOrWaiting) return false;
+            if (!_serverClient.IsConnected) return false;      // 미연결 안내는 항상 보여준다(끊김 직후 대기 회계가 아직 남아 있어도)
             DebugLog.Verbose($"[Action] 발화·대기 중 — 시스템 안내 생략 ({kind} {code})");
             return true;
         }

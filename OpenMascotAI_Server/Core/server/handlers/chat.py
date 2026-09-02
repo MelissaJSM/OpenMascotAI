@@ -55,6 +55,10 @@ async def handle_chat(websocket: WebSocket, data: dict, conn_key: str = None):
     try:
         await _handle_chat_body(websocket, data, conn_key, text, is_emotion, img_ids, use_think,
                                 streaming, turn, req_id)
+    except Exception as e:
+        # 본문 밖(상태 프레임·DB 핸들 생성 등)에서 새는 예외도 종결 프레임 1건으로 — 클라 대기 회계가 TTL까지 막히지 않게
+        logger.warning(f"⚠️ Chat 처리 실패: {e}")
+        await ws_error(websocket, str(e), req_id=req_id)
     finally:
         if turn is not None:
             stream_sessions.end(conn_key, turn[0])      # 정상 종료·예외 모두 — 자기 턴일 때만 지운다
