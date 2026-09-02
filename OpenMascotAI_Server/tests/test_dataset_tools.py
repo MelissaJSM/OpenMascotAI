@@ -10,6 +10,8 @@ import pytest
 
 import Core.ai.llm_prompts as lp
 from devtools.dataset import common, step_a_system, step_b_say
+from devtools.dataset import step_c_webchat as c
+from devtools.dataset import step_d_conflicts as d
 
 
 @pytest.mark.parametrize("line", ["서울 날씨 잠깐 찾아볼게요!", "환율 좀 볼게", "카페인 권장량 찾아볼게요"])
@@ -130,3 +132,60 @@ def test_split_merge_chunks_roundtrip(tmp_path, monkeypatch):
     assert [it["say"] for it in merged] == [f"say-{i}" for i in range(5)]
     assert all("i" not in it for it in merged)
     assert [it["id"] for it in merged] == [f"id{i}" for i in range(5)]
+
+
+# ── step_c_webchat.assemble ──────────────────────────────────────────────────
+
+def test_assemble_positive_row_shape():
+    seed = {"sid": "pos-0001", "kind": "web_chat", "user": "오늘 서울 날씨 어때?", "now": "2026-09-02 14:03:11",
+            "calls": [{"tool": "web_search", "args": {"query": "서울 날씨"}, "call_id": "a1b2c3d4",
+                       "result": {"ok": True, "output": "1. 기상청 — https://kma.go.kr\n   맑음 28도"}}]}
+    authored = {"sid": "pos-0001", "say": ["서울 날씨 잠깐 찾아볼게요!"], "final": "맑고 28도래요, 멜리사님!",
+                "brief": "맑음 28도라고 결과대로"}
+    row = c.assemble(seed, authored, persona="lucia", idx=1)
+    msgs = json.loads(row["messages"])
+    assert row["id"] == "wc-pos-0001" and row["kind"] == "web_chat"
+    assert msgs[0] == {"role": "system", "content": "{{PERSONA}}" + lp.WEB_SEARCH_SYSTEM_ADDENDUM}
+    assert msgs[1]["role"] == "user" and msgs[1]["content"].endswith("[사용자 메시지]\n오늘 서울 날씨 어때?")
+    assert msgs[2]["content"] == "서울 날씨 잠깐 찾아볼게요!" and msgs[2]["tool_calls"][0]["id"] == "a1b2c3d4"
+    assert json.loads(msgs[2]["tool_calls"][0]["function"]["arguments"]) == {"query": "서울 날씨"}
+    assert msgs[3] == {"role": "tool", "tool_call_id": "a1b2c3d4", "name": "web_search",
+                       "content": json.dumps({"ok": True, "output": "1. 기상청 — https://kma.go.kr\n   맑음 28도"}, ensure_ascii=False)}
+    assert msgs[4] == {"role": "assistant", "content": "맑고 28도래요, 멜리사님!"}
+    assert row["tools"] == common.WEB_TOOLS_JSON and row["tool_names"] == '["web_search"]'
+    assert row["final_source"] == "manual" and row["judge_ok"] is True and row["final_answer_needed"] is True
+
+
+def test_assemble_negative_row_shape():
+    seed = {"sid": "neg-0001", "kind": "web_chat_neg", "user": "물은 몇 도에서 끓어?", "now": None, "calls": []}
+    authored = {"sid": "neg-0001", "say": [], "final": "100도예요, 멜리사님!", "brief": "검색 없이 답"}
+    row = c.assemble(seed, authored, persona="lucia", idx=1)
+    msgs = json.loads(row["messages"])
+    assert row["id"] == "wc-neg-0001" and len(msgs) == 3 and msgs[1]["content"] == "물은 몇 도에서 끓어?"
+    assert msgs[2] == {"role": "assistant", "content": "100도예요, 멜리사님!"}
+    assert row["tool_names"] == "[]" and row["final_answer_needed"] is False
+
+
+def test_assemble_rejects_bad_say_or_kana():
+    seed = {"sid": "pos-0002", "kind": "web_chat", "user": "환율", "now": "2026-09-02 14:03:11",
+            "calls": [{"tool": "web_search", "args": {"query": "환율"}, "call_id": "aaaa0001",
+                       "result": {"ok": True, "output": "1. x — https://x\n   1,380원"}}]}
+    with pytest.raises(ValueError):
+        c.assemble(seed, {"sid": "pos-0002", "say": ["1380원이래요"], "final": "네", "brief": ""}, persona="lucia", idx=2)
+    with pytest.raises(ValueError):
+        c.assemble(seed, {"sid": "pos-0002", "say": ["환율 찾아볼게요"], "final": "ステ", "brief": ""}, persona="lucia", idx=2)
+
+
+def test_first_url_parses_search_output():
+    assert c._first_url("1. 기상청 — https://kma.go.kr\n   맑음\n2. x — https://y") == "https://kma.go.kr"
+    assert c._first_url("no dash here") == ""
+
+
+# ── step_d_conflicts.find_candidates ─────────────────────────────────────────
+
+def test_find_candidates_recency_topic_claim():
+    df = pd.DataFrame({
+        "instruction": ["오늘 서울 날씨 어때?", "오늘 기분 어때?", "환율 얼마야?", "요즘 금리 어때?"],
+        "response": ["지금 맑고 28도예요!", "좋아요!", "요즘은 잘 몰라요", "올랐다고 알고 있어요"],
+    })
+    assert [it["row"] for it in d.find_candidates(df)] == [0, 3]
