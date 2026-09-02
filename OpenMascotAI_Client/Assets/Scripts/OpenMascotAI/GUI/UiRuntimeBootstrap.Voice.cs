@@ -23,6 +23,8 @@ namespace OpenMascotAI.GUI
             var samplerGo = new GameObject("UtteranceSampler");
             samplerGo.transform.SetParent(host.transform, false);
             var sampler = samplerGo.AddComponent<AudioBridge.UtteranceSampler>();
+            // 등록 샘플이 실사용과 같은 기준으로 잘리도록 메인 마이크의 VAD 파라미터를 물려받는다.
+            sampler.Configure(gm.StreamingSampleMic != null ? gm.StreamingSampleMic.microphoneRecord : null);
             var ctrl = host.AddComponent<SettingsUi.VoiceTabController>();
             ctrl.Bind(page, bindings.Bindings, gm.ServerClient, sampler);
             Debug.Log("[UiBootstrap] 화자 카드 배선 완료");

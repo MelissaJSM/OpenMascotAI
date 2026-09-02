@@ -19,10 +19,14 @@ namespace OpenMascotAI.AudioBridge
     {
         public const float MaxSeconds = 12f;
 
+        // 시작 거부 사유 문구 — 카드가 그대로 띄운다. 장치 점유는 시작 전/로드 후 두 번 보므로 상수로 묶는다.
+        const string MicBusyMessage = "마이크가 아직 사용 중입니다 — 잠시 후 다시 시도";
+        const string BusyMessage = "준비 중입니다 — 잠시 후 다시 시도";
+
         MicrophoneRecord _mic;
         VoicePipeline _pipeline;
         VoicePipelineWorker _worker;
-        SileroVadModelAdapter _vad;
+        SileroVadModelAdapter _vad;   // 샘플러 수명 동안 캐시 — ONNX 로드가 비싸 문장 5개마다 다시 읽지 않는다
         readonly MainThreadDispatcher _dispatcher = new MainThreadDispatcher();
         Action<float[]> _onUtterance;
 
@@ -42,12 +46,28 @@ namespace OpenMascotAI.AudioBridge
             _destroyed = true;
             _beginToken++;
             Teardown();
+            _vad?.Dispose();   // 캐시한 어댑터의 유일한 해제 지점(Teardown은 손대지 않는다)
+            _vad = null;
+        }
+
+        /// <summary>
+        /// 메인 마이크와 VAD 파라미터를 맞춘다 — 등록 샘플이 실사용과 같은 기준으로 잘리게 한다.
+        /// AddComponent 직후(부트스트랩)에 부른다. source가 없으면 MicrophoneRecord 기본값을 쓴다.
+        /// </summary>
+        public void Configure(MicrophoneRecord source)
+        {
+            if (source == null || _mic == null) return;
+            _mic.vadThresold = source.vadThresold;
+            _mic.minSpeechDurationMs = source.minSpeechDurationMs;
+            _mic.minSilenceDurationMs = source.minSilenceDurationMs;
         }
 
         /// <param name="micDevice">settings.voice.micDevice ("default"/빈 값/기본 라벨이면 시스템 기본 장치)</param>
         public async void Begin(string micDevice, Action<float[]> onUtterance, Action<string> onError)
         {
-            if (IsRecording || _starting || _destroyed) return;
+            // 조용한 return은 카드가 "눌렀는데 아무 일도 없음"으로 보인다 — 거부 사유를 항상 알린다.
+            if (_destroyed) { onError?.Invoke("녹음기가 이미 파괴됨"); return; }
+            if (IsRecording || _starting) { onError?.Invoke(BusyMessage); return; }
             _starting = true;
             int token = ++_beginToken;
             _onUtterance = onUtterance;
@@ -55,17 +75,22 @@ namespace OpenMascotAI.AudioBridge
             {
                 if (!RuntimeState.IsExistedVad) throw new InvalidOperationException("VAD 모델이 없습니다");
                 string device = ResolveDevice(micDevice);
-                if (Microphone.IsRecording(device)) throw new InvalidOperationException("마이크가 아직 사용 중입니다 — 잠시 후 다시 시도");
+                if (Microphone.IsRecording(device)) throw new InvalidOperationException(MicBusyMessage);
                 _mic.SelectedMicDevice = device;
 
-                // ONNX 로드는 백그라운드 — 그 사이 취소되면 여기서 만든 어댑터만 내가 정리하고 빠진다(필드 오염 금지).
-                var adapter = await Task.Run(() => new SileroVadModelAdapter(RuntimeState.VadModelPath));
-                if (token != _beginToken)
+                if (_vad == null)
                 {
-                    adapter.Dispose();
-                    return;
+                    // ONNX 로드는 백그라운드. 로드 중 취소돼도 어댑터는 버리지 않고 캐시에 남긴다 —
+                    // 다음 Begin이 그대로 재사용해 두 번 읽지 않게 하는 것이 이 캐시의 목적이다.
+                    var adapter = await Task.Run(() => new SileroVadModelAdapter(RuntimeState.VadModelPath));
+                    if (_destroyed) { adapter.Dispose(); return; }   // 해제 담당자(OnDestroy)가 이미 지나갔다
+                    _vad = adapter;
                 }
-                _vad = adapter;
+                if (token != _beginToken) return;   // 로드 중 Cancel/OnDestroy — 어댑터는 캐시에 남기고 접는다
+                _vad.Reset();                       // 재사용 경로: 이전 발화의 RNN 상태를 지운다
+
+                // 로드가 오래 걸리는 사이 메인 마이크가 다시 켜졌을 수 있다 — 장치를 한 번 더 확인한다.
+                if (Microphone.IsRecording(device)) throw new InvalidOperationException(MicBusyMessage);
 
                 var vad = new StreamingVad(_vad, new VadSettings
                 {
@@ -80,11 +105,8 @@ namespace OpenMascotAI.AudioBridge
                 _worker = new VoicePipelineWorker(_pipeline);
                 _mic.OnAudioChunk += OnChunk;
                 await _mic.StartRecordAsync();
-                if (token != _beginToken)
-                {
-                    Teardown();   // 마이크까지 열린 뒤 취소된 경우 — 열린 것을 전부 되돌린다
-                    return;
-                }
+                // 마이크까지 열린 뒤 취소된 경우 — 여기서만 Teardown이 열린 장치를 되돌린다(어댑터 캐시는 유지).
+                if (token != _beginToken) { Teardown(); return; }
                 IsRecording = true;
             }
             catch (Exception e)
@@ -108,19 +130,35 @@ namespace OpenMascotAI.AudioBridge
         string ResolveDevice(string micDevice)
         {
             if (string.IsNullOrEmpty(micDevice) || micDevice == "default" || micDevice == _mic.microphoneDefaultLabel) return null;
-            return _mic.AvailableMicDevices.Contains(micDevice) ? micDevice : null;
+            if (_mic.AvailableMicDevices.Contains(micDevice)) return micDevice;
+            DebugLog.Verbose($"[Sampler] 저장된 마이크 '{micDevice}' 없음 — 기본 장치 사용");
+            return null;
         }
 
         void OnChunk(float[] chunk, int count) => _worker?.Enqueue(chunk, count);
 
         // 워커 스레드 → 메인 스레드. 콜백 전에 정리해 콜백 안에서 곧바로 Begin을 다시 불러도 안전하다.
-        void OnUtteranceReady(float[] audio) => _dispatcher.Execute(() =>
+        void OnUtteranceReady(float[] audio)
         {
-            var cb = _onUtterance;
-            Teardown();
-            cb?.Invoke(audio);
-        });
+            int token = _beginToken;
+            _dispatcher.Execute(() =>
+            {
+                // MainThreadDispatcher는 액션 예외를 Task에 담아둘 뿐 아무도 보지 않는다 — 여기서 직접 삼킨다.
+                try
+                {
+                    // 12초 상한으로 잘린 직후 워커가 남은 소리로 두 번째 발화를 또 방출할 수 있다.
+                    // 첫 건이 아래에서 토큰을 올리므로 두 번째 건은 여기서 조용히 버려진다(재시작 뒤에도 안전).
+                    if (token != _beginToken) return;
+                    _beginToken++;
+                    var cb = _onUtterance;
+                    Teardown();
+                    cb?.Invoke(audio);
+                }
+                catch (Exception e) { DebugLog.Verbose("[Sampler] 콜백 예외: " + e); }
+            });
+        }
 
+        /// <summary>파이프라인·워커·마이크만 되돌린다 — VAD 어댑터는 캐시라 OnDestroy에서만 해제한다.</summary>
         void Teardown()
         {
             IsRecording = false;
@@ -132,7 +170,6 @@ namespace OpenMascotAI.AudioBridge
             }
             if (_pipeline != null) { _pipeline.UtteranceReady -= OnUtteranceReady; _pipeline = null; }
             _worker?.Dispose(); _worker = null;
-            _vad?.Dispose(); _vad = null;
         }
     }
 }
