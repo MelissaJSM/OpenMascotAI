@@ -61,7 +61,7 @@ def _fetch_memory_state():
     conn = sqlite3.connect(server_config.DB_PATH)
     try:
         return conn.execute(
-            "SELECT window_start_log_id, summary, last_summary_log_id "
+            "SELECT window_start_log_id, last_fact_log_id "
             "FROM memoryState WHERE id = 1").fetchone()
     finally:
         conn.close()
@@ -208,7 +208,7 @@ def test_log_delete_all_resets_memory_state(db_env):
     _insert("q2", "a2", "2026-01-01 11:00:00")
     conn = sqlite3.connect(server_config.DB_PATH)
     conn.execute("UPDATE memoryState SET window_start_log_id = 7, "
-                 "summary = '요약', last_summary_log_id = 5 WHERE id = 1")
+                 "last_fact_log_id = 5 WHERE id = 1")
     conn.commit()
     conn.close()
 
@@ -218,7 +218,7 @@ def test_log_delete_all_resets_memory_state(db_env):
     assert ws.sent[0] == {"op": "log_delete_all_result", "request_id": "da1",
                           "ok": True}
     assert _fetch_logs() == []
-    assert _fetch_memory_state() == (0, "", 0)
+    assert _fetch_memory_state() == (0, 0)
 
 
 def test_log_delete_all_partial_failure_is_atomic(db_env, monkeypatch):
