@@ -154,24 +154,37 @@ function onModelChange(keepLora) {
 
 function renderLoraOptions(entry, keepLora) {
   const sel = document.getElementById("llm-lora-select");
-  const wanted = keepLora !== undefined ? keepLora : sel.value;
+  // 이전 선택이 비어 있으면 저장값으로 되돌아간다 — 폴더를 옮긴 직후 "아무것도 안 고른" 한 프레임이
+  // 저장된 LoRA를 (없음)으로 지워 버리지 않게.
+  const wanted = keepLora !== undefined ? keepLora : (sel.value || last.LORA_PATH);
   sel.textContent = "";
   sel.add(new Option(NONE_TEXT, ""));
   for (const l of (entry && entry.loras) || []) sel.add(new Option(l.name, l.path));
-  // 이전 선택(또는 저장값)이 새 목록에 있으면 유지, 없으면 "(없음)"
-  const hit = Array.from(sel.options).find((o) => normPath(o.value) === normPath(wanted));
+  // 이전 선택(또는 저장값)이 새 목록에 있으면 유지. 경로가 통째로 달라도(폴더 이동) 파일명이 같으면 같은 LoRA로 본다.
+  const base = (p) => normPath(p).split("\\").pop();
+  const options = Array.from(sel.options);
+  const hit = options.find((o) => normPath(o.value) === normPath(wanted))
+           || (wanted ? options.find((o) => o.value && base(o.value) === base(wanted)) : undefined);
   sel.value = hit ? hit.value : "";
 }
 
 function syncMtp(entry) {
   const hasMtp = Boolean(entry && entry.mtp);
   document.getElementById("llm-mtp-group").disabled = !hasMtp;
-  if (!hasMtp) setRadio("llm-mtp", false);
+  // 선택이 아예 없을 때(entry === null)는 값을 건드리지 않는다 — 저장된 폴더를 고를 수 없는 한 프레임이
+  // MTP 저장값을 아니오로 뒤집으면 안 된다. 폴더는 있는데 MTP 파일이 없을 때만 끈다.
+  if (entry && !entry.mtp) setRadio("llm-mtp", false);
 }
 
 function renderSummary(entry) {
   const el = document.getElementById("llm-model-summary");
-  if (!entry) { el.textContent = ""; return; }
+  if (!entry) {
+    // 저장된 폴더를 고를 수 없어 아무것도 선택되지 않은 상태 — 저장값은 collect()가 그대로 유지한다고 알린다
+    el.textContent = last.LOCATION
+      ? `저장된 설정 유지(목록에서 다시 선택 전까지) — LoRA ${last.LORA_PATH ? "있음" : "없음"} · MTP ${last.MTP_ENABLED ? "켜짐" : "꺼짐"}`
+      : "";
+    return;
+  }
   if (entry.status !== "ok") { el.textContent = `문제: ${entry.problem}`; return; }
   el.textContent = `코어: ${entry.model_file} · mmproj ${entry.mmproj ? "✓" : "없음"} · MTP ${entry.mtp ? "✓" : "없음"}`;
 }

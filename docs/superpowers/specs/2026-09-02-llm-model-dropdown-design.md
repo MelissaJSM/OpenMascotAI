@@ -149,7 +149,7 @@ SWA 전체 캐시  (네)(아니오)   ← 그대로
   `hf_files`·필수 일괄에서 제외. `test_downloads.py`: 스냅샷 키 수 12 → 22, 빈 리포 미업로드 보고, `save_dir` 생성.
 - `tests/runtime/test_server_config.py`·`tests/db/test_sql_register.py`·`test_sql_filter.py`: `STOCK_MODE`
   제거(`hasattr` 가드·`_BOOL_SENTINELS`·필수 컬럼 목록·`llm_stock_mode` DROP 마이그레이션).
-- `tests/manager/test_supervisor_launch_ctx.py`: LoRA 빈 값이면 `--lora` 없이 기동, 지정 시 포함.
+- `tests/manager/test_supervisor.py`: LoRA 빈 값·지정 값이 그대로 `resolve_model_files`에 가고 `stock_mode=False` 고정.
 - `tests/test_web_ui_static.py`: `llm-find`/`llm-auto`/`-clear` 잔재 없음, 드롭다운 `id`·툴팁 문구 존재,
   `LoRA` 하위 탭·`lora_items` 배선.
 

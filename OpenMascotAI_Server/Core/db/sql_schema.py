@@ -209,7 +209,10 @@ def ensure_schema(conn) -> dict:
             # 순정 모드 제거(2026-09-02): 순정=1이던 DB는 LoRA 경로를 비워야 뜻이 보존된다.
             # 컬럼을 떨어뜨리기 전에 값부터 옮긴다(소멸 컬럼이라 VALUE_MIGRATIONS에는 둘 수 없다).
             if table == "serverSettings" and "llm_stock_mode" in existing:
-                conn.execute("UPDATE serverSettings SET llm_lora_path = '' WHERE llm_stock_mode = 1")
+                cleared = conn.execute(
+                    "UPDATE serverSettings SET llm_lora_path = '' WHERE llm_stock_mode = 1").rowcount
+                if cleared:
+                    report["migrated"].append("순정 모드 → LoRA 경로 비움")
 
             # 소멸 컬럼 정리 — 새 DB에는 애초에 없고, 기존 DB에서만 1회 떨어진다.
             # (DROP COLUMN은 SQLite 3.35+ — 파이썬 3.11 내장 sqlite면 항상 지원)
@@ -222,7 +225,7 @@ def ensure_schema(conn) -> dict:
     for seed in _SEED_SQL:
         conn.execute(seed)
 
-    report["migrated"] = apply_value_migrations(conn)
+    report["migrated"] += apply_value_migrations(conn)
 
     conn.commit()
     return report

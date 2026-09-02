@@ -1,5 +1,6 @@
-"""'자동 선택'용: 선택한 폴더에서 코어 모델/mmproj/LoRA/MTP GGUF를 규칙 기반으로 찾는다.
-2026-09-02부터는 관리 UI의 모델 드롭다운(GET /api/models/llm)이 이 규칙으로 Models/LLM/ 하위 폴더를 나열한다.
+"""모델 폴더 스캔: 폴더 안의 코어 모델/mmproj/LoRA/MTP GGUF를 파일명 규칙으로 배정한다.
+관리 UI의 모델 드롭다운(GET /api/models/llm)이 이 규칙으로 Models/LLM/ 하위 폴더를 나열한다
+(2026-09-02 이전의 '자동 선택' 버튼도 같은 규칙을 썼다).
 
 네 파일은 모두 같은 폴더에 두고, 파일명으로 구분한다 (우선순위 mmproj → mtp → lora).
   - mmproj: 파일명에 'mmproj'가 포함된 *.gguf (비전 프로젝터)

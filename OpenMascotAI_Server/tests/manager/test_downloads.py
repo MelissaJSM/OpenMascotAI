@@ -146,6 +146,8 @@ def test_hf_repo_job_cancel_keeps_lora_files_in_same_model_folder(tmp_path):
         f.write("x")
     with open(os.path.join(job.save_dir, "lucia-gemma4_31b.lora.gguf"), "w") as f:
         f.write("x")
+    with open(os.path.join(job.save_dir, "hiyori-gemma4_31b.lora.gguf.part"), "w") as f:
+        f.write("x")   # LoRA 잡이 받다 만 조각 — 완성본이 아니므로 같이 치운다
 
     job._on_cancelled()
 

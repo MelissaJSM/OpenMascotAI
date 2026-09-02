@@ -78,10 +78,11 @@ def test_stock_mode_on_clears_lora_path_before_column_drop(tmp_path):
     conn.execute("ALTER TABLE serverSettings ADD COLUMN llm_stock_mode INTEGER DEFAULT 0")
     conn.execute("UPDATE serverSettings SET llm_stock_mode = 1, "
                  "llm_lora_path = 'C:/m/lucia.lora.gguf' WHERE id = 1")
-    ensure_schema(conn)
+    report = ensure_schema(conn)
     row = conn.execute("SELECT llm_lora_path FROM serverSettings WHERE id = 1").fetchone()
     assert row[0] == ""
     assert "llm_stock_mode" not in _cols(conn, "serverSettings")
+    assert "순정 모드 → LoRA 경로 비움" in report["migrated"]     # DB 탭 결과에 보고된다
 
 
 def test_stock_mode_off_preserves_lora_path_on_column_drop(tmp_path):

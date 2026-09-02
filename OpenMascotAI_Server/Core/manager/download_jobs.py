@@ -212,7 +212,8 @@ class HfRepoJob(BaseJob):
         try:
             if os.path.exists(self.save_dir):
                 for name in os.listdir(self.save_dir):
-                    if "lora" in name.lower():
+                    low = name.lower()
+                    if "lora" in low and low.endswith(".gguf"):   # 완성본만 — .part는 이 잡 것처럼 치운다
                         continue
                     entry = os.path.join(self.save_dir, name)
                     if os.path.isdir(entry):
