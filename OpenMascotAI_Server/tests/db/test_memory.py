@@ -492,6 +492,7 @@ def test_format_memory_block_drops_oldest_updated_first_when_over_budget():
              _fact(3, "중간" * 10, updated_at="2026-09-02 00:00:00")]
     header = len(memory.MEMORY_BLOCK_HEADER)
     line = len("- (기타) " + "새것" * 10) + 1
+    # max_tokens = 2건 렌더 길이와 정확히 같음(> 비교라 2건은 통과, 3건은 초과)
     block = memory.format_memory_block(facts, FakeTokenizer(), max_tokens=header + line * 2)
     assert "옛것" not in block and "새것" in block and "중간" in block
     assert block.index("새것") < block.index("중간")            # 남은 항목은 원래 순서(id) 유지
@@ -512,7 +513,7 @@ def test_build_extract_messages_lists_facts_with_ids_and_dates_dialog(monkeypatc
     assert "[현재 기억 목록] (2/80건)" in body
     assert "#12 (인적사항) 사용자는 서울에 산다" in body
     assert "#15 (약속·일정) [직접 작성] 2026-09-09 병원 예약" in body
-    assert "--- 2026-09-02 ---\nuser: 안녕\nassistant: 안녕하세요\n--- 2026-09-03 ---\nuser: 고양이 데려왔어" in body
+    assert "--- 2026-09-02 (수) ---\nuser: 안녕\nassistant: 안녕하세요\n--- 2026-09-03 (목) ---\nuser: 고양이 데려왔어" in body
     assert MARKER not in body
 
 
@@ -664,3 +665,83 @@ def test_run_pending_extraction_skips_when_already_running(extract_env):
     finally:
         memory._extract_lock.release()
     assert extract_env.fetch_memory_state()["last_fact_log_id"] == 0
+
+
+# ── 사실 기억: 리뷰 반영(교체 패턴·중복 update·bool id·표식 제거·요일·경고 억제·적용 실패 회계) ──
+
+
+def test_validate_patch_allows_add_replacing_deleted_content():
+    """delete #3 + 같은 내용 add(교체 패턴) — 삭제된 사실의 내용은 중복으로 보지 않는다."""
+    facts = [_fact(1, "기존"), _fact(3, "교체될 사실")]
+    raw = {"add": [{"content": "교체될 사실", "category": "event"}], "update": [], "delete": [3]}
+    patch = memory.validate_patch(raw, facts, max_count=80, max_chars=120)
+    assert patch == {"add": [{"content": "교체될 사실", "category": "event"}], "update": [], "delete": [3]}
+
+
+def test_validate_patch_duplicate_update_id_takes_first():
+    facts = [_fact(1, "원래")]
+    raw = {"add": [], "update": [{"id": 1, "content": "첫 갱신"}, {"id": 1, "content": "둘째 갱신"}], "delete": []}
+    assert memory.validate_patch(raw, facts, 80, 120)["update"] == [{"id": 1, "content": "첫 갱신"}]
+
+
+def test_validate_patch_update_to_another_facts_content_is_ignored():
+    facts = [_fact(1, "사실 A"), _fact(2, "사실 B")]
+    raw = {"add": [], "update": [{"id": 1, "content": "사실 B"}, {"id": 2, "content": "사실 B"}], "delete": []}
+    assert memory.validate_patch(raw, facts, 80, 120)["update"] == []
+
+
+def test_validate_patch_ignores_bool_ids():
+    facts = [_fact(1, "사실 1")]
+    raw = {"add": [], "update": [{"id": True, "content": "갱신"}], "delete": [True]}
+    assert memory.validate_patch(raw, facts, 80, 120) == {"add": [], "update": [], "delete": []}
+
+
+def test_sanitize_fact_content_strips_user_written_mark():
+    assert memory.sanitize_fact_content("[직접 작성] 사용자는  서울에 산다", 120) == "사용자는 서울에 산다"
+    assert memory.sanitize_fact_content("[직접 작성]", 120) is None
+
+
+def test_build_extract_messages_unparseable_date_is_unknown():
+    pairs = [{"id": 1, "user": "u", "assistant": "a", "userTime": "2026/09/03 10:00"}]
+    body = memory.build_extract_messages([], pairs)[1]["content"]
+    assert "--- 날짜 미상 ---" in body and "2026/09/03" not in body
+
+
+def test_format_memory_block_warns_only_when_dropped_count_changes(capsys):
+    memory._last_dropped_count = 0
+    facts = [_fact(1, "새것" * 10, updated_at="2026-09-03 00:00:00"),
+             _fact(2, "옛것" * 10, updated_at="2026-09-01 00:00:00"),
+             _fact(3, "중간" * 10, updated_at="2026-09-02 00:00:00")]
+    budget = len(memory.MEMORY_BLOCK_HEADER) + (len("- (기타) " + "새것" * 10) + 1) * 2
+    memory.format_memory_block(facts, FakeTokenizer(), budget)
+    memory.format_memory_block(facts, FakeTokenizer(), budget)
+    assert capsys.readouterr().out.count("건 제외") == 1        # 같은 1건 제외 — 두 번째는 침묵
+    memory.format_memory_block(facts, FakeTokenizer(), 10_000)  # 초과 없음 → 0으로 조용히 복귀
+    memory.format_memory_block(facts, FakeTokenizer(), budget)
+    assert capsys.readouterr().out.count("건 제외") == 1        # 0→1로 바뀌었으니 다시 찍힌다
+
+
+def test_run_pending_extraction_apply_failure_counts_and_skips_after_max(extract_env, monkeypatch):
+    extract_env.insert_log("u", "a", "neutral")
+    monkeypatch.setattr(extract_env, "apply_fact_patch", lambda *a, **k: False)
+    for n in (1, 2):
+        assert memory.run_pending_extraction(extract_env, lambda m: _patch_json()) is False
+        assert extract_env.fetch_memory_state()["last_fact_log_id"] == 0
+        assert memory._batch_failures == {1: n}
+    assert memory.run_pending_extraction(extract_env, lambda m: _patch_json()) is False   # 3회째 — 건너뜀
+    assert extract_env.fetch_memory_state()["last_fact_log_id"] == 1
+    assert memory._batch_failures == {}
+
+
+def test_batch_failures_tracks_only_current_batch(extract_env):
+    extract_env.insert_log("u1", "a1", "neutral")
+
+    def boom(messages):
+        raise RuntimeError("LLM down")
+
+    memory.run_pending_extraction(extract_env, boom)
+    assert memory._batch_failures == {1: 1}
+    extract_env.advance_fact_watermark(1)                      # 배치 1이 다른 경로로 끝났다고 치고
+    extract_env.insert_log("u2", "a2", "neutral")
+    memory.run_pending_extraction(extract_env, boom)
+    assert memory._batch_failures == {2: 1}                     # 옛 키 1은 남지 않는다

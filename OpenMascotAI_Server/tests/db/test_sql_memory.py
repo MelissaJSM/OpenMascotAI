@@ -130,3 +130,14 @@ def test_clear_facts_extracted_only_keeps_user_facts(db):
     assert _raw(db).execute("SELECT COUNT(*) FROM memoryFactSources").fetchone()[0] == 0
     assert db.clear_facts(extracted_only=False) == 1
     assert db.fetch_facts() == []
+
+
+def test_apply_fact_patch_delete_skips_user_facts(db):
+    """추출 중 관리 UI가 user로 바꾼 사실을 오래된 스냅샷 기반 delete가 지우지 못한다 (TOCTOU 방어)."""
+    db.apply_fact_patch({"add": [{"content": "추출된 사실", "category": "event"}], "update": [], "delete": []},
+                        source_log_ids=[1], watermark=1)
+    extracted_id = db.fetch_facts()[0]["id"]
+    user_id = db.insert_fact("직접 작성", "other")
+    assert db.apply_fact_patch({"add": [], "update": [], "delete": [user_id, extracted_id]},
+                               source_log_ids=[2], watermark=2) is True
+    assert [(f["id"], f["origin"]) for f in db.fetch_facts()] == [(user_id, "user")]

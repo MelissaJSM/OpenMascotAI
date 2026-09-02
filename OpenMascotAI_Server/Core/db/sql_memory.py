@@ -85,7 +85,8 @@ class MemoryFactsMixin:
         """검증된 패치(add/update/delete)를 한 트랜잭션으로 적용하고 워터마크를 전진한다.
 
         add는 origin=extracted + 출처 source_log_ids. update는 content 갱신 + (extracted면) 출처 누적 —
-        user 사실은 origin·출처를 건드리지 않는다(로그 삭제 면역 유지). delete는 사실 삭제 후 고아 출처 정리.
+        user 사실은 origin·출처를 건드리지 않는다(로그 삭제 면역 유지). delete는 extracted 사실만 지운다
+        (추출 중 관리 UI가 user로 바꾼 사실을 오래된 스냅샷 기반 delete가 지우지 못하게) — 이후 고아 출처 정리.
         """
         cur = self._cursor()
         if cur is None:
@@ -93,7 +94,7 @@ class MemoryFactsMixin:
         now = _now_str()
         try:
             for fact_id in patch.get("delete") or ():
-                cur.execute("DELETE FROM memoryFacts WHERE id = ?", (int(fact_id),))
+                cur.execute("DELETE FROM memoryFacts WHERE id = ? AND origin = 'extracted'", (int(fact_id),))
             for item in patch.get("update") or ():
                 cur.execute("UPDATE memoryFacts SET content = ?, updated_at = ? WHERE id = ?",
                             (item["content"], now, int(item["id"])))

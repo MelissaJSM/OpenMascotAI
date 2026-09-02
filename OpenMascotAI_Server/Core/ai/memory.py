@@ -9,6 +9,7 @@
 import json
 import re
 import threading
+from datetime import datetime
 import Core.runtime.server_config as server_config
 from Core.ai.jarvis_tools import TOOL_SUMMARY_PREFIX
 
@@ -59,13 +60,21 @@ FACT_CATEGORY_LABELS = {
 
 MEMORY_BLOCK_HEADER = (
     "[기억하고 있는 사실]\n"
-    "이전 대화에서 알게 된 사실입니다. 자연스럽게 참고하되, 목록을 읽어주듯 나열하지 마십시오."
+    "사용자에 대해 기억하고 있는 사실입니다. 자연스럽게 참고하되, 목록을 읽어주듯 나열하지 마십시오."
 )
+# 추출 프롬프트의 기억 목록에서 직접 작성(origin=user) 항목에 붙는 표식. 모델이 update content에
+# 그대로 복사해 넣는 경우가 있어 sanitize_fact_content가 걷어낸다.
+USER_WRITTEN_MARK = "[직접 작성]"
+# 추출 프롬프트 날짜 구분선의 요일 (datetime.weekday: 월=0)
+_WEEKDAY_KO = ("월", "화", "수", "목", "금", "토", "일")
 
 # 추출은 프로세스 내에서 동시에 하나만 실행한다 (중복 실행 시 lost-update 방지)
 _extract_lock = threading.Lock()
-# 배치 시작 log id → 연속 실패 횟수. 프로세스 메모리 — 재시작이면 0부터(무해).
+# 배치 시작 log id → 연속 실패 횟수. 동시에 한 배치만 추적한다(새 키로 시작할 때 다른 키는 지운다).
+# 프로세스 메모리 — 재시작이면 0부터(무해).
 _batch_failures = {}
+# format_memory_block이 마지막으로 제외한 건수 — 매 턴 같은 경고를 찍지 않기 위한 기억.
+_last_dropped_count = 0
 
 # llama-server json_schema 파라미터로 전달 — 출력이 문법 수준에서 강제된다(관찰 모드와 같은 경로).
 EXTRACT_JSON_SCHEMA = {
@@ -91,7 +100,8 @@ EXTRACT_SYSTEM_PROMPT = (
     "당신은 캐릭터 자아를 버리고 대화에서 오래 기억할 사실만 골라내는 엔진입니다.\n\n"
     "[규칙]\n"
     "1. 사용자의 인적 사항(profile), 취향(preference), 관계·가족·친구·반려동물(relationship), "
-    "약속·일정(plan), 중요한 사건(event)만 기억합니다. 인사·잡담·일회성 감상·캐릭터의 말은 기억하지 않습니다.\n"
+    "약속·일정(plan), 중요한 사건(event)만 기억합니다. 인사·잡담·일회성 감상·캐릭터의 말은 기억하지 않습니다. "
+    "\"assistant:\" 줄은 캐릭터의 말입니다.\n"
     "2. 각 사실은 3인칭 한 문장(120자 이하)으로 씁니다. \"사용자는 …\" 형태.\n"
     "3. 시점이 중요한 사실(약속·일정·사건)은 그 대화의 날짜를 기준으로 절대 날짜(YYYY-MM-DD)를 내용에 "
     "포함합니다. \"내일\"·\"다음주\" 같은 상대 표현은 절대 날짜로 바꿉니다.\n"
@@ -111,6 +121,20 @@ def _category_rank(category) -> int:
 
 def _category_label(category) -> str:
     return FACT_CATEGORY_LABELS.get(category, FACT_CATEGORY_LABELS["other"])
+
+
+def _is_fact_id(value) -> bool:
+    # bool은 int의 하위형이라 True가 id 1로 통과한다 — 명시적으로 배제
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _date_label(date) -> str:
+    """추출 프롬프트 구분선 라벨 — "YYYY-MM-DD (요일)". 파싱 실패(빈 값 포함)는 "날짜 미상"."""
+    try:
+        parsed = datetime.strptime(date, "%Y-%m-%d")
+    except (TypeError, ValueError):
+        return "날짜 미상"
+    return f"{date} ({_WEEKDAY_KO[parsed.weekday()]})"
 
 
 def select_visible_facts(facts, window_start_log_id):
@@ -133,7 +157,11 @@ def _fact_line(fact) -> str:
 
 
 def format_memory_block(facts, tokenizer, max_tokens) -> str:
-    """[기억하고 있는 사실] 블록. 상한을 넘으면 updated_at이 오래된 것부터 뺀다(남은 순서는 유지)."""
+    """[기억하고 있는 사실] 블록. 상한을 넘으면 updated_at이 오래된 것부터 뺀다(남은 순서는 유지).
+
+    상한 초과 경고는 매 턴 반복되므로 제외 건수가 바뀔 때만 찍는다(_last_dropped_count).
+    """
+    global _last_dropped_count
     if not facts:
         return ""
     kept = list(facts)
@@ -146,12 +174,16 @@ def format_memory_block(facts, tokenizer, max_tokens) -> str:
         while len(kept) > 1 and estimate_tokens(render(kept), tokenizer) > max_tokens:
             dropped = by_age.pop(0)
             kept = [f for f in kept if f["id"] != dropped["id"]]
-        print(f"⚠️ [기억] 프롬프트 상한 {max_tokens}토큰 초과 — 오래된 {len(facts) - len(kept)}건 제외")
+    dropped_count = len(facts) - len(kept)
+    if dropped_count != _last_dropped_count:
+        _last_dropped_count = dropped_count
+        if dropped_count:
+            print(f"⚠️ [기억] 프롬프트 상한 {max_tokens}토큰 초과 — 오래된 {dropped_count}건 제외")
     return render(kept)
 
 
 def build_extract_messages(facts, pairs):
-    """현재 기억 목록(id 포함) + 새 대화(날짜 구분선)로 추출 요청 메시지를 만든다.
+    """현재 기억 목록(id 포함) + 새 대화(날짜·요일 구분선)로 추출 요청 메시지를 만든다.
 
     user 칸은 원문 그대로 쓴다 — 관찰·알림 행(BACKGROUND_EVENT_USER)은 run_pending_extraction이
     미리 걸러내므로 여기까지 오지 않는다. assistant는 도구 요약 줄을 걷어낸다(strip_tool_summary).
@@ -159,18 +191,18 @@ def build_extract_messages(facts, pairs):
     if facts:
         lines = []
         for f in facts:
-            mark = " [직접 작성]" if f.get("origin") == "user" else ""
+            mark = f" {USER_WRITTEN_MARK}" if f.get("origin") == "user" else ""
             lines.append(f"#{f['id']} ({_category_label(f.get('category'))}){mark} {f['content']}")
         fact_text = "\n".join(lines)
     else:
         fact_text = "(없음)"
 
-    dialog, last_date = [], None
+    dialog, last_label = [], None
     for p in pairs:
-        date = (p.get("userTime") or "")[:10] or "날짜 미상"
-        if date != last_date:
-            dialog.append(f"--- {date} ---")
-            last_date = date
+        label = _date_label((p.get("userTime") or "")[:10])
+        if label != last_label:
+            dialog.append(f"--- {label} ---")
+            last_label = label
         dialog.append(f"user: {p['user']}")
         dialog.append(f"assistant: {strip_tool_summary(p['assistant'])}")
 
@@ -186,10 +218,11 @@ def build_extract_messages(facts, pairs):
 
 
 def sanitize_fact_content(text, max_chars):
-    """사실 한 줄 정제 — 공백 접기·strip·길이 자르기. 빈 값·대화체 잔재·서버 표식은 None."""
+    """사실 한 줄 정제 — [직접 작성] 표식 제거·공백 접기·strip·길이 자르기.
+    빈 값·대화체 잔재·서버 표식은 None."""
     if not isinstance(text, str):
         return None
-    s = _WS_RUN.sub(" ", text).strip()
+    s = _WS_RUN.sub(" ", text.replace(USER_WRITTEN_MARK, " ")).strip()
     if not s or _DIALOG_REMNANT_PATTERN.search(s):
         return None
     if s.startswith(TOOL_SUMMARY_PREFIX) or s.startswith(CANCELLED_MARKER_PREFIX):
@@ -198,31 +231,38 @@ def sanitize_fact_content(text, max_chars):
 
 
 def validate_patch(raw, facts, max_count, max_chars) -> dict:
-    """모델 패치를 정제한다 — 없는 id·직접 작성 삭제·중복·빈 내용·상한 초과를 걸러낸 add/update/delete."""
+    """모델 패치를 정제한다 — 없는 id·직접 작성 삭제·중복·빈 내용·상한 초과를 걸러낸 add/update/delete.
+
+    delete를 먼저 확정한 뒤 "남는 사실"의 내용으로 중복을 검사한다 — 모델이 "delete #3 + 같은 내용 add"로
+    항목을 교체하는 패턴이 중복으로 버려져 사실이 사라지지 않게. update는 같은 id의 첫 채택 항목만 받고,
+    다른 사실과 같은 내용으로의 갱신(자기 내용 그대로 포함)은 무시한다.
+    """
     patch = {"add": [], "update": [], "delete": []}
     if not isinstance(raw, dict):
         return patch
     by_id = {f["id"]: f for f in facts}
-    existing = {f["content"] for f in facts}
 
     for fid in raw.get("delete") or []:
-        if not isinstance(fid, int) or fid not in by_id:
+        if not _is_fact_id(fid) or fid not in by_id:
             continue
         if by_id[fid].get("origin") == "user":
             print(f"⚠️ [기억] 직접 작성 항목 #{fid} 삭제 요청 무시")
             continue
         patch["delete"].append(fid)
     deleted = set(patch["delete"])
+    existing = {f["content"] for f in facts if f["id"] not in deleted}
 
+    seen_update_ids = set()
     for item in raw.get("update") or []:
         if not isinstance(item, dict):
             continue
         fid = item.get("id")
-        if not isinstance(fid, int) or fid not in by_id or fid in deleted:
+        if not _is_fact_id(fid) or fid not in by_id or fid in deleted or fid in seen_update_ids:
             continue
         content = sanitize_fact_content(item.get("content"), max_chars)
-        if content is None or content == by_id[fid]["content"]:
+        if content is None or content in existing:
             continue
+        seen_update_ids.add(fid)
         patch["update"].append({"id": fid, "content": content})
         existing.add(content)
 
@@ -243,6 +283,23 @@ def validate_patch(raw, facts, max_count, max_chars) -> dict:
         existing.add(content)
         count += 1
     return patch
+
+
+def _note_batch_failure(db, batch_key, watermark, reason) -> None:
+    """배치 실패 회계 — 연속 실패가 상한에 이르면 워터마크를 전진해 그 배치를 건너뛴다.
+
+    동시에 한 배치만 추적한다: 카운트를 올리기 전에 다른 키를 지운다(워터마크가 이미 전진했으니
+    그 배치는 끝난 것). 상한 도달 시 키를 남기지 않는다.
+    """
+    n = _batch_failures.get(batch_key, 0) + 1
+    _batch_failures.clear()
+    limit = server_config.LLM.MEMORY_BATCH_MAX_FAILURES
+    if n >= limit:
+        print(f"⚠️ [기억] 배치(log {batch_key}~{watermark}) {n}회 연속 실패 — 건너뜀: {reason}")
+        db.advance_fact_watermark(watermark)
+    else:
+        _batch_failures[batch_key] = n
+        print(f"⚠️ [기억] {reason} ({n}/{limit}, 다음 턴 재시도)")
 
 
 def run_pending_extraction(db, llm_call) -> bool:
@@ -284,23 +341,18 @@ def run_pending_extraction(db, llm_call) -> bool:
                 return False
             parsed = json.loads(raw)
         except Exception as e:
-            n = _batch_failures.get(batch_key, 0) + 1
-            if n >= cfg.MEMORY_BATCH_MAX_FAILURES:
-                print(f"⚠️ [기억] 배치(log {batch_key}~{watermark}) {n}회 연속 실패 — 건너뜀: {e}")
-                _batch_failures.pop(batch_key, None)
-                db.advance_fact_watermark(watermark)
-            else:
-                _batch_failures[batch_key] = n
-                print(f"⚠️ [기억] 추출 실패 {n}/{cfg.MEMORY_BATCH_MAX_FAILURES} (다음 턴 재시도): {e}")
+            _note_batch_failure(db, batch_key, watermark, f"추출 실패: {e}")
             return False
-        _batch_failures.pop(batch_key, None)
 
         patch = validate_patch(parsed, facts, cfg.MEMORY_FACTS_MAX_COUNT, cfg.MEMORY_FACT_MAX_CHARS)
-        ok = db.apply_fact_patch(patch, [p["id"] for p in pairs], watermark)
-        if ok:
-            print(f"🧠 [기억 갱신] +{len(patch['add'])} ~{len(patch['update'])} -{len(patch['delete'])} "
-                  f"(log id {watermark}까지)")
-        return ok
+        if not db.apply_fact_patch(patch, [p["id"] for p in pairs], watermark):
+            # 적용 실패도 같은 회계를 탄다 — 아니면 워터마크가 멈춘 채 매 턴 같은 배치로 LLM을 부른다
+            _note_batch_failure(db, batch_key, watermark, "패치 적용 실패")
+            return False
+        _batch_failures.pop(batch_key, None)
+        print(f"🧠 [기억 갱신] +{len(patch['add'])} ~{len(patch['update'])} -{len(patch['delete'])} "
+              f"(log id {watermark}까지)")
+        return True
     finally:
         _extract_lock.release()
 
