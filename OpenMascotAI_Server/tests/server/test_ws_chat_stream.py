@@ -276,3 +276,15 @@ def test_cancel_during_context_fetch_skips_llm(env, monkeypatch):
     end = ws.frames("chat_end")[0]
     assert end["segments"] == 0 and end["error"] == "superseded" and end["req_id"] == "r-3"
     assert not env.logged
+
+
+def test_prepare_failure_releases_turn_registry(env, monkeypatch):
+    """handle_chat이 진입 즉시 begin한 턴은 준비 단계 예외에도 finally로 정리된다 — 레지스트리 누수 방지."""
+    def boom(db, tok, ctx):
+        raise RuntimeError("db down")
+
+    monkeypatch.setattr(chat.memory, "fetch_chat_context", boom)
+    ws = FakeWebSocket()
+    asyncio.run(chat.handle_chat(ws, {"text": "hi", "req_id": "r-4"}, conn_key="c1"))
+    assert ws.frames("error")[0]["req_id"] == "r-4"    # 종결 프레임 1건(error)으로 끝난다
+    assert stream_sessions.cancel("c1") is False       # 등록된 턴이 남아 있지 않다

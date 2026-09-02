@@ -94,6 +94,11 @@ async def _handle_chat_body(websocket: WebSocket, data: dict, conn_key: str, tex
         recent_logs, past_summary = await asyncio.to_thread(
             memory.fetch_chat_context, db, llm_handler.GLOBAL_TOKENIZER, _context_tokens()
         )
+    except Exception as e:
+        # 컨텍스트 조회 실패도 종결 프레임 1건으로 끝낸다 — 클라 대기 회계(req_id)가 TTL까지 막히지 않게
+        logger.warning(f"⚠️ Chat 컨텍스트 조회 실패: {e}")
+        await ws_error(websocket, str(e), req_id=req_id)
+        return
     finally:
         db.close()
 
@@ -830,13 +835,7 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
         # 단, 클라이언트의 채팅 대기 회계(chat 1건 = 종결 프레임 1건)를 위해
         # 종결 프레임 1건은 보낸다 — 디스패처가 직렬이라 새 chat의 첫 프레임보다 먼저 도착한다.
         logger.info(f"[JARVIS] 진행 중이던 자비스 턴이 새 chat으로 선점됨 (conn={conn_key})")
-        try:
-            await websocket.send_json({
-                "op": "chat_end", "turn_id": "", "llm_response": "",
-                "emotion": "", "segments": 0, "error": "superseded",
-            })
-        except Exception:
-            pass
+        await send_chat_superseded(websocket)     # 레거시 경로 — req_id 없음(구 계약 그대로)
     except Exception as e:
         logger.warning(f"⚠️ {label} Chat Failed: {e}")
         await ws_error(websocket, str(e))
