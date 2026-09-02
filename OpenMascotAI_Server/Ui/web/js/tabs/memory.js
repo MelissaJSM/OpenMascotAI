@@ -5,6 +5,8 @@
 //   · 카드 2: 목록 표(분류·내용·상태·출처·갱신) — 행별 [수정](인라인)·[삭제], 추가 폼, [기억 전체 초기화](confirm 2중)
 //   · 상태: 직접 작성(user) / 노출 중(프롬프트에 들어감) / 윈도우 안(숨김 — 출처 대화 원문이 아직 히스토리에 있음)
 //   · 렌더는 전부 textContent — 서버/DB 문자열을 HTML로 해석하지 않는다 (XSS 차단, sql/browser.js 관례)
+//   · 요청은 busy 플래그로 직렬화하고 진행 중인 버튼은 잠근다 — 더블클릭·IME 조합 Enter 이중 발화 방지
+//   · 편집 중(editingId)에는 새로고침·다른 행 수정·삭제를 막는다 — 입력 중인 내용이 렌더로 날아가지 않게
 //   · 편집은 메인 서버 재시작 없이 다음 턴부터 반영된다(메인 서버가 매 턴 DB를 읽는다)
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
@@ -17,9 +19,11 @@ const CATEGORIES = [
   ["plan", "약속·일정"], ["event", "사건"], ["other", "기타"],
 ];
 const LABEL = Object.fromEntries(CATEGORIES);
+const EDITING_WARN = "편집 중인 항목이 있습니다 — 먼저 저장 또는 취소하세요";
 
 let facts = [];          // GET /api/memory/facts 응답의 facts
 let editingId = null;    // 인라인 편집 중인 사실 id (없으면 null)
+let busy = false;        // 요청 진행 중 — 재진입(더블클릭·Enter 반복) 차단
 
 function tabLog(message, css) {
   const pane = document.getElementById("mem-log");
@@ -36,8 +40,25 @@ function log(message, css = "log-info") {
   tabLog(message, css);
 }
 
+// 고정 목록(CATEGORIES)만으로 option을 만든다 — 서버 문자열은 들어오지 않는다.
+// selected가 목록 밖이면 "other"를 고른다(서버가 모르는 분류를 돌려줘도 빈 select가 되지 않게).
 function categoryOptions(selected) {
-  return CATEGORIES.map(([v, l]) => `<option value="${v}"${v === selected ? " selected" : ""}>${l}</option>`).join("");
+  const pick = LABEL[selected] ? selected : "other";
+  return CATEGORIES.map(([v, l]) => `<option value="${v}"${v === pick ? " selected" : ""}>${l}</option>`).join("");
+}
+
+// 요청 1건을 busy로 감싼다 — 진행 중이면 무시, 버튼은 끝날 때까지 잠근다.
+// (버튼이 렌더로 교체돼 떨어져 나가도 복구는 무해하다)
+async function withBusy(button, fn) {
+  if (busy) return;
+  busy = true;
+  if (button) button.disabled = true;
+  try {
+    await fn();
+  } finally {
+    busy = false;
+    if (button) button.disabled = false;
+  }
 }
 
 // ── DOM 조립 ─────────────────────────────────────────────────────────────────
@@ -68,18 +89,19 @@ export function init(_state) {
       <div class="row">
         <div class="field"><label>분류</label>
           <select id="mem-add-category">${categoryOptions("other")}</select></div>
-        <input type="text" id="mem-add-content" class="grow" maxlength="120"
+        <input type="text" id="mem-add-content" class="grow" maxlength="120" aria-label="새 기억 내용"
                placeholder="예: 사용자는 고양이 모카를 키운다">
         <button id="mem-add" class="accent">추가</button>
       </div>
       <div class="row"><div id="mem-grid" class="sqlb-grid grow"></div></div>
     </div>`;
 
-  document.getElementById("mem-refresh").addEventListener("click", refresh);
+  document.getElementById("mem-refresh").addEventListener("click", onRefresh);
   document.getElementById("mem-clear").addEventListener("click", onClear);
   document.getElementById("mem-add").addEventListener("click", onAdd);
   document.getElementById("mem-add-content").addEventListener("keydown", (ev) => {
-    if (ev.key === "Enter") onAdd();
+    // 한글 IME 조합 확정 Enter(isComposing)는 무시 — 확정 후 두 번째 Enter만 추가로 친다
+    if (ev.key === "Enter" && !ev.isComposing) onAdd();
   });
   refresh();
 }
@@ -97,20 +119,32 @@ export function collectConfig() {
 }
 
 // ── 조회·렌더 ────────────────────────────────────────────────────────────────
+// 내부 조회 — 편집 동작 뒤에 부르므로 busy를 잡지 않는다(호출자의 busy 안에서 돈다).
 async function refresh() {
+  const stats = document.getElementById("mem-stats");
   try {
     const out = await api.get("/api/memory/facts");
     if (!out.ok) {
+      stats.textContent = "조회 실패 — 서버 로그 확인";
       log(`기억 조회 실패: ${out.error || "알 수 없는 오류"}`, "log-error");
       return;
     }
     facts = out.facts || [];
-    document.getElementById("mem-stats").textContent =
-      `기억 ${out.count} / ${out.max}건 · 윈도우 경계 log ${out.window_start_log_id} · 추출 log ${out.last_fact_log_id}까지`;
+    stats.textContent =
+      `기억 ${out.count ?? facts.length} / ${out.max ?? "-"}건 · 윈도우 경계 log ${out.window_start_log_id ?? "-"}` +
+      ` · 추출 log ${out.last_fact_log_id ?? "-"}까지` +
+      (out.enabled === false ? " · 장기기억 꺼짐(설정 적용 전)" : "");
     renderGrid();
   } catch (err) {
+    stats.textContent = "조회 실패 — 서버 로그 확인";
     log(`기억 조회 요청 실패: ${err.message}`, "log-error");
   }
+}
+
+// [새로고침] — 편집 중이면 입력이 날아가므로 막는다
+function onRefresh() {
+  if (editingId !== null) { log(EDITING_WARN, "log-warning"); return; }
+  return withBusy(document.getElementById("mem-refresh"), refresh);
 }
 
 function statusOf(f) {
@@ -132,6 +166,7 @@ function renderGrid() {
   const hr = table.createTHead().insertRow();
   for (const h of ["#", "분류", "내용", "상태", "출처", "갱신", "작업"]) {
     const th = document.createElement("th");
+    th.scope = "col";
     th.textContent = h;
     hr.appendChild(th);
   }
@@ -144,6 +179,12 @@ function renderGrid() {
   }
   for (const f of facts) tbody.appendChild(f.id === editingId ? editRow(f) : viewRow(f));
   grid.appendChild(table);
+  // 편집 중이던 항목이 목록에서 사라졌으면(삭제·초기화·다른 클라이언트) 편집 상태를 정리한다
+  if (editingId !== null && !facts.some((f) => f.id === editingId)) editingId = null;
+  // 편집 행이 있으면 입력칸에 포커스 — 렌더 직후에는 레이아웃이 안 끝났을 수 있어 다음 프레임에
+  if (editingId !== null) {
+    requestAnimationFrame(() => grid.querySelector('input[type="text"]')?.focus());
+  }
 }
 
 function viewRow(f) {
@@ -153,16 +194,24 @@ function viewRow(f) {
   cell(tr, f.content, f.content);
   cell(tr, statusOf(f));
   const sources = f.sources || [];
-  cell(tr, sources.length ? `log ${sources.join(", ")}` : "—");
+  const sourceText = sources.length ? `log ${sources.join(", ")}` : "—";
+  cell(tr, sourceText, sources.length ? sourceText : "출처 대화 없음(직접 작성)");
   cell(tr, f.updated_at || "");
   const td = tr.insertCell();
   const edit = document.createElement("button");
   edit.textContent = "수정";
-  edit.addEventListener("click", () => { editingId = f.id; renderGrid(); });
+  edit.setAttribute("aria-label", `#${f.id} 수정`);
+  edit.addEventListener("click", () => {
+    if (editingId !== null) { log(EDITING_WARN, "log-warning"); return; }
+    editingId = f.id;
+    renderGrid();
+  });
   const del = document.createElement("button");
   del.textContent = "삭제";
   del.className = "danger";
-  del.addEventListener("click", () => onDelete(f));
+  del.setAttribute("aria-label", `#${f.id} 삭제`);
+  del.disabled = editingId !== null;       // 편집 중엔 다른 행 삭제 금지(행 밀림으로 편집 내용 유실 방지)
+  del.addEventListener("click", () => onDelete(f, del));
   td.append(edit, " ", del);
   return tr;
 }
@@ -172,12 +221,14 @@ function editRow(f) {
   cell(tr, String(f.id));
   const sel = document.createElement("select");
   sel.innerHTML = categoryOptions(f.category);     // 고정 목록(CATEGORIES)만 — 서버 문자열 아님
+  sel.setAttribute("aria-label", `#${f.id} 분류`);
   tr.insertCell().appendChild(sel);
   const input = document.createElement("input");
   input.type = "text";
   input.maxLength = 120;
   input.value = f.content;
   input.style.width = "100%";
+  input.setAttribute("aria-label", `#${f.id} 내용`);
   const tdContent = tr.insertCell();
   tdContent.colSpan = 4;
   tdContent.appendChild(input);
@@ -185,68 +236,81 @@ function editRow(f) {
   const save = document.createElement("button");
   save.textContent = "저장";
   save.className = "accent";
-  save.addEventListener("click", () => onSave(f.id, input.value, sel.value));
+  save.setAttribute("aria-label", `#${f.id} 저장`);
+  save.addEventListener("click", () => onSave(f.id, input.value, sel.value, save));
   const cancel = document.createElement("button");
   cancel.textContent = "취소";
+  cancel.setAttribute("aria-label", `#${f.id} 편집 취소`);
   cancel.addEventListener("click", () => { editingId = null; renderGrid(); });
   td.append(save, " ", cancel);
   input.addEventListener("keydown", (ev) => {
-    if (ev.key === "Enter") onSave(f.id, input.value, sel.value);
+    if (ev.key === "Enter" && !ev.isComposing) onSave(f.id, input.value, sel.value, save);
     if (ev.key === "Escape") { editingId = null; renderGrid(); }
   });
   return tr;
 }
 
 // ── 편집 동작 ────────────────────────────────────────────────────────────────
-async function onAdd() {
-  const input = document.getElementById("mem-add-content");
-  const content = input.value.trim();
-  const category = document.getElementById("mem-add-category").value;
-  if (!content) return;
-  try {
-    const out = await api.post("/api/memory/facts", { content, category });
-    if (!out.ok) { log(`기억 추가 실패: ${out.error}`, "log-error"); return; }
-    input.value = "";
-    log(`기억 추가: #${out.id} (${LABEL[category]}) ${content}`, "log-success");
-    await refresh();
-  } catch (err) {
-    log(`기억 추가 요청 실패: ${err.message}`, "log-error");
-  }
+function onAdd() {
+  return withBusy(document.getElementById("mem-add"), async () => {
+    const input = document.getElementById("mem-add-content");
+    const content = input.value.trim();
+    const category = document.getElementById("mem-add-category").value;
+    if (!content) return;
+    try {
+      const out = await api.post("/api/memory/facts", { content, category });
+      if (!out.ok) { log(`기억 추가 실패: ${out.error}`, "log-error"); return; }
+      input.value = "";
+      log(`기억 추가: #${out.id} (${LABEL[category]}) ${out.content ?? content}`, "log-success");
+      await refresh();
+    } catch (err) {
+      log(`기억 추가 요청 실패: ${err.message}`, "log-error");
+    }
+  });
 }
 
-async function onSave(id, content, category) {
-  try {
-    const out = await api.put(`/api/memory/facts/${id}`, { content: content.trim(), category });
-    if (!out.ok) { log(`기억 수정 실패: ${out.error}`, "log-error"); return; }
-    editingId = null;
-    log(`기억 수정: #${id} → 직접 작성으로 전환`, "log-success");
-    await refresh();
-  } catch (err) {
-    log(`기억 수정 요청 실패: ${err.message}`, "log-error");
-  }
+function onSave(id, content, category, button) {
+  return withBusy(button, async () => {
+    const cleaned = content.trim();
+    if (!cleaned) { log(`기억 #${id} 수정: 내용이 비어 있습니다 — 저장하지 않음`, "log-warning"); return; }
+    try {
+      const out = await api.put(`/api/memory/facts/${id}`, { content: cleaned, category });
+      if (!out.ok) { log(`기억 수정 실패: ${out.error}`, "log-error"); return; }
+      editingId = null;
+      log(`기억 수정: #${id} → 직접 작성으로 전환: ${out.content ?? cleaned}`, "log-success");
+      await refresh();
+    } catch (err) {
+      log(`기억 수정 요청 실패: ${err.message}`, "log-error");
+    }
+  });
 }
 
-async function onDelete(f) {
-  if (!confirm(`기억 #${f.id}을(를) 삭제할까요?\n${f.content}`)) return;
-  try {
-    const out = await api.del(`/api/memory/facts/${f.id}`);
-    if (!out.ok) { log(`기억 삭제 실패: ${out.error}`, "log-error"); return; }
-    log(`기억 삭제: #${f.id}`, "log-warning");
-    await refresh();
-  } catch (err) {
-    log(`기억 삭제 요청 실패: ${err.message}`, "log-error");
-  }
+function onDelete(f, button) {
+  return withBusy(button, async () => {
+    if (!confirm(`기억 #${f.id}을(를) 삭제할까요?\n${f.content}`)) return;
+    try {
+      const out = await api.del(`/api/memory/facts/${f.id}`);
+      if (!out.ok) { log(`기억 삭제 실패: ${out.error}`, "log-error"); return; }
+      log(`기억 삭제: #${f.id}`, "log-warning");
+      await refresh();
+    } catch (err) {
+      log(`기억 삭제 요청 실패: ${err.message}`, "log-error");
+    }
+  });
 }
 
-async function onClear() {
-  if (!confirm("기억을 전부 지울까요? 직접 작성한 항목도 함께 사라집니다.")) return;
-  if (!confirm("정말로 초기화합니다. 되돌릴 수 없습니다.")) return;
-  try {
-    const out = await api.post("/api/memory/clear");
-    if (!out.ok) { log(`기억 초기화 실패: ${out.error}`, "log-error"); return; }
-    log(`기억 전체 초기화: ${out.deleted}건 삭제`, "log-warning");
-    await refresh();
-  } catch (err) {
-    log(`기억 초기화 요청 실패: ${err.message}`, "log-error");
-  }
+function onClear() {
+  return withBusy(document.getElementById("mem-clear"), async () => {
+    if (!confirm("기억을 전부 지울까요? 직접 작성한 항목도 함께 사라집니다.")) return;
+    if (!confirm("정말로 초기화합니다. 되돌릴 수 없습니다.")) return;
+    try {
+      const out = await api.post("/api/memory/clear");
+      if (!out.ok) { log(`기억 초기화 실패: ${out.error}`, "log-error"); return; }
+      editingId = null;
+      log(`기억 전체 초기화: ${out.deleted}건 삭제`, "log-warning");
+      await refresh();
+    } catch (err) {
+      log(`기억 초기화 요청 실패: ${err.message}`, "log-error");
+    }
+  });
 }

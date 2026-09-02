@@ -318,6 +318,7 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 4px; }
 .sqlb-grid tbody tr { cursor: pointer; }
 .sqlb-grid tbody tr:hover { background: var(--panel-hi); }
 .sqlb-grid tbody tr.selected { background: rgba(90, 140, 255, .18); }
+#mem-grid tbody tr { cursor: default; }          /* 기억 탭 행은 클릭 대상이 아니다 (버튼만) */
 .sqlb-grid td > textarea { width: 100%; box-sizing: border-box; min-height: 56px; }
 
 /* 로그 레벨 색상 (Core/manager/log_bus.py level_class와 1:1) */

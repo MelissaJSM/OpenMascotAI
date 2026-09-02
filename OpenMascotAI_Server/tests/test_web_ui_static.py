@@ -222,9 +222,12 @@ def test_memory_tab_contract():
                    "MEMORY_ENABLE: getRadio(\"mem-enable\")", 'setRadio("mem-enable"',
                    '"/api/memory/facts"', "`/api/memory/facts/${", '"/api/memory/clear"', "api.del(",
                    "mem-add-content", "mem-add-category", "mem-clear", "mem-refresh", "mem-grid",
-                   "직접 작성", "노출 중", "윈도우 안(숨김)", "textContent"):
+                   "직접 작성", "노출 중", "윈도우 안(숨김)", "textContent",
+                   "!ev.isComposing", "busy"):          # IME 조합 Enter 이중 발화·요청 중 재진입 방지
         assert needle in src, f"{needle} 누락"
-    assert "innerHTML = f.content" not in src            # 서버 문자열은 textContent로만
+    # 서버 문자열은 textContent로만 — innerHTML은 정적 템플릿 + 고정 분류 option 두 곳뿐
+    assert src.count("innerHTML") == 2
+    assert re.search(r"innerHTML\s*=.*\$\{(f|out|err)\.", src) is None
     main = _read("main.js")
     assert "tabs/memory.js" in main and "memory" in main
     html = open(os.path.join(WEB, "..", "index.html"), encoding="utf-8").read()
