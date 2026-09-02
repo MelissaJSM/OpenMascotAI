@@ -8,6 +8,9 @@
 # ──────────────────────────────────────────────────────────────────────────────
 import sqlite3
 
+import pytest
+
+import Core.db.sql_schema as sql_schema
 from Core.db.sql_schema import EXPECTED_SCHEMA, ensure_schema
 
 
@@ -369,3 +372,78 @@ def test_empty_legacy_summary_migrates_nothing(tmp_path):
     report = ensure_schema(conn)
     assert conn.execute("SELECT COUNT(*) FROM memoryFacts").fetchone()[0] == 0
     assert report["migrated"] == []
+
+
+def test_legacy_summary_accepts_crlf_and_indented_bullets(tmp_path):
+    """CRLF 줄바꿈과 들여쓴 불릿도 줄 단위 strip으로 그대로 받는다."""
+    conn = sqlite3.connect(tmp_path / "t.db")
+    ensure_schema(conn)
+    conn.execute("ALTER TABLE memoryState ADD COLUMN summary TEXT")
+    conn.execute("UPDATE memoryState SET summary = ? WHERE id = 1", ("- a\r\n  - c\r\n- b",))
+    report = ensure_schema(conn)
+    rows = [r[0] for r in conn.execute("SELECT content FROM memoryFacts ORDER BY id")]
+    assert rows == ["a", "c", "b"]
+    assert "롤링 요약 3건 → 기억 항목" in report["migrated"]
+
+
+def test_legacy_summary_bullet_is_capped_at_fact_max_chars(tmp_path):
+    """긴 불릿은 _LEGACY_BULLET_MAX_CHARS(=MEMORY_FACT_MAX_CHARS 120)로 잘린다."""
+    conn = sqlite3.connect(tmp_path / "t.db")
+    ensure_schema(conn)
+    conn.execute("ALTER TABLE memoryState ADD COLUMN summary TEXT")
+    conn.execute("UPDATE memoryState SET summary = ? WHERE id = 1", ("- " + "가" * 200,))
+    ensure_schema(conn)
+    content = conn.execute("SELECT content FROM memoryFacts").fetchone()[0]
+    assert sql_schema._LEGACY_BULLET_MAX_CHARS == 120
+    assert content == "가" * 120
+
+
+def test_legacy_summary_without_state_row_migrates_nothing(tmp_path):
+    """id=1 행이 없는 memoryState(summary 컬럼만 있음) — 이관 0건·예외 없음, 시드가 행을 되살린다."""
+    conn = sqlite3.connect(tmp_path / "t.db")
+    ensure_schema(conn)
+    conn.execute("ALTER TABLE memoryState ADD COLUMN summary TEXT")
+    conn.execute("DELETE FROM memoryState")
+    conn.commit()
+    report = ensure_schema(conn)
+    assert conn.execute("SELECT COUNT(*) FROM memoryFacts").fetchone()[0] == 0
+    assert report["migrated"] == []
+    assert "summary" not in _cols(conn, "memoryState")
+    assert conn.execute("SELECT COUNT(*) FROM memoryState WHERE id = 1").fetchone()[0] == 1
+
+
+def test_ensure_schema_is_atomic_summary_survives_failed_migration(tmp_path, monkeypatch):
+    """이관 중 예외가 나면 summary DROP까지 한 트랜잭션으로 되돌아가야 한다(요약 소실 방지).
+
+    호출자(DatabaseManager.connect)는 예외 시 연결을 버리므로 여기서는 rollback을 직접 수행한다.
+    """
+    conn = sqlite3.connect(tmp_path / "t.db")
+    ensure_schema(conn)
+    conn.execute("ALTER TABLE memoryState ADD COLUMN summary TEXT")
+    conn.execute("UPDATE memoryState SET summary = '- 사용자는 서울에 산다' WHERE id = 1")
+    conn.commit()
+
+    def boom(conn, summary):
+        raise RuntimeError("이관 실패")
+
+    monkeypatch.setattr(sql_schema, "_migrate_summary_bullets", boom)
+    with pytest.raises(RuntimeError):
+        ensure_schema(conn)
+    conn.rollback()
+
+    assert "summary" in _cols(conn, "memoryState")
+    assert conn.execute("SELECT summary FROM memoryState WHERE id = 1").fetchone()[0] == "- 사용자는 서울에 산다"
+    assert conn.execute("SELECT COUNT(*) FROM memoryFacts").fetchone()[0] == 0
+    # 되돌린 뒤 정상 실행하면 이관·DROP이 그대로 이루어진다
+    monkeypatch.undo()
+    report = ensure_schema(conn)
+    assert "롤링 요약 1건 → 기억 항목" in report["migrated"]
+    assert "summary" not in _cols(conn, "memoryState")
+
+
+def test_ensure_schema_user_version_is_written_inside_transaction(tmp_path):
+    """PRAGMA user_version은 BEGIN 이후에도 동작해 commit 시 함께 굳는다."""
+    conn = sqlite3.connect(tmp_path / "t.db")
+    ensure_schema(conn)
+    assert not conn.in_transaction
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == sql_schema.SCHEMA_VERSION

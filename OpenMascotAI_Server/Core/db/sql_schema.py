@@ -183,15 +183,23 @@ VALUE_MIGRATIONS = (
 SCHEMA_VERSION = max(m[0] for m in VALUE_MIGRATIONS)
 
 
+# 이관 불릿 한 줄 최대 글자 — server_config.LLM.MEMORY_FACT_MAX_CHARS와 같은 값
+# (sql_schema는 Core.ai를 임포트하지 않는다).
+_LEGACY_BULLET_MAX_CHARS = 120
+
+
 def _migrate_summary_bullets(conn, summary: str) -> int:
-    """구버전 롤링 요약의 '- ' 불릿을 memoryFacts(other·extracted·출처 없음)로 옮긴다. 옮긴 건수 반환."""
+    """구버전 롤링 요약의 '- ' 불릿을 memoryFacts(other·extracted·출처 없음)로 옮긴다. 옮긴 건수 반환.
+
+    줄 단위로 strip하므로 CRLF·들여쓴 불릿도 받는다. 내용은 _LEGACY_BULLET_MAX_CHARS로 자른다.
+    """
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     moved = 0
     for line in (summary or "").splitlines():
         body = line.strip()
         if not body.startswith("- "):
             continue
-        content = body[2:].strip()
+        content = body[2:].strip()[:_LEGACY_BULLET_MAX_CHARS]
         if not content:
             continue
         conn.execute("INSERT INTO memoryFacts (content, category, origin, created_at, updated_at) "
@@ -229,12 +237,20 @@ def ensure_schema(conn) -> dict:
     - 컬럼 정의로 못 만드는 제약(유일 인덱스, _INDEX_SQL)은 IF NOT EXISTS로 보장
     - 기본 행(id=1)은 INSERT OR IGNORE로 시드
     - 마지막으로 값 마이그레이션(apply_value_migrations)을 DB당 1회 적용
-    마지막에 commit까지 수행한다.
+    전체를 한 트랜잭션으로 묶어 마지막에 commit한다 — 예외로 빠져나가면 호출자가 연결을 버리거나
+    rollback해 스키마·값 변경이 통째로 되돌아간다.
 
     Returns:
         dict: {"created": [테이블...], "added": {테이블: [컬럼...]},
                "dropped": {테이블: [컬럼...]}, "migrated": [설명...]}
     """
+    # 파이썬 sqlite3 레거시 모드에서 DDL(ALTER TABLE … DROP COLUMN 등)은 열린 트랜잭션이 없으면 즉시
+    # autocommit된다 — memoryState의 summary DROP은 굳고 불릿 INSERT는 루프 끝 commit까지 미완이라,
+    # 그 사이 예외·종료 시 요약이 사라진다. SQLite는 DDL도 롤백 가능하므로 BEGIN으로 CREATE/ADD/DROP/
+    # 이관/시드/값 마이그레이션(PRAGMA user_version 포함) 전체를 아래 commit까지 한 트랜잭션으로 묶는다.
+    if not conn.in_transaction:
+        conn.execute("BEGIN")
+
     report = {"created": [], "added": {}, "dropped": {}, "migrated": []}
 
     legacy_summary = ""          # 구버전 memoryState.summary — DROP 전에 읽어 두고 루프 뒤에 이관
