@@ -34,3 +34,6 @@ mysqldata.sql
 
 # 웹 자율 검색 실측 배터리 결과 (devtools/eval) — 실행마다 달라지는 로컬 산출물, 커밋 금지
 devtools/eval/results/
+
+# 데이터셋 파이프라인 작업 폴더 (devtools/dataset) — HF parquet 다운로드/백업 등 로컬 산출물, 커밋 금지
+devtools/dataset/work/
