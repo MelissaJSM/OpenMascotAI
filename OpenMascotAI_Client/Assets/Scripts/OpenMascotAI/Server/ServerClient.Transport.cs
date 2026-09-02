@@ -317,27 +317,36 @@ namespace OpenMascotAI.Server
         private void SendJson<T>(Packet<T> pkt)
         {
             if (!IsOpen) { DebugLog.Verbose("WS not connected"); return; }
-            var json = JsonUtility.ToJson(pkt);
-            _sendQueue.Enqueue(Encoding.UTF8.GetBytes(json));
+            byte[] bytes;
+            try { bytes = Encoding.UTF8.GetBytes(JsonUtility.ToJson(pkt)); }
+            catch (Exception ex) { DebugLog.Verbose($"SendJson serialize failed: {ex.Message}"); return; }   // 직렬화 실패는 이 프레임만 버린다
+            _sendQueue.Enqueue(bytes);
             if (Interlocked.CompareExchange(ref _sendPumpRunning, 1, 0) == 0) _ = SendPump();
         }
 
         /// <summary>큐의 프레임을 도착 순서대로 하나씩 보낸다 — 동시에 하나만 돈다(_sendPumpRunning).</summary>
         private async Task SendPump()
         {
+            ClientWebSocket ws = null;
             try
             {
                 while (_sendQueue.TryDequeue(out var bytes))
                 {
-                    var ws = _ws; var cts = _cts;
+                    ws = _ws; var cts = _cts;
                     if (ws == null || ws.State != WebSocketState.Open || cts == null) continue;   // 끊김 — 프레임 폐기
                     await ws.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, cts.Token);
                 }
             }
+            catch (OperationCanceledException)
+            {
+                // ResetTransport가 옛 소켓의 cts를 취소한 결과 — 재연결 절차가 이미 진행 중이므로 여기서 또 닫지 않는다
+            }
             catch (Exception ex)
             {
                 DebugLog.Verbose($"SendJson failed: {ex.Message}");
-                _ = Close("send failed", hard: true);
+                // 실패한 소켓이 아직 현재 연결일 때만 닫는다 — 그 사이 재연결이 끝나 _ws가 새 소켓이면
+                // 옛 펌프의 늦은 실패가 멀쩡한 새 연결을 죽이고 큐를 비우는 사고를 막는다(리뷰 2026-09-02)
+                if (ws != null && ReferenceEquals(ws, _ws)) _ = Close("send failed", hard: true);
             }
             finally
             {
