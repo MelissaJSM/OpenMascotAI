@@ -141,6 +141,7 @@ def test_character_tab_has_no_legacy_variable_hint():
 def test_js_modules_have_balanced_brackets():
     """Node가 없는 환경의 최소 문법 가드 — 문자열·템플릿·주석을 걷어낸 뒤 괄호 균형만 본다."""
     for rel in ("api.js", "main.js", "tabs/character.js", "tabs/library.js", "tabs/llm.js",
+                "tabs/llm/model_select.js", "tabs/llm/model_paths.js",
                 "tabs/ttsfilter.js", "tabs/ttsfilter/aux_gpu.js", "tabs/ttsfilter/ref_audio.js",
                 "tabs/ttsfilter/util.js", "tabs/update.js"):
         src = _read(rel)
@@ -177,3 +178,35 @@ def test_library_tab_lora_rows_use_server_title_and_tooltip():
     assert "item.tooltip" in js and "item.title" in js
     assert "row.title = item.tooltip" in js
     assert "${item.title}" not in js and "${item.tooltip}" not in js   # innerHTML 경유 금지
+
+
+def test_llm_tab_uses_model_dropdowns_and_has_no_path_pickers():
+    """모델 지정 = 드롭다운 2개(모델·LoRA) + 새로고침. 찾기/자동 선택/해제·경로 입력·순정 모드 라디오 잔재 금지."""
+    js = _read("tabs/llm.js")
+    sel = _read("tabs/llm/model_select.js")
+    for needle in ("llm-find", "llm-auto", "-clear", "llm-location", "llm-stock",
+                   "filepicker", "PATH_ROWS", "STOCK_MODE", "applyAutoSelect"):
+        assert needle not in js, f"{needle} 잔재"
+    for needle in ('id="llm-model-select"', 'id="llm-lora-select"', 'id="llm-model-refresh"',
+                   'id="llm-model-summary"', "/api/models/llm", "MODEL_TITLE", "LORA_TITLE"):
+        assert needle in sel, f"{needle} 누락"
+    # 툴팁 문구 — 파일명 규칙·저장 안내(사용자 실수 방지, 사용자 요청 2026-09-02)
+    assert "{캐릭터}-{모델키 소문자}.lora.gguf" in sel and "lucia-gemma4_31b.lora.gguf" in sel
+    assert "Models/LLM/" in sel
+    # 저장 키 배선 — 수집 결과가 서버 저장 키 6개를 그대로 낸다
+    # (키 이름만 보면 last 초기화 리터럴에도 걸리므로 오른쪽 값까지 함께 본다)
+    for pair in ("LOCATION: e.folder", "LOCATION_MODEL: e.model_file", "MMPROJ_PATH: e.mmproj",
+                 "MTP_PATH: e.mtp", "MTP_ENABLED:", "LORA_PATH:"):
+        assert pair in sel, f"{pair} 수집 누락"
+    assert "normPath(" in sel and "keepFolder" in sel   # 표기 차이 정규화·재조회 시 선택 유지
+    # 다운로드 완료 시 목록 재조회
+    assert 'on("download_progress"' in js
+
+
+def test_model_paths_module_keeps_only_path_utils():
+    """model_paths.js는 참조 음성 탭이 쓰는 경로 유틸만 남긴다 — 라디오·자동 선택 헬퍼 잔재 금지."""
+    src = _read("tabs/llm/model_paths.js")
+    for needle in ("export function basename", "export function dirOf"):
+        assert needle in src
+    for needle in ("setModelPath", "applyAutoSelect", "syncStockModeControls", "setMtpEnabled", "appendLog"):
+        assert needle not in src, f"{needle} 잔재"

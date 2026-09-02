@@ -1,0 +1,224 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Ui/web/js/tabs/llm/model_select.js
+// LLM 탭 — 모델·LoRA 드롭다운 (GET /api/models/llm, 스펙 2026-09-02 llm-model-dropdown §4).
+//   · 모델 드롭다운: Models/LLM/ 바로 아래 폴더(+ 설정이 그 밖이면 "(외부)" 항목). invalid는 비활성.
+//   · LoRA 드롭다운: 선택한 폴더 안의 *lora*.gguf + "(없음)"(= 순정, LORA_PATH 빈 값).
+//   · MTP 라디오: 폴더에 MTP GGUF가 없으면 비활성 + 아니오.
+//   · applyConfig가 목록보다 먼저 오면 보류했다가 목록 도착 후 적용한다(boot 순서: init → applyConfig).
+//   · collect()는 선택이 없거나 invalid면 마지막으로 성립한 선택을 그대로 돌려준다 —
+//     LLM 탭 문제로 다른 탭 설정 저장까지 막지 않는다.
+// ──────────────────────────────────────────────────────────────────────────────
+import { api } from "../../api.js";
+import { appendLog } from "../monitoring.js";
+
+export const MODEL_TITLE =
+  "Models/LLM/ 바로 아래 폴더를 나열합니다. 직접 넣은 모델도 폴더째 두면 보입니다" +
+  "(코어 GGUF + mmproj GGUF 필수, MTP·LoRA 선택).";
+export const LORA_TITLE =
+  "모델 폴더 안의 LoRA GGUF만 보입니다. 파일명 규칙: {캐릭터}-{모델키 소문자}.lora.gguf" +
+  " (예: lucia-gemma4_31b.lora.gguf). 라이브러리 → LoRA 탭에서 받으면 자동으로 이 폴더에 저장됩니다.";
+const EMPTY_TEXT = "(Models/LLM 에 모델 폴더가 없습니다 — 라이브러리 탭에서 다운로드)";
+const NONE_TEXT = "(없음)";
+
+let entries = [];        // 목록 응답 항목(외부 항목이 있으면 맨 앞). option value = entry.folder
+let loaded = false;      // 첫 목록 도착 여부
+let pending = null;      // 목록 도착 전에 온 applyConfig 값
+let inflight = 0;        // 조회 일련번호 — 늦게 온 옛 응답이 새 목록을 덮지 않게 한다
+// 마지막으로 성립한 선택 — collect()의 폴백. 키는 서버 저장 키 그대로.
+let last = { LOCATION: "", LOCATION_MODEL: "", MMPROJ_PATH: "", LORA_PATH: "",
+             MTP_PATH: "", MTP_ENABLED: false };
+
+function log(message, css = "log-info") {
+  appendLog({ channel: "system", css, message });
+}
+
+// 서버는 불리언을 1/0/"1"/"true"로도 준다 — Boolean("0")이 true라 문자열은 따로 본다
+// (tabs/llm.js의 truthy와 같은 규칙).
+function truthy(v) {
+  if (typeof v === "string") return v !== "" && v !== "0" && v.toLowerCase() !== "false";
+  return Boolean(v);
+}
+
+// 저장된 경로와 서버가 만든 경로는 표기가 다를 수 있다 — 서버 is_under도 normcase/realpath로 관대하게
+// 보므로 그쪽이 "루트 안"이라 판정하면 (외부) 항목도 안 온다. 구분자·끝 구분자·대소문자만 맞춘다(Windows 관리 UI).
+// 구분자 치환은 정규식이 아니라 split/join으로 한다 — 슬래시 정규식은 이스케이프와 닫는 구분자가
+// 붙어 줄 주석 시작처럼 보이고, 줄 주석을 먼저 걷어내는 정적 문법 가드(tests/test_web_ui_static.py)가
+// 그 뒤를 통째로 지운다.
+function normPath(p) {
+  return String(p || "").split("/").join("\\").replace(/\\+$/, "").toLowerCase();
+}
+
+export function html(radioHtml) {
+  return `
+      <div class="row">
+        <div class="field grow"><label>모델</label>
+          <select id="llm-model-select" class="grow" title="${MODEL_TITLE}"></select></div>
+        <button id="llm-model-refresh" title="Models/LLM 폴더를 다시 읽습니다">새로고침</button>
+      </div>
+      <div class="row"><span id="llm-model-summary" class="muted"></span></div>
+      <div class="row">
+        <div class="field grow"><label>LoRA</label>
+          <select id="llm-lora-select" class="grow" title="${LORA_TITLE}"></select></div>
+      </div>
+      <div class="row">
+        <fieldset id="llm-mtp-group" title="분리형 MTP GGUF(파일명에 mtp)가 모델 폴더에 있을 때만 켤 수 있습니다.">
+          <legend>MTP 사용</legend>
+          ${radioHtml("llm-mtp", "예", "yes", false)}
+          ${radioHtml("llm-mtp", "아니오", "no", true)}
+        </fieldset>`;
+  // SWA 필드셋과 </div> 닫힘은 llm.js가 이어 붙인다 (같은 row 안에 나란히 두기 위해)
+}
+
+export function wire() {
+  document.getElementById("llm-model-select").addEventListener("change", () => onModelChange());
+  document.getElementById("llm-model-refresh").addEventListener("click", () => refresh(true));
+}
+
+// ── 목록 로드 ────────────────────────────────────────────────────────────────
+export async function refresh(byUser = false) {
+  const seq = ++inflight;
+  let res;
+  try {
+    res = await api.get("/api/models/llm");
+    if (seq !== inflight) return;   // 더 새 조회가 진행 중 — 낡은 응답은 버린다
+  } catch (err) {
+    log(`[모델 목록] 조회 실패: ${err.message}`, "log-error");
+    return;
+  }
+  entries = (res.external ? [res.external] : []).concat(res.models || []);
+  loaded = true;
+  // 지금 고른 폴더는 renderModelOptions()가 option을 전부 지우는 순간 사라진다(브라우저가 첫 항목으로
+  // 되돌린다) — 그래서 재렌더 "전에" 붙잡아 둔다. 재렌더 뒤에 읽으면 다운로드가 끝날 때마다
+  // (download_progress done) 모델이 소리 없이 첫 폴더로 바뀌고 LoRA·MTP까지 딸려 바뀐다.
+  const keepFolder = currentFolder() || last.LOCATION;
+  renderModelOptions();
+  if (pending) {
+    const cfg = pending;
+    pending = null;
+    applySelection(cfg);
+  } else {
+    // 새로고침: 붙잡아 둔 선택을 되살리되 항목이 사라졌으면 아무것도 고르지 않은 상태로 둔다
+    selectFolder(keepFolder);
+    onModelChange();
+    if (byUser && keepFolder && !currentEntry()) {
+      log(`[모델 목록] 고른 모델 폴더가 목록에 없습니다: ${keepFolder}`, "log-warning");
+    }
+    if (byUser) log(`[모델 목록] ${(res.models || []).length}개 폴더`);
+  }
+}
+
+function renderModelOptions() {
+  const sel = document.getElementById("llm-model-select");
+  sel.textContent = "";
+  if (!entries.length) {
+    const opt = new Option(EMPTY_TEXT, "");
+    opt.disabled = true;
+    sel.add(opt);
+    sel.disabled = true;
+    return;
+  }
+  sel.disabled = false;
+  for (const e of entries) {
+    const label = e.status === "ok" ? e.id : `${e.id} (${e.problem})`;
+    const opt = new Option(label, e.folder);     // Option은 textContent로 넣는다 — 서버 문자열 innerHTML 금지
+    opt.disabled = e.status !== "ok";
+    sel.add(opt);
+  }
+}
+
+function currentFolder() {
+  return document.getElementById("llm-model-select").value || "";
+}
+
+function currentEntry() {
+  const want = normPath(currentFolder());
+  if (!want) return null;
+  return entries.find((e) => normPath(e.folder) === want) || null;
+}
+
+function selectFolder(folder) {
+  const sel = document.getElementById("llm-model-select");
+  const want = normPath(folder);
+  const hit = want && Array.from(sel.options).find((o) => normPath(o.value) === want && !o.disabled);
+  if (hit) sel.value = hit.value;
+  else if (!sel.disabled) sel.selectedIndex = -1;   // 아무것도 고르지 않은 상태(폴백은 collect가 처리)
+}
+
+// ── 선택 변경 → LoRA 목록·MTP 라디오·요약 줄 ───────────────────────────────────
+function onModelChange(keepLora) {
+  const e = currentEntry();
+  renderLoraOptions(e, keepLora);
+  syncMtp(e);
+  renderSummary(e);
+}
+
+function renderLoraOptions(entry, keepLora) {
+  const sel = document.getElementById("llm-lora-select");
+  const wanted = keepLora !== undefined ? keepLora : sel.value;
+  sel.textContent = "";
+  sel.add(new Option(NONE_TEXT, ""));
+  for (const l of (entry && entry.loras) || []) sel.add(new Option(l.name, l.path));
+  // 이전 선택(또는 저장값)이 새 목록에 있으면 유지, 없으면 "(없음)"
+  const hit = Array.from(sel.options).find((o) => normPath(o.value) === normPath(wanted));
+  sel.value = hit ? hit.value : "";
+}
+
+function syncMtp(entry) {
+  const hasMtp = Boolean(entry && entry.mtp);
+  document.getElementById("llm-mtp-group").disabled = !hasMtp;
+  if (!hasMtp) setRadio("llm-mtp", false);
+}
+
+function renderSummary(entry) {
+  const el = document.getElementById("llm-model-summary");
+  if (!entry) { el.textContent = ""; return; }
+  if (entry.status !== "ok") { el.textContent = `문제: ${entry.problem}`; return; }
+  el.textContent = `코어: ${entry.model_file} · mmproj ${entry.mmproj ? "✓" : "없음"} · MTP ${entry.mtp ? "✓" : "없음"}`;
+}
+
+// ── 라디오 유틸 (llm.js와 같은 규칙) ─────────────────────────────────────────
+function radios(name) {
+  return Array.from(document.querySelectorAll(`input[name="${name}"]`));
+}
+function getRadio(name) {
+  const hit = radios(name).find((r) => r.checked);
+  return hit ? hit.value === "yes" : false;
+}
+function setRadio(name, value) {
+  const target = radios(name).find((r) => r.value === (value ? "yes" : "no"));
+  if (target) target.checked = true;
+}
+
+// ── 모듈 계약 ────────────────────────────────────────────────────────────────
+// 키가 있을 때만 반영한다(다른 탭과 같은 None 보존 규칙).
+export function applySelection(data) {
+  if (!data) return;
+  const has = (k) => data[k] !== undefined && data[k] !== null;
+  for (const k of Object.keys(last)) {
+    if (has(k)) last[k] = k === "MTP_ENABLED" ? truthy(data[k]) : data[k];
+  }
+  if (!loaded) { pending = { ...last }; return; }
+  selectFolder(last.LOCATION);
+  if (last.LOCATION && !currentEntry()) {
+    log(`[모델 목록] 저장된 모델 폴더를 고를 수 없습니다: ${last.LOCATION} — 목록에서 다시 선택하세요`,
+        "log-warning");
+  }
+  setRadio("llm-mtp", Boolean(last.MTP_ENABLED));
+  onModelChange(last.LORA_PATH);
+}
+
+export function collect() {
+  const e = currentEntry();
+  if (!e || e.status !== "ok") return { ...last };
+  const mtpOn = getRadio("llm-mtp") && Boolean(e.mtp);
+  const out = {
+    LOCATION: e.folder,
+    LOCATION_MODEL: e.model_file,
+    MMPROJ_PATH: e.mmproj || "",
+    LORA_PATH: document.getElementById("llm-lora-select").value || "",
+    MTP_PATH: e.mtp || "",
+    MTP_ENABLED: mtpOn,
+  };
+  last = { ...out };   // 폴백은 "마지막으로 성립한 선택"을 따라간다
+  return out;
+}

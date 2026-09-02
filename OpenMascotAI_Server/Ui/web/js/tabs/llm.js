@@ -1,35 +1,15 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/llm.js
-// LLM 탭 — 모델 지정(코어/mmproj/LoRA/MTP), 파라미터, 샘플링, GPU 슬롯 5개.
-// 기존 PyQt 위젯(Ui/config_binding.py + Ui/gpu_panel.py)의 규칙을 1:1로 옮겼다.
-//   · 경로 위젯: 전체 경로는 dataset.fullPath, 화면에는 파일명만 (set_model_path)
-//   · LoRA 유무 ↔ 순정모드 라디오 활성 (_sync_stock_mode_controls)
+// LLM 탭 — 모델 지정(모델·LoRA 드롭다운, MTP·SWA 라디오), 파라미터, 샘플링, GPU 슬롯 5개.
+//   · 모델 지정은 Models/LLM/ 폴더 드롭다운(llm/model_select.js) — 찾기/자동 선택/해제 없음(2026-09-02)
+//   · 순정 모드 라디오는 LoRA "(없음)"으로 흡수됐다
 //   · GPU 슬롯: 최소 1개 체크 유지 / 2개 이상일 때만 병렬 체크박스 활성
 //   · applyConfig는 "키가 있을 때만" 반영 — 없는 키는 기존 화면 값을 보존한다
-// GPU 슬롯 로직은 llm/gpu.js, 경로·모델 경로 위젯은 llm/model_paths.js에 있다.
+// GPU 슬롯 로직은 llm/gpu.js에 있다.
 // ──────────────────────────────────────────────────────────────────────────────
-import { api } from "../api.js";
 import { on } from "../ws.js";
-import { appendLog } from "./monitoring.js";
-import { pickFile, pickDir } from "../filepicker.js";
 import * as gpu from "./llm/gpu.js";
-import {
-  dirOf, splitPath, setModelPath, getModelPath, applyAutoSelect,
-  locationValue, radios, syncStockModeControls, setMtpEnabled,
-} from "./llm/model_paths.js";
-
-const GGUF = [".gguf"];
-
-// 경로 행: config 키 / DOM 접두사 / 라벨 / 빈 값 플레이스홀더 / [해제] 안내 문구
-// (안내 문구는 Ui/system_controller.py의 on_*_clear_button 로그 그대로)
-const PATH_ROWS = [
-  { key: "MMPROJ_PATH", id: "mmproj", label: "mmproj", ph: "(미탐지)",
-    cleared: "mmproj 해제됨 — 텍스트 전용으로 구동됩니다" },
-  { key: "LORA_PATH", id: "lora", label: "LoRA", ph: "(미지정)",
-    cleared: "LoRA 해제됨 — 베이스 모델만 구동됩니다" },
-  { key: "MTP_PATH", id: "mtp", label: "MTP", ph: "(미지정)",
-    cleared: "MTP 해제됨 — MTP 사용이 꺼졌습니다" },
-];
+import * as modelSelect from "./llm/model_select.js";
 
 // 숫자 입력 — min/max/step/def는 Ui/untitled.ui의 해당 스핀박스 속성 그대로다
 // (명시되지 않은 속성은 Qt 기본값: QSpinBox min 0, QDoubleSpinBox min 0·max 99.99).
@@ -54,12 +34,6 @@ const SAMPLING_NUMS = [
 // --cache-type-k/v로 흘러가므로(Core/LlamaCpp/gpu_config.normalize_cache_type) 표기를 바꾸지 않는다
 const CACHE_QUANTS = ["f16", "q8_0", "q4_0"];
 
-// 사용자에게 보여야 하는 안내는 콘솔이 아니라 모니터링 탭의 System 로그창에 남긴다
-// (기존 PyQt판이 logger로 남겨 같은 창에 보이던 문구들).
-function log(message, css = "log-info") {
-  appendLog({ channel: "system", css, message });
-}
-
 // ── DOM 조립 ─────────────────────────────────────────────────────────────────
 export function init(state) {
   gpu.initGpuState(state);
@@ -68,24 +42,7 @@ export function init(state) {
   document.getElementById("tab-llm").innerHTML = `
     <div class="card">
       <div class="row"><h3>모델 지정</h3></div>
-      <div class="row">
-        <div class="field grow"><label>폴더</label>
-          <input type="text" id="llm-location" class="grow" readonly placeholder="(미지정)"></div>
-        <div class="field grow"><label>모델</label>
-          <input type="text" id="llm-model" class="grow" readonly placeholder="(미지정)"></div>
-        <button id="llm-find">찾기</button>
-        <button id="llm-auto">자동 선택</button>
-      </div>
-      ${PATH_ROWS.map(pathRowHtml).join("")}
-      <div class="row">
-        <fieldset><legend>순정 모드 (LoRA 제외 구동)</legend>
-          ${radioHtml("llm-stock", "예", "yes", false)}
-          ${radioHtml("llm-stock", "아니오", "no", true)}
-        </fieldset>
-        <fieldset><legend>MTP 사용</legend>
-          ${radioHtml("llm-mtp", "예", "yes", false)}
-          ${radioHtml("llm-mtp", "아니오", "no", true)}
-        </fieldset>
+      ${modelSelect.html(radioHtml)}
         <fieldset title="요청당 프리필 고정비 약 -0.8s(1.3s→0.5s), RAG↔일반 턴 전환 시 SWA 되감기 재계산(실측 7.5s) 제거. 단 VRAM을 컨텍스트에 비례해 크게 더 씁니다 — 실측 20480 ctx(-c=2×CONTEXT) +11.1GB. VRAM이 포화되면 생성 속도가 1/4로 떨어져 순손해이므로 여유가 충분할 때만 켜세요. 기본 꺼짐.">
           <legend>SWA 전체 캐시 (--swa-full)</legend>
           ${radioHtml("llm-swa", "예", "yes", false)}
@@ -116,24 +73,13 @@ export function init(state) {
       <div id="llm-gpu-slots">${gpu.gpuSlotsHtml()}</div>
     </div>`;
 
-  wireModelButtons();
-  wirePathRows();
+  modelSelect.wire();
   gpu.renderGpuSlots();
-  // LoRA 미지정 상태로 시작하므로 순정모드 라디오는 잠긴 채 출발한다
-  // (이후 applyConfig가 LoRA를 채우면 setModelPath 훅이 다시 푼다 — 원본 ConfigBinder.__init__ 규칙)
-  syncStockModeControls(Boolean(getModelPath("lora")));
+  modelSelect.refresh();                 // 비동기 — applyConfig가 먼저 오면 model_select가 보류했다 적용한다
 
   on("gpu", gpu.onGpuTick);
-}
-
-function pathRowHtml(r) {
-  return `
-      <div class="row">
-        <div class="field grow"><label>${r.label}</label>
-          <input type="text" id="llm-${r.id}" class="grow" readonly placeholder="${r.ph}"></div>
-        <button id="llm-${r.id}-find">찾기</button>
-        <button id="llm-${r.id}-clear">해제</button>
-      </div>`;
+  // 어떤 다운로드든 끝나면 폴더 내용이 바뀌었을 수 있다(모델·LoRA) — 목록 재조회
+  on("download_progress", (p) => { if (p && p.done) modelSelect.refresh(); });
 }
 
 function numFieldHtml(f) {
@@ -156,6 +102,10 @@ function threadOptions(cpuCount) {
 }
 
 // ── 라디오 유틸 ──────────────────────────────────────────────────────────────
+function radios(name) {
+  return Array.from(document.querySelectorAll(`input[name="${name}"]`));
+}
+
 function getRadio(name) {
   const hit = radios(name).find((r) => r.checked);
   return hit ? hit.value === "yes" : false;
@@ -166,43 +116,6 @@ function setRadio(name, value) {
   if (target) target.checked = true;
 }
 
-// ── 버튼 배선 ────────────────────────────────────────────────────────────────
-function wireModelButtons() {
-  // 코어 모델: llama.cpp는 폴더가 아니라 단일 .gguf 파일을 받는다.
-  // mmproj/LoRA는 여기서 자동 탐색하지 않는다 (각자의 버튼 / 자동 선택 담당).
-  document.getElementById("llm-find").addEventListener("click", async () => {
-    const path = await pickFile({ exts: GGUF, start: locationValue() });
-    if (!path) return;
-    const [dir, name] = splitPath(path);
-    document.getElementById("llm-location").value = dir;
-    document.getElementById("llm-model").value = name;
-  });
-
-  document.getElementById("llm-auto").addEventListener("click", async () => {
-    const folder = await pickDir({ start: locationValue() });
-    if (!folder) return;
-    applyAutoSelect(await api.post("/api/models/autoselect", { folder }));
-  });
-}
-
-function wirePathRows() {
-  for (const r of PATH_ROWS) {
-    document.getElementById(`llm-${r.id}-find`).addEventListener("click", async () => {
-      const path = await pickFile({ exts: GGUF, start: dirOf(getModelPath(r.id)) || locationValue() });
-      if (!path) return;
-      setModelPath(r.id, path);
-      // MTP는 지정하면 사용도 자동으로 켠다 (on_mtp_find_button 규칙)
-      if (r.id === "mtp") setMtpEnabled(true);
-    });
-    document.getElementById(`llm-${r.id}-clear`).addEventListener("click", () => {
-      setModelPath(r.id, "");
-      // 분리형 파일만 지우고 켜진 채 남으면 미지원 베이스에서 기동 실패한다
-      if (r.id === "mtp") setMtpEnabled(false);
-      log(r.cleared);
-    });
-  }
-}
-
 // ── 모듈 계약 ────────────────────────────────────────────────────────────────
 // 키가 있을 때만 반영한다 (config_binding의 None 보존 규칙 — 백엔드 normalize가
 // None 컬럼을 이미 제거하므로 "없는 키 = 갱신 안 함"이 그대로 성립한다).
@@ -210,11 +123,7 @@ export function applyConfig(data) {
   if (!data) return;
   const has = (k) => data[k] !== undefined && data[k] !== null;
 
-  if (has("LOCATION")) document.getElementById("llm-location").value = data.LOCATION;
-  if (has("LOCATION_MODEL")) document.getElementById("llm-model").value = data.LOCATION_MODEL;
-  for (const r of PATH_ROWS) if (has(r.key)) setModelPath(r.id, data[r.key]);
-  if (has("STOCK_MODE")) setRadio("llm-stock", truthy(data.STOCK_MODE));
-  if (has("MTP_ENABLED")) setMtpEnabled(truthy(data.MTP_ENABLED));
+  modelSelect.applySelection(data);
   if (has("SWA_FULL")) setRadio("llm-swa", truthy(data.SWA_FULL));
 
   for (const f of PARAM_NUMS.concat(SAMPLING_NUMS)) {
@@ -237,13 +146,7 @@ export function collectConfig() {
   const gpuCfg = gpu.collectGpuSettings();
 
   return {
-    LOCATION: document.getElementById("llm-location").value,
-    LOCATION_MODEL: document.getElementById("llm-model").value,
-    MMPROJ_PATH: getModelPath("mmproj"),
-    LORA_PATH: getModelPath("lora"),
-    STOCK_MODE: getRadio("llm-stock"),
-    MTP_PATH: getModelPath("mtp"),
-    MTP_ENABLED: getRadio("llm-mtp"),
+    ...modelSelect.collect(),
     SWA_FULL: getRadio("llm-swa"),
     CONTEXT: nums.CONTEXT,
     CPU_THREADS: parseInt(document.getElementById("llm-threads").value, 10) || 0,
