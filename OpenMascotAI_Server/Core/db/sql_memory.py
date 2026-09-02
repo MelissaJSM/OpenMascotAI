@@ -167,7 +167,7 @@ class MemoryFactsMixin:
             cur.execute("SELECT user_note FROM memoryState WHERE id = 1")
             row = cur.fetchone()
             cur.close()
-            return (row["user_note"] if row and row["user_note"] else "") or ""
+            return (row["user_note"] if row else "") or ""
         except sqlite3.Error as e:
             print(f"❌ 사용자 메모 조회 실패: {e}")
             return ""

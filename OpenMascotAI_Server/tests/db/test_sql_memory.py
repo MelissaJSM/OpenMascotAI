@@ -279,3 +279,11 @@ def test_apply_fact_patch_update_does_not_touch_user_fact(db):
                                 "delete": []}, source_log_ids=[9], watermark=9) is True
     fact = db.fetch_facts()[0]
     assert (fact["content"], fact["origin"], fact["sources"]) == ("직접 적은 사실", "user", [])
+
+
+def test_fetch_user_note_null_column_reads_as_empty(db):
+    """user_note가 NULL이어도(수동 편집 등) 빈 문자열로 읽힌다."""
+    raw = _raw(db)
+    raw.execute("UPDATE memoryState SET user_note = NULL WHERE id = 1")
+    raw.commit(); raw.close()
+    assert db.fetch_user_note() == ""

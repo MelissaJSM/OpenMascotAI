@@ -96,7 +96,8 @@ EXTRACT_SYSTEM_PROMPT = (
     "3. 시점이 중요한 사실(약속·일정·사건)은 그 대화의 날짜를 기준으로 절대 날짜(YYYY-MM-DD)를 내용에 "
     "포함합니다. \"내일\"·\"다음주\" 같은 상대 표현은 절대 날짜로 바꿉니다.\n"
     "4. [현재 기억 목록]과 겹치면 add하지 말고, 바뀐 내용이면 그 id로 update합니다. 더는 사실이 아니게 된 "
-    "항목은 delete합니다. 단, 표시가 [직접 작성]인 항목은 update·delete 모두 하지 마십시오.\n"
+    "항목은 delete합니다. 단, 표시가 [직접 작성]인 항목은 update·delete 모두 하지 마십시오. "
+    "[사용자가 직접 남긴 기억]에 이미 있는 내용은 add하지 않습니다.\n"
     "5. 기억 목록이 상한에 가까우면 비슷한 항목을 update로 합치고 사소한 항목을 delete하십시오.\n"
     "6. 새로 기억할 것이 없으면 세 배열을 모두 비워 둡니다.\n"
     "7. JSON 외에는 어떠한 텍스트도 출력하지 마십시오.\n"
@@ -231,8 +232,11 @@ def sanitize_fact_content(text, max_chars):
     return s[:max_chars].rstrip()
 
 
-def validate_patch(raw, facts, max_count, max_chars) -> dict:
+def validate_patch(raw, facts, max_count, max_chars, user_note="") -> dict:
     """모델 패치를 정제한다 — 없는 id·직접 작성 삭제/갱신·중복·빈 내용·상한 초과를 걸러낸 add/update/delete.
+
+    user_note(사용자 메모)가 있으면 줄 단위로 정제한 내용도 "이미 있는 사실"로 쳐서 **완전 일치** add를
+    무시한다(근사 일치는 범위 밖 — 프롬프트 규칙 4가 맡는다). update·delete 검사에는 관여하지 않는다.
 
     delete를 먼저 확정한 뒤 "남는 사실"의 내용으로 중복을 검사한다 — 모델이 "delete #3 + 같은 내용 add"로
     항목을 교체하는 패턴이 중복으로 버려져 사실이 사라지지 않게. update는 같은 id의 첫 채택 항목만 받고,
@@ -252,6 +256,10 @@ def validate_patch(raw, facts, max_count, max_chars) -> dict:
         patch["delete"].append(fid)
     deleted = set(patch["delete"])
     existing = {f["content"] for f in facts if f["id"] not in deleted}
+    for line in (user_note or "").splitlines():
+        note_line = sanitize_fact_content(line, max_chars)
+        if note_line is not None:
+            existing.add(note_line)
 
     seen_update_ids = set()
     for item in raw.get("update") or []:
@@ -361,7 +369,8 @@ def run_pending_extraction(db, llm_call) -> bool:
             _note_batch_failure(db, batch_key, watermark, f"추출 실패: {e}")
             return False
 
-        patch = validate_patch(parsed, facts, cfg.MEMORY_FACTS_MAX_COUNT, cfg.MEMORY_FACT_MAX_CHARS)
+        patch = validate_patch(parsed, facts, cfg.MEMORY_FACTS_MAX_COUNT, cfg.MEMORY_FACT_MAX_CHARS,
+                               user_note=user_note)
         # after_id = 이 배치를 가져올 때의 워터마크(건너뛰기 루프가 전진시킨 최종값). LLM 호출 동안 그대로일 때만
         # 적용한다(CAS) — 그 사이 로그 전체 삭제가 0으로 되돌렸으면 패치는 지워진 로그 기반이다.
         if not db.apply_fact_patch(patch, [p["id"] for p in pairs], watermark, expected_watermark=after_id):
@@ -495,6 +504,9 @@ def fetch_chat_context(db, tokenizer, context_tokens):
     **그 턴의 새 경계** 기준으로 노출 사실을 골라 조립한다(select_visible_facts). 장기기억이 꺼져 있으면
     메모까지 포함해 빈 문자열이다.
 
+    메모 블록은 원문 그대로 system에 들어가므로 그 토큰만큼 히스토리 예산을 줄인다(하한 = 원 예산의 절반).
+    메모는 저장 시에만 바뀌므로 트리밍 경계 안정성(KV 캐시 프리픽스)에는 영향이 없다.
+
     Args:
         db: DatabaseManager (fetch_memory_state/fetch_logs_after/update_memory_window_start/fetch_facts/
             fetch_user_note 제공)
@@ -504,6 +516,11 @@ def fetch_chat_context(db, tokenizer, context_tokens):
     state = db.fetch_memory_state()
     pairs = db.fetch_logs_after(state["window_start_log_id"])
     budget = int(context_tokens * server_config.LLM.HISTORY_BUDGET_RATIO)
+    note_block = ""
+    if server_config.LLM.MEMORY_ENABLE:
+        note_block = format_user_note_block(db.fetch_user_note())
+        if note_block:
+            budget = max(budget // 2, budget - estimate_tokens(note_block, tokenizer))
 
     kept, new_start = trim_window(pairs, budget, tokenizer)
     window_start = state["window_start_log_id"]
@@ -516,7 +533,7 @@ def fetch_chat_context(db, tokenizer, context_tokens):
     if server_config.LLM.MEMORY_ENABLE:
         # 사용자 메모 블록이 앞, 사실 블록이 뒤 — 빈 블록은 뺀다(둘 다 비면 "")
         visible = select_visible_facts(db.fetch_facts(), window_start)
-        blocks = (format_user_note_block(db.fetch_user_note()),
+        blocks = (note_block,
                   format_memory_block(visible, tokenizer, server_config.LLM.MEMORY_PROMPT_MAX_TOKENS))
         memory_block = "\n\n".join(b for b in blocks if b)
     return pairs_to_messages(kept), memory_block

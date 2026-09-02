@@ -692,6 +692,7 @@ def test_build_extract_messages_includes_user_note_read_only(monkeypatch):
     assert body.index("[사용자가 직접 남긴 기억") < body.index("[현재 기억 목록]")
     assert "편집 불가" in body and "고양이 이름은 복실이" in body
     assert "[사용자가 직접 남긴 기억" not in memory.build_extract_messages([], pairs)[1]["content"]
+    assert "[사용자가 직접 남긴 기억]에 이미 있는 내용은 add하지 않습니다" in memory.EXTRACT_SYSTEM_PROMPT
 
 
 def test_run_pending_extraction_passes_user_note_to_prompt(extract_env):
@@ -706,3 +707,73 @@ def test_validate_patch_ignores_update_on_user_fact():
     facts = [_fact(2, "직접 작성", origin="user")]
     patch = memory.validate_patch({"add": [], "update": [{"id": 2, "content": "고침"}], "delete": []}, facts, 80, 120)
     assert patch["update"] == []
+
+
+# ── 사용자 메모: 히스토리 예산 차감·완전 중복 add 무시·공백 메모 (리뷰 반영) ─────
+
+
+def test_fetch_chat_context_whitespace_note_yields_facts_block_only(db, monkeypatch):
+    """공백만인 메모는 블록을 만들지 않는다 — 결과는 사실 블록만(선행 빈 줄 없음)."""
+    monkeypatch.setattr(server_config.LLM, "HISTORY_BUDGET_RATIO", 0.5)
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", True)
+    db.save_user_note("  \n ")
+    db.insert_fact("사용자는 서울에 산다", "profile")
+    _, block = memory.fetch_chat_context(db, FakeTokenizer(), context_tokens=200)
+    assert block == memory.MEMORY_BLOCK_HEADER + "\n- (인적사항) 사용자는 서울에 산다"
+
+
+def test_fetch_chat_context_user_note_tokens_are_deducted_from_history_budget(db, monkeypatch):
+    """메모 블록 토큰만큼 히스토리 예산이 줄어 같은 로그에서도 트리밍이 더 일찍 일어난다."""
+    monkeypatch.setattr(server_config.LLM, "HISTORY_BUDGET_RATIO", 0.5)
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", True)
+    _seed(db, n_logs=10)                                            # 80토큰, 예산 150 → 경계 유지
+    messages, _ = memory.fetch_chat_context(db, FakeTokenizer(), context_tokens=300)
+    assert db.fetch_memory_state()["window_start_log_id"] == 0 and len(messages) == 20
+    # 메모 블록을 정확히 72토큰으로 → 예산 150-72=78 < 80 → target 39 → 4쌍(32토큰) 유지, 경계 6
+    note = "가" * (72 - len(memory.USER_NOTE_BLOCK_HEADER) - 1)
+    assert len(memory.format_user_note_block(note)) == 72
+    db.save_user_note(note)
+    messages, block = memory.fetch_chat_context(db, FakeTokenizer(), context_tokens=300)
+    assert db.fetch_memory_state()["window_start_log_id"] == 6
+    assert len(messages) == 8
+    assert block.startswith(memory.USER_NOTE_BLOCK_HEADER)
+
+
+def test_fetch_chat_context_user_note_deduction_keeps_half_budget_floor(db, monkeypatch):
+    """메모가 아무리 길어도 히스토리 예산은 원 예산의 절반 아래로 내려가지 않는다."""
+    monkeypatch.setattr(server_config.LLM, "HISTORY_BUDGET_RATIO", 0.5)
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", True)
+    _seed(db, n_logs=10)                                            # 80토큰, 예산 150
+    db.save_user_note("가" * 2000)                                   # 하한 없으면 예산 음수 → 1쌍만 남을 것
+    messages, _ = memory.fetch_chat_context(db, FakeTokenizer(), context_tokens=300)
+    # 하한 75 < 80 → target 37 → 4쌍(32토큰) 유지
+    assert db.fetch_memory_state()["window_start_log_id"] == 6 and len(messages) == 8
+
+
+def test_fetch_chat_context_note_does_not_touch_budget_when_memory_disabled(db, monkeypatch):
+    monkeypatch.setattr(server_config.LLM, "HISTORY_BUDGET_RATIO", 0.5)
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", False)
+    _seed(db, n_logs=10)
+    db.save_user_note("가" * 2000)
+    messages, block = memory.fetch_chat_context(db, FakeTokenizer(), context_tokens=300)
+    assert db.fetch_memory_state()["window_start_log_id"] == 0 and len(messages) == 20 and block == ""
+
+
+def test_validate_patch_ignores_add_identical_to_a_user_note_line():
+    """메모의 한 줄과 완전히 같은 add는 무시(정제 후 비교), 다른 내용은 채택. 근사 일치는 범위 밖."""
+    raw = {"add": [{"content": "  고양이 이름은   복실이 ", "category": "relationship"},
+                   {"content": "고양이 이름은 복실이다", "category": "relationship"},
+                   {"content": "사용자는 서울에 산다", "category": "profile"}], "update": [], "delete": []}
+    patch = memory.validate_patch(raw, [], 80, 120, user_note="고양이 이름은 복실이\n\n생일은 6월")
+    assert [a["content"] for a in patch["add"]] == ["고양이 이름은 복실이다", "사용자는 서울에 산다"]
+    # 기본값(메모 없음)이면 종전과 같다
+    assert len(memory.validate_patch(raw, [], 80, 120)["add"]) == 3
+
+
+def test_run_pending_extraction_drops_add_duplicating_user_note(extract_env):
+    extract_env.save_user_note("고양이 이름은 복실이")
+    extract_env.insert_log("u", "a", "neutral")
+    memory.run_pending_extraction(extract_env, lambda m: _patch_json(
+        add=[{"content": "고양이 이름은 복실이", "category": "relationship"},
+             {"content": "사용자는 서울에 산다", "category": "profile"}]))
+    assert [f["content"] for f in extract_env.fetch_facts()] == ["사용자는 서울에 산다"]
