@@ -9,6 +9,9 @@ namespace OpenMascotAI.GUI
         /// 카드가 없으면(VoiceTabBaker 미실행) 경고 후 계속 — 마이크·/asr 판정 자체는 카드 없이도 동작한다.
         /// 녹음기는 전용 자식 GO에 둔다: UtteranceSampler가 MicrophoneRecord를 하나 더 붙이므로 GameManager GO의
         /// 컴포넌트 탐색과 섞이지 않게 한다. WireJarvis 직후·LoadAll 직전에 부른다(슬라이더 바인딩이 그 LoadAll을 탄다).
+        ///
+        /// 설정창 닫기(SettingsClosing)는 카드의 CancelFlow에 잇는다 — 창이 닫히며 메인 마이크가 재개되기 전에
+        /// 등록·보정 녹음이 장치를 놓아야 한다(JarvisHost.ApplyFileIndexSettings를 SettingsCommitted에 잇는 것과 같은 방식).
         /// </summary>
         static void WireVoiceSpeaker(GameManager gm, GameObject host, RectTransform settingRt,
             SettingsUi.SettingsBindingInstaller bindings)
@@ -26,7 +29,14 @@ namespace OpenMascotAI.GUI
             // 등록 샘플이 실사용과 같은 기준으로 잘리도록 메인 마이크의 VAD 파라미터를 물려받는다.
             sampler.Configure(gm.StreamingSampleMic != null ? gm.StreamingSampleMic.microphoneRecord : null);
             var ctrl = host.AddComponent<SettingsUi.VoiceTabController>();
-            ctrl.Bind(page, bindings.Bindings, gm.ServerClient, sampler);
+            if (!ctrl.Bind(page, bindings.Bindings, gm.ServerClient, sampler, gm.SettingController))
+            {
+                // 배선 실패(베이크 결손·참조 누락) — 빈 컴포넌트와 마이크를 쥔 녹음기를 남기지 않는다.
+                Object.Destroy(ctrl);
+                Object.Destroy(samplerGo);
+                return;
+            }
+            if (gm.SettingController != null) gm.SettingController.SettingsClosing += ctrl.CancelFlow;
             Debug.Log("[UiBootstrap] 화자 카드 배선 완료");
         }
     }

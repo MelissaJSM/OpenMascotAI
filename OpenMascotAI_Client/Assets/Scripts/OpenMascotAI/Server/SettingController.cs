@@ -113,6 +113,12 @@ namespace OpenMascotAI.Server
         /// 취소 이벤트는 크롬 ✕ 닫기 경로도 포함한다.</summary>
         public event System.Action SettingsOpened, SettingsCommitted, SettingsReverted;
 
+        /// <summary>설정창이 **닫히기 직전** 알림 — 세 닫기 경로가 모두 지나는 CloseSettingPanel 첫 줄에서 발화한다.
+        /// 설정창 안에서 마이크를 잡고 있던 쪽(화자 등록·보정 녹음)이 <see cref="ResumeVoiceIfNoWindowLeft"/>로
+        /// 메인 마이크가 재개되기 **전에** 장치를 놓게 하려는 것이다 — 페이드가 끝난 뒤(페이지 OnDisable)에
+        /// 취소하면 Microphone.End가 방금 재개된 메인 마이크 클립을 끊는다.</summary>
+        public event System.Action SettingsClosing;
+
         [Header("RealTalk UI")]
         [Tooltip("RealTalk 모드 버튼")]
         [SerializeField] private Button realTalkButton;
@@ -460,6 +466,8 @@ namespace OpenMascotAI.Server
         /// </summary>
         private void CloseSettingPanel()
         {
+            // 마이크를 놓는 일은 페이드보다, 그리고 ResumeVoiceIfNoWindowLeft보다 먼저다(위 이벤트 주석).
+            SettingsClosing?.Invoke();
             var panel = _panelManager.Panels[(int)UISettingEnums.PanelsEnum.SettingPanel];
             if (panel == null) return;
             var animator = panel.GetComponent<WindowAnimator>();
