@@ -146,7 +146,10 @@ def test_apply_fact_patch_delete_skips_user_facts(db):
 # ── 로그 삭제 cascade (스펙 §8) ──────────────────────────────────────────────
 
 def _seed_cascade(db):
-    """logs 1..3, extracted 사실 A(출처 1,2)·B(출처 3), user 사실 C(출처 2)."""
+    """logs 1..3, extracted 사실 A(출처 1,2)·B(출처 3), user 사실 C(출처 2).
+
+    user 사실의 출처 행은 프로덕션 경로로는 만들 수 없음 — 스펙 §8 방어 규칙 검증용으로 raw SQL로 심는다.
+    """
     for i in range(1, 4):
         db.insert_log(f"u{i}", f"a{i}", "neutral")
     db.apply_fact_patch({"add": [{"content": "A", "category": "other"}], "update": [], "delete": []},
@@ -174,6 +177,22 @@ def test_delete_log_missing_id_is_false_and_touches_nothing(db):
     _seed_cascade(db)
     assert db.delete_log(999) is False
     assert len(db.fetch_facts()) == 3
+    assert _raw(db).execute("SELECT COUNT(*) FROM memoryFactSources").fetchone()[0] == 4
+    assert len(db.query_logs()) == 3
+
+
+def test_delete_log_rolls_back_everything_when_cascade_fails(db, monkeypatch):
+    """cascade 도중 예외가 나면 로그 행·사실·출처가 모두 그대로 남는다(한 트랜잭션)."""
+    _seed_cascade(db)
+
+    def boom(cur):
+        raise sqlite3.OperationalError("고아 출처 정리 실패 (테스트)")
+
+    monkeypatch.setattr(DatabaseManager, "_purge_orphan_sources", staticmethod(boom))
+    assert db.delete_log(2) is False
+    assert [r["id"] for r in db.query_logs()] == [3, 2, 1]
+    assert {f["content"] for f in db.fetch_facts()} == {"A", "B", "C"}
+    assert _raw(db).execute("SELECT COUNT(*) FROM memoryFactSources").fetchone()[0] == 4
 
 
 def test_delete_all_logs_clears_extracted_facts_and_keeps_user_facts(db):

@@ -52,6 +52,9 @@ _WEEKDAY_KO = ("월", "화", "수", "목", "금", "토", "일")
 
 # 추출은 프로세스 내에서 동시에 하나만 실행한다 (중복 실행 시 lost-update 방지)
 _extract_lock = threading.Lock()
+# 관찰·알림 발화만인 배치를 연속으로 건너뛸 때의 반복 상한(배치 10개 기준 관찰 발화 2,000건).
+# 배치마다 DB 연결을 열고 닫으므로 무한정 돌지 않게 막는다 — 상한에 닿으면 다음 호출에서 이어간다.
+MEMORY_SKIP_BATCH_LIMIT = 200
 # 배치 시작 log id → 연속 실패 횟수. 동시에 한 배치만 추적한다(새 키로 시작할 때 다른 키는 지운다).
 # 프로세스 메모리 — 재시작이면 0부터(무해).
 _batch_failures = {}
@@ -307,7 +310,8 @@ def run_pending_extraction(db, llm_call) -> bool:
     try:
         state = db.fetch_memory_state()
         after_id = state["last_fact_log_id"]
-        while True:
+        pairs = []
+        for _ in range(MEMORY_SKIP_BATCH_LIMIT):
             rows = db.fetch_logs_for_extraction(after_id, cfg.MEMORY_EXTRACT_MAX_PAIRS)
             if not rows:
                 return False
@@ -319,6 +323,11 @@ def run_pending_extraction(db, llm_call) -> bool:
             if not db.advance_fact_watermark(watermark):
                 return False
             after_id = watermark
+        if not pairs:
+            # 상한 도달(연결 open/close 반복 방어) — 워터마크는 전진해 두었으니 다음 호출에서 이어간다
+            print(f"⚠️ [기억 갱신] 관찰 발화만인 배치를 {MEMORY_SKIP_BATCH_LIMIT}회 건너뛰어 중단 "
+                  f"(log id {after_id}까지 전진)")
+            return False
 
         facts = db.fetch_facts()
         messages = build_extract_messages(facts, pairs)
