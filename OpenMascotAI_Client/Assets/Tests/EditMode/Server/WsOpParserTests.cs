@@ -27,5 +27,13 @@ namespace OpenMascotAI.Server.Protocol.Tests
             Assert.That(WsOpParser.QuickOp("{\"text\":\"x\",\"op\":\"chat_result\"}"), Is.EqualTo("chat_result"));
             Assert.That(WsOpParser.QuickOp("{\"op\":\"a\",\"nested\":{\"op\":\"b\"}}"), Is.EqualTo("a"));
         }
+
+        [Test]
+        public void QuickReqId_ReadsTopLevelReqId()
+            => Assert.That(WsOpParser.QuickReqId("{\"op\":\"error\",\"code\":500,\"message\":\"x\",\"req_id\":\"r1\"}"), Is.EqualTo("r1"));
+
+        [Test]
+        public void QuickReqId_NullWhenAbsent()
+            => Assert.That(WsOpParser.QuickReqId("{\"op\":\"error\",\"message\":\"x\"}"), Is.Null);
     }
 }

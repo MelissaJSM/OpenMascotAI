@@ -16,6 +16,9 @@ namespace OpenMascotAI.Server.Protocol
         /// <summary>최상위 "request_id" 문자열 값. 없으면 null. (QuickOp과 동일 기법)</summary>
         public static string QuickRequestId(string json) => QuickString(json, "\"request_id\"");
 
+        /// <summary>최상위 "req_id" 문자열 값(채팅 대기 회계 에코, 스펙 2026-09-02 §3). 없으면 null.</summary>
+        public static string QuickReqId(string json) => QuickString(json, "\"req_id\"");
+
         private static string QuickString(string json, string key)
         {
             int i = json.IndexOf(key, StringComparison.Ordinal);

@@ -1,0 +1,108 @@
+using System;
+using System.Collections.Generic;
+
+namespace OpenMascotAI.Server.Protocol
+{
+    /// <summary>세그먼트 프레임 판정 결과.</summary>
+    public enum SegmentVerdict
+    {
+        /// <summary>진행 중 턴의 후속 세그먼트.</summary>
+        Accept,
+        /// <summary>대기 중 chat의 첫 세그먼트(seq 0) — 새 턴으로 승격, 해당 req_id 자격 소모.</summary>
+        Promote,
+        /// <summary>낡은 턴(취소·선점된 턴)의 프레임 — 무시.</summary>
+        Stale,
+    }
+
+    /// <summary>
+    /// 클라 채팅 대기 회계(스펙 2026-09-02 §5-1). 보낸 chat마다 req_id를 발급·등록하고, 서버가 에코한
+    /// req_id로 세그먼트 승격·종결·오류를 해당 chat에 정확히 귀속시킨다. 서버가 종결 프레임을 못 보낸
+    /// chat은 TTL로 만료된다. req_id가 빈 프레임(구 서버)은 옛 카운터 규칙(가장 오래된 1건 소모)으로 폴백.
+    /// 순수 C# — MonoBehaviour 배선은 ServerClient.Streaming.cs.
+    /// </summary>
+    public sealed class ChatTurnLedger
+    {
+        public const float PendingTtlSec = 120f;
+
+        readonly List<(string id, float at)> _pending = new List<(string, float)>();
+        readonly Func<string> _newId;
+
+        public ChatTurnLedger(Func<string> idFactory = null)
+        {
+            _newId = idFactory ?? (() => Guid.NewGuid().ToString("N"));
+        }
+
+        /// <summary>재생 중(자막·오디오) 턴의 turn_id. null이면 없음.</summary>
+        public string CurrentTurnId { get; private set; }
+        public int PendingCount => _pending.Count;
+        /// <summary>종결 프레임을 못 받은 chat이 남아 있는가 — 관찰·알림 게이트가 본다.</summary>
+        public bool IsWaiting => _pending.Count > 0;
+
+        /// <summary>새 chat 송신 직전 호출 — req_id를 발급·등록해 돌려준다.</summary>
+        public string Register(float now)
+        {
+            Expire(now);
+            var id = _newId();
+            _pending.Add((id, now));
+            return id;
+        }
+
+        /// <summary>종결·오류 프레임 — 해당 req_id의 자격을 지운다. 빈 값이면(구 서버) 가장 오래된 1건.</summary>
+        public bool Resolve(string reqId)
+        {
+            if (string.IsNullOrEmpty(reqId))
+            {
+                if (_pending.Count == 0) return false;
+                _pending.RemoveAt(0);
+                return true;
+            }
+            int i = _pending.FindIndex(p => p.id == reqId);
+            if (i < 0) return false;
+            _pending.RemoveAt(i);
+            return true;
+        }
+
+        /// <summary>세그먼트 프레임 판정. Promote면 CurrentTurnId를 turnId로 바꾼다(호출자가 이전 턴을 정리한다).</summary>
+        public SegmentVerdict Judge(string turnId, int seq, string reqId, float now)
+        {
+            Expire(now);
+            if (!string.IsNullOrEmpty(turnId) && turnId == CurrentTurnId) return SegmentVerdict.Accept;
+            if (seq != 0) return SegmentVerdict.Stale;
+            if (string.IsNullOrEmpty(reqId))
+            {
+                if (_pending.Count == 0) return SegmentVerdict.Stale;   // 자격 0 — 취소된 턴의 늦은 첫 프레임
+                _pending.RemoveAt(0);
+            }
+            else
+            {
+                int i = _pending.FindIndex(p => p.id == reqId);
+                if (i < 0) return SegmentVerdict.Stale;
+                _pending.RemoveAt(i);
+            }
+            CurrentTurnId = turnId;
+            return SegmentVerdict.Promote;
+        }
+
+        /// <summary>재생 종료 — 자기 턴일 때만 지운다(그 사이 승격된 새 턴 보호).</summary>
+        public void EndTurn(string turnId)
+        {
+            if (turnId != null && turnId == CurrentTurnId) CurrentTurnId = null;
+        }
+
+        /// <summary>사용자 중단·새 메시지 — 재생 턴만 지우고 pending은 남긴다(서버 종결 프레임이 지운다).</summary>
+        public void CancelCurrentTurn() => CurrentTurnId = null;
+
+        /// <summary>연결 끊김·종료 — 종결 프레임이 영원히 오지 않으므로 전부 초기화.</summary>
+        public void HardReset()
+        {
+            _pending.Clear();
+            CurrentTurnId = null;
+        }
+
+        /// <summary>TTL을 넘긴 pending 제거(서버가 종결 프레임을 못 보낸 chat 방어).</summary>
+        public void Expire(float now)
+        {
+            _pending.RemoveAll(p => now - p.at > PendingTtlSec);
+        }
+    }
+}
