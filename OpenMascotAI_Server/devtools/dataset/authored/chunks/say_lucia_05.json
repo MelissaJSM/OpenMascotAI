@@ -1,0 +1,1352 @@
+[
+ {
+  "split": "tools_train",
+  "id": "web-search-0030",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "오늘 서울 날씨",
+  "user": "루시아, 오늘 서울 날씨 어때?",
+  "prior_tools": [],
+  "say": "",
+  "i": 480
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0277",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "멜론 차트 1위",
+  "user": "루시아, 요즘 음원 순위 좀 봐줘",
+  "prior_tools": [],
+  "say": "",
+  "i": 481
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0200",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "AAPL 주가",
+  "user": "애플 주식 시세 검색해줘 좀",
+  "prior_tools": [],
+  "say": "",
+  "i": 482
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0057",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "갤럭시 언팩 일정",
+  "user": "잠깐, 삼성 갤럭시 신제품 언제 나와 검색해서 제일 괜찮은 거 읽고 정리해줘",
+  "prior_tools": [],
+  "say": "",
+  "i": 483
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0057",
+  "msg_index": 4,
+  "tool": "read_webpage",
+  "arg": "https://news.samsung.com/kr/unpacked",
+  "user": "잠깐, 삼성 갤럭시 신제품 언제 나와 검색해서 제일 괜찮은 거 읽고 정리해줘",
+  "prior_tools": [
+   "web_search"
+  ],
+  "say": "",
+  "i": 484
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0282",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "unity latest LTS version",
+  "user": "이번엔 unity lts 버전 검색해줘 좀",
+  "prior_tools": [],
+  "say": "",
+  "i": 485
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0023",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "다음 하계 올림픽 개최지",
+  "user": "야 올림픽 다음에 어디서 해 검색하고 내용까지 확인해줄래?",
+  "prior_tools": [],
+  "say": "",
+  "i": 486
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0023",
+  "msg_index": 4,
+  "tool": "read_webpage",
+  "arg": "https://ko.wikipedia.org/wiki/2028년_하계_올림픽",
+  "user": "야 올림픽 다음에 어디서 해 검색하고 내용까지 확인해줄래?",
+  "prior_tools": [
+   "web_search"
+  ],
+  "say": "",
+  "i": 487
+ },
+ {
+  "split": "tools_train",
+  "id": "web-read-0052",
+  "msg_index": 2,
+  "tool": "read_webpage",
+  "arg": "https://www.weather.go.kr/w/weather/forecast/short-term.do",
+  "user": "그럼 https://www.weather.go.kr/w/weather/forecast/short-term.do 이거 좀 읽어줘 부탁해요",
+  "prior_tools": [],
+  "say": "",
+  "i": 488
+ },
+ {
+  "split": "tools_train",
+  "id": "web-miss-0017",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "루시아 3.0 출시일",
+  "user": "저기 루시아 3.0 출시일 검색해줘~",
+  "prior_tools": [],
+  "say": "",
+  "i": 489
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0092",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "원달러 환율",
+  "user": "미안한데 원달러 환율 알려줘",
+  "prior_tools": [],
+  "say": "",
+  "i": 490
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0138",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "2026 전기차 국고 보조금",
+  "user": "루시아야 전기차 보조금 얼마 나와? ㅎㅎ",
+  "prior_tools": [],
+  "say": "",
+  "i": 491
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0072",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "unity latest LTS version",
+  "user": "아 맞다 유니티 최신 LTS 버전 뭐야?...",
+  "prior_tools": [],
+  "say": "",
+  "i": 492
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0107",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "linux symbolic link ln -s 사용법",
+  "user": "그럼 리눅스 심볼릭 링크 어떻게 만들어? ㅎㅎ",
+  "prior_tools": [],
+  "say": "",
+  "i": 493
+ },
+ {
+  "split": "tools_train",
+  "id": "web-miss-0005",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "우리 동네 내일 정전 일정",
+  "user": "루시아야, 우리 동네 내일 정전 일정 검색해줘 좀",
+  "prior_tools": [],
+  "say": "",
+  "i": 494
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0156",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "김치찌개 레시피",
+  "user": "김치찌개 만드는 법 알려줘~",
+  "prior_tools": [],
+  "say": "",
+  "i": 495
+ },
+ {
+  "split": "tools_train",
+  "id": "web-miss-0019",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "내가 어제 저장한 파일 이름",
+  "user": "야 내가 어제 저장한 파일 이름 뭐라고 나오는지 봐줘",
+  "prior_tools": [],
+  "say": "",
+  "i": 496
+ },
+ {
+  "split": "tools_train",
+  "id": "web-miss-0015",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "우리 동네 내일 정전 일정",
+  "user": "우리 동네 내일 정전 일정 뭐라고 나오는지 봐줘 좀",
+  "prior_tools": [],
+  "say": "",
+  "i": 497
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0127",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "멜론 차트 1위",
+  "user": "저기 인기 차트 1위 곡 찾아줘!",
+  "prior_tools": [],
+  "say": "",
+  "i": 498
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0076",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "도쿄 여행 준비물 비자",
+  "user": "이번엔 도쿄 여행 정보 좀 찾아줘!",
+  "prior_tools": [],
+  "say": "",
+  "i": 499
+ },
+ {
+  "split": "tools_train",
+  "id": "web-read-0000",
+  "msg_index": 2,
+  "tool": "read_webpage",
+  "arg": "https://github.com/ggml-org/llama.cpp/releases",
+  "user": "루시아야, 이 링크 좀 봐줘 https://github.com/ggml-org/llama.cpp/releases",
+  "prior_tools": [],
+  "say": "",
+  "i": 500
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0161",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "내일 서울 날씨 강수확률",
+  "user": "루시아야 내일날씨 검색해줘",
+  "prior_tools": [],
+  "say": "",
+  "i": 501
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0013",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "광합성 명반응 암반응 화학식",
+  "user": "야 광합성 원리 좀 자세히 찾아줘 검색해서 제일 괜찮은 거 읽고 정리해줘",
+  "prior_tools": [],
+  "say": "",
+  "i": 502
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0013",
+  "msg_index": 4,
+  "tool": "read_webpage",
+  "arg": "https://ko.wikipedia.org/wiki/광합성",
+  "user": "야 광합성 원리 좀 자세히 찾아줘 검색해서 제일 괜찮은 거 읽고 정리해줘",
+  "prior_tools": [
+   "web_search"
+  ],
+  "say": "",
+  "i": 503
+ },
+ {
+  "split": "tools_train",
+  "id": "web-read-0002",
+  "msg_index": 2,
+  "tool": "read_webpage",
+  "arg": "https://docs.python.org/3/library/json.html",
+  "user": "미안한데 https://docs.python.org/3/library/json.html 요약해줘",
+  "prior_tools": [],
+  "say": "",
+  "i": 504
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0084",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "전국 평균 휘발유 가격",
+  "user": "그럼 휘발유 가격 검색해줘 좀",
+  "prior_tools": [],
+  "say": "",
+  "i": 505
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0091",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "오늘 코스피 지수",
+  "user": "야 주식 시장 오늘 어땠어?!",
+  "prior_tools": [],
+  "say": "",
+  "i": 506
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0000",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "오늘 서울 날씨",
+  "user": "오늘 서울 날씨 검색해서 제일 괜찮은 거 읽고 정리해줘",
+  "prior_tools": [],
+  "say": "",
+  "i": 507
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0000",
+  "msg_index": 4,
+  "tool": "read_webpage",
+  "arg": "https://www.weather.go.kr/w/weather/forecast/short-term.do",
+  "user": "오늘 서울 날씨 검색해서 제일 괜찮은 거 읽고 정리해줘",
+  "prior_tools": [
+   "web_search"
+  ],
+  "say": "",
+  "i": 508
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0090",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "오늘 서울 날씨",
+  "user": "아 맞다 오늘 서울 날씨 알아봐줘 — 대충 말고 본문까지 확인해서",
+  "prior_tools": [],
+  "say": "",
+  "i": 509
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0090",
+  "msg_index": 4,
+  "tool": "read_webpage",
+  "arg": "https://www.weather.go.kr/w/weather/forecast/short-term.do",
+  "user": "아 맞다 오늘 서울 날씨 알아봐줘 — 대충 말고 본문까지 확인해서",
+  "prior_tools": [
+   "web_search"
+  ],
+  "say": "",
+  "i": 510
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0042",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "unity latest LTS version",
+  "user": "유니티 최신 LTS 버전 뭐야 알아봐줘 — 대충 말고 본문까지 확인해서",
+  "prior_tools": [],
+  "say": "",
+  "i": 511
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0042",
+  "msg_index": 4,
+  "tool": "read_webpage",
+  "arg": "https://unity.com/releases/editor/archive",
+  "user": "유니티 최신 LTS 버전 뭐야 알아봐줘 — 대충 말고 본문까지 확인해서",
+  "prior_tools": [
+   "web_search"
+  ],
+  "say": "",
+  "i": 512
+ },
+ {
+  "split": "tools_train",
+  "id": "web-read-0006",
+  "msg_index": 2,
+  "tool": "read_webpage",
+  "arg": "https://unity.com/releases/editor/whats-new/6000.2",
+  "user": "루시아, 이 링크 좀 봐줘 https://unity.com/releases/editor/whats-new/6000.2!",
+  "prior_tools": [],
+  "say": "",
+  "i": 513
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0266",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "ADHD 증상 진단 기준",
+  "user": "이번엔 ADHD 증상 검색해줘",
+  "prior_tools": [],
+  "say": "",
+  "i": 514
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0040",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "넷플릭스 요금제 가격",
+  "user": "아 맞다 넷플릭스 구독료 좀 찾아봐",
+  "prior_tools": [],
+  "say": "",
+  "i": 515
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0187",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "멜론 차트 1위",
+  "user": "저기 요즘 유행하는 노래 뭐야?~",
+  "prior_tools": [],
+  "say": "",
+  "i": 516
+ },
+ {
+  "split": "tools_train",
+  "id": "web-read-0036",
+  "msg_index": 2,
+  "tool": "read_webpage",
+  "arg": "https://www.weather.go.kr/w/weather/forecast/short-term.do",
+  "user": "저기 이 링크 좀 봐줘 https://www.weather.go.kr/w/weather/forecast/short-term.do",
+  "prior_tools": [],
+  "say": "",
+  "i": 517
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0274",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "아이폰 최신 모델 가격",
+  "user": "야 아이폰 얼마인지 검색해줘 부탁해요",
+  "prior_tools": [],
+  "say": "",
+  "i": 518
+ },
+ {
+  "split": "tools_train",
+  "id": "web-read-0011",
+  "msg_index": 2,
+  "tool": "read_webpage",
+  "arg": "https://news.naver.com/article/001/0014882910",
+  "user": "야 이 링크 좀 봐줘 https://news.naver.com/article/001/0014882910",
+  "prior_tools": [],
+  "say": "",
+  "i": 519
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0110",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "AAPL 주가",
+  "user": "잠깐, 애플 주가 얼마야?",
+  "prior_tools": [],
+  "say": "",
+  "i": 520
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0141",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "고양이 사료 추천 성분",
+  "user": "혹시 고양이 사료 추천 검색해줘",
+  "prior_tools": [],
+  "say": "",
+  "i": 521
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0079",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "헬스 초보 3분할 루틴",
+  "user": "미안한데 운동 초보는 뭐부터 해야 돼 검색해서 제일 괜찮은 거 읽고 정리해줘 좀",
+  "prior_tools": [],
+  "say": "",
+  "i": 522
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0079",
+  "msg_index": 4,
+  "tool": "read_webpage",
+  "arg": "https://www.momsin.co.kr/routine",
+  "user": "미안한데 운동 초보는 뭐부터 해야 돼 검색해서 제일 괜찮은 거 읽고 정리해줘 좀",
+  "prior_tools": [
+   "web_search"
+  ],
+  "say": "",
+  "i": 523
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0224",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "강남역 맛집 추천",
+  "user": "루시아야, 회식할 만한 데 찾아봐 부탁해요",
+  "prior_tools": [],
+  "say": "",
+  "i": 524
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0000",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "오늘 서울 날씨",
+  "user": "루시아, 지금 서울 기온 몇 도야?",
+  "prior_tools": [],
+  "say": "",
+  "i": 525
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0174",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "전국 평균 휘발유 가격",
+  "user": "기름값 요즘얼마야?",
+  "prior_tools": [],
+  "say": "",
+  "i": 526
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0243",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "오늘 주요 뉴스",
+  "user": "루시아, 최근에 큰 뉴스 뭐야? ㅎㅎ",
+  "prior_tools": [],
+  "say": "",
+  "i": 527
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0095",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "python latest release version",
+  "user": "파이썬 최신 버전 뭐야?",
+  "prior_tools": [],
+  "say": "",
+  "i": 528
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0071",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "내일 서울 날씨 강수확률",
+  "user": "미안한데 내일 날씨 검색해줘",
+  "prior_tools": [],
+  "say": "",
+  "i": 529
+ },
+ {
+  "split": "tools_train",
+  "id": "web-miss-0053",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "제 방 온도",
+  "user": "저기 제 방 온도 뭐라고 나오는지 봐줘 부탁해",
+  "prior_tools": [],
+  "say": "",
+  "i": 530
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0009",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "llama.cpp latest release",
+  "user": "llama.cpp 최신 릴리스 뭐야 알아봐줘 — 대충 말고 본문까지 확인해서!",
+  "prior_tools": [],
+  "say": "",
+  "i": 531
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0009",
+  "msg_index": 4,
+  "tool": "read_webpage",
+  "arg": "https://github.com/ggml-org/llama.cpp/releases",
+  "user": "llama.cpp 최신 릴리스 뭐야 알아봐줘 — 대충 말고 본문까지 확인해서!",
+  "prior_tools": [
+   "web_search"
+  ],
+  "say": "",
+  "i": 532
+ },
+ {
+  "split": "tools_train",
+  "id": "web-miss-0057",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "루시아 3.0 출시일",
+  "user": "루시아 3.0 출시일 뭐라고 나오는지 봐줘",
+  "prior_tools": [],
+  "say": "",
+  "i": 533
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0012",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "unity latest LTS version",
+  "user": "유니티 최신 LTS 버전 뭐야 찾아보고 자세한 건 열어서 읽어줘",
+  "prior_tools": [],
+  "say": "",
+  "i": 534
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0012",
+  "msg_index": 4,
+  "tool": "read_webpage",
+  "arg": "https://unity.com/releases/editor/archive",
+  "user": "유니티 최신 LTS 버전 뭐야 찾아보고 자세한 건 열어서 읽어줘",
+  "prior_tools": [
+   "web_search"
+  ],
+  "say": "",
+  "i": 535
+ },
+ {
+  "split": "tools_train",
+  "id": "web-read-0040",
+  "msg_index": 2,
+  "tool": "read_webpage",
+  "arg": "https://github.com/ggml-org/llama.cpp/releases",
+  "user": "아 맞다 https://github.com/ggml-org/llama.cpp/releases 열어서 정리해줘",
+  "prior_tools": [],
+  "say": "",
+  "i": 536
+ },
+ {
+  "split": "tools_train",
+  "id": "web-miss-0025",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "우리 동네 내일 정전 일정",
+  "user": "야 우리 동네 내일정전 일정 뭐라고 나오는지 봐줘 부탁해",
+  "prior_tools": [],
+  "say": "",
+  "i": 537
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0252",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "unity latest LTS version",
+  "user": "그럼 unity lts 버전 검색해줘",
+  "prior_tools": [],
+  "say": "",
+  "i": 538
+ },
+ {
+  "split": "tools_train",
+  "id": "web-miss-0034",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "내 노트북 배터리 사이클 수",
+  "user": "내 노트북 배터리 사이클 수 검색해줘...",
+  "prior_tools": [],
+  "say": "",
+  "i": 539
+ },
+ {
+  "split": "tools_train",
+  "id": "web-miss-0043",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "제 방 온도",
+  "user": "제 방 온도 검색해죠 부탁해요",
+  "prior_tools": [],
+  "say": "",
+  "i": 540
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0230",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "AAPL 주가",
+  "user": "혹시 애플 주식 시세 검색해줘 좀",
+  "prior_tools": [],
+  "say": "",
+  "i": 541
+ },
+ {
+  "split": "tools_train",
+  "id": "web-read-0050",
+  "msg_index": 2,
+  "tool": "read_webpage",
+  "arg": "https://docs.python.org/3/library/json.html",
+  "user": "루시아, 이 링크 좀 봐줘 https://docs.python.org/3/library/json.html",
+  "prior_tools": [],
+  "say": "",
+  "i": 542
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0188",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "서로마 제국 멸망 연도",
+  "user": "저기 로마 제국 멸망 시기 찾아봐 부탁해요",
+  "prior_tools": [],
+  "say": "",
+  "i": 543
+ },
+ {
+  "split": "tools_train",
+  "id": "web-read-0051",
+  "msg_index": 2,
+  "tool": "read_webpage",
+  "arg": "https://news.naver.com/article/001/0014882910",
+  "user": "아 맞다 https://news.naver.com/article/001/0014882910 뭐라고 써 있어? ㅎㅎ",
+  "prior_tools": [],
+  "say": "",
+  "i": 544
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0097",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "멜론 차트 1위",
+  "user": "요즘 음원 순위 좀 봐줘 ㅎㅎ",
+  "prior_tools": [],
+  "say": "",
+  "i": 545
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0020",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "AAPL 주가",
+  "user": "애플 주가 얼마야 알아봐줘 — 대충 말고 본문까지 확인해서",
+  "prior_tools": [],
+  "say": "",
+  "i": 546
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0020",
+  "msg_index": 4,
+  "tool": "read_webpage",
+  "arg": "https://finance.yahoo.com/quote/AAPL",
+  "user": "애플 주가 얼마야 알아봐줘 — 대충 말고 본문까지 확인해서",
+  "prior_tools": [
+   "web_search"
+  ],
+  "say": "",
+  "i": 547
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0070",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "넷플릭스 요금제 가격",
+  "user": "넷플릭스 요금제 얼마야 검색하고 내용까지 확인해줄래? ㅎㅎ",
+  "prior_tools": [],
+  "say": "",
+  "i": 548
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0070",
+  "msg_index": 4,
+  "tool": "read_webpage",
+  "arg": "https://help.netflix.com/ko/node/24926",
+  "user": "넷플릭스 요금제 얼마야 검색하고 내용까지 확인해줄래? ㅎㅎ",
+  "prior_tools": [
+   "web_search"
+  ],
+  "say": "",
+  "i": 549
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0018",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "2026 전기차 국고 보조금",
+  "user": "혹시 전기차 보조금 얼마 나와 검색해서 제일 괜찮은 거 읽고 정리해줘 부탁해",
+  "prior_tools": [],
+  "say": "",
+  "i": 550
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0018",
+  "msg_index": 4,
+  "tool": "read_webpage",
+  "arg": "https://ev.or.kr/subsidy",
+  "user": "혹시 전기차 보조금 얼마 나와 검색해서 제일 괜찮은 거 읽고 정리해줘 부탁해",
+  "prior_tools": [
+   "web_search"
+  ],
+  "say": "",
+  "i": 551
+ },
+ {
+  "split": "tools_train",
+  "id": "web-read-0042",
+  "msg_index": 2,
+  "tool": "read_webpage",
+  "arg": "https://docs.python.org/3/library/json.html",
+  "user": "야 https://docs.python.org/3/library/json.html 요약해줘...",
+  "prior_tools": [],
+  "say": "",
+  "i": 552
+ },
+ {
+  "split": "tools_train",
+  "id": "web-miss-0054",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "내 노트북 배터리 사이클 수",
+  "user": "혹시 내 노트북 배터리 사이클 수 검색해줘 부탁해",
+  "prior_tools": [],
+  "say": "",
+  "i": 553
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0073",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "광합성 명반응 암반응 화학식",
+  "user": "루시아야, 광합성 화학식 검색해줘",
+  "prior_tools": [],
+  "say": "",
+  "i": 554
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0036",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "김치찌개 레시피",
+  "user": "저기 김치찌개 레시피 좀 찾아줘",
+  "prior_tools": [],
+  "say": "",
+  "i": 555
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0049",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "헬스 초보 3분할 루틴",
+  "user": "혹시 헬스 초보 루틴 찾아줘",
+  "prior_tools": [],
+  "say": "",
+  "i": 556
+ },
+ {
+  "split": "tools_train",
+  "id": "web-miss-0007",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "루시아 3.0 출시일",
+  "user": "이번엔 '루시아 3.0 출시일' 좀 찾아봐줄래?!",
+  "prior_tools": [],
+  "say": "",
+  "i": 557
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0062",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "원달러 환율",
+  "user": "루시아야, 달러 환율 좀 찾아줘!",
+  "prior_tools": [],
+  "say": "",
+  "i": 558
+ },
+ {
+  "split": "tools_train",
+  "id": "web-miss-0031",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "멜리사님 어제 저녁 메뉴",
+  "user": "야 '멜리사님 어제 저녁 메뉴' 좀 찾아봐줄래?",
+  "prior_tools": [],
+  "say": "",
+  "i": 559
+ },
+ {
+  "split": "tools_train",
+  "id": "web-miss-0028",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "멜리사님 통장 잔고",
+  "user": "미안한데 '멜리사님 통장 잔고' 좀 찾아봐줄래?",
+  "prior_tools": [],
+  "say": "",
+  "i": 560
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0157",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "멜론 차트 1위",
+  "user": "미안한데 인기 차트 1위 곡 찾아줘...",
+  "prior_tools": [],
+  "say": "",
+  "i": 561
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0009",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "llama.cpp latest release",
+  "user": "llama.cpp최신 릴리스 뭐야?~",
+  "prior_tools": [],
+  "say": "",
+  "i": 562
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0054",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "전국 평균 휘발유 가격",
+  "user": "이번엔 기름값 요즘 얼마야검색하고 내용까지 확인해줄래?~",
+  "prior_tools": [],
+  "say": "",
+  "i": 563
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0054",
+  "msg_index": 4,
+  "tool": "read_webpage",
+  "arg": "https://www.opinet.co.kr/",
+  "user": "이번엔 기름값 요즘 얼마야검색하고 내용까지 확인해줄래?~",
+  "prior_tools": [
+   "web_search"
+  ],
+  "say": "",
+  "i": 564
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0166",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "도쿄 여행 준비물 비자",
+  "user": "루시아, 도쿄 여행 정보 좀 찾아줘~",
+  "prior_tools": [],
+  "say": "",
+  "i": 565
+ },
+ {
+  "split": "tools_train",
+  "id": "web-read-0017",
+  "msg_index": 2,
+  "tool": "read_webpage",
+  "arg": "https://ko.wikipedia.org/wiki/광합성",
+  "user": "그럼 https://ko.wikipedia.org/wiki/광합성 뭐라고 써 있어?",
+  "prior_tools": [],
+  "say": "",
+  "i": 566
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0046",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "도쿄 여행 준비물 비자",
+  "user": "루시아야, 도쿄 여행 정보 좀 찾아줘!",
+  "prior_tools": [],
+  "say": "",
+  "i": 567
+ },
+ {
+  "split": "tools_train",
+  "id": "web-read-0060",
+  "msg_index": 2,
+  "tool": "read_webpage",
+  "arg": "https://www.weather.go.kr/w/weather/forecast/short-term.do",
+  "user": "혹시 https://www.weather.go.kr/w/weather/forecast/short-term.do 뭐라고 써 있어?",
+  "prior_tools": [],
+  "say": "",
+  "i": 568
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0173",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "다음 하계 올림픽 개최지",
+  "user": "다음 올림픽 개최지 검색해줘~",
+  "prior_tools": [],
+  "say": "",
+  "i": 569
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0067",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "멜론 차트 1위",
+  "user": "야 요즘 유행하는 노래 뭐야?",
+  "prior_tools": [],
+  "say": "",
+  "i": 570
+ },
+ {
+  "split": "tools_train",
+  "id": "web-read-0005",
+  "msg_index": 2,
+  "tool": "read_webpage",
+  "arg": "https://blog.naver.com/lucia/223456",
+  "user": "루시아야, https://blog.naver.com/lucia/223456 이거 좀 읽어줘...",
+  "prior_tools": [],
+  "say": "",
+  "i": 571
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0177",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "갤럭시 언팩 일정",
+  "user": "아 맞다 삼성 갤럭시 신제품 언제 나와?",
+  "prior_tools": [],
+  "say": "",
+  "i": 572
+ },
+ {
+  "split": "tools_train",
+  "id": "web-miss-0048",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "멜리사님 통장 잔고",
+  "user": "저기 멜리사님 통장 잔고 검색해줘",
+  "prior_tools": [],
+  "say": "",
+  "i": 573
+ },
+ {
+  "split": "tools_train",
+  "id": "web-read-0090",
+  "msg_index": 2,
+  "tool": "read_webpage",
+  "arg": "https://docs.python.org/3/library/json.html",
+  "user": "저기 https://docs.python.org/3/library/json.html 이거 좀 읽어줘",
+  "prior_tools": [],
+  "say": "",
+  "i": 574
+ },
+ {
+  "split": "tools_train",
+  "id": "web-read-0087",
+  "msg_index": 2,
+  "tool": "read_webpage",
+  "arg": "https://arxiv.org/abs/2401.02385",
+  "user": "그럼 이 링크 좀 봐줘 https://arxiv.org/abs/2401.02385",
+  "prior_tools": [],
+  "say": "",
+  "i": 575
+ },
+ {
+  "split": "tools_train",
+  "id": "web-miss-0018",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "멜리사님 통장 잔고",
+  "user": "멜리사님 통장 잔고 검색해줘 ㅎㅎ",
+  "prior_tools": [],
+  "say": "",
+  "i": 576
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0105",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "비트코인 시세",
+  "user": "야 비트코인 지금 얼마야?",
+  "prior_tools": [],
+  "say": "",
+  "i": 577
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0054",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "전국 평균 휘발유 가격",
+  "user": "루시아야, 기름값 요즘 얼마야?",
+  "prior_tools": [],
+  "say": "",
+  "i": 578
+ },
+ {
+  "split": "tools_train",
+  "id": "web-miss-0001",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "멜리사님 어제 저녁 메뉴",
+  "user": "루시아야, 멜리사님 어제 저녁 메뉴 검색해줭 ㅎㅎ",
+  "prior_tools": [],
+  "say": "",
+  "i": 579
+ },
+ {
+  "split": "tools_train",
+  "id": "web-read-0003",
+  "msg_index": 2,
+  "tool": "read_webpage",
+  "arg": "https://news.naver.com/article/001/0014882910",
+  "user": "https://news.naver.com/article/001/0014882910 무슨 내용인지 봐줄래? 부탁해",
+  "prior_tools": [],
+  "say": "",
+  "i": 580
+ },
+ {
+  "split": "tools_train",
+  "id": "web-read-0083",
+  "msg_index": 2,
+  "tool": "read_webpage",
+  "arg": "https://news.naver.com/article/001/0014882910",
+  "user": "혹시 https://news.naver.com/article/001/0014882910 이거 좀 읽어줘",
+  "prior_tools": [],
+  "say": "",
+  "i": 581
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0070",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "넷플릭스 요금제 가격",
+  "user": "넷플 가격 알려줘",
+  "prior_tools": [],
+  "say": "",
+  "i": 582
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0250",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "넷플릭스 요금제 가격",
+  "user": "혹시 넷플릭스 구독료 좀 찾아봐",
+  "prior_tools": [],
+  "say": "",
+  "i": 583
+ },
+ {
+  "split": "tools_train",
+  "id": "web-miss-0002",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "OpenMascotAI 공식 판매가",
+  "user": "루시아, OpenMascotAI 공식 판매가 뭐라고 나오는지 봐줘...",
+  "prior_tools": [],
+  "say": "",
+  "i": 584
+ },
+ {
+  "split": "tools_train",
+  "id": "web-read-0089",
+  "msg_index": 2,
+  "tool": "read_webpage",
+  "arg": "https://ko.wikipedia.org/wiki/광합성",
+  "user": "아 맞다 https://ko.wikipedia.org/wiki/광합성 요약해줘 좀",
+  "prior_tools": [],
+  "say": "",
+  "i": 585
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0182",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "원달러 환율",
+  "user": "루시아, 달러 환율 좀 찾아줘",
+  "prior_tools": [],
+  "say": "",
+  "i": 586
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0124",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "아이폰 최신 모델 가격",
+  "user": "미안한데 아이폰 얼마인지 검색해줘...",
+  "prior_tools": [],
+  "say": "",
+  "i": 587
+ },
+ {
+  "split": "tools_train",
+  "id": "web-read-0021",
+  "msg_index": 2,
+  "tool": "read_webpage",
+  "arg": "https://blog.naver.com/lucia/223456",
+  "user": "https://blog.naver.com/lucia/223456 요약해줘 ㅎㅎ",
+  "prior_tools": [],
+  "say": "",
+  "i": 588
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0008",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "서로마 제국 멸망 연도",
+  "user": "서로마 멸망 연도 검색해줭",
+  "prior_tools": [],
+  "say": "",
+  "i": 589
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0074",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "강남역 맛집 추천",
+  "user": "루시아, 근처 맛집 좀 찾아줘 검색해서 제일 괜찮은 거 읽고 정리해줘",
+  "prior_tools": [],
+  "say": "",
+  "i": 590
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0074",
+  "msg_index": 4,
+  "tool": "read_webpage",
+  "arg": "https://www.diningcode.com/list/gangnam",
+  "user": "루시아, 근처 맛집 좀 찾아줘 검색해서 제일 괜찮은 거 읽고 정리해줘",
+  "prior_tools": [
+   "web_search"
+  ],
+  "say": "",
+  "i": 591
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0270",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "오늘 서울 날씨",
+  "user": "루시아야, 오늘 밖에 나가도 되는 날씨야?",
+  "prior_tools": [],
+  "say": "",
+  "i": 592
+ },
+ {
+  "split": "tools_train",
+  "id": "web-miss-0055",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "우리 동네 내일 정전 일정",
+  "user": "혹시 우리 동네 내일 정전 일정 검색해줘 ㅎㅎ",
+  "prior_tools": [],
+  "say": "",
+  "i": 593
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0131",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "내일 서울 날씨 강수확률",
+  "user": "루시아야 내일 우산필요할까?...",
+  "prior_tools": [],
+  "say": "",
+  "i": 594
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0017",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "linux symbolic link ln -s 사용법",
+  "user": "ln -s 사용법 검색해줘!",
+  "prior_tools": [],
+  "say": "",
+  "i": 595
+ },
+ {
+  "split": "tools_train",
+  "id": "web-read-0015",
+  "msg_index": 2,
+  "tool": "read_webpage",
+  "arg": "https://arxiv.org/abs/2401.02385",
+  "user": "잠깐, https://arxiv.org/abs/2401.02385열어서 정리해줘!",
+  "prior_tools": [],
+  "say": "",
+  "i": 596
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0029",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "박스오피스 순위",
+  "user": "야 요즘 개봉한 영화 뭐 있어? ㅎㅎ",
+  "prior_tools": [],
+  "say": "",
+  "i": 597
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0031",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "오늘 코스피 지수",
+  "user": "그럼 오늘 코스피 알아봐줘 — 대충 말고 본문까지 확인해서",
+  "prior_tools": [],
+  "say": "",
+  "i": 598
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0031",
+  "msg_index": 4,
+  "tool": "read_webpage",
+  "arg": "https://finance.naver.com/sise/",
+  "user": "그럼 오늘 코스피 알아봐줘 — 대충 말고 본문까지 확인해서",
+  "prior_tools": [
+   "web_search"
+  ],
+  "say": "",
+  "i": 599
+ }
+]
