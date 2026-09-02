@@ -348,6 +348,10 @@ namespace OpenMascotAI.Settings
             graphics.presetId = Mathf.Clamp(graphics.presetId, 0, GraphicsSettings.CustomPresetId);
             graphics.frameLimit = Clamp01OrDefault(graphics.frameLimit, 0.3f);
             graphics.custom.Normalize();
+            // 화자 엄격도는 서버 범위(0.30~0.80) 밖이면 /asr가 전부 거부하거나 전부 통과한다 — 저장값 단계에서 정화한다.
+            voice.speakerThreshold = float.IsNaN(voice.speakerThreshold)
+                ? SpeakerThresholdModel.Default
+                : SpeakerThresholdModel.Clamp(voice.speakerThreshold);
             desktop.minSendInterval = Clamp01OrDefault(desktop.minSendInterval, 9f / 59f);
             misc.alertNotification = Mathf.Clamp(misc.alertNotification, 0, 2);
             if (characters == null) characters = new CharactersSettings();

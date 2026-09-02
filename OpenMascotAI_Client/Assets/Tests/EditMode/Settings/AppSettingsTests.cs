@@ -152,6 +152,26 @@ namespace OpenMascotAI.Settings.Tests
         }
 
         [Test]
+        public void Normalize_SanitizesSpeakerThreshold()
+        {
+            // 손상값이 그대로 /asr에 실리면 서버가 전부 거부(NaN·1.0)하거나 전부 통과(0)한다.
+            var nan = new AppSettings();
+            nan.voice.speakerThreshold = float.NaN;
+            nan.Normalize();
+            Assert.AreEqual(SpeakerThresholdModel.Default, nan.voice.speakerThreshold);
+
+            var high = new AppSettings();
+            high.voice.speakerThreshold = 3f;
+            high.Normalize();
+            Assert.AreEqual(SpeakerThresholdModel.Max, high.voice.speakerThreshold);
+
+            var low = new AppSettings();
+            low.voice.speakerThreshold = -1f;
+            low.Normalize();
+            Assert.AreEqual(SpeakerThresholdModel.Min, low.voice.speakerThreshold);
+        }
+
+        [Test]
         public void FindWindow_DoesNotCreateEntry()
         {
             var s = new AppSettings();
@@ -180,6 +200,17 @@ namespace OpenMascotAI.Settings.Tests
             Assert.IsNotNull(s.update);
             Assert.IsTrue(s.update.checkOnStartup);
             Assert.AreEqual("", s.update.skippedVersion);
+        }
+
+        [Test]
+        public void Voice_MissingSpeakerThresholdInOldJson_KeepsDefault()
+        {
+            // 구 설치본의 voice 섹션에는 speakerThreshold 키가 없다 — 0(전부 통과)이 아니라 기본값이어야 한다.
+            var s = JsonUtility.FromJson<AppSettings>(
+                "{\"version\":3,\"voice\":{\"micDevice\":\"mic1\",\"callNow\":true}}");
+            Assert.AreEqual("mic1", s.voice.micDevice);
+            Assert.IsTrue(s.voice.callNow);
+            Assert.AreEqual(SpeakerThresholdModel.Default, s.voice.speakerThreshold);
         }
 
         [Test]

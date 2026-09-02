@@ -51,15 +51,10 @@ namespace OpenMascotAI.GUI
                 S.Current != null && S.Current.jarvis.enabled ? StatusLightState.On : StatusLightState.Off);
         }
 
-        /// <summary>음성 감지 — 모델이 없으면 오류. 동작 중일 때 화자 판정 오류는 Error, 방금 거부했으면 Rejected(1.5초).</summary>
+        /// <summary>음성 감지 — 판정은 VadLightRule(순수)이 하고 여기는 상태 출처를 읽어 넘긴다.</summary>
         StatusLightState VadState()
-        {
-            if (!RS.IsExistedVad) return StatusLightState.Error;
-            if (_mic == null || !_mic.IsRunning) return StatusLightState.Off;
-            if (RS.SpeakerError) return StatusLightState.Error;
-            if (RejectFlash.IsActive(RS.SpeakerRejectUntil, Time.realtimeSinceStartup)) return StatusLightState.Rejected;
-            return StatusLightState.On;
-        }
+            => VadLightRule.Decide(RS.IsExistedVad, _mic != null && _mic.IsRunning, RS.SpeakerError,
+                                   RS.SpeakerRejectUntil, Time.realtimeSinceStartup);
 
         static void Paint(Image img, ref Color last, StatusLightState state)
         {

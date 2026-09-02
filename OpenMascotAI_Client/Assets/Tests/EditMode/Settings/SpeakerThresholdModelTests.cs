@@ -32,6 +32,13 @@ namespace OpenMascotAI.Settings.Tests
         }
 
         [Test]
+        public void ClampNaNFallsBackToDefault()
+        {
+            // 손상된 settings.json의 NaN이 그대로 서버에 실리면 /asr가 닫힘으로 판정한다 — 기본값으로 되돌린다.
+            Assert.That(SpeakerThresholdModel.Clamp(float.NaN), Is.EqualTo(SpeakerThresholdModel.Default));
+        }
+
+        [Test]
         public void FromSliderRoundsToTwoDecimals()
         {
             Assert.That(SpeakerThresholdModel.FromSlider(0.333333f), Is.EqualTo(0.47f).Within(1e-6f));

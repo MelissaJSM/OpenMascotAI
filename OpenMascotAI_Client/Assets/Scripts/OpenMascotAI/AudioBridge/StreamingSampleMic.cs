@@ -374,7 +374,7 @@ namespace OpenMascotAI.AudioBridge
                 {
                     RuntimeState.LastSpeakerSimilarity = res.similarity;
                     RuntimeState.LastSpeakerAccepted = res.code != "not_owner";
-                    RuntimeState.NotifySpeakerVerdict();
+                    RuntimeState.SpeakerVerdictVersion++;
                 }
                 if (res.code == "not_owner")
                 {

@@ -85,6 +85,8 @@ namespace OpenMascotAI.Windows
             // SaveSettings 뒤에 두는 이유: 먼저 폐기하면 열린 설정창 위젯 조작이 Draft 대신
             // Current를 직접 오염시킬 틈이 생긴다 (Task 10 리뷰 M3).
             OpenMascotAI.Settings.SettingsService.CancelDraft();
+            // 화자 세션 캐시도 static이라 리로드를 넘어간다 — 지난 세션의 등록/판정을 새 세션이 물려받지 않게 비운다.
+            OpenMascotAI.Settings.RuntimeState.ResetSpeakerSession();
             SceneManager.LoadScene("IntroScene");
         }
 
@@ -95,6 +97,7 @@ namespace OpenMascotAI.Windows
         {
             // 씬 전환 전 미확정 Draft 폐기 — static이라 리로드를 넘어 살아남는다 (Task 9 리뷰 Minor 1).
             OpenMascotAI.Settings.SettingsService.CancelDraft();
+            OpenMascotAI.Settings.RuntimeState.ResetSpeakerSession();
             _saveController.ResetSettings();
             // ResetSettings가 (설정창이 열려 있으면) 다시 Draft를 열므로 리로드 직전 한 번 더 폐기 —
             // 리로드 후 첫 설정창 열기 전까지 Active≠Current인 상태를 남기지 않는다.

@@ -10,7 +10,8 @@ namespace OpenMascotAI.Settings
     {
         public const float Min = 0.30f, Max = 0.80f, Default = 0.55f;
 
-        public static float Clamp(float t) => t < Min ? Min : (t > Max ? Max : t);
+        /// <summary>범위 밖은 잘라내고 NaN은 기본값으로 — 손상된 settings.json 값이 /asr 요청까지 흘러가면 안 된다.</summary>
+        public static float Clamp(float t) => float.IsNaN(t) ? Default : (t < Min ? Min : (t > Max ? Max : t));
 
         public static float ToSlider(float threshold) => (Clamp(threshold) - Min) / (Max - Min);
 

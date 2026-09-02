@@ -11,6 +11,8 @@ namespace OpenMascotAI.Server
             RuntimeState.SpeakerEnrolled = s.speaker_enrolled;
             RuntimeState.SpeakerStale = s.speaker_stale;
             RuntimeState.SpeakerReady = s.speaker_ready;
+            // 상태를 새로 받았다는 건 서버와 다시 말이 통한다는 뜻 — 지난 세션의 닫힘 표시를 여기서 푼다(마이크 시작 경로).
+            RuntimeState.SpeakerError = false;
         }
     }
 }

@@ -24,7 +24,22 @@ namespace OpenMascotAI.Settings
         public static float SpeakerRejectUntil;    // 거부 점등 종료 시각(realtimeSinceStartup) — RejectFlash가 판정
         public static float LastSpeakerSimilarity = -1f;   // 최근 판정 유사도(-1 = 없음)
         public static bool LastSpeakerAccepted;
-        public static event System.Action SpeakerVerdictChanged;
-        public static void NotifySpeakerVerdict() => SpeakerVerdictChanged?.Invoke();
+        // 판정 갱신 카운터 — 음성 탭 카드가 Update에서 값 변화를 보고 다시 그린다. 이벤트를 두지 않는다:
+        // 씬 재로드(ProgramRebooter)를 넘어 static 구독자가 살아남아 파괴된 MonoBehaviour를 붙드는 함정
+        // (SettingsService.CancelDraft 전례)이 있고, 폴링은 그 수명 문제를 아예 만들지 않는다.
+        public static int SpeakerVerdictVersion;
+
+        /// <summary>재시작·초기화로 씬을 다시 올릴 때 화자 세션 캐시를 비운다 — 이전 세션의 등록/판정이 남으면 안 된다.</summary>
+        public static void ResetSpeakerSession()
+        {
+            SpeakerEnrolled = false;
+            SpeakerStale = false;
+            SpeakerReady = false;
+            SpeakerError = false;
+            SpeakerRejectUntil = 0f;
+            LastSpeakerSimilarity = -1f;
+            LastSpeakerAccepted = false;
+            SpeakerVerdictVersion++;
+        }
     }
 }
