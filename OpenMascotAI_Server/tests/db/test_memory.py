@@ -497,6 +497,21 @@ def test_run_pending_extraction_skips_over_all_background_batches_in_one_call(ex
     assert extract_env.fetch_memory_state()["last_fact_log_id"] == 6
 
 
+def test_run_pending_extraction_skip_limit_stops_and_resumes_next_call(extract_env, monkeypatch):
+    """배경 배치 건너뛰기 상한에 닿으면 False로 끝나되 워터마크는 전진해 다음 호출이 이어간다."""
+    monkeypatch.setattr(server_config.LLM, "MEMORY_EXTRACT_MAX_PAIRS", 2)
+    monkeypatch.setattr(memory, "MEMORY_SKIP_BATCH_LIMIT", 2)
+    for _ in range(5):
+        extract_env.insert_log(memory.BACKGROUND_EVENT_USER, "선제", "neutral")
+    extract_env.insert_log("진짜 대화", "응답", "neutral")
+    called = []
+    assert memory.run_pending_extraction(extract_env, lambda m: called.append(m) or _patch_json()) is False
+    assert called == []
+    assert extract_env.fetch_memory_state()["last_fact_log_id"] == 4
+    assert memory.run_pending_extraction(extract_env, lambda m: called.append(m) or _patch_json()) is True
+    assert len(called) == 1 and extract_env.fetch_memory_state()["last_fact_log_id"] == 6
+
+
 def test_run_pending_extraction_cancelled_none_keeps_state_and_no_failure_count(extract_env):
     extract_env.insert_log("u", "a", "neutral")
     assert memory.run_pending_extraction(extract_env, lambda m: None) is False

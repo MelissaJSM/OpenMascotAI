@@ -57,7 +57,7 @@ def yield_to_chat() -> None:
 
 
 def _llm_call(messages):
-    """추출 LLM 호출 — 양보(LLMCancelled)는 None으로 바꿔 memory가 실패로 세지 않게 한다."""
+    """추출 LLM 호출 — 양보(LLMCancelled)와 연결 실패(ConnectionError, llama-server 재기동 중 등)는 None으로 바꿔 memory가 실패로 세지 않게 한다."""
     try:
         return llm_handler.run_memory_request(messages, cancel=_yield)
     except llm_handler.LLMCancelled:

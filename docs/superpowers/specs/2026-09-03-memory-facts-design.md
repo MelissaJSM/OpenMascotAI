@@ -371,7 +371,7 @@ def run_memory_request(messages, cancel=None) -> str:
 `PUT /api/config`(재시작) 경로다.
 
 DB 브라우저: `memoryFacts`·`memoryFactSources`는 조회만 된다. `_BROWSE_DELETE_GUIDE`에 두 테이블을
-"[기억] 탭을 사용하세요"로 추가하고, `memoryState` 안내문의 "요약" 언급을 정정한다.
+"[기억] 탭을 사용하세요"로 추가한다(`memoryState` 안내문은 main에서 이미 "요약" 언급이 없어 정정이 필요 없었다).
 
 ## 10. 웹 UI 기억 탭 (`Ui/web/js/tabs/memory.js`)
 
@@ -446,3 +446,6 @@ DB 브라우저: `memoryFacts`·`memoryFactSources`는 조회만 된다. `_BROWS
 - 클라이언트 설정창에서 기억 보기.
 - 히스토리에 날짜 구분(세션 경계) 표식.
 - 사실 추출 품질 배터리(자동 평가).
+- 출처 삽입 시 존재하는 log id만 기록(추출 중 로그 삭제 경합의 dangling 출처).
+- 추출 파이프라인을 `Core/ai/memory_extract.py`로 분리(memory.py 책임 둘로 갈림).
+- `format_memory_block`에서 단일 사실이 상한을 넘는 경우의 명시적 처리.

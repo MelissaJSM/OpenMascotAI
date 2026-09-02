@@ -21,7 +21,7 @@ class MemoryFactsMixin:
 
     def fetch_logs_for_extraction(self, after_id: int, limit: int):
         """id > after_id인 로그를 오래된 순으로 최대 limit개. 응답 없는 행은 제외.
-        관찰·알림 행(user = System:BackgroundEvent)은 **포함**한다 — 호출자가 걸러내되 워터마크는
+        관찰·알림 행(user = memory.BACKGROUND_EVENT_USER)은 **포함**한다 — 호출자가 걸러내되 워터마크는
         그 행까지 전진해야 같은 행을 매 턴 다시 읽지 않는다."""
         cur = self._cursor()
         if cur is None:

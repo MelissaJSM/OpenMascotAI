@@ -66,11 +66,10 @@ def _build_chat_messages(user_input, history_log, emotion, has_image=False, memo
     # 3. 최종 시스템 메시지 생성
     messages = [{"role": "system", "content": final_system_content}]
 
-    # 4. 과거 대화 기록 삽입
+    # 4. 과거 대화 기록 삽입 — 항상 메시지 리스트(fetch_chat_context). 옛 롤링 요약 문자열 경로는
+    #    기억 개편(2026-09-03)으로 사라졌다(장기 기억은 위의 memory_block으로 system에 들어간다).
     if isinstance(history_log, list) and history_log:
         messages.extend(history_log)
-    elif isinstance(history_log, str) and history_log:
-        messages.append({"role": "user", "content": f"[과거 대화 요약]\n{history_log}"})
 
     # 5. 턴마다 바뀌는 정보(시간/감정)는 system이 아니라 현재 사용자 메시지에 붙인다.
     dynamic_notes = f"{time_prompt}{emotion_prompt}"

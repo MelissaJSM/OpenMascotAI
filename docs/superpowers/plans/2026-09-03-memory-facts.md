@@ -50,7 +50,7 @@
 - Modify: 테스트 전반(`MEMORY_SUMMARY_ENABLE` 참조 12개 파일)
 - Test: `tests/db/test_sql_register.py`
 
-- [ ] **Step 1: 코드·테스트 전반의 이름을 일괄 치환**
+- [x] **Step 1: 코드·테스트 전반의 이름을 일괄 치환**
 
 Git Bash에서 (서버 디렉터리):
 
@@ -62,12 +62,12 @@ grep -rn "MEMORY_SUMMARY_ENABLE\|memory_summary_enable" Core Ui tests --include=
 
 Expected: 두 번째 grep 출력 없음. `Core/db/sql_schema.py:508`의 컬럼 정의는 이제 `"memory_enable": "INTEGER DEFAULT 1",`이다.
 
-- [ ] **Step 2: 치환만으로 전체 테스트가 통과하는지 확인**
+- [x] **Step 2: 치환만으로 전체 테스트가 통과하는지 확인**
 
 Run: `$PY -m pytest -q`
 Expected: 전부 PASS (이름만 바뀌었으므로)
 
-- [ ] **Step 3: 값 복사 마이그레이션의 실패 테스트 작성**
+- [x] **Step 3: 값 복사 마이그레이션의 실패 테스트 작성**
 
 `tests/db/test_sql_register.py` 끝에 추가(구버전 컬럼명 `memory_summary_enable`은 이 테스트 안에서만 리터럴로 쓴다):
 
@@ -85,12 +85,12 @@ def test_memory_summary_enable_is_copied_to_memory_enable_before_drop(tmp_path):
     assert "memory_summary_enable → memory_enable" in report["migrated"]
 ```
 
-- [ ] **Step 4: 실패 확인**
+- [x] **Step 4: 실패 확인**
 
 Run: `$PY -m pytest tests/db/test_sql_register.py::test_memory_summary_enable_is_copied_to_memory_enable_before_drop -q`
 Expected: FAIL (`AssertionError` — 값이 복사되지 않아 `row[0] == 1`, 또는 구 컬럼이 떨어지지 않음)
 
-- [ ] **Step 5: 마이그레이션 코드**
+- [x] **Step 5: 마이그레이션 코드**
 
 `Core/db/sql_schema.py`:
 
@@ -116,12 +116,12 @@ REMOVED_COLUMNS = {
 주석 `# 장기기억(롤링 요약) 사용 여부`(server_config.py:98)를 `# 장기기억(사실 기억) 사용 여부`로,
 `managed_process.py`의 `# 장기기억(롤링 요약) 사용 여부 반영`도 같은 문구로 고친다.
 
-- [ ] **Step 6: 전체 테스트**
+- [x] **Step 6: 전체 테스트**
 
 Run: `$PY -m pytest -q`
 Expected: 전부 PASS (1536 passed)
 
-- [ ] **Step 7: 커밋**
+- [x] **Step 7: 커밋**
 
 ```bash
 git add -A Core Ui tests
@@ -137,7 +137,7 @@ git commit -m "refactor(server): 장기기억 토글 memory_summary_enable → m
 - Modify: `Core/server/handlers/observe.py:239`, `Core/server/handlers/notification.py:115`
 - Test: `tests/db/test_memory.py`
 
-- [ ] **Step 1: 실패 테스트 작성**
+- [x] **Step 1: 실패 테스트 작성**
 
 `tests/db/test_memory.py`의 `# ── 오케스트레이션` 섹션 앞에 추가:
 
@@ -169,12 +169,12 @@ def test_pair_tokens_counts_the_note_not_the_raw_marker():
     assert memory._pair_tokens(pair, tok) == len(memory.BACKGROUND_EVENT_NOTE) + 1
 ```
 
-- [ ] **Step 2: 실패 확인**
+- [x] **Step 2: 실패 확인**
 
 Run: `$PY -m pytest tests/db/test_memory.py -q -k background_event`
 Expected: FAIL (`AttributeError: BACKGROUND_EVENT_USER`)
 
-- [ ] **Step 3: 구현**
+- [x] **Step 3: 구현**
 
 `Core/ai/memory.py`의 `CANCELLED_MARKER_PREFIX` 정의 아래에 추가:
 
@@ -221,12 +221,12 @@ def pairs_to_messages(pairs):
 `record_log(memory.BACKGROUND_EVENT_USER, ...)`로 바꾸고, 두 파일 상단 import에 `import Core.ai.memory as memory`를
 추가한다(관찰 핸들러의 기존 import 블록 순서에 맞춰 `Core.ai.*` 줄 옆에).
 
-- [ ] **Step 4: 통과 확인**
+- [x] **Step 4: 통과 확인**
 
 Run: `$PY -m pytest tests/db/test_memory.py tests/server -q`
 Expected: PASS
 
-- [ ] **Step 5: 커밋**
+- [x] **Step 5: 커밋**
 
 ```bash
 git add Core/ai/memory.py Core/server/handlers/observe.py Core/server/handlers/notification.py tests/db/test_memory.py
@@ -243,7 +243,7 @@ git commit -m "fix(server): 관찰·알림 발화의 System:BackgroundEvent가 �
 - Modify: `Core/db/sql.py:16-19,142-164`
 - Test: `tests/db/test_sql_memory.py` (생성), `tests/db/test_sql_filter.py:220-228,360-362`, `tests/db/test_sql_register.py:25-32`
 
-- [ ] **Step 1: 실패 테스트 작성**
+- [x] **Step 1: 실패 테스트 작성**
 
 `tests/db/test_sql_memory.py` 생성:
 
@@ -396,12 +396,12 @@ def test_clear_facts_extracted_only_keeps_user_facts(db):
 ```
 (`test_delete_all_logs_resets_memory_state`도 첫 번째와 같은 dict.)
 
-- [ ] **Step 2: 실패 확인**
+- [x] **Step 2: 실패 확인**
 
 Run: `$PY -m pytest tests/db/test_sql_memory.py tests/db/test_sql_filter.py -q`
 Expected: 새 테스트 전부 FAIL, `test_memory_state_roundtrip` FAIL
 
-- [ ] **Step 3: 스키마 구현**
+- [x] **Step 3: 스키마 구현**
 
 `Core/db/sql_schema.py`의 `EXPECTED_SCHEMA["memoryState"]["columns"]`에 `"last_summary_log_id"` 다음 줄로:
 
@@ -456,7 +456,7 @@ _INDEX_SQL = (
         conn.execute(ddl)
 ```
 
-- [ ] **Step 4: 믹스인 구현**
+- [x] **Step 4: 믹스인 구현**
 
 `Core/db/sql_memory.py` 생성:
 
@@ -705,11 +705,11 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin):
 ```
 `fetch_memory_state`의 SELECT를 `"SELECT window_start_log_id, summary, last_summary_log_id, last_fact_log_id "`로.
 
-- [ ] **Step 5: 통과 확인 + 전체**
+- [x] **Step 5: 통과 확인 + 전체**
 
 Run: `$PY -m pytest tests/db -q` → PASS. Run: `$PY -m pytest -q` → 전부 PASS.
 
-- [ ] **Step 6: 커밋**
+- [x] **Step 6: 커밋**
 
 ```bash
 git add Core/db tests/db
@@ -725,7 +725,7 @@ git commit -m "feat(db): memoryFacts·memoryFactSources 테이블과 MemoryFacts
 - Modify: `Core/ai/memory.py`
 - Test: `tests/db/test_memory.py`
 
-- [ ] **Step 1: 설정 상수 추가**
+- [x] **Step 1: 설정 상수 추가**
 
 `Core/runtime/server_config.py`의 `SUMMARY_MAX_TOKENS` 줄 아래에(요약 상수 삭제는 Task 7):
 
@@ -750,7 +750,7 @@ git commit -m "feat(db): memoryFacts·memoryFactSources 테이블과 MemoryFacts
     assert server_config.LLM.MEMORY_BATCH_MAX_FAILURES == 3
 ```
 
-- [ ] **Step 2: 실패 테스트 작성**
+- [x] **Step 2: 실패 테스트 작성**
 
 `tests/db/test_memory.py` 끝에 추가:
 
@@ -968,12 +968,12 @@ def test_run_pending_extraction_skips_when_already_running(extract_env):
     assert extract_env.fetch_memory_state()["last_fact_log_id"] == 0
 ```
 
-- [ ] **Step 3: 실패 확인**
+- [x] **Step 3: 실패 확인**
 
 Run: `$PY -m pytest tests/db/test_memory.py -q`
 Expected: 새 테스트 FAIL (`AttributeError`)
 
-- [ ] **Step 4: 구현**
+- [x] **Step 4: 구현**
 
 `Core/ai/memory.py` 상단 import에 `import json`을 추가하고, `_DIALOG_REMNANT_PATTERN` 정의 아래에 추가:
 
@@ -1231,11 +1231,11 @@ def run_pending_extraction(db, llm_call) -> bool:
         _extract_lock.release()
 ```
 
-- [ ] **Step 5: 통과 확인 + 전체**
+- [x] **Step 5: 통과 확인 + 전체**
 
 Run: `$PY -m pytest tests/db/test_memory.py tests/runtime -q` → PASS. `$PY -m pytest -q` → PASS.
 
-- [ ] **Step 6: 커밋**
+- [x] **Step 6: 커밋**
 
 ```bash
 git add Core/ai/memory.py Core/runtime/server_config.py tests/db/test_memory.py tests/runtime/test_server_config.py
@@ -1254,7 +1254,7 @@ git commit -m "feat(server/memory): 사실 가시성 선택·프롬프트 블록
 
 주의: 인자 이름은 `memory_block`이다(스펙 §6의 `memory`는 `Core.ai.memory` 모듈명과 겹쳐 함수 안에서 모듈을 가린다).
 
-- [ ] **Step 1: 테스트 교체**
+- [x] **Step 1: 테스트 교체**
 
 `tests/ai/test_llm_handler.py`의 `test_build_chat_messages_injects_summary_into_system`·
 `test_build_chat_messages_no_summary_block_when_empty`·`test_run_summary_request_uses_no_think_and_low_temperature`
@@ -1323,11 +1323,11 @@ def test_memory_request_passes_cancel(monkeypatch):
 
 `tests/ai/test_llm_prompts_jarvis.py:18`의 `summary=""` → `memory_block=""`.
 
-- [ ] **Step 2: 실패 확인**
+- [x] **Step 2: 실패 확인**
 
 Run: `$PY -m pytest tests/ai -q` → 교체한 테스트 FAIL.
 
-- [ ] **Step 3: 구현**
+- [x] **Step 3: 구현**
 
 `Core/ai/llm_handler.py`: 상단 import에 `import Core.ai.memory as memory` 추가(`import Core.runtime.server_config as server_config` 옆). 56행:
 
@@ -1365,11 +1365,11 @@ docstring의 "기억 요약" → "사실 기억 블록". 요약 주입 부분을
 `summary=past_summary` 세 곳(139, 298, 756) → `memory_block=memory_block`; `_handle_chat_streaming`의 인자
 `past_summary: str` → `memory_block: str`; 121행 전달도 `memory_block`.
 
-- [ ] **Step 4: 통과 확인 + 전체**
+- [x] **Step 4: 통과 확인 + 전체**
 
 Run: `$PY -m pytest tests/ai tests/server -q` → PASS. `$PY -m pytest -q` → PASS.
 
-- [ ] **Step 5: 커밋**
+- [x] **Step 5: 커밋**
 
 ```bash
 git add Core/ai Core/server/handlers/chat.py tests/ai
@@ -1387,7 +1387,7 @@ git commit -m "refactor(server/llm): 프롬프트 인자 summary → memory_bloc
 - Modify: `tests/server/test_ws_loop_cancel.py:116`
 - Test: `tests/server/test_memory_worker.py` (생성)
 
-- [ ] **Step 1: 테스트 작성**
+- [x] **Step 1: 테스트 작성**
 
 `tests/server/test_memory_worker.py` 생성:
 
@@ -1496,11 +1496,11 @@ def test_run_does_not_null_a_newer_timer(fast):
 
 `tests/server/test_ws_loop_cancel.py:116`의 `ws_loop.summary_worker` → `ws_loop.memory_worker`.
 
-- [ ] **Step 2: 실패 확인**
+- [x] **Step 2: 실패 확인**
 
 Run: `$PY -m pytest tests/server/test_memory_worker.py -q` → FAIL (`ModuleNotFoundError`).
 
-- [ ] **Step 3: 구현**
+- [x] **Step 3: 구현**
 
 `Core/server/memory_worker.py` 생성:
 
@@ -1609,11 +1609,11 @@ git rm Core/server/summary_worker.py tests/server/test_summary_worker.py
 grep -rn "summary_worker" Core tests Ui   # 출력 없어야 한다
 ```
 
-- [ ] **Step 4: 통과 확인 + 전체**
+- [x] **Step 4: 통과 확인 + 전체**
 
 Run: `$PY -m pytest tests/server -q` → PASS. `$PY -m pytest -q` → PASS.
 
-- [ ] **Step 5: 커밋**
+- [x] **Step 5: 커밋**
 
 ```bash
 git add -A Core/server tests/server
@@ -1632,7 +1632,7 @@ git commit -m "feat(server): 사실 기억 추출 워커(memory_worker)로 롤�
 - Modify: `Core/manager/db_service.py:71`
 - Test: `tests/db/test_memory.py`, `tests/db/test_sql_filter.py`, `tests/db/test_sql_register.py`, `tests/runtime/test_server_config.py:318-322`
 
-- [ ] **Step 1: 테스트 정리·작성**
+- [x] **Step 1: 테스트 정리·작성**
 
 `tests/db/test_memory.py`:
 - 삭제: `test_build_summary_messages_*` 2개, `test_validate_summary_*` 7개, `test_build_summary_messages_strips_tool_summary`,
@@ -1753,11 +1753,11 @@ def test_empty_legacy_summary_migrates_nothing(tmp_path):
 `assert not hasattr(server_config.LLM, "SUMMARY_MAX_TOKENS")`로 바꾸고 docstring을 "히스토리 예산 비율과 사실 기억
 상수는 코드 상수로 존재해야 한다 (UI 미노출)"로.
 
-- [ ] **Step 2: 실패 확인**
+- [x] **Step 2: 실패 확인**
 
 Run: `$PY -m pytest tests/db tests/runtime -q` → 교체·추가 테스트 FAIL.
 
-- [ ] **Step 3: 구현**
+- [x] **Step 3: 구현**
 
 `Core/ai/memory.py`:
 - 삭제: `SUMMARY_MAX_PAIRS`, `_summary_lock`, `SUMMARY_SYSTEM_PROMPT`, `build_summary_messages`, `validate_summary`,
@@ -1856,7 +1856,7 @@ def _migrate_summary_bullets(conn, summary: str) -> int:
 `Core/manager/db_service.py:71` 안내문은 유지(memoryState는 여전히 로그 초기화가 리셋한다).
 `Ui/web/js/tabs/sql/browser.js:56` 안내 "로그 초기화는 기억(요약)까지 리셋" → "로그 초기화는 로그에서 추출된 기억까지 지웁니다(직접 작성한 기억은 유지)".
 
-- [ ] **Step 4: 잔존 참조 확인 + 전체 테스트**
+- [x] **Step 4: 잔존 참조 확인 + 전체 테스트**
 
 ```bash
 grep -rn "update_memory_summary\|fetch_logs_between\|SUMMARY_MAX_TOKENS\|run_pending_summary\|validate_summary\|last_summary_log_id" Core Ui tests --include=*.py --include=*.js
@@ -1865,7 +1865,7 @@ Expected: `sql_schema.py`의 REMOVED_COLUMNS·테스트의 구버전 흉내 줄�
 
 Run: `$PY -m pytest -q` → PASS.
 
-- [ ] **Step 5: 커밋**
+- [x] **Step 5: 커밋**
 
 ```bash
 git add -A Core Ui tests
@@ -1880,7 +1880,7 @@ git commit -m "feat(server/memory): 채팅 컨텍스트에 사실 블록 주입,
 - Modify: `Core/db/sql.py` (`delete_log`, `delete_all_logs`)
 - Test: `tests/db/test_sql_memory.py`
 
-- [ ] **Step 1: 실패 테스트 작성**
+- [x] **Step 1: 실패 테스트 작성**
 
 `tests/db/test_sql_memory.py` 끝에 추가:
 
@@ -1928,11 +1928,11 @@ def test_delete_all_logs_clears_extracted_facts_and_keeps_user_facts(db):
     assert db.fetch_memory_state() == {"window_start_log_id": 0, "last_fact_log_id": 0}
 ```
 
-- [ ] **Step 2: 실패 확인**
+- [x] **Step 2: 실패 확인**
 
 Run: `$PY -m pytest tests/db/test_sql_memory.py -q -k cascade or delete_log or delete_all` → FAIL.
 
-- [ ] **Step 3: 구현**
+- [x] **Step 3: 구현**
 
 `Core/db/sql.py`의 `delete_log`·`delete_all_logs` 교체:
 
@@ -2001,11 +2001,11 @@ Run: `$PY -m pytest tests/db/test_sql_memory.py -q -k cascade or delete_log or d
 
 (`_purge_orphan_sources`는 Task 3의 믹스인 staticmethod — DatabaseManager가 상속하므로 그대로 쓴다.)
 
-- [ ] **Step 4: 통과 확인 + 전체**
+- [x] **Step 4: 통과 확인 + 전체**
 
 Run: `$PY -m pytest tests/db tests/server tests/manager -q` → PASS. `$PY -m pytest -q` → PASS.
 
-- [ ] **Step 5: 커밋**
+- [x] **Step 5: 커밋**
 
 ```bash
 git add Core/db/sql.py tests/db/test_sql_memory.py
@@ -2021,7 +2021,7 @@ git commit -m "feat(db): 로그 행 삭제·전체 삭제가 로그에서 추출
 - Modify: `Core/manager/routes/__init__.py`, `Core/manager/db_service.py:69-72`, `Ui/web/js/api.js`
 - Test: `tests/manager/test_memory_service.py` (생성), `tests/manager/test_manager_app.py` (라우트 배선), `tests/manager/test_db_service.py:432-441`
 
-- [ ] **Step 1: 실패 테스트 작성**
+- [x] **Step 1: 실패 테스트 작성**
 
 `tests/manager/test_memory_service.py` 생성:
 
@@ -2137,11 +2137,11 @@ def test_memory_routes_are_wired_to_memory_service(tmp_path, monkeypatch):
     assert out["ok"] is False and "[기억] 탭" in out["error"]
 ```
 
-- [ ] **Step 2: 실패 확인**
+- [x] **Step 2: 실패 확인**
 
 Run: `$PY -m pytest tests/manager -q` → 새 테스트 FAIL (`ImportError`/404).
 
-- [ ] **Step 3: 구현**
+- [x] **Step 3: 구현**
 
 `Core/manager/memory_service.py` 생성:
 
@@ -2326,11 +2326,11 @@ _BROWSE_DELETE_GUIDE = {
 
 `Ui/web/js/api.js`의 `api` 객체에 `del: (p) => req("DELETE", p),` 추가.
 
-- [ ] **Step 4: 통과 확인 + 전체**
+- [x] **Step 4: 통과 확인 + 전체**
 
 Run: `$PY -m pytest tests/manager -q` → PASS. `$PY -m pytest -q` → PASS.
 
-- [ ] **Step 5: 커밋**
+- [x] **Step 5: 커밋**
 
 ```bash
 git add Core/manager Ui/web/js/api.js tests/manager
@@ -2346,7 +2346,7 @@ git commit -m "feat(manager): 사실 기억 API(/api/memory/*) — 목록·추�
 - Modify: `Ui/web/index.html:24-26,38-40`, `Ui/web/js/main.js:1-12`, `Ui/web/js/tabs/ttsfilter.js:2,47-50,186,203`
 - Test: `tests/test_web_ui_static.py`
 
-- [ ] **Step 1: 정적 계약 테스트 작성**
+- [x] **Step 1: 정적 계약 테스트 작성**
 
 `tests/test_web_ui_static.py`에 추가하고, `test_js_modules_have_balanced_brackets`의 튜플에 `"tabs/memory.js"`를 넣는다:
 
@@ -2378,11 +2378,11 @@ def test_ttsfilter_no_longer_owns_the_memory_toggle():
         assert needle not in src, f"{needle} 잔존 — 기억 탭으로 이동했다"
 ```
 
-- [ ] **Step 2: 실패 확인**
+- [x] **Step 2: 실패 확인**
 
 Run: `$PY -m pytest tests/test_web_ui_static.py -q` → 두 테스트 FAIL.
 
-- [ ] **Step 3: 구현**
+- [x] **Step 3: 구현**
 
 `Ui/web/index.html`: 24행 `캐릭터` 버튼 뒤에 `<button class="nav-btn" data-tab="memory">기억</button>`, 38행
 `tab-character` 섹션 뒤에 `<section id="tab-memory" class="tab"></section>`.
@@ -2651,14 +2651,14 @@ async function onClear() {
 }
 ```
 
-- [ ] **Step 4: 통과 확인 + 브라우저 확인**
+- [x] **Step 4: 통과 확인 + 브라우저 확인**
 
 Run: `$PY -m pytest tests/test_web_ui_static.py -q` → PASS. `$PY -m pytest -q` → PASS.
 
 관리 UI 기동(`$PY openmascotai.py`) 후 기억 탭: 토글·목록·추가·수정·삭제·초기화가 동작하고 System 로그에 결과가
 남는지 눈으로 확인한다(메인 서버 없이도 관리 서버 API만으로 동작한다).
 
-- [ ] **Step 5: 커밋**
+- [x] **Step 5: 커밋**
 
 ```bash
 git add Ui tests/test_web_ui_static.py
@@ -2674,7 +2674,7 @@ git commit -m "feat(ui): 기억 탭 — 장기기억 토글 이동, 사실 목�
 - Create: `tests/manual_memory_check.py`
 - Modify: 주석 잔재(`Core/db/sql_schema.py`, `Core/db/sql.py`, `Core/manager/db_service.py`, `Core/server/handlers/chat.py`)
 
-- [ ] **Step 1: 수동 스크립트 교체**
+- [x] **Step 1: 수동 스크립트 교체**
 
 ```bash
 git rm tests/manual_summary_check.py
@@ -2732,7 +2732,7 @@ if __name__ == "__main__":
     main()
 ```
 
-- [ ] **Step 2: 주석 잔재 정리**
+- [x] **Step 2: 주석 잔재 정리**
 
 ```bash
 grep -rn "롤링 요약\|요약 워커\|summary" Core Ui/web/js --include=*.py --include=*.js | grep -v "summarize_calls\|strip_tool_summary\|TOOL_SUMMARY\|summary_line\|_summary\b"
@@ -2740,7 +2740,7 @@ grep -rn "롤링 요약\|요약 워커\|summary" Core Ui/web/js --include=*.py -
 출력된 각 줄의 "롤링 요약/요약 워커" 문구를 "사실 기억 추출"로 고친다(`sql_schema.py` REMOVED_COLUMNS 주석과 `memory.py`
 `strip_tool_summary` docstring의 도구 요약 줄 언급은 그대로). `Core/manager/db_service.py:71`은 유지.
 
-- [ ] **Step 3: 전체 검증**
+- [x] **Step 3: 전체 검증**
 
 ```bash
 $PY -m pytest -q
