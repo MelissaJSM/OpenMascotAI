@@ -59,9 +59,10 @@ def test_ensure_schema_drops_removed_columns(tmp_path):
     conn.execute("ALTER TABLE logs ADD COLUMN isFeedback INTEGER NOT NULL DEFAULT 0")
     conn.execute("ALTER TABLE logs ADD COLUMN feedbackData TEXT")
     conn.execute("ALTER TABLE serverSettings ADD COLUMN command_feedback TEXT")
+    conn.execute("ALTER TABLE serverSettings ADD COLUMN command_search TEXT")   # 검색분류 라우터 시절
     report = ensure_schema(conn)
     assert set(report["dropped"]["logs"]) == {"isFeedback", "feedbackData"}
-    assert report["dropped"]["serverSettings"] == ["command_feedback"]
+    assert set(report["dropped"]["serverSettings"]) == {"command_feedback", "command_search"}
     assert _cols(conn, "logs") == _full_columns("logs")
     assert _cols(conn, "serverSettings") == _full_columns("serverSettings")
     # 재실행 시 더 떨어질 것이 없어야 한다
@@ -94,7 +95,7 @@ def test_expected_schema_covers_all_code_columns():
     expected = _full_columns("serverSettings")
     required = {
         "id", "memory_summary_enable", "character_concept", "character_name",
-        "command_search", "llm_location", "llm_model_file",
+        "chat_web_tools", "llm_location", "llm_model_file",
         "context_length", "tts_enable", "cpu_threads",
         "llm_cache_quant", "llm_gpu_index", "llm_gpu_split",
         "llm_mmproj_path", "llm_lora_path", "llm_stock_mode",
@@ -124,6 +125,8 @@ def test_expected_schema_covers_all_code_columns():
         "tts_text_split_method",
         # 피드백 기능 제거(2026-08-27)
         "command_feedback",
+        # 검색분류 라우터 퇴역(2026-09-02) — 자동 RAG 검색 지시어
+        "command_search",
     }
     assert not (removed & expected), f"제거 대상 컬럼이 스키마에 남아있음: {removed & expected}"
 

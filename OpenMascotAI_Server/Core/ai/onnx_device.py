@@ -1,6 +1,6 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/ai/onnx_device.py
-# ONNX Runtime 세션을 특정 GPU에 고정하는 공용 헬퍼 (TTS·감정분석·검색분류).
+# ONNX Runtime 세션을 특정 GPU에 고정하는 공용 헬퍼 (TTS·감정분석).
 #
 # onnxruntime 1.27+의 EP Devices API(get_ep_devices/add_provider_for_devices)를
 # 쓴다. 매칭 키 우선순위: LUID(Windows — Vulkan deviceLUID와 동일 값임을 실측

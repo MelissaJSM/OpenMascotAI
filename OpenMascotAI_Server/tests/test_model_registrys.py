@@ -20,7 +20,7 @@ def test_every_item_has_a_url_map_entry():
 def test_no_legacy_exllama_bpw_naming():
     registry = build_default_registry()
     for key in registry.items:
-        assert not _LEGACY_BPW_PATTERN.search(key) or key in ("Emotion", "Router"), \
+        assert not _LEGACY_BPW_PATTERN.search(key) or key == "Emotion", \
             f"{key} still uses bpw-style naming"
 
 
@@ -47,18 +47,18 @@ def test_tts1_removed_from_registry():
     assert "TTS1" not in registry.url_map
 
 
-def test_emotion_router_moved_out_of_model_registry():
-    """Emotion/Router는 필수 파일 레지스트리로 이관 — LLM 레지스트리에서 제거됨
-    (이중 바인딩 방지)."""
+def test_emotion_moved_out_of_model_registry():
+    """Emotion은 필수 파일 레지스트리로 이관 — LLM 레지스트리에서 제거됨(이중 바인딩 방지).
+    Router(검색분류)는 2026-09-02 퇴역 — 어느 레지스트리에도 없어야 한다."""
     registry = build_default_registry()
     assert "Emotion" not in registry.items
     assert "Router" not in registry.items
 
 
-def test_essential_registry_has_seven_items_in_order():
+def test_essential_registry_has_six_items_in_order():
     items = build_essential_registry(system="Windows")
     assert [i.key for i in items] == \
-        ["LlamaCpp", "GptSoVits", "Ffmpeg", "Emotion", "Router", "Asr", "Speaker"]
+        ["LlamaCpp", "GptSoVits", "Ffmpeg", "Emotion", "Asr", "Speaker"]
 
 
 def test_ffmpeg_item_is_windows_only():
@@ -116,15 +116,14 @@ def test_real_registry_passes_essential_check():
     from Core.runtime.essential_check import check_essential_files
     results = check_essential_files(build_essential_registry(system="Windows"),
                                     system="Windows")
-    assert len(results) == 7
+    assert len(results) == 6
 
 
 def test_hf_items_use_server_load_paths():
-    """Emotion/Router 저장 경로는 서버 로드 경로 상수와 항상 정합해야 한다."""
+    """Emotion 저장 경로는 서버 로드 경로 상수와 항상 정합해야 한다.
+    검색분류 라우터(Router, Lib/Search)는 2026-09-02 퇴역 — 등록부에 다시 생기면 실패한다."""
     items = {i.key: i for i in build_essential_registry(system="Windows")}
     assert items["Emotion"].kind == "hf_repo"
     assert items["Emotion"].source == "MelissaJ/koelectra-emotion-7-emotion-base-onnx"
     assert items["Emotion"].save_dir == server_config.EMOTION.LOCATION_EMOTION
-    assert items["Router"].kind == "hf_repo"
-    assert items["Router"].source == "MelissaJ/koelectra-search-7-base-onnx"
-    assert items["Router"].save_dir == server_config.FILTER.LOCATION_ROUTER
+    assert "Router" not in items

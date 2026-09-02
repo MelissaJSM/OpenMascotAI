@@ -56,7 +56,6 @@ def _patch_lib_dirs(tmp_path, monkeypatch):
     lib = tmp_path / "Lib"
     monkeypatch.setattr(dl.server_config, "LIB_DIR", str(lib))
     monkeypatch.setattr(dl.server_config.EMOTION, "LOCATION_EMOTION", str(lib / "Emotion"))
-    monkeypatch.setattr(dl.server_config.FILTER, "LOCATION_ROUTER", str(lib / "Search"))
     return lib
 
 
@@ -120,8 +119,8 @@ def test_manager_builds_jobs_and_snapshot(tmp_path):
     bus = FakeBus()
     mgr = DownloadManager(bus=bus, save_dir=str(tmp_path))
     snap = mgr.snapshot()
-    # QAT 5 + 필수 7 + 선택(Asr17) 1 = 13키가 스냅샷에 존재
-    assert len(snap) == 13 and "Gemma4_31b" in snap and "LlamaCpp" in snap
+    # QAT 5 + 필수 6 + 선택(Asr17) 1 = 12키가 스냅샷에 존재 (검색분류 라우터 퇴역으로 7→6, 2026-09-02)
+    assert len(snap) == 12 and "Gemma4_31b" in snap and "LlamaCpp" in snap
     assert "Asr" in snap and "Asr17" in snap
 
 
@@ -327,7 +326,7 @@ def test_manager_maps_kinds_to_job_classes(tmp_path, monkeypatch):
     assert isinstance(mgr.get("LlamaCpp"), ArchiveJob)
     assert isinstance(mgr.get("GptSoVits"), ArchiveJob)
     assert isinstance(mgr.get("Emotion"), HfRepoJob)
-    assert isinstance(mgr.get("Router"), HfRepoJob)
+    assert mgr.get("Router") is None          # 검색분류 라우터 퇴역(2026-09-02)
     assert mgr.get("Emotion").repo_id == "MelissaJ/koelectra-emotion-7-emotion-base-onnx"
     assert mgr.get("GptSoVits").extract_dir == str(tmp_path / "Lib" / "GptSoVits")
 

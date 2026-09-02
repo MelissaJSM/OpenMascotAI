@@ -5,7 +5,7 @@
 #
 # 주의:
 #  - LLM은 프리빌드 llama.cpp(Vulkan) llama-server 바이너리로 구동된다 (pip 의존성 없음, README 참고).
-#  - 감정분석/검색분류는 ONNX Runtime으로 구동된다 (torch 불필요, 전 GPU 벤더 호환).
+#  - 감정분석은 ONNX Runtime으로 구동된다 (torch 불필요, 전 GPU 벤더 호환).
 #  - GPT-SoVITS(TTS) 서버는 GUI가 "이 환경의 python"으로 기동하므로,
 #    Lib/GptSoVits/requirements_onnx.txt 도 같은 환경에 설치해야 한다
 #    (누락 시 TTS 프로세스가 ModuleNotFoundError로 즉사 — 예: onnx).
@@ -27,7 +27,7 @@ websockets==16.0
 transformers==5.12.1
 huggingface_hub==1.14.0
 
-# ONNX 추론 (감정분석/검색분류 KoElectra — 전 GPU 벤더 호환)
+# ONNX 추론 (감정분석 KoElectra — 전 GPU 벤더 호환)
 # GPU 가속: onnxruntime-webgpu / CPU 전용 환경은 'pip install onnxruntime'으로 대체 가능
 # 주의: onnxruntime 변종(onnxruntime / -gpu / -webgpu)은 같은 패키지 경로를 덮어쓰므로
 #       반드시 하나만 설치할 것 — 여러 개가 깔리면 마지막 설치본이 이겨 WebGPU EP가 사라진다.

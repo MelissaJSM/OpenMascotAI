@@ -263,6 +263,8 @@ system 끝에 WEB 추가. 검증: 모든 행의 system이 `JARVIS_SYSTEM_ADDENDU
 
 ## 8. 라우터 삭제 커밋(실측 통과 후, 별도)
 
+> **적용 완료(2026-09-02, 별도 커밋).** 사용자 결정으로 배터리 실측 없이 삭제를 진행했다. 아래 목록 중 자비스 `use_lora` 기본값 반전만 보류(재학습·배터리 통과 뒤 별도 판단). 추가로 컨셉 생성의 검색 지시어 2회차 생성(`concept_gen.build_search_messages`)과 캐릭터 탭 '검색 지시어' 칸도 `command_search`와 함께 제거했다 — 자동 RAG 주입에만 쓰이던 값이라 남길 이유가 없었다.
+
 - 삭제: `Core/ai/intent_router.py`, `tests/ai/test_intent_router.py`, `_build_chat_messages`의 RAG 주입 분기,
   `rag_search.preprocess_webrag`(다른 사용처가 없을 때), `app.py` 워밍업 항목, `Lib/Search` 다운로드 등록
   (`Core/manager/registry.py`·`download_jobs.py`), `LOCATION_ROUTER`, `LLM_RAG_SEARCH_FORMAT`/DB `command_search`,

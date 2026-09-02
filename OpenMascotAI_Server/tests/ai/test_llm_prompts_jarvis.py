@@ -1,7 +1,7 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # tests/ai/test_llm_prompts_jarvis.py
 # 자비스 모드 시스템 지시문(build_jarvis_chat_messages) — system 메시지 끝에만 덧붙는지 검증.
-# 자동 RAG 경로 토글(JARVIS_AUTOSEARCH)·턴 검색 캐시 채우기도 여기서 본다.
+# 자동 RAG 주입은 라우터 퇴역(스펙 2026-09-02 §8)으로 사라졌다 — 검색 문맥 비주입만 고정한다.
 # ──────────────────────────────────────────────────────────────────────────────
 import hashlib
 
@@ -79,75 +79,15 @@ def test_addendum_carries_the_prompt_variant_guards():
     assert "직전에 실제로 한 동작" in cancel and "되묻는다" in cancel
 
 
-# ── 자동 RAG 경로 토글·턴 캐시 ───────────────────────────────────
+# ── 검색 문맥 비주입 ─────────────────────────────────────────────
 
-def _persona(monkeypatch):
+def test_jarvis_turn_never_injects_search_context(monkeypatch):
+    """자비스 턴도 프롬프트에 검색 문맥을 미리 넣지 않는다 — 넣어 두면 모델이 도구를 부르지 않고
+    근거 없는 회피 답변을 한다(자비스 스펙 부록 B). 검색은 web_search 도구 호출로만."""
     monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나")
-    monkeypatch.setattr(server_config.LLM, "LLM_RAG_SEARCH_FORMAT", "검색지시")
     monkeypatch.setattr(server_config.LLM, "LLM_USER_NAME", "멜리사")
     monkeypatch.setattr(server_config.LLM, "LLM_CHARACTER_NAME", "루시아")
-
-
-def _fake_search(monkeypatch, docs, calls):
-    monkeypatch.setattr(llm_prompts.intent_router, "classify",
-                        lambda text: {"label": "text", "confidence": 0.99, "rule": "model"})
-
-    def fake(**kw):
-        calls.append(kw)
-        return {"best_text": "### [문서 1 | DDGS Text] 내용: 맑음",
-                "search_query": kw.get("search_query"), "docs": docs}
-
-    monkeypatch.setattr(llm_prompts, "preprocess_webrag", fake)
-
-
-def test_jarvis_turn_fills_search_cache_for_web_search_tool(monkeypatch):
-    """JARVIS_AUTOSEARCH=on일 때: 자동 RAG가 찾은 문서를 턴 캐시에 남긴다.
-    (실측상 모델이 검색어를 새로 써서 교차 히트는 드물다 — 메커니즘만 고정한다)"""
-    _persona(monkeypatch)
-    monkeypatch.setenv("JARVIS_AUTOSEARCH", "on")
-    calls, docs = [], [{"title": "t", "url": "u", "snippet": "맑음"}]
-    _fake_search(monkeypatch, docs, calls)
-
-    cache = {}
-    messages = llm_prompts.build_jarvis_chat_messages("오늘 서울 날씨", [], "", search_cache=cache)
-    assert "[실시간 네트워크 참고 정보]" in messages[-1]["content"]
-    assert cache == {"오늘 서울 날씨": docs}
-    assert len(calls) == 1
-
-
-def test_jarvis_turn_does_not_cache_empty_docs(monkeypatch):
-    _persona(monkeypatch)
-    monkeypatch.setenv("JARVIS_AUTOSEARCH", "on")
-    calls = []
-    _fake_search(monkeypatch, [], calls)
-    cache = {}
-    llm_prompts.build_jarvis_chat_messages("오늘 서울 날씨", [], "", search_cache=cache)
-    assert cache == {}
-
-
-def test_autosearch_defaults_to_off_and_skips_auto_rag(monkeypatch):
-    """기본값 off — 자비스 턴·일반 채팅 턴 모두 자동 RAG 문맥을 넣지 않는다(2026-09-02부터 양쪽).
-    자동 문맥이 있으면 모델이 도구를 부르지 않고 근거 없는 회피 답변이 늘어난다(스펙 부록 B)."""
-    _persona(monkeypatch)
-    monkeypatch.delenv("AUTOSEARCH", raising=False)
-    monkeypatch.delenv("JARVIS_AUTOSEARCH", raising=False)
-    calls = []
-    _fake_search(monkeypatch, [{"title": "t", "url": "u", "snippet": "맑음"}], calls)
-
-    cache = {}
-    jarvis = llm_prompts.build_jarvis_chat_messages("오늘 서울 날씨", [], "", search_cache=cache)
-    assert "[실시간 네트워크 참고 정보]" not in jarvis[-1]["content"]
-    plain = llm_prompts._build_chat_messages("오늘 서울 날씨", [], "", has_image=False)
-    assert "[실시간 네트워크 참고 정보]" not in plain[-1]["content"]
-    assert calls == [] and cache == {}
-
-
-def test_autosearch_on_restores_the_old_auto_rag_behaviour(monkeypatch):
-    _persona(monkeypatch)
-    monkeypatch.setenv("JARVIS_AUTOSEARCH", "on")
-    calls = []
-    _fake_search(monkeypatch, [{"title": "t", "url": "u", "snippet": "맑음"}], calls)
-
     messages = llm_prompts.build_jarvis_chat_messages("오늘 서울 날씨", [], "")
-    assert "[실시간 네트워크 참고 정보]" in messages[-1]["content"]
-    assert len(calls) == 1
+    assert "[실시간 네트워크 참고 정보]" not in messages[-1]["content"]
+    assert messages[0]["content"].endswith(
+        llm_prompts.JARVIS_SYSTEM_ADDENDUM + llm_prompts.WEB_SEARCH_SYSTEM_ADDENDUM)

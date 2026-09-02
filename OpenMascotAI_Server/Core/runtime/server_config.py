@@ -23,7 +23,7 @@ DOWNLOAD_DIR = os.path.abspath(
 )
 
 # 런타임 코어파일 경로 (프로젝트 루트/Lib)
-# llama.cpp 프리빌드, GptSoVits 엔진, 감정/검색 ONNX가 모여 있다. LLM GGUF는 Models/ 유지.
+# llama.cpp 프리빌드, GptSoVits 엔진, 감정 ONNX가 모여 있다. LLM GGUF는 Models/ 유지.
 LIB_DIR = os.path.abspath(
     os.path.join(os.path.dirname(__file__), "..", "..", "Lib")
 )
@@ -88,7 +88,6 @@ class LLM:
 
     # 프롬프트 템플릿 (DB 또는 config.json에서 로드)
     LLM_CHAT_FORMAT: str = ""
-    LLM_RAG_SEARCH_FORMAT: str = ""
     LLM_CHARACTER_NAME: str = ""
     LLM_USER_NAME: str = ""
     USER_GENDER: str = ""     # 유저 성별 (프롬프트 인적 정보용, 자유 문자열)
@@ -110,6 +109,10 @@ class LLM:
     # 채팅 스트리밍 파이프라인(스펙 2026-08-31) — 코드 상수(UI/DB 미노출) 폴백 스위치.
     # False면 기존 "전량 생성 → chat_result 1프레임" 경로로 되돌아간다.
     STREAM_CHAT = True
+
+    # 일반 채팅(자비스 OFF) 턴에 web_search·read_webpage 도구를 실어 모델이 스스로 검색하게 할지 —
+    # 기본 켜짐. 꺼지면 도구 없는 순수 대화 경로. 관리 UI '웹 검색 사용' 토글(DB chat_web_tools).
+    CHAT_WEB_TOOLS: bool = True
 
 class TTS:
     """TTS (Text-to-Speech) 관련 설정.
@@ -164,11 +167,11 @@ class EMOTION:
     LOCATION_EMOTION: str = os.path.join(LIB_DIR, "Emotion")
 
 class FILTER:
-    """필터(감정분석 + 검색분류 라우터) 공통 설정.
-    두 모델은 같이 on/off 되고 같은 방식(WebGPU EP→CPU 폴백)으로 구동된다."""
-    LOCATION_ROUTER: str = os.path.join(LIB_DIR, "Search")  # 고정 경로 (Lib/Search)
+    """필터(감정분석 ONNX) 실행 장치 설정 — WebGPU EP→CPU 폴백.
+    FILTER_*라는 이름은 감정분석·검색분류 라우터가 이 설정을 공유하던 시절의 유산이다
+    (라우터는 2026-09-02 퇴역). DB 컬럼(filter_use_gpu·filter_gpu_index) 호환을 위해 이름을 유지한다."""
     FILTER_USE_GPU: bool = False  # False면 CPU 모드
-    FILTER_GPU_INDEX: int = -1    # 사용할 GPU(Vulkan gpu_id). -1=자동 — 감정분석·검색분류 공통
+    FILTER_GPU_INDEX: int = -1    # 사용할 GPU(Vulkan gpu_id). -1=자동
 
 class ASR:
     """음성인식(Qwen3-ASR, llama-server Vulkan 상시 인스턴스) 설정"""
@@ -208,9 +211,9 @@ DB_TO_APPLY = {
     "tts_gpu_index": "TTS_GPU_INDEX",
     "tts_ref_audio": "TTS_REF_AUDIO_OVERRIDES",
     "memory_summary_enable": "MEMORY_SUMMARY_ENABLE",
+    "chat_web_tools": "CHAT_WEB_TOOLS",
     "filter_use_gpu": "FILTER_USE_GPU", "filter_gpu_index": "FILTER_GPU_INDEX",
     "character_name": "CHARACTER_NAME", "character_concept": "CHARACTER_CONCEPT",
-    "command_search": "COMMAND_SEARCH",
     "user_name": "USER_NAME", "user_gender": "USER_GENDER",
     "user_birth": "USER_BIRTH", "character_profile": "CHARACTER_PROFILE",
     # 설정 SQLite 단일화(2026-08-07): config.json에만 있던 값들
@@ -227,6 +230,22 @@ DB_TO_APPLY = {
     "asr_enabled": "ASR_ENABLED", "asr_model": "ASR_MODEL",
     "asr_gpu_index": "ASR_GPU_INDEX", "asr_port": "ASR_PORT",
 }
+
+
+def _as_flag(value, default: bool) -> bool:
+    """on/off 설정 값 정규화 — bool·int·"0"/"1"·"true"/"false"·None을 모두 받는다."""
+    if value is None:
+        return default
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return bool(value)
+    text = str(value).strip().lower()
+    if text in ("1", "true", "on", "yes"):
+        return True
+    if text in ("0", "false", "off", "no", ""):
+        return False
+    return default
 
 
 def _apply(data: dict):
@@ -280,7 +299,6 @@ def _apply(data: dict):
 
     LLM.LLM_CHARACTER_NAME = data.get("CHARACTER_NAME","")
     LLM.LLM_CHAT_FORMAT = data.get("CHARACTER_CONCEPT", "")
-    LLM.LLM_RAG_SEARCH_FORMAT = data.get("COMMAND_SEARCH", "")
 
     LLM.LLM_USER_NAME = data.get("USER_NAME", "")
     LLM.USER_GENDER = data.get("USER_GENDER", "")
@@ -296,10 +314,12 @@ def _apply(data: dict):
     LLM.CHARACTER_PROFILE = profile if isinstance(profile, dict) else {}
 
     LLM.MEMORY_SUMMARY_ENABLE = bool(data.get("MEMORY_SUMMARY_ENABLE", True))
+    # SQLite INTEGER(0/1)·UI bool·문자열 "0" 모두 정규화 — bool("0")은 참이므로 int를 거친다.
+    LLM.CHAT_WEB_TOOLS = _as_flag(data.get("CHAT_WEB_TOOLS", True), True)
     LLM.OBSERVE_HASH_THRESHOLD = int(data.get("OBSERVE_HASH_THRESHOLD", 10))
     LLM.OBSERVE_TEMPERATURE = float(data.get("OBSERVE_TEMPERATURE", 0.3))
 
-    # FILTER (감정분석/검색분류 공통 GPU on/off — 경로는 고정)
+    # FILTER (감정분석 GPU on/off — 경로는 고정)
     FILTER.FILTER_USE_GPU = bool(data.get("FILTER_USE_GPU", False))
     FILTER.FILTER_GPU_INDEX = int(data.get("FILTER_GPU_INDEX", -1))
 
@@ -360,11 +380,11 @@ def snapshot() -> dict:
         "CPU_THREADS": LLM.CPU_THREADS, "CONTEXT": LLM.CONTEXT,
         "CHARACTER_NAME": LLM.LLM_CHARACTER_NAME,
         "CHARACTER_CONCEPT": LLM.LLM_CHAT_FORMAT,
-        "COMMAND_SEARCH": LLM.LLM_RAG_SEARCH_FORMAT,
         "USER_NAME": LLM.LLM_USER_NAME, "USER_GENDER": LLM.USER_GENDER,
         "USER_BIRTH": LLM.USER_BIRTH,
         "CHARACTER_PROFILE": dict(LLM.CHARACTER_PROFILE),
         "MEMORY_SUMMARY_ENABLE": LLM.MEMORY_SUMMARY_ENABLE,
+        "CHAT_WEB_TOOLS": LLM.CHAT_WEB_TOOLS,
         "OBSERVE_HASH_THRESHOLD": LLM.OBSERVE_HASH_THRESHOLD,
         "OBSERVE_TEMPERATURE": LLM.OBSERVE_TEMPERATURE,
         # FILTER

@@ -305,19 +305,19 @@ def test_model_dir_ok_with_all_required_files(tmp_path):
 
 
 def test_model_dir_missing_when_absent_or_empty(tmp_path):
-    item = _Item("Router", str(tmp_path / "Search"))
+    item = _Item("Emotion", str(tmp_path / "Emotion"))
     assert _one([item]).status == "missing"
 
-    (tmp_path / "Search").mkdir()
+    (tmp_path / "Emotion").mkdir()
     assert _one([item]).status == "missing"
 
 
 def test_model_dir_damaged_when_partial(tmp_path):
-    d = tmp_path / "Search"
+    d = tmp_path / "Emotion"
     d.mkdir()
     (d / "model.onnx").write_text("x")  # tokenizer.json/config.json 누락
 
-    result = _one([_Item("Router", str(d))])
+    result = _one([_Item("Emotion", str(d))])
     assert result.status == "damaged"
     assert "tokenizer.json" in result.detail
 
@@ -339,6 +339,6 @@ def test_oserror_reported_as_damaged(tmp_path, monkeypatch):
 
 
 def test_results_preserve_item_order(tmp_path):
-    items = [_Item("Emotion", str(tmp_path / "a")), _Item("Router", str(tmp_path / "b"))]
+    items = [_Item("Emotion", str(tmp_path / "a")), _Item("Speaker", str(tmp_path / "b"))]
     assert [r.key for r in check_essential_files(items, system="Windows")] \
-        == ["Emotion", "Router"]
+        == ["Emotion", "Speaker"]

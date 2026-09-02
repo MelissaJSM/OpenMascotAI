@@ -9,6 +9,7 @@ import pytest
 
 import Core.ai.jarvis_tools as jt
 import Core.ai.web_tools as web_tools
+import Core.runtime.server_config as server_config
 
 
 def _docs(n=2):
@@ -152,39 +153,25 @@ def test_normalize_query():
     assert web_tools.normalize_query(None) == ""
 
 
-# ── AUTOSEARCH (기본 off — 2026-08-25 E2E 실측으로 뒤집었고, 2026-09-02 일반 채팅까지 확장) ─
+# ── 일반 채팅 웹 도구 스위치 (DB 설정 chat_web_tools — 라우터 삭제 커밋에서 env CHAT_WEB_TOOLS 대체) ─
 
 @pytest.mark.parametrize("value,expected", [
-    (None, False), ("", False), ("off", False), ("0", False), ("no", False),
-    ("on", True), ("1", True), ("true", True), ("YES", True), (" On ", True),
+    (True, True), (1, True), (False, False), (0, False),
 ])
-def test_autosearch_enabled_env(monkeypatch, value, expected):
-    monkeypatch.delenv("AUTOSEARCH", raising=False)
-    monkeypatch.delenv("JARVIS_AUTOSEARCH", raising=False)
-    if value is not None:
-        monkeypatch.setenv("AUTOSEARCH", value)
-    assert web_tools.autosearch_enabled() is expected
-
-
-def test_autosearch_legacy_alias_still_works(monkeypatch):
-    """JARVIS_AUTOSEARCH는 하위 호환 별칭 — 둘 중 하나라도 on이면 on."""
-    monkeypatch.delenv("AUTOSEARCH", raising=False)
-    monkeypatch.setenv("JARVIS_AUTOSEARCH", "on")
-    assert web_tools.autosearch_enabled() is True
-    monkeypatch.setenv("AUTOSEARCH", "off")
-    assert web_tools.autosearch_enabled() is True
-
-
-@pytest.mark.parametrize("value,expected", [
-    (None, True), ("", True), ("on", True), ("1", True), ("off", False), ("0", False), ("no", False),
-])
-def test_chat_web_tools_enabled_env(monkeypatch, value, expected):
-    """일반 채팅에 웹 도구 2개를 실을지 — 기본 on. off면 예전 순수 대화 경로.
-    빈 문자열(CHAT_WEB_TOOLS=)은 "값 없음"으로 흡수되어 기본값(on)을 따른다."""
-    monkeypatch.delenv("CHAT_WEB_TOOLS", raising=False)
-    if value is not None:
-        monkeypatch.setenv("CHAT_WEB_TOOLS", value)
+def test_chat_web_tools_enabled_follows_db_setting(monkeypatch, value, expected):
+    """일반 채팅에 웹 도구 2개를 실을지 — server_config.LLM.CHAT_WEB_TOOLS(기본 켜짐)를 그대로 따른다.
+    off면 도구 없는 예전 순수 대화 경로."""
+    monkeypatch.setattr(server_config.LLM, "CHAT_WEB_TOOLS", value)
     assert web_tools.chat_web_tools_enabled() is expected
+
+
+def test_chat_web_tools_default_is_on_and_ignores_env(monkeypatch):
+    """환경변수 스위치는 사라졌다 — CHAT_WEB_TOOLS/AUTOSEARCH env를 줘도 아무 영향이 없다."""
+    monkeypatch.setenv("CHAT_WEB_TOOLS", "off")
+    monkeypatch.setenv("AUTOSEARCH", "on")
+    monkeypatch.setattr(server_config.LLM, "CHAT_WEB_TOOLS", True)
+    assert web_tools.chat_web_tools_enabled() is True
+    assert not hasattr(web_tools, "autosearch_enabled")
 
 
 # ── 카탈로그 계약 ────────────────────────────────────────────────

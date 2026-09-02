@@ -4,7 +4,6 @@
 //   · 생성은 서버(Supervisor) 정지 상태에서만 — 버튼 활성은 WS status로 따라간다
 //   · 생성 결과는 컨셉 textarea에 채우기만 한다(저장은 상단 '적용' 버튼)
 //   · {characterName}/{userName} 변수 체계는 폐기 — 실명이 그대로 들어간다
-//   · 컨셉 생성 시 같은 임시 기동 안에서 검색 지시어도 함께 생성해 채운다(스펙 §3.4, B안)
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import { on } from "../ws.js";
@@ -78,9 +77,6 @@ export function init(_state) {
         <span class="muted">생성 결과를 검토·수정한 뒤 상단 '적용'으로 저장하세요</span></div>
       <div class="row"><textarea id="ch-concept" class="grow" rows="10"></textarea></div>
     </div>
-    <div class="card">
-      <div class="row"><h3>검색 지시어</h3></div>
-      <div class="row"><textarea id="ch-search" class="grow" rows="6"></textarea></div>
     </div>`;
 
   const btn = document.getElementById("ch-generate");
@@ -95,7 +91,7 @@ export function init(_state) {
   on("status", (payload) => { serverRunning = !!payload.running; refreshGate(); });
 
   const STAGE_TEXT = { loading: "모델 로드 중…(수십 초 걸릴 수 있습니다)",
-                       generating: "컨셉 생성 중…", generating_search: "검색 지시어 생성 중…",
+                       generating: "컨셉 생성 중…",
                        done: "완료", error: "실패" };
   on("concept_gen", (p) => {
     status.textContent = `${STAGE_TEXT[p.stage] || p.stage}${p.detail ? ` — ${p.detail}` : ""}`;
@@ -111,8 +107,7 @@ export function init(_state) {
         profile: collectProfile(),
       });
       document.getElementById("ch-concept").value = res.concept;
-      document.getElementById("ch-search").value = res.search;
-      status.textContent = "완료 — 컨셉·검색 지시어를 확인하고 '적용'으로 저장하세요";
+      status.textContent = "완료 — 컨셉을 확인하고 '적용'으로 저장하세요";
     } catch (err) {
       // 서버가 준 사유(detail)만 보여준다 — "POST /api/... → 400" 프리픽스는 소음
       status.textContent = `실패: ${err.detail || err.message}`;
@@ -136,7 +131,6 @@ export function applyConfig(data) {
   const setVal = (id, v) => { if (v !== undefined && v !== null) document.getElementById(id).value = String(v); };
   setVal("ch-name", data.CHARACTER_NAME);
   setVal("ch-concept", data.CHARACTER_CONCEPT);
-  setVal("ch-search", data.COMMAND_SEARCH);
   for (const f of USER_FIELDS) setVal(`ch-${f.id}`, data[f.key]);
   const profile = data.CHARACTER_PROFILE;
   if (profile && typeof profile === "object")
@@ -147,7 +141,6 @@ export function collectConfig() {
   const out = {
     CHARACTER_NAME: document.getElementById("ch-name").value,
     CHARACTER_CONCEPT: document.getElementById("ch-concept").value,
-    COMMAND_SEARCH: document.getElementById("ch-search").value,
     CHARACTER_PROFILE: collectProfile(),
   };
   for (const f of USER_FIELDS) out[f.key] = document.getElementById(`ch-${f.id}`).value;

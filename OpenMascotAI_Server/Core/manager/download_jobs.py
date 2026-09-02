@@ -132,12 +132,10 @@ class HfRepoJob(BaseJob):
         super().__init__(bus, key)
         self.repo_id = repo_id
         # 저장 경로 규칙: Ui/download_task.py 줄 27~38 그대로
-        # - Emotion/Router: 서버 로드 경로 상수를 그대로 저장 경로로 사용해 정합 보장
+        # - Emotion: 서버 로드 경로 상수를 그대로 저장 경로로 사용해 정합 보장
         # - LLM 계열: <save_dir>/LLM/<key>
         if "Emotion" in key:
             self.save_dir = server_config.EMOTION.LOCATION_EMOTION
-        elif "Router" in key:
-            self.save_dir = server_config.FILTER.LOCATION_ROUTER
         elif "Gemma" in key or "Phi4" in key:
             self.save_dir = os.path.join(save_dir, "LLM", key)
         else:
@@ -201,7 +199,7 @@ class HfRepoJob(BaseJob):
                 close_quietly(response)
 
         # 전부 크기 일치로 건너뛰었으면 받은 게 없다 — "다운로드 완료!"라고 하면
-        # 이미 있는 모델(감정분석/검색분류)을 클릭할 때마다 새로 받은 것처럼 보인다.
+        # 이미 있는 모델(감정분석)을 클릭할 때마다 새로 받은 것처럼 보인다.
         # 리포 파일 크기와 대조해 확인한 결과이므로 "이미 설치됨"으로 보고한다.
         status = "상태: 다운로드 완료!" if fetched else "상태: 이미 설치됨"
         self.report(done=True, pct=100, received=received, total=total,

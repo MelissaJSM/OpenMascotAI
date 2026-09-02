@@ -1,7 +1,8 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/manager/concept_gen.py
 # 캐릭터 컨셉 자동 생성 — 서버(Supervisor) 정지 상태에서만 순정(LoRA 없음)
-# llama-server를 임시 기동해 컨셉→검색 지시어를 이어서 2회 생성하고 종료한다.
+# llama-server를 임시 기동해 컨셉을 1회 생성하고 종료한다.
+# (검색 지시어 2회차 생성은 검색분류 라우터 퇴역과 함께 제거 — 2026-09-02)
 # 진행 상태는 이벤트 버스 type="concept_gen" {stage}로 흐른다. (스펙 §3.4, 2026-08-27)
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
@@ -41,21 +42,10 @@ _SYSTEM_PROMPT = (
     "- 컨셉 본문만 출력하고 제목·머리말·설명을 붙이지 마십시오."
 )
 
-_SEARCH_SYSTEM_PROMPT = (
-    "당신은 캐릭터 페르소나 작가입니다. 아래에 주어진 캐릭터 컨셉을 바탕으로, "
-    "이 캐릭터가 웹 검색 결과를 대화에 활용할 때 따를 지시문(검색 지시어)을 "
-    "한국어로 작성하십시오.\n"
-    "- 검색 결과를 캐릭터의 말투·성격을 유지한 채 자연스럽게 요약·전달하고, "
-    "출처를 지어내지 말라는 취지를 담으십시오.\n"
-    "- 캐릭터 이름은 실명 그대로 쓰고, {characterName} 같은 변수·플레이스홀더는 절대 쓰지 마십시오.\n"
-    "- 300자 이내로 쓰고, 지시문 본문만 출력하십시오."
-)
-
 GEN_TEMPERATURE = 0.7
 GEN_MAX_TOKENS = 1024
-SEARCH_MAX_TOKENS = 512
 LOAD_TIMEOUT_S = 300      # 모델 로드 대기 상한 (대형 모델 + 첫 압축 해제 여유)
-COMPLETE_TIMEOUT_S = 180  # 생성 자체의 상한(컨셉·검색 지시어 각각 개별 적용)
+COMPLETE_TIMEOUT_S = 180  # 생성 자체의 상한
 
 # 대기 경로 금지 불변식: generate()가 locked() 선검사로 즉시 거부하므로 이 락은
 # 절대 대기(waiter) 경로에 들어가지 않는다 — 대기 경로는 이벤트 루프에 바인딩되므로
@@ -83,22 +73,13 @@ def build_messages(character_name: str, user_name: str, profile: dict) -> list:
             {"role": "user", "content": "\n".join(lines)}]
 
 
-def build_search_messages(concept: str) -> list:
-    """검색 지시어 생성용 메시지(순수) — 방금 생성된 컨셉을 컨텍스트로 준다."""
-    return [{"role": "system", "content": _SEARCH_SYSTEM_PROMPT},
-            {"role": "user", "content": f"[캐릭터 컨셉]\n{concept}"}]
-
-
 def _publish(bus, stage: str, detail: str = ""):
     if bus is not None:
         bus.publish("concept_gen", {"stage": stage, "detail": detail})
 
 
 async def generate(fields: dict, supervisor, bus) -> dict:
-    """게이트 검사 후 임시 llama-server로 컨셉·검색 지시어를 이어서 생성.
-
-    {'concept': ..., 'search': ...} 를 돌려준다(스펙 §3.4 — B안: 같은 임시
-    기동 안에서 completion 2회)."""
+    """게이트 검사 후 임시 llama-server로 컨셉을 생성해 {'concept': ...} 를 돌려준다."""
     if any(mp.alive for mp in supervisor.procs.values()):
         raise ConceptGenBusy("서버 구동 중에는 생성할 수 없습니다 — 서버를 정지한 뒤 시도하세요")
     if _lock.locked():
@@ -118,7 +99,7 @@ async def generate(fields: dict, supervisor, bus) -> dict:
 
 
 async def _run_generation(messages: list, bus) -> dict:
-    """임시 llama-server 기동 → 준비 대기 → completion 2회(컨셉→검색 지시어) → 무조건 종료.
+    """임시 llama-server 기동 → 준비 대기 → completion 1회(컨셉) → 무조건 종료.
 
     "loading" 발행 이후의 모든 이탈은 터미널 스테이지(done/error)를 남긴다 —
     스폰 실패·취소 포함. 버스 구독 UI가 '로드 중'에 영구히 멈추지 않게."""
@@ -128,20 +109,14 @@ async def _run_generation(messages: list, bus) -> dict:
     try:
         proc = await _spawn_llama(api_key)
         await _wait_ready(proc)
-        stage_label = "컨셉"   # 타임아웃 메시지가 어느 단계였는지 밝히기 위한 표지
         _publish(bus, "generating", "컨셉 생성 중")
         text = await asyncio.wait_for(
             asyncio.to_thread(_request_completion, messages, api_key), COMPLETE_TIMEOUT_S)
-        stage_label = "검색 지시어"
-        _publish(bus, "generating_search", "검색 지시어 생성 중")
-        search = await asyncio.wait_for(
-            asyncio.to_thread(_request_completion, build_search_messages(text), api_key,
-                              SEARCH_MAX_TOKENS), COMPLETE_TIMEOUT_S)
         _publish(bus, "done", "")
-        return {"concept": text, "search": search}
+        return {"concept": text}
     except asyncio.TimeoutError:
-        _publish(bus, "error", f"{stage_label} 생성 시간 초과")
-        raise ConceptGenError(f"{stage_label} 생성이 {COMPLETE_TIMEOUT_S}초 안에 끝나지 않았습니다")
+        _publish(bus, "error", "컨셉 생성 시간 초과")
+        raise ConceptGenError(f"컨셉 생성이 {COMPLETE_TIMEOUT_S}초 안에 끝나지 않았습니다")
     except ConceptGenError as e:
         _publish(bus, "error", str(e))
         raise
@@ -249,7 +224,7 @@ def _health_ok(url) -> bool:
 
 
 def _request_completion(messages: list, api_key: str, max_tokens: int = GEN_MAX_TOKENS) -> str:
-    """1회 chat completion — 워커 스레드에서 실행된다. (컨셉·검색 지시어 공용, max_tokens만 다름)"""
+    """1회 chat completion — 워커 스레드에서 실행된다."""
     import requests
     url = (f"http://{server_config.PORTS.LLAMA_HOST}:"
            f"{server_config.PORTS.LLAMA_PORT}/v1/chat/completions")

@@ -158,10 +158,9 @@ def main() -> int:
     ap.add_argument("--use-lora", action="store_true", help="자비스 모드에서 use_lora=true로 실행")
     args = ap.parse_args()
 
-    # 측정 환경 고정 — 도구 루프는 켜고, 옛 자동 검색 스위치는 확실히 끈다(결과 JSON의 "env"에 기록).
-    os.environ["CHAT_WEB_TOOLS"] = "on"
-    os.environ.pop("AUTOSEARCH", None)
-    os.environ.pop("JARVIS_AUTOSEARCH", None)
+    # 측정 환경 고정 — 일반 채팅 웹 도구 루프를 켠다(DB 설정과 무관하게, 결과 JSON의 "env"에 기록).
+    import Core.runtime.server_config as server_config
+    server_config.LLM.CHAT_WEB_TOOLS = True
 
     import Core.ai.llm_handler as llm_handler
     status = llm_handler.check_llm_backend_status()
@@ -216,7 +215,7 @@ def main() -> int:
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     stem = f"{datetime.now():%Y%m%d-%H%M}_{args.mode}_{args.character}"
     (RESULTS_DIR / f"{stem}.json").write_text(
-        json.dumps({"score": score, "env": {"CHAT_WEB_TOOLS": "on", "AUTOSEARCH": "off"},
+        json.dumps({"score": score, "env": {"CHAT_WEB_TOOLS": "on"},
                     "pos": pos, "neg": neg}, ensure_ascii=False, indent=1), encoding="utf-8")
     (RESULTS_DIR / f"{stem}.md").write_text(md, encoding="utf-8")
     print("\n" + md)

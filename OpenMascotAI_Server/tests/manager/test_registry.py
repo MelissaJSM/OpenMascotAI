@@ -21,7 +21,7 @@ def test_registry_importable_from_core():
     assert len(reg.items) == 5 and all(k.startswith("Gemma4_") for k in reg.items)
     items = build_essential_registry(system="Windows")
     assert [i.key for i in items] == \
-        ["LlamaCpp", "GptSoVits", "Ffmpeg", "Emotion", "Router", "Asr", "Speaker"]
+        ["LlamaCpp", "GptSoVits", "Ffmpeg", "Emotion", "Asr", "Speaker"]
 
 
 def test_frontend_row_keys_match_registry():

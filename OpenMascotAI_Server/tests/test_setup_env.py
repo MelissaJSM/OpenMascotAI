@@ -140,13 +140,13 @@ def test_main_blocks_on_missing_build_tools(monkeypatch, capsys):
 # ── 필수 파일(관리 UI 다운로드 대상) ─────────────────────────
 def test_check_essentials_empty_tree(tmp_path):
     items = setup_env.check_essentials(str(tmp_path), system="Windows")
-    assert len(items) == 5  # llama.cpp/TTS/ffmpeg/감정/검색
+    assert len(items) == 4  # llama.cpp/TTS/ffmpeg/감정 (검색분류 라우터 퇴역 2026-09-02)
     assert all(it.status == setup_env.INFO for it in items)
 
 
 def test_check_essentials_linux_has_no_ffmpeg_item(tmp_path):
     items = setup_env.check_essentials(str(tmp_path), system="Linux")
-    assert len(items) == 4
+    assert len(items) == 3
     assert not any("FFmpeg" in it.name for it in items)
 
 
@@ -160,7 +160,7 @@ def test_check_essentials_full_tree(tmp_path):
     (lib / "GptSoVits" / "GPT_SoVITS" / "text").mkdir(parents=True)
     (lib / "ffmpeg").mkdir()
     (lib / "ffmpeg" / "ffmpeg.exe").write_text("")
-    for key in ("Emotion", "Search"):
+    for key in ("Emotion",):
         d = lib / key
         d.mkdir()
         for f in ("model.onnx", "tokenizer.json", "config.json"):
@@ -214,16 +214,16 @@ def test_run_checks_windows_composition(tmp_path):
     ok = lambda *a, **kw: setup_env.CheckItem("stub", setup_env.OK)
     items = setup_env.run_checks(str(tmp_path), system="Windows",
                                  vulkan=ok, ffmpeg=ok, webkit=ok)
-    # vulkan(stub 1) + essentials 5 = 6, ffmpeg/webkit 스텁 미호출
-    assert len(items) == 6
+    # vulkan(stub 1) + essentials 4 = 5, ffmpeg/webkit 스텁 미호출
+    assert len(items) == 5
 
 
 def test_run_checks_linux_composition(tmp_path):
     ok = lambda *a, **kw: setup_env.CheckItem("stub", setup_env.OK)
     items = setup_env.run_checks(str(tmp_path), system="Linux",
                                  vulkan=ok, ffmpeg=ok, webkit=ok)
-    # stub 3 + essentials 4(리눅스는 FFmpeg 항목 없음) = 7
-    assert len(items) == 7
+    # stub 3 + essentials 3(리눅스는 FFmpeg 항목 없음) = 6
+    assert len(items) == 6
 
 
 # ── 설치 단계 ────────────────────────────────────────────────

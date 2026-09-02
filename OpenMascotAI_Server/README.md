@@ -104,7 +104,7 @@ venv/bin/python openmascotai.py
 pywebview 네이티브 창이 뜨며, 창을 띄울 수 없는 환경에서는 기본 브라우저로 폴백됩니다.
 
 ### 2. 초기 설정
-1.  **필수 파일 다운로드**: 라이브러리 탭의 **필수 파일** 하위 탭에서 llama.cpp(Vulkan)·GptSoVits·ffmpeg(윈도우 전용)·감정분석·검색분류 모델을 받습니다 (`일괄 다운로드` 버튼으로 한 번에 가능). LLM GGUF(Gemma4 QAT 시리즈)는 **Gemma4_QAT** 하위 탭에서 받습니다.
+1.  **필수 파일 다운로드**: 라이브러리 탭의 **필수 파일** 하위 탭에서 llama.cpp(Vulkan)·GptSoVits·ffmpeg(윈도우 전용)·감정분석 모델을 받습니다 (`일괄 다운로드` 버튼으로 한 번에 가능). LLM GGUF(Gemma4 QAT 시리즈)는 **Gemma4_QAT** 하위 탭에서 받습니다.
 2.  **하드웨어 설정**: 사용할 GPU 인덱스와 VRAM 할당량을 설정합니다.
 
 DB 접속 설정은 필요 없습니다 — SQLite DB(`data/lucia.db`)가 자동 생성·관리됩니다.
@@ -135,9 +135,9 @@ DB 접속 설정은 필요 없습니다 — SQLite DB(`data/lucia.db`)가 자동
 
 카탈로그 89개 중 **`web_search`·`read_webpage` 두 도구는 서버가 직접 실행한다** — 이 둘만은 `tool_request`가 클라이언트로 내려가지 않고(확인 팝업도 없다 — 읽기 전용) 서버가 기존 RAG 모듈(`Core/ai/rag_search.py`)의 ddgs 코드를 그대로 돌려 결과를 모델에게 되먹인다. 클라이언트가 구현하는 도구는 나머지 87개다. 출력 포맷은 재학습 데이터셋과 글자 단위로 맞춰져 있다 — `web_search`는 `1. {제목} — {url}` + 공백 3칸 들여쓴 스니펫, `read_webpage`는 `title:`/`url:`/`---`/본문(2,000자 상한), 실패는 `timeout`·`no_results`·`fetch_failed` 셋 중 하나다. `allow_web`이 꺼져 있으면 애초에 프롬프트에서 빠지고, 그래도 호출되면 `category_disabled`로 되돌린다.
 
-**자비스 턴·일반 채팅 턴 모두 기존 자동 RAG(KoELECTRA 라우터 → 검색 주입) 경로가 기본으로 꺼져 있다**(토글 `AUTOSEARCH`, 하위 호환 별칭 `JARVIS_AUTOSEARCH`) — 최신 정보는 모델이 `web_search`를 직접 부르는 도구 경로로만 들어온다. 실모델·실네트워크 E2E(2026-08-25, 21턴)에서 자동 RAG 문맥이 프롬프트에 있으면 모델은 도구를 아예 부르지 않고(문서를 얻은 11턴에서 호출 0회) 그중 5턴은 "정확한 수치가 없다"며 근거 없이 물러났지만, 끈 상태에서는 6/6이 구체적 수치를 근거와 함께 답했다(한 턴은 스스로 `web_search` → `read_webpage`까지 갔다). 대가는 검색 턴당 +4~5초다(스펙 부록 B). 환경변수 `AUTOSEARCH=on`을 주면 두 턴 종류 모두 예전처럼 자동 주입을 되살릴 수 있다. 일반 채팅 턴은 2026-09-02부터 자비스와 같은 `web_search`/`read_webpage` 도구 경로로 전환됐고, 이 도구 2개를 프롬프트에 실을지는 `CHAT_WEB_TOOLS`(기본 켜짐)로 따로 켜고 끈다.
+**최신 정보는 자비스 턴·일반 채팅 턴 모두 모델이 `web_search`를 직접 부르는 도구 경로로만 들어온다.** 예전의 자동 RAG(KoELECTRA 검색분류 ONNX 라우터 → 검색 → 프롬프트 주입) 경로는 2026-09-02에 퇴역·삭제됐다 — 실모델·실네트워크 E2E(2026-08-25, 21턴)에서 자동 RAG 문맥이 프롬프트에 있으면 모델은 도구를 아예 부르지 않고(문서를 얻은 11턴에서 호출 0회) 그중 5턴은 "정확한 수치가 없다"며 근거 없이 물러났지만, 끈 상태에서는 6/6이 구체적 수치를 근거와 함께 답했다(한 턴은 스스로 `web_search` → `read_webpage`까지 갔다). 일반 채팅 턴은 2026-09-02부터 자비스와 같은 `web_search`/`read_webpage` 도구 경로를 쓰며, 이 도구 2개를 프롬프트에 실을지는 관리 UI **TTS/필터/RAG 탭의 "웹 검색 사용"** 토글(DB `chat_web_tools`, 기본 켜짐)로 켜고 끈다 — 끄면 도구 없는 순수 대화 경로다. 자비스 ON 턴은 이 토글과 무관하게 카탈로그 전체를 싣는다.
 
-중복 검색은 **턴 캐시**로 막는다. 자비스 턴이 시작될 때 (정규화 검색어 → 문서) 딕셔너리를 하나 만들어, 같은 턴에서 같은 검색어를 두 번 부르면 네트워크는 한 번만 탄다(실측 1965ms → 0ms). 캐시는 턴이 끝나면 사라진다(전역 캐시가 아니다 — 최신성 유지). 자동 RAG 경로(`on`일 때)도 자기가 찾은 문서를 같은 캐시에 담지만, 그쪽 키는 사용자 발화 원문인 반면 모델은 검색어를 늘 새로 쓰기 때문에 경로 간 히트는 드물다(실측 0/21). 어느 경로가 답을 채웠는지는 로그에 남는다.
+중복 검색은 **턴 캐시**로 막는다. 자비스 턴이 시작될 때 (정규화 검색어 → 문서) 딕셔너리를 하나 만들어, 같은 턴에서 같은 검색어를 두 번 부르면 네트워크는 한 번만 탄다(실측 1965ms → 0ms). 캐시는 턴이 끝나면 사라진다(전역 캐시가 아니다 — 최신성 유지). 캐시 히트 여부는 로그에 남는다.
 
 자비스 턴은 기본적으로 요청 payload에 `lora: [{id, scale: 0.0}]`을 실어 **페르소나 LoRA를 그 요청에만 끈다** — LoRA 8.0을 얹은 채로는 도구를 한 번도 호출하지 않고 "실행했어요"라고 거짓 보고하는 것이 실측으로 확인됐다(스펙 부록 A). 일반 채팅·관찰·요약 요청은 그대로라 페르소나는 유지된다. 클라 자비스 설정의 `use_lora`("도구 턴에 페르소나 LoRA 사용", **기본 꺼짐**)를 켜면 override를 보내지 않아 어댑터가 기동 스케일 그대로 쓰인다 — 도구 호출 샘플을 섞어 재학습한 LoRA가 준비되면 그때 켠다.
 
@@ -158,7 +158,7 @@ OpenMascotAI_Server/
 │   │   ├── downloads.py         # 다운로드 관리자 (잡: download_jobs.py, HTTP: download_http.py)
 │   │   └── db_service.py        # 관리 앱 DB 작업 (설정 저장·브라우저; 백업·복원: db_backup.py)
 │   ├── server/              # 메인 서버 (FastAPI WebSocket) — app·handlers/(op별)·audio_store·connection·frame_gate·ws_loop·tool_waiter
-│   ├── ai/                  # 추론 어댑터 — llm_handler(+llm_prompts)·memory·rag_search·intent_router·emotion_analyzer·tts_client·asr·onnx_*·jarvis_tools·web_tools
+│   ├── ai/                  # 추론 어댑터 — llm_handler(+llm_prompts)·memory·rag_search·emotion_analyzer·tts_client·asr·onnx_*·jarvis_tools·web_tools
 │   ├── db/                  # SQLite — sql(연결/쿼리)·sql_schema(명세/자동 등록)·sql_settings(설정 저장)
 │   ├── hardware/            # gpu_info(Vulkan 열거·총 VRAM)·vram_usage(PDH/NVML/sysfs)
 │   ├── runtime/             # server_config(전역 설정)·process_utils·runtime_control·essential_check·failure_diagnosis
@@ -168,7 +168,6 @@ OpenMascotAI_Server/
 │   ├── LlamaCpp/            # 프리빌드 llama.cpp(Vulkan) 아카이브 + 해제된 llama-server 바이너리
 │   ├── GptSoVits/           # TTS 백엔드 (GPT-SoVITS ONNX — 필수 파일 탭에서 다운로드, 리포 미포함)
 │   ├── Emotion/             # 감정 분석 ONNX 모델
-│   ├── Search/              # 검색(RAG) 임베딩 ONNX 모델
 │   └── ffmpeg/              # 윈도우용 FFmpeg 실행 파일/DLL (필수 파일 탭에서 다운로드, PATH 주입용)
 ├── Models/                # 다운로드된 모델 저장소
 │   └── LLM/                 # LLM GGUF 모델 파일

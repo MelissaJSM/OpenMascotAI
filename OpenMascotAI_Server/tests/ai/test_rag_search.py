@@ -134,56 +134,15 @@ def test_extract_category_returns_empty_when_extraction_fails(monkeypatch):
     assert docs == []
 
 
-# ── preprocess_webrag ────────────────────────────────────────────────────────
-
-def test_preprocess_webrag_no_longer_gates_by_keywords(monkeypatch):
-    """검색 여부 판단은 호출자(라우터) 몫 — 키워드가 전혀 없는 문장도 검색을 실행해야 한다."""
-    _patch_ddgs(monkeypatch)
-    result = rag_search.preprocess_webrag(
-        question="오늘 기분이 좋네", search_query="서울 벚꽃 개화 시기", category="text"
-    )
-    assert FakeDDGS.last.calls[0]["query"] == "서울 벚꽃 개화 시기"
-    assert result["docs"], "검색이 실행되어 docs가 채워져야 한다"
-    assert "[문서 1" in result["best_text"]
-
-
-def test_preprocess_webrag_reports_no_results(monkeypatch):
-    monkeypatch.setattr(rag_search, "run_ddgs_search", lambda *a, **k: [])
-    result = rag_search.preprocess_webrag(question="q", search_query="q", category="text")
-    assert result["docs"] == []
-    assert result["best_text"] == "검색 결과를 찾지 못했습니다."
-
-
-def test_preprocess_webrag_caps_context_chars(monkeypatch):
-    docs = [{"index": i, "title": f"t{i}", "snippet": "가" * 700, "url": f"http://{i}",
-             "source": "DDGS Text", "full_content": ""} for i in range(1, 4)]
-    monkeypatch.setattr(rag_search, "run_ddgs_search", lambda *a, **k: docs)
-    monkeypatch.setattr(rag_search, "RAG_MAX_CONTEXT_CHARS", 1200)
-    result = rag_search.preprocess_webrag(question="q", search_query="q", category="text")
-    text = result["best_text"]
-    assert len(text) <= 1200
-    assert "[문서 1" in text and "[문서 3" not in text     # 문서 단위로 채우다 초과 시 중단
-    assert result["debug_info"]["doc_count"] == 3          # 검색 결과 수 자체는 그대로 보고
-
-
-def test_preprocess_webrag_times_out_to_no_results(monkeypatch):
-    import time
-
-    def slow(*a, **k):
-        time.sleep(0.5)
-        return [{"index": 1, "title": "늦음", "snippet": "s", "url": "u",
-                 "source": "DDGS Text", "full_content": ""}]
-
-    monkeypatch.setattr(rag_search, "run_ddgs_search", slow)
-    monkeypatch.setattr(rag_search, "RAG_SEARCH_TIMEOUT_SEC", 0.05)
-    result = rag_search.preprocess_webrag(question="q", search_query="q", category="text")
-    assert result["docs"] == []
-    assert result["best_text"] == "검색 결과를 찾지 못했습니다."
-    assert result["debug_info"]["engine_used"] == "None"
-
-
 def test_keyword_gate_functions_are_removed():
     """하드코딩 키워드 게이트는 완전히 삭제되어야 한다 (회귀 방지)."""
     assert not hasattr(rag_search, "is_search_needed")
     assert not hasattr(rag_search, "detect_search_intent")
     assert not hasattr(rag_search, "ALL_SEARCH_KEYWORDS")
+
+
+def test_auto_rag_preprocessor_is_removed():
+    """자동 RAG 주입(라우터 → preprocess_webrag → 프롬프트) 경로는 라우터 퇴역과 함께 삭제됐다."""
+    assert not hasattr(rag_search, "preprocess_webrag")
+    assert not hasattr(rag_search, "NO_RESULT_TEXT")
+    assert not hasattr(rag_search, "RAG_MAX_CONTEXT_CHARS")

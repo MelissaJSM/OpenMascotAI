@@ -222,7 +222,7 @@ def test_snapshot_keeps_gpu_devices_as_list(restore_config_after):
 # _apply의 캐스트 규칙에 맞는 센티널 (기본값과 전부 다른 값들)
 _BOOL_SENTINELS = {"STOCK_MODE": True, "MTP_ENABLED": True, "SWA_FULL": True,
                    "MEMORY_SUMMARY_ENABLE": False, "FILTER_USE_GPU": True,
-                   "ASR_ENABLED": True}
+                   "ASR_ENABLED": True, "CHAT_WEB_TOOLS": False}
 _TYPED_SENTINELS = {
     "TTS_MODE": 2,                    # 허용값 0/1/2 중 비기본값
     "OBSERVE_TEMPERATURE": 0.77,      # float 캐스트 대상
@@ -361,8 +361,8 @@ def test_gpu_devices_invalid_json_falls_back_to_empty(restore_config_after):
 def test_filter_settings_defaults(restore_config_after):
     """필터 설정: 모델 경로는 Lib/ 하위 고정, GPU는 기본 CPU 모드."""
     server_config._apply({})
-    assert server_config.FILTER.LOCATION_ROUTER == os.path.join(server_config.LIB_DIR, "Search")
     assert server_config.EMOTION.LOCATION_EMOTION == os.path.join(server_config.LIB_DIR, "Emotion")
+    assert not hasattr(server_config.FILTER, "LOCATION_ROUTER")   # 검색분류 라우터 퇴역(2026-09-02)
     assert server_config.FILTER.FILTER_USE_GPU is False
 
 
@@ -378,10 +378,9 @@ def test_filter_model_paths_are_fixed(restore_config_after):
         "LOCATION_EMOTION": "D:/legacy/emotion", "EMOTION_NAME": "e.safetensors",
         "GPU_FILTER": 3,
     })
-    assert "legacy" not in server_config.FILTER.LOCATION_ROUTER
     assert "legacy" not in server_config.EMOTION.LOCATION_EMOTION
-    assert server_config.FILTER.LOCATION_ROUTER == os.path.join(server_config.LIB_DIR, "Search")
     assert server_config.EMOTION.LOCATION_EMOTION == os.path.join(server_config.LIB_DIR, "Emotion")
+    assert not hasattr(server_config.FILTER, "LOCATION_ROUTER")
     assert not hasattr(server_config.FILTER, "GPU_FILTER")
     assert not hasattr(server_config.FILTER, "ROUTER_NAME")
     assert not hasattr(server_config.EMOTION, "EMOTION_NAME")
@@ -587,3 +586,19 @@ def test_character_profile_parses_db_json_string(restore_config_after):
     base["CHARACTER_PROFILE"] = ""          # 빈 문자열 → {}
     sc._apply(base)
     assert sc.snapshot()["CHARACTER_PROFILE"] == {}
+
+
+def test_chat_web_tools_flag_round_trip(restore_config_after):
+    """'웹 검색 사용'(DB chat_web_tools) — 기본 켜짐, SQLite 0/1·UI bool·문자열 모두 정규화, 스냅샷에 노출."""
+    server_config._apply({})
+    assert server_config.LLM.CHAT_WEB_TOOLS is True
+    for off in (0, False, "0", "false", "off"):
+        server_config._apply({"CHAT_WEB_TOOLS": off})
+        assert server_config.LLM.CHAT_WEB_TOOLS is False, f"입력 {off!r}"
+    for on in (1, True, "1", "true"):
+        server_config._apply({"CHAT_WEB_TOOLS": on})
+        assert server_config.LLM.CHAT_WEB_TOOLS is True, f"입력 {on!r}"
+    assert server_config.snapshot()["CHAT_WEB_TOOLS"] is True
+    assert "COMMAND_SEARCH" not in server_config.snapshot()
+    assert "command_search" not in server_config.DB_TO_APPLY
+    assert server_config.DB_TO_APPLY["chat_web_tools"] == "CHAT_WEB_TOOLS"

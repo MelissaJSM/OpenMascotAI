@@ -56,7 +56,6 @@ def _patch_lib_dirs(tmp_path, monkeypatch):
     lib = tmp_path / "Lib"
     monkeypatch.setattr(dl.server_config, "LIB_DIR", str(lib))
     monkeypatch.setattr(dl.server_config.EMOTION, "LOCATION_EMOTION", str(lib / "Emotion"))
-    monkeypatch.setattr(dl.server_config.FILTER, "LOCATION_ROUTER", str(lib / "Search"))
     return lib
 
 
@@ -437,7 +436,7 @@ def test_archive_job_midstream_error_leaves_retryable_state(tmp_path, monkeypatc
 # 저장 경로 라우팅 (Ui/download_task.py 줄 27~38 규칙)
 # ──────────────────────────────────────────────────────────────────────────────
 def test_hf_save_dir_routing(tmp_path, monkeypatch):
-    """Emotion/Router는 서버 로드 경로 상수를 그대로 써야 한다 — 별도 조립하면
+    """Emotion은 서버 로드 경로 상수를 그대로 써야 한다 — 별도 조립하면
     다운로드는 되는데 로드는 안 되는 잠복 결함이 생긴다."""
     lib = _patch_lib_dirs(tmp_path, monkeypatch)
     models = str(tmp_path / "Models")
@@ -446,7 +445,6 @@ def test_hf_save_dir_routing(tmp_path, monkeypatch):
         return HfRepoJob(FakeBus(), key, "org/x", models).save_dir
 
     assert save_dir_of("Emotion") == str(lib / "Emotion")
-    assert save_dir_of("Router") == str(lib / "Search")
     assert save_dir_of("Gemma4_31b") == os.path.join(models, "LLM", "Gemma4_31b")
     assert save_dir_of("Phi4_mini") == os.path.join(models, "LLM", "Phi4_mini")
     assert save_dir_of("SomeTTSKey") == os.path.join(models, "SomeTTSKey")
@@ -471,7 +469,7 @@ def test_hf_job_skips_file_when_size_matches(tmp_path, monkeypatch):
 def test_hf_job_reports_already_installed_when_every_file_matches(tmp_path, monkeypatch):
     """리포 파일이 전부 크기 일치로 건너뛰어지면 '다운로드 완료'가 아니라 '이미 설치됨'.
 
-    감정분석/검색분류 모델이 이미 있는데도 클릭할 때마다 '다운로드 완료!'로
+    감정분석 모델이 이미 있는데도 클릭할 때마다 '다운로드 완료!'로
     보고되던 문제 — 받은 게 없으면 완료라고 말하면 안 된다.
     """
     def never(url):

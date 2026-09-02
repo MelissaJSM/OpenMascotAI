@@ -8,11 +8,10 @@ config.json.migrated
 /audio_files/
 /temp_images/
 
-# 런타임 코어파일(Lib) 중 대용량 파일 — llama.cpp 프리빌드/해제 바이너리, 감정·검색 ONNX,
+# 런타임 코어파일(Lib) 중 대용량 파일 — llama.cpp 프리빌드/해제 바이너리, 감정 ONNX,
 # GptSoVits 모델 웨이트, 윈도우용 ffmpeg (수백 MB — 직접 다운로드, 커밋 금지)
 Lib/LlamaCpp/
 Lib/Emotion/
-Lib/Search/
 Lib/GptSoVits/GPT_SoVITS/pretrained_models/
 Lib/ffmpeg/
 

@@ -117,11 +117,18 @@ def test_character_tab_user_fields_are_fixed_set():
     assert keys == {"USER_NAME", "USER_GENDER", "USER_BIRTH"}
 
 
-def test_character_tab_generates_search_directive_alongside_concept():
-    """검색 지시어 동시 생성(B안) — generating_search 스테이지 문구·res.search 배선."""
+def test_character_tab_has_no_search_directive_remnants():
+    """검색 지시어(command_search)는 검색분류 라우터 퇴역(2026-09-02)과 함께 제거 — 칸·배선·스테이지 잔여 금지."""
     js = _read("tabs/character.js")
-    assert "generating_search" in js, "generating_search 스테이지 문구 누락"
-    assert "res.search" in js, "res.search를 ch-search에 채우는 배선 누락"
+    for needle in ("generating_search", "res.search", "ch-search", "COMMAND_SEARCH"):
+        assert needle not in js, f"{needle} 잔여 발견"
+
+
+def test_ttsfilter_tab_wires_web_search_toggle():
+    """'웹 검색 사용' 토글 — CHAT_WEB_TOOLS 키를 applyConfig/collectConfig 양쪽에 배선."""
+    js = _read("tabs/ttsfilter.js")
+    assert js.count("CHAT_WEB_TOOLS") >= 2 and 'radioHtml("tf-web"' in js
+    assert "감정분석·검색분류" not in js
 
 
 def test_character_tab_has_no_legacy_variable_hint():

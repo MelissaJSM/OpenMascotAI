@@ -5,12 +5,6 @@ import Core.ai.llm_prompts as llm_prompts
 import Core.runtime.server_config as server_config
 
 
-@pytest.fixture(autouse=True)
-def _autosearch_on(monkeypatch):
-    """이 파일은 자동 RAG 주입 경로 자체를 검증한다 — 2026-09-02부터 기본 off라 명시적으로 켠다."""
-    monkeypatch.setenv("AUTOSEARCH", "on")
-
-
 def test_init_tokenizer_uses_gguf_file_argument(monkeypatch):
     """LOCATION_MODEL은 HF 토크나이저 디렉토리가 아니라 단일 .gguf 파일이므로,
     AutoTokenizer.from_pretrained에 모델 폴더와 gguf_file=파일명을 분리해서
@@ -221,14 +215,6 @@ def test_chat_request_does_not_include_json_schema(monkeypatch):
     """일반 채팅은 자유 텍스트여야 하므로 json_schema가 없어야 한다."""
     _set_persona(monkeypatch)
     monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
-    monkeypatch.setattr(
-        llm_prompts.intent_router, "classify",
-        lambda text: {"label": "chat", "confidence": 1.0, "rule": "model"},
-    )
-    monkeypatch.setattr(
-        llm_prompts, "preprocess_webrag",
-        lambda **kwargs: {"best_text": ""},
-    )
 
     captured = {}
 
@@ -247,59 +233,6 @@ def test_chat_request_does_not_include_json_schema(monkeypatch):
 
     assert "json_schema" not in captured["req"]
     assert captured["req"]["chat_template_kwargs"] == {"enable_thinking": False}
-
-
-# ──────────────────────────────────────────────────────────────────────────────
-# KoELECTRA 라우터 → RAG 분기
-# ──────────────────────────────────────────────────────────────────────────────
-
-def test_build_chat_messages_skips_search_on_chat_label(monkeypatch):
-    """라우터가 chat으로 판정하면 ddgs 검색을 아예 실행하지 않아야 한다."""
-    _set_persona(monkeypatch)
-    monkeypatch.setattr(llm_prompts.intent_router, "classify",
-                        lambda text: {"label": "chat", "confidence": 0.99, "rule": "model"})
-    called = []
-    monkeypatch.setattr(llm_prompts, "preprocess_webrag",
-                        lambda **kw: called.append(kw) or {"best_text": "x"})
-
-    messages = llm_prompts._build_chat_messages("심심해", [], "", has_image=False)
-
-    assert called == [], "chat 판정인데 검색이 실행되었습니다"
-    assert "[실시간 네트워크 참고 정보]" not in messages[-1]["content"]
-
-
-def test_build_chat_messages_searches_with_router_category(monkeypatch):
-    """라우터 판정 라벨이 그대로 ddgs 카테고리로 전달되어야 한다."""
-    _set_persona(monkeypatch)
-    monkeypatch.setattr(server_config.LLM, "LLM_RAG_SEARCH_FORMAT", "지시문")
-    monkeypatch.setattr(llm_prompts.intent_router, "classify",
-                        lambda text: {"label": "news", "confidence": 0.98, "rule": "model"})
-    captured = {}
-
-    def fake_webrag(**kwargs):
-        captured.update(kwargs)
-        return {"best_text": "### [문서 1 | DDGS News]\n- 제목: 속보"}
-
-    monkeypatch.setattr(llm_prompts, "preprocess_webrag", fake_webrag)
-
-    messages = llm_prompts._build_chat_messages("오늘 사건 뭐 있어?", [], "", has_image=False)
-
-    assert captured["category"] == "news"
-    assert captured["question"] == "오늘 사건 뭐 있어?"
-    assert "[실시간 네트워크 참고 정보]" in messages[-1]["content"]
-    assert "속보" in messages[-1]["content"]
-
-
-def test_build_chat_messages_skips_router_when_image_present(monkeypatch):
-    """멀티모달(이미지) 입력은 텍스트 전용 라우터를 태우지 않는다."""
-    _set_persona(monkeypatch)
-    called = []
-    monkeypatch.setattr(llm_prompts.intent_router, "classify",
-                        lambda text: called.append(text) or {"label": "text"})
-
-    llm_prompts._build_chat_messages("이 사진 뭐야?", [], "", has_image=True)
-
-    assert called == [], "이미지 입력인데 라우터가 호출되었습니다"
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -476,12 +409,6 @@ def _capture_payload(monkeypatch, content="응답"):
     return captured
 
 
-def _no_rag(monkeypatch):
-    monkeypatch.setattr(llm_prompts.intent_router, "classify",
-                        lambda text: {"label": "chat", "confidence": 1.0, "rule": "model"})
-    monkeypatch.setattr(llm_prompts, "preprocess_webrag", lambda **kwargs: {"best_text": ""})
-
-
 def test_chat_slot_is_exclusive_and_all_slots_within_server_slots():
     """채팅은 슬롯 0 단독(다른 종류가 덮지 않음), 나머지는 슬롯 범위 안에서 공유."""
     others = [llm_handler.SLOT_OBSERVE, llm_handler.SLOT_SUMMARY, llm_handler.SLOT_MISC]
@@ -491,7 +418,7 @@ def test_chat_slot_is_exclusive_and_all_slots_within_server_slots():
 
 
 def test_chat_request_pins_chat_slot(monkeypatch):
-    _set_persona(monkeypatch); _no_rag(monkeypatch)
+    _set_persona(monkeypatch)
     monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
     captured = _capture_payload(monkeypatch)
     llm_handler.generate_llm_response("안녕", [], llm_handler.InputTypeValue.CHAT, "")

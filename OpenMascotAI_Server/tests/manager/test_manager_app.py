@@ -975,7 +975,7 @@ def test_startup_check_logs_success_summary(monkeypatch, caplog):
     monkeypatch.setattr(startup_checks, "build_essential_registry", lambda: [])
     monkeypatch.setattr(startup_checks, "check_essential_files", lambda items: [
         CheckResult("Emotion", "감정분석 모델", "ok"),
-        CheckResult("Router", "검색분류 모델", "ok"),
+        CheckResult("Speaker", "화자 인식 모델", "ok"),
     ])
     caplog.set_level(logging.INFO, logger=startup_checks.logger.name)
     startup_checks.log_essential_check()

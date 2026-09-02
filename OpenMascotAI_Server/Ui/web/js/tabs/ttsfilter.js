@@ -1,6 +1,6 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/ttsfilter.js
-// TTS/필터 탭 — TTS 모드·언어·장기기억, TTS/필터 보조 GPU 슬롯 5개.
+// TTS/필터 탭 — TTS 모드·언어·장기기억·웹 검색 사용, TTS/필터 보조 GPU 슬롯 5개.
 // 기존 PyQt 위젯(Ui/config_binding.py + Ui/system_controller.py + Ui/gpu_panel.py)의
 // 규칙을 1:1로 옮겼다.
 //   · TTS 모드 0=끄기 / 1=GPU / 2=CPU  (원본 TTSModeOff/Gpu/CpuButton)
@@ -13,6 +13,8 @@
 //   · applyConfig는 "키가 있을 때만" 반영 — 없는 키는 기존 화면 값을 보존한다
 //   · RAG 테스트 → POST /api/rag/test — ddgs 웹 검색 1회 실행 (검색 차단 진단,
 //     2026-08-07 SQL 탭에서 이사 — 기능 진단이라 이 탭이 소속에 맞다)
+//   · 웹 검색 사용(CHAT_WEB_TOOLS, 기본 네) — 일반 채팅에서 모델이 web_search/read_webpage 도구를
+//     스스로 부를지. 아니오면 도구 없는 순수 대화. (검색분류 ONNX 라우터는 2026-09-02 퇴역)
 //   · 보조 GPU 슬롯은 ttsfilter/aux_gpu.js, 참조 음성은 ttsfilter/ref_audio.js,
 //     라디오/셀렉트 소형 유틸은 ttsfilter/util.js (하위 모듈; UI·동작 불변)
 // ──────────────────────────────────────────────────────────────────────────────
@@ -71,7 +73,7 @@ export function init(state) {
     </div>
 
     <div class="card">
-      <h3>감정분석·검색분류</h3>
+      <h3>감정분석</h3>
       <div class="row">
         <fieldset><legend>GPU 사용</legend>
           ${radioHtml("tf-filter-use", "GPU 사용", "yes", false)}
@@ -86,7 +88,14 @@ export function init(state) {
     </div>
 
     <div class="card">
-      <h3>RAG (웹 검색 진단)</h3>
+      <h3>웹 검색</h3>
+      <div class="row">
+        <fieldset><legend>웹 검색 사용</legend>
+          ${radioHtml("tf-web", "네", "yes", true)}
+          ${radioHtml("tf-web", "아니오", "no", false)}
+        </fieldset>
+        <span class="muted grow">일반 채팅에서 모델이 필요할 때 스스로 웹을 검색합니다(자비스 모드는 항상 사용). 아니오면 검색 없이 대화만 합니다.</span>
+      </div>
       <div class="row">
         <button id="tf-rag-test">RAG 테스트</button>
         <span id="tf-rag-result" class="muted">결과 : (버튼을 누르면 ddgs 웹 검색을 1회 실행합니다)</span>
@@ -175,6 +184,7 @@ export function applyConfig(data) {
 
   if (has("TTS_LANGUAGE")) setSelect("tf-language", data.TTS_LANGUAGE);
   if (has("MEMORY_SUMMARY_ENABLE")) setRadio("tf-memory", truthy(data.MEMORY_SUMMARY_ENABLE));
+  if (has("CHAT_WEB_TOOLS")) setRadio("tf-web", truthy(data.CHAT_WEB_TOOLS));
   if (has("TTS_MODE")) setTtsMode(parseInt(data.TTS_MODE, 10) || 0);
   if (has("TTS_GPU_INDEX")) auxGpu.applyAuxGpu(auxGpu.AUX_TTS, parseInt(data.TTS_GPU_INDEX, 10));
   if (has("FILTER_USE_GPU")) setRadio("tf-filter-use", truthy(data.FILTER_USE_GPU));
@@ -191,6 +201,7 @@ export function collectConfig() {
   return {
     TTS_LANGUAGE: document.getElementById("tf-language").value,
     MEMORY_SUMMARY_ENABLE: getRadio("tf-memory"),
+    CHAT_WEB_TOOLS: getRadio("tf-web"),
     TTS_MODE: currentTtsMode(),
     TTS_GPU_INDEX: auxGpu.collectAuxGpu(auxGpu.AUX_TTS),
     FILTER_USE_GPU: getRadio("tf-filter-use"),

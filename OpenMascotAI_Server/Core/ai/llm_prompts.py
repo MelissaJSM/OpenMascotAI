@@ -1,13 +1,11 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/ai/llm_prompts.py
-# LLM 프롬프트 조립 — 채팅(RAG 라우팅·페르소나·기억 요약)·관찰(JSON 스키마)·알림 메시지 빌더·자비스 모드 지시문.
+# LLM 프롬프트 조립 — 채팅(페르소나·기억 요약)·관찰(JSON 스키마)·알림 메시지 빌더·자비스/웹 검색 지시문.
 # ──────────────────────────────────────────────────────────────────────────────
 from datetime import datetime
 
 import pytz
 
-from Core.ai import intent_router, web_tools
-from Core.ai.rag_search import NO_RESULT_TEXT, preprocess_webrag
 import Core.runtime.server_config as server_config
 
 
@@ -30,37 +28,15 @@ def _user_info_block() -> str:
     \n\n"""
 
 
-def _build_chat_messages(user_input, history_log, emotion, has_image=False, summary="",
-                         *, autosearch=None, search_cache=None):
-    """채팅 프롬프트 조립.
+def _build_chat_messages(user_input, history_log, emotion, has_image=False, summary=""):
+    """채팅 프롬프트 조립 — 페르소나(system) + 기억 요약 + 히스토리 + 현재 발화(시간·감정 메모 포함).
 
-    autosearch: 자동 RAG(KoELECTRA 라우터 판정 → 검색 → 주입) 사용 여부. None(기본)이면
-    환경변수 AUTOSEARCH(기본 off, 별칭 JARVIS_AUTOSEARCH)를 따른다 — 2026-09-02부터 일반 채팅도
-    web_search 도구 경로를 쓰므로 자동 주입은 양쪽 모두 기본 꺼짐이다(스펙 §2-3).
-    search_cache(dict)를 주면 자동 경로가 실제로 검색한 문서를 정규화 질의 → docs로 담아 둔다.
-    같은 턴의 web_search 도구가 이 캐시를 먼저 보고 같은 질의를 두 번 검색하지 않는다.
+    최신 정보는 프롬프트에 미리 넣지 않는다 — 모델이 web_search/read_webpage 도구를 직접 부른다
+    (스펙 2026-09-02 §2-1). KoELECTRA 검색분류 라우터의 자동 검색 주입 경로는 §8 삭제 커밋에서 제거됐다.
+    has_image는 호출 계약 유지용(이미지 유무로 프롬프트 문구가 달라지지 않는다).
     """
-    if autosearch is None:
-        autosearch = web_tools.autosearch_enabled()
-
     tz = pytz.timezone("Asia/Seoul")
     now = datetime.now(tz).strftime("%Y-%m-%d %H:%M:%S")
-
-    rag_context = ""
-    # 검색 여부/카테고리는 KoELECTRA 라우터가 단독 판정한다 (키워드 필터 없음).
-    # 라우터는 텍스트 전용 모델이므로 이미지 입력 시에는 태우지 않고 검색을 생략한다.
-    if not has_image and autosearch:
-        route = intent_router.classify(user_input)
-        label = route.get("label", "chat")
-        if label != "chat":
-            search_result = preprocess_webrag(
-                question=user_input,
-                search_query=user_input,
-                category=label,
-                max_results_search=3,
-            )
-            rag_context = search_result.get("best_text", "")
-            _remember_search(search_cache, search_result, user_input)
 
     if emotion and emotion.strip():
         emotion_prompt = f" 현재 대화하는 사람의 감정 상태는 {emotion} 입니다. 이를 고려하여 반응하세요."
@@ -76,7 +52,7 @@ def _build_chat_messages(user_input, history_log, emotion, has_image=False, summ
 
     # 2. 시스템 프롬프트는 턴이 바뀌어도 내용이 그대로인 부분만 남긴다.
     #    llama.cpp(llama-server)는 이전 호출과 겹치는 프리픽스만큼 KV 캐시를 재사용하는데,
-    #    시간/감정/RAG처럼 매 턴 값이 바뀌는 내용이 맨 앞 system 메시지에 섞여 있으면
+    #    시간/감정처럼 매 턴 값이 바뀌는 내용이 맨 앞 system 메시지에 섞여 있으면
     #    첫 메시지부터 프리픽스가 어긋나 history를 포함한 프롬프트 전체가 매번
     #    재계산된다. 그래서 이 값들은 아래에서 마지막 user 메시지 쪽으로 옮기고,
     #    system과 history는 턴이 바뀌어도 그대로 유지되도록 한다.
@@ -96,19 +72,8 @@ def _build_chat_messages(user_input, history_log, emotion, has_image=False, summ
     elif isinstance(history_log, str) and history_log:
         messages.append({"role": "user", "content": f"[과거 대화 요약]\n{history_log}"})
 
-    # 5. 턴마다 바뀌는 정보(시간/감정/RAG)는 system이 아니라 현재 사용자 메시지에 붙인다.
+    # 5. 턴마다 바뀌는 정보(시간/감정)는 system이 아니라 현재 사용자 메시지에 붙인다.
     dynamic_notes = f"{time_prompt}{emotion_prompt}"
-    # 결과 없음/타임아웃 폴백 문구는 주입하지 않는다 (문자열 불일치로 가드가 죽어 있던 선행 버그 — 상수로 통일).
-    if rag_context and rag_context != NO_RESULT_TEXT:
-        # 검색 지시문 — 순수 텍스트로 그대로 쓴다(변수 체계 폐기).
-        rag_instruction = server_config.LLM.LLM_RAG_SEARCH_FORMAT
-        # 💡 중요: 지시문(rag_instruction)뿐만 아니라 실제 검색 데이터(rag_context)도 함께 넣어주어야 합니다!
-        dynamic_notes += f"\n\n[실시간 네트워크 참고 정보]\n{rag_context}\n\n[검색 관련 지시사항]\n{rag_instruction}"
-        print(f"🔍 [RAG 모드] 기본 페르소나 + 검색 데이터({len(rag_context)} chars) 적용 완료")
-    elif not autosearch:
-        print("💬 [일반 모드] 자동검색 off — 페르소나만 적용")
-    else:
-        print(f"💬 [일반 모드] 순수 기본 페르소나 적용 (검색 결과 없음)")
 
     final_user_content = f"[참고 정보]\n{dynamic_notes}\n\n[사용자 메시지]\n{user_input}"
 
@@ -117,25 +82,6 @@ def _build_chat_messages(user_input, history_log, emotion, has_image=False, summ
 
     return messages
     
-
-def _remember_search(search_cache, search_result, user_input):
-    """자동 RAG가 이번 턴에 실제로 찾은 문서를 턴 캐시에 남긴다(web_search 중복 검색 방지).
-    빈 결과는 담지 않는다 — 같은 질의라도 도구 쪽 검색은 성공할 수 있기 때문.
-
-    한계(실측 2026-08-25): 여기서 쓰는 키는 '사용자 발화 원문'인데 모델은 도구를 부를 때
-    검색어를 늘 새로 쓴다(6/6 재작성) — 그래서 두 경로가 캐시에서 만나는 일은 사실상 없었다(0/21).
-    자동 경로가 양쪽 모두 기본으로 꺼진 뒤로는(AUTOSEARCH 기본 off) 이 교차 히트 자체가
-    거의 발생하지 않는 상황이라 키 설계는 그대로 둔다 — 턴 캐시의 실효는 같은 턴의 동일 검색어
-    중복 호출을 막는 쪽이다(스펙 부록 B).
-    """
-    if not isinstance(search_cache, dict):
-        return
-    docs = (search_result or {}).get("docs") or []
-    if not docs:
-        return
-    query = (search_result or {}).get("search_query") or user_input
-    search_cache[web_tools.normalize_query(query)] = docs
-
 
 # 관찰 모드 구조화 출력 스키마: llama-server의 json_schema 파라미터로 전달되어
 # grammar 변환을 거쳐 출력이 문법 수준에서 강제된다.
@@ -249,24 +195,19 @@ def _append_system_addendum(messages, addendum):
     return messages
 
 
-def build_web_chat_messages(user_input, history_log, emotion, has_image=False, summary="",
-                            *, search_cache=None):
+def build_web_chat_messages(user_input, history_log, emotion, has_image=False, summary=""):
     """일반 채팅(자비스 OFF) 턴 — 페르소나 뒤에 [웹 검색] 지시문만 붙인다.
-    자동 RAG 주입은 AUTOSEARCH(기본 off)를 따른다. 최신 정보는 모델이 web_search를 직접 부르는
-    경로로 들어온다(스펙 2026-09-02 §2-1)."""
+    최신 정보는 모델이 web_search를 직접 부르는 경로로 들어온다(스펙 2026-09-02 §2-1)."""
     messages = _build_chat_messages(user_input, history_log, emotion,
-                                    has_image=has_image, summary=summary,
-                                    search_cache=search_cache)
+                                    has_image=has_image, summary=summary)
     return _append_system_addendum(messages, WEB_SEARCH_SYSTEM_ADDENDUM)
 
 
-def build_jarvis_chat_messages(user_input, history_log, emotion, has_image=False, summary="",
-                               *, search_cache=None):
+def build_jarvis_chat_messages(user_input, history_log, emotion, has_image=False, summary=""):
     """자비스 턴 — 페르소나 뒤에 [자비스 모드] 10줄 + [웹 검색] 4줄을 이 순서로 붙인다.
 
-    자동 RAG 주입은 AUTOSEARCH(기본 off)를 따른다. 프롬프트에 검색 문맥을 미리 넣어 두면 모델이
-    도구를 부르지 않고 근거 없는 회피 답변을 하는 것이 실측됐다(자비스 스펙 부록 B)."""
+    검색 문맥을 프롬프트에 미리 넣지 않는다 — 넣어 두면 모델이 도구를 부르지 않고 근거 없는
+    회피 답변을 하는 것이 실측됐다(자비스 스펙 부록 B)."""
     messages = _build_chat_messages(user_input, history_log, emotion,
-                                    has_image=has_image, summary=summary,
-                                    search_cache=search_cache)
+                                    has_image=has_image, summary=summary)
     return _append_system_addendum(messages, JARVIS_SYSTEM_ADDENDUM + WEB_SEARCH_SYSTEM_ADDENDUM)

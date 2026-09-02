@@ -68,7 +68,7 @@ async def _handle_chat_body(websocket: WebSocket, data: dict, conn_key: str, tex
                             is_emotion: bool, img_ids: list, use_think: bool,
                             streaming: bool, turn, req_id: str):
     # 도구 루프 분기 — 자비스 ON이면 카탈로그 전체, OFF여도(기본) 웹 도구 2개만 실어 같은 루프를 탄다
-    # (스펙 2026-09-02 §2-1). CHAT_WEB_TOOLS=off면 예전 순수 대화 경로.
+    # (스펙 2026-09-02 §2-1). '웹 검색 사용' 설정(DB chat_web_tools)이 꺼져 있으면 예전 순수 대화 경로.
     jarvis = data.get("jarvis")
     jarvis_on = isinstance(jarvis, dict) and bool(jarvis.get("enabled"))
     if jarvis_on or web_tools.chat_web_tools_enabled():
@@ -620,7 +620,7 @@ async def _dispatch_tool_batch(websocket: WebSocket, conn_key: str, calls: list,
       tool_call_id마다 tool 메시지 1건이라는 규칙을 깨지 않기 위해서다.
     - executed/extra_image_paths는 호출자의 리스트에 그대로 덧붙인다(로그 요약·이미지 첨부용).
     - SERVER_TOOLS(web_search·read_webpage)는 클라 왕복 없이 서버가 직접 실행한다 —
-      turn_cache로 자동 RAG 경로·같은 턴의 재검색과 중복을 막는다.
+      turn_cache로 같은 턴의 재검색 중복을 막는다.
     - say(실행 전 한마디)가 비어 있으면 첫 클라 요청에 한해 jarvis_tools.default_say로
       채운다 — 모델이 준 한마디가 있으면 그대로 쓴다.
     - say_emit(async callable, 스트리밍 전용): 서버 실행 도구 앞의 한마디를 문장 세그먼트로 내보낸다.
@@ -745,20 +745,15 @@ async def _prepare_tool_context(websocket: WebSocket, text: str,
     valid_paths = _existing_image_paths(img_ids)
     # 이번 턴에서만 사는 검색 캐시(정규화 검색어 → docs). 같은 턴에서 같은 검색어를 두 번
     # 부르면 네트워크는 한 번만 탄다(전역 캐시가 아니라 턴 단위 — 최신성 유지).
-    # 자동 RAG 경로도 자기가 찾은 문서를 여기에 담지만, 그쪽 키는 '사용자 발화 원문'이고 모델은
-    # 검색어를 새로 쓰기 때문에 경로 간 히트는 드물다(실측 0/21). 자비스 턴에서 자동 경로가
-    # 기본으로 꺼진 지금은 그 교차 경로 자체가 거의 없다(스펙 부록 B).
     turn_cache = {}
 
     await websocket.send_json({"op": "status", "stage": "processing"})
-    # AUTOSEARCH=on이면 KoELECTRA 인텐트 라우터 + 웹 RAG(최대 6s)가 도는 무거운 동기 함수 —
-    # 이벤트 루프 스레드에서 그대로 부르면 그동안 이 연결의 하트비트·다른 연결의
-    # tool_result 라우팅까지 막힌다. 별도 스레드로 넘긴다.
+    # 프롬프트 조립은 동기 함수 — 이벤트 루프 스레드를 비워 두기 위해(이 연결의 하트비트·
+    # 다른 연결의 tool_result 라우팅) 별도 스레드로 넘긴다.
     messages = await asyncio.to_thread(
         functools.partial(
             builder,
             has_image=bool(valid_paths), summary=past_summary,
-            search_cache=turn_cache
         ),
         text, recent_logs, "Neutral" if is_emotion else "",
     )

@@ -33,7 +33,6 @@ from Core.server import speaker_store
 from Core.db.sql import DatabaseManager
 from Core.ai.llm_handler import init_tokenizer, check_llm_backend_status, warmup_llm
 from Core.ai.emotion_analyzer import analyze_emotion
-from Core.ai import intent_router, web_tools
 from Core.ai.tts_client import text_to_speech
 from Core.runtime.runtime_control import restart_auto
 from Core.hardware.gpu_info import get_all_vram_info
@@ -104,29 +103,6 @@ async def wait_for_services(timeout: int = 60) -> bool:
 # Init & Lifespan
 # ──────────────────────────────────────────────────────────────────────────────
 
-def _warmup_router() -> bool:
-    """검색분류 라우터(KoELECTRA) 기동 로드 — AUTOSEARCH가 켜져 있을 때만.
-    기본 off(2026-09-02, 일반 채팅도 web_search 도구 경로)라 Lib/Search 모델이 없어도 기동에 영향 없다.
-    로드 실패는 삼킨다(라우터는 무중단 폴백 설계). 로드에 성공했으면 True.
-
-    intent_router.get_router()는 모델 폴더가 없어도 예외를 던지지 않고 None을 돌려준다
-    (자체적으로 경고 로그를 남기고 이후 모든 입력을 chat으로 처리) — 그래서 성공 여부는
-    반환값이 None인지로 판정하고, try/except는 그 외의 실제 예외(로드 중 크래시 등)만 삼킨다."""
-    if not web_tools.autosearch_enabled():
-        logger.info("🔕 검색분류 라우터 건너뜀 (AUTOSEARCH=off — 웹 검색은 web_search 도구 경로)")
-        return False
-    try:
-        loaded = intent_router.get_router() is not None      # IntentRouter는 로드 시 자체 워밍업 1회 수행
-    except Exception:
-        logger.warning("⚠️ 검색분류 라우터 로드 실패 (AUTOSEARCH=on)", exc_info=True)
-        return False
-    if loaded:
-        logger.info("🔎 검색분류 라우터 로드 성공 (AUTOSEARCH=on)")
-    else:
-        logger.warning("⚠️ 검색분류 라우터 로드 실패 (AUTOSEARCH=on) — 모든 입력을 chat으로 처리합니다")
-    return loaded
-
-
 def init_server_settings():
     try:
         db = DatabaseManager()
@@ -161,9 +137,6 @@ async def lifespan(app: FastAPI):
                         analyze_emotion("테스트")
                     except Exception:
                         pass
-
-                    # 2-1. 검색분류 라우터 로드 — AUTOSEARCH=on일 때만(기본 off)
-                    _warmup_router()
 
                     # 3. LLM 워밍업 — 텍스트(채팅 슬롯 0) + 이미지(관찰 슬롯 1). 이미지 첫 요청의
                     #    비전 경로 초기화(셰이더 캐시 없을 때 실측 최대 19s)를 여기서 흡수한다. 실패는 llm_handler가 경고로 삼킨다.

@@ -36,7 +36,6 @@ EXPECTED_SCHEMA = {
         "columns": {
             "id": "INTEGER PRIMARY KEY",
             "character_concept": "TEXT",
-            "command_search": "TEXT",
             "context_length": "INTEGER DEFAULT 12288",
             "cpu_threads": "INTEGER DEFAULT 1",
             "llm_cache_quant": "TEXT DEFAULT ''",
@@ -54,6 +53,9 @@ EXPECTED_SCHEMA = {
             "character_name": "TEXT",
             "llm_gpu_layers": "INTEGER DEFAULT -1",
             "memory_summary_enable": "INTEGER DEFAULT 1",
+            # 일반 채팅 웹 도구(web_search·read_webpage) 사용 — 라우터 삭제 커밋(2026-09-02)에서
+            # 환경변수 CHAT_WEB_TOOLS를 대체. 1=모델이 스스로 검색, 0=도구 없는 순수 대화.
+            "chat_web_tools": "INTEGER DEFAULT 1",
             "llm_location": "TEXT DEFAULT ''",
             "llm_model_file": "TEXT DEFAULT ''",
             "llm_mmproj_path": "TEXT DEFAULT ''",
@@ -107,9 +109,10 @@ EXPECTED_SCHEMA = {
 
 # 기능 제거로 소멸한 컬럼 — 기존 DB에서 발견되면 DROP COLUMN으로 떨어뜨린다(멱등).
 # 피드백 기능 제거(2026-08-27): 로그 우클릭 피드백의 저장 컬럼 4종 + 피드백 지시어 설정.
+# 검색분류 라우터 퇴역(2026-09-02): 자동 RAG 주입에만 쓰던 검색 지시어(command_search).
 REMOVED_COLUMNS = {
     "logs": ("isFeedback", "isLearning", "feedbackData", "feedbackHint"),
-    "serverSettings": ("command_feedback",),
+    "serverSettings": ("command_feedback", "command_search"),
 }
 
 # 기본 행(id=1) 시드 — 멱등(INSERT OR IGNORE). ensure_schema()가 매번 실행한다.

@@ -12,10 +12,10 @@ import Core.runtime.server_config as server_config
 
 # save_command가 upsert하는 serverSettings 컬럼 전수 (id 제외 — 단일 행 PK라
 # SQL이 상수 1로 직접 넣는다). server_config.DB_TO_APPLY 키 집합과 정확히
-# 일치해야 한다 — 드리프트는 tests/test_sql_filter.py의 가드가 잡는다.
+# 일치해야 한다 — 드리프트는 tests/db/test_sql_filter.py의 가드가 잡는다.
 SAVE_COLUMNS = (
     "memory_summary_enable", "character_concept", "character_name",
-    "command_search",
+    "chat_web_tools",
     "llm_location", "llm_model_file", "llm_mmproj_path", "llm_lora_path",
     "llm_stock_mode", "llm_mtp_path", "llm_mtp_enabled", "llm_swa_full",
     "context_length", "tts_enable", "cpu_threads",
@@ -79,7 +79,7 @@ class SettingsMixin:
             1 if server_config.LLM.MEMORY_SUMMARY_ENABLE else 0,
             server_config.LLM.LLM_CHAT_FORMAT,
             server_config.LLM.LLM_CHARACTER_NAME,
-            server_config.LLM.LLM_RAG_SEARCH_FORMAT,
+            1 if server_config.LLM.CHAT_WEB_TOOLS else 0,
             server_config.LLM.LOCATION,
             server_config.LLM.LOCATION_MODEL,
             server_config.LLM.MMPROJ_PATH,

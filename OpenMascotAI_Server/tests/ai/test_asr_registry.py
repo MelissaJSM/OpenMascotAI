@@ -64,7 +64,6 @@ def _make_manager(tmp_path, monkeypatch):
     lib = tmp_path / "Lib"
     monkeypatch.setattr(dl.server_config, "LIB_DIR", str(lib))
     monkeypatch.setattr(dl.server_config.EMOTION, "LOCATION_EMOTION", str(lib / "Emotion"))
-    monkeypatch.setattr(dl.server_config.FILTER, "LOCATION_ROUTER", str(lib / "Search"))
     return dl.DownloadManager(bus=_FakeBus(), save_dir=str(tmp_path / "Models"))
 
 

@@ -2,7 +2,7 @@
 # tests/server/test_ws_chat_web_tools.py
 # 일반 채팅(자비스 OFF)의 웹 도구 루프 — 도구 2개 노출·LoRA 유지·max_calls 3,
 # 서버 실행 도구의 한마디(모델 평문 우선, 없으면 TOOL_SAY 세그먼트 → tool_running 순서),
-# 도구 없는 턴의 와이어 필드 동일성, CHAT_WEB_TOOLS=off 폴백. 스펙 2026-09-02 §2·§3·§9.
+# 도구 없는 턴의 와이어 필드 동일성, '웹 검색 사용' 꺼짐 폴백. 스펙 2026-09-02 §2·§3·§9.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import json
@@ -47,7 +47,7 @@ def env(monkeypatch):
     monkeypatch.setattr(server_config.LLM, "MEMORY_SUMMARY_ENABLE", False)
     monkeypatch.setattr(server_config.LLM, "CONTEXT", 8192)
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)
-    monkeypatch.delenv("CHAT_WEB_TOOLS", raising=False)
+    monkeypatch.setattr(server_config.LLM, "CHAT_WEB_TOOLS", True)
     monkeypatch.setattr(chat, "analyze_emotion", lambda text: "neutral")
     monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx: ([], ""))
     monkeypatch.setattr(chat.llm_prompts, "build_web_chat_messages",
@@ -227,8 +227,8 @@ def test_cancel_during_phrase_skips_server_tool(env):
 
 
 def test_chat_web_tools_off_falls_back_to_plain_stream(env, monkeypatch):
-    """CHAT_WEB_TOOLS=off — 도구 없는 예전 일반 스트리밍 경로(generate_chat_response_stream)."""
-    monkeypatch.setenv("CHAT_WEB_TOOLS", "off")
+    """'웹 검색 사용' 꺼짐(DB chat_web_tools=0) — 도구 없는 예전 일반 스트리밍 경로(generate_chat_response_stream)."""
+    monkeypatch.setattr(server_config.LLM, "CHAT_WEB_TOOLS", False)
     used = []
 
     def fake_plain(user_input, recent_conversation, emotion, image_paths=None,
@@ -315,8 +315,6 @@ def test_prepare_tool_context_web_only_uses_the_real_builder(monkeypatch):
     monkeypatch.setattr(server_config.LLM, "CONTEXT", 8192)
     monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나", raising=False)
     monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx: ([], ""))
-    monkeypatch.delenv("AUTOSEARCH", raising=False)
-    monkeypatch.delenv("JARVIS_AUTOSEARCH", raising=False)
     ws = FakeWebSocket()
 
     ctx = asyncio.run(chat._prepare_tool_context(ws, "오늘 환율 알려줘", False, [], {},

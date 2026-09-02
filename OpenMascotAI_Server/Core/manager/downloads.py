@@ -75,7 +75,7 @@ class DownloadManager:
                     url=item.source,
                     already_installed=_archive_installed_check(item))
             elif item.kind == "hf_repo":
-                # 저장 경로는 HfRepoJob이 키(Emotion/Router)로
+                # 저장 경로는 HfRepoJob이 키(Emotion)로
                 # server_config 로드 경로 상수를 그대로 사용한다.
                 self.jobs[item.key] = HfRepoJob(bus, item.key, item.source, save_dir)
             elif item.kind == "hf_files":

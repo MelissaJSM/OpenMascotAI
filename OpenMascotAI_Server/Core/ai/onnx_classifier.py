@@ -2,7 +2,7 @@
 # Core/ai/onnx_classifier.py
 # ONNX 텍스트 분류 공용 모듈.
 # model.onnx + tokenizer.json + config.json 폴더 하나로 시퀀스 분류를 수행한다.
-# 감정분석(emotion_analyzer)과 검색분류(intent_router)가 같이 사용한다.
+# 감정분석(emotion_analyzer)이 사용한다 (검색분류 라우터도 썼으나 2026-09-02 퇴역).
 # GPU는 WebGPU EP(전 벤더 호환)를 시도하고 실패하면 CPU로 자동 폴백한다.
 # 특정 GPU 지정은 onnx_device가 만든 SessionOptions(pinned_so)로 받는다.
 # ──────────────────────────────────────────────────────────────────────────────

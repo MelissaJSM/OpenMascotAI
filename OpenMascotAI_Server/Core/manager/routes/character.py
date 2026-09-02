@@ -13,11 +13,10 @@ def build_router(ctx: ManagerContext) -> APIRouter:
 
     @router.post("/api/character/generate")
     async def character_generate(data: dict):
-        """현재 폼 값(캐릭터 이름·유저 이름·profile)으로 컨셉·검색 지시어를 생성해 돌려준다.
+        """현재 폼 값(캐릭터 이름·유저 이름·profile)으로 컨셉을 생성해 돌려준다.
 
         요청 본문: {"character_name": str, "user_name": str, "profile": {...}}
-        같은 임시 기동 안에서 컨셉 생성에 이어 검색 지시어도 생성한다(스펙 §3.4, B안).
-        저장은 하지 않는다 — 결과는 UI가 컨셉·검색 지시어 칸에 채우고 사용자가 검토 후 저장한다.
+        저장은 하지 않는다 — 결과는 UI가 컨셉 칸에 채우고 사용자가 검토 후 저장한다.
         """
         try:
             result = await concept_gen.generate(data or {}, ctx.supervisor, ctx.bus)

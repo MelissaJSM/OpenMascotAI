@@ -163,7 +163,7 @@ def check_essentials(root, system=None):
         items.append(CheckItem("FFmpeg (윈도우)", OK if ff_ok else INFO,
                                "" if ff_ok else _ESSENTIAL_ADVICE))
 
-    for key, label in (("Emotion", "감정분석 모델"), ("Search", "검색분류 모델")):
+    for key, label in (("Emotion", "감정분석 모델"),):
         ok = all(os.path.isfile(os.path.join(lib, key, f)) for f in _MODEL_FILES)
         items.append(CheckItem(label, OK if ok else INFO,
                                "" if ok else _ESSENTIAL_ADVICE))
