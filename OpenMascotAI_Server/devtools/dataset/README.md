@@ -1,0 +1,40 @@
+# devtools/dataset — 루시아·히요리 데이터셋 파이프라인
+
+`MelissaJ/ProjectLucia_Hera`(루시아)·`MelissaJ/SampleToHiyori`(히요리) 두 HF 데이터셋을
+2026-09-02 자율 웹 검색 스펙에 맞춰 고치고 다시 올리는 도구 모음이다.
+
+프롬프트 상수와 도구 정의는 서버 모듈(`Core.ai.llm_prompts.WEB_SEARCH_SYSTEM_ADDENDUM`,
+`Core.ai.jarvis_tools.build_web_tools`)을 **import**해서 쓴다(복사본 드리프트 방지).
+그래서 반드시 **서버 루트(`OpenMascotAI_Server/`)에서** 다음 형태로 실행한다.
+
+```
+venv/Scripts/python -m devtools.dataset.<모듈> [인자]
+```
+
+`pandas`·`pyarrow`가 venv에 필요하다(`venv/Scripts/python -m pip install pandas pyarrow`).
+데이터 도구 전용이라 `requirements*.txt`에는 넣지 않는다. HF 업로드는 `~/.cache/huggingface/token`의
+로그인 계정으로 나간다.
+
+## 단계
+
+| 순서 | 명령 | 하는 일 |
+|---|---|---|
+| A | `step_a_system --persona {lucia,hiyori}` | `tools` config 전 행 system 끝에 `[웹 검색]` 지시문 추가 |
+| B | `step_b_say {extract,split,merge,apply} --persona …` | 웹 도구 호출 앞 "한마디" 작성 워크리스트 ↔ `authored/say_<persona>.json` 적용 |
+| C | `step_c_webchat fetch` → `step_c_webchat assemble --persona …` | 일반 채팅(자비스 OFF) 검색 행 — 실제 도구 실행 결과로 시드를 만들고 `authored/webchat_<persona>.json`으로 조립 |
+| D | `step_d_conflicts {extract,apply} --persona …` | `default` config의 최신정보 단정 행 추출 → 표시된 행 삭제 |
+| V | `validate` | 푸시 전 불변식 전수 검사(게이트) |
+| P | `push --persona … --message "…"` | parquet 업로드 + README `num_examples` 갱신 (`--dry-run` 지원) |
+| N | `patch_notebooks [--dry-run]`, `patch_notebooks verify` | 학습 노트북 6종에 WEB 상수·증강 분할(0.35/0.15)·system 검사 코드 삽입 |
+
+`patch_notebooks`는 `C:\Users\USERNAME\PycharmProjects\colab_finetune`(`--dir`로 변경)의 노트북 6종을
+고치고, 쓰기 전에 `backup/<이름>.<YYYYMMDD>.<HHMM>.bak.ipynb`를 남긴다. 앵커가 하나라도 어긋나면
+아무 파일도 쓰지 않고 멈추며, 이미 패치된 노트북은 건너뛴다(멱등).
+
+## 되돌리기
+
+작업 폴더 `work/`는 gitignore 대상이다(`work/<persona>/data/*.parquet`를 제자리에서 고쳐 나간다).
+원본은 최초 다운로드 때 `work/<persona>/backup/*.parquet`에 복사해 두므로, 되돌리려면 그 파일을 올린다.
+노트북은 `colab_finetune/backup/*.bak.ipynb`를 되돌려 쓴다.
+
+스펙: `docs/superpowers/specs/2026-09-02-llm-autonomous-web-search-design.md` §5.
