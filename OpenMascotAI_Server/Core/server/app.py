@@ -12,10 +12,11 @@ import threading
 import time
 import uuid
 from contextlib import asynccontextmanager
+from typing import Optional
 
 # --- FastAPI / WebSocket
 from fastapi import (
-    BackgroundTasks, FastAPI, File, HTTPException, Request, UploadFile,
+    BackgroundTasks, FastAPI, File, Form, HTTPException, Request, UploadFile,
     WebSocket, status,
 )
 from fastapi.responses import JSONResponse
@@ -25,6 +26,8 @@ from fastapi.middleware.cors import CORSMiddleware
 import Core.runtime.server_config as server_config
 from Core.__version__ import __version__
 import Core.ai.asr as asr_core
+import Core.ai.speaker as speaker_core
+from Core.server import speaker_store
 from Core.db.sql import DatabaseManager
 from Core.ai.llm_handler import init_tokenizer, check_llm_backend_status, warmup_llm
 from Core.ai.emotion_analyzer import analyze_emotion
@@ -218,20 +221,50 @@ async def upload_image(file: UploadFile = File(...)):
 
 @app.get("/asr/status")
 async def asr_status():
-    """클라 마이크 시작 게이트용 — 설정 켜짐 + 인스턴스 준비 여부."""
+    """클라 마이크 시작 게이트용 — 설정 켜짐 + 인스턴스 준비 여부 + 화자 등록 상태."""
     enabled = bool(server_config.ASR.ASR_ENABLED)
     ready = False
     if enabled:
         ready = await asyncio.to_thread(asr_core.is_ready)
-    return {"enabled": enabled, "ready": ready}
+    out = {"enabled": enabled, "ready": ready}
+    out.update(await asyncio.to_thread(speaker_store.status))
+    return out
+
+
+async def _speaker_judge(wav_bytes: bytes, threshold: float):
+    """등록 화자 판정. (거부 코드 또는 None, 유사도 또는 None).
+
+    등록이 없거나 stale이면 판정하지 않는다(None, None). 포맷·모델 실패는 닫힘 실패다 —
+    조용히 통과시키면 '내 목소리만' 보장이 깨진다(스펙 §5).
+    """
+    profile = await asyncio.to_thread(speaker_store.active_profile)
+    if profile is None:
+        return None, None
+    try:
+        samples = speaker_core.decode_wav(wav_bytes)
+        emb = await asyncio.to_thread(speaker_core.embed, samples)
+    except speaker_core.SpeakerFormatError as e:
+        logger.warning(f"⚠️ 화자 판정 포맷 거부: {e}")
+        return "bad_format", None
+    except speaker_core.SpeakerModelError as e:
+        logger.warning(f"⚠️ 화자 모델 오류: {e}")
+        return "speaker_error", None
+    sim = speaker_core.similarity(emb, profile["embedding"])
+    if sim < threshold:
+        logger.info(f"화자 거부 sim={sim:.2f} thr={threshold:.2f}")
+        return "not_owner", sim
+    return None, sim
 
 
 @app.post("/asr")
-async def asr_transcribe(file: UploadFile = File(...)):
-    """발화 WAV → 인식 텍스트. 스펙(2026-08-13)의 판정 순서 그대로.
+async def asr_transcribe(file: UploadFile = File(...),
+                         speaker_threshold: Optional[float] = Form(None)):
+    """발화 WAV → 인식 텍스트. 판정 순서: disabled → not_ready → [화자] → 전사.
 
     모든 거부/무음도 HTTP 200 + code 필드다 — 클라가 코드로 분기한다.
     (HTTP 오류는 전송 실패와 판정 거부를 구분 못 하게 만들므로 쓰지 않는다)
+    speaker_threshold(폼)가 오고 등록이 있으면 전사 전에 화자 판정을 하고,
+    판정한 경우 응답 코드와 무관하게 similarity를 싣는다(스펙 §3-5).
     """
     if not server_config.ASR.ASR_ENABLED:
         return {"ok": False, "code": "disabled"}
@@ -239,18 +272,26 @@ async def asr_transcribe(file: UploadFile = File(...)):
         return {"ok": False, "code": "not_ready"}
 
     wav_bytes = await file.read()
+    extra = {}
+    if speaker_threshold is not None:
+        code, sim = await _speaker_judge(wav_bytes, float(speaker_threshold))
+        if sim is not None:
+            extra["similarity"] = round(sim, 4)
+        if code is not None:
+            return {"ok": False, "code": code, **extra}
+
     try:
         content = await asyncio.to_thread(asr_core.transcribe, wav_bytes)
         language, text = asr_core.parse_asr_output(content)
     except Exception as e:
         logger.warning(f"⚠️ ASR 호출 실패: {e}")
-        return {"ok": False, "code": "error"}
+        return {"ok": False, "code": "error", **extra}
 
     if not text:
-        return {"ok": True, "code": "silent"}
+        return {"ok": True, "code": "silent", **extra}
     if language != "Korean":
-        return {"ok": False, "code": "non_korean", "language": language}
-    return {"ok": True, "code": "ok", "text": text}
+        return {"ok": False, "code": "non_korean", "language": language, **extra}
+    return {"ok": True, "code": "ok", "text": text, **extra}
 
 
 # ──────────────────────────────────────────────────────────────────────────────

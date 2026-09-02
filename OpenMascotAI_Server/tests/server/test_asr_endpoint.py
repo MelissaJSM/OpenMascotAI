@@ -69,7 +69,9 @@ def test_asr_transcribe_error(client, monkeypatch):
 def test_asr_status(client, monkeypatch):
     monkeypatch.setattr(server_config.ASR, "ASR_ENABLED", True)
     monkeypatch.setattr("Core.server.app.asr_core.is_ready", lambda: True)
-    assert client.get("/asr/status").json() == {"enabled": True, "ready": True}
+    out = client.get("/asr/status").json()
+    assert out["enabled"] is True and out["ready"] is True
+    assert set(out) >= {"speaker_enrolled", "speaker_stale", "speaker_ready"}
 
 
 def test_asr_status_disabled_skips_is_ready(client, monkeypatch):
@@ -78,4 +80,5 @@ def test_asr_status_disabled_skips_is_ready(client, monkeypatch):
     def boom():
         raise AssertionError("ASR_ENABLED=False일 때 is_ready가 호출되면 안 된다")
     monkeypatch.setattr("Core.server.app.asr_core.is_ready", boom)
-    assert client.get("/asr/status").json() == {"enabled": False, "ready": False}
+    out = client.get("/asr/status").json()
+    assert out["enabled"] is False and out["ready"] is False
