@@ -391,6 +391,7 @@ async function clearScope(body, label) {
 }
 
 function onClearExtracted() {
+  if (editingId !== null) { log(EDITING_WARN, "log-warning"); return; }
   return withBusy(document.getElementById("mem-clear-extracted"), async () => {
     if (!confirm("자동 추출된 기억을 모두 지울까요? 직접 작성·편집한 항목과 위의 메모는 남습니다.")) return;
     await clearScope({ scope: "extracted" }, "추출된 기억 초기화");
@@ -398,6 +399,7 @@ function onClearExtracted() {
 }
 
 function onClearUser() {
+  if (editingId !== null) { log(EDITING_WARN, "log-warning"); return; }
   return withBusy(document.getElementById("mem-clear-user"), async () => {
     const n = facts.filter((f) => f.origin === "user").length;
     if (n === 0) { log("직접 작성 항목이 없습니다"); return; }
