@@ -1,6 +1,6 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/db/sql_settings.py
-# DatabaseManager의 memory_summary_enable 조회·전체 설정 저장(save_command) 부분 (SettingsMixin).
+# DatabaseManager의 memory_enable 조회·전체 설정 저장(save_command) 부분 (SettingsMixin).
 #
 # 주의: 이 믹스인은 Core/db/sql.py의 DatabaseManager에 믹스인되어 사용된다.
 # self.connection · self._cursor() · self.close()를 전제로 하며 단독 사용 불가.
@@ -14,7 +14,7 @@ import Core.runtime.server_config as server_config
 # SQL이 상수 1로 직접 넣는다). server_config.DB_TO_APPLY 키 집합과 정확히
 # 일치해야 한다 — 드리프트는 tests/db/test_sql_filter.py의 가드가 잡는다.
 SAVE_COLUMNS = (
-    "memory_summary_enable", "character_concept", "character_name",
+    "memory_enable", "character_concept", "character_name",
     "chat_web_tools",
     "llm_location", "llm_model_file", "llm_mmproj_path", "llm_lora_path",
     "llm_mtp_path", "llm_mtp_enabled", "llm_swa_full",
@@ -49,7 +49,7 @@ class SettingsMixin:
             return None
 
         try:
-            cur.execute("SELECT memory_summary_enable FROM serverSettings LIMIT 1")
+            cur.execute("SELECT memory_enable FROM serverSettings LIMIT 1")
             row = cur.fetchone()
             cur.close()
             self.close()
@@ -78,7 +78,7 @@ class SettingsMixin:
             + ", ".join(f"{c} = excluded.{c}" for c in columns)
         )
         values = (
-            1 if server_config.LLM.MEMORY_SUMMARY_ENABLE else 0,
+            1 if server_config.LLM.MEMORY_ENABLE else 0,
             server_config.LLM.LLM_CHAT_FORMAT,
             server_config.LLM.LLM_CHARACTER_NAME,
             1 if server_config.LLM.CHAT_WEB_TOOLS else 0,

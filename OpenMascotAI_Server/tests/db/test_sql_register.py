@@ -123,7 +123,7 @@ def test_expected_schema_covers_all_code_columns():
     """save_command/fetch가 쓰는 serverSettings 컬럼이 기대 스키마에 빠짐없이 있어야 한다."""
     expected = _full_columns("serverSettings")
     required = {
-        "id", "memory_summary_enable", "character_concept", "character_name",
+        "id", "memory_enable", "character_concept", "character_name",
         "chat_web_tools", "llm_location", "llm_model_file",
         "context_length", "tts_enable", "cpu_threads",
         "llm_cache_quant", "llm_gpu_index", "llm_gpu_split",
@@ -305,3 +305,16 @@ def test_value_migrations_are_versioned_in_order():
     versions = [m[0] for m in sql_schema.VALUE_MIGRATIONS]
     assert versions == sorted(versions) == list(range(1, len(versions) + 1))
     assert sql_schema.SCHEMA_VERSION == versions[-1]
+
+
+def test_memory_summary_enable_is_copied_to_memory_enable_before_drop(tmp_path):
+    """구버전 컬럼 memory_summary_enable의 값(0)은 새 컬럼 memory_enable로 옮겨진 뒤 떨어져야 한다."""
+    conn = sqlite3.connect(tmp_path / "t.db")
+    ensure_schema(conn)
+    conn.execute("ALTER TABLE serverSettings ADD COLUMN memory_summary_enable INTEGER DEFAULT 1")
+    conn.execute("UPDATE serverSettings SET memory_summary_enable = 0, memory_enable = 1 WHERE id = 1")
+    report = ensure_schema(conn)
+    row = conn.execute("SELECT memory_enable FROM serverSettings WHERE id = 1").fetchone()
+    assert row[0] == 0
+    assert "memory_summary_enable" not in _cols(conn, "serverSettings")
+    assert "memory_summary_enable → memory_enable" in report["migrated"]

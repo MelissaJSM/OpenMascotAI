@@ -51,7 +51,7 @@ def chat_env(db_env, monkeypatch):
     # (스펙 2026-09-02 §2-1: '웹 검색 사용'(DB chat_web_tools)이 꺼지면 예전 경로).
     monkeypatch.setattr(server_config.LLM, "CHAT_WEB_TOOLS", False)
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)
-    monkeypatch.setattr(server_config.LLM, "MEMORY_SUMMARY_ENABLE", False, raising=False)
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", False, raising=False)
     monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", False, raising=False)
     monkeypatch.setattr(handlers.chat, "analyze_emotion", lambda text: "Joy")
     monkeypatch.setattr(handlers.chat.memory, "fetch_chat_context",

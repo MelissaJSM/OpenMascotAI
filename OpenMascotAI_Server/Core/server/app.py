@@ -109,7 +109,7 @@ def init_server_settings():
         try:
             settings = db.fetch_server_settings()
             if settings:
-                server_config.LLM.MEMORY_SUMMARY_ENABLE = bool(int(settings.get("memory_summary_enable", 1)))
+                server_config.LLM.MEMORY_ENABLE = bool(int(settings.get("memory_enable", 1)))
         finally:
             db.close()
     except Exception:

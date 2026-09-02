@@ -106,7 +106,7 @@ def test_settings_row_has_no_removed_filter_columns(db):
 
 def test_fetch_server_settings_returns_memory_flag(db):
     result = db.fetch_server_settings()
-    assert result == {"memory_summary_enable": 1}  # 스키마 기본값
+    assert result == {"memory_enable": 1}  # 스키마 기본값
 
 
 def test_settings_row_excludes_removed_llm_columns(db):

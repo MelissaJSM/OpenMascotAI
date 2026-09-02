@@ -52,7 +52,7 @@ EXPECTED_SCHEMA = {
             "tts_language": "TEXT DEFAULT 'ko'",
             "character_name": "TEXT",
             "llm_gpu_layers": "INTEGER DEFAULT -1",
-            "memory_summary_enable": "INTEGER DEFAULT 1",
+            "memory_enable": "INTEGER DEFAULT 1",
             # 일반 채팅 웹 도구(web_search·read_webpage) 사용 — 라우터 삭제 커밋(2026-09-02)에서
             # 환경변수 CHAT_WEB_TOOLS를 대체. 1=모델이 스스로 검색, 0=도구 없는 순수 대화.
             "chat_web_tools": "INTEGER DEFAULT 1",
@@ -115,9 +115,10 @@ EXPECTED_SCHEMA = {
 # 피드백 기능 제거(2026-08-27): 로그 우클릭 피드백의 저장 컬럼 4종 + 피드백 지시어 설정.
 # 검색분류 라우터 퇴역(2026-09-02): 자동 RAG 주입에만 쓰던 검색 지시어(command_search).
 # 순정 모드 제거(2026-09-02): LoRA 드롭다운 "(없음)"으로 흡수 — llm_stock_mode.
+# 기억 개편(2026-09-03): 롤링 요약 → 사실 기억. memory_summary_enable은 memory_enable로 값 복사 후 DROP.
 REMOVED_COLUMNS = {
     "logs": ("isFeedback", "isLearning", "feedbackData", "feedbackHint"),
-    "serverSettings": ("command_feedback", "command_search", "llm_stock_mode"),
+    "serverSettings": ("command_feedback", "command_search", "llm_stock_mode", "memory_summary_enable"),
 }
 
 # 기본 행(id=1) 시드 — 멱등(INSERT OR IGNORE). ensure_schema()가 매번 실행한다.
@@ -218,6 +219,11 @@ def ensure_schema(conn) -> dict:
                     "UPDATE serverSettings SET llm_lora_path = '' WHERE llm_stock_mode = 1").rowcount
                 if cleared:
                     report["migrated"].append("순정 모드 → LoRA 경로 비움")
+
+            # 기억 개편(2026-09-03): 롤링 요약 토글의 값을 새 이름(memory_enable)으로 옮긴 뒤 떨어뜨린다.
+            if table == "serverSettings" and "memory_summary_enable" in existing:
+                conn.execute("UPDATE serverSettings SET memory_enable = memory_summary_enable WHERE id = 1")
+                report["migrated"].append("memory_summary_enable → memory_enable")
 
             # 소멸 컬럼 정리 — 새 DB에는 애초에 없고, 기존 DB에서만 1회 떨어진다.
             # (DROP COLUMN은 SQLite 3.35+ — 파이썬 3.11 내장 sqlite면 항상 지원)

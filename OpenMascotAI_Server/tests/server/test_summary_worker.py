@@ -14,7 +14,7 @@ import Core.server.summary_worker as sw
 @pytest.fixture
 def fast(monkeypatch):
     monkeypatch.setattr(sw, "SUMMARY_GRACE_SEC", 0.05)
-    monkeypatch.setattr(server_config.LLM, "MEMORY_SUMMARY_ENABLE", True)
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", True)
     monkeypatch.setattr(sw, "DatabaseManager", lambda: SimpleNamespace(close=lambda: None))
     calls = []
     done = threading.Event()
@@ -65,7 +65,7 @@ def test_reschedule_clears_previous_yield(fast):
 
 
 def test_disabled_does_nothing(fast, monkeypatch):
-    monkeypatch.setattr(server_config.LLM, "MEMORY_SUMMARY_ENABLE", False)
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", False)
     sw.schedule()
     assert not fast.done.wait(0.2)
 

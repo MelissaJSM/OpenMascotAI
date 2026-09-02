@@ -73,7 +73,7 @@ def test_reload_seed_row_yields_code_defaults(tmp_path, monkeypatch,
     assert server_config.LLM.CPU_THREADS == 1
     assert server_config.TTS.TTS_MODE == 0
     assert server_config.TTS.TTS_LANGUAGE == "ko"
-    assert server_config.LLM.MEMORY_SUMMARY_ENABLE is True
+    assert server_config.LLM.MEMORY_ENABLE is True
     assert server_config.LLM.GPU_DEVICES == []
     assert server_config.PORTS.LLAMA_HOST == "127.0.0.1"
     assert server_config.PORTS.LLAMA_PORT == 3982
@@ -95,7 +95,7 @@ def test_reload_loads_values_from_db(tmp_path, monkeypatch,
     _seed_db(tmp_path, monkeypatch,
              llm_gpu_layers=20, context_length=8192, cpu_threads=4,
              character_name="루시아",
-             memory_summary_enable=0, tts_enable=2, tts_language="ja",
+             memory_enable=0, tts_enable=2, tts_language="ja",
              llm_gpu_index="1,2", llm_gpu_split="60,40",
              filter_use_gpu=1, filter_gpu_index=1, tts_gpu_index=2)
     assert server_config.reload() is True
@@ -104,7 +104,7 @@ def test_reload_loads_values_from_db(tmp_path, monkeypatch,
     assert server_config.LLM.CPU_THREADS == 4
     assert server_config.LLM.LLM_CHARACTER_NAME == "루시아"
     assert not hasattr(server_config.LLM, "STOCK_MODE")   # 순정 모드는 LoRA 없음으로 흡수(2026-09-02)
-    assert server_config.LLM.MEMORY_SUMMARY_ENABLE is False
+    assert server_config.LLM.MEMORY_ENABLE is False
     assert server_config.TTS.TTS_MODE == 2
     assert server_config.TTS.TTS_LANGUAGE == "ja"
     assert server_config.LLM.GPU_INDEX == "1,2"
@@ -227,7 +227,7 @@ def test_snapshot_keeps_gpu_devices_as_list(restore_config_after):
 
 # _apply의 캐스트 규칙에 맞는 센티널 (기본값과 전부 다른 값들)
 _BOOL_SENTINELS = {"MTP_ENABLED": True, "SWA_FULL": True,
-                   "MEMORY_SUMMARY_ENABLE": False, "FILTER_USE_GPU": True,
+                   "MEMORY_ENABLE": False, "FILTER_USE_GPU": True,
                    "ASR_ENABLED": True, "CHAT_WEB_TOOLS": False}
 _TYPED_SENTINELS = {
     "TTS_MODE": 2,                    # 허용값 0/1/2 중 비기본값
@@ -295,12 +295,12 @@ def test_db_to_apply_is_public_contract():
 
 # ── _apply 해석 규칙 (키 체계는 기존 config 키 그대로 — 매핑 후 호출) ────────
 
-def test_apply_parses_memory_summary_enable(restore_config_after):
-    server_config._apply({"MEMORY_SUMMARY_ENABLE": False})
-    assert server_config.LLM.MEMORY_SUMMARY_ENABLE is False
+def test_apply_parses_memory_enable(restore_config_after):
+    server_config._apply({"MEMORY_ENABLE": False})
+    assert server_config.LLM.MEMORY_ENABLE is False
 
-    server_config._apply({"MEMORY_SUMMARY_ENABLE": True})
-    assert server_config.LLM.MEMORY_SUMMARY_ENABLE is True
+    server_config._apply({"MEMORY_ENABLE": True})
+    assert server_config.LLM.MEMORY_ENABLE is True
 
 
 def test_apply_parses_swa_full(restore_config_after):
@@ -310,10 +310,10 @@ def test_apply_parses_swa_full(restore_config_after):
     assert server_config.LLM.SWA_FULL is False
 
 
-def test_apply_defaults_memory_summary_enable_to_true(restore_config_after):
+def test_apply_defaults_memory_enable_to_true(restore_config_after):
     """키가 없으면 장기기억은 기본 켜짐이어야 한다."""
     server_config._apply({})
-    assert server_config.LLM.MEMORY_SUMMARY_ENABLE is True
+    assert server_config.LLM.MEMORY_ENABLE is True
 
 
 def test_memory_constants_exist():

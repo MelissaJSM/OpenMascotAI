@@ -27,7 +27,7 @@ _running = False            # 요약 LLM 진행 중 — 이때 schedule()은 양
 def schedule() -> None:
     """턴 종료 시 호출 — SUMMARY_GRACE_SEC 뒤 요약을 시작하는 데몬 타이머를 (재)예약한다."""
     global _timer
-    if not server_config.LLM.MEMORY_SUMMARY_ENABLE:
+    if not server_config.LLM.MEMORY_ENABLE:
         return
     with _lock:
         if _timer is not None:

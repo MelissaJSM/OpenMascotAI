@@ -201,7 +201,7 @@ def fetch_chat_context(db, tokenizer, context_tokens):
         print(f"✂️ [기억 트리밍] 윈도우 경계 → log id {new_start} (남은 {len(kept)}쌍)")
 
     summary = (state.get("summary") or "").strip()
-    if not server_config.LLM.MEMORY_SUMMARY_ENABLE:
+    if not server_config.LLM.MEMORY_ENABLE:
         summary = ""
     return pairs_to_messages(kept), summary
 
@@ -217,7 +217,7 @@ def run_pending_summary(db, tokenizer, llm_call):
     Returns:
         bool: 요약이 갱신되었는지
     """
-    if not server_config.LLM.MEMORY_SUMMARY_ENABLE:
+    if not server_config.LLM.MEMORY_ENABLE:
         return False
 
     if not _summary_lock.acquire(blocking=False):

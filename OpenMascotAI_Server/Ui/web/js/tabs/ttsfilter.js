@@ -183,7 +183,7 @@ export function applyConfig(data) {
   const has = (k) => data[k] !== undefined && data[k] !== null;
 
   if (has("TTS_LANGUAGE")) setSelect("tf-language", data.TTS_LANGUAGE);
-  if (has("MEMORY_SUMMARY_ENABLE")) setRadio("tf-memory", truthy(data.MEMORY_SUMMARY_ENABLE));
+  if (has("MEMORY_ENABLE")) setRadio("tf-memory", truthy(data.MEMORY_ENABLE));
   if (has("CHAT_WEB_TOOLS")) setRadio("tf-web", truthy(data.CHAT_WEB_TOOLS));
   if (has("TTS_MODE")) setTtsMode(parseInt(data.TTS_MODE, 10) || 0);
   if (has("TTS_GPU_INDEX")) auxGpu.applyAuxGpu(auxGpu.AUX_TTS, parseInt(data.TTS_GPU_INDEX, 10));
@@ -200,7 +200,7 @@ export function applyConfig(data) {
 export function collectConfig() {
   return {
     TTS_LANGUAGE: document.getElementById("tf-language").value,
-    MEMORY_SUMMARY_ENABLE: getRadio("tf-memory"),
+    MEMORY_ENABLE: getRadio("tf-memory"),
     CHAT_WEB_TOOLS: getRadio("tf-web"),
     TTS_MODE: currentTtsMode(),
     TTS_GPU_INDEX: auxGpu.collectAuxGpu(auxGpu.AUX_TTS),

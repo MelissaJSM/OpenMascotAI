@@ -95,7 +95,7 @@ class LLM:
     CHARACTER_PROFILE: dict = {}   # 컨셉 생성 재료 (gender/birth/traits/speech/relation/job/likes/dislikes/taboo/first_person)
 
     # 대화 기억 설정
-    MEMORY_SUMMARY_ENABLE = True   # 장기기억(롤링 요약) 사용 여부
+    MEMORY_ENABLE = True   # 장기기억(사실 기억) 사용 여부
     HISTORY_BUDGET_RATIO = 0.7     # 컨텍스트 중 히스토리 토큰 예산 비율 (코드 상수, UI 미노출)
     SUMMARY_MAX_TOKENS = 600       # 롤링 요약 최대 토큰 (코드 상수, UI 미노출)
     NOTIFY_MAX_TOKENS = 512        # 알림 반응 최대 토큰 (코드 상수, UI 미노출) — 프롬프트의 "짧게"를
@@ -214,7 +214,7 @@ DB_TO_APPLY = {
     "tts_language": "TTS_LANGUAGE", "tts_enable": "TTS_MODE",
     "tts_gpu_index": "TTS_GPU_INDEX",
     "tts_ref_audio": "TTS_REF_AUDIO_OVERRIDES",
-    "memory_summary_enable": "MEMORY_SUMMARY_ENABLE",
+    "memory_enable": "MEMORY_ENABLE",
     "chat_web_tools": "CHAT_WEB_TOOLS",
     "filter_use_gpu": "FILTER_USE_GPU", "filter_gpu_index": "FILTER_GPU_INDEX",
     "character_name": "CHARACTER_NAME", "character_concept": "CHARACTER_CONCEPT",
@@ -329,7 +329,7 @@ def _apply(data: dict):
             profile = {}
     LLM.CHARACTER_PROFILE = profile if isinstance(profile, dict) else {}
 
-    LLM.MEMORY_SUMMARY_ENABLE = bool(data.get("MEMORY_SUMMARY_ENABLE", True))
+    LLM.MEMORY_ENABLE = bool(data.get("MEMORY_ENABLE", True))
     # SQLite INTEGER(0/1)·UI bool·문자열 "0" 모두 정규화 — bool("0")은 참이므로 int를 거친다.
     LLM.CHAT_WEB_TOOLS = _as_flag(data.get("CHAT_WEB_TOOLS", True), True)
     LLM.OBSERVE_HASH_THRESHOLD = int(data.get("OBSERVE_HASH_THRESHOLD", 10))
@@ -402,7 +402,7 @@ def snapshot() -> dict:
         "USER_NAME": LLM.LLM_USER_NAME, "USER_GENDER": LLM.USER_GENDER,
         "USER_BIRTH": LLM.USER_BIRTH,
         "CHARACTER_PROFILE": dict(LLM.CHARACTER_PROFILE),
-        "MEMORY_SUMMARY_ENABLE": LLM.MEMORY_SUMMARY_ENABLE,
+        "MEMORY_ENABLE": LLM.MEMORY_ENABLE,
         "CHAT_WEB_TOOLS": LLM.CHAT_WEB_TOOLS,
         "OBSERVE_HASH_THRESHOLD": LLM.OBSERVE_HASH_THRESHOLD,
         "OBSERVE_TEMPERATURE": LLM.OBSERVE_TEMPERATURE,

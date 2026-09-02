@@ -52,7 +52,7 @@ def _msg(content="", tool_calls=None):
 @pytest.fixture
 def env(monkeypatch):
     monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", True, raising=False)
-    monkeypatch.setattr(server_config.LLM, "MEMORY_SUMMARY_ENABLE", False)
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", False)
     monkeypatch.setattr(server_config.LLM, "CONTEXT", 8192)
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)     # 오디오 없이 문장 프레임만 검증
     monkeypatch.setattr(chat, "analyze_emotion", lambda text: "neutral")

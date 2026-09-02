@@ -278,7 +278,7 @@ def _seed(db, n_logs=0, window_start=0, summary="", last_summary=0, text="aaaa")
 def test_fetch_chat_context_under_budget_keeps_boundary(db, monkeypatch):
     """예산 이내면 경계 갱신이 없어야 한다 (매 턴 캐시 유지의 핵심)."""
     monkeypatch.setattr(server_config.LLM, "HISTORY_BUDGET_RATIO", 0.5)
-    monkeypatch.setattr(server_config.LLM, "MEMORY_SUMMARY_ENABLE", True)
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", True)
     _seed(db, n_logs=3, summary="- 옛 기억")  # 24토큰 < 예산 100
     messages, summary = memory.fetch_chat_context(db, FakeTokenizer(), context_tokens=200)
     assert db.fetch_memory_state()["window_start_log_id"] == 0
@@ -289,7 +289,7 @@ def test_fetch_chat_context_under_budget_keeps_boundary(db, monkeypatch):
 
 def test_fetch_chat_context_over_budget_advances_boundary(db, monkeypatch):
     monkeypatch.setattr(server_config.LLM, "HISTORY_BUDGET_RATIO", 0.5)
-    monkeypatch.setattr(server_config.LLM, "MEMORY_SUMMARY_ENABLE", True)
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", True)
     _seed(db, n_logs=10)  # 80토큰 > 예산 40 → target 20 → 2쌍 유지
     messages, _ = memory.fetch_chat_context(db, FakeTokenizer(), context_tokens=80)
     assert db.fetch_memory_state()["window_start_log_id"] == 8
@@ -298,14 +298,14 @@ def test_fetch_chat_context_over_budget_advances_boundary(db, monkeypatch):
 
 def test_fetch_chat_context_summary_disabled_returns_empty_summary(db, monkeypatch):
     monkeypatch.setattr(server_config.LLM, "HISTORY_BUDGET_RATIO", 0.5)
-    monkeypatch.setattr(server_config.LLM, "MEMORY_SUMMARY_ENABLE", False)
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", False)
     _seed(db, n_logs=2, summary="- 기억")
     _, summary = memory.fetch_chat_context(db, FakeTokenizer(), context_tokens=200)
     assert summary == ""
 
 
 def test_run_pending_summary_updates_on_valid_output(db, monkeypatch):
-    monkeypatch.setattr(server_config.LLM, "MEMORY_SUMMARY_ENABLE", True)
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", True)
     monkeypatch.setattr(server_config.LLM, "SUMMARY_MAX_TOKENS", 600)
     _seed(db, n_logs=10, window_start=5)
     calls = {}
@@ -326,7 +326,7 @@ def test_run_pending_summary_updates_on_valid_output(db, monkeypatch):
 
 def test_run_pending_summary_keeps_old_summary_on_invalid_output(db, monkeypatch):
     """검증 탈락 시 last_summary_log_id를 올리지 않아 다음에 재시도된다."""
-    monkeypatch.setattr(server_config.LLM, "MEMORY_SUMMARY_ENABLE", True)
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", True)
     monkeypatch.setattr(server_config.LLM, "SUMMARY_MAX_TOKENS", 600)
     _seed(db, n_logs=10, window_start=5, summary="- 옛 기억")
     ok = memory.run_pending_summary(db, FakeTokenizer(), lambda m, t: "user: 대화체 잔재")
@@ -337,7 +337,7 @@ def test_run_pending_summary_keeps_old_summary_on_invalid_output(db, monkeypatch
 
 
 def test_run_pending_summary_noop_when_nothing_pending(db, monkeypatch):
-    monkeypatch.setattr(server_config.LLM, "MEMORY_SUMMARY_ENABLE", True)
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", True)
     _seed(db, window_start=5, last_summary=5)
     called = []
     ok = memory.run_pending_summary(db, None, lambda m, t: called.append(1))
@@ -346,7 +346,7 @@ def test_run_pending_summary_noop_when_nothing_pending(db, monkeypatch):
 
 
 def test_run_pending_summary_noop_when_disabled(db, monkeypatch):
-    monkeypatch.setattr(server_config.LLM, "MEMORY_SUMMARY_ENABLE", False)
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", False)
     _seed(db, n_logs=10, window_start=5)
     ok = memory.run_pending_summary(db, None, lambda m, t: "- 요약")
     assert ok is False
@@ -354,7 +354,7 @@ def test_run_pending_summary_noop_when_disabled(db, monkeypatch):
 
 
 def test_run_pending_summary_survives_llm_exception(db, monkeypatch):
-    monkeypatch.setattr(server_config.LLM, "MEMORY_SUMMARY_ENABLE", True)
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", True)
     monkeypatch.setattr(server_config.LLM, "SUMMARY_MAX_TOKENS", 600)
     _seed(db, n_logs=10, window_start=5)
     def boom(messages, max_tokens):
@@ -367,7 +367,7 @@ def test_run_pending_summary_survives_llm_exception(db, monkeypatch):
 
 def test_run_pending_summary_advances_boundary_when_range_empty(db, monkeypatch):
     """구간에 로그가 없으면(삭제 등) llm 호출 없이 경계만 맞춰 재시도 루프를 막는다."""
-    monkeypatch.setattr(server_config.LLM, "MEMORY_SUMMARY_ENABLE", True)
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", True)
     _seed(db, window_start=5, summary="- 옛 기억")
     called = []
     ok = memory.run_pending_summary(db, None, lambda m, t: called.append(1))
@@ -380,7 +380,7 @@ def test_run_pending_summary_advances_boundary_when_range_empty(db, monkeypatch)
 
 def test_run_pending_summary_processes_backlog_in_chunks(db, monkeypatch):
     """밀린 백로그가 커도 한 번에 SUMMARY_MAX_PAIRS까지만 요약해 점진적으로 따라잡는다."""
-    monkeypatch.setattr(server_config.LLM, "MEMORY_SUMMARY_ENABLE", True)
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", True)
     monkeypatch.setattr(server_config.LLM, "SUMMARY_MAX_TOKENS", 600)
     n = memory.SUMMARY_MAX_PAIRS + 5
     _seed(db, n_logs=n, window_start=n)
@@ -391,7 +391,7 @@ def test_run_pending_summary_processes_backlog_in_chunks(db, monkeypatch):
 
 def test_run_pending_summary_skips_when_already_running(db, monkeypatch):
     """요약이 이미 실행 중이면 중복 실행하지 않는다 (lost-update 방지)."""
-    monkeypatch.setattr(server_config.LLM, "MEMORY_SUMMARY_ENABLE", True)
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", True)
     _seed(db, n_logs=10, window_start=5)
     memory._summary_lock.acquire()
     try:
@@ -405,7 +405,7 @@ def test_run_pending_summary_skips_when_already_running(db, monkeypatch):
 def test_fetch_chat_context_filters_marker_but_db_keeps_it(db, monkeypatch):
     """프롬프트에서는 사라지고 DB(로그 창 조회)에는 그대로 남아야 한다."""
     monkeypatch.setattr(server_config.LLM, "HISTORY_BUDGET_RATIO", 0.5)
-    monkeypatch.setattr(server_config.LLM, "MEMORY_SUMMARY_ENABLE", True)
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", True)
     stored = "볼륨 30으로 맞췄어요.\n" + MARKER
     db.insert_log("볼륨 30으로", stored, "neutral")
 

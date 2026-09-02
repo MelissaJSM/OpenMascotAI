@@ -26,13 +26,13 @@ def init_server_settings() -> None:
     db = DatabaseManager()
     try:
         settings = db.fetch_server_settings()
-        # 장기기억(롤링 요약) 사용 여부 반영
-        server_config.LLM.MEMORY_SUMMARY_ENABLE = bool(int(settings.get("memory_summary_enable", 1)))
+        # 장기기억(사실 기억) 사용 여부 반영
+        server_config.LLM.MEMORY_ENABLE = bool(int(settings.get("memory_enable", 1)))
 
         # print가 아니라 로거로 남긴다 — 관리 UI의 System 로그창은 로깅 핸들러를
         # 통해서만 채워지므로, print는 사용자에게 보이지 않는다.
         logger.info(
-            f"✅ 서버 설정 로드: memory_summary_enable={server_config.LLM.MEMORY_SUMMARY_ENABLE}"
+            f"✅ 서버 설정 로드: memory_enable={server_config.LLM.MEMORY_ENABLE}"
         )
     except Exception as e:
         logger.error(f"서버 설정 로드 실패: {e}")

@@ -57,7 +57,7 @@ def env(monkeypatch):
     # (기본 켜짐)는 꺼 둔다. 웹 도구 루프 자체는 test_ws_chat_web_tools.py가 본다(스펙 2026-09-02 §2-1).
     monkeypatch.setattr(server_config.LLM, "CHAT_WEB_TOOLS", False)
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)
-    monkeypatch.setattr(server_config.LLM, "MEMORY_SUMMARY_ENABLE", False)
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", False)
     monkeypatch.setattr(server_config.LLM, "CONTEXT", 8192)
     monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", False, raising=False)
     monkeypatch.setattr(chat, "analyze_emotion", lambda text: "Neutral")
