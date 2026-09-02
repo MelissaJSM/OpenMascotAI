@@ -91,3 +91,49 @@ def test_build_profile_and_flags():
     assert speaker.is_enrolled(p) and not speaker.is_stale(p, "m.onnx")
     assert speaker.is_stale(p, "other.onnx")
     assert not speaker.is_enrolled({}) and not speaker.is_stale({}, "m.onnx")
+
+
+class FakeStream:
+    def __init__(self): self.n = 0
+    def accept_waveform(self, sample_rate, waveform): self.n = len(waveform)
+    def input_finished(self): pass
+
+
+class FakeExtractor:
+    dim = 3
+    def __init__(self): self.last = None
+    def create_stream(self): self.last = FakeStream(); return self.last
+    def compute(self, st): return [float(st.n), 0.0, 0.0]
+
+
+@pytest.fixture(autouse=True)
+def _reset_extractor():
+    speaker.reset_for_tests()
+    yield
+    speaker.reset_for_tests()
+
+
+def test_embed_missing_model_is_closed_failure(monkeypatch, tmp_path):
+    monkeypatch.setattr(server_config.SPEAKER, "LOCATION_SPEAKER", str(tmp_path))
+    assert not speaker.is_ready()
+    with pytest.raises(speaker.SpeakerModelError):
+        speaker.embed(np.zeros(16000, dtype=np.float32))
+
+
+def test_embed_truncates_and_normalizes(monkeypatch):
+    fake = FakeExtractor()
+    monkeypatch.setattr(speaker, "is_ready", lambda: True)
+    monkeypatch.setattr(speaker, "_load_extractor", lambda: fake)
+    v = speaker.embed(np.zeros(16000 * 30, dtype=np.float32))
+    assert fake.last.n == 16000 * 10                  # 앞 10초만
+    assert np.linalg.norm(v) == pytest.approx(1.0)
+    speaker.embed(np.zeros(100, dtype=np.float32))    # 두 번째 호출은 재로드 없음
+    assert speaker._extractor is fake
+
+
+def test_load_failure_wrapped(monkeypatch):
+    monkeypatch.setattr(speaker, "is_ready", lambda: True)
+    def boom(): raise RuntimeError("bad onnx")
+    monkeypatch.setattr(speaker, "_load_extractor", boom)
+    with pytest.raises(speaker.SpeakerModelError):
+        speaker.embed(np.zeros(100, dtype=np.float32))
