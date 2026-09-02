@@ -55,7 +55,7 @@ export function browserCardHtml() {
       </div>
       <div class="row"><span class="muted">
         셀 더블클릭으로 편집 (Enter 저장 · Shift+Enter 줄바꿈 · Esc 취소).
-        행 삭제는 logs 테이블만 · 로그 초기화는 기억(요약)까지 리셋 · 설정 초기화는 대화를 유지합니다.
+        행 삭제는 logs 테이블만 · 로그 초기화는 로그에서 추출된 기억까지 지웁니다(직접 작성한 기억은 유지) · 설정 초기화는 대화를 유지합니다.
       </span></div>
       <div class="row"><div id="sqlb-grid" class="sqlb-grid grow"></div></div>
     </div>`;

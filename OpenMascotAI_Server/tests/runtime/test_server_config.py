@@ -317,9 +317,9 @@ def test_apply_defaults_memory_enable_to_true(restore_config_after):
 
 
 def test_memory_constants_exist():
-    """히스토리 예산 비율과 요약 토큰 상한은 코드 상수로 존재해야 한다 (UI 미노출)."""
+    """히스토리 예산 비율과 사실 기억 상수는 코드 상수로 존재해야 한다 (UI 미노출)."""
     assert server_config.LLM.HISTORY_BUDGET_RATIO == 0.7
-    assert server_config.LLM.SUMMARY_MAX_TOKENS == 600
+    assert not hasattr(server_config.LLM, "SUMMARY_MAX_TOKENS")
     assert server_config.LLM.MEMORY_EXTRACT_MAX_PAIRS == 10
     assert server_config.LLM.MEMORY_FACT_MAX_CHARS == 120
     assert server_config.LLM.MEMORY_FACTS_MAX_COUNT == 80

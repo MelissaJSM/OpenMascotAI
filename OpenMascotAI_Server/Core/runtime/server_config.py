@@ -97,7 +97,6 @@ class LLM:
     # 대화 기억 설정
     MEMORY_ENABLE = True   # 장기기억(사실 기억) 사용 여부
     HISTORY_BUDGET_RATIO = 0.7     # 컨텍스트 중 히스토리 토큰 예산 비율 (코드 상수, UI 미노출)
-    SUMMARY_MAX_TOKENS = 600       # 롤링 요약 최대 토큰 (코드 상수, UI 미노출)
     # 항목별 사실 기억(2026-09-03 스펙 §4-1) — 코드 상수, UI 미노출
     MEMORY_EXTRACT_MAX_PAIRS = 10     # 추출 1회당 검토할 최대 대화 쌍
     MEMORY_FACT_MAX_CHARS = 120       # 사실 한 줄 최대 글자

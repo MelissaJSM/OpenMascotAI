@@ -4,6 +4,7 @@
 # DatabaseManager.connect()가 첫 연결 시 자동 호출한다 — 멱등이어야 한다.
 # (MySQL 시절의 'SQL 테이블 등록' 버튼/원격 접속형 register_schema는 소멸)
 # ──────────────────────────────────────────────────────────────────────────────
+from datetime import datetime
 
 # ──────────────────────────────────────────────────────────────────────────────
 # 기대 스키마 (소스 오브 트루스)
@@ -27,8 +28,6 @@ EXPECTED_SCHEMA = {
         "columns": {
             "id": "INTEGER PRIMARY KEY",
             "window_start_log_id": "INTEGER DEFAULT 0",
-            "summary": "TEXT",
-            "last_summary_log_id": "INTEGER DEFAULT 0",
             "last_fact_log_id": "INTEGER DEFAULT 0",   # 사실 추출 워터마크 — 이 id까지 추출 검토 완료(2026-09-03)
             "updated_at": "TEXT",
         },
@@ -138,14 +137,15 @@ EXPECTED_SCHEMA = {
 # 기억 개편(2026-09-03): 롤링 요약 → 사실 기억. memory_summary_enable은 memory_enable로 값 복사 후 DROP.
 REMOVED_COLUMNS = {
     "logs": ("isFeedback", "isLearning", "feedbackData", "feedbackHint"),
+    # 기억 개편(2026-09-03): 롤링 요약 소멸 — 불릿은 memoryFacts로 이관 후 DROP
+    "memoryState": ("summary", "last_summary_log_id"),
     "serverSettings": ("command_feedback", "command_search", "llm_stock_mode", "memory_summary_enable"),
 }
 
 # 기본 행(id=1) 시드 — 멱등(INSERT OR IGNORE). ensure_schema()가 매번 실행한다.
 _SEED_SQL = (
     "INSERT OR IGNORE INTO serverSettings (id) VALUES (1)",
-    "INSERT OR IGNORE INTO memoryState "
-    "(id, window_start_log_id, summary, last_summary_log_id, last_fact_log_id) VALUES (1, 0, '', 0, 0)",
+    "INSERT OR IGNORE INTO memoryState (id, window_start_log_id, last_fact_log_id) VALUES (1, 0, 0)",
     "INSERT OR IGNORE INTO speakerProfile (id, profile) VALUES (1, '{}')",
 )
 
@@ -181,6 +181,23 @@ VALUE_MIGRATIONS = (
     ),
 )
 SCHEMA_VERSION = max(m[0] for m in VALUE_MIGRATIONS)
+
+
+def _migrate_summary_bullets(conn, summary: str) -> int:
+    """구버전 롤링 요약의 '- ' 불릿을 memoryFacts(other·extracted·출처 없음)로 옮긴다. 옮긴 건수 반환."""
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    moved = 0
+    for line in (summary or "").splitlines():
+        body = line.strip()
+        if not body.startswith("- "):
+            continue
+        content = body[2:].strip()
+        if not content:
+            continue
+        conn.execute("INSERT INTO memoryFacts (content, category, origin, created_at, updated_at) "
+                     "VALUES (?, 'other', 'extracted', ?, ?)", (content, now, now))
+        moved += 1
+    return moved
 
 
 def apply_value_migrations(conn) -> list:
@@ -220,6 +237,7 @@ def ensure_schema(conn) -> dict:
     """
     report = {"created": [], "added": {}, "dropped": {}, "migrated": []}
 
+    legacy_summary = ""          # 구버전 memoryState.summary — DROP 전에 읽어 두고 루프 뒤에 이관
     for table, spec in EXPECTED_SCHEMA.items():
         exists = conn.execute(
             "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
@@ -255,6 +273,12 @@ def ensure_schema(conn) -> dict:
                 if moved:
                     report["migrated"].append("memory_summary_enable → memory_enable")
 
+            # 기억 개편(2026-09-03): 롤링 요약 텍스트는 컬럼을 떨어뜨리기 전에 읽어 둔다(이관은 루프 뒤 —
+            # memoryFacts가 이 시점엔 아직 없을 수 있다).
+            if table == "memoryState" and "summary" in existing:
+                row = conn.execute("SELECT summary FROM memoryState WHERE id = 1").fetchone()
+                legacy_summary = (row[0] if row and row[0] else "") or ""
+
             # 소멸 컬럼 정리 — 새 DB에는 애초에 없고, 기존 DB에서만 1회 떨어진다.
             # (DROP COLUMN은 SQLite 3.35+ — 파이썬 3.11 내장 sqlite면 항상 지원)
             stale = [c for c in REMOVED_COLUMNS.get(table, ()) if c in existing]
@@ -268,6 +292,10 @@ def ensure_schema(conn) -> dict:
 
     for seed in _SEED_SQL:
         conn.execute(seed)
+
+    moved = _migrate_summary_bullets(conn, legacy_summary)
+    if moved:
+        report["migrated"].append(f"롤링 요약 {moved}건 → 기억 항목")
 
     report["migrated"] += apply_value_migrations(conn)
 

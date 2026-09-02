@@ -144,18 +144,16 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin):
     # ─────────────────────────────────────────────────────────────
     # 대화 기억(memoryState) 관련 메서드
     # ─────────────────────────────────────────────────────────────
-    _MEMORY_STATE_DEFAULT = {"window_start_log_id": 0, "summary": "", "last_summary_log_id": 0,
-                             "last_fact_log_id": 0}
+    _MEMORY_STATE_DEFAULT = {"window_start_log_id": 0, "last_fact_log_id": 0}
 
     def fetch_memory_state(self):
-        """윈도우 경계·요약 상태·사실 추출 워터마크를 조회한다. 실패 시 안전한 기본값을 돌려준다."""
+        """윈도우 경계·사실 추출 워터마크를 조회한다. 실패 시 안전한 기본값을 돌려준다."""
         cur = self._cursor()
         if cur is None:
             return dict(self._MEMORY_STATE_DEFAULT)
         try:
             cur.execute(
-                "SELECT window_start_log_id, summary, last_summary_log_id, last_fact_log_id "
-                "FROM memoryState WHERE id = 1"
+                "SELECT window_start_log_id, last_fact_log_id FROM memoryState WHERE id = 1"
             )
             row = cur.fetchone()
             cur.close()
@@ -183,23 +181,6 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin):
         finally:
             self.close()
 
-    def update_memory_summary(self, summary: str, last_log_id: int):
-        cur = self._cursor()
-        if cur is None:
-            return
-        try:
-            cur.execute(
-                "UPDATE memoryState SET summary = ?, last_summary_log_id = ?, updated_at = ? "
-                "WHERE id = 1",
-                (summary, int(last_log_id), _now_str()),
-            )
-            self.connection.commit()
-            cur.close()
-        except sqlite3.Error as e:
-            print(f"❌ memoryState 요약 갱신 실패: {e}")
-        finally:
-            self.close()
-
     # ─────────────────────────────────────────────────────────────
     # 로그(logs) 조회 메서드
     # ─────────────────────────────────────────────────────────────
@@ -214,27 +195,6 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin):
                 "WHERE id > ? AND assistant IS NOT NULL AND assistant != '' "
                 "ORDER BY id ASC",
                 (int(log_id),),
-            )
-            rows = [dict(r) for r in cur.fetchall()]
-            cur.close()
-            self.close()
-            return rows
-        except sqlite3.Error as e:
-            print(f"❌ 로그 조회 실패: {e}")
-            self.close()
-            return []
-
-    def fetch_logs_between(self, start_exclusive: int, end_inclusive: int):
-        """start < id <= end 범위의 대화 쌍(요약 대상)을 오래된 순으로 가져온다."""
-        cur = self._cursor()
-        if cur is None:
-            return []
-        try:
-            cur.execute(
-                "SELECT id, user, assistant FROM logs "
-                "WHERE id > ? AND id <= ? AND assistant IS NOT NULL AND assistant != '' "
-                "ORDER BY id ASC",
-                (int(start_exclusive), int(end_inclusive)),
             )
             rows = [dict(r) for r in cur.fetchall()]
             cur.close()
@@ -342,15 +302,15 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin):
             self.close()
 
     def delete_all_logs(self) -> bool:
-        """로그 전체 삭제 + memoryState 리셋(0,'',0)을 한 트랜잭션으로 수행한다."""
+        """로그 전체 삭제 + memoryState 리셋(경계·워터마크 0)을 한 트랜잭션으로 수행한다."""
         cur = self._cursor()
         if cur is None:
             return False
         try:
             cur.execute("DELETE FROM logs")
             cur.execute(
-                "UPDATE memoryState SET window_start_log_id = 0, summary = '', "
-                "last_summary_log_id = 0, updated_at = ? WHERE id = 1",
+                "UPDATE memoryState SET window_start_log_id = 0, last_fact_log_id = 0, "
+                "updated_at = ? WHERE id = 1",
                 (_now_str(),),
             )
             self.connection.commit()

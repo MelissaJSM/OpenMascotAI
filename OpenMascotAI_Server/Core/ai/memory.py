@@ -1,6 +1,6 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/ai/memory.py
-# 토큰 예산 기반 대화 윈도우 관리 + 롤링 요약(장기기억) + 항목별 사실 기억(memoryFacts)
+# 토큰 예산 기반 대화 윈도우 관리 + 항목별 사실 기억(스펙 2026-09-03)
 #
 # DB 커넥션(DatabaseManager), 토크나이저, LLM 호출 함수는 전부 인자로 주입받는다.
 # Core.ai.llm_handler를 임포트하지 않으므로 순환 참조가 없고, 테스트에서 fake로
@@ -28,25 +28,7 @@ BACKGROUND_EVENT_USER = "System:BackgroundEvent"
 # 말했다"는 가짜 대화를 보지 않게 하되, 캐릭터의 선제 발화와 그 뒤 사용자 응답의 흐름은 살린다.
 BACKGROUND_EVENT_NOTE = "(사용자 발화 없음 — 캐릭터가 먼저 건넨 말)"
 
-# 요약 1회당 처리할 최대 대화 쌍 수 — 밀린 백로그를 청크 단위로 나눠 따라잡는다.
-# (한 번에 전부 보내면 검증 상한을 영원히 넘겨 진행이 막힐 수 있다)
-SUMMARY_MAX_PAIRS = 20
-
-# 요약은 프로세스 내에서 동시에 하나만 실행한다 (중복 실행 시 lost-update 방지)
-_summary_lock = threading.Lock()
-
-SUMMARY_SYSTEM_PROMPT = (
-    "[시스템: 대화 기록 요약 엔진]\n"
-    "당신은 캐릭터 자아를 버리고 오직 대화 기록을 요약하는 엔진입니다.\n\n"
-    "[절대 규칙]\n"
-    "1. 반드시 '- '로 시작하는 개조식 불릿 목록만 출력하십시오.\n"
-    "2. 3인칭 사실 서술만 사용하십시오. 감상, 인사말, 캐릭터 말투를 절대 포함하지 마십시오.\n"
-    "3. [기존 요약]의 내용에 [새로 밀려난 대화]의 내용을 병합해 갱신된 요약 하나를 출력하십시오.\n"
-    "4. 사용자의 인적 사항, 취향, 약속, 중요한 사건은 반드시 유지하고, 사소한 잡담은 버리십시오.\n"
-    "5. 요약문 외에는 어떠한 텍스트도 출력하지 마십시오.\n"
-)
-
-# 요약 결과에 남은 대화체 잔재 감지 (줄 시작의 user:/assistant:, 불릿으로 감싼 경우 포함)
+# 추출된 사실에 남은 대화체 잔재 감지 (줄 시작의 user:/assistant:, 불릿으로 감싼 경우 포함)
 _DIALOG_REMNANT_PATTERN = re.compile(r"^\s*(?:-\s*)?(user|assistant)\s*:", re.IGNORECASE | re.MULTILINE)
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -465,50 +447,14 @@ def pairs_to_messages(pairs):
     return messages
 
 
-def build_summary_messages(old_summary, pairs):
-    """기존 요약과 밀려난 대화 쌍으로 요약 갱신 요청 메시지를 만든다.
-
-    여기서도 도구 요약 줄을 걷어낸다 — 이 텍스트는 모델에게 그대로 읽히고,
-    요약문은 이후 모든 채팅 프롬프트에 실려 다시 돌아온다. 거르지 않으면
-    같은 형식이 장기기억을 통해 영구히 살아남는다.
-    """
-    lines = []
-    for p in pairs:
-        lines.append(f"user: {_user_view(p['user'])}")
-        lines.append(f"assistant: {strip_tool_summary(p['assistant'])}")
-    user_content = (
-        f"[기존 요약]\n{(old_summary or '').strip() or '(없음)'}\n\n"
-        f"[새로 밀려난 대화]\n" + "\n".join(lines)
-    )
-    return [
-        {"role": "system", "content": SUMMARY_SYSTEM_PROMPT},
-        {"role": "user", "content": user_content},
-    ]
-
-
-def validate_summary(text, max_tokens, tokenizer=None) -> bool:
-    """요약 결과가 반영할 만한지 검증한다. 탈락 시 기존 요약을 유지해야 한다."""
-    if not text or not text.strip():
-        return False
-    if estimate_tokens(text, tokenizer) > max_tokens * 1.2:  # 약간의 여유 허용
-        return False
-    # 개조식 불릿 강제: 모든 비어있지 않은 줄이 '- '로 시작해야 한다 (페르소나 산문 누출 차단)
-    lines = [l for l in text.strip().splitlines() if l.strip()]
-    if not all(l.strip().startswith("- ") for l in lines):
-        return False
-    if _DIALOG_REMNANT_PATTERN.search(text):
-        return False
-    return True
-
-
 def fetch_chat_context(db, tokenizer, context_tokens):
-    """채팅에 넣을 (히스토리 메시지, 요약문)을 반환한다.
+    """채팅에 넣을 (히스토리 메시지, 기억 블록)을 반환한다.
 
-    예산 초과 시 청크 트리밍하고 새 경계를 DB에 저장한다.
-    장기기억이 꺼져 있으면 요약문은 빈 문자열이다.
+    예산 초과 시 청크 트리밍하고 새 경계를 DB에 저장한다. 기억 블록은 **그 턴의 새 경계** 기준으로
+    노출 사실을 골라 조립한다(select_visible_facts). 장기기억이 꺼져 있으면 빈 문자열이다.
 
     Args:
-        db: DatabaseManager (fetch_memory_state/fetch_logs_after/update_memory_window_start 제공)
+        db: DatabaseManager (fetch_memory_state/fetch_logs_after/update_memory_window_start/fetch_facts 제공)
         tokenizer: transformers 토크나이저 또는 None
         context_tokens: 모델 컨텍스트 길이
     """
@@ -517,63 +463,14 @@ def fetch_chat_context(db, tokenizer, context_tokens):
     budget = int(context_tokens * server_config.LLM.HISTORY_BUDGET_RATIO)
 
     kept, new_start = trim_window(pairs, budget, tokenizer)
+    window_start = state["window_start_log_id"]
     if new_start is not None:
         db.update_memory_window_start(new_start)
+        window_start = new_start
         print(f"✂️ [기억 트리밍] 윈도우 경계 → log id {new_start} (남은 {len(kept)}쌍)")
 
-    summary = (state.get("summary") or "").strip()
-    if not server_config.LLM.MEMORY_ENABLE:
-        summary = ""
-    return pairs_to_messages(kept), summary
-
-
-def run_pending_summary(db, tokenizer, llm_call):
-    """윈도우에서 밀려났지만 아직 요약에 반영 안 된 로그를 요약해 상태를 갱신한다.
-
-    채팅 응답 전송 후 백그라운드 스레드에서 호출된다. 실패해도 기존 요약과
-    last_summary_log_id가 유지되어 다음 트리밍 때 자동 재시도된다.
-
-    Args:
-        llm_call: callable(messages, max_tokens) -> str
-    Returns:
-        bool: 요약이 갱신되었는지
-    """
-    if not server_config.LLM.MEMORY_ENABLE:
-        return False
-
-    if not _summary_lock.acquire(blocking=False):
-        return False  # 이미 다른 요약이 진행 중 — 다음 기회에 처리
-    try:
-        state = db.fetch_memory_state()
-        start = state["last_summary_log_id"]
-        end = state["window_start_log_id"]
-        if end <= start:
-            return False
-
-        pairs = db.fetch_logs_between(start, end)
-        if not pairs:
-            # 해당 구간에 요약할 로그가 없으면 경계만 맞춰 재시도 루프를 막는다.
-            db.update_memory_summary(state.get("summary") or "", end)
-            return False
-
-        # 백로그가 커도 한 번에 청크만큼만 처리한다. 성공 시 경계가
-        # pairs[-1]["id"]로 전진하므로 다음 호출에서 자연히 이어서 따라잡는다.
-        pairs = pairs[:SUMMARY_MAX_PAIRS]
-
-        messages = build_summary_messages(state.get("summary") or "", pairs)
-        max_tokens = server_config.LLM.SUMMARY_MAX_TOKENS
-        try:
-            result = llm_call(messages, max_tokens)
-        except Exception as e:
-            print(f"⚠️ 요약 생성 실패(다음 기회에 재시도): {e}")
-            return False
-
-        if not validate_summary(result, max_tokens, tokenizer):
-            print("⚠️ 요약 검증 탈락(기존 요약 유지, 다음 기회에 재시도)")
-            return False
-
-        db.update_memory_summary(result.strip(), pairs[-1]["id"])
-        print(f"🧠 [장기기억 갱신] log id {pairs[-1]['id']}까지 요약 반영 완료")
-        return True
-    finally:
-        _summary_lock.release()
+    memory_block = ""
+    if server_config.LLM.MEMORY_ENABLE:
+        visible = select_visible_facts(db.fetch_facts(), window_start)
+        memory_block = format_memory_block(visible, tokenizer, server_config.LLM.MEMORY_PROMPT_MAX_TOKENS)
+    return pairs_to_messages(kept), memory_block

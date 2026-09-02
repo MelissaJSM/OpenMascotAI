@@ -218,14 +218,12 @@ def test_save_command_reports_failure_without_raising(db, tmp_path, monkeypatch)
 # ── 메모리/로그 메서드 (실DB 왕복) ───────────────────────────────
 
 def test_memory_state_roundtrip(db):
-    assert db.fetch_memory_state() == {
-        "window_start_log_id": 0, "summary": "", "last_summary_log_id": 0, "last_fact_log_id": 0}
+    assert db.fetch_memory_state() == {"window_start_log_id": 0, "last_fact_log_id": 0}
     db.update_memory_window_start(7)
-    db.update_memory_summary("- 사용자는 고양이를 키운다", 5)
-    state = db.fetch_memory_state()
-    assert state == {"window_start_log_id": 7,
-                     "summary": "- 사용자는 고양이를 키운다",
-                     "last_summary_log_id": 5, "last_fact_log_id": 0}
+    db.advance_fact_watermark(5)
+    assert db.fetch_memory_state() == {"window_start_log_id": 7, "last_fact_log_id": 5}
+    for name in ("update_memory_summary", "fetch_logs_between"):
+        assert not hasattr(db, name), f"{name} 잔존"
 
 
 def test_memory_updates_write_local_updated_at(db):
@@ -254,7 +252,7 @@ def test_insert_log_uses_explicit_times_when_given(db):
     assert row["assistantTime"] == "2026-08-05 22:43:55"
 
 
-def test_fetch_logs_between_and_after_skip_empty_assistant(db):
+def test_fetch_logs_after_skips_empty_assistant(db):
     for i in range(1, 6):
         db.insert_log(f"u{i}", f"a{i}", "neutral")
     raw = sqlite3.connect(server_config.DB_PATH)
@@ -264,8 +262,6 @@ def test_fetch_logs_between_and_after_skip_empty_assistant(db):
 
     after = db.fetch_logs_after(1)
     assert [r["id"] for r in after] == [2, 4, 5]
-    between = db.fetch_logs_between(1, 4)
-    assert [r["id"] for r in between] == [2, 4]
 
 
 def test_query_logs_orders_and_paginates(db):
@@ -293,7 +289,7 @@ def test_reset_settings_restores_ddl_defaults_and_keeps_logs(db):
     finally:
         server_config.LLM.CPU_THREADS = orig
     db.insert_log("u", "a", "neutral")
-    db.update_memory_summary("- 기억", 1)
+    db.advance_fact_watermark(1)
 
     assert db.reset_settings() is True
 
@@ -301,7 +297,7 @@ def test_reset_settings_restores_ddl_defaults_and_keeps_logs(db):
     assert row["cpu_threads"] == 1          # DDL DEFAULT
     assert row["context_length"] == 12288   # DDL DEFAULT
     assert len(db.fetch_logs_after(0)) == 1              # logs 무손상
-    assert db.fetch_memory_state()["summary"] == "- 기억"  # memoryState 무손상
+    assert db.fetch_memory_state()["last_fact_log_id"] == 1  # memoryState 무손상
 
 
 def test_reset_settings_failure_rolls_back(db, monkeypatch):
@@ -353,13 +349,12 @@ def test_delete_log(db):
 def test_delete_all_logs_resets_memory_state(db):
     db.insert_log("u1", "a1", "neutral")
     db.insert_log("u2", "a2", "neutral")
-    db.update_memory_summary("- 기억", 2)
+    db.advance_fact_watermark(2)
     db.update_memory_window_start(2)
 
     assert db.delete_all_logs() is True
     assert db.query_logs() == []
-    assert db.fetch_memory_state() == {
-        "window_start_log_id": 0, "summary": "", "last_summary_log_id": 0, "last_fact_log_id": 0}
+    assert db.fetch_memory_state() == {"window_start_log_id": 0, "last_fact_log_id": 0}
 
 
 # ── 스냅샷(snapshot_to) / 스키마 캐시 무효화 ─────────────────────

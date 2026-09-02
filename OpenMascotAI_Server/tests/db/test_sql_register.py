@@ -111,11 +111,11 @@ def test_ensure_schema_seed_does_not_duplicate_or_overwrite(tmp_path):
     """기본 행 시드는 INSERT OR IGNORE — 재실행해도 기존 값이 보존돼야 한다."""
     conn = sqlite3.connect(tmp_path / "t.db")
     ensure_schema(conn)
-    conn.execute("UPDATE memoryState SET summary='- 기억' WHERE id=1")
+    conn.execute("UPDATE memoryState SET window_start_log_id=3 WHERE id=1")
     conn.commit()
     ensure_schema(conn)
     assert conn.execute("SELECT COUNT(*) FROM memoryState").fetchone()[0] == 1
-    assert conn.execute("SELECT summary FROM memoryState WHERE id=1").fetchone()[0] == "- 기억"
+    assert conn.execute("SELECT window_start_log_id FROM memoryState WHERE id=1").fetchone()[0] == 3
 
 
 # ── 기대 스키마 명세 가드 (EXPECTED_SCHEMA 딕셔너리 직접 검사) ────────────────
@@ -169,9 +169,9 @@ def test_expected_schema_covers_all_code_columns():
         "id", "user", "assistant", "emotion", "userTime", "assistantTime",
     }
 
-    # memoryState: 롤링 요약 상태 + 사실 추출 워터마크(2026-09-03)
+    # memoryState: 윈도우 경계 + 사실 추출 워터마크(2026-09-03, 롤링 요약 컬럼은 소멸)
     assert _full_columns("memoryState") == {
-        "id", "window_start_log_id", "summary", "last_summary_log_id", "last_fact_log_id", "updated_at",
+        "id", "window_start_log_id", "last_fact_log_id", "updated_at",
     }
 
 
@@ -341,3 +341,31 @@ def test_memory_summary_enable_null_defaults_memory_enable_to_on(tmp_path):
     assert row[0] == 1
     assert "memory_summary_enable" not in _cols(conn, "serverSettings")
     assert "memory_summary_enable → memory_enable" in report["migrated"]
+
+
+# ── 기억 개편(2026-09-03): 구버전 롤링 요약 → memoryFacts 이관 ─────────────────
+
+def test_legacy_summary_bullets_are_moved_to_facts_before_column_drop(tmp_path):
+    """구버전 memoryState.summary의 불릿은 사실(출처 없음·extracted)로 옮긴 뒤 컬럼을 떨어뜨린다."""
+    conn = sqlite3.connect(tmp_path / "t.db")
+    ensure_schema(conn)
+    conn.execute("ALTER TABLE memoryState ADD COLUMN summary TEXT")
+    conn.execute("ALTER TABLE memoryState ADD COLUMN last_summary_log_id INTEGER DEFAULT 0")
+    conn.execute("UPDATE memoryState SET summary = '- 사용자는 서울에 산다\n잡담 줄\n- 생일은 6월\n-  ' WHERE id = 1")
+    report = ensure_schema(conn)
+    rows = conn.execute("SELECT content, category, origin FROM memoryFacts ORDER BY id").fetchall()
+    assert rows == [("사용자는 서울에 산다", "other", "extracted"), ("생일은 6월", "other", "extracted")]
+    assert conn.execute("SELECT COUNT(*) FROM memoryFactSources").fetchone()[0] == 0
+    cols = _cols(conn, "memoryState")
+    assert "summary" not in cols and "last_summary_log_id" not in cols
+    assert "롤링 요약 2건 → 기억 항목" in report["migrated"]
+    assert ensure_schema(conn)["migrated"] == []       # 1회만
+
+
+def test_empty_legacy_summary_migrates_nothing(tmp_path):
+    conn = sqlite3.connect(tmp_path / "t.db")
+    ensure_schema(conn)
+    conn.execute("ALTER TABLE memoryState ADD COLUMN summary TEXT")
+    report = ensure_schema(conn)
+    assert conn.execute("SELECT COUNT(*) FROM memoryFacts").fetchone()[0] == 0
+    assert report["migrated"] == []
