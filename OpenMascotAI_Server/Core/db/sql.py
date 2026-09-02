@@ -17,6 +17,7 @@ from datetime import datetime
 import Core.runtime.server_config as server_config
 from Core.db.sql_schema import EXPECTED_SCHEMA, ensure_schema
 from Core.db.sql_settings import SettingsMixin
+from Core.db.sql_speaker import SpeakerProfileMixin
 
 # EXPECTED_SCHEMA re-export는 기존 테스트 호환용 — 새 코드는 Core.db.sql_schema에서 직접 import할 것
 __all__ = ["DatabaseManager", "EXPECTED_SCHEMA", "invalidate_schema_cache"]
@@ -51,7 +52,7 @@ def invalidate_schema_cache(db_path: str | None = None):
         _SCHEMA_ENSURED.discard(os.path.abspath(db_path))
 
 
-class DatabaseManager(SettingsMixin):
+class DatabaseManager(SettingsMixin, SpeakerProfileMixin):
     """SQLite 연결 관리 + 메모리/로그 조회·기록 클래스.
 
     연결 시 스키마를 자동 보장한다. 각 메서드는 기존(MySQL 시절)과 동일하게

@@ -93,6 +93,16 @@ EXPECTED_SCHEMA = {
             "character_profile": "TEXT DEFAULT '{}'",
         },
     },
+    # 화자 검증 등록 프로필(2026-09-02) — id=1 단일 행, profile은 JSON 문자열('{}' = 미등록).
+    # serverSettings 컬럼이 아니라 별도 테이블인 이유: 임베딩(float 192개)이 설정 스냅샷·
+    # /api/config·3중 목록 가드에 끌려 들어가지 않게 한다. 백업 필수 테이블(db_backup)에는 넣지 않는다.
+    "speakerProfile": {
+        "columns": {
+            "id": "INTEGER PRIMARY KEY",
+            "profile": "TEXT NOT NULL DEFAULT '{}'",
+            "updated_at": "TEXT",
+        },
+    },
 }
 
 # 기능 제거로 소멸한 컬럼 — 기존 DB에서 발견되면 DROP COLUMN으로 떨어뜨린다(멱등).
@@ -107,6 +117,7 @@ _SEED_SQL = (
     "INSERT OR IGNORE INTO serverSettings (id) VALUES (1)",
     "INSERT OR IGNORE INTO memoryState "
     "(id, window_start_log_id, summary, last_summary_log_id) VALUES (1, 0, '', 0)",
+    "INSERT OR IGNORE INTO speakerProfile (id, profile) VALUES (1, '{}')",
 )
 
 

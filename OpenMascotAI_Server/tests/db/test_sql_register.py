@@ -25,7 +25,7 @@ def _full_columns(table):
 def test_ensure_schema_creates_all_tables(tmp_path):
     conn = sqlite3.connect(tmp_path / "t.db")
     report = ensure_schema(conn)
-    assert set(report["created"]) == {"logs", "memoryState", "serverSettings"}
+    assert set(report["created"]) == {"logs", "memoryState", "serverSettings", "speakerProfile"}
     for table in EXPECTED_SCHEMA:
         assert _cols(conn, table) == set(EXPECTED_SCHEMA[table]["columns"])
 
@@ -73,6 +73,7 @@ def test_ensure_schema_seeds_default_rows(tmp_path):
     ensure_schema(conn)
     assert conn.execute("SELECT COUNT(*) FROM serverSettings WHERE id=1").fetchone()[0] == 1
     assert conn.execute("SELECT COUNT(*) FROM memoryState WHERE id=1").fetchone()[0] == 1
+    assert conn.execute("SELECT COUNT(*) FROM speakerProfile WHERE id=1").fetchone()[0] == 1
 
 
 def test_ensure_schema_seed_does_not_duplicate_or_overwrite(tmp_path):

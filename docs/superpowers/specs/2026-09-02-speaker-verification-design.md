@@ -97,9 +97,10 @@ is_ready() -> bool                                       # 모델 파일 존재(
 - 추출기는 모듈 전역 1개, 첫 호출에 로드. 스트림은 호출마다 생성. `asyncio.to_thread`로 실행.
 - `margin`·`min_pairwise` 상수는 배터리 실측 후 조정한다(초기값 0.05 / 0.30).
 
-### 3-4. 저장 (serverSettings)
-`Core/db/sql_schema.py` columns에 `speaker_profile TEXT DEFAULT '{}'` 추가 (멱등 마이그레이션).
-`server_config`에 `SPEAKER.PROFILE`(dict) 로드/저장 매핑을 `character_profile`과 같은 패턴으로 추가.
+### 3-4. 저장 (speakerProfile 테이블)
+`Core/db/sql_schema.py`에 `speakerProfile(id INTEGER PRIMARY KEY, profile TEXT NOT NULL DEFAULT '{}', updated_at TEXT)` 테이블을 추가하고 id=1 행을 시드한다(멱등).
+serverSettings 컬럼이 아닌 이유: 임베딩 192개가 설정 스냅샷·/api/config·3중 목록 가드에 끌려 들어가지 않게 한다(계획 작성 시 결정, 2026-09-02).
+`Core/db/sql_speaker.py`의 `SpeakerProfileMixin`(fetch/save/clear)이 접근하고 `Core/server/speaker_store.py`가 프로세스 내 캐시를 둔다.
 ```json
 {"model": "<모델 파일명>", "dim": 192, "created_at": "2026-09-02T12:00:00",
  "embedding": [...192 float...],
