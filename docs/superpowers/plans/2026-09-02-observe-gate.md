@@ -58,7 +58,7 @@
 
 ### Task 1: 브랜치 생성
 
-- [ ] **Step 1: main에서 feature 브랜치 생성**
+- [x] **Step 1: main에서 feature 브랜치 생성**
 
 ```bash
 cd "C:/Users/USERNAME/Documents/GitHub/OpenMascotAI" && git checkout main && git pull --ff-only && git checkout -b feature/observe-gate && git status --short | head
@@ -74,7 +74,7 @@ Expected: 브랜치 `feature/observe-gate`, 추적 변경 없음(`error.png`는 
 - Create: `SRV/Core/server/observe_gate.py`
 - Test: `SRV/tests/server/test_observe_gate.py`
 
-- [ ] **Step 1: 실패 테스트 작성**
+- [x] **Step 1: 실패 테스트 작성**
 
 `SRV/tests/server/test_observe_gate.py`:
 
@@ -142,12 +142,12 @@ def test_commit_updates_last_hash():
     assert gate.last_hash == 42
 ```
 
-- [ ] **Step 2: 실패 확인**
+- [x] **Step 2: 실패 확인**
 
 Run: `cd SRV && venv/Scripts/python.exe -m pytest tests/server/test_observe_gate.py -q`
 Expected: `ModuleNotFoundError: No module named 'Core.server.observe_gate'`
 
-- [ ] **Step 3: 게이트 골격 구현**
+- [x] **Step 3: 게이트 골격 구현**
 
 `SRV/Core/server/observe_gate.py`:
 
@@ -241,12 +241,12 @@ class ObserveGate:
         self.last_hash = current_hash
 ```
 
-- [ ] **Step 4: 통과 확인**
+- [x] **Step 4: 통과 확인**
 
 Run: `cd SRV && venv/Scripts/python.exe -m pytest tests/server/test_observe_gate.py -q`
 Expected: `4 passed`
 
-- [ ] **Step 5: 커밋**
+- [x] **Step 5: 커밋**
 
 ```bash
 cd SRV && git add Core/server/observe_gate.py tests/server/test_observe_gate.py && git commit -q -m "feat(server): ObserveGate 골격 — dHash 규칙·commit(기존 관찰 게이트 동작을 순수 클래스로)
@@ -263,7 +263,7 @@ Claude-Session: https://claude.ai/code/session_016P2UPDUcp4VjfkacNptJGL"
 - Modify: `SRV/Core/server/observe_gate.py`
 - Test: `SRV/tests/server/test_observe_gate.py`
 
-- [ ] **Step 1: 실패 테스트 추가**
+- [x] **Step 1: 실패 테스트 추가**
 
 `SRV/tests/server/test_observe_gate.py` 끝에 추가:
 
@@ -320,12 +320,12 @@ def test_budget_remaining_counts_down():
     assert gate.budget_remaining(CFG) == 7
 ```
 
-- [ ] **Step 2: 실패 확인**
+- [x] **Step 2: 실패 확인**
 
 Run: `cd SRV && venv/Scripts/python.exe -m pytest tests/server/test_observe_gate.py -q`
 Expected: 새 테스트 5건 FAIL (`AttributeError: 'ObserveGate' object has no attribute 'budget_remaining'` 또는 rule 불일치)
 
-- [ ] **Step 3: 예산 구현**
+- [x] **Step 3: 예산 구현**
 
 `SRV/Core/server/observe_gate.py`의 `ObserveGate`에 메서드를 추가하고 `decide`·`commit`을 바꾼다:
 
@@ -372,12 +372,12 @@ Expected: 새 테스트 5건 FAIL (`AttributeError: 'ObserveGate' object has no 
             self._speak_times.append(now)
 ```
 
-- [ ] **Step 4: 통과 확인**
+- [x] **Step 4: 통과 확인**
 
 Run: `cd SRV && venv/Scripts/python.exe -m pytest tests/server/test_observe_gate.py -q`
 Expected: `9 passed`
 
-- [ ] **Step 5: 커밋**
+- [x] **Step 5: 커밋**
 
 ```bash
 cd SRV && git add Core/server/observe_gate.py tests/server/test_observe_gate.py && git commit -q -m "feat(server): ObserveGate 발화 예산 — 쿨다운·시간당 상한, 소진 시 해시 계산 없이 폐기
@@ -394,7 +394,7 @@ Claude-Session: https://claude.ai/code/session_016P2UPDUcp4VjfkacNptJGL"
 - Modify: `SRV/Core/server/observe_gate.py`
 - Test: `SRV/tests/server/test_observe_gate.py`
 
-- [ ] **Step 1: 실패 테스트 추가**
+- [x] **Step 1: 실패 테스트 추가**
 
 `SRV/tests/server/test_observe_gate.py` 끝에 추가:
 
@@ -543,12 +543,12 @@ def test_without_meta_only_budget_and_hash_apply():
     assert gate._windows == {}
 ```
 
-- [ ] **Step 2: 실패 확인**
+- [x] **Step 2: 실패 확인**
 
 Run: `cd SRV && venv/Scripts/python.exe -m pytest tests/server/test_observe_gate.py -q`
 Expected: 새 테스트 대부분 FAIL (`process_change`·`dynamic_cooldown` rule이 나오지 않음, `_windows` 속성 없음)
 
-- [ ] **Step 3: 규칙 구현**
+- [x] **Step 3: 규칙 구현**
 
 `SRV/Core/server/observe_gate.py`의 `decide`·`commit`을 아래로 교체하고 `_window` 헬퍼를 추가한다:
 
@@ -619,12 +619,12 @@ Expected: 새 테스트 대부분 FAIL (`process_change`·`dynamic_cooldown` rul
             self._speak_times.append(now)
 ```
 
-- [ ] **Step 4: 통과 확인**
+- [x] **Step 4: 통과 확인**
 
 Run: `cd SRV && venv/Scripts/python.exe -m pytest tests/server/test_observe_gate.py -q`
 Expected: `22 passed`
 
-- [ ] **Step 5: 커밋**
+- [x] **Step 5: 커밋**
 
 ```bash
 cd SRV && git add Core/server/observe_gate.py tests/server/test_observe_gate.py && git commit -q -m "feat(server): ObserveGate 프로세스 변경 강한 이벤트·동적 창 추론(연속 통과 3회 → 창 쿨다운, LRU 50)
@@ -633,7 +633,7 @@ Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_016P2UPDUcp4VjfkacNptJGL"
 ```
 
-- [ ] **Step 6 (리뷰 반영, 2026-09-02 실행 중 추가):** 코드 리뷰 지적으로 후속 커밋에서 다음을 바꿨다 — `commit(..., rule: str = "pass")` 인자를 추가해 **dHash 통과(`rule == "pass"`)만** 동적 창 카운트에 넣는다(`process_change` 통과 제외), `FrameMeta.key`의 프로세스 세그먼트를 소문자로 정규화, LRU 갱신(`move_to_end`) 테스트·alt-tab 비동적 테스트·키 정규화 테스트 3건 추가(총 25건), `decide`/`commit` docstring. Task 7의 핸들러는 `gate.commit(cfg, meta, decision.current_hash, spoke=speak, rule=decision.rule)`로 부른다. 스펙 §3-1·§3-3·§8에 반영됨.
+- [x] **Step 6 (리뷰 반영, 2026-09-02 실행 중 추가):** 코드 리뷰 지적으로 후속 커밋에서 다음을 바꿨다 — `commit(..., rule: str = "pass")` 인자를 추가해 **dHash 통과(`rule == "pass"`)만** 동적 창 카운트에 넣는다(`process_change` 통과 제외), `FrameMeta.key`의 프로세스 세그먼트를 소문자로 정규화, LRU 갱신(`move_to_end`) 테스트·alt-tab 비동적 테스트·키 정규화 테스트 3건 추가(총 25건), `decide`/`commit` docstring. Task 7의 핸들러는 `gate.commit(cfg, meta, decision.current_hash, spoke=speak, rule=decision.rule)`로 부른다. 스펙 §3-1·§3-3·§8에 반영됨.
 
 ---
 
@@ -646,7 +646,7 @@ Claude-Session: https://claude.ai/code/session_016P2UPDUcp4VjfkacNptJGL"
 - Modify: `SRV/Core/server/observe_gate.py` (`GateConfig.from_llm`)
 - Test: `SRV/tests/runtime/test_server_config.py`, `SRV/tests/db/test_sql_register.py`, `SRV/tests/db/test_sql_filter.py`, `SRV/tests/server/test_observe_gate.py`
 
-- [ ] **Step 1: 실패 테스트 추가·수정**
+- [x] **Step 1: 실패 테스트 추가·수정**
 
 `SRV/tests/runtime/test_server_config.py`:
 
@@ -741,12 +741,12 @@ def test_gate_config_from_llm_falls_back_to_defaults():
     assert GateConfig.from_llm(SimpleNamespace()) == GateConfig()
 ```
 
-- [ ] **Step 2: 실패 확인**
+- [x] **Step 2: 실패 확인**
 
 Run: `cd SRV && venv/Scripts/python.exe -m pytest tests/runtime/test_server_config.py tests/db/test_sql_register.py tests/db/test_sql_filter.py tests/server/test_observe_gate.py -q`
 Expected: 새 테스트·수정 테스트 FAIL (`no such column: observe_speak_cooldown_sec`, `AttributeError ... OBSERVE_SPEAK_COOLDOWN_SEC`, `from_llm` 없음). 3중 목록 가드(`test_sql_filter`의 SAVE_COLUMNS == DB_TO_APPLY)는 아직 양쪽 다 없어 통과 상태다.
 
-- [ ] **Step 3: 구현**
+- [x] **Step 3: 구현**
 
 `SRV/Core/db/sql_schema.py` — `"observe_temperature": "REAL DEFAULT 0.3",` 다음 줄에:
 ```python
@@ -831,12 +831,12 @@ def _positive_int(value, default: int) -> int:
         )
 ```
 
-- [ ] **Step 4: 통과 확인 (설정 관련 전체)**
+- [x] **Step 4: 통과 확인 (설정 관련 전체)**
 
 Run: `cd SRV && venv/Scripts/python.exe -m pytest tests/runtime tests/db tests/manager tests/ai/test_asr_config.py tests/server/test_observe_gate.py -q`
 Expected: 전부 PASS (3중 목록 가드·스냅샷 라운드트립·config_service 매핑 테스트 포함)
 
-- [ ] **Step 5: 커밋**
+- [x] **Step 5: 커밋**
 
 ```bash
 cd SRV && git add Core/runtime/server_config.py Core/db/sql_schema.py Core/db/sql_settings.py Core/server/observe_gate.py tests/runtime/test_server_config.py tests/db/test_sql_register.py tests/db/test_sql_filter.py tests/server/test_observe_gate.py && git commit -q -m "feat(server): 관찰 발화 예산·동적 창 설정 4컬럼(DB→server_config, 0 이하는 기본값)·GateConfig.from_llm
@@ -853,7 +853,7 @@ Claude-Session: https://claude.ai/code/session_016P2UPDUcp4VjfkacNptJGL"
 - Modify: `SRV/Core/ai/llm_prompts.py:106-120`
 - Test: `SRV/tests/ai/test_llm_handler.py`
 
-- [ ] **Step 1: 실패 테스트 추가**
+- [x] **Step 1: 실패 테스트 추가**
 
 `SRV/tests/ai/test_llm_handler.py`의 `test_build_observe_messages_without_history` 다음에:
 
@@ -869,12 +869,12 @@ def test_build_observe_messages_tells_model_to_trust_active_window(monkeypatch):
 
 (파일 상단에 `server_config`·`llm_prompts` import가 이미 있는지 확인하고, 없으면 기존 테스트가 쓰는 import 형태를 그대로 따른다.)
 
-- [ ] **Step 2: 실패 확인**
+- [x] **Step 2: 실패 확인**
 
 Run: `cd SRV && venv/Scripts/python.exe -m pytest tests/ai/test_llm_handler.py -k active_window -q`
 Expected: `1 failed` (AssertionError)
 
-- [ ] **Step 3: 지침 문장 추가**
+- [x] **Step 3: 지침 문장 추가**
 
 `SRV/Core/ai/llm_prompts.py`의 `observe_instruction` 1번 항목 끝, 즉
 ```python
@@ -887,12 +887,12 @@ Expected: `1 failed` (AssertionError)
         "화면 내용은 보이는 대로만 서술하십시오.\n"
 ```
 
-- [ ] **Step 4: 통과 확인**
+- [x] **Step 4: 통과 확인**
 
 Run: `cd SRV && venv/Scripts/python.exe -m pytest tests/ai/test_llm_handler.py -q`
 Expected: 전부 PASS
 
-- [ ] **Step 5: 커밋**
+- [x] **Step 5: 커밋**
 
 ```bash
 cd SRV && git add Core/ai/llm_prompts.py tests/ai/test_llm_handler.py && git commit -q -m "feat(server): 관찰 지침에 [활성 창] 신뢰 문장 추가
@@ -910,7 +910,7 @@ Claude-Session: https://claude.ai/code/session_016P2UPDUcp4VjfkacNptJGL"
 - Modify: `SRV/tests/server/test_ws_observe.py`
 - Modify: `SRV/tests/server/test_connection.py`
 
-- [ ] **Step 1: 기존 테스트를 게이트 상태로 옮기고 새 테스트 추가**
+- [x] **Step 1: 기존 테스트를 게이트 상태로 옮기고 새 테스트 추가**
 
 `SRV/tests/server/test_ws_observe.py`:
 
@@ -1059,12 +1059,12 @@ def test_gate_created_for_legacy_state_dict(observe_env, monkeypatch):
     assert client_states["c1"]["gate"] is gate                # 발화 예산·동적 창 표도 잇는다
 ```
 
-- [ ] **Step 2: 실패 확인**
+- [x] **Step 2: 실패 확인**
 
 Run: `cd SRV && venv/Scripts/python.exe -m pytest tests/server/test_ws_observe.py tests/server/test_connection.py -q`
 Expected: 기존 테스트 다수 FAIL(`KeyError: 'last_hash'` — 핸들러가 아직 `state["last_hash"]`를 읽음), 새 테스트 FAIL. `test_connection` 수정분은 PASS(dict 보존은 기존 동작).
 
-- [ ] **Step 3: 핸들러 교체**
+- [x] **Step 3: 핸들러 교체**
 
 `SRV/Core/server/handlers/observe.py` 전체를 아래로 교체한다:
 
@@ -1300,17 +1300,17 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
 
 주의: `speak`가 `"Empty utterance"`로 꺼진 경우 `commit(spoke=False)`가 되어 예산을 쓰지 않는다(발화가 실제로 나가지 않았으므로). `send_json` 실패로 예외가 나면 `commit`은 이미 끝났으므로 예산은 소모된 상태다(클라가 끊긴 경우라 다음 접속에서 쿨다운이 이어지는 것이 안전하다).
 
-- [ ] **Step 4: 통과 확인**
+- [x] **Step 4: 통과 확인**
 
 Run: `cd SRV && venv/Scripts/python.exe -m pytest tests/server -q`
 Expected: 전부 PASS (`test_ws_observe` 13+7건, `test_ws_loop*`·`test_connection` 포함)
 
-- [ ] **Step 5: 서버 전체 테스트**
+- [x] **Step 5: 서버 전체 테스트**
 
 Run: `cd SRV && venv/Scripts/python.exe -m pytest -q`
 Expected: 전부 PASS (기준선 1496건 + 신규 약 40건). 실패가 있으면 이 Task 안에서 고친다.
 
-- [ ] **Step 6: 커밋**
+- [x] **Step 6: 커밋**
 
 ```bash
 cd SRV && git add Core/server/handlers/observe.py tests/server/test_ws_observe.py tests/server/test_connection.py && git commit -q -m "feat(server): 관찰 핸들러에 ObserveGate 통합 — 예산 소진 시 LLM 미호출, 활성 창 메타 프롬프트 주입, 틱 로그
@@ -1319,7 +1319,7 @@ Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_016P2UPDUcp4VjfkacNptJGL"
 ```
 
-- [ ] **Step 7 (리뷰 반영, 2026-09-02 실행 중 추가):** 코드 리뷰 지적으로 후속 커밋에서 — ① 폐기 틱에 `observe_result{should_speak:false, reason:"gated:<rule>"}` 프레임 전송(`_send_gated`; 침묵하면 클라 `_isObservingBusy`가 60초 워치독까지 잠겨 주기가 60초가 되던 기존 결함), ② `_frame_meta`가 공백·줄바꿈을 한 칸으로 접음(프롬프트 블록 위조 방지), ③ `is_processing`을 `decide` 전에 세우고 폐기·예외 경로도 `finally`로 정리(중복 연결 경합), ④ 틱 로그를 `commit` 직후로. 테스트: 정적 프레임·예산 폐기 테스트의 `ws.sent` 단언을 gated 프레임으로 바꾸고, 공백 정규화·게이트 예외·동적 창 쿨다운 핸들러 테스트 3건 추가. 스펙 §3-4·§8 반영.
+- [x] **Step 7 (리뷰 반영, 2026-09-02 실행 중 추가):** 코드 리뷰 지적으로 후속 커밋에서 — ① 폐기 틱에 `observe_result{should_speak:false, reason:"gated:<rule>"}` 프레임 전송(`_send_gated`; 침묵하면 클라 `_isObservingBusy`가 60초 워치독까지 잠겨 주기가 60초가 되던 기존 결함), ② `_frame_meta`가 공백·줄바꿈을 한 칸으로 접음(프롬프트 블록 위조 방지), ③ `is_processing`을 `decide` 전에 세우고 폐기·예외 경로도 `finally`로 정리(중복 연결 경합), ④ 틱 로그를 `commit` 직후로. 테스트: 정적 프레임·예산 폐기 테스트의 `ws.sent` 단언을 gated 프레임으로 바꾸고, 공백 정규화·게이트 예외·동적 창 쿨다운 핸들러 테스트 3건 추가. 스펙 §3-4·§8 반영.
 
 ---
 
@@ -1329,7 +1329,7 @@ Claude-Session: https://claude.ai/code/session_016P2UPDUcp4VjfkacNptJGL"
 - Create: `CLI/Assets/Scripts/OpenMascotAI/Capture/Sampling/ObserveSendPolicy.cs`
 - Create: `CLI/Assets/Tests/EditMode/Capture/ObserveSendPolicyTests.cs`
 
-- [ ] **Step 1: 실패 테스트 작성**
+- [x] **Step 1: 실패 테스트 작성**
 
 `CLI/Assets/Tests/EditMode/Capture/ObserveSendPolicyTests.cs`:
 
@@ -1406,7 +1406,7 @@ namespace OpenMascotAI.Capture.Sampling.Tests
 }
 ```
 
-- [ ] **Step 2: 구현**
+- [x] **Step 2: 구현**
 
 `CLI/Assets/Scripts/OpenMascotAI/Capture/Sampling/ObserveSendPolicy.cs`:
 
@@ -1440,7 +1440,7 @@ namespace OpenMascotAI.Capture.Sampling
 }
 ```
 
-- [ ] **Step 3: 배치 컴파일로 .meta 생성 + 오류 확인**
+- [x] **Step 3: 배치 컴파일로 .meta 생성 + 오류 확인**
 
 Run (PowerShell):
 ```powershell
@@ -1449,7 +1449,7 @@ $LOG="C:\Users\RPIO_D~1\AppData\Local\Temp\claude\C--Users-RPIO-DEV-EX-Documents
 ```
 Expected: 출력 없음(`error CS` 0건). `ObserveSendPolicy.cs.meta`·`ObserveSendPolicyTests.cs.meta`가 생성됨.
 
-- [ ] **Step 4: EditMode 테스트 실행 (신규 파일만 필터)**
+- [x] **Step 4: EditMode 테스트 실행 (신규 파일만 필터)**
 
 Run (PowerShell):
 ```powershell
@@ -1460,7 +1460,7 @@ Select-String -Path $XML -Pattern '<test-run ' | ForEach-Object { $_.Line -repla
 ```
 Expected: `total="14" passed="14" failed="0"`
 
-- [ ] **Step 5: 커밋**
+- [x] **Step 5: 커밋**
 
 ```bash
 cd CLI && git add Assets/Scripts/OpenMascotAI/Capture/Sampling/ObserveSendPolicy.cs Assets/Scripts/OpenMascotAI/Capture/Sampling/ObserveSendPolicy.cs.meta Assets/Tests/EditMode/Capture/ObserveSendPolicyTests.cs Assets/Tests/EditMode/Capture/ObserveSendPolicyTests.cs.meta && git commit -q -m "feat(client): ObserveSendPolicy — 리얼톡 캡처 판정 순수 함수(유휴 정지 포함, 싼 조건 통과 후에만 유휴 조회)
@@ -1479,7 +1479,7 @@ Claude-Session: https://claude.ai/code/session_016P2UPDUcp4VjfkacNptJGL"
 
 P/Invoke라 EditMode 단위 테스트는 붙이지 않는다(스펙 §7-2). 컴파일과 PlayMode 실측(Task 11)으로 검증한다.
 
-- [ ] **Step 1: `ScreenMeta` 작성**
+- [x] **Step 1: `ScreenMeta` 작성**
 
 `CLI/Assets/Scripts/OpenMascotAI/Windows/ScreenMeta.cs`:
 
@@ -1510,7 +1510,7 @@ namespace OpenMascotAI.Windows
 }
 ```
 
-- [ ] **Step 2: `ForegroundProbe` 작성**
+- [x] **Step 2: `ForegroundProbe` 작성**
 
 `CLI/Assets/Scripts/OpenMascotAI/Windows/ForegroundProbe.cs`:
 
@@ -1588,7 +1588,7 @@ namespace OpenMascotAI.Windows
 }
 ```
 
-- [ ] **Step 3: 배치 컴파일 + .meta 생성 확인**
+- [x] **Step 3: 배치 컴파일 + .meta 생성 확인**
 
 Run (PowerShell):
 ```powershell
@@ -1597,7 +1597,7 @@ $LOG="C:\Users\RPIO_D~1\AppData\Local\Temp\claude\C--Users-RPIO-DEV-EX-Documents
 ```
 Expected: 출력 없음. `ScreenMeta.cs.meta`·`ForegroundProbe.cs.meta` 생성.
 
-- [ ] **Step 4: 커밋**
+- [x] **Step 4: 커밋**
 
 ```bash
 cd CLI && git add Assets/Scripts/OpenMascotAI/Windows/ScreenMeta.cs Assets/Scripts/OpenMascotAI/Windows/ScreenMeta.cs.meta Assets/Scripts/OpenMascotAI/Windows/ForegroundProbe.cs Assets/Scripts/OpenMascotAI/Windows/ForegroundProbe.cs.meta && git commit -q -m "feat(client): ForegroundProbe(활성 창 프로세스명·제목, GetLastInputInfo 유휴 초)·ScreenMeta
@@ -1616,7 +1616,7 @@ Claude-Session: https://claude.ai/code/session_016P2UPDUcp4VjfkacNptJGL"
 - Modify: `CLI/Assets/Scripts/OpenMascotAI/Server/ServerClient.cs:204-215`
 - Modify: `CLI/Assets/Scripts/OpenMascotAI/Server/ServerClient.Observe.cs:17-82`
 
-- [ ] **Step 1: `ObservePayload`에 메타 필드**
+- [x] **Step 1: `ObservePayload`에 메타 필드**
 
 `CLI/Assets/Scripts/OpenMascotAI/Server/ServerStatus.cs`의 `ObservePayload`를 교체:
 ```csharp
@@ -1630,7 +1630,7 @@ Claude-Session: https://claude.ai/code/session_016P2UPDUcp4VjfkacNptJGL"
     }
 ```
 
-- [ ] **Step 2: `DesktopObserver` 수정**
+- [x] **Step 2: `DesktopObserver` 수정**
 
 `CLI/Assets/Scripts/OpenMascotAI/Windows/DesktopObserver.cs`:
 
@@ -1687,7 +1687,7 @@ Claude-Session: https://claude.ai/code/session_016P2UPDUcp4VjfkacNptJGL"
     /// 캡처마다 활성 창 프로세스명·제목을 함께 보내고, 사용자 입력이 idleStopSeconds 이상 없으면 캡처를 멈춘다(스펙 2026-09-02).
 ```
 
-- [ ] **Step 3: `ServerClient` 구독·페이로드**
+- [x] **Step 3: `ServerClient` 구독·페이로드**
 
 `CLI/Assets/Scripts/OpenMascotAI/Server/ServerClient.cs`의 구독 람다를 교체:
 ```csharp
@@ -1723,7 +1723,7 @@ Claude-Session: https://claude.ai/code/session_016P2UPDUcp4VjfkacNptJGL"
                 };
 ```
 
-- [ ] **Step 4: 배치 컴파일**
+- [x] **Step 4: 배치 컴파일**
 
 Run (PowerShell):
 ```powershell
@@ -1732,7 +1732,7 @@ $LOG="C:\Users\RPIO_D~1\AppData\Local\Temp\claude\C--Users-RPIO-DEV-EX-Documents
 ```
 Expected: 출력 없음. (`OnScreenChanged` 구독처는 `ServerClient.cs` 한 곳뿐 — `grep -rn OnScreenChanged Assets/Scripts`로 재확인.)
 
-- [ ] **Step 5: EditMode 전체 실행 (기준선 확인)**
+- [x] **Step 5: EditMode 전체 실행 (기준선 확인)**
 
 Run (PowerShell):
 ```powershell
@@ -1744,7 +1744,7 @@ Select-String -Path $XML -Pattern 'result="Failed"' | Select-String -Pattern 'te
 ```
 Expected: `failed="1"`이고 실패 이름이 `OrtUnityEnvTest.GetOrtLibPathExists`(서드파티 기존)뿐. total은 직전 기준선 + 14.
 
-- [ ] **Step 6: 커밋**
+- [x] **Step 6: 커밋**
 
 ```bash
 cd CLI && git add Assets/Scripts/OpenMascotAI/Windows/DesktopObserver.cs Assets/Scripts/OpenMascotAI/Server/ServerStatus.cs Assets/Scripts/OpenMascotAI/Server/ServerClient.cs Assets/Scripts/OpenMascotAI/Server/ServerClient.Observe.cs && git commit -q -m "feat(client): 리얼톡 캡처에 활성 창 메타(process·title) 동봉·유휴 300초 캡처 정지(ObserveSendPolicy·ForegroundProbe 배선)
@@ -1759,7 +1759,7 @@ Claude-Session: https://claude.ai/code/session_016P2UPDUcp4VjfkacNptJGL"
 
 **Files:** 변경 없음(검증만). 실측 결과는 스펙 문서 §7-2 아래에 기록한다.
 
-- [ ] **Step 1: 실 DB 스키마 마이그레이션 확인 (읽기 전용 사본)**
+- [x] **Step 1: 실 DB 스키마 마이그레이션 확인 (읽기 전용 사본)**
 
 ```bash
 cd SRV && cp Data/lucia.db "C:/Users/RPIO_D~1/AppData/Local/Temp/claude/C--Users-RPIO-DEV-EX-Documents-GitHub-OpenMascotAI/ab95b15a-6365-4e4e-8fdf-03ae23e1f95f/scratchpad/lucia-smoke.db" && venv/Scripts/python.exe - <<'EOF'
@@ -1774,12 +1774,12 @@ EOF
 ```
 Expected: `cols ok: True row: (180, 8, 3, 120)` (기존 DB에 ALTER로 컬럼이 붙고 기본값이 채워진다). 실 DB `Data/lucia.db`는 건드리지 않는다.
 
-- [ ] **Step 2: 서버 전체 테스트 최종**
+- [x] **Step 2: 서버 전체 테스트 최종**
 
 Run: `cd SRV && venv/Scripts/python.exe -m pytest -q`
 Expected: 전부 PASS.
 
-- [ ] **Step 3: 플레이어 빌드**
+- [x] **Step 3: 플레이어 빌드**
 
 Run (PowerShell):
 ```powershell
