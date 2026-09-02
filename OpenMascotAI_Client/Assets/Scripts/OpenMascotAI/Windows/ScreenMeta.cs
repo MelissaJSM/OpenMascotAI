@@ -19,6 +19,5 @@ namespace OpenMascotAI.Windows
         }
 
         public static ScreenMeta Empty => new ScreenMeta("", "");
-        public bool IsEmpty => string.IsNullOrEmpty(process) && string.IsNullOrEmpty(title);
     }
 }

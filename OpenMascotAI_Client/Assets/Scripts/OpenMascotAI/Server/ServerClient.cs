@@ -203,7 +203,7 @@ namespace OpenMascotAI.Server
             {
                 desktopObserver.OnScreenChanged += (imageBytes, meta) =>
                 {
-                    // 백그라운드 스레드에서 이벤트가 발생하므로 메인 스레드 큐로 전달
+                    // 이벤트는 메인 스레드(ContinueWith + 동기화 컨텍스트)에서 오지만, 캡처 continuation 안에서 코루틴을 시작하지 않도록 다음 프레임으로 넘긴다
                     _main.Enqueue(() =>
                     {
                         // 연결 상태이고, 인트로 씬이 아닐 때만 처리

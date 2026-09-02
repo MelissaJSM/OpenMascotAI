@@ -75,6 +75,9 @@ namespace OpenMascotAI.Windows
         // 비동기 작업 중복 방지 플래그
         private bool _isProcessing;
 
+        // 매 프레임 델리게이트를 새로 만들지 않게 캐시 — C# 9는 정적 메서드 그룹 변환을 캐시하지 않는다(리뷰 2026-09-02)
+        static readonly System.Func<double> s_idleProvider = ForegroundProbe.IdleSeconds;
+
         // 매니저 참조
         private InputHandler _inputHandler;
         private SettingController _settingController;
@@ -105,6 +108,11 @@ namespace OpenMascotAI.Windows
 
         void Update()
         {
+            // 가장 싼 게이트를 먼저 — 리얼톡 OFF가 기본 상태라 유휴 프레임 비용이 0이어야 한다.
+            // (정책 함수가 같은 값을 다시 보지만, 판정의 단일 출처는 여전히 ObserveSendPolicy다.)
+            if (!RuntimeState.IsRealTalk || isChatting) return;
+
+            // IntroScene에서는 Awake가 매니저 참조를 잡지 않으므로 아래 역참조 전에 걸러야 한다
             var scene = SceneManager.GetActiveScene();
             if (scene.name == "IntroScene")
                 return;
@@ -118,7 +126,7 @@ namespace OpenMascotAI.Windows
             if (!ObserveSendPolicy.ShouldCapture(
                     RuntimeState.IsRealTalk, isChatting, uiBusy, answering, _isProcessing,
                     Time.time - _lastSentTime, minSendInterval,
-                    ForegroundProbe.IdleSeconds, idleStopSeconds))
+                    s_idleProvider, idleStopSeconds))
                 return;
 
             CaptureAndSend();

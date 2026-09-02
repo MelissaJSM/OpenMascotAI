@@ -66,5 +66,11 @@ namespace OpenMascotAI.Capture.Sampling.Tests
             Call(idleStop: 0f, idleCalls: calls);
             Assert.AreEqual(0, calls[0]);
         }
+
+        [Test]
+        public void NullIdleProviderIsTreatedAsNotIdle()
+        {
+            Assert.IsTrue(ObserveSendPolicy.ShouldCapture(true, false, false, false, false, 10f, 5f, null, 300f));
+        }
     }
 }

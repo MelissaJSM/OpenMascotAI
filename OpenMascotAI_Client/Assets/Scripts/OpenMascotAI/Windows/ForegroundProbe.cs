@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
+using OpenMascotAI.Diagnostics;
 
 namespace OpenMascotAI.Windows
 {
@@ -14,6 +15,9 @@ namespace OpenMascotAI.Windows
     public static class ForegroundProbe
     {
         const int MaxTitleChars = 200;
+
+        // 조회 실패 로그는 1회만(스펙 §6) — 프로세스 수명 동안 유지
+        static bool s_loggedQueryFailure;
 
         [StructLayout(LayoutKind.Sequential)]
         struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
@@ -33,7 +37,7 @@ namespace OpenMascotAI.Windows
                 if (h == IntPtr.Zero) return ScreenMeta.Empty;
 
                 var sb = new StringBuilder(MaxTitleChars + 1);   // GetWindowText는 nMaxCount-1자까지 복사
-                GetWindowText(h, sb, sb.Capacity);
+                GetWindowText(h, sb, MaxTitleChars + 1);
 
                 string proc = "";
                 GetWindowThreadProcessId(h, out int pid);
@@ -44,8 +48,13 @@ namespace OpenMascotAI.Windows
                 }
                 return new ScreenMeta(proc, sb.ToString());
             }
-            catch (Exception)
+            catch (Exception e)
             {
+                if (!s_loggedQueryFailure)
+                {
+                    s_loggedQueryFailure = true;   // 스펙 §6: 빈 메타로 계속 보내되 원인은 1회만 남긴다
+                    DebugLog.Verbose($"[ForegroundProbe] 활성 창 조회 실패(이후 로그 생략): {e.GetType().Name}: {e.Message}");
+                }
                 return ScreenMeta.Empty;
             }
         }
@@ -60,6 +69,7 @@ namespace OpenMascotAI.Windows
                 // dwTime은 32비트 틱 — 49.7일 래핑을 하위 32비트끼리의 뺄셈으로 흡수한다
                 uint now32 = unchecked((uint)GetTickCount64());
                 uint elapsed = unchecked(now32 - info.dwTime);
+                if (elapsed > int.MaxValue) return 0;   // dwTime이 앞서는 이상 상태(세션 전환 등)는 '유휴 아님'으로 — 실패는 캡처를 막지 않는다
                 return elapsed / 1000.0;
             }
             catch (Exception)
