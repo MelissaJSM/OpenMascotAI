@@ -451,6 +451,8 @@ DB 브라우저: `memoryFacts`·`memoryFactSources`는 조회만 된다. `_BROWS
 - 사실 추출 품질 배터리(자동 평가).
 - 워터마크 CAS는 도입됨(`apply_fact_patch(expected_watermark=)` — 추출 중 로그 전체 삭제로 워터마크가
   되돌아가면 패치 폐기). dangling 출처 항목은 그대로 후속: 출처 삽입 시 존재하는 log id만 기록(워터마크가
-  움직이지 않는 개별 로그 삭제 경합에서는 CAS가 잡지 못한다).
+  움직이지 않는 개별 로그 삭제 경합에서는 CAS가 잡지 못한다). 워터마크 0인 배치(신규 DB·초기화 직후)에서
+  추출 중 로그 초기화가 또 오면 CAS(`= 0`)가 통과하는 극단 경우도 같은 항목으로: CAS 조건에
+  `AND EXISTS(SELECT 1 FROM logs WHERE id = <배치 마지막 log id>)`를 더하면 둘 다 닫힌다.
 - 추출 파이프라인을 `Core/ai/memory_extract.py`로 분리(memory.py 책임 둘로 갈림).
 - `format_memory_block`에서 단일 사실이 상한을 넘는 경우의 명시적 처리.
