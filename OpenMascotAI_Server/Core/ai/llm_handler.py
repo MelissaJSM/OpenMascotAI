@@ -101,6 +101,41 @@ def _call_llama_server(payload: dict) -> dict:
     return resp.json()
 
 
+class LLMCancelled(Exception):
+    """cancel 이벤트로 중단된 LLM 호출 — 호출자는 결과 없이 조용히 끝낸다(관찰·알림·요약). 스펙 2026-09-02 §4-3."""
+
+
+def _call_llama_server_cancellable(payload: dict, cancel) -> dict:
+    """비스트리밍 요청을 stream:true로 받아 같은 응답 모양({"choices":[{"message":…}]})으로 조립한다.
+
+    조각 경계마다 cancel(threading.Event 호환 — is_set())을 보고, 세트되면 SSE 제너레이터를 닫아
+    (with requests.post 블록 종료 → 연결 close → llama-server가 슬롯을 회수) LLMCancelled을 던진다.
+    관찰·알림·요약처럼 '사용자 chat에 양보'해야 하는 백그라운드 호출 전용 — 채팅 스트리밍은 자기
+    제너레이터(generate_chat_response_stream / stream_jarvis_turn)를 쓴다.
+    """
+    payload = dict(payload)
+    payload["stream"] = True
+    assembler = _ToolCallAssembler()
+    parts = []
+    gen = _stream_llm_sse_deltas(payload)
+    try:
+        for delta in gen:
+            if cancel.is_set():
+                raise LLMCancelled()
+            if delta.get("tool_calls"):
+                assembler.feed(delta["tool_calls"])
+            piece = delta.get("content") or ""
+            if piece:
+                parts.append(piece)
+    finally:
+        gen.close()
+    message = {"role": "assistant", "content": "".join(parts)}
+    tool_calls = assembler.result()
+    if tool_calls:
+        message["tool_calls"] = tool_calls
+    return {"choices": [{"message": message, "finish_reason": "stop"}]}
+
+
 def _stream_llm_sse_deltas(payload):
     """llama-server SSE에서 delta dict를 순서대로 yield한다(내용 무필터).
     청크 경계가 줄 중간에 걸릴 수 있어 바이트 버퍼로 줄을 복원한다.
@@ -425,7 +460,7 @@ def _prepare_llm_payload(messages, image_paths: Optional[List[str]] = None, use_
     return payload
 
 
-def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_think: bool = False, json_schema: Optional[dict] = None, temperature: Optional[float] = None, id_slot: int = SLOT_CHAT, tools: Optional[list] = None, raw_message: bool = False, extra_prompt_tokens: int = 0, jarvis_turn: bool = False, use_lora: bool = False, max_response_tokens: Optional[int] = None):
+def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_think: bool = False, json_schema: Optional[dict] = None, temperature: Optional[float] = None, id_slot: int = SLOT_CHAT, tools: Optional[list] = None, raw_message: bool = False, extra_prompt_tokens: int = 0, jarvis_turn: bool = False, use_lora: bool = False, max_response_tokens: Optional[int] = None, cancel=None):
     payload = _prepare_llm_payload(messages, image_paths, use_think=use_think,
                                    json_schema=json_schema, temperature=temperature,
                                    id_slot=id_slot, tools=tools,
@@ -437,7 +472,10 @@ def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_
 
     try:
         with model_lock:
-            response = _call_llama_server(payload)
+            if cancel is not None and cancel.is_set():
+                raise LLMCancelled()          # 락 대기 중 취소됨 — 요청을 보내지 않는다
+            response = (_call_llama_server_cancellable(payload, cancel) if cancel is not None
+                        else _call_llama_server(payload))
 
         choice = response["choices"][0]
         message = choice["message"]
@@ -463,7 +501,7 @@ def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_
         raise
 
 
-def generate_llm_response(user_input, recent_conversation, inputType, emotion, image_paths: Optional[List[str]] = None, use_think: bool = False, summary: str = ""):
+def generate_llm_response(user_input, recent_conversation, inputType, emotion, image_paths: Optional[List[str]] = None, use_think: bool = False, summary: str = "", cancel=None):
 
     # 🟢 [1] 관찰 모드: 페르소나 단일 호출 + grammar 강제 JSON
     if inputType == InputTypeValue.OBSERVE:
@@ -471,7 +509,7 @@ def generate_llm_response(user_input, recent_conversation, inputType, emotion, i
         return _execute_llm_request(messages, image_paths, use_think=False,
                                     json_schema=OBSERVE_JSON_SCHEMA,
                                     temperature=server_config.LLM.OBSERVE_TEMPERATURE,
-                                    id_slot=SLOT_OBSERVE)
+                                    id_slot=SLOT_OBSERVE, cancel=cancel)
 
     # 🟡 [2] 채팅 모드 (RAG 포함)
     elif inputType == InputTypeValue.CHAT:
@@ -485,7 +523,8 @@ def generate_llm_response(user_input, recent_conversation, inputType, emotion, i
         messages = _build_notification_messages(user_input, emotion)
         print("🔔 알림 반응 처리 (웹 검색 스킵 적용됨)")
         return _execute_llm_request(messages, image_paths, use_think=use_think, id_slot=SLOT_MISC,
-                                    max_response_tokens=server_config.LLM.NOTIFY_MAX_TOKENS)
+                                    max_response_tokens=server_config.LLM.NOTIFY_MAX_TOKENS,
+                                    cancel=cancel)
 
     else:
         print(f"❌ 알 수 없는 inputType: {inputType}")
@@ -527,8 +566,9 @@ def generate_chat_response_stream(user_input, recent_conversation, emotion,
         yield tail
 
 
-def run_summary_request(messages, max_tokens: int) -> str:
-    """롤링 요약 전용 LLM 호출. 페르소나 억제를 위해 think 끔 + 낮은 temperature."""
+def run_summary_request(messages, max_tokens: int, cancel=None) -> str:
+    """롤링 요약 전용 LLM 호출. 페르소나 억제를 위해 think 끔 + 낮은 temperature.
+    cancel(요약 워커의 양보 이벤트)이 세트되면 LLMCancelled — 사용자 chat이 락을 기다리게 하지 않는다."""
     payload = {
         "model": LLAMA_SERVER_MODEL,
         "messages": messages,
@@ -540,7 +580,10 @@ def run_summary_request(messages, max_tokens: int) -> str:
         "id_slot": SLOT_SUMMARY,
     }
     with model_lock:
-        response = _call_llama_server(payload)
+        if cancel is not None and cancel.is_set():
+            raise LLMCancelled()
+        response = (_call_llama_server_cancellable(payload, cancel) if cancel is not None
+                    else _call_llama_server(payload))
     content = (response["choices"][0]["message"].get("content") or "").strip()
     return _strip_reasoning_tags(content)
 
