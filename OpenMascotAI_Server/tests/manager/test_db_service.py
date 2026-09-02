@@ -422,6 +422,13 @@ def test_browse_update_non_serversettings_skips_reload(browse_db, monkeypatch):
     assert reloads == []
 
 
+def test_browse_update_speaker_profile_hints_restart(browse_db):
+    """speakerProfile 편집도 serverSettings와 같은 재시작 안내를 받는다."""
+    out = db_service.browse_update("speakerProfile", 1, "profile", "{}")
+    assert out["ok"] is True
+    assert "재시작" in out["hint"]
+
+
 def test_browse_delete_row_whitelists_logs_only(browse_db):
     out = db_service.browse_delete_row("logs", 2)
     assert out == {"ok": True, "error": None}

@@ -34,6 +34,8 @@ class SpeakerProfileMixin:
         return {}
 
     def save_speaker_profile(self, profile: dict) -> bool:
+        if not isinstance(profile, dict):
+            profile = {}
         cur = self._cursor()
         if cur is None:
             return False
@@ -42,6 +44,7 @@ class SpeakerProfileMixin:
                 "INSERT INTO speakerProfile (id, profile, updated_at) VALUES (1, ?, ?) "
                 "ON CONFLICT(id) DO UPDATE SET profile = excluded.profile, updated_at = excluded.updated_at",
                 (json.dumps(profile or {}, ensure_ascii=False),
+                 # sql._now_str과 같은 포맷(순환 import 회피로 복제)
                  datetime.now().strftime("%Y-%m-%d %H:%M:%S")),
             )
             self.connection.commit()

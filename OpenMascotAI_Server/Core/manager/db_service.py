@@ -209,7 +209,7 @@ def browse_update(table: str, pk, column: str, value) -> dict:
                     "error": f"해당 행이 없습니다 (pk={pk})"}
 
         hint = None
-        if table == "serverSettings":
+        if table in ("serverSettings", "speakerProfile"):
             # 관리 서버 전역은 즉시 반영, 메인 서버는 재시작 시 반영 (스펙)
             if not server_config.reload():
                 logger.warning("serverSettings 편집 후 reload 실패 — "

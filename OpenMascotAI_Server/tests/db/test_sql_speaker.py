@@ -1,8 +1,5 @@
 # tests/db/test_sql_speaker.py
 # speakerProfile 테이블(id=1 단일 행, JSON) — 저장/조회/삭제. DB_PATH는 conftest가 tmp로 격리.
-import sqlite3
-
-import Core.runtime.server_config as server_config
 from Core.db.sql import DatabaseManager
 
 
@@ -28,3 +25,15 @@ def test_fetch_tolerates_corrupt_json():
     db = DatabaseManager(); assert db.connect()
     db.connection.execute("UPDATE speakerProfile SET profile='{not json' WHERE id=1"); db.connection.commit(); db.close()
     assert DatabaseManager().fetch_speaker_profile() == {}
+
+
+def test_save_speaker_profile_rejects_non_dict():
+    """profile이 dict가 아니면 저장 전에 {}로 교체한다 — 호출부 실수로 손상 데이터가
+    원본 형태(JSON 배열 등)로 컬럼에 남지 않게 한다(fetch의 isinstance 방어에만 기대지 않는다)."""
+    db = DatabaseManager()
+    assert db.save_speaker_profile([1, 2]) is True
+    db2 = DatabaseManager(); assert db2.connect()
+    assert db2.connection.execute(
+        "SELECT profile FROM speakerProfile WHERE id=1").fetchone()[0] == "{}"
+    db2.close()
+    assert db.fetch_speaker_profile() == {}

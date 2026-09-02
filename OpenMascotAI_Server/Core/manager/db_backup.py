@@ -17,7 +17,8 @@ logger = logging.getLogger("system.manager.db")
 
 # SQLite 파일 매직 헤더 — https://www.sqlite.org/fileformat.html
 _SQLITE_MAGIC = b"SQLite format 3\x00"
-# 가져오기 시 존재를 요구하는 테이블 (Core/db/sql_schema.EXPECTED_SCHEMA의 3종)
+# 가져오기 시 존재를 요구하는 테이블 (Core/db/sql_schema.EXPECTED_SCHEMA의 핵심 3종
+# — speakerProfile은 구 백업 호환을 위해 제외. 교체 후 ensure_schema가 생성한다)
 _REQUIRED_TABLES = ("logs", "memoryState", "serverSettings")
 
 
