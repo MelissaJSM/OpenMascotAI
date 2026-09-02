@@ -2,7 +2,7 @@
 # tests/server/test_observe_gate.py
 # ObserveGate 판정 규칙(스펙 2026-09-02 §3) — now_fn 주입으로 시간을 제어한다.
 # ──────────────────────────────────────────────────────────────────────────────
-from Core.server.observe_gate import Decision, FrameMeta, GateConfig, ObserveGate
+from Core.server.observe_gate import FrameMeta, GateConfig, ObserveGate
 
 
 class Clock:
@@ -255,3 +255,44 @@ def test_without_meta_only_budget_and_hash_apply():
     _pass_ticks(gate, clock, NO_META, 5)                     # 동적 창 판정 없음
     assert gate.decide(CFG, NO_META, _hash_fn(0)).action == "pass"          # 직전 0xFFFFF와 거리 20
     assert gate._windows == {}
+
+
+# ── 리뷰 반영 (2026-09-02) ────────────────────────────────────────────────────
+
+def test_process_change_passes_do_not_count_toward_dynamic():
+    """A↔B를 번갈아 써도(매번 process_change 통과) 어느 창도 동적 창이 되지 않는다."""
+    clock = Clock()
+    gate = ObserveGate(now_fn=clock)
+    gate.commit(CFG, CODE, 0, spoke=False)
+    for _ in range(4):
+        for meta in (CHROME, CODE):
+            d = gate.decide(CFG, meta, _hash_fn(0))
+            assert d.rule == "process_change"
+            gate.commit(CFG, meta, d.current_hash, spoke=False, rule=d.rule)
+            clock.advance(5)
+    # 이제 CODE에 머무르며 내용이 바뀌면 쿨다운 없이 통과해야 한다
+    d = gate.decide(CFG, CODE, _hash_fn(0xFFFFFF))
+    assert d.rule == "pass"
+
+
+def test_window_key_normalizes_process_case():
+    assert FrameMeta("Chrome", "A").key == "chrome|A"
+    assert FrameMeta("chrome", "A").key == "chrome|A"
+
+
+def test_lru_refresh_on_commit_keeps_recent_key():
+    clock = Clock()
+    gate = ObserveGate(now_fn=clock)
+    def tick(meta, i):
+        d = gate.decide(CFG, meta, _hash_fn(0xFFFFFF if i % 2 else 0))
+        assert d.action == "pass"
+        gate.commit(CFG, meta, d.current_hash, spoke=False, rule=d.rule)
+    first = FrameMeta("app", "first")
+    tick(first, 0)
+    for i in range(1, 50):
+        tick(FrameMeta("app", f"other {i}"), i)          # 표가 꽉 찬다(50)
+    tick(first, 50)                                      # first를 다시 커밋 → 최근으로
+    for i in range(51, 61):
+        tick(FrameMeta("app", f"late {i}"), i)           # 10개 더 → 가장 오래된 other 1..10이 밀려난다
+    assert "app|first" in gate._windows
+    assert "app|other 1" not in gate._windows and "app|late 60" in gate._windows

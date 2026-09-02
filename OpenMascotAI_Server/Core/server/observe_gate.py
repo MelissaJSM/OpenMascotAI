@@ -37,8 +37,8 @@ class FrameMeta:
 
     @property
     def key(self) -> Optional[str]:
-        """창 키 = 프로세스|제목. 메타가 없으면 None."""
-        return f"{self.process}|{self.title}" if self.present else None
+        """창 키 = 프로세스(소문자)|제목. _is_process_change와 같은 대소문자 무시 규칙. 메타가 없으면 None."""
+        return f"{self.process.lower()}|{self.title}" if self.present else None
 
 
 @dataclass(frozen=True)
@@ -109,6 +109,7 @@ class ObserveGate:
     # ── 판정 ────────────────────────────────────────────────────────────────
 
     def decide(self, cfg: GateConfig, meta: FrameMeta, hash_fn: Callable[[], int]) -> Decision:
+        """틱 판정. 부수효과는 두 가지뿐 — 만료된 발화 시각 정리(_prune_speaks)와 dHash 폐기 시 그 창 키의 streak 초기화. 창 키를 새로 만들지는 않는다(commit만 만든다)."""
         now = self._now()
         # 1. 발화 예산 소진 — 해시를 계산하지 않는다
         if self._budget_exhausted(cfg, now):
@@ -135,19 +136,21 @@ class ObserveGate:
 
     # ── 확정 (LLM 성공 시에만) ───────────────────────────────────────────────
 
-    def commit(self, cfg: GateConfig, meta: FrameMeta, current_hash: int, spoke: bool) -> None:
+    def commit(self, cfg: GateConfig, meta: FrameMeta, current_hash: int, spoke: bool, rule: str = "pass") -> None:
+        """LLM 호출 성공 시 틱당 정확히 한 번만 부른다(멱등이 아니다 — 두 번 부르면 streak·발화 시각이 중복된다). rule은 decide()가 돌려준 Decision.rule."""
         now = self._now()
         self.last_hash = current_hash
         if meta.process:
             self.last_process = meta.process
         key = meta.key
-        if key is not None:
+        if key is not None and rule == "pass":
+            # process_change 통과는 내용 변화의 증거가 아니므로(창을 번갈아 쓰기만 해도 셈이 늘어난다) 셈에 넣지 않는다
             w = self._window(key)
             w.streak += 1
             threshold = 1 if w.dynamic else cfg.dynamic_pass_count
             if w.streak >= threshold:
                 w.dynamic = True
                 w.cooldown_until = now + cfg.dynamic_cooldown_sec
-                w.streak = 0
+                w.streak = 0  # dynamic이면 임계가 1이라 streak 값은 더 이상 판정에 쓰이지 않는다(기록용)
         if spoke:
             self._speak_times.append(now)
