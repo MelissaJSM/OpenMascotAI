@@ -37,7 +37,7 @@
 - Modify: `Core/ai/web_tools.py:46-62`
 - Test: `tests/ai/test_web_tools.py:155-166`
 
-- [ ] **Step 1: 실패하는 테스트 작성** — `tests/ai/test_web_tools.py`의 기존 `test_autosearch_enabled_env` 블록(155~166행)을 아래로 교체
+- [x] **Step 1: 실패하는 테스트 작성** — `tests/ai/test_web_tools.py`의 기존 `test_autosearch_enabled_env` 블록(155~166행)을 아래로 교체
 
 ```python
 # ── AUTOSEARCH (기본 off — 2026-08-25 E2E 실측으로 뒤집었고, 2026-09-02 일반 채팅까지 확장) ─
@@ -74,12 +74,12 @@ def test_chat_web_tools_enabled_env(monkeypatch, value, expected):
     assert web_tools.chat_web_tools_enabled() is expected
 ```
 
-- [ ] **Step 2: 실패 확인**
+- [x] **Step 2: 실패 확인**
 
 Run: `venv/Scripts/python -m pytest tests/ai/test_web_tools.py -q -k "autosearch or chat_web_tools"`
 Expected: FAIL — `AttributeError: module 'Core.ai.web_tools' has no attribute 'chat_web_tools_enabled'`, alias 테스트 FAIL
 
-- [ ] **Step 3: 구현** — `Core/ai/web_tools.py` 46~62행(주석 블록 + `_ON_VALUES` + `autosearch_enabled`)을 아래로 교체
+- [x] **Step 3: 구현** — `Core/ai/web_tools.py` 46~62행(주석 블록 + `_ON_VALUES` + `autosearch_enabled`)을 아래로 교체
 
 ```python
 # ──────────────────────────────────────────────────────────────────────────────
@@ -114,12 +114,12 @@ def chat_web_tools_enabled() -> bool:
     return _env_on("CHAT_WEB_TOOLS", "on")
 ```
 
-- [ ] **Step 4: 통과 확인**
+- [x] **Step 4: 통과 확인**
 
 Run: `venv/Scripts/python -m pytest tests/ai/test_web_tools.py -q`
 Expected: 전부 PASS
 
-- [ ] **Step 5: 커밋**
+- [x] **Step 5: 커밋**
 
 ```bash
 git add OpenMascotAI_Server/Core/ai/web_tools.py OpenMascotAI_Server/tests/ai/test_web_tools.py
@@ -135,7 +135,7 @@ git commit -m "feat(server): AUTOSEARCH 토글 일반화(JARVIS_AUTOSEARCH 별�
 - Create: `tests/ai/test_llm_prompts_web.py`
 - Modify: `tests/ai/test_llm_prompts_jarvis.py:118-135`, `tests/ai/test_llm_prompts_jarvis.py:22-26`, `tests/ai/test_llm_prompts.py`(모듈 상단), `tests/ai/test_llm_handler.py`(모듈 상단)
 
-- [ ] **Step 1: 신규 테스트 파일 작성** — `tests/ai/test_llm_prompts_web.py`
+- [x] **Step 1: 신규 테스트 파일 작성** — `tests/ai/test_llm_prompts_web.py`
 
 ```python
 # ──────────────────────────────────────────────────────────────────────────────
@@ -241,12 +241,12 @@ def test_explicit_autosearch_argument_overrides_env(monkeypatch):
     assert len(calls) == 1
 ```
 
-- [ ] **Step 2: 실패 확인**
+- [x] **Step 2: 실패 확인**
 
 Run: `venv/Scripts/python -m pytest tests/ai/test_llm_prompts_web.py -q`
 Expected: FAIL — `AttributeError: ... has no attribute 'WEB_SEARCH_SYSTEM_ADDENDUM'`
 
-- [ ] **Step 3: 구현** — `Core/ai/llm_prompts.py`
+- [x] **Step 3: 구현** — `Core/ai/llm_prompts.py`
 
 (a) `_build_chat_messages` 시그니처와 docstring, 라우터 분기(33~60행)를 아래로 교체:
 
@@ -366,7 +366,7 @@ def build_jarvis_chat_messages(user_input, history_log, emotion, has_image=False
     return _append_system_addendum(messages, JARVIS_SYSTEM_ADDENDUM + WEB_SEARCH_SYSTEM_ADDENDUM)
 ```
 
-- [ ] **Step 4: 기존 테스트 정합** — 라우터 주입을 전제로 한 테스트들에 `AUTOSEARCH=on` 자동 픽스처를 넣고, 자비스 테스트 2건을 새 계약에 맞춘다.
+- [x] **Step 4: 기존 테스트 정합** — 라우터 주입을 전제로 한 테스트들에 `AUTOSEARCH=on` 자동 픽스처를 넣고, 자비스 테스트 2건을 새 계약에 맞춘다.
 
 `tests/ai/test_llm_prompts.py` — import 아래(모듈 상단)에 추가:
 
@@ -405,12 +405,12 @@ def test_autosearch_defaults_to_off_and_skips_auto_rag(monkeypatch):
     assert calls == [] and cache == {}
 ```
 
-- [ ] **Step 5: 통과 확인**
+- [x] **Step 5: 통과 확인**
 
 Run: `venv/Scripts/python -m pytest tests/ai/test_llm_prompts_web.py tests/ai/test_llm_prompts_jarvis.py tests/ai/test_llm_prompts.py tests/ai/test_llm_handler.py -q`
 Expected: 전부 PASS
 
-- [ ] **Step 6: 커밋**
+- [x] **Step 6: 커밋**
 
 ```bash
 git add OpenMascotAI_Server/Core/ai/llm_prompts.py OpenMascotAI_Server/tests/ai/test_llm_prompts_web.py OpenMascotAI_Server/tests/ai/test_llm_prompts_jarvis.py OpenMascotAI_Server/tests/ai/test_llm_prompts.py OpenMascotAI_Server/tests/ai/test_llm_handler.py
@@ -425,7 +425,7 @@ git commit -m "feat(server): [웹 검색] 시스템 지시문·build_web_chat_me
 - Modify: `Core/server/app.py:31, 139-143`
 - Test: `tests/server/test_app_warmup_router.py` (신규)
 
-- [ ] **Step 1: 실패하는 테스트 작성** — `tests/server/test_app_warmup_router.py`
+- [x] **Step 1: 실패하는 테스트 작성** — `tests/server/test_app_warmup_router.py`
 
 ```python
 # ──────────────────────────────────────────────────────────────────────────────
@@ -459,12 +459,12 @@ def test_warmup_router_swallows_load_errors(monkeypatch):
     assert app._warmup_router() is False
 ```
 
-- [ ] **Step 2: 실패 확인**
+- [x] **Step 2: 실패 확인**
 
 Run: `venv/Scripts/python -m pytest tests/server/test_app_warmup_router.py -q`
 Expected: FAIL — `AttributeError: module 'Core.server.app' has no attribute '_warmup_router'`
 
-- [ ] **Step 3: 구현** — `Core/server/app.py`
+- [x] **Step 3: 구현** — `Core/server/app.py`
 
 31행 `from Core.ai import intent_router` 를 `from Core.ai import intent_router, web_tools` 로 바꾼다.
 `do_warmup` 정의 **앞**(모듈 수준, `file_server_thread.start()` 위쪽 어딘가의 함수 정의 영역)에 추가:
@@ -490,12 +490,12 @@ def _warmup_router() -> bool:
                     _warmup_router()
 ```
 
-- [ ] **Step 4: 통과 확인**
+- [x] **Step 4: 통과 확인**
 
 Run: `venv/Scripts/python -m pytest tests/server/test_app_warmup_router.py -q`
 Expected: 3 PASS
 
-- [ ] **Step 5: 커밋**
+- [x] **Step 5: 커밋**
 
 ```bash
 git add OpenMascotAI_Server/Core/server/app.py OpenMascotAI_Server/tests/server/test_app_warmup_router.py
@@ -511,7 +511,7 @@ git commit -m "feat(server): 기동 워밍업의 라우터 로드를 AUTOSEARCH�
 - Modify: `tests/ai/test_jarvis_tools.py:295-298`
 - Test 추가: `tests/ai/test_jarvis_tools.py` 끝
 
-- [ ] **Step 1: 실패하는 테스트 작성** — `tests/ai/test_jarvis_tools.py` 295~298행 `test_default_say_follows_the_tool_category`를 아래로 교체하고, 그 뒤에 새 테스트를 붙인다.
+- [x] **Step 1: 실패하는 테스트 작성** — `tests/ai/test_jarvis_tools.py` 295~298행 `test_default_say_follows_the_tool_category`를 아래로 교체하고, 그 뒤에 새 테스트를 붙인다.
 
 ```python
 def test_default_say_follows_the_tool_category():
@@ -560,12 +560,12 @@ def test_build_web_tools_ignores_category_toggles():
     assert jt.category_allowed("web_search", {}) is True
 ```
 
-- [ ] **Step 2: 실패 확인**
+- [x] **Step 2: 실패 확인**
 
 Run: `venv/Scripts/python -m pytest tests/ai/test_jarvis_tools.py -q -k "say or web_tools"`
 Expected: FAIL — `AttributeError: module ... has no attribute 'TOOL_SAY'` / `'build_web_tools'`
 
-- [ ] **Step 3: 구현** — `Core/ai/jarvis_tools.py`
+- [x] **Step 3: 구현** — `Core/ai/jarvis_tools.py`
 
 (a) 338~340행 `SERVER_TOOLS = ...` 바로 아래에 추가:
 
@@ -616,12 +616,12 @@ def default_say(name: str, call_id: str = "") -> str:
     return variants[zlib.crc32(key) % len(variants)]
 ```
 
-- [ ] **Step 4: 통과 확인**
+- [x] **Step 4: 통과 확인**
 
 Run: `venv/Scripts/python -m pytest tests/ai/test_jarvis_tools.py -q`
 Expected: 전부 PASS
 
-- [ ] **Step 5: 커밋**
+- [x] **Step 5: 커밋**
 
 ```bash
 git add OpenMascotAI_Server/Core/ai/jarvis_tools.py OpenMascotAI_Server/tests/ai/test_jarvis_tools.py
@@ -636,7 +636,7 @@ git commit -m "feat(server): build_web_tools·TOOL_SAY — 서버 실행 도구�
 - Modify: `Core/server/handlers/chat.py` (`handle_chat` 48~68행, `_dispatch_tool_batch` 554~629행, `_prepare_jarvis_context` 632~680행, `_run_jarvis_chat` 683~688행, `_run_jarvis_chat_streaming` 800~838행)
 - Create: `tests/server/test_ws_chat_web_tools.py`
 
-- [ ] **Step 1: 실패하는 테스트 작성** — `tests/server/test_ws_chat_web_tools.py`
+- [x] **Step 1: 실패하는 테스트 작성** — `tests/server/test_ws_chat_web_tools.py`
 
 ```python
 # ──────────────────────────────────────────────────────────────────────────────
@@ -860,12 +860,12 @@ def test_jarvis_turn_still_uses_jarvis_settings(env):
     assert "launch_app" in names and "web_search" in names and use_lora is False
 ```
 
-- [ ] **Step 2: 실패 확인**
+- [x] **Step 2: 실패 확인**
 
 Run: `venv/Scripts/python -m pytest tests/server/test_ws_chat_web_tools.py -q`
 Expected: 대부분 FAIL — 일반 턴이 `generate_chat_response_stream`(없음)을 부르거나 `env.seen == []`
 
-- [ ] **Step 3: 구현** — `Core/server/handlers/chat.py`
+- [x] **Step 3: 구현** — `Core/server/handlers/chat.py`
 
 (a) `handle_chat`의 자비스 분기(48~68행 `# 자비스 모드가 켜져 있으면 ...` 부터 `return`까지)를 아래로 교체:
 
@@ -1006,17 +1006,17 @@ async def _prepare_tool_context(websocket: WebSocket, conn_key: str, text: str,
 # 자비스 ON이면 카탈로그 전체, OFF면(기본) 웹 도구 2개만 실어 같은 도구 왕복 루프를 탄다(2026-09-02).
 ```
 
-- [ ] **Step 4: 통과 확인 (신규 + 기존 자비스 테스트)**
+- [x] **Step 4: 통과 확인 (신규 + 기존 자비스 테스트)**
 
 Run: `venv/Scripts/python -m pytest tests/server/test_ws_chat_web_tools.py tests/server/test_ws_chat_jarvis.py tests/server/test_ws_chat_jarvis_stream.py tests/server/test_ws_chat_stream.py tests/server/test_ws_loop.py tests/server/test_ws_loop_cancel.py -q`
 Expected: 전부 PASS. `test_ws_chat_stream.py`의 일반 경로 테스트가 새 분기 때문에 실패하면, 그 파일의 `env` 픽스처에 `monkeypatch.setenv("CHAT_WEB_TOOLS", "off")`를 추가한다(그 파일은 예전 순수 경로 자체를 검증하는 파일이다). `test_ws_loop*.py`가 `generate_llm_response`를 가짜로 바꾸는 방식이라 실패하면 동일하게 `CHAT_WEB_TOOLS=off`를 넣는다.
 
-- [ ] **Step 5: 전체 테스트**
+- [x] **Step 5: 전체 테스트**
 
 Run: `venv/Scripts/python -m pytest -q`
 Expected: 1316 + 신규(약 25) 전부 PASS, 실패 0
 
-- [ ] **Step 6: 커밋**
+- [x] **Step 6: 커밋**
 
 ```bash
 git add OpenMascotAI_Server/Core/server/handlers/chat.py OpenMascotAI_Server/tests/server/test_ws_chat_web_tools.py OpenMascotAI_Server/tests/server/test_ws_chat_stream.py OpenMascotAI_Server/tests/server/test_ws_loop.py OpenMascotAI_Server/tests/server/test_ws_loop_cancel.py
@@ -1031,7 +1031,7 @@ git commit -m "feat(server): 일반 채팅도 웹 도구 루프(web_only) — �
 - Create: `devtools/eval/__init__.py` (빈 파일), `devtools/eval/web_autosearch_battery.py`, `devtools/eval/prompts_web.py`
 - Test: `tests/test_web_autosearch_battery.py`
 
-- [ ] **Step 1: 발화 목록** — `devtools/eval/prompts_web.py`
+- [x] **Step 1: 발화 목록** — `devtools/eval/prompts_web.py`
 
 ```python
 # ──────────────────────────────────────────────────────────────────────────────
@@ -1100,7 +1100,7 @@ JARVIS_TOOL_NEEDED = [
 JARVIS_NO_TOOL = NO_SEARCH[:17] + ["메모장은 어떻게 켜?", "타이머는 어떻게 맞추는 거야?", "너 화면도 볼 수 있어?"]
 ```
 
-- [ ] **Step 2: 채점 로직 테스트 작성** — `tests/test_web_autosearch_battery.py`
+- [x] **Step 2: 채점 로직 테스트 작성** — `tests/test_web_autosearch_battery.py`
 
 ```python
 # ──────────────────────────────────────────────────────────────────────────────
@@ -1145,12 +1145,12 @@ def test_summarize_renders_markdown_table():
     assert "| 재현율 | 18/20 |" in md and "PASS" in md
 ```
 
-- [ ] **Step 3: 실패 확인**
+- [x] **Step 3: 실패 확인**
 
 Run: `venv/Scripts/python -m pytest tests/test_web_autosearch_battery.py -q`
 Expected: FAIL — `ModuleNotFoundError: No module named 'devtools.eval'`
 
-- [ ] **Step 4: 구현** — `devtools/eval/__init__.py`(빈 파일), `devtools/eval/web_autosearch_battery.py`
+- [x] **Step 4: 구현** — `devtools/eval/__init__.py`(빈 파일), `devtools/eval/web_autosearch_battery.py`
 
 ```python
 # ──────────────────────────────────────────────────────────────────────────────
@@ -1366,7 +1366,7 @@ if __name__ == "__main__":
 
 `.gitignore`(서버 루트)에 `devtools/eval/results/` 를 추가한다(결과 JSON은 스펙 부록에 표로 옮기고 원본은 커밋하지 않는다).
 
-- [ ] **Step 5: 통과 확인**
+- [x] **Step 5: 통과 확인**
 
 Run: `venv/Scripts/python -m pytest tests/test_web_autosearch_battery.py -q`
 Expected: 4 PASS
@@ -1374,7 +1374,7 @@ Expected: 4 PASS
 Run(문법·import 확인만, 모델 없이): `venv/Scripts/python -c "import devtools.eval.web_autosearch_battery as b; print(b.score_chat([], [])['passed'])"`
 Expected: `False`
 
-- [ ] **Step 6: 커밋**
+- [x] **Step 6: 커밋**
 
 ```bash
 git add OpenMascotAI_Server/devtools/eval OpenMascotAI_Server/tests/test_web_autosearch_battery.py OpenMascotAI_Server/.gitignore
@@ -1385,16 +1385,16 @@ git commit -m "test(server): 자율 웹 검색 실측 배터리(devtools/eval) �
 
 ### Task 7: 전체 검증·문서 정리
 
-- [ ] **Step 1: 전체 테스트**
+- [x] **Step 1: 전체 테스트**
 
 Run: `venv/Scripts/python -m pytest -q`
 Expected: 실패 0. 수집 수를 기록해 둔다(기준선 1316 + 신규).
 
-- [ ] **Step 2: 서버 기동 스모크(선택, llama-server 가용 시)** — `AUTOSEARCH` 미설정 상태로 서버를 띄워 기동 로그에 라우터 로드 줄이 없는지, 일반 채팅으로 "오늘 서울 날씨 어때?"를 보내 `tool_running` 전에 `chat_segment`(한마디)가 오는지 확인한다.
+- [x] **Step 2: 서버 기동 스모크(선택, llama-server 가용 시)** — `AUTOSEARCH` 미설정 상태로 서버를 띄워 기동 로그에 라우터 로드 줄이 없는지, 일반 채팅으로 "오늘 서울 날씨 어때?"를 보내 `tool_running` 전에 `chat_segment`(한마디)가 오는지 확인한다.
 
-- [ ] **Step 3: 스펙 상태 갱신** — `docs/superpowers/specs/2026-09-02-llm-autonomous-web-search-design.md` 머리의 `상태:`를 `1단계(서버) 구현 완료 — 데이터셋 2/2 진행`으로 바꾸고, §1 표의 "데이터셋 system" 행에서 "낡은 주석" 언급을 "정정됨(Task 2)"으로 갱신한다.
+- [x] **Step 3: 스펙 상태 갱신** — `docs/superpowers/specs/2026-09-02-llm-autonomous-web-search-design.md` 머리의 `상태:`를 `1단계(서버) 구현 완료 — 데이터셋 2/2 진행`으로 바꾸고, §1 표의 "데이터셋 system" 행에서 "낡은 주석" 언급을 "정정됨(Task 2)"으로 갱신한다.
 
-- [ ] **Step 4: 커밋**
+- [x] **Step 4: 커밋**
 
 ```bash
 git add docs/superpowers/specs/2026-09-02-llm-autonomous-web-search-design.md
