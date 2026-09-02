@@ -8,6 +8,7 @@
 //   · 렌더는 전부 textContent — 서버/DB 문자열을 HTML로 해석하지 않는다 (XSS 차단, sql/browser.js 관례)
 //   · 요청은 busy 플래그로 직렬화하고 진행 중인 버튼은 잠근다 — 더블클릭·IME 조합 Enter 이중 발화 방지
 //   · 편집 중(editingId)에는 새로고침·다른 행 수정·삭제를 막는다 — 입력 중인 내용이 렌더로 날아가지 않게
+//   · 메모는 사실 편집 뒤 refresh()마다 다시 읽지만, 저장 안 한 변경(noteLoaded와 다름)이 있으면 덮어쓰지 않는다
 //   · 편집은 메인 서버 재시작 없이 다음 턴부터 반영된다(메인 서버가 매 턴 DB를 읽는다)
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
@@ -26,6 +27,7 @@ let facts = [];          // GET /api/memory/facts 응답의 facts
 let editingId = null;    // 인라인 편집 중인 사실 id (없으면 null)
 let busy = false;        // 요청 진행 중 — 재진입(더블클릭·Enter 반복) 차단
 let noteMax = 2000;      // 사용자 메모 최대 글자 수 — GET /api/memory/note의 max_chars로 갱신
+let noteLoaded = "";     // 마지막으로 서버에서 읽어 textarea에 넣은 값 — 타이핑 중(dirty) 판정 기준
 
 function tabLog(message, css) {
   const pane = document.getElementById("mem-log");
@@ -79,9 +81,9 @@ export function init(_state) {
         <button id="mem-clear" class="danger">기억 전체 초기화</button>
       </div>
       <div class="row">
-        <div class="field grow" style="flex-direction:column;align-items:stretch">
+        <div class="field col grow">
           <label for="mem-note">직접 남기는 기억</label>
-          <textarea id="mem-note" rows="6" maxlength="2000" aria-label="직접 남기는 기억"
+          <textarea id="mem-note" rows="6" maxlength="2000" aria-describedby="mem-note-count"
                     placeholder="예: 사용자의 고양이 이름은 복실이다. 다음달 3일에 이사한다."></textarea>
         </div>
       </div>
@@ -180,7 +182,15 @@ async function loadNote() {
     if (!out.ok) { log(`메모 조회 실패: ${out.error || "알 수 없는 오류"}`, "log-error"); return; }
     noteMax = out.max_chars ?? noteMax;
     note.maxLength = noteMax;
+    // dirty 가드 — 사실 편집(추가·수정·삭제·초기화·새로고침) 뒤에도 refresh()가 여기로 오므로,
+    // 타이핑 중인 메모를 서버 값으로 덮어쓰지 않는다(한도만 갱신)
+    if (note.value !== noteLoaded) {
+      updateNoteCount();
+      log("메모에 저장하지 않은 변경이 있어 서버 값으로 덮어쓰지 않았습니다", "log-warning");
+      return;
+    }
     note.value = out.note || "";
+    noteLoaded = note.value;
     updateNoteCount();
   } catch (err) {
     log(`메모 조회 요청 실패: ${err.message}`, "log-error");
@@ -193,7 +203,8 @@ async function saveNote() {
     const out = await api.put("/api/memory/note", { note: note.value });
     if (!out.ok) { log(`메모 저장 실패: ${out.error}`, "log-error"); return; }
     log(`메모 저장 (${out.length}자)`, "log-success");
-    await loadNote();
+    noteLoaded = note.value;   // 저장한 값을 기준으로 삼아야 loadNote()가 dirty로 보지 않는다
+    await loadNote();          // 서버 strip·정규화 결과를 되읽는다
   } catch (err) {
     log(`메모 저장 요청 실패: ${err.message}`, "log-error");
   }

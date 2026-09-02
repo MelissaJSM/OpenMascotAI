@@ -224,8 +224,8 @@ def test_memory_tab_contract():
                    "mem-add-content", "mem-add-category", "mem-clear", "mem-refresh", "mem-grid",
                    "직접 작성", "노출 중", "윈도우 안(숨김)", "textContent",
                    "!ev.isComposing", "busy",          # IME 조합 Enter 이중 발화·요청 중 재진입 방지
-                   "mem-note", "mem-note-save", "mem-note-count",   # 직접 남기는 기억(사용자 메모)
-                   '"/api/memory/note"', "api.put("):
+                   'id="mem-note"', "mem-note-save", "mem-note-count",   # 직접 남기는 기억(사용자 메모)
+                   '"/api/memory/note"', "api.put(", "noteLoaded"):      # 저장 안 한 변경 보호(dirty 가드)
         assert needle in src, f"{needle} 누락"
     # 서버 문자열은 textContent로만 — innerHTML은 정적 템플릿 + 고정 분류 option 두 곳뿐
     assert src.count("innerHTML") == 2
@@ -245,8 +245,8 @@ def test_memory_tab_note_uses_textarea_value_only():
     """사용자 메모(스펙 2026-09-03 user-note §6) — textarea 값은 .value로만 읽고 쓴다(innerHTML 금지)."""
     src = _read("tabs/memory.js")
     assert 'id="mem-note"' in src and "<textarea" in src
-    assert "note.value" in src or ".value = out.note" in src
-    assert re.search(r"innerHTML\s*=.*note", src) is None
+    assert "note.value" in src and ".value = out.note" in src
+    assert re.search(r"innerHTML\s*\+?=.*\bnote\b", src) is None
 
 
 def test_ttsfilter_no_longer_owns_the_memory_toggle():
