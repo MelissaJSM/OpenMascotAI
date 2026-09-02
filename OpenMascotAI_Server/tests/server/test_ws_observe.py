@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 import os
 import subprocess
 import sys
@@ -13,6 +14,7 @@ import Core.server.audio_store as audio_store
 import Core.server.handlers as handlers
 import Core.runtime.server_config as server_config
 from Core.server.frame_gate import compute_dhash
+from Core.server.observe_gate import FrameMeta, GateConfig, ObserveGate
 from Core.server.stream_session import bg_sessions
 
 
@@ -25,12 +27,14 @@ class FakeWebSocket:
         self.sent.append(obj)
 
 
-def _fresh_state(**overrides):
+def _fresh_state(last_hash=None, **overrides):
+    gate = ObserveGate()
+    gate.last_hash = last_hash
     state = {
         "memo": "",
-        "last_hash": None,
         "recent_utterances": deque(maxlen=5),
         "is_processing": False,
+        "gate": gate,
     }
     state.update(overrides)
     return state
@@ -85,7 +89,7 @@ def test_speak_true_sends_result_and_updates_state(observe_env, monkeypatch):
     state = handlers.client_states["c1"]
     assert state["memo"] == "유저가 에디터에서 코드를 보고 있음"
     assert list(state["recent_utterances"]) == ["오, 그 코드 재밌어 보여요!"]
-    assert state["last_hash"] is not None
+    assert state["gate"].last_hash is not None
     assert state["is_processing"] is False
     assert not os.path.exists(observe_env.image_path)
 
@@ -144,7 +148,7 @@ def test_invalid_json_ignores_tick_and_keeps_state(observe_env, monkeypatch):
     state = handlers.client_states["c1"]
     assert ws.sent == []
     assert state["memo"] == ""
-    assert state["last_hash"] is None
+    assert state["gate"].last_hash is None
     assert state["is_processing"] is False
     assert not os.path.exists(observe_env.image_path)
 
@@ -179,7 +183,7 @@ def test_llm_timeout_leaves_state_untouched(observe_env, monkeypatch):
     state = handlers.client_states["c1"]
     assert ws.sent == []
     assert state["memo"] == ""
-    assert state["last_hash"] is None
+    assert state["gate"].last_hash is None
     assert state["is_processing"] is False
     assert not os.path.exists(observe_env.image_path)
 
@@ -234,7 +238,7 @@ def test_cancelled_llm_sends_superseded_and_keeps_state(observe_env, monkeypatch
     assert ws.sent[0]["op"] == "observe_result"
     assert ws.sent[0]["should_speak"] is False and ws.sent[0]["reason"] == "superseded"
     state = handlers.client_states["c1"]
-    assert state["memo"] == "기존 메모" and state["last_hash"] is None
+    assert state["memo"] == "기존 메모" and state["gate"].last_hash is None
     assert list(state["recent_utterances"]) == [] and state["is_processing"] is False
     assert tts == [] and logged == []
     assert not os.path.exists(observe_env.image_path)
@@ -283,6 +287,110 @@ def test_without_conn_key_still_works(observe_env, monkeypatch):
     ws = FakeWebSocket()
     asyncio.run(handlers.handle_observe(ws, "c1", {"image_id": observe_env.image_id}))
     assert ws.sent[0]["should_speak"] is False and ws.sent[0]["reason"] == "Model decision"
+
+
+# ── 발화 예산·메타데이터 게이트 (스펙 2026-09-02) ──────────────────────────────
+
+def _quiet_llm(monkeypatch, seen=None):
+    def fake(**kw):
+        if seen is not None:
+            seen.append(kw)
+        return json.dumps({"observation": "화면", "speak": False})
+    monkeypatch.setattr(handlers.observe, "generate_llm_response", fake)
+
+
+def test_budget_exhausted_skips_llm_and_deletes_file(observe_env, monkeypatch, caplog):
+    """방금 발화했으면(쿨다운) LLM을 부르지 않고 파일만 지운다 — 응답 프레임도 없다."""
+    called = []
+    _quiet_llm(monkeypatch, called)
+    state = _fresh_state()
+    state["gate"].commit(GateConfig(), FrameMeta(), 123, spoke=True)
+    handlers.client_states["c1"] = state
+
+    caplog.set_level(logging.INFO, logger="server.handlers")
+    ws = FakeWebSocket()
+    asyncio.run(handlers.handle_observe(ws, "c1", {"image_id": observe_env.image_id}))
+
+    assert called == [] and ws.sent == []
+    assert not os.path.exists(observe_env.image_path)
+    assert "Observe gate[c1]: drop/budget" in caplog.text
+    assert state["gate"].last_hash == 123                  # 상태 불변
+
+
+def test_window_meta_goes_into_prompt_and_gate(observe_env, monkeypatch):
+    seen = []
+    _quiet_llm(monkeypatch, seen)
+    handlers.client_states["c1"] = _fresh_state()
+
+    asyncio.run(handlers.handle_observe(FakeWebSocket(), "c1", {
+        "image_id": observe_env.image_id,
+        "process": "Code", "title": "observe.py - OpenMascotAI",
+    }))
+
+    assert "[활성 창]\nCode — observe.py - OpenMascotAI\n" in seen[0]["user_input"]
+    assert seen[0]["user_input"].index("[활성 창]") < seen[0]["user_input"].index("[현재 시간]")
+    assert handlers.client_states["c1"]["gate"].last_process == "Code"
+
+
+def test_missing_meta_omits_window_block(observe_env, monkeypatch):
+    seen = []
+    _quiet_llm(monkeypatch, seen)
+    handlers.client_states["c1"] = _fresh_state()
+    asyncio.run(handlers.handle_observe(FakeWebSocket(), "c1", {"image_id": observe_env.image_id}))
+    assert "[활성 창]" not in seen[0]["user_input"]
+    assert handlers.client_states["c1"]["gate"].last_process is None
+
+
+def test_title_is_truncated_to_200_chars(observe_env, monkeypatch):
+    seen = []
+    _quiet_llm(monkeypatch, seen)
+    handlers.client_states["c1"] = _fresh_state()
+    asyncio.run(handlers.handle_observe(FakeWebSocket(), "c1", {
+        "image_id": observe_env.image_id, "process": "x", "title": "가" * 500,
+    }))
+    assert "가" * 200 + "\n" in seen[0]["user_input"]
+    assert "가" * 201 not in seen[0]["user_input"]
+
+
+def test_process_change_bypasses_hash_gate(observe_env, monkeypatch):
+    """직전 처리 프레임과 해시가 같아도 프로세스가 바뀌면 LLM에 간다."""
+    seen = []
+    _quiet_llm(monkeypatch, seen)
+    state = _fresh_state(last_hash=compute_dhash(observe_env.image_path))
+    state["gate"].last_process = "Code"
+    handlers.client_states["c1"] = state
+    asyncio.run(handlers.handle_observe(FakeWebSocket(), "c1", {
+        "image_id": observe_env.image_id, "process": "chrome", "title": "YouTube",
+    }))
+    assert len(seen) == 1
+    assert state["gate"].last_process == "chrome"
+
+
+def test_speak_true_records_budget_and_next_tick_is_budget_drop(observe_env, monkeypatch, caplog):
+    def fake(**kw):
+        return json.dumps({"observation": "x", "speak": True, "utterance": "안녕!"})
+    monkeypatch.setattr(handlers.observe, "generate_llm_response", fake)
+    handlers.client_states["c1"] = _fresh_state()
+    caplog.set_level(logging.INFO, logger="server.handlers")
+
+    asyncio.run(handlers.handle_observe(FakeWebSocket(), "c1", {"image_id": observe_env.image_id}))
+    assert "Observe gate[c1]: pass/pass" in caplog.text and "budget=7/8" in caplog.text
+    assert "speak=True" in caplog.text
+
+    # 같은 client_id의 다음 틱(재접속 뒤라도 client_states는 이어진다) — 쿨다운 폐기
+    Image.new("RGB", (320, 200), (0, 0, 0)).save(observe_env.image_path, "JPEG")
+    caplog.clear()
+    asyncio.run(handlers.handle_observe(FakeWebSocket(), "c1", {"image_id": observe_env.image_id}))
+    assert "drop/budget" in caplog.text
+
+
+def test_gate_created_for_legacy_state_dict(observe_env, monkeypatch):
+    """gate 키가 없는 옛 상태 dict(재접속 전 잔존·구 테스트)에도 게이트를 붙여 동작한다."""
+    _quiet_llm(monkeypatch)
+    handlers.client_states["c1"] = {"memo": "", "recent_utterances": deque(maxlen=5), "is_processing": False}
+    asyncio.run(handlers.handle_observe(FakeWebSocket(), "c1", {"image_id": observe_env.image_id}))
+    assert isinstance(handlers.client_states["c1"]["gate"], ObserveGate)
+    assert handlers.client_states["c1"]["gate"].last_hash is not None
 
 
 def test_server_app_imports_like_production():

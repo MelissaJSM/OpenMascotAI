@@ -1,6 +1,7 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/server/handlers/observe.py
-# WebSocket op "observe" — 화면 프레임 dHash 게이트 → 관찰 LLM 호출 → 발화/TTS → observe_result.
+# WebSocket op "observe" — ObserveGate(발화 예산 → 프로세스 변경 → 동적 창 → dHash) →
+# 관찰 LLM 호출 → 발화/TTS → observe_result. 스펙 2026-09-02(observe-gate) §3-4.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import json
@@ -8,6 +9,7 @@ import logging
 import os
 import re
 import threading
+import time
 from collections import deque
 from datetime import datetime
 
@@ -19,11 +21,50 @@ from Core.ai.llm_handler import generate_llm_response, InputTypeValue, LLMCancel
 from Core.ai.tts_client import text_to_speech
 from Core.server.audio_store import TEMP_IMAGE_PATH, store_wav
 from Core.server.connection import client_states
-from Core.server.frame_gate import compute_dhash, hamming_distance
+from Core.server.frame_gate import compute_dhash
 from Core.server.handlers.common import cleanup_temp_images, record_log, send_bg_superseded
+from Core.server.observe_gate import Decision, FrameMeta, GateConfig, ObserveGate
 from Core.server.stream_session import bg_sessions
 
 logger = logging.getLogger("server.handlers")
+
+_MAX_PROCESS_LEN = 100
+_MAX_TITLE_LEN = 200
+
+
+def _get_state(client_id: str) -> dict:
+    """클라별 관찰 상태. gate 키가 없는 옛 dict(재접속 전 잔존·구 테스트)에는 게이트를 붙인다."""
+    state = client_states.get(client_id)
+    if state is None:
+        state = {
+            "memo": "",                           # 롤링 관찰 메모 (모델이 매 호출 갱신)
+            "recent_utterances": deque(maxlen=5), # 최근 발화 (assistant 턴으로 주입)
+            "is_processing": False,
+            "gate": ObserveGate(),                # 발화 예산·동적 창·last_hash (재접속 시 유지)
+        }
+        client_states[client_id] = state
+    if "gate" not in state:
+        state["gate"] = ObserveGate()
+    return state
+
+
+def _frame_meta(data: dict) -> FrameMeta:
+    """클라가 붙인 활성 창 정보. 없거나 비면 '메타 없음' — 구 클라 호환(스펙 §4-2)."""
+    process = str(data.get("process") or "")[:_MAX_PROCESS_LEN]
+    title = str(data.get("title") or "")[:_MAX_TITLE_LEN]
+    return FrameMeta(process=process, title=title)
+
+
+def _log_gate(client_id: str, decision: Decision, meta: FrameMeta, gate: ObserveGate,
+              cfg: GateConfig, llm_ms=None, speak=None) -> None:
+    """틱 로그 한 줄(스펙 §3-5) — 임계값·예산 튜닝 근거."""
+    dist = "-" if decision.distance is None else decision.distance
+    proc = meta.process or "-"
+    llm = "-" if llm_ms is None else f"{llm_ms:.0f}ms"
+    spk = "-" if speak is None else speak
+    logger.info(f"👀 Observe gate[{client_id}]: {decision.action}/{decision.rule} dist={dist} "
+                f"proc={proc} budget={gate.budget_remaining(cfg)}/{cfg.speak_max_per_hour} "
+                f"llm={llm} speak={spk}")
 
 
 async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_key: str = ""):
@@ -34,14 +75,8 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
     if not os.path.exists(current_image_path):
         return
 
-    if client_id not in client_states:
-        client_states[client_id] = {
-            "memo": "",                           # 롤링 관찰 메모 (모델이 매 호출 갱신)
-            "last_hash": None,                    # 직전 '처리된' 프레임의 dHash
-            "recent_utterances": deque(maxlen=5), # 최근 발화 (assistant 턴으로 주입)
-            "is_processing": False,
-        }
-    state = client_states[client_id]
+    state = _get_state(client_id)
+    gate: ObserveGate = state["gate"]
 
     # [Gate 0] 처리 중이면 이번 프레임은 조용히 폐기.
     # 단일 연결에서는 수신 루프가 핸들러를 await하므로 이 분기는 사실상 도달 불가.
@@ -50,19 +85,19 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
         cleanup_temp_images([current_image_path])
         return
 
-    # [Gate 1] dHash: 직전에 '처리된' 프레임과 비교한다. 폐기된 프레임으로 기준을
-    # 갱신하지 않으므로, 느리게 변하는 화면도 드리프트가 누적되면 결국 게이트를 넘는다.
+    # [Gate 1~4] 발화 예산 → 프로세스 변경 → 동적 창 쿨다운 → dHash (Core/server/observe_gate).
+    # PIL 디코드가 이벤트 루프를 막지 않도록 판정 전체를 스레드에서 돌린다.
+    cfg = GateConfig.from_llm(server_config.LLM)
+    meta = _frame_meta(data)
     try:
-        # PIL 디코드+리사이즈는 블로킹이므로 이벤트 루프 밖(스레드)에서 계산한다
-        current_hash = await asyncio.to_thread(compute_dhash, current_image_path)
+        decision = await asyncio.to_thread(
+            gate.decide, cfg, meta, lambda: compute_dhash(current_image_path))
     except Exception as e:
         logger.warning(f"⚠️ Observe: dHash 계산 실패 ({e})")
         cleanup_temp_images([current_image_path])
         return
-
-    threshold = int(getattr(server_config.LLM, "OBSERVE_HASH_THRESHOLD", 10))
-    last_hash = state.get("last_hash")
-    if last_hash is not None and hamming_distance(current_hash, last_hash) < threshold:
+    if not decision.passed:
+        _log_gate(client_id, decision, meta, gate, cfg)
         cleanup_temp_images([current_image_path])
         return
 
@@ -77,8 +112,12 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
         memo = state["memo"] or "아직 관찰 기록이 없습니다. 이번이 첫 관찰입니다."
         history = [{"role": "assistant", "content": u} for u in state["recent_utterances"]]
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        window_block = ""
+        if meta.present:
+            window_block = f"[활성 창]\n{meta.process or '?'} — {meta.title or '(제목 없음)'}\n\n"
         user_content = (
             f"[지금까지의 관찰 메모]\n{memo}\n\n"
+            f"{window_block}"
             f"[현재 시간]\n{now_str}\n\n"
             "첨부된 현재 화면을 보고 지침에 따라 JSON으로 응답하십시오."
         )
@@ -93,6 +132,7 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
                 cancel=cancel_ev,
             )
 
+        llm_started = time.perf_counter()
         try:
             raw = await asyncio.wait_for(asyncio.to_thread(run_observe), timeout=30.0)
         except asyncio.TimeoutError:
@@ -102,8 +142,9 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
             logger.info(f"👀 Observe[{client_id}]: 사용자 chat에 양보 — LLM 중단")
             await send_bg_superseded(websocket, "observe_result")
             return
+        llm_ms = (time.perf_counter() - llm_started) * 1000.0
         if cancel_ev.is_set():
-            # LLM은 끝났지만 그 사이 chat이 도착했다 — 결과를 쓰지 않는다(last_hash·memo도 갱신하지 않음)
+            # LLM은 끝났지만 그 사이 chat이 도착했다 — 결과를 쓰지 않는다(게이트·memo도 갱신하지 않음)
             logger.info(f"👀 Observe[{client_id}]: 사용자 chat에 양보 — 결과 폐기")
             await send_bg_superseded(websocket, "observe_result")
             return
@@ -121,16 +162,16 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
         speak = bool(res.get("speak"))
         utterance = (res.get("utterance") or "").strip()
 
-        # LLM 호출이 성공했으므로 이 프레임을 '처리된 프레임' 기준으로 확정
-        state["last_hash"] = current_hash
-        if observation:
-            # 모델이 장황한 observation을 내도 메모/프롬프트가 무한 성장하지 않도록 상한
-            state["memo"] = observation[:500]
-
         reason = "Model decision"
         if speak and not utterance:
             speak = False
             reason = "Empty utterance"
+
+        # LLM 호출이 성공했으므로 이 프레임을 '처리된 프레임'으로 확정 (last_hash·last_process·동적 창·발화 예산)
+        gate.commit(cfg, meta, decision.current_hash, spoke=speak, rule=decision.rule)
+        if observation:
+            # 모델이 장황한 observation을 내도 메모/프롬프트가 무한 성장하지 않도록 상한
+            state["memo"] = observation[:500]
 
         emotion_res = "Neutral"
         audio_filename = None
@@ -168,7 +209,8 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
                 logger.warning("⚠️ Observe: 클라이언트가 결과 수신 전에 연결을 끊었습니다.")
             else:
                 raise
-        logger.info(f"👀 Observe[{client_id}]: speak={speak} ({reason}) / memo: {state['memo'][:60]}")
+        _log_gate(client_id, decision, meta, gate, cfg, llm_ms=llm_ms, speak=speak)
+        logger.info(f"👀 Observe[{client_id}]: memo: {state['memo'][:60]}")
 
         # 발화한 경우에만 백그라운드 이벤트로 기록 (현행 클라이언트 동작 재현)
         if speak and utterance:
