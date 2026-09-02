@@ -1,0 +1,807 @@
+[
+ {
+  "i": 121,
+  "user": "루시아야 김치찌개 레시피 좀 찾아줘",
+  "tool": "web_search",
+  "arg": "김치찌개 레시피",
+  "prior_tools": [],
+  "old_say": "김치찌개 레시피 찾아볼게요, 멜리사님!",
+  "avoid": [
+   "김치찌개 레시피 찾아볼게요, 멜리사님!"
+  ],
+  "say": "김치찌개 끓이는 법 알아볼게요!"
+ },
+ {
+  "i": 171,
+  "user": "그럼 https://ko.wikipedia.org/wiki/광합성 무슨 내용인지 봐줄래?",
+  "tool": "read_webpage",
+  "arg": "https://ko.wikipedia.org/wiki/광합성",
+  "prior_tools": [],
+  "old_say": "광합성 문서 읽어볼게요, 멜리사님!",
+  "avoid": [
+   "광합성 문서 읽어볼게요, 멜리사님!"
+  ],
+  "say": "광합성 백과 문서 열어볼게요~"
+ },
+ {
+  "i": 172,
+  "user": "루시아야, 근처 맛집 좀 찾아줘",
+  "tool": "web_search",
+  "arg": "강남역 맛집 추천",
+  "prior_tools": [],
+  "old_say": "근처 맛집 찾아볼게요, 멜리사님!",
+  "avoid": [
+   "근처 맛집 찾아볼게요, 멜리사님!"
+  ],
+  "say": "강남역 맛집 검색해 볼게요, 멜리사님!"
+ },
+ {
+  "i": 183,
+  "user": "루시아야 비트코인 시세 검색해줘 부탁해",
+  "tool": "web_search",
+  "arg": "비트코인 시세",
+  "prior_tools": [],
+  "old_say": "비트코인 시세 확인해 볼게요!",
+  "avoid": [
+   "비트코인 시세 확인해 볼게요!"
+  ],
+  "say": "비트코인 시세 바로 찾아볼게요~"
+ },
+ {
+  "i": 208,
+  "user": "혹시 https://github.com/ggml-org/llama.cpp/releases 요약해줘~",
+  "tool": "read_webpage",
+  "arg": "https://github.com/ggml-org/llama.cpp/releases",
+  "prior_tools": [],
+  "old_say": "링크 열어서 읽어볼게요~",
+  "avoid": [
+   "링크 열어서 읽어볼게요~"
+  ],
+  "say": "릴리스 페이지 열어볼게요, 멜리사님!"
+ },
+ {
+  "i": 210,
+  "user": "파이썬 몇 버전까지 나왔어?",
+  "tool": "web_search",
+  "arg": "python latest release version",
+  "prior_tools": [],
+  "old_say": "파이썬 버전 확인해 볼게요~",
+  "avoid": [
+   "파이썬 버전 확인해 볼게요~"
+  ],
+  "say": "파이썬 최신 버전 검색해 볼게요!"
+ },
+ {
+  "i": 225,
+  "user": "그럼 ln -s 사용법 검색해줘 부탁해",
+  "tool": "web_search",
+  "arg": "linux symbolic link ln -s 사용법",
+  "prior_tools": [],
+  "old_say": "ln -s 사용법 찾아볼게요!",
+  "avoid": [
+   "ln -s 사용법 찾아볼게요!"
+  ],
+  "say": "심볼릭 링크 사용법 알아볼게요!"
+ },
+ {
+  "i": 238,
+  "user": "전기차 보조금 얼마 나와?",
+  "tool": "web_search",
+  "arg": "2026 전기차 국고 보조금",
+  "prior_tools": [],
+  "old_say": "보조금 얼마인지 찾아볼게요!",
+  "avoid": [
+   "보조금 얼마인지 찾아볼게요!"
+  ],
+  "say": "국고 보조금 검색해 볼게요, 멜리사님!"
+ },
+ {
+  "i": 242,
+  "user": "https://github.com/ggml-org/llama.cpp/releases 무슨 내용인지 봐줄래?",
+  "tool": "read_webpage",
+  "arg": "https://github.com/ggml-org/llama.cpp/releases",
+  "prior_tools": [],
+  "old_say": "링크 내용 읽어볼게요, 멜리사님!",
+  "avoid": [
+   "링크 내용 읽어볼게요, 멜리사님!"
+  ],
+  "say": "깃허브 릴리스 페이지 열어볼게요!"
+ },
+ {
+  "i": 243,
+  "user": "루시아야, 요즘 음원 순위 좀 봐줘",
+  "tool": "web_search",
+  "arg": "멜론 차트 1위",
+  "prior_tools": [],
+  "old_say": "음원 순위 찾아볼게요, 멜리사님!",
+  "avoid": [
+   "음원 순위 찾아볼게요, 멜리사님!"
+  ],
+  "say": "멜론 차트 순위 확인해 볼게요!"
+ },
+ {
+  "i": 249,
+  "user": "혹시 고양이 사료 뭐가 좋아 찾아보고 자세한 건 열어서 읽어줘",
+  "tool": "web_search",
+  "arg": "고양이 사료 추천 성분",
+  "prior_tools": [],
+  "old_say": "고양이 사료 성분 찾아볼게요!",
+  "avoid": [
+   "고양이 사료 성분 찾아볼게요!",
+   "사료 페이지도 읽어볼게요~"
+  ],
+  "say": "좋은 고양이 사료 검색해 볼게요!"
+ },
+ {
+  "i": 250,
+  "user": "혹시 고양이 사료 뭐가 좋아 찾아보고 자세한 건 열어서 읽어줘",
+  "tool": "read_webpage",
+  "arg": "https://www.petclinic.co.kr/food",
+  "prior_tools": [
+   "web_search"
+  ],
+  "old_say": "사료 페이지도 읽어볼게요~",
+  "avoid": [
+   "고양이 사료 성분 찾아볼게요!",
+   "사료 페이지도 읽어볼게요~"
+  ],
+  "say": "사료 소개 페이지도 열어볼게요!"
+ },
+ {
+  "i": 253,
+  "user": "달러 환율 좀 찾아줘",
+  "tool": "web_search",
+  "arg": "원달러 환율",
+  "prior_tools": [],
+  "old_say": "잠깐만요, 환율 확인해 볼게요~",
+  "avoid": [
+   "잠깐만요, 환율 확인해 볼게요~"
+  ],
+  "say": "달러 환율 찾아볼게요, 멜리사님!"
+ },
+ {
+  "i": 260,
+  "user": "로마 제국 멸망 시기 찾아봐",
+  "tool": "web_search",
+  "arg": "서로마 제국 멸망 연도",
+  "prior_tools": [],
+  "old_say": "로마 제국 멸망 시기 찾아볼게요!",
+  "avoid": [
+   "로마 제국 멸망 시기 찾아볼게요!"
+  ],
+  "say": "서로마 멸망 연도 검색해 볼게요!"
+ },
+ {
+  "i": 262,
+  "user": "이 링크 좀 봐줘 https://docs.python.org/3/library/json.html ㅎㅎ",
+  "tool": "read_webpage",
+  "arg": "https://docs.python.org/3/library/json.html",
+  "prior_tools": [],
+  "old_say": "파이썬 문서 링크 읽어볼게요!",
+  "avoid": [
+   "파이썬 문서 링크 읽어볼게요!"
+  ],
+  "say": "json 문서 페이지 열어볼게요!"
+ },
+ {
+  "i": 289,
+  "user": "운동 초보는 뭐부터 해야 돼 검색하고 내용까지 확인해줄래? ㅎㅎ",
+  "tool": "read_webpage",
+  "arg": "https://www.momsin.co.kr/routine",
+  "prior_tools": [
+   "web_search"
+  ],
+  "old_say": "루틴 페이지도 읽어볼게요~",
+  "avoid": [
+   "루틴 페이지도 읽어볼게요~",
+   "헬스 초보 루틴 볼게요, 멜리사님!"
+  ],
+  "say": "운동 루틴 본문도 살펴볼게요!"
+ },
+ {
+  "i": 295,
+  "user": "https://arxiv.org/abs/2401.02385 이거 좀 읽어줘",
+  "tool": "read_webpage",
+  "arg": "https://arxiv.org/abs/2401.02385",
+  "prior_tools": [],
+  "old_say": "논문 링크 읽어볼게요!",
+  "avoid": [
+   "논문 링크 읽어볼게요!"
+  ],
+  "say": "논문 초록 페이지 열어볼게요~"
+ },
+ {
+  "i": 303,
+  "user": "이번엔 박스오피스 검색해줘",
+  "tool": "web_search",
+  "arg": "박스오피스 순위",
+  "prior_tools": [],
+  "old_say": "박스오피스 순위 볼게요, 멜리사님!",
+  "avoid": [
+   "박스오피스 순위 볼게요, 멜리사님!"
+  ],
+  "say": "박스오피스 순위 검색해 볼게요~"
+ },
+ {
+  "i": 316,
+  "user": "이번엔 llama cpp 버전 좀 찾아줘",
+  "tool": "web_search",
+  "arg": "llama.cpp latest release",
+  "prior_tools": [],
+  "old_say": "llama.cpp 버전 찾아볼게요!",
+  "avoid": [
+   "llama.cpp 버전 찾아볼게요!"
+  ],
+  "say": "llama.cpp 최신 버전 알아볼게요!"
+ },
+ {
+  "i": 317,
+  "user": "아이폰 신형 가격 얼마야?",
+  "tool": "web_search",
+  "arg": "아이폰 최신 모델 가격",
+  "prior_tools": [],
+  "old_say": "아이폰 가격 검색해 볼게요~",
+  "avoid": [
+   "아이폰 가격 검색해 볼게요~"
+  ],
+  "say": "아이폰 신형 가격 알아볼게요!"
+ },
+ {
+  "i": 318,
+  "user": "아 맞다 도쿄 여행 뭐 준비해야 돼?ㅎㅎ",
+  "tool": "web_search",
+  "arg": "도쿄 여행 준비물 비자",
+  "prior_tools": [],
+  "old_say": "도쿄 여행 정보 찾아볼게요, 멜리사님!",
+  "avoid": [
+   "도쿄 여행 정보 찾아볼게요, 멜리사님!"
+  ],
+  "say": "도쿄 여행 준비물 찾아볼게요~"
+ },
+ {
+  "i": 330,
+  "user": "https://blog.naver.com/lucia/223456 요약해줘",
+  "tool": "read_webpage",
+  "arg": "https://blog.naver.com/lucia/223456",
+  "prior_tools": [],
+  "old_say": "블로그 글 읽어볼게요, 멜리사님!",
+  "avoid": [
+   "블로그 글 읽어볼게요, 멜리사님!"
+  ],
+  "say": "블로그 링크 열어볼게요, 멜리사님!"
+ },
+ {
+  "i": 338,
+  "user": "루시아야 넷플릭스 요금제 얼마야 검색해서 제일 괜찮은 거 읽고 정리해줘",
+  "tool": "web_search",
+  "arg": "넷플릭스 요금제 가격",
+  "prior_tools": [],
+  "old_say": "넷플릭스 요금제 검색해 볼게요~",
+  "avoid": [
+   "넷플릭스 요금제 검색해 볼게요~",
+   "요금제 페이지도 읽어볼게요!"
+  ],
+  "say": "넷플릭스 구독료부터 찾아볼게요!"
+ },
+ {
+  "i": 363,
+  "user": "이 링크 좀 봐줘 https://docs.python.org/3/library/json.html",
+  "tool": "read_webpage",
+  "arg": "https://docs.python.org/3/library/json.html",
+  "prior_tools": [],
+  "old_say": "링크 내용 읽어볼게요, 멜리사님!",
+  "avoid": [
+   "링크 내용 읽어볼게요, 멜리사님!"
+  ],
+  "say": "보내주신 문서 열어볼게요~"
+ },
+ {
+  "i": 367,
+  "user": "그럼 이 링크 좀 봐줘 https://unity.com/releases/editor/whats-new/6000.2~",
+  "tool": "read_webpage",
+  "arg": "https://unity.com/releases/editor/whats-new/6000.2",
+  "prior_tools": [],
+  "old_say": "유니티 링크 내용 읽어볼게요!",
+  "avoid": [
+   "유니티 링크 내용 읽어볼게요!"
+  ],
+  "say": "유니티 릴리스 노트 읽어볼게요!"
+ },
+ {
+  "i": 372,
+  "user": "아 맞다 광합성 원리 좀 자세히 찾아줘 부탁해요",
+  "tool": "web_search",
+  "arg": "광합성 명반응 암반응 화학식",
+  "prior_tools": [],
+  "old_say": "광합성 원리 자세히 찾아볼게요!",
+  "avoid": [
+   "광합성 원리 자세히 찾아볼게요!"
+  ],
+  "say": "광합성 명반응 암반응 찾아볼게요!"
+ },
+ {
+  "i": 376,
+  "user": "llama.cpp 최신 릴리스 뭐야 검색하고 내용까지 확인해줄래?",
+  "tool": "web_search",
+  "arg": "llama.cpp latest release",
+  "prior_tools": [],
+  "old_say": "llama.cpp 최신 릴리스 찾아볼게요!",
+  "avoid": [
+   "llama.cpp 최신 릴리스 찾아볼게요!",
+   "릴리스 페이지도 읽어볼게요!"
+  ],
+  "say": "llama.cpp 릴리스부터 볼게요!"
+ },
+ {
+  "i": 381,
+  "user": "잠깐, 로마 제국 멸망 시기 찾아봐",
+  "tool": "web_search",
+  "arg": "서로마 제국 멸망 연도",
+  "prior_tools": [],
+  "old_say": "로마 제국 멸망 시기 찾아볼게요!",
+  "avoid": [
+   "로마 제국 멸망 시기 찾아볼게요!"
+  ],
+  "say": "서로마 멸망 시기 알아볼게요, 멜리사님!"
+ },
+ {
+  "i": 408,
+  "user": "루시아, https://docs.python.org/3/library/json.html열어서 정리해줘",
+  "tool": "read_webpage",
+  "arg": "https://docs.python.org/3/library/json.html",
+  "prior_tools": [],
+  "old_say": "파이썬 문서 링크 읽어볼게요!",
+  "avoid": [
+   "파이썬 문서 링크 읽어볼게요!"
+  ],
+  "say": "파이썬 json 문서 정리해 볼게요!"
+ },
+ {
+  "i": 411,
+  "user": "이번엔 애플 주가 얼마야?~",
+  "tool": "web_search",
+  "arg": "AAPL 주가",
+  "prior_tools": [],
+  "old_say": "애플 주가 확인해 볼게요, 멜리사님!",
+  "avoid": [
+   "애플 주가 확인해 볼게요, 멜리사님!"
+  ],
+  "say": "애플 주가 바로 검색해 볼게요~"
+ },
+ {
+  "i": 412,
+  "user": "애플 주가 얼마야 검색해서 제일 괜찮은 거 읽고 정리해줘 ㅎㅎ",
+  "tool": "web_search",
+  "arg": "AAPL 주가",
+  "prior_tools": [],
+  "old_say": "애플 주가부터 검색해 볼게요!",
+  "avoid": [
+   "애플 주가부터 검색해 볼게요!",
+   "주가 페이지도 열어볼게요~"
+  ],
+  "say": "먼저 애플 주가 찾아볼게요!"
+ },
+ {
+  "i": 421,
+  "user": "넷플릭스 요금제 얼마야 알아봐줘 — 대충 말고 본문까지 확인해서",
+  "tool": "web_search",
+  "arg": "넷플릭스 요금제 가격",
+  "prior_tools": [],
+  "old_say": "넷플릭스 요금 알아볼게요, 멜리사님!",
+  "avoid": [
+   "넷플릭스 요금 알아볼게요, 멜리사님!",
+   "요금 안내 페이지도 읽어볼게요!"
+  ],
+  "say": "넷플릭스 요금제 살펴볼게요!"
+ },
+ {
+  "i": 425,
+  "user": "야 https://ko.wikipedia.org/wiki/광합성 요약해줘...",
+  "tool": "read_webpage",
+  "arg": "https://ko.wikipedia.org/wiki/광합성",
+  "prior_tools": [],
+  "old_say": "광합성 링크 읽어볼게요, 멜리사님!",
+  "avoid": [
+   "광합성 링크 읽어볼게요, 멜리사님!"
+  ],
+  "say": "광합성 항목 열어서 볼게요!"
+ },
+ {
+  "i": 431,
+  "user": "리눅스 심볼릭 링크 어떻게 만들어 검색해서 제일 괜찮은 거 읽고 정리해줘!",
+  "tool": "web_search",
+  "arg": "linux symbolic link ln -s 사용법",
+  "prior_tools": [],
+  "old_say": "심볼릭 링크 만드는 법 찾아볼게요!",
+  "avoid": [
+   "ln 설명 문서도 읽어볼게요~",
+   "심볼릭 링크 만드는 법 찾아볼게요!"
+  ],
+  "say": "링크 거는 방법 검색해 볼게요~"
+ },
+ {
+  "i": 433,
+  "user": "루시아야 파이썬 최신 버전 뭐야?",
+  "tool": "web_search",
+  "arg": "python latest release version",
+  "prior_tools": [],
+  "old_say": "파이썬 최신 버전 알아볼게요!",
+  "avoid": [
+   "파이썬 최신 버전 알아볼게요!"
+  ],
+  "say": "파이썬 버전 한번 찾아볼게요~"
+ },
+ {
+  "i": 447,
+  "user": "ADHD가 뭐야? 좀 찾아줘",
+  "tool": "web_search",
+  "arg": "ADHD 증상 진단 기준",
+  "prior_tools": [],
+  "old_say": "ADHD가 뭔지 찾아볼게요!",
+  "avoid": [
+   "ADHD가 뭔지 찾아볼게요!"
+  ],
+  "say": "ADHD 증상 검색해 볼게요, 멜리사님!"
+ },
+ {
+  "i": 482,
+  "user": "애플 주식 시세 검색해줘 좀",
+  "tool": "web_search",
+  "arg": "AAPL 주가",
+  "prior_tools": [],
+  "old_say": "애플 주가 확인해 볼게요, 멜리사님!",
+  "avoid": [
+   "애플 주가 확인해 볼게요, 멜리사님!"
+  ],
+  "say": "애플 주식 시세 알아볼게요!"
+ },
+ {
+  "i": 483,
+  "user": "잠깐, 삼성 갤럭시 신제품 언제 나와 검색해서 제일 괜찮은 거 읽고 정리해줘",
+  "tool": "web_search",
+  "arg": "갤럭시 언팩 일정",
+  "prior_tools": [],
+  "old_say": "갤럭시 언팩 일정 검색해 볼게요!",
+  "avoid": [
+   "갤럭시 언팩 일정 검색해 볼게요!",
+   "삼성 페이지 읽어볼게요, 멜리사님!"
+  ],
+  "say": "갤럭시 신제품 출시 일정 찾아볼게요!"
+ },
+ {
+  "i": 490,
+  "user": "미안한데 원달러 환율 알려줘",
+  "tool": "web_search",
+  "arg": "원달러 환율",
+  "prior_tools": [],
+  "old_say": "잠깐만요, 환율 확인해 볼게요~",
+  "avoid": [
+   "잠깐만요, 환율 확인해 볼게요~"
+  ],
+  "say": "환율 얼마인지 알아볼게요!"
+ },
+ {
+  "i": 491,
+  "user": "루시아야 전기차 보조금 얼마 나와? ㅎㅎ",
+  "tool": "web_search",
+  "arg": "2026 전기차 국고 보조금",
+  "prior_tools": [],
+  "old_say": "전기차 보조금 알아볼게요, 멜리사님!",
+  "avoid": [
+   "전기차 보조금 알아볼게요, 멜리사님!"
+  ],
+  "say": "전기차 보조금 한번 찾아볼게요~"
+ },
+ {
+  "i": 495,
+  "user": "김치찌개 만드는 법 알려줘~",
+  "tool": "web_search",
+  "arg": "김치찌개 레시피",
+  "prior_tools": [],
+  "old_say": "김치찌개 레시피 검색해 볼게요!",
+  "avoid": [
+   "김치찌개 레시피 검색해 볼게요!"
+  ],
+  "say": "김치찌개 만드는 법 찾아볼게요~"
+ },
+ {
+  "i": 502,
+  "user": "야 광합성 원리 좀 자세히 찾아줘 검색해서 제일 괜찮은 거 읽고 정리해줘",
+  "tool": "web_search",
+  "arg": "광합성 명반응 암반응 화학식",
+  "prior_tools": [],
+  "old_say": "광합성 원리 검색해 볼게요!",
+  "avoid": [
+   "광합성 문서도 읽어볼게요!",
+   "광합성 원리 검색해 볼게요!"
+  ],
+  "say": "광합성 화학식까지 찾아볼게요!"
+ },
+ {
+  "i": 504,
+  "user": "미안한데 https://docs.python.org/3/library/json.html 요약해줘",
+  "tool": "read_webpage",
+  "arg": "https://docs.python.org/3/library/json.html",
+  "prior_tools": [],
+  "old_say": "파이썬 문서 링크 읽어볼게요!",
+  "avoid": [
+   "파이썬 문서 링크 읽어볼게요!"
+  ],
+  "say": "json 문서 내용 살펴볼게요~"
+ },
+ {
+  "i": 505,
+  "user": "그럼 휘발유 가격 검색해줘 좀",
+  "tool": "web_search",
+  "arg": "전국 평균 휘발유 가격",
+  "prior_tools": [],
+  "old_say": "휘발유 가격 찾아볼게요, 멜리사님!",
+  "avoid": [
+   "휘발유 가격 찾아볼게요, 멜리사님!"
+  ],
+  "say": "휘발유 평균 가격 검색해 볼게요!"
+ },
+ {
+  "i": 508,
+  "user": "오늘 서울 날씨 검색해서 제일 괜찮은 거 읽고 정리해줘",
+  "tool": "read_webpage",
+  "arg": "https://www.weather.go.kr/w/weather/forecast/short-term.do",
+  "prior_tools": [
+   "web_search"
+  ],
+  "old_say": "기상청 페이지도 읽어볼게요!",
+  "avoid": [
+   "기상청 페이지도 읽어볼게요!",
+   "서울 날씨부터 검색해 볼게요~"
+  ],
+  "say": "예보 페이지도 열어볼게요, 멜리사님!"
+ },
+ {
+  "i": 518,
+  "user": "야 아이폰 얼마인지 검색해줘 부탁해요",
+  "tool": "web_search",
+  "arg": "아이폰 최신 모델 가격",
+  "prior_tools": [],
+  "old_say": "아이폰 가격 검색해 볼게요, 멜리사님!",
+  "avoid": [
+   "아이폰 가격 검색해 볼게요, 멜리사님!"
+  ],
+  "say": "아이폰 얼마인지 찾아볼게요~"
+ },
+ {
+  "i": 532,
+  "user": "llama.cpp 최신 릴리스 뭐야 알아봐줘 — 대충 말고 본문까지 확인해서!",
+  "tool": "read_webpage",
+  "arg": "https://github.com/ggml-org/llama.cpp/releases",
+  "prior_tools": [
+   "web_search"
+  ],
+  "old_say": "릴리스 페이지도 읽어볼게요!",
+  "avoid": [
+   "llama.cpp 릴리스 검색할게요!",
+   "릴리스 페이지도 읽어볼게요!"
+  ],
+  "say": "릴리스 본문도 자세히 볼게요!"
+ },
+ {
+  "i": 539,
+  "user": "내 노트북 배터리 사이클 수 검색해줘...",
+  "tool": "web_search",
+  "arg": "내 노트북 배터리 사이클 수",
+  "prior_tools": [],
+  "old_say": "배터리 사이클 검색해 볼게요~",
+  "avoid": [
+   "배터리 사이클 검색해 볼게요~"
+  ],
+  "say": "배터리 사이클 확인 방법 찾아볼게요!"
+ },
+ {
+  "i": 542,
+  "user": "루시아, 이 링크 좀 봐줘 https://docs.python.org/3/library/json.html",
+  "tool": "read_webpage",
+  "arg": "https://docs.python.org/3/library/json.html",
+  "prior_tools": [],
+  "old_say": "파이썬 json 문서 읽어볼게요!",
+  "avoid": [
+   "파이썬 json 문서 읽어볼게요!"
+  ],
+  "say": "보내주신 json 문서 열어볼게요!"
+ },
+ {
+  "i": 543,
+  "user": "저기 로마 제국 멸망 시기 찾아봐 부탁해요",
+  "tool": "web_search",
+  "arg": "서로마 제국 멸망 연도",
+  "prior_tools": [],
+  "old_say": "로마 제국 멸망 시기 찾아볼게요!",
+  "avoid": [
+   "로마 제국 멸망 시기 찾아볼게요!"
+  ],
+  "say": "로마 제국이 언제 무너졌는지 찾아볼게요!"
+ },
+ {
+  "i": 545,
+  "user": "요즘 음원 순위 좀 봐줘 ㅎㅎ",
+  "tool": "web_search",
+  "arg": "멜론 차트 1위",
+  "prior_tools": [],
+  "old_say": "음원 순위 찾아볼게요, 멜리사님!",
+  "avoid": [
+   "음원 순위 찾아볼게요, 멜리사님!"
+  ],
+  "say": "요즘 음원 차트 살펴볼게요~"
+ },
+ {
+  "i": 546,
+  "user": "애플 주가 얼마야 알아봐줘 — 대충 말고 본문까지 확인해서",
+  "tool": "web_search",
+  "arg": "AAPL 주가",
+  "prior_tools": [],
+  "old_say": "애플 주가부터 검색해 볼게요!",
+  "avoid": [
+   "애플 주가부터 검색해 볼게요!",
+   "주가 페이지도 읽어볼게요, 멜리사님!"
+  ],
+  "say": "우선 애플 주가 알아볼게요~"
+ },
+ {
+  "i": 551,
+  "user": "혹시 전기차 보조금 얼마 나와 검색해서 제일 괜찮은 거 읽고 정리해줘 부탁해",
+  "tool": "read_webpage",
+  "arg": "https://ev.or.kr/subsidy",
+  "prior_tools": [
+   "web_search"
+  ],
+  "old_say": "보조금 페이지도 읽어볼게요~",
+  "avoid": [
+   "보조금 정보 검색해 볼게요!",
+   "보조금 페이지도 읽어볼게요~"
+  ],
+  "say": "보조금 안내 페이지도 열어볼게요!"
+ },
+ {
+  "i": 571,
+  "user": "루시아야, https://blog.naver.com/lucia/223456 이거 좀 읽어줘...",
+  "tool": "read_webpage",
+  "arg": "https://blog.naver.com/lucia/223456",
+  "prior_tools": [],
+  "old_say": "블로그 글 읽어볼게요, 멜리사님!",
+  "avoid": [
+   "블로그 글 읽어볼게요, 멜리사님!"
+  ],
+  "say": "블로그 본문 살펴볼게요~"
+ },
+ {
+  "i": 580,
+  "user": "https://news.naver.com/article/001/0014882910 무슨 내용인지 봐줄래? 부탁해",
+  "tool": "read_webpage",
+  "arg": "https://news.naver.com/article/001/0014882910",
+  "prior_tools": [],
+  "old_say": "링크 내용 확인해 볼게요!",
+  "avoid": [
+   "링크 내용 확인해 볼게요!"
+  ],
+  "say": "기사 페이지 열어볼게요, 멜리사님!"
+ },
+ {
+  "i": 584,
+  "user": "루시아, OpenMascotAI 공식 판매가 뭐라고 나오는지 봐줘...",
+  "tool": "web_search",
+  "arg": "OpenMascotAI 공식 판매가",
+  "prior_tools": [],
+  "old_say": "공식 판매가 찾아볼게요, 멜리사님!",
+  "avoid": [
+   "공식 판매가 찾아볼게요, 멜리사님!"
+  ],
+  "say": "공식 판매 가격 검색해 볼게요~"
+ },
+ {
+  "i": 600,
+  "user": "그럼 고양이 사료 뭐가 좋아?~",
+  "tool": "web_search",
+  "arg": "고양이 사료 추천 성분",
+  "prior_tools": [],
+  "old_say": "고양이 사료 성분 찾아볼게요!",
+  "avoid": [
+   "고양이 사료 성분 찾아볼게요!"
+  ],
+  "say": "고양이 사료 추천 알아볼게요~"
+ },
+ {
+  "i": 607,
+  "user": "루시아, 원달러 환율 알려줘",
+  "tool": "web_search",
+  "arg": "원달러 환율",
+  "prior_tools": [],
+  "old_say": "원달러 환율 확인해 볼게요~",
+  "avoid": [
+   "원달러 환율 확인해 볼게요~"
+  ],
+  "say": "원달러 환율 바로 살펴볼게요!"
+ },
+ {
+  "i": 610,
+  "user": "그럼 다음 올림픽 개최지 검색해죠",
+  "tool": "web_search",
+  "arg": "다음 하계 올림픽 개최지",
+  "prior_tools": [],
+  "old_say": "다음 올림픽 개최지 검색해 볼게요!",
+  "avoid": [
+   "다음 올림픽 개최지 검색해 볼게요!"
+  ],
+  "say": "하계 올림픽 개최 도시 찾아볼게요!"
+ },
+ {
+  "i": 614,
+  "user": "그럼 김치찌개 레시피 좀 찾아줘 알아봐줘 — 대충 말고 본문까지 확인해서!",
+  "tool": "web_search",
+  "arg": "김치찌개 레시피",
+  "prior_tools": [],
+  "old_say": "김치찌개 레시피 찾아볼게요~",
+  "avoid": [
+   "김치찌개 레시피 찾아볼게요~",
+   "레시피 본문도 읽어볼게요!"
+  ],
+  "say": "김치찌개 레시피 살펴볼게요, 멜리사님!"
+ },
+ {
+  "i": 619,
+  "user": "미안한데 루시아 3.0 출시일 뭐라고 나오는지 봐줘...",
+  "tool": "web_search",
+  "arg": "루시아 3.0 출시일",
+  "prior_tools": [],
+  "old_say": "출시일 바로 확인해 볼게요!",
+  "avoid": [
+   "출시일 바로 확인해 볼게요!"
+  ],
+  "say": "출시일 언제인지 찾아볼게요~"
+ },
+ {
+  "i": 636,
+  "user": "https://news.naver.com/article/001/0014882910 뭐라고 써 있어?",
+  "tool": "read_webpage",
+  "arg": "https://news.naver.com/article/001/0014882910",
+  "prior_tools": [],
+  "old_say": "멜리사님, 링크 내용 읽어볼게요!",
+  "avoid": [
+   "멜리사님, 링크 내용 읽어볼게요!"
+  ],
+  "say": "뉴스 기사 읽어볼게요, 멜리사님!"
+ },
+ {
+  "i": 641,
+  "user": "루시아야, https://news.naver.com/article/001/0014882910 요약해줘 ㅎㅎ",
+  "tool": "read_webpage",
+  "arg": "https://news.naver.com/article/001/0014882910",
+  "prior_tools": [],
+  "old_say": "보내주신 링크 읽어볼게요!",
+  "avoid": [
+   "보내주신 링크 읽어볼게요!"
+  ],
+  "say": "기사 내용 정리해 볼게요~"
+ },
+ {
+  "i": 650,
+  "user": "잠깐, 주택담보대출 금리 검색해줘 부탁해",
+  "tool": "web_search",
+  "arg": "주택담보대출 금리",
+  "prior_tools": [],
+  "old_say": "주택담보대출 금리 검색해 볼게요!",
+  "avoid": [
+   "주택담보대출 금리 검색해 볼게요!"
+  ],
+  "say": "주담대 금리 알아볼게요, 멜리사님!"
+ },
+ {
+  "i": 660,
+  "user": "https://www.weather.go.kr/w/weather/forecast/short-term.do 열어서 정리해줘",
+  "tool": "read_webpage",
+  "arg": "https://www.weather.go.kr/w/weather/forecast/short-term.do",
+  "prior_tools": [],
+  "old_say": "링크 열어서 정리해 볼게요!",
+  "avoid": [
+   "링크 열어서 정리해 볼게요!"
+  ],
+  "say": "기상청 예보 페이지 열어볼게요!"
+ }
+]
