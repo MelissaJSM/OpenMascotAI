@@ -68,3 +68,16 @@ def test_disabled_does_nothing(fast, monkeypatch):
     monkeypatch.setattr(server_config.LLM, "MEMORY_SUMMARY_ENABLE", False)
     sw.schedule()
     assert not fast.done.wait(0.2)
+
+
+def test_run_does_not_null_a_newer_timer(fast):
+    """발화한 옛 타이머의 _run은 그 사이 schedule()이 건 새 타이머를 지우지 않는다(타이머 동일성 가드)."""
+    sw._yield.clear()                               # 앞 테스트의 양보 표시(픽스처 teardown) 제거
+    newer = threading.Timer(60, lambda: None)      # 시작하지 않은 자리표시자 — 현재 스레드가 아니다
+    sw._timer = newer
+    try:
+        sw._run()                                   # 메인 스레드에서 직접 호출 = 옛 타이머의 발화
+        assert sw._timer is newer                   # 새 예약은 그대로
+        assert fast.done.is_set()                   # 요약 자체는 정상 실행
+    finally:
+        sw._timer = None

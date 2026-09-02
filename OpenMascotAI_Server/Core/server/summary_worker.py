@@ -50,15 +50,20 @@ def yield_to_chat() -> None:
 def _run() -> None:
     global _timer
     with _lock:
-        _timer = None
+        # Timer는 Thread라 current_thread()가 곧 방금 발화한 타이머다 — 발화 직후 schedule()이
+        # 더 새 타이머를 걸었으면 그것을 지우지 않는다(옛 발화가 새 예약을 고아로 만드는 레이스).
+        if _timer is threading.current_thread():
+            _timer = None
     if _yield.is_set():
         return
-    db = DatabaseManager()
+    db = None
     try:
+        db = DatabaseManager()
         memory.run_pending_summary(
             db, llm_handler.GLOBAL_TOKENIZER,
             functools.partial(llm_handler.run_summary_request, cancel=_yield))
     except Exception as e:
         logger.warning(f"⚠️ 롤링 요약 워커 실패(다음 턴에 재시도): {e}")
     finally:
-        db.close()
+        if db is not None:
+            db.close()
