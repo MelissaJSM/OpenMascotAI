@@ -2,7 +2,10 @@ import os
 import re
 
 import Core.runtime.server_config as server_config
-from Core.manager.registry import build_default_registry, build_essential_registry
+from Core.manager.registry import (
+    build_default_registry, build_essential_registry, build_lora_items,
+    lora_filename, lora_items_payload, LORA_CHARACTERS, LORA_FILENAME_RULE,
+)
 
 # Legacy exllamav3 bpw naming looked like "..._2_0", "..._4_0", "..._6_0", "..._8_0"
 # (a single digit, then "_0"). GGUF quant names like "Q8_0" also contain the
@@ -127,3 +130,51 @@ def test_hf_items_use_server_load_paths():
     assert items["Emotion"].source == "MelissaJ/koelectra-emotion-7-emotion-base-onnx"
     assert items["Emotion"].save_dir == server_config.EMOTION.LOCATION_EMOTION
     assert "Router" not in items
+
+
+# ── LoRA 등록부 (스펙 2026-09-02 llm-model-dropdown §5) ────────────────────
+
+def test_lora_items_cover_characters_times_sizes_in_order():
+    items = build_lora_items()
+    sizes = build_default_registry().items
+    assert [c for c, _ in LORA_CHARACTERS] == ["lucia", "hiyori"]
+    assert len(items) == 10
+    assert [i.key for i in items][:5] == [f"Lora_lucia_{s}" for s in sizes]
+    assert [i.key for i in items][5:] == [f"Lora_hiyori_{s}" for s in sizes]
+    for item in items:
+        _, character, size_key = item.key.split("_", 2)
+        assert item.kind == "hf_files"
+        assert item.files == (lora_filename(character, size_key),)
+        # 저장 위치 = 해당 모델 폴더 — LLM 탭 LoRA 드롭다운이 그 폴더만 보기 때문
+        assert item.save_dir == os.path.join(server_config.DOWNLOAD_DIR, "LLM", size_key)
+
+
+def test_lora_items_take_explicit_download_dir():
+    """DownloadManager는 자기 save_dir을 넘긴다 — 전역 DOWNLOAD_DIR 대신 그 루트 아래 LLM/<사이즈>."""
+    items = build_lora_items("X:/Models")
+    assert items[0].save_dir == os.path.join("X:/Models", "LLM", "Gemma4_e2b")
+
+
+def test_lora_filename_rule_is_character_dash_lowercase_size():
+    assert lora_filename("lucia", "Gemma4_31b") == "lucia-gemma4_31b.lora.gguf"
+    assert lora_filename("hiyori", "Gemma4_26b_a4b") == "hiyori-gemma4_26b_a4b.lora.gguf"
+    assert LORA_FILENAME_RULE == "{캐릭터}-{모델키 소문자}.lora.gguf"
+
+
+def test_lora_items_are_not_in_essential_registry():
+    """필수 파일 일괄 다운로드에 딸려가면 안 된다 — 선택 항목(Asr17과 같은 부류)."""
+    keys = {i.key for i in build_essential_registry(system="Windows")}
+    assert not any(k.startswith("Lora_") for k in keys)
+
+
+def test_lora_items_payload_has_title_and_tooltip_from_rule():
+    payload = lora_items_payload()
+    assert [p["key"] for p in payload][0] == "Lora_lucia_Gemma4_e2b"
+    last = payload[-1]
+    assert last["key"] == "Lora_hiyori_Gemma4_31b"
+    assert last["title"] == "히요리 LoRA — Gemma4 31B"
+    assert "Models/LLM/Gemma4_31b/" in last["tooltip"]
+    assert "hiyori-gemma4_31b.lora.gguf" in last["tooltip"]
+    assert "(미업로드)" in last["tooltip"]            # LORA_REPOS가 비어 있는 동안
+    assert "{캐릭터}-{모델키 소문자}.lora.gguf" in last["tooltip"]
+    assert set(payload[0]) == {"key", "title", "tooltip"}

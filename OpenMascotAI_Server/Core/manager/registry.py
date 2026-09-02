@@ -30,6 +30,15 @@ _QAT_SIZE_KEYS = [
     "Gemma4_31b",
 ]
 
+# 사이즈 키 → 표시 라벨 (library.js ROW_TITLES의 "(QAT)" 접미 제외 부분과 같다)
+_QAT_SIZE_LABELS = {
+    "Gemma4_e2b": "Gemma4 E2B",
+    "Gemma4_e4b": "Gemma4 E4B",
+    "Gemma4_12b": "Gemma4 12B",
+    "Gemma4_26b_a4b": "Gemma4 26B-A4B",
+    "Gemma4_31b": "Gemma4 31B",
+}
+
 
 def build_default_registry() -> ModelRegistry:
     # GGUF 리포지토리 ID는 사용자가 변환/업로드하는 대로 채운다.
@@ -133,3 +142,56 @@ def build_asr_optional_item() -> EssentialItem:
         files=("Qwen3-ASR-1.7B-Q8_0.gguf",
                "mmproj-Qwen3-ASR-1.7B-Q8_0.gguf"),
     )
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# LoRA 등록부 (라이브러리 탭 "LoRA" 하위 탭) — 스펙 2026-09-02 llm-model-dropdown §5
+# 캐릭터당 HF 리포 1개, 그 안에 Gemma4 사이즈별 파일 1개. 저장 위치는 해당 모델 폴더
+# (Models/LLM/<사이즈 키>/)라 LLM 탭의 LoRA 드롭다운(폴더 안 *lora*.gguf)에 바로 뜬다.
+# 리포 ID가 빈 문자열이면 미업로드 — 잡은 안내만 보고한다(HfFilesJob 가드).
+# ──────────────────────────────────────────────────────────────────────────────
+LORA_CHARACTERS = (("lucia", "루시아"), ("hiyori", "히요리"))
+LORA_REPOS = {"lucia": "", "hiyori": ""}   # 업로드 후 "MelissaJ/lucia-gemma4-lora-gguf" 형태로 채운다
+LORA_FILENAME_RULE = "{캐릭터}-{모델키 소문자}.lora.gguf"
+
+
+def lora_filename(character: str, size_key: str) -> str:
+    """LoRA GGUF 파일명 규칙 — LORA_FILENAME_RULE의 단일 구현. UI 툴팁이 이 규칙을 안내한다."""
+    return f"{character}-{size_key.lower()}.lora.gguf"
+
+
+def _lora_pairs():
+    """LoRA 항목 순서의 단일 출처 — 캐릭터 × 사이즈 (루시아 5 → 히요리 5)."""
+    for character, label in LORA_CHARACTERS:
+        for size_key in _QAT_SIZE_KEYS:
+            yield character, label, size_key
+
+
+def build_lora_items(download_dir: Optional[str] = None) -> List[EssentialItem]:
+    """캐릭터 × 사이즈 순(루시아 5 → 히요리 5)의 선택 다운로드 항목 10개.
+    download_dir: 저장 루트(기본 server_config.DOWNLOAD_DIR) — DownloadManager가 자기 save_dir을 넘긴다."""
+    base = download_dir or server_config.DOWNLOAD_DIR
+    items: List[EssentialItem] = []
+    for character, _label, size_key in _lora_pairs():
+        items.append(EssentialItem(
+            key=f"Lora_{character}_{size_key}", kind="hf_files",
+            source=LORA_REPOS[character],
+            save_dir=os.path.join(base, "LLM", size_key),
+            files=(lora_filename(character, size_key),),
+        ))
+    return items
+
+
+def lora_items_payload() -> list:
+    """관리 UI(/api/state.lora_items)가 행을 그릴 재료 — 키·제목·툴팁을 서버가 만든다
+    (JS에 파일명 규칙을 중복 기재하지 않는다). 순서는 build_lora_items와 같다."""
+    out = []
+    for (character, label, size_key), item in zip(_lora_pairs(), build_lora_items()):
+        repo = item.source or "(미업로드)"
+        out.append({
+            "key": item.key,
+            "title": f"{label} LoRA — {_QAT_SIZE_LABELS[size_key]}",
+            "tooltip": (f"저장 위치: Models/LLM/{size_key}/ · 파일명: {item.files[0]} · 리포: {repo}"
+                        f" · 규칙: {LORA_FILENAME_RULE}"),
+        })
+    return out

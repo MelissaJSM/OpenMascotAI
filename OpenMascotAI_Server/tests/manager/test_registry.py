@@ -68,3 +68,17 @@ def test_speaker_label_and_web_row():
 
     speaker_title = re.search(r'Speaker:\s*"([^"]+)"', m.group(1))
     assert speaker_title and speaker_title.group(1) == "화자 인식 모델 (내 목소리만 듣기)"
+
+
+def test_qat_size_labels_match_library_row_titles():
+    """LoRA 행 제목(_QAT_SIZE_LABELS)과 QAT 행 제목(ROW_TITLES)은 '(QAT)' 접미만 달라야 한다 —
+    JS 쪽 라벨만 고치면 LoRA 행이 옛 이름을 달고 나온다."""
+    from Core.manager.registry import _QAT_SIZE_LABELS
+
+    with open(LIBRARY_JS, encoding="utf-8") as f:
+        source = f.read()
+    m = re.search(r"const\s+ROW_TITLES\s*=\s*\{(.*?)\n\};", source, re.S)
+    assert m, "library.js에서 ROW_TITLES 선언을 찾지 못했습니다"
+    titles = dict(re.findall(r'(\w+):\s*"([^"]+)"', m.group(1)))
+    for key, label in _QAT_SIZE_LABELS.items():
+        assert titles[key] == f"{label} (QAT)", key
