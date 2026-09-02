@@ -13,6 +13,7 @@ import Core.server.audio_store as audio_store
 import Core.server.handlers as handlers
 import Core.runtime.server_config as server_config
 from Core.server.frame_gate import compute_dhash
+from Core.server.stream_session import bg_sessions
 
 
 class FakeWebSocket:
@@ -205,6 +206,83 @@ def test_tts_enabled_writes_audio_and_url(observe_env, monkeypatch, tmp_path):
     assert res["audio_filename"] in res["audio_url"]
     saved = audio_dir / res["audio_filename"]
     assert saved.exists() and saved.read_bytes() == b"RIFFfake"
+
+
+def test_cancelled_llm_sends_superseded_and_keeps_state(observe_env, monkeypatch):
+    """LLM 도중 chat 도착(LLMCancelled) — TTS·발화·로그 없이 superseded 프레임, 관찰 상태 불변."""
+    monkeypatch.setattr(server_config.TTS, "TTS_MODE", 1)
+    tts = []
+    monkeypatch.setattr(handlers.observe, "text_to_speech", lambda t, e: tts.append(t) or b"WAV")
+    logged = []
+
+    async def fake_log(*a, **k):
+        logged.append(a)
+
+    monkeypatch.setattr(handlers.observe, "record_log", fake_log)
+
+    def fake_llm(**kw):
+        assert kw["cancel"] is not None
+        raise handlers.observe.LLMCancelled()
+
+    monkeypatch.setattr(handlers.observe, "generate_llm_response", fake_llm)
+    handlers.client_states["c1"] = _fresh_state(memo="기존 메모")
+
+    ws = FakeWebSocket()
+    asyncio.run(handlers.handle_observe(ws, "c1", {"image_id": observe_env.image_id}, conn_key="c1:k"))
+
+    assert len(ws.sent) == 1
+    assert ws.sent[0]["op"] == "observe_result"
+    assert ws.sent[0]["should_speak"] is False and ws.sent[0]["reason"] == "superseded"
+    state = handlers.client_states["c1"]
+    assert state["memo"] == "기존 메모" and state["last_hash"] is None
+    assert list(state["recent_utterances"]) == [] and state["is_processing"] is False
+    assert tts == [] and logged == []
+    assert not os.path.exists(observe_env.image_path)
+
+
+def test_cancel_after_llm_skips_tts_and_speech(observe_env, monkeypatch):
+    """LLM은 끝났지만 그 사이 chat이 도착(cancel 세트) — 결과를 쓰지 않고 superseded."""
+    monkeypatch.setattr(server_config.TTS, "TTS_MODE", 1)
+    tts = []
+    monkeypatch.setattr(handlers.observe, "text_to_speech", lambda t, e: tts.append(t) or b"WAV")
+
+    def fake_llm(**kw):
+        kw["cancel"].set()          # bg_sessions.cancel이 LLM 도중 불린 것과 같다
+        return json.dumps({"observation": "새 관찰", "speak": True, "utterance": "말할래요"})
+
+    monkeypatch.setattr(handlers.observe, "generate_llm_response", fake_llm)
+    handlers.client_states["c1"] = _fresh_state(memo="기존 메모")
+
+    ws = FakeWebSocket()
+    asyncio.run(handlers.handle_observe(ws, "c1", {"image_id": observe_env.image_id}, conn_key="c1:k"))
+
+    assert ws.sent[0]["should_speak"] is False and ws.sent[0]["reason"] == "superseded"
+    assert handlers.client_states["c1"]["memo"] == "기존 메모"
+    assert list(handlers.client_states["c1"]["recent_utterances"]) == []
+    assert tts == []
+
+
+def test_bg_session_registered_during_llm_and_released_after(observe_env, monkeypatch):
+    seen = {}
+
+    def fake_llm(**kw):
+        seen["active"] = bg_sessions.cancel("c1:k")     # 진행 중 등록돼 있어야 True — 그리고 이 호출로 취소됨
+        raise handlers.observe.LLMCancelled()
+
+    monkeypatch.setattr(handlers.observe, "generate_llm_response", fake_llm)
+    ws = FakeWebSocket()
+    asyncio.run(handlers.handle_observe(ws, "c1", {"image_id": observe_env.image_id}, conn_key="c1:k"))
+    assert seen["active"] is True
+    assert bg_sessions.cancel("c1:k") is False          # finally의 end로 정리됨
+
+
+def test_without_conn_key_still_works(observe_env, monkeypatch):
+    """conn_key 없이(구 호출부·단위 테스트) 불러도 레지스트리 없이 정상 동작."""
+    monkeypatch.setattr(handlers.observe, "generate_llm_response",
+                        lambda **kw: json.dumps({"observation": "o", "speak": False, "utterance": ""}))
+    ws = FakeWebSocket()
+    asyncio.run(handlers.handle_observe(ws, "c1", {"image_id": observe_env.image_id}))
+    assert ws.sent[0]["should_speak"] is False and ws.sent[0]["reason"] == "Model decision"
 
 
 def test_server_app_imports_like_production():

@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import re
+import threading
 from collections import deque
 from datetime import datetime
 
@@ -14,17 +15,18 @@ from fastapi import WebSocket
 
 import Core.runtime.server_config as server_config
 from Core.ai.emotion_analyzer import analyze_emotion
-from Core.ai.llm_handler import generate_llm_response, InputTypeValue
+from Core.ai.llm_handler import generate_llm_response, InputTypeValue, LLMCancelled
 from Core.ai.tts_client import text_to_speech
 from Core.server.audio_store import TEMP_IMAGE_PATH, store_wav
 from Core.server.connection import client_states
 from Core.server.frame_gate import compute_dhash, hamming_distance
-from Core.server.handlers.common import cleanup_temp_images, record_log
+from Core.server.handlers.common import cleanup_temp_images, record_log, send_bg_superseded
+from Core.server.stream_session import bg_sessions
 
 logger = logging.getLogger("server.handlers")
 
 
-async def handle_observe(websocket: WebSocket, client_id: str, data: dict):
+async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_key: str = ""):
     current_image_id = data.get("image_id")
     if not current_image_id:
         return
@@ -65,6 +67,12 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict):
         return
 
     state["is_processing"] = True
+    # 사용자 chat이 도착하면 리더가 bg_sessions.cancel로 이 턴을 끊는다(스펙 §4-3).
+    # conn_key가 없으면(구 호출부·단위 테스트) 레지스트리 없이 로컬 이벤트만 쓴다.
+    bg_turn = None
+    cancel_ev = threading.Event()
+    if conn_key:
+        bg_turn, cancel_ev = bg_sessions.begin(conn_key)
     try:
         memo = state["memo"] or "아직 관찰 기록이 없습니다. 이번이 첫 관찰입니다."
         history = [{"role": "assistant", "content": u} for u in state["recent_utterances"]]
@@ -82,12 +90,22 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict):
                 inputType=InputTypeValue.OBSERVE,
                 emotion="",
                 image_paths=[current_image_path],
+                cancel=cancel_ev,
             )
 
         try:
             raw = await asyncio.wait_for(asyncio.to_thread(run_observe), timeout=30.0)
         except asyncio.TimeoutError:
             logger.warning("⚠️ Observe: LLM 타임아웃 (30초). 틱 무시, 상태 변경 없음.")
+            return
+        except LLMCancelled:
+            logger.info(f"👀 Observe[{client_id}]: 사용자 chat에 양보 — LLM 중단")
+            await send_bg_superseded(websocket, "observe_result")
+            return
+        if cancel_ev.is_set():
+            # LLM은 끝났지만 그 사이 chat이 도착했다 — 결과를 쓰지 않는다(last_hash·memo도 갱신하지 않음)
+            logger.info(f"👀 Observe[{client_id}]: 사용자 chat에 양보 — 결과 폐기")
+            await send_bg_superseded(websocket, "observe_result")
             return
 
         try:
@@ -159,6 +177,8 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict):
     except Exception as e:
         logger.exception(f"⚠️ Observe Error: {e}")
     finally:
+        if bg_turn is not None:
+            bg_sessions.end(conn_key, bg_turn)
         # 프레임 파일은 어떤 경로로든 이 틱이 끝나면 즉시 삭제한다 (과거 이미지 보관 없음)
         cleanup_temp_images([current_image_path])
         if client_id in client_states:

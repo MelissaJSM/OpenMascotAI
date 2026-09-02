@@ -6,20 +6,22 @@ import asyncio
 import logging
 import os
 import re
+import threading
 
 from fastapi import WebSocket
 
 import Core.runtime.server_config as server_config
 from Core.ai.emotion_analyzer import analyze_emotion
-from Core.ai.llm_handler import generate_llm_response, InputTypeValue
+from Core.ai.llm_handler import generate_llm_response, InputTypeValue, LLMCancelled
 from Core.ai.tts_client import text_to_speech
 from Core.server.audio_store import TEMP_IMAGE_PATH, store_wav
-from Core.server.handlers.common import cleanup_temp_images, record_log
+from Core.server.handlers.common import cleanup_temp_images, record_log, send_bg_superseded
+from Core.server.stream_session import bg_sessions
 
 logger = logging.getLogger("server.handlers")
 
 
-async def handle_notification(websocket: WebSocket, client_id: str, data: dict):
+async def handle_notification(websocket: WebSocket, client_id: str, data: dict, conn_key: str = ""):
     app_name = data.get("app_name", "System")
     content = data.get("content", "")
     image_id = data.get("image_id")
@@ -49,19 +51,24 @@ async def handle_notification(websocket: WebSocket, client_id: str, data: dict):
         "JSON을 출력하지 말고 자연스럽게 말하세요."
     )
 
-    def process_notification():
-        # LLM 호출
+    bg_turn = None
+    cancel_ev = threading.Event()
+    if conn_key:
+        bg_turn, cancel_ev = bg_sessions.begin(conn_key)
+
+    def run_llm():
         llm_out = generate_llm_response(
             user_input=prompt,
             recent_conversation=[],
-            inputType=InputTypeValue.NOTIFICATION, # 🔥 [여기!] CHAT 대신 NOTIFICATION 으로 수정
+            inputType=InputTypeValue.NOTIFICATION,
             emotion="Neutral",
-            image_paths=valid_paths
+            image_paths=valid_paths,
+            cancel=cancel_ev,
         )
-        
         # 앞뒤 따옴표 및 Lucia: 같은 태그 제거
-        message = llm_out.replace('"', '').replace("Lucia:", "").strip()
+        return llm_out.replace('"', '').replace("Lucia:", "").strip()
 
+    def process_tts(message):
         # TTS 변환 및 감정 추출
         tts_text = re.sub(r'[^\u0000-\uFFFF]', '', message)
         emo_out = analyze_emotion(message)
@@ -70,12 +77,21 @@ async def handle_notification(websocket: WebSocket, client_id: str, data: dict):
         if server_config.TTS.TTS_MODE != 0 and message:
             wav_bytes = text_to_speech(tts_text, emo_out)
 
-        return message, emo_out, wav_bytes
+        return emo_out, wav_bytes
 
     try:
-        # 비동기 스레드에서 처리
-        message, emo_out, wav_bytes = await asyncio.to_thread(process_notification)
-        
+        try:
+            message = await asyncio.to_thread(run_llm)
+        except LLMCancelled:
+            logger.info(f"🔔 Notification[{client_id}]: 사용자 chat에 양보 — LLM 중단")
+            await send_bg_superseded(websocket, "notification_result")
+            return
+        if cancel_ev.is_set():
+            logger.info(f"🔔 Notification[{client_id}]: 사용자 chat에 양보 — 결과 폐기")
+            await send_bg_superseded(websocket, "notification_result")
+            return
+        emo_out, wav_bytes = await asyncio.to_thread(process_tts, message)
+
         audio_filename = None
         audio_url = None
 
@@ -101,5 +117,7 @@ async def handle_notification(websocket: WebSocket, client_id: str, data: dict):
     except Exception as e:
         logger.warning(f"⚠️ Notification Handling Failed: {e}")
     finally:
+        if bg_turn is not None:
+            bg_sessions.end(conn_key, bg_turn)
         # 사용 완료된 임시 이미지 삭제
         cleanup_temp_images(valid_paths)
