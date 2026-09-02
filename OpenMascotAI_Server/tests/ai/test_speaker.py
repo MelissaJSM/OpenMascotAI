@@ -13,3 +13,81 @@ import Core.runtime.server_config as server_config
 def test_speaker_config_constants():
     assert server_config.SPEAKER.LOCATION_SPEAKER.endswith(os.path.join("Lib", "Speaker"))
     assert server_config.SPEAKER.MODEL_FILE.endswith(".onnx")
+
+
+from Core.ai import speaker
+from wavgen import make_wav
+
+
+def test_decode_wav_ok():
+    samples = speaker.decode_wav(make_wav(2.0))
+    assert samples.dtype == np.float32
+    assert len(samples) == 32000
+    assert -1.0 <= samples.min() and samples.max() <= 1.0
+    assert speaker.duration_seconds(samples) == pytest.approx(2.0)
+
+
+@pytest.mark.parametrize("kw", [{"rate": 44100}, {"channels": 2}, {"width": 1}])
+def test_decode_wav_rejects_wrong_format(kw):
+    with pytest.raises(speaker.SpeakerFormatError):
+        speaker.decode_wav(make_wav(1.0, **kw))
+
+
+def test_decode_wav_rejects_garbage():
+    with pytest.raises(speaker.SpeakerFormatError):
+        speaker.decode_wav(b"RIFFfakewav")
+
+
+def test_similarity_and_mean():
+    a = np.array([1.0, 0.0, 0.0]); b = np.array([0.0, 1.0, 0.0]); c = np.array([2.0, 0.0, 0.0])
+    assert speaker.similarity(a, b) == pytest.approx(0.0)
+    assert speaker.similarity(a, c) == pytest.approx(1.0)      # 크기 무관(정규화)
+    m = speaker.mean_embedding([a, c])
+    assert np.linalg.norm(m) == pytest.approx(1.0)
+    assert speaker.similarity(m, a) == pytest.approx(1.0)
+
+
+def test_check_consistency_finds_outlier():
+    good = [np.array([1.0, 0.1 * i, 0.0]) for i in range(4)]
+    bad = np.array([0.0, 0.0, 1.0])
+    assert speaker.check_consistency(good + [bad]) == 4
+    assert speaker.check_consistency(good) is None
+    assert speaker.check_consistency([good[0]]) is None
+
+
+def test_loo_similarities():
+    embs = [np.array([1.0, 0.0]), np.array([1.0, 0.0]), np.array([0.0, 1.0])]
+    sims = speaker.loo_similarities(embs)
+    assert len(sims) == 3
+    assert sims[0] == pytest.approx(speaker.similarity(embs[0], speaker.mean_embedding(embs[1:])))
+
+
+def test_suggest_threshold_clamps():
+    assert speaker.suggest_threshold([]) == 0.55
+    assert speaker.suggest_threshold([0.70, 0.62, 0.65]) == pytest.approx(0.57)   # min - 0.05
+    assert speaker.suggest_threshold([0.20]) == 0.30
+    assert speaker.suggest_threshold([0.99]) == 0.80
+
+
+def test_window_similarities_uses_embed_fn():
+    calls = []
+    def fake_embed(s):
+        calls.append(len(s)); return np.array([1.0, 0.0])
+    ref = np.array([1.0, 0.0])
+    samples = np.zeros(int(16000 * 4.5), dtype=np.float32)   # 4.5초 → 2초 창·1초 간격 = 3개
+    sims = speaker.window_similarities(samples, ref, embed_fn=fake_embed)
+    assert sims == pytest.approx([1.0, 1.0, 1.0])
+    assert calls == [32000, 32000, 32000]
+    short = np.zeros(16000, dtype=np.float32)                  # 창보다 짧으면 통째 1개
+    assert len(speaker.window_similarities(short, ref, embed_fn=fake_embed)) == 1
+
+
+def test_build_profile_and_flags():
+    embs = [np.array([1.0, 0.0]), np.array([0.9, 0.1])]
+    p = speaker.build_profile(embs, "m.onnx")
+    assert p["model"] == "m.onnx" and p["dim"] == 2
+    assert len(p["embedding"]) == 2 and len(p["samples"]) == 2
+    assert 0.0 < p["self_similarity"]["min"] <= p["self_similarity"]["mean"] <= 1.0
+    assert speaker.is_enrolled(p) and not speaker.is_stale(p, "m.onnx")
+    assert speaker.is_stale(p, "other.onnx")
+    assert not speaker.is_enrolled({}) and not speaker.is_stale({}, "m.onnx")
