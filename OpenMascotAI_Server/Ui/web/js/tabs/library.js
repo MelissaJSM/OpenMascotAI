@@ -1,6 +1,6 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/library.js
-// 라이브러리 탭 — 필수 파일 6행 + Gemma4_QAT 5행 다운로드 UI.
+// 라이브러리 탭 — 필수 파일 6행 + Gemma4_QAT 5행 + LoRA 10행(서버 lora_items) 다운로드 UI.
 // 기존 PyQt 위젯(Ui/untitled.ui 다운로드 그룹박스 10개 + Ui/download_controller.py +
 // Ui/download_task.py·archive_download_task.py)을 1:1로 옮겼다.
 //   · 진행 상황은 서버가 소유한다 — 이 파일은 렌더와 이벤트 배선만 한다
@@ -70,6 +70,7 @@ export function init(state) {
     <div class="row">
       <button id="lib-subtab-essential" class="accent">필수 파일</button>
       <button id="lib-subtab-qat">Gemma4_QAT</button>
+      <button id="lib-subtab-lora">LoRA</button>
     </div>
     <div id="lib-view-essential">
       <div class="card">
@@ -80,6 +81,13 @@ export function init(state) {
     </div>
     <div id="lib-view-qat" style="display:none">
       ${QAT_KEYS.map(rowHtml).join("")}
+    </div>
+    <div id="lib-view-lora" style="display:none">
+      <div class="card">
+        <div class="row"><h3>캐릭터 LoRA</h3></div>
+        <div class="row"><span class="muted">모델 폴더(Models/LLM/&lt;모델&gt;/) 안에 저장됩니다. 받은 뒤 LLM 탭의 LoRA 드롭다운에서 고르세요. 각 행에 마우스를 올리면 파일명 규칙이 보입니다.</span></div>
+      </div>
+      ${loraItems(state).map((item) => rowHtml(item.key)).join("")}
     </div>`;
 
   // 제목은 전부 textContent로 세운다 (innerHTML에 서버발 문자열을 절대 넣지 않는다).
@@ -89,18 +97,42 @@ export function init(state) {
   }
   setLlamaTitle(state && state.llama_installed_build);
 
+  // LoRA 행 제목·툴팁은 서버 페이로드 그대로 — textContent/title 속성으로만 싣는다(innerHTML 금지).
+  for (const item of loraItems(state)) {
+    setTitle(item.key, item.title || "");
+    const row = document.getElementById(`lib-row-${item.key}`);
+    if (row) row.title = item.tooltip || "";
+  }
+
   // 초기 상태 복원 — state.downloads[key] 스냅샷 (Core/manager/downloads.snapshot)
   const downloads = (state && state.downloads) || {};
-  for (const key of ESSENTIAL_KEYS.concat(QAT_KEYS)) {
+  for (const key of allRowKeys(state)) {
     applyRowState(key, downloads[key]);
     wireRow(key);
   }
 
   document.getElementById("lib-download-all").addEventListener("click", onDownloadAll);
-  document.getElementById("lib-subtab-essential").addEventListener("click", () => switchSubtab("essential"));
-  document.getElementById("lib-subtab-qat").addEventListener("click", () => switchSubtab("qat"));
+  for (const name of SUBTABS) {
+    document.getElementById(`lib-subtab-${name}`).addEventListener("click", () => switchSubtab(name));
+  }
 
   on("download_progress", onDownloadProgress);
+}
+
+// 하위 탭 이름 — 버튼 id(lib-subtab-<name>)·뷰 id(lib-view-<name>) 접미와 같다
+const SUBTABS = ["essential", "qat", "lora"];
+
+// /api/state.lora_items — {key, title, tooltip} 목록(서버 등록부 build_lora_items 순서). 없으면 빈 목록.
+// 키는 rowHtml의 id 속성(innerHTML)에 들어가므로 영숫자·밑줄만 통과시킨다 — 렌더와 조회가 늘 같은 id를 보게.
+const LORA_KEY_RE = /^[A-Za-z0-9_]+$/;
+
+function loraItems(state) {
+  const items = (state && Array.isArray(state.lora_items)) ? state.lora_items : [];
+  return items.filter((item) => item && typeof item.key === "string" && LORA_KEY_RE.test(item.key));
+}
+
+function allRowKeys(state) {
+  return ESSENTIAL_KEYS.concat(QAT_KEYS, loraItems(state).map((item) => item.key));
 }
 
 function rowHtml(key) {
@@ -151,7 +183,7 @@ async function refreshLlamaTitle() {
 // total, speed_bps, eta_s, status_text, disabled (Core/manager/downloads.py 모듈 상단 주석)
 function applyRowState(key, p) {
   const bar = document.getElementById(`lib-bar-${key}`);
-  if (!bar) return;   // 알 수 없는 키 — 이 탭이 다루는 11개 밖
+  if (!bar) return;   // 알 수 없는 키 — 이 탭이 그리지 않는 행(예: Asr17)
   const payload = p || {};
 
   bar.value = payload.pct || 0;
@@ -208,11 +240,11 @@ async function onDownloadAll() {
 
 // ── 서브탭 전환 ──────────────────────────────────────────────────────────────
 function switchSubtab(which) {
-  const essentialOn = which === "essential";
-  document.getElementById("lib-view-essential").style.display = essentialOn ? "" : "none";
-  document.getElementById("lib-view-qat").style.display = essentialOn ? "none" : "";
-  document.getElementById("lib-subtab-essential").classList.toggle("accent", essentialOn);
-  document.getElementById("lib-subtab-qat").classList.toggle("accent", !essentialOn);
+  for (const name of SUBTABS) {
+    const active = name === which;
+    document.getElementById(`lib-view-${name}`).style.display = active ? "" : "none";
+    document.getElementById(`lib-subtab-${name}`).classList.toggle("accent", active);
+  }
 }
 
 // ── ws "download_progress" ──────────────────────────────────────────────────

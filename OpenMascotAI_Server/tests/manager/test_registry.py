@@ -82,3 +82,13 @@ def test_qat_size_labels_match_library_row_titles():
     titles = dict(re.findall(r'(\w+):\s*"([^"]+)"', m.group(1)))
     for key, label in _QAT_SIZE_LABELS.items():
         assert titles[key] == f"{label} (QAT)", key
+
+
+def test_lora_rows_come_from_state_not_hardcoded_keys():
+    """LoRA 행은 /api/state.lora_items(서버 등록부)로 그린다 — JS에 Lora_ 키·파일명 규칙을 박지 않는다."""
+    with open(LIBRARY_JS, encoding="utf-8") as f:
+        source = f.read()
+    assert "Lora_" not in source, "LoRA 키를 JS에 박지 말 것 — lora_items로 그린다"
+    assert "lora_items" in source
+    for needle in ('id="lib-subtab-lora"', 'id="lib-view-lora"', '"lora"]', "LORA_KEY_RE"):
+        assert needle in source, f"{needle} 누락"

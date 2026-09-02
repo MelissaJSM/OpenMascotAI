@@ -140,8 +140,8 @@ def test_character_tab_has_no_legacy_variable_hint():
 
 def test_js_modules_have_balanced_brackets():
     """Node가 없는 환경의 최소 문법 가드 — 문자열·템플릿·주석을 걷어낸 뒤 괄호 균형만 본다."""
-    for rel in ("api.js", "main.js", "tabs/character.js", "tabs/ttsfilter.js",
-                "tabs/ttsfilter/aux_gpu.js", "tabs/ttsfilter/ref_audio.js",
+    for rel in ("api.js", "main.js", "tabs/character.js", "tabs/library.js", "tabs/llm.js",
+                "tabs/ttsfilter.js", "tabs/ttsfilter/aux_gpu.js", "tabs/ttsfilter/ref_audio.js",
                 "tabs/ttsfilter/util.js", "tabs/update.js"):
         src = _read(rel)
         stripped = re.sub(r"//[^\n]*", "", src)                      # 줄 주석
@@ -169,3 +169,11 @@ def test_js_relative_imports_resolve():
         for spec in re.findall(r'from\s+"(\.[^"]+)"', _read(rel)):
             target = os.path.normpath(os.path.join(base, spec))
             assert os.path.isfile(target), f"{rel} → {spec} (해석: {target})"
+
+
+def test_library_tab_lora_rows_use_server_title_and_tooltip():
+    """LoRA 행 제목·툴팁은 서버 페이로드(title/tooltip)를 textContent/title 속성으로만 싣는다 — innerHTML 금지."""
+    js = _read("tabs/library.js")
+    assert "item.tooltip" in js and "item.title" in js
+    assert "row.title = item.tooltip" in js
+    assert "${item.title}" not in js and "${item.tooltip}" not in js   # innerHTML 경유 금지
