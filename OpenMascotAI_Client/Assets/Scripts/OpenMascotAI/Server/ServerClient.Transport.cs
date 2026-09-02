@@ -20,6 +20,7 @@ namespace OpenMascotAI.Server
         
         private void ResetTransport()
         {
+            while (_sendQueue.TryDequeue(out _)) { }   // 끊긴 소켓용 프레임 폐기
             try { _ws?.Abort(); } catch { }
             try { _ws?.Dispose(); } catch { }
             _ws = null;
@@ -316,16 +317,33 @@ namespace OpenMascotAI.Server
         private void SendJson<T>(Packet<T> pkt)
         {
             if (!IsOpen) { DebugLog.Verbose("WS not connected"); return; }
+            var json = JsonUtility.ToJson(pkt);
+            _sendQueue.Enqueue(Encoding.UTF8.GetBytes(json));
+            if (Interlocked.CompareExchange(ref _sendPumpRunning, 1, 0) == 0) _ = SendPump();
+        }
+
+        /// <summary>큐의 프레임을 도착 순서대로 하나씩 보낸다 — 동시에 하나만 돈다(_sendPumpRunning).</summary>
+        private async Task SendPump()
+        {
             try
             {
-                var json = JsonUtility.ToJson(pkt);
-                var bytes = Encoding.UTF8.GetBytes(json);
-                _ = _ws.SendAsync(bytes, WebSocketMessageType.Text, true, _cts.Token);
+                while (_sendQueue.TryDequeue(out var bytes))
+                {
+                    var ws = _ws; var cts = _cts;
+                    if (ws == null || ws.State != WebSocketState.Open || cts == null) continue;   // 끊김 — 프레임 폐기
+                    await ws.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, cts.Token);
+                }
             }
             catch (Exception ex)
             {
                 DebugLog.Verbose($"SendJson failed: {ex.Message}");
                 _ = Close("send failed", hard: true);
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _sendPumpRunning, 0);
+                // 루프 종료와 플래그 해제 사이에 들어온 프레임 — 다시 펌프를 띄운다
+                if (!_sendQueue.IsEmpty && IsOpen && Interlocked.CompareExchange(ref _sendPumpRunning, 1, 0) == 0) _ = SendPump();
             }
         }
 

@@ -108,6 +108,10 @@ namespace OpenMascotAI.Server
         private ClientWebSocket _ws;
         private CancellationTokenSource _cts;
         private readonly ConcurrentQueue<Action> _main = new();
+        // 송신 직렬화(스펙 2026-09-02 C8) — ClientWebSocket은 SendAsync 동시 호출을 허용하지 않는 구현이 있고,
+        // chat_cancel → chat 순서가 뒤집히면 안 된다. 큐 + 단일 펌프로 순서·단일성을 보장한다.
+        private readonly ConcurrentQueue<byte[]> _sendQueue = new();
+        private int _sendPumpRunning;       // 0/1 (Interlocked)
         private string _clientId;
         private float _lastServerPingAt = -999f;
         private bool _connecting;
