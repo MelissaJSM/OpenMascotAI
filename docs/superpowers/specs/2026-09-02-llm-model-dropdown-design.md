@@ -139,7 +139,7 @@ SWA 전체 캐시  (네)(아니오)   ← 그대로
 
 ## 6. 테스트(단위)
 
-- autoselect 테스트(기존 `resolve_model_folder` 테스트 파일이 있으면 거기에, 없으면 `tests/LlamaCpp/test_autoselect.py` 신설): `describe_model_folder` —
+- `tests/ai/test_model_autoselect.py`(기존 `resolve_model_folder` 테스트 파일): `describe_model_folder` —
   정상/코어 없음/mmproj 없음/LoRA 2개 정렬; `list_model_folders` — 루트 없음 → `[]`, 파일·숨김 폴더 제외, 이름순.
 - `tests/manager/test_manager_app.py`: `GET /api/models/llm` — `external` null/비null(경로 정규화 대소문자 포함),
   `/api/models/autoselect` 404.
