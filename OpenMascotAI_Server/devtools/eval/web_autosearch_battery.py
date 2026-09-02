@@ -130,15 +130,15 @@ async def _run_one(text: str, *, jarvis: dict | None, executed: list) -> dict:
 
 
 def _hook_executed(executed: list):
-    """_dispatch_tool_batch가 채우는 executed 리스트를 밖에서 보기 위해 감싼다."""
+    """_dispatch_tool_batch가 채우는 executed 리스트를 밖에서 보기 위해 감싼다.
+    시그니처 변화(cancel_ev·say_emit·server_only …)에 흔들리지 않도록 *args/**kwargs로 그대로 넘긴다.
+    executed는 위치 인자 9번째(index 8) 또는 키워드 `executed`로 온다."""
     import Core.server.handlers.chat as chat
     original = chat._dispatch_tool_batch
 
-    async def wrapped(websocket, conn_key, calls, jarvis, say, tool_timeout, confirm_wait, budget,
-                      exec_list, extra_image_paths, turn_cache, cancel_ev=None, say_emit=None):
-        out = await original(websocket, conn_key, calls, jarvis, say, tool_timeout, confirm_wait,
-                             budget, exec_list, extra_image_paths, turn_cache,
-                             cancel_ev=cancel_ev, say_emit=say_emit)
+    async def wrapped(*args, **kwargs):
+        out = await original(*args, **kwargs)
+        exec_list = kwargs["executed"] if "executed" in kwargs else args[8]
         executed.extend(exec_list[len(executed):])
         return out
 
@@ -152,8 +152,14 @@ def main() -> int:
     ap.add_argument("--use-lora", action="store_true", help="자비스 모드에서 use_lora=true로 실행")
     args = ap.parse_args()
 
-    _isolate_db()
     import Core.ai.llm_handler as llm_handler
+    status = llm_handler.check_llm_backend_status()
+    if status.get("status") != "ok":
+        print("llama-server가 응답하지 않습니다 — DB 설정대로 먼저 띄운 뒤 다시 실행하세요"
+              f" (status={status})")
+        return 2
+
+    _isolate_db()
     import Core.ai.memory as memory
     import Core.server.handlers.chat as chat
     llm_handler.init_tokenizer()

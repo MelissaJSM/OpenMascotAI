@@ -340,8 +340,14 @@ def test_build_web_tools_returns_exactly_the_two_server_tools_in_catalog_form():
 
 def test_build_web_tools_ignores_category_toggles():
     """일반 채팅의 웹 도구는 자비스 카테고리 토글과 무관하게 항상 2개."""
+    assert jt.category_allowed("web_search", {"allow_web": False}) is False
+    assert "web_search" not in [t["function"]["name"] for t in jt.build_tools({"allow_web": False})]
     assert len(jt.build_web_tools()) == 2
-    assert jt.category_allowed("web_search", {}) is True
+
+
+def test_web_tool_names_are_server_tools():
+    assert set(jt.WEB_TOOL_NAMES) <= jt.SERVER_TOOLS
+    assert set(jt.TOOL_SAY) == set(jt.SERVER_TOOLS)
 
 
 def test_default_say_hash_is_stable_across_processes():
