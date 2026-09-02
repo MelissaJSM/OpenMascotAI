@@ -141,3 +141,17 @@ def test_user_note_failures_are_reported(monkeypatch):
     monkeypatch.setattr("Core.db.sql.DatabaseManager", boom)
     assert memory_service.get_user_note()["ok"] is False
     assert memory_service.save_user_note("x")["ok"] is False
+
+
+def test_get_user_note_reports_unopenable_db(tmp_path, monkeypatch):
+    # DB_PATH가 디렉터리면 connect()가 False — 예외 대신 문구로 보고(list_facts와 같은 방식)
+    monkeypatch.setattr(server_config, "DB_PATH", str(tmp_path))
+    out = memory_service.get_user_note()
+    assert out["ok"] is False and "열 수 없" in out["error"]
+    assert (out["note"], out["max_chars"]) == ("", server_config.LLM.MEMORY_USER_NOTE_MAX_CHARS)
+
+
+def test_save_user_note_reports_db_layer_failure(db, monkeypatch):
+    monkeypatch.setattr(DatabaseManager, "save_user_note", lambda self, t: False)
+    out = memory_service.save_user_note("x")
+    assert out["ok"] is False and out["error"] == "메모 저장 실패"

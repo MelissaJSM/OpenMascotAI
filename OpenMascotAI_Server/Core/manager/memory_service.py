@@ -142,12 +142,17 @@ def clear_facts() -> dict:
 
 def get_user_note() -> dict:
     from Core.db.sql import DatabaseManager
+    max_chars = server_config.LLM.MEMORY_USER_NOTE_MAX_CHARS
     try:
-        return {"ok": True, "error": None, "note": DatabaseManager().fetch_user_note(),
-                "max_chars": server_config.LLM.MEMORY_USER_NOTE_MAX_CHARS}
+        db = DatabaseManager()
+        # DB 파일을 못 열면 명확한 문구로 보고(list_facts와 같은 방식).
+        if not db.connect():
+            return _fail("DB 파일을 열 수 없습니다", note="", max_chars=max_chars)
+        db.close()
+        return {"ok": True, "error": None, "note": db.fetch_user_note(), "max_chars": max_chars}
     except Exception as e:
         logger.exception("사용자 메모 조회 중 오류")
-        return _fail(str(e), note="", max_chars=server_config.LLM.MEMORY_USER_NOTE_MAX_CHARS)
+        return _fail(str(e), note="", max_chars=max_chars)
 
 
 def save_user_note(note) -> dict:
