@@ -236,3 +236,43 @@ def test_final_emotion_failure_keeps_first_sentence_emotion(env, monkeypatch):
     end = ws.frames("chat_end")[0]
     assert end["emotion"] == "happy" and end["error"] == ""
     assert not ws.frames("error")
+
+
+def test_req_id_echoed_on_segments_and_end(env):
+    env.pieces.extend(["하나. ", "둘."])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "hi", "req_id": "r-1"})
+    assert all(s["req_id"] == "r-1" for s in ws.frames("chat_segment"))
+    assert ws.frames("chat_end")[0]["req_id"] == "r-1"
+
+
+def test_req_id_echoed_on_early_error(env):
+    env.pieces.append(RuntimeError("early boom"))
+    ws = FakeWebSocket()
+    _run(ws, {"text": "hi", "req_id": "r-2"})
+    assert ws.frames("error")[0]["req_id"] == "r-2"
+
+
+def test_missing_req_id_sends_empty_string(env):
+    env.pieces.extend(["하나."])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "hi"})
+    assert ws.frames("chat_segment")[0]["req_id"] == ""
+    assert ws.frames("chat_end")[0]["req_id"] == ""
+
+
+def test_cancel_during_context_fetch_skips_llm(env, monkeypatch):
+    """스펙 §4-2 — 컨텍스트 준비 중 취소되면 LLM을 태우지 않고 superseded 종결 프레임만 낸다."""
+    def fetch_and_cancel(db, tok, ctx):
+        # 준비 단계(DB·RAG) 도중 chat_cancel/새 chat이 도착한 것과 같다 — 턴이 이미 등록돼 있어야 잡힌다
+        assert stream_sessions.cancel("c1") is True
+        return ([], "")
+
+    monkeypatch.setattr(chat.memory, "fetch_chat_context", fetch_and_cancel)
+    env.pieces.extend(["나오면 안 되는 문장."])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "hi", "req_id": "r-3"})
+    assert not ws.frames("chat_segment")
+    end = ws.frames("chat_end")[0]
+    assert end["segments"] == 0 and end["error"] == "superseded" and end["req_id"] == "r-3"
+    assert not env.logged

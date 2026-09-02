@@ -27,7 +27,7 @@ from Core.ai.sentence_splitter import SentenceSplitter
 from Core.ai.tts_client import text_to_speech
 from Core.db.sql import DatabaseManager
 from Core.server.audio_store import TEMP_IMAGE_PATH, store_wav
-from Core.server.handlers.common import cleanup_temp_images, record_log, ws_error
+from Core.server.handlers.common import cleanup_temp_images, record_log, ws_error, send_chat_superseded
 import Core.server.summary_worker as summary_worker
 from Core.server.stream_session import stream_sessions
 from Core.server.tool_waiter import ToolTurnPreempted, tool_waiter
@@ -46,6 +46,23 @@ async def handle_chat(websocket: WebSocket, data: dict, conn_key: str = None):
 
     if not text and not img_ids: return
 
+    conn_key = conn_key or ""
+    req_id = str(data.get("req_id") or "")        # 클라 발급 — 모든 세그먼트·종결·오류 프레임에 에코(스펙 2026-09-02 §3)
+    streaming = bool(getattr(server_config.LLM, "STREAM_CHAT", False))
+    # 취소 창 제거(스펙 §4-2): 컨텍스트 준비(DB·RAG 최대 6초) **전에** 턴을 등록해 그 사이 도착한
+    # chat_cancel·새 chat이 이 턴을 잡을 수 있게 한다. 스트리밍 함수는 turn을 받으면 스스로 begin하지 않는다.
+    turn = stream_sessions.begin(conn_key) if streaming else None
+    try:
+        await _handle_chat_body(websocket, data, conn_key, text, is_emotion, img_ids, use_think,
+                                streaming, turn, req_id)
+    finally:
+        if turn is not None:
+            stream_sessions.end(conn_key, turn[0])      # 정상 종료·예외 모두 — 자기 턴일 때만 지운다
+
+
+async def _handle_chat_body(websocket: WebSocket, data: dict, conn_key: str, text: str,
+                            is_emotion: bool, img_ids: list, use_think: bool,
+                            streaming: bool, turn, req_id: str):
     # 도구 루프 분기 — 자비스 ON이면 카탈로그 전체, OFF여도(기본) 웹 도구 2개만 실어 같은 루프를 탄다
     # (스펙 2026-09-02 §2-1). CHAT_WEB_TOOLS=off면 예전 순수 대화 경로.
     jarvis = data.get("jarvis")
@@ -54,21 +71,21 @@ async def handle_chat(websocket: WebSocket, data: dict, conn_key: str = None):
         settings = jarvis if jarvis_on else {}
         web_only = not jarvis_on
         label = "Jarvis" if jarvis_on else "WebChat"
-        if getattr(server_config.LLM, "STREAM_CHAT", False):
+        if streaming:
             try:
-                await _run_jarvis_chat_streaming(websocket, data, conn_key or "", text,
+                await _run_jarvis_chat_streaming(websocket, data, conn_key, text,
                                                  is_emotion, img_ids, use_think, settings,
-                                                 web_only=web_only)
+                                                 web_only=web_only, turn=turn, req_id=req_id)
             except Exception as e:
                 logger.warning(f"⚠️ {label} Chat(stream) Failed: {e}")
-                await ws_error(websocket, str(e))
+                await ws_error(websocket, str(e), req_id=req_id)
         else:
             try:
-                await _run_jarvis_chat(websocket, data, conn_key or "", text, is_emotion,
+                await _run_jarvis_chat(websocket, data, conn_key, text, is_emotion,
                                        img_ids, use_think, settings, web_only=web_only)
             except Exception as e:
                 logger.warning(f"⚠️ {label} Chat Failed (준비 단계): {e}")
-                await ws_error(websocket, str(e))
+                await ws_error(websocket, str(e), req_id=req_id)
         return
 
     await websocket.send_json({"op": "status", "stage": "fetch_context"})
@@ -82,20 +99,25 @@ async def handle_chat(websocket: WebSocket, data: dict, conn_key: str = None):
 
     valid_paths = _existing_image_paths(img_ids)
 
-    await websocket.send_json({"op": "status", "stage": "processing"})
-
-    if getattr(server_config.LLM, "STREAM_CHAT", False):
+    if streaming:
+        if turn[1].is_set():
+            # 준비 단계 중 선점·취소됨 — LLM을 태우지 않는다 (스펙 §4-2)
+            cleanup_temp_images(valid_paths)
+            await send_chat_superseded(websocket, req_id)
+            return
+        await websocket.send_json({"op": "status", "stage": "processing"})
         try:
-            await _handle_chat_streaming(websocket, data, text, conn_key or "",
+            await _handle_chat_streaming(websocket, data, text, conn_key,
                                          use_think, is_emotion, valid_paths,
-                                         recent_logs, past_summary)
+                                         recent_logs, past_summary, turn=turn, req_id=req_id)
         except Exception as e:
             logger.warning(f"⚠️ Chat(stream) Failed: {e}")
-            await ws_error(websocket, str(e))
+            await ws_error(websocket, str(e), req_id=req_id)
         finally:
             cleanup_temp_images(valid_paths)
         return
 
+    await websocket.send_json({"op": "status", "stage": "processing"})
     try:
         llm_res = await asyncio.to_thread(
             generate_llm_response,
@@ -110,7 +132,7 @@ async def handle_chat(websocket: WebSocket, data: dict, conn_key: str = None):
         await _finalize_chat(websocket, data, text, llm_res)
     except Exception as e:
         logger.warning(f"⚠️ Chat Failed: {e}")
-        await ws_error(websocket, str(e))
+        await ws_error(websocket, str(e), req_id=req_id)
     finally:
         cleanup_temp_images(valid_paths)
 
@@ -200,9 +222,10 @@ class _SegmentEmitter:
     취소·전송 실패 시 False를 돌려주고(전송 실패는 cancel_ev도 세운다) 이후 emit은 no-op이 된다.
     """
 
-    def __init__(self, websocket: WebSocket, turn_id: str, cancel_ev):
+    def __init__(self, websocket: WebSocket, turn_id: str, cancel_ev, req_id: str = ""):
         self._websocket = websocket
         self.turn_id = turn_id
+        self.req_id = req_id     # 클라 대기 회계용 에코 (스펙 2026-09-02 §3)
         self._cancel_ev = cancel_ev
         self.emo = None          # 첫 방출 문장 감정 (None = 아직 없음)
         self.seq = 0
@@ -229,7 +252,8 @@ class _SegmentEmitter:
             audio_filename, audio_url = store_wav(wav_bytes, self._websocket.url.hostname)
         try:
             await self._websocket.send_json({
-                "op": "chat_segment", "turn_id": self.turn_id, "seq": self.seq,
+                "op": "chat_segment", "turn_id": self.turn_id, "req_id": self.req_id,
+                "seq": self.seq,
                 "text": sent_text, "emotion": self.emo,
                 "audio_filename": audio_filename, "audio_url": audio_url,
                 "tts_enabled": server_config.TTS.TTS_MODE != 0,
@@ -244,7 +268,7 @@ class _SegmentEmitter:
 
 async def _handle_chat_streaming(websocket: WebSocket, data: dict, text: str, conn_key: str,
                                  use_think: bool, is_emotion: bool, valid_paths: list,
-                                 recent_logs, past_summary: str):
+                                 recent_logs, past_summary: str, turn=None, req_id: str = ""):
     """채팅 스트리밍 종착점(스펙 2026-08-31 §3-1) — LLM 델타를 문장으로 잘라
     문장별 TTS→chat_segment, 종료 시 전문 재분석 감정과 함께 chat_end→로그·요약.
 
@@ -252,7 +276,7 @@ async def _handle_chat_streaming(websocket: WebSocket, data: dict, text: str, co
     chat_end.emotion은 전문 재분석 결과(클라가 표정만 갱신), DB 로그도 최종 감정.
     취소(§3-2): stream_sessions 이벤트 — LLM 중단·잔여 큐 폐기·방출분까지만 로그.
     """
-    turn_id, cancel_ev = stream_sessions.begin(conn_key)
+    turn_id, cancel_ev = turn if turn is not None else stream_sessions.begin(conn_key)
     q: queue.Queue = queue.Queue()
 
     def producer():
@@ -285,7 +309,7 @@ async def _handle_chat_streaming(websocket: WebSocket, data: dict, text: str, co
 
     threading.Thread(target=producer, daemon=True).start()
 
-    emitter = _SegmentEmitter(websocket, turn_id, cancel_ev)
+    emitter = _SegmentEmitter(websocket, turn_id, cancel_ev, req_id)
     stream_err = None
     raw_text = ""
 
@@ -332,6 +356,7 @@ async def _handle_chat_streaming(websocket: WebSocket, data: dict, text: str, co
             "emotion": final_emo, "segments": emitter.seq,
             "error": "cancelled" if was_cancelled else
                      ("" if stream_err is None else str(stream_err)),
+            "req_id": req_id,
         })
     except Exception:
         pass
@@ -374,6 +399,10 @@ _ROUNDTRIP_SLACK_SEC = 3.0
 # 도구 대기 중 클라 스트리밍 타이머(SegmentWaitTimeoutSec 30s)가 조기 발화하지 않도록
 # 재송신하는 tool_running 하트비트 주기 — 클라는 수신 시각으로 대기 기준을 미룬다(게이트 §4).
 _TOOL_RUNNING_HEARTBEAT_SEC = 10.0
+
+# 서버 실행 도구(web_search·read_webpage)가 도는 동안 cancel_ev를 살피는 폴링 주기 — 선점·취소 시
+# 워커 스레드는 그대로 두고(HTTP 자체 타임아웃으로 소멸) 턴만 즉시 돌아온다(스펙 2026-09-02 S5).
+_SERVER_TOOL_POLL_SEC = 0.25
 
 # 일반 채팅(자비스 OFF) 도구 루프의 실행 예산 — 검색 → 페이지 읽기 → 추가 검색이면 충분(스펙 §2-1).
 _WEB_CHAT_MAX_CALLS = 3
@@ -495,24 +524,35 @@ def _execute_server_tool(name: str, args: dict, turn_cache: dict) -> tuple:
 
 
 async def _run_server_tool(websocket: WebSocket, call, jarvis: dict, tool_timeout: float,
-                           turn_cache: dict) -> dict:
+                           turn_cache: dict, cancel_ev=None) -> dict:
     """서버 실행 도구 1건. 클라이언트로 tool_request를 보내지 않는다(확인 팝업도 없다 —
-    둘 다 읽기 전용이라 위험 그룹이 없다). 결과 모양은 클라 tool_result와 같다."""
+    둘 다 읽기 전용이라 위험 그룹이 없다). 결과 모양은 클라 tool_result와 같다.
+    cancel_ev가 세트되면(선점·취소) 폴링 주기 안에 cancelled로 돌아온다 — 워커 스레드는
+    자체 HTTP 타임아웃으로 소멸하고 결과는 버린다(스펙 2026-09-02 S5)."""
     if not jarvis_tools.category_allowed(call.name, jarvis):
         return {"ok": False, "error": _CATEGORY_DISABLED}
 
     # 실행 중 표시는 클라 도구와 똑같이 흘려준다(사용자에겐 같은 '도구 실행 중').
     await websocket.send_json({"op": "status", "stage": "tool_running"})
+    task = asyncio.ensure_future(
+        asyncio.to_thread(_execute_server_tool, call.name, call.args, turn_cache))
+    # 결과를 버리고 떠날 때 "exception was never retrieved" 경고가 남지 않게 미리 회수한다
+    task.add_done_callback(lambda t: (not t.cancelled()) and t.exception())
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + tool_timeout
     try:
-        ok, output = await asyncio.wait_for(
-            asyncio.to_thread(_execute_server_tool, call.name, call.args, turn_cache),
-            timeout=tool_timeout)
-    except asyncio.TimeoutError:
-        return {"ok": False, "error": "timeout"}
+        while True:
+            done, _ = await asyncio.wait({task}, timeout=_SERVER_TOOL_POLL_SEC)
+            if done:
+                ok, output = task.result()
+                return {"ok": True, "output": output} if ok else {"ok": False, "error": output}
+            if cancel_ev is not None and cancel_ev.is_set():
+                return {"ok": False, "error": "cancelled"}
+            if loop.time() >= deadline:
+                return {"ok": False, "error": "timeout"}
     except Exception as e:
         logger.warning(f"⚠️ [JARVIS] 서버 실행 도구 실패 ({call.name}): {e}")
         return {"ok": False, "error": "fetch_failed"}
-    return {"ok": True, "output": output} if ok else {"ok": False, "error": output}
 
 
 async def _request_tool_result(websocket: WebSocket, conn_key: str, call, risk: str, say,
@@ -616,7 +656,8 @@ async def _dispatch_tool_batch(websocket: WebSocket, conn_key: str, calls: list,
                     executed.append((call.name, call.args, False, "cancelled"))
                     tool_msgs.append(_tool_message(call.id, {"ok": False, "error": "cancelled"}))
                     continue
-            result = await _run_server_tool(websocket, call, jarvis, tool_timeout, turn_cache)
+            result = await _run_server_tool(websocket, call, jarvis, tool_timeout, turn_cache,
+                                            cancel_ev=cancel_ev)
         else:
             risk = jarvis_tools.risk_for(call.name, call.args, jarvis)
             # 모델이 tool_calls와 함께 평문을 안 낸 경우(재학습 Qwen LoRA 실측 0/26,
@@ -850,7 +891,8 @@ async def _consume_jarvis_stream(messages, tools, use_think, image_paths, tools_
 
 async def _run_jarvis_chat_streaming(websocket: WebSocket, data: dict, conn_key: str,
                                      text: str, is_emotion: bool, img_ids: list,
-                                     use_think: bool, jarvis: dict, *, web_only: bool = False):
+                                     use_think: bool, jarvis: dict, *, web_only: bool = False,
+                                     turn=None, req_id: str = ""):
     """도구 루프 스트리밍판 (게이트 스펙 §3-3) — 자비스 턴과 일반 채팅(web_only) 턴이 공유한다.
     content는 즉시 문장 방출, 도구 호출은 수집해 기존 왕복 로직 재사용. 도구 전후 문장이
     하나의 turn_id에 이어 붙는다."""
@@ -865,8 +907,14 @@ async def _run_jarvis_chat_streaming(websocket: WebSocket, data: dict, conn_key:
     except BaseException:
         cleanup_temp_images(_existing_image_paths(img_ids))   # 준비 단계 예외 — 임시 이미지 누수 방지
         raise
-    turn_id, cancel_ev = stream_sessions.begin(conn_key)
-    emitter = _SegmentEmitter(websocket, turn_id, cancel_ev)
+    turn_id, cancel_ev = turn if turn is not None else stream_sessions.begin(conn_key)
+    if cancel_ev.is_set():
+        # 준비 단계(DB·RAG) 중 선점·취소됨 — LLM·도구를 태우지 않고 무방출 종결 (스펙 §4-2)
+        cleanup_temp_images(ctx.valid_paths)
+        stream_sessions.end(conn_key, turn_id)
+        await send_chat_superseded(websocket, req_id)
+        return
+    emitter = _SegmentEmitter(websocket, turn_id, cancel_ev, req_id)
     extra_image_paths = []
     executed = []
     stream_err = None
@@ -933,14 +981,8 @@ async def _run_jarvis_chat_streaming(websocket: WebSocket, data: dict, conn_key:
         if stream_err is not None:
             raise stream_err                 # 무방출 오류 — 기존 경로처럼 ws_error (호출자 except)
         # 무방출 종결(선점 포함) — 기존 superseded 계약 (클라 대기 회계 1건)
-        try:
-            await websocket.send_json({
-                "op": "chat_end", "turn_id": "", "llm_response": "",
-                "emotion": "", "segments": 0,
-                "error": "superseded" if preempted else ("cancelled" if was_cancelled else ""),
-            })
-        except Exception:
-            pass
+        await send_chat_superseded(websocket, req_id,
+                                   error="superseded" if preempted else ("cancelled" if was_cancelled else ""))
         return
 
     full_text = " ".join(emitter.emitted)
@@ -956,6 +998,7 @@ async def _run_jarvis_chat_streaming(websocket: WebSocket, data: dict, conn_key:
             "emotion": final_emo, "segments": emitter.seq,
             "error": "cancelled" if was_cancelled else
                      ("" if stream_err is None else str(stream_err)),
+            "req_id": req_id,
         })
     except Exception:
         pass

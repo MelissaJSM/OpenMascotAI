@@ -116,7 +116,9 @@ def test_plain_chat_without_tool_call_has_same_wire_shape_as_before(env):
     _run(ws, {"text": "hi", "user_time": "t"})
     assert ws.ops() == ["status:fetch_context", "status:processing", "chat_segment", "chat_segment", "chat_end"]
     end = ws.frames("chat_end")[0]
-    assert set(end) == {"op", "turn_id", "llm_response", "emotion", "segments", "error"}
+    # req_id는 스펙 2026-09-02 §3으로 추가된 에코 필드 — 나머지 필드는 기존 그대로다
+    assert set(end) == {"op", "turn_id", "llm_response", "emotion", "segments", "error", "req_id"}
+    assert end["req_id"] == ""          # 클라가 안 보내면 빈 문자열
     assert end["llm_response"] == "첫 문장이에요. 둘째 문장이에요." and end["segments"] == 2 and end["error"] == ""
     assert env.logged == [("hi", "첫 문장이에요. 둘째 문장이에요.", "neutral")]
 

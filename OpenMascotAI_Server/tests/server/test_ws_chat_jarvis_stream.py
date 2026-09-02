@@ -321,3 +321,88 @@ def test_silent_final_after_client_tool_gets_fallback(env):
 
     assert [s["text"] for s in ws.frames("chat_segment")] == [chat._EMPTY_FINAL_FALLBACK]
     assert ws.frames("chat_end")[0]["error"] == ""
+
+
+def test_req_id_echoed_on_jarvis_turn(env):
+    env.turns.append([("content", "안녕! "), ("message", _msg("안녕!"))])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "hi", "jarvis": _jarvis(), "req_id": "r-7"})
+    assert ws.frames("chat_segment")[0]["req_id"] == "r-7"
+    assert ws.frames("chat_end")[0]["req_id"] == "r-7"
+
+
+def test_cancel_during_prepare_skips_llm_jarvis(env, monkeypatch):
+    """스펙 §4-2 — 도구 컨텍스트 준비 중 취소 → LLM 스크립트 미소비, superseded 프레임."""
+    def fetch_and_cancel(db, tok, ctx):
+        assert stream_sessions.cancel("c1") is True
+        return ([], "")
+
+    monkeypatch.setattr(chat.memory, "fetch_chat_context", fetch_and_cancel)
+    env.turns.append([("content", "나오면 안 됨. "), ("message", _msg("나오면 안 됨."))])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "hi", "jarvis": _jarvis(), "req_id": "r-9"})
+    assert not ws.frames("chat_segment")
+    end = ws.frames("chat_end")[0]
+    assert end["segments"] == 0 and end["error"] == "superseded" and end["req_id"] == "r-9"
+    assert env.turns                     # LLM 스크립트가 소비되지 않았다
+    assert not env.logged
+
+
+def test_preempted_superseded_frame_carries_req_id(env):
+    env.turns.append([("message", _msg("", [("launch_app", {"name_or_path": "메모장"})]))])
+    ws = FakeWebSocket()
+
+    async def preempt():
+        await ws.next_request()
+        tool_waiter.preempt("c1")
+
+    _run(ws, {"text": "메모장 열어줘", "jarvis": _jarvis(), "req_id": "r-10"}, during=preempt)
+    end = ws.frames("chat_end")[0]
+    assert end["error"] == "superseded" and end["req_id"] == "r-10"
+
+
+def test_server_tool_returns_cancelled_promptly(monkeypatch):
+    """스펙 §4-2 S5 — 실행 중인 서버 도구는 cancel_ev 세트 후 폴링 주기 안에 cancelled로 돌아온다."""
+    gate = threading.Event()
+    monkeypatch.setattr(chat.jarvis_tools, "category_allowed", lambda name, j: True)
+    monkeypatch.setattr(chat, "_execute_server_tool",
+                        lambda n, a, c: (gate.wait(5), (True, "late"))[1])
+    monkeypatch.setattr(chat, "_SERVER_TOOL_POLL_SEC", 0.02)
+    ws = FakeWebSocket()
+    cancel = threading.Event()
+    call = SimpleNamespace(name="web_search", args={"query": "x"})
+
+    async def go():
+        task = asyncio.create_task(chat._run_server_tool(ws, call, {}, 5.0, {}, cancel_ev=cancel))
+        await asyncio.sleep(0.05)
+        cancel.set()
+        t0 = asyncio.get_running_loop().time()
+        res = await task
+        assert res == {"ok": False, "error": "cancelled"}
+        assert asyncio.get_running_loop().time() - t0 < 0.5
+        gate.set()                      # 워커 스레드를 풀어 asyncio.run의 executor 종료가 막히지 않게
+
+    asyncio.run(go())
+    assert ws.frames("status") and ws.frames("status")[0]["stage"] == "tool_running"
+
+
+def test_server_tool_normal_and_timeout(monkeypatch):
+    monkeypatch.setattr(chat.jarvis_tools, "category_allowed", lambda name, j: True)
+    monkeypatch.setattr(chat, "_SERVER_TOOL_POLL_SEC", 0.02)
+    call = SimpleNamespace(name="web_search", args={"query": "x"})
+
+    monkeypatch.setattr(chat, "_execute_server_tool", lambda n, a, c: (True, "결과"))
+    assert asyncio.run(chat._run_server_tool(FakeWebSocket(), call, {}, 1.0, {})) == {"ok": True, "output": "결과"}
+
+    monkeypatch.setattr(chat, "_execute_server_tool", lambda n, a, c: (False, "fetch_failed"))
+    assert asyncio.run(chat._run_server_tool(FakeWebSocket(), call, {}, 1.0, {})) == {"ok": False, "error": "fetch_failed"}
+
+    gate = threading.Event()
+    monkeypatch.setattr(chat, "_execute_server_tool", lambda n, a, c: (gate.wait(5), (True, "late"))[1])
+
+    async def slow():
+        res = await chat._run_server_tool(FakeWebSocket(), call, {}, 0.1, {})
+        gate.set()
+        return res
+
+    assert asyncio.run(slow()) == {"ok": False, "error": "timeout"}

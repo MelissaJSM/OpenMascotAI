@@ -13,9 +13,23 @@ from Core.db.sql import DatabaseManager
 logger = logging.getLogger("server.handlers")
 
 
-async def ws_error(ws: WebSocket, message: str, code: int = 500):
+async def ws_error(ws: WebSocket, message: str, code: int = 500, req_id: str = ""):
+    """무방출 오류 프레임. req_id(있으면)를 에코해 클라가 어느 chat의 실패인지 알게 한다(스펙 2026-09-02 §3)."""
+    frame = {"op": "error", "code": code, "message": message}
+    if req_id:
+        frame["req_id"] = req_id
     try:
-        await ws.send_json({"op": "error", "code": code, "message": message})
+        await ws.send_json(frame)
+    except Exception:
+        pass
+
+
+async def send_chat_superseded(ws: WebSocket, req_id: str = "", error: str = "superseded"):
+    """무방출 종결 프레임 — chat 1건 = 종결 프레임 1건 회계(스트리밍 스펙 §4)를 지킨다.
+    선점(superseded)·취소(cancelled)·정상 무방출("")에 공통."""
+    try:
+        await ws.send_json({"op": "chat_end", "turn_id": "", "llm_response": "", "emotion": "",
+                            "segments": 0, "error": error, "req_id": req_id})
     except Exception:
         pass
 
