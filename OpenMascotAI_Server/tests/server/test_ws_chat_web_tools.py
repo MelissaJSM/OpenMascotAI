@@ -73,10 +73,14 @@ def env(monkeypatch):
 
     turns = []          # LLM 호출별 이벤트 스크립트
     seen = []           # 각 호출의 (tools 이름 목록, use_lora)
+    images = []         # 각 호출의 image_paths (도구 왕복 뒤에도 사진이 남는지)
+    tool_msgs = []      # 각 호출 시점 messages 안의 tool 결과 페이로드 목록
 
     def fake_stream_jarvis_turn(messages, tools, use_think=False, image_paths=None,
                                 extra_prompt_tokens=0, use_lora=False, cancel=None):
         seen.append(([t["function"]["name"] for t in (tools or [])], use_lora))
+        images.append(list(image_paths or []))
+        tool_msgs.append([json.loads(m["content"]) for m in messages if m.get("role") == "tool"])
         script = turns.pop(0)
         for item in script:
             if cancel is not None and cancel.is_set():
@@ -87,7 +91,8 @@ def env(monkeypatch):
             yield item
 
     monkeypatch.setattr(chat.llm_handler, "stream_jarvis_turn", fake_stream_jarvis_turn)
-    return SimpleNamespace(turns=turns, seen=seen, logged=logged, searches=searches)
+    return SimpleNamespace(turns=turns, seen=seen, logged=logged, searches=searches,
+                           images=images, tool_msgs=tool_msgs)
 
 
 def _run(ws, data, conn_key="c1"):
@@ -217,3 +222,102 @@ def test_jarvis_turn_still_uses_jarvis_settings(env):
     _run(ws, {"text": "안녕", "jarvis": {"enabled": True}})
     names, use_lora = env.seen[0]
     assert "launch_app" in names and "web_search" in names and use_lora is False
+
+
+# ── 이미지 턴·환각 도구·준비 단계 예외 (리뷰 반영 2026-09-02) ─────────────────
+
+def test_image_stays_attached_across_the_tool_roundtrip(env, monkeypatch):
+    """사진을 보며 검색하는 턴 — 검색 뒤 마무리 호출에도 이미지가 남아 있어야 한다."""
+    monkeypatch.setattr(chat, "_existing_image_paths", lambda ids: ["/tmp/x.jpg"])
+    monkeypatch.setattr(chat, "cleanup_temp_images", lambda paths: None)
+    env.turns.append([("message", _msg("", [("web_search", {"query": "제품 가격"})]))])
+    env.turns.append([("content", "3만원쯤 해요. "), ("message", _msg("3만원쯤 해요. "))])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "이 사진 속 제품 지금 얼마야?", "image_ids": ["x.jpg"]})
+    assert env.images == [["/tmp/x.jpg"], ["/tmp/x.jpg"]]
+    assert env.searches == ["제품 가격"]
+
+
+def test_jarvis_turn_still_drops_the_image_after_the_first_call(env, monkeypatch):
+    """자비스는 현행 유지 — 첫 호출에만 이미지를 싣는다."""
+    monkeypatch.setattr(chat, "_existing_image_paths", lambda ids: ["/tmp/x.jpg"])
+    monkeypatch.setattr(chat, "cleanup_temp_images", lambda paths: None)
+    env.turns.append([("message", _msg("", [("web_search", {"query": "q"})]))])
+    env.turns.append([("content", "됐어요. "), ("message", _msg("됐어요. "))])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "이거 찾아줘", "image_ids": ["x.jpg"],
+              "jarvis": {"enabled": True, "tool_timeout": 1, "confirm_wait": 0}})
+    assert env.images == [["/tmp/x.jpg"], []]
+
+
+def test_hallucinated_client_tool_is_refused_without_a_tool_request(env):
+    """web_only 턴이 프롬프트에 없는 launch_app을 지어내면 — tool_request도 한마디도 나가지 않고
+    tool_not_available만 모델에게 되돌아간다."""
+    env.turns.append([("message", _msg("", [("launch_app", {"name_or_path": "메모장"})]))])
+    env.turns.append([("content", "그건 못 해요. "), ("message", _msg("그건 못 해요. "))])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "메모장 열어줘"})
+    assert ws.frames("tool_request") == []
+    assert ws.frames("chat_segment")[0]["text"] == "그건 못 해요."     # 한마디 없음
+    assert env.tool_msgs[-1] == [{"ok": False, "error": chat._TOOL_NOT_AVAILABLE}]
+
+
+def test_prepare_failure_cleans_up_temp_images(env, monkeypatch):
+    """준비 단계에서 터져도 업로드된 임시 이미지는 지운다(누수 방지)."""
+    cleaned = []
+    monkeypatch.setattr(chat, "_existing_image_paths", lambda ids: ["/tmp/x.jpg"])
+    monkeypatch.setattr(chat, "cleanup_temp_images", lambda paths: cleaned.append(list(paths)))
+
+    def boom(*a, **k):
+        raise RuntimeError("prompt boom")
+
+    monkeypatch.setattr(chat.llm_prompts, "build_web_chat_messages", boom)
+    ws = FakeWebSocket()
+    _run(ws, {"text": "hi", "image_ids": ["x.jpg"]})
+    assert ["/tmp/x.jpg"] in cleaned
+    assert any(f.get("op") == "error" for f in ws.sent)
+
+
+# ── 실제 빌더·레거시(비스트리밍) 스모크 ──────────────────────────────────────
+
+def test_prepare_tool_context_web_only_uses_the_real_builder(monkeypatch):
+    """페이크 없이 — 시스템 프롬프트가 [웹 검색] 지시문으로 끝나고 도구·예산·LoRA가 web_only 값."""
+    import Core.ai.llm_prompts as llm_prompts
+
+    monkeypatch.setattr(server_config.LLM, "CONTEXT", 8192)
+    monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나", raising=False)
+    monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx: ([], ""))
+    monkeypatch.delenv("AUTOSEARCH", raising=False)
+    monkeypatch.delenv("JARVIS_AUTOSEARCH", raising=False)
+    ws = FakeWebSocket()
+
+    ctx = asyncio.run(chat._prepare_tool_context(ws, "c1", "오늘 환율 알려줘", False, [], {},
+                                                 web_only=True))
+    assert [t["function"]["name"] for t in ctx.tools] == ["web_search", "read_webpage"]
+    assert ctx.use_lora is True and ctx.max_calls == 3 and ctx.web_only is True
+    assert ctx.messages[0]["role"] == "system"
+    assert ctx.messages[0]["content"].endswith(llm_prompts.WEB_SEARCH_SYSTEM_ADDENDUM)
+
+
+def test_legacy_non_streaming_web_only_runs_the_tool_without_a_phrase(env, monkeypatch):
+    """STREAM_CHAT=False — 도구는 돌지만 한마디는 없다(세그먼트 채널이 없다, 스펙 §3-1)."""
+    monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", False, raising=False)
+    replies = [_msg("", [("web_search", {"query": "환율"})]), _msg("1300원이래요!")]
+    seen = []
+
+    def fake_run_jarvis_turn(messages, tools, use_think=False, image_paths=None,
+                             extra_prompt_tokens=0, use_lora=False):
+        seen.append(([t["function"]["name"] for t in (tools or [])], use_lora))
+        return replies.pop(0)
+
+    monkeypatch.setattr(chat.llm_handler, "run_jarvis_turn", fake_run_jarvis_turn)
+    ws = FakeWebSocket()
+    _run(ws, {"text": "오늘 환율?"})
+
+    assert seen == [(["web_search", "read_webpage"], True), (["web_search", "read_webpage"], True)]
+    assert env.searches == ["환율"]
+    assert ws.frames("chat_segment") == []                  # 한마디 없음 — 레거시 계약
+    results = ws.frames("chat_result")
+    assert len(results) == 1 and results[0]["llm_response"] == "1300원이래요!"
+    assert [f for f in ws.sent if f.get("stage") == "tool_running"]
+    assert env.logged[0][0] == "오늘 환율?" and "web_search" in env.logged[0][1]

@@ -279,3 +279,28 @@ def test_tool_wait_resends_tool_running_heartbeat(env, monkeypatch):
     running = [f for f in ws.sent if f.get("op") == "status" and f.get("stage") == "tool_running"]
     assert len(running) >= 3            # 최초 1회 + 하트비트 2회 이상
     assert ws.frames("chat_end")[0]["error"] == ""
+
+
+def test_mixed_batch_server_tool_phrase_then_client_tool_without_say(env, monkeypatch):
+    """[web_search, launch_app] 배치에 모델 평문이 없으면 — 서버 도구 앞 TOOL_SAY 세그먼트가
+    한 번 나가고, 뒤따르는 클라 도구의 say는 비어 있다(배치 첫 도구만 한마디, 스펙 §3-1)."""
+    import Core.ai.jarvis_tools as jarvis_tools
+
+    monkeypatch.setattr(chat.web_tools, "search",
+                        lambda q, max_results=5, *, cache=None: (True, "1. 결과 — https://e.com"))
+    env.turns.append([("message", _msg("", [("web_search", {"query": "q"}),
+                                            ("launch_app", {"name_or_path": "메모장"})]))])
+    env.turns.append([("content", "다 했어요! "), ("message", _msg("다 했어요! "))])
+    ws = FakeWebSocket()
+
+    async def resolve_tool():
+        req = await ws.next_request()
+        assert req["name"] == "launch_app" and req.get("say") in (None, "")
+        tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": True, "output": "ok"})
+
+    _run(ws, {"text": "찾아보고 메모장 열어줘", "jarvis": _jarvis()}, during=resolve_tool)
+
+    segs = [s["text"] for s in ws.frames("chat_segment")]
+    assert segs[0] in jarvis_tools.TOOL_SAY["web_search"]
+    assert segs[1] == "다 했어요!"
+    assert len(ws.frames("tool_request")) == 1

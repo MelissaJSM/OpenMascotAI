@@ -364,6 +364,13 @@ _BUDGET_ERROR = "call_budget_exceeded"
 # 도구는 돌았는데 모델이 마무리 문장을 비워 보냈을 때 대신 말할 문장.
 _EMPTY_FINAL_FALLBACK = "요청하신 작업을 처리했어요."
 
+# 일반 채팅(web_only)판 — 한 일이 '검색'뿐이라 "작업을 처리했어요"는 어색하다.
+_EMPTY_FINAL_FALLBACK_WEB = "찾아본 내용을 정리하지 못했어요. 다시 한번 물어봐 주세요."
+
+# web_only 턴에서 프롬프트에 없는 클라 실행 도구를 모델이 지어냈을 때 되돌리는 오류 코드 —
+# tool_request를 내보내지 않으므로 환각 호출이 말풍선(한마디)이나 클라 실행으로 새지 않는다.
+_TOOL_NOT_AVAILABLE = "tool_not_available"
+
 # 클라이언트가 보낸 대기 시간의 허용 범위(초) — 0에 가까운 값은 도구가 시작도 못 하고,
 # 너무 큰 값은 연결을 무한정 붙잡는다.
 _TOOL_TIMEOUT_RANGE = (1.0, 300.0)
@@ -563,7 +570,8 @@ async def _request_tool_result(websocket: WebSocket, conn_key: str, call, risk: 
 async def _dispatch_tool_batch(websocket: WebSocket, conn_key: str, calls: list, jarvis: dict,
                                say, tool_timeout: float, confirm_wait: float, budget: int,
                                executed: list, extra_image_paths: list,
-                               turn_cache: dict, cancel_ev=None, say_emit=None) -> list:
+                               turn_cache: dict, cancel_ev=None, say_emit=None,
+                               server_only: bool = False) -> list:
     """툴콜 배치 하나를 처리해 모델에게 되먹일 메시지를 순서대로 만든다.
 
     - tool 메시지는 assistant(tool_calls) 바로 뒤에 **연속으로** 와야 하므로(채팅 템플릿 제약)
@@ -578,6 +586,8 @@ async def _dispatch_tool_batch(websocket: WebSocket, conn_key: str, calls: list,
     - say_emit(async callable, 스트리밍 전용): 서버 실행 도구 앞의 한마디를 문장 세그먼트로 내보낸다.
       say가 None(모델 평문 없음)일 때만 TOOL_SAY 문구를 방출하고, 방출이 False(취소)면 도구를 실행하지
       않고 cancelled로 단락한다. say==""(이미 음성으로 나감)이면 아무것도 보태지 않는다(스펙 §3-1).
+    - server_only(web_only 턴): 프롬프트에 없는 클라 실행 도구를 모델이 지어내면 왕복 없이
+      tool_not_available로 되돌린다 — 한마디도 tool_request도 나가지 않는다.
     - cancel_ev(자비스 스트리밍 전용, 레거시는 안 넘김)가 세팅돼 있으면 남은 호출을
       클라 왕복 없이 cancelled로 단락한다 — tool_call_id 1:1 규칙은 유지한다.
     """
@@ -592,9 +602,14 @@ async def _dispatch_tool_batch(websocket: WebSocket, conn_key: str, calls: list,
             tool_msgs.append(_tool_message(call.id, {"ok": False, "error": "cancelled"}))
             continue
 
-        err = _BUDGET_ERROR if index >= budget else (call.error or jarvis_tools.validate_args(call.name, call.args))
+        if server_only and call.name not in jarvis_tools.SERVER_TOOLS:
+            err = _TOOL_NOT_AVAILABLE       # web_only 턴이 지어낸 클라 도구 — 왕복 자체를 막는다
+        elif index >= budget:
+            err = _BUDGET_ERROR
+        else:
+            err = call.error or jarvis_tools.validate_args(call.name, call.args)
         if err:
-            # 예산 초과·모르는 도구·잘못된 인자는 클라 왕복 없이 바로 모델에게 되돌린다.
+            # 예산 초과·없는 도구·모르는 도구·잘못된 인자는 클라 왕복 없이 바로 모델에게 되돌린다.
             executed.append((call.name, call.args, False, err))
             tool_msgs.append(_tool_message(call.id, {"ok": False, "error": err}))
             continue
@@ -711,20 +726,27 @@ async def _prepare_tool_context(websocket: WebSocket, conn_key: str, text: str,
                            confirm_wait=confirm_wait, use_lora=use_lora,
                            tools=tools, tools_tokens=tools_tokens,
                            valid_paths=valid_paths, messages=messages,
-                           turn_cache=turn_cache)
+                           turn_cache=turn_cache, web_only=web_only)
 
 
 async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text: str,
                            is_emotion: bool, img_ids: list,
                            use_think: bool, jarvis: dict, *, web_only: bool = False):
-    """자비스 턴 1회 — tools를 붙여 LLM을 돌리고, 툴콜이 나오면 클라이언트와 왕복한 뒤
-    결과를 되먹여 다시 돌린다. 툴콜이 없거나 실행 상한을 넘기면 마무리 응답으로 끝난다."""
-    if not conn_key:
+    """도구 루프 1회(비스트리밍) — 자비스 턴과 일반 채팅(web_only) 턴이 공유한다.
+    tools를 붙여 LLM을 돌리고, 툴콜이 나오면 클라이언트와 왕복한 뒤 결과를 되먹여 다시 돌린다.
+    툴콜이 없거나 실행 상한을 넘기면 마무리 응답으로 끝난다."""
+    label = "WebChat" if web_only else "Jarvis"
+    if not conn_key and not web_only:
+        # web_only는 클라 실행 도구를 아예 쓰지 않으므로 연결 키가 없어도 무해하다.
         logger.warning("⚠️ [JARVIS] 연결 키가 비어 있습니다 — tool_result를 받을 수 없어 "
                        "모든 도구 호출이 타임아웃으로 끝납니다.")
 
-    ctx = await _prepare_tool_context(websocket, conn_key, text, is_emotion, img_ids, jarvis,
-                                      web_only=web_only)
+    try:
+        ctx = await _prepare_tool_context(websocket, conn_key, text, is_emotion, img_ids, jarvis,
+                                          web_only=web_only)
+    except BaseException:
+        cleanup_temp_images(_existing_image_paths(img_ids))   # 준비 단계 예외 — 임시 이미지 누수 방지
+        raise
     max_calls, tool_timeout, confirm_wait, use_lora = (
         ctx.max_calls, ctx.tool_timeout, ctx.confirm_wait, ctx.use_lora)
     tools, tools_tokens, valid_paths, messages, turn_cache = (
@@ -739,7 +761,10 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
         while True:
             # 실행 예산을 다 쓰면 tools 없이 한 번 더 불러 마무리 문장만 받는다.
             use_tools = tools if calls_used < max_calls else []
-            image_paths = (valid_paths if calls_used == 0 else []) + extra_image_paths
+            # web_only는 매 호출에 입력 이미지를 유지한다 — "이 사진 속 제품 지금 얼마야?"처럼
+            # 검색 뒤 마무리 답변도 이미지를 봐야 한다. 자비스는 현행(첫 호출만) 유지.
+            keep_images = calls_used == 0 or ctx.web_only
+            image_paths = (valid_paths if keep_images else []) + extra_image_paths
             msg = await asyncio.to_thread(
                 llm_handler.run_jarvis_turn, messages, use_tools, use_think,
                 image_paths or None, tools_tokens if use_tools else 0, use_lora
@@ -757,12 +782,12 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
                 websocket, conn_key, calls, jarvis,
                 (msg.get("content") or "").strip()[:60] or None,
                 tool_timeout, confirm_wait, max_calls - calls_used,
-                executed, extra_image_paths, turn_cache))
+                executed, extra_image_paths, turn_cache, server_only=ctx.web_only))
             calls_used += len(calls)
 
         if not final_text and executed:
             # 도구는 돌았는데 마무리 문장이 비었다 — 침묵 대신 최소한의 보고를 한다.
-            final_text = _EMPTY_FINAL_FALLBACK
+            final_text = _EMPTY_FINAL_FALLBACK_WEB if ctx.web_only else _EMPTY_FINAL_FALLBACK
 
         # 실제로 무엇을 했는지 한 줄로 붙여 로그에 남긴다 — 다음 턴 컨텍스트에서도 보인다.
         await _finalize_chat(websocket, data, text, final_text,
@@ -781,7 +806,7 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
         except Exception:
             pass
     except Exception as e:
-        logger.warning(f"⚠️ Jarvis Chat Failed: {e}")
+        logger.warning(f"⚠️ {label} Chat Failed: {e}")
         await ws_error(websocket, str(e))
     finally:
         cleanup_temp_images(valid_paths)
@@ -835,14 +860,20 @@ async def _consume_jarvis_stream(messages, tools, use_think, image_paths, tools_
 async def _run_jarvis_chat_streaming(websocket: WebSocket, data: dict, conn_key: str,
                                      text: str, is_emotion: bool, img_ids: list,
                                      use_think: bool, jarvis: dict, *, web_only: bool = False):
-    """자비스 스트리밍 루프 (게이트 스펙 §3-3) — content는 즉시 문장 방출, 도구 호출은
-    수집해 기존 왕복 로직 재사용. 도구 전후 문장이 하나의 turn_id에 이어 붙는다."""
-    if not conn_key:
+    """도구 루프 스트리밍판 (게이트 스펙 §3-3) — 자비스 턴과 일반 채팅(web_only) 턴이 공유한다.
+    content는 즉시 문장 방출, 도구 호출은 수집해 기존 왕복 로직 재사용. 도구 전후 문장이
+    하나의 turn_id에 이어 붙는다."""
+    if not conn_key and not web_only:
+        # web_only는 클라 실행 도구를 아예 쓰지 않으므로 연결 키가 없어도 무해하다.
         logger.warning("⚠️ [JARVIS] 연결 키가 비어 있습니다 — tool_result를 받을 수 없어 "
                        "모든 도구 호출이 타임아웃으로 끝납니다.")
 
-    ctx = await _prepare_tool_context(websocket, conn_key, text, is_emotion, img_ids, jarvis,
-                                      web_only=web_only)
+    try:
+        ctx = await _prepare_tool_context(websocket, conn_key, text, is_emotion, img_ids, jarvis,
+                                          web_only=web_only)
+    except BaseException:
+        cleanup_temp_images(_existing_image_paths(img_ids))   # 준비 단계 예외 — 임시 이미지 누수 방지
+        raise
     turn_id, cancel_ev = stream_sessions.begin(conn_key)
     emitter = _SegmentEmitter(websocket, turn_id, cancel_ev)
     extra_image_paths = []
@@ -855,7 +886,9 @@ async def _run_jarvis_chat_streaming(websocket: WebSocket, data: dict, conn_key:
             calls_used = 0
             while True:
                 use_tools = ctx.tools if calls_used < ctx.max_calls else []
-                image_paths = (ctx.valid_paths if calls_used == 0 else []) + extra_image_paths
+                # web_only는 매 호출에 입력 이미지를 유지한다(검색 뒤 마무리 답변도 사진을 본다).
+                keep_images = calls_used == 0 or ctx.web_only
+                image_paths = (ctx.valid_paths if keep_images else []) + extra_image_paths
                 seq_before = emitter.seq
                 msg, turn_err = await _consume_jarvis_stream(
                     ctx.messages, use_tools, use_think, image_paths or None,
@@ -878,7 +911,7 @@ async def _run_jarvis_chat_streaming(websocket: WebSocket, data: dict, conn_key:
                     websocket, conn_key, calls, jarvis, say,
                     ctx.tool_timeout, ctx.confirm_wait, ctx.max_calls - calls_used,
                     executed, extra_image_paths, ctx.turn_cache, cancel_ev=cancel_ev,
-                    say_emit=emitter.emit))
+                    say_emit=emitter.emit, server_only=ctx.web_only))
                 calls_used += len(calls)
                 if cancel_ev.is_set():
                     break       # 도구 배치 중 취소/선점 — 다음 LLM 호출(model_lock)을 태우지 않는다
@@ -898,7 +931,7 @@ async def _run_jarvis_chat_streaming(websocket: WebSocket, data: dict, conn_key:
 
     if not was_cancelled and stream_err is None and not emitter.emitted and executed:
         # 도구는 돌았는데 마무리 문장이 비었다 — 침묵 대신 최소한의 보고 (기존 폴백)
-        await emitter.emit(_EMPTY_FINAL_FALLBACK)
+        await emitter.emit(_EMPTY_FINAL_FALLBACK_WEB if ctx.web_only else _EMPTY_FINAL_FALLBACK)
 
     if not emitter.emitted:
         if stream_err is not None:
