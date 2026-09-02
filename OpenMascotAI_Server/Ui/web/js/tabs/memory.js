@@ -2,6 +2,7 @@
 // Ui/web/js/tabs/memory.js
 // 기억 탭 — 항목별 사실 기억(스펙 2026-09-03 §10).
 //   · 카드 1: 장기기억 사용 토글(설정 적용 시 MEMORY_ENABLE로 저장 — TTS/필터 탭에서 이사) + 현황 + 로그 영역
+//             + 직접 남기는 기억(사용자 메모, 스펙 2026-09-03 user-note §6) — textarea·글자 수·[메모 저장]
 //   · 카드 2: 목록 표(분류·내용·상태·출처·갱신) — 행별 [수정](인라인)·[삭제], 추가 폼, [기억 전체 초기화](confirm 2중)
 //   · 상태: 직접 작성(user) / 노출 중(프롬프트에 들어감) / 윈도우 안(숨김 — 출처 대화 원문이 아직 히스토리에 있음)
 //   · 렌더는 전부 textContent — 서버/DB 문자열을 HTML로 해석하지 않는다 (XSS 차단, sql/browser.js 관례)
@@ -24,6 +25,7 @@ const EDITING_WARN = "편집 중인 항목이 있습니다 — 먼저 저장 또
 let facts = [];          // GET /api/memory/facts 응답의 facts
 let editingId = null;    // 인라인 편집 중인 사실 id (없으면 null)
 let busy = false;        // 요청 진행 중 — 재진입(더블클릭·Enter 반복) 차단
+let noteMax = 2000;      // 사용자 메모 최대 글자 수 — GET /api/memory/note의 max_chars로 갱신
 
 function tabLog(message, css) {
   const pane = document.getElementById("mem-log");
@@ -76,6 +78,22 @@ export function init(_state) {
         <button id="mem-refresh">새로고침</button>
         <button id="mem-clear" class="danger">기억 전체 초기화</button>
       </div>
+      <div class="row">
+        <div class="field grow" style="flex-direction:column;align-items:stretch">
+          <label for="mem-note">직접 남기는 기억</label>
+          <textarea id="mem-note" rows="6" maxlength="2000" aria-label="직접 남기는 기억"
+                    placeholder="예: 사용자의 고양이 이름은 복실이다. 다음달 3일에 이사한다."></textarea>
+        </div>
+      </div>
+      <div class="row">
+        <span id="mem-note-count" class="muted">0 / 2000</span>
+        <span class="spacer"></span>
+        <button id="mem-note-save" class="accent">메모 저장</button>
+      </div>
+      <div class="row"><span class="muted">
+        사용자에 관한 사실만 적으세요(이름·가족·반려동물·일정 등). 캐릭터의 말투·행동 지시는 캐릭터 탭의 컨셉에 적습니다.
+        이 메모는 로그 삭제·기억 초기화와 무관하게 항상 프롬프트에 원문 그대로 들어갑니다.
+      </span></div>
       <div class="row"><span class="muted">
         대화가 끝날 때마다 사용자의 인적사항·취향·관계·약속·사건을 항목으로 뽑아 저장합니다.
         출처 대화가 아직 히스토리 창 안에 있으면 "윈도우 안(숨김)", 밀려나면 "노출 중"으로 프롬프트에 들어갑니다.
@@ -99,6 +117,8 @@ export function init(_state) {
   document.getElementById("mem-refresh").addEventListener("click", onRefresh);
   document.getElementById("mem-clear").addEventListener("click", onClear);
   document.getElementById("mem-add").addEventListener("click", onAdd);
+  document.getElementById("mem-note").addEventListener("input", updateNoteCount);
+  document.getElementById("mem-note-save").addEventListener("click", onSaveNote);
   document.getElementById("mem-add-content").addEventListener("keydown", (ev) => {
     // 한글 IME 조합 확정 Enter(isComposing)는 무시 — 확정 후 두 번째 Enter만 추가로 친다
     if (ev.key === "Enter" && !ev.isComposing) onAdd();
@@ -138,7 +158,49 @@ async function refresh() {
   } catch (err) {
     stats.textContent = "조회 실패 — 서버 로그 확인";
     log(`기억 조회 요청 실패: ${err.message}`, "log-error");
+  } finally {
+    await loadNote();     // 사실 조회 성공·실패와 무관하게 메모는 따로 읽는다
   }
+}
+
+// ── 직접 남기는 기억(사용자 메모) ────────────────────────────────────────────
+// 값은 textarea.value로만 읽고 쓴다 — 서버 문자열을 HTML로 해석하지 않는다.
+function updateNoteCount() {
+  const note = document.getElementById("mem-note");
+  const count = document.getElementById("mem-note-count");
+  if (!note || !count) return;
+  count.textContent = `${note.value.length} / ${noteMax}`;
+}
+
+async function loadNote() {
+  const note = document.getElementById("mem-note");
+  if (!note) return;
+  try {
+    const out = await api.get("/api/memory/note");
+    if (!out.ok) { log(`메모 조회 실패: ${out.error || "알 수 없는 오류"}`, "log-error"); return; }
+    noteMax = out.max_chars ?? noteMax;
+    note.maxLength = noteMax;
+    note.value = out.note || "";
+    updateNoteCount();
+  } catch (err) {
+    log(`메모 조회 요청 실패: ${err.message}`, "log-error");
+  }
+}
+
+async function saveNote() {
+  const note = document.getElementById("mem-note");
+  try {
+    const out = await api.put("/api/memory/note", { note: note.value });
+    if (!out.ok) { log(`메모 저장 실패: ${out.error}`, "log-error"); return; }
+    log(`메모 저장 (${out.length}자)`, "log-success");
+    await loadNote();
+  } catch (err) {
+    log(`메모 저장 요청 실패: ${err.message}`, "log-error");
+  }
+}
+
+function onSaveNote() {
+  return withBusy(document.getElementById("mem-note-save"), saveNote);
 }
 
 // [새로고침] — 편집 중이면 입력이 날아가므로 막는다
