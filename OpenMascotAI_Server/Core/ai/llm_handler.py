@@ -7,6 +7,7 @@ import time
 import base64
 import json
 import threading
+import socket
 import requests
 import re
 from typing import List, Optional
@@ -148,6 +149,22 @@ def _call_llama_server_cancellable(payload: dict, cancel) -> dict:
     return {"choices": [{"message": message, "finish_reason": meta.get("finish_reason")}]}
 
 
+def _abort_response_socket(resp) -> None:
+    """블로킹 읽기(iter_content) 중인 응답을 다른 스레드에서 강제로 깨운다.
+    Windows에서는 resp.close()·sock.shutdown()이 진행 중인 recv를 깨우지 못한다(실측 2026-09-02:
+    서버가 다음 청크를 쓸 때까지 그대로 막힘). 소켓 fd를 떼어내 닫으면 즉시 recv가 실패한다.
+    경로 접근이 실패하면(구현 변경) resp.close()로 폴백 — 최선 노력."""
+    try:
+        sock = resp.raw._fp.fp.raw._sock           # http.client.HTTPResponse → BufferedReader → SocketIO → socket
+        fd = sock.detach()
+        socket.socket(fileno=fd).close()
+    except Exception:
+        try:
+            resp.close()
+        except Exception:
+            pass
+
+
 def _stream_llm_sse_deltas(payload, meta=None, cancel=None):
     """llama-server SSE에서 delta dict를 순서대로 yield한다(내용 무필터).
     청크 경계가 줄 중간에 걸릴 수 있어 바이트 버퍼로 줄을 복원한다.
@@ -162,7 +179,9 @@ def _stream_llm_sse_deltas(payload, meta=None, cancel=None):
     cancel(threading.Event 호환 — is_set())을 주면 취소를 두 지점에서 관찰한다 —
     ① 델타 경계(호출자가 다음 값을 요청하기 전, 조각 사이)와
     ② 다음 청크를 기다리며 블록된 동안(프롬프트 평가 구간 — 워처 스레드가 0.1초마다
-    cancel을 폴링하다 세트되면 resp.close()로 iter_content의 블로킹 read를 깨운다).
+    cancel을 폴링하다 세트되면 _abort_response_socket으로 iter_content의 블로킹
+    read를 깨운다 — resp.close()는 Windows에서 진행 중인 recv를 깨우지 못해 소켓
+    fd를 직접 떼어내 닫는다, 실측 2026-09-02).
     취소로 인한 조기 종료(예외로 끊기든 자연 종료든)는 RuntimeError 없이 조용히
     return한다 — 호출자(주로 _call_llama_server_cancellable)가 cancel.is_set()을
     보고 LLMCancelled로 바꾼다."""
@@ -177,7 +196,7 @@ def _stream_llm_sse_deltas(payload, meta=None, cancel=None):
             def _watch_cancel():
                 while not watch_done.is_set():
                     if cancel.wait(0.1):
-                        resp.close()          # 블로킹 read(프롬프트 평가 대기)를 깨운다
+                        _abort_response_socket(resp)   # 블로킹 read(프롬프트 평가 대기)를 깨운다
                         return
             threading.Thread(target=_watch_cancel, daemon=True).start()
 

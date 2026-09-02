@@ -2,7 +2,11 @@
 # tests/ai/test_llm_handler_cancel.py
 # 취소 가능 LLM 호출(스펙 2026-09-02 §4-3) — SSE 조립이 비스트리밍 응답 모양과 같고, cancel 시 LLMCancelled + 스트림 close.
 # 리뷰 반영: 첫 토큰 대기 중(프롬프트 평가) 취소·finish_reason 보존·[DONE] 이후 취소 무시.
+# 2차 리뷰 반영: Windows 실측(2026-09-02) — resp.close()는 진행 중인 recv를 깨우지 못해
+# 소켓 fd를 직접 닫는 워처로 교체 — 실소켓 통합 테스트로 그 경로를 직접 태운다.
 # ──────────────────────────────────────────────────────────────────────────────
+import http.server
+import socketserver
 import threading
 import time
 
@@ -221,3 +225,72 @@ def test_llm_cancelled_propagates_and_releases_lock(monkeypatch):
     assert acquired is True
     if acquired:
         llm_handler.model_lock.release()
+
+
+# ── 2차 리뷰 반영: 실소켓 통합 테스트 — resp.close() 대신 소켓 fd를 닫아야 깨어난다 ──
+
+class _SlowChunkedHandler(http.server.BaseHTTPRequestHandler):
+    """헤더만 즉시 보내고 5초 후에야 첫(=유일) 청크를 쓰는 가짜 llama-server.
+    클라이언트가 (실제 프롬프트 평가 대기처럼) resp.iter_content() 안에서 recv에 블록되게 만든다."""
+
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length", 0) or 0)
+        if length:
+            self.rfile.read(length)
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Transfer-Encoding", "chunked")
+        self.end_headers()
+        self.wfile.flush()
+        time.sleep(5)          # 취소 워처가 이 사이에 소켓을 끊어야 테스트가 1.5초 안에 끝난다
+        body = "data: [DONE]\n".encode("utf-8")
+        newline = "\r\n".encode("ascii")
+        self.wfile.write(format(len(body), "x").encode("ascii") + newline + body + newline)
+        self.wfile.write("0".encode("ascii") + newline + newline)
+        self.wfile.flush()
+
+    def log_message(self, format, *args):
+        pass  # 테스트 출력 조용히
+
+
+class _ReusableThreadingServer(socketserver.ThreadingTCPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+
+def test_prompt_eval_wait_is_interrupted_on_real_socket(monkeypatch):
+    """모킹 없는 실제 소켓 경로 — 첫 청크가 5초 뒤에나 오는 서버를 상대로, cancel을 0.3초
+    뒤에 세트하면 _abort_response_socket이 recv를 즉시 깨워 1.5초 안에 LLMCancelled로 끝나야 한다."""
+    srv = _ReusableThreadingServer(("127.0.0.1", 0), _SlowChunkedHandler)
+    port = srv.server_address[1]
+    srv_thread = threading.Thread(target=srv.serve_forever, daemon=True)
+    srv_thread.start()
+    try:
+        monkeypatch.setattr(llm_handler, "LLAMA_SERVER_URL", f"http://127.0.0.1:{port}")
+        monkeypatch.setattr(llm_handler, "_llm_auth_headers", lambda: {})
+
+        cancel = threading.Event()
+        box = {}
+
+        def run():
+            try:
+                llm_handler._call_llama_server_cancellable({"messages": []}, cancel)
+            except llm_handler.LLMCancelled:
+                box["cancelled"] = True
+            except Exception as e:  # pragma: no cover - 실패 시 진단용
+                box["error"] = e
+
+        t = threading.Thread(target=run)
+        start = time.monotonic()
+        t.start()
+        time.sleep(0.3)
+        cancel.set()
+        t.join(timeout=1.5)
+        elapsed = time.monotonic() - start
+
+        assert not t.is_alive(), box
+        assert box.get("cancelled") is True, box
+        assert elapsed < 1.5, elapsed
+    finally:
+        srv.shutdown()
+        srv.server_close()
