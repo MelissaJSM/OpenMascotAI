@@ -15,5 +15,16 @@ namespace OpenMascotAI.Settings
         public static bool IsExistedVad;       // VAD 모델 파일 존재
         public static string VadModelPath;     // VAD 모델 경로
         public static string ServerVersion = "";   // /health.version (없으면 "") — 클라이언트 버전 호환 안내 근거
+
+        // ── 화자 검증(내 목소리만 듣기, 2026-09-02) — 서버 /asr/status·/asr 응답의 세션 캐시 ──
+        public static bool SpeakerEnrolled;        // 등록 있음(현재 모델) → /asr에 임계값을 실어 보낸다
+        public static bool SpeakerStale;           // 등록은 있으나 모델이 바뀜 → 재등록 필요
+        public static bool SpeakerReady;           // 서버에 화자 모델 설치됨
+        public static bool SpeakerError;           // 마지막 /asr가 speaker_error/bad_format — 다음 정상 응답에 해제
+        public static float SpeakerRejectUntil;    // 거부 점등 종료 시각(realtimeSinceStartup) — RejectFlash가 판정
+        public static float LastSpeakerSimilarity = -1f;   // 최근 판정 유사도(-1 = 없음)
+        public static bool LastSpeakerAccepted;
+        public static event System.Action SpeakerVerdictChanged;
+        public static void NotifySpeakerVerdict() => SpeakerVerdictChanged?.Invoke();
     }
 }

@@ -21,6 +21,8 @@ namespace OpenMascotAI.Layout.Tests
             Assert.AreNotEqual(off, on, "꺼짐과 켜짐이 같은 색이면 상태를 못 읽는다");
             Assert.AreNotEqual(on, err, "켜짐과 오류가 같은 색이면 안 된다");
             Assert.AreNotEqual(off, err, "꺼짐과 오류가 같은 색이면 안 된다");
+            var rej = StatusLightPalette.For(StatusLightState.Rejected);
+            Assert.AreNotEqual(rej, on); Assert.AreNotEqual(rej, err); Assert.AreNotEqual(rej, off);
         }
 
         [Test]
@@ -30,6 +32,7 @@ namespace OpenMascotAI.Layout.Tests
             Assert.AreEqual(UiTheme.TrackOff, StatusLightPalette.For(StatusLightState.Off));
             Assert.AreEqual(UiTheme.Accent, StatusLightPalette.For(StatusLightState.On));
             Assert.AreEqual(UiTheme.Danger, StatusLightPalette.For(StatusLightState.Error));
+            Assert.AreEqual(UiTheme.Warning, StatusLightPalette.For(StatusLightState.Rejected));
         }
 
         [Test]

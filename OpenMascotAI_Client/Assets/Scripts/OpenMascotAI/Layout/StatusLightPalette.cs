@@ -11,6 +11,8 @@ namespace OpenMascotAI.Layout
         On = 1,
         /// <summary>오류 — 켜려 했으나 실패(마이크 없음, 서버 끊김 등).</summary>
         Error = 2,
+        /// <summary>거부 — 동작 중이지만 방금 입력을 걸렀다(등록되지 않은 목소리). 잠깐만 보인다.</summary>
+        Rejected = 3,
     }
 
     /// <summary>
@@ -30,6 +32,7 @@ namespace OpenMascotAI.Layout
             {
                 case StatusLightState.On: return UiTheme.Accent;
                 case StatusLightState.Error: return UiTheme.Danger;
+                case StatusLightState.Rejected: return UiTheme.Warning;
                 // 꺼짐은 TextSecondary가 아니라 TrackOff다 — 액센트(#7C5CFF)가 회색 글자색보다
                 // 어두워서, TextSecondary를 쓰면 "켜짐이 꺼짐보다 흐린" 거꾸로 된 표시가 된다
                 // (테스트가 잡았다). 스위치와 같은 규약(꺼짐 TrackOff → 켜짐 Accent)으로 맞춘다.

@@ -16,6 +16,7 @@ namespace OpenMascotAI.Layout
         public static readonly Color TextPrimary    = new(0.910f, 0.918f, 0.949f, 1f);    // #E8EAF2
         public static readonly Color TextSecondary  = new(0.545f, 0.565f, 0.659f, 1f);    // #8B90A8
         public static readonly Color Danger         = new(1f, 0.373f, 0.341f, 1f);        // #FF5F57
+        public static readonly Color Warning        = new(1f, 0.706f, 0.302f, 1f);        // #FFB44D — 주의(거부·보류)
         public static readonly Color TrackOff       = new(0.290f, 0.302f, 0.369f, 1f);    // #4A4D5E
         // 구 값은 흰색 알파 0.04(배경 위 오버레이 틴트)였으나, 반투명이 겹쳐 뒤가 비쳤다.
         // Background 위에 흰 4%를 합성한 결과를 불투명 단색으로 굳힌 값 (6차 F5).
