@@ -184,7 +184,7 @@ Expected: FAIL (`AttributeError: BACKGROUND_EVENT_USER`)
 BACKGROUND_EVENT_USER = "System:BackgroundEvent"
 # 프롬프트 히스토리에서 그 user 칸을 대신하는 고정 문구 — 모델이 "사용자가 System:BackgroundEvent라고
 # 말했다"는 가짜 대화를 보지 않게 하되, 캐릭터의 선제 발화와 그 뒤 사용자 응답의 흐름은 살린다.
-BACKGROUND_EVENT_NOTE = "(사용자 발화 없음 — 화면을 보고 먼저 건넨 말)"
+BACKGROUND_EVENT_NOTE = "(사용자 발화 없음 — 캐릭터가 먼저 건넨 말)"
 ```
 
 `_pair_tokens`·`pairs_to_messages`를 다음으로 교체:

@@ -24,7 +24,7 @@ CANCELLED_MARKER_PREFIX = "[중단됨]"
 BACKGROUND_EVENT_USER = "System:BackgroundEvent"
 # 프롬프트 히스토리에서 그 user 칸을 대신하는 고정 문구 — 모델이 "사용자가 System:BackgroundEvent라고
 # 말했다"는 가짜 대화를 보지 않게 하되, 캐릭터의 선제 발화와 그 뒤 사용자 응답의 흐름은 살린다.
-BACKGROUND_EVENT_NOTE = "(사용자 발화 없음 — 화면을 보고 먼저 건넨 말)"
+BACKGROUND_EVENT_NOTE = "(사용자 발화 없음 — 캐릭터가 먼저 건넨 말)"
 
 # 요약 1회당 처리할 최대 대화 쌍 수 — 밀린 백로그를 청크 단위로 나눠 따라잡는다.
 # (한 번에 전부 보내면 검증 상한을 영원히 넘겨 진행이 막힐 수 있다)

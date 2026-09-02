@@ -126,7 +126,7 @@ DB·토크나이저·LLM 호출은 지금처럼 인자로 주입한다. 요약 �
 
 ```python
 BACKGROUND_EVENT_USER = "System:BackgroundEvent"   # observe/notification의 record_log가 이 상수를 쓴다
-BACKGROUND_EVENT_NOTE = "(사용자 발화 없음 — 화면을 보고 먼저 건넨 말)"
+BACKGROUND_EVENT_NOTE = "(사용자 발화 없음 — 캐릭터가 먼저 건넨 말)"
 FACT_CATEGORIES = ("profile", "preference", "relationship", "plan", "event", "other")
 FACT_CATEGORY_LABELS = {"profile": "인적사항", "preference": "취향", "relationship": "관계",
                         "plan": "약속·일정", "event": "사건", "other": "기타"}

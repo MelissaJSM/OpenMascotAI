@@ -15,9 +15,9 @@ from datetime import datetime
 
 from fastapi import WebSocket
 
+import Core.ai.memory as memory
 import Core.runtime.server_config as server_config
 from Core.ai.emotion_analyzer import analyze_emotion
-import Core.ai.memory as memory
 from Core.ai.llm_handler import generate_llm_response, InputTypeValue, LLMCancelled
 from Core.ai.tts_client import text_to_speech
 from Core.server.audio_store import TEMP_IMAGE_PATH, store_wav

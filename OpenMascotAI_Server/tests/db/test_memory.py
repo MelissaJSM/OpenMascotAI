@@ -323,6 +323,16 @@ def test_fetch_chat_context_over_budget_advances_boundary(db, monkeypatch):
     assert len(messages) == 4
 
 
+def test_fetch_chat_context_renders_background_event_row_as_note(db, monkeypatch):
+    """DB에는 마커가 남고 프롬프트 뷰에서만 고정 문구로 바뀐다(결정표 '관찰·알림 쌍')."""
+    monkeypatch.setattr(server_config.LLM, "HISTORY_BUDGET_RATIO", 0.5)
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", True)
+    db.insert_log(memory.BACKGROUND_EVENT_USER, "새벽이에요, 주무세요", "neutral")
+    messages, _ = memory.fetch_chat_context(db, FakeTokenizer(), context_tokens=200)
+    assert messages[0] == {"role": "user", "content": memory.BACKGROUND_EVENT_NOTE}
+    assert db.fetch_logs_after(0)[0]["user"] == memory.BACKGROUND_EVENT_USER
+
+
 def test_fetch_chat_context_summary_disabled_returns_empty_summary(db, monkeypatch):
     monkeypatch.setattr(server_config.LLM, "HISTORY_BUDGET_RATIO", 0.5)
     monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", False)
