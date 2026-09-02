@@ -114,6 +114,49 @@ def test_window_similarities_caps_input_at_10_seconds():
     assert len(calls) == 9
 
 
+def test_trim_silence_cuts_leading_and_trailing_silence():
+    """앞뒤 1초 무음 + 가운데 1초 사인 → 발화 1초 + 양끝 0.1초 여유 = 1.2초.
+
+    VAD가 붙이는 프리롤·후행 무음이 짧은 발화 임베딩의 절반을 차지해 유사도를 깎았다(2026-09-02 실측).
+    """
+    sr = speaker.SAMPLE_RATE
+    tone = (np.sin(2 * np.pi * 220 * np.arange(sr) / sr) * 0.3).astype(np.float32)
+    padded = np.concatenate([np.zeros(sr, np.float32), tone, np.zeros(sr, np.float32)])
+    out = speaker.trim_silence(padded)
+    assert speaker.duration_seconds(out) == pytest.approx(1.2, abs=0.03)
+    assert float(np.abs(out).max()) == pytest.approx(float(np.abs(tone).max()), rel=1e-3)
+
+
+def test_trim_silence_returns_original_when_all_silent_or_overtrimmed():
+    """전부 무음이면 자를 근거가 없고, 0.5초 미만으로 깎이면 과절단이라 원본을 그대로 쓴다."""
+    silent = np.zeros(16000, dtype=np.float32)
+    assert np.array_equal(speaker.trim_silence(silent), silent)
+
+    burst = np.zeros(16000, dtype=np.float32)
+    burst[8000:8320] = 0.5                      # 20ms 순간 잡음뿐 → 트림하면 0.22초
+    assert len(speaker.trim_silence(burst)) == 16000
+
+
+def test_window_embeddings_counts_match_window_rule():
+    calls = []
+    def fake(s):
+        calls.append(len(s)); return np.array([1.0, 0.0])
+    assert len(speaker.window_embeddings(np.zeros(int(16000 * 4.5), np.float32), embed_fn=fake)) == 3
+    assert len(speaker.window_embeddings(np.zeros(16000, np.float32), embed_fn=fake)) == 1
+    assert len(speaker.window_embeddings(np.zeros(16000 * 30, np.float32), embed_fn=fake)) == 9
+    assert calls[:3] == [32000, 32000, 32000]
+
+
+def test_score_against_averages_top_k():
+    """참조 집합 중 가장 닮은 상위 3개 평균 — 낭독 참조 전부의 평균을 쓰면 짧은 발화가 손해를 본다."""
+    emb = np.array([1.0, 0.0])
+    refs = [np.array([1.0, 0.0]), np.array([0.8, 0.6]), np.array([0.6, 0.8]),
+            np.array([0.0, 1.0]), np.array([-1.0, 0.0])]
+    assert speaker.score_against(emb, refs) == pytest.approx((1.0 + 0.8 + 0.6) / 3)
+    assert speaker.score_against(emb, refs[:2]) == pytest.approx((1.0 + 0.8) / 2)   # 있는 만큼만
+    assert speaker.score_against(emb, []) == 0.0
+
+
 def test_build_profile_and_flags():
     embs = [np.array([1.0, 0.0]), np.array([0.9, 0.1])]
     p = speaker.build_profile(embs, "m.onnx")
@@ -123,6 +166,19 @@ def test_build_profile_and_flags():
     assert speaker.is_enrolled(p) and not speaker.is_stale(p, "m.onnx")
     assert speaker.is_stale(p, "other.onnx")
     assert not speaker.is_enrolled({}) and not speaker.is_stale({}, "m.onnx")
+    assert len(p["refs"]) == 2                       # ref_embs 미지정이면 samples와 동일
+
+
+def test_build_profile_stores_ref_embeddings_and_profile_refs_falls_back():
+    embs = [np.array([1.0, 0.0])]
+    refs = [np.array([1.0, 0.0]), np.array([0.0, 2.0])]
+    p = speaker.build_profile(embs, "m.onnx", ref_embs=refs)
+    assert len(p["refs"]) == 2
+    assert p["refs"][1] == pytest.approx([0.0, 1.0])          # 저장 시 L2 정규화
+    assert len(speaker.profile_refs(p)) == 2
+    old = {k: v for k, v in p.items() if k != "refs"}          # 구 프로필(refs 없음)
+    fallback = speaker.profile_refs(old)
+    assert len(fallback) == 1 and fallback[0] == pytest.approx(p["embedding"])
 
 
 def test_mean_embedding_and_build_profile_reject_empty():
@@ -184,15 +240,26 @@ def test_load_failure_wrapped(monkeypatch):
         speaker.embed(np.zeros(100, dtype=np.float32))
 
 
-def test_windowed_loo_similarities_uses_short_windows():
-    """추천 임계값 근거 — 샘플을 2초 창으로 잘라 나머지 평균과 비교한다(창 개수 = 샘플별 (len-2s)/1s+1)."""
-    calls = []
-    def fake_embed(s):
-        calls.append(len(s)); return np.array([1.0, 0.0])
-    waves = [np.zeros(16000 * 4, dtype=np.float32), np.zeros(16000 * 3, dtype=np.float32)]
+def test_windowed_loo_scores_counts_windows_per_sample():
+    """추천 임계값 근거 — 샘플별 2초 창을 '나머지 샘플의 참조 집합'으로 채점한다(창 개수 = (len-2s)/1s+1)."""
+    waves = [np.zeros(16000 * 4, np.float32), np.zeros(16000 * 3, np.float32)]
     embs = [np.array([1.0, 0.0]), np.array([1.0, 0.0])]
-    sims = speaker.windowed_loo_similarities(waves, embs, embed_fn=fake_embed)
-    assert len(sims) == 3 + 2          # 4초→3창, 3초→2창
-    assert all(c == 32000 for c in calls)
-    assert sims == pytest.approx([1.0] * 5)
-    assert speaker.windowed_loo_similarities([waves[0]], [embs[0]], embed_fn=fake_embed) == []
+    win_embs = [[np.array([1.0, 0.0])] * 3, [np.array([1.0, 0.0])] * 2]
+    scores = speaker.windowed_loo_scores(waves, embs, win_embs)
+    assert len(scores) == 3 + 2          # 4초→3창, 3초→2창
+    assert scores == pytest.approx([1.0] * 5)
+    assert speaker.windowed_loo_scores([waves[0]], [embs[0]], [win_embs[0]]) == []
+
+
+def test_windowed_loo_scores_excludes_own_windows_from_references():
+    """자기 창이 참조에 들어가면 점수가 1.0으로 부풀어 추천 임계값이 실제 발화를 전부 거부하게 된다.
+
+    샘플 0의 창은 자기 자신([1,0])과 완전히 같고 다른 샘플([0,1])과는 직교하도록 구성했으므로,
+    제외가 제대로 되면 모든 점수가 0.0이어야 한다.
+    """
+    waves = [np.zeros(16000 * 3, np.float32), np.zeros(16000 * 3, np.float32)]
+    embs = [np.array([1.0, 0.0]), np.array([0.0, 1.0])]
+    win_embs = [[np.array([1.0, 0.0])] * 2, [np.array([0.0, 1.0])] * 2]
+    scores = speaker.windowed_loo_scores(waves, embs, win_embs)
+    assert len(scores) == 4
+    assert scores == pytest.approx([0.0] * 4)

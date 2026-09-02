@@ -15,7 +15,6 @@ import uuid
 from contextlib import asynccontextmanager
 from typing import List, Optional
 
-import numpy as np
 
 # --- FastAPI / WebSocket
 from fastapi import (
@@ -249,7 +248,9 @@ async def _speaker_judge(wav_bytes: bytes, threshold: float):
     if profile is None:
         return None, None
     try:
-        samples = speaker_core.decode_wav(wav_bytes)
+        # VAD 프리롤·후행 무음을 먼저 잘라낸다 — 1초 발화에서는 그 무음이 절반이라
+        # 임베딩이 목소리보다 방 소리를 담아 유사도가 무너진다(2026-09-02 실측).
+        samples = speaker_core.trim_silence(speaker_core.decode_wav(wav_bytes))
         emb = await asyncio.to_thread(speaker_core.embed, samples)
     except speaker_core.SpeakerFormatError as e:
         logger.warning(f"⚠️ 화자 판정 포맷 거부: {e}")
@@ -258,15 +259,16 @@ async def _speaker_judge(wav_bytes: bytes, threshold: float):
         logger.warning(f"⚠️ 화자 모델 오류: {e}")
         return "speaker_error", None
     try:
-        sim = speaker_core.similarity(emb, profile["embedding"])
+        sim = speaker_core.score_against(emb, speaker_core.profile_refs(profile))
     except (ValueError, TypeError) as e:
         # 등록 당시와 다른 차원(모델 교체 등)의 임베딩 비교 — 500으로 새게 두면 안 된다.
         logger.warning(f"⚠️ 화자 비교 차원 불일치: {e}")
         return "speaker_error", None
+    dur = speaker_core.duration_seconds(samples)      # 배터리 실측 근거 — 길이 의존성을 로그로 본다
     if sim < threshold:
-        logger.info(f"화자 거부 sim={sim:.2f} thr={threshold:.2f}")
+        logger.info(f"화자 거부 sim={sim:.2f} thr={threshold:.2f} len={dur:.1f}s")
         return "not_owner", sim
-    logger.info(f"화자 통과 sim={sim:.2f} thr={threshold:.2f}")   # 배터리 실측 근거 — 통과도 남긴다
+    logger.info(f"화자 통과 sim={sim:.2f} thr={threshold:.2f} len={dur:.1f}s")
     return None, sim
 
 
@@ -332,28 +334,33 @@ async def speaker_enroll(files: List[UploadFile] = File(default=[])):
     / inconsistent(+index) / speaker_error / error."""
     if len(files) != SPEAKER_ENROLL_COUNT:
         return {"ok": False, "code": "count", "expected": SPEAKER_ENROLL_COUNT, "received": len(files)}
-    embs, waves = [], []
+    embs, waves, window_embs = [], [], []
     for i, f in enumerate(files):
         samples, rejected = await _decode_sample(await f.read(), i)
         if rejected:
             return rejected
+        samples = speaker_core.trim_silence(samples)   # 길이 검사는 원본 기준, 임베딩은 발화 구간만
         waves.append(samples)
         try:
             embs.append(await asyncio.to_thread(speaker_core.embed, samples))
+            window_embs.append(await asyncio.to_thread(speaker_core.window_embeddings, samples))
         except speaker_core.SpeakerModelError as e:
             logger.warning(f"⚠️ 화자 등록 모델 오류: {e}")
             return {"ok": False, "code": "speaker_error"}
     bad = speaker_core.check_consistency(embs)
     if bad is not None:
         return {"ok": False, "code": "inconsistent", "index": bad}
-    profile = speaker_core.build_profile(embs, server_config.SPEAKER.MODEL_FILE)
+    # 참조 = 낭독 전체 임베딩 + 2초 창 임베딩. 실사용 발화는 1~2초라 낭독 평균 하나와만 비교하면
+    # 같은 사람도 0.5대로 떨어진다 — 비슷한 길이의 창과 맞대야 통과한다(2026-09-02 실측).
+    refs = embs + [w for wins in window_embs for w in wins]
+    profile = speaker_core.build_profile(embs, server_config.SPEAKER.MODEL_FILE, ref_embs=refs)
     if not await asyncio.to_thread(speaker_store.save, profile):
         return {"ok": False, "code": "error"}
-    # 추천 임계값은 낭독 샘플끼리가 아니라 2초 창(실사용 발화 길이) 기준으로 잡는다 — 2026-09-02 실측:
-    # 샘플 자기유사도 0.90에서 추천 0.79를 줬더니 실제 발화(0.48~0.58)가 전부 거부됐다.
-    window_sims = await asyncio.to_thread(speaker_core.windowed_loo_similarities, waves, embs)
-    suggested = speaker_core.suggest_threshold(window_sims)
-    logger.info(f"화자 등록 완료 — 샘플 {len(embs)}개, 자기유사도 {profile['self_similarity']}, 추천 임계값 {suggested}")
+    # 추천 임계값도 판정과 같은 채점으로 뽑되, 자기 샘플의 창은 참조에서 뺀다(자기 참조 = 1.0 부풀림).
+    suggested = speaker_core.suggest_threshold(
+        speaker_core.windowed_loo_scores(waves, embs, window_embs))
+    logger.info(f"화자 등록 완료 — 샘플 {len(embs)}개, 참조 {len(refs)}개, "
+                f"자기유사도 {profile['self_similarity']}, 추천 임계값 {suggested}")
     return {"ok": True, "code": "ok", "sample_count": len(embs),
             "self_similarity": profile["self_similarity"], "suggested_threshold": suggested}
 
@@ -368,9 +375,11 @@ async def speaker_calibrate(file: UploadFile = File(...)):
     if rejected:
         rejected.pop("index", None)
         return rejected
+    samples = speaker_core.trim_silence(samples)
     try:
-        sims = await asyncio.to_thread(
-            speaker_core.window_similarities, samples, np.asarray(profile["embedding"], dtype=np.float32))
+        win_embs = await asyncio.to_thread(speaker_core.window_embeddings, samples)
+        refs = speaker_core.profile_refs(profile)
+        sims = [speaker_core.score_against(e, refs) for e in win_embs]
     except speaker_core.SpeakerModelError as e:
         logger.warning(f"⚠️ 화자 보정 모델 오류: {e}")
         return {"ok": False, "code": "speaker_error"}

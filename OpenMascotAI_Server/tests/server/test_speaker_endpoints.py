@@ -2,6 +2,9 @@
 # POST /asr 화자 판정 순서 · GET /asr/status 화자 필드 · /asr/speaker/{enroll,calibrate} · DELETE /asr/speaker.
 # TestClient(app)를 with 없이 써서 lifespan을 건너뛴다(test_asr_endpoint.py와 같은 이유).
 # 임베딩은 대역: WAV의 주파수(freq)로 벡터를 결정해 "같은 목소리/다른 목소리"를 흉내낸다.
+import io
+import wave
+
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
@@ -45,6 +48,18 @@ def enroll_owner(monkeypatch):
     profile = speaker.build_profile([fake_embed(speaker.decode_wav(make_wav(3.0, freq=220)))] * 5,
                                     server_config.SPEAKER.MODEL_FILE)
     assert speaker_store.save(profile)
+
+
+def make_padded_wav(lead=0.6, voiced=1.0, tail=0.5, freq=220.0) -> bytes:
+    """VAD가 붙이는 앞 프리롤·뒤 무음을 흉내낸 WAV(16kHz 모노 16bit)."""
+    sr = 16000
+    tone = np.sin(2 * np.pi * freq * np.arange(int(voiced * sr)) / sr) * 0.3
+    pcm = np.concatenate([np.zeros(int(lead * sr)), tone, np.zeros(int(tail * sr))])
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr)
+        w.writeframes((pcm * 32767).astype("<i2").tobytes())
+    return buf.getvalue()
 
 
 def post_asr(client, wav, threshold=None):
@@ -208,6 +223,40 @@ def test_calibrate_bad_format(client, monkeypatch):
     out = client.post("/asr/speaker/calibrate",
                       files={"file": ("c.wav", make_wav(3.0, rate=44100), "audio/wav")}).json()
     assert out == {"ok": False, "code": "bad_format"}
+
+
+# ── 참조 집합 채점(짧은 발화 대응) ────────────────────────────────────────────
+def test_enroll_stores_window_references_in_profile(client, monkeypatch):
+    """프로필에 전체 임베딩 + 2초 창 임베딩이 참조로 저장돼야 짧은 발화를 창 참조로 채점할 수 있다."""
+    monkeypatch.setattr(speaker, "embed", fake_embed)
+    assert post_enroll(client, [make_wav(3.0, freq=220)] * 5)["ok"] is True
+    profile = speaker_store.get()
+    assert len(profile["samples"]) == 5
+    assert len(profile["refs"]) == 5 + 5 * 2           # 3초 샘플당 2초 창 2개
+    assert all(len(r) == 4 for r in profile["refs"])
+
+
+def test_asr_judges_with_legacy_profile_without_refs(client, monkeypatch):
+    """refs가 없는 구 프로필(이전 버전 등록)도 평균 임베딩으로 판정돼야 한다 — 재등록 강요 금지."""
+    monkeypatch.setattr(speaker, "embed", fake_embed)
+    profile = speaker.build_profile([fake_embed(speaker.decode_wav(make_wav(3.0, freq=220)))] * 5,
+                                    server_config.SPEAKER.MODEL_FILE)
+    profile.pop("refs")
+    assert speaker_store.save(profile)
+    assert post_asr(client, make_wav(2.0, freq=220), 0.55)["similarity"] == pytest.approx(1.0)
+    assert post_asr(client, make_wav(2.0, freq=440), 0.55)["code"] == "not_owner"
+
+
+def test_asr_trims_silence_before_embedding(client, monkeypatch):
+    """앞뒤 무음이 붙은 짧은 발화도 판정에 쓰이는 오디오는 발화 구간만이어야 한다."""
+    enroll_owner(monkeypatch)
+    seen = {}
+    def spy(samples, max_seconds=10.0):
+        seen["n"] = len(samples); return fake_embed(samples, max_seconds)
+    monkeypatch.setattr(speaker, "embed", spy)
+    out = post_asr(client, make_padded_wav(lead=0.6, voiced=1.0, tail=0.5, freq=220), 0.55)
+    assert out["code"] == "ok"
+    assert seen["n"] == pytest.approx(16000 + 3200, abs=400)   # 발화 1초 + 양끝 0.1초
 
 
 def test_asr_not_ready_wins_over_speaker_judge(client, monkeypatch):

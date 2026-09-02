@@ -31,6 +31,9 @@ CALIBRATE_MARGIN = 0.05       # 추천 임계값 = 유사도 최솟값 - 여유 
 CONSISTENCY_MIN = 0.30        # 등록 샘플이 나머지와 이보다 덜 닮으면 inconsistent
 WINDOW_SECONDS = 2.0
 HOP_SECONDS = 1.0
+MIN_TRIMMED_SECONDS = 0.5     # 무음 트림 결과가 이보다 짧으면 과절단으로 보고 원본을 쓴다
+TRIM_REL_DB = -30.0           # 최대 프레임 RMS 대비 이 이하면 무음 취급(×0.0316)
+SCORE_TOP_K = 3               # 참조 집합 중 가장 닮은 몇 개를 평균낼지
 
 
 class SpeakerFormatError(ValueError):
@@ -78,6 +81,38 @@ def duration_seconds(samples) -> float:
     return len(samples) / SAMPLE_RATE
 
 
+def trim_silence(samples, frame_ms: int = 20, rel_db: float = TRIM_REL_DB,
+                 pad_ms: int = 100) -> np.ndarray:
+    """앞뒤 무음을 잘라낸다 — 20ms 프레임 RMS가 최대 프레임 대비 rel_db 미만이면 무음.
+
+    클라 VAD는 발화 앞에 0.6초 프리롤, 뒤에 0.5초 무음을 붙인다. "유튜브 켜줄래?" 같은
+    1초 발화에서는 이 무음이 오디오의 절반이라 임베딩이 목소리보다 방/마이크를 더 담게
+    되고, 실측 유사도가 0.54·0.34까지 떨어졌다(2026-09-02). 잘라낸 뒤 양끝에 pad_ms를
+    남겨 자음 앞머리·끝음이 사라지지 않게 한다.
+
+    전부 무음(최대 RMS 0)이거나 결과가 MIN_TRIMMED_SECONDS보다 짧아지면(과절단) 원본 반환.
+    """
+    samples = np.asarray(samples, dtype=np.float32)
+    frame = max(1, int(frame_ms * SAMPLE_RATE / 1000))
+    n_frames = len(samples) // frame
+    if n_frames < 1:
+        return samples
+
+    rms = np.sqrt(np.mean(np.square(samples[: n_frames * frame].reshape(n_frames, frame).astype(np.float64)), axis=1))
+    peak = float(np.max(rms)) if rms.size else 0.0
+    if not np.isfinite(peak) or peak <= 0.0:
+        return samples
+    loud = np.nonzero(rms >= peak * (10.0 ** (rel_db / 20.0)))[0]
+    if loud.size == 0:
+        return samples
+
+    pad = int(pad_ms * SAMPLE_RATE / 1000)
+    start = max(0, int(loud[0]) * frame - pad)
+    end = min(len(samples), (int(loud[-1]) + 1) * frame + pad)
+    trimmed = samples[start:end]
+    return trimmed if len(trimmed) >= int(MIN_TRIMMED_SECONDS * SAMPLE_RATE) else samples
+
+
 # ── 벡터 산술 ─────────────────────────────────────────────────────────────────
 def l2_normalize(v) -> np.ndarray:
     """L2 정규화. 영벡터·NaN/inf가 섞인 벡터는 정규화가 무의미하므로 영벡터로
@@ -99,6 +134,20 @@ def mean_embedding(embs) -> np.ndarray:
     if not embs:
         raise ValueError("샘플이 비어 있다")
     return l2_normalize(np.mean(np.stack([l2_normalize(e) for e in embs]), axis=0))
+
+
+def score_against(emb, refs, top_k: int = SCORE_TOP_K) -> float:
+    """참조 집합 중 가장 닮은 상위 top_k개의 평균 유사도(참조가 적으면 있는 만큼, 비면 0.0).
+
+    참조 전체의 평균이나 평균 임베딩 하나와만 비교하면, 짧은 발화가 "가장 비슷한 억양·음량의
+    등록 창"에서 얻는 점수가 나머지 참조들에 희석된다. 상위 몇 개만 보면 같은 사람의 1초 발화가
+    자기 창 하나와 맞아떨어져 통과하고, 타인은 어느 참조와도 맞지 않아 여전히 낮게 남는다.
+    """
+    if not len(refs):
+        return 0.0
+    sims = sorted((similarity(emb, r) for r in refs), reverse=True)
+    top = sims[: max(1, top_k)]
+    return sum(top) / len(top)
 
 
 def check_consistency(embs, min_pairwise: float = CONSISTENCY_MIN):
@@ -124,22 +173,26 @@ def loo_similarities(embs) -> list:
     return out
 
 
-def windowed_loo_similarities(sample_waves, embs, embed_fn=None,
-                              win: float = WINDOW_SECONDS, hop: float = HOP_SECONDS) -> list:
-    """등록 샘플을 실제 발화처럼 2초 창으로 잘라 '나머지 샘플 평균'과 비교한 유사도 전부.
+def windowed_loo_scores(sample_waves, sample_embs, sample_window_embs,
+                        top_k: int = SCORE_TOP_K) -> list:
+    """등록 샘플의 2초 창을 '나머지 샘플의 참조 집합'으로 채점한 값 전부(추천 임계값 근거).
 
-    긴 낭독 임베딩끼리 비교한 loo_similarities는 0.85~0.9로 높게 나오지만, 실사용 발화는
-    1~2초라 같은 사람도 0.5~0.6대다(2026-09-02 실측). 추천 임계값은 이 창 단위 분포에서 잡아야
-    실제 발화가 통과한다.
+    판정과 똑같은 채점(score_against)을 써야 추천 임계값이 실제 통과선과 같은 단위가 된다.
+    자기 샘플의 창은 참조에서 반드시 빼야 한다 — 넣으면 자기 자신과의 유사도 1.0이 상위
+    top_k를 채워 추천이 상한(0.80)에 붙고, 그 임계값은 실제 발화를 전부 거부한다.
+
+    임베딩은 호출자가 이미 계산해 넘긴다(등록 경로에서 embed를 두 번 돌리지 않으려고).
+    sample_waves는 샘플 순서·개수를 드러내는 호출부 계약 유지용이다.
     """
-    embed_fn = embed_fn or embed
     out = []
-    for i, wave_i in enumerate(sample_waves):
-        rest = [o for j, o in enumerate(embs) if j != i]
-        if not rest:
+    for i in range(len(sample_waves)):
+        refs = [e for j, e in enumerate(sample_embs) if j != i]
+        for j, wins in enumerate(sample_window_embs):
+            if j != i:
+                refs.extend(wins)
+        if not refs:
             continue
-        ref = mean_embedding(rest)
-        out.extend(window_similarities(wave_i, ref, embed_fn=embed_fn, win=win, hop=hop))
+        out.extend(score_against(w, refs, top_k=top_k) for w in sample_window_embs[i])
     return out
 
 
@@ -197,17 +250,23 @@ def embed(samples, max_seconds: float = MAX_EMBED_SECONDS) -> np.ndarray:
     return l2_normalize(np.asarray(vec, dtype=np.float32))
 
 
-def window_similarities(samples, ref, embed_fn=None,
-                        win: float = WINDOW_SECONDS, hop: float = HOP_SECONDS) -> list:
-    """2초 창·1초 간격으로 잘라 ref와의 유사도 목록. 창보다 짧으면 통째 1개.
+def window_embeddings(samples, embed_fn=None,
+                      win: float = WINDOW_SECONDS, hop: float = HOP_SECONDS) -> list:
+    """2초 창·1초 간격으로 잘라 각 창의 임베딩 목록. 창보다 짧으면 통째 1개.
     입력은 MAX_EMBED_SECONDS(10초)까지만 본다 — embed()와 동일한 상한."""
     embed_fn = embed_fn or embed
     samples = np.asarray(samples, dtype=np.float32)[: int(MAX_EMBED_SECONDS * SAMPLE_RATE)]
     w, h = int(win * SAMPLE_RATE), int(hop * SAMPLE_RATE)
     if len(samples) <= w:
-        return [similarity(embed_fn(samples), ref)]
-    return [similarity(embed_fn(samples[s:s + w]), ref)
-            for s in range(0, len(samples) - w + 1, h)]
+        return [embed_fn(samples)]
+    return [embed_fn(samples[s:s + w]) for s in range(0, len(samples) - w + 1, h)]
+
+
+def window_similarities(samples, ref, embed_fn=None,
+                        win: float = WINDOW_SECONDS, hop: float = HOP_SECONDS) -> list:
+    """window_embeddings의 각 창을 ref 하나와 비교한 유사도 목록."""
+    return [similarity(e, ref)
+            for e in window_embeddings(samples, embed_fn=embed_fn, win=win, hop=hop)]
 
 
 def reset_for_tests():
@@ -216,19 +275,32 @@ def reset_for_tests():
 
 
 # ── 프로필 ────────────────────────────────────────────────────────────────────
-def build_profile(sample_embs, model_file: str) -> dict:
+def build_profile(sample_embs, model_file: str, ref_embs=None) -> dict:
+    """등록 프로필. ref_embs는 판정에 쓸 참조 집합(전체 임베딩 + 2초 창 임베딩)이며,
+    없으면 샘플 임베딩 자체를 참조로 둔다."""
     if not sample_embs:
         raise ValueError("샘플이 비어 있다")
     mean = mean_embedding(sample_embs)
     sims = [similarity(e, mean) for e in sample_embs]
+    refs = sample_embs if ref_embs is None else ref_embs
     return {
         "model": model_file,
         "dim": int(mean.shape[0]),
         "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "embedding": [float(x) for x in mean],
         "samples": [[float(x) for x in l2_normalize(e)] for e in sample_embs],
+        "refs": [[float(x) for x in l2_normalize(e)] for e in refs],
         "self_similarity": {"min": round(min(sims), 4), "mean": round(sum(sims) / len(sims), 4)},
     }
+
+
+def profile_refs(profile) -> list:
+    """판정에 쓸 참조 임베딩 목록. refs가 없는 구 프로필은 평균 임베딩 하나로 폴백한다
+    (이전 버전으로 등록한 사용자에게 재등록을 강요하지 않는다)."""
+    refs = profile.get("refs") if isinstance(profile, dict) else None
+    if refs:
+        return [np.asarray(r, dtype=np.float32) for r in refs]
+    return [np.asarray(profile.get("embedding", []), dtype=np.float32)]
 
 
 def is_enrolled(profile) -> bool:
