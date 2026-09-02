@@ -6,7 +6,10 @@
 # 컬럼을 스스로 보장한다(멱등). MySQL 시절의 'SQL 테이블 등록' 버튼 개념은
 # 소멸했다 — 스키마 등록은 DatabaseManager.connect()가 자동 수행한다.
 # ──────────────────────────────────────────────────────────────────────────────
+import inspect
 import sqlite3
+import threading
+import time
 
 import pytest
 
@@ -447,3 +450,49 @@ def test_ensure_schema_user_version_is_written_inside_transaction(tmp_path):
     ensure_schema(conn)
     assert not conn.in_transaction
     assert conn.execute("PRAGMA user_version").fetchone()[0] == sql_schema.SCHEMA_VERSION
+
+
+def test_ensure_schema_opens_transaction_with_begin_immediate():
+    """DEFERRED는 WAL에서 읽기→쓰기 승급 시 BUSY_SNAPSHOT 즉시 실패 — 소스가 IMMEDIATE를 써야 한다."""
+    src = inspect.getsource(sql_schema.ensure_schema)
+    assert 'conn.execute("BEGIN IMMEDIATE")' in src
+    assert 'conn.execute("BEGIN")' not in src
+
+
+def test_ensure_schema_waits_for_other_writer_instead_of_failing(tmp_path):
+    """WAL에서 다른 연결이 쓰기 잠금을 쥔 동안 ensure_schema는 busy_timeout으로 기다렸다가 성공해야 한다.
+
+    (DEFERRED BEGIN이었다면 시드 INSERT 시점에 'database is locked'로 즉시 실패하는 회귀 케이스)
+    """
+    path = tmp_path / "t.db"
+    setup = sqlite3.connect(path)
+    setup.execute("PRAGMA journal_mode=WAL")
+    ensure_schema(setup)
+    setup.close()
+
+    writer = sqlite3.connect(path, timeout=5.0, check_same_thread=False)
+    writer.execute("PRAGMA journal_mode=WAL")
+    writer.execute("BEGIN IMMEDIATE")
+    writer.execute("UPDATE memoryState SET window_start_log_id = 42 WHERE id = 1")
+
+    def release_later():
+        time.sleep(0.5)
+        writer.commit()
+
+    t = threading.Thread(target=release_later, daemon=True)
+    t.start()
+
+    conn = sqlite3.connect(path, timeout=5.0)
+    conn.execute("PRAGMA journal_mode=WAL")
+    started = time.monotonic()
+    report = ensure_schema(conn)          # 예외 없이 대기 후 성공
+    elapsed = time.monotonic() - started
+    t.join()
+
+    assert elapsed >= 0.3                  # 실제로 잠금을 기다렸다
+    assert not conn.in_transaction
+    assert report["created"] == [] and report["added"] == {}
+    assert conn.execute("SELECT window_start_log_id FROM memoryState WHERE id = 1").fetchone()[0] == 42
+    assert ensure_schema(conn)["migrated"] == []   # 멱등
+    writer.close()
+    conn.close()

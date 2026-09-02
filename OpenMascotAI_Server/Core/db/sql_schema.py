@@ -248,8 +248,12 @@ def ensure_schema(conn) -> dict:
     # autocommit된다 — memoryState의 summary DROP은 굳고 불릿 INSERT는 루프 끝 commit까지 미완이라,
     # 그 사이 예외·종료 시 요약이 사라진다. SQLite는 DDL도 롤백 가능하므로 BEGIN으로 CREATE/ADD/DROP/
     # 이관/시드/값 마이그레이션(PRAGMA user_version 포함) 전체를 아래 commit까지 한 트랜잭션으로 묶는다.
+    # DEFERRED는 WAL에서 읽기(sqlite_master 조회)→쓰기 승급 시 다른 프로세스가 먼저 commit했으면
+    # BUSY_SNAPSHOT으로 busy_timeout 대기 없이 즉시 실패한다 — IMMEDIATE로 쓰기 잠금을 먼저 잡는다
+    # (경합 시 busy_timeout을 정상 대기, WAL이라 다른 연결의 읽기는 막지 않음; ensure_schema는
+    # 프로세스당 DB당 1회, 수 ms).
     if not conn.in_transaction:
-        conn.execute("BEGIN")
+        conn.execute("BEGIN IMMEDIATE")
 
     report = {"created": [], "added": {}, "dropped": {}, "migrated": []}
 
