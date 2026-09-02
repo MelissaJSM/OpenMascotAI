@@ -73,17 +73,16 @@ namespace OpenMascotAI.Server
                     _main.Enqueue(() => OnMonitoring(monRes));
                     break;
                 case "error":
-                    DebugLog.Verbose(json);
-                    _main.Enqueue(() =>
                     {
-                        // 무방출 오류 턴(chat_end 없이 error로 종료) — 해당 chat의 대기 자격만 소모
-                        if (_pendingChats > 0)
+                        DebugLog.Verbose(json);
+                        var reqId = WsOpParser.QuickReqId(json);       // 서버가 에코한 chat 식별자(없으면 구 서버 — 가장 오래된 1건)
+                        _main.Enqueue(() =>
                         {
-                            ConsumePendingChat();
-                            if (_pendingChats == 0) SetLive2DIdle();
-                        }
-                    });
-                    break;
+                            // 무방출 오류 턴(chat_end 없이 error로 종료) — 해당 chat의 대기 자격만 소모 (C6)
+                            if (_ledger.Resolve(reqId) && !_ledger.IsWaiting && !_hasActiveAnswer) SetLive2DIdle();
+                        });
+                        break;
+                    }
             }
         }
 
@@ -128,7 +127,7 @@ namespace OpenMascotAI.Server
         {
             if (IsIntroScene()) return;
 
-            ConsumePendingChat();
+            _ledger.Resolve(null);      // 레거시 단일 프레임 경로(STREAM_CHAT=False) — 식별자 없음
             if (_hasActiveAnswer) ForceStopResponse();
 
             _hasActiveAnswer = true;

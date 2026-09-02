@@ -4,6 +4,7 @@ using UnityEngine;
 using UnityEngine.Networking;
 using OpenMascotAI.Diagnostics;
 using OpenMascotAI.GUI;
+using OpenMascotAI.Server.Protocol;
 
 namespace OpenMascotAI.Server
 {
@@ -21,7 +22,6 @@ namespace OpenMascotAI.Server
             public bool ready;          // 재생 가능(다운로드 완료 — 실패 포함, 실패면 읽기 시간 폴백)
         }
 
-        private string _streamTurnId;                                   // 진행 중 턴 (null = 없음)
         private readonly Dictionary<int, StreamSegment> _streamSegments = new();
         private readonly List<Coroutine> _streamDownloadCos = new();
         private Coroutine _streamPlayCo;
@@ -34,33 +34,21 @@ namespace OpenMascotAI.Server
         // 조기 종료하지 않도록, 대기 기준 시각을 이 값으로 미룬다 (게이트 스펙 §4).
         private float _streamWaitEpoch;
 
-        // 보냈지만 아직 턴(세그먼트/결과/오류)으로 소모되지 않은 chat 수.
-        // 미지 seq0 수락 자격을 이 카운터로 센다 — 불리언이면 연타·오류 인터리빙에서
-        // 고스트 턴이 자격을 소모해 진짜 턴이 드랍된다 (2026-08-31 리뷰).
-        private int _pendingChats;
-
-        private void ConsumePendingChat()
-        {
-            if (_pendingChats > 0) _pendingChats--;
-            _isWaitingForChatResult = _pendingChats > 0;
-        }
+        // 채팅 대기 회계·턴 식별(스펙 2026-09-02 §5-1) — req_id 등록/해소, seg0 승격/stale 판정은 순수 로직(EditMode 테스트)에.
+        private readonly ChatTurnLedger _ledger = new ChatTurnLedger();
 
         private void OnChatSegment(ChatSegment seg)
         {
             if (IsIntroScene()) return;
 
-            if (_streamTurnId != seg.turn_id)
+            var verdict = _ledger.Judge(seg.turn_id, seg.seq, seg.req_id, Time.realtimeSinceStartup);
+            if (verdict == SegmentVerdict.Stale)
             {
-                // 취소 직후 전송 중이던 낡은 턴의 프레임 방어 (스펙 §3-2).
-                // seq 0이라도 우리가 응답을 기다리는 중이 아니면(대기 자격 0) stale — 중단 직후
-                // 도착한 취소된 턴의 첫 프레임이 새 턴으로 승격되는 레이스를 막는다.
-                if (seg.seq != 0 || _pendingChats == 0)
-                {
-                    DebugLog.Verbose($"[Stream] stale 세그먼트 무시 (turn={seg.turn_id}, seq={seg.seq})");
-                    return;
-                }
-                BeginStreamTurn(seg);
+                // 취소·선점된 턴의 늦은 프레임(스펙 §3-2) — req_id가 대기 목록에 없거나 seq≠0
+                DebugLog.Verbose($"[Stream] stale 세그먼트 무시 (turn={seg.turn_id}, seq={seg.seq}, req={seg.req_id})");
+                return;
             }
+            if (verdict == SegmentVerdict.Promote) BeginStreamTurn(seg);
 
             var entry = new StreamSegment { seq = seg.seq, text = seg.text, audioFilename = seg.audio_filename, ttsEnabled = seg.tts_enabled };
             if (string.IsNullOrEmpty(seg.audio_filename))
@@ -74,7 +62,6 @@ namespace OpenMascotAI.Server
 
         private void BeginStreamTurn(ChatSegment first)
         {
-            ConsumePendingChat();
             // 이전 재생(관찰 선톡 등) 로컬 정리 — ForceStopResponse는 쓰지 않는다:
             // 그 안의 chat_cancel 발신이 서버의 '현재 턴'(= 방금 시작된 이 턴)을 잘라먹는다.
             // 선톡 인수 시에만 필요 — 평상시 턴 시작에서 ResponseTextEnd(true)는 전송 시점에
@@ -87,8 +74,9 @@ namespace OpenMascotAI.Server
                 _panelManager.ResponseTextEnd(true);        // 이전 말풍선 정리 (곧 첫 세그먼트가 다시 연다)
             }
             ResetStreamingState(sendCancel: false);
+            // 남아 있던 시스템 안내 문구(오류·설정 안내)를 지우고 시작 — 첫 문장이 그 뒤에 이어 붙지 않게 (스펙 2026-09-02 §5-3)
+            _panelManager.ResponseTextClear();
             _hasActiveAnswer = true;
-            _streamTurnId = first.turn_id;
             // 첫 문장 감정으로 표정 시작 + 로딩 표정 해제 (chat_end에서 전문 감정으로 갱신될 수 있다)
             _emotialController.UpdateLive2DExpression(string.IsNullOrEmpty(first.emotion) ? "Neutral" : first.emotion);
         }
@@ -97,16 +85,17 @@ namespace OpenMascotAI.Server
         {
             if (IsIntroScene()) return;
 
-            if (_streamTurnId == null || end.turn_id != _streamTurnId)
+            var current = _ledger.CurrentTurnId;
+            if (current == null || end.turn_id != current)
             {
-                // 세그먼트가 하나도 없던 턴(빈 응답·전량 취소) — 해당 chat의 대기 자격만 소모
-                if (end.segments == 0 && _pendingChats > 0)
-                {
-                    ConsumePendingChat();
-                    if (_pendingChats == 0) SetLive2DIdle();
-                    if (!string.IsNullOrEmpty(end.error))
-                        DebugLog.Verbose($"[Stream] 턴이 세그먼트 없이 종료됨 (error={end.error})");
-                }
+                // 내 재생 턴이 아닌 종결 — 해당 chat의 대기 자격만 지운다.
+                // req_id가 있으면 그 chat만(선점된 턴·취소된 턴 모두), 없으면(구 서버) 세그먼트 0건일 때 가장 오래된 1건.
+                bool resolved = !string.IsNullOrEmpty(end.req_id)
+                    ? _ledger.Resolve(end.req_id)
+                    : (end.segments == 0 && _ledger.Resolve(null));
+                if (resolved && !_ledger.IsWaiting && !_hasActiveAnswer) SetLive2DIdle();
+                if (!string.IsNullOrEmpty(end.error))
+                    DebugLog.Verbose($"[Stream] 다른 턴의 종결 (segments={end.segments}, error={end.error}, req={end.req_id})");
                 return;
             }
 
@@ -197,6 +186,7 @@ namespace OpenMascotAI.Server
                 yield return new WaitForSeconds(CalculateReadingDuration(shownText.ToString()));
             else
                 yield return _wait2Sec;
+            _ledger.EndTurn(_ledger.CurrentTurnId);
             _panelManager.ResponseTextEnd(true);
             SetLive2DIdle();
             _hasActiveAnswer = false;
@@ -207,12 +197,14 @@ namespace OpenMascotAI.Server
         /// <summary>스트리밍 상태 정리. sendCancel=true면 서버에 chat_cancel도 보낸다(사용자 중단·새 메시지).</summary>
         private void ResetStreamingState(bool sendCancel)
         {
-            if (sendCancel && _streamTurnId != null && IsOpen)
+            // 첫 세그먼트 전(생성 중)에도 보낸다 — 서버는 turn_id를 검증하지 않고 '현재 턴'을 취소한다(스펙 2026-09-02 §5-2, C4).
+            var current = _ledger.CurrentTurnId;
+            if (sendCancel && (current != null || _ledger.IsWaiting) && IsOpen)
             {
                 var pkt = new Packet<ChatCancelPayload>
                 {
                     op = "chat_cancel",
-                    data = new ChatCancelPayload { turn_id = _streamTurnId }
+                    data = new ChatCancelPayload { turn_id = current ?? "" }
                 };
                 SendJson(pkt);
             }
@@ -228,10 +220,11 @@ namespace OpenMascotAI.Server
             foreach (var s in _streamSegments.Values)
                 if (s.clip != null) Destroy(s.clip);
             _streamSegments.Clear();
-            _streamTurnId = null;
             _streamEndReceived = false;
             _streamTotal = -1;
             _streamWaitEpoch = 0f;
+            // CurrentTurnId는 여기서 지우지 않는다 — Promote 직후 BeginStreamTurn이 이 함수를 부르기 때문.
+            // 취소는 ForceStopResponse의 _ledger.CancelCurrentTurn(), 종료는 StreamPlaybackLoop의 EndTurn이 맡는다.
         }
     }
 }

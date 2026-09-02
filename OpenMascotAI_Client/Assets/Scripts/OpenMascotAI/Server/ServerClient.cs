@@ -128,7 +128,10 @@ namespace OpenMascotAI.Server
         private bool _hasActiveAnswer;
 
         // 락(Lock) 제어 변수들
-        private bool _isWaitingForChatResult; // [1순위] 유저 채팅 결과를 기다리는 중인지 여부
+        // [1순위] 유저 채팅 결과를 기다리는 중인지 — 종결 프레임을 못 받은 chat(req_id)이 있거나 캡처 업로드가 진행 중
+        private bool _isWaitingForChatResult => _ledger.IsWaiting || _uploadChatCo != null;
+        private Coroutine _uploadChatCo;              // 캡처 첨부 채팅의 업로드 코루틴 — ForceStopResponse·끊김에서 멈춘다 (C5)
+        private List<Texture2D> _uploadTextures;      // 업로드 중인 스냅샷 텍스처 — 완료·취소 양쪽에서 Destroy
         private bool _isObservingBusy;        // [2순위] 관찰 또는 알림 처리를 기다리는 중인지 여부 (이미지 처리 중 중복 방지)
         private Coroutine _observeTimeoutCo;  // 관찰/알림 타임아웃 코루틴 참조 (안전 해제용)
 
@@ -269,32 +272,27 @@ namespace OpenMascotAI.Server
             // 자비스: 새 채팅은 서버가 진행 중 도구 턴을 선점한다(ws_loop) — 확인 패널·대기 호출도 함께 정리(스펙 §10 #7).
             GameManager.Instance?.JarvisHost?.CancelPending("superseded");
 
-            // [1순위 인터럽트] 루시아가 말하고 있거나 관찰/알림 분석 중이면 즉시 끊어버림
-            if (_hasActiveAnswer || _isObservingBusy)
+            // [1순위 인터럽트] 말하는 중·관찰/알림 분석 중·**응답 생성 중(첫 문장 전)**이면 즉시 끊는다 (스펙 2026-09-02 C4)
+            if (_hasActiveAnswer || _isObservingBusy || _isWaitingForChatResult)
             {
                 DebugLog.Verbose("[우선순위] 유저 채팅 감지! 진행 중인 대화 및 백그라운 작업을 강제 중단합니다.");
                 ForceStopResponse();
             }
 
-            // 채팅 대기 락(Lock) 설정
             IsUserTyping = true;
-            _isWaitingForChatResult = true;
-            _pendingChats++;
 
             DebugLog.Verbose("Sending message to server : " + message);
             userDateTime = NowString();
             _actionManager.LoadingCharacterAction(3545);
 
-            // 캡처 갤러리 이미지 확인
-            List<Texture2D> imagesToSend = new List<Texture2D>();
-            if (_captureGalleryManager != null)
+            // 캡처 갤러리 이미지 확인 — 스냅샷 직후 갤러리를 비워 연타 시 같은 이미지가 다시 붙지 않게 한다 (C5)
+            var captured = _captureGalleryManager != null ? _captureGalleryManager.GetAllTextures() : null;
+            if (captured is { Count: > 0 })
             {
-                var captured = _captureGalleryManager.GetAllTextures();
-                if (captured is { Count: > 0 }) imagesToSend.AddRange(captured);
+                _uploadTextures = new List<Texture2D>(captured);
+                _captureGalleryManager.ClearAll();          // GameObject만 파괴 — 텍스처는 _uploadTextures가 소유
+                _uploadChatCo = StartCoroutine(UploadImagesAndSendChat(message, _uploadTextures, useThink));
             }
-
-            if (imagesToSend.Count > 0)
-                StartCoroutine(UploadImagesAndSendChat(message, imagesToSend, useThink));
             else
                 SendChatPacket(message, null, useThink);
         }
@@ -342,12 +340,29 @@ namespace OpenMascotAI.Server
             // 자비스: 확인 패널 닫기 + 대기 중 도구 호출 superseded (스펙 충돌 #7)
             GameManager.Instance?.JarvisHost?.CancelPending("superseded");
 
-            // 모든 락(Lock) 초기화
+            // 캡처 첨부 업로드 중이면 chat이 나가기 전에 멈춘다 — 서버 GPU 낭비·stale 답변 방지 (C5)
+            StopChatUpload();
+
+            // 모든 락(Lock) 초기화 — 대기 회계(pending req_id)는 지우지 않는다: 서버가 종결 프레임
+            // (chat_end superseded/cancelled·error)을 반드시 보내므로 그때 지운다 (스펙 2026-09-02 §2)
             _hasActiveAnswer = false;
             IsUserTyping = false;
             _isObservingBusy = false;
-            _isWaitingForChatResult = false;
-            _pendingChats = 0;
+            _ledger.CancelCurrentTurn();
+        }
+
+        /// <summary>진행 중 캡처 업로드 코루틴 중단 + 스냅샷 텍스처 해제.</summary>
+        private void StopChatUpload()
+        {
+            if (_uploadChatCo != null) { StopCoroutine(_uploadChatCo); _uploadChatCo = null; }
+            DestroyUploadTextures();
+        }
+
+        private void DestroyUploadTextures()
+        {
+            if (_uploadTextures == null) return;
+            foreach (var t in _uploadTextures) if (t != null) Destroy(t);
+            _uploadTextures = null;
         }
 
         #endregion
@@ -373,13 +388,16 @@ namespace OpenMascotAI.Server
                     if (res is { ok: true }) uploadedIds.Add(res.image_id);
                 }
             }
-            if (_captureGalleryManager != null) _captureGalleryManager.ClearAll();
-            
+            _uploadChatCo = null;
+            DestroyUploadTextures();            // 갤러리는 전송 시점에 이미 비웠다 — 텍스처 수명은 여기서 끝난다
+
             SendChatPacket(message, uploadedIds, useThink);
         }
 
         private void SendChatPacket(string message, List<string> imageIds, bool useThink)
         {
+            // 실제 송신 시점에 등록한다 — 업로드 중 취소된 chat은 대기 자격을 남기지 않는다 (스펙 2026-09-02 §5-1)
+            var reqId = _ledger.Register(Time.realtimeSinceStartup);
             var pkt = new Packet<ChatPayload>
             {
                 op = "chat",
@@ -390,7 +408,8 @@ namespace OpenMascotAI.Server
                     image_ids = imageIds,
                     think = useThink,
                     user_time = userDateTime, // 서버가 로그 기록 시 사용 (없으면 수신 시각 폴백)
-                    jarvis = OpenMascotAI.Jarvis.JarvisChatPayload.From(S.Current.jarvis)
+                    jarvis = OpenMascotAI.Jarvis.JarvisChatPayload.From(S.Current.jarvis),
+                    req_id = reqId
                 }
             };
             SendJson(pkt);
@@ -398,7 +417,7 @@ namespace OpenMascotAI.Server
             // 전송 완료 후 입력 시각 리셋 (구 InsertLogData가 하던 역할)
             userDateTime = null;
 
-            // 전송 완료 후 타이핑 종료 (응답 대기 상태 _isWaitingForChatResult는 유지됨)
+            // 전송 완료 후 타이핑 종료 (응답 대기 상태는 _ledger.IsWaiting이 나타낸다)
             IsUserTyping = false;
         }
 

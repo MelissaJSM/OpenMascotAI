@@ -212,11 +212,11 @@ namespace OpenMascotAI.Server
         
     [Serializable] public class ChatResult { public string op; public string llm_response; public string emotion; public string audio_filename; }
 
-    /// <summary>스트리밍 채팅 문장 세그먼트(서버→클라, flat) — 스펙 2026-08-31 §4.</summary>
-    [Serializable] public class ChatSegment { public string op; public string turn_id; public int seq; public string text; public string emotion; public string audio_filename; public bool tts_enabled; }
+    /// <summary>스트리밍 채팅 문장 세그먼트(서버→클라, flat) — 스펙 2026-08-31 §4. req_id = 클라가 보낸 chat의 식별자 에코(2026-09-02 §3).</summary>
+    [Serializable] public class ChatSegment { public string op; public string turn_id; public int seq; public string text; public string emotion; public string audio_filename; public bool tts_enabled; public string req_id; }
 
-    /// <summary>스트리밍 채팅 턴 종료(서버→클라, flat). emotion은 전문 재분석 결과 — 표정만 갱신.</summary>
-    [Serializable] public class ChatEnd { public string op; public string turn_id; public string llm_response; public string emotion; public int segments; public string error; }
+    /// <summary>스트리밍 채팅 턴 종료(서버→클라, flat). emotion은 전문 재분석 결과 — 표정만 갱신. req_id 에코 포함.</summary>
+    [Serializable] public class ChatEnd { public string op; public string turn_id; public string llm_response; public string emotion; public int segments; public string error; public string req_id; }
 
     [Serializable] public class MonitoringPacket { public string op; public string status; public GpuInfo[] gpus; }
 
@@ -297,6 +297,9 @@ namespace OpenMascotAI.Server
 
         [Tooltip("사고 모드")]
         public bool think;
+
+        [Tooltip("클라 발급 요청 식별자 — 서버가 세그먼트·종결·오류 프레임에 에코(스펙 2026-09-02 §3)")]
+        public string req_id;
 
         [Tooltip("사용자 입력 시각 (YYYY-MM-DD HH:MM:SS) — 서버가 로그 기록 시 사용, 없으면 수신 시각 폴백")]
         public string user_time;
