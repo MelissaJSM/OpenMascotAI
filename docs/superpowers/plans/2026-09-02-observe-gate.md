@@ -1814,5 +1814,5 @@ NG 항목이 있으면 이 계획 밖에서 `superpowers:systematic-debugging`�
 ## 자체 검토 결과
 
 - **스펙 커버리지**: §3-1~3-3 → Task 2~5, §3-4·3-5 → Task 7, §4-1 → Task 5, §4-2 → Task 7(서버)·Task 10(클라), §4-3 → Task 6·7, §5-1 → Task 9, §5-2·5-3 → Task 8·10, §6 오류 표 → Task 5(설정 0 이하)·7(메타 없음·dHash 실패·상태 불변)·9(프로브 실패)·Task 7 `_get_state`(재접속), §7-1 → Task 2~7 테스트, §7-2 → Task 8·11.
-- **타입 일관성**: `ObserveGate.decide(cfg, meta, hash_fn)`·`commit(cfg, meta, current_hash, spoke)`·`budget_remaining(cfg)`·`GateConfig.from_llm(llm)`·`Decision.passed/current_hash`·`FrameMeta.present/key`가 Task 2~7 전체에서 같은 이름·인자 순서로 쓰인다. 클라는 `ScreenChangedHandler(byte[], ScreenMeta)`·`ProcessObserveRoutine(byte[], ScreenMeta)`·`ObserveSendPolicy.ShouldCapture(..., Func<double>, float)`로 Task 8~10에서 동일하다.
+- **타입 일관성**: `ObserveGate.decide(cfg, meta, hash_fn)`·`commit(cfg, meta, current_hash, spoke, rule)`·`budget_remaining(cfg)`·`GateConfig.from_llm(llm)`·`Decision.passed/current_hash`·`FrameMeta.present/key`가 Task 2~7 전체에서 같은 이름·인자 순서로 쓰인다. 클라는 `ScreenChangedHandler(byte[], ScreenMeta)`·`ProcessObserveRoutine(byte[], ScreenMeta)`·`ObserveSendPolicy.ShouldCapture(..., Func<double>, float)`로 Task 8~10에서 동일하다.
 - **스펙과의 차이**: 머리말 "스펙 대비 결정 3건" 참조. 스펙 §3-1의 `commit` 시그니처는 실행 시 스펙 문서에도 `cfg` 인자를 반영한다(Task 11 Step 4의 문서 커밋에 함께 넣는다).

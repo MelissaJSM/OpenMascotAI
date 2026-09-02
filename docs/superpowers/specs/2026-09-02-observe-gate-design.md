@@ -126,7 +126,7 @@ LLM 호출이 성공해 JSON을 파싱했을 때만 핸들러가 부른다(기�
   `decision = await asyncio.to_thread(gate.decide, cfg, meta, lambda: compute_dhash(path))`
   (`decide` 전체를 스레드에서 돌려 PIL 디코드가 이벤트 루프를 막지 않게 한다. 게이트는
   단일 연결에서 직렬로 호출되므로 스레드 안전 장치는 두지 않는다) → `drop`이면 파일 삭제
-  후 종료 → `pass`면 기존 LLM 경로 → 성공 시 `gate.commit(meta, decision.current_hash, spoke)`.
+  후 종료 → `pass`면 기존 LLM 경로 → 성공 시 `gate.commit(cfg, meta, decision.current_hash, spoke, rule=decision.rule)`.
 - `hash_fn` 예외는 기존 dHash 실패 경로(경고 후 폐기, 상태 불변)로 처리한다.
 - 예산 폐기·쿨다운 폐기·해시 폐기는 모두 `is_processing`을 세우기 전에 끝나므로 채팅
   양보 레지스트리(`bg_sessions`)와 무관하다.
