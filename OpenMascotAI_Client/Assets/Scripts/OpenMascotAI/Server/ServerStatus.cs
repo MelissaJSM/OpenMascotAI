@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Data;
 using UnityEngine;
@@ -106,8 +106,8 @@ namespace OpenMascotAI.Server
         [Tooltip("감지된 언어")]
         public string language;
 
-        [Tooltip("화자 판정 유사도 (판정 안 했으면 -1)")]
-        public float similarity = -1f;
+        [Tooltip("화자 판정 유사도 (판정 안 했으면 -2 = SpeakerVerdict.NotJudged)")]
+        public float similarity = OpenMascotAI.Server.Protocol.SpeakerVerdict.NotJudged;
     }
 
     /// <summary>
@@ -130,6 +130,19 @@ namespace OpenMascotAI.Server
 
         [Tooltip("서버에 화자 임베딩 모델이 설치되어 판정 가능한지 여부")]
         public bool speaker_ready;
+    }
+
+    /// <summary>
+    /// ok 여부만 돌려주는 응답(예: DELETE /asr/speaker)을 담는 클래스입니다.
+    /// </summary>
+    [Serializable]
+    public class OkResponse
+    {
+        [Tooltip("성공 여부")]
+        public bool ok;
+
+        [Tooltip("실패 사유 코드 (성공이면 없음)")]
+        public string code;
     }
 
     /// <summary>

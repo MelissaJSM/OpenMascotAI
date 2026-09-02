@@ -1,4 +1,4 @@
-namespace OpenMascotAI.Settings
+﻿namespace OpenMascotAI.Settings
 {
     /// <summary>
     /// 저장되지 않는 세션 상태 — 구 SettingData의 비영속 필드 이관.
@@ -22,7 +22,9 @@ namespace OpenMascotAI.Settings
         public static bool SpeakerReady;           // 서버에 화자 모델 설치됨
         public static bool SpeakerError;           // 마지막 /asr가 speaker_error/bad_format — 다음 정상 응답에 해제
         public static float SpeakerRejectUntil;    // 거부 점등 종료 시각(realtimeSinceStartup) — RejectFlash가 판정
-        public static float LastSpeakerSimilarity = -1f;   // 최근 판정 유사도(-1 = 없음)
+        // 최근 판정 유사도. -2 = 판정 없음(SpeakerVerdict.NotJudged와 같은 값 — Settings는 Protocol을 참조하지 않아 리터럴).
+        // 코사인 치역 [-1,1] 밖이라 정상 판정과 겹치지 않는다. 표시 조건은 SpeakerVerdict.IsJudged(LastSpeakerSimilarity)로 쓴다.
+        public static float LastSpeakerSimilarity = -2f;
         public static bool LastSpeakerAccepted;
         // 판정 갱신 카운터 — 음성 탭 카드가 Update에서 값 변화를 보고 다시 그린다. 이벤트를 두지 않는다:
         // 씬 재로드(ProgramRebooter)를 넘어 static 구독자가 살아남아 파괴된 MonoBehaviour를 붙드는 함정
@@ -37,7 +39,7 @@ namespace OpenMascotAI.Settings
             SpeakerReady = false;
             SpeakerError = false;
             SpeakerRejectUntil = 0f;
-            LastSpeakerSimilarity = -1f;
+            LastSpeakerSimilarity = -2f;   // 판정 없음 센티널(SpeakerVerdict.NotJudged)
             LastSpeakerAccepted = false;
             SpeakerVerdictVersion++;
         }

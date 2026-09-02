@@ -1,4 +1,4 @@
-using NUnit.Framework;
+﻿using NUnit.Framework;
 using OpenMascotAI.Settings;
 
 namespace OpenMascotAI.Settings.Tests
@@ -25,7 +25,7 @@ namespace OpenMascotAI.Settings.Tests
             Assert.IsFalse(RuntimeState.SpeakerReady);
             Assert.IsFalse(RuntimeState.SpeakerError);
             Assert.AreEqual(0f, RuntimeState.SpeakerRejectUntil);
-            Assert.AreEqual(-1f, RuntimeState.LastSpeakerSimilarity);
+            Assert.AreEqual(-2f, RuntimeState.LastSpeakerSimilarity);   // 판정 없음 센티널(SpeakerVerdict.NotJudged)
             Assert.IsFalse(RuntimeState.LastSpeakerAccepted);
             Assert.AreEqual(before + 1, RuntimeState.SpeakerVerdictVersion,
                 "판정 버전이 올라가야 카드가 지워진 값을 다시 그린다");

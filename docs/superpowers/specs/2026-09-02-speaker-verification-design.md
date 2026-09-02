@@ -153,7 +153,7 @@ serverSettings 컬럼이 아닌 이유: 임베딩 192개가 설정 스냅샷·/a
 - 진행 중 창 닫힘·취소·서버 오류: 녹음기 정지, 수집 샘플 폐기, 상태 행 원복.
 
 ### 4-4. `/asr` 처리와 상태등
-- `ServerStatus.AsrResponse`에 `similarity`(float, 판정 없으면 0), `ServerClient.Media`의 `CoRequestAsr`가
+- `ServerStatus.AsrResponse`에 `similarity`(float, 판정 없으면 -2 = 코사인 치역 밖 센티널 `SpeakerVerdict.NotJudged`), `ServerClient.Media`의 `CoRequestAsr`가
   등록 상태일 때 폼 필드 `speaker_threshold`를 추가. `AsrStatusResponse`에 `speaker_enrolled/speaker_stale/speaker_ready`.
 - `StreamingSampleMic.TranscribeAsync` 분기: `not_owner` → 입력 없이 최근 판정 갱신 + 상태등 Rejected.
   `bad_format`/`speaker_error` → 상태등 Error + `DebugLog` 사유.

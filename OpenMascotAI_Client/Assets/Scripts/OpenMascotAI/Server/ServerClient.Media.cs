@@ -1,5 +1,6 @@
-using System;
+﻿using System;
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Networking;
 using OpenMascotAI.Diagnostics;
@@ -18,8 +19,6 @@ namespace OpenMascotAI.Server
         {
             StartCoroutine(CoRequestAsr(wavBytes, speakerThreshold, onDone));
         }
-
-        public void RequestAsr(byte[] wavBytes, Action<AsrResponse> onDone) => RequestAsr(wavBytes, null, onDone);
 
         private IEnumerator CoRequestAsr(byte[] wavBytes, float? speakerThreshold, Action<AsrResponse> onDone)
         {
@@ -73,28 +72,44 @@ namespace OpenMascotAI.Server
         #region Speaker (화자 등록/보정/삭제)
 
         /// <summary>등록 샘플 WAV 5개 업로드. 실패 시 null.</summary>
-        public void RequestSpeakerEnroll(System.Collections.Generic.IList<byte[]> wavs, Action<SpeakerEnrollResponse> onDone)
+        public void RequestSpeakerEnroll(IList<byte[]> wavs, Action<SpeakerEnrollResponse> onDone)
             => StartCoroutine(CoRequestSpeakerEnroll(wavs, onDone));
 
-        private IEnumerator CoRequestSpeakerEnroll(System.Collections.Generic.IList<byte[]> wavs, Action<SpeakerEnrollResponse> onDone)
+        private IEnumerator CoRequestSpeakerEnroll(IList<byte[]> wavs, Action<SpeakerEnrollResponse> onDone)
         {
-            WWWForm form = new WWWForm();
-            for (int i = 0; i < wavs.Count; i++)
-                form.AddBinaryData("files", wavs[i], $"sample{i}.wav", "audio/wav");
-            using UnityWebRequest www = UnityWebRequest.Post(speakerEnrollUrl, form);
-            www.timeout = 30;
-            yield return www.SendWebRequest();
-
-            if (www.result != UnityWebRequest.Result.Success)
+            if (wavs == null || wavs.Count == 0)
             {
-                DebugLog.Verbose($"[Speaker] 등록 요청 실패: {www.error}");
-                onDone?.Invoke(null);
+                DebugLog.Verbose("[Speaker] 등록 생략: 업로드할 샘플이 없음");
+                Finish(onDone, null);
                 yield break;
             }
+
             SpeakerEnrollResponse res = null;
-            try { res = JsonUtility.FromJson<SpeakerEnrollResponse>(www.downloadHandler.text); }
-            catch (Exception e) { DebugLog.Verbose(e.ToString()); }
-            onDone?.Invoke(res);
+            try
+            {
+                WWWForm form = new WWWForm();
+                for (int i = 0; i < wavs.Count; i++)
+                    form.AddBinaryData("files", wavs[i], $"sample{i}.wav", "audio/wav");
+                using (UnityWebRequest www = UnityWebRequest.Post(speakerEnrollUrl, form))
+                {
+                    www.timeout = 30;
+                    yield return www.SendWebRequest();
+
+                    if (www.result != UnityWebRequest.Result.Success)
+                        DebugLog.Verbose($"[Speaker] 등록 요청 실패: {www.error} {www.downloadHandler?.text}");
+                    else
+                    {
+                        // 응답이 JSON이 아니면 FromJson이 던진다 — 코루틴을 죽이지 않고 실패로 본다.
+                        try { res = JsonUtility.FromJson<SpeakerEnrollResponse>(www.downloadHandler.text); }
+                        catch (Exception e) { DebugLog.Verbose("[Speaker] 등록 응답 해석 실패: " + e.Message); }
+                    }
+                }
+            }
+            finally
+            {
+                // 중간에 무엇이 터지든(코루틴 중단 포함) 콜백은 정확히 한 번.
+                Finish(onDone, res);
+            }
         }
 
         /// <summary>보정 WAV 1개 업로드. 실패 시 null.</summary>
@@ -103,22 +118,29 @@ namespace OpenMascotAI.Server
 
         private IEnumerator CoRequestSpeakerCalibrate(byte[] wav, Action<SpeakerCalibrateResponse> onDone)
         {
-            WWWForm form = new WWWForm();
-            form.AddBinaryData("file", wav, "calibrate.wav", "audio/wav");
-            using UnityWebRequest www = UnityWebRequest.Post(speakerCalibrateUrl, form);
-            www.timeout = 20;
-            yield return www.SendWebRequest();
-
-            if (www.result != UnityWebRequest.Result.Success)
-            {
-                DebugLog.Verbose($"[Speaker] 보정 요청 실패: {www.error}");
-                onDone?.Invoke(null);
-                yield break;
-            }
             SpeakerCalibrateResponse res = null;
-            try { res = JsonUtility.FromJson<SpeakerCalibrateResponse>(www.downloadHandler.text); }
-            catch (Exception e) { DebugLog.Verbose(e.ToString()); }
-            onDone?.Invoke(res);
+            try
+            {
+                WWWForm form = new WWWForm();
+                form.AddBinaryData("file", wav, "calibrate.wav", "audio/wav");
+                using (UnityWebRequest www = UnityWebRequest.Post(speakerCalibrateUrl, form))
+                {
+                    www.timeout = 20;
+                    yield return www.SendWebRequest();
+
+                    if (www.result != UnityWebRequest.Result.Success)
+                        DebugLog.Verbose($"[Speaker] 보정 요청 실패: {www.error} {www.downloadHandler?.text}");
+                    else
+                    {
+                        try { res = JsonUtility.FromJson<SpeakerCalibrateResponse>(www.downloadHandler.text); }
+                        catch (Exception e) { DebugLog.Verbose("[Speaker] 보정 응답 해석 실패: " + e.Message); }
+                    }
+                }
+            }
+            finally
+            {
+                Finish(onDone, res);
+            }
         }
 
         /// <summary>등록 삭제. 콜백 인자 = 성공 여부.</summary>
@@ -126,15 +148,41 @@ namespace OpenMascotAI.Server
 
         private IEnumerator CoRequestSpeakerDelete(Action<bool> onDone)
         {
-            using UnityWebRequest www = UnityWebRequest.Delete(speakerDeleteUrl);
-            www.downloadHandler = new DownloadHandlerBuffer();
-            www.timeout = 10;
-            yield return www.SendWebRequest();
+            bool ok = false;
+            try
+            {
+                using (UnityWebRequest www = UnityWebRequest.Delete(speakerDeleteUrl))
+                {
+                    www.downloadHandler = new DownloadHandlerBuffer();
+                    www.timeout = 10;
+                    yield return www.SendWebRequest();
 
-            // 서버는 {"ok":true} / {"ok":false,"code":"error"}만 돌려준다 — true 포함 여부로 충분히 갈린다.
-            bool ok = www.result == UnityWebRequest.Result.Success && www.downloadHandler.text.Contains("true");
-            if (!ok) DebugLog.Verbose($"[Speaker] 삭제 실패: {www.error} {www.downloadHandler?.text}");
-            onDone?.Invoke(ok);
+                    if (www.result != UnityWebRequest.Result.Success)
+                        DebugLog.Verbose($"[Speaker] 삭제 실패: {www.error} {www.downloadHandler?.text}");
+                    else
+                    {
+                        // 서버는 {"ok":true} / {"ok":false,"code":"error"}만 돌려준다.
+                        try
+                        {
+                            OkResponse res = JsonUtility.FromJson<OkResponse>(www.downloadHandler.text);
+                            ok = res != null && res.ok;
+                        }
+                        catch (Exception e) { DebugLog.Verbose("[Speaker] 삭제 응답 해석 실패: " + e.Message); }
+                        if (!ok) DebugLog.Verbose($"[Speaker] 삭제 거부: {www.downloadHandler?.text}");
+                    }
+                }
+            }
+            finally
+            {
+                Finish(onDone, ok);
+            }
+        }
+
+        /// <summary>화자 요청 콜백을 정확히 한 번 부른다 — 콜백이 던져도 코루틴 정리를 막지 않는다.</summary>
+        private static void Finish<T>(Action<T> onDone, T value)
+        {
+            try { onDone?.Invoke(value); }
+            catch (Exception e) { DebugLog.Verbose("[Speaker] 콜백 실패: " + e.Message); }
         }
 
         #endregion

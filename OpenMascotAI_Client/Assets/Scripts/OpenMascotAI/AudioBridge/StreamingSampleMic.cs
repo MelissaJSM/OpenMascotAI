@@ -1,10 +1,11 @@
-using System;
+﻿using System;
 using System.Threading;
 using System.Threading.Tasks;
 using OpenMascotAI.Audio;
 using OpenMascotAI.GUI;
 using OpenMascotAI.Layout;
 using OpenMascotAI.Server;
+using OpenMascotAI.Server.Protocol;
 using OpenMascotAI.Settings;
 using OpenMascotAI.Live2D;
 using UnityEngine;
@@ -360,6 +361,7 @@ namespace OpenMascotAI.AudioBridge
                 if (res == null || res.code == "error" || res.code == "not_ready")
                 {
                     DebugLog.Verbose($"[ASR] 인식 실패: {res?.code ?? "network"}");
+                    // SpeakerError는 서버 장애 동안 유지 — 다음 판정 응답에서만 해제.
                     return;   // 이 발화만 버리고 계속 청취 (Suppress 안 함)
                 }
                 if (res.code == "speaker_error" || res.code == "bad_format")
@@ -370,7 +372,7 @@ namespace OpenMascotAI.AudioBridge
                     return;
                 }
                 RuntimeState.SpeakerError = false;
-                if (res.similarity >= 0f)
+                if (SpeakerVerdict.IsJudged(res.similarity))
                 {
                     RuntimeState.LastSpeakerSimilarity = res.similarity;
                     RuntimeState.LastSpeakerAccepted = res.code != "not_owner";
