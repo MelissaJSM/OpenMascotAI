@@ -157,7 +157,10 @@ def _abort_response_socket(resp) -> None:
     try:
         sock = resp.raw._fp.fp.raw._sock           # http.client.HTTPResponse → BufferedReader → SocketIO → socket
         fd = sock.detach()
-        socket.socket(fileno=fd).close()
+        try:
+            socket.socket(fileno=fd).close()
+        except OSError as e:
+            print(f"⚠️ 취소 워처: 소켓 fd({fd}) 닫기 실패 — 핸들 누수 가능: {e}")
     except Exception:
         try:
             resp.close()
@@ -194,10 +197,15 @@ def _stream_llm_sse_deltas(payload, meta=None, cancel=None):
         watch_done = threading.Event()
         if cancel is not None:
             def _watch_cancel():
-                while not watch_done.is_set():
-                    if cancel.wait(0.1):
-                        _abort_response_socket(resp)   # 블로킹 read(프롬프트 평가 대기)를 깨운다
-                        return
+                # watch_done을 기다리며 0.1초마다 cancel.is_set()만 본다 — cancel은 is_set()만 있는 덕타입도 허용,
+                # 스트림이 끝나면(watch_done) 다음 틱을 기다리지 않고 즉시 나간다.
+                try:
+                    while not watch_done.wait(0.1):
+                        if cancel.is_set():
+                            _abort_response_socket(resp)   # 블로킹 read(프롬프트 평가 대기)를 깨운다
+                            return
+                except Exception as e:
+                    print(f"⚠️ 취소 워처 종료: {e}")          # 워처가 죽어도 델타 경계 취소는 그대로 동작한다
             threading.Thread(target=_watch_cancel, daemon=True).start()
 
         try:
@@ -216,8 +224,8 @@ def _stream_llm_sse_deltas(payload, meta=None, cancel=None):
                         return
                     try:
                         choice = (json.loads(body).get("choices") or [{}])[0]
-                    except json.JSONDecodeError:
-                        continue
+                    except (json.JSONDecodeError, AttributeError, IndexError, TypeError):
+                        continue     # 잘못된/예상 밖 페이로드(keep-alive 등)는 건너뛴다
                     if meta is not None and choice.get("finish_reason"):
                         meta["finish_reason"] = choice["finish_reason"]
                     delta = choice.get("delta") or {}

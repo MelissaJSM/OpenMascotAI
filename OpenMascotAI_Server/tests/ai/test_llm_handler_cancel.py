@@ -257,6 +257,9 @@ class _ReusableThreadingServer(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
     daemon_threads = True
 
+    def handle_error(self, request, client_address):
+        pass    # 클라이언트가 취소로 끊은 소켓 — 5초 뒤 쓰기 실패는 정상(스택트레이스 소음 방지)
+
 
 def test_prompt_eval_wait_is_interrupted_on_real_socket(monkeypatch):
     """모킹 없는 실제 소켓 경로 — 첫 청크가 5초 뒤에나 오는 서버를 상대로, cancel을 0.3초
@@ -294,3 +297,25 @@ def test_prompt_eval_wait_is_interrupted_on_real_socket(monkeypatch):
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_watcher_accepts_is_set_only_cancel(monkeypatch):
+    """cancel은 is_set()만 있는 덕타입도 허용 — 워처가 wait()를 요구하지 않는다(리뷰 반영)."""
+    class _Fake:
+        def __init__(self):
+            self.entered = threading.Event()
+            self.closed = False
+        def __enter__(self): return self
+        def __exit__(self, *a): self.closed = True
+        def raise_for_status(self): pass
+        def iter_content(self, chunk_size=None):
+            yield b'data: {"choices":[{"delta":{"content":"a"}}]}
+'
+            yield b'data: [DONE]
+'
+    fake = _Fake()
+    monkeypatch.setattr(llm_handler.requests, "post", lambda *a, **k: fake)
+    monkeypatch.setattr(llm_handler, "_llm_auth_headers", lambda: {})
+    res = llm_handler._call_llama_server_cancellable({"messages": []}, _CancelAfter(99))
+    assert res["choices"][0]["message"]["content"] == "a"
+    assert fake.closed is True
