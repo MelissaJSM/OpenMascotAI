@@ -1458,7 +1458,7 @@ $LOG="C:\Users\RPIO_D~1\AppData\Local\Temp\claude\C--Users-RPIO-DEV-EX-Documents
 & "C:/Program Files/Unity/Hub/Editor/6000.3.5f2/Editor/Unity.exe" -batchmode -projectPath "C:/Users/USERNAME/Documents/GitHub/OpenMascotAI/OpenMascotAI_Client" -runTests -testPlatform EditMode -testFilter "ObserveSendPolicyTests" -testResults $XML -logFile $LOG
 Select-String -Path $XML -Pattern '<test-run ' | ForEach-Object { $_.Line -replace '.*(total="\d+").*(passed="\d+").*(failed="\d+").*','$1 $2 $3' }
 ```
-Expected: `total="14" passed="14" failed="0"`
+Expected: `total="14" passed="14" failed="0"` (리뷰 반영 후 `NullIdleProviderIsTreatedAsNotIdle` 추가로 15)
 
 - [x] **Step 5: 커밋**
 
@@ -1742,7 +1742,7 @@ $LOG="C:\Users\RPIO_D~1\AppData\Local\Temp\claude\C--Users-RPIO-DEV-EX-Documents
 Select-String -Path $XML -Pattern '<test-run ' | ForEach-Object { $_.Line -replace '.*(total="\d+").*(passed="\d+").*(failed="\d+").*','$1 $2 $3' }
 Select-String -Path $XML -Pattern 'result="Failed"' | Select-String -Pattern 'test-case' | ForEach-Object { ($_.Line -replace '.*name="([^"]+)".*','$1') } | Select-Object -Unique
 ```
-Expected: `failed="1"`이고 실패 이름이 `OrtUnityEnvTest.GetOrtLibPathExists`(서드파티 기존)뿐. total은 직전 기준선 + 14.
+Expected: `failed="1"`이고 실패 이름이 `OrtUnityEnvTest.GetOrtLibPathExists`(서드파티 기존)뿐. total은 직전 기준선 + 14(리뷰 반영 후 +15 = 1548, 실측 1547/1548).
 
 - [x] **Step 6: 커밋**
 
