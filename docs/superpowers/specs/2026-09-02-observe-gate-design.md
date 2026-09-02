@@ -119,8 +119,9 @@ LLM 호출이 성공해 JSON을 파싱했을 때만 핸들러가 부른다(기�
 ### 3-4. 핸들러 통합 (`handlers/observe.py`)
 
 - `client_states[client_id]["gate"]`에 `ObserveGate` 인스턴스를 둔다. 기존 `last_hash`
-  키는 게이트 내부로 옮긴다. 재접속 시 `client_states`는 유지되므로(2026-09-02 §4-5)
-  예산·동적 창 표도 이어진다. 서버 재시작 시 초기화된다.
+  키는 게이트 내부로 옮긴다. 같은 client_id의 **중복 접속**(순단·재시작 레이스)에서만
+  `client_states`가 이어지고(2026-09-02 §4-5), 정상 종료는 `disconnect`가 지우므로 클라
+  재시작·서버 재시작 모두 예산·동적 창 표가 초기화된다(§8 영속화 항목).
 - 틱 흐름: 파일 존재 확인 → `is_processing` 게이트 0 →
   `meta = FrameMeta(data.get("process") or "", data.get("title") or "")` →
   `decision = await asyncio.to_thread(gate.decide, cfg, meta, lambda: compute_dhash(path))`
@@ -141,13 +142,16 @@ LLM 호출이 성공해 JSON을 파싱했을 때만 핸들러가 부른다(기�
 - 메타 문자열은 공백(줄바꿈 포함)을 한 칸으로 접은 뒤 자른다 — 웹 페이지가 정하는 창
   제목에 줄바꿈을 넣어 `[현재 시간]` 같은 프롬프트 블록을 위조하지 못하게 한다.
 - 틱 로그는 `commit` 직후에 남긴다(`send_json` 실패에도 기록).
+- **비치명 실패도 응답한다(최종 리뷰 반영).** 게이트 예외·LLM 타임아웃·JSON 파싱 실패는 상태를
+  바꾸지 않되 `reason:"error:gate"|"error:timeout"|"error:json"`인 no-op 프레임을 보내 클라 잠금을
+  푼다(안 보내면 타임아웃 30초 + 워치독 60초 = 90초 관찰 공백). chat 양보(`superseded`)는 기존대로.
 
 ### 3-5. 틱 로그
 
 틱마다 `logger.info` 한 줄. 예산·임계값 튜닝의 근거가 된다.
 
 ```
-👀 Observe gate[{client_id}]: {action}/{rule} dist={distance|-} proc={process|-} budget={remaining}/{max} llm={ms|-} speak={bool|-}
+👀 Observe gate[{client_id}]: {action}/{rule} dist={distance|-} proc={process|-} budget={remaining}/{max} llm={ms|-} speak={bool|-} reason={Model decision|Empty utterance|-}
 ```
 
 drop 틱은 `llm`·`speak`가 `-`다. 기존 `👀 Observe[...]: speak=...` 로그는 이 줄로 대체한다.
@@ -179,7 +183,8 @@ dict까지 기존 `observe_hash_threshold`와 같은 경로를 탄다. 웹 UI에
 - `process`·`title`은 선택 필드. 없거나 빈 문자열이면 서버는 "메타 없음"으로 보고
   프로세스 변경 규칙(§3-2 2)과 동적 창 규칙(§3-2 3, §3-3)을 건너뛰며 예산과 dHash만
   적용한다. 구 클라이언트와 호환된다.
-- 제목은 클라에서 200자로 자른다. 값은 로컬 서버까지만 가며 스크린샷과 같은 범위다.
+- 제목은 클라에서 200자로 자르고, 서버도 공백·줄바꿈을 한 칸으로 접은 뒤 프로세스명 100자·제목
+  200자로 다시 자른다(클라를 신뢰하지 않는 방어). 값은 로컬 서버까지만 가며 스크린샷과 같은 범위다.
 
 ### 4-3. 프롬프트
 
@@ -254,7 +259,8 @@ Code — observe.py - OpenMascotAI
 | 서버: dHash 계산 실패 | 기존대로 경고 후 폐기, 상태 불변 |
 | LLM 타임아웃·취소·JSON 실패 | 기존대로 상태 불변(`commit` 호출 없음) |
 | 설정값 0 이하 | 기본값으로 대체 |
-| 재접속 | 게이트 상태 유지(`client_states` 보존 규칙) |
+| 재접속 | 같은 client_id 중복 접속에서만 게이트 상태 유지, 정상 종료 후 재접속은 초기화(§8) |
+| LLM 타임아웃·JSON 실패·게이트 예외 | 상태 불변 + `error:<kind>` no-op 프레임으로 클라 잠금 해제 |
 
 ## 7. 테스트·검증
 
@@ -284,7 +290,15 @@ Code — observe.py - OpenMascotAI
 ### 7-2. 클라이언트
 
 - EditMode: `ObserveSendPolicy.ShouldCapture` 진리표(유휴 정지 포함, 유휴값 0은 캡처).
-- PlayMode 실측(사용자): (1) 리얼톡 ON 뒤 5분 무입력 시 콘솔에 캡처 로그 없음, 입력
+- PlayMode 실측(사용자, 권장 순서 — 최종 리뷰 반영): (0) 실 `lucia.db`로 서버 기동 시 컬럼 4개
+  ALTER 추가 로그 확인 → 웹 설정에서 아무 값이나 한 번 저장 → 4컬럼이 기본값 그대로인지 재확인
+  (UI 미노출 컬럼을 `save_command`가 `server_config` 값으로 되써야 한다). (0b) 10분 세션에서 서버
+  로그 `👀 Observe gate[...]` 줄이 약 5초마다 찍히는지(60초 간격이면 잠금 결함 재발). (0c) 세션 로그에서
+  `LLM 타임아웃`·`JSON 파싱 실패`·`게이트 판정 실패` 빈도(각각 error:<kind> 프레임이 뒤따라야 함).
+  이어서 (5)를 먼저(다른 항목이 메타 정확성에 의존; 관리자 권한 창에서는 `proc`이 비고 제목만 남는 것이
+  정상), 그다음 (1)~(4)·(6), (7)은 마지막(서버 테스트가 이미 덮는다). (1)의 재개는 입력 직후 캡처
+  1회이지 폭주가 아니어야 한다. 리얼톡 ON 상태로 디버그 탭 "측정 시작" 60초를 한 번 남긴다(CLAUDE.md 규칙 5).
+  (1) 리얼톡 ON 뒤 5분 무입력 시 콘솔에 캡처 로그 없음, 입력
   후 재개. (2) 프로그램 전환 직후 서버 로그에 `pass/process_change`. (3) 유튜브 재생
   시 `dynamic_cooldown` 폐기가 반복되고 2분 간격으로만 LLM. (4) 발화 뒤 3분 내 두 번째
   발화 없음. (5) 서버 로그에 `proc=`·제목이 실제 활성 창과 일치. (6) 마스코트 자신을 클릭·드래그하면 활성 창이 마스코트가 되어 `pass/process_change`가
