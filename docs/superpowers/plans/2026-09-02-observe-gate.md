@@ -762,6 +762,13 @@ Expected: 새 테스트·수정 테스트 FAIL (`no such column: observe_speak_c
     "observe_speak_cooldown_sec", "observe_speak_max_per_hour",
     "observe_dynamic_pass_count", "observe_dynamic_cooldown_sec",
 ```
+**그리고 같은 파일 `save_command()`의 위치 기반 `values` 튜플**(실행 중 발견 2026-09-02: SQL은 `SAVE_COLUMNS`로 만들지만 바인딩 값은 손으로 쓴 튜플이라 컬럼만 늘리면 "Incorrect number of bindings" 오류)에 `OBSERVE_TEMPERATURE` 항목 바로 다음, `ASR_ENABLED` 앞에 같은 순서로:
+```python
+            int(server_config.LLM.OBSERVE_SPEAK_COOLDOWN_SEC),
+            int(server_config.LLM.OBSERVE_SPEAK_MAX_PER_HOUR),
+            int(server_config.LLM.OBSERVE_DYNAMIC_PASS_COUNT),
+            int(server_config.LLM.OBSERVE_DYNAMIC_COOLDOWN_SEC),
+```
 
 `SRV/Core/runtime/server_config.py`:
 
