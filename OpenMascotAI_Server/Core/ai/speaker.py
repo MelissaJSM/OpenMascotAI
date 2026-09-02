@@ -26,8 +26,8 @@ MAX_EMBED_SECONDS = 10.0      # 판정·등록 임베딩에 쓰는 앞부분 길
 MIN_SAMPLE_SECONDS = 2.0      # 등록·보정 샘플 최소 길이(too_short)
 THRESHOLD_MIN = 0.30
 THRESHOLD_MAX = 0.80
-THRESHOLD_DEFAULT = 0.55
-CALIBRATE_MARGIN = 0.10       # 추천 임계값 = 유사도 최솟값 - 여유. 0.05→0.10(2026-09-02 실측: 낭독 탐침 0.67 vs 자연 발화 0.59~0.61)
+THRESHOLD_DEFAULT = 0.45      # 2026-09-02 실측: 주인 짧은 발화 0.51~0.66, 타인(남성 아나운서) 0.06~0.10
+CALIBRATE_MARGIN = 0.15       # 추천 임계값 = 유사도 최솟값 - 여유. 실측(2026-09-02): 낭독 탐침 0.67 vs 자연 짧은 발화 0.51~0.61 → 0.15
 CONSISTENCY_MIN = 0.30        # 등록 샘플이 나머지와 이보다 덜 닮으면 inconsistent
 WINDOW_SECONDS = 2.0
 HOP_SECONDS = 1.0

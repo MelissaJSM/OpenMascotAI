@@ -83,8 +83,8 @@ def test_loo_similarities():
 
 
 def test_suggest_threshold_clamps():
-    assert speaker.suggest_threshold([]) == 0.55
-    assert speaker.suggest_threshold([0.70, 0.62, 0.65]) == pytest.approx(0.52)   # min - 0.10
+    assert speaker.suggest_threshold([]) == 0.45
+    assert speaker.suggest_threshold([0.70, 0.62, 0.65]) == pytest.approx(0.47)   # min - 0.15
     assert speaker.suggest_threshold([0.20]) == 0.30
     assert speaker.suggest_threshold([0.99]) == 0.80
 
