@@ -182,3 +182,17 @@ def test_load_failure_wrapped(monkeypatch):
     monkeypatch.setattr(speaker, "_load_extractor", boom)
     with pytest.raises(speaker.SpeakerModelError):
         speaker.embed(np.zeros(100, dtype=np.float32))
+
+
+def test_windowed_loo_similarities_uses_short_windows():
+    """추천 임계값 근거 — 샘플을 2초 창으로 잘라 나머지 평균과 비교한다(창 개수 = 샘플별 (len-2s)/1s+1)."""
+    calls = []
+    def fake_embed(s):
+        calls.append(len(s)); return np.array([1.0, 0.0])
+    waves = [np.zeros(16000 * 4, dtype=np.float32), np.zeros(16000 * 3, dtype=np.float32)]
+    embs = [np.array([1.0, 0.0]), np.array([1.0, 0.0])]
+    sims = speaker.windowed_loo_similarities(waves, embs, embed_fn=fake_embed)
+    assert len(sims) == 3 + 2          # 4초→3창, 3초→2창
+    assert all(c == 32000 for c in calls)
+    assert sims == pytest.approx([1.0] * 5)
+    assert speaker.windowed_loo_similarities([waves[0]], [embs[0]], embed_fn=fake_embed) == []

@@ -266,6 +266,7 @@ async def _speaker_judge(wav_bytes: bytes, threshold: float):
     if sim < threshold:
         logger.info(f"화자 거부 sim={sim:.2f} thr={threshold:.2f}")
         return "not_owner", sim
+    logger.info(f"화자 통과 sim={sim:.2f} thr={threshold:.2f}")   # 배터리 실측 근거 — 통과도 남긴다
     return None, sim
 
 
@@ -331,11 +332,12 @@ async def speaker_enroll(files: List[UploadFile] = File(default=[])):
     / inconsistent(+index) / speaker_error / error."""
     if len(files) != SPEAKER_ENROLL_COUNT:
         return {"ok": False, "code": "count", "expected": SPEAKER_ENROLL_COUNT, "received": len(files)}
-    embs = []
+    embs, waves = [], []
     for i, f in enumerate(files):
         samples, rejected = await _decode_sample(await f.read(), i)
         if rejected:
             return rejected
+        waves.append(samples)
         try:
             embs.append(await asyncio.to_thread(speaker_core.embed, samples))
         except speaker_core.SpeakerModelError as e:
@@ -347,7 +349,10 @@ async def speaker_enroll(files: List[UploadFile] = File(default=[])):
     profile = speaker_core.build_profile(embs, server_config.SPEAKER.MODEL_FILE)
     if not await asyncio.to_thread(speaker_store.save, profile):
         return {"ok": False, "code": "error"}
-    suggested = speaker_core.suggest_threshold(speaker_core.loo_similarities(embs))
+    # 추천 임계값은 낭독 샘플끼리가 아니라 2초 창(실사용 발화 길이) 기준으로 잡는다 — 2026-09-02 실측:
+    # 샘플 자기유사도 0.90에서 추천 0.79를 줬더니 실제 발화(0.48~0.58)가 전부 거부됐다.
+    window_sims = await asyncio.to_thread(speaker_core.windowed_loo_similarities, waves, embs)
+    suggested = speaker_core.suggest_threshold(window_sims)
     logger.info(f"화자 등록 완료 — 샘플 {len(embs)}개, 자기유사도 {profile['self_similarity']}, 추천 임계값 {suggested}")
     return {"ok": True, "code": "ok", "sample_count": len(embs),
             "self_similarity": profile["self_similarity"], "suggested_threshold": suggested}

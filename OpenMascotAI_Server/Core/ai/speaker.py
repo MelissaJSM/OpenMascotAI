@@ -124,6 +124,25 @@ def loo_similarities(embs) -> list:
     return out
 
 
+def windowed_loo_similarities(sample_waves, embs, embed_fn=None,
+                              win: float = WINDOW_SECONDS, hop: float = HOP_SECONDS) -> list:
+    """등록 샘플을 실제 발화처럼 2초 창으로 잘라 '나머지 샘플 평균'과 비교한 유사도 전부.
+
+    긴 낭독 임베딩끼리 비교한 loo_similarities는 0.85~0.9로 높게 나오지만, 실사용 발화는
+    1~2초라 같은 사람도 0.5~0.6대다(2026-09-02 실측). 추천 임계값은 이 창 단위 분포에서 잡아야
+    실제 발화가 통과한다.
+    """
+    embed_fn = embed_fn or embed
+    out = []
+    for i, wave_i in enumerate(sample_waves):
+        rest = [o for j, o in enumerate(embs) if j != i]
+        if not rest:
+            continue
+        ref = mean_embedding(rest)
+        out.extend(window_similarities(wave_i, ref, embed_fn=embed_fn, win=win, hop=hop))
+    return out
+
+
 def suggest_threshold(sims, margin: float = CALIBRATE_MARGIN) -> float:
     """clamp(min(sims) - margin, 0.30, 0.80). 근거 없으면 기본값."""
     if not sims:
