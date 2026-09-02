@@ -65,7 +65,8 @@ class Decision:              # 판정 결과 (로그·테스트용 필드 포함
 class ObserveGate:
     def __init__(self, now_fn=time.monotonic): ...
     def decide(self, cfg, meta, hash_fn) -> Decision
-    def commit(self, meta, current_hash, spoke: bool) -> None
+    def commit(self, cfg, meta, current_hash, spoke: bool, rule: str = "pass") -> None
+                             # rule = decide()가 돌려준 Decision.rule (구현 시 확정 2026-09-02)
     def budget_remaining(self, cfg) -> int      # 로그용: 이번 시간에 남은 발화 횟수
 ```
 
@@ -76,7 +77,7 @@ class ObserveGate:
 - 통과 판정(`process_change`·첫 틱·`pass`)에서는 dHash 비교를 건너뛰었더라도 `decide`가
   `hash_fn`을 불러 `current_hash`를 채운다. 다음 틱의 비교 기준이 필요하기 때문이며,
   핸들러는 해시 계산 시점을 신경 쓰지 않는다.
-- 창 키 = `f"{process}|{title}"`. 메타가 없으면 창 키를 만들지 않는다.
+- 창 키 = `f"{process.lower()}|{title}"`(프로세스 변경 규칙과 같은 대소문자 무시). 메타가 없으면 창 키를 만들지 않는다.
 
 ### 3-2. 판정 순서 (`decide`)
 
@@ -101,8 +102,13 @@ LLM 호출이 성공해 JSON을 파싱했을 때만 핸들러가 부른다(기�
 
 - `last_hash`·`last_process`를 현재 값으로 확정한다. `current_hash`는 `decide`가 통과
   판정에서 항상 채운 값(§3-1)이라 `process_change` 통과 프레임도 다음 틱의 dHash 기준이 된다.
-- 창 키의 연속 통과 카운트를 1 올린다. 카운트가 `dynamic_pass_count` 이상이면 그 키를
-  **동적 창**으로 표시하고 `cooldown_until = now + dynamic_cooldown_sec`, 카운트 0.
+- **dHash를 실제로 통과한 프레임(`rule == "pass"`)일 때만** 창 키의 연속 통과 카운트를 1
+  올린다. `process_change` 통과는 내용 변화의 증거가 아니므로 세지 않는다(리뷰 반영
+  2026-09-02: 창 A·B를 번갈아 쓰기만 해도 둘 다 동적 창이 되던 결함). 카운트가
+  `dynamic_pass_count` 이상이면 그 키를 **동적 창**으로 표시하고
+  `cooldown_until = now + dynamic_cooldown_sec`, 카운트 0. 동적 표시는 키가 LRU에서
+  밀려날 때까지 유지된다(내용이 멈추면 dHash가 어차피 폐기하므로 손실은 다음 변화의
+  최대 120초 지연뿐).
 - 이미 동적 창으로 표시된 키는 통과 1회마다 곧바로 다시 쿨다운이 걸린다(카운트 임계 1).
   두 시간짜리 영상이면 처음 3회(15초) 뒤로는 약 2분마다 1회만 LLM이 돌고, 메모는
   계속 이어진다. 새 영상은 제목이 바뀌어 새 키가 되므로 다시 3회부터 센다.
@@ -278,3 +284,6 @@ Code — observe.py - OpenMascotAI
 - 새 설정 4개의 웹 UI 노출.
 - 알림(`notification`) 경로에는 예산·메타데이터를 적용하지 않는다.
 - 캡처 간격(5초) 설정화.
+- **LLM 호출 자체의 예산**(리뷰 지적 2026-09-02): 예산은 발화만 세므로, 두 프로그램을 매 틱
+  번갈아 쓰면 `process_change`가 매번 통과해 말은 안 하면서 비전 LLM이 5초마다 돌 수 있다.
+  실사용 로그(§3-5)로 빈도를 본 뒤 `process_change` 최소 간격 또는 호출 예산을 추가한다.

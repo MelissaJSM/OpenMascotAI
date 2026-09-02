@@ -633,6 +633,8 @@ Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_016P2UPDUcp4VjfkacNptJGL"
 ```
 
+- [ ] **Step 6 (리뷰 반영, 2026-09-02 실행 중 추가):** 코드 리뷰 지적으로 후속 커밋에서 다음을 바꿨다 — `commit(..., rule: str = "pass")` 인자를 추가해 **dHash 통과(`rule == "pass"`)만** 동적 창 카운트에 넣는다(`process_change` 통과 제외), `FrameMeta.key`의 프로세스 세그먼트를 소문자로 정규화, LRU 갱신(`move_to_end`) 테스트·alt-tab 비동적 테스트·키 정규화 테스트 3건 추가(총 25건), `decide`/`commit` docstring. Task 7의 핸들러는 `gate.commit(cfg, meta, decision.current_hash, spoke=speak, rule=decision.rule)`로 부른다. 스펙 §3-1·§3-3·§8에 반영됨.
+
 ---
 
 ### Task 5: 설정 컬럼 4개 (DB → server_config)
@@ -1230,7 +1232,7 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
             reason = "Empty utterance"
 
         # LLM 호출이 성공했으므로 이 프레임을 '처리된 프레임'으로 확정 (last_hash·last_process·동적 창·발화 예산)
-        gate.commit(cfg, meta, decision.current_hash, spoke=speak)
+        gate.commit(cfg, meta, decision.current_hash, spoke=speak, rule=decision.rule)
         if observation:
             # 모델이 장황한 observation을 내도 메모/프롬프트가 무한 성장하지 않도록 상한
             state["memo"] = observation[:500]
