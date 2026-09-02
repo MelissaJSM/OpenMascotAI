@@ -205,15 +205,16 @@ Code — observe.py - OpenMascotAI
 
 ### 5-1. `Windows/ForegroundProbe.cs` (신설, Assembly-CSharp)
 
-자체 P/Invoke(`GetForegroundWindow`, `GetWindowTextLength`, `GetWindowText`,
+자체 P/Invoke(`GetForegroundWindow`, `GetWindowText`(201자 버퍼로 200자 절단 — 길이 조회 호출 생략),
 `GetWindowThreadProcessId`, `GetLastInputInfo`, `GetTickCount64`)를 가진 정적 클래스.
 `KakaoPopupWatcher`처럼 자기 DllImport를 둔다(자비스 asmdef의 `Win32`에 의존하지 않는다).
 
 - `ScreenMeta Query()`: 활성 창의 프로세스명·제목. 프로세스명은
   `Process.GetProcessById(pid).ProcessName`(자비스 `WindowQuery.Live`와 같은 방식,
   실빌드 검증됨)으로 얻고 실패 시 빈 문자열. 제목 200자 절단. 창 전체 열거는 하지 않는다.
-- `double IdleSeconds()`: `GetLastInputInfo`의 `dwTime`과 `GetTickCount64`의 차. 호출
-  실패 시 0(유휴 아님으로 취급해 캡처를 막지 않는다).
+- `double IdleSeconds()`: `GetLastInputInfo`의 `dwTime`과 `GetTickCount64`의 차(하위 32비트 뺄셈으로
+  49.7일 래핑 흡수). 호출 실패, 또는 `dwTime`이 앞서는 이상 상태(차이가 int.MaxValue 초과)는 0(유휴
+  아님으로 취급해 캡처를 막지 않는다). `Query` 예외는 빈 메타를 돌려주고 원인은 1회만 Verbose 로그.
 - `ScreenMeta`는 `process`·`title` 두 문자열을 가진 직렬화 가능 구조체.
 
 ### 5-2. `DesktopObserver` 변경
@@ -223,7 +224,11 @@ Code — observe.py - OpenMascotAI
 - `Update`의 전송 조건에 유휴 정지를 넣는다. 판정은 순수 정적 함수
   `ObserveSendPolicy.ShouldCapture(bool isRealTalk, bool isChatting, bool uiBusy,
   bool hasActiveAnswer, bool isProcessing, float sinceLastSend, float minInterval,
-  double idleSeconds, float idleStop)`로 뺀다(`Windows/ObserveSendPolicy.cs`, 신설).
+  Func<double> idleSeconds, float idleStop)`로 뺀다(`Capture/Sampling/ObserveSendPolicy.cs`, 신설 —
+  EditMode 테스트가 참조할 수 있는 순수 로직 asmdef에 둔다; 유휴 초는 지연 호출로 받아 싼 조건이
+  먼저 걸리면 P/Invoke를 부르지 않는다). `Update`는 `!IsRealTalk || isChatting`을 가장 먼저 봐서
+  리얼톡 OFF 프레임 비용이 0이고, 제공자 델리게이트는 정적으로 캐시한다(C# 9는 메서드 그룹
+  변환을 캐시하지 않아 매 프레임 할당이 생긴다 — 리뷰 2026-09-02).
   `Update`는 값을 모아 이 함수만 부른다. 유휴 정지로 멈춘 뒤 입력이 들어오면 다음
   프레임부터 자연 재개된다.
 - `CaptureAndSend` 시작 시 메인 스레드에서 `ForegroundProbe.Query()`를 부르고, 워커
@@ -282,7 +287,8 @@ Code — observe.py - OpenMascotAI
 - PlayMode 실측(사용자): (1) 리얼톡 ON 뒤 5분 무입력 시 콘솔에 캡처 로그 없음, 입력
   후 재개. (2) 프로그램 전환 직후 서버 로그에 `pass/process_change`. (3) 유튜브 재생
   시 `dynamic_cooldown` 폐기가 반복되고 2분 간격으로만 LLM. (4) 발화 뒤 3분 내 두 번째
-  발화 없음. (5) 서버 로그에 `proc=`·제목이 실제 활성 창과 일치. (6) 구 클라(메타 없음)로
+  발화 없음. (5) 서버 로그에 `proc=`·제목이 실제 활성 창과 일치. (7) 마스코트 자신을 클릭·드래그하면 활성 창이 마스코트가 되어 `pass/process_change`가
+  찍히는지, 그 빈도가 부담스러운지(§8 호출 예산 항목의 근거). (6) 구 클라(메타 없음)로
   접속해도 관찰이 동작.
 
 ## 8. 범위 제외·후속 작업
@@ -304,3 +310,6 @@ Code — observe.py - OpenMascotAI
 - **LLM 호출 자체의 예산**(리뷰 지적 2026-09-02): 예산은 발화만 세므로, 두 프로그램을 매 틱
   번갈아 쓰면 `process_change`가 매번 통과해 말은 안 하면서 비전 LLM이 5초마다 돌 수 있다.
   실사용 로그(§3-5)로 빈도를 본 뒤 `process_change` 최소 간격 또는 호출 예산을 추가한다.
+- **gated 프레임에 `retry_after`**(리뷰 제안): 폐기 틱 응답으로 5초 주기가 복원되어 활성 시
+  시간당 약 720회 업로드(180p JPEG, 로컬)가 된다. 부담이면 서버가 쿨다운 잔여 초를 실어 클라가
+  그만큼 캡처를 쉬게 한다.
