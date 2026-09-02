@@ -123,6 +123,7 @@ namespace OpenMascotAI.Server
 
         private IEnumerator StreamPlaybackLoop()
         {
+            var myTurn = _ledger.CurrentTurnId;       // 이 루프가 재생하는 턴 (첫 세그먼트 승격 직후 시작된다)
             int next = 0;
             bool finished = false;
             bool anyAudioPlayed = false;
@@ -186,7 +187,7 @@ namespace OpenMascotAI.Server
                 yield return new WaitForSeconds(CalculateReadingDuration(shownText.ToString()));
             else
                 yield return _wait2Sec;
-            _ledger.EndTurn(_ledger.CurrentTurnId);
+            _ledger.EndTurn(myTurn);                 // 자기 턴일 때만 지운다 — 그 사이 승격된 새 턴 보호
             _panelManager.ResponseTextEnd(true);
             SetLive2DIdle();
             _hasActiveAnswer = false;

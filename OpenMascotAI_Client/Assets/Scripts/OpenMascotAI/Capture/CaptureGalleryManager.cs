@@ -112,6 +112,7 @@ namespace OpenMascotAI.Capture
         /// </summary>
         public void ClearAll()
         {
+            HideBigPreview();          // 큰 미리보기가 파괴될 텍스처를 가리키지 않게 (전송 시점에 텍스처 소유권이 업로드로 넘어간다)
             foreach (var item in _items)
             {
                 if (item != null)
@@ -211,6 +212,8 @@ namespace OpenMascotAI.Capture
         {
             if (bigPreviewRoot != null)
                 bigPreviewRoot.SetActive(false);
+            if (bigPreviewImage != null)
+                bigPreviewImage.texture = null;    // 파괴될 수 있는 텍스처 참조를 남기지 않는다
         }
 
         #endregion

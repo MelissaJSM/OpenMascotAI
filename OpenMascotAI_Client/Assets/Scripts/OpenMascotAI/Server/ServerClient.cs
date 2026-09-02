@@ -136,6 +136,7 @@ namespace OpenMascotAI.Server
         private bool _isWaitingForChatResult => _ledger.IsWaiting || _uploadChatCo != null;
         private Coroutine _uploadChatCo;              // 캡처 첨부 채팅의 업로드 코루틴 — ForceStopResponse·끊김에서 멈춘다 (C5)
         private List<Texture2D> _uploadTextures;      // 업로드 중인 스냅샷 텍스처 — 완료·취소 양쪽에서 Destroy
+        private UnityWebRequest _activeUploadReq;     // 진행 중인 캡처 업로드 요청 — StopChatUpload에서 Abort (코루틴 중단만으로는 요청이 살아남는다)
         private bool _isObservingBusy;        // [2순위] 관찰 또는 알림 처리를 기다리는 중인지 여부 (이미지 처리 중 중복 방지)
         private Coroutine _observeTimeoutCo;  // 관찰/알림 타임아웃 코루틴 참조 (안전 해제용)
 
@@ -222,6 +223,7 @@ namespace OpenMascotAI.Server
         private void Update()
         {
             while (_main.TryDequeue(out var a)) { try { a?.Invoke(); } catch (Exception e) { DebugLog.Verbose(e.ToString()); } }
+            _ledger.Expire(Time.realtimeSinceStartup);   // 서버가 종결 프레임을 못 보낸 chat이 관찰·안내 게이트를 영구히 막지 않게
         }
 
         private async void OnApplicationQuit() { _run = false; await Close("quit", hard: true); }
@@ -359,6 +361,7 @@ namespace OpenMascotAI.Server
         private void StopChatUpload()
         {
             if (_uploadChatCo != null) { StopCoroutine(_uploadChatCo); _uploadChatCo = null; }
+            if (_activeUploadReq != null) { _activeUploadReq.Abort(); _activeUploadReq = null; }
             DestroyUploadTextures();
         }
 
@@ -385,7 +388,9 @@ namespace OpenMascotAI.Server
 
                 using UnityWebRequest www = UnityWebRequest.Post(uploadImageUrl, form);
                 www.timeout = requestTimeout;
+                _activeUploadReq = www;
                 yield return www.SendWebRequest();
+                _activeUploadReq = null;
                 if (www.result == UnityWebRequest.Result.Success)
                 {
                     var res = JsonUtility.FromJson<UploadImageResponse>(www.downloadHandler.text);

@@ -122,6 +122,16 @@ namespace OpenMascotAI.Server.Protocol.Tests
         }
 
         [Test]
+        public void Touch_DefersExpiryWhileToolsRun()
+        {
+            // 자비스 도구 턴 — tool_running 하트비트가 TTL을 계속 미뤄 첫 세그먼트가 늦어도 답변을 버리지 않는다
+            var l = NewLedger("a");
+            l.Register(0f);
+            l.Touch(ChatTurnLedger.PendingTtlSec - 1f);
+            Assert.That(l.Judge("T1", 0, "a", ChatTurnLedger.PendingTtlSec * 2f - 2f), Is.EqualTo(SegmentVerdict.Promote));
+        }
+
+        [Test]
         public void HardReset_ClearsEverything()
         {
             var l = NewLedger("a");

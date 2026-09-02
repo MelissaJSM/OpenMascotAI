@@ -21,6 +21,7 @@ namespace OpenMascotAI.Server
         {
             if (req == null || string.IsNullOrEmpty(req.call_id)) return;
             _streamWaitEpoch = Time.realtimeSinceStartup;   // 도구 실행 중 — 세그먼트 대기 연장 (게이트 스펙 §4)
+            _ledger.Touch(Time.realtimeSinceStartup);        // 대기 회계 TTL도 미룬다 — 도구 턴은 첫 세그먼트까지 수 분이 걸릴 수 있다
             var host = GameManager.Instance != null ? GameManager.Instance.JarvisHost : null;
             if (host == null)
             {
@@ -35,6 +36,7 @@ namespace OpenMascotAI.Server
         private void OnToolRunning()
         {
             _streamWaitEpoch = Time.realtimeSinceStartup;   // 도구 실행 중 — 세그먼트 대기 연장 (게이트 스펙 §4)
+            _ledger.Touch(Time.realtimeSinceStartup);        // 대기 회계 TTL도 미룬다(10초 하트비트마다)
             // 로딩 표정은 채팅 전송 시 이미 LoadingCharacterAction(3545)로 시작됨.
             // 세그먼트 자막이 이미 떠 있으면 유지한다(게이트 스펙 §5 "말풍선 유지") — 덮어쓰면 앞 문장이 사라진다.
             // 자막이 없을 때만 일시 상태로 표시 — 다음 문장이 오면 누적되지 않고 교체된다 (스펙 2026-09-02 §5-4, C2).

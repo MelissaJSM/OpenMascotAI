@@ -170,7 +170,7 @@ yield_to_chat()   # 리더의 chat 분기에서 호출 — 유예 중이면 시�
 ```csharp
 public sealed class ChatTurnLedger
 {
-    public const float PendingTtlSec = 120f;
+    public const float PendingTtlSec = 300f;   // 도구 활동 신호(tool_request·tool_running)마다 Touch(now)로 갱신 — 침묵 상한
     public string CurrentTurnId { get; }             // 재생 중 턴 (null = 없음)
     public int PendingCount { get; }
     public bool IsWaiting => PendingCount > 0;
@@ -184,7 +184,8 @@ public sealed class ChatTurnLedger
     public void EndTurn(string turnId);              // 재생 종료 — 자기 턴일 때만 CurrentTurnId=null
     public void CancelCurrentTurn();                 // 사용자 중단 — CurrentTurnId=null, pending은 유지
     public void HardReset();                         // 끊김·종료 — 전부 초기화
-    public void Expire(float now);                   // TTL 지난 pending 제거 (Register/Judge/Resolve 진입 시 자동 호출)
+    public void Expire(float now);                   // TTL 지난 pending 제거 (Register/Judge 진입 시 + ServerClient.Update 매 프레임)
+    public void Touch(float now);                    // 서버 활동 신호 — 모든 pending의 만료 시각 갱신
 }
 ```
 
@@ -246,7 +247,7 @@ public sealed class ChatTurnLedger
 
 | 상황 | 동작 |
 |---|---|
-| 서버가 종결 프레임을 못 보낸 chat(핸들러 예외 등) | 클라 pending은 120초 TTL로 만료 → 관찰 게이트가 영구히 막히지 않는다 |
+| 서버가 종결 프레임을 못 보낸 chat(핸들러 예외 등) | 클라 pending은 300초 TTL로 만료(도구 활동 신호마다 갱신) → 관찰 게이트가 영구히 막히지 않는다 |
 | `req_id` 없는 구 서버/구 클라 조합 | 양쪽 레거시 카운터 규칙 폴백(§3) |
 | 취소된 턴의 seg0가 취소 직전에 이미 송신됨 | req_id가 pending에 있으면 Promote되고 곧 `chat_end{cancelled}`로 정리된다(한 문장 재생 후 종료). 새 chat의 seg0는 자기 req_id로 별도 Promote — 소켓 순서상 뒤에 오므로 충돌 없음 |
 | 관찰 LLM이 취소 감지 전 완료 | LLM 직후 `cancel_ev` 재확인 → TTS 생략·superseded 프레임 |

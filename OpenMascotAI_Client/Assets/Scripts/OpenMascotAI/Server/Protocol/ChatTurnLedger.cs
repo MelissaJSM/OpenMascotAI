@@ -22,7 +22,9 @@ namespace OpenMascotAI.Server.Protocol
     /// </summary>
     public sealed class ChatTurnLedger
     {
-        public const float PendingTtlSec = 120f;
+        // 서버가 종결 프레임을 못 보낸 chat의 만료. 자비스 도구 턴은 첫 세그먼트까지 수 분이 걸릴 수 있으므로
+        // 도구 활동 신호(tool_request·tool_running 하트비트 10초)마다 Touch로 갱신한다 — TTL은 '신호 없는 침묵'의 상한.
+        public const float PendingTtlSec = 300f;
 
         readonly List<(string id, float at)> _pending = new List<(string, float)>();
         readonly Func<string> _newId;
@@ -105,6 +107,12 @@ namespace OpenMascotAI.Server.Protocol
         public void Expire(float now)
         {
             _pending.RemoveAll(p => now - p.at > PendingTtlSec);
+        }
+
+        /// <summary>서버가 살아서 이 턴을 처리 중이라는 신호(tool_request·tool_running) — 모든 pending의 만료 시각을 지금으로 미룬다.</summary>
+        public void Touch(float now)
+        {
+            for (int i = 0; i < _pending.Count; i++) _pending[i] = (_pending[i].id, now);
         }
     }
 }
