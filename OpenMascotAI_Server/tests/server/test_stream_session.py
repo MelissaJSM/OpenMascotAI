@@ -41,3 +41,13 @@ def test_connections_are_isolated():
     s.begin("b")
     assert s.cancel("b") is True
     assert not ev_a.is_set()
+
+
+def test_bg_sessions_is_separate_registry():
+    """관찰·알림 턴 레지스트리는 채팅 턴 레지스트리와 독립이다 — chat 취소가 관찰을 건드리지 않고 그 역도 성립."""
+    from Core.server.stream_session import bg_sessions, stream_sessions
+    assert bg_sessions is not stream_sessions
+    _, chat_ev = stream_sessions.begin("k1")
+    _, bg_ev = bg_sessions.begin("k1")
+    assert bg_sessions.cancel("k1") is True and bg_ev.is_set() and not chat_ev.is_set()
+    stream_sessions.cancel("k1")
