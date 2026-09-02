@@ -56,7 +56,7 @@ class LLM:
     LOCATION_MODEL: str = ""    # 모델 파일/폴더명
     MMPROJ_PATH: str = ""       # vision projector(mmproj) GGUF 경로 (비어있으면 텍스트 전용)
     LORA_PATH: str = ""         # 런타임 LoRA GGUF 경로 (비어있으면 베이스만 로드)
-    STOCK_MODE = False          # 순정모드: True면 LoRA 제외(베이스만)로 구동
+    # 순정 모드(STOCK_MODE)는 2026-09-02 제거 — LoRA 제외는 LORA_PATH가 빈 것으로 표현한다.
     MTP_PATH: str = ""          # MTP draft GGUF 경로 (비어있으면 베이스 통합형으로 간주)
     MTP_ENABLED: bool = False   # MTP(--spec-type draft-mtp) 사용 여부
     SWA_FULL: bool = False      # --swa-full: SWA 레이어 KV 전체 보존(고정비↓, VRAM↑) — 기본 꺼짐
@@ -196,7 +196,6 @@ class SPEAKER:
 DB_TO_APPLY = {
     "llm_location": "LOCATION", "llm_model_file": "LOCATION_MODEL",
     "llm_mmproj_path": "MMPROJ_PATH", "llm_lora_path": "LORA_PATH",
-    "llm_stock_mode": "STOCK_MODE",
     "llm_mtp_path": "MTP_PATH", "llm_mtp_enabled": "MTP_ENABLED",
     "llm_swa_full": "SWA_FULL",
     "context_length": "CONTEXT", "cpu_threads": "CPU_THREADS",
@@ -266,7 +265,6 @@ def _apply(data: dict):
     LLM.LOCATION_MODEL = data.get("LOCATION_MODEL", "")
     LLM.MMPROJ_PATH = data.get("MMPROJ_PATH", "")
     LLM.LORA_PATH = data.get("LORA_PATH", "")
-    LLM.STOCK_MODE = bool(data.get("STOCK_MODE", False))
     LLM.MTP_PATH = data.get("MTP_PATH", "")
     LLM.MTP_ENABLED = bool(data.get("MTP_ENABLED", False))
     LLM.SWA_FULL = bool(data.get("SWA_FULL", False))
@@ -364,7 +362,6 @@ def snapshot() -> dict:
         # LLM — 모델·로드 옵션
         "LOCATION": LLM.LOCATION, "LOCATION_MODEL": LLM.LOCATION_MODEL,
         "MMPROJ_PATH": LLM.MMPROJ_PATH, "LORA_PATH": LLM.LORA_PATH,
-        "STOCK_MODE": LLM.STOCK_MODE,
         "MTP_PATH": LLM.MTP_PATH, "MTP_ENABLED": LLM.MTP_ENABLED,
         "SWA_FULL": LLM.SWA_FULL,
         "CACHE_QUANT": LLM.CACHE_QUANT,

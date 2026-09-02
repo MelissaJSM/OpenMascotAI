@@ -104,19 +104,20 @@ class SupervisorLaunchMixin:
 
         (mmproj_path, lora_path, mtp_path, mtp_enabled)를 돌려준다.
         """
-        stock_mode = bool(getattr(server_config.LLM, "STOCK_MODE", False))
-        if stock_mode:
-            logger.info("순정모드: LoRA를 제외하고 구동합니다.")
+        # 순정 모드 플래그는 없다(2026-09-02) — LoRA 제외는 LORA_PATH가 빈 것으로 표현한다.
+        lora_path_cfg = str(getattr(server_config.LLM, "LORA_PATH", "") or "").strip()
+        if not lora_path_cfg:
+            logger.info("LoRA 없이(순정) 구동합니다.")
         mtp_enabled = bool(getattr(server_config.LLM, "MTP_ENABLED", False))
         try:
             mmproj_path, lora_path, mtp_path = resolve_model_files(
                 server_config.LLM.LOCATION,
                 getattr(server_config.LLM, "MMPROJ_PATH", ""),
-                getattr(server_config.LLM, "LORA_PATH", ""),
-                stock_mode,
+                lora_path_cfg,
+                stock_mode=False,       # 순정 모드 플래그는 퇴역 — LoRA 제외는 위 빈 문자열이 표현한다
                 # MTP 끔이면 경로를 아예 넘기지 않는다 — 꺼진 기능의 잔존 경로(파일
-                # 삭제됨)가 기동을 막으면 안 된다 (LoRA의 순정모드 선례와 동일).
-                getattr(server_config.LLM, "MTP_PATH", "") if mtp_enabled else "",
+                # 삭제됨)가 기동을 막으면 안 된다 (LoRA 경로를 비워 제외하는 것과 같은 이유).
+                mtp_path=getattr(server_config.LLM, "MTP_PATH", "") if mtp_enabled else "",
             )
         except ValueError as e:
             logger.error("❌ LLM 서버 시작 실패")

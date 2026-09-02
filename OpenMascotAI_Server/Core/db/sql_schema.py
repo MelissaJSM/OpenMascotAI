@@ -60,7 +60,6 @@ EXPECTED_SCHEMA = {
             "llm_model_file": "TEXT DEFAULT ''",
             "llm_mmproj_path": "TEXT DEFAULT ''",
             "llm_lora_path": "TEXT DEFAULT ''",
-            "llm_stock_mode": "INTEGER DEFAULT 0",
             "llm_mtp_path": "TEXT DEFAULT ''",
             "llm_mtp_enabled": "INTEGER DEFAULT 0",
             "llm_swa_full": "INTEGER DEFAULT 0",
@@ -110,9 +109,10 @@ EXPECTED_SCHEMA = {
 # 기능 제거로 소멸한 컬럼 — 기존 DB에서 발견되면 DROP COLUMN으로 떨어뜨린다(멱등).
 # 피드백 기능 제거(2026-08-27): 로그 우클릭 피드백의 저장 컬럼 4종 + 피드백 지시어 설정.
 # 검색분류 라우터 퇴역(2026-09-02): 자동 RAG 주입에만 쓰던 검색 지시어(command_search).
+# 순정 모드 제거(2026-09-02): LoRA 드롭다운 "(없음)"으로 흡수 — llm_stock_mode.
 REMOVED_COLUMNS = {
     "logs": ("isFeedback", "isLearning", "feedbackData", "feedbackHint"),
-    "serverSettings": ("command_feedback", "command_search"),
+    "serverSettings": ("command_feedback", "command_search", "llm_stock_mode"),
 }
 
 # 기본 행(id=1) 시드 — 멱등(INSERT OR IGNORE). ensure_schema()가 매번 실행한다.
@@ -205,6 +205,11 @@ def ensure_schema(conn) -> dict:
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {spec['columns'][name]}")
             if missing:
                 report["added"][table] = missing
+
+            # 순정 모드 제거(2026-09-02): 순정=1이던 DB는 LoRA 경로를 비워야 뜻이 보존된다.
+            # 컬럼을 떨어뜨리기 전에 값부터 옮긴다(소멸 컬럼이라 VALUE_MIGRATIONS에는 둘 수 없다).
+            if table == "serverSettings" and "llm_stock_mode" in existing:
+                conn.execute("UPDATE serverSettings SET llm_lora_path = '' WHERE llm_stock_mode = 1")
 
             # 소멸 컬럼 정리 — 새 DB에는 애초에 없고, 기존 DB에서만 1회 떨어진다.
             # (DROP COLUMN은 SQLite 3.35+ — 파이썬 3.11 내장 sqlite면 항상 지원)

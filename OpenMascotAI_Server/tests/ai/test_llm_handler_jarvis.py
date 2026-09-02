@@ -227,7 +227,7 @@ def test_lora_override_probes_server_once_and_caches(monkeypatch):
 
 
 def test_lora_override_falls_back_to_configured_lora(monkeypatch):
-    """조회가 실패하면 기동 설정(LORA_PATH·STOCK_MODE)으로 폴백한다."""
+    """조회가 실패하면 기동 설정(LORA_PATH)으로 폴백한다 — 비었으면 어댑터 없음(순정)."""
     import Core.runtime.server_config as server_config
 
     def boom(url, headers=None, timeout=None):
@@ -235,15 +235,9 @@ def test_lora_override_falls_back_to_configured_lora(monkeypatch):
 
     monkeypatch.setattr(llm_handler.requests, "get", boom)
     monkeypatch.setattr(server_config.LLM, "LORA_PATH", "C:/models/persona.lora.gguf")
-    monkeypatch.setattr(server_config.LLM, "STOCK_MODE", False)
     llm_handler.reset_lora_override_cache()
     assert llm_handler._jarvis_lora_override() == [{"id": 0, "scale": 0.0}]
 
-    monkeypatch.setattr(server_config.LLM, "STOCK_MODE", True)
-    llm_handler.reset_lora_override_cache()
-    assert llm_handler._jarvis_lora_override() == []
-
-    monkeypatch.setattr(server_config.LLM, "STOCK_MODE", False)
     monkeypatch.setattr(server_config.LLM, "LORA_PATH", "")
     llm_handler.reset_lora_override_cache()
     assert llm_handler._jarvis_lora_override() == []

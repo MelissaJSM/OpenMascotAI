@@ -612,19 +612,21 @@ def test_start_llm_mtp_path_gate(monkeypatch, enabled, saved, expected):
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("stock_mode", [True, False])
-def test_start_llm_passes_stock_mode_to_resolve(monkeypatch, stock_mode):
-    """순정모드 값이 resolve_model_files로 그대로 전달된다 (LoRA 제외 판단 근거)."""
+@pytest.mark.parametrize("lora_path", ["X:/lora/a.gguf", ""])
+def test_start_llm_resolves_with_stock_mode_off(monkeypatch, lora_path):
+    """순정 모드 플래그는 사라졌다 — LoRA 제외 여부는 LORA_PATH가 비었는지로만 정해지므로
+    resolve_model_files에는 항상 stock_mode=False와 설정 LORA_PATH가 그대로 간다."""
     async def run():
-        resolved = _stub_llm_resolvers(monkeypatch, lora_path="X:/lora/a.gguf")
-        monkeypatch.setattr(server_config.LLM, "STOCK_MODE", stock_mode, raising=False)
+        resolved = _stub_llm_resolvers(monkeypatch, lora_path=lora_path)
+        monkeypatch.setattr(server_config.LLM, "LORA_PATH", lora_path, raising=False)
         monkeypatch.setattr(server_config.LLM, "MTP_ENABLED", False, raising=False)
         bus = _bus_with_loop()
         sup = Supervisor(bus, workdir=".")
         _capture_spawn(sup, monkeypatch)
 
         assert await sup._start_llm({}, {}) is True
-        assert resolved[0]["stock_mode"] is stock_mode
+        assert resolved[0]["stock_mode"] is False
+        assert resolved[0]["lora_override"] == lora_path
     asyncio.run(run())
 
 

@@ -274,9 +274,8 @@ def reset_lora_override_cache() -> None:
 
 def _configured_lora_ids() -> list:
     """llama-server 조회가 실패했을 때의 폴백 — 기동 설정으로 어댑터 수를 추정한다.
-    build_server_args는 LoRA를 최대 1개(--lora-scaled)만 붙이므로 id는 0 하나뿐이다."""
-    if bool(getattr(server_config.LLM, "STOCK_MODE", False)):
-        return []
+    build_server_args는 LoRA를 최대 1개(--lora-scaled)만 붙이므로 id는 0 하나뿐이다.
+    LORA_PATH가 비었으면 순정(어댑터 없음)."""
     return [0] if str(getattr(server_config.LLM, "LORA_PATH", "") or "").strip() else []
 
 

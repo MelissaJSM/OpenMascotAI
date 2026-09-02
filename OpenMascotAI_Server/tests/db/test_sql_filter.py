@@ -128,7 +128,6 @@ def test_save_command_roundtrips_settings(db, monkeypatch):
     monkeypatch.setattr(server_config.LLM, "MTP_PATH", "C:/mtp.gguf")
     monkeypatch.setattr(server_config.LLM, "MTP_ENABLED", True)
     monkeypatch.setattr(server_config.LLM, "SWA_FULL", True, raising=False)
-    monkeypatch.setattr(server_config.LLM, "STOCK_MODE", True)
     monkeypatch.setattr(server_config.LLM, "LLM_CHARACTER_NAME", "루시아")
     monkeypatch.setattr(server_config.FILTER, "FILTER_USE_GPU", True)
     monkeypatch.setattr(server_config.FILTER, "FILTER_GPU_INDEX", 1)
@@ -140,7 +139,7 @@ def test_save_command_roundtrips_settings(db, monkeypatch):
     assert row["llm_mtp_path"] == "C:/mtp.gguf"
     assert row["llm_mtp_enabled"] == 1
     assert row["llm_swa_full"] == 1
-    assert row["llm_stock_mode"] == 1
+    assert "llm_stock_mode" not in row.keys()
     assert row["character_name"] == "루시아"
     assert row["filter_use_gpu"] == 1 and row["filter_gpu_index"] == 1
     assert row["tts_enable"] == 2

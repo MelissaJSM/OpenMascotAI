@@ -94,7 +94,7 @@ def test_reload_loads_values_from_db(tmp_path, monkeypatch,
                                      restore_config_after):
     _seed_db(tmp_path, monkeypatch,
              llm_gpu_layers=20, context_length=8192, cpu_threads=4,
-             character_name="루시아", llm_stock_mode=1,
+             character_name="루시아",
              memory_summary_enable=0, tts_enable=2, tts_language="ja",
              llm_gpu_index="1,2", llm_gpu_split="60,40",
              filter_use_gpu=1, filter_gpu_index=1, tts_gpu_index=2)
@@ -103,7 +103,7 @@ def test_reload_loads_values_from_db(tmp_path, monkeypatch,
     assert server_config.LLM.CONTEXT == 8192
     assert server_config.LLM.CPU_THREADS == 4
     assert server_config.LLM.LLM_CHARACTER_NAME == "루시아"
-    assert server_config.LLM.STOCK_MODE is True
+    assert not hasattr(server_config.LLM, "STOCK_MODE")   # 순정 모드는 LoRA 없음으로 흡수(2026-09-02)
     assert server_config.LLM.MEMORY_SUMMARY_ENABLE is False
     assert server_config.TTS.TTS_MODE == 2
     assert server_config.TTS.TTS_LANGUAGE == "ja"
@@ -201,7 +201,7 @@ def test_no_config_json_file_load_remains():
 def test_snapshot_returns_ui_keys_with_current_values(restore_config_after):
     server_config._apply({"LOCATION": "C:/m", "CPU_THREADS": 5, "TTS_MODE": 2,
                           "LLAMA_PORT": 5001, "OBSERVE_TEMPERATURE": 0.15,
-                          "CHARACTER_NAME": "루시아", "STOCK_MODE": True})
+                          "CHARACTER_NAME": "루시아", "STOCK_MODE": True})  # 구버전 키는 무시된다
     snap = server_config.snapshot()
     assert snap["LOCATION"] == "C:/m"
     assert snap["CPU_THREADS"] == 5
@@ -209,7 +209,7 @@ def test_snapshot_returns_ui_keys_with_current_values(restore_config_after):
     assert snap["LLAMA_PORT"] == 5001
     assert snap["OBSERVE_TEMPERATURE"] == 0.15
     assert snap["CHARACTER_NAME"] == "루시아"
-    assert snap["STOCK_MODE"] is True
+    assert "STOCK_MODE" not in snap
 
 
 def test_snapshot_keeps_gpu_devices_as_list(restore_config_after):
@@ -220,7 +220,7 @@ def test_snapshot_keeps_gpu_devices_as_list(restore_config_after):
 
 
 # _apply의 캐스트 규칙에 맞는 센티널 (기본값과 전부 다른 값들)
-_BOOL_SENTINELS = {"STOCK_MODE": True, "MTP_ENABLED": True, "SWA_FULL": True,
+_BOOL_SENTINELS = {"MTP_ENABLED": True, "SWA_FULL": True,
                    "MEMORY_SUMMARY_ENABLE": False, "FILTER_USE_GPU": True,
                    "ASR_ENABLED": True, "CHAT_WEB_TOOLS": False}
 _TYPED_SENTINELS = {
@@ -431,15 +431,8 @@ def test_tts_settings_loaded_from_config(restore_config_after):
     assert server_config.TTS.TEXT_SPLIT_METHOD == "cut5"
 
 
-def test_stock_mode_defaults_to_false(restore_config_after):
-    """순정모드 키가 없으면 기본 꺼짐(LoRA 포함 구동)이어야 한다."""
-    server_config._apply({})
-    assert server_config.LLM.STOCK_MODE is False
-
-
-def test_stock_mode_loaded_from_config(restore_config_after):
-    server_config._apply({"STOCK_MODE": True})
-    assert server_config.LLM.STOCK_MODE is True
+# 순정 모드(STOCK_MODE) 전용 테스트는 2026-09-02 제거 — LoRA 제외는
+# LORA_PATH가 빈 것으로 표현하므로 별도 플래그 테스트가 필요 없다.
 
 
 def test_mtp_defaults(restore_config_after):

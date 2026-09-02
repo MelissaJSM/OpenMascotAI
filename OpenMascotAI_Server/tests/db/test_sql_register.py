@@ -60,13 +60,41 @@ def test_ensure_schema_drops_removed_columns(tmp_path):
     conn.execute("ALTER TABLE logs ADD COLUMN feedbackData TEXT")
     conn.execute("ALTER TABLE serverSettings ADD COLUMN command_feedback TEXT")
     conn.execute("ALTER TABLE serverSettings ADD COLUMN command_search TEXT")   # 검색분류 라우터 시절
+    conn.execute("ALTER TABLE serverSettings ADD COLUMN llm_stock_mode INTEGER DEFAULT 0")
     report = ensure_schema(conn)
     assert set(report["dropped"]["logs"]) == {"isFeedback", "feedbackData"}
-    assert set(report["dropped"]["serverSettings"]) == {"command_feedback", "command_search"}
+    assert set(report["dropped"]["serverSettings"]) == {"command_feedback", "command_search", "llm_stock_mode"}
     assert _cols(conn, "logs") == _full_columns("logs")
     assert _cols(conn, "serverSettings") == _full_columns("serverSettings")
     # 재실행 시 더 떨어질 것이 없어야 한다
     assert ensure_schema(conn)["dropped"] == {}
+
+
+def test_stock_mode_on_clears_lora_path_before_column_drop(tmp_path):
+    """순정=1이던 구버전 DB는 컬럼을 떨어뜨리기 전에 LoRA 경로부터 비워야
+    업그레이드 뒤 뜻이 보존된다(안 그러면 순정 사용자가 LoRA를 다시 물게 된다)."""
+    conn = sqlite3.connect(tmp_path / "t.db")
+    ensure_schema(conn)
+    conn.execute("ALTER TABLE serverSettings ADD COLUMN llm_stock_mode INTEGER DEFAULT 0")
+    conn.execute("UPDATE serverSettings SET llm_stock_mode = 1, "
+                 "llm_lora_path = 'C:/m/lucia.lora.gguf' WHERE id = 1")
+    ensure_schema(conn)
+    row = conn.execute("SELECT llm_lora_path FROM serverSettings WHERE id = 1").fetchone()
+    assert row[0] == ""
+    assert "llm_stock_mode" not in _cols(conn, "serverSettings")
+
+
+def test_stock_mode_off_preserves_lora_path_on_column_drop(tmp_path):
+    """순정=0이던 DB는 LoRA 경로가 그대로 보존돼야 한다(꺼짐이므로 값을 건드릴 이유가 없다)."""
+    conn = sqlite3.connect(tmp_path / "t.db")
+    ensure_schema(conn)
+    conn.execute("ALTER TABLE serverSettings ADD COLUMN llm_stock_mode INTEGER DEFAULT 0")
+    conn.execute("UPDATE serverSettings SET llm_stock_mode = 0, "
+                 "llm_lora_path = 'C:/m/lucia.lora.gguf' WHERE id = 1")
+    ensure_schema(conn)
+    row = conn.execute("SELECT llm_lora_path FROM serverSettings WHERE id = 1").fetchone()
+    assert row[0] == "C:/m/lucia.lora.gguf"
+    assert "llm_stock_mode" not in _cols(conn, "serverSettings")
 
 
 def test_ensure_schema_seeds_default_rows(tmp_path):
@@ -98,7 +126,7 @@ def test_expected_schema_covers_all_code_columns():
         "chat_web_tools", "llm_location", "llm_model_file",
         "context_length", "tts_enable", "cpu_threads",
         "llm_cache_quant", "llm_gpu_index", "llm_gpu_split",
-        "llm_mmproj_path", "llm_lora_path", "llm_stock_mode",
+        "llm_mmproj_path", "llm_lora_path",
         "llm_mtp_path", "llm_mtp_enabled", "llm_swa_full",
         "llm_gpu_layers", "llm_temperature", "llm_top_k", "llm_top_p", "llm_min_p",
         "llm_repetition_penalty", "llm_presence_penalty", "llm_frequency_penalty",
@@ -127,6 +155,8 @@ def test_expected_schema_covers_all_code_columns():
         "command_feedback",
         # 검색분류 라우터 퇴역(2026-09-02) — 자동 RAG 검색 지시어
         "command_search",
+        # 순정 모드 제거(2026-09-02) — LoRA 드롭다운 "(없음)"으로 흡수
+        "llm_stock_mode",
     }
     assert not (removed & expected), f"제거 대상 컬럼이 스키마에 남아있음: {removed & expected}"
 
@@ -151,7 +181,7 @@ def test_expected_schema_uses_sqlite_types():
 
 
 def test_expected_schema_has_mtp_columns():
-    """MTP 설정 영속화 컬럼 — LoRA 컬럼(llm_lora_path/llm_stock_mode)과 동일 패턴."""
+    """MTP 설정 영속화 컬럼 — LoRA 컬럼(llm_lora_path)과 동일 패턴."""
     cols = EXPECTED_SCHEMA["serverSettings"]["columns"]
     assert cols["llm_mtp_path"] == "TEXT DEFAULT ''"
     assert cols["llm_mtp_enabled"] == "INTEGER DEFAULT 0"

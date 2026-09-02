@@ -232,7 +232,7 @@ def test_import_upgrades_old_schema(data_dir, tmp_path):
     log_cols = {r[1] for r in raw.execute("PRAGMA table_info(logs)")}
     assert {"emotion", "userTime", "assistantTime"} <= log_cols
     settings_cols = {r[1] for r in raw.execute("PRAGMA table_info(serverSettings)")}
-    assert "llm_stock_mode" in settings_cols
+    assert "llm_stock_mode" not in settings_cols   # 소멸 컬럼은 가져오기 후 ensure_schema가 DROP
     # 기본 행(id=1) 시드까지 수행된다
     assert raw.execute("SELECT COUNT(*) FROM serverSettings WHERE id=1").fetchone()[0] == 1
     assert raw.execute("SELECT user FROM logs").fetchall() == [("legacy",)]
