@@ -2793,3 +2793,23 @@ git add OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI && git commit -m "fe
 - 스펙 §2 흐름 → Task 6·12. §3-1 라이브러리·모델 → Task 1·2·3. §3-2 다운로드 → Task 8. §3-3 모듈 → Task 2·3. §3-4 저장 → Task 4·5(테이블로 정정). §3-5 API → Task 6·7. §4-1 → Task 9. §4-2 카드 → Task 15·16. §4-3 녹음기 → Task 13·14. §4-4 상태등·응답 → Task 10·11·12. §4-5 클라 다운로드 무변경 → 해당 없음. §5 정책 → Task 6·7·12. §6 테스트 → 각 Task. §7 배터리 → Task 18.
 - 스펙 §6의 "AsrResponse 신규 필드 파싱 EditMode 테스트"는 `ServerStatus.cs`가 테스트 asmdef 밖(Assembly-CSharp)이라 Task 17 실기 스모크 3·5로 대체한다.
 - 이름 일관성: `speaker_threshold`(폼)·`similarity`·`not_owner`·`speaker_error`·`bad_format`·`speaker_enrolled/stale/ready`·`suggested_threshold`가 서버(Task 6·7)와 클라(Task 11·12·16)에서 동일. `SampleSession.Accept/Retry/Progress/CurrentSentence/Samples`가 Task 13·16 동일. `TemplateRowFactory.Header/Row/Note/Slider` 시그니처 Task 16 내부 일치.
+
+## 구현 중 변경 사항 (2026-09-02, 리뷰 반영 — 위 코드 블록보다 이 절이 우선)
+
+서버
+- `speaker.py`: `l2_normalize`가 non-finite/0 norm이면 영벡터, `similarity`가 non-finite면 0.0(닫힘). `decode_wav`는 홀수 바이트 절단 후 디코드(잘린 WAV가 계약 밖 예외로 새지 않음). `window_similarities`도 앞 10초 상한. `mean_embedding`/`build_profile` 빈 입력 `ValueError`, `is_enrolled`는 dict만. `is_ready()`는 파일 존재만(로드는 첫 임베딩).
+- `speaker_store.py`: `set` → `save`(builtin 가림 방지), `threading.Lock`으로 get/save/invalidate 직렬화.
+- `sql_speaker.py`: `save_speaker_profile`은 dict가 아니면 `{}`로. `db_service.browse_update` hint 조건에 `speakerProfile` 포함.
+- `app.py`: `_speaker_judge`가 `speaker_threshold`를 NaN→기본값, 범위 밖→0.30~0.80 클램프(클라 초기화 실수로 게이트가 열리지 않게). 유사도 계산·창 유사도의 `(ValueError, TypeError)`(차원 불일치)도 `speaker_error`. `speaker_enroll`은 `File(default=[])`라 0개도 `count`. `DELETE` 실패는 `{"ok": false, "code": "error"}`.
+- 테스트 헬퍼는 `tests/wavgen.py`(`from wavgen import make_wav`). ROW_TITLES 완전성 테스트는 `tests/manager/test_registry.py`.
+
+클라이언트
+- `RuntimeState`: 정적 이벤트 `SpeakerVerdictChanged` 대신 `int SpeakerVerdictVersion`(판정마다 ++, 카드가 Update에서 폴링) — 씬 재로드(ProgramRebooter)를 넘어 static 구독자가 살아남는 함정 회피. `ResetSpeakerSession()`을 ProgramRebooter OnReboot/OnReset에서 호출. `SpeakerStatusCache.Apply`가 `SpeakerError`도 해제.
+- 유사도 센티널은 -1이 아니라 **-2**(`Server/Protocol/SpeakerVerdict.NotJudged`, `IsJudged(x) => x > -1.5f`) — 음수 코사인과 충돌 방지. `AsrResponse.similarity` 초기값도 -2.
+- `SpeakerThresholdModel.Clamp`가 NaN이면 Default. `AppSettings.Normalize()`가 `voice.speakerThreshold`를 정화.
+- `StatusLights.VadState`는 `Layout/VadLightRule.Decide(...)`(순수 함수, 테스트 6건)로 위임.
+- `ServerClient.Media`: 화자 코루틴 3종은 `try/finally`로 콜백 1회 보장(`Finish<T>`), 삭제는 `OkResponse` 파싱, 2인자 `RequestAsr` 오버로드 제거.
+- `UtteranceSampler`: 세대 토큰(`_beginToken`)·`_starting`·`_destroyed` 가드, 준비 중 재호출은 `onError` 통지, VAD 어댑터는 샘플러 수명 캐시(`Reset()` 재사용, `OnDestroy`에서만 Dispose), await 후 장치 재확인, `Configure(MicrophoneRecord)`로 메인 마이크의 VAD 파라미터 복사(부트스트랩에서 호출).
+- `VoiceTabBaker`: 슬라이더 원본 행(`Etc/.../minSendInterval`)의 자식이 `minSendIntervalText/StatusText`라 앵커(x<0.5=라벨)로 판별해 `Text (TMP)`/`Value`/`Scrollbar`로 개명, 값 열 120px 확장(`WidenValueSlot`), SelfCheck에 영속 콜 잔존 검사.
+- `VoiceTabController`: 카드 첫 Header 행 제거(CardHeader와 중복), 흐름 토큰 `_flow`로 늦은 응답 무시, `EndBusy` 상태 콜백 `_busy` 가드, `Bind` 직후 `IsVisible`이면 즉시 `OnVisibility(true)`, `bad_format`은 재시도 제외·`inconsistent/too_short` 재시도 문장당 2회, 등록 성공 시 최근 판정 초기화, `S.Save()` 실패 문구, `Bind` 실패 시 샘플러 GO 파괴. **설정창 닫힘은 `SettingController.SettingsClosing` 이벤트로 `ResumeVoiceIfNoWindowLeft` 이전에 `CancelFlow`** — 페이드 후 `OnDisable`에서만 취소하면 `Microphone.End`(장치 전역)가 방금 재개된 메인 마이크를 끊는다.
+- 상태 문구 "등록됨"은 샘플 수·날짜 없이 "등록됨 — 등록한 목소리만 인식합니다"(응답에 해당 필드 없음, 스펙 §4-2 정정).
