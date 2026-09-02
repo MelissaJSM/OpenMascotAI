@@ -1487,3 +1487,23 @@ def test_legacy_config_json_custom_context_is_preserved(tmp_path, monkeypatch):
     (tmp_path / "config.json").write_text(json.dumps({"CONTEXT": 8192}), encoding="utf-8")
     with make_db_client(tmp_path, monkeypatch):
         assert _db_value(tmp_path, "context_length") == 8192
+
+
+# ── 기억 탭 API 배선 (memory_service는 대역) ─────────────────────────────────
+def test_memory_routes_are_wired_to_memory_service(tmp_path, monkeypatch):
+    from Core.manager import memory_service
+    calls = []
+    monkeypatch.setattr(memory_service, "list_facts", lambda: calls.append("list") or {"ok": True, "facts": []})
+    monkeypatch.setattr(memory_service, "add_fact",
+                        lambda content, category: calls.append(("add", content, category)) or {"ok": True, "id": 1})
+    monkeypatch.setattr(memory_service, "update_fact",
+                        lambda fid, content=None, category=None: calls.append(("update", fid, content, category)) or {"ok": True})
+    monkeypatch.setattr(memory_service, "delete_fact", lambda fid: calls.append(("delete", fid)) or {"ok": True})
+    monkeypatch.setattr(memory_service, "clear_facts", lambda: calls.append("clear") or {"ok": True, "deleted": 0})
+    with make_client(tmp_path, monkeypatch) as c:
+        assert c.get("/api/memory/facts").json() == {"ok": True, "facts": []}
+        assert c.post("/api/memory/facts", json={"content": "사실", "category": "plan"}).json()["id"] == 1
+        assert c.put("/api/memory/facts/7", json={"content": "고침"}).json()["ok"] is True
+        assert c.delete("/api/memory/facts/7").json()["ok"] is True
+        assert c.post("/api/memory/clear").json()["ok"] is True
+    assert calls == ["list", ("add", "사실", "plan"), ("update", 7, "고침", None), ("delete", 7), "clear"]

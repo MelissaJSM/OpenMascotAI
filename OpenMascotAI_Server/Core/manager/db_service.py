@@ -69,6 +69,8 @@ _BROWSE_DELETABLE = frozenset({"logs"})
 _BROWSE_DELETE_GUIDE = {
     "serverSettings": "[서버 설정 초기화]를 사용하세요",
     "memoryState": "[대화 로그 초기화]를 사용하세요",
+    "memoryFacts": "[기억] 탭을 사용하세요",
+    "memoryFactSources": "[기억] 탭을 사용하세요",
 }
 _BROWSE_LIMIT_MAX = 500          # 한 페이지 상한 (UI는 50 고정 — 방어적 클램프)
 

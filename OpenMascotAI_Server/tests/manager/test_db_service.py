@@ -438,6 +438,8 @@ def test_browse_delete_row_whitelists_logs_only(browse_db):
     assert out["ok"] is False and "서버 설정 초기화" in out["error"]
     out = db_service.browse_delete_row("memoryState", 1)
     assert out["ok"] is False and "대화 로그 초기화" in out["error"]
+    out = db_service.browse_delete_row("memoryFacts", 1)
+    assert out["ok"] is False and "[기억] 탭" in out["error"]
     out = db_service.browse_delete_row("unknown", 1)
     assert out["ok"] is False and out["error"]
 
