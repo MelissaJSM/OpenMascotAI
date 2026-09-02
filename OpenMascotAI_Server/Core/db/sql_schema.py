@@ -80,6 +80,11 @@ EXPECTED_SCHEMA = {
             "main_server_port": "INTEGER DEFAULT 3545",
             "observe_hash_threshold": "INTEGER DEFAULT 10",
             "observe_temperature": "REAL DEFAULT 0.3",
+            # 관찰 발화 예산·동적 창 게이트 (2026-09-02 스펙 §4-1). DEFAULT = server_config 기본값
+            "observe_speak_cooldown_sec": "INTEGER DEFAULT 180",
+            "observe_speak_max_per_hour": "INTEGER DEFAULT 8",
+            "observe_dynamic_pass_count": "INTEGER DEFAULT 3",
+            "observe_dynamic_cooldown_sec": "INTEGER DEFAULT 120",
             # ASR(음성인식, Qwen3-ASR llama-server Vulkan 상시 인스턴스) 설정
             "asr_enabled": "INTEGER NOT NULL DEFAULT 0",
             "asr_model": "TEXT NOT NULL DEFAULT '0.6b'",

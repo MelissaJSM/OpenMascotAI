@@ -296,3 +296,20 @@ def test_lru_refresh_on_commit_keeps_recent_key():
         tick(FrameMeta("app", f"late {i}"), i)           # 10개 더 → 가장 오래된 other 1..10이 밀려난다
     assert "app|first" in gate._windows
     assert "app|other 1" not in gate._windows and "app|late 60" in gate._windows
+
+
+# ── server_config 배선 ────────────────────────────────────────────────────────
+
+def test_gate_config_from_llm_reads_all_five_settings():
+    from types import SimpleNamespace
+    llm = SimpleNamespace(OBSERVE_HASH_THRESHOLD=7, OBSERVE_SPEAK_COOLDOWN_SEC=60,
+                          OBSERVE_SPEAK_MAX_PER_HOUR=20, OBSERVE_DYNAMIC_PASS_COUNT=5,
+                          OBSERVE_DYNAMIC_COOLDOWN_SEC=30)
+    cfg = GateConfig.from_llm(llm)
+    assert cfg == GateConfig(hash_threshold=7, speak_cooldown_sec=60.0, speak_max_per_hour=20,
+                             dynamic_pass_count=5, dynamic_cooldown_sec=30.0)
+
+
+def test_gate_config_from_llm_falls_back_to_defaults():
+    from types import SimpleNamespace
+    assert GateConfig.from_llm(SimpleNamespace()) == GateConfig()

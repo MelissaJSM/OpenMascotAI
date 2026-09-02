@@ -105,6 +105,11 @@ class LLM:
     # 화면 관찰(Observe) 설정
     OBSERVE_HASH_THRESHOLD = 10      # dHash 해밍 거리 임계값 (64비트 중, 미만이면 프레임 폐기)
     OBSERVE_TEMPERATURE = 0.3        # 관찰 호출 샘플링 온도 (낮게 유지해 화면에 없는 디테일 작화 억제)
+    # 관찰 발화 예산·동적 창 게이트 (스펙 2026-09-02 §4-1). 0 이하는 _apply가 기본값으로 되돌린다.
+    OBSERVE_SPEAK_COOLDOWN_SEC = 180     # 발화 후 이 시간 동안은 LLM을 부르지 않는다
+    OBSERVE_SPEAK_MAX_PER_HOUR = 8       # 최근 1시간 발화 상한
+    OBSERVE_DYNAMIC_PASS_COUNT = 3       # 같은 창이 이 횟수 연속 통과하면 동적 창(영상·게임)
+    OBSERVE_DYNAMIC_COOLDOWN_SEC = 120   # 동적 창 통과 뒤 창 단위 쿨다운
 
     # 채팅 스트리밍 파이프라인(스펙 2026-08-31) — 코드 상수(UI/DB 미노출) 폴백 스위치.
     # False면 기존 "전량 생성 → chat_result 1프레임" 경로로 되돌아간다.
@@ -225,10 +230,23 @@ DB_TO_APPLY = {
     "main_server_port": "MAIN_SERVER_PORT",
     "observe_hash_threshold": "OBSERVE_HASH_THRESHOLD",
     "observe_temperature": "OBSERVE_TEMPERATURE",
+    "observe_speak_cooldown_sec": "OBSERVE_SPEAK_COOLDOWN_SEC",
+    "observe_speak_max_per_hour": "OBSERVE_SPEAK_MAX_PER_HOUR",
+    "observe_dynamic_pass_count": "OBSERVE_DYNAMIC_PASS_COUNT",
+    "observe_dynamic_cooldown_sec": "OBSERVE_DYNAMIC_COOLDOWN_SEC",
     # ASR(음성인식)
     "asr_enabled": "ASR_ENABLED", "asr_model": "ASR_MODEL",
     "asr_gpu_index": "ASR_GPU_INDEX", "asr_port": "ASR_PORT",
 }
+
+
+def _positive_int(value, default: int) -> int:
+    """양의 정수 설정 정규화 — None·비정수·0 이하는 기본값."""
+    try:
+        v = int(value)
+    except (TypeError, ValueError):
+        return default
+    return v if v > 0 else default
 
 
 def _as_flag(value, default: bool) -> bool:
@@ -316,6 +334,10 @@ def _apply(data: dict):
     LLM.CHAT_WEB_TOOLS = _as_flag(data.get("CHAT_WEB_TOOLS", True), True)
     LLM.OBSERVE_HASH_THRESHOLD = int(data.get("OBSERVE_HASH_THRESHOLD", 10))
     LLM.OBSERVE_TEMPERATURE = float(data.get("OBSERVE_TEMPERATURE", 0.3))
+    LLM.OBSERVE_SPEAK_COOLDOWN_SEC = _positive_int(data.get("OBSERVE_SPEAK_COOLDOWN_SEC"), 180)
+    LLM.OBSERVE_SPEAK_MAX_PER_HOUR = _positive_int(data.get("OBSERVE_SPEAK_MAX_PER_HOUR"), 8)
+    LLM.OBSERVE_DYNAMIC_PASS_COUNT = _positive_int(data.get("OBSERVE_DYNAMIC_PASS_COUNT"), 3)
+    LLM.OBSERVE_DYNAMIC_COOLDOWN_SEC = _positive_int(data.get("OBSERVE_DYNAMIC_COOLDOWN_SEC"), 120)
 
     # FILTER (감정분석 GPU on/off — 경로는 고정)
     FILTER.FILTER_USE_GPU = bool(data.get("FILTER_USE_GPU", False))
@@ -384,6 +406,10 @@ def snapshot() -> dict:
         "CHAT_WEB_TOOLS": LLM.CHAT_WEB_TOOLS,
         "OBSERVE_HASH_THRESHOLD": LLM.OBSERVE_HASH_THRESHOLD,
         "OBSERVE_TEMPERATURE": LLM.OBSERVE_TEMPERATURE,
+        "OBSERVE_SPEAK_COOLDOWN_SEC": LLM.OBSERVE_SPEAK_COOLDOWN_SEC,
+        "OBSERVE_SPEAK_MAX_PER_HOUR": LLM.OBSERVE_SPEAK_MAX_PER_HOUR,
+        "OBSERVE_DYNAMIC_PASS_COUNT": LLM.OBSERVE_DYNAMIC_PASS_COUNT,
+        "OBSERVE_DYNAMIC_COOLDOWN_SEC": LLM.OBSERVE_DYNAMIC_COOLDOWN_SEC,
         # FILTER
         "FILTER_USE_GPU": FILTER.FILTER_USE_GPU,
         "FILTER_GPU_INDEX": FILTER.FILTER_GPU_INDEX,

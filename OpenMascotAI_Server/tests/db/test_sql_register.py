@@ -139,6 +139,8 @@ def test_expected_schema_covers_all_code_columns():
         "audio_server_host", "audio_server_port",
         "main_server_host", "main_server_port",
         "observe_hash_threshold", "observe_temperature",
+        "observe_speak_cooldown_sec", "observe_speak_max_per_hour",
+        "observe_dynamic_pass_count", "observe_dynamic_cooldown_sec",
         # 유저 프로필 이관 + 컨셉 생성 재료 (2026-08-27)
         "user_name", "user_gender", "user_birth", "character_profile",
     }
@@ -208,6 +210,10 @@ def test_expected_schema_settings_unification_column_defaults():
     assert cols["main_server_port"] == "INTEGER DEFAULT 3545"
     assert cols["observe_hash_threshold"] == "INTEGER DEFAULT 10"
     assert cols["observe_temperature"] == "REAL DEFAULT 0.3"
+    assert cols["observe_speak_cooldown_sec"] == "INTEGER DEFAULT 180"
+    assert cols["observe_speak_max_per_hour"] == "INTEGER DEFAULT 8"
+    assert cols["observe_dynamic_pass_count"] == "INTEGER DEFAULT 3"
+    assert cols["observe_dynamic_cooldown_sec"] == "INTEGER DEFAULT 120"
 
 
 def test_register_schema_and_insert_default_sql_are_removed():

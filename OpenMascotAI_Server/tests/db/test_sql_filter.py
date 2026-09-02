@@ -160,6 +160,10 @@ def test_save_command_persists_unification_columns(db, monkeypatch):
     monkeypatch.setattr(server_config.PORTS, "MAIN_SERVER_PORT", 5004)
     monkeypatch.setattr(server_config.LLM, "OBSERVE_HASH_THRESHOLD", 5)
     monkeypatch.setattr(server_config.LLM, "OBSERVE_TEMPERATURE", 0.15)
+    monkeypatch.setattr(server_config.LLM, "OBSERVE_SPEAK_COOLDOWN_SEC", 60, raising=False)
+    monkeypatch.setattr(server_config.LLM, "OBSERVE_SPEAK_MAX_PER_HOUR", 20, raising=False)
+    monkeypatch.setattr(server_config.LLM, "OBSERVE_DYNAMIC_PASS_COUNT", 5, raising=False)
+    monkeypatch.setattr(server_config.LLM, "OBSERVE_DYNAMIC_COOLDOWN_SEC", 30, raising=False)
 
     assert db.save_command() is True
 
@@ -171,6 +175,10 @@ def test_save_command_persists_unification_columns(db, monkeypatch):
     assert row["main_server_host"] == "127.0.0.6" and row["main_server_port"] == 5004
     assert row["observe_hash_threshold"] == 5
     assert row["observe_temperature"] == 0.15
+    assert row["observe_speak_cooldown_sec"] == 60
+    assert row["observe_speak_max_per_hour"] == 20
+    assert row["observe_dynamic_pass_count"] == 5
+    assert row["observe_dynamic_cooldown_sec"] == 30
 
 
 def test_save_command_columns_match_db_to_apply_keys():

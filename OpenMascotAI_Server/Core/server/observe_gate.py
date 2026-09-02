@@ -24,6 +24,18 @@ class GateConfig:
     dynamic_pass_count: int = 3
     dynamic_cooldown_sec: float = 120.0
 
+    @classmethod
+    def from_llm(cls, llm) -> "GateConfig":
+        """server_config.LLM(또는 같은 속성을 가진 객체)에서 읽는다. 없는 속성은 기본값."""
+        d = cls()
+        return cls(
+            hash_threshold=int(getattr(llm, "OBSERVE_HASH_THRESHOLD", d.hash_threshold)),
+            speak_cooldown_sec=float(getattr(llm, "OBSERVE_SPEAK_COOLDOWN_SEC", d.speak_cooldown_sec)),
+            speak_max_per_hour=int(getattr(llm, "OBSERVE_SPEAK_MAX_PER_HOUR", d.speak_max_per_hour)),
+            dynamic_pass_count=int(getattr(llm, "OBSERVE_DYNAMIC_PASS_COUNT", d.dynamic_pass_count)),
+            dynamic_cooldown_sec=float(getattr(llm, "OBSERVE_DYNAMIC_COOLDOWN_SEC", d.dynamic_cooldown_sec)),
+        )
+
 
 @dataclass(frozen=True)
 class FrameMeta:

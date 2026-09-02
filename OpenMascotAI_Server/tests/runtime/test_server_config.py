@@ -124,7 +124,9 @@ def test_reload_loads_unification_columns(tmp_path, monkeypatch,
              tts_host="127.0.0.8", tts_port=5002,
              audio_server_host="127.0.0.7", audio_server_port=5003,
              main_server_host="127.0.0.6", main_server_port=5004,
-             observe_hash_threshold=5, observe_temperature=0.15)
+             observe_hash_threshold=5, observe_temperature=0.15,
+             observe_speak_cooldown_sec=60, observe_speak_max_per_hour=20,
+             observe_dynamic_pass_count=5, observe_dynamic_cooldown_sec=30)
     assert server_config.reload() is True
     assert server_config.LLM.GPU_DEVICES == devices
     assert server_config.PORTS.LLAMA_HOST == "127.0.0.9"
@@ -137,6 +139,10 @@ def test_reload_loads_unification_columns(tmp_path, monkeypatch,
     assert server_config.PORTS.MAIN_SERVER_PORT == 5004
     assert server_config.LLM.OBSERVE_HASH_THRESHOLD == 5
     assert server_config.LLM.OBSERVE_TEMPERATURE == 0.15
+    assert server_config.LLM.OBSERVE_SPEAK_COOLDOWN_SEC == 60
+    assert server_config.LLM.OBSERVE_SPEAK_MAX_PER_HOUR == 20
+    assert server_config.LLM.OBSERVE_DYNAMIC_PASS_COUNT == 5
+    assert server_config.LLM.OBSERVE_DYNAMIC_COOLDOWN_SEC == 30
 
 
 def test_reload_null_columns_keep_defaults(tmp_path, monkeypatch,
@@ -237,6 +243,8 @@ _INT_KEYS = frozenset({
     "CONTEXT", "CPU_THREADS", "GPU_LAYERS", "TTS_GPU_INDEX", "FILTER_GPU_INDEX",
     "LLAMA_PORT", "TTS_PORT", "AUDIO_SERVER_PORT", "MAIN_SERVER_PORT",
     "OBSERVE_HASH_THRESHOLD", "ASR_GPU_INDEX", "ASR_PORT",
+    "OBSERVE_SPEAK_COOLDOWN_SEC", "OBSERVE_SPEAK_MAX_PER_HOUR",
+    "OBSERVE_DYNAMIC_PASS_COUNT", "OBSERVE_DYNAMIC_COOLDOWN_SEC",
 })
 
 
@@ -595,3 +603,13 @@ def test_chat_web_tools_flag_round_trip(restore_config_after):
     assert "COMMAND_SEARCH" not in server_config.snapshot()
     assert "command_search" not in server_config.DB_TO_APPLY
     assert server_config.DB_TO_APPLY["chat_web_tools"] == "CHAT_WEB_TOOLS"
+
+
+def test_observe_budget_settings_reject_non_positive(restore_config_after):
+    """0 이하·비정수는 기본값으로 — speak_max_per_hour=0은 영구 침묵이라 허용하지 않는다(스펙 §4-1)."""
+    server_config._apply({"OBSERVE_SPEAK_COOLDOWN_SEC": 0, "OBSERVE_SPEAK_MAX_PER_HOUR": -3,
+                          "OBSERVE_DYNAMIC_PASS_COUNT": "abc", "OBSERVE_DYNAMIC_COOLDOWN_SEC": None})
+    assert server_config.LLM.OBSERVE_SPEAK_COOLDOWN_SEC == 180
+    assert server_config.LLM.OBSERVE_SPEAK_MAX_PER_HOUR == 8
+    assert server_config.LLM.OBSERVE_DYNAMIC_PASS_COUNT == 3
+    assert server_config.LLM.OBSERVE_DYNAMIC_COOLDOWN_SEC == 120
