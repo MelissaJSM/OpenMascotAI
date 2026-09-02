@@ -197,6 +197,7 @@ system 끝에 WEB 추가. 검증: 모든 행의 system이 `JARVIS_SYSTEM_ADDENDU
   - 웹형: system = 페르소나 + WEB, tools = 웹 2개 고정. → 일반 채팅 추론 프롬프트와 같은 모양에서 "잡담엔 호출 안 함"을
     수천 행으로 학습한다(C의 부정 150행을 보강).
 - tools 행 system 검사 셀(§4-2).
+- **Gemma4 전용(재학습 전 점검에서 발견, 2026-09-02):** Gemma4 챗 템플릿은 assistant 메시지에 content와 tool_calls가 함께 있으면 `<|tool_call>…<tool_response>…` 뒤에 content를 붙여, 한마디가 도구 응답 뒤로 밀린다. Gemma 노트북 4종의 `build_tools_rows`는 한마디를 별도 assistant 메시지로 앞에 떼어 같은 model 턴 안에서 `한마디<|tool_call>…`(= 추론 시 출력 순서)로 렌더되게 한다(`patch_notebooks gemma-split`, 실제 템플릿으로 검증). Qwen3.8 ChatML은 content → `<tool_call>` 순서라 분리하지 않는다.
 - 백업: 기존 관례대로 `backup/*.20260902.*.bak.ipynb`.
 
 ## 6. 서버 코드 변경 목록
@@ -310,7 +311,7 @@ system 끝에 WEB 추가. 검증: 모든 행의 system이 `JARVIS_SYSTEM_ADDENDU
 | D. `default` 충돌 행 | 7,273 → 7,269 (삭제 4: 내일 비 예보 단정·오늘 날씨 단정·"1시간 간격 기상청 확인" 기능 주장·공기청정기 필터 사용률 판독 주장) | 4,817 → 4,817 (삭제 0) |
 | validate | OK(7개 불변식, id 집합 양쪽 일치) | OK |
 
-노트북 6종(`Gemma4/Qwen38 × Lucia/Hiyori × colab/local`): `WEB_SEARCH_SYSTEM_ADDENDUM` 상수, 증강 분할 `TOOLS_AUGMENT_FRACTION=0.35`(자비스형, 무작위 도구 + JARVIS+WEB) / `WEB_AUGMENT_FRACTION=0.15`(웹형, 웹 도구 2개 + WEB), `web_pool` 도출, tools 행 system 접미 검사 셀. 백업 `backup/*.20260902.1001.bak.ipynb`, verify 6/6 OK.
+노트북 6종(`Gemma4/Qwen38 × Lucia/Hiyori × colab/local`): `WEB_SEARCH_SYSTEM_ADDENDUM` 상수, 증강 분할 `TOOLS_AUGMENT_FRACTION=0.35`(자비스형, 무작위 도구 + JARVIS+WEB) / `WEB_AUGMENT_FRACTION=0.15`(웹형, 웹 도구 2개 + WEB), `web_pool` 도출, tools 행 system 접미 검사 셀. 백업 `backup/*.20260902.1001.bak.ipynb`, verify 6/6 OK. **재학습 전 최종 점검(원격 HF 데이터 + 노트북 조립 코드 스텁 실행 + 실제 Qwen3.8/Gemma4 챗 템플릿 렌더):** 검사 셀 통과, 증강 비율 루시아 35.8/14.7 %·히요리 35.5/14.8 %, 웹 풀 = 서버 정의, 빈 한마디 0, `{{PERSONA}}` 잔여 0, 최장 `wc-` 행 2,883(Qwen)/2,820(Gemma) 토큰 < 8,192. Gemma4에서 한마디가 도구 응답 뒤로 밀리는 렌더 문제를 발견해 `gemma-split` 패치로 해소(§5-5).
 
 파이프라인·산출물: `OpenMascotAI_Server/devtools/dataset/`(`README.md` 참조). 작성 텍스트는 `authored/`에 커밋(한마디 `say_*.json`·중복 재작성 `dedupe_*.json`·시드 `webchat_seeds.json`·워크리스트 `webchat_work.json`·답변 `webchat_*.json`·D 판정 `default_conflicts_*.json`). 롤백은 `work/<persona>/backup/*.parquet` 재업로드 또는 HF 이전 리비전(루시아 `55b5c69c`, 히요리 `d363da79`).
 

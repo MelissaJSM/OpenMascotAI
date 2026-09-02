@@ -38,3 +38,5 @@ venv/Scripts/python -m devtools.dataset.<모듈> [인자]
 노트북은 `colab_finetune/backup/*.bak.ipynb`를 되돌려 쓴다.
 
 스펙: `docs/superpowers/specs/2026-09-02-llm-autonomous-web-search-design.md` §5.
+
+`patch_notebooks gemma-split`: Gemma 노트북 4종 전용 2차 패치 — 한마디(content)와 tool_calls를 분리해 Gemma4 템플릿에서 `한마디<|tool_call>…` 순서로 렌더되게 한다(Qwen은 불필요). `patch_notebooks verify`가 Gemma 파일에 이 패치가 있는지도 확인한다.
