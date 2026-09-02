@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import os
 import sys
 import threading
@@ -239,6 +240,11 @@ async def _speaker_judge(wav_bytes: bytes, threshold: float):
     등록이 없거나 stale이면 판정하지 않는다(None, None). 포맷·모델 실패는 닫힘 실패다 —
     조용히 통과시키면 '내 목소리만' 보장이 깨진다(스펙 §5).
     """
+    # 클라 초기화 실수(0.0)·NaN·음수로 게이트가 조용히 열리지 않게 서버가 범위를 강제한다(닫힘 실패 원칙).
+    if not math.isfinite(threshold):
+        threshold = speaker_core.THRESHOLD_DEFAULT
+    threshold = min(max(threshold, speaker_core.THRESHOLD_MIN), speaker_core.THRESHOLD_MAX)
+
     profile = await asyncio.to_thread(speaker_store.active_profile)
     if profile is None:
         return None, None
@@ -251,7 +257,12 @@ async def _speaker_judge(wav_bytes: bytes, threshold: float):
     except speaker_core.SpeakerModelError as e:
         logger.warning(f"⚠️ 화자 모델 오류: {e}")
         return "speaker_error", None
-    sim = speaker_core.similarity(emb, profile["embedding"])
+    try:
+        sim = speaker_core.similarity(emb, profile["embedding"])
+    except (ValueError, TypeError) as e:
+        # 등록 당시와 다른 차원(모델 교체 등)의 임베딩 비교 — 500으로 새게 두면 안 된다.
+        logger.warning(f"⚠️ 화자 비교 차원 불일치: {e}")
+        return "speaker_error", None
     if sim < threshold:
         logger.info(f"화자 거부 sim={sim:.2f} thr={threshold:.2f}")
         return "not_owner", sim
@@ -315,7 +326,7 @@ async def _decode_sample(data: bytes, index: int):
 
 
 @app.post("/asr/speaker/enroll")
-async def speaker_enroll(files: List[UploadFile] = File(...)):
+async def speaker_enroll(files: List[UploadFile] = File(default=[])):
     """WAV 5개 → 임베딩 5개·평균 저장. 실패 코드: count / bad_format(+index) / too_short(+index)
     / inconsistent(+index) / speaker_error / error."""
     if len(files) != SPEAKER_ENROLL_COUNT:
@@ -358,6 +369,9 @@ async def speaker_calibrate(file: UploadFile = File(...)):
     except speaker_core.SpeakerModelError as e:
         logger.warning(f"⚠️ 화자 보정 모델 오류: {e}")
         return {"ok": False, "code": "speaker_error"}
+    except (ValueError, TypeError) as e:
+        logger.warning(f"⚠️ 화자 보정 차원 불일치: {e}")
+        return {"ok": False, "code": "speaker_error"}
     suggested = speaker_core.suggest_threshold(sims)
     logger.info(f"화자 보정 — 창 {len(sims)}개 min={min(sims):.2f} mean={sum(sims)/len(sims):.2f} 추천 {suggested}")
     return {"ok": True, "code": "ok", "similarity": round(sum(sims) / len(sims), 4),
@@ -367,9 +381,10 @@ async def speaker_calibrate(file: UploadFile = File(...)):
 @app.delete("/asr/speaker")
 async def speaker_delete():
     ok = await asyncio.to_thread(speaker_store.clear)
-    if ok:
-        logger.info("화자 등록 삭제 — 모든 목소리에 반응")
-    return {"ok": bool(ok)}
+    if not ok:
+        return {"ok": False, "code": "error"}
+    logger.info("화자 등록 삭제 — 모든 목소리에 반응")
+    return {"ok": True}
 
 
 # ──────────────────────────────────────────────────────────────────────────────

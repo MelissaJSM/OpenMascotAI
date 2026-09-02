@@ -171,3 +171,50 @@ def test_delete_clears(client, monkeypatch):
     enroll_owner(monkeypatch)
     assert client.delete("/asr/speaker").json() == {"ok": True}
     assert client.get("/asr/status").json()["speaker_enrolled"] is False
+
+
+def test_delete_failure_returns_error(client, monkeypatch):
+    enroll_owner(monkeypatch)
+    monkeypatch.setattr(speaker_store, "clear", lambda: False)
+    assert client.delete("/asr/speaker").json() == {"ok": False, "code": "error"}
+
+
+# ── 품질 리뷰 보강: 임계값 클램프·차원 불일치·enroll 0개·not_ready 우선순위 ──────
+@pytest.mark.parametrize("bad_threshold", [float("nan"), -1, 0.0])
+def test_asr_threshold_clamped_against_bad_values(client, monkeypatch, bad_threshold):
+    """클라가 0.0·NaN·음수를 보내도 서버가 범위를 강제해 조용히 게이트가 열리지 않아야 한다."""
+    enroll_owner(monkeypatch)
+    out = post_asr(client, make_wav(2.0, freq=440), bad_threshold)
+    assert out["code"] == "not_owner"
+
+
+def test_asr_profile_dimension_mismatch_is_speaker_error(client, monkeypatch):
+    """등록 당시와 다른 차원의 임베딩(모델 교체 등)이 비교되면 500 대신 speaker_error로 닫혀야 한다."""
+    monkeypatch.setattr(speaker, "embed", fake_embed)
+    profile = speaker.build_profile([np.array([1.0, 0.0], dtype=np.float32)], server_config.SPEAKER.MODEL_FILE)
+    assert speaker_store.save(profile)
+    out = post_asr(client, make_wav(2.0, freq=440), 0.55)
+    assert out == {"ok": False, "code": "speaker_error"}
+
+
+def test_enroll_zero_files_reports_count(client, monkeypatch):
+    monkeypatch.setattr(speaker, "embed", fake_embed)
+    out = client.post("/asr/speaker/enroll", data={}).json()
+    assert out == {"ok": False, "code": "count", "expected": 5, "received": 0}
+
+
+def test_calibrate_bad_format(client, monkeypatch):
+    enroll_owner(monkeypatch)
+    out = client.post("/asr/speaker/calibrate",
+                      files={"file": ("c.wav", make_wav(3.0, rate=44100), "audio/wav")}).json()
+    assert out == {"ok": False, "code": "bad_format"}
+
+
+def test_asr_not_ready_wins_over_speaker_judge(client, monkeypatch):
+    """not_ready는 화자 판정보다 먼저 결정돼야 한다 — 판정을 위해 embed가 호출되면 안 된다."""
+    enroll_owner(monkeypatch)
+    monkeypatch.setattr("Core.server.app.asr_core.is_ready", lambda: False)
+    def boom(s, max_seconds=10.0): raise AssertionError("not_ready면 화자 판정 전에 끝나야 한다")
+    monkeypatch.setattr(speaker, "embed", boom)
+    out = post_asr(client, make_wav(2.0, freq=440), 0.55)
+    assert out == {"ok": False, "code": "not_ready"}
