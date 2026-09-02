@@ -70,9 +70,31 @@ class ObserveGate:
         self._speak_times: deque = deque()         # 최근 발화 시각 (1시간 슬라이딩)
         self._windows: "OrderedDict[str, _WindowState]" = OrderedDict()
 
+    # ── 발화 예산 ────────────────────────────────────────────────────────────
+
+    def _prune_speaks(self, now: float) -> None:
+        while self._speak_times and now - self._speak_times[0] >= _HOUR_SEC:
+            self._speak_times.popleft()
+
+    def budget_remaining(self, cfg: GateConfig) -> int:
+        """로그용: 이번 시간에 남은 발화 횟수."""
+        self._prune_speaks(self._now())
+        return max(0, cfg.speak_max_per_hour - len(self._speak_times))
+
+    def _budget_exhausted(self, cfg: GateConfig, now: float) -> bool:
+        self._prune_speaks(now)
+        if self._speak_times and now - self._speak_times[-1] < cfg.speak_cooldown_sec:
+            return True
+        return len(self._speak_times) >= cfg.speak_max_per_hour
+
     # ── 판정 ────────────────────────────────────────────────────────────────
 
     def decide(self, cfg: GateConfig, meta: FrameMeta, hash_fn: Callable[[], int]) -> Decision:
+        now = self._now()
+        # 1. 발화 예산 소진 — 해시를 계산하지 않는다
+        if self._budget_exhausted(cfg, now):
+            return Decision("drop", "budget")
+        # 4. dHash
         current = hash_fn()
         if self.last_hash is None:
             return Decision("pass", "pass", current_hash=current)
@@ -84,4 +106,7 @@ class ObserveGate:
     # ── 확정 (LLM 성공 시에만) ───────────────────────────────────────────────
 
     def commit(self, cfg: GateConfig, meta: FrameMeta, current_hash: int, spoke: bool) -> None:
+        now = self._now()
         self.last_hash = current_hash
+        if spoke:
+            self._speak_times.append(now)

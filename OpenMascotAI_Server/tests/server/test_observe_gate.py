@@ -59,3 +59,55 @@ def test_commit_updates_last_hash():
     gate = ObserveGate(now_fn=Clock())
     gate.commit(CFG, NO_META, 42, spoke=False)
     assert gate.last_hash == 42
+
+
+# ── 발화 예산 ──────────────────────────────────────────────────────────────────
+
+def test_cooldown_after_speak_drops_without_hashing():
+    clock = Clock()
+    gate = ObserveGate(now_fn=clock)
+    gate.commit(CFG, NO_META, 0, spoke=True)
+    calls = []
+    clock.advance(179)
+    d = gate.decide(CFG, NO_META, _hash_fn(0xFFFF, calls))
+    assert d.action == "drop" and d.rule == "budget"
+    assert calls == []                                     # 예산 폐기는 PIL 디코드를 아낀다
+    assert d.current_hash is None
+
+
+def test_cooldown_expires_after_configured_seconds():
+    clock = Clock()
+    gate = ObserveGate(now_fn=clock)
+    gate.commit(CFG, NO_META, 0, spoke=True)
+    clock.advance(180)
+    d = gate.decide(CFG, NO_META, _hash_fn(0xFFFF))
+    assert d.action == "pass"
+
+
+def test_speak_without_flag_does_not_start_cooldown():
+    clock = Clock()
+    gate = ObserveGate(now_fn=clock)
+    gate.commit(CFG, NO_META, 0, spoke=False)
+    assert gate.decide(CFG, NO_META, _hash_fn(0xFFFF)).rule == "pass"
+
+
+def test_hourly_cap_blocks_ninth_speak_until_first_expires():
+    clock = Clock()
+    gate = ObserveGate(now_fn=clock)
+    for _ in range(8):
+        gate.commit(CFG, NO_META, 0, spoke=True)
+        clock.advance(200)                                 # 쿨다운(180)은 매번 지난다
+    assert gate.budget_remaining(CFG) == 0
+    assert gate.decide(CFG, NO_META, _hash_fn(0xFFFF)).rule == "budget"
+    # 첫 발화(t=1000)가 3600초 밖으로 나가는 순간 한 자리가 난다
+    clock.t = 1000.0 + 3600.0
+    assert gate.budget_remaining(CFG) == 1
+    assert gate.decide(CFG, NO_META, _hash_fn(0xFFFF)).action == "pass"
+
+
+def test_budget_remaining_counts_down():
+    clock = Clock()
+    gate = ObserveGate(now_fn=clock)
+    assert gate.budget_remaining(CFG) == 8
+    gate.commit(CFG, NO_META, 0, spoke=True)
+    assert gate.budget_remaining(CFG) == 7
