@@ -1,0 +1,352 @@
+[
+ {
+  "sid": "neg-0101",
+  "kind": "web_chat_neg",
+  "user": "미루는 버릇 고치는 방법 있을까",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0102",
+  "kind": "web_chat_neg",
+  "user": "밥솥 없이 밥 짓는 법 알려줘",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0103",
+  "kind": "web_chat_neg",
+  "user": "너는 심심할 때 뭐 해?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0104",
+  "kind": "web_chat_neg",
+  "user": "미래 도시 배경으로 세 문장짜리 이야기",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0105",
+  "kind": "web_chat_neg",
+  "user": "적도가 지나는 나라가 대략 몇 개야?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0106",
+  "kind": "web_chat_neg",
+  "user": "물이 어는 온도를 0도로 정한 이유가 뭐야?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0107",
+  "kind": "web_chat_neg",
+  "user": "고마워 진짜",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0108",
+  "kind": "web_chat_neg",
+  "user": "커피한테 바치는 시 ㅋㅋ 써줘",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0109",
+  "kind": "web_chat_neg",
+  "user": "새벽에 잠 안 올 때 뭐 하면 좋아?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0110",
+  "kind": "web_chat_neg",
+  "user": "엑셀에서 셀 고정하는 방법이 뭐야",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0111",
+  "kind": "web_chat_neg",
+  "user": "카페인이 화학적으로 어떤 물질이야?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0112",
+  "kind": "web_chat_neg",
+  "user": "나 살쪘나봐... 위로해줘",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0113",
+  "kind": "web_chat_neg",
+  "user": "말장난 하나만 던져봐",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0114",
+  "kind": "web_chat_neg",
+  "user": "음악 좀 틀어줘",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0115",
+  "kind": "web_chat_neg",
+  "user": "디엔에이가 무슨 말의 약자야?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0116",
+  "kind": "web_chat_neg",
+  "user": "이직할지 말지 판단 기준이 뭐가 있을까",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0117",
+  "kind": "web_chat_neg",
+  "user": "깃에서 충돌 났을 때 기본 해결 순서 알려줘",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0118",
+  "kind": "web_chat_neg",
+  "user": "회사에서 칭찬 받았다 히히",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0119",
+  "kind": "web_chat_neg",
+  "user": "우주 여행하는 강아지 이야기 만들어줘",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0120",
+  "kind": "web_chat_neg",
+  "user": "지구 나이가 대충 몇 살이래?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0121",
+  "kind": "web_chat_neg",
+  "user": "제2차 세계대전 끝난 해가 언제지?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0122",
+  "kind": "web_chat_neg",
+  "user": "왜 대답이 없어~",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0123",
+  "kind": "web_chat_neg",
+  "user": "너를 소개하는 캐치프레이즈 하나 지어봐",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0124",
+  "kind": "web_chat_neg",
+  "user": "글씨 예쁘게 쓰는 요령 있어?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0125",
+  "kind": "web_chat_neg",
+  "user": "파이썬 가상환경 만드는 명령어 뭐야?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0126",
+  "kind": "web_chat_neg",
+  "user": "삼각형 내각의 합 몇 도야?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0127",
+  "kind": "web_chat_neg",
+  "user": "너 이름 뭐라고 불러줄까?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0128",
+  "kind": "web_chat_neg",
+  "user": "옛날이야기 말투로 짧은 이야기 해줘",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0129",
+  "kind": "web_chat_neg",
+  "user": "컴퓨터 절전모드로 바꿔줘",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0130",
+  "kind": "web_chat_neg",
+  "user": "빛이 프리즘 통과하면 왜 무지개색으로 갈라져?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0131",
+  "kind": "web_chat_neg",
+  "user": "게임을 적당히 하는 기준 어떻게 잡아?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0132",
+  "kind": "web_chat_neg",
+  "user": "브라우저 캐시 지우는 방법 간단히",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0133",
+  "kind": "web_chat_neg",
+  "user": "어제 밤새웠어 죽겠다",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0134",
+  "kind": "web_chat_neg",
+  "user": "겨울을 색깔로 표현하면 어떤 문장이 나올까? 써줘",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0135",
+  "kind": "web_chat_neg",
+  "user": "한국에서 제일 높은 산이 어디야?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0136",
+  "kind": "web_chat_neg",
+  "user": "블랙홀이 뭔지 쉽게 설명해줄 수 있어?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0137",
+  "kind": "web_chat_neg",
+  "user": "기분 좋아지는 얘기나 하자",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0138",
+  "kind": "web_chat_neg",
+  "user": "로봇이 처음 웃는 장면을 글로 써줄래",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0139",
+  "kind": "web_chat_neg",
+  "user": "말 예쁘게 하는 사람이 되려면 뭘 신경써야 해?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0140",
+  "kind": "web_chat_neg",
+  "user": "커피 핸드드립 기본 순서 알려줄래",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0141",
+  "kind": "web_chat_neg",
+  "user": "일주일이 왜 7일인지 유래 알아?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0142",
+  "kind": "web_chat_neg",
+  "user": "우리 처음 만난 거 기억나?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0143",
+  "kind": "web_chat_neg",
+  "user": "내가 만든 캐릭터 대사 톤 잡아줘, 툭툭 던지는 느낌으로",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0144",
+  "kind": "web_chat_neg",
+  "user": "파일 탐색기 열어줘",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0145",
+  "kind": "web_chat_neg",
+  "user": "섭씨랑 화씨 변환 공식 뭐야?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0146",
+  "kind": "web_chat_neg",
+  "user": "방 정리 어디서부터 시작하는 게 좋아?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0147",
+  "kind": "web_chat_neg",
+  "user": "리눅스에서 파일 권한 바꾸는 명령어 뭐지",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0148",
+  "kind": "web_chat_neg",
+  "user": "그냥 아무 말이나 해줘",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0149",
+  "kind": "web_chat_neg",
+  "user": "짧은 응원 문구 하나 만들어줘",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0150",
+  "kind": "web_chat_neg",
+  "user": "달이 왜 차고 기울어?",
+  "now": null,
+  "calls": []
+ }
+]

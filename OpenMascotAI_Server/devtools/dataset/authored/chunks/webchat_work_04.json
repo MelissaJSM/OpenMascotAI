@@ -1,0 +1,352 @@
+[
+ {
+  "sid": "neg-0001",
+  "kind": "web_chat_neg",
+  "user": "물은 몇 도에서 끓어?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0002",
+  "kind": "web_chat_neg",
+  "user": "오늘 기분 어때?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0003",
+  "kind": "web_chat_neg",
+  "user": "봄에 대한 짧은 시 하나 써줘",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0004",
+  "kind": "web_chat_neg",
+  "user": "저녁 뭐 먹을까?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0005",
+  "kind": "web_chat_neg",
+  "user": "파이썬에서 리스트 정렬 어떻게 해?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0006",
+  "kind": "web_chat_neg",
+  "user": "에베레스트 높이가 몇이야?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0007",
+  "kind": "web_chat_neg",
+  "user": "나 오늘 혼났어ㅠㅠ",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0008",
+  "kind": "web_chat_neg",
+  "user": "재밌는 아재개그 하나만",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0009",
+  "kind": "web_chat_neg",
+  "user": "메모장 켜줘",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0010",
+  "kind": "web_chat_neg",
+  "user": "광복절이 몇 월 며칠이지?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0011",
+  "kind": "web_chat_neg",
+  "user": "친구한테 사과하려면 어떻게 말하는 게 좋을까?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0012",
+  "kind": "web_chat_neg",
+  "user": "엑셀에서 중복값 제거하는 법 알려줘",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0013",
+  "kind": "web_chat_neg",
+  "user": "심심해",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0014",
+  "kind": "web_chat_neg",
+  "user": "고양이 나오는 짧은 동화 만들어줄래?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0015",
+  "kind": "web_chat_neg",
+  "user": "1마일이 몇 km야?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0016",
+  "kind": "web_chat_neg",
+  "user": "지구에서 달까지 거리 얼마나 돼?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0017",
+  "kind": "web_chat_neg",
+  "user": "안녕! 잘 지냈어?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0018",
+  "kind": "web_chat_neg",
+  "user": "내 새 노트북 별명 좀 지어줘",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0019",
+  "kind": "web_chat_neg",
+  "user": "공부 집중 잘 되는 방법 있어?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0020",
+  "kind": "web_chat_neg",
+  "user": "윈도우에서 화면 분할 단축키 뭐야?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0021",
+  "kind": "web_chat_neg",
+  "user": "빛의 속도 얼마였더라",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0022",
+  "kind": "web_chat_neg",
+  "user": "요즘 나 왜 이렇게 피곤하지",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0023",
+  "kind": "web_chat_neg",
+  "user": "용사랑 마왕 나오는 상황극 대사 한 줄 해봐",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0024",
+  "kind": "web_chat_neg",
+  "user": "볼륨 좀 줄여줘",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0025",
+  "kind": "web_chat_neg",
+  "user": "조선 왕조가 몇 년 동안 이어졌어?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0026",
+  "kind": "web_chat_neg",
+  "user": "아침형 인간이랑 저녁형 인간 중에 뭐가 나아?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0027",
+  "kind": "web_chat_neg",
+  "user": "깃에서 마지막 커밋 취소하려면?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0028",
+  "kind": "web_chat_neg",
+  "user": "어제 꾼 꿈 얘기 해줄까?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0029",
+  "kind": "web_chat_neg",
+  "user": "랩 가사 네 마디만 만들어줘 ㅋㅋ",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0030",
+  "kind": "web_chat_neg",
+  "user": "피타고라스 정리가 뭐였지?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0031",
+  "kind": "web_chat_neg",
+  "user": "대한민국 수도가 어디게 ㅋㅋ",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0032",
+  "kind": "web_chat_neg",
+  "user": "너 나 좋아해?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0033",
+  "kind": "web_chat_neg",
+  "user": "바다를 주제로 아주 짧은 글 하나 써줘",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0034",
+  "kind": "web_chat_neg",
+  "user": "취미 하나 시작하고 싶은데 추천해줄래?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0035",
+  "kind": "web_chat_neg",
+  "user": "라면 맛있게 끓이는 기본 순서 알려줘",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0036",
+  "kind": "web_chat_neg",
+  "user": "태양계 행성 몇 개야?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0037",
+  "kind": "web_chat_neg",
+  "user": "오늘 하루종일 아무것도 하기 싫다",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0038",
+  "kind": "web_chat_neg",
+  "user": "무서운 이야기 하나 지어내줘",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0039",
+  "kind": "web_chat_neg",
+  "user": "화면 캡처해줘",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0040",
+  "kind": "web_chat_neg",
+  "user": "사람 몸에 뼈가 몇 개 있어?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0041",
+  "kind": "web_chat_neg",
+  "user": "면접 볼 때 긴장 안 하는 법 있을까?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0042",
+  "kind": "web_chat_neg",
+  "user": "파이썬 딕셔너리 반복문 도는 법",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0043",
+  "kind": "web_chat_neg",
+  "user": "나 머리 잘랐는데 어때 보여?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0044",
+  "kind": "web_chat_neg",
+  "user": "내 반려식물 이름 후보 세 개만",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0045",
+  "kind": "web_chat_neg",
+  "user": "한글 자음이 총 몇 개지?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0046",
+  "kind": "web_chat_neg",
+  "user": "원주율 소수점 몇 자리까지 외워?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0047",
+  "kind": "web_chat_neg",
+  "user": "칭찬 좀 해줘 ㅋㅋㅋ",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0048",
+  "kind": "web_chat_neg",
+  "user": "삼행시 해줘, 운은 고구마",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0049",
+  "kind": "web_chat_neg",
+  "user": "돈 모으는 습관 어떻게 들여야 해?",
+  "now": null,
+  "calls": []
+ },
+ {
+  "sid": "neg-0050",
+  "kind": "web_chat_neg",
+  "user": "엑셀 브이룩업 쓰는 법 간단히 설명해줘",
+  "now": null,
+  "calls": []
+ }
+]
