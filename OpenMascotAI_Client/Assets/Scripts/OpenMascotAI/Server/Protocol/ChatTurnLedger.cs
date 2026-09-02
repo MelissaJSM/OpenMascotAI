@@ -27,6 +27,7 @@ namespace OpenMascotAI.Server.Protocol
         readonly List<(string id, float at)> _pending = new List<(string, float)>();
         readonly Func<string> _newId;
 
+        /// <summary>idFactory는 테스트용 주입 지점 — 기본은 GUID(N 형식).</summary>
         public ChatTurnLedger(Func<string> idFactory = null)
         {
             _newId = idFactory ?? (() => Guid.NewGuid().ToString("N"));
@@ -34,6 +35,7 @@ namespace OpenMascotAI.Server.Protocol
 
         /// <summary>재생 중(자막·오디오) 턴의 turn_id. null이면 없음.</summary>
         public string CurrentTurnId { get; private set; }
+        /// <summary>종결 프레임을 아직 못 받은 chat 수.</summary>
         public int PendingCount => _pending.Count;
         /// <summary>종결 프레임을 못 받은 chat이 남아 있는가 — 관찰·알림 게이트가 본다.</summary>
         public bool IsWaiting => _pending.Count > 0;

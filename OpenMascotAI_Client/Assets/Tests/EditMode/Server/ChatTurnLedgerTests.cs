@@ -49,6 +49,7 @@ namespace OpenMascotAI.Server.Protocol.Tests
             var l = NewLedger("a");
             l.Register(0f);
             Assert.That(l.Judge("T1", 3, "a", 1f), Is.EqualTo(SegmentVerdict.Stale));
+            Assert.That(l.PendingCount, Is.EqualTo(1));      // 엉뚱한 seq 프레임이 자격을 소모하지 않는다
         }
 
         [Test]
