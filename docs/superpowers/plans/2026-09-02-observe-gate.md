@@ -539,7 +539,7 @@ def test_without_meta_only_budget_and_hash_apply():
     clock = Clock()
     gate = ObserveGate(now_fn=clock)
     _pass_ticks(gate, clock, NO_META, 5)                     # 동적 창 판정 없음
-    assert gate.decide(CFG, NO_META, _hash_fn(0x777777)).action == "pass"
+    assert gate.decide(CFG, NO_META, _hash_fn(0)).action == "pass"          # 직전 0xFFFFF와 거리 20
     assert gate._windows == {}
 ```
 
