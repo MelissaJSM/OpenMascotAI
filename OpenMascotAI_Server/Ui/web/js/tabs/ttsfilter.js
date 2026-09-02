@@ -1,6 +1,6 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/ttsfilter.js
-// TTS/필터 탭 — TTS 모드·언어·장기기억·웹 검색 사용, TTS/필터 보조 GPU 슬롯 5개.
+// TTS/필터 탭 — TTS 모드·언어·웹 검색 사용(장기기억 토글은 기억 탭으로 이동 2026-09-03), TTS/필터 보조 GPU 슬롯 5개.
 // 기존 PyQt 위젯(Ui/config_binding.py + Ui/system_controller.py + Ui/gpu_panel.py)의
 // 규칙을 1:1로 옮겼다.
 //   · TTS 모드 0=끄기 / 1=GPU / 2=CPU  (원본 TTSModeOff/Gpu/CpuButton)
@@ -44,10 +44,6 @@ export function init(state) {
       <div class="row">
         <fieldset><legend>TTS 사용</legend>
           ${TTS_MODES.map((m) => radioHtml("tf-mode", m.label, m.value, m.checked)).join("")}
-        </fieldset>
-        <fieldset><legend>장기기억(요약)</legend>
-          ${radioHtml("tf-memory", "네", "yes", true)}
-          ${radioHtml("tf-memory", "아니오", "no", false)}
         </fieldset>
       </div>
       <div class="row">
@@ -183,7 +179,6 @@ export function applyConfig(data) {
   const has = (k) => data[k] !== undefined && data[k] !== null;
 
   if (has("TTS_LANGUAGE")) setSelect("tf-language", data.TTS_LANGUAGE);
-  if (has("MEMORY_ENABLE")) setRadio("tf-memory", truthy(data.MEMORY_ENABLE));
   if (has("CHAT_WEB_TOOLS")) setRadio("tf-web", truthy(data.CHAT_WEB_TOOLS));
   if (has("TTS_MODE")) setTtsMode(parseInt(data.TTS_MODE, 10) || 0);
   if (has("TTS_GPU_INDEX")) auxGpu.applyAuxGpu(auxGpu.AUX_TTS, parseInt(data.TTS_GPU_INDEX, 10));
@@ -200,7 +195,6 @@ export function applyConfig(data) {
 export function collectConfig() {
   return {
     TTS_LANGUAGE: document.getElementById("tf-language").value,
-    MEMORY_ENABLE: getRadio("tf-memory"),
     CHAT_WEB_TOOLS: getRadio("tf-web"),
     TTS_MODE: currentTtsMode(),
     TTS_GPU_INDEX: auxGpu.collectAuxGpu(auxGpu.AUX_TTS),

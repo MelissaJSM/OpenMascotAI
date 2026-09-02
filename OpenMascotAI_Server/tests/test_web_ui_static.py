@@ -142,6 +142,7 @@ def test_js_modules_have_balanced_brackets():
     """Node가 없는 환경의 최소 문법 가드 — 문자열·템플릿·주석을 걷어낸 뒤 괄호 균형만 본다."""
     for rel in ("api.js", "main.js", "tabs/character.js", "tabs/library.js", "tabs/llm.js",
                 "tabs/llm/model_select.js", "tabs/llm/model_paths.js",
+                "tabs/memory.js",
                 "tabs/ttsfilter.js", "tabs/ttsfilter/aux_gpu.js", "tabs/ttsfilter/ref_audio.js",
                 "tabs/ttsfilter/util.js", "tabs/update.js"):
         src = _read(rel)
@@ -212,3 +213,30 @@ def test_model_paths_module_keeps_only_path_utils():
         assert needle in src
     for needle in ("setModelPath", "applyAutoSelect", "syncStockModeControls", "setMtpEnabled", "appendLog"):
         assert needle not in src, f"{needle} 잔재"
+
+
+def test_memory_tab_contract():
+    """기억 탭(스펙 2026-09-03 §10) — nav 등록, 설정 키, API 5종, 편집 위젯 id."""
+    src = _read("tabs/memory.js")
+    for needle in ("export function init", "export function applyConfig", "export function collectConfig",
+                   "MEMORY_ENABLE: getRadio(\"mem-enable\")", 'setRadio("mem-enable"',
+                   '"/api/memory/facts"', "`/api/memory/facts/${", '"/api/memory/clear"', "api.del(",
+                   "mem-add-content", "mem-add-category", "mem-clear", "mem-refresh", "mem-grid",
+                   "직접 작성", "노출 중", "윈도우 안(숨김)", "textContent"):
+        assert needle in src, f"{needle} 누락"
+    assert "innerHTML = f.content" not in src            # 서버 문자열은 textContent로만
+    main = _read("main.js")
+    assert "tabs/memory.js" in main and "memory" in main
+    html = open(os.path.join(WEB, "..", "index.html"), encoding="utf-8").read()
+    for needle in ('data-tab="memory"', 'id="tab-memory"'):
+        assert needle in html, f"{needle} 누락"
+    assert html.index('data-tab="memory"') > html.index('data-tab="character"')
+    assert html.index('data-tab="memory"') < html.index('data-tab="sql"')
+    api = _read("api.js")
+    assert 'del: (p) => req("DELETE", p)' in api
+
+
+def test_ttsfilter_no_longer_owns_the_memory_toggle():
+    src = _read("tabs/ttsfilter.js")
+    for needle in ("MEMORY_ENABLE", "MEMORY_SUMMARY_ENABLE", "tf-memory"):
+        assert needle not in src, f"{needle} 잔존 — 기억 탭으로 이동했다"
