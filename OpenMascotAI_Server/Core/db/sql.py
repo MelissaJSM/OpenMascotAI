@@ -8,13 +8,16 @@
 #   접근하므로 WAL + busy_timeout이 필수다.
 # - 타임스탬프는 DB 기본값(UTC)에 의존하지 않고 파이썬 로컬 시간 문자열로
 #   명시 기록한다 (기존 MySQL 데이터와 같은 의미론).
-# - 설정 조회/저장 메서드는 Core/db/sql_settings.py의 SettingsMixin에 있다.
+# - 설정 조회/저장 메서드는 Core/db/sql_settings.py의 SettingsMixin, 화자 프로필은
+#   Core/db/sql_speaker.py의 SpeakerProfileMixin, 항목별 사실 기억(memoryFacts)은
+#   Core/db/sql_memory.py의 MemoryFactsMixin에 있다.
 # ──────────────────────────────────────────────────────────────────────────────
 import os
 import sqlite3
 from datetime import datetime
 
 import Core.runtime.server_config as server_config
+from Core.db.sql_memory import MemoryFactsMixin
 from Core.db.sql_schema import EXPECTED_SCHEMA, ensure_schema
 from Core.db.sql_settings import SettingsMixin
 from Core.db.sql_speaker import SpeakerProfileMixin
@@ -52,7 +55,7 @@ def invalidate_schema_cache(db_path: str | None = None):
         _SCHEMA_ENSURED.discard(os.path.abspath(db_path))
 
 
-class DatabaseManager(SettingsMixin, SpeakerProfileMixin):
+class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin):
     """SQLite 연결 관리 + 메모리/로그 조회·기록 클래스.
 
     연결 시 스키마를 자동 보장한다. 각 메서드는 기존(MySQL 시절)과 동일하게
@@ -141,16 +144,17 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin):
     # ─────────────────────────────────────────────────────────────
     # 대화 기억(memoryState) 관련 메서드
     # ─────────────────────────────────────────────────────────────
-    _MEMORY_STATE_DEFAULT = {"window_start_log_id": 0, "summary": "", "last_summary_log_id": 0}
+    _MEMORY_STATE_DEFAULT = {"window_start_log_id": 0, "summary": "", "last_summary_log_id": 0,
+                             "last_fact_log_id": 0}
 
     def fetch_memory_state(self):
-        """윈도우 경계와 요약 상태를 조회한다. 실패 시 안전한 기본값을 돌려준다."""
+        """윈도우 경계·요약 상태·사실 추출 워터마크를 조회한다. 실패 시 안전한 기본값을 돌려준다."""
         cur = self._cursor()
         if cur is None:
             return dict(self._MEMORY_STATE_DEFAULT)
         try:
             cur.execute(
-                "SELECT window_start_log_id, summary, last_summary_log_id "
+                "SELECT window_start_log_id, summary, last_summary_log_id, last_fact_log_id "
                 "FROM memoryState WHERE id = 1"
             )
             row = cur.fetchone()

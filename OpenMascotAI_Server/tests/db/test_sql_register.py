@@ -25,7 +25,8 @@ def _full_columns(table):
 def test_ensure_schema_creates_all_tables(tmp_path):
     conn = sqlite3.connect(tmp_path / "t.db")
     report = ensure_schema(conn)
-    assert set(report["created"]) == {"logs", "memoryState", "serverSettings", "speakerProfile"}
+    assert set(report["created"]) == {"logs", "memoryState", "serverSettings", "speakerProfile",
+                                      "memoryFacts", "memoryFactSources"}
     for table in EXPECTED_SCHEMA:
         assert _cols(conn, table) == set(EXPECTED_SCHEMA[table]["columns"])
 
@@ -168,9 +169,9 @@ def test_expected_schema_covers_all_code_columns():
         "id", "user", "assistant", "emotion", "userTime", "assistantTime",
     }
 
-    # memoryState: 롤링 요약 상태
+    # memoryState: 롤링 요약 상태 + 사실 추출 워터마크(2026-09-03)
     assert _full_columns("memoryState") == {
-        "id", "window_start_log_id", "summary", "last_summary_log_id", "updated_at",
+        "id", "window_start_log_id", "summary", "last_summary_log_id", "last_fact_log_id", "updated_at",
     }
 
 

@@ -29,6 +29,7 @@ EXPECTED_SCHEMA = {
             "window_start_log_id": "INTEGER DEFAULT 0",
             "summary": "TEXT",
             "last_summary_log_id": "INTEGER DEFAULT 0",
+            "last_fact_log_id": "INTEGER DEFAULT 0",   # 사실 추출 워터마크 — 이 id까지 추출 검토 완료(2026-09-03)
             "updated_at": "TEXT",
         },
     },
@@ -109,6 +110,25 @@ EXPECTED_SCHEMA = {
             "updated_at": "TEXT",
         },
     },
+    # 항목별 사실 기억(2026-09-03 스펙 §3). content 한 줄·category 6종·origin extracted|user.
+    "memoryFacts": {
+        "columns": {
+            "id": "INTEGER PRIMARY KEY AUTOINCREMENT",
+            "content": "TEXT NOT NULL",
+            "category": "TEXT NOT NULL DEFAULT 'other'",
+            "origin": "TEXT NOT NULL DEFAULT 'extracted'",
+            "created_at": "TEXT",
+            "updated_at": "TEXT",
+        },
+    },
+    # 사실 ↔ 출처 로그. (fact_id, log_id) 유일 — 복합 PK는 컬럼 딕셔너리로 못 만들어 _INDEX_SQL이 보장한다.
+    # 외래키는 쓰지 않는다(연결마다 PRAGMA 필요) — 정리는 삭제 메서드가 명시적으로 한다.
+    "memoryFactSources": {
+        "columns": {
+            "fact_id": "INTEGER NOT NULL",
+            "log_id": "INTEGER NOT NULL",
+        },
+    },
 }
 
 # 기능 제거로 소멸한 컬럼 — 기존 DB에서 발견되면 DROP COLUMN으로 떨어뜨린다(멱등).
@@ -125,8 +145,13 @@ REMOVED_COLUMNS = {
 _SEED_SQL = (
     "INSERT OR IGNORE INTO serverSettings (id) VALUES (1)",
     "INSERT OR IGNORE INTO memoryState "
-    "(id, window_start_log_id, summary, last_summary_log_id) VALUES (1, 0, '', 0)",
+    "(id, window_start_log_id, summary, last_summary_log_id, last_fact_log_id) VALUES (1, 0, '', 0, 0)",
     "INSERT OR IGNORE INTO speakerProfile (id, profile) VALUES (1, '{}')",
+)
+
+# 컬럼 딕셔너리로 표현할 수 없는 제약 — 테이블 생성 뒤 멱등으로 보장한다.
+_INDEX_SQL = (
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_memoryFactSources ON memoryFactSources(fact_id, log_id)",
 )
 
 
@@ -184,6 +209,7 @@ def ensure_schema(conn) -> dict:
     - 없는 테이블은 CREATE TABLE (컬럼 정의는 EXPECTED_SCHEMA에서 생성)
     - 있는 테이블은 PRAGMA table_info로 실제 컬럼을 조회해 빠진 컬럼만 ADD COLUMN,
       소멸 컬럼(REMOVED_COLUMNS)은 DROP COLUMN으로 정리
+    - 컬럼 정의로 못 만드는 제약(유일 인덱스, _INDEX_SQL)은 IF NOT EXISTS로 보장
     - 기본 행(id=1)은 INSERT OR IGNORE로 시드
     - 마지막으로 값 마이그레이션(apply_value_migrations)을 DB당 1회 적용
     마지막에 commit까지 수행한다.
@@ -236,6 +262,9 @@ def ensure_schema(conn) -> dict:
                 conn.execute(f"ALTER TABLE {table} DROP COLUMN {name}")
             if stale:
                 report["dropped"][table] = stale
+
+    for ddl in _INDEX_SQL:
+        conn.execute(ddl)
 
     for seed in _SEED_SQL:
         conn.execute(seed)

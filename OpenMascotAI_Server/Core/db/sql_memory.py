@@ -1,0 +1,226 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# Core/db/sql_memory.py
+# DatabaseManager의 항목별 사실 기억(memoryFacts·memoryFactSources) 부분 (MemoryFactsMixin).
+# 스펙 2026-09-03 §7. 주의: Core/db/sql.py의 DatabaseManager에 믹스인된다. self._cursor()·
+# self.connection·self.close()를 전제로 하며 단독 사용 불가. sql.py를 import하지 않는다(순환).
+# 실패는 예외 대신 []/None/False/0 — 호출부(워커·관리 API)는 경고만 남기고 계속 간다.
+# ──────────────────────────────────────────────────────────────────────────────
+import sqlite3
+from datetime import datetime
+
+
+def _now_str() -> str:
+    # sql._now_str과 같은 포맷 (순환 import 회피로 복제)
+    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+class MemoryFactsMixin:
+    """memoryFacts 조회·편집. 출처(memoryFactSources)는 항상 사실과 함께 정리한다."""
+
+    # ── 추출 입력 ────────────────────────────────────────────────
+
+    def fetch_logs_for_extraction(self, after_id: int, limit: int):
+        """id > after_id인 로그를 오래된 순으로 최대 limit개. 응답 없는 행은 제외.
+        관찰·알림 행(user = System:BackgroundEvent)은 **포함**한다 — 호출자가 걸러내되 워터마크는
+        그 행까지 전진해야 같은 행을 매 턴 다시 읽지 않는다."""
+        cur = self._cursor()
+        if cur is None:
+            return []
+        try:
+            cur.execute(
+                "SELECT id, user, assistant, userTime FROM logs "
+                "WHERE id > ? AND assistant IS NOT NULL AND assistant != '' "
+                "ORDER BY id ASC LIMIT ?",
+                (int(after_id), max(1, int(limit))),
+            )
+            rows = [dict(r) for r in cur.fetchall()]
+            cur.close()
+            return rows
+        except sqlite3.Error as e:
+            print(f"❌ 추출 대상 로그 조회 실패: {e}")
+            return []
+        finally:
+            self.close()
+
+    def fetch_facts(self):
+        """전체 사실(id 오름차순) + 각 사실의 sources(log_id 오름차순 목록)."""
+        cur = self._cursor()
+        if cur is None:
+            return []
+        try:
+            cur.execute("SELECT id, content, category, origin, created_at, updated_at "
+                        "FROM memoryFacts ORDER BY id ASC")
+            facts = [dict(r) for r in cur.fetchall()]
+            by_id = {}
+            for f in facts:
+                f["sources"] = []
+                by_id[f["id"]] = f
+            cur.execute("SELECT fact_id, log_id FROM memoryFactSources ORDER BY log_id ASC")
+            for row in cur.fetchall():
+                fact = by_id.get(row["fact_id"])
+                if fact is not None:
+                    fact["sources"].append(row["log_id"])
+            cur.close()
+            return facts
+        except sqlite3.Error as e:
+            print(f"❌ memoryFacts 조회 실패: {e}")
+            return []
+        finally:
+            self.close()
+
+    # ── 추출 결과 반영 ───────────────────────────────────────────
+
+    @staticmethod
+    def _insert_sources(cur, fact_id, log_ids):
+        for log_id in log_ids:
+            cur.execute("INSERT OR IGNORE INTO memoryFactSources (fact_id, log_id) VALUES (?, ?)",
+                        (int(fact_id), int(log_id)))
+
+    @staticmethod
+    def _purge_orphan_sources(cur):
+        cur.execute("DELETE FROM memoryFactSources "
+                    "WHERE fact_id NOT IN (SELECT id FROM memoryFacts)")
+
+    def apply_fact_patch(self, patch: dict, source_log_ids, watermark: int) -> bool:
+        """검증된 패치(add/update/delete)를 한 트랜잭션으로 적용하고 워터마크를 전진한다.
+
+        add는 origin=extracted + 출처 source_log_ids. update는 content 갱신 + (extracted면) 출처 누적 —
+        user 사실은 origin·출처를 건드리지 않는다(로그 삭제 면역 유지). delete는 사실 삭제 후 고아 출처 정리.
+        """
+        cur = self._cursor()
+        if cur is None:
+            return False
+        now = _now_str()
+        try:
+            for fact_id in patch.get("delete") or ():
+                cur.execute("DELETE FROM memoryFacts WHERE id = ?", (int(fact_id),))
+            for item in patch.get("update") or ():
+                cur.execute("UPDATE memoryFacts SET content = ?, updated_at = ? WHERE id = ?",
+                            (item["content"], now, int(item["id"])))
+                cur.execute("SELECT origin FROM memoryFacts WHERE id = ?", (int(item["id"]),))
+                row = cur.fetchone()
+                if row is not None and row["origin"] == "extracted":
+                    self._insert_sources(cur, item["id"], source_log_ids)
+            for item in patch.get("add") or ():
+                cur.execute("INSERT INTO memoryFacts (content, category, origin, created_at, updated_at) "
+                            "VALUES (?, ?, 'extracted', ?, ?)",
+                            (item["content"], item["category"], now, now))
+                self._insert_sources(cur, cur.lastrowid, source_log_ids)
+            self._purge_orphan_sources(cur)
+            cur.execute("UPDATE memoryState SET last_fact_log_id = ?, updated_at = ? WHERE id = 1",
+                        (int(watermark), now))
+            self.connection.commit()
+            cur.close()
+            return True
+        except sqlite3.Error as e:
+            print(f"❌ 기억 패치 적용 실패: {e}")
+            try:
+                self.connection.rollback()
+            except sqlite3.Error:
+                pass
+            return False
+        finally:
+            self.close()
+
+    def advance_fact_watermark(self, log_id: int) -> bool:
+        """LLM 호출 없이 워터마크만 전진(관찰 행만인 배치·실패 상한 도달 배치 건너뜀)."""
+        cur = self._cursor()
+        if cur is None:
+            return False
+        try:
+            cur.execute("UPDATE memoryState SET last_fact_log_id = ?, updated_at = ? WHERE id = 1",
+                        (int(log_id), _now_str()))
+            self.connection.commit()
+            cur.close()
+            return True
+        except sqlite3.Error as e:
+            print(f"❌ 기억 워터마크 갱신 실패: {e}")
+            return False
+        finally:
+            self.close()
+
+    # ── 관리 UI 편집 ─────────────────────────────────────────────
+
+    def insert_fact(self, content: str, category: str):
+        """직접 작성 사실(origin=user, 출처 없음). 새 id 또는 None."""
+        cur = self._cursor()
+        if cur is None:
+            return None
+        try:
+            now = _now_str()
+            cur.execute("INSERT INTO memoryFacts (content, category, origin, created_at, updated_at) "
+                        "VALUES (?, ?, 'user', ?, ?)", (content, category, now, now))
+            self.connection.commit()
+            fact_id = cur.lastrowid
+            cur.close()
+            return fact_id
+        except sqlite3.Error as e:
+            print(f"❌ 기억 추가 실패: {e}")
+            return None
+        finally:
+            self.close()
+
+    def update_fact(self, fact_id: int, content=None, category=None) -> bool:
+        """내용/분류 갱신 + origin을 user로 전환 + 출처 제거(사용자가 손댄 사실은 로그 삭제와 무관)."""
+        cur = self._cursor()
+        if cur is None:
+            return False
+        try:
+            sets, params = ["origin = 'user'", "updated_at = ?"], [_now_str()]
+            if content is not None:
+                sets.append("content = ?")
+                params.append(content)
+            if category is not None:
+                sets.append("category = ?")
+                params.append(category)
+            params.append(int(fact_id))
+            cur.execute(f"UPDATE memoryFacts SET {', '.join(sets)} WHERE id = ?", params)
+            changed = cur.rowcount > 0
+            if changed:
+                cur.execute("DELETE FROM memoryFactSources WHERE fact_id = ?", (int(fact_id),))
+            self.connection.commit()
+            cur.close()
+            return changed
+        except sqlite3.Error as e:
+            print(f"❌ 기억 수정 실패: {e}")
+            return False
+        finally:
+            self.close()
+
+    def delete_fact(self, fact_id: int) -> bool:
+        cur = self._cursor()
+        if cur is None:
+            return False
+        try:
+            cur.execute("DELETE FROM memoryFacts WHERE id = ?", (int(fact_id),))
+            deleted = cur.rowcount > 0
+            cur.execute("DELETE FROM memoryFactSources WHERE fact_id = ?", (int(fact_id),))
+            self.connection.commit()
+            cur.close()
+            return deleted
+        except sqlite3.Error as e:
+            print(f"❌ 기억 삭제 실패: {e}")
+            return False
+        finally:
+            self.close()
+
+    def clear_facts(self, extracted_only: bool) -> int:
+        """extracted_only=True면 로그에서 나온 사실만, False면 전부. 지운 사실 수(실패 -1)."""
+        cur = self._cursor()
+        if cur is None:
+            return -1
+        try:
+            if extracted_only:
+                cur.execute("DELETE FROM memoryFacts WHERE origin = 'extracted'")
+            else:
+                cur.execute("DELETE FROM memoryFacts")
+            n = cur.rowcount
+            self._purge_orphan_sources(cur)
+            self.connection.commit()
+            cur.close()
+            return n
+        except sqlite3.Error as e:
+            print(f"❌ 기억 초기화 실패: {e}")
+            return -1
+        finally:
+            self.close()

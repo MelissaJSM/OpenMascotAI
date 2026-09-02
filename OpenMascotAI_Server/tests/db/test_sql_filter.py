@@ -219,13 +219,13 @@ def test_save_command_reports_failure_without_raising(db, tmp_path, monkeypatch)
 
 def test_memory_state_roundtrip(db):
     assert db.fetch_memory_state() == {
-        "window_start_log_id": 0, "summary": "", "last_summary_log_id": 0}
+        "window_start_log_id": 0, "summary": "", "last_summary_log_id": 0, "last_fact_log_id": 0}
     db.update_memory_window_start(7)
     db.update_memory_summary("- 사용자는 고양이를 키운다", 5)
     state = db.fetch_memory_state()
     assert state == {"window_start_log_id": 7,
                      "summary": "- 사용자는 고양이를 키운다",
-                     "last_summary_log_id": 5}
+                     "last_summary_log_id": 5, "last_fact_log_id": 0}
 
 
 def test_memory_updates_write_local_updated_at(db):
@@ -359,7 +359,7 @@ def test_delete_all_logs_resets_memory_state(db):
     assert db.delete_all_logs() is True
     assert db.query_logs() == []
     assert db.fetch_memory_state() == {
-        "window_start_log_id": 0, "summary": "", "last_summary_log_id": 0}
+        "window_start_log_id": 0, "summary": "", "last_summary_log_id": 0, "last_fact_log_id": 0}
 
 
 # ── 스냅샷(snapshot_to) / 스키마 캐시 무효화 ─────────────────────
