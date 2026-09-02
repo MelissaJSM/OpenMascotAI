@@ -86,7 +86,7 @@ namespace OpenMascotAI.Settings
         public string micDevice = "default";   // 구 MicDevice
         public bool callNow = false;           // 구 IsCallNow
         public string callName = "루시아 발렌타인"; // 구 CallName
-        public float speakerThreshold = 0.55f;  // 화자 검증 엄격도(0.30~0.80) — 등록이 있을 때만 /asr에 실어 보낸다
+        public float speakerThreshold = 0.45f;  // 화자 검증 엄격도(0.30~0.80) — 등록이 있을 때만 /asr에 실어 보낸다
     }
 
     [Serializable]

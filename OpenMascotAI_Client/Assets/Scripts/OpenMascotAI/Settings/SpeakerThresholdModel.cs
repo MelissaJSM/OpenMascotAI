@@ -8,7 +8,8 @@ namespace OpenMascotAI.Settings
     /// </summary>
     public static class SpeakerThresholdModel
     {
-        public const float Min = 0.30f, Max = 0.80f, Default = 0.55f;
+        // 1차 실측(2026-09-02): 주인 짧은 발화 0.51~0.66, 타인 0.06~0.10 — 0.55는 주인 오탈락 위험이 있어 0.45로 하향.
+        public const float Min = 0.30f, Max = 0.80f, Default = 0.45f;
 
         /// <summary>범위 밖은 잘라내고 NaN은 기본값으로 — 손상된 settings.json 값이 /asr 요청까지 흘러가면 안 된다.</summary>
         public static float Clamp(float t) => float.IsNaN(t) ? Default : (t < Min ? Min : (t > Max ? Max : t));

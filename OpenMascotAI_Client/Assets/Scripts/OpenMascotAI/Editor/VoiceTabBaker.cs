@@ -93,7 +93,7 @@ namespace OpenMascotAI.EditorTools
                 vrt.sizeDelta = new Vector2(ValueWidth, 34f); vrt.anchoredPosition = new Vector2(-16f, 0f);
             }
             value.gameObject.name = ValueName;
-            value.text = "0.55 · 보통";
+            value.text = "0.45 · 보통";
             value.alignment = TextAlignmentOptions.MidlineRight;
             value.fontSize = UiTheme.FontBody;
             value.textWrappingMode = TextWrappingModes.NoWrap;
