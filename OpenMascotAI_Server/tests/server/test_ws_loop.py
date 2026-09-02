@@ -67,11 +67,17 @@ def test_ops_are_dispatched_sequentially_in_order(loop_env, monkeypatch):
         loop_env.calls.append(("chat", data.get("text")))
         ws.gate.set()                       # 이 chat이 처리된 뒤에야 다음 프레임을 읽는다
 
+    async def observe(ws, conn, data):
+        loop_env.calls.append(("observe", data.get("image_id"), conn.client_id))
+        ws.gate.set()                       # 관찰도 뒤에 chat이 오면 시작 전에 선점되므로 같은 게이트로 직렬화
+
     monkeypatch.setitem(ws_loop.HANDLERS, "chat", chat)
+    monkeypatch.setitem(ws_loop.HANDLERS, "observe", observe)
     ws = ScriptedWebSocket([
         {"op": "chat", "data": {"text": "a"}},
         "WAIT",
         {"op": "observe", "data": {"image_id": "f1"}},
+        "WAIT",
         {"op": "chat", "data": {"text": "b"}},
     ])
     asyncio.run(ws_loop.run_connection(ws, "c1"))
