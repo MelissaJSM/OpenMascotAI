@@ -1,0 +1,32 @@
+using System;
+
+namespace OpenMascotAI.Settings
+{
+    /// <summary>
+    /// 화자 검증 엄격도(코사인 유사도 임계값) — 저장값 0.30~0.80을 슬라이더 0..1로 환산하고 구간 라벨을 준다.
+    /// 범위·기본값은 서버 Core/ai/speaker.py의 THRESHOLD_MIN/MAX/DEFAULT와 같아야 한다(스펙 §1 표).
+    /// </summary>
+    public static class SpeakerThresholdModel
+    {
+        public const float Min = 0.30f, Max = 0.80f, Default = 0.55f;
+
+        public static float Clamp(float t) => t < Min ? Min : (t > Max ? Max : t);
+
+        public static float ToSlider(float threshold) => (Clamp(threshold) - Min) / (Max - Min);
+
+        public static float FromSlider(float v)
+        {
+            if (v < 0f) v = 0f; else if (v > 1f) v = 1f;
+            return (float)Math.Round(Min + v * (Max - Min), 2);
+        }
+
+        /// <summary>0.30~0.45 낮음 · 0.45~0.65 보통 · 0.65~0.80 높음.</summary>
+        public static string Label(float threshold)
+        {
+            float t = Clamp(threshold);
+            return t < 0.45f ? "낮음" : (t < 0.65f ? "보통" : "높음");
+        }
+
+        public static string Display(float threshold) => $"{Clamp(threshold):0.00} · {Label(threshold)}";
+    }
+}
