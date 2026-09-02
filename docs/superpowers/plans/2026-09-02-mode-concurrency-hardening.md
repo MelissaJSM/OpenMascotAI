@@ -1439,17 +1439,35 @@ def test_queued_stale_chat_is_superseded_without_handler(monkeypatch):
 
 
 def test_run_connection_cancels_bg_session_on_socket_death(monkeypatch):
+    """소켓이 죽으면 run_connection 정리가 진행 중 관찰 턴(bg_sessions)도 취소한다.
+    주의: 리더가 끝나면 run_connection이 큐 백로그를 버리므로, 핸들러가 실제로 돈 뒤에 소켓이 끊기도록
+    receive_text를 핸들러 완료 이벤트에 묶는다."""
     monkeypatch.setattr(ws_loop.manager, "mark_seen", lambda cid: None)
     monkeypatch.setattr(ws_loop.manager, "disconnect", lambda cid, ws=None: None)
     seen = {}
 
+    class GateWS(FakeWS):
+        def __init__(self):
+            super().__init__([json.dumps({"op": "observe", "data": {"image_id": "f"}})])
+            self.handled = asyncio.Event()
+
+        async def receive_text(self):
+            if self._frames:
+                return self._frames.pop(0)
+            await self.handled.wait()           # 핸들러가 bg 턴을 등록한 뒤에 끊긴다
+            raise WebSocketDisconnect(1000)
+
     async def fake_observe(ws, conn, data):
         _, ev = bg_sessions.begin(conn.waiter_key)
         seen["ev"] = ev
+        ws.handled.set()
 
     monkeypatch.setitem(ws_loop.HANDLERS, "observe", fake_observe)
-    ws = FakeWS([json.dumps({"op": "observe", "data": {"image_id": "f"}})])
-    asyncio.run(ws_loop.run_connection(ws, "c1"))
+
+    async def run():
+        await ws_loop.run_connection(GateWS(), "c1")
+
+    asyncio.run(run())
     assert seen["ev"].is_set()
 
 
