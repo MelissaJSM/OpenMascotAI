@@ -139,14 +139,14 @@ def test_recent_utterances_fed_back_as_assistant_history(observe_env, monkeypatc
 
 
 def test_invalid_json_ignores_tick_and_keeps_state(observe_env, monkeypatch):
-    """grammar 강제로 사실상 발생 불가지만, 파싱 실패 시 상태 불변 + 무응답 + 파일 삭제."""
+    """grammar 강제로 사실상 발생 불가지만, 파싱 실패 시 상태 불변 + error 프레임 + 파일 삭제."""
     monkeypatch.setattr(handlers.observe, "generate_llm_response", lambda **kw: "JSON 아님")
 
     ws = FakeWebSocket()
     asyncio.run(handlers.handle_observe(ws, "c1", {"image_id": observe_env.image_id}))
 
     state = handlers.client_states["c1"]
-    assert ws.sent == []
+    assert ws.sent[-1]["reason"] == "error:json" and ws.sent[-1]["should_speak"] is False
     assert state["memo"] == ""
     assert state["gate"].last_hash is None
     assert state["is_processing"] is False
@@ -170,7 +170,7 @@ def test_busy_state_drops_frame_and_deletes_file(observe_env, monkeypatch):
 
 
 def test_llm_timeout_leaves_state_untouched(observe_env, monkeypatch):
-    """LLM 타임아웃 시 틱 무시: 상태 불변 + 무응답 + 파일 삭제."""
+    """LLM 타임아웃 시 틱 무시: 상태 불변 + error 프레임 + 파일 삭제."""
     async def fake_wait_for(awaitable, timeout):
         awaitable.close()  # 시작 전 코루틴 정리 (RuntimeWarning 방지)
         raise asyncio.TimeoutError()
@@ -181,7 +181,7 @@ def test_llm_timeout_leaves_state_untouched(observe_env, monkeypatch):
     asyncio.run(handlers.handle_observe(ws, "c1", {"image_id": observe_env.image_id}))
 
     state = handlers.client_states["c1"]
-    assert ws.sent == []
+    assert ws.sent[-1]["reason"] == "error:timeout" and ws.sent[-1]["should_speak"] is False
     assert state["memo"] == ""
     assert state["gate"].last_hash is None
     assert state["is_processing"] is False
@@ -300,7 +300,7 @@ def _quiet_llm(monkeypatch, seen=None):
 
 
 def test_budget_exhausted_skips_llm_and_deletes_file(observe_env, monkeypatch, caplog):
-    """방금 발화했으면(쿨다운) LLM을 부르지 않고 파일만 지운다 — 응답 프레임도 없다."""
+    """방금 발화했으면(쿨다운) LLM을 부르지 않고 파일만 지운다 — gated 프레임 한 장만 보낸다."""
     called = []
     _quiet_llm(monkeypatch, called)
     state = _fresh_state()
@@ -379,8 +379,9 @@ def test_speak_true_records_budget_and_next_tick_is_budget_drop(observe_env, mon
     asyncio.run(handlers.handle_observe(FakeWebSocket(), "c1", {"image_id": observe_env.image_id}))
     assert "Observe gate[c1]: pass/pass" in caplog.text and "budget=7/8" in caplog.text
     assert "speak=True" in caplog.text
+    assert "reason=Model decision" in caplog.text
 
-    # 같은 client_id의 다음 틱(재접속 뒤라도 client_states는 이어진다) — 쿨다운 폐기
+    # 같은 client_id의 다음 틱(같은 연결) — 쿨다운 폐기
     Image.new("RGB", (320, 200), (0, 0, 0)).save(observe_env.image_path, "JPEG")
     caplog.clear()
     asyncio.run(handlers.handle_observe(FakeWebSocket(), "c1", {"image_id": observe_env.image_id}))
@@ -408,8 +409,10 @@ def test_gate_exception_drops_frame_and_keeps_state(observe_env, monkeypatch, ca
     state = _fresh_state(last_hash=5)
     handlers.client_states["c1"] = state
     caplog.set_level(logging.WARNING, logger="server.handlers")
-    asyncio.run(handlers.handle_observe(FakeWebSocket(), "c1", {"image_id": observe_env.image_id}))
+    ws = FakeWebSocket()
+    asyncio.run(handlers.handle_observe(ws, "c1", {"image_id": observe_env.image_id}))
     assert called == []
+    assert ws.sent[-1]["reason"] == "error:gate" and ws.sent[-1]["should_speak"] is False
     assert not os.path.exists(observe_env.image_path)
     assert state["gate"].last_hash == 5 and state["is_processing"] is False
     assert "게이트 판정 실패" in caplog.text
