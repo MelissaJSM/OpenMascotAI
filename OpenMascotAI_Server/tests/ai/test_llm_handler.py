@@ -184,6 +184,15 @@ def test_build_observe_messages_without_history(monkeypatch):
     assert [m["role"] for m in msgs] == ["system", "user"]
 
 
+def test_build_observe_messages_tells_model_to_trust_active_window(monkeypatch):
+    """[활성 창]은 시스템이 확인한 사실 — 프로그램 이름은 그것을 따르라는 지침(스펙 2026-09-02 §4-3)."""
+    monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나")
+    msgs = llm_prompts._build_observe_messages("본문", None)
+    system = msgs[0]["content"]
+    assert "[활성 창]이 주어지면" in system
+    assert "프로그램 이름은 이를 따르고" in system
+
+
 def test_observe_request_includes_json_schema(monkeypatch):
     """OBSERVE 모드는 문법 수준 출력 강제를 위해 json_schema를 서버로 보내야 한다."""
     _set_persona(monkeypatch)
