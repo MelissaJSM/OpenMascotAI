@@ -112,3 +112,32 @@ def test_list_facts_reports_unopenable_db(tmp_path, monkeypatch):
     out = memory_service.list_facts()
     assert out["ok"] is False and "열 수 없" in out["error"]
     assert (out["window_start_log_id"], out["last_fact_log_id"], out["facts"]) == (0, 0, [])
+
+
+# ── 사용자 메모 ─────────────────────────────────────────────────────────────
+
+def test_user_note_get_and_save_roundtrip(db, monkeypatch):
+    monkeypatch.setattr(server_config.LLM, "MEMORY_USER_NOTE_MAX_CHARS", 2000)
+    out = memory_service.get_user_note()
+    assert out == {"ok": True, "error": None, "note": "", "max_chars": 2000}
+    out = memory_service.save_user_note("  고양이 이름은 복실이\r\n생일은 6월  ")
+    assert out == {"ok": True, "error": None, "length": len("고양이 이름은 복실이\n생일은 6월")}
+    assert db.fetch_user_note() == "고양이 이름은 복실이\n생일은 6월"
+    assert memory_service.save_user_note("")["ok"] is True and db.fetch_user_note() == ""
+
+
+def test_user_note_rejects_non_string_and_over_limit(db, monkeypatch):
+    monkeypatch.setattr(server_config.LLM, "MEMORY_USER_NOTE_MAX_CHARS", 10)
+    assert memory_service.save_user_note(123)["ok"] is False
+    assert memory_service.save_user_note(None)["ok"] is False
+    out = memory_service.save_user_note("가" * 11)
+    assert out["ok"] is False and "10" in out["error"]
+    assert memory_service.save_user_note("가" * 10)["ok"] is True
+
+
+def test_user_note_failures_are_reported(monkeypatch):
+    def boom():
+        raise RuntimeError("no db")
+    monkeypatch.setattr("Core.db.sql.DatabaseManager", boom)
+    assert memory_service.get_user_note()["ok"] is False
+    assert memory_service.save_user_note("x")["ok"] is False

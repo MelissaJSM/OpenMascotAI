@@ -1500,6 +1500,10 @@ def test_memory_routes_are_wired_to_memory_service(tmp_path, monkeypatch):
                         lambda fid, content=None, category=None: calls.append(("update", fid, content, category)) or {"ok": True})
     monkeypatch.setattr(memory_service, "delete_fact", lambda fid: calls.append(("delete", fid)) or {"ok": True})
     monkeypatch.setattr(memory_service, "clear_facts", lambda: calls.append("clear") or {"ok": True, "deleted": 0})
+    monkeypatch.setattr(memory_service, "get_user_note",
+                        lambda: calls.append("note_get") or {"ok": True, "note": "n", "max_chars": 2000})
+    monkeypatch.setattr(memory_service, "save_user_note",
+                        lambda note: calls.append(("note_save", note)) or {"ok": True, "length": 1})
     with make_client(tmp_path, monkeypatch) as c:
         assert c.get("/api/memory/facts").json() == {"ok": True, "facts": []}
         assert c.post("/api/memory/facts", json={"content": "사실", "category": "plan"}).json()["id"] == 1
@@ -1507,5 +1511,8 @@ def test_memory_routes_are_wired_to_memory_service(tmp_path, monkeypatch):
         assert c.put("/api/memory/facts/7", json={"content": "고침"}).json()["ok"] is True
         assert c.delete("/api/memory/facts/7").json()["ok"] is True
         assert c.post("/api/memory/clear").json()["ok"] is True
+        assert c.get("/api/memory/note").json()["note"] == "n"
+        assert c.put("/api/memory/note", json={"note": "새 메모"}).json()["ok"] is True
     assert calls == ["list", ("add", "사실", "plan"), ("add", 5, None),
-                     ("update", 7, "고침", None), ("delete", 7), "clear"]
+                     ("update", 7, "고침", None), ("delete", 7), "clear",
+                     "note_get", ("note_save", "새 메모")]

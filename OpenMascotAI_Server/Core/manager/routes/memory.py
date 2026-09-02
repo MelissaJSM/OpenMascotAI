@@ -1,6 +1,6 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/manager/routes/memory.py
-# 사실 기억 API(기억 탭) — 목록·추가·수정·삭제·전체 초기화. 규칙은 memory_service, 라우트는 배선만.
+# 사실 기억 API(기억 탭) — 목록·추가·수정·삭제·전체 초기화·사용자 메모(GET/PUT). 규칙은 memory_service, 라우트는 배선만.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 
@@ -34,5 +34,13 @@ def build_router(ctx: ManagerContext) -> APIRouter:
     @router.post("/api/memory/clear")
     async def memory_clear():
         return await asyncio.to_thread(memory_service.clear_facts)
+
+    @router.get("/api/memory/note")
+    async def memory_note_get():
+        return await asyncio.to_thread(memory_service.get_user_note)
+
+    @router.put("/api/memory/note")
+    async def memory_note_put(body: dict):
+        return await asyncio.to_thread(memory_service.save_user_note, body.get("note"))
 
     return router

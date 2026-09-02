@@ -136,3 +136,34 @@ def clear_facts() -> dict:
     except Exception as e:
         logger.exception("기억 초기화 중 오류")
         return _fail(str(e), deleted=0)
+
+
+# ── 사용자 메모 (스펙 2026-09-03 user-note §5) ────────────────────────────────
+
+def get_user_note() -> dict:
+    from Core.db.sql import DatabaseManager
+    try:
+        return {"ok": True, "error": None, "note": DatabaseManager().fetch_user_note(),
+                "max_chars": server_config.LLM.MEMORY_USER_NOTE_MAX_CHARS}
+    except Exception as e:
+        logger.exception("사용자 메모 조회 중 오류")
+        return _fail(str(e), note="", max_chars=server_config.LLM.MEMORY_USER_NOTE_MAX_CHARS)
+
+
+def save_user_note(note) -> dict:
+    """앞뒤 공백 strip·CRLF→LF 정규화 후 저장. 비문자열·상한 초과는 거부(절단하지 않는다 — 사용자가 알아야 한다)."""
+    from Core.db.sql import DatabaseManager
+    try:
+        if not isinstance(note, str):
+            return _fail("메모는 문자열이어야 합니다")
+        text = note.replace("\r\n", "\n").replace("\r", "\n").strip()
+        limit = server_config.LLM.MEMORY_USER_NOTE_MAX_CHARS
+        if len(text) > limit:
+            return _fail(f"메모 상한({limit}자)을 넘었습니다 — 현재 {len(text)}자")
+        if not DatabaseManager().save_user_note(text):
+            return _fail("메모 저장 실패")
+        logger.info(f"사용자 메모 저장: {len(text)}자")
+        return {"ok": True, "error": None, "length": len(text)}
+    except Exception as e:
+        logger.exception("사용자 메모 저장 중 오류")
+        return _fail(str(e))
