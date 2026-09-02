@@ -398,7 +398,7 @@ def test_call_llama_server_sends_bearer_header_when_api_key_set(monkeypatch):
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# 요청 종류별 KV 슬롯 고정(id_slot) — 관찰/요약/알림이 채팅 캐시를 덮지 않게
+# 요청 종류별 KV 슬롯 고정(id_slot) — 관찰/기억 추출/알림이 채팅 캐시를 덮지 않게
 # ──────────────────────────────────────────────────────────────────────────────
 from Core.LlamaCpp.server_args import LLM_N_SLOTS
 
@@ -451,6 +451,28 @@ def test_memory_request_pins_memory_slot(monkeypatch):
     captured = _capture_payload(monkeypatch, "{}")
     llm_handler.run_memory_request([{"role": "user", "content": "u"}])
     assert captured["req"]["id_slot"] == llm_handler.SLOT_MEMORY
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# stop 토큰 — 문법 강제 JSON(json_schema) 응답은 "user:" 역할극 가드에 잘리면 안 된다
+# ──────────────────────────────────────────────────────────────────────────────
+def test_json_schema_request_uses_jarvis_stop_tokens(monkeypatch):
+    """기억 추출(JSON 스키마)은 값 문자열에 "user:"가 섞여도 끊기지 않도록 자비스 stop을 쓴다."""
+    captured = _capture_payload(monkeypatch, "{}")
+    llm_handler.run_memory_request([{"role": "user", "content": "u"}])
+    assert "json_schema" in captured["req"]
+    assert "user:" not in captured["req"]["stop"]
+    assert captured["req"]["stop"] == llm_handler.JARVIS_STOP_TOKENS
+
+
+def test_plain_chat_request_keeps_user_stop_token(monkeypatch):
+    """일반 채팅(자유 텍스트)은 역할극 가드 "user:"를 포함한 기본 stop을 그대로 쓴다."""
+    _set_persona(monkeypatch)
+    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
+    captured = _capture_payload(monkeypatch)
+    llm_handler.generate_llm_response("안녕", [], llm_handler.InputTypeValue.CHAT, "")
+    assert "user:" in captured["req"]["stop"]
+    assert captured["req"]["stop"] == llm_handler.LLM_STOP_TOKENS
 
 
 def test_build_warmup_payload_text_pins_chat_slot():

@@ -1,11 +1,11 @@
 # ──────────────────────────────────────────────────────────────────────────────
-# Core/server/summary_worker.py
-# 롤링 요약 백그라운드 워커 — 턴 종료 후 짧은 유예를 두고 시작하고, 어느 연결에서든 새 chat이
-# 도착하면 양보한다(유예 중이면 시작 취소, 진행 중이면 LLM 스트림 취소). 요약은 상태가 갱신되지
-# 않으면 다음 턴 종료에 자연 재시도되므로(memory.run_pending_summary) 건너뛰어도 잃는 것이 없다.
-# 배경: 요약 스레드가 model_lock을 잡은 채 도는 동안 다음 턴 첫 소리가 그만큼 늦었다(스펙 2026-09-02 S4).
+# Core/server/memory_worker.py
+# 사실 기억 추출 백그라운드 워커(스펙 2026-09-03 §5) — 턴 종료 후 짧은 유예를 두고 시작하고, 어느 연결에서든
+# 새 chat이 도착하면 양보한다(유예 중이면 시작 취소, 진행 중이면 LLM 스트림 취소). 추출은 워터마크가 갱신되지
+# 않으면 다음 턴 종료에 자연 재시도되므로(memory.run_pending_extraction) 건너뛰어도 잃는 것이 없다.
+# 배경: 옛 롤링 요약 워커(2026-09-02 S4)의 유예·양보 구조를 그대로 물려받았다 — 요약 스레드가 model_lock을
+# 잡은 채 돌면 다음 턴 첫 소리가 그만큼 늦었다.
 # ──────────────────────────────────────────────────────────────────────────────
-import functools
 import logging
 import threading
 
@@ -14,18 +14,18 @@ import Core.ai.memory as memory
 import Core.runtime.server_config as server_config
 from Core.db.sql import DatabaseManager
 
-logger = logging.getLogger("server.summary")
+logger = logging.getLogger("server.memory")
 
-SUMMARY_GRACE_SEC = 2.0     # 턴 종료 → 요약 시작까지 유예. 연속 전송(다음 메시지)이 이 안에 오면 시작하지 않는다.
+MEMORY_GRACE_SEC = 2.0      # 턴 종료 → 추출 시작까지 유예. 연속 전송(다음 메시지)이 이 안에 오면 시작하지 않는다.
 
-_yield = threading.Event()  # 세트 = 사용자 chat이 우선 — 진행 중 요약 LLM은 조각 경계에서 중단된다
+_yield = threading.Event()  # 세트 = 사용자 chat이 우선 — 진행 중 추출 LLM은 조각 경계에서 중단된다
 _lock = threading.Lock()
 _timer = None               # threading.Timer (유예 중) — None이면 예약 없음
-_running = False            # 요약 LLM 진행 중 — 이때 schedule()은 양보 표시를 지우지 않는다(취소 무효화 방지)
+_running = False            # 추출 LLM 진행 중 — 이때 schedule()은 양보 표시를 지우지 않는다(취소 무효화 방지)
 
 
 def schedule() -> None:
-    """턴 종료 시 호출 — SUMMARY_GRACE_SEC 뒤 요약을 시작하는 데몬 타이머를 (재)예약한다."""
+    """턴 종료 시 호출 — MEMORY_GRACE_SEC 뒤 추출을 시작하는 데몬 타이머를 (재)예약한다."""
     global _timer
     if not server_config.LLM.MEMORY_ENABLE:
         return
@@ -33,8 +33,8 @@ def schedule() -> None:
         if _timer is not None:
             _timer.cancel()
         if not _running:
-            _yield.clear()                  # 새 유예 창 — 이전 턴의 양보 표시는 소멸(진행 중 요약의 취소는 유지)
-        _timer = threading.Timer(SUMMARY_GRACE_SEC, _run)
+            _yield.clear()                  # 새 유예 창 — 이전 턴의 양보 표시는 소멸(진행 중 추출의 취소는 유지)
+        _timer = threading.Timer(MEMORY_GRACE_SEC, _run)
         _timer.daemon = True
         _timer.start()
 
@@ -47,6 +47,14 @@ def yield_to_chat() -> None:
             _timer.cancel()
             _timer = None
         _yield.set()
+
+
+def _llm_call(messages):
+    """추출 LLM 호출 — 양보(LLMCancelled)는 None으로 바꿔 memory가 실패로 세지 않게 한다."""
+    try:
+        return llm_handler.run_memory_request(messages, cancel=_yield)
+    except llm_handler.LLMCancelled:
+        return None
 
 
 def _run() -> None:
@@ -63,11 +71,9 @@ def _run() -> None:
         with _lock:
             _running = True
         db = DatabaseManager()
-        memory.run_pending_summary(
-            db, llm_handler.GLOBAL_TOKENIZER,
-            functools.partial(llm_handler.run_summary_request, cancel=_yield))
+        memory.run_pending_extraction(db, _llm_call)
     except Exception as e:
-        logger.warning(f"⚠️ 롤링 요약 워커 실패(다음 턴에 재시도): {e}")
+        logger.warning(f"⚠️ 기억 추출 워커 실패(다음 턴에 재시도): {e}")
     finally:
         with _lock:
             _running = False

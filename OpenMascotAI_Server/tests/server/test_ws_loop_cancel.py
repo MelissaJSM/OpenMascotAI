@@ -108,12 +108,12 @@ def test_conninfo_has_mutable_chat_gen():
     assert conn.client_id == "cid" and conn.waiter_key == "cid:g" and conn.chat_gen == 0
 
 
-def test_new_chat_cancels_bg_session_and_yields_summary(monkeypatch):
-    """스펙 §4-1 — chat 도착은 관찰·알림 턴을 취소하고 요약 워커를 양보시킨다."""
+def test_new_chat_cancels_bg_session_and_yields_memory_worker(monkeypatch):
+    """스펙 §4-1 — chat 도착은 관찰·알림 턴을 취소하고 기억 추출 워커를 양보시킨다."""
     conn = ws_loop.ConnInfo("cid", "cid:t6")
     _, bg_ev = bg_sessions.begin(conn.waiter_key)
     yielded = []
-    monkeypatch.setattr(ws_loop.summary_worker, "yield_to_chat", lambda: yielded.append(1))
+    monkeypatch.setattr(ws_loop.memory_worker, "yield_to_chat", lambda: yielded.append(1))
     ws = FakeWS([json.dumps({"op": "chat", "data": {"text": "q"}})])
     q = asyncio.Queue()
     asyncio.run(ws_loop._reader(ws, conn, q))

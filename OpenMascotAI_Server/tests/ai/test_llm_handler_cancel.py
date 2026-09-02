@@ -123,10 +123,18 @@ def test_execute_request_preset_cancel_skips_request(monkeypatch):
 
 
 def test_memory_request_passes_cancel(monkeypatch):
-    monkeypatch.setattr(llm_handler, "_call_llama_server_cancellable",
-                        lambda p, c: {"choices": [{"message": {"content": " {} "}}]})
-    out = llm_handler.run_memory_request([{"role": "user", "content": "x"}], cancel=threading.Event())
+    """run_memory_request는 받은 cancel 이벤트를 취소 가능 호출에 그대로 넘긴다(워커 양보 배선)."""
+    seen = {}
+
+    def fake_call(payload, cancel):
+        seen["cancel"] = cancel
+        return {"choices": [{"message": {"content": " {} "}}]}
+
+    monkeypatch.setattr(llm_handler, "_call_llama_server_cancellable", fake_call)
+    ev = threading.Event()
+    out = llm_handler.run_memory_request([{"role": "user", "content": "x"}], cancel=ev)
     assert out == "{}"
+    assert seen["cancel"] is ev
 
 
 def test_generate_llm_response_forwards_cancel_for_observe_and_notification(monkeypatch):

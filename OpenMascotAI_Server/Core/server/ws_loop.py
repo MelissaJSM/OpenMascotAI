@@ -5,7 +5,7 @@
 # 배경: 기존 app.py는 핸들러를 수신 루프 안에서 await해 처리 중엔 소켓을 읽지 않았다 —
 # 자비스 턴이 tool_result를 기다리면 데드락, 60s 하트비트도 못 읽는다(스펙 §10 충돌 #1).
 # 대기표(tool_waiter) 키는 연결별 토큰(client_id:uuid) — client_id는 재접속에도 같아 겹친다.
-# chat 도착은 진행 중 관찰/알림 턴(bg_sessions)도 취소하고 롤링 요약을 양보시키며, 세대 번호(chat_gen)로
+# chat 도착은 진행 중 관찰/알림 턴(bg_sessions)도 취소하고 사실 기억 추출을 양보시키며, 세대 번호(chat_gen)로
 # 큐에서 대기 중이던 옛 chat을 디스패처가 시작 전에 superseded로 걸러낸다(스펙 2026-09-02 §4-1).
 # ──────────────────────────────────────────────────────────────────────────────
 from __future__ import annotations
@@ -25,7 +25,7 @@ from Core.server.handlers import (
     handle_log_query, handle_notification, handle_observe,
 )
 from Core.server.handlers.common import send_bg_superseded, send_chat_superseded
-import Core.server.summary_worker as summary_worker
+import Core.server.memory_worker as memory_worker
 from Core.server.stream_session import bg_sessions, stream_sessions
 from Core.server.tool_waiter import ToolTurnPreempted, tool_waiter
 
@@ -114,7 +114,7 @@ async def _reader(websocket: WebSocket, conn: ConnInfo, queue: asyncio.Queue) ->
                 continue
             if op == "chat":
                 # 새 채팅은 진행 중인 모든 것을 선점한다(사용자 우선, 스펙 2026-09-02 §4-1):
-                # 스트리밍 턴 · 자비스 도구 대기 · 관찰/알림 턴 · 롤링 요약(양보).
+                # 스트리밍 턴 · 자비스 도구 대기 · 관찰/알림 턴 · 사실 기억 추출(양보).
                 # 큐에서 기다리는 옛 chat은 세대 번호로 디스패처가 걸러낸다.
                 if stream_sessions.cancel(conn.waiter_key):
                     logger.info(f"[STREAM] 새 chat 도착 — 진행 중 스트리밍 턴 선점 (conn={conn.waiter_key})")
@@ -125,7 +125,7 @@ async def _reader(websocket: WebSocket, conn: ConnInfo, queue: asyncio.Queue) ->
                         logger.info(f"[JARVIS] 새 chat 도착 — 진행 중 자비스 턴 {n}건 선점 (conn={conn.waiter_key})")
                 if bg_sessions.cancel(conn.waiter_key):
                     logger.info(f"[BG] 새 chat 도착 — 진행 중 관찰/알림 턴 취소 (conn={conn.waiter_key})")
-                summary_worker.yield_to_chat()
+                memory_worker.yield_to_chat()
                 conn.chat_gen += 1
                 await queue.put((op, data, conn.chat_gen))
                 continue

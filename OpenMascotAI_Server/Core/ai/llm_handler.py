@@ -511,7 +511,9 @@ def _prepare_llm_payload(messages, image_paths: Optional[List[str]] = None, use_
         "stream": False,
         "max_tokens": dynamic_max_tokens,
         "chat_template_kwargs": {"enable_thinking": use_think},
-        "stop": JARVIS_STOP_TOKENS if (tools or jarvis_turn) else LLM_STOP_TOKENS,
+        # 문법 강제 JSON(json_schema) 응답에는 "user:" 역할극 가드가 필요 없고, 값 문자열(예: 기억 내용에
+        # 인용된 사용자 발화)에 "user:"가 섞이면 JSON이 중간에서 끊겨 파싱 실패가 되므로 자비스 stop을 쓴다.
+        "stop": JARVIS_STOP_TOKENS if (tools or jarvis_turn or json_schema) else LLM_STOP_TOKENS,
         "id_slot": id_slot,   # 종류별 KV 슬롯 고정 (SLOT_*)
     }
 
@@ -770,9 +772,3 @@ def stream_jarvis_turn(messages: list, tools: list, use_think: bool = False,
     if tool_calls:
         msg["tool_calls"] = tool_calls
     yield ("message", msg)
-
-
-def run_summary_request(messages, max_tokens: int, cancel=None) -> str:
-    """(과도기 호환 — Task 6에서 summary_worker와 함께 삭제) 옛 롤링 요약 호출."""
-    return _execute_llm_request(messages, use_think=False, temperature=0.2, id_slot=SLOT_MEMORY,
-                                max_response_tokens=int(max_tokens), cancel=cancel)

@@ -1,6 +1,6 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/server/handlers/chat.py
-# WebSocket op "chat" — 대화 컨텍스트 조회 → LLM → 감정/TTS → chat_segment/chat_end, 로그 기록·롤링 요약.
+# WebSocket op "chat" — 대화 컨텍스트 조회 → LLM → 감정/TTS → chat_segment/chat_end, 로그 기록·사실 기억 추출.
 # 자비스 ON이면 카탈로그 전체, OFF면(기본) 웹 도구 2개만 실어 같은 도구 왕복 루프를 탄다(2026-09-02).
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
@@ -28,7 +28,7 @@ from Core.ai.tts_client import text_to_speech
 from Core.db.sql import DatabaseManager
 from Core.server.audio_store import TEMP_IMAGE_PATH, store_wav
 from Core.server.handlers.common import cleanup_temp_images, record_log, ws_error, send_chat_superseded
-import Core.server.summary_worker as summary_worker
+import Core.server.memory_worker as memory_worker
 from Core.server.stream_session import stream_sessions
 from Core.server.tool_waiter import ToolTurnPreempted, tool_waiter
 
@@ -147,7 +147,7 @@ async def _handle_chat_body(websocket: WebSocket, data: dict, conn_key: str, tex
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# 공용 — 컨텍스트 예산, 입력 이미지, 마무리(감정·TTS·전송·로그·요약)
+# 공용 — 컨텍스트 예산, 입력 이미지, 마무리(감정·TTS·전송·로그·기억 추출)
 # ──────────────────────────────────────────────────────────────────────────────
 
 def _context_tokens() -> int:
@@ -164,15 +164,15 @@ def _existing_image_paths(img_ids: list) -> list:
     return [p for p in paths if os.path.exists(p)]
 
 
-def _start_summary_worker():
-    """턴 종료 — 롤링 요약을 예약한다(2초 유예·chat 도착 시 양보, summary_worker 참조)."""
-    summary_worker.schedule()
+def _start_memory_worker():
+    """턴 종료 — 사실 기억 추출을 예약한다(2초 유예·chat 도착 시 양보, memory_worker 참조)."""
+    memory_worker.schedule()
 
 
 async def _finalize_chat(websocket: WebSocket, data: dict, text: str, reply_text: str,
                          extra_log_line: str = ""):
     """응답 한 문장을 마무리한다 — 감정 분석·TTS(스레드) → chat_result 전송 → 대화 로그 기록
-    → 롤링 요약 워커. 일반 경로와 자비스 경로가 같은 순서·같은 포맷을 쓰도록 한곳에 모았다.
+    → 기억 추출 워커. 일반 경로와 자비스 경로가 같은 순서·같은 포맷을 쓰도록 한곳에 모았다.
     extra_log_line은 로그에만 덧붙는다(TTS·화면 표시용 llm_response에는 넣지 않는다)."""
 
     def synthesize():
@@ -208,14 +208,14 @@ async def _finalize_chat(websocket: WebSocket, data: dict, text: str, reply_text
         else:
             raise e
 
-    # 응답 시점에 대화 로그 기록 — 요약 워커보다 먼저 넣어야 이번 턴이
-    # 롤링 요약의 대상 범위에 포함된다. userTime은 클라이언트가 보낸
+    # 응답 시점에 대화 로그 기록 — 기억 추출 워커보다 먼저 넣어야 이번 턴이
+    # 추출 대상 범위(워터마크 이후)에 포함된다. userTime은 클라이언트가 보낸
     # 시각이 있으면 그대로, 없으면 수신(기록) 시각.
     logged_text = f"{reply_text}\n{extra_log_line}" if extra_log_line else reply_text
     await record_log(text, logged_text, emo_res, user_time=data.get("user_time"))
 
-    # 윈도우에서 밀려난 대화가 있으면 백그라운드에서 롤링 요약 갱신
-    _start_summary_worker()
+    # 워터마크 이후 새 대화가 쌓였으면 백그라운드에서 사실 기억 추출
+    _start_memory_worker()
 
 
 # 중단된 스트리밍 턴 로그의 표식 줄 — 스펙 §3-2의 "방출분까지 기록"이 로그 창에서
@@ -279,7 +279,7 @@ async def _handle_chat_streaming(websocket: WebSocket, data: dict, text: str, co
                                  use_think: bool, is_emotion: bool, valid_paths: list,
                                  recent_logs, memory_block: str, turn=None, req_id: str = ""):
     """채팅 스트리밍 종착점(스펙 2026-08-31 §3-1) — LLM 델타를 문장으로 잘라
-    문장별 TTS→chat_segment, 종료 시 전문 재분석 감정과 함께 chat_end→로그·요약.
+    문장별 TTS→chat_segment, 종료 시 전문 재분석 감정과 함께 chat_end→로그·기억 추출.
 
     감정 정책(§5): 목소리 톤(TTS 참조)은 첫 문장 감정으로 턴 전체 고정,
     chat_end.emotion은 전문 재분석 결과(클라가 표정만 갱신), DB 로그도 최종 감정.
@@ -376,7 +376,7 @@ async def _handle_chat_streaming(websocket: WebSocket, data: dict, text: str, co
         # memory.strip_tool_summary가 걷어낸다 — [도구] 줄과 동일 취급.
         logged_text = f"{full_text}\n{_CANCELLED_LOG_MARKER}" if was_cancelled else full_text
         await record_log(text, logged_text, final_emo, user_time=data.get("user_time"))
-        _start_summary_worker()
+        _start_memory_worker()
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -1008,4 +1008,4 @@ async def _run_jarvis_chat_streaming(websocket: WebSocket, data: dict, conn_key:
         if was_cancelled:
             logged_text = f"{logged_text}\n{_CANCELLED_LOG_MARKER}"   # 일반 경로와 동일한 중단 표식
         await record_log(text, logged_text, final_emo, user_time=data.get("user_time"))
-        _start_summary_worker()
+        _start_memory_worker()
