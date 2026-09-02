@@ -1,7 +1,7 @@
 # LLM 자율 웹 검색 설계 — ONNX 라우터 퇴역과 "찾아볼게요" 한마디
 
 - 작성일: 2026-09-02
-- 상태: 1단계(서버) 구현 완료 2026-09-02(브랜치 feature/web-autosearch, 1360 tests) — 2단계(데이터셋·노트북) 진행 중
+- 상태: 1단계(서버)·2단계(데이터셋·노트북) 구현 완료 2026-09-02(브랜치 feature/web-autosearch, 1393 tests, HF 푸시 완료) — 남은 것 = 사용자 재학습 → §7 실측 → §8 라우터 삭제
 - 관련 스펙: `2026-08-22-jarvis-mode-design.md`(부록 A LoRA·부록 B 자동검색·부록 D say),
   `2026-08-31-jarvis-streaming-gate-design.md`(§2 say 계약·§3-3 루프),
   `2026-08-31-chat-streaming-pipeline-design.md`(chat_segment/chat_end)
@@ -113,7 +113,7 @@
 
 ### 3-3. 형태 제약(데이터셋·서버 공통)
 
-한 문장, 8~25자(서버 문구는 20자 이내), 무엇을 찾아볼지 말하되 **결과를 미리 단정하지 않는다**.
+한 문장, 5~25자(서버 문구는 20자 이내; 히요리 반말 "환율 좀 볼게" 7자를 허용하려 하한을 5로 조정), 무엇을 찾아볼지 말하되 **결과를 미리 단정하지 않는다**.
 "카페인 권장량 찾아볼게요"는 되고 "찾아봤더니 400mg이래요"는 안 된다. 이 제약을 어기면 2026-09-02 재검수에서
 잡았던 "브라우저만 열고 결과 내용을 서술" 결함이 재발한다.
 
@@ -160,7 +160,7 @@ system 끝에 WEB 추가. 검증: 모든 행의 system이 `JARVIS_SYSTEM_ADDENDU
 
 - 대상: tool_calls에 `web_search` 또는 `read_webpage`가 든 assistant 메시지의 빈 content.
   `web_search_open`(클라 도구, 브라우저만 엶) 60행은 대상 아님.
-- 문구는 상위 모델이 페르소나별로 작성한다(루시아 존댓말·히요리 반말, 기존 final 답변 말투 기준). 질문 주제를 자연스럽게
+- 문구는 상위 모델이 페르소나별로 작성한다(실제 대상은 `web_search_open` 60행을 제외한 661건×2 — 계획서의 711건은 `web_search_open` 포함 총계)(루시아 존댓말·히요리 반말, 기존 final 답변 말투 기준). 질문 주제를 자연스럽게
   담는다("카페인 권장량 찾아볼게요"). multistep의 두 번째 호출은 "페이지도 좀 읽어볼게요"류.
 - 스크립트 검증: 8~25자, 단정 어휘 금지 목록(`~래요`, `~라고 해`, `~이었`, 숫자+단위 등), 일본어 가나·한자 0,
   같은 페르소나 안에서 완전 동일 문구 비율 ≤ 5%.
@@ -297,3 +297,21 @@ system 끝에 WEB 추가. 검증: 모든 행의 system이 `JARVIS_SYSTEM_ADDENDU
 - 검색 결과 UI 표시(출처 카드 등), 전용 "검색 중" op.
 - 레거시 비스트리밍 경로의 한마디.
 - Gemma4 재학습본 채택 여부 판단(데이터는 모델 무관하게 준비만 한다).
+
+## 부록 A. 데이터셋 변경 기록(2026-09-02)
+
+| 항목 | 루시아 `MelissaJ/ProjectLucia_Hera` | 히요리 `MelissaJ/SampleToHiyori` |
+|---|---|---|
+| HF 커밋(최종) | `922bd9fc` | `8cac0cf6` |
+| A. `tools` system + `[웹 검색]` | train 5,031 / eval 271 전 행 (JARVIS+WEB 4,817·265 / WEB만 214·6) | 동일 |
+| B. 웹 도구 호출 앞 한마디 | 661건(train 631 + eval 30; `web_search` 461·`read_webpage` 200, 후속 호출 105) — 중복률 0.5 % | 661건 — 중복률 1.1 % |
+| C. `wc-` 일반 채팅 검색 행 | +300(긍정 150 = 단일 110·2단계 40 / 부정 150), train 270 · eval 30 → `tools` 5,301 / 301 | 동일 |
+| C 도구 출력 | 실검색 150/150 성공, 페이지 읽기 40회 중 33 성공·7 `fetch_failed`(pos-0022·0052·0074·0100·0112·0115·0149) — 실패·잡음은 답변에서 솔직히 언급 | 동일(공통 워크리스트) |
+| D. `default` 충돌 행 | 7,273 → 7,269 (삭제 4: 내일 비 예보 단정·오늘 날씨 단정·"1시간 간격 기상청 확인" 기능 주장·공기청정기 필터 사용률 판독 주장) | 4,817 → 4,817 (삭제 0) |
+| validate | OK(7개 불변식, id 집합 양쪽 일치) | OK |
+
+노트북 6종(`Gemma4/Qwen38 × Lucia/Hiyori × colab/local`): `WEB_SEARCH_SYSTEM_ADDENDUM` 상수, 증강 분할 `TOOLS_AUGMENT_FRACTION=0.35`(자비스형, 무작위 도구 + JARVIS+WEB) / `WEB_AUGMENT_FRACTION=0.15`(웹형, 웹 도구 2개 + WEB), `web_pool` 도출, tools 행 system 접미 검사 셀. 백업 `backup/*.20260902.1001.bak.ipynb`, verify 6/6 OK.
+
+파이프라인·산출물: `OpenMascotAI_Server/devtools/dataset/`(`README.md` 참조). 작성 텍스트는 `authored/`에 커밋(한마디 `say_*.json`·중복 재작성 `dedupe_*.json`·시드 `webchat_seeds.json`·워크리스트 `webchat_work.json`·답변 `webchat_*.json`·D 판정 `default_conflicts_*.json`). 롤백은 `work/<persona>/backup/*.parquet` 재업로드 또는 HF 이전 리비전(루시아 `55b5c69c`, 히요리 `d363da79`).
+
+다음: 사용자 코랩 재학습 → `devtools/eval/web_autosearch_battery.py --mode chat`(루시아·히요리, LoRA ON) + `--mode jarvis --use-lora` → §7 합격선 판정 → §8 라우터 삭제 커밋.

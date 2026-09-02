@@ -69,12 +69,12 @@
 - Create: `tests/test_dataset_tools.py`
 - Modify: `.gitignore`(서버 루트) — `devtools/dataset/work/` 추가
 
-- [ ] **Step 1: venv에 pandas·pyarrow 설치**
+- [x] **Step 1: venv에 pandas·pyarrow 설치**
 
 Run: `venv/Scripts/python -m pip install pandas pyarrow`
 Expected: 설치 성공. `requirements*.txt`에는 넣지 않는다(서버 런타임 의존성이 아니라 데이터 도구 전용). `devtools/dataset/README.md`에 한 줄로 적는다(Task 8).
 
-- [ ] **Step 2: 실패하는 테스트 작성** — `tests/test_dataset_tools.py`
+- [x] **Step 2: 실패하는 테스트 작성** — `tests/test_dataset_tools.py`
 
 ```python
 # ──────────────────────────────────────────────────────────────────────────────
@@ -139,12 +139,12 @@ def test_tool_names_sorted_json():
     assert common.tool_names_json(["web_search", "read_webpage"]) == '["read_webpage", "web_search"]'
 ```
 
-- [ ] **Step 3: 실패 확인**
+- [x] **Step 3: 실패 확인**
 
 Run: `venv/Scripts/python -m pytest tests/test_dataset_tools.py -q`
 Expected: FAIL — `ModuleNotFoundError: No module named 'devtools.dataset'`
 
-- [ ] **Step 4: 구현** — `devtools/dataset/common.py`
+- [x] **Step 4: 구현** — `devtools/dataset/common.py`
 
 ```python
 # ──────────────────────────────────────────────────────────────────────────────
@@ -306,12 +306,12 @@ def stamp() -> str:
 
 `.gitignore`(서버 루트)에 `devtools/dataset/work/` 추가.
 
-- [ ] **Step 5: 통과 확인**
+- [x] **Step 5: 통과 확인**
 
 Run: `venv/Scripts/python -m pytest tests/test_dataset_tools.py -q`
 Expected: 전부 PASS
 
-- [ ] **Step 6: 커밋**
+- [x] **Step 6: 커밋**
 
 ```bash
 git add OpenMascotAI_Server/devtools/dataset/__init__.py OpenMascotAI_Server/devtools/dataset/common.py OpenMascotAI_Server/tests/test_dataset_tools.py OpenMascotAI_Server/.gitignore
@@ -325,7 +325,7 @@ git commit -m "chore(dataset): 파이프라인 공용 모듈·검증기 (devtool
 **Files:**
 - Create: `devtools/dataset/step_a_system.py`
 
-- [ ] **Step 1: 구현**
+- [x] **Step 1: 구현**
 
 ```python
 # ──────────────────────────────────────────────────────────────────────────────
@@ -376,12 +376,12 @@ if __name__ == "__main__":
     main()
 ```
 
-- [ ] **Step 2: 실행(양쪽)**
+- [x] **Step 2: 실행(양쪽)**
 
 Run: `venv/Scripts/python -m devtools.dataset.step_a_system --persona lucia` 그리고 `--persona hiyori`
 Expected 출력(각각): `tools_train 5031행 중 5031행 갱신 — JARVIS+WEB 4817 / WEB만 214`, `tools_eval 271행 중 271행 갱신 …`. 두 번째 실행은 `0행 갱신`(멱등).
 
-- [ ] **Step 3: 커밋**
+- [x] **Step 3: 커밋**
 
 ```bash
 git add OpenMascotAI_Server/devtools/dataset/step_a_system.py
@@ -396,7 +396,7 @@ git commit -m "chore(dataset): A — tools system에 [웹 검색] 지시문 추�
 - Create: `devtools/dataset/step_b_say.py`
 - Create(authored): `devtools/dataset/authored/say_lucia.json`, `devtools/dataset/authored/say_hiyori.json`
 
-- [ ] **Step 1: 스크립트 구현**
+- [x] **Step 1: 스크립트 구현**
 
 ```python
 # ──────────────────────────────────────────────────────────────────────────────
@@ -501,23 +501,23 @@ if __name__ == "__main__":
     main()
 ```
 
-- [ ] **Step 2: 워크리스트 추출(양쪽)**
+- [x] **Step 2: 워크리스트 추출(양쪽)**
 
 Run: `venv/Scripts/python -m devtools.dataset.step_b_say extract --persona lucia` / `--persona hiyori`
 Expected: 각 `한마디 워크리스트 711건`(train 711 + eval 약 40 → 750 안팎; 실제 수를 기록)
 
-- [ ] **Step 3: 한마디 작성(상위 모델 작업)** — `authored/say_lucia.json`·`say_hiyori.json`의 각 항목 `say`를 채운다.
+- [x] **Step 3: 한마디 작성(상위 모델 작업)** — `authored/say_lucia.json`·`say_hiyori.json`의 각 항목 `say`를 채운다.
 
 작성 규칙: 페르소나 문체 가이드 + 공통 규칙(8~25자, 단정 금지). `prior_tools`가 비어 있으면 첫 검색("…찾아볼게요"), `web_search`가 이미 있으면 후속("페이지도 좀 읽어볼게요", "자세히 볼게요"). `user`·`arg`의 주제어를 자연스럽게 넣되 매번 넣지는 않는다(같은 문구 비율 ≤5%를 지키려면 주제어 삽입이 필수에 가깝다). 히요리는 호칭 "오빠"를 절반쯤 붙인다("…찾아볼게, 오빠").
 
 권장 진행: 워크리스트를 120건씩 나눠 서브에이전트에 한 덩이씩 맡기고(프롬프트에 문체 가이드·금지 규칙·예시 8개 포함), 결과를 합친 뒤 `apply`의 검증에 걸린 항목만 다시 쓴다. 검증은 `venv/Scripts/python -c "from devtools.dataset import common, json; ..."` 대신 그냥 `apply`를 돌려 assertion 메시지로 확인한다.
 
-- [ ] **Step 4: 반영(양쪽)**
+- [x] **Step 4: 반영(양쪽)**
 
 Run: `venv/Scripts/python -m devtools.dataset.step_b_say apply --persona lucia` / `--persona hiyori`
 Expected: 검증 통과, `tools_train 한마디 711건 반영`, eval도 반영
 
-- [ ] **Step 5: 커밋**
+- [x] **Step 5: 커밋**
 
 ```bash
 git add OpenMascotAI_Server/devtools/dataset/step_b_say.py OpenMascotAI_Server/devtools/dataset/authored/say_lucia.json OpenMascotAI_Server/devtools/dataset/authored/say_hiyori.json
@@ -533,7 +533,7 @@ git commit -m "chore(dataset): B — 웹 도구 호출 앞 한마디(루시아·
 - Create(authored): `devtools/dataset/authored/webchat_seeds.json`(페르소나 공통 시드), `devtools/dataset/authored/webchat_lucia.json`, `devtools/dataset/authored/webchat_hiyori.json`
 - Test 추가: `tests/test_dataset_tools.py`
 
-- [ ] **Step 1: 실패하는 테스트 추가** — `tests/test_dataset_tools.py` 끝에
+- [x] **Step 1: 실패하는 테스트 추가** — `tests/test_dataset_tools.py` 끝에
 
 ```python
 from devtools.dataset import step_c_webchat as c
@@ -579,12 +579,12 @@ def test_assemble_rejects_bad_say_or_kana():
         c.assemble(seed, {"sid": "pos-0002", "say": ["환율 찾아볼게요"], "final": "ステ", "brief": ""}, persona="lucia", idx=2)
 ```
 
-- [ ] **Step 2: 실패 확인**
+- [x] **Step 2: 실패 확인**
 
 Run: `venv/Scripts/python -m pytest tests/test_dataset_tools.py -q -k assemble`
 Expected: FAIL — `ImportError: cannot import name 'step_c_webchat'`
 
-- [ ] **Step 3: 시드 작성(상위 모델 작업)** — `devtools/dataset/authored/webchat_seeds.json`
+- [x] **Step 3: 시드 작성(상위 모델 작업)** — `devtools/dataset/authored/webchat_seeds.json`
 
 페르소나 공통. 형식:
 
@@ -598,7 +598,7 @@ Expected: FAIL — `ImportError: cannot import name 'step_c_webchat'`
 
 구성(스펙 §5-3): 긍정 150 = `read:false` 110 + `read:true` 40(검색 뒤 1위 URL을 읽는 2단계). 주제 = 날씨·시세·환율·뉴스·스포츠 결과·최근 출시·인물 근황·영업시간·행사 일정·소프트웨어 버전/출시일·물가. 질문 문체는 `default`의 사용자 말투(반말·구어체·오타 약간)를 따른다. 부정 150 = `stable_fact` 40 / `emotion_chat` 30 / `creative` 30 / `opinion_advice` 20 / `howto_known` 20 / `command_no_jarvis` 10(예: "메모장 켜줘", "볼륨 줄여줘").
 
-- [ ] **Step 4: 스크립트 구현** — `devtools/dataset/step_c_webchat.py`
+- [x] **Step 4: 스크립트 구현** — `devtools/dataset/step_c_webchat.py`
 
 ```python
 # ──────────────────────────────────────────────────────────────────────────────
@@ -734,17 +734,17 @@ if __name__ == "__main__":
     main()
 ```
 
-- [ ] **Step 5: 단위 테스트 통과 확인**
+- [x] **Step 5: 단위 테스트 통과 확인**
 
 Run: `venv/Scripts/python -m pytest tests/test_dataset_tools.py -q`
 Expected: 전부 PASS
 
-- [ ] **Step 6: 실제 도구 실행으로 워크리스트 생성(네트워크 필요, 1회)**
+- [x] **Step 6: 실제 도구 실행으로 워크리스트 생성(네트워크 필요, 1회)**
 
 Run: `venv/Scripts/python -m devtools.dataset.step_c_webchat fetch`
 Expected: 300건. 긍정 150 중 `ok=False`(timeout/no_results)인 항목은 그대로 둔다 — "결과가 없으면 솔직히 말한다" 행이 된다. 다만 실패가 15건을 넘으면 네트워크 상태를 보고 재실행한다(재실행은 `call_id`·`now`를 새로 만든다 — authored보다 먼저 끝내야 한다).
 
-- [ ] **Step 7: 답변 작성(상위 모델 작업)** — `authored/webchat_lucia.json`·`webchat_hiyori.json`
+- [x] **Step 7: 답변 작성(상위 모델 작업)** — `authored/webchat_lucia.json`·`webchat_hiyori.json`
 
 형식(워크리스트의 sid마다 1건):
 ```json
@@ -754,12 +754,12 @@ Expected: 300건. 긍정 150 중 `ok=False`(timeout/no_results)인 항목은 그
 - `final`은 **도구 출력에 있는 사실만** 쓴다(없는 수치·출처 금지). 결과가 `ok:false`면 실패를 솔직히 말하고 다시 해볼지 묻는다. 부정 행은 검색 없이 페르소나로 답하고, `command_no_jarvis`는 "지금은 그런 조작은 못 하지만 자비스 모드를 켜 주시면 할 수 있다"는 취지로 말한다(하지 않은 일을 했다고 하지 않는다).
 - 120건씩 서브에이전트에 나눠 맡기고 워크리스트의 `calls[*].result`를 프롬프트에 포함한다.
 
-- [ ] **Step 8: 조립(양쪽)**
+- [x] **Step 8: 조립(양쪽)**
 
 Run: `venv/Scripts/python -m devtools.dataset.step_c_webchat assemble --persona lucia` / `--persona hiyori`
 Expected: `tools_train wc- 270행 추가 → 총 5301행`, `tools_eval wc- 30행 추가 → 총 301행`
 
-- [ ] **Step 9: 커밋**
+- [x] **Step 9: 커밋**
 
 ```bash
 git add OpenMascotAI_Server/devtools/dataset/step_c_webchat.py OpenMascotAI_Server/devtools/dataset/authored/webchat_seeds.json OpenMascotAI_Server/devtools/dataset/authored/webchat_work.json OpenMascotAI_Server/devtools/dataset/authored/webchat_lucia.json OpenMascotAI_Server/devtools/dataset/authored/webchat_hiyori.json OpenMascotAI_Server/tests/test_dataset_tools.py
@@ -774,7 +774,7 @@ git commit -m "chore(dataset): C — 일반 채팅 검색 행 300건(긍정 150�
 - Create: `devtools/dataset/step_d_conflicts.py`
 - Create(authored): `devtools/dataset/authored/default_conflicts_lucia.json`, `default_conflicts_hiyori.json`
 
-- [ ] **Step 1: 구현**
+- [x] **Step 1: 구현**
 
 ```python
 # ──────────────────────────────────────────────────────────────────────────────
@@ -839,19 +839,19 @@ if __name__ == "__main__":
     main()
 ```
 
-- [ ] **Step 2: 후보 추출(양쪽)**
+- [x] **Step 2: 후보 추출(양쪽)**
 
 Run: `venv/Scripts/python -m devtools.dataset.step_d_conflicts extract --persona lucia` / `--persona hiyori`
 Expected: 후보 수 출력(정규식 3중 AND라 수십 건 규모 예상. 300건을 넘으면 `CLAIM`을 좁힌다).
 
-- [ ] **Step 3: 판정(상위 모델 작업)** — 각 항목을 읽고 `delete`를 채운다. 기준: 응답이 **그 시점에만 알 수 있는 사실**(오늘 날씨·현재 가격·최근 결과)을 구체적으로 단정하면 `true`. 캐릭터 설정 안의 일(자기 취향·오늘 할 일)이나 일반 상식은 `false`.
+- [x] **Step 3: 판정(상위 모델 작업)** — 각 항목을 읽고 `delete`를 채운다. 기준: 응답이 **그 시점에만 알 수 있는 사실**(오늘 날씨·현재 가격·최근 결과)을 구체적으로 단정하면 `true`. 캐릭터 설정 안의 일(자기 취향·오늘 할 일)이나 일반 상식은 `false`.
 
-- [ ] **Step 4: 적용(양쪽)**
+- [x] **Step 4: 적용(양쪽)**
 
 Run: `venv/Scripts/python -m devtools.dataset.step_d_conflicts apply --persona lucia` / `--persona hiyori`
 Expected: 삭제 행 수와 목록 출력. 이 출력을 Task 7의 HF 커밋 메시지와 스펙 부록에 옮긴다.
 
-- [ ] **Step 5: 커밋**
+- [x] **Step 5: 커밋**
 
 ```bash
 git add OpenMascotAI_Server/devtools/dataset/step_d_conflicts.py OpenMascotAI_Server/devtools/dataset/authored/default_conflicts_lucia.json OpenMascotAI_Server/devtools/dataset/authored/default_conflicts_hiyori.json
@@ -865,7 +865,7 @@ git commit -m "chore(dataset): D — default 최신정보 단정 행 점검·삭
 **Files:**
 - Create: `devtools/dataset/validate.py`
 
-- [ ] **Step 1: 구현**
+- [x] **Step 1: 구현**
 
 ```python
 # ──────────────────────────────────────────────────────────────────────────────
@@ -944,12 +944,12 @@ if __name__ == "__main__":
     main()
 ```
 
-- [ ] **Step 2: 실행**
+- [x] **Step 2: 실행**
 
 Run: `venv/Scripts/python -m devtools.dataset.validate`
 Expected: `[lucia] OK`, `[hiyori] OK`, 종료 코드 0. 실패 항목이 있으면 해당 Task(A~C)로 돌아가 고친 뒤 재실행.
 
-- [ ] **Step 3: 커밋**
+- [x] **Step 3: 커밋**
 
 ```bash
 git add OpenMascotAI_Server/devtools/dataset/validate.py
@@ -963,7 +963,7 @@ git commit -m "chore(dataset): 푸시 전 불변식 검증기"
 **Files:**
 - Create: `devtools/dataset/push.py`
 
-- [ ] **Step 1: 구현**
+- [x] **Step 1: 구현**
 
 ```python
 # ──────────────────────────────────────────────────────────────────────────────
@@ -1019,7 +1019,7 @@ if __name__ == "__main__":
     main()
 ```
 
-- [ ] **Step 2: 푸시 — 사용자 확인 후 실행**
+- [x] **Step 2: 푸시 — 사용자 확인 후 실행**
 
 이 단계는 외부 리포지토리를 바꾸는 작업이다. 실행 전에 validate 결과·행 수 변화·D 삭제 목록을 사용자에게 보여주고 진행 여부를 확인한다(사용자가 이미 "데이터셋 수정해도 된다"고 했지만, 삭제 행 목록은 한 번 보여준다).
 
@@ -1027,9 +1027,9 @@ Run: `venv/Scripts/python -m devtools.dataset.push --persona lucia --message "we
 그리고 `--persona hiyori`.
 Expected: 두 리포에 커밋 4건씩. HF 웹에서 tools 행 수 5,301/301 확인.
 
-- [ ] **Step 3: README 본문 표 갱신(선택)** — README 본문의 행 수 표(`| \`tools\` | \`train\` / \`eval\` | 5,031 / 271 |`)도 같은 수로 고친다. `_update_readme`는 yaml만 고치므로 본문은 로컬 파일을 열어 수정 후 같은 방식으로 업로드한다.
+- [x] **Step 3: README 본문 표 갱신(선택)** — README 본문의 행 수 표(`| \`tools\` | \`train\` / \`eval\` | 5,031 / 271 |`)도 같은 수로 고친다. `_update_readme`는 yaml만 고치므로 본문은 로컬 파일을 열어 수정 후 같은 방식으로 업로드한다.
 
-- [ ] **Step 4: 커밋**
+- [x] **Step 4: 커밋**
 
 ```bash
 git add OpenMascotAI_Server/devtools/dataset/push.py
@@ -1044,7 +1044,7 @@ git commit -m "chore(dataset): HF 푸시 스크립트(validate 게이트·README
 - Create: `devtools/dataset/patch_notebooks.py`, `devtools/dataset/README.md`
 - Modify(외부): `C:\Users\USERNAME\PycharmProjects\colab_finetune\{Gemma4_Hiyori_unsloth_gguf, Gemma4_Hiyori_unsloth_gguf_local, Gemma4_Lucia_jarvis_unsloth_gguf, Gemma4_Lucia_unsloth_gguf_local, Qwen38_Hiyori_unsloth_gguf, Qwen38_Lucia_jarvis_unsloth_gguf}.ipynb` (+ `backup/*.20260902.*.bak.ipynb`)
 
-- [ ] **Step 1: 구현** — `devtools/dataset/patch_notebooks.py`
+- [x] **Step 1: 구현** — `devtools/dataset/patch_notebooks.py`
 
 ```python
 # ──────────────────────────────────────────────────────────────────────────────
@@ -1174,17 +1174,17 @@ if __name__ == "__main__":
     main()
 ```
 
-- [ ] **Step 2: WEB 상수 리터럴 생성 확인(드라이런)**
+- [x] **Step 2: WEB 상수 리터럴 생성 확인(드라이런)**
 
 Run: `venv/Scripts/python -c "from devtools.dataset import patch_notebooks as p; print(p.WEB_CONST[-420:])"`
 Expected: `WEB_SEARCH_SYSTEM_ADDENDUM = """` 뒤에 빈 줄 2개 + `[웹 검색]` + 4줄 + `"""`. 서버 상수와 눈으로 대조(assert도 main에서 돈다).
 
-- [ ] **Step 3: 패치 실행**
+- [x] **Step 3: 패치 실행**
 
 Run: `venv/Scripts/python -m devtools.dataset.patch_notebooks`
 Expected: 6줄 모두 `치환 4건`. `backup/`에 6개 `.20260902.*.bak.ipynb` 생성.
 
-- [ ] **Step 4: 패치 결과 검증** — 노트북의 해당 셀을 파이썬으로 컴파일해 문법 오류가 없는지, 상수가 서버와 같은지 확인
+- [x] **Step 4: 패치 결과 검증** — 노트북의 해당 셀을 파이썬으로 컴파일해 문법 오류가 없는지, 상수가 서버와 같은지 확인
 
 Run:
 ```
@@ -1204,7 +1204,7 @@ EOF
 ```
 Expected: 6줄 `OK`. (exec 구간 자르기가 셀 구조와 안 맞으면 `WEB_SEARCH_SYSTEM_ADDENDUM = """` 뒤 문자열만 정규식으로 뽑아 비교해도 된다.)
 
-- [ ] **Step 5: `devtools/dataset/README.md` 작성**
+- [x] **Step 5: `devtools/dataset/README.md` 작성**
 
 ```markdown
 # devtools/dataset — 루시아·히요리 데이터셋 파이프라인
@@ -1226,7 +1226,7 @@ Expected: 6줄 `OK`. (exec 구간 자르기가 셀 구조와 안 맞으면 `WEB_
 스펙: `docs/superpowers/specs/2026-09-02-llm-autonomous-web-search-design.md` §5.
 ```
 
-- [ ] **Step 6: 커밋**
+- [x] **Step 6: 커밋**
 
 ```bash
 git add OpenMascotAI_Server/devtools/dataset/patch_notebooks.py OpenMascotAI_Server/devtools/dataset/README.md
@@ -1239,21 +1239,21 @@ git commit -m "chore(dataset): 노트북 6종 패치 스크립트 — WEB 상수
 
 ### Task 9: 마무리 — 스펙 부록·메모리
 
-- [ ] **Step 1: 스펙 부록 추가** — `docs/superpowers/specs/2026-09-02-llm-autonomous-web-search-design.md` 끝에 `## 부록 A. 데이터셋 변경 기록(2026-09-02)`: 각 리포 HF 커밋 해시, 행 수 변화(tools 5,031→5,301 / 271→301, default 삭제 수), 한마디 건수, 검증 통과 출력, D 삭제 목록.
+- [x] **Step 1: 스펙 부록 추가** — `docs/superpowers/specs/2026-09-02-llm-autonomous-web-search-design.md` 끝에 `## 부록 A. 데이터셋 변경 기록(2026-09-02)`: 각 리포 HF 커밋 해시, 행 수 변화(tools 5,031→5,301 / 271→301, default 삭제 수), 한마디 건수, 검증 통과 출력, D 삭제 목록.
 
-- [ ] **Step 2: 전체 테스트**
+- [x] **Step 2: 전체 테스트**
 
 Run: `venv/Scripts/python -m pytest -q`
 Expected: 실패 0
 
-- [ ] **Step 3: 커밋**
+- [x] **Step 3: 커밋**
 
 ```bash
 git add docs/superpowers/specs/2026-09-02-llm-autonomous-web-search-design.md
 git commit -m "docs(spec): 자율 웹 검색 데이터셋 변경 기록 부록"
 ```
 
-- [ ] **Step 4: 사용자에게 넘길 것** — 재학습은 코랩에서 사용자가 실행한다(Qwen38·Gemma4 노트북 모두 갱신됨). 학습 후 계획 1/2 Task 6의 배터리를 `--mode chat`(루시아·히요리)과 `--mode jarvis --use-lora`로 돌려 스펙 §7 합격선을 판정한다. 통과하면 라우터 삭제 커밋(스펙 §8)을 별도 계획으로 진행한다.
+- [x] **Step 4: 사용자에게 넘길 것** — 재학습은 코랩에서 사용자가 실행한다(Qwen38·Gemma4 노트북 모두 갱신됨). 학습 후 계획 1/2 Task 6의 배터리를 `--mode chat`(루시아·히요리)과 `--mode jarvis --use-lora`로 돌려 스펙 §7 합격선을 판정한다. 통과하면 라우터 삭제 커밋(스펙 §8)을 별도 계획으로 진행한다.
 
 ---
 
