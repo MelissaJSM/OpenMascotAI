@@ -309,10 +309,8 @@ def test_watcher_accepts_is_set_only_cancel(monkeypatch):
         def __exit__(self, *a): self.closed = True
         def raise_for_status(self): pass
         def iter_content(self, chunk_size=None):
-            yield b'data: {"choices":[{"delta":{"content":"a"}}]}
-'
-            yield b'data: [DONE]
-'
+            yield b'data: {"choices":[{"delta":{"content":"a"}}]}\n'
+            yield b'data: [DONE]\n'
     fake = _Fake()
     monkeypatch.setattr(llm_handler.requests, "post", lambda *a, **k: fake)
     monkeypatch.setattr(llm_handler, "_llm_auth_headers", lambda: {})
