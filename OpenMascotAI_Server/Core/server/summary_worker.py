@@ -1,0 +1,64 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# Core/server/summary_worker.py
+# 롤링 요약 백그라운드 워커 — 턴 종료 후 짧은 유예를 두고 시작하고, 어느 연결에서든 새 chat이
+# 도착하면 양보한다(유예 중이면 시작 취소, 진행 중이면 LLM 스트림 취소). 요약은 상태가 갱신되지
+# 않으면 다음 턴 종료에 자연 재시도되므로(memory.run_pending_summary) 건너뛰어도 잃는 것이 없다.
+# 배경: 요약 스레드가 model_lock을 잡은 채 도는 동안 다음 턴 첫 소리가 그만큼 늦었다(스펙 2026-09-02 S4).
+# ──────────────────────────────────────────────────────────────────────────────
+import functools
+import logging
+import threading
+
+import Core.ai.llm_handler as llm_handler
+import Core.ai.memory as memory
+import Core.runtime.server_config as server_config
+from Core.db.sql import DatabaseManager
+
+logger = logging.getLogger("server.summary")
+
+SUMMARY_GRACE_SEC = 2.0     # 턴 종료 → 요약 시작까지 유예. 연속 전송(다음 메시지)이 이 안에 오면 시작하지 않는다.
+
+_yield = threading.Event()  # 세트 = 사용자 chat이 우선 — 진행 중 요약 LLM은 조각 경계에서 중단된다
+_lock = threading.Lock()
+_timer = None               # threading.Timer (유예 중) — None이면 예약 없음
+
+
+def schedule() -> None:
+    """턴 종료 시 호출 — SUMMARY_GRACE_SEC 뒤 요약을 시작하는 데몬 타이머를 (재)예약한다."""
+    global _timer
+    if not server_config.LLM.MEMORY_SUMMARY_ENABLE:
+        return
+    with _lock:
+        if _timer is not None:
+            _timer.cancel()
+        _yield.clear()                      # 새 유예 창 — 이전 턴의 양보 표시는 소멸
+        _timer = threading.Timer(SUMMARY_GRACE_SEC, _run)
+        _timer.daemon = True
+        _timer.start()
+
+
+def yield_to_chat() -> None:
+    """리더의 chat 분기에서 호출 — 유예 중이면 시작을 취소하고, 진행 중이면 LLM에 취소를 전한다."""
+    global _timer
+    with _lock:
+        if _timer is not None:
+            _timer.cancel()
+            _timer = None
+        _yield.set()
+
+
+def _run() -> None:
+    global _timer
+    with _lock:
+        _timer = None
+    if _yield.is_set():
+        return
+    db = DatabaseManager()
+    try:
+        memory.run_pending_summary(
+            db, llm_handler.GLOBAL_TOKENIZER,
+            functools.partial(llm_handler.run_summary_request, cancel=_yield))
+    except Exception as e:
+        logger.warning(f"⚠️ 롤링 요약 워커 실패(다음 턴에 재시도): {e}")
+    finally:
+        db.close()

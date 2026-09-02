@@ -28,6 +28,7 @@ from Core.ai.tts_client import text_to_speech
 from Core.db.sql import DatabaseManager
 from Core.server.audio_store import TEMP_IMAGE_PATH, store_wav
 from Core.server.handlers.common import cleanup_temp_images, record_log, ws_error
+import Core.server.summary_worker as summary_worker
 from Core.server.stream_session import stream_sessions
 from Core.server.tool_waiter import ToolTurnPreempted, tool_waiter
 
@@ -133,18 +134,8 @@ def _existing_image_paths(img_ids: list) -> list:
 
 
 def _start_summary_worker():
-    """윈도우에서 밀려난 대화가 있으면 백그라운드에서 롤링 요약을 갱신한다."""
-    if not server_config.LLM.MEMORY_SUMMARY_ENABLE:
-        return
-
-    def _worker():
-        db = DatabaseManager()
-        try:
-            memory.run_pending_summary(db, llm_handler.GLOBAL_TOKENIZER, llm_handler.run_summary_request)
-        finally:
-            db.close()
-
-    threading.Thread(target=_worker, daemon=True).start()
+    """턴 종료 — 롤링 요약을 예약한다(2초 유예·chat 도착 시 양보, summary_worker 참조)."""
+    summary_worker.schedule()
 
 
 async def _finalize_chat(websocket: WebSocket, data: dict, text: str, reply_text: str,
