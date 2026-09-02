@@ -57,9 +57,9 @@ class _WindowState:
     __slots__ = ("streak", "cooldown_until", "dynamic")
 
     def __init__(self):
-        self.streak = 0              # 연속 통과 횟수 (dHash 폐기 시 0)
-        self.cooldown_until = 0.0    # 동적 창 쿨다운 만료 시각
-        self.dynamic = False         # 한 번 동적 창으로 판정되면 유지 (통과 1회마다 재쿨다운)
+        self.streak: int = 0              # 연속 통과 횟수 (dHash 폐기 시 0)
+        self.cooldown_until: float = 0.0  # 동적 창 쿨다운 만료 시각
+        self.dynamic: bool = False        # 한 번 동적 창으로 판정되면 유지 (통과 1회마다 재쿨다운)
 
 
 class ObserveGate:
@@ -87,6 +87,25 @@ class ObserveGate:
             return True
         return len(self._speak_times) >= cfg.speak_max_per_hour
 
+    # ── 창 키 표 (LRU 50) ─────────────────────────────────────────────────────
+
+    def _window(self, key: str) -> _WindowState:
+        w = self._windows.get(key)
+        if w is None:
+            w = _WindowState()
+            self._windows[key] = w
+            while len(self._windows) > _MAX_WINDOW_KEYS:
+                self._windows.popitem(last=False)
+        else:
+            self._windows.move_to_end(key)
+        return w
+
+    def _is_process_change(self, meta: FrameMeta) -> bool:
+        """현재·직전 프로세스명이 둘 다 있고 서로 다를 때만(대소문자 무시)."""
+        if not meta.process or not self.last_process:
+            return False
+        return meta.process.lower() != self.last_process.lower()
+
     # ── 판정 ────────────────────────────────────────────────────────────────
 
     def decide(self, cfg: GateConfig, meta: FrameMeta, hash_fn: Callable[[], int]) -> Decision:
@@ -94,12 +113,23 @@ class ObserveGate:
         # 1. 발화 예산 소진 — 해시를 계산하지 않는다
         if self._budget_exhausted(cfg, now):
             return Decision("drop", "budget")
+        # 2. 프로세스 변경 — 강한 이벤트, dHash 비교 없이 통과(다음 틱 기준용 해시는 채운다)
+        if self._is_process_change(meta):
+            return Decision("pass", "process_change", current_hash=hash_fn())
+        # 3. 동적 창 쿨다운 — 해시를 계산하지 않는다
+        key = meta.key
+        if key is not None:
+            w = self._windows.get(key)
+            if w is not None and w.cooldown_until > now:
+                return Decision("drop", "dynamic_cooldown")
         # 4. dHash
         current = hash_fn()
         if self.last_hash is None:
             return Decision("pass", "pass", current_hash=current)
         dist = hamming_distance(current, self.last_hash)
         if dist < cfg.hash_threshold:
+            if key is not None and key in self._windows:
+                self._windows[key].streak = 0
             return Decision("drop", "hash", distance=dist, current_hash=current)
         return Decision("pass", "pass", distance=dist, current_hash=current)
 
@@ -108,5 +138,16 @@ class ObserveGate:
     def commit(self, cfg: GateConfig, meta: FrameMeta, current_hash: int, spoke: bool) -> None:
         now = self._now()
         self.last_hash = current_hash
+        if meta.process:
+            self.last_process = meta.process
+        key = meta.key
+        if key is not None:
+            w = self._window(key)
+            w.streak += 1
+            threshold = 1 if w.dynamic else cfg.dynamic_pass_count
+            if w.streak >= threshold:
+                w.dynamic = True
+                w.cooldown_until = now + cfg.dynamic_cooldown_sec
+                w.streak = 0
         if spoke:
             self._speak_times.append(now)

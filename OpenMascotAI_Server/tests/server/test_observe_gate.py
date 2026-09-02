@@ -111,3 +111,147 @@ def test_budget_remaining_counts_down():
     assert gate.budget_remaining(CFG) == 8
     gate.commit(CFG, NO_META, 0, spoke=True)
     assert gate.budget_remaining(CFG) == 7
+
+
+# ── 프로세스 변경 (강한 이벤트) ────────────────────────────────────────────────
+
+CODE = FrameMeta("Code", "observe.py - OpenMascotAI")
+CODE_OTHER_FILE = FrameMeta("Code", "chat.py - OpenMascotAI")
+CHROME = FrameMeta("chrome", "YouTube - Chromium")
+
+
+def test_process_change_passes_without_hash_compare():
+    gate = ObserveGate(now_fn=Clock())
+    gate.commit(CFG, CODE, 0, spoke=False)
+    d = gate.decide(CFG, CHROME, _hash_fn(0))               # 해시가 같아도 통과
+    assert d.action == "pass" and d.rule == "process_change"
+    assert d.distance is None and d.current_hash == 0       # 다음 틱 기준용 해시는 채운다
+
+
+def test_process_compare_is_case_insensitive():
+    gate = ObserveGate(now_fn=Clock())
+    gate.commit(CFG, FrameMeta("Chrome", "a"), 0, spoke=False)
+    assert gate.decide(CFG, FrameMeta("chrome", "a"), _hash_fn(0)).rule == "hash"
+
+
+def test_title_change_in_same_process_uses_hash():
+    gate = ObserveGate(now_fn=Clock())
+    gate.commit(CFG, CODE, 0, spoke=False)
+    assert gate.decide(CFG, CODE_OTHER_FILE, _hash_fn(0)).rule == "hash"
+
+
+def test_process_rule_skipped_on_first_tick_and_without_meta():
+    gate = ObserveGate(now_fn=Clock())
+    assert gate.decide(CFG, CHROME, _hash_fn(0)).rule == "pass"    # last_process 없음
+    gate.commit(CFG, NO_META, 0, spoke=False)                       # 메타 없는 커밋
+    assert gate.last_process is None
+    assert gate.decide(CFG, CHROME, _hash_fn(0)).rule == "hash"    # 여전히 비교 대상 없음
+
+
+def test_empty_process_with_title_is_not_a_process_change():
+    gate = ObserveGate(now_fn=Clock())
+    gate.commit(CFG, CODE, 0, spoke=False)
+    d = gate.decide(CFG, FrameMeta("", "some title"), _hash_fn(0))
+    assert d.rule == "hash"
+    gate.commit(CFG, FrameMeta("", "some title"), 0, spoke=False)
+    assert gate.last_process == "Code"                              # 빈 프로세스명은 기준을 덮지 않는다
+
+
+def test_budget_beats_process_change():
+    clock = Clock()
+    gate = ObserveGate(now_fn=clock)
+    gate.commit(CFG, CODE, 0, spoke=True)
+    assert gate.decide(CFG, CHROME, _hash_fn(0xFFFF)).rule == "budget"
+
+
+# ── 동적 창 추론 ──────────────────────────────────────────────────────────────
+
+def _pass_ticks(gate, clock, meta, n, start_hash=0):
+    """서로 충분히 다른 해시로 n번 통과·커밋한다."""
+    h = start_hash
+    for _ in range(n):
+        h ^= (1 << 20) - 1                                   # 매번 20비트 뒤집기 → 거리 20
+        d = gate.decide(CFG, meta, _hash_fn(h))
+        assert d.action == "pass", d
+        gate.commit(CFG, meta, d.current_hash, spoke=False)
+        clock.advance(5)
+
+
+def test_three_consecutive_passes_mark_window_dynamic_and_cool_down():
+    clock = Clock()
+    gate = ObserveGate(now_fn=clock)
+    _pass_ticks(gate, clock, CHROME, 3)
+    calls = []
+    d = gate.decide(CFG, CHROME, _hash_fn(0xABCD, calls))
+    assert d.action == "drop" and d.rule == "dynamic_cooldown"
+    assert calls == []                                       # 쿨다운 폐기도 해시를 계산하지 않는다
+
+
+def test_dynamic_window_recools_after_every_single_pass():
+    clock = Clock()
+    gate = ObserveGate(now_fn=clock)
+    _pass_ticks(gate, clock, CHROME, 3)                      # 동적 창 판정 + 쿨다운 120s
+    clock.advance(120)
+    d = gate.decide(CFG, CHROME, _hash_fn(0xF0F0F0))         # 만료 후 1회 통과
+    assert d.action == "pass"
+    gate.commit(CFG, CHROME, d.current_hash, spoke=False)
+    clock.advance(5)
+    assert gate.decide(CFG, CHROME, _hash_fn(0x0F0F0F)).rule == "dynamic_cooldown"
+
+
+def test_hash_drop_resets_streak_but_keeps_dynamic_flag():
+    clock = Clock()
+    gate = ObserveGate(now_fn=clock)
+    _pass_ticks(gate, clock, CHROME, 2)                      # streak 2
+    assert gate.decide(CFG, CHROME, _hash_fn(gate.last_hash)).rule == "hash"   # streak 0
+    _pass_ticks(gate, clock, CHROME, 2)                      # 다시 2 — 아직 동적 아님
+    d = gate.decide(CFG, CHROME, _hash_fn(0xFFFF00))         # 직전 0과 거리 16
+    assert d.action == "pass"
+    # 동적 판정 후에는 hash 폐기가 있어도 플래그가 남아 다음 통과 1회에 재쿨다운
+    gate.commit(CFG, CHROME, d.current_hash, spoke=False)    # streak 3 → dynamic
+    clock.advance(120)
+    assert gate.decide(CFG, CHROME, _hash_fn(gate.last_hash)).rule == "hash"
+    d2 = gate.decide(CFG, CHROME, _hash_fn(0x0000FF))        # 0xFFFF00과 거리 24
+    gate.commit(CFG, CHROME, d2.current_hash, spoke=False)
+    clock.advance(5)
+    assert gate.decide(CFG, CHROME, _hash_fn(0x111111)).rule == "dynamic_cooldown"
+
+
+def test_different_title_is_a_separate_window_key():
+    clock = Clock()
+    gate = ObserveGate(now_fn=clock)
+    _pass_ticks(gate, clock, CHROME, 3)
+    other = FrameMeta("chrome", "다른 영상 - Chromium")
+    assert gate.decide(CFG, other, _hash_fn(0xFF00FF00)).action == "pass"   # 직전 0xFFFFF와 거리 20
+
+
+def test_process_change_overrides_dynamic_cooldown():
+    clock = Clock()
+    gate = ObserveGate(now_fn=clock)
+    _pass_ticks(gate, clock, CHROME, 3)
+    d = gate.decide(CFG, CODE, _hash_fn(0))
+    assert d.rule == "process_change"
+    gate.commit(CFG, CODE, 0, spoke=False)
+    clock.advance(5)
+    # 영상 창으로 되돌아오면 프로세스 변경으로 한 번은 통과한다 (창 키 쿨다운은 그 뒤 다시 적용)
+    assert gate.decide(CFG, CHROME, _hash_fn(0)).rule == "process_change"
+
+
+def test_window_table_is_capped_at_50_keys():
+    clock = Clock()
+    gate = ObserveGate(now_fn=clock)
+    for i in range(60):
+        meta = FrameMeta("app", f"title {i}")
+        d = gate.decide(CFG, meta, _hash_fn(0xFFFFFF if i % 2 else 0))   # 매번 거리 24 → 전부 통과
+        assert d.action == "pass"
+        gate.commit(CFG, meta, d.current_hash, spoke=False)
+    assert len(gate._windows) == 50
+    assert "app|title 0" not in gate._windows and "app|title 59" in gate._windows
+
+
+def test_without_meta_only_budget_and_hash_apply():
+    clock = Clock()
+    gate = ObserveGate(now_fn=clock)
+    _pass_ticks(gate, clock, NO_META, 5)                     # 동적 창 판정 없음
+    assert gate.decide(CFG, NO_META, _hash_fn(0)).action == "pass"          # 직전 0xFFFFF와 거리 20
+    assert gate._windows == {}
