@@ -25,6 +25,15 @@ class ConnectionManager:
 
     async def connect(self, websocket: WebSocket, client_id: str):
         await websocket.accept()
+        old = self.active.get(client_id)
+        if old is not None and old is not websocket:
+            # 같은 client_id 재접속(순단·앱 재시작) — 옛 소켓을 먼저 닫아 두 연결이 겹치지 않게 한다.
+            # client_states(관찰 메모)는 같은 클라의 것이므로 지우지 않고 잇는다. 스펙 2026-09-02 §4-5.
+            try:
+                await old.close()
+            except Exception:
+                pass
+            logger.info(f"[WS] duplicate client_id — old socket closed: {client_id}")
         self.active[client_id] = websocket
         self.last_seen[client_id] = time.time()
         logger.info(f"[WS] connected: {client_id}")
@@ -33,12 +42,19 @@ class ConnectionManager:
         except Exception:
             pass
 
-    def disconnect(self, client_id: str):
-        if client_id in self.active:
-            del self.active[client_id]
-            del self.last_seen[client_id]
-            logger.info(f"[WS] disconnected: {client_id}")
-            client_states.pop(client_id, None)
+    def disconnect(self, client_id: str, websocket: WebSocket = None):
+        """등록 해제. websocket을 넘기면 **그 소켓이 현재 등록분일 때만** 지운다 — 재접속으로
+        새 소켓이 이미 등록된 뒤 옛 run_connection의 finally가 새 등록을 지우는 레이스 방어."""
+        cur = self.active.get(client_id)
+        if cur is None:
+            return
+        if websocket is not None and cur is not websocket:
+            logger.info(f"[WS] stale disconnect ignored: {client_id}")
+            return
+        del self.active[client_id]
+        self.last_seen.pop(client_id, None)
+        logger.info(f"[WS] disconnected: {client_id}")
+        client_states.pop(client_id, None)
 
     def mark_seen(self, client_id: str):
         if client_id in self.active: self.last_seen[client_id] = time.time()
