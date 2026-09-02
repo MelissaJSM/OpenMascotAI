@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using System.Collections.Generic;
 using OpenMascotAI.GUI;
 using UnityEngine;
@@ -87,6 +87,7 @@ namespace OpenMascotAI.Live2D
             { 2003, "모델을 다운로드하다가 넘어졌어요... 실패!" },
             { 2004, "VAD 모델을 가져오지 못했어요. 다운로드 실패에요." },
             { 2005, "귀(마이크)랑 눈치(VAD)가 작동을 안 해요! 재점검이 필요해요, 멜리사님!" },
+            { 2006, "지금은 목소리 등록 녹음 중이라 마이크를 못 켜요. 등록을 마치거나 취소한 뒤 다시 눌러 주세요." },
             // 2100/2101(GPU 매칭 안내)은 서버 ASR 전환으로 호출처와 함께 삭제됨.
 
             // 성능 (메모리)

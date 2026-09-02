@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Linq;
 using System.Threading.Tasks;
 using OpenMascotAI.Audio;
@@ -19,9 +19,13 @@ namespace OpenMascotAI.AudioBridge
     {
         public const float MaxSeconds = 12f;
 
+        /// <summary>녹음을 열어 둔 채 발화가 한 번도 감지되지 않으면 접는 시간 — 마이크를 무한정 쥐고 있지 않게 한다.</summary>
+        public const float NoSpeechTimeoutSeconds = 30f;
+
         // 시작 거부 사유 문구 — 카드가 그대로 띄운다. 장치 점유는 시작 전/로드 후 두 번 보므로 상수로 묶는다.
         const string MicBusyMessage = "마이크가 아직 사용 중입니다 — 잠시 후 다시 시도";
         const string BusyMessage = "준비 중입니다 — 잠시 후 다시 시도";
+        const string NoSpeechMessage = "30초 동안 발화가 감지되지 않았습니다 — 다시 시도";
 
         MicrophoneRecord _mic;
         VoicePipeline _pipeline;
@@ -29,6 +33,8 @@ namespace OpenMascotAI.AudioBridge
         SileroVadModelAdapter _vad;   // 샘플러 수명 동안 캐시 — ONNX 로드가 비싸 문장 5개마다 다시 읽지 않는다
         readonly MainThreadDispatcher _dispatcher = new MainThreadDispatcher();
         Action<float[]> _onUtterance;
+        Action<string> _onError;      // 무발화 타임아웃이 뒤늦게 알릴 수 있게 보관한다
+        float _startedAt;             // 녹음 시작 시각(realtimeSinceStartup) — 타임아웃 기준
 
         // 시작 세대 카운터 — Begin이 await로 멈춘 사이에 Cancel/OnDestroy가 끼어들면 토큰이 바뀐다.
         // 바뀐 뒤의 나머지 초기화는 이미 폐기된 상태 위에서 도는 것이므로 즉시 접고 나간다.
@@ -39,7 +45,20 @@ namespace OpenMascotAI.AudioBridge
         public bool IsRecording { get; private set; }
 
         void Awake() => _mic = gameObject.AddComponent<MicrophoneRecord>();
-        void Update() => _dispatcher.Update();
+        void Update()
+        {
+            _dispatcher.Update();
+            // 발화가 없으면 마이크가 계속 열려 있어 메인 마이크 시작까지 막는다 — 스스로 접고 카드에 알린다.
+            if (IsRecording && Time.realtimeSinceStartup - _startedAt > NoSpeechTimeoutSeconds)
+            {
+                var cb = _onError;
+                _beginToken++;   // 늦게 도착할 발화 콜백을 폐기 처리한다(세대 토큰 규율)
+                Teardown();
+                DebugLog.Verbose("[Sampler] 무발화 타임아웃 — 녹음 종료");
+                try { cb?.Invoke(NoSpeechMessage); }
+                catch (Exception e) { DebugLog.Verbose("[Sampler] 타임아웃 콜백 예외: " + e); }
+            }
+        }
 
         void OnDestroy()
         {
@@ -71,6 +90,7 @@ namespace OpenMascotAI.AudioBridge
             _starting = true;
             int token = ++_beginToken;
             _onUtterance = onUtterance;
+            _onError = onError;
             try
             {
                 if (!RuntimeState.IsExistedVad) throw new InvalidOperationException("VAD 모델이 없습니다");
@@ -107,6 +127,7 @@ namespace OpenMascotAI.AudioBridge
                 await _mic.StartRecordAsync();
                 // 마이크까지 열린 뒤 취소된 경우 — 여기서만 Teardown이 열린 장치를 되돌린다(어댑터 캐시는 유지).
                 if (token != _beginToken) { Teardown(); return; }
+                _startedAt = Time.realtimeSinceStartup;   // 장치가 실제로 열린 시점부터 재야 로드 시간이 타임아웃을 먹지 않는다
                 IsRecording = true;
             }
             catch (Exception e)
@@ -163,6 +184,7 @@ namespace OpenMascotAI.AudioBridge
         {
             IsRecording = false;
             _onUtterance = null;
+            _onError = null;
             if (_mic != null)
             {
                 _mic.OnAudioChunk -= OnChunk;

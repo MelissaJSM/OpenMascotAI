@@ -33,6 +33,9 @@ namespace OpenMascotAI.AudioBridge
 
         #region Private Fields
 
+        // 장치 이중 점유 거부 사유 — SafeStartAsync가 이 문구로 던지고, 두 catch가 이 문구로 2006을 가려낸다.
+        private const string MicBusyMessage = "마이크 장치 사용 중";
+
         private VoicePipeline _pipeline;
         private VoicePipelineWorker _worker;
         private SileroVadModelAdapter _vadModel;
@@ -129,6 +132,16 @@ namespace OpenMascotAI.AudioBridge
                         _actionManager.ErrorCharacterAction(2001, false);   // "인식 준비 안 됨" 안내
                         return;
                     }
+
+                    // 화자 등록 녹음(UtteranceSampler)이 같은 장치를 쥐고 있으면 시작을 거부한다.
+                    // 그냥 열면 Unity가 장치를 재개방해 샘플러 녹음이 죽고, 이후 샘플러의 Microphone.End가
+                    // 메인 클립까지 끊어 "상태등은 On인데 무음"이 된다.
+                    if (Microphone.IsRecording(microphoneRecord.SelectedMicDevice))
+                    {
+                        DebugLog.Verbose("[Mic] 장치가 다른 곳(화자 등록 녹음)에서 사용 중 — 시작 거부");
+                        _actionManager.ErrorCharacterAction(2006, false);
+                        return;   // 게이트 획득 전이라 finally가 남의 게이트를 풀 일은 없다
+                    }
                 }
 
                 await _gate.WaitAsync();
@@ -148,6 +161,9 @@ namespace OpenMascotAI.AudioBridge
                 var msg = e.ToString();
                 if (msg.IndexOf("onnx", StringComparison.OrdinalIgnoreCase) >= 0)
                     _actionManager.ErrorCharacterAction(2002, false);
+                else if (msg.Contains(MicBusyMessage))
+                    // 장치 점유는 VAD/마이크 고장이 아니다 — 2005로 오분류해 IsExistedVad를 끄면 다음 시작까지 막힌다.
+                    _actionManager.ErrorCharacterAction(2006, false);
                 else
                 {
                     _actionManager.ErrorCharacterAction(2005, false);
@@ -175,8 +191,13 @@ namespace OpenMascotAI.AudioBridge
             {
                 DebugLog.Verbose("OnRestart 중 예외");
                 DebugLog.Verbose(e.ToString());
-                _actionManager.ErrorCharacterAction(2005, false);
-                RuntimeState.IsExistedVad = false;
+                if (e.ToString().Contains(MicBusyMessage))
+                    _actionManager.ErrorCharacterAction(2006, false);   // 장치 점유 — IsExistedVad는 건드리지 않는다
+                else
+                {
+                    _actionManager.ErrorCharacterAction(2005, false);
+                    RuntimeState.IsExistedVad = false;
+                }
             }
             finally
             {
@@ -197,6 +218,9 @@ namespace OpenMascotAI.AudioBridge
         private async Task SafeStartAsync()
         {
             if (_isStarting || _isRunning || _isDestroyed || _isAppQuitting) return;
+            // OnButtonPressed 밖(OnRestart·게이트 대기 중 등록 시작)에서도 같은 장치를 두 번 열지 않게 막는 마지막 관문.
+            if (Microphone.IsRecording(microphoneRecord.SelectedMicDevice))
+                throw new InvalidOperationException(MicBusyMessage);
             _isStarting = true;
 
             try

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Linq;
 using OpenMascotAI.Audio;
 using OpenMascotAI.AudioBridge;
@@ -316,7 +316,8 @@ namespace OpenMascotAI.GUI.SettingsUi
             int flow = _flow;
             _sampler.Begin(device,
                 audio => { if (flow == _flow) onSample(audio); },
-                err => { if (flow == _flow) EndBusy("녹음 시작 실패 — " + err); });
+                // 샘플러 문구를 그대로 쓴다 — 무발화 타임아웃처럼 "시작 실패"가 아닌 사유도 이 콜백으로 온다.
+                err => { if (flow == _flow) EndBusy(err); });
         }
 
         void BeginBusy()
