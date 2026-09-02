@@ -2,6 +2,8 @@
 
 작성 2026-09-02. 대상: `OpenMascotAI_Server`(관리 UI LLM 탭·라이브러리 탭·관리 API·등록부).
 
+> 구현 완료 2026-09-02 — 계획 `docs/superpowers/plans/2026-09-02-llm-model-dropdown.md`(브랜치 `feature/llm-model-dropdown`). 리뷰에서 추가된 것: 순정=1이던 DB의 LoRA 경로 비움 이관, 모델 다운로드 취소 시 LoRA 파일 보존, 폴더명 glob 메타문자 대응, 드롭다운 경로 표기 정규화·재조회 시 선택 유지.
+
 ## 0. 요약
 
 LLM 탭의 "폴더 찾기 → 자동 선택 → mmproj/LoRA/MTP 각각 찾기/해제" 흐름을 없애고,
