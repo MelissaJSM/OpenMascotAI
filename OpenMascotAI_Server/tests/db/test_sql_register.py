@@ -308,13 +308,35 @@ def test_value_migrations_are_versioned_in_order():
 
 
 def test_memory_summary_enable_is_copied_to_memory_enable_before_drop(tmp_path):
-    """구버전 컬럼 memory_summary_enable의 값(0)은 새 컬럼 memory_enable로 옮겨진 뒤 떨어져야 한다."""
+    """구버전 컬럼 memory_summary_enable의 값(0)은 새 컬럼 memory_enable로 옮겨진 뒤 떨어져야 한다.
+
+    실제 업그레이드 순서를 흉내낸다: memory_enable이 아직 없는(=구버전) DB에
+    memory_summary_enable만 있는 상태 → ensure_schema가 ADD COLUMN memory_enable
+    한 뒤에야 값을 옮길 수 있다(순서가 바뀌면 UPDATE가 대상 컬럼을 못 찾아 실패한다).
+    """
     conn = sqlite3.connect(tmp_path / "t.db")
     ensure_schema(conn)
+    conn.execute("ALTER TABLE serverSettings DROP COLUMN memory_enable")
     conn.execute("ALTER TABLE serverSettings ADD COLUMN memory_summary_enable INTEGER DEFAULT 1")
-    conn.execute("UPDATE serverSettings SET memory_summary_enable = 0, memory_enable = 1 WHERE id = 1")
+    conn.execute("UPDATE serverSettings SET memory_summary_enable = 0 WHERE id = 1")
     report = ensure_schema(conn)
     row = conn.execute("SELECT memory_enable FROM serverSettings WHERE id = 1").fetchone()
     assert row[0] == 0
+    assert "memory_summary_enable" not in _cols(conn, "serverSettings")
+    assert "memory_summary_enable → memory_enable" in report["migrated"]
+    # ADD COLUMN(memory_enable)이 UPDATE보다 먼저 실행돼야만 값 이전이 성립한다
+    assert report["added"]["serverSettings"] == ["memory_enable"]
+
+
+def test_memory_summary_enable_null_defaults_memory_enable_to_on(tmp_path):
+    """구버전 컬럼 값이 NULL이면(비정상 DB) memory_enable은 기본값 켜짐(1)이 된다."""
+    conn = sqlite3.connect(tmp_path / "t.db")
+    ensure_schema(conn)
+    conn.execute("ALTER TABLE serverSettings DROP COLUMN memory_enable")
+    conn.execute("ALTER TABLE serverSettings ADD COLUMN memory_summary_enable INTEGER DEFAULT 1")
+    conn.execute("UPDATE serverSettings SET memory_summary_enable = NULL WHERE id = 1")
+    report = ensure_schema(conn)
+    row = conn.execute("SELECT memory_enable FROM serverSettings WHERE id = 1").fetchone()
+    assert row[0] == 1
     assert "memory_summary_enable" not in _cols(conn, "serverSettings")
     assert "memory_summary_enable → memory_enable" in report["migrated"]

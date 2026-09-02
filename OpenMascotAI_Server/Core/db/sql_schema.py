@@ -221,9 +221,13 @@ def ensure_schema(conn) -> dict:
                     report["migrated"].append("순정 모드 → LoRA 경로 비움")
 
             # 기억 개편(2026-09-03): 롤링 요약 토글의 값을 새 이름(memory_enable)으로 옮긴 뒤 떨어뜨린다.
+            # 구 컬럼이 NULL이면(비정상 DB) 기본값 켜짐(1)으로 채운다.
             if table == "serverSettings" and "memory_summary_enable" in existing:
-                conn.execute("UPDATE serverSettings SET memory_enable = memory_summary_enable WHERE id = 1")
-                report["migrated"].append("memory_summary_enable → memory_enable")
+                moved = conn.execute(
+                    "UPDATE serverSettings SET memory_enable = COALESCE(memory_summary_enable, 1) "
+                    "WHERE id = 1").rowcount
+                if moved:
+                    report["migrated"].append("memory_summary_enable → memory_enable")
 
             # 소멸 컬럼 정리 — 새 DB에는 애초에 없고, 기존 DB에서만 1회 떨어진다.
             # (DROP COLUMN은 SQLite 3.35+ — 파이썬 3.11 내장 sqlite면 항상 지원)

@@ -180,7 +180,7 @@ def main() -> int:
         return None
 
     chat.record_log = _no_log
-    server_config.LLM.MEMORY_SUMMARY_ENABLE = False
+    server_config.LLM.MEMORY_ENABLE = False
     server_config.LLM.STREAM_CHAT = True
 
     executed: list = []
