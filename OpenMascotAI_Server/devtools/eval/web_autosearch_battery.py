@@ -2,7 +2,10 @@
 # devtools/eval/web_autosearch_battery.py
 # 자율 웹 검색 실측 배터리 (스펙 2026-09-02 §7).
 #
-# 사용법(서버 루트에서, llama-server가 DB 설정대로 떠 있어야 한다):
+# 사용법(서버 루트에서, llama-server가 DB 설정대로 떠 있어야 한다.
+#        TTS_MODE != 0이면 TTS 서버(GPT-SoVITS)도 함께 떠 있어야 한다 — _SegmentEmitter.emit이
+#        세그먼트마다 음성을 합성하므로, TTS를 끄면 first_audio는 '첫 소리'가 아니라
+#        '첫 세그먼트 프레임' 시각을 재는 값이 된다):
 #   venv/Scripts/python -m devtools.eval.web_autosearch_battery --mode chat   --character lucia
 #   venv/Scripts/python -m devtools.eval.web_autosearch_battery --mode jarvis --character hiyori --use-lora
 # 결과: devtools/eval/results/<날짜>_<mode>_<character>.json + 같은 이름 .md (스펙 부록에 붙일 표)
@@ -36,7 +39,10 @@ _SERVER_PHRASES = {p for variants in jt.TOOL_SAY.values() for p in variants}
 # ── 순수 채점부(테스트 대상) ────────────────────────────────────────────────────
 
 def classify_phrase_source(ops: list, segments: list, searched: bool) -> str:
-    """검색 턴의 한마디 출처 — 'server'(TOOL_SAY 문구) / 'model'(모델 평문) / 'none'(침묵) / 'n/a'(검색 없음)."""
+    """검색 턴의 한마디 출처 — 'server'(TOOL_SAY 문구) / 'model'(모델 평문) / 'none'(침묵) / 'n/a'(검색 없음).
+
+    모델이 우연히 TOOL_SAY와 똑같은 문장을 냈으면 'server'로 세어진다 — 참고 지표일 뿐 합격 판정에는 안 쓴다.
+    """
     if not searched:
         return "n/a"
     if "status:tool_running" not in ops:
@@ -152,6 +158,11 @@ def main() -> int:
     ap.add_argument("--use-lora", action="store_true", help="자비스 모드에서 use_lora=true로 실행")
     args = ap.parse_args()
 
+    # 측정 환경 고정 — 도구 루프는 켜고, 옛 자동 검색 스위치는 확실히 끈다(결과 JSON의 "env"에 기록).
+    os.environ["CHAT_WEB_TOOLS"] = "on"
+    os.environ.pop("AUTOSEARCH", None)
+    os.environ.pop("JARVIS_AUTOSEARCH", None)
+
     import Core.ai.llm_handler as llm_handler
     status = llm_handler.check_llm_backend_status()
     if status.get("status") != "ok":
@@ -205,7 +216,8 @@ def main() -> int:
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     stem = f"{datetime.now():%Y%m%d-%H%M}_{args.mode}_{args.character}"
     (RESULTS_DIR / f"{stem}.json").write_text(
-        json.dumps({"score": score, "pos": pos, "neg": neg}, ensure_ascii=False, indent=1), encoding="utf-8")
+        json.dumps({"score": score, "env": {"CHAT_WEB_TOOLS": "on", "AUTOSEARCH": "off"},
+                    "pos": pos, "neg": neg}, ensure_ascii=False, indent=1), encoding="utf-8")
     (RESULTS_DIR / f"{stem}.md").write_text(md, encoding="utf-8")
     print("\n" + md)
     return 0 if score["passed"] else 1

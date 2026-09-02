@@ -665,7 +665,7 @@ async def _dispatch_tool_batch(websocket: WebSocket, conn_key: str, calls: list,
     return tool_msgs
 
 
-async def _prepare_tool_context(websocket: WebSocket, conn_key: str, text: str,
+async def _prepare_tool_context(websocket: WebSocket, text: str,
                                 is_emotion: bool, img_ids: list, jarvis: dict, *,
                                 web_only: bool = False):
     """도구 루프 공통 준비 — 레거시 루프와 스트리밍 루프, 자비스 턴과 일반 채팅 턴이 공유한다.
@@ -742,7 +742,7 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
                        "모든 도구 호출이 타임아웃으로 끝납니다.")
 
     try:
-        ctx = await _prepare_tool_context(websocket, conn_key, text, is_emotion, img_ids, jarvis,
+        ctx = await _prepare_tool_context(websocket, text, is_emotion, img_ids, jarvis,
                                           web_only=web_only)
     except BaseException:
         cleanup_temp_images(_existing_image_paths(img_ids))   # 준비 단계 예외 — 임시 이미지 누수 방지
@@ -869,7 +869,7 @@ async def _run_jarvis_chat_streaming(websocket: WebSocket, data: dict, conn_key:
                        "모든 도구 호출이 타임아웃으로 끝납니다.")
 
     try:
-        ctx = await _prepare_tool_context(websocket, conn_key, text, is_emotion, img_ids, jarvis,
+        ctx = await _prepare_tool_context(websocket, text, is_emotion, img_ids, jarvis,
                                           web_only=web_only)
     except BaseException:
         cleanup_temp_images(_existing_image_paths(img_ids))   # 준비 단계 예외 — 임시 이미지 누수 방지
@@ -880,6 +880,7 @@ async def _run_jarvis_chat_streaming(websocket: WebSocket, data: dict, conn_key:
     executed = []
     stream_err = None
     preempted = False
+    final_emitted = False       # 루프를 끝낸 '마지막' LLM 호출이 문장을 하나라도 냈는가
 
     try:
         try:
@@ -902,6 +903,9 @@ async def _run_jarvis_chat_streaming(websocket: WebSocket, data: dict, conn_key:
                     break
                 calls = jarvis_tools.parse_tool_calls(msg) if use_tools else []
                 if not calls:
+                    # 도구 없이 끝난 호출 = 마무리 호출(예산 소진으로 tools를 뺀 호출도 포함).
+                    # 서버가 대신 낸 TOOL_SAY는 세지 않는다 — 이 호출이 낸 세그먼트만 본다.
+                    final_emitted = emitter.seq > seq_before
                     break
                 # 한마디가 이미 음성으로 나간 배치는 say를 명시적으로 비운다(빈 문자열 —
                 # None과 구분해 _dispatch_tool_batch의 default_say 보충을 막는다. 게이트 스펙 §2).
@@ -929,8 +933,9 @@ async def _run_jarvis_chat_streaming(websocket: WebSocket, data: dict, conn_key:
 
     was_cancelled = cancel_ev.is_set()
 
-    if not was_cancelled and stream_err is None and not emitter.emitted and executed:
-        # 도구는 돌았는데 마무리 문장이 비었다 — 침묵 대신 최소한의 보고 (기존 폴백)
+    if not was_cancelled and stream_err is None and not final_emitted and executed:
+        # 도구는 돌았는데 마지막 LLM 호출이 아무 문장도 내지 않았다 — 서버 한마디만 들려주고
+        # 침묵하는 대신 최소한의 보고를 덧붙인다 (기존 폴백, 최종 리뷰 I-1)
         await emitter.emit(_EMPTY_FINAL_FALLBACK_WEB if ctx.web_only else _EMPTY_FINAL_FALLBACK)
 
     if not emitter.emitted:

@@ -304,3 +304,20 @@ def test_mixed_batch_server_tool_phrase_then_client_tool_without_say(env, monkey
     assert segs[0] in jarvis_tools.TOOL_SAY["web_search"]
     assert segs[1] == "다 했어요!"
     assert len(ws.frames("tool_request")) == 1
+
+
+def test_silent_final_after_client_tool_gets_fallback(env):
+    """클라 도구만 돌고(한마디는 tool_request의 say로만 나가 세그먼트 0) 마무리가 비면 —
+    폴백 한 문장이 나간다(기존 동작 고정, 최종 리뷰 I-1)."""
+    env.turns.append([("message", _msg("", [("launch_app", {"name_or_path": "메모장"})]))])
+    env.turns.append([("message", _msg(""))])          # 평문도 도구도 없는 마무리 호출
+    ws = FakeWebSocket()
+
+    async def resolve_tool():
+        req = await ws.next_request()
+        tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": True, "output": "ok"})
+
+    _run(ws, {"text": "메모장 열어줘", "jarvis": _jarvis()}, during=resolve_tool)
+
+    assert [s["text"] for s in ws.frames("chat_segment")] == [chat._EMPTY_FINAL_FALLBACK]
+    assert ws.frames("chat_end")[0]["error"] == ""

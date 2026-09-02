@@ -149,6 +149,32 @@ def test_server_tool_with_model_phrase_is_not_padded(env):
     assert [s["text"] for s in ws.frames("chat_segment")] == ["날씨를 찾아볼게요.", "맑아요!"]
 
 
+def test_silent_final_after_server_phrase_gets_web_fallback(env):
+    """서버 한마디만 나가고 모델 마무리가 비면 — 침묵 대신 폴백 문장이 붙는다.
+    (emitter.emitted가 TOOL_SAY로 이미 차 있어도 '마지막 호출'이 무방출이면 폴백, 최종 리뷰 I-1)"""
+    env.turns.append([("message", _msg("", [("web_search", {"query": "q"})]))])
+    env.turns.append([("message", _msg(""))])          # 평문도 도구도 없이 끝난 마무리 호출
+    ws = FakeWebSocket()
+    _run(ws, {"text": "오늘 서울 날씨 어때?"})
+
+    segs = [s["text"] for s in ws.frames("chat_segment")]
+    assert segs[0] in jt.TOOL_SAY["web_search"]
+    assert segs[1] == chat._EMPTY_FINAL_FALLBACK_WEB
+    assert len(segs) == 2
+    assert ws.frames("chat_end")[0]["error"] == ""
+
+
+def test_model_final_text_suppresses_fallback(env):
+    """마무리 호출이 한 문장이라도 냈으면 폴백을 덧붙이지 않는다."""
+    env.turns.append([("message", _msg("", [("web_search", {"query": "q"})]))])
+    env.turns.append([("content", "맑아요! "), ("message", _msg("맑아요! "))])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "오늘 서울 날씨 어때?"})
+
+    segs = [s["text"] for s in ws.frames("chat_segment")]
+    assert segs[-1] == "맑아요!" and chat._EMPTY_FINAL_FALLBACK_WEB not in segs
+
+
 def test_second_silent_batch_gets_its_own_phrase(env, monkeypatch):
     """검색 뒤 침묵한 채 read_webpage를 또 부르면 그 배치에도 한마디가 붙는다."""
     monkeypatch.setattr(chat.web_tools, "read_page",
@@ -291,7 +317,7 @@ def test_prepare_tool_context_web_only_uses_the_real_builder(monkeypatch):
     monkeypatch.delenv("JARVIS_AUTOSEARCH", raising=False)
     ws = FakeWebSocket()
 
-    ctx = asyncio.run(chat._prepare_tool_context(ws, "c1", "오늘 환율 알려줘", False, [], {},
+    ctx = asyncio.run(chat._prepare_tool_context(ws, "오늘 환율 알려줘", False, [], {},
                                                  web_only=True))
     assert [t["function"]["name"] for t in ctx.tools] == ["web_search", "read_webpage"]
     assert ctx.use_lora is True and ctx.max_calls == 3 and ctx.web_only is True
