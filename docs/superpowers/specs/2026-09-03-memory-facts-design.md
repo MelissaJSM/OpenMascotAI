@@ -210,7 +210,8 @@ system(요지, 구현 시 문구 다듬기 가능):
 3. 시점이 중요한 사실(약속·일정·사건)은 그 대화의 날짜를 기준으로 절대 날짜(YYYY-MM-DD)를 내용에
    포함합니다. "내일"·"다음주" 같은 상대 표현은 절대 날짜로 바꿉니다.
 4. [현재 기억 목록]과 겹치면 add하지 말고, 바뀐 내용이면 그 id로 update합니다. 더는 사실이 아니게 된
-   항목은 delete합니다. 단, 표시가 [직접 작성]인 항목은 delete하지 마십시오.
+   항목은 delete합니다. 단, 표시가 [직접 작성]인 항목은 update·delete 모두 하지 마십시오.
+   [사용자가 직접 남긴 기억]에 이미 있는 내용은 add하지 않습니다.
 5. 기억 목록이 상한에 가까우면 비슷한 항목을 update로 합치고 사소한 항목을 delete하십시오.
 6. 새로 기억할 것이 없으면 세 배열을 모두 비워 둡니다.
 ```
@@ -247,7 +248,7 @@ def validate_patch(raw: dict, facts: list, max_count: int, max_chars: int) -> Pa
 - category: `FACT_CATEGORIES` 밖이면 `other`.
 - add: 기존 사실 또는 같은 패치 안의 다른 add와 content가 정확히 같으면 건너뛴다. 적용 후 총 건수가
   `max_count`를 넘는 add는 버리고 경고 로그(모델에게는 프롬프트 규칙 5로 병합을 유도).
-- update: 없는 id는 무시. `user` 사실도 갱신할 수 있으나 origin은 유지한다.
+- update: 없는 id는 무시. `user` 사실은 update·delete 모두 무시한다(user-note 스펙).
 - delete: 없는 id는 무시. `origin == "user"`는 무시하고 경고 로그.
 
 ```python
@@ -331,7 +332,7 @@ def run_memory_request(messages, cancel=None) -> str:
 |---|---|
 | `fetch_logs_for_extraction(after_id, limit)` | `id > ? AND assistant != ''` 오래된 순 `LIMIT ?`; 컬럼 `id, user, assistant, userTime` |
 | `fetch_facts()` | 전체 사실 + 각 사실의 `sources`(log_id 오름차순 목록). id 오름차순 |
-| `apply_fact_patch(patch, source_log_ids, watermark, expected_watermark=None)` | 한 트랜잭션: add(origin=extracted, 출처=source_log_ids 전부), update(content·updated_at; extracted면 출처에 source_log_ids 추가), delete(사실+출처), `last_fact_log_id = watermark`. 실패 시 롤백·False. `expected_watermark`가 주어지면 워터마크 갱신을 CAS(`WHERE last_fact_log_id = ?`)로 하고, LLM 호출 중 워터마크가 움직였으면(로그 전체 삭제의 0 리셋 등) 롤백·False — 호출부는 워터마크를 다시 읽어 바뀌었으면 실패로 세지 않고 패치만 폐기한다 |
+| `apply_fact_patch(patch, source_log_ids, watermark, expected_watermark=None)` | 한 트랜잭션: add(origin=extracted, 출처=source_log_ids 전부), update(content·updated_at; extracted면 출처에 source_log_ids 추가 — update 구문은 `origin='extracted'`로 제한되어 `user` 사실은 애초에 대상이 되지 않는다), delete(사실+출처), `last_fact_log_id = watermark`. 실패 시 롤백·False. `expected_watermark`가 주어지면 워터마크 갱신을 CAS(`WHERE last_fact_log_id = ?`)로 하고, LLM 호출 중 워터마크가 움직였으면(로그 전체 삭제의 0 리셋 등) 롤백·False — 호출부는 워터마크를 다시 읽어 바뀌었으면 실패로 세지 않고 패치만 폐기한다 |
 | `advance_fact_watermark(log_id)` | 워터마크만 전진 |
 | `insert_fact(content, category)` | origin=user, 출처 없음. 새 id 반환 |
 | `update_fact(fact_id, content=None, category=None)` | 값 갱신 + `origin='user'` + 출처 전부 삭제. 없는 id면 False |
@@ -351,7 +352,7 @@ def run_memory_request(messages, cancel=None) -> str:
 | 로그 전체 삭제 | 클라 `log_delete_all`, 웹 DB 탭 [대화 로그 초기화] | 전부 | 전부 삭제 | 유지 |
 | 기억 전체 초기화 | 웹 기억 탭 전용 버튼 | 불변 | 전부 삭제 | 전부 삭제 |
 | 사실 수정(웹) | 기억 탭 | 불변 | `user`로 전환, 출처 제거 | 갱신 |
-| 모델 패치 | 추출 워커 | 불변 | add/update/delete | update만 가능, delete 무시 |
+| 모델 패치 | 추출 워커 | 불변 | add/update/delete | update·delete 모두 무시(사용자 메모 스펙 2026-09-03 user-note에서 잠금) |
 
 클라이언트 코드는 변경하지 않는다. WS op 3종(`log_query`/`log_delete`/`log_delete_all`)의 응답
 계약도 불변이다.
@@ -444,6 +445,7 @@ DB 브라우저: `memoryFacts`·`memoryFactSources`는 조회만 된다. `_BROWS
 
 ## 15. 범위 밖·후속 후보
 
+- 직접 남기는 기억(user_note) 도입됨 — 별도 스펙 `2026-09-03-memory-user-note-design.md`.
 - 임베딩 기반 과거 로그 회상(접근 C).
 - 관찰·알림 프롬프트에 사실 블록 주입.
 - 클라이언트 설정창에서 기억 보기.

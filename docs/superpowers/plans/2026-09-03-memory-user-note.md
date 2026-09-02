@@ -20,7 +20,7 @@
 - Modify: `Core/db/sql_schema.py` (memoryState 컬럼), `Core/db/sql_memory.py` (메서드 2개, update 문 조건), `Core/runtime/server_config.py` (상수), `Core/ai/memory.py`
 - Test: `tests/db/test_sql_memory.py`, `tests/db/test_memory.py`, `tests/runtime/test_server_config.py`
 
-- [ ] **Step 1: 실패 테스트 작성**
+- [x] **Step 1: 실패 테스트 작성**
 
 `tests/db/test_sql_memory.py` 끝에 추가:
 
@@ -115,9 +115,9 @@ def test_validate_patch_ignores_update_on_user_fact():
 
 `tests/runtime/test_server_config.py::test_memory_constants_exist`에 `assert server_config.LLM.MEMORY_USER_NOTE_MAX_CHARS == 2000` 추가.
 
-- [ ] **Step 2: 실패 확인** — `$PY -m pytest tests/db tests/runtime -q -k "user_note or user_fact or ignores_update"` → FAIL.
+- [x] **Step 2: 실패 확인** — `$PY -m pytest tests/db tests/runtime -q -k "user_note or user_fact or ignores_update"` → FAIL.
 
-- [ ] **Step 3: 구현**
+- [x] **Step 3: 구현**
 
 `Core/db/sql_schema.py` memoryState 컬럼에 `"user_note": "TEXT DEFAULT ''",   # 사용자가 직접 남긴 기억(스펙 2026-09-03 user-note) — 로그·사실 삭제와 무관` 추가(`last_fact_log_id` 다음). 시드 SQL은 기본값에 맡긴다(변경 없음).
 
@@ -192,8 +192,8 @@ def format_user_note_block(note) -> str:
 - `validate_patch` update 루프: `fid`가 user 항목이면 `print(f"⚠️ [기억] 직접 작성 항목 #{fid} 갱신 요청 무시")` 후 `continue`(delete와 같은 자리, `seen_update_ids` 검사 뒤).
 - `run_pending_extraction`: `facts = db.fetch_facts()` 다음에 `user_note = db.fetch_user_note()`, `build_extract_messages(facts, pairs, user_note=user_note)`.
 
-- [ ] **Step 4: 통과 + 전체** — `$PY -m pytest tests/db tests/runtime -q` → PASS; `$PY -m pytest -q` → PASS.
-- [ ] **Step 5: 커밋** — `git add Core/db/sql_schema.py Core/db/sql_memory.py Core/runtime/server_config.py Core/ai/memory.py tests/db/test_sql_memory.py tests/db/test_memory.py tests/runtime/test_server_config.py` / `feat(server/memory): 직접 남기는 기억(user_note) — 별도 프롬프트 블록·추출 읽기 전용·직접 작성 항목 갱신 잠금`
+- [x] **Step 4: 통과 + 전체** — `$PY -m pytest tests/db tests/runtime -q` → PASS; `$PY -m pytest -q` → PASS.
+- [x] **Step 5: 커밋** — `git add Core/db/sql_schema.py Core/db/sql_memory.py Core/runtime/server_config.py Core/ai/memory.py tests/db/test_sql_memory.py tests/db/test_memory.py tests/runtime/test_server_config.py` / `feat(server/memory): 직접 남기는 기억(user_note) — 별도 프롬프트 블록·추출 읽기 전용·직접 작성 항목 갱신 잠금`
 
 ---
 
@@ -203,7 +203,7 @@ def format_user_note_block(note) -> str:
 - Modify: `Core/manager/memory_service.py`, `Core/manager/routes/memory.py`
 - Test: `tests/manager/test_memory_service.py`, `tests/manager/test_manager_app.py`
 
-- [ ] **Step 1: 실패 테스트**
+- [x] **Step 1: 실패 테스트**
 
 `tests/manager/test_memory_service.py` 끝에(기존 `db` 픽스처 사용):
 
@@ -239,8 +239,8 @@ def test_user_note_failures_are_reported(monkeypatch):
 
 `tests/manager/test_manager_app.py`의 `test_memory_routes_are_wired_to_memory_service`에 두 배선 추가: monkeypatch `get_user_note` → `calls.append("note_get") or {"ok": True, "note": "n", "max_chars": 2000}`, `save_user_note` → `lambda note: calls.append(("note_save", note)) or {"ok": True, "length": 1}`; 요청 `c.get("/api/memory/note").json()["note"] == "n"`, `c.put("/api/memory/note", json={"note": "새 메모"}).json()["ok"] is True`; `calls` 기대 목록 끝에 `"note_get", ("note_save", "새 메모")` 추가.
 
-- [ ] **Step 2: 실패 확인** — `$PY -m pytest tests/manager -q -k note` → FAIL.
-- [ ] **Step 3: 구현**
+- [x] **Step 2: 실패 확인** — `$PY -m pytest tests/manager -q -k note` → FAIL.
+- [x] **Step 3: 구현**
 
 `memory_service.py`에 추가:
 
@@ -289,8 +289,8 @@ def save_user_note(note) -> dict:
 ```
 헤더 주석에 메모 경로 추가.
 
-- [ ] **Step 4: 통과 + 전체** — `$PY -m pytest tests/manager -q` → PASS; `$PY -m pytest -q` → PASS.
-- [ ] **Step 5: 커밋** — `feat(manager): 사용자 메모 API(/api/memory/note GET·PUT) — 상한·정규화·거부`
+- [x] **Step 4: 통과 + 전체** — `$PY -m pytest tests/manager -q` → PASS; `$PY -m pytest -q` → PASS.
+- [x] **Step 5: 커밋** — `feat(manager): 사용자 메모 API(/api/memory/note GET·PUT) — 상한·정규화·거부`
 
 ---
 
@@ -299,7 +299,7 @@ def save_user_note(note) -> dict:
 **Files:**
 - Modify: `Ui/web/js/tabs/memory.js`, `tests/test_web_ui_static.py`
 
-- [ ] **Step 1: 정적 테스트** — `test_memory_tab_contract`의 needle 목록에 `"mem-note"`, `"mem-note-save"`, `"mem-note-count"`, `'"/api/memory/note"'`, `"api.put("` 추가. 새 테스트:
+- [x] **Step 1: 정적 테스트** — `test_memory_tab_contract`의 needle 목록에 `"mem-note"`, `"mem-note-save"`, `"mem-note-count"`, `'"/api/memory/note"'`, `"api.put("` 추가. 새 테스트:
 
 ```python
 def test_memory_tab_note_uses_textarea_value_only():
@@ -309,8 +309,8 @@ def test_memory_tab_note_uses_textarea_value_only():
     assert re.search(r"innerHTML\s*=.*note", src) is None
 ```
 
-- [ ] **Step 2: 실패 확인** — `$PY -m pytest tests/test_web_ui_static.py -q` → FAIL.
-- [ ] **Step 3: 구현** — 첫 카드의 안내문 `<div class="row"><span class="muted">…` 바로 위에:
+- [x] **Step 2: 실패 확인** — `$PY -m pytest tests/test_web_ui_static.py -q` → FAIL.
+- [x] **Step 3: 구현** — 첫 카드의 안내문 `<div class="row"><span class="muted">…` 바로 위에:
 
 ```html
       <div class="row">
@@ -337,13 +337,13 @@ JS:
 - `async function saveNote()`: `api.put("/api/memory/note", { note: textarea.value })` → `!out.ok`면 `log(\`메모 저장 실패: ${out.error}\`, "log-error")`, 성공이면 `log(\`메모 저장 (${out.length}자)\`, "log-success")` 후 `loadNote()`.
 - 텍스트 값은 `textarea.value`로만 다룬다(innerHTML 금지).
 
-- [ ] **Step 4: 통과 + 전체 + 스모크** — `$PY -m pytest tests/test_web_ui_static.py -q` → PASS; `$PY -m pytest -q` → PASS. 이전 CDP 스모크 방식으로 메모 입력·저장·새로고침 후 값 유지·2,001자 거부 로그 확인(불가 환경이면 명시).
-- [ ] **Step 5: 커밋** — `feat(ui): 기억 탭에 '직접 남기는 기억' 메모 상자(저장·글자 수·안내)`
+- [x] **Step 4: 통과 + 전체 + 스모크** — `$PY -m pytest tests/test_web_ui_static.py -q` → PASS; `$PY -m pytest -q` → PASS. 이전 CDP 스모크 방식으로 메모 입력·저장·새로고침 후 값 유지·2,001자 거부 로그 확인(불가 환경이면 명시).
+- [x] **Step 5: 커밋** — `feat(ui): 기억 탭에 '직접 남기는 기억' 메모 상자(저장·글자 수·안내)`
 
 ---
 
 ### Task 4: 문서·최종 검증
 
-- [ ] 스펙 §8 실측 체크리스트는 사용자 몫으로 유지. 계획 체크박스 `[x]`. 이전 스펙 `2026-09-03-memory-facts-design.md` §15에 "직접 남기는 기억(user_note) 도입됨 — 별도 스펙" 한 줄.
+- [x] 스펙 §8 실측 체크리스트는 사용자 몫으로 유지. 계획 체크박스 `[x]`. 이전 스펙 `2026-09-03-memory-facts-design.md` §15에 "직접 남기는 기억(user_note) 도입됨 — 별도 스펙" 한 줄.
 - [ ] `$PY -m pytest -q` 전량 통과, `git status` 깨끗(`error.png` 제외).
 - [ ] 커밋 `docs: 사용자 메모 계획 체크·기억 스펙 §15 갱신` → main ff 병합 → 브랜치 삭제.

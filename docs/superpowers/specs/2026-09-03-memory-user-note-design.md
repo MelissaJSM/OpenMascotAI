@@ -72,12 +72,18 @@ def format_user_note_block(note: str) -> str
 합친다. 반환 시그니처 `(messages, memory_block)`와 `llm_prompts`의 주입 방식은 불변. 메모는 저장 시에만
 바뀌므로 KV 캐시 프리픽스는 편집 시 1회만 깨진다.
 
+메모 블록의 토큰은 히스토리 예산(`HISTORY_BUDGET_RATIO`)에서 차감한다(하한은 예산의 절반). 메모는
+저장 시에만 바뀌므로 트리밍 경계 안정성에는 영향이 없다.
+
 ### 4-3. 추출
 
 - `build_extract_messages(facts, pairs, user_note="")`: `[현재 기억 목록]` 앞에
   `[사용자가 직접 남긴 기억 — 편집 불가, 같은 내용을 add하지 마십시오]\n{note}` 절을 넣는다(메모가 비면 생략).
-- `EXTRACT_SYSTEM_PROMPT` 규칙 4를 "표시가 [직접 작성]인 항목은 update·delete 모두 하지 마십시오"로 바꾼다.
+- `EXTRACT_SYSTEM_PROMPT` 규칙 4를 "표시가 [직접 작성]인 항목은 update·delete 모두 하지 마십시오"로 바꾸고,
+  "[사용자가 직접 남긴 기억]에 이미 있는 내용은 add하지 않습니다." 문장을 덧붙인다.
 - `validate_patch`: `origin == "user"`인 항목의 update는 무시하고 경고 로그(delete와 같은 취급).
+- `validate_patch(raw, facts, max_count, max_chars, user_note="")` — 메모 줄과 정제 후 완전 일치하는
+  add는 무시(근사 일치는 범위 밖).
 - `run_pending_extraction`: `db.fetch_user_note()`를 읽어 `build_extract_messages`에 넘긴다.
 
 ## 5. 관리 API (`Core/manager/memory_service.py`, `Core/manager/routes/memory.py`)
@@ -88,6 +94,7 @@ def format_user_note_block(note: str) -> str
 | `PUT /api/memory/note` | `{note}` | `{ok, error, length}` — 문자열이 아니거나 `max_chars` 초과면 `ok:false`; 앞뒤 공백 strip·CRLF→LF 정규화 후 저장 |
 
 서비스 함수 `get_user_note()`·`save_user_note(note)`; 실패는 `{ok:false, error}`(기존 관례).
+`get_user_note()`는 DB 열기 실패 시 `{ok:false, error:"DB 파일을 열 수 없습니다"}`.
 
 ## 6. 웹 UI (`Ui/web/js/tabs/memory.js`)
 
@@ -98,6 +105,7 @@ def format_user_note_block(note: str) -> str
 - 안내문: "사용자에 관한 사실만 적으세요(이름·가족·반려동물·일정 등). 캐릭터의 말투·행동 지시는 캐릭터 탭의
   컨셉에 적습니다. 이 메모는 로그 삭제·기억 초기화와 무관하게 항상 프롬프트에 원문 그대로 들어갑니다."
 - 저장은 기존 `withBusy` 직렬화·버튼 disabled 규칙을 따른다. 값은 `textarea.value`로만 다룬다(innerHTML 금지).
+- 사실 편집·새로고침으로 다시 읽을 때 저장하지 않은 변경이 있으면 덮어쓰지 않고 경고를 남긴다(`noteLoaded`).
 - `tests/test_web_ui_static.py`에 계약 문자열(`mem-note`, `mem-note-save`, `"/api/memory/note"`, `api.put(`) 고정.
 
 ## 7. 테스트
@@ -117,10 +125,12 @@ def format_user_note_block(note: str) -> str
 2. 메모에 "사용자의 고양이 이름은 복실이다"를 적고 저장 → 새 대화에서 "내 고양이 이름?" → 복실이.
 3. 5턴 대화 뒤 기억 탭에 "복실이" 관련 사실이 **중복 추가되지 않음**.
 4. 클라 로그 전체 삭제 → 메모 유지. 기억 전체 초기화 → 메모 유지.
-5. 2,001자 저장 시 거부 메시지.
+5. 2,001자 저장 시 거부 메시지. 브라우저 `textarea`의 `maxlength=2000`이 입력 자체를 막으므로 UI로는
+   재현할 수 없다 — API 테스트나 curl로 서버 측 거부를 확인한다.
 
 ## 9. 범위 밖
 
 - 메모의 버전 이력·되돌리기.
 - 메모를 항목으로 자동 분해.
 - 관찰·알림 프롬프트에 메모 주입(사실 블록과 같은 후속 후보).
+- 메모 안의 특수 토큰(`<end_of_turn>` 등) 제거 — 저장소 전체 정책과 함께 결정.
