@@ -50,6 +50,12 @@ namespace OpenMascotAI.Server
         [SerializeField] private string asrUrl;
         [Tooltip("ASR 설정/준비 상태 조회 URL")]
         [SerializeField] private string asrStatusUrl;
+        [Tooltip("화자 등록(샘플 5개 업로드) URL")]
+        [SerializeField] private string speakerEnrollUrl;
+        [Tooltip("화자 보정(샘플 1개 업로드) URL")]
+        [SerializeField] private string speakerCalibrateUrl;
+        [Tooltip("화자 등록 삭제 URL")]
+        [SerializeField] private string speakerDeleteUrl;
 
         [Header("WebSocket Configuration")]
         [Tooltip("연결 타임아웃 (초)")]
@@ -236,6 +242,9 @@ namespace OpenMascotAI.Server
             uploadImageUrl = u.UploadImage;
             asrUrl = u.Asr;
             asrStatusUrl = u.AsrStatus;
+            speakerEnrollUrl = u.SpeakerEnroll;
+            speakerCalibrateUrl = u.SpeakerCalibrate;
+            speakerDeleteUrl = u.SpeakerDelete;
         }
 
         #endregion

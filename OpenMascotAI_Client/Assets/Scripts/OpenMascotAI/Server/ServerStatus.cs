@@ -97,7 +97,7 @@ namespace OpenMascotAI.Server
         [Tooltip("판정 성공 여부")]
         public bool ok;
 
-        [Tooltip("판정 코드 (ok/silent/disabled/not_ready/error/non_korean)")]
+        [Tooltip("판정 코드 (ok/silent/disabled/not_ready/error/non_korean/not_owner/bad_format/speaker_error)")]
         public string code;
 
         [Tooltip("인식된 텍스트")]
@@ -105,6 +105,9 @@ namespace OpenMascotAI.Server
 
         [Tooltip("감지된 언어")]
         public string language;
+
+        [Tooltip("화자 판정 유사도 (판정 안 했으면 -1)")]
+        public float similarity = -1f;
     }
 
     /// <summary>
@@ -118,6 +121,56 @@ namespace OpenMascotAI.Server
 
         [Tooltip("ASR 모델이 요청을 처리할 준비가 되었는지 여부")]
         public bool ready;
+
+        [Tooltip("현재 모델로 등록된 화자가 있는지 여부")]
+        public bool speaker_enrolled;
+
+        [Tooltip("등록은 있으나 화자 모델이 바뀌어 재등록이 필요한지 여부")]
+        public bool speaker_stale;
+
+        [Tooltip("서버에 화자 임베딩 모델이 설치되어 판정 가능한지 여부")]
+        public bool speaker_ready;
+    }
+
+    /// <summary>
+    /// 서버 /asr/speaker/enroll 응답(등록 샘플 5개 업로드 결과)을 담는 클래스입니다.
+    /// </summary>
+    [Serializable]
+    public class SpeakerEnrollResponse
+    {
+        [Tooltip("등록 성공 여부")]
+        public bool ok;
+
+        [Tooltip("결과 코드 (ok/count/bad_format/too_short/inconsistent/speaker_error/error)")]
+        public string code;
+
+        [Tooltip("bad_format·too_short·inconsistent일 때 문제 샘플 번호 (없으면 -1)")]
+        public int index = -1;
+
+        [Tooltip("등록에 쓰인 샘플 수")]
+        public int sample_count;
+
+        [Tooltip("서버가 권장하는 엄격도 임계값")]
+        public float suggested_threshold;
+    }
+
+    /// <summary>
+    /// 서버 /asr/speaker/calibrate 응답(보정 샘플 1개 업로드 결과)을 담는 클래스입니다.
+    /// </summary>
+    [Serializable]
+    public class SpeakerCalibrateResponse
+    {
+        [Tooltip("보정 성공 여부")]
+        public bool ok;
+
+        [Tooltip("결과 코드 (ok/not_enrolled/bad_format/too_short/speaker_error)")]
+        public string code;
+
+        [Tooltip("등록 화자와의 유사도")]
+        public float similarity;
+
+        [Tooltip("서버가 권장하는 엄격도 임계값")]
+        public float suggested_threshold;
     }
 
     // [DTO Definition]

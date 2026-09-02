@@ -16,12 +16,17 @@ namespace OpenMascotAI.Server.Protocol
         public string UploadImage { get; }
         public string Asr { get; }
         public string AsrStatus { get; }
+        public string SpeakerEnroll { get; }
+        public string SpeakerCalibrate { get; }
+        public string SpeakerDelete { get; }
 
         private ServerUrls(string ws, string audioBase, string restart, string health,
-                           string uploadImage, string asr, string asrStatus)
+                           string uploadImage, string asr, string asrStatus,
+                           string speakerEnroll, string speakerCalibrate, string speakerDelete)
         {
             Ws = ws; AudioBase = audioBase; Restart = restart; Health = health;
             UploadImage = uploadImage; Asr = asr; AsrStatus = asrStatus;
+            SpeakerEnroll = speakerEnroll; SpeakerCalibrate = speakerCalibrate; SpeakerDelete = speakerDelete;
         }
 
         public const string DefaultIp = "localhost";
@@ -49,7 +54,10 @@ namespace OpenMascotAI.Server.Protocol
                 health: $"http://{ip}:{port}/health",
                 uploadImage: $"http://{ip}:{port}/upload/image",
                 asr: $"http://{ip}:{port}/asr",
-                asrStatus: $"http://{ip}:{port}/asr/status");
+                asrStatus: $"http://{ip}:{port}/asr/status",
+                speakerEnroll: $"http://{ip}:{port}/asr/speaker/enroll",
+                speakerCalibrate: $"http://{ip}:{port}/asr/speaker/calibrate",
+                speakerDelete: $"http://{ip}:{port}/asr/speaker");
         }
     }
 }

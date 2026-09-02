@@ -16,6 +16,9 @@ namespace OpenMascotAI.Server.Protocol.Tests
             Assert.That(u.UploadImage, Is.EqualTo("http://127.0.0.1:3545/upload/image"));
             Assert.That(u.Asr, Is.EqualTo("http://127.0.0.1:3545/asr"));
             Assert.That(u.AsrStatus, Is.EqualTo("http://127.0.0.1:3545/asr/status"));
+            Assert.That(u.SpeakerEnroll, Is.EqualTo("http://127.0.0.1:3545/asr/speaker/enroll"));
+            Assert.That(u.SpeakerCalibrate, Is.EqualTo("http://127.0.0.1:3545/asr/speaker/calibrate"));
+            Assert.That(u.SpeakerDelete, Is.EqualTo("http://127.0.0.1:3545/asr/speaker"));
         }
 
         [Test]
