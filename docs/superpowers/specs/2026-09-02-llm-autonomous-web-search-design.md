@@ -1,7 +1,7 @@
 # LLM 자율 웹 검색 설계 — ONNX 라우터 퇴역과 "찾아볼게요" 한마디
 
 - 작성일: 2026-09-02
-- 상태: 설계 승인(사용자 대화로 확정), 구현 전
+- 상태: 1단계(서버) 구현 완료 2026-09-02(브랜치 feature/web-autosearch, 1360 tests) — 2단계(데이터셋·노트북) 진행 중
 - 관련 스펙: `2026-08-22-jarvis-mode-design.md`(부록 A LoRA·부록 B 자동검색·부록 D say),
   `2026-08-31-jarvis-streaming-gate-design.md`(§2 say 계약·§3-3 루프),
   `2026-08-31-chat-streaming-pipeline-design.md`(chat_segment/chat_end)
@@ -37,7 +37,7 @@
 | 검색 통지 | 전용 op 없음. 자동 RAG는 `processing` 안에서 조용히 수행. 도구 경로만 `tool_running` + 10s 하트비트 |
 | LoRA | 자비스 턴 `use_lora` 기본 False(요청별 scale 0). 재학습 Qwen3.8 LoRA는 LoRA ON에서 도구 20/20(채택본) |
 | 데이터셋 | HF `MelissaJ/ProjectLucia_Hera`·`MelissaJ/SampleToHiyori`. `tools` config train 5,031 / eval 271 (양쪽 동일 구조). 행 = `messages`(JSON, system 포함)·`tools`(JSON, 행별 도구 부분집합)·`kind`·`judge_*`. 웹 행 594(`web_search` 347·`read_webpage` 95·둘 다 92·`web_search_open` 60). **tool_calls 앞 content는 711건 전부 빈 문자열** |
-| 데이터셋 system | 이미 현행 10줄 `[자비스 모드]`(2026-08-29 재푸시). `llm_prompts.py` L205-208의 "아직 6줄" 주석은 낡은 것 |
+| 데이터셋 system | 이미 현행 10줄 `[자비스 모드]`(2026-08-29 재푸시). `llm_prompts.py` L205-208의 "아직 6줄" 낡은 주석은 1단계에서 정정됨 |
 | 노트북 | `C:\Users\USERNAME\PycharmProjects\colab_finetune` 6종(Gemma4/Qwen38 × Lucia/Hiyori × colab/local). `JARVIS_SYSTEM_ADDENDUM` 상수 보유, `build_base_rows`가 default 행 50%에 무작위 도구 5~15개 + 자비스 문구를 얹음(잡담엔 호출 안 함 학습) |
 
 ## 2. 전체 구조
@@ -231,8 +231,30 @@ system 끝에 WEB 추가. 검증: 모든 행의 system이 `JARVIS_SYSTEM_ADDENDU
 | 모델 문구 비율 | 참고 지표만 기록 |
 | 첫 소리 지연 | 기존 스트리밍과 동급(2초대) |
 | 자비스 회귀 | 도구 20/20, 잡담 오호출 ≤1/20 |
+| 역할극 누출 | 최종 답변에 "user:"/"assistant:" 류 역할 표식이 새지 않음 | 0/40 |
 
 두 캐릭터 모두 통과해야 §8로 간다. 결과는 이 문서 부록으로 추가한다.
+
+## 7-1. 1단계 구현 중 확정된 사항(2026-09-02)
+
+- 환경변수: `AUTOSEARCH`(기본 off, 별칭 `JARVIS_AUTOSEARCH`, 빈 값은 기본값으로 취급) / `CHAT_WEB_TOOLS`(기본 on,
+  off면 도구 없는 옛 순수 대화 경로). 기동 로그에 라우터 로드 여부 1줄.
+- 일반 채팅(web_only) 루프: `_prepare_tool_context(web_only=True)` → 도구 2개·예산 3·`use_lora=True`.
+  **이미지가 첨부된 턴은 web_only에서 매 LLM 호출에 이미지를 유지**한다(자비스는 첫 호출만 — 도구 왕복 뒤
+  답변 호출에서 이미지가 사라지던 문제 방지).
+- web_only에서 모델이 카탈로그의 클라이언트 도구(예: `launch_app`)를 환각하면 왕복·한마디 없이
+  `{"ok": false, "error": "tool_not_available"}`로 되돌린다(`_dispatch_tool_batch(server_only=True)`).
+- 한마디 소비 규칙(편차): 서버 실행 도구는 **실제로 문구를 방출한 경우에만** `say_pending`을 소비한다.
+  레거시 비스트리밍에서 `[web_search, launch_app]` 배치의 모델 평문이 뒤따르는 클라 도구의 `say`로 전달되는
+  기존 계약을 지키기 위해서다(테스트 `test_say_is_kept_for_the_first_client_tool_after_a_server_tool`).
+- 알려진 부수 변화(코드 미변경, 실측 시 관찰 항목): (1) 도구 루프는 `JARVIS_STOP_TOKENS`(`"user:"` 미포함)를
+  쓰므로 일반 채팅도 `"user:"`에서 멈추지 않는다 — 역할극 누출이 실측에서 보이면 후속 조치. (2) 도구 2개
+  정의만큼(수백 토큰) 일반 채팅의 히스토리 예산이 줄어든다. (3) 대화 로그(DB·로그 창)에 `[도구]
+  web_search(...)` 요약 줄이 남는다(프롬프트 히스토리에서는 `memory.strip_tool_summary`가 걷어낸다).
+  (4) 도구가 돌았는데 마무리 문장이 비면 web_only는 `"찾아본 내용을 정리하지 못했어요. 다시 한번 물어봐
+  주세요."`로 대신 말한다.
+- 개발 도구 패키지는 `devtools/`(초안의 `tools/`는 `Lib/GptSoVits/tools`와 이름이 충돌해 개명). 실측 배터리 =
+  `devtools/eval/web_autosearch_battery.py`, 실행 전 llama-server 헬스체크.
 
 ## 8. 라우터 삭제 커밋(실측 통과 후, 별도)
 
