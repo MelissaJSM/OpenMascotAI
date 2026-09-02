@@ -27,7 +27,7 @@ MIN_SAMPLE_SECONDS = 2.0      # 등록·보정 샘플 최소 길이(too_short)
 THRESHOLD_MIN = 0.30
 THRESHOLD_MAX = 0.80
 THRESHOLD_DEFAULT = 0.55
-CALIBRATE_MARGIN = 0.05       # 추천 임계값 = 유사도 최솟값 - 여유 (배터리 실측 후 조정)
+CALIBRATE_MARGIN = 0.10       # 추천 임계값 = 유사도 최솟값 - 여유. 0.05→0.10(2026-09-02 실측: 낭독 탐침 0.67 vs 자연 발화 0.59~0.61)
 CONSISTENCY_MIN = 0.30        # 등록 샘플이 나머지와 이보다 덜 닮으면 inconsistent
 WINDOW_SECONDS = 2.0
 HOP_SECONDS = 1.0
