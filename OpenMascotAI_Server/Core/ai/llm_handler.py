@@ -108,8 +108,12 @@ class LLMCancelled(Exception):
 def _call_llama_server_cancellable(payload: dict, cancel) -> dict:
     """비스트리밍 요청을 stream:true로 받아 같은 응답 모양({"choices":[{"message":…}]})으로 조립한다.
 
-    조각 경계마다 cancel(threading.Event 호환 — is_set())을 보고, 세트되면 SSE 제너레이터를 닫아
-    (with requests.post 블록 종료 → 연결 close → llama-server가 슬롯을 회수) LLMCancelled을 던진다.
+    취소는 두 지점에서 관찰된다 — ① 델타 경계(조각 사이, 이 함수의 루프)와
+    ② 다음 청크를 기다리며 블록된 동안(프롬프트 평가 구간 — _stream_llm_sse_deltas
+    내부 워처 스레드가 응답을 close해 깨운다). 스트림이 [DONE]으로 정상 종료됐다면
+    그 이후 cancel이 세트돼 있어도 결과를 그대로 돌려준다 — 조기 종료(취소로 끊긴
+    경우)일 때만 LLMCancelled을 던진다. finish_reason은 실제 종료 청크 값을 그대로
+    보존한다(관찰 모드의 "reasoning이 토큰 소진" 진단 등 하류 로직이 의존한다).
     관찰·알림·요약처럼 '사용자 chat에 양보'해야 하는 백그라운드 호출 전용 — 채팅 스트리밍은 자기
     제너레이터(generate_chat_response_stream / stream_jarvis_turn)를 쓴다.
     """
@@ -117,52 +121,97 @@ def _call_llama_server_cancellable(payload: dict, cancel) -> dict:
     payload["stream"] = True
     assembler = _ToolCallAssembler()
     parts = []
-    gen = _stream_llm_sse_deltas(payload)
+    meta = {}
+    gen = _stream_llm_sse_deltas(payload, meta=meta, cancel=cancel)
     try:
         for delta in gen:
             if cancel.is_set():
+                print("🛑 LLM 호출 취소 — 사용자 chat에 양보")
                 raise LLMCancelled()
             if delta.get("tool_calls"):
                 assembler.feed(delta["tool_calls"])
             piece = delta.get("content") or ""
             if piece:
                 parts.append(piece)
+        if cancel.is_set() and not meta.get("finished_normally"):
+            print("🛑 LLM 호출 취소 — 사용자 chat에 양보")
+            raise LLMCancelled()
     finally:
-        gen.close()
+        try:
+            gen.close()
+        except Exception:
+            pass
     message = {"role": "assistant", "content": "".join(parts)}
     tool_calls = assembler.result()
     if tool_calls:
         message["tool_calls"] = tool_calls
-    return {"choices": [{"message": message, "finish_reason": "stop"}]}
+    return {"choices": [{"message": message, "finish_reason": meta.get("finish_reason")}]}
 
 
-def _stream_llm_sse_deltas(payload):
+def _stream_llm_sse_deltas(payload, meta=None, cancel=None):
     """llama-server SSE에서 delta dict를 순서대로 yield한다(내용 무필터).
     청크 경계가 줄 중간에 걸릴 수 있어 바이트 버퍼로 줄을 복원한다.
     정상 종료는 반드시 `data: [DONE]` 수신으로만 인정한다 — 그 외에 스트림이
-    끊기면(서버 조기 종료 등) RuntimeError를 던진다(스펙 §7: 무음 절단 금지)."""
+    끊기면(서버 조기 종료 등) RuntimeError를 던진다(스펙 §7: 무음 절단 금지) — 단,
+    취소로 인한 조기 종료는 예외로 삼지 않는다(아래 참고).
+
+    meta(dict)를 주면 종료 청크의 finish_reason을 meta["finish_reason"]에,
+    [DONE] 정상 종료 여부를 meta["finished_normally"]에 채운다(종료 청크는 delta가
+    비어 있어 평소엔 그냥 버려진다 — content 필터로 걸러지기 전에 기록해 둔다).
+
+    cancel(threading.Event 호환 — is_set())을 주면 취소를 두 지점에서 관찰한다 —
+    ① 델타 경계(호출자가 다음 값을 요청하기 전, 조각 사이)와
+    ② 다음 청크를 기다리며 블록된 동안(프롬프트 평가 구간 — 워처 스레드가 0.1초마다
+    cancel을 폴링하다 세트되면 resp.close()로 iter_content의 블로킹 read를 깨운다).
+    취소로 인한 조기 종료(예외로 끊기든 자연 종료든)는 RuntimeError 없이 조용히
+    return한다 — 호출자(주로 _call_llama_server_cancellable)가 cancel.is_set()을
+    보고 LLMCancelled로 바꾼다."""
     url = LLAMA_SERVER_URL.rstrip("/") + "/v1/chat/completions"
     timeout = getattr(server_config.LLM, "TIMEOUT", 120)
     with requests.post(url, json=payload, headers=_llm_auth_headers(),
                        timeout=timeout, stream=True) as resp:
         resp.raise_for_status()
-        buf = b""
-        for chunk in resp.iter_content(chunk_size=None):
-            buf += chunk
-            while b"\n" in buf:
-                raw, buf = buf.split(b"\n", 1)
-                line = raw.decode("utf-8", errors="replace").strip()
-                if not line.startswith("data: "):
-                    continue
-                body = line[6:].strip()
-                if body == "[DONE]":
-                    return
-                try:
-                    delta = ((json.loads(body).get("choices") or [{}])[0].get("delta") or {})
-                except json.JSONDecodeError:
-                    continue
-                if delta:
-                    yield delta
+
+        watch_done = threading.Event()
+        if cancel is not None:
+            def _watch_cancel():
+                while not watch_done.is_set():
+                    if cancel.wait(0.1):
+                        resp.close()          # 블로킹 read(프롬프트 평가 대기)를 깨운다
+                        return
+            threading.Thread(target=_watch_cancel, daemon=True).start()
+
+        try:
+            buf = b""
+            for chunk in resp.iter_content(chunk_size=None):
+                buf += chunk
+                while b"\n" in buf:
+                    raw, buf = buf.split(b"\n", 1)
+                    line = raw.decode("utf-8", errors="replace").strip()
+                    if not line.startswith("data: "):
+                        continue
+                    body = line[6:].strip()
+                    if body == "[DONE]":
+                        if meta is not None:
+                            meta["finished_normally"] = True
+                        return
+                    try:
+                        choice = (json.loads(body).get("choices") or [{}])[0]
+                    except json.JSONDecodeError:
+                        continue
+                    if meta is not None and choice.get("finish_reason"):
+                        meta["finish_reason"] = choice["finish_reason"]
+                    delta = choice.get("delta") or {}
+                    if delta:
+                        yield delta
+        except Exception:
+            if cancel is not None and cancel.is_set():
+                return
+            raise
+        finally:
+            watch_done.set()
+    if cancel is not None and cancel.is_set():
+        return
     raise RuntimeError("LLM SSE 스트림이 [DONE] 없이 끊겼습니다 — 응답이 잘렸을 수 있습니다.")
 
 
@@ -473,6 +522,7 @@ def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_
     try:
         with model_lock:
             if cancel is not None and cancel.is_set():
+                print("🛑 LLM 호출 취소 — 사용자 chat에 양보")
                 raise LLMCancelled()          # 락 대기 중 취소됨 — 요청을 보내지 않는다
             response = (_call_llama_server_cancellable(payload, cancel) if cancel is not None
                         else _call_llama_server(payload))
@@ -581,6 +631,7 @@ def run_summary_request(messages, max_tokens: int, cancel=None) -> str:
     }
     with model_lock:
         if cancel is not None and cancel.is_set():
+            print("🛑 LLM 호출 취소 — 사용자 chat에 양보")
             raise LLMCancelled()
         response = (_call_llama_server_cancellable(payload, cancel) if cancel is not None
                     else _call_llama_server(payload))
