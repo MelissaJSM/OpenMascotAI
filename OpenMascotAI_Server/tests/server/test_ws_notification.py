@@ -70,3 +70,11 @@ def test_normal_path_speaks(env, monkeypatch):
     asyncio.run(handlers.handle_notification(ws, "c1", {"app_name": "A", "content": "x"}, conn_key="c1:k"))
     assert ws.sent[0]["should_speak"] is True and ws.sent[0]["audio_filename"] == "n.wav"
     assert env.tts == ["새 메시지네요!"] and len(env.logged) == 1
+
+
+def test_without_conn_key_still_speaks(env, monkeypatch):
+    """conn_key 없이(구 호출부·단위 테스트) 불러도 레지스트리 없이 정상 발화."""
+    monkeypatch.setattr(handlers.notification, "generate_llm_response", lambda **kw: "알림이에요!")
+    ws = FakeWebSocket()
+    asyncio.run(handlers.handle_notification(ws, "c1", {"app_name": "A", "content": "x"}))
+    assert ws.sent[0]["should_speak"] is True and env.tts == ["알림이에요!"]
