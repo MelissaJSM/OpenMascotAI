@@ -160,13 +160,21 @@ namespace OpenMascotAI.Jarvis.Tools
             if (string.IsNullOrEmpty(pn)) return Enumerable.Empty<Process>();
             Process[] all; try { all = Process.GetProcesses(); } catch { return Enumerable.Empty<Process>(); }
             int self = SelfPid;
-            var exact = all.Where(p => p.Id != self && string.Equals(p.ProcessName, pn, StringComparison.OrdinalIgnoreCase)).ToList();
+            // GetProcesses()와 이름 조회 사이에 프로세스가 끝나면 ProcessName이 InvalidOperationException을
+            // 던진다(Mono) — 그 한 개 때문에 is_running/close_app 전체가 실패하면 안 되므로 개별로 삼킨다.
+            var exact = all.Where(p => p.Id != self && string.Equals(SafeName(p), pn, StringComparison.OrdinalIgnoreCase)).ToList();
             if (exact.Count > 0) { DisposeExcept(all, exact); return exact; }
             // 창 제목으로도 찾는다("카카오톡" 창 등)
             var byTitle = new HashSet<int>(Win32.ListWindows(pid => "").Where(w => w.Title.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0).Select(w => w.Pid));
             var hits = all.Where(p => p.Id != self && byTitle.Contains(p.Id)).ToList();
             DisposeExcept(all, hits);
             return hits;
+        }
+
+        /// <summary>이미 끝난 프로세스는 이름 조회가 던지므로 빈 문자열로 취급한다(매칭에서 자연히 빠진다).</summary>
+        static string SafeName(Process p)
+        {
+            try { return p.ProcessName; } catch (Exception) { return ""; }
         }
 
         /// <summary>고른 것만 남기고 나머지 Process 핸들은 즉시 닫는다 — GetProcesses()는 프로세스마다 핸들을 연다.</summary>
