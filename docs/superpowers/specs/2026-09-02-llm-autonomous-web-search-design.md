@@ -316,3 +316,14 @@ system 끝에 WEB 추가. 검증: 모든 행의 system이 `JARVIS_SYSTEM_ADDENDU
 파이프라인·산출물: `OpenMascotAI_Server/devtools/dataset/`(`README.md` 참조). 작성 텍스트는 `authored/`에 커밋(한마디 `say_*.json`·중복 재작성 `dedupe_*.json`·시드 `webchat_seeds.json`·워크리스트 `webchat_work.json`·답변 `webchat_*.json`·D 판정 `default_conflicts_*.json`). 롤백은 `work/<persona>/backup/*.parquet` 재업로드 또는 HF 이전 리비전(루시아 `55b5c69c`, 히요리 `d363da79`).
 
 다음: 사용자 코랩 재학습 → `devtools/eval/web_autosearch_battery.py --mode chat`(루시아·히요리, LoRA ON) + `--mode jarvis --use-lora` → §7 합격선 판정 → §8 라우터 삭제 커밋.
+
+## 부록 B. 재학습 전 실모델 스모크(2026-09-02, 현재 채택 LoRA = 웹 재학습 **이전** Qwen3.8 27B 루시아 LoRA 8.0, MTP, TTS off)
+
+목적은 코드 경로 검증이며 합격 판정은 재학습 후 다시 한다. llama-server를 DB 설정 그대로 기동해 `devtools/eval/web_autosearch_battery.py`를 실행했다.
+
+| 모드 | 재현율 | 오호출 | 한마디(도구 턴) | 첫 소리 p50 | 역할극 누출 | 판정 |
+|---|---|---|---|---|---|---|
+| chat(일반 채팅, LoRA ON) | 20/20 | 0/20 | 20/20 (전부 서버 TOOL_SAY, 모델 문구 0) | 1.77 s (최대 6.4 s) | 0/40 | PASS |
+| jarvis(`use_lora=true`) | 20/20 (발화마다 정확한 도구) | 0/20 | 1/1 (web_search 턴) | 2.15 s | — | PASS |
+
+관찰: (1) 서버 경로(도구 2개 노출 → 검색 → 한마디 세그먼트 → `tool_running` → 2차 생성 → `chat_end`)는 실모델에서 정상. (2) 현재 LoRA는 검색은 잘 부르지만 **최종 답변이 검색 결과에 근거하지 않는다**(환율을 1,450~1,470원대라 답했으나 같은 날 실검색은 1,373원; 비트코인 "7만 달러대"; 뉴스는 내용 없음). 이것이 `wc-` 300행(근거 기반 요약·"결과에 없다" 정직 응답)이 겨냥한 결함이며 재학습 필요성의 실측 근거다. (3) 2단계(`read_webpage`) 호출은 0회 — 재학습 후 재관찰 항목. (4) 클라이언트는 `tool_running`을 자비스 설정과 무관하게 처리해 세그먼트 대기 타이머를 연장하고 "…작업 중"을 표시한다(`ServerClient.Protocol.cs`/`ServerClient.Jarvis.cs`), 변경 불필요 확인.
