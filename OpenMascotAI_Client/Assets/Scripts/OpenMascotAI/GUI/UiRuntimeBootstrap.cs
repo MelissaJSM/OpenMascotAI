@@ -379,6 +379,8 @@ namespace OpenMascotAI.GUI
             // 저장값이 토글/순환 버튼에 반영된다. 확인 패널은 Dimmers 아래에 만들어지므로
             // 팝업 ✕ 재배선(WirePopupCloses)·ClickThrough 등록이 끝난 뒤여야 한다.
             WireJarvis(gm, host, settingRt, dimmers, settingsBindings);
+            // ── 15-2) 내 목소리만 듣기 — 음성 탭 카드 + 일회성 녹음기 (WireVoiceSpeaker) ────
+            WireVoiceSpeaker(gm, host, settingRt, settingsBindings);
             gm.SettingsBindings = settingsBindings;
             // 부팅 순서상 SaveController.LoadSettings는 여기보다 앞서 끝났다(그때는
             // SettingsBindings가 null이라 위젯 동기화를 건너뛴다) — 저장값 → 위젯·엔진

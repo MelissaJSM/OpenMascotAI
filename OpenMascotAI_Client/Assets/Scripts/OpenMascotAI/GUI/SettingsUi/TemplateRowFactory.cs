@@ -1,0 +1,93 @@
+using System;
+using OpenMascotAI.Layout;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace OpenMascotAI.GUI.SettingsUi
+{
+    /// <summary>
+    /// 베이크된 비활성 템플릿(RowTemplate = 라벨+버튼, SliderTemplate = 라벨+스크롤바+값)을 복제해 행을 만든다.
+    /// JarvisTabController의 행 헬퍼와 같은 규칙(높이·색·글자 크기)이다 — 카드가 여럿이 되면서 공용으로 뺐다.
+    /// 오브젝트 이름 계약: 라벨 "Label"(자비스 템플릿) 또는 "Text (TMP)"(슬라이더 템플릿), 버튼 "ResetButton", 값 "Value".
+    /// </summary>
+    public static class TemplateRowFactory
+    {
+        public const string ButtonName = "ResetButton";
+        public const string ValueName = "Value";
+
+        public static RectTransform Clone(RectTransform template, Transform card, string name)
+        {
+            var go = UnityEngine.Object.Instantiate(template.gameObject, card);
+            go.name = name;
+            go.SetActive(true);
+            return (RectTransform)go.transform;
+        }
+
+        public static TMP_Text LabelOf(Transform row)
+            => (row.Find("Label") ?? row.Find("Text (TMP)"))?.GetComponent<TMP_Text>();
+
+        /// <summary>런타임 제거 — 같은 프레임 레이아웃에서 빠지도록 먼저 비활성.</summary>
+        public static void Kill(Transform t)
+        {
+            if (t == null) return;
+            t.gameObject.SetActive(false);
+            UnityEngine.Object.Destroy(t.gameObject);
+        }
+
+        public static void Header(RectTransform rowTemplate, Transform card, string text)
+        {
+            var row = Clone(rowTemplate, card, "Header_" + text);
+            row.sizeDelta = new Vector2(row.sizeDelta.x, 40f);
+            Kill(row.Find(ButtonName));
+            var tmp = LabelOf(row);
+            if (tmp == null) return;
+            tmp.text = text; tmp.color = UiTheme.Accent; tmp.fontStyle = FontStyles.Bold; tmp.fontSize = UiTheme.FontHeading;
+        }
+
+        /// <summary>라벨 + 버튼. 버튼을 돌려줘 호출자가 활성/문구를 바꾼다.</summary>
+        public static Button Row(RectTransform rowTemplate, Transform card, string label, string buttonText, Action onClick)
+        {
+            var row = Clone(rowTemplate, card, "Row_" + label);
+            var tmp = LabelOf(row);
+            if (tmp != null) tmp.text = label;
+            var btn = row.Find(ButtonName)?.GetComponent<Button>();
+            if (btn == null) { Debug.LogWarning("[TemplateRow] 행 버튼 결손 — " + label); return null; }
+            var btnLabel = btn.GetComponentInChildren<TMP_Text>(true);
+            if (btnLabel != null) { btnLabel.text = buttonText; btnLabel.color = UiTheme.TextPrimary; }
+            btn.onClick.AddListener(() => onClick?.Invoke());
+            return btn;
+        }
+
+        /// <summary>여러 줄 안내문 — 버튼 제거, 내용 높이에 맞춰 늘어난다(JarvisTabController.NoteText와 동일).</summary>
+        public static TMP_Text Note(RectTransform rowTemplate, Transform card, string text)
+        {
+            var row = Clone(rowTemplate, card, "Note");
+            Kill(row.Find(ButtonName));
+            var tmp = LabelOf(row);
+            if (tmp == null) return null;
+            tmp.text = text; tmp.color = UiTheme.TextSecondary; tmp.fontSize = UiTheme.FontMedium; tmp.fontStyle = FontStyles.Normal;
+            tmp.alignment = TextAlignmentOptions.TopLeft; tmp.textWrappingMode = TextWrappingModes.Normal;
+            tmp.overflowMode = TextOverflowModes.Overflow; tmp.margin = new Vector4(16f, 6f, 16f, 6f); tmp.raycastTarget = false;
+            var vlg = row.gameObject.AddComponent<VerticalLayoutGroup>();   // 자식 TMP의 preferredHeight를 행 높이로 전달
+            vlg.childControlWidth = true; vlg.childControlHeight = true;
+            vlg.childForceExpandWidth = true; vlg.childForceExpandHeight = false;
+            vlg.padding = new RectOffset(0, 0, 0, 0);
+            row.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            row.gameObject.AddComponent<LayoutElement>().minHeight = 40f;
+            return tmp;
+        }
+
+        /// <summary>라벨 + 스크롤바 + 값 텍스트. (스크롤바, 값 TMP)를 돌려준다.</summary>
+        public static (Scrollbar bar, TMP_Text value) Slider(RectTransform sliderTemplate, Transform card, string label)
+        {
+            var row = Clone(sliderTemplate, card, "Slider_" + label);
+            var tmp = LabelOf(row);
+            if (tmp != null) tmp.text = label;
+            var bar = row.GetComponentInChildren<Scrollbar>(true);
+            var value = row.Find(ValueName)?.GetComponent<TMP_Text>();
+            if (bar == null || value == null) Debug.LogWarning("[TemplateRow] 슬라이더 템플릿 결손 — " + label);
+            return (bar, value);
+        }
+    }
+}
