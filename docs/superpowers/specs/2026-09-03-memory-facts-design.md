@@ -337,7 +337,7 @@ def run_memory_request(messages, cancel=None) -> str:
 | `insert_fact(content, category)` | origin=user, 출처 없음. 새 id 반환 |
 | `update_fact(fact_id, content=None, category=None)` | 값 갱신 + `origin='user'` + 출처 전부 삭제. 없는 id면 False |
 | `delete_fact(fact_id)` | 사실+출처 삭제 |
-| `clear_facts(extracted_only: bool)` | True면 `origin='extracted'`만, False면 전부. 출처도 정리 |
+| `clear_facts(scope: str)` | `'extracted'` 또는 `'user'` origin만 삭제(범위 밖 -1, 전체 삭제 없음). 출처도 정리 |
 | `delete_log(log_id)` (변경) | 한 트랜잭션: `DELETE FROM memoryFacts WHERE origin='extracted' AND id IN (SELECT fact_id FROM memoryFactSources WHERE log_id=?)` → `DELETE FROM memoryFactSources WHERE log_id=?` → 고아 출처 정리 → `DELETE FROM logs WHERE id=?` |
 | `delete_all_logs()` (변경) | 한 트랜잭션: logs 전부 → `memoryFacts WHERE origin='extracted'` 전부 → `memoryFactSources` 전부 → `memoryState`를 `(window 0, last_fact 0)` |
 
@@ -350,7 +350,7 @@ def run_memory_request(messages, cancel=None) -> str:
 |---|---|---|---|---|
 | 행 삭제 | 클라 우클릭 `log_delete`, 웹 DB 브라우저 행 삭제 | 그 행 | 그 행을 출처로 가진 것 삭제 | 유지(출처 항목만 제거) |
 | 로그 전체 삭제 | 클라 `log_delete_all`, 웹 DB 탭 [대화 로그 초기화] | 전부 | 전부 삭제 | 유지 |
-| 기억 전체 초기화 | 웹 기억 탭 전용 버튼 | 불변 | 전부 삭제 | 전부 삭제 |
+| 추출된 기억 초기화 / 직접 작성 항목 초기화 | 웹 기억 탭 버튼 2개(각 범위만; 메모·다른 범위 무관) | 불변 | 앞 버튼만 전부 삭제 | 뒤 버튼만 전부 삭제 |
 | 사실 수정(웹) | 기억 탭 | 불변 | `user`로 전환, 출처 제거 | 갱신 |
 | 모델 패치 | 추출 워커 | 불변 | add/update/delete | update·delete 모두 무시(사용자 메모 스펙 2026-09-03 user-note에서 잠금) |
 
@@ -368,7 +368,7 @@ def run_memory_request(messages, cancel=None) -> str:
 | `POST /api/memory/facts` | `{content, category}` | `{ok, id, error}` — 검증은 4-5의 `sanitize_fact_content`·분류 폴백을 재사용, 상한 초과면 거부 |
 | `PUT /api/memory/facts/{id}` | `{content?, category?}` | `{ok, error}` |
 | `DELETE /api/memory/facts/{id}` | — | `{ok, error}` |
-| `POST /api/memory/clear` | — | `{ok, deleted, error}` — 전부 삭제(`user` 포함) |
+| `POST /api/memory/clear` | `{scope}` — `"extracted"` 또는 `"user"` | `{ok, deleted, error, scope}` — 그 origin만 삭제. 범위 밖 값은 `ok=False`(아무것도 지우지 않음) |
 
 `visible`은 `select_visible_facts(facts, window_start_log_id)`로 계산한다(메인 서버와 같은 함수).
 메인 서버는 매 턴 DB를 다시 읽으므로 편집은 다음 턴부터 반영되며 재시작이 없다. 장기기억 토글만
@@ -383,10 +383,11 @@ DB 브라우저: `memoryFacts`·`memoryFactSources`는 조회만 된다. `_BROWS
   같은 위치에 추가. `main.js`의 `tabs`에 등록.
 - 카드 1 "장기기억": 사용 여부 라디오(`mem-enable`, `collectConfig()`가 `MEMORY_ENABLE`로 반환 —
   `ttsfilter.js`의 `tf-memory` 필드셋·`MEMORY_SUMMARY_ENABLE` 수집·적용은 삭제), 사실 수 `N/80`,
-  워터마크·윈도우 경계, [새로고침].
+  워터마크·윈도우 경계, [새로고침], [추출된 기억 초기화](confirm 1중)·[직접 작성 항목 초기화](confirm 2중,
+  대상 0건이면 안내만) — 각 범위만 지우며 메모는 무관.
 - 카드 2 "기억 목록": 표(분류, 내용, 상태, 출처, 갱신일). 상태는 `직접 작성` / `노출 중` /
   `윈도우 안(숨김)` 세 가지. 행별 [수정](인라인 편집: 내용 input + 분류 select → 저장/취소)·[삭제].
-  추가 폼(분류 select + 내용 input + [추가]). [기억 전체 초기화]는 confirm 2중.
+  추가 폼(분류 select + 내용 input + [추가]).
 - 모든 서버 문자열은 `textContent`로 넣는다(XSS 차단, 기존 규칙). 결과는 탭 내 로그 영역과
   모니터링 로그 양쪽에 남긴다.
 - `tests/test_web_ui_static.py`에 계약 문자열을 고정한다: nav 등록, `MEMORY_ENABLE`, API 경로 5종,

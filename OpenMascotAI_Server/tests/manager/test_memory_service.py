@@ -84,13 +84,33 @@ def test_update_and_delete_fact(db):
     assert memory_service.delete_fact(fid)["ok"] is False
 
 
-def test_clear_facts_removes_everything_including_user(db):
+def _seed_mixed(db):
     memory_service.add_fact("직접", "other")
     db.apply_fact_patch({"add": [{"content": "추출", "category": "other"}], "update": [], "delete": []},
                         source_log_ids=[1], watermark=1)
-    out = memory_service.clear_facts()
-    assert out == {"ok": True, "deleted": 2, "error": None}
-    assert db.fetch_facts() == []
+
+
+def test_clear_facts_extracted_scope_keeps_user(db):
+    _seed_mixed(db)
+    out = memory_service.clear_facts("extracted")
+    assert out == {"ok": True, "deleted": 1, "error": None, "scope": "extracted"}
+    assert [f["origin"] for f in db.fetch_facts()] == ["user"]
+
+
+def test_clear_facts_user_scope_keeps_extracted(db):
+    _seed_mixed(db)
+    out = memory_service.clear_facts("user")
+    assert out == {"ok": True, "deleted": 1, "error": None, "scope": "user"}
+    assert [f["origin"] for f in db.fetch_facts()] == ["extracted"]
+
+
+@pytest.mark.parametrize("scope", ["all", None, "", 3])
+def test_clear_facts_rejects_invalid_scope_without_touching_db(db, scope):
+    _seed_mixed(db)
+    out = memory_service.clear_facts(scope)
+    assert out["ok"] is False and out["deleted"] == 0 and out["scope"] == scope
+    assert "extracted 또는 user" in out["error"]
+    assert len(db.fetch_facts()) == 2
 
 
 def test_failures_are_reported_not_raised(monkeypatch):
@@ -103,7 +123,7 @@ def test_failures_are_reported_not_raised(monkeypatch):
     assert memory_service.add_fact("x", "other")["ok"] is False
     assert memory_service.update_fact(1, content="x")["ok"] is False
     assert memory_service.delete_fact(1)["ok"] is False
-    assert memory_service.clear_facts()["ok"] is False
+    assert memory_service.clear_facts("extracted")["ok"] is False
 
 
 def test_list_facts_reports_unopenable_db(tmp_path, monkeypatch):

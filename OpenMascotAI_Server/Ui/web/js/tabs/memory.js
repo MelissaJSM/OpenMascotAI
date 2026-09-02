@@ -3,7 +3,9 @@
 // 기억 탭 — 항목별 사실 기억(스펙 2026-09-03 §10).
 //   · 카드 1: 장기기억 사용 토글(설정 적용 시 MEMORY_ENABLE로 저장 — TTS/필터 탭에서 이사) + 현황 + 로그 영역
 //             + 직접 남기는 기억(사용자 메모, 스펙 2026-09-03 user-note §6) — textarea·글자 수·[메모 저장]
-//   · 카드 2: 목록 표(분류·내용·상태·출처·갱신) — 행별 [수정](인라인)·[삭제], 추가 폼, [기억 전체 초기화](confirm 2중)
+//   · 카드 2: 목록 표(분류·내용·상태·출처·갱신) — 행별 [수정](인라인)·[삭제], 추가 폼
+//   · 초기화는 범위별 두 버튼(카드 1 툴바): [추출된 기억 초기화](confirm 1중) / [직접 작성 항목 초기화](confirm 2중)
+//     — 각각 그 범위만 지우고 메모는 건드리지 않는다. 전체 삭제 경로는 없다
 //   · 상태: 직접 작성(user) / 노출 중(프롬프트에 들어감) / 윈도우 안(숨김 — 출처 대화 원문이 아직 히스토리에 있음)
 //   · 렌더는 전부 textContent — 서버/DB 문자열을 HTML로 해석하지 않는다 (XSS 차단, sql/browser.js 관례)
 //   · 요청은 busy 플래그로 직렬화하고 진행 중인 버튼은 잠근다 — 더블클릭·IME 조합 Enter 이중 발화 방지
@@ -78,7 +80,8 @@ export function init(_state) {
         <span id="mem-stats" class="muted">기억 0 / 0건</span>
         <span class="spacer"></span>
         <button id="mem-refresh">새로고침</button>
-        <button id="mem-clear" class="danger">기억 전체 초기화</button>
+        <button id="mem-clear-extracted" class="danger">추출된 기억 초기화</button>
+        <button id="mem-clear-user" class="danger">직접 작성 항목 초기화</button>
       </div>
       <div class="row">
         <div class="field col grow">
@@ -99,7 +102,8 @@ export function init(_state) {
       <div class="row"><span class="muted">
         대화가 끝날 때마다 사용자의 인적사항·취향·관계·약속·사건을 항목으로 뽑아 저장합니다.
         출처 대화가 아직 히스토리 창 안에 있으면 "윈도우 안(숨김)", 밀려나면 "노출 중"으로 프롬프트에 들어갑니다.
-        직접 작성·편집한 항목은 로그 삭제와 무관하게 남습니다. 사용 여부는 [설정 적용]으로 저장됩니다.
+        직접 작성·편집한 항목은 로그 삭제와 무관하게 남습니다. 초기화 버튼은 각각 추출된 항목·직접 작성 항목만 지우며
+        메모는 건드리지 않습니다(메모는 빈 상태로 저장해 지웁니다). 사용 여부는 [설정 적용]으로 저장됩니다.
       </span></div>
       <div class="row"><div id="mem-log" class="log-pane grow" style="height:72px"></div></div>
     </div>
@@ -117,7 +121,8 @@ export function init(_state) {
     </div>`;
 
   document.getElementById("mem-refresh").addEventListener("click", onRefresh);
-  document.getElementById("mem-clear").addEventListener("click", onClear);
+  document.getElementById("mem-clear-extracted").addEventListener("click", onClearExtracted);
+  document.getElementById("mem-clear-user").addEventListener("click", onClearUser);
   document.getElementById("mem-add").addEventListener("click", onAdd);
   document.getElementById("mem-note").addEventListener("input", updateNoteCount);
   document.getElementById("mem-note-save").addEventListener("click", onSaveNote);
@@ -372,18 +377,32 @@ function onDelete(f, button) {
   });
 }
 
-function onClear() {
-  return withBusy(document.getElementById("mem-clear"), async () => {
-    if (!confirm("기억을 전부 지울까요? 직접 작성한 항목도 함께 사라집니다.")) return;
-    if (!confirm("정말로 초기화합니다. 되돌릴 수 없습니다.")) return;
-    try {
-      const out = await api.post("/api/memory/clear");
-      if (!out.ok) { log(`기억 초기화 실패: ${out.error}`, "log-error"); return; }
-      editingId = null;
-      log(`기억 전체 초기화: ${out.deleted}건 삭제`, "log-warning");
-      await refresh();
-    } catch (err) {
-      log(`기억 초기화 요청 실패: ${err.message}`, "log-error");
-    }
+// 범위별 초기화 공통 — body({scope})를 서버에 넘기고, 성공 시 편집 상태를 풀고 다시 읽는다
+async function clearScope(body, label) {
+  try {
+    const out = await api.post("/api/memory/clear", body);
+    if (!out.ok) { log(`${label} 실패: ${out.error}`, "log-error"); return; }
+    editingId = null;
+    log(`${label}: ${out.deleted}건 삭제`, "log-warning");
+    await refresh();
+  } catch (err) {
+    log(`${label} 요청 실패: ${err.message}`, "log-error");
+  }
+}
+
+function onClearExtracted() {
+  return withBusy(document.getElementById("mem-clear-extracted"), async () => {
+    if (!confirm("자동 추출된 기억을 모두 지울까요? 직접 작성·편집한 항목과 위의 메모는 남습니다.")) return;
+    await clearScope({ scope: "extracted" }, "추출된 기억 초기화");
+  });
+}
+
+function onClearUser() {
+  return withBusy(document.getElementById("mem-clear-user"), async () => {
+    const n = facts.filter((f) => f.origin === "user").length;
+    if (n === 0) { log("직접 작성 항목이 없습니다"); return; }
+    if (!confirm(`직접 작성·편집한 항목 ${n}건을 지울까요? 위의 메모는 남습니다.`)) return;
+    if (!confirm("정말로 지웁니다. 되돌릴 수 없습니다.")) return;
+    await clearScope({ scope: "user" }, "직접 작성 항목 초기화");
   });
 }

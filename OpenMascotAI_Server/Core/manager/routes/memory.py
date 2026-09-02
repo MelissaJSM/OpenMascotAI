@@ -32,8 +32,9 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         return await asyncio.to_thread(memory_service.delete_fact, fact_id)
 
     @router.post("/api/memory/clear")
-    async def memory_clear():
-        return await asyncio.to_thread(memory_service.clear_facts)
+    async def memory_clear(body: dict):
+        # scope는 원값 그대로 — 검증은 서비스가 한다
+        return await asyncio.to_thread(memory_service.clear_facts, body.get("scope"))
 
     @router.get("/api/memory/note")
     async def memory_note_get():

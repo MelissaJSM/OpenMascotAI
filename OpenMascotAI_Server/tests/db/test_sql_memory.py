@@ -111,17 +111,36 @@ def test_update_fact_turns_extracted_into_user_and_drops_sources(db):
     assert (f["origin"], f["sources"]) == ("user", [])
 
 
-def test_clear_facts_extracted_only_keeps_user_facts(db):
+def _seed_mixed(db):
     db.apply_fact_patch({"add": [{"content": "추출 1", "category": "other"},
                                  {"content": "추출 2", "category": "other"}], "update": [], "delete": []},
                         source_log_ids=[1], watermark=1)
     db.insert_fact("직접 작성", "other")
-    assert db.clear_facts(extracted_only=True) == 2
-    facts = db.fetch_facts()
-    assert [f["content"] for f in facts] == ["직접 작성"]
+
+
+def test_clear_facts_extracted_scope_keeps_user_facts(db):
+    _seed_mixed(db)
+    assert db.clear_facts("extracted") == 2
+    assert [f["content"] for f in db.fetch_facts()] == ["직접 작성"]
     assert _raw(db).execute("SELECT COUNT(*) FROM memoryFactSources").fetchone()[0] == 0
-    assert db.clear_facts(extracted_only=False) == 1
-    assert db.fetch_facts() == []
+    assert db.clear_facts("extracted") == 0          # 남은 것이 user뿐이면 0건
+
+
+def test_clear_facts_user_scope_keeps_extracted_facts(db):
+    _seed_mixed(db)
+    assert db.clear_facts("user") == 1
+    facts = db.fetch_facts()
+    assert sorted(f["content"] for f in facts) == ["추출 1", "추출 2"]
+    assert all(f["origin"] == "extracted" and f["sources"] == [1] for f in facts)   # 출처는 그대로
+
+
+@pytest.mark.parametrize("scope", ["all", "", None, True, "EXTRACTED"])
+def test_clear_facts_rejects_unknown_scope(db, scope):
+    """범위 밖 값은 -1 — 아무것도 지우지 않는다(전체 삭제 경로는 없다)."""
+    _seed_mixed(db)
+    assert db.clear_facts(scope) == -1
+    assert len(db.fetch_facts()) == 3
+    assert _raw(db).execute("SELECT COUNT(*) FROM memoryFactSources").fetchone()[0] == 2
 
 
 def test_apply_fact_patch_delete_skips_user_facts(db):
@@ -268,7 +287,8 @@ def test_user_note_survives_log_clear_and_fact_clear(db):
     db.insert_log("u", "a", "neutral")
     db.insert_fact("직접", "other")
     assert db.delete_all_logs() is True
-    assert db.clear_facts(extracted_only=False) == 1
+    assert db.clear_facts("user") == 1
+    assert db.clear_facts("extracted") == 0
     assert db.fetch_user_note() == "남아야 한다"
 
 

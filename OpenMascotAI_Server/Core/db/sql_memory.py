@@ -256,16 +256,18 @@ class MemoryFactsMixin:
         finally:
             self.close()
 
-    def clear_facts(self, extracted_only: bool) -> int:
-        """extracted_only=True면 로그에서 나온 사실만, False면 전부. 지운 사실 수(실패 -1)."""
+    CLEAR_SCOPES = ("extracted", "user")
+
+    def clear_facts(self, scope: str) -> int:
+        """scope('extracted' | 'user')의 origin만 지운다. 지운 사실 수(실패·범위 밖 -1).
+        전체 삭제 경로는 두지 않는다 — 범위 밖 값이면 DB를 열지 않고 -1."""
+        if not isinstance(scope, str) or scope not in self.CLEAR_SCOPES:
+            return -1
         cur = self._cursor()
         if cur is None:
             return -1
         try:
-            if extracted_only:
-                cur.execute("DELETE FROM memoryFacts WHERE origin = 'extracted'")
-            else:
-                cur.execute("DELETE FROM memoryFacts")
+            cur.execute("DELETE FROM memoryFacts WHERE origin = ?", (scope,))
             n = cur.rowcount
             self._purge_orphan_sources(cur)
             self.connection.commit()

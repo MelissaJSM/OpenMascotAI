@@ -221,12 +221,15 @@ def test_memory_tab_contract():
     for needle in ("export function init", "export function applyConfig", "export function collectConfig",
                    "MEMORY_ENABLE: getRadio(\"mem-enable\")", 'setRadio("mem-enable"',
                    '"/api/memory/facts"', "`/api/memory/facts/${", '"/api/memory/clear"', "api.del(",
-                   "mem-add-content", "mem-add-category", "mem-clear", "mem-refresh", "mem-grid",
+                   "mem-add-content", "mem-add-category", "mem-clear-extracted", "mem-clear-user",
+                   'scope: "extracted"', 'scope: "user"',   # 초기화는 범위별 두 버튼 — 전체 삭제 경로 없음
+                   "mem-refresh", "mem-grid",
                    "직접 작성", "노출 중", "윈도우 안(숨김)", "textContent",
                    "!ev.isComposing", "busy",          # IME 조합 Enter 이중 발화·요청 중 재진입 방지
                    'id="mem-note"', "mem-note-save", "mem-note-count",   # 직접 남기는 기억(사용자 메모)
                    '"/api/memory/note"', "api.put(", "noteLoaded"):      # 저장 안 한 변경 보호(dirty 가드)
         assert needle in src, f"{needle} 누락"
+    assert 'id="mem-clear"' not in src              # 옛 전체 초기화 버튼은 남기지 않는다
     # 서버 문자열은 textContent로만 — innerHTML은 정적 템플릿 + 고정 분류 option 두 곳뿐
     assert src.count("innerHTML") == 2
     assert re.search(r"innerHTML\s*=.*\$\{(f|out|err)\.", src) is None

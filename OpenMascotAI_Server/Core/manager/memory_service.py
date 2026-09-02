@@ -124,18 +124,23 @@ def delete_fact(fact_id: int) -> dict:
         return _fail(str(e))
 
 
-def clear_facts() -> dict:
-    """전부 삭제 — 직접 작성 포함(로그 초기화와 달리 이 버튼만 user 사실을 지운다)."""
+CLEAR_SCOPES = ("extracted", "user")
+
+
+def clear_facts(scope) -> dict:
+    """범위별 초기화 — 'extracted'(자동 추출) 또는 'user'(직접 작성·편집)만. 전체 삭제는 없고 메모는 불변."""
     from Core.db.sql import DatabaseManager
+    if not isinstance(scope, str) or scope not in CLEAR_SCOPES:
+        return _fail("초기화 범위는 extracted 또는 user여야 합니다", deleted=0, scope=scope)
     try:
-        n = DatabaseManager().clear_facts(extracted_only=False)
+        n = DatabaseManager().clear_facts(scope)
         if n < 0:
-            return _fail("기억 초기화 실패", deleted=0)
-        logger.info(f"기억 전체 초기화: {n}건")
-        return {"ok": True, "error": None, "deleted": n}
+            return _fail("기억 초기화 실패", deleted=0, scope=scope)
+        logger.info(f"기억 초기화({scope}): {n}건")
+        return {"ok": True, "error": None, "deleted": n, "scope": scope}
     except Exception as e:
-        logger.exception("기억 초기화 중 오류")
-        return _fail(str(e), deleted=0)
+        logger.exception(f"기억 초기화({scope}) 중 오류")
+        return _fail(str(e), deleted=0, scope=scope)
 
 
 # ── 사용자 메모 (스펙 2026-09-03 user-note §5) ────────────────────────────────

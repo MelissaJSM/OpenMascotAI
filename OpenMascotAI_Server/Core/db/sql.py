@@ -317,7 +317,7 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin):
 
     def delete_all_logs(self) -> bool:
         """로그 전체 삭제 + 로그에서 추출된 사실 전부 삭제 + memoryState 리셋(경계·워터마크 0) — 한 트랜잭션.
-        직접 작성·편집한(user) 사실은 남는다(스펙 2026-09-03 §8) — 그것은 기억 탭 [기억 전체 초기화]로만 지운다."""
+        직접 작성·편집한(user) 사실은 남는다(스펙 2026-09-03 §8) — 그것은 기억 탭 [직접 작성 항목 초기화]로만 지운다."""
         cur = self._cursor()
         if cur is None:
             return False
