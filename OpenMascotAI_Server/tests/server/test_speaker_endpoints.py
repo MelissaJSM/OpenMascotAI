@@ -104,3 +104,70 @@ def test_status_fields(client, monkeypatch):
                  "speaker_enrolled": False, "speaker_stale": False, "speaker_ready": True}
     enroll_owner(monkeypatch)
     assert client.get("/asr/status").json()["speaker_enrolled"] is True
+
+
+# ── 등록/보정/삭제 ───────────────────────────────────────────────────────────
+def post_enroll(client, wavs):
+    return client.post("/asr/speaker/enroll",
+                       files=[("files", (f"s{i}.wav", w, "audio/wav")) for i, w in enumerate(wavs)]).json()
+
+
+def test_enroll_count_guard(client, monkeypatch):
+    monkeypatch.setattr(speaker, "embed", fake_embed)
+    out = post_enroll(client, [make_wav(3.0, freq=220)] * 4)
+    assert out == {"ok": False, "code": "count", "expected": 5, "received": 4}
+
+
+def test_enroll_too_short_and_bad_format_report_index(client, monkeypatch):
+    monkeypatch.setattr(speaker, "embed", fake_embed)
+    wavs = [make_wav(3.0, freq=220)] * 5
+    wavs[2] = make_wav(1.0, freq=220)
+    assert post_enroll(client, wavs) == {"ok": False, "code": "too_short", "index": 2}
+    wavs[2] = make_wav(3.0, rate=44100)
+    assert post_enroll(client, wavs) == {"ok": False, "code": "bad_format", "index": 2}
+
+
+def test_enroll_inconsistent_reports_index(client, monkeypatch):
+    monkeypatch.setattr(speaker, "embed", fake_embed)
+    wavs = [make_wav(3.0, freq=220)] * 5
+    wavs[3] = make_wav(3.0, freq=440)
+    assert post_enroll(client, wavs) == {"ok": False, "code": "inconsistent", "index": 3}
+    assert speaker_store.get() == {}
+
+
+def test_enroll_ok_persists_and_suggests(client, monkeypatch):
+    monkeypatch.setattr(speaker, "embed", fake_embed)
+    out = post_enroll(client, [make_wav(3.0, freq=220)] * 5)
+    assert out["ok"] is True and out["code"] == "ok" and out["sample_count"] == 5
+    assert out["self_similarity"]["min"] == pytest.approx(1.0)
+    assert out["suggested_threshold"] == 0.80          # LOO 유사도 1.0 - 0.05 → 상한 클램프
+    assert client.get("/asr/status").json()["speaker_enrolled"] is True
+    assert speaker_store.get()["model"] == server_config.SPEAKER.MODEL_FILE
+
+
+def test_enroll_model_failure(client, monkeypatch):
+    def boom(s, max_seconds=10.0): raise speaker.SpeakerModelError("no model")
+    monkeypatch.setattr(speaker, "embed", boom)
+    assert post_enroll(client, [make_wav(3.0, freq=220)] * 5) == {"ok": False, "code": "speaker_error"}
+
+
+def test_calibrate_requires_enrollment(client, monkeypatch):
+    monkeypatch.setattr(speaker, "embed", fake_embed)
+    out = client.post("/asr/speaker/calibrate", files={"file": ("c.wav", make_wav(5.0, freq=220), "audio/wav")}).json()
+    assert out == {"ok": False, "code": "not_enrolled"}
+
+
+def test_calibrate_ok(client, monkeypatch):
+    enroll_owner(monkeypatch)
+    out = client.post("/asr/speaker/calibrate", files={"file": ("c.wav", make_wav(5.0, freq=220), "audio/wav")}).json()
+    assert out["ok"] is True and out["code"] == "ok"
+    assert out["similarity"] == pytest.approx(1.0)
+    assert out["suggested_threshold"] == 0.80
+    short = client.post("/asr/speaker/calibrate", files={"file": ("c.wav", make_wav(1.0, freq=220), "audio/wav")}).json()
+    assert short == {"ok": False, "code": "too_short"}
+
+
+def test_delete_clears(client, monkeypatch):
+    enroll_owner(monkeypatch)
+    assert client.delete("/asr/speaker").json() == {"ok": True}
+    assert client.get("/asr/status").json()["speaker_enrolled"] is False

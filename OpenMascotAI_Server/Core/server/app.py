@@ -12,7 +12,9 @@ import threading
 import time
 import uuid
 from contextlib import asynccontextmanager
-from typing import Optional
+from typing import List, Optional
+
+import numpy as np
 
 # --- FastAPI / WebSocket
 from fastapi import (
@@ -292,6 +294,82 @@ async def asr_transcribe(file: UploadFile = File(...),
     if language != "Korean":
         return {"ok": False, "code": "non_korean", "language": language, **extra}
     return {"ok": True, "code": "ok", "text": text, **extra}
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 화자 등록·보정·삭제 (스펙 §3-5) — 클라 음성 탭 카드가 호출한다.
+# ──────────────────────────────────────────────────────────────────────────────
+SPEAKER_ENROLL_COUNT = 5
+
+
+async def _decode_sample(data: bytes, index: int):
+    """등록/보정 샘플 공통 검사. (samples, None) 또는 (None, 거부 응답)."""
+    try:
+        samples = speaker_core.decode_wav(data)
+    except speaker_core.SpeakerFormatError as e:
+        logger.warning(f"⚠️ 화자 샘플 포맷 거부[{index}]: {e}")
+        return None, {"ok": False, "code": "bad_format", "index": index}
+    if speaker_core.duration_seconds(samples) < speaker_core.MIN_SAMPLE_SECONDS:
+        return None, {"ok": False, "code": "too_short", "index": index}
+    return samples, None
+
+
+@app.post("/asr/speaker/enroll")
+async def speaker_enroll(files: List[UploadFile] = File(...)):
+    """WAV 5개 → 임베딩 5개·평균 저장. 실패 코드: count / bad_format(+index) / too_short(+index)
+    / inconsistent(+index) / speaker_error / error."""
+    if len(files) != SPEAKER_ENROLL_COUNT:
+        return {"ok": False, "code": "count", "expected": SPEAKER_ENROLL_COUNT, "received": len(files)}
+    embs = []
+    for i, f in enumerate(files):
+        samples, rejected = await _decode_sample(await f.read(), i)
+        if rejected:
+            return rejected
+        try:
+            embs.append(await asyncio.to_thread(speaker_core.embed, samples))
+        except speaker_core.SpeakerModelError as e:
+            logger.warning(f"⚠️ 화자 등록 모델 오류: {e}")
+            return {"ok": False, "code": "speaker_error"}
+    bad = speaker_core.check_consistency(embs)
+    if bad is not None:
+        return {"ok": False, "code": "inconsistent", "index": bad}
+    profile = speaker_core.build_profile(embs, server_config.SPEAKER.MODEL_FILE)
+    if not await asyncio.to_thread(speaker_store.save, profile):
+        return {"ok": False, "code": "error"}
+    suggested = speaker_core.suggest_threshold(speaker_core.loo_similarities(embs))
+    logger.info(f"화자 등록 완료 — 샘플 {len(embs)}개, 자기유사도 {profile['self_similarity']}, 추천 임계값 {suggested}")
+    return {"ok": True, "code": "ok", "sample_count": len(embs),
+            "self_similarity": profile["self_similarity"], "suggested_threshold": suggested}
+
+
+@app.post("/asr/speaker/calibrate")
+async def speaker_calibrate(file: UploadFile = File(...)):
+    """현재 환경에서 읽은 한 문장으로 추천 임계값. similarity = 창별 유사도 평균, 추천 = 최솟값 - 여유."""
+    profile = await asyncio.to_thread(speaker_store.active_profile)
+    if profile is None:
+        return {"ok": False, "code": "not_enrolled"}
+    samples, rejected = await _decode_sample(await file.read(), 0)
+    if rejected:
+        rejected.pop("index", None)
+        return rejected
+    try:
+        sims = await asyncio.to_thread(
+            speaker_core.window_similarities, samples, np.asarray(profile["embedding"], dtype=np.float32))
+    except speaker_core.SpeakerModelError as e:
+        logger.warning(f"⚠️ 화자 보정 모델 오류: {e}")
+        return {"ok": False, "code": "speaker_error"}
+    suggested = speaker_core.suggest_threshold(sims)
+    logger.info(f"화자 보정 — 창 {len(sims)}개 min={min(sims):.2f} mean={sum(sims)/len(sims):.2f} 추천 {suggested}")
+    return {"ok": True, "code": "ok", "similarity": round(sum(sims) / len(sims), 4),
+            "suggested_threshold": suggested}
+
+
+@app.delete("/asr/speaker")
+async def speaker_delete():
+    ok = await asyncio.to_thread(speaker_store.clear)
+    if ok:
+        logger.info("화자 등록 삭제 — 모든 목소리에 반응")
+    return {"ok": bool(ok)}
 
 
 # ──────────────────────────────────────────────────────────────────────────────
