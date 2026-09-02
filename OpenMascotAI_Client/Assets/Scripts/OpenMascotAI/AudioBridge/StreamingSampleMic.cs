@@ -242,6 +242,10 @@ namespace OpenMascotAI.AudioBridge
 
                 _pipeline.SpeechActivityChanged += OnSpeechActivityChanged;
                 _pipeline.UtteranceReady        += OnUtteranceReady;
+                // 창을 닫으며 마이크가 되살아나는 순간 TTS가 재생 중이면(설정창 열린 사이 시작된 선톡 등) 새 파이프라인은
+                // Listening 상태로 태어난다 — 자기 목소리를 듣지 않게 억제 상태로 시작한다(해제는 턴 종료의 ResponseTextEnd(true))
+                var server = OpenMascotAI.GUI.GameManager.Instance != null ? OpenMascotAI.GUI.GameManager.Instance.ServerClient : null;
+                if (server != null && server.HasActiveAnswer) _pipeline.Suppress();
 
                 _worker = new VoicePipelineWorker(_pipeline);
                 microphoneRecord.OnAudioChunk += OnAudioChunk;

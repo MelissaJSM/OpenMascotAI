@@ -93,7 +93,12 @@ namespace OpenMascotAI.Server
                 bool resolved = !string.IsNullOrEmpty(end.req_id)
                     ? _ledger.Resolve(end.req_id)
                     : (end.segments == 0 && _ledger.Resolve(null));
-                if (resolved && !_ledger.IsWaiting && !_hasActiveAnswer) SetLive2DIdle();
+                if (resolved && !_ledger.IsWaiting && !_hasActiveAnswer)
+                {
+                    // 세그먼트 없이 끝난 턴(도구만 돌고 문장 0건·say/"…작업 중"/confirm 질문만 표시) — 남은 텍스트를 닫고 마이크를 돌려준다
+                    _panelManager.ResponseTextEnd(true);
+                    SetLive2DIdle();
+                }
                 if (!string.IsNullOrEmpty(end.error))
                     DebugLog.Verbose($"[Stream] 다른 턴의 종결 (segments={end.segments}, error={end.error}, req={end.req_id})");
                 return;

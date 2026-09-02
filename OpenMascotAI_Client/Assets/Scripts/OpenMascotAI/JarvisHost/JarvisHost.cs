@@ -46,6 +46,8 @@ namespace OpenMascotAI.JarvisHost
         bool _confirmAvailable;
         /// <summary>confirm 패널이 떴지만 한마디 오디오가 아직 재생 중 — 재생이 끝난 뒤 마이크를 되살린다(자기 목소리 에코 방지, 스펙 2026-09-02 §5-5).</summary>
         bool _confirmMicPending;
+        /// <summary>confirm 대기 중 현재 마이크를 열어 둔 상태 — 다음 문장이 재생되면(StreamPlaybackLoop이 Suppress) 다시 닫힌 것으로 보고, 끝나면 또 연다.</summary>
+        bool _confirmMicOpen;
         bool _shutdown;
         /// <summary>`mascot quit`/`restart` 예약 — 도구는 예약만 하고 곧바로 결과를 돌려준다(앱이 죽으면 보고할 수단이 없다).</summary>
         readonly JarvisShutdownSchedule _exit = new JarvisShutdownSchedule();
@@ -193,6 +195,7 @@ namespace OpenMascotAI.JarvisHost
         public void CancelPending(string reason)
         {
             _confirmMicPending = false;
+            _confirmMicOpen = false;
             // _currentCts를 먼저 취소해야 진행 중 작업의 결과가 "superseded"로 결정적으로 끝난다(ConfirmAsync 콜백보다 먼저).
             try { _currentCts?.Cancel(); } catch { }
             if (_confirm != null && _confirm.IsOpen) _confirm.Answer(false);
@@ -251,6 +254,7 @@ namespace OpenMascotAI.JarvisHost
                 _confirm.Show(req, yes =>
                 {
                     _confirmMicPending = false;
+                    _confirmMicOpen = false;
                     SuppressMicAfterConfirm();
                     tcs.TrySetResult(yes);
                 });
@@ -296,10 +300,13 @@ namespace OpenMascotAI.JarvisHost
         void PumpConfirmMic()
         {
             if (!_confirmMicPending) return;
-            if (!HasPendingConfirm) { _confirmMicPending = false; return; }
+            if (!HasPendingConfirm) { _confirmMicPending = false; _confirmMicOpen = false; return; }
             var src = GameManager.Instance != null ? GameManager.Instance.AudioSource : null;
-            if (src != null && src.isPlaying) return;       // 아직 말하는 중 — 에코 방지
-            _confirmMicPending = false;
+            bool playing = src != null && src.isPlaying;
+            if (playing) { _confirmMicOpen = false; return; }   // 말하는 중 — 재생 시작 시 StreamPlaybackLoop이 이미 Suppress했다(에코 방지)
+            if (_confirmMicOpen) return;
+            // 문장 사이 공백·재생 종료마다 다시 연다 — 도구 호출 전 한마디가 여러 문장이어도 음성 "응/아니"가 계속 통한다(리뷰 2026-09-02)
+            _confirmMicOpen = true;
             ResumeMicForConfirm();
         }
 
