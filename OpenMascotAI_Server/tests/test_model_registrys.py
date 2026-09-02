@@ -55,10 +55,10 @@ def test_emotion_router_moved_out_of_model_registry():
     assert "Router" not in registry.items
 
 
-def test_essential_registry_has_six_items_in_order():
+def test_essential_registry_has_seven_items_in_order():
     items = build_essential_registry(system="Windows")
     assert [i.key for i in items] == \
-        ["LlamaCpp", "GptSoVits", "Ffmpeg", "Emotion", "Router", "Asr"]
+        ["LlamaCpp", "GptSoVits", "Ffmpeg", "Emotion", "Router", "Asr", "Speaker"]
 
 
 def test_ffmpeg_item_is_windows_only():
@@ -116,7 +116,7 @@ def test_real_registry_passes_essential_check():
     from Core.runtime.essential_check import check_essential_files
     results = check_essential_files(build_essential_registry(system="Windows"),
                                     system="Windows")
-    assert len(results) == 6
+    assert len(results) == 7
 
 
 def test_hf_items_use_server_load_paths():

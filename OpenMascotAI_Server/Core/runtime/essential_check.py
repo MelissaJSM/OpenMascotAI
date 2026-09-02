@@ -1,6 +1,6 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/runtime/essential_check.py
-# 기동 시 필수 파일(llama.cpp/GptSoVits/ffmpeg/감정분석/검색분류/음성인식) 설치 상태 점검.
+# 기동 시 필수 파일(llama.cpp/GptSoVits/ffmpeg/감정분석/검색분류/음성인식/화자인식) 설치 상태 점검.
 # 키 파일 존재만 검사한다 (네트워크·전체 CRC 없음 — 수십 ms).
 # llama.cpp는 설치 빌드를 스캔으로 판정한다(고정 버전 상수 없음).
 # EssentialItem은 덕 타이핑으로 받는다 (Core→Ui 역방향 의존 금지).
@@ -22,6 +22,7 @@ _LABELS = {
     "Emotion": "감정분석 모델",
     "Router": "검색분류 모델",
     "Asr": "음성인식 모델 (0.6B)",
+    "Speaker": "화자 인식 모델",
 }
 
 # 해제형 항목의 설치 판정 키 파일 (GptSoVits는 _check_gptsovits 전용 판정)

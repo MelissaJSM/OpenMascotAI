@@ -206,3 +206,24 @@ def test_essential_check_hf_files_states(tmp_path):
     assert r.status == "damaged" and "b.gguf" in r.detail   # 일부만
     (tmp_path / "b.gguf").write_text("x")
     assert _one().status == "ok"             # 전부
+
+
+def test_essential_has_speaker_model():
+    """화자 인식 모델 — 라이브러리 탭 7번째 행. 파일명은 server_config.SPEAKER.MODEL_FILE 단일 출처."""
+    import Core.runtime.server_config as server_config
+    items = {i.key: i for i in build_essential_registry(system="Windows")}
+    assert "Speaker" in items
+    it = items["Speaker"]
+    assert it.kind == "hf_files"
+    assert it.source == "csukuangfj/speaker-embedding-models"
+    assert it.files == (server_config.SPEAKER.MODEL_FILE,)
+    assert it.save_dir == server_config.SPEAKER.LOCATION_SPEAKER
+
+
+def test_speaker_label_and_web_row():
+    import os
+    from Core.runtime.essential_check import _LABELS
+    assert _LABELS["Speaker"] == "화자 인식 모델"
+    js = open(os.path.join(os.path.dirname(__file__), "..", "..", "Ui", "web", "js", "tabs", "library.js"),
+              encoding="utf-8").read()
+    assert '"Speaker"' in js and "Speaker: \"화자 인식 모델" in js

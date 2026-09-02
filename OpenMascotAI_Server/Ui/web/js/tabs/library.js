@@ -14,9 +14,9 @@ import { api } from "../api.js";
 import { on } from "../ws.js";
 import { appendLog } from "./monitoring.js";
 
-// 필수 파일 6행 — 제목은 Ui/untitled.ui의 해당 QGroupBox title 그대로 (Asr은 신규).
+// 필수 파일 7행 — 제목은 Ui/untitled.ui의 해당 QGroupBox title 그대로 (Asr·Speaker는 신규).
 // LlamaCpp는 설치 여부에 따라 동적으로 정해지므로 여기 두지 않는다 (llamaTitle 참고).
-const ESSENTIAL_KEYS = ["LlamaCpp", "GptSoVits", "Ffmpeg", "Emotion", "Router", "Asr"];
+const ESSENTIAL_KEYS = ["LlamaCpp", "GptSoVits", "Ffmpeg", "Emotion", "Router", "Asr", "Speaker"];
 const QAT_KEYS = ["Gemma4_e2b", "Gemma4_e4b", "Gemma4_12b", "Gemma4_26b_a4b", "Gemma4_31b"];
 
 const ROW_TITLES = {
@@ -25,6 +25,7 @@ const ROW_TITLES = {
   Emotion: "감정분석 모델",
   Router: "검색분류 모델",
   Asr: "음성인식 모델 (Qwen3-ASR 0.6B)",
+  Speaker: "화자 인식 모델 (내 목소리만 듣기)",
   Gemma4_e2b: "Gemma4 E2B (QAT)",
   Gemma4_e4b: "Gemma4 E4B (QAT)",
   Gemma4_12b: "Gemma4 12B (QAT)",
@@ -151,7 +152,7 @@ async function refreshLlamaTitle() {
 // total, speed_bps, eta_s, status_text, disabled (Core/manager/downloads.py 모듈 상단 주석)
 function applyRowState(key, p) {
   const bar = document.getElementById(`lib-bar-${key}`);
-  if (!bar) return;   // 알 수 없는 키 — 이 탭이 다루는 10개 밖
+  if (!bar) return;   // 알 수 없는 키 — 이 탭이 다루는 11개 밖
   const payload = p || {};
 
   bar.value = payload.pct || 0;

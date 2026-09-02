@@ -3,7 +3,7 @@
 # 모델 다운로드에 필요한 정보(Hugging Face 리포지토리 ID)를 관리하는 레지스트리입니다.
 # Gemma4 QAT 단일본(사이즈당 1항목: E2B/E4B/12B/26B-A4B/31B)으로 구성되어 있습니다.
 # url_map 값은 GGUF 변환/업로드가 완료되는 대로 채워집니다 (빈 문자열 = 미업로드).
-# 필수 파일(llama.cpp/GptSoVits/감정분석/검색분류/음성인식) 레지스트리도 이 파일이 담당합니다.
+# 필수 파일(llama.cpp/GptSoVits/감정분석/검색분류/음성인식/화자인식) 레지스트리도 이 파일이 담당합니다.
 # llama.cpp는 고정 URL 대신 kind="latest_release"로 표시되며, 실제 최신 릴리즈
 # 조회·다운로드는 Core/LlamaCpp/releases.py가 클릭 시점에 수행합니다.
 # ──────────────────────────────────────────────────────────────────────────────
@@ -52,6 +52,10 @@ FFMPEG_URL = ("https://github.com/MelissaJSM/ProjectLucia_Finetuning_Server"
 EMOTION_REPO = "MelissaJ/koelectra-emotion-7-emotion-base-onnx"
 ROUTER_REPO = "MelissaJ/koelectra-search-7-base-onnx"
 
+# 화자 인식(내 목소리만 듣기, 2026-09-02) — sherpa-onnx 배포 화자 임베딩 모델 모음.
+# 파일명은 server_config.SPEAKER.MODEL_FILE이 단일 출처(로드 경로와 같은 값).
+SPEAKER_REPO = "csukuangfj/speaker-embedding-models"
+
 # 음성인식(Qwen3-ASR) 리포/파일명 — Core/ai/asr.py의 ASR_REPOS/_MODEL_FILES와 같은 값
 # (2026-08-13 스모크 실측 조합). Core.ai.asr을 import하면 requests가 관리 UI 기동에
 # 딸려오므로 여기서는 리터럴로 두고, 정합은 tests/test_asr_registry.py가 고정한다.
@@ -71,7 +75,7 @@ class EssentialItem:
 
 
 def build_essential_registry(system: Optional[str] = None) -> List[EssentialItem]:
-    """현재 OS에 맞는 필수 파일 6종을 돌려준다.
+    """현재 OS에 맞는 필수 파일 7종을 돌려준다.
 
     llama.cpp는 kind="latest_release" — 다운로드 클릭 시점에 GitHub 최신 릴리즈를
     조회해 현재 OS의 Vulkan 아카이브를 받는다 (Core/LlamaCpp/releases.py).
@@ -115,6 +119,12 @@ def build_essential_registry(system: Optional[str] = None) -> List[EssentialItem
             save_dir=os.path.join(server_config.DOWNLOAD_DIR, "Asr", "0.6b"),
             files=("Qwen3-ASR-0.6B-Q8_0.gguf",
                    "mmproj-Qwen3-ASR-0.6B-Q8_0.gguf"),
+        ),
+        EssentialItem(
+            key="Speaker", kind="hf_files",
+            source=SPEAKER_REPO,
+            save_dir=server_config.SPEAKER.LOCATION_SPEAKER,
+            files=(server_config.SPEAKER.MODEL_FILE,),
         ),
     ]
 
