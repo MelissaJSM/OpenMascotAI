@@ -17,6 +17,7 @@ from fastapi import WebSocket
 
 import Core.runtime.server_config as server_config
 from Core.ai.emotion_analyzer import analyze_emotion
+import Core.ai.memory as memory
 from Core.ai.llm_handler import generate_llm_response, InputTypeValue, LLMCancelled
 from Core.ai.tts_client import text_to_speech
 from Core.server.audio_store import TEMP_IMAGE_PATH, store_wav
@@ -236,7 +237,7 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
 
         # 발화한 경우에만 백그라운드 이벤트로 기록 (현행 클라이언트 동작 재현)
         if speak and utterance:
-            await record_log("System:BackgroundEvent", utterance, emotion_res)
+            await record_log(memory.BACKGROUND_EVENT_USER, utterance, emotion_res)
 
     except Exception as e:
         logger.exception(f"⚠️ Observe Error: {e}")

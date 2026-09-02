@@ -19,6 +19,13 @@ CHARS_PER_TOKEN = 2.5
 # 프롬프트로 나가는 뷰에서는 도구 요약 줄과 같은 이유로 걷어낸다(형식 모방 방지).
 CANCELLED_MARKER_PREFIX = "[중단됨]"
 
+# 관찰·알림이 먼저 건넨 말은 user 칸에 이 문자열로 기록된다(handlers/observe.py·notification.py).
+# 클라 ChatLogFilter.BackgroundEventUser와 글자 단위로 같아야 한다 — 로그 창 필터의 계약.
+BACKGROUND_EVENT_USER = "System:BackgroundEvent"
+# 프롬프트 히스토리에서 그 user 칸을 대신하는 고정 문구 — 모델이 "사용자가 System:BackgroundEvent라고
+# 말했다"는 가짜 대화를 보지 않게 하되, 캐릭터의 선제 발화와 그 뒤 사용자 응답의 흐름은 살린다.
+BACKGROUND_EVENT_NOTE = "(사용자 발화 없음 — 화면을 보고 먼저 건넨 말)"
+
 # 요약 1회당 처리할 최대 대화 쌍 수 — 밀린 백로그를 청크 단위로 나눠 따라잡는다.
 # (한 번에 전부 보내면 검증 상한을 영원히 넘겨 진행이 막힐 수 있다)
 SUMMARY_MAX_PAIRS = 20
@@ -92,10 +99,15 @@ def strip_tool_summary(text):
     return "\n".join(lines[:end]).rstrip()
 
 
+def _user_view(text):
+    """프롬프트로 나가는 user 칸 — 관찰·알림 표식은 고정 문구로 바꾼다(정확 일치만)."""
+    return BACKGROUND_EVENT_NOTE if text == BACKGROUND_EVENT_USER else (text or "")
+
+
 def _pair_tokens(pair, tokenizer=None) -> int:
-    # assistant는 프롬프트에 실제로 들어가는 형태(도구 요약 줄 제거 후)로 센다 —
+    # 프롬프트에 실제로 들어가는 형태(user 치환·assistant 도구 요약 줄 제거 후)로 센다 —
     # 예산 계산과 전송 내용이 어긋나지 않게.
-    return (estimate_tokens(pair.get("user") or "", tokenizer)
+    return (estimate_tokens(_user_view(pair.get("user")), tokenizer)
             + estimate_tokens(strip_tool_summary(pair.get("assistant") or ""), tokenizer))
 
 
@@ -133,13 +145,13 @@ def trim_window(pairs, budget_tokens, tokenizer=None):
 def pairs_to_messages(pairs):
     """로그 쌍 목록을 role이 분리된 메시지 배열로 변환한다.
 
-    assistant 텍스트에서는 도구 요약 줄을 걷어낸다(strip_tool_summary 참고).
-    DB 원문은 그대로 두고 **프롬프트로 나가는 뷰만** 거른다. 요약 줄이 내용의
-    전부였던 턴도 빈 content로 메시지를 남겨 user/assistant 교대를 깨지 않는다.
+    user가 BACKGROUND_EVENT_USER면 BACKGROUND_EVENT_NOTE로 바꾸고, assistant에서는 도구 요약 줄을
+    걷어낸다(strip_tool_summary 참고). DB 원문은 그대로 두고 **프롬프트로 나가는 뷰만** 거른다.
+    요약 줄이 내용의 전부였던 턴도 빈 content로 메시지를 남겨 user/assistant 교대를 깨지 않는다.
     """
     messages = []
     for p in pairs:
-        messages.append({"role": "user", "content": p["user"]})
+        messages.append({"role": "user", "content": _user_view(p["user"])})
         messages.append({"role": "assistant", "content": strip_tool_summary(p["assistant"])})
     return messages
 
@@ -153,7 +165,7 @@ def build_summary_messages(old_summary, pairs):
     """
     lines = []
     for p in pairs:
-        lines.append(f"user: {p['user']}")
+        lines.append(f"user: {_user_view(p['user'])}")
         lines.append(f"assistant: {strip_tool_summary(p['assistant'])}")
     user_content = (
         f"[기존 요약]\n{(old_summary or '').strip() or '(없음)'}\n\n"

@@ -12,6 +12,7 @@ from fastapi import WebSocket
 
 import Core.runtime.server_config as server_config
 from Core.ai.emotion_analyzer import analyze_emotion
+import Core.ai.memory as memory
 from Core.ai.llm_handler import generate_llm_response, InputTypeValue, LLMCancelled
 from Core.ai.tts_client import text_to_speech
 from Core.server.audio_store import TEMP_IMAGE_PATH, store_wav
@@ -112,7 +113,7 @@ async def handle_notification(websocket: WebSocket, client_id: str, data: dict, 
 
         # 발화(메시지 생성)한 경우에만 백그라운드 이벤트로 기록
         if message:
-            await record_log("System:BackgroundEvent", message, emo_out)
+            await record_log(memory.BACKGROUND_EVENT_USER, message, emo_out)
 
     except Exception as e:
         logger.warning(f"⚠️ Notification Handling Failed: {e}")

@@ -255,6 +255,33 @@ def test_trim_window_budget_counts_stripped_assistant():
     assert new_start is None
 
 
+# ── 관찰·알림 발화(BackgroundEvent) 치환 ─────────────────────────
+
+
+def test_background_event_user_constant_matches_client_contract():
+    """클라 ChatLogFilter.BackgroundEventUser와 글자 단위로 같아야 한다 — 바꾸지 말 것."""
+    assert memory.BACKGROUND_EVENT_USER == "System:BackgroundEvent"
+
+
+def test_pairs_to_messages_replaces_background_event_user_with_note():
+    pairs = [{"id": 1, "user": memory.BACKGROUND_EVENT_USER, "assistant": "새벽 2시예요, 주무세요!"}]
+    out = memory.pairs_to_messages(pairs)
+    assert out == [{"role": "user", "content": memory.BACKGROUND_EVENT_NOTE},
+                   {"role": "assistant", "content": "새벽 2시예요, 주무세요!"}]
+    assert "System:BackgroundEvent" not in out[0]["content"]
+
+
+def test_pairs_to_messages_only_exact_match_is_replaced():
+    pairs = [{"id": 1, "user": "System:BackgroundEvent 라고 뜨던데?", "assistant": "아, 그건 관찰 표식이에요."}]
+    assert memory.pairs_to_messages(pairs)[0]["content"] == "System:BackgroundEvent 라고 뜨던데?"
+
+
+def test_pair_tokens_counts_the_note_not_the_raw_marker():
+    tok = FakeTokenizer()
+    pair = {"id": 1, "user": memory.BACKGROUND_EVENT_USER, "assistant": "a"}
+    assert memory._pair_tokens(pair, tok) == len(memory.BACKGROUND_EVENT_NOTE) + 1
+
+
 # ── 오케스트레이션 (실SQLite 왕복 — mock 대신 DatabaseManager 사용) ──────────
 
 
