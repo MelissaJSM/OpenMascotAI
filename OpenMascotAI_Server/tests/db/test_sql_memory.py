@@ -141,3 +141,75 @@ def test_apply_fact_patch_delete_skips_user_facts(db):
     assert db.apply_fact_patch({"add": [], "update": [], "delete": [user_id, extracted_id]},
                                source_log_ids=[2], watermark=2) is True
     assert [(f["id"], f["origin"]) for f in db.fetch_facts()] == [(user_id, "user")]
+
+
+# ── 로그 삭제 cascade (스펙 §8) ──────────────────────────────────────────────
+
+def _seed_cascade(db):
+    """logs 1..3, extracted 사실 A(출처 1,2)·B(출처 3), user 사실 C(출처 2)."""
+    for i in range(1, 4):
+        db.insert_log(f"u{i}", f"a{i}", "neutral")
+    db.apply_fact_patch({"add": [{"content": "A", "category": "other"}], "update": [], "delete": []},
+                        source_log_ids=[1, 2], watermark=2)
+    db.apply_fact_patch({"add": [{"content": "B", "category": "other"}], "update": [], "delete": []},
+                        source_log_ids=[3], watermark=3)
+    c = db.insert_fact("C", "other")
+    raw = _raw(db)
+    raw.execute("INSERT INTO memoryFactSources (fact_id, log_id) VALUES (?, 2)", (c,))
+    raw.commit(); raw.close()
+
+
+def test_delete_log_removes_extracted_facts_sourced_from_it_but_keeps_user_facts(db):
+    _seed_cascade(db)
+    assert db.delete_log(2) is True
+    contents = {f["content"]: f for f in db.fetch_facts()}
+    assert set(contents) == {"B", "C"}                       # A(출처 1,2) 삭제 — 합쳐진 사실도 지운다
+    assert contents["C"]["sources"] == []                     # user 사실은 출처 항목만 빠진다
+    assert contents["B"]["sources"] == [3]
+    assert _raw(db).execute("SELECT COUNT(*) FROM memoryFactSources").fetchone()[0] == 1
+    assert [r["id"] for r in db.query_logs()] == [3, 1]
+
+
+def test_delete_log_missing_id_is_false_and_touches_nothing(db):
+    _seed_cascade(db)
+    assert db.delete_log(999) is False
+    assert len(db.fetch_facts()) == 3
+
+
+def test_delete_all_logs_clears_extracted_facts_and_keeps_user_facts(db):
+    _seed_cascade(db)
+    db.update_memory_window_start(2)
+    assert db.delete_all_logs() is True
+    assert db.query_logs() == []
+    facts = db.fetch_facts()
+    assert [(f["content"], f["origin"], f["sources"]) for f in facts] == [("C", "user", [])]
+    assert db.fetch_memory_state() == {"window_start_log_id": 0, "last_fact_log_id": 0}
+
+
+# ── apply_fact_patch 원자성·빈 패치·구DB 마이그레이션 (Task 3 리뷰) ──────────
+
+def test_apply_fact_patch_is_atomic_on_failure(db):
+    """두 번째 add가 NOT NULL 위반이면 첫 add도 남지 않고 워터마크도 전진하지 않는다."""
+    db.advance_fact_watermark(5)
+    ok = db.apply_fact_patch({"add": [{"content": "정상", "category": "other"},
+                                     {"content": None, "category": "other"}], "update": [], "delete": []},
+                             source_log_ids=[6], watermark=6)
+    assert ok is False
+    assert db.fetch_facts() == []
+    assert db.fetch_memory_state()["last_fact_log_id"] == 5
+
+
+def test_apply_fact_patch_empty_patch_still_advances_watermark(db):
+    assert db.apply_fact_patch({"add": [], "update": [], "delete": []}, source_log_ids=[], watermark=9) is True
+    assert db.fetch_memory_state()["last_fact_log_id"] == 9
+
+
+def test_ensure_schema_adds_fact_watermark_column_to_old_db_and_keeps_values(tmp_path):
+    conn = sqlite3.connect(tmp_path / "old.db")
+    conn.execute("CREATE TABLE memoryState (id INTEGER PRIMARY KEY, window_start_log_id INTEGER DEFAULT 0, updated_at TEXT)")
+    conn.execute("INSERT INTO memoryState (id, window_start_log_id) VALUES (1, 42)")
+    conn.commit()
+    report = ensure_schema(conn)
+    assert "last_fact_log_id" in report["added"]["memoryState"]
+    row = conn.execute("SELECT window_start_log_id, last_fact_log_id FROM memoryState WHERE id = 1").fetchone()
+    assert tuple(row) == (42, 0)

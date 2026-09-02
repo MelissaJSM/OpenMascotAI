@@ -259,18 +259,32 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin):
             self.close()
 
     def delete_log(self, log_id) -> bool:
-        """로그 1행을 삭제한다. 없는 id면 False."""
+        """로그 1행 삭제 + 그 로그를 출처로 가진 extracted 사실 삭제(스펙 2026-09-03 §8) — 한 트랜잭션.
+
+        여러 로그가 합쳐진 사실도 지운다(사용자가 잊게 하려고 지운 것이니 더 지우는 쪽이 안전).
+        user(직접 작성·편집) 사실은 출처 항목만 빠지고 남는다. 없는 id면 False(아무것도 바꾸지 않는다).
+        """
         cur = self._cursor()
         if cur is None:
             return False
         try:
             cur.execute("DELETE FROM logs WHERE id = ?", (int(log_id),))
-            self.connection.commit()
             deleted = cur.rowcount > 0
+            if deleted:
+                cur.execute(
+                    "DELETE FROM memoryFacts WHERE origin = 'extracted' AND id IN "
+                    "(SELECT fact_id FROM memoryFactSources WHERE log_id = ?)", (int(log_id),))
+                cur.execute("DELETE FROM memoryFactSources WHERE log_id = ?", (int(log_id),))
+                self._purge_orphan_sources(cur)
+            self.connection.commit()
             cur.close()
             return deleted
         except sqlite3.Error as e:
             print(f"❌ 로그 삭제 실패: {e}")
+            try:
+                self.connection.rollback()
+            except sqlite3.Error:
+                pass
             return False
         finally:
             self.close()
@@ -302,12 +316,15 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin):
             self.close()
 
     def delete_all_logs(self) -> bool:
-        """로그 전체 삭제 + memoryState 리셋(경계·워터마크 0)을 한 트랜잭션으로 수행한다."""
+        """로그 전체 삭제 + 로그에서 추출된 사실 전부 삭제 + memoryState 리셋(경계·워터마크 0) — 한 트랜잭션.
+        직접 작성·편집한(user) 사실은 남는다(스펙 2026-09-03 §8) — 그것은 기억 탭 [기억 전체 초기화]로만 지운다."""
         cur = self._cursor()
         if cur is None:
             return False
         try:
             cur.execute("DELETE FROM logs")
+            cur.execute("DELETE FROM memoryFacts WHERE origin = 'extracted'")
+            cur.execute("DELETE FROM memoryFactSources")
             cur.execute(
                 "UPDATE memoryState SET window_start_log_id = 0, last_fact_log_id = 0, "
                 "updated_at = ? WHERE id = 1",

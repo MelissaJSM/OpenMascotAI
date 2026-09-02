@@ -287,7 +287,9 @@ def _note_batch_failure(db, batch_key, watermark, reason) -> None:
 def run_pending_extraction(db, llm_call) -> bool:
     """워터마크 이후의 새 대화 쌍에서 사실 패치를 추출해 반영한다.
 
-    채팅 응답 전송 후 백그라운드(memory_worker)에서 호출된다.
+    채팅 응답 전송 후 백그라운드(memory_worker)에서 호출된다. 관찰·알림 발화(BackgroundEvent)만으로
+    이루어진 배치는 LLM 없이 워터마크만 전진하며 연속으로 건너뛰어, 한 번의 호출로 실제 대화가 있는
+    배치까지 도달한다(호출당 LLM 호출은 최대 1회).
 
     Args:
         db: DatabaseManager (fetch_memory_state/fetch_logs_for_extraction/fetch_facts/
@@ -304,15 +306,19 @@ def run_pending_extraction(db, llm_call) -> bool:
         return False  # 이미 다른 추출이 진행 중 — 다음 기회에 처리
     try:
         state = db.fetch_memory_state()
-        rows = db.fetch_logs_for_extraction(state["last_fact_log_id"], cfg.MEMORY_EXTRACT_MAX_PAIRS)
-        if not rows:
-            return False
-        watermark = rows[-1]["id"]
-        pairs = [r for r in rows if r["user"] != BACKGROUND_EVENT_USER]
-        if not pairs:
-            # 관찰·알림 발화만 있는 구간 — LLM 없이 워터마크만 전진해 같은 행을 다시 읽지 않는다
-            db.advance_fact_watermark(watermark)
-            return False
+        after_id = state["last_fact_log_id"]
+        while True:
+            rows = db.fetch_logs_for_extraction(after_id, cfg.MEMORY_EXTRACT_MAX_PAIRS)
+            if not rows:
+                return False
+            watermark = rows[-1]["id"]
+            pairs = [r for r in rows if r["user"] != BACKGROUND_EVENT_USER]
+            if pairs:
+                break
+            # 관찰·알림 발화만 있는 구간 — LLM 없이 워터마크만 전진하고 다음 구간을 이어서 본다
+            if not db.advance_fact_watermark(watermark):
+                return False
+            after_id = watermark
 
         facts = db.fetch_facts()
         messages = build_extract_messages(facts, pairs)
