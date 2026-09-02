@@ -255,6 +255,16 @@ public sealed class ChatTurnLedger
 | 안내 게이트로 오류 안내가 표시되지 않음 | `DebugLog`에 남긴다 — 로그창에서 확인 가능 |
 | `ShowTransientStatus` 뒤 세그먼트가 오지 않고 턴이 끝남 | 기존 `ResponseTextEnd(true)`가 텍스트·플래그를 함께 정리 |
 
+## 6-1. 구현 메모 (2026-09-02, 브랜치 feature/mode-concurrency)
+
+- 스펙 §5-3의 `ResponseTextEnd(bool, int? expectGen)`는 시그니처 변경 없이 `PanelManager.TextGen` 비교로 구현했다(안내 코루틴이 자기 토큰이 바뀌었으면 닫기·표정 복원을 건너뛴다).
+- `LLMCancelled`은 `Exception` 파생 — `memory.run_pending_summary`의 기존 예외 처리(요약 실패 → 상태 불변·재시도)에 흡수된다.
+- 큐 대기 chat 세대 번호(S1')는 `ConnInfo.chat_gen`(리더 증가) ↔ 큐 항목 `(op, data, gen)`(디스패처 비교)로 구현. 리뷰에서 발견된 확장: **큐에 대기 중이던 관찰·알림도** 뒤에 chat이 오면 시작 전에 `should_speak:false, reason:"superseded"`로 걸러낸다(begin 전이라 `bg_sessions.cancel`이 닿지 않는 구간).
+- 취소 가능 LLM 호출(§4-3)의 첫 토큰 대기 구간: Windows에서 `resp.close()`·`sock.shutdown()`은 진행 중 `recv`를 깨우지 못한다(실측 — 서버가 다음 청크를 쓸 때까지 그대로 막힘). 워처 스레드가 소켓 fd를 `detach()`해 닫는 방식으로 0.5초 안에 깨운다(`_abort_response_socket`, 실소켓 통합 테스트 포함). cancel은 `is_set()`만 있는 덕타입 허용.
+- 요약 워커: 발화한 옛 타이머가 그 사이 새로 예약된 타이머를 지우지 않도록 `threading.current_thread()` 동일성 가드.
+- 컨텍스트 조회(`fetch_chat_context`) 실패도 `error{req_id}` 종결 프레임으로 끝낸다(클라 대기 회계가 TTL까지 막히지 않게).
+- 검증: 서버 pytest 1503 passed(신규 약 40건), 클라 배치 컴파일 `error CS` 0, EditMode 1532건 중 1531 passed(실패 1건 = 기존 서드파티 `OrtUnityEnvTest.GetOrtLibPathExists`), `ChatTurnLedgerTests` 12·`WsOpParserTests` 8 통과.
+
 ## 7. 테스트·검증
 
 **서버 (pytest, `tests/server/`)**
