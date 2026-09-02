@@ -41,8 +41,19 @@ namespace OpenMascotAI.AudioBridge
         int _beginToken;
         bool _starting;      // Begin 재진입 금지(await 중에는 IsRecording이 아직 false라 이 플래그가 필요하다)
         bool _destroyed;
+        bool _speaking;      // 메인 스레드 전용 — VAD 발화 상태를 디스패처로 옮겨 받는다
 
         public bool IsRecording { get; private set; }
+
+        /// <summary>
+        /// 오디오 블록(10ms)마다 (RMS 0~1, VAD 발화 여부) — **메인 스레드**에서 발생한다
+        /// (MicrophoneRecord.OnAudioChunk가 Update에서 발화하므로).
+        /// 파형 UI 전용이라 구독자가 없어도 비용은 RMS 계산 한 번뿐이다.
+        /// </summary>
+        public event Action<float, bool> LevelSampled;
+
+        /// <summary>지금 VAD가 발화로 보고 있는지(메인 스레드 기준 최신값).</summary>
+        public bool IsSpeaking => _speaking;
 
         void Awake() => _mic = gameObject.AddComponent<MicrophoneRecord>();
         void Update()
@@ -122,6 +133,7 @@ namespace OpenMascotAI.AudioBridge
                     SampleRate = _mic.Frequency, MaxUtteranceSeconds = MaxSeconds,
                 });
                 _pipeline.UtteranceReady += OnUtteranceReady;
+                _pipeline.SpeechActivityChanged += OnSpeechActivity;
                 _worker = new VoicePipelineWorker(_pipeline);
                 _mic.OnAudioChunk += OnChunk;
                 await _mic.StartRecordAsync();
@@ -156,7 +168,23 @@ namespace OpenMascotAI.AudioBridge
             return null;
         }
 
-        void OnChunk(float[] chunk, int count) => _worker?.Enqueue(chunk, count);
+        // MicrophoneRecord.OnAudioChunk(메인 스레드). chunk는 프레임마다 재사용되는 버퍼라 보관하지 않는다 —
+        // 여기서 RMS만 뽑아 쓰고 원본은 워커가 자체 풀로 복사해 간다.
+        void OnChunk(float[] chunk, int count)
+        {
+            float rms = LevelSampled != null ? WaveformStrip.Rms(chunk, count) : 0f;
+            _worker?.Enqueue(chunk, count);
+            if (LevelSampled == null) return;
+            try { LevelSampled.Invoke(rms, _speaking); }
+            catch (Exception e) { DebugLog.Verbose("[Sampler] 레벨 콜백 예외: " + e); }
+        }
+
+        // 워커 스레드 → 메인 스레드. 세대 토큰이 바뀐 뒤 도착한 것은 이미 폐기된 흐름의 잔여물이라 버린다.
+        void OnSpeechActivity(bool active)
+        {
+            int token = _beginToken;
+            _dispatcher.Execute(() => { if (token == _beginToken) _speaking = active; });
+        }
 
         // 워커 스레드 → 메인 스레드. 콜백 전에 정리해 콜백 안에서 곧바로 Begin을 다시 불러도 안전하다.
         void OnUtteranceReady(float[] audio)
@@ -185,12 +213,18 @@ namespace OpenMascotAI.AudioBridge
             IsRecording = false;
             _onUtterance = null;
             _onError = null;
+            _speaking = false;   // 파형이 마지막 발화 색에 붙어 있지 않게 한다
             if (_mic != null)
             {
                 _mic.OnAudioChunk -= OnChunk;
                 try { if (_mic.isRecording) _mic.StopRecord(); } catch (Exception e) { DebugLog.Verbose(e.ToString()); }
             }
-            if (_pipeline != null) { _pipeline.UtteranceReady -= OnUtteranceReady; _pipeline = null; }
+            if (_pipeline != null)
+            {
+                _pipeline.UtteranceReady -= OnUtteranceReady;
+                _pipeline.SpeechActivityChanged -= OnSpeechActivity;
+                _pipeline = null;
+            }
             _worker?.Dispose(); _worker = null;
         }
     }

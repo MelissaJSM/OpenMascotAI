@@ -78,6 +78,18 @@ namespace OpenMascotAI.GUI.SettingsUi
             return tmp;
         }
 
+        /// <summary>
+        /// 버튼만 뗀 빈 행 — 라벨은 남기고(호출자가 용도에 맞게 다시 꾸민다) 자식을 직접 붙일 자리로 쓴다.
+        /// 파형 행처럼 템플릿에 없는 그래픽을 런타임에 얹을 때 쓴다(씬 재베이크 없이).
+        /// </summary>
+        public static RectTransform Blank(RectTransform rowTemplate, Transform card, string name, float height = 56f)
+        {
+            var row = Clone(rowTemplate, card, name);
+            row.sizeDelta = new Vector2(row.sizeDelta.x, height);
+            Kill(row.Find(ButtonName));
+            return row;
+        }
+
         /// <summary>라벨 + 스크롤바 + 값 텍스트. (스크롤바, 값 TMP)를 돌려준다.</summary>
         public static (Scrollbar bar, TMP_Text value) Slider(RectTransform sliderTemplate, Transform card, string label)
         {

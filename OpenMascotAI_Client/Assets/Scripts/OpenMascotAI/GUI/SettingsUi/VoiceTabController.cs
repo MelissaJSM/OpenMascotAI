@@ -2,6 +2,7 @@
 using System.Linq;
 using OpenMascotAI.Audio;
 using OpenMascotAI.AudioBridge;
+using OpenMascotAI.Layout;
 using OpenMascotAI.Server;
 using OpenMascotAI.Server.Protocol;
 using OpenMascotAI.Settings;
@@ -46,6 +47,14 @@ namespace OpenMascotAI.GUI.SettingsUi
         const int MaxRetriesPerSentence = 2;
         const string SaveFailedSuffix = "(저장 실패 — 설정 파일 쓰기 확인)";
 
+        // ── 파형 행 치수 ──────────────────────────────────────────────────────
+        const int WaveWidth = 256;        // 텍스처 가로(열). 링 300칸을 여기에 리샘플한다
+        const int WaveHeight = 40;        // 텍스처 세로. 중앙에서 위아래로 최대 20px씩 자란다
+        const float LevelWidth = 90f;     // 레벨 텍스트("-18 dB") 열 폭
+        const float RowInset = 16f;       // 행 좌우 여백 — 다른 행 라벨과 같은 시작점
+        const float LevelGap = 8f;        // 파형과 레벨 텍스트 사이 간격
+        const float WaveRowHeight = 56f;
+
         Transform _card;
         RectTransform _rowTemplate, _sliderTemplate;
         BindingSet _bindings;
@@ -56,6 +65,14 @@ namespace OpenMascotAI.GUI.SettingsUi
 
         TMP_Text _status, _verdict, _sliderValue;
         Button _enrollBtn, _deleteBtn, _calibrateBtn;
+
+        // 파형 — 등록·보정 녹음 중에만 보인다. 마이크가 죽었으면 평평한 선 + −60 dB("무음")에 붙는다.
+        readonly WaveformStrip _strip = new WaveformStrip();
+        RectTransform _waveRow;
+        TMP_Text _waveLevel;
+        Texture2D _waveTex;
+        Color32[] _wavePixels;   // 프레임마다 재사용 — SetPixels32 입력 버퍼(GC 0)
+
         Binding<float> _sliderBinding;
         SampleSession _session;
         int[] _retries;      // 문장별 재녹음 횟수
@@ -82,6 +99,7 @@ namespace OpenMascotAI.GUI.SettingsUi
                 return false;
             }
             BuildRows();
+            _sampler.LevelSampled += OnLevel;
             _relay = page.GetComponent<PageVisibilityRelay>() ?? page.gameObject.AddComponent<PageVisibilityRelay>();
             _relay.VisibilityChanged += OnVisibility;
             PaintVerdict();
@@ -97,13 +115,15 @@ namespace OpenMascotAI.GUI.SettingsUi
             if (_settings != null) _settings.SettingsClosing -= CancelFlow;
             // 파괴 경로에선 EndBusy(서버 왕복 포함)를 태우지 않는다 — 마이크만 확실히 끊고 나간다.
             _flow++; _busy = false; _session = null; _calibrating = false;
-            if (_sampler != null) _sampler.Cancel();
+            if (_sampler != null) { _sampler.LevelSampled -= OnLevel; _sampler.Cancel(); }
+            if (_waveTex != null) { Destroy(_waveTex); _waveTex = null; }
         }
 
         void Update()
         {
             if (_relay == null || !_relay.IsVisible) return;
             if (_paintedVerdictVersion != RS.SpeakerVerdictVersion) PaintVerdict();
+            if (_busy && _waveRow != null && _waveRow.gameObject.activeSelf) DrawWave();
         }
 
         void OnVisibility(bool visible)
@@ -117,6 +137,7 @@ namespace OpenMascotAI.GUI.SettingsUi
         {
             // 카드 제목은 CardHeader("내 목소리만 듣기")가 이미 달고 있다 — Header 행은 두지 않는다.
             _status = TemplateRowFactory.Note(_rowTemplate, _card, "서버 연결 필요");
+            BuildWaveRow();   // 상태 문구 바로 아래
             _enrollBtn = TemplateRowFactory.Row(_rowTemplate, _card, "내 목소리 등록 — 문장 5개 읽기", "등록", OnEnrollClicked);
             _deleteBtn = TemplateRowFactory.Row(_rowTemplate, _card, "등록 삭제 — 모든 목소리에 반응", "삭제", OnDeleteClicked);
             var (bar, value) = TemplateRowFactory.Slider(_sliderTemplate, _card, "엄격도");
@@ -131,6 +152,97 @@ namespace OpenMascotAI.GUI.SettingsUi
             TemplateRowFactory.Note(_rowTemplate, _card,
                 "등록하면 등록한 목소리만 인식하고 다른 목소리는 상태등만 잠깐 주황색으로 켜진 뒤 무시됩니다. "
                 + "엄격도가 높을수록 타인을 잘 거르지만 내 목소리도 가끔 놓칠 수 있어요. 마이크·방이 바뀌면 자동 보정을 눌러 주세요.");
+        }
+
+        // ── 파형 ─────────────────────────────────────────────────────────────
+        /// <summary>
+        /// 파형 행 — 템플릿 행을 복제해 버튼을 떼고, 남은 라벨은 레벨 텍스트로 재활용,
+        /// 그 왼쪽에 RawImage 하나를 얹는다(씬 재베이크 없이 런타임 조립).
+        /// 녹음 중에만 보이며, 마이크가 죽었으면 막대가 평평해지고 레벨은 −60 dB("무음")에 붙는다.
+        /// </summary>
+        void BuildWaveRow()
+        {
+            _waveRow = TemplateRowFactory.Blank(_rowTemplate, _card, "Waveform", WaveRowHeight);
+            if (_waveRow == null) return;
+
+            _waveLevel = TemplateRowFactory.LabelOf(_waveRow);
+            if (_waveLevel != null)
+            {
+                _waveLevel.text = ""; _waveLevel.color = UiTheme.TextSecondary; _waveLevel.fontSize = UiTheme.FontMedium;
+                _waveLevel.fontStyle = FontStyles.Normal;
+                _waveLevel.alignment = TextAlignmentOptions.MidlineRight;
+                _waveLevel.textWrappingMode = TextWrappingModes.NoWrap;
+                _waveLevel.overflowMode = TextOverflowModes.Overflow;
+                _waveLevel.raycastTarget = false;
+                var lrt = (RectTransform)_waveLevel.transform;
+                lrt.anchorMin = new Vector2(1f, 0.5f); lrt.anchorMax = new Vector2(1f, 0.5f); lrt.pivot = new Vector2(1f, 0.5f);
+                lrt.sizeDelta = new Vector2(LevelWidth, 34f);
+                lrt.anchoredPosition = new Vector2(-RowInset, 0f);
+            }
+
+            var go = new GameObject("Wave", typeof(RectTransform), typeof(RawImage));
+            var rt = (RectTransform)go.transform;
+            rt.SetParent(_waveRow, false);
+            rt.anchorMin = new Vector2(0f, 0.5f); rt.anchorMax = new Vector2(1f, 0.5f); rt.pivot = new Vector2(0f, 0.5f);
+            rt.offsetMin = new Vector2(RowInset, -WaveHeight / 2f);
+            rt.offsetMax = new Vector2(-(RowInset + LevelWidth + LevelGap), WaveHeight / 2f);
+
+            _waveTex = new Texture2D(WaveWidth, WaveHeight, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp,
+            };
+            _wavePixels = new Color32[WaveWidth * WaveHeight];
+            var img = go.GetComponent<RawImage>();
+            img.texture = _waveTex; img.color = Color.white; img.raycastTarget = false;
+            ClearWave();
+            _waveRow.gameObject.SetActive(false);
+        }
+
+        /// <summary>파형 행 표시/숨김 — 켤 때는 링과 픽셀을 비워 지난 녹음이 남지 않게 한다.</summary>
+        void ShowWave(bool on)
+        {
+            if (_waveRow == null) return;
+            if (on) { _strip.Clear(); ClearWave(); if (_waveLevel != null) _waveLevel.text = "무음"; }
+            _waveRow.gameObject.SetActive(on);
+        }
+
+        /// <summary>샘플러가 오디오 블록마다 부른다(메인 스레드).</summary>
+        void OnLevel(float rms, bool speaking) => _strip.Push(rms, speaking);
+
+        void ClearWave()
+        {
+            if (_wavePixels == null || _waveTex == null) return;
+            Color32 bg = UiTheme.Background;
+            for (int i = 0; i < _wavePixels.Length; i++) _wavePixels[i] = bg;
+            _waveTex.SetPixels32(_wavePixels);
+            _waveTex.Apply(false);
+        }
+
+        /// <summary>링 최근 구간을 256열로 리샘플해 중앙 기준 막대로 칠한다. 프레임당 1회(256×40).</summary>
+        void DrawWave()
+        {
+            if (_wavePixels == null || _waveTex == null) return;
+            Color32 bg = UiTheme.Background, accent = UiTheme.Accent, idle = UiTheme.TextSecondary;
+            for (int i = 0; i < _wavePixels.Length; i++) _wavePixels[i] = bg;
+
+            int count = _strip.Count;
+            const int mid = WaveHeight / 2;
+            for (int x = 0; x < WaveWidth && count > 0; x++)
+            {
+                // 왼쪽이 오래된 칸, 오른쪽이 최신 — 새 블록이 쌓일수록 그림이 오른쪽으로 흘러간다
+                int idx = (int)((long)x * count / WaveWidth);
+                if (idx >= count) idx = count - 1;
+                int half = Mathf.Max(1, Mathf.RoundToInt(_strip.Amplitude(idx) * mid));
+                Color32 c = _strip.Speaking(idx) ? accent : idle;
+                int y0 = Mathf.Max(0, mid - half), y1 = Mathf.Min(WaveHeight - 1, mid + half - 1);
+                for (int y = y0; y <= y1; y++) _wavePixels[y * WaveWidth + x] = c;
+            }
+            _waveTex.SetPixels32(_wavePixels);
+            _waveTex.Apply(false);
+
+            if (_waveLevel == null) return;
+            float db = _strip.LatestDb;
+            _waveLevel.text = db <= WaveformStrip.MinDb ? "무음" : $"{db:0} dB";
         }
 
         // ── 상태 ─────────────────────────────────────────────────────────────
@@ -324,6 +436,7 @@ namespace OpenMascotAI.GUI.SettingsUi
         {
             _flow++;
             _busy = true;
+            ShowWave(true);
             SetButtons(false, false, false);
             var active = _calibrating ? _calibrateBtn : _enrollBtn;
             if (active != null) { active.interactable = true; SetButtonLabel(active, "취소"); }
@@ -333,6 +446,7 @@ namespace OpenMascotAI.GUI.SettingsUi
         {
             _flow++;
             _busy = false; _session = null; _retries = null; _calibrating = false;
+            ShowWave(false);
             if (_sampler != null) _sampler.Cancel();
             SetButtonLabel(_enrollBtn, "등록"); SetButtonLabel(_calibrateBtn, "보정");
             SetStatus(statusText);
