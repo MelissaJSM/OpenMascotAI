@@ -195,3 +195,56 @@ def test_run_connection_passes_socket_to_disconnect(monkeypatch):
     ws = FakeWS([])
     asyncio.run(ws_loop.run_connection(ws, "c3"))
     assert got == [("c3", ws)]
+
+
+def test_queued_observe_behind_new_chat_is_superseded(monkeypatch):
+    """큐에서 대기 중이던 관찰 뒤에 chat이 도착 — 관찰은 시작하지 않고 superseded 결과 프레임만 받는다(클라 락 해제)."""
+    conn = ws_loop.ConnInfo("cid", "cid:t9")
+    ran = []
+
+    async def fake_observe(ws, c, data):
+        ran.append("observe")
+
+    async def fake_chat(ws, c, data):
+        ran.append("chat")
+
+    monkeypatch.setitem(ws_loop.HANDLERS, "observe", fake_observe)
+    monkeypatch.setitem(ws_loop.HANDLERS, "chat", fake_chat)
+    ws = FakeWS([json.dumps({"op": "observe", "data": {"image_id": "f"}}),
+                 json.dumps({"op": "chat", "data": {"text": "q"}})])
+    q = asyncio.Queue()
+
+    async def go():
+        await ws_loop._reader(ws, conn, q)
+        await ws_loop._dispatcher(ws, conn, q)
+
+    asyncio.run(go())
+    assert ran == ["chat"]
+    assert [f["op"] for f in ws.sent] == ["observe_result"]
+    assert ws.sent[0]["should_speak"] is False and ws.sent[0]["reason"] == "superseded"
+
+
+def test_queued_observe_without_later_chat_runs_normally(monkeypatch):
+    conn = ws_loop.ConnInfo("cid", "cid:t10")
+    ran = []
+
+    async def fake_observe(ws, c, data):
+        ran.append("observe")
+
+    monkeypatch.setitem(ws_loop.HANDLERS, "observe", fake_observe)
+    ws = FakeWS([json.dumps({"op": "chat", "data": {"text": "q"}}),
+                 json.dumps({"op": "observe", "data": {"image_id": "f"}})])
+    q = asyncio.Queue()
+
+    async def fake_chat(ws, c, data):
+        ran.append("chat")
+
+    monkeypatch.setitem(ws_loop.HANDLERS, "chat", fake_chat)
+
+    async def go():
+        await ws_loop._reader(ws, conn, q)
+        await ws_loop._dispatcher(ws, conn, q)
+
+    asyncio.run(go())
+    assert ran == ["chat", "observe"]           # chat 뒤에 온 관찰은 그대로 돈다
+    assert ws.sent == []

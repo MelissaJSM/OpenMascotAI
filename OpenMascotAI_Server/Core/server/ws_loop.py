@@ -24,7 +24,7 @@ from Core.server.handlers import (
     handle_chat, handle_log_delete, handle_log_delete_all,
     handle_log_query, handle_notification, handle_observe,
 )
-from Core.server.handlers.common import send_chat_superseded
+from Core.server.handlers.common import send_bg_superseded, send_chat_superseded
 import Core.server.summary_worker as summary_worker
 from Core.server.stream_session import bg_sessions, stream_sessions
 from Core.server.tool_waiter import ToolTurnPreempted, tool_waiter
@@ -55,6 +55,9 @@ HANDLERS = {
 }
 
 _STOP = object()
+
+# 사용자 chat에 양보하는 백그라운드 발화 op — 큐 대기 중에도 세대 번호로 선점된다(스펙 2026-09-02 §4-1).
+_BG_OPS = ("observe", "notification")
 
 
 async def _reader(websocket: WebSocket, conn: ConnInfo, queue: asyncio.Queue) -> None:
@@ -127,7 +130,9 @@ async def _reader(websocket: WebSocket, conn: ConnInfo, queue: asyncio.Queue) ->
                 await queue.put((op, data, conn.chat_gen))
                 continue
             if op in HANDLERS:
-                await queue.put((op, data, 0))
+                # 관찰·알림도 큐잉 시점의 세대를 기록한다 — 이 뒤에 chat이 도착하면 디스패처가 시작 전에 걸러낸다
+                # (아직 begin 전이라 bg_sessions.cancel이 닿지 않는 대기 항목, 리뷰 2026-09-02).
+                await queue.put((op, data, conn.chat_gen if op in _BG_OPS else 0))
             # 그 외 op는 무시(기존 동작과 동일)
     finally:
         await queue.put(_STOP)
@@ -147,6 +152,11 @@ async def _dispatcher(websocket: WebSocket, conn: ConnInfo, queue: asyncio.Queue
             # 큐에서 기다리는 동안 더 새 chat이 도착했다 — 시작도 않고 무방출 종결(스펙 §4-1, S1')
             logger.info(f"[STREAM] 대기 중이던 chat 세대 {gen} 선점됨 (최신 {conn.chat_gen}, conn={conn.waiter_key})")
             await send_chat_superseded(websocket, str((data or {}).get("req_id") or ""))
+            continue
+        if op in _BG_OPS and gen != conn.chat_gen:
+            # 대기 중이던 관찰/알림 뒤에 사용자 chat이 도착했다 — 시작하지 않고 superseded 결과로 클라 락만 푼다
+            logger.info(f"[BG] 대기 중이던 {op} 선점됨 (conn={conn.waiter_key})")
+            await send_bg_superseded(websocket, f"{op}_result")
             continue
         try:
             await handler(websocket, conn, data)
