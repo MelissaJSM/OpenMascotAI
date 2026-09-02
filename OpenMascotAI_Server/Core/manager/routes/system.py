@@ -97,6 +97,27 @@ def build_router(ctx: ManagerContext) -> APIRouter:
 
         return await asyncio.to_thread(scan)
 
+    @router.post("/api/models/open-folder")
+    async def models_open_folder(body: dict | None = None):
+        """LLM 탭 "폴더 열기" — 선택한 모델 폴더(LoRA도 여기 넣는다)나 Models/LLM 루트를 탐색기로 연다.
+        허용 범위: 루트 자신·루트 하위·현재 설정 LOCATION(외부 모델)뿐 — 임의 경로 열기는 400."""
+        root = os.path.join(server_config.DOWNLOAD_DIR, "LLM")
+        folder = str((body or {}).get("folder") or "").strip() or root
+
+        def same(a, b):
+            return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
+
+        location = str(server_config.LLM.LOCATION or "").strip()
+        if not (same(folder, root) or is_under(folder, root) or (location and same(folder, location))):
+            raise HTTPException(400, "모델 폴더(Models/LLM 하위)나 현재 설정 경로만 열 수 있습니다")
+        if same(folder, root):
+            os.makedirs(root, exist_ok=True)   # 신규 설치 — 폴더를 넣을 곳을 만들어서 보여준다
+            folder = root
+        if not os.path.isdir(folder):
+            raise HTTPException(404, "폴더가 없습니다")
+        await asyncio.to_thread(browse.open_folder, folder)
+        return {"ok": True, "folder": folder}
+
     # ── 종료 ────────────────────────────────────────────────────
     @router.post("/api/shutdown")
     async def api_shutdown():

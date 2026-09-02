@@ -201,6 +201,8 @@ def test_llm_tab_uses_model_dropdowns_and_has_no_path_pickers():
     assert "normPath(" in sel and "keepFolder" in sel   # 표기 차이 정규화·재조회 시 선택 유지
     # 다운로드 완료 시 목록 재조회
     assert 'on("download_progress"' in js
+    # 폴더 열기 버튼 1개 — 선택한 모델 폴더(LoRA도 여기) 또는 Models/LLM 루트 (사용자 결정 2026-09-02)
+    assert 'id="llm-model-open"' in sel and "/api/models/open-folder" in sel
 
 
 def test_model_paths_module_keeps_only_path_utils():

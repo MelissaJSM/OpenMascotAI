@@ -54,6 +54,7 @@ export function html(radioHtml) {
         <div class="field grow"><label>모델</label>
           <select id="llm-model-select" class="grow" title="${MODEL_TITLE}"></select></div>
         <button id="llm-model-refresh" title="Models/LLM 폴더를 다시 읽습니다">새로고침</button>
+        <button id="llm-model-open" title="선택한 모델 폴더를 탐색기로 엽니다(LoRA GGUF도 이 폴더에 넣습니다). 선택이 없으면 Models/LLM 루트를 엽니다.">폴더 열기</button>
       </div>
       <div class="row"><span id="llm-model-summary" class="muted"></span></div>
       <div class="row">
@@ -72,6 +73,22 @@ export function html(radioHtml) {
 export function wire() {
   document.getElementById("llm-model-select").addEventListener("change", () => onModelChange());
   document.getElementById("llm-model-refresh").addEventListener("click", () => refresh(true));
+  document.getElementById("llm-model-open").addEventListener("click", openFolder);
+}
+
+// ── 폴더 열기 ────────────────────────────────────────────────────────────────
+// 선택한 모델 폴더(없으면 Models/LLM 루트)를 서버가 탐색기로 연다 — 관리 UI와 서버는 같은 PC.
+async function openFolder() {
+  const btn = document.getElementById("llm-model-open");
+  btn.disabled = true;
+  try {
+    const res = await api.post("/api/models/open-folder", { folder: currentFolder() });
+    log(`[모델 폴더] 열기: ${res.folder}`);
+  } catch (err) {
+    log(`[모델 폴더] 열기 실패: ${err.detail || err.message}`, "log-error");
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 // ── 목록 로드 ────────────────────────────────────────────────────────────────

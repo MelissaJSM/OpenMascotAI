@@ -1,9 +1,10 @@
 # ──────────────────────────────────────────────────────────────────────────────
-# 웹 파일 선택기 백엔드 — 디렉터리 목록 조회 (QFileDialog 대체).
+# 웹 파일 선택기 백엔드 — 디렉터리 목록 조회 (QFileDialog 대체) + 탐색기로 폴더 열기.
 # 관리 서버는 127.0.0.1 전용이므로 로컬 사용자 자신의 파일 탐색 용도다.
 # ──────────────────────────────────────────────────────────────────────────────
 import os
 import string
+import subprocess
 
 
 def list_roots() -> list[str]:
@@ -41,3 +42,12 @@ def list_dir(path: str, exts: list[str] | None) -> dict:
         "dirs": dirs,
         "files": files,
     }
+
+
+def open_folder(path: str) -> None:
+    """OS 파일 관리자로 폴더를 연다 — 관리 UI는 서버와 같은 PC에서 뜨므로 서버가 직접 띄운다.
+    호출자가 경로 허용 범위를 먼저 검사한다(routes/system.py /api/models/open-folder)."""
+    if os.name == "nt":
+        os.startfile(path)  # noqa: S606 — 로컬 관리자 자신의 폴더
+    else:
+        subprocess.Popen(["xdg-open", path])

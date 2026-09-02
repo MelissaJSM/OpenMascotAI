@@ -786,6 +786,38 @@ def test_models_llm_external_none_when_location_unset(tmp_path, monkeypatch):
     assert body["models"] == [] and body["external"] is None
 
 
+def test_models_open_folder_opens_selected_model_folder_or_root(tmp_path, monkeypatch):
+    """POST /api/models/open-folder — 선택한 모델 폴더(루트 하위)나 현재 설정 LOCATION만 탐색기로 연다.
+    folder가 비면 Models/LLM 루트를 만들어 연다(신규 설치에서 폴더를 넣을 곳을 바로 보여주기)."""
+    from Core.manager import browse
+    opened = []
+    monkeypatch.setattr(browse, "open_folder", lambda p: opened.append(p))
+    root = tmp_path / "Models" / "LLM"
+    good = root / "Gemma4_31b"
+    good.mkdir(parents=True)
+    ext = tmp_path / "elsewhere" / "qwen"
+    ext.mkdir(parents=True)
+    monkeypatch.setattr(server_config.LLM, "LOCATION", str(ext))
+    with make_client(tmp_path, monkeypatch) as c:
+        assert c.post("/api/models/open-folder", json={"folder": str(good)}).json() == {"ok": True, "folder": str(good)}
+        assert c.post("/api/models/open-folder", json={"folder": str(ext)}).status_code == 200   # 현재 설정 경로
+        assert c.post("/api/models/open-folder", json={"folder": ""}).json()["folder"] == str(root)
+        assert c.post("/api/models/open-folder", json={"folder": str(tmp_path)}).status_code == 400   # 루트 밖
+        assert c.post("/api/models/open-folder", json={"folder": str(root / "Nope")}).status_code == 404
+    assert opened == [str(good), str(ext), str(root)]
+
+
+def test_models_open_folder_creates_root_when_missing(tmp_path, monkeypatch):
+    from Core.manager import browse
+    monkeypatch.setattr(browse, "open_folder", lambda p: None)
+    monkeypatch.setattr(server_config.LLM, "LOCATION", "")
+    root = tmp_path / "Models" / "LLM"
+    assert not root.exists()
+    with make_client(tmp_path, monkeypatch) as c:
+        assert c.post("/api/models/open-folder", json={}).status_code == 200
+    assert root.is_dir()
+
+
 def test_models_autoselect_route_is_gone(tmp_path, monkeypatch):
     """미등록 경로는 루트 StaticFiles 마운트로 떨어진다 — GET만 받으므로 POST는 405
     (test_mysql_era_sql_routes_are_removed과 같은 관례)."""
