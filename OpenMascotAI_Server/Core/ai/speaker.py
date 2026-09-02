@@ -31,6 +31,10 @@ CALIBRATE_MARGIN = 0.05       # 추천 임계값 = 유사도 최솟값 - 여유 
 CONSISTENCY_MIN = 0.30        # 등록 샘플이 나머지와 이보다 덜 닮으면 inconsistent
 WINDOW_SECONDS = 2.0
 HOP_SECONDS = 1.0
+# 추천·보정용 '탐침' 창 — 실제 짧은 발화(트림 후 1.1~1.5초, 2026-09-02 실측)를 흉내 낸다.
+# 참조 집합은 2초 창(WINDOW_SECONDS) 그대로 두고, 임계값을 잡을 때만 1초 창으로 채점한다.
+PROBE_WINDOW_SECONDS = 1.0
+PROBE_HOP_SECONDS = 0.5
 MIN_TRIMMED_SECONDS = 0.5     # 무음 트림 결과가 이보다 짧으면 과절단으로 보고 원본을 쓴다
 TRIM_REL_DB = -30.0           # 최대 프레임 RMS 대비 이 이하면 무음 취급(×0.0316)
 SCORE_TOP_K = 3               # 참조 집합 중 가장 닮은 몇 개를 평균낼지
@@ -174,7 +178,7 @@ def loo_similarities(embs) -> list:
 
 
 def windowed_loo_scores(sample_waves, sample_embs, sample_window_embs,
-                        top_k: int = SCORE_TOP_K) -> list:
+                        top_k: int = SCORE_TOP_K, sample_probe_embs=None) -> list:
     """등록 샘플의 2초 창을 '나머지 샘플의 참조 집합'으로 채점한 값 전부(추천 임계값 근거).
 
     판정과 똑같은 채점(score_against)을 써야 추천 임계값이 실제 통과선과 같은 단위가 된다.
@@ -184,6 +188,7 @@ def windowed_loo_scores(sample_waves, sample_embs, sample_window_embs,
     임베딩은 호출자가 이미 계산해 넘긴다(등록 경로에서 embed를 두 번 돌리지 않으려고).
     sample_waves는 샘플 순서·개수를 드러내는 호출부 계약 유지용이다.
     """
+    probes = sample_probe_embs if sample_probe_embs is not None else sample_window_embs
     out = []
     for i in range(len(sample_waves)):
         refs = [e for j, e in enumerate(sample_embs) if j != i]
@@ -192,7 +197,8 @@ def windowed_loo_scores(sample_waves, sample_embs, sample_window_embs,
                 refs.extend(wins)
         if not refs:
             continue
-        out.extend(score_against(w, refs, top_k=top_k) for w in sample_window_embs[i])
+        # 채점 대상은 탐침 창(기본 = 참조 창과 동일). 등록 경로는 1초 탐침을 넘겨 짧은 발화의 통과선을 잡는다.
+        out.extend(score_against(w, refs, top_k=top_k) for w in probes[i])
     return out
 
 

@@ -263,3 +263,14 @@ def test_windowed_loo_scores_excludes_own_windows_from_references():
     scores = speaker.windowed_loo_scores(waves, embs, win_embs)
     assert len(scores) == 4
     assert scores == pytest.approx([0.0] * 4)
+
+
+def test_windowed_loo_scores_uses_probe_windows_when_given():
+    """등록 추천은 2초 참조 창이 아니라 1초 탐침 창을 채점한다(짧은 발화 통과선)."""
+    a, b = np.array([1.0, 0.0]), np.array([0.0, 1.0])
+    embs = [a, b]
+    ref_wins = [[a], [b]]
+    probes = [[a, a, a], [b, b, b]]           # 샘플당 탐침 3개
+    scores = speaker.windowed_loo_scores([None, None], embs, ref_wins, sample_probe_embs=probes)
+    assert len(scores) == 6                    # 참조 창(1개씩)이 아니라 탐침 개수만큼
+    assert scores == pytest.approx([0.0] * 6)  # 자기 참조 제외 → 직교 샘플과 비교 → 0

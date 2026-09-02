@@ -335,6 +335,7 @@ async def speaker_enroll(files: List[UploadFile] = File(default=[])):
     if len(files) != SPEAKER_ENROLL_COUNT:
         return {"ok": False, "code": "count", "expected": SPEAKER_ENROLL_COUNT, "received": len(files)}
     embs, waves, window_embs = [], [], []
+    probe_embs = []   # 1초 탐침 창 — 추천 임계값 근거(짧은 발화 흉내)
     for i, f in enumerate(files):
         samples, rejected = await _decode_sample(await f.read(), i)
         if rejected:
@@ -344,6 +345,9 @@ async def speaker_enroll(files: List[UploadFile] = File(default=[])):
         try:
             embs.append(await asyncio.to_thread(speaker_core.embed, samples))
             window_embs.append(await asyncio.to_thread(speaker_core.window_embeddings, samples))
+            probe_embs.append(await asyncio.to_thread(
+                speaker_core.window_embeddings, samples,
+                None, speaker_core.PROBE_WINDOW_SECONDS, speaker_core.PROBE_HOP_SECONDS))
         except speaker_core.SpeakerModelError as e:
             logger.warning(f"⚠️ 화자 등록 모델 오류: {e}")
             return {"ok": False, "code": "speaker_error"}
@@ -358,7 +362,7 @@ async def speaker_enroll(files: List[UploadFile] = File(default=[])):
         return {"ok": False, "code": "error"}
     # 추천 임계값도 판정과 같은 채점으로 뽑되, 자기 샘플의 창은 참조에서 뺀다(자기 참조 = 1.0 부풀림).
     suggested = speaker_core.suggest_threshold(
-        speaker_core.windowed_loo_scores(waves, embs, window_embs))
+        speaker_core.windowed_loo_scores(waves, embs, window_embs, sample_probe_embs=probe_embs))
     logger.info(f"화자 등록 완료 — 샘플 {len(embs)}개, 참조 {len(refs)}개, "
                 f"자기유사도 {profile['self_similarity']}, 추천 임계값 {suggested}")
     return {"ok": True, "code": "ok", "sample_count": len(embs),
@@ -377,7 +381,10 @@ async def speaker_calibrate(file: UploadFile = File(...)):
         return rejected
     samples = speaker_core.trim_silence(samples)
     try:
-        win_embs = await asyncio.to_thread(speaker_core.window_embeddings, samples)
+        # 보정도 1초 탐침 창으로 — 실제 짧은 발화와 같은 단위로 통과선을 잰다
+        win_embs = await asyncio.to_thread(
+            speaker_core.window_embeddings, samples,
+            None, speaker_core.PROBE_WINDOW_SECONDS, speaker_core.PROBE_HOP_SECONDS)
         refs = speaker_core.profile_refs(profile)
         sims = [speaker_core.score_against(e, refs) for e in win_embs]
     except speaker_core.SpeakerModelError as e:
