@@ -84,8 +84,9 @@ class MemoryFactsMixin:
     def apply_fact_patch(self, patch: dict, source_log_ids, watermark: int, expected_watermark=None) -> bool:
         """검증된 패치(add/update/delete)를 한 트랜잭션으로 적용하고 워터마크를 전진한다.
 
-        add는 origin=extracted + 출처 source_log_ids. update는 content 갱신 + (extracted면) 출처 누적 —
-        user 사실은 origin·출처를 건드리지 않는다(로그 삭제 면역 유지). delete는 extracted 사실만 지운다
+        add는 origin=extracted + 출처 source_log_ids. update는 extracted 사실만 content 갱신 + 출처 누적 —
+        user 사실은 내용·origin·출처 모두 건드리지 않는다(검증기가 걸러도 DB 층에서 한 번 더, 스펙
+        2026-09-03 user-note §3). delete는 extracted 사실만 지운다
         (추출 중 관리 UI가 user로 바꾼 사실을 오래된 스냅샷 기반 delete가 지우지 못하게) — 이후 고아 출처 정리.
 
         expected_watermark가 주어지면 워터마크 전진을 CAS로 한다: 현재 last_fact_log_id가 그 값일 때만
@@ -100,7 +101,8 @@ class MemoryFactsMixin:
             for fact_id in patch.get("delete") or ():
                 cur.execute("DELETE FROM memoryFacts WHERE id = ? AND origin = 'extracted'", (int(fact_id),))
             for item in patch.get("update") or ():
-                cur.execute("UPDATE memoryFacts SET content = ?, updated_at = ? WHERE id = ?",
+                cur.execute("UPDATE memoryFacts SET content = ?, updated_at = ? "
+                            "WHERE id = ? AND origin = 'extracted'",
                             (item["content"], now, int(item["id"])))
                 cur.execute("SELECT origin FROM memoryFacts WHERE id = ?", (int(item["id"]),))
                 row = cur.fetchone()
@@ -150,6 +152,41 @@ class MemoryFactsMixin:
             return True
         except sqlite3.Error as e:
             print(f"❌ 기억 워터마크 갱신 실패: {e}")
+            return False
+        finally:
+            self.close()
+
+    # ── 사용자 메모 ──────────────────────────────────────────────
+
+    def fetch_user_note(self) -> str:
+        """memoryState.user_note — 없거나 실패면 빈 문자열."""
+        cur = self._cursor()
+        if cur is None:
+            return ""
+        try:
+            cur.execute("SELECT user_note FROM memoryState WHERE id = 1")
+            row = cur.fetchone()
+            cur.close()
+            return (row["user_note"] if row and row["user_note"] else "") or ""
+        except sqlite3.Error as e:
+            print(f"❌ 사용자 메모 조회 실패: {e}")
+            return ""
+        finally:
+            self.close()
+
+    def save_user_note(self, text: str) -> bool:
+        """사용자 메모 저장(원문 그대로 — 정규화·상한 검사는 관리 API 몫)."""
+        cur = self._cursor()
+        if cur is None:
+            return False
+        try:
+            cur.execute("UPDATE memoryState SET user_note = ?, updated_at = ? WHERE id = 1",
+                        (text or "", _now_str()))
+            self.connection.commit()
+            cur.close()
+            return True
+        except sqlite3.Error as e:
+            print(f"❌ 사용자 메모 저장 실패: {e}")
             return False
         finally:
             self.close()

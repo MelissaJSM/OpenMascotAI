@@ -176,8 +176,9 @@ def test_expected_schema_covers_all_code_columns():
     }
 
     # memoryState: 윈도우 경계 + 사실 추출 워터마크(2026-09-03, 롤링 요약 컬럼은 소멸)
+    #              + 사용자가 직접 남긴 기억 user_note(스펙 2026-09-03 user-note)
     assert _full_columns("memoryState") == {
-        "id", "window_start_log_id", "last_fact_log_id", "updated_at",
+        "id", "window_start_log_id", "last_fact_log_id", "user_note", "updated_at",
     }
 
 

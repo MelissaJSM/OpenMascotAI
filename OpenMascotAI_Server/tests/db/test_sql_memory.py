@@ -79,14 +79,6 @@ def test_apply_fact_patch_adds_updates_deletes_and_advances_watermark(db):
     assert db.fetch_memory_state()["last_fact_log_id"] == 7
 
 
-def test_apply_fact_patch_update_on_user_fact_keeps_origin_and_adds_no_sources(db):
-    fid = db.insert_fact("직접 적은 사실", "other")
-    assert db.apply_fact_patch({"add": [], "update": [{"id": fid, "content": "모델이 고친 사실"}],
-                                "delete": []}, source_log_ids=[9], watermark=9) is True
-    fact = db.fetch_facts()[0]
-    assert (fact["content"], fact["origin"], fact["sources"]) == ("모델이 고친 사실", "user", [])
-
-
 def test_advance_fact_watermark(db):
     assert db.advance_fact_watermark(12) is True
     assert db.fetch_memory_state()["last_fact_log_id"] == 12
@@ -259,3 +251,31 @@ def test_ensure_schema_adds_fact_watermark_column_to_old_db_and_keeps_values(tmp
     assert "last_fact_log_id" in report["added"]["memoryState"]
     row = conn.execute("SELECT window_start_log_id, last_fact_log_id FROM memoryState WHERE id = 1").fetchone()
     assert tuple(row) == (42, 0)
+
+
+# ── 사용자 메모(memoryState.user_note) ───────────────────────────────────────
+
+def test_user_note_column_defaults_empty_and_roundtrips(db):
+    assert db.fetch_user_note() == ""
+    assert db.save_user_note("사용자의 고양이 이름은 복실이다\n생일은 6월") is True
+    assert db.fetch_user_note() == "사용자의 고양이 이름은 복실이다\n생일은 6월"
+    assert db.save_user_note("") is True
+    assert db.fetch_user_note() == ""
+
+
+def test_user_note_survives_log_clear_and_fact_clear(db):
+    db.save_user_note("남아야 한다")
+    db.insert_log("u", "a", "neutral")
+    db.insert_fact("직접", "other")
+    assert db.delete_all_logs() is True
+    assert db.clear_facts(extracted_only=False) == 1
+    assert db.fetch_user_note() == "남아야 한다"
+
+
+def test_apply_fact_patch_update_does_not_touch_user_fact(db):
+    """직접 작성 항목은 검증기가 걸러도 DB 층에서 한 번 더 막는다(origin='extracted' 조건)."""
+    fid = db.insert_fact("직접 적은 사실", "other")
+    assert db.apply_fact_patch({"add": [], "update": [{"id": fid, "content": "모델이 고친 사실"}],
+                                "delete": []}, source_log_ids=[9], watermark=9) is True
+    fact = db.fetch_facts()[0]
+    assert (fact["content"], fact["origin"], fact["sources"]) == ("직접 적은 사실", "user", [])

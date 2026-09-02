@@ -44,6 +44,11 @@ MEMORY_BLOCK_HEADER = (
     "[기억하고 있는 사실]\n"
     "사용자에 대해 기억하고 있는 사실입니다. 자연스럽게 참고하되, 목록을 읽어주듯 나열하지 마십시오."
 )
+# 사용자가 기억 탭에 직접 적은 메모(memoryState.user_note) 블록 — 사실 블록 앞에 놓인다(스펙 2026-09-03 user-note).
+USER_NOTE_BLOCK_HEADER = (
+    "[사용자가 직접 남긴 기억]\n"
+    "아래는 사용자가 직접 적어 둔, 반드시 기억해야 할 사실입니다. 원문 그대로 신뢰하십시오."
+)
 # 추출 프롬프트의 기억 목록에서 직접 작성(origin=user) 항목에 붙는 표식. 모델이 update content에
 # 그대로 복사해 넣는 경우가 있어 sanitize_fact_content가 걷어낸다.
 USER_WRITTEN_MARK = "[직접 작성]"
@@ -91,7 +96,7 @@ EXTRACT_SYSTEM_PROMPT = (
     "3. 시점이 중요한 사실(약속·일정·사건)은 그 대화의 날짜를 기준으로 절대 날짜(YYYY-MM-DD)를 내용에 "
     "포함합니다. \"내일\"·\"다음주\" 같은 상대 표현은 절대 날짜로 바꿉니다.\n"
     "4. [현재 기억 목록]과 겹치면 add하지 말고, 바뀐 내용이면 그 id로 update합니다. 더는 사실이 아니게 된 "
-    "항목은 delete합니다. 단, 표시가 [직접 작성]인 항목은 delete하지 마십시오.\n"
+    "항목은 delete합니다. 단, 표시가 [직접 작성]인 항목은 update·delete 모두 하지 마십시오.\n"
     "5. 기억 목록이 상한에 가까우면 비슷한 항목을 update로 합치고 사소한 항목을 delete하십시오.\n"
     "6. 새로 기억할 것이 없으면 세 배열을 모두 비워 둡니다.\n"
     "7. JSON 외에는 어떠한 텍스트도 출력하지 마십시오.\n"
@@ -167,9 +172,17 @@ def format_memory_block(facts, tokenizer, max_tokens) -> str:
     return render(kept)
 
 
-def build_extract_messages(facts, pairs):
+def format_user_note_block(note) -> str:
+    """직접 남긴 기억 블록 — 비어 있으면 빈 문자열. 원문을 그대로 싣는다(정제·절단 없음, 상한은 저장 시 검사)."""
+    text = (note or "").strip()
+    return f"{USER_NOTE_BLOCK_HEADER}\n{text}" if text else ""
+
+
+def build_extract_messages(facts, pairs, user_note=""):
     """현재 기억 목록(id 포함) + 새 대화(날짜·요일 구분선)로 추출 요청 메시지를 만든다.
 
+    user_note(사용자 메모)가 있으면 기억 목록 앞에 읽기 전용 절로 넣는다 — 모델이 같은 내용을 add하거나
+    고치려 들지 않게. 메모 자체는 패치 대상이 아니다(id가 없다).
     user 칸은 원문 그대로 쓴다 — 관찰·알림 행(BACKGROUND_EVENT_USER)은 run_pending_extraction이
     미리 걸러내므로 여기까지 오지 않는다. assistant는 도구 요약 줄을 걷어낸다(strip_tool_summary).
     """
@@ -192,7 +205,10 @@ def build_extract_messages(facts, pairs):
         dialog.append(f"assistant: {strip_tool_summary(p['assistant'])}")
 
     max_count = server_config.LLM.MEMORY_FACTS_MAX_COUNT
+    note = (user_note or "").strip()
+    note_text = f"[사용자가 직접 남긴 기억 — 편집 불가, 같은 내용을 add하지 마십시오]\n{note}\n\n" if note else ""
     user_content = (
+        f"{note_text}"
         f"[현재 기억 목록] ({len(facts)}/{max_count}건)\n{fact_text}\n\n"
         f"[새 대화]\n" + "\n".join(dialog)
     )
@@ -216,7 +232,7 @@ def sanitize_fact_content(text, max_chars):
 
 
 def validate_patch(raw, facts, max_count, max_chars) -> dict:
-    """모델 패치를 정제한다 — 없는 id·직접 작성 삭제·중복·빈 내용·상한 초과를 걸러낸 add/update/delete.
+    """모델 패치를 정제한다 — 없는 id·직접 작성 삭제/갱신·중복·빈 내용·상한 초과를 걸러낸 add/update/delete.
 
     delete를 먼저 확정한 뒤 "남는 사실"의 내용으로 중복을 검사한다 — 모델이 "delete #3 + 같은 내용 add"로
     항목을 교체하는 패턴이 중복으로 버려져 사실이 사라지지 않게. update는 같은 id의 첫 채택 항목만 받고,
@@ -243,6 +259,9 @@ def validate_patch(raw, facts, max_count, max_chars) -> dict:
             continue
         fid = item.get("id")
         if not _is_fact_id(fid) or fid not in by_id or fid in deleted or fid in seen_update_ids:
+            continue
+        if by_id[fid].get("origin") == "user":
+            print(f"⚠️ [기억] 직접 작성 항목 #{fid} 갱신 요청 무시")
             continue
         content = sanitize_fact_content(item.get("content"), max_chars)
         if content is None or content in existing:
@@ -295,7 +314,7 @@ def run_pending_extraction(db, llm_call) -> bool:
     배치까지 도달한다(호출당 LLM 호출은 최대 1회).
 
     Args:
-        db: DatabaseManager (fetch_memory_state/fetch_logs_for_extraction/fetch_facts/
+        db: DatabaseManager (fetch_memory_state/fetch_logs_for_extraction/fetch_facts/fetch_user_note/
             apply_fact_patch/advance_fact_watermark 제공)
         llm_call: callable(messages) -> str(JSON) | None — None은 양보(취소)로, 상태를 바꾸지 않고
             실패로도 세지 않는다.
@@ -330,7 +349,8 @@ def run_pending_extraction(db, llm_call) -> bool:
             return False
 
         facts = db.fetch_facts()
-        messages = build_extract_messages(facts, pairs)
+        user_note = db.fetch_user_note()
+        messages = build_extract_messages(facts, pairs, user_note=user_note)
         batch_key = rows[0]["id"]
         try:
             raw = llm_call(messages)
@@ -471,11 +491,13 @@ def pairs_to_messages(pairs):
 def fetch_chat_context(db, tokenizer, context_tokens):
     """채팅에 넣을 (히스토리 메시지, 기억 블록)을 반환한다.
 
-    예산 초과 시 청크 트리밍하고 새 경계를 DB에 저장한다. 기억 블록은 **그 턴의 새 경계** 기준으로
-    노출 사실을 골라 조립한다(select_visible_facts). 장기기억이 꺼져 있으면 빈 문자열이다.
+    예산 초과 시 청크 트리밍하고 새 경계를 DB에 저장한다. 기억 블록은 사용자 메모 블록(user_note) 뒤에
+    **그 턴의 새 경계** 기준으로 노출 사실을 골라 조립한다(select_visible_facts). 장기기억이 꺼져 있으면
+    메모까지 포함해 빈 문자열이다.
 
     Args:
-        db: DatabaseManager (fetch_memory_state/fetch_logs_after/update_memory_window_start/fetch_facts 제공)
+        db: DatabaseManager (fetch_memory_state/fetch_logs_after/update_memory_window_start/fetch_facts/
+            fetch_user_note 제공)
         tokenizer: transformers 토크나이저 또는 None
         context_tokens: 모델 컨텍스트 길이
     """
@@ -492,6 +514,9 @@ def fetch_chat_context(db, tokenizer, context_tokens):
 
     memory_block = ""
     if server_config.LLM.MEMORY_ENABLE:
+        # 사용자 메모 블록이 앞, 사실 블록이 뒤 — 빈 블록은 뺀다(둘 다 비면 "")
         visible = select_visible_facts(db.fetch_facts(), window_start)
-        memory_block = format_memory_block(visible, tokenizer, server_config.LLM.MEMORY_PROMPT_MAX_TOKENS)
+        blocks = (format_user_note_block(db.fetch_user_note()),
+                  format_memory_block(visible, tokenizer, server_config.LLM.MEMORY_PROMPT_MAX_TOKENS))
+        memory_block = "\n\n".join(b for b in blocks if b)
     return pairs_to_messages(kept), memory_block

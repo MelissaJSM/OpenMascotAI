@@ -104,6 +104,7 @@ class LLM:
     MEMORY_PROMPT_MAX_TOKENS = 1500   # 프롬프트 [기억하고 있는 사실] 블록 토큰 상한
     MEMORY_EXTRACT_MAX_TOKENS = 1024  # 추출 응답(JSON 패치) 토큰 상한
     MEMORY_BATCH_MAX_FAILURES = 3     # 같은 배치 연속 실패 상한 — 도달하면 건너뛴다
+    MEMORY_USER_NOTE_MAX_CHARS = 2000   # 직접 남기는 기억 상한(글자) — 초과 시 저장 거부
     NOTIFY_MAX_TOKENS = 512        # 알림 반응 최대 토큰 (코드 상수, UI 미노출) — 프롬프트의 "짧게"를
                                    # 무시하고 폭주하는 사례(2026-08-28 실측: stock 모드에서 2천+ 토큰,
                                    # 동적 한도가 수천이라 수 분간 생성)를 서버에서 강제로 자른다.

@@ -29,6 +29,7 @@ EXPECTED_SCHEMA = {
             "id": "INTEGER PRIMARY KEY",
             "window_start_log_id": "INTEGER DEFAULT 0",
             "last_fact_log_id": "INTEGER DEFAULT 0",   # 사실 추출 워터마크 — 이 id까지 추출 검토 완료(2026-09-03)
+            "user_note": "TEXT DEFAULT ''",   # 사용자가 직접 남긴 기억(스펙 2026-09-03 user-note) — 로그·사실 삭제와 무관
             "updated_at": "TEXT",
         },
     },

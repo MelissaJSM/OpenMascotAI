@@ -401,7 +401,7 @@ def test_validate_patch_filters_everything_the_model_may_get_wrong():
                 {"content": "새 사실", "category": "이상한값"},            # 분류 폴백 other
                 {"content": "새 사실", "category": "event"},               # 같은 패치 안 중복 → 무시
                 {"content": "  ", "category": "event"}],                   # 빈 내용 → 무시
-        "update": [{"id": 2, "content": "직접 작성 갱신"},                 # user도 갱신 가능
+        "update": [{"id": 2, "content": "직접 작성 갱신"},                 # user는 갱신 불가 → 무시
                    {"id": 999, "content": "없는 id"},                       # 무시
                    {"id": 3, "content": "삭제와 겹침"},                    # delete 우선 → 무시
                    {"id": 1, "content": "기존 사실"}],                      # 내용 동일 → 무시
@@ -409,7 +409,7 @@ def test_validate_patch_filters_everything_the_model_may_get_wrong():
     }
     patch = memory.validate_patch(raw, facts, max_count=80, max_chars=120)
     assert patch == {"add": [{"content": "새 사실", "category": "other"}],
-                     "update": [{"id": 2, "content": "직접 작성 갱신"}],
+                     "update": [],
                      "delete": [3]}
 
 
@@ -652,3 +652,57 @@ def test_batch_failures_tracks_only_current_batch(extract_env):
     extract_env.insert_log("u2", "a2", "neutral")
     memory.run_pending_extraction(extract_env, boom)
     assert memory._batch_failures == {2: 1}                     # 옛 키 1은 남지 않는다
+
+
+# ── 사용자 메모 블록 ─────────────────────────────────────────────────────────
+
+
+def test_format_user_note_block():
+    assert memory.format_user_note_block("") == ""
+    assert memory.format_user_note_block("  \n ") == ""
+    block = memory.format_user_note_block("  고양이 이름은 복실이\n생일은 6월  ")
+    assert block == memory.USER_NOTE_BLOCK_HEADER + "\n고양이 이름은 복실이\n생일은 6월"
+
+
+def test_fetch_chat_context_puts_user_note_before_facts(db, monkeypatch):
+    monkeypatch.setattr(server_config.LLM, "HISTORY_BUDGET_RATIO", 0.5)
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", True)
+    db.save_user_note("고양이 이름은 복실이")
+    db.insert_fact("사용자는 서울에 산다", "profile")
+    _, block = memory.fetch_chat_context(db, FakeTokenizer(), context_tokens=200)
+    assert block.startswith(memory.USER_NOTE_BLOCK_HEADER + "\n고양이 이름은 복실이\n\n" + memory.MEMORY_BLOCK_HEADER)
+    assert block.endswith("- (인적사항) 사용자는 서울에 산다")
+
+
+def test_fetch_chat_context_user_note_alone_and_disabled(db, monkeypatch):
+    monkeypatch.setattr(server_config.LLM, "HISTORY_BUDGET_RATIO", 0.5)
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", True)
+    db.save_user_note("메모만")
+    _, block = memory.fetch_chat_context(db, FakeTokenizer(), context_tokens=200)
+    assert block == memory.USER_NOTE_BLOCK_HEADER + "\n메모만"
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", False)
+    _, block = memory.fetch_chat_context(db, FakeTokenizer(), context_tokens=200)
+    assert block == ""
+
+
+def test_build_extract_messages_includes_user_note_read_only(monkeypatch):
+    monkeypatch.setattr(server_config.LLM, "MEMORY_FACTS_MAX_COUNT", 80)
+    pairs = [{"id": 1, "user": "u", "assistant": "a", "userTime": "2026-09-03 00:00:00"}]
+    body = memory.build_extract_messages([], pairs, user_note="고양이 이름은 복실이")[1]["content"]
+    assert body.index("[사용자가 직접 남긴 기억") < body.index("[현재 기억 목록]")
+    assert "편집 불가" in body and "고양이 이름은 복실이" in body
+    assert "[사용자가 직접 남긴 기억" not in memory.build_extract_messages([], pairs)[1]["content"]
+
+
+def test_run_pending_extraction_passes_user_note_to_prompt(extract_env):
+    extract_env.save_user_note("고양이 이름은 복실이")
+    extract_env.insert_log("u", "a", "neutral")
+    seen = {}
+    memory.run_pending_extraction(extract_env, lambda m: seen.setdefault("m", m) or _patch_json())
+    assert "고양이 이름은 복실이" in seen["m"][1]["content"]
+
+
+def test_validate_patch_ignores_update_on_user_fact():
+    facts = [_fact(2, "직접 작성", origin="user")]
+    patch = memory.validate_patch({"add": [], "update": [{"id": 2, "content": "고침"}], "delete": []}, facts, 80, 120)
+    assert patch["update"] == []

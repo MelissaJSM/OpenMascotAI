@@ -326,6 +326,7 @@ def test_memory_constants_exist():
     assert server_config.LLM.MEMORY_PROMPT_MAX_TOKENS == 1500
     assert server_config.LLM.MEMORY_EXTRACT_MAX_TOKENS == 1024
     assert server_config.LLM.MEMORY_BATCH_MAX_FAILURES == 3
+    assert server_config.LLM.MEMORY_USER_NOTE_MAX_CHARS == 2000
 
 
 def test_gpu_layers_defaults_when_key_missing(restore_config_after):
