@@ -1,6 +1,6 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/library.js
-// 라이브러리 탭 — 필수 파일 6행 + Gemma4_QAT 5행 다운로드 UI.
+// 라이브러리 탭 — 필수 파일 7행 + Gemma4_QAT 5행 다운로드 UI.
 // 기존 PyQt 위젯(Ui/untitled.ui 다운로드 그룹박스 10개 + Ui/download_controller.py +
 // Ui/download_task.py·archive_download_task.py)을 1:1로 옮겼다.
 //   · 진행 상황은 서버가 소유한다 — 이 파일은 렌더와 이벤트 배선만 한다

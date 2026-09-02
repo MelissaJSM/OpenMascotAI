@@ -155,7 +155,7 @@ def _check_gptsovits(item, label: str) -> CheckResult:
 
 
 def _check_hf_files(item, label: str) -> CheckResult:
-    """지정 파일 목록형(hf_files, 현재 Asr): files 전부 있어야 정상.
+    """지정 파일 목록형(hf_files, 현재 Asr·Speaker): files 전부 있어야 정상.
 
     다운로드(HfFilesJob)가 .part→replace로 받으므로 존재하는 파일은 완성본으로
     본다 — 전무면 missing, 일부만 있으면 damaged(누락 파일명 안내)."""

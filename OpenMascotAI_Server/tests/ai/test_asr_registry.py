@@ -219,11 +219,3 @@ def test_essential_has_speaker_model():
     assert it.files == (server_config.SPEAKER.MODEL_FILE,)
     assert it.save_dir == server_config.SPEAKER.LOCATION_SPEAKER
 
-
-def test_speaker_label_and_web_row():
-    import os
-    from Core.runtime.essential_check import _LABELS
-    assert _LABELS["Speaker"] == "화자 인식 모델"
-    js = open(os.path.join(os.path.dirname(__file__), "..", "..", "Ui", "web", "js", "tabs", "library.js"),
-              encoding="utf-8").read()
-    assert '"Speaker"' in js and "Speaker: \"화자 인식 모델" in js

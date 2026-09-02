@@ -42,3 +42,29 @@ def test_frontend_row_keys_match_registry():
     assert _js_string_array(source, "ESSENTIAL_KEYS") == \
         [i.key for i in build_essential_registry(system="Linux")]
     assert _js_string_array(source, "QAT_KEYS") == list(build_default_registry().items)
+
+
+def test_speaker_label_and_web_row():
+    """essential_check._LABELS와 library.js ROW_TITLES에 Speaker 행이 빠짐없이 반영됐는지 확인.
+
+    ROW_TITLES 키 누락은 화면에 "undefined"가 찍히는 조용한 실패라 (LlamaCpp를 뺀)
+    ESSENTIAL_KEYS+QAT_KEYS 전체와 키 집합까지 맞춰본다."""
+    from Core.runtime.essential_check import _LABELS
+
+    assert _LABELS["Speaker"] == "화자 인식 모델"
+
+    with open(LIBRARY_JS, encoding="utf-8") as f:
+        source = f.read()
+
+    essential_keys = _js_string_array(source, "ESSENTIAL_KEYS")
+    qat_keys = _js_string_array(source, "QAT_KEYS")
+    expected_row_title_keys = set(essential_keys + qat_keys) - {"LlamaCpp"}
+
+    m = re.search(r"const\s+ROW_TITLES\s*=\s*\{(.*?)\n\};", source, re.S)
+    assert m, "library.js에서 ROW_TITLES 선언을 찾지 못했습니다"
+    row_title_keys = set(re.findall(r'(\w+):\s*"', m.group(1)))
+
+    assert row_title_keys == expected_row_title_keys
+
+    speaker_title = re.search(r'Speaker:\s*"([^"]+)"', m.group(1))
+    assert speaker_title and speaker_title.group(1) == "화자 인식 모델 (내 목소리만 듣기)"
