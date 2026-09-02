@@ -49,9 +49,10 @@ def _get_state(client_id: str) -> dict:
 
 
 def _frame_meta(data: dict) -> FrameMeta:
-    """클라가 붙인 활성 창 정보. 없거나 비면 '메타 없음' — 구 클라 호환(스펙 §4-2)."""
-    process = str(data.get("process") or "")[:_MAX_PROCESS_LEN]
-    title = str(data.get("title") or "")[:_MAX_TITLE_LEN]
+    """클라가 붙인 활성 창 정보. 없거나 비면 '메타 없음' — 구 클라 호환(스펙 §4-2).
+    창 제목에 줄바꿈이 들어가면 프롬프트 블록을 위조할 수 있으므로 공백을 한 칸으로 접는다."""
+    process = re.sub(r"\s+", " ", str(data.get("process") or "")).strip()[:_MAX_PROCESS_LEN]
+    title = re.sub(r"\s+", " ", str(data.get("title") or "")).strip()[:_MAX_TITLE_LEN]
     return FrameMeta(process=process, title=title)
 
 
@@ -65,6 +66,18 @@ def _log_gate(client_id: str, decision: Decision, meta: FrameMeta, gate: Observe
     logger.info(f"👀 Observe gate[{client_id}]: {decision.action}/{decision.rule} dist={dist} "
                 f"proc={proc} budget={gate.budget_remaining(cfg)}/{cfg.speak_max_per_hour} "
                 f"llm={llm} speak={spk}")
+
+
+async def _send_gated(websocket: WebSocket, rule: str) -> None:
+    """게이트 폐기 틱의 no-op 결과 — 클라의 관찰 잠금(_isObservingBusy)을 즉시 풀어 5초 주기를 유지한다(리뷰 반영 2026-09-02)."""
+    try:
+        await websocket.send_json({
+            "op": "observe_result", "should_speak": False, "llm_response": None,
+            "reason": f"gated:{rule}", "emotion": "Neutral",
+            "audio_filename": None, "audio_url": None,
+        })
+    except Exception as e:
+        logger.warning(f"⚠️ Observe: gated 결과 전송 실패 ({e})")
 
 
 async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_key: str = ""):
@@ -85,30 +98,33 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
         cleanup_temp_images([current_image_path])
         return
 
-    # [Gate 1~4] 발화 예산 → 프로세스 변경 → 동적 창 쿨다운 → dHash (Core/server/observe_gate).
-    # PIL 디코드가 이벤트 루프를 막지 않도록 판정 전체를 스레드에서 돌린다.
-    cfg = GateConfig.from_llm(server_config.LLM)
-    meta = _frame_meta(data)
-    try:
-        decision = await asyncio.to_thread(
-            gate.decide, cfg, meta, lambda: compute_dhash(current_image_path))
-    except Exception as e:
-        logger.warning(f"⚠️ Observe: dHash 계산 실패 ({e})")
-        cleanup_temp_images([current_image_path])
-        return
-    if not decision.passed:
-        _log_gate(client_id, decision, meta, gate, cfg)
-        cleanup_temp_images([current_image_path])
-        return
-
+    # 게이트 판정도 이 플래그 안에서 한다 — 중복 연결이 같은 게이트로 decide를 겹쳐 부르지 못하게.
     state["is_processing"] = True
-    # 사용자 chat이 도착하면 리더가 bg_sessions.cancel로 이 턴을 끊는다(스펙 §4-3).
-    # conn_key가 없으면(구 호출부·단위 테스트) 레지스트리 없이 로컬 이벤트만 쓴다.
     bg_turn = None
     cancel_ev = threading.Event()
-    if conn_key:
-        bg_turn, cancel_ev = bg_sessions.begin(conn_key)
     try:
+        # [Gate 1~4] 발화 예산 → 프로세스 변경 → 동적 창 쿨다운 → dHash (Core/server/observe_gate).
+        # PIL 디코드가 이벤트 루프를 막지 않도록 판정 전체를 스레드에서 돌린다.
+        cfg = GateConfig.from_llm(server_config.LLM)
+        meta = _frame_meta(data)
+        try:
+            decision = await asyncio.to_thread(
+                gate.decide, cfg, meta, lambda: compute_dhash(current_image_path))
+        except Exception as e:
+            logger.warning(f"⚠️ Observe: 게이트 판정 실패 ({e})")
+            return
+        if not decision.passed:
+            # 폐기해도 결과 프레임은 보낸다 — 클라는 observe_result로만 관찰 잠금을 푼다.
+            _log_gate(client_id, decision, meta, gate, cfg)
+            await _send_gated(websocket, decision.rule)
+            return
+
+        # 사용자 chat이 도착하면 리더가 bg_sessions.cancel로 이 턴을 끊는다(스펙 §4-3).
+        # 게이트에서 폐기된 틱은 여기 도달 전에 끝나므로 양보 레지스트리에 등록되지 않는다.
+        # conn_key가 없으면(구 호출부·단위 테스트) 레지스트리 없이 로컬 이벤트만 쓴다.
+        if conn_key:
+            bg_turn, cancel_ev = bg_sessions.begin(conn_key)
+
         memo = state["memo"] or "아직 관찰 기록이 없습니다. 이번이 첫 관찰입니다."
         history = [{"role": "assistant", "content": u} for u in state["recent_utterances"]]
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -169,6 +185,8 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
 
         # LLM 호출이 성공했으므로 이 프레임을 '처리된 프레임'으로 확정 (last_hash·last_process·동적 창·발화 예산)
         gate.commit(cfg, meta, decision.current_hash, spoke=speak, rule=decision.rule)
+        # 전송 실패로 틱 로그가 비지 않도록 commit 직후에 남긴다
+        _log_gate(client_id, decision, meta, gate, cfg, llm_ms=llm_ms, speak=speak)
         if observation:
             # 모델이 장황한 observation을 내도 메모/프롬프트가 무한 성장하지 않도록 상한
             state["memo"] = observation[:500]
@@ -209,7 +227,6 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
                 logger.warning("⚠️ Observe: 클라이언트가 결과 수신 전에 연결을 끊었습니다.")
             else:
                 raise
-        _log_gate(client_id, decision, meta, gate, cfg, llm_ms=llm_ms, speak=speak)
         logger.info(f"👀 Observe[{client_id}]: memo: {state['memo'][:60]}")
 
         # 발화한 경우에만 백그라운드 이벤트로 기록 (현행 클라이언트 동작 재현)
