@@ -49,6 +49,14 @@ namespace OpenMascotAI.GUI
         // 다운로드 잠금 상태 캐싱 (최적화용)
         private bool? _lastDownloadInteractableState;
 
+        // 말풍선 텍스트 소유 토큰(스펙 2026-09-02 §5-3) — 텍스트를 쓸 때마다 증가. 시스템 안내 코루틴은
+        // 자기가 쓴 토큰이 그대로일 때만 말풍선을 닫는다(그 사이 채팅 턴이 인수했으면 손대지 않음).
+        private int _textGen;
+        public int TextGen => _textGen;
+
+        // 일시 상태 텍스트("…작업 중"·confirm 질문) 표시 중 — 다음 ResponseTextAppend가 누적하지 않고 교체한다(§5-4).
+        private bool _transient;
+
         #endregion
 
         #region Unity Lifecycle (유니티 생명주기)
@@ -108,18 +116,18 @@ namespace OpenMascotAI.GUI
         /// </summary>
         /// <param name="responseText">표시할 텍스트</param>
         /// <param name="isTalk">어시스턴트 발화 여부 (true: 어시스턴트, false: 시스템/기타)</param>
-        public void ResponseTextProcess(string responseText, bool isTalk)
+        public int ResponseTextProcess(string responseText, bool isTalk)
         {
-            if (S.Current.chat.bubbleText == 0) return; // 말풍선 끄기 설정 시 무시
+            if (S.Current.chat.bubbleText == 0) return _textGen; // 말풍선 끄기 설정 시 무시
 
-            if (string.IsNullOrWhiteSpace(responseText)) return;
+            if (string.IsNullOrWhiteSpace(responseText)) return _textGen;
 
             int talkValue = Convert.ToInt32(isTalk);
             // 설정값과 발화 타입이 일치할 때만 표시 (예: 어시스턴트만 표시 등)
             if (S.Current.chat.bubbleText != talkValue)
             {
                 var talkingPanelIndex = (int)UISettingEnums.PanelsEnum.TalikngPanel;
-                if (!IsValid(panels, talkingPanelIndex)) return;
+                if (!IsValid(panels, talkingPanelIndex)) return _textGen;
 
                 var panel = panels[talkingPanelIndex];
                 if (panel != null && !panel.activeSelf)
@@ -128,7 +136,10 @@ namespace OpenMascotAI.GUI
                 int respIdx = (int)UISettingEnums.TextsEnum.ResponseText;
                 if (_textManager != null && IsValid(_textManager.Texts, respIdx))
                     _textManager.Texts[respIdx].text = responseText;
+                _transient = false;
+                return ++_textGen;
             }
+            return _textGen;
         }
 
         /// <summary>
@@ -138,17 +149,17 @@ namespace OpenMascotAI.GUI
         /// </summary>
         /// <param name="sentence">추가할 문장</param>
         /// <param name="isTalk">어시스턴트 발화 여부 (true: 어시스턴트, false: 시스템/기타)</param>
-        public void ResponseTextAppend(string sentence, bool isTalk)
+        public int ResponseTextAppend(string sentence, bool isTalk)
         {
-            if (S.Current.chat.bubbleText == 0) return; // 말풍선 끄기 설정 시 무시
+            if (S.Current.chat.bubbleText == 0) return _textGen; // 말풍선 끄기 설정 시 무시
 
-            if (string.IsNullOrWhiteSpace(sentence)) return;
+            if (string.IsNullOrWhiteSpace(sentence)) return _textGen;
 
             int talkValue = Convert.ToInt32(isTalk);
             if (S.Current.chat.bubbleText != talkValue)
             {
                 var talkingPanelIndex = (int)UISettingEnums.PanelsEnum.TalikngPanel;
-                if (!IsValid(panels, talkingPanelIndex)) return;
+                if (!IsValid(panels, talkingPanelIndex)) return _textGen;
 
                 var panel = panels[talkingPanelIndex];
                 if (panel != null && !panel.activeSelf)
@@ -157,11 +168,42 @@ namespace OpenMascotAI.GUI
                 int respIdx = (int)UISettingEnums.TextsEnum.ResponseText;
                 if (_textManager != null && IsValid(_textManager.Texts, respIdx))
                 {
-                    var current = _textManager.Texts[respIdx].text;
+                    // 일시 상태("…작업 중"·confirm 질문)가 떠 있었다면 누적하지 않고 교체한다 (스펙 2026-09-02 §5-4)
+                    var current = _transient ? string.Empty : _textManager.Texts[respIdx].text;
                     _textManager.Texts[respIdx].text =
                         string.IsNullOrEmpty(current) ? sentence : current + " " + sentence;
                 }
+                _transient = false;
+                return ++_textGen;
             }
+            return _textGen;
+        }
+
+        /// <summary>
+        /// 일시 상태 텍스트를 말풍선에 표시한다("…작업 중", 자비스 confirm 질문). 어시스턴트 발화와 같은
+        /// 표시 규칙(isTalk=true)을 따르되, 다음 문장(ResponseTextAppend)이 오면 누적되지 않고 교체된다.
+        /// (스펙 2026-09-02 §5-4 — "…작업 중"이 답변 문장에 눌어붙던 문제)
+        /// </summary>
+        public int ShowTransientStatus(string text)
+        {
+            int before = _textGen;
+            int gen = ResponseTextProcess(text, true);
+            if (gen == before) return gen;         // 표시되지 않았다(설정으로 꺼짐) — 상태 표시도 없음
+            _transient = true;
+            return gen;
+        }
+
+        /// <summary>
+        /// 말풍선 텍스트만 비운다 — 패널 표시·마이크 상태는 건드리지 않는다. 채팅 턴이 시작될 때 남아 있던
+        /// 시스템 안내 문구를 지우는 용도(스펙 2026-09-02 §5-3 — 오류 문구 뒤에 첫 문장이 이어 붙던 문제).
+        /// </summary>
+        public void ResponseTextClear()
+        {
+            int respIdx = (int)UISettingEnums.TextsEnum.ResponseText;
+            if (_textManager != null && IsValid(_textManager.Texts, respIdx))
+                _textManager.Texts[respIdx].text = string.Empty;
+            _transient = false;
+            ++_textGen;
         }
 
         /// <summary>
@@ -182,6 +224,9 @@ namespace OpenMascotAI.GUI
             int respIdx = (int)UISettingEnums.TextsEnum.ResponseText;
             if (_textManager != null && IsValid(_textManager.Texts, respIdx))
                 _textManager.Texts[respIdx].text = string.Empty;
+
+            _transient = false;
+            ++_textGen;
 
             if (isTalk)
                 GameManager.Instance.StreamingSampleMic?.ResumeListening();

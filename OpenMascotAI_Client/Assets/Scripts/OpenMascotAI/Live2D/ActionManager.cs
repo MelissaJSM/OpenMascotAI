@@ -1,6 +1,7 @@
 ﻿using System.Collections;
 using System.Collections.Generic;
 using OpenMascotAI.GUI;
+using OpenMascotAI.Server;
 using UnityEngine;
 using Random = UnityEngine.Random;
 using S = OpenMascotAI.Settings.SettingsService;
@@ -37,6 +38,7 @@ namespace OpenMascotAI.Live2D
 
         private EmotialController _emotialController;
         private PanelManager _panelManager;
+        private ServerClient _serverClient;
 
         // 최적화: WaitForSeconds 캐싱
         private readonly WaitForSeconds _wait3Sec = new WaitForSeconds(3f);
@@ -143,6 +145,7 @@ namespace OpenMascotAI.Live2D
         {
             _emotialController = GameManager.Instance.EmotialController;
             _panelManager      = GameManager.Instance.PanelManager;
+            _serverClient      = GameManager.Instance.ServerClient;
         }
 
         private void OnDestroy()
@@ -164,6 +167,7 @@ namespace OpenMascotAI.Live2D
         public void ErrorCharacterAction(int errorCode, bool isTalk)
         {
             if (IsLockedPanelActive()) return;
+            if (SuppressAnnouncement("error", errorCode)) return;
 
             ActionCoroutineCheck();
             _emotialController.UpdateLive2DExpression(ExpSad);
@@ -179,6 +183,7 @@ namespace OpenMascotAI.Live2D
         public void SuccessCharacterAction(int successCode)
         {
             if (IsLockedPanelActive()) return;
+            if (SuppressAnnouncement("success", successCode)) return;
 
             ActionCoroutineCheck();
             _emotialController.UpdateLive2DExpression(ExpHappy);
@@ -194,6 +199,7 @@ namespace OpenMascotAI.Live2D
         public void AnnounceCharacterAction(int announceCode)
         {
             if (IsLockedPanelActive()) return;
+            if (SuppressAnnouncement("announce", announceCode)) return;
 
             ActionCoroutineCheck();
             _emotialController.UpdateLive2DExpression(ExpIdle);
@@ -281,27 +287,31 @@ namespace OpenMascotAI.Live2D
 
         private IEnumerator ErrorTalking(string errorText, bool isTalk)
         {
-            _panelManager.ResponseTextProcess(errorText, false);
+            int gen = _panelManager.ResponseTextProcess(errorText, false);
             yield return _wait5Sec; // 캐싱된 WaitForSeconds 사용
-            
+
+            // 그 사이 채팅 턴이 말풍선을 인수했으면(토큰 변경) 닫지도, 표정을 되돌리지도 않는다 (스펙 2026-09-02 §5-3)
+            if (_panelManager.TextGen != gen) yield break;
             _emotialController.UpdateLive2DExpression(ExpIdle);
             _panelManager.ResponseTextEnd(isTalk);
         }
 
         private IEnumerator SuccessTalking(string successText)
         {
-            _panelManager.ResponseTextProcess(successText, false);
+            int gen = _panelManager.ResponseTextProcess(successText, false);
             yield return _wait3Sec; // 캐싱된 WaitForSeconds 사용
-            
+
+            if (_panelManager.TextGen != gen) yield break;
             _emotialController.UpdateLive2DExpression(ExpIdle);
             _panelManager.ResponseTextEnd(false);
         }
 
         private IEnumerator AnnounceTalking(string announceText)
         {
-            _panelManager.ResponseTextProcess(announceText, false);
+            int gen = _panelManager.ResponseTextProcess(announceText, false);
             yield return _wait3Sec; // 캐싱된 WaitForSeconds 사용
-            
+
+            if (_panelManager.TextGen != gen) yield break;
             _emotialController.UpdateLive2DExpression(ExpIdle);
             _panelManager.ResponseTextEnd(false);
         }
@@ -338,6 +348,17 @@ namespace OpenMascotAI.Live2D
         #endregion
 
         #region Helper Methods (보조 메서드)
+
+        /// <summary>
+        /// 발화·응답 대기 중이면 시스템 안내가 말풍선·표정을 건드리지 않는다(스펙 2026-09-02 §5-3 — 재생 중 자막 소실·마이크 조기 해제).
+        /// 안내 문구는 로그로만 남긴다. 미연결 오류처럼 대기 상태가 아닌 안내는 그대로 뜬다.
+        /// </summary>
+        private bool SuppressAnnouncement(string kind, int code)
+        {
+            if (_serverClient == null || !_serverClient.IsSpeakingOrWaiting) return false;
+            DebugLog.Verbose($"[Action] 발화·대기 중 — 시스템 안내 생략 ({kind} {code})");
+            return true;
+        }
 
         /// <summary>
         /// 딕셔너리에서 메시지를 안전하게 가져옵니다.

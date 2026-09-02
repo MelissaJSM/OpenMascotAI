@@ -97,6 +97,9 @@ namespace OpenMascotAI.Server
         /// </summary>
         public bool HasActiveAnswer => _hasActiveAnswer;
 
+        /// <summary>발화 중이거나 채팅 응답을 기다리는 중 — 시스템 안내(ActionManager)가 말풍선·표정을 건드리지 않아야 하는 상태(스펙 2026-09-02 §5-3).</summary>
+        public bool IsSpeakingOrWaiting => _hasActiveAnswer || _isWaitingForChatResult;
+
         #endregion
 
         #region Private Fields (비공개 필드)
