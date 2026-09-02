@@ -1503,7 +1503,9 @@ def test_memory_routes_are_wired_to_memory_service(tmp_path, monkeypatch):
     with make_client(tmp_path, monkeypatch) as c:
         assert c.get("/api/memory/facts").json() == {"ok": True, "facts": []}
         assert c.post("/api/memory/facts", json={"content": "사실", "category": "plan"}).json()["id"] == 1
+        c.post("/api/memory/facts", json={"content": 5})          # 원값 그대로(str() 변환 없이) 서비스로
         assert c.put("/api/memory/facts/7", json={"content": "고침"}).json()["ok"] is True
         assert c.delete("/api/memory/facts/7").json()["ok"] is True
         assert c.post("/api/memory/clear").json()["ok"] is True
-    assert calls == ["list", ("add", "사실", "plan"), ("update", 7, "고침", None), ("delete", 7), "clear"]
+    assert calls == ["list", ("add", "사실", "plan"), ("add", 5, None),
+                     ("update", 7, "고침", None), ("delete", 7), "clear"]

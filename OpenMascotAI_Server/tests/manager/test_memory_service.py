@@ -41,6 +41,18 @@ def test_add_fact_sanitizes_and_rejects_bad_input(db):
     assert memory_service.add_fact("   ", "other")["ok"] is False
     assert memory_service.add_fact("분류 폴백", "이상한값")["ok"] is True
     assert db.fetch_facts()[1]["category"] == "other"
+    # 비문자열 content는 정제기가 거부한다(라우트가 str()로 뭉개지 않는다는 전제)
+    for bad in (5, [1, 2], {"a": 1}):
+        assert memory_service.add_fact(bad, "other")["ok"] is False
+    assert len(db.fetch_facts()) == 2
+
+
+def test_add_fact_strips_user_written_mark_and_reports_saved_content(db):
+    out = memory_service.add_fact("[직접 작성] 사실", "other")
+    assert out["ok"] is True and out["content"] == "사실"
+    assert db.fetch_facts()[0]["content"] == "사실"
+    out = memory_service.add_fact("가" * 300, "other")
+    assert out["ok"] is True and len(out["content"]) == 120
 
 
 def test_add_fact_rejects_when_cap_reached(db, monkeypatch):
@@ -52,9 +64,19 @@ def test_add_fact_rejects_when_cap_reached(db, monkeypatch):
 
 def test_update_and_delete_fact(db):
     fid = memory_service.add_fact("원래", "other")["id"]
-    assert memory_service.update_fact(fid, content="고침", category="event")["ok"] is True
+    out = memory_service.update_fact(fid, content="고침", category="event")
+    assert out["ok"] is True and out["content"] == "고침"
     f = db.fetch_facts()[0]
     assert (f["content"], f["category"]) == ("고침", "event")
+    # 수정에서는 잘못된 분류를 폴백하지 않고 거부 — 기존 분류 유지
+    assert memory_service.update_fact(fid, category="이상한값")["ok"] is False
+    assert memory_service.update_fact(fid, category="")["ok"] is False
+    assert db.fetch_facts()[0]["category"] == "event"
+    out = memory_service.update_fact(fid, category="plan")
+    assert out["ok"] is True and "content" not in out
+    assert db.fetch_facts()[0]["category"] == "plan"
+    out = memory_service.update_fact(fid, content="나" * 300)
+    assert out["ok"] is True and len(out["content"]) == 120
     assert memory_service.update_fact(fid, content="   ")["ok"] is False
     assert memory_service.update_fact(fid)["ok"] is False                 # 바꿀 내용 없음
     assert memory_service.update_fact(999, content="x")["ok"] is False
@@ -75,6 +97,18 @@ def test_failures_are_reported_not_raised(monkeypatch):
     def boom():
         raise RuntimeError("no db")
     monkeypatch.setattr("Core.db.sql.DatabaseManager", boom)
-    assert memory_service.list_facts()["ok"] is False
+    out = memory_service.list_facts()
+    assert out["ok"] is False
+    assert set(out) >= {"enabled", "count", "max", "window_start_log_id", "last_fact_log_id", "facts"}
     assert memory_service.add_fact("x", "other")["ok"] is False
+    assert memory_service.update_fact(1, content="x")["ok"] is False
+    assert memory_service.delete_fact(1)["ok"] is False
     assert memory_service.clear_facts()["ok"] is False
+
+
+def test_list_facts_reports_unopenable_db(tmp_path, monkeypatch):
+    # DB_PATH가 디렉터리면 connect()가 False — 예외 대신 문구로 보고
+    monkeypatch.setattr(server_config, "DB_PATH", str(tmp_path))
+    out = memory_service.list_facts()
+    assert out["ok"] is False and "열 수 없" in out["error"]
+    assert (out["window_start_log_id"], out["last_fact_log_id"], out["facts"]) == (0, 0, [])

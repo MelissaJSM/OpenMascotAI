@@ -19,8 +19,8 @@ def build_router(ctx: ManagerContext) -> APIRouter:
 
     @router.post("/api/memory/facts")
     async def memory_add(body: dict):
-        return await asyncio.to_thread(
-            memory_service.add_fact, str(body.get("content") or ""), str(body.get("category") or "other"))
+        # 원값 그대로 넘긴다 — str() 강제 변환을 하면 정제기의 비문자열 거부가 무력화된다
+        return await asyncio.to_thread(memory_service.add_fact, body.get("content"), body.get("category"))
 
     @router.put("/api/memory/facts/{fact_id}")
     async def memory_update(fact_id: int, body: dict):
