@@ -53,6 +53,9 @@ def _msg(content="", tool_calls=None):
 
 @pytest.fixture
 def env(monkeypatch):
+    # 자비스 OFF 턴이 "예전 순수 대화 경로"로 가는지 보는 테스트가 있다 — 일반 채팅 웹 도구 루프
+    # (기본 켜짐)는 꺼 둔다. 웹 도구 루프 자체는 test_ws_chat_web_tools.py가 본다(스펙 2026-09-02 §2-1).
+    monkeypatch.setenv("CHAT_WEB_TOOLS", "off")
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)
     monkeypatch.setattr(server_config.LLM, "MEMORY_SUMMARY_ENABLE", False)
     monkeypatch.setattr(server_config.LLM, "CONTEXT", 8192)

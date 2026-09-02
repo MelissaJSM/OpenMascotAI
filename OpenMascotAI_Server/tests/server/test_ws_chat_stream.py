@@ -31,6 +31,9 @@ class FakeWebSocket:
 
 @pytest.fixture
 def env(monkeypatch):
+    # 이 파일은 도구 없는 예전 일반 채팅 경로 자체를 검증한다 — 웹 도구 루프(기본 켜짐)를 꺼 둔다
+    # (스펙 2026-09-02 §2-1: CHAT_WEB_TOOLS=off면 예전 경로).
+    monkeypatch.setenv("CHAT_WEB_TOOLS", "off")
     monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", True, raising=False)
     monkeypatch.setattr(server_config.LLM, "MEMORY_SUMMARY_ENABLE", False)
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 1)

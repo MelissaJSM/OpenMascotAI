@@ -1,0 +1,219 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# tests/server/test_ws_chat_web_tools.py
+# 일반 채팅(자비스 OFF)의 웹 도구 루프 — 도구 2개 노출·LoRA 유지·max_calls 3,
+# 서버 실행 도구의 한마디(모델 평문 우선, 없으면 TOOL_SAY 세그먼트 → tool_running 순서),
+# 도구 없는 턴의 와이어 필드 동일성, CHAT_WEB_TOOLS=off 폴백. 스펙 2026-09-02 §2·§3·§9.
+# ──────────────────────────────────────────────────────────────────────────────
+import asyncio
+import json
+import threading
+from types import SimpleNamespace
+
+import pytest
+
+import Core.ai.jarvis_tools as jt
+import Core.runtime.server_config as server_config
+import Core.server.handlers.chat as chat
+from Core.server.stream_session import stream_sessions
+
+
+class FakeWebSocket:
+    def __init__(self):
+        self.sent = []
+        self.url = SimpleNamespace(hostname="localhost")
+
+    async def send_json(self, obj):
+        self.sent.append(obj)
+
+    def frames(self, op):
+        return [f for f in self.sent if f.get("op") == op]
+
+    def ops(self):
+        return [f.get("op") if f.get("op") != "status" else f"status:{f.get('stage')}" for f in self.sent]
+
+
+def _msg(content="", tool_calls=None):
+    m = {"role": "assistant", "content": content}
+    if tool_calls:
+        m["tool_calls"] = [{"id": f"tc{i}", "type": "function",
+                            "function": {"name": n, "arguments": json.dumps(a, ensure_ascii=False)}}
+                           for i, (n, a) in enumerate(tool_calls)]
+    return m
+
+
+@pytest.fixture
+def env(monkeypatch):
+    monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", True, raising=False)
+    monkeypatch.setattr(server_config.LLM, "MEMORY_SUMMARY_ENABLE", False)
+    monkeypatch.setattr(server_config.LLM, "CONTEXT", 8192)
+    monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)
+    monkeypatch.delenv("CHAT_WEB_TOOLS", raising=False)
+    monkeypatch.setattr(chat, "analyze_emotion", lambda text: "neutral")
+    monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx: ([], ""))
+    monkeypatch.setattr(chat.llm_prompts, "build_web_chat_messages",
+                        lambda *a, **k: [{"role": "system", "content": "sys+web"},
+                                         {"role": "user", "content": a[0]}])
+    monkeypatch.setattr(chat.llm_prompts, "build_jarvis_chat_messages",
+                        lambda *a, **k: [{"role": "system", "content": "sys+jarvis+web"},
+                                         {"role": "user", "content": a[0]}])
+    logged = []
+
+    async def fake_record_log(user, assistant, emotion, user_time=None, assistant_time=None):
+        logged.append((user, assistant, emotion))
+
+    monkeypatch.setattr(chat, "record_log", fake_record_log)
+
+    searches = []
+
+    def fake_search(query, max_results=5, *, cache=None):
+        searches.append(query)
+        return True, "1. 기상청 — https://kma.go.kr\n   서울 맑음 28도"
+
+    monkeypatch.setattr(chat.web_tools, "search", fake_search)
+
+    turns = []          # LLM 호출별 이벤트 스크립트
+    seen = []           # 각 호출의 (tools 이름 목록, use_lora)
+
+    def fake_stream_jarvis_turn(messages, tools, use_think=False, image_paths=None,
+                                extra_prompt_tokens=0, use_lora=False, cancel=None):
+        seen.append(([t["function"]["name"] for t in (tools or [])], use_lora))
+        script = turns.pop(0)
+        for item in script:
+            if cancel is not None and cancel.is_set():
+                return
+            if item[0] == "gate":
+                item[1].wait(5)
+                continue
+            yield item
+
+    monkeypatch.setattr(chat.llm_handler, "stream_jarvis_turn", fake_stream_jarvis_turn)
+    return SimpleNamespace(turns=turns, seen=seen, logged=logged, searches=searches)
+
+
+def _run(ws, data, conn_key="c1"):
+    asyncio.run(chat.handle_chat(ws, data, conn_key=conn_key))
+
+
+def test_plain_chat_exposes_two_web_tools_and_keeps_lora(env):
+    """자비스 OFF 턴도 도구 루프를 탄다 — 도구는 web 2개, LoRA는 덮어쓰지 않는다(use_lora=True)."""
+    env.turns.append([("content", "안녕하세요! "), ("message", _msg("안녕하세요! "))])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "안녕"})
+    assert env.seen == [(["web_search", "read_webpage"], True)]
+    assert [s["text"] for s in ws.frames("chat_segment")] == ["안녕하세요!"]
+
+
+def test_plain_chat_without_tool_call_has_same_wire_shape_as_before(env):
+    """도구 없이 끝난 일반 턴 — 프레임 순서·chat_end 필드가 기존 일반 스트리밍 경로와 같다."""
+    env.turns.append([("content", "첫 문장이에요. 둘째 문장이에요. "),
+                      ("message", _msg("첫 문장이에요. 둘째 문장이에요. "))])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "hi", "user_time": "t"})
+    assert ws.ops() == ["status:fetch_context", "status:processing", "chat_segment", "chat_segment", "chat_end"]
+    end = ws.frames("chat_end")[0]
+    assert set(end) == {"op", "turn_id", "llm_response", "emotion", "segments", "error"}
+    assert end["llm_response"] == "첫 문장이에요. 둘째 문장이에요." and end["segments"] == 2 and end["error"] == ""
+    assert env.logged == [("hi", "첫 문장이에요. 둘째 문장이에요.", "neutral")]
+
+
+def test_server_tool_without_model_phrase_gets_tool_say_segment_before_running(env):
+    """모델이 평문 없이 web_search를 부름 → TOOL_SAY 세그먼트가 tool_running보다 먼저 나간다."""
+    env.turns.append([("message", _msg("", [("web_search", {"query": "서울 날씨"})]))])
+    env.turns.append([("content", "서울은 맑고 28도래요! "), ("message", _msg("서울은 맑고 28도래요! "))])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "오늘 서울 날씨 어때?"})
+
+    segs = [s["text"] for s in ws.frames("chat_segment")]
+    assert segs[0] in jt.TOOL_SAY["web_search"]
+    assert segs[1] == "서울은 맑고 28도래요!"
+    ops = ws.ops()
+    assert ops.index("chat_segment") < ops.index("status:tool_running")
+    assert env.searches == ["서울 날씨"]
+    end = ws.frames("chat_end")[0]
+    assert end["llm_response"] == f"{segs[0]} 서울은 맑고 28도래요!" and end["segments"] == 2
+    assert env.logged[0][1].startswith(segs[0]) and "web_search" in env.logged[0][1]
+
+
+def test_server_tool_with_model_phrase_is_not_padded(env):
+    """모델이 한마디를 스트리밍했으면(say="") 서버 문구를 보태지 않는다."""
+    env.turns.append([("content", "날씨를 찾아볼게요. "),
+                      ("message", _msg("날씨를 찾아볼게요. ", [("web_search", {"query": "서울 날씨"})]))])
+    env.turns.append([("content", "맑아요! "), ("message", _msg("맑아요! "))])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "오늘 서울 날씨 어때?"})
+    assert [s["text"] for s in ws.frames("chat_segment")] == ["날씨를 찾아볼게요.", "맑아요!"]
+
+
+def test_second_silent_batch_gets_its_own_phrase(env, monkeypatch):
+    """검색 뒤 침묵한 채 read_webpage를 또 부르면 그 배치에도 한마디가 붙는다."""
+    monkeypatch.setattr(chat.web_tools, "read_page",
+                        lambda url: (True, "title: 기상청\nurl: https://kma.go.kr\n---\n맑음"))
+    env.turns.append([("message", _msg("", [("web_search", {"query": "서울 날씨"})]))])
+    env.turns.append([("message", _msg("", [("read_webpage", {"url": "https://kma.go.kr"})]))])
+    env.turns.append([("content", "맑대요. "), ("message", _msg("맑대요. "))])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "오늘 서울 날씨 자세히"})
+    segs = [s["text"] for s in ws.frames("chat_segment")]
+    assert segs[0] in jt.TOOL_SAY["web_search"]
+    assert segs[1] in jt.TOOL_SAY["read_webpage"]
+    assert segs[2] == "맑대요."
+
+
+def test_plain_chat_budget_is_three_calls(env):
+    """일반 채팅 예산 3회 — 4번째 호출은 클라/서버 실행 없이 call_budget_exceeded로 되돌아가고,
+    예산 소진 뒤 마무리 호출은 tools 없이 간다."""
+    for _ in range(3):
+        env.turns.append([("message", _msg("", [("web_search", {"query": "q"})]))])
+    env.turns.append([("message", _msg("", [("web_search", {"query": "q4"})]))])   # 4번째 → 예산 초과
+    env.turns.append([("content", "정리했어요. "), ("message", _msg("정리했어요. "))])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "계속 찾아줘"})
+    assert env.searches == ["q", "q", "q"]
+    assert env.seen[-1][0] == []                       # 마지막 호출은 tools 없음
+    assert ws.frames("chat_end")[0]["error"] == ""
+
+
+def test_cancel_during_phrase_skips_server_tool(env):
+    """한마디 방출 전에 취소되면 검색을 실행하지 않는다."""
+    gate = threading.Event()
+    env.turns.append([("content", "첫 문장. "), ("gate", gate),
+                      ("message", _msg("첫 문장. ", [("web_search", {"query": "q"})]))])
+    ws = FakeWebSocket()
+
+    async def go():
+        task = asyncio.create_task(chat.handle_chat(ws, {"text": "hi"}, conn_key="c1"))
+        while not ws.frames("chat_segment"):
+            await asyncio.sleep(0.01)
+        stream_sessions.cancel("c1")
+        gate.set()
+        await task
+
+    asyncio.run(go())
+    assert env.searches == []
+    assert ws.frames("chat_end")[0]["error"] == "cancelled"
+
+
+def test_chat_web_tools_off_falls_back_to_plain_stream(env, monkeypatch):
+    """CHAT_WEB_TOOLS=off — 도구 없는 예전 일반 스트리밍 경로(generate_chat_response_stream)."""
+    monkeypatch.setenv("CHAT_WEB_TOOLS", "off")
+    used = []
+
+    def fake_plain(user_input, recent_conversation, emotion, image_paths=None,
+                   use_think=False, summary="", cancel=None):
+        used.append(user_input)
+        yield "예전 경로예요."
+
+    monkeypatch.setattr(chat.llm_handler, "generate_chat_response_stream", fake_plain)
+    ws = FakeWebSocket()
+    _run(ws, {"text": "hi"})
+    assert used == ["hi"] and env.seen == []
+    assert [s["text"] for s in ws.frames("chat_segment")] == ["예전 경로예요."]
+
+
+def test_jarvis_turn_still_uses_jarvis_settings(env):
+    """자비스 ON은 기존대로 — 카테고리 전체 도구, use_lora 기본 False."""
+    env.turns.append([("content", "네! "), ("message", _msg("네! "))])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "안녕", "jarvis": {"enabled": True}})
+    names, use_lora = env.seen[0]
+    assert "launch_app" in names and "web_search" in names and use_lora is False
