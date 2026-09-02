@@ -237,7 +237,7 @@ assistant: …
 
 ```python
 def sanitize_fact_content(text, max_chars) -> str | None
-def validate_patch(raw: dict, facts: list, max_count: int) -> Patch   # 정제된 add/update/delete
+def validate_patch(raw: dict, facts: list, max_count: int, max_chars: int) -> Patch   # 정제된 add/update/delete
 ```
 
 - content: 공백·개행을 한 칸으로 접고 strip, `max_chars` 초과는 자름. 빈 문자열,
@@ -249,7 +249,7 @@ def validate_patch(raw: dict, facts: list, max_count: int) -> Patch   # 정제�
 - delete: 없는 id는 무시. `origin == "user"`는 무시하고 경고 로그.
 
 ```python
-def run_pending_extraction(db, tokenizer, llm_call) -> bool
+def run_pending_extraction(db, llm_call) -> bool
 ```
 
 1. `MEMORY_ENABLE`이 꺼져 있으면 False. `_extract_lock`(non-blocking)을 못 잡으면 False.
@@ -264,7 +264,7 @@ def run_pending_extraction(db, tokenizer, llm_call) -> bool
    - 예외 또는 JSON 파싱 실패 → 배치 키(`rows[0]["id"]`)의 실패 카운터 +1. 카운터가
      `MEMORY_BATCH_MAX_FAILURES`에 도달하면 경고 로그 후 워터마크를 `rows[-1]["id"]`로 전진(건너뜀)하고
      카운터를 지운다. 그 전에는 False(다음 턴 재시도).
-5. `patch = validate_patch(json.loads(raw), facts, MEMORY_FACTS_MAX_COUNT)`;
+5. `patch = validate_patch(json.loads(raw), facts, MEMORY_FACTS_MAX_COUNT, MEMORY_FACT_MAX_CHARS)`;
    `db.apply_fact_patch(patch, source_log_ids=[p["id"] for p in pairs], watermark=rows[-1]["id"])`
    — 한 트랜잭션. 성공 시 True, 로그 `🧠 [기억 갱신] +a ~u -d (log id X까지)`.
 
@@ -276,7 +276,8 @@ def run_pending_extraction(db, tokenizer, llm_call) -> bool
 타이머 동일성 가드). 바뀌는 것:
 
 - 모듈·심볼 이름: `MEMORY_GRACE_SEC`, `schedule()`, `yield_to_chat()`.
-- `_run`이 `memory.run_pending_extraction(db, llm_handler.GLOBAL_TOKENIZER, llm_call)`을 부른다.
+- `_run`이 `memory.run_pending_extraction(db, llm_call)`을 부른다(토크나이저는 받지 않는다 — 추출 배치는
+  건수 상한 `MEMORY_EXTRACT_MAX_PAIRS`로만 자른다).
   `llm_call = lambda messages: _call(messages)`로, `llm_handler.run_memory_request(messages,
   cancel=_yield)`를 감싸 `LLMCancelled`를 `None`으로 바꾼다.
 - 게이트는 `MEMORY_ENABLE`.

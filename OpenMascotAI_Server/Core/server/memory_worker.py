@@ -9,6 +9,8 @@
 import logging
 import threading
 
+import requests
+
 import Core.ai.llm_handler as llm_handler
 import Core.ai.memory as memory
 import Core.runtime.server_config as server_config
@@ -22,11 +24,12 @@ _yield = threading.Event()  # 세트 = 사용자 chat이 우선 — 진행 중 �
 _lock = threading.Lock()
 _timer = None               # threading.Timer (유예 중) — None이면 예약 없음
 _running = False            # 추출 LLM 진행 중 — 이때 schedule()은 양보 표시를 지우지 않는다(취소 무효화 방지)
+_pending_clear = False      # 진행 중에 schedule()이 왔다 — 진행이 끝나면 양보 표시를 지워 다음 예약이 무효 발화하지 않게 한다
 
 
 def schedule() -> None:
     """턴 종료 시 호출 — MEMORY_GRACE_SEC 뒤 추출을 시작하는 데몬 타이머를 (재)예약한다."""
-    global _timer
+    global _timer, _pending_clear
     if not server_config.LLM.MEMORY_ENABLE:
         return
     with _lock:
@@ -34,6 +37,10 @@ def schedule() -> None:
             _timer.cancel()
         if not _running:
             _yield.clear()                  # 새 유예 창 — 이전 턴의 양보 표시는 소멸(진행 중 추출의 취소는 유지)
+        else:
+            # 진행 중(락 대기 포함)에 양보→턴 종료가 이어지면 _yield가 세트된 채 남아 새 타이머의 _run이 즉시
+            # 돌아가 버린다 — 진행이 끝난 뒤(_run finally) 지우도록 표시만 남긴다.
+            _pending_clear = True
         _timer = threading.Timer(MEMORY_GRACE_SEC, _run)
         _timer.daemon = True
         _timer.start()
@@ -55,10 +62,14 @@ def _llm_call(messages):
         return llm_handler.run_memory_request(messages, cancel=_yield)
     except llm_handler.LLMCancelled:
         return None
+    except requests.exceptions.ConnectionError as e:
+        # llama-server 재기동 중 등 환경 실패 — 모델 응답 결함이 아니므로 배치 실패 카운터에 태우지 않는다
+        logger.warning(f"⚠️ 기억 추출 LLM 연결 실패(다음 턴에 재시도): {e}")
+        return None
 
 
 def _run() -> None:
-    global _timer, _running
+    global _timer, _running, _pending_clear
     with _lock:
         # Timer는 Thread라 current_thread()가 곧 방금 발화한 타이머다 — 발화 직후 schedule()이
         # 더 새 타이머를 걸었으면 그것을 지우지 않는다(옛 발화가 새 예약을 고아로 만드는 레이스).
@@ -77,5 +88,11 @@ def _run() -> None:
     finally:
         with _lock:
             _running = False
+            if _pending_clear:
+                _yield.clear()              # 진행 중에 예약된 다음 턴의 유예 창을 살린다
+                _pending_clear = False
         if db is not None:
-            db.close()
+            try:
+                db.close()
+            except Exception as e:      # Timer 스레드에서 처리되지 않은 예외로 새지 않게
+                logger.warning(f"⚠️ 기억 추출 워커 DB close 실패: {e}")

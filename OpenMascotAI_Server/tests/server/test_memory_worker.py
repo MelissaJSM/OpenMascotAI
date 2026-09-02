@@ -7,6 +7,7 @@ import threading
 from types import SimpleNamespace
 
 import pytest
+import requests
 
 import Core.runtime.server_config as server_config
 import Core.server.memory_worker as mw
@@ -14,6 +15,11 @@ import Core.server.memory_worker as mw
 
 @pytest.fixture
 def fast(monkeypatch):
+    # 앞 테스트 잔류 상태(양보 표시·진행 플래그·타이머) 의존 제거
+    mw._yield.clear()
+    monkeypatch.setattr(mw, "_running", False)
+    monkeypatch.setattr(mw, "_timer", None)
+    monkeypatch.setattr(mw, "_pending_clear", False)
     monkeypatch.setattr(mw, "MEMORY_GRACE_SEC", 0.05)
     monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", True)
     monkeypatch.setattr(mw, "DatabaseManager", lambda: SimpleNamespace(close=lambda: None))
@@ -54,6 +60,15 @@ def test_llm_call_binds_yield_event_and_maps_cancel_to_none(monkeypatch):
     assert mw._llm_call([]) is None
 
 
+def test_llm_call_maps_connection_error_to_none(monkeypatch):
+    """llama-server 재기동 중 등 연결 실패는 모델 결함이 아니다 — None(실패 카운터 미반영)."""
+    def down(messages, cancel=None):
+        raise requests.exceptions.ConnectionError("refused")
+
+    monkeypatch.setattr(mw.llm_handler, "run_memory_request", down)
+    assert mw._llm_call([{"role": "user", "content": "u"}]) is None
+
+
 def test_yield_during_grace_skips_run(fast):
     mw.schedule()
     mw.yield_to_chat()
@@ -73,6 +88,36 @@ def test_yield_while_running_sets_cancel(fast, monkeypatch):
     mw.schedule()
     assert fast.done.wait(1.0)
     assert seen["set"] is True
+
+
+def test_schedule_while_running_after_yield_fires_next_run(fast, monkeypatch):
+    """진행 중(락 대기 포함) 양보 → 그 chat 턴 종료 schedule() 순이면, 진행이 끝난 뒤 양보 표시가 지워져
+    새 타이머의 _run이 무효 발화하지 않고 실제로 추출을 한 번 더 부른다(_pending_clear)."""
+    calls = []
+
+    def fake_run(db, llm_call):
+        calls.append(llm_call)
+        if len(calls) == 1:
+            mw.yield_to_chat()              # 추출 진행 중 chat 도착
+            mw.schedule()                   # 그 chat 턴 종료 — _running이라 _yield는 아직 못 지운다
+        else:
+            fast.done.set()
+
+    monkeypatch.setattr(mw.memory, "run_pending_extraction", fake_run)
+    mw.schedule()
+    assert fast.done.wait(1.0)
+    assert len(calls) == 2
+    assert mw._pending_clear is False
+
+
+def test_db_close_failure_does_not_escape(fast, monkeypatch):
+    """DB close 예외는 Timer 스레드의 unhandled exception으로 새지 않는다."""
+    def boom():
+        raise RuntimeError("close 실패")
+
+    monkeypatch.setattr(mw, "DatabaseManager", lambda: SimpleNamespace(close=boom))
+    mw._run()                               # 예외가 밖으로 나오면 여기서 실패
+    assert fast.done.is_set()
 
 
 def test_reschedule_clears_previous_yield(fast):
