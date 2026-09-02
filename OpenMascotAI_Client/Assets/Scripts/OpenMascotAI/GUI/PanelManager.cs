@@ -132,6 +132,39 @@ namespace OpenMascotAI.GUI
         }
 
         /// <summary>
+        /// 대화창(말풍선)에 문장을 누적 표시합니다 — 스트리밍 채팅 전용.
+        /// 기존 텍스트가 있으면 공백으로 이어 붙입니다. (스펙 2026-08-31 §6: 자막은
+        /// 해당 문장 오디오 재생 시작 시점에 추가)
+        /// </summary>
+        /// <param name="sentence">추가할 문장</param>
+        /// <param name="isTalk">어시스턴트 발화 여부 (true: 어시스턴트, false: 시스템/기타)</param>
+        public void ResponseTextAppend(string sentence, bool isTalk)
+        {
+            if (S.Current.chat.bubbleText == 0) return; // 말풍선 끄기 설정 시 무시
+
+            if (string.IsNullOrWhiteSpace(sentence)) return;
+
+            int talkValue = Convert.ToInt32(isTalk);
+            if (S.Current.chat.bubbleText != talkValue)
+            {
+                var talkingPanelIndex = (int)UISettingEnums.PanelsEnum.TalikngPanel;
+                if (!IsValid(panels, talkingPanelIndex)) return;
+
+                var panel = panels[talkingPanelIndex];
+                if (panel != null && !panel.activeSelf)
+                    panel.SetActive(true);
+
+                int respIdx = (int)UISettingEnums.TextsEnum.ResponseText;
+                if (_textManager != null && IsValid(_textManager.Texts, respIdx))
+                {
+                    var current = _textManager.Texts[respIdx].text;
+                    _textManager.Texts[respIdx].text =
+                        string.IsNullOrEmpty(current) ? sentence : current + " " + sentence;
+                }
+            }
+        }
+
+        /// <summary>
         /// 대화창(말풍선)을 닫고 텍스트를 초기화합니다.
         /// 어시스턴트 발화 종료 시 VAD(음성 감지)를 재개합니다.
         /// </summary>

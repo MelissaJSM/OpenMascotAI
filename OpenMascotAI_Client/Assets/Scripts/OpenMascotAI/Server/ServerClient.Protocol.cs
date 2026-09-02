@@ -35,7 +35,19 @@ namespace OpenMascotAI.Server
                         _main.Enqueue(() => OnChatResult(res));
                         break;
                     }
-                
+                case "chat_segment":
+                    {
+                        var seg = JsonUtility.FromJson<ChatSegment>(json);
+                        _main.Enqueue(() => OnChatSegment(seg));
+                        break;
+                    }
+                case "chat_end":
+                    {
+                        var end = JsonUtility.FromJson<ChatEnd>(json);
+                        _main.Enqueue(() => OnChatEnd(end));
+                        break;
+                    }
+
                 // 로그 RPC 응답 — request_id로 pending 콜백 매칭 (파싱·실행은 _main 큐에서)
                 case "log_query_result":
                 case "log_delete_result":
@@ -62,6 +74,15 @@ namespace OpenMascotAI.Server
                     break;
                 case "error":
                     DebugLog.Verbose(json);
+                    _main.Enqueue(() =>
+                    {
+                        // 무방출 오류 턴(chat_end 없이 error로 종료) — 해당 chat의 대기 자격만 소모
+                        if (_pendingChats > 0)
+                        {
+                            ConsumePendingChat();
+                            if (_pendingChats == 0) SetLive2DIdle();
+                        }
+                    });
                     break;
             }
         }
@@ -107,8 +128,8 @@ namespace OpenMascotAI.Server
         {
             if (IsIntroScene()) return;
 
-            _isWaitingForChatResult = false; 
-            if (_hasActiveAnswer) ForceStopResponse(); 
+            ConsumePendingChat();
+            if (_hasActiveAnswer) ForceStopResponse();
 
             _hasActiveAnswer = true;
             _emotialController.UpdateLive2DExpression(string.IsNullOrEmpty(res.emotion) ? "Neutral" : res.emotion);

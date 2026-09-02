@@ -157,6 +157,7 @@ class HfRepoJob(BaseJob):
 
         total = sum((f.size if f.size is not None else 0) for f in siblings)
         received = 0
+        fetched = 0        # 실제로 네트워크에서 받은 파일 수 — 완료 문구 분기용
 
         os.makedirs(self.save_dir, exist_ok=True)
 
@@ -183,6 +184,7 @@ class HfRepoJob(BaseJob):
 
             # HTTP 스트리밍 다운로드 진행.
             # 취소·예외 경로에서도 반드시 닫히도록 try/finally로 감싼다.
+            fetched += 1
             response = http_get_stream(file_url)
             try:
                 response.raise_for_status()
@@ -198,8 +200,12 @@ class HfRepoJob(BaseJob):
             finally:
                 close_quietly(response)
 
+        # 전부 크기 일치로 건너뛰었으면 받은 게 없다 — "다운로드 완료!"라고 하면
+        # 이미 있는 모델(감정분석/검색분류)을 클릭할 때마다 새로 받은 것처럼 보인다.
+        # 리포 파일 크기와 대조해 확인한 결과이므로 "이미 설치됨"으로 보고한다.
+        status = "상태: 다운로드 완료!" if fetched else "상태: 이미 설치됨"
         self.report(done=True, pct=100, received=received, total=total,
-                    speed_bps=None, eta_s=None, status_text="상태: 다운로드 완료!")
+                    speed_bps=None, eta_s=None, status_text=status)
 
     def _on_cancelled(self):
         # 취소 시 폴더 삭제 (Ui/download_task.py 줄 158~176)

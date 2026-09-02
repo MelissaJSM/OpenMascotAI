@@ -104,17 +104,24 @@ LLM 스트림 소비(스레드) ──문장 큐──▶ TTS 워커(스레드) 
 ## 4. 프로토콜 (WS op)
 
 ```json
-// 서버→클라: 문장 세그먼트 (문장마다 1회)
-{"op":"chat_segment","data":{
-  "turn_id":"<uuid>", "seq":0, "text":"안녕! 오늘 하루는 어땠어?",
-  "emotion":"happy", "audio_filename":"<uuid>.wav", "audio_url":"http://..."}}
+// 서버→클라: 문장 세그먼트 (문장마다 1회) — 기존 chat_result처럼 flat(op+필드 최상위)
+{"op":"chat_segment", "turn_id":"<uuid>", "seq":0,
+ "text":"안녕! 오늘 하루는 어땠어?", "emotion":"happy",
+ "audio_filename":"<uuid>.wav", "audio_url":"http://...",
+ "tts_enabled":true}
+// tts_enabled: 클라가 "TTS 꺼짐(자막 즉시 진행)"과 "TTS 실패(읽기 시간 폴백)"를 구분하는 근거.
+// audio_url은 클라가 쓰지 않는다(기존 chat_result 관례대로 filename으로 재조립) — 참고용.
 
-// 서버→클라: 턴 종료 (항상 1회 — 정상·오류·취소 공통)
-{"op":"chat_end","data":{
-  "turn_id":"<uuid>", "llm_response":"<전문>", "emotion":"<최종 감정>",
-  "segments":5, "error":""}}
+// 서버→클라: 턴 종료 — 세그먼트가 1개 이상 나간 턴은 정상·오류·취소 모두 이걸로 끝난다.
+// 예외: 한 문장도 방출되기 전의 오류는 기존 error op로 끝난다(클라가 turn_id를 모르는 턴).
+// 선점된 자비스 턴도 chat_end{turn_id:"", segments:0, error:"superseded"}로 종결한다 —
+// 클라의 채팅 대기 회계(chat 1건 = 종결 프레임 1건, _pendingChats)를 지키기 위함.
+{"op":"chat_end", "turn_id":"<uuid>", "llm_response":"<전문>",
+ "emotion":"<최종 감정>", "segments":5, "error":""}
 
-// 클라→서버: 진행 중 턴 중단
+// 클라→서버: 진행 중 턴 중단 (클라→서버는 기존 Packet 래핑 유지)
+// 서버는 turn_id를 검증하지 않는다 — 연결당 활성 턴 최대 1개(stream_session 불변식)라
+// "현재 턴 취소"로 충분하며, 값은 디버깅 로그용이다.
 {"op":"chat_cancel","data":{"turn_id":"<uuid>"}}
 ```
 
@@ -175,19 +182,32 @@ LLM 스트림 소비(스레드) ──문장 큐──▶ TTS 워커(스레드) 
 - **서버 (pytest)**: 문장 분리기 단위 테스트(경계·병합·소수점·flush),
   LLM/TTS mock 파이프라인 테스트(세그먼트 순서·첫 문장 감정·전문 재분석·취소·
   TTS 실패 계속 진행·폴백 플래그·TTS_MODE=0), `chat_cancel` 리더 처리 테스트.
-- **클라 (EditMode)**: 세그먼트 큐 순서 보장·stale turn_id 무시·중단 정리·
-  프로토콜 파싱.
+- **클라 (EditMode)**: 스트리밍 상태 머신이 MonoBehaviour partial(Assembly-CSharp)에
+  결합돼 있어 1차 구현에서는 신규 EditMode 테스트를 붙이지 못했다 — 기존 기준선
+  유지 확인 + PlayMode 체크리스트로 검증한다. 후속: `_pendingChats` 회계·stale/승격
+  판정을 POCO로 추출해 EditMode 테스트를 붙이는 것을 §9 후속 작업에 둔다.
 - **PlayMode 실측 체크리스트** (사용자 협조):
   1. 첫 소리까지 체감 지연 (짧은/긴 응답)
   2. 자막-오디오 동기 (문장 등장 타이밍)
   3. 문장 사이 오디오 공백 없음
-  4. 재생 중 중단(새 메시지·중단 조작) 후 상태 정리(말풍선·마이크·표정)
+  4. 재생 중 중단(새 메시지·중단 조작) 후 상태 정리(말풍선·마이크·표정) —
+     중단 직후 **오디오가 즉시 끊기는지**, 그리고 **빠른 연속 전송 시 두 번째 답변이
+     첫 문장에서 잘리지 않고 온전한지**(cancel 오발사 회귀 검증)
   5. 표정 중간 갱신 (첫 문장 중립 → 전문 감정 응답 유도)
   6. TTS 꺼짐 모드 동작
   7. 폴백 플래그 False 시 기존 동작 회귀
   8. E2E 성능 실측 (§1-2 추정치 대비)
 
-## 9. 범위 제외·후속 작업
+## 9. E2E 스모크 실측 (2026-08-31, 실서버 WS 클라이언트)
+
+| 검증 | 결과 |
+|---|---|
+| Test A 정상 스트리밍 | ✅ seq 0..N-1 순차, turn_id 일관, tts_enabled 포함, chat_end.llm_response가 세그먼트 상위집합, 첫 오디오 HTTP 200 (241KB wav) |
+| Test A 첫 세그먼트 지연 | 4.37s (재시작 직후 콜드 턴 — KV 재프리필 포함) |
+| Test B 첫 세그먼트 직후 chat_cancel | ✅ 세그먼트 1건에서 중단, chat_end error="cancelled", segments=방출 수 일치 |
+| Test C 취소 직후 다음 턴 | ✅ 정상 (상태 오염 없음), **첫 세그먼트 2.15s** — §1-2 추정치(~2초)와 일치 |
+
+## 10. 범위 제외·후속 작업
 
 - **자비스 스트리밍 게이트**: 자비스 턴을 스트리밍으로 받되 도구 호출 징후
   (`tool_calls` 델타·content 선두 `<tool_call`) 감지 시 방출을 멈추고 도구
@@ -195,4 +215,6 @@ LLM 스트림 소비(스레드) ──문장 큐──▶ TTS 워커(스레드) 
 - **완전 PCM 스트리밍**(TTS 청크·링버퍼 재생): 기각. 추가 이득이 첫 문장 TTS
   0.7s의 일부에 불과한 반면 클라 재생기 신규 구현이 필요.
 - **관찰·알림 스트리밍**: 응답이 짧아 이득 미미 — 제외.
+- **클라 스트리밍 상태 머신 POCO 추출**: `_pendingChats` 회계·stale/승격 판정을
+  순수 로직으로 분리해 EditMode 테스트를 붙인다 (최종 리뷰 권고 2026-08-31).
 - **문장별 목소리 톤**: 음색 널뛰기 위험으로 기각(§5).

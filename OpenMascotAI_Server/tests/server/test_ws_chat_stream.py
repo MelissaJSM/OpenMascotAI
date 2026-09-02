@@ -1,0 +1,238 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# tests/server/test_ws_chat_stream.py
+# 채팅 스트리밍 파이프라인 — 세그먼트 순서·첫 문장 감정 고정·전문 재분석·
+# TTS 실패 계속 진행·TTS_MODE=0·취소(부분 로그)·폴백 플래그.
+# ──────────────────────────────────────────────────────────────────────────────
+import asyncio
+import threading
+from types import SimpleNamespace
+
+import pytest
+
+import Core.runtime.server_config as server_config
+import Core.server.handlers.chat as chat
+from Core.server.stream_session import stream_sessions
+
+
+class FakeWebSocket:
+    def __init__(self):
+        self.sent = []
+        self.url = SimpleNamespace(hostname="localhost")
+        self.segment_sent = asyncio.Event()
+
+    async def send_json(self, obj):
+        self.sent.append(obj)
+        if obj.get("op") == "chat_segment":
+            self.segment_sent.set()
+
+    def frames(self, op):
+        return [f for f in self.sent if f.get("op") == op]
+
+
+@pytest.fixture
+def env(monkeypatch):
+    # 이 파일은 도구 없는 예전 일반 채팅 경로 자체를 검증한다 — 웹 도구 루프(기본 켜짐)를 꺼 둔다
+    # (스펙 2026-09-02 §2-1: CHAT_WEB_TOOLS=off면 예전 경로).
+    monkeypatch.setenv("CHAT_WEB_TOOLS", "off")
+    monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", True, raising=False)
+    monkeypatch.setattr(server_config.LLM, "MEMORY_SUMMARY_ENABLE", False)
+    monkeypatch.setattr(server_config.TTS, "TTS_MODE", 1)
+    monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx: ([], ""))
+
+    emotions = []       # analyze_emotion 호출 기록 (인자)
+    emo_queue = ["happy", "sad"]    # 첫 문장 → happy, 전문 재분석 → sad
+
+    def fake_emotion(text):
+        emotions.append(text)
+        return emo_queue[min(len(emotions) - 1, len(emo_queue) - 1)]
+
+    monkeypatch.setattr(chat, "analyze_emotion", fake_emotion)
+
+    tts_calls = []
+    monkeypatch.setattr(chat, "text_to_speech",
+                        lambda text, emo: tts_calls.append((text, emo)) or b"WAV")
+    monkeypatch.setattr(chat, "store_wav",
+                        lambda b, host: ("seg.wav", "http://x/seg.wav"))
+
+    logged = []
+
+    async def fake_record_log(user, assistant, emotion, user_time=None, assistant_time=None):
+        logged.append((user, assistant, emotion))
+
+    monkeypatch.setattr(chat, "record_log", fake_record_log)
+
+    pieces = []     # 테스트가 채우는 LLM 델타 목록
+
+    def fake_stream(user_input, recent_conversation, emotion, image_paths=None,
+                    use_think=False, summary="", cancel=None):
+        for p in pieces:
+            if cancel is not None and cancel.is_set():
+                return
+            if isinstance(p, Exception):
+                raise p
+            if isinstance(p, threading.Event):
+                p.wait(5)       # 취소 테스트용 — 이벤트가 세트될 때까지 대기
+                continue
+            yield p
+
+    monkeypatch.setattr(chat.llm_handler, "generate_chat_response_stream", fake_stream)
+    legacy = []
+    monkeypatch.setattr(chat, "generate_llm_response",
+                        lambda **kw: legacy.append(kw) or "legacy reply")
+    return SimpleNamespace(pieces=pieces, emotions=emotions, tts=tts_calls,
+                           logged=logged, legacy=legacy)
+
+
+def _run(ws, data, conn_key="c1", during=None):
+    async def go():
+        task = asyncio.create_task(chat.handle_chat(ws, data, conn_key=conn_key))
+        if during:
+            await during()
+        await task
+    asyncio.run(go())
+
+
+def test_segments_in_order_with_fixed_emotion(env):
+    env.pieces.extend(["첫 문장입니다! ", "둘째 문장입니다. ", "셋째 문장입니다."])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "hi"})
+
+    segs = ws.frames("chat_segment")
+    assert [s["seq"] for s in segs] == [0, 1, 2]
+    assert [s["text"] for s in segs] == ["첫 문장입니다!", "둘째 문장입니다.", "셋째 문장입니다."]
+    # 감정: 세그먼트는 전부 첫 문장 감정(happy) 고정
+    assert all(s["emotion"] == "happy" for s in segs)
+    assert all(s["audio_filename"] == "seg.wav" for s in segs)
+    # TTS도 전부 happy 참조로
+    assert all(e == "happy" for _, e in env.tts)
+
+    end = ws.frames("chat_end")[0]
+    assert end["segments"] == 3
+    assert end["emotion"] == "sad"          # 전문 재분석 결과
+    assert end["error"] == ""
+    assert "첫 문장입니다!" in end["llm_response"]
+    # 로그는 전문 + 최종 감정
+    assert env.logged[0][2] == "sad"
+    # 감정 분석은 정확히 2회: 첫 문장, 전문
+    assert env.emotions[0] == "첫 문장입니다!"
+    assert len(env.emotions) == 2
+
+
+def test_turn_id_consistent(env):
+    env.pieces.extend(["하나. ", "둘이다."])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "hi"})
+    ids = {f["turn_id"] for f in ws.frames("chat_segment") + ws.frames("chat_end")}
+    assert len(ids) == 1
+
+
+def test_tts_off_sends_text_only(env, monkeypatch):
+    monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)
+    env.pieces.extend(["소리 없는 문장입니다."])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "hi"})
+    seg = ws.frames("chat_segment")[0]
+    assert seg["audio_filename"] == "" and seg["text"] == "소리 없는 문장입니다."
+    assert env.tts == []
+
+
+def test_tts_failure_continues(env, monkeypatch):
+    calls = []
+
+    def flaky(text, emo):
+        calls.append(text)
+        return None if len(calls) == 1 else b"WAV"
+
+    monkeypatch.setattr(chat, "text_to_speech", flaky)
+    env.pieces.extend(["실패할 문장입니다. ", "성공할 문장입니다."])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "hi"})
+    segs = ws.frames("chat_segment")
+    assert segs[0]["audio_filename"] == ""      # 실패 문장 — 오디오 없이 전송
+    assert segs[1]["audio_filename"] == "seg.wav"
+
+
+def test_cancel_logs_partial(env):
+    gate = threading.Event()
+    env.pieces.extend(["첫 문장은 나갑니다. ", gate])   # 첫 문장 후 gate에서 멈춘다
+    ws = FakeWebSocket()
+
+    async def cancel_after_first():
+        await asyncio.wait_for(ws.segment_sent.wait(), 5)
+        stream_sessions.cancel("c1")
+        gate.set()
+
+    _run(ws, {"text": "hi"}, during=cancel_after_first)
+    end = ws.frames("chat_end")[0]
+    assert end["error"] == "cancelled"
+    # 방출된 문장까지만 로그에 남고, 중단 표식이 꼬리 줄로 붙는다 (로그 창에서
+    # "왜 짧은지"가 보이도록 — 2026-09-01 제보). 프레임 본문에는 붙지 않는다.
+    logged = env.logged[0][1]
+    assert logged.startswith("첫 문장은 나갑니다.")
+    assert "[중단됨]" in logged
+    assert "[중단됨]" not in end["llm_response"]
+
+
+def test_stream_flag_off_uses_legacy(env, monkeypatch):
+    monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", False, raising=False)
+    ws = FakeWebSocket()
+    _run(ws, {"text": "hi"})
+    assert env.legacy                                  # 기존 경로 호출됨
+    assert ws.frames("chat_result")                    # 단일 chat_result
+    assert not ws.frames("chat_segment")
+
+
+def test_stream_error_after_segments_sends_chat_end_with_error(env):
+    """스트림 중간 오류(스펙 §7 1행) — 방출분까지 유효, chat_end.error에 사유, 부분 로그."""
+    env.pieces.extend(["첫 문장은 나갑니다. ", RuntimeError("boom")])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "hi"})
+    assert len(ws.frames("chat_segment")) == 1
+    end = ws.frames("chat_end")[0]
+    assert "boom" in end["error"]
+    assert end["llm_response"] == "첫 문장은 나갑니다."      # 방출분까지만
+    assert env.logged and env.logged[0][1] == "첫 문장은 나갑니다."
+
+
+def test_stream_error_before_any_segment_uses_ws_error(env):
+    """한 문장도 못 나간 오류 — 기존 경로처럼 error op, chat_end 없음(클라는 turn_id를 모른다)."""
+    env.pieces.append(RuntimeError("early boom"))
+    ws = FakeWebSocket()
+    _run(ws, {"text": "hi"})
+    assert not ws.frames("chat_segment")
+    assert not ws.frames("chat_end")
+    assert ws.frames("error")           # ws_error 프레임
+    assert not env.logged
+
+
+def test_segment_carries_tts_enabled_flag(env, monkeypatch):
+    env.pieces.extend(["소리 있는 문장입니다."])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "hi"})
+    assert ws.frames("chat_segment")[0]["tts_enabled"] is True
+
+    monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)
+    env.pieces.clear()
+    env.pieces.extend(["소리 없는 문장입니다."])
+    ws2 = FakeWebSocket()
+    _run(ws2, {"text": "hi"})
+    assert ws2.frames("chat_segment")[0]["tts_enabled"] is False
+
+
+def test_final_emotion_failure_keeps_first_sentence_emotion(env, monkeypatch):
+    """전문 재분석 실패 — ws_error로 새지 않고 첫 문장 감정으로 chat_end가 나간다."""
+    calls = {"n": 0}
+
+    def flaky_emotion(text):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return "happy"
+        raise RuntimeError("emotion boom")
+
+    monkeypatch.setattr(chat, "analyze_emotion", flaky_emotion)
+    env.pieces.extend(["한 문장입니다."])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "hi"})
+    end = ws.frames("chat_end")[0]
+    assert end["emotion"] == "happy" and end["error"] == ""
+    assert not ws.frames("error")

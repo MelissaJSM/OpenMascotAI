@@ -53,9 +53,13 @@ def _msg(content="", tool_calls=None):
 
 @pytest.fixture
 def env(monkeypatch):
+    # 자비스 OFF 턴이 "예전 순수 대화 경로"로 가는지 보는 테스트가 있다 — 일반 채팅 웹 도구 루프
+    # (기본 켜짐)는 꺼 둔다. 웹 도구 루프 자체는 test_ws_chat_web_tools.py가 본다(스펙 2026-09-02 §2-1).
+    monkeypatch.setenv("CHAT_WEB_TOOLS", "off")
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)
     monkeypatch.setattr(server_config.LLM, "MEMORY_SUMMARY_ENABLE", False)
     monkeypatch.setattr(server_config.LLM, "CONTEXT", 8192)
+    monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", False, raising=False)
     monkeypatch.setattr(chat, "analyze_emotion", lambda text: "Neutral")
     monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx: ([], ""))
     monkeypatch.setattr(chat.llm_prompts, "build_jarvis_chat_messages",
@@ -499,6 +503,28 @@ def test_preempted_turn_ends_silently_without_chat_result(env):
     assert not any(m["op"] in ("chat_result", "error") for m in ws.sent)
     assert env.logged == []
     assert tool_waiter.pending_count("c1") == 0
+    # 클라 대기 회계(chat 1건 = 종결 프레임 1건) 계약 추가 이후: 선점도 로그 없이
+    # 응답 없이 끝나지만, credit 누수를 막기 위해 chat_end(segments:0, error:superseded)
+    # 프레임 정확히 1건은 나간다 — 아래 test_preempted_turn_sends_superseded_chat_end 참고.
+    assert len([m for m in ws.sent if m["op"] == "chat_end"]) == 1
+
+
+def test_preempted_turn_sends_superseded_chat_end(env):
+    """선점된 자비스 턴도 클라 채팅 대기 회계를 위해 chat_end 종결 프레임 1건을 보낸다
+    (segments:0, error:'superseded') — 안 보내면 관찰·알림 게이트가 영구 고착된다."""
+    env.replies.append(_msg("", [("get_volume", {})]))
+    ws = FakeWebSocket()
+
+    async def resolver(task):
+        await ws.next_request()
+        tool_waiter.preempt("c1")
+
+    _run(ws, {"text": "x", "jarvis": _jarvis()}, resolver=resolver)
+    ends = [m for m in ws.sent if m["op"] == "chat_end"]
+    assert len(ends) == 1
+    assert ends[0]["segments"] == 0
+    assert ends[0]["error"] == "superseded"
+    assert ends[0]["llm_response"] == "" and ends[0]["emotion"] == ""
 
 
 def test_send_failure_discards_registration(env, monkeypatch):

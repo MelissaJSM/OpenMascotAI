@@ -107,6 +107,10 @@ class LLM:
     OBSERVE_HASH_THRESHOLD = 10      # dHash 해밍 거리 임계값 (64비트 중, 미만이면 프레임 폐기)
     OBSERVE_TEMPERATURE = 0.3        # 관찰 호출 샘플링 온도 (낮게 유지해 화면에 없는 디테일 작화 억제)
 
+    # 채팅 스트리밍 파이프라인(스펙 2026-08-31) — 코드 상수(UI/DB 미노출) 폴백 스위치.
+    # False면 기존 "전량 생성 → chat_result 1프레임" 경로로 되돌아간다.
+    STREAM_CHAT = True
+
 class TTS:
     """TTS (Text-to-Speech) 관련 설정.
 

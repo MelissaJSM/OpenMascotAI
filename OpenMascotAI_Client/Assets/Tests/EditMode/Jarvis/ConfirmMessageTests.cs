@@ -80,11 +80,22 @@ namespace OpenMascotAI.Jarvis.Tests
             StringAssert.Contains("켤까요", JarvisDispatcher.BuildConfirmMessage("mascot", A("action", "toggle_think", "value", "on")));
             StringAssert.Contains("끌까요", JarvisDispatcher.BuildConfirmMessage("mascot", A("action", "toggle_think", "value", "꺼줘")));
 
+            // 관찰 모드는 "먼저 말을 건다"가 핵심 — 사용자가 무엇에 동의하는지 문장이 말해 준다.
+            var obsOn = JarvisDispatcher.BuildConfirmMessage("mascot", A("action", "toggle_observe", "value", "on"));
+            StringAssert.Contains("관찰 모드를 켤까요", obsOn);
+            StringAssert.Contains("먼저 말을 걸어요", obsOn);
+            StringAssert.Contains("끌까요", JarvisDispatcher.BuildConfirmMessage("mascot", A("action", "toggle_observe", "value", "꺼줘")));
+
             // 값이 없으면 현재 상태의 반대라 켠다/끈다를 단정할 수 없다 — 기본 문구.
             var noValue = JarvisDispatcher.BuildConfirmMessage("mascot", A("action", "toggle_think"));
             StringAssert.DoesNotContain("켤까요", noValue);
             StringAssert.DoesNotContain("끌까요", noValue);
             StringAssert.Contains("mascot", noValue);
+
+            var obsNoValue = JarvisDispatcher.BuildConfirmMessage("mascot", A("action", "toggle_observe"));
+            StringAssert.DoesNotContain("켤까요", obsNoValue);
+            StringAssert.DoesNotContain("끌까요", obsNoValue);
+            StringAssert.Contains("mascot", obsNoValue);
         }
 
         [Test]

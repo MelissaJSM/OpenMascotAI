@@ -101,6 +101,44 @@ def _call_llama_server(payload: dict) -> dict:
     return resp.json()
 
 
+def _stream_llm_sse_deltas(payload):
+    """llama-server SSE에서 delta dict를 순서대로 yield한다(내용 무필터).
+    청크 경계가 줄 중간에 걸릴 수 있어 바이트 버퍼로 줄을 복원한다.
+    정상 종료는 반드시 `data: [DONE]` 수신으로만 인정한다 — 그 외에 스트림이
+    끊기면(서버 조기 종료 등) RuntimeError를 던진다(스펙 §7: 무음 절단 금지)."""
+    url = LLAMA_SERVER_URL.rstrip("/") + "/v1/chat/completions"
+    timeout = getattr(server_config.LLM, "TIMEOUT", 120)
+    with requests.post(url, json=payload, headers=_llm_auth_headers(),
+                       timeout=timeout, stream=True) as resp:
+        resp.raise_for_status()
+        buf = b""
+        for chunk in resp.iter_content(chunk_size=None):
+            buf += chunk
+            while b"\n" in buf:
+                raw, buf = buf.split(b"\n", 1)
+                line = raw.decode("utf-8", errors="replace").strip()
+                if not line.startswith("data: "):
+                    continue
+                body = line[6:].strip()
+                if body == "[DONE]":
+                    return
+                try:
+                    delta = ((json.loads(body).get("choices") or [{}])[0].get("delta") or {})
+                except json.JSONDecodeError:
+                    continue
+                if delta:
+                    yield delta
+    raise RuntimeError("LLM SSE 스트림이 [DONE] 없이 끊겼습니다 — 응답이 잘렸을 수 있습니다.")
+
+
+def _stream_llm_sse(payload):
+    """content 델타만 골라 yield하는 얇은 래퍼 — 기존 호출자(채팅 스트리밍) 계약 유지."""
+    for delta in _stream_llm_sse_deltas(payload):
+        piece = delta.get("content") or ""
+        if piece:
+            yield piece
+
+
 def check_llm_backend_status() -> dict:
     """llama-server의 /health를 조회한다. 200=ok, 503=loading(모델 로딩 중), 연결 실패=down."""
     url = LLAMA_SERVER_URL.rstrip("/") + "/health"
@@ -166,6 +204,34 @@ def _strip_reasoning_tags(text: str) -> str:
     for tag in _STANDALONE_TAGS:
         cleaned = cleaned.replace(tag, "")
     return cleaned.strip()
+
+
+class _ThinkFilter:
+    """think 모드 사고 블록 보류 필터 — 닫힘 마커(<channel|>)까지 조각을 붙잡고,
+    닫히면 블록만 제거한 잔여를 돌려준다(바깥 공백 보존 — 조각 이어붙기 안전).
+    feed()는 방출 가능 문자열 또는 None, flush()는 스트림 종료 시 잔여(또는 None)."""
+
+    def __init__(self, enabled: bool):
+        self._thinking = bool(enabled)
+        self._held = ""
+
+    def feed(self, piece: str):
+        if not self._thinking:
+            return piece
+        self._held += piece
+        if "<channel|>" in self._held:
+            remainder = _REASONING_BLOCK_PATTERN.sub("", self._held)
+            for tag in _STANDALONE_TAGS:
+                remainder = remainder.replace(tag, "")
+            self._thinking = False
+            self._held = ""
+            return remainder or None
+        return None
+
+    def flush(self):
+        if self._thinking and self._held:
+            return _strip_reasoning_tags(self._held) or None
+        return None
 
 
 def _jpeg_image_part(data: bytes) -> dict:
@@ -270,7 +336,14 @@ def warmup_llm() -> None:
             print(f"⚠️ LLM 워밍업 실패 ({label}, {time.perf_counter() - started:.1f}s): {e}")
 
 
-def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_think: bool = False, json_schema: Optional[dict] = None, temperature: Optional[float] = None, id_slot: int = SLOT_CHAT, tools: Optional[list] = None, raw_message: bool = False, extra_prompt_tokens: int = 0, jarvis_turn: bool = False, use_lora: bool = False, max_response_tokens: Optional[int] = None):
+def _prepare_llm_payload(messages, image_paths: Optional[List[str]] = None, use_think: bool = False,
+                         json_schema: Optional[dict] = None, temperature: Optional[float] = None,
+                         id_slot: int = SLOT_CHAT, tools: Optional[list] = None,
+                         extra_prompt_tokens: int = 0, jarvis_turn: bool = False,
+                         use_lora: bool = False, max_response_tokens: Optional[int] = None) -> dict:
+    """요청 payload 조립 — 컨텍스트 예산·max_tokens 계산·이미지 인라인 포함.
+    _execute_llm_request(비스트리밍)와 generate_chat_response_stream(스트리밍)이 공유한다.
+    payload는 "stream": False를 기본 포함한다 — 스트리밍 호출자는 이 키를 True로 덮어쓴다."""
     try:
         base_context = int(getattr(server_config.LLM, "CONTEXT", 4096))
     except (ValueError, TypeError):
@@ -349,6 +422,17 @@ def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_
     if temperature is not None:
         payload["temperature"] = temperature
 
+    return payload
+
+
+def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_think: bool = False, json_schema: Optional[dict] = None, temperature: Optional[float] = None, id_slot: int = SLOT_CHAT, tools: Optional[list] = None, raw_message: bool = False, extra_prompt_tokens: int = 0, jarvis_turn: bool = False, use_lora: bool = False, max_response_tokens: Optional[int] = None):
+    payload = _prepare_llm_payload(messages, image_paths, use_think=use_think,
+                                   json_schema=json_schema, temperature=temperature,
+                                   id_slot=id_slot, tools=tools,
+                                   extra_prompt_tokens=extra_prompt_tokens,
+                                   jarvis_turn=jarvis_turn, use_lora=use_lora,
+                                   max_response_tokens=max_response_tokens)
+
     print(f"🚀 LLM 요청 시작 (Model: {LLAMA_SERVER_MODEL} | Think 모드: {'켜짐' if use_think else '꺼짐'})")
 
     try:
@@ -408,6 +492,41 @@ def generate_llm_response(user_input, recent_conversation, inputType, emotion, i
         return None
 
 
+def generate_chat_response_stream(user_input, recent_conversation, emotion,
+                                  image_paths: Optional[List[str]] = None,
+                                  use_think: bool = False, summary: str = "",
+                                  cancel=None):
+    """채팅 전용 스트리밍 생성 — 텍스트 조각을 순서대로 yield한다.
+
+    - 프롬프트 조립·RAG·토큰 예산은 비스트리밍 채팅 경로와 동일(_build_chat_messages
+      + _prepare_llm_payload, 슬롯 0).
+    - cancel(threading.Event)이 세트되면 다음 조각 경계에서 중단한다.
+    - use_think=True면 사고 블록이 닫힐 때까지(<channel|>) 방출을 보류하고,
+      끝내 닫히지 않으면 종료 시 _strip_reasoning_tags로 벗겨 방출한다.
+    - model_lock은 제너레이터 소진(또는 close)까지 보유한다 — 호출자는 반드시
+      끝까지 소비하거나 gen.close()를 불러야 한다.
+    """
+    has_image = bool(image_paths)
+    messages = _build_chat_messages(user_input, recent_conversation, emotion,
+                                    has_image=has_image, summary=summary)
+    payload = _prepare_llm_payload(messages, image_paths, use_think=use_think,
+                                   id_slot=SLOT_CHAT)
+    payload["stream"] = True
+    print(f"🚀 LLM 스트리밍 요청 시작 (Model: {LLAMA_SERVER_MODEL} | Think 모드: {'켜짐' if use_think else '꺼짐'})")
+
+    think = _ThinkFilter(use_think)
+    with model_lock:
+        for piece in _stream_llm_sse(payload):
+            if cancel is not None and cancel.is_set():
+                return
+            out = think.feed(piece)
+            if out:
+                yield out
+    tail = think.flush()
+    if tail:
+        yield tail
+
+
 def run_summary_request(messages, max_tokens: int) -> str:
     """롤링 요약 전용 LLM 호출. 페르소나 억제를 위해 think 끔 + 낮은 temperature."""
     payload = {
@@ -436,3 +555,111 @@ def run_jarvis_turn(messages: list, tools: list, use_think: bool = False,
                                 tools=tools or None, raw_message=True,
                                 extra_prompt_tokens=extra_prompt_tokens, jarvis_turn=True,
                                 use_lora=use_lora)
+
+
+class _ToolCallAssembler:
+    """delta.tool_calls 조각(index 기반)을 OpenAI message.tool_calls 형식으로 조립한다.
+    id/type/name은 최초 델타에서 오고(name은 분할 대비 이어붙임), arguments는 문자열 누적."""
+
+    def __init__(self):
+        self._by_index = {}
+
+    def feed(self, deltas: list) -> None:
+        for d in deltas or []:
+            if not isinstance(d, dict):
+                continue
+            idx = d.get("index", 0)
+            slot = self._by_index.setdefault(
+                idx, {"id": "", "type": "function",
+                      "function": {"name": "", "arguments": ""}})
+            if d.get("id"):
+                slot["id"] = str(d["id"])
+            if d.get("type"):
+                slot["type"] = str(d["type"])
+            fn = d.get("function")
+            if isinstance(fn, dict):
+                if fn.get("name"):
+                    slot["function"]["name"] += str(fn["name"])
+                if fn.get("arguments"):
+                    slot["function"]["arguments"] += str(fn["arguments"])
+
+    def result(self) -> list:
+        return [self._by_index[i] for i in sorted(self._by_index)]
+
+
+# content 폴백 방어용 감지 문자열 — 서버 파싱 실패 시 content로 새는 <tool_call> 텍스트
+_TOOL_CALL_SENTINEL = "<tool_call"
+
+
+def stream_jarvis_turn(messages: list, tools: list, use_think: bool = False,
+                       image_paths: Optional[List[str]] = None, extra_prompt_tokens: int = 0,
+                       use_lora: bool = False, cancel=None):
+    """자비스 턴 1스텝의 스트리밍판 — 이벤트 튜플을 순서대로 yield한다 (스펙 §3-1).
+
+    ("content", piece): 즉시 방출 가능한 content 조각 (think 필터·<tool_call 방어 통과분)
+    ("message", msg):   스트림 종료 — run_jarvis_turn과 동등한 message dict
+                        (content=전체 누적 정리본 — 폴백 <tool_call> 포함, tool_calls=조립본[있으면])
+    취소(cancel) 시 message 없이 조기 종료한다 — 호출자는 cancel 상태를 확인해야 한다.
+    model_lock은 소진/close까지 보유(generate_chat_response_stream과 동일 계약).
+    """
+    payload = _prepare_llm_payload(messages, image_paths, use_think=use_think,
+                                   id_slot=SLOT_CHAT, tools=tools or None,
+                                   extra_prompt_tokens=extra_prompt_tokens,
+                                   jarvis_turn=True, use_lora=use_lora)
+    payload["stream"] = True
+    print(f"🚀 자비스 스트리밍 턴 시작 (tools={len(tools or [])})")
+
+    think = _ThinkFilter(use_think)
+    assembler = _ToolCallAssembler()
+    content_parts = []      # 방어 이전의 전체 content — message.content 재료(폴백 파서용)
+    hold = ""               # <tool_call 부분 걸침 방지 홀드백
+    suppress = False        # content에 <tool_call 등장 — 이후 content 이벤트 금지
+
+    with model_lock:
+        for delta in _stream_llm_sse_deltas(payload):
+            if cancel is not None and cancel.is_set():
+                return
+            if delta.get("tool_calls"):
+                assembler.feed(delta["tool_calls"])
+            piece = delta.get("content") or ""
+            if not piece:
+                continue
+            piece = think.feed(piece)
+            if not piece:
+                continue
+            content_parts.append(piece)
+            if suppress:
+                continue
+            hold += piece
+            cut = hold.find(_TOOL_CALL_SENTINEL)
+            if cut != -1:
+                suppress = True
+                out, hold = hold[:cut], ""
+            elif len(hold) > len(_TOOL_CALL_SENTINEL):
+                keep = len(_TOOL_CALL_SENTINEL) - 1
+                out, hold = hold[:-keep], hold[-keep:]
+            else:
+                continue
+            if out:
+                yield ("content", out)
+
+    tail = think.flush()
+    if tail:
+        content_parts.append(tail)
+        if not suppress:
+            hold += tail
+            # flush 경로도 루프와 동일한 센티널 방어 — 미종결 사고 블록의 tail에
+            # <tool_call> 텍스트가 통째로 실려 올 수 있다 (품질 리뷰 재현 2026-08-31).
+            cut = hold.find(_TOOL_CALL_SENTINEL)
+            if cut != -1:
+                suppress = True
+                hold = hold[:cut]
+    if not suppress and hold:
+        yield ("content", hold)
+
+    msg = {"role": "assistant",
+           "content": _strip_reasoning_tags("".join(content_parts))}
+    tool_calls = assembler.result()
+    if tool_calls:
+        msg["tool_calls"] = tool_calls
+    yield ("message", msg)

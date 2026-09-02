@@ -3,6 +3,8 @@
 # 자비스 모드 시스템 지시문(build_jarvis_chat_messages) — system 메시지 끝에만 덧붙는지 검증.
 # 자동 RAG 경로 토글(JARVIS_AUTOSEARCH)·턴 검색 캐시 채우기도 여기서 본다.
 # ──────────────────────────────────────────────────────────────────────────────
+import hashlib
+
 import Core.ai.llm_prompts as llm_prompts
 import Core.runtime.server_config as server_config
 
@@ -23,7 +25,8 @@ def test_build_jarvis_chat_messages_appends_addendum_to_system_only(monkeypatch)
 def test_build_jarvis_chat_messages_without_system_inserts_one(monkeypatch):
     monkeypatch.setattr(llm_prompts, "_build_chat_messages", lambda *a, **k: [{"role": "user", "content": "hi"}])
     out = llm_prompts.build_jarvis_chat_messages("hi", [], "")
-    assert out[0] == {"role": "system", "content": llm_prompts.JARVIS_SYSTEM_ADDENDUM.strip()}
+    assert out[0] == {"role": "system",
+                      "content": (llm_prompts.JARVIS_SYSTEM_ADDENDUM + llm_prompts.WEB_SEARCH_SYSTEM_ADDENDUM).strip()}
     assert out[1] == {"role": "user", "content": "hi"}
 
 
@@ -32,6 +35,13 @@ def test_addendum_mentions_core_rules():
     for kw in ("도구", "호출", "거부", "list_windows"):
         assert kw in a
     assert len(a) < 900, "프롬프트 토큰 절약 — 짧게 유지"
+
+
+def test_addendum_text_is_pinned():
+    """서버 상수 = 데이터셋 tools config system = 노트북 6종 상수(바이트 고정).
+    문구를 바꾸면 데이터셋·노트북도 함께 바꾸고 재학습 — 그때 이 해시도 갱신."""
+    a = llm_prompts.JARVIS_SYSTEM_ADDENDUM
+    assert hashlib.sha256(a.encode("utf-8")).hexdigest() == "35784a22f4dfd2e4498cfd172efe54990920e1413e39273870cebc936047069e"
 
 
 def test_addendum_forbids_faking_scheduled_tool_completion():
@@ -115,10 +125,11 @@ def test_jarvis_turn_does_not_cache_empty_docs(monkeypatch):
     assert cache == {}
 
 
-def test_autosearch_defaults_to_off_and_skips_auto_rag_on_jarvis_turns_only(monkeypatch):
-    """자비스 턴의 기본값은 off — 자동 RAG 문맥을 넣어 주면 모델이 도구를 부르지 않고
-    근거 없는 회피 답변이 늘어난다는 것이 실측됐다(스펙 부록 B). 일반 채팅 턴은 그대로다."""
+def test_autosearch_defaults_to_off_and_skips_auto_rag(monkeypatch):
+    """기본값 off — 자비스 턴·일반 채팅 턴 모두 자동 RAG 문맥을 넣지 않는다(2026-09-02부터 양쪽).
+    자동 문맥이 있으면 모델이 도구를 부르지 않고 근거 없는 회피 답변이 늘어난다(스펙 부록 B)."""
     _persona(monkeypatch)
+    monkeypatch.delenv("AUTOSEARCH", raising=False)
     monkeypatch.delenv("JARVIS_AUTOSEARCH", raising=False)
     calls = []
     _fake_search(monkeypatch, [{"title": "t", "url": "u", "snippet": "맑음"}], calls)
@@ -126,12 +137,9 @@ def test_autosearch_defaults_to_off_and_skips_auto_rag_on_jarvis_turns_only(monk
     cache = {}
     jarvis = llm_prompts.build_jarvis_chat_messages("오늘 서울 날씨", [], "", search_cache=cache)
     assert "[실시간 네트워크 참고 정보]" not in jarvis[-1]["content"]
-    assert calls == [] and cache == {}
-
-    # 일반 채팅 턴은 영향 없음 — 그대로 검색한다.
     plain = llm_prompts._build_chat_messages("오늘 서울 날씨", [], "", has_image=False)
-    assert "[실시간 네트워크 참고 정보]" in plain[-1]["content"]
-    assert len(calls) == 1
+    assert "[실시간 네트워크 참고 정보]" not in plain[-1]["content"]
+    assert calls == [] and cache == {}
 
 
 def test_autosearch_on_restores_the_old_auto_rag_behaviour(monkeypatch):

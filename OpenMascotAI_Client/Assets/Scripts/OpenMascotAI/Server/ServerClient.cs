@@ -274,9 +274,10 @@ namespace OpenMascotAI.Server
             }
 
             // 채팅 대기 락(Lock) 설정
-            IsUserTyping = true; 
-            _isWaitingForChatResult = true; 
-            
+            IsUserTyping = true;
+            _isWaitingForChatResult = true;
+            _pendingChats++;
+
             DebugLog.Verbose("Sending message to server : " + message);
             userDateTime = NowString();
             _actionManager.LoadingCharacterAction(3545);
@@ -314,6 +315,9 @@ namespace OpenMascotAI.Server
         /// </summary>
         public void ForceStopResponse()
         {
+            // 스트리밍 턴 정리 + 서버 스트림 중단 요청 (스펙 §3-2 — 사용자 중단·새 메시지·종료 공통)
+            ResetStreamingState(sendCancel: true);
+
             // 기존 오디오 재생 중지
             if (_audioWaitCo != null) { StopCoroutine(_audioWaitCo); _audioSource.Stop(); _audioWaitCo = null; }
             
@@ -340,6 +344,7 @@ namespace OpenMascotAI.Server
             IsUserTyping = false;
             _isObservingBusy = false;
             _isWaitingForChatResult = false;
+            _pendingChats = 0;
         }
 
         #endregion

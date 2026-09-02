@@ -101,7 +101,7 @@ namespace OpenMascotAI.Settings.Tests
             Assert.IsTrue(j.ShouldConfirm(JarvisRiskGroups.AppExit));
             Assert.IsTrue(j.ShouldConfirm(JarvisRiskGroups.AliasRegister), "별칭 등록은 전용 토글 없이 항상 확인");
             Assert.IsFalse(j.ShouldConfirm(JarvisRiskGroups.Recycle));
-            Assert.IsFalse(j.ShouldConfirm(JarvisRiskGroups.MascotMode), "마스터를 끄면 캐릭터·생각 모드는 묻지 않는다");
+            Assert.IsFalse(j.ShouldConfirm(JarvisRiskGroups.MascotMode), "마스터를 끄면 캐릭터·생각·관찰 모드는 묻지 않는다");
 
             var on = new JarvisSettings { confirmMaster = true };
             Assert.IsTrue(on.ShouldConfirm(JarvisRiskGroups.MascotMode));

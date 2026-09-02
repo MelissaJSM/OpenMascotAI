@@ -20,6 +20,7 @@ namespace OpenMascotAI.Server
         private void OnToolRequest(ToolRequestMsg req)
         {
             if (req == null || string.IsNullOrEmpty(req.call_id)) return;
+            _streamWaitEpoch = Time.realtimeSinceStartup;   // 도구 실행 중 — 세그먼트 대기 연장 (게이트 스펙 §4)
             var host = GameManager.Instance != null ? GameManager.Instance.JarvisHost : null;
             if (host == null)
             {
@@ -33,6 +34,7 @@ namespace OpenMascotAI.Server
 
         private void OnToolRunning()
         {
+            _streamWaitEpoch = Time.realtimeSinceStartup;   // 도구 실행 중 — 세그먼트 대기 연장 (게이트 스펙 §4)
             // 로딩 표정은 채팅 전송 시 이미 LoadingCharacterAction(3545)로 시작됨. 말풍선에 진행 표시만.
             if (_panelManager != null) _panelManager.ResponseTextProcess("…작업 중", true);
         }

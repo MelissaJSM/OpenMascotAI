@@ -1,0 +1,1364 @@
+[
+ {
+  "split": "tools_train",
+  "id": "web-ms-0016",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "도쿄 여행 준비물 비자",
+  "user": "도쿄 여행 뭐 준비해야 돼 검색하고 내용까지 확인해줄래?~",
+  "prior_tools": [],
+  "say": "도쿄 여행 준비물 찾아볼게, 오빠",
+  "i": 240
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0016",
+  "msg_index": 4,
+  "tool": "read_webpage",
+  "arg": "https://www.0404.go.kr/japan",
+  "user": "도쿄 여행 뭐 준비해야 돼 검색하고 내용까지 확인해줄래?~",
+  "prior_tools": [
+   "web_search"
+  ],
+  "say": "비자 안내 페이지도 읽어볼게",
+  "i": 241
+ },
+ {
+  "split": "tools_train",
+  "id": "web-read-0096",
+  "msg_index": 2,
+  "tool": "read_webpage",
+  "arg": "https://github.com/ggml-org/llama.cpp/releases",
+  "user": "https://github.com/ggml-org/llama.cpp/releases 무슨 내용인지 봐줄래?",
+  "prior_tools": [],
+  "say": "보내준 릴리스 링크 읽어볼게",
+  "i": 242
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0007",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "멜론 차트 1위",
+  "user": "히요리야, 요즘 음원 순위 좀 봐줘",
+  "prior_tools": [],
+  "say": "음원 순위 확인해 볼게, 오빠",
+  "i": 243
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0136",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "도쿄 여행 준비물 비자",
+  "user": "저기 도쿄 여행 뭐 준비해야 돼?~",
+  "prior_tools": [],
+  "say": "오빠, 도쿄 갈 때 뭐 챙길지 볼게",
+  "i": 244
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0046",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "도쿄 여행 준비물 비자",
+  "user": "아 맞다 도쿄 여행 뭐 준비해야 돼 검색하고 내용까지 확인해줄래?!",
+  "prior_tools": [],
+  "say": "여행 준비물부터 검색해 볼게",
+  "i": 245
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0046",
+  "msg_index": 4,
+  "tool": "read_webpage",
+  "arg": "https://www.0404.go.kr/japan",
+  "user": "아 맞다 도쿄 여행 뭐 준비해야 돼 검색하고 내용까지 확인해줄래?!",
+  "prior_tools": [
+   "web_search"
+  ],
+  "say": "외교부 안내 페이지도 읽어볼게",
+  "i": 246
+ },
+ {
+  "split": "tools_train",
+  "id": "web-miss-0060",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "모모세 히요리 실물 사진",
+  "user": "모모세 히요리 실물 사진 뭐라고 나오는지 봐줘 ㅎㅎ",
+  "prior_tools": [],
+  "say": "히요리 실물 사진 검색해 볼게",
+  "i": 247
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0249",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "llama.cpp latest release",
+  "user": "저기 llama.cpp 요즘 뭐 바뀌었어?",
+  "prior_tools": [],
+  "say": "llama.cpp 바뀐 점 찾아볼게",
+  "i": 248
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0081",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "고양이 사료 추천 성분",
+  "user": "혹시 고양이 사료 뭐가 좋아 찾아보고 자세한 건 열어서 읽어줘",
+  "prior_tools": [],
+  "say": "고양이 사료 성분 찾아볼게, 오빠",
+  "i": 249
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0081",
+  "msg_index": 4,
+  "tool": "read_webpage",
+  "arg": "https://www.petclinic.co.kr/food",
+  "user": "혹시 고양이 사료 뭐가 좋아 찾아보고 자세한 건 열어서 읽어줘",
+  "prior_tools": [
+   "web_search"
+  ],
+  "say": "사료 추천 페이지도 읽어볼게, 오빠",
+  "i": 250
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0214",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "아이폰 최신 모델 가격",
+  "user": "히요리, 아이폰 신형 가격 얼마야?~",
+  "prior_tools": [],
+  "say": "아이폰 신형 가격 알아볼게, 오빠",
+  "i": 251
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0222",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "unity latest LTS version",
+  "user": "unity lts 버전 검색해줘 부탁해요",
+  "prior_tools": [],
+  "say": "유니티 최신 버전 검색해 볼게",
+  "i": 252
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0242",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "원달러 환율",
+  "user": "달러 환율 좀 찾아줘",
+  "prior_tools": [],
+  "say": "환율 좀 확인해 볼게, 오빠",
+  "i": 253
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0150",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "오늘 서울 날씨",
+  "user": "그럼 서울 날씨 좀 찾아봐줘 ㅎㅎ",
+  "prior_tools": [],
+  "say": "서울 날씨 어떤지 찾아볼게, 오빠",
+  "i": 254
+ },
+ {
+  "split": "tools_train",
+  "id": "web-read-0065",
+  "msg_index": 2,
+  "tool": "read_webpage",
+  "arg": "https://ko.wikipedia.org/wiki/광합성",
+  "user": "히요리야 https://ko.wikipedia.org/wiki/광합성 무슨 내용인지 봐줄래? 부탁해",
+  "prior_tools": [],
+  "say": "광합성 문서 읽어볼게, 오빠",
+  "i": 255
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0028",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "주택담보대출 금리",
+  "user": "혹시 부동산 금리 요즘 검색해서 제일 괜찮은 거 읽고 정리해줘 ㅎㅎ",
+  "prior_tools": [],
+  "say": "주택담보대출 금리 검색해 볼게",
+  "i": 256
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0028",
+  "msg_index": 4,
+  "tool": "read_webpage",
+  "arg": "https://portal.kfb.or.kr/compare/loan.php",
+  "user": "혹시 부동산 금리 요즘 검색해서 제일 괜찮은 거 읽고 정리해줘 ㅎㅎ",
+  "prior_tools": [
+   "web_search"
+  ],
+  "say": "은행 비교 페이지도 읽어볼게",
+  "i": 257
+ },
+ {
+  "split": "tools_train",
+  "id": "web-read-0008",
+  "msg_index": 2,
+  "tool": "read_webpage",
+  "arg": "https://github.com/ggml-org/llama.cpp/releases",
+  "user": "미안한데 https://github.com/ggml-org/llama.cpp/releases 무슨 내용인지 봐줄래?",
+  "prior_tools": [],
+  "say": "그 릴리스 링크 열어서 볼게",
+  "i": 258
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0140",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "AAPL 주가",
+  "user": "혹시 애플 주식 시세 검색해줘...",
+  "prior_tools": [],
+  "say": "애플 주가 확인해 볼게, 오빠",
+  "i": 259
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0128",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "서로마 제국 멸망 연도",
+  "user": "로마 제국 멸망 시기 찾아봐",
+  "prior_tools": [],
+  "say": "서로마 멸망 시기 찾아볼게, 오빠",
+  "i": 260
+ },
+ {
+  "split": "tools_train",
+  "id": "web-miss-0044",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "내 노트북 배터리 사이클 수",
+  "user": "내 노트북 배터리 사이클 수 검색해줘 부탁해",
+  "prior_tools": [],
+  "say": "배터리 사이클 검색해 볼게, 오빠",
+  "i": 261
+ },
+ {
+  "split": "tools_train",
+  "id": "web-read-0098",
+  "msg_index": 2,
+  "tool": "read_webpage",
+  "arg": "https://docs.python.org/3/library/json.html",
+  "user": "이 링크 좀 봐줘 https://docs.python.org/3/library/json.html ㅎㅎ",
+  "prior_tools": [],
+  "say": "파이썬 문서 링크 읽어볼게",
+  "i": 262
+ },
+ {
+  "split": "tools_train",
+  "id": "web-miss-0063",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "제 방 온도",
+  "user": "히요리, 제 방 온도 뭐라고 나오는지 봐줘",
+  "prior_tools": [],
+  "say": "방 온도 검색해 볼게, 오빠",
+  "i": 263
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0167",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "linux symbolic link ln -s 사용법",
+  "user": "저기 리눅스 심볼릭 링크 어떻게 만들어?",
+  "prior_tools": [],
+  "say": "심볼릭 링크 만드는 법 찾아볼게",
+  "i": 264
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0077",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "linux symbolic link ln -s 사용법",
+  "user": "리눅스 심볼릭 링크 어떻게 만들어 알아봐줘 — 대충 말고 본문까지 확인해서",
+  "prior_tools": [],
+  "say": "심볼릭 링크 사용법 검색해 볼게",
+  "i": 265
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0077",
+  "msg_index": 4,
+  "tool": "read_webpage",
+  "arg": "https://man7.org/linux/man-pages/man1/ln.1.html",
+  "user": "리눅스 심볼릭 링크 어떻게 만들어 알아봐줘 — 대충 말고 본문까지 확인해서",
+  "prior_tools": [
+   "web_search"
+  ],
+  "say": "매뉴얼 페이지도 자세히 볼게",
+  "i": 266
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0067",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "멜론 차트 1위",
+  "user": "요즘 유행하는 노래 뭐야 찾아보고 자세한 건 열어서 읽어줘...",
+  "prior_tools": [],
+  "say": "요즘 유행하는 노래 찾아볼게, 오빠",
+  "i": 267
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0067",
+  "msg_index": 4,
+  "tool": "read_webpage",
+  "arg": "https://www.melon.com/chart/",
+  "user": "요즘 유행하는 노래 뭐야 찾아보고 자세한 건 열어서 읽어줘...",
+  "prior_tools": [
+   "web_search"
+  ],
+  "say": "차트 페이지도 읽어볼게, 오빠",
+  "i": 268
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0117",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "갤럭시 언팩 일정",
+  "user": "미안한데 삼성 갤럭시 신제품 언제 나와?...",
+  "prior_tools": [],
+  "say": "갤럭시 언팩 일정 찾아볼게",
+  "i": 269
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0118",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "주택담보대출 금리",
+  "user": "히요리야, 부동산금리 요즘 어때?",
+  "prior_tools": [],
+  "say": "부동산 금리 어떤지 알아볼게",
+  "i": 270
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0033",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "오늘 주요 뉴스",
+  "user": "요즘 무슨 뉴스 있어 검색하고 내용까지 확인해줄래?",
+  "prior_tools": [],
+  "say": "오늘 뉴스 뭐 있는지 볼게, 오빠",
+  "i": 271
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0033",
+  "msg_index": 4,
+  "tool": "read_webpage",
+  "arg": "https://www.yna.co.kr/news",
+  "user": "요즘 무슨 뉴스 있어 검색하고 내용까지 확인해줄래?",
+  "prior_tools": [
+   "web_search"
+  ],
+  "say": "뉴스 페이지도 열어서 읽어볼게",
+  "i": 272
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0081",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "고양이 사료 추천 성분",
+  "user": "고양이 사료 뭐가 좋아?",
+  "prior_tools": [],
+  "say": "고양이 사료 뭐가 좋은지 볼게",
+  "i": 273
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0063",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "오늘 주요 뉴스",
+  "user": "그럼 요즘 무슨 뉴스 있어 검색해서 제일 괜찮은 거 읽고 정리해줘 좀",
+  "prior_tools": [],
+  "say": "주요 뉴스 검색해 볼게, 오빠",
+  "i": 274
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0063",
+  "msg_index": 4,
+  "tool": "read_webpage",
+  "arg": "https://www.yna.co.kr/news",
+  "user": "그럼 요즘 무슨 뉴스 있어 검색해서 제일 괜찮은 거 읽고 정리해줘 좀",
+  "prior_tools": [
+   "web_search"
+  ],
+  "say": "기사 페이지도 자세히 읽어볼게",
+  "i": 275
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0099",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "llama.cpp latest release",
+  "user": "llama.cpp 최신 릴리스 뭐야 검색해서 제일 괜찮은 거 읽고 정리해줘...",
+  "prior_tools": [],
+  "say": "최신 릴리스 검색해 볼게, 오빠",
+  "i": 276
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0099",
+  "msg_index": 4,
+  "tool": "read_webpage",
+  "arg": "https://github.com/ggml-org/llama.cpp/releases",
+  "user": "llama.cpp 최신 릴리스 뭐야 검색해서 제일 괜찮은 거 읽고 정리해줘...",
+  "prior_tools": [
+   "web_search"
+  ],
+  "say": "릴리스 페이지도 읽어볼게, 오빠",
+  "i": 277
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0203",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "다음 하계 올림픽 개최지",
+  "user": "아 맞다 다음 올림픽 개최지 검색해줘!",
+  "prior_tools": [],
+  "say": "다음 올림픽 개최지 찾아볼게",
+  "i": 278
+ },
+ {
+  "split": "tools_train",
+  "id": "web-miss-0011",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "오빠 어제 저녁 메뉴",
+  "user": "저기 오빠 어제 저녁 메뉴 검색해줘",
+  "prior_tools": [],
+  "say": "어제 저녁 메뉴 검색해 볼게, 오빠",
+  "i": 279
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0035",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "python latest release version",
+  "user": "이번엔 파이썬 최신 버전 뭐야 알아봐줘 — 대충 말고 본문까지 확인해서",
+  "prior_tools": [],
+  "say": "파이썬 최신 버전 알아볼게, 오빠",
+  "i": 280
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0035",
+  "msg_index": 4,
+  "tool": "read_webpage",
+  "arg": "https://www.python.org/downloads/",
+  "user": "이번엔 파이썬 최신 버전 뭐야 알아봐줘 — 대충 말고 본문까지 확인해서",
+  "prior_tools": [
+   "web_search"
+  ],
+  "say": "다운로드 페이지도 읽어볼게, 오빠",
+  "i": 281
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0047",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "linux symbolic link ln -s 사용법",
+  "user": "히요리야 ln -s 사용법 검색해줘 부탁해요",
+  "prior_tools": [],
+  "say": "심볼릭 링크 사용법 찾아볼게",
+  "i": 282
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0148",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "주택담보대출 금리",
+  "user": "부동산 금리 요즘 어때?",
+  "prior_tools": [],
+  "say": "부동산 금리 검색해 볼게, 오빠",
+  "i": 283
+ },
+ {
+  "split": "tools_train",
+  "id": "web-miss-0023",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "제 방 온도",
+  "user": "제 방 온도검색해줘 부탁해요",
+  "prior_tools": [],
+  "say": "방 온도 뭐라고 나오는지 볼게",
+  "i": 284
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0121",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "오늘 코스피 지수",
+  "user": "잠깐, 주식 시장 오늘 어땠어?",
+  "prior_tools": [],
+  "say": "오늘 코스피 어땠는지 볼게, 오빠",
+  "i": 285
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0178",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "주택담보대출 금리",
+  "user": "히요리야, 주택담보대출 금리 검색해줘~",
+  "prior_tools": [],
+  "say": "주택담보대출 금리 찾아볼게",
+  "i": 286
+ },
+ {
+  "split": "tools_train",
+  "id": "web-read-0061",
+  "msg_index": 2,
+  "tool": "read_webpage",
+  "arg": "https://blog.naver.com/hiyori/223456",
+  "user": "https://blog.naver.com/hiyori/223456 무슨 내용인지 봐줄래? 부탁해요",
+  "prior_tools": [],
+  "say": "블로그 글 읽어볼게, 오빠",
+  "i": 287
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0049",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "헬스 초보 3분할 루틴",
+  "user": "운동 초보는 뭐부터 해야 돼 검색하고 내용까지 확인해줄래? ㅎㅎ",
+  "prior_tools": [],
+  "say": "운동 초보 루틴 검색해 볼게",
+  "i": 288
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0049",
+  "msg_index": 4,
+  "tool": "read_webpage",
+  "arg": "https://www.momsin.co.kr/routine",
+  "user": "운동 초보는 뭐부터 해야 돼 검색하고 내용까지 확인해줄래? ㅎㅎ",
+  "prior_tools": [
+   "web_search"
+  ],
+  "say": "루틴 페이지도 읽어볼게, 오빠",
+  "i": 289
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0073",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "광합성 명반응 암반응 화학식",
+  "user": "광합성 원리 좀 자세히 찾아줘 찾아보고 자세한 건 열어서 읽어줘",
+  "prior_tools": [],
+  "say": "광합성 원리 자세히 찾아볼게",
+  "i": 290
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0073",
+  "msg_index": 4,
+  "tool": "read_webpage",
+  "arg": "https://ko.wikipedia.org/wiki/광합성",
+  "user": "광합성 원리 좀 자세히 찾아줘 찾아보고 자세한 건 열어서 읽어줘",
+  "prior_tools": [
+   "web_search"
+  ],
+  "say": "위키 문서도 읽어볼게, 오빠",
+  "i": 291
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0137",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "linux symbolic link ln -s 사용법",
+  "user": "리눅스 심볼릭 링크 어떻게 만들어?",
+  "prior_tools": [],
+  "say": "심볼릭 링크 만드는 법 볼게",
+  "i": 292
+ },
+ {
+  "split": "tools_train",
+  "id": "web-miss-0042",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "OpenMascotAI 공식 판매가",
+  "user": "아 맞다 OpenMascotAI 공식 판매가 뭐라고 나오는지 봐줘",
+  "prior_tools": [],
+  "say": "판매가 뭐라고 나오는지 볼게",
+  "i": 293
+ },
+ {
+  "split": "tools_train",
+  "id": "web-read-0013",
+  "msg_index": 2,
+  "tool": "read_webpage",
+  "arg": "https://blog.naver.com/hiyori/223456",
+  "user": "https://blog.naver.com/hiyori/223456 무슨 내용인지 봐줄래? ㅎㅎ",
+  "prior_tools": [],
+  "say": "이 블로그 링크 읽어볼게, 오빠",
+  "i": 294
+ },
+ {
+  "split": "tools_train",
+  "id": "web-read-0071",
+  "msg_index": 2,
+  "tool": "read_webpage",
+  "arg": "https://arxiv.org/abs/2401.02385",
+  "user": "https://arxiv.org/abs/2401.02385 이거 좀 읽어줘",
+  "prior_tools": [],
+  "say": "논문 링크 읽어볼게, 오빠",
+  "i": 295
+ },
+ {
+  "split": "tools_train",
+  "id": "web-read-0047",
+  "msg_index": 2,
+  "tool": "read_webpage",
+  "arg": "https://arxiv.org/abs/2401.02385",
+  "user": "히요리, https://arxiv.org/abs/2401.02385 뭐라고써 있어?",
+  "prior_tools": [],
+  "say": "그 논문 뭐라고 써 있는지 볼게",
+  "i": 296
+ },
+ {
+  "split": "tools_train",
+  "id": "web-read-0033",
+  "msg_index": 2,
+  "tool": "read_webpage",
+  "arg": "https://ko.wikipedia.org/wiki/광합성",
+  "user": "이번엔이 링크 좀 봐줘 https://ko.wikipedia.org/wiki/광합성~",
+  "prior_tools": [],
+  "say": "광합성 링크 열어서 볼게",
+  "i": 297
+ },
+ {
+  "split": "tools_train",
+  "id": "web-read-0095",
+  "msg_index": 2,
+  "tool": "read_webpage",
+  "arg": "https://arxiv.org/abs/2401.02385",
+  "user": "그럼 https://arxiv.org/abs/2401.02385 뭐라고써 있어?",
+  "prior_tools": [],
+  "say": "논문 페이지 읽어볼게, 오빠",
+  "i": 298
+ },
+ {
+  "split": "tools_train",
+  "id": "web-read-0032",
+  "msg_index": 2,
+  "tool": "read_webpage",
+  "arg": "https://github.com/ggml-org/llama.cpp/releases",
+  "user": "미안한데 https://github.com/ggml-org/llama.cpp/releases 뭐라고 써 있어?...",
+  "prior_tools": [],
+  "say": "릴리스 링크 열어볼게, 오빠",
+  "i": 299
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0092",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "원달러 환율",
+  "user": "히요리, 환율 지금 얼마야 알아봐줘 — 대충 말고 본문까지 확인해서",
+  "prior_tools": [],
+  "say": "환율 얼마인지 알아볼게, 오빠",
+  "i": 300
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0092",
+  "msg_index": 4,
+  "tool": "read_webpage",
+  "arg": "https://finance.naver.com/marketindex/",
+  "user": "히요리, 환율 지금 얼마야 알아봐줘 — 대충 말고 본문까지 확인해서",
+  "prior_tools": [
+   "web_search"
+  ],
+  "say": "환율 페이지도 자세히 볼게",
+  "i": 301
+ },
+ {
+  "split": "tools_train",
+  "id": "web-read-0073",
+  "msg_index": 2,
+  "tool": "read_webpage",
+  "arg": "https://ko.wikipedia.org/wiki/광합성",
+  "user": "그럼 이 링크 좀 봐줘 https://ko.wikipedia.org/wiki/광합성...",
+  "prior_tools": [],
+  "say": "광합성 문서 열어서 읽어볼게",
+  "i": 302
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0149",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "박스오피스 순위",
+  "user": "이번엔 박스오피스 검색해줘",
+  "prior_tools": [],
+  "say": "박스오피스 순위 찾아볼게, 오빠",
+  "i": 303
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0013",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "광합성 명반응 암반응 화학식",
+  "user": "혹시 광합성 화학식 검색해줘~",
+  "prior_tools": [],
+  "say": "광합성 화학식 검색해 볼게",
+  "i": 304
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0206",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "ADHD 증상 진단 기준",
+  "user": "히요리야,ADHD 증상 검색해줘",
+  "prior_tools": [],
+  "say": "ADHD 증상 검색해 볼게, 오빠",
+  "i": 305
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0195",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "비트코인 시세",
+  "user": "비트코인 지금 얼마야? ㅎㅎ",
+  "prior_tools": [],
+  "say": "비트코인 시세 확인해 볼게, 오빠",
+  "i": 306
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0011",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "내일 서울 날씨 강수확률",
+  "user": "혹시 내일 우산 필요할까?",
+  "prior_tools": [],
+  "say": "내일 비 오는지 찾아볼게, 오빠",
+  "i": 307
+ },
+ {
+  "split": "tools_train",
+  "id": "web-miss-0037",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "히요리 3.0 출시일",
+  "user": "히요리야 히요리 3.0 출시일 뭐라고 나오는지 봐줘 좀",
+  "prior_tools": [],
+  "say": "그 출시일 뭐라고 나오는지 볼게",
+  "i": 308
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0024",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "전국 평균 휘발유 가격",
+  "user": "아 맞다기름값 요즘 얼마야?!",
+  "prior_tools": [],
+  "say": "기름값 얼마인지 알아볼게, 오빠",
+  "i": 309
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0031",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "오늘 코스피 지수",
+  "user": "미안한데 코스피 지수 좀 찾아봐 부탁해",
+  "prior_tools": [],
+  "say": "코스피 지수 찾아볼게, 오빠",
+  "i": 310
+ },
+ {
+  "split": "tools_train",
+  "id": "web-miss-0012",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "OpenMascotAI 공식 판매가",
+  "user": "잠깐, OpenMascotAI 공식 판매가 뭐라고 나오는지 봐줘",
+  "prior_tools": [],
+  "say": "공식 판매가 검색해 볼게, 오빠",
+  "i": 311
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0019",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "헬스 초보 3분할 루틴",
+  "user": "혹시 운동 초보는 뭐부터 해야 돼?~",
+  "prior_tools": [],
+  "say": "운동 초보 뭐부터 할지 볼게",
+  "i": 312
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0139",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "헬스 초보 3분할 루틴",
+  "user": "미안한데 헬스 초보 루틴 찾아줘!",
+  "prior_tools": [],
+  "say": "헬스 초보 루틴 찾아볼게, 오빠",
+  "i": 313
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0065",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "python latest release version",
+  "user": "저기 파이썬 몇 버전까지 나왔어?~",
+  "prior_tools": [],
+  "say": "파이썬 몇 버전까지 나왔나 볼게",
+  "i": 314
+ },
+ {
+  "split": "tools_train",
+  "id": "web-read-0035",
+  "msg_index": 2,
+  "tool": "read_webpage",
+  "arg": "https://news.naver.com/article/001/0014882910",
+  "user": "이 링크 좀 봐줘 https://news.naver.com/article/001/0014882910",
+  "prior_tools": [],
+  "say": "이 뉴스 링크 읽어볼게, 오빠",
+  "i": 315
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0189",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "llama.cpp latest release",
+  "user": "이번엔 llama cpp 버전 좀 찾아줘",
+  "prior_tools": [],
+  "say": "llama.cpp 버전 찾아볼게",
+  "i": 316
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0154",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "아이폰 최신 모델 가격",
+  "user": "아이폰 신형 가격 얼마야?",
+  "prior_tools": [],
+  "say": "아이폰 신형 가격 검색해 볼게",
+  "i": 317
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0016",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "도쿄 여행 준비물 비자",
+  "user": "아 맞다 도쿄 여행 뭐 준비해야 돼?ㅎㅎ",
+  "prior_tools": [],
+  "say": "도쿄 여행 준비물 알아볼게, 오빠",
+  "i": 318
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0077",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "linux symbolic link ln -s 사용법",
+  "user": "잠깐, 리눅스 심볼릭 링크 어떻게 만들어?!",
+  "prior_tools": [],
+  "say": "심볼릭 링크 사용법 알아볼게",
+  "i": 319
+ },
+ {
+  "split": "tools_train",
+  "id": "web-miss-0008",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "오빠 통장 잔고",
+  "user": "'오빠 통장 잔고' 좀 찾아봐줄래?~",
+  "prior_tools": [],
+  "say": "통장 잔고 검색해 볼게, 오빠",
+  "i": 320
+ },
+ {
+  "split": "tools_train",
+  "id": "web-miss-0039",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "내가 어제 저장한 파일 이름",
+  "user": "내가 어제 저장한 파일 이름 검색해줘 부탁해요",
+  "prior_tools": [],
+  "say": "저장한 파일 이름 찾아볼게",
+  "i": 321
+ },
+ {
+  "split": "tools_train",
+  "id": "web-read-0068",
+  "msg_index": 2,
+  "tool": "read_webpage",
+  "arg": "https://www.weather.go.kr/w/weather/forecast/short-term.do",
+  "user": "야 https://www.weather.go.kr/w/weather/forecast/short-term.do요약해줘",
+  "prior_tools": [],
+  "say": "기상청 페이지 읽어볼게, 오빠",
+  "i": 322
+ },
+ {
+  "split": "tools_train",
+  "id": "web-read-0053",
+  "msg_index": 2,
+  "tool": "read_webpage",
+  "arg": "https://blog.naver.com/hiyori/223456",
+  "user": "미안한데 이 링크 좀 봐줘 https://blog.naver.com/hiyori/223456",
+  "prior_tools": [],
+  "say": "이 블로그 글 열어서 볼게",
+  "i": 323
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0100",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "넷플릭스 요금제 가격",
+  "user": "미안한데 넷플릭스 요금제 얼마야?~",
+  "prior_tools": [],
+  "say": "넷플릭스 요금제 알아볼게, 오빠",
+  "i": 324
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0091",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "오늘 코스피 지수",
+  "user": "그럼 오늘 코스피 검색해서 제일 괜찮은 거 읽고 정리해줘",
+  "prior_tools": [],
+  "say": "오늘 코스피 검색해 볼게, 오빠",
+  "i": 325
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0091",
+  "msg_index": 4,
+  "tool": "read_webpage",
+  "arg": "https://finance.naver.com/sise/",
+  "user": "그럼 오늘 코스피 검색해서 제일 괜찮은 거 읽고 정리해줘",
+  "prior_tools": [
+   "web_search"
+  ],
+  "say": "증시 페이지도 읽어볼게, 오빠",
+  "i": 326
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0245",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "python latest release version",
+  "user": "python 최신릴리스 찾아줘",
+  "prior_tools": [],
+  "say": "파이썬 최신 릴리스 찾아볼게",
+  "i": 327
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0191",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "내일 서울 날씨 강수확률",
+  "user": "내일 날씨 검색해줘 부탁해요",
+  "prior_tools": [],
+  "say": "내일 날씨 검색해 볼게, 오빠",
+  "i": 328
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0163",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "광합성 명반응 암반응 화학식",
+  "user": "광합성 원리 좀 자세히 찾아줘",
+  "prior_tools": [],
+  "say": "광합성 원리 검색해 볼게, 오빠",
+  "i": 329
+ },
+ {
+  "split": "tools_train",
+  "id": "web-read-0093",
+  "msg_index": 2,
+  "tool": "read_webpage",
+  "arg": "https://blog.naver.com/hiyori/223456",
+  "user": "https://blog.naver.com/hiyori/223456 요약해줘",
+  "prior_tools": [],
+  "say": "블로그 내용 읽어볼게, 오빠",
+  "i": 330
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0109",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "헬스 초보 3분할 루틴",
+  "user": "헬스 초보 루틴 찾아줘 좀",
+  "prior_tools": [],
+  "say": "헬스 초보 루틴 검색해 볼게",
+  "i": 331
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0229",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "헬스 초보 3분할 루틴",
+  "user": "이번엔 헬스 초보 루틴 찾아줘 ㅎㅎ",
+  "prior_tools": [],
+  "say": "초보 루틴 알아볼게, 오빠",
+  "i": 332
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0147",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "갤럭시 언팩 일정",
+  "user": "이번엔 갤럭시 언팩 일정 검색해줘",
+  "prior_tools": [],
+  "say": "언팩 일정 검색해 볼게, 오빠",
+  "i": 333
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0261",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "고양이 사료 추천 성분",
+  "user": "아 맞다 고양이 사료 뭐가 좋아? ㅎㅎ",
+  "prior_tools": [],
+  "say": "고양이 사료 성분 알아볼게",
+  "i": 334
+ },
+ {
+  "split": "tools_train",
+  "id": "web-read-0027",
+  "msg_index": 2,
+  "tool": "read_webpage",
+  "arg": "https://news.naver.com/article/001/0014882910",
+  "user": "잠깐, https://news.naver.com/article/001/0014882910 열어서 정리해줘",
+  "prior_tools": [],
+  "say": "뉴스 기사 읽어볼게, 오빠",
+  "i": 335
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0004",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "아이폰 최신 모델 가격",
+  "user": "히요리야 아이폰 신형 가격 얼마야 검색하고 내용까지 확인해줄래?",
+  "prior_tools": [],
+  "say": "아이폰 가격 검색해 볼게, 오빠",
+  "i": 336
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0004",
+  "msg_index": 4,
+  "tool": "read_webpage",
+  "arg": "https://www.apple.com/kr/shop/buy-iphone",
+  "user": "히요리야 아이폰 신형 가격 얼마야 검색하고 내용까지 확인해줄래?",
+  "prior_tools": [
+   "web_search"
+  ],
+  "say": "애플 판매 페이지도 읽어볼게",
+  "i": 337
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0010",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "넷플릭스 요금제 가격",
+  "user": "히요리야 넷플릭스 요금제 얼마야 검색해서 제일 괜찮은 거 읽고 정리해줘",
+  "prior_tools": [],
+  "say": "넷플릭스 요금제 검색해 볼게",
+  "i": 338
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0010",
+  "msg_index": 4,
+  "tool": "read_webpage",
+  "arg": "https://help.netflix.com/ko/node/24926",
+  "user": "히요리야 넷플릭스 요금제 얼마야 검색해서 제일 괜찮은 거 읽고 정리해줘",
+  "prior_tools": [
+   "web_search"
+  ],
+  "say": "요금제 안내 페이지도 읽어볼게",
+  "i": 339
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0155",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "python latest release version",
+  "user": "히요리야, python 최신 릴리스 찾아줘 부탁해",
+  "prior_tools": [],
+  "say": "파이썬 최신 릴리스 알아볼게",
+  "i": 340
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0088",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "주택담보대출 금리",
+  "user": "그럼 부동산 금리 요즘 검색하고 내용까지 확인해줄래?",
+  "prior_tools": [],
+  "say": "부동산 금리 알아볼게, 오빠",
+  "i": 341
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0088",
+  "msg_index": 4,
+  "tool": "read_webpage",
+  "arg": "https://portal.kfb.or.kr/compare/loan.php",
+  "user": "그럼 부동산 금리 요즘 검색하고 내용까지 확인해줄래?",
+  "prior_tools": [
+   "web_search"
+  ],
+  "say": "금리 비교 페이지도 읽어볼게",
+  "i": 342
+ },
+ {
+  "split": "tools_train",
+  "id": "web-read-0091",
+  "msg_index": 2,
+  "tool": "read_webpage",
+  "arg": "https://news.naver.com/article/001/0014882910",
+  "user": "히요리야, https://news.naver.com/article/001/0014882910 뭐라고 써 있어?~",
+  "prior_tools": [],
+  "say": "그 기사 뭐라고 써 있는지 볼게",
+  "i": 343
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0241",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "오늘 코스피 지수",
+  "user": "그럼 오늘 코스피 어때?!",
+  "prior_tools": [],
+  "say": "오늘 코스피 어떤지 볼게",
+  "i": 344
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0083",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "다음 하계 올림픽 개최지",
+  "user": "야 올림픽 다음에 어디서 해 찾아보고 자세한 건 열어서 읽어줘 ㅎㅎ",
+  "prior_tools": [],
+  "say": "다음 올림픽 개최지 알아볼게",
+  "i": 345
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0083",
+  "msg_index": 4,
+  "tool": "read_webpage",
+  "arg": "https://ko.wikipedia.org/wiki/2028년_하계_올림픽",
+  "user": "야 올림픽 다음에 어디서 해 찾아보고 자세한 건 열어서 읽어줘 ㅎㅎ",
+  "prior_tools": [
+   "web_search"
+  ],
+  "say": "올림픽 문서도 자세히 읽어볼게",
+  "i": 346
+ },
+ {
+  "split": "tools_train",
+  "id": "web-miss-0029",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "내가 어제 저장한 파일 이름",
+  "user": "내가 어제 저장한 파일 이름 뭐라고 나오는지 봐줘 좀",
+  "prior_tools": [],
+  "say": "저장한 파일 이름 확인해 볼게",
+  "i": 347
+ },
+ {
+  "split": "tools_train",
+  "id": "web-search-0103",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "광합성 명반응 암반응 화학식",
+  "user": "이번엔 광합성 원리 좀 자세히 찾아줘 ㅎㅎ",
+  "prior_tools": [],
+  "say": "광합성 원리 알아볼게, 오빠",
+  "i": 348
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0022",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "docker remove all containers command",
+  "user": "혹시 Docker 컨테이너 다 지우는 법 찾아줘 알아봐줘 — 대충 말고 본문까지 확인해서",
+  "prior_tools": [],
+  "say": "도커 컨테이너 지우는 법 찾아볼게",
+  "i": 349
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0022",
+  "msg_index": 4,
+  "tool": "read_webpage",
+  "arg": "https://docs.docker.com/reference/cli/docker/container/rm/",
+  "user": "혹시 Docker 컨테이너 다 지우는 법 찾아줘 알아봐줘 — 대충 말고 본문까지 확인해서",
+  "prior_tools": [
+   "web_search"
+  ],
+  "say": "도커 문서도 자세히 읽어볼게",
+  "i": 350
+ },
+ {
+  "split": "tools_train",
+  "id": "web-miss-0059",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "내가 어제 저장한 파일 이름",
+  "user": "히요리야, 내가 어제 저장한 파일 이름 뭐라고 나오는지 봐줘 ㅎㅎ",
+  "prior_tools": [],
+  "say": "그 파일 이름 검색해 볼게, 오빠",
+  "i": 351
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0051",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "고양이 사료 추천 성분",
+  "user": "히요리, 고양이 사료 뭐가 좋아 검색하고 내용까지 확인해줄래?",
+  "prior_tools": [],
+  "say": "고양이 사료 검색해 볼게, 오빠",
+  "i": 352
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0051",
+  "msg_index": 4,
+  "tool": "read_webpage",
+  "arg": "https://www.petclinic.co.kr/food",
+  "user": "히요리, 고양이 사료 뭐가 좋아 검색하고 내용까지 확인해줄래?",
+  "prior_tools": [
+   "web_search"
+  ],
+  "say": "사료 정보 페이지도 읽어볼게",
+  "i": 353
+ },
+ {
+  "split": "tools_train",
+  "id": "web-read-0001",
+  "msg_index": 2,
+  "tool": "read_webpage",
+  "arg": "https://ko.wikipedia.org/wiki/광합성",
+  "user": "저기 https://ko.wikipedia.org/wiki/광합성 열어서 정리해줘",
+  "prior_tools": [],
+  "say": "광합성 문서 열어볼게, 오빠",
+  "i": 354
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0039",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "llama.cpp latest release",
+  "user": "히요리야, llama.cpp 최신 릴리스 뭐야 검색하고 내용까지 확인해줄래? 부탁해요",
+  "prior_tools": [],
+  "say": "최신 릴리스 알아볼게, 오빠",
+  "i": 355
+ },
+ {
+  "split": "tools_train",
+  "id": "web-ms-0039",
+  "msg_index": 4,
+  "tool": "read_webpage",
+  "arg": "https://github.com/ggml-org/llama.cpp/releases",
+  "user": "히요리야, llama.cpp 최신 릴리스 뭐야 검색하고 내용까지 확인해줄래? 부탁해요",
+  "prior_tools": [
+   "web_search"
+  ],
+  "say": "깃허브 릴리스 페이지도 읽어볼게",
+  "i": 356
+ },
+ {
+  "split": "tools_train",
+  "id": "web-miss-0006",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "2031년 로또 1등 번호",
+  "user": "미안한데 2031년 로또 1등 번호 뭐라고 나오는지 봐줘!",
+  "prior_tools": [],
+  "say": "그 로또 번호 뭐라고 나오는지 볼게",
+  "i": 357
+ },
+ {
+  "split": "tools_train",
+  "id": "web-read-0059",
+  "msg_index": 2,
+  "tool": "read_webpage",
+  "arg": "https://news.naver.com/article/001/0014882910",
+  "user": "혹시 이 링크 좀 봐줘 https://news.naver.com/article/001/0014882910",
+  "prior_tools": [],
+  "say": "이 뉴스 링크 열어볼게, 오빠",
+  "i": 358
+ },
+ {
+  "split": "tools_train",
+  "id": "web-miss-0062",
+  "msg_index": 2,
+  "tool": "web_search",
+  "arg": "OpenMascotAI 공식 판매가",
+  "user": "OpenMascotAI 공식 판매가 뭐라고 나오는지 봐줘 부탁해요",
+  "prior_tools": [],
+  "say": "공식 판매가 뭐라고 나오는지 볼게",
+  "i": 359
+ }
+]

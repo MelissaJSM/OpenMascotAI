@@ -54,7 +54,9 @@ namespace OpenMascotAI.Jarvis.Tests
             Assert.AreEqual(JarvisRiskGroups.AppExit, mascot.RiskGroup(Args("action", " Restart ")));
             Assert.AreEqual(JarvisRiskGroups.MascotMode, mascot.RiskGroup(Args("action", "set_character", "value", "루시아")));
             Assert.AreEqual(JarvisRiskGroups.MascotMode, mascot.RiskGroup(Args("action", "toggle_think")));
-            Assert.IsNull(mascot.RiskGroup(Args("action", "toggle_observe")), "관찰 모드는 대화의 인상을 바꾸지 않는다");
+            // 관찰 모드도 mascot_mode — 실사용 로그에서 서술문을 명령으로 오인해 조용히 켜졌다(2026-09-01).
+            Assert.AreEqual(JarvisRiskGroups.MascotMode, mascot.RiskGroup(Args("action", "toggle_observe")),
+                            "관찰 모드는 먼저 말을 걸기 시작하므로 한 번은 물어야 해요");
             Assert.IsNull(mascot.RiskGroup(Args("action", "open_log")));
             Assert.IsNull(mascot.RiskGroup(new ToolArgs(null)));
         }

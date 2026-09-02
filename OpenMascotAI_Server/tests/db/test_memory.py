@@ -177,6 +177,21 @@ def test_strip_tool_summary_keeps_marker_line_in_the_middle():
     assert memory.strip_tool_summary(text) == text
 
 
+def test_strip_tool_summary_removes_trailing_cancelled_marker():
+    """중단 표식 줄([중단됨] …)도 도구 요약 줄과 같은 이유로 프롬프트에서 걷어낸다
+    (2026-09-01: 중단된 스트리밍 턴의 부분 로그에 표식을 붙이기 시작)."""
+    text = ("첫 문장은 나갑니다.\n"
+            + memory.CANCELLED_MARKER_PREFIX + " 재생 중단 — 이후 내용은 전달되지 않았어요")
+    assert memory.strip_tool_summary(text) == "첫 문장은 나갑니다."
+
+
+def test_strip_tool_summary_removes_mixed_tool_and_cancelled_tail():
+    """[도구] 줄과 [중단됨] 줄이 함께 쌓인 꼬리도 전부 걷어낸다."""
+    text = ("정리했어요.\n" + MARKER + "\n"
+            + memory.CANCELLED_MARKER_PREFIX + " 재생 중단 — 이후 내용은 전달되지 않았어요")
+    assert memory.strip_tool_summary(text) == "정리했어요."
+
+
 # ── pairs_to_messages ────────────────────────────────────────────
 
 def test_pairs_to_messages_strips_tool_summary_from_assistant():

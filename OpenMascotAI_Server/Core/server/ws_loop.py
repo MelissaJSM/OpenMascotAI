@@ -23,6 +23,7 @@ from Core.server.handlers import (
     handle_chat, handle_log_delete, handle_log_delete_all,
     handle_log_query, handle_notification, handle_observe,
 )
+from Core.server.stream_session import stream_sessions
 from Core.server.tool_waiter import ToolTurnPreempted, tool_waiter
 
 logger = logging.getLogger("server.ws_loop")
@@ -82,11 +83,28 @@ async def _reader(websocket: WebSocket, conn: ConnInfo, queue: asyncio.Queue) ->
                 if not tool_waiter.resolve(conn.waiter_key, call_id, data):
                     logger.info(f"[JARVIS] 대기 중이 아닌 tool_result 무시 (conn={conn.waiter_key}, call_id={call_id})")
                 continue
-            if op == "chat" and tool_waiter.pending_count(conn.waiter_key) > 0:
-                # 자비스 턴이 도구 결과를 기다리는 중 새 채팅 — 현재 턴 선점(취소) 후 새 채팅을 큐로
+            if op == "chat_cancel":
+                # 진행 중 스트리밍 턴 중단(클라 재생 중단 조작) — 즉답 op, 큐에 넣지 않는다.
+                # turn_id는 검증하지 않는다: 연결당 활성 턴이 최대 1개(stream_session 불변식)라
+                # "현재 턴 취소"로 충분하다 — 값은 디버깅용으로만 로그에 남긴다.
+                if stream_sessions.cancel(conn.waiter_key):
+                    logger.info(f"[STREAM] chat_cancel — 진행 중 스트리밍 턴 취소 "
+                                f"(conn={conn.waiter_key}, client_turn_id={data.get('turn_id', '')})")
+                # 자비스 도구 대기도 함께 선점한다 (게이트 스펙 §2 — 사용자 중단 = 도구 왕복도 중단.
+                # 이미 실행 중인 클라 도구는 완료되지만 결과는 무시된다).
                 n = tool_waiter.preempt(conn.waiter_key)
                 if n:
-                    logger.info(f"[JARVIS] 새 chat 도착 — 진행 중 자비스 턴 {n}건 선점 (conn={conn.waiter_key})")
+                    logger.info(f"[JARVIS] chat_cancel — 대기 중 도구 호출 {n}건 선점 (conn={conn.waiter_key})")
+                continue
+            if op == "chat":
+                # 새 채팅은 진행 중 스트리밍 턴을 선점한다 (자비스 선점과 같은 계층).
+                if stream_sessions.cancel(conn.waiter_key):
+                    logger.info(f"[STREAM] 새 chat 도착 — 진행 중 스트리밍 턴 선점 (conn={conn.waiter_key})")
+                if tool_waiter.pending_count(conn.waiter_key) > 0:
+                    # 자비스 턴이 도구 결과를 기다리는 중 새 채팅 — 현재 턴 선점(취소) 후 새 채팅을 큐로
+                    n = tool_waiter.preempt(conn.waiter_key)
+                    if n:
+                        logger.info(f"[JARVIS] 새 chat 도착 — 진행 중 자비스 턴 {n}건 선점 (conn={conn.waiter_key})")
             if op in HANDLERS:
                 await queue.put((op, data))
             # 그 외 op는 무시(기존 동작과 동일)
@@ -129,6 +147,7 @@ async def run_connection(websocket: WebSocket, client_id: str) -> None:
         while not queue.empty():
             queue.get_nowait()
         queue.put_nowait(_STOP)
+        stream_sessions.cancel(conn.waiter_key)   # 리더가 죽었다 — 진행 중 스트림도 즉시 취소 (finally는 안전망)
         tool_waiter.cancel_all(conn.waiter_key)
         # asyncio.wait는 대상 태스크의 예외/취소를 awaiter로 올리지 않는다 —
         # run_connection 자신이 밖에서 취소된 경우에만 CancelledError가 나고, 그건 전파해야 한다.
@@ -136,6 +155,7 @@ async def run_connection(websocket: WebSocket, client_id: str) -> None:
         if not dispatcher.done():
             dispatcher.cancel()
     finally:
+        stream_sessions.cancel(conn.waiter_key)     # WS 종료 — 진행 중 스트림 자동 취소
         tool_waiter.cancel_all(conn.waiter_key)
         if not dispatcher.done():
             dispatcher.cancel()

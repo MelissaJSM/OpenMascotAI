@@ -163,7 +163,7 @@ namespace OpenMascotAI.GUI.SettingsUi
                 () => A.jarvis.confirmFileOverwrite, v => A.jarvis.confirmFileOverwrite = v);
             AddConfirmChild("  ├ 키보드 입력 보조 (대신 타이핑·단축키)",
                 () => A.jarvis.confirmInput, v => A.jarvis.confirmInput = v);
-            AddConfirmChild("  └ 캐릭터·생각 모드 변경 확인",
+            AddConfirmChild("  └ 캐릭터·생각·관찰 모드 변경 확인",
                 () => A.jarvis.confirmMascotMode, v => A.jarvis.confirmMascotMode = v);
             SetConfirmChildrenEnabled(A.jarvis.confirmMaster);
 

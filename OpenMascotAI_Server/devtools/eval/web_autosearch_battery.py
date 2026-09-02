@@ -1,0 +1,227 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# devtools/eval/web_autosearch_battery.py
+# 자율 웹 검색 실측 배터리 (스펙 2026-09-02 §7).
+#
+# 사용법(서버 루트에서, llama-server가 DB 설정대로 떠 있어야 한다.
+#        TTS_MODE != 0이면 TTS 서버(GPT-SoVITS)도 함께 떠 있어야 한다 — _SegmentEmitter.emit이
+#        세그먼트마다 음성을 합성하므로, TTS를 끄면 first_audio는 '첫 소리'가 아니라
+#        '첫 세그먼트 프레임' 시각을 재는 값이 된다):
+#   venv/Scripts/python -m devtools.eval.web_autosearch_battery --mode chat   --character lucia
+#   venv/Scripts/python -m devtools.eval.web_autosearch_battery --mode jarvis --character hiyori --use-lora
+# 결과: devtools/eval/results/<날짜>_<mode>_<character>.json + 같은 이름 .md (스펙 부록에 붙일 표)
+#
+# 실 DB는 임시 폴더로 복사해 쓴다(격리). 대화 히스토리·로그 기록은 끊어 발화 간 독립성을 확보한다.
+# 클라 실행 도구(자비스 모드)는 FakeWS가 즉시 {"ok": true, "output": "done"}으로 응답한다.
+# ──────────────────────────────────────────────────────────────────────────────
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import os
+import shutil
+import statistics
+import tempfile
+import time
+from datetime import datetime
+from pathlib import Path
+from types import SimpleNamespace
+
+import Core.ai.jarvis_tools as jt
+import Core.runtime.server_config as server_config
+
+from devtools.eval import prompts_web
+
+RESULTS_DIR = Path(__file__).resolve().parent / "results"
+_SERVER_PHRASES = {p for variants in jt.TOOL_SAY.values() for p in variants}
+
+
+# ── 순수 채점부(테스트 대상) ────────────────────────────────────────────────────
+
+def classify_phrase_source(ops: list, segments: list, searched: bool) -> str:
+    """검색 턴의 한마디 출처 — 'server'(TOOL_SAY 문구) / 'model'(모델 평문) / 'none'(침묵) / 'n/a'(검색 없음).
+
+    모델이 우연히 TOOL_SAY와 똑같은 문장을 냈으면 'server'로 세어진다 — 참고 지표일 뿐 합격 판정에는 안 쓴다.
+    """
+    if not searched:
+        return "n/a"
+    if "status:tool_running" not in ops:
+        return "none"
+    first_tool = ops.index("status:tool_running")
+    if "chat_segment" not in ops[:first_tool]:
+        return "none"
+    return "server" if segments and segments[0] in _SERVER_PHRASES else "model"
+
+
+def score_chat(pos: list, neg: list) -> dict:
+    """스펙 §7 합격선 — 재현율 ≥18/20, 오호출 ≤1/20, 검색 턴 한마디 = 검색 턴 수."""
+    recall = sum(1 for r in pos if r["searched"])
+    false_calls = sum(1 for r in neg if r["searched"])
+    searched_rows = [r for r in pos if r["searched"]]
+    phrase_ok = sum(1 for r in searched_rows if r.get("phrase") in ("server", "model"))
+    phrase_model = sum(1 for r in searched_rows if r.get("phrase") == "model")
+    lat = [r["first_audio"] for r in pos + neg if r.get("first_audio") is not None]
+    return {
+        "recall": recall, "false_calls": false_calls,
+        "phrase_ok": phrase_ok, "phrase_model": phrase_model,
+        "first_audio_p50": round(statistics.median(lat), 2) if lat else None,
+        "passed": recall >= 18 and false_calls <= 1 and phrase_ok == len(searched_rows),
+    }
+
+
+def summarize(score: dict, *, mode: str, character: str) -> str:
+    verdict = "PASS" if score["passed"] else "FAIL"
+    lines = [f"### {mode} / {character} — {verdict}", "",
+             "| 항목 | 값 |", "|---|---|",
+             f"| 재현율 | {score['recall']}/20 |",
+             f"| 오호출 | {score['false_calls']}/20 |",
+             f"| 한마디(검색 턴) | {score['phrase_ok']} (모델 문구 {score['phrase_model']}) |",
+             f"| 첫 소리 p50 | {score['first_audio_p50']}s |"]
+    return "\n".join(lines)
+
+
+# ── 실행부 ───────────────────────────────────────────────────────────────────
+
+class _FakeWS:
+    def __init__(self, conn_key: str):
+        self.sent = []
+        self.url = SimpleNamespace(hostname="localhost")
+        self.t0 = time.perf_counter()
+        self.first_segment_at = None
+        self.conn_key = conn_key
+
+    async def send_json(self, obj):
+        self.sent.append(obj)
+        op = obj.get("op")
+        if op == "chat_segment" and self.first_segment_at is None:
+            self.first_segment_at = time.perf_counter() - self.t0
+        if op == "tool_request":
+            from Core.server.tool_waiter import tool_waiter
+            tool_waiter.resolve(self.conn_key, obj["call_id"],
+                                {"call_id": obj["call_id"], "ok": True, "output": "done"})
+
+    def ops(self):
+        return [f.get("op") if f.get("op") != "status" else f"status:{f.get('stage')}" for f in self.sent]
+
+    def segments(self):
+        return [f["text"] for f in self.sent if f.get("op") == "chat_segment"]
+
+
+def _isolate_db() -> str:
+    tmp = tempfile.mkdtemp(prefix="battery-")
+    dst = os.path.join(tmp, os.path.basename(server_config.DB_PATH))
+    shutil.copy2(server_config.DB_PATH, dst)
+    server_config.DB_PATH = dst
+    server_config.reload()
+    return dst
+
+
+async def _run_one(text: str, *, jarvis: dict | None, executed: list) -> dict:
+    import Core.server.handlers.chat as chat
+    ws = _FakeWS("battery")
+    data = {"text": text}
+    if jarvis is not None:
+        data["jarvis"] = jarvis
+    executed.clear()
+    await chat.handle_chat(ws, data, conn_key="battery")
+    ops = ws.ops()
+    segs = ws.segments()
+    called = [name for name, *_ in executed]
+    searched = "web_search" in called
+    return {"text": text, "ops": ops, "segments": segs, "called": called,
+            "searched": searched, "tool_called": bool(called),
+            "phrase": classify_phrase_source(ops, segs, searched),
+            "first_audio": ws.first_segment_at,
+            "final": next((f["llm_response"] for f in ws.sent if f.get("op") == "chat_end"), "")}
+
+
+def _hook_executed(executed: list):
+    """_dispatch_tool_batch가 채우는 executed 리스트를 밖에서 보기 위해 감싼다.
+    시그니처 변화(cancel_ev·say_emit·server_only …)에 흔들리지 않도록 *args/**kwargs로 그대로 넘긴다.
+    executed는 위치 인자 9번째(index 8) 또는 키워드 `executed`로 온다."""
+    import Core.server.handlers.chat as chat
+    original = chat._dispatch_tool_batch
+
+    async def wrapped(*args, **kwargs):
+        out = await original(*args, **kwargs)
+        exec_list = kwargs["executed"] if "executed" in kwargs else args[8]
+        executed.extend(exec_list[len(executed):])
+        return out
+
+    chat._dispatch_tool_batch = wrapped
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--mode", choices=["chat", "jarvis"], required=True)
+    ap.add_argument("--character", required=True, help="결과 파일 이름용 라벨(lucia/hiyori)")
+    ap.add_argument("--use-lora", action="store_true", help="자비스 모드에서 use_lora=true로 실행")
+    args = ap.parse_args()
+
+    # 측정 환경 고정 — 도구 루프는 켜고, 옛 자동 검색 스위치는 확실히 끈다(결과 JSON의 "env"에 기록).
+    os.environ["CHAT_WEB_TOOLS"] = "on"
+    os.environ.pop("AUTOSEARCH", None)
+    os.environ.pop("JARVIS_AUTOSEARCH", None)
+
+    import Core.ai.llm_handler as llm_handler
+    status = llm_handler.check_llm_backend_status()
+    if status.get("status") != "ok":
+        print("llama-server가 응답하지 않습니다 — DB 설정대로 먼저 띄운 뒤 다시 실행하세요"
+              f" (status={status})")
+        return 2
+
+    _isolate_db()
+    import Core.ai.memory as memory
+    import Core.server.handlers.chat as chat
+    llm_handler.init_tokenizer()
+    # 발화 간 독립: 히스토리 없음, 로그 기록 없음, 요약 없음
+    memory.fetch_chat_context = lambda db, tok, ctx: ([], "")
+
+    async def _no_log(*a, **k):
+        return None
+
+    chat.record_log = _no_log
+    server_config.LLM.MEMORY_SUMMARY_ENABLE = False
+    server_config.LLM.STREAM_CHAT = True
+
+    executed: list = []
+    _hook_executed(executed)
+
+    if args.mode == "chat":
+        jarvis = None
+        pos_prompts, neg_prompts = prompts_web.SEARCH_NEEDED, prompts_web.NO_SEARCH
+    else:
+        jarvis = {"enabled": True, "max_calls": 4, "tool_timeout": 5, "confirm_wait": 1,
+                  "confirm_master": False, "use_lora": args.use_lora}
+        pos_prompts, neg_prompts = prompts_web.JARVIS_TOOL_NEEDED, prompts_web.JARVIS_NO_TOOL
+
+    pos, neg = [], []
+    for text in pos_prompts:
+        r = asyncio.run(_run_one(text, jarvis=jarvis, executed=executed))
+        if args.mode == "jarvis":
+            r["searched"] = r["tool_called"]
+        pos.append(r)
+        print(f"[+] {text!r:40} → called={r['called']} phrase={r['phrase']} first={r['first_audio']}")
+    for text in neg_prompts:
+        r = asyncio.run(_run_one(text, jarvis=jarvis, executed=executed))
+        if args.mode == "jarvis":
+            r["searched"] = r["tool_called"]
+        neg.append(r)
+        print(f"[-] {text!r:40} → called={r['called']}")
+
+    score = score_chat(pos, neg)
+    if args.mode == "jarvis":
+        score["passed"] = score["recall"] == 20 and score["false_calls"] <= 1
+    md = summarize(score, mode=args.mode, character=args.character)
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    stem = f"{datetime.now():%Y%m%d-%H%M}_{args.mode}_{args.character}"
+    (RESULTS_DIR / f"{stem}.json").write_text(
+        json.dumps({"score": score, "env": {"CHAT_WEB_TOOLS": "on", "AUTOSEARCH": "off"},
+                    "pos": pos, "neg": neg}, ensure_ascii=False, indent=1), encoding="utf-8")
+    (RESULTS_DIR / f"{stem}.md").write_text(md, encoding="utf-8")
+    print("\n" + md)
+    return 0 if score["passed"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
