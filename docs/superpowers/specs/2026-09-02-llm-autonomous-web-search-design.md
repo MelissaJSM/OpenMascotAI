@@ -149,7 +149,7 @@
 
 ## 5. 데이터셋 변경(루시아·히요리 동일)
 
-작업 도구: `OpenMascotAI_Server/tools/dataset/` 아래 스크립트로 커밋한다(지난 파이프라인은 세션 스크래치에 있어 소멸).
+작업 도구: `OpenMascotAI_Server/devtools/dataset/` 아래 스크립트로 커밋한다(지난 파이프라인은 세션 스크래치에 있어 소멸).
 HF 푸시 전 로컬 parquet에 백업을 남기고, 푸시 커밋 메시지에 변경 통계를 적는다.
 
 ### 5-1. A. `tools` system 갱신 — train 5,031 + eval 271 전 행
@@ -215,7 +215,7 @@ system 끝에 WEB 추가. 검증: 모든 행의 system이 `JARVIS_SYSTEM_ADDENDU
 
 ## 7. 실측 배터리와 합격선
 
-`OpenMascotAI_Server/tools/eval/web_autosearch_battery.py`로 커밋한다. 기존 벤치 패턴(FakeWS + DB 격리 복사본으로
+`OpenMascotAI_Server/devtools/eval/web_autosearch_battery.py`로 커밋한다. 기존 벤치 패턴(FakeWS + DB 격리 복사본으로
 `handle_chat` 직접 호출, llama-server는 DB 설정 그대로 기동)을 따르고, 출력은 JSON + 마크다운 표.
 
 - `--mode chat`: 검색 필요 20발화(날씨·시세·뉴스·최근 출시·인물 근황·환율·경기 결과 등) + 비검색 20발화(잡담·감정·창작·안정 상식·

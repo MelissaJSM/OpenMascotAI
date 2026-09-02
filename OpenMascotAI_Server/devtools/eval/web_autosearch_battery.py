@@ -1,11 +1,11 @@
 # ──────────────────────────────────────────────────────────────────────────────
-# tools/eval/web_autosearch_battery.py
+# devtools/eval/web_autosearch_battery.py
 # 자율 웹 검색 실측 배터리 (스펙 2026-09-02 §7).
 #
 # 사용법(서버 루트에서, llama-server가 DB 설정대로 떠 있어야 한다):
-#   venv/Scripts/python -m tools.eval.web_autosearch_battery --mode chat   --character lucia
-#   venv/Scripts/python -m tools.eval.web_autosearch_battery --mode jarvis --character hiyori --use-lora
-# 결과: tools/eval/results/<날짜>_<mode>_<character>.json + 같은 이름 .md (스펙 부록에 붙일 표)
+#   venv/Scripts/python -m devtools.eval.web_autosearch_battery --mode chat   --character lucia
+#   venv/Scripts/python -m devtools.eval.web_autosearch_battery --mode jarvis --character hiyori --use-lora
+# 결과: devtools/eval/results/<날짜>_<mode>_<character>.json + 같은 이름 .md (스펙 부록에 붙일 표)
 #
 # 실 DB는 임시 폴더로 복사해 쓴다(격리). 대화 히스토리·로그 기록은 끊어 발화 간 독립성을 확보한다.
 # 클라 실행 도구(자비스 모드)는 FakeWS가 즉시 {"ok": true, "output": "done"}으로 응답한다.
@@ -27,7 +27,7 @@ from types import SimpleNamespace
 import Core.ai.jarvis_tools as jt
 import Core.runtime.server_config as server_config
 
-from tools.eval import prompts_web
+from devtools.eval import prompts_web
 
 RESULTS_DIR = Path(__file__).resolve().parent / "results"
 _SERVER_PHRASES = {p for variants in jt.TOOL_SAY.values() for p in variants}

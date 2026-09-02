@@ -32,5 +32,5 @@ mysqldata.sql
 /release-manifest.json
 *.updtmp
 
-# 웹 자율 검색 실측 배터리 결과 (tools/eval) — 실행마다 달라지는 로컬 산출물, 커밋 금지
-tools/eval/results/
+# 웹 자율 검색 실측 배터리 결과 (devtools/eval) — 실행마다 달라지는 로컬 산출물, 커밋 금지
+devtools/eval/results/

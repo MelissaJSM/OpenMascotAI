@@ -24,7 +24,7 @@
 | `Core/ai/jarvis_tools.py` | `WEB_TOOL_NAMES`, `build_web_tools()`, `TOOL_SAY`, `default_say` 도구별 우선 조회 |
 | `Core/server/handlers/chat.py` | `handle_chat` 분기, `_prepare_tool_context(web_only)`, `_dispatch_tool_batch(say_emit)`, 두 루프의 `web_only` 인자 |
 | `Core/server/app.py` | `_warmup_router()` 게이트 |
-| `tools/eval/web_autosearch_battery.py` | 실측 배터리(스펙 §7) |
+| `devtools/eval/web_autosearch_battery.py` | 실측 배터리(스펙 §7) |
 | `tests/ai/test_llm_prompts_web.py` | 프롬프트 신규 테스트 |
 | `tests/server/test_ws_chat_web_tools.py` | 일반 채팅 도구 루프·한마디 테스트 |
 | 기존 테스트 수정 | `tests/ai/test_llm_prompts.py`, `tests/ai/test_llm_prompts_jarvis.py`, `tests/ai/test_llm_handler.py`, `tests/ai/test_web_tools.py`, `tests/ai/test_jarvis_tools.py` |
@@ -1028,14 +1028,14 @@ git commit -m "feat(server): 일반 채팅도 웹 도구 루프(web_only) — �
 ### Task 6: 실측 배터리 스크립트
 
 **Files:**
-- Create: `tools/eval/__init__.py` (빈 파일), `tools/eval/web_autosearch_battery.py`, `tools/eval/prompts_web.py`
+- Create: `devtools/eval/__init__.py` (빈 파일), `devtools/eval/web_autosearch_battery.py`, `devtools/eval/prompts_web.py`
 - Test: `tests/test_web_autosearch_battery.py`
 
-- [ ] **Step 1: 발화 목록** — `tools/eval/prompts_web.py`
+- [ ] **Step 1: 발화 목록** — `devtools/eval/prompts_web.py`
 
 ```python
 # ──────────────────────────────────────────────────────────────────────────────
-# tools/eval/prompts_web.py
+# devtools/eval/prompts_web.py
 # 자율 웹 검색 실측 배터리의 발화 목록 (스펙 2026-09-02 §7). 수정하면 이전 결과와 비교 불가 —
 # 바꿀 때는 새 이름(예: SEARCH_NEEDED_V2)으로 추가한다.
 # ──────────────────────────────────────────────────────────────────────────────
@@ -1108,8 +1108,8 @@ JARVIS_NO_TOOL = NO_SEARCH[:17] + ["메모장은 어떻게 켜?", "타이머는 
 # 실측 배터리의 채점·판정 함수(네트워크·모델 없이 돌아가는 순수 부분)와 발화 목록 크기.
 # ──────────────────────────────────────────────────────────────────────────────
 import Core.ai.jarvis_tools as jt
-from tools.eval import prompts_web
-from tools.eval.web_autosearch_battery import classify_phrase_source, score_chat, summarize
+from devtools.eval import prompts_web
+from devtools.eval.web_autosearch_battery import classify_phrase_source, score_chat, summarize
 
 
 def test_prompt_lists_have_expected_sizes():
@@ -1148,19 +1148,19 @@ def test_summarize_renders_markdown_table():
 - [ ] **Step 3: 실패 확인**
 
 Run: `venv/Scripts/python -m pytest tests/test_web_autosearch_battery.py -q`
-Expected: FAIL — `ModuleNotFoundError: No module named 'tools.eval'`
+Expected: FAIL — `ModuleNotFoundError: No module named 'devtools.eval'`
 
-- [ ] **Step 4: 구현** — `tools/eval/__init__.py`(빈 파일), `tools/eval/web_autosearch_battery.py`
+- [ ] **Step 4: 구현** — `devtools/eval/__init__.py`(빈 파일), `devtools/eval/web_autosearch_battery.py`
 
 ```python
 # ──────────────────────────────────────────────────────────────────────────────
-# tools/eval/web_autosearch_battery.py
+# devtools/eval/web_autosearch_battery.py
 # 자율 웹 검색 실측 배터리 (스펙 2026-09-02 §7).
 #
 # 사용법(서버 루트에서, llama-server가 DB 설정대로 떠 있어야 한다):
-#   venv/Scripts/python -m tools.eval.web_autosearch_battery --mode chat   --character lucia
-#   venv/Scripts/python -m tools.eval.web_autosearch_battery --mode jarvis --character hiyori --use-lora
-# 결과: tools/eval/results/<날짜>_<mode>_<character>.json + 같은 이름 .md (스펙 부록에 붙일 표)
+#   venv/Scripts/python -m devtools.eval.web_autosearch_battery --mode chat   --character lucia
+#   venv/Scripts/python -m devtools.eval.web_autosearch_battery --mode jarvis --character hiyori --use-lora
+# 결과: devtools/eval/results/<날짜>_<mode>_<character>.json + 같은 이름 .md (스펙 부록에 붙일 표)
 #
 # 실 DB는 임시 폴더로 복사해 쓴다(격리). 대화 히스토리·로그 기록은 끊어 발화 간 독립성을 확보한다.
 # 클라 실행 도구(자비스 모드)는 FakeWS가 즉시 {"ok": true, "output": "done"}으로 응답한다.
@@ -1182,7 +1182,7 @@ from types import SimpleNamespace
 import Core.ai.jarvis_tools as jt
 import Core.runtime.server_config as server_config
 
-from tools.eval import prompts_web
+from devtools.eval import prompts_web
 
 RESULTS_DIR = Path(__file__).resolve().parent / "results"
 _SERVER_PHRASES = {p for variants in jt.TOOL_SAY.values() for p in variants}
@@ -1364,21 +1364,21 @@ if __name__ == "__main__":
     raise SystemExit(main())
 ```
 
-`.gitignore`(서버 루트)에 `tools/eval/results/` 를 추가한다(결과 JSON은 스펙 부록에 표로 옮기고 원본은 커밋하지 않는다).
+`.gitignore`(서버 루트)에 `devtools/eval/results/` 를 추가한다(결과 JSON은 스펙 부록에 표로 옮기고 원본은 커밋하지 않는다).
 
 - [ ] **Step 5: 통과 확인**
 
 Run: `venv/Scripts/python -m pytest tests/test_web_autosearch_battery.py -q`
 Expected: 4 PASS
 
-Run(문법·import 확인만, 모델 없이): `venv/Scripts/python -c "import tools.eval.web_autosearch_battery as b; print(b.score_chat([], [])['passed'])"`
+Run(문법·import 확인만, 모델 없이): `venv/Scripts/python -c "import devtools.eval.web_autosearch_battery as b; print(b.score_chat([], [])['passed'])"`
 Expected: `False`
 
 - [ ] **Step 6: 커밋**
 
 ```bash
-git add OpenMascotAI_Server/tools/eval OpenMascotAI_Server/tests/test_web_autosearch_battery.py OpenMascotAI_Server/.gitignore
-git commit -m "test(server): 자율 웹 검색 실측 배터리(tools/eval) — chat/jarvis 모드, 스펙 §7 합격선"
+git add OpenMascotAI_Server/devtools/eval OpenMascotAI_Server/tests/test_web_autosearch_battery.py OpenMascotAI_Server/.gitignore
+git commit -m "test(server): 자율 웹 검색 실측 배터리(devtools/eval) — chat/jarvis 모드, 스펙 §7 합격선"
 ```
 
 ---

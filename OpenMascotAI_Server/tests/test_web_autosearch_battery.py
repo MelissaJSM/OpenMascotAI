@@ -2,18 +2,9 @@
 # tests/test_web_autosearch_battery.py
 # 실측 배터리의 채점·판정 함수(네트워크·모델 없이 돌아가는 순수 부분)와 발화 목록 크기.
 # ──────────────────────────────────────────────────────────────────────────────
-import sys
-from pathlib import Path
-
-# tests/ai/test_tts_decoder_cpu.py가 전체 스위트 실행 중 "Lib/GptSoVits"를 sys.path 맨
-# 앞에 영구히 꽂아 둔다(테스트가 끝나도 안 되돌림) — 그 폴더 밑에도 (GPT-SoVITS 업스트림의)
-# tools/ 패키지가 있어 우리 tools.eval보다 먼저 발견되며 이름이 겹친다. 서버 루트를 다시
-# 맨 앞으로 올려 우리 tools 패키지가 먼저 찾히게 한다.
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-
 import Core.ai.jarvis_tools as jt
-from tools.eval import prompts_web
-from tools.eval.web_autosearch_battery import classify_phrase_source, score_chat, summarize
+from devtools.eval import prompts_web
+from devtools.eval.web_autosearch_battery import classify_phrase_source, score_chat, summarize
 
 
 def test_prompt_lists_have_expected_sizes():
