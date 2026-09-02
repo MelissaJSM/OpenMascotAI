@@ -3,6 +3,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using OpenMascotAI.Audio;
 using OpenMascotAI.GUI;
+using OpenMascotAI.Layout;
 using OpenMascotAI.Server;
 using OpenMascotAI.Settings;
 using OpenMascotAI.Live2D;
@@ -113,7 +114,10 @@ namespace OpenMascotAI.AudioBridge
                 {
                     bool? asrOk = null;
                     _serverClient.RequestAsrStatus(s =>
-                        asrOk = (s != null && s.enabled && s.ready));
+                    {
+                        SpeakerStatusCache.Apply(s);   // 등록 여부를 세션에 캐시 — TranscribeAsync가 임계값 동봉 여부를 결정
+                        asrOk = (s != null && s.enabled && s.ready);
+                    });
                     while (asrOk == null)
                     {
                         if (_isDestroyed || _isAppQuitting) return;
@@ -340,9 +344,12 @@ namespace OpenMascotAI.AudioBridge
             {
                 // 발화 WAV 인코딩 후 서버 /asr로 전사 요청 (콜백은 메인 스레드 코루틴)
                 byte[] wav = WavEncoder.Encode(audio, microphoneRecord.Frequency);
+                // 등록이 있을 때만 임계값을 실어 보낸다 — 없으면 서버는 판정 없이 기존과 같게 동작한다(스펙 §5)
+                float? threshold = RuntimeState.SpeakerEnrolled
+                    ? SpeakerThresholdModel.Clamp(S.Current.voice.speakerThreshold) : (float?)null;
                 AsrResponse res = null;
                 bool done = false;
-                _serverClient.RequestAsr(wav, r => { res = r; done = true; });
+                _serverClient.RequestAsr(wav, threshold, r => { res = r; done = true; });
                 while (!done)
                 {
                     if (_isDestroyed || _isAppQuitting) return;
@@ -354,6 +361,26 @@ namespace OpenMascotAI.AudioBridge
                 {
                     DebugLog.Verbose($"[ASR] 인식 실패: {res?.code ?? "network"}");
                     return;   // 이 발화만 버리고 계속 청취 (Suppress 안 함)
+                }
+                if (res.code == "speaker_error" || res.code == "bad_format")
+                {
+                    // 닫힘 실패 — 상태등 Error로 알린다(StatusLights.VadState). 다음 정상 응답에서 해제.
+                    RuntimeState.SpeakerError = true;
+                    DebugLog.Verbose($"[ASR] 화자 판정 오류({res.code}) — 서버 화자 모델(라이브러리 탭) 확인");
+                    return;
+                }
+                RuntimeState.SpeakerError = false;
+                if (res.similarity >= 0f)
+                {
+                    RuntimeState.LastSpeakerSimilarity = res.similarity;
+                    RuntimeState.LastSpeakerAccepted = res.code != "not_owner";
+                    RuntimeState.NotifySpeakerVerdict();
+                }
+                if (res.code == "not_owner")
+                {
+                    RuntimeState.SpeakerRejectUntil = RejectFlash.UntilFrom(Time.realtimeSinceStartup);
+                    DebugLog.Verbose($"[ASR] 타인 음성 무시 sim={res.similarity:0.00}");
+                    return;
                 }
                 if (res.code != "ok")
                 {
