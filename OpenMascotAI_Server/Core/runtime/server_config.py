@@ -172,6 +172,15 @@ class ASR:
     ASR_MODEL: str = "0.6b"     # "0.6b" | "1.7b"
     ASR_GPU_INDEX: int = -1     # Vulkan gpu_id. -1=자동(기본 어댑터)
 
+class SPEAKER:
+    """화자 검증(내 목소리만 듣기) — sherpa-onnx 화자 임베딩 모델 위치.
+
+    설정값이 아니라 코드 상수다(DB·/api/config 미노출). 모델을 바꾸면 MODEL_FILE만
+    바꾼다 — 저장된 프로필의 model이 달라지면 /asr/status가 speaker_stale로 알린다.
+    """
+    LOCATION_SPEAKER: str = os.path.join(LIB_DIR, "Speaker")
+    MODEL_FILE: str = "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx"
+
 # ──────────────────────────────────────────────────────────────────────────────
 # DB 컬럼명 → _apply 키 매핑 (serverSettings의 컬럼 전수) — 이 표가 진본이자
 # 모듈 간 공개 계약이다 (sql_settings.SAVE_COLUMNS·테스트 가드가 이 표와 대조).
