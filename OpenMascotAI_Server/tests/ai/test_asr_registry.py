@@ -218,3 +218,17 @@ def test_essential_has_speaker_model():
     assert it.files == (server_config.SPEAKER.MODEL_FILE,)
     assert it.save_dir == server_config.SPEAKER.LOCATION_SPEAKER
 
+
+def test_hf_files_job_reports_not_uploaded_when_repo_empty(tmp_path, monkeypatch):
+    """리포 ID가 비어 있으면(미업로드 LoRA) 네트워크를 타지 않고 안내만 보고한다 — HfRepoJob과 같은 문구."""
+    import Core.manager.download_jobs as jobs
+
+    bus = _FakeBus()
+    monkeypatch.setattr(jobs, "HfApi",
+                        lambda: (_ for _ in ()).throw(AssertionError("네트워크 금지")))
+    job = jobs.HfFilesJob(bus, "Lora_lucia_Gemma4_31b", "", str(tmp_path / "LLM" / "Gemma4_31b"),
+                          ("lucia-gemma4_31b.lora.gguf",))
+    job.run()
+    statuses = [p["status_text"] for t, p in bus.events if t == "download_progress"]
+    assert jobs.NOT_UPLOADED_TEXT in statuses
+    assert not (tmp_path / "LLM" / "Gemma4_31b").exists()      # 안내만 — 폴더도 만들지 않는다

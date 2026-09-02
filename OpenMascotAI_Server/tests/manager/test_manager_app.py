@@ -128,6 +128,15 @@ def test_state_endpoint(tmp_path, monkeypatch):
         assert body["gpu"]["list"] == []
 
 
+def test_state_carries_lora_items_for_library_tab(tmp_path, monkeypatch):
+    with make_client(tmp_path, monkeypatch) as c:
+        body = c.get("/api/state").json()
+    items = body["lora_items"]
+    assert len(items) == 10 and items[0]["key"] == "Lora_lucia_Gemma4_e2b"
+    assert items[0]["title"] == "루시아 LoRA — Gemma4 E2B"
+    assert all(k in body["downloads"] for k in (i["key"] for i in items))   # 잡 스냅샷과 1:1
+
+
 def test_server_control_endpoints(tmp_path, monkeypatch):
     calls = []
     with make_client(tmp_path, monkeypatch) as c:

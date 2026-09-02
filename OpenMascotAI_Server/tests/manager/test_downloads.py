@@ -119,9 +119,39 @@ def test_manager_builds_jobs_and_snapshot(tmp_path):
     bus = FakeBus()
     mgr = DownloadManager(bus=bus, save_dir=str(tmp_path))
     snap = mgr.snapshot()
-    # QAT 5 + 필수 6 + 선택(Asr17) 1 = 12키가 스냅샷에 존재 (검색분류 라우터 퇴역으로 7→6, 2026-09-02)
-    assert len(snap) == 12 and "Gemma4_31b" in snap and "LlamaCpp" in snap
+    # QAT 5 + 필수 6 + 선택(Asr17) 1 + LoRA 10 = 22키가 스냅샷에 존재
+    assert len(snap) == 22 and "Gemma4_31b" in snap and "LlamaCpp" in snap
     assert "Asr" in snap and "Asr17" in snap
+    assert "Lora_lucia_Gemma4_31b" in snap and "Lora_hiyori_Gemma4_e2b" in snap
+
+
+def test_manager_wires_lora_items_as_hf_files_jobs_into_model_folders(tmp_path):
+    """LoRA 잡은 hf_files이고 저장 위치가 해당 모델 폴더 — LLM 탭 LoRA 드롭다운이 그 폴더만 보기 때문."""
+    from Core.manager.downloads import HfFilesJob
+    mgr = DownloadManager(bus=FakeBus(), save_dir=str(tmp_path))
+    job = mgr.get("Lora_lucia_Gemma4_31b")
+    assert isinstance(job, HfFilesJob)
+    assert job.save_dir == os.path.join(str(tmp_path), "LLM", "Gemma4_31b")
+    assert job.files == ("lucia-gemma4_31b.lora.gguf",)
+    assert not [k for k in mgr.essential_keys() if k.startswith("Lora_")]   # 일괄(essentials)에서 제외
+
+
+def test_hf_repo_job_cancel_keeps_lora_files_in_same_model_folder(tmp_path):
+    """모델(HfRepoJob) 취소 시 폴더를 비우되, 같은 폴더의 LoRA(Lora_* 잡의 산물)는 남긴다."""
+    job = HfRepoJob(FakeBus(), "Gemma4_31b", "org/x", str(tmp_path))
+    os.makedirs(job.save_dir, exist_ok=True)
+    with open(os.path.join(job.save_dir, "core.part"), "w") as f:
+        f.write("x")
+    with open(os.path.join(job.save_dir, "mmproj.gguf"), "w") as f:
+        f.write("x")
+    with open(os.path.join(job.save_dir, "lucia-gemma4_31b.lora.gguf"), "w") as f:
+        f.write("x")
+
+    job._on_cancelled()
+
+    remaining = os.listdir(job.save_dir)
+    assert remaining == ["lucia-gemma4_31b.lora.gguf"]
+    assert os.path.isdir(job.save_dir)
 
 
 def test_snapshot_payloads_share_one_key_set(tmp_path):

@@ -29,6 +29,7 @@ logger = logging.getLogger("system.manager.download_jobs")
 
 REPORT_INTERVAL = 0.5                                  # 진행 보고 최소 간격 (초)
 CHUNK_SIZE = 32768                                     # 32KB — 원본과 동일
+NOT_UPLOADED_TEXT = "상태: 미업로드 (아직 다운로드할 수 없습니다)"   # 리포 ID 미채움 항목 공통 안내
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -143,7 +144,7 @@ class HfRepoJob(BaseJob):
 
     def _run(self):
         if not self.repo_id:
-            self.report(status_text="상태: 미업로드 (아직 다운로드할 수 없습니다)")
+            self.report(status_text=NOT_UPLOADED_TEXT)
             return
         self.report(status_text="상태: 파일 목록 조회 중...")
 
@@ -207,9 +208,20 @@ class HfRepoJob(BaseJob):
 
     def _on_cancelled(self):
         # 취소 시 폴더 삭제 (Ui/download_task.py 줄 158~176)
+        # 같은 폴더에 놓이는 LoRA(Lora_* 잡의 산물)는 이 잡이 받은 게 아니므로 남긴다.
         try:
             if os.path.exists(self.save_dir):
-                shutil.rmtree(self.save_dir)
+                for name in os.listdir(self.save_dir):
+                    if "lora" in name.lower():
+                        continue
+                    entry = os.path.join(self.save_dir, name)
+                    if os.path.isdir(entry):
+                        shutil.rmtree(entry)
+                    else:
+                        os.remove(entry)
+                if not os.listdir(self.save_dir):
+                    # LoRA가 남지 않았으면 기존과 동일하게 폴더 자체도 정리한다.
+                    os.rmdir(self.save_dir)
             self.report(status_text="상태: 취소됨 및 잔여 파일 삭제 완료",
                         pct=0, received=0, speed_bps=None, eta_s=None)
         except Exception as e:
@@ -242,6 +254,10 @@ class HfFilesJob(BaseJob):
     def _run(self):
         if self.installed():
             self.report(done=True, pct=100, status_text="상태: 이미 설치됨")
+            return
+        if not self.repo_id:
+            # 미업로드 항목(예: 아직 HF에 올리지 않은 LoRA) — HfRepoJob과 같은 안내, 네트워크·폴더 생성 없음
+            self.report(status_text=NOT_UPLOADED_TEXT)
             return
         self.report(status_text="상태: 파일 목록 조회 중...")
 

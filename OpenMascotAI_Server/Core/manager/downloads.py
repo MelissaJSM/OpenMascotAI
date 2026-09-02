@@ -20,6 +20,7 @@ from Core.manager.registry import (
     build_asr_optional_item,
     build_default_registry,
     build_essential_registry,
+    build_lora_items,
 )
 
 logger = logging.getLogger("system.manager.downloads")
@@ -89,8 +90,13 @@ class DownloadManager:
         opt = build_asr_optional_item()
         self.jobs[opt.key] = self._make_hf_files_job(opt)
 
+        # 선택 다운로드: 캐릭터 LoRA 10종 — 라이브러리 탭 "LoRA" 하위 탭이 단건 기동.
+        # 저장 위치가 모델 폴더(LLM/<사이즈 키>)라 LLM 탭 LoRA 드롭다운에 바로 나타난다.
+        for item in build_lora_items(save_dir):
+            self.jobs[item.key] = self._make_hf_files_job(item)
+
     def _make_hf_files_job(self, item):
-        """지정 파일 목록형(hf_files) 잡 — 리포 전체가 아니라 item.files만 받는다 (Asr).
+        """지정 파일 목록형(hf_files) 잡 — 리포 전체가 아니라 item.files만 받는다 (Asr·LoRA).
 
         설치 판정("item.files 전부 존재")은 HfFilesJob.installed()가 담당한다.
         """

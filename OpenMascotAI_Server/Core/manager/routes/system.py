@@ -15,6 +15,7 @@ from Core.__version__ import __version__
 from Core.LlamaCpp.autoselect import describe_model_folder, is_under, list_model_folders
 from Core.manager import browse, concept_gen
 from Core.manager.context import ManagerContext
+from Core.manager.registry import lora_items_payload
 
 logger = logging.getLogger("system")
 
@@ -37,6 +38,7 @@ def build_router(ctx: ManagerContext) -> APIRouter:
             "platform": platform.system(),
             "version": __version__,
             "update": update_service.snapshot(),
+            "lora_items": lora_items_payload(),
         }
 
     # start/restart는 수십 초가 걸리므로 응답을 붙잡지 않는다. 진행 상황은 WS의
