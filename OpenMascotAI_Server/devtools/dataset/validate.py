@@ -6,8 +6,9 @@
 #   3. 모든 행의 web 도구 정의 == 서버 정의
 #   4. judge_ok 전부 True, 가나/한자 0(모든 assistant content)
 #   5. wc- 행: train 270 / eval 30
-#   6. tools 행 수 = 5,301 / 301 (기존 5,031/271 + 300)
+#   6. tools 행 수 = 5,495 / 322 (2026-09-02 5,301/301 + E 보강 194/21)
 #   7. 두 페르소나의 id 집합이 같다
+#   8. 실측 배터리 발화(devtools/eval/prompts_web.py)와 정규화 일치하는 첫 발화가 없다(홀드아웃, E 보강)
 #    실행: venv/Scripts/python -m devtools.dataset.validate [--allow-counts]  (--allow-counts: 5·6을 경고로만)
 # ──────────────────────────────────────────────────────────────────────────────
 from __future__ import annotations
@@ -23,7 +24,7 @@ TARGET = {"web_search", "read_webpage"}
 # 서버 웹 도구 정의를 한 번만 파싱해 이름→정의 dict로 둔다(검사 3).
 _WEB_TOOL_DEFS = {t["function"]["name"]: t for t in json.loads(common.WEB_TOOLS_JSON)}
 
-_ROW_COUNTS = {"tools_train": 5301, "tools_eval": 301}
+_ROW_COUNTS = {"tools_train": 5495, "tools_eval": 322}
 _WC_COUNTS = {"tools_train": 270, "tools_eval": 30}
 
 
@@ -99,10 +100,20 @@ def validate(persona: str, *, allow_counts: bool = False) -> list:
             else:
                 errors.append(msg)
 
+        holdout = {common.normalize_utterance(u): u for u in common.holdout_utterances()}
         for row_id, m, t in zip(df["id"], df["messages"], df["tools"]):
-            errors.extend(row_errors(row_id, json.loads(m), json.loads(t)))
+            msgs = json.loads(m)
+            errors.extend(row_errors(row_id, msgs, json.loads(t)))
+            errors.extend(holdout_errors(row_id, msgs, holdout))
 
     return errors
+
+
+def holdout_errors(row_id, messages_json, holdout: dict) -> list:
+    """검사 8 — 첫 user 발화가 실측 배터리 발화와 정규화 일치하면 오류(학습·측정 분리)."""
+    first = next((m.get("content", "") for m in messages_json if m.get("role") == "user"), "")
+    key = common.normalize_utterance(first)
+    return [f"{row_id}: 배터리 발화 누출 {holdout[key]!r}"] if key in holdout else []
 
 
 def _load_ids(persona: str) -> dict:

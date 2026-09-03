@@ -113,6 +113,20 @@ def _update_readme(persona: str, counts: dict) -> str:
     return path
 
 
+_REVISION_HEADING = "### 개정 이력"
+
+
+def insert_revision(text: str, note: str) -> str:
+    """개정 이력 제목 바로 아래(최신이 위)에 note를 넣는다. 제목이 없으면 끝에 덧붙인다. 이미 들어 있으면 그대로."""
+    note = note.strip("\n")
+    if note in text:
+        return text
+    if _REVISION_HEADING in text:
+        head, tail = text.split(_REVISION_HEADING, 1)
+        return f"{head}{_REVISION_HEADING}\n\n{note}\n\n{tail.lstrip(chr(10))}"
+    return text.rstrip("\n") + f"\n\n{_REVISION_HEADING}\n\n{note}\n"
+
+
 # ── 메인 ──────────────────────────────────────────────────────────────────────
 
 def main():
@@ -122,6 +136,8 @@ def main():
     ap.add_argument("--dry-run", action="store_true", help="검증·README 갱신만 하고 업로드는 하지 않는다")
     ap.add_argument("--skip-validate", action="store_true",
                      help="validate를 건너뛴다 — --dry-run과 함께만 허용")
+    ap.add_argument("--readme-append", type=Path, default=None,
+                     help="README '### 개정 이력' 제목 바로 아래에 끼워 넣을 마크다운 파일(없으면 끝에 덧붙임)")
     a = ap.parse_args()
 
     if a.skip_validate and not a.dry_run:
@@ -140,6 +156,10 @@ def main():
     before = Path(before_path).read_text(encoding="utf-8")
 
     readme_path = _update_readme(a.persona, counts)
+    if a.readme_append:
+        text = Path(readme_path).read_text(encoding="utf-8")
+        text = insert_revision(text, a.readme_append.read_text(encoding="utf-8"))
+        Path(readme_path).write_text(text, encoding="utf-8")
     after = Path(readme_path).read_text(encoding="utf-8")
 
     diff = list(difflib.unified_diff(

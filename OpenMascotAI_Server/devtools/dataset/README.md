@@ -23,8 +23,9 @@ venv/Scripts/python -m devtools.dataset.<모듈> [인자]
 | B | `step_b_say {extract,split,merge,apply} --persona …` | 웹 도구 호출 앞 "한마디" 작성 워크리스트 ↔ `authored/say_<persona>.json` 적용 |
 | C | `step_c_webchat fetch` → `step_c_webchat assemble --persona …` | 일반 채팅(자비스 OFF) 검색 행 — 실제 도구 실행 결과로 시드를 만들고 `authored/webchat_<persona>.json`으로 조립 |
 | D | `step_d_conflicts {extract,apply} --persona …` | `default` config의 최신정보 단정 행 추출 → 표시된 행 삭제 |
-| V | `validate` | 푸시 전 불변식 전수 검사(게이트) |
-| P | `push --persona … --message "…"` | parquet 업로드 + README `num_examples` 갱신 (`--dry-run` 지원) |
+| E | `step_e_boost apply --persona … [--force-download]` | 2026-09-03 보강 — 누출 발화 재표현·안정 상식 검색 행 무호출 전환·기억 창작 재작성·신규 tools 215행/default 20행 (`authored/boost_seeds.json` + `boost_<persona>.json`, 멱등). `leaks`는 배터리 발화 누출 목록, `render`는 Qwen 챗 템플릿 렌더 검사 |
+| V | `validate` | 푸시 전 불변식 전수 검사(게이트) — 배터리 발화 홀드아웃(검사 8) 포함 |
+| P | `push --persona … --message "…" [--readme-append 노트.md]` | parquet 업로드 + README `num_examples` 갱신, 개정 이력 노트 삽입 (`--dry-run` 지원) |
 | N | `patch_notebooks [--dry-run]`, `patch_notebooks verify` | 학습 노트북 6종에 WEB 상수·증강 분할(0.35/0.15)·system 검사 코드 삽입 |
 
 `patch_notebooks`는 `C:\Users\USERNAME\PycharmProjects\colab_finetune`(`--dir`로 변경)의 노트북 6종을

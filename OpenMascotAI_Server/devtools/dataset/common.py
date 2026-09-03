@@ -17,6 +17,7 @@ from huggingface_hub import HfApi, hf_hub_download
 
 import Core.ai.jarvis_tools as jarvis_tools
 import Core.ai.llm_prompts as llm_prompts
+from Core.ai import memory as _memory
 
 REPOS = {
     "lucia": "MelissaJ/ProjectLucia_Hera",
@@ -91,7 +92,37 @@ def new_system(system: str) -> str:
 
 
 def system_is_valid(system: str) -> bool:
-    return system.endswith(JARVIS + WEB) or (system == PERSONA_PLACEHOLDER + WEB)
+    """허용되는 system 세 모양 — `{{PERSONA}}`+JARVIS+WEB / `{{PERSONA}}`+WEB /
+    `{{PERSONA}}`+빈 줄+[기억하고 있는 사실] 블록+JARVIS+WEB(프로덕션 기억 주입 모양, 2026-09-03 E 보강)."""
+    if system == PERSONA_PLACEHOLDER + WEB:
+        return True
+    if not (system.startswith(PERSONA_PLACEHOLDER) and system.endswith(JARVIS + WEB)):
+        return False
+    middle = system[len(PERSONA_PLACEHOLDER):-len(JARVIS + WEB)]
+    return middle == "" or middle.startswith("\n\n" + _memory.MEMORY_BLOCK_HEADER + "\n- (")
+
+
+# ── 홀드아웃(실측 배터리 발화) ────────────────────────────────────────────────────
+
+_NAME_PREFIX = re.compile(r"^(루시아|히요리)\s*(야|아)?\s*[,，]?\s*")
+_NOISE = re.compile(r"[\s\.\?!~…,ㅎㅋ]+")
+
+
+def normalize_utterance(text: str) -> str:
+    """첫 발화 비교용 정규화 — 페르소나 이름 호격·공백·문장부호·웃음 표기를 지운다.
+    "루시아야, 오늘 서울 날씨 어때?" 와 "오늘 서울 날씨 어때" 가 같은 키가 된다."""
+    t = text.split("[사용자 메시지]")[-1].strip()
+    t = _NAME_PREFIX.sub("", t)
+    return _NOISE.sub("", t).lower()
+
+
+def holdout_utterances() -> list:
+    """학습에서 제외해야 하는 실측 배터리 발화 — devtools/eval/prompts_web.py 4종."""
+    from devtools.eval import prompts_web
+    out = []
+    for name in ("SEARCH_NEEDED", "NO_SEARCH", "JARVIS_TOOL_NEEDED", "JARVIS_NO_TOOL"):
+        out.extend(getattr(prompts_web, name))
+    return out
 
 
 # ── 텍스트 검증기(스펙 §3-3·§5-2) ───────────────────────────────────────────────
