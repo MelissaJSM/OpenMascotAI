@@ -23,15 +23,19 @@ namespace OpenMascotAI.Layout
         public static readonly Color TitleBar       = new(0.146f, 0.153f, 0.183f, 1f);    // #252730
 
         // 타이포 — 크롬 UI 공통 스케일. 예외: 말풍선 응답 텍스트(talkingFontSize 사용자 설정
-        // 8~72pt)·자막(SubTitle)·인트로 씬(전체 화면 자체 스케일)·채팅 로그/가이드 문서(축소 열람용).
+        // 8~72pt)·자막(SubTitle)·인트로 씬(전체 화면 자체 스케일)·TalkingPanel/TextInput 글리프.
         // 2차 조정(2026-08-31 실측 피드백): 팝업이 저밀도로 보여 다이얼로그 계열을 키우고
         // 타이틀바를 본문과 같은 18로 올려 돋보이게 했다. 드롭다운 캡션은 행 라벨과 같은 크기.
+        // 3차 메뉴별 재조정(2026-09-04): FHD에서 13pt 묶음(카드 헤더·인라인 버튼·내비·컨텍스트 메뉴)이
+        // 작다는 피드백 — FontSmall 13→15. 채팅 로그·가이드의 리터럴(10~13)도 토큰으로 편입
+        // (본문 16 / 이름·시각·캡션 13 = FontCaption 신설). 역할: 16 "읽는 텍스트", 15 "조작 텍스트", 13 "메타".
         public const float FontHeading = 24f; // 다이얼로그·잠금 제목, 구역 제목, 대형 오버레이 글리프
         public const float FontDialog  = 20f; // 다이얼로그 본문·안내문
         public const float FontBody    = 18f; // 행 라벨·값·드롭다운 캡션/항목·본문 안내
         public const float FontTitle   = 18f; // 창 타이틀바·페이지 헤드
-        public const float FontMedium  = 16f; // 입력칸·다이얼로그 버튼·밀집 리스트(MotionRow)·로그·보조 설명
-        public const float FontSmall   = 13f; // 카드 헤더·인라인 버튼·힌트·내비 레일·닫기 X
+        public const float FontMedium  = 16f; // 입력칸·다이얼로그 버튼·채팅 말풍선 본문·밀집 리스트(MotionRow)·로그·보조 설명
+        public const float FontSmall   = 15f; // 카드 헤더·인라인 버튼·힌트·내비 레일·닫기 X·컨텍스트 메뉴·툴바·가이드 본문/링크
+        public const float FontCaption = 13f; // 보조 메타 — 채팅 이름·시각, 가이드 이미지 캡션
 
         // 형태
         public const float WindowCornerRadius  = 12f;

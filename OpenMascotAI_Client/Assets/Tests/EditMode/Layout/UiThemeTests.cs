@@ -41,12 +41,16 @@ namespace OpenMascotAI.Layout.Tests
         public void FontScale_IsStrictlyOrdered()
         {
             // 크롬 UI 폰트 통일(2026-08-31, 2차) — 토큰 간 위계가 무너지면 다시 들쑥날쑥해진다.
+            // 2026-09-04 메뉴별 재조정: FontCaption(메타) < FontSmall(조작) < FontMedium(읽기).
+            Assert.That(UiTheme.FontCaption, Is.LessThan(UiTheme.FontSmall));
             Assert.That(UiTheme.FontSmall, Is.LessThan(UiTheme.FontMedium));
             Assert.That(UiTheme.FontMedium, Is.LessThan(UiTheme.FontBody));
             Assert.That(UiTheme.FontTitle, Is.EqualTo(UiTheme.FontBody), "타이틀바는 본문과 같은 크기(배경으로 구분)");
             Assert.That(UiTheme.FontBody, Is.LessThan(UiTheme.FontDialog));
             Assert.That(UiTheme.FontDialog, Is.LessThan(UiTheme.FontHeading));
-            Assert.That(UiTheme.FontSmall, Is.GreaterThanOrEqualTo(11f), "최소 가독 크기");
+            Assert.That(UiTheme.FontCaption, Is.GreaterThanOrEqualTo(12f), "메타 텍스트 최소 가독 크기");
+            // FHD(1920×1080 기준 CanvasScaler)에서 13pt = 13px는 작다는 피드백(2026-09-04) — 조작 텍스트 하한 15.
+            Assert.That(UiTheme.FontSmall, Is.GreaterThanOrEqualTo(15f), "조작 텍스트(버튼·헤더·내비) 하한");
             Assert.That(UiTheme.FontHeading, Is.LessThanOrEqualTo(24f), "크롬 상한");
         }
 
