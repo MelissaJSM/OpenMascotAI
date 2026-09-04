@@ -84,7 +84,7 @@ namespace OpenMascotAI.GUI
                 var nameTxt = nameRt.gameObject.AddComponent<TextMeshProUGUI>();
                 if (refFont != null) nameTxt.font = refFont;
                 nameTxt.text = name ?? "";
-                nameTxt.fontSize = 12f;
+                nameTxt.fontSize = UiTheme.FontCaption;
                 nameTxt.color = UiTheme.TextSecondary;
                 nameTxt.alignment = TextAlignmentOptions.MidlineLeft;
                 nameTxt.textWrappingMode = TextWrappingModes.NoWrap;
@@ -107,7 +107,7 @@ namespace OpenMascotAI.GUI
             var tmp = textRt.gameObject.AddComponent<TextMeshProUGUI>();
             if (refFont != null) tmp.font = refFont;
             tmp.text = text ?? "";
-            tmp.fontSize = 13f;
+            tmp.fontSize = UiTheme.FontMedium; // 말풍선 본문 = "읽는 텍스트"(2026-09-04 메뉴별 재조정)
             // AccentPressed(중간 보라) 위 TextPrimary(거의 흰색)는 대비 충분 — 실측
             // 판단: Accent 25% 톤보다 사용자/어시스턴트 구분이 또렷하다 (스펙 R5).
             tmp.color = UiTheme.TextPrimary;
@@ -121,7 +121,7 @@ namespace OpenMascotAI.GUI
             var timeTmp = timeRt.gameObject.AddComponent<TextMeshProUGUI>();
             if (refFont != null) timeTmp.font = refFont;
             timeTmp.text = time ?? "";
-            timeTmp.fontSize = 10f;
+            timeTmp.fontSize = UiTheme.FontCaption;
             timeTmp.color = UiTheme.TextSecondary;
             timeTmp.alignment = isUser
                 ? TextAlignmentOptions.BottomRight : TextAlignmentOptions.BottomLeft;
@@ -153,7 +153,7 @@ namespace OpenMascotAI.GUI
     {
         public const float ProfileSize = 32f;
         public const float ProfileGap = 8f;
-        public const float NameHeight = 16f;
+        public const float NameHeight = 18f; // FontCaption 13pt 한 줄(약 17px) 수용
         public const float NameGap = 4f;
         public const float BubblePadX = 14f;
         public const float BubblePadY = 10f;

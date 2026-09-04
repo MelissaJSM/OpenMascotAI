@@ -186,7 +186,7 @@ namespace OpenMascotAI.GUI
             if (!string.IsNullOrWhiteSpace(block.Text))
             {
                 var cap = NewText(card, block.Text);
-                cap.fontSize = 11f;
+                cap.fontSize = UiTheme.FontCaption;
                 cap.color = UiTheme.TextSecondary;
                 cap.alignment = TextAlignmentOptions.Center;
             }
@@ -312,7 +312,7 @@ namespace OpenMascotAI.GUI
             if (_font != null) t.font = _font;
             t.richText = true;
             t.text = text;
-            t.fontSize = 12f;
+            t.fontSize = UiTheme.FontSmall;
             t.color = UiTheme.TextPrimary;
             t.alignment = TextAlignmentOptions.TopLeft;
             t.lineSpacing = 6f;

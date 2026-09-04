@@ -196,7 +196,7 @@ namespace OpenMascotAI.GUI
             if (font != null) body.font = font;
             body.richText = true;
             body.text = BuildBody();
-            body.fontSize = 12f;
+            body.fontSize = UiTheme.FontSmall;
             body.color = UiTheme.TextPrimary;
             body.alignment = TextAlignmentOptions.TopLeft;
             body.lineSpacing = 6f;       // 줄 간격 — 문서 가독성 (스펙 R2)
@@ -265,7 +265,7 @@ namespace OpenMascotAI.GUI
                 var webLabel = webLabelRt.gameObject.AddComponent<TextMeshProUGUI>();
                 if (font != null) webLabel.font = font;
                 webLabel.text = "웹 문서 열기";
-                webLabel.fontSize = 12f;
+                webLabel.fontSize = UiTheme.FontSmall;
                 webLabel.color = UiTheme.TextPrimary;
                 webLabel.alignment = TextAlignmentOptions.Center;
                 webLabel.raycastTarget = false;
@@ -311,7 +311,7 @@ namespace OpenMascotAI.GUI
             if (font != null) body.font = font;
             body.richText = true;
             body.text = BuildBody();
-            body.fontSize = 12f;
+            body.fontSize = UiTheme.FontSmall;
             body.color = UiTheme.TextPrimary;
             body.alignment = TextAlignmentOptions.TopLeft;
             body.lineSpacing = 6f;

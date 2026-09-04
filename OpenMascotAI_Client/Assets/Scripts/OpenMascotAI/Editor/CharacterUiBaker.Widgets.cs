@@ -205,8 +205,8 @@ namespace OpenMascotAI.EditorTools
             t.textWrappingMode = TextWrappingModes.NoWrap; t.overflowMode = TextOverflowModes.Ellipsis;
             return t;
         }
-        /// <summary>라벨 길이 기반 버튼 폭(최소 72) — 손으로 적어 둔 폭이 글자보다 좁아 잘리던 걸 막는다.</summary>
-        static float ButtonWidth(string label) => Mathf.Max(72f, (label?.Length ?? 0) * 13f + 28f);
+        /// <summary>라벨 길이 기반 버튼 폭(최소 72) — 손으로 적어 둔 폭이 글자보다 좁아 잘리던 걸 막는다. 글자당 폭 = ButtonFontSize(한글 전각 ≈ 1em).</summary>
+        static float ButtonWidth(string label) => Mathf.Max(72f, (label?.Length ?? 0) * ButtonFontSize + 28f);
 
         /// <summary><paramref name="width"/>/<paramref name="fontSize"/>가 0 이하면 각각 라벨 길이 기반 폭·<see cref="ButtonFontSize"/>.</summary>
         static Button NewButton(string name, Transform parent, string label, float width = 0f, float fontSize = 0f)
