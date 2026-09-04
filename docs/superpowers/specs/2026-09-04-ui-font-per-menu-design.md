@@ -86,3 +86,15 @@ CanvasScaler는 1920×1080 기준 높이 맞춤이라 FHD에서 13pt = 13px 그�
   (씬에는 FontCaption 용도가 없으므로 13은 0건이어야 한다).
 - 실측(사용자): 설정 창 각 탭 카드 헤더·초기화 버튼(말줄임 없음)·내비 레일, 로그 창 채팅 행·툴바,
   우클릭 컨텍스트 메뉴, 매핑 창 헤더/버튼("캐릭터에서 고르기" 잘림 없음), 가이드 본문.
+
+## 결과 (2026-09-04, 브랜치 `ui-font-per-menu`)
+
+- 커밋: 405175e 토큰(FontSmall 15·FontCaption 13) · 628a683 씬/프리팹 13→15 131건 + `SceneFontScaleTests`
+  · 5cc20dc 런타임 토큰화(채팅 행 16/13/13, 가이드 15/13, NameHeight 18, ButtonWidth 글자당 15).
+- EditMode: 1550건 중 1549 통과(실패 1건 = 기준선 `OrtUnityEnvTest.GetOrtLibPathExists` 서드파티).
+  신규 `SceneFontScaleTests` 2건 PASS — 씬·프리팹 `m_fontSize`가 토큰 집합(15/16/18/20/24 + 예외 32·40)
+  밖이면 실패. FontCaption(13)은 런타임 전용이라 씬 허용 집합에서 뺐다(허용하면 구 13 잔재와 구분 불가).
+- 씬 분포: 15×124 / 16×25 / 18×85 / 20×3 / 24×3 (+예외 32·40). 13은 0건. `m_fontSizeBase` 쌍 일치.
+- 배치 컴파일 error CS 0 · 배치 빌드 `PlayerBuild.Win64` Success.
+- 실측(사용자): 확인 대기. 초기화 버튼(55px)·"캐릭터에서 고르기"(145px)가 잘리면
+  "레이아웃 영향 검토"의 대안(64px·offsetMax 밀기)을 적용한다.
