@@ -17,13 +17,12 @@ namespace OpenMascotAI.GUI
     /// </summary>
     public static class ContextMenu
     {
-        const float MenuWidth = 168f;
+        // 폭 관련 상수·계산은 ContextMenuModel(순수 로직·테스트 대상)에 있다.
         const float ItemHeight = 32f;
-        const float Pad = 6f;
+        const float Pad = ContextMenuModel.Pad;
         const float SeparatorHeight = 9f;
-        /// <summary>체크 열을 쓰는 메뉴의 라벨 왼쪽 여백. 체크 없는 메뉴는 기존 10f 유지.</summary>
-        const float LabelIndentWithCheck = 26f;
-        const float LabelIndentPlain = 10f;
+        const float LabelIndentWithCheck = ContextMenuModel.LabelIndentWithCheck;
+        const float LabelIndentPlain = ContextMenuModel.LabelIndentPlain;
         /// <summary>구분선을 항목보다 좌우로 들여 넣는 총량. 선이 카드 가장자리까지 닿지 않게 한다.</summary>
         const float SeparatorInset = 16f;
 
@@ -97,7 +96,8 @@ namespace OpenMascotAI.GUI
                 if (items[i].Checked != null) hasCheckColumn = true;
             }
             var canvasSize = canvasRoot.rect.size;
-            float x = Mathf.Clamp(screenPos.x, 0f, Mathf.Max(0f, canvasSize.x - MenuWidth));
+            // 가로 위치는 폭이 확정된 뒤(항목 라벨 실측 후) 클램프한다 — 아래 참조.
+            float x = screenPos.x;
             // 세로 배치: 기본은 커서에서 아래로 편다. 아래 공간이 모자라면 위로 뒤집어
             // 커서를 카드 모서리에 둔다 — 클램프로 밀어 올리면 커서가 메뉴 한가운데 얹혀
             // 곧바로 누른 좌클릭이 엉뚱한 항목을 실행한다(트레이 항목 메뉴는 455px).
@@ -110,7 +110,7 @@ namespace OpenMascotAI.GUI
             card.anchorMin = Vector2.zero;
             card.anchorMax = Vector2.zero;
             card.pivot = new Vector2(0f, 1f);
-            card.sizeDelta = new Vector2(MenuWidth, cardH);
+            card.sizeDelta = new Vector2(ContextMenuModel.MinCardWidth, cardH);
             card.anchoredPosition = new Vector2(x, y);
 
             var shadow = NewRect("Shadow", card);
@@ -137,12 +137,22 @@ namespace OpenMascotAI.GUI
 
             // 누적 오프셋 — 항목과 구분선의 높이가 달라 인덱스 × 고정높이를 쓸 수 없다.
             float offsetY = Pad;
+            float maxLabelW = 0f;
             for (int i = 0; i < items.Length; i++)
             {
                 if (items[i].IsSeparator) BuildSeparator(card, i, offsetY);
-                else BuildItem(card, i, items[i], offsetY, hasCheckColumn, font);
+                else
+                {
+                    var label = BuildItem(card, i, items[i], offsetY, hasCheckColumn, font);
+                    // 라벨 실측 — 폰트를 키운 뒤 고정 168px에 긴 라벨("상태등 왼쪽에 표시")이 꽉 차던 문제(2026-09-04).
+                    maxLabelW = Mathf.Max(maxLabelW, label.GetPreferredValues(label.text).x);
+                }
                 offsetY += items[i].IsSeparator ? SeparatorHeight : ItemHeight;
             }
+            float cardW = ContextMenuModel.CardWidth(maxLabelW, hasCheckColumn);
+            card.sizeDelta = new Vector2(cardW, cardH);
+            card.anchoredPosition = new Vector2(
+                Mathf.Clamp(x, 0f, Mathf.Max(0f, canvasSize.x - cardW)), y);
         }
 
         /// <summary>메뉴 닫기 — 레이어 통째 Destroy (항목 실행/캐처/ESC 공용 경로).</summary>
@@ -153,7 +163,8 @@ namespace OpenMascotAI.GUI
             s_layer = null;
         }
 
-        static void BuildItem(RectTransform card, int index, ContextMenuItem item,
+        /// <summary>항목 한 줄을 만들고 라벨 TMP를 돌려준다(카드 폭 실측용).</summary>
+        static TMP_Text BuildItem(RectTransform card, int index, ContextMenuItem item,
             float offsetY, bool hasCheckColumn, TMP_FontAsset font)
         {
             var itemRt = NewRect("Item_" + index, card);
@@ -221,6 +232,7 @@ namespace OpenMascotAI.GUI
             text.alignment = TextAlignmentOptions.MidlineLeft;
             text.textWrappingMode = TextWrappingModes.NoWrap;
             text.raycastTarget = false;
+            return text;
         }
 
         /// <summary>항목 그룹 사이의 가는 선. 클릭 대상이 아니다.</summary>

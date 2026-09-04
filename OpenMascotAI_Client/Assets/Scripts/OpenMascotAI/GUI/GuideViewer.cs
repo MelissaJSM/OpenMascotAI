@@ -9,7 +9,7 @@ namespace OpenMascotAI.GUI
     /// 인앱 가이드 스크롤 문서 뷰어 (4차 공사 R2). 실빌드 피드백 "설명서를 누르면
     /// 웹사이트로 이동하는 게 아니라 이 화면에서 바로" 반영 — 가이드 팝업의 '설명서'
     /// 버튼이 브라우저 대신 이 뷰어를 연다. TotalCanvas 하위 임시 레이어
-    /// (딤 55% + 다크 카드 560×480 중앙)를 런타임 생성하고 ✕에 통째 Destroy —
+    /// (딤 55% + 다크 카드 660×560 중앙)를 런타임 생성하고 ✕에 통째 Destroy —
     /// ContextMenu와 동일 수명 모델(씬 무수정). 콘텐츠는 정적 문자열 테이블
     /// (현 기능 기준 한국어 신규 작성) — 섹션 헤더 Accent 14px 볼드, 본문 12px
     /// TextPrimary (TMP 리치 텍스트 단일 본문 + ScrollRect). 기존 웹 문서 URL은
@@ -20,8 +20,9 @@ namespace OpenMascotAI.GUI
     /// </summary>
     public static class GuideViewer
     {
-        const float CardWidth = 560f;
-        const float CardHeight = 480f;
+        // 2026-09-04 실측(본문이 작아 눈이 아프다) — 본문 18(FontBody)로 올리며 카드도 560×480 → 660×560.
+        const float CardWidth = 660f;
+        const float CardHeight = 560f;
         const float FooterHeight = 48f; // '웹 문서 열기' 버튼 밴드 (버튼 없으면 12px 패딩)
 
         static GameObject s_layer;
@@ -115,7 +116,7 @@ namespace OpenMascotAI.GUI
             dim.color = new Color(0f, 0f, 0f, 0.55f);
             dim.raycastTarget = true;
 
-            // ── 카드 560×480 중앙 (DarkDialog 카드 규약: 그림자+RoundedWindow+타이틀바+✕)
+            // ── 카드 660×560 중앙 (DarkDialog 카드 규약: 그림자+RoundedWindow+타이틀바+✕)
             var card = NewRect("Card", layerRt);
             card.anchorMin = new Vector2(0.5f, 0.5f);
             card.anchorMax = new Vector2(0.5f, 0.5f);
@@ -196,7 +197,7 @@ namespace OpenMascotAI.GUI
             if (font != null) body.font = font;
             body.richText = true;
             body.text = BuildBody();
-            body.fontSize = UiTheme.FontSmall;
+            body.fontSize = UiTheme.FontBody; // 문서 본문 — 2026-09-04 실측 후 15→18
             body.color = UiTheme.TextPrimary;
             body.alignment = TextAlignmentOptions.TopLeft;
             body.lineSpacing = 6f;       // 줄 간격 — 문서 가독성 (스펙 R2)
@@ -311,7 +312,7 @@ namespace OpenMascotAI.GUI
             if (font != null) body.font = font;
             body.richText = true;
             body.text = BuildBody();
-            body.fontSize = UiTheme.FontSmall;
+            body.fontSize = UiTheme.FontBody; // 문서 본문 — 2026-09-04 실측 후 15→18
             body.color = UiTheme.TextPrimary;
             body.alignment = TextAlignmentOptions.TopLeft;
             body.lineSpacing = 6f;

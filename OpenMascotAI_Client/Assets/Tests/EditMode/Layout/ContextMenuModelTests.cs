@@ -20,6 +20,37 @@ namespace OpenMascotAI.Layout.Tests
         static TrayMenuItem Separator() => new TrayMenuItem { Kind = TrayItemKind.Separator };
 
         [Test]
+        public void CardWidth_ShortLabels_UseMinimumWidth()
+        {
+            // 짧은 라벨(채팅 로그 메뉴)은 기존 168px 카드 그대로.
+            Assert.That(ContextMenuModel.CardWidth(60f, hasCheckColumn: false), Is.EqualTo(ContextMenuModel.MinCardWidth));
+            Assert.That(ContextMenuModel.CardWidth(0f, hasCheckColumn: true), Is.EqualTo(ContextMenuModel.MinCardWidth));
+        }
+
+        [Test]
+        public void CardWidth_LongLabelWithCheckColumn_GrowsToFit()
+        {
+            // "상태등 왼쪽에 표시"(15pt ≈ 135px)가 체크 열(26) + 우측 여백(10) + 카드 패딩(6×2)과 함께
+            // 168px를 넘겨 글자가 카드에 꽉 차던 문제(2026-09-04 실측). 라벨 폭 + 들여쓰기 + 여유.
+            float w = ContextMenuModel.CardWidth(135f, hasCheckColumn: true);
+            float expected = 135f + ContextMenuModel.LabelIndentWithCheck + ContextMenuModel.LabelIndentPlain
+                             + ContextMenuModel.Pad * 2f + ContextMenuModel.LabelSlack;
+            Assert.That(w, Is.EqualTo(expected));
+            Assert.That(w, Is.GreaterThan(ContextMenuModel.MinCardWidth));
+            // 체크 열이 없으면 들여쓰기가 작아 그만큼 좁다.
+            Assert.That(ContextMenuModel.CardWidth(135f, hasCheckColumn: false),
+                Is.EqualTo(w - (ContextMenuModel.LabelIndentWithCheck - ContextMenuModel.LabelIndentPlain)));
+        }
+
+        [Test]
+        public void CardWidth_InvalidMeasurement_FallsBackToMinimum()
+        {
+            // TMP 실측이 실패(NaN·음수)해도 카드가 사라지지 않게 최소 폭.
+            Assert.That(ContextMenuModel.CardWidth(float.NaN, true), Is.EqualTo(ContextMenuModel.MinCardWidth));
+            Assert.That(ContextMenuModel.CardWidth(-5f, true), Is.EqualTo(ContextMenuModel.MinCardWidth));
+        }
+
+        [Test]
         public void Separator_HasNoLabel()
         {
             var result = ContextMenuModel.FromTray(new List<TrayMenuItem> { Separator() });

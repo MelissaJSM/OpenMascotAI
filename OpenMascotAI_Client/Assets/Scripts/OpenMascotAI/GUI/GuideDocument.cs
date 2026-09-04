@@ -186,7 +186,7 @@ namespace OpenMascotAI.GUI
             if (!string.IsNullOrWhiteSpace(block.Text))
             {
                 var cap = NewText(card, block.Text);
-                cap.fontSize = UiTheme.FontCaption;
+                cap.fontSize = UiTheme.FontSmall;
                 cap.color = UiTheme.TextSecondary;
                 cap.alignment = TextAlignmentOptions.Center;
             }
@@ -312,7 +312,7 @@ namespace OpenMascotAI.GUI
             if (_font != null) t.font = _font;
             t.richText = true;
             t.text = text;
-            t.fontSize = UiTheme.FontSmall;
+            t.fontSize = UiTheme.FontBody; // 문서 본문 — 2026-09-04 실측 후 15→18
             t.color = UiTheme.TextPrimary;
             t.alignment = TextAlignmentOptions.TopLeft;
             t.lineSpacing = 6f;

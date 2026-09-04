@@ -26,9 +26,32 @@ namespace OpenMascotAI.Layout
         public static ContextMenuItem Separator => new ContextMenuItem(null, null);
     }
 
-    /// <summary>트레이 메뉴 항목 → 컨텍스트 메뉴 항목 변환.</summary>
+    /// <summary>트레이 메뉴 항목 → 컨텍스트 메뉴 항목 변환 + 카드 치수 계산.</summary>
     public static class ContextMenuModel
     {
+        /// <summary>카드 최소 폭 — 짧은 라벨 메뉴(채팅 로그)의 기존 폭.</summary>
+        public const float MinCardWidth = 168f;
+        /// <summary>카드 안쪽 패딩(항목 좌우 각각).</summary>
+        public const float Pad = 6f;
+        /// <summary>체크 열이 있는 메뉴의 라벨 왼쪽 들여쓰기. 체크 없는 메뉴는 LabelIndentPlain.</summary>
+        public const float LabelIndentWithCheck = 26f;
+        public const float LabelIndentPlain = 10f;
+        /// <summary>실측 폭에 더하는 여유 — TMP 실측 오차·말줄임 방지.</summary>
+        public const float LabelSlack = 8f;
+
+        /// <summary>
+        /// 가장 긴 라벨의 실측 폭으로 카드 폭을 정한다. 폰트를 키운 뒤(2026-09-04 FontSmall 15)
+        /// "상태등 왼쪽에 표시"가 고정 168px에 꽉 차던 문제 — 라벨 + 들여쓰기 + 우측 여백 + 패딩 + 여유,
+        /// 최소 <see cref="MinCardWidth"/>. 실측이 NaN·음수면 최소 폭.
+        /// </summary>
+        public static float CardWidth(float maxLabelWidth, bool hasCheckColumn)
+        {
+            if (float.IsNaN(maxLabelWidth) || maxLabelWidth <= 0f) return MinCardWidth;
+            float indent = hasCheckColumn ? LabelIndentWithCheck : LabelIndentPlain;
+            float w = maxLabelWidth + indent + LabelIndentPlain + Pad * 2f + LabelSlack;
+            return Math.Max(MinCardWidth, w);
+        }
+
         /// <summary>
         /// 토글의 체크 상태는 <b>이 호출 시점에</b> 평가한다. 결과를 캐시하지 말고
         /// 메뉴를 열 때마다 다시 만들어야 체크 표시가 현재 상태를 따른다.
