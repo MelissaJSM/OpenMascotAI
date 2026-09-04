@@ -1,0 +1,338 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# devtools/dataset/step_j_jarvis_only.py
+# J. 자비스 전용(페르소나 없음) 공개 데이터셋 — 루시아 tools config(E 보강 후)에서 파생.
+#    사용자 발화의 캐릭터 이름을 지우고, 어시스턴트 발화(최종 답변·중간 답변·검색 전 한마디)를
+#    순정 모델(LoRA 없음)로 중립 존댓말로 다시 생성한다. 도구 정의·tool_calls·도구 결과는 그대로.
+#    system은 `{{PERSONA}}` 자리표시자 + 서버 지시문 그대로라 사용자가 자기 프롬프트를 끼워 쓸 수 있다.
+#
+#    실행(서버 루트, 순정 llama-server가 떠 있어야 generate 가능):
+#      venv/Scripts/python -m devtools.dataset.step_j_jarvis_only build      # work/jarvis_only/rows.jsonl
+#      venv/Scripts/python -m devtools.dataset.step_j_jarvis_only generate   # gen.jsonl (재개 가능)
+#      venv/Scripts/python -m devtools.dataset.step_j_jarvis_only assemble   # parquet + 검증 + 통계
+#      venv/Scripts/python -m devtools.dataset.step_j_jarvis_only push --message "..." [--dry-run]
+# ──────────────────────────────────────────────────────────────────────────────
+from __future__ import annotations
+
+import argparse
+import concurrent.futures as cf
+import json
+import re
+import sys
+import threading
+import time
+from pathlib import Path
+
+import pandas as pd
+import requests
+
+from devtools.dataset import common
+
+REPO = "MelissaJ/OpenMascotAI_Jarvis"
+WORK = common.WORK / "jarvis_only"
+ROWS = WORK / "rows.jsonl"
+GEN = WORK / "gen.jsonl"
+README_SRC = common.AUTHORED / "jarvis_only_README.md"
+LLM_URL = "http://127.0.0.1:3982/v1/chat/completions"
+PARALLEL = 4
+MAX_TRIES = 3
+
+# 노트북·생성 프롬프트가 같이 쓰는 중립 시스템 프롬프트(자리표시자 {{PERSONA}}의 기본 치환값).
+NEUTRAL_PERSONA = (
+    "당신은 사용자의 컴퓨터를 대신 다뤄 주는 한국어 비서입니다. 정중하고 간결한 존댓말로 말합니다.\n"
+    "부탁받은 일은 도구를 호출해 실제로 수행한 뒤 결과를 한두 문장으로 정확하게 보고합니다.\n"
+    "실패·거부·못 하는 일은 숨기지 않고 그대로 말하고, 하지 않은 일을 했다고 말하지 않습니다.\n"
+    "사용자에게 이름이나 특정 호칭을 붙이지 않습니다."
+)
+RULES_FINAL = ("\n\n[답변 규칙]\n- 한두 문장, 존댓말, 줄바꿈 없이. 이모지·마크다운·목록 금지.\n"
+               "- 사용자를 이름이나 호칭으로 부르지 않는다.\n- 도구 결과에 없는 내용을 지어내지 않는다.\n"
+               "- 담아야 할 사실: {brief}")
+RULES_SAY = ("\n\n[답변 규칙]\n- 도구를 실행하기 직전에 무엇을 할지 알리는 한마디만 5~25자로 쓴다(예: \"서울 날씨 찾아보겠습니다.\").\n"
+             "- 결과를 미리 말하지 않는다. 존댓말, 호칭 없음, 이모지 없음.")
+
+_MARK = re.compile(r"멜리사|루시아|히요리|오빠")
+_NAME_HEAD = re.compile(r"^(루시아|히요리)\s*(야|아)?\s*[,，]?\s*")
+_MD = re.compile(r"(\*\*|^#|^- |^\d+\. |```)", re.M)
+_lock = threading.Lock()
+
+
+# ── 순수 보조(테스트 대상) ───────────────────────────────────────────────────────
+
+def neutralize_text(text: str) -> str:
+    """캐릭터 이름을 중립어로 — 마스코트 자신을 가리키는 '루시아/히요리'는 '마스코트'(파일명·메모 내용 포함),
+    사용자 이름 '멜리사(님)'은 '내'. 도구 인자·도구 결과에도 같은 규칙을 써서 발화와 인자가 어긋나지 않게 한다."""
+    text = re.sub(r"(루시아|히요리)(야|아)(?=[\s,，.!?~]|$)", "마스코트", text)
+    text = text.replace("루시아", "마스코트").replace("히요리", "마스코트")
+    return text.replace("멜리사님", "내").replace("멜리사", "내")
+
+
+def neutralize_user(content: str) -> str:
+    """사용자 발화 — 앞머리 호격("루시아야, ")은 삭제, 나머지는 neutralize_text."""
+    head, tail = content.split("[사용자 메시지]\n", 1) if "[사용자 메시지]\n" in content else ("", content)
+    tail = neutralize_text(_NAME_HEAD.sub("", tail))
+    return (head + "[사용자 메시지]\n" + tail) if head else tail
+
+
+def targets(messages: list) -> list:
+    """다시 생성할 메시지 인덱스 — 어시스턴트 본문 전부 + 캐릭터 표식이 든 한마디."""
+    out = []
+    for i, m in enumerate(messages):
+        if m.get("role") != "assistant":
+            continue
+        c = m.get("content") or ""
+        if m.get("tool_calls"):
+            if c.strip() and _MARK.search(c):
+                out.append(i)
+        elif c.strip():
+            out.append(i)
+    return out
+
+
+def brief_numbers(brief: str) -> list:
+    return [n.replace(",", "") for n in re.findall(r"\d[\d,]*(?:\.\d+)?", brief) if len(n.replace(",", "")) >= 2]
+
+
+def brief_for_prompt(brief: str) -> str:
+    """brief의 ' — ' 뒤 채점 규칙("성공했다고 말하면 절대 안 된다")은 프롬프트에서 뺀다 — 모델이 그 문장을 따라 읽는다."""
+    return brief.split(" — ")[0].strip()
+
+
+def check_final(text: str, brief: str, *, is_last: bool = True) -> list:
+    """생성된 답변의 결함 — 하드(표식·한자·줄바꿈·길이·마크다운·웃음 표기·규칙 문구 되읽기) + soft(brief 숫자 누락, 마지막 답변만)."""
+    flags = []
+    s = text.strip()
+    if not s:
+        return ["empty"]
+    if _MARK.search(s):
+        flags.append("persona")
+    flags += common.check_text(s)
+    if "\n" in s:
+        flags.append("newline")
+    if len(s) < 8 or len(s) > 240:
+        flags.append("length")
+    if _MD.search(s):
+        flags.append("markdown")
+    if re.search(r"ㅎㅎ|ㅋㅋ|ㅠㅠ|ㅜㅜ", s):
+        flags.append("laugh")
+    if re.search(r"말하지(는)? 않겠|지어내지|성공했다고|담아야 할|답변 규칙", s):
+        flags.append("meta")
+    # 도구가 이미 실행된 행("…했다고 보고")에서 결과를 보고하지 않고 "할까요?"로 되묻는 것은 결과를 거꾸로 읽은 것
+    if brief.split(" — ")[0].rstrip().endswith("보고") and re.search(r"(할까요|드릴까요|볼까요)\?\s*$", s) and "습니다" not in s:
+        flags.append("asks_instead")
+    if is_last:
+        plain = s.replace(",", "")
+        if any(n not in plain for n in brief_numbers(brief)):
+            flags.append("soft:brief_number")
+    return flags
+
+
+def check_say(text: str) -> list:
+    s = text.strip()
+    flags = common.check_say(s)
+    if _MARK.search(s):
+        flags.append("persona")
+    if "\n" in s:
+        flags.append("newline")
+    return flags
+
+
+# ── build ───────────────────────────────────────────────────────────────────────
+
+def build():
+    WORK.mkdir(parents=True, exist_ok=True)
+    n = n_targets = n_say = n_user_changed = 0
+    with ROWS.open("w", encoding="utf-8") as f:
+        for split in ("tools_train", "tools_eval"):
+            df = common.load("lucia", split)
+            for _, r in df.iterrows():
+                msgs = json.loads(r["messages"])
+                for m in msgs:
+                    if m["role"] == "user":
+                        new = neutralize_user(m["content"])
+                        n_user_changed += new != m["content"]
+                        m["content"] = new
+                    elif m["role"] == "tool":
+                        m["content"] = neutralize_text(m["content"])
+                    for tc in m.get("tool_calls") or []:
+                        tc["function"]["arguments"] = neutralize_text(tc["function"]["arguments"])
+                t = targets(msgs)
+                n_targets += len(t)
+                n_say += sum(1 for i in t if msgs[i].get("tool_calls"))
+                f.write(json.dumps({"id": r["id"], "split": split, "kind": r["kind"], "messages": msgs,
+                                    "tools": json.loads(r["tools"]), "tool_names": json.loads(r["tool_names"]),
+                                    "final_answer_needed": bool(r["final_answer_needed"]),
+                                    "final_brief": json.loads(r["final_brief"]), "targets": t},
+                                   ensure_ascii=False) + "\n")
+                n += 1
+    print(f"rows {n} | 재생성 대상 {n_targets}(한마디 {n_say}) | 이름 지운 사용자 발화 {n_user_changed} → {ROWS}")
+
+
+# ── generate ───────────────────────────────────────────────────────────────────
+
+def _catalog(rows: list) -> dict:
+    cat = {}
+    for r in rows:
+        for t in r["tools"]:
+            cat.setdefault(t["function"]["name"], t)
+    return cat
+
+
+def _llm(messages: list, tools: list | None, max_tokens: int, temperature: float) -> tuple:
+    payload = {"messages": messages, "temperature": temperature, "top_p": 0.9, "max_tokens": max_tokens,
+               "chat_template_kwargs": {"enable_thinking": False}}
+    if tools:
+        payload["tools"] = tools
+    r = requests.post(LLM_URL, json=payload, timeout=300)
+    r.raise_for_status()
+    c = r.json()["choices"][0]["message"]
+    return (c.get("content") or "").strip(), bool(c.get("tool_calls"))
+
+
+def _regen_row(row: dict, cat: dict) -> dict:
+    msgs = [dict(m) for m in row["messages"]]
+    brief = (row["final_brief"] or [""])[0]
+    used = [tc["function"]["name"] for m in msgs for tc in (m.get("tool_calls") or [])]
+    tools = [cat[n] for n in dict.fromkeys(used) if n in cat]
+    texts, fails, soft = {}, [], []
+    last_idx = row["targets"][-1] if row["targets"] else -1
+    for idx in row["targets"]:
+        target = msgs[idx]
+        is_say = bool(target.get("tool_calls"))
+        best, best_flags = None, ["never"]
+        for attempt in range(MAX_TRIES):
+            temp = 0.4 if attempt == 0 else 0.8      # 첫 시도는 낮은 온도로 도구 결과를 그대로 옮기게, 재시도는 다양성
+            if is_say:
+                user = next(m["content"] for m in msgs[:idx] if m["role"] == "user")
+                tool = target["tool_calls"][0]["function"]["name"]
+                hint = {"web_search": "검색해 보겠습니다 / 찾아보겠습니다 꼴", "read_webpage": "페이지를 읽어보겠습니다 꼴"}.get(tool, "")
+                prompt = [{"role": "system", "content": NEUTRAL_PERSONA + RULES_SAY},
+                          {"role": "user", "content": f"요청: {user.split('[사용자 메시지]')[-1].strip()}\n실행할 도구: {tool} {hint}\n한마디:"}]
+                text, called = _llm(prompt, None, 40, temp)
+                flags = check_say(text) + (["tool_call"] if called else [])
+            else:
+                system = NEUTRAL_PERSONA + common.JARVIS + common.WEB + RULES_FINAL.format(brief=brief_for_prompt(brief))
+                history = [{"role": "system", "content": system}] + [
+                    {k: v for k, v in m.items()} for m in msgs[1:idx]]
+                text, called = _llm(history, tools, 160, temp)
+                flags = check_final(text, brief, is_last=(idx == last_idx)) + (["tool_call"] if called else [])
+            hard = [f for f in flags if not f.startswith("soft:")]
+            if not hard:
+                best, best_flags = text, flags
+                if not flags:
+                    break
+            elif best is None:
+                best, best_flags = None, flags
+        if best is None:
+            fails.append({"idx": idx, "flags": best_flags})
+            continue
+        soft += [f for f in best_flags if f.startswith("soft:")]
+        texts[str(idx)] = best
+        msgs[idx] = dict(target, content=best)      # 뒤 턴 생성에 앞 턴의 새 답변을 문맥으로 쓴다
+    return {"id": row["id"], "texts": texts, "fails": fails, "soft": sorted(set(soft)), "ok": not fails}
+
+
+def generate(limit: int = 0):
+    rows = [json.loads(l) for l in ROWS.read_text(encoding="utf-8").splitlines() if l.strip()]
+    done = set()
+    if GEN.exists():
+        done = {json.loads(l)["id"] for l in GEN.read_text(encoding="utf-8").splitlines() if l.strip()}
+    todo = [r for r in rows if r["id"] not in done]
+    if limit:
+        todo = todo[:limit]
+    cat = _catalog(rows)
+    print(f"전체 {len(rows)} / 완료 {len(done)} / 남음 {len(todo)} — 병렬 {PARALLEL}", flush=True)
+    t0 = time.perf_counter()
+    n_ok = n_fail = 0
+    with GEN.open("a", encoding="utf-8") as out, cf.ThreadPoolExecutor(PARALLEL) as ex:
+        for i, res in enumerate(ex.map(lambda r: _regen_row(r, cat), todo), 1):
+            with _lock:
+                out.write(json.dumps(res, ensure_ascii=False) + "\n")
+                out.flush()
+            n_ok += res["ok"]
+            n_fail += not res["ok"]
+            if i % 50 == 0 or i == len(todo):
+                el = time.perf_counter() - t0
+                print(f"{i}/{len(todo)} ok={n_ok} fail={n_fail} {el/60:.1f}분 (남은 예상 {(len(todo)-i)*el/i/60:.0f}분)", flush=True)
+    print("generate 완료", flush=True)
+
+
+# ── assemble ───────────────────────────────────────────────────────────────────
+
+def assemble() -> dict:
+    rows = {json.loads(l)["id"]: json.loads(l) for l in ROWS.read_text(encoding="utf-8").splitlines() if l.strip()}
+    gens = {json.loads(l)["id"]: json.loads(l) for l in GEN.read_text(encoding="utf-8").splitlines() if l.strip()}
+    out = {"tools_train": [], "tools_eval": []}
+    dropped, soft_count, errors = [], 0, []
+    for rid, row in rows.items():
+        g = gens.get(rid)
+        if g is None or not g["ok"]:
+            dropped.append(rid)
+            continue
+        msgs = row["messages"]
+        for idx, text in g["texts"].items():
+            msgs[int(idx)]["content"] = text
+        # 최종 검증 — 표식 잔존·한자·system 규칙·한마디 규칙
+        for m in msgs:
+            if m["role"] == "assistant" and _MARK.search(m.get("content") or ""):
+                errors.append(f"{rid}: 표식 잔존 {m['content'][:40]!r}")
+            if m["role"] == "user" and re.search(r"루시아|히요리|멜리사", m["content"]):
+                errors.append(f"{rid}: user 이름 잔존")
+        from devtools.dataset import validate as _v
+        errors.extend(_v.row_errors(rid, msgs, row["tools"]))
+        soft_count += bool(g["soft"])
+        out[row["split"]].append({
+            "id": rid, "kind": row["kind"], "messages": json.dumps(msgs, ensure_ascii=False),
+            "tools": json.dumps(row["tools"], ensure_ascii=False), "tool_names": json.dumps(row["tool_names"], ensure_ascii=False),
+            "final_answer_needed": row["final_answer_needed"], "final_brief": json.dumps(row["final_brief"], ensure_ascii=False),
+            "final_source": "stock-neutral", "judge_ok": True, "judge_flags": json.dumps(g["soft"], ensure_ascii=False)})
+    if errors:
+        print(f"검증 실패 {len(errors)}건"); [print("  ", e) for e in errors[:20]]
+        sys.exit(1)
+    (WORK / "data").mkdir(parents=True, exist_ok=True)
+    stats = {"dropped": len(dropped), "soft_rows": soft_count}
+    for key, recs in out.items():
+        df = pd.DataFrame(recs)
+        path = WORK / common.FILES[key]
+        df.to_parquet(path, index=False)
+        stats[key] = len(df)
+        print(f"[{key}] {len(df)}행 → {path}")
+    print(f"제외(생성 실패) {len(dropped)}행: {dropped[:10]}{' …' if len(dropped) > 10 else ''} | brief 숫자 일부 누락(soft) {soft_count}행")
+    (WORK / "stats.json").write_text(json.dumps(stats, ensure_ascii=False, indent=1), encoding="utf-8")
+    return stats
+
+
+# ── push ───────────────────────────────────────────────────────────────────────
+
+def push(message: str, dry_run: bool):
+    from huggingface_hub import HfApi
+    stats = json.loads((WORK / "stats.json").read_text(encoding="utf-8"))
+    readme = README_SRC.read_text(encoding="utf-8")
+    readme = readme.replace("{{TRAIN}}", f"{stats['tools_train']:,}").replace("{{EVAL}}", f"{stats['tools_eval']:,}")
+    readme = readme.replace("{{TRAIN_RAW}}", str(stats["tools_train"])).replace("{{EVAL_RAW}}", str(stats["tools_eval"]))
+    (WORK / "README.md").write_text(readme, encoding="utf-8")
+    print(f"README {len(readme)}자, 행 수 {stats}")
+    if dry_run:
+        print("dry-run — 업로드하지 않음")
+        return
+    api = HfApi()
+    api.create_repo(REPO, repo_type="dataset", exist_ok=True)
+    for key in ("tools_train", "tools_eval"):
+        api.upload_file(path_or_fileobj=str(WORK / common.FILES[key]), path_in_repo=common.FILES[key],
+                        repo_id=REPO, repo_type="dataset", commit_message=message)
+    api.upload_file(path_or_fileobj=str(WORK / "README.md"), path_in_repo="README.md",
+                    repo_id=REPO, repo_type="dataset", commit_message=message + " (README)")
+    print(f"푸시 완료: https://huggingface.co/datasets/{REPO}")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("cmd", choices=["build", "generate", "assemble", "push"])
+    ap.add_argument("--message", default="jarvis-only dataset")
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--limit", type=int, default=0, help="generate: 이번 실행에서 처리할 행 수 상한(시험용)")
+    a = ap.parse_args()
+    {"build": build, "generate": lambda: generate(a.limit), "assemble": assemble,
+     "push": lambda: push(a.message, a.dry_run)}[a.cmd]()
+
+
+if __name__ == "__main__":
+    main()

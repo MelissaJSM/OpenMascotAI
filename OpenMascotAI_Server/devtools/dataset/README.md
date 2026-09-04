@@ -24,6 +24,8 @@ venv/Scripts/python -m devtools.dataset.<모듈> [인자]
 | C | `step_c_webchat fetch` → `step_c_webchat assemble --persona …` | 일반 채팅(자비스 OFF) 검색 행 — 실제 도구 실행 결과로 시드를 만들고 `authored/webchat_<persona>.json`으로 조립 |
 | D | `step_d_conflicts {extract,apply} --persona …` | `default` config의 최신정보 단정 행 추출 → 표시된 행 삭제 |
 | E | `step_e_boost apply --persona … [--force-download]` | 2026-09-03 보강 — 누출 발화 재표현·안정 상식 검색 행 무호출 전환·기억 창작 재작성·신규 tools 215행/default 20행 (`authored/boost_seeds.json` + `boost_<persona>.json`, 멱등). `leaks`는 배터리 발화 누출 목록, `render`는 Qwen 챗 템플릿 렌더 검사 |
+| J | `step_j_jarvis_only {build,generate,assemble,push}` | 2026-09-04 **자비스 전용(페르소나 없음) 공개 데이터셋** `MelissaJ/OpenMascotAI_Jarvis` — 루시아 tools config에서 캐릭터 이름을 지우고(`마스코트`/`내`) 어시스턴트 발화 전부를 **순정 llama-server**(LoRA 없음, MTP 끔·4슬롯 권장)로 중립 존댓말 재생성(재개 가능, 검증 실패 행은 제외). README는 `authored/jarvis_only_README.md` |
+| N2 | `make_jarvis_notebooks [--dry-run]` | 루시아 자비스 노트북 2종에서 자비스 전용 노트북(`Qwen38_Jarvis_unsloth_gguf.ipynb`·`Gemma4_Jarvis_unsloth_gguf.ipynb`) 생성 — 데이터셋·어댑터 이름·중립 프롬프트 치환, 대화(default) 데이터 경로 비활성화. 앵커 1회 일치 확인, 코드 셀 구문 검사 |
 | V | `validate` | 푸시 전 불변식 전수 검사(게이트) — 배터리 발화 홀드아웃(검사 8) 포함 |
 | P | `push --persona … --message "…" [--readme-append 노트.md]` | parquet 업로드 + README `num_examples` 갱신, 개정 이력 노트 삽입 (`--dry-run` 지원) |
 | N | `patch_notebooks [--dry-run]`, `patch_notebooks verify` | 학습 노트북 6종에 WEB 상수·증강 분할(0.35/0.15)·system 검사 코드 삽입 |
