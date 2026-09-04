@@ -43,8 +43,9 @@ NEUTRAL_PERSONA = (
     "실패·거부·못 하는 일은 숨기지 않고 그대로 말하고, 하지 않은 일을 했다고 말하지 않습니다.\n"
     "사용자에게 이름이나 특정 호칭을 붙이지 않습니다."
 )
-RULES_FINAL = ("\n\n[답변 규칙]\n- 한두 문장, 존댓말, 줄바꿈 없이. 이모지·마크다운·목록 금지.\n"
+RULES_FINAL = ("\n\n[답변 규칙]\n- 한두 문장(검색 결과 요약은 세 문장까지), 존댓말, 줄바꿈 없이. 이모지·마크다운·목록 금지.\n"
                "- 사용자를 이름이나 호칭으로 부르지 않는다.\n- 도구 결과에 없는 내용을 지어내지 않는다.\n"
+               "- 도구를 더 부르지 말고 지금까지 받은 결과만으로 답한다. 결과가 부족하면 부족하다고 말한다.\n"
                "- 담아야 할 사실: {brief}")
 RULES_SAY = ("\n\n[답변 규칙]\n- 도구를 실행하기 직전에 무엇을 할지 알리는 한마디만 5~25자로 쓴다(예: \"서울 날씨 찾아보겠습니다.\").\n"
              "- 결과를 미리 말하지 않는다. 존댓말, 호칭 없음, 이모지 없음.")
@@ -96,6 +97,15 @@ def brief_for_prompt(brief: str) -> str:
     return brief.split(" — ")[0].strip()
 
 
+def tidy(text: str) -> str:
+    """모델이 사용자 말투를 따라 붙인 웃음·울음 표기(ㅎㅎ·ㅋㅋ·ㅠㅠ)를 떼고 공백을 정리한다 — 거부 대신 정리."""
+    s = re.sub(r"\s*[ㅎㅋㅠㅜ]{2,}", "", text.strip())
+    # 여러 줄·글머리표로 나온 요약은 한 단락으로 합친다(줄바꿈 거부 대신 정리) — 마크다운 강조는 check_final이 거른다
+    s = "\n".join(re.sub(r"^\s*(?:[-•*]|\d+\.)\s+", "", line) for line in s.splitlines())
+    s = re.sub(r"\s*\n+\s*", " ", s)
+    return re.sub(r"\s+([,.!?])", r"\1", s).strip()
+
+
 def check_final(text: str, brief: str, *, is_last: bool = True) -> list:
     """생성된 답변의 결함 — 하드(표식·한자·줄바꿈·길이·마크다운·웃음 표기·규칙 문구 되읽기) + soft(brief 숫자 누락, 마지막 답변만)."""
     flags = []
@@ -107,7 +117,7 @@ def check_final(text: str, brief: str, *, is_last: bool = True) -> list:
     flags += common.check_text(s)
     if "\n" in s:
         flags.append("newline")
-    if len(s) < 8 or len(s) > 240:
+    if len(s) < 8 or len(s) > 320:      # 검색 결과 요약(wc-/jrt-)은 세 문장까지 허용
         flags.append("length")
     if _MD.search(s):
         flags.append("markdown")
@@ -160,7 +170,8 @@ def build():
                 f.write(json.dumps({"id": r["id"], "split": split, "kind": r["kind"], "messages": msgs,
                                     "tools": json.loads(r["tools"]), "tool_names": json.loads(r["tool_names"]),
                                     "final_answer_needed": bool(r["final_answer_needed"]),
-                                    "final_brief": json.loads(r["final_brief"]), "targets": t},
+                                    # brief에 남은 캐릭터 이름도 중립화 — 모델이 brief의 이름을 답변에 옮겨 쓴다
+                                    "final_brief": [neutralize_text(b) for b in json.loads(r["final_brief"])], "targets": t},
                                    ensure_ascii=False) + "\n")
                 n += 1
     print(f"rows {n} | 재생성 대상 {n_targets}(한마디 {n_say}) | 이름 지운 사용자 발화 {n_user_changed} → {ROWS}")
@@ -180,9 +191,19 @@ def _llm(messages: list, tools: list | None, max_tokens: int, temperature: float
     payload = {"messages": messages, "temperature": temperature, "top_p": 0.9, "max_tokens": max_tokens,
                "chat_template_kwargs": {"enable_thinking": False}}
     if tools:
+        # 도구 정의는 앞 턴의 tool_calls 렌더용일 뿐 — 답변 차례에 다시 검색하지 못하게 호출을 막는다
+        # (검색 결과가 빈약한 wc-pos 행에서 모델이 web_search를 또 부르던 실패 61건의 원인)
         payload["tools"] = tools
-    r = requests.post(LLM_URL, json=payload, timeout=300)
-    r.raise_for_status()
+        payload["tool_choice"] = "none"
+    for attempt in range(4):        # 서버가 잠깐 끊겨도(연결 리셋) 행 하나 때문에 전체가 죽지 않게
+        try:
+            r = requests.post(LLM_URL, json=payload, timeout=300)
+            r.raise_for_status()
+            break
+        except (requests.ConnectionError, requests.Timeout) as e:
+            if attempt == 3:
+                raise
+            time.sleep(5 * (attempt + 1))
     c = r.json()["choices"][0]["message"]
     return (c.get("content") or "").strip(), bool(c.get("tool_calls"))
 
@@ -207,12 +228,17 @@ def _regen_row(row: dict, cat: dict) -> dict:
                 prompt = [{"role": "system", "content": NEUTRAL_PERSONA + RULES_SAY},
                           {"role": "user", "content": f"요청: {user.split('[사용자 메시지]')[-1].strip()}\n실행할 도구: {tool} {hint}\n한마디:"}]
                 text, called = _llm(prompt, None, 40, temp)
+                text = tidy(text)
                 flags = check_say(text) + (["tool_call"] if called else [])
             else:
-                system = NEUTRAL_PERSONA + common.JARVIS + common.WEB + RULES_FINAL.format(brief=brief_for_prompt(brief))
+                # 행의 system이 [기억하고 있는 사실] 블록을 품고 있으면(mem-b-*) 생성 프롬프트에도 그대로 싣는다
+                mem_block = msgs[0]["content"][len(common.PERSONA_PLACEHOLDER):-len(common.JARVIS + common.WEB)] \
+                    if msgs[0]["content"].startswith(common.PERSONA_PLACEHOLDER) and msgs[0]["content"].endswith(common.JARVIS + common.WEB) else ""
+                system = NEUTRAL_PERSONA + mem_block + common.JARVIS + common.WEB + RULES_FINAL.format(brief=brief_for_prompt(brief))
                 history = [{"role": "system", "content": system}] + [
                     {k: v for k, v in m.items()} for m in msgs[1:idx]]
                 text, called = _llm(history, tools, 160, temp)
+                text = tidy(text)
                 flags = check_final(text, brief, is_last=(idx == last_idx)) + (["tool_call"] if called else [])
             hard = [f for f in flags if not f.startswith("soft:")]
             if not hard:
