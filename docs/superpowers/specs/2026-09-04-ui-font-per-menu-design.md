@@ -111,3 +111,18 @@ CanvasScaler는 1920×1080 기준 높이 맞춤이라 FHD에서 13pt = 13px 그�
 | 컨텍스트 메뉴 | 고정 168px → **가장 긴 라벨 실측 폭 기반**. `ContextMenuModel.CardWidth(maxLabelWidth, hasCheckColumn)` = 라벨 + 들여쓰기(체크 26/일반 10) + 우측 10 + 패딩 12 + 여유 8, 최소 168(짧은 라벨의 채팅 로그 메뉴는 그대로). 실측은 항목 TMP `GetPreferredValues`, 가로 클램프는 폭 확정 후. NaN·음수면 최소 폭. 테스트 3건. |
 
 검증: EditMode 1553건 중 1552 통과(기준선 Ort 1건), 배치 빌드 Success. 실측 대기.
+
+## 후속 2차 (2026-09-04 실측 피드백 — 가이드 표 겹침)
+
+실측(`Builds/error.png`): 설정 창 가이드 탭의 "시스템 요구 사양" 표가 뭉쳐 겹쳐 보였다.
+원인: 표를 `<mspace=0.6em>` 고정폭 텍스트로 열 맞춰 그리던 방식이 본문 18pt에서 3열 표의 총 폭
+(한글 2칸 환산 ≈ 140칸 × 0.6em × 18 ≈ 1500px)이 내용 영역(~950px)을 넘겨 행마다 줄바꿈되며 열이 뒤섞임.
+같은 화면의 부수 결함: UI 폰트에 없는 이모지(🖥️·⚠️)가 두부 상자로, 인용문 `>` 마커가 그대로 노출.
+
+| 대상 | 변경 |
+|---|---|
+| 파서 `GuideMarkdown` | 표를 텍스트가 아닌 **`GuideBlockKind.Table` 블록**(`Rows`, 0행 = 머리행, 빈 셀로 열 수 맞춤)으로 내보내고 문서 순서(텍스트→표→텍스트)를 지킨다. 셀 `<br>`은 셀 안 줄바꿈으로 유지(고정폭 시절의 공백 접기 폐기). `ColumnWeights(rows)` = 열별 내용 길이(한글 2칸, 셀 안 가장 긴 줄) 비율, 하한 `MinColumnShare` 0.16(하한 열 고정 후 나머지 재분배). 인용문은 첫 헤딩 뒤에서는 `>`만 떼고 내용 유지(안의 목록·본문은 일반 규칙). 이모지·변형 선택자·ZWJ 제거(`EmojiRx`, 뒤따르는 공백 1개 포함). |
+| 렌더러 `GuideDocument` | `BuildTable`: 행 = HorizontalLayoutGroup(간격 16), 셀 = TMP(FontMedium 16, 줄 간격 0) + LayoutElement(min/preferred 0, flexible = 가중치)로 폭은 가중치만으로 분배·높이는 TMP 접힌 높이. 머리행 굵게·TextSecondary + 1px 구분선. |
+| 테스트 | GuideMarkdownTests 27건(표 블록·분할·빈 셀 채움·가중치·셀 줄바꿈·인용문·이모지 신규/교체). |
+
+검증: EditMode 1559건 중 1557 통과 → 인용문 단언식 수정 후 GuideMarkdownTests 27/27(전체 기준선 실패 = Ort 1건), 배치 빌드 Success. 실측 대기.

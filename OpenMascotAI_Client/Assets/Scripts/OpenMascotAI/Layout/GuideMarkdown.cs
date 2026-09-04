@@ -4,8 +4,8 @@ using System.Text.RegularExpressions;
 
 namespace OpenMascotAI.Layout
 {
-    /// <summary>가이드 문서 블록 — 텍스트 한 덩어리 또는 이미지 하나.</summary>
-    public enum GuideBlockKind { Text, Image }
+    /// <summary>가이드 문서 블록 — 텍스트 한 덩어리, 이미지 하나, 또는 표 하나.</summary>
+    public enum GuideBlockKind { Text, Image, Table }
 
     public sealed class GuideBlock
     {
@@ -14,6 +14,8 @@ namespace OpenMascotAI.Layout
         public string Text = "";
         /// <summary>Image 블록의 원본 URL.</summary>
         public string ImageUrl = "";
+        /// <summary>Table 블록: 행 목록(0행 = 머리행). 셀은 TMP 리치 텍스트, 모든 행의 길이가 같다(빈 셀로 채움).</summary>
+        public List<string[]> Rows;
     }
 
     /// <summary>
@@ -25,7 +27,8 @@ namespace OpenMascotAI.Layout
     ///
     /// 이미지는 텍스트 흐름을 끊는 별도 블록으로 뽑는다 — TMP 인라인 스프라이트는 런타임
     /// 다운로드 이미지와 궁합이 나빠서, 텍스트/이미지를 번갈아 쌓는 편이 단순하고 안전하다.
-    /// 표는 TMP에 기능이 없어 &lt;mspace&gt;로 열을 맞춘 고정폭 텍스트로 바꾼다.
+    /// 표는 셀 단위 Table 블록으로 넘긴다 — GUI가 가로 레이아웃으로 진짜 표를 그린다
+    /// (2026-09-04 이전엔 &lt;mspace&gt; 고정폭 텍스트였는데, 본문 18pt에서 내용 폭을 넘겨 열이 겹쳤다).
     /// </summary>
     public static class GuideMarkdown
     {
@@ -47,6 +50,56 @@ namespace OpenMascotAI.Layout
         static readonly Regex ItalicRx = new Regex(@"(?<![*\w])\*(?<t>[^*\n]+)\*(?!\*)");
         static readonly Regex CodeRx = new Regex(@"`(?<t>[^`]+)`");
         static readonly Regex TagRx = new Regex(@"<[^>]+>");
+        // 이모지 — UI 폰트(비트맵 계열)에 글리프가 없어 두부 상자로 찍힌다(2026-09-04 실측 "🖥️ 시스템 요구 사양").
+        // 서로게이트 쌍(U+1F000대 이상)·기호 블록(U+2600~27BF, 2B00~2BFF)·변형 선택자·ZWJ·키캡을 걷어내고
+        // 뒤따르는 공백 하나까지 같이 지워 "  시스템"처럼 앞이 비지 않게 한다.
+        static readonly Regex EmojiRx = new Regex(
+            @"(?:[\uD800-\uDBFF][\uDC00-\uDFFF]|[\u2600-\u27BF\u2B00-\u2BFF\u2300-\u23FF]|[\uFE0F\u200D\u20E3])+\s?");
+
+        /// <summary>표 열 폭 하한(전체 대비 비율) — 짧은 "항목" 열도 이보다 좁아지지 않는다.</summary>
+        public const float MinColumnShare = 0.16f;
+
+        /// <summary>
+        /// 열별 내용 길이(태그 제외, 한글 2칸)로 폭 가중치를 만든다. 합 1. 어떤 열도 <see cref="MinColumnShare"/>
+        /// 아래로 내려가지 않게 바닥을 깐 뒤 다시 정규화한다. 행이 없으면 빈 배열.
+        /// </summary>
+        public static float[] ColumnWeights(List<string[]> rows)
+        {
+            if (rows == null || rows.Count == 0) return new float[0];
+            int cols = 0;
+            foreach (var r in rows) cols = System.Math.Max(cols, r?.Length ?? 0);
+            if (cols == 0) return new float[0];
+            var len = new float[cols];
+            foreach (var r in rows)
+                for (int c = 0; c < (r?.Length ?? 0); c++)
+                {
+                    // 셀 안 줄바꿈은 가장 긴 줄만 센다 — <br>로 나뉜 셀이 폭을 과점하지 않게.
+                    int longest = 0;
+                    foreach (var line in (r[c] ?? "").Split('\n'))
+                        longest = System.Math.Max(longest, VisualLength(line));
+                    len[c] = System.Math.Max(len[c], System.Math.Max(longest, 4));
+                }
+            float total = 0f;
+            foreach (var l in len) total += l;
+            var w = new float[cols];
+            for (int c = 0; c < cols; c++) w[c] = len[c] / total;
+            // 바닥 깔기 — 하한에 걸린 열은 MinColumnShare로 고정하고, 나머지 열이 남은 몫을 비율대로 나눈다.
+            // 한 열을 올리면 다른 열이 새로 하한에 걸릴 수 있어 열 수만큼 반복한다.
+            var floored = new bool[cols];
+            for (int pass = 0; pass < cols; pass++)
+            {
+                bool changed = false;
+                for (int c = 0; c < cols; c++)
+                    if (!floored[c] && w[c] < MinColumnShare) { floored[c] = true; changed = true; }
+                if (!changed) break;
+                int nFloor = 0; float free = 0f;
+                for (int c = 0; c < cols; c++) { if (floored[c]) nFloor++; else free += w[c]; }
+                float rest = 1f - nFloor * MinColumnShare;
+                if (nFloor == cols || free <= 0f) { for (int c = 0; c < cols; c++) w[c] = 1f / cols; return w; }
+                for (int c = 0; c < cols; c++) w[c] = floored[c] ? MinColumnShare : w[c] / free * rest;
+            }
+            return w;
+        }
 
         /// <summary>
         /// 문서 안의 상대 경로를 절대 URL로 바꾼다.
@@ -126,17 +179,10 @@ namespace OpenMascotAI.Layout
             return blocks;
         }
 
+        /// <summary>이미지 사이의 마크다운 덩어리를 Text/Table 블록으로 바꿔 순서대로 덧붙인다.</summary>
         static void AddText(List<GuideBlock> blocks, string chunk)
         {
-            var rich = Convert(chunk);
-            if (string.IsNullOrWhiteSpace(rich)) return;
-            blocks.Add(new GuideBlock { Kind = GuideBlockKind.Text, Text = rich });
-        }
-
-        /// <summary>마크다운 덩어리 → TMP 리치 텍스트.</summary>
-        static string Convert(string chunk)
-        {
-            if (string.IsNullOrWhiteSpace(chunk)) return "";
+            if (string.IsNullOrWhiteSpace(chunk)) return;
             var lines = chunk.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
             var sb = new StringBuilder();
             var table = new List<string[]>();
@@ -148,18 +194,24 @@ namespace OpenMascotAI.Layout
                 var line = raw.Trim();
 
                 // 깃북이 문서 맨 앞에 끼우는 안내 인용문(llms.txt 링크)은 사용자에겐 소음 —
-                // 첫 헤딩 이전의 인용문은 버린다. 본문 중간의 인용문은 그대로 살린다.
-                if (line.StartsWith(">") && !seenHeading) continue;
+                // 첫 헤딩 이전의 인용문은 버린다. 본문 중간의 인용문은 마커('>')만 떼고 내용을 살린다
+                // (실측 2026-09-04: "> ⚠️ **주의사항**" 의 '>'가 그대로 찍혔다). 인용문 안 목록·본문은
+                // 아래 일반 규칙을 그대로 탄다.
+                if (line.StartsWith(">"))
+                {
+                    if (!seenHeading) continue;
+                    line = line.TrimStart('>').Trim();
+                }
 
-                // 표 — 연속된 | 행을 모아 한 번에 그린다.
+                // 표 — 연속된 | 행을 모아 Table 블록 하나로 넘긴다. 셀 안 <br>은 StripTags가 줄바꿈으로 살린다
+                // (셀이 스스로 접히는 진짜 표라 줄바꿈이 열을 어긋내지 않는다).
                 if (line.StartsWith("|"))
                 {
-                    // 표 칸 안의 <br>은 공백으로 접는다 — 줄바꿈이 들어가면 고정폭 열이 어긋난다.
-                    var cells = SplitRow(Regex.Replace(line, @"<br\s*/?>", " ", RegexOptions.IgnoreCase));
+                    var cells = SplitRow(line);
                     if (!IsDivider(cells)) table.Add(cells);
                     continue;
                 }
-                FlushTable(sb, table);
+                FlushTable(blocks, sb, table);
 
                 if (line.Length == 0) { sb.Append('\n'); continue; }
                 if (IsRule(line)) continue;               // --- 구분선은 여백으로 흡수
@@ -186,8 +238,17 @@ namespace OpenMascotAI.Layout
 
                 sb.Append(Inline(line)).Append('\n');
             }
-            FlushTable(sb, table);
-            return Clean(sb.ToString());
+            FlushTable(blocks, sb, table);
+            FlushText(blocks, sb);
+        }
+
+        /// <summary>모아둔 리치 텍스트를 Text 블록으로 내보낸다(비어 있으면 생략).</summary>
+        static void FlushText(List<GuideBlock> blocks, StringBuilder sb)
+        {
+            var rich = Clean(sb.ToString());
+            sb.Clear();
+            if (string.IsNullOrWhiteSpace(rich)) return;
+            blocks.Add(new GuideBlock { Kind = GuideBlockKind.Text, Text = rich });
         }
 
         static int HeadingLevel(string line)
@@ -221,37 +282,26 @@ namespace OpenMascotAI.Layout
             return cells.Length > 0;
         }
 
-        /// <summary>모아둔 표 행을 고정폭으로 열 맞춰 출력한다. TMP에는 표가 없어
-        /// &lt;mspace&gt;로 글자 폭을 고정해야 열이 어긋나지 않는다.</summary>
-        static void FlushTable(StringBuilder sb, List<string[]> rows)
+        /// <summary>모아둔 표 행을 Table 블록으로 내보낸다. 앞서 쌓인 텍스트는 먼저 Text 블록으로 끊어
+        /// 문서 순서(텍스트 → 표 → 텍스트)를 지킨다. 짧은 행은 빈 셀로 채워 열 수를 맞춘다.</summary>
+        static void FlushTable(List<GuideBlock> blocks, StringBuilder sb, List<string[]> rows)
         {
             if (rows.Count == 0) return;
+            FlushText(blocks, sb);
             int cols = 0;
             foreach (var r in rows) cols = System.Math.Max(cols, r.Length);
-            var width = new int[cols];
+            var table = new List<string[]>(rows.Count);
             foreach (var r in rows)
-                for (int c = 0; c < r.Length; c++)
-                    width[c] = System.Math.Max(width[c], VisualLength(Inline(r[c])));
-
-            sb.Append("<mspace=0.6em>");
-            for (int i = 0; i < rows.Count; i++)
             {
-                var r = rows[i];
-                for (int c = 0; c < cols; c++)
-                {
-                    var cell = c < r.Length ? Inline(r[c]) : "";
-                    sb.Append(cell);
-                    int padding = width[c] - VisualLength(cell) + 2;
-                    sb.Append(' ', System.Math.Max(padding, 1));
-                }
-                sb.Append('\n');
-                if (i == 0) sb.Append('\n');   // 머리행과 본문 사이 한 줄
+                var cells = new string[cols];
+                for (int c = 0; c < cols; c++) cells[c] = c < r.Length ? Inline(r[c]).Trim() : "";
+                table.Add(cells);
             }
-            sb.Append("</mspace>");
+            blocks.Add(new GuideBlock { Kind = GuideBlockKind.Table, Rows = table });
             rows.Clear();
         }
 
-        /// <summary>태그를 뺀 글자 수 — 열 맞춤용. 한글은 고정폭에서 두 칸을 차지한다.</summary>
+        /// <summary>태그를 뺀 글자 수 — 열 폭 가중치용. 한글은 두 칸으로 센다.</summary>
         static int VisualLength(string s)
         {
             var plain = TagRx.Replace(s, "");
@@ -265,6 +315,7 @@ namespace OpenMascotAI.Layout
         {
             if (string.IsNullOrEmpty(s)) return "";
             s = StripTags(s);
+            s = EmojiRx.Replace(s, "");
             // 깃북은 별표·물결 등을 이스케이프해 보낸다(실측 "\*\*히요리 에디션\*\*").
             // 서식 변환 전에 풀어야 굵게/기울임이 제대로 잡히고 역슬래시도 안 남는다.
             s = Regex.Replace(s, @"\\([\\`*_{}\[\]()#+\-.!~|])", "$1");

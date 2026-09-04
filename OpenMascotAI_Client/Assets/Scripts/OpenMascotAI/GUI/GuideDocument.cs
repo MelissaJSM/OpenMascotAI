@@ -56,6 +56,7 @@ namespace OpenMascotAI.GUI
         const string CacheFile = "guide_cache.md";
         const string ImageCacheFile = "guide_images.txt";
         const float ImageMaxHeight = 260f;   // 카드 안에서 이미지가 너무 커지지 않게
+        const float TableCellGap = 16f;      // 표 열 사이 간격
         const int TimeoutSeconds = 10;
 
         RectTransform _content;
@@ -140,6 +141,7 @@ namespace OpenMascotAI.GUI
             foreach (var b in blocks)
             {
                 if (b.Kind == GuideBlockKind.Text) { BuildText(b.Text); continue; }
+                if (b.Kind == GuideBlockKind.Table) { BuildTable(b.Rows); continue; }
                 holders.Add(BuildImagePlaceholder(b));
                 srcUrls.Add(GuideMarkdown.ResolveUrl(DocUrl, b.ImageUrl));
             }
@@ -167,6 +169,59 @@ namespace OpenMascotAI.GUI
         {
             var card = NewCard();
             NewText(card, rich);
+        }
+
+        /// <summary>
+        /// 표 — 행마다 가로 레이아웃, 셀마다 TMP. 열 폭은 내용 길이 가중치(GuideMarkdown.ColumnWeights)로
+        /// 나누고 셀은 스스로 접힌다. 머리행은 굵게 + 아래 구분선. 2026-09-04 실측: 고정폭 텍스트 표가
+        /// 본문 18pt에서 내용 폭을 넘겨 줄바꿈되며 열이 겹쳤다 — 그 대체.
+        /// </summary>
+        void BuildTable(List<string[]> rows)
+        {
+            if (rows == null || rows.Count == 0) return;
+            var card = NewCard();
+            var weights = GuideMarkdown.ColumnWeights(rows);
+            for (int r = 0; r < rows.Count; r++)
+            {
+                var rowGo = new GameObject(r == 0 ? "Header" : "Row", typeof(RectTransform));
+                var rowRt = (RectTransform)rowGo.transform;
+                rowRt.SetParent(card, false);
+                var hlg = rowGo.AddComponent<HorizontalLayoutGroup>();
+                hlg.spacing = TableCellGap;
+                hlg.childAlignment = TextAnchor.UpperLeft;
+                hlg.childControlWidth = true;
+                hlg.childControlHeight = true;
+                hlg.childForceExpandWidth = true;
+                hlg.childForceExpandHeight = false;
+
+                var cells = rows[r];
+                for (int c = 0; c < cells.Length; c++)
+                {
+                    var t = NewText(rowRt, r == 0 ? "<b>" + cells[c] + "</b>" : cells[c]);
+                    t.fontSize = UiTheme.FontMedium;   // 표는 본문(18)보다 한 단계 촘촘하게 — 셀 줄바꿈을 줄인다
+                    t.lineSpacing = 0f;
+                    t.paragraphSpacing = 0f;
+                    if (r == 0) t.color = UiTheme.TextSecondary;
+                    // 폭은 가중치(flexible)만으로 나눈다 — LayoutElement(우선순위 1)가 TMP의 preferredWidth(0)를 덮어
+                    // 긴 셀이 폭을 독점하지 못하게 하고, 높이는 -1로 두어 TMP의 접힌 높이를 그대로 쓴다.
+                    var le = t.gameObject.AddComponent<LayoutElement>();
+                    le.minWidth = 0f;
+                    le.preferredWidth = 0f;
+                    le.flexibleWidth = c < weights.Length ? weights[c] : 1f;
+                }
+
+                if (r == 0)
+                {
+                    var line = new GameObject("HeaderRule", typeof(RectTransform), typeof(Image));
+                    line.transform.SetParent(card, false);
+                    var li = line.GetComponent<Image>();
+                    li.color = UiTheme.SurfaceBorder;
+                    li.raycastTarget = false;
+                    var lle = line.AddComponent<LayoutElement>();
+                    lle.minHeight = 1f;
+                    lle.preferredHeight = 1f;
+                }
+            }
         }
 
         RectTransform BuildImagePlaceholder(GuideBlock block)

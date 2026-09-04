@@ -82,13 +82,63 @@ namespace OpenMascotAI.Layout.Tests
         }
 
         [Test]
-        public void Table_IsRenderedAsMonospacedRows()
+        public void Table_BecomesTableBlock_WithHeaderAndRows()
         {
-            const string md = "| 항목 | 최소 |\n| --- | --- |\n| RAM | 8GB |";
-            var t = TextOf(md);
-            Assert.That(t, Does.Contain("<mspace"), "표는 열을 맞추기 위해 고정폭으로 그린다");
-            Assert.That(t, Does.Contain("항목").And.Contain("RAM").And.Contain("8GB"));
-            Assert.That(t, Does.Not.Contain("---"), "구분행은 그대로 노출되면 안 된다");
+            // 2026-09-04 실측: 본문 18pt에서 <mspace> 고정폭 표가 내용 폭을 넘겨 줄바꿈되며 열이 겹쳤다.
+            // 표는 텍스트가 아니라 셀 단위 블록으로 넘겨 GUI가 진짜 표(가로 레이아웃)로 그린다.
+            const string md = "| 항목 | 최소 |\n| --- | --- |\n| RAM | **8GB** |";
+            var blocks = GuideMarkdown.Parse(md);
+            var table = blocks.SingleOrDefault(b => b.Kind == GuideBlockKind.Table);
+            Assert.That(table, Is.Not.Null, "표는 Table 블록이 돼야 한다");
+            Assert.That(table.Rows.Count, Is.EqualTo(2), "구분행(---)은 행이 아니다");
+            Assert.That(table.Rows[0], Is.EqualTo(new[] { "항목", "최소" }), "0행 = 머리행");
+            Assert.That(table.Rows[1][0], Is.EqualTo("RAM"));
+            Assert.That(table.Rows[1][1], Is.EqualTo("<b>8GB</b>"), "셀 안 인라인 서식은 유지");
+            Assert.That(TextOf(md), Does.Not.Contain("<mspace"), "고정폭 텍스트 표는 더 쓰지 않는다");
+        }
+
+        [Test]
+        public void Table_SplitsSurroundingText_IntoSeparateBlocks()
+        {
+            const string md = "앞 문단\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n뒤 문단";
+            var blocks = GuideMarkdown.Parse(md);
+            Assert.That(blocks.Select(b => b.Kind),
+                Is.EqualTo(new[] { GuideBlockKind.Text, GuideBlockKind.Table, GuideBlockKind.Text }));
+            Assert.That(blocks[0].Text, Does.Contain("앞 문단"));
+            Assert.That(blocks[2].Text, Does.Contain("뒤 문단"));
+        }
+
+        [Test]
+        public void Table_RaggedRows_ArePaddedToColumnCount()
+        {
+            const string md = "| a | b | c |\n| --- | --- | --- |\n| 1 | 2 |";
+            var table = GuideMarkdown.Parse(md).Single(b => b.Kind == GuideBlockKind.Table);
+            Assert.That(table.Rows[1].Length, Is.EqualTo(3), "짧은 행은 빈 셀로 채워 열 수를 맞춘다");
+            Assert.That(table.Rows[1][2], Is.EqualTo(""));
+        }
+
+        [Test]
+        public void ColumnWeights_FollowContentLength_WithFloor()
+        {
+            // 짧은 "항목" 열은 좁게, 긴 사양 열은 넓게 — 단 어떤 열도 MinColumnShare 아래로는 안 내려간다.
+            var rows = new System.Collections.Generic.List<string[]>
+            {
+                new[] { "항목", "최소 사양 (Minimum)", "권장 사양 (Recommended)" },
+                new[] { "CPU", "Intel Core i3 / AMD Ryzen 3 이상 (듀얼 코어 이상 필수)", "Intel Core i5 / AMD Ryzen 5 이상" },
+            };
+            var w = GuideMarkdown.ColumnWeights(rows);
+            Assert.That(w.Length, Is.EqualTo(3));
+            Assert.That(w.Sum(), Is.EqualTo(1f).Within(0.001f), "가중치 합 = 1");
+            Assert.That(w[0], Is.LessThan(w[1]).And.LessThan(w[2]), "짧은 열이 좁다");
+            Assert.That(w[0], Is.GreaterThanOrEqualTo(GuideMarkdown.MinColumnShare - 0.001f), "하한");
+            Assert.That(w[1], Is.GreaterThan(w[2]), "가장 긴 내용의 열이 가장 넓다");
+        }
+
+        [Test]
+        public void ColumnWeights_EmptyOrNull_ReturnsEmpty()
+        {
+            Assert.That(GuideMarkdown.ColumnWeights(null), Is.Empty);
+            Assert.That(GuideMarkdown.ColumnWeights(new System.Collections.Generic.List<string[]>()), Is.Empty);
         }
 
         [Test]
@@ -131,12 +181,39 @@ namespace OpenMascotAI.Layout.Tests
         }
 
         [Test]
-        public void TableCell_LineBreak_BecomesSpace_NotNewline()
+        public void TableCell_LineBreak_BecomesNewline_InsideCell()
         {
-            // 표 칸 안의 <br>이 줄바꿈이 되면 고정폭 열 정렬이 무너진다.
+            // 실측: "<p>Intel Core i3 …<br>(듀얼 코어 이상 필수)</p>" — 셀이 스스로 접히는 진짜 표라
+            // <br>은 셀 안 줄바꿈으로 살린다(고정폭 표 시절엔 열 정렬 때문에 공백으로 접었다).
             const string md = "| 항목 | 값 |\n| --- | --- |\n| CPU | <p>i5 이상<br>쿼드 코어</p> |";
+            var table = GuideMarkdown.Parse(md).Single(b => b.Kind == GuideBlockKind.Table);
+            Assert.That(table.Rows[1][1], Is.EqualTo("i5 이상\n쿼드 코어"));
+            Assert.That(table.Rows[1][1], Does.Not.Contain("<p>"), "HTML 태그는 제거");
+        }
+
+        [Test]
+        public void Blockquote_AfterHeading_KeepsContent_DropsMarker()
+        {
+            // 실측: "> (경고 이모지) **주의사항**\n>\n> * 본 프로그램은 …" — '>'가 그대로 화면에 찍혔다(2026-09-04).
+            const string md = "# 제목\n\n> **주의사항**\n>\n> * 첫째 항목\n> 본문 줄";
             var t = TextOf(md);
-            Assert.That(t, Does.Contain("i5 이상 쿼드 코어"), "표 칸 줄바꿈은 공백으로 접혀야 한다");
+            Assert.That(t, Does.Contain("<b>주의사항</b>"));
+            Assert.That(t, Does.Contain("· 첫째 항목"), "인용문 안 목록도 목록으로");
+            Assert.That(t, Does.Contain("본문 줄"));
+            // 태그 끝(</size>)의 '>'는 줄 끝에 올 수 있으니 줄 머리만 본다.
+            Assert.That(t.Split('\n').Any(l => l.TrimStart().StartsWith(">")), Is.False, "인용 마커가 줄 머리에 남으면 안 된다");
+        }
+
+        [Test]
+        public void Emoji_IsStripped_FontHasNoGlyph()
+        {
+            // 실측: "### (모니터 이모지) 시스템 요구 사양", "> (경고 이모지) 주의사항" — UI 폰트에 이모지 글리프가 없어
+            // 두부 상자로 찍힌다(2026-09-04). 서로게이트 쌍·U+2600대 기호·변형 선택자(FE0F)를 걷어낸다.
+            var t = TextOf("### \uD83D\uDDA5\uFE0F 시스템 요구 사양\n\n\u26A0\uFE0F 주의 \uD83D\uDCD8 안내");
+            Assert.That(t, Does.Contain("시스템 요구 사양").And.Contain("주의").And.Contain("안내"));
+            Assert.That(t, Does.Not.Contain("\uD83D").And.Not.Contain("\u26A0").And.Not.Contain("\uFE0F"),
+                "이모지·변형 선택자는 제거");
+            Assert.That(t, Does.Not.Contain("<b> 시스템"), "이모지 뒤 공백이 앞에 남지 않는다");
         }
 
         [Test]
@@ -226,7 +303,8 @@ namespace OpenMascotAI.Layout.Tests
             var all = TextOf(md);
             Assert.That(all, Does.Contain("Project Lucia 가이드북"));
             Assert.That(all, Does.Contain("· 항목 하나"));
-            Assert.That(all, Does.Contain("i5"));
+            var table = blocks.Single(b => b.Kind == GuideBlockKind.Table);
+            Assert.That(table.Rows[1][1], Is.EqualTo("i5"));
         }
     }
 }
