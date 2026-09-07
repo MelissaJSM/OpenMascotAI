@@ -59,7 +59,8 @@ def effective_split_mode(setting: str, backend_name: str, active_gpu_count: int)
     """실제로 llama-server에 넘길 --split-mode.
 
     row(텐서 병렬)는 CUDA + 활성 GPU 2장 이상에서만 — Vulkan은 row 분할(split buffer)
-    미구현으로 즉사하므로 layer로 강등한다(스펙 2026-09-07 §4-3)."""
+    미구현으로 즉사하므로 layer로 강등한다(스펙 2026-09-07 §4-3).
+    호출자는 normalize_split_mode(setting)과 이 결과를 비교해 강등 여부를 로그로 남긴다."""
     if normalize_split_mode(setting) == "row" and backend_name == "cuda" and active_gpu_count >= 2:
         return "row"
     return "layer"
