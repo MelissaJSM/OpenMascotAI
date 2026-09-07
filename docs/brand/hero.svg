@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="400" viewBox="0 0 1280 400">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#7C5CFF"/><stop offset="1" stop-color="#4F8CFF"/></linearGradient></defs>
+  <rect width="1280" height="400" fill="#181A21"/>
+  <g transform="translate(120 88) scale(0.875)">
+    <path d="M72 70h112a26 26 0 0 1 26 26v52a26 26 0 0 1-26 26h-62l-34 30v-30h-16a26 26 0 0 1-26-26V96a26 26 0 0 1 26-26z" fill="url(#g)"/>
+    <circle cx="106" cy="122" r="11" fill="#FFFFFF"/><circle cx="150" cy="122" r="11" fill="#FFFFFF"/>
+  </g>
+  <text x="400" y="178" font-family="'Segoe UI Variable Display','Segoe UI','Malgun Gothic',sans-serif" font-size="72" font-weight="600" fill="#E8EAF2" letter-spacing="-1">OpenMascotAI</text>
+  <text x="402" y="228" font-family="'Segoe UI Variable Display','Segoe UI','Malgun Gothic',sans-serif" font-size="26" fill="#8B93A1">바탕화면 위의 Live2D / VRM 컴패니언 · 모든 AI 추론은 로컬 GPU에서</text>
+  <g transform="translate(402 272)"><g transform="scale(0.22)"><rect width="256" height="256" rx="58" fill="#7C5CFF"/><path d="M72 70h112a26 26 0 0 1 26 26v52a26 26 0 0 1-26 26h-62l-34 30v-30h-16a26 26 0 0 1-26-26V96a26 26 0 0 1 26-26z" fill="#FFFFFF"/><circle cx="106" cy="122" r="11" fill="#7C5CFF"/><circle cx="150" cy="122" r="11" fill="#7C5CFF"/></g><text x="72" y="38" font-family="'Segoe UI Variable Display','Segoe UI','Malgun Gothic',sans-serif" font-size="24" fill="#E8EAF2">Client <tspan fill="#8B93A1">· Unity 6 · Windows</tspan></text><g transform="translate(400 0)"><g transform="scale(0.22)"><rect width="256" height="256" rx="58" fill="#262A33"/><path d="M72 70h112a26 26 0 0 1 26 26v52a26 26 0 0 1-26 26h-62l-34 30v-30h-16a26 26 0 0 1-26-26V96a26 26 0 0 1 26-26z" fill="none" stroke="#4F8CFF" stroke-width="14" stroke-linejoin="round"/><circle cx="106" cy="122" r="11" fill="#4F8CFF"/><circle cx="150" cy="122" r="11" fill="#4F8CFF"/></g><text x="72" y="38" font-family="'Segoe UI Variable Display','Segoe UI','Malgun Gothic',sans-serif" font-size="24" fill="#E8EAF2">Server <tspan fill="#8B93A1">· FastAPI · llama.cpp</tspan></text></g></g>
+</svg>

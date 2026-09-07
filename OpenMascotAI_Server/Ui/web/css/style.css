@@ -71,10 +71,9 @@ a { color: var(--accent); }
 }
 
 #logo {
-  width: 100%;
+  width: 96px;
   height: auto;
-  border-radius: var(--radius);
-  margin-bottom: 12px;
+  margin: 6px auto 14px;
   display: block;
 }
 

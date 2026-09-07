@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OpenMascotAI — 관리 패널</title>
 <link rel="stylesheet" href="css/style.css">
-<link rel="icon" href="img/sample.png">
+<link rel="icon" type="image/png" href="img/openmascotai_server_icon.png">
 </head>
 <body>
 <div id="app">
   <nav id="sidebar">
-    <img id="logo" src="img/sample.png" alt="Lucia">
+    <img id="logo" src="img/openmascotai_mark.png" alt="OpenMascotAI">
     <div id="update-banner" class="hidden">
       <span>새 버전 <b id="update-banner-ver"></b></span>
       <button id="update-banner-go" class="accent">업데이트 탭</button>
@@ -44,10 +44,8 @@
          외부 라이브러리/모델 목록은 requirements.txt·Core/manager/registry.py·Lib/ 기준으로 유지한다. -->
     <section id="tab-about" class="tab">
       <div class="card" style="text-align:center">
-        <h3 style="margin-bottom:12px">OpenMascotAI - Server</h3>
-        <img src="img/sample.png" alt="루시아 발렌타인"
-             title="이 아이는 루시아 발렌타인 이라고 합니다."
-             style="width:291px;max-width:100%;border-radius:8px;border:1px solid var(--border)">
+        <img src="img/openmascotai_about.png" alt="OpenMascotAI Server"
+             style="width:640px;max-width:100%;margin:0 auto;display:block;border-radius:var(--radius)">
         <p style="margin:12px 0 0;font-size:14px;color:var(--muted)">
           Live2D / VRM 데스크톱 컴패니언 <b>OpenMascotAI</b>의 로컬 백엔드 — LLM 대화 · 음성인식(ASR) · 음성합성(TTS) ·
           감정 분석 · 화면 관찰 · 웹 검색(RAG)을 모두 로컬 GPU(Vulkan)에서 처리합니다.

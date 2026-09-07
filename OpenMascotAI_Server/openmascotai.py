@@ -31,8 +31,8 @@ WINDOW_TITLE = "OpenMascotAI — 관리 패널"
 APP_USER_MODEL_ID = "openmascotai.server.1.0"   # 작업표시줄 아이콘 분리용 고유 ID
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-# 창 아이콘 — Ui/web/img/sample.png에서 만들어 둔 멀티사이즈(16~256) 아이콘
-WINDOW_ICON = os.path.join(BASE_DIR, "Ui", "web", "img", "lucia.ico")
+# 창 아이콘 — docs/brand/generate.py가 만든 멀티사이즈(16~256) 서버 아이콘
+WINDOW_ICON = os.path.join(BASE_DIR, "Ui", "web", "img", "openmascotai_server.ico")
 ICO_MAGIC = b"\x00\x00\x01\x00"   # ICONDIR 헤더 (reserved=0, type=1)
 
 

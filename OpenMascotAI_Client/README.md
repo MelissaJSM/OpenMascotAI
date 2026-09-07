@@ -1,5 +1,7 @@
 # OpenMascotAI (Client)
 
+<p align="center"><img src="../docs/brand/hero.png" alt="OpenMascotAI" width="960"></p>
+
 **OpenMascotAI**는 바탕화면 위에 Live2D / VRM 캐릭터가 상주하며 사용자와 실시간으로 대화하는 **Windows 데스크톱 컴패니언**입니다.
 Unity 6 기반 클라이언트로, 모든 AI 추론(LLM · 음성인식 · 음성합성 · 감정 분석 · 화면 관찰 · 웹 검색)은 함께 배포되는
 [OpenMascotAI Server](../OpenMascotAI_Server/README.md)가 로컬 GPU에서 처리하고, 클라이언트는 캐릭터 표현과 입출력(텍스트·마이크·화면·알림)을 담당합니다.
