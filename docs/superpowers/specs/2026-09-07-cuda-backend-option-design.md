@@ -41,10 +41,10 @@ LLM·ASR·컨셉 생성이 CUDA로 뜨고, 상태에 "CUDA 13.3 (자동)"이 표
 
 | 결정 | 선택 | 근거 |
 |---|---|---|
-| CUDA 버전 | 드라이버 버전으로 자동 선택(580 이상 13.3, 528 이상 12.4, 미만 불가) | 사용자가 버전을 몰라도 되고 Pascal 등 구형 카드도 살림. RTX 50은 13.3에서 네이티브 커널 |
+| CUDA 버전 | 드라이버 버전으로 자동 선택(`580.88` 이상 13.3, `528.33` 이상 12.4, 미만 불가) | 사용자가 버전을 몰라도 되고 Pascal 등 구형 카드도 살림. RTX 50은 13.3에서 네이티브 커널. NVIDIA 최소 드라이버는 major만이 아니라 minor까지 고정돼 있어(528.02·528.24 등 major만 528대인 구버전이 실재) `(major, minor)` 튜플로 비교한다 |
 | 백엔드 결정 | 설정 `자동/Vulkan/CUDA`, 기본 자동 | 자동으로 대부분 NVIDIA 사용자가 이득을 보고, 문제 시 Vulkan으로 되돌릴 수 있음 |
 | 혼합 GPU | 자동은 선택 GPU가 전부 NVIDIA일 때만 CUDA. CUDA 강제 + 비NVIDIA 혼합은 기동 전 오류 | CUDA는 NVIDIA만 보이므로 혼합 시 AMD·Intel 카드가 조용히 빠지는 일을 막음 |
-| CUDA 다운로드 대상 | Windows + NVIDIA 감지 + 드라이버 528 이상일 때만 활성 | 비NVIDIA PC에 약 650MB 낭비 방지. 나중에 카드를 바꾸면 라이브러리 탭에서 받으면 됨 |
+| CUDA 다운로드 대상 | Windows + NVIDIA 감지 + 드라이버 528.33 이상일 때만 활성 | 비NVIDIA PC에 약 650MB 낭비 방지. 나중에 카드를 바꾸면 라이브러리 탭에서 받으면 됨 |
 | 텐서 병렬 | 설정 `layer/row`, 기본 `layer`. CUDA + GPU 2장 이상일 때만 활성 | PCIe 환경에서 row는 프롬프트 처리는 빠르나 토큰 생성이 느려지는 경우가 흔해 무조건 켜면 위험 |
 | main GPU | 선택 목록 첫 GPU(`--main-gpu 0`) 고정 | main GPU 선택 UI는 범위 밖 |
 | 폴백 | 자동 모드에서만 Vulkan으로 1회 재시도. 강제 CUDA는 진단 메시지와 함께 실패 | 첫 실행부터 막히는 경험을 피하되, 사용자가 명시한 선택은 존중 |
@@ -98,16 +98,24 @@ minor = (v >> 14) & 0xFF
 순수 함수:
 
 - `decode_nvidia_driver(raw: int) -> tuple[int, int]`
-- `pick_cuda_version(major: int) -> str | None`: 580 이상 `"13.3"`, 528 이상 `"12.4"`,
-  미만 `None`.
-- `cuda_availability(gpus) -> CudaAvailability(version: str | None, reason: str)`:
-  NVIDIA GPU가 하나도 없으면 `(None, "NVIDIA GPU 없음")`, 있으나 기준 미달이면
-  `(None, "NVIDIA 드라이버 528 이상 필요 (현재 5xx)")`, 충족하면 `(version, "")`.
-  NVIDIA가 여러 장이면 가장 낮은 드라이버 major 기준(보통 동일).
+- `pick_cuda_version(major: int, minor: int = 0) -> str | None`: `(major, minor)`가
+  `CUDA_13_MIN_DRIVER = (580, 88)` 이상이면 `"13.3"`, `CUDA_12_MIN_DRIVER = (528, 33)`
+  이상이면 `"12.4"`, 미만은 `None`. major 단독 비교는 minor까지 고정된 NVIDIA 최소
+  드라이버 표에서 오탐(528.02를 가능으로 오판)을 내므로 튜플로 비교한다.
+- `cuda_availability(gpus) -> CudaAvailability(version, reason, driver_major, driver_minor)`:
+  NVIDIA GPU가 하나도 없으면 `(None, "NVIDIA GPU 없음", 0, 0)`, 있으나 기준 미달이면
+  `(None, "NVIDIA 드라이버 528.33 이상 필요 (현재 500.00)", major, minor)`, 충족하면
+  `(version, "", major, minor)`. NVIDIA가 여러 장이면 가장 낮은 `(major, minor)`
+  기준(보통 동일). `driver_major`/`driver_minor`는 UI·로그가 판정 근거를 그대로
+  보여줄 수 있도록 함께 싣는다.
 
 `gpu_info._build_info`가 내보내는 dict에 `gpu_uuid`(하이픈 포함 표준 문자열
 `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`)와 `gpu_driver_raw`(원시 `driverVersion`)를
-추가한다. 두 값은 웹 GPU 목록 API에도 그대로 실린다.
+추가한다. `deviceUUID`를 못 읽었거나 전부 0바이트면 `gpu_uuid`는 `None`이다 —
+드라이버가 `VK_KHR_external_memory_capabilities`를 안 채우는 경우가 있고,
+0으로 채워진 UUID를 `GPU-00000000-...`로 넘기면 CUDA가 조용히 엉뚱한 장치를
+잡는 것이 아니라 기동 실패로 끝나므로 "없음"으로 명시해 상위에서 걸러낸다.
+두 값은 웹 GPU 목록 API에도 그대로 실린다.
 
 ### 3-4. 설치 (`binaries.py`)
 
@@ -121,8 +129,19 @@ minor = (v >> 14) & 0xFF
   평평하다.
 - CUDA 설치 완료 판정: `llama-server.exe`와 `cudart64_*.dll`이 모두 있을 때.
   cudart가 없으면 `find_installed`는 그 폴더를 "미완성"으로 보고 무시한다.
-- cudart 보관: 빌드 번호가 없으므로 `Lib/LlamaCpp/cudart-<버전>.zip`으로 한 번
-  받아 두고 이후 빌드 설치 때 재사용한다. 다운로드 잡은 이 파일이 존재하고
+- 이미 완전한 해제본이 있으면 `install_from_archive`는 해제를 건너뛰므로
+  `companion_path` 없이 다시 불러도 성공한다(멱등). 동반 아카이브 요구는 실제로
+  풀어야 할 때만 건다.
+- 두 zip 중 어느 쪽이 손상됐는지 오류 문구가 지목한다 — cudart가 깨졌으면
+  cudart 파일명을 담아 "런타임 아카이브(cudart)가 손상된 것 같습니다"로 보고하고
+  본체·cudart 아카이브와 구버전 설치본을 모두 남긴다.
+- 표시용 조회는 `find_installed_exe`가 따로 맡는다 — `find_installed`는 설치·정리
+  판정용이라 아카이브만 있는(아직 안 푼) 신버전을 최고 빌드로 보므로, 라이브러리
+  탭 제목·상태 표시가 그것을 쓰면 멀쩡한 구버전 설치본이 "미설치"로 사라진다.
+- cudart 보관: 빌드 번호가 없으므로 릴리즈 파일명 그대로
+  `Lib/LlamaCpp/cudart-llama-bin-win-cuda-<버전>-x64.zip`으로 한 번 받아 두고 이후
+  빌드 설치 때 재사용한다(파일명에 버전이 있어 12.4·13.3 cudart가 공존해도
+  `find_companion_archive`가 자기 버전만 고른다). 다운로드 잡은 이 파일이 존재하고
   `archive_readable`이면 cudart 다운로드를 건너뛴다. 사용자가 다른 CUDA 버전으로
   넘어가면(드라이버 업데이트로 12.4 → 13.3) 새 버전의 cudart를 받고, 구버전 cudart
   zip과 구버전 접두어 폴더는 `cleanup_old_builds`가 "현재 백엔드와 접두어가 같은
@@ -136,22 +155,40 @@ minor = (v >> 14) & 0xFF
 
 - `LlamaCpp`(Vulkan) 항목은 그대로.
 - `LlamaCppCuda` 항목을 추가한다. `kind="latest_release"`, `save_dir`은 같은
-  `Lib/LlamaCpp`. `enabled`는 `system == "Windows"`이고
-  `cuda_availability(gpus).version`이 있을 때만 `True`. 비활성 사유는
-  `cuda_availability`의 `reason`을 그대로 쓴다. 라벨은 판정된 버전을 포함해
-  `"llama.cpp (CUDA 13.3)"`.
-- `build_essential_registry`는 GPU 목록을 인자로 받는다(테스트 주입 용이). 호출부는
-  `gpu_info.get_all_vram_info()` 결과를 넘긴다.
-- `_make_latest_release_job`은 항목의 백엔드에 맞는 URL을 받고, CUDA면 본체 → cudart
-  순서로 두 파일을 받은 뒤 `install_from_archive(backend=cuda)`를 호출한다. 진행률은
-  두 파일 합산 바이트 기준이다. `already_installed`는 같은 빌드의 CUDA 폴더가
+  `Lib/LlamaCpp`, `cuda_version` 필드로 받을 버전을 들고 있다(잡 종류는 이 값이
+  비었는지로 갈린다 — `cuda_version`이 있으면 `CudaReleaseJob`). `enabled`는
+  `system == "Windows"`이고 `cuda_availability(gpus).version`이 있을 때만 `True`.
+  비활성 사유는 `cuda_availability`의 `reason`을 그대로 쓴다. 라벨은 판정된 버전을
+  포함해 `"llama.cpp (CUDA 13.3)"`.
+- `build_essential_registry(system=None, gpus=None)`는 GPU 목록을 인자로 받는다
+  (테스트 주입 용이). `gpus=None`은 "NVIDIA 없음"으로 취급해 CUDA 항목을 비활성한다 —
+  호출부가 목록을 명시적으로 넘기지 않으면 조용히 활성되는 일이 없다.
+- GPU 열거는 기동 시 한 번만 한다. `Core/manager/app.py`가 `startup_gpus =
+  gpu_info.get_all_vram_info()`로 한 번 뽑아 `DownloadManager(bus, save_dir,
+  gpus=startup_gpus)`와 `startup_checks.log_essential_check(gpus=startup_gpus)`에
+  같은 목록을 넘긴다 — `gpu_info`는 단일 스레드 계약이라 백엔드 판정을 위해 열거를
+  더 늘리면 안 된다.
+- CUDA 잡(`CudaReleaseJob`)은 본체 → cudart 순서로 두 파일을 받은 뒤
+  `install_from_archive(backend=cuda, companion_path=cudart)`를 호출한다. 진행률은
+  파일별이다 — 본체 0~100%가 흐른 뒤 경계에서 `total`·속도·ETA를 리셋하고 cudart가
+  다시 0~100%로 흐른다(합산 바이트가 아니다. cudart는 Content-Length가 따로 오고
+  건너뛸 수도 있어 합산 총량을 미리 알 수 없다). cudart URL은 본체 URL과 같은
+  릴리즈 조회에서 **먼저 함께 확정한다** — 자산 업로드가 진행 중인 나이틀리처럼
+  cudart가 아직 없는 릴리즈를 본체 250MB를 받은 뒤가 아니라 조회 단계에서 걸러
+  "최신 버전 확인 실패" 안내로 끝낸다. `already_installed`는 같은 빌드의 CUDA 폴더가
   완성돼 있을 때만 참이다.
 - 기존 "전부 다운로드" 버튼이 두 항목을 함께 받는다. 별도 버튼은 두지 않는다.
 - `llama_installed_build()`는 백엔드별로 확장한다:
-  `llama_installed_builds() -> {"vulkan": "b10830" | None, "cuda": "b10830" | None}`.
-  라이브러리 탭 제목은 각 항목이 자기 백엔드 값을 쓴다.
+  `llama_installed_builds() -> {"vulkan": ... , "cuda": ..., "cuda_version": "13.3"|""}`.
+  둘 다 `find_installed_exe`(완전 해제본만) 기준이며, CUDA는 높은 버전부터 훑어
+  처음 찾은 설치본을 쓴다. 라이브러리 탭 제목은 각 항목이 자기 백엔드 값을 쓴다.
 - `essential_check`: `LlamaCpp`는 지금처럼 필수. `LlamaCppCuda`는 점검 목록에
-  "선택" 등급으로 넣어 설치 여부만 보고하고, 없어도 기동을 막지 않는다.
+  "선택" 등급으로 넣어 설치 여부만 보고하고, 없어도 기동을 막지 않는다. 건너뛴
+  사유(NVIDIA 없음·구 드라이버·미설치)는 CUDA에서는 정상 상태이므로 WARNING이
+  아니라 INFO로 남긴다.
+- `.part` 잔재 판정은 백엔드별이다. 두 백엔드가 같은 폴더를 쓰므로 Vulkan
+  다운로드가 남긴 `.part`가 CUDA 항목을 "손상"으로 몰면 안 된다 — 해당 백엔드의
+  본체 정규식과 그 백엔드의 cudart 파일명만 센다.
 
 ## 4. 백엔드 선택·기동·GPU 매핑·분할·폴백
 
@@ -164,22 +201,43 @@ select_backend(setting, gpus, installed, system) -> BackendDecision
 - `setting`: `"auto"` / `"vulkan"` / `"cuda"`.
 - `gpus`: 설정 `LLM.GPU_INDEX`에 해당하는 gpu_info dict 목록(선택 GPU만).
 - `installed`: `{"vulkan": ServerBinary | None, "cuda": ServerBinary | None}`.
-- 반환 `BackendDecision(backend: Backend, binary: ServerBinary | None, reason: str,
-  fallback_allowed: bool, error: str)`. `error`가 비어 있지 않으면 기동 불가다.
+- 반환 `BackendDecision(backend, binary, reason, fallback_allowed, error,
+  vulkan_binary, gpus)`. `error`가 비어 있지 않으면 기동 불가다.
+  `vulkan_binary`는 설치돼 있으면 항상 담긴다 — 폴백이 `resolve`를 다시 부르지 않고
+  (다시 부르면 아카이브 해제·구버전 정리가 재실행된다) 이 바이너리로 바로 재시도한다.
+  `gpus`는 해석된 선택 GPU 튜플로, 분할 모드 판정 등이 CSV를 재파싱하지 않게 한다.
 
 규칙(위에서 아래로 첫 일치):
 
 1. `system != "Windows"` 또는 `setting == "vulkan"` → vulkan. 사유 `"설정"` 또는
    `"이 OS는 Vulkan만 지원"`.
 2. `setting == "cuda"`:
-   - CUDA 미설치 → `error="CUDA 바이너리가 설치되지 않았습니다. 라이브러리 탭에서 llama.cpp (CUDA)를 받으세요"`.
+   - CUDA 미설치 → `error="CUDA 바이너리가 설치되지 않았습니다. 라이브러리 탭에서 llama.cpp (CUDA)를 받으세요"`
+     (준비 중 예외가 있었으면 첫 줄 120자를 괄호로 덧붙인다).
    - 선택 GPU에 비NVIDIA 포함 → `error="CUDA는 NVIDIA GPU만 사용할 수 있습니다. 선택 GPU: <이름들>"`.
+   - 선택 GPU 중 UUID가 없는 것이 있음 → `error="CUDA는 GPU UUID가 있어야 지정할 수 있습니다. UUID 없는 GPU: <이름들>"`.
    - 통과 → cuda, `fallback_allowed=False`, 사유 `"설정"`.
 3. `setting == "auto"`:
-   - CUDA 설치됨 + 선택 GPU가 1장 이상이며 전부 NVIDIA → cuda,
+   - CUDA 설치됨 + 선택 GPU가 1장 이상이며 전부 NVIDIA이고 전부 UUID가 있음 → cuda,
      `fallback_allowed=True`, 사유 `"자동"`.
-   - 그 외 → vulkan, 사유 `"CUDA 미설치"` 또는 `"비NVIDIA GPU 포함"`.
+   - 그 외 → vulkan, 사유 `"CUDA 미설치"`(준비 실패 사유를 괄호로 덧붙임) /
+     `"선택 GPU 없음"` / `"비NVIDIA GPU 포함"` / `"GPU UUID 없음"`.
 4. 어느 경로든 최종 백엔드가 vulkan인데 Vulkan 미설치면 `error`(기존 미설치 문구).
+
+**UUID 없는 GPU를 CUDA 자격에서 뺀 이유**: `CUDA_VISIBLE_DEVICES`는 UUID로만
+지정하므로, 자격 판정에서 통과시키면 기동 직전 `visibility_env`가 `ValueError`로
+터진다. "CUDA를 쓸 수 있다"와 "CUDA env를 만들 수 있다"를 같은 조건으로 묶는다.
+
+기록된 CUDA 준비 실패 사유(`errors["cuda"]`)는 **자동 모드의 `"CUDA 미설치"` 사유와
+강제 CUDA의 미설치 `error`에만** 덧붙인다. 그 외 경로(비NVIDIA·UUID 없음 등)에서는
+사유가 어지러워지므로 붙이지 않는다.
+
+`decide(base_dir, system, setting, gpu_index_csv, all_gpus, resolve)`는 바이너리
+준비까지 맡는 래퍼다. `setting == "vulkan"`이면 CUDA는 `resolve`조차 하지 않는다 —
+사용자가 끈 백엔드의 아카이브를 해제·정리하지 않기 위해서다. `resolve`는 해제·정리를
+동반하므로 `decide`는 순수 조회가 아니라 **기동 경로 전용**이다(상태 표시에 쓰지 말 것).
+지원하지 않는 OS(Windows/Linux 외)는 vulkan 사유 대신 `error="지원하지 않는 OS: ..."`로
+끝난다.
 
 알 수 없는 `setting` 값은 `"auto"`로 취급한다.
 
@@ -193,6 +251,18 @@ visibility_env(decision, gpu_index_csv, all_gpus) -> dict[str, str]
 - cuda: `{"CUDA_VISIBLE_DEVICES": "GPU-<uuid>,GPU-<uuid>"}`. CSV의 인덱스 순서대로
   `all_gpus`에서 `gpu_uuid`를 찾아 나열한다. UUID가 없는 항목(비NVIDIA 등)은 4-1에서
   이미 걸러졌으므로 여기서는 `ValueError`로 방어만 한다.
+- CSV 해석은 `_resolve_csv` 하나로 모은다 — 순서 보존, 중복 제거(첫 등장만),
+  존재하지 않는 인덱스 무시. `select_backend`가 보는 선택 목록(`selected_gpus`)과
+  env가 만드는 목록이 같아야 "CUDA 자격 있음"과 "CUDA env 생성 가능"이 어긋나지 않는다.
+  해석 결과가 비면(CSV가 비었거나 인덱스가 하나도 안 맞으면) 빈 dict를 준다 — 빈
+  `CUDA_VISIBLE_DEVICES`는 "장치 없음"이라 기동이 실패하므로 키 자체를 두지 않는다.
+
+기동 env 조립은 `apply_backend_env(base_env, decision, gpu_index_csv, all_gpus,
+server_bin)` 하나가 맡는다: 사본 → `VISIBILITY_KEYS`(`GGML_VK_VISIBLE_DEVICES`,
+`CUDA_VISIBLE_DEVICES`) 모두 제거 → `visibility_env` 적용 → 바이너리 env
+(`LD_LIBRARY_PATH` 등)를 기존 값 앞에 이어붙임. 두 키를 먼저 지우므로 폴백 재시도에
+이전 백엔드의 값이 남지 않는다. `base_env`는 변형하지 않고, `ValueError`는 그대로
+전파해 호출자가 정책(경고 후 계속 / 실패)을 정한다.
 
 UUID로 넘기면 CUDA 장치 순서가 나열 순서를 따르므로 `--tensor-split` 비율 위치와
 `--main-gpu 0`이 선택 목록 순서와 일치한다. Vulkan `deviceUUID`와 CUDA UUID의
@@ -200,10 +270,11 @@ UUID로 넘기면 CUDA 장치 순서가 나열 순서를 따르므로 `--tensor-
 
 지금은 LLM(`supervisor_launch._start_llm`), ASR(`_start_asr`), 컨셉 생성
 (`concept_gen`) 세 곳이 각자 `GGML_VK_VISIBLE_DEVICES`를 쓴다. 셋 다
-`visibility_env`를 부르도록 바꾸고, ASR과 컨셉 생성은 supervisor가 보관한 LLM
+`apply_backend_env`를 부르도록 바꾸고, ASR과 컨셉 생성은 supervisor가 보관한 LLM
 결정(`self.llm_backend_decision`)을 재사용한다. ASR의 GPU 인덱스는 지금처럼
-`ASR.ASR_GPU_INDEX`를 쓰되, 그 GPU가 결정된 백엔드로 보이지 않으면(CUDA인데
-비NVIDIA) 기본 장치로 띄우고 경고 로그를 남긴다.
+`ASR.ASR_GPU_INDEX`를 쓰되, CUDA 결정 아래에서는 그 GPU가 **NVIDIA인지까지** 본다 —
+목록에 없거나, 비NVIDIA거나, UUID가 없어 `ValueError`가 나면 가시성 제한 없이
+기본 GPU로 띄우고 경고 로그만 남긴다(ASR 때문에 전체 기동을 막지 않는다).
 
 ### 4-3. 분할 방식
 
@@ -225,12 +296,34 @@ UUID로 넘기면 CUDA 장치 순서가 나열 순서를 따르므로 `--tensor-
    `error`가 있으면 기존 실패 경로(서비스 `error`, 진단 메시지)로 간다.
 2. 결정을 `self.llm_backend_decision`에 보관하고 `visibility_env`로 `env_llm`을
    채운다.
-3. 기동 후 기존 준비 감시(포트 응답 대기·프로세스 조기 종료 감지)에서 실패가
-   확인되고 `decision.fallback_allowed`가 참이면, 결정을
-   `BackendDecision(vulkan, reason="CUDA 실패로 폴백: <stderr 마지막 줄 또는 종료 코드>")`로
-   바꿔 2번부터 한 번만 다시 수행한다. 재시도 전 `env_llm`의 CUDA 키는 제거한다.
+3. 기동 후 유예 창(`CUDA_FALLBACK_GRACE_S = 10.0`초) 안에 프로세스가 죽고
+   `decision.fallback_allowed`가 참이면, 결정을
+   `fallback_to_vulkan(decision, cause)`(사유 `"CUDA 실패로 폴백: <stderr 마지막 줄
+   또는 종료 코드>"`)로 바꿔 2번부터 한 번만 다시 수행한다. 폴백 결정은
+   `decision.vulkan_binary`를 그대로 쓰므로 `resolve`를 다시 부르지 않는다.
+   재시도 env는 `apply_backend_env`가 두 가시성 키를 먼저 지우므로 CUDA 키가 남지
+   않는다. 재시도 직전 LLM 출력 링버퍼(`procs["llm"].pipeline.reset()`)를 비워
+   즉사한 CUDA의 출력이 Vulkan 시도의 진단을 오염시키지 않게 한다.
 4. 재시도도 실패하면 기존 실패 경로다. `fallback_allowed`가 거짓이면 재시도 없이
-   바로 실패 경로다.
+   바로 실패 경로다. 폴백 대상 Vulkan이 없으면 폴백 결정이 `error`를 들고 나오므로
+   그대로 실패 경로다.
+
+**즉사 감지의 경쟁 조건**: 판정 창 플래그(`_llm_fallback_pending`) 하나로는 부족하다.
+CUDA 자식이 DLL 로더 단계에서 즉사하면 `_llm_exited_early`가 첫 검사에서 이미 죽은
+것을 보고 양보 없이 돌아오는데, 종료 감시 태스크는 그 뒤 — 즉 판정 창이 닫히고
+Vulkan 재시도가 이미 뜬 뒤 — 처음 실행돼 방금 뜬 Vulkan을 오종료로 무너뜨린다.
+그래서 보호를 두 겹으로 둔다:
+
+- **시도 토큰** `_llm_attempt`: 기동 직전에 올리고 감시 태스크에 넘긴다. 자기 토큰이
+  현재 값과 다른 감시자의 종료 이벤트는 `_on_finished`가 버린다(지난 시도의 유령).
+- **판정 창 플래그** `_llm_fallback_pending`: 같은 시도의 감시자가 정상적으로 도는
+  경로(기동 몇 초 뒤 사망)를 덮는다 — 폴백 절차가 원인을 읽어 재시도한다.
+  `finally`로 반드시 닫아, 취소·예외로 빠져나가도 창이 열린 채 남지 않게 한다.
+
+`ManagedProcess._drain_reader`는 락으로 직렬화한다. 폴백이 한 프로세스 슬롯을 짧은
+간격으로 두 번 띄우면 드레인이 겹칠 수 있고, 겹치면 이전 리더의 뒤늦은 `flush`가 새
+세션 링버퍼를 오염시키거나 서로의 태스크를 중복 취소한다. 먼저 락을 든 쪽이 리더를
+회수하고 `_reader`를 비우므로 뒤이은 호출은 곧바로 돌아온다.
 
 폴백 재시도는 프로세스 기동 단계에만 적용한다. 기동 성공 후 런타임 중 죽는 경우는
 기존 재시작 정책을 따르며 백엔드를 바꾸지 않는다.
@@ -273,15 +366,18 @@ GPU 카드 영역에 드롭다운 둘을 추가한다.
 
 ### 5-3. 상태 표시
 
-- 서비스 상태 페이로드에 `llm_backend_active`(`"vulkan"`/`"cuda"`/`null`),
-  `llm_backend_label`(`"CUDA 13.3"` 등), `llm_backend_reason`(사유)을 추가한다.
-  값은 `self.llm_backend_decision`에서 온다.
+- 서비스 상태 페이로드에 중첩 객체 `llm_backend: {active, label, reason}`을 추가한다
+  (`active`는 `"vulkan"`/`"cuda"`/`null`, `label`은 `"CUDA 13.3"` 등). 값은
+  `self.llm_backend_decision`에서 오고, 아직 결정 전이면 `{active: null, label: "",
+  reason: ""}`이다. 세 키를 평평하게 늘어놓는 대신 한 객체로 묶어 "결정 전"을
+  객체 하나로 판별하게 한다.
 - LLM 탭 GPU 카드 상단과 모니터링 탭 서비스 행에 "실행 중: CUDA 13.3 (자동)" 또는
   "실행 중: Vulkan (CUDA 실패로 폴백: <원인>)"으로 노출한다. LLM이 내려가 있으면
   표시하지 않는다.
 - 라이브러리 탭 CUDA 항목 제목은 Vulkan과 같은 방식으로 설치 빌드 번호를 붙인다.
-- 관리 UI 초기 상태에 `cuda_supported`, `cuda_availability`(버전·사유),
-  `llama_installed_builds`를 싣는다.
+- 관리 UI 초기 상태(`/api/state`)에 `cuda_supported`(bool),
+  `cuda_availability: {version, reason}`,
+  `llama_installed_builds: {vulkan, cuda, cuda_version}`을 싣는다.
 
 ### 5-4. 기동 실패 진단 (`failure_diagnosis.py`)
 
@@ -292,8 +388,12 @@ GPU 카드 영역에 드롭다운 둘을 추가한다.
 | `select_backend` 오류(CUDA 미설치) | 그 `error` 문구 그대로 |
 | `select_backend` 오류(혼합 GPU) | 그 `error` 문구 그대로 |
 | stderr에 `cudart64`·`cublas64`·`cublasLt64` 로드 실패 | "CUDA 런타임 DLL을 찾지 못했습니다. 라이브러리 탭에서 llama.cpp (CUDA)를 다시 받으세요" |
-| stderr에 `CUDA driver version is insufficient` | "NVIDIA 드라이버가 오래되어 CUDA 빌드를 실행할 수 없습니다. 드라이버를 업데이트하거나 백엔드를 Vulkan으로 바꾸세요" |
+| stderr에 `CUDA driver version is insufficient`·`cudaErrorInsufficientDriver`·`unsupported display driver` | "NVIDIA 드라이버가 오래되어 CUDA 빌드를 실행할 수 없습니다. 드라이버를 업데이트하거나 백엔드를 Vulkan으로 바꾸세요" |
+| stderr에 `no CUDA-capable device is detected`·`cudaErrorNoDevice` | "CUDA에서 사용할 GPU를 찾지 못함 — LLM 탭의 GPU 선택이 NVIDIA인지, 드라이버가 정상인지 확인하거나 실행 백엔드를 Vulkan으로 바꾸세요" |
 | stderr에 `does not support split buffers` | "현재 백엔드는 행 분할을 지원하지 않습니다. 분할 방식을 레이어로 바꾸세요" |
+
+CUDA 규칙은 기존 GPU·메모리 부족 규칙 **뒤에** 둔다 — `CUDA out of memory` 같은 줄이
+DLL·드라이버 규칙이 아니라 메모리 부족 규칙으로 먼저 잡혀야 안내가 맞는다.
 
 ## 6. 범위 밖
 
@@ -351,4 +451,7 @@ GPU 카드 영역에 드롭다운 둘을 추가한다.
 
 ## 부록 A. 실측 기록
 
-(실측 후 채운다.)
+- **2026-09-07 코드 리뷰 중 실측(RTX A6000, 드라이버 596.72)**: Vulkan `deviceUUID`가
+  `nvidia-smi -L`의 UUID(`95de8513-cbba-5dce-fe20-c4a709f94d14`)와 동일함을 확인.
+  `driverVersion`의 10/8/8비트 해석 결과도 596.72와 일치 → §7-2 체크리스트 1번의
+  UUID 동일성·드라이버 해석 부분 해소. 나머지 항목은 미실측.
