@@ -37,3 +37,29 @@ def normalize_cache_type(value: Optional[str]) -> str:
     """저장된 캐시 타입 문자열을 검증하고, 비어있거나 알 수 없으면 f16으로 폴백한다."""
     normalized = str(value).strip().lower() if value else ""
     return normalized if normalized in _VALID_CACHE_TYPES else "f16"
+
+
+_VALID_BACKENDS = {"auto", "vulkan", "cuda"}
+_VALID_SPLIT_MODES = {"layer", "row"}
+
+
+def normalize_backend(value) -> str:
+    """LLM.BACKEND 정규화 — 알 수 없는 값은 "auto"."""
+    normalized = str(value).strip().lower() if value else ""
+    return normalized if normalized in _VALID_BACKENDS else "auto"
+
+
+def normalize_split_mode(value) -> str:
+    """LLM.SPLIT_MODE 정규화 — 알 수 없는 값은 "layer"."""
+    normalized = str(value).strip().lower() if value else ""
+    return normalized if normalized in _VALID_SPLIT_MODES else "layer"
+
+
+def effective_split_mode(setting: str, backend_name: str, active_gpu_count: int) -> str:
+    """실제로 llama-server에 넘길 --split-mode.
+
+    row(텐서 병렬)는 CUDA + 활성 GPU 2장 이상에서만 — Vulkan은 row 분할(split buffer)
+    미구현으로 즉사하므로 layer로 강등한다(스펙 2026-09-07 §4-3)."""
+    if normalize_split_mode(setting) == "row" and backend_name == "cuda" and active_gpu_count >= 2:
+        return "row"
+    return "layer"

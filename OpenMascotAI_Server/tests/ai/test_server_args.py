@@ -260,3 +260,12 @@ def test_total_context_at_the_shipped_default():
     실측 기울기(총 컨텍스트 1024토큰당 약 0.2GB, gemma-4 31B f16 KV)로 -np 2 → 약 25.5GB."""
     import Core.db.sql_schema as sql_schema
     assert llm_total_context(sql_schema.DEFAULT_SLOT_CONTEXT) == 24576
+
+
+def test_main_gpu_flag_only_when_given():
+    """--main-gpu는 호출자가 넘길 때만 붙는다 (row 분할에서 KV 캐시를 둘 장치 지정)."""
+    base = _base_kwargs(split_mode="row")
+    args = build_server_args(**base, main_gpu=0)
+    assert args[args.index("--split-mode") + 1] == "row"
+    assert args[args.index("--main-gpu") + 1] == "0"
+    assert "--main-gpu" not in build_server_args(**base)

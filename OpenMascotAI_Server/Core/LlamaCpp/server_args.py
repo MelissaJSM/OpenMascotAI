@@ -1,6 +1,6 @@
 """llama-server 기동 인자 조립과 모델 파일(mmproj/LoRA/MTP) 확정·검증 — 순수 함수."""
 import os
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from Core.LlamaCpp.mmproj import find_mmproj_file
 
@@ -43,6 +43,7 @@ def build_server_args(
     mtp_path: str = "",
     swa_full: bool = False,
     api_key: str = "",
+    main_gpu: Optional[int] = None,
 ) -> List[str]:
     """llama-server CLI 인자 리스트를 조립한다.
 
@@ -64,6 +65,8 @@ def build_server_args(
 
     -np/--no-kv-unified는 항상 명시한다 — 요청별 id_slot 고정(Core/ai/llm_handler) 계약.
     n_ctx는 호출자가 llm_total_context(CONTEXT)로 슬롯 수만큼 곱해 넘긴다.
+
+    main_gpu는 split_mode='row'일 때 호출자가 0(선택 목록 첫 장)을 넘긴다.
     """
     args = [
         "-m", model_path,
@@ -88,6 +91,9 @@ def build_server_args(
         "-np", str(LLM_N_SLOTS),   # 요청별 id_slot 고정 계약 (Core/ai/llm_handler.SLOT_*)
         "--no-kv-unified",         # 슬롯별 독립 KV — unified면 다른 슬롯 요청이 캐시를 지운다(실측)
     ]
+    if main_gpu is not None:
+        # row 분할에서 KV 캐시·미분할 텐서를 둘 장치 — 가시성 env로 재배열된 순서의 인덱스
+        args.extend(["--main-gpu", str(main_gpu)])
     if cache_type != "f16":
         # KV 캐시 양자화(V 캐시)는 Flash Attention이 켜져 있어야 동작한다
         args.extend(["-fa", "on"])
