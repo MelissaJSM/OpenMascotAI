@@ -11,6 +11,7 @@ import zipfile
 import pytest
 
 from Core.LlamaCpp import binaries
+from Core.LlamaCpp.backends import VULKAN, cuda
 
 # 가짜 아카이브가 흉내내는 빌드 (내부 최상위 폴더명 llama-b10173과 일치해야 함)
 WIN_ARCHIVE = "llama-b10173-bin-win-vulkan-x64.zip"
@@ -45,7 +46,7 @@ def test_windows_extracts_flat_zip_and_returns_exe(tmp_path):
     base = str(tmp_path)
     _make_fake_win_zip(base)
 
-    result = binaries.resolve_server_binary(base, system="Windows")
+    result = binaries.resolve_server_binary(base, system="Windows", backend=VULKAN)
 
     assert result.exe_path == os.path.join(base, "bin", WIN_BIN_DIR, "llama-server.exe")
     assert os.path.isfile(result.exe_path)
@@ -59,7 +60,7 @@ def test_linux_strips_top_folder_and_sets_ld_library_path(tmp_path):
     base = str(tmp_path)
     _make_fake_linux_targz(base)
 
-    result = binaries.resolve_server_binary(base, system="Linux")
+    result = binaries.resolve_server_binary(base, system="Linux", backend=VULKAN)
 
     assert result.exe_path == os.path.join(base, "bin", LINUX_BIN_DIR, "llama-server")
     assert os.path.isfile(result.exe_path)
@@ -77,7 +78,7 @@ def test_linux_marks_extracted_files_executable(tmp_path, monkeypatch):
     real_chmod = os.chmod
     monkeypatch.setattr(os, "chmod", lambda p, m: chmod_calls.append((p, m)) or real_chmod(p, m))
 
-    result = binaries.resolve_server_binary(base, system="Linux")
+    result = binaries.resolve_server_binary(base, system="Linux", backend=VULKAN)
 
     exec_bits = stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH
     server_calls = [m for p, m in chmod_calls if os.path.basename(p) == "llama-server"]
@@ -93,10 +94,10 @@ def test_resolve_is_idempotent_and_skips_extraction_when_exe_exists(tmp_path):
     """
     base = str(tmp_path)
     archive = _make_fake_win_zip(base)
-    first = binaries.resolve_server_binary(base, system="Windows")
+    first = binaries.resolve_server_binary(base, system="Windows", backend=VULKAN)
     assert not os.path.exists(archive)  # 첫 resolve가 이미 원본을 지웠다
 
-    second = binaries.resolve_server_binary(base, system="Windows")  # 예외 없이
+    second = binaries.resolve_server_binary(base, system="Windows", backend=VULKAN)  # 예외 없이
 
     assert second.exe_path == first.exe_path
     assert os.path.isfile(second.exe_path)
@@ -104,7 +105,7 @@ def test_resolve_is_idempotent_and_skips_extraction_when_exe_exists(tmp_path):
 
 def test_missing_archive_raises_helpful_error(tmp_path):
     with pytest.raises(FileNotFoundError) as excinfo:
-        binaries.resolve_server_binary(str(tmp_path), system="Windows")
+        binaries.resolve_server_binary(str(tmp_path), system="Windows", backend=VULKAN)
     msg = str(excinfo.value)
     assert "필수 파일" in msg          # 다운로드 탭 안내
     assert "Lib/LlamaCpp" in msg       # 수동 설치 경로 안내
@@ -112,7 +113,7 @@ def test_missing_archive_raises_helpful_error(tmp_path):
 
 def test_unsupported_os_raises(tmp_path):
     with pytest.raises(RuntimeError) as excinfo:
-        binaries.resolve_server_binary(str(tmp_path), system="Darwin")
+        binaries.resolve_server_binary(str(tmp_path), system="Darwin", backend=VULKAN)
     assert "Darwin" in str(excinfo.value)
 
 
@@ -127,7 +128,7 @@ def test_tar_member_with_path_traversal_raises(tmp_path):
         tf.addfile(info, io.BytesIO(data))
 
     with pytest.raises(RuntimeError) as excinfo:
-        binaries.resolve_server_binary(base, system="Linux")
+        binaries.resolve_server_binary(base, system="Linux", backend=VULKAN)
     assert "evil" in str(excinfo.value)
 
 
@@ -141,7 +142,7 @@ def test_windows_partial_extraction_is_recovered(tmp_path):
     with open(os.path.join(bin_dir, "ggml-vulkan.dll"), "w", encoding="utf-8") as f:
         f.write("stale partial dll")
 
-    result = binaries.resolve_server_binary(base, system="Windows")
+    result = binaries.resolve_server_binary(base, system="Windows", backend=VULKAN)
 
     assert os.path.isfile(result.exe_path)
     assert not os.path.isdir(bin_dir + ".tmp")
@@ -177,7 +178,7 @@ def test_linux_symlink_member_is_materialized_as_real_file(tmp_path):
     base = str(tmp_path)
     _make_fake_linux_targz_with_symlink(base)
 
-    result = binaries.resolve_server_binary(base, system="Linux")
+    result = binaries.resolve_server_binary(base, system="Linux", backend=VULKAN)
 
     so_path = os.path.join(result.bin_dir, "libllama.so")
     assert os.path.isfile(so_path)
@@ -189,15 +190,15 @@ def test_linux_symlink_member_is_materialized_as_real_file(tmp_path):
 
 
 def test_find_installed_returns_none_when_empty(tmp_path):
-    assert binaries.find_installed(str(tmp_path), "Windows") is None
-    assert binaries.find_installed(str(tmp_path / "no-such-dir"), "Windows") is None
+    assert binaries.find_installed(str(tmp_path), "Windows", VULKAN) is None
+    assert binaries.find_installed(str(tmp_path / "no-such-dir"), "Windows", VULKAN) is None
 
 
 def test_find_installed_picks_highest_build_from_archives(tmp_path):
     for build in ("b10186", "b10245", "b9999"):
         (tmp_path / f"llama-{build}-bin-win-vulkan-x64.zip").write_bytes(b"zip")
 
-    found = binaries.find_installed(str(tmp_path), "Windows")
+    found = binaries.find_installed(str(tmp_path), "Windows", VULKAN)
 
     assert found.build == "b10245"   # 문자열 정렬이 아니라 숫자 비교 (b9999 < b10245)
     assert found.archive_path == str(tmp_path / "llama-b10245-bin-win-vulkan-x64.zip")
@@ -209,7 +210,7 @@ def test_find_installed_sees_extracted_bin_dir_without_archive(tmp_path):
     exe.parent.mkdir(parents=True)
     exe.write_text("exe")
 
-    found = binaries.find_installed(str(tmp_path), "Windows")
+    found = binaries.find_installed(str(tmp_path), "Windows", VULKAN)
 
     assert found.build == "b10250"
     assert found.archive_path == ""
@@ -222,7 +223,7 @@ def test_find_installed_bin_dir_without_exe_is_ignored(tmp_path):
     partial.mkdir(parents=True)
     (partial / "ggml-vulkan.dll").write_text("dll")
 
-    assert binaries.find_installed(str(tmp_path), "Windows") is None
+    assert binaries.find_installed(str(tmp_path), "Windows", VULKAN) is None
 
 
 def test_find_installed_merges_archive_and_bin_dir_of_same_build(tmp_path):
@@ -231,7 +232,7 @@ def test_find_installed_merges_archive_and_bin_dir_of_same_build(tmp_path):
     exe.parent.mkdir(parents=True)
     exe.write_text("exe")
 
-    found = binaries.find_installed(str(tmp_path), "Windows")
+    found = binaries.find_installed(str(tmp_path), "Windows", VULKAN)
 
     assert found.build == "b10245"
     assert found.archive_path
@@ -244,14 +245,14 @@ def test_find_installed_linux_uses_targz_and_no_ext_exe(tmp_path):
     exe.parent.mkdir(parents=True)
     exe.write_text("exe")
 
-    found = binaries.find_installed(str(tmp_path), "Linux")
+    found = binaries.find_installed(str(tmp_path), "Linux", VULKAN)
 
     assert found.build == "b10245"   # 아카이브 쪽이 더 최신
 
 
 def test_find_installed_unsupported_os_raises(tmp_path):
     with pytest.raises(RuntimeError):
-        binaries.find_installed(str(tmp_path), "Darwin")
+        binaries.find_installed(str(tmp_path), "Darwin", VULKAN)
 
 
 def test_archive_and_bin_dir_name_helpers():
@@ -277,7 +278,7 @@ def test_resolve_uses_highest_build_archive(tmp_path):
     _make_win_zip_for(base, "b10186")
     _make_win_zip_for(base, "b10245")
 
-    result = binaries.resolve_server_binary(base, system="Windows")
+    result = binaries.resolve_server_binary(base, system="Windows", backend=VULKAN)
 
     assert result.exe_path == os.path.join(base, "bin", "win-vulkan-b10245", "llama-server.exe")
     assert os.path.isfile(result.exe_path)
@@ -293,7 +294,7 @@ def test_resolve_cleans_up_older_builds(tmp_path):
     with open(os.path.join(old_bin, "llama-server.exe"), "w", encoding="utf-8") as f:
         f.write("old exe")
 
-    result = binaries.resolve_server_binary(base, system="Windows")
+    result = binaries.resolve_server_binary(base, system="Windows", backend=VULKAN)
 
     assert os.path.isfile(result.exe_path)
     assert "win-vulkan-b10245" in result.exe_path             # 최고 빌드 선택
@@ -317,7 +318,7 @@ def test_cleanup_old_builds_removes_other_builds_and_residue(tmp_path):
     old_tmp = os.path.join(base, "bin", "win-vulkan-b10186.tmp")
     os.makedirs(old_tmp)
 
-    binaries.cleanup_old_builds(base, "b10245")
+    binaries.cleanup_old_builds(base, "b10245", VULKAN)
 
     assert os.path.exists(keep)
     assert os.path.exists(unrelated)                          # 패턴 밖 파일은 안 건드림
@@ -331,7 +332,7 @@ def test_cleanup_old_builds_removes_tmp_of_keep_build_too(tmp_path):
     keep_tmp = os.path.join(base, "bin", "win-vulkan-b10245.tmp")
     os.makedirs(keep_tmp)
 
-    binaries.cleanup_old_builds(base, "b10245")
+    binaries.cleanup_old_builds(base, "b10245", VULKAN)
 
     assert not os.path.exists(keep_tmp)
 
@@ -345,7 +346,7 @@ def test_cleanup_old_builds_skips_locked_items(tmp_path, monkeypatch):
         raise PermissionError("in use")
     monkeypatch.setattr(os, "remove", deny)
 
-    binaries.cleanup_old_builds(base, "b10245")   # 예외 없이 반환해야 함
+    binaries.cleanup_old_builds(base, "b10245", VULKAN)   # 예외 없이 반환해야 함
     assert os.path.exists(os.path.join(base, "llama-b10186-bin-win-vulkan-x64.zip"))
 
 
@@ -357,7 +358,7 @@ def test_resolve_corrupt_archive_raises_with_recovery_hint(tmp_path):
         f.write(b"not a zip")
 
     with pytest.raises(RuntimeError) as excinfo:
-        binaries.resolve_server_binary(base, system="Windows")
+        binaries.resolve_server_binary(base, system="Windows", backend=VULKAN)
     msg = str(excinfo.value)
     assert "b10300" in msg
     assert "다시 다운로드" in msg
@@ -372,7 +373,7 @@ def test_resolve_archive_without_server_keeps_old_build(tmp_path):
         zf.writestr("README.md", "no server here")
 
     with pytest.raises(RuntimeError) as excinfo:
-        binaries.resolve_server_binary(base, system="Windows")
+        binaries.resolve_server_binary(base, system="Windows", backend=VULKAN)
 
     assert "llama-server가 없습니다" in str(excinfo.value)
     assert os.path.exists(good)                       # 구버전 아카이브 보존
@@ -386,7 +387,7 @@ def test_resolve_corrupt_archive_keeps_old_build(tmp_path):
         f.write(b"not a zip")
 
     with pytest.raises(RuntimeError):
-        binaries.resolve_server_binary(base, system="Windows")
+        binaries.resolve_server_binary(base, system="Windows", backend=VULKAN)
 
     assert os.path.exists(good)
 
@@ -401,7 +402,7 @@ def test_resolve_linux_truncated_targz_raises_recovery_hint(tmp_path):
         f.write(blob[: len(blob) // 2])               # 중간에서 절단
 
     with pytest.raises(RuntimeError) as excinfo:
-        binaries.resolve_server_binary(base, system="Linux")
+        binaries.resolve_server_binary(base, system="Linux", backend=VULKAN)
     assert "다시 다운로드" in str(excinfo.value)
 
 
@@ -410,8 +411,8 @@ def test_cleanup_old_builds_rejects_malformed_keep_build(tmp_path):
     base = str(tmp_path)
     archive = _make_win_zip_for(base, "b10186")
 
-    binaries.cleanup_old_builds(base, "")
-    binaries.cleanup_old_builds(base, "v1.0-rc1")
+    binaries.cleanup_old_builds(base, "", VULKAN)
+    binaries.cleanup_old_builds(base, "v1.0-rc1", VULKAN)
 
     assert os.path.exists(archive)
 
@@ -423,7 +424,7 @@ def test_find_installed_ignores_other_os_artifacts(tmp_path):
     exe.parent.mkdir(parents=True)
     exe.write_text("exe")
 
-    assert binaries.find_installed(str(tmp_path), "Windows") is None
+    assert binaries.find_installed(str(tmp_path), "Windows", VULKAN) is None
 
 
 def test_find_installed_same_build_archive_with_partial_dir(tmp_path):
@@ -434,7 +435,7 @@ def test_find_installed_same_build_archive_with_partial_dir(tmp_path):
     partial.mkdir(parents=True)
     (partial / "ggml-vulkan.dll").write_text("dll")
 
-    found = binaries.find_installed(str(tmp_path), "Windows")
+    found = binaries.find_installed(str(tmp_path), "Windows", VULKAN)
 
     assert found.build == "b10245"
     assert found.archive_path
@@ -450,7 +451,7 @@ def test_install_from_archive_extracts_deletes_archive_and_cleans(tmp_path):
     old = _make_win_zip_for(base, "b10186")
     archive = _make_win_zip_for(base, "b10245")
 
-    result = binaries.install_from_archive(base, archive, system="Windows")
+    result = binaries.install_from_archive(base, archive, system="Windows", backend=VULKAN)
 
     assert result.exe_path == os.path.join(base, "bin", "win-vulkan-b10245", "llama-server.exe")
     assert os.path.isfile(result.exe_path)
@@ -464,7 +465,7 @@ def test_install_from_archive_linux_sets_env_and_deletes_archive(tmp_path):
     _make_fake_linux_targz(base)
     archive = os.path.join(base, LINUX_ARCHIVE)
 
-    result = binaries.install_from_archive(base, archive, system="Linux")
+    result = binaries.install_from_archive(base, archive, system="Linux", backend=VULKAN)
 
     assert os.path.isfile(result.exe_path)
     assert result.env == {"LD_LIBRARY_PATH": result.bin_dir}
@@ -480,7 +481,7 @@ def test_install_from_archive_corrupt_keeps_archive_and_old(tmp_path):
         f.write(b"not a zip")
 
     with pytest.raises(RuntimeError) as excinfo:
-        binaries.install_from_archive(base, corrupt, system="Windows")
+        binaries.install_from_archive(base, corrupt, system="Windows", backend=VULKAN)
 
     assert "다시 다운로드" in str(excinfo.value)
     assert os.path.exists(corrupt)
@@ -496,7 +497,7 @@ def test_install_from_archive_without_server_keeps_archive_and_old(tmp_path):
         zf.writestr("README.md", "no server here")
 
     with pytest.raises(RuntimeError) as excinfo:
-        binaries.install_from_archive(base, bad, system="Windows")
+        binaries.install_from_archive(base, bad, system="Windows", backend=VULKAN)
 
     assert "llama-server가 없습니다" in str(excinfo.value)
     assert os.path.exists(bad)
@@ -511,7 +512,7 @@ def test_install_from_archive_rejects_foreign_filename(tmp_path):
         zf.writestr("llama-server.exe", "exe")
 
     with pytest.raises(RuntimeError) as excinfo:
-        binaries.install_from_archive(base, weird, system="Windows")
+        binaries.install_from_archive(base, weird, system="Windows", backend=VULKAN)
     assert "파일명 형식" in str(excinfo.value)
 
 
@@ -524,7 +525,7 @@ def test_install_from_archive_archive_delete_failure_is_nonfatal(tmp_path, monke
         raise PermissionError("in use")
     monkeypatch.setattr(os, "remove", deny)
 
-    result = binaries.install_from_archive(base, archive, system="Windows")
+    result = binaries.install_from_archive(base, archive, system="Windows", backend=VULKAN)
 
     assert os.path.isfile(result.exe_path)    # 설치는 완료
     assert os.path.exists(archive)            # 삭제 실패로 잔존 — 다음 resolve가 재시도
@@ -532,7 +533,7 @@ def test_install_from_archive_archive_delete_failure_is_nonfatal(tmp_path, monke
 
 def test_install_from_archive_unsupported_os_raises(tmp_path):
     with pytest.raises(RuntimeError):
-        binaries.install_from_archive(str(tmp_path), "x.zip", system="Darwin")
+        binaries.install_from_archive(str(tmp_path), "x.zip", system="Darwin", backend=VULKAN)
 
 
 def test_resolve_fallback_extraction_deletes_archive(tmp_path):
@@ -540,7 +541,7 @@ def test_resolve_fallback_extraction_deletes_archive(tmp_path):
     base = str(tmp_path)
     archive = _make_win_zip_for(base, "b10245")
 
-    result = binaries.resolve_server_binary(base, system="Windows")
+    result = binaries.resolve_server_binary(base, system="Windows", backend=VULKAN)
 
     assert os.path.isfile(result.exe_path)
     assert not os.path.exists(archive)
@@ -555,7 +556,7 @@ def test_install_from_archive_skips_cleanup_when_newer_build_exists(tmp_path):
         f.write("newer exe")
     older = _make_win_zip_for(base, "b10245")
 
-    result = binaries.install_from_archive(base, older, system="Windows")
+    result = binaries.install_from_archive(base, older, system="Windows", backend=VULKAN)
 
     assert os.path.isfile(newer_exe)                  # 최신 설치본 보존
     assert os.path.isfile(result.exe_path)            # 구버전 설치 자체는 수행
@@ -575,7 +576,7 @@ def test_install_from_archive_skips_extraction_when_exe_exists(tmp_path, monkeyp
         raise AssertionError("재해제가 일어나면 안 됨")
     monkeypatch.setattr(binaries, "_atomic_extract", boom)
 
-    result = binaries.install_from_archive(base, archive, system="Windows")
+    result = binaries.install_from_archive(base, archive, system="Windows", backend=VULKAN)
 
     assert result.exe_path == exe
     assert not os.path.exists(archive)                # 아카이브는 치워짐
@@ -596,7 +597,7 @@ def test_install_from_archive_delete_failure_still_cleans_old(tmp_path, monkeypa
         raise PermissionError("in use")
     monkeypatch.setattr(os, "remove", deny)           # 파일 삭제만 실패, rmtree는 정상
 
-    result = binaries.install_from_archive(base, archive, system="Windows")
+    result = binaries.install_from_archive(base, archive, system="Windows", backend=VULKAN)
 
     assert os.path.isfile(result.exe_path)
     assert not os.path.isdir(old_bin)                 # 구버전 폴더는 정리됨(rmtree)
@@ -611,7 +612,106 @@ def test_resolve_exe_exists_removes_leftover_archive(tmp_path):
     with open(exe, "w", encoding="utf-8") as f:
         f.write("exe")
 
-    result = binaries.resolve_server_binary(base, system="Windows")
+    result = binaries.resolve_server_binary(base, system="Windows", backend=VULKAN)
 
     assert result.exe_path == exe
     assert not os.path.exists(archive)
+
+
+# ── CUDA 백엔드 (스펙 2026-09-07 §3-4) ─────────────────────────────────────
+CUDA = cuda("13.3")
+CUDA_ARCHIVE = "llama-b10173-bin-win-cuda-13.3-x64.zip"
+CUDART_ARCHIVE = "cudart-llama-bin-win-cuda-13.3-x64.zip"
+CUDA_BIN_DIR = "win-cuda-13.3-b10173"
+
+
+def _make_fake_cuda_zip(base_dir, build="b10173"):
+    archive = os.path.join(base_dir, f"llama-{build}-bin-win-cuda-13.3-x64.zip")
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr("llama-server.exe", "cuda exe")
+        zf.writestr("ggml-cuda.dll", "fake dll")
+    return archive
+
+
+def _make_fake_cudart_zip(base_dir):
+    archive = os.path.join(base_dir, CUDART_ARCHIVE)
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr("cudart64_13.dll", "rt")
+        zf.writestr("cublas64_13.dll", "blas")
+    return archive
+
+
+def test_cuda_install_merges_cudart_and_keeps_cudart_archive(tmp_path):
+    base = str(tmp_path)
+    body = _make_fake_cuda_zip(base)
+    rt = _make_fake_cudart_zip(base)
+
+    result = binaries.install_from_archive(base, body, system="Windows",
+                                           backend=CUDA, companion_path=rt)
+
+    assert result.exe_path == os.path.join(base, "bin", CUDA_BIN_DIR, "llama-server.exe")
+    assert os.path.isfile(os.path.join(result.bin_dir, "cudart64_13.dll"))
+    assert os.path.isfile(os.path.join(result.bin_dir, "ggml-cuda.dll"))
+    assert result.backend is CUDA
+    assert not os.path.exists(body)        # 본체 원본은 정리
+    assert os.path.isfile(rt)              # cudart는 다음 빌드에 재사용하므로 보관
+
+
+def test_cuda_install_without_companion_raises(tmp_path):
+    base = str(tmp_path)
+    body = _make_fake_cuda_zip(base)
+    with pytest.raises(FileNotFoundError, match="cudart"):
+        binaries.install_from_archive(base, body, system="Windows", backend=CUDA)
+    assert os.path.isfile(body)            # 실패 시 아카이브 보존
+
+
+def test_cuda_bin_dir_without_cudart_marker_is_not_installed(tmp_path):
+    d = tmp_path / "bin" / CUDA_BIN_DIR
+    d.mkdir(parents=True)
+    (d / "llama-server.exe").write_text("exe")
+    assert binaries.find_installed(str(tmp_path), "Windows", CUDA) is None
+    (d / "cudart64_13.dll").write_text("rt")
+    found = binaries.find_installed(str(tmp_path), "Windows", CUDA)
+    assert found is not None and found.build == "b10173" and found.exe_path
+
+
+def test_vulkan_and_cuda_installs_coexist_and_cleanup_is_per_backend(tmp_path):
+    base = str(tmp_path)
+    _make_fake_win_zip(base)                                   # vulkan b10173
+    binaries.resolve_server_binary(base, system="Windows", backend=VULKAN)
+    _make_fake_cuda_zip(base, "b10100")                        # cuda 구버전
+    _make_fake_cudart_zip(base)
+    binaries.resolve_server_binary(base, system="Windows", backend=CUDA)
+    _make_fake_cuda_zip(base, "b10173")                        # cuda 신버전
+    binaries.resolve_server_binary(base, system="Windows", backend=CUDA)
+
+    bins = sorted(os.listdir(os.path.join(base, "bin")))
+    assert bins == sorted([WIN_BIN_DIR, CUDA_BIN_DIR])         # vulkan 유지, cuda 구버전만 정리
+    assert os.path.isfile(os.path.join(base, CUDART_ARCHIVE))  # cudart 보관
+
+
+def test_resolve_cuda_uses_companion_archive_from_base_dir(tmp_path):
+    """수동 배치 폴백: 본체+cudart zip만 두면 기동 시 해제된다."""
+    base = str(tmp_path)
+    _make_fake_cuda_zip(base)
+    _make_fake_cudart_zip(base)
+    result = binaries.resolve_server_binary(base, system="Windows", backend=CUDA)
+    assert os.path.isfile(os.path.join(result.bin_dir, "cudart64_13.dll"))
+
+
+def test_resolve_cuda_missing_reports_backend_label(tmp_path):
+    with pytest.raises(FileNotFoundError, match="CUDA 13.3"):
+        binaries.resolve_server_binary(str(tmp_path), system="Windows", backend=CUDA)
+
+
+def test_cuda_not_supported_on_linux(tmp_path):
+    with pytest.raises(RuntimeError, match="Linux"):
+        binaries.find_installed(str(tmp_path), "Linux", CUDA)
+
+
+def test_find_companion_archive(tmp_path):
+    base = str(tmp_path)
+    assert binaries.find_companion_archive(base, VULKAN) == ""
+    assert binaries.find_companion_archive(base, CUDA) == ""
+    rt = _make_fake_cudart_zip(base)
+    assert binaries.find_companion_archive(base, CUDA) == rt

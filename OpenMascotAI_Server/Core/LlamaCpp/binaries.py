@@ -1,17 +1,23 @@
-"""OS별 프리빌드 llama.cpp(Vulkan) 아카이브를 해제하고 llama-server 경로를 제공한다.
+"""OS·백엔드별 프리빌드 llama.cpp(Vulkan/CUDA) 아카이브를 해제하고 llama-server 경로를 제공한다.
 
 빌드 버전은 고정 핀이 아니라 Lib/LlamaCpp/ 스캔으로 정한다 — 아카이브
-(llama-b<빌드>-bin-win-vulkan-x64.zip / llama-b<빌드>-bin-ubuntu-vulkan-x64.tar.gz)와
-해제 폴더(bin/win-vulkan-b<빌드> 등) 중 가장 높은 빌드를 사용한다.
+(llama-b<빌드>-bin-win-vulkan-x64.zip / llama-b<빌드>-bin-ubuntu-vulkan-x64.tar.gz /
+llama-b<빌드>-bin-win-cuda-<버전>-x64.zip)와 해제 폴더(bin/win-vulkan-b<빌드>,
+bin/win-cuda-13.3-b<빌드> 등) 중 가장 높은 빌드를 사용한다. 파일명·폴더명 규칙은
+backends.Backend가 소유하고, 이 모듈은 백엔드를 인자로 받아 그 규칙대로 동작한다 —
+Vulkan과 CUDA 설치본은 서로 다른 폴더로 공존하며 구버전 정리도 백엔드별로 이뤄진다.
+CUDA는 본체 zip과 런타임 zip(cudart-llama-bin-win-cuda-<버전>-x64.zip)을 같은 폴더로
+합쳐야 완전한 설치이며(cudart64_*.dll 마커), cudart zip은 빌드가 올라가도 재사용하므로
+정리 대상에서 제외한다.
 아카이브는 라이브러리 탭 "필수 파일"이 GitHub 최신 릴리즈에서 받아 즉시 해제하며
 (해제 성공 시 원본 삭제), 수동으로 받아 Lib/LlamaCpp/에 두면 기동 시 해제된다.
 resolve 성공 시마다 구버전 아카이브·해제 폴더를 자동 정리한다.
 """
+import glob
 import gzip
 import logging
 import os
 import platform
-import re
 import shutil
 import stat
 import tarfile
@@ -20,33 +26,30 @@ import zlib
 from dataclasses import dataclass, field
 from typing import Dict, Optional
 
-from Core.LlamaCpp import releases
+from Core.LlamaCpp import backends, releases
+from Core.LlamaCpp.backends import Backend
 
 logger = logging.getLogger("system.llamacpp")
 
 # ── 설치 빌드 스캔 (스캔 기반 동적 버전 관리) ─────────────────────────
-# 경로 끝 \Z 고정 — $는 문자열 끝 개행 앞에서도 매치되어 "이름\n"류 꼬리 매치를
-# 허용해버릴 수 있다. 삭제 대상 판정에 쓰이므로 엄격하게 문자열 끝만 매치한다.
 _EXE_NAMES = {"Windows": "llama-server.exe", "Linux": "llama-server"}
-_ARCHIVE_RES = {
-    "Windows": re.compile(r"^llama-(b\d+)-bin-win-vulkan-x64\.zip\Z"),
-    "Linux": re.compile(r"^llama-(b\d+)-bin-ubuntu-vulkan-x64\.tar\.gz\Z"),
-}
-_BIN_DIR_RES = {
-    "Windows": re.compile(r"^win-vulkan-(b\d+)\Z"),
-    "Linux": re.compile(r"^ubuntu-vulkan-(b\d+)\Z"),
-}
 
 
-def archive_name(build: str, system: str) -> str:
-    """빌드 태그로 OS별 아카이브 파일명을 조립한다."""
-    return (f"llama-{build}-bin-win-vulkan-x64.zip" if system == "Windows"
-            else f"llama-{build}-bin-ubuntu-vulkan-x64.tar.gz")
+def _require_supported(backend: Backend, system: str) -> None:
+    if system not in _EXE_NAMES:
+        raise RuntimeError(f"지원하지 않는 OS: {system} (Windows/Linux만 지원합니다)")
+    if not backend.supported(system):
+        raise RuntimeError(f"{system}에는 {backend.label} 프리빌드가 없습니다")
 
 
-def bin_dir_name(build: str, system: str) -> str:
-    """빌드 태그로 OS별 해제 폴더명을 조립한다."""
-    return f"win-vulkan-{build}" if system == "Windows" else f"ubuntu-vulkan-{build}"
+def archive_name(build: str, system: str, backend: Backend = backends.VULKAN) -> str:
+    """빌드 태그로 OS별 아카이브 파일명을 조립한다 (기본 Vulkan — 안내 문구용)."""
+    return backend.archive_name(build, system)
+
+
+def bin_dir_name(build: str, system: str, backend: Backend = backends.VULKAN) -> str:
+    """빌드 태그로 OS별 해제 폴더명을 조립한다 (기본 Vulkan)."""
+    return backend.bin_dir_name(build, system)
 
 
 @dataclass(frozen=True)
@@ -56,30 +59,31 @@ class InstalledBuild:
     exe_path: str      # 스캔 결과 기록용 ("" = 미해제). resolve는 경로를 재조립해 재확인한다.
 
 
-def find_installed(base_dir: str, system: str) -> Optional[InstalledBuild]:
-    """base_dir을 스캔해 설치된(아카이브 또는 완전 해제본) 최고 빌드를 찾는다.
+def find_installed(base_dir: str, system: str, backend: Backend) -> Optional[InstalledBuild]:
+    """base_dir을 스캔해 해당 백엔드의 설치된(아카이브 또는 완전 해제본) 최고 빌드를 찾는다.
 
     실행 파일 없는 부분 해제 폴더는 설치본으로 치지 않는다 — 아카이브가 있으면
-    resolve_server_binary()가 처음부터 다시 해제해 복구한다.
+    resolve_server_binary()가 처음부터 다시 해제해 복구한다. 동반 마커(cudart DLL)가
+    필요한 백엔드는 마커까지 있어야 완전 해제본이다.
     """
-    if system not in _ARCHIVE_RES:
-        raise RuntimeError(f"지원하지 않는 OS: {system} (Windows/Linux만 지원합니다)")
+    _require_supported(backend, system)
 
     builds: Dict[str, Dict[str, str]] = {}
     if os.path.isdir(base_dir):
         for name in os.listdir(base_dir):
-            m = _ARCHIVE_RES[system].match(name)
+            m = backend.archive_res[system].match(name)
             if m and os.path.isfile(os.path.join(base_dir, name)):
                 builds.setdefault(m.group(1), {})["archive"] = os.path.join(base_dir, name)
 
     bin_root = os.path.join(base_dir, "bin")
     if os.path.isdir(bin_root):
         for name in os.listdir(bin_root):
-            m = _BIN_DIR_RES[system].match(name)
+            m = backend.bin_dir_res[system].match(name)
             if not m:
                 continue
             exe = os.path.join(bin_root, name, _EXE_NAMES[system])
-            if os.path.isfile(exe):
+            if os.path.isfile(exe) and _companion_marker_present(os.path.join(bin_root, name),
+                                                                 backend):
                 builds.setdefault(m.group(1), {})["exe"] = exe
 
     if not builds:
@@ -92,16 +96,30 @@ def find_installed(base_dir: str, system: str) -> Optional[InstalledBuild]:
     )
 
 
-# 정리 대상 매칭 — OS 무관하게 양쪽 패턴 모두, .part/.tmp 잔재 포함
-_ANY_ARCHIVE_RE = re.compile(
-    r"^llama-(b\d+)-bin-(?:win|ubuntu)-vulkan-x64\.(?:zip|tar\.gz)(?:\.part)?\Z")
-_ANY_BIN_DIR_RE = re.compile(r"^(?:win|ubuntu)-vulkan-(b\d+)(?:\.tmp)?\Z")
+def _companion_marker_present(bin_dir: str, backend: Backend) -> bool:
+    """동반 아카이브가 필요한 백엔드에서 런타임 DLL(cudart64_*.dll)이 합쳐졌는지 본다."""
+    if not backend.companion_marker_glob:
+        return True
+    return bool(glob.glob(os.path.join(glob.escape(bin_dir), backend.companion_marker_glob)))
 
 
-def cleanup_old_builds(base_dir: str, keep_build: str) -> None:
-    """keep_build 외의 빌드 아카이브(.part 포함)와 해제 폴더를 지운다
+def find_companion_archive(base_dir: str, backend: Backend) -> str:
+    """동반 아카이브(cudart zip) 경로. 백엔드에 동반 규칙이 없거나 파일이 없으면 ""."""
+    if backend.companion_re is None or not os.path.isdir(base_dir):
+        return ""
+    for name in sorted(os.listdir(base_dir)):
+        path = os.path.join(base_dir, name)
+        if backend.companion_re.match(name) and os.path.isfile(path):
+            return path
+    return ""
+
+
+def cleanup_old_builds(base_dir: str, keep_build: str, backend: Backend) -> None:
+    """같은 백엔드의 keep_build 외 빌드 아카이브(.part 포함)와 해제 폴더를 지운다
     (.tmp 잔재는 빌드와 무관하게 항상 정리).
 
+    다른 백엔드의 설치본과 동반 아카이브(cudart)는 건드리지 않는다 — cudart zip은
+    빌드가 올라가도 그대로 재사용한다.
     삭제 실패(구버전 llama-server가 아직 떠 있는 등)는 항목 단위로 건너뛰고
     경고만 남긴다 — 다음 resolve_server_binary()가 재시도한다.
     keep_build가 빌드 태그 형식이 아니면(빈 문자열 등) 전체 삭제 사고를 막기 위해
@@ -113,13 +131,13 @@ def cleanup_old_builds(base_dir: str, keep_build: str) -> None:
 
     if os.path.isdir(base_dir):
         for name in os.listdir(base_dir):
-            m = _ANY_ARCHIVE_RE.match(name)
+            m = backend.any_archive_re.match(name)
             if m and m.group(1) != keep_build:
                 _remove_quietly(os.path.join(base_dir, name))
     bin_root = os.path.join(base_dir, "bin")
     if os.path.isdir(bin_root):
         for name in os.listdir(bin_root):
-            m = _ANY_BIN_DIR_RE.match(name)
+            m = backend.any_bin_dir_re.match(name)
             if m and (name.endswith(".tmp") or m.group(1) != keep_build):
                 _remove_quietly(os.path.join(bin_root, name))
 
@@ -159,36 +177,49 @@ class ServerBinary:
     exe_path: str   # llama-server 실행 파일 절대경로
     bin_dir: str    # 해제된 바이너리 폴더 (리눅스에서는 작업 디렉터리 겸 LD_LIBRARY_PATH)
     env: Dict[str, str] = field(default_factory=dict)  # 기동 시 추가할 환경변수
+    backend: Optional[Backend] = None   # 이 바이너리의 백엔드 (resolve/install이 채운다)
 
 
 def install_from_archive(base_dir: str, archive_path: str,
-                         system: Optional[str] = None) -> ServerBinary:
+                         system: Optional[str] = None, *,
+                         backend: Backend, companion_path: str = "") -> ServerBinary:
     """아카이브를 해제·검증하고, 성공 시 원본 아카이브 삭제 + 구버전 정리한다.
 
     다운로드 완료 직후(즉시 설치)와 기동 시 해제 폴백(resolve_server_binary)이
-    공유하는 단일 설치 경로. 실패(손상·llama-server 없음) 시 아카이브는 남긴다 —
-    "유효한 신버전 확보 후에만 삭제" 불변식.
+    공유하는 단일 설치 경로. 실패(손상·llama-server 없음·런타임 DLL 없음) 시
+    아카이브는 남긴다 — "유효한 신버전 확보 후에만 삭제" 불변식.
     archive_path가 최고 빌드가 아니면 설치만 하고 구버전 정리는 생략한다.
+    companion_path는 CUDA 런타임 아카이브(cudart zip)로, 본체와 같은 폴더에 합쳐
+    해제하며 다음 빌드에도 재사용하므로 삭제하지 않는다.
     """
     system = system or platform.system()
-    if system not in _ARCHIVE_RES:
-        raise RuntimeError(f"지원하지 않는 OS: {system} (Windows/Linux만 지원합니다)")
+    _require_supported(backend, system)
     _require_archive(archive_path)
+    if backend.companion_re is not None and not companion_path:
+        raise FileNotFoundError(
+            f"{backend.label} 런타임 아카이브(cudart)가 없습니다 — "
+            f"라이브러리 탭 → 필수 파일에서 llama.cpp ({backend.label})를 다시 다운로드하세요.")
+    if companion_path:
+        _require_archive(companion_path)
 
-    m = _ARCHIVE_RES[system].match(os.path.basename(archive_path))
+    m = backend.archive_res[system].match(os.path.basename(archive_path))
     if not m:
         raise RuntimeError(
             f"llama.cpp 아카이브 파일명 형식이 아닙니다: {os.path.basename(archive_path)}\n"
-            f"(예: {archive_name('b10245', system)} — b10245는 예시 빌드)")
+            f"(예: {backend.archive_name('b10245', system)} — b10245는 예시 빌드)")
     build = m.group(1)
 
-    bin_dir = os.path.join(base_dir, "bin", bin_dir_name(build, system))
+    bin_dir = os.path.join(base_dir, "bin", backend.bin_dir_name(build, system))
     exe = os.path.join(bin_dir, _EXE_NAMES[system])
 
-    if not os.path.isfile(exe):
+    if not (os.path.isfile(exe) and _companion_marker_present(bin_dir, backend)):
         try:
             if system == "Windows":
-                _atomic_extract(bin_dir, lambda tmp_dir: _extract_zip(archive_path, tmp_dir))
+                def _extract_all(tmp_dir: str) -> None:
+                    _extract_zip(archive_path, tmp_dir)
+                    if companion_path:
+                        _extract_zip(companion_path, tmp_dir)
+                _atomic_extract(bin_dir, _extract_all)
             else:
                 def _extract_and_chmod(tmp_dir: str) -> None:
                     _extract_tar_stripped(archive_path, tmp_dir)
@@ -199,7 +230,7 @@ def install_from_archive(base_dir: str, archive_path: str,
             # 손상 아카이브 — 재다운로드를 안내한다.
             # (경로탈출 RuntimeError는 이 튜플에 없으므로 그대로 전파된다.)
             raise RuntimeError(
-                f"llama.cpp 아카이브({build})가 손상된 것 같습니다: {archive_path}\n"
+                f"llama.cpp 아카이브({build}, {backend.label})가 손상된 것 같습니다: {archive_path}\n"
                 f"필수 파일 탭에서 다시 다운로드하세요. ({e})"
             ) from e
 
@@ -209,64 +240,73 @@ def install_from_archive(base_dir: str, archive_path: str,
             raise RuntimeError(
                 f"llama.cpp 아카이브({build})에 llama-server가 없습니다: {archive_path}\n"
                 f"필수 파일 탭에서 다시 다운로드하세요.")
+        if not _companion_marker_present(bin_dir, backend):
+            raise RuntimeError(
+                f"{backend.label} 런타임 DLL({backend.companion_marker_glob})이 없습니다: "
+                f"{companion_path}\n"
+                f"라이브러리 탭에서 llama.cpp ({backend.label})를 다시 다운로드하세요.")
 
-    # 검증 통과 — 원본 아카이브는 더 필요 없다 (설치 판정·기동 모두 해제본 기준).
+    # 검증 통과 — 본체 아카이브는 더 필요 없다 (설치 판정·기동 모두 해제본 기준).
+    # cudart는 다음 빌드 설치에 다시 쓰이므로 남긴다.
     _remove_quietly(archive_path, action="원본 아카이브 정리")
 
     # 구버전 정리는 이 빌드가 실제 최고 빌드일 때만 — 호출자가 실수로 구버전
     # 아카이브를 넘겨도 더 새 설치본을 지우지 않는다.
-    newest = find_installed(base_dir, system)
+    newest = find_installed(base_dir, system, backend)
     if newest is None or newest.build == build:
-        cleanup_old_builds(base_dir, build)
+        cleanup_old_builds(base_dir, build, backend)
     else:
         logger.warning(f"[llama.cpp] 구버전 정리 생략 — 설치 빌드({build})보다 "
                        f"높은 빌드({newest.build})가 존재합니다")
 
     env = {} if system == "Windows" else {"LD_LIBRARY_PATH": bin_dir}
-    return ServerBinary(exe_path=exe, bin_dir=bin_dir, env=env)
+    return ServerBinary(exe_path=exe, bin_dir=bin_dir, env=env, backend=backend)
 
 
-def resolve_server_binary(base_dir: str, system: Optional[str] = None) -> ServerBinary:
+def resolve_server_binary(base_dir: str, system: Optional[str] = None, *,
+                          backend: Backend) -> ServerBinary:
     """설치된 최고 빌드의 llama-server를 준비한다. 필요 시 아카이브를 해제한다(멱등).
 
     Args:
         base_dir: 아카이브가 놓인 폴더 (= Lib/LlamaCpp).
         system: 테스트용 OS 오버라이드. 미지정 시 platform.system().
+        backend: 준비할 백엔드(Vulkan/CUDA). 백엔드별 폴더로 공존한다.
     """
     system = system or platform.system()
-    if system not in _ARCHIVE_RES:
-        raise RuntimeError(f"지원하지 않는 OS: {system} (Windows/Linux만 지원합니다)")
+    _require_supported(backend, system)
 
-    installed = find_installed(base_dir, system)
+    installed = find_installed(base_dir, system, backend)
     if installed is None:
         raise FileNotFoundError(
-            f"llama.cpp 프리빌드가 없습니다: {base_dir}\n"
-            f"라이브러리 탭 → 필수 파일에서 llama.cpp (Vulkan)을 다운로드하거나, "
+            f"llama.cpp {backend.label} 프리빌드가 없습니다: {base_dir}\n"
+            f"라이브러리 탭 → 필수 파일에서 llama.cpp ({backend.label})을 다운로드하거나, "
             f"https://github.com/ggml-org/llama.cpp/releases 의 "
-            f"{archive_name('b10245', system)} 형식(b10245는 예시 빌드) 아카이브를 "
+            f"{backend.archive_name('b10245', system)} 형식(b10245는 예시 빌드) 아카이브를 "
             f"Lib/LlamaCpp/ 에 두세요."
         )
 
-    bin_dir = os.path.join(base_dir, "bin", bin_dir_name(installed.build, system))
+    bin_dir = os.path.join(base_dir, "bin", backend.bin_dir_name(installed.build, system))
     exe = os.path.join(bin_dir, _EXE_NAMES[system])
 
-    if not os.path.isfile(exe):
-        # 해제본이 없으면 아카이브에서 설치한다 (수동 배치 지원 폴백 —
-        # 정상 경로에서는 다운로드 완료 시 이미 해제되어 여기 오지 않는다).
+    if not installed.exe_path:
+        # 완전한 해제본이 없으면(부분 해제·cudart 미병합 포함) 아카이브에서 설치한다
+        # (수동 배치 지원 폴백 — 정상 경로에서는 다운로드 완료 시 이미 해제되어 오지 않는다).
         _require_archive(installed.archive_path)
-        return install_from_archive(base_dir, installed.archive_path, system)
+        return install_from_archive(base_dir, installed.archive_path, system,
+                                    backend=backend,
+                                    companion_path=find_companion_archive(base_dir, backend))
 
     # 해제본이 정본이므로 같은 빌드의 잔존 아카이브(이전 삭제 실패분)도 회수한다
     if installed.archive_path:
         _remove_quietly(installed.archive_path, action="원본 아카이브 정리")
 
     # 해제 여부와 무관하게 매번 정리 — 이전에 잠김으로 건너뛴 잔재도 여기서 재시도된다.
-    # 위에서 exe 존재를 확인한 뒤에만 도달하므로, 구버전은 항상 유효한 신버전이
+    # 위에서 완전한 해제본을 확인한 뒤에만 도달하므로, 구버전은 항상 유효한 신버전이
     # 확보된 다음에만 지워진다.
-    cleanup_old_builds(base_dir, installed.build)
+    cleanup_old_builds(base_dir, installed.build, backend)
 
     env = {} if system == "Windows" else {"LD_LIBRARY_PATH": bin_dir}
-    return ServerBinary(exe_path=exe, bin_dir=bin_dir, env=env)
+    return ServerBinary(exe_path=exe, bin_dir=bin_dir, env=env, backend=backend)
 
 
 def _require_archive(archive: str) -> None:
