@@ -930,3 +930,92 @@ def test_asr_reuses_llm_backend_decision(monkeypatch, tmp_path):
         assert asr["program"] == "X:/cuda/llama-server.exe"
         assert asr["env"]["CUDA_VISIBLE_DEVICES"].startswith("GPU-")
     asyncio.run(run())
+
+
+def test_llm_exited_early_returns_none_when_process_survives_grace(monkeypatch):
+    """유예 시간 동안 살아 있으면 None — 모델 로드가 길어도 폴백하지 않는다."""
+    async def run():
+        _no_port_cleanup(monkeypatch)
+        bus = _bus_with_loop()
+        sup = Supervisor(bus, workdir=".")
+        assert await sup._spawn("llm", sys.executable, SLEEPER, ".", None)
+
+        assert await asyncio.wait_for(sup._llm_exited_early(0.6), timeout=15) is None
+        assert sup.procs["llm"].alive
+        await asyncio.wait_for(sup.stop(), timeout=30)
+    asyncio.run(run())
+
+
+def test_llm_exited_early_returns_cause_when_it_dies(monkeypatch):
+    """유예 시간 안에 죽으면 원인 한 줄(마지막 출력 또는 종료 코드)을 돌려준다."""
+    async def run():
+        _no_port_cleanup(monkeypatch)
+        bus = _bus_with_loop()
+        sup = Supervisor(bus, workdir=".")
+        code = ["-c", "print('cudart64_13.dll not found'); import sys; sys.exit(3)"]
+        assert await sup._spawn("llm", sys.executable, code, ".", None)
+
+        cause = await asyncio.wait_for(sup._llm_exited_early(5.0), timeout=20)
+        assert cause is not None
+        assert "cudart64_13.dll" in cause or "exit code" in cause
+        await asyncio.wait_for(sup.stop(), timeout=30)
+    asyncio.run(run())
+
+
+def test_fallback_survives_watcher_of_instantly_dead_cuda_process(monkeypatch):
+    """CUDA 자식이 로더 단계에서 즉사해도 Vulkan 재시도가 살아남는다 (시도 토큰 계약).
+
+    회귀 재현: 즉사하면 _llm_exited_early의 첫 검사에서 이미 죽어 있어 감시 태스크가
+    한 번도 돌지 못한 채 판정 창이 닫힌다. 그 뒤 처음 실행된 구 감시자가
+    _handle_unexpected_exit를 태워 방금 뜬 건강한 Vulkan 재시도를 무너뜨렸다.
+    """
+    async def run():
+        _no_port_cleanup(monkeypatch)
+        _port_stubs(monkeypatch, free=True)
+        _stub_both_backends(monkeypatch)
+        monkeypatch.setattr(server_config.LLM, "BACKEND", "auto", raising=False)
+        monkeypatch.setattr("Core.manager.supervisor_launch.CUDA_FALLBACK_GRACE_S", 2.0)
+        bus = _bus_with_loop()
+        sup = Supervisor(bus, workdir=".")
+
+        # 실제 프로세스를 띄운다 — CUDA 시도는 즉사, Vulkan 시도는 오래 산다.
+        def fake_invocation(**kw):
+            if kw.get("backend_name") == "cuda":
+                return ["-c", "import sys; sys.exit(3)"], "."
+            return list(SLEEPER), "."
+        monkeypatch.setattr(sup, "_build_llm_invocation", fake_invocation)
+
+        def fake_bin(base_dir, system=None, *, backend):
+            return ServerBinary(exe_path=sys.executable, bin_dir=".", env={}, backend=backend)
+        monkeypatch.setattr("Core.manager.supervisor_launch.resolve_server_binary", fake_bin)
+
+        assert await asyncio.wait_for(sup._start_llm({}, {}), timeout=30) is True
+        await asyncio.sleep(0.5)      # 구 감시자가 뒤늦게 발화한다면 이 사이에 터진다
+
+        assert sup.procs["llm"].alive, "구 CUDA 감시자가 Vulkan 재시도를 죽였습니다"
+        assert sup.snapshot()["overall"] != "오류 발생"
+        assert sup.snapshot()["llm_backend"]["active"] == "vulkan"
+        await asyncio.wait_for(sup.stop(), timeout=30)
+    asyncio.run(run())
+
+
+def test_on_finished_ignores_exit_of_previous_llm_attempt(monkeypatch):
+    """지난 LLM 시도의 감시자가 판정 창이 닫힌 뒤 발화해도 새 시도를 무너뜨리지 않는다.
+
+    회귀 재현: CUDA 자식이 즉사하면 _llm_exited_early가 한 번도 양보하지 않고 돌아올 수
+    있어, 구 감시자는 _llm_fallback_pending이 이미 False가 된 뒤에야 처음 실행된다.
+    시도 토큰이 없으면 그 종료 이벤트가 방금 뜬 건강한 Vulkan 재시도를 teardown한다.
+    """
+    async def run():
+        _no_port_cleanup(monkeypatch)
+        bus = _bus_with_loop()
+        sup = Supervisor(bus, workdir=".")
+        sup._llm_attempt = 2                 # Vulkan 재시도(2번째)가 이미 떴다
+        sup._llm_fallback_pending = False    # 판정 창은 닫혔다
+        sup._set_overall("running(process)")
+        before = sup.snapshot()
+
+        await asyncio.wait_for(
+            sup._on_finished("llm", 3, sup._generation, attempt=1), timeout=20)
+        assert sup.snapshot() == before      # 상태 불변 — 지난 시도의 이벤트다
+    asyncio.run(run())

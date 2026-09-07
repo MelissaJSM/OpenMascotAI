@@ -202,7 +202,7 @@ async def _spawn_llama(api_key: str):
     try:
         env.update(backend_select.visibility_env(decision, str(server_config.LLM.GPU_INDEX), gpus))
     except ValueError as e:
-        logger.warning(f"컨셉 생성 GPU 지정 생략 ({e})")
+        raise ConceptGenError(f"GPU 지정 실패 — {e}")
     for key, value in server_bin.env.items():
         prev = env.get(key, "")
         env[key] = value + (os.pathsep + prev if prev else "")

@@ -66,6 +66,9 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
         self._llm_gpus: list = []
         # CUDA 자동 모드 기동 판정 창 — True인 동안 LLM 종료는 폴백 절차가 처리한다
         self._llm_fallback_pending = False
+        # LLM 기동 시도 번호 — 기동할 때마다 +1 한다. 세대(_generation)가 세션을
+        # 가르듯 이 토큰은 같은 세션 안의 CUDA→Vulkan 재시도를 가른다.
+        self._llm_attempt = 0
         # start/stop/restart 직렬화. 관리 API 핸들러는 fire-and-forget(create_task)라
         # 핸들러 계층에서 막을 수 없고, _handle_unexpected_exit → stop은 HTTP 밖에서
         # 들어온다. 락은 공개 메서드에서만 잡고 내부 정리는 _*_locked를 직접 부른다
@@ -203,16 +206,19 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
             self._set_overall("오류 발생")
             await self._error_teardown_locked()
             return False
-        # 감시 태스크는 생성 시점의 세대를 캡처한다 (구세대 이벤트 무시용).
-        self._waiters.append(asyncio.create_task(self._watch(name, self._generation)))
+        # 감시 태스크는 생성 시점의 세대와 LLM 시도 번호를 캡처한다
+        # (구세대·지난 시도 이벤트 무시용).
+        self._waiters.append(
+            asyncio.create_task(self._watch(name, self._generation, self._llm_attempt)))
         return True
 
-    async def _watch(self, name: str, generation: int):
+    async def _watch(self, name: str, generation: int, attempt: int = -1):
         mp = self.procs[name]
         rc = await mp.wait()
-        await self._on_finished(name, rc, generation)
+        await self._on_finished(name, rc, generation, attempt)
 
-    async def _on_finished(self, name: str, code: int, generation: int | None = None):
+    async def _on_finished(self, name: str, code: int, generation: int | None = None,
+                           attempt: int = -1):
         # 출력 flush는 mp.wait()의 리더 드레인이 이미 끝냈다 (원본 _flush_pending_output 대응).
         mp = self.procs[name]
         prefix = {"main": "[Main]", "llm": "[LLM]", "tts": "[TTS]",
@@ -224,9 +230,18 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
                         f"(code={code}, gen={generation}, 현재={self._generation})")
             return
 
-        # CUDA 자동 모드의 기동 판정 창 안에서 죽은 LLM은 상태를 건드리지 않는다 —
-        # _start_llm이 원인을 읽어 Vulkan으로 1회 재시도한다 (여기서 teardown하면
-        # 폴백이 뜨자마자 무너진다).
+        # CUDA→Vulkan 재시도 보호는 두 겹이다.
+        # (1) 시도 토큰: 지난 시도의 감시자가 뒤늦게 발화해도 무시한다. CUDA 자식이
+        #     로더 단계에서 즉사하면(_llm_exited_early가 첫 검사에서 이미 죽은 걸 보고
+        #     양보 없이 돌아온다) 감시자는 폴백 판정 창이 닫힌 뒤에야 처음 실행돼,
+        #     플래그만으로는 방금 뜬 Vulkan 재시도를 무너뜨린다.
+        # (2) 판정 창 플래그: 아직 같은 시도의 감시자가 도는 정상 경로(기동 몇 초 뒤
+        #     사망)를 덮는다 — _start_llm이 원인을 읽어 Vulkan으로 1회 재시도한다.
+        if name == "llm" and attempt >= 0 and attempt != self._llm_attempt:
+            logger.info(f"{prefix} 지난 시도의 종료 이벤트 무시 "
+                        f"(code={code}, attempt={attempt}, 현재={self._llm_attempt})")
+            return
+
         if name == "llm" and self._llm_fallback_pending and not self._intentional_stop:
             logger.info(f"{prefix} 종료됨 (code={code}) — CUDA 기동 판정 중: 폴백 절차가 처리합니다")
             return

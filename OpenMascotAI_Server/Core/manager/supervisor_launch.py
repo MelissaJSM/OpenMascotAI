@@ -81,6 +81,9 @@ class SupervisorLaunchMixin:
             log_args = ["****" if a == llm_api_key else a for a in llama_args]
             logger.info(f"LLM 시작 [{decision.backend.label} · {decision.reason}]: "
                         f"{server_bin.exe_path} {' '.join(log_args)}")
+            # 시도 토큰을 올린 뒤 띄운다 — 이 시점 이후 등록되는 감시자만 유효하고,
+            # 지난 시도(즉사한 CUDA)의 감시자가 뒤늦게 발화하면 _on_finished가 버린다.
+            self._llm_attempt += 1
             self._llm_fallback_pending = decision.fallback_allowed
             if not await self._spawn("llm", server_bin.exe_path, llama_args, llm_cwd, attempt_env):
                 self._llm_fallback_pending = False
