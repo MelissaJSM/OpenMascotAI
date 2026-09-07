@@ -36,7 +36,8 @@ def _discrete(name="NVIDIA GeForce RTX 4090", total_mb=24576):
             "uuid": bytes(range(16)),
             "luid": b"\x41\xf7\x00\x00\x00\x00\x00\x00",
             "pci": "0000:01:00.0",
-            "vendor_id": 0x10DE, "device_id": 0x2684}
+            "vendor_id": 0x10DE, "device_id": 0x2684,
+            "driver_version": (580 << 22) | (88 << 14)}
 
 
 @pytest.fixture
@@ -308,3 +309,14 @@ def test_build_info_uuid_none_when_absent():
            "uuid": None, "luid": None, "pci": None, "vendor_id": 0, "device_id": 0}
     info = gi._build_info(0, raw)
     assert info["gpu_uuid"] is None and info["gpu_driver_raw"] == 0
+
+
+def test_build_info_zero_uuid_is_none():
+    """전부 0인 deviceUUID(매칭 키 없는 드라이버 등)는 유효한 UUID가 아니라
+    '없음'으로 취급해야 한다 — 그대로 노출하면 CUDA_VISIBLE_DEVICES=GPU-00000000-...
+    처럼 무의미한 값이 새 나갈 수 있다."""
+    import Core.hardware.gpu_info as gi
+    raw = {"name": "X", "device_type": 2, "heaps": [(1 << 30, True)],
+           "uuid": bytes(16), "luid": None, "pci": None, "vendor_id": 0, "device_id": 0}
+    info = gi._build_info(0, raw)
+    assert info["gpu_uuid"] is None

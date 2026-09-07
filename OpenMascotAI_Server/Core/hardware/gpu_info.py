@@ -371,7 +371,7 @@ def _build_info(index: int, raw: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         "gpu_luid": int.from_bytes(luid, "little") if luid else None,
         "gpu_vendor_id": int(raw.get("vendor_id") or 0),
         "gpu_device_id": int(raw.get("device_id") or 0),
-        "gpu_uuid": str(_uuid.UUID(bytes=bytes(dev_uuid))) if dev_uuid else None,
+        "gpu_uuid": str(_uuid.UUID(bytes=bytes(dev_uuid))) if dev_uuid and any(dev_uuid) else None,
         "gpu_driver_raw": int(raw.get("driver_version") or 0),
     }
 
@@ -388,9 +388,12 @@ def get_all_vram_info() -> List[Dict[str, Any]]:
         failed = 0
         raws: List[Dict[str, Any]] = []
         for i, dev in enumerate(devices):
-            # GPU 하나가 이상 상태여도 나머지 GPU는 계속 나열한다
+            # GPU 하나가 이상 상태여도 나머지 GPU는 계속 나열한다 —
+            # _build_info까지 같은 try에 넣어야 가공 단계 예외도 이 장치만
+            # 건너뛰고, 바깥 try(전체 재초기화)까지 새지 않는다.
             try:
                 raw = _query_device(dev, i)
+                info = _build_info(i, raw)
             except Exception as e:
                 msg = f"{type(e).__name__}: {e}"
                 if _DEVICE_ERRORS.get(i) != msg:
@@ -399,7 +402,6 @@ def get_all_vram_info() -> List[Dict[str, Any]]:
                 failed += 1
                 continue
             _DEVICE_ERRORS.pop(i, None)
-            info = _build_info(i, raw)
             if info is not None:
                 infos.append(info)
                 raws.append(raw)
