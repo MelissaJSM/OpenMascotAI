@@ -140,7 +140,7 @@ def test_character_tab_has_no_legacy_variable_hint():
 
 def test_js_modules_have_balanced_brackets():
     """Node가 없는 환경의 최소 문법 가드 — 문자열·템플릿·주석을 걷어낸 뒤 괄호 균형만 본다."""
-    for rel in ("api.js", "main.js", "tabs/character.js", "tabs/library.js", "tabs/llm.js",
+    for rel in ("api.js", "dirty.js", "main.js", "tabs/character.js", "tabs/library.js", "tabs/llm.js",
                 "tabs/llm/gpu.js", "tabs/llm/model_select.js", "tabs/llm/model_paths.js",
                 "tabs/memory.js", "tabs/monitoring.js",
                 "tabs/ttsfilter.js", "tabs/ttsfilter/aux_gpu.js", "tabs/ttsfilter/ref_audio.js",
@@ -293,3 +293,14 @@ def test_monitoring_tab_shows_llm_backend_label():
     assert 'id="st-llm-backend"' in src and "llm_backend" in src
     # 사유 접미는 폴백(사용자가 알아야 할 일)일 때만 — 비NVIDIA PC의 "CUDA 미설치" 등은 감춘다
     assert "CUDA 실패로 폴백" in src
+
+
+def test_dirty_module_contract():
+    """설정 적용 버튼 미적용 표시 — 스펙 2026-09-07 apply-dirty-indicator §4-1.
+    탭 모듈을 import하지 않고(main.js가 수집 함수를 주입), trusted 이벤트 + 폴링으로 재판정."""
+    src = _read("dirty.js")
+    for needle in ("export function install", "export function rebase", "export function recheck",
+                   "export function isDirty", "export function onChange",
+                   "e.isTrusted", "setInterval(recheck"):
+        assert needle in src, f"{needle} 누락"
+    assert 'from "./tabs/' not in src, "dirty.js는 탭 모듈을 import하지 않는다"
