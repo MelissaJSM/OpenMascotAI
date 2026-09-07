@@ -56,7 +56,7 @@ def bin_dir_name(build: str, system: str, backend: Backend = backends.VULKAN) ->
 class InstalledBuild:
     build: str         # 예: "b10245"
     archive_path: str  # 아카이브 절대경로 ("" = 없음)
-    exe_path: str      # 스캔 결과 기록용 ("" = 미해제). resolve는 경로를 재조립해 재확인한다.
+    exe_path: str      # 스캔 결과 기록용 ("" = 미해제 또는 동반 마커(cudart DLL) 없음)
 
 
 def find_installed(base_dir: str, system: str, backend: Backend) -> Optional[InstalledBuild]:
@@ -190,17 +190,12 @@ def install_from_archive(base_dir: str, archive_path: str,
     아카이브는 남긴다 — "유효한 신버전 확보 후에만 삭제" 불변식.
     archive_path가 최고 빌드가 아니면 설치만 하고 구버전 정리는 생략한다.
     companion_path는 CUDA 런타임 아카이브(cudart zip)로, 본체와 같은 폴더에 합쳐
-    해제하며 다음 빌드에도 재사용하므로 삭제하지 않는다.
+    해제하며 다음 빌드에도 재사용하므로 삭제하지 않는다. 이미 완전한 해제본이 있으면
+    해제를 건너뛰므로 companion_path 없이 다시 불러도 성공한다(멱등).
     """
     system = system or platform.system()
     _require_supported(backend, system)
     _require_archive(archive_path)
-    if backend.companion_re is not None and not companion_path:
-        raise FileNotFoundError(
-            f"{backend.label} 런타임 아카이브(cudart)가 없습니다 — "
-            f"라이브러리 탭 → 필수 파일에서 llama.cpp ({backend.label})를 다시 다운로드하세요.")
-    if companion_path:
-        _require_archive(companion_path)
 
     m = backend.archive_res[system].match(os.path.basename(archive_path))
     if not m:
@@ -213,11 +208,23 @@ def install_from_archive(base_dir: str, archive_path: str,
     exe = os.path.join(bin_dir, _EXE_NAMES[system])
 
     if not (os.path.isfile(exe) and _companion_marker_present(bin_dir, backend)):
+        # 실제로 해제해야 할 때만 동반 아카이브를 요구한다 — 이미 완전한 설치본이면
+        # cudart 없이 다시 불려도 아래 정리 경로로 그대로 통과해야 한다(멱등).
+        if backend.companion_re is not None and not companion_path:
+            raise FileNotFoundError(
+                f"{backend.label} 런타임 아카이브(cudart)가 없습니다 — "
+                f"라이브러리 탭 → 필수 파일에서 llama.cpp ({backend.label})를 다시 다운로드하세요.")
+        if companion_path:
+            _require_archive(companion_path)
+
+        # 손상 예외가 본체·cudart 중 어느 파일에서 났는지 지목하기 위한 추적값
+        failing = {"path": archive_path}
         try:
             if system == "Windows":
                 def _extract_all(tmp_dir: str) -> None:
                     _extract_zip(archive_path, tmp_dir)
                     if companion_path:
+                        failing["path"] = companion_path
                         _extract_zip(companion_path, tmp_dir)
                 _atomic_extract(bin_dir, _extract_all)
             else:
@@ -227,8 +234,15 @@ def install_from_archive(base_dir: str, archive_path: str,
                 _atomic_extract(bin_dir, _extract_and_chmod)
         except (zipfile.BadZipFile, tarfile.TarError, EOFError,
                 gzip.BadGzipFile, zlib.error) as e:
-            # 손상 아카이브 — 재다운로드를 안내한다.
+            # 손상 아카이브 — 재다운로드를 안내한다. 두 아카이브 모두 남긴다.
             # (경로탈출 RuntimeError는 이 튜플에 없으므로 그대로 전파된다.)
+            if failing["path"] == companion_path:
+                raise RuntimeError(
+                    f"{backend.label} 런타임 아카이브(cudart)가 손상된 것 같습니다: "
+                    f"{companion_path}\n"
+                    f"이 파일을 지우고 라이브러리 탭에서 llama.cpp ({backend.label})를 "
+                    f"다시 다운로드하세요. ({e})"
+                ) from e
             raise RuntimeError(
                 f"llama.cpp 아카이브({build}, {backend.label})가 손상된 것 같습니다: {archive_path}\n"
                 f"필수 파일 탭에서 다시 다운로드하세요. ({e})"

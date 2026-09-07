@@ -37,10 +37,16 @@ class Backend:
     def supported(self, system: str) -> bool:
         return system in self.archive_res
 
+    def _require_supported(self, system: str) -> None:
+        if not self.supported(system):
+            raise ValueError(f"{self.label}은 {system}을 지원하지 않습니다")
+
     def archive_name(self, build: str, system: str) -> str:
+        self._require_supported(system)
         return self.archive_templates[system].format(build=build)
 
     def bin_dir_name(self, build: str, system: str) -> str:
+        self._require_supported(system)
         return f"{self.dir_prefixes[system]}-{build}"
 
 

@@ -95,3 +95,13 @@ def test_newest_cuda_is_highest_version():
 
 def test_cuda_versions_ascending():
     assert list(CUDA_VERSIONS) == sorted(CUDA_VERSIONS, key=lambda v: tuple(map(int, v.split("."))))
+
+
+def test_name_builders_reject_unsupported_os():
+    """미지원 OS는 KeyError가 아니라 원인이 읽히는 ValueError로 거부한다."""
+    with pytest.raises(ValueError, match="Linux"):
+        cuda("13.3").archive_name("b1", "Linux")
+    with pytest.raises(ValueError, match="Linux"):
+        cuda("13.3").bin_dir_name("b1", "Linux")
+    with pytest.raises(ValueError, match="Darwin"):
+        VULKAN.archive_name("b1", "Darwin")

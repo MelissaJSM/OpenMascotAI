@@ -715,3 +715,71 @@ def test_find_companion_archive(tmp_path):
     assert binaries.find_companion_archive(base, CUDA) == ""
     rt = _make_fake_cudart_zip(base)
     assert binaries.find_companion_archive(base, CUDA) == rt
+
+
+def _make_complete_cuda_install(base_dir, build, version="13.3"):
+    """exe + cudart 마커까지 갖춘 완전한 CUDA 해제본을 만든다."""
+    d = os.path.join(base_dir, "bin", f"win-cuda-{version}-{build}")
+    os.makedirs(d)
+    for name, text in (("llama-server.exe", f"exe {build}"), ("cudart64_13.dll", "rt")):
+        with open(os.path.join(d, name), "w", encoding="utf-8") as f:
+            f.write(text)
+    return d
+
+
+def test_cuda_corrupt_cudart_names_cudart_and_keeps_both_archives(tmp_path):
+    """cudart zip이 손상이면 본체가 아니라 cudart를 지목하고, 두 아카이브·구버전을 보존한다."""
+    base = str(tmp_path)
+    old_install = _make_complete_cuda_install(base, "b10100")
+    body = _make_fake_cuda_zip(base)
+    rt = os.path.join(base, CUDART_ARCHIVE)
+    with open(rt, "wb") as f:
+        f.write(b"not a zip")
+
+    with pytest.raises(RuntimeError, match="cudart") as excinfo:
+        binaries.install_from_archive(base, body, system="Windows",
+                                      backend=CUDA, companion_path=rt)
+
+    msg = str(excinfo.value)
+    assert CUDART_ARCHIVE in msg
+    assert os.path.basename(body) not in msg          # 본체를 잘못 지목하지 않는다
+    assert os.path.isfile(body) and os.path.isfile(rt)
+    assert os.path.isfile(os.path.join(old_install, "llama-server.exe"))   # 구버전 보존
+
+
+def test_cuda_install_is_idempotent_without_companion_when_complete(tmp_path):
+    """이미 완전한 해제본이 있으면 cudart 없이 다시 불러도 성공한다 (재해제 없음)."""
+    base = str(tmp_path)
+    installed = _make_complete_cuda_install(base, "b10173")
+    body = _make_fake_cuda_zip(base)
+
+    result = binaries.install_from_archive(base, body, system="Windows", backend=CUDA)
+
+    assert result.exe_path == os.path.join(installed, "llama-server.exe")
+    assert not os.path.exists(body)                   # 본체 아카이브는 회수
+    with open(result.exe_path, encoding="utf-8") as f:
+        assert f.read() == "exe b10173"               # 기존 해제본 그대로
+
+
+def test_find_companion_archive_discriminates_versions(tmp_path):
+    """CUDA 버전이 다른 cudart zip이 함께 있어도 각자 자기 버전만 고른다."""
+    base = str(tmp_path)
+    paths = {}
+    for version in ("12.4", "13.3"):
+        path = os.path.join(base, f"cudart-llama-bin-win-cuda-{version}-x64.zip")
+        with zipfile.ZipFile(path, "w") as zf:
+            zf.writestr("cudart64_13.dll", version)
+        paths[version] = path
+
+    assert binaries.find_companion_archive(base, cuda("12.4")) == paths["12.4"]
+    assert binaries.find_companion_archive(base, cuda("13.3")) == paths["13.3"]
+
+
+def test_cleanup_cuda_leaves_other_cuda_version_alone(tmp_path):
+    """정리는 같은 CUDA 버전 안에서만 — 다른 버전 설치본은 공존한다."""
+    base = str(tmp_path)
+    other = _make_complete_cuda_install(base, "b10100", version="12.4")
+
+    binaries.cleanup_old_builds(base, "b10173", cuda("13.3"))
+
+    assert os.path.isfile(os.path.join(other, "llama-server.exe"))
