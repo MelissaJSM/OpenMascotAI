@@ -328,11 +328,26 @@ Vulkan 재시도가 이미 뜬 뒤 — 처음 실행돼 방금 뜬 Vulkan을 오
 폴백 재시도는 프로세스 기동 단계에만 적용한다. 기동 성공 후 런타임 중 죽는 경우는
 기존 재시작 정책을 따르며 백엔드를 바꾸지 않는다.
 
+**판정 창 조기 종료**: `_llm_exited_early`는 마감까지 기다리지 않는다. 매 폴에서 LLM
+포트(`PORTS.LLAMA_HOST/LLAMA_PORT`)에 TCP 접속이 되는지 보고, 열려 있으면 곧바로
+`None`(= 폴백 없음)을 돌려준다. llama-server는 ggml 백엔드 초기화(cudart DLL 로드·
+드라이버 확인·장치 열거)에 성공한 뒤에야 HTTP 포트를 열고, 이 창이 막으려는 실패는
+모두 그 전에 프로세스를 죽이므로 포트 개방은 "초기화 통과"의 충분한 신호다. 덕분에
+정상적인 자동 CUDA 기동은 유예 창 때문에 늦어지지 않는다(추가 지연 0) — 10초를 다
+쓰는 경우는 포트도 안 열리고 죽지도 않은 비정상 기동뿐이다. 프로브는 헬스
+믹스인의 `_can_connect`(0.2초 타임아웃)를 그대로 쓴다.
+
 ### 4-5. 컨셉 생성 (`concept_gen.py`)
 
-임시 llama-server는 `self.llm_backend_decision`의 바이너리와 `visibility_env`를
-쓴다. LLM이 아직 기동되지 않아 결정이 없으면 그 자리에서 `select_backend`를 한 번
-호출하되 폴백은 하지 않는다(임시 구성이라 실패 시 사용자에게 바로 알린다).
+임시 llama-server는 백엔드 결정을 **그 자리에서 다시 한다**(`backend_select.decide`
+직접 호출). 컨셉 생성은 서버가 정지한 상태에서만 돌 수 있으므로 수퍼바이저의
+`llm_backend_decision`은 지난 세션의 값이라 이미 낡았고, 그것을 물려받으면 그 사이
+바뀐 설정·GPU 구성을 무시하게 된다. 폴백은 하지 않는다(임시 구성이라 실패 시
+사용자에게 바로 알린다).
+
+그 결과 **지난 세션의 CUDA→Vulkan 폴백은 컨셉 생성에 상속되지 않는다**. 자동 모드로
+두면 컨셉 생성은 다시 CUDA를 고르고 같은 이유로 실패한다 — CUDA 기동이 폴백된 PC
+에서는 LLM 탭의 실행 백엔드를 `Vulkan`으로 바꿔 저장해야 컨셉 생성도 CUDA를 피한다.
 
 ## 5. 설정·DB·UI·상태 표시
 
@@ -374,10 +389,24 @@ GPU 카드 영역에 드롭다운 둘을 추가한다.
 - LLM 탭 GPU 카드 상단과 모니터링 탭 서비스 행에 "실행 중: CUDA 13.3 (자동)" 또는
   "실행 중: Vulkan (CUDA 실패로 폴백: <원인>)"으로 노출한다. LLM이 내려가 있으면
   표시하지 않는다.
+- **사유 억제**: 비NVIDIA PC·리눅스에서 정상인 사유는 라벨에 붙이지 않는다 —
+  괄호로 달리면 "CUDA를 설치하라"는 재촉으로 읽히는데 사용자가 할 일은 없다.
+  모니터링 탭은 사유가 `"CUDA 실패로 폴백"`으로 시작할 때만 `· <사유>`를 붙이고
+  (라벨 자체는 항상 표시), LLM 탭은 `"CUDA 미설치"`·`"이 OS는 Vulkan만 지원"`·
+  `"선택 GPU 없음"`으로 시작하는 사유일 때 괄호를 생략한다. 두 탭은 서로 import
+  하지 않으므로 목록은 파일마다 두고 상대를 가리키는 주석을 단다.
 - 라이브러리 탭 CUDA 항목 제목은 Vulkan과 같은 방식으로 설치 빌드 번호를 붙인다.
 - 관리 UI 초기 상태(`/api/state`)에 `cuda_supported`(bool),
   `cuda_availability: {version, reason}`,
-  `llama_installed_builds: {vulkan, cuda, cuda_version}`을 싣는다.
+  `llama_installed_builds: {vulkan, cuda, cuda_version}`,
+  `cuda_item: {enabled, reason, version}`을 싣는다.
+- `cuda_item`은 `DownloadManager.essential_items`의 `LlamaCppCuda` 항목
+  (`enabled`/`disabled_reason`/`cuda_version`)을 그대로 옮긴 것이며
+  (`DownloadManager.cuda_item_payload()`), **라이브러리 탭 CUDA 행 제목은 이것을
+  본다**. `cuda_availability`는 요청마다 GPU를 다시 열거한 값이라, 기동 시 열거가
+  일시적으로 실패했으면 행의 활성 여부(잡 구성은 기동 시 확정)와 어긋난 제목이
+  나온다 — 버튼이 비활성인데 제목만 "선택 · …"인 상태. 제목과 버튼은 같은 근거를
+  봐야 한다. `cuda_availability`는 LLM 탭 등 다른 소비자를 위해 그대로 둔다.
 
 ### 5-4. 기동 실패 진단 (`failure_diagnosis.py`)
 
