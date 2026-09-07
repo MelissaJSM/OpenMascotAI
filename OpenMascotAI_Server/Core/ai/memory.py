@@ -525,8 +525,10 @@ def fetch_chat_context(db, tokenizer, context_tokens):
     **그 턴의 새 경계** 기준으로 노출 사실을 골라 조립한다(select_visible_facts). 장기기억이 꺼져 있으면
     메모까지 포함해 빈 문자열이다.
 
-    메모 블록은 원문 그대로 system에 들어가므로 그 토큰만큼 히스토리 예산을 줄인다(하한 = 원 예산의 절반).
-    메모는 저장 시에만 바뀌므로 트리밍 경계 안정성(KV 캐시 프리픽스)에는 영향이 없다.
+    메모 블록과 사실 블록은 system에 들어가므로 그 토큰만큼 히스토리 예산을 줄인다(하한 = 원 예산의 절반).
+    사실 블록은 현 경계 기준으로 먼저 조립해 차감하고, 트리밍으로 경계가 전진하면 새 경계로 다시 조립한다
+    (스펙 2026-09-07 §2-1 — 재조립로 늘어난 몫은 컨텍스트 가드가 흡수). 메모는 저장 시에만, 사실은
+    추출·편집 시에만 바뀌므로 트리밍 경계 안정성(KV 캐시 프리픽스)에는 영향이 없다.
 
     Args:
         db: DatabaseManager (fetch_memory_state/fetch_logs_after/update_memory_window_start/fetch_facts/
@@ -536,12 +538,17 @@ def fetch_chat_context(db, tokenizer, context_tokens):
     """
     state = db.fetch_memory_state()
     pairs = db.fetch_logs_after(state["window_start_log_id"])
-    budget = int(context_tokens * server_config.LLM.HISTORY_BUDGET_RATIO)
+    base_budget = int(context_tokens * server_config.LLM.HISTORY_BUDGET_RATIO)
     note_block = ""
+    facts = []
+    deduction = 0
     if server_config.LLM.MEMORY_ENABLE:
         note_block = format_user_note_block(db.fetch_user_note())
-        if note_block:
-            budget = max(budget // 2, budget - estimate_tokens(note_block, tokenizer))
+        facts = db.fetch_facts()
+        facts_pre = format_memory_block(select_visible_facts(facts, state["window_start_log_id"]),
+                                        tokenizer, server_config.LLM.MEMORY_PROMPT_MAX_TOKENS)
+        deduction = estimate_tokens(note_block, tokenizer) + estimate_tokens(facts_pre, tokenizer)
+    budget = max(base_budget // 2, base_budget - deduction)
 
     kept, new_start = trim_window(pairs, budget, tokenizer)
     window_start = state["window_start_log_id"]
@@ -553,7 +560,7 @@ def fetch_chat_context(db, tokenizer, context_tokens):
     memory_block = ""
     if server_config.LLM.MEMORY_ENABLE:
         # 사용자 메모 블록이 앞, 사실 블록이 뒤 — 빈 블록은 뺀다(둘 다 비면 "")
-        visible = select_visible_facts(db.fetch_facts(), window_start)
+        visible = select_visible_facts(facts, window_start)
         blocks = (note_block,
                   format_memory_block(visible, tokenizer, server_config.LLM.MEMORY_PROMPT_MAX_TOKENS))
         memory_block = "\n\n".join(b for b in blocks if b)

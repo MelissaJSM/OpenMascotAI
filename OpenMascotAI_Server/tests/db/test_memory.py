@@ -288,6 +288,42 @@ def test_fetch_chat_context_over_budget_advances_boundary_and_reveals_trimmed_fa
     assert "밀려난 사실" in block and "아직 창 안" not in block
 
 
+def test_fetch_chat_context_deducts_facts_block_from_history_budget(db, monkeypatch):
+    """사실 블록이 크면 그만큼 히스토리 예산이 줄어 트리밍이 더 일찍 일어난다(스펙 2026-09-07 §2-1)."""
+    monkeypatch.setattr(server_config.LLM, "HISTORY_BUDGET_RATIO", 0.5)
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", True)
+    monkeypatch.setattr(server_config.LLM, "MEMORY_PROMPT_MAX_TOKENS", 1500)
+    _seed(db, n_logs=10)          # 80토큰; 예산 = 200×0.5 = 100 → 사실 없으면 트리밍 없음
+    db.insert_fact("x" * 60, "other")   # 블록 ≈ 헤더 + "- (기타) " + 60자 > 40토큰 → 예산 < 80
+    messages, block = memory.fetch_chat_context(db, FakeTokenizer(), context_tokens=200)
+    assert db.fetch_memory_state()["window_start_log_id"] > 0     # 트리밍이 일어났다
+    assert "x" * 60 in block
+
+
+def test_fetch_chat_context_facts_deduction_respects_half_floor(db, monkeypatch):
+    """메모+사실 차감을 합쳐도 예산은 원 예산의 절반 아래로 내려가지 않는다."""
+    monkeypatch.setattr(server_config.LLM, "HISTORY_BUDGET_RATIO", 0.5)
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", True)
+    monkeypatch.setattr(server_config.LLM, "MEMORY_PROMPT_MAX_TOKENS", 1500)
+    _seed(db, n_logs=6)           # 48토큰; 원 예산 100, 하한 50 → 48 ≤ 50이면 트리밍 없음
+    db.save_user_note("n" * 200)
+    db.insert_fact("y" * 200, "other")
+    memory.fetch_chat_context(db, FakeTokenizer(), context_tokens=200)
+    assert db.fetch_memory_state()["window_start_log_id"] == 0
+
+
+def test_fetch_chat_context_facts_block_rebuilt_at_new_boundary(db, monkeypatch):
+    """선차감은 옛 경계의 블록으로, 최종 블록은 트리밍 후 새 경계로 조립한다(밀려난 사실이 보인다)."""
+    monkeypatch.setattr(server_config.LLM, "HISTORY_BUDGET_RATIO", 0.5)
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", True)
+    _seed(db, n_logs=10)
+    db.apply_fact_patch({"add": [{"content": "밀려난 사실", "category": "event"}], "update": [], "delete": []},
+                        source_log_ids=[8], watermark=8)
+    _, block = memory.fetch_chat_context(db, FakeTokenizer(), context_tokens=80)
+    assert db.fetch_memory_state()["window_start_log_id"] == 8
+    assert "밀려난 사실" in block
+
+
 def test_fetch_chat_context_renders_background_event_row_as_note(db, monkeypatch):
     """DB에는 마커가 남고 프롬프트 뷰에서만 고정 문구로 바뀐다(결정표 '관찰·알림 쌍')."""
     monkeypatch.setattr(server_config.LLM, "HISTORY_BUDGET_RATIO", 0.5)
