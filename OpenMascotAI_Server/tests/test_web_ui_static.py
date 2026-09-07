@@ -321,7 +321,7 @@ def test_model_select_collect_is_pure_and_llm_marks_saved():
 def test_apply_button_dirty_css():
     """미적용 강조는 #apply-btn.dirty 하나로 — 펄스는 reduced-motion에서 꺼진다(스펙 §3-2)."""
     src = _read_css("style.css")
-    for needle in ("#sidebar #apply-btn.dirty", "@keyframes apply-pulse",
+    for needle in ("#sidebar #apply-btn.dirty", "#sidebar #apply-btn small", "@keyframes apply-pulse",
                    "prefers-reduced-motion: reduce"):
         assert needle in src, f"{needle} 누락"
 
@@ -334,19 +334,24 @@ def test_main_wires_dirty_indicator_and_restart_confirm():
     assert src.count("dirty.rebase()") >= 2, "boot·저장 성공에서 dirty.rebase()"
     for needle in ("dirty.install(collectAll)", "dirty.onChange(updateApplyButton)",
                    'on("status"', "window.confirm(RESTART_CONFIRM)", "메인 서버를 재시작합니다",
-                   "설정 적용 · 변경 있음 (재시작)", "재시작 중…", "저장 중…",
+                   "변경 있음 (재시작)", "재시작 중…", "저장 중…",
                    'classList.toggle("dirty"', "result.restarted", "다음 서버 시작 시 반영",
-                   '"beforeunload"',
+                   '"beforeunload"', 'createElement("small")', "state.status.running",
                    # 기존 실패 경로 계약은 그대로
                    "설정 저장 실패", "onSaved({ ok: false"):
         assert needle in src, f"{needle} 누락"
+    # 기준선 재설정은 onSaved 뒤 — onSaved가 폼을 고쳐도 기준선에 포함되게(스펙 §3-3 step 3)
+    assert src.index("mod.onSaved(result)") < src.rindex("dirty.rebase()"), "rebase()는 onSaved 루프 뒤여야 한다"
 
 
 def test_model_select_rebases_dirty_after_pending_apply():
-    """boot 기준선에는 모델 선택이 빠져 있다(목록이 비동기) — 보류 적용 뒤 기준선을 다시 잡지
-    않으면 아무것도 안 건드려도 강조가 켜진다(스펙 §3-1 rebase 3, §5)."""
+    """boot 기준선은 저장된 문자열 그대로(collect()가 목록 도착 전엔 last를 돌려준다)인데, 목록이
+    오면 collect()가 폴더 스캔에서 다시 만든 값(구분자·대소문자 정규화, MTP 파일 유무)으로 바뀐다 —
+    보류 적용 뒤 기준선을 다시 잡지 않으면 아무것도 안 건드려도 강조가 켜진다(스펙 §3-1 rebase 3, §5).
+    단, 목록 도착 전에 사용자가 손댔으면 그 편집을 삼키지 않는다(wasClean 가드)."""
     src = _read("tabs/llm/model_select.js")
     assert 'from "../../dirty.js"' in src
     m = re.search(r"if \(pending\) \{(.*?)\} else \{", src, flags=re.S)
     assert m, "refresh()의 pending 분기를 찾을 수 없음"
     assert "dirty.rebase()" in m.group(1), "pending 적용 분기 안에 dirty.rebase()가 있어야 한다"
+    assert "wasClean" in m.group(1) and "dirty.recheck()" in m.group(1), "목록 도착 전 사용자 편집을 삼키지 않는 가드"

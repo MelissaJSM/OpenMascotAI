@@ -5,8 +5,11 @@
 //   · LoRA 드롭다운: 선택한 폴더 안의 *lora*.gguf + "(없음)"(= 순정, LORA_PATH 빈 값).
 //   · MTP 라디오: 폴더에 MTP GGUF가 없으면 비활성 + 아니오.
 //   · applyConfig가 목록보다 먼저 오면 보류했다가 목록 도착 후 적용한다(boot 순서: init → applyConfig).
-//     적용 뒤 dirty.rebase()로 기준선을 다시 잡는다 — main.js의 boot 기준선에는 모델 선택이
-//     빠져 있어, 안 하면 아무것도 안 건드려도 설정 적용 버튼이 강조된다.
+//     적용 뒤 dirty.rebase()로 기준선을 다시 잡는다 — boot 기준선은 저장된 문자열 그대로(목록 전엔
+//     collect()가 last를 돌려준다)인데 목록이 오면 collect()가 폴더 스캔 값(구분자·대소문자 정규화,
+//     MTP 파일 유무)으로 바뀌어 아무것도 안 건드려도 설정 적용 버튼이 강조된다. 이 rebase는 그런
+//     "저장값 보정"도 함께 삼킨다(예: MTP 파일이 없는 폴더의 MTP_ENABLED=true → false). 목록 도착
+//     전에 사용자가 이미 손댔으면 그 편집까지 삼키지 않도록 clean일 때만 다시 잡는다.
 //   · collect()는 선택이 없거나 invalid면 마지막으로 저장에 성공한 선택(markSaved)을 그대로 돌려준다 —
 //     LLM 탭 문제로 다른 탭 설정 저장까지 막지 않는다.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -115,8 +118,10 @@ export async function refresh(byUser = false) {
   if (pending) {
     const cfg = pending;
     pending = null;
+    dirty.recheck();
+    const wasClean = !dirty.isDirty();   // 목록 도착 전 사용자가 손댔으면 그 편집을 삼키지 않는다
     applySelection(cfg);
-    dirty.rebase();
+    if (wasClean) dirty.rebase();
   } else {
     // 새로고침: 붙잡아 둔 선택을 되살리되 항목이 사라졌으면 아무것도 고르지 않은 상태로 둔다
     selectFolder(keepFolder);

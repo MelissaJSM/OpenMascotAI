@@ -50,11 +50,17 @@ function updateApplyButton() {
   if (!btn) return;            // 프로그램 종료로 body가 비워진 뒤 폴링·status가 와도 죽지 않게
   const isDirty = dirty.isDirty();
   let label = "설정 적용";
+  let sub = "";                // 둘째 줄(작게) — 사이드바 폭(180px)에 한 줄로는 안 들어간다
   let disabled = false;
   if (applying) { label = "저장 중…"; disabled = true; }
   else if (overall === "restarting") { label = "재시작 중…"; disabled = true; }
-  else if (isDirty) label = running ? "설정 적용 · 변경 있음 (재시작)" : "설정 적용 · 변경 있음";
+  else if (isDirty) sub = running ? "변경 있음 (재시작)" : "변경 있음";
   btn.textContent = label;
+  if (sub) {
+    const small = document.createElement("small");
+    small.textContent = sub;
+    btn.appendChild(small);
+  }
   btn.disabled = disabled;
   btn.classList.toggle("dirty", isDirty && !disabled);
 }
@@ -133,7 +139,8 @@ async function boot() {
   // WS 첫 status 프레임 전에도 확인창 판단이 맞도록 /api/state의 스냅샷으로 먼저 채운다
   running = !!(state.status && state.status.running);
   overall = (state.status && state.status.overall) || "stopped";
-  // 폼 복원이 끝난 지금이 기준선. LLM 모델 목록은 비동기라 model_select가 보류 적용 뒤 다시 잡는다.
+  // 폼 복원이 끝난 지금이 기준선. LLM 모델 목록은 비동기라 목록이 오면 collect() 값의 표기가
+  // 바뀐다 — model_select가 보류 적용 뒤(사용자가 아직 안 건드렸으면) 다시 잡는다.
   dirty.install(collectAll);
   dirty.rebase();
   updateApplyButton();
