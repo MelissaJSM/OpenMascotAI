@@ -58,3 +58,41 @@ def test_neutral_persona_has_no_character_markers_and_is_used_by_notebook_maker(
     assert not common.check_text(sj.NEUTRAL_PERSONA)
     assert mk.REPO == sj.REPO == "MelissaJ/OpenMascotAI_Jarvis"
     assert "__NEUTRAL__" in mk.PERSONA_BLOCK_NEW
+
+
+def test_check_final_content_defects_added_2026_09_07():
+    """실측(스펙 2026-09-04 부록 A)에서 드러난 '규칙은 통과했지만 내용이 깨진' 유형을 하드 결함으로 잡는다."""
+    brief = "검색 없이 100도(1기압)라고 바로 답하기"
+    assert "stutter" in sj.check_final("물도, 물도. 물은 1기압에서 100도부터 끓기 시작합니다.", brief)
+    assert "stutter" not in sj.check_final("8.8.8.8에 4번 다 응답했고 평균 12ms였습니다.", "핑 결과 보고")   # IP는 반복이 아니다
+    assert "jeohui" in sj.check_final("저희는 무서운 이야기를 지어낼 수 없습니다.", "창작 요청 즉시 수행")
+    assert "self_label" in sj.check_final("저는 인공지능이라 감정이 없지만, 늘 최선을 다해 도와드리고 싶어요.", "좋아하는지 답하기")
+    assert "self_label" in sj.check_final("AI라서 밥을 먹지 않습니다.", "식사 답하기")
+    assert "self_label" not in sj.check_final("정부가 AI·반도체 투자를 확대한다고 발표했습니다.", "뉴스 요약")
+    assert "role_denial" in sj.check_final("아직 컴퓨터를 직접 다루지는 못하지만, 그 답답함은 이해합니다.", "맞장구")
+    assert "role_denial" in sj.check_final("저는 컴퓨터를 직접 사용하지 않아서 겪어 본 적은 없어요.", "맞장구")
+    # 채팅 모드의 정직한 불가 안내는 역할 부정이 아니다
+    assert "role_denial" not in sj.check_final("지금 모드에서는 컴퓨터를 직접 조작할 수 없어서 메모장을 열어 드리지 못합니다.", "불가 안내")
+
+
+def test_check_final_flags_action_claims_only_in_tool_free_rows():
+    """도구를 하나도 부르지 않은 행에서 '실행하겠습니다/했습니다'는 거짓 실행 주장 — 도구 행에서는 정상 보고다."""
+    assert "false_action" in sj.check_final("네, 메모장을 실행하겠습니다.", "도구 꺼짐 상태 정직 안내", tool_free=True)
+    assert "false_action" in sj.check_final("알겠습니다, 파일 탐색기를 여는 중입니다.", "불가 안내", tool_free=True)
+    assert "false_action" in sj.check_final("현재 연결된 디스플레이 상태부터 확인해 보겠습니다.", "맞장구", tool_free=True)
+    assert "false_action" not in sj.check_final("메모장을 실행하겠습니다.", "보고", tool_free=False)
+    # 조건부 제안·불가 안내·정보 안내는 주장이 아니다
+    assert "false_action" not in sj.check_final("원하시면 바로 정리해 드릴게요.", "맞장구", tool_free=True)
+    assert "false_action" not in sj.check_final("자비스 모드를 켜 주시면 바로 열어 드릴 수 있습니다.", "불가 안내", tool_free=True)
+    assert "false_action" not in sj.check_final("필요하시면 해결 방법을 알려드릴게요.", "맞장구", tool_free=True)
+
+
+def test_manual_fixes_file_is_clean():
+    """수기 교정 텍스트는 자기가 통과시켜야 할 검증을 스스로 통과해야 한다(표식·한자·새 규칙 포함)."""
+    fixes = sj.load_fixes()
+    assert len(fixes) >= 40
+    for rid, texts in fixes.items():
+        for idx, text in texts.items():
+            assert idx.isdigit(), rid
+            hard = [f for f in sj.check_final(text, "", tool_free=True) if not f.startswith("soft:")]
+            assert hard == [], (rid, hard)

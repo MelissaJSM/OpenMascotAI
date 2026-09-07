@@ -53,6 +53,14 @@ RULES_SAY = ("\n\n[답변 규칙]\n- 도구를 실행하기 직전에 무엇을 
 _MARK = re.compile(r"멜리사|루시아|히요리|오빠")
 _NAME_HEAD = re.compile(r"^(루시아|히요리)\s*(야|아)?\s*[,，]?\s*")
 _MD = re.compile(r"(\*\*|^#|^- |^\d+\. |```)", re.M)
+# 2026-09-07 내용 결함(실측 부록 A에서 드러난 유형). 규칙 통과 뒤 학습돼 모델이 그대로 외웠던 것들.
+_STUTTER = re.compile(r"^([가-힣]{1,6})[,，.!?]\s*\1[,，.!?]")                      # "물도, 물도."
+_SELF_LABEL = re.compile(r"저는 (인공지능|AI|프로그램|챗봇|언어 모델)|(인공지능|AI)(이라|이라서|라서|이기 때문)")
+_ROLE_DENIAL = re.compile(r"컴퓨터를 직접 (다루|사용|써)[^.]{0,6}(못|않)")            # "컴퓨터를 직접 다루지는 못하지만"
+_ACTION_CLAIM = re.compile(r"(실행|열|여|캡처|맞추|맞춰|틀|닫|정리|켜|끄|꺼|저장|삭제|옮기|보내|눌|조절|바꾸|바꿔|설정|확인|사용)"
+                           r"[^ ]{0,3}(하겠습니다|해 보겠습니다|했습니다|는 중입니다|해 드리겠습니다|드리겠습니다|해 두었습니다"
+                           r"|드렸습니다|두었습니다|겠습니다|해 드릴게요|드릴게요|했어요|할게요|볼게요)")
+_ACTION_HEDGE = re.compile(r"없|못|어렵|자비스|불가|않|주시면|원하시|필요하시|알려|말씀|방법|어떻게|까요\?")
 _lock = threading.Lock()
 
 
@@ -106,8 +114,12 @@ def tidy(text: str) -> str:
     return re.sub(r"\s+([,.!?])", r"\1", s).strip()
 
 
-def check_final(text: str, brief: str, *, is_last: bool = True) -> list:
-    """생성된 답변의 결함 — 하드(표식·한자·줄바꿈·길이·마크다운·웃음 표기·규칙 문구 되읽기) + soft(brief 숫자 누락, 마지막 답변만)."""
+def check_final(text: str, brief: str, *, is_last: bool = True, tool_free: bool = False) -> list:
+    """생성된 답변의 결함 — 하드(표식·한자·줄바꿈·길이·마크다운·웃음 표기·규칙 문구 되읽기·말더듬·'저희'·
+    자기 규정·역할 부정·도구 없는 실행 주장) + soft(brief 숫자 누락, 마지막 답변만).
+
+    tool_free=True는 행 전체에 tool_calls가 하나도 없다는 뜻 — 그 행에서 "실행하겠습니다/했습니다"는
+    하지 않은 일을 했다고 말하는 것(false_action)이다. 도구 행에서는 정상 보고라 검사하지 않는다."""
     flags = []
     s = text.strip()
     if not s:
@@ -115,6 +127,16 @@ def check_final(text: str, brief: str, *, is_last: bool = True) -> list:
     if _MARK.search(s):
         flags.append("persona")
     flags += common.check_text(s)
+    if _STUTTER.search(s):
+        flags.append("stutter")
+    if "저희" in s:
+        flags.append("jeohui")
+    if _SELF_LABEL.search(s):
+        flags.append("self_label")
+    if _ROLE_DENIAL.search(s):
+        flags.append("role_denial")
+    if tool_free and _ACTION_CLAIM.search(s) and not _ACTION_HEDGE.search(s):
+        flags.append("false_action")
     if "\n" in s:
         flags.append("newline")
     if len(s) < 8 or len(s) > 320:      # 검색 결과 요약(wc-/jrt-)은 세 문장까지 허용
@@ -215,6 +237,7 @@ def _regen_row(row: dict, cat: dict) -> dict:
     tools = [cat[n] for n in dict.fromkeys(used) if n in cat]
     texts, fails, soft = {}, [], []
     last_idx = row["targets"][-1] if row["targets"] else -1
+    tool_free = not any(m.get("tool_calls") for m in msgs)
     for idx in row["targets"]:
         target = msgs[idx]
         is_say = bool(target.get("tool_calls"))
@@ -239,7 +262,7 @@ def _regen_row(row: dict, cat: dict) -> dict:
                     {k: v for k, v in m.items()} for m in msgs[1:idx]]
                 text, called = _llm(history, tools, 160, temp)
                 text = tidy(text)
-                flags = check_final(text, brief, is_last=(idx == last_idx)) + (["tool_call"] if called else [])
+                flags = check_final(text, brief, is_last=(idx == last_idx), tool_free=tool_free) + (["tool_call"] if called else [])
             hard = [f for f in flags if not f.startswith("soft:")]
             if not hard:
                 best, best_flags = text, flags
@@ -283,45 +306,84 @@ def generate(limit: int = 0):
 
 # ── assemble ───────────────────────────────────────────────────────────────────
 
+FIXES_SRC = common.AUTHORED / "jarvis_only_fixes.json"
+
+
+def load_fixes() -> dict:
+    """수기 교정본 {행 id: {메시지 인덱스(str): 텍스트}} — 재생성이 규칙은 통과했지만 내용이 깨진 행(스펙 부록 B)."""
+    if not FIXES_SRC.exists():
+        return {}
+    return json.loads(FIXES_SRC.read_text(encoding="utf-8"))["rows"]
+
+
 def assemble() -> dict:
     rows = {json.loads(l)["id"]: json.loads(l) for l in ROWS.read_text(encoding="utf-8").splitlines() if l.strip()}
     gens = {json.loads(l)["id"]: json.loads(l) for l in GEN.read_text(encoding="utf-8").splitlines() if l.strip()}
+    fixes = load_fixes()
+    unknown = sorted(set(fixes) - set(rows))
+    if unknown:
+        print(f"교정 파일의 알 수 없는 행 id {unknown}"); sys.exit(1)
     out = {"tools_train": [], "tools_eval": []}
-    dropped, soft_count, errors = [], 0, []
+    dropped, soft_count, manual_count, errors = [], 0, 0, []
+    from devtools.dataset import validate as _v
+    # 홀드아웃(검사 8) — 실측 배터리 발화는 학습 데이터에 없어야 한다. 원본(루시아)이 통과했어도 여기서 다시 본다.
+    holdout = {common.normalize_utterance(u): u for u in common.holdout_utterances()}
     for rid, row in rows.items():
         g = gens.get(rid)
         if g is None or not g["ok"]:
             dropped.append(rid)
             continue
         msgs = row["messages"]
-        for idx, text in g["texts"].items():
+        texts = dict(g["texts"])
+        if rid in fixes:
+            bad = [i for i in fixes[rid] if i not in texts]
+            if bad:
+                errors.append(f"{rid}: 교정 인덱스 {bad}는 재생성 대상이 아님")
+            texts.update(fixes[rid])
+            manual_count += 1
+        for idx, text in texts.items():
             msgs[int(idx)]["content"] = text
-        # 최종 검증 — 표식 잔존·한자·system 규칙·한마디 규칙
+        # 최종 검증 — 표식 잔존·한자·system 규칙·한마디 규칙 + 재생성/교정 텍스트 전부를 현재 규칙으로 다시 게이트
+        # (규칙이 뒤에 추가돼도 옛 gen.jsonl이 그냥 통과하지 않게)
+        brief = (row["final_brief"] or [""])[0]
+        tool_free = not any(m.get("tool_calls") for m in msgs)
+        last_idx = row["targets"][-1] if row["targets"] else -1
+        for idx, text in texts.items():
+            i = int(idx)
+            if msgs[i].get("tool_calls"):
+                hard = check_say(text)
+            else:
+                hard = [f for f in check_final(text, brief, is_last=(i == last_idx), tool_free=tool_free)
+                        if not f.startswith("soft:")]
+            if hard:
+                errors.append(f"{rid}#{idx}: {hard} {text[:60]!r}")
         for m in msgs:
             if m["role"] == "assistant" and _MARK.search(m.get("content") or ""):
                 errors.append(f"{rid}: 표식 잔존 {m['content'][:40]!r}")
             if m["role"] == "user" and re.search(r"루시아|히요리|멜리사", m["content"]):
                 errors.append(f"{rid}: user 이름 잔존")
-        from devtools.dataset import validate as _v
         errors.extend(_v.row_errors(rid, msgs, row["tools"]))
+        errors.extend(_v.holdout_errors(rid, msgs, holdout))
         soft_count += bool(g["soft"])
         out[row["split"]].append({
             "id": rid, "kind": row["kind"], "messages": json.dumps(msgs, ensure_ascii=False),
             "tools": json.dumps(row["tools"], ensure_ascii=False), "tool_names": json.dumps(row["tool_names"], ensure_ascii=False),
             "final_answer_needed": row["final_answer_needed"], "final_brief": json.dumps(row["final_brief"], ensure_ascii=False),
-            "final_source": "stock-neutral", "judge_ok": True, "judge_flags": json.dumps(g["soft"], ensure_ascii=False)})
+            "final_source": "manual" if rid in fixes else "stock-neutral", "judge_ok": True,
+            "judge_flags": json.dumps(g["soft"], ensure_ascii=False)})
     if errors:
-        print(f"검증 실패 {len(errors)}건"); [print("  ", e) for e in errors[:20]]
+        print(f"검증 실패 {len(errors)}건"); [print("  ", e) for e in errors[:60]]
         sys.exit(1)
     (WORK / "data").mkdir(parents=True, exist_ok=True)
-    stats = {"dropped": len(dropped), "soft_rows": soft_count}
+    stats = {"dropped": len(dropped), "soft_rows": soft_count, "manual_rows": manual_count}
     for key, recs in out.items():
         df = pd.DataFrame(recs)
         path = WORK / common.FILES[key]
         df.to_parquet(path, index=False)
         stats[key] = len(df)
         print(f"[{key}] {len(df)}행 → {path}")
-    print(f"제외(생성 실패) {len(dropped)}행: {dropped[:10]}{' …' if len(dropped) > 10 else ''} | brief 숫자 일부 누락(soft) {soft_count}행")
+    print(f"제외(생성 실패) {len(dropped)}행: {dropped[:10]}{' …' if len(dropped) > 10 else ''} | brief 숫자 일부 누락(soft) {soft_count}행"
+          f" | 수기 교정 {manual_count}행")
     (WORK / "stats.json").write_text(json.dumps(stats, ensure_ascii=False, indent=1), encoding="utf-8")
     return stats
 
