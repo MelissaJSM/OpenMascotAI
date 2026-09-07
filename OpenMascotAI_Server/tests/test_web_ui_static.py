@@ -316,3 +316,11 @@ def test_model_select_collect_is_pure_and_llm_marks_saved():
     assert "export function markSaved" in sel
     js = _read("tabs/llm.js")
     assert "export function onSaved" in js and "modelSelect.markSaved()" in js
+
+
+def test_apply_button_dirty_css():
+    """미적용 강조는 #apply-btn.dirty 하나로 — 펄스는 reduced-motion에서 꺼진다(스펙 §3-2)."""
+    src = _read_css("style.css")
+    for needle in ("#sidebar #apply-btn.dirty", "@keyframes apply-pulse",
+                   "prefers-reduced-motion: reduce"):
+        assert needle in src, f"{needle} 누락"

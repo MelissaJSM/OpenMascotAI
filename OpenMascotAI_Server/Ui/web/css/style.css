@@ -200,6 +200,21 @@ button.danger {
 }
 button.danger:hover:not(:disabled) { background: #e0645f; border-color: #e0645f; }
 
+/* 설정 적용 버튼 — 미적용 변경 강조 (스펙 2026-09-07 apply-dirty-indicator §3-2).
+   배경은 accent 그대로, 밝은 테두리 + 느린 펄스만 얹는다. disabled면 main.js가 클래스를 뗀다. */
+#sidebar #apply-btn.dirty {
+  border-color: #dbe7ff;
+  box-shadow: 0 0 0 2px rgba(79, 140, 255, .45);
+  animation: apply-pulse 1.6s ease-in-out infinite;
+}
+@keyframes apply-pulse {
+  0%, 100% { box-shadow: 0 0 0 2px rgba(79, 140, 255, .45); }
+  50%      { box-shadow: 0 0 0 4px rgba(79, 140, 255, .15); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #sidebar #apply-btn.dirty { animation: none; }
+}
+
 /* ── 폼 요소 ──────────────────────────────────────────────────────────── */
 input[type="text"], input[type="password"], input[type="number"],
 select, textarea {
