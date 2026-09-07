@@ -69,7 +69,8 @@ def test_snapshot_initial_state():
         snap = sup.snapshot()
         assert snap == {"overall": "stopped", "in": "stopped", "out": "stopped",
                         "llm": "stopped", "tts": "stopped", "asr": "stopped",
-                        "audio": "stopped", "error_hint": False, "running": False}
+                        "audio": "stopped", "error_hint": False, "running": False,
+                        "llm_backend": {"active": None, "label": "", "reason": ""}}
     asyncio.run(run())
 
 
@@ -101,6 +102,7 @@ def test_unexpected_llm_exit_keeps_error_state(monkeypatch, tts_mode, tts_state)
             "overall": "오류 발생", "in": "stopped", "out": "stopped",
             "llm": "error", "tts": tts_state, "asr": "disabled", "audio": "error",
             "error_hint": True, "running": False,
+            "llm_backend": {"active": None, "label": "", "reason": ""},
         }
     asyncio.run(run())
 
@@ -174,6 +176,7 @@ def test_spawn_failure_tears_down_siblings(monkeypatch):
             "overall": "오류 발생", "in": "stopped", "out": "stopped",
             "llm": "error", "tts": "error", "asr": "error", "audio": "error",
             "error_hint": True, "running": False,
+            "llm_backend": {"active": None, "label": "", "reason": ""},
         }
     asyncio.run(run())
 
@@ -206,6 +209,9 @@ def test_orphan_watcher_does_not_teardown_new_session(monkeypatch):
     """
     async def run():
         _no_port_cleanup(monkeypatch)
+        # 이 테스트의 관심사는 고아 감시자뿐이다 — ASR은 기동 대상에서 뺀다
+        # (켜져 있으면 LLM 대역이 백엔드 결정을 남기지 않아 ASR 기동이 막힌다).
+        monkeypatch.setattr(server_config.ASR, "ASR_ENABLED", False)
         bus = _bus_with_loop()
         sup = Supervisor(bus, workdir=".")
 
@@ -387,10 +393,14 @@ def _stub_llm_resolvers(monkeypatch, lora_path: str = "") -> list[dict]:
                       "mtp_path": mtp_path})
         return "mmproj.gguf", lora_path, mtp_path
 
-    monkeypatch.setattr(
-        "Core.manager.supervisor_launch.resolve_server_binary",
-        lambda base_dir: ServerBinary(exe_path="X:/bin/llama-server.exe",
-                                      bin_dir="X:/bin", env={}))
+    def fake_resolve_bin(base_dir, system=None, *, backend):
+        if backend.name == "cuda":
+            raise FileNotFoundError("CUDA 미설치")       # 결정이 늘 Vulkan이 되도록
+        return ServerBinary(exe_path="X:/bin/llama-server.exe", bin_dir="X:/bin", env={},
+                            backend=backend)
+
+    monkeypatch.setattr("Core.manager.supervisor_launch.resolve_server_binary", fake_resolve_bin)
+    monkeypatch.setattr("Core.manager.supervisor_launch.gpu_info.get_all_vram_info", lambda: [])
     monkeypatch.setattr("Core.manager.supervisor_launch.resolve_model_files", fake_resolve)
     return calls
 
@@ -578,7 +588,8 @@ def test_start_llm_masks_api_key_in_log(monkeypatch):
             assert await sup._start_llm(env, {}) is True
         key = env["LLAMA_API_KEY"]
 
-        started = [m for m in _messages(records) if m.startswith("LLM 시작:")]
+        # 백엔드 라벨이 붙는다: "LLM 시작 [Vulkan · 자동]: ..."
+        started = [m for m in _messages(records) if m.startswith("LLM 시작")]
         assert len(started) == 1
         assert key not in started[0], "로그에 API 키 원문이 남았습니다"
         assert "****" in started[0]
@@ -731,7 +742,7 @@ def test_start_llm_binary_resolve_failure_aborts_with_diagnosis(monkeypatch):
     """resolve_server_binary가 실패하면(아카이브 미존재 등) [진단] 블록을 남기고
     LLM/TTS/Main 어느 것도 기동하지 않은 채 '오류 발생'으로 끝나야 한다."""
     async def run():
-        def boom(base_dir):
+        def boom(base_dir, system=None, *, backend):
             raise FileNotFoundError("아카이브가 없습니다")
 
         monkeypatch.setattr("Core.manager.supervisor_launch.resolve_server_binary", boom)
@@ -751,4 +762,171 @@ def test_start_llm_binary_resolve_failure_aborts_with_diagnosis(monkeypatch):
         snap = sup.snapshot()
         assert snap["overall"] == "오류 발생"
         assert snap["llm"] == "error" and snap["error_hint"] is True
+    asyncio.run(run())
+
+
+# ── CUDA 백엔드 결정·폴백 (스펙 2026-09-07 §4-4) ──────────────────────────────
+from Core.LlamaCpp.backends import VULKAN
+
+NV = [{"gpu_id": 0, "gpu_name": "RTX", "gpu_vendor_id": 0x10DE,
+       "gpu_uuid": "aaaaaaaa-0000-0000-0000-000000000000", "gpu_driver_raw": 581 << 22}]
+
+
+def _stub_both_backends(monkeypatch, lora_path: str = ""):
+    """Vulkan·CUDA 둘 다 설치된 것처럼 스텁한다 (NVIDIA 1장, GPU_INDEX 0)."""
+    def fake_resolve_bin(base_dir, system=None, *, backend):
+        return ServerBinary(exe_path=f"X:/{backend.name}/llama-server.exe",
+                            bin_dir=f"X:/{backend.name}", env={}, backend=backend)
+
+    def fake_resolve(model_dir, mmproj_override, lora_override, stock_mode, mtp_path=""):
+        return "mmproj.gguf", lora_path, mtp_path
+
+    monkeypatch.setattr("Core.manager.supervisor_launch.resolve_server_binary", fake_resolve_bin)
+    monkeypatch.setattr("Core.manager.supervisor_launch.resolve_model_files", fake_resolve)
+    monkeypatch.setattr("Core.manager.supervisor_launch.gpu_info.get_all_vram_info", lambda: NV)
+    monkeypatch.setattr("Core.manager.supervisor_launch.platform.system", lambda: "Windows")
+    monkeypatch.setattr(server_config.LLM, "GPU_INDEX", "0")
+    monkeypatch.setattr(server_config.LLM, "GPU_SPLIT", "100")
+    monkeypatch.setattr(server_config.LLM, "LOCATION", "D:/m")
+    monkeypatch.setattr(server_config.LLM, "LOCATION_MODEL", "model.gguf")
+
+
+async def _start_llm_only(sup):
+    """_start_llm만 돌린다 (TTS/ASR/Main 생략)."""
+    return await sup._start_llm({}, {})
+
+
+def test_auto_picks_cuda_and_passes_uuid_visibility(monkeypatch):
+    async def run():
+        _stub_both_backends(monkeypatch)
+        monkeypatch.setattr(server_config.LLM, "BACKEND", "auto", raising=False)
+        bus = _bus_with_loop()
+        sup = Supervisor(bus, workdir=".")
+        calls = _capture_spawn(sup, monkeypatch)
+
+        async def survived(grace_s):
+            return None
+        monkeypatch.setattr(sup, "_llm_exited_early", survived)
+
+        assert await _start_llm_only(sup) is True
+        assert len(calls) == 1
+        assert calls[0]["program"] == "X:/cuda/llama-server.exe"
+        assert calls[0]["env"]["CUDA_VISIBLE_DEVICES"] == "GPU-aaaaaaaa-0000-0000-0000-000000000000"
+        assert "GGML_VK_VISIBLE_DEVICES" not in calls[0]["env"]
+        assert sup.snapshot()["llm_backend"] == {"active": "cuda", "label": "CUDA 13.3", "reason": "자동"}
+    asyncio.run(run())
+
+
+def test_auto_falls_back_to_vulkan_once_when_cuda_dies_early(monkeypatch):
+    async def run():
+        _stub_both_backends(monkeypatch)
+        monkeypatch.setattr(server_config.LLM, "BACKEND", "auto", raising=False)
+        bus = _bus_with_loop()
+        sup = Supervisor(bus, workdir=".")
+        calls = _capture_spawn(sup, monkeypatch)
+        outcomes = iter(["cudart64_13.dll을 찾을 수 없습니다", None])
+
+        async def exited(grace_s):
+            return next(outcomes)
+        monkeypatch.setattr(sup, "_llm_exited_early", exited)
+
+        with _capture_system_log() as records:
+            assert await _start_llm_only(sup) is True
+        assert [c["program"] for c in calls] == ["X:/cuda/llama-server.exe", "X:/vulkan/llama-server.exe"]
+        assert "CUDA_VISIBLE_DEVICES" not in calls[1]["env"]
+        assert calls[1]["env"]["GGML_VK_VISIBLE_DEVICES"] == "0"
+        snap = sup.snapshot()["llm_backend"]
+        assert snap["active"] == "vulkan" and snap["reason"].startswith("CUDA 실패로 폴백: cudart64_13.dll")
+        assert any("Vulkan으로 재시도" in m for m in _messages(records))
+        assert sup._llm_fallback_pending is False
+    asyncio.run(run())
+
+
+def test_forced_cuda_does_not_fall_back(monkeypatch):
+    async def run():
+        _stub_both_backends(monkeypatch)
+        monkeypatch.setattr(server_config.LLM, "BACKEND", "cuda", raising=False)
+        bus = _bus_with_loop()
+        sup = Supervisor(bus, workdir=".")
+        calls = _capture_spawn(sup, monkeypatch)
+
+        async def never(grace_s):
+            raise AssertionError("강제 CUDA는 조기 종료 판정을 하지 않는다")
+        monkeypatch.setattr(sup, "_llm_exited_early", never)
+
+        assert await _start_llm_only(sup) is True
+        assert len(calls) == 1 and calls[0]["program"] == "X:/cuda/llama-server.exe"
+        assert sup.snapshot()["llm_backend"]["reason"] == "설정"
+    asyncio.run(run())
+
+
+def test_forced_cuda_with_mixed_gpus_fails_with_diagnosis(monkeypatch):
+    async def run():
+        _stub_both_backends(monkeypatch)
+        mixed = NV + [{"gpu_id": 1, "gpu_name": "RX", "gpu_vendor_id": 0x1002, "gpu_uuid": None}]
+        monkeypatch.setattr("Core.manager.supervisor_launch.gpu_info.get_all_vram_info", lambda: mixed)
+        monkeypatch.setattr(server_config.LLM, "GPU_INDEX", "0,1")
+        monkeypatch.setattr(server_config.LLM, "BACKEND", "cuda", raising=False)
+        bus = _bus_with_loop()
+        sup = Supervisor(bus, workdir=".")
+        calls = _capture_spawn(sup, monkeypatch)
+        with _capture_system_log() as records:
+            assert await _start_llm_only(sup) is False
+        assert calls == []
+        msgs = _messages(records)
+        assert any("[진단] 원인: llama-server 바이너리 준비 실패 — CUDA는 NVIDIA GPU만" in m for m in msgs)
+        assert sup.snapshot()["overall"] == "오류 발생"
+    asyncio.run(run())
+
+
+def test_on_finished_ignores_llm_exit_while_fallback_pending(monkeypatch):
+    async def run():
+        bus = _bus_with_loop()
+        sup = Supervisor(bus, workdir=".")
+        sup._llm_fallback_pending = True
+        before = sup.snapshot()
+        await sup._on_finished("llm", 3, sup._generation)
+        assert sup.snapshot() == before        # 상태 불변 — 폴백 절차가 처리한다
+    asyncio.run(run())
+
+
+def test_fallback_env_drops_stale_cuda_key(monkeypatch):
+    """env_llm에 이미 CUDA_VISIBLE_DEVICES가 있어도(상속) Vulkan 재시도 env에는 없어야 한다."""
+    async def run():
+        _stub_both_backends(monkeypatch)
+        monkeypatch.setattr(server_config.LLM, "BACKEND", "vulkan", raising=False)
+        bus = _bus_with_loop()
+        sup = Supervisor(bus, workdir=".")
+        calls = _capture_spawn(sup, monkeypatch)
+        assert await sup._start_llm({}, {"CUDA_VISIBLE_DEVICES": "GPU-stale"}) is True
+        assert "CUDA_VISIBLE_DEVICES" not in calls[0]["env"]
+        assert calls[0]["env"]["GGML_VK_VISIBLE_DEVICES"] == "0"
+    asyncio.run(run())
+
+
+def test_asr_reuses_llm_backend_decision(monkeypatch, tmp_path):
+    async def run():
+        _stub_both_backends(monkeypatch)
+        monkeypatch.setattr(server_config.LLM, "BACKEND", "auto", raising=False)
+        monkeypatch.setattr(server_config.ASR, "ASR_ENABLED", True)
+        monkeypatch.setattr(server_config.ASR, "ASR_GPU_INDEX", 0)
+        monkeypatch.setattr(server_config.ASR, "ASR_MODEL", "0.6b")
+        model = tmp_path / "a.gguf"
+        mmproj = tmp_path / "b.gguf"
+        model.write_text("m")
+        mmproj.write_text("p")
+        monkeypatch.setattr("Core.ai.asr.model_paths", lambda m: (str(model), str(mmproj)))
+        bus = _bus_with_loop()
+        sup = Supervisor(bus, workdir=".")
+        calls = _capture_spawn(sup, monkeypatch)
+
+        async def survived(grace_s):
+            return None
+        monkeypatch.setattr(sup, "_llm_exited_early", survived)
+
+        assert await _start_llm_only(sup) is True
+        assert await sup._start_asr({}) is True
+        asr = [c for c in calls if c["name"] == "asr"][0]
+        assert asr["program"] == "X:/cuda/llama-server.exe"
+        assert asr["env"]["CUDA_VISIBLE_DEVICES"].startswith("GPU-")
     asyncio.run(run())

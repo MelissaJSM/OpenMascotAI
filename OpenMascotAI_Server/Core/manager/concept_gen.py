@@ -145,16 +145,27 @@ async def _run_generation(messages: list, bus) -> dict:
 async def _spawn_llama(api_key: str):
     """LoRA 없는 최소 구성으로 llama-server 서브프로세스를 띄운다."""
     # 무거운 의존은 지연 import — 관리 서버 기동 경로에 얹지 않는다.
-    from Core.LlamaCpp.binaries import resolve_server_binary
+    import platform
+
+    import Core.hardware.gpu_info as gpu_info
+    from Core.LlamaCpp import backend_select, binaries
     from Core.LlamaCpp.server_args import build_server_args, llm_total_context, resolve_model_files
     from Core.runtime.process_utils import force_free_port, is_port_free
 
     workdir = os.getcwd()
+    # 백엔드 결정은 수퍼바이저(LLM·ASR)와 같은 규칙을 쓴다 — resolve는 호출 시점의
+    # 모듈 속성으로 넘긴다(테스트 대역이 binaries에 붙는다).
     try:
-        server_bin = await asyncio.to_thread(
-            resolve_server_binary, os.path.join(workdir, "Lib", "LlamaCpp"))
+        gpus = await asyncio.to_thread(gpu_info.get_all_vram_info)
+        decision = await asyncio.to_thread(
+            backend_select.decide, os.path.join(workdir, "Lib", "LlamaCpp"), platform.system(),
+            str(getattr(server_config.LLM, "BACKEND", "auto")), str(server_config.LLM.GPU_INDEX),
+            gpus, binaries.resolve_server_binary)
     except Exception as e:
         raise ConceptGenError(f"llama-server 바이너리 준비 실패 — {e}")
+    if decision.error:
+        raise ConceptGenError(f"llama-server 바이너리 준비 실패 — {decision.error}")
+    server_bin = decision.binary
 
     try:
         # stock_mode=True 강제: 컨셉 생성은 항상 순정(LoRA 제외)으로 (스펙 §2)
@@ -180,18 +191,23 @@ async def _spawn_llama(api_key: str):
         gen_params={"temperature": GEN_TEMPERATURE, "top_k": 40, "top_p": 0.9,
                     "min_p": 0.05, "repetition_penalty": 1.05,
                     "presence_penalty": 0, "frequency_penalty": 0},
-        # GPU_SPLIT은 의도적으로 무시 — 임시 소형 구성이라 기본 분할로 충분 (가시성은 GGML_VK_VISIBLE_DEVICES가 제한)
+        # GPU_SPLIT은 의도적으로 무시 — 임시 소형 구성이라 기본 분할로 충분 (가시성은 백엔드별 env가 제한)
         tensor_split="", lora_filename="", mtp_enabled=False, mtp_path="",
         swa_full=False, api_key=api_key)
 
     env = dict(os.environ)
-    if server_config.LLM.GPU_INDEX:
-        env["GGML_VK_VISIBLE_DEVICES"] = str(server_config.LLM.GPU_INDEX)
+    # 임시 구성은 폴백하지 않는다 — 실패하면 사용자에게 바로 알린다 (스펙 §4-5)
+    for key in backend_select.VISIBILITY_KEYS:
+        env.pop(key, None)
+    try:
+        env.update(backend_select.visibility_env(decision, str(server_config.LLM.GPU_INDEX), gpus))
+    except ValueError as e:
+        logger.warning(f"컨셉 생성 GPU 지정 생략 ({e})")
     for key, value in server_bin.env.items():
         prev = env.get(key, "")
         env[key] = value + (os.pathsep + prev if prev else "")
 
-    logger.info(f"컨셉 생성용 llama-server 임시 기동: {server_bin.exe_path}")
+    logger.info(f"컨셉 생성용 llama-server 임시 기동 [{decision.backend.label}]: {server_bin.exe_path}")
     try:
         return await asyncio.create_subprocess_exec(
             server_bin.exe_path, *args, cwd=server_bin.bin_dir, env=env,

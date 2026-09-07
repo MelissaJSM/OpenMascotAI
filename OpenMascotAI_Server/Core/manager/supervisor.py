@@ -61,6 +61,11 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
         # 캡처하고, 세대가 어긋난 종료 이벤트는 무시한다. Main만 크래시해 남은
         # 고아 감시자가 뒤늦게 발화해 새 세션을 teardown하는 사고를 막는다.
         self._generation = 0
+        # LLM 백엔드 결정 (스펙 2026-09-07) — ASR·상태 표시가 재사용한다
+        self.llm_backend_decision = None
+        self._llm_gpus: list = []
+        # CUDA 자동 모드 기동 판정 창 — True인 동안 LLM 종료는 폴백 절차가 처리한다
+        self._llm_fallback_pending = False
         # start/stop/restart 직렬화. 관리 API 핸들러는 fire-and-forget(create_task)라
         # 핸들러 계층에서 막을 수 없고, _handle_unexpected_exit → stop은 HTTP 밖에서
         # 들어온다. 락은 공개 메서드에서만 잡고 내부 정리는 _*_locked를 직접 부른다
@@ -70,7 +75,15 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
     # ── 상태 관리 ────────────────────────────────────────────────
     def snapshot(self) -> dict:
         return {"overall": self._overall, **self._service,
-                "error_hint": self._error_hint, "running": self.procs["main"].alive}
+                "error_hint": self._error_hint, "running": self.procs["main"].alive,
+                "llm_backend": self._llm_backend_payload()}
+
+    def _llm_backend_payload(self) -> dict:
+        """상태 스냅샷의 llm_backend — 아직 결정 전이면 active None."""
+        d = self.llm_backend_decision
+        if d is None:
+            return {"active": None, "label": "", "reason": ""}
+        return {"active": d.backend.name, "label": d.backend.label, "reason": d.reason}
 
     def _publish(self):
         self.bus.publish("status", self.snapshot())
@@ -154,7 +167,7 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
         env_llm = dict(env)
         env_tts = dict(env)
         # ASR도 GPU 가시성이 오염되지 않은 기본 env 사본에서 출발한다 —
-        # env_llm(GGML_VK_VISIBLE_DEVICES가 들어감)을 재사용하면 안 된다.
+        # LLM 쪽 사본(백엔드별 가시성 키가 얹힌다)을 재사용하면 안 된다.
         env_asr = dict(env)
         pyexe = self._pick_python_exe()
 
@@ -209,6 +222,13 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
         if generation is not None and generation != self._generation:
             logger.info(f"{prefix} 구세대 종료 이벤트 무시 "
                         f"(code={code}, gen={generation}, 현재={self._generation})")
+            return
+
+        # CUDA 자동 모드의 기동 판정 창 안에서 죽은 LLM은 상태를 건드리지 않는다 —
+        # _start_llm이 원인을 읽어 Vulkan으로 1회 재시도한다 (여기서 teardown하면
+        # 폴백이 뜨자마자 무너진다).
+        if name == "llm" and self._llm_fallback_pending and not self._intentional_stop:
+            logger.info(f"{prefix} 종료됨 (code={code}) — CUDA 기동 판정 중: 폴백 절차가 처리합니다")
             return
 
         logger.info(f"{prefix} 종료됨 (code={code})")
@@ -306,6 +326,8 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
 
     async def _stop_locked(self, timeout: float = 2.0, reset_status: bool = True):
         self._intentional_stop = True
+        # 판정 창을 연 채로 정지가 들어와도 다음 세션까지 남지 않게 여기서 닫는다.
+        self._llm_fallback_pending = False
         if self._poll_task:
             self._poll_task.cancel()
             self._poll_task = None

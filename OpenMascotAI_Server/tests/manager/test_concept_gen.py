@@ -154,9 +154,16 @@ def test_spawn_llama_uses_full_context_and_api_key(monkeypatch, tmp_path):
 
     monkeypatch.setattr(sc.LLM, "LOCATION", str(tmp_path))
     monkeypatch.setattr(sc.LLM, "LOCATION_MODEL", "model.gguf")
-    monkeypatch.setattr(binaries, "resolve_server_binary",
-                        lambda base: SimpleNamespace(exe_path="llama-server.exe",
-                                                     bin_dir=str(tmp_path), env={}))
+    from Core.LlamaCpp.backends import VULKAN
+
+    def fake_resolve(base, system=None, *, backend):
+        if backend.name == "cuda":
+            raise FileNotFoundError("없음")
+        return SimpleNamespace(exe_path="llama-server.exe", bin_dir=str(tmp_path), env={},
+                               backend=VULKAN)
+    monkeypatch.setattr(binaries, "resolve_server_binary", fake_resolve)
+    import Core.hardware.gpu_info as gpu_info
+    monkeypatch.setattr(gpu_info, "get_all_vram_info", lambda: [])
     monkeypatch.setattr(server_args, "resolve_model_files",
                         lambda *a, **kw: ("mmproj.gguf", "", ""))
     monkeypatch.setattr(process_utils, "is_port_free", lambda host, port: True)

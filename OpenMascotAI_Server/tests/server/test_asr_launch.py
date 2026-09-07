@@ -8,6 +8,8 @@ import os
 import sys
 
 import Core.runtime.server_config as server_config
+from Core.LlamaCpp import backends
+from Core.LlamaCpp.backend_select import BackendDecision
 from Core.LlamaCpp.binaries import ServerBinary
 from Core.manager.event_bus import EventBus
 from Core.manager.supervisor import Supervisor
@@ -55,11 +57,14 @@ def _capture_spawn(sup, monkeypatch):
     return calls
 
 
-def _stub_binary(monkeypatch, env=None):
-    monkeypatch.setattr(
-        "Core.manager.supervisor_launch.resolve_server_binary",
-        lambda base_dir: ServerBinary(exe_path="X:/bin/llama-server.exe",
-                                      bin_dir="X:/bin", env=dict(env or {})))
+def _stub_decision(sup, env=None):
+    """LLM 기동이 남긴 백엔드 결정을 대신 심는다 — ASR은 이 결정의 바이너리·가시성 규칙을
+    그대로 재사용한다(스펙 2026-09-07 §4-4). 여기서는 Vulkan 결정으로 고정한다."""
+    binary = ServerBinary(exe_path="X:/bin/llama-server.exe", bin_dir="X:/bin",
+                          env=dict(env or {}), backend=backends.VULKAN)
+    sup.llm_backend_decision = BackendDecision(backends.VULKAN, binary, "설정")
+    sup._llm_gpus = []
+    return binary
 
 
 def _make_asr_models(tmp_path, monkeypatch, model="0.6b"):
@@ -93,8 +98,8 @@ def test_start_asr_spawns_llama_server_with_smoke_args(tmp_path, monkeypatch):
         monkeypatch.setattr(server_config.ASR, "ASR_ENABLED", True)
         monkeypatch.setattr(server_config.ASR, "ASR_GPU_INDEX", -1)
         model_path, mmproj_path = _make_asr_models(tmp_path, monkeypatch)
-        _stub_binary(monkeypatch)
         sup = _make_sup()
+        _stub_decision(sup)
         calls = _capture_spawn(sup, monkeypatch)
 
         assert await sup._start_asr({}) is True
@@ -115,8 +120,8 @@ def test_start_asr_gpu_env_isolated_from_base(tmp_path, monkeypatch):
         monkeypatch.setattr(server_config.ASR, "ASR_ENABLED", True)
         monkeypatch.setattr(server_config.ASR, "ASR_GPU_INDEX", 1)
         _make_asr_models(tmp_path, monkeypatch)
-        _stub_binary(monkeypatch, env={"LD_LIBRARY_PATH": "X:/bin"})
         sup = _make_sup()
+        _stub_decision(sup, env={"LD_LIBRARY_PATH": "X:/bin"})
         calls = _capture_spawn(sup, monkeypatch)
 
         env_base: dict = {}
@@ -133,8 +138,8 @@ def test_start_asr_no_gpu_env_when_auto(tmp_path, monkeypatch):
         monkeypatch.setattr(server_config.ASR, "ASR_ENABLED", True)
         monkeypatch.setattr(server_config.ASR, "ASR_GPU_INDEX", -1)
         _make_asr_models(tmp_path, monkeypatch)
-        _stub_binary(monkeypatch)
         sup = _make_sup()
+        _stub_decision(sup)
         calls = _capture_spawn(sup, monkeypatch)
 
         assert await sup._start_asr({}) is True
@@ -158,8 +163,8 @@ def test_start_asr_missing_model_aborts_with_diagnosis(tmp_path, monkeypatch):
         _no_port_cleanup(monkeypatch)     # 실패 시 teardown이 돌므로 실포트 정리를 막는다
         monkeypatch.setattr(server_config.ASR, "ASR_ENABLED", True)
         monkeypatch.setattr(server_config, "DOWNLOAD_DIR", str(tmp_path))  # 빈 폴더
-        _stub_binary(monkeypatch)
         sup = _make_sup()
+        _stub_decision(sup)
         calls = _capture_spawn(sup, monkeypatch)
 
         lg = logging.getLogger("system.server_control.launch")
@@ -189,8 +194,8 @@ def test_start_asr_model_failure_tears_down_siblings(tmp_path, monkeypatch):
         _no_port_cleanup(monkeypatch)
         monkeypatch.setattr(server_config.ASR, "ASR_ENABLED", True)
         monkeypatch.setattr(server_config, "DOWNLOAD_DIR", str(tmp_path))  # 빈 폴더
-        _stub_binary(monkeypatch)
         sup = _make_sup()
+        _stub_decision(sup)
         assert await sup._spawn("llm", sys.executable,
                                 ["-c", "import time; time.sleep(60)"], ".", None)
         assert sup.procs["llm"].alive

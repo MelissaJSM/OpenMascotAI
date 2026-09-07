@@ -60,3 +60,26 @@ def test_llm_swa_full_flag_follows_config(monkeypatch, restore_config_after):
     monkeypatch.setattr(server_config.LLM, "SWA_FULL", False, raising=False)
     args, _ = _invoke()
     assert "--swa-full" not in args
+
+
+def test_split_mode_row_only_for_cuda_multi_gpu(monkeypatch, restore_config_after):
+    """row(텐서 병렬)는 CUDA + 활성 GPU 2장 이상에서만 — 그 외에는 layer로 강등한다."""
+    _set_llm_config(monkeypatch, 4096)
+    monkeypatch.setattr(server_config.LLM, "GPU_INDEX", "0,1")
+    monkeypatch.setattr(server_config.LLM, "GPU_SPLIT", "50,50")
+    monkeypatch.setattr(server_config.LLM, "SPLIT_MODE", "row", raising=False)
+    server_bin = SimpleNamespace(exe_path="D:/bin/llama-server.exe", bin_dir="D:/bin", env={})
+    kw = dict(server_bin=server_bin, mmproj_path="D:/m/mmproj.gguf",
+              lora_path="", mtp_path="", mtp_enabled=False, llm_api_key="k")
+    args, _ = SupervisorLaunchMixin._build_llm_invocation(SimpleNamespace(), backend_name="cuda", **kw)
+    assert _pairs(args)["--split-mode"] == "row" and _pairs(args)["--main-gpu"] == "0"
+    args, _ = SupervisorLaunchMixin._build_llm_invocation(SimpleNamespace(), backend_name="vulkan", **kw)
+    assert _pairs(args)["--split-mode"] == "layer" and "--main-gpu" not in args
+    monkeypatch.setattr(server_config.LLM, "GPU_INDEX", "0")
+    args, _ = SupervisorLaunchMixin._build_llm_invocation(SimpleNamespace(), backend_name="cuda", **kw)
+    assert _pairs(args)["--split-mode"] == "layer"
+    monkeypatch.setattr(server_config.LLM, "GPU_INDEX", "0,0")     # 중복 인덱스는 1장
+    args, _ = SupervisorLaunchMixin._build_llm_invocation(SimpleNamespace(), backend_name="cuda", **kw)
+    assert _pairs(args)["--split-mode"] == "layer"
+    args, _ = SupervisorLaunchMixin._build_llm_invocation(SimpleNamespace(), backend_name="cuda", active_gpu_count=2, **kw)
+    assert _pairs(args)["--split-mode"] == "row"

@@ -3,9 +3,10 @@
 # SupervisorLaunchMixin — 기동 준비/실행 메서드군 (Ui/server_control 줄 317~485,
 # 798~834 이식). Core/manager/supervisor.py의 Supervisor에 믹스인된다 — 단독 사용 불가.
 # 전제 속성(전부 Supervisor.__init__에서 초기화): self.workdir / self.host /
-#   self.port / self.module_spec / self.venv_dir / self.python_exe
+#   self.port / self.module_spec / self.venv_dir / self.python_exe /
+#   self.llm_backend_decision / self._llm_gpus / self._llm_fallback_pending
 # 전제 메서드(Supervisor 코어 제공): _spawn / _mark_error_hint / _set_overall /
-#   _set_service / _error_teardown_locked
+#   _set_service / _publish / _error_teardown_locked
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import logging
@@ -16,7 +17,8 @@ import sys
 
 import Core.hardware.gpu_info as gpu_info
 import Core.runtime.server_config as server_config
-from Core.LlamaCpp import gpu_config
+from Core.LlamaCpp import backend_select, gpu_config
+from Core.LlamaCpp.backend_select import BackendDecision
 from Core.LlamaCpp.binaries import ServerBinary, resolve_server_binary
 from Core.LlamaCpp.server_args import (build_server_args, llm_total_context,
                                        resolve_model_files)
@@ -24,6 +26,10 @@ from Core.manager.managed_process import init_server_settings
 from Core.runtime.process_utils import force_free_port, is_port_free
 
 logger = logging.getLogger("system.server_control.launch")
+
+# CUDA 자동 모드: 기동 후 이 시간 안에 프로세스가 죽으면 초기화 실패(DLL·드라이버·혼합)로 보고
+# Vulkan으로 1회 재시도한다. 모델 로드는 이보다 오래 걸려도 프로세스는 살아 있으므로 영향 없다.
+CUDA_FALLBACK_GRACE_S = 10.0
 
 
 def build_asr_args(*, model_path: str, mmproj_path: str) -> list[str]:
@@ -37,22 +43,18 @@ class SupervisorLaunchMixin:
     """Supervisor의 기동 준비/실행 부분 (본문은 분리 당시 그대로 유지한다)."""
 
     async def _start_llm(self, env: dict, env_llm: dict) -> bool:
-        """LLM 서버 기동 (프리빌드 llama.cpp llama-server, Vulkan).
+        """LLM 서버 기동 (프리빌드 llama.cpp llama-server, Vulkan 또는 CUDA).
 
-        env(메인용)에는 LLAMA_API_KEY를, env_llm에는 GPU 가시성/라이브러리 경로를
-        채운다 — 둘 다 호출자의 dict를 그대로 갱신한다.
+        env(메인용)에는 LLAMA_API_KEY를 채운다. env_llm은 기동 env의 바탕이며 시도마다
+        사본에 GPU 가시성·라이브러리 경로를 얹는다(가시성 키는 먼저 비운다).
 
-        단계: 바이너리 준비(_resolve_llm_binary) → 모델 파일 검증(_resolve_llm_models)
-        → 기동 인자/cwd 구성(_build_llm_invocation) → 프로세스 기동.
+        단계: 백엔드 결정(_decide_llm_backend) → 모델 파일 검증(_resolve_llm_models)
+        → 기동 인자/cwd 구성(_build_llm_invocation) → 프로세스 기동 →
+        (자동 CUDA) 조기 종료 판정 → 실패 시 Vulkan 1회 재시도.
         """
-        # GPU 설정 적용 (LLM 전용 — TTS는 ONNX 서버가 EP를 자동 선택)
-        # 인덱스는 Vulkan 열거 순서(gpu_info의 gpu_id) 기준이다.
-        if server_config.LLM.GPU_INDEX:
-            env_llm["GGML_VK_VISIBLE_DEVICES"] = str(server_config.LLM.GPU_INDEX)
-
         self._set_service("llm", "booting")
-        server_bin = await self._resolve_llm_binary()
-        if server_bin is None:
+        decision = await self._decide_llm_backend()
+        if decision is None:
             return False
 
         resolved = self._resolve_llm_models()
@@ -66,38 +68,100 @@ class SupervisorLaunchMixin:
         llm_api_key = secrets.token_hex(32)
         env["LLAMA_API_KEY"] = llm_api_key   # 메인 서버 env 전용 (env_llm/env_tts/env_asr 사본은 이미 떴다)
 
-        llama_args, llm_cwd = self._build_llm_invocation(
-            server_bin=server_bin, mmproj_path=mmproj_path, lora_path=lora_path,
-            mtp_path=mtp_path, mtp_enabled=mtp_enabled, llm_api_key=llm_api_key)
+        while True:
+            self.llm_backend_decision = decision
+            server_bin = decision.binary
+            llama_args, llm_cwd = self._build_llm_invocation(
+                server_bin=server_bin, mmproj_path=mmproj_path, lora_path=lora_path,
+                mtp_path=mtp_path, mtp_enabled=mtp_enabled, llm_api_key=llm_api_key,
+                backend_name=decision.backend.name, active_gpu_count=len(decision.gpus))
+            attempt_env = self._llm_attempt_env(env_llm, decision, server_bin)
 
-        # 리눅스에서는 .so 로딩용 LD_LIBRARY_PATH가 env에 담겨 온다 (기존 값이 있으면 보존해 앞에 붙인다)
-        for key, value in server_bin.env.items():
-            prev = env_llm.get(key, "")
-            env_llm[key] = value + (os.pathsep + prev if prev else "")
+            # 로그에 API 키가 남지 않도록 마스킹한 인자 목록으로 기록한다
+            log_args = ["****" if a == llm_api_key else a for a in llama_args]
+            logger.info(f"LLM 시작 [{decision.backend.label} · {decision.reason}]: "
+                        f"{server_bin.exe_path} {' '.join(log_args)}")
+            self._llm_fallback_pending = decision.fallback_allowed
+            if not await self._spawn("llm", server_bin.exe_path, llama_args, llm_cwd, attempt_env):
+                self._llm_fallback_pending = False
+                return False
+            if not decision.fallback_allowed:
+                break
+            cause = await self._llm_exited_early(CUDA_FALLBACK_GRACE_S)
+            self._llm_fallback_pending = False
+            if cause is None:
+                break
+            logger.warning(f"[LLM] CUDA 기동 실패 — Vulkan으로 재시도합니다 ({cause})")
+            # 실패한 CUDA 시도의 출력이 재시도 진단을 오염시키지 않게 링버퍼를 비운다
+            self.procs["llm"].pipeline.reset()
+            decision = backend_select.fallback_to_vulkan(decision, cause)
+            if decision.error:
+                self._fail_llm_binary(decision.error)
+                return False
 
-        # 로그에 API 키가 남지 않도록 마스킹한 인자 목록으로 기록한다
-        log_args = ["****" if a == llm_api_key else a for a in llama_args]
-        logger.info(f"LLM 시작: {server_bin.exe_path} {' '.join(log_args)}")
-        if not await self._spawn("llm", server_bin.exe_path, llama_args, llm_cwd, env_llm):
-            return False
-        logger.info("[LLM] 프로세스 시작됨")
+        self._publish()      # llm_backend 스냅샷 갱신
+        logger.info(f"[LLM] 프로세스 시작됨 ({decision.backend.label})")
         return True
 
-    async def _resolve_llm_binary(self, label: str = "LLM") -> ServerBinary | None:
-        """llama-server 바이너리를 준비한다 — 실패 시 [진단] 로그·오류 표시 후 None.
-
-        label은 실패 로그의 문맥 표시(LLM/ASR — 같은 프리빌드를 공유한다)."""
-        logger.info("llama-server 바이너리 준비 중... (수동으로 아카이브만 둔 경우 첫 기동 시 해제로 수십 초 걸릴 수 있습니다)")
+    def _llm_attempt_env(self, env_llm: dict, decision: BackendDecision,
+                         server_bin: ServerBinary) -> dict:
+        """시도별 env: 바탕 env 사본에서 가시성 키를 비우고 결정된 백엔드의 가시성·라이브러리 경로를 얹는다."""
+        attempt_env = dict(env_llm)
+        for key in backend_select.VISIBILITY_KEYS:
+            attempt_env.pop(key, None)
         try:
-            return await asyncio.to_thread(
-                resolve_server_binary, os.path.join(self.workdir, "Lib", "LlamaCpp"))
+            attempt_env.update(backend_select.visibility_env(
+                decision, str(server_config.LLM.GPU_INDEX), self._llm_gpus))
+        except ValueError as e:
+            # UUID 없는 GPU는 select_backend가 CUDA 자격에서 미리 걸러내므로 도달하지
+            # 않는 경로다 — 그래도 기동 자체는 막지 않는다(가시성 제한 없이 전 장치).
+            logger.warning(f"GPU 가시성 지정을 생략하고 기동합니다 ({e})")
+        # 리눅스에서는 .so 로딩용 LD_LIBRARY_PATH가 env에 담겨 온다 (기존 값이 있으면 보존해 앞에 붙인다)
+        for key, value in server_bin.env.items():
+            prev = attempt_env.get(key, "")
+            attempt_env[key] = value + (os.pathsep + prev if prev else "")
+        return attempt_env
+
+    async def _decide_llm_backend(self) -> BackendDecision | None:
+        """설치 바이너리(Vulkan·CUDA)를 준비하고 백엔드를 결정한다 — 실패 시 [진단] 로그 후 None."""
+        logger.info("llama-server 바이너리 준비 중... (수동으로 아카이브만 둔 경우 첫 기동 시 해제로 수십 초 걸릴 수 있습니다)")
+        base_dir = os.path.join(self.workdir, "Lib", "LlamaCpp")
+        try:
+            self._llm_gpus = await asyncio.to_thread(gpu_info.get_all_vram_info)
+            decision = await asyncio.to_thread(
+                backend_select.decide, base_dir, platform.system(),
+                str(getattr(server_config.LLM, "BACKEND", "auto")),
+                str(server_config.LLM.GPU_INDEX), self._llm_gpus, resolve_server_binary)
         except Exception as e:
-            logger.error(f"❌ {label} 서버 시작 실패")
-            logger.error(f"[진단] 원인: llama-server 바이너리 준비 실패 — {e}")
-            logger.error("[진단] 해결: 라이브러리 탭 → 필수 파일에서 llama.cpp를 다시 다운로드하세요")
-            self._mark_error_hint()
-            self._set_overall("오류 발생")
+            self._fail_llm_binary(f"{type(e).__name__}: {e}")
             return None
+        if decision.error:
+            self._fail_llm_binary(decision.error)
+            return None
+        return decision
+
+    def _fail_llm_binary(self, cause: str) -> None:
+        """바이너리/백엔드 준비 실패 — [진단] 블록을 남기고 오류 상태로 칠한다."""
+        logger.error("❌ LLM 서버 시작 실패")
+        logger.error(f"[진단] 원인: llama-server 바이너리 준비 실패 — {cause}")
+        logger.error("[진단] 해결: 라이브러리 탭 → 필수 파일에서 llama.cpp를 다시 다운로드하거나 "
+                     "LLM 탭의 실행 백엔드를 확인하세요")
+        self._mark_error_hint()
+        self._set_overall("오류 발생")
+
+    async def _llm_exited_early(self, grace_s: float) -> str | None:
+        """grace_s 동안 LLM 프로세스가 죽으면 원인 한 줄(마지막 출력 또는 종료 코드)을, 살아남으면 None."""
+        mp = self.procs["llm"]
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + grace_s
+        while True:
+            if not mp.alive:
+                rc = await mp.wait()
+                lines = [ln.strip() for ln in list(mp.pipeline.recent) if ln.strip()]
+                return (lines[-1][:160] if lines else f"exit code={rc}")
+            if loop.time() >= deadline:
+                return None
+            await asyncio.sleep(0.25)
 
     def _resolve_llm_models(self) -> tuple[str, str, str, bool] | None:
         """모델/mmproj/LoRA/MTP 파일을 검증한다 — 실패 시 [진단] 로그·오류 표시 후 None.
@@ -134,8 +198,13 @@ class SupervisorLaunchMixin:
 
     def _build_llm_invocation(self, *, server_bin: ServerBinary, mmproj_path: str,
                               lora_path: str, mtp_path: str, mtp_enabled: bool,
-                              llm_api_key: str) -> tuple[list[str], str]:
-        """server_config에서 기동 인자(llama_args)와 실행 cwd를 구성한다."""
+                              llm_api_key: str, backend_name: str = "vulkan",
+                              active_gpu_count: int | None = None) -> tuple[list[str], str]:
+        """server_config에서 기동 인자(llama_args)와 실행 cwd를 구성한다.
+
+        backend_name/active_gpu_count는 분할 모드 판정용이다 — active_gpu_count가
+        None이면 LLM.GPU_INDEX의 유효 인덱스 개수(중복 제거)로 센다.
+        """
         llama_model_path = f"{server_config.LLM.LOCATION}/{server_config.LLM.LOCATION_MODEL}"
         # UI의 CONTEXT는 채팅 예산의 기준(히스토리 70%·max_tokens)이고, 서버 -c는 슬롯별
         # 독립 KV(--no-kv-unified)가 슬롯 수로 균등 분할하므로 슬롯 수만큼 곱한다
@@ -145,10 +214,16 @@ class SupervisorLaunchMixin:
         tensor_split_str = gpu_config.select_active_tensor_split(
             str(server_config.LLM.GPU_INDEX), str(server_config.LLM.GPU_SPLIT)
         )
-        # 분할 모드는 layer 고정 — llama.cpp Vulkan 백엔드는 row 분할(split buffer)을
-        # 구현하지 않아 켜면 즉사한다 (RTX 3090 x2 실사례: "does not support split buffers").
-        # 텐서 병렬 옵션은 이 제약 때문에 UI/설정에서 제거됐다.
-        split_mode = "layer"
+        # 분할 모드: row(텐서 병렬)는 CUDA + 활성 GPU 2장 이상에서만 — Vulkan은 row 분할(split buffer)
+        # 미구현으로 즉사한다(RTX 3090 x2 실사례 "does not support split buffers"). 스펙 2026-09-07 §4-3.
+        if active_gpu_count is None:
+            active_gpu_count = len({t.strip() for t in str(server_config.LLM.GPU_INDEX).split(",")
+                                    if t.strip().isdecimal()})
+        wanted = gpu_config.normalize_split_mode(getattr(server_config.LLM, "SPLIT_MODE", "layer"))
+        split_mode = gpu_config.effective_split_mode(wanted, backend_name, active_gpu_count)
+        if wanted == "row" and split_mode != "row":
+            logger.warning("row 분할은 CUDA + GPU 2장 이상에서만 지원 — layer로 실행합니다")
+        main_gpu = 0 if split_mode == "row" else None
         cache_type = gpu_config.normalize_cache_type(str(server_config.LLM.CACHE_QUANT))
         gpu_layers = int(getattr(server_config.LLM, "GPU_LAYERS", -1))
         n_threads = int(server_config.LLM.CPU_THREADS) if str(server_config.LLM.CPU_THREADS).isdigit() else 1
@@ -191,6 +266,7 @@ class SupervisorLaunchMixin:
             mtp_path=mtp_path,
             swa_full=bool(getattr(server_config.LLM, "SWA_FULL", False)),
             api_key=llm_api_key,
+            main_gpu=main_gpu,
         )
         return llama_args, llm_cwd
 
@@ -244,13 +320,18 @@ class SupervisorLaunchMixin:
         import Core.ai.asr as asr_core
 
         self._set_service("asr", "booting")
-        server_bin = await self._resolve_llm_binary(label="ASR")   # LLM과 같은 프리빌드 재사용
-        if server_bin is None:
+        decision = self.llm_backend_decision
+        if decision is None or decision.binary is None:
             # ASR 검증 시점에는 LLM/TTS가 이미 떠 있다 — "실패하면 그 안에서 정리까지"
             # 계약대로 형제를 고아로 남기지 않는다 (_start_locked이 락 보유 중이라
             # _spawn의 실패 처리와 같은 직접 호출이 안전하다).
+            logger.error("❌ ASR 서버 시작 실패")
+            logger.error("[진단] 원인: LLM 백엔드 결정 없음 — LLM이 먼저 기동되어야 합니다")
+            self._mark_error_hint()
+            self._set_overall("오류 발생")
             await self._error_teardown_locked()
             return False
+        server_bin = decision.binary   # LLM과 같은 백엔드·프리빌드 재사용
 
         model_path, mmproj_path = asr_core.model_paths(server_config.ASR.ASR_MODEL)
         if not (os.path.exists(model_path) and os.path.exists(mmproj_path)):
@@ -263,10 +344,17 @@ class SupervisorLaunchMixin:
             await self._error_teardown_locked()   # 이미 뜬 LLM/TTS 정리 (위와 동일 이유)
             return False
 
-        # GPU 지정: LLM과 같은 Vulkan 가시성 env (자식 프로세스별 사본이라 충돌 없음)
+        # GPU 지정: LLM과 같은 백엔드의 가시성 env (자식 프로세스별 사본이라 충돌 없음)
         env_asr = dict(env_base)
-        if server_config.ASR.ASR_GPU_INDEX >= 0:
-            env_asr["GGML_VK_VISIBLE_DEVICES"] = str(server_config.ASR.ASR_GPU_INDEX)
+        for key in backend_select.VISIBILITY_KEYS:
+            env_asr.pop(key, None)
+        asr_idx = int(server_config.ASR.ASR_GPU_INDEX)
+        if asr_idx >= 0:
+            try:
+                env_asr.update(backend_select.visibility_env(decision, str(asr_idx), self._llm_gpus))
+            except ValueError as e:
+                logger.warning(f"ASR 지정 GPU(gpu_id={asr_idx})를 {decision.backend.label}에서 쓸 수 없어 "
+                               f"기본 GPU로 기동합니다 ({e})")
         for key, value in server_bin.env.items():
             prev = env_asr.get(key, "")
             env_asr[key] = value + (os.pathsep + prev if prev else "")
