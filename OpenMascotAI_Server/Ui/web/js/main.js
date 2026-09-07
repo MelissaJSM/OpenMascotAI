@@ -47,6 +47,7 @@ const RESTART_CONFIRM =
 
 function updateApplyButton() {
   const btn = document.getElementById("apply-btn");
+  if (!btn) return;            // 프로그램 종료로 body가 비워진 뒤 폴링·status가 와도 죽지 않게
   const isDirty = dirty.isDirty();
   let label = "설정 적용";
   let disabled = false;
@@ -65,7 +66,8 @@ on("status", (s) => {
 });
 
 // PUT /api/config — 저장 결과(warnings 등)는 onSaved를 가진 탭에 넘기고, 거부(400)·실패는
-// System 로그에 남긴다. 성공하면 기준선을 다시 잡아 강조를 끈다. 실패면 dirty 유지.
+// System 로그에 남긴다. 성공하면 onSaved까지 끝난 뒤 기준선을 다시 잡아 강조를 끈다(onSaved가
+// 폼을 고쳐도 기준선에 포함되게). 실패면 dirty 유지.
 async function applyConfig() {
   let result;
   try {
@@ -79,7 +81,6 @@ async function applyConfig() {
     }
     return;
   }
-  dirty.rebase();
   for (const w of (result && result.warnings) || []) {
     monitoring.appendLog({ channel: "system", css: "log-warning", message: `설정 경고: ${w}` });
   }
@@ -90,6 +91,7 @@ async function applyConfig() {
   for (const mod of Object.values(tabs)) {
     if (mod.onSaved) mod.onSaved(result);
   }
+  dirty.rebase();
 }
 
 document.getElementById("apply-btn").addEventListener("click", async () => {
@@ -114,6 +116,7 @@ window.addEventListener("beforeunload", (e) => {
 
 // 프로그램 종료 (기존 ExitButton 동작)
 document.getElementById("exit-btn").addEventListener("click", async () => {
+  dirty.rebase();              // 종료를 택했으니 미적용 경고(beforeunload)는 더 내지 않는다
   try { await api.post("/api/shutdown"); } catch (_) {}
   document.body.innerHTML = "<p style='margin:2rem'>종료되었습니다. 이 창은 닫아도 됩니다.</p>";
   window.close();   // pywebview에서는 무시될 수 있음 — watch_shutdown이 창을 닫는다
@@ -127,9 +130,13 @@ async function boot() {
     if (mod.applyConfig) mod.applyConfig(config);
   }
   // about 탭은 정적 — index에서 직접 렌더
+  // WS 첫 status 프레임 전에도 확인창 판단이 맞도록 /api/state의 스냅샷으로 먼저 채운다
+  running = !!(state.status && state.status.running);
+  overall = (state.status && state.status.overall) || "stopped";
   // 폼 복원이 끝난 지금이 기준선. LLM 모델 목록은 비동기라 model_select가 보류 적용 뒤 다시 잡는다.
   dirty.install(collectAll);
   dirty.rebase();
+  updateApplyButton();
   connect();
 }
 boot();
