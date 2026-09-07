@@ -1,4 +1,4 @@
-"""GitHub llama.cpp 최신 빌드 조회 — tag_name(빌드)과 Vulkan 아카이브 자산 URL.
+"""GitHub llama.cpp 최신 빌드 조회 — tag_name(빌드)과 Vulkan·CUDA 아카이브 자산 URL.
 
 2026-08-25부터 업스트림이 시맨틱 버전 정식판(v0.3.0)을 내면서 나이틀리
 bNNNNN 릴리즈가 전부 prerelease로 바뀌었다. GitHub의 /releases/latest는
@@ -15,16 +15,20 @@ HTTP는 표준 라이브러리 urllib을 쓴다 — 4xx/5xx가 자동으로 예�
 import json
 import re
 import urllib.request
-from dataclasses import dataclass
-from typing import Optional, Tuple
+from dataclasses import dataclass, field
+from typing import Dict, Optional, Tuple
+
+from Core.LlamaCpp import backends
 
 # 나이틀리는 하루 10건 안팎 — 30건이면 자산 업로드 지연을 감안해도 충분하다.
 RELEASES_API_URL = (
     "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=30")
 
-# binaries.py의 아카이브 명명 규칙과 같은 접미어 — 함께 갱신할 것
+# backends.py의 아카이브 명명 규칙과 같은 접미어 — 함께 갱신할 것
 _WIN_ASSET_RE = re.compile(r"bin-win-vulkan-x64\.zip$")
 _LINUX_ASSET_RE = re.compile(r"bin-ubuntu-vulkan-x64\.tar\.gz$")
+_WIN_CUDA_ASSET_RE = re.compile(r"bin-win-cuda-(\d+\.\d+)-x64\.zip$")
+_CUDART_ASSET_RE = re.compile(r"^cudart-llama-bin-win-cuda-(\d+\.\d+)-x64\.zip$")
 _BUILD_RE = re.compile(r"^b(\d+)$")
 
 
@@ -33,8 +37,19 @@ class LatestRelease:
     build: str      # 릴리즈 태그 (예: "b10245")
     win_url: str    # Windows Vulkan zip 다운로드 URL
     linux_url: str  # Ubuntu Vulkan tar.gz 다운로드 URL
+    cuda_urls: Dict[str, str] = field(default_factory=dict)    # {"12.4": url, "13.3": url} Windows CUDA 본체
+    cudart_urls: Dict[str, str] = field(default_factory=dict)  # {"12.4": url, "13.3": url} CUDA 런타임 DLL
 
-    def url_for(self, system: str) -> str:
+    def url_for(self, system: str, backend: Optional[backends.Backend] = None) -> str:
+        """OS·백엔드별 본체 아카이브 URL. backend 미지정은 Vulkan(기존 호출 호환)."""
+        backend = backend or backends.VULKAN
+        if backend.name == "cuda":
+            if system != "Windows":
+                raise RuntimeError(f"{system}에는 CUDA 프리빌드가 없습니다 (Windows 전용)")
+            url = self.cuda_urls.get(backend.cuda_version, "")
+            if not url:
+                raise RuntimeError(f"이번 릴리즈({self.build})에 {backend.label} 자산이 없습니다")
+            return url
         if system == "Windows":
             url = self.win_url
         elif system == "Linux":
@@ -45,6 +60,12 @@ class LatestRelease:
             raise RuntimeError(f"이번 릴리즈({self.build})에 {system}용 Vulkan 자산이 없습니다")
         return url
 
+    def cudart_url_for(self, cuda_version: str) -> str:
+        url = self.cudart_urls.get(cuda_version, "")
+        if not url:
+            raise RuntimeError(f"이번 릴리즈({self.build})에 CUDA {cuda_version} cudart 자산이 없습니다")
+        return url
+
 
 def build_number(build: str) -> Optional[int]:
     """빌드 태그를 숫자로: "b10245" → 10245. 태그 형식이 다르면 None (버전 비교 불가로 취급)."""
@@ -52,20 +73,27 @@ def build_number(build: str) -> Optional[int]:
     return int(m.group(1)) if m else None
 
 
-def _vulkan_urls(release: dict) -> Tuple[str, str]:
-    """릴리즈 하나의 자산 목록에서 (Windows, Linux) Vulkan URL을 뽑는다 (없으면 빈 문자열)."""
+def _asset_urls(release: dict) -> Tuple[str, str, Dict[str, str], Dict[str, str]]:
+    """릴리즈 하나의 자산 목록에서 (Windows Vulkan, Linux Vulkan, CUDA 본체{버전:url}, cudart{버전:url})."""
     win_url = linux_url = ""
+    cuda_urls: Dict[str, str] = {}
+    cudart_urls: Dict[str, str] = {}
     for asset in release.get("assets") or []:
         name = asset.get("name") or ""
+        url = asset.get("browser_download_url") or ""
         if _WIN_ASSET_RE.search(name):
-            win_url = asset.get("browser_download_url") or ""
+            win_url = url
         elif _LINUX_ASSET_RE.search(name):
-            linux_url = asset.get("browser_download_url") or ""
-    return win_url, linux_url
+            linux_url = url
+        elif m := _CUDART_ASSET_RE.match(name):
+            cudart_urls[m.group(1)] = url
+        elif m := _WIN_CUDA_ASSET_RE.search(name):
+            cuda_urls[m.group(1)] = url
+    return win_url, linux_url, cuda_urls, cudart_urls
 
 
 def fetch_latest_release(timeout: float = 5.0) -> LatestRelease:
-    """최신 빌드의 태그와 OS별 Vulkan 아카이브 URL을 얻는다.
+    """최신 빌드의 태그와 OS별 Vulkan·CUDA 아카이브 URL을 얻는다.
 
     빌드 번호 내림차순으로 훑으며 Vulkan 자산이 붙은 첫 릴리즈를 쓴다 —
     방금 만들어진 나이틀리는 자산이 순차 업로드되어 아직 비어 있을 수 있고,
@@ -92,9 +120,10 @@ def fetch_latest_release(timeout: float = 5.0) -> LatestRelease:
     candidates.sort(key=lambda c: c[0], reverse=True)
 
     for _, tag, release in candidates:
-        win_url, linux_url = _vulkan_urls(release)
+        win_url, linux_url, cuda_urls, cudart_urls = _asset_urls(release)
         if win_url or linux_url:
-            return LatestRelease(build=tag, win_url=win_url, linux_url=linux_url)
+            return LatestRelease(build=tag, win_url=win_url, linux_url=linux_url,
+                                 cuda_urls=cuda_urls, cudart_urls=cudart_urls)
 
     raise RuntimeError(
         f"릴리즈 정보가 불완전합니다 (빌드 태그 {len(candidates)}건, Vulkan 자산 없음)")

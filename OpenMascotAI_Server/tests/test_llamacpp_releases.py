@@ -6,6 +6,7 @@ import json
 import pytest
 
 from Core.LlamaCpp import releases
+from Core.LlamaCpp.backends import VULKAN, cuda
 
 
 class _FakeResponse(io.BytesIO):
@@ -26,6 +27,16 @@ def _vulkan_assets(tag):
          "browser_download_url": f"https://example.com/{tag}/linux.tar.gz"},
         {"name": f"llama-{tag}-bin-win-cuda-x64.zip",
          "browser_download_url": f"https://example.com/{tag}/cuda.zip"},
+        {"name": f"llama-{tag}-bin-win-cuda-12.4-x64.zip",
+         "browser_download_url": f"https://example.com/{tag}/cuda124.zip"},
+        {"name": f"llama-{tag}-bin-win-cuda-13.3-x64.zip",
+         "browser_download_url": f"https://example.com/{tag}/cuda133.zip"},
+        {"name": "cudart-llama-bin-win-cuda-12.4-x64.zip",
+         "browser_download_url": "https://example.com/cudart124.zip"},
+        {"name": "cudart-llama-bin-win-cuda-13.3-x64.zip",
+         "browser_download_url": "https://example.com/cudart133.zip"},
+        {"name": f"llama-{tag}-bin-win-cuda-13.4-arm64.zip",
+         "browser_download_url": f"https://example.com/{tag}/arm.zip"},
     ]
 
 
@@ -194,3 +205,41 @@ def test_build_number_parses_tag_or_returns_none():
     assert releases.build_number("b10245") == 10245
     assert releases.build_number("v1.2.3") is None
     assert releases.build_number("") is None
+
+
+def test_fetch_parses_cuda_and_cudart_urls(monkeypatch):
+    _patch_urlopen(monkeypatch, [_release("b10830")])
+    rel = releases.fetch_latest_release()
+    assert rel.cuda_urls == {"12.4": "https://example.com/b10830/cuda124.zip",
+                             "13.3": "https://example.com/b10830/cuda133.zip"}
+    assert rel.cudart_urls == {"12.4": "https://example.com/cudart124.zip",
+                               "13.3": "https://example.com/cudart133.zip"}
+
+
+def test_url_for_backend_selects_cuda_variant():
+    rel = releases.LatestRelease(build="b1", win_url="w", linux_url="l",
+                                 cuda_urls={"12.4": "c124"}, cudart_urls={"12.4": "r124"})
+    assert rel.url_for("Windows") == "w"                       # 기본 = Vulkan (기존 호환)
+    assert rel.url_for("Windows", VULKAN) == "w"
+    assert rel.url_for("Windows", cuda("12.4")) == "c124"
+    assert rel.cudart_url_for("12.4") == "r124"
+
+
+def test_url_for_cuda_raises_when_missing_or_linux():
+    rel = releases.LatestRelease(build="b1", win_url="w", linux_url="l")
+    with pytest.raises(RuntimeError, match="CUDA 13.3"):
+        rel.url_for("Windows", cuda("13.3"))
+    with pytest.raises(RuntimeError, match="Linux"):
+        rel.url_for("Linux", cuda("12.4"))
+    with pytest.raises(RuntimeError, match="cudart"):
+        rel.cudart_url_for("12.4")
+
+
+def test_fetch_release_without_cuda_still_serves_vulkan(monkeypatch):
+    """같은 릴리즈에 CUDA 자산이 없으면 Vulkan은 정상, CUDA url_for만 실패한다."""
+    vulkan_only = _vulkan_assets("b2")[:2]
+    _patch_urlopen(monkeypatch, [_release("b2", assets=vulkan_only)])
+    rel = releases.fetch_latest_release()
+    assert rel.url_for("Windows") == "https://example.com/b2/win.zip"
+    with pytest.raises(RuntimeError):
+        rel.url_for("Windows", cuda("12.4"))
