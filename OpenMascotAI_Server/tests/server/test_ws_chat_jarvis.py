@@ -931,3 +931,18 @@ def test_guard_runs_before_every_llm_call_legacy(env, monkeypatch):
     assert any(m["content"].startswith("최근 질문") for m in second)
     assert env.measured == [1000, 1000]
     assert ws.sent[-1]["op"] == "chat_result" and ws.sent[-1]["llm_response"] == "볼륨은 30이에요."
+
+
+# ── LLM 로그 창에 최종 답변 한 줄 — 레거시(비스트리밍) 루프 ──────────────────────
+
+def test_legacy_jarvis_prints_final_reply_line_for_llm_log(env, capsys):
+    env.replies.append(_msg("", [("get_volume", {})]))
+    env.replies.append(_msg("볼륨은 30이에요."))
+    ws = FakeWebSocket()
+
+    async def resolver(task):
+        await _resolve_next(ws, output="30")
+
+    _run(ws, {"text": "볼륨 알려줘", "jarvis": _jarvis()}, resolver=resolver)
+    out = capsys.readouterr().out
+    assert "🔹 LLM 응답: 볼륨은 30이에요." in out

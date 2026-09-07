@@ -460,3 +460,30 @@ def test_guard_passes_view_reserve_to_fetch_chat_context(env, monkeypatch):
     ws = FakeWebSocket()
     _run(ws, {"text": "안녕", "jarvis": _jarvis()})
     assert seen["ctx"] == 8192 and seen["view_reserve_tokens"] > 0
+
+
+# ── LLM 로그 창에 최종 답변 한 줄 (🔹 마커 → output_pipeline이 llm 채널로 분류) ─────────
+
+def test_jarvis_stream_prints_final_reply_line_for_llm_log(env, capsys):
+    env.turns.append([("content", "안녕하세요! "), ("content", "반가워요."), ("message", _msg("안녕하세요! 반가워요."))])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "hi", "jarvis": _jarvis()})
+    out = capsys.readouterr().out
+    assert "🔹 LLM 응답: 안녕하세요! 반가워요." in out
+
+
+def test_jarvis_stream_marks_cancelled_reply_in_llm_log(env, capsys):
+    gate = threading.Event()
+    env.turns.append([("content", "첫 문장이에요. "), ("gate", gate), ("content", "안 나올 문장."),
+                      ("message", _msg("첫 문장이에요. 안 나올 문장."))])
+    ws = FakeWebSocket()
+
+    async def cancel_midway():
+        while not ws.frames("chat_segment"):
+            await asyncio.sleep(0.01)
+        assert stream_sessions.cancel("c1") is True
+        gate.set()
+
+    _run(ws, {"text": "hi", "jarvis": _jarvis()}, during=cancel_midway)
+    out = capsys.readouterr().out
+    assert "🔹 LLM 응답[중단됨]: 첫 문장이에요." in out

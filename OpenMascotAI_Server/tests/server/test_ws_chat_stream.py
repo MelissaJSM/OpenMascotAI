@@ -289,3 +289,13 @@ def test_prepare_failure_releases_turn_registry(env, monkeypatch):
     asyncio.run(chat.handle_chat(ws, {"text": "hi", "req_id": "r-4"}, conn_key="c1"))
     assert ws.frames("error")[0]["req_id"] == "r-4"    # 종결 프레임 1건(error)으로 끝난다
     assert stream_sessions.cancel("c1") is False       # 등록된 턴이 남아 있지 않다
+
+
+# ── LLM 로그 창에 최종 답변 한 줄 (🔹 마커 → output_pipeline이 llm 채널로 분류) ─────────
+
+def test_stream_prints_final_reply_line_for_llm_log(env, capsys):
+    env.pieces.extend(["첫 문장입니다! ", "둘째 문장입니다."])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "hi"})
+    out = capsys.readouterr().out
+    assert "🔹 LLM 응답: 첫 문장입니다! 둘째 문장입니다." in out

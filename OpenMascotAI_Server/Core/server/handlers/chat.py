@@ -151,6 +151,18 @@ async def _handle_chat_body(websocket: WebSocket, data: dict, conn_key: str, tex
 # 공용 — 컨텍스트 예산, 입력 이미지, 마무리(감정·TTS·전송·로그·기억 추출)
 # ──────────────────────────────────────────────────────────────────────────────
 
+def _log_llm_reply(text: str, *, cancelled: bool = False) -> None:
+    """캐릭터의 최종 답변을 LLM 로그 창에 한 줄로 남긴다.
+
+    비스트리밍 경로는 llm_handler._execute_llm_request가 "🔹 LLM 응답:"을 찍지만, 스트리밍 경로는
+    문장 조각만 흘러가고 자비스 루프의 raw 로그는 80자에서 잘린다. 🔹 마커는 output_pipeline이
+    llm 채널로 분류하는 기준이라 같은 마커를 쓴다. 중단된 턴은 클라가 실제로 받은 데까지만 남긴다."""
+    if not text:
+        return
+    tag = "[중단됨]" if cancelled else ""
+    print(f"🔹 LLM 응답{tag}: {text}")
+
+
 def _context_tokens() -> int:
     try:
         return int(getattr(server_config.LLM, "CONTEXT", 4096))
@@ -349,6 +361,7 @@ async def _handle_chat_streaming(websocket: WebSocket, data: dict, text: str, co
         full_text = " ".join(emitter.emitted)       # 클라가 실제로 받은 데까지만 (스펙 §7)
     else:
         full_text = llm_handler._strip_reasoning_tags(raw_text or "") or " ".join(emitter.emitted)
+    _log_llm_reply(full_text, cancelled=was_cancelled)
 
     if stream_err is not None and not emitter.emitted:
         raise stream_err                     # 한 문장도 못 나감 — 기존 경로처럼 ws_error
@@ -842,6 +855,7 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
             # 도구는 돌았는데 마무리 문장이 비었다 — 침묵 대신 최소한의 보고를 한다.
             final_text = _EMPTY_FINAL_FALLBACK_WEB if ctx.web_only else _EMPTY_FINAL_FALLBACK
 
+        _log_llm_reply(final_text)
         # 실제로 무엇을 했는지 한 줄로 붙여 로그에 남긴다 — 다음 턴 컨텍스트에서도 보인다.
         await _finalize_chat(websocket, data, text, final_text,
                              extra_log_line=jarvis_tools.summarize_calls(executed))
@@ -1004,6 +1018,7 @@ async def _run_jarvis_chat_streaming(websocket: WebSocket, data: dict, conn_key:
         return
 
     full_text = " ".join(emitter.emitted)
+    _log_llm_reply(full_text, cancelled=was_cancelled)
     final_emo = emitter.emo or "neutral"
     try:
         final_emo = await asyncio.to_thread(analyze_emotion, full_text)
