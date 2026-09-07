@@ -385,8 +385,6 @@ class ArchiveJob(BaseJob):
     def _download(self):
         self.report(status_text="상태: 연결 중...")
 
-        self._part_path = self.archive_path + ".part"
-
         # 본문 수신 구간만 try/finally로 감싸 정상·예외·취소 전 경로에서 연결을 닫는다.
         # 아카이브는 대용량이라 여기서 새는 연결이 가장 비싸다.
         response = http_get_stream(self.url)
@@ -525,29 +523,40 @@ class CudaReleaseJob(ArchiveJob):
 
     def __init__(self, bus, key: str, save_dir: str, *, url_provider, cudart_url_provider,
                  on_complete, already_installed):
-        super().__init__(bus, key, save_dir, "", url="", url_provider=url_provider,
+        # extract_dir="" — 해제는 부모의 zip 해제가 아니라 두 아카이브를 합치는
+        # on_complete(binaries.install_from_archive)가 맡는다.
+        super().__init__(bus, key, save_dir, extract_dir="", url="",
+                         url_provider=url_provider,
                          on_complete=on_complete, already_installed=already_installed,
                          installed_text="상태: 이미 설치됨 (최신 버전)")
         self.cudart_url_provider = cudart_url_provider   # url_provider 뒤에 호출 (같은 릴리즈)
         self.cudart_path = ""
         self._cudart_phase = False      # True면 본체는 완료본 — 취소 정리에서 제외한다
 
+    @staticmethod
+    def _ready(path: str) -> bool:
+        """최종 이름으로 놓인 열리는 아카이브 = 완성본 (.part→replace 규율 + zip 절단 검사)."""
+        return bool(path) and os.path.isfile(path) and binaries.archive_readable(path)
+
     def _download(self):
         self.report(status_text="상태: 연결 중...")
         self._cudart_phase = False
-        response = http_get_stream(self.url)
-        try:
-            self._receive(response, self.archive_path)
-        finally:
-            close_quietly(response)
+        # 완성본이 이미 있으면 건너뛴다 — 이전 실행에서 본체는 다 받고 설치만
+        # 실패한 경우 250MB를 다시 받지 않는다.
+        if not self._ready(self.archive_path):
+            response = http_get_stream(self.url)
+            try:
+                self._receive(response, self.archive_path)
+            finally:
+                close_quietly(response)
 
         cudart_url = self.cudart_url_provider()
         self.cudart_path = os.path.join(self.save_dir, cudart_url.rsplit("/", 1)[-1])
-        if not (os.path.isfile(self.cudart_path) and binaries.archive_readable(self.cudart_path)):
+        if not self._ready(self.cudart_path):
             self._cudart_phase = True
             self._last_t, self._last_bytes = None, 0       # 속도 계산을 두 번째 파일 기준으로
             self.report(status_text="상태: CUDA 런타임(cudart) 다운로드 중...",
-                        pct=0, received=0, total=0)
+                        pct=0, received=0, total=0, speed_bps=None, eta_s=None)
             response = http_get_stream(cudart_url)
             try:
                 self._receive(response, self.cudart_path)

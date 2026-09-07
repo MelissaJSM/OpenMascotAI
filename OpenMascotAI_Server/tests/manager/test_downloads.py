@@ -533,6 +533,25 @@ def test_cuda_job_downloads_body_then_cudart_and_installs(tmp_path, monkeypatch)
     assert builds["vulkan"] is None
 
 
+def test_cuda_job_missing_cudart_asset_fails_before_download(tmp_path, monkeypatch):
+    """cudart 자산이 아직 안 올라온 나이틀리 — 본체 250MB를 받기 전에 멈춘다."""
+    no_cudart = dl.releases.LatestRelease(
+        build="b10300",
+        win_url="https://example.com/llama-b10300-bin-win-vulkan-x64.zip",
+        linux_url="https://example.com/llama-b10300-bin-ubuntu-vulkan-x64.tar.gz",
+        cuda_urls={"13.3": "https://example.com/llama-b10300-bin-win-cuda-13.3-x64.zip"},
+        cudart_urls={})
+    bus = FakeBus()
+    _, job = _cuda_job(tmp_path, monkeypatch, bus, latest=no_cudart)
+    monkeypatch.setattr(jobs, "http_get_stream",
+                        lambda url: pytest.fail("cudart이 없으면 본체도 받지 않는다"))
+
+    job.run()
+
+    text = bus.events[-1][1]["status_text"]
+    assert "최신 버전 확인 실패" in text and "cudart" in text
+
+
 def test_cuda_job_reuses_existing_cudart(tmp_path, monkeypatch):
     mgr, job = _cuda_job(tmp_path, monkeypatch)
     os.makedirs(job.save_dir, exist_ok=True)
@@ -547,6 +566,65 @@ def test_cuda_job_reuses_existing_cudart(tmp_path, monkeypatch):
 
     assert len(hits) == 1                      # cudart는 다시 받지 않는다
     assert os.path.isfile(os.path.join(job.save_dir, "bin", "win-cuda-13.3-b10300", "cudart64_13.dll"))
+
+
+def test_cuda_job_redownloads_corrupt_cudart(tmp_path, monkeypatch):
+    """보관 중인 cudart가 깨져 있으면(크기만 같은 손상본) 다시 받아 설치한다."""
+    _, job = _cuda_job(tmp_path, monkeypatch)
+    os.makedirs(job.save_dir, exist_ok=True)
+    good = _cudart()
+    with open(os.path.join(job.save_dir, "cudart-llama-bin-win-cuda-13.3-x64.zip"), "wb") as f:
+        f.write(b"\0" * len(good))
+    hits = []
+    _serve(monkeypatch, {
+        "https://example.com/llama-b10300-bin-win-cuda-13.3-x64.zip": _cuda_body(),
+        "https://example.com/cudart-llama-bin-win-cuda-13.3-x64.zip": good,
+    }, hits)
+
+    job.run()
+
+    assert len(hits) == 2                      # 손상본은 재사용하지 않는다
+    assert os.path.isfile(
+        os.path.join(job.save_dir, "bin", "win-cuda-13.3-b10300", "cudart64_13.dll"))
+
+
+def test_cuda_job_reuses_downloaded_body_after_failed_install(tmp_path, monkeypatch):
+    """이전 실행에서 본체는 다 받고 설치만 실패한 경우 — 본체를 다시 받지 않는다."""
+    _, job = _cuda_job(tmp_path, monkeypatch)
+    os.makedirs(job.save_dir, exist_ok=True)
+    with open(os.path.join(job.save_dir, "llama-b10300-bin-win-cuda-13.3-x64.zip"), "wb") as f:
+        f.write(_cuda_body())
+    hits = []
+    _serve(monkeypatch, {
+        "https://example.com/cudart-llama-bin-win-cuda-13.3-x64.zip": _cudart(),
+    }, hits)
+
+    job.run()
+
+    assert [h.rsplit("/", 1)[-1] for h in hits] == [
+        "cudart-llama-bin-win-cuda-13.3-x64.zip"]
+    assert os.path.isfile(
+        os.path.join(job.save_dir, "bin", "win-cuda-13.3-b10300", "llama-server.exe"))
+
+
+def test_cuda_job_progress_resets_between_files(tmp_path, monkeypatch):
+    """두 파일을 이어 받으므로 파일 경계에서 진행률·속도 기준을 0으로 되돌린다."""
+    bus = FakeBus()
+    _, job = _cuda_job(tmp_path, monkeypatch, bus)
+    _serve(monkeypatch, {
+        "https://example.com/llama-b10300-bin-win-cuda-13.3-x64.zip": _cuda_body(),
+        "https://example.com/cudart-llama-bin-win-cuda-13.3-x64.zip": _cudart(),
+    }, [])
+
+    job.run()
+
+    payloads = [p for _, p in bus.events]
+    i = next(i for i, p in enumerate(payloads) if "cudart" in p["status_text"])
+    assert any(p["total"] == len(_cuda_body()) for p in payloads[:i])   # 본체 단계는 본체 크기
+    reset = payloads[i]
+    assert (reset["total"], reset["received"], reset["pct"]) == (0, 0, 0)
+    assert reset["speed_bps"] is None and reset["eta_s"] is None
+    assert any(p["total"] == len(_cudart()) for p in payloads[i:])      # 이어서 cudart 크기
 
 
 def test_cuda_job_skips_when_build_installed(tmp_path, monkeypatch):

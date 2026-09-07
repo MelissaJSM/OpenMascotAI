@@ -74,8 +74,10 @@ class DownloadManager:
                 self.jobs[item.key] = job
                 continue
             if item.kind == "latest_release":
+                # cuda_version이 채워진 항목만 CUDA 잡 — 키 문자열이 아니라
+                # 레지스트리가 실은 값으로 갈라 새 CUDA 항목이 늘어도 배선이 따라간다.
                 self.jobs[item.key] = (self._make_cuda_release_job(item)
-                                       if item.key == "LlamaCppCuda"
+                                       if item.cuda_version
                                        else self._make_latest_release_job(item))
             elif item.kind == "direct_archive":
                 self.jobs[item.key] = ArchiveJob(
@@ -179,14 +181,18 @@ class DownloadManager:
         holder = {}
 
         def provider():
+            # cudart URL도 여기서 함께 확정한다 — 자산 업로드가 진행 중인 나이틀리처럼
+            # cudart가 없는 릴리즈를 본체 250MB를 받은 뒤가 아니라 조회 단계에서
+            # 걸러내야 "최신 버전 확인 실패" 안내로 끝난다.
             rel = releases.fetch_latest_release()
             resolved["build"] = rel.build
-            resolved["release"] = rel
-            return rel.url_for(platform.system(), backend)
+            url = rel.url_for(platform.system(), backend)
+            resolved["cudart_url"] = rel.cudart_url_for(backend.cuda_version)
+            return url
 
         def cudart_provider():
             # provider()가 먼저 불린 뒤에만 호출된다 — 같은 릴리즈의 cudart를 쓴다.
-            return resolved["release"].cudart_url_for(backend.cuda_version)
+            return resolved["cudart_url"]
 
         def already_installed():
             build = resolved.get("build")
