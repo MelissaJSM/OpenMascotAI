@@ -1,8 +1,9 @@
 """llama.cpp 프리빌드 백엔드 정의 — Vulkan / CUDA(12.4·13.3).
 
 릴리즈 자산 파일명·해제 폴더 접두어·동반 아카이브(cudart) 규칙을 한 곳에 둔다.
-releases.py(자산 URL 추출)·binaries.py(설치 스캔·해제·정리)·essential_check.py
-(잔재 탐지)가 전부 이 정의를 쓴다. Ubuntu에는 CUDA 프리빌드가 없으므로
+binaries.py(설치 스캔·해제·정리)·essential_check.py(잔재 탐지)가 이 정의를 쓴다.
+releases.py는 자산 접미어 규칙을 따로 둔다(의도적 — 접두어 변경 내성). 파일명
+규칙이 바뀌면 두 곳을 함께 고칠 것. Ubuntu에는 CUDA 프리빌드가 없으므로
 cuda(...)는 Linux를 지원하지 않는다(supported("Linux") == False).
 """
 import re
@@ -93,3 +94,13 @@ def from_name(name: str, cuda_version: str = "") -> Backend:
     if name == "cuda":
         return cuda(cuda_version)
     raise ValueError(f"알 수 없는 백엔드: {name!r}")
+
+
+def cuda_backends(system: str = "Windows"):
+    """이 OS에서 쓸 수 있는 CUDA 백엔드 — 높은 버전 우선 (설치 탐색·다운로드 판정이 공유)."""
+    return tuple(b for b in (cuda(v) for v in reversed(CUDA_VERSIONS)) if b.supported(system))
+
+
+def newest_cuda() -> Backend:
+    """릴리즈가 배포하는 가장 높은 CUDA 버전의 백엔드."""
+    return cuda(CUDA_VERSIONS[-1])

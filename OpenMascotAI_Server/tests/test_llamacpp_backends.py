@@ -75,3 +75,23 @@ def test_from_name_roundtrip():
     assert backends.from_name("cuda", "12.4").cuda_version == "12.4"
     with pytest.raises(ValueError):
         backends.from_name("rocm")
+
+
+@pytest.mark.parametrize("backend,system", [(VULKAN, "Windows"), (VULKAN, "Linux"),
+                                            *[(cuda(v), "Windows") for v in CUDA_VERSIONS]])
+def test_name_builders_round_trip_through_regexes(backend, system):
+    assert backend.archive_res[system].match(backend.archive_name("b10830", system)).group(1) == "b10830"
+    assert backend.bin_dir_res[system].match(backend.bin_dir_name("b10830", system)).group(1) == "b10830"
+
+
+def test_cuda_backends_orders_newest_first():
+    assert tuple(b.cuda_version for b in backends.cuda_backends("Windows")) == ("13.3", "12.4")
+    assert backends.cuda_backends("Linux") == ()
+
+
+def test_newest_cuda_is_highest_version():
+    assert backends.newest_cuda().cuda_version == "13.3"
+
+
+def test_cuda_versions_ascending():
+    assert list(CUDA_VERSIONS) == sorted(CUDA_VERSIONS, key=lambda v: tuple(map(int, v.split("."))))
