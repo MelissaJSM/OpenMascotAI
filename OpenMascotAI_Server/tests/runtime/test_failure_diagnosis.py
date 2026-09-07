@@ -38,12 +38,26 @@ from Core.runtime.failure_diagnosis import Diagnosis, classify_line, diagnose
      "MTP", "MTP 사용"),
     ("spec  update_slots: draft model vocab must match target model to use speculation",
      "MTP", "MTP 사용"),
+    ("ggml_cuda_init: failed to load cudart64_13.dll",
+     "CUDA 런타임 DLL", "llama.cpp (CUDA)"),
+    ("cuBLAS error: cublasLt64_12.dll not found",
+     "CUDA 런타임 DLL", "llama.cpp (CUDA)"),
+    ("ggml_cuda_init: CUDA driver version is insufficient for CUDA runtime version",
+     "드라이버", "Vulkan"),
+    ("ggml_backend_cuda_split_buffer: backend does not support split buffers",
+     "행 분할", "레이어"),
 ])
 def test_diagnose_matches_signatures(line, summary_part, advice_part):
     d = diagnose("LLM", 1, ["시작 로그", line, "종료 로그"])
     assert summary_part in d.summary
     assert advice_part in d.advice
     assert any(line in ev for ev in d.evidence)
+
+
+def test_cuda_oom_still_diagnosed_as_memory():
+    """CUDA OOM 줄은 CUDA DLL/드라이버 규칙보다 먼저 나오는 메모리 부족 규칙에 잡혀야 한다."""
+    d = diagnose("LLM", 1, ["ggml_cuda_init: CUDA out of memory"])
+    assert "메모리 부족" in d.summary
 
 
 def test_diagnose_extracts_missing_module_name():
@@ -82,6 +96,12 @@ def test_diagnose_exit_code_dll_missing_signed_and_unsigned():
         d = diagnose("LLM", code, [])
         assert "DLL" in d.summary
         assert "0xC0000135" in d.summary
+
+
+def test_diagnose_exit_code_dll_missing_advice_mentions_cuda():
+    """DLL 누락 종료 코드 안내는 CUDA 백엔드 재다운로드 경로도 함께 안내해야 한다."""
+    d = diagnose("LLM", 0xC0000135, [])
+    assert "llama.cpp (CUDA)" in d.advice
 
 
 def test_diagnose_exit_code_access_violation():

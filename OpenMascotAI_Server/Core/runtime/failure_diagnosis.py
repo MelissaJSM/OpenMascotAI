@@ -58,6 +58,19 @@ _RULES = (
     (_rx(r"out of memory", r"failed to allocate", r"erroroutofdevicememory", r"memoryerror"),
      "GPU/메모리 부족",
      "GPU 레이어 수·컨텍스트 길이를 줄이거나 더 작은 양자화(Q4_K_M 등) 모델을 사용하세요"),
+    # CUDA 백엔드(Task 9) 진단 규칙 — 스펙 2026-09-07 §5-4.
+    # 반드시 위 GPU/메모리 부족 규칙 뒤에 둔다: "CUDA out of memory" 같은 줄은
+    # CUDA DLL/드라이버 규칙이 아니라 메모리 부족 규칙으로 먼저 잡혀야 한다.
+    (_rx(r"cudart64_\d+\.dll", r"cublas(?:lt)?64_\d+\.dll", r"failed to load.*ggml-cuda"),
+     "CUDA 런타임 DLL 누락",
+     "CUDA 런타임 DLL을 찾지 못했습니다. 라이브러리 탭에서 llama.cpp (CUDA)를 다시 받으세요"),
+    (_rx(r"cuda driver version is insufficient", r"cudaErrorInsufficientDriver",
+         r"no cuda-capable device is detected"),
+     "NVIDIA 드라이버가 CUDA 빌드보다 오래됨",
+     "드라이버를 업데이트하거나 LLM 탭에서 실행 백엔드를 Vulkan으로 바꾸세요"),
+    (_rx(r"does not support split buffers"),
+     "현재 백엔드는 행 분할(텐서 병렬)을 지원하지 않음",
+     "LLM 탭에서 분할 방식을 레이어로 바꾸세요"),
     (_rx(r"failed to load model", r"gguf_init_from_file", r"invalid magic",
          r"failed to open gguf"),
      "LLM 모델 로드 실패",
@@ -78,7 +91,8 @@ _RULES = (
 # Windows NTSTATUS 종료 코드 해석 (부호 정규화 후 비교)
 _EXIT_CODES = {
     0xC0000135: ("필요한 DLL 누락",
-                 "VC++ 재배포 패키지를 설치하거나 필수 파일을 다시 다운로드하세요"),
+                 "VC++ 재배포 패키지를 설치하거나 필수 파일을 다시 다운로드하세요"
+                 " (CUDA 백엔드면 라이브러리 탭에서 llama.cpp (CUDA) 재다운로드)"),
     0xC0000005: ("메모리 접근 위반 (프로그램 크래시)",
                  "그래픽 드라이버와 모델 파일 상태를 확인하세요"),
     0xC000013A: ("외부에서 강제 종료됨",
