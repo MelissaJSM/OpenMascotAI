@@ -324,6 +324,47 @@ def test_fetch_chat_context_facts_block_rebuilt_at_new_boundary(db, monkeypatch)
     assert "밀려난 사실" in block
 
 
+def test_fetch_chat_context_view_reserve_shrinks_view_but_not_db_boundary(db, monkeypatch):
+    """자비스(tools 예약)는 뷰만 줄이고 update_memory_window_start를 부르지 않는다(스펙 2026-09-07 §2-8)."""
+    monkeypatch.setattr(server_config.LLM, "HISTORY_BUDGET_RATIO", 0.5)
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", False)
+    _seed(db, n_logs=10)          # 80토큰; DB 예산 100 → 트리밍 없음
+    calls = []
+    real = db.update_memory_window_start
+    monkeypatch.setattr(db, "update_memory_window_start", lambda v: calls.append(v) or real(v))
+    # 뷰 예산 = (200-120)×0.5 = 40 → 5쌍만
+    messages, _ = memory.fetch_chat_context(db, FakeTokenizer(), context_tokens=200, view_reserve_tokens=120)
+    assert len(messages) == 10 and calls == []
+    assert db.fetch_memory_state()["window_start_log_id"] == 0
+
+
+def test_fetch_chat_context_view_reserve_zero_is_noop(db, monkeypatch):
+    monkeypatch.setattr(server_config.LLM, "HISTORY_BUDGET_RATIO", 0.5)
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", False)
+    _seed(db, n_logs=10)
+    messages, _ = memory.fetch_chat_context(db, FakeTokenizer(), context_tokens=200, view_reserve_tokens=0)
+    assert len(messages) == 20
+
+
+def test_fetch_chat_context_view_trim_reveals_facts_of_dropped_pairs(db, monkeypatch):
+    """뷰에서 빠진 쌍(id ≤ 유효 경계)의 사실은 그 턴 블록에 보인다(스펙 §2-9)."""
+    monkeypatch.setattr(server_config.LLM, "HISTORY_BUDGET_RATIO", 0.5)
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", True)
+    _seed(db, n_logs=10)
+    db.apply_fact_patch({"add": [{"content": "뷰에서 밀린 사실", "category": "event"},
+                                 {"content": "아직 뷰 안", "category": "event"}], "update": [], "delete": []},
+                        source_log_ids=[3], watermark=3)
+    fid = db.fetch_facts()[1]["id"]
+    db.apply_fact_patch({"add": [], "update": [{"id": fid, "content": "아직 뷰 안"}], "delete": []},
+                        source_log_ids=[9], watermark=9)
+    # 선차감 시점(경계 0)에는 두 사실 모두 창 안이라 블록이 비어 차감 0 → DB 예산 200 ≥ 80(트리밍 없음)
+    messages, block = memory.fetch_chat_context(db, FakeTokenizer(), context_tokens=400, view_reserve_tokens=320)
+    # 뷰 예산 = (400-320)×0.5 = 40 → 5쌍(id 6..10) → 유효 경계 5 → 출처 3 사실만 노출
+    assert len(messages) == 10
+    assert "뷰에서 밀린 사실" in block and "아직 뷰 안" not in block
+    assert db.fetch_memory_state()["window_start_log_id"] == 0
+
+
 def test_fetch_chat_context_renders_background_event_row_as_note(db, monkeypatch):
     """DB에는 마커가 남고 프롬프트 뷰에서만 고정 문구로 바뀐다(결정표 '관찰·알림 쌍')."""
     monkeypatch.setattr(server_config.LLM, "HISTORY_BUDGET_RATIO", 0.5)

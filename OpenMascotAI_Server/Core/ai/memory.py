@@ -518,11 +518,11 @@ def pairs_to_messages(pairs):
     return messages
 
 
-def fetch_chat_context(db, tokenizer, context_tokens):
+def fetch_chat_context(db, tokenizer, context_tokens, *, view_reserve_tokens=0):
     """채팅에 넣을 (히스토리 메시지, 기억 블록)을 반환한다.
 
     예산 초과 시 청크 트리밍하고 새 경계를 DB에 저장한다. 기억 블록은 사용자 메모 블록(user_note) 뒤에
-    **그 턴의 새 경계** 기준으로 노출 사실을 골라 조립한다(select_visible_facts). 장기기억이 꺼져 있으면
+    **그 턴의 유효 경계** 기준으로 노출 사실을 골라 조립한다(select_visible_facts). 장기기억이 꺼져 있으면
     메모까지 포함해 빈 문자열이다.
 
     메모 블록과 사실 블록은 system에 들어가므로 그 토큰만큼 히스토리 예산을 줄인다(하한 = 원 예산의 절반).
@@ -530,15 +530,19 @@ def fetch_chat_context(db, tokenizer, context_tokens):
     (스펙 2026-09-07 §2-1 — 재조립로 늘어난 몫은 컨텍스트 가드가 흡수). 메모는 저장 시에만, 사실은
     추출·편집 시에만 바뀌므로 트리밍 경계 안정성(KV 캐시 프리픽스)에는 영향이 없다.
 
+    view_reserve_tokens(자비스 tools 추정 토큰): 같은 예산식을 `context_tokens - reserve`로 다시 계산한
+    뷰 예산이 DB 예산보다 작으면 **프롬프트 뷰만** 추가 축소한다(trim_view). DB 경계는 모드와 무관하게
+    DB 예산으로만 움직인다(스펙 §2-8). 뷰에서 빠진 쌍의 사실은 유효 경계 기준으로 노출한다(§2-9).
+
     Args:
         db: DatabaseManager (fetch_memory_state/fetch_logs_after/update_memory_window_start/fetch_facts/
             fetch_user_note 제공)
         tokenizer: transformers 토크나이저 또는 None
         context_tokens: 모델 컨텍스트 길이
+        view_reserve_tokens: 프롬프트에서 tools 정의 등이 미리 차지하는 토큰(뷰 예산 계산에만 반영)
     """
     state = db.fetch_memory_state()
     pairs = db.fetch_logs_after(state["window_start_log_id"])
-    base_budget = int(context_tokens * server_config.LLM.HISTORY_BUDGET_RATIO)
     note_block = ""
     facts = []
     deduction = 0
@@ -548,8 +552,12 @@ def fetch_chat_context(db, tokenizer, context_tokens):
         facts_pre = format_memory_block(select_visible_facts(facts, state["window_start_log_id"]),
                                         tokenizer, server_config.LLM.MEMORY_PROMPT_MAX_TOKENS)
         deduction = estimate_tokens(note_block, tokenizer) + estimate_tokens(facts_pre, tokenizer)
-    budget = max(base_budget // 2, base_budget - deduction)
 
+    def _budget(ctx):
+        base = int(ctx * server_config.LLM.HISTORY_BUDGET_RATIO)
+        return max(base // 2, base - deduction)
+
+    budget = _budget(context_tokens)
     kept, new_start = trim_window(pairs, budget, tokenizer)
     window_start = state["window_start_log_id"]
     if new_start is not None:
@@ -557,10 +565,18 @@ def fetch_chat_context(db, tokenizer, context_tokens):
         window_start = new_start
         print(f"✂️ [기억 트리밍] 윈도우 경계 → log id {new_start} (남은 {len(kept)}쌍)")
 
+    effective_start = window_start
+    if view_reserve_tokens > 0:
+        view_budget = _budget(max(0, context_tokens - view_reserve_tokens))
+        if view_budget < budget:
+            kept, view_dropped = trim_view(kept, view_budget, tokenizer)
+            if view_dropped is not None:
+                effective_start = view_dropped
+
     memory_block = ""
     if server_config.LLM.MEMORY_ENABLE:
         # 사용자 메모 블록이 앞, 사실 블록이 뒤 — 빈 블록은 뺀다(둘 다 비면 "")
-        visible = select_visible_facts(facts, window_start)
+        visible = select_visible_facts(facts, effective_start)
         blocks = (note_block,
                   format_memory_block(visible, tokenizer, server_config.LLM.MEMORY_PROMPT_MAX_TOKENS))
         memory_block = "\n\n".join(b for b in blocks if b)
