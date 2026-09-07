@@ -1320,6 +1320,46 @@ def test_llamacpp_update_check_reports_cuda_even_if_vulkan_absent(monkeypatch, c
     assert len(lines) == 1 and "(CUDA 13.3)" in lines[0]
 
 
+def test_llamacpp_update_check_reports_lower_cuda_when_it_is_the_only_one(monkeypatch, caplog):
+    """13.3이 없고 12.4만 깔렸으면 12.4를 보고한다 (높은 버전만 고집하지 않는다)."""
+    from types import SimpleNamespace
+
+    from Core.manager import startup_checks
+
+    monkeypatch.setattr(startup_checks.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(startup_checks.releases, "fetch_latest_release",
+                        lambda: SimpleNamespace(build="b9999"))
+    monkeypatch.setattr(
+        startup_checks.binaries, "find_installed",
+        lambda d, s, backend: (SimpleNamespace(build="b1000", exe_path="x")
+                               if backend.cuda_version == "12.4" else None))
+    caplog.set_level(logging.DEBUG, logger=startup_checks.logger.name)
+    startup_checks.log_llamacpp_update_check()
+
+    lines = [r.message for r in caplog.records if "[업데이트]" in r.message]
+    assert len(lines) == 1 and "(CUDA 12.4)" in lines[0]
+
+
+def test_startup_check_cuda_skip_reason_is_info_not_warning(monkeypatch, caplog):
+    """CUDA를 건너뛴 사유는 정상 상태다 — 경고로 로그창을 오염시키지 않는다
+    (리눅스 ffmpeg 부재는 여전히 경고)."""
+    from Core.runtime.essential_check import CheckResult
+    from Core.manager import startup_checks
+
+    monkeypatch.setattr(startup_checks, "build_essential_registry", lambda **kw: [])
+    monkeypatch.setattr(startup_checks, "check_essential_files", lambda items: [
+        CheckResult("LlamaCppCuda", "llama.cpp (CUDA)", "skipped", "NVIDIA GPU 없음"),
+        CheckResult("Ffmpeg", "FFmpeg", "skipped",
+                    "시스템 ffmpeg 없음 — sudo apt install ffmpeg 로 설치하세요"),
+    ])
+    caplog.set_level(logging.INFO, logger=startup_checks.logger.name)
+    startup_checks.log_essential_check()
+
+    levels = {r.message: r.levelno for r in caplog.records}
+    assert levels[next(m for m in levels if "NVIDIA GPU 없음" in m)] == logging.INFO
+    assert levels[next(m for m in levels if "apt install ffmpeg" in m)] == logging.WARNING
+
+
 def test_startup_checks_run_in_background_daemon_thread(tmp_path, monkeypatch):
     """점검은 데몬 스레드에서 돈다 — 느린 릴리즈 조회가 기동/종료를 막으면 안 된다."""
     import threading
@@ -1336,8 +1376,11 @@ def test_startup_checks_run_in_background_daemon_thread(tmp_path, monkeypatch):
             spawned.append(self)
 
     # 점검 본체는 네트워크를 타므로 무해화하고, 스레드 속성만 본다
-    monkeypatch.setattr(startup_checks, "log_essential_check", lambda: None)
+    seen_gpus = []
+    monkeypatch.setattr(startup_checks, "log_essential_check",
+                        lambda gpus=None: seen_gpus.append(gpus))
     monkeypatch.setattr(startup_checks, "log_llamacpp_update_check", lambda: None)
+    monkeypatch.setattr(startup_checks, "log_server_update_check", lambda service: None)
     monkeypatch.setattr(app_mod.threading, "Thread", SpyThread)
 
     monkeypatch.setattr(server_config, "reload", lambda path=None: None)
@@ -1345,7 +1388,8 @@ def test_startup_checks_run_in_background_daemon_thread(tmp_path, monkeypatch):
     for mod in ("Core.manager.supervisor", "Core.manager.managed_process",
                 "Core.manager.supervisor_launch"):
         monkeypatch.setattr(f"{mod}.force_free_port", lambda port, retries=2: True)
-    monkeypatch.setattr(gpu_info, "get_all_vram_info", lambda: [])
+    marker = [{"gpu_id": 0, "gpu_name": "RTX", "gpu_vendor_id": 0x10DE}]
+    monkeypatch.setattr(gpu_info, "get_all_vram_info", lambda: marker)
     monkeypatch.setattr(gpu_info, "get_gpu_status", lambda: "")
     monkeypatch.setattr("Core.db.sql.DatabaseManager", FakeDB)
     app = create_app(config_path=str(tmp_path / "config.json"),
@@ -1357,6 +1401,11 @@ def test_startup_checks_run_in_background_daemon_thread(tmp_path, monkeypatch):
     started = [t for t in spawned if t.name == "manager-startup-checks"]
     assert started, "기동 점검 스레드가 뜨지 않았다"
     assert all(t.daemon for t in started)
+    for t in started:
+        t.join(timeout=5)
+    # gpu_info는 단일 스레드 계약 — 점검 스레드가 다시 열거하지 않고,
+    # 앱 구성 시점(루프 기동 전)에 한 번 뽑아둔 목록을 그대로 받는다.
+    assert seen_gpus == [marker]
 
 
 # ── 서버 자체 업데이트 (/api/update/*, /api/state.update, 기동 점검) ─────────

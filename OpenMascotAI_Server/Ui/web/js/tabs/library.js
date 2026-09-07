@@ -1,6 +1,6 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/library.js
-// 라이브러리 탭 — 필수 파일 6행 + Gemma4_QAT 5행 + LoRA 10행(서버 lora_items) 다운로드 UI.
+// 라이브러리 탭 — 필수 파일 7행 + Gemma4_QAT 5행 + LoRA 10행(서버 lora_items) 다운로드 UI.
 // 기존 PyQt 위젯(Ui/untitled.ui 다운로드 그룹박스 10개 + Ui/download_controller.py +
 // Ui/download_task.py·archive_download_task.py)을 1:1로 옮겼다.
 //   · 진행 상황은 서버가 소유한다 — 이 파일은 렌더와 이벤트 배선만 한다
@@ -20,6 +20,7 @@ const ESSENTIAL_KEYS = ["LlamaCpp", "LlamaCppCuda", "GptSoVits", "Ffmpeg", "Emot
 const QAT_KEYS = ["Gemma4_e2b", "Gemma4_e4b", "Gemma4_12b", "Gemma4_26b_a4b", "Gemma4_31b"];
 
 const ROW_TITLES = {
+  // TODO(Task 12): 동적 제목(setLlamaTitles)으로 대체
   LlamaCppCuda: "llama.cpp (CUDA · NVIDIA 전용 선택 항목)",
   GptSoVits: "GptSoVits (TTS 구동/모델)",
   Ffmpeg: "FFmpeg (윈도우 전용 · 오디오 처리)",

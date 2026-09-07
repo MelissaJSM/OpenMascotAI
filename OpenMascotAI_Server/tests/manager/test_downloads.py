@@ -119,8 +119,8 @@ def test_manager_builds_jobs_and_snapshot(tmp_path):
     bus = FakeBus()
     mgr = DownloadManager(bus=bus, save_dir=str(tmp_path))
     snap = mgr.snapshot()
-    # QAT 5 + 필수 6 + 선택(Asr17) 1 + LoRA 10 = 22키가 스냅샷에 존재
-    assert len(snap) == 22 and "Gemma4_31b" in snap and "LlamaCpp" in snap
+    # QAT 5 + 필수 7 + 선택(Asr17) 1 + LoRA 10 = 23키가 스냅샷에 존재
+    assert len(snap) == 23 and "Gemma4_31b" in snap and "LlamaCpp" in snap
     assert "Asr" in snap and "Asr17" in snap
     assert "Lora_lucia_Gemma4_31b" in snap and "Lora_hiyori_Gemma4_e2b" in snap
 

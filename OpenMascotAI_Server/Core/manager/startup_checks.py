@@ -9,7 +9,6 @@ import logging
 import os
 import platform
 
-import Core.hardware.gpu_info as gpu_info
 import Core.runtime.server_config as server_config
 from Core.LlamaCpp import backends, binaries, releases
 from Core.runtime.essential_check import check_essential_files
@@ -20,16 +19,15 @@ from Core.manager.update.semver import display as _ver
 logger = logging.getLogger("system.manager.startup")
 
 
-def log_essential_check() -> None:
-    """필수 파일 상태를 점검해 로그창에 알린다. 실패해도 기동은 계속."""
+def log_essential_check(gpus=None) -> None:
+    """필수 파일 상태를 점검해 로그창에 알린다. 실패해도 기동은 계속.
+
+    gpus는 호출부(app.py)가 이벤트 루프 기동 전에 한 번 열거해 넘긴 GPU 목록이다 —
+    gpu_info는 단일 스레드 계약이라 이 워커 스레드에서 다시 열거하지 않는다.
+    None이면 빈 목록으로 보고 CUDA 항목은 "NVIDIA GPU 없음"으로 내려간다.
+    """
     try:
-        # CUDA 항목의 활성 여부는 GPU 목록(NVIDIA·드라이버)으로 정해진다.
-        # 열거가 실패해도 점검 전체를 접지 않고 "NVIDIA 없음"으로 떨어뜨린다.
-        try:
-            gpus = gpu_info.get_all_vram_info()
-        except Exception:
-            gpus = []
-        results = check_essential_files(build_essential_registry(gpus=gpus))
+        results = check_essential_files(build_essential_registry(gpus=gpus or []))
 
         checked = [r for r in results if r.status != "skipped"]
         ok_count = sum(1 for r in checked if r.status == "ok")
@@ -52,10 +50,12 @@ def log_essential_check() -> None:
                         f"[필수 파일] {r.label}: 손상 의심 ({r.detail}) — "
                         f"필수 파일 탭에서 다시 다운로드하면 복구됩니다.")
 
-        # 부가 안내: 비활성 항목의 경고(리눅스 ffmpeg 부재), 정상 항목의 잔재 알림
+        # 부가 안내: 비활성 항목의 경고(리눅스 ffmpeg 부재), 정상 항목의 잔재 알림.
+        # CUDA는 선택 항목이라 건너뛴 사유(NVIDIA 없음/구 드라이버/미설치)가 정상 상태다 — INFO.
         for r in results:
             if r.status == "skipped" and r.detail:
-                logger.warning(f"[필수 파일] {r.label}: {r.detail}")
+                level = logging.INFO if r.key == "LlamaCppCuda" else logging.WARNING
+                logger.log(level, f"[필수 파일] {r.label}: {r.detail}")
             elif r.status == "ok" and r.detail:
                 logger.info(f"[필수 파일] {r.label}: {r.detail}")
 
@@ -80,18 +80,19 @@ def log_llamacpp_update_check() -> None:
         check_system = system if system == "Windows" else "Linux"  # essential_check와 동일 규칙
         base = os.path.join(server_config.LIB_DIR, "LlamaCpp")
         newest = releases.build_number(latest.build)
+        # cuda_backends는 이 OS가 지원하는 것만 높은 버전 순으로 준다(리눅스는 빈 튜플).
         targets = [backends.VULKAN] + list(backends.cuda_backends(check_system))
         reported_cuda = False
         for backend in targets:
-            if not backend.supported(check_system):
-                continue
+            # 낮은 CUDA 버전이 함께 깔려 있어도 보고하지 않는다 — 기동에 쓰이는 것은
+            # 높은 버전 하나뿐이라(backend_select), 안내 줄이 늘면 소음만 된다.
             if backend.name == "cuda" and reported_cuda:
                 continue
             installed = binaries.find_installed(base, check_system, backend)
             if installed is None:
                 continue  # 미설치 — 필수 파일 점검이 이미 안내했다
             if backend.name == "cuda":
-                reported_cuda = True     # 설치된 가장 높은 CUDA 버전 하나만 보고
+                reported_cuda = True
             current = releases.build_number(installed.build)
             if current is None or newest is None:
                 logger.debug(f"[업데이트] 빌드 번호 비교 불가 "

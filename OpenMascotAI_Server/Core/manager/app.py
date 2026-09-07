@@ -155,6 +155,10 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
 
     supervisor = Supervisor(bus, workdir=PROJECT_ROOT)
     downloads = DownloadManager(bus, save_dir=save_dir)
+    # GPU 열거는 여기서 단 한 번, 이벤트 루프가 뜨기 전(단일 스레드)에 한다.
+    # gpu_info는 단일 스레드 계약이라 _gpu_loop(asyncio.to_thread)와 기동 점검
+    # 스레드가 동시에 열거하면 안 된다 — 그 결과를 기동 점검에 넘겨 쓴다.
+    startup_gpus = gpu_info.get_all_vram_info()
     shutdown_event = threading.Event()
     background: set[asyncio.Task] = set()
 
@@ -239,7 +243,7 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
             await asyncio.sleep(GPU_POLL_INTERVAL)
 
     def _startup_checks():
-        startup_checks.log_essential_check()
+        startup_checks.log_essential_check(gpus=startup_gpus)
         startup_checks.log_llamacpp_update_check()
         startup_checks.log_server_update_check(update_service)
 

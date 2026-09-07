@@ -201,6 +201,33 @@ def test_cuda_part_residue_detected(tmp_path):
     assert r.status == "damaged" and ".part" in r.detail
 
 
+def test_vulkan_part_residue_does_not_damage_cuda_item(tmp_path):
+    """두 항목이 Lib/LlamaCpp를 공유한다 — Vulkan 쪽 중단 잔재가 CUDA를 손상으로 몰면 안 된다."""
+    (tmp_path / "LlamaCpp").mkdir(exist_ok=True)
+    (tmp_path / "LlamaCpp" / "llama-b1-bin-win-vulkan-x64.zip.part").write_text("x")
+
+    assert _one([_cuda_item(tmp_path)]).status == "skipped"
+    assert _one([_llama_item(tmp_path)]).status == "damaged"
+
+
+def test_cuda_part_residue_does_not_damage_vulkan_item(tmp_path):
+    (tmp_path / "LlamaCpp").mkdir(exist_ok=True)
+    (tmp_path / "LlamaCpp" / "llama-b1-bin-win-cuda-13.3-x64.zip.part").write_text("x")
+
+    assert _one([_llama_item(tmp_path)]).status == "missing"
+    assert _one([_cuda_item(tmp_path)]).status == "damaged"
+
+
+def test_cuda_enabled_without_version_is_skipped_not_crash(tmp_path):
+    """레지스트리 계약 위반(활성인데 버전 없음)이 점검을 터뜨리지 않는다."""
+    d = tmp_path / "LlamaCpp"
+    d.mkdir(exist_ok=True)
+    item = _Item("LlamaCppCuda", str(d), source="", cuda_version="")
+    r = _one([item])
+    assert r.status == "skipped" and r.detail == "CUDA 버전 미정"
+    assert r.label == "llama.cpp (CUDA)"
+
+
 def test_cuda_on_linux_is_skipped_without_scanning(tmp_path):
     """리눅스에는 CUDA 프리빌드가 없다 — 활성 항목이 흘러들어와도 스캔하지 않고 skipped."""
     r = _one([_cuda_item(tmp_path)], system="Linux")
@@ -387,6 +414,18 @@ def test_oserror_reported_as_damaged(tmp_path, monkeypatch):
     result = _one([_Item("Emotion", str(d))])
     assert result.status == "damaged"
     assert "오류" in result.detail
+
+
+def test_non_oserror_is_also_reported_as_damaged(tmp_path):
+    """한 항목의 어떤 예외도 나머지 항목 점검을 접게 두지 않는다."""
+    class _Boom:
+        key = "Emotion"
+        save_dir = property(lambda self: (_ for _ in ()).throw(ValueError("bad item")))
+
+    results = check_essential_files([_Boom(), _Item("Speaker", str(tmp_path))],
+                                    system="Windows")
+    assert results[0].status == "damaged" and "bad item" in results[0].detail
+    assert results[1].key == "Speaker"      # 뒤 항목까지 계속 점검한다
 
 
 def test_results_preserve_item_order(tmp_path):

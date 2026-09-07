@@ -36,6 +36,7 @@ _GPTSOVITS_ZIP_MARKER = ("GPT_SoVITS", "text")   # 다운로드 zip에서만 오
 
 # 받다 만 llama.cpp 아카이브(.part) 잔재 — 백엔드·OS 무관 (backends.LLAMA_PART_RE 단일 출처)
 _LLAMA_PART_RE = backends.LLAMA_PART_RE
+_PART_SUFFIX = ".part"
 
 
 @dataclass(frozen=True)
@@ -74,7 +75,9 @@ def check_essential_files(items, system: Optional[str] = None) -> List[CheckResu
         label = _LABELS.get(item.key, item.key)
         try:
             results.append(_check_item(item, label, system))
-        except OSError as e:
+        except Exception as e:
+            # 한 항목의 어떤 실패도 나머지 항목 점검을 접게 두지 않는다
+            # (OSError뿐 아니라 잘못된 항목 값에서 오는 ValueError 등도 포함).
             results.append(CheckResult(item.key, label, "damaged", f"검사 중 오류: {e}"))
     return results
 
@@ -83,23 +86,26 @@ def check_essential_files(items, system: Optional[str] = None) -> List[CheckResu
 # 항목별 판정
 # ──────────────────────────────────────────────────────────────
 def _check_item(item, label: str, system: str) -> CheckResult:
-    # CUDA는 선택 항목 — 비활성 사유(NVIDIA 없음/구 드라이버)를 그대로 알리고,
-    # 활성이어도 미설치는 기동을 막지 않는다. 일반 enabled 처리보다 먼저 본다.
+    # CUDA는 선택 항목 — 라벨에 버전을 실어주고, 활성이어도 미설치는 기동을 막지 않는다.
+    # (비활성 사유는 아래 공통 분기가 detail로 알린다.)
     if item.key == "LlamaCppCuda":
         version = getattr(item, "cuda_version", "") or ""
         if version:
             label = f"llama.cpp (CUDA {version})"
-        if not getattr(item, "enabled", True):
-            return CheckResult(item.key, label, "skipped",
-                               getattr(item, "disabled_reason", "") or "")
-        return _check_llamacpp(item, label, system, backends.cuda(version), optional=True)
+        if getattr(item, "enabled", True):
+            if not version:
+                # 활성인데 버전이 없다 = 레지스트리 계약 위반 — 점검을 터뜨리지 않고 알린다
+                return CheckResult(item.key, label, "skipped", "CUDA 버전 미정")
+            return _check_llamacpp(item, label, system, backends.cuda(version), optional=True)
 
     if not getattr(item, "enabled", True):
-        # 비활성 항목은 현재 ffmpeg뿐 — 시스템 ffmpeg 존재만 안내한다
-        if item.key == "Ffmpeg" and shutil.which("ffmpeg") is None:
+        # ffmpeg만 대체 수단(시스템 ffmpeg)이 있다 — 있으면 알릴 것이 없고, 없으면 설치를 안내한다
+        if item.key == "Ffmpeg":
             return CheckResult(item.key, label, "skipped",
+                               "" if shutil.which("ffmpeg") else
                                "시스템 ffmpeg 없음 — sudo apt install ffmpeg 로 설치하세요")
-        return CheckResult(item.key, label, "skipped")
+        return CheckResult(item.key, label, "skipped",
+                           getattr(item, "disabled_reason", "") or "")
 
     if item.key == "LlamaCpp":
         return _check_llamacpp(item, label, system, backends.VULKAN)
@@ -123,8 +129,10 @@ def _check_llamacpp(item, label: str, system: str, backend, optional: bool = Fal
         return CheckResult(item.key, label, "skipped",
                            f"{check_system}에는 {backend.label} 프리빌드가 없습니다")
     installed = binaries.find_installed(item.save_dir, check_system, backend)
+    # Vulkan·CUDA가 같은 폴더를 쓰므로 잔재는 백엔드별로 본다 — 한쪽의 중단된
+    # 다운로드가 다른 쪽을 "손상"으로 몰면 안 된다.
     residue = ("이전 다운로드가 중단된 흔적(.part)이 있습니다."
-               if _llama_part_exists(item.save_dir) else "")
+               if _llama_part_exists(item.save_dir, backend) else "")
 
     if installed is None:
         if residue:
@@ -204,11 +212,27 @@ def _check_model_dir(item, label: str) -> CheckResult:
 # ──────────────────────────────────────────────────────────────
 # 헬퍼
 # ──────────────────────────────────────────────────────────────
-def _llama_part_exists(save_dir: str) -> bool:
-    """llama.cpp 저장 폴더에 받다 만 아카이브(.part)가 남아있는지 확인한다."""
+def _llama_part_exists(save_dir: str, backend=None) -> bool:
+    """llama.cpp 저장 폴더에 받다 만 아카이브(.part)가 남아있는지 확인한다.
+
+    backend를 주면 그 백엔드의 본체(any_archive_re는 .part 접미를 이미 받는다)와
+    동반 아카이브(cudart)만 센다 — Vulkan·CUDA가 같은 폴더를 공유하기 때문이다.
+    backend가 None이면 백엔드 무관으로 본다.
+    """
     if not os.path.isdir(save_dir):
         return False
-    return any(_LLAMA_PART_RE.match(name) for name in os.listdir(save_dir))
+    return any(_matches_part(name, backend) for name in os.listdir(save_dir))
+
+
+def _matches_part(name: str, backend) -> bool:
+    """파일명이 이 백엔드의 받다 만 아카이브인지 (backend=None이면 백엔드 무관)."""
+    if backend is None:
+        return bool(_LLAMA_PART_RE.match(name))
+    if backend.any_archive_re.match(name) and name.endswith(_PART_SUFFIX):
+        return True
+    if backend.companion_re is None or not name.endswith(_PART_SUFFIX):
+        return False
+    return bool(backend.companion_re.match(name[:-len(_PART_SUFFIX)]))
 
 
 def _residue_note(part_path: str = "", tmp_dir: str = "") -> str:
