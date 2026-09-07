@@ -41,7 +41,9 @@ const SAMPLING_NUMS = [
 const CACHE_QUANTS = ["f16", "q8_0", "q4_0"];
 
 // ── 실행 백엔드 상태 (스펙 2026-09-07 §5-2) ──────────────────────────────────
-let cudaSupported = false;      // 이 OS·GPU에서 CUDA 빌드를 쓸 수 있는가 (/api/state.cuda_supported)
+// OS 게이트만 본다 — 이 OS에서 CUDA 프리빌드를 쓸 수 있는가(Windows).
+// GPU·드라이버 자격은 /api/state.cuda_availability가 따로 판정한다(라이브러리 탭 행 제목).
+let cudaSupported = false;      // /api/state.cuda_supported
 let installedBuilds = {};       // /api/state.llama_installed_builds — {vulkan, cuda, cuda_version}
 
 // 사용자 안내는 모니터링 탭의 System 로그창에 남긴다 (llm/gpu.js의 log와 같은 래퍼)
@@ -110,8 +112,7 @@ export function init(state) {
   modelSelect.refresh();                 // 비동기 — applyConfig가 먼저 오면 model_select가 보류했다 적용한다
 
   on("gpu", gpu.onGpuTick);
-  // 어떤 다운로드든 끝나면 폴더 내용이 바뀌었을 수 있다(모델·LoRA) — 목록 재조회
-  on("download_progress", (p) => { if (p && p.done) modelSelect.refresh(); });
+  on("download_progress", onDownloadProgress);
 
   cudaSupported = Boolean(state && state.cuda_supported);
   installedBuilds = (state && state.llama_installed_builds) || {};
@@ -121,10 +122,20 @@ export function init(state) {
   backendSel.addEventListener("change", updateBackendControls);
   gpu.onSelectionChanged(updateBackendControls);
   on("status", (s) => applyBackendStatus(s));
-  // CUDA 빌드를 새로 받았으면 안내문이 바뀐다 — 설치 상태만 다시 읽는다
-  on("download_progress", (p) => { if (p && p.key === "LlamaCppCuda" && p.done) refreshInstalledBuilds(); });
   applyBackendStatus(state && state.status);
   updateBackendControls();
+}
+
+// ws "download_progress" — 모델 목록과 CUDA 설치 상태를 한 핸들러에서 갱신한다
+function onDownloadProgress(p) {
+  if (!p) return;
+  // 어떤 다운로드든 끝나면 폴더 내용이 바뀌었을 수 있다(모델·LoRA) — 목록 재조회
+  if (p.done) modelSelect.refresh();
+  // CUDA 빌드가 실제로 설치된 뒤에야 안내문이 바뀐다 — library.js와 같은 판정식을 쓴다
+  if (p.key === "LlamaCppCuda" && p.done
+      && typeof p.status_text === "string" && p.status_text.includes("설치 완료")) {
+    refreshInstalledBuilds();
+  }
 }
 
 // 백엔드·분할 드롭다운의 활성 상태와 안내문을 현재 선택으로 다시 계산한다 (스펙 2026-09-07 §5-2)
@@ -132,10 +143,14 @@ function updateBackendControls() {
   const backend = document.getElementById("llm-backend").value;
   const split = document.getElementById("llm-split-mode");
   const note = document.getElementById("llm-backend-note");
-  const cudaLike = backend === "cuda" || (backend === "auto" && gpu.allCheckedNvidia());
+  // 자동은 CUDA 빌드가 실제로 설치돼 있어야 CUDA로 간다 — 미설치면 Vulkan으로 떨어지므로
+  // 행 분할도 못 쓴다. 강제 cuda는 그대로 두어 아래 "받으세요" 안내가 보이게 한다.
+  const cudaLike = backend === "cuda"
+    || (backend === "auto" && gpu.allCheckedNvidia() && Boolean(installedBuilds.cuda));
   const count = gpu.checkedGpus().length;
   let reason = "";
-  if (!cudaLike) reason = "Vulkan은 미지원";
+  if (backend === "auto" && gpu.allCheckedNvidia() && !installedBuilds.cuda) reason = "CUDA 미설치";
+  else if (!cudaLike) reason = "Vulkan은 미지원";
   else if (count < 2) reason = "GPU 2장 이상 필요";
   split.disabled = Boolean(reason);
   split.title = reason;
@@ -260,7 +275,9 @@ function setSelect(id, value) {
   const want = String(value).trim().toLowerCase();
   // 대소문자는 무시하고 맞춘다 (DB에 'F16'처럼 들어와도 항목을 찾도록).
   // 목록에 아예 없는 값은 무시한다 — 기존 findText < 0 분기와 같은 취지.
-  const hit = Array.from(sel.options).find((o) => o.value.toLowerCase() === want);
+  // 비활성 항목도 없는 값과 똑같이 무시한다 — 리눅스에 저장된 BACKEND=cuda가
+  // 고를 수 없는 항목을 선택한 채로 보이면 안 된다(기본 '자동'이 그대로 남는다).
+  const hit = Array.from(sel.options).find((o) => !o.disabled && o.value.toLowerCase() === want);
   if (hit) sel.value = hit.value;
 }
 

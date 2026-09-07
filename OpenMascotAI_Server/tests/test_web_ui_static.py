@@ -276,8 +276,9 @@ def test_gpu_module_exposes_nvidia_selection_helpers():
 
 def test_library_tab_has_cuda_row():
     src = _read("tabs/library.js")
+    # cuda_supported(OS 게이트)까지 봐야 리눅스에서 '선택 · NVIDIA 전용' 문구가 새지 않는다
     for needle in ('"LlamaCppCuda"', "llama_installed_builds", "cuda_availability",
-                   "setLlamaTitles", "llama.cpp (CUDA"):
+                   "cuda_supported", "setLlamaTitles", "llama.cpp (CUDA"):
         assert needle in src, f"{needle} 누락"
     assert "TODO(Task 12)" not in src
 

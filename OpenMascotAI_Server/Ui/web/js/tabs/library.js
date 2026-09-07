@@ -168,13 +168,17 @@ function setLlamaTitles(state) {
   setTitle("LlamaCpp", vk
     ? `llama.cpp (Vulkan) — ${vk} 설치됨`
     : "llama.cpp (Vulkan) — 항상 최신 버전을 받습니다");
+  // cuda_supported는 OS 게이트(윈도우 전용 프리빌드), cuda_availability는 GPU·드라이버 판정이다 —
+  // 리눅스에서는 드라이버 판정이 통과해도 받을 수 있는 빌드가 없으므로 둘 다 만족해야 '선택' 문구를 낸다.
+  const cudaSupported = Boolean(state && state.cuda_supported);
   const avail = (state && state.cuda_availability) || {};
   if (builds.cuda) {
     setTitle("LlamaCppCuda", `llama.cpp (CUDA ${builds.cuda_version}) — ${builds.cuda} 설치됨`);
-  } else if (avail.version) {
+  } else if (cudaSupported && avail.version) {
     setTitle("LlamaCppCuda", `llama.cpp (CUDA ${avail.version}) — 선택 · NVIDIA 전용, 항상 최신 버전을 받습니다`);
   } else {
-    setTitle("LlamaCppCuda", `llama.cpp (CUDA) — ${avail.reason || "사용 불가"}`);
+    const reason = avail.reason || (!cudaSupported ? "Windows 전용 (리눅스는 CUDA 프리빌드 없음)" : "사용 불가");
+    setTitle("LlamaCppCuda", `llama.cpp (CUDA) — ${reason}`);
   }
 }
 
