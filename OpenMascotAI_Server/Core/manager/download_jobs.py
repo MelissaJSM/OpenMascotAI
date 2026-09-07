@@ -459,10 +459,14 @@ class ArchiveJob(BaseJob):
                 and os.path.exists(self.archive_path):
             os.remove(self.archive_path)
 
+    def _cancel_targets(self) -> tuple:
+        """취소 시 지울 경로 — 이미 완료된 파일을 보존해야 하는 잡은 좁힐 수 있다."""
+        return (self._part_path, self.archive_path)
+
     def _on_cancelled(self):
         # .part/아카이브 삭제 (Ui/archive_download_task.py 줄 198~208)
         try:
-            for path in (self._part_path, self.archive_path):
+            for path in self._cancel_targets():
                 if path and os.path.exists(path):
                     os.remove(path)
             self.report(status_text="상태: 취소됨", pct=0, received=0,
@@ -526,9 +530,11 @@ class CudaReleaseJob(ArchiveJob):
                          installed_text="상태: 이미 설치됨 (최신 버전)")
         self.cudart_url_provider = cudart_url_provider   # url_provider 뒤에 호출 (같은 릴리즈)
         self.cudart_path = ""
+        self._cudart_phase = False      # True면 본체는 완료본 — 취소 정리에서 제외한다
 
     def _download(self):
         self.report(status_text="상태: 연결 중...")
+        self._cudart_phase = False
         response = http_get_stream(self.url)
         try:
             self._receive(response, self.archive_path)
@@ -538,6 +544,7 @@ class CudaReleaseJob(ArchiveJob):
         cudart_url = self.cudart_url_provider()
         self.cudart_path = os.path.join(self.save_dir, cudart_url.rsplit("/", 1)[-1])
         if not (os.path.isfile(self.cudart_path) and binaries.archive_readable(self.cudart_path)):
+            self._cudart_phase = True
             self._last_t, self._last_bytes = None, 0       # 속도 계산을 두 번째 파일 기준으로
             self.report(status_text="상태: CUDA 런타임(cudart) 다운로드 중...",
                         pct=0, received=0, total=0)
@@ -550,6 +557,17 @@ class CudaReleaseJob(ArchiveJob):
         self.report(done=True, pct=100, speed_bps=None, eta_s=None,
                     status_text="상태: 다운로드 완료!")
         self._notify_complete()
+
+    def _cancel_targets(self) -> tuple:
+        """cudart 단계 취소면 완료된 본체 zip은 보존한다 — 재시도는 cudart만 다시 받는다.
+
+        본체는 이미 .part→replace를 마친 완료본이라 다음 실행의 크기 비교에서
+        그대로 재사용된다. 부모처럼 함께 지우면 재시도가 수백 MB를 다시 받는다.
+        본체 수신 중 취소는 완료본이 없으므로 부모와 같이 조각·본체를 모두 치운다.
+        """
+        if self._cudart_phase:
+            return (self._part_path,)
+        return (self._part_path, self.archive_path)
 
     def _on_error(self, exc: BaseException):
         """깨진 zip 삭제를 파일별로 판정한다 — 실제 손상된 쪽만 지운다.

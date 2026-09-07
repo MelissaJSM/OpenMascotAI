@@ -578,7 +578,7 @@ def test_cuda_job_does_not_touch_vulkan_install(tmp_path, monkeypatch):
 
 
 def test_cuda_job_cancel_during_cudart_cleans_part(tmp_path, monkeypatch):
-    """cudart 수신 중 취소 — 받다 만 조각(.part)도, 반쪽짜리 cudart zip도 남기지 않는다."""
+    """cudart 수신 중 취소 — 조각(.part)·반쪽 cudart는 치우되 완료된 본체는 남긴다."""
     bus = FakeBus()
     _, job = _cuda_job(tmp_path, monkeypatch, bus)
 
@@ -593,7 +593,24 @@ def test_cuda_job_cancel_during_cudart_cleans_part(tmp_path, monkeypatch):
     assert "취소됨" in bus.events[-1][1]["status_text"]
     leftovers = [n for n in os.listdir(job.save_dir) if n.startswith("cudart")]
     assert leftovers == []
+    # 본체는 이미 완료본 — 지우면 재시도가 수백 MB를 다시 받는다
+    assert os.path.isfile(
+        os.path.join(job.save_dir, "llama-b10300-bin-win-cuda-13.3-x64.zip"))
     assert not os.path.isdir(os.path.join(job.save_dir, "bin"))   # 설치도 하지 않는다
+
+
+def test_cuda_job_cancel_during_body_removes_body_part(tmp_path, monkeypatch):
+    """본체 수신 중 취소 — 완료본이 아니므로 조각도 본체도 남기지 않는다."""
+    bus = FakeBus()
+    _, job = _cuda_job(tmp_path, monkeypatch, bus)
+    monkeypatch.setattr(jobs, "http_get_stream",
+                        lambda url: _Resp(_cuda_body(), on_first_chunk=job.cancel))
+
+    job.run()
+
+    assert "취소됨" in bus.events[-1][1]["status_text"]
+    body = os.path.join(job.save_dir, "llama-b10300-bin-win-cuda-13.3-x64.zip")
+    assert not os.path.exists(body) and not os.path.exists(body + ".part")
 
 
 def test_cuda_job_corrupt_cudart_is_removed_for_retry(tmp_path, monkeypatch):
