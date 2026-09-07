@@ -301,6 +301,18 @@ def test_dirty_module_contract():
     src = _read("dirty.js")
     for needle in ("export function install", "export function rebase", "export function recheck",
                    "export function isDirty", "export function onChange",
-                   "e.isTrusted", "setInterval(recheck"):
+                   "e.isTrusted", "setInterval(recheck",
+                   "Object.keys(v).sort()", "console.warn("):
         assert needle in src, f"{needle} 누락"
     assert 'from "./tabs/' not in src, "dirty.js는 탭 모듈을 import하지 않는다"
+
+
+def test_model_select_collect_is_pure_and_llm_marks_saved():
+    """collect()는 dirty 판정 폴링이 매초 부르므로 순수 읽기 — last 갱신은 저장 성공(onSaved→markSaved)에서만."""
+    sel = _read("tabs/llm/model_select.js")
+    m = re.search(r"export function collect\(\) \{(.*?)\n\}", sel, flags=re.S)
+    assert m, "collect()를 찾을 수 없음"
+    assert "last =" not in m.group(1), "collect() 안에서 last를 갱신하면 안 된다"
+    assert "export function markSaved" in sel
+    js = _read("tabs/llm.js")
+    assert "export function onSaved" in js and "modelSelect.markSaved()" in js

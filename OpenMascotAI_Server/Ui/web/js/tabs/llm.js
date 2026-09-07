@@ -277,6 +277,11 @@ export function collectConfig() {
   };
 }
 
+// 저장 성공 시에만 모델 선택 폴백 기준을 옮긴다(model_select.markSaved 참고).
+export function onSaved(result) {
+  if (result && result.ok) modelSelect.markSaved();
+}
+
 // ── 잡동사니 ─────────────────────────────────────────────────────────────────
 function setSelect(id, value) {
   const sel = document.getElementById(id);

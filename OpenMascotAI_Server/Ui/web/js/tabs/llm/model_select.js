@@ -5,7 +5,7 @@
 //   · LoRA 드롭다운: 선택한 폴더 안의 *lora*.gguf + "(없음)"(= 순정, LORA_PATH 빈 값).
 //   · MTP 라디오: 폴더에 MTP GGUF가 없으면 비활성 + 아니오.
 //   · applyConfig가 목록보다 먼저 오면 보류했다가 목록 도착 후 적용한다(boot 순서: init → applyConfig).
-//   · collect()는 선택이 없거나 invalid면 마지막으로 성립한 선택을 그대로 돌려준다 —
+//   · collect()는 선택이 없거나 invalid면 마지막으로 저장에 성공한 선택(markSaved)을 그대로 돌려준다 —
 //     LLM 탭 문제로 다른 탭 설정 저장까지 막지 않는다.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../../api.js";
@@ -249,6 +249,12 @@ export function collect() {
     MTP_PATH: e.mtp || "",
     MTP_ENABLED: mtpOn,
   };
-  last = { ...out };   // 폴백은 "마지막으로 성립한 선택"을 따라간다
   return out;
+}
+
+// 저장이 성공했을 때만 폴백 기준을 옮긴다 — collect()는 dirty 판정 폴링이 매초 부르므로 순수 읽기여야 한다.
+// 여기서 갱신하지 않으면 폴더를 옮겼다 돌아올 때 저장된 LoRA를 되살리는 폴백(renderLoraOptions)이 깨진다.
+export function markSaved() {
+  const e = currentEntry();
+  if (e && e.status === "ok") last = { ...collect() };
 }

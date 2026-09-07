@@ -14,6 +14,7 @@ const POLL_MS = 1000;
 let collectAll = null;      // () => object — main.js가 주입
 let baseline = "";          // 마지막 저장(또는 로드) 시점의 정규화 문자열
 let dirty = false;
+let warned = false;         // 수집 실패는 한 번만 콘솔에 남긴다 — 매초 폴링이라 도배 방지
 const listeners = new Set();
 
 // 키 순서에 의존하지 않는 직렬화 — 탭마다 반환 키 순서가 다를 수 있고, 배열은 순서가
@@ -29,7 +30,10 @@ function canonical(v) {
 
 function snapshot() {
   try { return canonical(collectAll ? collectAll() : {}); }
-  catch (_) { return baseline; }   // 탭 DOM이 아직 없는 등 수집 불가 — 판정 보류(clean 취급)
+  catch (err) {                 // 탭 DOM이 아직 없는 등 수집 불가 — 판정 보류(clean 취급)
+    if (!warned) { warned = true; console.warn("dirty: 설정 수집 실패 — 판정 보류", err); }
+    return baseline;
+  }
 }
 
 function setDirty(next) {
@@ -40,8 +44,10 @@ function setDirty(next) {
 
 // main.js가 boot에서 한 번 호출 — 수집 함수 주입, 이벤트·폴링 시작.
 export function install(collect) {
+  if (collectAll) return;     // 두 번 부르면 리스너·인터벌이 중복된다
   collectAll = collect;
   const content = document.getElementById("content");
+  if (!content) return;
   for (const type of ["input", "change"]) {
     content.addEventListener(type, (e) => { if (e.isTrusted) recheck(); });
   }
