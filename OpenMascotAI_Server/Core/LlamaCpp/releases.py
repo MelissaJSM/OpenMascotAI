@@ -78,6 +78,8 @@ def _asset_urls(release: dict) -> Tuple[str, str, Dict[str, str], Dict[str, str]
     win_url = linux_url = ""
     cuda_urls: Dict[str, str] = {}
     cudart_urls: Dict[str, str] = {}
+    # cudart 판정이 CUDA 본체 판정보다 앞서야 한다 — cudart 파일명도 본체 접미어
+    # (bin-win-cuda-<버전>-x64.zip)에 매치되므로 순서를 바꾸면 본체로 오분류된다.
     for asset in release.get("assets") or []:
         name = asset.get("name") or ""
         url = asset.get("browser_download_url") or ""
