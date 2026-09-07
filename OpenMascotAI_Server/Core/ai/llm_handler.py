@@ -451,7 +451,8 @@ def _prepare_llm_payload(messages, image_paths: Optional[List[str]] = None, use_
                          json_schema: Optional[dict] = None, temperature: Optional[float] = None,
                          id_slot: int = SLOT_CHAT, tools: Optional[list] = None,
                          extra_prompt_tokens: int = 0, jarvis_turn: bool = False,
-                         use_lora: bool = False, max_response_tokens: Optional[int] = None) -> dict:
+                         use_lora: bool = False, max_response_tokens: Optional[int] = None,
+                         measured_prompt_tokens: Optional[int] = None) -> dict:
     """요청 payload 조립 — 컨텍스트 예산·max_tokens 계산·이미지 인라인 포함.
     _execute_llm_request(비스트리밍)와 generate_chat_response_stream(스트리밍)이 공유한다.
     payload는 "stream": False를 기본 포함한다 — 스트리밍 호출자는 이 키를 True로 덮어쓴다."""
@@ -464,7 +465,14 @@ def _prepare_llm_payload(messages, image_paths: Optional[List[str]] = None, use_
     MIN_RESPONSE_TOKENS = 256
 
     # 토큰 계산은 이미지 인라인 전(문자열 content 상태)에 수행한다
-    if GLOBAL_TOKENIZER:
+    if measured_prompt_tokens is not None:
+        # 컨텍스트 가드가 llama-server로 실측한 프롬프트 길이 — 휴리스틱 대신 그대로 쓴다(스펙 2026-09-07 §2-6).
+        available_space = aligned_context - int(measured_prompt_tokens)
+        if image_paths:
+            available_space -= len(image_paths) * 2048
+        dynamic_max_tokens = max(available_space, MIN_RESPONSE_TOKENS)
+        print(f"📊 [실측 토큰] 컨텍스트: {aligned_context} / 입력: {measured_prompt_tokens} / 응답 한도: {dynamic_max_tokens}")
+    elif GLOBAL_TOKENIZER:
         prompt_text = " ".join(_message_text(m) for m in messages)
         prompt_tokens = len(GLOBAL_TOKENIZER.encode(prompt_text)) + int(extra_prompt_tokens)
         available_space = aligned_context - prompt_tokens
@@ -538,13 +546,14 @@ def _prepare_llm_payload(messages, image_paths: Optional[List[str]] = None, use_
     return payload
 
 
-def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_think: bool = False, json_schema: Optional[dict] = None, temperature: Optional[float] = None, id_slot: int = SLOT_CHAT, tools: Optional[list] = None, raw_message: bool = False, extra_prompt_tokens: int = 0, jarvis_turn: bool = False, use_lora: bool = False, max_response_tokens: Optional[int] = None, cancel=None):
+def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_think: bool = False, json_schema: Optional[dict] = None, temperature: Optional[float] = None, id_slot: int = SLOT_CHAT, tools: Optional[list] = None, raw_message: bool = False, extra_prompt_tokens: int = 0, jarvis_turn: bool = False, use_lora: bool = False, max_response_tokens: Optional[int] = None, cancel=None, measured_prompt_tokens: Optional[int] = None):
     payload = _prepare_llm_payload(messages, image_paths, use_think=use_think,
                                    json_schema=json_schema, temperature=temperature,
                                    id_slot=id_slot, tools=tools,
                                    extra_prompt_tokens=extra_prompt_tokens,
                                    jarvis_turn=jarvis_turn, use_lora=use_lora,
-                                   max_response_tokens=max_response_tokens)
+                                   max_response_tokens=max_response_tokens,
+                                   measured_prompt_tokens=measured_prompt_tokens)
 
     print(f"🚀 LLM 요청 시작 (Model: {LLAMA_SERVER_MODEL} | Think 모드: {'켜짐' if use_think else '꺼짐'})")
 
@@ -656,14 +665,15 @@ def run_memory_request(messages, cancel=None) -> str:
 
 def run_jarvis_turn(messages: list, tools: list, use_think: bool = False,
                     image_paths: Optional[List[str]] = None, extra_prompt_tokens: int = 0,
-                    use_lora: bool = False) -> dict:
+                    use_lora: bool = False, measured_prompt_tokens: Optional[int] = None) -> dict:
     """자비스 루프 1스텝 — tools를 포함해 채팅 슬롯으로 호출하고 message dict(content·tool_calls)를 돌려준다.
     tools가 비어 있으면(max_calls 초과 마무리 호출) 일반 채팅과 같은 stop/페이로드를 쓴다.
-    use_lora=False(기본)면 로드된 페르소나 LoRA를 이 요청에만 scale 0으로 내린다 — 부록 A."""
+    use_lora=False(기본)면 로드된 페르소나 LoRA를 이 요청에만 scale 0으로 내린다 — 부록 A.
+    measured_prompt_tokens는 컨텍스트 가드의 실측값(있으면 응답 한도 계산에 그대로 쓴다)."""
     return _execute_llm_request(messages, image_paths, use_think=use_think, id_slot=SLOT_CHAT,
                                 tools=tools or None, raw_message=True,
                                 extra_prompt_tokens=extra_prompt_tokens, jarvis_turn=True,
-                                use_lora=use_lora)
+                                use_lora=use_lora, measured_prompt_tokens=measured_prompt_tokens)
 
 
 class _ToolCallAssembler:
@@ -702,7 +712,8 @@ _TOOL_CALL_SENTINEL = "<tool_call"
 
 def stream_jarvis_turn(messages: list, tools: list, use_think: bool = False,
                        image_paths: Optional[List[str]] = None, extra_prompt_tokens: int = 0,
-                       use_lora: bool = False, cancel=None):
+                       use_lora: bool = False, cancel=None,
+                       measured_prompt_tokens: Optional[int] = None):
     """자비스 턴 1스텝의 스트리밍판 — 이벤트 튜플을 순서대로 yield한다 (스펙 §3-1).
 
     ("content", piece): 즉시 방출 가능한 content 조각 (think 필터·<tool_call 방어 통과분)
@@ -714,7 +725,8 @@ def stream_jarvis_turn(messages: list, tools: list, use_think: bool = False,
     payload = _prepare_llm_payload(messages, image_paths, use_think=use_think,
                                    id_slot=SLOT_CHAT, tools=tools or None,
                                    extra_prompt_tokens=extra_prompt_tokens,
-                                   jarvis_turn=True, use_lora=use_lora)
+                                   jarvis_turn=True, use_lora=use_lora,
+                                   measured_prompt_tokens=measured_prompt_tokens)
     payload["stream"] = True
     print(f"🚀 자비스 스트리밍 턴 시작 (tools={len(tools or [])})")
 

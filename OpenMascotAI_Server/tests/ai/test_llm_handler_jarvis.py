@@ -242,3 +242,38 @@ def test_lora_override_falls_back_to_configured_lora(monkeypatch):
     llm_handler.reset_lora_override_cache()
     assert llm_handler._jarvis_lora_override() == []
     llm_handler.reset_lora_override_cache()
+
+
+# ── measured_prompt_tokens — 컨텍스트 가드 실측값으로 응답 한도 계산 (스펙 2026-09-07 §2-6) ──
+
+
+def test_measured_prompt_tokens_sets_max_tokens_exactly(monkeypatch):
+    """측정값이 있으면 응답 한도 = 정렬 컨텍스트 − 측정값(0.8 배율 없음, 하한 256)."""
+    import Core.runtime.server_config as server_config
+    monkeypatch.setattr(server_config.LLM, "CONTEXT", 8192)
+    sent = _capture_payload(monkeypatch, {"content": "ok"})
+    llm_handler._execute_llm_request([{"role": "user", "content": "x" * 9000}],
+                                     extra_prompt_tokens=1000, measured_prompt_tokens=7000)
+    assert sent["max_tokens"] == 8192 - 7000
+    sent2 = _capture_payload(monkeypatch, {"content": "ok"})
+    llm_handler._execute_llm_request([{"role": "user", "content": "x"}], measured_prompt_tokens=8100)
+    assert sent2["max_tokens"] == 256
+
+
+def test_measured_prompt_tokens_keeps_image_margin(monkeypatch, tmp_path):
+    import Core.runtime.server_config as server_config
+    monkeypatch.setattr(server_config.LLM, "CONTEXT", 8192)
+    img = tmp_path / "a.png"
+    img.write_bytes(b"\x89PNG")
+    sent = _capture_payload(monkeypatch, {"content": "ok"})
+    llm_handler._execute_llm_request([{"role": "user", "content": "x"}], image_paths=[str(img)],
+                                     measured_prompt_tokens=3000)
+    assert sent["max_tokens"] == 8192 - 3000 - 2048
+
+
+def test_run_and_stream_jarvis_turn_accept_measured(monkeypatch):
+    import inspect
+    sent = _capture_payload(monkeypatch, {"content": "ok"})
+    llm_handler.run_jarvis_turn([{"role": "user", "content": "hi"}], tools=[], measured_prompt_tokens=4000)
+    assert sent["max_tokens"] > 0
+    assert "measured_prompt_tokens" in inspect.signature(llm_handler.stream_jarvis_turn).parameters
