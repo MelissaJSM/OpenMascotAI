@@ -258,6 +258,20 @@ class DownloadManager:
                 break
         return out
 
+    def cuda_item_payload(self) -> dict:
+        """라이브러리 탭 CUDA 행이 쓸 {"enabled", "reason", "version"} — 기동 시 확정한 항목 그대로.
+
+        /api/state의 cuda_availability는 요청마다 다시 열거하므로, 기동 때 열거가
+        일시적으로 실패했으면 행의 실제 활성 여부(잡 구성)와 어긋난 제목이 나온다.
+        표시는 잡을 만든 근거(essential_items)와 같은 값을 봐야 정합한다 (스펙 2026-09-07 §5-3).
+        """
+        item = next((i for i in self.essential_items if i.key == "LlamaCppCuda"), None)
+        if item is None:      # 레지스트리에 CUDA 항목이 없는 구성 (방어)
+            return {"enabled": False, "reason": "", "version": ""}
+        return {"enabled": bool(item.enabled),
+                "reason": item.disabled_reason,
+                "version": item.cuda_version}
+
     def get(self, key: str) -> BaseJob | None:
         return self.jobs.get(key)
 

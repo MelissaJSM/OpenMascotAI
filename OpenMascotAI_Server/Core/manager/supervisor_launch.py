@@ -24,7 +24,8 @@ from Core.LlamaCpp.binaries import ServerBinary, resolve_server_binary
 from Core.LlamaCpp.server_args import (build_server_args, llm_total_context,
                                        resolve_model_files)
 from Core.manager.managed_process import init_server_settings
-from Core.runtime.process_utils import force_free_port, is_port_free
+from Core.runtime.process_utils import (force_free_port, is_port_free,
+                                        probe_host)
 
 logger = logging.getLogger("system.server_control.launch")
 
@@ -158,7 +159,14 @@ class SupervisorLaunchMixin:
         self._set_overall("오류 발생")
 
     async def _llm_exited_early(self, grace_s: float) -> str | None:
-        """grace_s 동안 LLM 프로세스가 죽으면 원인 한 줄(마지막 출력 또는 종료 코드)을, 살아남으면 None."""
+        """grace_s 동안 LLM 프로세스가 죽으면 원인 한 줄(마지막 출력 또는 종료 코드)을, 살아남으면 None.
+
+        포트가 열리면 백엔드 초기화를 통과한 것이므로 판정을 바로 끝낸다 —
+        llama-server는 ggml 백엔드 초기화(cudart DLL 로드·드라이버·장치 열거)에
+        성공한 뒤에야 HTTP 포트를 연다. 우리가 막으려는 실패(DLL 없음·드라이버
+        불일치·장치 없음)는 전부 그 전에 프로세스를 죽이므로, 포트가 열린 시점에
+        남은 유예를 더 기다릴 이유가 없다(정상 기동은 추가 지연 0).
+        """
         mp = self.procs["llm"]
         if mp.proc is None:      # 기동 자체가 없었다 (방어 — 정상 경로에선 오지 않는다)
             return "프로세스 없음"
@@ -169,9 +177,26 @@ class SupervisorLaunchMixin:
                 rc = await mp.wait()
                 lines = [ln.strip() for ln in list(mp.pipeline.recent) if ln.strip()]
                 return (lines[-1][:160] if lines else f"exit code={rc}")
+            if await self._llm_port_open():
+                return None
             if loop.time() >= deadline:
                 return None
             await asyncio.sleep(0.25)
+
+    async def _llm_port_open(self) -> bool:
+        """LLM 포트가 TCP 접속을 받으면 True — 헬스 믹스인의 _can_connect를 그대로 쓴다."""
+        host = probe_host(server_config.PORTS.LLAMA_HOST)
+        port = int(server_config.PORTS.LLAMA_PORT)
+        can_connect = getattr(self, "_can_connect", None)
+        if can_connect is not None:
+            return await can_connect(host, port)
+        # 헬스 믹스인이 없는 구성(방어)용 최소 프로브 — 계약은 _can_connect와 같다.
+        try:
+            _, w = await asyncio.wait_for(asyncio.open_connection(host, port), timeout=0.2)
+            w.close()
+            return True
+        except (OSError, asyncio.TimeoutError):
+            return False
 
     def _resolve_llm_models(self) -> tuple[str, str, str, bool] | None:
         """모델/mmproj/LoRA/MTP 파일을 검증한다 — 실패 시 [진단] 로그·오류 표시 후 None.

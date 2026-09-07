@@ -102,12 +102,18 @@ function applyStatus(s) {
     b.className = cls;
   }
 
-  // 실행 중인 LLM 백엔드 라벨 (스펙 2026-09-07 §5-3) — 설정·자동처럼 뻔한 사유는 접미로 붙이지 않는다
+  // 실행 중인 LLM 백엔드 라벨 (스펙 2026-09-07 §5-3).
+  // 여기는 한 줄짜리 상태 표시라 사용자가 할 일이 있는 사유만 붙인다 — 폴백은 CUDA로
+  // 뜨려다 실패했다는 뜻이라 알려야 하고, 나머지(설정·자동·CUDA 미설치·이 OS는 Vulkan만
+  // 지원·선택 GPU 없음)는 정상 동작의 설명일 뿐이라 "CUDA를 깔라"는 재촉으로 읽힌다.
+  // LLM 탭에도 같은 취지의 억제 규칙이 있다 (Ui/web/js/tabs/llm.js applyBackendStatus —
+  // 탭끼리는 서로 import하지 않으므로 각 파일이 자기 목록을 갖는다).
   const lb = document.getElementById("st-llm-backend");
   if (!lb) return;
   const b = s.llm_backend;
+  const showReason = Boolean(b && b.reason && b.reason.startsWith("CUDA 실패로 폴백"));
   lb.textContent = (b && b.active && s.llm !== "stopped" && s.llm !== "error")
-    ? `${b.label}${b.reason && b.reason !== "설정" && b.reason !== "자동" ? " · " + b.reason : ""}`
+    ? `${b.label}${showReason ? " · " + b.reason : ""}`
     : "";
 }
 

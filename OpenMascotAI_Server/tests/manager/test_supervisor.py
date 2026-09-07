@@ -949,6 +949,27 @@ def test_llm_exited_early_returns_none_when_process_survives_grace(monkeypatch):
     asyncio.run(run())
 
 
+def test_llm_exited_early_ends_early_when_port_opens(monkeypatch):
+    """LLM 포트가 열리면 남은 유예를 기다리지 않는다 — 정상 기동에 추가 지연 0."""
+    async def run():
+        _no_port_cleanup(monkeypatch)
+        bus = _bus_with_loop()
+        sup = Supervisor(bus, workdir=".")
+        assert await sup._spawn("llm", sys.executable, SLEEPER, ".", None)
+
+        async def open_port(host, port):
+            return True
+        monkeypatch.setattr(sup, "_can_connect", open_port)
+
+        loop = asyncio.get_running_loop()
+        t0 = loop.time()
+        assert await asyncio.wait_for(sup._llm_exited_early(5.0), timeout=15) is None
+        assert loop.time() - t0 < 1.0        # 5초 유예를 다 쓰지 않았다
+        assert sup.procs["llm"].alive
+        await asyncio.wait_for(sup.stop(), timeout=30)
+    asyncio.run(run())
+
+
 def test_llm_exited_early_returns_cause_when_it_dies(monkeypatch):
     """유예 시간 안에 죽으면 원인 한 줄(마지막 출력 또는 종료 코드)을 돌려준다."""
     async def run():

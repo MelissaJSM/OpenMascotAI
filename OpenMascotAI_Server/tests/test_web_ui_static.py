@@ -276,9 +276,10 @@ def test_gpu_module_exposes_nvidia_selection_helpers():
 
 def test_library_tab_has_cuda_row():
     src = _read("tabs/library.js")
-    # cuda_supported(OS 게이트)까지 봐야 리눅스에서 '선택 · NVIDIA 전용' 문구가 새지 않는다
+    # cuda_item은 기동 시 확정한 항목(행 활성 여부와 같은 근거), cuda_supported(OS 게이트)는
+    # 구버전 응답 폴백에서 리눅스 '선택 · NVIDIA 전용' 문구가 새지 않게 하는 조건이다
     for needle in ('"LlamaCppCuda"', "llama_installed_builds", "cuda_availability",
-                   "cuda_supported", "setLlamaTitles", "llama.cpp (CUDA"):
+                   "cuda_supported", "cuda_item", "setLlamaTitles", "llama.cpp (CUDA"):
         assert needle in src, f"{needle} 누락"
     assert "TODO(Task 12)" not in src
 
@@ -286,3 +287,5 @@ def test_library_tab_has_cuda_row():
 def test_monitoring_tab_shows_llm_backend_label():
     src = _read("tabs/monitoring.js")
     assert 'id="st-llm-backend"' in src and "llm_backend" in src
+    # 사유 접미는 폴백(사용자가 알아야 할 일)일 때만 — 비NVIDIA PC의 "CUDA 미설치" 등은 감춘다
+    assert "CUDA 실패로 폴백" in src

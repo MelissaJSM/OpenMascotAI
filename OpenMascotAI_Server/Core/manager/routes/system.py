@@ -41,6 +41,10 @@ def build_router(ctx: ManagerContext) -> APIRouter:
             # 드롭다운과 라이브러리 탭 CUDA 행 표시용 (스펙 2026-09-07 §5-2·§5-3).
             "cuda_supported": platform.system() == "Windows",
             "cuda_availability": {"version": avail.version, "reason": avail.reason},
+            # cuda_item은 라이브러리 탭 CUDA 행 전용 — 위 cuda_availability는 요청마다
+            # 다시 열거한 값이라, 기동 때 열거가 일시적으로 실패했으면 실제 행(잡 구성)과
+            # 어긋난다. 행 제목은 잡을 만든 근거와 같은 값을 봐야 한다 (스펙 §5-3).
+            "cuda_item": downloads.cuda_item_payload(),
             "cpu_count": os.cpu_count(),
             "platform": platform.system(),
             "version": __version__,

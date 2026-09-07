@@ -161,13 +161,21 @@ function updateBackendControls() {
   }
 }
 
+// 상태 라벨에서 감출 사유 — 비NVIDIA PC·리눅스에서는 이게 정상이라 괄호로 붙이면
+// "CUDA를 설치하라"는 안내로 읽힌다. 감출 게 아닌 사유(설정·자동·CUDA 실패로 폴백)는
+// 그대로 보인다. 모니터링 탭에도 같은 취지의 규칙이 있다
+// (Ui/web/js/tabs/monitoring.js — 탭끼리는 서로 import하지 않으므로 목록은 파일마다 둔다).
+const HIDDEN_BACKEND_REASONS = ["CUDA 미설치", "이 OS는 Vulkan만 지원", "선택 GPU 없음"];
+
 // ws "status" — 실행 중인 백엔드 표시 (LLM이 내려가 있으면 비운다)
 function applyBackendStatus(s) {
   const el = document.getElementById("llm-backend-active");
   if (!el) return;
   const b = s && s.llm_backend;
   if (!b || !b.active || s.llm === "stopped" || s.llm === "error") { el.textContent = ""; return; }
-  el.textContent = `실행 중: ${b.label} (${b.reason})`;
+  const reason = b.reason || "";
+  const hide = !reason || HIDDEN_BACKEND_REASONS.some((r) => reason.startsWith(r));
+  el.textContent = `실행 중: ${b.label}${hide ? "" : ` (${reason})`}`;
 }
 
 // 설치 완료 보고 뒤에는 파일시스템을 다시 스캔해야 정확한 설치 상태를 알 수 있다
