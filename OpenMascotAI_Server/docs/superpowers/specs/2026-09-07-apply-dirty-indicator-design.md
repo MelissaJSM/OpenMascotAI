@@ -54,10 +54,14 @@
   2. `PUT /api/config` 성공 직후. 실패(400·네트워크)면 그대로 dirty 유지.
   3. LLM 모델 목록이 뒤늦게 도착해 보류해 둔 `applyConfig` 값을 적용한 직후
      (`Ui/web/js/tabs/llm/model_select.js` `refresh()`의 `pending` 분기).
-     boot 시점 기준선에는 모델 선택이 빠져 있으므로 여기서 다시 잡지 않으면
-     사용자가 아무것도 안 건드려도 dirty가 된다. 지금 확인된 비동기 복원 지점은
-     이곳 하나다. 참조 음성 기본값 로드는 사용자 지정 행을 보존하므로
-     `collectRefOverrides()` 결과가 바뀌지 않는다.
+     boot 시점 기준선은 저장된 문자열 그대로다(목록 전엔 `collect()`가 `last`를
+     돌려준다). 목록이 오면 `collect()`가 폴더 스캔에서 다시 만든 값(구분자·대소문자
+     정규화, MTP 파일 유무에 따른 `MTP_ENABLED`)으로 바뀌어, 다시 잡지 않으면
+     사용자가 아무것도 안 건드려도 dirty가 된다. 이 rebase는 그런 "저장값 보정"도
+     함께 삼킨다. 단, 목록 도착 전에 사용자가 이미 폼을 고쳤으면(`recheck()` 후
+     dirty) 그 편집을 삼키지 않도록 clean일 때만 다시 잡는다.
+     참조 음성 기본값 로드는 사용자 지정 행을 보존하므로 `collectRefOverrides()`
+     결과가 바뀌지 않는다.
 - 재판정(recheck) 시점:
   1. `#content` 안에서 발생한 `input`·`change` 이벤트 중 `isTrusted`인 것. 즉시.
   2. 1초 주기 폴링. 버튼 클릭이나 비동기 작업이 폼을 프로그램적으로 바꾸는
@@ -73,13 +77,16 @@
 `overall`은 WS `status` 이벤트의 값(`stopped` / `running(...)` / `restarting` /
 `오류 발생`), `running`은 같은 이벤트의 `running`(메인 프로세스 생존).
 
-| 조건 | 라벨 | 활성 | 강조 |
+| 조건 | 라벨 (첫 줄 / 둘째 줄) | 활성 | 강조 |
 |---|---|---|---|
 | clean | `설정 적용` | 예 | 없음 |
-| dirty, running=false | `설정 적용 · 변경 있음` | 예 | 있음 |
-| dirty, running=true | `설정 적용 · 변경 있음 (재시작)` | 예 | 있음 |
+| dirty, running=false | `설정 적용` / `변경 있음` | 예 | 있음 |
+| dirty, running=true | `설정 적용` / `변경 있음 (재시작)` | 예 | 있음 |
 | `overall === "restarting"` | `재시작 중…` | 아니오 | 없음 |
 | PUT 요청 진행 중 | `저장 중…` | 아니오 | 없음 |
+
+둘째 줄은 `<small>`로 작게(11px) 붙인다. 사이드바가 180px이라 한 줄 라벨은 들어가지
+않는다.
 
 - 강조는 `#apply-btn.dirty` 규칙 하나로 처리한다. 배경은 그대로 두고 밝은 테두리와
   느린 펄스(1.6초, 투명도 진동)를 준다. `prefers-reduced-motion: reduce`면 펄스를
@@ -166,8 +173,11 @@ dirty 폴링이 매초 부르면 `last`가 저장값이 아니라 현재 DOM을 
 ## 5. 엣지 케이스
 
 - **boot 직후 모델 목록 지연**: 3-1의 rebase 3번으로 해결. 목록 조회가 실패하면
-  `pending`이 남고 선택이 비어 있어 dirty로 보일 수 있다. 실제로 저장하면 빈
-  선택이 저장되므로 이는 "진짜 차이"다. 강조가 맞다.
+  `pending`이 남고 `collect()`는 계속 `last`(저장값)를 돌려주므로 clean이다.
+- **boot 시 GPU 목록이 비어 있다가 나중에 채워짐**(`tabs/llm/gpu.js` `onGpuTick`의
+  `everHadGpu` 분기): 슬롯이 전부 켜짐·100으로 다시 그려지고 저장된 `GPU_DEVICES`는
+  다시 적용되지 않는다. 폼이 실제로 저장값과 달라진 것이므로 강조가 켜지는 게 맞다.
+  드문 경우라 따로 처리하지 않는다.
 - **사용자가 바꿨다가 원래대로 되돌림**: 문자열 비교라 clean으로 돌아간다.
 - **컨셉 자동 생성**: 결과가 폼에 들어가면 폴링이 잡아 dirty. 사용자가 적용을 눌러야
   저장된다는 신호가 되므로 의도대로다.
@@ -190,9 +200,11 @@ dirty 폴링이 매초 부르면 `last`가 저장값이 아니라 현재 DOM을 
 
 - `dirty.js`가 존재하고 `install`/`rebase`/`recheck`/`isDirty`/`onChange`를 export.
 - `main.js`가 `dirty.js`를 import하고 `dirty.rebase()`를 두 번 이상 호출(boot·저장
-  성공), `window.confirm(` 호출과 `"메인 서버를 재시작합니다"` 문구 포함,
-  `beforeunload` 리스너 포함.
-- `model_select.js`의 `pending` 분기에 `dirty.rebase()` 존재.
+  성공), 저장 성공의 `rebase()`가 `onSaved` 루프 뒤에 있음, `/api/state`의
+  `status.running`으로 시드, `window.confirm(` 호출과 `"메인 서버를 재시작합니다"`
+  문구 포함, `beforeunload` 리스너 포함.
+- `model_select.js`의 `pending` 분기에 `dirty.recheck()`·`wasClean` 가드·`dirty.rebase()`
+  존재, `collect()` 안에 `last =` 없음, `markSaved` export, `llm.js`의 `onSaved`.
 - `style.css`에 `#apply-btn.dirty` 규칙과 `prefers-reduced-motion` 블록 존재.
 - 기존 `main.js`의 실패 경로 계약(`설정 저장 실패`, `onSaved({ ok: false`)이
   남아 있음.
