@@ -351,6 +351,45 @@ def test_llama_installed_build_is_none_when_archive_only(tmp_path, monkeypatch):
     mgr = DownloadManager(bus=FakeBus(), save_dir=str(tmp_path / "Models"))
 
     assert mgr.llama_installed_build() is None
+    assert mgr.llama_installed_builds()["vulkan"] is None
+
+
+def test_llama_installed_build_reports_older_install_under_pending_archive(tmp_path, monkeypatch):
+    """신버전 아카이브를 받아둔 상태여도 표시는 실제로 쓸 수 있는 구버전 해제본이다.
+
+    (find_installed는 아카이브만 있는 신버전을 최고 빌드로 보므로, 표시용 조회가
+    find_installed_exe를 안 쓰면 멀쩡한 설치가 "미설치"로 사라진다.)
+    """
+    monkeypatch.setattr(dl.platform, "system", lambda: "Windows")
+    lib = _patch_lib_dirs(tmp_path, monkeypatch)
+    save_dir = lib / "LlamaCpp"
+    (save_dir / "bin" / "win-vulkan-b10100").mkdir(parents=True)
+    (save_dir / "bin" / "win-vulkan-b10100" / "llama-server.exe").write_text("exe")
+    with zipfile.ZipFile(save_dir / "llama-b10300-bin-win-vulkan-x64.zip", "w") as zf:
+        zf.writestr("llama-server.exe", "exe")
+
+    mgr = DownloadManager(bus=FakeBus(), save_dir=str(tmp_path / "Models"))
+
+    assert mgr.llama_installed_build() == "b10100"
+    assert mgr.llama_installed_builds()["vulkan"] == "b10100"
+
+
+def test_llama_installed_builds_cuda_reports_older_install_under_pending_archive(tmp_path, monkeypatch):
+    """CUDA 행도 같다 — 신 아카이브 대기 중에도 설치된 구버전 CUDA를 보고한다."""
+    monkeypatch.setattr(dl.platform, "system", lambda: "Windows")
+    lib = _patch_lib_dirs(tmp_path, monkeypatch)
+    save_dir = lib / "LlamaCpp"
+    installed = save_dir / "bin" / "win-cuda-13.3-b10100"
+    installed.mkdir(parents=True)
+    (installed / "llama-server.exe").write_text("exe")
+    (installed / "cudart64_13.dll").write_text("rt")
+    with zipfile.ZipFile(save_dir / "llama-b10300-bin-win-cuda-13.3-x64.zip", "w") as zf:
+        zf.writestr("llama-server.exe", "exe")
+
+    mgr = DownloadManager(bus=FakeBus(), save_dir=str(tmp_path / "Models"))
+
+    builds = mgr.llama_installed_builds()
+    assert builds["cuda"] == "b10100" and builds["cuda_version"] == "13.3"
 
 
 # ──────────────────────────────────────────────────────────────────────────────

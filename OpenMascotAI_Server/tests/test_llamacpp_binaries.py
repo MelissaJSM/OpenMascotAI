@@ -783,3 +783,60 @@ def test_cleanup_cuda_leaves_other_cuda_version_alone(tmp_path):
     binaries.cleanup_old_builds(base, "b10173", cuda("13.3"))
 
     assert os.path.isfile(os.path.join(other, "llama-server.exe"))
+
+
+# ── 표시용 조회: find_installed_exe (Task 13) ──────────────────────────────
+def test_find_installed_exe_ignores_archive_only_newer_build(tmp_path):
+    """새 아카이브만 받아둔 상태에서도 표시용 조회는 동작하는 구버전 해제본을 돌려준다.
+
+    find_installed는 설치·정리 판정용이라 아카이브만 있는 신버전을 최고 빌드로 보므로
+    exe_path가 비어 "미설치"로 보인다 — 표시용은 그 함정에 빠지면 안 된다.
+    """
+    base = str(tmp_path)
+    old_bin = os.path.join(base, "bin", "win-vulkan-b10186")
+    os.makedirs(old_bin)
+    with open(os.path.join(old_bin, "llama-server.exe"), "w", encoding="utf-8") as f:
+        f.write("old exe")
+    _make_win_zip_for(base, "b10245")                  # 신버전은 아카이브만
+
+    assert binaries.find_installed(base, "Windows", VULKAN).exe_path == ""   # 기존 동작
+    found = binaries.find_installed_exe(base, "Windows", VULKAN)
+    assert found is not None and found.build == "b10186"
+    assert found.exe_path == os.path.join(old_bin, "llama-server.exe")
+    assert found.archive_path == ""
+
+
+def test_find_installed_exe_returns_none_without_complete_install(tmp_path):
+    base = str(tmp_path)
+    assert binaries.find_installed_exe(base, "Windows", VULKAN) is None
+    _make_win_zip_for(base, "b10245")
+    assert binaries.find_installed_exe(base, "Windows", VULKAN) is None      # 아카이브만
+
+
+def test_find_installed_exe_picks_highest_complete_build(tmp_path):
+    base = str(tmp_path)
+    for build in ("b10186", "b10245"):
+        d = os.path.join(base, "bin", f"win-vulkan-{build}")
+        os.makedirs(d)
+        with open(os.path.join(d, "llama-server.exe"), "w", encoding="utf-8") as f:
+            f.write(build)
+
+    assert binaries.find_installed_exe(base, "Windows", VULKAN).build == "b10245"
+
+
+def test_find_installed_exe_cuda_requires_cudart_marker(tmp_path):
+    """CUDA는 동반 마커(cudart DLL)까지 있어야 표시용 설치본이다."""
+    base = str(tmp_path)
+    d = os.path.join(base, "bin", CUDA_BIN_DIR)
+    os.makedirs(d)
+    with open(os.path.join(d, "llama-server.exe"), "w", encoding="utf-8") as f:
+        f.write("exe")
+    assert binaries.find_installed_exe(base, "Windows", CUDA) is None
+    with open(os.path.join(d, "cudart64_13.dll"), "w", encoding="utf-8") as f:
+        f.write("rt")
+    assert binaries.find_installed_exe(base, "Windows", CUDA).build == "b10173"
+
+
+def test_find_installed_exe_unsupported_os_raises(tmp_path):
+    with pytest.raises(RuntimeError, match="Linux"):
+        binaries.find_installed_exe(str(tmp_path), "Linux", CUDA)

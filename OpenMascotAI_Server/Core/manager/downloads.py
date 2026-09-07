@@ -233,11 +233,15 @@ class DownloadManager:
         return job
 
     def llama_installed_build(self) -> str | None:
-        """설치된 Vulkan 빌드 (기존 호환 — 백엔드별 조회는 llama_installed_builds())."""
-        found = binaries.find_installed(
+        """설치된 Vulkan 빌드 (기존 호환 — 백엔드별 조회는 llama_installed_builds()).
+
+        표시용이므로 완전 해제본만 본다 — 새 아카이브를 받아둔 상태에서도
+        실제로 쓸 수 있는 구버전 설치본이 그대로 보고된다.
+        """
+        found = binaries.find_installed_exe(
             os.path.join(server_config.LIB_DIR, "LlamaCpp"), platform.system(),
             backends.VULKAN)
-        return found.build if found is not None and found.exe_path else None
+        return found.build if found is not None else None
 
     def llama_installed_builds(self) -> dict:
         """{"vulkan": 빌드|None, "cuda": 빌드|None, "cuda_version": "13.3"|""} — 라이브러리 탭·상태 표시용.
@@ -248,8 +252,8 @@ class DownloadManager:
         system = platform.system()
         out = {"vulkan": self.llama_installed_build(), "cuda": None, "cuda_version": ""}
         for backend in backends.cuda_backends(system):
-            found = binaries.find_installed(base, system, backend)
-            if found is not None and found.exe_path:
+            found = binaries.find_installed_exe(base, system, backend)
+            if found is not None:
                 out["cuda"], out["cuda_version"] = found.build, backend.cuda_version
                 break
         return out

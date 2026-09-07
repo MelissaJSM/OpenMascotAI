@@ -58,6 +58,28 @@ def test_ensure_schema_adds_missing_column(tmp_path):
     assert _cols(conn, "logs") == _full_columns("logs")
 
 
+def test_ensure_schema_adds_backend_columns_with_defaults(tmp_path):
+    """CUDA 백엔드 이전의 구형 DB — llm_backend/llm_split_mode가 기본값으로 채워져야 한다.
+
+    NOT NULL DEFAULT로 추가되므로 기존 id=1 행도 auto/layer를 읽어야 하고,
+    그래야 업그레이드 직후 첫 기동이 기존과 같은 Vulkan·레이어 동작을 유지한다.
+    """
+    conn = sqlite3.connect(tmp_path / "t.db")
+    ensure_schema(conn)
+    conn.execute("ALTER TABLE serverSettings RENAME TO serverSettings_old")
+    conn.execute("CREATE TABLE serverSettings (id INTEGER PRIMARY KEY CHECK (id = 1))")
+    conn.execute("INSERT INTO serverSettings (id) VALUES (1)")
+
+    report = ensure_schema(conn)
+
+    assert "llm_backend" in report["added"]["serverSettings"]
+    assert "llm_split_mode" in report["added"]["serverSettings"]
+    row = conn.execute("SELECT llm_backend, llm_split_mode FROM serverSettings "
+                       "WHERE id = 1").fetchone()
+    assert row == ("auto", "layer")
+    assert _cols(conn, "serverSettings") == _full_columns("serverSettings")
+
+
 def test_ensure_schema_drops_removed_columns(tmp_path):
     """소멸 컬럼(REMOVED_COLUMNS)은 기존 DB에서 DROP COLUMN으로 정리된다(멱등)."""
     conn = sqlite3.connect(tmp_path / "t.db")

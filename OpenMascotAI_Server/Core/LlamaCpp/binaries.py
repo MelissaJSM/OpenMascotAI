@@ -96,6 +96,34 @@ def find_installed(base_dir: str, system: str, backend: Backend) -> Optional[Ins
     )
 
 
+def find_installed_exe(base_dir: str, system: str,
+                       backend: Backend) -> Optional[InstalledBuild]:
+    """완전 해제본(실행 파일 + 동반 마커)이 있는 최고 빌드 — 표시용. 아카이브만 있는 빌드는 무시한다.
+
+    (find_installed는 설치/정리 판정용이라 아카이브만 있는 신버전도 최고 빌드로 본다.
+    그래서 새 아카이브를 받아둔 상태에서 그것만 물어보면 멀쩡히 동작하는 구버전
+    설치본이 "미설치"로 보인다 — 라이브러리 탭 제목·상태 표시는 이 함수를 쓴다.)
+    """
+    _require_supported(backend, system)
+
+    builds: Dict[str, str] = {}
+    bin_root = os.path.join(base_dir, "bin")
+    if os.path.isdir(bin_root):
+        for name in os.listdir(bin_root):
+            m = backend.bin_dir_res[system].match(name)
+            if not m:
+                continue
+            bin_dir = os.path.join(bin_root, name)
+            exe = os.path.join(bin_dir, _EXE_NAMES[system])
+            if os.path.isfile(exe) and _companion_marker_present(bin_dir, backend):
+                builds[m.group(1)] = exe
+
+    if not builds:
+        return None
+    best = max(builds, key=lambda b: releases.build_number(b) or 0)
+    return InstalledBuild(build=best, archive_path="", exe_path=builds[best])
+
+
 def _companion_marker_present(bin_dir: str, backend: Backend) -> bool:
     """동반 아카이브가 필요한 백엔드에서 런타임 DLL(cudart64_*.dll)이 합쳐졌는지 본다."""
     if not backend.companion_marker_glob:
