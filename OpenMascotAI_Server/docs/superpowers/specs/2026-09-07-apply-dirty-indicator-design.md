@@ -97,11 +97,11 @@
    취소하면 아무것도 하지 않는다. dirty 상태도 그대로다.
    `running === false`면 확인창 없이 진행한다.
 2. 버튼을 `저장 중…`으로 비활성화하고 `PUT /api/config`.
-3. 성공: 기준선을 다시 잡고, `warnings`를 지금처럼 로그에 남긴 뒤, 결과 한 줄을
-   System 로그에 남긴다.
+3. 성공: `warnings`를 지금처럼 로그에 남기고, 결과 한 줄을 System 로그에 남긴다.
    - `result.restarted === true` → `설정 저장됨 — 메인 서버를 재시작합니다`
    - 그 외 → `설정 저장됨 — 다음 서버 시작 시 반영됩니다`
-   그다음 각 탭의 `onSaved(result)` 호출(기존 동작).
+   그다음 각 탭의 `onSaved(result)` 호출(기존 동작), 마지막에 기준선을 다시 잡는다.
+   `onSaved`가 폼을 고치는 경우가 생겨도 그 결과가 기준선에 포함되게 하기 위한 순서다.
 4. 실패: 지금처럼 `설정 저장 실패: …`를 로그에 남기고 `onSaved({ok:false,…})`.
    dirty는 유지된다.
 5. 버튼을 다시 활성화하고 3-2 표대로 라벨을 갱신한다. 재시작이 걸렸다면 곧
@@ -135,7 +135,8 @@ export function onChange(fn)          // dirty 값이 바뀔 때만 fn(dirty)
 ### 4-2. `main.js`
 
 - `dirty.install(collectAll)`, boot 끝에 `dirty.rebase()`.
-- `on("status", …)`로 `running`·`overall`을 보관.
+- `on("status", …)`로 `running`·`overall`을 보관. boot에서 `/api/state`의 `status`
+  스냅샷으로 먼저 채운다. WS 첫 프레임 전(또는 WS 실패 시)에도 확인창 판단이 맞아야 한다.
 - `dirty.onChange`와 `status` 양쪽에서 `updateApplyButton()`을 불러 3-2 표를 적용.
 - 클릭 핸들러를 3-3대로 재구성. 진행 중 플래그(`applying`)는 이 파일의 지역 상태.
 - `beforeunload` 리스너.
@@ -144,6 +145,11 @@ export function onChange(fn)          // dirty 값이 바뀔 때만 fn(dirty)
 
 `refresh()`의 `pending` 적용 분기 끝에 `dirty.rebase()` 한 줄. 파일 상단 주석의
 boot 순서 설명에 "적용 뒤 기준선을 다시 잡는다"를 덧붙인다.
+
+`collect()`는 순수 읽기여야 한다. 원래는 `collect()`가 폴백용 `last`를 갱신했는데,
+dirty 폴링이 매초 부르면 `last`가 저장값이 아니라 현재 DOM을 따라가 "폴더를 옮겼다
+돌아올 때 저장된 LoRA 복원"이 깨진다. 갱신은 `markSaved()`로 옮기고 `tabs/llm.js`의
+`onSaved(result)`가 `result.ok`일 때만 부른다.
 
 ### 4-4. `css/style.css`
 
@@ -171,6 +177,9 @@ boot 순서 설명에 "적용 뒤 기준선을 다시 잡는다"를 덧붙인다
   여기서 고치지 않는다(§7). dirty 표시는 "폼 ≠ 마지막 저장 폼"만 뜻한다.
 - **PUT이 400으로 거부(참조 음성 검증)**: dirty 유지, 버튼 재활성, 탭이 사유 표시.
 - **확인창 취소**: 아무 부작용 없음.
+- **프로그램 종료 버튼**: 종료 핸들러 첫 줄에서 `dirty.rebase()`로 미적용 상태를 지운다.
+  사용자가 종료를 택한 직후 `beforeunload` 경고가 뜨면 안 된다. 본문이 비워진 뒤 폴링이
+  돌아도 `updateApplyButton`은 버튼이 없으면 그냥 돌아온다.
 - **재시작 중 폼 편집**: 허용. dirty 판정은 계속 돌고, `restarting`이 끝나면 버튼이
   강조된다.
 
@@ -206,5 +215,7 @@ boot 순서 설명에 "적용 뒤 기준선을 다시 잡는다"를 덧붙인다
 - 설정 키별 핫 리로드/재시작 필요 분류와 부분 재시작.
 - 값 변경 즉시 자동 저장.
 - 재시작 전 클라이언트 드레인(진행 중 턴 완료 대기).
+- `PUT /api/config` 응답의 `db_saved` 표시. `save_command()`는 실패와 "변경 없음"을 모두
+  `False`로 돌려주므로 지금 구조로는 오류로 띄울 수 없다. 서버 쪽 구분이 생기면 별도 건.
 - DB 탭 설정 초기화 후 폼 재동기화(초기화 뒤 `/api/config`를 다시 받아 전 탭
   `applyConfig` → `dirty.rebase()`). 필요해지면 별도 건으로.
