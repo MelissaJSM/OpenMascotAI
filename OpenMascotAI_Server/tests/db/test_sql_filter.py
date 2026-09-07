@@ -132,6 +132,8 @@ def test_save_command_roundtrips_settings(db, monkeypatch):
     monkeypatch.setattr(server_config.FILTER, "FILTER_USE_GPU", True)
     monkeypatch.setattr(server_config.FILTER, "FILTER_GPU_INDEX", 1)
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 2)
+    monkeypatch.setattr(server_config.LLM, "BACKEND", "cuda", raising=False)
+    monkeypatch.setattr(server_config.LLM, "SPLIT_MODE", "row", raising=False)
 
     assert db.save_command() is True
 
@@ -143,6 +145,14 @@ def test_save_command_roundtrips_settings(db, monkeypatch):
     assert row["character_name"] == "루시아"
     assert row["filter_use_gpu"] == 1 and row["filter_gpu_index"] == 1
     assert row["tts_enable"] == 2
+    assert row["llm_backend"] == "cuda" and row["llm_split_mode"] == "row"
+
+
+def test_settings_row_defaults_backend_and_split_mode(db):
+    """신규 DB 시드 행은 llm_backend='auto'·llm_split_mode='layer' (DDL DEFAULT)."""
+    row = _settings_row(db)
+    assert row["llm_backend"] == "auto"
+    assert row["llm_split_mode"] == "layer"
 
 
 def test_save_command_persists_unification_columns(db, monkeypatch):

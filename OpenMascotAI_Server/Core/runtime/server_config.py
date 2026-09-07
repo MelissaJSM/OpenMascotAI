@@ -11,6 +11,10 @@ import os
 import json
 import sqlite3
 
+# CUDA 백엔드 스펙(2026-09-07): BACKEND/SPLIT_MODE 정규화 순수 함수.
+# gpu_config는 별도 import가 없는 순수 함수 모듈이라 순환 import가 생기지 않는다.
+from Core.LlamaCpp import gpu_config as _gpu_config
+
 # (deprecated) 구버전 설정 파일 경로 — 설정은 더 이상 config.json에서 읽지 않는다.
 # 기존 사용자 1회 이관 훅(관리 서버 기동 시, Core/manager/app.py)만 참조한다.
 DEFAULT_CFG = os.path.abspath(
@@ -62,6 +66,8 @@ class LLM:
     SWA_FULL: bool = False      # --swa-full: SWA 레이어 KV 전체 보존(고정비↓, VRAM↑) — 기본 꺼짐
 
     # 모델 로드 옵션
+    BACKEND: str = "auto"       # llama-server 실행 백엔드: auto / vulkan / cuda (스펙 2026-09-07)
+    SPLIT_MODE: str = "layer"   # 다중 GPU 분할: layer / row(텐서 병렬, CUDA + 2장 이상에서만 유효)
     CACHE_QUANT = ""            # KV 캐시 타입 (f16 / q8_0 / q4_0)
     GPU_INDEX = "0"             # 사용할 GPU 인덱스 (콤마로 구분)
     GPU_SPLIT = ""              # gpu_id 위치별 레이어 분배 비율(%) (콤마로 구분, 장치 수에 따라 5개를 넘을 수 있음)
@@ -211,6 +217,7 @@ DB_TO_APPLY = {
     "llm_mmproj_path": "MMPROJ_PATH", "llm_lora_path": "LORA_PATH",
     "llm_mtp_path": "MTP_PATH", "llm_mtp_enabled": "MTP_ENABLED",
     "llm_swa_full": "SWA_FULL",
+    "llm_backend": "BACKEND", "llm_split_mode": "SPLIT_MODE",
     "context_length": "CONTEXT", "cpu_threads": "CPU_THREADS",
     "llm_cache_quant": "CACHE_QUANT", "llm_gpu_layers": "GPU_LAYERS",
     "llm_gpu_index": "GPU_INDEX", "llm_gpu_split": "GPU_SPLIT",
@@ -299,6 +306,8 @@ def _apply(data: dict):
     LLM.GPU_INDEX = data.get("GPU_INDEX", "0")
     LLM.GPU_SPLIT = data.get("GPU_SPLIT", "")
     LLM.GPU_LAYERS = int(data.get("GPU_LAYERS", -1))
+    LLM.BACKEND = _gpu_config.normalize_backend(data.get("BACKEND", "auto"))
+    LLM.SPLIT_MODE = _gpu_config.normalize_split_mode(data.get("SPLIT_MODE", "layer"))
 
     # GPU 검증용 목록 — DB에는 JSON 문자열로 저장되므로 파싱한다.
     # 빈 문자열/깨진 JSON/리스트가 아닌 값은 전부 [](구성 비교 불가 → 무효)로.
@@ -394,6 +403,7 @@ def snapshot() -> dict:
         "MMPROJ_PATH": LLM.MMPROJ_PATH, "LORA_PATH": LLM.LORA_PATH,
         "MTP_PATH": LLM.MTP_PATH, "MTP_ENABLED": LLM.MTP_ENABLED,
         "SWA_FULL": LLM.SWA_FULL,
+        "BACKEND": LLM.BACKEND, "SPLIT_MODE": LLM.SPLIT_MODE,
         "CACHE_QUANT": LLM.CACHE_QUANT,
         "GPU_INDEX": LLM.GPU_INDEX, "GPU_SPLIT": LLM.GPU_SPLIT,
         "GPU_LAYERS": LLM.GPU_LAYERS, "GPU_DEVICES": LLM.GPU_DEVICES,

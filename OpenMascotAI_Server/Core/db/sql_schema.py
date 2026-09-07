@@ -64,6 +64,10 @@ EXPECTED_SCHEMA = {
             "llm_mtp_path": "TEXT DEFAULT ''",
             "llm_mtp_enabled": "INTEGER DEFAULT 0",
             "llm_swa_full": "INTEGER DEFAULT 0",
+            # CUDA 백엔드 스펙(2026-09-07): 실행 백엔드·다중 GPU 분할 방식 — 값은
+            # Core.LlamaCpp.gpu_config.normalize_backend/normalize_split_mode가 검증한다.
+            "llm_backend": "TEXT NOT NULL DEFAULT 'auto'",
+            "llm_split_mode": "TEXT NOT NULL DEFAULT 'layer'",
             "filter_use_gpu": "INTEGER DEFAULT 0",
             "tts_gpu_index": "INTEGER DEFAULT -1",
             "filter_gpu_index": "INTEGER DEFAULT -1",

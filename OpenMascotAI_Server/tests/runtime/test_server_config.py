@@ -238,6 +238,8 @@ _TYPED_SENTINELS = {
     "TTS_REF_AUDIO_OVERRIDES": {"happy": {"path": "C:/s/h.wav", "text": "센티널", "lang": "ko"}},
     # CHARACTER_PROFILE은 dict 캐스트 대상 (GPU_DEVICES와 같은 정규화) — 문자열이면 JSON 파싱 실패로 {}가 된다
     "CHARACTER_PROFILE": {"traits": "센티널 특성", "speech": "존댓말"},
+    "BACKEND": "cuda",       # 허용값 auto/vulkan/cuda 중 비기본값 — normalize_backend 통과
+    "SPLIT_MODE": "row",     # 허용값 layer/row 중 비기본값 — normalize_split_mode 통과
 }
 _INT_KEYS = frozenset({
     "CONTEXT", "CPU_THREADS", "GPU_LAYERS", "TTS_GPU_INDEX", "FILTER_GPU_INDEX",
@@ -308,6 +310,17 @@ def test_apply_parses_swa_full(restore_config_after):
     assert server_config.LLM.SWA_FULL is True
     server_config._apply({})
     assert server_config.LLM.SWA_FULL is False
+
+
+def test_apply_normalizes_backend_and_split_mode(restore_config_after):
+    server_config._apply({"BACKEND": "CUDA", "SPLIT_MODE": "Row"})
+    assert server_config.LLM.BACKEND == "cuda" and server_config.LLM.SPLIT_MODE == "row"
+    server_config._apply({"BACKEND": "rocm", "SPLIT_MODE": "tensor"})
+    assert server_config.LLM.BACKEND == "auto" and server_config.LLM.SPLIT_MODE == "layer"
+    server_config._apply({})
+    assert server_config.LLM.BACKEND == "auto" and server_config.LLM.SPLIT_MODE == "layer"
+    assert server_config.DB_TO_APPLY["llm_backend"] == "BACKEND"
+    assert server_config.DB_TO_APPLY["llm_split_mode"] == "SPLIT_MODE"
 
 
 def test_apply_defaults_memory_enable_to_true(restore_config_after):

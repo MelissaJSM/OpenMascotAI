@@ -136,6 +136,7 @@ def test_expected_schema_covers_all_code_columns():
         "llm_cache_quant", "llm_gpu_index", "llm_gpu_split",
         "llm_mmproj_path", "llm_lora_path",
         "llm_mtp_path", "llm_mtp_enabled", "llm_swa_full",
+        "llm_backend", "llm_split_mode",
         "llm_gpu_layers", "llm_temperature", "llm_top_k", "llm_top_p", "llm_min_p",
         "llm_repetition_penalty", "llm_presence_penalty", "llm_frequency_penalty",
         "tts_language",
@@ -201,6 +202,13 @@ def test_expected_schema_has_mtp_columns():
 def test_expected_schema_has_swa_full_column():
     """--swa-full 토글 영속화 컬럼 — llm_mtp_enabled와 동일 패턴(INTEGER 0/1, 기본 꺼짐)."""
     assert EXPECTED_SCHEMA["serverSettings"]["columns"]["llm_swa_full"] == "INTEGER DEFAULT 0"
+
+
+def test_expected_schema_has_backend_columns():
+    """CUDA 백엔드 스펙(2026-09-07): llm_backend(auto/vulkan/cuda)·llm_split_mode(layer/row) 영속화 컬럼."""
+    cols = EXPECTED_SCHEMA["serverSettings"]["columns"]
+    assert cols["llm_backend"] == "TEXT NOT NULL DEFAULT 'auto'"
+    assert cols["llm_split_mode"] == "TEXT NOT NULL DEFAULT 'layer'"
 
 
 def test_expected_schema_settings_unification_column_defaults():
