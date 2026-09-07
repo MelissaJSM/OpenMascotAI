@@ -43,6 +43,28 @@ def _tz():
 
 PENDING_MAX = 65536  # 줄 경계 없이 이 크기를 넘으면 병리적 출력으로 보고 통째로 밀어낸다
 
+# 새 로그 레코드의 시작으로 보는 줄머리 — 로거 형식("[name] msg")·uvicorn 레벨·트레이스백.
+# 이 밖의 줄은 직전 레코드의 이어지는 줄(여러 줄 print의 2행 이후)로 본다.
+_RECORD_PREFIXES = ("[", "INFO", "WARNING", "ERROR", "DEBUG", "CRITICAL", "Traceback")
+
+
+def _is_llm_marker(line: str) -> bool:
+    return "🔸" in line or "🔹" in line or line.startswith(("[llm]", "[LLM]"))
+
+
+def _starts_with_emoji(line: str) -> bool:
+    """메인 서버의 print 관례("✅ …", "⚠️ …", "🎵 …")처럼 이모지로 시작하면 새 레코드다.
+    한글·JSON 기호로 시작하는 줄은 여러 줄 응답의 본문일 수 있어 여기 들지 않는다."""
+    ch = line[:1]
+    if not ch:
+        return False
+    cp = ord(ch)
+    return (0x1F000 <= cp <= 0x1FAFF) or (0x2600 <= cp <= 0x27BF) or (0x2B00 <= cp <= 0x2BFF)
+
+
+def _starts_new_record(line: str) -> bool:
+    return line.startswith(_RECORD_PREFIXES) or _is_llm_marker(line) or _starts_with_emoji(line)
+
 
 class OutputPipeline:
     """feed/flush/reset은 동일 이벤트 루프의 단일 태스크에서만 호출해야 한다.
@@ -58,11 +80,15 @@ class OutputPipeline:
         # recent 스냅샷(list(recent))은 동기 컨텍스트에서 떠라 — to_thread 안에서
         # 순회 금지 (deque mutated during iteration).
         self.recent: deque[str] = deque(maxlen=ring_maxlen)  # 진단용 링버퍼
+        # 직전 표시 줄이 LLM 채널이었는가 — 여러 줄 LLM 응답(JSON 등)의 2행 이후는
+        # 마커가 없어도 같은 채널로 보낸다 (2026-09-07: "{"에서 끊겨 보이던 문제)
+        self._llm_continuation = False
 
     def reset(self):
         """새 기동 전 호출 — 이전 세션 출력이 새 진단을 오염시키지 않게 한다."""
         self.pending = b""
         self.recent.clear()
+        self._llm_continuation = False
 
     def feed(self, raw: bytes) -> None:
         """프로세스 출력 바이트를 줄 단위로 모아 정화·기록한다.
@@ -114,8 +140,12 @@ class OutputPipeline:
             # 오류성 줄은 ERROR/WARNING으로 남겨 로그창에서 색으로 강조된다
             level = classify_line(line) or logging.INFO
 
-            # LLM 관련 로그는 별도 로거 사용
-            if "🔸" in line or "🔹" in line or line.startswith(("[llm]", "[LLM]")):
+            # LLM 관련 로그는 별도 로거 사용. 마커 없는 줄이라도 직전 줄이 LLM 채널이고
+            # 새 레코드 시작(로거 접두어·레벨·트레이스백·이모지)이 아니면 같은 응답의
+            # 이어지는 줄로 보고 LLM 채널을 유지한다.
+            to_llm = _is_llm_marker(line) or (self._llm_continuation and not _starts_new_record(line))
+            self._llm_continuation = to_llm
+            if to_llm:
                 self.logger_llm.log(level, now + line)
             else:
                 self.logger.log(level, f"{now}{self.prefix} {line}")

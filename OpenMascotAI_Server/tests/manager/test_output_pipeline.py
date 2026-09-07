@@ -128,3 +128,44 @@ def test_lowercase_and_uppercase_llm_prefix_route_to_llm_logger():
     p.feed(b"[LLM] uppercase prefixed line\n")
     assert len(llm_h.records) == 2
     assert len(sys_h.records) == 0
+
+
+# ── 여러 줄 LLM 응답의 채널 연속성 (2026-09-07: JSON 응답이 "{"에서 끊겨 보이던 문제) ──
+
+def _msgs(handler):
+    return [r.getMessage().split("] ", 1)[1] for r in handler.records]
+
+
+def test_multiline_llm_response_stays_in_llm_logger():
+    p, sys_h, llm_h = make_pipeline()
+    p.feed('🔹 LLM 응답: {\n  "emotion": "happy",\n  "text": "안녕"\n}\n'.encode("utf-8"))
+    p.feed("[system.emotion_analyzer] 모델 로드\n".encode("utf-8"))
+    assert _msgs(llm_h) == ['🔹 LLM 응답: {', '  "emotion": "happy",', '  "text": "안녕"', '}']
+    assert _msgs(sys_h) == ["[llm-proc] [system.emotion_analyzer] 모델 로드"]
+
+
+def test_multiline_llm_response_continues_across_chunks():
+    p, sys_h, llm_h = make_pipeline()
+    p.feed('🔹 LLM 응답: 첫 줄\n두 번째 줄'.encode("utf-8"))
+    p.feed(" 이어짐\n세 번째 줄\n".encode("utf-8"))
+    assert _msgs(llm_h) == ["🔹 LLM 응답: 첫 줄", "두 번째 줄 이어짐", "세 번째 줄"]
+    assert sys_h.records == []
+
+
+def test_new_record_after_llm_line_returns_to_system_logger():
+    p, sys_h, llm_h = make_pipeline()
+    p.feed("🔹 LLM 응답: 한 줄\n".encode("utf-8"))
+    p.feed("⚠️ 경고 한 줄\nINFO:     127.0.0.1 - GET /x\nTraceback (most recent call last):\n  File \"x.py\"\n".encode("utf-8"))
+    assert _msgs(llm_h) == ["🔹 LLM 응답: 한 줄"]
+    assert [m.split("] ", 1)[1] for m in _msgs(sys_h)] == [
+        "⚠️ 경고 한 줄", "INFO:     127.0.0.1 - GET /x",
+        "Traceback (most recent call last):", '  File "x.py"']
+
+
+def test_reset_clears_llm_continuation():
+    p, sys_h, llm_h = make_pipeline()
+    p.feed("🔹 LLM 응답: 한 줄\n".encode("utf-8"))
+    p.reset()
+    p.feed("이어지는 것처럼 보이는 줄\n".encode("utf-8"))
+    assert _msgs(llm_h) == ["🔹 LLM 응답: 한 줄"]
+    assert len(sys_h.records) == 1
