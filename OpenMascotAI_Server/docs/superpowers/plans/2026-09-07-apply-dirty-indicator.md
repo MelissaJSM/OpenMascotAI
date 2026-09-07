@@ -32,7 +32,8 @@ Claude-Session: https://claude.ai/code/session_0112F5vKsZQUztCviqy44Lip
 |---|---|---|
 | `Ui/web/js/dirty.js` | 기준선·재판정·리스너. 탭을 모른다. | 신규 |
 | `Ui/web/js/main.js` | 수집 함수 주입, 버튼 상태 표, 확인창, 저장 로그, beforeunload | 수정 |
-| `Ui/web/js/tabs/llm/model_select.js` | 보류 적용 뒤 `dirty.rebase()` | 1줄 + import + 주석 |
+| `Ui/web/js/tabs/llm/model_select.js` | 보류 적용 뒤 `dirty.rebase()`; `collect()` 순수화 + `markSaved()` | Task 1 리뷰 반영 + Task 4 |
+| `Ui/web/js/tabs/llm.js` | `onSaved` → `modelSelect.markSaved()` | Task 1 리뷰 반영 |
 | `Ui/web/css/style.css` | `#apply-btn.dirty` 강조·펄스·reduced-motion | 추가 |
 | `tests/test_web_ui_static.py` | 계약 문자열 테스트 4개 + 괄호 균형 목록에 `dirty.js` | 추가 |
 
@@ -161,6 +162,25 @@ Claude-Session: https://claude.ai/code/session_0112F5vKsZQUztCviqy44Lip
 
 ---
 
+### Task 1 리뷰 반영 (실행 중 추가)
+
+코드 품질 리뷰가 잡은 두 가지를 Task 1 직후에 고쳤다(커밋은 Task 1 뒤, Task 2 앞).
+
+- **`model_select.collect()`가 순수 읽기가 아니었다.** `collect()` 안에서 `last = {...out}`을
+  갱신했는데, dirty 폴링이 매초 `collectAll()`을 부르면 `last`가 저장값이 아니라 현재 DOM을
+  따라가 "폴더를 옮겼다 돌아올 때 저장된 LoRA 복원"(`renderLoraOptions`의
+  `sel.value || last.LORA_PATH`)이 깨진다. → `collect()`에서 갱신 제거,
+  `export function markSaved()` 신설, `tabs/llm.js`에 `onSaved(result)`를 추가해 저장 성공
+  (`result.ok`)일 때만 `modelSelect.markSaved()`.
+- **`dirty.snapshot()`이 예외를 조용히 삼켰다.** 요소 id 하나만 바뀌어도 기능이 소리 없이
+  죽는다. → 첫 실패 1회 `console.warn`, 그 뒤엔 기존대로 기준선 반환(clean 취급).
+- `install()` 중복 호출·`#content` 부재 가드, 테스트 needle(`Object.keys(v).sort()`,
+  `console.warn(`) 추가, `test_model_select_collect_is_pure_and_llm_marks_saved` 신설.
+
+이후 태스크의 테스트 수 기대치는 +1(Task 2 → 26, Task 3 → 27, Task 4 → 28).
+
+---
+
 ### Task 2: 버튼 강조 CSS
 
 **Files:**
@@ -213,7 +233,7 @@ def test_apply_button_dirty_css():
 ```powershell
 & "$env:USERPROFILE\.conda\envs\ProjectLucia\python.exe" -m pytest tests/test_web_ui_static.py -q
 ```
-기대: `25 passed`.
+기대: `26 passed`.
 
 - [ ] **Step 5: 커밋**
 
@@ -410,7 +430,7 @@ boot();
 ```powershell
 & "$env:USERPROFILE\.conda\envs\ProjectLucia\python.exe" -m pytest tests/test_web_ui_static.py -q
 ```
-기대: `26 passed`. (`test_js_modules_have_balanced_brackets`·`test_js_relative_imports_resolve`가 새 main.js도 검사한다.)
+기대: `27 passed`. (`test_js_modules_have_balanced_brackets`·`test_js_relative_imports_resolve`가 새 main.js도 검사한다.)
 
 - [ ] **Step 5: 커밋**
 
@@ -502,7 +522,7 @@ import * as dirty from "../../dirty.js";
 ```powershell
 & "$env:USERPROFILE\.conda\envs\ProjectLucia\python.exe" -m pytest tests/test_web_ui_static.py -q
 ```
-기대: `27 passed`.
+기대: `28 passed`.
 
 - [ ] **Step 5: 커밋**
 
@@ -527,7 +547,7 @@ Claude-Session: https://claude.ai/code/session_0112F5vKsZQUztCviqy44Lip
 ```powershell
 & "$env:USERPROFILE\.conda\envs\ProjectLucia\python.exe" -m pytest -q
 ```
-기대: 전부 통과(직전 기준 1870 + 4). 실패가 있으면 이 작업과 무관한지 먼저 확인하고, 관련이면 고친 뒤 재실행.
+기대: 전부 통과(직전 기준 1870 + 5). 실패가 있으면 이 작업과 무관한지 먼저 확인하고, 관련이면 고친 뒤 재실행.
 
 - [ ] **Step 2: 관리 패널을 띄워 체크리스트 확인**
 
