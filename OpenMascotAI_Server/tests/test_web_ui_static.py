@@ -221,7 +221,7 @@ def test_memory_tab_contract():
     for needle in ("export function init", "export function applyConfig", "export function collectConfig",
                    "MEMORY_ENABLE: getRadio(\"mem-enable\")", 'setRadio("mem-enable"',
                    '"/api/memory/facts"', "`/api/memory/facts/${", '"/api/memory/clear"', "api.del(",
-                   "mem-add-content", "mem-add-category", "mem-clear-extracted", "mem-clear-user",
+                   "mem-clear-extracted", "mem-clear-user",
                    'scope: "extracted"', 'scope: "user"',   # 초기화는 범위별 두 버튼 — 전체 삭제 경로 없음
                    "mem-refresh", "mem-grid",
                    "직접 작성", "노출 중", "윈도우 안(숨김)", "textContent",
@@ -230,6 +230,10 @@ def test_memory_tab_contract():
                    '"/api/memory/note"', "api.put(", "noteLoaded"):      # 저장 안 한 변경 보호(dirty 가드)
         assert needle in src, f"{needle} 누락"
     assert 'id="mem-clear"' not in src              # 옛 전체 초기화 버튼은 남기지 않는다
+    # 손으로 새 항목을 넣는 추가 폼은 제거됐다(2026-09-07) — 직접 기억은 메모(mem-note)가 맡는다
+    for gone in ("mem-add-content", "mem-add-category", 'id="mem-add"', "function onAdd", 'api.post("/api/memory/facts"'):
+        assert gone not in src, f"{gone} 잔존"
+    assert "직접 기억시키고 싶은 내용은 여기에 적으세요" in src
     # 서버 문자열은 textContent로만 — innerHTML은 정적 템플릿 + 고정 분류 option 두 곳뿐
     assert src.count("innerHTML") == 2
     assert re.search(r"innerHTML\s*=.*\$\{(f|out|err)\.", src) is None

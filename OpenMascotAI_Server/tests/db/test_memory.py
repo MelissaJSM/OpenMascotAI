@@ -464,6 +464,24 @@ def test_format_memory_block_drops_oldest_updated_first_when_over_budget():
     assert block.index("새것") < block.index("중간")            # 남은 항목은 원래 순서(id) 유지
 
 
+def test_format_memory_block_never_drops_user_origin_facts():
+    """상한 초과 시 추출 항목만 오래된 순으로 빠지고, 직접 작성(origin=user) 항목은 남는다(2026-09-07 결정)."""
+    facts = [_fact(1, "직접" * 10, origin="user", updated_at="2026-08-01 00:00:00"),   # 가장 오래됐지만 user
+             _fact(2, "추출A" * 10, updated_at="2026-09-01 00:00:00"),
+             _fact(3, "추출B" * 10, updated_at="2026-09-02 00:00:00")]
+    header = len(memory.MEMORY_BLOCK_HEADER)
+    line = len("- (기타) " + "추출A" * 10) + 1
+    block = memory.format_memory_block(facts, FakeTokenizer(), max_tokens=header + line * 2)
+    assert "직접" in block and "추출B" in block and "추출A" not in block
+
+
+def test_format_memory_block_user_only_over_budget_keeps_all():
+    """직접 작성 항목만으로 상한을 넘어도 하나도 빼지 않는다(경고 없음)."""
+    facts = [_fact(i, f"직접{i}" * 10, origin="user") for i in range(1, 4)]
+    block = memory.format_memory_block(facts, FakeTokenizer(), max_tokens=10)
+    assert all(f"직접{i}" in block for i in range(1, 4))
+
+
 # ── 사실 기억: 추출 프롬프트·패치 검증 ────────────────────────────────────────
 
 

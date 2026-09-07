@@ -148,9 +148,11 @@ def _fact_line(fact) -> str:
 
 
 def format_memory_block(facts, tokenizer, max_tokens) -> str:
-    """[기억하고 있는 사실] 블록. 상한을 넘으면 updated_at이 오래된 것부터 뺀다(남은 순서는 유지).
+    """[기억하고 있는 사실] 블록. 상한을 넘으면 **추출 항목만** updated_at이 오래된 것부터 뺀다(남은 순서는 유지).
 
-    상한 초과 경고는 매 턴 반복되므로 제외 건수가 바뀔 때만 찍는다(_last_dropped_count).
+    직접 작성·편집한 항목(origin=user)은 사용자가 명시적으로 남긴 것이라 상한과 무관하게 항상 싣는다
+    (2026-09-07 결정 — 메모 블록과 같은 보장). 상한 초과 경고는 매 턴 반복되므로 제외 건수가 바뀔 때만
+    찍는다(_last_dropped_count).
     """
     global _last_dropped_count
     if not facts:
@@ -161,8 +163,9 @@ def format_memory_block(facts, tokenizer, max_tokens) -> str:
         return MEMORY_BLOCK_HEADER + "\n" + "\n".join(_fact_line(f) for f in items)
 
     if estimate_tokens(render(kept), tokenizer) > max_tokens:
-        by_age = sorted(kept, key=lambda f: (f.get("updated_at") or "", f["id"]))
-        while len(kept) > 1 and estimate_tokens(render(kept), tokenizer) > max_tokens:
+        by_age = sorted((f for f in kept if f.get("origin") != "user"),
+                        key=lambda f: (f.get("updated_at") or "", f["id"]))
+        while by_age and len(kept) > 1 and estimate_tokens(render(kept), tokenizer) > max_tokens:
             dropped = by_age.pop(0)
             kept = [f for f in kept if f["id"] != dropped["id"]]
     dropped_count = len(facts) - len(kept)

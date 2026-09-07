@@ -3,7 +3,9 @@
 // 기억 탭 — 항목별 사실 기억(스펙 2026-09-03 §10).
 //   · 카드 1: 장기기억 사용 토글(설정 적용 시 MEMORY_ENABLE로 저장 — TTS/필터 탭에서 이사) + 현황 + 로그 영역
 //             + 직접 남기는 기억(사용자 메모, 스펙 2026-09-03 user-note §6) — textarea·글자 수·[메모 저장]
-//   · 카드 2: 목록 표(분류·내용·상태·출처·갱신) — 행별 [수정](인라인)·[삭제], 추가 폼
+//   · 카드 2: 목록 표(분류·내용·상태·출처·갱신) — 행별 [수정](인라인)·[삭제]
+//     (손으로 새 항목을 넣는 추가 폼은 2026-09-07에 제거 — 직접 기억시킬 내용은 카드 1의 메모가 맡는다.
+//      수정으로 '직접 작성'이 된 항목은 그대로 남는다)
 //   · 초기화는 범위별 두 버튼(카드 1 툴바): [추출된 기억 초기화](confirm 1중) / [직접 작성 항목 초기화](confirm 2중)
 //     — 각각 그 범위만 지우고 메모는 건드리지 않는다. 전체 삭제 경로는 없다
 //   · 상태: 직접 작성(user) / 노출 중(프롬프트에 들어감) / 윈도우 안(숨김 — 출처 대화 원문이 아직 히스토리에 있음)
@@ -96,7 +98,8 @@ export function init(_state) {
         <button id="mem-note-save" class="accent">메모 저장</button>
       </div>
       <div class="row"><span class="muted">
-        사용자에 관한 사실만 적으세요(이름·가족·반려동물·일정 등). 캐릭터의 말투·행동 지시는 캐릭터 탭의 컨셉에 적습니다.
+        직접 기억시키고 싶은 내용은 여기에 적으세요. 사용자에 관한 사실만(이름·가족·반려동물·일정 등) — 캐릭터의
+        말투·행동 지시는 캐릭터 탭의 컨셉에 적습니다.
         이 메모는 로그 삭제·기억 초기화와 무관하게, 장기기억이 켜져 있으면 항상 프롬프트에 원문 그대로 들어갑니다.
       </span></div>
       <div class="row"><span class="muted">
@@ -110,26 +113,14 @@ export function init(_state) {
 
     <div class="card">
       <h3>기억 목록</h3>
-      <div class="row">
-        <div class="field"><label>분류</label>
-          <select id="mem-add-category">${categoryOptions("other")}</select></div>
-        <input type="text" id="mem-add-content" class="grow" maxlength="120" aria-label="새 기억 내용"
-               placeholder="예: 사용자는 고양이 모카를 키운다">
-        <button id="mem-add" class="accent">추가</button>
-      </div>
       <div class="row"><div id="mem-grid" class="sqlb-grid grow"></div></div>
     </div>`;
 
   document.getElementById("mem-refresh").addEventListener("click", onRefresh);
   document.getElementById("mem-clear-extracted").addEventListener("click", onClearExtracted);
   document.getElementById("mem-clear-user").addEventListener("click", onClearUser);
-  document.getElementById("mem-add").addEventListener("click", onAdd);
   document.getElementById("mem-note").addEventListener("input", updateNoteCount);
   document.getElementById("mem-note-save").addEventListener("click", onSaveNote);
-  document.getElementById("mem-add-content").addEventListener("keydown", (ev) => {
-    // 한글 IME 조합 확정 Enter(isComposing)는 무시 — 확정 후 두 번째 Enter만 추가로 친다
-    if (ev.key === "Enter" && !ev.isComposing) onAdd();
-  });
   refresh();
 }
 
@@ -329,24 +320,6 @@ function editRow(f) {
 }
 
 // ── 편집 동작 ────────────────────────────────────────────────────────────────
-function onAdd() {
-  return withBusy(document.getElementById("mem-add"), async () => {
-    const input = document.getElementById("mem-add-content");
-    const content = input.value.trim();
-    const category = document.getElementById("mem-add-category").value;
-    if (!content) return;
-    try {
-      const out = await api.post("/api/memory/facts", { content, category });
-      if (!out.ok) { log(`기억 추가 실패: ${out.error}`, "log-error"); return; }
-      input.value = "";
-      log(`기억 추가: #${out.id} (${LABEL[category]}) ${out.content ?? content}`, "log-success");
-      await refresh();
-    } catch (err) {
-      log(`기억 추가 요청 실패: ${err.message}`, "log-error");
-    }
-  });
-}
-
 function onSave(id, content, category, button) {
   return withBusy(button, async () => {
     const cleaned = content.trim();
