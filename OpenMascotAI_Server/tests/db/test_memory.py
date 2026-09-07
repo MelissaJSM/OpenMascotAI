@@ -65,6 +65,32 @@ def test_trim_window_empty_pairs():
     assert new_start is None
 
 
+# ── trim_view (자비스 뷰 전용 축소 — DB 경계와 무관) ─────────────────────
+
+def test_trim_view_under_budget_returns_all_and_none():
+    pairs = _pairs(5)  # 40토큰
+    kept, dropped = memory.trim_view(pairs, budget_tokens=100, tokenizer=FakeTokenizer())
+    assert kept == pairs and dropped is None
+
+
+def test_trim_view_drops_oldest_until_within_budget_without_half_rule():
+    pairs = _pairs(10)  # 80토큰, 쌍당 8
+    kept, dropped = memory.trim_view(pairs, budget_tokens=40, tokenizer=FakeTokenizer())
+    assert [p["id"] for p in kept] == [6, 7, 8, 9, 10]   # 40토큰 — 절반(20)까지 자르지 않는다
+    assert dropped == 5
+
+
+def test_trim_view_keeps_at_least_newest_pair():
+    pairs = [{"id": 1, "user": "a" * 50, "assistant": "a" * 50},
+             {"id": 2, "user": "a" * 50, "assistant": "a" * 50}]
+    kept, dropped = memory.trim_view(pairs, budget_tokens=10, tokenizer=FakeTokenizer())
+    assert [p["id"] for p in kept] == [2] and dropped == 1
+
+
+def test_trim_view_empty():
+    assert memory.trim_view([], 10, None) == ([], None)
+
+
 # ── 도구 요약 줄 필터 (스펙 부록 I.11) ──────────────────────────
 # 자비스 턴이 로그에 남기는 "[도구] 이름(인자) ok" 줄은 DB에는 그대로 두되,
 # 프롬프트 히스토리에서는 걷어낸다 — 모델이 자기 발화로 그 형식을 흉내 내

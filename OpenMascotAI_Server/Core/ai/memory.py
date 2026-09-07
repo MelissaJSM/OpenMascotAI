@@ -483,6 +483,27 @@ def trim_window(pairs, budget_tokens, tokenizer=None):
     return kept, last_dropped_id
 
 
+def trim_view(pairs, budget_tokens, tokenizer=None):
+    """프롬프트 뷰 전용 축소 — 예산 이하가 될 때까지 오래된 쌍부터 뺀다(절반 규칙 없음).
+
+    자비스 턴처럼 tools 정의만큼 히스토리를 더 줄여야 할 때 쓴다. DB 경계(window_start)는
+    건드리지 않는다 — 그 몫은 trim_window. 최소 1쌍은 남긴다(스펙 2026-09-07 §2-8).
+
+    Returns:
+        (남길 pairs, 마지막으로 뺀 쌍의 id 또는 None(변경 없음))
+    """
+    if not pairs:
+        return [], None
+    total = sum(_pair_tokens(p, tokenizer) for p in pairs)
+    kept = list(pairs)
+    last_dropped_id = None
+    while len(kept) > 1 and total > budget_tokens:
+        dropped = kept.pop(0)
+        last_dropped_id = dropped["id"]
+        total -= _pair_tokens(dropped, tokenizer)
+    return kept, last_dropped_id
+
+
 def pairs_to_messages(pairs):
     """로그 쌍 목록을 role이 분리된 메시지 배열로 변환한다.
 
