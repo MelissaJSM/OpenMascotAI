@@ -324,3 +324,19 @@ def test_apply_button_dirty_css():
     for needle in ("#sidebar #apply-btn.dirty", "@keyframes apply-pulse",
                    "prefers-reduced-motion: reduce"):
         assert needle in src, f"{needle} 누락"
+
+
+def test_main_wires_dirty_indicator_and_restart_confirm():
+    """스펙 2026-09-07 apply-dirty-indicator §3-2·§3-3·§3-4·§4-2."""
+    src = _read("main.js")
+    assert 'from "./dirty.js"' in src
+    # boot 직후 + 저장 성공 직후 두 곳에서 기준선을 다시 잡는다
+    assert src.count("dirty.rebase()") >= 2, "boot·저장 성공에서 dirty.rebase()"
+    for needle in ("dirty.install(collectAll)", "dirty.onChange(updateApplyButton)",
+                   'on("status"', "window.confirm(RESTART_CONFIRM)", "메인 서버를 재시작합니다",
+                   "설정 적용 · 변경 있음 (재시작)", "재시작 중…", "저장 중…",
+                   'classList.toggle("dirty"', "result.restarted", "다음 서버 시작 시 반영",
+                   '"beforeunload"',
+                   # 기존 실패 경로 계약은 그대로
+                   "설정 저장 실패", "onSaved({ ok: false"):
+        assert needle in src, f"{needle} 누락"

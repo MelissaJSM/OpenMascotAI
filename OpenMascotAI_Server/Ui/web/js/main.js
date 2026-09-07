@@ -1,5 +1,6 @@
 import { api } from "./api.js";
-import { connect } from "./ws.js";
+import { connect, on } from "./ws.js";
+import * as dirty from "./dirty.js";
 import * as monitoring from "./tabs/monitoring.js";
 import * as llm from "./tabs/llm.js";
 import * as ttsfilter from "./tabs/ttsfilter.js";
@@ -12,6 +13,15 @@ import * as update from "./tabs/update.js";
 
 const tabs = { monitoring, llm, ttsfilter, asr, library, character, memory, sql, update };
 
+// 모든 탭의 폼 상태를 한 객체로 — 설정 적용(PUT 본문)과 dirty 판정(기준선 비교)이 같은 함수를 쓴다.
+function collectAll() {
+  const data = {};
+  for (const mod of Object.values(tabs)) {
+    if (mod.collectConfig) Object.assign(data, mod.collectConfig());
+  }
+  return data;
+}
+
 // 탭 전환
 document.querySelectorAll(".nav-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -22,16 +32,44 @@ document.querySelectorAll(".nav-btn").forEach((btn) => {
   });
 });
 
-// 설정 적용: 모든 탭의 폼 상태를 모아 PUT /api/config (기존 ApplyButton 동작)
-// 저장 결과(warnings 등)는 onSaved를 가진 탭에 넘기고, 거부(400)·실패는 System 로그에 남긴다.
-document.getElementById("apply-btn").addEventListener("click", async () => {
-  const data = {};
-  for (const mod of Object.values(tabs)) {
-    if (mod.collectConfig) Object.assign(data, mod.collectConfig());
-  }
+// ── 설정 적용 버튼 (스펙 2026-09-07 apply-dirty-indicator §3-2·§3-3) ──────────
+// 실행 중에도 탭·버튼을 잠그지 않는다. 대신 "폼 ≠ 마지막 저장"을 버튼 강조로 알리고,
+// 실행 중 적용(= 전 프로세스 재시작)은 확인창을 거친다. clean이어도 버튼은 눌린다 —
+// 판정에 구멍이 있어도 적용 자체가 막히면 안 된다.
+let running = false;        // WS status.running — 메인 프로세스 생존
+let overall = "stopped";    // WS status.overall
+let applying = false;       // PUT 진행 중
+
+const RESTART_CONFIRM =
+  "설정을 저장하고 메인 서버를 재시작합니다.\n" +
+  "진행 중인 대화·음성은 끊기고, 모델을 다시 불러오는 데 수십 초가 걸립니다.\n" +
+  "계속할까요?";
+
+function updateApplyButton() {
+  const btn = document.getElementById("apply-btn");
+  const isDirty = dirty.isDirty();
+  let label = "설정 적용";
+  let disabled = false;
+  if (applying) { label = "저장 중…"; disabled = true; }
+  else if (overall === "restarting") { label = "재시작 중…"; disabled = true; }
+  else if (isDirty) label = running ? "설정 적용 · 변경 있음 (재시작)" : "설정 적용 · 변경 있음";
+  btn.textContent = label;
+  btn.disabled = disabled;
+  btn.classList.toggle("dirty", isDirty && !disabled);
+}
+dirty.onChange(updateApplyButton);
+on("status", (s) => {
+  running = !!s.running;
+  overall = s.overall || "stopped";
+  updateApplyButton();
+});
+
+// PUT /api/config — 저장 결과(warnings 등)는 onSaved를 가진 탭에 넘기고, 거부(400)·실패는
+// System 로그에 남긴다. 성공하면 기준선을 다시 잡아 강조를 끈다. 실패면 dirty 유지.
+async function applyConfig() {
   let result;
   try {
-    result = await api.put("/api/config", data);
+    result = await api.put("/api/config", collectAll());
   } catch (err) {
     monitoring.appendLog({ channel: "system", css: "log-error",
                            message: `설정 저장 실패: ${err.message}` });
@@ -41,12 +79,37 @@ document.getElementById("apply-btn").addEventListener("click", async () => {
     }
     return;
   }
+  dirty.rebase();
   for (const w of (result && result.warnings) || []) {
     monitoring.appendLog({ channel: "system", css: "log-warning", message: `설정 경고: ${w}` });
   }
+  monitoring.appendLog({ channel: "system", css: "log-success",
+                         message: (result && result.restarted)
+                           ? "설정 저장됨 — 메인 서버를 재시작합니다"
+                           : "설정 저장됨 — 다음 서버 시작 시 반영됩니다" });
   for (const mod of Object.values(tabs)) {
     if (mod.onSaved) mod.onSaved(result);
   }
+}
+
+document.getElementById("apply-btn").addEventListener("click", async () => {
+  if (applying) return;
+  if (running && !window.confirm(RESTART_CONFIRM)) return;
+  applying = true;
+  updateApplyButton();
+  try {
+    await applyConfig();
+  } finally {
+    applying = false;
+    updateApplyButton();   // 재시작이 걸렸다면 곧 status(restarting)가 와서 다시 비활성된다
+  }
+});
+
+// 미적용 변경이 있으면 창 닫기 경고 (§3-4). pywebview 네이티브 닫기에서는 안 뜰 수 있다 — 덤이다.
+window.addEventListener("beforeunload", (e) => {
+  if (!dirty.isDirty()) return;
+  e.preventDefault();
+  e.returnValue = "";
 });
 
 // 프로그램 종료 (기존 ExitButton 동작)
@@ -64,6 +127,9 @@ async function boot() {
     if (mod.applyConfig) mod.applyConfig(config);
   }
   // about 탭은 정적 — index에서 직접 렌더
+  // 폼 복원이 끝난 지금이 기준선. LLM 모델 목록은 비동기라 model_select가 보류 적용 뒤 다시 잡는다.
+  dirty.install(collectAll);
+  dirty.rebase();
   connect();
 }
 boot();
