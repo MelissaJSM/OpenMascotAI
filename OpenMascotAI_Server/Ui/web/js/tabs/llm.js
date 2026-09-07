@@ -4,12 +4,18 @@
 //   · 모델 지정은 Models/LLM/ 폴더 드롭다운(llm/model_select.js) — 찾기/자동 선택/해제 없음(2026-09-02)
 //   · 순정 모드 라디오는 LoRA "(없음)"으로 흡수됐다
 //   · GPU 슬롯: 최소 1개 체크 유지 / 2개 이상일 때만 병렬 체크박스 활성
+//   · 실행 백엔드(BACKEND: 자동·Vulkan·CUDA)·다중 GPU 분할 방식(SPLIT_MODE: 레이어·행)
+//     드롭다운은 GPU 카드에 있다 — 행 분할은 CUDA + GPU 2장 이상에서만 활성이고,
+//     실행 중인 백엔드는 ws "status"의 llm_backend로 GPU 카드 머리에 표시한다
+//     (스펙 2026-09-07 §5-2)
 //   · applyConfig는 "키가 있을 때만" 반영 — 없는 키는 기존 화면 값을 보존한다
 // GPU 슬롯 로직은 llm/gpu.js에 있다.
 // ──────────────────────────────────────────────────────────────────────────────
+import { api } from "../api.js";
 import { on } from "../ws.js";
 import * as gpu from "./llm/gpu.js";
 import * as modelSelect from "./llm/model_select.js";
+import { appendLog } from "./monitoring.js";
 
 // 숫자 입력 — min/max/step/def는 Ui/untitled.ui의 해당 스핀박스 속성 그대로다
 // (명시되지 않은 속성은 Qt 기본값: QSpinBox min 0, QDoubleSpinBox min 0·max 99.99).
@@ -33,6 +39,15 @@ const SAMPLING_NUMS = [
 // 기존 콤보박스(.ui) 항목 그대로 소문자다 — 저장 값이 그대로 llama-server의
 // --cache-type-k/v로 흘러가므로(Core/LlamaCpp/gpu_config.normalize_cache_type) 표기를 바꾸지 않는다
 const CACHE_QUANTS = ["f16", "q8_0", "q4_0"];
+
+// ── 실행 백엔드 상태 (스펙 2026-09-07 §5-2) ──────────────────────────────────
+let cudaSupported = false;      // 이 OS·GPU에서 CUDA 빌드를 쓸 수 있는가 (/api/state.cuda_supported)
+let installedBuilds = {};       // /api/state.llama_installed_builds — {vulkan, cuda, cuda_version}
+
+// 사용자 안내는 모니터링 탭의 System 로그창에 남긴다 (llm/gpu.js의 log와 같은 래퍼)
+function log(message, css = "log-info") {
+  appendLog({ channel: "system", css, message });
+}
 
 // ── DOM 조립 ─────────────────────────────────────────────────────────────────
 export function init(state) {
@@ -69,7 +84,24 @@ export function init(state) {
     </div>
 
     <div class="card">
-      <div class="row"><h3>GPU</h3></div>
+      <div class="row"><h3>GPU</h3>
+        <span id="llm-backend-active" class="muted"></span></div>
+      <div class="row">
+        <div class="field" title="자동: 선택 GPU가 전부 NVIDIA이고 llama.cpp (CUDA)가 설치돼 있으면 CUDA, 아니면 Vulkan. CUDA 기동에 실패하면 자동 모드에서만 Vulkan으로 한 번 재시도합니다.">
+          <label>실행 백엔드</label>
+          <select id="llm-backend">
+            <option value="auto">자동</option>
+            <option value="vulkan">Vulkan</option>
+            <option value="cuda">CUDA</option>
+          </select></div>
+        <div class="field" title="행 분할(텐서 병렬)은 CUDA + GPU 2장 이상에서만. PCIe 환경에서는 프롬프트 처리는 빨라지고 토큰 생성은 느려질 수 있습니다.">
+          <label>다중 GPU 분할 방식</label>
+          <select id="llm-split-mode">
+            <option value="layer">레이어 분할</option>
+            <option value="row">행 분할(텐서 병렬)</option>
+          </select></div>
+        <span id="llm-backend-note" class="muted"></span>
+      </div>
       <div id="llm-gpu-slots">${gpu.gpuSlotsHtml()}</div>
     </div>`;
 
@@ -80,6 +112,56 @@ export function init(state) {
   on("gpu", gpu.onGpuTick);
   // 어떤 다운로드든 끝나면 폴더 내용이 바뀌었을 수 있다(모델·LoRA) — 목록 재조회
   on("download_progress", (p) => { if (p && p.done) modelSelect.refresh(); });
+
+  cudaSupported = Boolean(state && state.cuda_supported);
+  installedBuilds = (state && state.llama_installed_builds) || {};
+  const backendSel = document.getElementById("llm-backend");
+  const cudaOpt = backendSel.querySelector('option[value="cuda"]');
+  if (!cudaSupported) { cudaOpt.disabled = true; cudaOpt.title = "이 OS는 Vulkan만 지원"; }
+  backendSel.addEventListener("change", updateBackendControls);
+  gpu.onSelectionChanged(updateBackendControls);
+  on("status", (s) => applyBackendStatus(s));
+  // CUDA 빌드를 새로 받았으면 안내문이 바뀐다 — 설치 상태만 다시 읽는다
+  on("download_progress", (p) => { if (p && p.key === "LlamaCppCuda" && p.done) refreshInstalledBuilds(); });
+  applyBackendStatus(state && state.status);
+  updateBackendControls();
+}
+
+// 백엔드·분할 드롭다운의 활성 상태와 안내문을 현재 선택으로 다시 계산한다 (스펙 2026-09-07 §5-2)
+function updateBackendControls() {
+  const backend = document.getElementById("llm-backend").value;
+  const split = document.getElementById("llm-split-mode");
+  const note = document.getElementById("llm-backend-note");
+  const cudaLike = backend === "cuda" || (backend === "auto" && gpu.allCheckedNvidia());
+  const count = gpu.checkedGpus().length;
+  let reason = "";
+  if (!cudaLike) reason = "Vulkan은 미지원";
+  else if (count < 2) reason = "GPU 2장 이상 필요";
+  split.disabled = Boolean(reason);
+  split.title = reason;
+  if (backend === "cuda" && cudaSupported && !installedBuilds.cuda) {
+    note.textContent = "라이브러리 탭에서 llama.cpp (CUDA)를 받으세요. 재시작 후 반영됩니다";
+  } else {
+    note.textContent = reason ? `행 분할: ${reason}` : "";
+  }
+}
+
+// ws "status" — 실행 중인 백엔드 표시 (LLM이 내려가 있으면 비운다)
+function applyBackendStatus(s) {
+  const el = document.getElementById("llm-backend-active");
+  if (!el) return;
+  const b = s && s.llm_backend;
+  if (!b || !b.active || s.llm === "stopped" || s.llm === "error") { el.textContent = ""; return; }
+  el.textContent = `실행 중: ${b.label} (${b.reason})`;
+}
+
+// 설치 완료 보고 뒤에는 파일시스템을 다시 스캔해야 정확한 설치 상태를 알 수 있다
+async function refreshInstalledBuilds() {
+  try {
+    const st = await api.get("/api/state");
+    installedBuilds = (st && st.llama_installed_builds) || {};
+    updateBackendControls();
+  } catch (err) { log(`[llama.cpp] 설치 상태 재조회 실패: ${err.message}`, "log-error"); }
 }
 
 function numFieldHtml(f) {
@@ -132,7 +214,12 @@ export function applyConfig(data) {
   if (has("CPU_THREADS")) setSelect("llm-threads", data.CPU_THREADS);
   if (has("CACHE_QUANT")) setSelect("llm-cache-quant", data.CACHE_QUANT);
 
+  if (has("BACKEND")) setSelect("llm-backend", data.BACKEND);
+  if (has("SPLIT_MODE")) setSelect("llm-split-mode", data.SPLIT_MODE);
+
   gpu.applyGpuConfig(data);
+  // 복원된 GPU 선택까지 반영된 뒤에 분할 드롭다운의 활성 상태를 정한다
+  updateBackendControls();
 }
 
 export function collectConfig() {
@@ -153,6 +240,8 @@ export function collectConfig() {
     GPU_INDEX: gpuCfg.GPU_INDEX,
     GPU_SPLIT: gpuCfg.GPU_SPLIT,
     CACHE_QUANT: document.getElementById("llm-cache-quant").value,
+    BACKEND: document.getElementById("llm-backend").value,
+    SPLIT_MODE: document.getElementById("llm-split-mode").value,
     GPU_LAYERS: nums.GPU_LAYERS,
     LLM_TEMPERATURE: nums.LLM_TEMPERATURE,
     LLM_TOP_K: nums.LLM_TOP_K,

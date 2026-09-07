@@ -31,7 +31,7 @@ export function init(state) {
       <button id="mon-restart" disabled>재시작</button>
       <span>수신 <b id="st-in" class="st-stopped">■</b></span>
       <span>발신 <b id="st-out" class="st-stopped">■</b></span>
-      <span>LLM <b id="st-llm" class="st-stopped">■</b></span>
+      <span>LLM <b id="st-llm" class="st-stopped">■</b> <span id="st-llm-backend" class="muted"></span></span>
       <span>TTS <b id="st-tts" class="st-stopped">■</b></span>
       <span>오디오 <b id="st-audio" class="st-stopped">■</b></span>
     </div>
@@ -101,6 +101,14 @@ function applyStatus(s) {
       ? "st-error" : (ST_CLASS[s[key]] || "st-stopped");
     b.className = cls;
   }
+
+  // 실행 중인 LLM 백엔드 라벨 (스펙 2026-09-07 §5-3) — 설정·자동처럼 뻔한 사유는 접미로 붙이지 않는다
+  const lb = document.getElementById("st-llm-backend");
+  if (!lb) return;
+  const b = s.llm_backend;
+  lb.textContent = (b && b.active && s.llm !== "stopped" && s.llm !== "error")
+    ? `${b.label}${b.reason && b.reason !== "설정" && b.reason !== "자동" ? " · " + b.reason : ""}`
+    : "";
 }
 
 // ── GPU 사용량 카드 ──────────────────────────────────────────────────────────

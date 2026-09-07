@@ -3,15 +3,40 @@
 // LLM 탭 — GPU 슬롯 렌더·틱 갱신·설정 수집 (tabs/llm.js에서 분리).
 // 슬롯 상태(gpuList/gpuError/everHadGpu)는 이 모듈이 소유하고, llm.js는
 // initGpuState(state)로 초기 스냅샷만 넘긴 뒤 공개 함수로만 접근한다.
+// 선택이 바뀌면 onSelectionChanged로 등록한 콜백을 부른다 — llm.js가 백엔드·분할
+// 드롭다운의 활성 상태를 다시 계산한다(스펙 2026-09-07 §5-2).
 // ──────────────────────────────────────────────────────────────────────────────
 import { appendLog } from "../monitoring.js";
 import { usageText } from "../../gpu_util.js";
 
 export const GPU_SLOTS = 5;     // .ui 위젯 5세트와 같은 의도된 상한 (가정용 메인보드 기준)
 
+const NVIDIA_VENDOR_ID = 0x10DE;
+let selectionListener = null;   // 체크박스 변경 시 llm.js가 드롭다운 활성 상태를 다시 계산한다
+
 let gpuList = [];               // 현재 GPU 목록 (슬롯 순서 = 이 배열 순서)
 let gpuError = "";
 let everHadGpu = false;         // 한 번이라도 GPU를 본 적이 있는가 (슬롯 재구성 가드)
+
+export function onSelectionChanged(fn) { selectionListener = fn; }
+
+function notifySelection() { if (selectionListener) selectionListener(); }
+
+// 체크된 GPU의 gpu_info 항목 목록 (슬롯 순서)
+export function checkedGpus() {
+  const out = [];
+  gpuList.forEach((gpu, slot) => {
+    const chk = slot < GPU_SLOTS ? document.getElementById(`llm-gpu-chk-${slot}`) : null;
+    if (chk && !chk.disabled && chk.checked) out.push(gpu);
+  });
+  return out;
+}
+
+// 체크된 GPU가 1장 이상이고 전부 NVIDIA인가 — 백엔드 자동 판정과 같은 규칙 (backend_select.select_backend)
+export function allCheckedNvidia() {
+  const list = checkedGpus();
+  return list.length > 0 && list.every((g) => Number(g.gpu_vendor_id) === NVIDIA_VENDOR_ID);
+}
 
 // 사용자에게 보여야 하는 안내는 콘솔이 아니라 모니터링 탭의 System 로그창에 남긴다
 // (tabs/llm.js의 log와 같은 래퍼 — llm.js에서 import하면 순환이 생겨 여기서 다시 감쌌다).
@@ -71,6 +96,7 @@ export function renderGpuSlots() {
 
   // 목록이 비었을 때 'GPU 없음'과 'Vulkan 조회 실패'를 구분할 수 있게 사유를 노출한다
   if (!gpuList.length && gpuError) applyGpuErrorLabel(gpuError);
+  notifySelection();
 }
 
 // 슬롯 0 라벨에만 조회 실패 사유를 표시/해제한다. 슬롯 전체를 다시 그리지 않는
@@ -94,6 +120,7 @@ function onGpuCheckboxChanged(clicked) {
     clicked.checked = true;                     // 최소 하나의 GPU는 선택되어야 한다
     log("최소 하나의 GPU는 선택되어야 합니다.");
   }
+  notifySelection();                            // 선택이 바뀌면 백엔드·분할 드롭다운을 다시 계산한다
 }
 
 function checkedGpuCount() {
@@ -171,6 +198,7 @@ export function applyGpuConfig(data) {
       if (chk) chk.checked = false;
     }
   }
+  notifySelection();
 }
 
 // save_config용 GPU 수집 (gpu_panel.collect_gpu_settings 줄 192~229).

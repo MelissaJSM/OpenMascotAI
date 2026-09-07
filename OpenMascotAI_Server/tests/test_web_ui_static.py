@@ -141,8 +141,8 @@ def test_character_tab_has_no_legacy_variable_hint():
 def test_js_modules_have_balanced_brackets():
     """Node가 없는 환경의 최소 문법 가드 — 문자열·템플릿·주석을 걷어낸 뒤 괄호 균형만 본다."""
     for rel in ("api.js", "main.js", "tabs/character.js", "tabs/library.js", "tabs/llm.js",
-                "tabs/llm/model_select.js", "tabs/llm/model_paths.js",
-                "tabs/memory.js",
+                "tabs/llm/gpu.js", "tabs/llm/model_select.js", "tabs/llm/model_paths.js",
+                "tabs/memory.js", "tabs/monitoring.js",
                 "tabs/ttsfilter.js", "tabs/ttsfilter/aux_gpu.js", "tabs/ttsfilter/ref_audio.js",
                 "tabs/ttsfilter/util.js", "tabs/update.js"):
         src = _read(rel)
@@ -256,3 +256,32 @@ def test_ttsfilter_no_longer_owns_the_memory_toggle():
     src = _read("tabs/ttsfilter.js")
     for needle in ("MEMORY_ENABLE", "MEMORY_SUMMARY_ENABLE", "tf-memory"):
         assert needle not in src, f"{needle} 잔존 — 기억 탭으로 이동했다"
+
+
+def test_llm_tab_has_backend_and_split_mode_controls():
+    src = _read("tabs/llm.js")
+    for needle in ('id="llm-backend"', 'value="auto"', 'value="vulkan"', 'value="cuda"',
+                   'id="llm-split-mode"', 'value="layer"', 'value="row"',
+                   "BACKEND:", "SPLIT_MODE:", 'has("BACKEND")', 'has("SPLIT_MODE")',
+                   "cuda_supported", "llm-backend-active", 'on("status"'):
+        assert needle in src, f"{needle} 누락"
+
+
+def test_gpu_module_exposes_nvidia_selection_helpers():
+    src = _read("tabs/llm/gpu.js")
+    for needle in ("export function checkedGpus", "export function allCheckedNvidia",
+                   "0x10DE", "onSelectionChanged"):
+        assert needle in src, f"{needle} 누락"
+
+
+def test_library_tab_has_cuda_row():
+    src = _read("tabs/library.js")
+    for needle in ('"LlamaCppCuda"', "llama_installed_builds", "cuda_availability",
+                   "setLlamaTitles", "llama.cpp (CUDA"):
+        assert needle in src, f"{needle} 누락"
+    assert "TODO(Task 12)" not in src
+
+
+def test_monitoring_tab_shows_llm_backend_label():
+    src = _read("tabs/monitoring.js")
+    assert 'id="st-llm-backend"' in src and "llm_backend" in src

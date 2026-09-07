@@ -6,7 +6,8 @@
 //   · 진행 상황은 서버가 소유한다 — 이 파일은 렌더와 이벤트 배선만 한다
 //     (Core/manager/downloads.py의 download_progress payload를 그대로 반영)
 //   · human_bytes/human_time은 Ui/utils.py 줄 14~54의 JS 포팅 (아래에 그대로 둔다)
-//   · llama.cpp 행 제목 규칙은 Ui/download_controller.py 줄 173~180과 동일
+//   · llama.cpp 행 제목(Vulkan·CUDA 2행)은 설치 상태·CUDA 판정에 따라 동적이다
+//     (setLlamaTitles — Ui/download_controller.py 줄 173~180 + 스펙 2026-09-07 §3-5)
 // 모듈 계약: init(state)만 — 다운로드 탭은 config와 무관하므로
 // applyConfig/collectConfig는 두지 않는다.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -15,13 +16,12 @@ import { on } from "../ws.js";
 import { appendLog } from "./monitoring.js";
 
 // 필수 파일 7행 — 제목은 Ui/untitled.ui의 해당 QGroupBox title 그대로 (Asr·Speaker는 신규).
-// LlamaCpp는 설치 여부에 따라 동적으로 정해지므로 여기 두지 않는다 (llamaTitle 참고).
+// LlamaCpp·LlamaCppCuda는 설치 여부·CUDA 가용성에 따라 동적으로 정해지므로 여기 두지
+// 않는다 (setLlamaTitles 참고).
 const ESSENTIAL_KEYS = ["LlamaCpp", "LlamaCppCuda", "GptSoVits", "Ffmpeg", "Emotion", "Asr", "Speaker"];
 const QAT_KEYS = ["Gemma4_e2b", "Gemma4_e4b", "Gemma4_12b", "Gemma4_26b_a4b", "Gemma4_31b"];
 
 const ROW_TITLES = {
-  // TODO(Task 12): 동적 제목(setLlamaTitles)으로 대체
-  LlamaCppCuda: "llama.cpp (CUDA · NVIDIA 전용 선택 항목)",
   GptSoVits: "GptSoVits (TTS 구동/모델)",
   Ffmpeg: "FFmpeg (윈도우 전용 · 오디오 처리)",
   Emotion: "감정분석 모델",
@@ -94,10 +94,10 @@ export function init(state) {
 
   // 제목은 전부 textContent로 세운다 (innerHTML에 서버발 문자열을 절대 넣지 않는다).
   for (const key of ESSENTIAL_KEYS.concat(QAT_KEYS)) {
-    if (key === "LlamaCpp") continue;
+    if (key === "LlamaCpp" || key === "LlamaCppCuda") continue;
     setTitle(key, ROW_TITLES[key]);
   }
-  setLlamaTitle(state && state.llama_installed_build);
+  setLlamaTitles(state);
 
   // LoRA 행 제목·툴팁은 서버 페이로드 그대로 — textContent/title 속성으로만 싣는다(innerHTML 금지).
   for (const item of loraItems(state)) {
@@ -161,20 +161,30 @@ function setTitle(key, text) {
   if (el) el.textContent = text;
 }
 
-// ── llama.cpp 행 제목 규칙 (Ui/download_controller.py 줄 173~180과 동일) ────────
-function setLlamaTitle(build) {
-  setTitle("LlamaCpp", build
-    ? `llama.cpp (Vulkan) — ${build} 설치됨`
+// ── llama.cpp 행 제목 규칙 — Vulkan은 기존 규칙, CUDA는 설치 빌드·판정 버전·불가 사유 (스펙 2026-09-07 §3-5)
+function setLlamaTitles(state) {
+  const builds = (state && state.llama_installed_builds) || {};
+  const vk = builds.vulkan || (state && state.llama_installed_build);
+  setTitle("LlamaCpp", vk
+    ? `llama.cpp (Vulkan) — ${vk} 설치됨`
     : "llama.cpp (Vulkan) — 항상 최신 버전을 받습니다");
+  const avail = (state && state.cuda_availability) || {};
+  if (builds.cuda) {
+    setTitle("LlamaCppCuda", `llama.cpp (CUDA ${builds.cuda_version}) — ${builds.cuda} 설치됨`);
+  } else if (avail.version) {
+    setTitle("LlamaCppCuda", `llama.cpp (CUDA ${avail.version}) — 선택 · NVIDIA 전용, 항상 최신 버전을 받습니다`);
+  } else {
+    setTitle("LlamaCppCuda", `llama.cpp (CUDA) — ${avail.reason || "사용 불가"}`);
+  }
 }
 
 // 설치 완료가 보고된 뒤에는 파일시스템을 다시 스캔해야 정확한 빌드 번호를 알 수 있다.
 // status_text를 파싱해 빌드 번호를 뽑아내는 대신, GET /api/state를 다시 불러
-// downloads.llama_installed_build()(binaries.find_installed 스캔)가 계산한 값을 그대로 쓴다.
-async function refreshLlamaTitle() {
+// downloads.llama_installed_builds()(binaries.find_installed 스캔)가 계산한 값을 그대로 쓴다.
+async function refreshLlamaTitles() {
   try {
     const state = await api.get("/api/state");
-    setLlamaTitle(state && state.llama_installed_build);
+    setLlamaTitles(state);
   } catch (err) {
     log(`[llama.cpp] 설치 상태 재조회 실패: ${err.message}`, "log-error");
   }
@@ -256,8 +266,8 @@ function onDownloadProgress(payload) {
 
   // llama.cpp 설치 완료 보고 → 제목을 다시 계산해야 하므로 상태를 재조회한다
   // (status_text 문자열 파싱이 아니라 done && "설치 완료" 포함 여부만 트리거로 쓴다).
-  if (payload.key === "LlamaCpp" && payload.done
+  if ((payload.key === "LlamaCpp" || payload.key === "LlamaCppCuda") && payload.done
       && typeof payload.status_text === "string" && payload.status_text.includes("설치 완료")) {
-    refreshLlamaTitle();
+    refreshLlamaTitles();
   }
 }
