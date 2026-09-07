@@ -17,6 +17,7 @@
 import ctypes
 import logging
 import sys
+import uuid as _uuid
 from typing import Any, Dict, List, Optional
 
 from Core.hardware import vram_usage
@@ -307,7 +308,7 @@ def _query_device(dev, index: int) -> Dict[str, Any]:
     반환: {"name": str, "device_type": int,
            "heaps": [(size_bytes, is_device_local)],
            "uuid": bytes|None, "luid": bytes|None, "pci": str|None,
-           "vendor_id": int, "device_id": int}"""
+           "vendor_id": int, "device_id": int, "driver_version": int}"""
     props = _VkPhysicalDeviceProperties()
     _vk.vkGetPhysicalDeviceProperties(dev, ctypes.byref(props))
 
@@ -342,7 +343,8 @@ def _query_device(dev, index: int) -> Dict[str, Any]:
     return {"name": props.deviceName.decode("utf-8", errors="replace"),
             "device_type": int(props.deviceType), "heaps": heaps,
             "uuid": uuid, "luid": luid, "pci": pci,
-            "vendor_id": int(props.vendorID), "device_id": int(props.deviceID)}
+            "vendor_id": int(props.vendorID), "device_id": int(props.deviceID),
+            "driver_version": int(props.driverVersion)}
 
 
 def _build_info(index: int, raw: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -351,12 +353,16 @@ def _build_info(index: int, raw: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     총량은 최대 DEVICE_LOCAL 힙(MB): ReBAR 환경은 DEVICE_LOCAL 힙이 2개
     (실 VRAM + ReBAR성 풀) 잡혀 합산하면 ~19% 과대 계상된다(실측).
     사용량은 여기서 채우지 않는다 — vram_usage(플랫폼 provider)가 채운다.
-    gpu_luid/gpu_vendor_id/gpu_device_id는 onnx_device 매칭 키다."""
+    gpu_luid/gpu_vendor_id/gpu_device_id는 onnx_device 매칭 키다.
+    gpu_uuid는 Vulkan deviceUUID(NVIDIA에서는 CUDA UUID와 동일), gpu_driver_raw는
+    driverVersion 원시값이다 — CUDA_VISIBLE_DEVICES=GPU-<uuid> 지정과 드라이버
+    판정(Core/hardware/nvidia_driver.py)에 쓴다."""
     if raw["device_type"] == VK_PHYSICAL_DEVICE_TYPE_CPU:
         return None
     total = max((size for size, device_local in raw["heaps"] if device_local),
                 default=0)
     luid = raw.get("luid")
+    dev_uuid = raw.get("uuid")
     return {
         "gpu_id": index,
         "gpu_name": raw["name"],
@@ -365,6 +371,8 @@ def _build_info(index: int, raw: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         "gpu_luid": int.from_bytes(luid, "little") if luid else None,
         "gpu_vendor_id": int(raw.get("vendor_id") or 0),
         "gpu_device_id": int(raw.get("device_id") or 0),
+        "gpu_uuid": str(_uuid.UUID(bytes=bytes(dev_uuid))) if dev_uuid else None,
+        "gpu_driver_raw": int(raw.get("driver_version") or 0),
     }
 
 

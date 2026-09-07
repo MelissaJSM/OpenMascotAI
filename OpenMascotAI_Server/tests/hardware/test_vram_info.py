@@ -289,3 +289,22 @@ def test_luid_none_when_missing(fake_vulkan):
 
     assert info["gpu_luid"] is None
     assert info["gpu_vendor_id"] == 0x10DE
+
+
+def test_build_info_exposes_uuid_and_driver_raw():
+    """CUDA 가시성(GPU-<uuid>)·드라이버 판정 재료 — Vulkan deviceUUID와 driverVersion을 그대로 내보낸다."""
+    import Core.hardware.gpu_info as gi
+    raw = {"name": "RTX", "device_type": 2, "heaps": [(8 << 30, True)],
+           "uuid": bytes(range(16)), "luid": None, "pci": None,
+           "vendor_id": 0x10DE, "device_id": 0x2684, "driver_version": (580 << 22) | (88 << 14)}
+    info = gi._build_info(0, raw)
+    assert info["gpu_uuid"] == "00010203-0405-0607-0809-0a0b0c0d0e0f"
+    assert info["gpu_driver_raw"] == (580 << 22) | (88 << 14)
+
+
+def test_build_info_uuid_none_when_absent():
+    import Core.hardware.gpu_info as gi
+    raw = {"name": "X", "device_type": 2, "heaps": [(1 << 30, True)],
+           "uuid": None, "luid": None, "pci": None, "vendor_id": 0, "device_id": 0}
+    info = gi._build_info(0, raw)
+    assert info["gpu_uuid"] is None and info["gpu_driver_raw"] == 0
