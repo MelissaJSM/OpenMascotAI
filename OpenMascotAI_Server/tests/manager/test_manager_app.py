@@ -73,6 +73,9 @@ def make_client(tmp_path, monkeypatch):
     monkeypatch.setattr(server_config, "reload", lambda path=None: None)
     # create_app이 전역을 덮어쓰므로 원복 대상으로 등록해 둔다
     monkeypatch.setattr(server_config, "DOWNLOAD_DIR", server_config.DOWNLOAD_DIR)
+    # 실 Lib/LlamaCpp에 설치된 빌드가 있으면 /api/state의 llama_installed_builds가
+    # 개발 PC 상태에 오염된다 — tmp로 돌려 항상 "미설치"에서 시작하게 한다.
+    monkeypatch.setattr(server_config, "LIB_DIR", str(tmp_path / "Lib"))
     for mod in ("Core.manager.supervisor", "Core.manager.managed_process",
                 "Core.manager.supervisor_launch"):
         monkeypatch.setattr(f"{mod}.force_free_port", lambda port, retries=2: True)
@@ -126,6 +129,21 @@ def test_state_endpoint(tmp_path, monkeypatch):
         assert body["version"] == __version__
         assert "llama_installed_build" in body
         assert body["gpu"]["list"] == []
+        assert body["cuda_supported"] == (body["platform"] == "Windows")
+        assert body["cuda_availability"] == {"version": None, "reason": "NVIDIA GPU 없음"}
+        assert body["llama_installed_builds"] == {"vulkan": None, "cuda": None, "cuda_version": ""}
+        assert body["status"]["llm_backend"] == {"active": None, "label": "", "reason": ""}
+
+
+def test_state_reports_cuda_availability_from_gpu_list(tmp_path, monkeypatch):
+    """CUDA 가용성은 GPU 목록의 NVIDIA 드라이버 버전에서 산출된다 (스펙 2026-09-07 §5-2)."""
+    gpus = [{"gpu_id": 0, "gpu_name": "RTX", "gpu_total": 1, "gpu_used": 0,
+             "gpu_vendor_id": 0x10DE, "gpu_driver_raw": 581 << 22, "gpu_uuid": "u"}]
+    with make_client(tmp_path, monkeypatch) as c:
+        monkeypatch.setattr(gpu_info, "get_all_vram_info", lambda: gpus)
+        body = c.get("/api/state").json()
+    assert body["cuda_availability"] == {"version": "13.3", "reason": ""}
+    assert body["gpu"]["list"][0]["gpu_name"] == "RTX"
 
 
 def test_state_carries_lora_items_for_library_tab(tmp_path, monkeypatch):

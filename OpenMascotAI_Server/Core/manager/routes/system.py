@@ -11,6 +11,7 @@ from fastapi import APIRouter, HTTPException
 
 import Core.hardware.gpu_info as gpu_info
 import Core.runtime.server_config as server_config
+from Core.hardware import nvidia_driver
 from Core.__version__ import __version__
 from Core.LlamaCpp.autoselect import describe_model_folder, is_under, list_model_folders
 from Core.manager import browse, concept_gen
@@ -28,12 +29,18 @@ def build_router(ctx: ManagerContext) -> APIRouter:
     @router.get("/api/state")
     async def get_state():
         infos = await asyncio.to_thread(gpu_info.get_all_vram_info)
-        build = await asyncio.to_thread(downloads.llama_installed_build)
+        builds = await asyncio.to_thread(downloads.llama_installed_builds)
+        avail = nvidia_driver.cuda_availability(infos)
         return {
             "status": supervisor.snapshot(),
             "downloads": downloads.snapshot(),
             "gpu": ctx.gpu_payload(infos),
-            "llama_installed_build": build,
+            "llama_installed_build": builds["vulkan"],     # 기존 호환 (Vulkan)
+            "llama_installed_builds": builds,
+            # cuda_supported/cuda_availability/llama_installed_builds는 LLM 탭 백엔드
+            # 드롭다운과 라이브러리 탭 CUDA 행 표시용 (스펙 2026-09-07 §5-2·§5-3).
+            "cuda_supported": platform.system() == "Windows",
+            "cuda_availability": {"version": avail.version, "reason": avail.reason},
             "cpu_count": os.cpu_count(),
             "platform": platform.system(),
             "version": __version__,
