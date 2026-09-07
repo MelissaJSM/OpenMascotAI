@@ -1052,7 +1052,7 @@ def test_startup_check_logs_success_summary(monkeypatch, caplog):
     from Core.manager import startup_checks
     from Core.manager.log_bus import SUCCESS_LEVEL
 
-    monkeypatch.setattr(startup_checks, "build_essential_registry", lambda: [])
+    monkeypatch.setattr(startup_checks, "build_essential_registry", lambda **kw: [])
     monkeypatch.setattr(startup_checks, "check_essential_files", lambda items: [
         CheckResult("Emotion", "감정분석 모델", "ok"),
         CheckResult("Speaker", "화자 인식 모델", "ok"),
@@ -1069,7 +1069,7 @@ def test_startup_check_reports_problems(monkeypatch, caplog):
     from Core.runtime.essential_check import CheckResult
     from Core.manager import startup_checks
 
-    monkeypatch.setattr(startup_checks, "build_essential_registry", lambda: [])
+    monkeypatch.setattr(startup_checks, "build_essential_registry", lambda **kw: [])
     monkeypatch.setattr(startup_checks, "check_essential_files", lambda items: [
         CheckResult("Emotion", "감정분석 모델", "ok"),
         CheckResult("GptSoVits", "GptSoVits (TTS)", "missing"),
@@ -1091,7 +1091,7 @@ def test_startup_check_missing_detail_is_appended(monkeypatch, caplog):
     from Core.runtime.essential_check import CheckResult
     from Core.manager import startup_checks
 
-    monkeypatch.setattr(startup_checks, "build_essential_registry", lambda: [])
+    monkeypatch.setattr(startup_checks, "build_essential_registry", lambda **kw: [])
     monkeypatch.setattr(startup_checks, "check_essential_files", lambda items: [
         CheckResult("GptSoVits", "GptSoVits (TTS)", "missing",
                     "다운로드 산출물 없음 (리포 기본 파일만 있음) — 필수 파일 탭에서 받으세요"),
@@ -1106,7 +1106,7 @@ def test_startup_check_missing_detail_is_appended(monkeypatch, caplog):
 def test_startup_check_swallows_exception(monkeypatch, caplog):
     from Core.manager import startup_checks
 
-    monkeypatch.setattr(startup_checks, "build_essential_registry", lambda: [])
+    monkeypatch.setattr(startup_checks, "build_essential_registry", lambda **kw: [])
     monkeypatch.setattr(startup_checks, "check_essential_files",
                         lambda items: (_ for _ in ()).throw(RuntimeError("boom")))
     caplog.set_level(logging.INFO, logger=startup_checks.logger.name)
@@ -1122,7 +1122,7 @@ def test_llamacpp_update_check_warns_on_newer(monkeypatch, caplog):
     monkeypatch.setattr(startup_checks.releases, "fetch_latest_release",
                         lambda: SimpleNamespace(build="b9999"))
     monkeypatch.setattr(startup_checks.binaries, "find_installed",
-                        lambda d, s: SimpleNamespace(build="b1000", exe_path="x"))
+                        lambda d, s, backend: SimpleNamespace(build="b1000", exe_path="x"))
     caplog.set_level(logging.INFO, logger=startup_checks.logger.name)
     startup_checks.log_llamacpp_update_check()
 
@@ -1153,7 +1153,7 @@ def test_startup_check_skipped_is_excluded_from_total_and_warns(monkeypatch, cap
     from Core.manager import startup_checks
     from Core.manager.log_bus import SUCCESS_LEVEL
 
-    monkeypatch.setattr(startup_checks, "build_essential_registry", lambda: [])
+    monkeypatch.setattr(startup_checks, "build_essential_registry", lambda **kw: [])
     monkeypatch.setattr(startup_checks, "check_essential_files", lambda items: [
         CheckResult("Emotion", "감정분석 모델", "ok"),
         CheckResult("Ffmpeg", "FFmpeg", "skipped",
@@ -1174,7 +1174,7 @@ def test_startup_check_ok_with_residue_detail_logs_info(monkeypatch, caplog):
     from Core.runtime.essential_check import CheckResult
     from Core.manager import startup_checks
 
-    monkeypatch.setattr(startup_checks, "build_essential_registry", lambda: [])
+    monkeypatch.setattr(startup_checks, "build_essential_registry", lambda **kw: [])
     monkeypatch.setattr(startup_checks, "check_essential_files", lambda items: [
         CheckResult("GptSoVits", "GptSoVits (TTS)", "ok",
                     "이전 다운로드/해제가 중단된 흔적(.part/.tmp)이 있습니다."),
@@ -1199,7 +1199,7 @@ def test_llamacpp_update_check_up_to_date_logs_success(monkeypatch, caplog,
     monkeypatch.setattr(startup_checks.releases, "fetch_latest_release",
                         lambda: SimpleNamespace(build=latest))
     monkeypatch.setattr(startup_checks.binaries, "find_installed",
-                        lambda d, s: SimpleNamespace(build=installed, exe_path="x"))
+                        lambda d, s, backend: SimpleNamespace(build=installed, exe_path="x"))
     caplog.set_level(logging.DEBUG, logger=startup_checks.logger.name)
     startup_checks.log_llamacpp_update_check()
 
@@ -1215,7 +1215,8 @@ def test_llamacpp_update_check_not_installed_is_silent(monkeypatch, caplog):
 
     monkeypatch.setattr(startup_checks.releases, "fetch_latest_release",
                         lambda: SimpleNamespace(build="b9999"))
-    monkeypatch.setattr(startup_checks.binaries, "find_installed", lambda d, s: None)
+    monkeypatch.setattr(startup_checks.binaries, "find_installed",
+                        lambda d, s, backend: None)
     caplog.set_level(logging.DEBUG, logger=startup_checks.logger.name)
     startup_checks.log_llamacpp_update_check()
 
@@ -1231,7 +1232,7 @@ def test_llamacpp_update_check_unparseable_build_logs_debug_only(monkeypatch, ca
     monkeypatch.setattr(startup_checks.releases, "fetch_latest_release",
                         lambda: SimpleNamespace(build="master-abc"))
     monkeypatch.setattr(startup_checks.binaries, "find_installed",
-                        lambda d, s: SimpleNamespace(build="weird", exe_path="x"))
+                        lambda d, s, backend: SimpleNamespace(build="weird", exe_path="x"))
     caplog.set_level(logging.DEBUG, logger=startup_checks.logger.name)
     startup_checks.log_llamacpp_update_check()
 
@@ -1248,7 +1249,7 @@ def test_llamacpp_update_check_swallows_worker_exception(monkeypatch, caplog):
     monkeypatch.setattr(startup_checks.releases, "fetch_latest_release",
                         lambda: SimpleNamespace(build="b9999"))
 
-    def boom(d, s):
+    def boom(d, s, backend):
         raise RuntimeError("scan exploded")
     monkeypatch.setattr(startup_checks.binaries, "find_installed", boom)
     caplog.set_level(logging.DEBUG, logger=startup_checks.logger.name)
@@ -1268,13 +1269,55 @@ def test_llamacpp_update_check_normalizes_non_windows_os(monkeypatch):
     monkeypatch.setattr(startup_checks.releases, "fetch_latest_release",
                         lambda: SimpleNamespace(build="b9999"))
 
-    def spy(save_dir, system):
-        seen["system"] = system
+    def spy(save_dir, system, backend):
+        seen.setdefault("system", system)
+        seen.setdefault("backends", []).append(backend.name)
         return None
     monkeypatch.setattr(startup_checks.binaries, "find_installed", spy)
     startup_checks.log_llamacpp_update_check()
 
     assert seen["system"] == "Linux"
+    assert seen["backends"] == ["vulkan"]   # 리눅스에는 CUDA 프리빌드가 없다
+
+
+def test_llamacpp_update_check_reports_each_backend_once(monkeypatch, caplog):
+    """설치된 백엔드마다 한 줄씩 — CUDA는 여러 버전이 깔려 있어도 가장 높은 것 하나만 보고한다
+    (스펙 2026-09-07 §3-5)."""
+    from types import SimpleNamespace
+
+    from Core.manager import startup_checks
+
+    monkeypatch.setattr(startup_checks.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(startup_checks.releases, "fetch_latest_release",
+                        lambda: SimpleNamespace(build="b9999"))
+    monkeypatch.setattr(startup_checks.binaries, "find_installed",
+                        lambda d, s, backend: SimpleNamespace(build="b1000", exe_path="x"))
+    caplog.set_level(logging.DEBUG, logger=startup_checks.logger.name)
+    startup_checks.log_llamacpp_update_check()
+
+    lines = [r.message for r in caplog.records if "[업데이트]" in r.message]
+    assert len(lines) == 2
+    assert "(Vulkan)" in lines[0] and "(CUDA 13.3)" in lines[1]   # CUDA는 높은 버전 하나만
+
+
+def test_llamacpp_update_check_reports_cuda_even_if_vulkan_absent(monkeypatch, caplog):
+    """Vulkan 미설치라고 조기 반환하지 않는다 — CUDA만 깔린 PC도 안내를 받는다."""
+    from types import SimpleNamespace
+
+    from Core.manager import startup_checks
+
+    monkeypatch.setattr(startup_checks.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(startup_checks.releases, "fetch_latest_release",
+                        lambda: SimpleNamespace(build="b9999"))
+    monkeypatch.setattr(
+        startup_checks.binaries, "find_installed",
+        lambda d, s, backend: (None if backend.name == "vulkan"
+                               else SimpleNamespace(build="b1000", exe_path="x")))
+    caplog.set_level(logging.DEBUG, logger=startup_checks.logger.name)
+    startup_checks.log_llamacpp_update_check()
+
+    lines = [r.message for r in caplog.records if "[업데이트]" in r.message]
+    assert len(lines) == 1 and "(CUDA 13.3)" in lines[0]
 
 
 def test_startup_checks_run_in_background_daemon_thread(tmp_path, monkeypatch):

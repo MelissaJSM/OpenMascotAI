@@ -3,7 +3,8 @@
 # 모델 다운로드에 필요한 정보(Hugging Face 리포지토리 ID)를 관리하는 레지스트리입니다.
 # Gemma4 QAT 단일본(사이즈당 1항목: E2B/E4B/12B/26B-A4B/31B)으로 구성되어 있습니다.
 # url_map 값은 GGUF 변환/업로드가 완료되는 대로 채워집니다 (빈 문자열 = 미업로드).
-# 필수 파일(llama.cpp/GptSoVits/감정분석/음성인식/화자인식) 레지스트리도 이 파일이 담당합니다.
+# 필수 파일(llama.cpp Vulkan·CUDA/GptSoVits/감정분석/음성인식/화자인식) 레지스트리도
+# 이 파일이 담당합니다.
 # llama.cpp는 고정 URL 대신 kind="latest_release"로 표시되며, 실제 최신 릴리즈
 # 조회·다운로드는 Core/LlamaCpp/releases.py가 클릭 시점에 수행합니다.
 # ──────────────────────────────────────────────────────────────────────────────
@@ -13,6 +14,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional
 
 import Core.runtime.server_config as server_config
+from Core.hardware import nvidia_driver
 
 
 @dataclass(frozen=True)
@@ -80,23 +82,38 @@ class EssentialItem:
     enabled: bool = True       # False면 다운로드 불가 — UI는 버튼 비활성 + 사유 표시
     disabled_reason: str = ""  # 비활성 사유 (상태 라벨에 표시)
     files: tuple = ()   # kind="hf_files": source 리포에서 받을 파일명 목록
+    cuda_version: str = ""     # kind="latest_release"의 CUDA 항목: 받을 CUDA 버전 ("12.4"/"13.3")
 
 
-def build_essential_registry(system: Optional[str] = None) -> List[EssentialItem]:
-    """현재 OS에 맞는 필수 파일 6종을 돌려준다.
+def build_essential_registry(system: Optional[str] = None, gpus=None) -> List[EssentialItem]:
+    """현재 OS에 맞는 필수 파일 7종(llama.cpp Vulkan·CUDA, GptSoVits, ffmpeg, 감정, ASR, 화자)을 돌려준다.
 
     llama.cpp는 kind="latest_release" — 다운로드 클릭 시점에 GitHub 최신 릴리즈를
-    조회해 현재 OS의 Vulkan 아카이브를 받는다 (Core/LlamaCpp/releases.py).
+    조회해 현재 OS의 아카이브를 받는다 (Core/LlamaCpp/releases.py).
     기동 시 binaries.resolve_server_binary()가 Lib/LlamaCpp/ 스캔으로 최고 빌드를
     찾으므로 받은 파일명과 항상 정합한다.
+    llama.cpp (CUDA)는 Windows + NVIDIA 감지 + 드라이버 기준 충족(cuda_availability)일 때만
+    enabled — 그 외에는 사유와 함께 비활성. gpus는 gpu_info.get_all_vram_info() 결과이며
+    None이면 NVIDIA 없음으로 취급한다(호출부가 명시적으로 넘긴다).
     ffmpeg은 윈도우 전용 — 다른 OS는 enabled=False로 내려가 UI에서 비활성 표시된다.
     """
     system = system or platform.system()
     lib = server_config.LIB_DIR
+    if system != "Windows":
+        cuda_enabled, cuda_reason, cuda_version = False, "Windows 전용 (리눅스는 CUDA 프리빌드 없음)", ""
+    else:
+        avail = nvidia_driver.cuda_availability(gpus or [])
+        cuda_enabled, cuda_reason, cuda_version = avail.version is not None, avail.reason, avail.version or ""
     return [
         EssentialItem(
             key="LlamaCpp", kind="latest_release", source="",
             save_dir=os.path.join(lib, "LlamaCpp"),
+        ),
+        # CUDA 본체는 Vulkan과 같은 Lib/LlamaCpp/ 아래에 나란히 설치된다(백엔드별 하위 폴더).
+        EssentialItem(
+            key="LlamaCppCuda", kind="latest_release", source="",
+            save_dir=os.path.join(lib, "LlamaCpp"),
+            enabled=cuda_enabled, disabled_reason=cuda_reason, cuda_version=cuda_version,
         ),
         EssentialItem(
             key="GptSoVits", kind="direct_archive",

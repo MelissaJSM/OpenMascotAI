@@ -58,10 +58,10 @@ def test_emotion_moved_out_of_model_registry():
     assert "Router" not in registry.items
 
 
-def test_essential_registry_has_six_items_in_order():
+def test_essential_registry_has_seven_items_in_order():
     items = build_essential_registry(system="Windows")
     assert [i.key for i in items] == \
-        ["LlamaCpp", "GptSoVits", "Ffmpeg", "Emotion", "Asr", "Speaker"]
+        ["LlamaCpp", "LlamaCppCuda", "GptSoVits", "Ffmpeg", "Emotion", "Asr", "Speaker"]
 
 
 def test_ffmpeg_item_is_windows_only():
@@ -80,9 +80,10 @@ def test_ffmpeg_item_is_windows_only():
 
 
 def test_non_ffmpeg_items_are_always_enabled():
+    """Ffmpeg(윈도우 전용)·LlamaCppCuda(NVIDIA 전용)만 조건부 — 나머지는 항상 받을 수 있다."""
     for system in ("Windows", "Linux"):
         for item in build_essential_registry(system=system):
-            if item.key != "Ffmpeg":
+            if item.key not in ("Ffmpeg", "LlamaCppCuda"):
                 assert item.enabled, f"{item.key} ({system})"
 
 
@@ -119,7 +120,7 @@ def test_real_registry_passes_essential_check():
     from Core.runtime.essential_check import check_essential_files
     results = check_essential_files(build_essential_registry(system="Windows"),
                                     system="Windows")
-    assert len(results) == 6
+    assert len(results) == 7
 
 
 def test_hf_items_use_server_load_paths():

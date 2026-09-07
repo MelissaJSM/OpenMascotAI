@@ -21,7 +21,7 @@ def test_registry_importable_from_core():
     assert len(reg.items) == 5 and all(k.startswith("Gemma4_") for k in reg.items)
     items = build_essential_registry(system="Windows")
     assert [i.key for i in items] == \
-        ["LlamaCpp", "GptSoVits", "Ffmpeg", "Emotion", "Asr", "Speaker"]
+        ["LlamaCpp", "LlamaCppCuda", "GptSoVits", "Ffmpeg", "Emotion", "Asr", "Speaker"]
 
 
 def test_frontend_row_keys_match_registry():
@@ -92,3 +92,35 @@ def test_lora_rows_come_from_state_not_hardcoded_keys():
     assert "lora_items" in source
     for needle in ('id="lib-subtab-lora"', 'id="lib-view-lora"', '"lora"]', "LORA_KEY_RE"):
         assert needle in source, f"{needle} 누락"
+
+
+# ── llama.cpp CUDA 항목 (스펙 2026-09-07 §3-5) ────────────────────────────────
+def _nv(major):
+    return {"gpu_id": 0, "gpu_name": "RTX", "gpu_vendor_id": 0x10DE,
+            "gpu_driver_raw": (major << 22), "gpu_uuid": "u"}
+
+
+def test_cuda_item_enabled_only_on_windows_with_supported_driver():
+    from Core.manager.registry import build_essential_registry
+    win = {i.key: i for i in build_essential_registry(system="Windows", gpus=[_nv(581)])}
+    item = win["LlamaCppCuda"]
+    assert item.enabled and item.kind == "latest_release" and item.cuda_version == "13.3"
+    assert item.save_dir == win["LlamaCpp"].save_dir
+
+    old = {i.key: i for i in build_essential_registry(system="Windows", gpus=[_nv(500)])}["LlamaCppCuda"]
+    assert not old.enabled and old.disabled_reason == "NVIDIA 드라이버 528.33 이상 필요 (현재 500.00)"
+
+    amd = {i.key: i for i in build_essential_registry(system="Windows", gpus=[{"gpu_vendor_id": 0x1002}])}["LlamaCppCuda"]
+    assert not amd.enabled and amd.disabled_reason == "NVIDIA GPU 없음"
+
+    linux = {i.key: i for i in build_essential_registry(system="Linux", gpus=[_nv(581)])}["LlamaCppCuda"]
+    assert not linux.enabled and "Windows 전용" in linux.disabled_reason
+
+    none = {i.key: i for i in build_essential_registry(system="Windows")}["LlamaCppCuda"]
+    assert not none.enabled          # gpus 미지정 = NVIDIA 없음으로 취급
+
+
+def test_cuda_item_follows_vulkan_item_in_order():
+    from Core.manager.registry import build_essential_registry
+    keys = [i.key for i in build_essential_registry(system="Windows", gpus=[_nv(581)])]
+    assert keys[:2] == ["LlamaCpp", "LlamaCppCuda"]

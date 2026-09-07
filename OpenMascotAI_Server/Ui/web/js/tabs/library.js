@@ -14,12 +14,13 @@ import { api } from "../api.js";
 import { on } from "../ws.js";
 import { appendLog } from "./monitoring.js";
 
-// 필수 파일 6행 — 제목은 Ui/untitled.ui의 해당 QGroupBox title 그대로 (Asr·Speaker는 신규).
+// 필수 파일 7행 — 제목은 Ui/untitled.ui의 해당 QGroupBox title 그대로 (Asr·Speaker는 신규).
 // LlamaCpp는 설치 여부에 따라 동적으로 정해지므로 여기 두지 않는다 (llamaTitle 참고).
-const ESSENTIAL_KEYS = ["LlamaCpp", "GptSoVits", "Ffmpeg", "Emotion", "Asr", "Speaker"];
+const ESSENTIAL_KEYS = ["LlamaCpp", "LlamaCppCuda", "GptSoVits", "Ffmpeg", "Emotion", "Asr", "Speaker"];
 const QAT_KEYS = ["Gemma4_e2b", "Gemma4_e4b", "Gemma4_12b", "Gemma4_26b_a4b", "Gemma4_31b"];
 
 const ROW_TITLES = {
+  LlamaCppCuda: "llama.cpp (CUDA · NVIDIA 전용 선택 항목)",
   GptSoVits: "GptSoVits (TTS 구동/모델)",
   Ffmpeg: "FFmpeg (윈도우 전용 · 오디오 처리)",
   Emotion: "감정분석 모델",

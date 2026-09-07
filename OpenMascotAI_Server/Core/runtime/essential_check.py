@@ -1,22 +1,23 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/runtime/essential_check.py
-# 기동 시 필수 파일(llama.cpp/GptSoVits/ffmpeg/감정분석/음성인식/화자인식) 설치 상태 점검.
+# 기동 시 필수 파일(llama.cpp Vulkan/GptSoVits/ffmpeg/감정분석/음성인식/화자인식) 설치 상태 점검.
+# llama.cpp (CUDA)는 선택 항목이라 미설치도 'skipped'로 보고해 기동을 막지 않는다.
 # 키 파일 존재만 검사한다 (네트워크·전체 CRC 없음 — 수십 ms).
 # llama.cpp는 설치 빌드를 스캔으로 판정한다(고정 버전 상수 없음).
 # EssentialItem은 덕 타이핑으로 받는다 (Core→Ui 역방향 의존 금지).
 # ──────────────────────────────────────────────────────────────────────────────
 import os
 import platform
-import re
 import shutil
 from dataclasses import dataclass
 from typing import List, Optional
 
-from Core.LlamaCpp import binaries
+from Core.LlamaCpp import backends, binaries
 
 # 로그 표시용 한국어 이름
 _LABELS = {
     "LlamaCpp": "llama.cpp (Vulkan)",
+    "LlamaCppCuda": "llama.cpp (CUDA)",   # 버전이 있으면 _check_item에서 "(CUDA 13.3)"으로 바뀐다
     "GptSoVits": "GptSoVits (TTS)",
     "Ffmpeg": "FFmpeg",
     "Emotion": "감정분석 모델",
@@ -33,9 +34,8 @@ _KEY_FILES = {
 _GPTSOVITS_KEY_FILE = "api_v2.py"
 _GPTSOVITS_ZIP_MARKER = ("GPT_SoVITS", "text")   # 다운로드 zip에서만 오는 디렉터리
 
-# 받다 만 llama.cpp 아카이브(.part) 잔재 탐지 — OS/빌드 무관
-_LLAMA_PART_RE = re.compile(
-    r"^llama-b\d+-bin-(?:win|ubuntu)-vulkan-x64\.(?:zip|tar\.gz)\.part\Z")
+# 받다 만 llama.cpp 아카이브(.part) 잔재 — 백엔드·OS 무관 (backends.LLAMA_PART_RE 단일 출처)
+_LLAMA_PART_RE = backends.LLAMA_PART_RE
 
 
 @dataclass(frozen=True)
@@ -83,6 +83,17 @@ def check_essential_files(items, system: Optional[str] = None) -> List[CheckResu
 # 항목별 판정
 # ──────────────────────────────────────────────────────────────
 def _check_item(item, label: str, system: str) -> CheckResult:
+    # CUDA는 선택 항목 — 비활성 사유(NVIDIA 없음/구 드라이버)를 그대로 알리고,
+    # 활성이어도 미설치는 기동을 막지 않는다. 일반 enabled 처리보다 먼저 본다.
+    if item.key == "LlamaCppCuda":
+        version = getattr(item, "cuda_version", "") or ""
+        if version:
+            label = f"llama.cpp (CUDA {version})"
+        if not getattr(item, "enabled", True):
+            return CheckResult(item.key, label, "skipped",
+                               getattr(item, "disabled_reason", "") or "")
+        return _check_llamacpp(item, label, system, backends.cuda(version), optional=True)
+
     if not getattr(item, "enabled", True):
         # 비활성 항목은 현재 ffmpeg뿐 — 시스템 ffmpeg 존재만 안내한다
         if item.key == "Ffmpeg" and shutil.which("ffmpeg") is None:
@@ -91,7 +102,7 @@ def _check_item(item, label: str, system: str) -> CheckResult:
         return CheckResult(item.key, label, "skipped")
 
     if item.key == "LlamaCpp":
-        return _check_llamacpp(item, label, system)
+        return _check_llamacpp(item, label, system, backends.VULKAN)
     if item.key == "GptSoVits":
         return _check_gptsovits(item, label)
     if item.key in _KEY_FILES:
@@ -101,19 +112,26 @@ def _check_item(item, label: str, system: str) -> CheckResult:
     return _check_model_dir(item, label)
 
 
-def _check_llamacpp(item, label: str, system: str) -> CheckResult:
+def _check_llamacpp(item, label: str, system: str, backend, optional: bool = False) -> CheckResult:
     """스캔으로 찾은 최고 빌드 기준: 해제된 llama-server 또는 열리는 아카이브면 정상.
 
     (다운로드 시 즉시 해제되며, 수동 배치 아카이브는 기동 시 resolve_server_binary()가 해제한다.)
+    optional=True(CUDA)는 미설치를 'skipped'(선택 항목)로 보고해 기동을 막지 않는다.
     """
     check_system = system if system == "Windows" else "Linux"  # Windows 외는 Linux 규칙
-    installed = binaries.find_installed(item.save_dir, check_system)
+    if not backend.supported(check_system):
+        return CheckResult(item.key, label, "skipped",
+                           f"{check_system}에는 {backend.label} 프리빌드가 없습니다")
+    installed = binaries.find_installed(item.save_dir, check_system, backend)
     residue = ("이전 다운로드가 중단된 흔적(.part)이 있습니다."
                if _llama_part_exists(item.save_dir) else "")
 
     if installed is None:
         if residue:
             return CheckResult(item.key, label, "damaged", "받다 만 파일(.part)만 있습니다")
+        if optional:
+            return CheckResult(item.key, label, "skipped",
+                               "선택 항목 — 미설치 (NVIDIA면 라이브러리 탭에서 받을 수 있습니다)")
         return CheckResult(item.key, label, "missing")
 
     detail = " — ".join(x for x in (f"설치 빌드: {installed.build}", residue) if x)

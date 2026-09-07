@@ -16,12 +16,13 @@ class _Item:
     """EssentialItem 대역 (덕 타이핑 — key/save_dir/extract_dir/source/enabled만 사용)."""
 
     def __init__(self, key, save_dir, extract_dir="",
-                 source="https://example.com/x.zip", enabled=True):
+                 source="https://example.com/x.zip", enabled=True, cuda_version=""):
         self.key = key
         self.save_dir = save_dir
         self.extract_dir = extract_dir
         self.source = source
         self.enabled = enabled
+        self.cuda_version = cuda_version
 
 
 def _one(items, system="Windows"):
@@ -160,6 +161,56 @@ def test_llamacpp_linux_unreadable_targz_damaged(tmp_path):
     result = _one([item], system="Linux")
     assert result.status == "damaged"
     assert "열리지" in result.detail
+
+
+# ── LlamaCppCuda (선택 항목, 스펙 2026-09-07 §3-5) ───────────────────────────
+
+def _cuda_item(tmp_path, enabled=True, reason=""):
+    d = tmp_path / "LlamaCpp"
+    d.mkdir(exist_ok=True)
+    item = _Item("LlamaCppCuda", str(d), source="", enabled=enabled, cuda_version="13.3")
+    item.disabled_reason = reason
+    return item
+
+
+def test_cuda_ok_when_exe_and_cudart_marker_exist(tmp_path):
+    item = _cuda_item(tmp_path)
+    d = tmp_path / "LlamaCpp" / "bin" / "win-cuda-13.3-b10830"
+    d.mkdir(parents=True)
+    (d / "llama-server.exe").write_text("exe")
+    (d / "cudart64_13.dll").write_text("rt")
+    r = _one([item])
+    assert r.status == "ok" and r.label == "llama.cpp (CUDA 13.3)" and "b10830" in r.detail
+
+
+def test_cuda_missing_is_optional_not_blocking(tmp_path):
+    """미설치 CUDA는 'skipped'(선택 항목) — 기동 점검 요약의 문제 건수에 들어가지 않는다."""
+    r = _one([_cuda_item(tmp_path)])
+    assert r.status == "skipped" and "선택" in r.detail
+
+
+def test_cuda_disabled_reports_reason(tmp_path):
+    r = _one([_cuda_item(tmp_path, enabled=False, reason="NVIDIA GPU 없음")])
+    assert r.status == "skipped" and r.detail == "NVIDIA GPU 없음"
+
+
+def test_cuda_part_residue_detected(tmp_path):
+    item = _cuda_item(tmp_path)
+    (tmp_path / "LlamaCpp" / "cudart-llama-bin-win-cuda-13.3-x64.zip.part").write_text("x")
+    r = _one([item])
+    assert r.status == "damaged" and ".part" in r.detail
+
+
+def test_cuda_on_linux_is_skipped_without_scanning(tmp_path):
+    """리눅스에는 CUDA 프리빌드가 없다 — 활성 항목이 흘러들어와도 스캔하지 않고 skipped."""
+    r = _one([_cuda_item(tmp_path)], system="Linux")
+    assert r.status == "skipped" and "프리빌드가 없습니다" in r.detail
+
+
+def test_vulkan_part_regex_still_covers_cuda_body_residue(tmp_path):
+    item = _llama_item(tmp_path)
+    (tmp_path / "LlamaCpp" / "llama-b1-bin-win-cuda-12.4-x64.zip.part").write_text("x")
+    assert ec._llama_part_exists(item.save_dir)
 
 
 # ── 해제형 (GptSoVits / Ffmpeg) ───────────────────────────────────────

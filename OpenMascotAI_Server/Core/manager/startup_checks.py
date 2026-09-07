@@ -9,8 +9,9 @@ import logging
 import os
 import platform
 
+import Core.hardware.gpu_info as gpu_info
 import Core.runtime.server_config as server_config
-from Core.LlamaCpp import binaries, releases
+from Core.LlamaCpp import backends, binaries, releases
 from Core.runtime.essential_check import check_essential_files
 from Core.manager.log_bus import SUCCESS_LEVEL
 from Core.manager.registry import build_essential_registry
@@ -22,7 +23,13 @@ logger = logging.getLogger("system.manager.startup")
 def log_essential_check() -> None:
     """필수 파일 상태를 점검해 로그창에 알린다. 실패해도 기동은 계속."""
     try:
-        results = check_essential_files(build_essential_registry())
+        # CUDA 항목의 활성 여부는 GPU 목록(NVIDIA·드라이버)으로 정해진다.
+        # 열거가 실패해도 점검 전체를 접지 않고 "NVIDIA 없음"으로 떨어뜨린다.
+        try:
+            gpus = gpu_info.get_all_vram_info()
+        except Exception:
+            gpus = []
+        results = check_essential_files(build_essential_registry(gpus=gpus))
 
         checked = [r for r in results if r.status != "skipped"]
         ok_count = sum(1 for r in checked if r.status == "ok")
@@ -71,25 +78,33 @@ def log_llamacpp_update_check() -> None:
     try:
         system = platform.system()
         check_system = system if system == "Windows" else "Linux"  # essential_check와 동일 규칙
-        installed = binaries.find_installed(
-            os.path.join(server_config.LIB_DIR, "LlamaCpp"), check_system)
-        if installed is None:
-            return  # 미설치 — 필수 파일 점검이 이미 안내했다
-
-        current = releases.build_number(installed.build)
+        base = os.path.join(server_config.LIB_DIR, "LlamaCpp")
         newest = releases.build_number(latest.build)
-        if current is None or newest is None:
-            logger.debug(f"[업데이트] 빌드 번호 비교 불가 "
-                         f"(설치 {installed.build}, 최신 {latest.build})")
-            return
-        if newest > current:
-            logger.warning(f"[업데이트] llama.cpp 새 버전 {latest.build} 출시 "
-                           f"(현재 {installed.build}) — 라이브러리 탭 → 필수 파일에서 "
-                           f"다운로드하세요")
-        else:
-            # SUCCESS 레벨 — 로그창에서 초록 계열로 표시된다 (필수 파일 점검 요약과 동일)
-            logger.log(SUCCESS_LEVEL,
-                       f"[업데이트] llama.cpp 최신 버전입니다 ({installed.build})")
+        targets = [backends.VULKAN] + list(backends.cuda_backends(check_system))
+        reported_cuda = False
+        for backend in targets:
+            if not backend.supported(check_system):
+                continue
+            if backend.name == "cuda" and reported_cuda:
+                continue
+            installed = binaries.find_installed(base, check_system, backend)
+            if installed is None:
+                continue  # 미설치 — 필수 파일 점검이 이미 안내했다
+            if backend.name == "cuda":
+                reported_cuda = True     # 설치된 가장 높은 CUDA 버전 하나만 보고
+            current = releases.build_number(installed.build)
+            if current is None or newest is None:
+                logger.debug(f"[업데이트] 빌드 번호 비교 불가 "
+                             f"({backend.label}: 설치 {installed.build}, 최신 {latest.build})")
+                continue
+            if newest > current:
+                logger.warning(f"[업데이트] llama.cpp ({backend.label}) 새 버전 {latest.build} 출시 "
+                               f"(현재 {installed.build}) — 라이브러리 탭 → 필수 파일에서 "
+                               f"다운로드하세요")
+            else:
+                # SUCCESS 레벨 — 로그창에서 초록 계열로 표시된다 (필수 파일 점검 요약과 동일)
+                logger.log(SUCCESS_LEVEL,
+                           f"[업데이트] llama.cpp ({backend.label}) 최신 버전입니다 ({installed.build})")
     except Exception:
         logger.exception("[업데이트] llama.cpp 업데이트 확인 중 오류")
 
