@@ -56,7 +56,8 @@ def env(monkeypatch):
     monkeypatch.setattr(server_config.LLM, "CONTEXT", 8192)
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)     # 오디오 없이 문장 프레임만 검증
     monkeypatch.setattr(chat, "analyze_emotion", lambda text: "neutral")
-    monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx: ([], ""))
+    monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx, **kw: ([], ""))
+    monkeypatch.setattr(chat.context_guard, "measure_prompt_tokens", lambda *a, **k: None)
     monkeypatch.setattr(chat.llm_prompts, "build_jarvis_chat_messages",
                         lambda *a, **k: [{"role": "system", "content": "sys"},
                                          {"role": "user", "content": a[0]}])
@@ -72,8 +73,13 @@ def env(monkeypatch):
     # / ("error", Exception) — 이 지점에서 예외를 던진다
     turns = []
 
+    seen, measured = [], []
+
     def fake_stream_jarvis_turn(messages, tools, use_think=False, image_paths=None,
-                                extra_prompt_tokens=0, use_lora=False, cancel=None):
+                                extra_prompt_tokens=0, use_lora=False, cancel=None,
+                                measured_prompt_tokens=None):
+        seen.append(([dict(m) for m in messages], list(tools or [])))
+        measured.append(measured_prompt_tokens)
         script = turns.pop(0)
         for item in script:
             if cancel is not None and cancel.is_set():
@@ -86,7 +92,7 @@ def env(monkeypatch):
             yield item
 
     monkeypatch.setattr(chat.llm_handler, "stream_jarvis_turn", fake_stream_jarvis_turn)
-    return SimpleNamespace(turns=turns, logged=logged)
+    return SimpleNamespace(turns=turns, logged=logged, seen=seen, measured=measured)
 
 
 def _run(ws, data, conn_key="c1", during=None):
@@ -333,7 +339,7 @@ def test_req_id_echoed_on_jarvis_turn(env):
 
 def test_cancel_during_prepare_skips_llm_jarvis(env, monkeypatch):
     """스펙 §4-2 — 도구 컨텍스트 준비 중 취소 → LLM 스크립트 미소비, superseded 프레임."""
-    def fetch_and_cancel(db, tok, ctx):
+    def fetch_and_cancel(db, tok, ctx, **kw):
         assert stream_sessions.cancel("c1") is True
         return ([], "")
 
@@ -406,3 +412,51 @@ def test_server_tool_normal_and_timeout(monkeypatch):
         return res
 
     assert asyncio.run(slow()) == {"ok": False, "error": "timeout"}
+
+
+# ── 컨텍스트 가드 배선 (스펙 2026-09-07 §2-5) ─────────────────────────────
+
+def test_guard_runs_before_every_llm_call_and_drops_history(env, monkeypatch):
+    """도구 왕복 1회 = LLM 호출 2회 → 가드 2회(측정 3회). 두 번째 측정만 초과시키면 두 번째 호출의
+    messages에서 가장 오래된 히스토리 쌍이 빠지고, 측정값이 stream_jarvis_turn에 전달된다."""
+    # 쌍당 ≈ 80 휴리스틱 토큰 — 초과분(10×1.3)이 한 쌍 안에서 해소되게 길이를 준다
+    hist = [{"role": "user", "content": "옛날 질문" * 25}, {"role": "assistant", "content": "옛날 답" * 25},
+            {"role": "user", "content": "최근 질문" * 25}, {"role": "assistant", "content": "최근 답" * 25}]
+    monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx, **kw: (list(hist), ""))
+    monkeypatch.setattr(chat.llm_prompts, "build_jarvis_chat_messages",
+                        lambda text, logs, *a, **k: [{"role": "system", "content": "sys"}, *logs,
+                                                     {"role": "user", "content": text}])
+    measurements = iter([1000, 7690, 1000])   # 2차: 한도 8192-512=7680 초과 10       # 1차 이내, 2차 초과→드롭→재측정 이내
+    measured_seen = []
+    monkeypatch.setattr(chat.context_guard, "measure_prompt_tokens",
+                        lambda msgs, tools, think: measured_seen.append(len(msgs)) or next(measurements))
+    env.turns.append([("message", _msg("", [("get_volume", {})]))])
+    env.turns.append([("content", "볼륨은 30이에요."), ("message", _msg("볼륨은 30이에요."))])
+    ws = FakeWebSocket()
+
+    async def resolve():
+        req = await ws.next_request()
+        tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": True, "output": "30"})
+
+    _run(ws, {"text": "볼륨 알려줘", "jarvis": _jarvis()}, during=resolve)
+    assert len(measured_seen) == 3
+    first, second = env.seen[0][0], env.seen[1][0]
+    assert any(m["content"].startswith("옛날 질문") for m in first)
+    assert not any(m["content"].startswith("옛날 질문") for m in second)
+    assert any(m["content"].startswith("최근 질문") for m in second)
+    assert env.measured == [1000, 1000]
+
+
+def test_guard_passes_view_reserve_to_fetch_chat_context(env, monkeypatch):
+    """_prepare_tool_context는 CONTEXT 원값 + view_reserve_tokens(tools 추정)를 넘긴다(스펙 §3-3)."""
+    seen = {}
+
+    def fake_fetch(db, tok, ctx, **kw):
+        seen.update(ctx=ctx, **kw)
+        return [], ""
+
+    monkeypatch.setattr(chat.memory, "fetch_chat_context", fake_fetch)
+    env.turns.append([("content", "안녕!"), ("message", _msg("안녕!"))])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "안녕", "jarvis": _jarvis()})
+    assert seen["ctx"] == 8192 and seen["view_reserve_tokens"] > 0

@@ -49,7 +49,8 @@ def env(monkeypatch):
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)
     monkeypatch.setattr(server_config.LLM, "CHAT_WEB_TOOLS", True)
     monkeypatch.setattr(chat, "analyze_emotion", lambda text: "neutral")
-    monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx: ([], ""))
+    monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx, **kw: ([], ""))
+    monkeypatch.setattr(chat.context_guard, "measure_prompt_tokens", lambda *a, **k: None)
     monkeypatch.setattr(chat.llm_prompts, "build_web_chat_messages",
                         lambda *a, **k: [{"role": "system", "content": "sys+web"},
                                          {"role": "user", "content": a[0]}])
@@ -77,7 +78,8 @@ def env(monkeypatch):
     tool_msgs = []      # 각 호출 시점 messages 안의 tool 결과 페이로드 목록
 
     def fake_stream_jarvis_turn(messages, tools, use_think=False, image_paths=None,
-                                extra_prompt_tokens=0, use_lora=False, cancel=None):
+                                extra_prompt_tokens=0, use_lora=False, cancel=None,
+                                measured_prompt_tokens=None):
         seen.append(([t["function"]["name"] for t in (tools or [])], use_lora))
         images.append(list(image_paths or []))
         tool_msgs.append([json.loads(m["content"]) for m in messages if m.get("role") == "tool"])
@@ -314,7 +316,8 @@ def test_prepare_tool_context_web_only_uses_the_real_builder(monkeypatch):
 
     monkeypatch.setattr(server_config.LLM, "CONTEXT", 8192)
     monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나", raising=False)
-    monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx: ([], ""))
+    monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx, **kw: ([], ""))
+    monkeypatch.setattr(chat.context_guard, "measure_prompt_tokens", lambda *a, **k: None)
     ws = FakeWebSocket()
 
     ctx = asyncio.run(chat._prepare_tool_context(ws, "오늘 환율 알려줘", False, [], {},
@@ -332,7 +335,7 @@ def test_legacy_non_streaming_web_only_runs_the_tool_without_a_phrase(env, monke
     seen = []
 
     def fake_run_jarvis_turn(messages, tools, use_think=False, image_paths=None,
-                             extra_prompt_tokens=0, use_lora=False):
+                             extra_prompt_tokens=0, use_lora=False, measured_prompt_tokens=None):
         seen.append(([t["function"]["name"] for t in (tools or [])], use_lora))
         return replies.pop(0)
 

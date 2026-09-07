@@ -37,7 +37,8 @@ def env(monkeypatch):
     monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", True, raising=False)
     monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", False)
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 1)
-    monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx: ([], ""))
+    monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx, **kw: ([], ""))
+    monkeypatch.setattr(chat.context_guard, "measure_prompt_tokens", lambda *a, **k: None)
 
     emotions = []       # analyze_emotion 호출 기록 (인자)
     emo_queue = ["happy", "sad"]    # 첫 문장 → happy, 전문 재분석 → sad

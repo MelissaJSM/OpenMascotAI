@@ -15,6 +15,7 @@ from types import SimpleNamespace
 
 from fastapi import WebSocket
 
+import Core.ai.context_guard as context_guard
 import Core.ai.jarvis_tools as jarvis_tools
 import Core.ai.llm_handler as llm_handler
 import Core.ai.llm_prompts as llm_prompts
@@ -734,10 +735,11 @@ async def _prepare_tool_context(websocket: WebSocket, text: str,
     await websocket.send_json({"op": "status", "stage": "fetch_context"})
     db = DatabaseManager()
     try:
-        # tools 정의가 프롬프트를 먹는 만큼 대화 컨텍스트 예산에서 미리 뺀다.
+        # DB 트리밍 예산은 모드와 무관하게 CONTEXT 기준. tools 정의가 먹는 몫은 뷰 예약으로만 넘겨
+        # 프롬프트 뷰에서 더 잘라낸다 — 자비스 턴이 DB 경계를 옮기던 부수 효과 제거(스펙 2026-09-07 §2-8).
         recent_logs, memory_block = await asyncio.to_thread(
-            memory.fetch_chat_context, db, llm_handler.GLOBAL_TOKENIZER,
-            max(512, _context_tokens() - tools_tokens)
+            memory.fetch_chat_context, db, llm_handler.GLOBAL_TOKENIZER, _context_tokens(),
+            view_reserve_tokens=tools_tokens,
         )
     finally:
         db.close()
@@ -762,7 +764,20 @@ async def _prepare_tool_context(websocket: WebSocket, text: str,
                            confirm_wait=confirm_wait, use_lora=use_lora,
                            tools=tools, tools_tokens=tools_tokens,
                            valid_paths=valid_paths, messages=messages,
+                           history_pairs=len(recent_logs) // 2,   # 컨텍스트 가드가 떨굴 수 있는 쌍 수
                            turn_cache=turn_cache, web_only=web_only)
+
+
+async def _guard_context(ctx, use_tools, use_think, image_paths):
+    """도구 루프의 매 LLM 호출 직전 — 실측으로 프롬프트를 슬롯 컨텍스트에 맞춘다(스펙 2026-09-07 §2-5).
+    ctx.messages·ctx.history_pairs를 갱신하고 측정 토큰(또는 None)을 돌려준다. 첫 호출뿐 아니라 도구
+    결과로 자란 뒤의 호출도 같은 코드로 잡는다. 측정(HTTP 2회)은 별도 스레드에서."""
+    ctx.messages, ctx.history_pairs, measured = await asyncio.to_thread(
+        functools.partial(
+            context_guard.fit_messages_to_context, ctx.messages, ctx.history_pairs,
+            tools=use_tools or None, use_think=use_think, context_tokens=_context_tokens(),
+            n_images=len(image_paths or []), tokenizer=llm_handler.GLOBAL_TOKENIZER))
+    return measured
 
 
 async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text: str,
@@ -785,8 +800,8 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
         raise
     max_calls, tool_timeout, confirm_wait, use_lora = (
         ctx.max_calls, ctx.tool_timeout, ctx.confirm_wait, ctx.use_lora)
-    tools, tools_tokens, valid_paths, messages, turn_cache = (
-        ctx.tools, ctx.tools_tokens, ctx.valid_paths, ctx.messages, ctx.turn_cache)
+    tools, tools_tokens, valid_paths, turn_cache = (
+        ctx.tools, ctx.tools_tokens, ctx.valid_paths, ctx.turn_cache)
 
     extra_image_paths = []          # capture_screen 결과 — 다음 턴에만 붙이고 바로 지운다
     executed = []                   # [(name, args, ok, error)] — 대화 로그 한 줄 요약용
@@ -801,9 +816,11 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
             # 검색 뒤 마무리 답변도 이미지를 봐야 한다. 자비스는 현행(첫 호출만) 유지.
             keep_images = calls_used == 0 or ctx.web_only
             image_paths = (valid_paths if keep_images else []) + extra_image_paths
+            measured = await _guard_context(ctx, use_tools, use_think, image_paths)
             msg = await asyncio.to_thread(
-                llm_handler.run_jarvis_turn, messages, use_tools, use_think,
-                image_paths or None, tools_tokens if use_tools else 0, use_lora
+                llm_handler.run_jarvis_turn, ctx.messages, use_tools, use_think,
+                image_paths or None, tools_tokens if use_tools else 0, use_lora,
+                measured
             )
             cleanup_temp_images(extra_image_paths)
             extra_image_paths = []
@@ -813,8 +830,8 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
                 final_text = (msg.get("content") or "").strip()
                 break
 
-            messages.append(_assistant_tool_calls_message(msg, calls))
-            messages.extend(await _dispatch_tool_batch(
+            ctx.messages.append(_assistant_tool_calls_message(msg, calls))
+            ctx.messages.extend(await _dispatch_tool_batch(
                 websocket, conn_key, calls, jarvis,
                 (msg.get("content") or "").strip()[:60] or None,
                 tool_timeout, confirm_wait, max_calls - calls_used,
@@ -844,7 +861,7 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
 
 
 async def _consume_jarvis_stream(messages, tools, use_think, image_paths, tools_tokens,
-                                 use_lora, cancel_ev, emitter):
+                                 use_lora, cancel_ev, emitter, measured_prompt_tokens=None):
     """자비스 LLM 1호출을 스트리밍 소비 — 문장은 emitter로 방출, (message, error)를 돌려준다.
     producer/센티널/락 해제 규율은 _handle_chat_streaming과 동일 패턴."""
     q: queue.Queue = queue.Queue()
@@ -854,7 +871,8 @@ async def _consume_jarvis_stream(messages, tools, use_think, image_paths, tools_
         holder = {"msg": None}
         err = None
         gen = llm_handler.stream_jarvis_turn(messages, tools, use_think, image_paths,
-                                             tools_tokens, use_lora, cancel=cancel_ev)
+                                             tools_tokens, use_lora, cancel=cancel_ev,
+                                             measured_prompt_tokens=measured_prompt_tokens)
         try:
             for kind, val in gen:
                 if kind == "content":
@@ -928,9 +946,11 @@ async def _run_jarvis_chat_streaming(websocket: WebSocket, data: dict, conn_key:
                 keep_images = calls_used == 0 or ctx.web_only
                 image_paths = (ctx.valid_paths if keep_images else []) + extra_image_paths
                 seq_before = emitter.seq
+                measured = await _guard_context(ctx, use_tools, use_think, image_paths)
                 msg, turn_err = await _consume_jarvis_stream(
                     ctx.messages, use_tools, use_think, image_paths or None,
-                    ctx.tools_tokens if use_tools else 0, ctx.use_lora, cancel_ev, emitter)
+                    ctx.tools_tokens if use_tools else 0, ctx.use_lora, cancel_ev, emitter,
+                    measured)
                 cleanup_temp_images(extra_image_paths)
                 extra_image_paths = []
                 if cancel_ev.is_set():

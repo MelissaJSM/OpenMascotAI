@@ -61,7 +61,8 @@ def env(monkeypatch):
     monkeypatch.setattr(server_config.LLM, "CONTEXT", 8192)
     monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", False, raising=False)
     monkeypatch.setattr(chat, "analyze_emotion", lambda text: "Neutral")
-    monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx: ([], ""))
+    monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx, **kw: ([], ""))
+    monkeypatch.setattr(chat.context_guard, "measure_prompt_tokens", lambda *a, **k: None)
     monkeypatch.setattr(chat.llm_prompts, "build_jarvis_chat_messages",
                         lambda *a, **k: [{"role": "system", "content": "sys"}, {"role": "user", "content": a[0]}])
     logged = []
@@ -76,8 +77,11 @@ def env(monkeypatch):
     seen_paths = []
     seen_use_lora = []
 
+    seen_measured = []
+
     def fake_turn(messages, tools, use_think=False, image_paths=None, extra_prompt_tokens=0,
-                  use_lora=False):
+                  use_lora=False, measured_prompt_tokens=None):
+        seen_measured.append(measured_prompt_tokens)
         seen_paths.append(list(image_paths or []))
         seen_use_lora.append(use_lora)
         seen_messages.append(([dict(m) for m in messages], list(tools or [])))
@@ -91,7 +95,8 @@ def env(monkeypatch):
     legacy = []
     monkeypatch.setattr(chat, "generate_llm_response", lambda **kw: legacy.append(kw) or "legacy reply")
     return SimpleNamespace(replies=replies, seen=seen_messages, paths=seen_paths,
-                           use_lora=seen_use_lora, logged=logged, legacy=legacy)
+                           use_lora=seen_use_lora, logged=logged, legacy=legacy,
+                           measured=seen_measured)
 
 
 def _run(ws, data, conn_key="c1", resolver=None):
@@ -550,7 +555,7 @@ def test_turn_failure_after_tool_round_reports_error_and_cleans_up(env, monkeypa
     calls = []
 
     def boom_turn(messages, tools, use_think=False, image_paths=None, extra_prompt_tokens=0,
-                  use_lora=False):
+                  use_lora=False, measured_prompt_tokens=None):
         calls.append(list(image_paths or []))
         if len(calls) == 1:
             return _msg("", [("get_volume", {})])
@@ -896,3 +901,33 @@ def test_server_executed_tools_send_no_tool_request_even_with_a_default_say(env,
     _run(ws, {"text": "?", "jarvis": _jarvis()})
     assert ws.requests == [], "서버 실행 도구는 tool_request를 보내지 않는다"
     assert not [m for m in ws.sent if m["op"] == "tool_request"]
+
+
+# ── 컨텍스트 가드 배선 — 레거시(비스트리밍) 루프 (스펙 2026-09-07 §2-5) ────────
+
+def test_guard_runs_before_every_llm_call_legacy(env, monkeypatch):
+    # 쌍당 ≈ 80 휴리스틱 토큰 — 초과분(10×1.3)이 한 쌍 안에서 해소되게 길이를 준다
+    hist = [{"role": "user", "content": "옛날 질문" * 25}, {"role": "assistant", "content": "옛날 답" * 25},
+            {"role": "user", "content": "최근 질문" * 25}, {"role": "assistant", "content": "최근 답" * 25}]
+    monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx, **kw: (list(hist), ""))
+    monkeypatch.setattr(chat.llm_prompts, "build_jarvis_chat_messages",
+                        lambda text, logs, *a, **k: [{"role": "system", "content": "sys"}, *logs,
+                                                     {"role": "user", "content": text}])
+    measurements = iter([1000, 7690, 1000])   # 2차: 한도 8192-512=7680 초과 10
+    monkeypatch.setattr(chat.context_guard, "measure_prompt_tokens",
+                        lambda msgs, tools, think: next(measurements))
+    env.replies.append(_msg("", [("get_volume", {})]))
+    env.replies.append(_msg("볼륨은 30이에요."))
+    ws = FakeWebSocket()
+
+    async def resolver(task):
+        req = await ws.next_request()
+        tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": True, "output": "30"})
+
+    _run(ws, {"text": "볼륨 알려줘", "jarvis": _jarvis()}, resolver=resolver)
+    first, second = env.seen[0][0], env.seen[1][0]
+    assert any(m["content"].startswith("옛날 질문") for m in first)
+    assert not any(m["content"].startswith("옛날 질문") for m in second)
+    assert any(m["content"].startswith("최근 질문") for m in second)
+    assert env.measured == [1000, 1000]
+    assert ws.sent[-1]["op"] == "chat_result" and ws.sent[-1]["llm_response"] == "볼륨은 30이에요."
