@@ -1,4 +1,6 @@
 # Core/LlamaCpp/backend_select.py 커버: 백엔드 결정 표, 가시성 env, 폴백, decide 조립.
+import os
+
 import pytest
 
 from Core.LlamaCpp import backend_select as bs
@@ -217,3 +219,43 @@ def test_decide_damaged_cuda_is_recorded_but_does_not_block_vulkan(tmp_path):
 
     d = bs.decide(str(tmp_path), "Windows", "auto", "0", [_nv(0)], resolve=fake_resolve)
     assert d.backend is VULKAN and d.error == "" and "손상된 아카이브" in d.reason
+
+
+# ── apply_backend_env: 기동 env 조립 (LLM·ASR·컨셉 생성 공용) ─────────────────
+def test_apply_backend_env_replaces_stale_key_and_prepends_binary_env():
+    """가시성 키는 갈아끼우고, 바이너리 env는 기존 값 앞에 os.pathsep으로 붙인다."""
+    base = {"PATH": "P", "CUDA_VISIBLE_DEVICES": "GPU-stale", "LD_LIBRARY_PATH": "/old"}
+    decision = bs.BackendDecision(VULKAN, VK_BIN, "설정")
+    server_bin = ServerBinary("v/llama-server.exe", "v", {"LD_LIBRARY_PATH": "/new"}, VULKAN)
+
+    env = bs.apply_backend_env(base, decision, "0,1", [_nv(0), _nv(1)], server_bin)
+
+    assert env["GGML_VK_VISIBLE_DEVICES"] == "0,1"
+    assert "CUDA_VISIBLE_DEVICES" not in env
+    assert env["LD_LIBRARY_PATH"] == "/new" + os.pathsep + "/old"
+    assert env["PATH"] == "P"
+    assert base["CUDA_VISIBLE_DEVICES"] == "GPU-stale", "원본 env가 변경되었습니다"
+
+
+def test_apply_backend_env_cuda_uses_uuid_and_drops_vulkan_key():
+    base = {"GGML_VK_VISIBLE_DEVICES": "0"}
+    decision = bs.BackendDecision(CUDA, CU_BIN, "자동", True)
+
+    env = bs.apply_backend_env(base, decision, "0", [_nv(0)], CU_BIN)
+
+    assert env["CUDA_VISIBLE_DEVICES"] == "GPU-" + _nv(0)["gpu_uuid"]
+    assert "GGML_VK_VISIBLE_DEVICES" not in env
+
+
+def test_apply_backend_env_propagates_value_error():
+    """UUID 없는 GPU를 CUDA로 지정하면 ValueError를 그대로 올린다 — 정책은 호출자 몫."""
+    decision = bs.BackendDecision(CUDA, CU_BIN, "설정")
+    with pytest.raises(ValueError):
+        bs.apply_backend_env({}, decision, "0", [_nv_no_uuid(0)], CU_BIN)
+
+
+def test_apply_backend_env_empty_csv_leaves_no_visibility_key():
+    decision = bs.BackendDecision(CUDA, CU_BIN, "자동", True)
+    env = bs.apply_backend_env({"A": "1"}, decision, "", [_nv(0)], CU_BIN)
+    assert not [k for k in env if k in bs.VISIBILITY_KEYS]
+    assert env["A"] == "1"

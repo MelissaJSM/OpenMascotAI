@@ -3,6 +3,7 @@
 결정 자체는 순수 함수다(파일시스템 접근은 decide()가 주입받은 resolve로만).
 supervisor(LLM·ASR)와 concept_gen이 같은 결정과 visibility_env를 쓴다 (스펙 2026-09-07 §4).
 """
+import os
 from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Tuple
 
@@ -162,6 +163,23 @@ def visibility_env(decision: BackendDecision, gpu_index_csv: str,
                 f"CUDA로 지정할 수 없습니다")
         uuids.append(f"GPU-{uuid}")
     return {"CUDA_VISIBLE_DEVICES": ",".join(uuids)}
+
+
+def apply_backend_env(base_env: Dict[str, str], decision: BackendDecision, gpu_index_csv: str,
+                      all_gpus: List[dict], server_bin: ServerBinary) -> Dict[str, str]:
+    """기동 env 조립: 사본 → 가시성 키 제거 → visibility_env → 바이너리 env(LD_LIBRARY_PATH 등) 앞에 붙임.
+
+    LLM·ASR·컨셉 생성이 같은 조립 규칙을 쓴다. visibility_env의 ValueError는 그대로
+    전파한다 — 호출자가 정책(경고 후 계속 / 실패)을 정한다. base_env는 바꾸지 않는다.
+    """
+    env = dict(base_env)
+    for key in VISIBILITY_KEYS:
+        env.pop(key, None)
+    env.update(visibility_env(decision, gpu_index_csv, all_gpus))
+    for key, value in (server_bin.env if server_bin is not None else {}).items():
+        prev = env.get(key, "")
+        env[key] = value + (os.pathsep + prev if prev else "")
+    return env
 
 
 def decide(base_dir: str, system: str, setting: str, gpu_index_csv: str, all_gpus: List[dict],

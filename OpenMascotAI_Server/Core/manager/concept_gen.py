@@ -107,8 +107,8 @@ async def _run_generation(messages: list, bus) -> dict:
     api_key = secrets.token_hex(32)
     _publish(bus, "loading", "모델 로드 중")
     try:
-        proc = await _spawn_llama(api_key)
-        await _wait_ready(proc)
+        proc, decision = await _spawn_llama(api_key)
+        await _wait_ready(proc, decision.backend.label, decision.fallback_allowed)
         _publish(bus, "generating", "컨셉 생성 중")
         text = await asyncio.wait_for(
             asyncio.to_thread(_request_completion, messages, api_key), COMPLETE_TIMEOUT_S)
@@ -143,7 +143,10 @@ async def _run_generation(messages: list, bus) -> dict:
 
 
 async def _spawn_llama(api_key: str):
-    """LoRA 없는 최소 구성으로 llama-server 서브프로세스를 띄운다."""
+    """LoRA 없는 최소 구성으로 llama-server 서브프로세스를 띄운다.
+
+    (proc, decision)을 돌려준다 — 백엔드 라벨·자동 CUDA 여부가 로드 실패 진단에 쓰인다.
+    """
     # 무거운 의존은 지연 import — 관리 서버 기동 경로에 얹지 않는다.
     import platform
 
@@ -209,21 +212,29 @@ async def _spawn_llama(api_key: str):
 
     logger.info(f"컨셉 생성용 llama-server 임시 기동 [{decision.backend.label}]: {server_bin.exe_path}")
     try:
-        return await asyncio.create_subprocess_exec(
+        proc = await asyncio.create_subprocess_exec(
             server_bin.exe_path, *args, cwd=server_bin.bin_dir, env=env,
             stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
     except OSError as e:
         raise ConceptGenError(f"llama-server 기동 실패 — {e}")
+    return proc, decision
 
 
-async def _wait_ready(proc):
-    """/health 200까지 폴링. 프로세스가 먼저 죽거나 시간 초과면 실패."""
+async def _wait_ready(proc, label: str = "", auto: bool = False):
+    """/health 200까지 폴링. 프로세스가 먼저 죽거나 시간 초과면 실패.
+
+    label은 실행 백엔드 표시(CUDA 13.3 등), auto는 자동 모드 CUDA 여부다 — 임시
+    구성은 폴백하지 않으므로(스펙 §4-5) 대신 사용자가 직접 백엔드를 바꿀 수 있게 안내한다.
+    """
     url = (f"http://{server_config.PORTS.LLAMA_HOST}:"
            f"{server_config.PORTS.LLAMA_PORT}/health")
     deadline = asyncio.get_running_loop().time() + LOAD_TIMEOUT_S
     while asyncio.get_running_loop().time() < deadline:
         if proc.returncode is not None:
-            raise ConceptGenError("llama-server가 로드 중 종료됐습니다 — 모델·VRAM을 확인하세요")
+            hint = (" (자동 모드입니다 — LLM 탭에서 실행 백엔드를 Vulkan으로 바꿔 보세요)"
+                    if auto else "")
+            raise ConceptGenError(
+                f"llama-server({label})가 로드 중 종료됐습니다 — 모델·VRAM을 확인하세요" + hint)
         ok = await asyncio.to_thread(_health_ok, url)
         if ok:
             return

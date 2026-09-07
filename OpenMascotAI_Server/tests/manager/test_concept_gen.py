@@ -3,6 +3,7 @@
 # 캐릭터 컨셉 자동 생성 — 프롬프트 빌더(순수)·게이트 테스트. llama-server는 띄우지 않는다.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
+from types import SimpleNamespace
 
 import pytest
 
@@ -69,10 +70,13 @@ def test_generate_success_path_spawns_and_cleans_up(monkeypatch, tmp_path):
         def kill(self): killed["n"] += 1
         async def wait(self): return 0
 
-    async def fake_spawn(api_key):
-        return _FakeProc()
+    # _spawn_llama는 (proc, decision)을 돌려준다 — 라벨·자동 여부가 진단에 쓰인다
+    _DECISION = SimpleNamespace(backend=SimpleNamespace(label="Vulkan"), fallback_allowed=False)
 
-    async def fake_wait_ready(proc):
+    async def fake_spawn(api_key):
+        return _FakeProc(), _DECISION
+
+    async def fake_wait_ready(proc, label="", auto=False):
         return None
 
     calls = {"n": 0, "messages": [], "max_tokens": []}
@@ -113,8 +117,11 @@ def test_generate_failure_still_cleans_up(monkeypatch, tmp_path):
         def kill(self): killed["n"] += 1
         async def wait(self): return 0
 
-    async def fake_spawn(api_key): return _FakeProc()
-    async def fake_wait_ready(proc):
+    async def fake_spawn(api_key):
+        return _FakeProc(), SimpleNamespace(backend=SimpleNamespace(label="Vulkan"),
+                                            fallback_allowed=False)
+
+    async def fake_wait_ready(proc, label="", auto=False):
         raise concept_gen.ConceptGenError("로드 실패")
 
     monkeypatch.setattr(concept_gen, "_spawn_llama", fake_spawn)
@@ -175,7 +182,8 @@ def test_spawn_llama_uses_full_context_and_api_key(monkeypatch, tmp_path):
         return SimpleNamespace(returncode=None)
     monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_exec)
 
-    asyncio.run(concept_gen._spawn_llama("test-key"))
+    proc, decision = asyncio.run(concept_gen._spawn_llama("test-key"))
+    assert proc is not None and decision.backend.name == "vulkan"
     args = captured["args"]
     ctx = int(args[args.index("-c") + 1])
     assert ctx == server_args.llm_total_context(4096)   # 슬롯 분할 보정

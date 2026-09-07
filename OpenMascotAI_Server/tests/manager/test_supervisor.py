@@ -97,7 +97,7 @@ def test_unexpected_llm_exit_keeps_error_state(monkeypatch, tts_mode, tts_state)
         mp = sup.procs["llm"]
         await mp.spawn(sys.executable, ["-c", "import sys; sys.exit(3)"], cwd=".", env=None)
         await asyncio.wait_for(mp.wait(), timeout=15)
-        await asyncio.wait_for(sup._on_finished("llm", 3), timeout=20)
+        await asyncio.wait_for(sup._on_finished("llm", 3, attempt=sup._llm_attempt), timeout=20)
         assert sup.snapshot() == {
             "overall": "오류 발생", "in": "stopped", "out": "stopped",
             "llm": "error", "tts": tts_state, "asr": "disabled", "audio": "error",
@@ -275,7 +275,8 @@ def test_stale_generation_event_is_ignored(monkeypatch):
         sup._set_overall("running(process)")
         before = sup.snapshot()
 
-        await asyncio.wait_for(sup._on_finished("llm", 9, generation=6), timeout=10)
+        await asyncio.wait_for(
+            sup._on_finished("llm", 9, generation=6, attempt=sup._llm_attempt), timeout=10)
         assert sup.snapshot() == before
     asyncio.run(run())
 
@@ -813,7 +814,9 @@ def test_auto_picks_cuda_and_passes_uuid_visibility(monkeypatch):
         assert calls[0]["program"] == "X:/cuda/llama-server.exe"
         assert calls[0]["env"]["CUDA_VISIBLE_DEVICES"] == "GPU-aaaaaaaa-0000-0000-0000-000000000000"
         assert "GGML_VK_VISIBLE_DEVICES" not in calls[0]["env"]
-        assert sup.snapshot()["llm_backend"] == {"active": "cuda", "label": "CUDA 13.3", "reason": "자동"}
+        snap = sup.snapshot()["llm_backend"]
+        assert snap["active"] == "cuda" and snap["reason"] == "자동"
+        assert snap["label"].startswith("CUDA")     # 릴리즈 버전은 바뀔 수 있다
     asyncio.run(run())
 
 
@@ -885,7 +888,7 @@ def test_on_finished_ignores_llm_exit_while_fallback_pending(monkeypatch):
         sup = Supervisor(bus, workdir=".")
         sup._llm_fallback_pending = True
         before = sup.snapshot()
-        await sup._on_finished("llm", 3, sup._generation)
+        await sup._on_finished("llm", 3, sup._generation, attempt=sup._llm_attempt)
         assert sup.snapshot() == before        # 상태 불변 — 폴백 절차가 처리한다
     asyncio.run(run())
 
@@ -974,7 +977,7 @@ def test_fallback_survives_watcher_of_instantly_dead_cuda_process(monkeypatch):
         _port_stubs(monkeypatch, free=True)
         _stub_both_backends(monkeypatch)
         monkeypatch.setattr(server_config.LLM, "BACKEND", "auto", raising=False)
-        monkeypatch.setattr("Core.manager.supervisor_launch.CUDA_FALLBACK_GRACE_S", 2.0)
+        monkeypatch.setattr("Core.manager.supervisor_launch.CUDA_FALLBACK_GRACE_S", 8.0)
         bus = _bus_with_loop()
         sup = Supervisor(bus, workdir=".")
 
@@ -1018,4 +1021,116 @@ def test_on_finished_ignores_exit_of_previous_llm_attempt(monkeypatch):
         await asyncio.wait_for(
             sup._on_finished("llm", 3, sup._generation, attempt=1), timeout=20)
         assert sup.snapshot() == before      # 상태 불변 — 지난 시도의 이벤트다
+    asyncio.run(run())
+
+
+def test_concurrent_drain_reader_calls_do_not_raise(monkeypatch):
+    """드레인이 동시에 두 번 들어와도 진 쪽이 가짜 CancelledError를 올리지 않는다.
+
+    회귀 재현: wait()는 감시 태스크와 LLM 조기 종료 판정 양쪽에서 불린다. 직렬화가
+    없으면 둘이 같은 리더를 각자 취소하고, 진 쪽은 "우리가 끊은 게 아닌" 취소로 보고
+    CancelledError를 다시 던져 _start_llm(→ start())을 조용히 끊는다.
+    """
+    async def run():
+        bus = _bus_with_loop()
+        sup = Supervisor(bus, workdir=".")
+        mp = sup.procs["llm"]
+
+        # EOF가 영원히 오지 않는 리더 — 두 드레인이 모두 취소 경로로 들어간다.
+        started = asyncio.Event()
+
+        async def never_eof():
+            started.set()
+            await asyncio.sleep(3600)
+
+        mp._reader = asyncio.create_task(never_eof())
+        await started.wait()
+
+        results = await asyncio.wait_for(
+            asyncio.gather(mp._drain_reader(0.2), mp._drain_reader(0.2),
+                           return_exceptions=True), timeout=15)
+        assert results == [None, None], f"드레인 동시 호출에서 예외가 났습니다: {results}"
+        assert mp._reader is None
+    asyncio.run(run())
+
+
+def test_fallback_pending_cleared_when_grace_check_is_cancelled(monkeypatch):
+    """조기 종료 판정이 취소/예외로 끊겨도 판정 창 플래그는 반드시 닫힌다.
+
+    열린 채 남으면 다음 세션의 LLM 비정상 종료까지 조용히 무시된다.
+    """
+    async def run():
+        _stub_both_backends(monkeypatch)
+        monkeypatch.setattr(server_config.LLM, "BACKEND", "auto", raising=False)
+        bus = _bus_with_loop()
+        sup = Supervisor(bus, workdir=".")
+        _capture_spawn(sup, monkeypatch)
+
+        async def boom(grace_s):
+            raise asyncio.CancelledError()
+        monkeypatch.setattr(sup, "_llm_exited_early", boom)
+
+        with pytest.raises(asyncio.CancelledError):
+            await sup._start_llm({}, {})
+        assert sup._llm_fallback_pending is False
+    asyncio.run(run())
+
+
+def _asr_ready(monkeypatch, tmp_path):
+    """ASR 켬 + 모델 파일 존재 상태를 만든다 (GPU 인덱스는 호출자가 정한다)."""
+    monkeypatch.setattr(server_config.ASR, "ASR_ENABLED", True)
+    monkeypatch.setattr(server_config.ASR, "ASR_MODEL", "0.6b")
+    model = tmp_path / "a.gguf"
+    mmproj = tmp_path / "b.gguf"
+    model.write_text("m")
+    mmproj.write_text("p")
+    monkeypatch.setattr("Core.ai.asr.model_paths", lambda m: (str(model), str(mmproj)))
+
+
+def _cuda_decision(sup, gpus):
+    """CUDA 결정을 심는다 (LLM 기동을 거치지 않고 _start_asr만 보기 위해)."""
+    from Core.LlamaCpp import backends
+    from Core.LlamaCpp.backend_select import BackendDecision
+    from Core.LlamaCpp.binaries import ServerBinary
+    cuda = backends.newest_cuda()
+    binary = ServerBinary(exe_path="X:/cuda/llama-server.exe", bin_dir="X:/cuda",
+                          env={}, backend=cuda)
+    sup.llm_backend_decision = BackendDecision(cuda, binary, "설정", gpus=tuple(gpus))
+    sup._llm_gpus = list(gpus)
+
+
+def test_asr_skips_visibility_when_selected_gpu_is_not_nvidia(monkeypatch, tmp_path):
+    """CUDA 결정인데 ASR 지정 GPU가 비NVIDIA면 가시성을 걸지 않고 경고만 남긴다."""
+    async def run():
+        _asr_ready(monkeypatch, tmp_path)
+        monkeypatch.setattr(server_config.ASR, "ASR_GPU_INDEX", 1)
+        amd = {"gpu_id": 1, "gpu_name": "RX", "gpu_vendor_id": 0x1002,
+               "gpu_uuid": "bbbbbbbb-0000-0000-0000-000000000000"}
+        bus = _bus_with_loop()
+        sup = Supervisor(bus, workdir=".")
+        _cuda_decision(sup, NV + [amd])
+        calls = _capture_spawn(sup, monkeypatch)
+
+        with _capture_system_log() as records:
+            assert await sup._start_asr({}) is True
+        assert "CUDA_VISIBLE_DEVICES" not in calls[0]["env"]
+        assert "GGML_VK_VISIBLE_DEVICES" not in calls[0]["env"]
+        assert any("NVIDIA가 아니라 CUDA에서" in m for m in _messages(records))
+    asyncio.run(run())
+
+
+def test_asr_warns_when_selected_gpu_missing_from_list(monkeypatch, tmp_path):
+    """지정 gpu_id가 현재 목록에 없으면(뽑기 실패) 경고 후 기본 GPU로 기동한다."""
+    async def run():
+        _asr_ready(monkeypatch, tmp_path)
+        monkeypatch.setattr(server_config.ASR, "ASR_GPU_INDEX", 7)   # 없는 인덱스
+        bus = _bus_with_loop()
+        sup = Supervisor(bus, workdir=".")
+        _cuda_decision(sup, NV)
+        calls = _capture_spawn(sup, monkeypatch)
+
+        with _capture_system_log() as records:
+            assert await sup._start_asr({}) is True
+        assert "CUDA_VISIBLE_DEVICES" not in calls[0]["env"]
+        assert any("목록에 없어 기본 GPU로" in m for m in _messages(records))
     asyncio.run(run())

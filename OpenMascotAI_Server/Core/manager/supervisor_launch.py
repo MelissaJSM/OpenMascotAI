@@ -17,6 +17,7 @@ import sys
 
 import Core.hardware.gpu_info as gpu_info
 import Core.runtime.server_config as server_config
+from Core.hardware.nvidia_driver import is_nvidia
 from Core.LlamaCpp import backend_select, gpu_config
 from Core.LlamaCpp.backend_select import BackendDecision
 from Core.LlamaCpp.binaries import ServerBinary, resolve_server_binary
@@ -52,6 +53,8 @@ class SupervisorLaunchMixin:
         → 기동 인자/cwd 구성(_build_llm_invocation) → 프로세스 기동 →
         (자동 CUDA) 조기 종료 판정 → 실패 시 Vulkan 1회 재시도.
         """
+        # 지난 세션의 결정이 상태·ASR로 새지 않게 먼저 비운다 (결정 전 = active None)
+        self.llm_backend_decision = None
         self._set_service("llm", "booting")
         decision = await self._decide_llm_backend()
         if decision is None:
@@ -68,7 +71,9 @@ class SupervisorLaunchMixin:
         llm_api_key = secrets.token_hex(32)
         env["LLAMA_API_KEY"] = llm_api_key   # 메인 서버 env 전용 (env_llm/env_tts/env_asr 사본은 이미 떴다)
 
-        while True:
+        # 시도는 최대 2회다 — 자동 CUDA 1회 + Vulkan 폴백 1회. 폴백 결정은
+        # fallback_allowed=False라 두 번째 시도에서 반드시 루프를 빠져나간다.
+        for _ in range(2):
             self.llm_backend_decision = decision
             server_bin = decision.binary
             llama_args, llm_cwd = self._build_llm_invocation(
@@ -85,19 +90,24 @@ class SupervisorLaunchMixin:
             # 지난 시도(즉사한 CUDA)의 감시자가 뒤늦게 발화하면 _on_finished가 버린다.
             self._llm_attempt += 1
             self._llm_fallback_pending = decision.fallback_allowed
-            if not await self._spawn("llm", server_bin.exe_path, llama_args, llm_cwd, attempt_env):
+            try:
+                if not await self._spawn("llm", server_bin.exe_path, llama_args,
+                                         llm_cwd, attempt_env):
+                    return False
+                if not decision.fallback_allowed:
+                    break
+                cause = await self._llm_exited_early(CUDA_FALLBACK_GRACE_S)
+            finally:
+                # 취소·예외로 빠져나가도 판정 창은 반드시 닫는다 (열린 채 남으면
+                # 다음 세션의 LLM 종료까지 조용히 무시된다).
                 self._llm_fallback_pending = False
-                return False
-            if not decision.fallback_allowed:
-                break
-            cause = await self._llm_exited_early(CUDA_FALLBACK_GRACE_S)
-            self._llm_fallback_pending = False
             if cause is None:
                 break
             logger.warning(f"[LLM] CUDA 기동 실패 — Vulkan으로 재시도합니다 ({cause})")
             # 실패한 CUDA 시도의 출력이 재시도 진단을 오염시키지 않게 링버퍼를 비운다
             self.procs["llm"].pipeline.reset()
             decision = backend_select.fallback_to_vulkan(decision, cause)
+            assert not decision.fallback_allowed, "폴백 결정은 다시 폴백하지 않는다"
             if decision.error:
                 self._fail_llm_binary(decision.error)
                 return False
@@ -109,21 +119,16 @@ class SupervisorLaunchMixin:
     def _llm_attempt_env(self, env_llm: dict, decision: BackendDecision,
                          server_bin: ServerBinary) -> dict:
         """시도별 env: 바탕 env 사본에서 가시성 키를 비우고 결정된 백엔드의 가시성·라이브러리 경로를 얹는다."""
-        attempt_env = dict(env_llm)
-        for key in backend_select.VISIBILITY_KEYS:
-            attempt_env.pop(key, None)
+        gpu_csv = str(server_config.LLM.GPU_INDEX)
         try:
-            attempt_env.update(backend_select.visibility_env(
-                decision, str(server_config.LLM.GPU_INDEX), self._llm_gpus))
+            return backend_select.apply_backend_env(
+                env_llm, decision, gpu_csv, self._llm_gpus, server_bin)
         except ValueError as e:
             # UUID 없는 GPU는 select_backend가 CUDA 자격에서 미리 걸러내므로 도달하지
             # 않는 경로다 — 그래도 기동 자체는 막지 않는다(가시성 제한 없이 전 장치).
             logger.warning(f"GPU 가시성 지정을 생략하고 기동합니다 ({e})")
-        # 리눅스에서는 .so 로딩용 LD_LIBRARY_PATH가 env에 담겨 온다 (기존 값이 있으면 보존해 앞에 붙인다)
-        for key, value in server_bin.env.items():
-            prev = attempt_env.get(key, "")
-            attempt_env[key] = value + (os.pathsep + prev if prev else "")
-        return attempt_env
+            return backend_select.apply_backend_env(
+                env_llm, decision, "", self._llm_gpus, server_bin)
 
     async def _decide_llm_backend(self) -> BackendDecision | None:
         """설치 바이너리(Vulkan·CUDA)를 준비하고 백엔드를 결정한다 — 실패 시 [진단] 로그 후 None."""
@@ -155,6 +160,8 @@ class SupervisorLaunchMixin:
     async def _llm_exited_early(self, grace_s: float) -> str | None:
         """grace_s 동안 LLM 프로세스가 죽으면 원인 한 줄(마지막 출력 또는 종료 코드)을, 살아남으면 None."""
         mp = self.procs["llm"]
+        if mp.proc is None:      # 기동 자체가 없었다 (방어 — 정상 경로에선 오지 않는다)
+            return "프로세스 없음"
         loop = asyncio.get_running_loop()
         deadline = loop.time() + grace_s
         while True:
@@ -348,19 +355,7 @@ class SupervisorLaunchMixin:
             return False
 
         # GPU 지정: LLM과 같은 백엔드의 가시성 env (자식 프로세스별 사본이라 충돌 없음)
-        env_asr = dict(env_base)
-        for key in backend_select.VISIBILITY_KEYS:
-            env_asr.pop(key, None)
-        asr_idx = int(server_config.ASR.ASR_GPU_INDEX)
-        if asr_idx >= 0:
-            try:
-                env_asr.update(backend_select.visibility_env(decision, str(asr_idx), self._llm_gpus))
-            except ValueError as e:
-                logger.warning(f"ASR 지정 GPU(gpu_id={asr_idx})를 {decision.backend.label}에서 쓸 수 없어 "
-                               f"기본 GPU로 기동합니다 ({e})")
-        for key, value in server_bin.env.items():
-            prev = env_asr.get(key, "")
-            env_asr[key] = value + (os.pathsep + prev if prev else "")
+        env_asr = self._asr_env(env_base, decision, server_bin)
 
         asr_args = build_asr_args(model_path=model_path, mmproj_path=mmproj_path)
         logger.info(f"ASR 시작: {server_bin.exe_path} {' '.join(asr_args)}")
@@ -369,6 +364,42 @@ class SupervisorLaunchMixin:
             return False
         logger.info("[ASR] 프로세스 시작됨")
         return True
+
+    def _asr_env(self, env_base: dict, decision: BackendDecision,
+                 server_bin: ServerBinary) -> dict:
+        """ASR 기동 env — LLM과 같은 백엔드의 가시성 규칙을 ASR 지정 GPU에 적용한다.
+
+        지정 GPU를 그 백엔드로 쓸 수 없으면(비NVIDIA/UUID 없음/목록에 없음) 경고만
+        남기고 가시성 제한 없이(기본 GPU) 기동한다 — ASR 때문에 전체 기동을 막지 않는다.
+        """
+        asr_idx = int(server_config.ASR.ASR_GPU_INDEX)
+        if asr_idx < 0:                      # 자동 선택 — 가시성 제한 없음
+            return backend_select.apply_backend_env(env_base, decision, "",
+                                                    self._llm_gpus, server_bin)
+
+        gpu_csv = str(asr_idx)
+        if decision.backend.name == "cuda":
+            # CUDA는 NVIDIA만 쓴다 — 다른 벤더를 지정했으면 여기서 걸러야 UUID가
+            # 있는 AMD/Intel 장치가 엉뚱하게 CUDA_VISIBLE_DEVICES로 나가지 않는다.
+            picked = backend_select.selected_gpus(gpu_csv, self._llm_gpus)
+            if picked and not is_nvidia(picked[0]):
+                logger.warning(f"ASR 지정 GPU(gpu_id={asr_idx})는 NVIDIA가 아니라 CUDA에서 "
+                               f"쓸 수 없습니다 — 기본 GPU로 기동합니다")
+                gpu_csv = ""
+
+        try:
+            env_asr = backend_select.apply_backend_env(env_base, decision, gpu_csv,
+                                                       self._llm_gpus, server_bin)
+        except ValueError as e:
+            logger.warning(f"ASR 지정 GPU(gpu_id={asr_idx})를 {decision.backend.label}에서 쓸 수 없어 "
+                           f"기본 GPU로 기동합니다 ({e})")
+            return backend_select.apply_backend_env(env_base, decision, "",
+                                                    self._llm_gpus, server_bin)
+
+        if gpu_csv and not any(k in env_asr for k in backend_select.VISIBILITY_KEYS):
+            # 가시성 키가 하나도 안 붙었다 = 지정 인덱스가 현재 GPU 목록에 없다
+            logger.warning(f"ASR 지정 GPU(gpu_id={asr_idx})가 목록에 없어 기본 GPU로 기동합니다")
+        return env_asr
 
     async def _start_main(self, env: dict, pyexe: str) -> bool:
         """메인 서버 기동 (FastAPI) + DB에서 서버 설정 로드."""

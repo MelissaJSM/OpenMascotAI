@@ -215,10 +215,10 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
     async def _watch(self, name: str, generation: int, attempt: int = -1):
         mp = self.procs[name]
         rc = await mp.wait()
-        await self._on_finished(name, rc, generation, attempt)
+        await self._on_finished(name, rc, generation, attempt=attempt)
 
-    async def _on_finished(self, name: str, code: int, generation: int | None = None,
-                           attempt: int = -1):
+    async def _on_finished(self, name: str, code: int, generation: int | None = None, *,
+                           attempt: int):
         # 출력 flush는 mp.wait()의 리더 드레인이 이미 끝냈다 (원본 _flush_pending_output 대응).
         mp = self.procs[name]
         prefix = {"main": "[Main]", "llm": "[LLM]", "tts": "[TTS]",

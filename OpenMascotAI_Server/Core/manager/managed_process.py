@@ -51,6 +51,11 @@ class ManagedProcess:
         # 우리(또는 이전 드레인)가 끊어둔 리더 태스크. 그 태스크가 돌려주는
         # CancelledError는 "호출자가 취소당한 것"이 아니므로 삼켜야 한다.
         self._reader_cancelled_by_us: asyncio.Task | None = None
+        # 드레인 직렬화. wait()가 여러 곳에서 동시에 불릴 수 있고(감시 태스크와
+        # LLM 조기 종료 판정), 둘이 겹치면 진 쪽이 "우리가 끊은 게 아닌" 취소로
+        # 보고 가짜 CancelledError를 올려 기동 전체를 조용히 끊는다.
+        # (asyncio.Lock은 최초 사용 시점의 루프에 바인딩되므로 여기서 만들어도 된다.)
+        self._drain_lock = asyncio.Lock()
 
     @property
     def alive(self) -> bool:
@@ -80,6 +85,15 @@ class ManagedProcess:
             self.pipeline.flush()
 
     async def _drain_reader(self, timeout: float = READER_DRAIN_TIMEOUT):
+        """드레인 진입점 — 동시 호출을 직렬화한다.
+
+        먼저 든 쪽이 리더를 회수하고 self._reader를 비우므로, 뒤이어 락을 받은
+        쪽은 _reader가 None인 것을 보고 곧바로 돌아온다(중복 취소·가짜 취소 없음).
+        """
+        async with self._drain_lock:
+            await self._drain_reader_locked(timeout)
+
+    async def _drain_reader_locked(self, timeout: float = READER_DRAIN_TIMEOUT):
         """리더 태스크를 반드시 끝내고 돌아온다 (stale flush 방지 계약).
 
         살려두면 다음 start()의 pipeline.reset() 이후 뒤늦은 finally flush가
