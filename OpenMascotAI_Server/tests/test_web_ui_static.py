@@ -340,3 +340,13 @@ def test_main_wires_dirty_indicator_and_restart_confirm():
                    # 기존 실패 경로 계약은 그대로
                    "설정 저장 실패", "onSaved({ ok: false"):
         assert needle in src, f"{needle} 누락"
+
+
+def test_model_select_rebases_dirty_after_pending_apply():
+    """boot 기준선에는 모델 선택이 빠져 있다(목록이 비동기) — 보류 적용 뒤 기준선을 다시 잡지
+    않으면 아무것도 안 건드려도 강조가 켜진다(스펙 §3-1 rebase 3, §5)."""
+    src = _read("tabs/llm/model_select.js")
+    assert 'from "../../dirty.js"' in src
+    m = re.search(r"if \(pending\) \{(.*?)\} else \{", src, flags=re.S)
+    assert m, "refresh()의 pending 분기를 찾을 수 없음"
+    assert "dirty.rebase()" in m.group(1), "pending 적용 분기 안에 dirty.rebase()가 있어야 한다"

@@ -5,11 +5,14 @@
 //   · LoRA 드롭다운: 선택한 폴더 안의 *lora*.gguf + "(없음)"(= 순정, LORA_PATH 빈 값).
 //   · MTP 라디오: 폴더에 MTP GGUF가 없으면 비활성 + 아니오.
 //   · applyConfig가 목록보다 먼저 오면 보류했다가 목록 도착 후 적용한다(boot 순서: init → applyConfig).
+//     적용 뒤 dirty.rebase()로 기준선을 다시 잡는다 — main.js의 boot 기준선에는 모델 선택이
+//     빠져 있어, 안 하면 아무것도 안 건드려도 설정 적용 버튼이 강조된다.
 //   · collect()는 선택이 없거나 invalid면 마지막으로 저장에 성공한 선택(markSaved)을 그대로 돌려준다 —
 //     LLM 탭 문제로 다른 탭 설정 저장까지 막지 않는다.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../../api.js";
 import { appendLog } from "../monitoring.js";
+import * as dirty from "../../dirty.js";
 
 export const MODEL_TITLE =
   "Models/LLM/ 바로 아래 폴더를 나열합니다. 직접 넣은 모델도 폴더째 두면 보입니다" +
@@ -113,6 +116,7 @@ export async function refresh(byUser = false) {
     const cfg = pending;
     pending = null;
     applySelection(cfg);
+    dirty.rebase();
   } else {
     // 새로고침: 붙잡아 둔 선택을 되살리되 항목이 사라졌으면 아무것도 고르지 않은 상태로 둔다
     selectFolder(keepFolder);
