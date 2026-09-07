@@ -9,10 +9,11 @@ import platform
 
 import Core.runtime.server_config as server_config
 from Core.runtime import essential_check
-from Core.LlamaCpp import binaries, releases
+from Core.LlamaCpp import backends, binaries, releases
 from Core.manager.download_jobs import (  # noqa: F401 — 기존 경로 호환 재export
     ArchiveJob,
     BaseJob,
+    CudaReleaseJob,
     HfFilesJob,
     HfRepoJob,
 )
@@ -49,7 +50,7 @@ class DownloadManager:
     두 번째 run()은 조용히 반환하므로 별도 배차 잠금이 필요 없다.
     """
 
-    def __init__(self, bus, save_dir: str):
+    def __init__(self, bus, save_dir: str, gpus=None):
         self.bus = bus
         self.save_dir = save_dir
         self.jobs: dict[str, BaseJob] = {}
@@ -58,7 +59,11 @@ class DownloadManager:
         for key in reg.items:
             self.jobs[key] = HfRepoJob(bus, key, reg.url_map.get(key, ""), save_dir)
 
-        for item in build_essential_registry():
+        # 필수 항목은 한 번만 만들어 보관한다 — CUDA 항목의 활성 여부가 gpus(기동 시
+        # 1회 열거)에 달려 있어, essential_keys()가 다시 조회하면 GPU를 또 열거하거나
+        # gpus 없이 판정해 잡 목록과 어긋난다.
+        self.essential_items = build_essential_registry(gpus=gpus)
+        for item in self.essential_items:
             # 비활성 항목(예: 리눅스의 ffmpeg): 잡은 두되 기동 불가 + 사유 표시
             if not item.enabled:
                 job = ArchiveJob(bus, item.key, item.save_dir, item.extract_dir,
@@ -69,7 +74,9 @@ class DownloadManager:
                 self.jobs[item.key] = job
                 continue
             if item.kind == "latest_release":
-                self.jobs[item.key] = self._make_latest_release_job(item)
+                self.jobs[item.key] = (self._make_cuda_release_job(item)
+                                       if item.key == "LlamaCppCuda"
+                                       else self._make_latest_release_job(item))
             elif item.kind == "direct_archive":
                 self.jobs[item.key] = ArchiveJob(
                     bus, item.key, item.save_dir, item.extract_dir,
@@ -115,12 +122,13 @@ class DownloadManager:
         def provider():
             rel = releases.fetch_latest_release()
             resolved["build"] = rel.build
-            return rel.url_for(platform.system())
+            return rel.url_for(platform.system(), backends.VULKAN)
 
         def already_installed():
             """확정된 최신 빌드가 이미 해제되어 있으면 재다운로드를 건너뛴다."""
             build = resolved.get("build")
-            found = binaries.find_installed(item.save_dir, platform.system())
+            found = binaries.find_installed(item.save_dir, platform.system(),
+                                            backends.VULKAN)
             return bool(build and found is not None
                         and found.build == build and found.exe_path)
 
@@ -130,7 +138,8 @@ class DownloadManager:
             # 받은 파일이 실제로 그 빌드로 인식되고 열리는 경우에만 설치한다 —
             # 미검증 다운로드(접두어 변경·손상 등)를 근거로 동작하던 설치본을
             # 지우지 않는다 (binaries.py의 "유효 신버전 확보 후 삭제" 불변식).
-            found = binaries.find_installed(item.save_dir, platform.system())
+            found = binaries.find_installed(item.save_dir, platform.system(),
+                                            backends.VULKAN)
             if not (build and found is not None and found.build == build
                     and binaries.archive_readable(archive_path)):
                 logger.warning(
@@ -142,7 +151,8 @@ class DownloadManager:
             job.report(status_text="상태: 해제 중...")
             try:
                 binaries.install_from_archive(item.save_dir, archive_path,
-                                              platform.system())
+                                              platform.system(),
+                                              backend=backends.VULKAN)
             except Exception:
                 # 아카이브는 install_from_archive 규약상 남아 있다 — 기동 폴백이 재시도.
                 logger.exception("[다운로드] llama.cpp 즉시 해제 실패")
@@ -157,10 +167,86 @@ class DownloadManager:
         holder["job"] = job
         return job
 
+    def _make_cuda_release_job(self, item):
+        """CUDA 프리빌드 잡 — 본체 zip과 cudart zip을 받아 한 폴더로 합쳐 설치한다.
+
+        Vulkan(_make_latest_release_job)과 같은 규율(빌드 확정 → 설치 판정 →
+        검증 후 즉시 해제)이되, 설치 완료가 본체 + 런타임 DLL 둘 다를 요구하고
+        해제 시 두 아카이브를 함께 넘긴다는 점만 다르다.
+        """
+        backend = backends.cuda(item.cuda_version)
+        resolved = {}
+        holder = {}
+
+        def provider():
+            rel = releases.fetch_latest_release()
+            resolved["build"] = rel.build
+            resolved["release"] = rel
+            return rel.url_for(platform.system(), backend)
+
+        def cudart_provider():
+            # provider()가 먼저 불린 뒤에만 호출된다 — 같은 릴리즈의 cudart를 쓴다.
+            return resolved["release"].cudart_url_for(backend.cuda_version)
+
+        def already_installed():
+            build = resolved.get("build")
+            found = binaries.find_installed(item.save_dir, platform.system(), backend)
+            return bool(build and found is not None
+                        and found.build == build and found.exe_path)
+
+        def on_complete(archive_path, cudart_path):
+            job = holder["job"]
+            build = resolved.get("build")
+            # Vulkan과 같은 가드 — 두 아카이브가 모두 열려야 설치로 넘어간다.
+            found = binaries.find_installed(item.save_dir, platform.system(), backend)
+            if not (build and found is not None and found.build == build
+                    and binaries.archive_readable(archive_path)
+                    and binaries.archive_readable(cudart_path)):
+                logger.warning(
+                    f"[다운로드] 즉시 해제 생략 — 받은 파일이 최신 {backend.label} 빌드로 "
+                    f"인식되지 않음 (기대 {build!r}, 인식 {found.build if found else None!r})")
+                job.report(status_text="상태: 다운로드 완료 — 설치 보류 (로그를 확인하세요)")
+                return
+
+            job.report(status_text="상태: 해제 중...")
+            try:
+                binaries.install_from_archive(item.save_dir, archive_path,
+                                              platform.system(),
+                                              backend=backend,
+                                              companion_path=cudart_path)
+            except Exception:
+                logger.exception(f"[다운로드] llama.cpp ({backend.label}) 즉시 해제 실패")
+                job.report(status_text="상태: 해제 실패 — 서버 시작 시 재시도됩니다")
+                return
+            job.report(status_text="상태: 다운로드·설치 완료!")
+
+        job = CudaReleaseJob(self.bus, item.key, item.save_dir,
+                             url_provider=provider, cudart_url_provider=cudart_provider,
+                             on_complete=on_complete, already_installed=already_installed)
+        holder["job"] = job
+        return job
+
     def llama_installed_build(self) -> str | None:
+        """설치된 Vulkan 빌드 (기존 호환 — 백엔드별 조회는 llama_installed_builds())."""
         found = binaries.find_installed(
-            os.path.join(server_config.LIB_DIR, "LlamaCpp"), platform.system())
+            os.path.join(server_config.LIB_DIR, "LlamaCpp"), platform.system(),
+            backends.VULKAN)
         return found.build if found is not None and found.exe_path else None
+
+    def llama_installed_builds(self) -> dict:
+        """{"vulkan": 빌드|None, "cuda": 빌드|None, "cuda_version": "13.3"|""} — 라이브러리 탭·상태 표시용.
+
+        CUDA는 높은 버전부터 훑어 처음 발견한 완전 해제본을 쓴다 (12.4·13.3 공존 가능).
+        """
+        base = os.path.join(server_config.LIB_DIR, "LlamaCpp")
+        system = platform.system()
+        out = {"vulkan": self.llama_installed_build(), "cuda": None, "cuda_version": ""}
+        for backend in backends.cuda_backends(system):
+            found = binaries.find_installed(base, system, backend)
+            if found is not None and found.exe_path:
+                out["cuda"], out["cuda_version"] = found.build, backend.cuda_version
+                break
+        return out
 
     def get(self, key: str) -> BaseJob | None:
         return self.jobs.get(key)
@@ -183,7 +269,9 @@ class DownloadManager:
                 job.cancel()
 
     def essential_keys(self) -> list[str]:
-        return [i.key for i in build_essential_registry() if i.enabled]
+        # 생성 시 확정한 목록을 쓴다 — 재조회하면 GPU 정보 없이 CUDA 항목을
+        # 비활성으로 판정해 실제 잡 구성과 어긋난다.
+        return [i.key for i in self.essential_items if i.enabled]
 
     def snapshot(self) -> dict:
         return {key: dict(job.last) for key, job in self.jobs.items()}

@@ -391,7 +391,7 @@ class ArchiveJob(BaseJob):
         # 아카이브는 대용량이라 여기서 새는 연결이 가장 비싸다.
         response = http_get_stream(self.url)
         try:
-            already_downloaded, total = self._receive(response)
+            already_downloaded, total = self._receive(response, self.archive_path)
         finally:
             close_quietly(response)
 
@@ -408,23 +408,27 @@ class ArchiveJob(BaseJob):
                     status_text="상태: 다운로드 완료!")
         self._notify_complete()
 
-    def _receive(self, response) -> tuple[bool, int]:
-        """응답 본문을 .part로 받아 아카이브 이름으로 바꾼다.
+    def _receive(self, response, archive_path: str) -> tuple[bool, int]:
+        """응답 본문을 archive_path + '.part'로 받아 archive_path로 바꾼다.
 
         이미 완전한 아카이브(크기 일치 + 열림)가 있으면 수신을 생략하고 True를 돌려준다.
         해제형(extract_dir 지정)은 이전 실행에서 해제만 실패했을 수 있으므로
         호출자가 여기서 끝내지 않고 해제 단계로 이어간다.
+        여러 파일을 순차로 받는 잡(CudaReleaseJob)이 같은 규율을 재사용하도록
+        대상 경로를 인자로 받는다.
         """
         response.raise_for_status()
         total = int(response.headers.get("Content-Length", 0))
+        part_path = archive_path + ".part"
+        self._part_path = part_path       # 취소 정리가 지금 받는 조각을 지우도록
 
         already_downloaded = (
-            os.path.isfile(self.archive_path) and total > 0
-            and os.path.getsize(self.archive_path) == total
+            os.path.isfile(archive_path) and total > 0
+            and os.path.getsize(archive_path) == total
         )
-        if already_downloaded and not binaries.archive_readable(self.archive_path):
+        if already_downloaded and not binaries.archive_readable(archive_path):
             # 크기만 같은 손상본(디스크 오류 등) — 지우고 새로 받는다
-            os.remove(self.archive_path)
+            os.remove(archive_path)
             already_downloaded = False
 
         if already_downloaded:
@@ -436,7 +440,7 @@ class ArchiveJob(BaseJob):
         received = 0
         self.report(total=total, status_text="상태: 다운로드 중...")
 
-        with open(self._part_path, "wb") as f:
+        with open(part_path, "wb") as f:
             for chunk in response.iter_content(chunk_size=CHUNK_SIZE):
                 if self.cancelled():
                     raise InterruptedError("사용자에 의해 취소됨")
@@ -445,7 +449,7 @@ class ArchiveJob(BaseJob):
                     received += len(chunk)
                     self.progress(received, total)
 
-        os.replace(self._part_path, self.archive_path)
+        os.replace(part_path, archive_path)
         return False, total
 
     def _on_error(self, exc: BaseException):
@@ -503,3 +507,67 @@ class ArchiveJob(BaseJob):
             shutil.rmtree(self.extract_dir)
         os.rename(tmp_dir, self.extract_dir)
         os.remove(self.archive_path)
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# llama.cpp CUDA 프리빌드 (본체 + cudart 두 아카이브)
+# ──────────────────────────────────────────────────────────────────────────────
+class CudaReleaseJob(ArchiveJob):
+    """llama.cpp CUDA 프리빌드: 본체 zip → cudart zip 순으로 받고, 둘 다 갖춰지면 on_complete(body, cudart).
+
+    cudart(약 391MB, 빌드 번호 없음)는 save_dir에 보관해 다음 빌드에서 재사용한다 —
+    이미 있고 열리면 다시 받지 않는다. 진행률은 파일별(본체 → cudart)로 0~100%가 두 번 흐른다.
+    """
+
+    def __init__(self, bus, key: str, save_dir: str, *, url_provider, cudart_url_provider,
+                 on_complete, already_installed):
+        super().__init__(bus, key, save_dir, "", url="", url_provider=url_provider,
+                         on_complete=on_complete, already_installed=already_installed,
+                         installed_text="상태: 이미 설치됨 (최신 버전)")
+        self.cudart_url_provider = cudart_url_provider   # url_provider 뒤에 호출 (같은 릴리즈)
+        self.cudart_path = ""
+
+    def _download(self):
+        self.report(status_text="상태: 연결 중...")
+        response = http_get_stream(self.url)
+        try:
+            self._receive(response, self.archive_path)
+        finally:
+            close_quietly(response)
+
+        cudart_url = self.cudart_url_provider()
+        self.cudart_path = os.path.join(self.save_dir, cudart_url.rsplit("/", 1)[-1])
+        if not (os.path.isfile(self.cudart_path) and binaries.archive_readable(self.cudart_path)):
+            self._last_t, self._last_bytes = None, 0       # 속도 계산을 두 번째 파일 기준으로
+            self.report(status_text="상태: CUDA 런타임(cudart) 다운로드 중...",
+                        pct=0, received=0, total=0)
+            response = http_get_stream(cudart_url)
+            try:
+                self._receive(response, self.cudart_path)
+            finally:
+                close_quietly(response)
+
+        self.report(done=True, pct=100, speed_bps=None, eta_s=None,
+                    status_text="상태: 다운로드 완료!")
+        self._notify_complete()
+
+    def _on_error(self, exc: BaseException):
+        """깨진 zip 삭제를 파일별로 판정한다 — 실제 손상된 쪽만 지운다.
+
+        부모는 archive_path를 무조건 지우므로, cudart만 깨진 경우 멀쩡한 본체까지
+        날아가 재시도가 수백 MB를 다시 받게 된다.
+        """
+        if not isinstance(exc, zipfile.BadZipFile):
+            return
+        for path in (self.archive_path, self.cudart_path):
+            if path and os.path.isfile(path) and not binaries.archive_readable(path):
+                os.remove(path)
+
+    def _notify_complete(self):
+        """완료 훅에 두 아카이브(본체, cudart)를 함께 넘긴다 — 설치는 둘을 합쳐야 한다."""
+        if self.on_complete is None:
+            return
+        try:
+            self.on_complete(self.archive_path, self.cudart_path)
+        except Exception:
+            logger.exception("[다운로드] 완료 후처리(on_complete) 실패")

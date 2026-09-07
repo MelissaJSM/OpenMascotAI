@@ -154,11 +154,12 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
     server_config.DOWNLOAD_DIR = save_dir
 
     supervisor = Supervisor(bus, workdir=PROJECT_ROOT)
-    downloads = DownloadManager(bus, save_dir=save_dir)
     # GPU 열거는 여기서 단 한 번, 이벤트 루프가 뜨기 전(단일 스레드)에 한다.
     # gpu_info는 단일 스레드 계약이라 _gpu_loop(asyncio.to_thread)와 기동 점검
-    # 스레드가 동시에 열거하면 안 된다 — 그 결과를 기동 점검에 넘겨 쓴다.
+    # 스레드가 동시에 열거하면 안 된다 — 그 결과를 기동 점검과
+    # 다운로드 매니저(llama.cpp CUDA 항목 활성 판정)에 넘겨 쓴다.
     startup_gpus = gpu_info.get_all_vram_info()
+    downloads = DownloadManager(bus, save_dir=save_dir, gpus=startup_gpus)
     shutdown_event = threading.Event()
     background: set[asyncio.Task] = set()
 

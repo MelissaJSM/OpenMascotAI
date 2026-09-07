@@ -59,16 +59,19 @@ def _patch_lib_dirs(tmp_path, monkeypatch):
     return lib
 
 
-def _make_manager(tmp_path, monkeypatch, bus=None):
+def _make_manager(tmp_path, monkeypatch, bus=None, gpus=None):
     _patch_lib_dirs(tmp_path, monkeypatch)
-    return DownloadManager(bus=bus or FakeBus(), save_dir=str(tmp_path / "Models"))
+    return DownloadManager(bus=bus or FakeBus(), save_dir=str(tmp_path / "Models"),
+                           gpus=gpus)
 
 
 def _fake_latest(build="b10300", win_url=None):
     return dl.releases.LatestRelease(
         build=build,
         win_url=win_url or f"https://example.com/llama-{build}-bin-win-vulkan-x64.zip",
-        linux_url=f"https://example.com/llama-{build}-bin-ubuntu-vulkan-x64.tar.gz")
+        linux_url=f"https://example.com/llama-{build}-bin-ubuntu-vulkan-x64.tar.gz",
+        cuda_urls={"13.3": f"https://example.com/llama-{build}-bin-win-cuda-13.3-x64.zip"},
+        cudart_urls={"13.3": "https://example.com/cudart-llama-bin-win-cuda-13.3-x64.zip"})
 
 
 def test_hf_job_passes_finite_api_timeout(tmp_path, monkeypatch):
@@ -465,3 +468,151 @@ def test_manager_cancel_marks_running_job(tmp_path, monkeypatch):
 
     assert job.cancelled() is True
     assert "취소 중" in bus.events[-1][1]["status_text"]
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# llama.cpp (CUDA) 잡 (스펙 2026-09-07 §3-5)
+# ──────────────────────────────────────────────────────────────────────────────
+NV_GPU = {"gpu_id": 0, "gpu_name": "RTX", "gpu_vendor_id": 0x10DE,
+          "gpu_driver_raw": (581 << 22), "gpu_uuid": "u"}
+
+
+def _cuda_job(tmp_path, monkeypatch, bus=None, latest=None):
+    monkeypatch.setattr(dl.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(dl.releases, "fetch_latest_release",
+                        lambda timeout=5.0: latest or _fake_latest())
+    mgr = _make_manager(tmp_path, monkeypatch, bus, gpus=[NV_GPU])
+    return mgr, mgr.get("LlamaCppCuda")
+
+
+def _cuda_body(exe="cuda exe"):
+    return _zip_bytes({"llama-server.exe": exe, "ggml-cuda.dll": "dll"})
+
+
+def _cudart():
+    return _zip_bytes({"cudart64_13.dll": "rt", "cublas64_13.dll": "blas"})
+
+
+def _serve(monkeypatch, table: dict, hits: list):
+    def fake(url):
+        hits.append(url)
+        return _Resp(table[url])
+    monkeypatch.setattr(jobs, "http_get_stream", fake)
+
+
+def test_cuda_job_is_disabled_without_nvidia(tmp_path, monkeypatch):
+    monkeypatch.setattr(dl.platform, "system", lambda: "Windows")
+    mgr = _make_manager(tmp_path, monkeypatch, gpus=[])
+    job = mgr.get("LlamaCppCuda")
+    assert job.disabled and "NVIDIA GPU 없음" in job.last["status_text"]
+    assert "LlamaCppCuda" not in mgr.essential_keys()
+
+
+def test_cuda_job_downloads_body_then_cudart_and_installs(tmp_path, monkeypatch):
+    bus = FakeBus()
+    mgr, job = _cuda_job(tmp_path, monkeypatch, bus)
+    assert isinstance(job, jobs.CudaReleaseJob)
+    hits = []
+    _serve(monkeypatch, {
+        "https://example.com/llama-b10300-bin-win-cuda-13.3-x64.zip": _cuda_body(),
+        "https://example.com/cudart-llama-bin-win-cuda-13.3-x64.zip": _cudart(),
+    }, hits)
+
+    job.run()
+
+    assert [h.rsplit("/", 1)[-1] for h in hits] == [
+        "llama-b10300-bin-win-cuda-13.3-x64.zip", "cudart-llama-bin-win-cuda-13.3-x64.zip"]
+    bin_dir = os.path.join(job.save_dir, "bin", "win-cuda-13.3-b10300")
+    assert os.path.isfile(os.path.join(bin_dir, "llama-server.exe"))
+    assert os.path.isfile(os.path.join(bin_dir, "cudart64_13.dll"))
+    assert not os.path.exists(os.path.join(job.save_dir, "llama-b10300-bin-win-cuda-13.3-x64.zip"))
+    assert os.path.isfile(os.path.join(job.save_dir, "cudart-llama-bin-win-cuda-13.3-x64.zip"))
+    assert "설치 완료" in bus.events[-1][1]["status_text"]
+    builds = mgr.llama_installed_builds()
+    assert builds["cuda"] == "b10300" and builds["cuda_version"] == "13.3"
+    assert builds["vulkan"] is None
+
+
+def test_cuda_job_reuses_existing_cudart(tmp_path, monkeypatch):
+    mgr, job = _cuda_job(tmp_path, monkeypatch)
+    os.makedirs(job.save_dir, exist_ok=True)
+    with open(os.path.join(job.save_dir, "cudart-llama-bin-win-cuda-13.3-x64.zip"), "wb") as f:
+        f.write(_cudart())
+    hits = []
+    _serve(monkeypatch, {
+        "https://example.com/llama-b10300-bin-win-cuda-13.3-x64.zip": _cuda_body(),
+    }, hits)
+
+    job.run()
+
+    assert len(hits) == 1                      # cudart는 다시 받지 않는다
+    assert os.path.isfile(os.path.join(job.save_dir, "bin", "win-cuda-13.3-b10300", "cudart64_13.dll"))
+
+
+def test_cuda_job_skips_when_build_installed(tmp_path, monkeypatch):
+    bus = FakeBus()
+    mgr, job = _cuda_job(tmp_path, monkeypatch, bus)
+    d = os.path.join(job.save_dir, "bin", "win-cuda-13.3-b10300")
+    os.makedirs(d)
+    for name in ("llama-server.exe", "cudart64_13.dll"):
+        with open(os.path.join(d, name), "w") as f:
+            f.write("x")
+    monkeypatch.setattr(jobs, "http_get_stream", lambda url: pytest.fail("설치됐으면 받지 않는다"))
+    job.run()
+    assert "이미 설치됨" in bus.events[-1][1]["status_text"]
+
+
+def test_cuda_job_does_not_touch_vulkan_install(tmp_path, monkeypatch):
+    mgr, job = _cuda_job(tmp_path, monkeypatch)
+    vk = os.path.join(job.save_dir, "bin", "win-vulkan-b10100")
+    os.makedirs(vk)
+    with open(os.path.join(vk, "llama-server.exe"), "w") as f:
+        f.write("vk")
+    _serve(monkeypatch, {
+        "https://example.com/llama-b10300-bin-win-cuda-13.3-x64.zip": _cuda_body(),
+        "https://example.com/cudart-llama-bin-win-cuda-13.3-x64.zip": _cudart(),
+    }, [])
+    job.run()
+    assert os.path.isfile(os.path.join(vk, "llama-server.exe"))
+    assert mgr.llama_installed_builds() == {"vulkan": "b10100", "cuda": "b10300", "cuda_version": "13.3"}
+
+
+def test_cuda_job_cancel_during_cudart_cleans_part(tmp_path, monkeypatch):
+    """cudart 수신 중 취소 — 받다 만 조각(.part)도, 반쪽짜리 cudart zip도 남기지 않는다."""
+    bus = FakeBus()
+    _, job = _cuda_job(tmp_path, monkeypatch, bus)
+
+    def fake(url):
+        if "cudart" in url:
+            return _Resp(_cudart(), on_first_chunk=job.cancel)
+        return _Resp(_cuda_body())
+    monkeypatch.setattr(jobs, "http_get_stream", fake)
+
+    job.run()
+
+    assert "취소됨" in bus.events[-1][1]["status_text"]
+    leftovers = [n for n in os.listdir(job.save_dir) if n.startswith("cudart")]
+    assert leftovers == []
+    assert not os.path.isdir(os.path.join(job.save_dir, "bin"))   # 설치도 하지 않는다
+
+
+def test_cuda_job_corrupt_cudart_is_removed_for_retry(tmp_path, monkeypatch):
+    """cudart만 깨졌으면 그것만 지운다 — 멀쩡한 본체(수백 MB)를 다시 받게 하면 안 된다."""
+    _, job = _cuda_job(tmp_path, monkeypatch)
+    os.makedirs(job.save_dir, exist_ok=True)
+    job.archive_path = os.path.join(job.save_dir, "llama-b10300-bin-win-cuda-13.3-x64.zip")
+    with open(job.archive_path, "wb") as f:
+        f.write(_cuda_body())
+    job.cudart_path = os.path.join(job.save_dir, "cudart-llama-bin-win-cuda-13.3-x64.zip")
+    with open(job.cudart_path, "wb") as f:
+        f.write(b"not a zip")
+
+    job._on_error(zipfile.BadZipFile("깨진 zip"))
+
+    assert os.path.isfile(job.archive_path)          # 멀쩡한 본체는 남는다
+    assert not os.path.exists(job.cudart_path)       # 손상본만 삭제
+
+
+def test_essential_keys_include_cuda_when_enabled(tmp_path, monkeypatch):
+    mgr, _ = _cuda_job(tmp_path, monkeypatch)
+    assert mgr.essential_keys()[:2] == ["LlamaCpp", "LlamaCppCuda"]
