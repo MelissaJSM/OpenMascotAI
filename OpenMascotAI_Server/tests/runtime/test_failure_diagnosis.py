@@ -44,6 +44,10 @@ from Core.runtime.failure_diagnosis import Diagnosis, classify_line, diagnose
      "CUDA 런타임 DLL", "llama.cpp (CUDA)"),
     ("ggml_cuda_init: CUDA driver version is insufficient for CUDA runtime version",
      "드라이버", "Vulkan"),
+    ("ggml_cuda_init: failed to initialize CUDA: system has unsupported display driver / cuda driver combination",
+     "드라이버", "Vulkan"),
+    ("ggml_cuda_init: failed to initialize CUDA: no CUDA-capable device is detected",
+     "GPU를 찾지 못함", "Vulkan"),
     ("ggml_backend_cuda_split_buffer: backend does not support split buffers",
      "행 분할", "레이어"),
 ])
@@ -58,6 +62,19 @@ def test_cuda_oom_still_diagnosed_as_memory():
     """CUDA OOM 줄은 CUDA DLL/드라이버 규칙보다 먼저 나오는 메모리 부족 규칙에 잡혀야 한다."""
     d = diagnose("LLM", 1, ["ggml_cuda_init: CUDA out of memory"])
     assert "메모리 부족" in d.summary
+
+
+def test_cuda_dll_rule_beats_generic_file_missing():
+    """cudart64_*.dll을 못 찾는다는 문구는 일반 파일 누락이 아니라 CUDA DLL 규칙으로 잡혀야 한다."""
+    d = diagnose("LLM", 1, ["...cannot find the file cudart64_13.dll"])
+    assert "CUDA 런타임 DLL" in d.summary
+    assert "필요한 파일 누락" not in d.summary
+
+
+def test_vulkan_line_still_hits_vulkan_rule():
+    """CUDA 규칙 추가 이후에도 기존 Vulkan 시그니처는 여전히 Vulkan 규칙으로 잡혀야 한다."""
+    d = diagnose("LLM", 1, ["ggml_vulkan: vk::PhysicalDevice error"])
+    assert "Vulkan" in d.summary
 
 
 def test_diagnose_extracts_missing_module_name():
