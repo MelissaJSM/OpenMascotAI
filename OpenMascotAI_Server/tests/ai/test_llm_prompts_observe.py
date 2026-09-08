@@ -57,6 +57,14 @@ def test_observe_system_defines_first_observation_and_idle(monkeypatch):
     assert "idle" in system
 
 
+def test_observe_system_title_subject_raises_confidence(monkeypatch):
+    """제목(파일명·문서명·영상 제목)에서 subject를 알 수 있으면 confidence를 low로 두지 말라는
+    지시가 있어야 한다 — low면 서버가 subject를 버려 제목 유래 대상이 소실된다."""
+    _set_persona(monkeypatch)
+    system = llm_prompts._build_observe_messages("x")[0]["content"]
+    assert "medium 이상" in system
+
+
 def test_observe_schema_fields_order_and_enums():
     schema = llm_prompts.OBSERVE_JSON_SCHEMA
     assert list(schema["properties"].keys()) == ["evidence", "app", "activity", "subject",

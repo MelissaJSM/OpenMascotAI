@@ -219,8 +219,8 @@ def test_lora_override_probes_server_once_and_caches(monkeypatch):
 
     llm_handler.reset_lora_override_cache()
     monkeypatch.setattr(llm_handler.requests, "get", fake_get)
-    assert llm_handler._jarvis_lora_override() == [{"id": 0, "scale": 0.0}, {"id": 1, "scale": 0.0}]
-    assert llm_handler._jarvis_lora_override() == [{"id": 0, "scale": 0.0}, {"id": 1, "scale": 0.0}]
+    assert llm_handler._lora_off_adapters() == [{"id": 0, "scale": 0.0}, {"id": 1, "scale": 0.0}]
+    assert llm_handler._lora_off_adapters() == [{"id": 0, "scale": 0.0}, {"id": 1, "scale": 0.0}]
     assert len(calls) == 1, "조회는 1회뿐이어야 한다"
     assert calls[0].endswith("/lora-adapters")
     llm_handler.reset_lora_override_cache()
@@ -236,11 +236,11 @@ def test_lora_override_falls_back_to_configured_lora(monkeypatch):
     monkeypatch.setattr(llm_handler.requests, "get", boom)
     monkeypatch.setattr(server_config.LLM, "LORA_PATH", "C:/models/persona.lora.gguf")
     llm_handler.reset_lora_override_cache()
-    assert llm_handler._jarvis_lora_override() == [{"id": 0, "scale": 0.0}]
+    assert llm_handler._lora_off_adapters() == [{"id": 0, "scale": 0.0}]
 
     monkeypatch.setattr(server_config.LLM, "LORA_PATH", "")
     llm_handler.reset_lora_override_cache()
-    assert llm_handler._jarvis_lora_override() == []
+    assert llm_handler._lora_off_adapters() == []
     llm_handler.reset_lora_override_cache()
 
 

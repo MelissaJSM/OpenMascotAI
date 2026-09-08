@@ -174,6 +174,7 @@ def test_observe_request_includes_json_schema_and_disables_lora(monkeypatch):
 
 
 def test_observe_request_without_adapters_has_no_lora_key(monkeypatch):
+    """어댑터가 없으면(순정) lora 키를 넣지 않는다 — 슬롯 기본 LoRA와 동일해 KV 캐시도 안 깨진다."""
     _set_persona(monkeypatch)
     monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
     monkeypatch.setattr(llm_handler, "_lora_off_override", [])
@@ -200,6 +201,7 @@ def test_observe_speak_request_keeps_lora_uses_speak_schema_and_history(monkeypa
     assert req["messages"][1] == {"role": "assistant", "content": "예전 말"}
     assert all(isinstance(m["content"], str) for m in req["messages"])   # 이미지 없음(텍스트 전용)
     assert "chat_template_kwargs" in req and req["chat_template_kwargs"]["enable_thinking"] is False
+    assert req["max_tokens"] <= server_config.LLM.OBSERVE_SPEAK_MAX_TOKENS
 
 
 def test_lora_off_flag_applies_outside_jarvis_turn(monkeypatch):

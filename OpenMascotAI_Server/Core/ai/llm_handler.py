@@ -40,7 +40,7 @@ JARVIS_STOP_TOKENS = [t for t in LLM_STOP_TOKENS if t != "user:"]
 # 보고까지 했는데, 같은 프롬프트·같은 페르소나에서 LoRA만 빼면 20/20 정확히 호출한다.
 # llama-server는 요청 payload의 "lora": [{"id": n, "scale": 0.0}]로 어댑터별 스케일을
 # 그 요청에만 덮어쓸 수 있어(b10509 실측 확인), 서버를 순정모드로 재기동하지 않고도
-# 자비스 턴에서만 페르소나를 내릴 수 있다. 일반 채팅·관찰·기억 추출 요청은 손대지 않으므로
+# 자비스 턴에서만 페르소나를 내릴 수 있다. 일반 채팅·기억 추출 요청은 손대지 않으므로
 # 페르소나는 그대로 유지된다.
 # 켜고 끄는 것은 클라 자비스 설정 `use_lora`(기본 False = LoRA 해제)다 — 도구 호출을 섞어
 # 재학습한 LoRA가 오면 True로 올려 페르소나를 유지한 채 도구를 쓸 수 있다.
@@ -286,8 +286,8 @@ def _configured_lora_ids() -> list:
     return [0] if str(getattr(server_config.LLM, "LORA_PATH", "") or "").strip() else []
 
 
-def _jarvis_lora_override() -> list:
-    """자비스 턴 payload에 넣을 "lora" 값 — 로드된 어댑터를 전부 scale 0으로 내린다.
+def _lora_off_adapters() -> list:
+    """자비스 턴·관찰 호출이 payload에 넣을 lora 값 — 로드된 어댑터를 전부 scale 0으로 내린다.
     어댑터가 하나도 없으면(순정모드 등) 빈 리스트를 돌려주고 호출자는 키를 넣지 않는다."""
     global _lora_off_override
     if _lora_off_override is not None:
@@ -302,7 +302,7 @@ def _jarvis_lora_override() -> list:
         print(f"⚠️ LoRA 어댑터 목록 조회 실패 — 기동 설정으로 폴백합니다(ids={ids}): {e}")
     _lora_off_override = [{"id": int(i), "scale": 0.0} for i in ids]
     if _lora_off_override:
-        print(f"🧩 자비스 턴 LoRA 해제 대상 어댑터: {[o['id'] for o in _lora_off_override]}")
+        print(f"🧩 LoRA 해제 대상 어댑터(자비스 턴·관찰 호출): {[o['id'] for o in _lora_off_override]}")
     return _lora_off_override
 
 
@@ -457,7 +457,8 @@ def _prepare_llm_payload(messages, image_paths: Optional[List[str]] = None, use_
                          json_schema: Optional[dict] = None, temperature: Optional[float] = None,
                          id_slot: int = SLOT_CHAT, tools: Optional[list] = None,
                          extra_prompt_tokens: int = 0, jarvis_turn: bool = False,
-                         use_lora: bool = False, lora_off: bool = False,
+                         use_lora: bool = False,
+                         lora_off: bool = False,  # 요청 단위 강제 해제 — jarvis_turn/use_lora 조합과 무관하게 항상 끈다
                          max_response_tokens: Optional[int] = None,
                          measured_prompt_tokens: Optional[int] = None) -> dict:
     """요청 payload 조립 — 컨텍스트 예산·max_tokens 계산·이미지 인라인 포함.
@@ -542,7 +543,7 @@ def _prepare_llm_payload(messages, image_paths: Optional[List[str]] = None, use_
     if (jarvis_turn and not use_lora) or lora_off:
         # 페르소나 LoRA를 이 요청에만 끈다 — 자비스 턴(부록 A: LoRA 8.0에서는 도구 호출 0/20)과
         # 관찰 호출(스펙 2026-09-08 부록 A: LoRA 8이 저해상도에서 창작을 유발).
-        lora_override = _jarvis_lora_override()
+        lora_override = _lora_off_adapters()
         if lora_override:
             payload["lora"] = lora_override
 
@@ -610,9 +611,11 @@ def generate_llm_response(user_input, recent_conversation, inputType, emotion, i
     # 🟢 [1-b] 관찰 발화: 페르소나·LoRA 유지, 텍스트 전용, 서버 기본 온도(§6-3)
     elif inputType == InputTypeValue.OBSERVE_SPEAK:
         messages = _build_observe_speak_messages(user_input, recent_conversation)
-        return _execute_llm_request(messages, None, use_think=False,
+        return _execute_llm_request(messages, image_paths=None, use_think=False,
                                     json_schema=SPEAK_JSON_SCHEMA,
-                                    id_slot=SLOT_OBSERVE, cancel=cancel)
+                                    id_slot=SLOT_OBSERVE,
+                                    max_response_tokens=server_config.LLM.OBSERVE_SPEAK_MAX_TOKENS,
+                                    cancel=cancel)
 
     # 🟡 [2] 채팅 모드 (RAG 포함)
     elif inputType == InputTypeValue.CHAT:
