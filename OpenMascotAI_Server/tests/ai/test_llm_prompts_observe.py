@@ -166,7 +166,7 @@ def test_speak_system_explains_none_last_utterance_and_internal_mode(monkeypatch
     normal = llm_prompts._build_observe_speak_messages("x", [], level="normal")[0]["content"]
     assert "그 밖에는 모두 참습니다" in quiet
     assert "반반이면 참는 쪽" in normal
-    assert "'분'이 없으면" in normal
+    assert "'경과'가 1분이 안 됐으면" in normal
 
 
 def test_speak_system_explains_holding_back_with_last_utterance(monkeypatch):

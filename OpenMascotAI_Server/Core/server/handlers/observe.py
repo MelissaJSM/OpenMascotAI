@@ -57,10 +57,12 @@ def _since_text(seconds: float) -> str:
 
 
 def _new_last_spoken() -> dict:
+    """마지막으로 실제 발화한 시각(monotonic)과 내용 — 발화가 나갔을 때만 갱신한다(스펙 speak-level §3-1)."""
     return {"at": None, "text": ""}
 
 
 def _new_speak_stats() -> dict:
+    """연결 수명 동안의 발화 회계 — 단계별 수다 정도를 실측으로 보기 위한 누적 카운터(§3-4)."""
     return {"asked": 0, "declined": 0, "spoken": 0}
 
 
@@ -270,7 +272,11 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
         # [발화 호출] 페르소나·LoRA 유지, 텍스트 전용(§6-2·§6-3). 말할지 말지는 캐릭터가 정한다 —
         # 적극성 단계와 [마지막 발화]가 그 판단 재료다(스펙 speak-level §3-3).
         prev_line, cur_line = timeline.speak_lines()
-        last_line = "없음" if last_spoken["at"] is None else f"{_since_text(since_last)}: '{last_spoken['text']}'"
+        # 경과/내용 두 줄로 나눈다 — 한 줄이면 발화 내용 속의 '분'이 보통 모드의 '경과' 앵커에 걸린다.
+        # 내용의 개행·연속 공백은 _frame_meta와 같은 이유로 한 칸으로 접는다(프롬프트 블록 위조 방지).
+        last_line = ("없음" if last_spoken["at"] is None
+                     else f"경과: {_since_text(since_last)}\n"
+                          f"내용: {re.sub(r'\s+', ' ', last_spoken['text'])}")
         speak_input = (
             f"[직전 활동]\n{prev_line}\n\n"
             f"[지금 활동]\n{cur_line}\n\n"
@@ -293,15 +299,18 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
         except asyncio.TimeoutError:
             logger.warning(f"⚠️ Observe: 발화 LLM 타임아웃 ({_SPEAK_TIMEOUT_SEC:.0f}초). 발화 생략, 마지막 발화 미갱신.")
             log("error:speak", llm_ms=llm_ms, speak_ms=speak_ms, speak="asked")
+            _log_speak_stats(client_id, stats)
             await reply_noop("error:speak")
             return
         except LLMCancelled:
             logger.info(f"👀 Observe[{client_id}]: 사용자 chat에 양보 — 발화 LLM 중단")
+            _log_speak_stats(client_id, stats)
             await reply_superseded()
             return
         speak_ms = (time.perf_counter() - speak_started) * 1000.0
         if cancel_ev.is_set():
             logger.info(f"👀 Observe[{client_id}]: 사용자 chat에 양보 — 발화 결과 폐기")
+            _log_speak_stats(client_id, stats)
             await reply_superseded()
             return
 
@@ -309,6 +318,7 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
         if speak_res is None:
             logger.warning(f"⚠️ Observe: 발화 JSON 파싱 실패. 발화 생략. Raw: {str(speak_raw)[:80]}")
             log("error:speak", llm_ms=llm_ms, speak_ms=speak_ms, speak="asked")
+            _log_speak_stats(client_id, stats)
             await reply_noop("error:speak")
             return
         utterance = str(speak_res.get("utterance") or "").strip()
@@ -345,6 +355,7 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
         if cancel_ev.is_set():
             # TTS가 도는 사이에 사용자가 말을 걸었다 — 마지막 발화·최근 발화·BackgroundEvent 어디에도 남기지 않는다
             logger.info(f"👀 Observe[{client_id}]: 사용자 chat에 양보 — 발화 결과 폐기(TTS 뒤)")
+            _log_speak_stats(client_id, stats)
             await reply_superseded()
             return
 
