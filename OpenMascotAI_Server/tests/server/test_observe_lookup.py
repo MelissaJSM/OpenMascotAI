@@ -107,3 +107,11 @@ def test_note_is_capped_at_120_and_whitespace_folded():
 def test_module_default_cache_and_summarizer_exist():
     assert isinstance(observe_lookup.lookup_cache, LookupCache)
     assert callable(observe_lookup.default_summarize)
+
+
+def test_no_info_summary_becomes_empty_note_without_snippet_fallback():
+    """요약기가 "정보가 없다"는 문장을 내면 빈 메모(캐시 '')로 — 스니펫 폴백도 하지 않는다(실서버 스모크 반영)."""
+    cache = LookupCache()
+    note = lookup("Walkmill BBS", cache=cache, search_fn=_search_ok,
+                  summarize_fn=lambda q, t: json.dumps({"note": "검색 결과에는 'Walkmill BBS'에 대한 정보가 없으며 다른 의미만 언급되어 있습니다."}))
+    assert note == "" and cache.get("Walkmill BBS") == ""

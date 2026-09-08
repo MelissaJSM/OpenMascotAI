@@ -84,10 +84,21 @@ def _first_snippet(results_text) -> str:
     return ""
 
 
+# 요약기가 빈 문자열 대신 "정보가 없다"는 문장을 내는 경우(실서버 스모크 2026-09-08: 'Walkmill BBS') —
+# 그런 문장은 메모가 아니므로 버린다(캐릭터가 "검색 결과에 정보가 없으며…"를 읽지 않게).
+_NO_INFO_MARKERS = ("정보가 없", "정보는 없", "알 수 없", "찾을 수 없", "확인할 수 없", "언급되지 않", "언급되어 있지 않",
+                    "관련 없", "관련이 없", "나타나지 않", "포함되어 있지 않")
+
+
 def _clean_note(text) -> str:
     if not isinstance(text, str):
         return ""
     return re.sub(r"\s+", " ", text).strip()[:_MAX_NOTE]
+
+
+def _is_no_info(note: str) -> bool:
+    """요약이 '모른다'는 설명문이면 True — 빈 메모로 취급."""
+    return any(m in note for m in _NO_INFO_MARKERS)
 
 
 def default_summarize(query: str, results_text: str) -> str:
@@ -125,6 +136,10 @@ def lookup(query: str, *, cache: Optional[LookupCache] = None,
         parsed = json.loads(raw) if isinstance(raw, str) else None
         if isinstance(parsed, dict):
             note = _clean_note(parsed.get("note"))
+            if _is_no_info(note):
+                note = ""                         # 스니펫 폴백도 하지 않는다 — 결과 자체가 무관하다는 뜻
+                cache.put(query, "")
+                return ""
     except Exception as e:
         logger.warning(f"⚠️ Observe lookup: 요약 실패 ({e}) — 첫 결과 요약문으로 대체")
     if not note:
