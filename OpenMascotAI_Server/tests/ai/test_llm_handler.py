@@ -216,6 +216,17 @@ def test_observe_speak_request_passes_speak_level(monkeypatch):
     assert "조용한 모드" in captured["req"]["messages"][0]["content"]
 
 
+def test_chat_request_ignores_speak_level(monkeypatch):
+    """speak_level은 OBSERVE_SPEAK 전용이다 — CHAT 타입에 줘도 system에 단계 문구가 섞이지 않는다."""
+    _set_persona(monkeypatch)
+    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
+    monkeypatch.setattr(llm_handler, "_lora_off_override", [])
+    captured = _capture_payload(monkeypatch, "응답")
+    llm_handler.generate_llm_response("안녕", [], llm_handler.InputTypeValue.CHAT, "",
+                                      speak_level="quiet")
+    assert "조용한 모드" not in captured["req"]["messages"][0]["content"]
+
+
 def test_lora_off_flag_applies_outside_jarvis_turn(monkeypatch):
     monkeypatch.setattr(llm_handler, "_lora_off_override", [{"id": 0, "scale": 0.0}])
     sent = _capture_payload(monkeypatch, "응답")

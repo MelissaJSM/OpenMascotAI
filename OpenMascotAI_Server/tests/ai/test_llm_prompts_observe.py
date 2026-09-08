@@ -134,6 +134,7 @@ def test_speak_schema():
 
 def test_speak_levels_constant():
     assert llm_prompts.SPEAK_LEVELS == ("quiet", "normal", "active")
+    assert set(llm_prompts.SPEAK_LEVELS) == set(llm_prompts._SPEAK_LEVEL_LINES)
 
 
 def test_speak_system_has_level_line_for_each_level(monkeypatch):
@@ -144,7 +145,7 @@ def test_speak_system_has_level_line_for_each_level(monkeypatch):
     assert "조용한 모드" in quiet and "말하지 않는 것이 기본" in quiet
     assert "보통 모드" in normal and "참습니다" in normal
     assert "적극적인 모드" in active and "되풀이하지는" in active
-    assert quiet != normal != active
+    assert len({quiet, normal, active}) == 3
 
 
 def test_speak_system_defaults_to_normal_and_rejects_unknown_level(monkeypatch):
@@ -152,6 +153,19 @@ def test_speak_system_defaults_to_normal_and_rejects_unknown_level(monkeypatch):
     default = llm_prompts._build_observe_speak_messages("x", [])[0]["content"]
     bogus = llm_prompts._build_observe_speak_messages("x", [], level="loud")[0]["content"]
     assert "보통 모드" in default and "보통 모드" in bogus
+    assert bogus == default
+    assert "방금 새로운 활동이 시작됐습니다.\n지금은 보통 모드" in default
+
+
+def test_speak_system_explains_none_last_utterance_and_internal_mode(monkeypatch):
+    _set_persona(monkeypatch)
+    system = llm_prompts._build_observe_speak_messages("x", [])[0]["content"]
+    assert "한 번도 말하지 않았다" in system
+    assert "내부 지침이므로 말에 드러내지" in system
+    quiet = llm_prompts._build_observe_speak_messages("x", [], level="quiet")[0]["content"]
+    normal = llm_prompts._build_observe_speak_messages("x", [], level="normal")[0]["content"]
+    assert "그 밖에는 모두 참습니다" in quiet
+    assert "반반이면 참는 쪽" in normal
 
 
 def test_speak_system_explains_holding_back_with_last_utterance(monkeypatch):
