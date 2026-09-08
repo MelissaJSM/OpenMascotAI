@@ -285,13 +285,27 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
         # [lookup] 낯선 대상 한 번 검색(스펙 observe-lookup §3-4): 구간당 1회(lookup_tried),
         # 틱 예산 안에서만, 패킷이 허용할 때만. 새 구간이 아니어도 그 구간에서 아직 안 해 봤으면 한다 —
         # 첫 프레임에서 못 읽은 이름을 두 번째 프레임에서 읽는 경우가 있다.
+        # 건너뛴 갈래는 lookup=- 로만 찍히면 왜 안 했는지 알 수 없으므로 사유를 note 자리에 남긴다(§3-5).
         lookup_q = accept_query(verified.lookup)
         cur_seg = timeline.current()
-        if lookup_q and lookup_enabled and cur_seg is not None and not cur_seg.lookup_tried \
-                and (time.perf_counter() - tick_started) < _LOOKUP_TICK_BUDGET_SEC:
+        if not lookup_q:
+            note_state = "filtered" if verified.lookup else None   # 아예 안 낸 경우는 '-'
+        elif not lookup_enabled:
+            lookup_q, note_state = "", "off"                      # 클라 토글 OFF
+        elif cur_seg is None or cur_seg.lookup_tried:
+            lookup_q, note_state = "", "tried"                    # 이 구간에서 이미 시도
+        elif cancel_ev.is_set():
+            # 이미 사용자 chat이 도착한 틱이다 — 어차피 발화를 생략하므로 검색을 시작하지 않는다.
+            # 시도로도 치지 않는다(lookup_tried 그대로) — 다음 프레임에서 다시 기회를 준다.
+            lookup_q, note_state = "", "cancelled"
+        elif (time.perf_counter() - tick_started) >= _LOOKUP_TICK_BUDGET_SEC:
+            lookup_q, note_state = "", "budget"                   # 관찰이 길어져 틱 예산 초과
+        else:
             timeline.mark_lookup_tried()
             cached = _lookup_cached(lookup_q)        # 네트워크를 탔는지 로그로 구분하려고 미리 본다
             try:
+                # 타임아웃으로 빠져나가도 to_thread 워커는 계속 돈다 — 요약 LLM이 model_lock을 잠깐
+                # 더 잡을 수 있고, 늦게 끝난 결과는 lookup_cache에 남아 다음 구간이 캐시로 주워 간다.
                 note = await asyncio.wait_for(
                     asyncio.to_thread(run_lookup, lookup_q), timeout=_LOOKUP_TIMEOUT_SEC)
             except asyncio.TimeoutError:
@@ -302,9 +316,8 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
                 note = ""
             if note:
                 timeline.attach_note(note)
-            note_state = "cached" if cached is not None else ("yes" if note else "no")
-        elif verified.lookup:
-            lookup_q = ""                            # 필터 탈락·비활성·시도 완료 → 로그는 '-'
+            # 캐시된 빈 메모("결과 없음")는 알아낸 게 없으므로 no — cached는 값이 있을 때만 참으로 본다.
+            note_state = "cached" if cached else ("yes" if note else "no")
 
         if cancel_ev.is_set():
             # 관찰은 사실이라 반영했지만, 사용자가 이미 말을 건 상황이라 발화는 불필요(§6-5)

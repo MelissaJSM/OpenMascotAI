@@ -635,12 +635,13 @@ def test_lookup_skipped_when_filter_rejects_or_packet_disables(observe_env, monk
     _two_stage_llm(monkeypatch, observe=_obs_json(lookup="YouTube"))
     handlers.client_states["c1"] = _fresh_state()
     _run(FakeWebSocket(), {"image_id": observe_env.image_id})
-    assert calls == [] and "lookup=- " in caplog.text
+    assert calls == [] and "lookup=- " in caplog.text and "note=filtered" in caplog.text
+    caplog.clear()
     _two_stage_llm(monkeypatch, observe=_obs_json(lookup="ONIMUSHA"))
     handlers.client_states["c1"] = _fresh_state()
     _write_changed_frame(observe_env.image_path)
     _run(FakeWebSocket(), {"image_id": observe_env.image_id, "lookup": False})
-    assert calls == []
+    assert calls == [] and "lookup=- " in caplog.text and "note=off" in caplog.text
 
 
 def test_lookup_once_per_segment_even_on_continuation(observe_env, monkeypatch):
@@ -706,6 +707,24 @@ def test_cancel_after_lookup_keeps_note_but_skips_speak(observe_env, monkeypatch
     _run(ws, {"image_id": observe_env.image_id}, conn_key="c1:k")
     assert ws.sent[0]["reason"] == "superseded" and state["timeline"].current().note == "캡콤의 액션 게임"
     assert [kw["inputType"] for kw in seen] == [OBSERVE]
+
+
+def test_lookup_skipped_when_chat_already_arrived(observe_env, monkeypatch):
+    """관찰 도중 이미 chat이 왔으면 발화를 안 하므로 검색도 시작하지 않는다 — 시도로도 치지 않는다."""
+    seen = []
+    calls = []
+    _fake_lookup(monkeypatch, calls=calls)
+
+    def observe_then_cancel():
+        seen[-1]["cancel"].set()
+        return _obs_json(lookup="ONIMUSHA")
+    _two_stage_llm(monkeypatch, observe=observe_then_cancel, seen=seen)
+    state = _fresh_state()
+    handlers.client_states["c1"] = state
+    ws = FakeWebSocket()
+    _run(ws, {"image_id": observe_env.image_id}, conn_key="c1:k")
+    assert calls == [] and state["timeline"].current().lookup_tried is False
+    assert ws.sent[0]["reason"] == "superseded"
 
 
 def test_lookup_cache_hit_logs_cached_state(observe_env, monkeypatch, caplog):
