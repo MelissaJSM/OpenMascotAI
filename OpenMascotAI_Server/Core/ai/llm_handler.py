@@ -599,7 +599,8 @@ def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_
 
 
 def generate_llm_response(user_input, recent_conversation, inputType, emotion, image_paths: Optional[List[str]] = None, use_think: bool = False, memory_block: str = "", cancel=None, speak_level: str = "normal", activity_block: str = ""):
-    # speak_level(quiet|normal|active)은 OBSERVE_SPEAK 전용이다 — 다른 inputType에서는 쓰이지 않는다.
+    # speak_level(quiet|normal|active|silent)은 OBSERVE_SPEAK 전용이다 — 다른 inputType에서는 쓰이지 않는다.
+    # activity_block(quiet-observe §3-2)은 CHAT 전용이다 — 다른 inputType에서는 쓰이지 않는다.
 
     # 🟢 [1] 관찰 호출: 페르소나·히스토리 없는 중립 분석기 + grammar 강제 JSON + LoRA 해제(스펙 2026-09-08 §4)
     if inputType == InputTypeValue.OBSERVE:
