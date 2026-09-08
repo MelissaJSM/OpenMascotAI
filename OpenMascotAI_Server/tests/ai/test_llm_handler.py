@@ -155,36 +155,58 @@ def _set_persona(monkeypatch):
     monkeypatch.setattr(server_config.LLM, "LLM_CHARACTER_NAME", "루시아")
 
 
-def test_observe_request_includes_json_schema(monkeypatch):
-    """OBSERVE 모드는 문법 수준 출력 강제를 위해 json_schema를 서버로 보내야 한다."""
+def test_observe_request_includes_json_schema_and_disables_lora(monkeypatch):
+    """OBSERVE 모드는 새 스키마를 json_schema로 보내고, 페르소나 LoRA를 요청 단위로 끈다(스펙 2026-09-08 §4-2)."""
     _set_persona(monkeypatch)
     monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
+    monkeypatch.setattr(llm_handler, "_lora_off_override", [{"id": 0, "scale": 0.0}])
+    captured = _capture_payload(monkeypatch, '{"evidence": "e", "app": "a", "activity": "coding", '
+                                             '"subject": "s", "confidence": "high", "same_as_previous": true}')
+    llm_handler.generate_llm_response(
+        user_input="관찰해줘", recent_conversation=[], inputType=llm_handler.InputTypeValue.OBSERVE,
+        emotion="", image_paths=None)
+    req = captured["req"]
+    assert req["json_schema"]["required"] == ["evidence", "app", "activity", "subject", "confidence", "same_as_previous"]
+    assert req["lora"] == [{"id": 0, "scale": 0.0}]
+    assert req["id_slot"] == llm_handler.SLOT_OBSERVE
+    assert req["temperature"] == server_config.LLM.OBSERVE_TEMPERATURE
+    assert [m["role"] for m in req["messages"]] == ["system", "user"]     # 히스토리는 무시된다
 
-    captured = {}
 
-    def fake_call(payload):
-        captured["req"] = payload
-        return {"choices": [{"message": {"content":
-            '{"evidence": "x", "app": "x", "activity": "unknown", "subject": "x", '
-            '"confidence": "low", "same_as_previous": false}'}}]}
+def test_observe_request_without_adapters_has_no_lora_key(monkeypatch):
+    _set_persona(monkeypatch)
+    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
+    monkeypatch.setattr(llm_handler, "_lora_off_override", [])
+    captured = _capture_payload(monkeypatch, "{}")
+    llm_handler.generate_llm_response("관찰", [], llm_handler.InputTypeValue.OBSERVE, "")
+    assert "lora" not in captured["req"]
 
-    monkeypatch.setattr(llm_handler, "_call_llama_server", fake_call)
 
+def test_observe_speak_request_keeps_lora_uses_speak_schema_and_history(monkeypatch):
+    """OBSERVE_SPEAK는 페르소나 LoRA를 유지하고(lora 키 없음), 발화 스키마·관찰 슬롯·서버 기본 온도를 쓴다(§6-3)."""
+    _set_persona(monkeypatch)
+    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
+    monkeypatch.setattr(llm_handler, "_lora_off_override", [{"id": 0, "scale": 0.0}])
+    captured = _capture_payload(monkeypatch, '{"utterance": "안녕"}')
     out = llm_handler.generate_llm_response(
-        user_input="관찰해줘",
-        recent_conversation=[],
-        inputType=llm_handler.InputTypeValue.OBSERVE,
-        emotion="",
-        image_paths=None,
-    )
+        "[지금 활동]\n…", [{"role": "assistant", "content": "예전 말"}],
+        llm_handler.InputTypeValue.OBSERVE_SPEAK, "")
+    req = captured["req"]
+    assert out == '{"utterance": "안녕"}'
+    assert "lora" not in req
+    assert req["json_schema"] == llm_prompts.SPEAK_JSON_SCHEMA
+    assert req["id_slot"] == llm_handler.SLOT_OBSERVE
+    assert "temperature" not in req
+    assert req["messages"][1] == {"role": "assistant", "content": "예전 말"}
+    assert all(isinstance(m["content"], str) for m in req["messages"])   # 이미지 없음(텍스트 전용)
+    assert "chat_template_kwargs" in req and req["chat_template_kwargs"]["enable_thinking"] is False
 
-    schema = captured["req"]["json_schema"]
-    assert schema["required"] == ["evidence", "app", "activity", "subject", "confidence", "same_as_previous"]
-    assert set(schema["properties"].keys()) == {
-        "evidence", "app", "activity", "subject", "confidence", "same_as_previous"}
-    assert out == (
-        '{"evidence": "x", "app": "x", "activity": "unknown", "subject": "x", '
-        '"confidence": "low", "same_as_previous": false}')
+
+def test_lora_off_flag_applies_outside_jarvis_turn(monkeypatch):
+    monkeypatch.setattr(llm_handler, "_lora_off_override", [{"id": 0, "scale": 0.0}])
+    sent = _capture_payload(monkeypatch, "응답")
+    llm_handler._execute_llm_request([{"role": "user", "content": "hi"}], lora_off=True)
+    assert sent["req"]["lora"] == [{"id": 0, "scale": 0.0}]
 
 
 def test_chat_request_does_not_include_json_schema(monkeypatch):
@@ -404,6 +426,7 @@ def test_chat_request_pins_chat_slot(monkeypatch):
 def test_observe_request_pins_observe_slot(monkeypatch):
     _set_persona(monkeypatch)
     monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
+    monkeypatch.setattr(llm_handler, "_lora_off_override", [])
     captured = _capture_payload(monkeypatch, '{"observation": "x", "speak": false}')
     llm_handler.generate_llm_response("관찰", [], llm_handler.InputTypeValue.OBSERVE, "")
     assert captured["req"]["id_slot"] == llm_handler.SLOT_OBSERVE

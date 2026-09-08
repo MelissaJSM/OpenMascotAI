@@ -165,7 +165,7 @@ def test_jarvis_turn_payload_carries_lora_scale_zero(monkeypatch):
 
 
 def test_non_jarvis_requests_never_carry_lora(monkeypatch):
-    """일반 채팅·관찰·요약은 페르소나를 유지해야 하므로 lora 키가 붙지 않는다."""
+    """일반 채팅·요약은 페르소나를 유지해야 하므로 lora 키가 붙지 않는다(관찰 호출은 lora_off=True로 따로 끈다 — test_llm_handler)."""
     monkeypatch.setattr(llm_handler, "_lora_off_override", [{"id": 0, "scale": 0.0}])
     sent = _capture_payload(monkeypatch, {"content": "안녕"})
     llm_handler._execute_llm_request([{"role": "user", "content": "hi"}])

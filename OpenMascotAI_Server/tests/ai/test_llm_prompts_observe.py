@@ -23,13 +23,6 @@ def test_observe_messages_have_no_persona_and_no_history(monkeypatch):
     assert msgs[1]["content"].endswith("[직전 구간]\n첫 관찰")
 
 
-def test_observe_messages_ignore_history_argument(monkeypatch):
-    """Task 5 전환기 호환용 두 번째 인자는 무시된다 — 관찰은 대사와 무관해야 한다."""
-    _set_persona(monkeypatch)
-    msgs = llm_prompts._build_observe_messages("x", [{"role": "assistant", "content": "옛 발화"}])
-    assert [m["role"] for m in msgs] == ["system", "user"]
-
-
 def test_observe_system_states_evidence_first_unknown_and_trusts_window(monkeypatch):
     _set_persona(monkeypatch)
     system = llm_prompts._build_observe_messages("x")[0]["content"]

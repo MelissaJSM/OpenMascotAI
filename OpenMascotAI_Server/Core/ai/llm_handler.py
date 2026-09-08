@@ -15,9 +15,11 @@ from enum import IntEnum
 
 from Core.ai.llm_prompts import (
     OBSERVE_JSON_SCHEMA,
+    SPEAK_JSON_SCHEMA,
     _build_chat_messages,
     _build_notification_messages,
     _build_observe_messages,
+    _build_observe_speak_messages,
 )
 from transformers import AutoTokenizer
 import Core.runtime.server_config as server_config
@@ -42,6 +44,9 @@ JARVIS_STOP_TOKENS = [t for t in LLM_STOP_TOKENS if t != "user:"]
 # 페르소나는 그대로 유지된다.
 # 켜고 끄는 것은 클라 자비스 설정 `use_lora`(기본 False = LoRA 해제)다 — 도구 호출을 섞어
 # 재학습한 LoRA가 오면 True로 올려 페르소나를 유지한 채 도구를 쓸 수 있다.
+# 관찰(OBSERVE) 호출도 같은 메커니즘으로 페르소나 LoRA를 요청 단위로 끈다 — 단, 자비스 턴과
+# 달리 use_lora 설정과 무관하게 항상 끈다(_execute_llm_request의 lora_off=True 인자, 스펙
+# 2026-09-08 부록 A: LoRA 8이 저해상도 화면에서 없는 내용을 창작해낸다).
 
 # GET /lora-adapters 결과 캐시(프로세스 수명). llama-server는 supervisor가 메인 서버와
 # 함께 기동/재기동하므로 프로세스 수명 캐시로 충분하다 — 테스트용 리셋은 아래 함수.
@@ -64,6 +69,7 @@ class InputTypeValue(IntEnum):
     CHAT = 0
     OBSERVE = 4
     NOTIFICATION = 5  # 🔔 알림 반응 모드 (웹 검색/RAG 강제 스킵용) 추가!
+    OBSERVE_SPEAK = 6  # 관찰 발화 — 새 구간이 열렸을 때 페르소나로 한마디(스펙 2026-09-08 §6)
 
 
 GLOBAL_TOKENIZER = None
@@ -451,7 +457,8 @@ def _prepare_llm_payload(messages, image_paths: Optional[List[str]] = None, use_
                          json_schema: Optional[dict] = None, temperature: Optional[float] = None,
                          id_slot: int = SLOT_CHAT, tools: Optional[list] = None,
                          extra_prompt_tokens: int = 0, jarvis_turn: bool = False,
-                         use_lora: bool = False, max_response_tokens: Optional[int] = None,
+                         use_lora: bool = False, lora_off: bool = False,
+                         max_response_tokens: Optional[int] = None,
                          measured_prompt_tokens: Optional[int] = None) -> dict:
     """요청 payload 조립 — 컨텍스트 예산·max_tokens 계산·이미지 인라인 포함.
     _execute_llm_request(비스트리밍)와 generate_chat_response_stream(스트리밍)이 공유한다.
@@ -532,8 +539,9 @@ def _prepare_llm_payload(messages, image_paths: Optional[List[str]] = None, use_
         payload["tools"] = tools
         payload["tool_choice"] = "auto"
 
-    if jarvis_turn and not use_lora:
-        # 페르소나 LoRA를 이 요청에만 끈다 (부록 A: LoRA 8.0에서는 도구 호출 0/20).
+    if (jarvis_turn and not use_lora) or lora_off:
+        # 페르소나 LoRA를 이 요청에만 끈다 — 자비스 턴(부록 A: LoRA 8.0에서는 도구 호출 0/20)과
+        # 관찰 호출(스펙 2026-09-08 부록 A: LoRA 8이 저해상도에서 창작을 유발).
         lora_override = _jarvis_lora_override()
         if lora_override:
             payload["lora"] = lora_override
@@ -546,12 +554,12 @@ def _prepare_llm_payload(messages, image_paths: Optional[List[str]] = None, use_
     return payload
 
 
-def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_think: bool = False, json_schema: Optional[dict] = None, temperature: Optional[float] = None, id_slot: int = SLOT_CHAT, tools: Optional[list] = None, raw_message: bool = False, extra_prompt_tokens: int = 0, jarvis_turn: bool = False, use_lora: bool = False, max_response_tokens: Optional[int] = None, cancel=None, measured_prompt_tokens: Optional[int] = None):
+def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_think: bool = False, json_schema: Optional[dict] = None, temperature: Optional[float] = None, id_slot: int = SLOT_CHAT, tools: Optional[list] = None, raw_message: bool = False, extra_prompt_tokens: int = 0, jarvis_turn: bool = False, use_lora: bool = False, lora_off: bool = False, max_response_tokens: Optional[int] = None, cancel=None, measured_prompt_tokens: Optional[int] = None):
     payload = _prepare_llm_payload(messages, image_paths, use_think=use_think,
                                    json_schema=json_schema, temperature=temperature,
                                    id_slot=id_slot, tools=tools,
                                    extra_prompt_tokens=extra_prompt_tokens,
-                                   jarvis_turn=jarvis_turn, use_lora=use_lora,
+                                   jarvis_turn=jarvis_turn, use_lora=use_lora, lora_off=lora_off,
                                    max_response_tokens=max_response_tokens,
                                    measured_prompt_tokens=measured_prompt_tokens)
 
@@ -591,12 +599,19 @@ def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_
 
 def generate_llm_response(user_input, recent_conversation, inputType, emotion, image_paths: Optional[List[str]] = None, use_think: bool = False, memory_block: str = "", cancel=None):
 
-    # 🟢 [1] 관찰 모드: 페르소나 단일 호출 + grammar 강제 JSON
+    # 🟢 [1] 관찰 호출: 페르소나·히스토리 없는 중립 분석기 + grammar 강제 JSON + LoRA 해제(스펙 2026-09-08 §4)
     if inputType == InputTypeValue.OBSERVE:
-        messages = _build_observe_messages(user_input, recent_conversation)
+        messages = _build_observe_messages(user_input)
         return _execute_llm_request(messages, image_paths, use_think=False,
                                     json_schema=OBSERVE_JSON_SCHEMA,
                                     temperature=server_config.LLM.OBSERVE_TEMPERATURE,
+                                    id_slot=SLOT_OBSERVE, lora_off=True, cancel=cancel)
+
+    # 🟢 [1-b] 관찰 발화: 페르소나·LoRA 유지, 텍스트 전용, 서버 기본 온도(§6-3)
+    elif inputType == InputTypeValue.OBSERVE_SPEAK:
+        messages = _build_observe_speak_messages(user_input, recent_conversation)
+        return _execute_llm_request(messages, None, use_think=False,
+                                    json_schema=SPEAK_JSON_SCHEMA,
                                     id_slot=SLOT_OBSERVE, cancel=cancel)
 
     # 🟡 [2] 채팅 모드 (RAG 포함)

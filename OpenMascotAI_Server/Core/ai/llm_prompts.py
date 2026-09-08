@@ -116,7 +116,7 @@ _OBSERVE_SYSTEM = (
     "당신은 사용자의 컴퓨터 화면을 분석하는 도구입니다. 캐릭터가 아니며 말투는 필요 없습니다.\n"
     "1. 화면에 실제로 보이는 것만 적습니다. 먼저 읽은 텍스트·요소 1~3개를 각각 짧게(원문 그대로) "
     "'evidence'에 인용하고, 그 근거로만 판단합니다. 글자가 뭉개져 읽히지 않으면 evidence에 판독 불가라고 "
-    "적고 나머지는 unknown·low로 둡니다.\n"
+    "적고, [활성 창]으로 알 수 있는 것 외에는 unknown·low로 둡니다.\n"
     "2. 모르면 unknown 이라고 씁니다. 추측으로 프로그램 이름·작업 내용·대상을 지어내지 않습니다. "
     "확신이 낮으면 'confidence'를 low로 둡니다.\n"
     "3. [활성 창]은 시스템이 확인한 사실입니다. 프로그램 이름은 이를 따르고, 제목에 파일명·문서명·영상 제목이 "
@@ -131,11 +131,8 @@ _OBSERVE_SYSTEM = (
 )
 
 
-def _build_observe_messages(user_input, history_log=None):
-    """관찰 호출(스펙 2026-09-08 §4-1): 페르소나·최근 발화 없이 중립 지시문만. 이미지는 호출자가 붙인다.
-    history_log는 구 호출부 호환용으로 받기만 하고 쓰지 않는다(관찰은 대사와 무관해야 한다).
-    # TODO(Task 5): 핸들러 교체 후 history_log 인자 삭제
-    """
+def _build_observe_messages(user_input):
+    """관찰 호출(스펙 2026-09-08 §4-1): 페르소나·최근 발화 없이 중립 지시문만. 이미지는 호출자가 붙인다."""
     return [{"role": "system", "content": _OBSERVE_SYSTEM},
             {"role": "user", "content": user_input}]
 
