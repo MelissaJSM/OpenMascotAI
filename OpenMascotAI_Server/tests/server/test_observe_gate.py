@@ -1,6 +1,7 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # tests/server/test_observe_gate.py
 # ObserveGate 판정 규칙(스펙 2026-09-02 §3) — now_fn 주입으로 시간을 제어한다.
+# SpeakGate(발화 예산, 스펙 2026-09-08 §6-1) 테스트도 함께 있다.
 # ──────────────────────────────────────────────────────────────────────────────
 from Core.server.observe_gate import FrameMeta, GateConfig, ObserveGate, SpeakGate
 
@@ -79,7 +80,7 @@ def test_speak_gate_cooldown_blocks_until_configured_seconds():
     assert gate.allow(CFG) is True
 
 
-def test_speak_gate_allow_is_pure_and_does_not_consume():
+def test_speak_gate_allow_does_not_consume_budget():
     gate = SpeakGate(now_fn=Clock())
     for _ in range(5):
         assert gate.allow(CFG) is True

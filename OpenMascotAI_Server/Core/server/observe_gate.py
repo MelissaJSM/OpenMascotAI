@@ -147,12 +147,13 @@ class ObserveGate:
 
 
 class SpeakGate:
-    """발화 예산(스펙 2026-09-08 §6-1) — 쿨다운과 시간당 상한. allow는 순수 판정이고
-    commit은 발화가 실제로 나갔을 때만 부른다(캐릭터가 빈 문자열로 거부하면 차감하지 않는다)."""
+    """발화 예산(스펙 2026-09-08 §6-1) — 쿨다운과 시간당 상한. allow는 예산을 차감하지 않고
+    (만료된 발화 시각 정리는 한다) commit은 발화가 실제로 나갔을 때만 부른다(캐릭터가 빈 문자열로
+    거부하면 차감하지 않는다)."""
 
     def __init__(self, now_fn: Callable[[], float] = time.monotonic):
         self._now = now_fn
-        self._speak_times: deque = deque()         # 최근 발화 시각 (1시간 슬라이딩)
+        self._speak_times: "deque[float]" = deque()  # 최근 발화 시각 (1시간 슬라이딩)
 
     def _prune(self, now: float) -> None:
         while self._speak_times and now - self._speak_times[0] >= _HOUR_SEC:
@@ -171,4 +172,7 @@ class SpeakGate:
         return len(self._speak_times) < cfg.speak_max_per_hour
 
     def commit(self, cfg: GateConfig) -> None:
-        self._speak_times.append(self._now())
+        # cfg는 쓰지 않지만 allow/budget_remaining과 시그니처를 맞춘다.
+        now = self._now()
+        self._prune(now)
+        self._speak_times.append(now)
