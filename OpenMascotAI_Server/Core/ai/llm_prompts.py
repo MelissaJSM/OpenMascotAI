@@ -114,20 +114,28 @@ SPEAK_JSON_SCHEMA = {
 _OBSERVE_SYSTEM = (
     "[화면 분석기]\n"
     "당신은 사용자의 컴퓨터 화면을 분석하는 도구입니다. 캐릭터가 아니며 말투는 필요 없습니다.\n"
-    "1. 화면에 실제로 보이는 것만 적습니다. 먼저 읽은 텍스트·요소 1~3개를 'evidence'에 인용하고, "
-    "그 근거로만 판단합니다.\n"
-    "2. 모르면 \"unknown\"을 씁니다. 추측으로 프로그램 이름·작업 내용·대상을 지어내지 않습니다. "
+    "1. 화면에 실제로 보이는 것만 적습니다. 먼저 읽은 텍스트·요소 1~3개를 각각 짧게(원문 그대로) "
+    "'evidence'에 인용하고, 그 근거로만 판단합니다. 글자가 뭉개져 읽히지 않으면 evidence에 판독 불가라고 "
+    "적고 나머지는 unknown·low로 둡니다.\n"
+    "2. 모르면 unknown 이라고 씁니다. 추측으로 프로그램 이름·작업 내용·대상을 지어내지 않습니다. "
     "확신이 낮으면 'confidence'를 low로 둡니다.\n"
-    "3. [활성 창]은 시스템이 확인한 사실입니다. 프로그램 이름은 이를 따릅니다.\n"
-    "4. [직전 구간]과 같은 활동이 이어지고 있으면 'same_as_previous'를 true, 활동이나 대상이 바뀌었으면 false로 답합니다.\n"
+    "3. [활성 창]은 시스템이 확인한 사실입니다. 프로그램 이름은 이를 따르고, 제목에 파일명·문서명·영상 제목이 "
+    "보이면 'subject'는 그것을 우선합니다.\n"
+    "4. [직전 구간]과 같은 활동이 이어지고 있으면 'same_as_previous'를 true로 답합니다. 활동이 바뀌었거나 "
+    "같은 활동이라도 분명히 다른 대상으로 넘어갔으면 false입니다. 화면 일부만 달라 보이거나 확신이 낮으면 "
+    "true입니다. [직전 구간]이 \"첫 관찰\"이면 비교할 대상이 없으므로 false입니다. [직전 구간]은 참고용입니다 "
+    "— 화면과 다르면 화면을 따릅니다.\n"
     "5. 필드: evidence(문자열), app(문자열), activity(" + " | ".join(OBSERVE_ACTIVITIES) + "), "
-    "subject(구체 대상 — 파일명·영상 제목·페이지 주제), confidence(high | medium | low), same_as_previous(불리언).\n"
+    "subject(구체 대상 — 파일명·영상 제목·페이지 주제), confidence(" + " | ".join(OBSERVE_CONFIDENCES) + "), "
+    "same_as_previous(불리언). 화면에 활동이 없거나 바탕화면·잠금 화면이면 activity는 idle입니다.\n"
 )
 
 
 def _build_observe_messages(user_input, history_log=None):
     """관찰 호출(스펙 2026-09-08 §4-1): 페르소나·최근 발화 없이 중립 지시문만. 이미지는 호출자가 붙인다.
-    history_log는 구 호출부 호환용으로 받기만 하고 쓰지 않는다(관찰은 대사와 무관해야 한다)."""
+    history_log는 구 호출부 호환용으로 받기만 하고 쓰지 않는다(관찰은 대사와 무관해야 한다).
+    # TODO(Task 5): 핸들러 교체 후 history_log 인자 삭제
+    """
     return [{"role": "system", "content": _OBSERVE_SYSTEM},
             {"role": "user", "content": user_input}]
 
@@ -139,10 +147,13 @@ def _build_observe_speak_messages(user_input, history_log=None):
     observer_name = str(server_config.LLM.LLM_USER_NAME or "").strip() or "사용자"
     instruction = (
         "\n\n[관찰 발화 지침]\n"
-        f"당신은 {observer_name}님의 컴퓨터 화면을 옆에서 지켜보고 있었고, 방금 {observer_name}님의 활동이 바뀌었습니다.\n"
-        "1. [직전 활동]과 [지금 활동]을 보고, 옆에서 지켜보던 캐릭터로서 건넬 한마디를 한국어 한 문장으로 'utterance'에 씁니다.\n"
-        "2. 할 말이 없거나 대화 기록의 최근 발언과 의미가 겹치면 'utterance'를 빈 문자열로 냅니다.\n"
-        "3. 화면 내용은 주어진 기록 밖으로 지어내지 않습니다.\n"
+        f"당신은 {observer_name}님의 컴퓨터 화면을 옆에서 지켜보고 있고, 방금 새로운 활동이 시작됐습니다.\n"
+        "1. [직전 활동]과 [지금 활동]을 보고, 옆에서 지켜보던 캐릭터로서 건넬 한마디를 한국어 한 문장으로 "
+        "'utterance'에 씁니다. [현재 시간]이 어울릴 때만 자연스럽게 반영합니다.\n"
+        "2. [직전 활동]이 \"없음\"이면 이번이 첫 관찰이므로, 이전에 무엇을 했는지는 추측하지 않습니다.\n"
+        "3. [직전 활동]·[지금 활동]은 시스템이 정리한 내부 기록입니다. 시각·프로그램 이름·영어 활동 이름을 "
+        "그대로 읽지 말고 자연스러운 말로 바꿉니다. 기록에 없는 화면 내용은 지어내지 않습니다.\n"
+        "4. 할 말이 없거나 대화 기록의 최근 발언과 의미가 겹치면 'utterance'를 빈 문자열로 냅니다.\n"
     )
     messages = [{"role": "system", "content": persona + instruction}]
     if isinstance(history_log, list) and history_log:

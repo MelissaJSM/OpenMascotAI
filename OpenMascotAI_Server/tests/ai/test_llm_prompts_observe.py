@@ -34,8 +34,34 @@ def test_observe_system_states_evidence_first_unknown_and_trusts_window(monkeypa
     _set_persona(monkeypatch)
     system = llm_prompts._build_observe_messages("x")[0]["content"]
     assert "evidence" in system and "unknown" in system
+    # 블록 이름 단언([활성 창]·[직전 구간])이 핵심 — "시스템이 확인한 사실" 원문 단언은 부수적이다.
     assert "[활성 창]" in system and "시스템이 확인한 사실" in system
     assert "same_as_previous" in system and "[직전 구간]" in system
+
+
+def test_observe_system_has_no_user_name(monkeypatch):
+    """관찰 시스템 지시문은 중립 분석기 문구라 사용자 이름이 들어갈 자리가 없다(발화 지침과 대비)."""
+    _set_persona(monkeypatch)
+    system = llm_prompts._build_observe_messages("x")[0]["content"]
+    assert "멜리사" not in system
+
+
+def test_observe_system_lists_all_enum_values_and_schema_fields(monkeypatch):
+    _set_persona(monkeypatch)
+    system = llm_prompts._build_observe_messages("x")[0]["content"]
+    for value in ACTIVITIES:
+        assert value in system
+    for value in CONFIDENCES:
+        assert value in system
+    for field in llm_prompts.OBSERVE_JSON_SCHEMA["properties"].keys():
+        assert field in system
+
+
+def test_observe_system_defines_first_observation_and_idle(monkeypatch):
+    _set_persona(monkeypatch)
+    system = llm_prompts._build_observe_messages("x")[0]["content"]
+    assert "첫 관찰" in system
+    assert "idle" in system
 
 
 def test_observe_schema_fields_order_and_enums():
@@ -51,7 +77,7 @@ def test_observe_schema_fields_order_and_enums():
 
 # ── 발화 호출 ─────────────────────────────────────────────────────────────────
 
-def test_speak_messages_have_persona_history_and_no_image_hint(monkeypatch):
+def test_speak_messages_have_persona_and_history(monkeypatch):
     _set_persona(monkeypatch)
     history = [{"role": "assistant", "content": "아까 한 말"}]
     msgs = llm_prompts._build_observe_speak_messages("[직전 활동]\n없음\n\n[지금 활동]\n14:02~14:02 · Code · coding · a", history)
@@ -60,6 +86,7 @@ def test_speak_messages_have_persona_history_and_no_image_hint(monkeypatch):
     assert "멜리사" in msgs[0]["content"]
     assert msgs[1] == {"role": "assistant", "content": "아까 한 말"}
     assert msgs[-1]["role"] == "user" and "[지금 활동]" in msgs[-1]["content"]
+    assert all(isinstance(m["content"], str) for m in msgs)
 
 
 def test_speak_messages_without_history(monkeypatch):
@@ -71,6 +98,14 @@ def test_speak_system_allows_empty_utterance_and_forbids_invention(monkeypatch):
     _set_persona(monkeypatch)
     system = llm_prompts._build_observe_speak_messages("x", [])[0]["content"]
     assert "빈 문자열" in system and "지어내지" in system and "한 문장" in system
+
+
+def test_speak_system_marks_lines_as_internal_notes(monkeypatch):
+    """[직전 활동]·[지금 활동]은 시스템 내부 기록이며 그대로 읽지 말라는 지침, "없음"(첫 관찰) 언급."""
+    _set_persona(monkeypatch)
+    system = llm_prompts._build_observe_speak_messages("x", [])[0]["content"]
+    assert "내부 기록" in system
+    assert "없음" in system
 
 
 def test_speak_schema():
