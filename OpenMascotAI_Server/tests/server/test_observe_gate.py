@@ -1,9 +1,8 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # tests/server/test_observe_gate.py
 # ObserveGate 판정 규칙(스펙 2026-09-02 §3) — now_fn 주입으로 시간을 제어한다.
-# SpeakGate(발화 예산, 스펙 2026-09-08 §6-1) 테스트도 함께 있다.
 # ──────────────────────────────────────────────────────────────────────────────
-from Core.server.observe_gate import FrameMeta, GateConfig, ObserveGate, SpeakGate
+from Core.server.observe_gate import FrameMeta, GateConfig, ObserveGate
 
 
 class Clock:
@@ -26,8 +25,7 @@ def _hash_fn(value, calls=None):
     return fn
 
 
-CFG = GateConfig(hash_threshold=10, speak_cooldown_sec=180, speak_max_per_hour=8,
-                 dynamic_pass_count=3, dynamic_cooldown_sec=120)
+CFG = GateConfig(hash_threshold=10, dynamic_pass_count=3, dynamic_cooldown_sec=120)
 NO_META = FrameMeta()
 
 
@@ -60,52 +58,6 @@ def test_commit_updates_last_hash():
     gate = ObserveGate(now_fn=Clock())
     gate.commit(CFG, NO_META, 42)
     assert gate.last_hash == 42
-
-
-# ── 발화 게이트 (SpeakGate — 발화 호출 앞, 스펙 2026-09-08 §6-1) ─────────────
-
-def test_speak_gate_allows_when_never_spoke():
-    gate = SpeakGate(now_fn=Clock())
-    assert gate.allow(CFG) is True
-    assert gate.budget_remaining(CFG) == 8
-
-
-def test_speak_gate_cooldown_blocks_until_configured_seconds():
-    clock = Clock()
-    gate = SpeakGate(now_fn=clock)
-    gate.commit(CFG)
-    clock.advance(179)
-    assert gate.allow(CFG) is False
-    clock.advance(1)
-    assert gate.allow(CFG) is True
-
-
-def test_speak_gate_allow_does_not_consume_budget():
-    gate = SpeakGate(now_fn=Clock())
-    for _ in range(5):
-        assert gate.allow(CFG) is True
-    assert gate.budget_remaining(CFG) == 8          # allow만으로는 차감되지 않는다(거부 시 미차감)
-
-
-def test_speak_gate_hourly_cap_blocks_ninth_until_first_expires():
-    clock = Clock()
-    gate = SpeakGate(now_fn=clock)
-    for _ in range(8):
-        gate.commit(CFG)
-        clock.advance(200)
-    assert gate.budget_remaining(CFG) == 0 and gate.allow(CFG) is False
-    clock.t = 1000.0 + 3600.0
-    assert gate.budget_remaining(CFG) == 1 and gate.allow(CFG) is True
-
-
-def test_frame_gate_ignores_speak_budget():
-    """프레임 게이트는 예산을 모른다 — 발화 직후에도 내용이 바뀌면 통과한다."""
-    clock = Clock()
-    gate = ObserveGate(now_fn=clock)
-    speak = SpeakGate(now_fn=clock)
-    gate.commit(CFG, NO_META, 0)
-    speak.commit(CFG)
-    assert gate.decide(CFG, NO_META, _hash_fn(0xFFFF)).action == "pass"
 
 
 # ── 프로세스 변경 (강한 이벤트) ────────────────────────────────────────────────
@@ -288,14 +240,14 @@ def test_lru_refresh_on_commit_keeps_recent_key():
 
 # ── server_config 배선 ────────────────────────────────────────────────────────
 
-def test_gate_config_from_llm_reads_all_five_settings():
+def test_gate_config_from_llm_reads_three_settings_and_ignores_speak_budget():
+    """발화 예산 두 컬럼(OBSERVE_SPEAK_*)은 더 읽지 않는다 — DB 컬럼은 남아 있어도 무시(스펙 2026-09-08 speak-level §3-1)."""
     from types import SimpleNamespace
-    llm = SimpleNamespace(OBSERVE_HASH_THRESHOLD=7, OBSERVE_SPEAK_COOLDOWN_SEC=60,
-                          OBSERVE_SPEAK_MAX_PER_HOUR=20, OBSERVE_DYNAMIC_PASS_COUNT=5,
-                          OBSERVE_DYNAMIC_COOLDOWN_SEC=30)
+    llm = SimpleNamespace(OBSERVE_HASH_THRESHOLD=7, OBSERVE_DYNAMIC_PASS_COUNT=5, OBSERVE_DYNAMIC_COOLDOWN_SEC=30,
+                          OBSERVE_SPEAK_COOLDOWN_SEC=60, OBSERVE_SPEAK_MAX_PER_HOUR=20)
     cfg = GateConfig.from_llm(llm)
-    assert cfg == GateConfig(hash_threshold=7, speak_cooldown_sec=60.0, speak_max_per_hour=20,
-                             dynamic_pass_count=5, dynamic_cooldown_sec=30.0)
+    assert cfg == GateConfig(hash_threshold=7, dynamic_pass_count=5, dynamic_cooldown_sec=30.0)
+    assert not hasattr(cfg, "speak_cooldown_sec") and not hasattr(cfg, "speak_max_per_hour")
 
 
 def test_gate_config_from_llm_falls_back_to_defaults():

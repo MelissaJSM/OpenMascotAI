@@ -1,27 +1,24 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/server/observe_gate.py
-# 화면 관찰 게이트 두 개(스펙 2026-09-02 §3, 2026-09-08 §6-1). 순수 파이썬: I/O·asyncio·PIL 의존 없음.
+# 화면 관찰 프레임 게이트(스펙 2026-09-02 §3, 2026-09-08 §6-1). 순수 파이썬: I/O·asyncio·PIL 의존 없음.
 #  - ObserveGate(프레임 게이트): 프로세스 변경 → 동적 창 쿨다운 → dHash 순으로 관찰 LLM 호출 여부를 정한다.
-#  - SpeakGate(발화 게이트): 쿨다운·시간당 상한 — 새 구간이 열렸을 때 발화 호출 여부를 정한다.
+# 발화 예산(구 SpeakGate)은 캐릭터 판단으로 대체되어 삭제되었다(스펙 2026-09-08 speak-level §3-1).
 # 시간은 now_fn으로 주입한다(테스트). 단일 연결에서 직렬로 호출되므로 잠금은 두지 않는다.
 # ──────────────────────────────────────────────────────────────────────────────
 import time
-from collections import OrderedDict, deque
+from collections import OrderedDict
 from dataclasses import dataclass
 from typing import Callable, Optional
 
 from Core.server.frame_gate import hamming_distance
 
 _MAX_WINDOW_KEYS = 50     # 창 키 표 상한 (LRU)
-_HOUR_SEC = 3600.0
 
 
 @dataclass(frozen=True)
 class GateConfig:
     """틱마다 server_config.LLM에서 읽어 만든다 — 설정 핫 리로드가 다음 틱부터 반영된다."""
     hash_threshold: int = 10
-    speak_cooldown_sec: float = 180.0
-    speak_max_per_hour: int = 8
     dynamic_pass_count: int = 3
     dynamic_cooldown_sec: float = 120.0
 
@@ -31,8 +28,6 @@ class GateConfig:
         d = cls()
         return cls(
             hash_threshold=int(getattr(llm, "OBSERVE_HASH_THRESHOLD", d.hash_threshold)),
-            speak_cooldown_sec=float(getattr(llm, "OBSERVE_SPEAK_COOLDOWN_SEC", d.speak_cooldown_sec)),
-            speak_max_per_hour=int(getattr(llm, "OBSERVE_SPEAK_MAX_PER_HOUR", d.speak_max_per_hour)),
             dynamic_pass_count=int(getattr(llm, "OBSERVE_DYNAMIC_PASS_COUNT", d.dynamic_pass_count)),
             dynamic_cooldown_sec=float(getattr(llm, "OBSERVE_DYNAMIC_COOLDOWN_SEC", d.dynamic_cooldown_sec)),
         )
@@ -144,35 +139,3 @@ class ObserveGate:
                 w.dynamic = True
                 w.cooldown_until = now + cfg.dynamic_cooldown_sec
                 w.streak = 0  # dynamic이면 임계가 1이라 streak 값은 더 이상 판정에 쓰이지 않는다(기록용)
-
-
-class SpeakGate:
-    """발화 예산(스펙 2026-09-08 §6-1) — 쿨다운과 시간당 상한. allow는 예산을 차감하지 않고
-    (만료된 발화 시각 정리는 한다) commit은 발화가 실제로 나갔을 때만 부른다(캐릭터가 빈 문자열로
-    거부하면 차감하지 않는다)."""
-
-    def __init__(self, now_fn: Callable[[], float] = time.monotonic):
-        self._now = now_fn
-        self._speak_times: "deque[float]" = deque()  # 최근 발화 시각 (1시간 슬라이딩)
-
-    def _prune(self, now: float) -> None:
-        while self._speak_times and now - self._speak_times[0] >= _HOUR_SEC:
-            self._speak_times.popleft()
-
-    def budget_remaining(self, cfg: GateConfig) -> int:
-        """로그용: 이번 시간에 남은 발화 횟수."""
-        self._prune(self._now())
-        return max(0, cfg.speak_max_per_hour - len(self._speak_times))
-
-    def allow(self, cfg: GateConfig) -> bool:
-        now = self._now()
-        self._prune(now)
-        if self._speak_times and now - self._speak_times[-1] < cfg.speak_cooldown_sec:
-            return False
-        return len(self._speak_times) < cfg.speak_max_per_hour
-
-    def commit(self, cfg: GateConfig) -> None:
-        # cfg는 쓰지 않지만 allow/budget_remaining과 시그니처를 맞춘다.
-        now = self._now()
-        self._prune(now)
-        self._speak_times.append(now)
