@@ -91,6 +91,7 @@ def test_observe_system_asks_for_lookup_query(monkeypatch):
     _set_persona(monkeypatch)
     system = llm_prompts._build_observe_messages("x")[0]["content"]
     assert "'lookup'" in system and "낯선 고유명사" in system and "60자" in system and "빈 문자열" in system
+    assert "이름 하나만" in system and "적지 않습니다" in system
 
 
 def test_lookup_schema_and_messages(monkeypatch):
