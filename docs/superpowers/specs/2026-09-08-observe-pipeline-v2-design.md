@@ -1,5 +1,7 @@
 # 리얼톡 관찰 파이프라인 v2 — 관찰·발화 호출 분리와 구간 타임라인 (2026-09-08)
 
+> **구현 완료 2026-09-08** (브랜치 `feature/observe-v2`, 서버 1942 tests, 클라 EditMode 1561/1562 기준선 유지, `observe_probe` 실서버 스모크 OK). 구현 중 리뷰로 바뀐 점은 각 절에 **(구현 정정)** 으로 표시했다. 남은 것 = §9-3 수동 체크리스트 6항목 실측.
+
 ## 1. 배경과 목표
 
 리얼톡(`observe`)은 클라이언트가 전송 간격(음성 탭, 기본 10초)마다 화면을 캡처해 보내고,
@@ -72,6 +74,11 @@ system은 페르소나 없이 짧은 중립 지시문이다. 요지:
 - 모르면 `"unknown"`을 쓴다. 추측으로 프로그램 이름·작업 내용을 지어내지 않는다.
 - `[활성 창]`은 시스템이 확인한 사실이다.
 - `[직전 구간]`과 같은 활동이 이어지는지 `same_as_previous`로 답한다.
+- **(구현 정정)** 리뷰로 보강된 문장: `[직전 구간]`이 "첫 관찰"이면 false; 활동이 바뀌었거나 분명히 다른
+  대상으로 넘어갔을 때만 false, 화면 일부만 달라 보이거나 확신이 낮으면 true; `[직전 구간]`은 참고용(화면이
+  우선); 글자가 뭉개지면 evidence에 "판독 불가"를 적고 `[활성 창]`으로 알 수 있는 것 외에는 unknown·low;
+  창 제목에 파일명·영상 제목이 보이면 subject는 그것을 우선하고 confidence는 medium 이상; 바탕화면·잠금
+  화면은 idle. enum 목록은 `OBSERVE_ACTIVITIES`·`OBSERVE_CONFIDENCES` 상수에서 join한다(단일 출처).
 
 user 턴: `[활성 창]`(프로세스 — 제목, 기존 `_frame_meta` 정규화), `[현재 시간]`,
 `[직전 구간]` 한 줄(§5-4, 없으면 "첫 관찰") + 이미지 1장. **최근 발화 히스토리는 넣지
@@ -82,7 +89,7 @@ user 턴: `[활성 창]`(프로세스 — 제목, 기존 `_frame_meta` 정규화
 - 슬롯 `SLOT_OBSERVE`(1), 온도 `OBSERVE_TEMPERATURE`(0.3), JSON 스키마 강제, 타임아웃 30초,
   `cancel` 이벤트 — 모두 기존과 같다.
 - **LoRA 오버라이드**: 자비스 턴이 쓰는 `"lora": [{"id": n, "scale": 0.0}]` 경로
-  (`llm_handler._jarvis_lora_override`, `use_lora=False`)를 그대로 쓴다. 재시작 없이 요청
+  (`llm_handler._lora_off_adapters` — 구 `_jarvis_lora_override`에서 개명, `_prepare_llm_payload(lora_off=True)`)를 그대로 쓴다. 재시작 없이 요청
   단위로 적용된다. 어댑터가 없으면(순정) 빈 값이다.
 
 ### 4-3. 출력 스키마 (`OBSERVE_JSON_SCHEMA` 교체)
@@ -119,7 +126,8 @@ same_as_previous  boolean  직전 구간과 같은 활동인가
 👀 Observe seg[<client>]: <new|cont> act=<activity> app=<model>/<verified> subj=<subject> conf=<confidence> same=<bool> llm=<ms>
 ```
 
-실측에서 "왜 이렇게 판단했나"를 이 줄과 evidence(DEBUG)로 본다.
+실측에서 "왜 이렇게 판단했나"를 이 줄과 evidence(DEBUG)로 본다. **(구현 정정)** 게이트 줄의 `llm=`은
+관찰 호출만이고 발화 호출은 `speak_llm=<ms|->`로 따로 찍는다.
 
 ## 5. 구간 타임라인 (`Core/server/observe_timeline.py`)
 
@@ -132,21 +140,23 @@ same_as_previous  boolean  직전 구간과 같은 활동인가
 class Segment:
     started_at: datetime   # 구간이 열린 시각
     updated_at: datetime   # 마지막으로 같은 활동이 확인된 시각
-    process: str           # 검증된 프로세스명(없으면 "")
+    process: str           # 메타의 프로세스명 그대로(없으면 "", 비교용)
+    app: str               # (구현 정정) 표시용 이름 — 메타가 있으면 프로세스명, 없으면 모델의 app
     title: str             # 마지막 창 제목
     activity: str
     subject: str
     evidence: str          # 마지막 관찰의 근거(디버그용)
     passes: int            # 이 구간에서 관찰 호출이 성공한 횟수
 
+MAX_SEGMENTS = 20              # (구현 정정) 모듈 상수
+
 class Timeline:
-    MAX_SEGMENTS = 20
     def __init__(self, now_fn=datetime.now): ...
     def apply(self, obs: Observation, meta: FrameMeta) -> bool   # True면 새 구간이 열렸다
     def current(self) -> Segment | None
     def previous(self) -> Segment | None
     def previous_line(self) -> str          # 관찰 호출용 한 줄(§5-4)
-    def format_for_speak(self) -> str       # 발화 호출용(§6-2)
+    def speak_lines(self) -> Tuple[str, str]   # (구현 정정) 발화 호출용 ([직전 활동], [지금 활동]) — 없으면 "없음"
 ```
 
 ### 5-2. 갱신 규칙 (`apply`)
@@ -155,9 +165,12 @@ class Timeline:
 
 - **새 구간**: 구간이 하나도 없음, 또는 검증된 프로세스명이 현재 구간과 다름, 또는
   `same_as_previous == false`. 새 구간을 열면 직전 구간은 `updated_at`으로 닫힌다.
-- **이어짐**: `updated_at`을 지금으로, `title`·`evidence`를 최신으로, `passes += 1`.
+- **이어짐**: `updated_at`을 지금으로, `evidence`를 최신으로, `title`은 메타에 제목이 있을 때만 갱신
+  (메타 빠진 프레임이 제목을 지우지 않게), `passes += 1`.
   `subject`가 `"unknown"`이었는데 이번에 확신 있는 값(검증 후 unknown이 아님)이 나오면
   채운다. 이미 값이 있으면 바꾸지 않는다(같은 구간 안에서 대상이 흔들리는 것을 막는다).
+  **(구현 정정)** 같은 "빈 값에서 한 번만 채운다" 규칙을 `activity`(unknown → 값)와 `process`/`app`
+  (메타가 늦게 온 구간: "" → 프로세스명, 표시명도 교체)에도 적용한다. 프로세스명 비교는 양쪽 `strip()` 기준.
 - **상한**: 최근 20개. 넘치면 앞에서 버린다.
 
 ### 5-3. 수명
@@ -208,6 +221,8 @@ user 턴: `[직전 활동]`, `[지금 활동]`(각각 시각·프로그램·acti
 - 슬롯 `SLOT_OBSERVE`(1), LoRA 기본값(오버라이드 없음), JSON 스키마 `{"utterance": string}`
   강제(`SPEAK_JSON_SCHEMA`), 온도는 채팅 기본값(`OBSERVE_TEMPERATURE`를 쓰지 않는다 — 0.3은
   분석용이고 대사는 다양성이 필요하다), 타임아웃 30초, 같은 `cancel` 이벤트.
+- **(구현 정정)** 응답 토큰 상한 `OBSERVE_SPEAK_MAX_TOKENS = 256`(코드 상수, `NOTIFY_MAX_TOKENS` 옆) —
+  스키마가 문자열 길이를 막지 않으므로 폭주를 서버에서 자른다. 잘리면 JSON 파싱 실패 → `error:speak`.
 
 ### 6-4. 뒤처리
 
@@ -234,10 +249,13 @@ bg_sessions.begin
 검증·정규화 → 프레임 게이트 commit → is_new = timeline.apply → seg 로그
 cancel_ev 켜짐 → superseded (여기서 종료)
 not is_new → reason "continued" no-op
+activity == unknown → reason "unknown" no-op (구현 정정: 판독 불가는 기록만, 발화 없음)
 not speak_gate.allow → reason "gated:budget" no-op
 발화 호출 (스레드, 30s) → 실패면 error:speak no-op (예산 미차감)
-utterance 비어 있음 → reason "declined" no-op (예산 미차감)
-speak_gate.commit → 감정·TTS·observe_result(should_speak=True) → recent_utterances → BackgroundEvent
+utterance(strip) 비어 있음 → reason "declined" no-op (예산 미차감)
+감정 분석 → TTS → cancel_ev 켜짐이면 superseded (구현 정정: TTS 중 chat 도착 — 예산·기록 없음)
+speak_gate.commit → observe_result(should_speak=True, reason "spoken") → recent_utterances → BackgroundEvent
+예기치 않은 예외 → 프레임을 아직 못 보냈으면 error:internal (구현 정정: 클라 잠금이 60초 묶이지 않게)
 ```
 
 no-op은 모두 기존 `_send_gated`(should_speak=False)로 보내 클라 잠금을 푼다.
@@ -248,12 +266,15 @@ no-op은 모두 기존 `_send_gated`(should_speak=False)로 보내 클라 잠금
 
 - `Settings/AppSettings.cs`: `desktop.realTalkPixel` 기본값 `"Low"` → `"High"`.
   `Settings/LegacyMigration.cs`의 폴백도 `"High"`.
-- **기존 저장값 한 번 올리기**: 설정 로드 시 `realTalkPixel`이 `"Low"` 또는 `"Medium"`이고
-  마이그레이션 플래그(`desktop.realTalkPixelRaised`, bool, 기본 false)가 false면 `"High"`로
-  올리고 플래그를 true로 저장한다. 이후 사용자가 다시 Low로 내리면 존중한다. Ultra는 그대로.
+- **기존 저장값 한 번 올리기 (구현 정정: 플래그 대신 설정 스키마 v4 승격)**: `AppSettings.CurrentVersion`
+  3 → 4, `UpgradeSchema()`의 `version < 4` 블록이 `"Low"`/`"Medium"`을 `"High"`로 올리고 `version = 4`.
+  이후 사용자가 다시 Low로 내리면 v4 상태라 존중된다. Ultra는 그대로. `LegacyMigration`도 같은 규칙을
+  직접 적용한다(반환값 계약용, 멱등). `DesktopObserver`의 파싱 실패 폴백도 Low → High.
 - 드롭다운 옵션 라벨은 저장값과 같아야 파싱되는 구조(`DropdownTextWidget` + `Enum.TryParse`)라
-  건드리지 않는다. 대신 앱 내 설정 가이드의 리얼톡 항목에 한 줄을 넣는다:
-  "Low·Medium은 글자를 읽지 못해 판단이 부정확합니다. High 이상을 권장합니다."
+  건드리지 않는다. 대신 앱 내 설정 가이드("설정 창 개요")에 한 줄을 넣는다 **(구현 정정: 실제 UI 위치 =
+  기타 탭 > 실시간 대화 설정 카드 > 분석 해상도)**:
+  "· 기타 > 실시간 대화 설정 > 분석 해상도 — 리얼톡이 화면을 읽는 해상도입니다. Low·Medium은 글자를 읽지
+  못해 판단이 부정확하니 High 이상을 권장합니다(기본 High)."
 - 전송 간격 기본 10초 유지. 클라는 `observe_result`를 받기 전 다음 캡처를 보내지 않으므로
   720p 호출(약 8초)과 겹치지 않는다.
 
@@ -266,10 +287,12 @@ no-op은 모두 기존 `_send_gated`(should_speak=False)로 보내 클라 잠금
 | 프레임 게이트 폐기 | 미갱신 | `gated:<rule>` (기존) |
 | 관찰 호출 타임아웃·JSON 실패·게이트 예외 | 미갱신 | `error:timeout` / `error:json` / `error:gate` (기존) |
 | 관찰 성공, 이어진 구간 | 타임라인·프레임 게이트 갱신 | `continued` |
+| 관찰 성공, 새 구간, activity=unknown(판독 불가) | 타임라인·프레임 게이트 갱신, 예산 미차감 | `unknown` (구현 정정) |
 | 관찰 성공, 새 구간, 예산 없음 | 타임라인·프레임 게이트 갱신 | `gated:budget` |
 | 관찰 성공, 발화 호출 실패 | 타임라인·프레임 게이트 갱신, 예산 미차감 | `error:speak` |
 | 발화 호출 빈 문자열 | 위와 같음, 예산 미차감 | `declined` |
-| 관찰 뒤·발화 중 chat 도착 | §6-5 | superseded 프레임 |
+| 관찰 뒤·발화 중·TTS 중 chat 도착 | §6-5 (TTS 뒤 취소도 예산·기록 없음) | superseded 프레임 |
+| 예기치 않은 예외(프레임 미전송) | 미확정 | `error:internal` (구현 정정) |
 
 enum 밖 값·빈 문자열은 §4-4 정규화로 흡수한다.
 
@@ -279,7 +302,7 @@ enum 밖 값·빈 문자열은 §4-4 정규화로 흡수한다.
 
 - `tests/server/test_observe_timeline.py`(신규): 첫 구간 생성, 프로세스 변경으로 새 구간,
   `same_as_previous=false`로 새 구간, 이어짐 시 `updated_at`·`passes`·`title` 갱신, unknown
-  subject 뒤늦은 채움과 기존 값 보존, 상한 20개, `previous_line`·`format_for_speak` 포맷.
+  subject 뒤늦은 채움과 기존 값 보존, 상한 20개, `previous_line`·`speak_lines` 포맷.
 - 검증 함수: app 덮어쓰기, 메타 없을 때 모델 app 유지, confidence low → subject unknown,
   enum 밖 값 강등, 빈 문자열 unknown, 길이 상한.
 - `tests/server/test_observe_gate.py` 갱신: 프레임 게이트에서 `budget` 규칙 제거, `SpeakGate`
@@ -298,7 +321,9 @@ enum 밖 값·빈 문자열은 §4-4 정규화로 흡수한다.
 스키마·LoRA 0으로 llama-server를 직접 호출하고, §4-4 검증 후 필드를 한 줄씩 출력한다.
 옵션: 높이(기본 720), LoRA 유무 비교, 결과 JSON 저장(`devtools/eval/results/`).
 API 키는 llama-server 프로세스 명령줄에서 읽는다. pytest 수집 대상이 아닌 수동 실행
-스크립트다(`tests/manual_observe_schema_check.py`와 같은 성격).
+스크립트다(구 `tests/manual_observe_schema_check.py`는 이 도구가 대체하며 삭제했다). 이미지 파트는 운영
+`_attach_images`와 같이 텍스트 앞에 붙이고, 온도·포트는 `server_config`에서 읽는다. LoRA 변형 라벨은
+`lora0`/`lora_default`.
 
 성공 기준: 서로 다른 활동 스크린샷 10장에서 activity 정확 9장 이상, 창작 0장.
 
@@ -328,6 +353,10 @@ API 키는 llama-server 프로세스 명령줄에서 읽는다. pytest 수집 �
 - 같은 구간 안의 흥미로운 순간 발화(noteworthy 플래그) — 실측에서 아쉬우면 추가.
 - 드롭다운 옵션 라벨에 판독 수준 표기(저장값 구조상 씬·바인딩 개편 필요).
 - `process_change` 최소 간격·호출 예산(observe-gate §8 항목 유지).
+- (구현 중 발견) `tests/manager/test_supervisor.py`의 `_llm_exited_early` 테스트 2건은 실제 llama-server가
+  3982에 떠 있으면 포트 열림을 "생존"으로 보고 실패한다 — `_llm_port_open`을 monkeypatch해 격리할 것.
+- `gated:budget`이 쿨다운과 시간당 상한을 구분하지 않는다(같은 줄의 `budget=N/8`로 판별 가능).
+- 스펙 §8 표 밖: 중복 연결의 무음 폐기·실패 갈래의 게이트 로그 부재는 기존 동작 유지.
 
 ## 부록 A. 비전 프로브 (2026-09-08, 실서버)
 

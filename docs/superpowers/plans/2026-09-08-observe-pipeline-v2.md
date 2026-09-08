@@ -1,5 +1,7 @@
 # 리얼톡 관찰 파이프라인 v2 구현 계획
 
+> 구현 완료 2026-09-08 (feature/observe-v2, 서브에이전트 방식·태스크별 2단계 리뷰). 리뷰로 계획과 달라진 점은 스펙의 **(구현 정정)** 표시를 따른다(unknown 발화 가드, TTS 뒤 취소, error:internal, activity/process 한 번 채우기, speak_lines, lora_off·_lora_off_adapters, OBSERVE_SPEAK_MAX_TOKENS, 클라 v4 승격·가이드 위치·DesktopObserver 폴백).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 리얼톡 관찰을 "페르소나 없는 관찰 호출(LoRA 0, 근거 우선 JSON) → 서버 검증 → 구간 타임라인 → 새 구간일 때만 페르소나 발화 호출"의 네 단계로 나누고, 클라 해상도 기본값을 High(720)로 올린다.
