@@ -96,6 +96,7 @@ namespace OpenMascotAI.Settings
         public string realTalkPixel = "High";    // 구 RealTalkPixel — 스펙 2026-09-08 §7: Low·Medium은 판독 불가 수준
         public bool captureVisible = true;       // 구 IsCaptureVisible
         public string targetMonitor = "";        // 표시 모니터 라벨("" = 주 모니터) — MonitorSelectionModel
+        public int speakLevel = SpeakLevelModel.Default;   // 리얼톡 발화 적극성 0 조용히·1 보통·2 적극적 (스펙 2026-09-08 speak-level §4)
     }
 
     [Serializable]
@@ -364,6 +365,7 @@ namespace OpenMascotAI.Settings
                 ? SpeakerThresholdModel.Default
                 : SpeakerThresholdModel.Clamp(voice.speakerThreshold);
             desktop.minSendInterval = Clamp01OrDefault(desktop.minSendInterval, 9f / 59f);
+            desktop.speakLevel = SpeakLevelModel.Clamp(desktop.speakLevel);
             misc.alertNotification = Mathf.Clamp(misc.alertNotification, 0, 2);
             if (characters == null) characters = new CharactersSettings();
             if (string.IsNullOrEmpty(characters.currentId)) characters.currentId = CharactersSettings.DefaultId;

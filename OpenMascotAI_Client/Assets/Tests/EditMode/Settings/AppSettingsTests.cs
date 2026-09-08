@@ -34,12 +34,21 @@ namespace OpenMascotAI.Settings.Tests
             Assert.AreEqual(9f / 59f, s.desktop.minSendInterval, 1e-5f);
             Assert.AreEqual("High", s.desktop.realTalkPixel);
             Assert.IsTrue(s.desktop.captureVisible);
+            Assert.AreEqual(1, s.desktop.speakLevel);
             Assert.IsFalse(s.locking.lockingOn);
             Assert.AreEqual("", s.locking.pwHash);
             Assert.AreEqual(0, s.windows.Count);
             Assert.IsTrue(!s.misc.statusDockLeft);
             Assert.AreEqual(0, s.misc.alertNotification);
             Assert.AreEqual(4, s.version);
+        }
+
+        [Test]
+        public void Normalize_SpeakLevel_OutOfRange_FallsBackToNormal()
+        {
+            var s = JsonUtility.FromJson<AppSettings>("{\"version\":4,\"desktop\":{\"speakLevel\":9}}");
+            s.Normalize();
+            Assert.AreEqual(1, s.desktop.speakLevel);
         }
 
         [Test]
