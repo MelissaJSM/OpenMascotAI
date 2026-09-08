@@ -57,8 +57,10 @@ timeline_store = TimelineStore()           # 모듈 전역(서버 프로세스 �
 - 관찰 핸들러 `_get_state`는 `state["timeline"]` 대신 `timeline_store.get(client_id)`를 쓴다.
   `client_states`는 지금처럼 연결 종료 시 지워지지만 저장소는 남는다.
 - 구간 상한은 `Timeline`의 20개 그대로. 3시간·8개는 `recent_block`의 필터다.
-- `recent_block` 규칙: `updated_at`이 `now - window_sec` 이후인 구간만, 시간순(오래된 것부터), 뒤에서
-  `limit`개. 현재 구간(`current()`)은 창 밖이어도 항상 포함. 비면 `""`.
+- `recent_block` 규칙 **(구현 정정)**: `updated_at`이 `now - window_sec` 이후인 구간만, 시간순(오래된 것부터),
+  뒤에서 `limit`개. 현재 구간도 창 밖이면 제외한다(리얼톡을 끈 뒤 오래된 활동이 '(지금)'으로 붙지 않게).
+  현재 구간은 마지막 갱신이 5분(`CURRENT_GRACE_SEC`) 안일 때만 "(지금)"이고, 그보다 오래됐으면 종료 구간
+  형식(`HH:MM~HH:MM`)으로 적는다. 비면 `""`.
 - 한 줄 형식: `"{started:%H:%M}~{updated:%H:%M} {activity_ko} — {subject}"`. 현재 구간은
   `"{started:%H:%M}~ {activity_ko} — {subject} (지금)"`. `subject == "unknown"`이면 `" — {subject}"`를
   생략. 줄은 120자에서 자른다.
@@ -122,7 +124,7 @@ timeline_store = TimelineStore()           # 모듈 전역(서버 프로세스 �
 - 타임라인 없음/빈 경우: 블록 없음. 저장소 예외: 경고 후 블록 없이 진행(채팅이 관찰 때문에 실패하지 않는다).
 - 구간 텍스트는 관찰 정규화에서 이미 공백 접기·길이 상한을 거쳤다. 블록 줄은 120자에서 한 번 더 자른다.
 - 대화 중 관찰 중지·재개는 기존 동작 그대로. 대화 뒤 첫 관찰은 dHash가 바뀌었으면 자연 통과.
-- 시간 창 경계: `updated_at` 기준. 현재 구간은 항상 포함.
+- 시간 창 경계: `updated_at` 기준. 현재 구간도 창 밖이면 제외, 5분 넘게 갱신이 없으면 '(지금)' 표기가 빠진다.
 
 ## 6. 테스트·검증
 
@@ -138,7 +140,7 @@ timeline_store = TimelineStore()           # 모듈 전역(서버 프로세스 �
 - 클라 EditMode: `SpeakLevelModel` 3·"silent"·clamp 0~3; 씬 드롭다운 옵션 4개(베이커 SelfCheck).
 - 수동 실측(실서버·실빌드): (1) 리얼톡 켜고 코딩 → 유튜브 → 코딩 뒤 "나 아까 뭐 했지?"; (2) "점심 뭐
   먹지" 같은 무관한 질문에 활동을 끌어오지 않음; (3) 말 안 함에서 발화 0·타임라인 갱신·채팅 참고 유지;
-  (4) 클라 재시작 뒤 채팅이 이전 활동을 앎; (5) 리얼톡 끄면 블록이 빠짐(로그 `activity_block lines=`).
+  (4) 클라 재시작 뒤 채팅이 이전 활동을 앎; (5) 리얼톡 끄면 5분 뒤 '(지금)'이 빠지고 3시간 뒤 블록 자체가 빠짐(로그 `activity_block lines=`).
 
 ## 7. 범위 제외·후속
 

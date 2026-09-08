@@ -176,6 +176,7 @@ class TimelineStore:
     client_states와 달리 연결 종료 시 지우지 않는다. LRU 50."""
 
     MAX_CLIENTS = 50
+    CURRENT_GRACE_SEC = 300              # 마지막 갱신이 이 안이면 현재 구간을 '(지금)'으로 표기
 
     def __init__(self, now_fn: Callable[[], datetime] = datetime.now):
         self._now = now_fn
@@ -210,7 +211,9 @@ class TimelineStore:
 
     def recent_block(self, client_id: str, now: Optional[datetime] = None,
                      window_sec: int = 10800, limit: int = 8) -> str:
-        """[최근 화면 활동] 블록 본문. updated_at이 창 안인 구간을 시간순으로 최대 limit개. 현재 구간은 항상 포함.
+        """[최근 화면 활동] 블록 본문. updated_at이 창 안인 구간을 시간순으로 최대 limit개(현재 구간도 창 밖이면
+        제외 — 리얼톡을 끈 뒤 오래된 활동이 붙지 않게, 최종 리뷰 반영). 현재 구간은 마지막 갱신이
+        CURRENT_GRACE_SEC 안일 때만 '(지금)'으로, 그보다 오래됐으면 종료 구간 형식으로 적는다.
         없거나 비면 빈 문자열(호출자는 블록을 넣지 않는다)."""
         tl = self._timelines.get(client_id)
         if tl is None:
@@ -221,9 +224,10 @@ class TimelineStore:
         now = now or self._now()
         cutoff = now - timedelta(seconds=window_sec)
         cur = segs[-1]
-        closed = [s for s in segs[:-1] if s.updated_at >= cutoff]
-        chosen = (closed + [cur])[-limit:]
-        return "\n".join(format_segment_ko(s, current=(s is cur)) for s in chosen)
+        chosen = [s for s in segs if s.updated_at >= cutoff][-limit:]
+        grace = now - timedelta(seconds=self.CURRENT_GRACE_SEC)
+        return "\n".join(
+            format_segment_ko(s, current=(s is cur and s.updated_at >= grace)) for s in chosen)
 
 
 timeline_store = TimelineStore()     # 모듈 전역 — 서버 프로세스 수명

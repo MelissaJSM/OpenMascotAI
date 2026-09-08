@@ -85,7 +85,7 @@ namespace OpenMascotAI.GUI
             Notification = 16,
             [Tooltip("표시 모니터 선택")]
             TargetMonitor = 17,
-            [Tooltip("리얼톡 발화 적극성(조용히/보통/적극적)")]
+            [Tooltip("리얼톡 발화 적극성(조용히/보통/적극적/말 안 함)")]
             SpeakLevel = 18,
         }
 

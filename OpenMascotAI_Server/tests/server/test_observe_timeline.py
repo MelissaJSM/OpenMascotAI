@@ -386,12 +386,24 @@ def test_recent_block_window_and_limit():
     assert lines[0].endswith("s2") and lines[-1].endswith("s9 (지금)")
 
 
-def test_recent_block_always_includes_current_even_outside_window():
+def test_recent_block_drops_current_outside_window():
+    """리얼톡을 끈 뒤 오래된 마지막 구간이 '(지금)'으로 계속 붙지 않는다(최종 리뷰 반영)."""
     clock = Clock()
     store = TimelineStore(now_fn=clock)
     store.get("c1").apply(_seg_obs("coding", "stale"), CODE)
     clock.advance(5 * 3600)
-    assert store.recent_block("c1", now=clock()) == "14:02~ 코딩 — stale (지금)"
+    assert store.recent_block("c1", now=clock()) == ""
+
+
+def test_recent_block_current_loses_now_marker_after_grace():
+    """창 안이지만 마지막 갱신이 5분 넘게 지난 현재 구간은 종료 구간 형식으로 적는다."""
+    clock = Clock()
+    store = TimelineStore(now_fn=clock)
+    store.get("c1").apply(_seg_obs("coding", "a.py"), CODE)
+    clock.advance(299)
+    assert store.recent_block("c1", now=clock()) == "14:02~ 코딩 — a.py (지금)"
+    clock.advance(2)
+    assert store.recent_block("c1", now=clock()) == "14:02~14:02 코딩 — a.py"
 
 
 def test_recent_block_empty_cases_and_truncation():

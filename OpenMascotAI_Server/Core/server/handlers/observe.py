@@ -46,7 +46,7 @@ _DEFAULT_SPEAK_LEVEL = "normal"
 
 
 def _speak_level(data: dict) -> str:
-    """관찰 패킷의 speak_level(quiet|normal|active). 없거나 목록 밖이면 normal — 구 클라 호환(스펙 speak-level §3-2)."""
+    """관찰 패킷의 speak_level(quiet|normal|active|silent). 없거나 목록 밖이면 normal — 구 클라 호환(스펙 speak-level §3-2)."""
     raw = data.get("speak_level")
     level = str(raw).strip().lower() if isinstance(raw, str) else ""
     return level if level in SPEAK_LEVELS else _DEFAULT_SPEAK_LEVEL

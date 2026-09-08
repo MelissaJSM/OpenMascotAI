@@ -30,8 +30,8 @@
 | 물어보는 조건 | 새 구간 + activity ≠ unknown (v2 그대로) | 관찰 빈도가 자연 상한 |
 | 적극성 단계 | 조용히 / 보통 / 적극적, 숫자 없이 지시문만 (+ 말 안 함 — quiet-observe 스펙, 발화 호출 없음) | "알아서" 판단의 취지. 실측 뒤 필요하면 바닥 간격을 설정으로 되살린다 |
 | 설정 위치 | 클라이언트(기타 탭, 실시간 대화 설정 옆) + 관찰 패킷에 실어 보냄 | 리얼톡 설정이 모여 있는 자리. 서버 DB·웹 UI·재시작 불필요, 즉시 반영 |
-| 저장값 | `desktop.speakLevel` int 0/1/2(조용히/보통/적극적), 기본 1 | 인덱스 드롭다운(`DropdownWidget`) 선례(BubbleText·IconFade·Notification) |
-| 전송값 | `speak_level`: `"quiet" \| "normal" \| "active"` | 서버가 문자열로 받아 프로필을 고른다. 없으면(구 클라) `normal` |
+| 저장값 | `desktop.speakLevel` int 0/1/2(조용히/보통/적극적, + 3 말 안 함 — quiet-observe 스펙), 기본 1 | 인덱스 드롭다운(`DropdownWidget`) 선례(BubbleText·IconFade·Notification) |
+| 전송값 | `speak_level`: `"quiet" \| "normal" \| "active"` (+ `"silent"` — quiet-observe 스펙) | 서버가 문자열로 받아 프로필을 고른다. 없으면(구 클라) `normal` |
 | 판단 재료 | 마지막 발화 경과 시간·내용, 단계 지시문 | 시간 감각 부재를 메운다 |
 | 로그 | 틱 로그에 `level=` `since_last=` `speak=asked/declined/spoken` | 수다 정도를 실측으로 본다 |
 
