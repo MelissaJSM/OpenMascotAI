@@ -93,7 +93,7 @@ namespace OpenMascotAI.Settings
     public class DesktopSettings
     {
         public float minSendInterval = 9f / 59f; // 구 MinSendInterval 기본 InverseLerp(1,60,10)
-        public string realTalkPixel = "Low";     // 구 RealTalkPixel
+        public string realTalkPixel = "High";    // 구 RealTalkPixel — 스펙 2026-09-08 §7: Low·Medium은 판독 불가 수준
         public bool captureVisible = true;       // 구 IsCaptureVisible
         public string targetMonitor = "";        // 표시 모니터 라벨("" = 주 모니터) — MonitorSelectionModel
     }
@@ -232,7 +232,7 @@ namespace OpenMascotAI.Settings
     [Serializable]
     public class AppSettings
     {
-        public const int CurrentVersion = 3;
+        public const int CurrentVersion = 4;
         /// <summary>v2 이하 저장 위치(구 세계 z=-2000·루트 스케일 1000) → v3 미터 배율. Layout.CameraRig.LegacyPositionScale과 같은 값(0.001).</summary>
         public const float V2PositionScale = 0.001f;
         public int version = CurrentVersion;
@@ -297,10 +297,12 @@ namespace OpenMascotAI.Settings
             => !string.IsNullOrEmpty(id)
                && characters.states.RemoveAll(s => string.Equals(s.id, id, StringComparison.OrdinalIgnoreCase)) > 0;
 
-        /// <summary>구 스키마 승격(멱등). v1: character.scaleFactor/pos* → characters.states["Lucia"]. v2: 저장 위치 ×0.001(미터).</summary>
+        /// <summary>구 스키마 승격(멱등). v1: character.scaleFactor/pos* → characters.states["Lucia"]. v2: 저장 위치 ×0.001(미터).
+        /// v3: 리얼톡 해상도 Low·Medium → High(한 번).</summary>
         public void UpgradeSchema()
         {
             if (characters == null) characters = new CharactersSettings();
+            if (desktop == null) desktop = new DesktopSettings();
             if (version < 2)
             {
 #pragma warning disable 618   // v1 필드 읽기/비우기는 이 승격 경로의 존재 이유다
@@ -325,6 +327,14 @@ namespace OpenMascotAI.Settings
                     st.posX *= V2PositionScale; st.posY *= V2PositionScale; st.posZ *= V2PositionScale;
                 }
                 version = 3;
+            }
+            if (version < 4)
+            {
+                // 리얼톡 해상도(스펙 2026-09-08 §7·부록 A): Low(180)·Medium(360)은 글자를 읽지 못해 관찰이 창작 수준 —
+                // 한 번만 High로 올린다. 이후 사용자가 다시 내리면 v4 상태라 존중된다.
+                if (desktop.realTalkPixel == "Low" || desktop.realTalkPixel == "Medium")
+                    desktop.realTalkPixel = "High";
+                version = 4;
             }
         }
 

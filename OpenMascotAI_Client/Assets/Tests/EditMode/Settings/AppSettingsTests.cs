@@ -32,14 +32,40 @@ namespace OpenMascotAI.Settings.Tests
             Assert.AreEqual("루시아 발렌타인", s.voice.callName);
             // 구 기본 Mathf.InverseLerp(1,60,10) = 9/59
             Assert.AreEqual(9f / 59f, s.desktop.minSendInterval, 1e-5f);
-            Assert.AreEqual("Low", s.desktop.realTalkPixel);
+            Assert.AreEqual("High", s.desktop.realTalkPixel);
             Assert.IsTrue(s.desktop.captureVisible);
             Assert.IsFalse(s.locking.lockingOn);
             Assert.AreEqual("", s.locking.pwHash);
             Assert.AreEqual(0, s.windows.Count);
             Assert.IsTrue(!s.misc.statusDockLeft);
             Assert.AreEqual(0, s.misc.alertNotification);
-            Assert.AreEqual(3, s.version);
+            Assert.AreEqual(4, s.version);
+        }
+
+        [Test]
+        public void UpgradeSchema_V3ToV4_RaisesLowAndMediumRealTalkPixelToHigh_Once()
+        {
+            // 스펙 2026-09-08 §7: Low(180)·Medium(360)은 판독 불가 수준 — 한 번만 High로 올린다.
+            var low = JsonUtility.FromJson<AppSettings>("{\"version\":3,\"desktop\":{\"realTalkPixel\":\"Low\"}}");
+            low.UpgradeSchema();
+            Assert.AreEqual("High", low.desktop.realTalkPixel);
+            Assert.AreEqual(4, low.version);
+
+            var medium = JsonUtility.FromJson<AppSettings>("{\"version\":3,\"desktop\":{\"realTalkPixel\":\"Medium\"}}");
+            medium.UpgradeSchema();
+            Assert.AreEqual("High", medium.desktop.realTalkPixel);
+
+            var ultra = JsonUtility.FromJson<AppSettings>("{\"version\":3,\"desktop\":{\"realTalkPixel\":\"Ultra\"}}");
+            ultra.UpgradeSchema();
+            Assert.AreEqual("Ultra", ultra.desktop.realTalkPixel);
+        }
+
+        [Test]
+        public void UpgradeSchema_V4_RespectsUserChoiceOfLow()
+        {
+            var s = JsonUtility.FromJson<AppSettings>("{\"version\":4,\"desktop\":{\"realTalkPixel\":\"Low\"}}");
+            s.UpgradeSchema();
+            Assert.AreEqual("Low", s.desktop.realTalkPixel);   // 이미 v4 — 사용자가 다시 내린 값은 존중
         }
 
         [Test]

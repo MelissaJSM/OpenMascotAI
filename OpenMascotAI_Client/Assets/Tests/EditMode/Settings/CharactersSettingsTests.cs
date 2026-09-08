@@ -7,10 +7,10 @@ namespace OpenMascotAI.Settings.Tests
     public class CharactersSettingsTests
     {
         [Test]
-        public void Defaults_Version3_CurrentIsLucia_NoStates()
+        public void Defaults_Version4_CurrentIsLucia_NoStates()
         {
             var s = new AppSettings();
-            Assert.AreEqual(3, s.version);
+            Assert.AreEqual(4, s.version);
             Assert.AreEqual("Lucia", s.characters.currentId);
             Assert.AreEqual(0, s.characters.states.Count);
         }
@@ -33,7 +33,7 @@ namespace OpenMascotAI.Settings.Tests
             var json = "{\"version\":1,\"character\":{\"scaleFactor\":1.25,\"hasPosition\":true,\"posX\":10,\"posY\":-5,\"posZ\":0}}";
             var s = JsonUtility.FromJson<AppSettings>(json);
             s.UpgradeSchema();
-            Assert.AreEqual(3, s.version);
+            Assert.AreEqual(4, s.version);
             var st = s.FindCharacterState("Lucia");
             Assert.IsNotNull(st);
             Assert.AreEqual(1.25f, st.scaleFactor, 1e-5f);
@@ -51,7 +51,7 @@ namespace OpenMascotAI.Settings.Tests
         {
             var s = JsonUtility.FromJson<AppSettings>("{\"version\":1}");
             s.UpgradeSchema(); s.UpgradeSchema();
-            Assert.AreEqual(3, s.version);
+            Assert.AreEqual(4, s.version);
             Assert.AreEqual(0, s.characters.states.Count);
             Assert.AreEqual("Lucia", s.characters.currentId);
         }
@@ -97,7 +97,7 @@ namespace OpenMascotAI.Settings.Tests
                        "{\"id\":\"B\",\"scaleFactor\":0.8,\"hasPosition\":false,\"posX\":999,\"posY\":999,\"posZ\":999}]}}";
             var s = JsonUtility.FromJson<AppSettings>(json);
             s.UpgradeSchema();
-            Assert.AreEqual(3, s.version);
+            Assert.AreEqual(4, s.version);
             var a = s.FindCharacterState("A");
             Assert.AreEqual(1.2f, a.posX, 1e-6f);
             Assert.AreEqual(-0.45f, a.posY, 1e-6f);
@@ -114,7 +114,7 @@ namespace OpenMascotAI.Settings.Tests
             var json = "{\"version\":3,\"characters\":{\"currentId\":\"A\",\"states\":[{\"id\":\"A\",\"hasPosition\":true,\"posX\":1.2,\"posY\":-0.45,\"posZ\":0}]}}";
             var s = JsonUtility.FromJson<AppSettings>(json);
             s.UpgradeSchema(); s.UpgradeSchema();
-            Assert.AreEqual(3, s.version);
+            Assert.AreEqual(4, s.version);
             Assert.AreEqual(1.2f, s.FindCharacterState("A").posX, 1e-6f);
         }
 
@@ -124,7 +124,7 @@ namespace OpenMascotAI.Settings.Tests
             var json = "{\"version\":1,\"character\":{\"scaleFactor\":1.25,\"hasPosition\":true,\"posX\":1000,\"posY\":-2000,\"posZ\":0}}";
             var s = JsonUtility.FromJson<AppSettings>(json);
             s.UpgradeSchema();
-            Assert.AreEqual(3, s.version);
+            Assert.AreEqual(4, s.version);
             var st = s.FindCharacterState("Lucia");
             Assert.AreEqual(1f, st.posX, 1e-6f);
             Assert.AreEqual(-2f, st.posY, 1e-6f);

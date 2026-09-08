@@ -166,6 +166,19 @@ namespace OpenMascotAI.Settings.Tests
         }
 
         [Test]
+        public void Migrate_RaisesLegacyLowRealTalkPixelToHigh()
+        {
+            var src = new FakeLegacySource();
+            src.Data["RealTalkPixel"] = "Low";
+            var m = LegacyMigration.Migrate(src);
+            Assert.AreEqual("High", m.desktop.realTalkPixel);
+
+            var src2 = new FakeLegacySource();
+            src2.Data["RealTalkPixel"] = "Ultra";
+            Assert.AreEqual("Ultra", LegacyMigration.Migrate(src2).desktop.realTalkPixel);
+        }
+
+        [Test]
         public void Migrate_PositionRequiresAllThreeKeys()
         {
             var src = new FakeLegacySource();
@@ -283,7 +296,7 @@ namespace OpenMascotAI.Settings.Tests
             var m = LegacyMigration.Migrate(src);
             Assert.AreEqual(2, m.version, "PlayerPrefs 위치는 구 세계(z=-2000) 단위 — v2로 찍어 v3 승격(÷1000)을 타야 한다");
             m.UpgradeSchema();
-            Assert.AreEqual(3, m.version);
+            Assert.AreEqual(4, m.version);
             var lucia = m.FindCharacterState("Lucia");
             Assert.AreEqual(1f, lucia.posX, 1e-6f);
             Assert.AreEqual(-0.5f, lucia.posY, 1e-6f);

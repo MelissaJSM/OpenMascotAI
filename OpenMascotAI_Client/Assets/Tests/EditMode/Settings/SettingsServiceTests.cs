@@ -47,17 +47,17 @@ namespace OpenMascotAI.Settings.Tests
         }
 
         [Test]
-        public void Init_WithLegacyPosition_ScalesToMeters_AndWritesV3File()
+        public void Init_WithLegacyPosition_ScalesToMeters_AndWritesV4File()
         {
             var legacy = new FakeLegacySource();
             legacy.Data["Live2D_X"] = 1000f; legacy.Data["Live2D_Y"] = -500f; legacy.Data["Live2D_Z"] = 0f;
             SettingsService.Init(_path, legacy);
-            Assert.AreEqual(3, SettingsService.Current.version);
+            Assert.AreEqual(4, SettingsService.Current.version);
             var lucia = SettingsService.Current.FindCharacterState("Lucia");
             Assert.IsTrue(lucia.hasPosition);
             Assert.AreEqual(1f, lucia.posX, 1e-6f);
             Assert.AreEqual(-0.5f, lucia.posY, 1e-6f);
-            StringAssert.Contains("\"version\": 3", File.ReadAllText(_path));   // 마이그레이션 직후 저장된 파일도 v3
+            StringAssert.Contains("\"version\": 4", File.ReadAllText(_path));   // 마이그레이션 직후 저장된 파일도 v4
         }
 
         [Test]
@@ -74,11 +74,11 @@ namespace OpenMascotAI.Settings.Tests
         }
 
         [Test]
-        public void Init_V1File_UpgradesToV3_AndPersistsOnSave()
+        public void Init_V1File_UpgradesToV4_AndPersistsOnSave()
         {
             File.WriteAllText(_path, "{\"version\":1,\"character\":{\"scaleFactor\":1.25,\"hasPosition\":true,\"posX\":1,\"posY\":2,\"posZ\":3}}");
             SettingsService.Init(_path, null);
-            Assert.AreEqual(3, SettingsService.Current.version);
+            Assert.AreEqual(4, SettingsService.Current.version);
             var st = SettingsService.Current.FindCharacterState("Lucia");
             Assert.IsNotNull(st);
             Assert.AreEqual(1.25f, st.scaleFactor, 1e-5f);
@@ -88,7 +88,7 @@ namespace OpenMascotAI.Settings.Tests
             Assert.AreEqual(0f, SettingsService.Current.character.scaleFactor);
 #pragma warning restore 618
             Assert.IsTrue(SettingsService.Save());
-            StringAssert.Contains("\"version\": 3", File.ReadAllText(_path));
+            StringAssert.Contains("\"version\": 4", File.ReadAllText(_path));
         }
 
         [Test]
