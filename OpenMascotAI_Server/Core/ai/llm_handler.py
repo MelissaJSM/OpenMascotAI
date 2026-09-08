@@ -598,7 +598,8 @@ def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_
         raise
 
 
-def generate_llm_response(user_input, recent_conversation, inputType, emotion, image_paths: Optional[List[str]] = None, use_think: bool = False, memory_block: str = "", cancel=None):
+def generate_llm_response(user_input, recent_conversation, inputType, emotion, image_paths: Optional[List[str]] = None, use_think: bool = False, memory_block: str = "", cancel=None, speak_level: str = "normal"):
+    # speak_level(quiet|normal|active)은 OBSERVE_SPEAK 전용이다 — 다른 inputType에서는 쓰이지 않는다.
 
     # 🟢 [1] 관찰 호출: 페르소나·히스토리 없는 중립 분석기 + grammar 강제 JSON + LoRA 해제(스펙 2026-09-08 §4)
     if inputType == InputTypeValue.OBSERVE:
@@ -610,7 +611,7 @@ def generate_llm_response(user_input, recent_conversation, inputType, emotion, i
 
     # 🟢 [1-b] 관찰 발화: 페르소나·LoRA 유지, 텍스트 전용, 서버 기본 온도(§6-3)
     elif inputType == InputTypeValue.OBSERVE_SPEAK:
-        messages = _build_observe_speak_messages(user_input, recent_conversation)
+        messages = _build_observe_speak_messages(user_input, recent_conversation, level=speak_level)
         return _execute_llm_request(messages, image_paths=None, use_think=False,
                                     json_schema=SPEAK_JSON_SCHEMA,
                                     id_slot=SLOT_OBSERVE,

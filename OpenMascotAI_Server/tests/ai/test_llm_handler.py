@@ -202,6 +202,18 @@ def test_observe_speak_request_keeps_lora_uses_speak_schema_and_history(monkeypa
     assert all(isinstance(m["content"], str) for m in req["messages"])   # 이미지 없음(텍스트 전용)
     assert "chat_template_kwargs" in req and req["chat_template_kwargs"]["enable_thinking"] is False
     assert req["max_tokens"] <= server_config.LLM.OBSERVE_SPEAK_MAX_TOKENS
+    system = req["messages"][0]["content"]
+    assert "보통 모드" in system                      # speak_level 기본값 normal
+
+
+def test_observe_speak_request_passes_speak_level(monkeypatch):
+    _set_persona(monkeypatch)
+    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
+    monkeypatch.setattr(llm_handler, "_lora_off_override", [])
+    captured = _capture_payload(monkeypatch, '{"utterance": ""}')
+    llm_handler.generate_llm_response("[지금 활동]\n…", [], llm_handler.InputTypeValue.OBSERVE_SPEAK, "",
+                                      speak_level="quiet")
+    assert "조용한 모드" in captured["req"]["messages"][0]["content"]
 
 
 def test_lora_off_flag_applies_outside_jarvis_turn(monkeypatch):

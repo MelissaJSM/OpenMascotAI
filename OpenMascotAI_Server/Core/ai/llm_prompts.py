@@ -138,21 +138,36 @@ def _build_observe_messages(user_input):
             {"role": "user", "content": user_input}]
 
 
-def _build_observe_speak_messages(user_input, history_log=None):
+# 발화 적극성(스펙 2026-09-08 speak-level §2). 숫자 없이 지시문 차이만 — 캐릭터가 최선의 판단으로 참는다.
+SPEAK_LEVELS = ("quiet", "normal", "active")
+_SPEAK_LEVEL_LINES = {
+    "quiet": ("지금은 조용한 모드입니다. 말하지 않는 것이 기본이고, 정말 눈에 띄는 변화(전혀 다른 일을 시작했거나 "
+              "오래 이어지던 일이 끝났을 때)에만 한마디 합니다."),
+    "normal": ("지금은 보통 모드입니다. 새로운 활동이 시작됐고 자연스럽게 건넬 말이 있으면 한마디 하되, "
+               "방금 말했거나 비슷한 말을 이미 했으면 참습니다."),
+    "active": "지금은 적극적인 모드입니다. 변화를 보면 반갑게 말을 걸되, 같은 말을 되풀이하지는 않습니다.",
+}
+
+
+def _build_observe_speak_messages(user_input, history_log=None, level="normal"):
     """발화 호출(§6-2): 채팅과 같은 페르소나 + 짧은 지침. history_log에는 캐릭터의 최근 관찰 발화가
-    assistant 턴으로 들어와 반복 회피가 대화 맥락으로 동작한다. 이미지는 붙이지 않는다."""
+    assistant 턴으로 들어와 반복 회피가 대화 맥락으로 동작한다. 이미지는 붙이지 않는다.
+    level(quiet|normal|active)이 단계 문장을 고른다 — 목록 밖 값은 normal(스펙 2026-09-08 speak-level §3-3)."""
     persona = server_config.LLM.LLM_CHAT_FORMAT
     observer_name = str(server_config.LLM.LLM_USER_NAME or "").strip() or "사용자"
+    level_line = _SPEAK_LEVEL_LINES.get(level, _SPEAK_LEVEL_LINES["normal"])
     instruction = (
         "\n\n[관찰 발화 지침]\n"
         f"당신은 {observer_name}님의 컴퓨터 화면을 옆에서 지켜보고 있고, 방금 새로운 활동이 시작됐습니다.\n"
+        f"{level_line}\n"
         "1. [직전 활동]과 [지금 활동]을 보고, 옆에서 지켜보던 캐릭터로서 건넬 한마디를 한국어 한 문장으로 "
         "'utterance'에 씁니다. [현재 시간]이 어울릴 때만 자연스럽게 반영합니다.\n"
         "2. [직전 활동]이 \"없음\"이면 이번이 첫 관찰이므로, 이전에 무엇을 했는지는 추측하지 않습니다. "
         "기록에 unknown이 있으면 시스템이 알아내지 못했다는 뜻이므로 그 항목은 언급하지 않고, 아는 것만으로 말합니다.\n"
         "3. [직전 활동]·[지금 활동]은 시스템이 정리한 내부 기록입니다. 시각·프로그램 이름·영어 활동 이름을 "
         "그대로 읽지 말고 자연스러운 말로 바꿉니다. 기록에 없는 화면 내용은 지어내지 않습니다.\n"
-        "4. 할 말이 없거나 대화 기록의 최근 발언과 의미가 겹치면 'utterance'를 빈 문자열로 냅니다.\n"
+        "4. 'utterance'를 빈 문자열로 내는 것이 곧 참는 것입니다. [마지막 발화]가 얼마 안 지났거나 지금 활동에 "
+        "대해 이미 말했거나 대화 기록의 최근 발언과 의미가 겹치면 빈 문자열을 냅니다.\n"
     )
     messages = [{"role": "system", "content": persona + instruction}]
     if isinstance(history_log, list) and history_log:

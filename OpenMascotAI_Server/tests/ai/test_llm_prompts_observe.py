@@ -128,3 +128,34 @@ def test_speak_schema():
     schema = llm_prompts.SPEAK_JSON_SCHEMA
     assert schema == {"type": "object", "properties": {"utterance": {"type": "string"}},
                       "required": ["utterance"], "additionalProperties": False}
+
+
+# ── 발화 적극성·참기 (스펙 2026-09-08 speak-level §3-3) ──────────────────────
+
+def test_speak_levels_constant():
+    assert llm_prompts.SPEAK_LEVELS == ("quiet", "normal", "active")
+
+
+def test_speak_system_has_level_line_for_each_level(monkeypatch):
+    _set_persona(monkeypatch)
+    quiet = llm_prompts._build_observe_speak_messages("x", [], level="quiet")[0]["content"]
+    normal = llm_prompts._build_observe_speak_messages("x", [], level="normal")[0]["content"]
+    active = llm_prompts._build_observe_speak_messages("x", [], level="active")[0]["content"]
+    assert "조용한 모드" in quiet and "말하지 않는 것이 기본" in quiet
+    assert "보통 모드" in normal and "참습니다" in normal
+    assert "적극적인 모드" in active and "되풀이하지는" in active
+    assert quiet != normal != active
+
+
+def test_speak_system_defaults_to_normal_and_rejects_unknown_level(monkeypatch):
+    _set_persona(monkeypatch)
+    default = llm_prompts._build_observe_speak_messages("x", [])[0]["content"]
+    bogus = llm_prompts._build_observe_speak_messages("x", [], level="loud")[0]["content"]
+    assert "보통 모드" in default and "보통 모드" in bogus
+
+
+def test_speak_system_explains_holding_back_with_last_utterance(monkeypatch):
+    _set_persona(monkeypatch)
+    system = llm_prompts._build_observe_speak_messages("x", [])[0]["content"]
+    assert "빈 문자열로 내는 것이 곧 참는 것" in system
+    assert "[마지막 발화]" in system
