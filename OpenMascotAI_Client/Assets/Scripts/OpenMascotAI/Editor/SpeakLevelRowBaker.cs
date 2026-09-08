@@ -17,7 +17,7 @@ namespace OpenMascotAI.EditorTools
     /// (CardHeader + 드롭다운 + 스크롤바)를 같은 콘텐츠 안에 복제해 스크롤바를 떼고 헤더·라벨을 바꾼 뒤
     /// **원본(실시간 대화 설정) 카드 바로 아래**에 끼워 넣고(아래 형제는 그만큼 밀어 내림)
     /// DropdownManager.dropdowns[18]에 등록한다(스펙 2026-09-08 speak-level §4).
-    /// 옵션(조용히/보통/적극적)은 여기서 굽고, 값 배선은 런타임(SettingsBindingInstaller).
+    /// 옵션(조용히/보통/적극적/말 안 함)은 여기서 굽고, 값 배선은 런타임(SettingsBindingInstaller).
     /// 복제·배치 유틸은 TargetMonitorRowBaker의 internal 헬퍼를 그대로 쓴다.
     /// </summary>
     public static class SpeakLevelRowBaker
@@ -26,7 +26,7 @@ namespace OpenMascotAI.EditorTools
         public const string CardName = "SpeakLevelCard";
         const string HeaderText = "발화 적극성";
         const string RowLabelText = "말 거는 정도";
-        static readonly string[] Options = { "조용히", "보통", "적극적" };
+        static readonly string[] Options = { "조용히", "보통", "적극적", "말 안 함" };
         const int SrcDropdownIndex = 11;      // UISettingEnums.DropDownEnum.RealtimePixel
         const int TargetMonitorIndex = 17;    // UISettingEnums.DropDownEnum.TargetMonitor
         const int DropdownIndex = 18;         // UISettingEnums.DropDownEnum.SpeakLevel
@@ -181,8 +181,9 @@ namespace OpenMascotAI.EditorTools
             Must(card.GetComponentsInChildren<Scrollbar>(true).All(s => s.transform.IsChildOf(ddRow)), "스크롤바 행이 남아 있음");
             Must(card.sizeDelta.y >= TargetMonitorRowBaker.LowestChildBottom(card), "자식이 카드 높이를 벗어남");
             Must(new SerializedObject(dd).FindProperty("m_OnValueChanged.m_PersistentCalls.m_Calls").arraySize == 0, "영속 onValueChanged 잔존");
-            Must(dd.options.Count == Options.Length && dd.options[0].text == Options[0] && dd.options[2].text == Options[2],
-                "옵션 3개");
+            Must(dd.options.Count == Options.Length && dd.options[0].text == Options[0]
+                 && dd.options[2].text == Options[2] && dd.options[3].text == Options[3],
+                $"옵션 {Options.Length}개(말 안 함 포함)");
             var srcRow = dm.Dropdowns[SrcDropdownIndex].transform.parent;
             var srcCardCheck = (RectTransform)srcRow.parent;
             Must(srcCardCheck.GetComponentsInChildren<Scrollbar>(true).Any(s => !s.transform.IsChildOf(srcRow)),
