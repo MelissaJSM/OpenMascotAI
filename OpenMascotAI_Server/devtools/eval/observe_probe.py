@@ -1,7 +1,8 @@
 """리얼톡 관찰 호출 실측 도구(스펙 2026-09-08 §9-2).
 
 현재 화면을 잡거나 스크린샷 폴더를 받아, 실제 관찰 프롬프트·스키마(Core.ai.llm_prompts)로
-llama-server를 직접 부르고(LoRA 0), 서버 검증(Core.server.observe_timeline) 후 한 줄씩 출력한다.
+llama-server를 직접 부르고(LoRA id 0 — 어댑터가 하나(id 0)인 현재 구성 기준), 서버 검증
+(Core.server.observe_timeline) 후 한 줄씩 출력한다.
 
 사용법 (llama-server가 떠 있는 상태, OpenMascotAI_Server 루트에서):
     venv/Scripts/python.exe -m devtools.eval.observe_probe                      # 현재 화면 1장, 720
@@ -75,9 +76,11 @@ def _user_input(meta: FrameMeta, previous_line: str) -> str:
 
 def call_observe(key: str, b64: str, meta: FrameMeta, lora_scale, previous_line="첫 관찰"):
     messages = _build_observe_messages(_user_input(meta, previous_line))
+    # 운영 경로 _attach_images(Core/ai/llm_handler.py)와 같은 순서(이미지 parts, 텍스트 part) —
+    # 순서가 다르면 실측이 운영과 어긋난다.
     messages[-1] = {"role": "user", "content": [
-        {"type": "text", "text": messages[-1]["content"]},
         {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}},
+        {"type": "text", "text": messages[-1]["content"]},
     ]}
     body = {"messages": messages, "temperature": 0.3, "max_tokens": 400, "id_slot": 1,
             "json_schema": OBSERVE_JSON_SCHEMA, "chat_template_kwargs": {"enable_thinking": False}}
