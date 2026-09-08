@@ -336,14 +336,35 @@ def test_activity_block_from_store_goes_into_prompt_but_not_log(env):
         timeline_store.clear()
 
 
+def test_activity_block_reaches_the_legacy_non_streaming_path(env, monkeypatch):
+    """STREAM_CHAT=False인 예전 경로도 같은 블록을 받는다(generate_llm_response의 activity_block)."""
+    from Core.server.observe_timeline import timeline_store
+    monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", False, raising=False)
+    timeline_store.clear()
+    try:
+        _seed_timeline("c1")
+        ws = FakeWebSocket()
+        asyncio.run(chat.handle_chat(ws, {"text": "나 아까 뭐 했지?"}, conn_key="c1:k", client_id="c1"))
+        assert "코딩 — a.py (지금)" in env.legacy[0]["activity_block"]
+        assert ws.frames("chat_result")                    # 기존 계약 그대로 단일 chat_result
+        assert env.logged[0][0] == "나 아까 뭐 했지?"      # 로그는 사용자 원문만
+    finally:
+        timeline_store.clear()
+
+
 def test_no_client_id_or_empty_store_means_no_block(env):
-    """client_id가 없거나 저장소가 비면 블록도 없다 — 기존 프롬프트 그대로."""
+    """client_id가 없거나(구 클라·라우트 밖 호출) 저장소가 비면 블록도 없다 — 기존 프롬프트 그대로."""
     from Core.server.observe_timeline import timeline_store
     timeline_store.clear()
     env.pieces.extend(["응."])
+
     ws = FakeWebSocket()
-    asyncio.run(chat.handle_chat(ws, {"text": "x"}, conn_key="c9:k"))
+    asyncio.run(chat.handle_chat(ws, {"text": "x"}, conn_key="c9:k"))    # client_id 없음
     assert "[최근 화면 활동]" not in env.inputs[0]
+
+    ws = FakeWebSocket()
+    asyncio.run(chat.handle_chat(ws, {"text": "x"}, conn_key="c1:k", client_id="c1"))   # 빈 저장소
+    assert "[최근 화면 활동]" not in env.inputs[1]
 
 
 def test_store_failure_does_not_break_chat(env, monkeypatch):
