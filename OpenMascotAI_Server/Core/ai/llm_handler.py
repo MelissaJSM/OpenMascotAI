@@ -598,7 +598,7 @@ def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_
         raise
 
 
-def generate_llm_response(user_input, recent_conversation, inputType, emotion, image_paths: Optional[List[str]] = None, use_think: bool = False, memory_block: str = "", cancel=None, speak_level: str = "normal"):
+def generate_llm_response(user_input, recent_conversation, inputType, emotion, image_paths: Optional[List[str]] = None, use_think: bool = False, memory_block: str = "", cancel=None, speak_level: str = "normal", activity_block: str = ""):
     # speak_level(quiet|normal|active)은 OBSERVE_SPEAK 전용이다 — 다른 inputType에서는 쓰이지 않는다.
 
     # 🟢 [1] 관찰 호출: 페르소나·히스토리 없는 중립 분석기 + grammar 강제 JSON + LoRA 해제(스펙 2026-09-08 §4)
@@ -621,7 +621,8 @@ def generate_llm_response(user_input, recent_conversation, inputType, emotion, i
     # 🟡 [2] 채팅 모드 (RAG 포함)
     elif inputType == InputTypeValue.CHAT:
         has_image = bool(image_paths)
-        messages = _build_chat_messages(user_input, recent_conversation, emotion, has_image=has_image, memory_block=memory_block)
+        messages = _build_chat_messages(user_input, recent_conversation, emotion, has_image=has_image,
+                                        memory_block=memory_block, activity_block=activity_block)
         print("💬 일반 대화 처리 (Legacy RAG 결합)")
         return _execute_llm_request(messages, image_paths, use_think=use_think, id_slot=SLOT_CHAT)
 
@@ -641,7 +642,7 @@ def generate_llm_response(user_input, recent_conversation, inputType, emotion, i
 def generate_chat_response_stream(user_input, recent_conversation, emotion,
                                   image_paths: Optional[List[str]] = None,
                                   use_think: bool = False, memory_block: str = "",
-                                  cancel=None):
+                                  cancel=None, activity_block: str = ""):
     """채팅 전용 스트리밍 생성 — 텍스트 조각을 순서대로 yield한다.
 
     - 프롬프트 조립·RAG·토큰 예산은 비스트리밍 채팅 경로와 동일(_build_chat_messages
@@ -654,7 +655,8 @@ def generate_chat_response_stream(user_input, recent_conversation, emotion,
     """
     has_image = bool(image_paths)
     messages = _build_chat_messages(user_input, recent_conversation, emotion,
-                                    has_image=has_image, memory_block=memory_block)
+                                    has_image=has_image, memory_block=memory_block,
+                                    activity_block=activity_block)
     payload = _prepare_llm_payload(messages, image_paths, use_think=use_think,
                                    id_slot=SLOT_CHAT)
     payload["stream"] = True

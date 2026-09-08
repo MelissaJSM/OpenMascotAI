@@ -52,6 +52,22 @@ def test_stream_yields_deltas_in_order(monkeypatch):
     assert calls["stream"] is True
 
 
+def test_stream_carries_activity_block(monkeypatch):
+    """activity_block(스펙 2026-09-08 quiet-observe §3-2)이 실제 _build_chat_messages를 거쳐
+    스트리밍 페이로드의 마지막 user 메시지까지 실려 간다(_build_chat_messages는 가짜로 바꾸지 않는다)."""
+    calls = {}
+
+    def fake_post(url, json=None, headers=None, timeout=None, stream=False):
+        calls["payload"] = json
+        return FakeResp([_sse("응답"), _DONE])
+
+    monkeypatch.setattr(llm_handler.requests, "post", fake_post)
+    out = list(llm_handler.generate_chat_response_stream(
+        "안녕", [], "", activity_block="14:02~ 코딩 (지금)"))
+    assert out == ["응답"]
+    assert "[최근 화면 활동]\n14:02~ 코딩 (지금)" in calls["payload"]["messages"][-1]["content"]
+
+
 def test_stream_chunk_split_mid_line(monkeypatch):
     """SSE 한 줄이 청크 경계에서 잘려 와도 버퍼링으로 복원한다."""
     whole = _sse("가나다")

@@ -227,6 +227,16 @@ def test_chat_request_ignores_speak_level(monkeypatch):
     assert "조용한 모드" not in captured["req"]["messages"][0]["content"]
 
 
+def test_chat_request_carries_activity_block(monkeypatch):
+    """activity_block(스펙 2026-09-08 quiet-observe §3-2)이 마지막 user 메시지까지 실려 간다."""
+    _set_persona(monkeypatch)
+    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
+    captured = _capture_payload(monkeypatch, "응답")
+    llm_handler.generate_llm_response("안녕", [], llm_handler.InputTypeValue.CHAT, "",
+                                      activity_block="14:02~ 코딩 (지금)")
+    assert "[최근 화면 활동]\n14:02~ 코딩 (지금)" in captured["req"]["messages"][-1]["content"]
+
+
 def test_lora_off_flag_applies_outside_jarvis_turn(monkeypatch):
     monkeypatch.setattr(llm_handler, "_lora_off_override", [{"id": 0, "scale": 0.0}])
     sent = _capture_payload(monkeypatch, "응답")

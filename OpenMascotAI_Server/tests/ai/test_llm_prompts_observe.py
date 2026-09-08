@@ -133,8 +133,15 @@ def test_speak_schema():
 # ── 발화 적극성·참기 (스펙 2026-09-08 speak-level §3-3) ──────────────────────
 
 def test_speak_levels_constant():
-    assert llm_prompts.SPEAK_LEVELS == ("quiet", "normal", "active")
-    assert set(llm_prompts.SPEAK_LEVELS) == set(llm_prompts._SPEAK_LEVEL_LINES)
+    assert llm_prompts.SPEAK_LEVELS == ("quiet", "normal", "active", "silent")
+    # silent는 발화 호출 자체가 없는 단계라 _SPEAK_LEVEL_LINES에 항목을 두지 않는다(스펙 quiet-observe §3-4).
+    assert set(llm_prompts.SPEAK_LEVELS) - {"silent"} == set(llm_prompts._SPEAK_LEVEL_LINES)
+
+
+def test_speak_prompt_treats_silent_as_normal(monkeypatch):
+    _set_persona(monkeypatch)
+    system = llm_prompts._build_observe_speak_messages("x", [], level="silent")[0]["content"]
+    assert "보통 모드" in system
 
 
 def test_speak_system_has_level_line_for_each_level(monkeypatch):

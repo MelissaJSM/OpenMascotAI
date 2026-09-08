@@ -70,3 +70,34 @@ def test_builders_reject_removed_search_cache_kwarg():
         llm_prompts.build_web_chat_messages("hi", [], "", search_cache={})
     with pytest.raises(TypeError):
         llm_prompts.build_jarvis_chat_messages("hi", [], "", search_cache={})
+
+
+# ── 최근 화면 활동 블록 (스펙 2026-09-08 quiet-observe §3-2) ──────────────────
+
+def test_activity_block_goes_after_reference_info_and_before_user_message(monkeypatch):
+    monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나")
+    msgs = llm_prompts._build_chat_messages("안녕", [], "", activity_block="14:02~ 코딩 — a.py (지금)")
+    u = msgs[-1]["content"]
+    assert u.index("[참고 정보]") < u.index("[최근 화면 활동]\n14:02~ 코딩 — a.py (지금)") < u.index("[사용자 메시지]\n안녕")
+
+
+def test_empty_activity_block_leaves_user_message_unchanged(monkeypatch):
+    monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나")
+    with_block = llm_prompts._build_chat_messages("안녕", [], "", activity_block="")
+    assert "[최근 화면 활동]" not in with_block[-1]["content"]
+
+
+def test_activity_system_line_is_constant_regardless_of_block(monkeypatch):
+    """system은 블록 유무와 무관하게 같아야 KV 프리픽스가 유지된다."""
+    monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나")
+    a = llm_prompts._build_chat_messages("x", [], "", activity_block="")[0]["content"]
+    b = llm_prompts._build_chat_messages("x", [], "", activity_block="14:02~ 코딩 (지금)")[0]["content"]
+    assert a == b and llm_prompts.ACTIVITY_SYSTEM_LINE in a
+    assert "감시하듯" in llm_prompts.ACTIVITY_SYSTEM_LINE
+
+
+def test_web_and_jarvis_builders_pass_activity_block(monkeypatch):
+    monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나")
+    for builder in (llm_prompts.build_web_chat_messages, llm_prompts.build_jarvis_chat_messages):
+        msgs = builder("x", [], "", activity_block="14:02~ 코딩 (지금)")
+        assert "[최근 화면 활동]\n14:02~ 코딩 (지금)" in msgs[-1]["content"]
