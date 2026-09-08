@@ -52,7 +52,7 @@
 
 ### Task 0: 브랜치
 
-- [ ] **Step 1**: 저장소 루트에서 `git checkout -b feature/observe-speak-level main` (main HEAD가 8fb0b7a 이상인지 `git log --oneline -1`로 확인).
+- [x] **Step 1**: 저장소 루트에서 `git checkout -b feature/observe-speak-level main` (main HEAD가 8fb0b7a 이상인지 `git log --oneline -1`로 확인).
 
 ---
 
@@ -62,7 +62,7 @@
 - Modify: `Core/server/observe_gate.py`
 - Test: `tests/server/test_observe_gate.py`
 
-- [ ] **Step 1: 테스트 갱신**
+- [x] **Step 1: 테스트 갱신**
 
 `tests/server/test_observe_gate.py`:
 - 머리 주석 4행("SpeakGate(발화 예산, …) 테스트도 함께 있다.")을 삭제.
@@ -81,22 +81,22 @@ def test_gate_config_from_llm_reads_three_settings_and_ignores_speak_budget():
     assert not hasattr(cfg, "speak_cooldown_sec") and not hasattr(cfg, "speak_max_per_hour")
 ```
 
-- [ ] **Step 2: 실패 확인**
+- [x] **Step 2: 실패 확인**
 Run: `venv/Scripts/python.exe -m pytest tests/server/test_observe_gate.py -q`
 Expected: FAIL (`GateConfig`에 speak 필드가 있어 `hasattr`가 True, 또는 CFG 생성 시 인자 불일치)
 
-- [ ] **Step 3: 구현**
+- [x] **Step 3: 구현**
 
 `Core/server/observe_gate.py`:
 - 머리 주석의 `#  - SpeakGate(발화 게이트): …` 줄을 삭제하고 첫 줄을 `# 화면 관찰 프레임 게이트(스펙 2026-09-02 §3, 2026-09-08 §6-1). 순수 파이썬: I/O·asyncio·PIL 의존 없음.`로. 발화 예산은 캐릭터 판단으로 대체됐다는 한 줄(스펙 2026-09-08 speak-level §3-1)을 덧붙인다.
 - `GateConfig`에서 `speak_cooldown_sec`·`speak_max_per_hour` 필드와 `from_llm`의 두 줄을 삭제.
 - `class SpeakGate` 전체 삭제. `_HOUR_SEC` 상수와 `deque` import가 더 쓰이지 않으면 삭제.
 
-- [ ] **Step 4: 통과 확인**
+- [x] **Step 4: 통과 확인**
 Run: `venv/Scripts/python.exe -m pytest tests/server/test_observe_gate.py -q`
 Expected: 전부 PASS. (`test_ws_observe.py`는 Task 4까지 깨져 있어도 된다.)
 
-- [ ] **Step 5: 커밋**
+- [x] **Step 5: 커밋**
 ```bash
 git add Core/server/observe_gate.py tests/server/test_observe_gate.py
 git commit -m "refactor(observe): SpeakGate·발화 예산 설정 필드 삭제 — 캐릭터 판단으로 대체 (스펙 2026-09-08 speak-level §3-1)"
@@ -111,7 +111,7 @@ git commit -m "refactor(observe): SpeakGate·발화 예산 설정 필드 삭제 
 - Modify: `Core/ai/llm_handler.py` (`generate_llm_response` 시그니처·OBSERVE_SPEAK 분기)
 - Test: `tests/ai/test_llm_prompts_observe.py`, `tests/ai/test_llm_handler.py`
 
-- [ ] **Step 1: 실패 테스트**
+- [x] **Step 1: 실패 테스트**
 
 `tests/ai/test_llm_prompts_observe.py` 끝에 추가:
 ```python
@@ -163,11 +163,11 @@ def test_observe_speak_request_passes_speak_level(monkeypatch):
     assert "조용한 모드" in captured["req"]["messages"][0]["content"]
 ```
 
-- [ ] **Step 2: 실패 확인**
+- [x] **Step 2: 실패 확인**
 Run: `venv/Scripts/python.exe -m pytest tests/ai/test_llm_prompts_observe.py tests/ai/test_llm_handler.py -q -k "speak"`
 Expected: FAIL (`SPEAK_LEVELS` 없음, `level` 인자 없음)
 
-- [ ] **Step 3: 구현**
+- [x] **Step 3: 구현**
 
 `Core/ai/llm_prompts.py` — `_build_observe_speak_messages` 위에 추가하고 함수를 교체:
 ```python
@@ -214,11 +214,11 @@ def _build_observe_speak_messages(user_input, history_log=None, level="normal"):
 - `generate_llm_response(user_input, recent_conversation, inputType, emotion, image_paths=None, use_think=False, memory_block="", cancel=None, speak_level="normal")`.
 - OBSERVE_SPEAK 분기: `messages = _build_observe_speak_messages(user_input, recent_conversation, level=speak_level)`.
 
-- [ ] **Step 4: 통과 확인**
+- [x] **Step 4: 통과 확인**
 Run: `venv/Scripts/python.exe -m pytest tests/ai -q -p no:cacheprovider`
 Expected: 전부 PASS
 
-- [ ] **Step 5: 커밋**
+- [x] **Step 5: 커밋**
 ```bash
 git add Core/ai/llm_prompts.py Core/ai/llm_handler.py tests/ai/test_llm_prompts_observe.py tests/ai/test_llm_handler.py
 git commit -m "feat(observe): 발화 프롬프트에 적극성 단계 문장·참기 규칙·[마지막 발화] (스펙 2026-09-08 speak-level §3-3)"
@@ -232,7 +232,7 @@ git commit -m "feat(observe): 발화 프롬프트에 적극성 단계 문장·�
 - Modify: `Core/server/handlers/observe.py`
 - Test: `tests/server/test_ws_observe.py`
 
-- [ ] **Step 1: 테스트 갱신**
+- [x] **Step 1: 테스트 갱신**
 
 `tests/server/test_ws_observe.py`:
 
@@ -330,11 +330,11 @@ def test_last_spoken_updates_only_when_spoken(observe_env, monkeypatch):
     assert state["last_spoken"] == {"at": None, "text": ""}
 ```
 
-- [ ] **Step 2: 실패 확인**
+- [x] **Step 2: 실패 확인**
 Run: `venv/Scripts/python.exe -m pytest tests/server/test_ws_observe.py -q`
 Expected: 다수 FAIL (`SpeakGate` import 오류 → 핸들러가 아직 참조)
 
-- [ ] **Step 3: 핸들러 수정**
+- [x] **Step 3: 핸들러 수정**
 
 `Core/server/handlers/observe.py`:
 
@@ -421,15 +421,15 @@ def _log_speak_stats(client_id: str, stats: dict) -> None:
 - 타임아웃 경고 문구의 "예산 미차감" → "마지막 발화 미갱신".
 - `_send_gated` docstring의 "예산 없음" 삭제.
 
-- [ ] **Step 4: 통과 확인**
+- [x] **Step 4: 통과 확인**
 Run: `venv/Scripts/python.exe -m pytest tests/server -q -p no:cacheprovider && grep -rn "speak_gate\|SpeakGate\|gated:budget\|budget_remaining" Core tests --include=*.py`
 Expected: 전부 PASS, grep 출력 없음
 
-- [ ] **Step 5: 서버 전체(llama-server 꺼진 상태)**
+- [x] **Step 5: 서버 전체(llama-server 꺼진 상태)**
 Run: `venv/Scripts/python.exe -m pytest tests -q -p no:cacheprovider`
 Expected: 전부 PASS
 
-- [ ] **Step 6: 커밋**
+- [x] **Step 6: 커밋**
 ```bash
 git add Core/server/handlers/observe.py tests/server/test_ws_observe.py
 git commit -m "feat(observe): 발화 예산 갈래 제거 — speak_level·[마지막 발화]·asked/declined/spoken 카운터 (스펙 2026-09-08 speak-level §3-2·§3-4)"
@@ -444,7 +444,7 @@ git commit -m "feat(observe): 발화 예산 갈래 제거 — speak_level·[마�
 - Modify: `OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Settings/AppSettings.cs` (`DesktopSettings`, `Normalize`)
 - Test: `OpenMascotAI_Client/Assets/Tests/EditMode/Settings/SpeakLevelModelTests.cs` (신규), `AppSettingsTests.cs`
 
-- [ ] **Step 1: 테스트**
+- [x] **Step 1: 테스트**
 
 `SpeakLevelModelTests.cs` (기존 `Settings` 테스트 파일의 네임스페이스·using을 따른다):
 ```csharp
@@ -495,7 +495,7 @@ namespace OpenMascotAI.Tests.Settings
 ```
 (`Normalize()`가 public인지 확인 — `SettingsService`가 부르므로 public이다.)
 
-- [ ] **Step 2: 구현**
+- [x] **Step 2: 구현**
 
 `SpeakLevelModel.cs`:
 ```csharp
@@ -526,13 +526,13 @@ namespace OpenMascotAI.Settings
 ```
 `AppSettings.cs` `DesktopSettings`에 `public int speakLevel = SpeakLevelModel.Default;   // 리얼톡 발화 적극성 0 조용히·1 보통·2 적극적 (스펙 2026-09-08 speak-level §4)`. `Normalize()`의 `desktop.minSendInterval = ...` 다음 줄에 `desktop.speakLevel = SpeakLevelModel.Clamp(desktop.speakLevel);`.
 
-- [ ] **Step 3: EditMode(클래스 필터)**
+- [x] **Step 3: EditMode(클래스 필터)**
 ```
 "C:\Program Files\Unity\Hub\Editor\6000.3.5f2\Editor\Unity.exe" -batchmode -projectPath OpenMascotAI_Client -runTests -testPlatform EditMode -testFilter "SpeakLevelModelTests|AppSettingsTests" -testResults OpenMascotAI_Client\Logs\editmode-speak-level-a.xml -logFile OpenMascotAI_Client\Logs\editmode-speak-level-a.log
 ```
 Expected: `error CS` 0, 전부 Passed.
 
-- [ ] **Step 4: 커밋**
+- [x] **Step 4: 커밋**
 ```bash
 git add OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Settings/SpeakLevelModel.cs OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Settings/SpeakLevelModel.cs.meta OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Settings/AppSettings.cs OpenMascotAI_Client/Assets/Tests/EditMode/Settings/SpeakLevelModelTests.cs OpenMascotAI_Client/Assets/Tests/EditMode/Settings/SpeakLevelModelTests.cs.meta OpenMascotAI_Client/Assets/Tests/EditMode/Settings/AppSettingsTests.cs
 git commit -m "feat(client): 리얼톡 발화 적극성 설정 speakLevel·SpeakLevelModel (스펙 2026-09-08 speak-level §4)"
@@ -553,7 +553,7 @@ git commit -m "feat(client): 리얼톡 발화 적극성 설정 speakLevel·Speak
 - Modify: `OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/GuideViewer.cs`
 - Modify: `OpenMascotAI_Client/Assets/Scenes/MainScene.unity` (베이크 산출물)
 
-- [ ] **Step 1: enum·헬퍼 가시성**
+- [x] **Step 1: enum·헬퍼 가시성**
 
 `UISettingEnums.cs` `DropDownEnum`의 `TargetMonitor = 17,` 다음에:
 ```csharp
@@ -562,7 +562,7 @@ git commit -m "feat(client): 리얼톡 발화 적극성 설정 speakLevel·Speak
 ```
 `TargetMonitorRowBaker.cs`의 `static` 헬퍼 `RowLabelOf`, `CardChildOf`, `LowestChildBottom`, `SetText`, `ClearPersistentCalls`, `SetListElement`, `UnpackIfInstance`, `MarkChanged`, `PathOf`를 `internal static`으로 바꾼다(본문 무변경). `Clear`·`SelfCheck`는 그대로.
 
-- [ ] **Step 2: 베이커 작성**
+- [x] **Step 2: 베이커 작성**
 
 `SpeakLevelRowBaker.cs`:
 ```csharp
@@ -714,7 +714,7 @@ namespace OpenMascotAI.EditorTools
 }
 ```
 
-- [ ] **Step 3: 바인딩·패킷·가이드**
+- [x] **Step 3: 바인딩·패킷·가이드**
 
 `SettingsBindingInstaller.cs` — `// ── Desktop ──` 그룹의 `AddDropdownText(Pick(dd, (int)UISettingEnums.DropDownEnum.RealtimePixel, ...` 뒤에:
 ```csharp
@@ -739,19 +739,19 @@ namespace OpenMascotAI.EditorTools
 ```
 (앞 줄 끝의 `"),`를 `\n" +`로 바꿔 이어 붙인다.)
 
-- [ ] **Step 4: 베이크 실행(에디터 닫힌 상태)**
+- [x] **Step 4: 베이크 실행(에디터 닫힌 상태)**
 ```
 "C:\Program Files\Unity\Hub\Editor\6000.3.5f2\Editor\Unity.exe" -batchmode -projectPath OpenMascotAI_Client -executeMethod OpenMascotAI.EditorTools.SpeakLevelRowBaker.Bake -quit -logFile OpenMascotAI_Client\Logs\bake-speak-level.log
 ```
 Expected: 로그에 `[SpeakLevelRowBaker] OK — …/SpeakLevelCard`, `error CS` 0. `git status`에 `MainScene.unity` 수정만 추가로 보임. 두 번 실행해도 결과가 같은지(멱등) 로그로 확인.
 
-- [ ] **Step 5: EditMode 전체**
+- [x] **Step 5: EditMode 전체**
 ```
 "C:\Program Files\Unity\Hub\Editor\6000.3.5f2\Editor\Unity.exe" -batchmode -projectPath OpenMascotAI_Client -runTests -testPlatform EditMode -testResults OpenMascotAI_Client\Logs\editmode-speak-level.xml -logFile OpenMascotAI_Client\Logs\editmode-speak-level.log
 ```
 Expected: 실패 1건(`OrtUnityEnvTest.GetOrtLibPathExists`)만, `error CS` 0. 씬 검사 테스트(`SceneFontScaleTests` 등)가 새 카드 텍스트 크기를 잡으면 그 테스트의 기대치 규약(폰트 토큰)에 맞춰 베이커에서 `SettingRowLayoutBaker.Normalize`가 이미 처리했는지 확인하고, 실패하면 원인을 보고한다.
 
-- [ ] **Step 6: 커밋**
+- [x] **Step 6: 커밋**
 ```bash
 git add OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/UISettingEnums.cs OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Editor/TargetMonitorRowBaker.cs OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Editor/SpeakLevelRowBaker.cs OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Editor/SpeakLevelRowBaker.cs.meta OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/SettingsUi/SettingsBindingInstaller.cs OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Server/ServerStatus.cs OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Server/ServerClient.Observe.cs OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/GuideViewer.cs OpenMascotAI_Client/Assets/Scenes/MainScene.unity
 git commit -m "feat(client): 기타 탭 '발화 적극성' 드롭다운 베이크·바인딩·관찰 패킷 speak_level·가이드 (스펙 2026-09-08 speak-level §4)"
@@ -761,10 +761,10 @@ git commit -m "feat(client): 기타 탭 '발화 적극성' 드롭다운 베이�
 
 ### Task 6: 마무리 — 전체 검증·스펙 메모·메모리
 
-- [ ] **Step 1**: 서버 전체 `venv/Scripts/python.exe -m pytest tests -q -p no:cacheprovider`(llama-server 꺼진 상태) 전부 PASS, 수 기록.
-- [ ] **Step 2**: `docs/superpowers/specs/2026-09-08-observe-speak-level-design.md` 제목 아래에 `> 구현 완료 <날짜> (브랜치 feature/observe-speak-level, 서버 <N> tests, EditMode 기준선 유지). 남은 것 = §5 수동 실측 6항목.` 추가. `docs/superpowers/specs/2026-09-08-observe-pipeline-v2-design.md` §6-1의 발화 게이트 단락 앞에 `> (2026-09-08 speak-level 스펙으로 대체 — SpeakGate 삭제, 캐릭터 판단)` 한 줄.
-- [ ] **Step 3**: 커밋 `docs(spec): 발화 적극성 구현 메모·v2 스펙 교차 참조`.
-- [ ] **Step 4**: 메모리 `observe-pipeline-v2-2026-09-08.md`와 `MEMORY.md` 갱신(발화 예산 제거·적극성 드롭다운·남은 실측).
+- [x] **Step 1**: 서버 전체 `venv/Scripts/python.exe -m pytest tests -q -p no:cacheprovider`(llama-server 꺼진 상태) 전부 PASS, 수 기록.
+- [x] **Step 2**: `docs/superpowers/specs/2026-09-08-observe-speak-level-design.md` 제목 아래에 `> 구현 완료 <날짜> (브랜치 feature/observe-speak-level, 서버 <N> tests, EditMode 기준선 유지). 남은 것 = §5 수동 실측 6항목.` 추가. `docs/superpowers/specs/2026-09-08-observe-pipeline-v2-design.md` §6-1의 발화 게이트 단락 앞에 `> (2026-09-08 speak-level 스펙으로 대체 — SpeakGate 삭제, 캐릭터 판단)` 한 줄.
+- [x] **Step 3**: 커밋 `docs(spec): 발화 적극성 구현 메모·v2 스펙 교차 참조`.
+- [x] **Step 4**: 메모리 `observe-pipeline-v2-2026-09-08.md`와 `MEMORY.md` 갱신(발화 예산 제거·적극성 드롭다운·남은 실측).
 
 ---
 

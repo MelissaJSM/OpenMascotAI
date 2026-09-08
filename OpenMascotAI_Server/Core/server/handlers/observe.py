@@ -271,6 +271,9 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
 
         # [발화 호출] 페르소나·LoRA 유지, 텍스트 전용(§6-2·§6-3). 말할지 말지는 캐릭터가 정한다 —
         # 적극성 단계와 [마지막 발화]가 그 판단 재료다(스펙 speak-level §3-3).
+        # 관찰 호출이 수 초 걸리므로 발화 직전에 경과를 다시 잰다 — 프롬프트·이후 로그가 실제 경과를 본다(최종 리뷰 반영)
+        if last_spoken["at"] is not None:
+            since_last = max(0.0, time.monotonic() - last_spoken["at"])
         prev_line, cur_line = timeline.speak_lines()
         # 경과/내용 두 줄로 나눈다 — 한 줄이면 발화 내용 속의 '분'이 보통 모드의 '경과' 앵커에 걸린다.
         # 내용의 개행·연속 공백은 _frame_meta와 같은 이유로 한 칸으로 접는다(프롬프트 블록 위조 방지).

@@ -112,7 +112,7 @@ since_last=<Ns|->`로 바꾸고, `speak=` 값은 `asked`(호출은 했으나 실
   드롭다운. `Editor/SpeakLevelRowBaker.cs`(1회·멱등)가 `TargetMonitorRowBaker`처럼 RealtimePixel 카드를
   복제해 만들고 `DropdownManager.dropdowns[18]`에 등록한다. 옵션·배선은 런타임.
 - `SettingsBindingInstaller`: `AddDropdown(Pick(dd, (int)DropDownEnum.SpeakLevel, "SpeakLevel"),
-  () => S.desktop.speakLevel, v => S.desktop.speakLevel = v)`.
+  () => S.desktop.speakLevel, v => S.desktop.speakLevel = SpeakLevelModel.Clamp(v))`.
 - `ServerClient.Observe.cs`: 관찰 패킷에 `speak_level = SpeakLevelModel.ToWire(S.Current.desktop.speakLevel)`
   (`0→"quiet"`, `1→"normal"`, `2→"active"`, 범위 밖 `"normal"`). `SpeakLevelModel`은 순수 정적 클래스로
   `Settings` asmdef에 두고 EditMode 테스트를 붙인다.
@@ -132,7 +132,7 @@ since_last=<Ns|->`로 바꾸고, `speak=` 값은 `asked`(호출은 했으나 실
 - 수동 실측(실서버·실빌드): (1) 보통에서 코딩 → 유튜브 → 코딩 전환 시 매 전환마다 `speak=asked`가
   찍히고 일부는 `declined`; (2) 조용히로 바꾸고 같은 시나리오에서 spoken이 줄어듦; (3) 적극적에서
   늘어남; (4) 창을 30초마다 오가는 10분 동안 보통에서 발화가 매번 나오지 않음; (5) 구 클라(값 없음)는
-  normal로 동작; (6) 로그의 `since_last`가 실제 경과와 맞음.
+  normal로 동작; (6) 로그의 `since_last`가 실제 경과와 맞음(발화 직전 재계산 기준).
 
 ## 6. 범위 제외·후속
 

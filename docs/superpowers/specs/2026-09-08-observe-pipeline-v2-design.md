@@ -254,7 +254,7 @@ bg_sessions.begin
 cancel_ev 켜짐 → superseded (여기서 종료)
 not is_new → reason "continued" no-op
 activity == unknown → reason "unknown" no-op (구현 정정: 판독 불가는 기록만, 발화 없음)
-not speak_gate.allow → reason "gated:budget" no-op
+not speak_gate.allow → reason "gated:budget" no-op   (speak-level 스펙으로 삭제)
 발화 호출 (스레드, 30s) → 실패면 error:speak no-op (예산 미차감)
 utterance(strip) 비어 있음 → reason "declined" no-op (예산 미차감)
 감정 분석 → TTS → cancel_ev 켜짐이면 superseded (구현 정정: TTS 중 chat 도착 — 예산·기록 없음)
@@ -292,7 +292,7 @@ no-op은 모두 기존 `_send_gated`(should_speak=False)로 보내 클라 잠금
 | 관찰 호출 타임아웃·JSON 실패·게이트 예외 | 미갱신 | `error:timeout` / `error:json` / `error:gate` (기존) |
 | 관찰 성공, 이어진 구간 | 타임라인·프레임 게이트 갱신 | `continued` |
 | 관찰 성공, 새 구간, activity=unknown(판독 불가) | 타임라인·프레임 게이트 갱신, 예산 미차감 | `unknown` (구현 정정) |
-| 관찰 성공, 새 구간, 예산 없음 | 타임라인·프레임 게이트 갱신 | `gated:budget` |
+| ~~관찰 성공, 새 구간, 예산 없음~~ | ~~타임라인·프레임 게이트 갱신~~ | ~~`gated:budget`~~ (2026-09-08 speak-level로 삭제 — 캐릭터 판단) |
 | 관찰 성공, 발화 호출 실패 | 타임라인·프레임 게이트 갱신, 예산 미차감 | `error:speak` |
 | 발화 호출 빈 문자열 | 위와 같음, 예산 미차감 | `declined` |
 | 관찰 뒤·발화 중·TTS 중 chat 도착 | §6-5 (TTS 뒤 취소도 예산·기록 없음) | superseded 프레임 |
