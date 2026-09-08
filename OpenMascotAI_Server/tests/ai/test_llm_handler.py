@@ -166,7 +166,8 @@ def test_observe_request_includes_json_schema_and_disables_lora(monkeypatch):
         user_input="관찰해줘", recent_conversation=[], inputType=llm_handler.InputTypeValue.OBSERVE,
         emotion="", image_paths=None)
     req = captured["req"]
-    assert req["json_schema"]["required"] == ["evidence", "app", "activity", "subject", "confidence", "same_as_previous"]
+    assert req["json_schema"]["required"] == ["evidence", "app", "activity", "subject", "confidence",
+                                              "same_as_previous", "lookup"]
     assert req["lora"] == [{"id": 0, "scale": 0.0}]
     assert req["id_slot"] == llm_handler.SLOT_OBSERVE
     assert req["temperature"] == server_config.LLM.OBSERVE_TEMPERATURE
@@ -214,6 +215,23 @@ def test_observe_speak_request_passes_speak_level(monkeypatch):
     llm_handler.generate_llm_response("[지금 활동]\n…", [], llm_handler.InputTypeValue.OBSERVE_SPEAK, "",
                                       speak_level="quiet")
     assert "조용한 모드" in captured["req"]["messages"][0]["content"]
+
+
+def test_observe_lookup_request_is_neutral_lora_off_and_capped(monkeypatch):
+    _set_persona(monkeypatch)
+    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
+    monkeypatch.setattr(llm_handler, "_lora_off_override", [{"id": 0, "scale": 0.0}])
+    captured = _capture_payload(monkeypatch, '{"note": "캡콤의 액션 게임"}')
+    out = llm_handler.generate_llm_response("[검색 결과]\n…", [], llm_handler.InputTypeValue.OBSERVE_LOOKUP, "",
+                                            lookup_query="ONIMUSHA")
+    req = captured["req"]
+    assert out == '{"note": "캡콤의 액션 게임"}'
+    assert req["json_schema"] == llm_prompts.LOOKUP_JSON_SCHEMA
+    assert req["lora"] == [{"id": 0, "scale": 0.0}]
+    assert req["id_slot"] == llm_handler.SLOT_OBSERVE
+    assert req["max_tokens"] <= server_config.LLM.OBSERVE_LOOKUP_MAX_TOKENS
+    assert req["temperature"] == server_config.LLM.OBSERVE_TEMPERATURE
+    assert "ONIMUSHA" in req["messages"][0]["content"]
 
 
 def test_chat_request_ignores_speak_level(monkeypatch):

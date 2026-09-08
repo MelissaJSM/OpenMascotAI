@@ -116,6 +116,7 @@ class LLM:
                                    # 무시하고 폭주하는 사례(2026-08-28 실측: stock 모드에서 2천+ 토큰,
                                    # 동적 한도가 수천이라 수 분간 생성)를 서버에서 강제로 자른다.
     OBSERVE_SPEAK_MAX_TOKENS = 256   # 관찰 발화는 한 문장 — 동적 한도(수천)를 서버에서 자른다(JSON이 잘리지 않게 넉넉히)
+    OBSERVE_LOOKUP_MAX_TOKENS = 128   # 관찰 lookup 요약은 한 문장(스펙 2026-09-08 observe-lookup §3-2)
 
     # 화면 관찰(Observe) 설정
     OBSERVE_HASH_THRESHOLD = 10      # dHash 해밍 거리 임계값 (64비트 중, 미만이면 프레임 폐기)

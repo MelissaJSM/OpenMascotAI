@@ -16,10 +16,12 @@ from enum import IntEnum
 from Core.ai.llm_prompts import (
     OBSERVE_JSON_SCHEMA,
     SPEAK_JSON_SCHEMA,
+    LOOKUP_JSON_SCHEMA,
     _build_chat_messages,
     _build_notification_messages,
     _build_observe_messages,
     _build_observe_speak_messages,
+    _build_observe_lookup_messages,
 )
 from transformers import AutoTokenizer
 import Core.runtime.server_config as server_config
@@ -70,6 +72,7 @@ class InputTypeValue(IntEnum):
     OBSERVE = 4
     NOTIFICATION = 5  # 🔔 알림 반응 모드 (웹 검색/RAG 강제 스킵용) 추가!
     OBSERVE_SPEAK = 6  # 관찰 발화 — 새 구간이 열렸을 때 페르소나로 한마디(스펙 2026-09-08 §6)
+    OBSERVE_LOOKUP = 7  # 관찰 lookup 요약(스펙 2026-09-08 observe-lookup §3-2)
 
 
 GLOBAL_TOKENIZER = None
@@ -598,9 +601,10 @@ def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_
         raise
 
 
-def generate_llm_response(user_input, recent_conversation, inputType, emotion, image_paths: Optional[List[str]] = None, use_think: bool = False, memory_block: str = "", cancel=None, speak_level: str = "normal", activity_block: str = ""):
+def generate_llm_response(user_input, recent_conversation, inputType, emotion, image_paths: Optional[List[str]] = None, use_think: bool = False, memory_block: str = "", cancel=None, speak_level: str = "normal", activity_block: str = "", lookup_query: str = ""):
     # speak_level(quiet|normal|active|silent)은 OBSERVE_SPEAK 전용이다 — 다른 inputType에서는 쓰이지 않는다.
     # activity_block(quiet-observe §3-2)은 CHAT 전용이다 — 다른 inputType에서는 쓰이지 않는다.
+    # lookup_query는 OBSERVE_LOOKUP 전용이다 — user_input에는 검색 결과 텍스트를 넘기는 관례를 따른다.
 
     # 🟢 [1] 관찰 호출: 페르소나·히스토리 없는 중립 분석기 + grammar 강제 JSON + LoRA 해제(스펙 2026-09-08 §4)
     if inputType == InputTypeValue.OBSERVE:
@@ -617,6 +621,16 @@ def generate_llm_response(user_input, recent_conversation, inputType, emotion, i
                                     json_schema=SPEAK_JSON_SCHEMA,
                                     id_slot=SLOT_OBSERVE,
                                     max_response_tokens=server_config.LLM.OBSERVE_SPEAK_MAX_TOKENS,
+                                    cancel=cancel)
+
+    # 🟢 [1-c] 관찰 lookup 요약: 중립·LoRA 해제·텍스트 전용·128토큰(스펙 2026-09-08 observe-lookup §3-2)
+    elif inputType == InputTypeValue.OBSERVE_LOOKUP:
+        messages = _build_observe_lookup_messages(lookup_query, user_input)
+        return _execute_llm_request(messages, image_paths=None, use_think=False,
+                                    json_schema=LOOKUP_JSON_SCHEMA,
+                                    temperature=server_config.LLM.OBSERVE_TEMPERATURE,
+                                    id_slot=SLOT_OBSERVE, lora_off=True,
+                                    max_response_tokens=server_config.LLM.OBSERVE_LOOKUP_MAX_TOKENS,
                                     cancel=cancel)
 
     # 🟡 [2] 채팅 모드 (RAG 포함)
