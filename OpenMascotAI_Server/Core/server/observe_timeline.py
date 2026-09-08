@@ -20,6 +20,7 @@ _MAX_EVIDENCE = 300
 _MAX_APP = 100
 _MAX_SUBJECT = 200
 _MAX_LOOKUP = 60
+_MAX_NOTE = 120
 MAX_SEGMENTS = 20
 
 
@@ -90,13 +91,12 @@ class Segment:
     lookup_tried: bool = False  # 이 구간에서 검색을 이미 시도했는지(구간당 1회 보장)
 
 
-_MAX_NOTE = 120
-
-
 # HH:MM만 쓴다 — 한 줄 힌트 용도, 구간은 활동 전환마다 끊기므로 날짜 넘김은 드물다.
-def format_segment(seg: Segment) -> str:
-    """'14:02~14:25 · Code · coding · observe.py' — 관찰·발화 호출에 주는 한 줄."""
-    note = f" · 메모: {seg.note}" if seg.note else ""
+def format_segment(seg: Segment, *, with_note: bool = False) -> str:
+    """'14:02~14:25 · Code · coding · observe.py' — 관찰·발화 호출에 주는 한 줄.
+    with_note=True일 때만 끝에 ' · 메모: …'를 붙인다(스펙 §3-3) — 관찰 호출의 [직전 구간]
+    (previous_line)은 화면만 보므로 기본값(메모 없음)을 쓰고, 발화 호출(speak_lines)만 켠다."""
+    note = f" · 메모: {seg.note}" if with_note and seg.note else ""
     return (f"{seg.started_at:%H:%M}~{seg.updated_at:%H:%M} · {seg.app} · "
             f"{seg.activity} · {seg.subject}{note}")
 
@@ -151,10 +151,15 @@ class Timeline:
         return True
 
     def attach_note(self, note: str) -> None:
-        """현재 구간에 웹 검색 요약을 붙인다(스펙 §3-3). 공백 접기·120자 절단. 구간이 없으면 무시."""
+        """현재 구간에 웹 검색 요약을 붙인다(스펙 §3-3). 공백 접기·120자 절단. 구간이 없거나
+        접은 결과가 빈 문자열이면 무시한다(기존 메모 유지)."""
         cur = self.current()
-        if cur is not None:
-            cur.note = re.sub(r"\s+", " ", note).strip()[:_MAX_NOTE]
+        if cur is None:
+            return
+        folded = re.sub(r"\s+", " ", note).strip()[:_MAX_NOTE]
+        if not folded:
+            return
+        cur.note = folded
 
     def mark_lookup_tried(self) -> None:
         """현재 구간에서 검색을 시도했음을 표시한다(구간당 1회 보장). 구간이 없으면 무시."""
@@ -168,10 +173,10 @@ class Timeline:
         return format_segment(cur) if cur is not None else "첫 관찰"
 
     def speak_lines(self) -> Tuple[str, str]:
-        """발화 호출용 ([직전 활동], [지금 활동]) — apply 뒤에 부른다."""
+        """발화 호출용 ([직전 활동], [지금 활동]) — apply 뒤에 부른다. 메모는 여기서만 붙는다(§3-3)."""
         prev, cur = self.previous(), self.current()
-        return (format_segment(prev) if prev is not None else "없음",
-                format_segment(cur) if cur is not None else "없음")
+        return (format_segment(prev, with_note=True) if prev is not None else "없음",
+                format_segment(cur, with_note=True) if cur is not None else "없음")
 
 
 # activity 한국어 표기(스펙 2026-09-08 quiet-observe §3-1) — 채팅 [최근 화면 활동] 블록용
@@ -185,8 +190,10 @@ _BLOCK_LINE_MAX = 160
 
 def format_segment_ko(seg: Segment, current: bool) -> str:
     """채팅 블록 한 줄. 현재 구간은 종료 시각 대신 '(지금)'. subject가 unknown이면 대상을 생략.
-    메모가 있으면 subject 뒤에 '(메모: …)'를 붙인다(스펙 2026-09-08 observe-lookup §3-3).
-    160자 절단은 subject+메모 부분만 자른다 — 시각·activity(head)와 '(지금)' 접미사(tail)는 항상 보존한다."""
+    메모가 있으면 subject 뒤에 '(메모: …)'를 붙인다(스펙 2026-09-08 observe-lookup §3-3) — 메모 몫을
+    먼저 확보하고 남는 공간을 subject에 준다(메모가 subject보다 최근·구체적인 정보라 우선 보존).
+    160자 절단은 subject+메모 부분만 자른다 — 시각·activity(head)와 '(지금)' 접미사(tail)는 항상 보존한다.
+    메모 자체가 room을 넘으면 메모를 잘라 '…)'로 닫고 subject는 생략한다."""
     act = ACTIVITY_KO.get(seg.activity, ACTIVITY_KO["unknown"])
     if current:
         head = f"{seg.started_at:%H:%M}~ {act}"
@@ -194,12 +201,21 @@ def format_segment_ko(seg: Segment, current: bool) -> str:
     else:
         head = f"{seg.started_at:%H:%M}~{seg.updated_at:%H:%M} {act}"
         tail = ""
-    subj = "" if seg.subject == UNKNOWN else f" — {seg.subject}"
-    if seg.note:
-        subj += f" (메모: {seg.note})"
     room = _BLOCK_LINE_MAX - len(head) - len(tail)
-    subj = subj[:room] if room > 0 else ""
-    return head + subj + tail
+    if room <= 0:
+        return head + tail
+    subj = "" if seg.subject == UNKNOWN else f" — {seg.subject}"
+    note_part = f" (메모: {seg.note})" if seg.note else ""
+    if len(note_part) > room:
+        prefix, closer = " (메모: ", "…)"
+        if seg.note and room > len(prefix) + len(closer):
+            note_part = prefix + seg.note[:room - len(prefix) - len(closer)] + closer
+        else:
+            note_part = ""
+        subj = ""
+    else:
+        subj = subj[:room - len(note_part)]
+    return head + subj + note_part + tail
 
 
 class TimelineStore:

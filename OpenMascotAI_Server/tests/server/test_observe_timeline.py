@@ -448,7 +448,17 @@ def test_format_segment_includes_note_for_speak():
     tl = Timeline(now_fn=Clock())
     tl.apply(_obs(subject="ONIMUSHA"), CODE)
     tl.attach_note("캡콤의 액션 게임")
-    assert format_segment(tl.current()) == "14:02~14:02 · Code · coding · ONIMUSHA · 메모: 캡콤의 액션 게임"
+    assert format_segment(tl.current()) == "14:02~14:02 · Code · coding · ONIMUSHA"   # 기본은 메모 없음
+    assert tl.speak_lines()[1] == "14:02~14:02 · Code · coding · ONIMUSHA · 메모: 캡콤의 액션 게임"
+
+
+def test_previous_line_never_includes_note():
+    """관찰 호출의 [직전 구간]은 화면만 본다 — 메모가 있어도 previous_line에는 새지 않는다(§3-3)."""
+    tl = Timeline(now_fn=Clock())
+    tl.apply(_obs(subject="ONIMUSHA"), CODE)
+    tl.attach_note("캡콤의 액션 게임")
+    assert tl.previous_line() == "14:02~14:02 · Code · coding · ONIMUSHA"
+    assert "메모" not in tl.previous_line()
 
 
 def test_format_segment_ko_includes_note_and_keeps_now_suffix():
@@ -459,3 +469,22 @@ def test_format_segment_ko_includes_note_and_keeps_now_suffix():
     tl.attach_note("가" * 120)
     line = format_segment_ko(tl.current(), current=True)
     assert len(line) <= 160 and line.endswith("(지금)")
+
+
+def test_format_segment_ko_reserves_note_over_long_subject():
+    """subject가 길어 room이 빠듯해도 메모(짧은 쪽)는 통째로 보존하고 subject만 잘린다."""
+    tl = Timeline(now_fn=Clock())
+    tl.apply(_obs(subject="가" * 200), CODE)
+    tl.attach_note("나" * 30)
+    line = format_segment_ko(tl.current(), current=True)
+    assert len(line) <= 160
+    assert f" (메모: {'나' * 30})" in line
+    assert line.endswith("(지금)")
+
+
+def test_attach_note_blank_is_ignored_keeps_existing_note():
+    tl = Timeline(now_fn=Clock())
+    tl.apply(_obs(subject="ONIMUSHA"), CODE)
+    tl.attach_note("캡콤의 액션 게임")
+    tl.attach_note("   \n  ")            # 접으면 빈 문자열 → 무시, 기존 메모 유지
+    assert tl.current().note == "캡콤의 액션 게임"
