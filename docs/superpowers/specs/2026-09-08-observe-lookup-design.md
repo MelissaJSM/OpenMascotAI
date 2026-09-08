@@ -1,5 +1,7 @@
 # 리얼톡 모르는 대상 웹 검색 — 관찰 lookup·구간 메모 (2026-09-08)
 
+> **구현 완료 2026-09-08** (브랜치 `feature/observe-lookup`, 서버 2014 tests, 클라 EditMode 1571/1572 기준선 유지, 실서버 스모크: 'Prince Maker 4' → "Princess Maker 4는 GeneX가 개발하고…" 2.8초, 'YouTube - Chrome' 필터 거절). 구현 정정: 필터는 따옴표·제어문자 제거와 모든 토큰이 흔한 단어면 거절(한글 stopwords 포함), 일시 장애(timeout·fetch_failed)는 캐시하지 않음, 요약이 '정보가 없다'는 설명문이면 빈 메모, 발화 줄에만 메모(관찰 [직전 구간]에는 없음), 로그 `note=`에 미시도 사유(off/tried/budget/filtered), chat 도착 후엔 검색 생략, 발화 지침 규칙 3에 메모 힌트. 남은 것 = §6 수동 실측 5항목.
+
 ## 1. 배경과 목표
 
 리얼톡 v2의 관찰 호출은 화면에서 모르는 것을 "unknown"으로 적고 넘어간다. 실측에서 캐릭터는 활동

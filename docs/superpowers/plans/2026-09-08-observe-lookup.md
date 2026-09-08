@@ -53,7 +53,7 @@
 
 ### Task 0: 브랜치
 
-- [ ] `git checkout -b feature/observe-lookup main`.
+- [x] `git checkout -b feature/observe-lookup main`.
 
 ---
 
@@ -61,7 +61,7 @@
 
 **Files:** Modify `Core/ai/llm_prompts.py`, `Core/ai/llm_handler.py`, `Core/runtime/server_config.py`; Test `tests/ai/test_llm_prompts_observe.py`, `tests/ai/test_llm_handler.py`
 
-- [ ] **Step 1: 실패 테스트** — `tests/ai/test_llm_prompts_observe.py`:
+- [x] **Step 1: 실패 테스트** — `tests/ai/test_llm_prompts_observe.py`:
   - `test_observe_schema_fields_order_and_enums`의 순서 리스트·required를 `[..., "same_as_previous", "lookup"]` 7개로 갱신하고 `schema["properties"]["lookup"]["type"] == "string"` 추가.
   - 추가:
 ```python
@@ -103,9 +103,9 @@ def test_observe_lookup_request_is_neutral_lora_off_and_capped(monkeypatch):
     assert "ONIMUSHA" in req["messages"][0]["content"]
 ```
 
-- [ ] **Step 2**: `venv/Scripts/python.exe -m pytest tests/ai -q -k "lookup or schema_fields"` → FAIL.
+- [x] **Step 2**: `venv/Scripts/python.exe -m pytest tests/ai -q -k "lookup or schema_fields"` → FAIL.
 
-- [ ] **Step 3: 구현**
+- [x] **Step 3: 구현**
 
 `Core/runtime/server_config.py`: `OBSERVE_SPEAK_MAX_TOKENS = 256` 옆에 `OBSERVE_LOOKUP_MAX_TOKENS = 128   # 관찰 lookup 요약은 한 문장(스펙 2026-09-08 observe-lookup §3-2)`.
 
@@ -154,9 +154,9 @@ def _build_observe_lookup_messages(query, results_text):
 ```
 (`user_input`에 검색 결과 텍스트를 넘기는 관례를 docstring에 적는다.)
 
-- [ ] **Step 4**: `venv/Scripts/python.exe -m pytest tests/ai tests/runtime -q -p no:cacheprovider` → 전부 PASS. `tests/server`도 돌려 스키마 필드 추가로 깨진 곳이 없는지 확인(`normalize_observation`은 아직 `lookup`을 모르므로 무시 — 통과해야 함).
+- [x] **Step 4**: `venv/Scripts/python.exe -m pytest tests/ai tests/runtime -q -p no:cacheprovider` → 전부 PASS. `tests/server`도 돌려 스키마 필드 추가로 깨진 곳이 없는지 확인(`normalize_observation`은 아직 `lookup`을 모르므로 무시 — 통과해야 함).
 
-- [ ] **Step 5: 커밋** — `feat(observe): 관찰 스키마 lookup 필드·요약 프롬프트·OBSERVE_LOOKUP 분기 (스펙 2026-09-08 observe-lookup §3-1·§3-2)`.
+- [x] **Step 5: 커밋** — `feat(observe): 관찰 스키마 lookup 필드·요약 프롬프트·OBSERVE_LOOKUP 분기 (스펙 2026-09-08 observe-lookup §3-1·§3-2)`.
 
 ---
 
@@ -164,7 +164,7 @@ def _build_observe_lookup_messages(query, results_text):
 
 **Files:** Create `Core/server/observe_lookup.py`; Test `tests/server/test_observe_lookup.py`
 
-- [ ] **Step 1: 실패 테스트** — `tests/server/test_observe_lookup.py`:
+- [x] **Step 1: 실패 테스트** — `tests/server/test_observe_lookup.py`:
 ```python
 # ──────────────────────────────────────────────────────────────────────────────
 # tests/server/test_observe_lookup.py
@@ -259,9 +259,9 @@ def test_module_default_cache_and_summarizer_exist():
     assert callable(observe_lookup.default_summarize)
 ```
 
-- [ ] **Step 2**: `venv/Scripts/python.exe -m pytest tests/server/test_observe_lookup.py -q` → ModuleNotFoundError.
+- [x] **Step 2**: `venv/Scripts/python.exe -m pytest tests/server/test_observe_lookup.py -q` → ModuleNotFoundError.
 
-- [ ] **Step 3: 구현** — `Core/server/observe_lookup.py`:
+- [x] **Step 3: 구현** — `Core/server/observe_lookup.py`:
 ```python
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/server/observe_lookup.py
@@ -373,9 +373,9 @@ def lookup(query: str, *, cache: Optional[LookupCache] = None,
     return note
 ```
 
-- [ ] **Step 4**: `venv/Scripts/python.exe -m pytest tests/server/test_observe_lookup.py -q` → 9 passed. `venv/Scripts/python.exe -c "import Core.server.observe_lookup"` OK(순환 import 없음 — `Core.server.handlers`를 import하지 않는다).
+- [x] **Step 4**: `venv/Scripts/python.exe -m pytest tests/server/test_observe_lookup.py -q` → 9 passed. `venv/Scripts/python.exe -c "import Core.server.observe_lookup"` OK(순환 import 없음 — `Core.server.handlers`를 import하지 않는다).
 
-- [ ] **Step 5: 커밋** — `feat(observe): observe_lookup — 검색어 필터·LRU 캐시·검색+요약 메모 (스펙 2026-09-08 observe-lookup §3-2)`.
+- [x] **Step 5: 커밋** — `feat(observe): observe_lookup — 검색어 필터·LRU 캐시·검색+요약 메모 (스펙 2026-09-08 observe-lookup §3-2)`.
 
 ---
 
@@ -383,7 +383,7 @@ def lookup(query: str, *, cache: Optional[LookupCache] = None,
 
 **Files:** Modify `Core/server/observe_timeline.py`; Test `tests/server/test_observe_timeline.py`
 
-- [ ] **Step 1: 실패 테스트** — 추가:
+- [x] **Step 1: 실패 테스트** — 추가:
 ```python
 # ── lookup·메모 (스펙 2026-09-08 observe-lookup §3-1·§3-3) ───────────────────
 
@@ -428,9 +428,9 @@ def test_format_segment_ko_includes_note_and_keeps_now_suffix():
     assert len(line) <= 160 and line.endswith("(지금)")
 ```
 
-- [ ] **Step 2**: → FAIL (`lookup` 속성 없음).
+- [x] **Step 2**: → FAIL (`lookup` 속성 없음).
 
-- [ ] **Step 3: 구현**
+- [x] **Step 3: 구현**
 - `Observation`에 `lookup: str = ""` (마지막 필드). `_MAX_LOOKUP = 60`. `normalize_observation`에 `lookup=_lookup_text(res.get("lookup"))`: 
 ```python
 def _lookup_text(value) -> str:
@@ -445,9 +445,9 @@ def _lookup_text(value) -> str:
 - `format_segment`: 끝에 `(" · 메모: " + seg.note) if seg.note else ""`.
 - `format_segment_ko`: `_BLOCK_LINE_MAX = 160`; `subj` 뒤에 `f" (메모: {seg.note})"`를 붙인 뒤 room 계산에 포함(잘림은 subject+메모 부분에서, head·tail 보존).
 
-- [ ] **Step 4**: `venv/Scripts/python.exe -m pytest tests/server/test_observe_timeline.py tests/server/test_ws_observe.py tests/server/test_ws_chat_stream.py -q` → PASS (기존 `format_segment_ko` 테스트의 120 → `<= 160` 상한 기대치 갱신 필요 시 갱신).
+- [x] **Step 4**: `venv/Scripts/python.exe -m pytest tests/server/test_observe_timeline.py tests/server/test_ws_observe.py tests/server/test_ws_chat_stream.py -q` → PASS (기존 `format_segment_ko` 테스트의 120 → `<= 160` 상한 기대치 갱신 필요 시 갱신).
 
-- [ ] **Step 5: 커밋** — `feat(observe): Observation.lookup·Segment.note/lookup_tried·발화·채팅 표기에 메모 (스펙 2026-09-08 observe-lookup §3-1·§3-3)`.
+- [x] **Step 5: 커밋** — `feat(observe): Observation.lookup·Segment.note/lookup_tried·발화·채팅 표기에 메모 (스펙 2026-09-08 observe-lookup §3-1·§3-3)`.
 
 ---
 
@@ -455,7 +455,7 @@ def _lookup_text(value) -> str:
 
 **Files:** Modify `Core/server/handlers/observe.py`; Test `tests/server/test_ws_observe.py`
 
-- [ ] **Step 1: 실패 테스트** — `tests/server/test_ws_observe.py`:
+- [x] **Step 1: 실패 테스트** — `tests/server/test_ws_observe.py`:
   - import에 `from Core.server import observe_lookup`; autouse 픽스처에 `observe_lookup.lookup_cache.clear()` 전후.
   - `_obs_json(..., lookup="")` 인자 추가(`"lookup": lookup`).
   - 헬퍼:
@@ -565,9 +565,9 @@ def test_cancel_after_lookup_keeps_note_but_skips_speak(observe_env, monkeypatch
     assert [kw["inputType"] for kw in seen] == [OBSERVE]
 ```
 
-- [ ] **Step 2**: → FAIL (`run_lookup` 없음).
+- [x] **Step 2**: → FAIL (`run_lookup` 없음).
 
-- [ ] **Step 3: 구현** — `Core/server/handlers/observe.py`:
+- [x] **Step 3: 구현** — `Core/server/handlers/observe.py`:
 - import: `from Core.server.observe_lookup import accept_query, lookup as run_lookup`.
 - 상수: `_LOOKUP_TIMEOUT_SEC = 14.0`, `_LOOKUP_TICK_BUDGET_SEC = 30.0`.
 - 패킷: `lookup_enabled = data.get("lookup") is not False` (bool False만 끔).
@@ -599,9 +599,9 @@ def test_cancel_after_lookup_keeps_note_but_skips_speak(observe_env, monkeypatch
   `tick_started = time.perf_counter()`는 핸들러 진입 직후(프레임 게이트 전)에 둔다. `run_lookup_cache_peek`는 `observe_lookup.lookup_cache.get`을 감싼 모듈 함수(테스트에서 monkeypatch 가능). 발화 `[지금 활동]`은 `speak_lines()`가 `format_segment`를 쓰므로 자동으로 메모 포함.
 - lookup 뒤 기존 `cancel_ev.is_set()` 검사가 그대로 이어져 §3-4 "검색 결과는 붙이되 발화 생략"이 된다.
 
-- [ ] **Step 4**: `venv/Scripts/python.exe -m pytest tests/server -q -p no:cacheprovider` → PASS. NUL 검사. `import Core.server.app` OK.
+- [x] **Step 4**: `venv/Scripts/python.exe -m pytest tests/server -q -p no:cacheprovider` → PASS. NUL 검사. `import Core.server.app` OK.
 
-- [ ] **Step 5: 커밋** — `feat(observe): 핸들러 lookup 단계 — 패킷 lookup·구간당 1회·틱 예산·메모 로그 (스펙 2026-09-08 observe-lookup §3-4)`.
+- [x] **Step 5: 커밋** — `feat(observe): 핸들러 lookup 단계 — 패킷 lookup·구간당 1회·틱 예산·메모 로그 (스펙 2026-09-08 observe-lookup §3-4)`.
 
 ---
 
@@ -609,9 +609,9 @@ def test_cancel_after_lookup_keeps_note_but_skips_speak(observe_env, monkeypatch
 
 **Files:** Modify `AppSettings.cs`, `UISettingEnums.cs`, `SettingsBindingInstaller.cs`, `ServerStatus.cs`, `ServerClient.Observe.cs`, `SpeakLevelRowBaker.cs`(헬퍼 internal), `GuideViewer.cs`, `MainScene.unity`; Create `Editor/RealTalkLookupRowBaker.cs`; Test `AppSettingsTests.cs`
 
-- [ ] **Step 1: 테스트** — `AppSettingsTests.cs` 기본값 테스트에 `Assert.IsTrue(s.desktop.realTalkLookup);`.
+- [x] **Step 1: 테스트** — `AppSettingsTests.cs` 기본값 테스트에 `Assert.IsTrue(s.desktop.realTalkLookup);`.
 
-- [ ] **Step 2: 코드**
+- [x] **Step 2: 코드**
 - `AppSettings.cs` `DesktopSettings`: `public bool realTalkLookup = true;   // 리얼톡에서 모르는 대상 웹 검색(스펙 2026-09-08 observe-lookup §4)`.
 - `UISettingEnums.cs` `TogglesEnum`: `IsLaunchOnStartup = 14,` 다음 `[Tooltip("리얼톡에서 모르는 건 검색해서 알아보기")] IsRealTalkLookup = 15,`.
 - `SettingsBindingInstaller.cs` Desktop 그룹: `AddToggle(Pick(tg, (int)UISettingEnums.TogglesEnum.IsRealTalkLookup, "IsRealTalkLookup"), () => S.desktop.realTalkLookup, v => S.desktop.realTalkLookup = v);`.
@@ -621,20 +621,20 @@ def test_cancel_after_lookup_keeps_note_but_skips_speak(observe_env, monkeypatch
 - `RealTalkLookupRowBaker.cs`(신규): `StartupRowBaker`의 복제 방식(IsCaptureVisible 토글 카드 → 헤더 "리얼톡 검색", 행 라벨 "모르는 건 검색해서 알아보기", 행 이름 `IsRealTalkLookup`, `toggles[15]`) + `SpeakLevelRowBaker`의 배치 방식(`SpeakLevelCard` 바로 아래 삽입, 아래 형제 밀기, 멱등 되밀기, `RefitContent`) + SelfCheck(toggles[15]==새 토글, [12]·[14] 생존, 카드가 SpeakLevelCard 바로 아래, 카드 겹침 없음, 헤더·라벨 텍스트, 영속 onValueChanged 0, 콘텐츠 높이). `[MenuItem("Tools/OpenMascotAI/Bake RealTalk Lookup Row")]`, `Debug.Log("[RealTalkLookupRowBaker] OK — …")` + 카드 순서 덤프.
 - `GuideViewer.cs` "설정 창 개요"에 한 줄: `"· 기타 > 리얼톡 검색 > 모르는 건 검색해서 알아보기 — 화면에 낯선 이름이 보이면 한 번 검색해 대화에 참고합니다. 검색어는 화면에서 읽은 이름이며 외부 검색엔진으로 나갑니다."`
 
-- [ ] **Step 3: 베이크·검증** (PowerShell, 에디터 닫힌 상태)
+- [x] **Step 3: 베이크·검증** (PowerShell, 에디터 닫힌 상태)
   - `& "C:\Program Files\Unity\Hub\Editor\6000.3.5f2\Editor\Unity.exe" -batchmode -projectPath OpenMascotAI_Client -executeMethod OpenMascotAI.EditorTools.RealTalkLookupRowBaker.Bake -quit -logFile "$PWD/OpenMascotAI_Client/Logs/bake-lookup.log"` → OK, 순서: 실시간 대화 설정 → 발화 적극성 → 리얼톡 검색 → 화면 캡처 → 윈도우 시작. 두 번 실행해 멱등 확인.
   - EditMode 전체(절대경로 `-testResults`) → 기준선 1실패, `error CS` 0.
 
-- [ ] **Step 4: 커밋** — 파일 10개(+`.meta`), `feat(client): 리얼톡 검색 토글(기본 켬)·관찰 패킷 lookup·워치독 90초·가이드 (스펙 2026-09-08 observe-lookup §4)`.
+- [x] **Step 4: 커밋** — 파일 10개(+`.meta`), `feat(client): 리얼톡 검색 토글(기본 켬)·관찰 패킷 lookup·워치독 90초·가이드 (스펙 2026-09-08 observe-lookup §4)`.
 
 ---
 
 ### Task 6: 마무리
 
-- [ ] 서버 전체(llama-server 꺼진 상태) PASS, 수 기록.
-- [ ] llama-server가 떠 있으면 실서버 스모크: `venv/Scripts/python.exe -c "from Core.server.observe_lookup import lookup; print(lookup('ONIMUSHA'))"` (환경변수 `LLAMA_API_KEY` 필요 — 프로세스 명령줄의 `--api-key` 값을 넣어 실행) → 한 문장 메모 출력.
-- [ ] 스펙 머리에 구현 메모, quiet-observe 스펙 §7의 "3단계" 항목에 "구현: observe-lookup 스펙" 표기.
-- [ ] 커밋 `docs(spec): 리얼톡 lookup 구현 메모`, 메모리 갱신.
+- [x] 서버 전체(llama-server 꺼진 상태) PASS, 수 기록.
+- [x] llama-server가 떠 있으면 실서버 스모크: `venv/Scripts/python.exe -c "from Core.server.observe_lookup import lookup; print(lookup('ONIMUSHA'))"` (환경변수 `LLAMA_API_KEY` 필요 — 프로세스 명령줄의 `--api-key` 값을 넣어 실행) → 한 문장 메모 출력.
+- [x] 스펙 머리에 구현 메모, quiet-observe 스펙 §7의 "3단계" 항목에 "구현: observe-lookup 스펙" 표기.
+- [x] 커밋 `docs(spec): 리얼톡 lookup 구현 메모`, 메모리 갱신.
 
 ---
 
