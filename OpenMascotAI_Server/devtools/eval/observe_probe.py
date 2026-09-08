@@ -29,11 +29,12 @@ from datetime import datetime
 import requests
 from PIL import Image
 
+import Core.runtime.server_config as server_config
 from Core.ai.llm_prompts import OBSERVE_JSON_SCHEMA, _build_observe_messages
 from Core.server.observe_gate import FrameMeta
 from Core.server.observe_timeline import normalize_observation, verify_observation
 
-PORT = 3982
+PORT = server_config.PORTS.LLAMA_PORT
 RESULTS_DIR = os.path.join(os.path.dirname(__file__), "results")
 
 
@@ -82,15 +83,18 @@ def call_observe(key: str, b64: str, meta: FrameMeta, lora_scale, previous_line=
         {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}},
         {"type": "text", "text": messages[-1]["content"]},
     ]}
-    body = {"messages": messages, "temperature": 0.3, "max_tokens": 400, "id_slot": 1,
-            "json_schema": OBSERVE_JSON_SCHEMA, "chat_template_kwargs": {"enable_thinking": False}}
+    body = {"messages": messages, "temperature": server_config.LLM.OBSERVE_TEMPERATURE, "max_tokens": 400,
+            "id_slot": 1, "json_schema": OBSERVE_JSON_SCHEMA, "chat_template_kwargs": {"enable_thinking": False}}
     if lora_scale is not None:
         body["lora"] = [{"id": 0, "scale": lora_scale}]
     t = time.perf_counter()
     r = requests.post(f"http://127.0.0.1:{PORT}/v1/chat/completions", json=body,
                       headers={"Authorization": f"Bearer {key}"}, timeout=180)
     dt = time.perf_counter() - t
-    d = r.json()
+    try:
+        d = r.json()
+    except ValueError:
+        raise RuntimeError(f"HTTP {r.status_code}: {r.text[:200]}")
     if "choices" not in d:
         raise RuntimeError(d)
     return json.loads(d["choices"][0]["message"]["content"]), dt, d.get("usage", {}).get("prompt_tokens")
@@ -107,7 +111,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--dir", help="스크린샷 폴더(없으면 현재 화면 1장)")
     ap.add_argument("--heights", default="720", help="쉼표 구분 높이 목록")
-    ap.add_argument("--compare-lora", action="store_true", help="LoRA 기본(8)과 0을 나란히")
+    ap.add_argument("--compare-lora", action="store_true", help="LoRA 0과 서버 기동 기본 스케일(lora_default)을 나란히")
     ap.add_argument("--process", default="", help="[활성 창] 프로세스명 흉내")
     ap.add_argument("--title", default="", help="[활성 창] 제목 흉내")
     args = ap.parse_args(argv)
@@ -123,18 +127,18 @@ def main(argv=None):
         _capture_screen(shot)
         files = [shot]
 
-    variants = [("lora0", 0.0)] + ([("lora8", None)] if args.compare_lora else [])
+    variants = [("lora0", 0.0)] + ([("lora_default", None)] if args.compare_lora else [])
     rows = []
     for path in files:
-        img = Image.open(path)
-        for h in (int(x) for x in args.heights.split(",")):
-            b64 = _jpeg_b64(img, h)
-            for tag, scale in variants:
-                res, secs, tokens = call_observe(key, b64, meta, scale)
-                row = format_row(os.path.basename(path), h, tag, res, meta, secs, tokens)
-                print(row)
-                rows.append({"file": os.path.basename(path), "height": h, "lora": tag, "secs": secs,
-                             "prompt_tokens": tokens, "raw": res, "row": row})
+        with Image.open(path) as img:
+            for h in (int(x) for x in args.heights.split(",")):
+                b64 = _jpeg_b64(img, h)
+                for tag, scale in variants:
+                    res, secs, tokens = call_observe(key, b64, meta, scale)
+                    row = format_row(os.path.basename(path), h, tag, res, meta, secs, tokens)
+                    print(row)
+                    rows.append({"file": os.path.basename(path), "height": h, "lora": tag, "secs": secs,
+                                 "prompt_tokens": tokens, "raw": res, "row": row})
 
     os.makedirs(RESULTS_DIR, exist_ok=True)
     out = os.path.join(RESULTS_DIR, f"observe_probe_{datetime.now():%Y%m%d_%H%M%S}.json")

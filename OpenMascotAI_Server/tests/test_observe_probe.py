@@ -22,6 +22,13 @@ def test_format_row_without_meta_keeps_model_app():
     assert "app=Notepad/Notepad" in row
 
 
+def test_format_row_low_confidence_drops_subject():
+    res = {"evidence": "e", "app": "Chrome", "activity": "browsing", "subject": "guess",
+           "confidence": "low", "same_as_previous": False}
+    row = observe_probe.format_row("s.png", 720, "lora0", res, FrameMeta(), 5.0, 500)
+    assert "subj=unknown conf=low" in row
+
+
 def test_api_key_from_cmdline():
     line = r"C:\x\llama-server.exe -m a.gguf --port 3982 --api-key abc123 --jinja"
     assert observe_probe.api_key_from_cmdline(line) == "abc123"
