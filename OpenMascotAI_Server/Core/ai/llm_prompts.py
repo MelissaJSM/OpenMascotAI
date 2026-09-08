@@ -87,44 +87,64 @@ OBSERVE_ACTIVITIES = ("coding", "document", "browsing", "video", "game", "chat",
                       "media_edit", "terminal", "idle", "unknown")
 OBSERVE_CONFIDENCES = ("high", "medium", "low")
 
-# 관찰 모드 구조화 출력 스키마: llama-server의 json_schema 파라미터로 전달되어
-# grammar 변환을 거쳐 출력이 문법 수준에서 강제된다.
+# 관찰 모드 구조화 출력 스키마(스펙 2026-09-08 §4-3): llama-server의 json_schema 파라미터로 전달되어
+# grammar 변환을 거쳐 출력이 문법 수준에서 강제된다. 필드 순서 = 생각 순서(근거 → 판단).
 OBSERVE_JSON_SCHEMA = {
     "type": "object",
     "properties": {
-        "observation": {"type": "string"},
-        "speak": {"type": "boolean"},
-        "utterance": {"type": "string"},
+        "evidence": {"type": "string"},
+        "app": {"type": "string"},
+        "activity": {"type": "string", "enum": list(OBSERVE_ACTIVITIES)},
+        "subject": {"type": "string"},
+        "confidence": {"type": "string", "enum": list(OBSERVE_CONFIDENCES)},
+        "same_as_previous": {"type": "boolean"},
     },
-    "required": ["observation", "speak"],
+    "required": ["evidence", "app", "activity", "subject", "confidence", "same_as_previous"],
     "additionalProperties": False,
 }
 
+# 발화 호출 스키마(§6-3) — 빈 문자열이면 발화하지 않는다.
+SPEAK_JSON_SCHEMA = {
+    "type": "object",
+    "properties": {"utterance": {"type": "string"}},
+    "required": ["utterance"],
+    "additionalProperties": False,
+}
+
+_OBSERVE_SYSTEM = (
+    "[화면 분석기]\n"
+    "당신은 사용자의 컴퓨터 화면을 분석하는 도구입니다. 캐릭터가 아니며 말투는 필요 없습니다.\n"
+    "1. 화면에 실제로 보이는 것만 적습니다. 먼저 읽은 텍스트·요소 1~3개를 'evidence'에 인용하고, "
+    "그 근거로만 판단합니다.\n"
+    "2. 모르면 \"unknown\"을 씁니다. 추측으로 프로그램 이름·작업 내용·대상을 지어내지 않습니다. "
+    "확신이 낮으면 'confidence'를 low로 둡니다.\n"
+    "3. [활성 창]은 시스템이 확인한 사실입니다. 프로그램 이름은 이를 따릅니다.\n"
+    "4. [직전 구간]과 같은 활동이 이어지고 있으면 'same_as_previous'를 true, 활동이나 대상이 바뀌었으면 false로 답합니다.\n"
+    "5. 필드: evidence(문자열), app(문자열), activity(" + " | ".join(OBSERVE_ACTIVITIES) + "), "
+    "subject(구체 대상 — 파일명·영상 제목·페이지 주제), confidence(high | medium | low), same_as_previous(불리언).\n"
+)
+
 
 def _build_observe_messages(user_input, history_log=None):
-    """관찰 모드: 페르소나를 유지한 채 단일 호출로 관찰 메모 갱신 + 발화 판단 + 대사
-    생성을 모두 처리한다. history_log에는 캐릭터의 최근 관찰 발화가 assistant 턴으로
-    들어와, 반복 회피가 외부 카운터가 아닌 자연스러운 대화 맥락으로 동작한다."""
+    """관찰 호출(스펙 2026-09-08 §4-1): 페르소나·최근 발화 없이 중립 지시문만. 이미지는 호출자가 붙인다.
+    history_log는 구 호출부 호환용으로 받기만 하고 쓰지 않는다(관찰은 대사와 무관해야 한다)."""
+    return [{"role": "system", "content": _OBSERVE_SYSTEM},
+            {"role": "user", "content": user_input}]
+
+
+def _build_observe_speak_messages(user_input, history_log=None):
+    """발화 호출(§6-2): 채팅과 같은 페르소나 + 짧은 지침. history_log에는 캐릭터의 최근 관찰 발화가
+    assistant 턴으로 들어와 반복 회피가 대화 맥락으로 동작한다. 이미지는 붙이지 않는다."""
     persona = server_config.LLM.LLM_CHAT_FORMAT
     observer_name = str(server_config.LLM.LLM_USER_NAME or "").strip() or "사용자"
-    observe_instruction = (
-        "\n\n[관찰 모드 지침]\n"
-        f"당신은 지금 {observer_name}님의 컴퓨터 화면을 옆에서 지켜보고 있습니다.\n"
-        "1. 첨부된 스크린샷과 [지금까지의 관찰 메모]를 비교해, 다음 관찰 때 맥락이 이어지도록 "
-        "현재 상황을 'observation'에 한두 문장으로 갱신해 서술하십시오. "
-        "화면에 실제로 보이는 것만 서술하고, 명확히 보이지 않는 프로그램 이름·작업 종류·상황은 "
-        "추측해서 지어내지 마십시오. 무엇인지 불분명하면 단정하지 말고 보이는 그대로만 "
-        "(예: '코드 편집기와 터미널 로그가 보임') 적으십시오. "
-        "[활성 창]이 주어지면 그것은 시스템이 확인한 사실이므로 프로그램 이름은 이를 따르고, "
-        "화면 내용은 보이는 대로만 서술하십시오.\n"
-        "2. 말을 걸 가치가 있는 새로운 변화나 흥미로운 상황일 때만 'speak'를 true로 하십시오. "
-        "사소한 변화라면 false입니다.\n"
-        "3. 'speak'가 true면 'utterance'에 캐릭터로서 할 말을 한국어 한 문장으로 쓰십시오.\n"
-        "4. 대화 기록에 있는 당신의 최근 발언과 의미가 겹치는 말은 하지 마십시오. "
-        "겹치면 'speak'를 false로 하십시오.\n"
-        "5. 다음 JSON 필드를 채우십시오: observation(문자열), speak(불리언), utterance(문자열, speak=true일 때만).\n"
+    instruction = (
+        "\n\n[관찰 발화 지침]\n"
+        f"당신은 {observer_name}님의 컴퓨터 화면을 옆에서 지켜보고 있었고, 방금 {observer_name}님의 활동이 바뀌었습니다.\n"
+        "1. [직전 활동]과 [지금 활동]을 보고, 옆에서 지켜보던 캐릭터로서 건넬 한마디를 한국어 한 문장으로 'utterance'에 씁니다.\n"
+        "2. 할 말이 없거나 대화 기록의 최근 발언과 의미가 겹치면 'utterance'를 빈 문자열로 냅니다.\n"
+        "3. 화면 내용은 주어진 기록 밖으로 지어내지 않습니다.\n"
     )
-    messages = [{"role": "system", "content": persona + observe_instruction}]
+    messages = [{"role": "system", "content": persona + instruction}]
     if isinstance(history_log, list) and history_log:
         messages.extend(history_log)
     messages.append({"role": "user", "content": user_input})

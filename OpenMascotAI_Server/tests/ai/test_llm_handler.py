@@ -155,40 +155,6 @@ def _set_persona(monkeypatch):
     monkeypatch.setattr(server_config.LLM, "LLM_CHARACTER_NAME", "루시아")
 
 
-def test_build_observe_messages_layout(monkeypatch):
-    """관찰 메시지는 [페르소나+관찰 지침 system] → [최근 발화 assistant 턴들] → [user] 순서."""
-    _set_persona(monkeypatch)
-    history = [
-        {"role": "assistant", "content": "첫 번째 발화"},
-        {"role": "assistant", "content": "두 번째 발화"},
-    ]
-    msgs = llm_prompts._build_observe_messages("[지금까지의 관찰 메모]\n없음", history)
-
-    assert msgs[0]["role"] == "system"
-    assert "페르소나" in msgs[0]["content"]  # 컨셉은 치환 없이 원문 그대로(변수 체계 폐기)
-    assert "멜리사" in msgs[0]["content"]    # 관찰 지침 문구에 설정 기반 이름이 들어간다
-    assert "[관찰 모드 지침]" in msgs[0]["content"]
-    assert msgs[1] == {"role": "assistant", "content": "첫 번째 발화"}
-    assert msgs[2] == {"role": "assistant", "content": "두 번째 발화"}
-    assert msgs[-1]["role"] == "user"
-    assert "[지금까지의 관찰 메모]" in msgs[-1]["content"]
-
-
-def test_build_observe_messages_without_history(monkeypatch):
-    _set_persona(monkeypatch)
-    msgs = llm_prompts._build_observe_messages("메모 없음", None)
-    assert [m["role"] for m in msgs] == ["system", "user"]
-
-
-def test_build_observe_messages_tells_model_to_trust_active_window(monkeypatch):
-    """[활성 창]은 시스템이 확인한 사실 — 프로그램 이름은 그것을 따르라는 지침(스펙 2026-09-02 §4-3)."""
-    monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나")
-    msgs = llm_prompts._build_observe_messages("본문", None)
-    system = msgs[0]["content"]
-    assert "[활성 창]이 주어지면" in system
-    assert "프로그램 이름은 이를 따르고" in system
-
-
 def test_observe_request_includes_json_schema(monkeypatch):
     """OBSERVE 모드는 문법 수준 출력 강제를 위해 json_schema를 서버로 보내야 한다."""
     _set_persona(monkeypatch)
@@ -198,7 +164,9 @@ def test_observe_request_includes_json_schema(monkeypatch):
 
     def fake_call(payload):
         captured["req"] = payload
-        return {"choices": [{"message": {"content": '{"observation": "x", "speak": false}'}}]}
+        return {"choices": [{"message": {"content":
+            '{"evidence": "x", "app": "x", "activity": "unknown", "subject": "x", '
+            '"confidence": "low", "same_as_previous": false}'}}]}
 
     monkeypatch.setattr(llm_handler, "_call_llama_server", fake_call)
 
@@ -211,9 +179,12 @@ def test_observe_request_includes_json_schema(monkeypatch):
     )
 
     schema = captured["req"]["json_schema"]
-    assert schema["required"] == ["observation", "speak"]
-    assert set(schema["properties"].keys()) == {"observation", "speak", "utterance"}
-    assert out == '{"observation": "x", "speak": false}'
+    assert schema["required"] == ["evidence", "app", "activity", "subject", "confidence", "same_as_previous"]
+    assert set(schema["properties"].keys()) == {
+        "evidence", "app", "activity", "subject", "confidence", "same_as_previous"}
+    assert out == (
+        '{"evidence": "x", "app": "x", "activity": "unknown", "subject": "x", '
+        '"confidence": "low", "same_as_previous": false}')
 
 
 def test_chat_request_does_not_include_json_schema(monkeypatch):

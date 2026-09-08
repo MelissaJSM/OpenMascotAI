@@ -1,0 +1,79 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# tests/ai/test_llm_prompts_observe.py
+# 관찰(중립 분석기)·발화(페르소나) 메시지 빌더와 스키마 — 스펙 2026-09-08 §4-1·§4-3·§6-2.
+# ──────────────────────────────────────────────────────────────────────────────
+import Core.runtime.server_config as server_config
+from Core.ai import llm_prompts
+from Core.ai.llm_prompts import OBSERVE_ACTIVITIES as ACTIVITIES, OBSERVE_CONFIDENCES as CONFIDENCES
+
+
+def _set_persona(monkeypatch):
+    monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나 본문")
+    monkeypatch.setattr(server_config.LLM, "LLM_USER_NAME", "멜리사")
+
+
+# ── 관찰 호출 ─────────────────────────────────────────────────────────────────
+
+def test_observe_messages_have_no_persona_and_no_history(monkeypatch):
+    _set_persona(monkeypatch)
+    msgs = llm_prompts._build_observe_messages("[활성 창]\nCode — a\n\n[직전 구간]\n첫 관찰")
+    assert [m["role"] for m in msgs] == ["system", "user"]
+    assert "페르소나 본문" not in msgs[0]["content"]
+    assert "[화면 분석기]" in msgs[0]["content"]
+    assert msgs[1]["content"].endswith("[직전 구간]\n첫 관찰")
+
+
+def test_observe_messages_ignore_history_argument(monkeypatch):
+    """Task 5 전환기 호환용 두 번째 인자는 무시된다 — 관찰은 대사와 무관해야 한다."""
+    _set_persona(monkeypatch)
+    msgs = llm_prompts._build_observe_messages("x", [{"role": "assistant", "content": "옛 발화"}])
+    assert [m["role"] for m in msgs] == ["system", "user"]
+
+
+def test_observe_system_states_evidence_first_unknown_and_trusts_window(monkeypatch):
+    _set_persona(monkeypatch)
+    system = llm_prompts._build_observe_messages("x")[0]["content"]
+    assert "evidence" in system and "unknown" in system
+    assert "[활성 창]" in system and "시스템이 확인한 사실" in system
+    assert "same_as_previous" in system and "[직전 구간]" in system
+
+
+def test_observe_schema_fields_order_and_enums():
+    schema = llm_prompts.OBSERVE_JSON_SCHEMA
+    assert list(schema["properties"].keys()) == ["evidence", "app", "activity", "subject",
+                                                 "confidence", "same_as_previous"]
+    assert schema["required"] == ["evidence", "app", "activity", "subject", "confidence", "same_as_previous"]
+    assert schema["additionalProperties"] is False
+    assert schema["properties"]["activity"]["enum"] == list(ACTIVITIES)
+    assert schema["properties"]["confidence"]["enum"] == list(CONFIDENCES)
+    assert schema["properties"]["same_as_previous"]["type"] == "boolean"
+
+
+# ── 발화 호출 ─────────────────────────────────────────────────────────────────
+
+def test_speak_messages_have_persona_history_and_no_image_hint(monkeypatch):
+    _set_persona(monkeypatch)
+    history = [{"role": "assistant", "content": "아까 한 말"}]
+    msgs = llm_prompts._build_observe_speak_messages("[직전 활동]\n없음\n\n[지금 활동]\n14:02~14:02 · Code · coding · a", history)
+    assert msgs[0]["role"] == "system" and msgs[0]["content"].startswith("페르소나 본문")
+    assert "[관찰 발화 지침]" in msgs[0]["content"]
+    assert "멜리사" in msgs[0]["content"]
+    assert msgs[1] == {"role": "assistant", "content": "아까 한 말"}
+    assert msgs[-1]["role"] == "user" and "[지금 활동]" in msgs[-1]["content"]
+
+
+def test_speak_messages_without_history(monkeypatch):
+    _set_persona(monkeypatch)
+    assert [m["role"] for m in llm_prompts._build_observe_speak_messages("x", None)] == ["system", "user"]
+
+
+def test_speak_system_allows_empty_utterance_and_forbids_invention(monkeypatch):
+    _set_persona(monkeypatch)
+    system = llm_prompts._build_observe_speak_messages("x", [])[0]["content"]
+    assert "빈 문자열" in system and "지어내지" in system and "한 문장" in system
+
+
+def test_speak_schema():
+    schema = llm_prompts.SPEAK_JSON_SCHEMA
+    assert schema == {"type": "object", "properties": {"utterance": {"type": "string"}},
+                      "required": ["utterance"], "additionalProperties": False}
