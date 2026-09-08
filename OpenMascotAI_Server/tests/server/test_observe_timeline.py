@@ -395,4 +395,5 @@ def test_recent_block_empty_cases_and_truncation():
     tl = store.get("c2")
     tl.apply(_seg_obs("document", "가" * 300), CODE)
     line = store.recent_block("c2")
-    assert len(line) == 120 and line.startswith("14:02~ 문서 작업 — ")
+    assert len(line) <= 120 and line.startswith("14:02~ 문서 작업 — ")
+    assert line.endswith("(지금)")

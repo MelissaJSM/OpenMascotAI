@@ -153,29 +153,36 @@ ACTIVITY_KO = {
     "idle": "자리 비움", "unknown": "(알 수 없음)",
 }
 _BLOCK_LINE_MAX = 120
-_MAX_CLIENTS = 50
 
 
 def format_segment_ko(seg: Segment, current: bool) -> str:
-    """채팅 블록 한 줄. 현재 구간은 종료 시각 대신 '(지금)'. subject가 unknown이면 대상을 생략."""
+    """채팅 블록 한 줄. 현재 구간은 종료 시각 대신 '(지금)'. subject가 unknown이면 대상을 생략.
+    120자 절단은 subject만 자른다 — 시각·activity(head)와 '(지금)' 접미사(tail)는 항상 보존한다."""
     act = ACTIVITY_KO.get(seg.activity, ACTIVITY_KO["unknown"])
-    subj = "" if seg.subject == UNKNOWN else f" — {seg.subject}"
     if current:
-        line = f"{seg.started_at:%H:%M}~ {act}{subj} (지금)"
+        head = f"{seg.started_at:%H:%M}~ {act}"
+        tail = " (지금)"
     else:
-        line = f"{seg.started_at:%H:%M}~{seg.updated_at:%H:%M} {act}{subj}"
-    return line[:_BLOCK_LINE_MAX]
+        head = f"{seg.started_at:%H:%M}~{seg.updated_at:%H:%M} {act}"
+        tail = ""
+    subj = "" if seg.subject == UNKNOWN else f" — {seg.subject}"
+    room = _BLOCK_LINE_MAX - len(head) - len(tail)
+    subj = subj[:room] if room > 0 else ""
+    return head + subj + tail
 
 
 class TimelineStore:
     """client_id → Timeline. 서버 프로세스 수명 동안 유지되어 클라 재접속을 넘긴다(스펙 quiet-observe §2).
     client_states와 달리 연결 종료 시 지우지 않는다. LRU 50."""
 
+    MAX_CLIENTS = 50
+
     def __init__(self, now_fn: Callable[[], datetime] = datetime.now):
         self._now = now_fn
         self._timelines: "OrderedDict[str, Timeline]" = OrderedDict()
 
     def peek(self, client_id: str) -> Optional[Timeline]:
+        """존재하면 돌려주고, 없으면 만들지 않는다 — LRU 갱신도 하지 않는다."""
         return self._timelines.get(client_id)
 
     def get(self, client_id: str) -> Timeline:
@@ -183,23 +190,30 @@ class TimelineStore:
         if tl is None:
             tl = Timeline(now_fn=self._now)
             self._timelines[client_id] = tl
-            while len(self._timelines) > _MAX_CLIENTS:
+            while len(self._timelines) > self.MAX_CLIENTS:
                 self._timelines.popitem(last=False)
         else:
             self._timelines.move_to_end(client_id)
         return tl
+
+    def clear(self) -> None:
+        """테스트용 — 저장된 타임라인을 모두 지운다."""
+        self._timelines.clear()
 
     def recent_block(self, client_id: str, now: Optional[datetime] = None,
                      window_sec: int = 10800, limit: int = 8) -> str:
         """[최근 화면 활동] 블록 본문. updated_at이 창 안인 구간을 시간순으로 최대 limit개. 현재 구간은 항상 포함.
         없거나 비면 빈 문자열(호출자는 블록을 넣지 않는다)."""
         tl = self._timelines.get(client_id)
-        if tl is None or not tl.segments:
+        if tl is None:
+            return ""
+        segs = list(tl.segments)             # 관찰 스레드가 동시에 append할 수 있어 스냅샷을 뜬다
+        if not segs:
             return ""
         now = now or self._now()
         cutoff = now - timedelta(seconds=window_sec)
-        cur = tl.current()
-        closed = [s for s in tl.segments[:-1] if s.updated_at >= cutoff]
+        cur = segs[-1]
+        closed = [s for s in segs[:-1] if s.updated_at >= cutoff]
         chosen = (closed + [cur])[-limit:]
         return "\n".join(format_segment_ko(s, current=(s is cur)) for s in chosen)
 
