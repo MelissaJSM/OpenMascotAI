@@ -197,13 +197,17 @@ def test_process_change_opens_new_segment_even_if_model_says_same():
     assert tl.current().process == "chrome" and tl.current().app == "chrome"
 
 
+_SAME_RAW = {"evidence": "e", "app": "Visual Studio Code", "activity": "coding", "subject": "observe.py",
+             "confidence": "high", "same_as_previous": True}
+
+
 def test_process_compare_is_case_insensitive_and_skips_empty():
     tl = Timeline(now_fn=Clock())
     tl.apply(_obs(), CODE)
     lower = FrameMeta("code", "t")
-    assert tl.apply(verify_observation(_obs(), lower), lower) is False
+    assert tl.apply(verify_observation(normalize_observation(_SAME_RAW), lower), lower) is False
     no_meta = FrameMeta()
-    assert tl.apply(verify_observation(_obs(), no_meta), no_meta) is False   # 메타 없음은 변경 증거가 아니다
+    assert tl.apply(verify_observation(normalize_observation(_SAME_RAW), no_meta), no_meta) is False   # 메타 없음은 변경 증거가 아니다
 
 
 def test_segment_without_meta_uses_model_app():
@@ -244,3 +248,58 @@ def test_speak_lines_give_previous_and_current():
     tl.apply(_obs(activity="document", subject="README", same=False), CODE)
     assert tl.speak_lines() == ("14:02~14:02 · Code · coding · observe.py",
                                 "14:03~14:03 · Code · document · README")
+
+
+def test_format_segment_direct():
+    seg = Segment(started_at=datetime(2026, 9, 8, 23, 50), updated_at=datetime(2026, 9, 9, 0, 15),
+                  process="Code", app="Code", title="t", activity="coding", subject="unknown", evidence="e")
+    assert format_segment(seg) == "23:50~00:15 · Code · coding · unknown"
+
+
+def test_unknown_activity_is_filled_later_once():
+    tl = Timeline(now_fn=Clock())
+    tl.apply(_obs(activity="unknown"), CODE)
+    tl.apply(_obs(activity="coding"), CODE)
+    assert tl.current().activity == "coding"
+    tl.apply(_obs(activity="document"), CODE)
+    assert tl.current().activity == "coding"
+
+
+def test_late_process_meta_fills_process_and_app_once():
+    tl = Timeline(now_fn=Clock())
+    open_obs = verify_observation(normalize_observation(
+        {"evidence": "e", "app": "Notepad", "activity": "document", "subject": "memo.txt",
+         "confidence": "high", "same_as_previous": False}), FrameMeta())
+    tl.apply(open_obs, FrameMeta())
+    assert tl.current().process == "" and tl.current().app == "Notepad"
+
+    late_meta = FrameMeta("Code", "t")
+    late_obs = verify_observation(normalize_observation(
+        {"evidence": "e2", "app": "x", "activity": "document", "subject": "memo.txt",
+         "confidence": "high", "same_as_previous": True}), late_meta)
+    assert tl.apply(late_obs, late_meta) is False
+    assert tl.current().process == "Code" and tl.current().app == "Code"
+
+    chrome_meta = FrameMeta("chrome", "u")
+    chrome_obs = verify_observation(normalize_observation(
+        {"evidence": "e3", "app": "y", "activity": "video", "subject": "s",
+         "confidence": "high", "same_as_previous": True}), chrome_meta)
+    assert tl.apply(chrome_obs, chrome_meta) is True
+
+
+def test_missing_meta_keeps_title():
+    tl = Timeline(now_fn=Clock())
+    tl.apply(_obs(), CODE)
+    no_meta_obs = verify_observation(normalize_observation(
+        {"evidence": "e2", "app": "x", "activity": "coding", "subject": "observe.py",
+         "confidence": "high", "same_as_previous": True}), FrameMeta())
+    assert tl.apply(no_meta_obs, FrameMeta()) is False
+    assert tl.current().title == "observe.py - OpenMascotAI"
+
+
+def test_all_unknown_observation_still_opens_segment():
+    tl = Timeline(now_fn=Clock())
+    obs = verify_observation(normalize_observation(
+        {"evidence": "e", "app": "x", "activity": "unknown", "subject": "unknown",
+         "confidence": "low", "same_as_previous": False}), FrameMeta())
+    assert tl.apply(obs, FrameMeta()) is True

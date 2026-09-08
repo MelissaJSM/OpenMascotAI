@@ -7,7 +7,7 @@
 import re
 from dataclasses import dataclass, replace
 from datetime import datetime
-from typing import Callable, List, Optional
+from typing import Callable, List, Optional, Tuple
 
 from Core.ai.llm_prompts import OBSERVE_ACTIVITIES as ACTIVITIES, OBSERVE_CONFIDENCES as CONFIDENCES
 from Core.server.observe_gate import FrameMeta
@@ -77,6 +77,7 @@ class Segment:
     passes: int = 1
 
 
+# HH:MM만 쓴다 — 한 줄 힌트 용도, 구간은 활동 전환마다 끊기므로 날짜 넘김은 드물다.
 def format_segment(seg: Segment) -> str:
     """'14:02~14:25 · Code · coding · observe.py' — 관찰·발화 호출에 주는 한 줄."""
     return (f"{seg.started_at:%H:%M}~{seg.updated_at:%H:%M} · {seg.app} · "
@@ -84,7 +85,8 @@ def format_segment(seg: Segment) -> str:
 
 
 class Timeline:
-    """클라별 구간 목록. apply는 관찰 호출이 성공한 뒤에만 부른다(취소·타임아웃·JSON 실패는 부르지 않는다)."""
+    """클라별 구간 목록. apply는 관찰 호출이 성공한 뒤에만 부른다(취소·타임아웃·JSON 실패는 부르지 않는다).
+    current()/previous()가 돌려주는 Segment는 살아 있는 참조 — apply 뒤에는 다시 읽는다."""
 
     def __init__(self, now_fn: Callable[[], datetime] = datetime.now):
         self._now = now_fn
@@ -98,26 +100,34 @@ class Timeline:
 
     @staticmethod
     def _process_changed(cur: Segment, meta: FrameMeta) -> bool:
-        """둘 다 프로세스명이 있고 서로 다를 때만(대소문자 무시) — ObserveGate._is_process_change와 같은 규칙."""
-        if not meta.process or not cur.process:
+        """둘 다 프로세스명이 있고 서로 다를 때만(대소문자 무시) — verify_observation과 같은 '프로세스 없음' 기준(strip)."""
+        meta_process, cur_process = meta.process.strip(), cur.process.strip()
+        if not meta_process or not cur_process:
             return False
-        return meta.process.lower() != cur.process.lower()
+        return meta_process.lower() != cur_process.lower()
 
     def apply(self, obs: Observation, meta: FrameMeta) -> bool:
-        """검증된 관찰을 반영한다. True면 새 구간이 열렸다(발화 후보)."""
+        """검증된 관찰을 반영한다. True면 새 구간이 열렸다(발화 후보).
+        activity가 unknown인 구간(판독 불가)도 기록은 하되, 발화 여부는 호출부가 걸러야 한다."""
         now = self._now()
         cur = self.current()
         if cur is not None and not self._process_changed(cur, meta) and obs.same_as_previous:
             cur.updated_at = now
-            cur.title = meta.title
+            cur.title = meta.title or cur.title             # 메타 빠진 프레임이 제목을 지우지 않게
             cur.evidence = obs.evidence
             cur.passes += 1
+            # 값이 이미 있으면 바꾸지 않는다(같은 구간 안에서 흔들림 방지) — subject/activity/process·app 모두.
             if cur.subject == UNKNOWN and obs.subject != UNKNOWN:
                 cur.subject = obs.subject
+            if cur.activity == UNKNOWN and obs.activity != UNKNOWN:
+                cur.activity = obs.activity
+            if not cur.process and meta.process.strip():
+                cur.process = meta.process.strip()
+                cur.app = cur.process                        # 메타가 늦게 온 구간은 확인된 프로세스명으로 표시명까지 교체
             return False
         self.segments.append(Segment(
             started_at=now, updated_at=now, process=meta.process, app=obs.app, title=meta.title,
-            activity=obs.activity, subject=obs.subject, evidence=obs.evidence, passes=1,
+            activity=obs.activity, subject=obs.subject, evidence=obs.evidence,
         ))
         if len(self.segments) > MAX_SEGMENTS:
             del self.segments[:len(self.segments) - MAX_SEGMENTS]
@@ -128,7 +138,7 @@ class Timeline:
         cur = self.current()
         return format_segment(cur) if cur is not None else "첫 관찰"
 
-    def speak_lines(self):
+    def speak_lines(self) -> Tuple[str, str]:
         """발화 호출용 ([직전 활동], [지금 활동]) — apply 뒤에 부른다."""
         prev, cur = self.previous(), self.current()
         return (format_segment(prev) if prev is not None else "없음",
