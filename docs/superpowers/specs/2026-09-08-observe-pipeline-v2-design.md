@@ -194,6 +194,8 @@ class Timeline:
 
 ### 6-1. 게이트 분리 (`Core/server/observe_gate.py`)
 
+> (2026-09-08 speak-level 스펙으로 대체 — `SpeakGate`·쿨다운·시간당 상한 삭제, 새 구간마다 캐릭터가 발화 적극성(조용히/보통/적극적)과 `[마지막 발화]`를 보고 스스로 참는다. 프레임 게이트는 그대로.)
+
 - **프레임 게이트** `ObserveGate`: 기존에서 `budget` 규칙만 제거. 판정 순서는
   프로세스 변경 → 동적 창 쿨다운 → dHash. `commit`은 `spoke` 인자를 받지 않는다.
 - **발화 게이트** `SpeakGate`(신규): 쿨다운 `OBSERVE_SPEAK_COOLDOWN_SEC`(180)·시간당 상한
