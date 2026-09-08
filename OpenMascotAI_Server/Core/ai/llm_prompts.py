@@ -82,6 +82,11 @@ def _build_chat_messages(user_input, history_log, emotion, has_image=False, memo
     return messages
     
 
+# 관찰 스키마 enum(스펙 2026-09-08 §4-3) — 스키마와 서버 검증(Core/server/observe_timeline)이 같은 값을 쓴다.
+OBSERVE_ACTIVITIES = ("coding", "document", "browsing", "video", "game", "chat",
+                      "media_edit", "terminal", "idle", "unknown")
+OBSERVE_CONFIDENCES = ("high", "medium", "low")
+
 # 관찰 모드 구조화 출력 스키마: llama-server의 json_schema 파라미터로 전달되어
 # grammar 변환을 거쳐 출력이 문법 수준에서 강제된다.
 OBSERVE_JSON_SCHEMA = {
