@@ -48,7 +48,7 @@
 
 ### Task 0: 브랜치
 
-- [ ] `git checkout -b feature/quiet-observe-context main` (main HEAD ≥ c859081).
+- [x] `git checkout -b feature/quiet-observe-context main` (main HEAD ≥ c859081).
 
 ---
 
@@ -56,7 +56,7 @@
 
 **Files:** Modify `Core/server/observe_timeline.py`; Test `tests/server/test_observe_timeline.py`
 
-- [ ] **Step 1: 실패 테스트** — `tests/server/test_observe_timeline.py` import에 `ACTIVITY_KO, TimelineStore, format_segment_ko`를 더하고 끝에 추가:
+- [x] **Step 1: 실패 테스트** — `tests/server/test_observe_timeline.py` import에 `ACTIVITY_KO, TimelineStore, format_segment_ko`를 더하고 끝에 추가:
 ```python
 # ── 저장소·채팅 블록 (스펙 2026-09-08 quiet-observe §3-1) ─────────────────────
 
@@ -151,9 +151,9 @@ def test_recent_block_empty_cases_and_truncation():
     assert len(line) == 120 and line.startswith("14:02~ 문서 작업 — ")
 ```
 
-- [ ] **Step 2**: `venv/Scripts/python.exe -m pytest tests/server/test_observe_timeline.py -q` → ImportError.
+- [x] **Step 2**: `venv/Scripts/python.exe -m pytest tests/server/test_observe_timeline.py -q` → ImportError.
 
-- [ ] **Step 3: 구현** — `Core/server/observe_timeline.py`에 추가(`OrderedDict`, `timedelta` import):
+- [x] **Step 3: 구현** — `Core/server/observe_timeline.py`에 추가(`OrderedDict`, `timedelta` import):
 ```python
 # activity 한국어 표기(스펙 2026-09-08 quiet-observe §3-1) — 채팅 [최근 화면 활동] 블록용
 ACTIVITY_KO = {
@@ -216,9 +216,9 @@ class TimelineStore:
 timeline_store = TimelineStore()     # 모듈 전역 — 서버 프로세스 수명
 ```
 
-- [ ] **Step 4**: `venv/Scripts/python.exe -m pytest tests/server/test_observe_timeline.py -q` → 전부 PASS (32 + 8).
+- [x] **Step 4**: `venv/Scripts/python.exe -m pytest tests/server/test_observe_timeline.py -q` → 전부 PASS (32 + 8).
 
-- [ ] **Step 5: 커밋** — `git add Core/server/observe_timeline.py tests/server/test_observe_timeline.py`, 메시지 `feat(observe): TimelineStore(서버 수명·LRU 50)·recent_block·activity 한국어 (스펙 2026-09-08 quiet-observe §3-1)`.
+- [x] **Step 5: 커밋** — `git add Core/server/observe_timeline.py tests/server/test_observe_timeline.py`, 메시지 `feat(observe): TimelineStore(서버 수명·LRU 50)·recent_block·activity 한국어 (스펙 2026-09-08 quiet-observe §3-1)`.
 
 ---
 
@@ -226,7 +226,7 @@ timeline_store = TimelineStore()     # 모듈 전역 — 서버 프로세스 수
 
 **Files:** Modify `Core/ai/llm_prompts.py`, `Core/ai/llm_handler.py`; Test `tests/ai/test_llm_prompts.py`, `tests/ai/test_llm_prompts_observe.py`, `tests/ai/test_llm_handler.py`, `tests/ai/test_llm_stream.py`
 
-- [ ] **Step 1: 실패 테스트** — `tests/ai/test_llm_prompts.py`에 추가(기존 `_set_persona`류 헬퍼가 있으면 사용, 없으면 `monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나")`):
+- [x] **Step 1: 실패 테스트** — `tests/ai/test_llm_prompts.py`에 추가(기존 `_set_persona`류 헬퍼가 있으면 사용, 없으면 `monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나")`):
 ```python
 # ── 최근 화면 활동 블록 (스펙 2026-09-08 quiet-observe §3-2) ──────────────────
 
@@ -271,9 +271,9 @@ def test_chat_request_carries_activity_block(monkeypatch):
 ```
 `tests/ai/test_llm_stream.py`에 같은 취지로 `generate_chat_response_stream(..., activity_block=...)`가 마지막 user 메시지에 블록을 넣는지 확인하는 테스트 1개(기존 스트림 테스트의 payload 캡처 방식을 따른다).
 
-- [ ] **Step 2**: `venv/Scripts/python.exe -m pytest tests/ai -q -k "activity or speak_levels or silent"` → FAIL.
+- [x] **Step 2**: `venv/Scripts/python.exe -m pytest tests/ai -q -k "activity or speak_levels or silent"` → FAIL.
 
-- [ ] **Step 3: 구현**
+- [x] **Step 3: 구현**
 
 `Core/ai/llm_prompts.py`:
 ```python
@@ -295,9 +295,9 @@ ACTIVITY_SYSTEM_LINE = ("[최근 화면 활동]이 주어지면 당신이 옆에
 
 기존 테스트 중 `_build_chat_messages`·`generate_chat_response_stream`를 가짜로 바꾸는 곳은 없는지 `grep -rn "def fake_stream\|def fake_llm\|_build_chat_messages" tests/ai`로 확인하고 kwarg를 받도록 고친다.
 
-- [ ] **Step 4**: `venv/Scripts/python.exe -m pytest tests/ai -q -p no:cacheprovider` → 전부 PASS.
+- [x] **Step 4**: `venv/Scripts/python.exe -m pytest tests/ai -q -p no:cacheprovider` → 전부 PASS.
 
-- [ ] **Step 5: 커밋** — 파일: `Core/ai/llm_prompts.py Core/ai/llm_handler.py tests/ai/test_llm_prompts.py tests/ai/test_llm_prompts_observe.py tests/ai/test_llm_handler.py tests/ai/test_llm_stream.py`, 메시지 `feat(chat): [최근 화면 활동] 블록·system 고정 지침·activity_block 통과·SPEAK_LEVELS silent (스펙 2026-09-08 quiet-observe §3-2·§3-4)`.
+- [x] **Step 5: 커밋** — 파일: `Core/ai/llm_prompts.py Core/ai/llm_handler.py tests/ai/test_llm_prompts.py tests/ai/test_llm_prompts_observe.py tests/ai/test_llm_handler.py tests/ai/test_llm_stream.py`, 메시지 `feat(chat): [최근 화면 활동] 블록·system 고정 지침·activity_block 통과·SPEAK_LEVELS silent (스펙 2026-09-08 quiet-observe §3-2·§3-4)`.
 
 ---
 
@@ -305,7 +305,7 @@ ACTIVITY_SYSTEM_LINE = ("[최근 화면 활동]이 주어지면 당신이 옆에
 
 **Files:** Modify `Core/server/handlers/observe.py`; Test `tests/server/test_ws_observe.py`
 
-- [ ] **Step 1: 실패 테스트** — `tests/server/test_ws_observe.py`:
+- [x] **Step 1: 실패 테스트** — `tests/server/test_ws_observe.py`:
 - import에 `from Core.server.observe_timeline import Timeline, timeline_store`; autouse 픽스처에 `timeline_store._timelines.clear()`(테스트 전후).
 - 추가:
 ```python
@@ -338,9 +338,9 @@ def test_silent_level_records_segment_but_never_asks(observe_env, monkeypatch, c
 - `test_speak_level_defaults_to_normal`의 파라미터에 `"silent"`가 들어 있지 않은지 확인(들어 있으면 제거).
 - `_fresh_state`는 그대로 `"timeline": Timeline()`을 심어도 된다(핸들러는 `state["timeline"]`을 먼저 본다).
 
-- [ ] **Step 2**: `venv/Scripts/python.exe -m pytest tests/server/test_ws_observe.py -q` → 2 FAIL.
+- [x] **Step 2**: `venv/Scripts/python.exe -m pytest tests/server/test_ws_observe.py -q` → 2 FAIL.
 
-- [ ] **Step 3: 구현** — `Core/server/handlers/observe.py`:
+- [x] **Step 3: 구현** — `Core/server/handlers/observe.py`:
 - import: `from Core.server.observe_timeline import (UNKNOWN, Observation, Timeline, normalize_observation, verify_observation, timeline_store)`.
 - `_get_state`: `if "timeline" not in state: state["timeline"] = timeline_store.get(client_id)` (주석: 저장소가 서버 수명·클라 재접속을 잇는다, 스펙 quiet-observe §3-1).
 - `activity == UNKNOWN` 갈래 다음에:
@@ -353,9 +353,9 @@ def test_silent_level_records_segment_but_never_asks(observe_env, monkeypatch, c
 ```
 - 머리 주석에 `silent` 갈래·저장소 한 줄.
 
-- [ ] **Step 4**: `venv/Scripts/python.exe -m pytest tests/server -q -p no:cacheprovider` → 전부 PASS.
+- [x] **Step 4**: `venv/Scripts/python.exe -m pytest tests/server -q -p no:cacheprovider` → 전부 PASS.
 
-- [ ] **Step 5: 커밋** — `git add Core/server/handlers/observe.py tests/server/test_ws_observe.py`, 메시지 `feat(observe): 타임라인을 서버 수명 저장소에서 얻고 silent 단계는 발화 호출 생략 (스펙 2026-09-08 quiet-observe §3-1·§3-4)`.
+- [x] **Step 5: 커밋** — `git add Core/server/handlers/observe.py tests/server/test_ws_observe.py`, 메시지 `feat(observe): 타임라인을 서버 수명 저장소에서 얻고 silent 단계는 발화 호출 생략 (스펙 2026-09-08 quiet-observe §3-1·§3-4)`.
 
 ---
 
@@ -363,7 +363,7 @@ def test_silent_level_records_segment_but_never_asks(observe_env, monkeypatch, c
 
 **Files:** Modify `Core/server/handlers/chat.py`, `Core/server/ws_loop.py`; Test `tests/server/test_ws_chat_stream.py`, `tests/server/test_ws_chat_web_tools.py`, `tests/server/test_ws_chat_jarvis.py`, `tests/server/test_ws_chat_jarvis_stream.py`
 
-- [ ] **Step 1: 가짜 시그니처 갱신 + 실패 테스트**
+- [x] **Step 1: 가짜 시그니처 갱신 + 실패 테스트**
 - `grep -rn "def fake_stream\|def fake_llm\|generate_chat_response_stream\|generate_llm_response\|_prepare_tool_context\|run_jarvis_turn\|stream_jarvis_turn" tests/server/test_ws_chat*.py`로 가짜 함수를 전부 찾아 `activity_block=""` kwarg(또는 `**kw`)를 받게 한다.
 - `tests/server/test_ws_chat_stream.py`에 추가(픽스처 `env`가 `pieces`·`logged`·가짜 `fake_stream`을 제공 — `fake_stream`이 받은 `user_input`을 기록하도록 `env.inputs` 리스트를 추가):
 ```python
@@ -403,9 +403,9 @@ def test_store_failure_does_not_break_chat(env, monkeypatch):
 (`env`가 `SimpleNamespace`가 아니면 픽스처 반환 객체에 `inputs`·`pieces`·`logged`를 노출하도록 픽스처를 최소 수정한다.)
 - `tests/server/test_ws_chat_web_tools.py`에 자비스/웹 경로용 테스트 1개: 저장소에 구간을 넣고 `handle_chat(..., client_id="c1")` → `_prepare_tool_context`가 만든 `ctx.messages[-1]["content"]`(가짜 `run_jarvis_turn`/`stream_jarvis_turn`이 받은 messages)에 블록이 있는지.
 
-- [ ] **Step 2**: `venv/Scripts/python.exe -m pytest tests/server/test_ws_chat_stream.py -q` → FAIL(`client_id` kwarg 없음).
+- [x] **Step 2**: `venv/Scripts/python.exe -m pytest tests/server/test_ws_chat_stream.py -q` → FAIL(`client_id` kwarg 없음).
 
-- [ ] **Step 3: 구현**
+- [x] **Step 3: 구현**
 
 `Core/server/ws_loop.py` 라우트: `"chat": lambda ws, conn, data: handle_chat(ws, data, conn_key=conn.waiter_key, client_id=conn.client_id)`.
 
@@ -434,9 +434,9 @@ def _activity_block(client_id: str) -> str:
 - `_prepare_tool_context(..., web_only=False, activity_block="")`: `functools.partial(builder, has_image=..., memory_block=memory_block, activity_block=activity_block)`.
 - `record_log` 호출은 그대로(원문 `text`).
 
-- [ ] **Step 4**: `venv/Scripts/python.exe -m pytest tests/server -q -p no:cacheprovider` → 전부 PASS. `venv/Scripts/python.exe -c "import Core.server.app"` OK.
+- [x] **Step 4**: `venv/Scripts/python.exe -m pytest tests/server -q -p no:cacheprovider` → 전부 PASS. `venv/Scripts/python.exe -c "import Core.server.app"` OK.
 
-- [ ] **Step 5: 커밋** — 파일: `Core/server/handlers/chat.py Core/server/ws_loop.py` + 바뀐 테스트 4파일, 메시지 `feat(chat): 채팅 프롬프트에 [최근 화면 활동] 주입 — 라우트 client_id·세 경로 통과·로그 원문 유지 (스펙 2026-09-08 quiet-observe §3-3)`.
+- [x] **Step 5: 커밋** — 파일: `Core/server/handlers/chat.py Core/server/ws_loop.py` + 바뀐 테스트 4파일, 메시지 `feat(chat): 채팅 프롬프트에 [최근 화면 활동] 주입 — 라우트 client_id·세 경로 통과·로그 원문 유지 (스펙 2026-09-08 quiet-observe §3-3)`.
 
 ---
 
@@ -444,26 +444,26 @@ def _activity_block(client_id: str) -> str:
 
 **Files:** Modify `OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Settings/SpeakLevelModel.cs`, `Editor/SpeakLevelRowBaker.cs`, `GUI/GuideViewer.cs`, `Assets/Scenes/MainScene.unity`; Test `Assets/Tests/EditMode/Settings/SpeakLevelModelTests.cs`
 
-- [ ] **Step 1: 테스트** — `SpeakLevelModelTests.cs`: `Constants_AreDropdownIndices`에 `Assert.AreEqual(3, SpeakLevelModel.Silent);`; `ToWire` 케이스에 `[TestCase(3, "silent")]`; `ToWire_OutOfRange_IsNormal`의 `[TestCase(3)]`을 `[TestCase(4)]`로; `Clamp` 테스트에 `Assert.AreEqual(3, SpeakLevelModel.Clamp(3)); Assert.AreEqual(1, SpeakLevelModel.Clamp(4));`.
+- [x] **Step 1: 테스트** — `SpeakLevelModelTests.cs`: `Constants_AreDropdownIndices`에 `Assert.AreEqual(3, SpeakLevelModel.Silent);`; `ToWire` 케이스에 `[TestCase(3, "silent")]`; `ToWire_OutOfRange_IsNormal`의 `[TestCase(3)]`을 `[TestCase(4)]`로; `Clamp` 테스트에 `Assert.AreEqual(3, SpeakLevelModel.Clamp(3)); Assert.AreEqual(1, SpeakLevelModel.Clamp(4));`.
 
-- [ ] **Step 2: 구현**
+- [x] **Step 2: 구현**
 - `SpeakLevelModel.cs`: `public const int Silent = 3;`, `Clamp`는 `v < Quiet || v > Silent`, `ToWire`에 `case Silent: return "silent";`, 주석에 "3 말 안 함(보기만)".
 - `SpeakLevelRowBaker.cs`: `Options = { "조용히", "보통", "적극적", "말 안 함" }`(SelfCheck의 `Options.Length`·`Options[2]` 단언은 그대로 유효; `Options[3] == "말 안 함"` 단언 추가).
 - `GuideViewer.cs` 발화 적극성 줄: `"…(조용히/보통/적극적/말 안 함, 기본 보통). 말 안 함은 말을 걸지 않고 보기만 하며, 본 것은 대화에 참고합니다."`
 - 재베이크(PowerShell): `& "C:\Program Files\Unity\Hub\Editor\6000.3.5f2\Editor\Unity.exe" -batchmode -projectPath OpenMascotAI_Client -executeMethod OpenMascotAI.EditorTools.SpeakLevelRowBaker.Bake -quit -logFile OpenMascotAI_Client/Logs/bake-speak-level-silent.log` → `OK` 로그, 씬에 옵션 4개(카드 순서 불변: 실시간 대화 설정 바로 아래).
 
-- [ ] **Step 3: EditMode 전체** → 기준선 실패 1건만, `error CS` 0.
+- [x] **Step 3: EditMode 전체** → 기준선 실패 1건만, `error CS` 0.
 
-- [ ] **Step 4: 커밋** — 파일 5개(+`.unity`), 메시지 `feat(client): 발화 적극성 4단계 '말 안 함'(silent)·재베이크·가이드 (스펙 2026-09-08 quiet-observe §4)`.
+- [x] **Step 4: 커밋** — 파일 5개(+`.unity`), 메시지 `feat(client): 발화 적극성 4단계 '말 안 함'(silent)·재베이크·가이드 (스펙 2026-09-08 quiet-observe §4)`.
 
 ---
 
 ### Task 6: 마무리
 
-- [ ] 서버 전체(llama-server 꺼진 상태) 전부 PASS, 수 기록.
-- [ ] 스펙 머리에 `> 구현 완료 <날짜> (브랜치, 서버 N tests, EditMode 기준선). 남은 것 = §6 수동 실측 5항목.` 추가; speak-level 스펙 §2 "적극성 단계" 행에 "+ 말 안 함(quiet-observe 스펙)" 한 줄.
-- [ ] 커밋 `docs(spec): 조용히 보고 기억하기 구현 메모`.
-- [ ] 메모리 갱신(`observe-pipeline-v2-2026-09-08.md`·`MEMORY.md`).
+- [x] 서버 전체(llama-server 꺼진 상태) 전부 PASS, 수 기록.
+- [x] 스펙 머리에 `> 구현 완료 <날짜> (브랜치, 서버 N tests, EditMode 기준선). 남은 것 = §6 수동 실측 5항목.` 추가; speak-level 스펙 §2 "적극성 단계" 행에 "+ 말 안 함(quiet-observe 스펙)" 한 줄.
+- [x] 커밋 `docs(spec): 조용히 보고 기억하기 구현 메모`.
+- [x] 메모리 갱신(`observe-pipeline-v2-2026-09-08.md`·`MEMORY.md`).
 
 ---
 
