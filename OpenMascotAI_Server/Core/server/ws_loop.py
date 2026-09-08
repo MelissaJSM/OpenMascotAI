@@ -48,7 +48,9 @@ HANDLERS = {
     "observe": lambda ws, conn, data: handle_observe(ws, conn.client_id, data, conn_key=conn.waiter_key),
     "notification": lambda ws, conn, data: handle_notification(ws, conn.client_id, data, conn_key=conn.waiter_key),
     # 자비스 턴은 conn.waiter_key로 대기표를 잡는다 — 리더의 resolve/preempt와 같은 키여야 한다.
-    "chat": lambda ws, conn, data: handle_chat(ws, data, conn_key=conn.waiter_key),
+    # client_id는 [최근 화면 활동] 블록(관찰 타임라인) 조회용 — 재접속을 넘겨 같은 키다(스펙 quiet-observe §3-3).
+    "chat": lambda ws, conn, data: handle_chat(ws, data, conn_key=conn.waiter_key,
+                                               client_id=conn.client_id),
     "log_query": lambda ws, conn, data: handle_log_query(ws, data),
     "log_delete": lambda ws, conn, data: handle_log_delete(ws, data),
     "log_delete_all": lambda ws, conn, data: handle_log_delete_all(ws, data),

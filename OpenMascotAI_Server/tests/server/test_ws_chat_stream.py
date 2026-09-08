@@ -63,9 +63,15 @@ def env(monkeypatch):
     monkeypatch.setattr(chat, "record_log", fake_record_log)
 
     pieces = []     # 테스트가 채우는 LLM 델타 목록
+    # 핸들러가 넘긴 인자로 실제 빌더가 조립하는 마지막 user 메시지 — 프롬프트 주입 검증용
+    # (activity_block은 kwarg로 오므로 user_input만 봐서는 주입 여부를 알 수 없다).
+    inputs = []
 
     def fake_stream(user_input, recent_conversation, emotion, image_paths=None,
-                    use_think=False, memory_block="", cancel=None):
+                    use_think=False, memory_block="", cancel=None, activity_block=""):
+        inputs.append(chat.llm_prompts._build_chat_messages(
+            user_input, recent_conversation, emotion, memory_block=memory_block,
+            activity_block=activity_block)[-1]["content"])
         for p in pieces:
             if cancel is not None and cancel.is_set():
                 return
@@ -81,7 +87,7 @@ def env(monkeypatch):
     monkeypatch.setattr(chat, "generate_llm_response",
                         lambda **kw: legacy.append(kw) or "legacy reply")
     return SimpleNamespace(pieces=pieces, emotions=emotions, tts=tts_calls,
-                           logged=logged, legacy=legacy)
+                           logged=logged, legacy=legacy, inputs=inputs)
 
 
 def _run(ws, data, conn_key="c1", during=None):
@@ -299,3 +305,56 @@ def test_stream_prints_final_reply_line_for_llm_log(env, capsys):
     _run(ws, {"text": "hi"})
     out = capsys.readouterr().out
     assert "🔹 LLM 응답: 첫 문장입니다! 둘째 문장입니다." in out
+
+
+# ── [최근 화면 활동] 블록 주입 (스펙 2026-09-08 quiet-observe §3-3) ───────────────
+
+def _seed_timeline(client_id: str, subject: str = "a.py"):
+    """관찰 타임라인에 구간 1개를 심는다 — 관찰 핸들러가 저장소를 채운 상태를 흉내낸다."""
+    from Core.server.observe_gate import FrameMeta
+    from Core.server.observe_timeline import (normalize_observation, timeline_store,
+                                              verify_observation)
+    meta = FrameMeta("Code", "a")
+    obs = verify_observation(normalize_observation(
+        {"evidence": "e", "app": "x", "activity": "coding", "subject": subject,
+         "confidence": "high", "same_as_previous": False}), meta)
+    timeline_store.get(client_id).apply(obs, meta)
+
+
+def test_activity_block_from_store_goes_into_prompt_but_not_log(env):
+    """저장소에 구간이 있으면 LLM 입력에 [최근 화면 활동]이 붙고, DB 로그에는 원문만(스펙 quiet-observe §3-3)."""
+    from Core.server.observe_timeline import timeline_store
+    timeline_store.clear()
+    try:
+        _seed_timeline("c1")
+        env.pieces.extend(["안녕하세요."])
+        ws = FakeWebSocket()
+        asyncio.run(chat.handle_chat(ws, {"text": "나 아까 뭐 했지?"}, conn_key="c1:k", client_id="c1"))
+        assert "[최근 화면 활동]\n" in env.inputs[0] and "코딩 — a.py (지금)" in env.inputs[0]
+        assert env.logged[0][0] == "나 아까 뭐 했지?"      # 로그는 사용자 원문만
+    finally:
+        timeline_store.clear()
+
+
+def test_no_client_id_or_empty_store_means_no_block(env):
+    """client_id가 없거나 저장소가 비면 블록도 없다 — 기존 프롬프트 그대로."""
+    from Core.server.observe_timeline import timeline_store
+    timeline_store.clear()
+    env.pieces.extend(["응."])
+    ws = FakeWebSocket()
+    asyncio.run(chat.handle_chat(ws, {"text": "x"}, conn_key="c9:k"))
+    assert "[최근 화면 활동]" not in env.inputs[0]
+
+
+def test_store_failure_does_not_break_chat(env, monkeypatch):
+    """저장소가 터져도 채팅은 블록 없이 정상 종결한다 — 관찰이 대화를 망가뜨리지 않는다."""
+    from Core.server.observe_timeline import timeline_store
+
+    def boom(*a, **k):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(timeline_store, "recent_block", boom)
+    env.pieces.extend(["응."])
+    ws = FakeWebSocket()
+    asyncio.run(chat.handle_chat(ws, {"text": "x"}, conn_key="c1:k", client_id="c1"))
+    assert ws.frames("chat_end") and "[최근 화면 활동]" not in env.inputs[0]

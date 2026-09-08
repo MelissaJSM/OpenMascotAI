@@ -12,9 +12,13 @@ from types import SimpleNamespace
 import pytest
 
 import Core.ai.jarvis_tools as jt
+import Core.ai.llm_prompts as llm_prompts
 import Core.runtime.server_config as server_config
 import Core.server.handlers.chat as chat
 from Core.server.stream_session import stream_sessions
+
+# env 픽스처가 대체하기 전의 진짜 빌더 — 프롬프트 본문을 봐야 하는 테스트가 되돌려 쓴다.
+_REAL_BUILD_WEB_CHAT = llm_prompts.build_web_chat_messages
 
 
 class FakeWebSocket:
@@ -76,12 +80,14 @@ def env(monkeypatch):
     seen = []           # 각 호출의 (tools 이름 목록, use_lora)
     images = []         # 각 호출의 image_paths (도구 왕복 뒤에도 사진이 남는지)
     tool_msgs = []      # 각 호출 시점 messages 안의 tool 결과 페이로드 목록
+    prompts = []        # 각 호출의 messages 스냅샷 (프롬프트 주입 검증용)
 
     def fake_stream_jarvis_turn(messages, tools, use_think=False, image_paths=None,
                                 extra_prompt_tokens=0, use_lora=False, cancel=None,
                                 measured_prompt_tokens=None):
         seen.append(([t["function"]["name"] for t in (tools or [])], use_lora))
         images.append(list(image_paths or []))
+        prompts.append(list(messages))
         tool_msgs.append([json.loads(m["content"]) for m in messages if m.get("role") == "tool"])
         script = turns.pop(0)
         for item in script:
@@ -94,7 +100,7 @@ def env(monkeypatch):
 
     monkeypatch.setattr(chat.llm_handler, "stream_jarvis_turn", fake_stream_jarvis_turn)
     return SimpleNamespace(turns=turns, seen=seen, logged=logged, searches=searches,
-                           images=images, tool_msgs=tool_msgs)
+                           images=images, tool_msgs=tool_msgs, prompts=prompts)
 
 
 def _run(ws, data, conn_key="c1"):
@@ -234,7 +240,7 @@ def test_chat_web_tools_off_falls_back_to_plain_stream(env, monkeypatch):
     used = []
 
     def fake_plain(user_input, recent_conversation, emotion, image_paths=None,
-                   use_think=False, memory_block="", cancel=None):
+                   use_think=False, memory_block="", cancel=None, activity_block=""):
         used.append(user_input)
         yield "예전 경로예요."
 
@@ -350,3 +356,32 @@ def test_legacy_non_streaming_web_only_runs_the_tool_without_a_phrase(env, monke
     assert len(results) == 1 and results[0]["llm_response"] == "1300원이래요!"
     assert [f for f in ws.sent if f.get("stage") == "tool_running"]
     assert env.logged[0][0] == "오늘 환율?" and "web_search" in env.logged[0][1]
+
+
+# ── [최근 화면 활동] 블록 주입 (스펙 2026-09-08 quiet-observe §3-3) ───────────────
+
+def test_activity_block_reaches_the_tool_prompt(env, monkeypatch):
+    """자비스/웹 도구 경로도 [최근 화면 활동]을 실은 프롬프트로 LLM을 부른다 — 로그는 원문만."""
+    from Core.server.observe_gate import FrameMeta
+    from Core.server.observe_timeline import (normalize_observation, timeline_store,
+                                              verify_observation)
+
+    monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나", raising=False)
+    monkeypatch.setattr(chat.llm_prompts, "build_web_chat_messages", _REAL_BUILD_WEB_CHAT)
+    timeline_store.clear()
+    try:
+        meta = FrameMeta("Code", "a")
+        obs = verify_observation(normalize_observation(
+            {"evidence": "e", "app": "x", "activity": "coding", "subject": "a.py",
+             "confidence": "high", "same_as_previous": False}), meta)
+        timeline_store.get("c1").apply(obs, meta)
+
+        env.turns.append([("content", "코딩하셨어요. "), ("message", _msg("코딩하셨어요. "))])
+        ws = FakeWebSocket()
+        asyncio.run(chat.handle_chat(ws, {"text": "나 아까 뭐 했지?"},
+                                     conn_key="c1:k", client_id="c1"))
+        prompt = env.prompts[0][-1]["content"]
+        assert "[최근 화면 활동]\n" in prompt and "코딩 — a.py (지금)" in prompt
+        assert env.logged[0][0] == "나 아까 뭐 했지?"      # 로그는 사용자 원문만
+    finally:
+        timeline_store.clear()

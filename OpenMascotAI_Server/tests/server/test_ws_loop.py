@@ -143,18 +143,20 @@ def test_waiter_key_is_per_connection(loop_env, monkeypatch):
     assert len(keys) == 2 and keys[0] != keys[1] and all(k.startswith("c1:") for k in keys)
 
 
-def test_chat_handler_receives_conn_key(monkeypatch):
-    """HANDLERS['chat']가 conn.waiter_key를 conn_key로 넘겨야 자비스 턴이 대기표를 공유한다."""
+def test_chat_handler_receives_conn_key_and_client_id(monkeypatch):
+    """HANDLERS['chat']가 conn.waiter_key를 conn_key로 넘겨야 자비스 턴이 대기표를 공유하고,
+    client_id도 넘겨야 [최근 화면 활동] 블록을 찾을 수 있다(스펙 quiet-observe §3-3)."""
     monkeypatch.setattr(ws_loop.manager, "mark_seen", lambda cid: None)
     monkeypatch.setattr(ws_loop.manager, "disconnect", lambda cid, ws=None: None)
     got = []
 
-    async def spy(ws, data, conn_key=None):
-        got.append(conn_key)
+    async def spy(ws, data, conn_key=None, client_id=""):
+        got.append((conn_key, client_id))
 
     monkeypatch.setattr(ws_loop, "handle_chat", spy)
     asyncio.run(ws_loop.run_connection(ScriptedWebSocket([{"op": "chat", "data": {"text": "a"}}]), "c1"))
-    assert len(got) == 1 and got[0] and got[0].startswith("c1:")
+    assert len(got) == 1 and got[0][0] and got[0][0].startswith("c1:")
+    assert got[0][1] == "c1"
 
 
 def test_handler_exception_does_not_kill_dispatcher(loop_env, monkeypatch):

@@ -30,13 +30,33 @@ from Core.db.sql import DatabaseManager
 from Core.server.audio_store import TEMP_IMAGE_PATH, store_wav
 from Core.server.handlers.common import cleanup_temp_images, record_log, ws_error, send_chat_superseded
 import Core.server.memory_worker as memory_worker
+from Core.server.observe_timeline import timeline_store
 from Core.server.stream_session import stream_sessions
 from Core.server.tool_waiter import ToolTurnPreempted, tool_waiter
 
 logger = logging.getLogger("server.handlers")
 
 
-async def handle_chat(websocket: WebSocket, data: dict, conn_key: str = None):
+def _activity_block(client_id: str) -> str:
+    """[최근 화면 활동] 블록(스펙 2026-09-08 quiet-observe §3-3).
+
+    클라 식별이 없거나 저장소가 실패하면 빈 문자열 — 채팅이 관찰 때문에 실패하지 않는다.
+    블록 본문만 돌려준다(제목 줄·프롬프트 배치는 llm_prompts._build_chat_messages의 몫).
+    """
+    if not client_id:
+        return ""
+    try:
+        block = timeline_store.recent_block(client_id)
+    except Exception as e:
+        logger.warning(f"⚠️ Chat: 최근 활동 블록 생성 실패 — 블록 없이 진행 ({e})")
+        return ""
+    if block:
+        logger.info(f"💬 Chat[{client_id}]: activity_block lines={block.count(chr(10)) + 1}")
+    return block
+
+
+async def handle_chat(websocket: WebSocket, data: dict, conn_key: str = None,
+                      client_id: str = ""):
     text = data.get("text", "")
     is_emotion = bool(data.get("emotion"))
     img_ids = data.get("image_ids") or []
@@ -55,7 +75,8 @@ async def handle_chat(websocket: WebSocket, data: dict, conn_key: str = None):
     turn = stream_sessions.begin(conn_key) if streaming else None
     try:
         await _handle_chat_body(websocket, data, conn_key, text, is_emotion, img_ids, use_think,
-                                streaming, turn, req_id)
+                                streaming, turn, req_id,
+                                activity_block=_activity_block(client_id))
     except Exception as e:
         # 본문 밖(상태 프레임·DB 핸들 생성 등)에서 새는 예외도 종결 프레임 1건으로 — 클라 대기 회계가 TTL까지 막히지 않게
         logger.warning(f"⚠️ Chat 처리 실패: {e}")
@@ -67,7 +88,7 @@ async def handle_chat(websocket: WebSocket, data: dict, conn_key: str = None):
 
 async def _handle_chat_body(websocket: WebSocket, data: dict, conn_key: str, text: str,
                             is_emotion: bool, img_ids: list, use_think: bool,
-                            streaming: bool, turn, req_id: str):
+                            streaming: bool, turn, req_id: str, activity_block: str = ""):
     # 도구 루프 분기 — 자비스 ON이면 카탈로그 전체, OFF여도(기본) 웹 도구 2개만 실어 같은 루프를 탄다
     # (스펙 2026-09-02 §2-1). '웹 검색 사용' 설정(DB chat_web_tools)이 꺼져 있으면 예전 순수 대화 경로.
     jarvis = data.get("jarvis")
@@ -80,14 +101,16 @@ async def _handle_chat_body(websocket: WebSocket, data: dict, conn_key: str, tex
             try:
                 await _run_jarvis_chat_streaming(websocket, data, conn_key, text,
                                                  is_emotion, img_ids, use_think, settings,
-                                                 web_only=web_only, turn=turn, req_id=req_id)
+                                                 web_only=web_only, turn=turn, req_id=req_id,
+                                                 activity_block=activity_block)
             except Exception as e:
                 logger.warning(f"⚠️ {label} Chat(stream) Failed: {e}")
                 await ws_error(websocket, str(e), req_id=req_id)
         else:
             try:
                 await _run_jarvis_chat(websocket, data, conn_key, text, is_emotion,
-                                       img_ids, use_think, settings, web_only=web_only)
+                                       img_ids, use_think, settings, web_only=web_only,
+                                       activity_block=activity_block)
             except Exception as e:
                 logger.warning(f"⚠️ {label} Chat Failed (준비 단계): {e}")
                 await ws_error(websocket, str(e), req_id=req_id)
@@ -119,7 +142,8 @@ async def _handle_chat_body(websocket: WebSocket, data: dict, conn_key: str, tex
         try:
             await _handle_chat_streaming(websocket, data, text, conn_key,
                                          use_think, is_emotion, valid_paths,
-                                         recent_logs, memory_block, turn=turn, req_id=req_id)
+                                         recent_logs, memory_block, turn=turn, req_id=req_id,
+                                         activity_block=activity_block)
         except Exception as e:
             logger.warning(f"⚠️ Chat(stream) Failed: {e}")
             await ws_error(websocket, str(e), req_id=req_id)
@@ -137,7 +161,8 @@ async def _handle_chat_body(websocket: WebSocket, data: dict, conn_key: str, tex
             emotion="Neutral" if is_emotion else "",
             image_paths=valid_paths,
             use_think=use_think,  # 🟢 [추가] 추출한 값을 핸들러로 넘김
-            memory_block=memory_block
+            memory_block=memory_block,
+            activity_block=activity_block
         )
         await _finalize_chat(websocket, data, text, llm_res)
     except Exception as e:
@@ -290,7 +315,8 @@ class _SegmentEmitter:
 
 async def _handle_chat_streaming(websocket: WebSocket, data: dict, text: str, conn_key: str,
                                  use_think: bool, is_emotion: bool, valid_paths: list,
-                                 recent_logs, memory_block: str, turn=None, req_id: str = ""):
+                                 recent_logs, memory_block: str, turn=None, req_id: str = "",
+                                 activity_block: str = ""):
     """채팅 스트리밍 종착점(스펙 2026-08-31 §3-1) — LLM 델타를 문장으로 잘라
     문장별 TTS→chat_segment, 종료 시 전문 재분석 감정과 함께 chat_end→로그·기억 추출.
 
@@ -308,7 +334,8 @@ async def _handle_chat_streaming(websocket: WebSocket, data: dict, text: str, co
         gen = llm_handler.generate_chat_response_stream(
             user_input=text, recent_conversation=recent_logs,
             emotion="Neutral" if is_emotion else "", image_paths=valid_paths,
-            use_think=use_think, memory_block=memory_block, cancel=cancel_ev)
+            use_think=use_think, memory_block=memory_block, cancel=cancel_ev,
+            activity_block=activity_block)
         try:
             for piece in gen:
                 raw_parts.append(piece)
@@ -722,7 +749,7 @@ async def _dispatch_tool_batch(websocket: WebSocket, conn_key: str, calls: list,
 
 async def _prepare_tool_context(websocket: WebSocket, text: str,
                                 is_emotion: bool, img_ids: list, jarvis: dict, *,
-                                web_only: bool = False):
+                                web_only: bool = False, activity_block: str = ""):
     """도구 루프 공통 준비 — 레거시 루프와 스트리밍 루프, 자비스 턴과 일반 채팅 턴이 공유한다.
 
     web_only=True(자비스 OFF 일반 채팅): 도구는 web_search·read_webpage 2개 고정, 예산 3회,
@@ -769,6 +796,7 @@ async def _prepare_tool_context(websocket: WebSocket, text: str,
         functools.partial(
             builder,
             has_image=bool(valid_paths), memory_block=memory_block,
+            activity_block=activity_block,
         ),
         text, recent_logs, "Neutral" if is_emotion else "",
     )
@@ -795,7 +823,8 @@ async def _guard_context(ctx, use_tools, use_think, image_paths):
 
 async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text: str,
                            is_emotion: bool, img_ids: list,
-                           use_think: bool, jarvis: dict, *, web_only: bool = False):
+                           use_think: bool, jarvis: dict, *, web_only: bool = False,
+                           activity_block: str = ""):
     """도구 루프 1회(비스트리밍) — 자비스 턴과 일반 채팅(web_only) 턴이 공유한다.
     tools를 붙여 LLM을 돌리고, 툴콜이 나오면 클라이언트와 왕복한 뒤 결과를 되먹여 다시 돌린다.
     툴콜이 없거나 실행 상한을 넘기면 마무리 응답으로 끝난다."""
@@ -807,7 +836,7 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
 
     try:
         ctx = await _prepare_tool_context(websocket, text, is_emotion, img_ids, jarvis,
-                                          web_only=web_only)
+                                          web_only=web_only, activity_block=activity_block)
     except BaseException:
         cleanup_temp_images(_existing_image_paths(img_ids))   # 준비 단계 예외 — 임시 이미지 누수 방지
         raise
@@ -922,7 +951,7 @@ async def _consume_jarvis_stream(messages, tools, use_think, image_paths, tools_
 async def _run_jarvis_chat_streaming(websocket: WebSocket, data: dict, conn_key: str,
                                      text: str, is_emotion: bool, img_ids: list,
                                      use_think: bool, jarvis: dict, *, web_only: bool = False,
-                                     turn=None, req_id: str = ""):
+                                     turn=None, req_id: str = "", activity_block: str = ""):
     """도구 루프 스트리밍판 (게이트 스펙 §3-3) — 자비스 턴과 일반 채팅(web_only) 턴이 공유한다.
     content는 즉시 문장 방출, 도구 호출은 수집해 기존 왕복 로직 재사용. 도구 전후 문장이
     하나의 turn_id에 이어 붙는다."""
@@ -933,7 +962,7 @@ async def _run_jarvis_chat_streaming(websocket: WebSocket, data: dict, conn_key:
 
     try:
         ctx = await _prepare_tool_context(websocket, text, is_emotion, img_ids, jarvis,
-                                          web_only=web_only)
+                                          web_only=web_only, activity_block=activity_block)
     except BaseException:
         cleanup_temp_images(_existing_image_paths(img_ids))   # 준비 단계 예외 — 임시 이미지 누수 방지
         raise
