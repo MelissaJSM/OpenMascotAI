@@ -1211,6 +1211,21 @@ def test_low_confidence_subject_is_unknown_in_timeline(observe_env, monkeypatch)
     assert state["timeline"].current().subject == "unknown"
 
 
+def test_unknown_activity_new_segment_skips_speak(observe_env, monkeypatch):
+    """전부 unknown인 파손 응답은 구간은 열되 발화 호출을 부르지 않는다(Task 3 리뷰 반영)."""
+    seen = []
+    _two_stage_llm(monkeypatch, observe=json.dumps({"evidence": "unknown", "app": "unknown", "activity": "unknown",
+                                                     "subject": "unknown", "confidence": "low",
+                                                     "same_as_previous": False}), seen=seen)
+    state = _fresh_state()
+    handlers.client_states["c1"] = state
+    ws = FakeWebSocket()
+    _run(ws, {"image_id": observe_env.image_id})
+    assert [kw["inputType"] for kw in seen] == [OBSERVE]
+    assert ws.sent[0]["should_speak"] is False and ws.sent[0]["reason"] == "unknown"
+    assert state["timeline"].current() is not None and state["speak_gate"].budget_remaining(GateConfig()) == 8
+
+
 def test_speak_records_background_event(observe_env, monkeypatch):
     logged = []
 
@@ -1409,7 +1424,7 @@ from Core.server.frame_gate import compute_dhash
 from Core.server.handlers.common import cleanup_temp_images, record_log, send_bg_superseded
 from Core.server.observe_gate import Decision, FrameMeta, GateConfig, ObserveGate, SpeakGate
 from Core.server.observe_timeline import (
-    Observation, Timeline, normalize_observation, verify_observation,
+    UNKNOWN, Observation, Timeline, normalize_observation, verify_observation,
 )
 from Core.server.stream_session import bg_sessions
 
@@ -1577,6 +1592,11 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
         if not is_new:
             _log_gate(client_id, decision, meta, speak_gate, cfg, llm_ms=llm_ms, speak=False, reason="continued")
             await _send_gated(websocket, "continued")
+            return
+        if verified.activity == UNKNOWN:
+            # 판독 불가(전부 unknown)는 기록만 하고 말을 걸지 않는다 — 화면에 없는 것을 말하지 않는다(Task 3 리뷰 반영)
+            _log_gate(client_id, decision, meta, speak_gate, cfg, llm_ms=llm_ms, speak=False, reason="unknown")
+            await _send_gated(websocket, "unknown")
             return
         if not speak_gate.allow(cfg):
             _log_gate(client_id, decision, meta, speak_gate, cfg, llm_ms=llm_ms, speak=False, reason="gated:budget")
