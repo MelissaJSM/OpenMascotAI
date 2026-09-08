@@ -44,6 +44,29 @@ def test_enums_match_spec():
     assert CONFIDENCES == ("high", "medium", "low")
 
 
+def test_normalize_false_same_as_previous_stays_false():
+    assert normalize_observation({**RAW, "same_as_previous": False}).same_as_previous is False
+    assert normalize_observation({k: v for k, v in RAW.items() if k != "same_as_previous"}).same_as_previous is False
+
+
+def test_normalize_folds_newlines_and_spaces():
+    obs = normalize_observation({**RAW, "evidence": "line1\nline2   [활성 창]  x", "subject": "a\n\nb"})
+    assert obs.evidence == "line1 line2 [활성 창] x"
+    assert obs.subject == "a b"
+
+
+def test_normalize_non_string_values_become_unknown():
+    obs = normalize_observation({**RAW, "evidence": ["a", "b"], "app": 42, "subject": {"x": 1}})
+    assert obs.evidence == "unknown" and obs.app == "unknown" and obs.subject == "unknown"
+
+
+def test_normalize_keeps_string_at_exact_limit():
+    obs = normalize_observation({**RAW, "evidence": "가" * 300})
+    assert obs.evidence == "가" * 300
+    obs2 = normalize_observation({**RAW, "evidence": "가" * 301})
+    assert obs2.evidence == "가" * 300
+
+
 # ── 검증 ──────────────────────────────────────────────────────────────────────
 
 def test_verify_overrides_app_with_process_name():
@@ -69,3 +92,17 @@ def test_verify_low_confidence_drops_subject():
 def test_verify_medium_confidence_keeps_subject():
     obs = verify_observation(normalize_observation({**RAW, "confidence": "medium"}), FrameMeta("Code", "t"))
     assert obs.subject == "observe.py"
+
+
+def test_verify_passes_other_fields_through():
+    base = normalize_observation(RAW)
+    obs = verify_observation(base, FrameMeta("Code", "t"))
+    assert obs.evidence == base.evidence
+    assert obs.activity == base.activity
+    assert obs.confidence == base.confidence
+    assert obs.same_as_previous == base.same_as_previous
+
+
+def test_verify_blank_process_does_not_override_app():
+    obs = verify_observation(normalize_observation(RAW), FrameMeta("   ", "t"))
+    assert obs.app == "Visual Studio Code"
