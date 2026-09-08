@@ -194,6 +194,7 @@ namespace OpenMascotAI.Server
         public string process;   // 활성 창 프로세스명 (스펙 2026-09-02 §4-2, 비면 서버가 '메타 없음')
         public string title;     // 활성 창 제목 (클라에서 200자 절단)
         public string speak_level;   // 발화 적극성 quiet|normal|active|silent (스펙 2026-09-08 speak-level §3-2·quiet-observe §4, 비면 서버가 normal)
+        public bool lookup = true;   // 모르는 대상 웹 검색 허용(스펙 2026-09-08 observe-lookup §3-4)
     }
         
     // 알림 전송용 페이로드

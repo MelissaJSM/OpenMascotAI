@@ -120,22 +120,22 @@ namespace OpenMascotAI.EditorTools
         }
 
         // ── 배치 유틸 (콘텐츠 상단 기준 양수 px, 아래로 갈수록 커진다) ──────────────
-        static float BottomOf(RectTransform r) => -(r.anchoredPosition.y - r.sizeDelta.y * r.pivot.y);
-        static float TopOf(RectTransform r) => BottomOf(r) - r.sizeDelta.y;
+        internal static float BottomOf(RectTransform r) => -(r.anchoredPosition.y - r.sizeDelta.y * r.pivot.y);
+        internal static float TopOf(RectTransform r) => BottomOf(r) - r.sizeDelta.y;
         /// <summary>콘텐츠 직속 자식 중 카드(설정 항목 상자) — 섹션 라벨(*Title)과 구분.</summary>
-        static bool IsCard(RectTransform r) => r.Find("CardHeader") != null;
+        internal static bool IsCard(RectTransform r) => r.Find("CardHeader") != null;
 
-        static void ShiftDown(RectTransform r, float delta)
+        internal static void ShiftDown(RectTransform r, float delta)
         {
             r.anchoredPosition = new Vector2(r.anchoredPosition.x, r.anchoredPosition.y - delta);
             TargetMonitorRowBaker.MarkChanged(r);
         }
 
-        static void SetTop(RectTransform r, float x, float top)
+        internal static void SetTop(RectTransform r, float x, float top)
             => r.anchoredPosition = new Vector2(x, -(top + r.sizeDelta.y * (1f - r.pivot.y)));
 
         /// <summary>콘텐츠 높이를 자식 최하단 + 여백에 맞춘다(shrink=false면 확장만).</summary>
-        static void RefitContent(RectTransform content, bool shrink)
+        internal static void RefitContent(RectTransform content, bool shrink)
         {
             float fit = 0f;
             foreach (RectTransform child in content)
@@ -149,7 +149,7 @@ namespace OpenMascotAI.EditorTools
             }
         }
 
-        static string DumpOrder(RectTransform content)
+        internal static string DumpOrder(RectTransform content)
         {
             var sb = new StringBuilder();
             foreach (var c in content.Cast<RectTransform>().OrderBy(TopOf))

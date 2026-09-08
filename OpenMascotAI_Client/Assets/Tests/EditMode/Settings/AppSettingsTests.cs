@@ -35,6 +35,7 @@ namespace OpenMascotAI.Settings.Tests
             Assert.AreEqual("High", s.desktop.realTalkPixel);
             Assert.IsTrue(s.desktop.captureVisible);
             Assert.AreEqual(1, s.desktop.speakLevel);
+            Assert.IsTrue(s.desktop.realTalkLookup);
             Assert.IsFalse(s.locking.lockingOn);
             Assert.AreEqual("", s.locking.pwHash);
             Assert.AreEqual(0, s.windows.Count);

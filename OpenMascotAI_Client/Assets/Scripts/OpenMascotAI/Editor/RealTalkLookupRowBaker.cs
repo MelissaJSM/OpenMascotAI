@@ -1,0 +1,190 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using OpenMascotAI.GUI;
+using TMPro;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.UI;
+using Object = UnityEngine.Object;
+
+namespace OpenMascotAI.EditorTools
+{
+    /// <summary>
+    /// 설정창 기타 탭 '리얼톡 검색' 토글 카드 베이크(1회, 멱등).
+    /// 카드 내용은 StartupRowBaker와 같은 방식으로 IsCaptureVisible 토글 카드
+    /// (CardHeader + 토글 행 1개)를 통째로 복제해 헤더·라벨만 바꾸고,
+    /// 배치는 SpeakLevelRowBaker의 "바로 아래 삽입·아래 형제 밀기" 규약을 재사용해
+    /// **SpeakLevelCard(발화 적극성) 바로 아래**에 끼워 넣은 뒤
+    /// ToggleManager.toggles[15]에 등록한다(스펙 2026-09-08 observe-lookup §4).
+    /// onValueChanged 배선은 런타임(SettingsBindingInstaller) 전용.
+    /// </summary>
+    public static class RealTalkLookupRowBaker
+    {
+        const string ScenePath = "Assets/Scenes/MainScene.unity";
+        public const string CardName = "RealTalkLookupCard";
+        public const string ToggleName = "IsRealTalkLookup";
+        const string HeaderText = "리얼톡 검색";
+        const string RowLabelText = "모르는 건 검색해서 알아보기";
+        const string SrcRowName = "IsCaptureVisible";
+        const int SrcToggleIndex = 12;      // UISettingEnums.TogglesEnum.IsCaptureVisible
+        const int StartupToggleIndex = 14;  // UISettingEnums.TogglesEnum.IsLaunchOnStartup
+        const int ToggleIndex = 15;         // UISettingEnums.TogglesEnum.IsRealTalkLookup
+        const float CardGap = 16f;
+        /// <summary>배치 판정 여유(px) — 부동소수 오차·수동 편집 미세 오차 흡수.</summary>
+        const float Eps = 0.5f;
+
+        [MenuItem("Tools/OpenMascotAI/Bake RealTalk Lookup Row")]
+        public static void Bake()
+        {
+            var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+
+            var tm = Object.FindFirstObjectByType<ToggleManager>(FindObjectsInactive.Include)
+                     ?? throw new Exception("ToggleManager 없음");
+            var srcToggle = tm.Toggles.Count > SrcToggleIndex ? tm.Toggles[SrcToggleIndex] : null;
+            if (srcToggle == null) throw new Exception($"toggles[{SrcToggleIndex}]({SrcRowName}) 없음");
+            var srcRow = (RectTransform)srcToggle.transform;
+            var srcCard = (RectTransform)srcRow.parent;
+            if (srcCard.Find("CardHeader") == null)
+                throw new Exception("복제 원본이 카드 구조가 아님: " + TargetMonitorRowBaker.PathOf(srcCard));
+            var content = (RectTransform)srcCard.parent;
+            if (!TargetMonitorRowBaker.PathOf(content).Contains("/Etc/"))
+                throw new Exception("원본 카드가 기타 탭 콘텐츠에 있지 않음: " + TargetMonitorRowBaker.PathOf(content));
+
+            // 멱등 — 기존 산출물 제거 후 그 아래 형제를 같은 양만큼 되밀어 올리고 콘텐츠 높이 되감기.
+            // (재실행마다 카드가 한 칸씩 아래로 밀려나거나 빈 틈이 남는 것을 막는다.)
+            var old = content.Find(CardName) as RectTransform;
+            if (old != null)
+            {
+                float oldShift = old.sizeDelta.y + CardGap;
+                float pushLine = SpeakLevelRowBaker.TopOf(old) - CardGap;   // 삽입 때 기준선(= 앵커 카드 bottom)과 동일
+                foreach (RectTransform sibling in content)
+                {
+                    if (sibling == old) continue;
+                    if (SpeakLevelRowBaker.TopOf(sibling) > pushLine - Eps)
+                        SpeakLevelRowBaker.ShiftDown(sibling, -oldShift);
+                }
+                Object.DestroyImmediate(old.gameObject);
+                SpeakLevelRowBaker.RefitContent(content, shrink: true);
+            }
+
+            // 앵커(발화 적극성 카드)는 되밀기가 끝난 뒤의 좌표로 잡는다.
+            var anchorCard = content.Find(SpeakLevelRowBaker.CardName) as RectTransform
+                             ?? throw new Exception($"{SpeakLevelRowBaker.CardName} 없음 — 발화 적극성 카드를 먼저 구우세요");
+
+            // 1) 카드 통째 복제(헤더 + 토글 행 1개 — 구조·높이 그대로) → 이름·문구 교체
+            var card = (RectTransform)Object.Instantiate(srcCard.gameObject, content).transform;
+            card.gameObject.name = CardName;
+            TargetMonitorRowBaker.UnpackIfInstance(card.gameObject);
+            var row = (RectTransform)(card.Find(SrcRowName)
+                      ?? throw new Exception($"복제 카드에 {SrcRowName} 행 없음"));
+            row.name = ToggleName;
+            TargetMonitorRowBaker.SetText(card.Find("CardHeader"), HeaderText);
+            TargetMonitorRowBaker.SetText(row.Find("Text (TMP)"), RowLabelText);
+            ClearToggleCalls(card);
+
+            // 2) 앵커(발화 적극성) 바로 아래에 끼워 넣기 — 그보다 아래 형제는 카드 높이 + 간격만큼 밀어 내림
+            float anchorBottom = SpeakLevelRowBaker.BottomOf(anchorCard);
+            float newHeight = card.sizeDelta.y;
+            float shift = newHeight + CardGap;
+            foreach (RectTransform sibling in content)
+            {
+                if (sibling == card || sibling == anchorCard) continue;
+                if (SpeakLevelRowBaker.TopOf(sibling) > anchorBottom - Eps)
+                    SpeakLevelRowBaker.ShiftDown(sibling, shift);
+            }
+            SpeakLevelRowBaker.SetTop(card, anchorCard.anchoredPosition.x, anchorBottom + CardGap);
+
+            // 3) 콘텐츠 높이 확장 — 밀린 뒤의 최하단 기준
+            SpeakLevelRowBaker.RefitContent(content, shrink: false);
+
+            // 4) 직렬화 목록 등록 — toggles[15]
+            var toggle = row.GetComponent<Toggle>() ?? throw new Exception("복제 행에 Toggle 없음");
+            TargetMonitorRowBaker.SetListElement(tm, "toggles", ToggleIndex, toggle);
+
+            // 5) 검증 → 저장
+            Debug.Log("[RealTalkLookupRowBaker] 기타 탭 카드 순서\n" + SpeakLevelRowBaker.DumpOrder(content));
+            SelfCheck(tm, content, anchorCard, card, row, toggle);
+            EditorSceneManager.MarkSceneDirty(scene);
+            if (!EditorSceneManager.SaveScene(scene)) throw new Exception("씬 저장 실패");
+            AssetDatabase.SaveAssets();
+            Debug.Log("[RealTalkLookupRowBaker] OK — " + TargetMonitorRowBaker.PathOf(card));
+        }
+
+        /// <summary>복제 서브트리의 영속 이벤트 제거 — 배선은 런타임 전용(원본 토글의 씬
+        /// onValueChanged가 딸려 오는 것을 끊는다). TargetMonitorRowBaker 쪽은 드롭다운용이라 여기서 따로 둔다.</summary>
+        static void ClearToggleCalls(Transform root)
+        {
+            foreach (var t in root.GetComponentsInChildren<Toggle>(true)) Clear(t, "onValueChanged");
+            foreach (var b in root.GetComponentsInChildren<Button>(true)) Clear(b, "m_OnClick");
+        }
+
+        static void Clear(Component c, string eventField)
+        {
+            var so = new SerializedObject(c);
+            var calls = so.FindProperty(eventField + ".m_PersistentCalls.m_Calls");
+            if (calls != null && calls.arraySize > 0) { calls.arraySize = 0; so.ApplyModifiedPropertiesWithoutUndo(); }
+        }
+
+        // ── 검증 ────────────────────────────────────────────────────────────────
+        static void SelfCheck(ToggleManager tm, RectTransform content, RectTransform anchorCard,
+            RectTransform card, RectTransform row, Toggle toggle)
+        {
+            void Must(bool ok, string what) { if (!ok) throw new Exception("SelfCheck 실패: " + what); }
+
+            var so = new SerializedObject(tm);
+            var list = so.FindProperty("toggles");
+            Must(list.arraySize >= ToggleIndex + 1, $"toggles 길이 {list.arraySize} (기대 ≥ {ToggleIndex + 1})");
+            Must(list.GetArrayElementAtIndex(ToggleIndex).objectReferenceValue == toggle,
+                $"toggles[{ToggleIndex}]이 새 토글이 아님");
+            var srcToggle = (Toggle)list.GetArrayElementAtIndex(SrcToggleIndex).objectReferenceValue;
+            Must(srcToggle != null, $"원본 toggles[{SrcToggleIndex}]이 사라짐");
+            Must(srcToggle != toggle, "원본과 새 토글이 동일 참조");
+            Must(list.GetArrayElementAtIndex(StartupToggleIndex).objectReferenceValue != null,
+                $"toggles[{StartupToggleIndex}](IsLaunchOnStartup)이 사라짐");
+
+            // 원본 카드 무결성 — 복제·제거가 원본을 건드리지 않았는지
+            var srcCard = srcToggle.transform.parent;
+            Must(srcCard.Find("CardHeader") != null, "원본 카드(CardHeader) 구조 훼손");
+            Must(srcCard.Find(SrcRowName) == srcToggle.transform, $"원본 카드의 {SrcRowName} 행이 사라짐");
+
+            Must(card.parent == content, "카드가 기타 탭 콘텐츠에 있지 않음");
+            Must(card.Find("CardHeader").GetComponent<TMP_Text>().text == HeaderText, "카드 헤더 텍스트");
+            Must(row.Find("Text (TMP)").GetComponent<TMP_Text>().text == RowLabelText, "행 라벨 텍스트");
+
+            // ToggleSwitchVisual 참조가 복제 행 안으로 재매핑됐는지 (StartupRowBaker와 동일 검증)
+            var tv = row.GetComponent<ToggleSwitchVisual>();
+            Must(tv != null, "토글 행에 ToggleSwitchVisual 없음");
+            var tso = new SerializedObject(tv);
+            foreach (var f in new[] { "_toggle", "_track", "_knob" })
+            {
+                var obj = tso.FindProperty(f)?.objectReferenceValue as Component;
+                Must(obj != null && obj.transform.IsChildOf(row), "ToggleSwitchVisual." + f + " 참조가 복제 행 밖을 가리킴");
+            }
+            Must(new SerializedObject(toggle).FindProperty("onValueChanged.m_PersistentCalls.m_Calls").arraySize == 0,
+                "영속 onValueChanged 잔존");
+
+            // 배치 — 앵커(발화 적극성) '바로 아래'.
+            // 콘텐츠에는 카드가 아닌 섹션 라벨(*Title)도 있고 이들은 카드 상단과 겹치도록
+            // 배치돼 있다 — 순서·겹침 판정은 카드(CardHeader 보유)만 대상으로 한다.
+            List<RectTransform> cards = content.Cast<RectTransform>()
+                .Where(SpeakLevelRowBaker.IsCard).OrderBy(SpeakLevelRowBaker.TopOf).ToList();
+            float anchorBottom = SpeakLevelRowBaker.BottomOf(anchorCard), cardTop = SpeakLevelRowBaker.TopOf(card);
+            Must(cardTop > anchorBottom - Eps, "새 카드가 앵커 카드 위에 있음");
+            foreach (var sibling in cards)
+            {
+                if (sibling == card || sibling == anchorCard) continue;
+                Must(!(SpeakLevelRowBaker.TopOf(sibling) > anchorBottom + Eps
+                       && SpeakLevelRowBaker.TopOf(sibling) < cardTop - Eps),
+                    $"앵커와 새 카드 사이에 다른 카드가 있음: {sibling.name}");
+            }
+            // 겹침 없음 — 카드 쌍의 [top, bottom] 구간 비교
+            for (int i = 1; i < cards.Count; i++)
+                Must(SpeakLevelRowBaker.TopOf(cards[i]) >= SpeakLevelRowBaker.BottomOf(cards[i - 1]) - Eps,
+                    $"카드가 겹침: {cards[i - 1].name} ↔ {cards[i].name}");
+            Must(content.sizeDelta.y + Eps >= SpeakLevelRowBaker.BottomOf(card), "콘텐츠 높이가 새 카드보다 짧음");
+            Must(content.sizeDelta.y + Eps >= cards.Max(SpeakLevelRowBaker.BottomOf), "콘텐츠 높이가 밀린 카드보다 짧음");
+        }
+    }
+}

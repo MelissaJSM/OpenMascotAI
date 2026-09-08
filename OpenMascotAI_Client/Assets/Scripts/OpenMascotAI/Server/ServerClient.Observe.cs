@@ -74,13 +74,15 @@ namespace OpenMascotAI.Server
                         process = meta.process ?? "",
                         title = meta.title ?? "",
                         speak_level = SpeakLevelModel.ToWire(S.Current.desktop.speakLevel),
+                        lookup = S.Current.desktop.realTalkLookup,
                     }
                 };
                 SendJson(pkt);
 
-                // 안전장치: 응답 누락 대비 60초 타임아웃
+                // 안전장치: 응답 누락 대비 90초 타임아웃
+                // (관찰 30 + 검색 6 + 요약 8 + 발화 15 + TTS 여유 — 스펙 2026-09-08 observe-lookup §4)
                 if (_observeTimeoutCo != null) StopCoroutine(_observeTimeoutCo);
-                _observeTimeoutCo = StartCoroutine(ReleaseBusyFlagAfterDelay(60.0f));
+                _observeTimeoutCo = StartCoroutine(ReleaseBusyFlagAfterDelay(90.0f));
             }
             else
             {
@@ -167,9 +169,10 @@ namespace OpenMascotAI.Server
             };
             SendJson(pkt);
 
-            // 안전장치 타임아웃
+            // 안전장치 타임아웃 — 관찰과 락을 공유하므로 같은 90초
+            // (관찰 30 + 검색 6 + 요약 8 + 발화 15 + TTS 여유 — 스펙 2026-09-08 observe-lookup §4)
             if (_observeTimeoutCo != null) StopCoroutine(_observeTimeoutCo);
-            _observeTimeoutCo = StartCoroutine(ReleaseBusyFlagAfterDelay(60.0f));
+            _observeTimeoutCo = StartCoroutine(ReleaseBusyFlagAfterDelay(90.0f));
         }
 
         private IEnumerator ReleaseBusyFlagAfterDelay(float delay)

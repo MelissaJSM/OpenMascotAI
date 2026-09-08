@@ -148,6 +148,9 @@ namespace OpenMascotAI.GUI.SettingsUi
                 () => S.desktop.realTalkPixel, v => S.desktop.realTalkPixel = v);
             AddDropdown(Pick(dd, (int)UISettingEnums.DropDownEnum.SpeakLevel, "SpeakLevel"),
                 () => S.desktop.speakLevel, v => S.desktop.speakLevel = SpeakLevelModel.Clamp(v));
+            // 리얼톡 관찰 중 모르는 대상 웹 검색 — 패킷 lookup으로만 전달, 미리보기 없음(스펙 2026-09-08 observe-lookup §4)
+            AddToggle(Pick(tg, (int)UISettingEnums.TogglesEnum.IsRealTalkLookup, "IsRealTalkLookup"),
+                () => S.desktop.realTalkLookup, v => S.desktop.realTalkLookup = v);
             AddToggle(Pick(tg, (int)UISettingEnums.TogglesEnum.IsCaptureVisible, "IsCaptureVisible"),
                 () => S.desktop.captureVisible, v => S.desktop.captureVisible = v,
                 v =>

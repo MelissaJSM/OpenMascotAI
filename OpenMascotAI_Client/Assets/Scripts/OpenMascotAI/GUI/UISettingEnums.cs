@@ -231,6 +231,8 @@ namespace OpenMascotAI.GUI
             IsUpdateCheckOnStartup = 13,
             [Tooltip("윈도우 시작 시 자동 실행 (기타 탭)")]
             IsLaunchOnStartup = 14,
+            [Tooltip("리얼톡에서 모르는 건 검색해서 알아보기")]
+            IsRealTalkLookup = 15,
         }
 
         /// <summary>
