@@ -79,6 +79,13 @@ def observe_env(tmp_path, monkeypatch):
     handlers.client_states.clear()
 
 
+@pytest.fixture(autouse=True)
+def _clean_bg_sessions():
+    """bg_sessions는 프로세스 전역이다 — 취소 테스트가 남긴 등록을 다음 테스트로 새지 않게 정리한다."""
+    yield
+    bg_sessions.cancel("c1:k")
+
+
 def _write_changed_frame(path):
     """dHash가 흰 화면과 확실히 달라지는(거리 32) 프레임을 같은 경로에 다시 쓴다.
     dHash는 가로로 이웃한 픽셀의 대소만 보므로 단색(검정)은 흰 화면과 해시가 같다 — 세로 줄무늬를 그린다."""
@@ -413,6 +420,31 @@ def test_cancel_during_speak_discards_utterance(observe_env, monkeypatch):
     assert state["timeline"].current() is not None
 
 
+def test_cancel_during_tts_discards_utterance_and_budget(observe_env, monkeypatch):
+    """TTS가 도는 사이에 chat이 도착하면 예산·최근 발화·BackgroundEvent 어디에도 남기지 않는다."""
+    monkeypatch.setattr(server_config.TTS, "TTS_MODE", 1)
+    logged = []
+
+    async def fake_log(*a, **k):
+        logged.append(a)
+    monkeypatch.setattr(handlers.observe, "record_log", fake_log)
+    seen = []
+
+    def cancel_in_tts(text, emo):
+        seen[-1]["cancel"].set()                 # 발화 LLM은 끝났고 TTS 중에 chat 도착
+        return b"WAV"
+    monkeypatch.setattr(handlers.observe, "text_to_speech", cancel_in_tts)
+    _two_stage_llm(monkeypatch, seen=seen)
+    state = _fresh_state()
+    handlers.client_states["c1"] = state
+    ws = FakeWebSocket()
+    _run(ws, {"image_id": observe_env.image_id}, conn_key="c1:k")
+    assert ws.sent[0]["reason"] == "superseded" and ws.sent[0]["should_speak"] is False
+    assert state["speak_gate"].budget_remaining(GateConfig()) == 8
+    assert list(state["recent_utterances"]) == [] and logged == []
+    assert state["timeline"].current() is not None
+
+
 def test_speak_cancelled_exception_sends_superseded(observe_env, monkeypatch):
     def speak():
         raise handlers.observe.LLMCancelled()
@@ -451,6 +483,44 @@ def test_tts_enabled_writes_audio_and_url(observe_env, monkeypatch, tmp_path):
     res = ws.sent[0]
     assert res["should_speak"] is True and res["audio_filename"] in res["audio_url"]
     assert (audio_dir / res["audio_filename"]).read_bytes() == b"RIFFfake"
+
+
+def test_tts_failure_keeps_emotion(observe_env, monkeypatch):
+    """TTS만 죽어도 표정은 살린다 — 감정 분석은 TTS try 밖에서 돈다."""
+    monkeypatch.setattr(server_config.TTS, "TTS_MODE", 1)
+    monkeypatch.setattr(handlers.observe, "analyze_emotion", lambda text: "Happy")
+    monkeypatch.setattr(handlers.observe, "text_to_speech",
+                        lambda t, e: (_ for _ in ()).throw(RuntimeError("tts down")))
+    _two_stage_llm(monkeypatch)
+    ws = FakeWebSocket()
+    _run(ws, {"image_id": observe_env.image_id})
+    res = ws.sent[0]
+    assert res["should_speak"] is True and res["emotion"] == "Happy"
+    assert res["audio_filename"] is None and res["audio_url"] is None
+
+
+def test_spoken_log_has_separate_speak_ms(observe_env, monkeypatch, caplog):
+    """관찰 호출과 발화 호출의 소요를 합치지 않고 따로 찍는다(llm= / speak_llm=)."""
+    _two_stage_llm(monkeypatch)
+    handlers.client_states["c1"] = _fresh_state()
+    caplog.set_level(logging.INFO, logger="server.handlers")
+    _run(FakeWebSocket(), {"image_id": observe_env.image_id})
+    spoken = [line for line in caplog.text.splitlines() if "reason=spoken" in line]
+    assert len(spoken) == 1 and "speak_llm=" in spoken[0] and "speak_llm=-" not in spoken[0]
+
+
+def test_unexpected_exception_still_releases_client(observe_env, monkeypatch):
+    """예상 밖 예외로도 결과 프레임 하나는 나가야 한다 — 안 그러면 클라의 관찰 잠금이 영영 안 풀린다."""
+    _two_stage_llm(monkeypatch)
+    state = _fresh_state()
+    monkeypatch.setattr(state["timeline"], "apply",
+                        lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))
+    handlers.client_states["c1"] = state
+    ws = FakeWebSocket()
+    _run(ws, {"image_id": observe_env.image_id})
+    assert ws.sent[-1]["reason"] == "error:internal" and ws.sent[-1]["should_speak"] is False
+    assert state["is_processing"] is False
+    assert not os.path.exists(observe_env.image_path)
 
 
 def test_without_conn_key_still_works(observe_env, monkeypatch):

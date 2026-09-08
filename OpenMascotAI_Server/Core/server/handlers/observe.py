@@ -48,10 +48,15 @@ def _get_state(client_id: str) -> dict:
             "is_processing": False,
         }
         client_states[client_id] = state
-    state.setdefault("gate", ObserveGate())          # 프레임 게이트·last_hash (연결 수명, 스펙 §5-3)
-    state.setdefault("speak_gate", SpeakGate())      # 발화 예산
-    state.setdefault("timeline", Timeline())         # 구간 타임라인
-    state.setdefault("recent_utterances", deque(maxlen=5))
+    # setdefault가 아니라 in 검사로 — 매 틱마다 버려질 객체를 새로 만들지 않는다.
+    if "gate" not in state:
+        state["gate"] = ObserveGate()                # 프레임 게이트·last_hash (연결 수명, 스펙 §5-3)
+    if "speak_gate" not in state:
+        state["speak_gate"] = SpeakGate()            # 발화 예산
+    if "timeline" not in state:
+        state["timeline"] = Timeline()               # 구간 타임라인
+    if "recent_utterances" not in state:
+        state["recent_utterances"] = deque(maxlen=5)
     return state
 
 
@@ -64,15 +69,17 @@ def _frame_meta(data: dict) -> FrameMeta:
 
 
 def _log_gate(client_id: str, decision: Decision, meta: FrameMeta, speak_gate: SpeakGate,
-              cfg: GateConfig, llm_ms=None, speak=None, reason=None) -> None:
-    """틱 로그 한 줄(스펙 2026-09-02 §3-5) — 임계값·예산 튜닝 근거."""
+              cfg: GateConfig, llm_ms=None, speak_ms=None, speak=None, reason=None) -> None:
+    """틱 로그 한 줄(스펙 2026-09-02 §3-5) — 임계값·예산 튜닝 근거.
+    관찰 호출(llm)과 발화 호출(speak_llm)의 소요는 따로 찍는다 — 두 호출의 비용을 나눠 봐야 한다."""
     dist = "-" if decision.distance is None else decision.distance
     proc = meta.process or "-"
     llm = "-" if llm_ms is None else f"{llm_ms:.0f}ms"
+    spk_llm = "-" if speak_ms is None else f"{speak_ms:.0f}ms"
     spk = "-" if speak is None else speak
     logger.info(f"👀 Observe gate[{client_id}]: {decision.action}/{decision.rule} dist={dist} "
                 f"proc={proc} budget={speak_gate.budget_remaining(cfg)}/{cfg.speak_max_per_hour} "
-                f"llm={llm} speak={spk} reason={reason or '-'}")
+                f"llm={llm} speak_llm={spk_llm} speak={spk} reason={reason or '-'}")
 
 
 def _log_segment(client_id: str, is_new: bool, raw: Observation, verified: Observation, llm_ms: float) -> None:
@@ -125,6 +132,20 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
     state["is_processing"] = True
     bg_turn = None
     cancel_ev = threading.Event()
+    # 이 틱이 결과 프레임을 이미 보냈는가 — 클라는 observe_result 한 건으로만 관찰 잠금을 풀기 때문에
+    # 예상 밖 예외로 빠져나가도 프레임 하나는 반드시 나가야 한다(catch-all에서 error:internal).
+    frame_sent = False
+
+    async def reply_noop(reason: str) -> None:
+        nonlocal frame_sent
+        await _send_gated(websocket, reason)
+        frame_sent = True
+
+    async def reply_superseded() -> None:
+        nonlocal frame_sent
+        await send_bg_superseded(websocket, "observe_result")
+        frame_sent = True
+
     try:
         # [프레임 게이트] 프로세스 변경 → 동적 창 쿨다운 → dHash. PIL 디코드가 루프를 막지 않게 스레드에서.
         cfg = GateConfig.from_llm(server_config.LLM)
@@ -134,11 +155,16 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
                 gate.decide, cfg, meta, lambda: compute_dhash(current_image_path))
         except Exception as e:
             logger.warning(f"⚠️ Observe: 게이트 판정 실패 ({e})")
-            await _send_gated(websocket, "error:gate")
+            await reply_noop("error:gate")
             return
+
+        def log(reason=None, **kw):
+            """틱 로그 — 앞 다섯 인자(클라·판정·메타·예산·설정)는 이 틱 내내 같다."""
+            _log_gate(client_id, decision, meta, speak_gate, cfg, reason=reason, **kw)
+
         if not decision.passed:
-            _log_gate(client_id, decision, meta, speak_gate, cfg)
-            await _send_gated(websocket, f"gated:{decision.rule}")
+            log()
+            await reply_noop(f"gated:{decision.rule}")
             return
 
         # 사용자 chat이 도착하면 리더가 bg_sessions.cancel로 이 턴을 끊는다(스펙 2026-09-02 §4-3).
@@ -165,19 +191,19 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
         try:
             raw = await asyncio.wait_for(asyncio.to_thread(run_observe), timeout=_LLM_TIMEOUT_SEC)
         except asyncio.TimeoutError:
-            logger.warning("⚠️ Observe: 관찰 LLM 타임아웃 (30초). 틱 무시, 상태 변경 없음.")
-            await _send_gated(websocket, "error:timeout")
+            logger.warning(f"⚠️ Observe: 관찰 LLM 타임아웃 ({_LLM_TIMEOUT_SEC:.0f}초). 틱 무시, 상태 변경 없음.")
+            await reply_noop("error:timeout")
             return
         except LLMCancelled:
             logger.info(f"👀 Observe[{client_id}]: 사용자 chat에 양보 — 관찰 LLM 중단")
-            await send_bg_superseded(websocket, "observe_result")
+            await reply_superseded()
             return
         llm_ms = (time.perf_counter() - llm_started) * 1000.0
 
         res = _parse_json_object(raw)
         if res is None:
             logger.warning(f"⚠️ Observe: JSON 파싱 실패. 틱 무시. Raw: {str(raw)[:80]}")
-            await _send_gated(websocket, "error:json")
+            await reply_noop("error:json")
             return
 
         # [검증·타임라인] 관찰 호출이 성공했으므로 프레임 게이트와 타임라인을 확정한다(§5-2·§6-5).
@@ -190,20 +216,20 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
         if cancel_ev.is_set():
             # 관찰은 사실이라 반영했지만, 사용자가 이미 말을 건 상황이라 발화는 불필요(§6-5)
             logger.info(f"👀 Observe[{client_id}]: 사용자 chat에 양보 — 발화 생략")
-            await send_bg_superseded(websocket, "observe_result")
+            await reply_superseded()
             return
         if not is_new:
-            _log_gate(client_id, decision, meta, speak_gate, cfg, llm_ms=llm_ms, speak=False, reason="continued")
-            await _send_gated(websocket, "continued")
+            log("continued", llm_ms=llm_ms, speak=False)
+            await reply_noop("continued")
             return
         if verified.activity == UNKNOWN:
             # 판독 불가(전부 unknown)는 기록만 하고 말을 걸지 않는다 — 화면에 없는 것을 말하지 않는다(Task 3 리뷰 반영)
-            _log_gate(client_id, decision, meta, speak_gate, cfg, llm_ms=llm_ms, speak=False, reason="unknown")
-            await _send_gated(websocket, "unknown")
+            log("unknown", llm_ms=llm_ms, speak=False)
+            await reply_noop("unknown")
             return
         if not speak_gate.allow(cfg):
-            _log_gate(client_id, decision, meta, speak_gate, cfg, llm_ms=llm_ms, speak=False, reason="gated:budget")
-            await _send_gated(websocket, "gated:budget")
+            log("gated:budget", llm_ms=llm_ms, speak=False)
+            await reply_noop("gated:budget")
             return
 
         # [발화 호출] 페르소나·LoRA 유지, 텍스트 전용(§6-2·§6-3)
@@ -221,56 +247,67 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
                 inputType=InputTypeValue.OBSERVE_SPEAK, emotion="", image_paths=None, cancel=cancel_ev)
 
         speak_started = time.perf_counter()
+        speak_ms = None                   # 발화 호출이 끝나야 채워진다(타임아웃이면 계속 None)
         try:
             speak_raw = await asyncio.wait_for(asyncio.to_thread(run_speak), timeout=_LLM_TIMEOUT_SEC)
         except asyncio.TimeoutError:
-            logger.warning("⚠️ Observe: 발화 LLM 타임아웃 (30초). 발화 생략, 예산 미차감.")
-            _log_gate(client_id, decision, meta, speak_gate, cfg, llm_ms=llm_ms, speak=False, reason="error:speak")
-            await _send_gated(websocket, "error:speak")
+            logger.warning(f"⚠️ Observe: 발화 LLM 타임아웃 ({_LLM_TIMEOUT_SEC:.0f}초). 발화 생략, 예산 미차감.")
+            log("error:speak", llm_ms=llm_ms, speak_ms=speak_ms, speak=False)
+            await reply_noop("error:speak")
             return
         except LLMCancelled:
             logger.info(f"👀 Observe[{client_id}]: 사용자 chat에 양보 — 발화 LLM 중단")
-            await send_bg_superseded(websocket, "observe_result")
+            await reply_superseded()
             return
         speak_ms = (time.perf_counter() - speak_started) * 1000.0
         if cancel_ev.is_set():
             logger.info(f"👀 Observe[{client_id}]: 사용자 chat에 양보 — 발화 결과 폐기")
-            await send_bg_superseded(websocket, "observe_result")
+            await reply_superseded()
             return
 
         speak_res = _parse_json_object(speak_raw)
         if speak_res is None:
             logger.warning(f"⚠️ Observe: 발화 JSON 파싱 실패. 발화 생략. Raw: {str(speak_raw)[:80]}")
-            _log_gate(client_id, decision, meta, speak_gate, cfg, llm_ms=llm_ms, speak=False, reason="error:speak")
-            await _send_gated(websocket, "error:speak")
+            log("error:speak", llm_ms=llm_ms, speak_ms=speak_ms, speak=False)
+            await reply_noop("error:speak")
             return
         utterance = str(speak_res.get("utterance") or "").strip()
         if not utterance:
-            _log_gate(client_id, decision, meta, speak_gate, cfg, llm_ms=llm_ms + speak_ms, speak=False, reason="declined")
-            await _send_gated(websocket, "declined")
+            log("declined", llm_ms=llm_ms, speak_ms=speak_ms, speak=False)
+            await reply_noop("declined")
             return
 
-        # [뒤처리] 발화가 실제로 나간다 — 예산 차감 → 감정·TTS → 전송 → 최근 발화 → BackgroundEvent
-        speak_gate.commit(cfg)
-        _log_gate(client_id, decision, meta, speak_gate, cfg, llm_ms=llm_ms + speak_ms, speak=True, reason="spoken")
-
-        def process_tts(text):
+        # [뒤처리] 감정 → TTS → 취소 재확인 → 예산 차감·로그 → 전송 → 최근 발화 → BackgroundEvent.
+        # 예산 차감을 TTS 뒤로 미루는 이유: TTS가 도는 동안 사용자가 말을 걸면 이 발화는 버려지므로
+        # 예산·최근 발화·BackgroundEvent 어느 것도 남기면 안 된다.
+        def synth_tts(text, emo):
             tts_text = re.sub(r'[^\u0000-\uFFFF]', '', text)
-            emo = analyze_emotion(text)
-            wav_bytes = text_to_speech(tts_text, emo) if server_config.TTS.TTS_MODE != 0 else None
-            return emo, wav_bytes
+            return text_to_speech(tts_text, emo)
 
         emotion_res = "Neutral"
         audio_filename = None
         audio_url = None
+        # 감정 분석은 TTS 밖에서 — TTS만 실패해도 표정은 살아 있어야 한다
         try:
-            emo, wav_bytes = await asyncio.to_thread(process_tts, utterance)
-            emotion_res = emo
-            if wav_bytes is not None:
-                audio_filename, audio_url = store_wav(wav_bytes, websocket.url.hostname)
+            emotion_res = await asyncio.to_thread(analyze_emotion, utterance)
         except Exception as e:
-            logger.warning(f"⚠️ Observe TTS Error: {e}")
+            logger.warning(f"⚠️ Observe 감정 분석 실패(Neutral로 진행): {e}")
+        if server_config.TTS.TTS_MODE != 0:
+            try:
+                wav_bytes = await asyncio.to_thread(synth_tts, utterance, emotion_res)
+                if wav_bytes is not None:
+                    audio_filename, audio_url = store_wav(wav_bytes, websocket.url.hostname)
+            except Exception as e:
+                logger.warning(f"⚠️ Observe TTS Error: {e}")
 
+        if cancel_ev.is_set():
+            # TTS가 도는 사이에 사용자가 말을 걸었다 — 예산·최근 발화·BackgroundEvent 어디에도 남기지 않는다
+            logger.info(f"👀 Observe[{client_id}]: 사용자 chat에 양보 — 발화 결과 폐기(TTS 뒤)")
+            await reply_superseded()
+            return
+
+        speak_gate.commit(cfg)
+        log("spoken", llm_ms=llm_ms, speak_ms=speak_ms, speak=True)
         state["recent_utterances"].append(utterance)
 
         try:
@@ -288,12 +325,16 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
                 logger.warning("⚠️ Observe: 클라이언트가 결과 수신 전에 연결을 끊었습니다.")
             else:
                 raise
+        frame_sent = True
 
         # 발화한 경우에만 백그라운드 이벤트로 기록
         await record_log(memory.BACKGROUND_EVENT_USER, utterance, emotion_res)
 
     except Exception as e:
         logger.exception(f"⚠️ Observe Error: {e}")
+        if not frame_sent:
+            # 예상 밖 예외로도 클라의 관찰 잠금을 방치하지 않는다 — 프레임 하나는 반드시 나간다
+            await _send_gated(websocket, "error:internal")
     finally:
         if bg_turn is not None:
             bg_sessions.end(conn_key, bg_turn)
