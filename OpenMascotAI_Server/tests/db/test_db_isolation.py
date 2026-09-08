@@ -33,9 +33,14 @@ def test_handler_log_lands_in_isolated_db(tmp_path, monkeypatch, real_db_path):
     monkeypatch.setattr(handlers.observe, "TEMP_IMAGE_PATH", str(img_dir))
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)
     monkeypatch.setattr(handlers.observe, "analyze_emotion", lambda text: "Neutral")
-    monkeypatch.setattr(handlers.observe, "generate_llm_response", lambda **kw: json.dumps({
-        "observation": "x", "speak": True, "utterance": "격리 DB 확인용 발화",
-    }))
+    OBSERVE = handlers.observe.InputTypeValue.OBSERVE
+
+    def fake_llm(**kw):
+        if kw["inputType"] == OBSERVE:
+            return json.dumps({"evidence": "e", "app": "Code", "activity": "coding", "subject": "x",
+                               "confidence": "high", "same_as_previous": False})
+        return json.dumps({"utterance": "격리 DB 확인용 발화"})
+    monkeypatch.setattr(handlers.observe, "generate_llm_response", fake_llm)
     handlers.client_states.clear()
 
     class FakeWebSocket:

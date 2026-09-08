@@ -28,11 +28,11 @@ def test_reconnect_closes_old_socket_and_keeps_client_state():
     old, new = FakeWS(), FakeWS()
     asyncio.run(m.connect(old, "c1"))
     gate = object()                                          # 게이트 인스턴스 동일성만 본다
-    client_states["c1"] = {"memo": "기존 관찰 메모", "gate": gate}
+    client_states["c1"] = {"marker": "기존 관찰 상태", "gate": gate}
     asyncio.run(m.connect(new, "c1"))
     assert old.closed is True
     assert m.active["c1"] is new
-    assert client_states["c1"]["memo"] == "기존 관찰 메모"     # 같은 클라의 재접속 — 메모를 잇는다
+    assert client_states["c1"]["marker"] == "기존 관찰 상태"   # 같은 클라의 재접속 — 관찰 상태를 잇는다
     assert client_states["c1"]["gate"] is gate                # 발화 예산·동적 창 표도 잇는다
     client_states.clear()
 
@@ -43,7 +43,7 @@ def test_stale_disconnect_does_not_remove_new_connection():
     old, new = FakeWS(), FakeWS()
     asyncio.run(m.connect(old, "c1"))
     asyncio.run(m.connect(new, "c1"))
-    client_states["c1"] = {"memo": "새 연결"}
+    client_states["c1"] = {"marker": "새 연결"}
     m.disconnect("c1", old)                     # 옛 run_connection의 뒤늦은 finally
     assert m.active["c1"] is new
     assert "c1" in client_states

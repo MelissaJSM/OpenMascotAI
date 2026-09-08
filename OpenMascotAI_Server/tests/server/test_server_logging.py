@@ -120,11 +120,14 @@ def observe_env(db_env, tmp_path, monkeypatch):
 
 
 def test_observe_speak_writes_background_event(observe_env, monkeypatch):
-    monkeypatch.setattr(handlers.observe, "generate_llm_response", lambda **kw: json.dumps({
-        "observation": "유저가 코드를 보는 중",
-        "speak": True,
-        "utterance": "그 코드 재밌어 보여요!",
-    }))
+    OBSERVE = handlers.observe.InputTypeValue.OBSERVE
+
+    def fake_llm(**kw):
+        if kw["inputType"] == OBSERVE:
+            return json.dumps({"evidence": "e", "app": "Code", "activity": "coding", "subject": "x",
+                               "confidence": "high", "same_as_previous": False})
+        return json.dumps({"utterance": "그 코드 재밌어 보여요!"})
+    monkeypatch.setattr(handlers.observe, "generate_llm_response", fake_llm)
 
     ws = FakeWebSocket()
     asyncio.run(handlers.handle_observe(ws, "c1", {"image_id": observe_env.image_id}))
@@ -138,9 +141,14 @@ def test_observe_speak_writes_background_event(observe_env, monkeypatch):
 
 
 def test_observe_silent_writes_nothing(observe_env, monkeypatch):
-    monkeypatch.setattr(handlers.observe, "generate_llm_response", lambda **kw: json.dumps({
-        "observation": "같은 화면 계속", "speak": False, "utterance": "",
-    }))
+    OBSERVE = handlers.observe.InputTypeValue.OBSERVE
+
+    def fake_llm(**kw):
+        if kw["inputType"] == OBSERVE:
+            return json.dumps({"evidence": "e", "app": "Code", "activity": "coding", "subject": "x",
+                               "confidence": "high", "same_as_previous": False})
+        return json.dumps({"utterance": ""})
+    monkeypatch.setattr(handlers.observe, "generate_llm_response", fake_llm)
 
     ws = FakeWebSocket()
     asyncio.run(handlers.handle_observe(ws, "c1", {"image_id": observe_env.image_id}))
