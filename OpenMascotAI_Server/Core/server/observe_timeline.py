@@ -5,8 +5,9 @@
 # 전이 import한다). 시간은 now_fn으로 주입한다(테스트).
 # ──────────────────────────────────────────────────────────────────────────────
 import re
+from collections import OrderedDict
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Callable, List, Optional, Tuple
 
 from Core.ai.llm_prompts import OBSERVE_ACTIVITIES as ACTIVITIES, OBSERVE_CONFIDENCES as CONFIDENCES
@@ -143,3 +144,64 @@ class Timeline:
         prev, cur = self.previous(), self.current()
         return (format_segment(prev) if prev is not None else "없음",
                 format_segment(cur) if cur is not None else "없음")
+
+
+# activity 한국어 표기(스펙 2026-09-08 quiet-observe §3-1) — 채팅 [최근 화면 활동] 블록용
+ACTIVITY_KO = {
+    "coding": "코딩", "document": "문서 작업", "browsing": "웹 탐색", "video": "영상 시청",
+    "game": "게임", "chat": "메신저", "media_edit": "편집 작업", "terminal": "터미널",
+    "idle": "자리 비움", "unknown": "(알 수 없음)",
+}
+_BLOCK_LINE_MAX = 120
+_MAX_CLIENTS = 50
+
+
+def format_segment_ko(seg: Segment, current: bool) -> str:
+    """채팅 블록 한 줄. 현재 구간은 종료 시각 대신 '(지금)'. subject가 unknown이면 대상을 생략."""
+    act = ACTIVITY_KO.get(seg.activity, ACTIVITY_KO["unknown"])
+    subj = "" if seg.subject == UNKNOWN else f" — {seg.subject}"
+    if current:
+        line = f"{seg.started_at:%H:%M}~ {act}{subj} (지금)"
+    else:
+        line = f"{seg.started_at:%H:%M}~{seg.updated_at:%H:%M} {act}{subj}"
+    return line[:_BLOCK_LINE_MAX]
+
+
+class TimelineStore:
+    """client_id → Timeline. 서버 프로세스 수명 동안 유지되어 클라 재접속을 넘긴다(스펙 quiet-observe §2).
+    client_states와 달리 연결 종료 시 지우지 않는다. LRU 50."""
+
+    def __init__(self, now_fn: Callable[[], datetime] = datetime.now):
+        self._now = now_fn
+        self._timelines: "OrderedDict[str, Timeline]" = OrderedDict()
+
+    def peek(self, client_id: str) -> Optional[Timeline]:
+        return self._timelines.get(client_id)
+
+    def get(self, client_id: str) -> Timeline:
+        tl = self._timelines.get(client_id)
+        if tl is None:
+            tl = Timeline(now_fn=self._now)
+            self._timelines[client_id] = tl
+            while len(self._timelines) > _MAX_CLIENTS:
+                self._timelines.popitem(last=False)
+        else:
+            self._timelines.move_to_end(client_id)
+        return tl
+
+    def recent_block(self, client_id: str, now: Optional[datetime] = None,
+                     window_sec: int = 10800, limit: int = 8) -> str:
+        """[최근 화면 활동] 블록 본문. updated_at이 창 안인 구간을 시간순으로 최대 limit개. 현재 구간은 항상 포함.
+        없거나 비면 빈 문자열(호출자는 블록을 넣지 않는다)."""
+        tl = self._timelines.get(client_id)
+        if tl is None or not tl.segments:
+            return ""
+        now = now or self._now()
+        cutoff = now - timedelta(seconds=window_sec)
+        cur = tl.current()
+        closed = [s for s in tl.segments[:-1] if s.updated_at >= cutoff]
+        chosen = (closed + [cur])[-limit:]
+        return "\n".join(format_segment_ko(s, current=(s is cur)) for s in chosen)
+
+
+timeline_store = TimelineStore()     # 모듈 전역 — 서버 프로세스 수명

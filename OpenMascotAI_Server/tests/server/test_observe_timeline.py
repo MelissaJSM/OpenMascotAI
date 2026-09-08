@@ -6,8 +6,8 @@ from datetime import datetime, timedelta
 
 from Core.server.observe_gate import FrameMeta
 from Core.server.observe_timeline import (
-    ACTIVITIES, CONFIDENCES, Observation, Segment, Timeline, format_segment,
-    normalize_observation, verify_observation,
+    ACTIVITIES, ACTIVITY_KO, CONFIDENCES, Observation, Segment, Timeline, TimelineStore,
+    format_segment, format_segment_ko, normalize_observation, verify_observation,
 )
 
 RAW = {"evidence": "observe.py 탭, pytest 로그", "app": "Visual Studio Code", "activity": "coding",
@@ -303,3 +303,96 @@ def test_all_unknown_observation_still_opens_segment():
         {"evidence": "e", "app": "x", "activity": "unknown", "subject": "unknown",
          "confidence": "low", "same_as_previous": False}), FrameMeta())
     assert tl.apply(obs, FrameMeta()) is True
+
+
+# ── 저장소·채팅 블록 (스펙 2026-09-08 quiet-observe §3-1) ─────────────────────
+
+def _seg_obs(activity, subject, same=False):
+    return verify_observation(normalize_observation(
+        {"evidence": "e", "app": "x", "activity": activity, "subject": subject,
+         "confidence": "high", "same_as_previous": same}), CODE)
+
+
+def test_store_get_returns_same_timeline_and_peek_does_not_create():
+    store = TimelineStore(now_fn=Clock())
+    assert store.peek("c1") is None
+    tl = store.get("c1")
+    assert store.get("c1") is tl and store.peek("c1") is tl
+    assert store.peek("c2") is None
+
+
+def test_store_is_lru_capped_at_50():
+    store = TimelineStore(now_fn=Clock())
+    for i in range(50):
+        store.get(f"c{i}")
+    store.get("c0")                     # 최근 사용으로 갱신
+    store.get("c50")                    # 51번째 → 가장 오래된 c1이 밀린다
+    assert store.peek("c0") is not None and store.peek("c1") is None and store.peek("c50") is not None
+
+
+def test_activity_ko_covers_all_activities():
+    from Core.ai.llm_prompts import OBSERVE_ACTIVITIES
+    assert set(ACTIVITY_KO) == set(OBSERVE_ACTIVITIES)
+    assert ACTIVITY_KO["coding"] == "코딩" and ACTIVITY_KO["video"] == "영상 시청" and ACTIVITY_KO["idle"] == "자리 비움"
+
+
+def test_format_segment_ko_current_and_closed_and_unknown_subject():
+    clock = Clock()
+    tl = Timeline(now_fn=clock)
+    tl.apply(_seg_obs("coding", "observe.py"), CODE)
+    clock.advance(23 * 60)
+    tl.apply(_seg_obs("coding", "observe.py", same=True), CODE)
+    assert format_segment_ko(tl.current(), current=False) == "14:02~14:25 코딩 — observe.py"
+    assert format_segment_ko(tl.current(), current=True) == "14:02~ 코딩 — observe.py (지금)"
+    tl.apply(_seg_obs("browsing", "unknown"), CODE)
+    assert format_segment_ko(tl.current(), current=True) == "14:25~ 웹 탐색 (지금)"
+
+
+def test_recent_block_orders_oldest_first_and_marks_current():
+    clock = Clock()
+    store = TimelineStore(now_fn=clock)
+    tl = store.get("c1")
+    tl.apply(_seg_obs("coding", "observe.py"), CODE)
+    clock.advance(10 * 60)
+    tl.apply(_seg_obs("video", "YouTube Shorts"), CODE)
+    clock.advance(5 * 60)
+    tl.apply(_seg_obs("coding", "diff 검토"), CODE)
+    block = store.recent_block("c1", now=clock())
+    assert block == ("14:02~14:02 코딩 — observe.py\n"
+                     "14:12~14:12 영상 시청 — YouTube Shorts\n"
+                     "14:17~ 코딩 — diff 검토 (지금)")
+
+
+def test_recent_block_window_and_limit():
+    clock = Clock()
+    store = TimelineStore(now_fn=clock)
+    tl = store.get("c1")
+    tl.apply(_seg_obs("coding", "old"), CODE)          # 14:02 — 4시간 전이 될 구간
+    clock.advance(4 * 3600)
+    for i in range(10):                                  # 18:02.. 10개 새 구간(1분 간격)
+        tl.apply(_seg_obs("coding", f"s{i}"), CODE)
+        clock.advance(60)
+    block = store.recent_block("c1", now=clock())
+    lines = block.split("\n")
+    assert len(lines) == 8                               # 상한 8
+    assert "old" not in block                            # 3시간 창 밖
+    assert lines[0].endswith("s2") and lines[-1].endswith("s9 (지금)")
+
+
+def test_recent_block_always_includes_current_even_outside_window():
+    clock = Clock()
+    store = TimelineStore(now_fn=clock)
+    store.get("c1").apply(_seg_obs("coding", "stale"), CODE)
+    clock.advance(5 * 3600)
+    assert store.recent_block("c1", now=clock()) == "14:02~ 코딩 — stale (지금)"
+
+
+def test_recent_block_empty_cases_and_truncation():
+    store = TimelineStore(now_fn=Clock())
+    assert store.recent_block("nobody") == ""
+    store.get("c1")
+    assert store.recent_block("c1") == ""
+    tl = store.get("c2")
+    tl.apply(_seg_obs("document", "가" * 300), CODE)
+    line = store.recent_block("c2")
+    assert len(line) == 120 and line.startswith("14:02~ 문서 작업 — ")
