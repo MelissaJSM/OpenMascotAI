@@ -2,8 +2,10 @@
 # Core/server/handlers/observe.py
 # WebSocket op "observe" — 프레임 게이트(프로세스 변경 → 동적 창 → dHash) → 관찰 호출(중립·LoRA 0)
 # → 검증·구간 타임라인 → 새 구간이면 발화 호출(페르소나, 적극성 단계·마지막 발화 참고) → TTS → observe_result.
+# 타임라인은 서버 프로세스 수명의 timeline_store에서 얻는다 — 연결이 끊겨도 다음 접속이 잇는다.
+# 적극성 단계 "silent"(말 안 함)는 구간은 기록하되 발화 호출을 생략한다.
 # 스펙 2026-09-02(observe-gate) §3-4, 2026-09-08(observe-pipeline-v2) §3·§6-6,
-# 2026-09-08(observe-speak-level) §3.
+# 2026-09-08(observe-speak-level) §3, 2026-09-08(quiet-observe) §3-1·§3-4.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import json
@@ -29,7 +31,7 @@ from Core.server.frame_gate import compute_dhash
 from Core.server.handlers.common import cleanup_temp_images, record_log, send_bg_superseded
 from Core.server.observe_gate import Decision, FrameMeta, GateConfig, ObserveGate
 from Core.server.observe_timeline import (
-    UNKNOWN, Observation, Timeline, normalize_observation, verify_observation,
+    UNKNOWN, Observation, Timeline, normalize_observation, verify_observation, timeline_store,
 )
 from Core.server.stream_session import bg_sessions
 
@@ -84,7 +86,8 @@ def _get_state(client_id: str) -> dict:
     if "speak_stats" not in state:
         state["speak_stats"] = _new_speak_stats()    # asked/declined/spoken 카운터(실측용)
     if "timeline" not in state:
-        state["timeline"] = Timeline()               # 구간 타임라인
+        # 저장소가 서버 수명·클라 재접속을 잇는다(스펙 2026-09-08 quiet-observe §3-1)
+        state["timeline"] = timeline_store.get(client_id)
     if "recent_utterances" not in state:
         state["recent_utterances"] = deque(maxlen=5)
     return state
@@ -267,6 +270,11 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
             # 판독 불가(전부 unknown)는 기록만 하고 말을 걸지 않는다 — 화면에 없는 것을 말하지 않는다(Task 3 리뷰 반영)
             log("unknown", llm_ms=llm_ms)
             await reply_noop("unknown")
+            return
+        if level == "silent":
+            # 말 안 함 단계(스펙 2026-09-08 quiet-observe §3-4): 기록만 하고 캐릭터에게 묻지 않는다
+            log("silent", llm_ms=llm_ms, speak="silent")
+            await reply_noop("silent")
             return
 
         # [발화 호출] 페르소나·LoRA 유지, 텍스트 전용(§6-2·§6-3). 말할지 말지는 캐릭터가 정한다 —

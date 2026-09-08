@@ -15,7 +15,7 @@ import Core.server.handlers as handlers
 import Core.runtime.server_config as server_config
 from Core.server.frame_gate import compute_dhash
 from Core.server.observe_gate import FrameMeta, GateConfig, ObserveGate
-from Core.server.observe_timeline import Timeline
+from Core.server.observe_timeline import Timeline, timeline_store
 from Core.server.stream_session import bg_sessions
 
 OBSERVE = handlers.observe.InputTypeValue.OBSERVE
@@ -85,6 +85,14 @@ def _clean_bg_sessions():
     """bg_sessions는 프로세스 전역이다 — 취소 테스트가 남긴 등록을 다음 테스트로 새지 않게 정리한다."""
     yield
     bg_sessions.cancel("c1:k")
+
+
+@pytest.fixture(autouse=True)
+def _clean_timeline_store():
+    """timeline_store는 프로세스 전역(서버 수명)이다 — 테스트 사이에 c1 타임라인이 새지 않게 정리한다."""
+    timeline_store.clear()
+    yield
+    timeline_store.clear()
 
 
 def _write_changed_frame(path):
@@ -217,6 +225,18 @@ def test_previous_segment_line_goes_into_second_observe_call(observe_env, monkey
 
 
 # ── 타임라인·발화 흐름 ────────────────────────────────────────────────────────
+
+def test_timeline_survives_disconnect_via_store(observe_env, monkeypatch):
+    """연결 종료로 client_states가 지워져도 타임라인은 저장소에 남아 다음 접속이 잇는다(스펙 quiet-observe §2)."""
+    _two_stage_llm(monkeypatch)
+    _run(FakeWebSocket(), {"image_id": observe_env.image_id, "process": "Code", "title": "a"})
+    assert timeline_store.peek("c1").current().activity == "coding"
+    handlers.client_states.pop("c1")                       # ConnectionManager.disconnect가 하는 일
+    _write_changed_frame(observe_env.image_path)
+    _run(FakeWebSocket(), {"image_id": observe_env.image_id, "process": "chrome", "title": "b"})
+    tl = timeline_store.peek("c1")
+    assert len(tl.segments) == 2 and handlers.client_states["c1"]["timeline"] is tl
+
 
 def test_new_segment_calls_speak_and_sends_utterance(observe_env, monkeypatch, caplog):
     seen = []
@@ -387,6 +407,21 @@ def test_speak_level_defaults_to_normal(observe_env, monkeypatch, raw):
         data["speak_level"] = raw
     _run(FakeWebSocket(), data)
     assert seen[1]["speak_level"] == "normal"
+
+
+def test_silent_level_records_segment_but_never_asks(observe_env, monkeypatch, caplog):
+    seen = []
+    _two_stage_llm(monkeypatch, seen=seen)
+    state = _fresh_state()
+    handlers.client_states["c1"] = state
+    caplog.set_level(logging.INFO, logger="server.handlers")
+    ws = FakeWebSocket()
+    _run(ws, {"image_id": observe_env.image_id, "process": "Code", "title": "a", "speak_level": "silent"})
+    assert [kw["inputType"] for kw in seen] == [OBSERVE]
+    assert ws.sent[0]["should_speak"] is False and ws.sent[0]["reason"] == "silent"
+    assert state["timeline"].current() is not None
+    assert state["speak_stats"] == {"asked": 0, "declined": 0, "spoken": 0}
+    assert "level=silent" in caplog.text and "speak=silent" in caplog.text
 
 
 def test_last_utterance_block_is_none_on_first_speak_and_elapsed_afterwards(observe_env, monkeypatch):
