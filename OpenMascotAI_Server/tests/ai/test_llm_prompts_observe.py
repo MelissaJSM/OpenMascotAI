@@ -147,6 +147,13 @@ def test_speak_system_explains_unknown(monkeypatch):
     assert "unknown" in system and "언급하지 않고" in system
 
 
+def test_speak_system_explains_memo(monkeypatch):
+    """구간 줄의 '메모:'는 lookup이 알아낸 설명이라는 안내가 있어야 한다(스펙 observe-lookup §3-3)."""
+    _set_persona(monkeypatch)
+    system = llm_prompts._build_observe_speak_messages("x", [])[0]["content"]
+    assert "'메모:'" in system
+
+
 def test_speak_schema():
     schema = llm_prompts.SPEAK_JSON_SCHEMA
     assert schema == {"type": "object", "properties": {"utterance": {"type": "string"}},

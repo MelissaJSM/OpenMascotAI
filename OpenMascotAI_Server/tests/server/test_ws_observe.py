@@ -13,6 +13,7 @@ from PIL import Image, ImageDraw
 import Core.server.audio_store as audio_store
 import Core.server.handlers as handlers
 import Core.runtime.server_config as server_config
+from Core.server import observe_lookup
 from Core.server.frame_gate import compute_dhash
 from Core.server.observe_gate import FrameMeta, GateConfig, ObserveGate
 from Core.server.observe_timeline import Timeline, timeline_store
@@ -46,9 +47,9 @@ def _fresh_state(last_hash=None, **overrides):
     return state
 
 
-def _obs_json(activity="coding", subject="observe.py", same=False, confidence="high", app="Code"):
+def _obs_json(activity="coding", subject="observe.py", same=False, confidence="high", app="Code", lookup=""):
     return json.dumps({"evidence": "observe.py 탭", "app": app, "activity": activity, "subject": subject,
-                       "confidence": confidence, "same_as_previous": same})
+                       "confidence": confidence, "same_as_previous": same, "lookup": lookup})
 
 
 def _two_stage_llm(monkeypatch, observe=None, speak='{"utterance": "오, 코드 짜시네요!"}', seen=None):
@@ -64,6 +65,15 @@ def _two_stage_llm(monkeypatch, observe=None, speak='{"utterance": "오, 코드 
             return speak() if callable(speak) else speak
         raise AssertionError(kw["inputType"])
     monkeypatch.setattr(handlers.observe, "generate_llm_response", fake)
+
+
+def _fake_lookup(monkeypatch, note="캡콤의 액션 게임", calls=None):
+    """핸들러가 부르는 lookup을 가로챈다 — calls에 검색어를 순서대로 남긴다(스펙 observe-lookup §3-4)."""
+    def fake(query, **kw):
+        if calls is not None:
+            calls.append(query)
+        return note
+    monkeypatch.setattr(handlers.observe, "run_lookup", fake)
 
 
 @pytest.fixture
@@ -93,6 +103,14 @@ def _clean_timeline_store():
     timeline_store.clear()
     yield
     timeline_store.clear()
+
+
+@pytest.fixture(autouse=True)
+def _clean_lookup_cache():
+    """lookup 캐시도 서버 프로세스 수명이다 — 테스트 사이에 메모가 새지 않게 비운다."""
+    observe_lookup.lookup_cache.clear()
+    yield
+    observe_lookup.lookup_cache.clear()
 
 
 def _write_changed_frame(path):
@@ -591,6 +609,114 @@ def test_bg_session_registered_during_llm_and_released_after(observe_env, monkey
     _run(FakeWebSocket(), {"image_id": observe_env.image_id}, conn_key="c1:k")
     assert seen["active"] is True
     assert bg_sessions.cancel("c1:k") is False
+
+
+# ── lookup (스펙 2026-09-08 observe-lookup §3-4) ─────────────────────────────
+
+def test_new_segment_with_lookup_searches_once_and_note_reaches_speak_prompt(observe_env, monkeypatch, caplog):
+    seen = []
+    _two_stage_llm(monkeypatch, observe=_obs_json(subject="ONIMUSHA", lookup="ONIMUSHA"), seen=seen)
+    calls = []
+    _fake_lookup(monkeypatch, calls=calls)
+    state = _fresh_state()
+    handlers.client_states["c1"] = state
+    caplog.set_level(logging.INFO, logger="server.handlers")
+    _run(FakeWebSocket(), {"image_id": observe_env.image_id, "process": "onimusha", "title": "ONIMUSHA"})
+    assert calls == ["ONIMUSHA"]
+    assert state["timeline"].current().note == "캡콤의 액션 게임" and state["timeline"].current().lookup_tried
+    assert "메모: 캡콤의 액션 게임" in seen[1]["user_input"]
+    assert "lookup=ONIMUSHA note=yes" in caplog.text
+
+
+def test_lookup_skipped_when_filter_rejects_or_packet_disables(observe_env, monkeypatch, caplog):
+    calls = []
+    _fake_lookup(monkeypatch, calls=calls)
+    caplog.set_level(logging.INFO, logger="server.handlers")
+    _two_stage_llm(monkeypatch, observe=_obs_json(lookup="YouTube"))
+    handlers.client_states["c1"] = _fresh_state()
+    _run(FakeWebSocket(), {"image_id": observe_env.image_id})
+    assert calls == [] and "lookup=- " in caplog.text
+    _two_stage_llm(monkeypatch, observe=_obs_json(lookup="ONIMUSHA"))
+    handlers.client_states["c1"] = _fresh_state()
+    _write_changed_frame(observe_env.image_path)
+    _run(FakeWebSocket(), {"image_id": observe_env.image_id, "lookup": False})
+    assert calls == []
+
+
+def test_lookup_once_per_segment_even_on_continuation(observe_env, monkeypatch):
+    seen = []
+    calls = []
+    _fake_lookup(monkeypatch, note="", calls=calls)                    # 첫 시도 실패(빈 메모)
+    _two_stage_llm(monkeypatch, observe=_obs_json(lookup="ONIMUSHA"), seen=seen)
+    state = _fresh_state()
+    handlers.client_states["c1"] = state
+    _run(FakeWebSocket(), {"image_id": observe_env.image_id, "process": "Code", "title": "a"})
+    _two_stage_llm(monkeypatch, observe=_obs_json(same=True, lookup="ONIMUSHA"), seen=seen)
+    _write_changed_frame(observe_env.image_path)
+    _run(FakeWebSocket(), {"image_id": observe_env.image_id, "process": "Code", "title": "a"})
+    assert calls == ["ONIMUSHA"] and state["timeline"].current().note == ""
+
+
+def test_lookup_on_continuation_when_first_frame_had_none(observe_env, monkeypatch):
+    calls = []
+    _fake_lookup(monkeypatch, calls=calls)
+    _two_stage_llm(monkeypatch, observe=_obs_json(lookup=""))
+    state = _fresh_state()
+    handlers.client_states["c1"] = state
+    _run(FakeWebSocket(), {"image_id": observe_env.image_id, "process": "Code", "title": "a"})
+    _two_stage_llm(monkeypatch, observe=_obs_json(same=True, lookup="ONIMUSHA"))
+    _write_changed_frame(observe_env.image_path)
+    _run(FakeWebSocket(), {"image_id": observe_env.image_id, "process": "Code", "title": "a"})
+    assert calls == ["ONIMUSHA"] and state["timeline"].current().note == "캡콤의 액션 게임"
+
+
+def test_lookup_failure_or_timeout_does_not_break_tick(observe_env, monkeypatch):
+    seen = []
+    _two_stage_llm(monkeypatch, observe=_obs_json(lookup="ONIMUSHA"), seen=seen)
+    monkeypatch.setattr(handlers.observe, "run_lookup", lambda q, **kw: (_ for _ in ()).throw(RuntimeError("boom")))
+    state = _fresh_state()
+    handlers.client_states["c1"] = state
+    ws = FakeWebSocket()
+    _run(ws, {"image_id": observe_env.image_id})
+    assert [kw["inputType"] for kw in seen] == [OBSERVE, SPEAK] and ws.sent[0]["should_speak"] is True
+    assert state["timeline"].current().note == "" and state["timeline"].current().lookup_tried
+
+
+def test_lookup_skipped_when_tick_budget_exceeded(observe_env, monkeypatch):
+    calls = []
+    _fake_lookup(monkeypatch, calls=calls)
+    _two_stage_llm(monkeypatch, observe=_obs_json(lookup="ONIMUSHA"))
+    monkeypatch.setattr(handlers.observe, "_LOOKUP_TICK_BUDGET_SEC", -1.0)     # 항상 초과
+    handlers.client_states["c1"] = _fresh_state()
+    _run(FakeWebSocket(), {"image_id": observe_env.image_id})
+    assert calls == []
+
+
+def test_cancel_after_lookup_keeps_note_but_skips_speak(observe_env, monkeypatch):
+    seen = []
+    _two_stage_llm(monkeypatch, observe=_obs_json(lookup="ONIMUSHA"), seen=seen)
+
+    def fake_lookup(query, **kw):
+        seen[-1]["cancel"].set()
+        return "캡콤의 액션 게임"
+    monkeypatch.setattr(handlers.observe, "run_lookup", fake_lookup)
+    state = _fresh_state()
+    handlers.client_states["c1"] = state
+    ws = FakeWebSocket()
+    _run(ws, {"image_id": observe_env.image_id}, conn_key="c1:k")
+    assert ws.sent[0]["reason"] == "superseded" and state["timeline"].current().note == "캡콤의 액션 게임"
+    assert [kw["inputType"] for kw in seen] == [OBSERVE]
+
+
+def test_lookup_cache_hit_logs_cached_state(observe_env, monkeypatch, caplog):
+    """캐시에 이미 있는 검색어는 note=cached로 찍힌다 — 네트워크를 탔는지 로그로 구분한다(§3-5)."""
+    observe_lookup.lookup_cache.put("ONIMUSHA", "캡콤의 액션 게임")
+    _fake_lookup(monkeypatch)
+    _two_stage_llm(monkeypatch, observe=_obs_json(lookup="ONIMUSHA"))
+    handlers.client_states["c1"] = _fresh_state()
+    caplog.set_level(logging.INFO, logger="server.handlers")
+    _run(FakeWebSocket(), {"image_id": observe_env.image_id})
+    assert "lookup=ONIMUSHA note=cached" in caplog.text
 
 
 # ── 기타 ──────────────────────────────────────────────────────────────────────

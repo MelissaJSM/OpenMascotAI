@@ -5,7 +5,8 @@
 # 타임라인은 서버 프로세스 수명의 timeline_store에서 얻는다 — 연결이 끊겨도 다음 접속이 잇는다.
 # 적극성 단계 "silent"(말 안 함)는 구간은 기록하되 발화 호출을 생략한다.
 # 스펙 2026-09-02(observe-gate) §3-4, 2026-09-08(observe-pipeline-v2) §3·§6-6,
-# 2026-09-08(observe-speak-level) §3, 2026-09-08(quiet-observe) §3-1·§3-4.
+# 2026-09-08(observe-speak-level) §3, 2026-09-08(quiet-observe) §3-1·§3-4,
+# 2026-09-08(observe-lookup) §3-4(낯선 대상 웹 검색 → 구간 메모).
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import json
@@ -30,6 +31,7 @@ from Core.server.connection import client_states
 from Core.server.frame_gate import compute_dhash
 from Core.server.handlers.common import cleanup_temp_images, record_log, send_bg_superseded
 from Core.server.observe_gate import Decision, FrameMeta, GateConfig, ObserveGate
+from Core.server.observe_lookup import accept_query, lookup as run_lookup, lookup_cache
 from Core.server.observe_timeline import (
     UNKNOWN, Observation, Timeline, timeline_store, normalize_observation, verify_observation,
 )
@@ -43,6 +45,15 @@ _LLM_TIMEOUT_SEC = 30.0
 # 클라 관찰 워치독 60초 안에 관찰 30s + 발화 + TTS가 들어가야 한다 — 발화는 텍스트 전용 256토큰이라 더 짧게 잡는다.
 _SPEAK_TIMEOUT_SEC = 15.0
 _DEFAULT_SPEAK_LEVEL = "normal"
+# lookup(검색+요약)은 관찰·발화 사이에 끼어드는 곁가지라 예산을 따로 짧게 잡는다(스펙 observe-lookup §3-5).
+_LOOKUP_TIMEOUT_SEC = 14.0
+# 이 틱이 시작된 지 이만큼 지났으면 검색을 아예 시작하지 않는다 — 클라 관찰 워치독 60초를 지킨다.
+_LOOKUP_TICK_BUDGET_SEC = 30.0
+
+
+def _lookup_cached(query: str):
+    """이미 캐시에 있는 메모인지(로그 note=cached 판정용). 없으면 None — 검색 자체는 run_lookup이 한다."""
+    return lookup_cache.get(query)
 
 
 def _speak_level(data: dict) -> str:
@@ -105,9 +116,10 @@ def _frame_meta(data: dict) -> FrameMeta:
 
 
 def _log_gate(client_id: str, decision: Decision, meta: FrameMeta, level: str, since_last,
-              llm_ms=None, speak_ms=None, speak=None, reason=None) -> None:
-    """틱 로그 한 줄(스펙 2026-09-02 §3-5, 2026-09-08 speak-level §3-4) — 임계값·수다 정도 튜닝 근거.
-    관찰 호출(llm)과 발화 호출(speak_llm)의 소요는 따로 찍는다 — 두 호출의 비용을 나눠 봐야 한다."""
+              llm_ms=None, speak_ms=None, speak=None, lookup_q=None, note=None, reason=None) -> None:
+    """틱 로그 한 줄(스펙 2026-09-02 §3-5, 2026-09-08 speak-level §3-4, observe-lookup §3-5) —
+    임계값·수다 정도 튜닝 근거. 관찰 호출(llm)과 발화 호출(speak_llm)의 소요는 따로 찍는다 —
+    두 호출의 비용을 나눠 봐야 한다. lookup은 검색어와 메모 결과(yes|no|cached)를 남긴다."""
     dist = "-" if decision.distance is None else decision.distance
     proc = meta.process or "-"
     llm = "-" if llm_ms is None else f"{llm_ms:.0f}ms"
@@ -116,7 +128,8 @@ def _log_gate(client_id: str, decision: Decision, meta: FrameMeta, level: str, s
     since = "-" if since_last is None else f"{since_last:.0f}s"
     logger.info(f"👀 Observe gate[{client_id}]: {decision.action}/{decision.rule} dist={dist} "
                 f"proc={proc} level={level} since_last={since} "
-                f"llm={llm} speak_llm={spk_llm} speak={spk} reason={reason or '-'}")
+                f"llm={llm} speak_llm={spk_llm} speak={spk} "
+                f"lookup={lookup_q or '-'} note={note or '-'} reason={reason or '-'}")
 
 
 def _log_speak_stats(client_id: str, stats: dict) -> None:
@@ -155,6 +168,8 @@ def _parse_json_object(raw):
 
 
 async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_key: str = ""):
+    # 이 틱이 시작된 시각 — lookup은 여기서부터 _LOOKUP_TICK_BUDGET_SEC 안에서만 시도한다(§3-4).
+    tick_started = time.perf_counter()
     current_image_id = data.get("image_id")
     if not current_image_id:
         return
@@ -168,6 +183,8 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
     last_spoken: dict = state["last_spoken"]
     stats: dict = state["speak_stats"]
     level = _speak_level(data)
+    # 패킷 lookup: bool False만 끔. 키가 없거나 다른 값이면 켬 — 구 클라 호환(스펙 observe-lookup §3-4).
+    lookup_enabled = data.get("lookup") is not False
 
     # [Gate 0] 처리 중이면 이번 프레임은 조용히 폐기(같은 client_id 중복 연결 방어).
     if state.get("is_processing"):
@@ -204,10 +221,15 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
             return
 
         since_last = None if last_spoken["at"] is None else max(0.0, time.monotonic() - last_spoken["at"])
+        # lookup 단계가 채우는 값 — 그 뒤 어느 갈래에서 log()가 불려도 같은 검색어·메모 결과가 찍히게
+        # 클로저가 이 지역 변수를 그대로 읽는다(값이 아니라 변수를 캡처한다).
+        lookup_q = ""
+        note_state = None
 
         def log(reason=None, **kw):
             """틱 로그 — 앞 다섯 인자(클라·판정·메타·적극성 단계·마지막 발화 경과)는 이 틱 내내 같다."""
-            _log_gate(client_id, decision, meta, level, since_last, reason=reason, **kw)
+            _log_gate(client_id, decision, meta, level, since_last,
+                      lookup_q=lookup_q, note=note_state, reason=reason, **kw)
 
         if not decision.passed:
             log()
@@ -259,6 +281,30 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
         gate.commit(cfg, meta, decision.current_hash, rule=decision.rule)
         is_new = timeline.apply(verified, meta)
         _log_segment(client_id, is_new, raw_obs, verified, llm_ms)
+
+        # [lookup] 낯선 대상 한 번 검색(스펙 observe-lookup §3-4): 구간당 1회(lookup_tried),
+        # 틱 예산 안에서만, 패킷이 허용할 때만. 새 구간이 아니어도 그 구간에서 아직 안 해 봤으면 한다 —
+        # 첫 프레임에서 못 읽은 이름을 두 번째 프레임에서 읽는 경우가 있다.
+        lookup_q = accept_query(verified.lookup)
+        cur_seg = timeline.current()
+        if lookup_q and lookup_enabled and cur_seg is not None and not cur_seg.lookup_tried \
+                and (time.perf_counter() - tick_started) < _LOOKUP_TICK_BUDGET_SEC:
+            timeline.mark_lookup_tried()
+            cached = _lookup_cached(lookup_q)        # 네트워크를 탔는지 로그로 구분하려고 미리 본다
+            try:
+                note = await asyncio.wait_for(
+                    asyncio.to_thread(run_lookup, lookup_q), timeout=_LOOKUP_TIMEOUT_SEC)
+            except asyncio.TimeoutError:
+                logger.warning(f"⚠️ Observe lookup 타임아웃 ({_LOOKUP_TIMEOUT_SEC:.0f}초) — {lookup_q}")
+                note = ""
+            except Exception as e:
+                logger.warning(f"⚠️ Observe lookup 실패 ({e}) — {lookup_q}")
+                note = ""
+            if note:
+                timeline.attach_note(note)
+            note_state = "cached" if cached is not None else ("yes" if note else "no")
+        elif verified.lookup:
+            lookup_q = ""                            # 필터 탈락·비활성·시도 완료 → 로그는 '-'
 
         if cancel_ev.is_set():
             # 관찰은 사실이라 반영했지만, 사용자가 이미 말을 건 상황이라 발화는 불필요(§6-5)
