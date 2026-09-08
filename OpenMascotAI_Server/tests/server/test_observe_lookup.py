@@ -110,8 +110,52 @@ def test_module_default_cache_and_summarizer_exist():
 
 
 def test_no_info_summary_becomes_empty_note_without_snippet_fallback():
-    """요약기가 "정보가 없다"는 문장을 내면 빈 메모(캐시 '')로 — 스니펫 폴백도 하지 않는다(실서버 스모크 반영)."""
+    """요약기가 "정보가 없다"는 문장을 내면 빈 메모 — 스니펫 폴백도 하지 않고, 캐시도 하지 않는다(요약 품질
+    문제를 서버 수명 내내 굳히지 않게 — 최종 리뷰 반영)."""
     cache = LookupCache()
     note = lookup("Walkmill BBS", cache=cache, search_fn=_search_ok,
                   summarize_fn=lambda q, t: json.dumps({"note": "검색 결과에는 'Walkmill BBS'에 대한 정보가 없으며 다른 의미만 언급되어 있습니다."}))
-    assert note == "" and cache.get("Walkmill BBS") == ""
+    assert note == "" and cache.get("Walkmill BBS") is None
+
+
+def test_no_info_check_looks_at_sentence_tail_only():
+    """앞 절에 '알 수 없'이 있어도 뒤에서 설명하면 정상 메모(제목에 '알 수 없는'이 든 작품 포함)."""
+    from Core.server.observe_lookup import _is_no_info
+    assert not _is_no_info("정확한 개발사는 알 수 없으나 2015년 출시된 인디 게임이다.")
+    assert not _is_no_info("알 수 없는 사용자는 2013년 한국 영화다.")
+    assert _is_no_info("검색 결과로는 무엇인지 확인할 수 없습니다.")
+    assert _is_no_info("'Walkmill BBS'에 대한 정보가 없음")
+
+
+def test_snippet_fallback_rejects_no_info_and_empty_without_caching():
+    """스니펫 폴백도 '정보 없음' 문장이나 빈 스니펫이면 빈 메모, 캐시 안 함."""
+    cache = LookupCache()
+    bad_summary = lambda q, t: "JSON 아님"   # noqa: E731
+    text = "1. x — https://x\n   해당 페이지에 대한 정보를 찾을 수 없습니다.\n"
+    assert lookup("Q1 Game", cache=cache, search_fn=lambda q, n: (True, text), summarize_fn=bad_summary) == ""
+    assert lookup("Q2 Game", cache=cache, search_fn=lambda q, n: (True, "1. x — https://x\n"),
+                  summarize_fn=bad_summary) == ""
+    assert cache.get("Q1 Game") is None and cache.get("Q2 Game") is None
+
+
+def test_cancel_after_search_skips_summary_and_caching():
+    """검색 뒤 사용자 chat 선점(cancel)이 세팅돼 있으면 요약 LLM을 부르지 않고 캐시도 하지 않는다."""
+    import threading
+    ev = threading.Event()
+    ev.set()
+    called = []
+    cache = LookupCache()
+    note = lookup("ONIMUSHA", cache=cache, search_fn=_search_ok,
+                  summarize_fn=lambda q, t: called.append(q) or json.dumps({"note": "x"}), cancel=ev)
+    assert note == "" and called == [] and cache.get("ONIMUSHA") is None
+
+
+def test_default_summarize_passes_cancel(monkeypatch):
+    """summarize_fn을 안 주면 기본 요약기가 cancel을 generate_llm_response까지 전달한다."""
+    import threading
+    from Core.server import observe_lookup as ol
+    seen = {}
+    monkeypatch.setattr(ol, "generate_llm_response", lambda **kw: seen.update(kw) or '{"note": "n"}')
+    ev = threading.Event()
+    assert lookup("ONIMUSHA", cache=LookupCache(), search_fn=_search_ok, cancel=ev) == "n"
+    assert seen["cancel"] is ev and seen["lookup_query"] == "ONIMUSHA"

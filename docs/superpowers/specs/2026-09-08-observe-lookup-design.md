@@ -68,7 +68,8 @@ def lookup(query: str, *, search_fn=web_tools.search, summarize_fn=None) -> str
   슬롯 1, `OBSERVE_LOOKUP_MAX_TOKENS = 128`(코드 상수), 온도 0.3(`OBSERVE_TEMPERATURE`).
 - 요약 실패(타임아웃·JSON 실패·빈 문자열)면 첫 검색 결과의 요약문(snippet) 앞 120자를 note로 쓴다.
   검색 실패(`no_results`·`timeout`·`fetch_failed`)면 `""`.
-- `LookupCache`는 실패(`""`)도 저장한다(같은 검색어를 반복하지 않게, 값은 `""`).
+- `LookupCache`는 결과 없음(`no_results`)을 `""`로 저장한다(같은 검색어를 반복하지 않게). 일시 장애(타임아웃·네트워크)·
+  요약 품질 문제('정보가 없다' 설명문·빈 스니펫)·취소는 저장하지 않는다 **(구현 정정)**.
 
 ### 3-3. 구간 메모 (`Core/server/observe_timeline.py`)
 
@@ -113,7 +114,7 @@ not is_new → continued / unknown → unknown / silent → silent
   형제 밀기" 로직을 재사용.
 - `ServerClient.Observe.cs` 관찰 패킷에 `lookup = S.Current.desktop.realTalkLookup`.
 - 관찰 워치독 `ReleaseBusyFlagAfterDelay(60.0f)` → 90초(검색·요약이 더해진 틱 상한).
-- 가이드: "· 기타 > 리얼톡 > 모르는 건 검색해서 알아보기 — 화면에 낯선 이름이 보이면 한 번 검색해 대화에
+- 가이드: "· 기타 > 리얼톡 검색 > 모르는 건 검색해서 알아보기 — 화면에 낯선 이름이 보이면 한 번 검색해 대화에
   참고합니다. 검색어는 화면에서 읽은 이름이며 외부 검색엔진으로 나갑니다."
 
 ## 5. 오류 처리·경계
@@ -128,7 +129,7 @@ not is_new → continued / unknown → unknown / silent → silent
 ## 6. 테스트·검증
 
 - 서버 pytest
-  - `observe_lookup`: `accept_query`(길이·숫자·STOPWORDS·정규화), `LookupCache` LRU 200·실패 캐시,
+  - `observe_lookup`: `accept_query`(길이·숫자·STOPWORDS·정규화), `LookupCache` LRU 200·결과 없음만 캐시,
     `lookup()` 성공(검색 가짜 + 요약 가짜)·요약 실패 폴백(snippet 120자)·검색 실패 `""`·캐시 적중 시 호출 없음.
   - 프롬프트: 스키마 7필드·`lookup` required, 규칙 6 문구, `_build_observe_lookup_messages` 중립·자료 아님 문구,
     `LOOKUP_JSON_SCHEMA`; 핸들러 `OBSERVE_LOOKUP` 분기(LoRA off·슬롯 1·128토큰).

@@ -12,7 +12,7 @@ def test_format_row_shows_model_and_verified_app():
            "confidence": "high", "same_as_previous": False}
     row = observe_probe.format_row("shot1.png", 720, "lora0", res, FrameMeta("Code", "t"), 8.1, 1020)
     assert row == ("shot1.png h=720 lora0 8.1s tok=1020 | act=coding app=VS Code/Code subj=observe.py "
-                   "conf=high same=False | ev=observe.py 탭")
+                   "conf=high same=False lookup='' | ev=observe.py 탭")
 
 
 def test_format_row_without_meta_keeps_model_app():

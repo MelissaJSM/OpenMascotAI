@@ -1,5 +1,6 @@
 import asyncio
 import json
+import threading
 import logging
 import os
 import subprocess
@@ -70,6 +71,7 @@ def _two_stage_llm(monkeypatch, observe=None, speak='{"utterance": "오, 코드 
 def _fake_lookup(monkeypatch, note="캡콤의 액션 게임", calls=None):
     """핸들러가 부르는 lookup을 가로챈다 — calls에 검색어를 순서대로 남긴다(스펙 observe-lookup §3-4)."""
     def fake(query, **kw):
+        assert isinstance(kw.get("cancel"), threading.Event)   # 요약 LLM이 chat 선점을 보게 cancel을 넘긴다
         if calls is not None:
             calls.append(query)
         return note

@@ -104,7 +104,7 @@ def format_row(name: str, height: int, tag: str, res: dict, meta: FrameMeta, sec
     raw = normalize_observation(res)
     v = verify_observation(raw, meta)
     return (f"{name} h={height} {tag} {secs:.1f}s tok={tokens} | act={v.activity} app={raw.app}/{v.app} "
-            f"subj={v.subject} conf={v.confidence} same={raw.same_as_previous} | ev={v.evidence}")
+            f"subj={v.subject} conf={v.confidence} same={raw.same_as_previous} lookup={v.lookup!r} | ev={v.evidence}")
 
 
 def main(argv=None):

@@ -42,12 +42,12 @@ logger = logging.getLogger("server.handlers")
 _MAX_PROCESS_LEN = 100
 _MAX_TITLE_LEN = 200
 _LLM_TIMEOUT_SEC = 30.0
-# 클라 관찰 워치독 60초 안에 관찰 30s + 발화 + TTS가 들어가야 한다 — 발화는 텍스트 전용 256토큰이라 더 짧게 잡는다.
+# 클라 관찰 워치독 90초 안에 관찰 30s + lookup 14s + 발화 15s + TTS가 들어가야 한다 — 발화는 텍스트 전용 256토큰이라 더 짧게 잡는다.
 _SPEAK_TIMEOUT_SEC = 15.0
 _DEFAULT_SPEAK_LEVEL = "normal"
 # lookup(검색+요약)은 관찰·발화 사이에 끼어드는 곁가지라 예산을 따로 짧게 잡는다(스펙 observe-lookup §3-5).
 _LOOKUP_TIMEOUT_SEC = 14.0
-# 이 틱이 시작된 지 이만큼 지났으면 검색을 아예 시작하지 않는다 — 클라 관찰 워치독 60초를 지킨다.
+# 이 틱이 시작된 지 이만큼 지났으면 검색을 아예 시작하지 않는다 — 클라 관찰 워치독 90초를 지킨다.
 _LOOKUP_TICK_BUDGET_SEC = 30.0
 
 
@@ -307,7 +307,7 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
                 # 타임아웃으로 빠져나가도 to_thread 워커는 계속 돈다 — 요약 LLM이 model_lock을 잠깐
                 # 더 잡을 수 있고, 늦게 끝난 결과는 lookup_cache에 남아 다음 구간이 캐시로 주워 간다.
                 note = await asyncio.wait_for(
-                    asyncio.to_thread(run_lookup, lookup_q), timeout=_LOOKUP_TIMEOUT_SEC)
+                    asyncio.to_thread(run_lookup, lookup_q, cancel=cancel_ev), timeout=_LOOKUP_TIMEOUT_SEC)
             except asyncio.TimeoutError:
                 logger.warning(f"⚠️ Observe lookup 타임아웃 ({_LOOKUP_TIMEOUT_SEC:.0f}초) — {lookup_q}")
                 note = ""

@@ -14,6 +14,7 @@ from typing import Callable, Optional, Tuple
 
 from Core.ai import web_tools
 from Core.ai.llm_handler import generate_llm_response, InputTypeValue
+from Core.server.observe_timeline import _MAX_NOTE   # 메모 상한은 타임라인 쪽이 정의(한 곳)
 
 logger = logging.getLogger("server.handlers")
 
@@ -21,7 +22,6 @@ STOPWORDS = {"youtube", "chrome", "google", "windows", "code", "visual studio", 
              "firefox", "discord", "kakaotalk", "notepad", "excel", "word", "powerpoint", "unity", "terminal",
              "메모장", "탐색기", "설정", "steam", "naver", "네이버", "whale", "제어판"}
 _MAX_QUERY = 60
-_MAX_NOTE = 120
 # 개행·탭 등 공백성 제어문자는 뒤이은 공백 접기가 처리하므로 여기서는 따옴표와
 # 비공백 제어문자만 없앤다(순서를 바꾸면 "Prince\nMaker" 같은 개행이 그냥 사라져 버린다).
 _QUOTE_CTRL_RE = re.compile(r"[\"'`\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
@@ -86,8 +86,13 @@ def _first_snippet(results_text) -> str:
 
 # 요약기가 빈 문자열 대신 "정보가 없다"는 문장을 내는 경우(실서버 스모크 2026-09-08: 'Walkmill BBS') —
 # 그런 문장은 메모가 아니므로 버린다(캐릭터가 "검색 결과에 정보가 없으며…"를 읽지 않게).
-_NO_INFO_MARKERS = ("정보가 없", "정보는 없", "알 수 없", "찾을 수 없", "확인할 수 없", "언급되지 않", "언급되어 있지 않",
-                    "관련 없", "관련이 없", "나타나지 않", "포함되어 있지 않")
+# '정보가 없다/찾을 수 없다'는 어디 있든 결과가 무관하다는 뜻이라 거절하고, '알 수 없'처럼 한 절에도 흔한 말은
+# 문장 끝(서술어) 근처에서만 본다 — "개발사는 알 수 없으나 2015년 출시된 인디 게임이다"나 제목이
+# '알 수 없는 …'인 작품은 정상 메모(최종 리뷰 반영). 이 판정은 요약 품질 문제라 캐시하지 않는다.
+_NO_INFO_STRONG = ("정보가 없", "정보는 없", "정보를 찾을 수 없", "찾을 수 없")
+_NO_INFO_TAIL = ("알 수 없", "확인할 수 없", "언급되지 않", "언급되어 있지 않", "관련 없", "관련이 없", "나타나지 않",
+                 "포함되어 있지 않")
+_NO_INFO_TAIL_LEN = 16
 
 
 def _clean_note(text) -> str:
@@ -97,27 +102,35 @@ def _clean_note(text) -> str:
 
 
 def _is_no_info(note: str) -> bool:
-    """요약이 '모른다'는 설명문이면 True — 빈 메모로 취급."""
-    return any(m in note for m in _NO_INFO_MARKERS)
+    """요약(또는 스니펫)이 '모른다'는 설명문으로 끝나면 True — 빈 메모로 취급."""
+    if any(m in note for m in _NO_INFO_STRONG):
+        return True
+    tail = note.rstrip(" .!?。")[-_NO_INFO_TAIL_LEN:]
+    return any(m in tail for m in _NO_INFO_TAIL)
 
 
-def default_summarize(query: str, results_text: str) -> str:
-    """중립 LLM 한 문장 요약(스펙 §3-2). 반환은 JSON 문자열(호출자가 파싱)."""
+def default_summarize(query: str, results_text: str, cancel: Optional[threading.Event] = None) -> str:
+    """중립 LLM 한 문장 요약(스펙 §3-2). 반환은 JSON 문자열(호출자가 파싱). cancel은 사용자 chat 선점
+    이벤트 — 세팅돼 있으면 model_lock을 잡기 전에 LLMCancelled로 빠져나온다."""
     return generate_llm_response(user_input=results_text, recent_conversation=[],
-                                 inputType=InputTypeValue.OBSERVE_LOOKUP, emotion="", lookup_query=query)
+                                 inputType=InputTypeValue.OBSERVE_LOOKUP, emotion="", lookup_query=query,
+                                 cancel=cancel)
 
 
 def lookup(query: str, *, cache: Optional[LookupCache] = None,
            search_fn: Callable[[str, int], Tuple[bool, str]] = web_tools.search,
-           summarize_fn: Optional[Callable[[str, str], str]] = None) -> str:
+           summarize_fn: Optional[Callable[[str, str], str]] = None,
+           cancel: Optional[threading.Event] = None) -> str:
     """검색 → 요약 → 메모(≤120자). query는 accept_query를 통과한 정규화 검색어여야 한다.
-    캐시 적중이면 네트워크·LLM 없이 반환. 실패는 ''(예외 없이). 결과 없음(no_results)만 캐시하고,
-    타임아웃·네트워크 오류 같은 일시 장애는 캐시하지 않는다(다음 구간에서 재시도, lookup_tried가
-    구간당 1회를 보장)."""
+    캐시 적중이면 네트워크·LLM 없이 반환. 실패는 ''(예외 없이). 결과 없음(no_results)과 성공한 메모만
+    캐시하고, 타임아웃·네트워크 오류 같은 일시 장애·요약 품질 문제('정보가 없다'·빈 스니펫)·취소는
+    캐시하지 않는다(다음 구간에서 재시도, lookup_tried가 구간당 1회를 보장). cancel(사용자 chat 선점)이
+    검색 뒤에 세팅돼 있으면 요약 LLM을 부르지 않는다."""
     if not query:
         return ""
     cache = lookup_cache if cache is None else cache
-    summarize_fn = default_summarize if summarize_fn is None else summarize_fn
+    if summarize_fn is None:
+        summarize_fn = lambda q, t: default_summarize(q, t, cancel=cancel)   # noqa: E731
     hit = cache.get(query)
     if hit is not None:
         return hit
@@ -130,6 +143,8 @@ def lookup(query: str, *, cache: Optional[LookupCache] = None,
         if text == web_tools.ERR_NO_RESULTS:
             cache.put(query, "")
         return ""
+    if cancel is not None and cancel.is_set():
+        return ""                                 # 사용자 chat이 왔다 — 요약 LLM으로 model_lock을 잡지 않는다
     note = ""
     try:
         raw = summarize_fn(query, text)
@@ -137,12 +152,12 @@ def lookup(query: str, *, cache: Optional[LookupCache] = None,
         if isinstance(parsed, dict):
             note = _clean_note(parsed.get("note"))
             if _is_no_info(note):
-                note = ""                         # 스니펫 폴백도 하지 않는다 — 결과 자체가 무관하다는 뜻
-                cache.put(query, "")
-                return ""
+                return ""                         # 스니펫 폴백도 하지 않는다 — 결과 자체가 무관하다는 뜻
     except Exception as e:
         logger.warning(f"⚠️ Observe lookup: 요약 실패 ({e}) — 첫 결과 요약문으로 대체")
     if not note:
         note = _clean_note(_first_snippet(text))
+        if not note or _is_no_info(note):
+            return ""                             # 스니펫도 쓸모없음 — 캐시하지 않는다(요약 품질 문제일 수 있음)
     cache.put(query, note)
     return note
