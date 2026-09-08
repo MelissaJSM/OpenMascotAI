@@ -414,5 +414,48 @@ def test_recent_block_empty_cases_and_truncation():
     tl = store.get("c2")
     tl.apply(_seg_obs("document", "가" * 300), CODE)
     line = store.recent_block("c2")
-    assert len(line) <= 120 and line.startswith("14:02~ 문서 작업 — ")
+    assert len(line) <= 160 and line.startswith("14:02~ 문서 작업 — ")
     assert line.endswith("(지금)")
+
+
+# ── lookup·메모 (스펙 2026-09-08 observe-lookup §3-1·§3-3) ───────────────────
+
+def test_normalize_reads_lookup_folded_and_capped():
+    obs = normalize_observation({**RAW, "lookup": "  ONI\nMUSHA " + "x" * 100})
+    assert obs.lookup.startswith("ONI MUSHA") and len(obs.lookup) == 60
+    assert normalize_observation(RAW).lookup == ""                 # 키 없음 → ""
+    assert normalize_observation({**RAW, "lookup": 7}).lookup == ""
+
+
+def test_verify_keeps_lookup():
+    obs = verify_observation(normalize_observation({**RAW, "lookup": "ONIMUSHA"}), FrameMeta("Code", "t"))
+    assert obs.lookup == "ONIMUSHA"
+
+
+def test_attach_note_and_lookup_tried():
+    clock = Clock()
+    tl = Timeline(now_fn=clock)
+    tl.apply(_obs(subject="ONIMUSHA"), CODE)
+    assert tl.current().note == "" and tl.current().lookup_tried is False
+    tl.mark_lookup_tried()
+    tl.attach_note("캡콤의 액션 게임 " + "가" * 200)
+    assert tl.current().lookup_tried is True and len(tl.current().note) == 120
+    tl.apply(_obs(subject="a.py", same=False), CODE)               # 새 구간은 초기화
+    assert tl.current().note == "" and tl.current().lookup_tried is False
+
+
+def test_format_segment_includes_note_for_speak():
+    tl = Timeline(now_fn=Clock())
+    tl.apply(_obs(subject="ONIMUSHA"), CODE)
+    tl.attach_note("캡콤의 액션 게임")
+    assert format_segment(tl.current()) == "14:02~14:02 · Code · coding · ONIMUSHA · 메모: 캡콤의 액션 게임"
+
+
+def test_format_segment_ko_includes_note_and_keeps_now_suffix():
+    tl = Timeline(now_fn=Clock())
+    tl.apply(_obs(subject="ONIMUSHA"), CODE)
+    tl.attach_note("캡콤의 액션 게임")
+    assert format_segment_ko(tl.current(), current=True) == "14:02~ 코딩 — ONIMUSHA (메모: 캡콤의 액션 게임) (지금)"
+    tl.attach_note("가" * 120)
+    line = format_segment_ko(tl.current(), current=True)
+    assert len(line) <= 160 and line.endswith("(지금)")

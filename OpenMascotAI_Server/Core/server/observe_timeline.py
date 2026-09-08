@@ -19,6 +19,7 @@ LOW = "low"
 _MAX_EVIDENCE = 300
 _MAX_APP = 100
 _MAX_SUBJECT = 200
+_MAX_LOOKUP = 60
 MAX_SEGMENTS = 20
 
 
@@ -31,6 +32,7 @@ class Observation:
     subject: str
     confidence: str
     same_as_previous: bool
+    lookup: str = ""
 
 
 def _text(value, limit: int) -> str:
@@ -40,6 +42,13 @@ def _text(value, limit: int) -> str:
     # 블록 위조·한 줄 계약을 지켜야 한다(핸들러 _frame_meta와 같은 규칙).
     s = re.sub(r"\s+", " ", value).strip()
     return s[:limit] if s else UNKNOWN
+
+
+def _lookup_text(value) -> str:
+    """lookup 검색어: 문자열만, 공백 접기, 60자. 없으면 ''(unknown이 아님 — 검색 안 함)."""
+    if not isinstance(value, str):
+        return ""
+    return re.sub(r"\s+", " ", value).strip()[:_MAX_LOOKUP]
 
 
 def normalize_observation(res: dict) -> Observation:
@@ -53,6 +62,7 @@ def normalize_observation(res: dict) -> Observation:
         subject=_text(res.get("subject"), _MAX_SUBJECT),
         confidence=confidence if confidence in CONFIDENCES else LOW,
         same_as_previous=bool(res.get("same_as_previous")),
+        lookup=_lookup_text(res.get("lookup")),
     )
 
 
@@ -76,13 +86,19 @@ class Segment:
     subject: str
     evidence: str       # 지금은 쓰기 전용(DEBUG 로그만) — 2·3단계(채팅 주입·웹 검색, 스펙 §10)에서 소비
     passes: int = 1
+    note: str = ""              # 웹 검색 요약(스펙 2026-09-08 observe-lookup §3-3), 구간이 바뀌면 초기화
+    lookup_tried: bool = False  # 이 구간에서 검색을 이미 시도했는지(구간당 1회 보장)
+
+
+_MAX_NOTE = 120
 
 
 # HH:MM만 쓴다 — 한 줄 힌트 용도, 구간은 활동 전환마다 끊기므로 날짜 넘김은 드물다.
 def format_segment(seg: Segment) -> str:
     """'14:02~14:25 · Code · coding · observe.py' — 관찰·발화 호출에 주는 한 줄."""
+    note = f" · 메모: {seg.note}" if seg.note else ""
     return (f"{seg.started_at:%H:%M}~{seg.updated_at:%H:%M} · {seg.app} · "
-            f"{seg.activity} · {seg.subject}")
+            f"{seg.activity} · {seg.subject}{note}")
 
 
 class Timeline:
@@ -134,6 +150,18 @@ class Timeline:
             del self.segments[:len(self.segments) - MAX_SEGMENTS]
         return True
 
+    def attach_note(self, note: str) -> None:
+        """현재 구간에 웹 검색 요약을 붙인다(스펙 §3-3). 공백 접기·120자 절단. 구간이 없으면 무시."""
+        cur = self.current()
+        if cur is not None:
+            cur.note = re.sub(r"\s+", " ", note).strip()[:_MAX_NOTE]
+
+    def mark_lookup_tried(self) -> None:
+        """현재 구간에서 검색을 시도했음을 표시한다(구간당 1회 보장). 구간이 없으면 무시."""
+        cur = self.current()
+        if cur is not None:
+            cur.lookup_tried = True
+
     def previous_line(self) -> str:
         """관찰 호출용 [직전 구간] 한 줄. 이번 프레임은 아직 반영 전이므로 current가 곧 직전이다."""
         cur = self.current()
@@ -152,12 +180,13 @@ ACTIVITY_KO = {
     "game": "게임", "chat": "메신저", "media_edit": "편집 작업", "terminal": "터미널",
     "idle": "자리 비움", "unknown": "(알 수 없음)",
 }
-_BLOCK_LINE_MAX = 120
+_BLOCK_LINE_MAX = 160
 
 
 def format_segment_ko(seg: Segment, current: bool) -> str:
     """채팅 블록 한 줄. 현재 구간은 종료 시각 대신 '(지금)'. subject가 unknown이면 대상을 생략.
-    120자 절단은 subject만 자른다 — 시각·activity(head)와 '(지금)' 접미사(tail)는 항상 보존한다."""
+    메모가 있으면 subject 뒤에 '(메모: …)'를 붙인다(스펙 2026-09-08 observe-lookup §3-3).
+    160자 절단은 subject+메모 부분만 자른다 — 시각·activity(head)와 '(지금)' 접미사(tail)는 항상 보존한다."""
     act = ACTIVITY_KO.get(seg.activity, ACTIVITY_KO["unknown"])
     if current:
         head = f"{seg.started_at:%H:%M}~ {act}"
@@ -166,6 +195,8 @@ def format_segment_ko(seg: Segment, current: bool) -> str:
         head = f"{seg.started_at:%H:%M}~{seg.updated_at:%H:%M} {act}"
         tail = ""
     subj = "" if seg.subject == UNKNOWN else f" — {seg.subject}"
+    if seg.note:
+        subj += f" (메모: {seg.note})"
     room = _BLOCK_LINE_MAX - len(head) - len(tail)
     subj = subj[:room] if room > 0 else ""
     return head + subj + tail
