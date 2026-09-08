@@ -6,7 +6,8 @@ from datetime import datetime, timedelta
 
 from Core.server.observe_gate import FrameMeta
 from Core.server.observe_timeline import (
-    ACTIVITIES, CONFIDENCES, Observation, normalize_observation, verify_observation,
+    ACTIVITIES, CONFIDENCES, Observation, Segment, Timeline, format_segment,
+    normalize_observation, verify_observation,
 )
 
 RAW = {"evidence": "observe.py 탭, pytest 로그", "app": "Visual Studio Code", "activity": "coding",
@@ -106,3 +107,140 @@ def test_verify_passes_other_fields_through():
 def test_verify_blank_process_does_not_override_app():
     obs = verify_observation(normalize_observation(RAW), FrameMeta("   ", "t"))
     assert obs.app == "Visual Studio Code"
+
+
+# ── 타임라인 ──────────────────────────────────────────────────────────────────
+
+class Clock:
+    def __init__(self, t=datetime(2026, 9, 8, 14, 2, 0)):
+        self.t = t
+
+    def __call__(self):
+        return self.t
+
+    def advance(self, sec):
+        self.t = self.t + timedelta(seconds=sec)
+
+
+CODE = FrameMeta("Code", "observe.py - OpenMascotAI")
+CHROME = FrameMeta("chrome", "YouTube")
+
+
+def _obs(activity="coding", subject="observe.py", same=True, confidence="high", app="Visual Studio Code"):
+    return verify_observation(
+        normalize_observation({"evidence": "e", "app": app, "activity": activity, "subject": subject,
+                               "confidence": confidence, "same_as_previous": same}),
+        CODE)
+
+
+def test_first_observation_opens_segment():
+    tl = Timeline(now_fn=Clock())
+    assert tl.current() is None and tl.previous() is None
+    assert tl.apply(_obs(), CODE) is True
+    seg = tl.current()
+    assert seg.process == "Code" and seg.app == "Code" and seg.activity == "coding"
+    assert seg.subject == "observe.py" and seg.title == "observe.py - OpenMascotAI"
+    assert seg.passes == 1 and seg.started_at == seg.updated_at == datetime(2026, 9, 8, 14, 2, 0)
+    assert tl.previous() is None
+
+
+def test_continuation_updates_time_title_passes_but_keeps_subject():
+    clock = Clock()
+    tl = Timeline(now_fn=clock)
+    tl.apply(_obs(), CODE)
+    clock.advance(600)
+    other_title = FrameMeta("Code", "chat.py - OpenMascotAI")
+    assert tl.apply(verify_observation(normalize_observation(
+        {"evidence": "e2", "app": "x", "activity": "coding", "subject": "chat.py",
+         "confidence": "high", "same_as_previous": True}), other_title), other_title) is False
+    seg = tl.current()
+    assert seg.updated_at == datetime(2026, 9, 8, 14, 12, 0) and seg.started_at == datetime(2026, 9, 8, 14, 2, 0)
+    assert seg.title == "chat.py - OpenMascotAI" and seg.evidence == "e2" and seg.passes == 2
+    assert seg.subject == "observe.py"                  # 같은 구간 안에서 대상은 흔들리지 않는다
+    assert len(tl.segments) == 1
+
+
+def test_unknown_subject_is_filled_later_once():
+    tl = Timeline(now_fn=Clock())
+    tl.apply(_obs(subject="unknown"), CODE)
+    tl.apply(_obs(subject="observe.py"), CODE)
+    assert tl.current().subject == "observe.py"
+    tl.apply(_obs(subject="chat.py"), CODE)
+    assert tl.current().subject == "observe.py"
+
+
+def test_low_confidence_does_not_fill_subject():
+    tl = Timeline(now_fn=Clock())
+    tl.apply(_obs(subject="unknown"), CODE)
+    tl.apply(_obs(subject="guess", confidence="low"), CODE)   # verify가 unknown으로 내린다
+    assert tl.current().subject == "unknown"
+
+
+def test_same_as_previous_false_opens_new_segment():
+    clock = Clock()
+    tl = Timeline(now_fn=clock)
+    tl.apply(_obs(), CODE)
+    clock.advance(60)
+    assert tl.apply(_obs(activity="document", subject="README", same=False), CODE) is True
+    assert len(tl.segments) == 2
+    assert tl.previous().activity == "coding" and tl.previous().updated_at == datetime(2026, 9, 8, 14, 2, 0)
+    assert tl.current().activity == "document" and tl.current().started_at == datetime(2026, 9, 8, 14, 3, 0)
+
+
+def test_process_change_opens_new_segment_even_if_model_says_same():
+    tl = Timeline(now_fn=Clock())
+    tl.apply(_obs(), CODE)
+    chrome_obs = verify_observation(normalize_observation(
+        {"evidence": "e", "app": "x", "activity": "video", "subject": "영상", "confidence": "high",
+         "same_as_previous": True}), CHROME)
+    assert tl.apply(chrome_obs, CHROME) is True
+    assert tl.current().process == "chrome" and tl.current().app == "chrome"
+
+
+def test_process_compare_is_case_insensitive_and_skips_empty():
+    tl = Timeline(now_fn=Clock())
+    tl.apply(_obs(), CODE)
+    lower = FrameMeta("code", "t")
+    assert tl.apply(verify_observation(_obs(), lower), lower) is False
+    no_meta = FrameMeta()
+    assert tl.apply(verify_observation(_obs(), no_meta), no_meta) is False   # 메타 없음은 변경 증거가 아니다
+
+
+def test_segment_without_meta_uses_model_app():
+    tl = Timeline(now_fn=Clock())
+    obs = verify_observation(normalize_observation(
+        {"evidence": "e", "app": "Notepad", "activity": "document", "subject": "memo.txt",
+         "confidence": "high", "same_as_previous": False}), FrameMeta())
+    tl.apply(obs, FrameMeta())
+    assert tl.current().process == "" and tl.current().app == "Notepad"
+
+
+def test_segments_are_capped_at_20():
+    tl = Timeline(now_fn=Clock())
+    for i in range(25):
+        tl.apply(_obs(subject=f"s{i}", same=False), CODE)
+    assert len(tl.segments) == 20
+    assert tl.segments[0].subject == "s5" and tl.segments[-1].subject == "s24"
+
+
+def test_format_segment_and_previous_line():
+    clock = Clock()
+    tl = Timeline(now_fn=clock)
+    assert tl.previous_line() == "첫 관찰"
+    tl.apply(_obs(), CODE)
+    clock.advance(23 * 60)
+    tl.apply(_obs(), CODE)
+    assert format_segment(tl.current()) == "14:02~14:25 · Code · coding · observe.py"
+    assert tl.previous_line() == "14:02~14:25 · Code · coding · observe.py"   # 관찰 호출 시점의 '직전' = current
+
+
+def test_speak_lines_give_previous_and_current():
+    clock = Clock()
+    tl = Timeline(now_fn=clock)
+    assert tl.speak_lines() == ("없음", "없음")
+    tl.apply(_obs(), CODE)
+    assert tl.speak_lines() == ("없음", "14:02~14:02 · Code · coding · observe.py")
+    clock.advance(60)
+    tl.apply(_obs(activity="document", subject="README", same=False), CODE)
+    assert tl.speak_lines() == ("14:02~14:02 · Code · coding · observe.py",
+                                "14:03~14:03 · Code · document · README")

@@ -61,3 +61,75 @@ def verify_observation(obs: Observation, meta: FrameMeta) -> Observation:
     app = process if process else obs.app
     subject = UNKNOWN if obs.confidence == LOW else obs.subject
     return replace(obs, app=app, subject=subject)
+
+
+@dataclass
+class Segment:
+    """활동 구간 하나(스펙 §5-1). app은 표시용(메타가 있으면 프로세스명, 없으면 모델의 app)."""
+    started_at: datetime
+    updated_at: datetime
+    process: str
+    app: str
+    title: str
+    activity: str
+    subject: str
+    evidence: str
+    passes: int = 1
+
+
+def format_segment(seg: Segment) -> str:
+    """'14:02~14:25 · Code · coding · observe.py' — 관찰·발화 호출에 주는 한 줄."""
+    return (f"{seg.started_at:%H:%M}~{seg.updated_at:%H:%M} · {seg.app} · "
+            f"{seg.activity} · {seg.subject}")
+
+
+class Timeline:
+    """클라별 구간 목록. apply는 관찰 호출이 성공한 뒤에만 부른다(취소·타임아웃·JSON 실패는 부르지 않는다)."""
+
+    def __init__(self, now_fn: Callable[[], datetime] = datetime.now):
+        self._now = now_fn
+        self.segments: List[Segment] = []
+
+    def current(self) -> Optional[Segment]:
+        return self.segments[-1] if self.segments else None
+
+    def previous(self) -> Optional[Segment]:
+        return self.segments[-2] if len(self.segments) >= 2 else None
+
+    @staticmethod
+    def _process_changed(cur: Segment, meta: FrameMeta) -> bool:
+        """둘 다 프로세스명이 있고 서로 다를 때만(대소문자 무시) — ObserveGate._is_process_change와 같은 규칙."""
+        if not meta.process or not cur.process:
+            return False
+        return meta.process.lower() != cur.process.lower()
+
+    def apply(self, obs: Observation, meta: FrameMeta) -> bool:
+        """검증된 관찰을 반영한다. True면 새 구간이 열렸다(발화 후보)."""
+        now = self._now()
+        cur = self.current()
+        if cur is not None and not self._process_changed(cur, meta) and obs.same_as_previous:
+            cur.updated_at = now
+            cur.title = meta.title
+            cur.evidence = obs.evidence
+            cur.passes += 1
+            if cur.subject == UNKNOWN and obs.subject != UNKNOWN:
+                cur.subject = obs.subject
+            return False
+        self.segments.append(Segment(
+            started_at=now, updated_at=now, process=meta.process, app=obs.app, title=meta.title,
+            activity=obs.activity, subject=obs.subject, evidence=obs.evidence, passes=1,
+        ))
+        if len(self.segments) > MAX_SEGMENTS:
+            del self.segments[:len(self.segments) - MAX_SEGMENTS]
+        return True
+
+    def previous_line(self) -> str:
+        """관찰 호출용 [직전 구간] 한 줄. 이번 프레임은 아직 반영 전이므로 current가 곧 직전이다."""
+        cur = self.current()
+        return format_segment(cur) if cur is not None else "첫 관찰"
+
+    def speak_lines(self):
+        """발화 호출용 ([직전 활동], [지금 활동]) — apply 뒤에 부른다."""
+        prev, cur = self.previous(), self.current()
+        return (format_segment(prev) if prev is not None else "없음",
+                format_segment(cur) if cur is not None else "없음")
