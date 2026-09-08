@@ -23,6 +23,13 @@ def test_accept_query_rejects_short_numeric_long_and_stopwords():
     assert accept_query("YouTube Shorts") == "YouTube Shorts"     # 흔한 단어 + 다른 단어는 통과
 
 
+def test_accept_query_strips_quotes_and_rejects_all_stopword_tokens():
+    assert accept_query('"ONIMUSHA"') == "ONIMUSHA"
+    assert accept_query("YouTube - Chrome") == ""                 # 토큰 전부 STOPWORDS면 거절
+    assert accept_query("메모장") == "" and accept_query("Steam") == ""
+    assert accept_query("YouTube Shorts") == "YouTube Shorts"
+
+
 # ── 캐시 ──────────────────────────────────────────────────────────────────────
 
 def test_cache_is_lru_200_and_stores_failures():
@@ -78,6 +85,17 @@ def test_lookup_swallows_search_exception():
     def boom(q, *a, **k):
         raise OSError("net")
     assert lookup("ONIMUSHA", cache=LookupCache(), search_fn=boom, summarize_fn=lambda q, t: "x") == ""
+
+
+def test_lookup_transient_failure_is_not_cached():
+    cache = LookupCache()
+    calls = []
+    def search_timeout(q, *a, **k):
+        calls.append(q)
+        return False, "timeout"
+    assert lookup("ONIMUSHA", cache=cache, search_fn=search_timeout, summarize_fn=lambda q, t: "x") == ""
+    assert lookup("ONIMUSHA", cache=cache, search_fn=search_timeout, summarize_fn=lambda q, t: "x") == ""
+    assert calls == ["ONIMUSHA", "ONIMUSHA"] and cache.get("ONIMUSHA") is None    # 캐시 안 됨 — 다시 검색
 
 
 def test_note_is_capped_at_120_and_whitespace_folded():
