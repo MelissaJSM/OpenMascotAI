@@ -14,7 +14,7 @@ import Core.server.audio_store as audio_store
 import Core.server.handlers as handlers
 import Core.runtime.server_config as server_config
 from Core.server.frame_gate import compute_dhash
-from Core.server.observe_gate import FrameMeta, GateConfig, ObserveGate, SpeakGate
+from Core.server.observe_gate import FrameMeta, GateConfig, ObserveGate
 from Core.server.observe_timeline import Timeline
 from Core.server.stream_session import bg_sessions
 
@@ -38,8 +38,9 @@ def _fresh_state(last_hash=None, **overrides):
         "recent_utterances": deque(maxlen=5),
         "is_processing": False,
         "gate": gate,
-        "speak_gate": SpeakGate(),
         "timeline": Timeline(),
+        "last_spoken": {"at": None, "text": ""},
+        "speak_stats": {"asked": 0, "declined": 0, "spoken": 0},
     }
     state.update(overrides)
     return state
@@ -233,14 +234,17 @@ def test_new_segment_calls_speak_and_sends_utterance(observe_env, monkeypatch, c
     assert "· Code · coding · observe.py" in speak["user_input"] and "[현재 시간]" in speak["user_input"]
     assert state["timeline"].current().activity == "coding" and state["timeline"].current().app == "Code"
     assert list(state["recent_utterances"]) == ["오, 코드 짜시네요!"]
-    assert state["speak_gate"].budget_remaining(GateConfig()) == 7
+    assert state["last_spoken"]["text"] == "오, 코드 짜시네요!" and state["last_spoken"]["at"] is not None
+    assert state["speak_stats"] == {"asked": 1, "declined": 0, "spoken": 1}
     assert state["gate"].last_hash is not None and state["is_processing"] is False
     assert not os.path.exists(observe_env.image_path)
     res = ws.sent[0]
     assert res["op"] == "observe_result" and res["should_speak"] is True
     assert res["llm_response"] == "오, 코드 짜시네요!" and res["emotion"] == "Neutral"
     assert "Observe seg[c1]: new act=coding app=Code/Code subj=observe.py conf=high same=False" in caplog.text
-    assert "speak=True" in caplog.text and "reason=spoken" in caplog.text
+    assert "speak=spoken" in caplog.text and "reason=spoken" in caplog.text
+    assert "level=normal since_last=-" in caplog.text
+    assert "Observe speak[c1]: asked=1 declined=0 spoken=1" in caplog.text
 
 
 def test_continued_segment_skips_speak(observe_env, monkeypatch, caplog):
@@ -261,29 +265,30 @@ def test_continued_segment_skips_speak(observe_env, monkeypatch, caplog):
     assert "Observe seg[c1]: cont " in caplog.text
 
 
-def test_budget_exhausted_updates_timeline_but_skips_speak(observe_env, monkeypatch, caplog):
+def test_no_floor_between_new_segments_every_change_asks_character(observe_env, monkeypatch, caplog):
+    """바닥 간격·상한이 없다 — 창을 번갈아 써서 새 구간이 연속으로 와도 매번 캐릭터에게 묻는다(스펙 §2)."""
     seen = []
     _two_stage_llm(monkeypatch, seen=seen)
     state = _fresh_state()
-    state["speak_gate"].commit(GateConfig())                     # 방금 발화 → 쿨다운
     handlers.client_states["c1"] = state
     caplog.set_level(logging.INFO, logger="server.handlers")
-    ws = FakeWebSocket()
-    _run(ws, {"image_id": observe_env.image_id, "process": "Code", "title": "a"})
-    assert [kw["inputType"] for kw in seen] == [OBSERVE]
-    assert ws.sent[0]["should_speak"] is False and ws.sent[0]["reason"] == "gated:budget"
-    assert state["timeline"].current() is not None and state["gate"].last_hash is not None
-    assert "budget=7/8" in caplog.text
+    _run(FakeWebSocket(), {"image_id": observe_env.image_id, "process": "Code", "title": "a"})
+    _write_changed_frame(observe_env.image_path)
+    _run(FakeWebSocket(), {"image_id": observe_env.image_id, "process": "chrome", "title": "YouTube"})
+    assert [kw["inputType"] for kw in seen] == [OBSERVE, SPEAK, OBSERVE, SPEAK]
+    assert state["speak_stats"]["asked"] == 2 and state["speak_stats"]["spoken"] == 2
+    assert "gated:budget" not in caplog.text
 
 
-def test_speak_declined_with_empty_utterance_does_not_consume_budget(observe_env, monkeypatch):
+def test_speak_declined_with_empty_utterance_keeps_last_spoken(observe_env, monkeypatch):
     _two_stage_llm(monkeypatch, speak='{"utterance": ""}')
     state = _fresh_state()
     handlers.client_states["c1"] = state
     ws = FakeWebSocket()
     _run(ws, {"image_id": observe_env.image_id, "process": "Code", "title": "a"})
     assert ws.sent[0]["should_speak"] is False and ws.sent[0]["reason"] == "declined"
-    assert state["speak_gate"].budget_remaining(GateConfig()) == 8
+    assert state["last_spoken"]["at"] is None
+    assert state["speak_stats"] == {"asked": 1, "declined": 1, "spoken": 0}
     assert list(state["recent_utterances"]) == []
     assert state["timeline"].current() is not None
 
@@ -295,7 +300,8 @@ def test_speak_failure_keeps_timeline_and_budget(observe_env, monkeypatch):
     ws = FakeWebSocket()
     _run(ws, {"image_id": observe_env.image_id, "process": "Code", "title": "a"})
     assert ws.sent[0]["should_speak"] is False and ws.sent[0]["reason"] == "error:speak"
-    assert state["speak_gate"].budget_remaining(GateConfig()) == 8
+    assert state["last_spoken"]["at"] is None
+    assert state["speak_stats"]["asked"] == 1 and state["speak_stats"]["spoken"] == 0
     assert state["timeline"].current() is not None and state["gate"].last_hash is not None
 
 
@@ -344,7 +350,7 @@ def test_unknown_activity_new_segment_skips_speak(observe_env, monkeypatch):
     _run(ws, {"image_id": observe_env.image_id})
     assert [kw["inputType"] for kw in seen] == [OBSERVE]
     assert ws.sent[0]["should_speak"] is False and ws.sent[0]["reason"] == "unknown"
-    assert state["timeline"].current() is not None and state["speak_gate"].budget_remaining(GateConfig()) == 8
+    assert state["timeline"].current() is not None and state["last_spoken"]["at"] is None
 
 
 def test_speak_records_background_event(observe_env, monkeypatch):
@@ -357,6 +363,58 @@ def test_speak_records_background_event(observe_env, monkeypatch):
     handlers.client_states["c1"] = _fresh_state()
     _run(FakeWebSocket(), {"image_id": observe_env.image_id})
     assert logged == [(handlers.observe.memory.BACKGROUND_EVENT_USER, "오, 코드 짜시네요!", "Neutral")]
+
+
+# ── 발화 적극성·마지막 발화 (스펙 2026-09-08 speak-level §3-2·§3-3) ───────────
+
+def test_speak_level_from_packet_reaches_speak_call_and_log(observe_env, monkeypatch, caplog):
+    seen = []
+    _two_stage_llm(monkeypatch, seen=seen)
+    handlers.client_states["c1"] = _fresh_state()
+    caplog.set_level(logging.INFO, logger="server.handlers")
+    _run(FakeWebSocket(), {"image_id": observe_env.image_id, "speak_level": " Quiet "})
+    assert seen[1]["speak_level"] == "quiet"
+    assert "level=quiet" in caplog.text
+
+
+@pytest.mark.parametrize("raw", [None, "", "loud", 3])
+def test_speak_level_defaults_to_normal(observe_env, monkeypatch, raw):
+    seen = []
+    _two_stage_llm(monkeypatch, seen=seen)
+    handlers.client_states["c1"] = _fresh_state()
+    data = {"image_id": observe_env.image_id}
+    if raw is not None:
+        data["speak_level"] = raw
+    _run(FakeWebSocket(), data)
+    assert seen[1]["speak_level"] == "normal"
+
+
+def test_last_utterance_block_is_none_on_first_speak_and_elapsed_afterwards(observe_env, monkeypatch):
+    seen = []
+    _two_stage_llm(monkeypatch, seen=seen)
+    state = _fresh_state()
+    handlers.client_states["c1"] = state
+    _run(FakeWebSocket(), {"image_id": observe_env.image_id, "process": "Code", "title": "a"})
+    assert "[마지막 발화]\n없음" in seen[1]["user_input"]
+    assert seen[1]["user_input"].index("[지금 활동]") < seen[1]["user_input"].index("[마지막 발화]") \
+        < seen[1]["user_input"].index("[현재 시간]")
+    state["last_spoken"]["at"] -= 192.0                      # 3분 12초 전에 말한 것처럼
+    _write_changed_frame(observe_env.image_path)
+    _run(FakeWebSocket(), {"image_id": observe_env.image_id, "process": "chrome", "title": "b"})
+    assert "[마지막 발화]\n3분 12초 전: '오, 코드 짜시네요!'" in seen[3]["user_input"]
+
+
+def test_since_text_formats():
+    f = handlers.observe._since_text
+    assert f(0) == "0초 전" and f(59.4) == "59초 전" and f(60) == "1분 0초 전" and f(192.6) == "3분 12초 전"
+
+
+def test_last_spoken_updates_only_when_spoken(observe_env, monkeypatch):
+    _two_stage_llm(monkeypatch, speak='{"utterance": ""}')
+    state = _fresh_state()
+    handlers.client_states["c1"] = state
+    _run(FakeWebSocket(), {"image_id": observe_env.image_id})
+    assert state["last_spoken"] == {"at": None, "text": ""}
 
 
 # ── 관찰 호출 실패 ─────────────────────────────────────────────────────────────
@@ -415,7 +473,7 @@ def test_cancel_after_observe_updates_timeline_but_skips_speak(observe_env, monk
     assert [kw["inputType"] for kw in seen] == [OBSERVE]
     assert ws.sent[0]["reason"] == "superseded"
     assert state["timeline"].current() is not None and state["gate"].last_hash is not None
-    assert state["speak_gate"].budget_remaining(GateConfig()) == 8
+    assert state["last_spoken"]["at"] is None
 
 
 def test_cancel_during_speak_discards_utterance(observe_env, monkeypatch):
@@ -433,7 +491,7 @@ def test_cancel_during_speak_discards_utterance(observe_env, monkeypatch):
     ws = FakeWebSocket()
     _run(ws, {"image_id": observe_env.image_id}, conn_key="c1:k")
     assert ws.sent[0]["reason"] == "superseded" and tts == []
-    assert list(state["recent_utterances"]) == [] and state["speak_gate"].budget_remaining(GateConfig()) == 8
+    assert list(state["recent_utterances"]) == [] and state["last_spoken"]["at"] is None
     assert state["timeline"].current() is not None
 
 
@@ -457,7 +515,7 @@ def test_cancel_during_tts_discards_utterance_and_budget(observe_env, monkeypatc
     ws = FakeWebSocket()
     _run(ws, {"image_id": observe_env.image_id}, conn_key="c1:k")
     assert ws.sent[0]["reason"] == "superseded" and ws.sent[0]["should_speak"] is False
-    assert state["speak_gate"].budget_remaining(GateConfig()) == 8
+    assert state["last_spoken"]["at"] is None
     assert list(state["recent_utterances"]) == [] and logged == []
     assert state["timeline"].current() is not None
 
@@ -471,7 +529,7 @@ def test_speak_cancelled_exception_sends_superseded(observe_env, monkeypatch):
     ws = FakeWebSocket()
     _run(ws, {"image_id": observe_env.image_id}, conn_key="c1:k")
     assert ws.sent[0]["reason"] == "superseded"
-    assert state["timeline"].current() is not None and state["speak_gate"].budget_remaining(GateConfig()) == 8
+    assert state["timeline"].current() is not None and state["last_spoken"]["at"] is None
 
 
 def test_bg_session_registered_during_llm_and_released_after(observe_env, monkeypatch):
@@ -548,12 +606,12 @@ def test_without_conn_key_still_works(observe_env, monkeypatch):
 
 
 def test_state_created_for_legacy_state_dict(observe_env, monkeypatch):
-    """gate·speak_gate·timeline 키가 없는 옛 상태 dict에도 세 객체를 붙여 동작한다. memo 키는 더 쓰지 않는다."""
+    """gate·timeline·발화 상태 키가 없는 옛 상태 dict에도 붙여서 동작한다. memo 키는 더 쓰지 않는다."""
     _two_stage_llm(monkeypatch)
     handlers.client_states["c1"] = {"memo": "", "recent_utterances": deque(maxlen=5), "is_processing": False}
     _run(FakeWebSocket(), {"image_id": observe_env.image_id})
     st = handlers.client_states["c1"]
-    assert isinstance(st["gate"], ObserveGate) and isinstance(st["speak_gate"], SpeakGate)
+    assert isinstance(st["gate"], ObserveGate) and "last_spoken" in st and "speak_stats" in st
     assert isinstance(st["timeline"], Timeline) and st["timeline"].current() is not None
     assert "memo" not in handlers.observe._get_state("c2")
 

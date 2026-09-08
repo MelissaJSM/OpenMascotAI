@@ -1,8 +1,9 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/server/handlers/observe.py
 # WebSocket op "observe" — 프레임 게이트(프로세스 변경 → 동적 창 → dHash) → 관찰 호출(중립·LoRA 0)
-# → 검증·구간 타임라인 → 새 구간이면 발화 게이트 → 발화 호출(페르소나) → TTS → observe_result.
-# 스펙 2026-09-02(observe-gate) §3-4, 2026-09-08(observe-pipeline-v2) §3·§6-6.
+# → 검증·구간 타임라인 → 새 구간이면 발화 호출(페르소나, 적극성 단계·마지막 발화 참고) → TTS → observe_result.
+# 스펙 2026-09-02(observe-gate) §3-4, 2026-09-08(observe-pipeline-v2) §3·§6-6,
+# 2026-09-08(observe-speak-level) §3.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import json
@@ -20,12 +21,13 @@ import Core.ai.memory as memory
 import Core.runtime.server_config as server_config
 from Core.ai.emotion_analyzer import analyze_emotion
 from Core.ai.llm_handler import generate_llm_response, InputTypeValue, LLMCancelled
+from Core.ai.llm_prompts import SPEAK_LEVELS
 from Core.ai.tts_client import text_to_speech
 from Core.server.audio_store import TEMP_IMAGE_PATH, store_wav
 from Core.server.connection import client_states
 from Core.server.frame_gate import compute_dhash
 from Core.server.handlers.common import cleanup_temp_images, record_log, send_bg_superseded
-from Core.server.observe_gate import Decision, FrameMeta, GateConfig, ObserveGate, SpeakGate
+from Core.server.observe_gate import Decision, FrameMeta, GateConfig, ObserveGate
 from Core.server.observe_timeline import (
     UNKNOWN, Observation, Timeline, normalize_observation, verify_observation,
 )
@@ -38,10 +40,32 @@ _MAX_TITLE_LEN = 200
 _LLM_TIMEOUT_SEC = 30.0
 # 클라 관찰 워치독 60초 안에 관찰 30s + 발화 + TTS가 들어가야 한다 — 발화는 텍스트 전용 256토큰이라 더 짧게 잡는다.
 _SPEAK_TIMEOUT_SEC = 15.0
+_DEFAULT_SPEAK_LEVEL = "normal"
+
+
+def _speak_level(data: dict) -> str:
+    """관찰 패킷의 speak_level(quiet|normal|active). 없거나 목록 밖이면 normal — 구 클라 호환(스펙 speak-level §3-2)."""
+    raw = data.get("speak_level")
+    level = str(raw).strip().lower() if isinstance(raw, str) else ""
+    return level if level in SPEAK_LEVELS else _DEFAULT_SPEAK_LEVEL
+
+
+def _since_text(seconds: float) -> str:
+    """[마지막 발화] 경과 표기 — 60초 미만 'N초 전', 그 외 'M분 S초 전'."""
+    s = int(seconds)
+    return f"{s}초 전" if s < 60 else f"{s // 60}분 {s % 60}초 전"
+
+
+def _new_last_spoken() -> dict:
+    return {"at": None, "text": ""}
+
+
+def _new_speak_stats() -> dict:
+    return {"asked": 0, "declined": 0, "spoken": 0}
 
 
 def _get_state(client_id: str) -> dict:
-    """클라별 관찰 상태. 키가 없는 옛 dict(재접속 전 잔존·구 테스트)에는 게이트·타임라인을 붙인다.
+    """클라별 관찰 상태. 키가 없는 옛 dict(재접속 전 잔존·구 테스트)에는 게이트·타임라인·마지막 발화를 붙인다.
     memo(구 롤링 서술)는 더 쓰지 않는다 — 타임라인이 대신한다(스펙 2026-09-08 §3)."""
     state = client_states.get(client_id)
     if state is None:
@@ -53,8 +77,10 @@ def _get_state(client_id: str) -> dict:
     # setdefault가 아니라 in 검사로 — 매 틱마다 버려질 객체를 새로 만들지 않는다.
     if "gate" not in state:
         state["gate"] = ObserveGate()                # 프레임 게이트·last_hash (연결 수명, 스펙 §5-3)
-    if "speak_gate" not in state:
-        state["speak_gate"] = SpeakGate()            # 발화 예산
+    if "last_spoken" not in state:
+        state["last_spoken"] = _new_last_spoken()    # 마지막으로 실제 발화한 시각·내용
+    if "speak_stats" not in state:
+        state["speak_stats"] = _new_speak_stats()    # asked/declined/spoken 카운터(실측용)
     if "timeline" not in state:
         state["timeline"] = Timeline()               # 구간 타임라인
     if "recent_utterances" not in state:
@@ -70,18 +96,25 @@ def _frame_meta(data: dict) -> FrameMeta:
     return FrameMeta(process=process, title=title)
 
 
-def _log_gate(client_id: str, decision: Decision, meta: FrameMeta, speak_gate: SpeakGate,
-              cfg: GateConfig, llm_ms=None, speak_ms=None, speak=None, reason=None) -> None:
-    """틱 로그 한 줄(스펙 2026-09-02 §3-5) — 임계값·예산 튜닝 근거.
+def _log_gate(client_id: str, decision: Decision, meta: FrameMeta, level: str, since_last,
+              llm_ms=None, speak_ms=None, speak=None, reason=None) -> None:
+    """틱 로그 한 줄(스펙 2026-09-02 §3-5, 2026-09-08 speak-level §3-4) — 임계값·수다 정도 튜닝 근거.
     관찰 호출(llm)과 발화 호출(speak_llm)의 소요는 따로 찍는다 — 두 호출의 비용을 나눠 봐야 한다."""
     dist = "-" if decision.distance is None else decision.distance
     proc = meta.process or "-"
     llm = "-" if llm_ms is None else f"{llm_ms:.0f}ms"
     spk_llm = "-" if speak_ms is None else f"{speak_ms:.0f}ms"
     spk = "-" if speak is None else speak
+    since = "-" if since_last is None else f"{since_last:.0f}s"
     logger.info(f"👀 Observe gate[{client_id}]: {decision.action}/{decision.rule} dist={dist} "
-                f"proc={proc} budget={speak_gate.budget_remaining(cfg)}/{cfg.speak_max_per_hour} "
+                f"proc={proc} level={level} since_last={since} "
                 f"llm={llm} speak_llm={spk_llm} speak={spk} reason={reason or '-'}")
+
+
+def _log_speak_stats(client_id: str, stats: dict) -> None:
+    """발화 카운터 한 줄 — 단계별 수다 정도를 실측으로 본다(스펙 speak-level §3-4·§5)."""
+    logger.info(f"👀 Observe speak[{client_id}]: asked={stats['asked']} "
+                f"declined={stats['declined']} spoken={stats['spoken']}")
 
 
 def _log_segment(client_id: str, is_new: bool, raw: Observation, verified: Observation, llm_ms: float) -> None:
@@ -93,7 +126,7 @@ def _log_segment(client_id: str, is_new: bool, raw: Observation, verified: Obser
 
 
 async def _send_gated(websocket: WebSocket, reason: str) -> None:
-    """no-op 결과(게이트 폐기·실패·이어짐·예산 없음·거부) — 클라의 관찰 잠금(_isObservingBusy)을 즉시 풀어 주기를 유지한다."""
+    """no-op 결과(게이트 폐기·실패·이어짐·거부) — 클라의 관찰 잠금(_isObservingBusy)을 즉시 풀어 주기를 유지한다."""
     try:
         await websocket.send_json({
             "op": "observe_result", "should_speak": False, "llm_response": None,
@@ -123,8 +156,10 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
 
     state = _get_state(client_id)
     gate: ObserveGate = state["gate"]
-    speak_gate: SpeakGate = state["speak_gate"]
     timeline: Timeline = state["timeline"]
+    last_spoken: dict = state["last_spoken"]
+    stats: dict = state["speak_stats"]
+    level = _speak_level(data)
 
     # [Gate 0] 처리 중이면 이번 프레임은 조용히 폐기(같은 client_id 중복 연결 방어).
     if state.get("is_processing"):
@@ -160,9 +195,11 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
             await reply_noop("error:gate")
             return
 
+        since_last = None if last_spoken["at"] is None else max(0.0, time.monotonic() - last_spoken["at"])
+
         def log(reason=None, **kw):
-            """틱 로그 — 앞 다섯 인자(클라·판정·메타·예산·설정)는 이 틱 내내 같다."""
-            _log_gate(client_id, decision, meta, speak_gate, cfg, reason=reason, **kw)
+            """틱 로그 — 앞 다섯 인자(클라·판정·메타·적극성 단계·마지막 발화 경과)는 이 틱 내내 같다."""
+            _log_gate(client_id, decision, meta, level, since_last, reason=reason, **kw)
 
         if not decision.passed:
             log()
@@ -221,24 +258,23 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
             await reply_superseded()
             return
         if not is_new:
-            log("continued", llm_ms=llm_ms, speak=False)
+            log("continued", llm_ms=llm_ms)
             await reply_noop("continued")
             return
         if verified.activity == UNKNOWN:
             # 판독 불가(전부 unknown)는 기록만 하고 말을 걸지 않는다 — 화면에 없는 것을 말하지 않는다(Task 3 리뷰 반영)
-            log("unknown", llm_ms=llm_ms, speak=False)
+            log("unknown", llm_ms=llm_ms)
             await reply_noop("unknown")
             return
-        if not speak_gate.allow(cfg):
-            log("gated:budget", llm_ms=llm_ms, speak=False)
-            await reply_noop("gated:budget")
-            return
 
-        # [발화 호출] 페르소나·LoRA 유지, 텍스트 전용(§6-2·§6-3)
+        # [발화 호출] 페르소나·LoRA 유지, 텍스트 전용(§6-2·§6-3). 말할지 말지는 캐릭터가 정한다 —
+        # 적극성 단계와 [마지막 발화]가 그 판단 재료다(스펙 speak-level §3-3).
         prev_line, cur_line = timeline.speak_lines()
+        last_line = "없음" if last_spoken["at"] is None else f"{_since_text(since_last)}: '{last_spoken['text']}'"
         speak_input = (
             f"[직전 활동]\n{prev_line}\n\n"
             f"[지금 활동]\n{cur_line}\n\n"
+            f"[마지막 발화]\n{last_line}\n\n"
             f"[현재 시간]\n{now_str}"
         )
         history = [{"role": "assistant", "content": u} for u in state["recent_utterances"]]
@@ -246,15 +282,17 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
         def run_speak():
             return generate_llm_response(
                 user_input=speak_input, recent_conversation=history,
-                inputType=InputTypeValue.OBSERVE_SPEAK, emotion="", image_paths=None, cancel=cancel_ev)
+                inputType=InputTypeValue.OBSERVE_SPEAK, emotion="", image_paths=None, cancel=cancel_ev,
+                speak_level=level)
 
+        stats["asked"] += 1
         speak_started = time.perf_counter()
         speak_ms = None                   # 발화 호출이 끝나야 채워진다(타임아웃이면 계속 None)
         try:
             speak_raw = await asyncio.wait_for(asyncio.to_thread(run_speak), timeout=_SPEAK_TIMEOUT_SEC)
         except asyncio.TimeoutError:
-            logger.warning(f"⚠️ Observe: 발화 LLM 타임아웃 ({_SPEAK_TIMEOUT_SEC:.0f}초). 발화 생략, 예산 미차감.")
-            log("error:speak", llm_ms=llm_ms, speak_ms=speak_ms, speak=False)
+            logger.warning(f"⚠️ Observe: 발화 LLM 타임아웃 ({_SPEAK_TIMEOUT_SEC:.0f}초). 발화 생략, 마지막 발화 미갱신.")
+            log("error:speak", llm_ms=llm_ms, speak_ms=speak_ms, speak="asked")
             await reply_noop("error:speak")
             return
         except LLMCancelled:
@@ -270,18 +308,20 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
         speak_res = _parse_json_object(speak_raw)
         if speak_res is None:
             logger.warning(f"⚠️ Observe: 발화 JSON 파싱 실패. 발화 생략. Raw: {str(speak_raw)[:80]}")
-            log("error:speak", llm_ms=llm_ms, speak_ms=speak_ms, speak=False)
+            log("error:speak", llm_ms=llm_ms, speak_ms=speak_ms, speak="asked")
             await reply_noop("error:speak")
             return
         utterance = str(speak_res.get("utterance") or "").strip()
         if not utterance:
-            log("declined", llm_ms=llm_ms, speak_ms=speak_ms, speak=False)
+            stats["declined"] += 1
+            log("declined", llm_ms=llm_ms, speak_ms=speak_ms, speak="declined")
+            _log_speak_stats(client_id, stats)
             await reply_noop("declined")
             return
 
-        # [뒤처리] 감정 → TTS → 취소 재확인 → 예산 차감·로그 → 전송 → 최근 발화 → BackgroundEvent.
-        # 예산 차감을 TTS 뒤로 미루는 이유: TTS가 도는 동안 사용자가 말을 걸면 이 발화는 버려지므로
-        # 예산·최근 발화·BackgroundEvent 어느 것도 남기면 안 된다.
+        # [뒤처리] 감정 → TTS → 취소 재확인 → 마지막 발화 갱신·로그 → 전송 → 최근 발화 → BackgroundEvent.
+        # 마지막 발화 갱신을 TTS 뒤로 미루는 이유: TTS가 도는 동안 사용자가 말을 걸면 이 발화는 버려지므로
+        # 마지막 발화·최근 발화·BackgroundEvent 어느 것도 남기면 안 된다.
         def synth_tts(text, emo):
             tts_text = re.sub(r'[^\u0000-\uFFFF]', '', text)
             return text_to_speech(tts_text, emo)
@@ -303,13 +343,16 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
                 logger.warning(f"⚠️ Observe TTS Error: {e}")
 
         if cancel_ev.is_set():
-            # TTS가 도는 사이에 사용자가 말을 걸었다 — 예산·최근 발화·BackgroundEvent 어디에도 남기지 않는다
+            # TTS가 도는 사이에 사용자가 말을 걸었다 — 마지막 발화·최근 발화·BackgroundEvent 어디에도 남기지 않는다
             logger.info(f"👀 Observe[{client_id}]: 사용자 chat에 양보 — 발화 결과 폐기(TTS 뒤)")
             await reply_superseded()
             return
 
-        speak_gate.commit(cfg)
-        log("spoken", llm_ms=llm_ms, speak_ms=speak_ms, speak=True)
+        last_spoken["at"] = time.monotonic()
+        last_spoken["text"] = utterance
+        stats["spoken"] += 1
+        log("spoken", llm_ms=llm_ms, speak_ms=speak_ms, speak="spoken")
+        _log_speak_stats(client_id, stats)
         state["recent_utterances"].append(utterance)
 
         try:
