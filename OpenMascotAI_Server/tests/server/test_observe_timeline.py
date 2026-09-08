@@ -321,6 +321,13 @@ def test_store_get_returns_same_timeline_and_peek_does_not_create():
     assert store.peek("c2") is None
 
 
+def test_store_put_registers_existing_timeline_as_mru():
+    store = TimelineStore(now_fn=Clock())
+    tl = Timeline(now_fn=Clock())
+    store.put("c1", tl)
+    assert store.peek("c1") is tl and store.get("c1") is tl
+
+
 def test_store_is_lru_capped_at_50():
     store = TimelineStore(now_fn=Clock())
     for i in range(50):

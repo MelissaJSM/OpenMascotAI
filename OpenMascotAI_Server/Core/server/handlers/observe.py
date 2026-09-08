@@ -31,7 +31,7 @@ from Core.server.frame_gate import compute_dhash
 from Core.server.handlers.common import cleanup_temp_images, record_log, send_bg_superseded
 from Core.server.observe_gate import Decision, FrameMeta, GateConfig, ObserveGate
 from Core.server.observe_timeline import (
-    UNKNOWN, Observation, Timeline, normalize_observation, verify_observation, timeline_store,
+    UNKNOWN, Observation, Timeline, timeline_store, normalize_observation, verify_observation,
 )
 from Core.server.stream_session import bg_sessions
 
@@ -85,9 +85,12 @@ def _get_state(client_id: str) -> dict:
         state["last_spoken"] = _new_last_spoken()    # 마지막으로 실제 발화한 시각·내용
     if "speak_stats" not in state:
         state["speak_stats"] = _new_speak_stats()    # asked/declined/spoken 카운터(실측용)
-    if "timeline" not in state:
-        # 저장소가 서버 수명·클라 재접속을 잇는다(스펙 2026-09-08 quiet-observe §3-1)
-        state["timeline"] = timeline_store.get(client_id)
+    # 매 틱 저장소에서 다시 얻는다(in 검사로 건너뛰지 않는다) — 저장소가 서버 수명·클라 재접속을
+    # 잇고(스펙 2026-09-08 quiet-observe §3-1), LRU가 매 틱 최신화되어 축출 뒤 고아 참조를 막는다.
+    # 저장소에 아직 없는데 state에는 있으면(테스트 등이 직접 심은 객체) 그 객체를 저장소에 등록한다.
+    if timeline_store.peek(client_id) is None and state.get("timeline") is not None:
+        timeline_store.put(client_id, state["timeline"])
+    state["timeline"] = timeline_store.get(client_id)
     if "recent_utterances" not in state:
         state["recent_utterances"] = deque(maxlen=5)
     return state

@@ -422,6 +422,7 @@ def test_silent_level_records_segment_but_never_asks(observe_env, monkeypatch, c
     assert state["timeline"].current() is not None
     assert state["speak_stats"] == {"asked": 0, "declined": 0, "spoken": 0}
     assert "level=silent" in caplog.text and "speak=silent" in caplog.text
+    assert "Observe speak[" not in caplog.text
 
 
 def test_last_utterance_block_is_none_on_first_speak_and_elapsed_afterwards(observe_env, monkeypatch):

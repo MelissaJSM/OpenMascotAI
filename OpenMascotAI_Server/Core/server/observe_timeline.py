@@ -196,6 +196,14 @@ class TimelineStore:
             self._timelines.move_to_end(client_id)
         return tl
 
+    def put(self, client_id: str, timeline: Timeline) -> None:
+        """이미 있는 Timeline 객체를 이 client_id로 등록한다(LRU 최신으로) — 핸들러가 state에 직접
+        심긴 객체(테스트 등)를 저장소와 맞출 때 쓴다. get과 같은 LRU 상한을 지킨다."""
+        self._timelines[client_id] = timeline
+        self._timelines.move_to_end(client_id)
+        while len(self._timelines) > self.MAX_CLIENTS:
+            self._timelines.popitem(last=False)
+
     def clear(self) -> None:
         """테스트용 — 저장된 타임라인을 모두 지운다."""
         self._timelines.clear()
