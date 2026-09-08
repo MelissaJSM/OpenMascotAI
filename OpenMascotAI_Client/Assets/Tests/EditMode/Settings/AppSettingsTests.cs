@@ -50,6 +50,9 @@ namespace OpenMascotAI.Settings.Tests
             low.UpgradeSchema();
             Assert.AreEqual("High", low.desktop.realTalkPixel);
             Assert.AreEqual(4, low.version);
+            low.UpgradeSchema();                                   // 멱등 — 두 번 돌아도 값·버전이 그대로다
+            Assert.AreEqual("High", low.desktop.realTalkPixel);
+            Assert.AreEqual(4, low.version);
 
             var medium = JsonUtility.FromJson<AppSettings>("{\"version\":3,\"desktop\":{\"realTalkPixel\":\"Medium\"}}");
             medium.UpgradeSchema();

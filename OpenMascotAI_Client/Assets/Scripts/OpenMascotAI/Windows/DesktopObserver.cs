@@ -147,7 +147,7 @@ namespace OpenMascotAI.Windows
             }
             else
             {
-                _lowResSize = (int)UISettingEnums.RealtimePixelEnums.Low; // 기본값
+                _lowResSize = (int)UISettingEnums.RealtimePixelEnums.High; // 기본값 (스펙 2026-09-08 §7: Low·Medium은 판독 불가 수준)
             }
 
             if (showDebugLog)
