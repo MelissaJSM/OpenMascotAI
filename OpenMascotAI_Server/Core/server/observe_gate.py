@@ -1,7 +1,8 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/server/observe_gate.py
-# 화면 관찰 틱 게이트 — 발화 예산 → 프로세스 변경 → 동적 창 쿨다운 → dHash 순으로
-# LLM 호출 여부를 정한다(스펙 2026-09-02 §3). 순수 파이썬: I/O·asyncio·PIL 의존 없음.
+# 화면 관찰 게이트 두 개(스펙 2026-09-02 §3, 2026-09-08 §6-1). 순수 파이썬: I/O·asyncio·PIL 의존 없음.
+#  - ObserveGate(프레임 게이트): 프로세스 변경 → 동적 창 쿨다운 → dHash 순으로 관찰 LLM 호출 여부를 정한다.
+#  - SpeakGate(발화 게이트): 쿨다운·시간당 상한 — 새 구간이 열렸을 때 발화 호출 여부를 정한다.
 # 시간은 now_fn으로 주입한다(테스트). 단일 연결에서 직렬로 호출되므로 잠금은 두지 않는다.
 # ──────────────────────────────────────────────────────────────────────────────
 import time
@@ -56,7 +57,7 @@ class FrameMeta:
 @dataclass(frozen=True)
 class Decision:
     action: str                          # "pass" | "drop"
-    rule: str                            # "budget" | "process_change" | "dynamic_cooldown" | "hash" | "pass"
+    rule: str                            # "process_change" | "dynamic_cooldown" | "hash" | "pass"
     distance: Optional[int] = None       # 직전 해시와 비교했을 때만
     current_hash: Optional[int] = None   # pass면 항상 채워진다(commit에 그대로 넘긴다)
 
@@ -79,25 +80,7 @@ class ObserveGate:
         self._now = now_fn
         self.last_hash: Optional[int] = None       # 직전 '처리된' 프레임의 dHash
         self.last_process: Optional[str] = None    # 직전 '처리된' 프레임의 프로세스명
-        self._speak_times: deque = deque()         # 최근 발화 시각 (1시간 슬라이딩)
         self._windows: "OrderedDict[str, _WindowState]" = OrderedDict()
-
-    # ── 발화 예산 ────────────────────────────────────────────────────────────
-
-    def _prune_speaks(self, now: float) -> None:
-        while self._speak_times and now - self._speak_times[0] >= _HOUR_SEC:
-            self._speak_times.popleft()
-
-    def budget_remaining(self, cfg: GateConfig) -> int:
-        """로그용: 이번 시간에 남은 발화 횟수."""
-        self._prune_speaks(self._now())
-        return max(0, cfg.speak_max_per_hour - len(self._speak_times))
-
-    def _budget_exhausted(self, cfg: GateConfig, now: float) -> bool:
-        self._prune_speaks(now)
-        if self._speak_times and now - self._speak_times[-1] < cfg.speak_cooldown_sec:
-            return True
-        return len(self._speak_times) >= cfg.speak_max_per_hour
 
     # ── 창 키 표 (LRU 50) ─────────────────────────────────────────────────────
 
@@ -121,21 +104,18 @@ class ObserveGate:
     # ── 판정 ────────────────────────────────────────────────────────────────
 
     def decide(self, cfg: GateConfig, meta: FrameMeta, hash_fn: Callable[[], int]) -> Decision:
-        """틱 판정. 부수효과는 두 가지뿐 — 만료된 발화 시각 정리(_prune_speaks)와 dHash 폐기 시 그 창 키의 streak 초기화. 창 키를 새로 만들지는 않는다(commit만 만든다)."""
+        """틱 판정. 부수효과는 dHash 폐기 시 그 창 키의 streak 초기화뿐이다. 창 키를 새로 만들지는 않는다(commit만 만든다)."""
         now = self._now()
-        # 1. 발화 예산 소진 — 해시를 계산하지 않는다
-        if self._budget_exhausted(cfg, now):
-            return Decision("drop", "budget")
-        # 2. 프로세스 변경 — 강한 이벤트, dHash 비교 없이 통과(다음 틱 기준용 해시는 채운다)
+        # 1. 프로세스 변경 — 강한 이벤트, dHash 비교 없이 통과(다음 틱 기준용 해시는 채운다)
         if self._is_process_change(meta):
             return Decision("pass", "process_change", current_hash=hash_fn())
-        # 3. 동적 창 쿨다운 — 해시를 계산하지 않는다
+        # 2. 동적 창 쿨다운 — 해시를 계산하지 않는다
         key = meta.key
         if key is not None:
             w = self._windows.get(key)
             if w is not None and w.cooldown_until > now:
                 return Decision("drop", "dynamic_cooldown")
-        # 4. dHash
+        # 3. dHash
         current = hash_fn()
         if self.last_hash is None:
             return Decision("pass", "pass", current_hash=current)
@@ -148,8 +128,8 @@ class ObserveGate:
 
     # ── 확정 (LLM 성공 시에만) ───────────────────────────────────────────────
 
-    def commit(self, cfg: GateConfig, meta: FrameMeta, current_hash: int, spoke: bool, rule: str = "pass") -> None:
-        """LLM 호출 성공 시 틱당 정확히 한 번만 부른다(멱등이 아니다 — 두 번 부르면 streak·발화 시각이 중복된다). rule은 decide()가 돌려준 Decision.rule."""
+    def commit(self, cfg: GateConfig, meta: FrameMeta, current_hash: int, rule: str = "pass") -> None:
+        """LLM 호출 성공 시 틱당 정확히 한 번만 부른다(멱등이 아니다 — 두 번 부르면 streak가 중복된다). rule은 decide()가 돌려준 Decision.rule."""
         now = self._now()
         self.last_hash = current_hash
         if meta.process:
@@ -164,5 +144,31 @@ class ObserveGate:
                 w.dynamic = True
                 w.cooldown_until = now + cfg.dynamic_cooldown_sec
                 w.streak = 0  # dynamic이면 임계가 1이라 streak 값은 더 이상 판정에 쓰이지 않는다(기록용)
-        if spoke:
-            self._speak_times.append(now)
+
+
+class SpeakGate:
+    """발화 예산(스펙 2026-09-08 §6-1) — 쿨다운과 시간당 상한. allow는 순수 판정이고
+    commit은 발화가 실제로 나갔을 때만 부른다(캐릭터가 빈 문자열로 거부하면 차감하지 않는다)."""
+
+    def __init__(self, now_fn: Callable[[], float] = time.monotonic):
+        self._now = now_fn
+        self._speak_times: deque = deque()         # 최근 발화 시각 (1시간 슬라이딩)
+
+    def _prune(self, now: float) -> None:
+        while self._speak_times and now - self._speak_times[0] >= _HOUR_SEC:
+            self._speak_times.popleft()
+
+    def budget_remaining(self, cfg: GateConfig) -> int:
+        """로그용: 이번 시간에 남은 발화 횟수."""
+        self._prune(self._now())
+        return max(0, cfg.speak_max_per_hour - len(self._speak_times))
+
+    def allow(self, cfg: GateConfig) -> bool:
+        now = self._now()
+        self._prune(now)
+        if self._speak_times and now - self._speak_times[-1] < cfg.speak_cooldown_sec:
+            return False
+        return len(self._speak_times) < cfg.speak_max_per_hour
+
+    def commit(self, cfg: GateConfig) -> None:
+        self._speak_times.append(self._now())

@@ -2,7 +2,7 @@
 # tests/server/test_observe_gate.py
 # ObserveGate 판정 규칙(스펙 2026-09-02 §3) — now_fn 주입으로 시간을 제어한다.
 # ──────────────────────────────────────────────────────────────────────────────
-from Core.server.observe_gate import FrameMeta, GateConfig, ObserveGate
+from Core.server.observe_gate import FrameMeta, GateConfig, ObserveGate, SpeakGate
 
 
 class Clock:
@@ -41,7 +41,7 @@ def test_first_tick_passes_and_fills_current_hash():
 
 def test_similar_frame_dropped_by_hash_and_state_untouched():
     gate = ObserveGate(now_fn=Clock())
-    gate.commit(CFG, NO_META, 0, spoke=False)
+    gate.commit(CFG, NO_META, 0)
     d = gate.decide(CFG, NO_META, _hash_fn(0b111))        # 거리 3 < 10
     assert d.action == "drop" and d.rule == "hash" and d.distance == 3
     assert gate.last_hash == 0                             # 폐기 프레임으로 기준을 갱신하지 않는다
@@ -49,7 +49,7 @@ def test_similar_frame_dropped_by_hash_and_state_untouched():
 
 def test_changed_frame_passes_with_distance():
     gate = ObserveGate(now_fn=Clock())
-    gate.commit(CFG, NO_META, 0, spoke=False)
+    gate.commit(CFG, NO_META, 0)
     d = gate.decide(CFG, NO_META, _hash_fn((1 << 12) - 1))  # 거리 12 ≥ 10
     assert d.action == "pass" and d.rule == "pass" and d.distance == 12
     assert d.current_hash == (1 << 12) - 1
@@ -57,60 +57,54 @@ def test_changed_frame_passes_with_distance():
 
 def test_commit_updates_last_hash():
     gate = ObserveGate(now_fn=Clock())
-    gate.commit(CFG, NO_META, 42, spoke=False)
+    gate.commit(CFG, NO_META, 42)
     assert gate.last_hash == 42
 
 
-# ── 발화 예산 ──────────────────────────────────────────────────────────────────
+# ── 발화 게이트 (SpeakGate — 발화 호출 앞, 스펙 2026-09-08 §6-1) ─────────────
 
-def test_cooldown_after_speak_drops_without_hashing():
-    clock = Clock()
-    gate = ObserveGate(now_fn=clock)
-    gate.commit(CFG, NO_META, 0, spoke=True)
-    calls = []
-    clock.advance(179)
-    d = gate.decide(CFG, NO_META, _hash_fn(0xFFFF, calls))
-    assert d.action == "drop" and d.rule == "budget"
-    assert calls == []                                     # 예산 폐기는 PIL 디코드를 아낀다
-    assert d.current_hash is None
-
-
-def test_cooldown_expires_after_configured_seconds():
-    clock = Clock()
-    gate = ObserveGate(now_fn=clock)
-    gate.commit(CFG, NO_META, 0, spoke=True)
-    clock.advance(180)
-    d = gate.decide(CFG, NO_META, _hash_fn(0xFFFF))
-    assert d.action == "pass"
-
-
-def test_speak_without_flag_does_not_start_cooldown():
-    clock = Clock()
-    gate = ObserveGate(now_fn=clock)
-    gate.commit(CFG, NO_META, 0, spoke=False)
-    assert gate.decide(CFG, NO_META, _hash_fn(0xFFFF)).rule == "pass"
-
-
-def test_hourly_cap_blocks_ninth_speak_until_first_expires():
-    clock = Clock()
-    gate = ObserveGate(now_fn=clock)
-    for _ in range(8):
-        gate.commit(CFG, NO_META, 0, spoke=True)
-        clock.advance(200)                                 # 쿨다운(180)은 매번 지난다
-    assert gate.budget_remaining(CFG) == 0
-    assert gate.decide(CFG, NO_META, _hash_fn(0xFFFF)).rule == "budget"
-    # 첫 발화(t=1000)가 3600초 밖으로 나가는 순간 한 자리가 난다
-    clock.t = 1000.0 + 3600.0
-    assert gate.budget_remaining(CFG) == 1
-    assert gate.decide(CFG, NO_META, _hash_fn(0xFFFF)).action == "pass"
-
-
-def test_budget_remaining_counts_down():
-    clock = Clock()
-    gate = ObserveGate(now_fn=clock)
+def test_speak_gate_allows_when_never_spoke():
+    gate = SpeakGate(now_fn=Clock())
+    assert gate.allow(CFG) is True
     assert gate.budget_remaining(CFG) == 8
-    gate.commit(CFG, NO_META, 0, spoke=True)
-    assert gate.budget_remaining(CFG) == 7
+
+
+def test_speak_gate_cooldown_blocks_until_configured_seconds():
+    clock = Clock()
+    gate = SpeakGate(now_fn=clock)
+    gate.commit(CFG)
+    clock.advance(179)
+    assert gate.allow(CFG) is False
+    clock.advance(1)
+    assert gate.allow(CFG) is True
+
+
+def test_speak_gate_allow_is_pure_and_does_not_consume():
+    gate = SpeakGate(now_fn=Clock())
+    for _ in range(5):
+        assert gate.allow(CFG) is True
+    assert gate.budget_remaining(CFG) == 8          # allow만으로는 차감되지 않는다(거부 시 미차감)
+
+
+def test_speak_gate_hourly_cap_blocks_ninth_until_first_expires():
+    clock = Clock()
+    gate = SpeakGate(now_fn=clock)
+    for _ in range(8):
+        gate.commit(CFG)
+        clock.advance(200)
+    assert gate.budget_remaining(CFG) == 0 and gate.allow(CFG) is False
+    clock.t = 1000.0 + 3600.0
+    assert gate.budget_remaining(CFG) == 1 and gate.allow(CFG) is True
+
+
+def test_frame_gate_ignores_speak_budget():
+    """프레임 게이트는 예산을 모른다 — 발화 직후에도 내용이 바뀌면 통과한다."""
+    clock = Clock()
+    gate = ObserveGate(now_fn=clock)
+    speak = SpeakGate(now_fn=clock)
+    gate.commit(CFG, NO_META, 0)
+    speak.commit(CFG)
+    assert gate.decide(CFG, NO_META, _hash_fn(0xFFFF)).action == "pass"
 
 
 # ── 프로세스 변경 (강한 이벤트) ────────────────────────────────────────────────
@@ -122,7 +116,7 @@ CHROME = FrameMeta("chrome", "YouTube - Chromium")
 
 def test_process_change_passes_without_hash_compare():
     gate = ObserveGate(now_fn=Clock())
-    gate.commit(CFG, CODE, 0, spoke=False)
+    gate.commit(CFG, CODE, 0)
     d = gate.decide(CFG, CHROME, _hash_fn(0))               # 해시가 같아도 통과
     assert d.action == "pass" and d.rule == "process_change"
     assert d.distance is None and d.current_hash == 0       # 다음 틱 기준용 해시는 채운다
@@ -130,38 +124,31 @@ def test_process_change_passes_without_hash_compare():
 
 def test_process_compare_is_case_insensitive():
     gate = ObserveGate(now_fn=Clock())
-    gate.commit(CFG, FrameMeta("Chrome", "a"), 0, spoke=False)
+    gate.commit(CFG, FrameMeta("Chrome", "a"), 0)
     assert gate.decide(CFG, FrameMeta("chrome", "a"), _hash_fn(0)).rule == "hash"
 
 
 def test_title_change_in_same_process_uses_hash():
     gate = ObserveGate(now_fn=Clock())
-    gate.commit(CFG, CODE, 0, spoke=False)
+    gate.commit(CFG, CODE, 0)
     assert gate.decide(CFG, CODE_OTHER_FILE, _hash_fn(0)).rule == "hash"
 
 
 def test_process_rule_skipped_on_first_tick_and_without_meta():
     gate = ObserveGate(now_fn=Clock())
     assert gate.decide(CFG, CHROME, _hash_fn(0)).rule == "pass"    # last_process 없음
-    gate.commit(CFG, NO_META, 0, spoke=False)                       # 메타 없는 커밋
+    gate.commit(CFG, NO_META, 0)                       # 메타 없는 커밋
     assert gate.last_process is None
     assert gate.decide(CFG, CHROME, _hash_fn(0)).rule == "hash"    # 여전히 비교 대상 없음
 
 
 def test_empty_process_with_title_is_not_a_process_change():
     gate = ObserveGate(now_fn=Clock())
-    gate.commit(CFG, CODE, 0, spoke=False)
+    gate.commit(CFG, CODE, 0)
     d = gate.decide(CFG, FrameMeta("", "some title"), _hash_fn(0))
     assert d.rule == "hash"
-    gate.commit(CFG, FrameMeta("", "some title"), 0, spoke=False)
+    gate.commit(CFG, FrameMeta("", "some title"), 0)
     assert gate.last_process == "Code"                              # 빈 프로세스명은 기준을 덮지 않는다
-
-
-def test_budget_beats_process_change():
-    clock = Clock()
-    gate = ObserveGate(now_fn=clock)
-    gate.commit(CFG, CODE, 0, spoke=True)
-    assert gate.decide(CFG, CHROME, _hash_fn(0xFFFF)).rule == "budget"
 
 
 # ── 동적 창 추론 ──────────────────────────────────────────────────────────────
@@ -173,7 +160,7 @@ def _pass_ticks(gate, clock, meta, n, start_hash=0):
         h ^= (1 << 20) - 1                                   # 매번 20비트 뒤집기 → 거리 20
         d = gate.decide(CFG, meta, _hash_fn(h))
         assert d.action == "pass", d
-        gate.commit(CFG, meta, d.current_hash, spoke=False)
+        gate.commit(CFG, meta, d.current_hash)
         clock.advance(5)
 
 
@@ -194,7 +181,7 @@ def test_dynamic_window_recools_after_every_single_pass():
     clock.advance(120)
     d = gate.decide(CFG, CHROME, _hash_fn(0xF0F0F0))         # 만료 후 1회 통과
     assert d.action == "pass"
-    gate.commit(CFG, CHROME, d.current_hash, spoke=False)
+    gate.commit(CFG, CHROME, d.current_hash)
     clock.advance(5)
     assert gate.decide(CFG, CHROME, _hash_fn(0x0F0F0F)).rule == "dynamic_cooldown"
 
@@ -208,11 +195,11 @@ def test_hash_drop_resets_streak_but_keeps_dynamic_flag():
     d = gate.decide(CFG, CHROME, _hash_fn(0xFFFF00))         # 직전 0과 거리 16
     assert d.action == "pass"
     # 동적 판정 후에는 hash 폐기가 있어도 플래그가 남아 다음 통과 1회에 재쿨다운
-    gate.commit(CFG, CHROME, d.current_hash, spoke=False)    # streak 3 → dynamic
+    gate.commit(CFG, CHROME, d.current_hash)    # streak 3 → dynamic
     clock.advance(120)
     assert gate.decide(CFG, CHROME, _hash_fn(gate.last_hash)).rule == "hash"
     d2 = gate.decide(CFG, CHROME, _hash_fn(0x0000FF))        # 0xFFFF00과 거리 24
-    gate.commit(CFG, CHROME, d2.current_hash, spoke=False)
+    gate.commit(CFG, CHROME, d2.current_hash)
     clock.advance(5)
     assert gate.decide(CFG, CHROME, _hash_fn(0x111111)).rule == "dynamic_cooldown"
 
@@ -231,7 +218,7 @@ def test_process_change_overrides_dynamic_cooldown():
     _pass_ticks(gate, clock, CHROME, 3)
     d = gate.decide(CFG, CODE, _hash_fn(0))
     assert d.rule == "process_change"
-    gate.commit(CFG, CODE, 0, spoke=False)
+    gate.commit(CFG, CODE, 0)
     clock.advance(5)
     # 영상 창으로 되돌아오면 프로세스 변경으로 한 번은 통과한다 (창 키 쿨다운은 그 뒤 다시 적용)
     assert gate.decide(CFG, CHROME, _hash_fn(0)).rule == "process_change"
@@ -244,7 +231,7 @@ def test_window_table_is_capped_at_50_keys():
         meta = FrameMeta("app", f"title {i}")
         d = gate.decide(CFG, meta, _hash_fn(0xFFFFFF if i % 2 else 0))   # 매번 거리 24 → 전부 통과
         assert d.action == "pass"
-        gate.commit(CFG, meta, d.current_hash, spoke=False)
+        gate.commit(CFG, meta, d.current_hash)
     assert len(gate._windows) == 50
     assert "app|title 0" not in gate._windows and "app|title 59" in gate._windows
 
@@ -263,12 +250,12 @@ def test_process_change_passes_do_not_count_toward_dynamic():
     """A↔B를 번갈아 써도(매번 process_change 통과) 어느 창도 동적 창이 되지 않는다."""
     clock = Clock()
     gate = ObserveGate(now_fn=clock)
-    gate.commit(CFG, CODE, 0, spoke=False)
+    gate.commit(CFG, CODE, 0)
     for _ in range(4):
         for meta in (CHROME, CODE):
             d = gate.decide(CFG, meta, _hash_fn(0))
             assert d.rule == "process_change"
-            gate.commit(CFG, meta, d.current_hash, spoke=False, rule=d.rule)
+            gate.commit(CFG, meta, d.current_hash, rule=d.rule)
             clock.advance(5)
     # 이제 CODE에 머무르며 내용이 바뀌면 쿨다운 없이 통과해야 한다
     d = gate.decide(CFG, CODE, _hash_fn(0xFFFFFF))
@@ -286,7 +273,7 @@ def test_lru_refresh_on_commit_keeps_recent_key():
     def tick(meta, i):
         d = gate.decide(CFG, meta, _hash_fn(0xFFFFFF if i % 2 else 0))
         assert d.action == "pass"
-        gate.commit(CFG, meta, d.current_hash, spoke=False, rule=d.rule)
+        gate.commit(CFG, meta, d.current_hash, rule=d.rule)
     first = FrameMeta("app", "first")
     tick(first, 0)
     for i in range(1, 50):
