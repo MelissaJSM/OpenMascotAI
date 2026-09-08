@@ -904,6 +904,7 @@ git commit -m "feat(observe): 관찰 호출 요청 단위 LoRA 해제(lora_off)�
 **Files:**
 - Modify: `Core/server/handlers/observe.py`
 - Test: `tests/server/test_ws_observe.py`
+- Test: `tests/server/test_server_logging.py:122-150`, `tests/db/test_db_isolation.py:27-57` (핸들러를 종단 간으로 태우는 테스트 — 가짜 LLM을 관찰/발화 2단계로 바꾼다. Task 1 리뷰에서 발견)
 
 - [ ] **Step 1: 테스트 파일을 새 흐름에 맞게 다시 쓴다**
 
@@ -1684,6 +1685,24 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
 Run: `venv/Scripts/python.exe -m pytest tests/server/test_ws_observe.py tests/server/test_observe_gate.py tests/server/test_observe_timeline.py -q`
 Expected: 전부 PASS
 
+- [ ] **Step 4-b: 종단 간 테스트 두 파일의 가짜 LLM을 2단계로 바꾼다**
+
+`tests/server/test_server_logging.py`의 `test_observe_speak_writes_background_event`·`test_observe_silent_writes_nothing`과 `tests/db/test_db_isolation.py`의 `test_handler_log_lands_in_isolated_db`는 `generate_llm_response`를 구 JSON(`observation/speak/utterance`) 한 번으로 흉내 낸다. 아래처럼 inputType으로 갈라 응답하게 바꾼다(발화 있음):
+```python
+    OBSERVE = handlers.observe.InputTypeValue.OBSERVE
+
+    def fake_llm(**kw):
+        if kw["inputType"] == OBSERVE:
+            return json.dumps({"evidence": "e", "app": "Code", "activity": "coding", "subject": "x",
+                               "confidence": "high", "same_as_previous": False})
+        return json.dumps({"utterance": "그 코드 재밌어 보여요!"})
+    monkeypatch.setattr(handlers.observe, "generate_llm_response", fake_llm)
+```
+`test_observe_silent_writes_nothing`은 발화 응답을 `{"utterance": ""}`로 둔다(거부 → 로그 없음). 기대치(`rows`·`ws.sent[0]["op"]`)는 그대로.
+
+Run: `venv/Scripts/python.exe -m pytest tests/server/test_server_logging.py tests/db/test_db_isolation.py -q`
+Expected: 전부 PASS
+
 - [ ] **Step 5: 다른 곳에서 `"memo"`·`commit(..., spoke=` 를 참조하지 않는지 확인**
 
 Run: `grep -rn "spoke=\|\[\"memo\"\]\|'memo'" Core tests --include=*.py`
@@ -1697,7 +1716,7 @@ Expected: 전부 PASS (기존 기준선 1881 + 신규)
 - [ ] **Step 7: 커밋**
 
 ```bash
-git add Core/server/handlers/observe.py tests/server/test_ws_observe.py
+git add Core/server/handlers/observe.py tests/server/test_ws_observe.py tests/server/test_server_logging.py tests/db/test_db_isolation.py
 git commit -m "feat(observe): 핸들러를 관찰→검증·타임라인→발화 게이트→발화 호출 흐름으로 재작성 (스펙 2026-09-08 §6-6)"
 ```
 
