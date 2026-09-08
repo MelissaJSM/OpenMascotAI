@@ -36,6 +36,8 @@ logger = logging.getLogger("server.handlers")
 _MAX_PROCESS_LEN = 100
 _MAX_TITLE_LEN = 200
 _LLM_TIMEOUT_SEC = 30.0
+# 클라 관찰 워치독 60초 안에 관찰 30s + 발화 + TTS가 들어가야 한다 — 발화는 텍스트 전용 256토큰이라 더 짧게 잡는다.
+_SPEAK_TIMEOUT_SEC = 15.0
 
 
 def _get_state(client_id: str) -> dict:
@@ -249,9 +251,9 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
         speak_started = time.perf_counter()
         speak_ms = None                   # 발화 호출이 끝나야 채워진다(타임아웃이면 계속 None)
         try:
-            speak_raw = await asyncio.wait_for(asyncio.to_thread(run_speak), timeout=_LLM_TIMEOUT_SEC)
+            speak_raw = await asyncio.wait_for(asyncio.to_thread(run_speak), timeout=_SPEAK_TIMEOUT_SEC)
         except asyncio.TimeoutError:
-            logger.warning(f"⚠️ Observe: 발화 LLM 타임아웃 ({_LLM_TIMEOUT_SEC:.0f}초). 발화 생략, 예산 미차감.")
+            logger.warning(f"⚠️ Observe: 발화 LLM 타임아웃 ({_SPEAK_TIMEOUT_SEC:.0f}초). 발화 생략, 예산 미차감.")
             log("error:speak", llm_ms=llm_ms, speak_ms=speak_ms, speak=False)
             await reply_noop("error:speak")
             return

@@ -65,6 +65,13 @@ def test_observe_system_title_subject_raises_confidence(monkeypatch):
     assert "medium 이상" in system
 
 
+def test_observe_system_handles_missing_window_block(monkeypatch):
+    """구 클라·창 조회 실패로 [활성 창]이 없을 때 무엇을 하라는지 규칙 3이 말해 줘야 한다."""
+    _set_persona(monkeypatch)
+    system = llm_prompts._build_observe_messages("x")[0]["content"]
+    assert "[활성 창]이 없으면" in system
+
+
 def test_observe_schema_fields_order_and_enums():
     schema = llm_prompts.OBSERVE_JSON_SCHEMA
     assert list(schema["properties"].keys()) == ["evidence", "app", "activity", "subject",
@@ -107,6 +114,14 @@ def test_speak_system_marks_lines_as_internal_notes(monkeypatch):
     system = llm_prompts._build_observe_speak_messages("x", [])[0]["content"]
     assert "내부 기록" in system
     assert "없음" in system
+
+
+def test_speak_system_explains_unknown(monkeypatch):
+    """구간 줄에는 unknown이 그대로 들어간다 — 캐릭터가 "unknown을 하고 계시네요"라고 읽지 않게
+    그 항목은 언급하지 말라는 지침이 있어야 한다."""
+    _set_persona(monkeypatch)
+    system = llm_prompts._build_observe_speak_messages("x", [])[0]["content"]
+    assert "unknown" in system and "언급하지 않고" in system
 
 
 def test_speak_schema():

@@ -70,10 +70,10 @@ class Segment:
     updated_at: datetime
     process: str
     app: str
-    title: str
+    title: str          # 지금은 쓰기 전용 — 2·3단계(채팅 주입·웹 검색, 스펙 §10)에서 소비
     activity: str
     subject: str
-    evidence: str
+    evidence: str       # 지금은 쓰기 전용(DEBUG 로그만) — 2·3단계(채팅 주입·웹 검색, 스펙 §10)에서 소비
     passes: int = 1
 
 

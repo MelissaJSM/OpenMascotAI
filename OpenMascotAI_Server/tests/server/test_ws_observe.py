@@ -299,6 +299,23 @@ def test_speak_failure_keeps_timeline_and_budget(observe_env, monkeypatch):
     assert state["timeline"].current() is not None and state["gate"].last_hash is not None
 
 
+def test_speak_timeout_uses_shorter_budget(observe_env, monkeypatch):
+    """발화 호출은 관찰보다 짧은 예산을 쓴다 — 클라 관찰 워치독 60초 안에 관찰+발화+TTS가 들어가야 한다."""
+    assert handlers.observe._SPEAK_TIMEOUT_SEC < handlers.observe._LLM_TIMEOUT_SEC
+    timeouts = []
+    real_wait_for = asyncio.wait_for
+
+    async def spy_wait_for(awaitable, timeout):
+        timeouts.append(timeout)
+        return await real_wait_for(awaitable, timeout)
+    monkeypatch.setattr(handlers.observe.asyncio, "wait_for", spy_wait_for)
+    _two_stage_llm(monkeypatch)
+    handlers.client_states["c1"] = _fresh_state()
+    _run(FakeWebSocket(), {"image_id": observe_env.image_id})
+    assert timeouts == [handlers.observe._LLM_TIMEOUT_SEC, handlers.observe._SPEAK_TIMEOUT_SEC]
+    assert handlers.observe._SPEAK_TIMEOUT_SEC == 15.0
+
+
 def test_speak_history_carries_recent_utterances(observe_env, monkeypatch):
     seen = []
     _two_stage_llm(monkeypatch, seen=seen)
