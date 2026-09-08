@@ -142,7 +142,7 @@ namespace OpenMascotAI.EditorTools
 
         // ── 유틸 ────────────────────────────────────────────────────────────────
         /// <summary>드롭다운 행의 라벨 TMP — 드롭다운(메뉴) 서브트리 밖에 있는 첫 TMP_Text.</summary>
-        static Transform RowLabelOf(Transform ddRow, TMP_Dropdown dd)
+        internal static Transform RowLabelOf(Transform ddRow, TMP_Dropdown dd)
         {
             var label = ddRow.GetComponentsInChildren<TMP_Text>(true)
                              .FirstOrDefault(t => !t.transform.IsChildOf(dd.transform))
@@ -151,14 +151,14 @@ namespace OpenMascotAI.EditorTools
         }
 
         /// <summary>서브 노드 t를 담고 있는 card 직계 자식.</summary>
-        static Transform CardChildOf(Transform card, Transform t)
+        internal static Transform CardChildOf(Transform card, Transform t)
         {
             while (t.parent != card) t = t.parent ?? throw new Exception("card 바깥 노드: " + PathOf(t));
             return t;
         }
 
         /// <summary>카드 상단 기준 자식 최하단(양수 px). 자식은 top 앵커·절대 배치 규약.</summary>
-        static float LowestChildBottom(RectTransform card)
+        internal static float LowestChildBottom(RectTransform card)
         {
             float lowest = 0f;
             foreach (RectTransform child in card)
@@ -170,7 +170,7 @@ namespace OpenMascotAI.EditorTools
             return lowest;
         }
 
-        static void SetText(Transform t, string text)
+        internal static void SetText(Transform t, string text)
         {
             var tmp = t != null ? t.GetComponent<TMP_Text>() : null;
             if (tmp == null) throw new Exception("TMP 없음: " + (t != null ? PathOf(t) : "(null)"));
@@ -179,7 +179,7 @@ namespace OpenMascotAI.EditorTools
 
         /// <summary>복제 서브트리의 영속 이벤트 제거 — 배선은 런타임 전용(원본 드롭다운의
         /// 씬 onValueChanged(SetRealtimePixel)가 딸려 오는 것을 끊는다).</summary>
-        static void ClearPersistentCalls(Transform root)
+        internal static void ClearPersistentCalls(Transform root)
         {
             foreach (var d in root.GetComponentsInChildren<TMP_Dropdown>(true)) Clear(d, "m_OnValueChanged");
             foreach (var b in root.GetComponentsInChildren<Button>(true)) Clear(b, "m_OnClick");
@@ -192,7 +192,7 @@ namespace OpenMascotAI.EditorTools
             if (calls != null && calls.arraySize > 0) { calls.arraySize = 0; so.ApplyModifiedPropertiesWithoutUndo(); }
         }
 
-        static void SetListElement(Component target, string listField, int index, Object value)
+        internal static void SetListElement(Component target, string listField, int index, Object value)
         {
             var so = new SerializedObject(target);
             var list = so.FindProperty(listField) ?? throw new Exception(target.GetType().Name + "." + listField + " 없음");
@@ -201,20 +201,20 @@ namespace OpenMascotAI.EditorTools
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
-        static void UnpackIfInstance(GameObject go)
+        internal static void UnpackIfInstance(GameObject go)
         {
             if (PrefabUtility.IsAnyPrefabInstanceRoot(go))
                 PrefabUtility.UnpackPrefabInstance(go, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
         }
 
-        static void MarkChanged(Component c)
+        internal static void MarkChanged(Component c)
         {
             EditorUtility.SetDirty(c);
             if (PrefabUtility.IsPartOfPrefabInstance(c))
                 PrefabUtility.RecordPrefabInstancePropertyModifications(c);
         }
 
-        static string PathOf(Transform t) => t.parent == null ? t.name : PathOf(t.parent) + "/" + t.name;
+        internal static string PathOf(Transform t) => t.parent == null ? t.name : PathOf(t.parent) + "/" + t.name;
 
         // ── 검증 ────────────────────────────────────────────────────────────────
         static void SelfCheck(DropdownManager dm, RectTransform srcContent, RectTransform destContent,
@@ -223,7 +223,7 @@ namespace OpenMascotAI.EditorTools
             void Must(bool ok, string what) { if (!ok) throw new Exception("SelfCheck 실패: " + what); }
             var so = new SerializedObject(dm);
             var list = so.FindProperty("dropdowns");
-            Must(list.arraySize == DropdownIndex + 1, $"dropdowns 길이 {list.arraySize} (기대 {DropdownIndex + 1})");
+            Must(list.arraySize >= DropdownIndex + 1, $"dropdowns 길이 {list.arraySize} (기대 ≥ {DropdownIndex + 1})");
             Must(list.GetArrayElementAtIndex(DropdownIndex).objectReferenceValue == dd, "dropdowns[17]이 새 드롭다운이 아님");
             Must(list.GetArrayElementAtIndex(SrcDropdownIndex).objectReferenceValue != null, "원본 dropdowns[11]이 사라짐");
             // 탭 소속 — 카드는 그래픽 탭(destContent)에만 있어야 한다(사용자 피드백)

@@ -146,6 +146,8 @@ namespace OpenMascotAI.GUI.SettingsUi
                 });
             AddDropdownText(Pick(dd, (int)UISettingEnums.DropDownEnum.RealtimePixel, "RealtimePixel"),
                 () => S.desktop.realTalkPixel, v => S.desktop.realTalkPixel = v);
+            AddDropdown(Pick(dd, (int)UISettingEnums.DropDownEnum.SpeakLevel, "SpeakLevel"),
+                () => S.desktop.speakLevel, v => S.desktop.speakLevel = SpeakLevelModel.Clamp(v));
             AddToggle(Pick(tg, (int)UISettingEnums.TogglesEnum.IsCaptureVisible, "IsCaptureVisible"),
                 () => S.desktop.captureVisible, v => S.desktop.captureVisible = v,
                 v =>

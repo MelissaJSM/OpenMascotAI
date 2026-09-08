@@ -3,7 +3,9 @@ using System.IO;
 using UnityEngine;
 using UnityEngine.Networking;
 using OpenMascotAI.Diagnostics;
+using OpenMascotAI.Settings;
 using OpenMascotAI.Windows;
+using S = OpenMascotAI.Settings.SettingsService;
 
 namespace OpenMascotAI.Server
 {
@@ -71,6 +73,7 @@ namespace OpenMascotAI.Server
                         image_id = imageId,
                         process = meta.process ?? "",
                         title = meta.title ?? "",
+                        speak_level = SpeakLevelModel.ToWire(S.Current.desktop.speakLevel),
                     }
                 };
                 SendJson(pkt);
