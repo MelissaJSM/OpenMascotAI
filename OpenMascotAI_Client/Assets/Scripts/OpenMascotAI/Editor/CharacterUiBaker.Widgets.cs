@@ -229,6 +229,19 @@ namespace OpenMascotAI.EditorTools
             txt.alignment = TextAlignmentOptions.Center; txt.raycastTarget = false;
             return btn;
         }
+        /// <summary>버튼 폭을 라벨 실측 폭에 맡긴다 — 베이크 시점 라벨로 굳힌 <see cref="ButtonWidth"/> 대신, 버튼 안 HLG(좌우 여백 14)가
+        /// 라벨 TMP의 preferredWidth를 올려 보낸다. 런타임에 라벨이 더 긴 문구로 바뀌어도(매핑 창 만들기↔삭제) 잘리지 않는다.
+        /// 높이는 LayoutElement(min/preferred = ButtonH, 우선순위 1)가 그대로 결정한다.
+        /// flexible은 0으로 **명시**한다 — LayoutElement의 -1(미지정)은 우선순위 0인 HLG 값으로 떨어지고, HLG는 childForceExpand가
+        /// 켜져 있으면 flexible 1을 보고해 버튼·액션 행이 남는 높이를 나눠 갖는다(2026-09-09 프로브 실측: 행 높이 40→181).</summary>
+        static void FitButtonToLabel(Button btn, int sidePad = 14)
+        {
+            var le = btn.GetComponent<LayoutElement>() ?? btn.gameObject.AddComponent<LayoutElement>();
+            le.preferredWidth = -1f; le.minWidth = -1f; le.flexibleWidth = 0f; le.flexibleHeight = 0f;
+            var hlg = btn.GetComponent<HorizontalLayoutGroup>() ?? btn.gameObject.AddComponent<HorizontalLayoutGroup>();
+            hlg.padding = new RectOffset(sidePad, sidePad, 0, 0); hlg.spacing = 0f; hlg.childAlignment = TextAnchor.MiddleCenter;
+            hlg.childControlWidth = true; hlg.childControlHeight = true; hlg.childForceExpandWidth = false; hlg.childForceExpandHeight = false;
+        }
         static void SetText(Transform root, string path, string text)
         {
             var t = root.Find(path)?.GetComponent<TMP_Text>() ?? throw new Exception("텍스트 없음: " + path);

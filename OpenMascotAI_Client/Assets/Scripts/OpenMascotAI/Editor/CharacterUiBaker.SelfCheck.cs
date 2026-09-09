@@ -33,6 +33,25 @@ namespace OpenMascotAI.EditorTools
             foreach (var n in new[] { "ChromeTitleBar/Close", "ResizeGrip", "Body/Viewport/Content/ExpressionCard/Expr_Happy", "Body/Viewport/Content/ExpressionCard/Expr_Loading", "Body/Viewport/Content/MotionPresetCard/PresetActions/PresetAuthor", "Body/Viewport/Content/MotionPresetCard/PresetActions/PresetProgram", "Body/Viewport/Content/MotionPresetCard/PresetActions/PresetAll", "Body/Viewport/Content/IdleCard/IdleList", "Body/Viewport/Content/TouchCard/TouchList", "Body/Viewport/Content/ReactCard/ReactList", "Body/Viewport/Content/IdleCard/EmptyHint", "Body/Viewport/Content/TouchCard/EmptyHint", "Body/Viewport/Content/ReactCard/EmptyHint", "Body/Viewport/Content/GroupCard/GroupList", "Body/Viewport/Content/GroupCard/GroupActions/AddGroup", "Body/Viewport/Content/DiagCard/DiagnosticsText", "Body/Viewport/Content/ConfirmCard/MapConfirm/ConfirmOk", "Actions/GenerateButton", "Actions/RescanButton", "Actions/AutoMapButton", "ActionsHint" })
                 if (win.transform.Find(n) == null) throw new Exception("SelfCheck: CharacterMappingPanel/" + n + " 없음");
             if (win.GetComponent<WindowChrome>().CloseButton == null) throw new Exception("SelfCheck: WindowChrome.CloseButton 미배선");
+            // 세로 배치 계약(2026-09-09): 루트 VLG가 Body(flexible)/ActionsHint/Actions 순으로 쌓고, 그 밖의 루트 자식(크롬 부품)은 전부 ignoreLayout.
+            // 이게 깨지면 안내가 줄바꿈으로 길어질 때 본문 위로 넘치던 회귀(창 폭 축소·라벨 교체)가 되살아난다.
+            var winVlgChk = win.GetComponent<VerticalLayoutGroup>() ?? throw new Exception("SelfCheck: CharacterMappingPanel 루트에 VerticalLayoutGroup 없음");
+            if (!winVlgChk.childControlHeight || !winVlgChk.childControlWidth) throw new Exception("SelfCheck: 루트 VLG가 자식 폭/높이를 제어하지 않음");
+            var managed = new[] { "Body", "ActionsHint", "Actions" };
+            var stacked = Children(win.transform).Where(c => c.GetComponent<LayoutElement>()?.ignoreLayout != true).Select(c => c.name).ToList();
+            if (!stacked.SequenceEqual(managed)) throw new Exception("SelfCheck: 루트 VLG 배치 대상이 Body/ActionsHint/Actions 순이 아님: " + string.Join(", ", stacked));
+            var bodyLeChk = win.transform.Find("Body").GetComponent<LayoutElement>() ?? throw new Exception("SelfCheck: Body에 LayoutElement 없음");
+            if (bodyLeChk.flexibleHeight < 1f || bodyLeChk.preferredHeight != 0f) throw new Exception("SelfCheck: Body가 남는 높이를 받는 유연 항목이 아님(flexibleHeight " + bodyLeChk.flexibleHeight + ", preferredHeight " + bodyLeChk.preferredHeight + ")");
+            var hintChk = win.transform.Find("ActionsHint").GetComponent<TMP_Text>();
+            if (hintChk.textWrappingMode != TextWrappingModes.Normal) throw new Exception("SelfCheck: ActionsHint가 줄바꿈하지 않음");
+            if (hintChk.GetComponent<LayoutElement>() != null && hintChk.GetComponent<LayoutElement>().preferredHeight >= 0f) throw new Exception("SelfCheck: ActionsHint 높이가 고정됨 — TMP preferred에 맡겨야 함");
+            foreach (var n in new[] { "Actions/GenerateButton", "Actions/RescanButton", "Actions/AutoMapButton" })
+            {
+                var b = win.transform.Find(n);
+                if (b.GetComponent<LayoutElement>().preferredWidth >= 0f) throw new Exception("SelfCheck: " + n + " 폭이 베이크 시점 라벨로 고정됨(런타임 긴 라벨이 잘린다)");
+                if (b.GetComponent<HorizontalLayoutGroup>() == null) throw new Exception("SelfCheck: " + n + "에 라벨 폭을 올려 보낼 HorizontalLayoutGroup 없음");
+            }
+            CheckMappingWindowLayout(win);
             // 행 프리팹은 저장본을 되읽어 검사한다 — 런타임 컨트롤러가 Find로 잡는 경로가 유일한 계약이다.
             var motionPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(MotionRowPrefabPath) ?? throw new Exception("SelfCheck: MotionRow.prefab 없음");
             if (motionPrefab.transform.Find("Play") == null) throw new Exception("SelfCheck: MotionRow/Play 없음");
@@ -122,6 +141,36 @@ namespace OpenMascotAI.EditorTools
             if (groupPrefab.GetComponentsInChildren<ContentSizeFitter>(true).Length > 0) throw new Exception("SelfCheck: PartGroupRow에 ContentSizeFitter 잔존");
             foreach (var vlg in groupPrefab.GetComponentsInChildren<VerticalLayoutGroup>(true))
                 if (!vlg.childControlHeight) throw new Exception("SelfCheck: PartGroupRow VLG가 자식 높이를 제어하지 않음: " + vlg.name);
+        }
+
+        /// <summary>매핑 창 세로 배치를 실제로 레이아웃해 확인한다(2026-09-09) — 기본 폭(760)과 MinSize 폭(640)에서
+        /// 안내(ActionsHint)가 줄바꿈으로 3~4줄이 돼도 Body 아래·Actions 위에 겹치지 않고, 액션 행은 40으로 유지되며
+        /// (버튼 HLG의 flexible 누출 회귀 방지) 버튼 세 개가 행 폭 안에 들어가야 한다. 창은 잠시 켰다가 원상 복구한다.</summary>
+        static void CheckMappingWindowLayout(GameObject win)
+        {
+            var rt = (RectTransform)win.transform;
+            bool wasActive = win.activeSelf; var savedSize = rt.sizeDelta;
+            win.SetActive(true);
+            try
+            {
+                float Bottom(string n) { var r = (RectTransform)win.transform.Find(n); return r.localPosition.y + r.rect.yMin; }
+                float Top(string n) { var r = (RectTransform)win.transform.Find(n); return r.localPosition.y + r.rect.yMax; }
+                float Width(string n) => ((RectTransform)win.transform.Find(n)).rect.width;
+                foreach (var w in new[] { 760f, 640f })
+                {
+                    rt.sizeDelta = new Vector2(w, 640f);
+                    // 두 번 돌린다 — 첫 패스에서 TMP가 새 폭으로 줄바꿈을 다시 계산하고, 둘째 패스가 그 높이를 VLG에 반영한다.
+                    for (int i = 0; i < 2; i++) { Canvas.ForceUpdateCanvases(); LayoutRebuilder.ForceRebuildLayoutImmediate(rt); }
+                    string ctx = " (창 폭 " + w + ")";
+                    if (Top("ActionsHint") > Bottom("Body") + 0.5f) throw new Exception("SelfCheck: 안내가 본문 위로 넘침" + ctx + ": hintTop=" + Top("ActionsHint") + " bodyBottom=" + Bottom("Body"));
+                    if (Top("Actions") > Bottom("ActionsHint") + 0.5f) throw new Exception("SelfCheck: 버튼 행이 안내와 겹침" + ctx);
+                    float actionsH = Top("Actions") - Bottom("Actions");
+                    if (Mathf.Abs(actionsH - 40f) > 0.5f) throw new Exception("SelfCheck: 액션 행 높이 != 40" + ctx + ": " + actionsH + " — 버튼 flexibleHeight 누출?");
+                    float buttons = Width("Actions/GenerateButton") + Width("Actions/RescanButton") + Width("Actions/AutoMapButton") + 16f;
+                    if (buttons > Width("Actions") + 0.5f) throw new Exception("SelfCheck: 버튼 세 개가 행 폭을 넘음" + ctx + ": " + buttons + " > " + Width("Actions"));
+                }
+            }
+            finally { rt.sizeDelta = savedSize; win.SetActive(wasActive); }
         }
 
         /// <summary>후속 태스크(런타임 배선)가 참조할 실제 경로를 로그로 남긴다.</summary>

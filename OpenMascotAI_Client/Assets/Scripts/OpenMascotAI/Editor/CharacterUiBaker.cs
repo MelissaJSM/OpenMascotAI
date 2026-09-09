@@ -179,9 +179,11 @@ namespace OpenMascotAI.EditorTools
             // 탭에서 딸려 온 설정 카드·행은 전부 버린다 — 아래에서 매핑 창 섹션을 새로 만든다.
             var clonedContent = bodyGo.transform.Find("Viewport/Content") ?? throw new Exception("복제 Body에 Viewport/Content 없음");
             for (int i = clonedContent.childCount - 1; i >= 0; i--) Object.DestroyImmediate(clonedContent.GetChild(i).gameObject);
+            // 창 세로 배치는 루트 VLG가 제어한다(아래 "하단 액션 행" 참고) — Body는 남는 높이를 전부 받는 유연 항목.
+            // 고정 앵커 오프셋으로 두면 하단 안내가 줄바꿈으로 길어질 때(창 폭 축소·라벨 교체) 본문 위로 넘친다(2026-09-09 실측).
             var bodyRt = (RectTransform)bodyGo.transform;
-            bodyRt.anchorMin = new Vector2(0, 0); bodyRt.anchorMax = new Vector2(1, 1); bodyRt.pivot = new Vector2(0.5f, 0.5f);
-            bodyRt.offsetMin = new Vector2(12f, 64f); bodyRt.offsetMax = new Vector2(-12f, -52f);
+            var bodyLe = bodyGo.GetComponent<LayoutElement>() ?? bodyGo.AddComponent<LayoutElement>();
+            bodyLe.minHeight = 160f; bodyLe.preferredHeight = 0f; bodyLe.flexibleHeight = 1f;   // preferred 0 = Image(ILayoutElement, 우선순위 0)의 스프라이트 높이를 덮는다
             var bodyContent = (RectTransform)bodyGo.transform.Find("Viewport/Content");
             bodyContent.anchorMin = new Vector2(0, 1); bodyContent.anchorMax = new Vector2(1, 1); bodyContent.pivot = new Vector2(0.5f, 1);
             bodyContent.sizeDelta = new Vector2(0, 0); bodyContent.anchoredPosition = Vector2.zero;
@@ -214,24 +216,38 @@ namespace OpenMascotAI.EditorTools
             // 하단 액션 행(스크롤 밖). 라벨은 "무엇을 하는지"가 드러나게(2026-08-20 피드백: "자동 생성"과 "자동 매핑으로 되돌리기"가 헷갈림):
             //  · 표정·모션 만들기 = 이 모델의 파라미터로 파일을 새로 만들어 빈 칸에 연결(원작자 파일 불가침)
             //  · 폴더 파일로 자동 배정 = 폴더에 이미 있는 파일을 이름 기준으로 다시 배정(현재 연결 초기화)
-            // 버튼 바로 위 두 줄 안내(ActionsHint)가 같은 설명을 상시 보여준다.
-            var actions = NewUi("Actions", win.transform);
-            actions.anchorMin = new Vector2(0, 0); actions.anchorMax = new Vector2(1, 0); actions.pivot = new Vector2(0.5f, 0);
-            actions.anchoredPosition = new Vector2(0, 16f); actions.sizeDelta = new Vector2(-24f, 40f);
-            var hlg = actions.gameObject.AddComponent<HorizontalLayoutGroup>();
-            hlg.spacing = 8f; hlg.childAlignment = TextAnchor.MiddleRight; hlg.childControlWidth = true; hlg.childControlHeight = true; hlg.childForceExpandWidth = false; hlg.childForceExpandHeight = false;
-            NewButton("GenerateButton", actions, "표정·모션 만들기");
-            NewButton("RescanButton", actions, "목록 새로고침");
-            NewButton("AutoMapButton", actions, "폴더 파일로 자동 배정");
+            // 버튼 바로 위 안내(ActionsHint)가 같은 설명을 상시 보여준다.
+            //
+            // 세로 배치(2026-09-09 근본 수리): 창 루트 VLG(childControlHeight) → Body(flexible 1) / ActionsHint(TMP preferred) / Actions(HLG preferred 40).
+            // 이전엔 안내가 고정 34px(두 줄)·Overflow였고 Body 바닥도 고정 오프셋(100)이라, 창을 MinSize(640) 쪽으로 좁히거나
+            // 컨트롤러가 더 긴 문구(만든 표정·모션 삭제)로 바꾸면 3~4줄로 늘어난 안내가 본문의 "그룹 추가" 버튼 위로 넘쳤다.
+            // 안내 높이는 TMP가 폭에 맞춰 ILayoutElement로 보고하고(가로 패스 뒤 세로 패스), Body는 남는 높이를 받는다.
+            // 크롬 부품(제목줄·배경·그림자·외곽선·리사이즈 그립)은 ignoreLayout으로 제외해 기존 앵커를 유지한다.
             var hint = NewText("ActionsHint", win.transform,
                 "표정·모션 만들기: 이 모델의 파라미터로 표정·모션을 새로 만들어 빈 칸에 연결합니다(원작자 파일은 건드리지 않음).\n" +
                 "폴더 파일로 자동 배정: 폴더에 있는 표정·모션 파일을 이름 기준으로 다시 배정합니다(현재 연결 초기화).",
                 ButtonFontSize, UiTheme.TextSecondary);
             hint.textWrappingMode = TextWrappingModes.Normal; hint.overflowMode = TextOverflowModes.Overflow; hint.alignment = TextAlignmentOptions.BottomLeft; hint.raycastTarget = false;
-            var hintRt = (RectTransform)hint.transform;
-            hintRt.anchorMin = new Vector2(0, 0); hintRt.anchorMax = new Vector2(1, 0); hintRt.pivot = new Vector2(0.5f, 0);
-            hintRt.anchoredPosition = new Vector2(0, 60f); hintRt.sizeDelta = new Vector2(-24f, 34f);
-            bodyRt.offsetMin = new Vector2(12f, 100f);   // 본문 바닥을 안내 두 줄만큼 올린다(안내 60~94, 버튼 16~56)
+            var actions = NewUi("Actions", win.transform);   // ActionsHint 다음 형제 — VLG는 형제 순서대로 위→아래
+            var hlg = actions.gameObject.AddComponent<HorizontalLayoutGroup>();
+            hlg.padding = new RectOffset(0, 0, 4, 4);   // 버튼 32 + 위아래 4 = 행 40(이전 고정 높이와 동일)
+            hlg.spacing = 8f; hlg.childAlignment = TextAnchor.MiddleRight; hlg.childControlWidth = true; hlg.childControlHeight = true; hlg.childForceExpandWidth = false; hlg.childForceExpandHeight = false;
+            var actionsLe = actions.gameObject.AddComponent<LayoutElement>(); actionsLe.flexibleHeight = 0f;   // 남는 높이는 Body만 받는다(버튼 쪽 flexible 누출 방어)
+            // 폭은 라벨을 따른다 — 컨트롤러가 라벨을 "만든 표정·모션 삭제"/"표정·모션 만들기 (2D 전용)"으로 바꾸므로
+            // 베이크 시점 라벨 길이로 굳힌 preferredWidth(163)는 긴 라벨을 말줄임으로 자른다.
+            FitButtonToLabel(NewButton("GenerateButton", actions, "표정·모션 만들기"));
+            FitButtonToLabel(NewButton("RescanButton", actions, "목록 새로고침"));
+            FitButtonToLabel(NewButton("AutoMapButton", actions, "폴더 파일로 자동 배정"));
+            var winVlg = win.GetComponent<VerticalLayoutGroup>() ?? win.AddComponent<VerticalLayoutGroup>();
+            winVlg.padding = new RectOffset(12, 12, 52, 16);   // 좌우 12·제목줄 아래 52·바닥 16(이전 앵커 오프셋과 동일)
+            winVlg.spacing = 6f; winVlg.childAlignment = TextAnchor.UpperCenter;
+            winVlg.childControlWidth = true; winVlg.childControlHeight = true; winVlg.childForceExpandWidth = true; winVlg.childForceExpandHeight = false;
+            foreach (var child in Children(win.transform))
+            {
+                if (child == bodyRt || child == hint.transform || child == actions) continue;
+                var le = child.GetComponent<LayoutElement>() ?? child.gameObject.AddComponent<LayoutElement>();
+                le.ignoreLayout = true;
+            }
             // 런타임 컨트롤러를 미리 붙이고 행 프리팹 참조를 직렬화한다 —
             // 프리팹이 Resources 밖(Assets/Prefabs/UiObject)이라 런타임 Resources.Load가 불가.
             var mapCtrl = win.GetComponent<OpenMascotAI.GUI.CharacterUi.CharacterMappingController>()
