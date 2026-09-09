@@ -199,14 +199,13 @@ namespace OpenMascotAI.Characters.AutoGen
             }
             var pool = staged.Count > 0 ? staged : common.Count > 0 ? common : all;
             if (pool.Count == 0) return null;
-            if (pool.Count > 1 && exclude != null)
+            if (pool.Count > 1 && !string.IsNullOrEmpty(exclude))
             {
                 var without = pool.Where(f => !string.Equals(f, exclude, StringComparison.Ordinal)).ToList();
                 if (without.Count > 0) pool = without;
             }
             int r = rand != null ? rand() : 0;
-            if (r < 0) r = -r;
-            return pool[r % pool.Count];
+            return pool[((r % pool.Count) + pool.Count) % pool.Count];
         }
 
         /// <summary>모션 목록 연결(2026-08-29 결정: "일단 만들고 고민"): 목록이 비었거나 전부 생성물이면 통째 교체(자기 갱신),

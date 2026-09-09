@@ -549,6 +549,16 @@ namespace OpenMascotAI.Characters.Tests
         }
 
         [Test]
+        public void PickStagedFile_UsesRandIndex_OverMultipleCandidates()
+        {
+            var twoS1 = new[] { "oma_touch_lower_s1_a.motion3.json", "oma_touch_lower_s1_b.motion3.json" };
+            Assert.AreEqual("oma_touch_lower_s1_a.motion3.json", Live2DAutoSet.PickStagedFile(twoS1, 1, () => 4, null));   // 4%2=0
+            Assert.AreEqual("oma_touch_lower_s1_b.motion3.json", Live2DAutoSet.PickStagedFile(twoS1, 1, () => 3, null));   // 3%2=1
+            Assert.AreEqual("oma_touch_lower_s1_b.motion3.json", Live2DAutoSet.PickStagedFile(twoS1, 1, () => -1, null));  // 음수도 안전(((−1%2)+2)%2=1)
+            Assert.AreEqual("oma_touch_lower_s1_a.motion3.json", Live2DAutoSet.PickStagedFile(twoS1, 1, null, null));      // rand null → 첫 후보
+        }
+
+        [Test]
         public void PickStagedFile_EmptyOrNull_ReturnsNull()
         {
             Assert.IsNull(Live2DAutoSet.PickStagedFile(null, 0, () => 0, null));
