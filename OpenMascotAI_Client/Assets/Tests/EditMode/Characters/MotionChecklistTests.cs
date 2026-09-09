@@ -1,6 +1,7 @@
 using System.Linq;
 using NUnit.Framework;
 using OpenMascotAI.Characters.AutoGen;
+using OpenMascotAI.Characters.Ui;
 using OpenMascotAI.Characters.Vrm;
 
 namespace OpenMascotAI.Characters.Tests
@@ -14,13 +15,16 @@ namespace OpenMascotAI.Characters.Tests
             "react/happy/jump.vrma",
         };
 
-        static CharacterManifest Live2D(string policy, string[] idle = null, string[] touch = null, string[] react = null, string[] chest = null, string[] lower = null)
+        static CharacterManifest Live2D(string policy, string[] idle = null, string[] touch = null, string[] react = null, string[] chest = null, string[] lower = null,
+                                        string[] head = null, string[] body = null)
         {
             var m = new CharacterManifest { type = "Live2D", model3 = "a.model3.json", motionSource = policy, schemaVersion = 2 };
             m.idleMotions = idle ?? new string[0]; m.touchMotions = touch ?? new string[0]; m.reactMotions = react ?? new string[0];
             m.EnsureAutoGroups();
             if (chest != null) m.partGroups.First(g => g.name == VrmBoneGroups.Chest).motions = chest;
             if (lower != null) m.partGroups.First(g => g.name == VrmBoneGroups.LowerBody).motions = lower;
+            if (head != null) m.partGroups.First(g => g.name == VrmBoneGroups.Head).motions = head;
+            if (body != null) m.partGroups.First(g => g.name == VrmBoneGroups.Body).motions = body;
             return m;
         }
 
@@ -109,29 +113,31 @@ namespace OpenMascotAI.Characters.Tests
             // (되돌려 넣으면 PickStagedFile이 단계 클립을 먼저 골라 원작자 클립이 재생에서 사라진다.)
             // 현실적인 경우: Chest만 원작자가 채우고 LowerBody는 비어 있다 — 게이트는 참이지만 채우는 쪽은 아래뿐이다.
             var m = Live2D("author", touch: new[] { "oma_touch_shy.motion3.json" },
-                           chest: new[] { "artist/chest.motion3.json", "oma_touch_chest_s0_flinch.motion3.json" });
+                           chest: new[] { "artist/chest.motion3.json", "oma_touch_chest_s0_flinch.motion3.json" },
+                           head: new[] { "artist/pat.motion3.json" }, body: new[] { "artist/poke.motion3.json" });
             MotionChecklistMigration.Apply(m, new string[0]);
             CollectionAssert.AreEqual(new[] { "artist/chest.motion3.json" }, m.partGroups.First(g => g.name == VrmBoneGroups.Chest).motions);
-            Assert.IsTrue(Live2DAutoSet.NeedsSensitiveTopUp(m), "빈 LowerBody가 있으니 보충 자체는 돈다");
-            Live2DAutoSet.SensitiveTopUpTargets(m, out var chest, out var lower);
+            Assert.IsTrue(Live2DAutoSet.NeedsAutoGroupTopUp(m), "빈 LowerBody가 있으니 보충 자체는 돈다");
+            Live2DAutoSet.AutoGroupTopUpTargets(m, out var chest, out var lower, out var head, out var body);
             Assert.IsFalse(chest, "원작자 클립이 있는 민감 그룹은 자동 보충 대상이 아니다");
             Assert.IsTrue(lower);
+            Assert.IsFalse(head); Assert.IsFalse(body);
         }
 
         [Test]
-        public void SensitiveTopUpTargets_PerGroup_OnlyEmptyGroupsAreFilled()
+        public void AutoGroupTopUpTargets_PerGroup_OnlyEmptyGroupsAreFilled()
         {
             // 스펙 §5-1: 그룹별로 "있고 비었는가"를 따로 본다 — OR 하나로 묶으면 찬 그룹까지 덧붙는다.
             var chestOnly = Live2D("author", chest: new[] { "artist/chest.motion3.json" });
-            Live2DAutoSet.SensitiveTopUpTargets(chestOnly, out var c1, out var l1);
+            Live2DAutoSet.AutoGroupTopUpTargets(chestOnly, out var c1, out var l1, out _, out _);
             Assert.IsFalse(c1); Assert.IsTrue(l1);
 
             var bothEmpty = Live2D("author");
-            Live2DAutoSet.SensitiveTopUpTargets(bothEmpty, out var c2, out var l2);
+            Live2DAutoSet.AutoGroupTopUpTargets(bothEmpty, out var c2, out var l2, out _, out _);
             Assert.IsTrue(c2); Assert.IsTrue(l2);
 
             var bothFull = Live2D("author", chest: new[] { "artist/chest.motion3.json" }, lower: new[] { "artist/lower.motion3.json" });
-            Live2DAutoSet.SensitiveTopUpTargets(bothFull, out var c3, out var l3);
+            Live2DAutoSet.AutoGroupTopUpTargets(bothFull, out var c3, out var l3, out _, out _);
             Assert.IsFalse(c3); Assert.IsFalse(l3);
         }
 
@@ -145,7 +151,7 @@ namespace OpenMascotAI.Characters.Tests
             r.SensitiveLower.Add(("oma_touch_lower_s0_guard.motion3.json", "{}"));
             r.SensitiveLower.Add(("oma_touch_lower_s1_twist.motion3.json", "{}"));
 
-            Live2DAutoSet.SensitiveTopUpTargets(m, out var fillChest, out var fillLower);
+            Live2DAutoSet.AutoGroupTopUpTargets(m, out var fillChest, out var fillLower, out _, out _);
             if (!fillChest) r.SensitiveChest.Clear();
             if (!fillLower) r.SensitiveLower.Clear();
             Live2DAutoSet.Apply(m, r, "");
@@ -178,8 +184,8 @@ namespace OpenMascotAI.Characters.Tests
             Assert.IsTrue(Live2DAutoSet.HasOwnSet(m), "변환 전에는 자동 세트가 있다");
             MotionChecklistMigration.Apply(m, new string[0]);
             Assert.IsFalse(Live2DAutoSet.HasOwnSet(m), "변환이 oma_를 뺐다");
-            Assert.IsFalse(Live2DAutoSet.NeedsSensitiveTopUp(m), "게이트만 보면 보충이 끊긴다 — forceOwnSet이 필요한 이유");
-            Live2DAutoSet.SensitiveTopUpTargets(m, out var chest, out var lower);
+            Assert.IsFalse(Live2DAutoSet.NeedsAutoGroupTopUp(m), "게이트만 보면 보충이 끊긴다 — forceOwnSet이 필요한 이유");
+            Live2DAutoSet.AutoGroupTopUpTargets(m, out var chest, out var lower, out _, out _);
             Assert.IsTrue(chest && lower, "두 그룹 모두 비어 있으므로 forceOwnSet이면 둘 다 채운다");
         }
 
@@ -238,6 +244,65 @@ namespace OpenMascotAI.Characters.Tests
             Assert.AreEqual(Live2DAutoSet.OwnList.Lower, Live2DAutoSet.OwnFileList("oma_touch_lower_s2_stomp_angry.motion3.json"));
             Assert.AreEqual(Live2DAutoSet.OwnList.None, Live2DAutoSet.OwnFileList("artist/poke.motion3.json"));
             Assert.AreEqual(Live2DAutoSet.OwnList.None, Live2DAutoSet.OwnFileList(null));
+        }
+
+        [Test]
+        public void TouchPartOf_AssignsByNameTable_AndHeadPrefix()
+        {
+            Assert.AreEqual(Live2DAutoSet.TouchPart.Head, Live2DAutoSet.TouchPartOf("oma_touch_happy.motion3.json"));
+            Assert.AreEqual(Live2DAutoSet.TouchPart.Head, Live2DAutoSet.TouchPartOf("live2d/OMA_TOUCH_TILT.motion3.json"));
+            Assert.AreEqual(Live2DAutoSet.TouchPart.Head, Live2DAutoSet.TouchPartOf("oma_touch_shy.motion3.json"));
+            Assert.AreEqual(Live2DAutoSet.TouchPart.Head, Live2DAutoSet.TouchPartOf("oma_touch_head_pat.motion3.json"));
+            Assert.AreEqual(Live2DAutoSet.TouchPart.Body, Live2DAutoSet.TouchPartOf("oma_touch_startle.motion3.json"));
+            Assert.AreEqual(Live2DAutoSet.TouchPart.Body, Live2DAutoSet.TouchPartOf("oma_touch_tickle.motion3.json"));
+            Assert.AreEqual(Live2DAutoSet.TouchPart.Body, Live2DAutoSet.TouchPartOf("oma_touch_dislike.motion3.json"));
+            Assert.AreEqual(Live2DAutoSet.TouchPart.None, Live2DAutoSet.TouchPartOf("oma_touch_chest_s0_flinch.motion3.json"));
+            Assert.AreEqual(Live2DAutoSet.TouchPart.None, Live2DAutoSet.TouchPartOf("artist/poke.motion3.json"));
+            Assert.AreEqual(Live2DAutoSet.TouchPart.None, Live2DAutoSet.TouchPartOf(null));
+            Assert.IsTrue(Live2DAutoSet.IsHeadOnly("oma_touch_head_shake.motion3.json"));
+            Assert.IsFalse(Live2DAutoSet.IsHeadOnly("oma_touch_happy.motion3.json"));
+        }
+
+        [Test]
+        public void BelongsTo_RoutesByListKind()
+        {
+            Assert.IsTrue(Live2DAutoSet.BelongsTo("oma_touch_happy.motion3.json", CharacterUiModel.MotionListKind.Touch, null));
+            Assert.IsFalse(Live2DAutoSet.BelongsTo("oma_touch_head_pat.motion3.json", CharacterUiModel.MotionListKind.Touch, null), "머리 전용은 전신 목록 제외");
+            Assert.IsTrue(Live2DAutoSet.BelongsTo("oma_touch_head_pat.motion3.json", CharacterUiModel.MotionListKind.Group, VrmBoneGroups.Head));
+            Assert.IsTrue(Live2DAutoSet.BelongsTo("oma_touch_happy.motion3.json", CharacterUiModel.MotionListKind.Group, VrmBoneGroups.Head));
+            Assert.IsFalse(Live2DAutoSet.BelongsTo("oma_touch_happy.motion3.json", CharacterUiModel.MotionListKind.Group, VrmBoneGroups.Body));
+            Assert.IsTrue(Live2DAutoSet.BelongsTo("oma_touch_startle.motion3.json", CharacterUiModel.MotionListKind.Group, VrmBoneGroups.Body));
+            Assert.IsTrue(Live2DAutoSet.BelongsTo("oma_touch_chest_s0_flinch.motion3.json", CharacterUiModel.MotionListKind.Group, VrmBoneGroups.Chest));
+            Assert.IsFalse(Live2DAutoSet.BelongsTo("oma_touch_chest_s0_flinch.motion3.json", CharacterUiModel.MotionListKind.Touch, null));
+            Assert.IsTrue(Live2DAutoSet.BelongsTo("oma_idle_breath.motion3.json", CharacterUiModel.MotionListKind.Idle, null));
+            Assert.IsTrue(Live2DAutoSet.BelongsTo("oma_react_happy.motion3.json", CharacterUiModel.MotionListKind.React, null));
+            Assert.IsFalse(Live2DAutoSet.BelongsTo("oma_touch_happy.motion3.json", CharacterUiModel.MotionListKind.Group, "Tail"));
+            Assert.IsFalse(Live2DAutoSet.BelongsTo("artist/x.motion3.json", CharacterUiModel.MotionListKind.Touch, null));
+        }
+
+        [Test]
+        public void AutoGroupTopUpTargets_FourFlags_OnlyEmptyGroups()
+        {
+            var m = new CharacterManifest { type = "Live2D", model3 = "a.model3.json" }; m.EnsureAutoGroups();
+            m.partGroups.First(g => g.name == VrmBoneGroups.Body).motions = new[] { "artist/body.motion3.json" };
+            Live2DAutoSet.AutoGroupTopUpTargets(m, out var chest, out var lower, out var head, out var body);
+            Assert.IsTrue(chest); Assert.IsTrue(lower); Assert.IsTrue(head); Assert.IsFalse(body);
+            m.touchMotions = new[] { "oma_touch_shy.motion3.json" };
+            Assert.IsTrue(Live2DAutoSet.NeedsAutoGroupTopUp(m));
+            foreach (var g in m.partGroups) if (g.motions.Length == 0) g.motions = new[] { "x.motion3.json" };
+            Assert.IsFalse(Live2DAutoSet.NeedsAutoGroupTopUp(m));
+        }
+
+        [Test]
+        public void Unapply_ClearsOwnFromAllFourAutoGroups()
+        {
+            var m = new CharacterManifest { type = "Live2D", model3 = "a.model3.json" }; m.EnsureAutoGroups();
+            m.partGroups.First(g => g.name == VrmBoneGroups.Head).motions = new[] { "artist/pat.motion3.json", "oma_touch_head_pat.motion3.json", "oma_touch_happy.motion3.json" };
+            m.partGroups.First(g => g.name == VrmBoneGroups.Body).motions = new[] { "oma_touch_startle.motion3.json" };
+            var summary = Live2DAutoSet.Unapply(m);
+            CollectionAssert.AreEqual(new[] { "artist/pat.motion3.json" }, m.partGroups.First(g => g.name == VrmBoneGroups.Head).motions);
+            Assert.AreEqual(0, m.partGroups.First(g => g.name == VrmBoneGroups.Body).motions.Length);
+            Assert.IsTrue(summary.Any(s => s.Contains("파츠 그룹 반응 모션 3개")));
         }
 
         sealed class FakeClip : OpenMascotAI.Characters.Vrm.Motion.IVrmMotionClip

@@ -58,6 +58,58 @@ namespace OpenMascotAI.Characters.AutoGen
             return OwnList.None;
         }
 
+        /// <summary>터치 클립의 부위 배정(스펙 2026-09-09 자동 파츠 그룹 §5-1). 단계 토큰 파일은 민감 그룹 몫이라 None.</summary>
+        public enum TouchPart { None, Head, Body }
+
+        static readonly string OwnHeadTouchPrefix = (Live2DMotionCatalog.FilePrefix + "touch_head_").ToLowerInvariant();
+        // 배정표: 머리 ← 기쁨(끄덕)·갸웃·수줍음 + 머리 전용(oma_touch_head_*), 몸 ← 놀람·간지럼·싫어. 전신 목록은 6종 그대로(폴백).
+        static readonly HashSet<string> HeadTouchNames = new HashSet<string>(StringComparer.Ordinal) { "oma_touch_happy", "oma_touch_tilt", "oma_touch_shy" };
+        static readonly HashSet<string> BodyTouchNames = new HashSet<string>(StringComparer.Ordinal) { "oma_touch_startle", "oma_touch_tickle", "oma_touch_dislike" };
+
+        /// <summary>폴더·확장자를 뗀 소문자 파일명(oma_touch_head_pat.motion3.json → oma_touch_head_pat).</summary>
+        static string BaseNameNoExt(string relPath)
+        {
+            var n = CharacterPaths.NormalizeRelative(relPath);
+            var name = n.Substring(n.LastIndexOf('/') + 1).ToLowerInvariant();
+            int dot = name.IndexOf('.');
+            return dot >= 0 ? name.Substring(0, dot) : name;
+        }
+
+        /// <summary>머리 전용 자동 생성물(oma_touch_head_*) — Head 그룹에만, 전신 터치 목록에는 넣지 않는다(스펙 §2).</summary>
+        public static bool IsHeadOnly(string relPath)
+            => IsOwnFile(relPath) && BaseNameNoExt(relPath).StartsWith(OwnHeadTouchPrefix, StringComparison.Ordinal);
+
+        /// <summary>자동 생성 터치 클립이 머리·몸 중 어디에 배정되는가(스펙 §5-1). 이름표에 없으면 None = 전신 목록 폴백만.</summary>
+        public static TouchPart TouchPartOf(string relPath)
+        {
+            if (OwnFileList(relPath) != OwnList.Touch) return TouchPart.None;   // 단계 토큰·비터치는 None
+            var b = BaseNameNoExt(relPath);
+            if (b.StartsWith(OwnHeadTouchPrefix, StringComparison.Ordinal) || HeadTouchNames.Contains(b)) return TouchPart.Head;
+            return BodyTouchNames.Contains(b) ? TouchPart.Body : TouchPart.None;
+        }
+
+        /// <summary>"이 자동 생성물이 이 목록의 후보인가"(스펙 §5-1) — 전신 터치 목록은 머리 전용을 뺀 터치 클립, 그룹은 부위 배정/민감 단계.
+        /// 후보 선택(UI)·프리셋·만들기 연결·보충이 전부 이 하나를 쓴다.</summary>
+        public static bool BelongsTo(string relPath, Ui.CharacterUiModel.MotionListKind kind, string groupName)
+        {
+            var own = OwnFileList(relPath);
+            switch (kind)
+            {
+                case Ui.CharacterUiModel.MotionListKind.Idle: return own == OwnList.Idle;
+                case Ui.CharacterUiModel.MotionListKind.React: return own == OwnList.React;
+                case Ui.CharacterUiModel.MotionListKind.Touch: return own == OwnList.Touch && !IsHeadOnly(relPath);
+                default:
+                    if (groupName == Vrm.VrmBoneGroups.Chest) return own == OwnList.Chest;
+                    if (groupName == Vrm.VrmBoneGroups.LowerBody) return own == OwnList.Lower;
+                    if (groupName == Vrm.VrmBoneGroups.Head) return TouchPartOf(relPath) == TouchPart.Head;
+                    if (groupName == Vrm.VrmBoneGroups.Body) return TouchPartOf(relPath) == TouchPart.Body;
+                    return false;
+            }
+        }
+
+        /// <summary>자동 그룹 4개(머리·몸·가슴·아래) — Unapply·보충의 대상(스펙 §4·§5-3·§5-4).</summary>
+        public static readonly string[] AutoGroupTokens = { Vrm.VrmBoneGroups.Head, Vrm.VrmBoneGroups.Body, Vrm.VrmBoneGroups.Chest, Vrm.VrmBoneGroups.LowerBody };
+
         /// <summary>슬롯이 "채울 수 있는" 상태인가 — 비어 있거나 이미 자동 생성물(oma_*)을 가리킨다(원작자 자산이면 false).</summary>
         public static bool IsFillableSlot(string current) => string.IsNullOrEmpty(current) || IsOwnFile(current);
 
@@ -84,14 +136,14 @@ namespace OpenMascotAI.Characters.AutoGen
                 summary.Add("표정 " + slot + ": 연결 해제(" + cur + ")");
             }
             int idle = RemoveOwn(ref m.idleMotions), touch = RemoveOwn(ref m.touchMotions), react = RemoveOwn(ref m.reactMotions);
-            int sensitive = 0;
+            int groups = 0;
             if (m.partGroups != null)
                 foreach (var g in m.partGroups)
-                    if (IsSensitiveGroup(g)) sensitive += RemoveOwn(ref g.motions);
+                    if (IsAutoGroup(g)) groups += RemoveOwn(ref g.motions);
             if (idle > 0) summary.Add("대기 모션 " + idle + "개 연결 해제");
             if (touch > 0) summary.Add("터치 모션 " + touch + "개 연결 해제");
             if (react > 0) summary.Add("반응 모션 " + react + "개 연결 해제");
-            if (sensitive > 0) summary.Add("민감 부위 반응 모션 " + sensitive + "개 연결 해제");
+            if (groups > 0) summary.Add("파츠 그룹 반응 모션 " + groups + "개 연결 해제");
             return summary;
         }
 
@@ -274,9 +326,8 @@ namespace OpenMascotAI.Characters.AutoGen
             summary.Add(label + ": " + token + " 그룹이 없어 연결 못 함");
         }
 
-        /// <summary>민감 부위(가슴/아래) 파츠 그룹인가 — Unapply가 이 그룹의 생성물만 푼다.</summary>
-        static bool IsSensitiveGroup(PartGroup g)
-            => g != null && (g.name == Vrm.VrmBoneGroups.Chest || g.name == Vrm.VrmBoneGroups.LowerBody);
+        /// <summary>자동 생성이 채우는 파츠 그룹인가(머리·몸·가슴·아래) — Unapply가 이 그룹의 생성물만 푼다.</summary>
+        static bool IsAutoGroup(PartGroup g) => g != null && Array.IndexOf(AutoGroupTokens, g.name) >= 0;
 
         /// <summary>대기/터치/반응 어느 목록에든 자동 생성물(oma_)이 있는가 = "만들기"를 누른 캐릭터(보충의 전제 조건).
         /// 변환(<c>MotionChecklistMigration</c>)이 원작자 목록에서 oma_를 빼면 이 값이 false로 뒤집히므로,
@@ -285,39 +336,44 @@ namespace OpenMascotAI.Characters.AutoGen
             => m != null && (HasOwnFiles(m.idleMotions) || HasOwnFiles(m.touchMotions) || HasOwnFiles(m.reactMotions));
 
         /// <summary>
-        /// 민감 부위 그룹별 보충 대상(스펙 2026-09-09 §5-1) — 각 값은 "그 그룹이 있고 motions에 항목이 하나도 없다"일 때만 true.
+        /// 자동 그룹별 보충 대상(스펙 2026-09-09 자동 파츠 그룹 §5-4) — 각 값은 "그 그룹이 있고 motions에 항목이 하나도 없다"일 때만 true.
         /// 원작자 파일이 들어 있는 그룹은 사용자가 정한 체크 상태이므로 건드리지 않는다 — 체크리스트가 유일한 결정권자다
-        /// (필요하면 매핑 창 프리셋 [전부]로 생성물을 추가한다). Live2D가 아니면 둘 다 false.
-        /// 한쪽만 비어 있을 때 <see cref="Apply"/>가 양쪽을 다 연결하지 않도록, 호출자는 대상이 아닌 그룹의 결과를 비우고 넘긴다.
+        /// (필요하면 매핑 창 프리셋 [전부]로 생성물을 추가한다). Live2D가 아니면 넷 다 false.
+        /// 일부만 비어 있을 때 <see cref="Apply"/>가 전부를 연결하지 않도록, 호출자는 대상이 아닌 그룹의 결과를 비우고 넘긴다.
         /// </summary>
-        public static void SensitiveTopUpTargets(CharacterManifest m, out bool chest, out bool lower)
+        public static void AutoGroupTopUpTargets(CharacterManifest m, out bool chest, out bool lower, out bool head, out bool body)
         {
-            chest = false; lower = false;
+            chest = lower = head = body = false;
             if (m == null || m.Kind == CharacterKind.Vrm || m.partGroups == null) return;
             // 같은 이름의 그룹이 둘 이상이면 |= 로 "어느 하나라도 있으면 있다" — WireGroup이 첫 그룹에만 연결하므로
             // = 로 덮어쓰면 뒤쪽 빈 그룹 때문에 매 로드마다 보충을 되풀이하게 된다.
-            bool chestExists = false, lowerExists = false, chestHasAny = false, lowerHasAny = false;
+            var exists = new Dictionary<string, bool>(StringComparer.Ordinal);
+            var hasAny = new Dictionary<string, bool>(StringComparer.Ordinal);
+            foreach (var token in AutoGroupTokens) { exists[token] = false; hasAny[token] = false; }
             foreach (var g in m.partGroups)
             {
-                if (g == null) continue;
-                if (g.name == Vrm.VrmBoneGroups.Chest) { chestExists = true; chestHasAny |= HasAnyFile(g.motions); }
-                else if (g.name == Vrm.VrmBoneGroups.LowerBody) { lowerExists = true; lowerHasAny |= HasAnyFile(g.motions); }
+                if (g == null || g.name == null || !exists.ContainsKey(g.name)) continue;
+                exists[g.name] = true;
+                hasAny[g.name] |= HasAnyFile(g.motions);
             }
-            chest = chestExists && !chestHasAny;
-            lower = lowerExists && !lowerHasAny;
+            bool Target(string token) => exists[token] && !hasAny[token];
+            chest = Target(Vrm.VrmBoneGroups.Chest);
+            lower = Target(Vrm.VrmBoneGroups.LowerBody);
+            head = Target(Vrm.VrmBoneGroups.Head);
+            body = Target(Vrm.VrmBoneGroups.Body);
         }
 
         /// <summary>
-        /// 로드 시 민감 부위 클립 보충 조건(스펙 2026-09-09 §5-1, 모션 체크리스트로 개정): Live2D이고, <see cref="HasOwnSet"/>이고,
-        /// Chest·LowerBody 중 <b>항목이 하나도 없는 그룹</b>이 있다. 어느 그룹을 채울지는 <see cref="SensitiveTopUpTargets"/>가 정한다.
+        /// 로드 시 파츠 그룹 클립 보충 조건(스펙 2026-09-09 자동 파츠 그룹 §5-4): Live2D이고, <see cref="HasOwnSet"/>이고,
+        /// 자동 그룹 4개(머리·몸·가슴·아래) 중 <b>항목이 하나도 없는 그룹</b>이 있다. 어느 그룹을 채울지는 <see cref="AutoGroupTopUpTargets"/>가 정한다.
         /// 삭제 버튼을 누른 뒤에는 두 번째 조건이 거짓이 되어 다시 보충하지 않는다(만들기를 눌러야 생김).
         /// </summary>
-        public static bool NeedsSensitiveTopUp(CharacterManifest m)
+        public static bool NeedsAutoGroupTopUp(CharacterManifest m)
         {
             if (m == null || m.Kind == CharacterKind.Vrm) return false;
             if (!HasOwnSet(m)) return false;
-            SensitiveTopUpTargets(m, out var chest, out var lower);
-            return chest || lower;
+            AutoGroupTopUpTargets(m, out var chest, out var lower, out var head, out var body);
+            return chest || lower || head || body;
         }
 
         /// <summary>목록에 비지 않은 항목이 하나라도 있는가(빈 문자열은 항목이 아니다).</summary>

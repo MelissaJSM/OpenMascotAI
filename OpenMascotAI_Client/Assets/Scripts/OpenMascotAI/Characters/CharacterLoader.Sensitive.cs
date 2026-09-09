@@ -49,8 +49,8 @@ namespace OpenMascotAI.Characters
         }
 
         /// <summary>
-        /// 로드 시 민감 부위 단계 클립 보충(스펙 §5) — 조건은 <see cref="Live2DAutoSet.NeedsSensitiveTopUp"/>과 같되,
-        /// <b>비어 있는 그룹만</b> 개별로 채운다(<see cref="Live2DAutoSet.SensitiveTopUpTargets"/>): 한쪽에 원작자 클립이 있으면
+        /// 로드 시 민감 부위 단계 클립 보충(스펙 §5) — 조건은 <see cref="Live2DAutoSet.NeedsAutoGroupTopUp"/>과 같되,
+        /// <b>비어 있는 그룹만</b> 개별로 채운다(<see cref="Live2DAutoSet.AutoGroupTopUpTargets"/>): 한쪽에 원작자 클립이 있으면
         /// 그쪽 결과를 비워서 기록도 연결도 하지 않는다(안 그러면 변환이 좁혀 둔 목록·사용자가 끈 체크가 되살아난다).
         /// forceOwnSet은 "변환 전에 자동 세트가 있었다" — 변환이 원작자 목록에서 oma_를 뺀 뒤라도 전제는 유지한다(스펙 §3-2).
         /// BuildMotions 앞에서 불러야 새 파일이 모션 사전에 실린다. 실패는 진단에만 남기고 로드는 계속.
@@ -59,7 +59,7 @@ namespace OpenMascotAI.Characters
         {
             if (m == null || m.Kind == CharacterKind.Vrm) return;
             if (!forceOwnSet && !Live2DAutoSet.HasOwnSet(m)) return;
-            Live2DAutoSet.SensitiveTopUpTargets(m, out var fillChest, out var fillLower);
+            Live2DAutoSet.AutoGroupTopUpTargets(m, out var fillChest, out var fillLower, out _, out _);
             if (!fillChest && !fillLower) return;
             var model3DirAbs = Model3DirInside(dir, m, out var baseDir);
             if (model3DirAbs == null) { diag.Add("민감 부위 반응 클립 보충 실패: model3 경로가 캐릭터 폴더 밖이거나 해석 불가"); return; }

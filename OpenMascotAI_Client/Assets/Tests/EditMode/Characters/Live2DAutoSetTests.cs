@@ -683,37 +683,37 @@ namespace OpenMascotAI.Characters.Tests
             var summary = Live2DAutoSet.Unapply(m);
             CollectionAssert.AreEqual(new[] { "artist/chest.motion3.json" }, m.partGroups[0].motions);
             Assert.AreEqual(0, m.partGroups[1].motions.Length);
-            Assert.IsTrue(summary.Any(s => s.Contains("민감 부위 반응 모션 2개")));
+            Assert.IsTrue(summary.Any(s => s.Contains("파츠 그룹 반응 모션 2개")));
         }
 
         [Test]
-        public void NeedsSensitiveTopUp_RequiresOwnSet_AndMissingGroupClips()
+        public void NeedsAutoGroupTopUp_RequiresOwnSet_AndMissingGroupClips()
         {
             // 조건(스펙 §5-1): Live2D ∧ (대기/터치/반응에 oma_ 있음) ∧ (Chest 또는 LowerBody에 oma_ 없음)
             var noSet = WithSensitiveGroups(); noSet.touchMotions = new[] { "artist/poke.motion3.json" };
-            Assert.IsFalse(Live2DAutoSet.NeedsSensitiveTopUp(noSet), "자동 세트 없음(Lucia) → 보충 안 함");
+            Assert.IsFalse(Live2DAutoSet.NeedsAutoGroupTopUp(noSet), "자동 세트 없음(Lucia) → 보충 안 함");
 
             var setNoGroups = WithSensitiveGroups(); setNoGroups.touchMotions = new[] { "oma_touch_shy.motion3.json" };
-            Assert.IsTrue(Live2DAutoSet.NeedsSensitiveTopUp(setNoGroups));
+            Assert.IsTrue(Live2DAutoSet.NeedsAutoGroupTopUp(setNoGroups));
 
             var setIdleOnly = WithSensitiveGroups(); setIdleOnly.idleMotions = new[] { "live2d/oma_idle_breath.motion3.json" };
-            Assert.IsTrue(Live2DAutoSet.NeedsSensitiveTopUp(setIdleOnly));
+            Assert.IsTrue(Live2DAutoSet.NeedsAutoGroupTopUp(setIdleOnly));
 
             var half = WithSensitiveGroups(chestMotions: new[] { "oma_touch_chest_s0_flinch.motion3.json" });
             half.reactMotions = new[] { "oma_react_happy.motion3.json" };
-            Assert.IsTrue(Live2DAutoSet.NeedsSensitiveTopUp(half), "한쪽만 있어도 보충");
+            Assert.IsTrue(Live2DAutoSet.NeedsAutoGroupTopUp(half), "한쪽만 있어도 보충");
 
             var done = WithSensitiveGroups(chestMotions: new[] { "oma_touch_chest_s0_flinch.motion3.json" }, lowerMotions: new[] { "oma_touch_lower_s0_guard.motion3.json" });
             done.touchMotions = new[] { "oma_touch_shy.motion3.json" };
-            Assert.IsFalse(Live2DAutoSet.NeedsSensitiveTopUp(done));
+            Assert.IsFalse(Live2DAutoSet.NeedsAutoGroupTopUp(done));
 
             var authorInGroups = WithSensitiveGroups(chestMotions: new[] { "artist/chest.motion3.json" }, lowerMotions: new[] { "artist/lower.motion3.json" });
             authorInGroups.touchMotions = new[] { "oma_touch_shy.motion3.json" };
-            Assert.IsFalse(Live2DAutoSet.NeedsSensitiveTopUp(authorInGroups), "원작자 파일이 있는 그룹은 사용자가 정한 것 — 자동 보충하지 않는다(프리셋 [전부]로 추가 가능)");
+            Assert.IsFalse(Live2DAutoSet.NeedsAutoGroupTopUp(authorInGroups), "원작자 파일이 있는 그룹은 사용자가 정한 것 — 자동 보충하지 않는다(프리셋 [전부]로 추가 가능)");
 
             var vrm = WithSensitiveGroups(); vrm.Kind = CharacterKind.Vrm; vrm.touchMotions = new[] { "oma_touch_shy.motion3.json" };
-            Assert.IsFalse(Live2DAutoSet.NeedsSensitiveTopUp(vrm));
-            Assert.IsFalse(Live2DAutoSet.NeedsSensitiveTopUp(null));
+            Assert.IsFalse(Live2DAutoSet.NeedsAutoGroupTopUp(vrm));
+            Assert.IsFalse(Live2DAutoSet.NeedsAutoGroupTopUp(null));
         }
 
         [Test]
