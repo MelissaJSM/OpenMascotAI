@@ -42,7 +42,7 @@
 
 - `CharacterManifest.EnsureSensitiveGroups()` → **`EnsureAutoGroups()`**로 확장: 2D는 Head·Body·Chest·LowerBody 4개(`bones = [토큰]`, `drawableIdPrefixes = []`, `motions = []`)를 보장. 이름은 `VrmBoneGroups.Head`/`Body`/`Chest`/`LowerBody`. 3D는 `VrmBoneGroups.All` 8개 그대로. `Normalize`·2D/VRM `CharacterAutoMapper.Build` 모두 이 하나를 부른다(기존 `EnsureSensitiveGroups` 호출부 교체).
 - 이미 같은 이름의 그룹이 있으면(hiyori `Body` = HitArea 지정) 건드리지 않는다. 단, bones도 유효 접두사도 없으면 bones에 토큰만 보충(멱등) — 이름만 같고 매칭 근거가 없는 그룹은 토큰 매칭이 영영 안 걸리는 고아 구멍이라서다.
-- 히트 서비스(`CharacterHitService.ClassifySensitive` → **`ClassifyAutoRegion`**): `headEnabled = !m.HasDrawablePrefixes(Head)`, `bodyEnabled = !m.HasDrawablePrefixes(Body)`를 추가로 넘긴다. 사용자가 드로어블을 지정한 그룹은 그 그룹의 자동 영역이 꺼지고 드로어블 접두사 매칭으로 간다(민감과 같은 규칙).
+- 히트 서비스(`CharacterHitService.ClassifySensitive` → **`ClassifyAutoRegion`**): 네 플래그(`chest/lower/head/body = !m.HasDrawablePrefixes(...)`)는 아래 `ClassifyRespectingPrefixes` 안에서 계산하고 히트 서비스는 위임만 한다. 사용자가 드로어블을 지정한 그룹은 그 그룹의 자동 영역이 꺼지고 드로어블 접두사 매칭으로 간다(민감과 같은 규칙).
 - **지정 드로어블 > 자동 영역(민감 터치 스펙 §3-4, 최종 리뷰 2026-09-09)**: 머리·몸 기하 영역은 **사용자가 어느 그룹에든 직접 지정한 드로어블을 가리지 않는다.** 분류 결과가 `Head`/`Body`인데 히트 드로어블 이름이 어떤 파츠 그룹의 `drawableIdPrefixes`와 맞으면(`FindPartGroup`과 같은 `StartsWith` Ordinal) 토큰 대신 null을 돌려 접두사 매칭이 이기게 한다. 판정은 순수 함수 `Live2DSensitiveRegions.ClassifyRespectingPrefixes(p, manifest, drawableName)` 하나에 있고 `CharacterManifest.IsDrawableClaimed(name)`이 접두사 매칭을 맡는다.
   - 필요한 이유: 가슴 드로어블을 Chest에 지정하면 가슴 자동 영역이 꺼져 그 점이 새 몸 영역으로 떨어진다 — 그러면 가슴 단계 반응 대신 몸의 평범한 터치가 나온다(민감 터치 스펙 §3-3/§3-4 위반).
   - 따라서 자동 그룹 4개는 물론 사용자가 만든 임의 이름의 그룹(예: "치마")도 드로어블을 지정해 두면 몸·머리 영역에 가려지지 않는다.
@@ -102,7 +102,7 @@
 | `Characters/CharacterLoader.Sensitive.cs` | `TopUpAutoGroupClips` |
 | `Characters/CharacterLoader.cs` | 호출부·게이트 |
 | `Characters/Ui/CharacterUiModel.cs` | `OwnListFor` 삭제 → `BelongsTo`, `ListCandidates`(전신 목록에서 head 전용 제외)·`ApplyPreset` |
-| `Live2D/CharacterHitService.cs` | 4-플래그 분류 |
+| `Live2D/CharacterHitService.cs` | `ClassifyRespectingPrefixes`로 분류 위임 |
 | `GUI/CharacterUi/CharacterMappingController.cs` | `MotionListKind` 네임스페이스·주석·만들기 요약에 머리 수(그룹 행은 매니페스트를 따라 자동 노출) |
 
 ## 7. 테스트
