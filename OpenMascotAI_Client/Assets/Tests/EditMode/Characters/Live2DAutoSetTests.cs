@@ -514,5 +514,46 @@ namespace OpenMascotAI.Characters.Tests
             var nullIn = Live2DAutoSet.SuggestSensitiveDrawables(null);
             Assert.AreEqual(0, nullIn.chest.Length); Assert.AreEqual(0, nullIn.lower.Length);
         }
+
+        static readonly string[] StagedPool =
+        {
+            "oma_touch_chest_s0_flinch.motion3.json", "oma_touch_chest_s1_shrink_shake.motion3.json",
+            "oma_touch_chest_s2_swat_angry.motion3.json", "artist/chest_poke.motion3.json",
+        };
+
+        [Test]
+        public void PickStagedFile_PrefersRequestedStage()
+        {
+            Assert.AreEqual("oma_touch_chest_s1_shrink_shake.motion3.json", Live2DAutoSet.PickStagedFile(StagedPool, 1, () => 0, null));
+            Assert.AreEqual("oma_touch_chest_s2_swat_angry.motion3.json", Live2DAutoSet.PickStagedFile(StagedPool, 2, () => 7, null));
+        }
+
+        [Test]
+        public void PickStagedFile_FallsBackToUnstaged_ThenToWhole()
+        {
+            // 요청 단계가 없으면 단계 없는 파일(원작자) → 그것도 없으면 전체(3D VrmMotionSet.PickStaged와 같은 순서).
+            var noS2 = new[] { "oma_touch_chest_s0_flinch.motion3.json", "artist/chest_poke.motion3.json" };
+            Assert.AreEqual("artist/chest_poke.motion3.json", Live2DAutoSet.PickStagedFile(noS2, 2, () => 0, null));
+            var onlyS0 = new[] { "oma_touch_chest_s0_flinch.motion3.json" };
+            Assert.AreEqual("oma_touch_chest_s0_flinch.motion3.json", Live2DAutoSet.PickStagedFile(onlyS0, 2, () => 3, null));
+        }
+
+        [Test]
+        public void PickStagedFile_AvoidsExclude_WhenAlternativeExists()
+        {
+            var two = new[] { "oma_touch_lower_s1_a.motion3.json", "oma_touch_lower_s1_b.motion3.json" };
+            for (int r = 0; r < 5; r++)
+                Assert.AreEqual("oma_touch_lower_s1_b.motion3.json", Live2DAutoSet.PickStagedFile(two, 1, () => r, "oma_touch_lower_s1_a.motion3.json"));
+            // 대안이 없으면 exclude라도 돌려준다(아무것도 재생 못 함 방지)
+            Assert.AreEqual("oma_touch_lower_s1_a.motion3.json", Live2DAutoSet.PickStagedFile(new[] { "oma_touch_lower_s1_a.motion3.json" }, 1, () => 0, "oma_touch_lower_s1_a.motion3.json"));
+        }
+
+        [Test]
+        public void PickStagedFile_EmptyOrNull_ReturnsNull()
+        {
+            Assert.IsNull(Live2DAutoSet.PickStagedFile(null, 0, () => 0, null));
+            Assert.IsNull(Live2DAutoSet.PickStagedFile(new string[0], 0, () => 0, null));
+            Assert.IsNull(Live2DAutoSet.PickStagedFile(new string[] { null, "" }, 0, () => 0, null));
+        }
     }
 }

@@ -181,6 +181,34 @@ namespace OpenMascotAI.Characters.AutoGen
             return neutral.Length > 0 ? neutral : files;
         }
 
+        /// <summary>
+        /// 2D 민감 부위 단계 픽(스펙 2026-09-09 §4-2) — Vrm.Motion.VrmMotionSet.PickStaged와 같은 순서:
+        /// 요청 단계(파일명 sN_/_sN_) → 단계 없는 파일(원작자 등) → 전체. 후보가 둘 이상이면 exclude(직전 재생)를 피한다.
+        /// rand는 음이 아닌 정수를 주는 함수(EmotialController.Rand) — null이면 첫 후보.
+        /// </summary>
+        public static string PickStagedFile(string[] files, int stage, Func<int> rand, string exclude)
+        {
+            if (files == null || files.Length == 0) return null;
+            var staged = new List<string>(); var common = new List<string>(); var all = new List<string>();
+            foreach (var f in files)
+            {
+                if (string.IsNullOrEmpty(f)) continue;
+                all.Add(f);
+                int s = Vrm.Motion.DefaultVrmaScan.StageOfName(f);
+                if (s == stage) staged.Add(f); else if (s < 0) common.Add(f);
+            }
+            var pool = staged.Count > 0 ? staged : common.Count > 0 ? common : all;
+            if (pool.Count == 0) return null;
+            if (pool.Count > 1 && exclude != null)
+            {
+                var without = pool.Where(f => !string.Equals(f, exclude, StringComparison.Ordinal)).ToList();
+                if (without.Count > 0) pool = without;
+            }
+            int r = rand != null ? rand() : 0;
+            if (r < 0) r = -r;
+            return pool[r % pool.Count];
+        }
+
         /// <summary>모션 목록 연결(2026-08-29 결정: "일단 만들고 고민"): 목록이 비었거나 전부 생성물이면 통째 교체(자기 갱신),
         /// 원작자 파일이 있으면 예전처럼 양보하지 않고 생성물을 뒤에 덧붙인다(중복 없이) — 양보만 하면
         /// 모션 출처 '프로그램 모션만'이 재생할 것 없는 빈 풀이 됐다. 원작자 연결은 어떤 경우에도 지우지 않는다.</summary>
