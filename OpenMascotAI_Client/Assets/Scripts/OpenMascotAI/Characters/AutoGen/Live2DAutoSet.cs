@@ -67,18 +67,6 @@ namespace OpenMascotAI.Characters.AutoGen
         /// <summary>캐릭터 폴더 상대 경로 목록에 자동 생성물(oma_*)이 하나라도 있는가 — 매핑 창의 "만들기/삭제" 버튼 전환 기준.</summary>
         public static bool HasOwnFiles(IEnumerable<string> relFiles) => relFiles != null && relFiles.Any(IsOwnFile);
 
-        /// <summary>모션 출처 정책에 따른 목록 필터(스펙 2026-08-28 모션 출처 §3, 2026-08-29 표시=재생 통일 개정).
-        /// Builtin = 자동 생성물(oma_*)만. Author = 원작자 파일만 — 단 원작자가 0개면 "원작자 우선, 없으면 내장 폴백"
-        /// 의미대로 전체(생성물)를 그대로 쓴다(생성물만 연결된 기존 캐릭터가 벙어리가 되지 않게). Mixed = 전부.
-        /// 매핑 창 리스트 표시와 재생 픽이 같은 함수를 써서 보이는 것과 나오는 것이 항상 일치한다.</summary>
-        public static string[] FilterBySource(string[] files, MotionSourcePolicy policy)
-        {
-            if (files == null || policy == MotionSourcePolicy.Mixed) return files;
-            if (policy == MotionSourcePolicy.Builtin) return files.Where(IsOwnFile).ToArray();
-            var author = files.Where(f => !IsOwnFile(f)).ToArray();
-            return author.Length > 0 ? author : files;
-        }
-
         /// <summary>
         /// <see cref="Apply"/>의 역 — 매니페스트에서 자동 생성물(oma_*)을 가리키는 연결만 푼다(표정 슬롯은 빈 값으로,
         /// 대기·터치·반응 목록에서는 제거). 원작자 파일 연결은 건드리지 않는다. 반환: 진단용 요약 줄들.
@@ -196,7 +184,7 @@ namespace OpenMascotAI.Characters.AutoGen
         /// 대기 모션 목록을 현재 감정(mood)에 맞춰 좁힌다(2D 감정별 대기 선택, 2026-08-29 2차). 파일명에
         /// "idle_"+mood가 들어간 후보가 있으면 그것만, 없으면 어떤 mood 토큰(happy/sad/angry/loading)도
         /// 들어 있지 않은 중립 후보만, 그것도 없으면 전체를 그대로 돌려준다("아무것도 재생 못 함"을 피한다).
-        /// null 입력은 null — 호출부(FilterBySource 다음 단계)가 그대로 처리한다.
+        /// null 입력은 null — 호출부가 그대로 처리한다.
         /// </summary>
         public static string[] FilterIdleByMood(string[] files, string mood)
         {

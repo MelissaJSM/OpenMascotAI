@@ -471,7 +471,7 @@ namespace OpenMascotAI.Characters.Tests
         [Test]
         public void FilterIdleByMood_PicksMoodTaggedFiles_WhenPresent()
         {
-            // Part 1(2026-08-29 2차) — EmotialController.RandomIdleMotion의 2D 경로가 FilterBySource 다음에 적용한다.
+            // Part 1(2026-08-29 2차) — EmotialController.RandomIdleMotion의 2D 경로가 목록 그대로에 적용한다.
             var files = new[]
             {
                 "live2d/oma_idle_breath.motion3.json", "live2d/oma_idle_sway.motion3.json",

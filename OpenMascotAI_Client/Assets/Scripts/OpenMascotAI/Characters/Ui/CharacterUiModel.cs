@@ -178,5 +178,95 @@ namespace OpenMascotAI.Characters.Ui
             return who + "(" + CharacterManifest.FileName + ")을 저장하지 못했습니다.\n"
                  + "다른 프로그램(백신·압축 프로그램 등)이 파일을 잠갔을 수 있습니다 — 잠시 후 다시 시도하세요.";
         }
+
+        // ── 모션 체크리스트(스펙 2026-09-09) ──
+        public enum MotionListKind { Idle, Touch, React, Group }
+        public enum MotionSource { Author, Program, Builtin }
+        public enum Preset { AuthorFirst, Program, All }
+
+        public static MotionSource SourceOf(string file, bool isBuiltin)
+            => isBuiltin ? MotionSource.Builtin : AutoGen.Live2DAutoSet.IsOwnFile(file) ? MotionSource.Program : MotionSource.Author;
+
+        public static string SourceBadge(MotionSource s)
+            => s == MotionSource.Builtin ? "[내장]" : s == MotionSource.Program ? "[프로그램]" : "[원작자]";
+
+        /// <summary>목록 종류별 폴더 후보(스펙 §5-2): 2D는 .motion3.json 중 단계 토큰 파일을 대기/터치/반응에서 빼고(민감 그룹 행에만),
+        /// 반응은 이름에 "react"가 든 파일만. 3D는 .vrma 전부(반응도 전부 — 원작자가 고른다). 정렬은 Filter()의 Ordinal.</summary>
+        public static List<string> ListCandidates(MotionListKind kind, IEnumerable<string> folderFiles, bool isVrm, string groupName)
+        {
+            var all = isVrm ? VrmaFiles(folderFiles) : MotionFiles(folderFiles);
+            if (isVrm) return all;
+            bool Staged(string f) => Vrm.Motion.DefaultVrmaScan.StageOfName(f) >= 0;
+            switch (kind)
+            {
+                case MotionListKind.React: return all.Where(f => !Staged(f) && f.IndexOf("react", StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+                case MotionListKind.Group:
+                    var own = groupName == Vrm.VrmBoneGroups.Chest ? AutoGen.Live2DAutoSet.OwnList.Chest
+                            : groupName == Vrm.VrmBoneGroups.LowerBody ? AutoGen.Live2DAutoSet.OwnList.Lower : AutoGen.Live2DAutoSet.OwnList.None;
+                    return all.Where(f => !Staged(f) || AutoGen.Live2DAutoSet.OwnFileList(f) == own).ToList();
+                default: return all.Where(f => !Staged(f)).ToList();
+            }
+        }
+
+        /// <summary>목록 종류별 3D 내장 키(스펙 §5-2): 대기 idle/*, 터치 touch/* 중 chest·lower 제외, 반응 react/*, 민감 그룹은 자기 부위만.</summary>
+        public static List<string> BuiltinKeysFor(MotionListKind kind, IEnumerable<string> builtinKeys, string groupName)
+        {
+            var keys = (builtinKeys ?? Array.Empty<string>()).Where(k => !string.IsNullOrEmpty(k)).OrderBy(k => k, StringComparer.Ordinal);
+            switch (kind)
+            {
+                case MotionListKind.Idle: return keys.Where(k => k.StartsWith("idle/", StringComparison.Ordinal)).ToList();
+                case MotionListKind.React: return keys.Where(k => k.StartsWith("react/", StringComparison.Ordinal)).ToList();
+                case MotionListKind.Touch:
+                    return keys.Where(k => k.StartsWith("touch/", StringComparison.Ordinal) && !Vrm.VrmBoneGroups.IsSensitiveFolder(MotionChecklistMigration.TouchPartOfKey(k))).ToList();
+                default:
+                    var folder = Vrm.VrmBoneGroups.TouchFolderOf(groupName);
+                    if (!Vrm.VrmBoneGroups.IsSensitiveFolder(folder)) return new List<string>();
+                    return keys.Where(k => k.StartsWith("touch/" + folder + "/", StringComparison.Ordinal)).ToList();
+            }
+        }
+
+        /// <summary>일괄 선택(스펙 §5-3). 원작자 파일 연결은 AuthorFirst/All에서 건드리지 않는다(자동 배정이 정한 것). Program은 원작자를 뺀다.
+        /// 2D 프로그램 후보는 목록 종류별 파일명 규약(OwnFileList)으로 고른다 — Apply(만들기)와 같은 배정.</summary>
+        public static void ApplyPreset(CharacterManifest m, IEnumerable<string> folderFiles, IReadOnlyCollection<string> builtinKeys, Preset preset)
+        {
+            if (m == null) return;
+            bool vrm = m.Kind == CharacterKind.Vrm;
+            var files = folderFiles?.ToList() ?? new List<string>();
+            var ownFiles = vrm ? new List<string>() : MotionFiles(files).Where(AutoGen.Live2DAutoSet.IsOwnFile).ToList();
+            string[] Own(MotionListKind kind, string groupName)
+            {
+                if (vrm) return Array.Empty<string>();
+                AutoGen.Live2DAutoSet.OwnList want = kind == MotionListKind.Idle ? AutoGen.Live2DAutoSet.OwnList.Idle
+                    : kind == MotionListKind.Touch ? AutoGen.Live2DAutoSet.OwnList.Touch
+                    : kind == MotionListKind.React ? AutoGen.Live2DAutoSet.OwnList.React
+                    : groupName == Vrm.VrmBoneGroups.Chest ? AutoGen.Live2DAutoSet.OwnList.Chest
+                    : groupName == Vrm.VrmBoneGroups.LowerBody ? AutoGen.Live2DAutoSet.OwnList.Lower : AutoGen.Live2DAutoSet.OwnList.None;
+                return want == AutoGen.Live2DAutoSet.OwnList.None ? Array.Empty<string>() : ownFiles.Where(f => AutoGen.Live2DAutoSet.OwnFileList(f) == want).ToArray();
+            }
+            string[] Merge(string[] list, MotionListKind kind, string groupName)
+            {
+                var author = (list ?? Array.Empty<string>()).Where(f => !string.IsNullOrEmpty(f) && !AutoGen.Live2DAutoSet.IsOwnFile(f)).ToArray();
+                var own = Own(kind, groupName);
+                switch (preset)
+                {
+                    case Preset.AuthorFirst: return author.Length > 0 ? author : (list ?? Array.Empty<string>());
+                    case Preset.Program: return own;
+                    default: return author.Concat(own.Where(o => !Contains(author, o))).ToArray();
+                }
+            }
+            m.idleMotions = Merge(m.idleMotions, MotionListKind.Idle, null);
+            m.touchMotions = Merge(m.touchMotions, MotionListKind.Touch, null);
+            m.reactMotions = Merge(m.reactMotions, MotionListKind.React, null);
+            foreach (var g in m.partGroups ?? Array.Empty<PartGroup>()) if (g != null) g.motions = Merge(g.motions, MotionListKind.Group, g.name);
+            if (!vrm) { m.builtinDisabled = Array.Empty<string>(); return; }
+            if (preset == Preset.AuthorFirst)
+            {
+                // §3-2의 3D author 규칙을 처음부터 다시 계산 — 변환기와 같은 코드를 쓴다
+                var probe = new CharacterManifest { type = "Vrm", motionSource = "author", schemaVersion = 2, idleMotions = m.idleMotions, touchMotions = m.touchMotions, reactMotions = m.reactMotions, partGroups = m.partGroups };
+                MotionChecklistMigration.Apply(probe, builtinKeys);
+                m.builtinDisabled = probe.builtinDisabled;
+            }
+            else m.builtinDisabled = Array.Empty<string>();
+        }
     }
 }

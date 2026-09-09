@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using OpenMascotAI.Characters.Ui;
 
@@ -198,6 +199,87 @@ namespace OpenMascotAI.Characters.Tests
             StringAssert.Contains("잠갔", msg);
             // 표시명이 비어도 문장이 성립한다
             StringAssert.Contains(CharacterManifest.FileName, CharacterUiModel.ManifestSaveFailedMessage(""));
+        }
+
+        static readonly string[] Folder2D =
+        {
+            "m1.motion3.json", "artist/react_pose.motion3.json", "oma_idle_breath.motion3.json", "oma_touch_shy.motion3.json",
+            "oma_react_happy.motion3.json", "oma_touch_chest_s0_flinch.motion3.json", "oma_touch_lower_s1_crouch_shy.motion3.json", "face.exp3.json",
+        };
+        static readonly string[] Keys3D = { "idle/neutral/breath.vrma", "touch/head/pat.vrma", "touch/chest/s0_cover_flinch.vrma", "touch/lower/s0_hands_guard.vrma", "touch/general/wave.vrma", "react/happy/jump.vrma" };
+
+        [Test]
+        public void SourceOf_ClassifiesRows()
+        {
+            Assert.AreEqual(CharacterUiModel.MotionSource.Builtin, CharacterUiModel.SourceOf("idle/neutral/breath.vrma", isBuiltin: true));
+            Assert.AreEqual(CharacterUiModel.MotionSource.Program, CharacterUiModel.SourceOf("live2d/oma_idle_breath.motion3.json", isBuiltin: false));
+            Assert.AreEqual(CharacterUiModel.MotionSource.Author, CharacterUiModel.SourceOf("m1.motion3.json", isBuiltin: false));
+            Assert.AreEqual("[내장]", CharacterUiModel.SourceBadge(CharacterUiModel.MotionSource.Builtin));
+            Assert.AreEqual("[프로그램]", CharacterUiModel.SourceBadge(CharacterUiModel.MotionSource.Program));
+            Assert.AreEqual("[원작자]", CharacterUiModel.SourceBadge(CharacterUiModel.MotionSource.Author));
+        }
+
+        [Test]
+        public void ListCandidates2D_ExcludesStageTokens_FromIdleTouchReact_AndRoutesReactByName()
+        {
+            CollectionAssert.AreEqual(new[] { "artist/react_pose.motion3.json", "m1.motion3.json", "oma_idle_breath.motion3.json", "oma_react_happy.motion3.json", "oma_touch_shy.motion3.json" },
+                CharacterUiModel.ListCandidates(CharacterUiModel.MotionListKind.Idle, Folder2D, isVrm: false, groupName: null));
+            CollectionAssert.AreEqual(new[] { "artist/react_pose.motion3.json", "m1.motion3.json", "oma_idle_breath.motion3.json", "oma_react_happy.motion3.json", "oma_touch_shy.motion3.json" },
+                CharacterUiModel.ListCandidates(CharacterUiModel.MotionListKind.Touch, Folder2D, isVrm: false, groupName: null));
+            CollectionAssert.AreEqual(new[] { "artist/react_pose.motion3.json", "oma_react_happy.motion3.json" },
+                CharacterUiModel.ListCandidates(CharacterUiModel.MotionListKind.React, Folder2D, isVrm: false, groupName: null));
+            CollectionAssert.AreEqual(new[] { "artist/react_pose.motion3.json", "m1.motion3.json", "oma_idle_breath.motion3.json", "oma_react_happy.motion3.json", "oma_touch_chest_s0_flinch.motion3.json", "oma_touch_shy.motion3.json" },
+                CharacterUiModel.ListCandidates(CharacterUiModel.MotionListKind.Group, Folder2D, isVrm: false, groupName: "Chest"));
+            Assert.IsFalse(CharacterUiModel.ListCandidates(CharacterUiModel.MotionListKind.Group, Folder2D, isVrm: false, groupName: "Head").Any(f => f.Contains("_s0_") || f.Contains("_s1_")));
+        }
+
+        [Test]
+        public void BuiltinKeysFor_SplitsFamilies_AndSensitiveGroups()
+        {
+            CollectionAssert.AreEqual(new[] { "idle/neutral/breath.vrma" }, CharacterUiModel.BuiltinKeysFor(CharacterUiModel.MotionListKind.Idle, Keys3D, null));
+            CollectionAssert.AreEqual(new[] { "touch/general/wave.vrma", "touch/head/pat.vrma" }, CharacterUiModel.BuiltinKeysFor(CharacterUiModel.MotionListKind.Touch, Keys3D, null));
+            CollectionAssert.AreEqual(new[] { "react/happy/jump.vrma" }, CharacterUiModel.BuiltinKeysFor(CharacterUiModel.MotionListKind.React, Keys3D, null));
+            CollectionAssert.AreEqual(new[] { "touch/chest/s0_cover_flinch.vrma" }, CharacterUiModel.BuiltinKeysFor(CharacterUiModel.MotionListKind.Group, Keys3D, "Chest"));
+            CollectionAssert.AreEqual(new[] { "touch/lower/s0_hands_guard.vrma" }, CharacterUiModel.BuiltinKeysFor(CharacterUiModel.MotionListKind.Group, Keys3D, "LowerBody"));
+            Assert.AreEqual(0, CharacterUiModel.BuiltinKeysFor(CharacterUiModel.MotionListKind.Group, Keys3D, "Head").Count);
+        }
+
+        static CharacterManifest M2D()
+        {
+            var m = new CharacterManifest { type = "Live2D", model3 = "a.model3.json", idleMotions = new[] { "m1.motion3.json", "oma_idle_breath.motion3.json" }, touchMotions = new[] { "m1.motion3.json" } };
+            m.EnsureSensitiveGroups(); return m;
+        }
+
+        [Test]
+        public void ApplyPreset2D_AuthorFirst_Program_All()
+        {
+            var a = M2D(); CharacterUiModel.ApplyPreset(a, Folder2D, new string[0], CharacterUiModel.Preset.AuthorFirst);
+            CollectionAssert.AreEqual(new[] { "m1.motion3.json" }, a.idleMotions);
+            CollectionAssert.AreEqual(new[] { "m1.motion3.json" }, a.touchMotions);
+            var p = M2D(); CharacterUiModel.ApplyPreset(p, Folder2D, new string[0], CharacterUiModel.Preset.Program);
+            CollectionAssert.AreEqual(new[] { "oma_idle_breath.motion3.json" }, p.idleMotions);
+            CollectionAssert.AreEqual(new[] { "oma_touch_shy.motion3.json" }, p.touchMotions);
+            CollectionAssert.AreEqual(new[] { "oma_react_happy.motion3.json" }, p.reactMotions);
+            CollectionAssert.AreEqual(new[] { "oma_touch_chest_s0_flinch.motion3.json" }, p.partGroups.First(g => g.name == "Chest").motions);
+            var all = M2D(); CharacterUiModel.ApplyPreset(all, Folder2D, new string[0], CharacterUiModel.Preset.All);
+            CollectionAssert.AreEquivalent(new[] { "m1.motion3.json", "oma_idle_breath.motion3.json" }, all.idleMotions);
+            CollectionAssert.AreEquivalent(new[] { "m1.motion3.json", "oma_touch_shy.motion3.json" }, all.touchMotions);
+            CollectionAssert.AreEqual(new[] { "oma_touch_lower_s1_crouch_shy.motion3.json" }, all.partGroups.First(g => g.name == "LowerBody").motions);
+        }
+
+        [Test]
+        public void ApplyPreset3D_TogglesBuiltinsByRule_AndProgramClearsAuthor()
+        {
+            var m = new CharacterManifest { type = "Vrm", vrm = "a.vrm", idleMotions = new[] { "my_idle.vrma" }, builtinDisabled = new[] { "react/happy/jump.vrma" } };
+            m.partGroups = OpenMascotAI.Characters.Vrm.VrmBoneGroups.All.Select(t => new PartGroup { name = t, bones = new[] { t }, motions = new string[0] }).ToArray();
+            CharacterUiModel.ApplyPreset(m, new[] { "my_idle.vrma" }, Keys3D, CharacterUiModel.Preset.AuthorFirst);
+            CollectionAssert.AreEquivalent(new[] { "idle/neutral/breath.vrma" }, m.builtinDisabled);   // 처음부터 다시 계산(react 켜짐)
+            CollectionAssert.AreEqual(new[] { "my_idle.vrma" }, m.idleMotions);
+            CharacterUiModel.ApplyPreset(m, new[] { "my_idle.vrma" }, Keys3D, CharacterUiModel.Preset.Program);
+            Assert.AreEqual(0, m.idleMotions.Length); Assert.AreEqual(0, m.builtinDisabled.Length);
+            m.builtinDisabled = new[] { "touch/head/pat.vrma" };
+            CharacterUiModel.ApplyPreset(m, new[] { "my_idle.vrma" }, Keys3D, CharacterUiModel.Preset.All);
+            Assert.AreEqual(0, m.builtinDisabled.Length);
         }
     }
 }

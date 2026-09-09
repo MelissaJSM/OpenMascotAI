@@ -42,10 +42,6 @@ namespace OpenMascotAI.Live2D
         private string _pendingEmotion;   // 로드 중 도착한 마지막 감정 — 교체 완료 후 1회 재적용
         private string _lastBalloonSlot;  // 마지막으로 말풍선에 띄운 슬롯 — 슬롯 이미지 변경/캐릭터 교체 시 즉시 갱신 근거
 
-        /// <summary>현재 캐릭터의 모션 출처 정책(스펙 2026-08-28 모션 출처). 매니페스트 없음 = Author(현행 동작).</summary>
-        OpenMascotAI.Characters.MotionSourcePolicy MotionPolicy
-            => _character?.Manifest != null ? _character.Manifest.MotionSource : OpenMascotAI.Characters.MotionSourcePolicy.Author;
-
         public bool IsReady => _character != null && _character.Root != null &&
                                (_character.Kind == CharacterKind.Vrm
                                    ? _character.VrmDriver != null && _character.VrmDriver.IsBound
@@ -102,7 +98,7 @@ namespace OpenMascotAI.Live2D
         public void PlayMotion()
         {
             if (_character != null && _character.Kind == CharacterKind.Vrm) return;   // 2B
-            PlayMotion(PickRandom(OpenMascotAI.Characters.AutoGen.Live2DAutoSet.FilterBySource(_character?.Manifest?.touchMotions, MotionPolicy)));
+            PlayMotion(PickRandom(_character?.Manifest?.touchMotions));
         }
 
         /// <summary>
@@ -237,7 +233,7 @@ namespace OpenMascotAI.Live2D
                 return;
             }
 
-            var files = group != null ? OpenMascotAI.Characters.AutoGen.Live2DAutoSet.FilterBySource(group.motions, MotionPolicy) : null;
+            var files = group != null ? group.motions : null;
             MotionClipData clip = null;
             if (sensitive)
             {
@@ -319,9 +315,8 @@ namespace OpenMascotAI.Live2D
                 else DebugLog.Verbose("[EmotialController] VRM 대기 모션 없음");
                 return;
             }
-            // 2026-08-29 2차: 모션 출처 정책 필터 다음, 현재 mood로 한 번 더 좁힌다(감정별 대기 선택).
-            var idleFiles = OpenMascotAI.Characters.AutoGen.Live2DAutoSet.FilterBySource(_character?.Manifest?.idleMotions, MotionPolicy);
-            idleFiles = OpenMascotAI.Characters.AutoGen.Live2DAutoSet.FilterIdleByMood(idleFiles, _moodBucket);
+            // 2026-08-29 2차: 대기 목록을 현재 mood로 좁힌다(감정별 대기 선택). 체크리스트가 목록을 정하므로 출처 필터는 없다(스펙 2026-09-09 §4-1).
+            var idleFiles = OpenMascotAI.Characters.AutoGen.Live2DAutoSet.FilterIdleByMood(_character?.Manifest?.idleMotions, _moodBucket);
             var clip = PickRandom(idleFiles);
             if (clip == null) { DebugLog.Verbose("[EmotialController] 대기 모션 없음"); return; }
             PlayMotion(clip);
@@ -402,7 +397,7 @@ namespace OpenMascotAI.Live2D
                 if (mood != _moodBucket)
                 {
                     _moodBucket = mood;
-                    var reactFiles = OpenMascotAI.Characters.AutoGen.Live2DAutoSet.FilterBySource(_character.Manifest?.reactMotions, MotionPolicy);
+                    var reactFiles = _character.Manifest?.reactMotions;
                     var pick = OpenMascotAI.Characters.AutoGen.Live2DAutoSet.PickReactFile(reactFiles, mood);
                     if (pick != null && _character.Motions.TryGetValue(pick, out var reactClip))
                         PlayMotion(reactClip);   // 기본값 Force·비루프

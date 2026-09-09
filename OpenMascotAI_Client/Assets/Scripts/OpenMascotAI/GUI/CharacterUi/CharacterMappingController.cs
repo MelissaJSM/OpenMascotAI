@@ -254,23 +254,15 @@ namespace OpenMascotAI.GUI.CharacterUi
         }
 
         /// <summary>
-        /// 대기·터치 목록의 정책 필터링 후보(스펙 2026-08-28 모션 출처 §3, 2026-08-29 "표시=재생 일치" 개정) +
-        /// 3D 내장 세트 표시 여부. 2D는 재생 픽과 <b>같은 함수</b>(<see cref="Live2DAutoSet.FilterBySource"/>)를
-        /// 써서 표시=재생을 자동으로 맞춘다. 3D 원작자 파일엔 oma_* 같은 출처 표식이 없어 FilterBySource를 억지로
-        /// 쓰지 않고 정책별 규칙을 직접 분기한다: Author=원작자만(0개면 내장 폴백 표시) / Builtin=내장만(원작자 숨김) /
-        /// Mixed=원작자+내장 모두. 그룹(파츠) 목록은 이 정책의 적용 대상이 아니다(스펙: 대기/터치만).
+        /// 대기·터치 목록의 후보 + 3D 내장 세트 표시 여부. 출처 정책 필터는 사라졌다(스펙 2026-09-09 §4-1) —
+        /// 무엇을 재생할지는 체크 상태가 정하므로 폴더 파일을 전부 보여준다. 3D는 원작자 .vrma + 내장 세트 행.
+        /// (임시 형태 — 목록 종류별 후보·프리셋은 Task 9에서 CharacterUiModel.ListCandidates로 갈아탄다.)
         /// </summary>
         (List<string> files, bool showBuiltin) MotionSourceCandidates(bool vrm)
         {
-            if (!vrm)
-                return (Live2DAutoSet.FilterBySource(CharacterUiModel.MotionFiles(_files).ToArray(), M.MotionSource)?.ToList() ?? new List<string>(), false);
+            if (!vrm) return (CharacterUiModel.MotionFiles(_files), false);
             var authorFiles = CharacterUiModel.VrmaFiles(_files);
-            switch (M.MotionSource)
-            {
-                case MotionSourcePolicy.Builtin: return (new List<string>(), true);              // 내장만 — 원작자 숨김
-                case MotionSourcePolicy.Mixed: return (authorFiles, true);                        // 원작자 + 내장 모두
-                default: return (authorFiles, authorFiles.Count == 0);                            // Author — 0개일 때만 내장 폴백
-            }
+            return (authorFiles, true);
         }
 
         /// <summary>
