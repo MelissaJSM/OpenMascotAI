@@ -1,3 +1,4 @@
+using System.Linq;
 using NUnit.Framework;
 
 namespace OpenMascotAI.Characters.Tests
@@ -19,7 +20,7 @@ namespace OpenMascotAI.Characters.Tests
             Assert.AreEqual("", m.ExpressionFor(EmotionSlots.Loading));
             CollectionAssert.AreEqual(new[] { "motions/idle_01.motion3.json", "motions/idle_02.motion3.json" }, m.idleMotions);
             CollectionAssert.AreEquivalent(new[] { "motions/tap_01.motion3.json", "motions/head_01.motion3.json" }, m.touchMotions);
-            Assert.AreEqual(2, m.partGroups.Length);
+            Assert.AreEqual(4, m.partGroups.Length);   // HitArea 2 + 민감 그룹 보장 2(2026-09-09)
             Assert.AreEqual("Head", m.partGroups[0].name);
             CollectionAssert.AreEqual(new[] { "HitAreaHead" }, m.partGroups[0].drawableIdPrefixes);
             CollectionAssert.AreEqual(new[] { "motions/head_01.motion3.json" }, m.partGroups[0].motions);
@@ -42,7 +43,7 @@ namespace OpenMascotAI.Characters.Tests
             // 그룹도 키워드도 없음 → 전체 모션이 대기, 터치 = 대기와 동일. 정렬은 서수(결정적).
             CollectionAssert.AreEqual(new[] { "motion1.motion3.json", "motion2.motion3.json", "돌아가기.motion3.json" }, m.idleMotions);
             CollectionAssert.AreEqual(m.idleMotions, m.touchMotions);
-            Assert.AreEqual(0, m.partGroups.Length);
+            Assert.AreEqual(2, m.partGroups.Length);   // HitArea 0 + 민감 그룹 보장 2(2026-09-09)
         }
 
         [Test]
@@ -104,8 +105,35 @@ namespace OpenMascotAI.Characters.Tests
             info.HitAreas.Add(new Model3Info.HitArea { Name = "Head", Id = "HitAreaHead" });
             var files = new[] { "m.model3.json" };
             var m = CharacterAutoMapper.Build(info, "m.model3.json", files, "X");
-            Assert.AreEqual(1, m.partGroups.Length);
+            Assert.AreEqual(3, m.partGroups.Length);   // HitArea 1 + 민감 그룹 보장 2(2026-09-09)
+            Assert.AreEqual("Head", m.partGroups[0].name);
             Assert.AreEqual(0, m.partGroups[0].motions.Length);
+        }
+
+        [Test]
+        public void Build_AlwaysHasSensitiveGroups_SoGeneratedClipsCanBeWired()
+        {
+            // "가져오기 → 만들기"·"자동 매핑 → 만들기"는 Normalize를 거치지 않은 Build 결과를 그대로 쓴다.
+            // Chest/LowerBody가 없으면 Live2DAutoSet.Apply가 "그룹이 없어" 경로로 빠져 민감 클립이 다음 기동까지 미배선으로 남는다.
+            var m = CharacterAutoMapper.Build(Standard(), "Hiyori.model3.json", new[] { "Hiyori.model3.json" }, "Hiyori");
+            foreach (var token in new[] { Vrm.VrmBoneGroups.Chest, Vrm.VrmBoneGroups.LowerBody })
+            {
+                var g = m.partGroups.FirstOrDefault(x => x.name == token);
+                Assert.IsNotNull(g, token + " 그룹이 없다");
+                CollectionAssert.AreEqual(new[] { token }, g.bones);
+                Assert.AreEqual(0, g.drawableIdPrefixes.Length, token + ": 2D는 사용자가 매핑할 때까지 비어 있어야 한다");
+                Assert.AreEqual(0, g.motions.Length);
+            }
+
+            var r = new AutoGen.Live2DAutoSetResult();
+            r.SensitiveChest.Add(("oma_touch_chest_s0_flinch.motion3.json", "{}"));
+            r.SensitiveLower.Add(("oma_touch_lower_s0_guard.motion3.json", "{}"));
+            var summary = AutoGen.Live2DAutoSet.Apply(m, r, "");
+            Assert.IsFalse(summary.Any(x => x.Contains("그룹이 없어")), string.Join("\n", summary));
+            CollectionAssert.AreEqual(new[] { "oma_touch_chest_s0_flinch.motion3.json" },
+                m.partGroups.First(x => x.name == Vrm.VrmBoneGroups.Chest).motions);
+            CollectionAssert.AreEqual(new[] { "oma_touch_lower_s0_guard.motion3.json" },
+                m.partGroups.First(x => x.name == Vrm.VrmBoneGroups.LowerBody).motions);
         }
     }
 }

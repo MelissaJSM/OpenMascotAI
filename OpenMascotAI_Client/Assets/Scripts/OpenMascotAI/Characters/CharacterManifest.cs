@@ -291,8 +291,18 @@ namespace OpenMascotAI.Characters
                 }
             emotionImages = canon;
 
-            // 민감 부위 그룹(스펙 2026-08-28)은 항상 존재해야 매핑 UI에 노출되고 3D 그룹 토큰 매칭이 된다.
-            // 기존 캐릭터(구 매니페스트)도 로드 시 여기서 보충된다. Live2D는 drawableIdPrefixes를 비워 두고 사용자가 매핑한다.
+            EnsureSensitiveGroups();
+        }
+
+        /// <summary>
+        /// 민감 부위 그룹(Chest/LowerBody)이 없으면 보충한다(스펙 2026-08-28) — 항상 존재해야 매핑 UI에 노출되고
+        /// 3D 그룹 토큰 매칭·2D 민감 클립 배선(스펙 2026-09-09 §4-3)이 갈 곳이 생긴다. Live2D는 drawableIdPrefixes를
+        /// 비워 두고 사용자가 매핑한다. <see cref="Normalize"/>(로드)와 자동 매핑 <c>CharacterAutoMapper.Build*</c>
+        /// (가져오기·자동 매핑 직후, 아직 Normalize를 안 거친 메모리 매니페스트) 양쪽이 이 하나를 쓴다. 멱등.
+        /// </summary>
+        public void EnsureSensitiveGroups()
+        {
+            if (partGroups == null) partGroups = new PartGroup[0];
             foreach (var token in new[] { Vrm.VrmBoneGroups.Chest, Vrm.VrmBoneGroups.LowerBody })
             {
                 bool exists = false;

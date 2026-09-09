@@ -257,15 +257,17 @@ namespace OpenMascotAI.Characters.AutoGen
         {
             if (m == null || m.Kind == CharacterKind.Vrm) return false;
             if (!HasOwnFiles(m.idleMotions) && !HasOwnFiles(m.touchMotions) && !HasOwnFiles(m.reactMotions)) return false;
-            bool chest = false, lower = false;
+            // 같은 이름의 그룹이 둘 이상이면 |= 로 "어느 하나라도 있으면 있다" — WireGroup이 첫 그룹에만 연결하므로
+            // = 로 덮어쓰면 뒤쪽 빈 그룹 때문에 매 로드마다 보충을 되풀이하게 된다.
+            bool chestHasOwn = false, lowerHasOwn = false;
             if (m.partGroups != null)
                 foreach (var g in m.partGroups)
                 {
                     if (g == null) continue;
-                    if (g.name == Vrm.VrmBoneGroups.Chest) chest = HasOwnFiles(g.motions);
-                    else if (g.name == Vrm.VrmBoneGroups.LowerBody) lower = HasOwnFiles(g.motions);
+                    if (g.name == Vrm.VrmBoneGroups.Chest) chestHasOwn |= HasOwnFiles(g.motions);
+                    else if (g.name == Vrm.VrmBoneGroups.LowerBody) lowerHasOwn |= HasOwnFiles(g.motions);
                 }
-            return !chest || !lower;
+            return !chestHasOwn || !lowerHasOwn;
         }
 
         /// <summary>
