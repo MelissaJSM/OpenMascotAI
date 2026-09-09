@@ -34,7 +34,7 @@ namespace OpenMascotAI.Characters
     {
         public string name = "";
         public string[] drawableIdPrefixes = new string[0];
-        /// <summary>VRM 전용 — 터치 본 그룹 토큰(VrmBoneGroups.All: Head/Body/LeftArm/RightArm/LeftLeg/RightLeg). Live2D는 비움.</summary>
+        /// <summary>터치 그룹 토큰(VrmBoneGroups). 3D = 본 그룹, 2D = 자동 영역 토큰(Head/Body/Chest/LowerBody, EnsureAutoGroups가 채움). 매핑 UI는 3D에서만 편집.</summary>
         public string[] bones = new string[0];
         public string[] motions = new string[0];
     }
@@ -315,26 +315,35 @@ namespace OpenMascotAI.Characters
             }
         }
 
+        static readonly string[] Live2DAutoGroupTokens = { Vrm.VrmBoneGroups.Head, Vrm.VrmBoneGroups.Body, Vrm.VrmBoneGroups.Chest, Vrm.VrmBoneGroups.LowerBody };
+        static readonly string[] VrmAutoGroupTokens = { Vrm.VrmBoneGroups.Chest, Vrm.VrmBoneGroups.LowerBody };
+
         /// <summary>
         /// 자동 그룹을 보장한다 — 2D는 머리·몸(자동 영역, 스펙 2026-09-09 자동 파츠 그룹 §4)과 민감 부위(가슴/아래, 스펙 2026-08-28) 4개,
-        /// 3D는 자동 매핑이 본 그룹 8개를 만들므로 민감 2개만 보충(멱등). 항상 존재해야 매핑 UI에 노출되고 토큰 매칭·자동 배선이 갈 곳이 생긴다.
-        /// 이미 같은 이름의 그룹이 있으면(hiyori Body = HitArea 지정) 건드리지 않는다. Normalize(로드)와 CharacterAutoMapper.Build*(가져오기·자동 매핑 직후) 양쪽이 이 하나를 쓴다.
+        /// 3D는 자동 매핑이 본 그룹 8개를 만들지만, 손으로 쓴/옛 매니페스트를 위해 민감 2개는 여기서도 보충. 항상 존재해야 매핑 UI에 노출되고 토큰 매칭·자동 배선이 갈 곳이 생긴다.
+        /// 이미 같은 이름의 그룹이 있으면(hiyori Body = HitArea 지정) 건드리지 않는다 — 단, 이름만 같고 bones도 유효 drawableIdPrefixes도 없는 그룹
+        /// (Id가 빈 HitArea, 사용자가 새로 지은 이름 등)은 토큰 매칭이 영영 안 걸리는 고아 구멍이라 bones만 보충한다(멱등, 사용자가 채운 값은 절대 안 건드림).
+        /// Normalize(로드)와 CharacterAutoMapper.Build*(가져오기·자동 매핑 직후) 양쪽이 이 하나를 쓴다.
         /// </summary>
         public void EnsureAutoGroups()
         {
             if (partGroups == null) partGroups = new PartGroup[0];
-            var tokens = Kind == CharacterKind.Vrm
-                ? new[] { Vrm.VrmBoneGroups.Chest, Vrm.VrmBoneGroups.LowerBody }
-                : new[] { Vrm.VrmBoneGroups.Head, Vrm.VrmBoneGroups.Body, Vrm.VrmBoneGroups.Chest, Vrm.VrmBoneGroups.LowerBody };
+            var tokens = Kind == CharacterKind.Vrm ? VrmAutoGroupTokens : Live2DAutoGroupTokens;
+            var list = new List<PartGroup>(partGroups);
             foreach (var token in tokens)
             {
-                bool exists = false;
-                foreach (var g in partGroups) if (g != null && g.name == token) { exists = true; break; }
-                if (exists) continue;
-                var list = new List<PartGroup>(partGroups)
-                { new PartGroup { name = token, bones = new[] { token }, motions = new string[0], drawableIdPrefixes = new string[0] } };
-                partGroups = list.ToArray();
+                PartGroup existing = null;
+                foreach (var g in list) if (g != null && g.name == token) { existing = g; break; }
+                if (existing == null)
+                {
+                    list.Add(new PartGroup { name = token, bones = new[] { token }, motions = new string[0], drawableIdPrefixes = new string[0] });
+                    continue;
+                }
+                bool hasBones = existing.bones != null && existing.bones.Length > 0;
+                bool hasPrefix = existing.drawableIdPrefixes != null && Array.Exists(existing.drawableIdPrefixes, p => !string.IsNullOrEmpty(p));
+                if (!hasBones && !hasPrefix) existing.bones = new[] { token };
             }
+            partGroups = list.ToArray();
         }
 
         /// <summary>원자적 저장(SettingsStore.Save와 동일 취지) — 임시 파일 경유 후 교체, 성공 시에만 true.

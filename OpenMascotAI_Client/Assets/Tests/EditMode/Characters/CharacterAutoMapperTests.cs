@@ -174,6 +174,7 @@ namespace OpenMascotAI.Characters.Tests
             var body = m.partGroups.First(g => g.name == "Body");
             CollectionAssert.AreEqual(new[] { "HitArea" }, body.drawableIdPrefixes);   // hiyori식 지정은 그대로
             CollectionAssert.AreEqual(new[] { "m7.motion3.json" }, body.motions);
+            Assert.AreEqual(0, body.bones.Length);   // 접두사로 매핑된 그룹은 bones가 비어 있어야(고아 구멍 보충 대상이 아님)
             var head = m.partGroups.First(g => g.name == "Head");
             CollectionAssert.AreEqual(new[] { "Head" }, head.bones); Assert.AreEqual(0, head.drawableIdPrefixes.Length); Assert.AreEqual(0, head.motions.Length);
             int n = m.partGroups.Length; m.EnsureAutoGroups(); Assert.AreEqual(n, m.partGroups.Length);
@@ -186,6 +187,31 @@ namespace OpenMascotAI.Characters.Tests
             m.partGroups = OpenMascotAI.Characters.Vrm.VrmBoneGroups.All.Select(t => new PartGroup { name = t, bones = new[] { t }, motions = new string[0] }).ToArray();
             m.EnsureAutoGroups();
             Assert.AreEqual(8, m.partGroups.Length);
+        }
+
+        [Test]
+        public void EnsureAutoGroups_Vrm_EmptyPartGroups_AddsOnlyChestAndLowerBody()
+        {
+            // 3D는 CharacterAutoMapper.BuildVrm이 본 그룹 8개를 이미 채우므로, 이게 아니라면(빈 매니페스트)
+            // EnsureAutoGroups 자체는 민감 2개만 보충한다 — Head/Body는 3D 몫이 아니다.
+            var m = new CharacterManifest { type = "Vrm", vrm = "a.vrm" };
+            m.partGroups = new PartGroup[0];
+            m.EnsureAutoGroups();
+            CollectionAssert.AreEquivalent(new[] { Vrm.VrmBoneGroups.Chest, Vrm.VrmBoneGroups.LowerBody }, m.partGroups.Select(g => g.name).ToList());
+        }
+
+        [Test]
+        public void EnsureAutoGroups_FillsBonesOnAutoNamedGroupWithoutBonesOrPrefixes()
+        {
+            // Id가 빈 HitArea("Head")나 사용자가 새로 지은 이름처럼 bones도 유효 drawableIdPrefixes도 없는 그룹은
+            // 토큰 매칭이 영영 안 걸리는 고아 구멍(FindPartGroup이 못 찾음) — bones만 보충하고 기존 값(motions 등)은 안 건드린다.
+            var m = new CharacterManifest { type = "Live2D", model3 = "a.model3.json" };
+            m.partGroups = new[] { new PartGroup { name = "Head", drawableIdPrefixes = new string[0], motions = new[] { "m1.motion3.json" } } };
+            m.EnsureAutoGroups();
+            var head = m.partGroups.First(g => g.name == "Head");
+            CollectionAssert.AreEqual(new[] { "Head" }, head.bones);
+            CollectionAssert.AreEqual(new[] { "m1.motion3.json" }, head.motions);
+            Assert.AreEqual(4, m.partGroups.Length);   // Body/Chest/LowerBody는 새로 추가
         }
     }
 }
