@@ -30,7 +30,13 @@ namespace OpenMascotAI.EditorTools
         public const string CardName = "GpuCard", ListName = "GpuList", NoteName = "AutoNote";
         const string HeaderText = "서버 그래픽카드";
         const string StatusCardHeader = "서버 상태 확인";
-        const float RowH = 60f, Line1H = 26f, Line2H = 20f;
+        const float RowPadV = 4f, RowSpacing = 2f;
+        /// <summary>글 한 줄에 필요한 높이 — 폰트 메트릭(faceInfo.lineHeight/pointSize × 글자 크기) 올림 + 여유 2.
+        /// 실측(2026-09-09, DNFBitBit SDF): 비율 1.455라 18px 글자는 26.2px가 필요한데 줄을 26·20으로 고정했더니
+        /// 말줄임(Ellipsis) 모드가 "세로로 안 들어간다"고 보고 글 전체를 지웠다(visibleChars 0/24). Overflow 모드인 Usage만 보였다.</summary>
+        static float LineH(TMP_FontAsset font, float fontSize)
+            => Mathf.Ceil(fontSize * font.faceInfo.lineHeight / font.faceInfo.pointSize) + 2f;
+        static float RowH(TMP_FontAsset font) => RowPadV * 2 + LineH(font, UiTheme.FontBody) + RowSpacing + LineH(font, UiTheme.FontSmall);
 
         [MenuItem("Tools/OpenMascotAI/Bake Server GPU Card")]
         public static void Bake()
@@ -83,13 +89,14 @@ namespace OpenMascotAI.EditorTools
         /// <summary>Vram.prefab: 루트(LayoutElement 60, VLG) → Line1(HLG: Title 신축 / Usage 우측) → Line2(Roles). 배경 없음.</summary>
         static void BakeRowPrefab(TMP_FontAsset font)
         {
-            var root = NewUi("Vram", null); root.sizeDelta = new Vector2(398f, RowH);
-            var rle = root.gameObject.AddComponent<LayoutElement>(); rle.preferredHeight = RowH; rle.minHeight = RowH;
-            var vlg = root.gameObject.AddComponent<VerticalLayoutGroup>(); vlg.padding = new RectOffset(16, 16, 4, 4); vlg.spacing = 2f;
+            float line1H = LineH(font, UiTheme.FontBody), line2H = LineH(font, UiTheme.FontSmall), rowH = RowH(font);
+            var root = NewUi("Vram", null); root.sizeDelta = new Vector2(398f, rowH);
+            var rle = root.gameObject.AddComponent<LayoutElement>(); rle.preferredHeight = rowH; rle.minHeight = rowH;
+            var vlg = root.gameObject.AddComponent<VerticalLayoutGroup>(); vlg.padding = new RectOffset(16, 16, (int)RowPadV, (int)RowPadV); vlg.spacing = RowSpacing;
             vlg.childControlWidth = true; vlg.childForceExpandWidth = true; vlg.childControlHeight = true; vlg.childForceExpandHeight = false;
 
             var line1 = NewUi("Line1", root);
-            var l1le = line1.gameObject.AddComponent<LayoutElement>(); l1le.preferredHeight = Line1H; l1le.flexibleHeight = 0f;   // HLG childForceExpandHeight의 flexible 1 누출 차단(프로브 실측 26→30)
+            var l1le = line1.gameObject.AddComponent<LayoutElement>(); l1le.preferredHeight = line1H; l1le.flexibleHeight = 0f;   // HLG childForceExpandHeight의 flexible 1 누출 차단(프로브 실측 26→30)
             var hlg = line1.gameObject.AddComponent<HorizontalLayoutGroup>(); hlg.spacing = 8f; hlg.childAlignment = TextAnchor.MiddleLeft;
             hlg.childControlWidth = true; hlg.childControlHeight = true; hlg.childForceExpandWidth = false; hlg.childForceExpandHeight = true;
             var title = NewText("Title", line1, "GPU 0", font, UiTheme.FontBody, UiTheme.TextPrimary);
@@ -99,7 +106,7 @@ namespace OpenMascotAI.EditorTools
             usage.alignment = TextAlignmentOptions.MidlineRight;
             var ule = usage.gameObject.AddComponent<LayoutElement>(); ule.flexibleWidth = 0f;   // 폭 = 글자(TMP preferred)
 
-            var line2 = NewUi("Line2", root); line2.gameObject.AddComponent<LayoutElement>().preferredHeight = Line2H;
+            var line2 = NewUi("Line2", root); line2.gameObject.AddComponent<LayoutElement>().preferredHeight = line2H;
             var roles = NewText("Roles", line2, GpuCardFormat.NoRoles, font, UiTheme.FontSmall, UiTheme.TextSecondary);
             roles.alignment = TextAlignmentOptions.MidlineLeft; roles.overflowMode = TextOverflowModes.Ellipsis;
             Stretch((RectTransform)roles.transform, Vector2.zero, Vector2.zero);
@@ -126,7 +133,16 @@ namespace OpenMascotAI.EditorTools
             if (so.FindProperty("gpuAutoNote").objectReferenceValue != note) throw new Exception("SelfCheck: gpuAutoNote != AutoNote");
             if (so.FindProperty("vramStatus").objectReferenceValue != prefab) throw new Exception("SelfCheck: vramStatus != Vram.prefab");
             var ple = prefab.GetComponent<LayoutElement>() ?? throw new Exception("SelfCheck: Vram.prefab 루트에 LayoutElement 없음 → 높이 제어형 목록에서 0으로 접힌다");
-            if (Math.Abs(ple.preferredHeight - RowH) > 0.01f) throw new Exception("SelfCheck: Vram.prefab preferredHeight != " + RowH);
+            var fontChk = prefab.GetComponentInChildren<TMP_Text>(true).font;
+            if (Math.Abs(ple.preferredHeight - RowH(fontChk)) > 0.01f) throw new Exception("SelfCheck: Vram.prefab preferredHeight != " + RowH(fontChk));
+            // 말줄임 줄이 폰트 줄 높이보다 낮으면 TMP가 글 전체를 지운다 — 줄 높이 ≥ 글자 크기 × 폰트 비율
+            foreach (var n in new[] { "Line1", "Line2" })
+            {
+                var le = prefab.transform.Find(n).GetComponent<LayoutElement>();
+                var tmp = prefab.transform.Find(n).GetComponentInChildren<TMP_Text>(true);
+                float need = tmp.fontSize * fontChk.faceInfo.lineHeight / fontChk.faceInfo.pointSize;
+                if (le.preferredHeight < need) throw new Exception("SelfCheck: " + n + " 높이 " + le.preferredHeight + " < 글 줄 높이 " + need + " → 말줄임이 글을 지운다");
+            }
             var pso = new SerializedObject(prefab.GetComponent<GpuVramItemUI>() ?? throw new Exception("SelfCheck: GpuVramItemUI 없음"));
             foreach (var f in new[] { "titleText", "usageText", "rolesText" })
                 if (pso.FindProperty(f)?.objectReferenceValue == null) throw new Exception("SelfCheck: GpuVramItemUI." + f + " 미배선");
