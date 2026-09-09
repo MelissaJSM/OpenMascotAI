@@ -170,5 +170,45 @@ namespace OpenMascotAI.Characters.Tests
             }
             finally { System.IO.Directory.Delete(root, true); }
         }
+
+        [Test]
+        public void Scan_KeyUsesNormalizedBucketName_NotOnDiskFolderCase()
+        {
+            // 사용자가 직접 만든 touch/Chest 같은 표기가 키에 그대로 새면 ordinal 비교(builtinDisabled)와 어긋난다.
+            var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "oma_scan_" + System.Guid.NewGuid().ToString("N"));
+            var dv = System.IO.Path.Combine(root, CharacterPaths.DefaultVrmaDirName);
+            try
+            {
+                System.IO.Directory.CreateDirectory(System.IO.Path.Combine(dv, "touch", "Chest"));
+                System.IO.File.WriteAllText(System.IO.Path.Combine(dv, "touch", "Chest", "x.vrma"), "");
+                var found = DefaultVrmaScan.Scan(CharacterPaths.DefaultVrmaTouchDir(root), DefaultVrmaScan.Parts, "general", null, CharacterPaths.DefaultVrmaRoot(root));
+                Assert.AreEqual(1, found.Count);
+                Assert.AreEqual("chest", found[0].Bucket);
+                Assert.AreEqual("touch/chest/x.vrma", found[0].Key);
+            }
+            finally { System.IO.Directory.Delete(root, true); }
+        }
+
+        [Test]
+        public void Scan_EmptyKeyRoot_IsTreatedAsUnkeyed_WithoutThrowing()
+        {
+            Touch(Path.Combine("happy", "a.vrma"));
+            var found = DefaultVrmaScan.Scan(_root, DefaultVrmaScan.Moods, "neutral", null, "");
+            Assert.AreEqual(1, found.Count);
+            Assert.AreEqual("", found[0].Key, "빈 keyRoot는 키 없음 — Path.GetFullPath(\"\")를 부르면 예외다");
+        }
+
+        [Test]
+        public void Scan_FileOutsideKeyRoot_LeavesKeyEmpty_AndRecordsDiagnostic()
+        {
+            Touch("loose.vrma");
+            Touch(Path.Combine("happy", "a.vrma"));
+            var diag = new List<string>();
+            var found = DefaultVrmaScan.Scan(_root, DefaultVrmaScan.Moods, "neutral", diag, Path.Combine(_root, "elsewhere"));
+            Assert.AreEqual(2, found.Count);
+            foreach (var f in found) Assert.AreEqual("", f.Key, "루트 밖이면 파일명으로 때우지 말 것");
+            Assert.AreEqual(2, diag.Count, "조용히 삼키지 말 것");
+            StringAssert.Contains("루트 밖", diag[0]);
+        }
     }
 }

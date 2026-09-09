@@ -56,7 +56,10 @@ namespace OpenMascotAI.Characters.Vrm.Motion
         {
             public readonly string Bucket;
             public readonly string Path;
-            /// <summary>내장 키(스펙 2026-09-09 모션 체크리스트 §3): DefaultVrma 폴더 기준 상대 경로('/' 구분). keyRoot 없이 스캔하면 "".</summary>
+            /// <summary>
+            /// 내장 키(스펙 2026-09-09 모션 체크리스트 §3): DefaultVrma 폴더 기준 상대 경로('/' 구분).
+            /// 하위 폴더 구간은 정규화된 버킷 이름(소문자) — 디스크 표기가 아니다. keyRoot 없이 스캔하면 "".
+            /// </summary>
             public readonly string Key;
             public Found(string bucket, string path, string key) { Bucket = bucket; Path = path; Key = key; }
         }
@@ -66,9 +69,17 @@ namespace OpenMascotAI.Characters.Vrm.Motion
         {
             var result = new List<Found>();
             if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return result;
+            // 빈 keyRoot는 "키 없음"으로 — Path.GetFullPath("")는 예외다.
+            bool keyed = !string.IsNullOrEmpty(keyRoot);
+            // 계열 구간(idle/touch/react). 하위 폴더 키의 앞머리 — dir이 keyRoot 밖이면 "".
+            var family = keyed ? KeyOf(keyRoot, dir) : "";
 
             foreach (var f in Directory.GetFiles(dir, "*.vrma"))
-                result.Add(new Found(fallbackBucket, f, keyRoot == null ? "" : KeyOf(keyRoot, f)));
+            {
+                var key = keyed ? KeyOf(keyRoot, f) : "";
+                if (keyed && key.Length == 0) diagnostics?.Add("내장 키 계산 실패(루트 밖): " + f);
+                result.Add(new Found(fallbackBucket, f, key));
+            }
 
             foreach (var sub in Directory.GetDirectories(dir))
             {
@@ -80,28 +91,37 @@ namespace OpenMascotAI.Characters.Vrm.Motion
                     continue;
                 }
                 foreach (var f in Directory.GetFiles(sub, "*.vrma"))
-                    result.Add(new Found(bucket, f, keyRoot == null ? "" : KeyOf(keyRoot, f)));
+                {
+                    // 폴더 표기(Chest)가 아니라 정규화된 버킷(chest)으로 조립한다 — 키 비교는 ordinal이라
+                    // 디스크 대소문자가 그대로 새면 매니페스트 builtinDisabled와 조용히 어긋난다.
+                    var key = keyed && family.Length > 0 ? family + "/" + bucket + "/" + Path.GetFileName(f) : "";
+                    if (keyed && key.Length == 0) diagnostics?.Add("내장 키 계산 실패(루트 밖): " + f);
+                    result.Add(new Found(bucket, f, key));
+                }
             }
             return result;
         }
 
-        /// <summary>내장 키(스펙 2026-09-09 모션 체크리스트 §3): DefaultVrma 폴더 기준 상대 경로, '/' 구분.</summary>
+        /// <summary>
+        /// 내장 키(스펙 2026-09-09 모션 체크리스트 §3): DefaultVrma 폴더 기준 상대 경로, '/' 구분.
+        /// 루트 밖 경로는 ""(키 없음) — 파일명만 남기면 다른 폴더의 동명 파일과 같은 키가 되어 조용히 섞인다.
+        /// </summary>
         public static string KeyOf(string defaultVrmaRoot, string absPath)
         {
             var root = Path.GetFullPath(defaultVrmaRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
             var full = Path.GetFullPath(absPath);
-            var rel = full.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? full.Substring(root.Length) : Path.GetFileName(full);
-            return CharacterPaths.NormalizeRelative(rel);
+            if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return "";
+            return CharacterPaths.NormalizeRelative(full.Substring(root.Length));
         }
 
-        /// <summary>내장 세트 키 전체(idle·touch·react) — 클립을 열지 않는다(변환·프리셋·UI 후보용).</summary>
+        /// <summary>내장 세트 키 전체(idle·touch·react) — 클립을 열지 않는다(변환·프리셋·UI 후보용). 키가 빈 항목(루트 밖)은 뺀다.</summary>
         public static List<string> ScanKeys(string packRoot, List<string> diagnostics)
         {
             var root = CharacterPaths.DefaultVrmaRoot(packRoot);
             var keys = new List<string>();
-            foreach (var f in Scan(CharacterPaths.DefaultVrmaIdleDir(packRoot), Moods, "neutral", diagnostics, root)) keys.Add(f.Key);
-            foreach (var f in Scan(CharacterPaths.DefaultVrmaTouchDir(packRoot), Parts, "general", diagnostics, root)) keys.Add(f.Key);
-            foreach (var f in Scan(CharacterPaths.DefaultVrmaReactDir(packRoot), Moods, "neutral", diagnostics, root)) keys.Add(f.Key);
+            foreach (var f in Scan(CharacterPaths.DefaultVrmaIdleDir(packRoot), Moods, "neutral", diagnostics, root)) if (f.Key.Length > 0) keys.Add(f.Key);
+            foreach (var f in Scan(CharacterPaths.DefaultVrmaTouchDir(packRoot), Parts, "general", diagnostics, root)) if (f.Key.Length > 0) keys.Add(f.Key);
+            foreach (var f in Scan(CharacterPaths.DefaultVrmaReactDir(packRoot), Moods, "neutral", diagnostics, root)) if (f.Key.Length > 0) keys.Add(f.Key);
             return keys;
         }
 

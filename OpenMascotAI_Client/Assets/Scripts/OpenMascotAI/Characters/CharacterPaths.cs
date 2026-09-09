@@ -23,10 +23,11 @@ namespace OpenMascotAI.Characters
             return false;
         }
         /// <summary>앱 동봉 기본 .vrma 세트(스펙 §4.6, 편차: exe 옆 Motions/Vrma 대신 CharacterPacks/DefaultVrma).</summary>
-        public static string DefaultVrmaRoot(string packRoot) => Path.Combine(packRoot, DefaultVrmaDirName);
         public static string DefaultVrmaIdleDir(string packRoot) => Path.Combine(packRoot, DefaultVrmaDirName, "idle");
         public static string DefaultVrmaTouchDir(string packRoot) => Path.Combine(packRoot, DefaultVrmaDirName, "touch");
         public static string DefaultVrmaReactDir(string packRoot) => Path.Combine(packRoot, DefaultVrmaDirName, "react");
+        /// <summary>위 세 폴더의 공통 부모 — 내장 클립 키(스펙 2026-09-09 모션 체크리스트 §3)의 기준 경로.</summary>
+        public static string DefaultVrmaRoot(string packRoot) => Path.Combine(packRoot, DefaultVrmaDirName);
 
         static string s_portableRoot;
 
