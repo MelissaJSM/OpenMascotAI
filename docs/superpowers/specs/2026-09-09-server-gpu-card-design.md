@@ -38,10 +38,10 @@ GPU마다 두 줄 행("GPU 0 · NVIDIA RTX A6000 / 45.8 / 48.6 GB · 부하 37%"
 | 배치 | 별도 카드 "서버 그래픽카드", 서버 상태 확인 카드 바로 아래 | 사용자 결정. GPU 수만큼 행이 늘어도 카드 높이가 따라감 |
 | 부하 측정 | Windows PDH `\GPU Engine(*)\Utilization Percentage` / Linux NVIDIA NVML `nvmlDeviceGetUtilizationRates` / Linux AMD sysfs `gpu_busy_percent` | 기존 `vram_usage` 제공자와 같은 플랫폼 분기. 벤더 무관. 작업 관리자와 같은 값 |
 | 부하 집계(Windows) | LUID별로 엔진 종류(engtype)마다 pid·엔진 합산 → 엔진 종류 중 최댓값, 0~100 정수 | 작업 관리자 GPU 전체 값과 같은 정의. 엔진 전부를 더하면 100을 넘음 |
-| 측정 불가 | `gpu_load = null`, 클라는 부하 표기를 생략 | 첫 폴링(PDH 비율 카운터는 두 번째 수집부터 유효)·미지원 벤더에서 0%로 오인하지 않게 |
+| 측정 불가 | wire에서는 `gpu_load = -1`(`gpu_used`도 동일), 클라는 부하 표기를 생략 | 첫 폴링(PDH 비율 카운터는 두 번째 수집부터 유효)·미지원 벤더에서 0%로 오인하지 않게. **null은 못 쓴다** — Unity JsonUtility는 JSON null을 int 필드에 0으로 쓴다(EditMode 실측) |
 | 자동(-1) 지정 | GPU 1장이면 그 GPU에 확정, 2장 이상이면 카드 아래 안내 줄 "자동 선택(기본 GPU): TTS · ASR" | 서버도 자식 프로세스가 실제로 잡은 장치를 모른다. 틀린 GPU에 붙이는 것보다 정직함 |
 | 꺼진 기능 | 태그 없음 | TTS_MODE 0/2(끄기·CPU), FILTER_USE_GPU False, ASR_ENABLED False는 GPU를 안 씀 |
-| 단위 | GB 소수 1자리 ("45.8 / 48.6 GB") | MB 5자리는 읽기 어려움 |
+| 단위 | GB 소수 1자리, 1024 기준 ("44.8 / 47.4 GB") | MB 5자리는 읽기 어려움 |
 | 색 | `UiTheme.TextPrimary`(1줄)·`UiTheme.TextSecondary`(2줄) 고정, 80% 규칙 삭제 | 사용자 결정 |
 | 프로토콜 | 기존 필드 유지 + GPU 항목 `gpu_load`·`gpu_roles`, 최상위 `auto_roles` 추가 | JsonUtility는 없는 필드를 기본값으로 두므로 구 클라이언트·구 서버 조합 모두 안전 |
 | 폴링 주기 | 5초 유지 | 변경 이유 없음 |
@@ -65,8 +65,11 @@ Windows:
   `_parse_pdh_load(items) -> Dict[luid_key, int]`: (luid, engtype)별 합산 → luid별
   최댓값 → `min(100, max(0, round(v)))`.
 - 부하 카운터 추가 실패는 부하만 None으로 강등하고 메모리 카운터는 계속 쓴다
-  (`_PDH_LOAD_UNAVAILABLE` 별도 캐시). 첫 수집 직후 CStatus가 VALID/NEW_DATA가
-  아닌 항목은 기존 `_valid_pdh_items`가 걸러 None이 된다.
+  (`_PDH_LOAD_UNAVAILABLE` 별도 캐시). 첫 수집 직후 `PdhGetFormattedCounterArrayW`는
+  **`PDH_CSTATUS_INVALID_DATA(0xC0000BBA)`**(실측, RTX A6000/Win11 — 크기 조회는
+  MORE_DATA로 통과하고 버퍼를 준 본 조회에서 난다)를 돌려준다. 문서상
+  `PDH_INVALID_DATA(0xC0000BC6)`와 함께 "아직 없음"으로 보고 None을 내되 **쿼리를
+  닫지 않는다** — 닫으면 매 폴링이 첫 수집이 되어 부하가 영원히 None이다.
 
 Linux:
 
@@ -110,21 +113,22 @@ def assign_roles(requests, gpu_ids: List[int]) -> Tuple[Dict[int, List[str]], Li
 ```
 
 `gpu_luid`·`gpu_uuid` 등 내부 매칭 키는 지금처럼 그대로 실려 나간다(변경 없음).
+`gpu_used`·`gpu_load`의 None은 wire에서 -1로 바꾼다(§2 측정 불가 행).
 
 ## 4. 클라이언트
 
 ### 4-1. 프로토콜 모델 (`Server/ServerStatus.cs`)
 
-`GpuInfo`에 `public int gpu_load = -1;`(null → JsonUtility가 기본값 유지 → -1 = 미측정)
-과 `public string[] gpu_roles;`를, `MonitoringPacket`에 `public string[] auto_roles;`를
-추가한다. `gpu_load`의 JSON null은 JsonUtility가 int 필드에 대입하지 못해 기본값
--1이 남는다 — 이 동작을 EditMode 테스트로 고정한다.
+`GpuInfo`에 `public int gpu_used = -1; public int gpu_load = -1;`(음수 = 미측정)과
+`public string[] gpu_roles;`를, `MonitoringPacket`에 `public string[] auto_roles;`를
+추가한다. JsonUtility는 필드 누락이면 기본값(-1)을 남기지만 JSON null은 0으로 쓴다
+(EditMode 실측) — 그래서 서버가 -1을 보낸다. 이 동작을 EditMode 테스트로 고정한다.
 
 ### 4-2. 순수 포맷 (`Layout/GpuCardFormat.cs`, 신규·asmdef)
 
 ```csharp
 public static string Title(int id, string name)            // "GPU 0 · NVIDIA RTX A6000"
-public static string Usage(int usedMb, int totalMb, int loadPct) // "45.8 / 48.6 GB · 부하 37%" (load<0면 부하 생략, used<0면 "? / 48.6 GB")
+public static string Usage(int usedMb, int totalMb, int loadPct) // "44.8 / 47.4 GB · 부하 37%" (load<0면 부하 생략, used<0면 "? / 47.4 GB")
 public static string Roles(string[] roles)                  // "LLM · TTS" / 비면 "사용 중인 기능 없음"
 public static string AutoNote(string[] autoRoles)           // "자동 선택(기본 GPU): TTS · ASR" / 비면 ""
 ```
@@ -190,3 +194,16 @@ GB 변환은 `mb / 1024f`를 소수 1자리(`F1`, InvariantCulture).
 - 용도별 VRAM(프로세스 단위 메모리) — 다음 단계 후보.
 - 웹 관리 UI(Ui/)의 GPU 표시 변경.
 - 부하 이력 그래프.
+
+## 7. 구현 기록 (2026-09-09)
+
+- 서버: `vram_usage.get_metrics`(PDH GPU Engine·NVML·amdgpu), `gpu_roles`, `gpu_report`
+  (None→-1 wire 계약) — `feature/server-gpu-card` 커밋 127346e~e556cd6. pytest 2057 통과.
+- 클라: `GpuCardFormat`·`GpuVramItemUI`·`SaveController`·`ServerGpuCardBaker`
+  (GpuCard·Vram.prefab 재베이크·SettingController 배선). EditMode 1670/1671(기준선 1건).
+- 프로브 실측: 행 60·목록 124(2장)·카드 210·앞뒤 카드 간격 8, 겹침 없음.
+- 실기 스모크(RTX A6000/Win11, `gpu_report()` 4회 1초 간격): 첫 폴링 `gpu_load=-1`,
+  이후 16~17%. 태그 `["LLM","TTS","감정분석","ASR"]`(1장이라 자동 확정), `auto_roles=[]`.
+- 실측으로 고친 것 둘: PDH 첫 수집 코드가 `0xC0000BBA`(§3-1), JsonUtility null→0(§2·§4-1).
+- 남은 것: 사용자 실측 — 서버 탭 열기 → 카드 위치·GB 단위·부하 % 갱신(LLM 응답 중 상승)·
+  붉은색 없음·창 폭 최소에서 겹침 없음.
