@@ -34,6 +34,24 @@ namespace OpenMascotAI.Characters.AutoGen
             return name.StartsWith(Live2DMotionCatalog.FilePrefix, StringComparison.OrdinalIgnoreCase);
         }
 
+        /// <summary>자동 생성물이 속하는 목록 종류(스펙 2026-09-09 모션 체크리스트 어휘).</summary>
+        public enum OwnList { None, Idle, Touch, React, Chest, Lower }
+
+        /// <summary>자동 생성물 파일명 규약으로 "어느 목록에 속하는가"를 판정(스펙 2026-09-09 모션 체크리스트 어휘). oma_가 아니면 None.
+        /// 단계 토큰(_sN_) 파일은 부위 그룹(Chest/Lower) 전용이라 Touch가 아니다.</summary>
+        public static OwnList OwnFileList(string relPath)
+        {
+            if (!IsOwnFile(relPath)) return OwnList.None;
+            var n = CharacterPaths.NormalizeRelative(relPath);
+            var name = n.Substring(n.LastIndexOf('/') + 1).ToLowerInvariant();
+            bool staged = Vrm.Motion.DefaultVrmaScan.StageOfName(name) >= 0;
+            if (staged) return name.Contains("_chest_") ? OwnList.Chest : name.Contains("_lower_") ? OwnList.Lower : OwnList.None;
+            if (name.StartsWith("oma_idle_", StringComparison.Ordinal)) return OwnList.Idle;
+            if (name.StartsWith("oma_touch_", StringComparison.Ordinal)) return OwnList.Touch;
+            if (name.StartsWith("oma_react_", StringComparison.Ordinal)) return OwnList.React;
+            return OwnList.None;
+        }
+
         /// <summary>슬롯이 "채울 수 있는" 상태인가 — 비어 있거나 이미 자동 생성물(oma_*)을 가리킨다(원작자 자산이면 false).</summary>
         public static bool IsFillableSlot(string current) => string.IsNullOrEmpty(current) || IsOwnFile(current);
 
