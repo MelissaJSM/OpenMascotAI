@@ -1,0 +1,148 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Live2D.Cubism.Core;
+using OpenMascotAI.Characters.AutoGen;
+using UnityEngine;
+
+namespace OpenMascotAI.Characters
+{
+    /// <summary>2D 민감 부위(스펙 2026-09-09): 역할 맵 공용 구성, 얼굴 앵커 탐지 → 자동 영역, 로드 시 단계 클립 보충.</summary>
+    public static partial class CharacterLoader
+    {
+        /// <summary>
+        /// 자동 생성기용 역할 맵 구성 — 매핑 창 "만들기"와 로더(보충·절차 반응)가 같은 결정을 쓴다(스펙 §5-2).
+        /// 파라미터 목록(모델) + cdi3 표시 이름(보조 힌트, 못 읽으면 notes에 남기고 표준 ID 단계만) + 런타임 소유 ID(금지) + 시선 소유 ID.
+        /// </summary>
+        public static Live2DRoleMap ResolveRoleMap(LoadedCharacter c, Model3Info info, CharacterManifest m, string model3DirAbs, List<string> notes)
+        {
+            var names = new Dictionary<string, string>();
+            if (info != null && !string.IsNullOrEmpty(info.DisplayInfo) && !string.IsNullOrEmpty(model3DirAbs))
+            {
+                try { names = Live2DAutoSet.DisplayNamesFromJson(File.ReadAllText(Path.Combine(model3DirAbs, info.DisplayInfo))); }
+                catch (Exception e) { notes?.Add("cdi3를 읽지 못해 이름 힌트를 건너뜁니다(" + e.GetType().Name + ")"); }
+            }
+            var descs = new List<Live2DParamDescriptor>();
+            if (c?.Model != null)
+                foreach (var p in c.Model.Parameters)
+                    descs.Add(new Live2DParamDescriptor
+                    {
+                        Id = p.Id, Min = p.MinimumValue, Max = p.MaximumValue, Default = p.DefaultValue,
+                        DisplayName = names.TryGetValue(p.Id, out var n) ? n : "",
+                    });
+            return Live2DParamResolver.Resolve(descs, RuntimeOwnedParameterIds(m, info), LookOwnedParameterIds(m));
+        }
+
+        /// <summary>model3 폴더(절대) — 캐릭터 폴더 안일 때만. 밖이거나 해석 불가면 null(매니페스트는 사용자가 손댈 수 있는 텍스트다).</summary>
+        static string Model3DirInside(string characterDir, CharacterManifest m, out string baseDir)
+        {
+            var m3 = CharacterPaths.NormalizeRelative(m.model3);
+            baseDir = m3.Contains("/") ? m3.Substring(0, m3.LastIndexOf('/') + 1) : "";
+            try
+            {
+                var abs = Path.GetDirectoryName(Path.GetFullPath(Path.Combine(characterDir, m3.Replace('/', Path.DirectorySeparatorChar))));
+                return !string.IsNullOrEmpty(abs) && CharacterPaths.IsInside(characterDir, abs) ? abs : null;
+            }
+            catch (Exception) { return null; }
+        }
+
+        /// <summary>
+        /// 로드 시 민감 부위 단계 클립 보충(스펙 §5) — 조건은 <see cref="Live2DAutoSet.NeedsSensitiveTopUp"/>. 6클립만 생성·기록·연결·저장.
+        /// BuildMotions 앞에서 불러야 새 파일이 모션 사전에 실린다. 실패는 진단에만 남기고 로드는 계속.
+        /// </summary>
+        static void TopUpSensitiveClips(LoadedCharacter c, string dir, CharacterManifest m, Live2DRoleMap map, List<string> diag)
+        {
+            if (!Live2DAutoSet.NeedsSensitiveTopUp(m)) return;
+            var model3DirAbs = Model3DirInside(dir, m, out var baseDir);
+            if (model3DirAbs == null) { diag.Add("민감 부위 반응 클립 보충 실패: model3 경로가 캐릭터 폴더 밖이거나 해석 불가"); return; }
+            var result = Live2DMotionCatalog.Build(map, new string[0], needIdle: false, needTouch: false, needReact: false, needSensitive: true);
+            int written = Live2DAutoSet.WriteAll(model3DirAbs, result);
+            if (written == 0)
+            {
+                diag.Add("민감 부위 반응 클립: 쓸 파라미터 없음 → 절차 폴백");
+                diag.AddRange(result.Notes);
+                return;
+            }
+            var wired = Live2DAutoSet.Apply(m, result, baseDir);
+            bool saved = m.Save(dir);
+            diag.Add("민감 부위 반응 클립 " + written + "개 보충(가슴 " + result.SensitiveChest.Count + "·아래 " + result.SensitiveLower.Count + ")"
+                     + (saved ? "" : " — ⚠ 매니페스트 저장 실패(다음 실행에 다시 보충)"));
+            diag.AddRange(wired);
+            diag.AddRange(result.Notes);
+        }
+
+        /// <summary>
+        /// 얼굴 앵커 탐지 → 자동 영역(스펙 §3-1·§3-2). 눈(깜빡임 파라미터)·입(립싱크 파라미터)을 최소↔최대로 두 번 갱신해
+        /// 정점이 움직인 드로어블을 찾는다. 파라미터는 원래 값으로 되돌린다. 마지막 RefreshParameterStore/ForceUpdateNow 앞에서 부른다.
+        /// </summary>
+        static void EstimateSensitiveRegions(LoadedCharacter c, CharacterManifest m, Model3Info info, List<string> diag)
+        {
+            var model = c?.Model;
+            if (model == null || m == null) return;
+            var drawables = model.Drawables;
+            if (drawables == null || drawables.Length == 0) return;
+            var ci = model.CanvasInformation;
+            float canvasH = ci.PixelsPerUnit > 0f ? ci.CanvasHeight / ci.PixelsPerUnit : 1f;
+            float eps = canvasH * 0.002f;
+
+            if (!TryProbeMovedBounds(model, drawables, new HashSet<string>(Live2DOwnedParameters.BlinkOwnedParameterIds(info), StringComparer.Ordinal), eps, out var eyes))
+            { diag.Add("민감 부위 자동 영역: 눈 드로어블을 찾지 못해 생략 — 매핑 창에서 수동 지정"); return; }
+            Rect? mouth = TryProbeMovedBounds(model, drawables, new HashSet<string>(Live2DOwnedParameters.MouthOwnedParameterIds(m, info), StringComparer.Ordinal), eps, out var mr) ? mr : (Rect?)null;
+
+            Rect? all = null;
+            foreach (var d in drawables) { var b = BoundsOf(d); if (b.HasValue) all = all.HasValue ? Union(all.Value, b.Value) : b; }
+            if (!all.HasValue) return;
+
+            c.SensitiveRegions = Live2DSensitiveRegions.Estimate(eyes, mouth, all.Value);
+            diag.Add("민감 부위 자동 영역: " + c.SensitiveRegions.Describe() + (mouth.HasValue ? "" : " (입 미탐지 → 눈 높이 폴백)"));
+        }
+
+        /// <summary>ids 파라미터를 전부 최소 → 최대로 흔들었을 때 바운즈가 eps 이상 움직인 드로어블들의 합집합 바운즈. 값은 복원한다.</summary>
+        static bool TryProbeMovedBounds(CubismModel model, CubismDrawable[] drawables, HashSet<string> ids, float eps, out Rect bounds)
+        {
+            bounds = default;
+            var ps = model.Parameters.Where(p => p != null && ids.Contains(p.Id)).ToList();
+            if (ps.Count == 0) return false;
+            var saved = ps.Select(p => p.Value).ToArray();
+            try
+            {
+                foreach (var p in ps) p.Value = p.MinimumValue;
+                model.ForceUpdateNow();
+                var a = drawables.Select(BoundsOf).ToArray();
+                foreach (var p in ps) p.Value = p.MaximumValue;
+                model.ForceUpdateNow();
+                var b = drawables.Select(BoundsOf).ToArray();
+                bool any = false; var acc = new Rect();
+                for (int i = 0; i < drawables.Length; i++)
+                {
+                    if (!a[i].HasValue || !b[i].HasValue) continue;
+                    var ra = a[i].Value; var rb = b[i].Value;
+                    float moved = Mathf.Max((ra.center - rb.center).magnitude, Mathf.Abs(ra.height - rb.height), Mathf.Abs(ra.width - rb.width));
+                    if (moved < eps) continue;
+                    var u = Union(ra, rb);
+                    acc = any ? Union(acc, u) : u; any = true;
+                }
+                bounds = acc;
+                return any;
+            }
+            finally
+            {
+                for (int i = 0; i < ps.Count; i++) ps[i].Value = saved[i];
+                model.ForceUpdateNow();
+            }
+        }
+
+        static Rect? BoundsOf(CubismDrawable d)
+        {
+            var v = d != null ? d.VertexPositions : null;   // 로드 1회 — 할당 getter여도 된다
+            if (v == null || v.Length == 0) return null;
+            float xMin = float.MaxValue, xMax = float.MinValue, yMin = float.MaxValue, yMax = float.MinValue;
+            foreach (var p in v) { if (p.x < xMin) xMin = p.x; if (p.x > xMax) xMax = p.x; if (p.y < yMin) yMin = p.y; if (p.y > yMax) yMax = p.y; }
+            return Rect.MinMaxRect(xMin, yMin, xMax, yMax);
+        }
+
+        static Rect Union(Rect a, Rect b)
+            => Rect.MinMaxRect(Mathf.Min(a.xMin, b.xMin), Mathf.Min(a.yMin, b.yMin), Mathf.Max(a.xMax, b.xMax), Mathf.Max(a.yMax, b.yMax));
+    }
+}

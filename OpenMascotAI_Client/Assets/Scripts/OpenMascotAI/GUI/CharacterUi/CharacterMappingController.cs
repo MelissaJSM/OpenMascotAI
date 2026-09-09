@@ -603,26 +603,9 @@ namespace OpenMascotAI.GUI.CharacterUi
             var slots = EmotionSlots.All.ToList();
             const bool needIdle = true, needTouch = true;
 
-            // cdi3 표시 이름은 보조 힌트 — 없거나 못 읽어도 표준 ID 단계는 그대로 간다(스펙 §9)
-            var names = new Dictionary<string, string>();
+            // 역할 맵 구성은 로더와 공용(스펙 2026-09-09 §5-2) — cdi3 힌트·금지 목록·시선 소유를 같은 함수가 정한다.
             var preNotes = new List<string>();
-            if (!string.IsNullOrEmpty(info.DisplayInfo))
-            {
-                try { names = Live2DAutoSet.DisplayNamesFromJson(File.ReadAllText(Path.Combine(model3DirAbs, info.DisplayInfo))); }
-                catch (System.Exception e) { preNotes.Add("cdi3를 읽지 못해 이름 힌트를 건너뜁니다(" + e.GetType().Name + ")"); }
-            }
-
-            var descs = new List<Live2DParamDescriptor>();
-            foreach (var p in C.Model.Parameters)
-                descs.Add(new Live2DParamDescriptor
-                {
-                    Id = p.Id, Min = p.MinimumValue, Max = p.MaximumValue, Default = p.DefaultValue,
-                    DisplayName = names.TryGetValue(p.Id, out var n) ? n : "",
-                });
-
-            // 런타임 소유 파라미터는 생성에서 배제한다(스펙 §4) — 목록의 단일 출처는 CharacterLoader다.
-            var banned = CharacterLoader.RuntimeOwnedParameterIds(M, info);
-            var map = Live2DParamResolver.Resolve(descs, banned, CharacterLoader.LookOwnedParameterIds(M));
+            var map = CharacterLoader.ResolveRoleMap(C, info, M, model3DirAbs, preNotes);
 
             var result = Live2DMotionCatalog.Build(map, slots, needIdle, needTouch);
             bool nothingBuilt = result.IsEmpty;   // 기록 전에 잡는다 — WriteAll이 실패 항목을 지우면 원인을 구분할 수 없다
@@ -649,7 +632,7 @@ namespace OpenMascotAI.GUI.CharacterUi
             if (_diag != null)
             {
                 var lines = new List<string>
-                { AutoGenDoneLabel + " 표정 " + result.Expressions.Count + "·대기 " + result.Idle.Count + "·터치 " + result.Touch.Count };
+                { AutoGenDoneLabel + " 표정 " + result.Expressions.Count + "·대기 " + result.Idle.Count + "·터치 " + result.Touch.Count + "·민감 " + (result.SensitiveChest.Count + result.SensitiveLower.Count) };
                 if (!saved) lines.Add("⚠ 매니페스트 저장 실패 — 다음 실행에는 연결이 남지 않습니다");
                 lines.AddRange(wired);
                 lines.AddRange(preNotes);

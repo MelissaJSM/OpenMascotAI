@@ -148,8 +148,13 @@ namespace OpenMascotAI.Characters
                 PerfProbe.MarkCharacterLoad("wire");
                 BuildExpressions(loaded, dir, manifest, loaded.Diagnostics);
                 PerfProbe.MarkCharacterLoad("expressions");
+                // 역할 맵(스펙 2026-09-09 §5-2 공용) — 절차 폴백 환산과 보충 생성이 같은 맵을 쓴다
+                var roleMap = ResolveRoleMap(loaded, info, manifest, Path.GetDirectoryName(model3Path), loaded.Diagnostics);
+                if (loaded.Driver != null) loaded.Driver.BindTouchRoles(roleMap);
+                TopUpSensitiveClips(loaded, dir, manifest, roleMap, loaded.Diagnostics);   // BuildMotions 앞 — 새 파일을 사전에 실으려면
                 BuildMotions(loaded, dir, manifest, loaded.Diagnostics);
                 SuggestSensitiveGroups(loaded, manifest, loaded.Diagnostics);
+                EstimateSensitiveRegions(loaded, manifest, info, loaded.Diagnostics);   // 마지막 RefreshParameterStore/ForceUpdateNow 앞
                 PerfProbe.MarkCharacterLoad("motions");
                 Normalize(loaded);
                 var upd = root.GetComponent<CubismUpdateController>();
@@ -196,7 +201,7 @@ namespace OpenMascotAI.Characters
             foreach (var g in m.partGroups)
             {
                 if (g == null || g.name != token) continue;
-                if (g.drawableIdPrefixes != null && g.drawableIdPrefixes.Length > 0) return;   // 사용자 지정 존중
+                if (m.HasDrawablePrefixes(token)) return;   // 사용자 지정 존중(자동 영역 판정과 같은 단일 출처 — 스펙 2026-09-09 §3-3)
                 g.drawableIdPrefixes = found;
                 diag?.Add(label + " 부위 자동 매핑(이름 휴리스틱): " + string.Join(", ", found) + " — 틀리면 매핑 창에서 수정");
                 return;
