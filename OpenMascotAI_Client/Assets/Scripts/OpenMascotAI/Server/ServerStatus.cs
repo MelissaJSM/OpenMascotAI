@@ -76,11 +76,17 @@ namespace OpenMascotAI.Server
         [Tooltip("GPU 모델명")]
         public string gpu_name;
 
-        [Tooltip("현재 사용 중인 VRAM 용량 (MB)")]
-        public int gpu_used;
+        [Tooltip("현재 사용 중인 VRAM 용량 (MB). 서버가 못 재면 -1(gpu_report가 None→-1; JsonUtility는 null을 0으로 써 버린다) → GpuCardFormat이 \"?\"로 표시. 구 서버 필드 누락도 -1")]
+        public int gpu_used = -1;
 
         [Tooltip("전체 VRAM 용량 (MB)")]
         public int gpu_total;
+
+        [Tooltip("부하 %(0~100). 서버가 못 재면 -1(gpu_report가 None→-1). 구 서버 필드 누락은 기본값 -1 — 음수 = 부하 생략(GpuCardFormat 계약)")]
+        public int gpu_load = -1;
+
+        [Tooltip("이 GPU를 쓰는 기능 태그(LLM·TTS·감정분석·ASR). 구 서버는 null")]
+        public string[] gpu_roles;
     }
 
     /// <summary>
@@ -222,7 +228,8 @@ namespace OpenMascotAI.Server
     /// <summary>스트리밍 채팅 턴 종료(서버→클라, flat). emotion은 전문 재분석 결과 — 표정만 갱신. req_id 에코 포함.</summary>
     [Serializable] public class ChatEnd { public string op; public string turn_id; public string llm_response; public string emotion; public int segments; public string error; public string req_id; }
 
-    [Serializable] public class MonitoringPacket { public string op; public string status; public GpuInfo[] gpus; }
+    /// <summary>monitoring 응답. auto_roles = 자동(-1) 지정인데 GPU가 2장 이상이라 어느 장치인지 확정 못 한 기능 태그(스펙 2026-09-09 §3-2).</summary>
+    [Serializable] public class MonitoringPacket { public string op; public string status; public GpuInfo[] gpus; public string[] auto_roles; }
 
     #endregion
 

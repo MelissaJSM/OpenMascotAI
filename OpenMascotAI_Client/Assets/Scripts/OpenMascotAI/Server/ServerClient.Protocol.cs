@@ -146,7 +146,7 @@ namespace OpenMascotAI.Server
             if (IsIntroScene()) return;
             SetLive2DIdle();
             SetConnectedStatus();
-            if (res?.gpus is { Length: > 0 }) _saveController.OnMonitoringGuiServer(res.status ?? "success", res.gpus);
+            if (res != null) _saveController.OnMonitoringGuiServer(res.gpus, res.auto_roles);   // 0개도 그린다("서버 연결 후 표시됩니다")
         }
 
         #endregion

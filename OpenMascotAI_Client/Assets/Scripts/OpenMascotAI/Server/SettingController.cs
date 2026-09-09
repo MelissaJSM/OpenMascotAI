@@ -35,6 +35,10 @@ namespace OpenMascotAI.Server
         [SerializeField] private Transform gpuInfoParent;
         public Transform GpuInfoParent => gpuInfoParent;
 
+        [Tooltip("서버 그래픽카드 카드의 안내 줄(자동 선택 역할 / 서버 연결 대기) — ServerGpuCardBaker가 배선")]
+        [SerializeField] private TMPro.TMP_Text gpuAutoNote;
+        public TMPro.TMP_Text GpuAutoNote => gpuAutoNote;
+
         // RAG 관련 UI 오브젝트 삭제됨
         
         [Header("Buttons")]

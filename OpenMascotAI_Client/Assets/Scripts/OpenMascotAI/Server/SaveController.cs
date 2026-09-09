@@ -138,48 +138,31 @@ namespace OpenMascotAI.Server
         // 구 OnGraphic(그래픽 재적용 호환 진입점)은 설정 재구축 17에서 삭제됐다 —
         // 코드·씬·프리팹 참조가 모두 0건이었고, 재적용은 GraphicsPanelController.LoadFromActive가 맡는다.
 
-        /// <summary>
-        /// 서버 모니터링 정보를 UI에 업데이트합니다. (GPU 정보 포함)
-        /// </summary>
-        public void OnMonitoringGuiServer(string status, GpuInfo[] gpus)
+        /// <summary>서버 그래픽카드 카드 갱신(스펙 2026-09-09 §4-4). 행은 풀링(생성 순서 = 표시 순서, 부모는 카드 안 GpuList),
+        /// 안내 줄은 자동 선택 역할이 있을 때·GPU가 0개일 때만 보인다. 서버 상태 라벨은 ServerClient.SetConnectedStatus가
+        /// 단독 소유한다(2026-08-21 리뷰) — 여기서 건드리지 않는다.</summary>
+        public void OnMonitoringGuiServer(GpuInfo[] gpus, string[] autoRoles)
         {
-            // 서버 상태 라벨(ServerStatusText)은 ServerClient.SetConnectedStatus가 단독 소유한다 —
-            // 예전엔 여기서 status("success")로 덮어써 5초마다 "정상 · 서버 버전 …" 꼬리가 지워졌다(2026-08-21 리뷰).
-            // status 인자는 호출부 호환을 위해 남겨 두고 쓰지 않는다.
-            if (gpus == null) return;
-
-            // GPU UI 풀링 처리
+            gpus ??= System.Array.Empty<GpuInfo>();
             for (int i = _gpuPool.Count; i < gpus.Length; i++)
             {
                 var go = Instantiate(_settingController.VramStatus, _settingController.GpuInfoParent);
-                var item = go.GetComponent<GpuVramItemUI>();
-                if (item == null)
-                {
-                    item = go.AddComponent<GpuVramItemUI>();
-                }
-                // 다크 스킨 (P4 → 5차 T9): 프리팹 원본은 라이트 스킨이라, 씬 베이크가 닿지
-                // 않는 런타임 생성 행만 여기서 개별 처리한다. 구 RuntimeReskinner 범용기는
-                // T9에서 폐기됐고 이 프리팹에 유효하던 갈래만 컴포넌트로 이관했다.
-                item.ApplyDarkSkin();
-                _gpuPool.Add(item);
+                _gpuPool.Add(go.GetComponent<GpuVramItemUI>() ?? go.AddComponent<GpuVramItemUI>());
             }
-
             for (int i = 0; i < _gpuPool.Count; i++)
             {
+                var item = _gpuPool[i]; if (item == null) continue;
                 bool active = i < gpus.Length;
-                var item = _gpuPool[i];
-                if (item != null && item.gameObject.activeSelf != active)
-                    item.gameObject.SetActive(active);
+                if (item.gameObject.activeSelf != active) item.gameObject.SetActive(active);
+                if (active) item.UpdateView(gpus[i]);
             }
-
-            for (int i = gpus.Length - 1; i >= 0; i--)
+            var note = _settingController.GpuAutoNote;
+            if (note != null)
             {
-                int poolIndex = gpus.Length - 1 - i;
-                var ui = _gpuPool[poolIndex];
-                if (ui == null) continue;
-                
-                ui.transform.SetSiblingIndex(7);
-                ui.UpdateView(gpus[i]);
+                string text = gpus.Length == 0 ? OpenMascotAI.Layout.GpuCardFormat.WaitingForServer
+                                               : OpenMascotAI.Layout.GpuCardFormat.AutoNote(autoRoles);
+                note.text = text;
+                note.gameObject.SetActive(text.Length > 0);
             }
         }
 
