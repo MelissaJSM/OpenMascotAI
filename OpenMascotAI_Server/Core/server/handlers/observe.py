@@ -33,7 +33,7 @@ from Core.server.handlers.common import cleanup_temp_images, record_log, send_bg
 from Core.server.observe_gate import Decision, FrameMeta, GateConfig, ObserveGate
 from Core.server.observe_lookup import accept_query, lookup as run_lookup, lookup_cache
 from Core.server.observe_timeline import (
-    UNKNOWN, Observation, Timeline, timeline_store, normalize_observation, verify_observation,
+    LOW, UNKNOWN, Observation, Timeline, timeline_store, normalize_observation, verify_observation,
 )
 from Core.server.stream_session import bg_sessions
 
@@ -292,6 +292,11 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
             note_state = "filtered" if verified.lookup else None   # 아예 안 낸 경우는 '-'
         elif not lookup_enabled:
             lookup_q, note_state = "", "off"                      # 클라 토글 OFF
+        elif verified.confidence == LOW:
+            # 서버가 subject를 못 믿어 unknown으로 지운 판독이다 — 같은 눈으로 읽은 검색어도 오독일 가능성이
+            # 높으니 외부로 내보내지 않는다. 시도로 치지 않아(lookup_tried 그대로) 다음 선명한 프레임이
+            # 구간의 한 번뿐인 검색 기회를 쓸 수 있다(최종 리뷰 I-3, 사용자 결정 2026-09-09).
+            lookup_q, note_state = "", "lowconf"
         elif cur_seg is None or cur_seg.lookup_tried:
             lookup_q, note_state = "", "tried"                    # 이 구간에서 이미 시도
         elif cancel_ev.is_set():

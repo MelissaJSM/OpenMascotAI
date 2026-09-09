@@ -1,6 +1,6 @@
 # 리얼톡 모르는 대상 웹 검색 — 관찰 lookup·구간 메모 (2026-09-08)
 
-> **구현 완료 2026-09-08** (브랜치 `feature/observe-lookup`, 서버 2014 tests, 클라 EditMode 1571/1572 기준선 유지, 실서버 스모크: 'Prince Maker 4' → "Princess Maker 4는 GeneX가 개발하고…" 2.8초, 'YouTube - Chrome' 필터 거절). 구현 정정: 필터는 따옴표·제어문자 제거와 모든 토큰이 흔한 단어면 거절(한글 stopwords 포함), 일시 장애(timeout·fetch_failed)는 캐시하지 않음, 요약이 '정보가 없다'는 설명문이면 빈 메모, 발화 줄에만 메모(관찰 [직전 구간]에는 없음), 로그 `note=`에 미시도 사유(off/tried/budget/filtered), chat 도착 후엔 검색 생략, 발화 지침 규칙 3에 메모 힌트. 남은 것 = §6 수동 실측 5항목.
+> **구현 완료 2026-09-08** (브랜치 `feature/observe-lookup`, 서버 2014 tests, 클라 EditMode 1571/1572 기준선 유지, 실서버 스모크: 'Prince Maker 4' → "Princess Maker 4는 GeneX가 개발하고…" 2.8초, 'YouTube - Chrome' 필터 거절). 구현 정정: 필터는 따옴표·제어문자 제거와 모든 토큰이 흔한 단어면 거절(한글 stopwords 포함), 일시 장애(timeout·fetch_failed)는 캐시하지 않음, 요약이 '정보가 없다'는 설명문이면 빈 메모, 발화 줄에만 메모(관찰 [직전 구간]에는 없음), 로그 `note=`에 미시도 사유(off/lowconf/tried/budget/filtered), chat 도착 후엔 검색 생략, 발화 지침 규칙 3에 메모 힌트. 남은 것 = §6 수동 실측 5항목.
 
 ## 1. 배경과 목표
 
@@ -85,7 +85,7 @@ def lookup(query: str, *, search_fn=web_tools.search, summarize_fn=None) -> str
 ```
 관찰 성공 → 검증 → gate.commit → is_new = timeline.apply → seg 로그
 lookup 조건: 패킷 lookup(기본 True) and query := accept_query(verified.lookup) and not cur.lookup_tried
-            and 틱 경과 < 30s
+            and verified.confidence != low and 틱 경과 < 30s
   → cur.mark_lookup_tried() → note = await wait_for(to_thread(lookup, query), timeout=14)
   → note면 timeline.attach_note(note) → 로그 `lookup=<query> note=<yes|no|cached>`
   → 실패·타임아웃은 note 없이 진행(틱은 계속)
@@ -97,6 +97,9 @@ not is_new → continued / unknown → unknown / silent → silent
 - lookup은 새 구간이 아닐 때도 **그 구간에 아직 시도한 적 없고** 이번 관찰이 `lookup`을 냈으면 한 번
   한다(첫 프레임에서 못 읽고 두 번째에 읽는 경우). 구간당 1회는 `lookup_tried`가 보장.
 - 패킷 `lookup` 파싱: `data.get("lookup")`이 `False`(bool)면 끔, 없거나 그 외면 켬(구 클라 호환).
+- `confidence == low`면 검색을 건너뛴다(로그 `note=lowconf`, 시도로 치지 않음) **(최종 리뷰 반영, 사용자
+  결정 2026-09-09)**: 서버가 subject를 못 믿어 지운 판독의 검색어는 오독일 가능성이 높고, 화면 유래 문자열이
+  외부로 나가는 유일한 자동 경로라 노출을 좁히며, 오독이 구간당 1회뿐인 검색 기회를 소진하지 않게 한다.
 - 검색 중 chat이 오면(`cancel_ev`) 검색 결과는 붙이되 발화는 생략(기존 §6-5 규칙과 같음).
 
 ### 3-5. 로그·상수

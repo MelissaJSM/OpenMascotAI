@@ -646,6 +646,25 @@ def test_lookup_skipped_when_filter_rejects_or_packet_disables(observe_env, monk
     assert calls == [] and "lookup=- " in caplog.text and "note=off" in caplog.text
 
 
+def test_lookup_skipped_when_confidence_low_and_not_counted_as_tried(observe_env, monkeypatch, caplog):
+    """confidence=low면 subject처럼 검색어도 못 믿는다 — 외부로 내보내지 않고, 시도로도 치지 않아 다음
+    선명한 프레임이 같은 구간에서 검색할 수 있다(사용자 결정 2026-09-09)."""
+    calls = []
+    _fake_lookup(monkeypatch, calls=calls)
+    caplog.set_level(logging.INFO, logger="server.handlers")
+    _two_stage_llm(monkeypatch, observe=_obs_json(lookup="Prīncc Makr", confidence="low"))
+    state = _fresh_state()
+    handlers.client_states["c1"] = state
+    _run(FakeWebSocket(), {"image_id": observe_env.image_id})
+    assert calls == [] and "lookup=- " in caplog.text and "note=lowconf" in caplog.text
+    assert state["timeline"].current().lookup_tried is False
+    # 같은 구간의 다음 프레임이 high로 읽으면 그때 검색한다
+    _two_stage_llm(monkeypatch, observe=_obs_json(lookup="Princess Maker 4", same=True, confidence="high"))
+    _write_changed_frame(observe_env.image_path)
+    _run(FakeWebSocket(), {"image_id": observe_env.image_id})
+    assert calls == ["Princess Maker 4"]
+
+
 def test_lookup_once_per_segment_even_on_continuation(observe_env, monkeypatch):
     seen = []
     calls = []
