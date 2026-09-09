@@ -192,6 +192,21 @@ namespace OpenMascotAI.Characters
             return false;
         }
 
+        /// <summary>드로어블 이름이 어느 파츠 그룹에든 사용자가 직접 지정한 접두사와 맞는가(=이미 임자가 있는 드로어블).
+        /// 매칭 규칙은 EmotialController.FindPartGroup과 같다(StartsWith, Ordinal) — 자동 영역이 지정 드로어블을
+        /// 가리지 않게 하는 판정에 쓴다(민감 터치 스펙 2026-09-09 §3-4).</summary>
+        public bool IsDrawableClaimed(string drawableName)
+        {
+            if (partGroups == null || string.IsNullOrEmpty(drawableName)) return false;
+            foreach (var g in partGroups)
+            {
+                if (g == null || g.drawableIdPrefixes == null) continue;
+                foreach (var p in g.drawableIdPrefixes)
+                    if (!string.IsNullOrEmpty(p) && drawableName.StartsWith(p, StringComparison.Ordinal)) return true;
+            }
+            return false;
+        }
+
         /// <summary>대기·터치·파츠 그룹이 참조하는 모션 파일 합집합(중복 제거, 순서 = 최초 등장).</summary>
         public List<string> AllMotionFiles()
         {

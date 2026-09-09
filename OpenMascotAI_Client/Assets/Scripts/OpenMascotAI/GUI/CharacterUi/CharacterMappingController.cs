@@ -676,7 +676,7 @@ namespace OpenMascotAI.GUI.CharacterUi
             if (_diag != null)
             {
                 var lines = new List<string>
-                { AutoGenDoneLabel + " 표정 " + result.Expressions.Count + "·대기 " + result.Idle.Count + "·터치 " + result.Touch.Count + "·민감 " + (result.SensitiveChest.Count + result.SensitiveLower.Count) };
+                { AutoGenDoneLabel + " 표정 " + result.Expressions.Count + "·대기 " + result.Idle.Count + "·터치 " + result.Touch.Count + "·민감 " + (result.SensitiveChest.Count + result.SensitiveLower.Count) + "·머리 " + result.HeadTouch.Count };
                 if (!saved) lines.Add("⚠ 매니페스트 저장 실패 — 다음 실행에는 연결이 남지 않습니다");
                 lines.AddRange(wired);
                 lines.AddRange(preNotes);

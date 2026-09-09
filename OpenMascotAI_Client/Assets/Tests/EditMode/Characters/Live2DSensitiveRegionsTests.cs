@@ -91,7 +91,7 @@ namespace OpenMascotAI.Characters.Tests
             Assert.IsTrue(r.Head.HasValue); Assert.IsTrue(r.Body.HasValue);
             Assert.AreEqual(chin, r.Head.Value.yMin, 1e-4f);
             Assert.AreEqual(Mathf.Min(ey + Live2DSensitiveRegions.HeadTopAboveEye * H, FullBody.yMax), r.Head.Value.yMax, 1e-4f);
-            Assert.AreEqual(-Live2DSensitiveRegions.HeadHalfWidth * H, r.Head.Value.xMin, 1e-4f);
+            Assert.AreEqual(Mathf.Max(-Live2DSensitiveRegions.HeadHalfWidth * H, FullBody.xMin), r.Head.Value.xMin, 1e-4f);
             Assert.AreEqual(FullBody.yMin, r.Body.Value.yMin, 1e-4f);
             Assert.AreEqual(chin, r.Body.Value.yMax, 1e-4f);
             Assert.AreEqual(FullBody.xMin, r.Body.Value.xMin, 1e-4f); Assert.AreEqual(FullBody.xMax, r.Body.Value.xMax, 1e-4f);
@@ -112,6 +112,46 @@ namespace OpenMascotAI.Characters.Tests
             Assert.IsNull(r.Classify(headPt, true, true, false, true));
             Assert.IsNull(r.Classify(bodyPt, true, true, true, false));
             Assert.IsNull(r.Classify(new Vector2(0f, 1.5f), true, true, true, true), "모델 위쪽 밖");
+        }
+
+        static CharacterManifest ManifestWithChestDrawable(params string[] prefixes)
+            => new CharacterManifest
+            {
+                partGroups = new[] { new PartGroup { name = VrmBoneGroups.Chest, bones = new string[0], motions = new string[0], drawableIdPrefixes = prefixes } }
+            };
+
+        [Test]
+        public void ClassifyRespectingPrefixes_ClaimedDrawable_BeatsHeadAndBodyRegions()
+        {
+            // 회귀(민감 터치 스펙 §3-4): 가슴 드로어블을 Chest에 직접 지정하면 가슴 자동 영역이 꺼져 그 점이 몸으로
+            // 떨어지는데, 그러면 접두사 매칭(가슴 단계 반응)이 아니라 몸 그룹이 반응해 버렸다 → 지정 드로어블은 null을 준다.
+            var r = Live2DSensitiveRegions.Estimate(Eyes, Mouth, FullBody);
+            var chestPt = r.Chest.Value.center;
+            var headPt = new Vector2(0f, 1.0f);
+            var claimed = ManifestWithChestDrawable("ArtMesh12");
+
+            Assert.IsNull(r.ClassifyRespectingPrefixes(chestPt, claimed, "ArtMesh12"), "지정 드로어블 > 자동 몸 영역");
+            Assert.AreEqual(VrmBoneGroups.Body, r.ClassifyRespectingPrefixes(chestPt, claimed, "ArtMesh99"), "임자 없는 드로어블은 그대로 몸");
+            Assert.IsNull(r.ClassifyRespectingPrefixes(headPt, claimed, "ArtMesh12"), "머리 사각형 안이어도 지정 드로어블이 이긴다");
+            Assert.AreEqual(VrmBoneGroups.Head, r.ClassifyRespectingPrefixes(headPt, claimed, "ArtMesh99"));
+
+            // 가슴 그룹에 지정이 없으면(자동 영역 활성) 지금 우선순위 그대로 — 가슴 토큰.
+            var none = ManifestWithChestDrawable(new string[0]);
+            Assert.AreEqual(VrmBoneGroups.Chest, r.ClassifyRespectingPrefixes(chestPt, none, "ArtMesh12"));
+            Assert.IsNull(r.ClassifyRespectingPrefixes(chestPt, null, "ArtMesh12"), "매니페스트 없으면 판정 안 함");
+        }
+
+        [Test]
+        public void IsDrawableClaimed_MatchesPrefixOrdinal()
+        {
+            var m = ManifestWithChestDrawable("ArtMesh12");
+            Assert.IsTrue(m.IsDrawableClaimed("ArtMesh12"));
+            Assert.IsTrue(m.IsDrawableClaimed("ArtMesh120"), "접두사 매칭(FindPartGroup과 같은 규칙)");
+            Assert.IsFalse(m.IsDrawableClaimed("artmesh12"), "Ordinal — 대소문자 구분");
+            Assert.IsFalse(m.IsDrawableClaimed("ArtMesh1"));
+            Assert.IsFalse(m.IsDrawableClaimed(null));
+            Assert.IsFalse(ManifestWithChestDrawable(new string[0]).IsDrawableClaimed("ArtMesh12"));
+            Assert.IsFalse(new CharacterManifest().IsDrawableClaimed("ArtMesh12"));
         }
 
         [Test]

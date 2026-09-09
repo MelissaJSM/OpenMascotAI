@@ -67,6 +67,21 @@ namespace OpenMascotAI.Characters.AutoGen
             return null;
         }
 
+        /// <summary>매니페스트를 반영한 분류 — 그룹별 활성 판정(그 그룹에 지정 드로어블이 있으면 자동 영역을 끈다)과
+        /// "지정 드로어블 > 자동 영역"(민감 터치 스펙 §3-4) 우선 규칙을 한곳에서 적용한다. 순수 함수라 EditMode로 덮인다.</summary>
+        public string ClassifyRespectingPrefixes(Vector2 p, CharacterManifest m, string drawableName)
+        {
+            if (m == null) return null;
+            var token = Classify(p,
+                chestEnabled: !m.HasDrawablePrefixes(Vrm.VrmBoneGroups.Chest), lowerEnabled: !m.HasDrawablePrefixes(Vrm.VrmBoneGroups.LowerBody),
+                headEnabled: !m.HasDrawablePrefixes(Vrm.VrmBoneGroups.Head), bodyEnabled: !m.HasDrawablePrefixes(Vrm.VrmBoneGroups.Body));
+            // 지정 드로어블 > 자동 영역(민감 터치 스펙 §3-4) — 머리·몸 기하 영역은 사용자가 어느 그룹에든 직접 지정한 드로어블을 가리지 않는다.
+            // (예: 가슴 드로어블을 Chest에 지정하면 가슴 영역이 꺼져 그 점이 몸으로 떨어지는데, 그때 접두사 매칭이 이기게 null을 준다.)
+            // 가슴·아래는 지금 우선순위를 그대로 둔다 — 그 그룹에 지정이 있으면 위에서 이미 꺼진다.
+            if ((token == Vrm.VrmBoneGroups.Head || token == Vrm.VrmBoneGroups.Body) && m.IsDrawableClaimed(drawableName)) return null;
+            return token;
+        }
+
         /// <summary>진단 카드용 한 줄.</summary>
         public string Describe()
         {

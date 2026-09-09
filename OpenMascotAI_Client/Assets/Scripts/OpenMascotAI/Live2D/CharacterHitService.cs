@@ -102,15 +102,14 @@ namespace OpenMascotAI.Live2D
         }
 
         /// <summary>히트점을 모델 좌표로 바꿔 자동 영역 4종(머리·몸·가슴·아래)에 넣어 본다. 사용자가 드로어블을 지정한 그룹은 그 그룹의 자동 영역을 끈다(매니페스트를 매번 본다 —
-        /// 매핑 창에서 지정한 직후에도 반영). HitTriangles와 같은 변환(드로어블 transform = 모델 로컬)을 쓴다.</summary>
+        /// 매핑 창에서 지정한 직후에도 반영). 지정 드로어블 > 자동 영역(민감 터치 스펙 §3-4) — 머리·몸 기하 영역은 사용자가 어느 그룹에든 직접 지정한 드로어블을
+        /// 가리지 않는다(판정은 Live2DSensitiveRegions.ClassifyRespectingPrefixes에 있다). HitTriangles와 같은 변환(드로어블 transform = 모델 로컬)을 쓴다.</summary>
         string ClassifyAutoRegion(CubismDrawable d)
         {
             var regions = _character?.SensitiveRegions; var m = _character?.Manifest;
             if (regions == null || m == null) return null;
             Vector2 local = d.transform.InverseTransformPoint(_cachedWorldPos);
-            return regions.Classify(local,
-                chestEnabled: !m.HasDrawablePrefixes(VrmBoneGroups.Chest), lowerEnabled: !m.HasDrawablePrefixes(VrmBoneGroups.LowerBody),
-                headEnabled: !m.HasDrawablePrefixes(VrmBoneGroups.Head), bodyEnabled: !m.HasDrawablePrefixes(VrmBoneGroups.Body));
+            return regions.ClassifyRespectingPrefixes(local, m, d.name);
         }
 
         bool TryHitVrm(Vector2 screenPos, out string partId)

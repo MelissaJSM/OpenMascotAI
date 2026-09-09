@@ -41,9 +41,12 @@
 ## 4. 그룹 보장·히트 판정
 
 - `CharacterManifest.EnsureSensitiveGroups()` → **`EnsureAutoGroups()`**로 확장: 2D는 Head·Body·Chest·LowerBody 4개(`bones = [토큰]`, `drawableIdPrefixes = []`, `motions = []`)를 보장. 이름은 `VrmBoneGroups.Head`/`Body`/`Chest`/`LowerBody`. 3D는 `VrmBoneGroups.All` 8개 그대로. `Normalize`·2D/VRM `CharacterAutoMapper.Build` 모두 이 하나를 부른다(기존 `EnsureSensitiveGroups` 호출부 교체).
-- 이미 같은 이름의 그룹이 있으면(hiyori `Body` = HitArea 지정) 건드리지 않는다.
+- 이미 같은 이름의 그룹이 있으면(hiyori `Body` = HitArea 지정) 건드리지 않는다. 단, bones도 유효 접두사도 없으면 bones에 토큰만 보충(멱등) — 이름만 같고 매칭 근거가 없는 그룹은 토큰 매칭이 영영 안 걸리는 고아 구멍이라서다.
 - 히트 서비스(`CharacterHitService.ClassifySensitive` → **`ClassifyAutoRegion`**): `headEnabled = !m.HasDrawablePrefixes(Head)`, `bodyEnabled = !m.HasDrawablePrefixes(Body)`를 추가로 넘긴다. 사용자가 드로어블을 지정한 그룹은 그 그룹의 자동 영역이 꺼지고 드로어블 접두사 매칭으로 간다(민감과 같은 규칙).
-- **주의(리뷰 2026-09-09)**: 몸 영역이 턱 아래 전체라, 사용자가 만든 임의 이름의 그룹(예: "치마"에 드로어블 지정)은 그 드로어블이 몸 영역 안에 있으면 `Body` 토큰에 가려진다. 자동 영역 비활성은 자동 그룹 4개의 지정만 본다. 임의 그룹을 살리려면 Body 그룹에도 드로어블을 지정해 몸 자동 영역을 끄면 된다(진단·실측 항목에 명시).
+- **지정 드로어블 > 자동 영역(민감 터치 스펙 §3-4, 최종 리뷰 2026-09-09)**: 머리·몸 기하 영역은 **사용자가 어느 그룹에든 직접 지정한 드로어블을 가리지 않는다.** 분류 결과가 `Head`/`Body`인데 히트 드로어블 이름이 어떤 파츠 그룹의 `drawableIdPrefixes`와 맞으면(`FindPartGroup`과 같은 `StartsWith` Ordinal) 토큰 대신 null을 돌려 접두사 매칭이 이기게 한다. 판정은 순수 함수 `Live2DSensitiveRegions.ClassifyRespectingPrefixes(p, manifest, drawableName)` 하나에 있고 `CharacterManifest.IsDrawableClaimed(name)`이 접두사 매칭을 맡는다.
+  - 필요한 이유: 가슴 드로어블을 Chest에 지정하면 가슴 자동 영역이 꺼져 그 점이 새 몸 영역으로 떨어진다 — 그러면 가슴 단계 반응 대신 몸의 평범한 터치가 나온다(민감 터치 스펙 §3-3/§3-4 위반).
+  - 따라서 자동 그룹 4개는 물론 사용자가 만든 임의 이름의 그룹(예: "치마")도 드로어블을 지정해 두면 몸·머리 영역에 가려지지 않는다.
+  - **남은 한계**: 접두사도 토큰(`bones`)도 없이 이름만 있는 그룹은 매칭 근거가 없어 여전히 자동 영역이 이긴다(`EnsureAutoGroups`가 자동 4그룹은 토큰을 보충한다). 가슴·아래 우선순위는 그대로 — 그 그룹에 지정이 있으면 자동 영역이 꺼지는 기존 규칙으로 처리된다.
 - `FindPartGroup`은 `bones` 토큰으로 이미 매칭하므로 EmotialController 변경 없음. 머리·몸은 민감이 아니므로 단계·절차 폴백 없이 `PickRandom(group.motions)` → 비면 전신 폴백(`PlayMotion()`).
 
 ## 5. 클립 배정과 신규 클립
@@ -100,12 +103,12 @@
 | `Characters/CharacterLoader.cs` | 호출부·게이트 |
 | `Characters/Ui/CharacterUiModel.cs` | `OwnListFor` 삭제 → `BelongsTo`, `ListCandidates`(전신 목록에서 head 전용 제외)·`ApplyPreset` |
 | `Live2D/CharacterHitService.cs` | 4-플래그 분류 |
-| `GUI/CharacterUi/CharacterMappingController.cs` | 변경 없음(그룹 행은 매니페스트를 따라 자동 노출) |
+| `GUI/CharacterUi/CharacterMappingController.cs` | `MotionListKind` 네임스페이스·주석·만들기 요약에 머리 수(그룹 행은 매니페스트를 따라 자동 노출) |
 
 ## 7. 테스트
 
 EditMode:
-- `Live2DSensitiveRegionsTests`: 머리 사각형(턱~눈+0.9H, ±0.8H), 몸 사각형(바닥~턱), 분류 순서(가슴 점은 몸이 아니라 가슴, 머리 점은 머리), 플래그 비활성, 눈 없음 → 전부 null, `Describe`에 머리/몸.
+- `Live2DSensitiveRegionsTests`: 머리 사각형(턱~눈+0.9H, ±0.8H), 몸 사각형(바닥~턱), 분류 순서(가슴 점은 몸이 아니라 가슴, 머리 점은 머리), 플래그 비활성, 눈 없음 → 전부 null, `Describe`에 머리/몸, `ClassifyRespectingPrefixes`(지정 드로어블은 머리·몸 영역을 이기고 임자 없는 드로어블은 그대로), `IsDrawableClaimed` 접두사·Ordinal.
 - `Live2DAutoSetTests`/`MotionChecklistTests`: `TouchPartOf` 이름표(happy→Head, startle→Body, head_pat→Head, 기타→None), `IsHeadOnly`, `BelongsTo` 목록별(전신 목록엔 6종만), `Apply`가 Head/Body 그룹 연결(원작자 유지·덧붙임), `Unapply` 4그룹, `AutoGroupTopUpTargets` 4플래그, 전신 목록엔 head 전용 없음, 2D `EnsureAutoGroups` 4개·3D 8개 불변, E2E(만들기 후 폴더 파일 = 목록 합집합).
 - `Live2DMotionCatalogTests`: 클립 2종 생성·비루프·복귀·진폭 ≥0.3, 털기 HeadX 부호 변화 ≥3, `needHeadTouch:false`면 0개.
 - `CharacterUiModelTests`: `ListCandidates(Group,"Head")` 후보, `ListCandidates(Touch)`에 `oma_touch_head_*` 없음, 프리셋이 Head/Body에 배정, 3D는 민감 2그룹만 프리셋 대상(머리·몸·팔·다리 불변).
@@ -118,7 +121,8 @@ EditMode:
 5. Lucia(자동 세트 없음): 4그룹 존재하되 비어 있음 → 전신 폴백. "만들기" 후 머리·몸에 배정.
 6. 매핑 창 "캐릭터에서 고르기"로 머리 그룹에 드로어블 지정 → 머리 자동 영역 꺼지고 지정 드로어블로 매칭.
 7. 전신 터치 목록에 `oma_touch_head_*` 행이 없음.
-8. 사용자 정의 그룹(예: "치마", 드로어블 지정) + Body 그룹 미지정 → 치마 클릭이 몸 반응이 됨(문서화된 한계). Body 그룹에도 드로어블 하나를 지정하면 치마 그룹이 매칭됨.
+8. 사용자 정의 그룹(예: "치마", 드로어블 지정) → 몸 영역 안이어도 치마 그룹이 매칭된다(지정 드로어블 > 자동 영역, §4). 드로어블도 토큰도 없이 이름만 있는 그룹만 몸 영역에 가려진다(남은 한계).
+9. (민감 터치 스펙 §8-7 대응) 가슴 드로어블을 Chest 그룹에 직접 지정한 뒤 그 지점 클릭 → 몸 반응이 아니라 가슴 단계 반응(수줍은 표정 포함).
 
 ## 8. 범위 밖 · 후속
 

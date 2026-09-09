@@ -134,7 +134,7 @@ if sensitive && clip == null: Driver.StartTouchReaction(stage)   // §5 절차 �
 
 ## 5. 로드 시 부족분 보충
 
-### 5-1. 조건 (`Live2DAutoSet.NeedsSensitiveTopUp(CharacterManifest m)`, 순수)
+### 5-1. 조건 (`Live2DAutoSet.NeedsAutoGroupTopUp(CharacterManifest m)`, 순수)
 
 셋 다 참일 때만:
 1. `m.Kind == Live2D`.
@@ -170,13 +170,13 @@ Lucia(원작자 모션만, 자동 세트 없음)는 대상이 아니다. "만들
 | `Characters/CharacterLoader.cs` (+ partial) | 얼굴 앵커 탐지, `ResolveRoleMap` 공용화, 로드 시 보충, 드라이버 역할 바인드 |
 | `Characters/LoadedCharacter.cs` | `SensitiveRegions` 필드 |
 | `Characters/AutoGen/Live2DMotionCatalog.cs` | 6클립 커브·`needSensitive`·결과 목록 |
-| `Characters/AutoGen/Live2DAutoSet.cs` | `PickStagedFile`·`NeedsSensitiveTopUp`·Apply/Unapply/WriteAll 확장 |
+| `Characters/AutoGen/Live2DAutoSet.cs` | `PickStagedFile`·`NeedsAutoGroupTopUp`·Apply/Unapply/WriteAll 확장 |
 | `Characters/Vrm/Motion/DefaultVrmaScan.cs` | `StageOfName` `_sN_` 토큰 확장 |
 | `Characters/ProceduralTouchReaction.cs`, `Characters/Motion/CubismMotionDriver.cs` | 역할 맵 기반·도리도리·얼굴 채널 |
 | `Live2D/CharacterHitService.cs` | 히트 월드 좌표 캐시, 영역 토큰 반환 |
 | `Live2D/EmotialController.cs` | 2D 민감 분기 단계 픽·절차 폴백 조건 |
 | `GUI/CharacterUi/CharacterMappingController.cs` | 역할 맵 구성 호출 교체, pick 모드 드로어블 재조회, 만들기 진단에 `·민감 N` |
-| `Characters/CharacterAutoMapper.cs` | 2D/VRM Build에 `EnsureSensitiveGroups`, 단계 토큰 파일은 전신 풀에서 제외 |
+| `Characters/CharacterAutoMapper.cs` | 2D/VRM Build에 `EnsureAutoGroups`, 단계 토큰 파일은 전신 풀에서 제외 |
 
 ## 8. 테스트
 
@@ -185,7 +185,7 @@ EditMode(Characters.Tests):
 - `Live2DMotionCatalog`: 6클립 생성, 파일명에 `_sN_` 토큰, s1·s2 HeadX 부호 변화 횟수 게이트, s2에 Cheek 커브 없음, 진폭 계약 통과, 역할 없는 모델(HeadX 없음)에서도 나머지 채널로 생성.
 - `DefaultVrmaScan.StageOfName`: `s0_x`·`oma_touch_chest_s2_x` → 0/2, `s3_`·`oma_touch_shy` → −1; 동봉 3D 클립 이름 전부 `_sN_` 미포함.
 - `Live2DAutoSet.PickStagedFile`: 단계 → 무단계 → 전체 폴백, exclude 회피.
-- `Live2DAutoSet.NeedsSensitiveTopUp`: 3조건 조합 8가지.
+- `Live2DAutoSet.NeedsAutoGroupTopUp`: 3조건 조합 8가지.
 - `Apply/Unapply`: 두 그룹 연결·해제, 원작자 파일 유지, 빈 결과는 다른 목록을 건드리지 않음.
 - `ProceduralTouchReaction`: 역할 없는 채널 생략, 단계별 도리도리 부호 변화 횟수, 단계 2 Cheek 0.
 
