@@ -18,7 +18,7 @@ import uuid
 
 from fastapi import WebSocket, WebSocketDisconnect
 
-from Core.hardware.gpu_info import get_all_vram_info
+from Core.server.gpu_report import gpu_report
 from Core.server.connection import manager
 from Core.server.handlers import (
     handle_chat, handle_log_delete, handle_log_delete_all,
@@ -94,7 +94,7 @@ async def _reader(websocket: WebSocket, conn: ConnInfo, queue: asyncio.Queue) ->
                 await websocket.send_json({"op": "pong", "ts": time.time()})
                 continue
             if op == "monitoring":
-                await websocket.send_json({"op": "monitoring", "gpus": get_all_vram_info()})
+                await websocket.send_json({"op": "monitoring", **gpu_report()})
                 continue
             if op == "tool_result":
                 call_id = str(data.get("call_id", ""))

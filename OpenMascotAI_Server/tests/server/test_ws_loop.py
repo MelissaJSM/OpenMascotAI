@@ -40,7 +40,7 @@ def loop_env(monkeypatch):
     seen = []
     monkeypatch.setattr(ws_loop.manager, "mark_seen", lambda cid: seen.append(cid))
     monkeypatch.setattr(ws_loop.manager, "disconnect", lambda cid, ws=None: None)
-    monkeypatch.setattr(ws_loop, "get_all_vram_info", lambda: [{"gpu": 0}])
+    monkeypatch.setattr(ws_loop, "gpu_report", lambda: {"gpus": [{"gpu": 0}], "auto_roles": []})
 
     async def fake_chat(ws, conn, data):
         calls.append(("chat", data.get("text")))
@@ -96,6 +96,8 @@ def test_ping_monitoring_and_client_pong_answered_by_reader(loop_env):
     asyncio.run(ws_loop.run_connection(ws, "c1"))
     ops = [m["op"] for m in ws.sent]
     assert ops == ["pong", "monitoring"]
+    mon = next(m for m in ws.sent if m["op"] == "monitoring")
+    assert mon["gpus"] == [{"gpu": 0}] and mon["auto_roles"] == []
     assert loop_env.calls == []
 
 

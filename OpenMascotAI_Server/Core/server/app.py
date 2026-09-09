@@ -35,7 +35,7 @@ from Core.ai.llm_handler import init_tokenizer, check_llm_backend_status, warmup
 from Core.ai.emotion_analyzer import analyze_emotion
 from Core.ai.tts_client import text_to_speech
 from Core.runtime.runtime_control import restart_auto
-from Core.hardware.gpu_info import get_all_vram_info
+from Core.server.gpu_report import gpu_report
 from Core.runtime.process_utils import probe_host
 
 from Core.server.audio_store import (
@@ -213,7 +213,7 @@ async def health():
 @app.get("/hb/state")
 async def hb_state():
     if not SERVER_IS_READY: return JSONResponse(status_code=503, content={"ok": False})
-    return JSONResponse({"ok": True, "active_count": len(manager.active), "gpus": get_all_vram_info()})
+    return JSONResponse({"ok": True, "active_count": len(manager.active), **gpu_report()})
 
 
 @app.post("/restart")
