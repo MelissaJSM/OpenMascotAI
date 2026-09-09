@@ -65,7 +65,7 @@
 ### 3-3. 그룹 연결·활성 조건
 
 - `LoadedCharacter.SensitiveRegions`(2D 전용)에 저장. 진단 카드에 각 사각형 수치를 1줄씩 남긴다.
-- 그룹별 활성: 매니페스트 Chest/LowerBody 그룹에 사용자가 `drawableIdPrefixes`를 지정했으면 **그 그룹의 자동 영역은 끈다**(사용자 지정 존중 — 기존 FillSensitiveGroup과 같은 규칙). 지정이 없으면 켠다.
+- 그룹별 활성: 매니페스트 Chest/LowerBody 그룹에 사용자가 `drawableIdPrefixes`를 지정했으면 **그 그룹의 자동 영역은 끈다**(사용자 지정 존중 — 기존 FillSensitiveGroup과 같은 규칙). 지정이 없으면 켠다. 활성 여부는 저장하지 않고 **히트 시 매니페스트를 매번 봐서** 판정한다(`CharacterManifest.HasDrawablePrefixes`) — 매핑 창에서 지정한 직후에도 반영된다.
 - 기존 이름 휴리스틱(`SuggestSensitiveDrawables`)은 남긴다. 이름으로 잡히면 그것이 사용자 지정과 같은 자리를 차지하므로 자동 영역은 꺼진다.
 
 ### 3-4. 히트 서비스 (`CharacterHitService`, 2D 경로)
@@ -89,10 +89,10 @@ pick 모드에서 토큰을 드로어블 접두사로 기록하면 안 된다. `
 | 파일 | 길이 | 내용 |
 |---|---|---|
 | `oma_touch_chest_s0_flinch` | 1.6s | 움찔 뒤로: BodyZ −0.6 → 복귀, HeadY +0.5 튐, HeadX −0.3. Cheek 0→1(0.25s)·유지·소거, EyeSmile L/R 0.6, BrowLY/RY +0.8 → 0, MouthForm −0.4 |
-| `oma_touch_chest_s1_shrink_shake` | 2.0s | 움츠림 유지: BodyZ −0.5, HeadY −0.4, HeadX −0.6 돌린 뒤 **도리도리 ±0.7 × 3회(약 3.5Hz, 0.9s)**. Cheek 1 유지, BrowLForm/RForm −0.5, MouthForm −0.5, EyeSmile 0.4 |
-| `oma_touch_chest_s2_swat_angry` | 1.8s | 밀치기: BodyZ +0.7 앞으로 튐 → −0.2 → 0, BodyX ±0.4, HeadY −0.3. **도리도리 ±1.0 × 4회(약 5Hz, 0.8s)**. BrowLForm/RForm −1.0, BrowLAngle/RAngle −0.8, BrowLY/RY −0.6, MouthForm −0.9. Cheek 커브 없음 |
+| `oma_touch_chest_s1_shrink_shake` | 2.0s | 움츠림 유지: BodyZ −0.5, HeadY −0.4, HeadX −0.6 돌린 뒤 **도리도리 ±0.7 × 3회(0.3s 주기)**. Cheek 1 유지, 곤란 눈썹(BrowForm +0.6·BrowAngle +0.5), MouthForm −0.5, EyeSmile 0.4 |
+| `oma_touch_chest_s2_swat_angry` | 1.8s | 밀치기: BodyZ +0.7 앞으로 튐 → −0.2 → 0, BodyX ±0.4, HeadY −0.3. **도리도리 ±1.0 × 4회(0.22s 주기)**. BrowLForm/RForm −1.0, BrowLAngle/RAngle −0.8, BrowLY/RY −0.6, MouthForm −0.9. Cheek 커브 없음 |
 | `oma_touch_lower_s0_guard` | 1.6s | 웅크림 움찔: BodyY −0.4, BodyZ −0.4, HeadY −0.5. Cheek 1, BrowLY/RY +0.7, EyeSmile 0.5, MouthForm −0.3 |
-| `oma_touch_lower_s1_crouch_shy` | 2.0s | 웅크림 유지: BodyY −0.7, BodyZ ±0.15 떨림, HeadY −0.6, HeadX −0.5 → **도리도리 ±0.6 × 3회**. Cheek 1, BrowForm −0.6, MouthForm −0.6 |
+| `oma_touch_lower_s1_crouch_shy` | 2.0s | 웅크림 유지: BodyY −0.7, BodyZ ±0.15 떨림, HeadY −0.6, HeadX −0.5 → **도리도리 ±0.6 × 3회**. Cheek 1, 곤란 눈썹(BrowForm +0.6·BrowAngle +0.5), MouthForm −0.6 |
 | `oma_touch_lower_s2_stomp_angry` | 2.0s | 발구름: BodyY −0.3 → +0.5 → −0.6 → +0.2 → 0, BodyZ +0.6 앞으로. **도리도리 ±1.0 × 4회**. Brow 성남(Form −1, Angle −0.8, Y −0.7), MouthForm −1.0. Cheek 없음 |
 
 - 전부 비루프, 페이드 0.3. 값은 역할 맵 정규화 단위(−1..1, `Live2DCurveWriter.Level`이 파라미터 범위로 환산).
@@ -149,7 +149,7 @@ Lucia(원작자 모션만, 자동 세트 없음)는 대상이 아니다. "만들
 
 - 드라이버 바인드 시 로더가 역할 맵에서 뽑은 `(role → id, min, max, default)`를 넘긴다(`BindTouchRoles`). 하드코딩 ID 제거. 역할이 없으면 그 채널은 생략.
 - 진폭은 파라미터 범위 비율로: 정규화 값 × (max − min)/2. 기존 도 단위 상수(8/4/10/6)는 폐기.
-- 채널: BodyX·BodyZ·HeadX·HeadZ 감쇠 진동(기존) + **HeadX 도리도리**(단계 0: 2회 ±0.4, 1: 3회 ±0.6, 2: 4회 ±0.9, 3.5~5Hz) + BrowLForm/RForm(단계 2에서 −0.8, 그 외 −0.3) + MouthForm(−0.3/−0.5/−0.9) + Cheek(단계 0·1은 1.0, 2는 0).
+- 채널: BodyX·BodyZ·HeadX·HeadZ 감쇠 진동(기존) + **HeadX 도리도리**(단계 0: 2회 ±0.4, 1: 3회 ±0.6, 2: 4회 ±0.9; 3.5Hz, 단계 2는 4.5Hz) + BrowForm/BrowAngle(단계 2에서 화남 −0.8, 그 외 곤란 +0.4) + MouthForm(−0.3/−0.5/−0.9) + Cheek(단계 0·1은 1.0, 2는 0).
 - 길이 1.4s → 1.8s. 홍조는 기존처럼 덮어쓰기, 나머지는 덧셈.
 - `Sample`은 순수 함수 유지(EditMode 테스트).
 
