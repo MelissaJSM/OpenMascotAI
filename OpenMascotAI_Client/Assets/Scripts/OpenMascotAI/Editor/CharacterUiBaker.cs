@@ -87,8 +87,8 @@ namespace OpenMascotAI.EditorTools
             card.SetAsFirstSibling();   // Live2D 탭 맨 위
             AddDropdownRow(card, dropdownRow, "CharacterSelect", "캐릭터", new[] { "(캐릭터 없음)" });
             // 말줄임표 없는 라벨 + 행 폭을 반씩 채우는 버튼(fill) — 라벨 폭 기반 버튼이 좁아 어색하다는 피드백(2026-08-16).
-            AddButtonRow(card, "CharacterButtons", 14f, true, ("ImportButton", "가져오기"), ("DeleteButton", "삭제"));
-            AddButtonRow(card, "CharacterButtons2", 14f, true, ("OpenFolderButton", "폴더 열기"), ("MappingButton", "매핑 편집"));
+            AddButtonRow(card, "CharacterButtons", ButtonFontSize, true, ("ImportButton", "가져오기"), ("DeleteButton", "삭제"));
+            AddButtonRow(card, "CharacterButtons2", ButtonFontSize, true, ("OpenFolderButton", "폴더 열기"), ("MappingButton", "매핑 편집"));
             AddDropdownRow(card, dropdownRow, "TextureQuality", "텍스처 품질", new[] { "원본", "압축(BC3)", "축소 4096", "축소 2048" });
             // 3D(VRM) 전용 뷰 설정 3행 — 2D 캐릭터 선택 시 컨트롤러가 접는다(스펙 2026-08-17 §4.7·§5).
             var scrollbarRow = Children(sizeCard).FirstOrDefault(t => t.GetComponentInChildren<Scrollbar>(true) != null) ?? throw new Exception("사이즈 카드에 Scrollbar 행 없음");
@@ -197,13 +197,13 @@ namespace OpenMascotAI.EditorTools
             AddDropdownRow(exprCard, dropdownRow, "Expr_Sad", "슬픔", new[] { "없음" }, labelSize: MapLabelSize);
             AddDropdownRow(exprCard, dropdownRow, "Expr_Angry", "화남", new[] { "없음" }, labelSize: MapLabelSize);
             AddDropdownRow(exprCard, dropdownRow, "Expr_Loading", "로딩", new[] { "없음" }, labelSize: MapLabelSize);
-            // 모션 출처(스펙 2026-08-28 모션 출처 §4) — 표정 카드 바로 아래·모션 목록 카드들(대기/터치/그룹) 위.
-            // 표정과 달리 대기·터치·파츠 그룹·감정 반응 전체에 일괄 적용되는 정책이라 표정 카드 안에 끼워 넣지 않고 인접한 전용 카드로 둔다.
-            var motionSourceCard = MakeHeightDriven(CloneCard(sizeCard, bodyContent, "MotionSourceCard", "모션 출처"));
-            AddDropdownRow(motionSourceCard, dropdownRow, "MotionSourceRow", "모션 출처",
-                new[] { "원작자 우선(기본)", "프로그램 모션만", "둘 다 섞기" }, labelSize: MapLabelSize);
-            var idleCard = MakeHeightDriven(CloneCard(sizeCard, bodyContent, "IdleCard", "대기 모션")); AddListContainer(idleCard, "IdleList");
-            var touchCard = MakeHeightDriven(CloneCard(sizeCard, bodyContent, "TouchCard", "터치 모션")); AddListContainer(touchCard, "TouchList");
+            // 모션 일괄 선택(스펙 2026-09-09 모션 체크리스트 §5-1) — 옛 MotionSourceCard(드롭다운) 자리. 정책이 아니라 체크 상태를 한 번에 바꾸는 버튼.
+            var presetCard = MakeHeightDriven(CloneCard(sizeCard, bodyContent, "MotionPresetCard", "모션 일괄 선택"));
+            AddHintRow(presetCard, "PresetHint", "체크된 모션만 재생됩니다. 아래 버튼은 대기·터치·반응·파츠 그룹의 체크 상태를 한 번에 바꿉니다.");
+            AddButtonRow(presetCard, "PresetActions", 0f, true, ("PresetAuthor", "원작자 우선"), ("PresetProgram", "프로그램만"), ("PresetAll", "전부"));
+            var idleCard = MakeHeightDriven(CloneCard(sizeCard, bodyContent, "IdleCard", "대기 모션")); AddEmptyHint(idleCard); AddListContainer(idleCard, "IdleList");
+            var touchCard = MakeHeightDriven(CloneCard(sizeCard, bodyContent, "TouchCard", "터치 모션")); AddEmptyHint(touchCard); AddListContainer(touchCard, "TouchList");
+            var reactCard = MakeHeightDriven(CloneCard(sizeCard, bodyContent, "ReactCard", "반응 모션")); AddEmptyHint(reactCard); AddListContainer(reactCard, "ReactList");
             var groupCard = MakeHeightDriven(CloneCard(sizeCard, bodyContent, "GroupCard", "파츠 그룹")); AddListContainer(groupCard, "GroupList");
             AddButtonRow(groupCard, "GroupActions", ("AddGroup", "그룹 추가"));
             var diagCard = MakeHeightDriven(CloneCard(sizeCard, bodyContent, "DiagCard", "진단")); AddDiagnosticsText(diagCard, "DiagnosticsText");
@@ -226,7 +226,7 @@ namespace OpenMascotAI.EditorTools
             var hint = NewText("ActionsHint", win.transform,
                 "표정·모션 만들기: 이 모델의 파라미터로 표정·모션을 새로 만들어 빈 칸에 연결합니다(원작자 파일은 건드리지 않음).\n" +
                 "폴더 파일로 자동 배정: 폴더에 있는 표정·모션 파일을 이름 기준으로 다시 배정합니다(현재 연결 초기화).",
-                12f, UiTheme.TextSecondary);
+                ButtonFontSize, UiTheme.TextSecondary);
             hint.textWrappingMode = TextWrappingModes.Normal; hint.overflowMode = TextOverflowModes.Overflow; hint.alignment = TextAlignmentOptions.BottomLeft; hint.raycastTarget = false;
             var hintRt = (RectTransform)hint.transform;
             hintRt.anchorMin = new Vector2(0, 0); hintRt.anchorMax = new Vector2(1, 0); hintRt.pivot = new Vector2(0.5f, 0);
@@ -279,6 +279,14 @@ namespace OpenMascotAI.EditorTools
         static IEnumerable<GameObject> SceneRoots() => UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects();
         static IEnumerable<Transform> Children(Transform t) { for (int i = 0; i < t.childCount; i++) yield return t.GetChild(i); }
         static void DestroyIfExists(Transform parent, string name) { var t = parent.Find(name); if (t != null) Object.DestroyImmediate(t.gameObject); }
+
+        /// <summary>체크 0개 경고 행(스펙 2026-09-09 §5-4) — 기본 숨김, 컨트롤러가 켠다. 문구도 컨트롤러가 채운다.</summary>
+        static void AddEmptyHint(Transform card)
+        {
+            AddHintRow(card, "EmptyHint", "");
+            var row = card.Find("EmptyHint");
+            if (row != null) row.gameObject.SetActive(false);
+        }
 
         /// <summary>root 아래 전체(비활성 포함)에서 이름이 정확히 일치하는 첫 Transform을 찾는다 — Transform.Find와
         /// 달리 직계 자식 경로가 아니라 임의 깊이에 있는 다른 탭의 행 템플릿을 찾을 때 쓴다(Task 11: 사용자 설정 카드 삭제 후

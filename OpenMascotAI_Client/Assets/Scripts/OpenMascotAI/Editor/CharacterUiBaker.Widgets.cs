@@ -114,7 +114,7 @@ namespace OpenMascotAI.EditorTools
         static RectTransform AddConfirmRow(Transform card, string name, string message, string okLabel, string cancelLabel)
         {
             var row = AddButtonRow(card, name, ("ConfirmOk", okLabel), ("ConfirmCancel", cancelLabel));
-            var txt = NewText("ConfirmText", row, message, 13f, UiTheme.Danger); txt.transform.SetAsFirstSibling();
+            var txt = NewText("ConfirmText", row, message, HintFontSize, UiTheme.Danger); txt.transform.SetAsFirstSibling();
             var le = txt.gameObject.AddComponent<LayoutElement>(); le.flexibleWidth = 1f; le.preferredHeight = ButtonH;
             txt.alignment = TextAlignmentOptions.MidlineLeft; txt.textWrappingMode = TextWrappingModes.Normal;
             return row;
@@ -124,7 +124,7 @@ namespace OpenMascotAI.EditorTools
         {
             var row = NewUi(name, card); row.sizeDelta = new Vector2(398f, 24f);
             var le = row.gameObject.AddComponent<LayoutElement>(); le.preferredHeight = 24f;
-            var txt = NewText("Text", row, "", 12f, UiTheme.TextSecondary); Stretch((RectTransform)txt.transform, new Vector2(16f, 0), new Vector2(-16f, 0));
+            var txt = NewText("Text", row, "", HintFontSize, UiTheme.TextSecondary); Stretch((RectTransform)txt.transform, new Vector2(16f, 0), new Vector2(-16f, 0));
             txt.alignment = TextAlignmentOptions.MidlineLeft;
         }
 
