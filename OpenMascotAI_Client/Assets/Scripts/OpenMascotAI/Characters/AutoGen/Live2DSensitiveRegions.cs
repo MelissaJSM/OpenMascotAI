@@ -3,8 +3,9 @@ using UnityEngine;
 namespace OpenMascotAI.Characters.AutoGen
 {
     /// <summary>
-    /// Live2D 민감 부위(가슴/아래) 자동 영역(스펙 2026-09-09 §3-2) — 눈·입 드로어블 바운즈로 머리 크기를 추정해
-    /// 턱 아래 띠 두 개를 모델 좌표 사각형으로 만든다. 순수·결정적. 좌표계는 드로어블 정점(모델 로컬) 단위.
+    /// Live2D 민감 부위(가슴/아래) + 머리·몸(스펙 2026-09-09 자동 파츠 그룹) 자동 영역(민감 터치 스펙 §3-2) —
+    /// 눈·입 드로어블 바운즈로 머리 크기를 추정해 턱 아래 띠 두 개와 머리·몸 사각형을 모델 좌표로 만든다.
+    /// 순수·결정적. 좌표계는 드로어블 정점(모델 로컬) 단위.
     /// 상수는 초기값이며 동봉 3모델(Lucia·hiyori·LiveroiD) 실측으로 보정한다(보정값도 여기에 반영).
     /// </summary>
     public sealed class Live2DSensitiveRegions
@@ -22,8 +23,13 @@ namespace OpenMascotAI.Characters.AutoGen
         /// <summary>입 드로어블을 못 찾았을 때 d = 눈 바운즈 높이 × 이 값.</summary>
         public const float MouthlessEyeHeightFactor = 1.6f;
 
+        /// <summary>머리 = 턱 ~ 눈 + HeadTopAboveEye×H(머리카락 여유), 좌우 ±HeadHalfWidth×H. 몸 = 모델 바닥 ~ 턱, 모델 폭 전체(스펙 자동 파츠 그룹 §3).</summary>
+        public const float HeadTopAboveEye = 0.9f, HeadHalfWidth = 0.8f;
+
         public Rect? Chest { get; private set; }
         public Rect? Lower { get; private set; }
+        public Rect? Head { get; private set; }
+        public Rect? Body { get; private set; }
 
         public static Live2DSensitiveRegions Estimate(Rect eyes, Rect? mouth, Rect model)
         {
@@ -34,6 +40,8 @@ namespace OpenMascotAI.Characters.AutoGen
             float my = mouth.HasValue ? mouth.Value.center.y : ey - d;
             float h = HeadPerEyeMouth * d;
             float chin = my - ChinBelowMouth * d;
+            r.Head = Clamp(Rect.MinMaxRect(cx - HeadHalfWidth * h, chin, cx + HeadHalfWidth * h, ey + HeadTopAboveEye * h), model, h);
+            if (model.yMin < chin) r.Body = Clamp(Rect.MinMaxRect(model.xMin, model.yMin, model.xMax, chin), model, h);
             r.Chest = Clamp(Rect.MinMaxRect(cx - ChestHalfWidth * h, chin - ChestBottom * h, cx + ChestHalfWidth * h, chin - ChestTop * h), model, h);
             if (model.yMin <= chin - LowerRequiredDepth * h)
                 r.Lower = Clamp(Rect.MinMaxRect(cx - LowerHalfWidth * h, chin - LowerBottom * h, cx + LowerHalfWidth * h, chin - LowerTop * h), model, h);
@@ -48,11 +56,14 @@ namespace OpenMascotAI.Characters.AutoGen
             return Rect.MinMaxRect(xMin, yMin, xMax, yMax);
         }
 
-        /// <summary>점(모델 좌표) → "Chest"/"LowerBody"/null. 사용자가 그룹에 드로어블을 지정했으면 호출자가 그 그룹을 비활성(false)으로 넘긴다.</summary>
-        public string Classify(Vector2 p, bool chestEnabled, bool lowerEnabled)
+        /// <summary>점(모델 좌표) → "Chest"/"LowerBody"/"Head"/"Body"/null. 순서 = 가슴 → 아래 → 머리 → 몸(가슴·아래 띠는 몸 사각형 안에 겹쳐 있으므로 먼저 본다).
+        /// 사용자가 드로어블을 지정한 그룹은 호출자가 그 그룹을 비활성(false)으로 넘긴다(스펙 자동 파츠 그룹 §4).</summary>
+        public string Classify(Vector2 p, bool chestEnabled, bool lowerEnabled, bool headEnabled, bool bodyEnabled)
         {
             if (chestEnabled && Chest.HasValue && Chest.Value.Contains(p)) return Vrm.VrmBoneGroups.Chest;
             if (lowerEnabled && Lower.HasValue && Lower.Value.Contains(p)) return Vrm.VrmBoneGroups.LowerBody;
+            if (headEnabled && Head.HasValue && Head.Value.Contains(p)) return Vrm.VrmBoneGroups.Head;
+            if (bodyEnabled && Body.HasValue && Body.Value.Contains(p)) return Vrm.VrmBoneGroups.Body;
             return null;
         }
 
@@ -62,7 +73,7 @@ namespace OpenMascotAI.Characters.AutoGen
             string R(Rect? x, string label) => x.HasValue
                 ? label + " x[" + x.Value.xMin.ToString("F3") + ".." + x.Value.xMax.ToString("F3") + "] y[" + x.Value.yMin.ToString("F3") + ".." + x.Value.yMax.ToString("F3") + "]"
                 : label + " 없음";
-            return R(Chest, "가슴") + " / " + R(Lower, "아래");
+            return R(Chest, "가슴") + " / " + R(Lower, "아래") + " / " + R(Head, "머리") + " / " + R(Body, "몸");
         }
     }
 }

@@ -66,7 +66,8 @@ namespace OpenMascotAI.Characters.Tests
             var badMouth = Rect.MinMaxRect(-0.03f, 1.1f, 0.03f, 1.14f);
             var r = Live2DSensitiveRegions.Estimate(Eyes, badMouth, FullBody);
             Assert.IsFalse(r.Chest.HasValue); Assert.IsFalse(r.Lower.HasValue);
-            Assert.IsNull(r.Classify(new Vector2(0f, 0.5f), true, true));
+            Assert.IsFalse(r.Head.HasValue); Assert.IsFalse(r.Body.HasValue);
+            Assert.IsNull(r.Classify(new Vector2(0f, 0.5f), true, true, true, true));
         }
 
         [Test]
@@ -74,12 +75,50 @@ namespace OpenMascotAI.Characters.Tests
         {
             var r = Live2DSensitiveRegions.Estimate(Eyes, Mouth, FullBody);
             var chestPt = r.Chest.Value.center; var lowerPt = r.Lower.Value.center;
-            Assert.AreEqual(VrmBoneGroups.Chest, r.Classify(chestPt, true, true));
-            Assert.AreEqual(VrmBoneGroups.LowerBody, r.Classify(lowerPt, true, true));
-            Assert.IsNull(r.Classify(chestPt, false, true), "가슴 비활성(사용자 지정)이면 토큰 없음");
-            Assert.IsNull(r.Classify(lowerPt, true, false));
-            Assert.IsNull(r.Classify(new Vector2(0f, 1.0f), true, true), "얼굴은 어느 영역도 아니다");
-            Assert.IsNull(r.Classify(new Vector2(r.Chest.Value.xMax + 0.01f, chestPt.y), true, true), "가로 경계 밖");
+            Assert.AreEqual(VrmBoneGroups.Chest, r.Classify(chestPt, true, true, true, true));
+            Assert.AreEqual(VrmBoneGroups.LowerBody, r.Classify(lowerPt, true, true, true, true));
+            Assert.IsNull(r.Classify(chestPt, false, true, false, false), "가슴 비활성(사용자 지정)이면 토큰 없음");
+            Assert.IsNull(r.Classify(lowerPt, true, false, false, false));
+            Assert.IsNull(r.Classify(new Vector2(0f, 1.0f), true, true, false, false), "얼굴은 민감 영역이 아니다");
+            Assert.IsNull(r.Classify(new Vector2(r.Chest.Value.xMax + 0.01f, chestPt.y), true, true, false, false), "가로 경계 밖");
+        }
+
+        [Test]
+        public void Estimate_HeadAndBody_FromFaceAnchor()
+        {
+            var r = Live2DSensitiveRegions.Estimate(Eyes, Mouth, FullBody);
+            float d = 0.1f, H = Live2DSensitiveRegions.HeadPerEyeMouth * d, chin = 0.9f - Live2DSensitiveRegions.ChinBelowMouth * d, ey = 1.0f;
+            Assert.IsTrue(r.Head.HasValue); Assert.IsTrue(r.Body.HasValue);
+            Assert.AreEqual(chin, r.Head.Value.yMin, 1e-4f);
+            Assert.AreEqual(Mathf.Min(ey + Live2DSensitiveRegions.HeadTopAboveEye * H, FullBody.yMax), r.Head.Value.yMax, 1e-4f);
+            Assert.AreEqual(-Live2DSensitiveRegions.HeadHalfWidth * H, r.Head.Value.xMin, 1e-4f);
+            Assert.AreEqual(FullBody.yMin, r.Body.Value.yMin, 1e-4f);
+            Assert.AreEqual(chin, r.Body.Value.yMax, 1e-4f);
+            Assert.AreEqual(FullBody.xMin, r.Body.Value.xMin, 1e-4f); Assert.AreEqual(FullBody.xMax, r.Body.Value.xMax, 1e-4f);
+        }
+
+        [Test]
+        public void Classify_Order_ChestLowerHeadBody_AndFlags()
+        {
+            var r = Live2DSensitiveRegions.Estimate(Eyes, Mouth, FullBody);
+            var chestPt = r.Chest.Value.center; var lowerPt = r.Lower.Value.center;
+            var headPt = new Vector2(0f, 1.0f);   // 눈 높이 = 머리
+            var bodyPt = new Vector2(0.45f, r.Chest.Value.center.y);   // 가슴 띠 높이지만 가슴 폭 밖 → 몸
+            Assert.AreEqual(VrmBoneGroups.Chest, r.Classify(chestPt, true, true, true, true), "가슴 띠 안은 몸이 아니라 가슴");
+            Assert.AreEqual(VrmBoneGroups.LowerBody, r.Classify(lowerPt, true, true, true, true));
+            Assert.AreEqual(VrmBoneGroups.Head, r.Classify(headPt, true, true, true, true));
+            Assert.AreEqual(VrmBoneGroups.Body, r.Classify(bodyPt, true, true, true, true));
+            Assert.AreEqual(VrmBoneGroups.Body, r.Classify(chestPt, false, true, true, true), "가슴 비활성이면 그 점은 몸");
+            Assert.IsNull(r.Classify(headPt, true, true, false, true));
+            Assert.IsNull(r.Classify(bodyPt, true, true, true, false));
+            Assert.IsNull(r.Classify(new Vector2(0f, 1.5f), true, true, true, true), "모델 위쪽 밖");
+        }
+
+        [Test]
+        public void Describe_MentionsHeadAndBody()
+        {
+            var s = Live2DSensitiveRegions.Estimate(Eyes, Mouth, FullBody).Describe();
+            StringAssert.Contains("머리", s); StringAssert.Contains("몸", s);
         }
 
         [Test]

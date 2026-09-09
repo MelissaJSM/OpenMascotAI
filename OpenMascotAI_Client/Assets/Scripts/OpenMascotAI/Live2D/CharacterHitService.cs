@@ -90,24 +90,27 @@ namespace OpenMascotAI.Live2D
         /// <summary>스크린 좌표가 캐릭터 실루엣 위인지. 프레임당 동일 좌표는 캐시.</summary>
         public bool IsPointOnCharacter(Vector2 screenPos) => TryHitPart(screenPos, out _);
 
-        /// <summary>파츠 ID: 2D = 드로어블 이름(단, 민감 자동 영역 안이면 "Chest"/"LowerBody" 토큰 — 스펙 2026-09-09 §3-4), 3D = 본 그룹 토큰(VrmBoneGroups). 없으면 null. 반환값 = 캐릭터 위 여부.</summary>
+        /// <summary>파츠 ID: 2D = 드로어블 이름(단, 자동 영역 안이면 "Chest"/"LowerBody"/"Head"/"Body" 토큰 — 민감 터치 §3-4·자동 파츠 그룹 §4),
+        /// 3D = 본 그룹 토큰(VrmBoneGroups). 없으면 null. 반환값 = 캐릭터 위 여부.</summary>
         public bool TryHitPart(Vector2 screenPos, out string partId)
         {
             if (_character != null && _character.Kind == CharacterKind.Vrm) return TryHitVrm(screenPos, out partId);
             var ok = TryHit(screenPos, out var d);
             partId = d != null ? d.name : null;
-            if (ok && d != null) partId = ClassifySensitive(d) ?? partId;
+            if (ok && d != null) partId = ClassifyAutoRegion(d) ?? partId;
             return ok;
         }
 
         /// <summary>히트점을 모델 좌표로 바꿔 자동 영역에 넣어 본다. 사용자가 드로어블을 지정한 그룹은 자동 영역을 끈다(매니페스트를 매번 본다 —
         /// 매핑 창에서 지정한 직후에도 반영). HitTriangles와 같은 변환(드로어블 transform = 모델 로컬)을 쓴다.</summary>
-        string ClassifySensitive(CubismDrawable d)
+        string ClassifyAutoRegion(CubismDrawable d)
         {
             var regions = _character?.SensitiveRegions; var m = _character?.Manifest;
             if (regions == null || m == null) return null;
             Vector2 local = d.transform.InverseTransformPoint(_cachedWorldPos);
-            return regions.Classify(local, chestEnabled: !m.HasDrawablePrefixes(VrmBoneGroups.Chest), lowerEnabled: !m.HasDrawablePrefixes(VrmBoneGroups.LowerBody));
+            return regions.Classify(local,
+                chestEnabled: !m.HasDrawablePrefixes(VrmBoneGroups.Chest), lowerEnabled: !m.HasDrawablePrefixes(VrmBoneGroups.LowerBody),
+                headEnabled: !m.HasDrawablePrefixes(VrmBoneGroups.Head), bodyEnabled: !m.HasDrawablePrefixes(VrmBoneGroups.Body));
         }
 
         bool TryHitVrm(Vector2 screenPos, out string partId)
