@@ -316,5 +316,28 @@ namespace OpenMascotAI.Characters.Tests
             }
             finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
         }
+
+        [Test]
+        public void Schema3_BuiltinDisabled_RoundTrips_AndNormalizes()
+        {
+            var m = new CharacterManifest { type = "Vrm", vrm = "a.vrm" };
+            m.builtinDisabled = new[] { "touch\\chest\\s1_shrink_back.vrma", "idle/happy/sway.vrma", "", null };
+            var back = CharacterManifest.FromJson(m.ToJson());
+            Assert.AreEqual(CharacterManifest.CurrentSchemaVersion, back.schemaVersion);
+            Assert.AreEqual(3, CharacterManifest.CurrentSchemaVersion);
+            CollectionAssert.AreEqual(new[] { "touch/chest/s1_shrink_back.vrma", "idle/happy/sway.vrma" }, back.builtinDisabled);   // 정규화·빈 값 제거
+            Assert.IsFalse(back.NeedsChecklistMigration);
+        }
+
+        [Test]
+        public void NeedsChecklistMigration_WhenSchemaBelow3_OrKeyMissing()
+        {
+            var v2 = CharacterManifest.FromJson("{\"schemaVersion\":2,\"type\":\"Live2D\",\"model3\":\"a.model3.json\",\"motionSource\":\"author\"}");
+            Assert.IsTrue(v2.NeedsChecklistMigration);
+            var noKey = CharacterManifest.FromJson("{\"type\":\"Live2D\",\"model3\":\"a.model3.json\"}");   // 손으로 쓴 매니페스트
+            Assert.AreEqual(1, noKey.schemaVersion);
+            Assert.IsTrue(noKey.NeedsChecklistMigration);
+            Assert.IsFalse(new CharacterManifest().NeedsChecklistMigration, "새 매니페스트(자동 매핑 결과)는 변환 대상이 아니다");
+        }
     }
 }

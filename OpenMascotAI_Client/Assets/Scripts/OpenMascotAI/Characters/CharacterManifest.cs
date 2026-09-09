@@ -61,12 +61,13 @@ namespace OpenMascotAI.Characters
     /// lucia.character.json — 캐릭터 폴더의 매핑 원본(스펙 §3.1). 경로는 캐릭터 폴더 기준 상대·'/' 구분자.
     /// JsonUtility 제약: public 필드·배열만, "필드 없음"은 has* 플래그로 표현.
     /// schema 2: type/vrm/bones(2026-08-17) — type 비어 있으면 Live2D(schema 1 파일 그대로 호환).
+    /// schema 3: builtinDisabled + 모션 체크리스트(2026-09-09) — motionSource는 변환 입력으로만 읽는다.
     /// </summary>
     [Serializable]
     public class CharacterManifest
     {
         public const string FileName = "lucia.character.json";
-        public const int CurrentSchemaVersion = 2;
+        public const int CurrentSchemaVersion = 3;
 
         // 일시적 IO 실패(백신·인덱서·탐색기류의 순간 잠금) 재시도 정책 — 읽기·쓰기 공통(2026-08-29 쓰기도 합류).
         const int IoRetries = 3;
@@ -77,7 +78,8 @@ namespace OpenMascotAI.Characters
         public string model3 = "";
         /// <summary>"Live2D" | "Vrm". 비어 있으면 Live2D(schema 1 파일 호환). 코드는 Kind로 읽는다.</summary>
         public string type = "";
-        /// <summary>모션 출처 정책: "author"(기본)/"builtin"/"mixed". 비어 있거나 알 수 없으면 Author — 코드는 MotionSource로 읽는다.</summary>
+        /// <summary>모션 출처 정책: "author"(기본)/"builtin"/"mixed". 비어 있거나 알 수 없으면 Author — 코드는 MotionSource로 읽는다.
+        /// schema 3부터 재생에 쓰지 않는다 — MotionChecklistMigration의 입력(옛 정책 → 체크 상태 변환).</summary>
         public string motionSource = "";
         /// <summary>VRM 전용 — 캐릭터 폴더 기준 .vrm 파일명. Live2D는 비움. VRM에서는 expressions[].file이 파일이 아니라 VRM 표정 키(happy/sad/…/커스텀 이름)다.</summary>
         public string vrm = "";
@@ -88,6 +90,9 @@ namespace OpenMascotAI.Characters
         /// <summary>감정 전환 반응 모션(2026-08-29 추가) — 캐릭터 폴더 기준 상대 경로. 파일명에 "react_"+mood가 들어간
         /// 항목을 EmotialController가 감정 전환 순간 골라 재생한다(Live2DAutoSet.PickReactFile).</summary>
         public string[] reactMotions = new string[0];
+        /// <summary>3D 내장 세트(CharacterPacks/DefaultVrma) 중 <b>끈</b> 클립의 키(폴더 기준 상대 경로, '/' 구분) — 스펙 2026-09-09 모션 체크리스트 §3.
+        /// 비어 있으면 전부 켜짐. 새 내장 클립은 자동으로 켜진다. 2D는 항상 빈 배열.</summary>
+        public string[] builtinDisabled = new string[0];
         public PartGroup[] partGroups = new PartGroup[0];
         /// <summary>감정 이미지(말풍선·채팅 프로필) 5슬롯 — 캐릭터 폴더 기준 상대 경로, 빈 값 = 내장 폴백.</summary>
         public EmotionImageSlot[] emotionImages = DefaultEmotionImageSlots();
@@ -134,6 +139,9 @@ namespace OpenMascotAI.Characters
                  : MotionSourcePolicy.Author;
             set => motionSource = value == MotionSourcePolicy.Builtin ? "builtin" : value == MotionSourcePolicy.Mixed ? "mixed" : "author";
         }
+
+        /// <summary>옛 모션 출처 정책을 체크 상태로 옮겨야 하는가(schema &lt; 3). 변환은 로더가 MotionChecklistMigration으로 한다.</summary>
+        public bool NeedsChecklistMigration => schemaVersion < 3;
 
         public string ExpressionFor(string slot)
         {
@@ -253,6 +261,7 @@ namespace OpenMascotAI.Characters
             if (!HasKey(json, "hasLookParameters") && HasKey(json, "lookParameters")) m.hasLookParameters = true;
             if (!HasKey(json, "hasMouthParameters") && HasKey(json, "mouthParameters")) m.hasMouthParameters = true;
             if (!HasKey(json, "hasHarmonicParameters") && HasKey(json, "harmonicParameters")) m.hasHarmonicParameters = true;
+            if (!HasKey(json, "schemaVersion")) m.schemaVersion = 1;   // 손으로 쓴 매니페스트 — 체크리스트 변환 대상(스펙 2026-09-09 §3)
             m.Normalize();
             return m;
         }
@@ -292,6 +301,18 @@ namespace OpenMascotAI.Characters
             emotionImages = canon;
 
             EnsureSensitiveGroups();
+
+            // builtinDisabled 정규화(스펙 2026-09-09 모션 체크리스트 §3): '/' 구분·빈 값 제거·중복 제거
+            {
+                var keys = new List<string>();
+                foreach (var k in builtinDisabled ?? new string[0])
+                {
+                    if (string.IsNullOrWhiteSpace(k)) continue;
+                    var n = CharacterPaths.NormalizeRelative(k);
+                    if (!keys.Contains(n)) keys.Add(n);
+                }
+                builtinDisabled = keys.ToArray();
+            }
         }
 
         /// <summary>

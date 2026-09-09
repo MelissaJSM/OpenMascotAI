@@ -8,8 +8,7 @@ namespace OpenMascotAI.Characters.Tests
         public void Defaults_SchemaV2_TypeEmptyMeansLive2D()
         {
             var m = new CharacterManifest();
-            Assert.AreEqual(2, CharacterManifest.CurrentSchemaVersion);
-            Assert.AreEqual(2, m.schemaVersion);
+            Assert.AreEqual(CharacterManifest.CurrentSchemaVersion, m.schemaVersion);
             Assert.AreEqual("", m.type);
             Assert.AreEqual(CharacterKind.Live2D, m.Kind);
         }
