@@ -206,6 +206,15 @@ namespace OpenMascotAI.Characters.Tests
             "m1.motion3.json", "artist/react_pose.motion3.json", "oma_idle_breath.motion3.json", "oma_touch_shy.motion3.json",
             "oma_react_happy.motion3.json", "oma_touch_chest_s0_flinch.motion3.json", "oma_touch_lower_s1_crouch_shy.motion3.json", "face.exp3.json",
             "pose_s1_x.motion3.json",   // 원작자가 만든 단계 토큰 파일 — 어느 목록에도 자동으로 끼면 안 된다(민감 그룹 몫은 oma_ 뿐)
+            "oma_touch_head_pat.motion3.json",   // 머리 전용(스펙 2026-09-09 자동 파츠 그룹 §5-2) — 전신 터치 목록에는 안 들어간다
+            "oma_touch_startle.motion3.json",    // 몸 배정(BodyTouchNames)
+        };
+
+        // 단계 토큰이 없는 2D 모션 파일 전부(Ordinal 정렬) — 대기·그룹 후보의 기준선
+        static readonly string[] NonStaged2D =
+        {
+            "artist/react_pose.motion3.json", "m1.motion3.json", "oma_idle_breath.motion3.json", "oma_react_happy.motion3.json",
+            "oma_touch_head_pat.motion3.json", "oma_touch_shy.motion3.json", "oma_touch_startle.motion3.json",
         };
         static readonly string[] Keys3D = { "idle/neutral/breath.vrma", "touch/head/pat.vrma", "touch/chest/s0_cover_flinch.vrma", "touch/lower/s0_hands_guard.vrma", "touch/general/wave.vrma", "react/happy/jump.vrma" };
 
@@ -223,17 +232,22 @@ namespace OpenMascotAI.Characters.Tests
         [Test]
         public void ListCandidates2D_ExcludesStageTokens_FromIdleTouchReact_AndRoutesReactByName()
         {
-            CollectionAssert.AreEqual(new[] { "artist/react_pose.motion3.json", "m1.motion3.json", "oma_idle_breath.motion3.json", "oma_react_happy.motion3.json", "oma_touch_shy.motion3.json" },
+            // 대기는 단계 토큰만 뺀 전부 — 머리 전용(oma_touch_head_pat)도 후보다(사용자가 대기로 쓰겠다면 막지 않는다)
+            CollectionAssert.AreEqual(NonStaged2D,
                 CharacterUiModel.ListCandidates(MotionListKind.Idle, Folder2D, isVrm: false, groupName: null));
-            CollectionAssert.AreEqual(new[] { "artist/react_pose.motion3.json", "m1.motion3.json", "oma_idle_breath.motion3.json", "oma_react_happy.motion3.json", "oma_touch_shy.motion3.json" },
+            // 전신 터치 목록에서만 머리 전용을 뺀다(스펙 2026-09-09 자동 파츠 그룹 §2·§5-5)
+            CollectionAssert.AreEqual(new[] { "artist/react_pose.motion3.json", "m1.motion3.json", "oma_idle_breath.motion3.json", "oma_react_happy.motion3.json", "oma_touch_shy.motion3.json", "oma_touch_startle.motion3.json" },
                 CharacterUiModel.ListCandidates(MotionListKind.Touch, Folder2D, isVrm: false, groupName: null));
+            CollectionAssert.DoesNotContain(CharacterUiModel.ListCandidates(MotionListKind.Touch, Folder2D, isVrm: false, groupName: null), "oma_touch_head_pat.motion3.json");
             CollectionAssert.AreEqual(new[] { "artist/react_pose.motion3.json", "oma_react_happy.motion3.json" },
                 CharacterUiModel.ListCandidates(MotionListKind.React, Folder2D, isVrm: false, groupName: null));
-            CollectionAssert.AreEqual(new[] { "artist/react_pose.motion3.json", "m1.motion3.json", "oma_idle_breath.motion3.json", "oma_react_happy.motion3.json", "oma_touch_chest_s0_flinch.motion3.json", "oma_touch_shy.motion3.json" },
+            CollectionAssert.AreEqual(new[] { "artist/react_pose.motion3.json", "m1.motion3.json", "oma_idle_breath.motion3.json", "oma_react_happy.motion3.json", "oma_touch_chest_s0_flinch.motion3.json", "oma_touch_head_pat.motion3.json", "oma_touch_shy.motion3.json", "oma_touch_startle.motion3.json" },
                 CharacterUiModel.ListCandidates(MotionListKind.Group, Folder2D, isVrm: false, groupName: "Chest"));
-            // 비민감 그룹(Head)은 단계 토큰 파일을 아예 받지 않는다 — 원작자 pose_s1_x도 포함해서
-            CollectionAssert.AreEqual(new[] { "artist/react_pose.motion3.json", "m1.motion3.json", "oma_idle_breath.motion3.json", "oma_react_happy.motion3.json", "oma_touch_shy.motion3.json" },
+            // 머리·몸 그룹 후보는 비단계 파일 전체(원작자 포함) — 체크 여부만 배정표가 정한다(스펙 §5-5)
+            CollectionAssert.AreEqual(NonStaged2D,
                 CharacterUiModel.ListCandidates(MotionListKind.Group, Folder2D, isVrm: false, groupName: "Head"));
+            CollectionAssert.AreEqual(NonStaged2D,
+                CharacterUiModel.ListCandidates(MotionListKind.Group, Folder2D, isVrm: false, groupName: "Body"));
             foreach (var kind in new[] { MotionListKind.Idle, MotionListKind.Touch, MotionListKind.React })
                 CollectionAssert.DoesNotContain(CharacterUiModel.ListCandidates(kind, Folder2D, isVrm: false, groupName: null), "pose_s1_x.motion3.json");
             CollectionAssert.DoesNotContain(CharacterUiModel.ListCandidates(MotionListKind.Group, Folder2D, isVrm: false, groupName: "Chest"), "pose_s1_x.motion3.json");
@@ -264,13 +278,19 @@ namespace OpenMascotAI.Characters.Tests
             CollectionAssert.AreEqual(new[] { "m1.motion3.json" }, a.touchMotions);
             var p = M2D(); CharacterUiModel.ApplyPreset(p, Folder2D, new string[0], CharacterUiModel.Preset.Program);
             CollectionAssert.AreEqual(new[] { "oma_idle_breath.motion3.json" }, p.idleMotions);
-            CollectionAssert.AreEqual(new[] { "oma_touch_shy.motion3.json" }, p.touchMotions);
+            // 전신 터치는 6종(폴더에 있는 것) — 머리 전용은 빠진다
+            CollectionAssert.AreEqual(new[] { "oma_touch_shy.motion3.json", "oma_touch_startle.motion3.json" }, p.touchMotions);
             CollectionAssert.AreEqual(new[] { "oma_react_happy.motion3.json" }, p.reactMotions);
             CollectionAssert.AreEqual(new[] { "oma_touch_chest_s0_flinch.motion3.json" }, p.partGroups.First(g => g.name == "Chest").motions);
+            // 머리 ← 배정 3종 중 폴더에 있는 shy + 머리 전용 head_pat, 몸 ← startle (스펙 §5-1 배정표)
+            CollectionAssert.AreEqual(new[] { "oma_touch_head_pat.motion3.json", "oma_touch_shy.motion3.json" }, p.partGroups.First(g => g.name == "Head").motions);
+            CollectionAssert.AreEqual(new[] { "oma_touch_startle.motion3.json" }, p.partGroups.First(g => g.name == "Body").motions);
             var all = M2D(); CharacterUiModel.ApplyPreset(all, Folder2D, new string[0], CharacterUiModel.Preset.All);
             CollectionAssert.AreEquivalent(new[] { "m1.motion3.json", "oma_idle_breath.motion3.json" }, all.idleMotions);
-            CollectionAssert.AreEquivalent(new[] { "m1.motion3.json", "oma_touch_shy.motion3.json" }, all.touchMotions);
+            CollectionAssert.AreEquivalent(new[] { "m1.motion3.json", "oma_touch_shy.motion3.json", "oma_touch_startle.motion3.json" }, all.touchMotions);
             CollectionAssert.AreEqual(new[] { "oma_touch_lower_s1_crouch_shy.motion3.json" }, all.partGroups.First(g => g.name == "LowerBody").motions);
+            CollectionAssert.AreEqual(new[] { "oma_touch_head_pat.motion3.json", "oma_touch_shy.motion3.json" }, all.partGroups.First(g => g.name == "Head").motions);
+            CollectionAssert.AreEqual(new[] { "oma_touch_startle.motion3.json" }, all.partGroups.First(g => g.name == "Body").motions);
         }
 
         [Test]
@@ -303,17 +323,26 @@ namespace OpenMascotAI.Characters.Tests
         }
 
         [Test]
-        public void ApplyPreset2D_NonSensitiveGroup_IsUntouchedByEveryPreset()
+        public void ApplyPreset2D_NonAutoGroup_IsUntouchedByEveryPreset()
         {
-            // 비민감 파츠 그룹은 프로그램 대안(oma_ 몫)이 없다 — [프로그램만]이 비우면 그 그룹은 아무것도 재생하지 못한다(스펙 §5-3).
+            // 자동 그룹(머리·몸·가슴·아래)이 아닌 그룹은 프로그램 대안(oma_ 몫)이 없다 — [프로그램만]이 비우면 그 그룹은 아무것도 재생하지 못한다(스펙 §5-3).
             foreach (var preset in new[] { CharacterUiModel.Preset.AuthorFirst, CharacterUiModel.Preset.Program, CharacterUiModel.Preset.All })
             {
                 var m = M2D();
-                var body = new PartGroup { name = "Body", bones = new[] { "Body" }, motions = new[] { "artist/body.motion3.json" } };
-                m.partGroups = m.partGroups.Concat(new[] { body }).ToArray();
+                var skirt = new PartGroup { name = "Skirt", bones = new[] { "Skirt" }, motions = new[] { "artist/skirt.motion3.json" } };
+                m.partGroups = m.partGroups.Concat(new[] { skirt }).ToArray();
                 CharacterUiModel.ApplyPreset(m, Folder2D, new string[0], preset);
-                CollectionAssert.AreEqual(new[] { "artist/body.motion3.json" }, body.motions, preset + "에서 비민감 그룹이 바뀌었다");
+                CollectionAssert.AreEqual(new[] { "artist/skirt.motion3.json" }, skirt.motions, preset + "에서 비자동 그룹이 바뀌었다");
             }
+            // 자동 그룹인 Body는 원작자 클립이 있어도 프리셋을 받는다 — [모두 켜기]는 덧붙이고 [프로그램만]은 갈아 끼운다(스펙 §5-5)
+            var bodyAll = M2D();
+            bodyAll.partGroups.First(g => g.name == "Body").motions = new[] { "artist/body.motion3.json" };
+            CharacterUiModel.ApplyPreset(bodyAll, Folder2D, new string[0], CharacterUiModel.Preset.All);
+            CollectionAssert.AreEqual(new[] { "artist/body.motion3.json", "oma_touch_startle.motion3.json" }, bodyAll.partGroups.First(g => g.name == "Body").motions);
+            var bodyProgram = M2D();
+            bodyProgram.partGroups.First(g => g.name == "Body").motions = new[] { "artist/body.motion3.json" };
+            CharacterUiModel.ApplyPreset(bodyProgram, Folder2D, new string[0], CharacterUiModel.Preset.Program);
+            CollectionAssert.AreEqual(new[] { "oma_touch_startle.motion3.json" }, bodyProgram.partGroups.First(g => g.name == "Body").motions);
             // 민감 그룹은 그대로 프리셋을 받는다 — 원작자 클립만 있어도 [프로그램만]은 생성물로 바꾼다
             var chestOnly = M2D();
             chestOnly.partGroups.First(g => g.name == "Chest").motions = new[] { "artist/chest.motion3.json" };
