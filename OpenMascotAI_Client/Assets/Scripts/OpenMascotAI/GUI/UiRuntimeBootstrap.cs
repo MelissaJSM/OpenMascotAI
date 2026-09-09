@@ -109,9 +109,6 @@ namespace OpenMascotAI.GUI
                 Debug.LogError("[UiBootstrap] TransparentApp 없음 — 클릭스루 비활성 (에디터에선 정상)");
             var snipping = gm.SnippingOverlay;
             clickThrough.SnippingOverlayRoot = snipping != null ? snipping.overlayRoot : null;
-            // 유휴 렌더 절감(2026-09-10 투명화 검토 권장 2) — 윈도우 집중 모드·창 없음·답변 없음이면 렌더를 ~30fps로.
-            var idleRender = host.AddComponent<IdleRenderController>();
-            idleRender.App = gm.TransparentApp; idleRender.Panels = gm.PanelManager; idleRender.Server = gm.ServerClient;
             // DirectComposition 스파이크(2026-09-10) — -dcompspike 인자에서만. 메인 카메라를 RT로 돌리고 별도 DComp 창에 띄운다.
             if (OpenMascotAI.Windows.DCompSpike.Requested) host.AddComponent<OpenMascotAI.Windows.DCompSpike>();
 

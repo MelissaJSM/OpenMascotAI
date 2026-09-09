@@ -39,10 +39,6 @@ namespace OpenMascotAI.Diagnostics
         public static string FormatFocus(bool? programFocus)
             => programFocus == null ? Dash : (programFocus.Value ? "프로그램 집중 모드" : "윈도우 집중 모드");
 
-        /// <summary>집중 모드 + 유휴 렌더 간격(IdleRenderRules.Describe 문자열). 간격 설명이 비면 집중 모드만.</summary>
-        public static string FormatFocus(bool? programFocus, string renderDescription)
-            => programFocus == null || string.IsNullOrEmpty(renderDescription) ? FormatFocus(programFocus) : FormatFocus(programFocus) + " · " + renderDescription;
-
         public static string FormatMouse(int x, int y, bool onCharacter)
             => string.Format(Inv, "({0}, {1})  캐릭터 위: {2}", x, y, onCharacter ? "예" : "아니오");
 

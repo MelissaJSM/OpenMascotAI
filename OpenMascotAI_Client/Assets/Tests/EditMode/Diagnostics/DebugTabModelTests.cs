@@ -37,9 +37,6 @@ namespace OpenMascotAI.Diagnostics.Tests
             Assert.AreEqual("—", DebugTabModel.FormatFocus(null));
             Assert.AreEqual("프로그램 집중 모드", DebugTabModel.FormatFocus(true));
             Assert.AreEqual("윈도우 집중 모드", DebugTabModel.FormatFocus(false));
-            Assert.AreEqual("윈도우 집중 모드 · 렌더 1/2 프레임(유휴)", DebugTabModel.FormatFocus(false, "렌더 1/2 프레임(유휴)"));
-            Assert.AreEqual("프로그램 집중 모드", DebugTabModel.FormatFocus(true, ""));
-            Assert.AreEqual("—", DebugTabModel.FormatFocus(null, "렌더 매 프레임"));
         }
         [Test] public void FormatMouse() => Assert.AreEqual("(812, 433)  캐릭터 위: 예", DebugTabModel.FormatMouse(812, 433, true));
         [Test] public void FormatHitPart_Empty_IsDash()
