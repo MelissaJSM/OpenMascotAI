@@ -367,6 +367,7 @@ def _build_info(index: int, raw: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         "gpu_id": index,
         "gpu_name": raw["name"],
         "gpu_used": None,
+        "gpu_load": None,   # 부하 %(0~100), 측정 불가 None — vram_usage.get_metrics가 채운다
         "gpu_total": total // 1024 ** 2,
         "gpu_luid": int.from_bytes(luid, "little") if luid else None,
         "gpu_vendor_id": int(raw.get("vendor_id") or 0),
@@ -408,8 +409,10 @@ def get_all_vram_info() -> List[Dict[str, Any]]:
         if infos:
             keys = [{"uuid": r.get("uuid"), "luid": r.get("luid"), "pci": r.get("pci")}
                     for r in raws]
-            for info, used in zip(infos, vram_usage.get_usage_mb(keys)):
+            usage, load = vram_usage.get_metrics(keys)
+            for info, used, pct in zip(infos, usage, load):
                 info["gpu_used"] = used
+                info["gpu_load"] = pct
         if devices and not infos and failed:
             _set_gpu_error(f"GPU {len(devices)}개가 감지되었으나 정보 조회에 모두 실패")
         else:

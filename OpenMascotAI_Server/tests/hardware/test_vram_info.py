@@ -82,11 +82,29 @@ def fake_vulkan(monkeypatch):
     # 실 vulkan 런타임이 있는 개발 PC에서, 가짜 센티널 인스턴스가 실 Vulkan 호출
     # (_load_props2_fn → vkGetInstanceProcAddr)로 흘러들면 크래시하므로 차단한다.
     monkeypatch.setattr(gpu_info, "_load_props2_fn", lambda inst: None, raising=False)
+    def get_metrics(keys):
+        usage = get_usage_mb(keys)
+        loads = getattr(state, "loads", None)
+        return usage, (list(loads) if loads is not None else [None] * len(keys))
+
     monkeypatch.setattr(gpu_info, "vram_usage",
-                        SimpleNamespace(get_usage_mb=get_usage_mb), raising=False)
+                        SimpleNamespace(get_usage_mb=get_usage_mb, get_metrics=get_metrics), raising=False)
     for fn in (_create_instance, _destroy_instance, _enumerate_devices, _query_device):
         monkeypatch.setattr(gpu_info, fn.__name__, fn, raising=False)
     return state
+
+
+def test_get_all_vram_info_fills_gpu_load(fake_vulkan):
+    fake_vulkan.devices = [_discrete("NVIDIA GeForce RTX 4090", total_mb=24576)]
+    fake_vulkan.usages = [1024]
+    fake_vulkan.loads = [37]
+    assert gpu_info.get_all_vram_info()[0]["gpu_load"] == 37
+
+
+def test_get_all_vram_info_gpu_load_none_when_unavailable(fake_vulkan):
+    fake_vulkan.devices = [_discrete("NVIDIA GeForce RTX 4090", total_mb=24576)]
+    fake_vulkan.usages = [1024]
+    assert gpu_info.get_all_vram_info()[0]["gpu_load"] is None
 
 
 def test_all_devices_listed_on_success(fake_vulkan):
