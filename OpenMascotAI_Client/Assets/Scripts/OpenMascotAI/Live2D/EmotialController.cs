@@ -253,7 +253,11 @@ namespace OpenMascotAI.Live2D
                 if (file != null && _character.Motions.TryGetValue(file, out var staged)) { clip = staged; _lastSensitiveFile = file; }
             }
             else clip = PickRandom(files);
-            if (clip != null) PlayMotion(clip);
+            if (clip != null)
+            {
+                if (sensitive) _character.Driver.StopTouchReaction();   // 직전 클릭의 절차 폴백이 아직 돌고 있으면 클립 위에 겹치지 않게 끝낸다
+                PlayMotion(clip);
+            }
             else if (!sensitive) PlayMotion();   // 미매핑 파츠/그룹 모션 없음 → 전신 랜덤(기존 폴백)
             // 민감인데 클립이 없음(생성 실패·정책 필터·미보충) → 절차 반응(비틀림+도리도리+얼굴+홍조). 전신 랜덤 폴백은 반응 취지에 안 맞아 쓰지 않는다
             else _character.Driver.StartTouchReaction(stage);

@@ -165,7 +165,9 @@ namespace OpenMascotAI.Live2D
             _cachedPos = screenPos;
             _cachedResult = result;
             _cachedDrawable = drawable;
-            _cachedPartId = drawable != null ? drawable.name : null;   // TryHitVrm과 같은 캐시를 일관되게 공유
+            // VRM 전용 캐시 상태(TryHitVrm이 읽는다). 2D의 partId는 TryHitPart가 매 호출 다시 계산한다 — 민감 영역 토큰이
+            // 드로어블 이름을 대체할 수 있어서(스펙 2026-09-09 §3-4) 이 필드를 2D 빠른 경로로 쓰면 토큰이 사라진다.
+            _cachedPartId = drawable != null ? drawable.name : null;
             return result;
         }
 

@@ -31,6 +31,9 @@ namespace OpenMascotAI.Characters.Motion
         /// <summary>클립이 없을 때의 절차 반응 시작(비틀림·도리도리·얼굴·홍조 전부 — 클립이 있으면 호출하지 않는다).</summary>
         public void StartTouchReaction(int stage) { _touch.Start(stage, Time.time); }
 
+        /// <summary>진행 중인 절차 반응을 끝낸다 — 민감 단계 클립이 재생될 때 호출(절차 오프셋이 클립 위에 겹치지 않게). 되돌리기·홍조 초기화는 다음 프레임 OnLateUpdate가 한다.</summary>
+        public void StopTouchReaction() => _touch.Stop();
+
         /// <summary>직전 프레임에 AddRole로 더한 실제 델타 — 드라이버(순서 100)는 파라미터 저장소(150)보다 앞이라 덧셈이 스냅샷에 실려
         /// 다음 프레임에 누적된다. 매 프레임 먼저 되돌리고 다시 더해 멱등하게 만든다(스펙 2026-09-09 §6, 리뷰 반영).</summary>
         readonly Dictionary<CubismParameter, float> _appliedTouch = new Dictionary<CubismParameter, float>();
