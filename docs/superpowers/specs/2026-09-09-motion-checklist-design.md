@@ -103,8 +103,8 @@ PickUnion(files, byBucket, bucket, fallbackBucket, flat, enabled, rand, exclude,
 | 버튼 | 대기/터치/반응/그룹 각 목록 | 3D `builtinDisabled` |
 |---|---|---|
 | 원작자 우선 | 목록에 원작자 파일이 있으면 원작자만 남김(oma_ 제거). 원작자가 0개면 목록 그대로 | §3-2의 3D author 규칙과 동일(대기 `idle/*`·3D 터치 내장 끄기 규칙)을 **처음부터 다시 계산**해 `builtinDisabled`를 통째로 교체(반응 `react/*`는 켬) |
-| 프로그램만 | 원작자 제거, 폴더의 oma_ 파일 전부 추가(2D). 3D는 원작자 제거 | 전부 켬 |
-| 전부 | 폴더 파일 전부 추가 | 비움(전부 켬) |
+| 프로그램만 | 원작자 제거, 폴더의 oma_ 파일을 목록 종류별로 전부 추가(2D). 3D는 목록 비움 | 전부 켬 |
+| 전부 | 2D: 원작자 연결 유지 + 폴더의 oma_ 파일을 목록 종류별(`OwnFileList`)로 전부 추가. 3D: 목록 그대로(원작자 연결은 자동 배정의 영역) | 비움(전부 켬) |
 
 - 2D에서 "프로그램만"인데 oma_ 파일이 없으면 결과가 빈 목록 — 경고(§5-4)가 뜬다. 옛 `BuiltinMotionSetupHint`는 이 경고로 대체.
 - 버튼은 저장 + `RebuildMotions` + `Populate`.
