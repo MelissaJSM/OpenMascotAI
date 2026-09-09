@@ -246,6 +246,8 @@ namespace OpenMascotAI.Characters.AutoGen
             written += PruneAndWrite(r.Idle, model3DirAbs, r.Notes);
             written += PruneAndWrite(r.Touch, model3DirAbs, r.Notes);
             written += PruneAndWrite(r.React, model3DirAbs, r.Notes);
+            written += PruneAndWrite(r.SensitiveChest, model3DirAbs, r.Notes);
+            written += PruneAndWrite(r.SensitiveLower, model3DirAbs, r.Notes);
             return written;
         }
 

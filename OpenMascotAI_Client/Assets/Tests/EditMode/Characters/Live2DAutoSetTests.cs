@@ -259,6 +259,8 @@ namespace OpenMascotAI.Characters.Tests
         {
             // 카탈로그 → 기록 → 연결 전 구간 계약: 매니페스트가 가리키는 모든 경로가 실제 파일이어야 한다.
             // 2026-08-29 2차: 9종 → 21종 확충(대기 6·터치 4·반응 2 추가)으로 13 → 25.
+            // 2026-09-09: 민감 부위 단계 클립 6종(chest/lower s0·s1·s2)이 기록에 더해져 25 → 31.
+            // 연결(wired) 수는 25 그대로 — 민감 클립은 파츠 그룹 배선(후속 작업)에서 연결된다.
             var dir = Path.Combine(Path.GetTempPath(), "oma_e2e_" + System.Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(dir);
             try
@@ -266,7 +268,7 @@ namespace OpenMascotAI.Characters.Tests
                 var map = Live2DParamResolver.Resolve(Live2DParamResolverTests.StandardSet(),
                     new string[0], Live2DParamResolverTests.LookOwned);
                 var r = Live2DMotionCatalog.Build(map, EmotionSlots.All, needIdle: true, needTouch: true);
-                Assert.AreEqual(25, Live2DAutoSet.WriteAll(dir, r), "표정 4 + 대기 11 + 터치 6 + 반응 4가 전부 기록돼야 한다");
+                Assert.AreEqual(31, Live2DAutoSet.WriteAll(dir, r), "표정 4 + 대기 11 + 터치 6 + 반응 4 + 민감 6이 전부 기록돼야 한다");
 
                 var m = new CharacterManifest();
                 Live2DAutoSet.Apply(m, r, "");
@@ -295,7 +297,7 @@ namespace OpenMascotAI.Characters.Tests
                 File.WriteAllText(Path.Combine(dir, "runtime", "x.model3.json"), "{}");   // Validate의 model3 존재 검사용
                 var map = Live2DParamResolver.Resolve(Live2DParamResolverTests.StandardSet(), new string[0], Live2DParamResolverTests.LookOwned);
                 var r = Live2DMotionCatalog.Build(map, EmotionSlots.All, needIdle: true, needTouch: true);
-                Assert.AreEqual(25, Live2DAutoSet.WriteAll(Path.Combine(dir, "runtime"), r));
+                Assert.AreEqual(31, Live2DAutoSet.WriteAll(Path.Combine(dir, "runtime"), r));   // 2026-09-09: 민감 6종 추가
 
                 var m = new CharacterManifest { model3 = "runtime/x.model3.json" };
                 Live2DAutoSet.Apply(m, r, "runtime/");
@@ -312,11 +314,15 @@ namespace OpenMascotAI.Characters.Tests
                     Assert.Greater(opt.SelectedIndex, 0, slot + " 드롭다운이 (없음)을 가리킨다: " + loaded.ExpressionFor(slot));
                 }
                 var motionRows = CharacterUiModel.MotionFiles(files);
-                Assert.AreEqual(21, motionRows.Count);
+                Assert.AreEqual(27, motionRows.Count);   // 2026-09-09: 민감 단계 클립 6종 추가(21 → 27)
                 foreach (var row in motionRows)
+                {
+                    // 민감 단계 클립("_sN_" 토큰)은 전신 대기/터치/반응 목록이 아니라 Chest/LowerBody 파츠 그룹에 연결된다(후속 작업) — 여기선 제외.
+                    if (Vrm.Motion.DefaultVrmaScan.StageOfName(row) >= 0) continue;
                     Assert.IsTrue(CharacterUiModel.Contains(loaded.idleMotions, row) || CharacterUiModel.Contains(loaded.touchMotions, row)
                         || CharacterUiModel.Contains(loaded.reactMotions, row),
                         "체크리스트 행이 선택되지 않았다: " + row);
+                }
             }
             finally { Directory.Delete(dir, true); }
         }

@@ -375,5 +375,139 @@ namespace OpenMascotAI.Characters.Tests
             Assert.IsFalse(r.Idle.Any(x => x.fileName.Contains("look")));
             Assert.IsTrue(r.Notes.Any(n => n.Contains("머리 역할 없음")));
         }
+
+        // ── 민감 부위 단계 클립 6종(스펙 2026-09-09 §4-1) ──
+
+        static readonly string[] SensitiveNames =
+        {
+            "oma_touch_chest_s0_flinch.motion3.json", "oma_touch_chest_s1_shrink_shake.motion3.json", "oma_touch_chest_s2_swat_angry.motion3.json",
+            "oma_touch_lower_s0_guard.motion3.json", "oma_touch_lower_s1_crouch_shy.motion3.json", "oma_touch_lower_s2_stomp_angry.motion3.json",
+        };
+
+        [Test]
+        public void Build_FullModel_GeneratesSixSensitiveClips_WithStageTokens()
+        {
+            var r = BuildAll();
+            CollectionAssert.AreEqual(SensitiveNames.Take(3).ToList(), r.SensitiveChest.Select(x => x.fileName).ToList());
+            CollectionAssert.AreEqual(SensitiveNames.Skip(3).ToList(), r.SensitiveLower.Select(x => x.fileName).ToList());
+            for (int i = 0; i < 3; i++)
+            {
+                Assert.AreEqual(i, Vrm.Motion.DefaultVrmaScan.StageOfName(r.SensitiveChest[i].fileName), r.SensitiveChest[i].fileName);
+                Assert.AreEqual(i, Vrm.Motion.DefaultVrmaScan.StageOfName(r.SensitiveLower[i].fileName), r.SensitiveLower[i].fileName);
+            }
+            Assert.IsFalse(r.Touch.Any(x => x.fileName.Contains("_chest_") || x.fileName.Contains("_lower_")), "민감 클립은 전신 터치 풀에 들어가면 안 된다");
+        }
+
+        [Test]
+        public void Build_NeedSensitiveFalse_SkipsThem_AndIsEmptyCountsThem()
+        {
+            var none = Live2DMotionCatalog.Build(FullMap(), EmotionSlots.All, needIdle: true, needTouch: true, needReact: true, needSensitive: false);
+            Assert.AreEqual(0, none.SensitiveChest.Count); Assert.AreEqual(0, none.SensitiveLower.Count);
+            // 보충 경로(스펙 §5-2): 민감만 요청 → 다른 목록은 비고 IsEmpty는 false
+            var only = Live2DMotionCatalog.Build(FullMap(), new string[0], needIdle: false, needTouch: false, needReact: false, needSensitive: true);
+            Assert.AreEqual(0, only.Expressions.Count + only.Idle.Count + only.Touch.Count + only.React.Count);
+            Assert.AreEqual(3, only.SensitiveChest.Count); Assert.AreEqual(3, only.SensitiveLower.Count);
+            Assert.IsFalse(only.IsEmpty);
+        }
+
+        static int SignChanges(MotionClipData clip, string id, Live2DParamDescriptor p)
+        {
+            int c = System.Array.IndexOf(clip.Ids, id);
+            Assert.GreaterOrEqual(c, 0, id + " 커브 없음");
+            float half = Mathf.Max(p.Max - p.Default, p.Default - p.Min);
+            int changes = 0, last = 0;
+            for (int i = 0; i <= 400; i++)
+            {
+                float v = (clip.Curves[c].Evaluate(clip.Length * i / 400f) - p.Default) / half;
+                int s = v > 0.1f ? 1 : v < -0.1f ? -1 : 0;
+                if (s != 0 && last != 0 && s != last) changes++;
+                if (s != 0) last = s;
+            }
+            return changes;
+        }
+
+        [Test]
+        public void SensitiveClips_Stage1And2_ShakeHead()
+        {
+            // "얼굴 좌우로 흔드는 것조차 없다"(사용자 신고 2026-09-09) — s1은 3회, s2는 4회 도리도리(HeadX 부호 변화 5·7회 이상).
+            var map = FullMap(); var headX = map.Roles[Live2DRole.HeadX];
+            var r = BuildAll();
+            foreach (var list in new[] { r.SensitiveChest, r.SensitiveLower })
+            {
+                var s1 = MotionClipData.FromMotion3Json(list[1].json, list[1].fileName);
+                var s2 = MotionClipData.FromMotion3Json(list[2].json, list[2].fileName);
+                Assert.GreaterOrEqual(SignChanges(s1, headX.Id, headX), 5, list[1].fileName + ": 도리도리 부족");
+                Assert.GreaterOrEqual(SignChanges(s2, headX.Id, headX), 7, list[2].fileName + ": 도리도리 부족");
+            }
+        }
+
+        [Test]
+        public void SensitiveClips_Stage0And1_Blush_Stage2_DoesNot()
+        {
+            var map = FullMap(); var cheek = map.Roles[Live2DRole.Cheek].Id;
+            var r = BuildAll();
+            foreach (var list in new[] { r.SensitiveChest, r.SensitiveLower })
+            {
+                for (int s = 0; s < 2; s++)
+                {
+                    var clip = MotionClipData.FromMotion3Json(list[s].json, list[s].fileName);
+                    int c = System.Array.IndexOf(clip.Ids, cheek);
+                    Assert.GreaterOrEqual(c, 0, list[s].fileName + ": 홍조 없음");
+                    Assert.Greater(clip.Curves[c].Evaluate(0.5f), 0.8f, list[s].fileName + ": 홍조가 약하다");
+                    Assert.AreEqual(0f, clip.Curves[c].Evaluate(clip.Length), 1e-3f, list[s].fileName + ": 홍조가 안 꺼진다");
+                }
+                var angry = MotionClipData.FromMotion3Json(list[2].json, list[2].fileName);
+                Assert.IsFalse(angry.Ids.Contains(cheek), list[2].fileName + ": 화날 땐 홍조 커브가 없어야 한다");
+            }
+        }
+
+        [Test]
+        public void SensitiveClips_Brows_TroubledOnStage1_AngryOnStage2()
+        {
+            // 눈썹 부호 규약: Form +1 = 곤란, −1 = 화남(카탈로그 주석·Expressions_FollowCubismBrowConventions).
+            var map = FullMap(); var form = map.Roles[Live2DRole.BrowLForm];
+            var r = BuildAll();
+            foreach (var list in new[] { r.SensitiveChest, r.SensitiveLower })
+            {
+                var s1 = MotionClipData.FromMotion3Json(list[1].json, list[1].fileName);
+                var s2 = MotionClipData.FromMotion3Json(list[2].json, list[2].fileName);
+                int i1 = System.Array.IndexOf(s1.Ids, form.Id), i2 = System.Array.IndexOf(s2.Ids, form.Id);
+                Assert.Greater(s1.Curves[i1].Evaluate(0.8f), form.Default, list[1].fileName + ": s1 눈썹은 곤란(+)");
+                Assert.Less(s2.Curves[i2].Evaluate(0.8f), form.Default, list[2].fileName + ": s2 눈썹은 화남(−)");
+            }
+        }
+
+        [Test]
+        public void SensitiveClips_DoNotLoop_ReturnToStart_AndHaveVisibleAmplitude()
+        {
+            var map = FullMap(); var byId = map.Roles.Values.ToDictionary(p => p.Id, p => p);
+            var r = BuildAll();
+            foreach (var (fileName, json) in r.SensitiveChest.Concat(r.SensitiveLower))
+            {
+                var clip = MotionClipData.FromMotion3Json(json, fileName);
+                Assert.NotNull(clip, fileName);
+                Assert.IsFalse(clip.Loop, fileName);
+                float best = 0f;
+                for (int c = 0; c < clip.CurveCount; c++)
+                {
+                    var p = byId[clip.Ids[c]];
+                    Assert.AreEqual(p.Default, clip.Curves[c].Evaluate(clip.Length), 1e-3f, fileName + "/" + clip.Ids[c] + ": 끝에서 기본값으로 안 돌아온다");
+                    float half = Mathf.Max(p.Max - p.Default, p.Default - p.Min);
+                    for (int i = 0; i <= 60; i++)
+                        best = Mathf.Max(best, Mathf.Abs(clip.Curves[c].Evaluate(clip.Length * i / 60f) - p.Default) / half);
+                }
+                Assert.GreaterOrEqual(best, 0.3f, fileName + ": 진폭이 너무 작다(계약 하한 0.3)");
+            }
+        }
+
+        [Test]
+        public void SensitiveClips_SurviveWithoutHeadX()
+        {
+            // 머리 X 역할이 없는 모델(도리도리 불가)에서도 몸·얼굴 채널로 6클립이 생성된다.
+            var set = Live2DParamResolverTests.StandardSet().Where(p => p.Id != "ParamAngleX").ToList();
+            var map = Live2DParamResolver.Resolve(set, new string[0], Live2DParamResolverTests.LookOwned);
+            var r = Live2DMotionCatalog.Build(map, EmotionSlots.All, needIdle: false, needTouch: false, needReact: false);
+            Assert.AreEqual(3, r.SensitiveChest.Count); Assert.AreEqual(3, r.SensitiveLower.Count);
+        }
     }
 }

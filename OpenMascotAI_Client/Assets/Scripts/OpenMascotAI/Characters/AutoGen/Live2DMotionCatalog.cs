@@ -12,9 +12,14 @@ namespace OpenMascotAI.Characters.AutoGen
         public readonly List<(string fileName, string json)> Touch = new List<(string, string)>();
         /// <summary>감정 전환 반응(2026-08-29 추가) — 비루프 단발, 파일명에 "react_"+mood를 담아 재생 쪽에서 골라낸다.</summary>
         public readonly List<(string fileName, string json)> React = new List<(string, string)>();
+        /// <summary>민감 부위 단계 반응(스펙 2026-09-09 §4-1) — Chest/LowerBody 파츠 그룹 motions에만 연결되고 전신 터치 풀에는 들어가지 않는다.
+        /// 파일명 "_sN_" 토큰으로 단계를 고른다(Live2DAutoSet.PickStagedFile).</summary>
+        public readonly List<(string fileName, string json)> SensitiveChest = new List<(string, string)>();
+        public readonly List<(string fileName, string json)> SensitiveLower = new List<(string, string)>();
         /// <summary>건너뜀·요약 — 진단 카드에 그대로 붙인다.</summary>
         public readonly List<string> Notes = new List<string>();
-        public bool IsEmpty => Expressions.Count == 0 && Idle.Count == 0 && Touch.Count == 0 && React.Count == 0;
+        public bool IsEmpty => Expressions.Count == 0 && Idle.Count == 0 && Touch.Count == 0 && React.Count == 0
+                               && SensitiveChest.Count == 0 && SensitiveLower.Count == 0;
     }
 
     /// <summary>
@@ -51,7 +56,7 @@ namespace OpenMascotAI.Characters.AutoGen
         };
 
         public static Live2DAutoSetResult Build(Live2DRoleMap map, IReadOnlyCollection<string> emptyEmotionSlots,
-            bool needIdle, bool needTouch, bool needReact = true)
+            bool needIdle, bool needTouch, bool needReact = true, bool needSensitive = true)
         {
             var r = new Live2DAutoSetResult();
 
@@ -104,6 +109,16 @@ namespace OpenMascotAI.Characters.AutoGen
                 AddClip(r.React, r.Notes, "oma_react_sad.motion3.json", 2.2f, false, 0.3f, ReactSadCurves(map));
                 AddClip(r.React, r.Notes, "oma_react_angry.motion3.json", 2.0f, false, 0.3f, ReactAngryCurves(map));
                 AddClip(r.React, r.Notes, "oma_react_loading.motion3.json", 1.8f, false, 0.3f, ReactLoadingCurves(map));
+            }
+            if (needSensitive)
+            {
+                // 민감 부위 단계 클립(스펙 2026-09-09 §4-1) — 3D touch/chest·touch/lower s0/s1/s2와 같은 어휘. 얼굴(홍조·눈썹·입)을 클립에 내장한다.
+                AddClip(r.SensitiveChest, r.Notes, "oma_touch_chest_s0_flinch.motion3.json", 1.6f, false, 0.3f, ChestFlinchCurves(map));
+                AddClip(r.SensitiveChest, r.Notes, "oma_touch_chest_s1_shrink_shake.motion3.json", 2.0f, false, 0.3f, ChestShrinkShakeCurves(map));
+                AddClip(r.SensitiveChest, r.Notes, "oma_touch_chest_s2_swat_angry.motion3.json", 1.8f, false, 0.3f, ChestSwatAngryCurves(map));
+                AddClip(r.SensitiveLower, r.Notes, "oma_touch_lower_s0_guard.motion3.json", 1.6f, false, 0.3f, LowerGuardCurves(map));
+                AddClip(r.SensitiveLower, r.Notes, "oma_touch_lower_s1_crouch_shy.motion3.json", 2.0f, false, 0.3f, LowerCrouchShyCurves(map));
+                AddClip(r.SensitiveLower, r.Notes, "oma_touch_lower_s2_stomp_angry.motion3.json", 2.0f, false, 0.3f, LowerStompAngryCurves(map));
             }
             return r;
         }
@@ -426,6 +441,127 @@ namespace OpenMascotAI.Characters.AutoGen
             Add(c, m, Live2DRole.EyeBallY, (0f, 0f), (0.4f, 0.5f), (1.2f, 0.45f), (1.8f, 0f));
             Add(c, m, Live2DRole.BrowLY, (0f, 0f), (0.4f, 0.5f), (1.2f, 0.45f), (1.8f, 0f));
             Add(c, m, Live2DRole.BrowRY, (0f, 0f), (0.4f, -0.2f), (1.2f, -0.15f), (1.8f, 0f));
+            return c;
+        }
+
+        // ── 민감 부위 단계 클립(스펙 2026-09-09 §4-1) ──────────────────────────
+
+        /// <summary>도리도리 키: t0 다음 반주기부터 +amp/−amp를 번갈아 cycles회 왕복하고 마지막 반주기에 0으로 돌아온다.
+        /// 반주기(period/2)는 0.11초 이상으로 잡는다(단조 보간이라 키가 곧 극값 — 더 짧으면 페이드 0.3s에 묻힌다).</summary>
+        static void AppendShake(List<(float t, float f)> keys, float t0, float amp, int cycles, float period)
+        {
+            float half = period * 0.5f, t = t0, sign = 1f;
+            for (int i = 0; i < cycles * 2; i++) { t += half; keys.Add((t, sign * amp)); sign = -sign; }
+            keys.Add((t + half, 0f));
+        }
+
+        static (float t, float f)[] Shake(float t0, float amp, int cycles, float period, float end, params (float t, float f)[] lead)
+        {
+            var keys = new List<(float t, float f)>(lead);
+            AppendShake(keys, t0, amp, cycles, period);
+            if (keys[keys.Count - 1].t < end) keys.Add((end, 0f));
+            return keys.ToArray();
+        }
+
+        /// <summary>가슴 s0 — 움찔 뒤로: 몸 Z 반동·머리 Y 튐·머리 X 살짝 돌림 + 홍조 빠르게 + 눈웃음 찡그림 + 눈썹 치켜뜸 + 입꼬리 살짝.</summary>
+        static List<(string id, float[] seg)> ChestFlinchCurves(Live2DRoleMap m)
+        {
+            var c = new List<(string, float[])>();
+            Add(c, m, Live2DRole.BodyZ, (0f, 0f), (0.28f, -0.6f), (0.7f, -0.4f), (1.1f, 0.08f), (1.6f, 0f));
+            Add(c, m, Live2DRole.HeadY, (0f, 0f), (0.25f, 0.5f), (0.6f, 0.3f), (1f, -0.05f), (1.6f, 0f));
+            Add(c, m, Live2DRole.HeadX, (0f, 0f), (0.3f, -0.3f), (0.9f, -0.2f), (1.6f, 0f));
+            Add(c, m, Live2DRole.Cheek, (0f, 0f), (0.25f, 1f), (1.1f, 1f), (1.6f, 0f));
+            Add(c, m, Live2DRole.EyeSmileL, (0f, 0f), (0.3f, 0.6f), (1.1f, 0.55f), (1.6f, 0f));
+            Add(c, m, Live2DRole.EyeSmileR, (0f, 0f), (0.3f, 0.6f), (1.1f, 0.55f), (1.6f, 0f));
+            Add(c, m, Live2DRole.BrowLY, (0f, 0f), (0.22f, 0.8f), (0.9f, 0.5f), (1.6f, 0f));
+            Add(c, m, Live2DRole.BrowRY, (0f, 0f), (0.22f, 0.8f), (0.9f, 0.5f), (1.6f, 0f));
+            Add(c, m, Live2DRole.MouthForm, (0f, 0f), (0.3f, -0.4f), (1f, -0.3f), (1.6f, 0f));
+            return c;
+        }
+
+        /// <summary>가슴 s1 — 움츠림 유지 + 고개 돌린 뒤 도리도리 3회(±0.7, 0.3s 주기) + 홍조 + 곤란 눈썹(+) + 입꼬리 처짐.</summary>
+        static List<(string id, float[] seg)> ChestShrinkShakeCurves(Live2DRoleMap m)
+        {
+            var c = new List<(string, float[])>();
+            Add(c, m, Live2DRole.BodyZ, (0f, 0f), (0.3f, -0.5f), (1.5f, -0.45f), (2f, 0f));
+            Add(c, m, Live2DRole.HeadY, (0f, 0f), (0.3f, -0.4f), (1.5f, -0.35f), (2f, 0f));
+            Add(c, m, Live2DRole.HeadX, Shake(0.55f, 0.7f, 3, 0.3f, 2f, (0f, 0f), (0.3f, -0.6f), (0.55f, -0.6f)));
+            Add(c, m, Live2DRole.Cheek, (0f, 0f), (0.25f, 1f), (1.6f, 1f), (2f, 0f));
+            Add(c, m, Live2DRole.BrowLForm, (0f, 0f), (0.35f, 0.6f), (1.6f, 0.55f), (2f, 0f));
+            Add(c, m, Live2DRole.BrowRForm, (0f, 0f), (0.35f, 0.6f), (1.6f, 0.55f), (2f, 0f));
+            Add(c, m, Live2DRole.BrowLAngle, (0f, 0f), (0.35f, 0.5f), (1.6f, 0.45f), (2f, 0f));
+            Add(c, m, Live2DRole.BrowRAngle, (0f, 0f), (0.35f, 0.5f), (1.6f, 0.45f), (2f, 0f));
+            Add(c, m, Live2DRole.MouthForm, (0f, 0f), (0.35f, -0.5f), (1.6f, -0.45f), (2f, 0f));
+            Add(c, m, Live2DRole.EyeSmileL, (0f, 0f), (0.35f, 0.4f), (1.6f, 0.4f), (2f, 0f));
+            Add(c, m, Live2DRole.EyeSmileR, (0f, 0f), (0.35f, 0.4f), (1.6f, 0.4f), (2f, 0f));
+            return c;
+        }
+
+        /// <summary>가슴 s2 — 밀치기: 몸 Z 앞으로 튐·몸 X 흔들림 + 빠른 도리도리 4회(±1.0, 0.22s 주기) + 화난 눈썹(−)·입꼬리 −0.9. 홍조 없음.</summary>
+        static List<(string id, float[] seg)> ChestSwatAngryCurves(Live2DRoleMap m)
+        {
+            var c = new List<(string, float[])>();
+            Add(c, m, Live2DRole.BodyZ, (0f, 0f), (0.2f, 0.7f), (0.5f, -0.2f), (0.9f, 0.1f), (1.8f, 0f));
+            Add(c, m, Live2DRole.BodyX, (0f, 0f), (0.2f, 0.4f), (0.45f, -0.35f), (0.7f, 0.2f), (1.1f, 0f), (1.8f, 0f));
+            Add(c, m, Live2DRole.HeadY, (0f, 0f), (0.2f, -0.3f), (1f, -0.2f), (1.8f, 0f));
+            Add(c, m, Live2DRole.HeadX, Shake(0.12f, 1f, 4, 0.22f, 1.8f, (0f, 0f), (0.12f, 0.3f)));
+            Add(c, m, Live2DRole.BrowLForm, (0f, 0f), (0.2f, -1f), (1.3f, -0.9f), (1.8f, 0f));
+            Add(c, m, Live2DRole.BrowRForm, (0f, 0f), (0.2f, -1f), (1.3f, -0.9f), (1.8f, 0f));
+            Add(c, m, Live2DRole.BrowLAngle, (0f, 0f), (0.2f, -0.8f), (1.3f, -0.7f), (1.8f, 0f));
+            Add(c, m, Live2DRole.BrowRAngle, (0f, 0f), (0.2f, -0.8f), (1.3f, -0.7f), (1.8f, 0f));
+            Add(c, m, Live2DRole.BrowLY, (0f, 0f), (0.2f, -0.6f), (1.3f, -0.5f), (1.8f, 0f));
+            Add(c, m, Live2DRole.BrowRY, (0f, 0f), (0.2f, -0.6f), (1.3f, -0.5f), (1.8f, 0f));
+            Add(c, m, Live2DRole.MouthForm, (0f, 0f), (0.2f, -0.9f), (1.3f, -0.8f), (1.8f, 0f));
+            return c;
+        }
+
+        /// <summary>아래 s0 — 웅크림 움찔: 몸 Y 내려앉음·몸 Z 뒤로·머리 숙임 + 홍조 + 눈썹 치켜뜸 + 눈웃음 + 입꼬리 살짝.</summary>
+        static List<(string id, float[] seg)> LowerGuardCurves(Live2DRoleMap m)
+        {
+            var c = new List<(string, float[])>();
+            Add(c, m, Live2DRole.BodyY, (0f, 0f), (0.28f, -0.4f), (0.8f, -0.3f), (1.2f, 0.05f), (1.6f, 0f));
+            Add(c, m, Live2DRole.BodyZ, (0f, 0f), (0.28f, -0.4f), (0.8f, -0.25f), (1.6f, 0f));
+            Add(c, m, Live2DRole.HeadY, (0f, 0f), (0.25f, -0.5f), (0.8f, -0.35f), (1.6f, 0f));
+            Add(c, m, Live2DRole.Cheek, (0f, 0f), (0.25f, 1f), (1.1f, 1f), (1.6f, 0f));
+            Add(c, m, Live2DRole.BrowLY, (0f, 0f), (0.22f, 0.7f), (0.9f, 0.45f), (1.6f, 0f));
+            Add(c, m, Live2DRole.BrowRY, (0f, 0f), (0.22f, 0.7f), (0.9f, 0.45f), (1.6f, 0f));
+            Add(c, m, Live2DRole.EyeSmileL, (0f, 0f), (0.3f, 0.5f), (1.1f, 0.45f), (1.6f, 0f));
+            Add(c, m, Live2DRole.EyeSmileR, (0f, 0f), (0.3f, 0.5f), (1.1f, 0.45f), (1.6f, 0f));
+            Add(c, m, Live2DRole.MouthForm, (0f, 0f), (0.3f, -0.3f), (1f, -0.25f), (1.6f, 0f));
+            return c;
+        }
+
+        /// <summary>아래 s1 — 웅크림 유지·몸 Z 떨림 + 고개 돌린 뒤 도리도리 3회(±0.6) + 홍조 + 곤란 눈썹(+) + 입꼬리 −0.6.</summary>
+        static List<(string id, float[] seg)> LowerCrouchShyCurves(Live2DRoleMap m)
+        {
+            var c = new List<(string, float[])>();
+            Add(c, m, Live2DRole.BodyY, (0f, 0f), (0.3f, -0.7f), (1.6f, -0.65f), (2f, 0f));
+            Add(c, m, Live2DRole.BodyZ, (0f, 0f), (0.3f, -0.15f), (0.6f, 0.15f), (0.9f, -0.15f), (1.2f, 0.15f), (1.5f, -0.1f), (2f, 0f));
+            Add(c, m, Live2DRole.HeadY, (0f, 0f), (0.3f, -0.6f), (1.6f, -0.55f), (2f, 0f));
+            Add(c, m, Live2DRole.HeadX, Shake(0.55f, 0.6f, 3, 0.3f, 2f, (0f, 0f), (0.3f, -0.5f), (0.55f, -0.5f)));
+            Add(c, m, Live2DRole.Cheek, (0f, 0f), (0.25f, 1f), (1.6f, 1f), (2f, 0f));
+            Add(c, m, Live2DRole.BrowLForm, (0f, 0f), (0.35f, 0.6f), (1.6f, 0.55f), (2f, 0f));
+            Add(c, m, Live2DRole.BrowRForm, (0f, 0f), (0.35f, 0.6f), (1.6f, 0.55f), (2f, 0f));
+            Add(c, m, Live2DRole.BrowLAngle, (0f, 0f), (0.35f, 0.5f), (1.6f, 0.45f), (2f, 0f));
+            Add(c, m, Live2DRole.BrowRAngle, (0f, 0f), (0.35f, 0.5f), (1.6f, 0.45f), (2f, 0f));
+            Add(c, m, Live2DRole.MouthForm, (0f, 0f), (0.35f, -0.6f), (1.6f, -0.55f), (2f, 0f));
+            return c;
+        }
+
+        /// <summary>아래 s2 — 발구름: 몸 Y 리듬(−0.3 → +0.5 → −0.6 → +0.2)·몸 Z 앞으로 + 빠른 도리도리 4회(±1.0) + 화난 눈썹(−)·입꼬리 −1. 홍조 없음.</summary>
+        static List<(string id, float[] seg)> LowerStompAngryCurves(Live2DRoleMap m)
+        {
+            var c = new List<(string, float[])>();
+            Add(c, m, Live2DRole.BodyY, (0f, 0f), (0.15f, -0.3f), (0.35f, 0.5f), (0.6f, -0.6f), (0.85f, 0.2f), (1.1f, -0.2f), (1.5f, 0f), (2f, 0f));
+            Add(c, m, Live2DRole.BodyZ, (0f, 0f), (0.2f, 0.6f), (0.6f, 0.3f), (1.2f, 0.05f), (2f, 0f));
+            Add(c, m, Live2DRole.HeadX, Shake(0.12f, 1f, 4, 0.22f, 2f, (0f, 0f), (0.12f, 0.3f)));
+            Add(c, m, Live2DRole.BrowLForm, (0f, 0f), (0.2f, -1f), (1.4f, -0.9f), (2f, 0f));
+            Add(c, m, Live2DRole.BrowRForm, (0f, 0f), (0.2f, -1f), (1.4f, -0.9f), (2f, 0f));
+            Add(c, m, Live2DRole.BrowLAngle, (0f, 0f), (0.2f, -0.8f), (1.4f, -0.7f), (2f, 0f));
+            Add(c, m, Live2DRole.BrowRAngle, (0f, 0f), (0.2f, -0.8f), (1.4f, -0.7f), (2f, 0f));
+            Add(c, m, Live2DRole.BrowLY, (0f, 0f), (0.2f, -0.7f), (1.4f, -0.6f), (2f, 0f));
+            Add(c, m, Live2DRole.BrowRY, (0f, 0f), (0.2f, -0.7f), (1.4f, -0.6f), (2f, 0f));
+            Add(c, m, Live2DRole.MouthForm, (0f, 0f), (0.2f, -1f), (1.4f, -0.9f), (2f, 0f));
             return c;
         }
     }
