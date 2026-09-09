@@ -271,7 +271,17 @@ namespace OpenMascotAI.Characters.Ui
             if (preset == Preset.AuthorFirst)
             {
                 // §3-2의 3D author 규칙을 처음부터 다시 계산 — 변환기와 같은 코드를 쓴다
-                var probe = new CharacterManifest { type = "Vrm", motionSource = "author", schemaVersion = 2, idleMotions = m.idleMotions, touchMotions = m.touchMotions, reactMotions = m.reactMotions, partGroups = m.partGroups };
+                // 프로브는 읽기 전용 입력이어야 한다 — Apply는 목록과 g.motions를 그 자리에서 갈아 끼우므로 그룹까지 깊은 복사한다
+                // (얕게 넘기면 프리셋이 실 매니페스트의 목록을 조용히 바꾼다 = §5-3 "3D는 목록 그대로" 위반).
+                var probe = new CharacterManifest
+                {
+                    type = "Vrm", motionSource = "author", schemaVersion = 2,
+                    idleMotions = m.idleMotions?.ToArray(), touchMotions = m.touchMotions?.ToArray(), reactMotions = m.reactMotions?.ToArray(),
+                    partGroups = m.partGroups?.Select(g => g == null ? null : new PartGroup
+                    {
+                        name = g.name, bones = g.bones, drawableIdPrefixes = g.drawableIdPrefixes, motions = (string[])g.motions?.Clone(),
+                    }).ToArray(),
+                };
                 MotionChecklistMigration.Apply(probe, builtinKeys);
                 m.builtinDisabled = probe.builtinDisabled;
             }

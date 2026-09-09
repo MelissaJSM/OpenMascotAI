@@ -709,7 +709,7 @@ namespace OpenMascotAI.Characters.Tests
 
             var authorInGroups = WithSensitiveGroups(chestMotions: new[] { "artist/chest.motion3.json" }, lowerMotions: new[] { "artist/lower.motion3.json" });
             authorInGroups.touchMotions = new[] { "oma_touch_shy.motion3.json" };
-            Assert.IsTrue(Live2DAutoSet.NeedsSensitiveTopUp(authorInGroups), "원작자 파일만 있으면 oma_ 없음으로 본다(덧붙임)");
+            Assert.IsFalse(Live2DAutoSet.NeedsSensitiveTopUp(authorInGroups), "원작자 파일이 있는 그룹은 사용자가 정한 것 — 자동 보충하지 않는다(프리셋 [전부]로 추가 가능)");
 
             var vrm = WithSensitiveGroups(); vrm.Kind = CharacterKind.Vrm; vrm.touchMotions = new[] { "oma_touch_shy.motion3.json" };
             Assert.IsFalse(Live2DAutoSet.NeedsSensitiveTopUp(vrm));

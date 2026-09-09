@@ -141,6 +141,8 @@ if sensitive && clip == null: Driver.StartTouchReaction(stage)   // §5 절차 �
 2. `idleMotions`·`touchMotions`·`reactMotions` 중 하나라도 `IsOwnFile` 항목이 있다(= 자동 세트를 만든 캐릭터).
 3. Chest 또는 LowerBody 그룹 `motions`에 `IsOwnFile` 항목이 하나도 없다.
 
+> (2026-09-09 모션 체크리스트) 조건 3은 '그룹에 항목이 하나도 없음'으로 좁힌다 — 원작자 클립을 넣어 둔 그룹은 자동 보충하지 않는다(프리셋 [전부]로 추가).
+
 Lucia(원작자 모션만, 자동 세트 없음)는 대상이 아니다. "만들기"를 누르면 그때 6클립도 함께 생긴다.
 
 ### 5-2. 동작 (`CharacterLoader`, `Wire` 다음 · `BuildMotions` 앞)

@@ -14,12 +14,13 @@ namespace OpenMascotAI.Characters.Tests
             "react/happy/jump.vrma",
         };
 
-        static CharacterManifest Live2D(string policy, string[] idle = null, string[] touch = null, string[] react = null, string[] chest = null)
+        static CharacterManifest Live2D(string policy, string[] idle = null, string[] touch = null, string[] react = null, string[] chest = null, string[] lower = null)
         {
             var m = new CharacterManifest { type = "Live2D", model3 = "a.model3.json", motionSource = policy, schemaVersion = 2 };
             m.idleMotions = idle ?? new string[0]; m.touchMotions = touch ?? new string[0]; m.reactMotions = react ?? new string[0];
             m.EnsureSensitiveGroups();
             if (chest != null) m.partGroups.First(g => g.name == VrmBoneGroups.Chest).motions = chest;
+            if (lower != null) m.partGroups.First(g => g.name == VrmBoneGroups.LowerBody).motions = lower;
             return m;
         }
 
@@ -99,6 +100,19 @@ namespace OpenMascotAI.Characters.Tests
             m.partGroups = new PartGroup[0];
             MotionChecklistMigration.Apply(m, Keys);
             CollectionAssert.AreEquivalent(new[] { "touch/head/pat.vrma", "touch/body/poke.vrma" }, m.builtinDisabled);
+        }
+
+        [Test]
+        public void Migrate2D_AuthorGroup_KeepsAuthorClip_AndLoaderDoesNotTopUpAgain()
+        {
+            // 변환이 그룹에서 oma_를 빼도 원작자 클립이 남는다 → 보충 게이트는 "그룹이 비었는가"이므로 로더가 6클립을 되돌려 넣지 않는다.
+            // (되돌려 넣으면 PickStagedFile이 단계 클립을 먼저 골라 원작자 클립이 재생에서 사라진다.)
+            var m = Live2D("author", touch: new[] { "oma_touch_shy.motion3.json" },
+                           chest: new[] { "artist/chest.motion3.json", "oma_touch_chest_s0_flinch.motion3.json" },
+                           lower: new[] { "artist/lower.motion3.json" });
+            MotionChecklistMigration.Apply(m, new string[0]);
+            CollectionAssert.AreEqual(new[] { "artist/chest.motion3.json" }, m.partGroups.First(g => g.name == VrmBoneGroups.Chest).motions);
+            Assert.IsFalse(Live2DAutoSet.NeedsSensitiveTopUp(m), "원작자 클립이 있는 민감 그룹은 자동 보충 대상이 아니다");
         }
 
         [Test]

@@ -25,13 +25,13 @@ namespace OpenMascotAI.Characters
             string[] Narrow(string[] list, ref int counter)
             {
                 if (list == null || list.Length == 0) return list ?? new string[0];
+                if (policy == MotionSourcePolicy.Mixed) return list;   // mixed는 손대지 않는다 — 빈 항목 정리조차 하지 않는다(그대로가 계약)
                 // 빈 항목은 원작자도 프로그램도 아니다 — 근거로도 못 쓰고(HasAuthor) 결과에도 남기지 않는다.
                 var real = list.Where(f => !string.IsNullOrEmpty(f)).ToArray();
-                string[] kept;
-                if (policy == MotionSourcePolicy.Author) kept = HasAuthor(real, isAuthor) ? real.Where(f => isAuthor(f)).ToArray() : real;
-                else if (policy == MotionSourcePolicy.Builtin) kept = real.Where(f => !isAuthor(f)).ToArray();
-                else kept = real;
-                counter += list.Length - kept.Length;
+                var kept = policy == MotionSourcePolicy.Author
+                    ? (HasAuthor(real, isAuthor) ? real.Where(f => isAuthor(f)).ToArray() : real)
+                    : real.Where(f => !isAuthor(f)).ToArray();
+                counter += real.Length - kept.Length;   // 진단 수치는 정책이 뺀 것만 — 빈 항목 정리는 세지 않는다
                 return kept;
             }
 
@@ -49,6 +49,7 @@ namespace OpenMascotAI.Characters
                 bool GroupHas(string token) => groupsArr.Any(g => g != null && g.name == token && HasAuthor(g.motions, isAuthor));
                 foreach (var key in builtinKeys)
                 {
+                    if (string.IsNullOrEmpty(key)) continue;   // 루트 밖 파일은 ScanKeys가 빈 키로 준다 — 끌 대상이 아니다
                     if (key.StartsWith("idle/", StringComparison.Ordinal)) { if (idleAuthor) off.Add(key); continue; }
                     if (!key.StartsWith("touch/", StringComparison.Ordinal)) continue;   // react/* 는 끄지 않는다
                     var part = TouchPartOfKey(key);

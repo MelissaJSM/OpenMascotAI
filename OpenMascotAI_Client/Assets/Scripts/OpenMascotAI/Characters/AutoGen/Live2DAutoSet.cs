@@ -279,9 +279,11 @@ namespace OpenMascotAI.Characters.AutoGen
             => g != null && (g.name == Vrm.VrmBoneGroups.Chest || g.name == Vrm.VrmBoneGroups.LowerBody);
 
         /// <summary>
-        /// 로드 시 민감 부위 클립 보충 조건(스펙 2026-09-09 §5-1): Live2D이고, 대기/터치/반응 어느 목록에든 자동 생성물(oma_)이 있고
-        /// (= "만들기"를 누른 캐릭터), Chest 또는 LowerBody 그룹 motions에 자동 생성물이 하나도 없다. 삭제 버튼을 누른 뒤에는
-        /// 두 번째 조건이 거짓이 되어 다시 보충하지 않는다(만들기를 눌러야 생김).
+        /// 로드 시 민감 부위 클립 보충 조건(스펙 2026-09-09 §5-1, 모션 체크리스트로 개정): Live2D이고, 대기/터치/반응 어느 목록에든
+        /// 자동 생성물(oma_)이 있고(= "만들기"를 누른 캐릭터), Chest 또는 LowerBody 그룹 motions에 <b>항목이 하나도 없다</b>.
+        /// 원작자 파일이 들어 있는 그룹은 사용자가 정한 체크 상태이므로 자동 보충하지 않는다 — 체크리스트가 유일한 결정권자다
+        /// (필요하면 매핑 창 프리셋 [전부]로 생성물을 추가한다). 삭제 버튼을 누른 뒤에는 두 번째 조건이 거짓이 되어
+        /// 다시 보충하지 않는다(만들기를 눌러야 생김).
         /// </summary>
         public static bool NeedsSensitiveTopUp(CharacterManifest m)
         {
@@ -289,16 +291,19 @@ namespace OpenMascotAI.Characters.AutoGen
             if (!HasOwnFiles(m.idleMotions) && !HasOwnFiles(m.touchMotions) && !HasOwnFiles(m.reactMotions)) return false;
             // 같은 이름의 그룹이 둘 이상이면 |= 로 "어느 하나라도 있으면 있다" — WireGroup이 첫 그룹에만 연결하므로
             // = 로 덮어쓰면 뒤쪽 빈 그룹 때문에 매 로드마다 보충을 되풀이하게 된다.
-            bool chestHasOwn = false, lowerHasOwn = false;
+            bool chestHasAny = false, lowerHasAny = false;
             if (m.partGroups != null)
                 foreach (var g in m.partGroups)
                 {
                     if (g == null) continue;
-                    if (g.name == Vrm.VrmBoneGroups.Chest) chestHasOwn |= HasOwnFiles(g.motions);
-                    else if (g.name == Vrm.VrmBoneGroups.LowerBody) lowerHasOwn |= HasOwnFiles(g.motions);
+                    if (g.name == Vrm.VrmBoneGroups.Chest) chestHasAny |= HasAnyFile(g.motions);
+                    else if (g.name == Vrm.VrmBoneGroups.LowerBody) lowerHasAny |= HasAnyFile(g.motions);
                 }
-            return !chestHasOwn || !lowerHasOwn;
+            return !chestHasAny || !lowerHasAny;
         }
+
+        /// <summary>목록에 비지 않은 항목이 하나라도 있는가(빈 문자열은 항목이 아니다).</summary>
+        static bool HasAnyFile(IEnumerable<string> relFiles) => relFiles != null && relFiles.Any(f => !string.IsNullOrEmpty(f));
 
         /// <summary>
         /// model3 폴더(절대경로)에 기록하고 <b>기록에 성공한 파일 수</b>를 돌려준다(0이면 호출자가

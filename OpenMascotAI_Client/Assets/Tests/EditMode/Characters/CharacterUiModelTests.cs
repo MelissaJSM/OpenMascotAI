@@ -278,7 +278,10 @@ namespace OpenMascotAI.Characters.Tests
         {
             var m = new CharacterManifest { type = "Vrm", vrm = "a.vrm", idleMotions = new[] { "my_idle.vrma" }, builtinDisabled = new[] { "react/happy/jump.vrma" } };
             m.partGroups = OpenMascotAI.Characters.Vrm.VrmBoneGroups.All.Select(t => new PartGroup { name = t, bones = new[] { t }, motions = new string[0] }).ToArray();
+            var head = m.partGroups.First(g => g.name == OpenMascotAI.Characters.Vrm.VrmBoneGroups.Head);
+            var headMotions = head.motions;
             CharacterUiModel.ApplyPreset(m, new[] { "my_idle.vrma" }, Keys3D, CharacterUiModel.Preset.AuthorFirst);
+            Assert.AreSame(headMotions, head.motions, "AuthorFirst 프로브가 실 매니페스트의 그룹 목록을 건드리면 안 된다(깊은 복사)");
             CollectionAssert.AreEquivalent(new[] { "idle/neutral/breath.vrma" }, m.builtinDisabled);   // 처음부터 다시 계산(react 켜짐)
             CollectionAssert.AreEqual(new[] { "my_idle.vrma" }, m.idleMotions);
             CharacterUiModel.ApplyPreset(m, new[] { "my_idle.vrma" }, Keys3D, CharacterUiModel.Preset.Program);
