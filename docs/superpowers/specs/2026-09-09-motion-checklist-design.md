@@ -75,7 +75,7 @@ PickUnion(files, byBucket, bucket, fallbackBucket, flat, enabled, rand, exclude,
 `enabled(list)` = `builtinDisabled`에 없는 클립만. 
 
 - 대기: `PickUnion(idleMotions, DefaultIdleByMood, mood, "neutral", DefaultIdle, …)`.
-- 반응: `PickUnion(reactMotions, DefaultReactByMood, mood, null, null, …)` — 매니페스트 반응 목록이 처음으로 3D에 참여한다. 로딩 루프는 기존 규칙(mood == loading이면 루프).
+- 반응: `PickUnion(reactMotions, DefaultReactByMood, mood, null, null, …)` — 매니페스트 반응 목록이 처음으로 3D에 참여한다. 로딩 루프는 기존 규칙(mood == loading이면 루프). 매니페스트 반응 파일은 파일명의 `react_<mood>` 토큰으로 감정을 고른다(2D와 같은 규약, `FilterReactByMood`); 토큰 없는 파일은 loading을 뺀 모든 감정 후보.
 - 터치(일반 부위): `PickUnion(group.motions 또는 touchMotions, DefaultTouchByPart, folder, TouchGeneral, DefaultTouch, …)`.
 - 터치(민감 부위): 후보 = `enabled(DefaultTouchByPart[folder])` 중 **해당 단계**(`StageOfName == stage`) ∪ 그룹 목록의 체크 클립을 한 풀로 섞어 랜덤(원작자 클립이 단계별 내장에 묻히지 않게). 그 풀이 비면 단계 없는 켜진 내장(common) → 그것도 비면 끄덕 폴백. 표정 오버라이드(shy/angry)는 기존대로.
 - 전부 꺼지면: 대기·반응 재생 없음, 터치는 `PlayTouchReaction()` 끄덕 폴백(기존).

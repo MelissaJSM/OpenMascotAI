@@ -200,6 +200,24 @@ namespace OpenMascotAI.Characters.AutoGen
             return neutral.Length > 0 ? neutral : files;
         }
 
+        /// <summary>반응 목록을 현재 mood로 좁힌다(스펙 2026-09-09 §4-2, 3D 매니페스트 반응 참여): 파일명에 "react_"+mood가 있으면 후보,
+        /// 다른 mood 토큰(happy/sad/angry/loading/neutral)이 있으면 제외, 토큰이 전혀 없으면 loading을 뺀 모든 mood의 후보(루프로 잡히면 안 되니까).</summary>
+        public static string[] FilterReactByMood(string[] files, string mood)
+        {
+            if (files == null || files.Length == 0 || string.IsNullOrEmpty(mood)) return files;
+            var needle = "react_" + mood;
+            return files.Where(f =>
+            {
+                if (string.IsNullOrEmpty(f)) return false;
+                if (f.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+                // 다른 감정으로 이름 붙은 파일은 이 감정 후보가 아니다. 토큰이 없는 파일은 감정 불문 후보지만
+                // loading만은 예외 — 로딩 루프는 무한 재생이라 "아무 반응"이 걸리면 대기가 끝날 때까지 그게 돈다.
+                bool labeled = Vrm.Motion.DefaultVrmaScan.Moods
+                    .Any(t => f.IndexOf("react_" + t, StringComparison.OrdinalIgnoreCase) >= 0);
+                return !labeled && mood != "loading";
+            }).ToArray();
+        }
+
         /// <summary>
         /// 2D 민감 부위 단계 픽(스펙 2026-09-09 §4-2) — 3D의 VrmMotionSet.PickSensitiveUnion과 같은 순서:
         /// 요청 단계(파일명 sN_/_sN_) → 단계 없는 파일(원작자 등) → 전체. 후보가 둘 이상이면 exclude(직전 재생)를 피한다.

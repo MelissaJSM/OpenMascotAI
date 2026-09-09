@@ -524,6 +524,34 @@ namespace OpenMascotAI.Characters.Tests
         }
 
         [Test]
+        public void FilterReactByMood_TakesMoodTaggedAndUnlabeled_ButNotOtherMoods()
+        {
+            var files = new[] { "react_happy.vrma", "react_sad.vrma", "cheer.vrma" };
+            CollectionAssert.AreEqual(new[] { "react_happy.vrma", "cheer.vrma" },
+                Live2DAutoSet.FilterReactByMood(files, "happy"), "다른 감정 이름이 붙은 파일만 빠진다");
+        }
+
+        [Test]
+        public void FilterReactByMood_Loading_TakesOnlyLoadingLabelledFiles()
+        {
+            // 로딩 루프는 무한 재생이라 이름 없는 반응이 걸리면 대기 내내 그게 돈다 — 라벨 붙은 것만 받는다.
+            var files = new[] { "react_happy.vrma", "react_sad.vrma", "cheer.vrma" };
+            CollectionAssert.IsEmpty(Live2DAutoSet.FilterReactByMood(files, "loading"));
+            var loading = new[] { "react_loading.vrma" };
+            CollectionAssert.AreEqual(loading, Live2DAutoSet.FilterReactByMood(loading, "loading"));
+        }
+
+        [Test]
+        public void FilterReactByMood_NullOrEmptyInputs_HandledSafely()
+        {
+            Assert.IsNull(Live2DAutoSet.FilterReactByMood(null, "happy"));
+            var files = new[] { "cheer.vrma" };
+            CollectionAssert.AreEqual(files, Live2DAutoSet.FilterReactByMood(files, null));
+            CollectionAssert.AreEqual(files, Live2DAutoSet.FilterReactByMood(files, ""));
+            CollectionAssert.IsEmpty(Live2DAutoSet.FilterReactByMood(new string[0], "happy"));
+        }
+
+        [Test]
         public void BlinkOwnedParameterIds_FallsBackToSdkPair()
         {
             CollectionAssert.AreEqual(new[] { "ParamEyeLOpen", "ParamEyeROpen" },

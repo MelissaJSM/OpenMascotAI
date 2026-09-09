@@ -186,8 +186,9 @@ namespace OpenMascotAI.Live2D
         IVrmMotionClip PickLoadingLoop()
         {
             var set = _character.VrmMotions;
-            // 반응과 같은 합집합 규칙(스펙 2026-09-09 모션 체크리스트 §4-2) — 체크한 반응 파일 ∪ 켜진 내장 react/loading.
-            var clip = set?.PickUnion(_character.Manifest?.reactMotions, set.DefaultReactByMood, "loading", null, null,
+            // 반응과 같은 합집합 규칙(스펙 2026-09-09 모션 체크리스트 §4-2) — 체크한 react_loading 파일 ∪ 켜진 내장 react/loading.
+            var loadingFiles = OpenMascotAI.Characters.AutoGen.Live2DAutoSet.FilterReactByMood(_character.Manifest?.reactMotions, "loading");
+            var clip = set?.PickUnion(loadingFiles, set.DefaultReactByMood, "loading", null, null,
                                       _character.Manifest?.builtinDisabled, Rand, null, out _);
             if (clip != null) return clip;
             _noLoadingClips = true;
@@ -371,7 +372,8 @@ namespace OpenMascotAI.Live2D
                     // 전환 순간 반응(스펙 §7 + 2026-09-09 모션 체크리스트 §4-2): 매니페스트 반응 목록의 체크 파일 ∪
                     // 켜진 내장 react/<mood>. 비면 표정만 바뀐다.
                     var set = _character.VrmMotions;
-                    var rclip = set?.PickUnion(_character.Manifest?.reactMotions, set.DefaultReactByMood, mood, null, null,
+                    var reactFiles = OpenMascotAI.Characters.AutoGen.Live2DAutoSet.FilterReactByMood(_character.Manifest?.reactMotions, mood);
+                    var rclip = set?.PickUnion(reactFiles, set.DefaultReactByMood, mood, null, null,
                                                _character.Manifest?.builtinDisabled, Rand, null, out _);
                     if (rclip != null)
                     {
