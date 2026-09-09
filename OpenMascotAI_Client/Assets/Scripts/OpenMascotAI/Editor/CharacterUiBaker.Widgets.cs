@@ -167,19 +167,19 @@ namespace OpenMascotAI.EditorTools
 
         /// <summary>행 컨테이너 — 높이 제어형(childControlHeight=true, CSF 없음): 행의 LayoutElement 선호 높이 합이 곧 컨테이너 선호 높이라
         /// 부모 카드가 한 패스에 정확한 높이를 읽는다. 런타임이 MotionRow/PartGroupRow 프리팹을 채운다.</summary>
-        /// <summary>체크 0개 경고 행(스펙 2026-09-09 §5-4) — 기본 숨김, 컨트롤러가 켠다. 문구도 컨트롤러가 채운다.</summary>
-        static void AddEmptyHint(Transform card)
-        {
-            AddHintRow(card, "EmptyHint", "");
-            card.Find("EmptyHint").gameObject.SetActive(false);   // AddHintRow가 방금 만든 행 — 항상 존재
-        }
-
         static RectTransform AddListContainer(Transform card, string name)
         {
             var list = NewUi(name, card); list.sizeDelta = new Vector2(398f, 0f);
             var vlg = list.gameObject.AddComponent<VerticalLayoutGroup>();
             vlg.spacing = 2f; vlg.childControlWidth = true; vlg.childForceExpandWidth = true; vlg.childControlHeight = true; vlg.childForceExpandHeight = false;
             return list;
+        }
+
+        /// <summary>체크 0개 경고 행(스펙 2026-09-09 §5-4) — 기본 숨김, 컨트롤러가 켠다. 문구도 컨트롤러가 채운다.</summary>
+        static void AddEmptyHint(Transform card)
+        {
+            AddHintRow(card, "EmptyHint", "");
+            card.Find("EmptyHint").gameObject.SetActive(false);   // AddHintRow가 방금 만든 행 — 항상 존재
         }
 
         /// <summary>진단 문단 — TMP가 ILayoutElement로 글 높이를 말하고(줄바꿈 반영) 카드 VLG가 그 높이로 맞춘다(CSF 불필요). 최소 40.</summary>

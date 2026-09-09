@@ -105,14 +105,82 @@ namespace OpenMascotAI.Characters.Tests
         [Test]
         public void Migrate2D_AuthorGroup_KeepsAuthorClip_AndLoaderDoesNotTopUpAgain()
         {
-            // 변환이 그룹에서 oma_를 빼도 원작자 클립이 남는다 → 보충 게이트는 "그룹이 비었는가"이므로 로더가 6클립을 되돌려 넣지 않는다.
+            // 변환이 그룹에서 oma_를 빼도 원작자 클립이 남는다 → 그 그룹은 보충 대상이 아니다.
             // (되돌려 넣으면 PickStagedFile이 단계 클립을 먼저 골라 원작자 클립이 재생에서 사라진다.)
+            // 현실적인 경우: Chest만 원작자가 채우고 LowerBody는 비어 있다 — 게이트는 참이지만 채우는 쪽은 아래뿐이다.
             var m = Live2D("author", touch: new[] { "oma_touch_shy.motion3.json" },
-                           chest: new[] { "artist/chest.motion3.json", "oma_touch_chest_s0_flinch.motion3.json" },
-                           lower: new[] { "artist/lower.motion3.json" });
+                           chest: new[] { "artist/chest.motion3.json", "oma_touch_chest_s0_flinch.motion3.json" });
             MotionChecklistMigration.Apply(m, new string[0]);
             CollectionAssert.AreEqual(new[] { "artist/chest.motion3.json" }, m.partGroups.First(g => g.name == VrmBoneGroups.Chest).motions);
-            Assert.IsFalse(Live2DAutoSet.NeedsSensitiveTopUp(m), "원작자 클립이 있는 민감 그룹은 자동 보충 대상이 아니다");
+            Assert.IsTrue(Live2DAutoSet.NeedsSensitiveTopUp(m), "빈 LowerBody가 있으니 보충 자체는 돈다");
+            Live2DAutoSet.SensitiveTopUpTargets(m, out var chest, out var lower);
+            Assert.IsFalse(chest, "원작자 클립이 있는 민감 그룹은 자동 보충 대상이 아니다");
+            Assert.IsTrue(lower);
+        }
+
+        [Test]
+        public void SensitiveTopUpTargets_PerGroup_OnlyEmptyGroupsAreFilled()
+        {
+            // 스펙 §5-1: 그룹별로 "있고 비었는가"를 따로 본다 — OR 하나로 묶으면 찬 그룹까지 덧붙는다.
+            var chestOnly = Live2D("author", chest: new[] { "artist/chest.motion3.json" });
+            Live2DAutoSet.SensitiveTopUpTargets(chestOnly, out var c1, out var l1);
+            Assert.IsFalse(c1); Assert.IsTrue(l1);
+
+            var bothEmpty = Live2D("author");
+            Live2DAutoSet.SensitiveTopUpTargets(bothEmpty, out var c2, out var l2);
+            Assert.IsTrue(c2); Assert.IsTrue(l2);
+
+            var bothFull = Live2D("author", chest: new[] { "artist/chest.motion3.json" }, lower: new[] { "artist/lower.motion3.json" });
+            Live2DAutoSet.SensitiveTopUpTargets(bothFull, out var c3, out var l3);
+            Assert.IsFalse(c3); Assert.IsFalse(l3);
+        }
+
+        [Test]
+        public void LoaderPruning_TopUpWritesOnlyTargetGroup()
+        {
+            // 로더(TopUpSensitiveClips)가 하는 일을 순수하게 재현: 대상이 아닌 그룹의 결과를 비운 뒤 Apply.
+            var m = Live2D("author", touch: new[] { "oma_touch_shy.motion3.json" }, chest: new[] { "artist/chest.motion3.json" });
+            var r = new Live2DAutoSetResult();
+            r.SensitiveChest.Add(("oma_touch_chest_s0_flinch.motion3.json", "{}"));
+            r.SensitiveLower.Add(("oma_touch_lower_s0_guard.motion3.json", "{}"));
+            r.SensitiveLower.Add(("oma_touch_lower_s1_twist.motion3.json", "{}"));
+
+            Live2DAutoSet.SensitiveTopUpTargets(m, out var fillChest, out var fillLower);
+            if (!fillChest) r.SensitiveChest.Clear();
+            if (!fillLower) r.SensitiveLower.Clear();
+            Live2DAutoSet.Apply(m, r, "");
+
+            CollectionAssert.AreEqual(new[] { "artist/chest.motion3.json" }, m.partGroups.First(g => g.name == VrmBoneGroups.Chest).motions);
+            CollectionAssert.AreEqual(new[] { "oma_touch_lower_s0_guard.motion3.json", "oma_touch_lower_s1_twist.motion3.json" },
+                                      m.partGroups.First(g => g.name == VrmBoneGroups.LowerBody).motions);
+        }
+
+        [Test]
+        public void HasOwnSet_ReadsIdleTouchReactOnly()
+        {
+            Assert.IsFalse(Live2DAutoSet.HasOwnSet(null));
+            Assert.IsFalse(Live2DAutoSet.HasOwnSet(Live2D("author", idle: new[] { "artist/idle.motion3.json" })));
+            Assert.IsTrue(Live2DAutoSet.HasOwnSet(Live2D("author", idle: new[] { "live2d/oma_idle_breath.motion3.json" })));
+            Assert.IsTrue(Live2DAutoSet.HasOwnSet(Live2D("author", touch: new[] { "oma_touch_shy.motion3.json" })));
+            Assert.IsTrue(Live2DAutoSet.HasOwnSet(Live2D("author", react: new[] { "oma_react_happy.motion3.json" })));
+            // 그룹의 oma_는 근거가 아니다 — 보충 전제는 "만들기"를 눌러 대기/터치/반응이 채워졌다는 뜻이다
+            Assert.IsFalse(Live2DAutoSet.HasOwnSet(Live2D("author", chest: new[] { "oma_touch_chest_s0_flinch.motion3.json" })));
+        }
+
+        [Test]
+        public void Migrate2D_Author_StripsOwnFiles_ButTopUpPreConditionSurvives()
+        {
+            // 변환(author)이 원작자가 있는 목록에서 oma_를 빼면 HasOwnSet이 false로 뒤집힌다 →
+            // 로더는 변환 전 값을 기억해 보충을 계속한다(스펙 §3-2).
+            var m = Live2D("author", idle: new[] { "artist/idle.motion3.json", "oma_idle_breath.motion3.json" },
+                           touch: new[] { "artist/poke.motion3.json", "oma_touch_shy.motion3.json" },
+                           react: new[] { "artist/react.motion3.json", "oma_react_happy.motion3.json" });
+            Assert.IsTrue(Live2DAutoSet.HasOwnSet(m), "변환 전에는 자동 세트가 있다");
+            MotionChecklistMigration.Apply(m, new string[0]);
+            Assert.IsFalse(Live2DAutoSet.HasOwnSet(m), "변환이 oma_를 뺐다");
+            Assert.IsFalse(Live2DAutoSet.NeedsSensitiveTopUp(m), "게이트만 보면 보충이 끊긴다 — forceOwnSet이 필요한 이유");
+            Live2DAutoSet.SensitiveTopUpTargets(m, out var chest, out var lower);
+            Assert.IsTrue(chest && lower, "두 그룹 모두 비어 있으므로 forceOwnSet이면 둘 다 채운다");
         }
 
         [Test]

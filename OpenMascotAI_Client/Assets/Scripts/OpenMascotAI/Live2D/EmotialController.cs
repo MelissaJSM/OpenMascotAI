@@ -368,6 +368,9 @@ namespace OpenMascotAI.Live2D
                 {
                     _moodBucket = mood;
                     StopLoadingLoop();   // 로딩 루프가 걸려 있었다면 먼저 멈춘다 — 안 그러면 이후 모든 감정 반응이 막힌다
+                    // "로딩 클립 없음" 캐시는 로딩 구간마다 한 번씩만 유효하다 — 로딩에 들어설 때 풀어 준다.
+                    // 안 풀면 매핑 창에서 react_loading 파일·내장을 켜도 캐릭터를 갈아 끼우기 전까지 반영되지 않는다.
+                    if (mood == "loading") _noLoadingClips = false;
 
                     // 전환 순간 반응(스펙 §7 + 2026-09-09 모션 체크리스트 §4-2): 매니페스트 반응 목록의 체크 파일 ∪
                     // 켜진 내장 react/<mood>. 비면 표정만 바뀐다.

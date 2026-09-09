@@ -301,5 +301,24 @@ namespace OpenMascotAI.Characters.Tests
             CharacterUiModel.ApplyPreset(m, new[] { "oma_x.vrma" }, Keys3D, CharacterUiModel.Preset.AuthorFirst);
             CollectionAssert.AreEqual(new[] { "oma_x.vrma" }, m.idleMotions);
         }
+
+        [Test]
+        public void ApplyPreset2D_NonSensitiveGroup_IsUntouchedByEveryPreset()
+        {
+            // 비민감 파츠 그룹은 프로그램 대안(oma_ 몫)이 없다 — [프로그램만]이 비우면 그 그룹은 아무것도 재생하지 못한다(스펙 §5-3).
+            foreach (var preset in new[] { CharacterUiModel.Preset.AuthorFirst, CharacterUiModel.Preset.Program, CharacterUiModel.Preset.All })
+            {
+                var m = M2D();
+                var body = new PartGroup { name = "Body", bones = new[] { "Body" }, motions = new[] { "artist/body.motion3.json" } };
+                m.partGroups = m.partGroups.Concat(new[] { body }).ToArray();
+                CharacterUiModel.ApplyPreset(m, Folder2D, new string[0], preset);
+                CollectionAssert.AreEqual(new[] { "artist/body.motion3.json" }, body.motions, preset + "에서 비민감 그룹이 바뀌었다");
+            }
+            // 민감 그룹은 그대로 프리셋을 받는다 — 원작자 클립만 있어도 [프로그램만]은 생성물로 바꾼다
+            var chestOnly = M2D();
+            chestOnly.partGroups.First(g => g.name == "Chest").motions = new[] { "artist/chest.motion3.json" };
+            CharacterUiModel.ApplyPreset(chestOnly, Folder2D, new string[0], CharacterUiModel.Preset.Program);
+            CollectionAssert.AreEqual(new[] { "oma_touch_chest_s0_flinch.motion3.json" }, chestOnly.partGroups.First(g => g.name == "Chest").motions);
+        }
     }
 }

@@ -151,11 +151,13 @@ namespace OpenMascotAI.Characters
                 // 옛 모션 출처 정책 → 체크 상태(스펙 2026-09-09 모션 체크리스트 §3-2). 보충·모션 빌드보다 먼저 — 목록이 확정된 뒤에 그 위에서 판단한다.
                 // 첫 로드에서 매니페스트를 두 번 저장할 수 있다(변환 + 아래 보충) — 의도한 것이다: 각자 독립적으로 멱등하고,
                 // 한쪽이 실패해도 다음 로드에 그쪽만 다시 한다.
+                // 변환은 원작자 목록에서 oma_를 빼므로 "자동 세트가 있다"는 보충 전제가 뒤집힐 수 있다 — 변환 전 상태를 기억해 넘긴다(스펙 §3-2).
+                bool hadOwnSetBeforeMigration = AutoGen.Live2DAutoSet.HasOwnSet(manifest);
                 MigrateMotionChecklist(manifest, dir, NoBuiltinKeys, loaded.Diagnostics);
                 // 역할 맵(스펙 2026-09-09 §5-2 공용) — 절차 폴백 환산과 보충 생성이 같은 맵을 쓴다
                 var roleMap = ResolveRoleMap(loaded, info, manifest, Path.GetDirectoryName(model3Path), loaded.Diagnostics);
                 if (loaded.Driver != null) loaded.Driver.BindTouchRoles(roleMap);
-                TopUpSensitiveClips(loaded, dir, manifest, roleMap, loaded.Diagnostics);   // BuildMotions 앞 — 새 파일을 사전에 실으려면
+                TopUpSensitiveClips(loaded, dir, manifest, roleMap, loaded.Diagnostics, forceOwnSet: hadOwnSetBeforeMigration);   // BuildMotions 앞 — 새 파일을 사전에 실으려면
                 BuildMotions(loaded, dir, manifest, loaded.Diagnostics);
                 SuggestSensitiveGroups(loaded, manifest, loaded.Diagnostics);
                 // 마지막 RefreshParameterStore/ForceUpdateNow 앞 — 순서가 계약이다(SDK 확인 2026-09-09).
