@@ -216,8 +216,8 @@ namespace OpenMascotAI.Characters.Tests
             Assert.AreEqual(CharacterUiModel.MotionSource.Program, CharacterUiModel.SourceOf("live2d/oma_idle_breath.motion3.json", isBuiltin: false));
             Assert.AreEqual(CharacterUiModel.MotionSource.Author, CharacterUiModel.SourceOf("m1.motion3.json", isBuiltin: false));
             Assert.AreEqual("[내장]", CharacterUiModel.SourceBadge(CharacterUiModel.MotionSource.Builtin));
-            Assert.AreEqual("[프로그램]", CharacterUiModel.SourceBadge(CharacterUiModel.MotionSource.Program));
-            Assert.AreEqual("[원작자]", CharacterUiModel.SourceBadge(CharacterUiModel.MotionSource.Author));
+            Assert.AreEqual("[자동 생성]", CharacterUiModel.SourceBadge(CharacterUiModel.MotionSource.Program));
+            Assert.AreEqual("[캐릭터]", CharacterUiModel.SourceBadge(CharacterUiModel.MotionSource.Author));
         }
 
         [Test]

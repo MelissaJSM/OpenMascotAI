@@ -54,8 +54,8 @@ namespace OpenMascotAI.GUI.CharacterUi
         const string DeleteGeneratedDoneLabel = "만든 표정·모션 삭제 완료.";
 
         // 버튼 위 안내(ActionsHint) — 베이커(CharacterUiBaker)의 기본 문구와 같고, 버튼이 "삭제"일 때 첫 줄만 바뀐다.
-        const string GenerateHint = "표정·모션 만들기: 이 모델의 파라미터로 표정·모션을 새로 만들어 빈 칸에 연결합니다(원작자 파일은 건드리지 않음).";
-        const string DeleteGeneratedHint = "만든 표정·모션 삭제: 자동으로 만든 oma_ 파일을 지우고 연결을 풉니다(원작자 파일은 그대로). 지운 뒤 버튼은 다시 '만들기'가 됩니다.";
+        const string GenerateHint = "표정·모션 만들기: 이 모델의 파라미터로 표정·모션을 새로 만들어 목록에 [자동 생성]으로 넣습니다(캐릭터 파일은 건드리지 않음).";
+        const string DeleteGeneratedHint = "만든 표정·모션 삭제: [자동 생성] oma_ 파일을 지우고 연결을 풉니다(캐릭터 파일은 그대로). 지운 뒤 버튼은 다시 '만들기'가 됩니다.";
         const string AutoMapHint = "폴더 파일로 자동 배정: 폴더에 있는 표정·모션 파일을 이름 기준으로 다시 배정합니다(현재 연결 초기화).";
 
         /// <summary>목록 카드가 체크 0개일 때 카드 안에 뜨는 한 줄(스펙 2026-09-09 모션 체크리스트 §5-4).</summary>
@@ -586,7 +586,7 @@ namespace OpenMascotAI.GUI.CharacterUi
         /// 자동 생성(스펙 2026-08-20, 2026-08-29 개정) — 로드된 모델의 파라미터만으로 기본기 세트 **전부**를
         /// model3 옆에 합성한다("일단 만들고 고민": 원작자 자산이 있어도 파일은 다 만든다). 연결은 Apply가 정한다 —
         /// 표정 슬롯은 원작자 유지(만든 파일은 드롭다운 후보로만 노출), 모션 목록은 원작자가 있어도 생성물을 덧붙인다
-        /// (안 그러면 일괄 선택 [프로그램만](스펙 2026-09-09 §5-3)이 빈 목록이 된다). oma_* 파일만 쓰므로 원작자 자산은 건드리지 않는다.
+        /// (안 그러면 일괄 선택 [기본 모션만](스펙 2026-09-09 §5-3)이 빈 목록이 된다). oma_* 파일만 쓰므로 원작자 자산은 건드리지 않는다.
         /// 호출 순서 계약: WriteAll이 기록 실패 항목을 결과에서 지운 뒤에야 Apply가 존재하는 파일만 연결한다.
         /// </summary>
         /// <summary>같은 버튼이 상태에 따라 만들기/삭제를 한다 — 라벨은 Populate의 RefreshActionLabels가 맞춘다.</summary>
@@ -642,7 +642,7 @@ namespace OpenMascotAI.GUI.CharacterUi
             if (info == null) { CharacterAlert.Show(GenerateTitle, "model3.json을 읽을 수 없습니다: " + M.model3); return; }
 
             // 항상 전부 만든다(2026-08-29 결정: "일단 만들고 고민") — 원작자 자산이 있어도 파일은 전 슬롯·전 목록 생성.
-            // 예전엔 "채울 수 있는" 곳만 골라 생성해서, 원작자 모션이 있는 캐릭터는 일괄 선택 [프로그램만](스펙 2026-09-09 §5-3)을
+            // 예전엔 "채울 수 있는" 곳만 골라 생성해서, 원작자 모션이 있는 캐릭터는 일괄 선택 [기본 모션만](스펙 2026-09-09 §5-3)을
             // 눌러도 체크할 생성물이 아예 없었다. 연결 규칙(표정 유지·모션 덧붙임)은 Live2DAutoSet.Apply가 정한다.
             var slots = EmotionSlots.All.ToList();
             const bool needIdle = true, needTouch = true;

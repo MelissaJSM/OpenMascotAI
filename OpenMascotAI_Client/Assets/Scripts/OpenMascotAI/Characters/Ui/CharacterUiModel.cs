@@ -188,7 +188,7 @@ namespace OpenMascotAI.Characters.Ui
             => isBuiltin ? MotionSource.Builtin : AutoGen.Live2DAutoSet.IsOwnFile(file) ? MotionSource.Program : MotionSource.Author;
 
         public static string SourceBadge(MotionSource s)
-            => s == MotionSource.Builtin ? "[내장]" : s == MotionSource.Program ? "[프로그램]" : "[원작자]";
+            => s == MotionSource.Builtin ? "[내장]" : s == MotionSource.Program ? "[자동 생성]" : "[캐릭터]";   // 사용자 어휘(2026-09-09): 캐릭터 폴더 / 만들기 / 앱 내장
 
         /// <summary>목록 종류가 받는 2D 자동 생성물 갈래(스펙 §5-2·§5-3) — 후보 목록과 일괄 선택이 같은 사다리를 쓴다.
         /// 민감하지 않은 그룹은 None(생성물 몫이 없다).</summary>
@@ -254,7 +254,7 @@ namespace OpenMascotAI.Characters.Ui
             string[] Merge(string[] list, MotionListKind kind, string groupName)
             {
                 // 비민감 파츠 그룹은 프리셋이 건드리지 않는다(스펙 §5-3) — 프로그램 대안(oma_ 몫)이 없어서
-                // [프로그램만]이 그대로 목록을 비워 버린다. 원작자 클립이 그 그룹의 존재 이유다.
+                // [기본 모션만]이 그대로 목록을 비워 버린다. 원작자 클립이 그 그룹의 존재 이유다.
                 if (kind == MotionListKind.Group && OwnListFor(kind, groupName) == AutoGen.Live2DAutoSet.OwnList.None) return list;
                 // 3D 매니페스트 파일은 전부 원작자다(oma_ 이름을 써도 생성기가 만든 게 아니다) — 이름으로 빼면 3D All/AuthorFirst가 목록을 지운다.
                 var author = (list ?? Array.Empty<string>()).Where(f => !string.IsNullOrEmpty(f) && (vrm || !AutoGen.Live2DAutoSet.IsOwnFile(f))).ToArray();

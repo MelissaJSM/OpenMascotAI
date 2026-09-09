@@ -199,8 +199,8 @@ namespace OpenMascotAI.EditorTools
             AddDropdownRow(exprCard, dropdownRow, "Expr_Loading", "로딩", new[] { "없음" }, labelSize: MapLabelSize);
             // 모션 일괄 선택(스펙 2026-09-09 모션 체크리스트 §5-1) — 옛 MotionSourceCard(드롭다운) 자리. 정책이 아니라 체크 상태를 한 번에 바꾸는 버튼.
             var presetCard = MakeHeightDriven(CloneCard(sizeCard, bodyContent, "MotionPresetCard", "모션 일괄 선택"));
-            AddHintRow(presetCard, "PresetHint", "체크된 모션만 재생됩니다. 아래 버튼은 대기·터치·반응·파츠 그룹의 체크 상태를 한 번에 바꿉니다.");
-            AddButtonRow(presetCard, "PresetActions", 0f, true, ("PresetAuthor", "원작자 우선"), ("PresetProgram", "프로그램만"), ("PresetAll", "전부"));
+            AddHintRow(presetCard, "PresetHint", "체크된 모션만 재생됩니다. [캐릭터]는 캐릭터 폴더에 있던 모션, [자동 생성]은 만들기로 만든 모션, [내장]은 앱에 들어 있는 3D 기본 세트입니다. 아래 버튼은 대기·터치·반응·파츠 그룹의 체크 상태를 한 번에 바꿉니다.");
+            AddButtonRow(presetCard, "PresetActions", 0f, true, ("PresetAuthor", "캐릭터 모션 우선"), ("PresetProgram", "기본 모션만"), ("PresetAll", "모두 켜기"));
             var idleCard = MakeHeightDriven(CloneCard(sizeCard, bodyContent, "IdleCard", "대기 모션")); AddEmptyHint(idleCard); AddListContainer(idleCard, "IdleList");
             var touchCard = MakeHeightDriven(CloneCard(sizeCard, bodyContent, "TouchCard", "터치 모션")); AddEmptyHint(touchCard); AddListContainer(touchCard, "TouchList");
             var reactCard = MakeHeightDriven(CloneCard(sizeCard, bodyContent, "ReactCard", "반응 모션")); AddEmptyHint(reactCard); AddListContainer(reactCard, "ReactList");
