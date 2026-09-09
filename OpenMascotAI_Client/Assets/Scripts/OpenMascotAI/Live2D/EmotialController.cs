@@ -246,8 +246,8 @@ namespace OpenMascotAI.Live2D
             var clip = group != null ? PickRandom(OpenMascotAI.Characters.AutoGen.Live2DAutoSet.FilterBySource(group.motions, MotionPolicy)) : null;
             if (clip != null) PlayMotion(clip);
             else if (!sensitive) PlayMotion();   // 미매핑 파츠/그룹 모션 없음 → 전신 랜덤(기존 폴백)
-            // 민감: 모션이 있으면 홍조만, 없으면 절차 반응(비틀림+홍조) — 전신 랜덤 폴백은 반응 취지에 안 맞아 쓰지 않는다
-            if (sensitive) _character.Driver.StartTouchReaction(stage, twist: clip == null);
+            // 민감: 클립이 없을 때만 절차 반응(비틀림·도리도리·얼굴·홍조) — 전신 랜덤 폴백은 반응 취지에 안 맞아 쓰지 않는다
+            if (sensitive && clip == null) _character.Driver.StartTouchReaction(stage);
         }
 
         /// <summary>민감 반응 표정(스펙 §5): 0·1단계 창피(oma:shy), 2단계 angry 슬롯(없으면 shy).

@@ -143,16 +143,55 @@ namespace OpenMascotAI.Characters.Tests
             r.Start(stage: 0, now: 10f);
             Assert.IsTrue(r.IsActive(10.1f));
             var early = r.Sample(10.1f);
+            Assert.IsTrue(early.CheekActive);
             Assert.Greater(early.Cheek, 0.5f, "홍조는 빠르게 올라온다");
             Assert.AreNotEqual(0f, early.BodyX, "몸 비틀림 진동");
             var end = r.Sample(10f + ProceduralTouchReaction.Duration);
             Assert.AreEqual(0f, end.Cheek, 0.05f, "끝에서 홍조 소거");
-            Assert.AreEqual(0f, end.BodyX, 0.5f, "끝에서 진동 감쇠");
+            Assert.AreEqual(0f, end.BodyX, 0.05f, "끝에서 진동 감쇠");
             Assert.IsFalse(r.IsActive(10f + ProceduralTouchReaction.Duration + 0.01f));
-            // 2단계는 진폭이 크다
-            r.Start(2, 20f);
-            Assert.Greater(Mathf.Abs(r.Sample(20.1f).AngleX), Mathf.Abs(early.AngleX));
-            Assert.Less(r.Sample(20.1f).AngleX, 0f, "2단계는 반대 방향으로 홱(음수 바이어스)");
+        }
+
+        static int HeadShakeSignChanges(ProceduralTouchReaction r, float start)
+        {
+            int changes = 0, last = 0;
+            for (int i = 0; i <= 600; i++)
+            {
+                float v = r.Sample(start + ProceduralTouchReaction.Duration * i / 600f).HeadX;
+                int s = v > 0.05f ? 1 : v < -0.05f ? -1 : 0;
+                if (s != 0 && last != 0 && s != last) changes++;
+                if (s != 0) last = s;
+            }
+            return changes;
+        }
+
+        [Test]
+        public void ProceduralReaction_ShakesHead_MoreWithStage()
+        {
+            // 스펙 2026-09-09 §6: 도리도리 단계 0 = 2회, 1 = 3회, 2 = 4회(부호 변화 3·5·7회 이상), 진폭도 커진다.
+            var r = new ProceduralTouchReaction();
+            r.Start(0, 0f); int c0 = HeadShakeSignChanges(r, 0f);
+            r.Start(1, 100f); int c1 = HeadShakeSignChanges(r, 100f);
+            r.Start(2, 200f); int c2 = HeadShakeSignChanges(r, 200f);
+            Assert.GreaterOrEqual(c0, 3); Assert.GreaterOrEqual(c1, 5); Assert.GreaterOrEqual(c2, 7);
+            Assert.Less(c0, c1); Assert.Less(c1, c2);
+            float Peak(int stage, float start) { r.Start(stage, start); float m = 0f; for (int i = 0; i <= 600; i++) m = Mathf.Max(m, Mathf.Abs(r.Sample(start + ProceduralTouchReaction.Duration * i / 600f).HeadX)); return m; }
+            Assert.Greater(Peak(2, 300f), Peak(0, 400f));
+            Assert.LessOrEqual(Peak(2, 500f), 1f, "정규화 단위(−1..1)를 넘지 않는다");
+        }
+
+        [Test]
+        public void ProceduralReaction_FaceChannels_TroubledThenAngry_NoBlushWhenAngry()
+        {
+            var r = new ProceduralTouchReaction();
+            r.Start(1, 0f); var shy = r.Sample(0.4f);
+            Assert.Greater(shy.Brow, 0f, "1단계 눈썹은 곤란(+)");
+            Assert.Less(shy.Mouth, 0f);
+            Assert.IsTrue(shy.CheekActive);
+            r.Start(2, 10f); var angry = r.Sample(10.4f);
+            Assert.Less(angry.Brow, -0.5f, "2단계 눈썹은 화남(−)");
+            Assert.Less(angry.Mouth, shy.Mouth, "2단계 입꼬리가 더 내려간다");
+            Assert.IsFalse(angry.CheekActive, "2단계는 홍조를 쓰지 않는다");
         }
     }
 }
