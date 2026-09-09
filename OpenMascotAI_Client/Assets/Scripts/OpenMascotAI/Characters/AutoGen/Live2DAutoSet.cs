@@ -37,8 +37,14 @@ namespace OpenMascotAI.Characters.AutoGen
         /// <summary>자동 생성물이 속하는 목록 종류(스펙 2026-09-09 모션 체크리스트 어휘).</summary>
         public enum OwnList { None, Idle, Touch, React, Chest, Lower }
 
+        // 생성물 파일명 접두사 — 카탈로그 한 곳(FilePrefix)에서 조립해 한쪽만 바뀌어 어긋나지 않게 한다. 비교는 소문자로.
+        static readonly string OwnIdlePrefix = (Live2DMotionCatalog.FilePrefix + "idle_").ToLowerInvariant();
+        static readonly string OwnTouchPrefix = (Live2DMotionCatalog.FilePrefix + "touch_").ToLowerInvariant();
+        static readonly string OwnReactPrefix = (Live2DMotionCatalog.FilePrefix + "react_").ToLowerInvariant();
+
         /// <summary>자동 생성물 파일명 규약으로 "어느 목록에 속하는가"를 판정(스펙 2026-09-09 모션 체크리스트 어휘). oma_가 아니면 None.
-        /// 단계 토큰(_sN_) 파일은 부위 그룹(Chest/Lower) 전용이라 Touch가 아니다.</summary>
+        /// 단계 토큰(_sN_) 파일은 부위 그룹(Chest/Lower) 전용이라 Touch가 아니다 — _chest_·_lower_ 어느 쪽도 아닌 단계 파일은
+        /// None(현재 카탈로그에는 그런 이름이 없어 도달하지 않는다).</summary>
         public static OwnList OwnFileList(string relPath)
         {
             if (!IsOwnFile(relPath)) return OwnList.None;
@@ -46,9 +52,9 @@ namespace OpenMascotAI.Characters.AutoGen
             var name = n.Substring(n.LastIndexOf('/') + 1).ToLowerInvariant();
             bool staged = Vrm.Motion.DefaultVrmaScan.StageOfName(name) >= 0;
             if (staged) return name.Contains("_chest_") ? OwnList.Chest : name.Contains("_lower_") ? OwnList.Lower : OwnList.None;
-            if (name.StartsWith("oma_idle_", StringComparison.Ordinal)) return OwnList.Idle;
-            if (name.StartsWith("oma_touch_", StringComparison.Ordinal)) return OwnList.Touch;
-            if (name.StartsWith("oma_react_", StringComparison.Ordinal)) return OwnList.React;
+            if (name.StartsWith(OwnIdlePrefix, StringComparison.Ordinal)) return OwnList.Idle;
+            if (name.StartsWith(OwnTouchPrefix, StringComparison.Ordinal)) return OwnList.Touch;
+            if (name.StartsWith(OwnReactPrefix, StringComparison.Ordinal)) return OwnList.React;
             return OwnList.None;
         }
 

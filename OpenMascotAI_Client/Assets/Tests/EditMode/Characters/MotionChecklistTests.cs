@@ -10,7 +10,7 @@ namespace OpenMascotAI.Characters.Tests
         static readonly string[] Keys =
         {
             "idle/neutral/breath.vrma", "idle/happy/sway.vrma",
-            "touch/head/pat.vrma", "touch/body/poke.vrma", "touch/general/wave.vrma", "touch/chest/s0_cover_flinch.vrma", "touch/lower/s0_hands_guard.vrma",
+            "touch/head/pat.vrma", "touch/body/poke.vrma", "touch/general/wave.vrma", "touch/root.vrma", "touch/chest/s0_cover_flinch.vrma", "touch/lower/s0_hands_guard.vrma",
             "react/happy/jump.vrma",
         };
 
@@ -79,15 +79,35 @@ namespace OpenMascotAI.Characters.Tests
         [Test]
         public void MigrateVrm_Author_TouchRule_PreservesOldChain()
         {
+            // 자동 배정된 3D 매니페스트는 8개 그룹이 (비어도) 전부 있다 → 옛 재생 체인에서 touchMotions는 쓰이지 않았다 = 아무것도 끄지 않는다
             var m = Vrm("author", touch: new[] { "my_touch.vrma" });
             MotionChecklistMigration.Apply(m, Keys);
-            CollectionAssert.AreEquivalent(new[] { "touch/head/pat.vrma", "touch/body/poke.vrma", "touch/general/wave.vrma" }, m.builtinDisabled);
+            Assert.AreEqual(0, m.builtinDisabled.Length, "그룹이 부위를 덮고 있으면 touchMotions는 근거가 아니다");
             var head = Vrm("author", head: new[] { "head_only.vrma" });
             MotionChecklistMigration.Apply(head, Keys);
             CollectionAssert.AreEquivalent(new[] { "touch/head/pat.vrma" }, head.builtinDisabled);
             var chest = Vrm("author", chest: new[] { "chest_custom.vrma" });
             MotionChecklistMigration.Apply(chest, Keys);
             CollectionAssert.AreEquivalent(new[] { "touch/chest/s0_cover_flinch.vrma" }, chest.builtinDisabled);
+        }
+
+        [Test]
+        public void MigrateVrm_Author_TouchMotions_OnlyCountWhenNoGroupCoversThePart()
+        {
+            // 손으로 쓴 매니페스트: 파츠 그룹이 아예 없어 옛 체인이 touchMotions를 실제로 썼다 → 부위 내장은 끄되 general 폴백(루트 키 포함)은 남긴다
+            var m = Vrm("author", touch: new[] { "my_touch.vrma" });
+            m.partGroups = new PartGroup[0];
+            MotionChecklistMigration.Apply(m, Keys);
+            CollectionAssert.AreEquivalent(new[] { "touch/head/pat.vrma", "touch/body/poke.vrma" }, m.builtinDisabled);
+        }
+
+        [Test]
+        public void TouchPartOfKey_RootAndEmptyAreGeneral()
+        {
+            Assert.AreEqual(VrmBoneGroups.TouchGeneral, MotionChecklistMigration.TouchPartOfKey("touch/root.vrma"));
+            Assert.AreEqual(VrmBoneGroups.TouchGeneral, MotionChecklistMigration.TouchPartOfKey(""));
+            Assert.AreEqual(VrmBoneGroups.TouchGeneral, MotionChecklistMigration.TouchPartOfKey(null));
+            Assert.AreEqual(VrmBoneGroups.TouchHead, MotionChecklistMigration.TouchPartOfKey("touch/head/pat.vrma"));
         }
 
         [Test]
