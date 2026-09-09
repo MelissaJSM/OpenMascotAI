@@ -357,15 +357,27 @@ def test_collect_pdh_load_values_none_when_counter_missing(monkeypatch):
     assert vram_usage._collect_pdh_load_values() is None
 
 
-def test_read_pdh_array_invalid_data_is_none_without_reset(monkeypatch):
-    """첫 수집 직후 비율 카운터는 PDH_INVALID_DATA — 장애가 아니므로 쿼리를 닫지 않는다."""
-    class FakePdh:
+@pytest.mark.parametrize("rc", [0xC0000BC6, 0xC0000BBA])
+def test_read_pdh_array_no_data_yet_is_none_without_reset(monkeypatch, rc):
+    """첫 수집 직후 비율 카운터는 PDH_INVALID_DATA 또는 PDH_CSTATUS_INVALID_DATA(실측) —
+    장애가 아니므로 쿼리를 닫지 않는다(닫으면 매 폴링이 첫 수집이 되어 부하가 영원히 None)."""
+    class FakePdhFirstCall:
         def PdhGetFormattedCounterArrayW(self, *_a):
-            return vram_usage._PDH_INVALID_DATA
-    monkeypatch.setattr(vram_usage, "_pdh", FakePdh(), raising=False)
+            return rc
+
+    class FakePdhSecondCall:
+        """실측 형태: 크기 조회는 MORE_DATA로 통과하고 버퍼를 준 본 조회에서 코드가 난다."""
+        def PdhGetFormattedCounterArrayW(self, _c, _f, size, _n, buf):
+            if buf is None:
+                size._obj.value = 64
+                return vram_usage._PDH_MORE_DATA
+            return rc
+
     resets = []
     monkeypatch.setattr(vram_usage, "_reset_pdh", lambda: resets.append(1))
-    assert vram_usage._read_pdh_array(object()) is None
+    for fake in (FakePdhFirstCall(), FakePdhSecondCall()):
+        monkeypatch.setattr(vram_usage, "_pdh", fake, raising=False)
+        assert vram_usage._read_pdh_array(object()) is None
     assert resets == []
 
 

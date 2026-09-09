@@ -88,7 +88,12 @@ _LUID_RE = re.compile(r"luid_0x([0-9A-Fa-f]{8})_0x([0-9A-Fa-f]{8})")
 # GPU Engine 인스턴스명: pid_{N}_luid_0x{High}_0x{Low}_phys_{N}_eng_{N}_engtype_{종류}
 _ENGTYPE_RE = re.compile(r"engtype_(\w+)$")
 # 비율 카운터는 두 번째 수집부터 값이 있다 — 첫 수집 직후 배열 조회는 이 코드로 실패한다.
+# 실측(2026-09-09, RTX A6000/Win11): PdhGetFormattedCounterArrayW가 PDH_CSTATUS_INVALID_DATA(0xC0000BBA)를
+# 돌려준다. 문서상 PDH_INVALID_DATA(0xC0000BC6)도 같은 뜻이라 둘 다 "아직 없음"으로 본다 — 여기서 쿼리를
+# 닫아 버리면 매 폴링이 첫 수집이 되어 부하가 영원히 None이다.
 _PDH_INVALID_DATA = 0xC0000BC6
+_PDH_CSTATUS_INVALID_DATA = 0xC0000BBA
+_PDH_NO_DATA_YET = (_PDH_INVALID_DATA, _PDH_CSTATUS_INVALID_DATA)
 
 
 def _parse_pdh_load(items: List[Tuple[str, int]]) -> Dict[Tuple[int, int], int]:
@@ -224,7 +229,7 @@ def _reset_pdh():
 
 def _read_pdh_array(counter) -> Optional[List[Tuple[str, int]]]:
     """직전 PdhCollectQueryData 결과에서 한 카운터의 인스턴스 배열을 읽는다
-    (수집은 하지 않는다). PDH_INVALID_DATA(비율 카운터의 첫 수집)는 None이되
+    (수집은 하지 않는다). 비율 카운터의 첫 수집(_PDH_NO_DATA_YET)은 None이되
     장애가 아니므로 쿼리를 닫지 않는다. 그 외 실패는 None + 재초기화."""
     try:
         buf_size = ctypes.c_ulong(0)
@@ -232,7 +237,7 @@ def _read_pdh_array(counter) -> Optional[List[Tuple[str, int]]]:
         rc = _pdh.PdhGetFormattedCounterArrayW(
             counter, _PDH_FMT_LARGE, ctypes.byref(buf_size),
             ctypes.byref(item_count), None)
-        if rc == _PDH_INVALID_DATA:
+        if rc in _PDH_NO_DATA_YET:
             return None
         if rc != _PDH_MORE_DATA:
             raise RuntimeError(f"PdhGetFormattedCounterArrayW 크기 조회 실패 (0x{rc:08X})")
@@ -240,6 +245,8 @@ def _read_pdh_array(counter) -> Optional[List[Tuple[str, int]]]:
         rc = _pdh.PdhGetFormattedCounterArrayW(
             counter, _PDH_FMT_LARGE, ctypes.byref(buf_size),
             ctypes.byref(item_count), buf)
+        if rc in _PDH_NO_DATA_YET:   # 실측: 크기 조회는 MORE_DATA로 통과하고 본 조회에서 이 코드가 난다
+            return None
         if rc != 0:
             raise RuntimeError(f"PdhGetFormattedCounterArrayW 실패 (0x{rc:08X})")
         items = ctypes.cast(buf, ctypes.POINTER(_PDH_FMT_COUNTERVALUE_ITEM_W))
