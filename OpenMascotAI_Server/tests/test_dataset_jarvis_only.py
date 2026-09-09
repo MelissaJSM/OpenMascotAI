@@ -96,3 +96,73 @@ def test_manual_fixes_file_is_clean():
             assert idx.isdigit(), rid
             hard = [f for f in sj.check_final(text, "", tool_free=True) if not f.startswith("soft:")]
             assert hard == [], (rid, hard)
+
+
+# ── 이름 보강(2026-09-08, 스펙 부록 D) ─────────────────────────────────────────────
+
+def test_user_info_block_matches_server_prompt(monkeypatch):
+    """학습 system에 넣는 인적 정보 블록은 서버 llm_prompts._user_info_block과 바이트 단위로 같아야 한다."""
+    import Core.runtime.server_config as server_config
+    from Core.ai import llm_prompts
+    monkeypatch.setattr(server_config.LLM, "LLM_USER_NAME", "지수")
+    monkeypatch.setattr(server_config.LLM, "USER_GENDER", "", raising=False)
+    monkeypatch.setattr(server_config.LLM, "USER_BIRTH", "", raising=False)
+    assert common.user_info_block("지수") == llm_prompts._user_info_block()
+
+
+def test_system_is_valid_accepts_user_info_block_in_both_shapes():
+    blk = common.user_info_block("지수")
+    assert common.system_is_valid(common.PERSONA_PLACEHOLDER + blk + common.WEB)
+    assert common.system_is_valid(common.PERSONA_PLACEHOLDER + blk + common.JARVIS + common.WEB)
+    mem = "\n\n" + common._memory.MEMORY_BLOCK_HEADER + "\n- (x)"
+    assert common.system_is_valid(common.PERSONA_PLACEHOLDER + blk + mem + common.JARVIS + common.WEB)
+    assert not common.system_is_valid(common.PERSONA_PLACEHOLDER + blk + "잡음" + common.JARVIS + common.WEB)
+    assert not common.system_is_valid(common.PERSONA_PLACEHOLDER + "\n    ### [다른 블록]\n" + common.WEB)
+
+
+def test_address_inserts_name_naturally_and_skips_when_unfit():
+    assert sj.address("메모장을 켰습니다.", "지수", 0) == "지수님, 메모장을 켰습니다."
+    assert sj.address("메모장을 켰습니다. 다른 것도 도와드릴까요?", "지수", 1) == "메모장을 켰습니다, 지수님. 다른 것도 도와드릴까요?"
+    assert sj.address("메모장을 켰습니다.", "지수", 1) == "메모장을 켰습니다, 지수님."
+    assert sj.address("네, 메모장을 켰습니다.", "지수", 0) == "네, 지수님. 메모장을 켰습니다."
+    assert sj.address("죄송합니다만, 그 파일은 없습니다.", "지수", 0) == "지수님, 죄송합니다만, 그 파일은 없습니다."
+    assert sj.address("지수님, 이미 있습니다.", "지수", 0) is None          # 이미 부름
+    assert sj.address("가" * 310, "지수", 0) is None                       # 길이 상한 보호
+    # 삽입 결과는 현재 검증 규칙을 통과한다
+    out = sj.address("볼륨을 20으로 맞췄습니다.", "서연", 1)
+    assert [f for f in sj.check_final(out, "볼륨을 20으로 맞췄다고 보고") if not f.startswith("soft:")] == []
+
+
+def test_pick_name_is_deterministic_and_rate_bounded():
+    ids = [f"tool-x-{i:04d}" for i in range(2000)]
+    picked = {i: sj.pick_name(i) for i in ids}
+    assert picked == {i: sj.pick_name(i) for i in ids}
+    rate = sum(1 for v in picked.values() if v) / len(ids)
+    assert 0.09 <= rate <= 0.15, rate
+    names = {v for v in picked.values() if v}
+    assert len(names) >= 20 and names <= set(sj.NAME_POOL)
+    assert not any(sj._MARK.search(n) for n in sj.NAME_POOL)
+
+
+def test_apply_name_changes_system_and_final_answer_only():
+    msgs = [
+        {"role": "system", "content": common.PERSONA_PLACEHOLDER + common.JARVIS + common.WEB},
+        {"role": "user", "content": "날씨 찾아줘"},
+        {"role": "assistant", "content": "서울 날씨 찾아보겠습니다.", "tool_calls": [{"id": "a", "type": "function", "function": {"name": "web_search", "arguments": "{}"}}]},
+        {"role": "tool", "tool_call_id": "a", "name": "web_search", "content": "{}"},
+        {"role": "assistant", "content": "중간 답변입니다."},
+        {"role": "user", "content": "고마워"},
+        {"role": "assistant", "content": "천만에요."},
+    ]
+    texts = {"2": "서울 날씨 찾아보겠습니다.", "4": "중간 답변입니다.", "6": "천만에요."}
+    new_texts = sj.apply_name(msgs, texts, "지수")
+    assert msgs[0]["content"] == common.PERSONA_PLACEHOLDER + common.user_info_block("지수") + common.JARVIS + common.WEB
+    assert common.system_is_valid(msgs[0]["content"])
+    assert new_texts["2"] == "서울 날씨 찾아보겠습니다."       # 한마디는 건드리지 않는다
+    assert new_texts["4"] == "중간 답변입니다."
+    assert "지수님" in new_texts["6"]
+    # 마지막 답변에 이름을 못 넣으면(이미 있음 등) system도 건드리지 않는다
+    msgs2 = [dict(m) for m in msgs]
+    msgs2[0] = {"role": "system", "content": common.PERSONA_PLACEHOLDER + common.JARVIS + common.WEB}
+    assert sj.apply_name(msgs2, {"6": "지수님, 천만에요."}, "지수") is None
+    assert msgs2[0]["content"] == common.PERSONA_PLACEHOLDER + common.JARVIS + common.WEB

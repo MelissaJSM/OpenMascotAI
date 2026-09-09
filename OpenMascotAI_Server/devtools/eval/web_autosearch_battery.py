@@ -174,7 +174,8 @@ def main() -> int:
     import Core.server.handlers.chat as chat
     llm_handler.init_tokenizer()
     # 발화 간 독립: 히스토리 없음, 로그 기록 없음, 요약 없음
-    memory.fetch_chat_context = lambda db, tok, ctx: ([], "")
+    # 시그니처 변화(view_reserve_tokens 등 키워드 추가)에 흔들리지 않게 *args/**kwargs로 받는다
+    memory.fetch_chat_context = lambda *a, **k: ([], "")
 
     async def _no_log(*a, **k):
         return None

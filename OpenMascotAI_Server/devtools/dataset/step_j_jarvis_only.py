@@ -20,6 +20,7 @@ import re
 import sys
 import threading
 import time
+import zlib
 from pathlib import Path
 
 import pandas as pd
@@ -62,6 +63,15 @@ _ACTION_CLAIM = re.compile(r"(실행|열|여|캡처|맞추|맞춰|틀|닫|정리
                            r"|드렸습니다|두었습니다|겠습니다|해 드릴게요|드릴게요|했어요|할게요|볼게요)")
 _ACTION_HEDGE = re.compile(r"없|못|어렵|자비스|불가|않|주시면|원하시|필요하시|알려|말씀|방법|어떻게|까요\?")
 _lock = threading.Lock()
+
+# 이름 보강(2026-09-08, 스펙 부록 D). 답변 6,477개 전부가 "이름을 부르지 않는" 예시라 LoRA가 세게 들어가면
+# 프롬프트가 요구하는 이름("멜리사님")의 다음 토큰을 억눌러 다른 문자 체계로 새는 결함이 났다(부록 C, 8.0에서 2/40 온전).
+# 행의 NAME_RATE만큼 system에 프로덕션 유저 프로필 블록을 넣고 마지막 답변에서 그 이름을 부르게 해 "프롬프트의 이름을
+# 옮겨 쓰는" 법을 가르친다. 캐릭터 표식(_MARK)·실측 페르소나 이름(멜리사)은 풀에서 뺀다 — 일반화를 재기 위해서다.
+NAME_POOL = ["지수", "민준", "서연", "하늘", "유진", "현우", "도윤", "수아", "예린", "태양", "지호", "채원", "시우", "은서",
+             "준호", "다은", "건우", "소율", "재민", "가은", "제니", "리아", "노아", "엘리", "소피아", "에밀리", "다니엘",
+             "루카스", "제이", "케빈"]
+NAME_RATE = 0.12
 
 
 # ── 순수 보조(테스트 대상) ───────────────────────────────────────────────────────
@@ -165,6 +175,48 @@ def check_say(text: str) -> list:
     if "\n" in s:
         flags.append("newline")
     return flags
+
+
+def pick_name(row_id: str):
+    """행 id로 결정되는 보강 이름 — NAME_RATE 비율만 고르고 나머지는 None(재실행해도 같은 행·같은 이름)."""
+    h = zlib.crc32(row_id.encode("utf-8"))
+    if (h % 1000) >= NAME_RATE * 1000:
+        return None
+    return NAME_POOL[(h // 1000) % len(NAME_POOL)]
+
+
+def address(text: str, name: str, variant: int):
+    """중립 답변에 호칭을 자연스럽게 넣는다 — variant 짝수는 앞머리("지수님, …"), 홀수는 첫 문장 끝("…했습니다, 지수님.").
+    이미 부르고 있거나 길이 상한(320)에 닿을 답변은 None(건너뜀)."""
+    s = text.strip()
+    if f"{name}님" in s or len(s) > 300:
+        return None
+    if s.startswith("네, "):
+        return f"네, {name}님. {s[3:]}"
+    if variant % 2 == 1:
+        m = re.match(r"^([^.!?]{4,80}?(?:다|요))\.(\s+\S.*)?$", s)
+        if m:
+            return f"{m.group(1)}, {name}님.{m.group(2) or ''}"
+    return f"{name}님, {s}"
+
+
+def apply_name(msgs: list, texts: dict, name: str):
+    """행 하나에 이름 보강 — system에 인적 정보 블록을 끼우고, 마지막 본문 답변(tool_calls 없는 target)에 호칭을 넣는다.
+    넣을 자리가 없으면(본문 target 없음·이미 부름·너무 김) 아무것도 바꾸지 않고 None."""
+    body_idx = [int(i) for i in texts if not msgs[int(i)].get("tool_calls")]
+    if not body_idx:
+        return None
+    last = max(body_idx)
+    new_text = address(texts[str(last)], name, zlib.crc32(texts[str(last)].encode("utf-8")))   # 앞·뒤 반반
+    if new_text is None:
+        return None
+    system = msgs[0]["content"]
+    if not system.startswith(common.PERSONA_PLACEHOLDER):
+        return None
+    msgs[0]["content"] = common.PERSONA_PLACEHOLDER + common.user_info_block(name) + system[len(common.PERSONA_PLACEHOLDER):]
+    out = dict(texts)
+    out[str(last)] = new_text
+    return out
 
 
 # ── build ───────────────────────────────────────────────────────────────────────
@@ -324,7 +376,7 @@ def assemble() -> dict:
     if unknown:
         print(f"교정 파일의 알 수 없는 행 id {unknown}"); sys.exit(1)
     out = {"tools_train": [], "tools_eval": []}
-    dropped, soft_count, manual_count, errors = [], 0, 0, []
+    dropped, soft_count, manual_count, name_count, errors = [], 0, 0, 0, []
     from devtools.dataset import validate as _v
     # 홀드아웃(검사 8) — 실측 배터리 발화는 학습 데이터에 없어야 한다. 원본(루시아)이 통과했어도 여기서 다시 본다.
     holdout = {common.normalize_utterance(u): u for u in common.holdout_utterances()}
@@ -341,6 +393,11 @@ def assemble() -> dict:
                 errors.append(f"{rid}: 교정 인덱스 {bad}는 재생성 대상이 아님")
             texts.update(fixes[rid])
             manual_count += 1
+        name = pick_name(rid)
+        named = apply_name(msgs, texts, name) if name else None
+        if named is not None:
+            texts = named
+            name_count += 1
         for idx, text in texts.items():
             msgs[int(idx)]["content"] = text
         # 최종 검증 — 표식 잔존·한자·system 규칙·한마디 규칙 + 재생성/교정 텍스트 전부를 현재 규칙으로 다시 게이트
@@ -369,13 +426,14 @@ def assemble() -> dict:
             "id": rid, "kind": row["kind"], "messages": json.dumps(msgs, ensure_ascii=False),
             "tools": json.dumps(row["tools"], ensure_ascii=False), "tool_names": json.dumps(row["tool_names"], ensure_ascii=False),
             "final_answer_needed": row["final_answer_needed"], "final_brief": json.dumps(row["final_brief"], ensure_ascii=False),
-            "final_source": "manual" if rid in fixes else "stock-neutral", "judge_ok": True,
+            "final_source": ("manual" if rid in fixes else "stock-neutral") + ("+name" if named is not None else ""),
+            "judge_ok": True,
             "judge_flags": json.dumps(g["soft"], ensure_ascii=False)})
     if errors:
         print(f"검증 실패 {len(errors)}건"); [print("  ", e) for e in errors[:60]]
         sys.exit(1)
     (WORK / "data").mkdir(parents=True, exist_ok=True)
-    stats = {"dropped": len(dropped), "soft_rows": soft_count, "manual_rows": manual_count}
+    stats = {"dropped": len(dropped), "soft_rows": soft_count, "manual_rows": manual_count, "name_rows": name_count}
     for key, recs in out.items():
         df = pd.DataFrame(recs)
         path = WORK / common.FILES[key]
@@ -383,7 +441,7 @@ def assemble() -> dict:
         stats[key] = len(df)
         print(f"[{key}] {len(df)}행 → {path}")
     print(f"제외(생성 실패) {len(dropped)}행: {dropped[:10]}{' …' if len(dropped) > 10 else ''} | brief 숫자 일부 누락(soft) {soft_count}행"
-          f" | 수기 교정 {manual_count}행")
+          f" | 수기 교정 {manual_count}행 | 이름 보강 {name_count}행")
     (WORK / "stats.json").write_text(json.dumps(stats, ensure_ascii=False, indent=1), encoding="utf-8")
     return stats
 

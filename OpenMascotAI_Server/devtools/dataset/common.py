@@ -91,14 +91,44 @@ def new_system(system: str) -> str:
     raise ValueError(f"예상 밖의 system 접미: {system[-80:]!r}")
 
 
+_USER_INFO_HEAD = "\n    ### [대화 하고있는 상대방 "
+_USER_INFO_TAIL = "\n    \n\n"
+
+
+def user_info_block(name: str) -> str:
+    """서버 llm_prompts._user_info_block과 바이트 단위로 같은 인적 정보 블록(이름만, 성별·생년월일 없음).
+    이름 보강 행(2026-09-08)이 `{{PERSONA}}` 바로 뒤에 붙인다 — 프로덕션이 페르소나 뒤에 붙이는 자리와 같다."""
+    return f"{_USER_INFO_HEAD}{name}님에 대한 인적 정보]\n    - **성함(혹은 닉네임):** {name}{_USER_INFO_TAIL}"
+
+
+def _strip_user_info(middle: str):
+    """`{{PERSONA}}` 뒤 중간부에서 인적 정보 블록을 떼어낸다 — 블록이 없으면 그대로, 모양이 깨졌으면 None."""
+    if not middle.startswith(_USER_INFO_HEAD):
+        return middle
+    end = middle.find(_USER_INFO_TAIL)
+    if end < 0:
+        return None
+    block = middle[:end + len(_USER_INFO_TAIL)]
+    head_end = block.find("님에 대한 인적 정보]")
+    if head_end < 0:
+        return None
+    name = block[len(_USER_INFO_HEAD):head_end]
+    return middle[len(block):] if block == user_info_block(name) else None
+
+
 def system_is_valid(system: str) -> bool:
-    """허용되는 system 세 모양 — `{{PERSONA}}`+JARVIS+WEB / `{{PERSONA}}`+WEB /
-    `{{PERSONA}}`+빈 줄+[기억하고 있는 사실] 블록+JARVIS+WEB(프로덕션 기억 주입 모양, 2026-09-03 E 보강)."""
-    if system == PERSONA_PLACEHOLDER + WEB:
-        return True
-    if not (system.startswith(PERSONA_PLACEHOLDER) and system.endswith(JARVIS + WEB)):
+    """허용되는 system 모양 — `{{PERSONA}}` + [인적 정보 블록]? + ( WEB | [빈 줄+기억 블록]? + JARVIS+WEB ).
+    기억 블록은 프로덕션 기억 주입 모양(2026-09-03 E 보강), 인적 정보 블록은 프로덕션 유저 프로필 모양(2026-09-08 이름 보강)."""
+    if not system.startswith(PERSONA_PLACEHOLDER):
         return False
-    middle = system[len(PERSONA_PLACEHOLDER):-len(JARVIS + WEB)]
+    rest = _strip_user_info(system[len(PERSONA_PLACEHOLDER):])
+    if rest is None:
+        return False
+    if rest == WEB:
+        return True
+    if not rest.endswith(JARVIS + WEB):
+        return False
+    middle = rest[:-len(JARVIS + WEB)]
     return middle == "" or middle.startswith("\n\n" + _memory.MEMORY_BLOCK_HEADER + "\n- (")
 
 
