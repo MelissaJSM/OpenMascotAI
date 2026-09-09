@@ -111,7 +111,7 @@ pick 모드에서 토큰을 드로어블 접두사로 기록하면 안 된다. `
 ### 4-2. 단계 토큰 규약
 
 - `DefaultVrmaScan.StageOfName`을 확장한다: 파일명(basename)이 `sN_`으로 시작하거나 **`_sN_` 토큰을 포함**하면 N(0..2). 3D 클립은 앞 규칙, 2D 자동 생성물은 뒤 규칙으로 잡힌다. 기존 3D 이름에는 `_sN_`이 없음을 테스트로 고정한다.
-- 2D 픽: `Live2DAutoSet.PickStagedFile(string[] files, int stage, Func<int> rand, string exclude)` — `VrmMotionSet.PickStaged`와 같은 순서(해당 단계 → 단계 없는 파일 → 전체). 단계가 비면 아래 단계가 아니라 **단계 없는 파일 → 전체** 순으로 폴백한다(3D와 동일하게 맞춘다).
+- 2D 픽: `Live2DAutoSet.PickStagedFile(string[] files, int stage, Func<int> rand, string exclude)` — 해당 단계 → 단계 없는 파일 → 전체 순으로 폴백한다. (2026-09-09 모션 체크리스트 이후 3D는 `VrmMotionSet.PickSensitiveUnion`이 단계 → common에서 끝나고 끄덕 폴백으로 넘어간다 — 2D만 전체 폴백을 유지.)
 
 ### 4-3. 연결 (`Live2DAutoSet.Apply` / `Unapply`)
 

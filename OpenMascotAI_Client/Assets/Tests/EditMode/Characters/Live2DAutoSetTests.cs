@@ -590,7 +590,7 @@ namespace OpenMascotAI.Characters.Tests
         [Test]
         public void PickStagedFile_FallsBackToUnstaged_ThenToWhole()
         {
-            // 요청 단계가 없으면 단계 없는 파일(원작자) → 그것도 없으면 전체(3D VrmMotionSet.PickStaged와 같은 순서).
+            // 요청 단계가 없으면 단계 없는 파일(원작자) → 그것도 없으면 전체(3D PickSensitiveUnion은 common에서 끝나고 끄덕 폴백 — 2D만 전체 폴백).
             var noS2 = new[] { "oma_touch_chest_s0_flinch.motion3.json", "artist/chest_poke.motion3.json" };
             Assert.AreEqual("artist/chest_poke.motion3.json", Live2DAutoSet.PickStagedFile(noS2, 2, () => 0, null));
             var onlyS0 = new[] { "oma_touch_chest_s0_flinch.motion3.json" };
