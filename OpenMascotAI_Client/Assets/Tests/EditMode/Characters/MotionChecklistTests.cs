@@ -18,7 +18,7 @@ namespace OpenMascotAI.Characters.Tests
         {
             var m = new CharacterManifest { type = "Live2D", model3 = "a.model3.json", motionSource = policy, schemaVersion = 2 };
             m.idleMotions = idle ?? new string[0]; m.touchMotions = touch ?? new string[0]; m.reactMotions = react ?? new string[0];
-            m.EnsureSensitiveGroups();
+            m.EnsureAutoGroups();
             if (chest != null) m.partGroups.First(g => g.name == VrmBoneGroups.Chest).motions = chest;
             if (lower != null) m.partGroups.First(g => g.name == VrmBoneGroups.LowerBody).motions = lower;
             return m;

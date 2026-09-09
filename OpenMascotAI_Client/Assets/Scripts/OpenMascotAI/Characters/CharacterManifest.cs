@@ -300,7 +300,7 @@ namespace OpenMascotAI.Characters
                 }
             emotionImages = canon;
 
-            EnsureSensitiveGroups();
+            EnsureAutoGroups();
 
             // builtinDisabled 정규화(스펙 2026-09-09 모션 체크리스트 §3): '/' 구분·빈 값 제거·중복 제거
             {
@@ -316,15 +316,17 @@ namespace OpenMascotAI.Characters
         }
 
         /// <summary>
-        /// 민감 부위 그룹(Chest/LowerBody)이 없으면 보충한다(스펙 2026-08-28) — 항상 존재해야 매핑 UI에 노출되고
-        /// 3D 그룹 토큰 매칭·2D 민감 클립 배선(스펙 2026-09-09 §4-3)이 갈 곳이 생긴다. Live2D는 drawableIdPrefixes를
-        /// 비워 두고 사용자가 매핑한다. <see cref="Normalize"/>(로드)와 자동 매핑 <c>CharacterAutoMapper.Build*</c>
-        /// (가져오기·자동 매핑 직후, 아직 Normalize를 안 거친 메모리 매니페스트) 양쪽이 이 하나를 쓴다. 멱등.
+        /// 자동 그룹을 보장한다 — 2D는 머리·몸(자동 영역, 스펙 2026-09-09 자동 파츠 그룹 §4)과 민감 부위(가슴/아래, 스펙 2026-08-28) 4개,
+        /// 3D는 자동 매핑이 본 그룹 8개를 만들므로 민감 2개만 보충(멱등). 항상 존재해야 매핑 UI에 노출되고 토큰 매칭·자동 배선이 갈 곳이 생긴다.
+        /// 이미 같은 이름의 그룹이 있으면(hiyori Body = HitArea 지정) 건드리지 않는다. Normalize(로드)와 CharacterAutoMapper.Build*(가져오기·자동 매핑 직후) 양쪽이 이 하나를 쓴다.
         /// </summary>
-        public void EnsureSensitiveGroups()
+        public void EnsureAutoGroups()
         {
             if (partGroups == null) partGroups = new PartGroup[0];
-            foreach (var token in new[] { Vrm.VrmBoneGroups.Chest, Vrm.VrmBoneGroups.LowerBody })
+            var tokens = Kind == CharacterKind.Vrm
+                ? new[] { Vrm.VrmBoneGroups.Chest, Vrm.VrmBoneGroups.LowerBody }
+                : new[] { Vrm.VrmBoneGroups.Head, Vrm.VrmBoneGroups.Body, Vrm.VrmBoneGroups.Chest, Vrm.VrmBoneGroups.LowerBody };
+            foreach (var token in tokens)
             {
                 bool exists = false;
                 foreach (var g in partGroups) if (g != null && g.name == token) { exists = true; break; }

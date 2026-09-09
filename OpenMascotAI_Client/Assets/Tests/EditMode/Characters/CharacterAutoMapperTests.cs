@@ -20,7 +20,7 @@ namespace OpenMascotAI.Characters.Tests
             Assert.AreEqual("", m.ExpressionFor(EmotionSlots.Loading));
             CollectionAssert.AreEqual(new[] { "motions/idle_01.motion3.json", "motions/idle_02.motion3.json" }, m.idleMotions);
             CollectionAssert.AreEquivalent(new[] { "motions/tap_01.motion3.json", "motions/head_01.motion3.json" }, m.touchMotions);
-            Assert.AreEqual(4, m.partGroups.Length);   // HitArea 2 + 민감 그룹 보장 2(2026-09-09)
+            Assert.AreEqual(4, m.partGroups.Length);   // HitArea 2(Head/Body, 자동 Head/Body 토큰과 이름 겹침이라 안 늘어남) + 민감 그룹 보장 2(2026-09-09)
             Assert.AreEqual("Head", m.partGroups[0].name);
             CollectionAssert.AreEqual(new[] { "HitAreaHead" }, m.partGroups[0].drawableIdPrefixes);
             CollectionAssert.AreEqual(new[] { "motions/head_01.motion3.json" }, m.partGroups[0].motions);
@@ -43,7 +43,14 @@ namespace OpenMascotAI.Characters.Tests
             // 그룹도 키워드도 없음 → 전체 모션이 대기, 터치 = 대기와 동일. 정렬은 서수(결정적).
             CollectionAssert.AreEqual(new[] { "motion1.motion3.json", "motion2.motion3.json", "돌아가기.motion3.json" }, m.idleMotions);
             CollectionAssert.AreEqual(m.idleMotions, m.touchMotions);
-            Assert.AreEqual(2, m.partGroups.Length);   // HitArea 0 + 민감 그룹 보장 2(2026-09-09)
+            Assert.AreEqual(4, m.partGroups.Length);   // HitArea 0 + 자동 그룹 4(Head/Body/Chest/LowerBody, 2026-09-09 자동 파츠 그룹 §4)
+            foreach (var token in new[] { Vrm.VrmBoneGroups.Head, Vrm.VrmBoneGroups.Body, Vrm.VrmBoneGroups.Chest, Vrm.VrmBoneGroups.LowerBody })
+            {
+                var g = m.partGroups.First(x => x.name == token);
+                CollectionAssert.AreEqual(new[] { token }, g.bones);
+                Assert.AreEqual(0, g.drawableIdPrefixes.Length, token);
+                Assert.AreEqual(0, g.motions.Length, token);
+            }
         }
 
         [Test]
@@ -119,9 +126,12 @@ namespace OpenMascotAI.Characters.Tests
             info.HitAreas.Add(new Model3Info.HitArea { Name = "Head", Id = "HitAreaHead" });
             var files = new[] { "m.model3.json" };
             var m = CharacterAutoMapper.Build(info, "m.model3.json", files, "X");
-            Assert.AreEqual(3, m.partGroups.Length);   // HitArea 1 + 민감 그룹 보장 2(2026-09-09)
+            Assert.AreEqual(4, m.partGroups.Length);   // HitArea 1(Head, 자동 Head 토큰과 이름 겹침) + Body/Chest/LowerBody 자동 보장 3(2026-09-09)
             Assert.AreEqual("Head", m.partGroups[0].name);
             Assert.AreEqual(0, m.partGroups[0].motions.Length);
+            var body = m.partGroups.First(x => x.name == Vrm.VrmBoneGroups.Body);
+            CollectionAssert.AreEqual(new[] { Vrm.VrmBoneGroups.Body }, body.bones);
+            Assert.AreEqual(0, body.drawableIdPrefixes.Length);
         }
 
         [Test]
@@ -138,6 +148,10 @@ namespace OpenMascotAI.Characters.Tests
                 Assert.AreEqual(0, g.drawableIdPrefixes.Length, token + ": 2D는 사용자가 매핑할 때까지 비어 있어야 한다");
                 Assert.AreEqual(0, g.motions.Length);
             }
+            // Head/Body는 이미 HitArea로 존재하므로(hiyori) 자동 토큰이 덮어쓰지 않는다 — bones는 그대로 비어 있어야.
+            var head = m.partGroups.First(x => x.name == "Head");
+            CollectionAssert.AreEqual(new[] { "HitAreaHead" }, head.drawableIdPrefixes);
+            Assert.AreEqual(0, head.bones.Length);
 
             var r = new AutoGen.Live2DAutoSetResult();
             r.SensitiveChest.Add(("oma_touch_chest_s0_flinch.motion3.json", "{}"));
@@ -148,6 +162,30 @@ namespace OpenMascotAI.Characters.Tests
                 m.partGroups.First(x => x.name == Vrm.VrmBoneGroups.Chest).motions);
             CollectionAssert.AreEqual(new[] { "oma_touch_lower_s0_guard.motion3.json" },
                 m.partGroups.First(x => x.name == Vrm.VrmBoneGroups.LowerBody).motions);
+        }
+
+        [Test]
+        public void EnsureAutoGroups_Live2D_AddsHeadBodyChestLower_Idempotent_KeepsExisting()
+        {
+            var m = new CharacterManifest { type = "Live2D", model3 = "a.model3.json" };
+            m.partGroups = new[] { new PartGroup { name = "Body", drawableIdPrefixes = new[] { "HitArea" }, motions = new[] { "m7.motion3.json" } } };
+            m.EnsureAutoGroups();
+            CollectionAssert.AreEquivalent(new[] { "Body", "Head", "Chest", "LowerBody" }, m.partGroups.Select(g => g.name).ToList());
+            var body = m.partGroups.First(g => g.name == "Body");
+            CollectionAssert.AreEqual(new[] { "HitArea" }, body.drawableIdPrefixes);   // hiyori식 지정은 그대로
+            CollectionAssert.AreEqual(new[] { "m7.motion3.json" }, body.motions);
+            var head = m.partGroups.First(g => g.name == "Head");
+            CollectionAssert.AreEqual(new[] { "Head" }, head.bones); Assert.AreEqual(0, head.drawableIdPrefixes.Length); Assert.AreEqual(0, head.motions.Length);
+            int n = m.partGroups.Length; m.EnsureAutoGroups(); Assert.AreEqual(n, m.partGroups.Length);
+        }
+
+        [Test]
+        public void EnsureAutoGroups_Vrm_KeepsEightGroups()
+        {
+            var m = new CharacterManifest { type = "Vrm", vrm = "a.vrm" };
+            m.partGroups = OpenMascotAI.Characters.Vrm.VrmBoneGroups.All.Select(t => new PartGroup { name = t, bones = new[] { t }, motions = new string[0] }).ToArray();
+            m.EnsureAutoGroups();
+            Assert.AreEqual(8, m.partGroups.Length);
         }
     }
 }

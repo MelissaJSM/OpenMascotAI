@@ -253,7 +253,7 @@ namespace OpenMascotAI.Characters.Tests
         static CharacterManifest M2D()
         {
             var m = new CharacterManifest { type = "Live2D", model3 = "a.model3.json", idleMotions = new[] { "m1.motion3.json", "oma_idle_breath.motion3.json" }, touchMotions = new[] { "m1.motion3.json" } };
-            m.EnsureSensitiveGroups(); return m;
+            m.EnsureAutoGroups(); return m;
         }
 
         [Test]

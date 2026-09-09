@@ -117,9 +117,9 @@ namespace OpenMascotAI.Characters
                 groups.Add(pg);
             }
             m.partGroups = groups.ToArray();
-            // 가져오기·자동 매핑 결과는 Normalize를 거치지 않은 채 곧바로 "만들기"로 넘어간다 — 민감 클립(스펙 2026-09-09 §4-3)이
-            // 연결될 Chest/LowerBody 그룹이 없으면 다음 기동 전까지 배선이 통째로 비어 있게 된다.
-            m.EnsureSensitiveGroups();
+            // 가져오기·자동 매핑 결과는 Normalize를 거치지 않은 채 곧바로 "만들기"로 넘어간다 — Head/Body(자동 파츠 그룹 §4)와
+            // Chest/LowerBody(민감 클립, 스펙 2026-09-09 §4-3) 그룹이 없으면 다음 기동 전까지 배선이 통째로 비어 있게 된다.
+            m.EnsureAutoGroups();
             return m;
         }
 
@@ -159,7 +159,7 @@ namespace OpenMascotAI.Characters
             m.touchMotions = touch.ToArray();
 
             m.partGroups = VrmBoneGroups.All.Select(g => new PartGroup { name = g, bones = new[] { g }, motions = new string[0], drawableIdPrefixes = new string[0] }).ToArray();
-            m.EnsureSensitiveGroups();   // VrmBoneGroups.All에 이미 있지만 "민감 그룹 보장"의 단일 출처를 여기서도 통과시킨다(멱등)
+            m.EnsureAutoGroups();   // VrmBoneGroups.All에 이미 있지만 "자동 그룹 보장"의 단일 출처를 여기서도 통과시킨다(멱등)
             return m;
         }
 
