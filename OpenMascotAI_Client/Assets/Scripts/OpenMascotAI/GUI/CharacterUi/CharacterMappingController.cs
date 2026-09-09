@@ -32,7 +32,7 @@ namespace OpenMascotAI.GUI.CharacterUi
         readonly Dictionary<string, TMP_Dropdown> _exprDd = new Dictionary<string, TMP_Dropdown>();
         readonly Dictionary<string, CharacterUiModel.Options> _exprOpt = new Dictionary<string, CharacterUiModel.Options>();
         /// <summary>목록 카드별 "체크 0개" 경고 행(스펙 2026-09-09 모션 체크리스트 §5-4) — 베이커가 꺼진 채 심어 둔 EmptyHint를 컨트롤러가 켜고 끈다.</summary>
-        readonly Dictionary<CharacterUiModel.MotionListKind, GameObject> _emptyHints = new Dictionary<CharacterUiModel.MotionListKind, GameObject>();
+        readonly Dictionary<MotionListKind, GameObject> _emptyHints = new Dictionary<MotionListKind, GameObject>();
         Transform _idleList, _touchList, _reactList, _groupList;
         List<string> _files = new List<string>();
         /// <summary>_files의 배열 사본 — 빈 목록 경고가 "폴더에 실제로 있는 파일"만 세도록(스펙 §5-4) 토글마다 다시 만들지 않는다.</summary>
@@ -109,9 +109,9 @@ namespace OpenMascotAI.GUI.CharacterUi
 
             _idleList = _content.Find("IdleCard/IdleList"); _touchList = _content.Find("TouchCard/TouchList");
             _reactList = _content.Find("ReactCard/ReactList"); _groupList = _content.Find("GroupCard/GroupList");
-            _emptyHints[CharacterUiModel.MotionListKind.Idle] = _content.Find("IdleCard/EmptyHint")?.gameObject;
-            _emptyHints[CharacterUiModel.MotionListKind.Touch] = _content.Find("TouchCard/EmptyHint")?.gameObject;
-            _emptyHints[CharacterUiModel.MotionListKind.React] = _content.Find("ReactCard/EmptyHint")?.gameObject;
+            _emptyHints[MotionListKind.Idle] = _content.Find("IdleCard/EmptyHint")?.gameObject;
+            _emptyHints[MotionListKind.Touch] = _content.Find("TouchCard/EmptyHint")?.gameObject;
+            _emptyHints[MotionListKind.React] = _content.Find("ReactCard/EmptyHint")?.gameObject;
             _diag = _content.Find("DiagCard/DiagnosticsText")?.GetComponent<TMP_Text>();
             _confirmCard = _content.Find("ConfirmCard")?.gameObject;
             if (_drag != null) _drag.CharacterClicked += OnCharacterClicked;
@@ -173,9 +173,9 @@ namespace OpenMascotAI.GUI.CharacterUi
                 }
                 _suppress = false;
                 // 체크리스트(스펙 2026-09-09 §5-2) — 목록 종류별 후보를 전부 보여주고, 무엇을 재생할지는 체크 상태가 정한다.
-                FillChecklist(_idleList, CharacterUiModel.MotionListKind.Idle, null, () => M.idleMotions, v => M.idleMotions = v);
-                FillChecklist(_touchList, CharacterUiModel.MotionListKind.Touch, null, () => M.touchMotions, v => M.touchMotions = v);
-                FillChecklist(_reactList, CharacterUiModel.MotionListKind.React, null, () => M.reactMotions, v => M.reactMotions = v);
+                FillChecklist(_idleList, MotionListKind.Idle, null, () => M.idleMotions, v => M.idleMotions = v);
+                FillChecklist(_touchList, MotionListKind.Touch, null, () => M.touchMotions, v => M.touchMotions = v);
+                FillChecklist(_reactList, MotionListKind.React, null, () => M.reactMotions, v => M.reactMotions = v);
                 FillGroups();
                 RefreshEmptyHints();
                 // 로드 진단(불변) + 최근 재빌드 진단(갈아 끼움) + 재로드 안내 푸터. 3D는 안내 한 줄을 맨 앞에.
@@ -261,7 +261,7 @@ namespace OpenMascotAI.GUI.CharacterUi
 
         /// <summary>목록 하나(스펙 2026-09-09 모션 체크리스트 §5-2): 폴더 후보(원작자 → 프로그램, 배지·Ordinal) + 3D면 그 목록 계열의 내장 행(토글 가능,
         /// builtinDisabled 기록) + 후보에 없는데 체크된 파일(단계 토큰 원작자 파일 등)은 "[연결됨]" 행으로 보여 끌 수 있게 한다. 체크 0개면 카드의 EmptyHint를 켠다.</summary>
-        void FillChecklist(Transform list, CharacterUiModel.MotionListKind kind, string groupName, Func<string[]> get, Action<string[]> set)
+        void FillChecklist(Transform list, MotionListKind kind, string groupName, Func<string[]> get, Action<string[]> set)
         {
             if (list == null) return;
             bool vrm = M.Kind == CharacterKind.Vrm;
@@ -291,7 +291,7 @@ namespace OpenMascotAI.GUI.CharacterUi
 
         /// <summary>체크된 수(폴더에 실제로 있는 체크 파일 + 켜진 내장). 카드별 EmptyHint를 그 수로 켜고 끈다 — 토글마다 전체 Populate를 피한다.
         /// 폴더에서 사라진 파일은 세지 않는다 — 목록에 이름만 남아 있고 재생은 안 되는 상태가 정확히 경고 대상이다.</summary>
-        int CheckedCount(CharacterUiModel.MotionListKind kind, string groupName, string[] list)
+        int CheckedCount(MotionListKind kind, string groupName, string[] list)
         {
             int n = (list ?? new string[0]).Count(f => !string.IsNullOrEmpty(f) && CharacterUiModel.Contains(_filesArr, f));
             if (M.Kind == CharacterKind.Vrm) n += CharacterUiModel.BuiltinKeysFor(kind, BuiltinKeys(), groupName).Count(k => !CharacterUiModel.Contains(M.builtinDisabled, k));
@@ -302,9 +302,9 @@ namespace OpenMascotAI.GUI.CharacterUi
         void RefreshEmptyHints()
         {
             if (M == null) return;
-            SetEmptyHint(CharacterUiModel.MotionListKind.Idle, CheckedCount(CharacterUiModel.MotionListKind.Idle, null, M.idleMotions));
-            SetEmptyHint(CharacterUiModel.MotionListKind.Touch, CheckedCount(CharacterUiModel.MotionListKind.Touch, null, M.touchMotions));
-            SetEmptyHint(CharacterUiModel.MotionListKind.React, CheckedCount(CharacterUiModel.MotionListKind.React, null, M.reactMotions));
+            SetEmptyHint(MotionListKind.Idle, CheckedCount(MotionListKind.Idle, null, M.idleMotions));
+            SetEmptyHint(MotionListKind.Touch, CheckedCount(MotionListKind.Touch, null, M.touchMotions));
+            SetEmptyHint(MotionListKind.React, CheckedCount(MotionListKind.React, null, M.reactMotions));
         }
 
         /// <summary>행 라벨(스펙 §5-2) — 내장 → "[내장]", 후보 밖 체크 파일 → "[연결됨]"(출처 배지를 붙일 근거가 없다),
@@ -314,7 +314,7 @@ namespace OpenMascotAI.GUI.CharacterUi
              : orphan ? "[연결됨] " + file
              : CharacterUiModel.SourceBadge(vrm ? CharacterUiModel.MotionSource.Author : CharacterUiModel.SourceOf(file, false)) + " " + file;
 
-        void SetEmptyHint(CharacterUiModel.MotionListKind kind, int checkedCount)
+        void SetEmptyHint(MotionListKind kind, int checkedCount)
         {
             if (!_emptyHints.TryGetValue(kind, out var row) || row == null) return;
             var txt = row.transform.Find("Text")?.GetComponent<TMP_Text>();
@@ -400,7 +400,7 @@ namespace OpenMascotAI.GUI.CharacterUi
                 {
                     if (list == null) return;
                     bool open = !list.gameObject.activeSelf; list.gameObject.SetActive(open);
-                    if (open) FillChecklist(list, CharacterUiModel.MotionListKind.Group, g.name, () => g.motions, v => g.motions = v);
+                    if (open) FillChecklist(list, MotionListKind.Group, g.name, () => g.motions, v => g.motions = v);
                     RebuildLayout();
                 });
             }

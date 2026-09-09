@@ -90,14 +90,14 @@ namespace OpenMascotAI.Characters.AutoGen
 
         /// <summary>"이 자동 생성물이 이 목록의 후보인가"(스펙 §5-1) — 전신 터치 목록은 머리 전용을 뺀 터치 클립, 그룹은 부위 배정/민감 단계.
         /// 후보 선택(UI)·프리셋·만들기 연결·보충이 전부 이 하나를 쓴다.</summary>
-        public static bool BelongsTo(string relPath, Ui.CharacterUiModel.MotionListKind kind, string groupName)
+        public static bool BelongsTo(string relPath, MotionListKind kind, string groupName)
         {
             var own = OwnFileList(relPath);
             switch (kind)
             {
-                case Ui.CharacterUiModel.MotionListKind.Idle: return own == OwnList.Idle;
-                case Ui.CharacterUiModel.MotionListKind.React: return own == OwnList.React;
-                case Ui.CharacterUiModel.MotionListKind.Touch: return own == OwnList.Touch && !IsHeadOnly(relPath);
+                case MotionListKind.Idle: return own == OwnList.Idle;
+                case MotionListKind.React: return own == OwnList.React;
+                case MotionListKind.Touch: return own == OwnList.Touch && !IsHeadOnly(relPath);
                 default:
                     if (groupName == Vrm.VrmBoneGroups.Chest) return own == OwnList.Chest;
                     if (groupName == Vrm.VrmBoneGroups.LowerBody) return own == OwnList.Lower;

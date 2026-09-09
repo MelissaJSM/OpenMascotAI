@@ -266,18 +266,18 @@ namespace OpenMascotAI.Characters.Tests
         [Test]
         public void BelongsTo_RoutesByListKind()
         {
-            Assert.IsTrue(Live2DAutoSet.BelongsTo("oma_touch_happy.motion3.json", CharacterUiModel.MotionListKind.Touch, null));
-            Assert.IsFalse(Live2DAutoSet.BelongsTo("oma_touch_head_pat.motion3.json", CharacterUiModel.MotionListKind.Touch, null), "머리 전용은 전신 목록 제외");
-            Assert.IsTrue(Live2DAutoSet.BelongsTo("oma_touch_head_pat.motion3.json", CharacterUiModel.MotionListKind.Group, VrmBoneGroups.Head));
-            Assert.IsTrue(Live2DAutoSet.BelongsTo("oma_touch_happy.motion3.json", CharacterUiModel.MotionListKind.Group, VrmBoneGroups.Head));
-            Assert.IsFalse(Live2DAutoSet.BelongsTo("oma_touch_happy.motion3.json", CharacterUiModel.MotionListKind.Group, VrmBoneGroups.Body));
-            Assert.IsTrue(Live2DAutoSet.BelongsTo("oma_touch_startle.motion3.json", CharacterUiModel.MotionListKind.Group, VrmBoneGroups.Body));
-            Assert.IsTrue(Live2DAutoSet.BelongsTo("oma_touch_chest_s0_flinch.motion3.json", CharacterUiModel.MotionListKind.Group, VrmBoneGroups.Chest));
-            Assert.IsFalse(Live2DAutoSet.BelongsTo("oma_touch_chest_s0_flinch.motion3.json", CharacterUiModel.MotionListKind.Touch, null));
-            Assert.IsTrue(Live2DAutoSet.BelongsTo("oma_idle_breath.motion3.json", CharacterUiModel.MotionListKind.Idle, null));
-            Assert.IsTrue(Live2DAutoSet.BelongsTo("oma_react_happy.motion3.json", CharacterUiModel.MotionListKind.React, null));
-            Assert.IsFalse(Live2DAutoSet.BelongsTo("oma_touch_happy.motion3.json", CharacterUiModel.MotionListKind.Group, "Tail"));
-            Assert.IsFalse(Live2DAutoSet.BelongsTo("artist/x.motion3.json", CharacterUiModel.MotionListKind.Touch, null));
+            Assert.IsTrue(Live2DAutoSet.BelongsTo("oma_touch_happy.motion3.json", MotionListKind.Touch, null));
+            Assert.IsFalse(Live2DAutoSet.BelongsTo("oma_touch_head_pat.motion3.json", MotionListKind.Touch, null), "머리 전용은 전신 목록 제외");
+            Assert.IsTrue(Live2DAutoSet.BelongsTo("oma_touch_head_pat.motion3.json", MotionListKind.Group, VrmBoneGroups.Head));
+            Assert.IsTrue(Live2DAutoSet.BelongsTo("oma_touch_happy.motion3.json", MotionListKind.Group, VrmBoneGroups.Head));
+            Assert.IsFalse(Live2DAutoSet.BelongsTo("oma_touch_happy.motion3.json", MotionListKind.Group, VrmBoneGroups.Body));
+            Assert.IsTrue(Live2DAutoSet.BelongsTo("oma_touch_startle.motion3.json", MotionListKind.Group, VrmBoneGroups.Body));
+            Assert.IsTrue(Live2DAutoSet.BelongsTo("oma_touch_chest_s0_flinch.motion3.json", MotionListKind.Group, VrmBoneGroups.Chest));
+            Assert.IsFalse(Live2DAutoSet.BelongsTo("oma_touch_chest_s0_flinch.motion3.json", MotionListKind.Touch, null));
+            Assert.IsTrue(Live2DAutoSet.BelongsTo("oma_idle_breath.motion3.json", MotionListKind.Idle, null));
+            Assert.IsTrue(Live2DAutoSet.BelongsTo("oma_react_happy.motion3.json", MotionListKind.React, null));
+            Assert.IsFalse(Live2DAutoSet.BelongsTo("oma_touch_happy.motion3.json", MotionListKind.Group, "Tail"));
+            Assert.IsFalse(Live2DAutoSet.BelongsTo("artist/x.motion3.json", MotionListKind.Touch, null));
         }
 
         [Test]

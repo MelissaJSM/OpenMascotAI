@@ -180,7 +180,6 @@ namespace OpenMascotAI.Characters.Ui
         }
 
         // ── 모션 체크리스트(스펙 2026-09-09) ──
-        public enum MotionListKind { Idle, Touch, React, Group }
         public enum MotionSource { Author, Program, Builtin }
         public enum Preset { AuthorFirst, Program, All }
 
