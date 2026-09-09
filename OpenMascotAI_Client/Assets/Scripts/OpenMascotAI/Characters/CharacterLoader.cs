@@ -292,7 +292,16 @@ namespace OpenMascotAI.Characters
                     {
                         // 인덱스 -1 상태로 1회 갱신 → 내부 _lastExpressionIndex 재동기화. 같은 프레임에 같은 인덱스를
                         // 다시 지정해도 StartExpression이 돈다(스테일 가드 우회).
-                        c.Expression.OnLateUpdate();
+                        //
+                        // 이 호출은 SDK 갱신 체인 밖(UI 콜백 = Update 단계)에서 돈다 — 표정이 켜져 있으면 그 값이
+                        // 파라미터에 더해진 채 ParameterStore(150)가 기준선으로 저장해 영구 잔류한다(2026-09-09 실측:
+                        // 로딩 표정 중 재빌드 → 눈 −0.2·해킹중 0.75 고정, 이후 표정이 끝나도 눈이 감긴 채 남음).
+                        // 페이드 북키핑(EndTime·_lastExpressionIndex)만 남기고 파라미터 값은 되돌린다.
+                        var ps = c.Model != null ? c.Model.Parameters : null;
+                        var saved = ps != null ? new float[ps.Length] : null;
+                        if (saved != null) for (int i = 0; i < ps.Length; i++) saved[i] = ps[i] != null ? ps[i].Value : 0f;
+                        try { c.Expression.OnLateUpdate(); }
+                        finally { if (saved != null) for (int i = 0; i < ps.Length; i++) if (ps[i] != null) ps[i].Value = saved[i]; }
                     }
                     catch (Exception e) { Debug.LogWarning("[CharacterLoader] 표정 컨트롤러 재동기화 실패: " + e.Message); }
                 }
