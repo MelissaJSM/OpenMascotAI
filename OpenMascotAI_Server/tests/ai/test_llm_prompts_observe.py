@@ -90,7 +90,9 @@ def test_observe_schema_fields_order_and_enums():
 def test_observe_system_asks_for_lookup_query(monkeypatch):
     _set_persona(monkeypatch)
     system = llm_prompts._build_observe_messages("x")[0]["content"]
-    assert "'lookup'" in system and "낯선 고유명사" in system and "60자" in system and "빈 문자열" in system
+    assert "'lookup'" in system and "고유명사" in system and "60자" in system and "빈 문자열" in system
+    # 실측 2026-09-09: '모르면'만 조건이면 안다고 착각한 이름(Eternal Return)을 건너뛴다 — 흔한 것이 확실하지 않으면 적게
+    assert "흔한 것이 확실하지 않은 한" in system and "안다고 생각해도" in system
     assert "이름 하나만" in system and "적지 않습니다" in system
 
 
