@@ -1,0 +1,188 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using OpenMascotAI.GUI;
+using OpenMascotAI.Layout;
+using OpenMascotAI.Server;
+using TMPro;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.UI;
+using Object = UnityEngine.Object;
+
+namespace OpenMascotAI.EditorTools
+{
+    /// <summary>
+    /// 설정 → 서버 탭 "서버 그래픽카드" 카드 베이커(스펙 2026-09-09 서버 그래픽카드 §4-3). 멱등.
+    ///  - "서버 상태 확인" 카드 바로 아래에 GpuCard(높이 제어형: 카드 VLG childControlHeight=true, CSF 없음 — 매핑 창 카드와 같은 규약.
+    ///    설정 탭 카드는 childControlHeight=false라 LayoutElement 없는 고정 rect 행을 쓰는데, 이 카드는 런타임 행이 들어오므로 높이 제어형이어야 한다).
+    ///    안에 GpuList(VLG, 런타임이 Vram.prefab 행을 채움)와 AutoNote(TMP, 기본 "서버 연결 후 표시됩니다").
+    ///  - Vram.prefab을 두 줄 높이 제어형 행으로 다시 굽고 GpuVramItemUI 필드 3개를 배선.
+    ///  - SettingController.vramStatus/gpuInfoParent/gpuAutoNote 배선.
+    /// 왜 카드가 필요한가: 옛 구조는 프리팹 루트에 LayoutElement가 없어 높이 제어형 Content 안에서 0으로 접혀
+    /// 두 줄이 카드 밖 "서버 설정 적용" 행 위로 겹쳤다(2026-09-09 실측).
+    /// </summary>
+    public static class ServerGpuCardBaker
+    {
+        const string ScenePath = "Assets/Scenes/MainScene.unity";
+        const string VramPrefabPath = "Assets/Prefabs/Vram.prefab";
+        public const string CardName = "GpuCard", ListName = "GpuList", NoteName = "AutoNote";
+        const string HeaderText = "서버 그래픽카드";
+        const string StatusCardHeader = "서버 상태 확인";
+        const float RowH = 60f, Line1H = 26f, Line2H = 20f;
+
+        [MenuItem("Tools/OpenMascotAI/Bake Server GPU Card")]
+        public static void Bake()
+        {
+            var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            var settingPanel = FindInScene("GUI/TotalCanvas/SettingPanel") ?? throw new Exception("SettingPanel 없음");
+            var contentArea = settingPanel.Find("ContentArea") ?? throw new Exception("ContentArea 없음");
+            var statusCard = FindCardByHeader(contentArea, StatusCardHeader) ?? throw new Exception("'" + StatusCardHeader + "' 카드 없음");
+            var content = statusCard.parent;
+            var font = statusCard.Find("CardHeader").GetComponent<TMP_Text>().font ?? throw new Exception("폰트 캡처 실패");
+            var sc = Object.FindFirstObjectByType<SettingController>(FindObjectsInactive.Include) ?? throw new Exception("SettingController 없음");
+
+            // 멱등
+            var old = content.Find(CardName); if (old != null) Object.DestroyImmediate(old.gameObject);
+
+            // 1) 카드 — 서버 상태 확인 카드를 복제해 헤더만 남기고, 높이 제어형으로
+            var card = Object.Instantiate(statusCard.gameObject, content).transform;
+            if (PrefabUtility.IsAnyPrefabInstanceRoot(card.gameObject)) PrefabUtility.UnpackPrefabInstance(card.gameObject, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+            card.name = CardName;
+            foreach (var c in Children(card).ToList()) if (c.name != "CardHeader") Object.DestroyImmediate(c.gameObject);
+            card.Find("CardHeader").GetComponent<TMP_Text>().text = HeaderText;
+            var cardVlg = card.GetComponent<VerticalLayoutGroup>() ?? throw new Exception("카드에 VerticalLayoutGroup 없음");
+            cardVlg.childControlHeight = true; cardVlg.childForceExpandHeight = false;
+            var csf = card.GetComponent<ContentSizeFitter>(); if (csf != null) Object.DestroyImmediate(csf);
+            card.SetSiblingIndex(statusCard.GetSiblingIndex() + 1);
+            card.gameObject.SetActive(true);
+
+            // 2) 목록 컨테이너 + 안내 줄
+            var list = NewUi(ListName, card); list.sizeDelta = new Vector2(398f, 0f);
+            var lvlg = list.gameObject.AddComponent<VerticalLayoutGroup>();
+            lvlg.spacing = 4f; lvlg.childControlWidth = true; lvlg.childForceExpandWidth = true; lvlg.childControlHeight = true; lvlg.childForceExpandHeight = false;
+            var note = NewText(NoteName, card, GpuCardFormat.WaitingForServer, font, UiTheme.FontSmall, UiTheme.TextSecondary);
+            note.textWrappingMode = TextWrappingModes.Normal; note.alignment = TextAlignmentOptions.MidlineLeft; note.margin = new Vector4(16f, 4f, 16f, 4f);
+            note.gameObject.AddComponent<LayoutElement>().minHeight = 28f;
+
+            // 3) 행 프리팹
+            BakeRowPrefab(font);
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(VramPrefabPath) ?? throw new Exception("Vram.prefab 로드 실패");
+
+            // 4) 배선
+            WireSerialized(sc, new Dictionary<string, Object> { { "vramStatus", prefab }, { "gpuInfoParent", list }, { "gpuAutoNote", note } });
+
+            SelfCheck(content, statusCard, card, sc, prefab);
+            EditorSceneManager.MarkSceneDirty(scene);
+            if (!EditorSceneManager.SaveScene(scene)) throw new Exception("씬 저장 실패");
+            AssetDatabase.SaveAssets();
+            Debug.Log("[ServerGpuCardBaker] 완료 — GpuCard/GpuList/AutoNote · Vram.prefab · SettingController 배선");
+        }
+
+        /// <summary>Vram.prefab: 루트(LayoutElement 60, VLG) → Line1(HLG: Title 신축 / Usage 우측) → Line2(Roles). 배경 없음.</summary>
+        static void BakeRowPrefab(TMP_FontAsset font)
+        {
+            var root = NewUi("Vram", null); root.sizeDelta = new Vector2(398f, RowH);
+            var rle = root.gameObject.AddComponent<LayoutElement>(); rle.preferredHeight = RowH; rle.minHeight = RowH;
+            var vlg = root.gameObject.AddComponent<VerticalLayoutGroup>(); vlg.padding = new RectOffset(16, 16, 4, 4); vlg.spacing = 2f;
+            vlg.childControlWidth = true; vlg.childForceExpandWidth = true; vlg.childControlHeight = true; vlg.childForceExpandHeight = false;
+
+            var line1 = NewUi("Line1", root);
+            var l1le = line1.gameObject.AddComponent<LayoutElement>(); l1le.preferredHeight = Line1H; l1le.flexibleHeight = 0f;   // HLG childForceExpandHeight의 flexible 1 누출 차단(프로브 실측 26→30)
+            var hlg = line1.gameObject.AddComponent<HorizontalLayoutGroup>(); hlg.spacing = 8f; hlg.childAlignment = TextAnchor.MiddleLeft;
+            hlg.childControlWidth = true; hlg.childControlHeight = true; hlg.childForceExpandWidth = false; hlg.childForceExpandHeight = true;
+            var title = NewText("Title", line1, "GPU 0", font, UiTheme.FontBody, UiTheme.TextPrimary);
+            title.alignment = TextAlignmentOptions.MidlineLeft; title.overflowMode = TextOverflowModes.Ellipsis;
+            var tle = title.gameObject.AddComponent<LayoutElement>(); tle.flexibleWidth = 1f; tle.minWidth = 80f;
+            var usage = NewText("Usage", line1, "? / ? GB", font, UiTheme.FontSmall, UiTheme.TextPrimary);
+            usage.alignment = TextAlignmentOptions.MidlineRight;
+            var ule = usage.gameObject.AddComponent<LayoutElement>(); ule.flexibleWidth = 0f;   // 폭 = 글자(TMP preferred)
+
+            var line2 = NewUi("Line2", root); line2.gameObject.AddComponent<LayoutElement>().preferredHeight = Line2H;
+            var roles = NewText("Roles", line2, GpuCardFormat.NoRoles, font, UiTheme.FontSmall, UiTheme.TextSecondary);
+            roles.alignment = TextAlignmentOptions.MidlineLeft; roles.overflowMode = TextOverflowModes.Ellipsis;
+            Stretch((RectTransform)roles.transform, Vector2.zero, Vector2.zero);
+
+            var ui = root.gameObject.AddComponent<GpuVramItemUI>();
+            WireSerialized(ui, new Dictionary<string, Object> { { "titleText", title }, { "usageText", usage }, { "rolesText", roles } });
+
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(VramPrefabPath));
+            PrefabUtility.SaveAsPrefabAsset(root.gameObject, VramPrefabPath, out bool ok);
+            Object.DestroyImmediate(root.gameObject);
+            if (!ok) throw new Exception("프리팹 저장 실패: " + VramPrefabPath);
+        }
+
+        static void SelfCheck(Transform content, Transform statusCard, Transform card, SettingController sc, GameObject prefab)
+        {
+            if (card.GetSiblingIndex() != statusCard.GetSiblingIndex() + 1) throw new Exception("SelfCheck: GpuCard가 서버 상태 확인 카드 바로 아래가 아님");
+            var vlg = card.GetComponent<VerticalLayoutGroup>();
+            if (!vlg.childControlHeight || card.GetComponent<ContentSizeFitter>() != null) throw new Exception("SelfCheck: GpuCard가 높이 제어형이 아님");
+            var list = card.Find(ListName) ?? throw new Exception("SelfCheck: GpuList 없음");
+            var note = card.Find(NoteName)?.GetComponent<TMP_Text>() ?? throw new Exception("SelfCheck: AutoNote 없음");
+            if (!list.GetComponent<VerticalLayoutGroup>().childControlHeight) throw new Exception("SelfCheck: GpuList VLG가 자식 높이를 제어하지 않음");
+            var so = new SerializedObject(sc);
+            if (so.FindProperty("gpuInfoParent").objectReferenceValue != list) throw new Exception("SelfCheck: gpuInfoParent != GpuList");
+            if (so.FindProperty("gpuAutoNote").objectReferenceValue != note) throw new Exception("SelfCheck: gpuAutoNote != AutoNote");
+            if (so.FindProperty("vramStatus").objectReferenceValue != prefab) throw new Exception("SelfCheck: vramStatus != Vram.prefab");
+            var ple = prefab.GetComponent<LayoutElement>() ?? throw new Exception("SelfCheck: Vram.prefab 루트에 LayoutElement 없음 → 높이 제어형 목록에서 0으로 접힌다");
+            if (Math.Abs(ple.preferredHeight - RowH) > 0.01f) throw new Exception("SelfCheck: Vram.prefab preferredHeight != " + RowH);
+            var pso = new SerializedObject(prefab.GetComponent<GpuVramItemUI>() ?? throw new Exception("SelfCheck: GpuVramItemUI 없음"));
+            foreach (var f in new[] { "titleText", "usageText", "rolesText" })
+                if (pso.FindProperty(f)?.objectReferenceValue == null) throw new Exception("SelfCheck: GpuVramItemUI." + f + " 미배선");
+            if (prefab.GetComponentsInChildren<Image>(true).Length != 0) throw new Exception("SelfCheck: Vram.prefab에 배경 Image 잔존(카드 배경 위 글자만이어야 함)");
+            // 옛 Content 직속 Vram 잔재가 있으면 안 된다
+            foreach (var c in Children(content)) if (c.name.StartsWith("Vram")) throw new Exception("SelfCheck: Content 직속 Vram 잔재: " + c.name);
+        }
+
+        // ── 헬퍼 ──
+        static Transform FindInScene(string path)
+        {
+            var slash = path.IndexOf('/');
+            var rootName = slash < 0 ? path : path.Substring(0, slash);
+            foreach (var root in UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects())
+                if (root.name == rootName) return slash < 0 ? root.transform : root.transform.Find(path.Substring(slash + 1));
+            return null;
+        }
+        static IEnumerable<Transform> Children(Transform t) { for (int i = 0; i < t.childCount; i++) yield return t.GetChild(i); }
+        /// <summary>ContentArea/*/Viewport/Content/* 중 CardHeader 텍스트가 일치하는 첫 카드.</summary>
+        static Transform FindCardByHeader(Transform contentArea, string header)
+        {
+            foreach (var tab in Children(contentArea))
+            {
+                var content = tab.Find("Viewport/Content"); if (content == null) continue;
+                foreach (var card in Children(content))
+                    if (card.Find("CardHeader")?.GetComponent<TMP_Text>()?.text == header) return card;
+            }
+            return null;
+        }
+        static RectTransform NewUi(string name, Transform parent)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            var rt = (RectTransform)go.transform;
+            if (parent != null) rt.SetParent(parent, false);
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
+            go.layer = parent != null ? parent.gameObject.layer : 5;
+            return rt;
+        }
+        static TMP_Text NewText(string name, Transform parent, string text, TMP_FontAsset font, float size, Color color)
+        {
+            var t = NewUi(name, parent).gameObject.AddComponent<TextMeshProUGUI>();
+            t.font = font; t.text = text; t.fontSize = size; t.color = color; t.raycastTarget = false;
+            t.textWrappingMode = TextWrappingModes.NoWrap; t.overflowMode = TextOverflowModes.Overflow;
+            return t;
+        }
+        static void Stretch(RectTransform rt, Vector2 offsetMin, Vector2 offsetMax)
+        { rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one; rt.offsetMin = offsetMin; rt.offsetMax = offsetMax; }
+        static void WireSerialized(Component target, Dictionary<string, Object> fields)
+        {
+            var so = new SerializedObject(target);
+            foreach (var kv in fields)
+            {
+                var p = so.FindProperty(kv.Key) ?? throw new Exception(target.GetType().Name + "." + kv.Key + " 없음");
+                p.objectReferenceValue = kv.Value;
+            }
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+    }
+}
