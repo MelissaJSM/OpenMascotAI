@@ -142,23 +142,37 @@ namespace OpenMascotAI.Characters.Tests
         }
 
         [Test]
-        public void LoaderPruning_TopUpWritesOnlyTargetGroup()
+        public void LoaderPruning_TopUpFillsOnlyEmptyAutoGroups_AndNeverWholeBodyList()
         {
-            // 로더(TopUpSensitiveClips)가 하는 일을 순수하게 재현: 대상이 아닌 그룹의 결과를 비운 뒤 Apply.
-            var m = Live2D("author", touch: new[] { "oma_touch_shy.motion3.json" }, chest: new[] { "artist/chest.motion3.json" });
+            // 로더(TopUpAutoGroupClips)의 순수 부분 시뮬레이션: Head 비어 있음·Body에 원작자·Chest 원작자·LowerBody 비어 있음.
+            var m = Live2D("mixed", chest: new[] { "artist/chest.motion3.json" }, body: new[] { "artist/body.motion3.json" });
+            m.touchMotions = new string[0];   // 전신 목록은 사용자가 비워 둔 상태 — 보충이 되살리면 안 된다
+            Live2DAutoSet.AutoGroupTopUpTargets(m, out var chest, out var lower, out var head, out var body);
+            Assert.IsFalse(chest); Assert.IsTrue(lower); Assert.IsTrue(head); Assert.IsFalse(body);
             var r = new Live2DAutoSetResult();
-            r.SensitiveChest.Add(("oma_touch_chest_s0_flinch.motion3.json", "{}"));
-            r.SensitiveLower.Add(("oma_touch_lower_s0_guard.motion3.json", "{}"));
-            r.SensitiveLower.Add(("oma_touch_lower_s1_twist.motion3.json", "{}"));
-
-            Live2DAutoSet.AutoGroupTopUpTargets(m, out var fillChest, out var fillLower, out _, out _);
-            if (!fillChest) r.SensitiveChest.Clear();
-            if (!fillLower) r.SensitiveLower.Clear();
-            Live2DAutoSet.Apply(m, r, "");
-
+            foreach (var n in new[] { "oma_touch_startle", "oma_touch_happy", "oma_touch_shy", "oma_touch_dislike", "oma_touch_tickle", "oma_touch_tilt" }) r.Touch.Add((n + ".motion3.json", "{}"));
+            r.HeadTouch.Add(("oma_touch_head_pat.motion3.json", "{}")); r.HeadTouch.Add(("oma_touch_head_shake.motion3.json", "{}"));
+            r.SensitiveChest.Add(("oma_touch_chest_s0_flinch.motion3.json", "{}")); r.SensitiveLower.Add(("oma_touch_lower_s0_guard.motion3.json", "{}"));
+            Live2DAutoSet.PruneForTopUp(r, chest, lower, head, body);
+            Assert.AreEqual(0, r.SensitiveChest.Count); Assert.AreEqual(1, r.SensitiveLower.Count);
+            Assert.AreEqual(2, r.HeadTouch.Count);
+            Assert.IsTrue(r.Touch.All(x => Live2DAutoSet.TouchPartOf(x.fileName) == Live2DAutoSet.TouchPart.Head), "Body가 대상이 아니면 Body 배정 파일은 만들지 않는다");
+            Live2DAutoSet.Apply(m, r, "", wireWholeBodyTouch: false);
             CollectionAssert.AreEqual(new[] { "artist/chest.motion3.json" }, m.partGroups.First(g => g.name == VrmBoneGroups.Chest).motions);
-            CollectionAssert.AreEqual(new[] { "oma_touch_lower_s0_guard.motion3.json", "oma_touch_lower_s1_twist.motion3.json" },
-                                      m.partGroups.First(g => g.name == VrmBoneGroups.LowerBody).motions);
+            CollectionAssert.AreEqual(new[] { "oma_touch_lower_s0_guard.motion3.json" }, m.partGroups.First(g => g.name == VrmBoneGroups.LowerBody).motions);
+            CollectionAssert.AreEquivalent(new[] { "oma_touch_happy.motion3.json", "oma_touch_shy.motion3.json", "oma_touch_tilt.motion3.json", "oma_touch_head_pat.motion3.json", "oma_touch_head_shake.motion3.json" },
+                m.partGroups.First(g => g.name == VrmBoneGroups.Head).motions);
+            CollectionAssert.AreEqual(new[] { "artist/body.motion3.json" }, m.partGroups.First(g => g.name == VrmBoneGroups.Body).motions);
+            Assert.AreEqual(0, m.touchMotions.Length, "전신 목록은 보충하지 않는다");
+        }
+
+        [Test]
+        public void PruneForTopUp_NoHeadNoBody_DropsAllTouch()
+        {
+            var r = new Live2DAutoSetResult();
+            r.Touch.Add(("oma_touch_startle.motion3.json", "{}")); r.HeadTouch.Add(("oma_touch_head_pat.motion3.json", "{}"));
+            Live2DAutoSet.PruneForTopUp(r, chest: true, lower: false, head: false, body: false);
+            Assert.AreEqual(0, r.Touch.Count); Assert.AreEqual(0, r.HeadTouch.Count);
         }
 
         [Test]

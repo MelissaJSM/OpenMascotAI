@@ -191,9 +191,11 @@ namespace OpenMascotAI.Characters.AutoGen
         /// 뒤라야 실제로 존재하는 파일만 연결된다. 순서를 뒤집으면 없는 파일을 가리키는 매니페스트가 저장된다.
         /// model3BaseDir는 캐릭터 폴더 기준 model3 폴더("" 또는 "sub/") — 구분자·후행 슬래시는 여기서 정규화한다
         /// (SetExpression은 정규화하지 않으므로 역슬래시가 그대로 저장되면 UI 목록·타 OS에서 어긋난다).
+        /// <paramref name="wireWholeBodyTouch"/>=false는 로드 시 보충 전용 — 전신 목록은 사용자가 끈 것을 되살리지 않는다
+        /// (스펙 2026-09-09 자동 파츠 그룹 §5-4). 이때도 <c>r.Touch</c>는 머리·몸 그룹 배정에 그대로 쓴다.
         /// 반환: 진단용 연결 요약 줄들.
         /// </summary>
-        public static List<string> Apply(CharacterManifest m, Live2DAutoSetResult r, string model3BaseDir)
+        public static List<string> Apply(CharacterManifest m, Live2DAutoSetResult r, string model3BaseDir, bool wireWholeBodyTouch = true)
         {
             var summary = new List<string>();
             if (m == null || r == null) return summary;
@@ -209,7 +211,7 @@ namespace OpenMascotAI.Characters.AutoGen
                 summary.Add("표정 " + slot + (string.IsNullOrEmpty(cur) ? " ← " : " ↻ ") + fileName);
             }
             m.idleMotions = WireMotions(m.idleMotions, r.Idle, b, "대기 모션", summary);
-            m.touchMotions = WireMotions(m.touchMotions, r.Touch, b, "터치 모션", summary);
+            if (wireWholeBodyTouch) m.touchMotions = WireMotions(m.touchMotions, r.Touch, b, "터치 모션", summary);
             m.reactMotions = WireMotions(m.reactMotions, r.React, b, "반응 모션", summary);
             WireGroup(m, Vrm.VrmBoneGroups.Chest, r.SensitiveChest, b, "가슴 반응 모션", summary);
             WireGroup(m, Vrm.VrmBoneGroups.LowerBody, r.SensitiveLower, b, "아래 반응 모션", summary);
@@ -369,9 +371,29 @@ namespace OpenMascotAI.Characters.AutoGen
         }
 
         /// <summary>
+        /// 생성 결과에서 <b>보충 대상이 아닌 그룹의 몫을 지운다</b>(스펙 2026-09-09 자동 파츠 그룹 §5-4) —
+        /// 대상 아닌 그룹의 파일은 만들지도(WriteAll) 연결하지도(Apply) 않는다. <b>WriteAll 앞</b>에서 호출한다.
+        /// 터치 클립은 부위 배정(<see cref="TouchPartOf"/>)이 대상 그룹(머리/몸)인 것만 남긴다 — 배정이 None인 클립은
+        /// 전신 목록 폴백 몫인데 보충은 전신 목록을 건드리지 않으므로 여기서 함께 빠진다.
+        /// </summary>
+        public static void PruneForTopUp(Live2DAutoSetResult r, bool chest, bool lower, bool head, bool body)
+        {
+            if (r == null) return;
+            if (!chest) r.SensitiveChest.Clear();
+            if (!lower) r.SensitiveLower.Clear();
+            if (!head) r.HeadTouch.Clear();
+            r.Touch.RemoveAll(x =>
+            {
+                var p = TouchPartOf(x.fileName);
+                return !((head && p == TouchPart.Head) || (body && p == TouchPart.Body));
+            });
+        }
+
+        /// <summary>
         /// 로드 시 파츠 그룹 클립 보충 조건(스펙 2026-09-09 자동 파츠 그룹 §5-4): Live2D이고, <see cref="HasOwnSet"/>이고,
         /// 자동 그룹 4개(머리·몸·가슴·아래) 중 <b>항목이 하나도 없는 그룹</b>이 있다. 어느 그룹을 채울지는 <see cref="AutoGroupTopUpTargets"/>가 정한다.
         /// 삭제 버튼을 누른 뒤에는 두 번째 조건이 거짓이 되어 다시 보충하지 않는다(만들기를 눌러야 생김).
+        /// 로더는 forceOwnSet을 위해 게이트를 직접 조합한다 — 이 함수는 테스트·진단용 술어다.
         /// </summary>
         public static bool NeedsAutoGroupTopUp(CharacterManifest m)
         {

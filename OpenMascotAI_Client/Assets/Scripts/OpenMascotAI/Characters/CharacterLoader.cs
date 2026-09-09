@@ -157,7 +157,7 @@ namespace OpenMascotAI.Characters
                 // 역할 맵(스펙 2026-09-09 §5-2 공용) — 절차 폴백 환산과 보충 생성이 같은 맵을 쓴다
                 var roleMap = ResolveRoleMap(loaded, info, manifest, Path.GetDirectoryName(model3Path), loaded.Diagnostics);
                 if (loaded.Driver != null) loaded.Driver.BindTouchRoles(roleMap);
-                TopUpSensitiveClips(loaded, dir, manifest, roleMap, loaded.Diagnostics, forceOwnSet: hadOwnSetBeforeMigration);   // BuildMotions 앞 — 새 파일을 사전에 실으려면
+                TopUpAutoGroupClips(loaded, dir, manifest, roleMap, loaded.Diagnostics, forceOwnSet: hadOwnSetBeforeMigration);   // BuildMotions 앞 — 새 파일(머리·몸·가슴·아래)을 모션 사전에 실으려면
                 BuildMotions(loaded, dir, manifest, loaded.Diagnostics);
                 SuggestSensitiveGroups(loaded, manifest, loaded.Diagnostics);
                 // 마지막 RefreshParameterStore/ForceUpdateNow 앞 — 순서가 계약이다(SDK 확인 2026-09-09).

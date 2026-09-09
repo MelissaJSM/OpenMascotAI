@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace OpenMascotAI.Characters
 {
-    /// <summary>2D 민감 부위(스펙 2026-09-09): 역할 맵 공용 구성, 얼굴 앵커 탐지 → 자동 영역, 로드 시 단계 클립 보충.</summary>
+    /// <summary>2D 민감 부위(스펙 2026-09-09): 역할 맵 공용 구성, 얼굴 앵커 탐지 → 자동 영역, 로드 시 자동 파츠 그룹 클립 보충.</summary>
     public static partial class CharacterLoader
     {
         /// <summary>
@@ -49,37 +49,42 @@ namespace OpenMascotAI.Characters
         }
 
         /// <summary>
-        /// 로드 시 민감 부위 단계 클립 보충(스펙 §5) — 조건은 <see cref="Live2DAutoSet.NeedsAutoGroupTopUp"/>과 같되,
-        /// <b>비어 있는 그룹만</b> 개별로 채운다(<see cref="Live2DAutoSet.AutoGroupTopUpTargets"/>): 한쪽에 원작자 클립이 있으면
-        /// 그쪽 결과를 비워서 기록도 연결도 하지 않는다(안 그러면 변환이 좁혀 둔 목록·사용자가 끈 체크가 되살아난다).
-        /// forceOwnSet은 "변환 전에 자동 세트가 있었다" — 변환이 원작자 목록에서 oma_를 뺀 뒤라도 전제는 유지한다(스펙 §3-2).
+        /// 로드 시 자동 파츠 그룹(머리·몸·가슴·아래) 반응 클립 보충(스펙 2026-09-09 자동 파츠 그룹 §5-4) — 조건은
+        /// <see cref="Live2DAutoSet.NeedsAutoGroupTopUp"/>과 같되, <b>비어 있는 그룹만</b> 개별로 채운다
+        /// (<see cref="Live2DAutoSet.AutoGroupTopUpTargets"/>): 어느 그룹에 원작자 클립이 있으면 그쪽 결과를 비워서
+        /// 기록도 연결도 하지 않는다(안 그러면 변환이 좁혀 둔 목록·사용자가 끈 체크가 되살아난다).
+        /// 전신 터치 목록도 마찬가지로 건드리지 않는다(<c>wireWholeBodyTouch: false</c>) — 사용자가 비워 둔 목록을 되살리지 않는다.
+        /// forceOwnSet은 "변환 전에 자동 세트가 있었다" — 변환이 원작자 목록에서 oma_를 뺀 뒤라도 전제는 유지한다(모션 체크리스트 §3-2).
         /// BuildMotions 앞에서 불러야 새 파일이 모션 사전에 실린다. 실패는 진단에만 남기고 로드는 계속.
         /// </summary>
-        static void TopUpSensitiveClips(LoadedCharacter c, string dir, CharacterManifest m, Live2DRoleMap map, List<string> diag, bool forceOwnSet = false)
+        static void TopUpAutoGroupClips(LoadedCharacter c, string dir, CharacterManifest m, Live2DRoleMap map, List<string> diag, bool forceOwnSet = false)
         {
             if (m == null || m.Kind == CharacterKind.Vrm) return;
             if (!forceOwnSet && !Live2DAutoSet.HasOwnSet(m)) return;
-            Live2DAutoSet.AutoGroupTopUpTargets(m, out var fillChest, out var fillLower, out _, out _);
-            if (!fillChest && !fillLower) return;
+            Live2DAutoSet.AutoGroupTopUpTargets(m, out var fillChest, out var fillLower, out var fillHead, out var fillBody);
+            if (!fillChest && !fillLower && !fillHead && !fillBody) return;
             var model3DirAbs = Model3DirInside(dir, m, out var baseDir);
-            if (model3DirAbs == null) { diag.Add("민감 부위 반응 클립 보충 실패: model3 경로가 캐릭터 폴더 밖이거나 해석 불가"); return; }
-            var result = Live2DMotionCatalog.Build(map, new string[0], needIdle: false, needTouch: false, needReact: false, needSensitive: true);
-            // WriteAll 앞에서 대상 아닌 그룹을 비운다 — 파일도 만들지 않고 Apply도 그 그룹을 건너뛴다.
-            if (!fillChest) result.SensitiveChest.Clear();
-            if (!fillLower) result.SensitiveLower.Clear();
+            if (model3DirAbs == null) { diag.Add("파츠 그룹 반응 클립 보충 실패: model3 경로가 캐릭터 폴더 밖이거나 해석 불가"); return; }
+            var result = Live2DMotionCatalog.Build(map, new string[0], needIdle: false, needTouch: fillHead || fillBody, needReact: false,
+                                                   needSensitive: fillChest || fillLower, needHeadTouch: fillHead);
+            Live2DAutoSet.PruneForTopUp(result, fillChest, fillLower, fillHead, fillBody);   // WriteAll 앞 — 대상 아닌 그룹은 파일도 연결도 없음
             int written = Live2DAutoSet.WriteAll(model3DirAbs, result);
             if (written == 0)
             {
-                diag.Add("민감 부위 반응 클립: 쓸 파라미터 없음 → 절차 폴백");
+                diag.Add("파츠 그룹 반응 클립: 쓸 파라미터 없음 → 전신/절차 폴백");
                 diag.AddRange(result.Notes);
                 return;
             }
-            var wired = Live2DAutoSet.Apply(m, result, baseDir);
+            var wired = Live2DAutoSet.Apply(m, result, baseDir, wireWholeBodyTouch: false);
             bool saved = m.Save(dir);
             var parts = new List<string>();
+            int headN = result.Touch.Count(x => Live2DAutoSet.TouchPartOf(x.fileName) == Live2DAutoSet.TouchPart.Head) + result.HeadTouch.Count;
+            int bodyN = result.Touch.Count(x => Live2DAutoSet.TouchPartOf(x.fileName) == Live2DAutoSet.TouchPart.Body);
+            if (headN > 0) parts.Add("머리 " + headN);
+            if (bodyN > 0) parts.Add("몸 " + bodyN);
             if (result.SensitiveChest.Count > 0) parts.Add("가슴 " + result.SensitiveChest.Count);
             if (result.SensitiveLower.Count > 0) parts.Add("아래 " + result.SensitiveLower.Count);
-            diag.Add("민감 부위 반응 클립 " + written + "개 보충(" + string.Join("·", parts) + ")"
+            diag.Add("파츠 그룹 반응 클립 " + written + "개 보충(" + string.Join("·", parts) + ")"
                      + (saved ? "" : " — ⚠ 매니페스트 저장 실패(다음 실행에 다시 보충)"));
             diag.AddRange(wired);
             diag.AddRange(result.Notes);

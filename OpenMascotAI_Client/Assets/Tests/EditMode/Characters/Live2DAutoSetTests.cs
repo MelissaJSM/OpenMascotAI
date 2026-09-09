@@ -716,7 +716,7 @@ namespace OpenMascotAI.Characters.Tests
         [Test]
         public void NeedsAutoGroupTopUp_RequiresOwnSet_AndMissingGroupClips()
         {
-            // 조건(스펙 §5-1): Live2D ∧ (대기/터치/반응에 oma_ 있음) ∧ (Chest 또는 LowerBody에 oma_ 없음)
+            // 조건(스펙 2026-09-09 자동 파츠 그룹 §5-4): Live2D ∧ (대기/터치/반응에 oma_ 있음) ∧ (자동 그룹 4개 중 항목이 하나도 없는 그룹이 있음)
             var noSet = WithSensitiveGroups(); noSet.touchMotions = new[] { "artist/poke.motion3.json" };
             Assert.IsFalse(Live2DAutoSet.NeedsAutoGroupTopUp(noSet), "자동 세트 없음(Lucia) → 보충 안 함");
 
