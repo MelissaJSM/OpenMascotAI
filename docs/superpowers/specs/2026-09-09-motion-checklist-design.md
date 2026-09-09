@@ -28,7 +28,7 @@
 
 ## 3. 데이터 모델 (`CharacterManifest`)
 
-- `schemaVersion` 2 → **3**. 3 미만이면 로드(`FromJson`) 직후 §3-2 변환을 하고 3으로 올려 저장한다.
+- `schemaVersion` 2 → **3**. 3 미만이면 로더가 §3-2 변환을 하고 3으로 올려 저장한다 — 2D는 `CharacterLoader`(모션 빌드 전), 3D는 `VrmCharacterLoader`에서 내장 세트 로드 뒤(내장 키가 필요하다). `FromJson`은 버전을 올리지 않는다(변환 없이 저장되면 안 되므로).
 - `motionSource` 필드는 **읽기 전용으로 남긴다**(변환 입력). 저장 시에는 그대로 남아도 무시된다. `MotionSource` 프로퍼티와 `MotionSourcePolicy` enum은 변환 코드에서만 쓰고, 재생·UI 코드에서는 참조하지 않는다.
 - 신규 `string[] builtinDisabled = new string[0]` — 3D 내장 세트 중 **끈** 클립의 키. 키 = DefaultVrma 폴더 기준 상대 경로, `/` 구분(예: `touch/chest/s1_shrink_back.vrma`). `CharacterPaths.NormalizeRelative`로 정규화해 저장·비교(Ordinal). 2D 매니페스트에서는 항상 빈 배열.
 - 목록(`idleMotions`·`touchMotions`·`reactMotions`·`partGroups[].motions`)의 의미는 그대로 "체크된 파일". 폴더에 있지만 목록에 없는 파일 = 꺼짐.
@@ -102,7 +102,7 @@ PickUnion(files, byBucket, bucket, fallbackBucket, flat, enabled, rand, exclude,
 
 | 버튼 | 대기/터치/반응/그룹 각 목록 | 3D `builtinDisabled` |
 |---|---|---|
-| 원작자 우선 | 목록에 원작자 파일이 있으면 원작자만 남김(oma_ 제거). 원작자가 0개면 목록 그대로 | 원작자 파일이 있는 목록 계열의 내장 전부 끔, 없는 계열은 전부 켬 |
+| 원작자 우선 | 목록에 원작자 파일이 있으면 원작자만 남김(oma_ 제거). 원작자가 0개면 목록 그대로 | §3-2의 3D author 규칙과 동일(대기 `idle/*`·3D 터치 내장 끄기 규칙)을 **처음부터 다시 계산**해 `builtinDisabled`를 통째로 교체(반응 `react/*`는 켬) |
 | 프로그램만 | 원작자 제거, 폴더의 oma_ 파일 전부 추가(2D). 3D는 원작자 제거 | 전부 켬 |
 | 전부 | 폴더 파일 전부 추가 | 비움(전부 켬) |
 
