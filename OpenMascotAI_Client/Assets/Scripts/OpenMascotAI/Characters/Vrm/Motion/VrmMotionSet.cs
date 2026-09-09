@@ -115,32 +115,57 @@ namespace OpenMascotAI.Characters.Vrm.Motion
             return flat;
         }
 
-        /// <summary>정책 반영 픽(스펙 2026-08-28 모션 출처 §3): Author=기존 체인, Builtin=매니페스트 목록 건너뜀,
-        /// Mixed=매니페스트 후보+요청 버킷 후보 합산(합산 픽이 매니페스트 클립이면 source=SourceManifest).
-        /// Mixed에서 합산 풀이 비면 기존 체인(폴백 버킷→평탄)으로 계속 흘러간다.</summary>
-        public IVrmMotionClip PickBucket(string[] files, Dictionary<string, List<IVrmMotionClip>> byBucket,
-                                         string bucket, string fallbackBucket, List<IVrmMotionClip> flatDefaults,
-                                         Func<int> randIndex, IVrmMotionClip exclude,
-                                         MotionSourcePolicy policy, out string source)
+        /// <summary>
+        /// 합집합 픽(스펙 2026-09-09 모션 체크리스트 §4-2): 목록의 로드된 클립 ∪ 요청 버킷의 켜진 내장 클립을 한 풀로 섞는다.
+        /// 풀이 비면 폴백 버킷의 켜진 내장 → 평탄 목록의 켜진 내장. 전부 비면 null. source = 매니페스트 클립이면 SourceManifest,
+        /// 아니면 고른 버킷 이름(미러링 판정 규약은 PickBucket과 같다).
+        /// </summary>
+        public IVrmMotionClip PickUnion(string[] files, Dictionary<string, List<IVrmMotionClip>> byBucket, string bucket, string fallbackBucket,
+                                        List<IVrmMotionClip> flatDefaults, string[] builtinDisabled, Func<int> randIndex, IVrmMotionClip exclude, out string source)
         {
-            if (policy == MotionSourcePolicy.Builtin)
-                return PickBucket(null, byBucket, bucket, fallbackBucket, flatDefaults, randIndex, exclude, out source);
-            if (policy == MotionSourcePolicy.Mixed)
+            var manifest = new List<IVrmMotionClip>();
+            if (files != null) foreach (var f in files) if (!string.IsNullOrEmpty(f) && Clips.TryGetValue(f, out var c)) manifest.Add(c);
+            var pool = new List<IVrmMotionClip>(manifest);
+            if (byBucket != null && !string.IsNullOrEmpty(bucket) && byBucket.TryGetValue(bucket, out var bp)) AddEnabled(pool, bp, builtinDisabled);
+            if (pool.Count > 0)
             {
-                var manifest = new List<IVrmMotionClip>();
-                if (files != null) foreach (var f in files) if (!string.IsNullOrEmpty(f) && Clips.TryGetValue(f, out var c)) manifest.Add(c);
-                var pooled = new List<IVrmMotionClip>(manifest);
-                if (byBucket != null && !string.IsNullOrEmpty(bucket) && byBucket.TryGetValue(bucket, out var bp)) pooled.AddRange(bp);
-                if (pooled.Count > 0)
-                {
-                    var picked = Pick(null, pooled, randIndex, exclude);
-                    if (picked != null) { source = manifest.Contains(picked) ? SourceManifest : bucket; return picked; }
-                }
-                // 합산 풀이 비었거나 못 골랐다 → 기존 체인(매니페스트 없이)으로 폴백
-                return PickBucket(null, byBucket, bucket, fallbackBucket, flatDefaults, randIndex, exclude, out source);
+                var picked = Pick(null, pool, randIndex, exclude);
+                if (picked != null) { source = manifest.Contains(picked) ? SourceManifest : bucket; return picked; }
             }
-            return PickBucket(files, byBucket, bucket, fallbackBucket, flatDefaults, randIndex, exclude, out source);
+            if (byBucket != null && !string.IsNullOrEmpty(fallbackBucket) && byBucket.TryGetValue(fallbackBucket, out var fb))
+            {
+                var fp = new List<IVrmMotionClip>(); AddEnabled(fp, fb, builtinDisabled);
+                var picked = Pick(null, fp, randIndex, exclude);
+                if (picked != null) { source = fallbackBucket; return picked; }
+            }
+            if (flatDefaults != null)
+            {
+                var flat = new List<IVrmMotionClip>(); AddEnabled(flat, flatDefaults, builtinDisabled);
+                var picked = Pick(null, flat, randIndex, exclude);
+                if (picked != null) { source = SourceFlat; return picked; }
+            }
+            source = null; return null;
         }
+
+        /// <summary>민감 부위 합집합 픽(스펙 §4-2): 해당 단계의 켜진 내장 ∪ 그룹 목록의 체크 클립 → 비면 단계 없는 켜진 내장(common) → null.</summary>
+        public IVrmMotionClip PickSensitiveUnion(string[] groupFiles, string folder, int stage, string[] builtinDisabled, Func<int> randIndex, IVrmMotionClip exclude)
+        {
+            var pool = new List<IVrmMotionClip>();
+            if (groupFiles != null) foreach (var f in groupFiles) if (!string.IsNullOrEmpty(f) && Clips.TryGetValue(f, out var c)) pool.Add(c);
+            var common = new List<IVrmMotionClip>();
+            if (!string.IsNullOrEmpty(folder) && DefaultTouchByPart.TryGetValue(folder, out var bucket))
+                foreach (var c in bucket)
+                {
+                    if (!IsEnabled(c, builtinDisabled)) continue;
+                    int s = DefaultVrmaScan.StageOfName(c.Name);
+                    if (s == stage) pool.Add(c); else if (s < 0) common.Add(c);
+                }
+            var picked = Pick(null, pool, randIndex, exclude);
+            return picked ?? Pick(null, common, randIndex, exclude);
+        }
+
+        void AddEnabled(List<IVrmMotionClip> into, List<IVrmMotionClip> from, string[] builtinDisabled)
+        { foreach (var c in from) if (IsEnabled(c, builtinDisabled)) into.Add(c); }
 
         /// <summary>
         /// 폴더 .vrma(매니페스트 idle/touch/그룹 목록의 합집합)와 기본 세트를 동기 로드. 실패는 diagnostics에.

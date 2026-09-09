@@ -227,16 +227,9 @@ namespace OpenMascotAI.Live2D
                 IVrmMotionClip vclip = null; string vsource = null;
                 if (set != null)
                 {
-                    // 민감: 매니페스트 목록 우선(단계 없음) → 기본 버킷에서 단계 픽 → 이하 기존 폴백
-                    // Builtin이면 매니페스트 그룹 모션도 무시하고 내장 단계 픽
-                    if (sensitive && (MotionPolicy == OpenMascotAI.Characters.MotionSourcePolicy.Builtin || group == null || group.motions == null || group.motions.Length == 0)
-                        && set.DefaultTouchByPart.TryGetValue(folder, out var pool) && pool.Count > 0)
-                    { vclip = set.PickStaged(pool, stage, Rand, _lastTouchClip); vsource = folder; }
-                    if (vclip == null)
-                        vclip = set.PickBucket(group != null ? group.motions : m?.touchMotions,
-                                               set.DefaultTouchByPart, folder,
-                                               OpenMascotAI.Characters.Vrm.VrmBoneGroups.TouchGeneral,
-                                               set.DefaultTouch, Rand, _lastTouchClip, MotionPolicy, out vsource);
+                    if (sensitive) { vclip = set.PickSensitiveUnion(group?.motions, folder, stage, m?.builtinDisabled, Rand, _lastTouchClip); vsource = folder; }
+                    else vclip = set.PickUnion(group != null ? group.motions : m?.touchMotions, set.DefaultTouchByPart, folder,
+                                               OpenMascotAI.Characters.Vrm.VrmBoneGroups.TouchGeneral, set.DefaultTouch, m?.builtinDisabled, Rand, _lastTouchClip, out vsource);
                 }
                 if (vclip != null) { _lastTouchClip = vclip; _character.VrmDriver.PlayMotion(vclip, VrmMotionPriority.Force, false, VariedSpeed(), VariedAmplitude(), ShouldMirror(vsource, partId)); }
                 else _character.VrmDriver.PlayTouchReaction();   // 모션 전무 → 끄덕
@@ -320,9 +313,8 @@ namespace OpenMascotAI.Live2D
             {
                 if (!IsReady) return;
                 var set = _character.VrmMotions;
-                var vclip = set?.PickBucket(_character.Manifest?.idleMotions, set.DefaultIdleByMood,
-                                            _moodBucket, "neutral", set.DefaultIdle, Rand, _lastIdleClip,
-                                            MotionPolicy, out _);
+                var vclip = set?.PickUnion(_character.Manifest?.idleMotions, set.DefaultIdleByMood, _moodBucket, "neutral",
+                                           set.DefaultIdle, _character.Manifest?.builtinDisabled, Rand, _lastIdleClip, out _);
                 if (vclip != null) { _lastIdleClip = vclip; _character.VrmDriver.PlayMotion(vclip, VrmMotionPriority.Idle, false, VariedSpeed(), VariedAmplitude()); }
                 else DebugLog.Verbose("[EmotialController] VRM 대기 모션 없음");
                 return;

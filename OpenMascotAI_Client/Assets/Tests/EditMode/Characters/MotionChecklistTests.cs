@@ -124,5 +124,66 @@ namespace OpenMascotAI.Characters.Tests
             Assert.AreEqual(Live2DAutoSet.OwnList.None, Live2DAutoSet.OwnFileList("artist/poke.motion3.json"));
             Assert.AreEqual(Live2DAutoSet.OwnList.None, Live2DAutoSet.OwnFileList(null));
         }
+
+        sealed class FakeClip : OpenMascotAI.Characters.Vrm.Motion.IVrmMotionClip
+        {
+            public string Name { get; set; } = "";
+            public float Length => 1f; public float FadeInTime => 0.5f; public float FadeOutTime => 0.5f;
+        }
+
+        static OpenMascotAI.Characters.Vrm.Motion.VrmMotionSet SetWith(out FakeClip author, out FakeClip bucketA, out FakeClip bucketB, out FakeClip fallback)
+        {
+            var set = new OpenMascotAI.Characters.Vrm.Motion.VrmMotionSet();
+            author = new FakeClip { Name = "author.vrma" }; set.Clips["author.vrma"] = author;
+            bucketA = new FakeClip { Name = "a.vrma" }; bucketB = new FakeClip { Name = "b.vrma" }; fallback = new FakeClip { Name = "g.vrma" };
+            set.DefaultTouchByPart["body"] = new System.Collections.Generic.List<OpenMascotAI.Characters.Vrm.Motion.IVrmMotionClip> { bucketA, bucketB };
+            set.DefaultTouchByPart["general"] = new System.Collections.Generic.List<OpenMascotAI.Characters.Vrm.Motion.IVrmMotionClip> { fallback };
+            set.DefaultKeys[bucketA] = "touch/body/a.vrma"; set.DefaultKeys[bucketB] = "touch/body/b.vrma"; set.DefaultKeys[fallback] = "touch/general/g.vrma";
+            return set;
+        }
+
+        [Test]
+        public void PickUnion_PoolsManifestAndEnabledBucket_ReportsSource()
+        {
+            var set = SetWith(out var author, out var a, out var b, out _);
+            var none = new string[0];
+            var p0 = set.PickUnion(new[] { "author.vrma" }, set.DefaultTouchByPart, "body", "general", null, none, () => 0, null, out var s0);
+            var p1 = set.PickUnion(new[] { "author.vrma" }, set.DefaultTouchByPart, "body", "general", null, none, () => 1, null, out var s1);
+            var p2 = set.PickUnion(new[] { "author.vrma" }, set.DefaultTouchByPart, "body", "general", null, none, () => 2, null, out var s2);
+            Assert.AreSame(author, p0); Assert.AreEqual(OpenMascotAI.Characters.Vrm.Motion.VrmMotionSet.SourceManifest, s0);
+            Assert.AreSame(a, p1); Assert.AreEqual("body", s1);
+            Assert.AreSame(b, p2); Assert.AreEqual("body", s2);
+        }
+
+        [Test]
+        public void PickUnion_RespectsBuiltinDisabled_AndFallsBack()
+        {
+            var set = SetWith(out _, out var a, out var b, out var fallback);
+            var offA = new[] { "touch/body/a.vrma" };
+            for (int r = 0; r < 4; r++) Assert.AreSame(b, set.PickUnion(null, set.DefaultTouchByPart, "body", "general", null, offA, () => r, null, out _));
+            var offBoth = new[] { "touch/body/a.vrma", "touch/body/b.vrma" };
+            Assert.AreSame(fallback, set.PickUnion(null, set.DefaultTouchByPart, "body", "general", null, offBoth, () => 0, null, out var src));
+            Assert.AreEqual("general", src);
+            var offAll = new[] { "touch/body/a.vrma", "touch/body/b.vrma", "touch/general/g.vrma" };
+            Assert.IsNull(set.PickUnion(null, set.DefaultTouchByPart, "body", "general", null, offAll, () => 0, null, out var srcNull));
+            Assert.IsNull(srcNull);
+        }
+
+        [Test]
+        public void PickSensitiveUnion_MixesStagedBuiltinsWithGroupClips_ThenCommon()
+        {
+            var set = new OpenMascotAI.Characters.Vrm.Motion.VrmMotionSet();
+            var s1 = new FakeClip { Name = "s1_shrink_back.vrma" }; var s2 = new FakeClip { Name = "s2_swat_angry.vrma" }; var common = new FakeClip { Name = "poke.vrma" };
+            var mine = new FakeClip { Name = "mine.vrma" }; set.Clips["mine.vrma"] = mine;
+            set.DefaultTouchByPart["chest"] = new System.Collections.Generic.List<OpenMascotAI.Characters.Vrm.Motion.IVrmMotionClip> { s1, s2, common };
+            set.DefaultKeys[s1] = "touch/chest/s1_shrink_back.vrma"; set.DefaultKeys[s2] = "touch/chest/s2_swat_angry.vrma"; set.DefaultKeys[common] = "touch/chest/poke.vrma";
+            var none = new string[0];
+            var picks = new System.Collections.Generic.HashSet<OpenMascotAI.Characters.Vrm.Motion.IVrmMotionClip>();
+            for (int r = 0; r < 6; r++) picks.Add(set.PickSensitiveUnion(new[] { "mine.vrma" }, "chest", 1, none, () => r, null));
+            CollectionAssert.AreEquivalent(new OpenMascotAI.Characters.Vrm.Motion.IVrmMotionClip[] { s1, mine }, picks.ToList());
+            Assert.AreSame(mine, set.PickSensitiveUnion(new[] { "mine.vrma" }, "chest", 0, none, () => 3, null));
+            Assert.AreSame(common, set.PickSensitiveUnion(null, "chest", 0, none, () => 0, null));
+            Assert.IsNull(set.PickSensitiveUnion(null, "chest", 1, new[] { "touch/chest/s1_shrink_back.vrma", "touch/chest/poke.vrma" }, () => 0, null));
+        }
     }
 }

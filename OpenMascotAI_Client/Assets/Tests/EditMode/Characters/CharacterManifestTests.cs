@@ -339,5 +339,20 @@ namespace OpenMascotAI.Characters.Tests
             Assert.IsTrue(noKey.NeedsChecklistMigration);
             Assert.IsFalse(new CharacterManifest().NeedsChecklistMigration, "새 매니페스트(자동 매핑 결과)는 변환 대상이 아니다");
         }
+
+        [Test]
+        public void Manifest_MotionSource_RoundTripsAndDefaultsToAuthor()
+        {
+            var m = CharacterManifest.FromJson("{\"schemaVersion\":2}");
+            Assert.AreEqual(MotionSourcePolicy.Author, m.MotionSource, "미지정 = Author(기존 캐릭터 호환)");
+            m.MotionSource = MotionSourcePolicy.Builtin;
+            var again = CharacterManifest.FromJson(UnityEngine.JsonUtility.ToJson(m));
+            Assert.AreEqual(MotionSourcePolicy.Builtin, again.MotionSource);
+            m.MotionSource = MotionSourcePolicy.Mixed;
+            Assert.AreEqual(MotionSourcePolicy.Mixed, CharacterManifest.FromJson(UnityEngine.JsonUtility.ToJson(m)).MotionSource);
+            // 알 수 없는 값은 Author로 보정
+            var junk = CharacterManifest.FromJson("{\"schemaVersion\":2,\"motionSource\":\"banana\"}");
+            Assert.AreEqual(MotionSourcePolicy.Author, junk.MotionSource);
+        }
     }
 }
