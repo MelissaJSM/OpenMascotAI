@@ -280,14 +280,6 @@ namespace OpenMascotAI.EditorTools
         static IEnumerable<Transform> Children(Transform t) { for (int i = 0; i < t.childCount; i++) yield return t.GetChild(i); }
         static void DestroyIfExists(Transform parent, string name) { var t = parent.Find(name); if (t != null) Object.DestroyImmediate(t.gameObject); }
 
-        /// <summary>체크 0개 경고 행(스펙 2026-09-09 §5-4) — 기본 숨김, 컨트롤러가 켠다. 문구도 컨트롤러가 채운다.</summary>
-        static void AddEmptyHint(Transform card)
-        {
-            AddHintRow(card, "EmptyHint", "");
-            var row = card.Find("EmptyHint");
-            if (row != null) row.gameObject.SetActive(false);
-        }
-
         /// <summary>root 아래 전체(비활성 포함)에서 이름이 정확히 일치하는 첫 Transform을 찾는다 — Transform.Find와
         /// 달리 직계 자식 경로가 아니라 임의 깊이에 있는 다른 탭의 행 템플릿을 찾을 때 쓴다(Task 11: 사용자 설정 카드 삭제 후
         /// 드롭다운/입력 행 템플릿을 다른 탭에서 빌려올 때).</summary>

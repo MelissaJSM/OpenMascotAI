@@ -201,7 +201,7 @@ EditMode(Characters.Tests):
 9. 정책 Builtin/Author/Mixed 전환에서 8번·1번이 정책대로 필터됨(Author라도 oma_만 있으면 재생 — `FilterBySource`의 기존 폴백).
 10. 디버그 탭 파츠 표시에 `Chest`/`LowerBody` 토큰이 보임.
 11. LiveroiD(모션 그룹 없는 모델): 만들기 후 "자동 매핑"을 다시 눌러도 머리·팔 클릭에 가슴/아래 단계 클립이 나오지 않는다(전신 터치 풀 오염 없음).
-12. 매핑 창 대기/터치 체크리스트에 `oma_touch_chest_*`·`oma_touch_lower_*` 6행이 **미선택**으로 보이는 것이 정상이다(파츠 그룹 행에서 선택됨).
+12. 매핑 창에서 `oma_touch_chest_*`·`oma_touch_lower_*` 6행은 파츠 그룹 Chest/LowerBody 행에서만 보인다(대기/터치 목록엔 없음 — 2026-09-09 모션 체크리스트 §5-2).
 
 ## 9. 범위 밖 · 후속
 

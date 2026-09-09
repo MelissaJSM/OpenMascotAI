@@ -93,7 +93,7 @@ PickUnion(files, byBucket, bucket, fallbackBucket, flat, enabled, rand, exclude,
 
 - 행 = 체크박스 · 출처 배지 · 파일명 · ▶. 배지는 라벨 접두사로 `[원작자]` `[프로그램]` `[내장]`(별도 컴포넌트 없이 텍스트 — 행 프리팹 변경 없음).
 - 출처 판정(`CharacterUiModel.SourceOf(file, isBuiltin)`): 내장 행 → 내장, `Live2DAutoSet.IsOwnFile` → 프로그램, 그 외 → 원작자. 3D 원작자 .vrma는 항상 원작자.
-- 후보 = 폴더 파일 전체(2D `.motion3.json`, 3D `.vrma`) + 3D면 그 목록 계열의 내장 클립 전부(대기 `idle/*`, 터치 `touch/*` 중 일반 부위, 반응 `react/*`). 파츠 그룹 행은 폴더 파일 전체 + (3D 민감 그룹이면) `touch/chest/*`·`touch/lower/*` 내장. 일반 3D 그룹은 폴더 파일만(부위 버킷은 그룹 이름으로 자동 매칭되므로 터치 목록에서 제어).
+- 후보 = 폴더 파일 전체(2D `.motion3.json`, 3D `.vrma`) + 3D면 그 목록 계열의 내장 클립 전부(대기 `idle/*`, 터치 `touch/*` 중 일반 부위, 반응 `react/*`). 2D 반응 목록은 이름에 `react`가 든 파일만(`PickReactFile`이 `react_<mood>`로 고르므로). 파츠 그룹 행은 폴더 파일 전체 + (3D 민감 그룹이면) `touch/chest/*`·`touch/lower/*` 내장. 일반 3D 그룹은 폴더 파일만(부위 버킷은 그룹 이름으로 자동 매칭되므로 터치 목록에서 제어). 후보에 없는데 목록에 체크된 파일(폴더에서 사라짐 등)은 `[연결됨]` 행으로 보여 끌 수 있게 한다(구현 추가).
 - 내장 행 체크 = `builtinDisabled`에 키가 없음. 토글하면 키를 넣고 빼고 저장한다(`interactable` 항상 true, 리스너 있음). 라벨 `[내장] touch/chest/s1_shrink_back`.
 - 정렬: 원작자 → 프로그램 → 내장, 각 그룹 안은 파일명 Ordinal. 내장은 버킷 경로 순.
 - ▶ 미리보기: 내장 행도 재생 가능(기존 3D 내장 미리보기 유지).
