@@ -22,6 +22,8 @@ def _reset_provider_state(monkeypatch):
     monkeypatch.setattr(vram_usage, "_PDH_QUERY", None, raising=False)
     monkeypatch.setattr(vram_usage, "_PDH_COUNTER", None, raising=False)
     monkeypatch.setattr(vram_usage, "_PDH_UNAVAILABLE", False, raising=False)
+    monkeypatch.setattr(vram_usage, "_PDH_LOAD_COUNTER", None, raising=False)
+    monkeypatch.setattr(vram_usage, "_PDH_LOAD_UNAVAILABLE", False, raising=False)
     monkeypatch.setattr(vram_usage, "_nvml", None, raising=False)
     monkeypatch.setattr(vram_usage, "_NVML_READY", False, raising=False)
     monkeypatch.setattr(vram_usage, "_NVML_UNAVAILABLE", False, raising=False)
@@ -281,3 +283,151 @@ def test_get_usage_mb_never_raises(monkeypatch):
     monkeypatch.setattr(vram_usage, "_usage_linux", boom)
 
     assert vram_usage.get_usage_mb([{}, {}]) == [None, None]
+
+
+# ── 부하율(GPU Engine / NVML utilization / amdgpu gpu_busy_percent) ──────────
+def test_parse_pdh_load_sums_per_engtype_then_takes_max_and_clamps():
+    """GPU Engine 인스턴스: (luid, engtype)별로 pid·엔진을 합산한 뒤 engtype 중
+    최댓값이 그 GPU의 부하다(작업 관리자 정의). 0~100으로 클램프."""
+    items = [
+        ("pid_100_luid_0x00000000_0x0000F741_phys_0_eng_0_engtype_3D", 30),
+        ("pid_200_luid_0x00000000_0x0000F741_phys_0_eng_0_engtype_3D", 15),
+        ("pid_100_luid_0x00000000_0x0000F741_phys_0_eng_3_engtype_Copy", 60),
+        ("pid_100_luid_0x00000000_0x0000F741_phys_0_eng_5_engtype_Compute_0", 70),
+        ("pid_100_luid_0x00000000_0x0000F741_phys_0_eng_6_engtype_Compute_0", 50),
+        ("pid_300_luid_0x00000000_0x0000AAAA_phys_0_eng_0_engtype_3D", 999),
+        ("not_a_gpu_engine_instance", 40),
+    ]
+    assert vram_usage._parse_pdh_load(items) == {
+        (0x0, 0xF741): 100,   # Compute_0 합 120 → 클램프 100 (3D 45·Copy 60보다 큼)
+        (0x0, 0xAAAA): 100,
+    }
+
+
+def test_parse_pdh_load_empty():
+    assert vram_usage._parse_pdh_load([]) == {}
+
+
+def test_ensure_pdh_adds_load_counter_and_survives_its_failure(monkeypatch):
+    """부하 카운터(GPU Engine) 추가가 실패해도 메모리 카운터는 유효해야 하고,
+    부하는 세션 동안 재시도하지 않는다."""
+    added = []
+
+    class FakePdhDll:
+        def PdhOpenQueryW(self, _a, _b, query):
+            query._obj.value = 1
+            return 0
+
+        def PdhAddEnglishCounterW(self, _q, path, _u, counter):
+            added.append(path)
+            if "GPU Engine" in path:
+                return 0xC0000BB8  # PDH_CSTATUS_NO_OBJECT
+            counter._obj.value = 2
+            return 0
+
+    monkeypatch.setattr(vram_usage, "_load_pdh", lambda: FakePdhDll(), raising=False)
+
+    assert vram_usage._ensure_pdh() is True
+    assert vram_usage._PDH_COUNTER is not None
+    assert vram_usage._PDH_LOAD_COUNTER is None
+    assert vram_usage._PDH_LOAD_UNAVAILABLE is True
+    assert [p for p in added if "GPU Engine" in p] == [r"\GPU Engine(*)\Utilization Percentage"]
+    # 두 번째 ensure는 이미 열린 쿼리를 재사용 — 카운터 추가를 반복하지 않는다
+    assert vram_usage._ensure_pdh() is True
+    assert len(added) == 2
+
+
+def test_collect_pdh_load_values_reads_without_collecting(monkeypatch):
+    """부하 배열은 같은 폴링의 PdhCollectQueryData 1회를 공유해야 한다 — 따로
+    수집하면 비율 카운터 간격이 수 ms가 되어 값이 무의미하다."""
+    monkeypatch.setattr(vram_usage, "_PDH_QUERY", object(), raising=False)
+    monkeypatch.setattr(vram_usage, "_PDH_LOAD_COUNTER", object(), raising=False)
+    monkeypatch.setattr(vram_usage, "_ensure_pdh", lambda: True)
+    reads = []
+    row = ("pid_1_luid_0x00000000_0x0000F741_phys_0_eng_0_engtype_3D", 42)
+    monkeypatch.setattr(vram_usage, "_read_pdh_array",
+                        lambda counter: reads.append(counter) or [row])
+    assert vram_usage._collect_pdh_load_values() == [row]
+    assert reads == [vram_usage._PDH_LOAD_COUNTER]
+
+
+def test_collect_pdh_load_values_none_when_counter_missing(monkeypatch):
+    monkeypatch.setattr(vram_usage, "_ensure_pdh", lambda: True)
+    monkeypatch.setattr(vram_usage, "_PDH_LOAD_COUNTER", None, raising=False)
+    assert vram_usage._collect_pdh_load_values() is None
+
+
+def test_read_pdh_array_invalid_data_is_none_without_reset(monkeypatch):
+    """첫 수집 직후 비율 카운터는 PDH_INVALID_DATA — 장애가 아니므로 쿼리를 닫지 않는다."""
+    class FakePdh:
+        def PdhGetFormattedCounterArrayW(self, *_a):
+            return vram_usage._PDH_INVALID_DATA
+    monkeypatch.setattr(vram_usage, "_pdh", FakePdh(), raising=False)
+    resets = []
+    monkeypatch.setattr(vram_usage, "_reset_pdh", lambda: resets.append(1))
+    assert vram_usage._read_pdh_array(object()) is None
+    assert resets == []
+
+
+def test_load_windows_matches_by_luid(monkeypatch):
+    monkeypatch.setattr(vram_usage, "_collect_pdh_load_values",
+                        lambda: [("pid_1_luid_0x00000000_0x0000F741_phys_0_eng_0_engtype_3D", 37)])
+    devices = [
+        {"luid": b"\x41\xf7\x00\x00\x00\x00\x00\x00", "uuid": None, "pci": None},
+        {"luid": None, "uuid": None, "pci": None},
+    ]
+    assert vram_usage._load_windows(devices) == [37, None]
+
+
+def test_load_windows_none_when_no_data(monkeypatch):
+    monkeypatch.setattr(vram_usage, "_collect_pdh_load_values", lambda: None)
+    assert vram_usage._load_windows([{"luid": b"\x00" * 8, "uuid": None, "pci": None}]) == [None]
+
+
+def test_load_linux_matches_nvml_then_sysfs(monkeypatch):
+    monkeypatch.setattr(vram_usage, "_nvml_load_by_uuid", lambda: {b"\x01" * 16: 55})
+    monkeypatch.setattr(vram_usage, "_amdgpu_load_by_pci", lambda: {"0000:0b:00.0": 12})
+    devices = [
+        {"uuid": b"\x01" * 16, "luid": None, "pci": None},
+        {"uuid": None, "luid": None, "pci": "0000:0b:00.0"},
+        {"uuid": None, "luid": None, "pci": None},
+    ]
+    assert vram_usage._load_linux(devices) == [55, 12, None]
+
+
+def test_nvml_load_by_uuid_uses_utilization_rates(monkeypatch):
+    h = object()
+    monkeypatch.setattr(vram_usage, "_ensure_nvml", lambda: True)
+    monkeypatch.setattr(vram_usage, "_NVML_UUID_TO_HANDLE", {b"\x02" * 16: h}, raising=False)
+    monkeypatch.setattr(vram_usage, "_nvml",
+                        SimpleNamespace(nvmlDeviceGetUtilizationRates=lambda hh: SimpleNamespace(gpu=73, memory=10)),
+                        raising=False)
+    assert vram_usage._nvml_load_by_uuid() == {b"\x02" * 16: 73}
+
+
+def test_amdgpu_load_by_pci_reads_gpu_busy_percent(tmp_path, monkeypatch):
+    card = tmp_path / "card0" / "device"
+    card.mkdir(parents=True)
+    (card / "gpu_busy_percent").write_text("41\n")
+    monkeypatch.setattr(vram_usage.glob, "glob", lambda pattern: [str(card / "gpu_busy_percent")])
+    monkeypatch.setattr(vram_usage.os.path, "realpath", lambda p: "/sys/devices/pci0000:00/0000:0b:00.0")
+    assert vram_usage._amdgpu_load_by_pci() == {"0000:0b:00.0": 41}
+
+
+def test_get_metrics_returns_usage_and_load(monkeypatch):
+    monkeypatch.setattr(vram_usage, "_IS_WINDOWS", True, raising=False)
+    monkeypatch.setattr(vram_usage, "_usage_windows", lambda d: [600, None])
+    monkeypatch.setattr(vram_usage, "_load_windows", lambda d: [37, None])
+    devices = [{"luid": b"\x00" * 8, "uuid": None, "pci": None}, {"luid": None, "uuid": None, "pci": None}]
+    assert vram_usage.get_metrics(devices) == ([600, None], [37, None])
+    assert vram_usage.get_usage_mb(devices) == [600, None]
+
+
+def test_get_metrics_never_raises(monkeypatch):
+    def boom(_d):
+        raise RuntimeError("x")
+    monkeypatch.setattr(vram_usage, "_usage_windows", boom)
+    monkeypatch.setattr(vram_usage, "_usage_linux", boom)
+    monkeypatch.setattr(vram_usage, "_load_windows", boom, raising=False)
+    monkeypatch.setattr(vram_usage, "_load_linux", boom, raising=False)
+    assert vram_usage.get_metrics([{"luid": None, "uuid": None, "pci": None}]) == ([None], [None])

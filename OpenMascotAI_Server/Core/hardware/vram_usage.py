@@ -9,6 +9,12 @@
 #    (전 벤더 공통, Vulkan deviceLUID로 어댑터 매칭. 실측 오차 ~1%)
 #  - Linux: NVIDIA→NVML(deviceUUID 매칭) / AMD→sysfs mem_info_vram_used
 #    (PCI 주소 매칭) / 그 외→미지원(None)
+# 부하율(%)도 같은 소스에서 얻는다(2026-09-09 서버 그래픽카드 §3-1):
+#  - Windows: PDH "\GPU Engine(*)\Utilization Percentage" — (luid, engtype)별
+#    합산 → engtype 최댓값(작업 관리자 정의). 비율 카운터라 한 폴링의
+#    PdhCollectQueryData 1회를 메모리 카운터와 **공유**한다(따로 수집하면
+#    간격이 수 ms라 무의미). 첫 수집 직후는 PDH_INVALID_DATA → None.
+#  - Linux: NVIDIA→NVML utilization.gpu / AMD→sysfs gpu_busy_percent
 # 실패는 항상 None(사용량 미지원)으로 강등되며 예외를 밖으로 내지 않는다
 # (1초 폴링 UI·서버 모니터링 경로).
 #
@@ -45,16 +51,28 @@ def _clear_log(key: str):
     _LAST_LOG.pop(key, None)
 
 
-def get_usage_mb(devices: List[Dict[str, Any]]) -> List[Optional[int]]:
-    """장치 매칭 키 목록(각 원소: uuid/luid/pci)을 받아 장치별 시스템 전체
-    VRAM 사용량(MB) 목록을 돌려준다. 조회 불가 장치는 None."""
+def get_metrics(devices: List[Dict[str, Any]]) -> Tuple[List[Optional[int]], List[Optional[int]]]:
+    """장치 매칭 키 목록(각 원소: uuid/luid/pci) → (장치별 시스템 전체 VRAM 사용량 MB,
+    장치별 부하 %). 조회 불가 항목은 None. 예외는 밖으로 내지 않는다.
+    Windows는 사용량 조회가 PDH 수집 1회를 수행하고 부하는 그 수집을 그대로
+    읽으므로 **사용량 → 부하 순서**를 지켜야 한다."""
+    n = len(devices)
     try:
-        if _IS_WINDOWS:
-            return _usage_windows(devices)
-        return _usage_linux(devices)
+        usage = _usage_windows(devices) if _IS_WINDOWS else _usage_linux(devices)
     except Exception as e:
         _warn_once("usage", f"VRAM 사용량 조회 실패: {e}")
-        return [None] * len(devices)
+        usage = [None] * n
+    try:
+        load = _load_windows(devices) if _IS_WINDOWS else _load_linux(devices)
+    except Exception as e:
+        _warn_once("load", f"GPU 부하 조회 실패: {e}")
+        load = [None] * n
+    return usage, load
+
+
+def get_usage_mb(devices: List[Dict[str, Any]]) -> List[Optional[int]]:
+    """호환용 — get_metrics의 사용량 부분."""
+    return get_metrics(devices)[0]
 
 
 # ── Windows: PDH "GPU Adapter Memory / Dedicated Usage" ──────────────────────
@@ -67,6 +85,29 @@ _PDH_CSTATUS_NEW_DATA = 1
 
 # 인스턴스명 형식: luid_0x{HighPart:08X}_0x{LowPart:08X}_phys_{N} (실측 확인)
 _LUID_RE = re.compile(r"luid_0x([0-9A-Fa-f]{8})_0x([0-9A-Fa-f]{8})")
+# GPU Engine 인스턴스명: pid_{N}_luid_0x{High}_0x{Low}_phys_{N}_eng_{N}_engtype_{종류}
+_ENGTYPE_RE = re.compile(r"engtype_(\w+)$")
+# 비율 카운터는 두 번째 수집부터 값이 있다 — 첫 수집 직후 배열 조회는 이 코드로 실패한다.
+_PDH_INVALID_DATA = 0xC0000BC6
+
+
+def _parse_pdh_load(items: List[Tuple[str, int]]) -> Dict[Tuple[int, int], int]:
+    """PDH "GPU Engine / Utilization Percentage" 인스턴스 (이름, %) 목록 →
+    {(High, Low): 부하 %}. (luid, engtype)별로 pid·엔진을 합산한 뒤 engtype 중
+    최댓값을 취한다 — 작업 관리자의 GPU 전체 값과 같은 정의(엔진 전부를 더하면
+    100을 넘는다). 결과는 0~100 정수. luid/engtype 형식이 아닌 이름은 무시."""
+    by_key: Dict[Tuple[Tuple[int, int], str], int] = {}
+    for name, value in items:
+        m = _LUID_RE.search(name or "")
+        e = _ENGTYPE_RE.search(name or "")
+        if not m or not e:
+            continue
+        key = ((int(m.group(1), 16), int(m.group(2), 16)), e.group(1))
+        by_key[key] = by_key.get(key, 0) + int(value)
+    out: Dict[Tuple[int, int], int] = {}
+    for (luid, _engtype), total in by_key.items():
+        out[luid] = max(out.get(luid, 0), min(100, max(0, int(round(total)))))
+    return out
 
 
 class _PDH_FMT_COUNTERVALUE(ctypes.Structure):
@@ -80,6 +121,9 @@ class _PDH_FMT_COUNTERVALUE_ITEM_W(ctypes.Structure):
 _pdh = None
 _PDH_QUERY = None
 _PDH_COUNTER = None
+_PDH_LOAD_COUNTER = None
+# 부하 카운터(GPU Engine)만 못 다는 환경이면 부하만 포기하고 메모리는 계속 쓴다.
+_PDH_LOAD_UNAVAILABLE = False
 # PdhOpenQueryW/PdhAddEnglishCounterW가 rc!=0으로 실패하면(카운터셋 부재 등
 # 환경 결함) 세션 수명 동안 다시 시도하지 않는다 — 안 그러면 1초마다
 # open/add/close를 헛되이 반복한다. _collect_pdh_values의 수집 실패(일시
@@ -122,7 +166,7 @@ def _load_pdh():
 
 
 def _ensure_pdh() -> bool:
-    global _pdh, _PDH_QUERY, _PDH_COUNTER, _PDH_UNAVAILABLE
+    global _pdh, _PDH_QUERY, _PDH_COUNTER, _PDH_UNAVAILABLE, _PDH_LOAD_COUNTER, _PDH_LOAD_UNAVAILABLE
     if _PDH_QUERY is not None:
         return True
     if _PDH_UNAVAILABLE:
@@ -144,7 +188,18 @@ def _ensure_pdh() -> bool:
             _warn_once("pdh_ensure", f"PdhAddEnglishCounterW 실패 (0x{rc:08X})")
             _PDH_UNAVAILABLE = True
             return False
-        _pdh, _PDH_QUERY, _PDH_COUNTER = pdh, query, counter
+        load_counter = None
+        if not _PDH_LOAD_UNAVAILABLE:
+            lc = ctypes.c_void_p()
+            rc = pdh.PdhAddEnglishCounterW(query, r"\GPU Engine(*)\Utilization Percentage",
+                                           0, ctypes.byref(lc))
+            if rc == 0:
+                load_counter = lc
+            else:
+                # 부하만 포기 — 메모리 카운터는 유효하므로 쿼리를 닫지 않는다
+                _warn_once("pdh_load", f"GPU Engine 카운터 추가 실패 (0x{rc:08X}) — 부하율 미표시")
+                _PDH_LOAD_UNAVAILABLE = True
+        _pdh, _PDH_QUERY, _PDH_COUNTER, _PDH_LOAD_COUNTER = pdh, query, counter, load_counter
         _clear_log("pdh_ensure")
         return True
     except Exception as e:
@@ -156,7 +211,7 @@ def _ensure_pdh() -> bool:
 def _reset_pdh():
     """수집 실패(일시 장애) 시 다음 호출에서 재초기화하도록 쿼리를 닫는다.
     _PDH_UNAVAILABLE(환경 결함 캐시)은 건드리지 않는다 — 그건 별개 실패 종류다."""
-    global _PDH_QUERY, _PDH_COUNTER
+    global _PDH_QUERY, _PDH_COUNTER, _PDH_LOAD_COUNTER
     if _pdh is not None and _PDH_QUERY is not None:
         try:
             _pdh.PdhCloseQuery(_PDH_QUERY)
@@ -164,25 +219,26 @@ def _reset_pdh():
             pass
     _PDH_QUERY = None
     _PDH_COUNTER = None
+    _PDH_LOAD_COUNTER = None
 
 
-def _collect_pdh_values() -> Optional[List[Tuple[str, int]]]:
-    """카운터를 1회 수집해 (인스턴스명, 바이트값) 목록을 돌려준다. 실패는 None."""
-    if not _ensure_pdh():
-        return None
+def _read_pdh_array(counter) -> Optional[List[Tuple[str, int]]]:
+    """직전 PdhCollectQueryData 결과에서 한 카운터의 인스턴스 배열을 읽는다
+    (수집은 하지 않는다). PDH_INVALID_DATA(비율 카운터의 첫 수집)는 None이되
+    장애가 아니므로 쿼리를 닫지 않는다. 그 외 실패는 None + 재초기화."""
     try:
-        if _pdh.PdhCollectQueryData(_PDH_QUERY) != 0:
-            raise RuntimeError("PdhCollectQueryData 실패")
         buf_size = ctypes.c_ulong(0)
         item_count = ctypes.c_ulong(0)
         rc = _pdh.PdhGetFormattedCounterArrayW(
-            _PDH_COUNTER, _PDH_FMT_LARGE, ctypes.byref(buf_size),
+            counter, _PDH_FMT_LARGE, ctypes.byref(buf_size),
             ctypes.byref(item_count), None)
+        if rc == _PDH_INVALID_DATA:
+            return None
         if rc != _PDH_MORE_DATA:
             raise RuntimeError(f"PdhGetFormattedCounterArrayW 크기 조회 실패 (0x{rc:08X})")
         buf = (ctypes.c_byte * buf_size.value)()
         rc = _pdh.PdhGetFormattedCounterArrayW(
-            _PDH_COUNTER, _PDH_FMT_LARGE, ctypes.byref(buf_size),
+            counter, _PDH_FMT_LARGE, ctypes.byref(buf_size),
             ctypes.byref(item_count), buf)
         if rc != 0:
             raise RuntimeError(f"PdhGetFormattedCounterArrayW 실패 (0x{rc:08X})")
@@ -199,6 +255,29 @@ def _collect_pdh_values() -> Optional[List[Tuple[str, int]]]:
         return None
 
 
+def _collect_pdh_values() -> Optional[List[Tuple[str, int]]]:
+    """카운터를 1회 수집해 메모리 카운터의 (인스턴스명, 바이트값) 목록을 돌려준다.
+    실패는 None. 한 폴링의 수집은 여기 한 번뿐이다 — 부하 배열은
+    _collect_pdh_load_values가 이 수집 결과를 그대로 읽는다."""
+    if not _ensure_pdh():
+        return None
+    try:
+        if _pdh.PdhCollectQueryData(_PDH_QUERY) != 0:
+            raise RuntimeError("PdhCollectQueryData 실패")
+    except Exception as e:
+        _warn_once("pdh_collect", f"PDH 수집 실패: {e}")
+        _reset_pdh()
+        return None
+    return _read_pdh_array(_PDH_COUNTER)
+
+
+def _collect_pdh_load_values() -> Optional[List[Tuple[str, int]]]:
+    """직전 수집의 GPU Engine 부하 배열(인스턴스명, %). 카운터가 없으면 None."""
+    if not _ensure_pdh() or _PDH_LOAD_COUNTER is None:
+        return None
+    return _read_pdh_array(_PDH_LOAD_COUNTER)
+
+
 def _usage_windows(devices: List[Dict[str, Any]]) -> List[Optional[int]]:
     values = _collect_pdh_values()
     if values is None:
@@ -209,6 +288,19 @@ def _usage_windows(devices: List[Dict[str, Any]]) -> List[Optional[int]]:
         luid = d.get("luid")
         key = _luid_key(luid) if luid else None
         out.append(by_luid[key] // 1024 ** 2 if key in by_luid else None)
+    return out
+
+
+def _load_windows(devices: List[Dict[str, Any]]) -> List[Optional[int]]:
+    values = _collect_pdh_load_values()
+    if values is None:
+        return [None] * len(devices)
+    by_luid = _parse_pdh_load(values)
+    out: List[Optional[int]] = []
+    for d in devices:
+        luid = d.get("luid")
+        key = _luid_key(luid) if luid else None
+        out.append(by_luid.get(key) if key is not None else None)
     return out
 
 
@@ -331,6 +423,49 @@ def _amdgpu_usage_by_pci() -> Dict[str, int]:
                 out[pci] = int(f.read().strip())
         except Exception:
             continue
+    return out
+
+
+def _nvml_load_by_uuid() -> Dict[bytes, int]:
+    """NVIDIA: NVML 부하율 {deviceUUID: %}. 세션은 _nvml_usage_by_uuid와 공유."""
+    if not _ensure_nvml():
+        return {}
+    try:
+        result = {uuid: int(_nvml.nvmlDeviceGetUtilizationRates(h).gpu)
+                  for uuid, h in _NVML_UUID_TO_HANDLE.items()}
+        _clear_log("nvml_load")
+        return result
+    except Exception as e:
+        _warn_once("nvml_load", f"NVML 부하율 조회 실패: {e}")
+        return {}
+
+
+def _amdgpu_load_by_pci() -> Dict[str, int]:
+    """AMD(amdgpu): sysfs gpu_busy_percent → {PCI 주소: %}."""
+    out: Dict[str, int] = {}
+    for busy_path in glob.glob("/sys/class/drm/card*/device/gpu_busy_percent"):
+        try:
+            dev_dir = os.path.dirname(busy_path)
+            pci = os.path.basename(os.path.realpath(dev_dir)).lower()
+            with open(busy_path) as f:
+                out[pci] = min(100, max(0, int(f.read().strip())))
+        except Exception:
+            continue
+    return out
+
+
+def _load_linux(devices: List[Dict[str, Any]]) -> List[Optional[int]]:
+    nvml_by_uuid = _nvml_load_by_uuid()
+    amd_by_pci = _amdgpu_load_by_pci()
+    out: List[Optional[int]] = []
+    for d in devices:
+        uuid, pci = d.get("uuid"), d.get("pci")
+        if uuid and uuid in nvml_by_uuid:
+            out.append(nvml_by_uuid[uuid])
+        elif pci and pci in amd_by_pci:
+            out.append(amd_by_pci[pci])
+        else:
+            out.append(None)
     return out
 
 
