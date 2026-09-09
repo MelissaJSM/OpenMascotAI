@@ -260,7 +260,7 @@ namespace OpenMascotAI.Characters.Tests
             // 카탈로그 → 기록 → 연결 전 구간 계약: 매니페스트가 가리키는 모든 경로가 실제 파일이어야 한다.
             // 2026-08-29 2차: 9종 → 21종 확충(대기 6·터치 4·반응 2 추가)으로 13 → 25.
             // 2026-09-09: 민감 부위 단계 클립 6종(chest/lower s0·s1·s2)이 기록에 더해져 25 → 31.
-            // 연결(wired) 수는 25 그대로 — 민감 클립은 파츠 그룹 배선(후속 작업)에서 연결된다.
+            // 민감 클립은 전신 목록이 아니라 Chest/LowerBody 파츠 그룹에 연결되므로 연결(wired) 수도 25 → 31.
             var dir = Path.Combine(Path.GetTempPath(), "oma_e2e_" + System.Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(dir);
             try
@@ -270,12 +270,22 @@ namespace OpenMascotAI.Characters.Tests
                 var r = Live2DMotionCatalog.Build(map, EmotionSlots.All, needIdle: true, needTouch: true);
                 Assert.AreEqual(31, Live2DAutoSet.WriteAll(dir, r), "표정 4 + 대기 11 + 터치 6 + 반응 4 + 민감 6이 전부 기록돼야 한다");
 
-                var m = new CharacterManifest();
+                var m = WithSensitiveGroups();   // Normalize를 거친 매니페스트처럼 Chest/LowerBody 그룹을 갖춘다
                 Live2DAutoSet.Apply(m, r, "");
+
+                var chest = m.partGroups.Single(g => g.name == Vrm.VrmBoneGroups.Chest).motions;
+                var lower = m.partGroups.Single(g => g.name == Vrm.VrmBoneGroups.LowerBody).motions;
+                Assert.AreEqual(3, chest.Length, "가슴 단계 클립 3종이 Chest 그룹에 연결돼야 한다");
+                Assert.AreEqual(3, lower.Length, "아래 단계 클립 3종이 LowerBody 그룹에 연결돼야 한다");
+                Assert.IsTrue(chest.All(f => f.Contains("_chest_") && Vrm.Motion.DefaultVrmaScan.StageOfName(f) >= 0), string.Join(", ", chest));
+                Assert.IsTrue(lower.All(f => f.Contains("_lower_") && Vrm.Motion.DefaultVrmaScan.StageOfName(f) >= 0), string.Join(", ", lower));
+                CollectionAssert.IsEmpty(m.idleMotions.Concat(m.touchMotions).Concat(m.reactMotions)
+                    .Where(f => Vrm.Motion.DefaultVrmaScan.StageOfName(f) >= 0).ToList(), "민감 단계 클립이 전신 목록에 섞였다");
+
                 var wired = EmotionSlots.All.Select(s => m.ExpressionFor(s))
-                    .Concat(m.idleMotions).Concat(m.touchMotions).Concat(m.reactMotions)
+                    .Concat(m.AllMotionFiles())
                     .Where(p => !string.IsNullOrEmpty(p)).ToList();
-                Assert.AreEqual(25, wired.Count);
+                Assert.AreEqual(31, wired.Count);
                 foreach (var p in wired)
                 {
                     Assert.IsTrue(p.StartsWith("oma_"), "생성물이 아닌 경로가 연결됐다: " + p);
@@ -299,7 +309,8 @@ namespace OpenMascotAI.Characters.Tests
                 var r = Live2DMotionCatalog.Build(map, EmotionSlots.All, needIdle: true, needTouch: true);
                 Assert.AreEqual(31, Live2DAutoSet.WriteAll(Path.Combine(dir, "runtime"), r));   // 2026-09-09: 민감 6종 추가
 
-                var m = new CharacterManifest { model3 = "runtime/x.model3.json" };
+                var m = WithSensitiveGroups();   // Normalize를 거친 매니페스트처럼 Chest/LowerBody 그룹을 갖춘다
+                m.model3 = "runtime/x.model3.json";
                 Live2DAutoSet.Apply(m, r, "runtime/");
                 Assert.IsTrue(m.Save(dir));
 
@@ -315,14 +326,28 @@ namespace OpenMascotAI.Characters.Tests
                 }
                 var motionRows = CharacterUiModel.MotionFiles(files);
                 Assert.AreEqual(27, motionRows.Count);   // 2026-09-09: 민감 단계 클립 6종 추가(21 → 27)
+                int staged = 0;
                 foreach (var row in motionRows)
                 {
-                    // 민감 단계 클립("_sN_" 토큰)은 전신 대기/터치/반응 목록이 아니라 Chest/LowerBody 파츠 그룹에 연결된다(후속 작업) — 여기선 제외.
-                    if (Vrm.Motion.DefaultVrmaScan.StageOfName(row) >= 0) continue;
+                    // 민감 단계 클립("_sN_" 토큰)은 전신 대기/터치/반응 목록이 아니라 Chest/LowerBody 파츠 그룹 행에서 선택돼 있어야 한다.
+                    if (Vrm.Motion.DefaultVrmaScan.StageOfName(row) >= 0)
+                    {
+                        staged++;
+                        var token = row.Contains("_chest_") ? Vrm.VrmBoneGroups.Chest : Vrm.VrmBoneGroups.LowerBody;
+                        Assert.IsTrue(loaded.partGroups.Any(g => g.name == token && CharacterUiModel.Contains(g.motions, row)),
+                            "민감 단계 클립이 " + token + " 그룹에서 선택되지 않았다: " + row);
+                        Assert.IsFalse(CharacterUiModel.Contains(loaded.idleMotions, row) || CharacterUiModel.Contains(loaded.touchMotions, row)
+                            || CharacterUiModel.Contains(loaded.reactMotions, row), "민감 단계 클립이 전신 목록에도 연결됐다: " + row);
+                        continue;
+                    }
                     Assert.IsTrue(CharacterUiModel.Contains(loaded.idleMotions, row) || CharacterUiModel.Contains(loaded.touchMotions, row)
                         || CharacterUiModel.Contains(loaded.reactMotions, row),
                         "체크리스트 행이 선택되지 않았다: " + row);
                 }
+                Assert.AreEqual(6, staged, "민감 단계 클립 6종이 폴더 스캔에 없다");
+                CollectionAssert.AreEqual(motionRows.OrderBy(x => x, System.StringComparer.Ordinal).ToList(),
+                    loaded.AllMotionFiles().OrderBy(x => x, System.StringComparer.Ordinal).ToList(),
+                    "매니페스트가 참조하는 모션 집합이 폴더의 생성 모션 전부와 일치해야 한다");
             }
             finally { Directory.Delete(dir, true); }
         }
@@ -570,6 +595,107 @@ namespace OpenMascotAI.Characters.Tests
             Assert.IsNull(Live2DAutoSet.PickStagedFile(null, 0, () => 0, null));
             Assert.IsNull(Live2DAutoSet.PickStagedFile(new string[0], 0, () => 0, null));
             Assert.IsNull(Live2DAutoSet.PickStagedFile(new string[] { null, "" }, 0, () => 0, null));
+        }
+
+        static CharacterManifest WithSensitiveGroups(string[] chestMotions = null, string[] lowerMotions = null, string[] chestDrawables = null)
+        {
+            var m = new CharacterManifest();
+            m.partGroups = new[]
+            {
+                new PartGroup { name = Vrm.VrmBoneGroups.Chest, bones = new[] { Vrm.VrmBoneGroups.Chest }, motions = chestMotions ?? new string[0], drawableIdPrefixes = chestDrawables ?? new string[0] },
+                new PartGroup { name = Vrm.VrmBoneGroups.LowerBody, bones = new[] { Vrm.VrmBoneGroups.LowerBody }, motions = lowerMotions ?? new string[0] },
+            };
+            return m;
+        }
+
+        static Live2DAutoSetResult SensitiveOnlyResult()
+        {
+            var r = new Live2DAutoSetResult();
+            r.SensitiveChest.Add(("oma_touch_chest_s0_flinch.motion3.json", "{}"));
+            r.SensitiveChest.Add(("oma_touch_chest_s1_shrink_shake.motion3.json", "{}"));
+            r.SensitiveLower.Add(("oma_touch_lower_s0_guard.motion3.json", "{}"));
+            return r;
+        }
+
+        [Test]
+        public void Apply_WiresSensitiveClipsIntoChestAndLowerGroups_Only()
+        {
+            var m = WithSensitiveGroups();
+            m.touchMotions = new[] { "artist/poke.motion3.json" };
+            var summary = Live2DAutoSet.Apply(m, SensitiveOnlyResult(), "live2d/");
+            CollectionAssert.AreEqual(new[] { "live2d/oma_touch_chest_s0_flinch.motion3.json", "live2d/oma_touch_chest_s1_shrink_shake.motion3.json" }, m.partGroups[0].motions);
+            CollectionAssert.AreEqual(new[] { "live2d/oma_touch_lower_s0_guard.motion3.json" }, m.partGroups[1].motions);
+            CollectionAssert.AreEqual(new[] { "artist/poke.motion3.json" }, m.touchMotions);   // 다른 목록은 손대지 않는다(보충 경로)
+            Assert.AreEqual(0, m.idleMotions.Length); Assert.AreEqual(0, m.reactMotions.Length);
+            Assert.IsTrue(summary.Any(s => s.Contains("가슴")) && summary.Any(s => s.Contains("아래")));
+        }
+
+        [Test]
+        public void Apply_SensitiveGroup_KeepsAuthorMotions_AndAppends()
+        {
+            var m = WithSensitiveGroups(chestMotions: new[] { "artist/chest.motion3.json" });
+            Live2DAutoSet.Apply(m, SensitiveOnlyResult(), "");
+            CollectionAssert.AreEqual(new[] { "artist/chest.motion3.json", "oma_touch_chest_s0_flinch.motion3.json", "oma_touch_chest_s1_shrink_shake.motion3.json" }, m.partGroups[0].motions);
+        }
+
+        [Test]
+        public void Apply_SensitiveGroup_MissingGroup_NotesAndContinues()
+        {
+            var m = new CharacterManifest();   // partGroups 비어 있음(Normalize 전)
+            var summary = Live2DAutoSet.Apply(m, SensitiveOnlyResult(), "");
+            Assert.IsTrue(summary.Any(s => s.Contains("그룹이 없어")));
+        }
+
+        [Test]
+        public void Unapply_ClearsOwnSensitiveGroupMotions_KeepsAuthor()
+        {
+            var m = WithSensitiveGroups(
+                chestMotions: new[] { "artist/chest.motion3.json", "oma_touch_chest_s0_flinch.motion3.json" },
+                lowerMotions: new[] { "live2d/oma_touch_lower_s2_stomp_angry.motion3.json" });
+            var summary = Live2DAutoSet.Unapply(m);
+            CollectionAssert.AreEqual(new[] { "artist/chest.motion3.json" }, m.partGroups[0].motions);
+            Assert.AreEqual(0, m.partGroups[1].motions.Length);
+            Assert.IsTrue(summary.Any(s => s.Contains("민감 부위 반응 모션 2개")));
+        }
+
+        [Test]
+        public void NeedsSensitiveTopUp_RequiresOwnSet_AndMissingGroupClips()
+        {
+            // 조건(스펙 §5-1): Live2D ∧ (대기/터치/반응에 oma_ 있음) ∧ (Chest 또는 LowerBody에 oma_ 없음)
+            var noSet = WithSensitiveGroups(); noSet.touchMotions = new[] { "artist/poke.motion3.json" };
+            Assert.IsFalse(Live2DAutoSet.NeedsSensitiveTopUp(noSet), "자동 세트 없음(Lucia) → 보충 안 함");
+
+            var setNoGroups = WithSensitiveGroups(); setNoGroups.touchMotions = new[] { "oma_touch_shy.motion3.json" };
+            Assert.IsTrue(Live2DAutoSet.NeedsSensitiveTopUp(setNoGroups));
+
+            var setIdleOnly = WithSensitiveGroups(); setIdleOnly.idleMotions = new[] { "live2d/oma_idle_breath.motion3.json" };
+            Assert.IsTrue(Live2DAutoSet.NeedsSensitiveTopUp(setIdleOnly));
+
+            var half = WithSensitiveGroups(chestMotions: new[] { "oma_touch_chest_s0_flinch.motion3.json" });
+            half.reactMotions = new[] { "oma_react_happy.motion3.json" };
+            Assert.IsTrue(Live2DAutoSet.NeedsSensitiveTopUp(half), "한쪽만 있어도 보충");
+
+            var done = WithSensitiveGroups(chestMotions: new[] { "oma_touch_chest_s0_flinch.motion3.json" }, lowerMotions: new[] { "oma_touch_lower_s0_guard.motion3.json" });
+            done.touchMotions = new[] { "oma_touch_shy.motion3.json" };
+            Assert.IsFalse(Live2DAutoSet.NeedsSensitiveTopUp(done));
+
+            var authorInGroups = WithSensitiveGroups(chestMotions: new[] { "artist/chest.motion3.json" }, lowerMotions: new[] { "artist/lower.motion3.json" });
+            authorInGroups.touchMotions = new[] { "oma_touch_shy.motion3.json" };
+            Assert.IsTrue(Live2DAutoSet.NeedsSensitiveTopUp(authorInGroups), "원작자 파일만 있으면 oma_ 없음으로 본다(덧붙임)");
+
+            var vrm = WithSensitiveGroups(); vrm.Kind = CharacterKind.Vrm; vrm.touchMotions = new[] { "oma_touch_shy.motion3.json" };
+            Assert.IsFalse(Live2DAutoSet.NeedsSensitiveTopUp(vrm));
+            Assert.IsFalse(Live2DAutoSet.NeedsSensitiveTopUp(null));
+        }
+
+        [Test]
+        public void Manifest_HasDrawablePrefixes_ReflectsUserMapping()
+        {
+            var m = WithSensitiveGroups(chestDrawables: new[] { "ArtMesh42" });
+            Assert.IsTrue(m.HasDrawablePrefixes(Vrm.VrmBoneGroups.Chest));
+            Assert.IsFalse(m.HasDrawablePrefixes(Vrm.VrmBoneGroups.LowerBody));
+            Assert.IsFalse(m.HasDrawablePrefixes("NoSuchGroup"));
+            Assert.IsFalse(new CharacterManifest().HasDrawablePrefixes(Vrm.VrmBoneGroups.Chest));
         }
     }
 }

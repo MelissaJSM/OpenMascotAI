@@ -72,9 +72,14 @@ namespace OpenMascotAI.Characters.AutoGen
                 summary.Add("표정 " + slot + ": 연결 해제(" + cur + ")");
             }
             int idle = RemoveOwn(ref m.idleMotions), touch = RemoveOwn(ref m.touchMotions), react = RemoveOwn(ref m.reactMotions);
+            int sensitive = 0;
+            if (m.partGroups != null)
+                foreach (var g in m.partGroups)
+                    if (IsSensitiveGroup(g)) sensitive += RemoveOwn(ref g.motions);
             if (idle > 0) summary.Add("대기 모션 " + idle + "개 연결 해제");
             if (touch > 0) summary.Add("터치 모션 " + touch + "개 연결 해제");
             if (react > 0) summary.Add("반응 모션 " + react + "개 연결 해제");
+            if (sensitive > 0) summary.Add("민감 부위 반응 모션 " + sensitive + "개 연결 해제");
             return summary;
         }
 
@@ -142,6 +147,8 @@ namespace OpenMascotAI.Characters.AutoGen
             m.idleMotions = WireMotions(m.idleMotions, r.Idle, b, "대기 모션", summary);
             m.touchMotions = WireMotions(m.touchMotions, r.Touch, b, "터치 모션", summary);
             m.reactMotions = WireMotions(m.reactMotions, r.React, b, "반응 모션", summary);
+            WireGroup(m, Vrm.VrmBoneGroups.Chest, r.SensitiveChest, b, "가슴 반응 모션", summary);
+            WireGroup(m, Vrm.VrmBoneGroups.LowerBody, r.SensitiveLower, b, "아래 반응 모션", summary);
             return summary;
         }
 
@@ -224,6 +231,41 @@ namespace OpenMascotAI.Characters.AutoGen
             summary.Add(added.Length > 0 ? label + " 추가: " + string.Join(", ", added) + " (원작자 연결 유지)"
                                          : label + ": 생성물이 이미 연결돼 있어 추가 없음");
             return added.Length > 0 ? current.Concat(added).ToArray() : current;
+        }
+
+        /// <summary>민감 부위 단계 클립을 파츠 그룹(Chest/LowerBody) motions에 연결(스펙 2026-09-09 §4-3) — 규칙은 WireMotions와 같다.
+        /// 그룹이 없으면(Normalize 전 매니페스트) 요약에 남기고 넘어간다.</summary>
+        static void WireGroup(CharacterManifest m, string token, List<(string fileName, string json)> built, string baseDir, string label, List<string> summary)
+        {
+            if (built.Count == 0) return;
+            if (m.partGroups != null)
+                foreach (var g in m.partGroups)
+                    if (g != null && g.name == token) { g.motions = WireMotions(g.motions, built, baseDir, label, summary); return; }
+            summary.Add(label + ": " + token + " 그룹이 없어 연결 못 함");
+        }
+
+        /// <summary>민감 부위(가슴/아래) 파츠 그룹인가 — Unapply가 이 그룹의 생성물만 푼다.</summary>
+        static bool IsSensitiveGroup(PartGroup g)
+            => g != null && (g.name == Vrm.VrmBoneGroups.Chest || g.name == Vrm.VrmBoneGroups.LowerBody);
+
+        /// <summary>
+        /// 로드 시 민감 부위 클립 보충 조건(스펙 2026-09-09 §5-1): Live2D이고, 대기/터치/반응 어느 목록에든 자동 생성물(oma_)이 있고
+        /// (= "만들기"를 누른 캐릭터), Chest 또는 LowerBody 그룹 motions에 자동 생성물이 하나도 없다. 삭제 버튼을 누른 뒤에는
+        /// 두 번째 조건이 거짓이 되어 다시 보충하지 않는다(만들기를 눌러야 생김).
+        /// </summary>
+        public static bool NeedsSensitiveTopUp(CharacterManifest m)
+        {
+            if (m == null || m.Kind == CharacterKind.Vrm) return false;
+            if (!HasOwnFiles(m.idleMotions) && !HasOwnFiles(m.touchMotions) && !HasOwnFiles(m.reactMotions)) return false;
+            bool chest = false, lower = false;
+            if (m.partGroups != null)
+                foreach (var g in m.partGroups)
+                {
+                    if (g == null) continue;
+                    if (g.name == Vrm.VrmBoneGroups.Chest) chest = HasOwnFiles(g.motions);
+                    else if (g.name == Vrm.VrmBoneGroups.LowerBody) lower = HasOwnFiles(g.motions);
+                }
+            return !chest || !lower;
         }
 
         /// <summary>

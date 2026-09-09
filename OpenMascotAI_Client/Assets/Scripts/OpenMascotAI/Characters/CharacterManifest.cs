@@ -169,6 +169,21 @@ namespace OpenMascotAI.Characters
             emotionImages = list.ToArray();
         }
 
+        /// <summary>파츠 그룹(이름)에 사용자가 지정한 드로어블 접두사가 하나라도 있는가 — 2D 민감 부위 자동 영역의
+        /// 활성 판정(스펙 2026-09-09 §3-3: 지정이 있으면 자동 영역을 끈다). 그룹이 없으면 false.</summary>
+        public bool HasDrawablePrefixes(string groupName)
+        {
+            if (partGroups == null || string.IsNullOrEmpty(groupName)) return false;
+            foreach (var g in partGroups)
+            {
+                if (g == null || g.name != groupName) continue;
+                if (g.drawableIdPrefixes == null) return false;
+                foreach (var p in g.drawableIdPrefixes) if (!string.IsNullOrEmpty(p)) return true;
+                return false;
+            }
+            return false;
+        }
+
         /// <summary>대기·터치·파츠 그룹이 참조하는 모션 파일 합집합(중복 제거, 순서 = 최초 등장).</summary>
         public List<string> AllMotionFiles()
         {
