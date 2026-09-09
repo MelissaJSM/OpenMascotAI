@@ -53,7 +53,7 @@ namespace OpenMascotAI.Characters.Tests
         }
 
         [Test]
-        public void PickBucket_FallsBackThroughMoodThenNeutralThenFlatList()
+        public void PickUnion_FallsBackThroughMoodThenNeutralThenFlatList()
         {
             var happy = new FakeClip { Name = "happy" };
             var neutral = new FakeClip { Name = "neutral" };
@@ -64,22 +64,11 @@ namespace OpenMascotAI.Characters.Tests
             set.DefaultIdleByMood["neutral"] = new List<IVrmMotionClip> { neutral };
             set.DefaultIdle.Add(flat);
 
-            Assert.AreSame(happy, set.PickBucket(null, set.DefaultIdleByMood, "happy", "neutral", set.DefaultIdle, () => 0, null));
-            Assert.AreSame(neutral, set.PickBucket(null, set.DefaultIdleByMood, "angry", "neutral", set.DefaultIdle, () => 0, null), "빈 감정 → neutral");
+            Assert.AreSame(happy, set.PickUnion(null, set.DefaultIdleByMood, "happy", "neutral", set.DefaultIdle, null, () => 0, null, out _));
+            Assert.AreSame(neutral, set.PickUnion(null, set.DefaultIdleByMood, "angry", "neutral", set.DefaultIdle, null, () => 0, null, out _), "빈 감정 → neutral");
 
             set.DefaultIdleByMood.Remove("neutral");
-            Assert.AreSame(flat, set.PickBucket(null, set.DefaultIdleByMood, "angry", "neutral", set.DefaultIdle, () => 0, null), "neutral도 없으면 전체 목록");
-        }
-
-        [Test]
-        public void PickBucket_PrefersManifestListOverDefaults()
-        {
-            var manifest = new FakeClip { Name = "m" };
-            var mood = new FakeClip { Name = "mood" };
-            var set = new VrmMotionSet();
-            set.Clips["m.vrma"] = manifest;
-            set.DefaultIdleByMood["happy"] = new List<IVrmMotionClip> { mood };
-            Assert.AreSame(manifest, set.PickBucket(new[] { "m.vrma" }, set.DefaultIdleByMood, "happy", "neutral", set.DefaultIdle, () => 0, null));
+            Assert.AreSame(flat, set.PickUnion(null, set.DefaultIdleByMood, "angry", "neutral", set.DefaultIdle, null, () => 0, null, out _), "neutral도 없으면 전체 목록");
         }
 
         [Test]
@@ -155,7 +144,7 @@ namespace OpenMascotAI.Characters.Tests
         // 그래서 반전 판단은 "무엇을 만졌나"가 아니라 "클립을 실제로 어디서 골랐나"로 해야 한다.
 
         [Test]
-        public void PickBucket_ReportsTheBucketItActuallyPickedFrom()
+        public void PickUnion_ReportsTheBucketItActuallyPickedFrom()
         {
             var arm = new FakeClip { Name = "arm" };
             var general = new FakeClip { Name = "general" };
@@ -163,38 +152,38 @@ namespace OpenMascotAI.Characters.Tests
             set.DefaultTouchByPart["arm"] = new List<IVrmMotionClip> { arm };
             set.DefaultTouchByPart["general"] = new List<IVrmMotionClip> { general };
 
-            Assert.AreSame(arm, set.PickBucket(null, set.DefaultTouchByPart, "arm", "general", set.DefaultTouch, () => 0, null, out var s1));
+            Assert.AreSame(arm, set.PickUnion(null, set.DefaultTouchByPart, "arm", "general", set.DefaultTouch, null, () => 0, null, out var s1));
             Assert.AreEqual("arm", s1);
 
             // arm 폴더가 비면 general로 흘러간다 — 출처도 general이어야 한다(요청한 arm이 아니라).
             set.DefaultTouchByPart["arm"].Clear();
-            Assert.AreSame(general, set.PickBucket(null, set.DefaultTouchByPart, "arm", "general", set.DefaultTouch, () => 0, null, out var s2));
+            Assert.AreSame(general, set.PickUnion(null, set.DefaultTouchByPart, "arm", "general", set.DefaultTouch, null, () => 0, null, out var s2));
             Assert.AreEqual("general", s2, "폴백으로 흘러갔는데 요청 버킷을 출처라고 하면 반대쪽 팔이 움직인다");
         }
 
         [Test]
-        public void PickBucket_FlatFallbackAndManifestList_AreNotLeftAuthoredBuckets()
+        public void PickUnion_FlatFallbackAndManifestList_AreNotLeftAuthoredBuckets()
         {
             var flat = new FakeClip { Name = "flat" };
             var manifest = new FakeClip { Name = "m" };
             var set = new VrmMotionSet();
             set.DefaultTouch.Add(flat);
 
-            Assert.AreSame(flat, set.PickBucket(null, set.DefaultTouchByPart, "arm", "general", set.DefaultTouch, () => 0, null, out var sFlat));
+            Assert.AreSame(flat, set.PickUnion(null, set.DefaultTouchByPart, "arm", "general", set.DefaultTouch, null, () => 0, null, out var sFlat));
             Assert.AreEqual(VrmMotionSet.SourceFlat, sFlat);
             CollectionAssert.DoesNotContain(DefaultVrmaScan.Parts, sFlat, "평탄 폴백 출처가 폴더 이름과 겹치면 안 된다");
 
             set.Clips["m.vrma"] = manifest;
-            Assert.AreSame(manifest, set.PickBucket(new[] { "m.vrma" }, set.DefaultTouchByPart, "arm", "general", set.DefaultTouch, () => 0, null, out var sMan));
+            Assert.AreSame(manifest, set.PickUnion(new[] { "m.vrma" }, set.DefaultTouchByPart, "arm", "general", set.DefaultTouch, null, () => 0, null, out var sMan));
             Assert.AreEqual(VrmMotionSet.SourceManifest, sMan);
             CollectionAssert.DoesNotContain(DefaultVrmaScan.Parts, sMan, "매니페스트 출처가 폴더 이름과 겹치면 안 된다");
         }
 
         [Test]
-        public void PickBucket_ReportsNullSource_WhenNothingIsAvailable()
+        public void PickUnion_ReportsNullSource_WhenNothingIsAvailable()
         {
             var set = new VrmMotionSet();
-            Assert.IsNull(set.PickBucket(null, set.DefaultTouchByPart, "arm", "general", set.DefaultTouch, () => 0, null, out var s));
+            Assert.IsNull(set.PickUnion(null, set.DefaultTouchByPart, "arm", "general", set.DefaultTouch, null, () => 0, null, out var s));
             Assert.IsNull(s);
         }
 

@@ -89,20 +89,20 @@ namespace OpenMascotAI.Characters.Tests
         }
 
         [Test]
-        public void PickStaged_PrefersStageThenCommonThenAll()
+        public void PickSensitiveUnion_PrefersStageThenCommon_AndStopsThere()
         {
             var set = new OpenMascotAI.Characters.Vrm.Motion.VrmMotionSet();
             var s0 = new FakeClip { Name = "s0_a.vrma" };
             var s2 = new FakeClip { Name = "s2_b.vrma" };
             var common = new FakeClip { Name = "plain.vrma" };
-            var pool = new System.Collections.Generic.List<OpenMascotAI.Characters.Vrm.Motion.IVrmMotionClip> { s0, s2, common };
-            Assert.AreSame(s0, set.PickStaged(pool, 0, () => 0, null));
-            Assert.AreSame(s2, set.PickStaged(pool, 2, () => 0, null));
-            // 단계 1 클립이 없다 → 공용(접두사 없음)으로
-            Assert.AreSame(common, set.PickStaged(pool, 1, () => 0, null));
-            // 공용도 없다 → 전체에서
-            var onlyStaged = new System.Collections.Generic.List<OpenMascotAI.Characters.Vrm.Motion.IVrmMotionClip> { s0, s2 };
-            Assert.AreSame(s0, set.PickStaged(onlyStaged, 1, () => 0, null));
+            set.DefaultTouchByPart["chest"] = new System.Collections.Generic.List<OpenMascotAI.Characters.Vrm.Motion.IVrmMotionClip> { s0, s2, common };
+            Assert.AreSame(s0, set.PickSensitiveUnion(null, "chest", 0, null, () => 0, null));
+            Assert.AreSame(s2, set.PickSensitiveUnion(null, "chest", 2, null, () => 0, null));
+            // 단계 1 클립이 없다 → 공용(단계 토큰 없음)으로
+            Assert.AreSame(common, set.PickSensitiveUnion(null, "chest", 1, null, () => 0, null));
+            // 공용도 없으면 여기서 끝 — 다른 단계 클립을 억지로 끌어오지 않는다(스펙 2026-09-09 §4-2, 끄덕 폴백은 호출부).
+            set.DefaultTouchByPart["chest"] = new System.Collections.Generic.List<OpenMascotAI.Characters.Vrm.Motion.IVrmMotionClip> { s0, s2 };
+            Assert.IsNull(set.PickSensitiveUnion(null, "chest", 1, null, () => 0, null));
         }
 
         [Test]

@@ -101,16 +101,16 @@ namespace OpenMascotAI.Characters.Tests
         }
 
         [Test]
-        public void LoadRoutine_PickBucketDegradesGracefully_WhileStillLoading()
+        public void LoadRoutine_PickUnionDegradesGracefully_WhileStillLoading()
         {
             var e = Routine(new List<string>());
             var set = _set;
             // 클립 0개: 매니페스트 목록 → 버킷 → 폴백 버킷 → 평탄 목록이 전부 비어도 예외 없이 null.
-            Assert.IsNull(set.PickBucket(new[] { "없음.vrma" }, set.DefaultIdleByMood, "happy", "neutral", set.DefaultIdle, () => 0, null));
-            Assert.IsNull(set.PickBucket(null, set.DefaultTouchByPart, "head", "general", set.DefaultTouch, () => 0, null));
+            Assert.IsNull(set.PickUnion(new[] { "없음.vrma" }, set.DefaultIdleByMood, "happy", "neutral", set.DefaultIdle, null, () => 0, null, out _));
+            Assert.IsNull(set.PickUnion(null, set.DefaultTouchByPart, "head", "general", set.DefaultTouch, null, () => 0, null, out _));
             e.MoveNext();
             // 1개 실린 뒤에는 head 버킷이 바로 후보가 된다.
-            Assert.IsNotNull(set.PickBucket(null, set.DefaultTouchByPart, "head", "general", set.DefaultTouch, () => 0, null));
+            Assert.IsNotNull(set.PickUnion(null, set.DefaultTouchByPart, "head", "general", set.DefaultTouch, null, () => 0, null, out _));
         }
 
         [Test]

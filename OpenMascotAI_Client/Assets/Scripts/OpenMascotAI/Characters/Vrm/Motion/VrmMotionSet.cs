@@ -46,43 +46,17 @@ namespace OpenMascotAI.Characters.Vrm.Motion
         }
 
         /// <summary>
-        /// 단계별 픽(스펙 2026-08-28 §4): 해당 단계(sN_ 접두사) 후보 → 없으면 공용(단계 토큰 없음) → 그것도 없으면 전체.
-        /// 사용자 매니페스트 클립엔 단계 개념이 없으므로 이 메서드는 기본 세트 버킷에만 쓴다 — 다만 DefaultVrmaScan.StageOfName은
-        /// 접두사 외에 파일명 중간의 "_sN_" 토큰(2D 자동 생성물 규약, 스펙 2026-09-09 §4-2)도 단계로 읽으므로, 사용자가 넣은
-        /// .vrma 이름에 "_s1_"이 들어 있으면 그 클립도 해당 단계 전용으로 묶인다.
-        /// </summary>
-        public IVrmMotionClip PickStaged(List<IVrmMotionClip> pool, int stage, Func<int> randIndex, IVrmMotionClip exclude)
-        {
-            if (pool == null || pool.Count == 0) return null;
-            var staged = new List<IVrmMotionClip>();
-            var common = new List<IVrmMotionClip>();
-            foreach (var c in pool)
-            {
-                int s = DefaultVrmaScan.StageOfName(c.Name);
-                if (s == stage) staged.Add(c);
-                else if (s < 0) common.Add(c);
-            }
-            var candidates = staged.Count > 0 ? staged : common.Count > 0 ? common : pool;
-            return Pick(null, candidates, randIndex, exclude);
-        }
-
-        /// <summary>
-        /// 클립을 매니페스트 목록에서 골랐을 때 <see cref="PickBucket(string[],Dictionary{string,List{IVrmMotionClip}},string,string,List{IVrmMotionClip},Func{int},IVrmMotionClip,out string)"/>이 돌려주는 출처.
+        /// 클립을 매니페스트 목록에서 골랐을 때 <see cref="PickUnion"/>이 돌려주는 출처.
         /// 버킷 이름과 절대 겹치지 않게 폴더 어휘(DefaultVrmaScan.Parts/Moods) 밖의 값을 쓴다.
         /// </summary>
         public const string SourceManifest = "(manifest)";
         /// <summary>버킷을 하나도 못 찾아 평탄 폴백 목록에서 골랐을 때의 출처.</summary>
         public const string SourceFlat = "(flat)";
 
-        /// <summary>출처를 묻지 않는 호출부용(대기 모션 등 — 미러링과 무관한 경로).</summary>
-        public IVrmMotionClip PickBucket(string[] files, Dictionary<string, List<IVrmMotionClip>> byBucket,
-                                         string bucket, string fallbackBucket, List<IVrmMotionClip> flatDefaults,
-                                         Func<int> randIndex, IVrmMotionClip exclude)
-            => PickBucket(files, byBucket, bucket, fallbackBucket, flatDefaults, randIndex, exclude, out _);
-
         /// <summary>
-        /// 버킷 폴백 체인(스펙 §3): 매니페스트 목록 → byBucket[bucket] → byBucket[fallbackBucket] → flatDefaults.
-        /// 각 단계에서 후보가 비어 있으면 다음으로 흘러간다 — 폴더가 비어 있어도 항상 무언가 재생된다.
+        /// 합집합 픽(스펙 2026-09-09 모션 체크리스트 §4-2): 목록의 로드된 클립 ∪ 요청 버킷의 켜진 내장 클립을 한 풀로 섞는다.
+        /// 풀이 비면 폴백 버킷의 켜진 내장 → 평탄 목록의 켜진 내장으로 흘러간다 — 체크가 남아 있는 한 항상 무언가 재생된다.
+        /// 전부 비면 null(재생 없음).
         ///
         /// source는 "실제로 어느 단계에서 골랐는가"다. 요청한 bucket이 아니라 <b>고른 곳</b>을 돌려준다는 게
         /// 핵심이다 — 저작 규약(왼쪽 기준 저작인가)은 폴더에 붙어 있지 요청에 붙어 있지 않기 때문이다.
@@ -90,35 +64,9 @@ namespace OpenMascotAI.Characters.Vrm.Motion
         /// 목록)은 그렇지 않으므로, 오른쪽 접촉의 미러링 여부는 이 값으로만 판단해야 한다
         /// (VrmBoneGroups.ShouldMirrorTouch). arm 버킷이 비어 general로 흘러간 순간
         /// 요청 기준으로 뒤집으면 반대쪽 팔이 움직인다. 못 고르면 source는 null.
-        /// </summary>
-        public IVrmMotionClip PickBucket(string[] files, Dictionary<string, List<IVrmMotionClip>> byBucket,
-                                         string bucket, string fallbackBucket, List<IVrmMotionClip> flatDefaults,
-                                         Func<int> randIndex, IVrmMotionClip exclude, out string source)
-        {
-            var fromManifest = Pick(files, null, randIndex, exclude);
-            if (fromManifest != null) { source = SourceManifest; return fromManifest; }
-            if (byBucket != null)
-            {
-                if (!string.IsNullOrEmpty(bucket) && byBucket.TryGetValue(bucket, out var a) && a.Count > 0)
-                {
-                    var c = Pick(null, a, randIndex, exclude);
-                    if (c != null) { source = bucket; return c; }
-                }
-                if (!string.IsNullOrEmpty(fallbackBucket) && byBucket.TryGetValue(fallbackBucket, out var b) && b.Count > 0)
-                {
-                    var c = Pick(null, b, randIndex, exclude);
-                    if (c != null) { source = fallbackBucket; return c; }
-                }
-            }
-            var flat = Pick(null, flatDefaults, randIndex, exclude);
-            source = flat != null ? SourceFlat : null;
-            return flat;
-        }
-
-        /// <summary>
-        /// 합집합 픽(스펙 2026-09-09 모션 체크리스트 §4-2): 목록의 로드된 클립 ∪ 요청 버킷의 켜진 내장 클립을 한 풀로 섞는다.
-        /// 풀이 비면 폴백 버킷의 켜진 내장 → 평탄 목록의 켜진 내장. 전부 비면 null. source = 매니페스트 클립이면 SourceManifest,
-        /// 아니면 고른 버킷 이름(미러링 판정 규약은 PickBucket과 같다).
+        ///
+        /// 1순위 풀은 매니페스트와 내장이 섞여 있으므로 source는 고른 클립이 매니페스트 것이냐로 갈린다
+        /// (SourceManifest ↔ 버킷 이름) — 매니페스트 .vrma는 왼쪽 기준 저작을 약속하지 않으니 반전 대상이 아니다.
         /// </summary>
         public IVrmMotionClip PickUnion(string[] files, Dictionary<string, List<IVrmMotionClip>> byBucket, string bucket, string fallbackBucket,
                                         List<IVrmMotionClip> flatDefaults, string[] builtinDisabled, Func<int> randIndex, IVrmMotionClip exclude, out string source)
@@ -186,7 +134,7 @@ namespace OpenMascotAI.Characters.Vrm.Motion
         /// 최소 슬라이스이며 2개씩 묶으면 최악 프레임이 곧바로 두 배가 된다. 목표는 총 시간 단축이 아니라
         /// 프레임 끊김 제거이므로 1개로 고정한다(카탈로그가 커져도 최악 프레임은 그대로, 프레임 수만 는다).
         ///
-        /// 로드 순서는 급한 순: 매니페스트 목록(사용자가 지정 — PickBucket의 1순위) → touch(찌르면 그 즉시 필요)
+        /// 로드 순서는 급한 순: 매니페스트 목록(사용자가 지정 — PickUnion의 매니페스트 후보) → touch(찌르면 그 즉시 필요)
         /// → idle(대기 타이머라 수 초 뒤) → react(감정 전환이라 응답이 와야 하므로 한참 뒤).
         ///
         /// diagnostics의 "로드 N ms"는 프레임 사이 대기를 뺀 실작업 시간이다 — 동기 시절 값과 그대로 비교된다.

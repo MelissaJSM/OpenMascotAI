@@ -201,7 +201,7 @@ namespace OpenMascotAI.Characters.AutoGen
         }
 
         /// <summary>
-        /// 2D 민감 부위 단계 픽(스펙 2026-09-09 §4-2) — Vrm.Motion.VrmMotionSet.PickStaged와 같은 순서:
+        /// 2D 민감 부위 단계 픽(스펙 2026-09-09 §4-2) — 3D의 VrmMotionSet.PickSensitiveUnion과 같은 순서:
         /// 요청 단계(파일명 sN_/_sN_) → 단계 없는 파일(원작자 등) → 전체. 후보가 둘 이상이면 exclude(직전 재생)를 피한다.
         /// rand는 음이 아닌 정수를 주는 함수(EmotialController.Rand) — null이면 첫 후보.
         /// </summary>

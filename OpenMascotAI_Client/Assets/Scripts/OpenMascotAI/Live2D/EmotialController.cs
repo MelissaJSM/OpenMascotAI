@@ -186,11 +186,10 @@ namespace OpenMascotAI.Live2D
         IVrmMotionClip PickLoadingLoop()
         {
             var set = _character.VrmMotions;
-            if (set != null && set.DefaultReactByMood.TryGetValue("loading", out var pool) && pool.Count > 0)
-            {
-                var clip = set.Pick(null, pool, Rand);
-                if (clip != null) return clip;
-            }
+            // 반응과 같은 합집합 규칙(스펙 2026-09-09 모션 체크리스트 §4-2) — 체크한 반응 파일 ∪ 켜진 내장 react/loading.
+            var clip = set?.PickUnion(_character.Manifest?.reactMotions, set.DefaultReactByMood, "loading", null, null,
+                                      _character.Manifest?.builtinDisabled, Rand, null, out _);
+            if (clip != null) return clip;
             _noLoadingClips = true;
             return null;
         }
@@ -369,17 +368,16 @@ namespace OpenMascotAI.Live2D
                     _moodBucket = mood;
                     StopLoadingLoop();   // 로딩 루프가 걸려 있었다면 먼저 멈춘다 — 안 그러면 이후 모든 감정 반응이 막힌다
 
-                    // 전환 순간 반응(스펙 §7). react 풀이 비어 있으면 재생하지 않는다 — 표정만 바뀐다.
+                    // 전환 순간 반응(스펙 §7 + 2026-09-09 모션 체크리스트 §4-2): 매니페스트 반응 목록의 체크 파일 ∪
+                    // 켜진 내장 react/<mood>. 비면 표정만 바뀐다.
                     var set = _character.VrmMotions;
-                    if (set != null && set.DefaultReactByMood.TryGetValue(mood, out var pool) && pool.Count > 0)
+                    var rclip = set?.PickUnion(_character.Manifest?.reactMotions, set.DefaultReactByMood, mood, null, null,
+                                               _character.Manifest?.builtinDisabled, Rand, null, out _);
+                    if (rclip != null)
                     {
-                        var rclip = set.Pick(null, pool, Rand);
-                        if (rclip != null)
-                        {
-                            bool loop = mood == "loading";   // 로딩만 루프 — 대기가 몇 초든 계속 움직인다
-                            _character.VrmDriver.PlayMotion(rclip, VrmMotionPriority.Normal, loop, VariedSpeed(), VariedAmplitude());
-                            if (loop) { _loadingLoopClip = rclip; _loadingReviveAt = 0f; }
-                        }
+                        bool loop = mood == "loading";   // 로딩만 루프 — 대기가 몇 초든 계속 움직인다
+                        _character.VrmDriver.PlayMotion(rclip, VrmMotionPriority.Normal, loop, VariedSpeed(), VariedAmplitude());
+                        if (loop) { _loadingLoopClip = rclip; _loadingReviveAt = 0f; }
                     }
                 }
             }

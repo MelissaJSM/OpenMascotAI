@@ -61,13 +61,13 @@ namespace OpenMascotAI.Characters.Vrm
         /// 저작돼 있다 — 뒤집어 재생하면 만진 오른팔은 가만있고 왼팔이 흔들린다.
         ///
         /// 그래서 판단 근거는 "무엇을 만졌나(요청 버킷)"가 아니라 "클립을 실제로 어디서 골랐나"다
-        /// (VrmMotionSet.PickBucket의 out source). arm 폴더가 비어 general로 흘러가도 이 함수는
+        /// (VrmMotionSet.PickUnion의 out source). arm 폴더가 비어 general로 흘러가도 이 함수는
         /// 반전하지 않으므로, 폴더가 비는 순간 반대쪽 팔이 움직이는 잠복 결함이 성립하지 않는다.
         ///
         /// EmotialController(Assembly-CSharp)는 테스트 어셈블리에서 참조할 수 없으므로,
         /// TouchFolderOf·DefaultVrmaScan.MoodBucketOf와 같은 선례로 판단 자체를 여기에 둔다.
         /// </summary>
-        /// <param name="sourceBucket">PickBucket이 돌려준 출처(버킷 이름 또는 VrmMotionSet.Source*).</param>
+        /// <param name="sourceBucket">PickUnion이 돌려준 출처(버킷 이름 또는 VrmMotionSet.Source*).</param>
         /// <param name="partId">만진 파츠 ID.</param>
         public static bool ShouldMirrorTouch(string sourceBucket, string partId)
             => IsRightSide(partId)
