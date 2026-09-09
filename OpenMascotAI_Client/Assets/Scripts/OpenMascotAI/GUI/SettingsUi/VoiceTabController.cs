@@ -265,13 +265,16 @@ namespace OpenMascotAI.GUI.SettingsUi
             SetButtonsFrom(s);
         }
 
-        /// <summary>서버 상태 하나로 세 버튼의 조작 가능 여부를 정한다 — 상태 갱신과 흐름 종료가 같은 규칙을 쓴다.</summary>
+        /// <summary>
+        /// 서버 상태 하나로 세 버튼의 조작 가능 여부와 등록 버튼 문구를 정한다 — 상태 갱신과 흐름 종료가 같은 규칙(SpeakerCardButtons)을 쓴다.
+        /// 등록됨이면 등록 버튼은 "등록 완료"로 잠긴다(스펙 §4-2) — 다시 등록하려면 삭제부터.
+        /// </summary>
         void SetButtonsFrom(AsrStatusResponse s)
         {
-            bool ready = s != null && s.speaker_ready;
-            SetButtons(enroll: ready,
-                       delete: s != null && (s.speaker_enrolled || s.speaker_stale),
-                       calibrate: s != null && s.speaker_enrolled && ready);
+            var b = SpeakerCardButtons.Derive(s == null ? (SpeakerCardButtons.Status?)null
+                : new SpeakerCardButtons.Status(s.speaker_ready, s.speaker_enrolled, s.speaker_stale));
+            SetButtons(b.Enroll, b.Delete, b.Calibrate);
+            SetButtonLabel(_enrollBtn, b.EnrollLabel);
         }
 
         void SetButtons(bool enroll, bool delete, bool calibrate)
@@ -448,14 +451,16 @@ namespace OpenMascotAI.GUI.SettingsUi
             _busy = false; _session = null; _retries = null; _calibrating = false;
             ShowWave(false);
             if (_sampler != null) _sampler.Cancel();
-            SetButtonLabel(_enrollBtn, "등록"); SetButtonLabel(_calibrateBtn, "보정");
+            // 버튼은 아래 재조회 응답이 정한다(등록 성공 직후엔 "등록 완료"로 잠긴다) — 응답 전까지 셋 다 닫아 "취소" 문구로 새 흐름이 시작되는 틈을 없앤다.
+            SetButtons(false, false, false);
+            SetButtonLabel(_enrollBtn, SpeakerCardButtons.LabelEnroll); SetButtonLabel(_calibrateBtn, "보정");
             SetStatus(statusText);
             if (_server == null) return;
             _server.RequestAsrStatus(s =>
             {
                 if (_busy) return;   // 그 사이 새 흐름이 시작됐다면 버튼은 그쪽 것이다
                 SpeakerStatusCache.Apply(s);
-                SetButtonsFrom(s);   // 완료 문구는 남기고 버튼 상태만 갱신
+                SetButtonsFrom(s);   // 완료 문구는 남기고 버튼 상태·문구만 갱신
             });
         }
 
