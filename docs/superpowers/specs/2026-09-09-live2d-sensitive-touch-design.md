@@ -109,7 +109,7 @@ pick 모드에서 토큰을 드로어블 접두사로 기록하면 안 된다. `
 ### 4-3. 연결 (`Live2DAutoSet.Apply` / `Unapply`)
 
 - `Apply`: `SensitiveChest` → Chest 그룹 `motions`, `SensitiveLower` → LowerBody 그룹 `motions`에 `WireMotions`와 같은 규칙으로 연결(비어 있거나 oma_만 있을 때 채움/갱신, 원작자 파일은 유지·덧붙임). 요약 줄 "가슴 반응 3개 ← …".
-- `Unapply`: 두 그룹 `motions`에서 oma_ 항목을 제거한다. `DeleteOwnFiles` 호출부는 두 그룹 파일도 목록에 넣는다.
+- `Unapply`: 두 그룹 `motions`에서 oma_ 항목도 제거한다(요약 줄 "가슴/아래 반응 N개 연결 해제"). 파일 삭제는 기존처럼 폴더 스캔(`CharacterLibrary.RelativeFiles`) 기반이라 새 6파일도 자동으로 포함된다 — 호출부 변경 없음. 삭제 후에는 §5-1 조건 2가 거짓이 되어 다음 로드에 보충되지 않는다(의도: "만들기"를 눌러야 다시 생김).
 - 매핑 창 "만들기"는 인자만 추가되고 흐름은 그대로(전부 생성 → WriteAll → Apply → 저장 → Rebuild).
 
 ### 4-4. 재생 (`EmotialController.PlayTouch`, 2D 분기)
