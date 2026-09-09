@@ -12,7 +12,9 @@ def test_build_report_attaches_roles_and_auto():
     rep = gpu_report.build_report(gpus, reqs)
     assert rep["auto_roles"] == ["TTS"]
     assert rep["gpus"][0]["gpu_roles"] == ["LLM"] and rep["gpus"][1]["gpu_roles"] == []
-    assert rep["gpus"][0]["gpu_load"] == 5 and rep["gpus"][1]["gpu_load"] is None
+    assert rep["gpus"][0]["gpu_load"] == 5
+    assert rep["gpus"][1]["gpu_load"] == -1 and rep["gpus"][1]["gpu_used"] == -1   # None → -1 (JsonUtility null=0 함정)
+    assert gpus[1]["gpu_load"] is None                 # 입력은 그대로
     assert rep["gpus"][0]["gpu_name"] == "A"          # 기존 필드 유지(구 클라이언트 호환)
     assert gpus[0].get("gpu_roles") is None            # 입력 dict를 변형하지 않는다
 
