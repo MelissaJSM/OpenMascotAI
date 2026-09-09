@@ -31,6 +31,20 @@ namespace OpenMascotAI.Characters.Motion
         /// <summary>클립이 없을 때의 절차 반응 시작(비틀림·도리도리·얼굴·홍조 전부 — 클립이 있으면 호출하지 않는다).</summary>
         public void StartTouchReaction(int stage) { _touch.Start(stage, Time.time); }
 
+        /// <summary>직전 프레임에 AddRole로 더한 실제 델타 — 드라이버(순서 100)는 파라미터 저장소(150)보다 앞이라 덧셈이 스냅샷에 실려
+        /// 다음 프레임에 누적된다. 매 프레임 먼저 되돌리고 다시 더해 멱등하게 만든다(스펙 2026-09-09 §6, 리뷰 반영).</summary>
+        readonly Dictionary<CubismParameter, float> _appliedTouch = new Dictionary<CubismParameter, float>();
+        bool _touchWasActive;
+
+        void RevertAppliedTouch()
+        {
+            foreach (var kv in _appliedTouch) if (kv.Key != null) kv.Key.Value -= kv.Value;
+            _appliedTouch.Clear();
+        }
+
+        // 100 = 기존 CubismFadeController 자리. CubismParameterStore(150)가 이 뒤에서 값을 저장하고 다음 프레임
+        // CubismModel.OnModelUpdate가 그 스냅샷을 복원하므로, 여기서 한 덧셈은 되돌리지 않으면 프레임마다 쌓인다
+        // (한쪽 방향인 눈썹·입꼬리는 클립도 덮어쓰지 않아 몇 프레임 만에 포화) — RevertAppliedTouch가 그 짝이다.
         public int ExecutionOrder => CubismUpdateExecutionOrder.CubismFadeController;
         public bool NeedsUpdateOnEditing => false;
         public bool HasUpdateController { get; set; }
@@ -54,6 +68,8 @@ namespace OpenMascotAI.Characters.Motion
         {
             Player.StopAll();
             _touch.Stop();
+            _appliedTouch.Clear();
+            _touchWasActive = false;
             _touchRoles = null;
             _params = null;
             _parts = null;
@@ -63,9 +79,11 @@ namespace OpenMascotAI.Characters.Motion
         public void OnLateUpdate()
         {
             if (_params == null) return;
+            RevertAppliedTouch();     // 직전 프레임 오프셋을 먼저 지운다 — 뒤따르는 클립 기록이 깨끗한 기준 위에 얹힌다
             Player.Update(Time.time, this);
 
-            if (_touch.IsActive(Time.time) && _touchRoles != null)
+            bool touchActive = _touch.IsActive(Time.time) && _touchRoles != null;
+            if (touchActive)
             {
                 var o = _touch.Sample(Time.time);
                 AddRole(Live2DRole.BodyX, o.BodyX); AddRole(Live2DRole.BodyZ, o.BodyZ);
@@ -76,13 +94,22 @@ namespace OpenMascotAI.Characters.Motion
                 // 홍조는 덮어쓰기(모션과 합산하면 1을 넘는다) — 2단계는 쓰지 않는다
                 if (o.CheekActive) SetRole(Live2DRole.Cheek, o.Cheek);
             }
+            else if (_touchWasActive)
+            {
+                // 덮어쓴 홍조는 되돌리기 대상이 아니라 스냅샷에 그대로 남는다 — 반응이 끝난 첫 프레임에 한 번만 기본값으로
+                SetRole(Live2DRole.Cheek, 0f);
+            }
+            _touchWasActive = touchActive;
         }
 
         /// <summary>정규화 오프셋(−1..+1)을 파라미터 범위(기본값 기준 반폭)로 환산해 더한다. 역할·파라미터가 없으면 조용히 생략.</summary>
         void AddRole(Live2DRole role, float f)
         {
             if (_params == null || _touchRoles == null || !_touchRoles.TryGetValue(role, out var d) || !_params.TryGetValue(d.Id, out var p)) return;
-            p.Value += f >= 0f ? f * (d.Max - d.Default) : f * (d.Default - d.Min);
+            float delta = f >= 0f ? f * (d.Max - d.Default) : f * (d.Default - d.Min);
+            p.Value += delta;
+            // 같은 파라미터에 두 역할이 걸릴 수도 있으니 프레임 안에서 누적해 둔다(되돌릴 총량)
+            _appliedTouch[p] = _appliedTouch.TryGetValue(p, out var prev) ? prev + delta : delta;
         }
 
         void SetRole(Live2DRole role, float f)

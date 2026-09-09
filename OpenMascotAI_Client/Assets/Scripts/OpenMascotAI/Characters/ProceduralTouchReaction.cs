@@ -11,6 +11,8 @@ namespace OpenMascotAI.Characters
     {
         public const float Duration = 1.8f;      // 초 — 채널 공통 수명
         const float TwistFreq = 3.2f;            // Hz — 움찔거림 주기
+        const float BodyXWeight = 0.35f, BodyZWeight = 0.2f, HeadZWeight = 0.25f;   // 비틀림 진동의 채널별 정규화 배분
+        const float HeadXTwistCoupling = 0.1f;   // 머리 X는 도리도리가 주역 — 2단계 최대 0.9 + 0.08 < 정규화 상한 1
         const float ShakeStart = 0.15f;          // 초 — 도리도리 시작
         const float CheekRise = 0.15f;           // 초 — 홍조 도달
         const float CheekFall = 0.4f;            // 초 — 끝나기 전 소거 구간
@@ -60,8 +62,8 @@ namespace OpenMascotAI.Characters
             float fall = t > Duration - CheekFall ? (Duration - t) / CheekFall : 1f;
             float cheek = cheekActive ? rise * fall : 0f;
 
-            // 머리 X는 도리도리가 주역 — 비틀림은 0.1배만 얹는다(2단계 최대 진폭 0.9 + 0.08 < 정규화 상한 1).
-            return new Offsets(0.35f * osc, 0.2f * osc, shake + 0.1f * osc, 0.25f * osc, brow, mouth, cheek, cheekActive);
+            return new Offsets(BodyXWeight * osc, BodyZWeight * osc, shake + HeadXTwistCoupling * osc, HeadZWeight * osc,
+                               brow, mouth, cheek, cheekActive);
         }
     }
 }
