@@ -156,7 +156,9 @@ namespace OpenMascotAI.GUI.SettingsUi
             else _boundsText.text = DebugTabModel.Dash;
 
             // 에디터에서는 창 집중 모드가 무의미(TransparentApp 창 로직이 컴파일 제외) → "—"
-            _focus.text = DebugTabModel.FormatFocus(_app != null && !Application.isEditor ? _app.IsProgramFocus : (bool?)null);
+            var idle = IdleRenderController.Instance;
+            _focus.text = DebugTabModel.FormatFocus(_app != null && !Application.isEditor ? _app.IsProgramFocus : (bool?)null,
+                                                    idle != null ? OpenMascotAI.Settings.IdleRenderRules.Describe(idle.Throttled) : null);
             Vector2 m = Input.mousePosition;   // Legacy Input — 투명 창 호환(ClickThroughController와 동일)
             string part = null;
             bool on = _hit != null && _hit.TryHitPart(m, out part);   // 반환값 = 캐릭터 위 여부(히트 판정 1회)
@@ -306,6 +308,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             if (PerfProbe.LastCharacterLoad != null) sb.Append(PerfProbe.LastCharacterLoad.Render()).Append('\n');
             if (PerfProbe.LastCapture != null) sb.Append(PerfProbe.RenderCapture(PerfProbe.LastCapture)).Append(" (alloc=새 할당 바이트: 보통 JPG만, 버퍼 재할당 시 포함 · encode@=JPG 인코딩 스레드)").Append('\n');
             sb.Append(ObserveStatusLine());
+            if (TransparentApp.SelfCheckReport != null) sb.Append('\n').Append(TransparentApp.SelfCheckReport);
             _measureResult = sb.ToString();
             foreach (var line in _measureResult.Split('\n')) if (line.Length > 0) DebugLog.Verbose("[Perf] " + line);
             PaintMeasure();

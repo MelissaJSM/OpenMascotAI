@@ -109,6 +109,9 @@ namespace OpenMascotAI.GUI
                 Debug.LogError("[UiBootstrap] TransparentApp 없음 — 클릭스루 비활성 (에디터에선 정상)");
             var snipping = gm.SnippingOverlay;
             clickThrough.SnippingOverlayRoot = snipping != null ? snipping.overlayRoot : null;
+            // 유휴 렌더 절감(2026-09-10 투명화 검토 권장 2) — 윈도우 집중 모드·창 없음·답변 없음이면 렌더를 ~30fps로.
+            var idleRender = host.AddComponent<IdleRenderController>();
+            idleRender.App = gm.TransparentApp; idleRender.Panels = gm.PanelManager; idleRender.Server = gm.ServerClient;
 
             // CanvasGroup은 T6이 구웠지만(입력창·상태등·창 2종), Register가 등록 시점에
             // 1회만 캐시하므로 결손 시 페이드 아웃 판정(alpha<0.5)이 영구히 죽는다.

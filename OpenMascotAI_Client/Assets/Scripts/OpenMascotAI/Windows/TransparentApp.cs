@@ -41,6 +41,9 @@ namespace OpenMascotAI.Windows
         [DllImport("Dwmapi.dll")]
         public static extern uint DwmExtendFrameIntoClientArea(IntPtr hWnd, ref Margins margins);
 
+        [DllImport("Dwmapi.dll")]
+        static extern int DwmIsCompositionEnabled(out bool enabled);
+
         // 🔥 [핵심 추가] 창을 숨기기 위한 ShowWindow API
         [DllImport("user32.dll")]
         public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
@@ -128,6 +131,10 @@ namespace OpenMascotAI.Windows
         /// <summary>디버그 탭 표시용: true면 "프로그램 집중 모드"(클릭 가능), false면 "윈도우 집중 모드"(클릭 투과).</summary>
         public bool IsProgramFocus => _toggle;
 
+        /// <summary>기동 자가 점검 결과(TransparentWindowRules.SelfCheck) — 에디터에선 null. 디버그 탭·로그용.</summary>
+        public static string SelfCheckReport { get; private set; }
+        public static bool SelfCheckOk { get; private set; }
+
         #endregion
 
         #region Unity Lifecycle (유니티 생명주기)
@@ -161,11 +168,12 @@ namespace OpenMascotAI.Windows
             int screenHeight = Display.main.systemHeight;
 
             Margins margins = new Margins { LeftWidth = -1 };
-            DwmExtendFrameIntoClientArea(_hWnd, ref margins);
+            int dwmHr = unchecked((int)DwmExtendFrameIntoClientArea(_hWnd, ref margins));
             
             // 기동 순서 주의: 설치기(EnableToolWindow)가 Start보다 먼저 돌면
             // _toolWindow만 세워져 있으므로 여기서 합류한다.
             SetWindowLong(_hWnd, GwlExstyle, WsExLayered | ToolWindowFlag);
+            RunSelfCheck(dwmHr);
 
             bool hasTarget = !string.IsNullOrEmpty(S.Current.desktop.targetMonitor);
             if (hasTarget)
@@ -181,6 +189,23 @@ namespace OpenMascotAI.Windows
                 SetWindowPos(_hWnd, HwndTopmost, 0, 0, screenWidth, screenHeight, 0);
                 Screen.SetResolution(screenWidth, screenHeight, FullScreenMode.FullScreenWindow);
             }
+        }
+
+        /// <summary>
+        /// 투명 창 전제 자가 점검(2026-09-10 투명화 검토): D3D11 · DWM 확장 프레임 성공 · DWM 합성 켜짐 · WS_EX_LAYERED 적용.
+        /// 실패해도 기동은 계속한다 — 검은 전체화면 창이 "왜" 떴는지 로그·디버그 탭에서 알 수 있게만 한다.
+        /// 플립 모델 스왑체인 ON은 런타임에서 직접 못 읽지만(빌드 가드가 막는다) 그 경우 DWM이 알파를 무시하므로 증상은 같다.
+        /// </summary>
+        void RunSelfCheck(int dwmHr)
+        {
+            bool composition = false;
+            try { if (DwmIsCompositionEnabled(out var e) == 0) composition = e; } catch (Exception) { composition = false; }
+            uint ex = GetWindowLong(_hWnd, GwlExstyle);
+            SelfCheckOk = OpenMascotAI.Settings.TransparentWindowRules.SelfCheck(
+                (int)SystemInfo.graphicsDeviceType, dwmHr, composition, ex, out var report);
+            SelfCheckReport = report;
+            if (SelfCheckOk) DebugLog.Verbose("[TransparentApp] " + report);
+            else Debug.LogWarning("[TransparentApp] " + report + " — 투명화가 안 되면 Player Settings(D3D11 단독·DXGI 플립 모델 OFF)부터 확인");
         }
 
         // 🔥 [핵심 수정] 앱 종료 시 창을 먼저 숨긴 후 안전하게 스타일 복원
