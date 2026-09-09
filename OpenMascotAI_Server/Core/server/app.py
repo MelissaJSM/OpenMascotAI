@@ -60,6 +60,7 @@ logger = logging.getLogger("server.app")
 # ──────────────────────────────────────────────────────────────────────────────
 
 SERVER_IS_READY = False
+TTS_WARMUP_THREAD: Optional[threading.Thread] = None  # 백그라운드 TTS 워밍업(진단·테스트용 핸들)
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -116,6 +117,60 @@ def init_server_settings():
         pass
 
 
+def _warmup_core() -> None:
+    """준비 판정 전에 끝내야 하는 워밍업 — 토크나이저·감정분석기·LLM."""
+    # 1. 토크나이저 초기화 (llm_handler.py 쪽에 fix_mistral_regex=True 필요)
+    init_tokenizer()
+
+    # 2. 감정 분석기 워밍업
+    try:
+        analyze_emotion("테스트")
+    except Exception:
+        pass
+
+    # 3. LLM 워밍업 — 텍스트(채팅 슬롯 0) + 이미지(관찰 슬롯 1). 이미지 첫 요청의
+    #    비전 경로 초기화(셰이더 캐시 없을 때 실측 최대 19s)를 여기서 흡수한다. 실패는 llm_handler가 경고로 삼킨다.
+    warmup_llm()
+
+
+def _warmup_tts() -> None:
+    """TTS 첫 합성 비용(WebGPU 셰이더·참조 인코딩, 콜드 실측 5~11s) 흡수.
+    준비 판정을 붙잡지 않도록 백그라운드 스레드에서 돈다 — 그 사이 들어온 대화는
+    TTS 서버에서 워밍업 뒤에 줄을 설 뿐 워밍업이 없을 때보다 나빠지지 않는다."""
+    t0 = time.perf_counter()
+    try:
+        text_to_speech("아", "Neutral")
+        logger.info(f"TTS 워밍업 완료 ({time.perf_counter() - t0:.1f}s)")
+    except Exception as e:
+        logger.warning(f"⚠️ TTS 워밍업 실패({time.perf_counter() - t0:.1f}s): {e}")
+
+
+def _start_tts_warmup_thread() -> Optional[threading.Thread]:
+    if server_config.TTS.TTS_MODE == 0:
+        return None
+    t = threading.Thread(target=_warmup_tts, name="tts-warmup", daemon=True)
+    t.start()
+    return t
+
+
+async def run_startup_warmup() -> None:
+    """기동 워밍업. 코어(토크나이저·감정·LLM)가 끝나면 즉시 준비 완료로 올리고,
+    TTS 워밍업은 백그라운드로 넘긴다. 코어가 실패하면 TTS 워밍업은 시도하지 않는다."""
+    global SERVER_IS_READY, TTS_WARMUP_THREAD
+    is_ready = await wait_for_services(timeout=120)
+    core_ok = False
+    if is_ready:
+        try:
+            await asyncio.to_thread(_warmup_core)
+            core_ok = True
+        except Exception as e:
+            logger.warning(f"⚠️ Warm-up Failed: {e}")
+
+    SERVER_IS_READY = True
+    if core_ok:
+        TTS_WARMUP_THREAD = _start_tts_warmup_thread()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_server_settings()
@@ -123,40 +178,7 @@ async def lifespan(app: FastAPI):
     file_server_thread = threading.Thread(target=start_file_server, daemon=True)
     file_server_thread.start()
 
-    async def do_warmup():
-        global SERVER_IS_READY
-        is_ready = await wait_for_services(timeout=120)
-        if is_ready:
-            try:
-                def _run():
-                    # 1. 토크나이저 초기화 (llm_handler.py 쪽에 fix_mistral_regex=True 필요)
-                    init_tokenizer()
-
-                    # 2. 감정 분석기 워밍업
-                    try:
-                        analyze_emotion("테스트")
-                    except Exception:
-                        pass
-
-                    # 3. LLM 워밍업 — 텍스트(채팅 슬롯 0) + 이미지(관찰 슬롯 1). 이미지 첫 요청의
-                    #    비전 경로 초기화(셰이더 캐시 없을 때 실측 최대 19s)를 여기서 흡수한다. 실패는 llm_handler가 경고로 삼킨다.
-                    warmup_llm()
-
-                    # 4. TTS 서버 워밍업
-                    if server_config.TTS.TTS_MODE != 0:
-                        try:
-                            text_to_speech("아", "Neutral")
-                        except Exception:
-                            pass
-
-                await asyncio.to_thread(_run)
-            except Exception as e:
-                logger.warning(f"⚠️ Warm-up Failed: {e}")
-                pass
-
-        SERVER_IS_READY = True
-
-    asyncio.create_task(do_warmup())
+    asyncio.create_task(run_startup_warmup())
     hb_task = asyncio.create_task(heartbeat_loop())
     audio_cleanup_task = asyncio.create_task(audio_cleanup_loop())
     try:
