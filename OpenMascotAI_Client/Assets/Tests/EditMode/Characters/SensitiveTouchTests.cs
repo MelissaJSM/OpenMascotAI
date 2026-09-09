@@ -193,5 +193,18 @@ namespace OpenMascotAI.Characters.Tests
             Assert.Less(angry.Mouth, shy.Mouth, "2단계 입꼬리가 더 내려간다");
             Assert.IsFalse(angry.CheekActive, "2단계는 홍조를 쓰지 않는다");
         }
+
+        [Test]
+        public void ProceduralReaction_RestartAtStage2_DropsBlushImmediately()
+        {
+            // 1단계 반응(1.8s)이 끝나기 전 빠른 재클릭으로 2단계가 시작되면, 직전 홍조를 이어받지 않고 즉시 꺼져야 한다
+            // — CubismMotionDriver는 이 계약(CheekActive=false)을 보고 스냅샷에 남은 홍조를 0으로 지운다(스펙 2026-09-09 §6).
+            var r = new ProceduralTouchReaction();
+            r.Start(1, 0f);
+            Assert.IsTrue(r.Sample(0.5f).CheekActive, "1단계 반응 진행 중엔 홍조가 켜져 있다");
+            r.Start(2, 0.6f);   // 반응 수명(1.8s) 안에서 재시작
+            Assert.IsFalse(r.Sample(0.7f).CheekActive, "2단계 재시작 직후 홍조는 꺼진다");
+            Assert.AreEqual(0f, r.Sample(0.7f).Cheek, 1e-6f);
+        }
     }
 }

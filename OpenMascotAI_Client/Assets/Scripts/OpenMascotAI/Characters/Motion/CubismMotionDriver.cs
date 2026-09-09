@@ -37,7 +37,8 @@ namespace OpenMascotAI.Characters.Motion
         /// <summary>직전 프레임에 AddRole로 더한 실제 델타 — 드라이버(순서 100)는 파라미터 저장소(150)보다 앞이라 덧셈이 스냅샷에 실려
         /// 다음 프레임에 누적된다. 매 프레임 먼저 되돌리고 다시 더해 멱등하게 만든다(스펙 2026-09-09 §6, 리뷰 반영).</summary>
         readonly Dictionary<CubismParameter, float> _appliedTouch = new Dictionary<CubismParameter, float>();
-        bool _touchWasActive;
+        /// <summary>SetRole(Cheek)로 덮어쓴 값이 스냅샷에 남아 있는가 — 되돌리기 대상이 아니라 명시적으로 0을 써서 지운다.</summary>
+        bool _cheekWritten;
 
         void RevertAppliedTouch()
         {
@@ -72,7 +73,7 @@ namespace OpenMascotAI.Characters.Motion
             Player.StopAll();
             _touch.Stop();
             _appliedTouch.Clear();
-            _touchWasActive = false;
+            _cheekWritten = false;
             _touchRoles = null;
             _params = null;
             _parts = null;
@@ -95,14 +96,15 @@ namespace OpenMascotAI.Characters.Motion
                 AddRole(Live2DRole.BrowLAngle, o.Brow); AddRole(Live2DRole.BrowRAngle, o.Brow);
                 AddRole(Live2DRole.MouthForm, o.Mouth);
                 // 홍조는 덮어쓰기(모션과 합산하면 1을 넘는다) — 2단계는 쓰지 않는다
-                if (o.CheekActive) SetRole(Live2DRole.Cheek, o.Cheek);
+                if (o.CheekActive) { SetRole(Live2DRole.Cheek, o.Cheek); _cheekWritten = true; }
+                else if (_cheekWritten) { SetRole(Live2DRole.Cheek, 0f); _cheekWritten = false; }   // 2단계로 재시작: 직전 단계 홍조 제거
             }
-            else if (_touchWasActive)
+            else if (_cheekWritten)
             {
                 // 덮어쓴 홍조는 되돌리기 대상이 아니라 스냅샷에 그대로 남는다 — 반응이 끝난 첫 프레임에 한 번만 기본값으로
                 SetRole(Live2DRole.Cheek, 0f);
+                _cheekWritten = false;
             }
-            _touchWasActive = touchActive;
         }
 
         /// <summary>정규화 오프셋(−1..+1)을 파라미터 범위(기본값 기준 반폭)로 환산해 더한다. 역할·파라미터가 없으면 조용히 생략.</summary>

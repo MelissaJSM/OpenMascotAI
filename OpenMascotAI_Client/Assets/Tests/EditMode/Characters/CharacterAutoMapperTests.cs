@@ -47,6 +47,20 @@ namespace OpenMascotAI.Characters.Tests
         }
 
         [Test]
+        public void Build_ExcludesStageTokenedClipsFromWholeBodyPools()
+        {
+            // 자동 생성 민감 클립(_sN_)은 Chest/LowerBody 파츠 그룹 전용 — 파일명에 "touch"가 있어도 전신 터치 풀엔 들어가지 않는다(스펙 2026-09-09 §4-1).
+            var info = new Model3Info { Moc = "m.moc3" };
+            var files = new[] { "m.model3.json", "oma_touch_startle.motion3.json", "oma_touch_chest_s0_flinch.motion3.json",
+                "oma_touch_lower_s2_stomp_angry.motion3.json", "oma_idle_breath.motion3.json" };
+            var m = CharacterAutoMapper.Build(info, "m.model3.json", files, "루시아");
+            CollectionAssert.AreEqual(new[] { "oma_touch_startle.motion3.json" }, m.touchMotions);
+            CollectionAssert.DoesNotContain(m.touchMotions, "oma_touch_chest_s0_flinch.motion3.json");
+            CollectionAssert.DoesNotContain(m.touchMotions, "oma_touch_lower_s2_stomp_angry.motion3.json");
+            CollectionAssert.AreEqual(new[] { "oma_idle_breath.motion3.json" }, m.idleMotions);
+        }
+
+        [Test]
         public void Irregular_NoKeywords_LeavesSlotsEmpty_AllMotionsIdle()
         {
             var info = new Model3Info { Moc = "m.moc3" };

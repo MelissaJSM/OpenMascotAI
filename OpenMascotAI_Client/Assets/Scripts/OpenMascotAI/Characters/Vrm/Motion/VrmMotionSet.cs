@@ -43,8 +43,10 @@ namespace OpenMascotAI.Characters.Vrm.Motion
         }
 
         /// <summary>
-        /// 단계별 픽(스펙 2026-08-28 §4): 해당 단계(sN_ 접두사) 후보 → 없으면 공용(접두사 없음) → 그것도 없으면 전체.
-        /// 사용자 매니페스트 클립엔 단계 개념이 없으므로 이 메서드는 기본 세트 버킷에만 쓴다.
+        /// 단계별 픽(스펙 2026-08-28 §4): 해당 단계(sN_ 접두사) 후보 → 없으면 공용(단계 토큰 없음) → 그것도 없으면 전체.
+        /// 사용자 매니페스트 클립엔 단계 개념이 없으므로 이 메서드는 기본 세트 버킷에만 쓴다 — 다만 DefaultVrmaScan.StageOfName은
+        /// 접두사 외에 파일명 중간의 "_sN_" 토큰(2D 자동 생성물 규약, 스펙 2026-09-09 §4-2)도 단계로 읽으므로, 사용자가 넣은
+        /// .vrma 이름에 "_s1_"이 들어 있으면 그 클립도 해당 단계 전용으로 묶인다.
         /// </summary>
         public IVrmMotionClip PickStaged(List<IVrmMotionClip> pool, int stage, Func<int> randIndex, IVrmMotionClip exclude)
         {

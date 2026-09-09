@@ -66,24 +66,34 @@ namespace OpenMascotAI.Characters
                 }
             }
 
+            // 단계 토큰(_sN_) 파일은 민감 부위 파츠 그룹 전용(스펙 2026-09-09 §4-1) — 전신 대기/터치 풀에 넣지 않는다.
+            // 자동 생성물(oma_touch_chest_s0_…)은 파일명에 "touch"가 들어가 키워드 폴백에 걸리지만, 배선은 Live2DAutoSet.Apply가
+            // Chest/LowerBody 그룹에만 한다.
+            var wholeBody = motionCandidates.Where(f => !IsStageScoped(f)).ToList();
+
             // 3) 대기 모션
             var idleGroup = info.MotionGroups.FirstOrDefault(g => string.Equals(g.Name, "Idle", StringComparison.OrdinalIgnoreCase));
-            List<string> idle;
-            if (idleGroup != null && idleGroup.Files.Count > 0) idle = idleGroup.Files.Select(f => Rebase(f)).ToList();
-            else
+            List<string> idle = null;
+            if (idleGroup != null && idleGroup.Files.Count > 0) idle = idleGroup.Files.Select(f => Rebase(f)).Where(f => !IsStageScoped(f)).ToList();
+            if (idle == null || idle.Count == 0)
             {
-                idle = motionCandidates.Where(f => HasKeyword(f, IdleFileKeywords)).ToList();
-                if (idle.Count == 0) idle = new List<string>(motionCandidates);
+                idle = wholeBody.Where(f => HasKeyword(f, IdleFileKeywords)).ToList();
+                if (idle.Count == 0) idle = new List<string>(wholeBody);
             }
 
             // 4) 터치 모션
             var touch = new List<string>();
             foreach (var g in info.MotionGroups)
                 if (TouchGroupPrefixes.Any(p => g.Name.StartsWith(p, StringComparison.OrdinalIgnoreCase)))
-                    foreach (var f in g.Files) if (!touch.Any(x => string.Equals(x, Rebase(f), StringComparison.OrdinalIgnoreCase))) touch.Add(Rebase(f));
+                    foreach (var f in g.Files)
+                    {
+                        var r = Rebase(f);
+                        if (IsStageScoped(r)) continue;   // 그룹에 섞여 있어도 단계 클립은 파츠 그룹 몫
+                        if (!touch.Any(x => string.Equals(x, r, StringComparison.OrdinalIgnoreCase))) touch.Add(r);
+                    }
             if (touch.Count == 0)
             {
-                touch = motionCandidates.Where(f => HasKeyword(f, TouchFileKeywords)).ToList();
+                touch = wholeBody.Where(f => HasKeyword(f, TouchFileKeywords)).ToList();
                 if (touch.Count == 0) touch = new List<string>(idle);
             }
             m.idleMotions = idle.ToArray();
@@ -162,6 +172,9 @@ namespace OpenMascotAI.Characters
                 if (name.EndsWith(ext, StringComparison.OrdinalIgnoreCase)) return name.Substring(0, name.Length - ext.Length);
             return name;
         }
+
+        /// <summary>단계 토큰(sN_ 접두사 또는 _sN_ 토큰)이 있는 클립인가 — 민감 부위 단계 전용(스펙 2026-09-09 §4-1).</summary>
+        static bool IsStageScoped(string relPath) => Vrm.Motion.DefaultVrmaScan.StageOfName(relPath) >= 0;
 
         static bool HasKeyword(string relPath, string[] keywords)
         {
