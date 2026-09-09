@@ -447,7 +447,7 @@ namespace OpenMascotAI.Characters.AutoGen
         // ── 민감 부위 단계 클립(스펙 2026-09-09 §4-1) ──────────────────────────
 
         /// <summary>도리도리 키: t0 다음 반주기부터 +amp/−amp를 번갈아 cycles회 왕복하고 마지막 반주기에 0으로 돌아온다.
-        /// 반주기(period/2)는 0.11초 이상으로 잡는다(단조 보간이라 키가 곧 극값 — 더 짧으면 페이드 0.3s에 묻힌다).</summary>
+        /// 반주기(period/2)는 0.11초 이상(단조 보간이라 키가 곧 극값 — 더 짧으면 페이드 0.3s에 묻힌다).</summary>
         static void AppendShake(List<(float t, float f)> keys, float t0, float amp, int cycles, float period)
         {
             float half = period * 0.5f, t = t0, sign = 1f;
@@ -455,10 +455,13 @@ namespace OpenMascotAI.Characters.AutoGen
             keys.Add((t + half, 0f));
         }
 
+        /// <summary>lead 키 뒤에 도리도리를 붙이고 end에서 0으로 끝나는 키 배열 — t0은 lead의 마지막 키 시각, period는 왕복 1회 길이(반주기 0.11초 이상).
+        /// 도리도리가 end를 넘으면 예외(클립 길이 안에서 끝나야 끝 키가 기본값으로 돌아온다).</summary>
         static (float t, float f)[] Shake(float t0, float amp, int cycles, float period, float end, params (float t, float f)[] lead)
         {
             var keys = new List<(float t, float f)>(lead);
             AppendShake(keys, t0, amp, cycles, period);
+            if (keys[keys.Count - 1].t > end) throw new System.ArgumentException("도리도리가 클립 길이를 넘었다: " + keys[keys.Count - 1].t + " > " + end);
             if (keys[keys.Count - 1].t < end) keys.Add((end, 0f));
             return keys.ToArray();
         }
