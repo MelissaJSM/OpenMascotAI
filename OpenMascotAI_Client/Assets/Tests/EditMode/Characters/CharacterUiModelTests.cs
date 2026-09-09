@@ -205,6 +205,7 @@ namespace OpenMascotAI.Characters.Tests
         {
             "m1.motion3.json", "artist/react_pose.motion3.json", "oma_idle_breath.motion3.json", "oma_touch_shy.motion3.json",
             "oma_react_happy.motion3.json", "oma_touch_chest_s0_flinch.motion3.json", "oma_touch_lower_s1_crouch_shy.motion3.json", "face.exp3.json",
+            "pose_s1_x.motion3.json",   // 원작자가 만든 단계 토큰 파일 — 어느 목록에도 자동으로 끼면 안 된다(민감 그룹 몫은 oma_ 뿐)
         };
         static readonly string[] Keys3D = { "idle/neutral/breath.vrma", "touch/head/pat.vrma", "touch/chest/s0_cover_flinch.vrma", "touch/lower/s0_hands_guard.vrma", "touch/general/wave.vrma", "react/happy/jump.vrma" };
 
@@ -230,7 +231,12 @@ namespace OpenMascotAI.Characters.Tests
                 CharacterUiModel.ListCandidates(CharacterUiModel.MotionListKind.React, Folder2D, isVrm: false, groupName: null));
             CollectionAssert.AreEqual(new[] { "artist/react_pose.motion3.json", "m1.motion3.json", "oma_idle_breath.motion3.json", "oma_react_happy.motion3.json", "oma_touch_chest_s0_flinch.motion3.json", "oma_touch_shy.motion3.json" },
                 CharacterUiModel.ListCandidates(CharacterUiModel.MotionListKind.Group, Folder2D, isVrm: false, groupName: "Chest"));
-            Assert.IsFalse(CharacterUiModel.ListCandidates(CharacterUiModel.MotionListKind.Group, Folder2D, isVrm: false, groupName: "Head").Any(f => f.Contains("_s0_") || f.Contains("_s1_")));
+            // 비민감 그룹(Head)은 단계 토큰 파일을 아예 받지 않는다 — 원작자 pose_s1_x도 포함해서
+            CollectionAssert.AreEqual(new[] { "artist/react_pose.motion3.json", "m1.motion3.json", "oma_idle_breath.motion3.json", "oma_react_happy.motion3.json", "oma_touch_shy.motion3.json" },
+                CharacterUiModel.ListCandidates(CharacterUiModel.MotionListKind.Group, Folder2D, isVrm: false, groupName: "Head"));
+            foreach (var kind in new[] { CharacterUiModel.MotionListKind.Idle, CharacterUiModel.MotionListKind.Touch, CharacterUiModel.MotionListKind.React })
+                CollectionAssert.DoesNotContain(CharacterUiModel.ListCandidates(kind, Folder2D, isVrm: false, groupName: null), "pose_s1_x.motion3.json");
+            CollectionAssert.DoesNotContain(CharacterUiModel.ListCandidates(CharacterUiModel.MotionListKind.Group, Folder2D, isVrm: false, groupName: "Chest"), "pose_s1_x.motion3.json");
         }
 
         [Test]
@@ -280,6 +286,17 @@ namespace OpenMascotAI.Characters.Tests
             m.builtinDisabled = new[] { "touch/head/pat.vrma" };
             CharacterUiModel.ApplyPreset(m, new[] { "my_idle.vrma" }, Keys3D, CharacterUiModel.Preset.All);
             Assert.AreEqual(0, m.builtinDisabled.Length);
+        }
+
+        [Test]
+        public void ApplyPreset3D_KeepsAuthorFileNamedLikeProgramOutput()
+        {
+            // 3D 매니페스트 파일은 전부 원작자다 — oma_ 이름을 흉내 낸 .vrma도 목록에서 사라지면 안 된다(스펙 §5-3: 3D는 목록 그대로).
+            var m = new CharacterManifest { type = "Vrm", vrm = "a.vrm", idleMotions = new[] { "oma_x.vrma" } };
+            CharacterUiModel.ApplyPreset(m, new[] { "oma_x.vrma" }, Keys3D, CharacterUiModel.Preset.All);
+            CollectionAssert.AreEqual(new[] { "oma_x.vrma" }, m.idleMotions);
+            CharacterUiModel.ApplyPreset(m, new[] { "oma_x.vrma" }, Keys3D, CharacterUiModel.Preset.AuthorFirst);
+            CollectionAssert.AreEqual(new[] { "oma_x.vrma" }, m.idleMotions);
         }
     }
 }

@@ -190,6 +190,15 @@ namespace OpenMascotAI.Characters.Ui
         public static string SourceBadge(MotionSource s)
             => s == MotionSource.Builtin ? "[내장]" : s == MotionSource.Program ? "[프로그램]" : "[원작자]";
 
+        /// <summary>목록 종류가 받는 2D 자동 생성물 갈래(스펙 §5-2·§5-3) — 후보 목록과 일괄 선택이 같은 사다리를 쓴다.
+        /// 민감하지 않은 그룹은 None(생성물 몫이 없다).</summary>
+        public static AutoGen.Live2DAutoSet.OwnList OwnListFor(MotionListKind kind, string groupName)
+            => kind == MotionListKind.Idle ? AutoGen.Live2DAutoSet.OwnList.Idle
+             : kind == MotionListKind.Touch ? AutoGen.Live2DAutoSet.OwnList.Touch
+             : kind == MotionListKind.React ? AutoGen.Live2DAutoSet.OwnList.React
+             : groupName == Vrm.VrmBoneGroups.Chest ? AutoGen.Live2DAutoSet.OwnList.Chest
+             : groupName == Vrm.VrmBoneGroups.LowerBody ? AutoGen.Live2DAutoSet.OwnList.Lower : AutoGen.Live2DAutoSet.OwnList.None;
+
         /// <summary>목록 종류별 폴더 후보(스펙 §5-2): 2D는 .motion3.json 중 단계 토큰 파일을 대기/터치/반응에서 빼고(민감 그룹 행에만),
         /// 반응은 이름에 "react"가 든 파일만. 3D는 .vrma 전부(반응도 전부 — 원작자가 고른다). 정렬은 Filter()의 Ordinal.</summary>
         public static List<string> ListCandidates(MotionListKind kind, IEnumerable<string> folderFiles, bool isVrm, string groupName)
@@ -201,9 +210,12 @@ namespace OpenMascotAI.Characters.Ui
             {
                 case MotionListKind.React: return all.Where(f => !Staged(f) && f.IndexOf("react", StringComparison.OrdinalIgnoreCase) >= 0).ToList();
                 case MotionListKind.Group:
-                    var own = groupName == Vrm.VrmBoneGroups.Chest ? AutoGen.Live2DAutoSet.OwnList.Chest
-                            : groupName == Vrm.VrmBoneGroups.LowerBody ? AutoGen.Live2DAutoSet.OwnList.Lower : AutoGen.Live2DAutoSet.OwnList.None;
-                    return all.Where(f => !Staged(f) || AutoGen.Live2DAutoSet.OwnFileList(f) == own).ToList();
+                    // 단계 토큰 파일은 민감 그룹(Chest/LowerBody) 행에만 — 그것도 그 그룹 몫(oma_..._chest_/_lower_)만.
+                    // 비민감 그룹은 OwnList.None이라 == 비교로 두면 oma_가 아닌 원작자 단계 파일까지 들어온다(OwnFileList도 None).
+                    var own = OwnListFor(kind, groupName);
+                    return own == AutoGen.Live2DAutoSet.OwnList.None
+                        ? all.Where(f => !Staged(f)).ToList()
+                        : all.Where(f => !Staged(f) || AutoGen.Live2DAutoSet.OwnFileList(f) == own).ToList();
                 default: return all.Where(f => !Staged(f)).ToList();
             }
         }
@@ -236,16 +248,13 @@ namespace OpenMascotAI.Characters.Ui
             string[] Own(MotionListKind kind, string groupName)
             {
                 if (vrm) return Array.Empty<string>();
-                AutoGen.Live2DAutoSet.OwnList want = kind == MotionListKind.Idle ? AutoGen.Live2DAutoSet.OwnList.Idle
-                    : kind == MotionListKind.Touch ? AutoGen.Live2DAutoSet.OwnList.Touch
-                    : kind == MotionListKind.React ? AutoGen.Live2DAutoSet.OwnList.React
-                    : groupName == Vrm.VrmBoneGroups.Chest ? AutoGen.Live2DAutoSet.OwnList.Chest
-                    : groupName == Vrm.VrmBoneGroups.LowerBody ? AutoGen.Live2DAutoSet.OwnList.Lower : AutoGen.Live2DAutoSet.OwnList.None;
+                var want = OwnListFor(kind, groupName);
                 return want == AutoGen.Live2DAutoSet.OwnList.None ? Array.Empty<string>() : ownFiles.Where(f => AutoGen.Live2DAutoSet.OwnFileList(f) == want).ToArray();
             }
             string[] Merge(string[] list, MotionListKind kind, string groupName)
             {
-                var author = (list ?? Array.Empty<string>()).Where(f => !string.IsNullOrEmpty(f) && !AutoGen.Live2DAutoSet.IsOwnFile(f)).ToArray();
+                // 3D 매니페스트 파일은 전부 원작자다(oma_ 이름을 써도 생성기가 만든 게 아니다) — 이름으로 빼면 3D All/AuthorFirst가 목록을 지운다.
+                var author = (list ?? Array.Empty<string>()).Where(f => !string.IsNullOrEmpty(f) && (vrm || !AutoGen.Live2DAutoSet.IsOwnFile(f))).ToArray();
                 var own = Own(kind, groupName);
                 switch (preset)
                 {

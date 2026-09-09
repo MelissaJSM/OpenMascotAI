@@ -229,7 +229,7 @@ namespace OpenMascotAI.Characters.AutoGen
 
         /// <summary>모션 목록 연결(2026-08-29 결정: "일단 만들고 고민"): 목록이 비었거나 전부 생성물이면 통째 교체(자기 갱신),
         /// 원작자 파일이 있으면 예전처럼 양보하지 않고 생성물을 뒤에 덧붙인다(중복 없이) — 양보만 하면
-        /// 모션 출처 '프로그램 모션만'이 재생할 것 없는 빈 풀이 됐다. 원작자 연결은 어떤 경우에도 지우지 않는다.</summary>
+        /// 생성물이 어느 목록에도 안 들어가 "프로그램 모션만" 체크가 빈 풀이 됐다. 원작자 연결은 어떤 경우에도 지우지 않는다.</summary>
         static string[] WireMotions(string[] current, List<(string fileName, string json)> built, string baseDir, string label, List<string> summary)
         {
             if (built.Count == 0) return current;

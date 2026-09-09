@@ -174,8 +174,8 @@ namespace OpenMascotAI.GUI.CharacterUi
                     dd.ClearOptions(); dd.AddOptions(opt.Labels); dd.SetValueWithoutNotify(opt.SelectedIndex); dd.RefreshShownValue();
                 }
                 _suppress = false;
-                // 대기·터치 리스트는 모션 출처 정책의 필터를 그대로 반영한다("표시=재생 일치", 2026-08-29 스펙 개정 §3/§4).
-                // 그룹(파츠) 목록은 이 정책의 적용 대상이 아니다(스펙: 대기/터치만) — FillGroups는 이 후보를 쓰지 않는다.
+                // 체크리스트(스펙 2026-09-09) — 폴더 후보 전체를 보여주고, 무엇을 재생할지는 체크 상태가 정한다.
+                // (Task 9에서 목록 종류별 후보(CharacterUiModel.ListCandidates)로 갈아탄다.)
                 var (motionCandidates, showBuiltin) = MotionSourceCandidates(vrm);
                 FillMotionList(_idleList, motionCandidates, M.idleMotions, (file, on) => { M.idleMotions = CharacterUiModel.ToggleInList(M.idleMotions, file, on); SaveAndRebuildMotions(); },
                                showBuiltin ? C.VrmMotions?.DefaultIdle : null);
@@ -267,8 +267,8 @@ namespace OpenMascotAI.GUI.CharacterUi
 
         /// <summary>
         /// 대기·터치·그룹 세 목록이 모두 이 함수로 채워진다. <paramref name="candidateFiles"/>는 호출부가 정한
-        /// 후보(대기/터치=정책 필터 적용, 그룹=필터 없이 전체)이고, <paramref name="builtinPool"/>이 있으면 그 뒤에
-        /// 3D 내장 세트 행을 덧붙인다. 내장 행은 정책 단위 풀(개별 클립 연결 개념이 없음)이라 표시·미리보기 전용 —
+        /// 후보(체크리스트(스펙 2026-09-09) — 폴더 후보 전체)이고, <paramref name="builtinPool"/>이 있으면 그 뒤에
+        /// 3D 내장 세트 행을 덧붙인다. 내장 행은 아직 풀 단위라(개별 클립 연결 배선은 Task 9) 표시·미리보기 전용 —
         /// 체크박스는 항상 켜진 채 비활성(interactable=false)이고 onToggle 리스너를 달지 않는다.
         /// </summary>
         void FillMotionList(Transform list, IEnumerable<string> candidateFiles, string[] selected, System.Action<string, bool> onToggle,
