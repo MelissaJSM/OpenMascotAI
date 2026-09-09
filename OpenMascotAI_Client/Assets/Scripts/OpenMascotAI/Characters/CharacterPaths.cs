@@ -23,6 +23,7 @@ namespace OpenMascotAI.Characters
             return false;
         }
         /// <summary>앱 동봉 기본 .vrma 세트(스펙 §4.6, 편차: exe 옆 Motions/Vrma 대신 CharacterPacks/DefaultVrma).</summary>
+        public static string DefaultVrmaRoot(string packRoot) => Path.Combine(packRoot, DefaultVrmaDirName);
         public static string DefaultVrmaIdleDir(string packRoot) => Path.Combine(packRoot, DefaultVrmaDirName, "idle");
         public static string DefaultVrmaTouchDir(string packRoot) => Path.Combine(packRoot, DefaultVrmaDirName, "touch");
         public static string DefaultVrmaReactDir(string packRoot) => Path.Combine(packRoot, DefaultVrmaDirName, "react");

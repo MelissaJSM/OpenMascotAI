@@ -19,6 +19,9 @@ namespace OpenMascotAI.Characters.Vrm.Motion
         public readonly Dictionary<string, List<IVrmMotionClip>> DefaultIdleByMood = new Dictionary<string, List<IVrmMotionClip>>(StringComparer.Ordinal);
         public readonly Dictionary<string, List<IVrmMotionClip>> DefaultTouchByPart = new Dictionary<string, List<IVrmMotionClip>>(StringComparer.Ordinal);
         public readonly Dictionary<string, List<IVrmMotionClip>> DefaultReactByMood = new Dictionary<string, List<IVrmMotionClip>>(StringComparer.Ordinal);
+        /// <summary>내장 클립 → 키(스펙 2026-09-09 모션 체크리스트 §3-1). 매니페스트 builtinDisabled와 대조한다.</summary>
+        public readonly Dictionary<IVrmMotionClip, string> DefaultKeys = new Dictionary<IVrmMotionClip, string>();
+        public readonly Dictionary<string, IVrmMotionClip> DefaultByKey = new Dictionary<string, IVrmMotionClip>(StringComparer.Ordinal);
         readonly List<VrmaClip> _owned = new List<VrmaClip>();
         bool _disposed;
 
@@ -188,7 +191,8 @@ namespace OpenMascotAI.Characters.Vrm.Motion
                      })
             {
                 // 중첩 코루틴을 직접 돌린다 — Unity 스케줄러 밖(동기 Load·에디터 테스트)에서도 같은 코드가 돌아야 한다.
-                var inner = LoadBucketsRoutine(step.dir, step.buckets, step.fallback, step.into, step.flat, holder, diagnostics, sw, holderExpected);
+                var inner = LoadBucketsRoutine(step.dir, step.buckets, step.fallback, step.into, step.flat, holder, diagnostics, sw, holderExpected,
+                                               CharacterPaths.DefaultVrmaRoot(packRoot));
                 while (inner.MoveNext()) yield return inner.Current;
                 if (Aborted(holderExpected, holder, diagnostics)) yield break;
             }
@@ -239,12 +243,12 @@ namespace OpenMascotAI.Characters.Vrm.Motion
         IEnumerator LoadBucketsRoutine(string dir, string[] buckets, string fallbackBucket,
                                        Dictionary<string, List<IVrmMotionClip>> into, List<IVrmMotionClip> flat,
                                        Transform holder, List<string> diagnostics,
-                                       System.Diagnostics.Stopwatch sw, bool holderExpected)
+                                       System.Diagnostics.Stopwatch sw, bool holderExpected, string keyRoot)
         {
             List<DefaultVrmaScan.Found> found;
             try
             {
-                found = DefaultVrmaScan.Scan(dir, buckets, fallbackBucket, diagnostics);
+                found = DefaultVrmaScan.Scan(dir, buckets, fallbackBucket, diagnostics, keyRoot);
             }
             catch (Exception ex)
             {
@@ -259,6 +263,8 @@ namespace OpenMascotAI.Characters.Vrm.Motion
                 if (!into.TryGetValue(f.Bucket, out var list)) into[f.Bucket] = list = new List<IVrmMotionClip>();
                 list.Add(clip);
                 flat?.Add(clip);
+                DefaultKeys[clip] = f.Key;
+                DefaultByKey[f.Key] = clip;
                 _owned.Add(clip);
                 sw.Stop(); yield return null; sw.Start();
                 if (Aborted(holderExpected, holder, diagnostics)) yield break;
@@ -279,12 +285,17 @@ namespace OpenMascotAI.Characters.Vrm.Motion
             return true;
         }
 
+        /// <summary>내장 클립이 켜져 있는가(builtinDisabled에 키가 없음). 매니페스트 클립(키 없음)은 항상 true.</summary>
+        public bool IsEnabled(IVrmMotionClip clip, string[] builtinDisabled)
+            => clip != null && (!DefaultKeys.TryGetValue(clip, out var key) || builtinDisabled == null || Array.IndexOf(builtinDisabled, key) < 0);
+
         public void Dispose()
         {
             _disposed = true;
             foreach (var c in _owned) c.Dispose();
             _owned.Clear(); Clips.Clear(); DefaultIdle.Clear(); DefaultTouch.Clear();
             DefaultIdleByMood.Clear(); DefaultTouchByPart.Clear(); DefaultReactByMood.Clear();
+            DefaultKeys.Clear(); DefaultByKey.Clear();
         }
     }
 }

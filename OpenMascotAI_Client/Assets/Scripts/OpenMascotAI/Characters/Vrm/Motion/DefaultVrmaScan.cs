@@ -56,17 +56,19 @@ namespace OpenMascotAI.Characters.Vrm.Motion
         {
             public readonly string Bucket;
             public readonly string Path;
-            public Found(string bucket, string path) { Bucket = bucket; Path = path; }
+            /// <summary>내장 키(스펙 2026-09-09 모션 체크리스트 §3): DefaultVrma 폴더 기준 상대 경로('/' 구분). keyRoot 없이 스캔하면 "".</summary>
+            public readonly string Key;
+            public Found(string bucket, string path, string key) { Bucket = bucket; Path = path; Key = key; }
         }
 
         /// <summary>dir 아래를 훑는다. buckets에 없는 하위 폴더는 무시하고 diagnostics에 남긴다.</summary>
-        public static List<Found> Scan(string dir, string[] buckets, string fallbackBucket, List<string> diagnostics)
+        public static List<Found> Scan(string dir, string[] buckets, string fallbackBucket, List<string> diagnostics, string keyRoot = null)
         {
             var result = new List<Found>();
             if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return result;
 
             foreach (var f in Directory.GetFiles(dir, "*.vrma"))
-                result.Add(new Found(fallbackBucket, f));
+                result.Add(new Found(fallbackBucket, f, keyRoot == null ? "" : KeyOf(keyRoot, f)));
 
             foreach (var sub in Directory.GetDirectories(dir))
             {
@@ -78,9 +80,29 @@ namespace OpenMascotAI.Characters.Vrm.Motion
                     continue;
                 }
                 foreach (var f in Directory.GetFiles(sub, "*.vrma"))
-                    result.Add(new Found(bucket, f));
+                    result.Add(new Found(bucket, f, keyRoot == null ? "" : KeyOf(keyRoot, f)));
             }
             return result;
+        }
+
+        /// <summary>내장 키(스펙 2026-09-09 모션 체크리스트 §3): DefaultVrma 폴더 기준 상대 경로, '/' 구분.</summary>
+        public static string KeyOf(string defaultVrmaRoot, string absPath)
+        {
+            var root = Path.GetFullPath(defaultVrmaRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            var full = Path.GetFullPath(absPath);
+            var rel = full.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? full.Substring(root.Length) : Path.GetFileName(full);
+            return CharacterPaths.NormalizeRelative(rel);
+        }
+
+        /// <summary>내장 세트 키 전체(idle·touch·react) — 클립을 열지 않는다(변환·프리셋·UI 후보용).</summary>
+        public static List<string> ScanKeys(string packRoot, List<string> diagnostics)
+        {
+            var root = CharacterPaths.DefaultVrmaRoot(packRoot);
+            var keys = new List<string>();
+            foreach (var f in Scan(CharacterPaths.DefaultVrmaIdleDir(packRoot), Moods, "neutral", diagnostics, root)) keys.Add(f.Key);
+            foreach (var f in Scan(CharacterPaths.DefaultVrmaTouchDir(packRoot), Parts, "general", diagnostics, root)) keys.Add(f.Key);
+            foreach (var f in Scan(CharacterPaths.DefaultVrmaReactDir(packRoot), Moods, "neutral", diagnostics, root)) keys.Add(f.Key);
+            return keys;
         }
 
         /// <summary>대소문자 무시 매칭 후 목록에 정의된 표기(소문자)로 정규화. 없으면 null.</summary>

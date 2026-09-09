@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using NUnit.Framework;
 using OpenMascotAI.Characters.Vrm.Motion;
 
@@ -128,6 +129,46 @@ namespace OpenMascotAI.Characters.Tests
                 int lead = name.Length >= 3 && (name[0] == 's' || name[0] == 'S') && name[2] == '_' && char.IsDigit(name[1]) ? name[1] - '0' : -1;
                 Assert.AreEqual(lead, DefaultVrmaScan.StageOfName(name), name + ": 앞머리 규약 결과와 다르다(_sN_ 토큰 오탐)");
             }
+        }
+
+        [Test]
+        public void ScanKeys_ListsRelativeKeysUnderDefaultVrma_ForAllThreeFamilies()
+        {
+            var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "oma_scan_" + System.Guid.NewGuid().ToString("N"));
+            var dv = System.IO.Path.Combine(root, CharacterPaths.DefaultVrmaDirName);
+            try
+            {
+                System.IO.Directory.CreateDirectory(System.IO.Path.Combine(dv, "idle", "happy"));
+                System.IO.Directory.CreateDirectory(System.IO.Path.Combine(dv, "touch", "chest"));
+                System.IO.Directory.CreateDirectory(System.IO.Path.Combine(dv, "touch", "Unknown"));
+                System.IO.Directory.CreateDirectory(System.IO.Path.Combine(dv, "react", "sad"));
+                System.IO.File.WriteAllText(System.IO.Path.Combine(dv, "idle", "happy", "sway.vrma"), "");
+                System.IO.File.WriteAllText(System.IO.Path.Combine(dv, "touch", "chest", "s1_shrink_back.vrma"), "");
+                System.IO.File.WriteAllText(System.IO.Path.Combine(dv, "touch", "root.vrma"), "");
+                System.IO.File.WriteAllText(System.IO.Path.Combine(dv, "touch", "Unknown", "x.vrma"), "");
+                System.IO.File.WriteAllText(System.IO.Path.Combine(dv, "react", "sad", "droop.vrma"), "");
+                var keys = DefaultVrmaScan.ScanKeys(root, null);
+                CollectionAssert.AreEquivalent(new[] { "idle/happy/sway.vrma", "touch/chest/s1_shrink_back.vrma", "touch/root.vrma", "react/sad/droop.vrma" }, keys);
+                Assert.IsTrue(keys.All(k => k == CharacterPaths.NormalizeRelative(k)));
+            }
+            finally { System.IO.Directory.Delete(root, true); }
+        }
+
+        [Test]
+        public void Scan_FoundCarriesKey_RelativeToDefaultVrmaRoot()
+        {
+            var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "oma_scan_" + System.Guid.NewGuid().ToString("N"));
+            var dv = System.IO.Path.Combine(root, CharacterPaths.DefaultVrmaDirName);
+            try
+            {
+                System.IO.Directory.CreateDirectory(System.IO.Path.Combine(dv, "idle", "sad"));
+                System.IO.File.WriteAllText(System.IO.Path.Combine(dv, "idle", "sad", "a.vrma"), "");
+                var found = DefaultVrmaScan.Scan(CharacterPaths.DefaultVrmaIdleDir(root), DefaultVrmaScan.Moods, "neutral", null, CharacterPaths.DefaultVrmaRoot(root));
+                Assert.AreEqual(1, found.Count);
+                Assert.AreEqual("idle/sad/a.vrma", found[0].Key);
+                Assert.AreEqual("sad", found[0].Bucket);
+            }
+            finally { System.IO.Directory.Delete(root, true); }
         }
     }
 }
