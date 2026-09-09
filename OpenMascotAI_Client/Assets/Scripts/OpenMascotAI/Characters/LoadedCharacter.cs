@@ -55,7 +55,7 @@ namespace OpenMascotAI.Characters
         public readonly List<string> Diagnostics = new List<string>();
         /// <summary>가장 최근 표정/모션 재빌드의 진단만 담는다. 재빌드마다 통째로 갈아 끼운다(중복 누적 방지).</summary>
         public readonly List<string> RebuildDiagnostics = new List<string>();
-        /// <summary>2D 민감 부위 자동 영역(스펙 2026-09-09 §3) — 로더가 눈·입 드로어블로 추정. 못 찾으면 null(수동 매핑만).</summary>
+        /// <summary>2D 자동 영역 4종(머리·몸·가슴·아래, 스펙 2026-09-09 §3 + 자동 파츠 그룹 §4) — 로더가 눈·입 드로어블로 추정. 못 찾으면 null(수동 매핑만).</summary>
         public AutoGen.Live2DSensitiveRegions SensitiveRegions;
         internal readonly List<Object> Owned = new List<Object>();   // 텍스처·마스크·SO·moc
 

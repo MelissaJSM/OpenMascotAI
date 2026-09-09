@@ -50,7 +50,7 @@ namespace OpenMascotAI.Characters
 
         /// <summary>
         /// 로드 시 자동 파츠 그룹(머리·몸·가슴·아래) 반응 클립 보충(스펙 2026-09-09 자동 파츠 그룹 §5-4) — 조건은
-        /// <see cref="Live2DAutoSet.NeedsAutoGroupTopUp"/>과 같되, <b>비어 있는 그룹만</b> 개별로 채운다
+        /// <see cref="Live2DAutoSet.NeedsAutoGroupTopUp(CharacterManifest, bool)"/> 하나이고, <b>비어 있는 그룹만</b> 개별로 채운다
         /// (<see cref="Live2DAutoSet.AutoGroupTopUpTargets"/>): 어느 그룹에 원작자 클립이 있으면 그쪽 결과를 비워서
         /// 기록도 연결도 하지 않는다(안 그러면 변환이 좁혀 둔 목록·사용자가 끈 체크가 되살아난다).
         /// 전신 터치 목록도 마찬가지로 건드리지 않는다(<c>wireWholeBodyTouch: false</c>) — 사용자가 비워 둔 목록을 되살리지 않는다.
@@ -59,10 +59,9 @@ namespace OpenMascotAI.Characters
         /// </summary>
         static void TopUpAutoGroupClips(LoadedCharacter c, string dir, CharacterManifest m, Live2DRoleMap map, List<string> diag, bool forceOwnSet = false)
         {
-            if (m == null || m.Kind == CharacterKind.Vrm) return;
-            if (!forceOwnSet && !Live2DAutoSet.HasOwnSet(m)) return;
+            if (!Live2DAutoSet.NeedsAutoGroupTopUp(m, forceOwnSet)) return;
+            // 게이트가 통과했으니 이제 "어느 그룹을" 채울지 받는다(Build·Prune 인자).
             Live2DAutoSet.AutoGroupTopUpTargets(m, out var fillChest, out var fillLower, out var fillHead, out var fillBody);
-            if (!fillChest && !fillLower && !fillHead && !fillBody) return;
             var model3DirAbs = Model3DirInside(dir, m, out var baseDir);
             if (model3DirAbs == null) { diag.Add("파츠 그룹 반응 클립 보충 실패: model3 경로가 캐릭터 폴더 밖이거나 해석 불가"); return; }
             var result = Live2DMotionCatalog.Build(map, new string[0], needIdle: false, needTouch: fillHead || fillBody, needReact: false,
@@ -78,12 +77,11 @@ namespace OpenMascotAI.Characters
             var wired = Live2DAutoSet.Apply(m, result, baseDir, wireWholeBodyTouch: false);
             bool saved = m.Save(dir);
             var parts = new List<string>();
-            int headN = result.Touch.Count(x => Live2DAutoSet.TouchPartOf(x.fileName) == Live2DAutoSet.TouchPart.Head) + result.HeadTouch.Count;
-            int bodyN = result.Touch.Count(x => Live2DAutoSet.TouchPartOf(x.fileName) == Live2DAutoSet.TouchPart.Body);
+            Live2DAutoSet.TopUpBreakdown(result, out var headN, out var bodyN, out var chestN, out var lowerN);   // WriteAll 뒤 = 실제 쓰인 수
             if (headN > 0) parts.Add("머리 " + headN);
             if (bodyN > 0) parts.Add("몸 " + bodyN);
-            if (result.SensitiveChest.Count > 0) parts.Add("가슴 " + result.SensitiveChest.Count);
-            if (result.SensitiveLower.Count > 0) parts.Add("아래 " + result.SensitiveLower.Count);
+            if (chestN > 0) parts.Add("가슴 " + chestN);
+            if (lowerN > 0) parts.Add("아래 " + lowerN);
             diag.Add("파츠 그룹 반응 클립 " + written + "개 보충(" + string.Join("·", parts) + ")"
                      + (saved ? "" : " — ⚠ 매니페스트 저장 실패(다음 실행에 다시 보충)"));
             diag.AddRange(wired);

@@ -177,8 +177,8 @@ namespace OpenMascotAI.Characters
             emotionImages = list.ToArray();
         }
 
-        /// <summary>파츠 그룹(이름)에 사용자가 지정한 드로어블 접두사가 하나라도 있는가 — 2D 민감 부위 자동 영역의
-        /// 활성 판정(스펙 2026-09-09 §3-3: 지정이 있으면 자동 영역을 끈다). 그룹이 없으면 false.</summary>
+        /// <summary>파츠 그룹(이름)에 사용자가 지정한 드로어블 접두사가 하나라도 있는가 — 2D 자동 영역(머리·몸·가슴·아래)의
+        /// 그룹별 활성 판정(스펙 2026-09-09 §3-3 + 자동 파츠 그룹 §4: 지정이 있으면 그 그룹의 자동 영역을 끈다). 그룹이 없으면 false.</summary>
         public bool HasDrawablePrefixes(string groupName)
         {
             if (partGroups == null || string.IsNullOrEmpty(groupName)) return false;

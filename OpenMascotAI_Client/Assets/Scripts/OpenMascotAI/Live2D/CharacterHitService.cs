@@ -101,7 +101,7 @@ namespace OpenMascotAI.Live2D
             return ok;
         }
 
-        /// <summary>히트점을 모델 좌표로 바꿔 자동 영역에 넣어 본다. 사용자가 드로어블을 지정한 그룹은 자동 영역을 끈다(매니페스트를 매번 본다 —
+        /// <summary>히트점을 모델 좌표로 바꿔 자동 영역 4종(머리·몸·가슴·아래)에 넣어 본다. 사용자가 드로어블을 지정한 그룹은 그 그룹의 자동 영역을 끈다(매니페스트를 매번 본다 —
         /// 매핑 창에서 지정한 직후에도 반영). HitTriangles와 같은 변환(드로어블 transform = 모델 로컬)을 쓴다.</summary>
         string ClassifyAutoRegion(CubismDrawable d)
         {

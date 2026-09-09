@@ -1,3 +1,4 @@
+using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using OpenMascotAI.Characters.AutoGen;
@@ -145,7 +146,7 @@ namespace OpenMascotAI.Characters.Tests
         public void LoaderPruning_TopUpFillsOnlyEmptyAutoGroups_AndNeverWholeBodyList()
         {
             // 로더(TopUpAutoGroupClips)의 순수 부분 시뮬레이션: Head 비어 있음·Body에 원작자·Chest 원작자·LowerBody 비어 있음.
-            var m = Live2D("mixed", chest: new[] { "artist/chest.motion3.json" }, body: new[] { "artist/body.motion3.json" });
+            var m = Live2D("author", chest: new[] { "artist/chest.motion3.json" }, body: new[] { "artist/body.motion3.json" });
             m.touchMotions = new string[0];   // 전신 목록은 사용자가 비워 둔 상태 — 보충이 되살리면 안 된다
             Live2DAutoSet.AutoGroupTopUpTargets(m, out var chest, out var lower, out var head, out var body);
             Assert.IsFalse(chest); Assert.IsTrue(lower); Assert.IsTrue(head); Assert.IsFalse(body);
@@ -173,6 +174,75 @@ namespace OpenMascotAI.Characters.Tests
             r.Touch.Add(("oma_touch_startle.motion3.json", "{}")); r.HeadTouch.Add(("oma_touch_head_pat.motion3.json", "{}"));
             Live2DAutoSet.PruneForTopUp(r, chest: true, lower: false, head: false, body: false);
             Assert.AreEqual(0, r.Touch.Count); Assert.AreEqual(0, r.HeadTouch.Count);
+        }
+
+        /// <summary>보충이 카탈로그에 요구하는 그대로의 결과(대기·반응·표정 없음, 터치 6 + 머리 전용 2 + 민감 3+3).</summary>
+        static Live2DAutoSetResult TopUpBuild()
+            => Live2DMotionCatalog.Build(
+                Live2DParamResolver.Resolve(Live2DParamResolverTests.StandardSet(), new string[0], Live2DParamResolverTests.LookOwned),
+                new string[0], needIdle: false, needTouch: true, needReact: false, needSensitive: true, needHeadTouch: true);
+
+        [Test]
+        public void PruneForTopUp_BodyOnly_KeepsBodyTouchAndNothingElse()
+        {
+            var r = TopUpBuild();
+            Live2DAutoSet.PruneForTopUp(r, chest: false, lower: false, head: false, body: true);
+            CollectionAssert.AreEquivalent(
+                new[] { "oma_touch_startle.motion3.json", "oma_touch_tickle.motion3.json", "oma_touch_dislike.motion3.json" },
+                r.Touch.Select(x => x.fileName).ToList());
+            Assert.AreEqual(0, r.HeadTouch.Count, "머리가 대상이 아니면 머리 전용도 만들지 않는다");
+            Assert.AreEqual(0, r.SensitiveChest.Count); Assert.AreEqual(0, r.SensitiveLower.Count);
+        }
+
+        [Test]
+        public void PruneForTopUp_AllFour_RemovesNothing()
+        {
+            var r = TopUpBuild();
+            Live2DAutoSet.PruneForTopUp(r, chest: true, lower: true, head: true, body: true);
+            Assert.AreEqual(6, r.Touch.Count); Assert.AreEqual(2, r.HeadTouch.Count);
+            Assert.AreEqual(3, r.SensitiveChest.Count); Assert.AreEqual(3, r.SensitiveLower.Count);
+        }
+
+        [Test]
+        public void TopUpBreakdown_SumMatchesWrittenCount_AndSkipsPrunedGroup()
+        {
+            // 진단 줄("머리 M·몸 M…")이 실제 기록 수(WriteAll 반환)와 어긋나지 않는다는 불변식 — 손으로 세던 것을 헬퍼로 옮긴 이유.
+            var dir = Path.Combine(Path.GetTempPath(), "oma_topup_" + System.Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                var r = TopUpBuild();
+                Live2DAutoSet.PruneForTopUp(r, chest: false, lower: true, head: true, body: true);
+                int written = Live2DAutoSet.WriteAll(dir, r);   // 집계는 WriteAll 뒤에 — 기록 실패 항목이 r에서 빠진 뒤라야 같다
+                Live2DAutoSet.TopUpBreakdown(r, out var head, out var body, out var chest, out var lower);
+                Assert.AreEqual(written, head + body + chest + lower, "진단 집계가 실제 기록 수와 어긋난다");
+                Assert.AreEqual(0, chest, "대상이 아닌 가슴 그룹은 몫이 0");
+                Assert.AreEqual(5, head, "터치 머리 배정 3종 + 머리 전용 2종");
+                Assert.AreEqual(3, body); Assert.AreEqual(3, lower);
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
+        [Test]
+        public void AutoGroupTopUpTargets_AuthorHeadClip_LeavesHeadAlone_ButFillsBody()
+        {
+            // 로더 시나리오의 거울상: 원작자가 머리만 채웠다 → 머리는 건드리지 않고 몸·가슴·아래만 보충한다.
+            var m = Live2D("author", touch: new[] { "oma_touch_shy.motion3.json" }, head: new[] { "artist/pat.motion3.json" });
+            Live2DAutoSet.AutoGroupTopUpTargets(m, out var chest, out var lower, out var head, out var body);
+            Assert.IsFalse(head, "원작자 클립이 있는 머리 그룹은 자동 보충 대상이 아니다");
+            Assert.IsTrue(body); Assert.IsTrue(chest); Assert.IsTrue(lower);
+        }
+
+        [Test]
+        public void NeedsAutoGroupTopUp_ForceOwnSet_IsTheSingleGate()
+        {
+            // 로더는 이 하나로 게이트를 판정한다(직접 조합하지 않는다) — forceOwnSet은 "변환 전에 자동 세트가 있었다"(스펙 §3-2).
+            var m = Live2D("author");   // 자동 세트 없음 + 자동 그룹 4개 모두 비어 있음
+            Assert.IsFalse(Live2DAutoSet.NeedsAutoGroupTopUp(m), "만들기를 누른 적 없으면 보충하지 않는다");
+            Assert.IsFalse(Live2DAutoSet.NeedsAutoGroupTopUp(m, false), "한 인자 버전은 forceOwnSet:false와 같다");
+            Assert.IsTrue(Live2DAutoSet.NeedsAutoGroupTopUp(m, true), "빈 그룹이 있으면 forceOwnSet이 게이트를 잇는다");
+            foreach (var g in m.partGroups) g.motions = new[] { "artist/x.motion3.json" };
+            Assert.IsFalse(Live2DAutoSet.NeedsAutoGroupTopUp(m, true), "채울 그룹이 없으면 forceOwnSet이어도 거짓");
         }
 
         [Test]

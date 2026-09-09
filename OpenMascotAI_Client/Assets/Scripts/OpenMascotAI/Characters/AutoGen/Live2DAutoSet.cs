@@ -322,7 +322,7 @@ namespace OpenMascotAI.Characters.AutoGen
             return added.Length > 0 ? current.Concat(added).ToArray() : current;
         }
 
-        /// <summary>민감 부위 단계 클립을 파츠 그룹(Chest/LowerBody) motions에 연결(스펙 2026-09-09 §4-3) — 규칙은 WireMotions와 같다.
+        /// <summary>클립 목록을 자동 파츠 그룹(머리·몸·가슴·아래) motions에 연결(스펙 2026-09-09 §4-3·자동 파츠 그룹 §5-3) — 규칙은 WireMotions와 같다.
         /// 그룹이 없으면(Normalize 전 매니페스트) 요약에 남기고 넘어간다.</summary>
         static void WireGroup(CharacterManifest m, string token, List<(string fileName, string json)> built, string baseDir, string label, List<string> summary)
         {
@@ -346,7 +346,8 @@ namespace OpenMascotAI.Characters.AutoGen
         /// 자동 그룹별 보충 대상(스펙 2026-09-09 자동 파츠 그룹 §5-4) — 각 값은 "그 그룹이 있고 motions에 항목이 하나도 없다"일 때만 true.
         /// 원작자 파일이 들어 있는 그룹은 사용자가 정한 체크 상태이므로 건드리지 않는다 — 체크리스트가 유일한 결정권자다
         /// (필요하면 매핑 창 프리셋 [전부]로 생성물을 추가한다). Live2D가 아니면 넷 다 false.
-        /// 일부만 비어 있을 때 <see cref="Apply"/>가 전부를 연결하지 않도록, 호출자는 대상이 아닌 그룹의 결과를 비우고 넘긴다.
+        /// 일부만 비어 있을 때 <see cref="Apply"/>가 전부를 연결하지 않도록, 호출자는 <see cref="PruneForTopUp"/>으로
+        /// 대상이 아닌 그룹의 결과를 비우고 넘긴다.
         /// </summary>
         public static void AutoGroupTopUpTargets(CharacterManifest m, out bool chest, out bool lower, out bool head, out bool body)
         {
@@ -375,6 +376,7 @@ namespace OpenMascotAI.Characters.AutoGen
         /// 대상 아닌 그룹의 파일은 만들지도(WriteAll) 연결하지도(Apply) 않는다. <b>WriteAll 앞</b>에서 호출한다.
         /// 터치 클립은 부위 배정(<see cref="TouchPartOf"/>)이 대상 그룹(머리/몸)인 것만 남긴다 — 배정이 None인 클립은
         /// 전신 목록 폴백 몫인데 보충은 전신 목록을 건드리지 않으므로 여기서 함께 빠진다.
+        /// Idle/React/Expressions는 건드리지 않는다 — 호출자가 Build 플래그로 이미 껐다고 전제한다.
         /// </summary>
         public static void PruneForTopUp(Live2DAutoSetResult r, bool chest, bool lower, bool head, bool body)
         {
@@ -390,15 +392,42 @@ namespace OpenMascotAI.Characters.AutoGen
         }
 
         /// <summary>
+        /// 보충 진단용 집계(스펙 2026-09-09 자동 파츠 그룹 §5-4): 결과 목록에서 머리/몸/가슴/아래 몫을 센다.
+        /// <b><see cref="WriteAll"/> 뒤에 불러야</b> 실제 쓰인 수와 같다(WriteAll이 기록 실패 항목을 r에서 빼므로).
+        /// 머리 = Touch 중 <see cref="TouchPart.Head"/> + HeadTouch, 몸 = Touch 중 <see cref="TouchPart.Body"/>,
+        /// 가슴 = SensitiveChest, 아래 = SensitiveLower. 네 값의 합 = <see cref="Apply"/>가 그룹에 연결하는 클립 수.
+        /// </summary>
+        public static void TopUpBreakdown(Live2DAutoSetResult r, out int head, out int body, out int chest, out int lower)
+        {
+            head = body = chest = lower = 0;
+            if (r == null) return;
+            foreach (var x in r.Touch)
+            {
+                var p = TouchPartOf(x.fileName);
+                if (p == TouchPart.Head) head++;
+                else if (p == TouchPart.Body) body++;
+            }
+            head += r.HeadTouch.Count;
+            chest = r.SensitiveChest.Count;
+            lower = r.SensitiveLower.Count;
+        }
+
+        /// <summary>
         /// 로드 시 파츠 그룹 클립 보충 조건(스펙 2026-09-09 자동 파츠 그룹 §5-4): Live2D이고, <see cref="HasOwnSet"/>이고,
         /// 자동 그룹 4개(머리·몸·가슴·아래) 중 <b>항목이 하나도 없는 그룹</b>이 있다. 어느 그룹을 채울지는 <see cref="AutoGroupTopUpTargets"/>가 정한다.
         /// 삭제 버튼을 누른 뒤에는 두 번째 조건이 거짓이 되어 다시 보충하지 않는다(만들기를 눌러야 생김).
-        /// 로더는 forceOwnSet을 위해 게이트를 직접 조합한다 — 이 함수는 테스트·진단용 술어다.
         /// </summary>
-        public static bool NeedsAutoGroupTopUp(CharacterManifest m)
+        public static bool NeedsAutoGroupTopUp(CharacterManifest m) => NeedsAutoGroupTopUp(m, false);
+
+        /// <summary>
+        /// 위와 같되 <paramref name="forceOwnSet"/>=true면 <see cref="HasOwnSet"/> 조건을 이미 만족했다고 본다 —
+        /// 변환(<c>MotionChecklistMigration</c>)이 원작자 목록에서 oma_를 뺀 뒤라도 "변환 전에 자동 세트가 있었다"는
+        /// 전제를 잇는다(스펙 §3-2). 로더(<c>CharacterLoader.TopUpAutoGroupClips</c>)가 쓰는 <b>유일한 게이트 정의</b>다.
+        /// </summary>
+        public static bool NeedsAutoGroupTopUp(CharacterManifest m, bool forceOwnSet)
         {
             if (m == null || m.Kind == CharacterKind.Vrm) return false;
-            if (!HasOwnSet(m)) return false;
+            if (!forceOwnSet && !HasOwnSet(m)) return false;
             AutoGroupTopUpTargets(m, out var chest, out var lower, out var head, out var body);
             return chest || lower || head || body;
         }
