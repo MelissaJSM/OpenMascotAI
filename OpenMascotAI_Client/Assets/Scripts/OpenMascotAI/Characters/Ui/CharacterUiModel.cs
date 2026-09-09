@@ -239,9 +239,17 @@ namespace OpenMascotAI.Characters.Ui
                 => vrm ? Array.Empty<string>() : ownFiles.Where(f => AutoGen.Live2DAutoSet.BelongsTo(f, kind, groupName)).ToArray();
             string[] Merge(string[] list, MotionListKind kind, string groupName)
             {
-                // 자동 파츠 그룹(머리·몸·가슴·아래)이 아닌 그룹은 프리셋이 건드리지 않는다(스펙 §5-3) — 프로그램 대안(oma_ 몫)이 없어서
-                // [기본 모션만]이 그대로 목록을 비워 버린다. 원작자 클립이 그 그룹의 존재 이유다.
-                if (kind == MotionListKind.Group && Array.IndexOf(AutoGen.Live2DAutoSet.AutoGroupTokens, groupName) < 0) return list;
+                // 프로그램 대안(생성물·내장)이 없는 그룹은 프리셋이 건드리지 않는다(스펙 §5-3) — 건드리면
+                // [기본 모션만]이 그대로 목록을 비워 그 그룹이 아무것도 재생하지 못한다. 원작자 클립이 그 그룹의 존재 이유다.
+                // 대상은 종류마다 다르다: 2D는 자동 파츠 그룹 4개(머리·몸·가슴·아래, 자동 파츠 그룹 스펙 §5-5 — 2D 전용),
+                // 3D는 민감 2개(가슴·아래)뿐 — 3D 머리·몸·팔·다리는 예나 지금이나 원작자 목록 그대로 둔다.
+                if (kind == MotionListKind.Group)
+                {
+                    bool preset = vrm
+                        ? Vrm.VrmBoneGroups.IsSensitiveFolder(Vrm.VrmBoneGroups.TouchFolderOf(groupName))
+                        : Array.IndexOf(AutoGen.Live2DAutoSet.AutoGroupTokens, groupName) >= 0;
+                    if (!preset) return list;
+                }
                 // 3D 매니페스트 파일은 전부 원작자다(oma_ 이름을 써도 생성기가 만든 게 아니다) — 이름으로 빼면 3D All/AuthorFirst가 목록을 지운다.
                 var author = (list ?? Array.Empty<string>()).Where(f => !string.IsNullOrEmpty(f) && (vrm || !AutoGen.Live2DAutoSet.IsOwnFile(f))).ToArray();
                 var own = Own(kind, groupName);

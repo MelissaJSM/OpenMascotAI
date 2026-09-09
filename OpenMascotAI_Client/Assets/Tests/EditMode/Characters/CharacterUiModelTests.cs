@@ -323,6 +323,28 @@ namespace OpenMascotAI.Characters.Tests
         }
 
         [Test]
+        public void ApplyPreset3D_OnlySensitiveGroups_FollowPresets()
+        {
+            // 자동 파츠 그룹(머리·몸)은 2D 전용이다 — 3D 프리셋 대상은 예전 그대로 민감 2그룹뿐.
+            // 3D 머리·몸 그룹을 [기본 모션만]이 비우면 그 그룹의 원작자 클립이 통째로 날아간다(회귀).
+            var m = new CharacterManifest { type = "Vrm", vrm = "a.vrm" };
+            m.partGroups = OpenMascotAI.Characters.Vrm.VrmBoneGroups.All.Select(t => new PartGroup { name = t, bones = new[] { t }, motions = new string[0] }).ToArray();
+            PartGroup G(string n) => m.partGroups.First(g => g.name == n);
+            G(OpenMascotAI.Characters.Vrm.VrmBoneGroups.Head).motions = new[] { "a.vrma" };
+            G(OpenMascotAI.Characters.Vrm.VrmBoneGroups.Body).motions = new[] { "b.vrma" };
+            G(OpenMascotAI.Characters.Vrm.VrmBoneGroups.Chest).motions = new[] { "c.vrma" };
+            CharacterUiModel.ApplyPreset(m, new[] { "a.vrma", "b.vrma", "c.vrma" }, Keys3D, CharacterUiModel.Preset.Program);
+            CollectionAssert.AreEqual(new[] { "a.vrma" }, G(OpenMascotAI.Characters.Vrm.VrmBoneGroups.Head).motions, "3D 머리 그룹은 프리셋 대상이 아니다");
+            CollectionAssert.AreEqual(new[] { "b.vrma" }, G(OpenMascotAI.Characters.Vrm.VrmBoneGroups.Body).motions, "3D 몸 그룹은 프리셋 대상이 아니다");
+            Assert.AreEqual(0, G(OpenMascotAI.Characters.Vrm.VrmBoneGroups.Chest).motions.Length, "3D 민감 그룹은 [기본 모션만]에서 비워진다");
+            G(OpenMascotAI.Characters.Vrm.VrmBoneGroups.Chest).motions = new[] { "c.vrma" };
+            CharacterUiModel.ApplyPreset(m, new[] { "a.vrma", "b.vrma", "c.vrma" }, Keys3D, CharacterUiModel.Preset.All);
+            CollectionAssert.AreEqual(new[] { "a.vrma" }, G(OpenMascotAI.Characters.Vrm.VrmBoneGroups.Head).motions);
+            CollectionAssert.AreEqual(new[] { "b.vrma" }, G(OpenMascotAI.Characters.Vrm.VrmBoneGroups.Body).motions);
+            CollectionAssert.AreEqual(new[] { "c.vrma" }, G(OpenMascotAI.Characters.Vrm.VrmBoneGroups.Chest).motions);
+        }
+
+        [Test]
         public void ApplyPreset2D_NonAutoGroup_IsUntouchedByEveryPreset()
         {
             // 자동 그룹(머리·몸·가슴·아래)이 아닌 그룹은 프로그램 대안(oma_ 몫)이 없다 — [프로그램만]이 비우면 그 그룹은 아무것도 재생하지 못한다(스펙 §5-3).
