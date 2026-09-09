@@ -54,6 +54,11 @@ namespace OpenMascotAI.Characters.Vrm
                 done(null, "VRM 배선 실패: " + e.Message); yield break;
             }
 
+            // 옛 모션 출처 정책 → 체크 상태(스펙 2026-09-09 모션 체크리스트 §3-2). 내장 키는 폴더 스캔만으로 얻는다(클립 로드 전).
+            // ScanKeys 진단은 버린다(null) — 아래 VrmMotionSet.LoadRoutine이 같은 폴더를 다시 훑으며 같은 문구를 남긴다.
+            CharacterLoader.MigrateMotionChecklist(m, entry.Dir,
+                OpenMascotAI.Characters.Vrm.Motion.DefaultVrmaScan.ScanKeys(CharacterPaths.PackRootDefault(), null), c.Diagnostics);
+
             // 모션 세트: .vrm 본체와 같은 규약으로 프레임에 나눠 싣는다(비플레이/immediate면 그 자리에서 동기).
             // 완료 후에야 done → CharacterHost.Adopt이므로, 화면에 오르는 순간의 세트는 예나 지금이나 완성본이다.
             if (immediate || !Application.isPlaying) RebuildMotionSet(c, c.Diagnostics);
