@@ -481,7 +481,15 @@ namespace OpenMascotAI.GUI.CharacterUi
 
         void OnCharacterClicked(string partId)
         {
-            if (_pickingGroup < 0 || M == null || string.IsNullOrEmpty(partId)) return;
+            if (_pickingGroup < 0 || M == null) return;
+            // 2D: 히트 서비스는 민감 자동 영역 안이면 드로어블 이름 대신 Chest/LowerBody 토큰을 준다(스펙 2026-09-09 §3-4).
+            // 고르기는 실제 드로어블 이름을 접두사로 기록해야 하므로 같은 프레임 캐시에서 드로어블을 다시 꺼낸다(§3-5).
+            if (M.Kind != CharacterKind.Vrm)
+            {
+                var hit = _drag != null ? _drag.HitService : null;
+                partId = hit != null && hit.TryHit(Input.mousePosition, out var d) && d != null ? d.name : null;
+            }
+            if (string.IsNullOrEmpty(partId)) return;
             if (_pickingGroup < M.partGroups.Length)
             {
                 var g = M.partGroups[_pickingGroup];
