@@ -16,10 +16,12 @@ namespace OpenMascotAI.Characters.AutoGen
         /// 파일명 "_sN_" 토큰으로 단계를 고른다(Live2DAutoSet.PickStagedFile).</summary>
         public readonly List<(string fileName, string json)> SensitiveChest = new List<(string, string)>();
         public readonly List<(string fileName, string json)> SensitiveLower = new List<(string, string)>();
+        /// <summary>머리 전용 터치(스펙 2026-09-09 자동 파츠 그룹 §5-2) — Head 그룹에만 연결, 전신 목록엔 넣지 않는다.</summary>
+        public readonly List<(string fileName, string json)> HeadTouch = new List<(string, string)>();
         /// <summary>건너뜀·요약 — 진단 카드에 그대로 붙인다.</summary>
         public readonly List<string> Notes = new List<string>();
         public bool IsEmpty => Expressions.Count == 0 && Idle.Count == 0 && Touch.Count == 0 && React.Count == 0
-                               && SensitiveChest.Count == 0 && SensitiveLower.Count == 0;
+                               && SensitiveChest.Count == 0 && SensitiveLower.Count == 0 && HeadTouch.Count == 0;
     }
 
     /// <summary>
@@ -56,7 +58,7 @@ namespace OpenMascotAI.Characters.AutoGen
         };
 
         public static Live2DAutoSetResult Build(Live2DRoleMap map, IReadOnlyCollection<string> emptyEmotionSlots,
-            bool needIdle, bool needTouch, bool needReact = true, bool needSensitive = true)
+            bool needIdle, bool needTouch, bool needReact = true, bool needSensitive = true, bool needHeadTouch = true)
         {
             var r = new Live2DAutoSetResult();
 
@@ -119,6 +121,12 @@ namespace OpenMascotAI.Characters.AutoGen
                 AddClip(r.SensitiveLower, r.Notes, "oma_touch_lower_s0_guard.motion3.json", 1.6f, false, 0.3f, LowerGuardCurves(map));
                 AddClip(r.SensitiveLower, r.Notes, "oma_touch_lower_s1_crouch_shy.motion3.json", 2.0f, false, 0.3f, LowerCrouchShyCurves(map));
                 AddClip(r.SensitiveLower, r.Notes, "oma_touch_lower_s2_stomp_angry.motion3.json", 2.0f, false, 0.3f, LowerStompAngryCurves(map));
+            }
+            if (needHeadTouch)
+            {
+                // 머리 전용 터치(스펙 2026-09-09 자동 파츠 그룹 §5-2) — 전신 목록엔 넣지 않고 Head 그룹에만 연결한다.
+                AddClip(r.HeadTouch, r.Notes, "oma_touch_head_pat.motion3.json", 2.4f, false, 0.3f, HeadPatCurves(map));
+                AddClip(r.HeadTouch, r.Notes, "oma_touch_head_shake.motion3.json", 1.6f, false, 0.3f, HeadShakeCurves(map));
             }
             return r;
         }
@@ -565,6 +573,34 @@ namespace OpenMascotAI.Characters.AutoGen
             Add(c, m, Live2DRole.BrowLY, (0f, 0f), (0.2f, -0.7f), (1.4f, -0.6f), (2f, 0f));
             Add(c, m, Live2DRole.BrowRY, (0f, 0f), (0.2f, -0.7f), (1.4f, -0.6f), (2f, 0f));
             Add(c, m, Live2DRole.MouthForm, (0f, 0f), (0.2f, -1f), (1.4f, -0.9f), (2f, 0f));
+            return c;
+        }
+
+        // ── 머리 전용 터치(스펙 2026-09-09 자동 파츠 그룹 §5-2) ───────────────
+
+        /// <summary>쓰다듬 — 머리를 손 쪽으로 천천히 기울여(HeadZ +0.6) 유지, 눈웃음 1.0(눈 감듯)·입꼬리 +0.8·볼 0.5, 몸 Z 살짝. 끝에 천천히 복귀.</summary>
+        static List<(string id, float[] seg)> HeadPatCurves(Live2DRoleMap m)
+        {
+            var c = new List<(string, float[])>();
+            Add(c, m, Live2DRole.HeadZ, (0f, 0f), (0.6f, 0.6f), (1.8f, 0.55f), (2.4f, 0f));
+            Add(c, m, Live2DRole.HeadY, (0f, 0f), (0.6f, 0.2f), (1.8f, 0.2f), (2.4f, 0f));
+            Add(c, m, Live2DRole.BodyZ, (0f, 0f), (0.7f, 0.2f), (1.8f, 0.2f), (2.4f, 0f));
+            Add(c, m, Live2DRole.EyeSmileL, (0f, 0f), (0.5f, 1f), (1.9f, 1f), (2.4f, 0f));
+            Add(c, m, Live2DRole.EyeSmileR, (0f, 0f), (0.5f, 1f), (1.9f, 1f), (2.4f, 0f));
+            Add(c, m, Live2DRole.MouthForm, (0f, 0f), (0.5f, 0.8f), (1.9f, 0.8f), (2.4f, 0f));
+            Add(c, m, Live2DRole.Cheek, (0f, 0f), (0.5f, 0.5f), (1.9f, 0.5f), (2.4f, 0f));
+            return c;
+        }
+
+        /// <summary>털기 — 짧은 도리도리 2회(±0.5, 0.26s 주기) + 머리 Z 잔결, 눈썹 치켜뜸 → 복귀, 입꼬리 −0.3.</summary>
+        static List<(string id, float[] seg)> HeadShakeCurves(Live2DRoleMap m)
+        {
+            var c = new List<(string, float[])>();
+            Add(c, m, Live2DRole.HeadX, Shake(0.15f, 0.5f, 2, 0.26f, 1.6f, (0f, 0f), (0.15f, 0.2f)));
+            Add(c, m, Live2DRole.HeadZ, (0f, 0f), (0.3f, 0.3f), (0.6f, -0.3f), (0.9f, 0.2f), (1.6f, 0f));
+            Add(c, m, Live2DRole.BrowLY, (0f, 0f), (0.2f, 0.7f), (0.9f, 0.4f), (1.6f, 0f));
+            Add(c, m, Live2DRole.BrowRY, (0f, 0f), (0.2f, 0.7f), (0.9f, 0.4f), (1.6f, 0f));
+            Add(c, m, Live2DRole.MouthForm, (0f, 0f), (0.3f, -0.3f), (1.1f, -0.25f), (1.6f, 0f));
             return c;
         }
     }

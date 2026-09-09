@@ -213,6 +213,11 @@ namespace OpenMascotAI.Characters.AutoGen
             m.reactMotions = WireMotions(m.reactMotions, r.React, b, "반응 모션", summary);
             WireGroup(m, Vrm.VrmBoneGroups.Chest, r.SensitiveChest, b, "가슴 반응 모션", summary);
             WireGroup(m, Vrm.VrmBoneGroups.LowerBody, r.SensitiveLower, b, "아래 반응 모션", summary);
+            // 부위별 배정(스펙 2026-09-09 자동 파츠 그룹 §5-3): 머리 ← Touch 중 Head 배정 + 머리 전용, 몸 ← Touch 중 Body 배정. 전신 목록(touchMotions)은 위에서 6종 그대로.
+            var headClips = r.Touch.Where(x => TouchPartOf(x.fileName) == TouchPart.Head).Concat(r.HeadTouch).ToList();
+            var bodyClips = r.Touch.Where(x => TouchPartOf(x.fileName) == TouchPart.Body).ToList();
+            WireGroup(m, Vrm.VrmBoneGroups.Head, headClips, b, "머리 반응 모션", summary);
+            WireGroup(m, Vrm.VrmBoneGroups.Body, bodyClips, b, "몸 반응 모션", summary);
             return summary;
         }
 
@@ -401,6 +406,7 @@ namespace OpenMascotAI.Characters.AutoGen
             written += PruneAndWrite(r.React, model3DirAbs, r.Notes);
             written += PruneAndWrite(r.SensitiveChest, model3DirAbs, r.Notes);
             written += PruneAndWrite(r.SensitiveLower, model3DirAbs, r.Notes);
+            written += PruneAndWrite(r.HeadTouch, model3DirAbs, r.Notes);
             return written;
         }
 

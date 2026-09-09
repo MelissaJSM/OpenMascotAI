@@ -89,7 +89,7 @@ namespace OpenMascotAI.Characters.Tests
         public void Motions_RoundtripThroughMotionClipData()
         {
             var r = BuildAll();
-            foreach (var (fileName, json) in r.Idle.Concat(r.Touch).Concat(r.React))
+            foreach (var (fileName, json) in r.Idle.Concat(r.Touch).Concat(r.React).Concat(r.HeadTouch))
             {
                 var clip = MotionClipData.FromMotion3Json(json, fileName);
                 Assert.NotNull(clip, fileName);
@@ -145,7 +145,7 @@ namespace OpenMascotAI.Characters.Tests
             var map = FullMap();
             var byId = map.Roles.Values.ToDictionary(p => p.Id, p => p);
             var r = BuildAll();
-            foreach (var (fileName, json) in r.Idle.Concat(r.Touch).Concat(r.React))
+            foreach (var (fileName, json) in r.Idle.Concat(r.Touch).Concat(r.React).Concat(r.HeadTouch))
             {
                 var clip = MotionClipData.FromMotion3Json(json, fileName);
                 for (int c = 0; c < clip.CurveCount; c++)
@@ -313,6 +313,7 @@ namespace OpenMascotAI.Characters.Tests
             CollectionAssert.AreEqual(a.Idle.Select(x => x.json).ToList(), b.Idle.Select(x => x.json).ToList());
             CollectionAssert.AreEqual(a.Touch.Select(x => x.json).ToList(), b.Touch.Select(x => x.json).ToList());
             CollectionAssert.AreEqual(a.React.Select(x => x.json).ToList(), b.React.Select(x => x.json).ToList());
+            CollectionAssert.AreEqual(a.HeadTouch.Select(x => x.json).ToList(), b.HeadTouch.Select(x => x.json).ToList());
         }
 
         [Test]
@@ -509,5 +510,53 @@ namespace OpenMascotAI.Characters.Tests
             var r = Live2DMotionCatalog.Build(map, EmotionSlots.All, needIdle: false, needTouch: false, needReact: false);
             Assert.AreEqual(3, r.SensitiveChest.Count); Assert.AreEqual(3, r.SensitiveLower.Count);
         }
+
+        [Test]
+        public void Build_FullModel_GeneratesTwoHeadTouchClips()
+        {
+            var r = BuildAll();
+            CollectionAssert.AreEqual(new[] { "oma_touch_head_pat.motion3.json", "oma_touch_head_shake.motion3.json" }, r.HeadTouch.Select(x => x.fileName).ToList());
+            Assert.IsFalse(r.Touch.Any(x => x.fileName.Contains("_head_")));
+            var none = Live2DMotionCatalog.Build(FullMap(), EmotionSlots.All, needIdle: true, needTouch: true, needReact: true, needSensitive: true, needHeadTouch: false);
+            Assert.AreEqual(0, none.HeadTouch.Count);
+            Assert.AreEqual(6, r.Touch.Count);   // 기존 6종 불변
+        }
+
+        [Test]
+        public void HeadTouchClips_DoNotLoop_ReturnToStart_VisibleAmplitude_ShakeShakesHead()
+        {
+            var map = FullMap(); var byId = map.Roles.Values.ToDictionary(p => p.Id, p => p); var headX = map.Roles[Live2DRole.HeadX];
+            var r = BuildAll();
+            foreach (var (fileName, json) in r.HeadTouch)
+            {
+                var clip = MotionClipData.FromMotion3Json(json, fileName);
+                Assert.IsFalse(clip.Loop, fileName);
+                float best = 0f;
+                for (int c = 0; c < clip.CurveCount; c++)
+                {
+                    var p = byId[clip.Ids[c]];
+                    Assert.AreEqual(p.Default, clip.Curves[c].Evaluate(clip.Length), 1e-3f, fileName + "/" + clip.Ids[c]);
+                    float half = Mathf.Max(p.Max - p.Default, p.Default - p.Min);
+                    for (int i = 0; i <= 60; i++) best = Mathf.Max(best, Mathf.Abs(clip.Curves[c].Evaluate(clip.Length * i / 60f) - p.Default) / half);
+                }
+                Assert.GreaterOrEqual(best, 0.3f, fileName);
+            }
+            var shake = MotionClipData.FromMotion3Json(r.HeadTouch[1].json, r.HeadTouch[1].fileName);
+            Assert.GreaterOrEqual(SignChanges(shake, headX.Id, headX), 3, "털기 도리도리 2회");
+            var pat = MotionClipData.FromMotion3Json(r.HeadTouch[0].json, r.HeadTouch[0].fileName);
+            var smileD = map.Roles[Live2DRole.EyeSmileL];
+            int smile = System.Array.IndexOf(pat.Ids, smileD.Id);
+            Assert.Greater(pat.Curves[smile].Evaluate(1.2f), smileD.Default + 0.5f * (smileD.Max - smileD.Default), "쓰다듬 중 눈웃음 유지");
+        }
+
+        [Test]
+        public void EveryGeneratedTouchClip_IsAssignedToAPart()
+        {
+            // 배정표(Live2DAutoSet.TouchPartOf)와 카탈로그 파일명이 어긋나면 새 클립이 머리/몸 어디에도 못 간다 — 드리프트 가드.
+            var r = BuildAll();
+            foreach (var (fileName, _) in r.Touch) Assert.AreNotEqual(Live2DAutoSet.TouchPart.None, Live2DAutoSet.TouchPartOf(fileName), fileName + " 배정표 누락");
+            foreach (var (fileName, _) in r.HeadTouch) Assert.AreEqual(Live2DAutoSet.TouchPart.Head, Live2DAutoSet.TouchPartOf(fileName), fileName);
+        }
+
     }
 }
