@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
@@ -5,7 +6,6 @@ using System.Linq;
 using OpenMascotAI.Characters;
 using OpenMascotAI.Characters.AutoGen;
 using OpenMascotAI.Characters.Ui;
-using OpenMascotAI.Characters.Vrm.Motion;
 using OpenMascotAI.Live2D;
 using TMPro;
 using UnityEngine;
@@ -29,15 +29,11 @@ namespace OpenMascotAI.GUI.CharacterUi
         Transform _content; TMP_Text _diag; GameObject _confirmCard;
         Button _generateBtn; TMP_Text _actionsHint;
         bool _ownFilesPresent;   // 캐릭터 폴더에 자동 생성물(oma_*)이 있다 → 만들기 버튼이 "삭제"로 바뀐다(2026-08-22, 테스트 편의)
-        /// <summary>2D && 모션 출처=프로그램 모션만 && 연결된 모션 목록(대기+터치+그룹)에 자동 생성물이 없다 —
-        /// 이 상태면 재생할 모션이 하나도 없다(스펙 2026-08-28 모션 출처 §3) → ActionsHint에 안내를 덧붙인다.</summary>
-        bool _needsBuiltinMotionSetup;
-        /// <summary>모션 출처=원작자 우선인데 원작자 모션이 0개 — 프로그램 모션 폴백이 표시·재생 중(스펙 §1·§4).</summary>
-        bool _authorFallbackActive;
         readonly Dictionary<string, TMP_Dropdown> _exprDd = new Dictionary<string, TMP_Dropdown>();
         readonly Dictionary<string, CharacterUiModel.Options> _exprOpt = new Dictionary<string, CharacterUiModel.Options>();
-        TMP_Dropdown _motionSourceDd;
-        Transform _idleList, _touchList, _groupList;
+        /// <summary>목록 카드별 "체크 0개" 경고 행(스펙 2026-09-09 모션 체크리스트 §5-4) — 베이커가 꺼진 채 심어 둔 EmptyHint를 컨트롤러가 켜고 끈다.</summary>
+        readonly Dictionary<CharacterUiModel.MotionListKind, GameObject> _emptyHints = new Dictionary<CharacterUiModel.MotionListKind, GameObject>();
+        Transform _idleList, _touchList, _reactList, _groupList;
         List<string> _files = new List<string>();
         bool _suppress, _wired, _previewing; int _pickingGroup = -1; Coroutine _previewCo;
 
@@ -60,14 +56,11 @@ namespace OpenMascotAI.GUI.CharacterUi
         const string DeleteGeneratedHint = "만든 표정·모션 삭제: 자동으로 만든 oma_ 파일을 지우고 연결을 풉니다(원작자 파일은 그대로). 지운 뒤 버튼은 다시 '만들기'가 됩니다.";
         const string AutoMapHint = "폴더 파일로 자동 배정: 폴더에 있는 표정·모션 파일을 이름 기준으로 다시 배정합니다(현재 연결 초기화).";
 
-        /// <summary>모션 출처=프로그램 모션만인데 연결된 모션 목록에 자동 생성물이 없을 때(스펙 2026-08-28 모션 출처 §3) — 재생할 모션이 없다.</summary>
-        const string BuiltinMotionSetupHint = "⚠ 모션 출처가 '프로그램 모션만'인데 자동 생성 세트가 없어 재생할 모션이 없습니다 — 아래 '표정·모션 만들기'로 먼저 만드세요.";
+        /// <summary>목록 카드가 체크 0개일 때 카드 안에 뜨는 한 줄(스펙 2026-09-09 모션 체크리스트 §5-4).</summary>
+        const string EmptyListHint = "⚠ 체크된 모션이 없어 이 목록은 재생하지 않습니다.";
 
-        /// <summary>"원작자 우선"인데 원작자 모션이 0개일 때 — 폴백으로 프로그램 모션이 표시·재생되는 이유를 알린다(2026-08-29 실측 피드백).</summary>
-        const string AuthorFallbackHint = "ℹ 원작자 모션이 없어 프로그램 모션으로 폴백 중입니다 — 그래서 목록에 프로그램 모션이 보입니다. 원작자 모션 파일을 폴더에 추가하면 그것만 표시·재생됩니다.";
-
-        /// <summary>3D(VRM)에서 진단 맨 앞에 붙는 안내 — 대기·터치 목록이 비어 있고 만들기 버튼이 꺼진 이유를 창 안에서 설명한다(2026-08-22 테스트 피드백).</summary>
-        const string VrmModeHint = "3D 캐릭터: 대기·터치 목록은 캐릭터 폴더의 .vrma만 보여 줍니다(비어 있으면 기본 모션 세트 CharacterPacks/DefaultVrma를 씁니다). 표정·모션 만들기는 2D 전용입니다.";
+        /// <summary>3D(VRM)에서 진단 맨 앞에 붙는 안내 — 목록에 폴더 .vrma와 내장 세트가 함께 뜨는 이유를 창 안에서 설명한다(2026-08-22 테스트 피드백).</summary>
+        const string VrmModeHint = "3D 캐릭터: 폴더의 .vrma와 내장 세트(CharacterPacks/DefaultVrma)를 함께 보여 줍니다(내장 행도 체크로 켜고 끕니다). 표정·모션 만들기는 2D 전용입니다.";
 
         public void Bind(CharacterHost host, EmotialController emotial, CharacterDragController drag)
             => Bind(host, emotial, drag, motionRowPrefab, groupRowPrefab);
@@ -94,9 +87,10 @@ namespace OpenMascotAI.GUI.CharacterUi
                     var s = slot; dd.onValueChanged.AddListener(i => OnExpression(s, i));
                     _exprDd[slot] = dd;
                 }
-                _motionSourceDd = _content.Find("MotionSourceCard/MotionSourceRow")?.GetComponentInChildren<TMP_Dropdown>(true);
-                if (_motionSourceDd == null) Debug.LogError("[CharacterMapping] MotionSourceRow 없음");
-                else _motionSourceDd.onValueChanged.AddListener(OnMotionSource);
+                // 모션 일괄 선택(스펙 2026-09-09 §5-3) — 옛 출처 드롭다운 자리. 정책이 아니라 체크 상태를 한 번에 바꾼다.
+                _content.Find("MotionPresetCard/PresetActions/PresetAuthor")?.GetComponent<Button>()?.onClick.AddListener(() => OnPreset(CharacterUiModel.Preset.AuthorFirst));
+                _content.Find("MotionPresetCard/PresetActions/PresetProgram")?.GetComponent<Button>()?.onClick.AddListener(() => OnPreset(CharacterUiModel.Preset.Program));
+                _content.Find("MotionPresetCard/PresetActions/PresetAll")?.GetComponent<Button>()?.onClick.AddListener(() => OnPreset(CharacterUiModel.Preset.All));
                 _content.Find("GroupCard/GroupActions/AddGroup")?.GetComponent<Button>()?.onClick.AddListener(OnAddGroup);
                 transform.Find("Actions/RescanButton")?.GetComponent<Button>()?.onClick.AddListener(Populate);
                 _generateBtn = transform.Find("Actions/GenerateButton")?.GetComponent<Button>();
@@ -107,7 +101,11 @@ namespace OpenMascotAI.GUI.CharacterUi
                 _content.Find("ConfirmCard/MapConfirm/ConfirmCancel")?.GetComponent<Button>()?.onClick.AddListener(() => _confirmCard?.SetActive(false));
             }
 
-            _idleList = _content.Find("IdleCard/IdleList"); _touchList = _content.Find("TouchCard/TouchList"); _groupList = _content.Find("GroupCard/GroupList");
+            _idleList = _content.Find("IdleCard/IdleList"); _touchList = _content.Find("TouchCard/TouchList");
+            _reactList = _content.Find("ReactCard/ReactList"); _groupList = _content.Find("GroupCard/GroupList");
+            _emptyHints[CharacterUiModel.MotionListKind.Idle] = _content.Find("IdleCard/EmptyHint")?.gameObject;
+            _emptyHints[CharacterUiModel.MotionListKind.Touch] = _content.Find("TouchCard/EmptyHint")?.gameObject;
+            _emptyHints[CharacterUiModel.MotionListKind.React] = _content.Find("ReactCard/EmptyHint")?.gameObject;
             _diag = _content.Find("DiagCard/DiagnosticsText")?.GetComponent<TMP_Text>();
             _confirmCard = _content.Find("ConfirmCard")?.gameObject;
             if (_drag != null) _drag.CharacterClicked += OnCharacterClicked;
@@ -142,10 +140,10 @@ namespace OpenMascotAI.GUI.CharacterUi
                 // 캐릭터가 없으면 이전 캐릭터의 행을 남기지 않는다 — 옛 목록이 "현재 캐릭터의 것"처럼 보이면 안 된다.
                 Debug.LogWarning("[CharacterMapping] 현재 캐릭터/매니페스트 없음 — 목록을 비움");
                 _ownFilesPresent = false;
-                _needsBuiltinMotionSetup = false;
-                _authorFallbackActive = false;
                 RefreshActionLabels(vrm: false);
                 ClearLists();
+                // 빈 목록 경고도 함께 숨긴다 — 캐릭터가 없는 것이지 "체크가 없는 것"이 아니다.
+                foreach (var row in _emptyHints.Values) if (row != null) row.SetActive(false);
                 RebuildLayout();
                 return;
             }
@@ -154,15 +152,8 @@ namespace OpenMascotAI.GUI.CharacterUi
             {
                 _files = CharacterLibrary.RelativeFiles(C.Entry.Dir).ToList();
                 _ownFilesPresent = !vrm && Live2DAutoSet.HasOwnFiles(_files);
-                _needsBuiltinMotionSetup = !vrm && M.MotionSource == MotionSourcePolicy.Builtin && !Live2DAutoSet.HasOwnFiles(MotionUnion());
-                // "원작자 우선"인데 원작자 모션이 0개 → 프로그램 모션으로 폴백 중(스펙 §1) — 리스트에 내장/생성물이
-                // 보이는 이유를 안내한다(2026-08-29 실측 피드백: 폴백인 줄 몰라 당황).
-                _authorFallbackActive = M.MotionSource == MotionSourcePolicy.Author
-                    && (vrm ? CharacterUiModel.VrmaFiles(_files).Count == 0
-                            : !CharacterUiModel.MotionFiles(_files).Any(f => !Live2DAutoSet.IsOwnFile(f)));
                 RefreshActionLabels(vrm);
                 _suppress = true;
-                _motionSourceDd?.SetValueWithoutNotify((int)M.MotionSource);
                 foreach (var slot in EmotionSlots.All)
                 {
                     if (!_exprDd.TryGetValue(slot, out var dd)) continue;
@@ -174,14 +165,12 @@ namespace OpenMascotAI.GUI.CharacterUi
                     dd.ClearOptions(); dd.AddOptions(opt.Labels); dd.SetValueWithoutNotify(opt.SelectedIndex); dd.RefreshShownValue();
                 }
                 _suppress = false;
-                // 체크리스트(스펙 2026-09-09) — 폴더 후보 전체를 보여주고, 무엇을 재생할지는 체크 상태가 정한다.
-                // (Task 9에서 목록 종류별 후보(CharacterUiModel.ListCandidates)로 갈아탄다.)
-                var (motionCandidates, showBuiltin) = MotionSourceCandidates(vrm);
-                FillMotionList(_idleList, motionCandidates, M.idleMotions, (file, on) => { M.idleMotions = CharacterUiModel.ToggleInList(M.idleMotions, file, on); SaveAndRebuildMotions(); },
-                               showBuiltin ? C.VrmMotions?.DefaultIdle : null);
-                FillMotionList(_touchList, motionCandidates, M.touchMotions, (file, on) => { M.touchMotions = CharacterUiModel.ToggleInList(M.touchMotions, file, on); SaveAndRebuildMotions(); },
-                               showBuiltin ? C.VrmMotions?.DefaultTouch : null);
+                // 체크리스트(스펙 2026-09-09 §5-2) — 목록 종류별 후보를 전부 보여주고, 무엇을 재생할지는 체크 상태가 정한다.
+                FillChecklist(_idleList, CharacterUiModel.MotionListKind.Idle, null, () => M.idleMotions, v => M.idleMotions = v);
+                FillChecklist(_touchList, CharacterUiModel.MotionListKind.Touch, null, () => M.touchMotions, v => M.touchMotions = v);
+                FillChecklist(_reactList, CharacterUiModel.MotionListKind.React, null, () => M.reactMotions, v => M.reactMotions = v);
                 FillGroups();
+                RefreshEmptyHints();
                 // 로드 진단(불변) + 최근 재빌드 진단(갈아 끼움) + 재로드 안내 푸터. 3D는 안내 한 줄을 맨 앞에.
                 if (_diag != null)
                     _diag.text = (vrm ? VrmModeHint + "\n" : "") + CharacterUiModel.BuildDiagnosticsText(C.Entry, C.Diagnostics, C.RebuildDiagnostics);
@@ -209,20 +198,15 @@ namespace OpenMascotAI.GUI.CharacterUi
                 if (lbl != null) lbl.text = vrm ? GenerateTitle + " (2D 전용)" : (_ownFilesPresent ? DeleteGeneratedTitle : GenerateTitle);
             }
             if (_actionsHint != null)
-                _actionsHint.text = (_needsBuiltinMotionSetup ? BuiltinMotionSetupHint + "\n" : "")
-                                   + (_authorFallbackActive ? AuthorFallbackHint + "\n" : "")
-                                   + (_ownFilesPresent ? DeleteGeneratedHint : GenerateHint) + "\n" + AutoMapHint;
+                _actionsHint.text = (_ownFilesPresent ? DeleteGeneratedHint : GenerateHint) + "\n" + AutoMapHint;
         }
 
-        /// <summary>모션 출처 정책이 적용되는 모션 목록 전체(스펙 §1 "모션 선택 전체") — 대기+터치+파츠 그룹.</summary>
-        IEnumerable<string> MotionUnion()
-            => M.idleMotions.Concat(M.touchMotions).Concat(M.reactMotions).Concat(M.partGroups.SelectMany(g => g.motions ?? new string[0]));
-
-        /// <summary>대기·터치·그룹 목록의 행을 모두 떼어 낸다(채우기 실패·캐릭터 없음일 때 옛 행이 남지 않게).</summary>
+        /// <summary>대기·터치·반응·그룹 목록의 행을 모두 떼어 낸다(채우기 실패·캐릭터 없음일 때 옛 행이 남지 않게).</summary>
         void ClearLists()
         {
             if (_idleList != null) Clear(_idleList);
             if (_touchList != null) Clear(_touchList);
+            if (_reactList != null) Clear(_reactList);
             if (_groupList != null) Clear(_groupList);
         }
 
@@ -253,26 +237,74 @@ namespace OpenMascotAI.GUI.CharacterUi
             foreach (var k in v.Runtime.Expression.ExpressionKeys) yield return k.Name;
         }
 
-        /// <summary>
-        /// 대기·터치 목록의 후보 + 3D 내장 세트 표시 여부. 출처 정책 필터는 사라졌다(스펙 2026-09-09 §4-1) —
-        /// 무엇을 재생할지는 체크 상태가 정하므로 폴더 파일을 전부 보여준다. 3D는 원작자 .vrma + 내장 세트 행.
-        /// (임시 형태 — 목록 종류별 후보·프리셋은 Task 9에서 CharacterUiModel.ListCandidates로 갈아탄다.)
-        /// </summary>
-        (List<string> files, bool showBuiltin) MotionSourceCandidates(bool vrm)
+        /// <summary>로드된 3D 내장 세트의 키 전체(스펙 §3-1). 2D·미로드면 빈 목록 — 내장 행도 일괄 선택도 없다.</summary>
+        List<string> BuiltinKeys()
+            => C != null && C.Kind == CharacterKind.Vrm && C.VrmMotions != null ? C.VrmMotions.DefaultByKey.Keys.ToList() : new List<string>();
+
+        /// <summary>모션 일괄 선택(스펙 §5-3) — 체크 상태를 통째로 바꾸고 저장·재빌드한 뒤 창을 다시 채운다.</summary>
+        void OnPreset(CharacterUiModel.Preset preset)
         {
-            if (!vrm) return (CharacterUiModel.MotionFiles(_files), false);
-            var authorFiles = CharacterUiModel.VrmaFiles(_files);
-            return (authorFiles, true);
+            if (M == null) return;
+            CharacterUiModel.ApplyPreset(M, _files, BuiltinKeys(), preset);
+            SaveAndRebuildMotions();
+            Populate();
+        }
+
+        /// <summary>목록 하나(스펙 2026-09-09 모션 체크리스트 §5-2): 폴더 후보(원작자 → 프로그램, 배지·Ordinal) + 3D면 그 목록 계열의 내장 행(토글 가능,
+        /// builtinDisabled 기록) + 후보에 없는데 체크된 파일(단계 토큰 원작자 파일 등)은 "[연결됨]" 행으로 보여 끌 수 있게 한다. 체크 0개면 카드의 EmptyHint를 켠다.</summary>
+        void FillChecklist(Transform list, CharacterUiModel.MotionListKind kind, string groupName, Func<string[]> get, Action<string[]> set)
+        {
+            if (list == null) return;
+            bool vrm = M.Kind == CharacterKind.Vrm;
+            var candidates = CharacterUiModel.ListCandidates(kind, _files, vrm, groupName)
+                .OrderBy(f => CharacterUiModel.SourceOf(f, false)).ThenBy(f => f, StringComparer.Ordinal).ToList();
+            var selected = get() ?? new string[0];
+            // 후보 밖 체크 파일(폴더에서 사라졌거나 후보 규칙 밖) — 보이지 않으면 끌 수 없다
+            var orphans = selected.Where(f => !string.IsNullOrEmpty(f) && !CharacterUiModel.Contains(candidates.ToArray(), f)).ToList();
+            var rows = candidates.Concat(orphans).ToList();
+            FillMotionList(list, rows, selected, (file, on) => { set(CharacterUiModel.ToggleInList(get(), file, on)); SaveAndRebuildMotions(); RefreshEmptyHints(); }, orphans);
+            if (vrm)
+                // 내장 키는 DefaultByKey에서 온 정규형 그대로다(스펙 §3-1) — builtinDisabled에 넣을 때 다시 정규화할 필요가 없다.
+                foreach (var key in CharacterUiModel.BuiltinKeysFor(kind, BuiltinKeys(), groupName))
+                {
+                    bool on = !CharacterUiModel.Contains(M.builtinDisabled, key);
+                    var k = key;
+                    AddBuiltinRow(list, k, on, o => { M.builtinDisabled = CharacterUiModel.ToggleInList(M.builtinDisabled, k, !o); SaveManifest(); RefreshEmptyHints(); });
+                }
+        }
+
+        /// <summary>체크된 수(체크 파일 + 켜진 내장). 카드별 EmptyHint를 그 수로 켜고 끈다 — 토글마다 전체 Populate를 피한다.</summary>
+        int CheckedCount(CharacterUiModel.MotionListKind kind, string[] list)
+        {
+            int n = (list ?? new string[0]).Count(f => !string.IsNullOrEmpty(f));
+            if (M.Kind == CharacterKind.Vrm) n += CharacterUiModel.BuiltinKeysFor(kind, BuiltinKeys(), null).Count(k => !CharacterUiModel.Contains(M.builtinDisabled, k));
+            return n;
+        }
+
+        void RefreshEmptyHints()
+        {
+            if (M == null) return;
+            SetEmptyHint(CharacterUiModel.MotionListKind.Idle, CheckedCount(CharacterUiModel.MotionListKind.Idle, M.idleMotions));
+            SetEmptyHint(CharacterUiModel.MotionListKind.Touch, CheckedCount(CharacterUiModel.MotionListKind.Touch, M.touchMotions));
+            SetEmptyHint(CharacterUiModel.MotionListKind.React, CheckedCount(CharacterUiModel.MotionListKind.React, M.reactMotions));
+            RebuildLayout();
+        }
+
+        void SetEmptyHint(CharacterUiModel.MotionListKind kind, int checkedCount)
+        {
+            if (!_emptyHints.TryGetValue(kind, out var row) || row == null) return;
+            var txt = row.transform.Find("Text")?.GetComponent<TMP_Text>();
+            if (txt != null) txt.text = EmptyListHint;
+            row.SetActive(checkedCount == 0);
         }
 
         /// <summary>
-        /// 대기·터치·그룹 세 목록이 모두 이 함수로 채워진다. <paramref name="candidateFiles"/>는 호출부가 정한
-        /// 후보(체크리스트(스펙 2026-09-09) — 폴더 후보 전체)이고, <paramref name="builtinPool"/>이 있으면 그 뒤에
-        /// 3D 내장 세트 행을 덧붙인다. 내장 행은 아직 풀 단위라(개별 클립 연결 배선은 Task 9) 표시·미리보기 전용 —
-        /// 체크박스는 항상 켜진 채 비활성(interactable=false)이고 onToggle 리스너를 달지 않는다.
+        /// 대기·터치·반응·그룹 네 목록이 모두 이 함수로 채워진다. <paramref name="candidateFiles"/>는 FillChecklist가 정한
+        /// 후보(폴더 후보 + 후보 밖 체크 파일)이고, <paramref name="orphans"/>에 든 파일은 배지 대신 "[연결됨]"을 단다 —
+        /// 후보 규칙 밖이라 출처 배지를 붙일 근거가 없고, 사용자는 "왜 여기 있나"보다 "끌 수 있나"가 필요하다.
         /// </summary>
-        void FillMotionList(Transform list, IEnumerable<string> candidateFiles, string[] selected, System.Action<string, bool> onToggle,
-            IReadOnlyList<IVrmMotionClip> builtinPool = null)
+        void FillMotionList(Transform list, IEnumerable<string> candidateFiles, string[] selected, Action<string, bool> onToggle,
+            List<string> orphans = null)
         {
             if (list == null) return;
             Clear(list);   // 프리팹이 없어도 옛 행은 지운다
@@ -280,22 +312,27 @@ namespace OpenMascotAI.GUI.CharacterUi
             foreach (var file in candidateFiles)
             {
                 var row = Instantiate(_motionRowPrefab, list); row.name = file;
-                var lbl = row.transform.Find("Text (TMP)")?.GetComponent<TMP_Text>(); if (lbl != null) lbl.text = file;
+                var lbl = row.transform.Find("Text (TMP)")?.GetComponent<TMP_Text>();
+                if (lbl != null)
+                    lbl.text = (orphans != null && orphans.Contains(file) ? "[연결됨] " : CharacterUiModel.SourceBadge(CharacterUiModel.SourceOf(file, false)) + " ") + file;
                 var tg = row.GetComponent<Toggle>();
                 if (tg != null) { tg.SetIsOnWithoutNotify(CharacterUiModel.Contains(selected, file)); var f = file; tg.onValueChanged.AddListener(on => { if (!_suppress) onToggle(f, on); }); }
                 var play = row.transform.Find("Play")?.GetComponent<Button>();
                 if (play != null) { var f = file; play.onClick.AddListener(() => PreviewMotion(f)); }
             }
-            if (builtinPool == null) return;
-            foreach (var clip in builtinPool)
-            {
-                var row = Instantiate(_motionRowPrefab, list); row.name = "builtin_" + clip.Name;
-                var lbl = row.transform.Find("Text (TMP)")?.GetComponent<TMP_Text>(); if (lbl != null) lbl.text = "(내장) " + clip.Name;
-                var tg = row.GetComponent<Toggle>();
-                if (tg != null) { tg.SetIsOnWithoutNotify(true); tg.interactable = false; }   // 표시 전용 — 리스너 등록 금지
-                var play = row.transform.Find("Play")?.GetComponent<Button>();
-                if (play != null) { var c = clip; play.onClick.AddListener(() => { if (C?.VrmDriver != null) C.VrmDriver.PlayMotion(c); }); }
-            }
+        }
+
+        /// <summary>3D 내장 클립 행(스펙 §5-2) — 체크는 builtinDisabled의 반대이고, 토글·미리보기 모두 가능하다.</summary>
+        void AddBuiltinRow(Transform list, string key, bool on, Action<bool> onToggle)
+        {
+            if (list == null || _motionRowPrefab == null) return;
+            var row = Instantiate(_motionRowPrefab, list); row.name = "builtin_" + key;
+            var lbl = row.transform.Find("Text (TMP)")?.GetComponent<TMP_Text>(); if (lbl != null) lbl.text = "[내장] " + key;
+            var tg = row.GetComponent<Toggle>();
+            if (tg != null) { tg.SetIsOnWithoutNotify(on); tg.interactable = true; tg.onValueChanged.AddListener(v => { if (!_suppress) onToggle(v); }); }
+            var play = row.transform.Find("Play")?.GetComponent<Button>();
+            if (play != null) play.onClick.AddListener(() =>
+            { if (C?.VrmMotions != null && C.VrmMotions.DefaultByKey.TryGetValue(key, out var clip) && C.VrmDriver != null) C.VrmDriver.PlayMotion(clip); });
         }
 
         void FillGroups()
@@ -338,12 +375,7 @@ namespace OpenMascotAI.GUI.CharacterUi
                 {
                     if (list == null) return;
                     bool open = !list.gameObject.activeSelf; list.gameObject.SetActive(open);
-                    // 그룹 목록은 모션 출처 정책의 필터 대상이 아니다(스펙: 대기/터치만) — 폴더 후보 전체, 내장 행 없음.
-                    if (open)
-                    {
-                        var groupCandidates = M.Kind == CharacterKind.Vrm ? CharacterUiModel.VrmaFiles(_files) : CharacterUiModel.MotionFiles(_files);
-                        FillMotionList(list, groupCandidates, g.motions, (file, on) => { g.motions = CharacterUiModel.ToggleInList(g.motions, file, on); SaveAndRebuildMotions(); });
-                    }
+                    if (open) FillChecklist(list, CharacterUiModel.MotionListKind.Group, g.name, () => g.motions, v => g.motions = v);
                     RebuildLayout();
                 });
             }
@@ -374,19 +406,6 @@ namespace OpenMascotAI.GUI.CharacterUi
             }
             CharacterLoader.RebuildExpressions(C);
             if (!string.IsNullOrEmpty(file) && C.SlotToIndex.TryGetValue(slot, out var idx)) StartPreviewExpression(idx);
-        }
-
-        /// <summary>모션 출처 변경(스펙 2026-08-28 모션 출처 §4) — 즉시 저장. 재생 자체는 재빌드 불필요(3D 픽·2D
-        /// 필터가 모션 선택 시점에 매니페스트를 직접 읽는다). 다만 2026-08-29 개정으로 대기/터치 리스트가
-        /// "표시=재생 일치"를 지켜야 하므로 정책이 바뀌면 그 자리에서 다시 채운다 — 가장 단순하게 Populate() 전체
-        /// 재구성을 쓴다(클릭 빈도 낮음, 기존 만들기/자동배정도 같은 방식). Populate가 드롭다운을
-        /// SetValueWithoutNotify로 되돌리므로 재귀 호출 위험은 없다.</summary>
-        void OnMotionSource(int value)
-        {
-            if (_suppress || M == null) return;
-            M.MotionSource = (MotionSourcePolicy)value;
-            SaveManifest();
-            Populate();
         }
 
         void StartPreviewExpression(int index)
