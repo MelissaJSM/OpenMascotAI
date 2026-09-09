@@ -83,7 +83,7 @@ namespace OpenMascotAI.Live2D
             _character = character;
             // 이전 캐릭터의 VrmMotionSet은 CharacterHost.Adopt에서 이미 Dispose됐다 — 남은 클립 참조는 전부 폐기물이다.
             // 특히 _loadingLoopClip은 Update가 다시 재생하려 들므로 반드시 여기서 끊는다. 감정도 새 캐릭터 기준으로 다시 판정한다.
-            _lastIdleClip = null; _lastTouchClip = null; _loadingLoopClip = null; _loadingReviveAt = 0f; _noLoadingClips = false; _moodBucket = "neutral";
+            _lastIdleClip = null; _lastTouchClip = null; _lastSensitiveFile = null; _loadingLoopClip = null; _loadingReviveAt = 0f; _noLoadingClips = false; _moodBucket = "neutral";
             _escalation.Clear(); _touchExprRestore = null;
             if (_pendingEmotion != null && IsReady) { var e = _pendingEmotion; _pendingEmotion = null; UpdateLive2DExpression(e); }
             if (_lastBalloonSlot != null && IsThinkPanelActive()) ApplyBalloonSprite(_lastBalloonSlot);
@@ -116,6 +116,7 @@ namespace OpenMascotAI.Live2D
         string _moodBucket = "neutral";
         IVrmMotionClip _lastIdleClip;
         IVrmMotionClip _lastTouchClip;
+        string _lastSensitiveFile;   // 2D 민감 단계 클립 연타 중 같은 파일 반복 회피(스펙 2026-09-09 §4-4)
         readonly OpenMascotAI.Characters.TouchEscalation _escalation = new OpenMascotAI.Characters.TouchEscalation();
         /// <summary>민감 반응 표정 오버라이드 전의 키(VRM). null = 오버라이드 없음.</summary>
         string _touchExprRestore;
@@ -243,11 +244,19 @@ namespace OpenMascotAI.Live2D
                 return;
             }
 
-            var clip = group != null ? PickRandom(OpenMascotAI.Characters.AutoGen.Live2DAutoSet.FilterBySource(group.motions, MotionPolicy)) : null;
+            var files = group != null ? OpenMascotAI.Characters.AutoGen.Live2DAutoSet.FilterBySource(group.motions, MotionPolicy) : null;
+            MotionClipData clip = null;
+            if (sensitive)
+            {
+                // 민감(스펙 2026-09-09 §4-4): 로드된 파일 중 단계(s0_/s1_/s2_ 토큰) 픽 → 없으면 절차 폴백. 얼굴(홍조·눈썹)은 클립 안에 있다.
+                var file = OpenMascotAI.Characters.AutoGen.Live2DAutoSet.PickStagedFile(LoadedFiles(files), stage, Rand, _lastSensitiveFile);
+                if (file != null && _character.Motions.TryGetValue(file, out var staged)) { clip = staged; _lastSensitiveFile = file; }
+            }
+            else clip = PickRandom(files);
             if (clip != null) PlayMotion(clip);
             else if (!sensitive) PlayMotion();   // 미매핑 파츠/그룹 모션 없음 → 전신 랜덤(기존 폴백)
-            // 민감: 클립이 없을 때만 절차 반응(비틀림·도리도리·얼굴·홍조) — 전신 랜덤 폴백은 반응 취지에 안 맞아 쓰지 않는다
-            if (sensitive && clip == null) _character.Driver.StartTouchReaction(stage);
+            // 민감인데 클립이 없음(생성 실패·정책 필터·미보충) → 절차 반응(비틀림+도리도리+얼굴+홍조). 전신 랜덤 폴백은 반응 취지에 안 맞아 쓰지 않는다
+            else _character.Driver.StartTouchReaction(stage);
         }
 
         /// <summary>민감 반응 표정(스펙 §5): 0·1단계 창피(oma:shy), 2단계 angry 슬롯(없으면 shy).
@@ -330,6 +339,15 @@ namespace OpenMascotAI.Live2D
 
         /// <summary>VrmMotionSet.Pick용 난수 — Pick이 후보 수로 나머지 연산해 고르므로 큰 난수를 넘긴다.</summary>
         static int Rand() => Random.Range(0, 1 << 20);
+
+        /// <summary>목록 중 모션 사전에 실제로 로드된 파일만(누락 파일이 단계 픽에 뽑혀 무반응이 되지 않게).</summary>
+        string[] LoadedFiles(string[] files)
+        {
+            if (!IsReady || files == null || files.Length == 0) return null;
+            var loaded = new List<string>(files.Length);
+            foreach (var f in files) if (!string.IsNullOrEmpty(f) && _character.Motions.ContainsKey(f)) loaded.Add(f);
+            return loaded.ToArray();
+        }
 
         MotionClipData PickRandom(string[] files)
         {
