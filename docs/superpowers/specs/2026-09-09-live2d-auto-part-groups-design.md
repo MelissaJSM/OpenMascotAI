@@ -41,6 +41,7 @@
 - `CharacterManifest.EnsureSensitiveGroups()` → **`EnsureAutoGroups()`**로 확장: 2D는 Head·Body·Chest·LowerBody 4개(`bones = [토큰]`, `drawableIdPrefixes = []`, `motions = []`)를 보장. 이름은 `VrmBoneGroups.Head`/`Body`/`Chest`/`LowerBody`. 3D는 `VrmBoneGroups.All` 8개 그대로. `Normalize`·2D/VRM `CharacterAutoMapper.Build` 모두 이 하나를 부른다(기존 `EnsureSensitiveGroups` 호출부 교체).
 - 이미 같은 이름의 그룹이 있으면(hiyori `Body` = HitArea 지정) 건드리지 않는다.
 - 히트 서비스(`CharacterHitService.ClassifySensitive` → **`ClassifyAutoRegion`**): `headEnabled = !m.HasDrawablePrefixes(Head)`, `bodyEnabled = !m.HasDrawablePrefixes(Body)`를 추가로 넘긴다. 사용자가 드로어블을 지정한 그룹은 그 그룹의 자동 영역이 꺼지고 드로어블 접두사 매칭으로 간다(민감과 같은 규칙).
+- **주의(리뷰 2026-09-09)**: 몸 영역이 턱 아래 전체라, 사용자가 만든 임의 이름의 그룹(예: "치마"에 드로어블 지정)은 그 드로어블이 몸 영역 안에 있으면 `Body` 토큰에 가려진다. 자동 영역 비활성은 자동 그룹 4개의 지정만 본다. 임의 그룹을 살리려면 Body 그룹에도 드로어블을 지정해 몸 자동 영역을 끄면 된다(진단·실측 항목에 명시).
 - `FindPartGroup`은 `bones` 토큰으로 이미 매칭하므로 EmotialController 변경 없음. 머리·몸은 민감이 아니므로 단계·절차 폴백 없이 `PickRandom(group.motions)` → 비면 전신 폴백(`PlayMotion()`).
 
 ## 5. 클립 배정과 신규 클립
@@ -115,6 +116,7 @@ EditMode:
 5. Lucia(자동 세트 없음): 4그룹 존재하되 비어 있음 → 전신 폴백. "만들기" 후 머리·몸에 배정.
 6. 매핑 창 "캐릭터에서 고르기"로 머리 그룹에 드로어블 지정 → 머리 자동 영역 꺼지고 지정 드로어블로 매칭.
 7. 전신 터치 목록에 `oma_touch_head_*` 행이 없음.
+8. 사용자 정의 그룹(예: "치마", 드로어블 지정) + Body 그룹 미지정 → 치마 클릭이 몸 반응이 됨(문서화된 한계). Body 그룹에도 드로어블 하나를 지정하면 치마 그룹이 매칭됨.
 
 ## 8. 범위 밖 · 후속
 
