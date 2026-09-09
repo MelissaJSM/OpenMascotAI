@@ -28,7 +28,7 @@
 
 ## 3. 데이터 모델 (`CharacterManifest`)
 
-- `schemaVersion` 2 → **3**. 3 미만이면 로더가 §3-2 변환을 하고 3으로 올려 저장한다 — 2D는 `CharacterLoader`(모션 빌드 전), 3D는 `VrmCharacterLoader`에서 내장 세트 로드 뒤(내장 키가 필요하다). `FromJson`은 버전을 올리지 않는다(변환 없이 저장되면 안 되므로).
+- `schemaVersion` 2 → **3**. 3 미만이면 로더가 §3-2 변환을 하고 3으로 올려 저장한다 — 2D는 `CharacterLoader`(모션 빌드 전), 3D는 `VrmCharacterLoader`에서 모델 조립 뒤·내장 세트 로드 앞(내장 키는 `DefaultVrmaScan.ScanKeys` 폴더 스캔만으로 얻는다 — 클립 로드 불필요). `FromJson`은 버전을 올리지 않는다(변환 없이 저장되면 안 되므로).
 - `motionSource` 필드는 **읽기 전용으로 남긴다**(변환 입력). 저장 시에는 그대로 남아도 무시된다. `MotionSource` 프로퍼티와 `MotionSourcePolicy` enum은 변환 코드에서만 쓰고, 재생·UI 코드에서는 참조하지 않는다.
 - 신규 `string[] builtinDisabled = new string[0]` — 3D 내장 세트 중 **끈** 클립의 키. 키 = DefaultVrma 폴더 기준 상대 경로, `/` 구분(예: `touch/chest/s1_shrink_back.vrma`). `CharacterPaths.NormalizeRelative`로 정규화해 저장·비교(Ordinal). 2D 매니페스트에서는 항상 빈 배열.
 - 목록(`idleMotions`·`touchMotions`·`reactMotions`·`partGroups[].motions`)의 의미는 그대로 "체크된 파일". 폴더에 있지만 목록에 없는 파일 = 꺼짐.
@@ -114,7 +114,8 @@ PickUnion(files, byBucket, bucket, fallbackBucket, flat, enabled, rand, exclude,
 
 - 기존 두 경고(`BuiltinMotionSetupHint`·`AuthorFallbackHint`)와 `_needsBuiltinMotionSetup`·`_authorFallbackActive` 상태를 삭제.
 - 목록 카드마다 체크 0개일 때 카드 안에 1줄: `⚠ 체크된 모션이 없어 이 목록은 재생하지 않습니다.` (터치·파츠 그룹의 폴백 차이는 문구로 나누지 않는다 — 단순화.)
-- `VrmModeHint`는 "3D 캐릭터: 폴더의 .vrma와 내장 세트(CharacterPacks/DefaultVrma)를 함께 보여 줍니다. 표정·모션 만들기는 2D 전용입니다."로 갱신.
+- `VrmModeHint`는 "3D 캐릭터: 폴더의 .vrma와 내장 세트(CharacterPacks/DefaultVrma)를 함께 보여 줍니다(내장 행도 체크로 켜고 끕니다). 표정·모션 만들기는 2D 전용입니다."로 갱신.
+- 자동 배정(폴더 파일로 자동 배정)은 매니페스트를 새로 만들므로 반응 목록·`builtinDisabled`(내장 토글)도 초기화된다(§5-5 "현재 연결 초기화"의 범위).
 
 ### 5-5. 2D 만들기·자동 배정·삭제
 
@@ -133,10 +134,9 @@ PickUnion(files, byBucket, bucket, fallbackBucket, flat, enabled, rand, exclude,
 | `Characters/AutoGen/Live2DAutoSet.cs` | `FilterBySource` 삭제 |
 | `Characters/Ui/CharacterUiModel.cs` | `SourceOf`, `ApplyPreset`, 목록별 내장 계열 필터, 단계 토큰 제외 |
 | `Live2D/EmotialController.cs` | `MotionPolicy` 제거, 2D 필터 제거, 3D `PickUnion` 배선, 3D 반응 목록 참여 |
-| `Characters/CharacterLoader.cs` (2D)·`Characters/Vrm/VrmCharacterLoader.cs`(3D) | 로드 시 변환 실행·저장·진단(3D는 내장 키를 알아야 하므로 세트 로드 뒤) |
+| `Characters/CharacterLoader.cs` (2D)·`Characters/Vrm/VrmCharacterLoader.cs`(3D) | 로드 시 변환 실행·저장·진단(3D는 `ScanKeys`로 키만 스캔, 변환 필요 시에만) |
 | `Editor/CharacterUiBaker.cs` | MotionSourceCard → 일괄 선택 카드(설명+버튼 3), ReactCard 추가, SelfCheck |
 | `GUI/CharacterUi/CharacterMappingController.cs` | 드롭다운·정책 상태·경고 삭제, 반응 목록, 내장 행 토글, 배지, 버튼 배선, 빈 목록 경고 |
-| `docs/superpowers/specs/2026-08-28-motion-source-policy-design.md` | 머리말 "2026-09-09 폐기 — 모션 체크리스트 통일로 대체" |
 
 ## 7. 테스트
 
@@ -149,14 +149,15 @@ EditMode:
 - `SceneFontScaleTests`·베이커 SelfCheck(새 카드 2개).
 
 배치 빌드 + PlayMode 수동:
-1. 기존 hiyori(원작자 우선, 원작자 터치 있음): 로드 후 진단에 변환 줄, 터치 목록에 oma_ 행이 **꺼진 채** 보이고 원작자만 켜짐. 대기(원작자 없음)는 oma_ 켜짐. 재생 집합이 업데이트 전과 같음.
-2. 기존 3D(pekora 등, 원작자 .vrma 없음): 내장 전부 켜짐, 재생 그대로.
-3. [전부] → hiyori 터치에 oma_ 행 켜짐 → 터치 시 섞여 나옴. [원작자 우선] → 원상 복귀. [프로그램만] → 원작자 꺼짐.
-4. 3D 내장 행 하나(예: `touch/head/…`) 끄기 → 머리 터치에서 그 클립이 안 나옴(10회). 다시 켜면 나옴.
-5. 반응 카드: 2D oma_react_* 행·3D `react/*` 내장 행 표시. 하나 끄면 그 감정 전환에서 안 나옴.
-6. 대기 목록 전부 끄기 → 경고 표시, 캐릭터 대기 정지. 하나 켜면 재개.
-7. 2D 파츠 그룹 Chest 행에 `oma_touch_chest_s0/s1/s2`가 켜진 채 보이고, 대기/터치 목록에는 보이지 않음.
-8. 디버그/매핑 창 폰트·레이아웃 깨짐 없음(폭 145px 말줄임 재확인).
+1. 기존 hiyori(원작자 우선, 원작자 터치 있음): 로드 후 진단에 `모션 출처(author) → 체크리스트로 변환(대기 N·터치 N·반응 N·그룹 N·내장 끔 N)` 줄, 터치 목록에 oma_ 행이 **꺼진 채** 보이고 원작자만 켜짐. 대기(원작자 없음)는 oma_ 켜짐. 재생 집합이 업데이트 전과 같음.
+2. 기존 3D(pekora 등, 원작자 .vrma 없음): 진단에 변환 줄(`…내장 끔 0`)이 한 번 뜨고, 내장 전부 켜짐, 재생 그대로. 재시작하면 변환 줄이 다시 안 뜸.
+3. 프리셋(4번보다 **먼저** 실행 — 프리셋은 3D 내장 토글도 다시 계산한다): [전부] → hiyori 터치에 oma_ 행 켜짐 → 터치 시 섞여 나옴. [원작자 우선] → 원상 복귀. [프로그램만] → 원작자 꺼짐(비민감 파츠 그룹은 그대로).
+4. 3D 내장 행 하나(예: `[내장] touch/head/…`) 끄기 → 머리 터치에서 그 클립이 안 나옴(10회). 다시 켜면 나옴. 재시작 후에도 유지.
+5. 반응 카드: 2D는 이름에 `react`가 든 파일(oma_react_* 포함)만 행으로, 3D는 `react/*` 내장 행. 하나 끄면 그 감정 전환에서 안 나옴. 로딩 반응을 껐다 켜면 다음 로딩부터 반영.
+6. 대기 목록 전부 끄기(3D는 폴더 행과 `idle/*` 내장 행 모두) → `⚠ 체크된 모션이 없어 이 목록은 재생하지 않습니다.` 표시, 캐릭터 대기 정지. 하나 켜면 재개.
+7. 2D 파츠 그룹 Chest 행에 `oma_touch_chest_s0/s1/s2`가 켜진 채 보이고, 대기/터치 목록에는 보이지 않음. Chest 행의 oma_ 3개를 모두 끄고 재시작 → 그대로 꺼져 있고(자동 보충 안 됨) LowerBody는 영향 없음.
+8. `[연결됨]` 행: 체크된 모션 파일 하나를 폴더에서 이름 변경 → 매핑 창 재오픈 → `[연결됨] <파일>` 행이 보이고 끌 수 있음. 끄면 사라짐.
+9. 디버그/매핑 창 폰트·레이아웃 깨짐 없음 — 프리셋 버튼 3개 행(최소 폭 합 402 vs 행 398)이 잘리거나 겹치지 않는지, "캐릭터에서 고르기" 버튼 말줄임 해소(163px) 확인.
 
 ## 8. 범위 밖 · 후속
 
