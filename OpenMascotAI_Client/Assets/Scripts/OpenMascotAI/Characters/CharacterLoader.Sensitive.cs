@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Live2D.Cubism.Core;
+using Live2D.Cubism.Rendering;
 using OpenMascotAI.Characters.AutoGen;
 using UnityEngine;
 
@@ -82,20 +83,40 @@ namespace OpenMascotAI.Characters
             if (model == null || m == null) return;
             var drawables = model.Drawables;
             if (drawables == null || drawables.Length == 0) return;
-            var ci = model.CanvasInformation;
-            float canvasH = ci.PixelsPerUnit > 0f ? ci.CanvasHeight / ci.PixelsPerUnit : 1f;
-            float eps = canvasH * 0.002f;
+            // 프로브는 네이티브 갱신·정점 읽기를 건드린다 — 여기서 터지면 LoadSteps의 catch가 캐릭터를 통째로 버린다.
+            // 자동 영역은 있으면 좋은 보조 기능이므로 진단으로 강등하고 수동 매핑에 맡긴다.
+            try
+            {
+                var ci = model.CanvasInformation;
+                float canvasH = ci.PixelsPerUnit > 0f ? ci.CanvasHeight / ci.PixelsPerUnit : 1f;
+                float eps = canvasH * 0.002f;
 
-            if (!TryProbeMovedBounds(model, drawables, new HashSet<string>(Live2DOwnedParameters.BlinkOwnedParameterIds(info), StringComparer.Ordinal), eps, out var eyes))
-            { diag.Add("민감 부위 자동 영역: 눈 드로어블을 찾지 못해 생략 — 매핑 창에서 수동 지정"); return; }
-            Rect? mouth = TryProbeMovedBounds(model, drawables, new HashSet<string>(Live2DOwnedParameters.MouthOwnedParameterIds(m, info), StringComparer.Ordinal), eps, out var mr) ? mr : (Rect?)null;
+                // 눈·입 프로브는 전 드로어블을 본다 — 쉬는 자세에서 숨어 있는 감은 눈 메시가 흔들리면 그것도 눈이다.
+                if (!TryProbeMovedBounds(model, drawables, new HashSet<string>(Live2DOwnedParameters.BlinkOwnedParameterIds(info), StringComparer.Ordinal), eps, out var eyes))
+                { diag.Add("민감 부위 자동 영역: 눈이 움직이는 드로어블을 찾지 못해 생략 — 매핑 창에서 수동 지정"); return; }
+                Rect? mouth = TryProbeMovedBounds(model, drawables, new HashSet<string>(Live2DOwnedParameters.MouthOwnedParameterIds(m, info), StringComparer.Ordinal), eps, out var mr) ? mr : (Rect?)null;
 
-            Rect? all = null;
-            foreach (var d in drawables) { var b = BoundsOf(d); if (b.HasValue) all = all.HasValue ? Union(all.Value, b.Value) : b; }
-            if (!all.HasValue) return;
+                // 모델 바운즈는 "표시 중인" 드로어블만(스펙 §3-1) — 히트 판정(CharacterHitService.HitTriangles)과 같은
+                // 가시성 신호를 쓴다: SDK는 가시성 변화 시 CubismRenderer.MeshRenderer.enabled만 토글한다.
+                // 숨겨 둔 대체 의상·하반신 메시가 섞이면 반신 모델에서도 아래 영역이 켜진다.
+                Rect? all = null;
+                foreach (var d in drawables)
+                {
+                    var r = d != null ? d.GetComponent<CubismRenderer>() : null;
+                    if (r == null || r.MeshRenderer == null || !r.MeshRenderer.enabled) continue;
+                    var b = BoundsOf(d);
+                    if (b.HasValue) all = all.HasValue ? Union(all.Value, b.Value) : b;
+                }
+                if (!all.HasValue) { diag.Add("민감 부위 자동 영역: 표시 중인 드로어블 정점이 없어 생략"); return; }
 
-            c.SensitiveRegions = Live2DSensitiveRegions.Estimate(eyes, mouth, all.Value);
-            diag.Add("민감 부위 자동 영역: " + c.SensitiveRegions.Describe() + (mouth.HasValue ? "" : " (입 미탐지 → 눈 높이 폴백)"));
+                c.SensitiveRegions = Live2DSensitiveRegions.Estimate(eyes, mouth, all.Value);
+                diag.Add("민감 부위 자동 영역: " + c.SensitiveRegions.Describe() + (mouth.HasValue ? "" : " (입 미탐지 → 눈 높이 폴백)"));
+            }
+            catch (Exception e)
+            {
+                c.SensitiveRegions = null;
+                diag.Add("민감 부위 자동 영역: 추정 실패(" + e.GetType().Name + ") — 매핑 창에서 수동 지정");
+            }
         }
 
         /// <summary>ids 파라미터를 전부 최소 → 최대로 흔들었을 때 바운즈가 eps 이상 움직인 드로어블들의 합집합 바운즈. 값은 복원한다.</summary>

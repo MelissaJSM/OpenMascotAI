@@ -154,7 +154,12 @@ namespace OpenMascotAI.Characters
                 TopUpSensitiveClips(loaded, dir, manifest, roleMap, loaded.Diagnostics);   // BuildMotions 앞 — 새 파일을 사전에 실으려면
                 BuildMotions(loaded, dir, manifest, loaded.Diagnostics);
                 SuggestSensitiveGroups(loaded, manifest, loaded.Diagnostics);
-                EstimateSensitiveRegions(loaded, manifest, info, loaded.Diagnostics);   // 마지막 RefreshParameterStore/ForceUpdateNow 앞
+                // 마지막 RefreshParameterStore/ForceUpdateNow 앞 — 순서가 계약이다(SDK 확인 2026-09-09).
+                // ① 이 시점엔 CubismModel._parameterStore가 아직 null이라(아래 RefreshParameterStore 주석의 함정)
+                //    Update()가 RestoreParameters()를 부르지 않는다 → 프로브가 쓴 min/max가 그대로 산다.
+                // ② RefreshParameterStore()는 Refresh() → SaveParameters()로 "매 프레임 되돌릴 기준선"을 찍는다.
+                //    프로브를 그 뒤로 옮기면 흔든 포즈가 기준선에 실릴 수 있다. 프로브 → 복원 → 기준선 순서를 지킨다.
+                EstimateSensitiveRegions(loaded, manifest, info, loaded.Diagnostics);
                 PerfProbe.MarkCharacterLoad("motions");
                 Normalize(loaded);
                 var upd = root.GetComponent<CubismUpdateController>();
