@@ -278,7 +278,7 @@ namespace OpenMascotAI.Characters.Tests
             CollectionAssert.AreEqual(new[] { "m1.motion3.json" }, a.touchMotions);
             var p = M2D(); CharacterUiModel.ApplyPreset(p, Folder2D, new string[0], CharacterUiModel.Preset.Program);
             CollectionAssert.AreEqual(new[] { "oma_idle_breath.motion3.json" }, p.idleMotions);
-            // 전신 터치는 6종(폴더에 있는 것) — 머리 전용은 빠진다
+            // 전신 터치 = 배정 6종 중 폴더에 있는 것(shy·startle), 머리 전용 제외
             CollectionAssert.AreEqual(new[] { "oma_touch_shy.motion3.json", "oma_touch_startle.motion3.json" }, p.touchMotions);
             CollectionAssert.AreEqual(new[] { "oma_react_happy.motion3.json" }, p.reactMotions);
             CollectionAssert.AreEqual(new[] { "oma_touch_chest_s0_flinch.motion3.json" }, p.partGroups.First(g => g.name == "Chest").motions);
@@ -333,15 +333,20 @@ namespace OpenMascotAI.Characters.Tests
             G(OpenMascotAI.Characters.Vrm.VrmBoneGroups.Head).motions = new[] { "a.vrma" };
             G(OpenMascotAI.Characters.Vrm.VrmBoneGroups.Body).motions = new[] { "b.vrma" };
             G(OpenMascotAI.Characters.Vrm.VrmBoneGroups.Chest).motions = new[] { "c.vrma" };
-            CharacterUiModel.ApplyPreset(m, new[] { "a.vrma", "b.vrma", "c.vrma" }, Keys3D, CharacterUiModel.Preset.Program);
+            G(OpenMascotAI.Characters.Vrm.VrmBoneGroups.LowerBody).motions = new[] { "d.vrma" };
+            var files3D = new[] { "a.vrma", "b.vrma", "c.vrma", "d.vrma" };
+            CharacterUiModel.ApplyPreset(m, files3D, Keys3D, CharacterUiModel.Preset.Program);
             CollectionAssert.AreEqual(new[] { "a.vrma" }, G(OpenMascotAI.Characters.Vrm.VrmBoneGroups.Head).motions, "3D 머리 그룹은 프리셋 대상이 아니다");
             CollectionAssert.AreEqual(new[] { "b.vrma" }, G(OpenMascotAI.Characters.Vrm.VrmBoneGroups.Body).motions, "3D 몸 그룹은 프리셋 대상이 아니다");
             Assert.AreEqual(0, G(OpenMascotAI.Characters.Vrm.VrmBoneGroups.Chest).motions.Length, "3D 민감 그룹은 [기본 모션만]에서 비워진다");
+            Assert.AreEqual(0, G(OpenMascotAI.Characters.Vrm.VrmBoneGroups.LowerBody).motions.Length, "3D 아래 그룹도 [기본 모션만]에서 비워진다");
             G(OpenMascotAI.Characters.Vrm.VrmBoneGroups.Chest).motions = new[] { "c.vrma" };
-            CharacterUiModel.ApplyPreset(m, new[] { "a.vrma", "b.vrma", "c.vrma" }, Keys3D, CharacterUiModel.Preset.All);
+            G(OpenMascotAI.Characters.Vrm.VrmBoneGroups.LowerBody).motions = new[] { "d.vrma" };
+            CharacterUiModel.ApplyPreset(m, files3D, Keys3D, CharacterUiModel.Preset.All);
             CollectionAssert.AreEqual(new[] { "a.vrma" }, G(OpenMascotAI.Characters.Vrm.VrmBoneGroups.Head).motions);
             CollectionAssert.AreEqual(new[] { "b.vrma" }, G(OpenMascotAI.Characters.Vrm.VrmBoneGroups.Body).motions);
             CollectionAssert.AreEqual(new[] { "c.vrma" }, G(OpenMascotAI.Characters.Vrm.VrmBoneGroups.Chest).motions);
+            CollectionAssert.AreEqual(new[] { "d.vrma" }, G(OpenMascotAI.Characters.Vrm.VrmBoneGroups.LowerBody).motions);
         }
 
         [Test]

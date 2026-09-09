@@ -1,5 +1,7 @@
 # 2D 파츠 그룹 자동 생성 — 머리·몸 영역·부위별 터치 클립 (2026-09-09)
 
+> **구현 완료 2026-09-09** (브랜치 `feature/live2d-auto-part-groups`, 11커밋 0d40e97..45e95e6 + 문서 커밋, EditMode 1657/1658 — 실패 1건은 서드파티 `OrtUnityEnvTest.GetOrtLibPathExists` 기존, 플레이어 빌드 OK). 2D 자동 그룹 4개(머리·몸·가슴·아래)를 로드·자동 매핑에서 보장하고, 머리 전용 클립 2종(쓰다듬·털기)을 새로 만들어 배정표(`TouchPartOf`/`BelongsTo`)로 Head/Body 그룹에 연결한다. 태스크별 리뷰 반영: `MotionListKind`를 `OpenMascotAI.Characters`로 이동(AutoGen→Ui 역방향 의존 제거), `EnsureAutoGroups`가 이름만 같고 bones·접두사가 없는 그룹에 토큰을 보충, 보충 게이트를 `NeedsAutoGroupTopUp(forceOwnSet)` 하나로 단일화, **3D 프리셋 불변 규칙 회귀 수정**(자동 파츠 그룹은 2D 전용 — VRM은 예전대로 민감 2그룹만 프리셋 대상, 18daccf). 남은 것 = §7 수동 실측 8항목 → 영역 상수 보정(§3).
+
 ## 1. 배경과 목표
 
 3D 캐릭터는 본(뼈대)이 있어 매핑 창 파츠 그룹이 머리·몸·팔·다리·가슴·아래 8개로 자동 생긴다. 2D는 모델이 부위 정보를 주지 않아
@@ -56,7 +58,7 @@
   - Idle: `OwnFileList == Idle`. React: `== React`.
   - Touch(전신): `OwnFileList == Touch && !IsHeadOnly(file)` → 기존 6종.
   - Group Head: `TouchPartOf == Head`(6종 중 3 + 머리 전용 2). Group Body: `TouchPartOf == Body`. Group Chest/Lower: `OwnFileList == Chest/Lower`. 그 밖의 그룹: 없음.
-- `CharacterUiModel.OwnListFor`·`ApplyPreset.Own`·`ListCandidates`·`Apply`·보충이 전부 `BelongsTo`를 쓴다(기존 `OwnListFor` 사용처를 이 함수로 교체).
+- `CharacterUiModel`의 `ApplyPreset.Own`·`ListCandidates`와 `Apply`·보충이 전부 `BelongsTo`를 쓴다(옛 `OwnListFor`는 삭제하고 이 함수로 교체).
 
 ### 5-2. 신규 클립 (`Live2DMotionCatalog`, `r.Touch`가 아니라 새 목록 `r.HeadTouch`)
 
@@ -96,7 +98,7 @@
 | `Characters/AutoGen/Live2DMotionCatalog.cs` | `HeadTouch` 목록·클립 2종·`needHeadTouch` |
 | `Characters/CharacterLoader.Sensitive.cs` | `TopUpAutoGroupClips` |
 | `Characters/CharacterLoader.cs` | 호출부·게이트 |
-| `Characters/Ui/CharacterUiModel.cs` | `OwnListFor`·`ListCandidates`(전신 목록에서 head 전용 제외)·`ApplyPreset` |
+| `Characters/Ui/CharacterUiModel.cs` | `OwnListFor` 삭제 → `BelongsTo`, `ListCandidates`(전신 목록에서 head 전용 제외)·`ApplyPreset` |
 | `Live2D/CharacterHitService.cs` | 4-플래그 분류 |
 | `GUI/CharacterUi/CharacterMappingController.cs` | 변경 없음(그룹 행은 매니페스트를 따라 자동 노출) |
 
@@ -106,10 +108,10 @@ EditMode:
 - `Live2DSensitiveRegionsTests`: 머리 사각형(턱~눈+0.9H, ±0.8H), 몸 사각형(바닥~턱), 분류 순서(가슴 점은 몸이 아니라 가슴, 머리 점은 머리), 플래그 비활성, 눈 없음 → 전부 null, `Describe`에 머리/몸.
 - `Live2DAutoSetTests`/`MotionChecklistTests`: `TouchPartOf` 이름표(happy→Head, startle→Body, head_pat→Head, 기타→None), `IsHeadOnly`, `BelongsTo` 목록별(전신 목록엔 6종만), `Apply`가 Head/Body 그룹 연결(원작자 유지·덧붙임), `Unapply` 4그룹, `AutoGroupTopUpTargets` 4플래그, 전신 목록엔 head 전용 없음, 2D `EnsureAutoGroups` 4개·3D 8개 불변, E2E(만들기 후 폴더 파일 = 목록 합집합).
 - `Live2DMotionCatalogTests`: 클립 2종 생성·비루프·복귀·진폭 ≥0.3, 털기 HeadX 부호 변화 ≥3, `needHeadTouch:false`면 0개.
-- `CharacterUiModelTests`: `OwnListFor(Group,"Head")`, `ListCandidates(Touch)`에 `oma_touch_head_*` 없음, 프리셋이 Head/Body에 배정.
+- `CharacterUiModelTests`: `ListCandidates(Group,"Head")` 후보, `ListCandidates(Touch)`에 `oma_touch_head_*` 없음, 프리셋이 Head/Body에 배정, 3D는 민감 2그룹만 프리셋 대상(머리·몸·팔·다리 불변).
 
 배치 빌드 + PlayMode 수동:
-1. LiveroiD: 로드 후 진단에 `민감 부위 자동 영역: … / 머리 … / 몸 …`과 `파츠 그룹 반응 클립 8개 보충(머리 5·몸 3)` 줄. 매핑 창 파츠 그룹에 머리·몸·가슴·아래 4행, 머리 행에 5개·몸 행에 3개 체크.
+1. LiveroiD: 로드 후 진단에 `민감 부위 자동 영역: … / 머리 … / 몸 …`과 `파츠 그룹 반응 클립 8개 보충(머리 5·몸 3)` 줄. 매핑 창 파츠 그룹에 머리·몸·가슴·아래 4행, 머리 행에 5개·몸 행에 3개 체크. (진단 문구는 `파츠 그룹 반응 클립 N개 보충(머리 M·몸 M·가슴 M·아래 M)` 형식이고 **채운 그룹만** 이 순서로 나열한다 — 가슴·아래가 이미 차 있으면 `(머리 5·몸 3)`, 처음부터 비어 있던 캐릭터라면 `14개 보충(머리 5·몸 3·가슴 3·아래 3)`.)
 2. 머리 클릭 10회 → 끄덕·갸웃·수줍음·쓰다듬·털기만. 몸 클릭 10회 → 놀람·간지럼·싫어만. 가슴·아래 → 단계 반응 그대로.
 3. 머리카락 끝(영역 밖) 클릭 → 전신 목록 6종 중 하나(쓰다듬·털기 아님).
 4. hiyori: Body 그룹(HitArea)은 그대로, 머리 그룹만 새로 생김. 몸 클릭은 HitArea 매칭.

@@ -21,7 +21,7 @@ cd /c/Users/USERNAME/Documents/GitHub/OpenMascotAI/OpenMascotAI_Client
 
 **브랜치:** `git checkout -b feature/live2d-auto-part-groups` (main).
 
-**어휘:** 자동 그룹 4개 = `VrmBoneGroups.Head`("Head")·`Body`("Body")·`Chest`·`LowerBody`. 부위 배정 `TouchPart { None, Head, Body }`. 목록 종류 `CharacterUiModel.MotionListKind`.
+**어휘:** 자동 그룹 4개 = `VrmBoneGroups.Head`("Head")·`Body`("Body")·`Chest`·`LowerBody`. 부위 배정 `TouchPart { None, Head, Body }`. 목록 종류 `MotionListKind`(`OpenMascotAI.Characters`, 2de67e6에서 이동).
 
 ---
 
@@ -37,7 +37,7 @@ cd /c/Users/USERNAME/Documents/GitHub/OpenMascotAI/OpenMascotAI_Client
 | `Characters/AutoGen/Live2DMotionCatalog.cs` | `HeadTouch` 목록·`needHeadTouch`·클립 2종 |
 | `Characters/CharacterLoader.Sensitive.cs` | `TopUpSensitiveClips` → `TopUpAutoGroupClips` |
 | `Characters/CharacterLoader.cs` | 호출부 |
-| `Characters/Ui/CharacterUiModel.cs` | `OwnListFor` 제거 → `BelongsTo` 사용, 전신 목록 head 전용 제외 |
+| `Characters/Ui/CharacterUiModel.cs` | `OwnListFor` 삭제 → `BelongsTo` 사용, 전신 목록 head 전용 제외 |
 | Tests: `Live2DSensitiveRegionsTests`, `Live2DAutoSetTests`, `MotionChecklistTests`, `Live2DMotionCatalogTests`, `CharacterUiModelTests`, `CharacterAutoMapperTests` | |
 
 ---
@@ -46,7 +46,7 @@ cd /c/Users/USERNAME/Documents/GitHub/OpenMascotAI/OpenMascotAI_Client
 
 **Files:** `Assets/Scripts/OpenMascotAI/Characters/AutoGen/Live2DSensitiveRegions.cs`, `Assets/Scripts/OpenMascotAI/Live2D/CharacterHitService.cs`, `Assets/Tests/EditMode/Characters/Live2DSensitiveRegionsTests.cs`
 
-- [ ] **Step 1: 테스트 추가** (기존 픽스처 `Eyes`/`Mouth`/`FullBody` 재사용; 기존 `Classify(..., true, true)` 호출은 4-플래그로 갱신)
+- [x] **Step 1: 테스트 추가** (기존 픽스처 `Eyes`/`Mouth`/`FullBody` 재사용; 기존 `Classify(..., true, true)` 호출은 4-플래그로 갱신)
 
 ```csharp
         [Test]
@@ -89,9 +89,9 @@ cd /c/Users/USERNAME/Documents/GitHub/OpenMascotAI/OpenMascotAI_Client
 ```
 기존 테스트의 `Classify(x, true, true)` → `Classify(x, true, true, true, true)`, `Classify(chestPt, false, true)` → `(chestPt, false, true, false, false)`(가슴 비활성이면 몸/머리도 꺼서 기존 기대 null 유지), `Classify(lowerPt, true, false)` → `(lowerPt, true, false, false, false)`. 기존 "얼굴은 어느 영역도 아님" 단언은 4-플래그에서 머리가 되므로 `Classify(new Vector2(0f,1.0f), true, true, false, false)`로 바꿔 의미 유지.
 
-- [ ] **Step 2: 실패 확인** — 필터 `Live2DSensitiveRegionsTests` → `error CS` ≥ 1.
+- [x] **Step 2: 실패 확인** — 필터 `Live2DSensitiveRegionsTests` → `error CS` ≥ 1.
 
-- [ ] **Step 3: 구현** — 상수·프로퍼티·계산·분류·설명:
+- [x] **Step 3: 구현** — 상수·프로퍼티·계산·분류·설명:
 ```csharp
         /// <summary>머리 = 턱 ~ 눈 + HeadTopAboveEye×H(머리카락 여유), 좌우 ±HeadHalfWidth×H. 몸 = 모델 바닥 ~ 턱, 모델 폭 전체(스펙 자동 그룹 §3).</summary>
         public const float HeadTopAboveEye = 0.9f, HeadHalfWidth = 0.8f;
@@ -126,8 +126,8 @@ cd /c/Users/USERNAME/Documents/GitHub/OpenMascotAI/OpenMascotAI_Client
 ```
 `TryHitPart` 주석의 토큰 설명에 Head/Body 추가.
 
-- [ ] **Step 4: 통과 확인** — `Live2DSensitiveRegionsTests` 통과, 배치 컴파일 0.
-- [ ] **Step 5: 커밋** `feat(live2d): 자동 영역에 머리·몸 추가(얼굴 앵커 기하), 4-플래그 분류·히트 서비스 배선 (자동 파츠 그룹 §3·§4)`
+- [x] **Step 4: 통과 확인** — `Live2DSensitiveRegionsTests` 통과, 배치 컴파일 0.
+- [x] **Step 5: 커밋** `feat(live2d): 자동 영역에 머리·몸 추가(얼굴 앵커 기하), 4-플래그 분류·히트 서비스 배선 (자동 파츠 그룹 §3·§4)`
 
 ---
 
@@ -135,7 +135,7 @@ cd /c/Users/USERNAME/Documents/GitHub/OpenMascotAI/OpenMascotAI_Client
 
 **Files:** `Characters/CharacterManifest.cs`, `Characters/CharacterAutoMapper.cs`, tests `CharacterAutoMapperTests.cs`(+ 기존 `EnsureSensitiveGroups` 호출 테스트 2곳 이름 교체)
 
-- [ ] **Step 1: 테스트** (`CharacterAutoMapperTests`에 추가; 기존 `Build_AlwaysHasSensitiveGroups_SoGeneratedClipsCanBeWired`는 4그룹 기대로 확장)
+- [x] **Step 1: 테스트** (`CharacterAutoMapperTests`에 추가; 기존 `Build_AlwaysHasSensitiveGroups_SoGeneratedClipsCanBeWired`는 4그룹 기대로 확장)
 ```csharp
         [Test]
         public void EnsureAutoGroups_Live2D_AddsHeadBodyChestLower_Idempotent_KeepsExisting()
@@ -161,10 +161,10 @@ cd /c/Users/USERNAME/Documents/GitHub/OpenMascotAI/OpenMascotAI_Client
             Assert.AreEqual(8, m.partGroups.Length);
         }
 ```
-- [ ] **Step 2: 실패 확인** — `CharacterAutoMapperTests` → `error CS` ≥ 1.
-- [ ] **Step 3: 구현** — `EnsureSensitiveGroups`를 `EnsureAutoGroups`로 이름 변경(호출부 `Normalize`, `CharacterAutoMapper.Build`/`BuildVrm`, 테스트 2곳). 토큰 목록을 `Kind == CharacterKind.Vrm ? new[] { Chest, LowerBody } : new[] { Head, Body, Chest, LowerBody }`로. 주석: "2D는 머리·몸(자동 영역, 스펙 2026-09-09 자동 파츠 그룹 §4)까지 4개, 3D는 자동 매핑이 8개를 만들므로 민감 2개만 보충". 순서는 기존 그룹 뒤에 추가(기존 순서 보존).
-- [ ] **Step 4: 통과** — `CharacterAutoMapperTests`·`MotionChecklistTests`·`CharacterUiModelTests` 통과(호출부 이름 교체 후).
-- [ ] **Step 5: 커밋** `feat(manifest): EnsureAutoGroups — 2D는 Head·Body·Chest·LowerBody 4그룹 보장(기존 그룹 존중) (자동 파츠 그룹 §4)`
+- [x] **Step 2: 실패 확인** — `CharacterAutoMapperTests` → `error CS` ≥ 1.
+- [x] **Step 3: 구현** — `EnsureSensitiveGroups`를 `EnsureAutoGroups`로 이름 변경(호출부 `Normalize`, `CharacterAutoMapper.Build`/`BuildVrm`, 테스트 2곳). 토큰 목록을 `Kind == CharacterKind.Vrm ? new[] { Chest, LowerBody } : new[] { Head, Body, Chest, LowerBody }`로. 주석: "2D는 머리·몸(자동 영역, 스펙 2026-09-09 자동 파츠 그룹 §4)까지 4개, 3D는 자동 매핑이 8개를 만들므로 민감 2개만 보충". 순서는 기존 그룹 뒤에 추가(기존 순서 보존).
+- [x] **Step 4: 통과** — `CharacterAutoMapperTests`·`MotionChecklistTests`·`CharacterUiModelTests` 통과(호출부 이름 교체 후).
+- [x] **Step 5: 커밋** `feat(manifest): EnsureAutoGroups — 2D는 Head·Body·Chest·LowerBody 4그룹 보장(기존 그룹 존중) (자동 파츠 그룹 §4)`
 
 ---
 
@@ -172,7 +172,7 @@ cd /c/Users/USERNAME/Documents/GitHub/OpenMascotAI/OpenMascotAI_Client
 
 **Files:** `Characters/AutoGen/Live2DAutoSet.cs`, tests `MotionChecklistTests.cs`
 
-- [ ] **Step 1: 테스트**
+- [x] **Step 1: 테스트**
 ```csharp
         [Test]
         public void TouchPartOf_AssignsByNameTable_AndHeadPrefix()
@@ -194,19 +194,19 @@ cd /c/Users/USERNAME/Documents/GitHub/OpenMascotAI/OpenMascotAI_Client
         [Test]
         public void BelongsTo_RoutesByListKind()
         {
-            var K = typeof(Ui.CharacterUiModel.MotionListKind);
-            Assert.IsTrue(Live2DAutoSet.BelongsTo("oma_touch_happy.motion3.json", Ui.CharacterUiModel.MotionListKind.Touch, null));
-            Assert.IsFalse(Live2DAutoSet.BelongsTo("oma_touch_head_pat.motion3.json", Ui.CharacterUiModel.MotionListKind.Touch, null), "머리 전용은 전신 목록 제외");
-            Assert.IsTrue(Live2DAutoSet.BelongsTo("oma_touch_head_pat.motion3.json", Ui.CharacterUiModel.MotionListKind.Group, VrmBoneGroups.Head));
-            Assert.IsTrue(Live2DAutoSet.BelongsTo("oma_touch_happy.motion3.json", Ui.CharacterUiModel.MotionListKind.Group, VrmBoneGroups.Head));
-            Assert.IsFalse(Live2DAutoSet.BelongsTo("oma_touch_happy.motion3.json", Ui.CharacterUiModel.MotionListKind.Group, VrmBoneGroups.Body));
-            Assert.IsTrue(Live2DAutoSet.BelongsTo("oma_touch_startle.motion3.json", Ui.CharacterUiModel.MotionListKind.Group, VrmBoneGroups.Body));
-            Assert.IsTrue(Live2DAutoSet.BelongsTo("oma_touch_chest_s0_flinch.motion3.json", Ui.CharacterUiModel.MotionListKind.Group, VrmBoneGroups.Chest));
-            Assert.IsFalse(Live2DAutoSet.BelongsTo("oma_touch_chest_s0_flinch.motion3.json", Ui.CharacterUiModel.MotionListKind.Touch, null));
-            Assert.IsTrue(Live2DAutoSet.BelongsTo("oma_idle_breath.motion3.json", Ui.CharacterUiModel.MotionListKind.Idle, null));
-            Assert.IsTrue(Live2DAutoSet.BelongsTo("oma_react_happy.motion3.json", Ui.CharacterUiModel.MotionListKind.React, null));
-            Assert.IsFalse(Live2DAutoSet.BelongsTo("oma_touch_happy.motion3.json", Ui.CharacterUiModel.MotionListKind.Group, "Tail"));
-            Assert.IsFalse(Live2DAutoSet.BelongsTo("artist/x.motion3.json", Ui.CharacterUiModel.MotionListKind.Touch, null));
+            var K = typeof(MotionListKind);
+            Assert.IsTrue(Live2DAutoSet.BelongsTo("oma_touch_happy.motion3.json", MotionListKind.Touch, null));
+            Assert.IsFalse(Live2DAutoSet.BelongsTo("oma_touch_head_pat.motion3.json", MotionListKind.Touch, null), "머리 전용은 전신 목록 제외");
+            Assert.IsTrue(Live2DAutoSet.BelongsTo("oma_touch_head_pat.motion3.json", MotionListKind.Group, VrmBoneGroups.Head));
+            Assert.IsTrue(Live2DAutoSet.BelongsTo("oma_touch_happy.motion3.json", MotionListKind.Group, VrmBoneGroups.Head));
+            Assert.IsFalse(Live2DAutoSet.BelongsTo("oma_touch_happy.motion3.json", MotionListKind.Group, VrmBoneGroups.Body));
+            Assert.IsTrue(Live2DAutoSet.BelongsTo("oma_touch_startle.motion3.json", MotionListKind.Group, VrmBoneGroups.Body));
+            Assert.IsTrue(Live2DAutoSet.BelongsTo("oma_touch_chest_s0_flinch.motion3.json", MotionListKind.Group, VrmBoneGroups.Chest));
+            Assert.IsFalse(Live2DAutoSet.BelongsTo("oma_touch_chest_s0_flinch.motion3.json", MotionListKind.Touch, null));
+            Assert.IsTrue(Live2DAutoSet.BelongsTo("oma_idle_breath.motion3.json", MotionListKind.Idle, null));
+            Assert.IsTrue(Live2DAutoSet.BelongsTo("oma_react_happy.motion3.json", MotionListKind.React, null));
+            Assert.IsFalse(Live2DAutoSet.BelongsTo("oma_touch_happy.motion3.json", MotionListKind.Group, "Tail"));
+            Assert.IsFalse(Live2DAutoSet.BelongsTo("artist/x.motion3.json", MotionListKind.Touch, null));
         }
 
         [Test]
@@ -236,9 +236,9 @@ cd /c/Users/USERNAME/Documents/GitHub/OpenMascotAI/OpenMascotAI_Client
 ```
 (`Ui.CharacterUiModel` — 테스트 네임스페이스에서 `OpenMascotAI.Characters.Ui`로 해석; 필요하면 `using OpenMascotAI.Characters.Ui;`.) 기존 `SensitiveTopUpTargets` 테스트는 `AutoGroupTopUpTargets`로 이름·시그니처 갱신, `Unapply_ClearsOwnSensitiveGroupMotions_KeepsAuthor`의 요약 문구를 "파츠 그룹 반응 모션"으로.
 
-- [ ] **Step 2: 실패 확인** — `MotionChecklistTests` → `error CS` ≥ 1.
+- [x] **Step 2: 실패 확인** — `MotionChecklistTests` → `error CS` ≥ 1.
 
-- [ ] **Step 3: 구현** (`Live2DAutoSet`)
+- [x] **Step 3: 구현** (`Live2DAutoSet`)
 ```csharp
         /// <summary>터치 클립의 부위 배정(스펙 2026-09-09 자동 파츠 그룹 §5-1). 단계 토큰 파일은 민감 그룹 몫이라 None.</summary>
         public enum TouchPart { None, Head, Body }
@@ -265,14 +265,14 @@ cd /c/Users/USERNAME/Documents/GitHub/OpenMascotAI/OpenMascotAI_Client
         }
 
         /// <summary>"이 자동 생성물이 이 목록의 후보인가"(스펙 §5-1) — 전신 터치 목록은 머리 전용을 뺀 터치 6종, 그룹은 부위 배정/민감 단계.</summary>
-        public static bool BelongsTo(string relPath, Ui.CharacterUiModel.MotionListKind kind, string groupName)
+        public static bool BelongsTo(string relPath, MotionListKind kind, string groupName)
         {
             var own = OwnFileList(relPath);
             switch (kind)
             {
-                case Ui.CharacterUiModel.MotionListKind.Idle: return own == OwnList.Idle;
-                case Ui.CharacterUiModel.MotionListKind.React: return own == OwnList.React;
-                case Ui.CharacterUiModel.MotionListKind.Touch: return own == OwnList.Touch && !IsHeadOnly(relPath);
+                case MotionListKind.Idle: return own == OwnList.Idle;
+                case MotionListKind.React: return own == OwnList.React;
+                case MotionListKind.Touch: return own == OwnList.Touch && !IsHeadOnly(relPath);
                 default:
                     if (groupName == Vrm.VrmBoneGroups.Chest) return own == OwnList.Chest;
                     if (groupName == Vrm.VrmBoneGroups.LowerBody) return own == OwnList.Lower;
@@ -290,8 +290,8 @@ cd /c/Users/USERNAME/Documents/GitHub/OpenMascotAI/OpenMascotAI_Client
 
 `Live2DAutoSet`이 `OpenMascotAI.Characters.Ui`(같은 asmdef)를 참조하는 것은 허용(순환 없음 — `CharacterUiModel`은 `Live2DAutoSet`을 참조하지만 같은 어셈블리).
 
-- [ ] **Step 4: 통과** — `MotionChecklistTests`·`Live2DAutoSetTests` 통과, 컴파일 0.
-- [ ] **Step 5: 커밋** `feat(live2d): 터치 클립 부위 배정표(TouchPartOf/IsHeadOnly/BelongsTo), 자동 그룹 4개 Unapply·보충 타겟 (자동 파츠 그룹 §5-1)`
+- [x] **Step 4: 통과** — `MotionChecklistTests`·`Live2DAutoSetTests` 통과, 컴파일 0.
+- [x] **Step 5: 커밋** `feat(live2d): 터치 클립 부위 배정표(TouchPartOf/IsHeadOnly/BelongsTo), 자동 그룹 4개 Unapply·보충 타겟 (자동 파츠 그룹 §5-1)`
 
 ---
 
@@ -299,7 +299,7 @@ cd /c/Users/USERNAME/Documents/GitHub/OpenMascotAI/OpenMascotAI_Client
 
 **Files:** `Characters/AutoGen/Live2DMotionCatalog.cs`, `Characters/AutoGen/Live2DAutoSet.cs`(`Apply`, `WriteAll`), tests `Live2DMotionCatalogTests.cs`, `Live2DAutoSetTests.cs`
 
-- [ ] **Step 1: 테스트**
+- [x] **Step 1: 테스트**
 ```csharp
         // Live2DMotionCatalogTests
         [Test]
@@ -357,8 +357,8 @@ cd /c/Users/USERNAME/Documents/GitHub/OpenMascotAI/OpenMascotAI_Client
 ```
 기존 `EndToEnd_*` 두 테스트의 파일 수(31 → 33), 행 수(27 → 29) 기대 갱신; 그룹 멤버십 단언에 Head 5·Body 3 추가; "전체 폴더 파일 = 목록 합집합" 불변식 유지.
 
-- [ ] **Step 2: 실패 확인** — 두 클래스 → `error CS` ≥ 1.
-- [ ] **Step 3: 카탈로그** — `Live2DAutoSetResult.HeadTouch` 목록(+`IsEmpty`), `Build(..., bool needHeadTouch = true)`, 블록:
+- [x] **Step 2: 실패 확인** — 두 클래스 → `error CS` ≥ 1.
+- [x] **Step 3: 카탈로그** — `Live2DAutoSetResult.HeadTouch` 목록(+`IsEmpty`), `Build(..., bool needHeadTouch = true)`, 블록:
 ```csharp
             if (needHeadTouch)
             {
@@ -395,7 +395,7 @@ cd /c/Users/USERNAME/Documents/GitHub/OpenMascotAI/OpenMascotAI_Client
         }
 ```
 `WriteAll`에 `written += PruneAndWrite(r.HeadTouch, …)`.
-- [ ] **Step 4: `Apply`** — `r.touchMotions = WireMotions(m.touchMotions, r.Touch, …)`는 그대로. 뒤에:
+- [x] **Step 4: `Apply`** — `r.touchMotions = WireMotions(m.touchMotions, r.Touch, …)`는 그대로. 뒤에:
 ```csharp
             var headClips = r.Touch.Where(x => TouchPartOf(x.fileName) == TouchPart.Head).Concat(r.HeadTouch).ToList();
             var bodyClips = r.Touch.Where(x => TouchPartOf(x.fileName) == TouchPart.Body).ToList();
@@ -403,8 +403,8 @@ cd /c/Users/USERNAME/Documents/GitHub/OpenMascotAI/OpenMascotAI_Client
             WireGroup(m, Vrm.VrmBoneGroups.Body, bodyClips, b, "몸 반응 모션", summary);
 ```
 (`WireGroup`은 그룹이 없으면 요약에 남기고 넘어간다 — hiyori Body(HitArea, 원작자 모션 있음)에는 덧붙임.)
-- [ ] **Step 5: 통과** — 두 클래스 + E2E 통과.
-- [ ] **Step 6: 커밋** `feat(live2d): 머리 전용 터치 클립 2종(쓰다듬·털기) 생성, 만들기가 Head/Body 그룹에 배정표대로 연결 (자동 파츠 그룹 §5-2·§5-3)`
+- [x] **Step 5: 통과** — 두 클래스 + E2E 통과.
+- [x] **Step 6: 커밋** `feat(live2d): 머리 전용 터치 클립 2종(쓰다듬·털기) 생성, 만들기가 Head/Body 그룹에 배정표대로 연결 (자동 파츠 그룹 §5-2·§5-3)`
 
 ---
 
@@ -412,11 +412,11 @@ cd /c/Users/USERNAME/Documents/GitHub/OpenMascotAI/OpenMascotAI_Client
 
 **Files:** `Characters/CharacterLoader.Sensitive.cs`, `Characters/CharacterLoader.cs`, tests `MotionChecklistTests.cs`(순수 프루닝 시뮬레이션)
 
-- [ ] **Step 1: 테스트** — 기존 `LoaderPruning_TopUpWritesOnlyTargetGroup` 확장: Head 비어 있음·Body에 원작자 → `Build(needTouch:true, needHeadTouch:true, needSensitive:true, …)` 결과에 대해 새 순수 헬퍼 `Live2DAutoSet.PruneForTopUp(result, chest, lower, head, body)`를 적용 → `Apply` → Head에 5개 연결, Body 불변, `touchMotions` 불변(빈 채로). 헬퍼 규칙: 타겟 아닌 그룹 목록 비움; `r.Touch`는 Head/Body 타겟이 하나도 없으면 비움(파일 낭비 방지), 있어도 `Apply`가 `touchMotions`에 연결하지 않도록 **`Apply(m, r, b, wireWholeBodyTouch: false)`** 옵션을 추가(기본 true).
-- [ ] **Step 2: 실패 확인**.
-- [ ] **Step 3: 구현** — `Apply` 시그니처에 `bool wireWholeBodyTouch = true`; false면 `m.touchMotions` 연결 생략(Head/Body 배정에는 `r.Touch` 사용). `PruneForTopUp` 추가. `CharacterLoader.TopUpSensitiveClips` → `TopUpAutoGroupClips`: 게이트 `(forceOwnSet || HasOwnSet) && AutoGroupTopUpTargets 중 하나`; `Build(map, new string[0], needIdle:false, needTouch: head||body, needReact:false, needSensitive: chest||lower, needHeadTouch: head)`; `PruneForTopUp`; `WriteAll`; `Apply(m, result, baseDir, wireWholeBodyTouch: false)`; 진단 `파츠 그룹 반응 클립 N개 보충(머리 5·몸 3·가슴 3·아래 3)` 채운 그룹만. 주석·이름 갱신(`CharacterLoader.cs` 호출부 포함).
-- [ ] **Step 4: 통과** — 컴파일 0, `-testFilter "OpenMascotAI.Characters.Tests.*"` 전부 통과.
-- [ ] **Step 5: 커밋** `feat(loader): 자동 그룹 보충 — 머리·몸·가슴·아래 중 빈 그룹만 개별 채움, 전신 목록은 보충하지 않음 (자동 파츠 그룹 §5-4)`
+- [x] **Step 1: 테스트** — 기존 `LoaderPruning_TopUpWritesOnlyTargetGroup` 확장: Head 비어 있음·Body에 원작자 → `Build(needTouch:true, needHeadTouch:true, needSensitive:true, …)` 결과에 대해 새 순수 헬퍼 `Live2DAutoSet.PruneForTopUp(result, chest, lower, head, body)`를 적용 → `Apply` → Head에 5개 연결, Body 불변, `touchMotions` 불변(빈 채로). 헬퍼 규칙: 타겟 아닌 그룹 목록 비움; `r.Touch`는 Head/Body 타겟이 하나도 없으면 비움(파일 낭비 방지), 있어도 `Apply`가 `touchMotions`에 연결하지 않도록 **`Apply(m, r, b, wireWholeBodyTouch: false)`** 옵션을 추가(기본 true).
+- [x] **Step 2: 실패 확인**.
+- [x] **Step 3: 구현** — `Apply` 시그니처에 `bool wireWholeBodyTouch = true`; false면 `m.touchMotions` 연결 생략(Head/Body 배정에는 `r.Touch` 사용). `PruneForTopUp` 추가. `CharacterLoader.TopUpSensitiveClips` → `TopUpAutoGroupClips`: 게이트 `(forceOwnSet || HasOwnSet) && AutoGroupTopUpTargets 중 하나`; `Build(map, new string[0], needIdle:false, needTouch: head||body, needReact:false, needSensitive: chest||lower, needHeadTouch: head)`; `PruneForTopUp`; `WriteAll`; `Apply(m, result, baseDir, wireWholeBodyTouch: false)`; 진단 `파츠 그룹 반응 클립 N개 보충(머리 5·몸 3·가슴 3·아래 3)` 채운 그룹만. 주석·이름 갱신(`CharacterLoader.cs` 호출부 포함).
+- [x] **Step 4: 통과** — 컴파일 0, `-testFilter "OpenMascotAI.Characters.Tests.*"` 전부 통과.
+- [x] **Step 5: 커밋** `feat(loader): 자동 그룹 보충 — 머리·몸·가슴·아래 중 빈 그룹만 개별 채움, 전신 목록은 보충하지 않음 (자동 파츠 그룹 §5-4)`
 
 ---
 
@@ -424,19 +424,19 @@ cd /c/Users/USERNAME/Documents/GitHub/OpenMascotAI/OpenMascotAI_Client
 
 **Files:** `Characters/Ui/CharacterUiModel.cs`, tests `CharacterUiModelTests.cs`
 
-- [ ] **Step 1: 테스트** — `Folder2D`에 `oma_touch_head_pat.motion3.json` 추가 후: `ListCandidates(Touch)`에 없음; `ListCandidates(Group, "Head")`에 있음(비단계 파일 전체 + head 전용); `ApplyPreset(Program)`: Head 그룹 ← happy/tilt/shy/head_pat(폴더에 있는 것), Body ← startle/tickle/dislike, `touchMotions` ← 6종만; `ApplyPreset(All)`: Head/Body에 덧붙임, 비민감·비자동 그룹("Tail")은 불변. `OwnListFor` 참조 테스트가 있으면 `BelongsTo`로 교체.
-- [ ] **Step 2: 실패 확인**.
-- [ ] **Step 3: 구현** — `OwnListFor` 삭제; `Own(kind, groupName)` = `ownFiles.Where(f => Live2DAutoSet.BelongsTo(f, kind, groupName))`; `Merge`의 "비민감 그룹은 프리셋 불변" 조건을 "자동 그룹(`AutoGroupTokens`)이 아니면 불변"으로; `ListCandidates`: Touch = `all.Where(f => !Staged(f) && !Live2DAutoSet.IsHeadOnly(f))`, Group = 단계 토큰은 민감 그룹 자기 몫만(기존 규칙, `BelongsTo`로 판정), 비단계는 전부.
-- [ ] **Step 4: 통과** — `CharacterUiModelTests`·전체 Characters 네임스페이스.
-- [ ] **Step 5: 커밋** `feat(ui-model): 목록 후보·프리셋을 BelongsTo 배정표로 통일, 전신 터치 목록에서 머리 전용 제외 (자동 파츠 그룹 §5-5)`
+- [x] **Step 1: 테스트** — `Folder2D`에 `oma_touch_head_pat.motion3.json` 추가 후: `ListCandidates(Touch)`에 없음; `ListCandidates(Group, "Head")`에 있음(비단계 파일 전체 + head 전용); `ApplyPreset(Program)`: Head 그룹 ← happy/tilt/shy/head_pat(폴더에 있는 것), Body ← startle/tickle/dislike, `touchMotions` ← 6종만; `ApplyPreset(All)`: Head/Body에 덧붙임, 비민감·비자동 그룹("Tail")은 불변. `OwnListFor` 참조 테스트가 있으면 `BelongsTo`로 교체(구현에서 `OwnListFor`는 삭제됨).
+- [x] **Step 2: 실패 확인**.
+- [x] **Step 3: 구현** — `OwnListFor` 삭제; `Own(kind, groupName)` = `ownFiles.Where(f => Live2DAutoSet.BelongsTo(f, kind, groupName))`; `Merge`의 "비민감 그룹은 프리셋 불변" 조건을 "자동 그룹(`AutoGroupTokens`)이 아니면 불변"으로; `ListCandidates`: Touch = `all.Where(f => !Staged(f) && !Live2DAutoSet.IsHeadOnly(f))`, Group = 단계 토큰은 민감 그룹 자기 몫만(기존 규칙, `BelongsTo`로 판정), 비단계는 전부.
+- [x] **Step 4: 통과** — `CharacterUiModelTests`·전체 Characters 네임스페이스.
+- [x] **Step 5: 커밋** `feat(ui-model): 목록 후보·프리셋을 BelongsTo 배정표로 통일, 전신 터치 목록에서 머리 전용 제외 (자동 파츠 그룹 §5-5)`
 
 ---
 
 ### Task 7: 문서·전체 회귀·빌드·실측
 
-- [ ] 민감 터치 스펙 §8 12항·모션 체크리스트 스펙 §5-2에 "머리·몸 자동 그룹" 참조 1줄씩. 자동 파츠 그룹 스펙 머리말에 구현 완료 기록.
-- [ ] 전체 EditMode(기준선 + 신규), 플레이어 빌드.
-- [ ] 사용자 실측(스펙 §7 7항목) → 영역 상수 보정 → `superpowers:finishing-a-development-branch`.
+- [x] 민감 터치 스펙 §8 12항·모션 체크리스트 스펙 §5-2에 "머리·몸 자동 그룹" 참조 1줄씩. 자동 파츠 그룹 스펙 머리말에 구현 완료 기록.
+- [x] 전체 EditMode(기준선 + 신규), 플레이어 빌드.
+- [ ] 사용자 실측(스펙 §7 8항목) → 영역 상수 보정 → `superpowers:finishing-a-development-branch`.
 
 ## 자체 검토
 - 스펙 §3(Task 1), §4(Task 1·2), §5-1(Task 3), §5-2·5-3(Task 4), §5-4(Task 5), §5-5(Task 6), §7(각 태스크·Task 7).

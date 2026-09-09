@@ -245,10 +245,10 @@ namespace OpenMascotAI.Characters.Ui
                 // 3D는 민감 2개(가슴·아래)뿐 — 3D 머리·몸·팔·다리는 예나 지금이나 원작자 목록 그대로 둔다.
                 if (kind == MotionListKind.Group)
                 {
-                    bool preset = vrm
+                    bool presetApplies = vrm
                         ? Vrm.VrmBoneGroups.IsSensitiveFolder(Vrm.VrmBoneGroups.TouchFolderOf(groupName))
                         : Array.IndexOf(AutoGen.Live2DAutoSet.AutoGroupTokens, groupName) >= 0;
-                    if (!preset) return list;
+                    if (!presetApplies) return list;
                 }
                 // 3D 매니페스트 파일은 전부 원작자다(oma_ 이름을 써도 생성기가 만든 게 아니다) — 이름으로 빼면 3D All/AuthorFirst가 목록을 지운다.
                 var author = (list ?? Array.Empty<string>()).Where(f => !string.IsNullOrEmpty(f) && (vrm || !AutoGen.Live2DAutoSet.IsOwnFile(f))).ToArray();

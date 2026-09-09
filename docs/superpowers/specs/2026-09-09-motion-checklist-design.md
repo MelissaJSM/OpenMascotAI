@@ -101,6 +101,7 @@ PickUnion(files, byBucket, bucket, fallbackBucket, flat, enabled, rand, exclude,
 - 정렬: 원작자 → 프로그램 → 내장, 각 그룹 안은 파일명 Ordinal. 내장은 버킷 경로 순.
 - ▶ 미리보기: 내장 행도 재생 가능(기존 3D 내장 미리보기 유지).
 - 2D 단계 토큰 파일(`oma_touch_chest_*`)은 대기·터치 목록 후보에서 **제외**하고 파츠 그룹 행에만 보인다(스펙 민감 터치 §8 12항 정정 — 미체크 행으로 보이던 것을 없앤다).
+- 2D 자동 그룹은 머리·몸·가슴·아래 4개(`Live2DAutoSet.AutoGroupTokens`, 스펙 2026-09-09-live2d-auto-part-groups-design.md) — 로드 시 빈 그룹만 보충되고, 머리 전용 클립 `oma_touch_head_*`는 전신 터치 목록 후보에서 제외되어 머리 그룹 행에만 보인다.
 
 ### 5-3. 일괄 선택 버튼 (`CharacterUiModel.ApplyPreset(manifest, folderFiles, builtinKeys, preset)`, 순수)
 
@@ -110,7 +111,7 @@ PickUnion(files, byBucket, bucket, fallbackBucket, flat, enabled, rand, exclude,
 | 기본 모션만 | 원작자 제거, 폴더의 oma_ 파일을 목록 종류별로 전부 추가(2D). 3D는 목록 비움 | 전부 켬 |
 | 모두 켜기 | 2D: 원작자 연결 유지 + 폴더의 oma_ 파일을 목록 종류별(`OwnFileList`)로 전부 추가. 3D: 목록 그대로(원작자 연결은 자동 배정의 영역) | 비움(전부 켬) |
 
-- **비민감 파츠 그룹은 프리셋이 건드리지 않는다(프로그램 대안이 없음)** — `OwnListFor`가 `None`인 그룹(Head·Body 등)은 세 버튼 모두 목록을 그대로 둔다. [기본 모션만]이 비우면 그 그룹은 아무것도 재생하지 못하고, 원작자 클립이 그 그룹의 존재 이유다.
+- **프로그램 대안이 없는 파츠 그룹은 프리셋이 건드리지 않는다** — 세 버튼 모두 목록을 그대로 둔다. [기본 모션만]이 비우면 그 그룹은 아무것도 재생하지 못하고, 원작자 클립이 그 그룹의 존재 이유다. 프리셋 대상은 종류마다 다르다(2026-09-09 자동 파츠 그룹 스펙 §5-5): **2D는 자동 파츠 그룹 4개**(머리·몸·가슴·아래, `Live2DAutoSet.AutoGroupTokens`)만 대상이고 그 밖의 그룹(예: 사용자가 만든 "치마")은 불변, **3D는 민감 2그룹**(가슴·아래)만 대상이고 그 밖의 그룹(머리·몸·팔·다리)은 불변이다 — 자동 생성물은 2D 전용이라 3D 머리·몸에는 프로그램 대안이 없다.
 - 2D에서 "기본 모션만"인데 oma_ 파일이 없으면 결과가 빈 목록 — 경고(§5-4)가 뜬다. 옛 `BuiltinMotionSetupHint`는 이 경고로 대체.
 - 버튼은 저장 + `RebuildMotions` + `Populate`.
 
