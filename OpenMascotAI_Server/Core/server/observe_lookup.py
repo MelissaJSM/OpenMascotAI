@@ -14,7 +14,7 @@ from typing import Callable, Optional, Tuple
 
 from Core.ai import web_tools
 from Core.ai.llm_handler import generate_llm_response, InputTypeValue
-from Core.server.observe_timeline import _MAX_NOTE   # 메모 상한은 타임라인 쪽이 정의(한 곳)
+from Core.server.observe_timeline import _MAX_NOTE, ACTIVITY_KO   # 메모 상한은 타임라인 쪽이 정의(한 곳)
 
 logger = logging.getLogger("server.handlers")
 
@@ -22,6 +22,11 @@ STOPWORDS = {"youtube", "chrome", "google", "windows", "code", "visual studio", 
              "firefox", "discord", "kakaotalk", "notepad", "excel", "word", "powerpoint", "unity", "terminal",
              "메모장", "탐색기", "설정", "steam", "naver", "네이버", "whale", "제어판"}
 _MAX_QUERY = 60
+# 검색어에 붙이는 화면 맥락 힌트(실측 2026-09-09: 'Eternal Return'만 검색하면 게임이 아니라 니체의 영원회귀가
+# 나온다). 동음이의어가 흔한 활동만 — 나머지는 힌트가 오히려 결과를 흐린다. 캐시 키도 힌트가 붙은 검색어.
+SEARCH_HINTS = {"game": "게임", "video": "영상", "coding": "프로그래밍"}
+# 요약기에 주는 맥락(어떤 화면에서 본 이름인지) — 판단 불가 활동은 맥락 없음.
+_NO_CONTEXT_ACTIVITIES = {"unknown", "idle"}
 # 개행·탭 등 공백성 제어문자는 뒤이은 공백 접기가 처리하므로 여기서는 따옴표와
 # 비공백 제어문자만 없앤다(순서를 바꾸면 "Prince\nMaker" 같은 개행이 그냥 사라져 버린다).
 _QUOTE_CTRL_RE = re.compile(r"[\"'`\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
@@ -73,6 +78,21 @@ class LookupCache:
 lookup_cache = LookupCache()
 
 
+def search_query(query: str, activity: str = "") -> str:
+    """실제로 내보내는 검색어 = 검색어 + 활동 힌트(있을 때). 힌트가 이미 들어 있으면 붙이지 않는다."""
+    hint = SEARCH_HINTS.get(activity, "")
+    if not hint or hint in query:
+        return query
+    return f"{query} {hint}"
+
+
+def summary_context(activity: str = "") -> str:
+    """요약기에 줄 화면 맥락 낱말(예: '게임'). 모르는/자리 비움 활동이면 빈 문자열."""
+    if not activity or activity in _NO_CONTEXT_ACTIVITIES:
+        return ""
+    return ACTIVITY_KO.get(activity, "")
+
+
 def _first_snippet(results_text) -> str:
     """web_tools 출력("1. 제목 — url\n   요약\n2. ...")에서 첫 요약 줄. 문자열이 아니면 ''(예외 없이)."""
     if not isinstance(results_text, str):
@@ -109,39 +129,43 @@ def _is_no_info(note: str) -> bool:
     return any(m in tail for m in _NO_INFO_TAIL)
 
 
-def default_summarize(query: str, results_text: str, cancel: Optional[threading.Event] = None) -> str:
+def default_summarize(query: str, results_text: str, cancel: Optional[threading.Event] = None,
+                      context: str = "") -> str:
     """중립 LLM 한 문장 요약(스펙 §3-2). 반환은 JSON 문자열(호출자가 파싱). cancel은 사용자 chat 선점
-    이벤트 — 세팅돼 있으면 model_lock을 잡기 전에 LLMCancelled로 빠져나온다."""
+    이벤트 — 세팅돼 있으면 model_lock을 잡기 전에 LLMCancelled로 빠져나온다. context는 화면 맥락 낱말."""
     return generate_llm_response(user_input=results_text, recent_conversation=[],
                                  inputType=InputTypeValue.OBSERVE_LOOKUP, emotion="", lookup_query=query,
-                                 cancel=cancel)
+                                 lookup_context=context, cancel=cancel)
 
 
-def lookup(query: str, *, cache: Optional[LookupCache] = None,
+def lookup(query: str, *, activity: str = "", cache: Optional[LookupCache] = None,
            search_fn: Callable[[str, int], Tuple[bool, str]] = web_tools.search,
            summarize_fn: Optional[Callable[[str, str], str]] = None,
            cancel: Optional[threading.Event] = None) -> str:
     """검색 → 요약 → 메모(≤120자). query는 accept_query를 통과한 정규화 검색어여야 한다.
-    캐시 적중이면 네트워크·LLM 없이 반환. 실패는 ''(예외 없이). 결과 없음(no_results)과 성공한 메모만
-    캐시하고, 타임아웃·네트워크 오류 같은 일시 장애·요약 품질 문제('정보가 없다'·빈 스니펫)·취소는
+    activity(관찰 activity)는 검색어 힌트(search_query)와 요약 맥락(summary_context)이 된다.
+    캐시 적중이면 네트워크·LLM 없이 반환(키 = 힌트 붙은 검색어). 실패는 ''(예외 없이). 결과 없음(no_results)과
+    성공한 메모만 캐시하고, 타임아웃·네트워크 오류 같은 일시 장애·요약 품질 문제('정보가 없다'·빈 스니펫)·취소는
     캐시하지 않는다(다음 구간에서 재시도, lookup_tried가 구간당 1회를 보장). cancel(사용자 chat 선점)이
     검색 뒤에 세팅돼 있으면 요약 LLM을 부르지 않는다."""
     if not query:
         return ""
     cache = lookup_cache if cache is None else cache
     if summarize_fn is None:
-        summarize_fn = lambda q, t: default_summarize(q, t, cancel=cancel)   # noqa: E731
-    hit = cache.get(query)
+        context = summary_context(activity)
+        summarize_fn = lambda q, t: default_summarize(q, t, cancel=cancel, context=context)   # noqa: E731
+    sq = search_query(query, activity)
+    hit = cache.get(sq)
     if hit is not None:
         return hit
     try:
-        ok, text = search_fn(query, 3)
+        ok, text = search_fn(sq, 3)
     except Exception as e:
         logger.warning(f"⚠️ Observe lookup: 검색 예외 ({e}) — {query[:40]}")
         ok, text = False, ""
     if not ok:
         if text == web_tools.ERR_NO_RESULTS:
-            cache.put(query, "")
+            cache.put(sq, "")
         return ""
     if cancel is not None and cancel.is_set():
         return ""                                 # 사용자 chat이 왔다 — 요약 LLM으로 model_lock을 잡지 않는다
@@ -159,5 +183,5 @@ def lookup(query: str, *, cache: Optional[LookupCache] = None,
         note = _clean_note(_first_snippet(text))
         if not note or _is_no_info(note):
             return ""                             # 스니펫도 쓸모없음 — 캐시하지 않는다(요약 품질 문제일 수 있음)
-    cache.put(query, note)
+    cache.put(sq, note)
     return note

@@ -211,3 +211,11 @@ def test_speak_system_explains_holding_back_with_last_utterance(monkeypatch):
     system = llm_prompts._build_observe_speak_messages("x", [])[0]["content"]
     assert "빈 문자열로 내는 것이 곧 참는 것" in system
     assert "[마지막 발화]" in system
+
+
+def test_lookup_messages_include_screen_context_when_given(monkeypatch):
+    _set_persona(monkeypatch)
+    plain = llm_prompts._build_observe_lookup_messages("Eternal Return", "r")[0]["content"]
+    ctx = llm_prompts._build_observe_lookup_messages("Eternal Return", "r", context="게임")[0]["content"]
+    assert "화면에서 본" not in plain
+    assert "사용자의 게임 화면에서 본 것입니다" in ctx and "맥락과 맞지 않으면" in ctx and "빈 문자열" in ctx

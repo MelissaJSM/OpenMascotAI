@@ -97,6 +97,10 @@ not is_new → continued / unknown → unknown / silent → silent
 - lookup은 새 구간이 아닐 때도 **그 구간에 아직 시도한 적 없고** 이번 관찰이 `lookup`을 냈으면 한 번
   한다(첫 프레임에서 못 읽고 두 번째에 읽는 경우). 구간당 1회는 `lookup_tried`가 보장.
 - 패킷 `lookup` 파싱: `data.get("lookup")`이 `False`(bool)면 끔, 없거나 그 외면 켬(구 클라 호환).
+- 검색어에는 activity 힌트를 붙인다(`search_query`: game→'게임', video→'영상', coding→'프로그래밍', 그 외 없음)
+  **(실측 2026-09-09 반영)**: 'Eternal Return'만 검색하면 게임이 아니라 니체의 영원회귀가 나와 발화가 엉뚱해졌다.
+  캐시 키도 힌트 붙은 검색어, 로그 `lookup=`도 실제로 나간 검색어. 요약기에는 화면 맥락(`context`, ACTIVITY_KO)을
+  주고 결과가 맥락과 맞지 않으면 빈 메모를 내게 한다.
 - `confidence == low`면 검색을 건너뛴다(로그 `note=lowconf`, 시도로 치지 않음) **(최종 리뷰 반영, 사용자
   결정 2026-09-09)**: 서버가 subject를 못 믿어 지운 판독의 검색어는 오독일 가능성이 높고, 화면 유래 문자열이
   외부로 나가는 유일한 자동 경로라 노출을 좁히며, 오독이 구간당 1회뿐인 검색 기회를 소진하지 않게 한다.

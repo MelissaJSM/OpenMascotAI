@@ -31,7 +31,7 @@ from Core.server.connection import client_states
 from Core.server.frame_gate import compute_dhash
 from Core.server.handlers.common import cleanup_temp_images, record_log, send_bg_superseded
 from Core.server.observe_gate import Decision, FrameMeta, GateConfig, ObserveGate
-from Core.server.observe_lookup import accept_query, lookup as run_lookup, lookup_cache
+from Core.server.observe_lookup import accept_query, lookup as run_lookup, lookup_cache, search_query
 from Core.server.observe_timeline import (
     LOW, UNKNOWN, Observation, Timeline, timeline_store, normalize_observation, verify_observation,
 )
@@ -51,9 +51,10 @@ _LOOKUP_TIMEOUT_SEC = 14.0
 _LOOKUP_TICK_BUDGET_SEC = 30.0
 
 
-def _lookup_cached(query: str):
-    """이미 캐시에 있는 메모인지(로그 note=cached 판정용). 없으면 None — 검색 자체는 run_lookup이 한다."""
-    return lookup_cache.get(query)
+def _lookup_cached(search_q: str):
+    """이미 캐시에 있는 메모인지(로그 note=cached 판정용). 키는 힌트가 붙은 검색어(search_query). 없으면
+    None — 검색 자체는 run_lookup이 한다."""
+    return lookup_cache.get(search_q)
 
 
 def _speak_level(data: dict) -> str:
@@ -307,12 +308,14 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
             lookup_q, note_state = "", "budget"                   # 관찰이 길어져 틱 예산 초과
         else:
             timeline.mark_lookup_tried()
+            raw_q, lookup_q = lookup_q, search_query(lookup_q, verified.activity)   # 로그엔 실제 검색어
             cached = _lookup_cached(lookup_q)        # 네트워크를 탔는지 로그로 구분하려고 미리 본다
             try:
                 # 타임아웃으로 빠져나가도 to_thread 워커는 계속 돈다 — 요약 LLM이 model_lock을 잠깐
                 # 더 잡을 수 있고, 늦게 끝난 결과는 lookup_cache에 남아 다음 구간이 캐시로 주워 간다.
                 note = await asyncio.wait_for(
-                    asyncio.to_thread(run_lookup, lookup_q, cancel=cancel_ev), timeout=_LOOKUP_TIMEOUT_SEC)
+                    asyncio.to_thread(run_lookup, raw_q, activity=verified.activity, cancel=cancel_ev),
+                    timeout=_LOOKUP_TIMEOUT_SEC)
             except asyncio.TimeoutError:
                 logger.warning(f"⚠️ Observe lookup 타임아웃 ({_LOOKUP_TIMEOUT_SEC:.0f}초) — {lookup_q}")
                 note = ""

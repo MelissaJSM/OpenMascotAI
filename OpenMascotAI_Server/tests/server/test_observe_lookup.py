@@ -150,6 +150,40 @@ def test_cancel_after_search_skips_summary_and_caching():
     assert note == "" and called == [] and cache.get("ONIMUSHA") is None
 
 
+def test_search_query_adds_activity_hint_once():
+    """동음이의어 대비: game/video/coding엔 힌트를 붙이고, 이미 있거나 다른 활동이면 그대로(실측 2026-09-09)."""
+    from Core.server.observe_lookup import search_query, summary_context
+    assert search_query("Eternal Return", "game") == "Eternal Return 게임"
+    assert search_query("Eternal Return 게임", "game") == "Eternal Return 게임"
+    assert search_query("Zustand", "coding") == "Zustand 프로그래밍"
+    assert search_query("Eternal Return", "browsing") == "Eternal Return"
+    assert search_query("Eternal Return", "") == "Eternal Return"
+    assert summary_context("game") == "게임" and summary_context("unknown") == "" and summary_context("") == ""
+
+
+def test_lookup_uses_hinted_query_for_search_and_cache_key():
+    cache = LookupCache()
+    seen = []
+    def search_fn(q, *a, **k):
+        seen.append(q)
+        return _search_ok(q)
+    note = lookup("Eternal Return", activity="game", cache=cache, search_fn=search_fn,
+                  summarize_fn=lambda q, t: json.dumps({"note": "님블뉴런의 배틀로얄 게임"}))
+    assert note == "님블뉴런의 배틀로얄 게임" and seen == ["Eternal Return 게임"]
+    assert cache.get("Eternal Return 게임") == note and cache.get("Eternal Return") is None
+    # 같은 이름을 다른 활동에서 보면 다른 키 — 게임 메모가 잘못 재사용되지 않는다
+    assert lookup("Eternal Return", activity="browsing", cache=cache, search_fn=search_fn,
+                  summarize_fn=lambda q, t: json.dumps({"note": "철학 개념"})) == "철학 개념"
+
+
+def test_default_summarize_passes_activity_context(monkeypatch):
+    from Core.server import observe_lookup as ol
+    seen = {}
+    monkeypatch.setattr(ol, "generate_llm_response", lambda **kw: seen.update(kw) or '{"note": "n"}')
+    assert lookup("Eternal Return", activity="game", cache=LookupCache(), search_fn=_search_ok) == "n"
+    assert seen["lookup_context"] == "게임" and seen["lookup_query"] == "Eternal Return"
+
+
 def test_default_summarize_passes_cancel(monkeypatch):
     """summarize_fn을 안 주면 기본 요약기가 cancel을 generate_llm_response까지 전달한다."""
     import threading

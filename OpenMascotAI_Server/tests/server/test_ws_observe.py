@@ -627,7 +627,7 @@ def test_new_segment_with_lookup_searches_once_and_note_reaches_speak_prompt(obs
     assert calls == ["ONIMUSHA"]
     assert state["timeline"].current().note == "캡콤의 액션 게임" and state["timeline"].current().lookup_tried
     assert "메모: 캡콤의 액션 게임" in seen[1]["user_input"]
-    assert "lookup=ONIMUSHA note=yes" in caplog.text
+    assert "lookup=ONIMUSHA 프로그래밍 note=yes" in caplog.text   # 로그엔 힌트 붙은 실제 검색어(coding)
 
 
 def test_lookup_skipped_when_filter_rejects_or_packet_disables(observe_env, monkeypatch, caplog):
@@ -750,13 +750,27 @@ def test_lookup_skipped_when_chat_already_arrived(observe_env, monkeypatch):
 
 def test_lookup_cache_hit_logs_cached_state(observe_env, monkeypatch, caplog):
     """캐시에 이미 있는 검색어는 note=cached로 찍힌다 — 네트워크를 탔는지 로그로 구분한다(§3-5)."""
-    observe_lookup.lookup_cache.put("ONIMUSHA", "캡콤의 액션 게임")
+    observe_lookup.lookup_cache.put("ONIMUSHA 게임", "캡콤의 액션 게임")   # 키 = 힌트 붙은 검색어
     _fake_lookup(monkeypatch)
-    _two_stage_llm(monkeypatch, observe=_obs_json(lookup="ONIMUSHA"))
+    _two_stage_llm(monkeypatch, observe=_obs_json(lookup="ONIMUSHA", activity="game"))
     handlers.client_states["c1"] = _fresh_state()
     caplog.set_level(logging.INFO, logger="server.handlers")
     _run(FakeWebSocket(), {"image_id": observe_env.image_id})
-    assert "lookup=ONIMUSHA note=cached" in caplog.text
+    assert "lookup=ONIMUSHA 게임 note=cached" in caplog.text
+
+
+def test_lookup_passes_activity_and_logs_hinted_query(observe_env, monkeypatch, caplog):
+    """핸들러는 원 검색어+activity를 lookup에 넘기고, 로그엔 실제로 나간(힌트 붙은) 검색어를 적는다."""
+    seen = []
+    def fake(query, **kw):
+        seen.append((query, kw.get("activity")))
+        return "님블뉴런의 배틀로얄 게임"
+    monkeypatch.setattr(handlers.observe, "run_lookup", fake)
+    _two_stage_llm(monkeypatch, observe=_obs_json(lookup="Eternal Return", activity="game"))
+    handlers.client_states["c1"] = _fresh_state()
+    caplog.set_level(logging.INFO, logger="server.handlers")
+    _run(FakeWebSocket(), {"image_id": observe_env.image_id})
+    assert seen == [("Eternal Return", "game")] and "lookup=Eternal Return 게임 note=yes" in caplog.text
 
 
 # ── 기타 ──────────────────────────────────────────────────────────────────────

@@ -601,10 +601,10 @@ def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_
         raise
 
 
-def generate_llm_response(user_input, recent_conversation, inputType, emotion, image_paths: Optional[List[str]] = None, use_think: bool = False, memory_block: str = "", cancel=None, speak_level: str = "normal", activity_block: str = "", lookup_query: str = ""):
+def generate_llm_response(user_input, recent_conversation, inputType, emotion, image_paths: Optional[List[str]] = None, use_think: bool = False, memory_block: str = "", cancel=None, speak_level: str = "normal", activity_block: str = "", lookup_query: str = "", lookup_context: str = ""):
     # speak_level(quiet|normal|active|silent)은 OBSERVE_SPEAK 전용이다 — 다른 inputType에서는 쓰이지 않는다.
     # activity_block(quiet-observe §3-2)은 CHAT 전용이다 — 다른 inputType에서는 쓰이지 않는다.
-    # lookup_query는 OBSERVE_LOOKUP 전용이다 — user_input에는 검색 결과 텍스트를 넘기는 관례를 따른다.
+    # lookup_query·lookup_context는 OBSERVE_LOOKUP 전용이다 — user_input에는 검색 결과 텍스트를 넘기는 관례를 따른다.
 
     # 🟢 [1] 관찰 호출: 페르소나·히스토리 없는 중립 분석기 + grammar 강제 JSON + LoRA 해제(스펙 2026-09-08 §4)
     if inputType == InputTypeValue.OBSERVE:
@@ -625,7 +625,7 @@ def generate_llm_response(user_input, recent_conversation, inputType, emotion, i
 
     # 🟢 [1-c] 관찰 lookup 요약: 중립·LoRA 해제·텍스트 전용·128토큰(스펙 2026-09-08 observe-lookup §3-2)
     elif inputType == InputTypeValue.OBSERVE_LOOKUP:
-        messages = _build_observe_lookup_messages(lookup_query, user_input)
+        messages = _build_observe_lookup_messages(lookup_query, user_input, context=lookup_context)
         return _execute_llm_request(messages, image_paths=None, use_think=False,
                                     json_schema=LOOKUP_JSON_SCHEMA,
                                     temperature=server_config.LLM.OBSERVE_TEMPERATURE,

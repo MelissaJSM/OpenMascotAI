@@ -223,7 +223,7 @@ def test_observe_lookup_request_is_neutral_lora_off_and_capped(monkeypatch):
     monkeypatch.setattr(llm_handler, "_lora_off_override", [{"id": 0, "scale": 0.0}])
     captured = _capture_payload(monkeypatch, '{"note": "캡콤의 액션 게임"}')
     out = llm_handler.generate_llm_response("[검색 결과]\n…", [], llm_handler.InputTypeValue.OBSERVE_LOOKUP, "",
-                                            lookup_query="ONIMUSHA")
+                                            lookup_query="ONIMUSHA", lookup_context="게임")
     req = captured["req"]
     assert out == '{"note": "캡콤의 액션 게임"}'
     assert req["json_schema"] == llm_prompts.LOOKUP_JSON_SCHEMA
@@ -231,7 +231,7 @@ def test_observe_lookup_request_is_neutral_lora_off_and_capped(monkeypatch):
     assert req["id_slot"] == llm_handler.SLOT_OBSERVE
     assert req["max_tokens"] <= server_config.LLM.OBSERVE_LOOKUP_MAX_TOKENS
     assert req["temperature"] == server_config.LLM.OBSERVE_TEMPERATURE
-    assert "ONIMUSHA" in req["messages"][0]["content"]
+    assert "ONIMUSHA" in req["messages"][0]["content"] and "게임 화면에서 본" in req["messages"][0]["content"]
 
 
 def test_chat_request_ignores_speak_level(monkeypatch):
