@@ -102,6 +102,19 @@ namespace OpenMascotAI.Characters.Tests
         }
 
         [Test]
+        public void Migrate_EmptyEntriesAreNeitherAuthorNorProgram()
+        {
+            // 3D: 빈 항목만 있는 목록·그룹은 원작자 근거가 못 된다 → 내장을 하나도 끄지 않는다
+            var m = Vrm("author", touch: new[] { "" }, head: new string[] { null });
+            MotionChecklistMigration.Apply(m, Keys);
+            Assert.AreEqual(0, m.builtinDisabled.Length, "빈 항목은 원작자 근거가 못 된다");
+            // 2D: 원작자가 없어 목록을 좁히지 않는 경우에도 빈 항목 자체는 결과에서 뺀다
+            var live = Live2D("author", idle: new[] { "", "oma_idle_breath.motion3.json" });
+            MotionChecklistMigration.Apply(live, new string[0]);
+            CollectionAssert.AreEqual(new[] { "oma_idle_breath.motion3.json" }, live.idleMotions);
+        }
+
+        [Test]
         public void TouchPartOfKey_RootAndEmptyAreGeneral()
         {
             Assert.AreEqual(VrmBoneGroups.TouchGeneral, MotionChecklistMigration.TouchPartOfKey("touch/root.vrma"));

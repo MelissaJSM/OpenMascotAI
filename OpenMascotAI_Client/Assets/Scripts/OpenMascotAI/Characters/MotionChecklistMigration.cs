@@ -25,11 +25,12 @@ namespace OpenMascotAI.Characters
             string[] Narrow(string[] list, ref int counter)
             {
                 if (list == null || list.Length == 0) return list ?? new string[0];
-                bool hasAuthor = list.Any(f => !string.IsNullOrEmpty(f) && isAuthor(f));   // 빈 항목은 근거가 못 된다
+                // 빈 항목은 원작자도 프로그램도 아니다 — 근거로도 못 쓰고(HasAuthor) 결과에도 남기지 않는다.
+                var real = list.Where(f => !string.IsNullOrEmpty(f)).ToArray();
                 string[] kept;
-                if (policy == MotionSourcePolicy.Author) kept = hasAuthor ? list.Where(f => isAuthor(f)).ToArray() : list;
-                else if (policy == MotionSourcePolicy.Builtin) kept = list.Where(f => !isAuthor(f)).ToArray();
-                else kept = list;
+                if (policy == MotionSourcePolicy.Author) kept = HasAuthor(real, isAuthor) ? real.Where(f => isAuthor(f)).ToArray() : real;
+                else if (policy == MotionSourcePolicy.Builtin) kept = real.Where(f => !isAuthor(f)).ToArray();
+                else kept = real;
                 counter += list.Length - kept.Length;
                 return kept;
             }
@@ -44,8 +45,8 @@ namespace OpenMascotAI.Characters
                 // 3D author에선 위 Narrow가 목록을 바꾸지 않는다(전부 원작자). 옛 체인 "매니페스트 목록 → 버킷"을 내장 끄기로 보존한다.
                 var off = new HashSet<string>(m.builtinDisabled ?? new string[0], StringComparer.Ordinal);
                 int before = off.Count;
-                bool idleAuthor = m.idleMotions.Length > 0, touchAuthor = m.touchMotions.Length > 0;
-                bool GroupHas(string token) => groupsArr.Any(g => g != null && g.name == token && g.motions != null && g.motions.Length > 0);
+                bool idleAuthor = HasAuthor(m.idleMotions, isAuthor), touchAuthor = HasAuthor(m.touchMotions, isAuthor);
+                bool GroupHas(string token) => groupsArr.Any(g => g != null && g.name == token && HasAuthor(g.motions, isAuthor));
                 foreach (var key in builtinKeys)
                 {
                     if (key.StartsWith("idle/", StringComparison.Ordinal)) { if (idleAuthor) off.Add(key); continue; }
@@ -59,7 +60,7 @@ namespace OpenMascotAI.Characters
                         // 옛 체인: 부위를 덮는 그룹이 있으면(비어 있어도) touchMotions는 쓰이지 않았다(FindPartGroup이 항상 그룹을 찾음).
                         // → 그룹에 모션이 있을 때만 그 부위 내장을 끈다. touchMotions는 그 부위를 덮는 그룹이 아예 없는(손으로 쓴) 매니페스트에서만 의미가 있다.
                         bool covered = groupsArr.Any(g => g != null && VrmBoneGroups.TouchFolderOf(g.name) == part);
-                        bool groupHasAuthor = groupsArr.Any(g => g != null && VrmBoneGroups.TouchFolderOf(g.name) == part && g.motions != null && g.motions.Length > 0);
+                        bool groupHasAuthor = groupsArr.Any(g => g != null && VrmBoneGroups.TouchFolderOf(g.name) == part && HasAuthor(g.motions, isAuthor));
                         disable = groupHasAuthor || (touchAuthor && !covered && part != VrmBoneGroups.TouchGeneral);
                     }
                     if (disable) off.Add(key);
@@ -72,6 +73,10 @@ namespace OpenMascotAI.Characters
             var policyName = policy.ToString().ToLowerInvariant();   // 원문(motionSource)이 아니라 해석된 정책을 남긴다
             return $"모션 출처({policyName}) → 체크리스트로 변환(대기 {idle}·터치 {touch}·반응 {react}·그룹 {groups}·내장 끔 {disabled})";
         }
+
+        /// <summary>목록에 원작자 파일이 하나라도 있는가 — 빈 항목은 근거가 못 된다(3D는 isAuthor가 항상 참이라 "비지 않은 항목이 있는가").</summary>
+        static bool HasAuthor(string[] list, Func<string, bool> isAuthor)
+            => list != null && list.Any(f => !string.IsNullOrEmpty(f) && isAuthor(f));
 
         /// <summary>"touch/&lt;part&gt;/x.vrma" → part, 루트 직속 "touch/x.vrma"·빈 키 → general.</summary>
         public static string TouchPartOfKey(string key)

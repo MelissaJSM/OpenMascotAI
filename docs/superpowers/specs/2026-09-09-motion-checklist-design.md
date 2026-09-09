@@ -38,7 +38,7 @@
 - 내장 세트 로드 시 각 `IVrmMotionClip`에 키를 붙인다: `DefaultKeys: Dictionary<IVrmMotionClip, string>`(키 = `DefaultVrmaScan.Found.Path`를 packRoot 기준 상대 경로로 정규화). 역방향 `DefaultByKey`도 둔다(UI 미리보기·프리셋용).
 - `IsBuiltinEnabled(clip, manifest)` = `!manifest.builtinDisabled.Contains(DefaultKeys[clip])`.
 
-### 3-2. 변환 규칙 (schemaVersion < 3, 순수 함수 `MotionChecklistMigration.Apply(manifest, builtinKeys)`)
+### 3-2. 변환 규칙 (schemaVersion < 3, 제자리 변환·멱등 `MotionChecklistMigration.Apply(manifest, builtinKeys)`(반환값은 진단 요약))
 
 `builtinKeys`는 3D일 때 내장 세트 키 전체(로더가 준다), 2D면 빈 목록. 정책별로 목록마다 적용한다. 목록 = 대기, 터치, 반응, 파츠 그룹 각각.
 
@@ -48,7 +48,7 @@
 | builtin | 목록에서 oma_ 아닌 항목 제거 | 목록에서 원작자 파일 전부 제거(파일은 폴더에 남아 미체크 행) |
 | mixed | 그대로 | 그대로 |
 
-- **3D 터치 내장 끄기 규칙**(옛 Author 체인 "매니페스트 목록 → 버킷"을 그대로 보존): `touch/chest/*`·`touch/lower/*`는 각각 Chest·LowerBody 그룹에 원작자 파일이 있을 때만 끈다(옛 코드는 민감 부위에서 그룹이 비면 내장 단계 픽을 먼저 했다). 그 밖의 `touch/<부위>/*`는 그 부위를 덮는 그룹(`VrmBoneGroups.TouchFolderOf(group.name)`)에 원작자 파일이 있을 때만 끈다. `touchMotions`는 3D 재생에서 그룹이 항상 존재해 쓰이지 않았으므로, 그 부위를 덮는 그룹이 아예 없는(손으로 쓴) 매니페스트에서만 근거가 되며 이때도 `touch/general/*`(폴백)은 끄지 않는다.
+- **3D 터치 내장 끄기 규칙**(옛 Author 체인 "매니페스트 목록 → 버킷"을 그대로 보존): `touch/chest/*`·`touch/lower/*`는 각각 Chest·LowerBody 그룹에 원작자 파일이 있을 때만 끈다(옛 코드는 민감 부위에서 그룹이 비면 내장 단계 픽을 먼저 했다). 그 밖의 `touch/<부위>/*`는 그 부위를 덮는 그룹(`VrmBoneGroups.TouchFolderOf(group.name)`)에 원작자 파일이 있을 때만 끈다. `touchMotions`는 3D 재생에서 그룹이 항상 존재해 쓰이지 않았으므로, 그 부위를 덮는 그룹이 아예 없는(손으로 쓴) 매니페스트에서만 근거가 되며 이때도 `touch/general/*`(폴백)은 끄지 않는다. 3D 히트 부위는 코드의 콜라이더(VrmBoneGroups)에서 오므로 요청 버킷이 general이 되는 일은 없고, general은 폴백으로만 쓰인다 — 그래서 끄지 않는다.
 - 3D 반응 목록은 지금까지 매니페스트가 쓰이지 않았으므로(내장만 재생) 변환 시 반응 목록은 건드리지 않고 `react/*` 내장도 끄지 않는다.
 - 변환 후 `schemaVersion = 3`, 진단에 `모션 출처(<정책>) → 체크리스트로 변환(대기 N·터치 N·반응 N·그룹 N·내장 끔 N)`. 저장 실패는 진단에만 남기고 다음 로드에 다시 변환한다(멱등).
 - 옛 매니페스트에 `type`이 비어 있는 schema 1 파일도 같은 경로로 3까지 올라간다(기존 1→2 로직 유지).
