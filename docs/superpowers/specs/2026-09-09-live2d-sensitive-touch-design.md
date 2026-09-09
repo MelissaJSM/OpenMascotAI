@@ -1,5 +1,7 @@
 # Live2D 민감 부위 터치 반응 — 기하 자동 판정·단계 클립 6종·로드 시 보충 (2026-09-09)
 
+> **구현 완료 2026-09-09** (브랜치 `feature/live2d-sensitive-touch`, 16커밋 f4d9fba..2ce6bcc, EditMode 1603/1604 — 실패 1건은 서드파티 `OrtUnityEnvTest` 기존, 플레이어 빌드 OK). 태스크별 스펙·품질 리뷰 + 최종 통합 리뷰 반영: 눈썹 부호(s1 곤란+/s2 화남−), 도리도리 주기 0.3/0.22s, 절차 폴백은 기본값 기준 반폭 환산 + 프레임 누적 방지(직전 델타 되돌리기), 자동 매핑 결과에 Chest/LowerBody 그룹 보장·단계 토큰 파일 전신 풀 제외, 표시 중인 드로어블만 모델 바운즈, 프로브는 RefreshParameterStore 앞(순서 계약). 남은 것 = §8 수동 실측 12항목 → 영역 상수 보정(§3-2).
+
 ## 1. 배경과 목표
 
 3D(VRM)는 가슴/아랫부위 터치에 단계별 전용 클립(`touch/chest`·`touch/lower` s0/s1/s2)과 표정 오버라이드가
@@ -171,7 +173,8 @@ Lucia(원작자 모션만, 자동 세트 없음)는 대상이 아니다. "만들
 | `Characters/ProceduralTouchReaction.cs`, `Characters/Motion/CubismMotionDriver.cs` | 역할 맵 기반·도리도리·얼굴 채널 |
 | `Live2D/CharacterHitService.cs` | 히트 월드 좌표 캐시, 영역 토큰 반환 |
 | `Live2D/EmotialController.cs` | 2D 민감 분기 단계 픽·절차 폴백 조건 |
-| `GUI/CharacterUi/CharacterMappingController.cs` | 역할 맵 구성 호출 교체, pick 모드 드로어블 재조회, 삭제 목록에 두 그룹 |
+| `GUI/CharacterUi/CharacterMappingController.cs` | 역할 맵 구성 호출 교체, pick 모드 드로어블 재조회, 만들기 진단에 `·민감 N` |
+| `Characters/CharacterAutoMapper.cs` | 2D/VRM Build에 `EnsureSensitiveGroups`, 단계 토큰 파일은 전신 풀에서 제외 |
 
 ## 8. 테스트
 
@@ -188,13 +191,15 @@ EditMode(Characters.Tests):
 1. hiyori: 가슴 1·2·3회 연타 → s0/s1/s2가 순서대로, 10초 뒤 다시 s0.
 2. hiyori: 아랫부위 3회 → lower s0/s1/s2.
 3. LiveroiD: 1·2 반복.
-4. 진단 카드에 자동 영역 수치·"보충 6개" 줄이 있고, 매니페스트 Chest/LowerBody `motions`에 oma_ 3개씩 저장됨.
+4. 진단 카드에 `민감 부위 자동 영역: 가슴 x[..] y[..] / 아래 …`·`민감 부위 반응 클립 6개 보충(가슴 3·아래 3)` 줄이 있고, 매니페스트 Chest/LowerBody `motions`에 oma_ 3개씩 저장됨. 재시작하면 보충 줄이 다시 나오지 않는다.
 5. 머리카락이 덮인 가슴 위치 클릭 → 가슴 반응.
 6. 얼굴·팔 클릭 → 기존 일반 터치.
 7. 매핑 창 "캐릭터에서 고르기"로 가슴 위치 클릭 → 드로어블 이름이 기록됨(토큰 아님). 그 그룹은 이후 자동 영역 대신 지정을 따름.
-8. Lucia(자동 세트 없음): 가슴 클릭 → 절차 폴백(도리도리·홍조) 재생, 보충 없음. "만들기" 후 6클립 생성·재생.
+8. Lucia(자동 세트 없음): 가슴 클릭 → 절차 폴백 재생(1회 움찔+홍조, 2회 도리도리+홍조, **3회 연타 시 빠른 도리도리이고 홍조가 꺼져 있음**), 보충 없음. "만들기" 후 진단에 `…·민감 6`, 6클립 생성·재생.
 9. 정책 Builtin/Author/Mixed 전환에서 8번·1번이 정책대로 필터됨(Author라도 oma_만 있으면 재생 — `FilterBySource`의 기존 폴백).
 10. 디버그 탭 파츠 표시에 `Chest`/`LowerBody` 토큰이 보임.
+11. LiveroiD(모션 그룹 없는 모델): 만들기 후 "자동 매핑"을 다시 눌러도 머리·팔 클릭에 가슴/아래 단계 클립이 나오지 않는다(전신 터치 풀 오염 없음).
+12. 매핑 창 대기/터치 체크리스트에 `oma_touch_chest_*`·`oma_touch_lower_*` 6행이 **미선택**으로 보이는 것이 정상이다(파츠 그룹 행에서 선택됨).
 
 ## 9. 범위 밖 · 후속
 
