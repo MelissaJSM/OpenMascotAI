@@ -28,14 +28,28 @@ namespace OpenMascotAI.Characters.Vrm.Motion
             return "neutral";
         }
 
-        /// <summary>파일명 단계 접두사(s0_/s1_/s2_) 파싱. 없거나 정의 밖(0..2 아님)이면 -1 = 전 단계 공용.
-        /// 폴더 어휘와 같은 파일에 두는 이유는 MoodBucketOf와 동일 — 한쪽만 고쳐 어긋나지 않게.</summary>
+        /// <summary>
+        /// 파일명에서 단계(0..2)를 읽는다. 3D 규약 = basename이 "sN_"로 시작. 2D 자동 생성물 규약(스펙 2026-09-09 §4-2) =
+        /// basename 어딘가에 "_sN_" 토큰(예: oma_touch_chest_s1_shrink_shake). 어느 쪽도 아니면 −1(단계 없음 = 공용).
+        /// 경로가 섞여 와도 basename만 본다.
+        /// </summary>
         public static int StageOfName(string fileName)
         {
-            if (string.IsNullOrEmpty(fileName) || fileName.Length < 3) return -1;
-            if ((fileName[0] != 's' && fileName[0] != 'S') || fileName[2] != '_') return -1;
-            int d = fileName[1] - '0';
-            return d >= 0 && d <= 2 ? d : -1;
+            if (string.IsNullOrEmpty(fileName)) return -1;
+            int slash = System.Math.Max(fileName.LastIndexOf('/'), fileName.LastIndexOf('\\'));
+            var name = slash >= 0 ? fileName.Substring(slash + 1) : fileName;
+            if (name.Length >= 3 && (name[0] == 's' || name[0] == 'S') && name[2] == '_')
+            {
+                int d = name[1] - '0';
+                if (d >= 0 && d <= 2) return d;
+            }
+            for (int i = 0; i + 3 < name.Length; i++)
+            {
+                if (name[i] != '_' || (name[i + 1] != 's' && name[i + 1] != 'S') || name[i + 3] != '_') continue;
+                int d = name[i + 2] - '0';
+                if (d >= 0 && d <= 2) return d;
+            }
+            return -1;
         }
 
         public readonly struct Found

@@ -99,5 +99,35 @@ namespace OpenMascotAI.Characters.Tests
             // chest/lower(민감 부위 터치 반응 스펙 2026-08-28)로 확장 — VrmBoneGroups.TouchFolderOf와 짝을 이룬다
             CollectionAssert.AreEqual(new[] { "head", "body", "arm", "leg", "general", "chest", "lower" }, DefaultVrmaScan.Parts);
         }
+
+        [Test]
+        public void StageOfName_AcceptsLeadingToken_AndEmbedded2DToken()
+        {
+            // 3D 규약: 파일명이 sN_로 시작. 2D 자동 생성물(스펙 2026-09-09 §4-2): "_sN_" 토큰을 포함(oma_ 접두사가 앞에 온다).
+            Assert.AreEqual(0, DefaultVrmaScan.StageOfName("s0_cover_flinch.vrma"));
+            Assert.AreEqual(2, DefaultVrmaScan.StageOfName("S2_stomp_angry"));
+            Assert.AreEqual(1, DefaultVrmaScan.StageOfName("oma_touch_chest_s1_shrink_shake.motion3.json"));
+            Assert.AreEqual(2, DefaultVrmaScan.StageOfName("live2d/oma_touch_lower_s2_stomp_angry.motion3.json"));
+            Assert.AreEqual(0, DefaultVrmaScan.StageOfName("sub\\oma_touch_chest_s0_flinch.motion3.json"));
+            Assert.AreEqual(-1, DefaultVrmaScan.StageOfName("s3_too_high.vrma"));
+            Assert.AreEqual(-1, DefaultVrmaScan.StageOfName("oma_touch_shy.motion3.json"));
+            Assert.AreEqual(-1, DefaultVrmaScan.StageOfName("oma_idle_sad_sigh.motion3.json"));   // "_s" 뒤가 숫자가 아님
+            Assert.AreEqual(-1, DefaultVrmaScan.StageOfName(""));
+            Assert.AreEqual(-1, DefaultVrmaScan.StageOfName(null));
+        }
+
+        [Test]
+        public void StageOfName_BundledVrmaNamesNeverCarryEmbeddedToken()
+        {
+            // 동봉 3D 클립은 앞머리 규약만 쓴다 — 이름 어딘가에 "_sN_"이 끼어 있으면 2D 규약과 충돌하므로 여기서 고정한다.
+            var root = System.IO.Path.Combine(UnityEngine.Application.dataPath, "..", "CharacterPacks", "DefaultVrma");
+            Assume.That(System.IO.Directory.Exists(root), "DefaultVrma 폴더 없음");
+            foreach (var f in System.IO.Directory.GetFiles(root, "*.vrma", System.IO.SearchOption.AllDirectories))
+            {
+                var name = System.IO.Path.GetFileName(f);
+                int lead = name.Length >= 3 && (name[0] == 's' || name[0] == 'S') && name[2] == '_' && char.IsDigit(name[1]) ? name[1] - '0' : -1;
+                Assert.AreEqual(lead, DefaultVrmaScan.StageOfName(name), name + ": 앞머리 규약 결과와 다르다(_sN_ 토큰 오탐)");
+            }
+        }
     }
 }
