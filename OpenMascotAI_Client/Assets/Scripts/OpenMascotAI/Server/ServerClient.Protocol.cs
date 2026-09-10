@@ -90,15 +90,22 @@ namespace OpenMascotAI.Server
             }
         }
 
-        private void OnObserveResult(ObserveResult res)
+        /// <summary>관찰/알림 잠금 해제 — 결과 프레임(observe_result·notification_result) 또는
+        /// 선톡 스트리밍 종결(chat_end source≠chat)이 도착했을 때(스펙 2026-09-10 §4-3).</summary>
+        private void ReleaseObserveBusy()
         {
-            // 서버 응답 도달 시 타임아웃 코루틴 해제 및 락 동기화
             if (_observeTimeoutCo != null)
             {
                 StopCoroutine(_observeTimeoutCo);
                 _observeTimeoutCo = null;
             }
             _isObservingBusy = false;
+        }
+
+        private void OnObserveResult(ObserveResult res)
+        {
+            // 서버 응답 도달 시 타임아웃 코루틴 해제 및 락 동기화
+            ReleaseObserveBusy();
 
             if (res.should_speak)
             {
