@@ -3,54 +3,8 @@ import struct
 import pytest
 
 from Core.hardware import vram_estimate as ve
-
-# ── 합성 GGUF(헤더+KV 메타데이터만; 텐서 0개) ───────────────────────────────
-_T_UINT32, _T_FLOAT32, _T_BOOL, _T_STRING, _T_ARRAY, _T_UINT64 = 4, 6, 7, 8, 9, 10
-_ARR_FMT = {_T_UINT32: "<I", _T_BOOL: "<?"}
-
-
-def _s(text: str) -> bytes:
-    b = text.encode("utf-8")
-    return struct.pack("<Q", len(b)) + b
-
-
-def _kv(key: str, vtype: int, value) -> bytes:
-    out = _s(key) + struct.pack("<I", vtype)
-    if vtype == _T_UINT32:
-        out += struct.pack("<I", value)
-    elif vtype == _T_FLOAT32:
-        out += struct.pack("<f", value)
-    elif vtype == _T_STRING:
-        out += _s(value)
-    elif vtype == _T_ARRAY:          # value = (elem_type, [values]) — uint32·bool·string 배열 지원
-        et, vals = value
-        out += struct.pack("<IQ", et, len(vals))
-        out += b"".join(_s(v) if et == _T_STRING else struct.pack(_ARR_FMT[et], v) for v in vals)
-    return out
-
-
-def write_gguf(path, meta: dict, version: int = 3, magic: bytes = b"GGUF", pad_bytes: int = 0):
-    """meta: {key: (vtype, value)} — 순서대로 쓴다. pad_bytes만큼 뒤에 0을 붙여 파일 크기를 흉내 낸다."""
-    body = magic + struct.pack("<I", version) + struct.pack("<QQ", 0, len(meta))
-    for k, (t, v) in meta.items():
-        body += _kv(k, t, v)
-    with open(path, "wb") as f:
-        f.write(body + b"\0" * pad_bytes)
-    return str(path)
-
-
-def _meta(arch="llama", layers=32, heads=32, kv_heads=8, key_len=128, val_len=128, emb=4096, extra=None):
-    m = {
-        "general.architecture": (_T_STRING, arch),
-        f"{arch}.block_count": (_T_UINT32, layers),
-        f"{arch}.attention.head_count": (_T_UINT32, heads),
-        f"{arch}.attention.head_count_kv": (_T_UINT32, kv_heads),
-        f"{arch}.attention.key_length": (_T_UINT32, key_len),
-        f"{arch}.attention.value_length": (_T_UINT32, val_len),
-        f"{arch}.embedding_length": (_T_UINT32, emb),
-    }
-    m.update(extra or {})
-    return m
+# 합성 GGUF 헬퍼는 tests/hardware/gguf_fixture.py(비테스트 모듈)에 있다 — 라우트 테스트와 공유.
+from .gguf_fixture import _T_ARRAY, _T_BOOL, _T_FLOAT32, _T_STRING, _T_UINT32, _kv, _meta, _s, write_gguf
 
 
 def test_read_gguf_meta_basic(tmp_path):
@@ -245,6 +199,11 @@ def test_estimate_llm_mb_sums_files_kv_and_overhead(tmp_path):
     plain = ve.estimate_llm_mb(model_path=model, mmproj_path="", mtp_path="", lora_path="",
                                n_ctx_total=4096, cache_type="f16", n_gpu_layers=-1, backend="vulkan", swa_full=False)
     assert plain["overhead"] == ve.COMPUTE_OVERHEAD_MB
+    # 지정됐지만 존재하지 않는 mmproj 경로 — 기동이 로드하지 못하므로 clip 컴퓨트 버퍼도 가산하지 않는다
+    missing = ve.estimate_llm_mb(model_path=model, mmproj_path=str(tmp_path / "nope-mmproj.gguf"), mtp_path="",
+                                 lora_path="", n_ctx_total=4096, cache_type="f16", n_gpu_layers=-1,
+                                 backend="vulkan", swa_full=False)
+    assert missing["overhead"] == ve.COMPUTE_OVERHEAD_MB and missing["weights"] == plain["weights"]
 
 
 def test_estimate_llm_mb_partial_offload_scales_model_and_kv_only(tmp_path):

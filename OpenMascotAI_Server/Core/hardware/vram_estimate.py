@@ -312,7 +312,7 @@ def estimate_llm_mb(*, model_path: str, mmproj_path: str, mtp_path: str, lora_pa
     if kv is not None:
         kv *= scale
     overhead = COMPUTE_OVERHEAD_MB + (CUDA_CONTEXT_MB if str(backend).lower() == "cuda" else 0)
-    if mmproj_path:
+    if mmproj_path and os.path.isfile(mmproj_path):      # 존재하는 파일만 — 없는 경로는 기동도 로드 못 한다
         overhead += MMPROJ_COMPUTE_MB
     total = weights + (kv or 0.0) + overhead
     return {"weights": round(weights, 1), "kv": None if kv is None else round(kv, 1),
