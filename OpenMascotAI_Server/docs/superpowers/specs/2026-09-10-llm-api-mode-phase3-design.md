@@ -35,6 +35,11 @@ API 모드에서 토큰은 곧 비용인데, 지금 usage는 로그 한 줄(`�
   `updated_at TEXT`; 유니크 인덱스 `(date, preset, model, purpose)`. 백업 필수 테이블에는 넣지 않는다(재생성 가능).
   DB 브라우저에 보여도 무방(비밀 없음).
 - 로컬 모드·usage 없는 응답은 기록하지 않는다. 실패한 요청(4xx/5xx)은 usage가 없으므로 자연히 빠진다.
+- SSE 스트림은 usage가 실린 청크마다가 아니라 스트림당 1회, 마지막 값만 기록한다 — Gemini OpenAI 호환·vLLM
+  (`continuous_usage_stats`)처럼 매 청크에 누적 usage를 싣는 서비스에서 호출 수·토큰이 부풀지 않도록(누적형이든
+  최종형이든 마지막 값이 총합).
+- Windows에서 메인 서버가 강제 종료(TerminateProcess)되면 lifespan 종료 flush가 돌지 않아 마지막 ≤5초분이 유실될 수
+  있다(허용).
 
 ### 2-2. 조회 라우트(관리 서버 `Core/manager/routes/usage.py`)
 - `GET /api/usage?range=today|month` → `{"range", "rows": [{"preset","model","purpose","prompt_tokens",
@@ -51,13 +56,14 @@ API 모드에서 토큰은 곧 비용인데, 지금 usage는 로그 한 줄(`�
 - DB 컬럼(`serverSettings`): `api_price_input REAL DEFAULT 0`, `api_price_output REAL DEFAULT 0`,
   `api_price_cache REAL DEFAULT 0`(1M 토큰당 USD). `server_config.API.PRICE_INPUT/OUTPUT/CACHE`, `DB_TO_APPLY`·
   `SAVE_COLUMNS`·`snapshot`·`_apply` 4곳.
-- UI: LLM 탭 API 화면 모델 카드에 입력칸 3개 + 안내 "현재 모델의 단가(1M 토큰당 USD). 모델을 바꾸면 다시
-  입력하세요. 단가가 없으면 사용량 카드에 토큰만 표시됩니다."
+- UI: LLM 탭 API 화면 모델 카드 아래 별도 "단가(선택)" 카드 — 숫자 입력 3개(`api-price-input`·`api-price-output`·
+  `api-price-cache`) + 안내 "현재 모델의 1M 토큰당 USD. 모델을 바꾸면 다시 입력하세요. 비어 있으면 사용량 카드에
+  토큰만 표시됩니다."
 
 ### 2-4. 표시(모니터링 탭 "API 사용량" 카드)
 - API 모드(`status.provider_mode === "api"`)일 때만 카드를 그린다. 30초 폴링 + 탭 표시 시 즉시 1회.
 - 오늘/이달 토글. 표: 모델(프리셋) → 입력 · 출력 · 캐시 읽기 · 호출 수 · 추정 금액(단가 있을 때). 마지막 줄 총합.
-  용도별 분해는 행 클릭으로 펼침(채팅·자비스·관찰·선톡·알림·lookup·기억).
+  용도별 분해는 행 클릭으로 펼침(채팅·자비스·관찰·관찰 발화·알림·lookup·기억).
 - 카드 하단: 관찰 가드 상태 한 줄("관찰: 정상 · 최근 1시간 7/20회 · 오늘 12,340 / 200,000 토큰" 또는 "관찰 정지 —
   오늘 토큰 예산 소진").
 
@@ -76,6 +82,7 @@ API 모드에서 토큰은 곧 비용인데, 지금 usage는 로그 한 줄(`�
   lookup 요약 호출은 관찰 호출에 딸려 나가므로 별도로 세지 않는다(관찰 1틱 = 호출 1로 계산; lookup은 같은 틱).
 - 로그: 사유가 바뀔 때 1회 + 같은 사유는 시간당 1회 `⏸️ 관찰 정지: …` / 해제 시 `▶️ 관찰 재개`. 하루 예산은 로컬
   자정에 자연히 풀린다(ledger 날짜가 바뀜).
+- 시간당 카운터는 프로세스 메모리라 메인 서버 재시작(설정 적용)마다 0부터 시작한다; 하루 예산은 DB 기반이라 유지된다.
 
 ### 3-3. 상태 노출
 - 메인 서버 `GET /hb/state`(관리 서버가 이미 폴링)에 `observe_guard: {paused, reason, calls_last_hour, limit_per_hour,
@@ -125,6 +132,9 @@ bd6e7cc fix(ui): 사용량 카드 응답 순번 가드·탭 표시 시 즉시 �
   않은 구 DB에서도 카드가 오류 대신 "기록 없음"을 보인다. 날짜는 요청 시점에 한 번 고정한다.
 - **로컬 모드에서 `/hb/state`의 `observe_guard`는 null.** 가드 객체가 있어도 `is_api_mode()`가 아니면 상태를 싣지
   않아 UI가 "가드 없음" 문구를 그린다(§3-3 "서버가 꺼져 있으면 null"에 "로컬 모드면 null"이 더해진 것).
+- **최종 리뷰 반영:** SSE usage는 스트림당 1회(마지막 값)만 기록(청크마다 누적 usage를 싣는 서비스 대비), `snapshot()`은
+  마지막 `allow()` 결과가 아니라 현재 상태(창·예산)를 재계산해 `paused/reason`을 낸다, 원장 DB 읽기 실패 경고는 60초 1회;
+  실측 확인 항목 = Groq 스트리밍 usage(`x_groq.usage` — 최상위 `usage`가 아니면 포착되지 않는다) 포착 여부.
 
 ### 헤드리스 점검(Edge CDP, 세션 스크래치 하네스 — 미커밋)
 40/40 통과 — 카드 표시·모델/총합 행·용도 펼침·이달 전환·가드 줄·설정 왕복(단가·상한·예산)·로컬 전환 시 숨김·

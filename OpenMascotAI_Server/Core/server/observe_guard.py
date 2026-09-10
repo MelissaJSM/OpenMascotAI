@@ -70,10 +70,19 @@ class ObserveApiGuard:
             self._last_log_at = None
 
     def snapshot(self, now: Optional[float] = None) -> dict:
-        """/hb/state → 관리 서버 /api/usage로 전달되는 상태."""
+        """/hb/state → 관리 서버 /api/usage로 전달되는 상태.
+        paused/reason은 마지막 allow() 결과(_paused_reason — 로그 전이 전용)가 아니라 지금 기준으로 다시 계산한다 —
+        창이 비어 실제로는 풀렸는데 새 관찰 틱이 올 때까지 카드가 "관찰 정지"로 남지 않도록(최종 리뷰 2)."""
         now = time.monotonic() if now is None else now
         self._trim(now)
         limit, budget = self._limits()
-        return {"paused": bool(self._paused_reason), "reason": self._paused_reason,
+        used = int(self._today_tokens())
+        reason = ""
+        if server_config.is_api_mode():
+            if limit and len(self._calls) >= limit:
+                reason = "hourly_limit"
+            elif budget and used >= budget:
+                reason = "daily_budget"
+        return {"paused": bool(reason), "reason": reason,
                 "calls_last_hour": len(self._calls), "limit_per_hour": limit,
-                "budget": budget, "used_today": int(self._today_tokens())}
+                "budget": budget, "used_today": used}

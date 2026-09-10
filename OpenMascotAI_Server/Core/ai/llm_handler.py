@@ -354,6 +354,7 @@ def _stream_llm_sse_deltas(payload, meta=None, cancel=None):
             meta.setdefault("finished_normally", True)
         return
     saw_finish = False
+    last_usage = None            # usage가 실린 마지막 청크 — 스트림이 끝날 때 1회만 원장에 기록한다(아래 finally)
     with _post_checked(payload, stream=True, cancel=cancel) as resp:
 
         watch_done = threading.Event()
@@ -389,8 +390,12 @@ def _stream_llm_sse_deltas(payload, meta=None, cancel=None):
                         choice = (obj.get("choices") or [{}])[0]
                     except (json.JSONDecodeError, AttributeError, IndexError, TypeError):
                         continue     # 잘못된/예상 밖 페이로드(keep-alive 등)는 건너뛴다
-                    if isinstance(obj, dict) and obj.get("usage") and not _provider().capabilities.count_tokens:
-                        _log_usage(obj, payload.get("_purpose", "chat"))    # API 모드만(마지막 청크의 usage)
+                    if isinstance(obj, dict) and obj.get("usage"):
+                        # 청크마다 기록하지 않는다 — OpenAI·OpenRouter는 마지막 청크에만 usage를 싣지만
+                        # Gemini OpenAI 호환·vLLM(continuous_usage_stats) 등은 매 청크에 '누적' usage를 실어
+                        # 그때마다 record()하면 호출 수·토큰이 부풀고 하루 예산이 조기 소진된다(최종 리뷰 1).
+                        # 누적형이든 최종형이든 마지막 값이 그 스트림의 총합이라 마지막 것만 남겨 finally에서 1회 기록.
+                        last_usage = obj
                     if meta is not None and choice.get("finish_reason"):
                         meta["finish_reason"] = choice["finish_reason"]
                     if choice.get("finish_reason"):
@@ -404,6 +409,10 @@ def _stream_llm_sse_deltas(payload, meta=None, cancel=None):
             raise
         finally:
             watch_done.set()
+            # 스트림당 정확히 1회 — [DONE] return·finish_reason 뒤 연결 종료·취소·예외 어느 경로로 빠져도 여기를 지난다.
+            # 취소로 끊겼어도 usage를 이미 받았다면 그만큼은 과금됐으므로 기록한다. API 모드만(count_tokens 미지원).
+            if last_usage is not None and not _provider().capabilities.count_tokens:
+                _log_usage(last_usage, payload.get("_purpose", "chat"))
     if cancel is not None and cancel.is_set():
         return
     if saw_finish and not _provider().capabilities.requires_done:

@@ -8,6 +8,7 @@
 import logging
 import sqlite3
 import threading
+import time
 from datetime import datetime
 from typing import Dict, Optional, Tuple
 
@@ -21,6 +22,8 @@ _pending: Dict[Tuple[str, str, str, str], Dict[str, int]] = {}
 _db_today_cache: Optional[Tuple[str, int]] = None     # (date, tokens) — DB의 오늘 합계 캐시(flush 때 갱신)
 _thread: Optional[threading.Thread] = None
 _stop = threading.Event()
+_last_read_warn = 0.0           # today_total_tokens() DB 읽기 실패 경고의 마지막 출력 시각 — 폴링마다 반복되지 않게
+READ_WARN_INTERVAL_SEC = 60.0
 
 
 def _today() -> str:
@@ -57,7 +60,7 @@ def today_total_tokens() -> int:
     """오늘 총 토큰(입력+출력+캐시) = DB 합계(캐시, flush 때 갱신) + 아직 flush 안 된 메모리 누적.
     날짜가 바뀌면 캐시가 어제 것이라 DB를 다시 읽고, 메모리의 어제 항목은 합계에서 빠진다.
     DB 읽기에 실패하면 캐시를 갱신하지 않고(그날 내내 0으로 굳는 것을 막는다) 메모리 합계만 돌려준다."""
-    global _db_today_cache
+    global _db_today_cache, _last_read_warn
     today = _today()
     with _lock:
         mem = sum(v["prompt"] + v["completion"] + v["cache"] for k, v in _pending.items() if k[0] == today)
@@ -73,7 +76,11 @@ def today_total_tokens() -> int:
         finally:
             conn.close()
     except Exception as e:      # noqa: BLE001
-        logger.warning(f"사용량 DB 조회 실패 — 메모리 누적만 반영: {e}")
+        # 관찰 틱·/api/usage 폴링마다 불리므로 60초에 1회만 경고한다(최종 리뷰 3)
+        now = time.time()
+        if now - _last_read_warn >= READ_WARN_INTERVAL_SEC:
+            _last_read_warn = now
+            logger.warning(f"사용량 DB 조회 실패 — 메모리 누적만 반영: {e}")
         return mem
     with _lock:
         _db_today_cache = (today, total)
@@ -155,8 +162,9 @@ def stop_background_flush(timeout: float = 2.0) -> None:
 
 
 def reset_for_tests() -> None:
-    global _pending, _db_today_cache
+    global _pending, _db_today_cache, _last_read_warn
     stop_background_flush()
     with _lock:
         _pending = {}
         _db_today_cache = None
+        _last_read_warn = 0.0

@@ -539,3 +539,57 @@ def test_tools_unsupported_message_without_tools_is_not_special(monkeypatch):
     p = OpenAICompatProvider(preset="openai", base_url="", model="gpt-6-astra", context_tokens=1000)
     err = llm_handler.requests.HTTPError("400", response=_Bad400ToolsNeedResponses())
     assert p.retry_payload(err, {"messages": []}) is None
+
+
+# ── SSE usage 원장 기록은 스트림당 1회(마지막 값)만(3차 최종 리뷰 1) ──────────────────────────────
+
+class _SseCumulativeUsage:
+    """Gemini OpenAI 호환·vLLM(continuous_usage_stats)처럼 매 청크에 '누적' usage를 싣는 응답(10→20→30)."""
+    status_code = 200
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+    def raise_for_status(self): pass
+    def close(self): pass
+    def iter_content(self, chunk_size=None):
+        yield b'data: {"choices":[{"delta":{"content":"a"},"finish_reason":null}],"usage":{"prompt_tokens":5,"completion_tokens":10}}\n'
+        yield b'data: {"choices":[{"delta":{"content":"b"},"finish_reason":null}],"usage":{"prompt_tokens":5,"completion_tokens":20}}\n'
+        yield b'data: {"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":30}}\n'
+        yield b'data: [DONE]\n'
+
+
+class _SseCumulativeUsageNoDone(_SseCumulativeUsage):
+    """[DONE] 없이 finish_reason 뒤 연결을 닫는 서비스 — API 모드는 정상 종료로 본다."""
+    def iter_content(self, chunk_size=None):
+        for line in super().iter_content(chunk_size):
+            if line.startswith(b"data: [DONE]"):
+                return
+            yield line
+
+
+def _capture_ledger(monkeypatch):
+    from Core.ai import usage_ledger
+    seen = []
+    monkeypatch.setattr(usage_ledger, "record", lambda *a: seen.append(a))
+    return seen
+
+
+def test_sse_cumulative_usage_recorded_once_with_last_value(monkeypatch):
+    _api_mode(monkeypatch)
+    seen = _capture_ledger(monkeypatch)
+    monkeypatch.setattr(llm_handler.requests, "post", lambda url, **kw: _SseCumulativeUsage())
+    meta = {}
+    out = [d.get("content") for d in llm_handler._stream_llm_sse_deltas({"stream": True, "_purpose": "observe"}, meta=meta)]
+    assert out == ["a", "b"] and meta["finished_normally"] is True
+    assert len(seen) == 1                                   # 청크 3개에 usage가 실렸어도 원장 기록은 1회
+    preset, model, purpose, prompt, completion, cache = seen[0]
+    assert (purpose, prompt, completion) == ("observe", 5, 30)   # 마지막(누적 총합) 값
+
+
+def test_sse_usage_recorded_once_without_done(monkeypatch):
+    _api_mode(monkeypatch)
+    seen = _capture_ledger(monkeypatch)
+    monkeypatch.setattr(llm_handler.requests, "post", lambda url, **kw: _SseCumulativeUsageNoDone())
+    meta = {}
+    out = [d.get("content") for d in llm_handler._stream_llm_sse_deltas({"stream": True}, meta=meta)]
+    assert out == ["a", "b"] and meta["finished_normally"] is True and meta["finish_reason"] == "stop"
+    assert len(seen) == 1 and seen[0][2:5] == ("chat", 5, 30)

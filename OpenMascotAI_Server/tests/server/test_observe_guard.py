@@ -77,3 +77,23 @@ def test_snapshot_shape():
     s = g.snapshot(now=10.0)
     assert s == {"paused": False, "reason": "", "calls_last_hour": 1, "limit_per_hour": 20,
                  "budget": 5000, "used_today": 1234}
+
+
+def test_snapshot_recomputes_paused_from_current_state():
+    """상한 도달로 정지됐어도 창이 비면 새 allow() 틱 없이 snapshot(now)만으로 paused가 풀린다(최종 리뷰 2)."""
+    _api(limit=1)
+    g = ObserveApiGuard(today_tokens=lambda: 0)
+    g.allow(0.0)
+    g.note_call(0.0)
+    assert g.allow(1.0) == (False, "hourly_limit")
+    s = g.snapshot(now=2.0)
+    assert s["paused"] is True and s["reason"] == "hourly_limit" and s["calls_last_hour"] == 1
+    s = g.snapshot(now=61 * 60.0)                           # allow()를 다시 부르지 않았다
+    assert s["paused"] is False and s["reason"] == "" and s["calls_last_hour"] == 0
+
+
+def test_snapshot_reports_daily_budget_without_allow():
+    _api(limit=0, budget=1000)
+    g = ObserveApiGuard(today_tokens=lambda: 1000)
+    s = g.snapshot(now=0.0)
+    assert s["paused"] is True and s["reason"] == "daily_budget" and s["used_today"] == 1000
