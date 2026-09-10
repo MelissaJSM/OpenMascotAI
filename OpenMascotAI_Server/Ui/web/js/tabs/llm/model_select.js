@@ -131,6 +131,12 @@ export async function refresh(byUser = false) {
     }
     if (byUser) log(`[모델 목록] ${(res.models || []).length}개 폴더`);
   }
+  // 목록이 오면 collect()의 결과(폴더 항목의 mmproj·MTP 경로 등)가 바뀔 수 있다 — LLM 탭(#tab-llm)의
+  // change 리스너(tabs/llm.js)가 예상 VRAM을 다시 조회하도록 합성 change를 쏜다(스펙 2026-09-10 4차 §3-4).
+  // 합성 이벤트는 isTrusted가 아니라 dirty.js는 무시한다(위 rebase 뒤라 기준선에도 영향 없음). 같은 select의
+  // 자체 change 핸들러(onModelChange)는 현재 LoRA 선택을 유지하는 멱등 재렌더라 부작용이 없다.
+  const sel = document.getElementById("llm-model-select");
+  if (sel) sel.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
 function renderModelOptions() {

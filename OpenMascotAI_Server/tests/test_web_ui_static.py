@@ -414,15 +414,25 @@ def test_phase4_vram_estimate_ui_contracts():
     gpu = _read("tabs/llm/gpu.js")
     assert 'id="llm-gpu-est-${i}"' in gpu and "export function renderEstimate" in gpu
     assert "gpu-est-warn" in gpu and "gpu-est-over" in gpu and "KV 미상" in gpu
+    # GPU 이름·서버 문구가 줄에 들어간다 — renderEstimate 본문에서 innerHTML 금지(textContent만)
+    start = gpu.index("export function renderEstimate")
+    nxt = [i for i in (gpu.find("\nexport function", start + 1), gpu.find("\nfunction ", start + 1)) if i > 0]
+    end = min(nxt) if nxt else len(gpu)
+    assert "innerHTML" not in gpu[start:end], "renderEstimate: innerHTML 금지"
     llm = _read("tabs/llm.js")
     assert "/api/llm/vram-estimate" in llm and "export function setConfigCollector" in llm
     assert "estimateSeq" in llm and "ESTIMATE_DEBOUNCE_MS = 500" in llm
     assert '"oma:tab-shown"' in llm and '"oma:apply-low-vram-preset"' in llm
+    assert "gpu.onListChanged(scheduleEstimate)" in llm     # GPU 목록 서명 변경 → 재조회
+    assert "detail.dryRun" in llm                            # 저사양 프리셋 dryRun(선검사)은 조회하지 않는다
     assert "가중치+KV 캐시 기준 근사치입니다" in llm
+    # 모델 목록 도착 뒤 재조회 — 합성 change(untrusted라 dirty.js는 무시, #tab-llm 리스너만 받는다)
+    assert 'new Event("change", { bubbles: true })' in _read("tabs/llm/model_select.js")
     main = _read("main.js")
     assert "llm.setConfigCollector(collectAll)" in main
     css = _read_css("style.css")
     assert ".gpu-est-warn" in css and ".gpu-est-over" in css
+    assert ".gpu-est:empty" in css and ".gpu-est + .row" in css   # 빈 줄 숨김·행 간격 보정
 
 
 def test_phase4_low_vram_preset_contracts():
