@@ -115,3 +115,13 @@ def test_wav_duration_falls_back_to_wave_when_soundfile_import_fails(tmp_path, m
     assert config_service._wav_duration(ok) == 5.0
     errors, warnings = validate_ref_audio({"sad": {"path": ok, "text": "대사", "lang": "ja"}})
     assert errors == [] and warnings == []
+
+
+def test_validate_api_settings():
+    from Core.manager import config_service as cs
+    assert cs.validate_api_settings({"LLM_PROVIDER_MODE": "local"}) == []
+    assert cs.validate_api_settings({"LLM_PROVIDER_MODE": "api", "API_PRESET": "openai", "API_MODEL": "m"}) == []
+    errs = cs.validate_api_settings({"LLM_PROVIDER_MODE": "api", "API_PRESET": "custom", "API_BASE_URL": " ", "API_MODEL": ""})
+    assert any("base_url" in e for e in errs) and any("모델" in e for e in errs)
+    errs = cs.validate_api_settings({"LLM_PROVIDER_MODE": "api", "API_PRESET": "custom", "API_BASE_URL": "ftp://x", "API_MODEL": "m"})
+    assert any("http" in e for e in errs)

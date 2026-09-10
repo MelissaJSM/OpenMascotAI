@@ -104,3 +104,20 @@ def validate_ref_audio(overrides) -> tuple[list[str], list[str]]:
         if not str(item.get("text") or "").strip():
             warnings.append(f"{label}: 대사가 비어 있습니다 — 참조 음성의 대사를 넣어야 억양·품질이 좋아집니다")
     return errors, warnings
+
+
+def validate_api_settings(merged: dict) -> list[str]:
+    """API 모드 설정 검증(스펙 §8) — 머지된 전체 스냅샷을 받는다. 로컬 모드면 검사하지 않는다.
+    errors가 하나라도 있으면 호출부는 저장을 거부한다(400, 전역·DB 불변)."""
+    if server_config.normalize_provider_mode(merged.get("LLM_PROVIDER_MODE")) != "api":
+        return []
+    errors: list[str] = []
+    preset = server_config.normalize_api_preset(merged.get("API_PRESET"))
+    base_url = str(merged.get("API_BASE_URL") or "").strip()
+    if preset == "custom" and not base_url:
+        errors.append("API 설정: 사용자 정의 프리셋은 base_url이 필요합니다")
+    if base_url and not (base_url.startswith("http://") or base_url.startswith("https://")):
+        errors.append("API 설정: base_url은 http:// 또는 https://로 시작해야 합니다")
+    if not str(merged.get("API_MODEL") or "").strip():
+        errors.append("API 설정: 모델 ID가 비어 있습니다 — 연결 테스트 뒤 모델을 고르세요")
+    return errors

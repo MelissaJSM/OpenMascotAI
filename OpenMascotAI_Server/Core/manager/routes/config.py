@@ -20,7 +20,11 @@ def build_router(ctx: ManagerContext) -> APIRouter:
     # (PUT/이관 훅이 _apply+save_command로 보장)이므로 GET은 전역 스냅샷을 쓴다.
     @router.get("/api/config")
     async def get_config():
+        from Core.runtime import secrets
         data = server_config.snapshot()
+        # API 키는 스냅샷에 없다(secrets.py) — 유무·힌트만 얹는다(스펙 §3-2). PUT은 이 두 키를 무시한다.
+        data["API_KEY_SET"] = secrets.has_api_key(server_config.API.PRESET)
+        data["API_KEY_HINT"] = secrets.key_hint(server_config.API.PRESET)
         current = await asyncio.to_thread(gpu_info.get_all_vram_info)
         return {"config": data,
                 "gpu_valid": config_service.validate_gpu_config(
@@ -39,8 +43,14 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         # 현 스냅샷 위에 얕은 머지 — 프런트가 전체 스냅샷을 보내는 정상 경로에서는
         # 결과가 같고, 일부 키만 담긴 요청이 와도 무관한 기존 설정이 통째로
         # 날아가지 않는다. 저장 경로는 save_command 하나 — config.json 접근 없음.
+        data.pop("API_KEY_SET", None)
+        data.pop("API_KEY_HINT", None)
         merged = server_config.snapshot()
         merged.update(data)
+        # API 모드 설정 검증(스펙 §8) — 거부면 전역·DB 불변. 로컬 모드면 검사하지 않는다.
+        api_errors = config_service.validate_api_settings(merged)
+        if api_errors:
+            raise HTTPException(400, " / ".join(api_errors))
         server_config._apply(merged)
         db_saved = await asyncio.to_thread(db_service.save_command)
         restarted = False
