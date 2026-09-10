@@ -52,6 +52,45 @@ def build_asr_args(*, model_path: str, mmproj_path: str) -> list[str]:
 class SupervisorLaunchMixin:
     """Supervisor의 기동 준비/실행 부분 (본문은 분리 당시 그대로 유지한다)."""
 
+    async def _start_llm_api(self, env: dict) -> bool:
+        """API 모드: llama-server를 띄우지 않는다(스펙 2026-09-10 §6). 키 유무로 램프를 정하고 도달성은
+        폴러가 60초마다 GET /models로 갱신한다. 키가 없어도 기동은 계속된다 — 램프·힌트가 LLM 탭을 가리킨다."""
+        from Core.runtime import secrets as api_secrets   # 이 모듈은 stdlib secrets(token_hex)도 쓴다 — 별칭으로 구분
+        self.llm_backend_decision = None
+        self._llm_api_hint = ""
+        self._api_probe_tick = 0
+        env.pop("LLAMA_API_KEY", None)
+        if not api_secrets.get_api_key(server_config.API.PRESET):
+            self._llm_api_hint = "API 키 미설정 — LLM 탭에서 입력하세요"
+            logger.warning(f"[LLM] API 모드 — {self._llm_api_hint}")
+            self._set_service("llm", "error")
+        else:
+            self._set_service("llm", "booting")
+        logger.info(f"[LLM] API 모드 — {server_config.API.PRESET} · {server_config.API.MODEL or '(모델 미지정)'} "
+                    "(llama-server 미기동)")
+        return True
+
+    async def _decide_asr_backend(self) -> BackendDecision | None:
+        """ASR 단독 백엔드 결정 — LLM이 API 모드라 결정을 물려받을 수 없을 때. 선호 GPU는 ASR_GPU_INDEX(지정)
+        아니면 LLM.GPU_INDEX. 실패는 [진단] 로그 후 None(호출자가 teardown)."""
+        base_dir = os.path.join(self.workdir, "Lib", "LlamaCpp")
+        idx = int(getattr(server_config.ASR, "ASR_GPU_INDEX", -1))
+        gpu_csv = str(idx) if idx >= 0 else str(server_config.LLM.GPU_INDEX)
+        try:
+            self._llm_gpus = await asyncio.to_thread(gpu_info.get_all_vram_info)
+            decision = await asyncio.to_thread(
+                backend_select.decide, base_dir, platform.system(),
+                str(getattr(server_config.LLM, "BACKEND", "auto")), gpu_csv, self._llm_gpus,
+                resolve_server_binary)
+        except Exception as e:
+            logger.error(f"[진단] 원인: 음성인식용 llama-server 준비 실패 — {type(e).__name__}: {e}")
+            return None
+        if decision.error or decision.binary is None:
+            logger.error(f"[진단] 원인: {decision.error or 'llama-server 바이너리 없음'}")
+            logger.error("[진단] 해결: 라이브러리 탭 → 필수 파일에서 llama.cpp를 받으세요")
+            return None
+        return decision
+
     async def _start_llm(self, env: dict, env_llm: dict) -> bool:
         """LLM 서버 기동 (프리빌드 llama.cpp llama-server, Vulkan 또는 CUDA).
 
@@ -365,11 +404,13 @@ class SupervisorLaunchMixin:
         self._set_service("asr", "booting")
         decision = self.llm_backend_decision
         if decision is None or decision.binary is None:
+            # LLM이 API 모드면 결정이 없다 — ASR이 자기 백엔드를 고른다(스펙 2026-09-10 §6 ASR 의존 절단).
+            decision = await self._decide_asr_backend()
+        if decision is None:
             # ASR 검증 시점에는 LLM/TTS가 이미 떠 있다 — "실패하면 그 안에서 정리까지"
             # 계약대로 형제를 고아로 남기지 않는다 (_start_locked이 락 보유 중이라
             # _spawn의 실패 처리와 같은 직접 호출이 안전하다).
             logger.error("❌ ASR 서버 시작 실패")
-            logger.error("[진단] 원인: LLM 백엔드 결정 없음 — LLM이 먼저 기동되어야 합니다")
             self._mark_error_hint()
             self._set_overall("오류 발생")
             await self._error_teardown_locked()
@@ -461,9 +502,10 @@ class SupervisorLaunchMixin:
         path_parts.insert(0, pyroot)
         env["PATH"] = os.pathsep.join(path_parts)
 
-        # 내부 서버 URL 환경변수
-        env["LLAMA_SERVER_URL"] = f"http://{server_config.PORTS.LLAMA_HOST}:{server_config.PORTS.LLAMA_PORT}"
-        env["LLAMA_SERVER_MODEL"] = server_config.LLM.LOCATION_MODEL
+        # 내부 서버 URL 환경변수 — API 모드는 llama-server가 없으니 넣지 않는다(있어도 무해하지만 오해를 부른다)
+        if not server_config.is_api_mode():
+            env["LLAMA_SERVER_URL"] = f"http://{server_config.PORTS.LLAMA_HOST}:{server_config.PORTS.LLAMA_PORT}"
+            env["LLAMA_SERVER_MODEL"] = server_config.LLM.LOCATION_MODEL
         env["TTS_SERVER_URL"] = f"http://{server_config.PORTS.TTS_HOST}:{server_config.PORTS.TTS_PORT}"
 
         return env
@@ -475,8 +517,10 @@ class SupervisorLaunchMixin:
         ports_to_check = [
             (self.host, self.port),
             (server_config.PORTS.AUDIO_SERVER_HOST, server_config.PORTS.AUDIO_SERVER_PORT),
-            (server_config.PORTS.LLAMA_HOST, server_config.PORTS.LLAMA_PORT),
         ]
+        # LLM 포트는 로컬 모드에서만 — API 모드는 llama-server를 띄우지 않는다
+        if not server_config.is_api_mode():
+            ports_to_check.append((server_config.PORTS.LLAMA_HOST, server_config.PORTS.LLAMA_PORT))
         # TTS 비활성화 시에는 TTS 서버를 띄우지 않으므로, 해당 포트를 점유 중인
         # 무관한 프로세스를 강제 종료하지 않도록 검사 대상에서 제외한다.
         if int(getattr(server_config.TTS, "TTS_MODE", 0)) != 0:

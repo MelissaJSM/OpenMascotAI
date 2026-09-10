@@ -1,0 +1,150 @@
+"""Supervisor API 모드(스펙 §6) — llm 프로세스 미생성, 포트·env 생략, 램프/라벨, ASR 독자 백엔드 결정."""
+import asyncio
+from types import SimpleNamespace
+
+import pytest
+
+import Core.runtime.server_config as server_config
+from Core.manager import supervisor_launch
+from Core.manager.event_bus import EventBus
+from Core.manager.supervisor import Supervisor
+
+
+@pytest.fixture(autouse=True)
+def _restore():
+    snap = server_config.snapshot()
+    yield
+    server_config._apply(snap)
+
+
+def _api(monkeypatch, key="k"):
+    server_config._apply({"LLM_PROVIDER_MODE": "api", "API_PRESET": "openai", "API_MODEL": "gpt-x"})
+    from Core.runtime import secrets
+    monkeypatch.setattr(secrets, "get_api_key", lambda preset: key)
+
+
+async def _sup():
+    bus = EventBus()
+    bus.bind_loop(asyncio.get_running_loop())
+    return Supervisor(bus, workdir=".")
+
+
+def test_snapshot_carries_provider_mode_and_api_label(monkeypatch):
+    async def go():
+        _api(monkeypatch)
+        sup = await _sup()
+        snap = sup.snapshot()
+        assert snap["provider_mode"] == "api"
+        assert snap["llm_backend"] == {"active": "api", "label": "API · openai · gpt-x", "reason": ""}
+    asyncio.run(go())
+
+
+def test_snapshot_local_mode_unchanged(monkeypatch):
+    async def go():
+        server_config._apply({"LLM_PROVIDER_MODE": "local"})
+        sup = await _sup()
+        snap = sup.snapshot()
+        assert snap["provider_mode"] == "local"
+        assert snap["llm_backend"] == {"active": None, "label": "", "reason": ""}
+    asyncio.run(go())
+
+
+def test_start_llm_api_without_key_marks_error_but_continues(monkeypatch):
+    async def go():
+        _api(monkeypatch, key=None)
+        sup = await _sup()
+        env = {"LLAMA_API_KEY": "stale"}
+        assert await sup._start_llm_api(env) is True
+        assert "LLAMA_API_KEY" not in env
+        assert sup.snapshot()["llm"] == "error"
+        assert "미설정" in sup.snapshot()["llm_backend"]["reason"]
+        assert sup.llm_backend_decision is None
+    asyncio.run(go())
+
+
+def test_start_llm_api_with_key_is_booting(monkeypatch):
+    async def go():
+        _api(monkeypatch)
+        sup = await _sup()
+        assert await sup._start_llm_api({}) is True
+        assert sup.snapshot()["llm"] == "booting"
+    asyncio.run(go())
+
+
+def test_start_locked_skips_llm_process_in_api_mode(monkeypatch):
+    async def go():
+        _api(monkeypatch)
+        sup = await _sup()
+        called = []
+        monkeypatch.setattr(sup, "_check_and_free_startup_ports", lambda: True)
+        monkeypatch.setattr(sup, "_pick_python_exe", lambda: "python")
+
+        async def fake_llm(env, env_llm): called.append("llm"); return True
+        async def fake_api(env): called.append("api"); return True
+        async def fake_tts(env, py): called.append("tts"); return True
+        async def fake_asr(env): called.append("asr"); return True
+        async def fake_main(env, py): called.append("main"); return False   # 폴링 시작 전에 멈춘다
+        monkeypatch.setattr(sup, "_start_llm", fake_llm)
+        monkeypatch.setattr(sup, "_start_llm_api", fake_api)
+        monkeypatch.setattr(sup, "_start_tts", fake_tts)
+        monkeypatch.setattr(sup, "_start_asr", fake_asr)
+        monkeypatch.setattr(sup, "_start_main", fake_main)
+        await sup._start_locked()
+        assert called == ["api", "tts", "asr", "main"]
+    asyncio.run(go())
+
+
+def test_startup_ports_skip_llama_port_in_api_mode(monkeypatch):
+    async def go():
+        _api(monkeypatch)
+        server_config._apply({**server_config.snapshot(), "TTS_MODE": 0, "ASR_ENABLED": False})
+        sup = await _sup()
+        checked = []
+        monkeypatch.setattr(supervisor_launch, "is_port_free", lambda h, p: checked.append(p) or True)
+        assert sup._check_and_free_startup_ports() is True
+        assert server_config.PORTS.LLAMA_PORT not in checked
+        assert sup.port in checked
+    asyncio.run(go())
+
+
+def test_environment_has_no_llama_url_in_api_mode(monkeypatch):
+    async def go():
+        _api(monkeypatch)
+        sup = await _sup()
+        env = sup._prepare_environment()
+        assert "LLAMA_SERVER_URL" not in env and "LLAMA_SERVER_MODEL" not in env
+        assert "TTS_SERVER_URL" in env
+    asyncio.run(go())
+
+
+def test_asr_decides_own_backend_when_llm_decision_missing(monkeypatch, tmp_path):
+    async def go():
+        _api(monkeypatch)
+        server_config._apply({**server_config.snapshot(), "ASR_ENABLED": True, "ASR_GPU_INDEX": -1, "GPU_INDEX": "0"})
+        sup = await _sup()
+        sup.llm_backend_decision = None
+        binary = SimpleNamespace(exe_path="llama-server.exe", bin_dir=".")
+        decision = SimpleNamespace(binary=binary, backend=SimpleNamespace(name="vulkan", label="Vulkan"),
+                                   reason="자동", error="", gpus=())
+        seen = {}
+
+        def fake_decide(base_dir, system, setting, gpu_csv, all_gpus, resolve):
+            seen["csv"] = gpu_csv
+            return decision
+        monkeypatch.setattr(supervisor_launch.backend_select, "decide", fake_decide)
+        monkeypatch.setattr(supervisor_launch.gpu_info, "get_all_vram_info", lambda: [])
+        # 모델 파일 존재 검사는 실제 임시 파일로 통과시킨다(os.path.exists를 전역 패치하지 않는다)
+        m = tmp_path / "m.gguf"; m.write_bytes(b"x")
+        mm = tmp_path / "mm.gguf"; mm.write_bytes(b"x")
+        monkeypatch.setattr("Core.ai.asr.model_paths", lambda model: (str(m), str(mm)))
+        monkeypatch.setattr(supervisor_launch.backend_select, "apply_backend_env",
+                            lambda env, d, csv, gpus, b: dict(env))
+        spawned = {}
+
+        async def fake_spawn(name, program, args, cwd, env):
+            spawned["name"] = name; spawned["program"] = program; return True
+        monkeypatch.setattr(sup, "_spawn", fake_spawn)
+        assert await sup._start_asr({}) is True
+        assert spawned["name"] == "asr" and spawned["program"] == "llama-server.exe"
+        assert seen["csv"] == "0"          # ASR_GPU_INDEX=-1이면 LLM.GPU_INDEX를 선호 GPU로 쓴다
+    asyncio.run(go())

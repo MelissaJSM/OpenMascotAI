@@ -70,6 +70,7 @@ def test_snapshot_initial_state():
         assert snap == {"overall": "stopped", "in": "stopped", "out": "stopped",
                         "llm": "stopped", "tts": "stopped", "asr": "stopped",
                         "audio": "stopped", "error_hint": False, "running": False,
+                        "provider_mode": "local",
                         "llm_backend": {"active": None, "label": "", "reason": ""}}
     asyncio.run(run())
 
@@ -102,6 +103,7 @@ def test_unexpected_llm_exit_keeps_error_state(monkeypatch, tts_mode, tts_state)
             "overall": "오류 발생", "in": "stopped", "out": "stopped",
             "llm": "error", "tts": tts_state, "asr": "disabled", "audio": "error",
             "error_hint": True, "running": False,
+            "provider_mode": "local",
             "llm_backend": {"active": None, "label": "", "reason": ""},
         }
     asyncio.run(run())
@@ -176,6 +178,7 @@ def test_spawn_failure_tears_down_siblings(monkeypatch):
             "overall": "오류 발생", "in": "stopped", "out": "stopped",
             "llm": "error", "tts": "error", "asr": "error", "audio": "error",
             "error_hint": True, "running": False,
+            "provider_mode": "local",
             "llm_backend": {"active": None, "label": "", "reason": ""},
         }
     asyncio.run(run())

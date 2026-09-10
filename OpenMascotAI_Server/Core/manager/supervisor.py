@@ -69,6 +69,9 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
         # LLM 기동 시도 번호 — 기동할 때마다 +1 한다. 세대(_generation)가 세션을
         # 가르듯 이 토큰은 같은 세션 안의 CUDA→Vulkan 재시도를 가른다.
         self._llm_attempt = 0
+        # API 모드(스펙 2026-09-10) — llama-server 없이 외부 API 도달성으로 llm 램프를 정한다.
+        self._llm_api_hint = ""          # 램프가 error일 때의 사유(키 미설정·거부·연결 실패)
+        self._api_probe_tick = 0         # 60틱마다 1회 GET /models
         # start/stop/restart 직렬화. 관리 API 핸들러는 fire-and-forget(create_task)라
         # 핸들러 계층에서 막을 수 없고, _handle_unexpected_exit → stop은 HTTP 밖에서
         # 들어온다. 락은 공개 메서드에서만 잡고 내부 정리는 _*_locked를 직접 부른다
@@ -79,10 +82,15 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
     def snapshot(self) -> dict:
         return {"overall": self._overall, **self._service,
                 "error_hint": self._error_hint, "running": self.procs["main"].alive,
+                "provider_mode": server_config.LLM.PROVIDER_MODE,
                 "llm_backend": self._llm_backend_payload()}
 
     def _llm_backend_payload(self) -> dict:
-        """상태 스냅샷의 llm_backend — 아직 결정 전이면 active None."""
+        """상태 스냅샷의 llm_backend — 로컬은 백엔드 결정(전이면 active None), API 모드는 프리셋·모델."""
+        if server_config.is_api_mode():
+            model = server_config.API.MODEL or "(모델 미지정)"
+            return {"active": "api", "label": f"API · {server_config.API.PRESET} · {model}",
+                    "reason": self._llm_api_hint}
         d = self.llm_backend_decision
         if d is None:
             return {"active": None, "label": "", "reason": ""}
@@ -175,7 +183,10 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
         pyexe = self._pick_python_exe()
 
         # 3~5. 서비스별 기동 — 하나라도 실패하면 그 안에서 정리까지 끝내고 중단한다.
-        if not await self._start_llm(env, env_llm):
+        if server_config.is_api_mode():
+            if not await self._start_llm_api(env):
+                return
+        elif not await self._start_llm(env, env_llm):
             return
         if not await self._start_tts(env_tts, pyexe):
             return
