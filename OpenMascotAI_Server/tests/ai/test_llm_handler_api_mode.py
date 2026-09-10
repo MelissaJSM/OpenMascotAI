@@ -1,10 +1,12 @@
-"""프로바이더 시임(스펙 §4) — 로컬 모드 페이로드 골든·purpose 전달·락 분기·API 모드 변환은 Task 6+에서."""
+"""프로바이더 시임(스펙 §4) — 로컬 모드 페이로드 골든·purpose 전달·락 분기·_post_checked 게이트웨이. API 모드 변환은 Task 6+에서."""
 import contextlib
+import threading
 
 import pytest
 
 import Core.ai.llm_handler as llm_handler
 import Core.ai.memory as memory
+import Core.runtime.secrets as secrets
 import Core.runtime.server_config as server_config
 from Core.ai.providers import base, registry
 
@@ -99,4 +101,135 @@ def test_purpose_reaches_transform(monkeypatch):
     llm_handler.generate_llm_response("x", [], llm_handler.InputTypeValue.NOTIFICATION, "중립")
     llm_handler.run_memory_request([{"role": "user", "content": "x"}])
     llm_handler.run_jarvis_turn([{"role": "user", "content": "x"}], tools=[])
-    assert seen == [base.PURPOSE_CHAT, base.PURPOSE_NOTIFICATION, base.PURPOSE_MEMORY, base.PURPOSE_JARVIS]
+    llm_handler.generate_llm_response("화면", [], llm_handler.InputTypeValue.OBSERVE, "중립")
+    llm_handler.generate_llm_response("구간", [], llm_handler.InputTypeValue.OBSERVE_SPEAK, "중립")
+    llm_handler.generate_llm_response("결과", [], llm_handler.InputTypeValue.OBSERVE_LOOKUP, "중립",
+                                      lookup_query="q")
+    assert seen == [base.PURPOSE_CHAT, base.PURPOSE_NOTIFICATION, base.PURPOSE_MEMORY, base.PURPOSE_JARVIS,
+                    base.PURPOSE_OBSERVE, base.PURPOSE_OBSERVE_SPEAK, base.PURPOSE_OBSERVE_LOOKUP]
+
+
+def test_local_chat_stream_payload_golden(monkeypatch):
+    seen = {}
+
+    def fake_stream(payload, meta=None, cancel=None):
+        seen["req"] = payload
+        yield {"content": "안녕"}
+
+    monkeypatch.setattr(llm_handler, "_stream_llm_sse_deltas", fake_stream)
+    out = list(llm_handler.generate_chat_response_stream("안녕", [], "중립"))
+    assert out == ["안녕"]
+    p = seen["req"]
+    assert p["stream"] is True and set(p) == LOCAL_KEYS
+    assert p["model"] == llm_handler.LLAMA_SERVER_MODEL and p["id_slot"] == llm_handler.SLOT_CHAT
+
+
+# ── _post_checked 게이트웨이 ────────────────────────────────────────────────────────────────────
+
+class _FakeResp:
+    def __init__(self, code=200, raise_http=False):
+        self.status_code = code
+        self.closed = 0
+        self._raise = raise_http
+
+    def raise_for_status(self):
+        if self._raise or self.status_code >= 400:
+            raise llm_handler.requests.HTTPError(f"HTTP {self.status_code}", response=self)
+
+    def close(self):
+        self.closed += 1
+
+    def json(self):
+        return {"choices": []}
+
+
+def _patch_post(monkeypatch, responses):
+    """responses: 각 호출이 돌려줄 값 — 예외 인스턴스면 raise. 호출 kwargs를 기록한다."""
+    calls = []
+    queue = list(responses)
+
+    def fake_post(url, **kwargs):
+        calls.append(kwargs)
+        item = queue.pop(0)
+        if isinstance(item, BaseException):
+            raise item
+        return item
+
+    monkeypatch.setattr(llm_handler.requests, "post", fake_post)
+    return calls
+
+
+def _patch_sleep(monkeypatch):
+    slept = []
+    monkeypatch.setattr(llm_handler.time, "sleep", lambda d: slept.append(d))
+    return slept
+
+
+def _api_mode(monkeypatch):
+    server_config._apply({"LLM_PROVIDER_MODE": "api", "API_MODEL": "m"})
+    monkeypatch.setattr(secrets, "get_api_key", lambda preset: "k")
+    registry.reset()
+
+
+def test_post_checked_stream_kwarg_only_for_streaming(monkeypatch):
+    calls = _patch_post(monkeypatch, [_FakeResp(), _FakeResp()])
+    llm_handler._post_checked({"messages": []}, stream=False)
+    llm_handler._post_checked({"messages": []}, stream=True)
+    assert "stream" not in calls[0]
+    assert calls[1]["stream"] is True
+    assert calls[0]["json"] == {"messages": []} and "timeout" in calls[0]
+
+
+def test_post_checked_local_429_raises_without_retry(monkeypatch):
+    calls = _patch_post(monkeypatch, [_FakeResp(429)])
+    slept = _patch_sleep(monkeypatch)
+    with pytest.raises(llm_handler.requests.HTTPError):
+        llm_handler._post_checked({"messages": []}, stream=False)
+    assert len(calls) == 1 and slept == []
+
+
+def test_post_checked_401_raises_unauthorized_and_closes(monkeypatch):
+    resp = _FakeResp(401)
+    _patch_post(monkeypatch, [resp])
+    with pytest.raises(base.LLMUnauthorized):
+        llm_handler._post_checked({"messages": []}, stream=True)
+    assert resp.closed == 1
+
+
+def test_post_checked_closes_error_response_before_raising(monkeypatch):
+    resp = _FakeResp(400, raise_http=True)
+    _patch_post(monkeypatch, [resp])
+    with pytest.raises(llm_handler.requests.HTTPError) as ei:
+        llm_handler._post_checked({"messages": [], "grammar": "root ::= x"}, stream=True)
+    assert resp.closed == 1 and ei.value.response is resp
+
+
+def test_post_checked_api_mode_retries_connection_error_twice(monkeypatch):
+    _api_mode(monkeypatch)
+    calls = _patch_post(monkeypatch, [llm_handler.requests.ConnectionError("a"),
+                                      llm_handler.requests.ConnectionError("b"),
+                                      llm_handler.requests.ConnectionError("c")])
+    slept = _patch_sleep(monkeypatch)
+    with pytest.raises(llm_handler.requests.ConnectionError):
+        llm_handler._post_checked({"messages": []}, stream=False)
+    assert len(calls) == 3 and slept == [1.0, 3.0]
+    assert calls[0]["headers"] == {"Authorization": "Bearer k"}
+
+
+def test_post_checked_api_mode_backoff_stops_on_cancel(monkeypatch):
+    """백오프 대기 중 cancel이 세트되면 재시도하지 않고 마지막 오류를 올린다(Event.wait 경로)."""
+    _api_mode(monkeypatch)
+    first = _FakeResp(503)
+    calls = _patch_post(monkeypatch, [first, _FakeResp()])
+    cancel = threading.Event()
+    waited = []
+
+    def fake_wait(d):
+        waited.append(d)
+        cancel.set()
+        return True
+
+    monkeypatch.setattr(cancel, "wait", fake_wait)
+    with pytest.raises(llm_handler.requests.HTTPError):
+        llm_handler._post_checked({"messages": []}, stream=True, cancel=cancel)
+    assert len(calls) == 1 and waited == [1.0] and first.closed == 1

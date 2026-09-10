@@ -1,6 +1,6 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/ai/llm_handler.py
-# llama-server(OpenAI 호환) 호출 — 토크나이저·토큰 예산·이미지 첨부·KV 슬롯 고정·사실 기억 추출 호출. 프롬프트 조립은 llm_prompts.py.
+# LLM 호출 게이트웨이 — 프로바이더(로컬 llama-server/OpenAI 호환 API) 경유. 토크나이저·토큰 예산·이미지 첨부·KV 슬롯 고정·사실 기억 추출 호출. 프롬프트 조립은 llm_prompts.py.
 # ──────────────────────────────────────────────────────────────────────────────
 import os
 import time
@@ -126,7 +126,9 @@ def _execution_lock():
 
 
 def _log_usage(obj: dict) -> None:
-    """응답의 usage(있을 때만)를 한 줄 남긴다 — API 모드 토큰 과금 확인용(집계는 3차)."""
+    """응답의 usage(있을 때만)를 한 줄 남긴다 — API 모드 토큰 과금 확인용(집계는 3차).
+    호출자는 API 모드(count_tokens 미지원)에서만 부른다 — 로컬 llama-server는 매 응답에 usage를 실어
+    보내므로 그대로 찍으면 호출마다 로그가 난다."""
     u = obj.get("usage") if isinstance(obj, dict) else None
     if isinstance(u, dict) and (u.get("prompt_tokens") is not None or u.get("completion_tokens") is not None):
         print(f"📈 [usage] prompt={u.get('prompt_tokens')} completion={u.get('completion_tokens')}")
@@ -135,40 +137,76 @@ def _log_usage(obj: dict) -> None:
 _RETRY_DELAYS = (1.0, 3.0)       # 429·5xx·연결 오류 재시도 간격(API 모드만)
 
 
-def _post_checked(payload: dict, stream: bool):
+def _close_response(resp) -> None:
+    """오류 응답을 즉시 정리한다 — 본문을 읽어 캐시(연결을 풀에 반환, e.response.text 판독 가능)한 뒤 close.
+    테스트 fake처럼 content/close가 없는 객체도 허용한다."""
+    try:
+        resp.content
+    except Exception:
+        pass
+    close = getattr(resp, "close", None)
+    if callable(close):
+        try:
+            close()
+        except Exception:
+            pass
+
+
+def _backoff(delay: float, cancel) -> bool:
+    """재시도 전 대기. cancel(threading.Event 호환)이 있으면 wait로 기다려 취소 즉시 깨어난다.
+    반환값 True면 취소됐으므로 재시도하지 않는다."""
+    wait = getattr(cancel, "wait", None) if cancel is not None else None
+    if callable(wait):
+        wait(delay)
+    else:
+        time.sleep(delay)
+    return cancel is not None and cancel.is_set()
+
+
+def _post_checked(payload: dict, stream: bool, cancel=None):
     """POST /chat/completions — 프로바이더가 http_retry면 429/5xx/연결 오류를 최대 2회 재시도하고,
-    401/403은 재시도 없이 LLMUnauthorized. 반환값은 raise_for_status를 통과한 Response."""
+    401/403은 재시도 없이 LLMUnauthorized. 오류 응답은 예외를 던지기 전에 닫는다(재시도 중 스트리밍
+    소켓이 살아 있지 않도록). cancel이 있으면 백오프 대기 중 취소를 인지해 재시도를 접는다.
+    반환값은 raise_for_status를 통과한 Response."""
     from Core.ai.providers.base import LLMUnauthorized
+    p = _provider()                      # 한 호출 안에서는 같은 프로바이더만 쓴다(설정 변경 경합 방지)
     timeout = getattr(server_config.LLM, "TIMEOUT", 120)
-    attempts = len(_RETRY_DELAYS) + 1 if _provider().capabilities.http_retry else 1
-    kwargs = {"json": payload, "headers": _request_headers(), "timeout": timeout}
+    attempts = len(_RETRY_DELAYS) + 1 if p.capabilities.http_retry else 1
+    kwargs = {"json": payload, "headers": p.headers(), "timeout": timeout}
     if stream:
         kwargs["stream"] = True
+    url = p.chat_url()
     for i in range(attempts):
         try:
-            resp = requests.post(_chat_url(), **kwargs)
+            resp = requests.post(url, **kwargs)
         except (requests.ConnectionError, requests.Timeout):
-            if i + 1 < attempts:
-                time.sleep(_RETRY_DELAYS[i])
+            if i + 1 < attempts and not _backoff(_RETRY_DELAYS[i], cancel):
                 continue
             raise
         code = getattr(resp, "status_code", 200)
         if code in (401, 403):
-            resp.close()
+            _close_response(resp)
             raise LLMUnauthorized(f"API 키가 거부되었습니다(HTTP {code}) — LLM 탭에서 API 키를 확인하세요")
         if (code == 429 or code >= 500) and i + 1 < attempts:
-            resp.close()
+            _close_response(resp)
             print(f"⚠️ LLM HTTP {code} — {_RETRY_DELAYS[i]}s 뒤 재시도 ({i + 1}/{attempts - 1})")
-            time.sleep(_RETRY_DELAYS[i])
+            if _backoff(_RETRY_DELAYS[i], cancel):
+                resp.raise_for_status()          # 취소됨 — 마지막 오류를 그대로 올린다
+                raise RuntimeError(f"LLM HTTP {code} — 취소로 재시도 중단")
             continue
-        resp.raise_for_status()
+        try:
+            resp.raise_for_status()
+        except requests.HTTPError:
+            _close_response(resp)            # 오류 본문을 읽어 캐시 + 연결 반환 — 재시도 요청과 소켓이 겹치지 않게
+            raise
         return resp
     raise RuntimeError("unreachable")
 
 
 def _call_llama_server(payload: dict) -> dict:
     data = _post_checked(payload, stream=False).json()
-    _log_usage(data)
+    if not _provider().capabilities.count_tokens:
+        _log_usage(data)                 # API 모드만 — 로컬은 매 응답에 usage가 실려 로그가 넘친다
     return data
 
 
@@ -260,7 +298,7 @@ def _stream_llm_sse_deltas(payload, meta=None, cancel=None):
     return한다 — 호출자(주로 _call_llama_server_cancellable)가 cancel.is_set()을
     보고 LLMCancelled로 바꾼다."""
     saw_finish = False
-    with _post_checked(payload, stream=True) as resp:
+    with _post_checked(payload, stream=True, cancel=cancel) as resp:
 
         watch_done = threading.Event()
         if cancel is not None:
@@ -295,8 +333,8 @@ def _stream_llm_sse_deltas(payload, meta=None, cancel=None):
                         choice = (obj.get("choices") or [{}])[0]
                     except (json.JSONDecodeError, AttributeError, IndexError, TypeError):
                         continue     # 잘못된/예상 밖 페이로드(keep-alive 등)는 건너뛴다
-                    if isinstance(obj, dict) and obj.get("usage"):
-                        _log_usage(obj)
+                    if isinstance(obj, dict) and obj.get("usage") and not _provider().capabilities.count_tokens:
+                        _log_usage(obj)          # API 모드만(마지막 청크의 usage)
                     if meta is not None and choice.get("finish_reason"):
                         meta["finish_reason"] = choice["finish_reason"]
                     if choice.get("finish_reason"):
@@ -600,8 +638,9 @@ def _prepare_llm_payload(messages, image_paths: Optional[List[str]] = None, use_
     _execute_llm_request(비스트리밍)와 generate_chat_response_stream(스트리밍)이 공유한다.
     payload는 "stream": False를 기본 포함한다 — 스트리밍 호출자는 이 키를 True로 덮어쓴다.
     purpose(providers.base.PURPOSE_*)는 프로바이더의 transform_payload에 전달된다 — 로컬은 무변환."""
+    p = _provider()                      # 한 호출 안에서는 같은 프로바이더만 쓴다(설정 변경 경합 방지)
     try:
-        base_context = int(_provider().context_tokens())
+        base_context = int(p.context_tokens())
     except (ValueError, TypeError):
         base_context = 4096
 
@@ -658,7 +697,7 @@ def _prepare_llm_payload(messages, image_paths: Optional[List[str]] = None, use_
         messages = _attach_images(messages, image_paths)
 
     payload = {
-        "model": _provider().model_name(),
+        "model": p.model_name(),
         "messages": messages,
         "stream": False,
         "max_tokens": dynamic_max_tokens,
@@ -680,7 +719,7 @@ def _prepare_llm_payload(messages, image_paths: Optional[List[str]] = None, use_
         payload["tools"] = tools
         payload["tool_choice"] = "auto"
 
-    if ((jarvis_turn and not use_lora) or lora_off) and _provider().capabilities.lora_toggle:
+    if ((jarvis_turn and not use_lora) or lora_off) and p.capabilities.lora_toggle:
         # 페르소나 LoRA를 이 요청에만 끈다 — 자비스 턴(부록 A: LoRA 8.0에서는 도구 호출 0/20)과
         # 관찰 호출(스펙 2026-09-08 부록 A: LoRA 8이 저해상도에서 창작을 유발).
         lora_override = _lora_off_adapters()
@@ -692,7 +731,7 @@ def _prepare_llm_payload(messages, image_paths: Optional[List[str]] = None, use_
     if temperature is not None:
         payload["temperature"] = temperature
 
-    return _provider().transform_payload(payload, purpose)
+    return p.transform_payload(payload, purpose)
 
 
 def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_think: bool = False, json_schema: Optional[dict] = None, temperature: Optional[float] = None, id_slot: int = SLOT_CHAT, tools: Optional[list] = None, raw_message: bool = False, extra_prompt_tokens: int = 0, jarvis_turn: bool = False, use_lora: bool = False, lora_off: bool = False, max_response_tokens: Optional[int] = None, cancel=None, measured_prompt_tokens: Optional[int] = None, grammar: Optional[str] = None, purpose: str = "chat"):
