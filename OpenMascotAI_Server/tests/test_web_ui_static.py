@@ -425,6 +425,7 @@ def test_phase4_vram_estimate_ui_contracts():
     assert '"oma:tab-shown"' in llm and '"oma:apply-low-vram-preset"' in llm
     assert "gpu.onListChanged(scheduleEstimate)" in llm     # GPU 목록 서명 변경 → 재조회
     assert "detail.dryRun" in llm                            # 저사양 프리셋 dryRun(선검사)은 조회하지 않는다
+    assert 'e.target.id === "api-key"' in llm                # API 키 입력은 예상 VRAM과 무관 — 글자마다 POST 금지
     assert "가중치+KV 캐시 기준 근사치입니다" in llm
     # 모델 목록 도착 뒤 재조회 — 합성 change(untrusted라 dirty.js는 무시, #tab-llm 리스너만 받는다)
     assert 'new Event("change", { bubbles: true })' in _read("tabs/llm/model_select.js")

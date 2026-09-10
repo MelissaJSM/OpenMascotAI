@@ -99,6 +99,17 @@ def test_read_gguf_meta_rejects_oversized_array(tmp_path):
     assert ve.read_gguf_meta(str(p)) is None
 
 
+def test_read_gguf_meta_rejects_numeric_array_over_materialize_cap(tmp_path):
+    """값으로 읽는 숫자 배열은 _MAX_NUM_ARRAY(65536)까지만 — 65537개면 스킵 상한(_MAX_ARRAY) 아래여도 None."""
+    n = ve._MAX_NUM_ARRAY + 1
+    assert n < ve._MAX_ARRAY
+    m = _meta()
+    m["llama.attention.head_count_kv"] = (_T_ARRAY, (_T_UINT32, [8] * n))
+    assert ve.read_gguf_meta(write_gguf(tmp_path / "num.gguf", m)) is None
+    m["llama.attention.head_count_kv"] = (_T_ARRAY, (_T_UINT32, [8] * (n - 1)))
+    assert ve.read_gguf_meta(write_gguf(tmp_path / "num_ok.gguf", m)).head_count_kv == 8
+
+
 def test_read_gguf_meta_is_cached_by_path_size_mtime(tmp_path, monkeypatch):
     p = write_gguf(tmp_path / "m.gguf", _meta())
     ve.reset_cache_for_tests()
@@ -230,7 +241,7 @@ GPUS = [{"gpu_id": 0, "gpu_name": "A", "gpu_total": 12000}, {"gpu_id": 1, "gpu_n
 
 
 def _cfg(tmp_path, **kw):
-    model = write_gguf(tmp_path / "m.gguf", _meta(), pad_bytes=10 * 1024 * 1024)
+    write_gguf(tmp_path / "m.gguf", _meta(), pad_bytes=10 * 1024 * 1024)     # LOCATION/LOCATION_MODEL이 가리키는 파일
     base = {"LLM_PROVIDER_MODE": "local", "LOCATION": str(tmp_path), "LOCATION_MODEL": "m.gguf",
             "MMPROJ_PATH": "", "MTP_PATH": "", "MTP_ENABLED": False, "LORA_PATH": "", "CONTEXT": 2048,
             "CACHE_QUANT": "f16", "GPU_LAYERS": -1, "GPU_INDEX": "0", "GPU_SPLIT": "", "BACKEND": "vulkan",

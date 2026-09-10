@@ -149,7 +149,7 @@ sliding_window 1024)와 파일 크기 상수(모델 16833·mmproj 1145MiB)로 `-
   넘어간다. 401/403 → `LLMUnauthorized`, 그 외 비200 → `RuntimeError("HTTP nnn — 본문 앞 200자")`, 200인데 JSON이 아니면
   `RuntimeError("응답이 JSON이 아닙니다 …")`.
 - 응답 본문의 `<think>…</think>`는 제거(닫히지 않은 블록도), `finish_reason == "length"`면 경고 로그 한 줄(반환은 그대로).
-- 스트리밍·취소·원장 기록 없음(사용자가 버튼을 눌러 기다리는 1회 호출이라 3차 usage 집계에서 제외). `llm_handler`를
+- 스트리밍·취소·원장 기록 없음(사용자가 버튼을 눌러 기다리는 1회 호출이라 3차 usage 집계에서 제외). 모니터링 탭 **API 사용량** 카드에 컨셉 자동 생성 호출은 집계에 포함되지 않는다(README에도 같은 문구). `llm_handler`를
   import하지 않는다(`tests/ai/test_anthropic_native.py::test_manager_import_does_not_load_sdk` 확장으로 고정).
 - `base.py`에 `PURPOSE_CONCEPT = "concept"` 추가, `openai_compat.API_MAX_TOKENS[PURPOSE_CONCEPT] = 2048`(gpt-5.x
   chat/completions·Responses는 reasoning 토큰이 max_completion_tokens/max_output_tokens 안에서 차감돼 1024면 본문이

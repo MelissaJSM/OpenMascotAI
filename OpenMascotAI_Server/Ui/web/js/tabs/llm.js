@@ -183,9 +183,14 @@ export function init(state) {
   // 예상 VRAM 트리거(§3-4) — 이 탭의 폼 변경(합성 이벤트 포함: 프리셋 적용이 값을 바꾸고 input을 쏜다),
   // 탭 표시(다른 탭의 TTS·ASR 값이 바뀌었을 수 있다), 저사양 프리셋 적용(dryRun은 미리보기라 제외),
   // GPU 목록 서명 변경. 첫 조회는 main.js의 setConfigCollector가 잡는다.
+  // API 키 입력칸(#api-key)은 예상 VRAM과 무관하고 글자마다 input이 오므로 제외(키 입력마다 POST 방지).
   const tab = document.getElementById("tab-llm");
-  tab.addEventListener("input", scheduleEstimate);
-  tab.addEventListener("change", scheduleEstimate);
+  const onFormChange = (e) => {
+    if (e.target && e.target.id === "api-key") return;
+    scheduleEstimate();
+  };
+  tab.addEventListener("input", onFormChange);
+  tab.addEventListener("change", onFormChange);
   window.addEventListener("oma:tab-shown", (e) => {
     if (e.detail && e.detail.tab === "llm") scheduleEstimate();
   });

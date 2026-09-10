@@ -44,7 +44,8 @@ _GGUF_MAGIC = b"GGUF"
 _SCALAR = {0: "<B", 1: "<b", 2: "<H", 3: "<h", 4: "<I", 5: "<i", 6: "<f", 7: "<?", 10: "<Q", 11: "<q", 12: "<d"}
 _T_STRING, _T_ARRAY = 8, 9
 _MAX_STRING = 1 << 20          # 메타데이터 문자열 상한(토크나이저 어휘가 배열로 오지만 개별 문자열은 작다)
-_MAX_ARRAY = 1 << 24
+_MAX_ARRAY = 1 << 24           # 건너뛰기(seek) 경로의 배열 길이 상한 — 토크나이저 어휘·merges가 여기 온다
+_MAX_NUM_ARRAY = 1 << 16       # 값으로 읽는(materialize) 숫자 배열 상한 — 원하는 키는 레이어별 값(수십~수백 개)뿐
 # 헤더에서 읽을 키의 접미사. 나머지 키(토크나이저 어휘 등)는 값을 건너뛴다(seek).
 _WANTED_SUFFIXES = ("block_count", "attention.head_count", "attention.head_count_kv",
                     "attention.key_length", "attention.value_length", "embedding_length",
@@ -108,7 +109,7 @@ class _Reader:
             if et in _SCALAR:
                 fmt = _SCALAR[et]
                 size = struct.calcsize(fmt)
-                if n > _MAX_ARRAY:
+                if n > _MAX_NUM_ARRAY:
                     raise ValueError("array too long")
                 data = self.raw(size * n)
                 return list(struct.unpack("<" + fmt[1] * n, data))

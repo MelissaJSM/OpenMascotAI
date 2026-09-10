@@ -311,6 +311,9 @@ def test_generate_api_mode_error_mapping(api_mode_cfg, monkeypatch):
     run(RuntimeError("HTTP 500 — boom"), "API 호출 실패 — HTTP 500 — boom")
     # HTTP 경로 requests.Timeout(180s)은 시간 초과 문구로
     run(requests.Timeout("read timed out"), f"{concept_gen.COMPLETE_TIMEOUT_S}초 안에 끝나지 않았습니다")
+    # own_transport(Anthropic) 어댑터의 시간 초과는 builtin TimeoutError — HTTP 경로와 같은 문구(API 호출 실패 아님)
+    msg = run(TimeoutError("Anthropic 요청 시간 초과"), f"{concept_gen.COMPLETE_TIMEOUT_S}초 안에 끝나지 않았습니다")
+    assert "API 호출 실패" not in msg
 
 
 def test_generate_api_mode_requires_model_id(api_mode_cfg, monkeypatch):

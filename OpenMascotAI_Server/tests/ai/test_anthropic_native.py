@@ -240,6 +240,17 @@ def test_non_400_status_and_connection_errors_map_to_runtime_error():
         p.complete({"messages": [{"role": "user", "content": "x"}], "max_tokens": 5}, "chat")
 
 
+def test_sdk_timeout_maps_to_builtin_timeout_error():
+    """APITimeoutError(APIConnectionError의 하위)는 연결 실패 RuntimeError가 아니라 builtin TimeoutError —
+    concept_gen이 HTTP 경로(requests.Timeout)와 같은 시간 초과 문구로 매핑한다."""
+    import anthropic
+    msgs = _FakeMessages([anthropic.APITimeoutError(request=httpx2.Request("POST", "https://api.anthropic.com/v1/messages"))])
+    p = _p(NS(messages=msgs))
+    with pytest.raises(TimeoutError, match="시간 초과") as ei:
+        p.complete({"messages": [{"role": "user", "content": "x"}], "max_tokens": 5}, "chat")
+    assert not isinstance(ei.value, RuntimeError) and isinstance(ei.value.__cause__, anthropic.APITimeoutError)
+
+
 def test_client_is_rebuilt_when_key_changes(monkeypatch):
     import anthropic
     from Core.runtime import secrets

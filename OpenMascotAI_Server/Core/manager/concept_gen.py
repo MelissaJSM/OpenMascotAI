@@ -125,7 +125,9 @@ async def _run_generation_api(messages: list, bus) -> dict:
             asyncio.to_thread(oneshot.complete_once, messages, max_tokens=API_GEN_MAX_TOKENS,
                               timeout=COMPLETE_TIMEOUT_S, temperature=GEN_TEMPERATURE),
             COMPLETE_TIMEOUT_S + 5)
-    except (asyncio.TimeoutError, requests.Timeout):
+    except (TimeoutError, requests.Timeout):
+        # TimeoutError 하나로 wait_for(asyncio.TimeoutError — 3.11+에선 builtin과 같은 클래스)와 own_transport 어댑터의
+        # 시간 초과(Anthropic APITimeoutError → TimeoutError)를 모두 받는다. HTTP 경로는 requests.Timeout.
         err = ConceptGenError(f"컨셉 생성이 {COMPLETE_TIMEOUT_S}초 안에 끝나지 않았습니다")
     except LLMUnauthorized as e:
         err = ConceptGenError(f"API 키를 먼저 저장하세요 (LLM 탭) — {e}")

@@ -211,7 +211,8 @@ class AnthropicProvider(LlmProvider):
         return out
 
     def _client(self):
-        """SDK 클라이언트(지연 생성·지연 import) — 관리 프로세스 경로(health/list_models)에선 절대 오지 않는다."""
+        """SDK 클라이언트(지연 생성·지연 import) — import 시점엔 미적재; 관리 프로세스는 health/list_models엔 requests만 쓰고
+        컨셉 자동 생성(oneshot) 호출 시에만 지연 적재한다."""
         key = self._key() or ""
         if self._client_obj is None or key != self._client_key:
             import anthropic
@@ -266,7 +267,8 @@ class AnthropicProvider(LlmProvider):
         return True
 
     def _call(self, fn, payload: dict, purpose: str):
-        """SDK 호출 + 사다리(effort → format). 401/403은 LLMUnauthorized, 흡수 못 한 400·그 외 상태 오류·연결 실패는
+        """SDK 호출 + 사다리(effort → format). 401/403은 LLMUnauthorized, 시간 초과는 builtin TimeoutError(HTTP 경로의
+        requests.Timeout과 같은 문구로 매핑되도록 — concept_gen), 흡수 못 한 400·그 외 상태 오류·연결 실패는
         RuntimeError(429/5xx 재시도는 SDK max_retries=2가 먼저 한다)."""
         if not self._key():
             raise LLMUnauthorized("API 키 미설정 — LLM 탭에서 입력하세요")
@@ -287,6 +289,8 @@ class AnthropicProvider(LlmProvider):
                 raise RuntimeError(f"Anthropic 요청 거부(400): {message[:200]}") from e
             except anthropic.APIStatusError as e:
                 raise RuntimeError(f"Anthropic 오류(HTTP {e.status_code}): {_error_message(e)[:200]}") from e
+            except anthropic.APITimeoutError as e:      # APIConnectionError의 하위 — 먼저 잡는다
+                raise TimeoutError("Anthropic 요청 시간 초과") from e
             except anthropic.APIConnectionError as e:
                 raise RuntimeError(f"Anthropic 연결 실패: {e}") from e
         raise RuntimeError("Anthropic 요청이 재시도 뒤에도 거부됐습니다")
