@@ -32,6 +32,7 @@ from Core.server.handlers.common import cleanup_temp_images, record_log, ws_erro
 import Core.server.memory_worker as memory_worker
 from Core.server.observe_timeline import timeline_store
 from Core.server.stream_session import stream_sessions
+from Core.server.handlers.segment_stream import SegmentEmitter, CANCELLED_LOG_MARKER
 from Core.server.tool_waiter import ToolTurnPreempted, tool_waiter
 
 logger = logging.getLogger("server.handlers")
@@ -256,63 +257,6 @@ async def _finalize_chat(websocket: WebSocket, data: dict, text: str, reply_text
     _start_memory_worker()
 
 
-# 중단된 스트리밍 턴 로그의 표식 줄 — 스펙 §3-2의 "방출분까지 기록"이 로그 창에서
-# 잘림 버그로 보이는 문제(2026-09-01 제보)를 해소한다. 히스토리에서는
-# memory.strip_tool_summary가 접두(CANCELLED_MARKER_PREFIX) 기준으로 걷어낸다.
-_CANCELLED_LOG_MARKER = memory.CANCELLED_MARKER_PREFIX + " 재생 중단 — 이후 내용은 전달되지 않았어요"
-
-
-class _SegmentEmitter:
-    """한 턴(turn_id)의 문장 방출기 — 일반 채팅과 자비스 스트리밍이 공유한다 (게이트 스펙 §3-2).
-
-    감정 정책(§5): 첫 방출 문장에서 analyze_emotion 1회 → 턴 전체의 TTS 참조·세그먼트 표기 고정.
-    취소·전송 실패 시 False를 돌려주고(전송 실패는 cancel_ev도 세운다) 이후 emit은 no-op이 된다.
-    """
-
-    def __init__(self, websocket: WebSocket, turn_id: str, cancel_ev, req_id: str = ""):
-        self._websocket = websocket
-        self.turn_id = turn_id
-        self.req_id = req_id     # 클라 대기 회계용 에코 (스펙 2026-09-02 §3)
-        self._cancel_ev = cancel_ev
-        self.emo = None          # 첫 방출 문장 감정 (None = 아직 없음)
-        self.seq = 0
-        self.emitted = []        # 실제로 나간 문장들 (로그·취소 범위)
-
-    async def emit(self, sentence: str) -> bool:
-        if self._cancel_ev.is_set():
-            return False
-        # 비-think 모드 잔여 태그 방어. 한계: 사고 블록이 문장 경계에 걸쳐 갈라지면
-        # 양쪽 다 패턴 불일치로 새어나갈 수 있다(enable_thinking=False 기본에선 발생 희박).
-        sent_text = llm_handler._strip_reasoning_tags(sentence)
-        if not sent_text:
-            return False
-        if self.emo is None:
-            self.emo = await asyncio.to_thread(analyze_emotion, sent_text)
-        wav_bytes = None
-        if server_config.TTS.TTS_MODE != 0:
-            tts_text = re.sub(r'[^\u0000-\uFFFF]', '', sent_text)
-            wav_bytes = await asyncio.to_thread(text_to_speech, tts_text, self.emo)
-        if self._cancel_ev.is_set():
-            return False
-        audio_filename, audio_url = "", ""
-        if wav_bytes is not None:
-            audio_filename, audio_url = store_wav(wav_bytes, self._websocket.url.hostname)
-        try:
-            await self._websocket.send_json({
-                "op": "chat_segment", "turn_id": self.turn_id, "req_id": self.req_id,
-                "seq": self.seq,
-                "text": sent_text, "emotion": self.emo,
-                "audio_filename": audio_filename, "audio_url": audio_url,
-                "tts_enabled": server_config.TTS.TTS_MODE != 0,
-            })
-        except Exception:
-            self._cancel_ev.set()     # 소켓이 죽었다 — 남은 파이프라인 중단
-            return False
-        self.emitted.append(sent_text)
-        self.seq += 1
-        return True
-
-
 async def _handle_chat_streaming(websocket: WebSocket, data: dict, text: str, conn_key: str,
                                  use_think: bool, is_emotion: bool, valid_paths: list,
                                  recent_logs, memory_block: str, turn=None, req_id: str = "",
@@ -358,7 +302,7 @@ async def _handle_chat_streaming(websocket: WebSocket, data: dict, text: str, co
 
     threading.Thread(target=producer, daemon=True).start()
 
-    emitter = _SegmentEmitter(websocket, turn_id, cancel_ev, req_id)
+    emitter = SegmentEmitter(websocket, turn_id, cancel_ev, req_id)
     stream_err = None
     raw_text = ""
 
@@ -402,7 +346,7 @@ async def _handle_chat_streaming(websocket: WebSocket, data: dict, text: str, co
 
     try:
         await websocket.send_json({
-            "op": "chat_end", "turn_id": turn_id, "llm_response": full_text,
+            "op": "chat_end", "turn_id": turn_id, "source": "chat", "llm_response": full_text,
             "emotion": final_emo, "segments": emitter.seq,
             "error": "cancelled" if was_cancelled else
                      ("" if stream_err is None else str(stream_err)),
@@ -415,7 +359,7 @@ async def _handle_chat_streaming(websocket: WebSocket, data: dict, text: str, co
         # 중단된 턴은 표식 줄을 붙여 로그 창에서 "왜 짧게 끝났는지"가 보이게 한다
         # (2026-09-01 제보: 부분 로그가 잘림 버그로 보임). 프롬프트 히스토리에서는
         # memory.strip_tool_summary가 걷어낸다 — [도구] 줄과 동일 취급.
-        logged_text = f"{full_text}\n{_CANCELLED_LOG_MARKER}" if was_cancelled else full_text
+        logged_text = f"{full_text}\n{CANCELLED_LOG_MARKER}" if was_cancelled else full_text
         await record_log(text, logged_text, final_emo, user_time=data.get("user_time"))
         _start_memory_worker()
 
@@ -973,7 +917,7 @@ async def _run_jarvis_chat_streaming(websocket: WebSocket, data: dict, conn_key:
         stream_sessions.end(conn_key, turn_id)
         await send_chat_superseded(websocket, req_id)
         return
-    emitter = _SegmentEmitter(websocket, turn_id, cancel_ev, req_id)
+    emitter = SegmentEmitter(websocket, turn_id, cancel_ev, req_id)
     extra_image_paths = []
     executed = []
     stream_err = None
@@ -1056,7 +1000,7 @@ async def _run_jarvis_chat_streaming(websocket: WebSocket, data: dict, conn_key:
 
     try:
         await websocket.send_json({
-            "op": "chat_end", "turn_id": turn_id, "llm_response": full_text,
+            "op": "chat_end", "turn_id": turn_id, "source": "chat", "llm_response": full_text,
             "emotion": final_emo, "segments": emitter.seq,
             "error": "cancelled" if was_cancelled else
                      ("" if stream_err is None else str(stream_err)),
@@ -1070,6 +1014,6 @@ async def _run_jarvis_chat_streaming(websocket: WebSocket, data: dict, conn_key:
         summary_line = jarvis_tools.summarize_calls(executed)
         logged_text = f"{full_text}\n{summary_line}" if summary_line else full_text
         if was_cancelled:
-            logged_text = f"{logged_text}\n{_CANCELLED_LOG_MARKER}"   # 일반 경로와 동일한 중단 표식
+            logged_text = f"{logged_text}\n{CANCELLED_LOG_MARKER}"   # 일반 경로와 동일한 중단 표식
         await record_log(text, logged_text, final_emo, user_time=data.get("user_time"))
         _start_memory_worker()

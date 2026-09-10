@@ -15,6 +15,7 @@ import Core.ai.jarvis_tools as jt
 import Core.ai.llm_prompts as llm_prompts
 import Core.runtime.server_config as server_config
 import Core.server.handlers.chat as chat
+import Core.server.handlers.segment_stream as segment_stream
 from Core.server.stream_session import stream_sessions
 
 # env 픽스처가 대체하기 전의 진짜 빌더 — 프롬프트 본문을 봐야 하는 테스트가 되돌려 쓴다.
@@ -52,7 +53,9 @@ def env(monkeypatch):
     monkeypatch.setattr(server_config.LLM, "CONTEXT", 8192)
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)
     monkeypatch.setattr(server_config.LLM, "CHAT_WEB_TOOLS", True)
-    monkeypatch.setattr(chat, "analyze_emotion", lambda text: "neutral")
+    fake_emotion = lambda text: "neutral"
+    monkeypatch.setattr(chat, "analyze_emotion", fake_emotion)
+    monkeypatch.setattr(segment_stream, "analyze_emotion", fake_emotion)
     monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx, **kw: ([], ""))
     monkeypatch.setattr(chat.context_guard, "measure_prompt_tokens", lambda *a, **k: None)
     monkeypatch.setattr(chat.llm_prompts, "build_web_chat_messages",
@@ -124,8 +127,9 @@ def test_plain_chat_without_tool_call_has_same_wire_shape_as_before(env):
     _run(ws, {"text": "hi", "user_time": "t"})
     assert ws.ops() == ["status:fetch_context", "status:processing", "chat_segment", "chat_segment", "chat_end"]
     end = ws.frames("chat_end")[0]
-    # req_id는 스펙 2026-09-02 §3으로 추가된 에코 필드 — 나머지 필드는 기존 그대로다
-    assert set(end) == {"op", "turn_id", "llm_response", "emotion", "segments", "error", "req_id"}
+    # req_id는 스펙 2026-09-02 §3, source는 스펙 2026-09-10 §3-2로 추가된 필드 — 나머지 필드는 기존 그대로다
+    assert set(end) == {"op", "turn_id", "llm_response", "emotion", "segments", "error", "req_id", "source"}
+    assert end["source"] == "chat"
     assert end["req_id"] == ""          # 클라가 안 보내면 빈 문자열
     assert end["llm_response"] == "첫 문장이에요. 둘째 문장이에요." and end["segments"] == 2 and end["error"] == ""
     assert env.logged == [("hi", "첫 문장이에요. 둘째 문장이에요.", "neutral")]

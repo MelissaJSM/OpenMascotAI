@@ -12,6 +12,7 @@ import pytest
 
 import Core.runtime.server_config as server_config
 import Core.server.handlers.chat as chat
+import Core.server.handlers.segment_stream as segment_stream
 from Core.server.stream_session import stream_sessions
 from Core.server.tool_waiter import tool_waiter
 
@@ -55,7 +56,9 @@ def env(monkeypatch):
     monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", False)
     monkeypatch.setattr(server_config.LLM, "CONTEXT", 8192)
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)     # 오디오 없이 문장 프레임만 검증
-    monkeypatch.setattr(chat, "analyze_emotion", lambda text: "neutral")
+    fake_emotion = lambda text: "neutral"
+    monkeypatch.setattr(chat, "analyze_emotion", fake_emotion)
+    monkeypatch.setattr(segment_stream, "analyze_emotion", fake_emotion)
     monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx, **kw: ([], ""))
     monkeypatch.setattr(chat.context_guard, "measure_prompt_tokens", lambda *a, **k: None)
     monkeypatch.setattr(chat.llm_prompts, "build_jarvis_chat_messages",

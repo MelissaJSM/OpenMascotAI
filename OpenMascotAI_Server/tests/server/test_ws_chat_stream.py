@@ -11,6 +11,7 @@ import pytest
 
 import Core.runtime.server_config as server_config
 import Core.server.handlers.chat as chat
+import Core.server.handlers.segment_stream as segment_stream
 from Core.server.stream_session import stream_sessions
 
 
@@ -48,12 +49,15 @@ def env(monkeypatch):
         return emo_queue[min(len(emotions) - 1, len(emo_queue) - 1)]
 
     monkeypatch.setattr(chat, "analyze_emotion", fake_emotion)
+    monkeypatch.setattr(segment_stream, "analyze_emotion", fake_emotion)
 
     tts_calls = []
-    monkeypatch.setattr(chat, "text_to_speech",
-                        lambda text, emo: tts_calls.append((text, emo)) or b"WAV")
-    monkeypatch.setattr(chat, "store_wav",
-                        lambda b, host: ("seg.wav", "http://x/seg.wav"))
+    fake_tts = lambda text, emo: tts_calls.append((text, emo)) or b"WAV"
+    fake_store = lambda b, host: ("seg.wav", "http://x/seg.wav")
+    monkeypatch.setattr(chat, "text_to_speech", fake_tts)
+    monkeypatch.setattr(segment_stream, "text_to_speech", fake_tts)
+    monkeypatch.setattr(chat, "store_wav", fake_store)
+    monkeypatch.setattr(segment_stream, "store_wav", fake_store)
 
     logged = []
 
@@ -151,6 +155,7 @@ def test_tts_failure_continues(env, monkeypatch):
         return None if len(calls) == 1 else b"WAV"
 
     monkeypatch.setattr(chat, "text_to_speech", flaky)
+    monkeypatch.setattr(segment_stream, "text_to_speech", flaky)
     env.pieces.extend(["실패할 문장입니다. ", "성공할 문장입니다."])
     ws = FakeWebSocket()
     _run(ws, {"text": "hi"})
@@ -237,6 +242,7 @@ def test_final_emotion_failure_keeps_first_sentence_emotion(env, monkeypatch):
         raise RuntimeError("emotion boom")
 
     monkeypatch.setattr(chat, "analyze_emotion", flaky_emotion)
+    monkeypatch.setattr(segment_stream, "analyze_emotion", flaky_emotion)
     env.pieces.extend(["한 문장입니다."])
     ws = FakeWebSocket()
     _run(ws, {"text": "hi"})
@@ -379,3 +385,12 @@ def test_store_failure_does_not_break_chat(env, monkeypatch):
     ws = FakeWebSocket()
     asyncio.run(chat.handle_chat(ws, {"text": "x"}, conn_key="c1:k", client_id="c1"))
     assert ws.frames("chat_end") and "[최근 화면 활동]" not in env.inputs[0]
+
+
+def test_chat_segments_carry_source_chat(env):
+    """스펙 2026-09-10 §3-2 — 채팅 턴의 세그먼트·종결 프레임은 source="chat"을 싣는다."""
+    env.pieces.extend(["하나. ", "둘이다."])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "hi"})
+    assert all(s["source"] == "chat" for s in ws.frames("chat_segment"))
+    assert ws.frames("chat_end")[0]["source"] == "chat"
