@@ -186,15 +186,52 @@ def test_error_after_first_sentence_records_emitted_as_cut(env, caplog):
     assert "speak=spoken(1,cut)" in caplog.text
 
 
+async def _wait_until(cond, what: str, limit: float = 5.0):
+    """조건이 참이 될 때까지 폴링 — 고정 sleep 대신 결정적 대기(상한 초과면 실패)."""
+    deadline = asyncio.get_running_loop().time() + limit
+    while not cond():
+        if asyncio.get_running_loop().time() >= deadline:
+            pytest.fail(f"timed out waiting for {what}")
+        await asyncio.sleep(0.01)
+
+
 def test_cancel_before_any_sentence_is_superseded(env):
     gate = threading.Event()
     env.pieces.extend([gate, "늦은 문장."])
     ws = FakeWebSocket()
 
     async def during():
-        await asyncio.sleep(0.05)
+        # 핸들러가 bg_sessions.begin에 도달한 뒤(턴이 등록된 뒤) 취소해야 이 턴이 끊긴다
+        await _wait_until(lambda: CONN in bg_sessions._active, "bg turn begin")
         bg_sessions.cancel(CONN)
         gate.set()
+
+    _run(ws, env, during)
+    assert ws.frames("chat_segment") == []
+    res = ws.frames("observe_result")[0]
+    assert res["should_speak"] is False and res["reason"] == "superseded"
+    assert env.state["last_spoken"]["at"] is None and env.logged == []
+    assert env.state["speak_stats"]["spoken"] == 0
+
+
+def test_cancel_during_first_sentence_tts_records_nothing(env, monkeypatch):
+    """첫 문장 TTS가 도는 사이 사용자 chat 도착 — 방출 전이므로 세그먼트 없이 superseded, 기록 없음."""
+    tts_started = threading.Event()
+    tts_gate = threading.Event()
+
+    def blocking_tts(text, emo):
+        tts_started.set()
+        tts_gate.wait(5)
+        return b"WAV"
+
+    monkeypatch.setattr(segment_stream, "text_to_speech", blocking_tts)
+    env.pieces.extend(["첫 문장이에요."])
+    ws = FakeWebSocket()
+
+    async def during():
+        await _wait_until(tts_started.is_set, "first-sentence TTS start")
+        bg_sessions.cancel(CONN)
+        tts_gate.set()
 
     _run(ws, env, during)
     assert ws.frames("chat_segment") == []
