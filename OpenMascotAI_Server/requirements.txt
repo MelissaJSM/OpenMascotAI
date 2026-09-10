@@ -54,6 +54,9 @@ nvidia-ml-py==13.595.45
 requests==2.33.1
 # 관리 서버의 비동기 HTTP (Core/manager: 다운로드 진행률, 헬스 폴링)
 httpx==0.28.1
+# LLM API 모드 Anthropic(Claude) 네이티브 어댑터(Core/ai/providers/anthropic_native.py) — 메인 서버의 complete/stream에서만
+# 지연 import(관리 프로세스는 requests로 헬스만). SDK 1.x는 httpx2를 따로 끌어와 위 httpx 핀과 충돌하지 않는다.
+anthropic==1.4.0
 psutil==7.2.2
 pytz==2026.2
 Pillow==12.1.1

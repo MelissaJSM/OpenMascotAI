@@ -1,0 +1,322 @@
+"""Anthropic 어댑터(스펙 2차 §4) — 가짜 SDK 클라이언트로 변환·역변환·effort/format/temperature 사다리·refusal·스트리밍·취소·헬스."""
+import json
+from types import SimpleNamespace as NS
+
+import pytest
+import requests
+
+import Core.runtime.server_config as server_config
+from Core.ai.providers import base
+from Core.ai.providers.anthropic_native import (AnthropicProvider, EFFORT_BY_PURPOSE, to_anthropic_messages,
+                                                to_anthropic_tools)
+
+
+@pytest.fixture(autouse=True)
+def _key(monkeypatch):
+    from Core.runtime import secrets
+    monkeypatch.setattr(secrets, "get_api_key", lambda preset: "k")
+    monkeypatch.setattr(server_config.LLM, "TEMPERATURE", "1.3")
+
+
+def _p(client=None):
+    p = AnthropicProvider(preset="anthropic", base_url="", model="claude-haiku-4-5", context_tokens=32000)
+    if client is not None:
+        p._client = lambda: client
+    return p
+
+
+TOOLS = [{"type": "function", "function": {"name": "set_volume", "description": "볼륨", "parameters": {"type": "object", "properties": {"level": {"type": "integer"}}, "required": ["level"]}}}]
+
+
+def test_messages_conversion_system_images_and_tool_results():
+    msgs = [{"role": "system", "content": "S1"}, {"role": "system", "content": "S2"},
+            {"role": "user", "content": [{"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,QUJD"}}, {"type": "text", "text": "뭐야"}]},
+            {"role": "assistant", "content": "", "tool_calls": [{"id": "t1", "type": "function", "function": {"name": "set_volume", "arguments": '{"level":30}'}},
+                                                                 {"id": "t2", "type": "function", "function": {"name": "set_volume", "arguments": '{"level":40}'}}]},
+            {"role": "tool", "tool_call_id": "t1", "content": '{"ok":true}'},
+            {"role": "tool", "tool_call_id": "t2", "content": '{"ok":false}'},
+            {"role": "user", "content": "고마워"}]
+    system, out = to_anthropic_messages(msgs, replay=None)
+    assert system == "S1\n\nS2"
+    assert out[0] == {"role": "user", "content": [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": "QUJD"}}, {"type": "text", "text": "뭐야"}]}
+    assert out[1] == {"role": "assistant", "content": [{"type": "tool_use", "id": "t1", "name": "set_volume", "input": {"level": 30}},
+                                                       {"type": "tool_use", "id": "t2", "name": "set_volume", "input": {"level": 40}}]}
+    assert out[2] == {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": '{"ok":true}'},
+                                                  {"type": "tool_result", "tool_use_id": "t2", "content": '{"ok":false}'},
+                                                  {"type": "text", "text": "고마워"}]}
+
+
+def test_messages_conversion_uses_replay_blocks():
+    from Core.ai.providers.replay_store import ReplayStore
+    replay = ReplayStore()
+    original = [{"type": "thinking", "thinking": "", "signature": "sig"}, {"type": "text", "text": "볼륨 맞출게"},
+                {"type": "tool_use", "id": "t1", "name": "set_volume", "input": {"level": 30}}]
+    replay.remember(["t1"], original)
+    msgs = [{"role": "user", "content": "볼륨"},
+            {"role": "assistant", "content": "볼륨 맞출게", "tool_calls": [{"id": "t1", "type": "function", "function": {"name": "set_volume", "arguments": '{"level":30}'}}]},
+            {"role": "tool", "tool_call_id": "t1", "content": "ok"}]
+    _, out = to_anthropic_messages(msgs, replay=replay)
+    assert out[1] == {"role": "assistant", "content": original}
+
+
+def test_messages_conversion_skips_empty_text_and_non_data_images():
+    """Anthropic은 빈 text 블록을 거부한다 — 빈 조각은 버리고, 블록이 하나도 없는 user 메시지는 보내지 않는다."""
+    msgs = [{"role": "user", "content": [{"type": "text", "text": ""}, {"type": "image_url", "image_url": {"url": "https://x/a.png"}}]},
+            {"role": "user", "content": ""}, {"role": "user", "content": "실제"}]
+    _, out = to_anthropic_messages(msgs, replay=None)
+    assert out == [{"role": "user", "content": [{"type": "text", "text": "실제"}]}]
+
+
+def test_tools_conversion_and_cache_control():
+    out = to_anthropic_tools(TOOLS)
+    assert out[-1] == {"name": "set_volume", "description": "볼륨", "input_schema": TOOLS[0]["function"]["parameters"],
+                       "cache_control": {"type": "ephemeral"}}
+    assert to_anthropic_tools(None) == []
+
+
+def test_build_kwargs_effort_format_temperature():
+    p = _p()
+    kw = p._build_kwargs({"messages": [{"role": "system", "content": "S"}, {"role": "user", "content": "hi"}], "tools": TOOLS,
+                          "max_tokens": 9000, "stream": True}, "jarvis")
+    assert kw["model"] == "claude-haiku-4-5" and kw["max_tokens"] == 1024
+    assert kw["system"] == [{"type": "text", "text": "S", "cache_control": {"type": "ephemeral"}}]
+    assert kw["tool_choice"] == {"type": "auto"} and kw["tools"][0]["name"] == "set_volume"
+    assert kw["output_config"] == {"effort": "medium"}
+    # SDK 1.x는 temperature를 키워드로 받지 않는다(TypeError) — extra_body로 실어 보내고 1.3 → 1.0 클램프
+    assert kw["extra_body"] == {"temperature": 1.0}
+    assert "temperature" not in kw and "thinking" not in kw and "top_p" not in kw and "stream" not in kw
+    schema = {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"], "additionalProperties": False}
+    kw = p._build_kwargs({"messages": [{"role": "user", "content": "x"}], "json_schema": schema, "temperature": 0.3}, "observe")
+    assert kw["output_config"] == {"effort": "low", "format": {"type": "json_schema", "schema": schema}}
+    assert kw["extra_body"] == {"temperature": 0.3} and kw["max_tokens"] == 512
+    assert "system" not in kw and "tools" not in kw and "tool_choice" not in kw
+    assert EFFORT_BY_PURPOSE == {"jarvis": "medium"} or EFFORT_BY_PURPOSE.get("chat") == "low"
+
+
+def test_transform_payload_strips_local_keys_and_marks_purpose():
+    p = _p()
+    out = p.transform_payload({"messages": [], "grammar": "g", "id_slot": 0, "lora": [], "stop": ["x"],
+                               "chat_template_kwargs": {}, "max_tokens": 5}, "chat")
+    assert out == {"messages": [], "max_tokens": 5, "_purpose": "chat"}
+    assert p.requires_key() and p.chat_url() == "https://api.anthropic.com/v1/messages"
+    assert p.model_name() == "claude-haiku-4-5" and p.context_tokens() == 32000
+
+
+def _msg(content_blocks, stop_reason="end_turn", usage=None):
+    blocks = [NS(**b) for b in content_blocks]
+    for b, src in zip(blocks, content_blocks):
+        b.model_dump = (lambda s=src, **kw: {k: v for k, v in s.items() if not (kw.get("exclude_none") and v is None)})
+    u = NS(input_tokens=10, output_tokens=4, cache_read_input_tokens=0, cache_creation_input_tokens=0)
+    if usage: [setattr(u, k, v) for k, v in usage.items()]
+    return NS(content=blocks, stop_reason=stop_reason, usage=u)
+
+
+class _FakeMessages:
+    def __init__(self, responses): self.responses = list(responses); self.calls = []
+    def create(self, **kw):
+        self.calls.append(kw); r = self.responses.pop(0)
+        if isinstance(r, Exception): raise r
+        return r
+
+
+def test_complete_converts_blocks_usage_and_remembers(monkeypatch):
+    msgs = _FakeMessages([_msg([{"type": "thinking", "thinking": "", "signature": "s"}, {"type": "text", "text": "볼륨 "},
+                                {"type": "text", "text": "맞출게"}, {"type": "tool_use", "id": "t9", "name": "set_volume", "input": {"level": 30}}],
+                               stop_reason="tool_use", usage={"cache_read_input_tokens": 500})])
+    p = _p(NS(messages=msgs))
+    r = p.complete({"messages": [{"role": "user", "content": "볼륨"}], "tools": TOOLS, "max_tokens": 100}, "jarvis")
+    m = r["choices"][0]["message"]
+    assert m["content"] == "볼륨 맞출게"
+    assert m["tool_calls"] == [{"id": "t9", "type": "function", "function": {"name": "set_volume", "arguments": '{"level": 30}'}}]
+    assert r["choices"][0]["finish_reason"] == "tool_calls"
+    assert r["usage"] == {"prompt_tokens": 10, "completion_tokens": 4, "cache_read_input_tokens": 500}
+    assert [b["type"] for b in p._replay.lookup(["t9"])] == ["thinking", "text", "text", "tool_use"]
+
+
+def test_replay_blocks_drop_none_fields_and_sdk_only_parsed_output():
+    """SDK model_dump는 citations/caller/toolset_name=None·parsed_output을 싣는다 — 되돌릴 땐 요청 스키마 필드만."""
+    msgs = _FakeMessages([_msg([{"type": "text", "text": "볼륨", "citations": None, "parsed_output": None},
+                                {"type": "tool_use", "id": "t5", "name": "set_volume", "input": {"level": 1}, "caller": None, "toolset_name": None}],
+                               stop_reason="tool_use")])
+    p = _p(NS(messages=msgs))
+    p.complete({"messages": [{"role": "user", "content": "볼륨"}], "tools": TOOLS, "max_tokens": 100}, "jarvis")
+    assert p._replay.lookup(["t5"]) == [{"type": "text", "text": "볼륨"},
+                                        {"type": "tool_use", "id": "t5", "name": "set_volume", "input": {"level": 1}}]
+
+
+def test_complete_refusal_and_max_tokens():
+    p = _p(NS(messages=_FakeMessages([_msg([], stop_reason="refusal"), _msg([{"type": "text", "text": "잘림"}], stop_reason="max_tokens")])))
+    r = p.complete({"messages": [{"role": "user", "content": "x"}], "max_tokens": 5}, "chat")
+    assert r["choices"][0]["finish_reason"] == "refusal" and "답할 수 없어요" in r["choices"][0]["message"]["content"]
+    r = p.complete({"messages": [{"role": "user", "content": "x"}], "max_tokens": 5}, "chat")
+    assert r["choices"][0]["finish_reason"] == "length"
+
+
+def _bad_request(param, message):
+    import anthropic
+    resp = requests.Response(); resp.status_code = 400
+    body = {"type": "error", "error": {"type": "invalid_request_error", "message": message, "param": param}}
+    resp._content = json.dumps(body).encode()
+    return anthropic.BadRequestError(message, response=resp, body=body)
+
+
+def test_effort_ladder_drops_effort_for_models_that_reject_it():
+    msgs = _FakeMessages([_bad_request("output_config.effort", "effort is not supported for this model"),
+                          _msg([{"type": "text", "text": "ok"}])])
+    p = _p(NS(messages=msgs))
+    assert p.complete({"messages": [{"role": "user", "content": "x"}], "max_tokens": 5}, "chat")["choices"][0]["message"]["content"] == "ok"
+    assert "effort" not in msgs.calls[1].get("output_config", {}) and p._effort_unsupported is True
+
+
+def test_format_ladder_drops_format_and_adds_instruction():
+    msgs = _FakeMessages([_bad_request("output_config.format", "format is not supported"),
+                          _msg([{"type": "text", "text": '{"a":"1"}'}])])
+    p = _p(NS(messages=msgs))
+    schema = {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"], "additionalProperties": False}
+    r = p.complete({"messages": [{"role": "system", "content": "S"}, {"role": "user", "content": "x"}], "json_schema": schema, "max_tokens": 5}, "memory")
+    assert r["choices"][0]["message"]["content"] == '{"a":"1"}'
+    assert "format" not in msgs.calls[1]["output_config"] and "JSON 객체만" in msgs.calls[1]["system"][0]["text"]
+
+
+def test_temperature_ladder_drops_sampling_for_models_that_reject_it():
+    """Opus 4.7+·Sonnet 5는 temperature가 실리면 400(param 없이 메시지만) — 빼고 재시도, 인스턴스에 기억."""
+    msgs = _FakeMessages([_bad_request("", "`temperature` is not supported for this model"),
+                          _msg([{"type": "text", "text": "ok"}]), _msg([{"type": "text", "text": "ok2"}])])
+    p = _p(NS(messages=msgs))
+    assert p.complete({"messages": [{"role": "user", "content": "x"}], "max_tokens": 5}, "chat")["choices"][0]["message"]["content"] == "ok"
+    assert "extra_body" in msgs.calls[0] and "extra_body" not in msgs.calls[1] and p._temperature_unsupported is True
+    assert msgs.calls[1]["output_config"] == {"effort": "low"}          # 다른 사다리는 건드리지 않는다
+    p.complete({"messages": [{"role": "user", "content": "y"}], "max_tokens": 5}, "chat")
+    assert "extra_body" not in msgs.calls[2]
+
+
+def test_unrelated_400_propagates_with_message():
+    msgs = _FakeMessages([_bad_request("messages.0", "messages: first message must use the user role")])
+    p = _p(NS(messages=msgs))
+    with pytest.raises(RuntimeError, match="400"):
+        p.complete({"messages": [{"role": "user", "content": "x"}], "max_tokens": 5}, "chat")
+    assert len(msgs.calls) == 1 and not p._effort_unsupported and not p._format_unsupported
+
+
+def test_auth_error_maps_to_unauthorized():
+    import anthropic
+    resp = requests.Response(); resp.status_code = 401; resp._content = b'{"error":{"message":"invalid x-api-key"}}'
+    msgs = _FakeMessages([anthropic.AuthenticationError("bad", response=resp, body=None)])
+    p = _p(NS(messages=msgs))
+    with pytest.raises(base.LLMUnauthorized):
+        p.complete({"messages": [{"role": "user", "content": "x"}], "max_tokens": 5}, "chat")
+
+
+def test_missing_key_raises_unauthorized_without_sdk(monkeypatch):
+    from Core.runtime import secrets
+    monkeypatch.setattr(secrets, "get_api_key", lambda preset: None)
+    p = _p()
+    with pytest.raises(base.LLMUnauthorized):
+        p.complete({"messages": [{"role": "user", "content": "x"}], "max_tokens": 5}, "chat")
+
+
+class _FakeStream:
+    def __init__(self, events, final): self._events = events; self._final = final; self.closed = False
+    def __enter__(self): return self
+    def __exit__(self, *a): self.closed = True; return False
+    def __iter__(self): return iter(self._events)
+    def get_final_message(self): return self._final
+
+
+def test_stream_events_to_deltas():
+    events = [NS(type="message_start"),
+              NS(type="content_block_start", index=0, content_block=NS(type="text")),
+              NS(type="content_block_delta", index=0, delta=NS(type="text_delta", text="안")),
+              NS(type="content_block_delta", index=0, delta=NS(type="text_delta", text="녕")),
+              NS(type="content_block_start", index=1, content_block=NS(type="tool_use", id="t3", name="set_volume")),
+              NS(type="content_block_delta", index=1, delta=NS(type="input_json_delta", partial_json='{"level"')),
+              NS(type="content_block_delta", index=1, delta=NS(type="input_json_delta", partial_json=':30}')),
+              NS(type="message_delta", delta=NS(stop_reason="tool_use"), usage=NS(output_tokens=3)),
+              NS(type="message_stop")]
+    final = _msg([{"type": "text", "text": "안녕"}, {"type": "tool_use", "id": "t3", "name": "set_volume", "input": {"level": 30}}], "tool_use")
+    fake = NS(messages=NS(stream=lambda **kw: _FakeStream(events, final)))
+    p = _p(fake)
+    deltas = list(p.stream({"messages": [{"role": "user", "content": "볼륨"}], "tools": TOOLS, "max_tokens": 50, "stream": True}, "jarvis"))
+    assert deltas[0] == {"content": "안"} and deltas[1] == {"content": "녕"}
+    assert deltas[2] == {"tool_calls": [{"index": 0, "id": "t3", "type": "function", "function": {"name": "set_volume", "arguments": ""}}]}
+    assert deltas[3] == {"tool_calls": [{"index": 0, "function": {"arguments": '{"level"'}}]}
+    assert deltas[-1]["finish_reason"] == "tool_calls" and deltas[-1]["usage"]["prompt_tokens"] == 10
+    assert p._replay.lookup(["t3"]) is not None
+
+
+def test_stream_cancel_closes_quietly():
+    import threading
+    events = [NS(type="content_block_delta", index=0, delta=NS(type="text_delta", text="a")),
+              NS(type="content_block_delta", index=0, delta=NS(type="text_delta", text="b"))]
+    fs = _FakeStream(events, _msg([{"type": "text", "text": "ab"}]))
+    fake = NS(messages=NS(stream=lambda **kw: fs))
+    p = _p(fake); ev = threading.Event(); got = []
+    for d in p.stream({"messages": [{"role": "user", "content": "x"}], "max_tokens": 5, "stream": True}, "chat", cancel=ev):
+        got.append(d); ev.set()
+    assert got == [{"content": "a"}] and fs.closed
+
+
+def test_stream_ladder_catches_400_raised_on_enter():
+    """SDK는 messages.stream()이 아니라 컨텍스트 진입(__enter__)에서 HTTP 요청을 보낸다 — 사다리가 그 400도 잡아야 한다."""
+    class _Rejecting:
+        def __enter__(self): raise _bad_request("output_config.effort", "effort is not supported")
+        def __exit__(self, *a): return False
+    calls = []
+    good = _FakeStream([NS(type="content_block_delta", index=0, delta=NS(type="text_delta", text="ok"))],
+                       _msg([{"type": "text", "text": "ok"}]))
+    def stream(**kw):
+        calls.append(kw); return _Rejecting() if len(calls) == 1 else good
+    p = _p(NS(messages=NS(stream=stream)))
+    deltas = list(p.stream({"messages": [{"role": "user", "content": "x"}], "max_tokens": 5, "stream": True}, "chat"))
+    assert deltas[0] == {"content": "ok"} and deltas[-1]["finish_reason"] == "stop"
+    assert "output_config" not in calls[1] and p._effort_unsupported and good.closed
+
+
+def test_stream_refusal_yields_refusal_text():
+    fs = _FakeStream([NS(type="message_delta", delta=NS(stop_reason="refusal"), usage=NS(output_tokens=0))],
+                     _msg([], stop_reason="refusal"))
+    p = _p(NS(messages=NS(stream=lambda **kw: fs)))
+    deltas = list(p.stream({"messages": [{"role": "user", "content": "x"}], "max_tokens": 5, "stream": True}, "chat"))
+    assert "답할 수 없어요" in deltas[0]["content"] and deltas[-1]["finish_reason"] == "refusal"
+
+
+class _R:
+    def __init__(self, code, payload=None): self.status_code = code; self._payload = payload or {}
+    def json(self): return self._payload
+
+
+def test_health_and_list_models_use_requests_with_anthropic_headers(monkeypatch):
+    p = _p()
+    seen = {}
+    def get(url, headers, timeout): seen.update(url=url, headers=headers); return _R(200, {"data": [{"id": "claude-sonnet-5"}, {"id": "claude-haiku-4-5"}]})
+    from Core.ai.providers import anthropic_native
+    monkeypatch.setattr(anthropic_native.requests, "get", get)
+    assert p.health()["status"] == "ok" and p.list_models() == ["claude-haiku-4-5", "claude-sonnet-5"]
+    assert seen["url"] == "https://api.anthropic.com/v1/models"
+    assert seen["headers"]["x-api-key"] == "k" and seen["headers"]["anthropic-version"] == "2023-06-01"
+    monkeypatch.setattr(anthropic_native.requests, "get", lambda url, headers, timeout: _R(401))
+    assert p.health()["status"] == "unauthorized"
+    with pytest.raises(PermissionError):
+        p.list_models()
+
+
+def test_health_without_key_or_unreachable(monkeypatch):
+    from Core.ai.providers import anthropic_native
+    p = _p()
+    def boom(url, headers, timeout): raise requests.ConnectionError("no route")
+    monkeypatch.setattr(anthropic_native.requests, "get", boom)
+    assert p.health()["status"] == "down"
+    from Core.runtime import secrets
+    monkeypatch.setattr(secrets, "get_api_key", lambda preset: None)
+    assert p.health()["status"] == "unauthorized" and p.headers() == {}
+
+
+def test_manager_import_does_not_load_sdk():
+    import subprocess, sys
+    code = ("import sys; import Core.manager.app; from Core.ai.providers import registry; "
+            "import Core.runtime.server_config as sc; sc._apply({**sc.snapshot(), 'LLM_PROVIDER_MODE':'api','API_PRESET':'anthropic','API_MODEL':'m'}); "
+            "p = registry.active(); p.health(); assert 'anthropic' not in sys.modules, 'SDK loaded in manager path'; "
+            "assert 'Core.ai.llm_handler' not in sys.modules, 'llm_handler loaded in manager path'; "
+            "assert 'transformers' not in sys.modules, 'transformers loaded in manager path'; print('ok')")
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=".")
+    assert out.returncode == 0 and "ok" in out.stdout, out.stderr[-500:]

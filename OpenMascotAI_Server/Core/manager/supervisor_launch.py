@@ -60,7 +60,8 @@ class SupervisorLaunchMixin:
         self._llm_api_hint = ""
         self._api_probe_tick = 0
         env.pop("LLAMA_API_KEY", None)
-        if not api_secrets.get_api_key(server_config.API.PRESET):
+        from Core.ai.providers import presets
+        if not api_secrets.get_api_key(presets.key_preset_for(server_config.API.PRESET)):   # openai_responses는 openai 키 공유
             self._llm_api_hint = "API 키 미설정 — LLM 탭에서 입력하세요"
             logger.warning(f"[LLM] API 모드 — {self._llm_api_hint}")
             self._set_service("llm", "error")

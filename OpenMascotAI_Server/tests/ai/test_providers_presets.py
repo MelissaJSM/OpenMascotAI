@@ -64,7 +64,6 @@ def test_registry_dispatches_by_kind(monkeypatch):
     assert p.name == "openai_compat" and not p.capabilities.own_transport
 
 
-@pytest.mark.skip(reason="Task 5")
 def test_registry_dispatches_anthropic(monkeypatch):
     from Core.runtime import secrets
     monkeypatch.setattr(secrets, "get_api_key", lambda preset: "k")

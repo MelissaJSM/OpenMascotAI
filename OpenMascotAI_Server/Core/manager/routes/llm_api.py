@@ -55,13 +55,9 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         base_url = str((data or {}).get("base_url") or "")
         if not secrets.has_api_key(presets.key_preset_for(preset)):
             return {"ok": False, "models": [], "error": "이 프리셋의 API 키가 없습니다 — 먼저 저장하세요"}
-        provider_cls = None
         if presets.kind_for(preset) == "anthropic":
-            try:
-                from Core.ai.providers.anthropic_native import AnthropicProvider as provider_cls
-            except ImportError:     # Task 5(anthropic_native) 전까지의 임시 폴백 — 모듈이 생기면 제거
-                provider_cls = None
-        if provider_cls is None:
+            from Core.ai.providers.anthropic_native import AnthropicProvider as provider_cls
+        else:
             from Core.ai.providers.openai_compat import OpenAICompatProvider as provider_cls
         provider = provider_cls(preset=preset, base_url=base_url, model="", context_tokens=1)
         try:

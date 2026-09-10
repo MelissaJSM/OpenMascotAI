@@ -71,6 +71,19 @@ def test_start_llm_api_with_key_is_booting(monkeypatch):
     asyncio.run(go())
 
 
+def test_start_llm_api_looks_up_key_by_key_preset(monkeypatch):
+    """openai_responses는 openai 키를 공유한다(프리셋 표 key_preset) — 램프 판정도 그 이름으로 조회해야 한다."""
+    async def go():
+        server_config._apply({"LLM_PROVIDER_MODE": "api", "API_PRESET": "openai_responses", "API_MODEL": "gpt-x"})
+        from Core.runtime import secrets
+        asked = []
+        monkeypatch.setattr(secrets, "get_api_key", lambda preset: asked.append(preset) or "k")
+        sup = await _sup()
+        assert await sup._start_llm_api({}) is True
+        assert asked == ["openai"] and sup.snapshot()["llm"] == "booting"
+    asyncio.run(go())
+
+
 def test_start_locked_skips_llm_process_in_api_mode(monkeypatch):
     async def go():
         _api(monkeypatch)
