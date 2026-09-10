@@ -240,6 +240,8 @@ _TYPED_SENTINELS = {
     "CHARACTER_PROFILE": {"traits": "센티널 특성", "speech": "존댓말"},
     "BACKEND": "cuda",       # 허용값 auto/vulkan/cuda 중 비기본값 — normalize_backend 통과
     "SPLIT_MODE": "row",     # 허용값 layer/row 중 비기본값 — normalize_split_mode 통과
+    "API_PRESET": "gemini",  # 허용값 API_PRESETS 중 비기본값 — normalize_api_preset 통과
+    "LLM_PROVIDER_MODE": "api",  # 허용값 local/api 중 비기본값 — normalize_provider_mode 통과
 }
 _INT_KEYS = frozenset({
     "CONTEXT", "CPU_THREADS", "GPU_LAYERS", "TTS_GPU_INDEX", "FILTER_GPU_INDEX",
@@ -247,6 +249,7 @@ _INT_KEYS = frozenset({
     "OBSERVE_HASH_THRESHOLD", "ASR_GPU_INDEX", "ASR_PORT",
     "OBSERVE_SPEAK_COOLDOWN_SEC", "OBSERVE_SPEAK_MAX_PER_HOUR",
     "OBSERVE_DYNAMIC_PASS_COUNT", "OBSERVE_DYNAMIC_COOLDOWN_SEC",
+    "API_CONTEXT_TOKENS",
 })
 
 

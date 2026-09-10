@@ -135,6 +135,46 @@ class LLM:
     # 기본 켜짐. 꺼지면 도구 없는 순수 대화 경로. 관리 UI '웹 검색 사용' 토글(DB chat_web_tools).
     CHAT_WEB_TOOLS: bool = True
 
+    # LLM 프로바이더 모드(스펙 2026-09-10 llm-api-mode §3-1): local=llama-server, api=외부 OpenAI 호환 API.
+    # 기본은 언제나 local — API는 VRAM 부족 사용자용 보조 모드다(사용자 결정, 재논의 금지).
+    PROVIDER_MODE: str = "local"
+
+
+PROVIDER_MODES = ("local", "api")
+API_PRESETS = ("openai", "gemini", "openrouter", "groq", "custom")
+
+
+def normalize_provider_mode(value) -> str:
+    """'api'만 api, 나머지(None·오타·구버전)는 전부 local."""
+    return "api" if str(value or "").strip().lower() == "api" else "local"
+
+
+def normalize_api_preset(value) -> str:
+    v = str(value or "").strip().lower()
+    return v if v in API_PRESETS else "openai"
+
+
+class API:
+    """외부 LLM API 설정(단일 프로바이더, 스펙 §3-1). 키는 DB가 아니라 Core/runtime/secrets.py에 있다."""
+    PRESET: str = "openai"          # API_PRESETS 중 하나
+    BASE_URL: str = ""              # 빈 값이면 프리셋 기본 URL(providers/presets.py)
+    MODEL: str = ""                 # 모델 ID
+    CONTEXT_TOKENS: int = 128000    # 히스토리 예산 계산용 컨텍스트 크기
+
+
+def is_api_mode() -> bool:
+    return LLM.PROVIDER_MODE == "api"
+
+
+def llm_context_tokens() -> int:
+    """모드에 맞는 컨텍스트 크기 — 히스토리 예산·응답 한도 계산의 단일 출처."""
+    if is_api_mode():
+        return int(API.CONTEXT_TOKENS)
+    try:
+        return int(LLM.CONTEXT)
+    except (TypeError, ValueError):
+        return 4096
+
 class TTS:
     """TTS (Text-to-Speech) 관련 설정.
 
@@ -233,6 +273,10 @@ DB_TO_APPLY = {
     "tts_ref_audio": "TTS_REF_AUDIO_OVERRIDES",
     "memory_enable": "MEMORY_ENABLE",
     "chat_web_tools": "CHAT_WEB_TOOLS",
+    # LLM API 모드(2026-09-10)
+    "llm_provider_mode": "LLM_PROVIDER_MODE", "api_preset": "API_PRESET",
+    "api_base_url": "API_BASE_URL", "api_model": "API_MODEL",
+    "api_context_tokens": "API_CONTEXT_TOKENS",
     "filter_use_gpu": "FILTER_USE_GPU", "filter_gpu_index": "FILTER_GPU_INDEX",
     "character_name": "CHARACTER_NAME", "character_concept": "CHARACTER_CONCEPT",
     "user_name": "USER_NAME", "user_gender": "USER_GENDER",
@@ -351,6 +395,12 @@ def _apply(data: dict):
     LLM.MEMORY_ENABLE = bool(data.get("MEMORY_ENABLE", True))
     # SQLite INTEGER(0/1)·UI bool·문자열 "0" 모두 정규화 — bool("0")은 참이므로 int를 거친다.
     LLM.CHAT_WEB_TOOLS = _as_flag(data.get("CHAT_WEB_TOOLS", True), True)
+    # LLM API 모드 — 기본 local. 프리셋·컨텍스트는 정규화한다(_positive_int는 0 이하를 기본값으로).
+    LLM.PROVIDER_MODE = normalize_provider_mode(data.get("LLM_PROVIDER_MODE", "local"))
+    API.PRESET = normalize_api_preset(data.get("API_PRESET", "openai"))
+    API.BASE_URL = str(data.get("API_BASE_URL", "") or "").strip()
+    API.MODEL = str(data.get("API_MODEL", "") or "").strip()
+    API.CONTEXT_TOKENS = _positive_int(data.get("API_CONTEXT_TOKENS"), 128000)
     LLM.OBSERVE_HASH_THRESHOLD = int(data.get("OBSERVE_HASH_THRESHOLD", 10))
     LLM.OBSERVE_TEMPERATURE = float(data.get("OBSERVE_TEMPERATURE", 0.3))
     LLM.OBSERVE_SPEAK_COOLDOWN_SEC = _positive_int(data.get("OBSERVE_SPEAK_COOLDOWN_SEC"), 180)
@@ -424,6 +474,10 @@ def snapshot() -> dict:
         "CHARACTER_PROFILE": dict(LLM.CHARACTER_PROFILE),
         "MEMORY_ENABLE": LLM.MEMORY_ENABLE,
         "CHAT_WEB_TOOLS": LLM.CHAT_WEB_TOOLS,
+        # LLM API 모드
+        "LLM_PROVIDER_MODE": LLM.PROVIDER_MODE, "API_PRESET": API.PRESET,
+        "API_BASE_URL": API.BASE_URL, "API_MODEL": API.MODEL,
+        "API_CONTEXT_TOKENS": API.CONTEXT_TOKENS,
         "OBSERVE_HASH_THRESHOLD": LLM.OBSERVE_HASH_THRESHOLD,
         "OBSERVE_TEMPERATURE": LLM.OBSERVE_TEMPERATURE,
         "OBSERVE_SPEAK_COOLDOWN_SEC": LLM.OBSERVE_SPEAK_COOLDOWN_SEC,
