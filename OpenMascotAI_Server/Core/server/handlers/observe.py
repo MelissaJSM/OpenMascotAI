@@ -122,19 +122,22 @@ def _frame_meta(data: dict) -> FrameMeta:
 
 
 def _log_gate(client_id: str, decision: Decision, meta: FrameMeta, level: str, since_last,
-              llm_ms=None, speak_ms=None, speak=None, lookup_q=None, note=None, reason=None) -> None:
+              llm_ms=None, speak_ms=None, stream_ms=None, speak=None, lookup_q=None, note=None,
+              reason=None) -> None:
     """틱 로그 한 줄(스펙 2026-09-02 §3-5, 2026-09-08 speak-level §3-4, observe-lookup §3-5) —
     임계값·수다 정도 튜닝 근거. 관찰 호출(llm)과 발화 호출(speak_llm)의 소요는 따로 찍는다 —
-    두 호출의 비용을 나눠 봐야 한다. lookup은 검색어와 메모 결과(yes|no|cached)를 남긴다."""
+    두 호출의 비용을 나눠 봐야 한다. 스트리밍 발화는 speak_llm이 첫 세그먼트까지, stream이 전체
+    소요(스펙 2026-09-10 §3-6; 단발 경로는 '-'). lookup은 검색어와 메모 결과(yes|no|cached)를 남긴다."""
     dist = "-" if decision.distance is None else decision.distance
     proc = meta.process or "-"
     llm = "-" if llm_ms is None else f"{llm_ms:.0f}ms"
     spk_llm = "-" if speak_ms is None else f"{speak_ms:.0f}ms"
+    stream = "-" if stream_ms is None else f"{stream_ms:.0f}ms"
     spk = "-" if speak is None else speak
     since = "-" if since_last is None else f"{since_last:.0f}s"
     logger.info(f"👀 Observe gate[{client_id}]: {decision.action}/{decision.rule} dist={dist} "
                 f"proc={proc} level={level} since_last={since} "
-                f"llm={llm} speak_llm={spk_llm} speak={spk} "
+                f"llm={llm} speak_llm={spk_llm} stream={stream} speak={spk} "
                 f"lookup={lookup_q or '-'} note={note or '-'} reason={reason or '-'}")
 
 
@@ -417,7 +420,10 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
                 return
             utterance = outcome.full_text
             emotion_res = outcome.final_emo
-            cut = outcome.cancelled or outcome.timed_out
+            # 취소·타임아웃·중도 오류 모두 "끝까지 전달되지 않음" — 클라가 chat_end.error를 받는 것과 대칭으로
+            # 로그에도 중단 표식을 붙인다.
+            cut = outcome.cancelled or outcome.timed_out or outcome.error is not None
+            stream_ms = outcome.total_ms  # 전체 소요 — speak_ms(첫 세그먼트까지)와 따로 찍는다(§3-6)
             frame_sent = True             # chat_end가 클라 잠금을 푼다
             speak_tag = f"spoken({len(outcome.emitted)}{',cut' if cut else ''})"
         else:
@@ -458,6 +464,7 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
                 return
             utterance = str(speak_raw).strip()
             cut = False
+            stream_ms = None              # 단발 경로엔 스트림 전체 소요가 없다(로그 '-')
             speak_tag = "spoken"
 
             # [뒤처리] 감정 → TTS → 취소 재확인 → 전송. 마지막 발화 갱신·최근 발화·BackgroundEvent는 아래 공통 블록.
@@ -512,7 +519,7 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
         last_spoken["at"] = time.monotonic()
         last_spoken["text"] = utterance
         stats["spoken"] += 1
-        log("spoken", llm_ms=llm_ms, speak_ms=speak_ms, speak=speak_tag)
+        log("spoken", llm_ms=llm_ms, speak_ms=speak_ms, stream_ms=stream_ms, speak=speak_tag)
         _log_speak_stats(client_id, stats)
         state["recent_utterances"].append(utterance)
         logged_text = f"{utterance}\n{CANCELLED_LOG_MARKER}" if cut else utterance

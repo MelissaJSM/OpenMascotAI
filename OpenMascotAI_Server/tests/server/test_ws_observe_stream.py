@@ -5,6 +5,7 @@
 import asyncio
 import json
 import logging
+import re
 import threading
 from collections import deque
 from types import SimpleNamespace
@@ -78,6 +79,8 @@ def env(tmp_path, monkeypatch):
             if isinstance(p, threading.Event):
                 p.wait(5)
                 continue
+            if isinstance(p, Exception):
+                raise p                     # 스트림 중도 오류(llama-server 끊김 등)
             yield p
 
     monkeypatch.setattr(handlers.observe, "stream_plain_response", fake_stream)
@@ -123,6 +126,10 @@ def test_spoken_streams_segments_and_records(env, caplog):
     assert env.state["speak_stats"] == {"asked": 1, "declined": 0, "spoken": 1}
     assert env.logged == [(handlers.observe.memory.BACKGROUND_EVENT_USER, "오, 코드 짜시네요! 재밌어 보여요.", "happy")]
     assert "speak=spoken(2)" in caplog.text
+    # 소요 로그: speak_llm은 첫 세그먼트까지(값 있음), stream은 전체 소요(§3-6)
+    spoken_line = next(ln for ln in caplog.text.splitlines() if "speak=spoken(2)" in ln)
+    assert re.search(r"speak_llm=\d+ms ", spoken_line) and "speak_llm=- " not in spoken_line
+    assert "stream=" in caplog.text and re.search(r"stream=\d+ms ", spoken_line)
     # 발화 호출 인자: 관찰 슬롯·토큰 상한·문법·취소 토큰
     assert env.speak["id_slot"] == handlers.observe.SLOT_OBSERVE
     assert env.speak["max_response_tokens"] == server_config.LLM.OBSERVE_SPEAK_MAX_TOKENS
@@ -159,6 +166,20 @@ def test_cancel_after_first_sentence_records_emitted_only(env, caplog):
     _run(ws, env, during)
     end = ws.frames("chat_end")[0]
     assert end["error"] == "cancelled" and end["segments"] == 1
+    assert env.state["last_spoken"]["text"] == "첫 문장이에요."
+    assert env.state["speak_stats"]["spoken"] == 1
+    assert env.logged[0][1] == "첫 문장이에요.\n" + segment_stream.CANCELLED_LOG_MARKER
+    assert "speak=spoken(1,cut)" in caplog.text
+
+
+def test_error_after_first_sentence_records_emitted_as_cut(env, caplog):
+    """방출 ≥1 뒤 스트림 오류 — 클라가 chat_end.error를 받는 것과 대칭으로 기록에도 중단 표식."""
+    caplog.set_level(logging.INFO, logger="server.handlers")
+    env.pieces.extend(["첫 문장이에요. ", RuntimeError("boom")])
+    ws = FakeWebSocket()
+    _run(ws, env)
+    end = ws.frames("chat_end")[0]
+    assert end["error"] == "boom" and end["segments"] == 1
     assert env.state["last_spoken"]["text"] == "첫 문장이에요."
     assert env.state["speak_stats"]["spoken"] == 1
     assert env.logged[0][1] == "첫 문장이에요.\n" + segment_stream.CANCELLED_LOG_MARKER
