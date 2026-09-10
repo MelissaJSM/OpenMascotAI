@@ -225,3 +225,15 @@ f526dd0 fix(providers): Anthropic 어댑터 — temperature 미전송·effort/fo
 
 ### 남은 것
 §7 실측 체크리스트 6항목은 사용자(Anthropic 키 보유) 확인이 필요 — 이 세션에서는 수행하지 않았다.
+
+### 8-1. Anthropic 실키 실측(2026-09-10, 사용자 키, 어댑터 경유 `llm_handler` 실제 파이프라인)
+| 모델 | 채팅 | 스트리밍 첫 조각 | 자비스 왕복(set_volume→결과→마무리) | 관찰 JSON(이미지·스키마) | 기억 추출 JSON | 캐시 히트(자비스 2회째) |
+|---|---|---|---|---|---|---|
+| claude-haiku-4-5-20251001 | OK | 0.73s | OK | OK(7키 전부) | OK | cache=6,583 |
+| claude-sonnet-5 | OK | 0.89s | OK | OK | OK | cache=8,736 |
+| claude-opus-5 | OK | 1.32s | OK | OK | OK | cache=8,668 |
+| claude-fable-5-1 | OK | 3.48s | OK | OK | OK | cache=8,668 |
+- effort·format 사다리 경고 0건(Haiku는 시드로 effort 미전송, 나머지는 `effort` 수락). temperature 미전송으로 낭비 요청 없음.
+- 프롬프트 캐싱: 자비스 카탈로그(89개)가 두 번째 요청부터 8.6k 토큰 캐시 읽기 — 입력 과금의 대부분이 캐시 단가로 내려간다.
+- Fable 5.1은 사고가 항상 켜져 있어 첫 소리까지 3~4초, 응답 지연 9~10초 — 실시간 마스코트에는 Haiku 4.5·Sonnet 5 권장(§5 안내와 일치).
+- 실측 스크립트: 세션 스크래치 `anthropic_probe.py`(모델 인자로 재실행 가능).
