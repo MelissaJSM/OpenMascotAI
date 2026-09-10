@@ -25,23 +25,26 @@ API 모드에서도 컨셉 자동 생성이 되게 한다.
 
 ### 2-1. 위치·모양
 모니터링 탭 상단 카드, 로컬/API 세그먼트 토글 오른쪽에 `<button id="mon-low-vram">저사양</button>`.
-툴팁: "TTS를 CPU로, 감정분석을 CPU로, 음성인식을 끕니다. 설정 적용을 눌러야 반영됩니다."
+툴팁: "TTS를 CPU로(꺼져 있으면 그대로), 감정분석을 CPU로, 음성인식을 끕니다. 설정 적용을 눌러야 반영됩니다."
 
 ### 2-2. 동작
-1. 클릭 → (5의 dryRun 검사 뒤) `confirm("TTS→CPU, 감정분석→CPU, 음성인식 끄기로 바꿉니다. 설정 적용을 누르면
-   반영됩니다. 계속할까요?")`.
+1. 클릭 → (5의 dryRun 검사 뒤) `confirm("TTS→CPU, 감정분석→CPU, 음성인식 끄기로 바꿉니다(TTS가 꺼져 있으면 그대로).
+   설정 적용을 누르면 반영됩니다. 계속할까요?")`.
 2. 확인 → `window.dispatchEvent(new CustomEvent("oma:apply-low-vram-preset", { detail: { dryRun: false, changed: 0 } }))`.
    탭끼리는 import하지 않는 기존 관례대로 window 이벤트로 넘긴다.
 3. 구독:
-   - `tabs/ttsfilter.js`: `setTtsMode(2)`(CPU 강제) + `setRadio("tf-filter-use", false)`.
+   - `tabs/ttsfilter.js`: TTS가 GPU(1)면 `setTtsMode(2)`(CPU로); 꺼짐(0)은 유지 — 꺼짐은 이미 CPU보다 낮은
+     상태라 되살리지 않는다(리뷰 결정 2026-09-10). + `setRadio("tf-filter-use", false)`.
    - `tabs/asr.js`: `setRadio("asr-enable", false)`.
-   폼만 바꾼다. 서버 호출·저장은 하지 않는다.
+   폼만 바꾼다. 서버 호출·저장은 하지 않는다. 라디오를 프로그램적으로 바꾸면 change 이벤트가 오지 않으므로 각 탭이
+   종속 그룹 동기화(`updateTtsUiState`·`syncFilterGpuSlots`·`updateAsrUiState`)를 명시로 부른다.
 4. 기존 dirty 폴링(1초)이 `collectConfig()` 변화를 감지해 "설정 적용" 버튼을 강조한다. 사용자가 적용을 누르면
    평소처럼 저장·재시작으로 반영된다.
 5. "이미 저사양" 판정: 이벤트 `detail`은 `{ dryRun: bool, changed: 0 }`이고 디스패치는 동기라 핸들러가 `detail.changed`를
-   채울 수 있다. 각 탭은 자기 값이 목표와 다를 때만 `changed += 1`하고, `dryRun`이 아니면 실제로 바꾼다.
-   monitoring.js는 먼저 `dryRun: true`로 쏴서 `changed === 0`이면 확인창 없이 System 로그에 "이미 저사양 설정입니다"
-   한 줄을 남기고 끝낸다. 0이 아니면 1의 확인창 → 2의 실제 디스패치 순서다.
+   채울 수 있다. 각 탭은 자기 값이 목표와 다를 때만(TTS는 GPU일 때만 — 꺼짐은 목표 충족으로 본다) `changed += 1`하고,
+   `dryRun`이 아니면 실제로 바꾼다. monitoring.js는 먼저 `dryRun: true`로 쏴서 `changed === 0`이면 확인창 없이 System
+   로그에 "이미 저사양 설정입니다 (TTS CPU 또는 끄기 · 감정분석 CPU · 음성인식 끄기)" 한 줄을 남기고 끝낸다.
+   0이 아니면 1의 확인창 → 2의 실제 디스패치 순서다.
 6. 로컬·API 모드 무관하게 같은 동작. 서버 실행 중에도 누를 수 있다(폼만 바뀐다).
 
 ### 2-3. 테스트

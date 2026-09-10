@@ -436,14 +436,27 @@ def test_phase4_vram_estimate_ui_contracts():
 
 
 def test_phase4_low_vram_preset_contracts():
-    """4차 §2: 저사양 버튼 — dryRun 선검사 → 확인창 → 세 탭 폼 변경(서버 호출 없음)."""
+    """4차 §2: 저사양 버튼 — dryRun 선검사 → 확인창 → 세 탭 폼 변경(서버 호출 없음).
+    TTS는 GPU일 때만 CPU로(꺼짐 유지). 프로그램적 변경 뒤 종속 그룹 동기화. llm.js는 실제 적용에만 재조회."""
     mon = _read("tabs/monitoring.js")
     assert 'id="mon-low-vram"' in mon and '"oma:apply-low-vram-preset"' in mon
-    assert "dryRun: true" in mon and "dryRun: false" in mon and "이미 저사양 설정입니다" in mon
-    assert "TTS→CPU, 감정분석→CPU, 음성인식 끄기로 바꿉니다" in mon
-    assert "api." not in mon.split("mon-low-vram")[1].split("addEventListener")[1][:600], "버튼 핸들러는 서버를 부르지 않는다"
+    assert "이미 저사양 설정입니다 (TTS CPU 또는 끄기 · 감정분석 CPU · 음성인식 끄기)" in mon
+    assert "TTS→CPU, 감정분석→CPU, 음성인식 끄기로 바꿉니다(TTS가 꺼져 있으면 그대로)" in mon
+    assert 'title="TTS를 CPU로(꺼져 있으면 그대로), 감정분석을 CPU로, 음성인식을 끕니다.' in mon
+    # 버튼 핸들러 본문만 잘라 본다 — 핸들러 등록부터 바로 다음 등록(mon-sys-clear)까지
+    start = mon.index('getElementById("mon-low-vram")')
+    handler = mon[start:mon.index('getElementById("mon-sys-clear")', start)]
+    assert "api." not in handler and "fetch(" not in handler, "버튼 핸들러는 서버를 부르지 않는다"
+    assert "dryRun: true" in handler and "dryRun: false" in handler and "window.confirm(" in handler
+    assert "probe.detail.changed === 0" in handler
     tf = _read("tabs/ttsfilter.js")
     assert '"oma:apply-low-vram-preset"' in tf and "setTtsMode(2)" in tf and 'setRadio("tf-filter-use", false)' in tf
     assert "e.detail.changed" in tf
+    assert "currentTtsMode() === 1" in tf and "currentTtsMode() !== 2" not in tf, "TTS는 GPU일 때만 CPU로 — 꺼짐은 유지"
+    assert "{ setTtsMode(2); updateTtsUiState(); }" in tf
+    assert '{ setRadio("tf-filter-use", false); syncFilterGpuSlots(); }' in tf
     asr = _read("tabs/asr.js")
     assert '"oma:apply-low-vram-preset"' in asr and 'setRadio("asr-enable", false)' in asr and "e.detail.changed" in asr
+    assert '{ setRadio("asr-enable", false); updateAsrUiState(); }' in asr
+    llm = _read("tabs/llm.js")
+    assert "!e.detail.dryRun" in llm, "llm.js: dryRun 프로브는 예상 VRAM 재조회를 부르지 않는다"

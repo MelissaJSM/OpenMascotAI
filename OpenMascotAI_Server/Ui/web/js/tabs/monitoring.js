@@ -49,7 +49,7 @@ export function init(state) {
         <button id="mon-mode-local" class="active">로컬</button>
         <button id="mon-mode-api">API</button>
       </div>
-      <button id="mon-low-vram" title="TTS를 CPU로, 감정분석을 CPU로, 음성인식을 끕니다. 설정 적용을 눌러야 반영됩니다.">저사양</button>
+      <button id="mon-low-vram" title="TTS를 CPU로(꺼져 있으면 그대로), 감정분석을 CPU로, 음성인식을 끕니다. 설정 적용을 눌러야 반영됩니다.">저사양</button>
     </div>
     <div class="card">
       <div class="row card-head"><h3>System 로그</h3><button id="mon-sys-clear">삭제</button></div>
@@ -114,14 +114,15 @@ export function init(state) {
   // 탭끼리는 import하지 않으므로 window 이벤트로 넘기고, 동기 디스패치라 detail.changed를 핸들러가 채운다.
   // dryRun으로 먼저 "바뀔 게 있나"를 세어 이미 저사양이면 확인창 없이 로그만 남긴다. llm.js도 같은 이벤트를
   // 구독해(dryRun이 아니면) 예상 VRAM을 다시 조회한다 — 이름·detail 계약을 바꾸면 그쪽도 함께 봐야 한다.
+  // TTS는 GPU일 때만 CPU로 바꾸고 꺼짐은 그대로 둔다(ttsfilter.js가 판정) — 문구도 그 취지.
   document.getElementById("mon-low-vram").addEventListener("click", () => {
     const probe = new CustomEvent("oma:apply-low-vram-preset", { detail: { dryRun: true, changed: 0 } });
     window.dispatchEvent(probe);
     if (probe.detail.changed === 0) {
-      appendLog({ channel: "system", css: "log-info", message: "이미 저사양 설정입니다 (TTS CPU · 감정분석 CPU · 음성인식 끄기)" });
+      appendLog({ channel: "system", css: "log-info", message: "이미 저사양 설정입니다 (TTS CPU 또는 끄기 · 감정분석 CPU · 음성인식 끄기)" });
       return;
     }
-    if (!window.confirm("TTS→CPU, 감정분석→CPU, 음성인식 끄기로 바꿉니다. 설정 적용을 누르면 반영됩니다. 계속할까요?")) return;
+    if (!window.confirm("TTS→CPU, 감정분석→CPU, 음성인식 끄기로 바꿉니다(TTS가 꺼져 있으면 그대로). 설정 적용을 누르면 반영됩니다. 계속할까요?")) return;
     window.dispatchEvent(new CustomEvent("oma:apply-low-vram-preset", { detail: { dryRun: false, changed: 0 } }));
     appendLog({ channel: "system", css: "log-info", message: "저사양 프리셋을 적용했습니다 — 설정 적용을 누르면 반영됩니다" });
   });

@@ -16,7 +16,7 @@
 //   · 웹 검색 사용(CHAT_WEB_TOOLS, 기본 네) — 일반 채팅에서 모델이 web_search/read_webpage 도구를
 //     스스로 부를지. 아니오면 도구 없는 순수 대화. (검색분류 ONNX 라우터는 2026-09-02 퇴역)
 //   · 저사양 프리셋(4차 §2) — 모니터링 탭 버튼이 window 이벤트 oma:apply-low-vram-preset로 알리면
-//     TTS→CPU(2)·감정분석→CPU로 폼만 바꾼다(detail.dryRun이면 세기만, detail.changed에 누적).
+//     TTS GPU→CPU(2, 꺼짐은 유지)·감정분석→CPU로 폼만 바꾼다(detail.dryRun이면 세기만, detail.changed에 누적).
 //   · 보조 GPU 슬롯은 ttsfilter/aux_gpu.js, 참조 음성은 ttsfilter/ref_audio.js,
 //     라디오/셀렉트 소형 유틸은 ttsfilter/util.js (하위 모듈; UI·동작 불변)
 // ──────────────────────────────────────────────────────────────────────────────
@@ -122,11 +122,12 @@ export function init(state) {
   // 거부된 뒤에도 LLM 탭·모니터링 토글과 같은 모드를 보여야 혼동이 없다. 저장 모드는 "(아직 적용 전)" 판정에만 쓴다.
   window.addEventListener("oma:provider-mode-view", (e) => applyApiNote(e.detail.mode, savedProviderMode));
   // 저사양 프리셋(스펙 4차 §2, 모니터링 탭 버튼): dryRun이면 바뀔 항목만 센다, 아니면 실제로 바꾼다.
+  // TTS는 GPU(1)일 때만 CPU(2)로 — 꺼짐(0)은 이미 CPU보다 낮은 상태라 그대로 둔다(리뷰 결정 2026-09-10).
   // 라디오를 프로그램적으로 바꾸면 change 이벤트가 오지 않으므로 종속 그룹(언어·GPU 슬롯)을 명시 동기화한다.
   // 저장·재시작은 여기서 하지 않는다 — 폼만 바뀌고 dirty 폴링(1초)이 "설정 적용"을 강조한다.
   window.addEventListener("oma:apply-low-vram-preset", (e) => {
     if (!e.detail) return;              // detail 없는 디스패치는 계약 밖 — 세지도 바꾸지도 않는다
-    if (currentTtsMode() !== 2) {
+    if (currentTtsMode() === 1) {
       e.detail.changed = (e.detail.changed || 0) + 1;
       if (!e.detail.dryRun) { setTtsMode(2); updateTtsUiState(); }
     }
