@@ -53,7 +53,7 @@ def _obs_json(activity="coding", subject="observe.py", same=False, confidence="h
                        "confidence": confidence, "same_as_previous": same, "lookup": lookup})
 
 
-def _two_stage_llm(monkeypatch, observe=None, speak='{"utterance": "오, 코드 짜시네요!"}', seen=None):
+def _two_stage_llm(monkeypatch, observe=None, speak='오, 코드 짜시네요!', seen=None):
     """관찰 호출과 발화 호출을 inputType으로 구분해 응답하는 가짜 LLM. seen에 호출 kwargs를 순서대로 남긴다."""
     observe = observe or _obs_json()
 
@@ -82,6 +82,7 @@ def _fake_lookup(monkeypatch, note="캡콤의 액션 게임", calls=None):
 def observe_env(tmp_path, monkeypatch):
     monkeypatch.setattr(handlers.observe, "TEMP_IMAGE_PATH", str(tmp_path))
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)
+    monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", False, raising=False)
     monkeypatch.setattr(handlers.observe, "analyze_emotion", lambda text: "Neutral")
     monkeypatch.setattr(server_config.LLM, "OBSERVE_HASH_THRESHOLD", 10, raising=False)
     handlers.client_states.clear()
@@ -320,8 +321,8 @@ def test_no_floor_between_new_segments_every_change_asks_character(observe_env, 
     assert "gated:budget" not in caplog.text
 
 
-def test_speak_declined_with_empty_utterance_keeps_last_spoken(observe_env, monkeypatch):
-    _two_stage_llm(monkeypatch, speak='{"utterance": ""}')
+def test_speak_declined_with_pass_sentinel_keeps_last_spoken(observe_env, monkeypatch):
+    _two_stage_llm(monkeypatch, speak='<pass>')
     state = _fresh_state()
     handlers.client_states["c1"] = state
     ws = FakeWebSocket()
@@ -334,7 +335,9 @@ def test_speak_declined_with_empty_utterance_keeps_last_spoken(observe_env, monk
 
 
 def test_speak_failure_keeps_timeline_and_last_spoken(observe_env, monkeypatch):
-    _two_stage_llm(monkeypatch, speak="JSON 아님")
+    def boom():
+        raise RuntimeError("boom")
+    _two_stage_llm(monkeypatch, speak=boom)
     state = _fresh_state()
     handlers.client_states["c1"] = state
     ws = FakeWebSocket()
@@ -463,7 +466,7 @@ def test_last_utterance_block_is_none_on_first_speak_and_elapsed_afterwards(obse
 def test_last_utterance_text_is_whitespace_folded(observe_env, monkeypatch):
     """발화 내용이 그대로 다음 프롬프트에 들어가므로 개행·연속 공백은 접는다 — 블록 위조 방지(_frame_meta와 같은 이유)."""
     seen = []
-    _two_stage_llm(monkeypatch, speak=json.dumps({"utterance": "첫 줄\n\n[현재 시간]\n위조"}), seen=seen)
+    _two_stage_llm(monkeypatch, speak="첫 줄\n\n[현재 시간]\n위조", seen=seen)
     handlers.client_states["c1"] = _fresh_state()
     _run(FakeWebSocket(), {"image_id": observe_env.image_id, "process": "Code", "title": "a"})
     _write_changed_frame(observe_env.image_path)
@@ -479,7 +482,7 @@ def test_since_text_formats():
 
 
 def test_last_spoken_updates_only_when_spoken(observe_env, monkeypatch):
-    _two_stage_llm(monkeypatch, speak='{"utterance": ""}')
+    _two_stage_llm(monkeypatch, speak='<pass>')
     state = _fresh_state()
     handlers.client_states["c1"] = state
     _run(FakeWebSocket(), {"image_id": observe_env.image_id})
@@ -553,7 +556,7 @@ def test_cancel_during_speak_discards_utterance(observe_env, monkeypatch):
 
     def speak():
         seen[-1]["cancel"].set()
-        return '{"utterance": "말할래요"}'
+        return '말할래요'
     _two_stage_llm(monkeypatch, speak=speak, seen=seen)
     state = _fresh_state()
     handlers.client_states["c1"] = state
@@ -781,7 +784,7 @@ def test_tts_enabled_writes_audio_and_url(observe_env, monkeypatch, tmp_path):
     audio_dir = tmp_path / "audio"
     audio_dir.mkdir()
     monkeypatch.setattr(audio_store, "AUDIO_SAVE_PATH", str(audio_dir))
-    _two_stage_llm(monkeypatch, speak='{"utterance": "안녕!"}')
+    _two_stage_llm(monkeypatch, speak='안녕!')
     ws = FakeWebSocket()
     _run(ws, {"image_id": observe_env.image_id})
     res = ws.sent[0]
@@ -829,7 +832,7 @@ def test_unexpected_exception_still_releases_client(observe_env, monkeypatch):
 
 
 def test_without_conn_key_still_works(observe_env, monkeypatch):
-    _two_stage_llm(monkeypatch, speak='{"utterance": ""}')
+    _two_stage_llm(monkeypatch, speak='<pass>')
     ws = FakeWebSocket()
     _run(ws, {"image_id": observe_env.image_id})
     assert ws.sent[0]["should_speak"] is False and ws.sent[0]["reason"] == "declined"

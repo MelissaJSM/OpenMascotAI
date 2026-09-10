@@ -126,7 +126,7 @@ def test_observe_speak_writes_background_event(observe_env, monkeypatch):
         if kw["inputType"] == OBSERVE:
             return json.dumps({"evidence": "e", "app": "Code", "activity": "coding", "subject": "x",
                                "confidence": "high", "same_as_previous": False})
-        return json.dumps({"utterance": "그 코드 재밌어 보여요!"})
+        return "그 코드 재밌어 보여요!"          # 발화는 평문(스펙 2026-09-10 §3-6)
     monkeypatch.setattr(handlers.observe, "generate_llm_response", fake_llm)
 
     ws = FakeWebSocket()
@@ -147,7 +147,7 @@ def test_observe_silent_writes_nothing(observe_env, monkeypatch):
         if kw["inputType"] == OBSERVE:
             return json.dumps({"evidence": "e", "app": "Code", "activity": "coding", "subject": "x",
                                "confidence": "high", "same_as_previous": False})
-        return json.dumps({"utterance": ""})
+        return "<pass>"                       # 침묵 센티널(스펙 2026-09-10 §3-6)
     monkeypatch.setattr(handlers.observe, "generate_llm_response", fake_llm)
 
     ws = FakeWebSocket()

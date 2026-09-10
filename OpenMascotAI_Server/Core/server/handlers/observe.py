@@ -24,7 +24,7 @@ import Core.ai.memory as memory
 import Core.runtime.server_config as server_config
 from Core.ai.emotion_analyzer import analyze_emotion
 from Core.ai.llm_handler import generate_llm_response, InputTypeValue, LLMCancelled
-from Core.ai.llm_prompts import SPEAK_LEVELS
+from Core.ai.llm_prompts import SPEAK_LEVELS, SPEAK_PASS, is_speak_pass
 from Core.ai.tts_client import text_to_speech
 from Core.server.audio_store import TEMP_IMAGE_PATH, store_wav
 from Core.server.connection import client_states
@@ -388,6 +388,13 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
             _log_speak_stats(client_id, stats)
             await reply_superseded()
             return
+        except Exception as e:
+            # 발화 호출이 죽어도 틱은 error:speak로 끝나고 타임라인·마지막 발화는 유지된다.
+            logger.warning(f"⚠️ Observe: 발화 LLM 실패 ({e}). 발화 생략, 마지막 발화 미갱신.")
+            log("error:speak", llm_ms=llm_ms, speak_ms=speak_ms, speak="asked")
+            _log_speak_stats(client_id, stats)
+            await reply_noop("error:speak")
+            return
         speak_ms = (time.perf_counter() - speak_started) * 1000.0
         if cancel_ev.is_set():
             logger.info(f"👀 Observe[{client_id}]: 사용자 chat에 양보 — 발화 결과 폐기")
@@ -395,20 +402,14 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
             await reply_superseded()
             return
 
-        speak_res = _parse_json_object(speak_raw)
-        if speak_res is None:
-            logger.warning(f"⚠️ Observe: 발화 JSON 파싱 실패. 발화 생략. Raw: {str(speak_raw)[:80]}")
-            log("error:speak", llm_ms=llm_ms, speak_ms=speak_ms, speak="asked")
-            _log_speak_stats(client_id, stats)
-            await reply_noop("error:speak")
-            return
-        utterance = str(speak_res.get("utterance") or "").strip()
-        if not utterance:
+        # 발화 결과는 평문 또는 `<pass>` 센티널(grammar 강제, 스펙 2026-09-10 §3-6) — JSON 파싱 없음.
+        if is_speak_pass(speak_raw):
             stats["declined"] += 1
             log("declined", llm_ms=llm_ms, speak_ms=speak_ms, speak="declined")
             _log_speak_stats(client_id, stats)
             await reply_noop("declined")
             return
+        utterance = str(speak_raw).strip()
 
         # [뒤처리] 감정 → TTS → 취소 재확인 → 마지막 발화 갱신·로그 → 전송 → 최근 발화 → BackgroundEvent.
         # 마지막 발화 갱신을 TTS 뒤로 미루는 이유: TTS가 도는 동안 사용자가 말을 걸면 이 발화는 버려지므로
