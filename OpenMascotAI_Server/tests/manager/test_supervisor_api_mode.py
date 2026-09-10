@@ -198,3 +198,31 @@ def test_local_probe_path_unchanged(monkeypatch):
         await sup._probe_llm_any(None, "http://llm/health", sup._generation)
         assert hit == ["http://llm/health"]
     asyncio.run(go())
+
+
+def test_stop_locked_keeps_llama_port_in_api_mode(monkeypatch):
+    """API 모드에선 LLAMA_PORT가 우리 것이 아니다 — 정지 시 그 포트를 쓰는 무관한 프로세스를 죽이지 않는다."""
+    async def go():
+        _api(monkeypatch)
+        sup = await _sup()
+        freed = []
+        for mod in ("Core.manager.supervisor", "Core.manager.managed_process",
+                    "Core.manager.supervisor_launch"):
+            monkeypatch.setattr(f"{mod}.force_free_port", lambda port, retries=2: freed.append(port) or True)
+        await sup._stop_locked()
+        assert server_config.PORTS.LLAMA_PORT not in freed
+        assert server_config.PORTS.TTS_PORT in freed          # 다른 포트 정리는 그대로
+    asyncio.run(go())
+
+
+def test_stop_locked_frees_llama_port_in_local_mode(monkeypatch):
+    async def go():
+        server_config._apply({"LLM_PROVIDER_MODE": "local"})
+        sup = await _sup()
+        freed = []
+        for mod in ("Core.manager.supervisor", "Core.manager.managed_process",
+                    "Core.manager.supervisor_launch"):
+            monkeypatch.setattr(f"{mod}.force_free_port", lambda port, retries=2: freed.append(port) or True)
+        await sup._stop_locked()
+        assert server_config.PORTS.LLAMA_PORT in freed
+    asyncio.run(go())

@@ -28,7 +28,10 @@ def build_router(ctx: ManagerContext) -> APIRouter:
             raise HTTPException(400, f"알 수 없는 프리셋: {preset}")
         if not key:
             raise HTTPException(400, "API 키가 비어 있습니다")
-        await asyncio.to_thread(secrets.set_api_key, preset, key)
+        try:
+            await asyncio.to_thread(secrets.set_api_key, preset, key)
+        except ValueError as e:         # 공백·개행·제어문자
+            raise HTTPException(400, str(e))
         return {"ok": True, "preset": preset, "hint": secrets.mask(key)}
 
     @router.delete("/api/llm/api-key")
@@ -44,7 +47,9 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         """폼의 프리셋·base_url(아직 저장 전일 수 있다)과 저장된 키로 GET /models. 실패는 500이 아니라 ok=False.
         openai_compat은 requests를 끌어오므로 지연 import (기동 지연 로딩 원칙)."""
         from Core.ai.providers.openai_compat import OpenAICompatProvider
-        preset = server_config.normalize_api_preset((data or {}).get("preset"))
+        preset = str((data or {}).get("preset") or "").strip().lower()
+        if preset not in server_config.API_PRESETS:      # PUT/DELETE와 같은 거부 — 조용히 openai로 바꾸지 않는다
+            raise HTTPException(400, f"알 수 없는 프리셋: {preset}")
         base_url = str((data or {}).get("base_url") or "")
         if not secrets.has_api_key(preset):
             return {"ok": False, "models": [], "error": "이 프리셋의 API 키가 없습니다 — 먼저 저장하세요"}

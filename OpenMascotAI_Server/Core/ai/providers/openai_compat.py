@@ -78,13 +78,21 @@ def _parse_error(err: Exception) -> dict:
     if not isinstance(body, dict):
         return empty
     inner = body.get("error")
+    if isinstance(inner, str):          # LM Studio식 {"error": "<문자열>"} — 메시지만 있다
+        return {**empty, "message": inner}
     if not isinstance(inner, dict):
         return empty
     return {k: str(inner.get(k) or "") for k in empty}
 
 
+def _param_root(info: dict) -> str:
+    """오류 param의 최상위 이름 — 'stream_options.include_usage' → 'stream_options',
+    'response_format.json_schema.schema' → 'response_format'."""
+    return info["param"].split(".")[0]
+
+
 def _is_schema_error(info: dict) -> bool:
-    if info["param"].startswith("response_format"):
+    if _param_root(info) == "response_format":
         return True
     msg = info["message"].lower()
     return any(w in msg for w in _SCHEMA_ERROR_WORDS)
@@ -92,7 +100,7 @@ def _is_schema_error(info: dict) -> bool:
 
 def _unsupported_param(info: dict) -> str:
     """unsupported_parameter 오류가 가리키는 파라미터명(없으면 빈 문자열)."""
-    param = info["param"]
+    param = _param_root(info)
     if info["code"] == "unsupported_parameter" and param:
         return param
     msg = info["message"].lower()

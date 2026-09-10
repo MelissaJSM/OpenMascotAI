@@ -145,8 +145,9 @@ API_PRESETS = ("openai", "gemini", "openrouter", "groq", "custom")
 
 
 def normalize_provider_mode(value) -> str:
-    """'api'만 api, 나머지(None·오타·구버전)는 전부 local."""
-    return "api" if str(value or "").strip().lower() == "api" else "local"
+    """PROVIDER_MODES에 있는 값만 통과, 나머지(None·오타·구버전)는 전부 local."""
+    v = str(value or "").strip().lower()
+    return v if v in PROVIDER_MODES else "local"
 
 
 def normalize_api_preset(value) -> str:
@@ -169,7 +170,10 @@ def is_api_mode() -> bool:
 def llm_context_tokens() -> int:
     """모드에 맞는 컨텍스트 크기 — 히스토리 예산·응답 한도 계산의 단일 출처."""
     if is_api_mode():
-        return int(API.CONTEXT_TOKENS)
+        try:
+            return int(API.CONTEXT_TOKENS)
+        except (TypeError, ValueError):
+            return 128000
     try:
         return int(LLM.CONTEXT)
     except (TypeError, ValueError):

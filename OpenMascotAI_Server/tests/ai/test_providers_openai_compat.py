@@ -261,3 +261,24 @@ def test_list_models_non_json_body_raises_hint(monkeypatch):
         _p().list_models()
     monkeypatch.setattr(openai_compat.requests, "get", lambda url, headers, timeout: _Resp(200, raw="[1, 2]"))
     assert _p().list_models() == []                                     # dict가 아닌 JSON은 빈 목록
+
+
+def test_string_error_body_steps_schema_ladder():
+    """LM Studio식 {"error": "<문자열>"} 본문도 메시지로 읽는다."""
+    p = _p()
+    first = p.transform_payload(_local_payload(json_schema=SCHEMA), base.PURPOSE_OBSERVE)
+    err = _http400({"error": "Unsupported response_format type 'json_schema'"})
+    second = p.retry_payload(err, first)
+    assert second is not None and second["response_format"] == {"type": "json_object"}
+    assert p._schema_rung == 1
+
+
+def test_dotted_param_matches_top_level_name():
+    """param이 'stream_options.include_usage'처럼 하위 경로여도 최상위 이름으로 분기한다."""
+    p = _p()
+    first = p.transform_payload(_local_payload(stream=True), base.PURPOSE_CHAT)
+    err = _http400({"error": {"code": "unsupported_parameter", "param": "stream_options.include_usage",
+                              "message": "Unrecognized request argument supplied"}})
+    retry = p.retry_payload(err, first)
+    assert retry is not None and "stream_options" not in retry
+    assert p._no_stream_options is True and p._reasoning_profile is False

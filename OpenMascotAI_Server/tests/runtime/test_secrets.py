@@ -86,3 +86,12 @@ def test_save_failure_does_not_poison_cache(store, monkeypatch):
 
     assert sec.get_api_key("a") == "old"
     assert not os.path.exists(str(store) + ".tmp")
+
+
+def test_rejects_key_with_whitespace_or_control_chars(store):
+    """개행이 든 키는 requests가 InvalidHeader로 헤더 값(=키)을 오류 메시지에 되비춘다 — 저장 단계에서 막는다."""
+    for bad in ("sk-a\nb", "sk-a b", "sk-a\tb", "sk-a\x7fb", "sk-\x01b"):
+        with pytest.raises(ValueError):
+            sec.set_api_key("openai", bad)
+    assert sec.get_api_key("openai") is None
+    assert not store.exists()

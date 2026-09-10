@@ -415,7 +415,7 @@ class SupervisorLaunchMixin:
             self._set_overall("오류 발생")
             await self._error_teardown_locked()
             return False
-        server_bin = decision.binary   # LLM과 같은 백엔드·프리빌드 재사용
+        server_bin = decision.binary   # LLM 결정(로컬 모드) 또는 ASR 독자 결정(API 모드)의 바이너리
 
         model_path, mmproj_path = asr_core.model_paths(server_config.ASR.ASR_MODEL)
         if not (os.path.exists(model_path) and os.path.exists(mmproj_path)):
@@ -441,7 +441,7 @@ class SupervisorLaunchMixin:
 
     def _asr_env(self, env_base: dict, decision: BackendDecision,
                  server_bin: ServerBinary) -> dict:
-        """ASR 기동 env — LLM과 같은 백엔드의 가시성 규칙을 ASR 지정 GPU에 적용한다.
+        """ASR 기동 env — 결정된 백엔드(로컬은 LLM과 공유, API 모드는 ASR 독자 결정)의 가시성 규칙을 ASR 지정 GPU에 적용한다.
 
         지정 GPU를 그 백엔드로 쓸 수 없으면(비NVIDIA/UUID 없음/목록에 없음) 경고만
         남기고 가시성 제한 없이(기본 GPU) 기동한다 — ASR 때문에 전체 기동을 막지 않는다.

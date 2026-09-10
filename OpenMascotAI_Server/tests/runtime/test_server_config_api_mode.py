@@ -63,3 +63,9 @@ def test_db_to_apply_has_api_columns():
                      "api_base_url": "API_BASE_URL", "api_model": "API_MODEL",
                      "api_context_tokens": "API_CONTEXT_TOKENS"}.items():
         assert server_config.DB_TO_APPLY[col] == key
+
+
+def test_llm_context_tokens_guards_bad_api_value(monkeypatch):
+    server_config._apply({"CONTEXT": 12288, "LLM_PROVIDER_MODE": "api"})
+    monkeypatch.setattr(server_config.API, "CONTEXT_TOKENS", "abc")
+    assert server_config.llm_context_tokens() == 128000

@@ -385,7 +385,10 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
         # 않아 재기동 시 충돌이 남았다 — 기동 시 검사 대상(_check_and_free_startup_ports가
         # 무조건 포함)과 대칭을 맞춘다.
         await asyncio.to_thread(force_free_port, server_config.PORTS.AUDIO_SERVER_PORT, 2)
-        await self.procs["llm"].stop(server_config.PORTS.LLAMA_PORT, timeout)
+        # API 모드에선 llm 프로세스를 띄운 적이 없고 LLAMA_PORT도 우리 것이 아니다 — 포트 강제
+        # 해제(port=0이면 생략)를 건너뛰어 그 포트를 쓰는 무관한 프로세스를 죽이지 않는다.
+        llm_port = 0 if server_config.is_api_mode() else server_config.PORTS.LLAMA_PORT
+        await self.procs["llm"].stop(llm_port, timeout)
         await self.procs["tts"].stop(server_config.PORTS.TTS_PORT, timeout)
         await self.procs["asr"].stop(server_config.PORTS.ASR_PORT, timeout)
 

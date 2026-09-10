@@ -136,6 +136,7 @@ def _warmup_core() -> None:
 
     # 3. LLM 워밍업 — 텍스트(채팅 슬롯 0) + 이미지(관찰 슬롯 1). 이미지 첫 요청의
     #    비전 경로 초기화(셰이더 캐시 없을 때 실측 최대 19s)를 여기서 흡수한다. API 모드엔 없다.
+    #    실패는 llm_handler가 경고로 삼킨다.
     if caps.warmup:
         warmup_llm()
 

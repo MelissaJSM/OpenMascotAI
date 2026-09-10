@@ -23,8 +23,9 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         from Core.runtime import secrets
         data = server_config.snapshot()
         # API 키는 스냅샷에 없다(secrets.py) — 유무·힌트만 얹는다(스펙 §3-2). PUT은 이 두 키를 무시한다.
-        data["API_KEY_SET"] = secrets.has_api_key(server_config.API.PRESET)
-        data["API_KEY_HINT"] = secrets.key_hint(server_config.API.PRESET)
+        hint = secrets.key_hint(server_config.API.PRESET)     # 복호화 1회로 유무·힌트 둘 다
+        data["API_KEY_SET"] = bool(hint)
+        data["API_KEY_HINT"] = hint
         current = await asyncio.to_thread(gpu_info.get_all_vram_info)
         return {"config": data,
                 "gpu_valid": config_service.validate_gpu_config(
@@ -57,6 +58,10 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         if ctx.supervisor.procs["main"].alive:
             ctx.fire(ctx.supervisor.restart(), "설정 변경 후 재시작")
             restarted = True
+        else:
+            # 재시작이 없으면 status 프레임이 안 나간다 — 저장된 provider_mode·llm_backend 라벨을
+            # 즉시 발행해 UI 토글(저장된 status를 따른다)이 옛 모드에 머물지 않게 한다.
+            ctx.supervisor._publish()
         return {"ok": True, "restarted": restarted, "db_saved": db_saved,
                 "warnings": warnings}
 
