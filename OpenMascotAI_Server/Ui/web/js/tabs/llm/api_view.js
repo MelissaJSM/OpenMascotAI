@@ -59,7 +59,7 @@ export function html() {
           <input type="number" id="api-context" min="1024" max="2000000" step="1024" style="width:110px" value="32000"></div>
       </div>
       <div class="muted">컨텍스트 크기의 70%가 대화 히스토리 예산입니다. 클수록 요청당 토큰(비용)이 늘어납니다.</div>
-      <div class="muted">도구 호출 안정성을 위해 소형 모델보다 Claude Haiku 4.5·GPT-4.1 mini급 이상을 권장합니다. OpenAI gpt-6 계열은 이 API(chat/completions)에서 도구 호출을 지원하지 않으니 gpt-5.2·gpt-5-mini 등을 고르세요.</div>
+      <div class="muted">도구 호출 안정성을 위해 소형 모델보다 Claude Haiku 4.5·GPT-4.1 mini급 이상을 권장합니다. OpenAI gpt-6 계열은 이 API(chat/completions)에서 도구 호출을 지원하지 않으니 gpt-5.6·gpt-5.2·gpt-5-mini 등을 고르세요.</div>
     </div>
     <div class="card">
       <h3>생성 파라미터</h3>

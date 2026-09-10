@@ -493,14 +493,41 @@ def test_retry_chain_gives_up_after_max(monkeypatch):
     assert len(calls) <= llm_handler._PROVIDER_RETRY_MAX + 1
 
 
-def test_tools_unsupported_model_raises_clear_message(monkeypatch):
-    """gpt-6-astra: max_tokens 고친 뒤 두 번째 400이 '도구는 /v1/responses 전용' → 모델 변경 안내 예외."""
+class _Bad400EffortNoneRejected:
+    """gpt-6-astra 실측 — reasoning_effort:none 자체를 거부(지원 목록 low/medium/high/xhigh)."""
+    status_code = 400
+    text = ('{"error":{"code":"unsupported_value","param":"reasoning_effort","message":"Unsupported value: '
+            "'reasoning_effort' does not support 'none' with this model. Supported values are: 'low', 'medium', 'high', and 'xhigh'.\"}}")
+    content = text.encode()
+    def close(self): pass
+    def raise_for_status(self):
+        raise llm_handler.requests.HTTPError("HTTP 400", response=self)
+
+
+_TOOLS = [{"type": "function", "function": {"name": "t", "description": "d", "parameters": {"type": "object", "properties": {}}}}]
+
+
+def test_tools_need_effort_none_is_fixed_in_one_request(monkeypatch):
+    """gpt-5.6 계열: max_tokens 거부 → '도구는 reasoning_effort none 필요' → none 붙여 성공(요청 3회)."""
     _api_mode(monkeypatch)
-    calls = _patch_post(monkeypatch, [_Bad400(), _Bad400ToolsNeedResponses()])
-    tools = [{"type": "function", "function": {"name": "t", "description": "d", "parameters": {"type": "object", "properties": {}}}}]
+    calls = _patch_post(monkeypatch, [_Bad400(), _Bad400ToolsNeedResponses(), _SseOk()])
+    events = list(llm_handler.stream_jarvis_turn([{"role": "user", "content": "안녕"}], _TOOLS))
+    assert ("content", "hi") in events and len(calls) == 3
+    assert calls[2]["json"]["reasoning_effort"] == "none" and "max_completion_tokens" in calls[2]["json"]
+    # 이후 tools 요청은 처음부터 none을 싣고, tools 없는 요청엔 안 싣는다
+    p = registry.active()
+    assert p.transform_payload({"messages": [], "tools": _TOOLS, "max_tokens": 10}, "jarvis")["reasoning_effort"] == "none"
+    assert "reasoning_effort" not in p.transform_payload({"messages": [], "max_tokens": 10}, "chat")
+
+
+def test_tools_unsupported_model_raises_clear_message(monkeypatch):
+    """gpt-6-astra: none을 붙여도 unsupported_value → 모델 변경 안내 예외(요청 3회 뒤)."""
+    _api_mode(monkeypatch)
+    calls = _patch_post(monkeypatch, [_Bad400(), _Bad400ToolsNeedResponses(), _Bad400EffortNoneRejected()])
     with pytest.raises(base.LLMUnsupportedModel, match="도구 호출을 지원하지 않습니다"):
-        list(llm_handler.stream_jarvis_turn([{"role": "user", "content": "안녕"}], tools))
-    assert len(calls) == 2
+        list(llm_handler.stream_jarvis_turn([{"role": "user", "content": "안녕"}], _TOOLS))
+    assert len(calls) == 3
+    assert registry.active()._tools_effort_none is False     # 거부됐으니 플래그를 남기지 않는다
 
 
 def test_tools_unsupported_message_without_tools_is_not_special(monkeypatch):

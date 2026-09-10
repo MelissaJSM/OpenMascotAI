@@ -136,6 +136,10 @@ class OpenAICompatProvider(LlmProvider):
         self._reasoning_profile = False
         # stream_options를 거부하는 서버(구형 호환 서버)
         self._no_stream_options = False
+        # tools 요청에 reasoning_effort:"none"을 붙여야 하는 모델(2026-09-10 실측 gpt-5.6-sol: "Function tools with
+        # reasoning_effort are not supported ... set reasoning_effort to 'none'" → none을 주면 200). gpt-6-astra는
+        # none마저 unsupported_value라 그때만 LLMUnsupportedModel.
+        self._tools_effort_none = False
 
     # ── 주소·인증 ────────────────────────────────────────────────────────────
     def chat_url(self) -> str:
@@ -171,6 +175,8 @@ class OpenAICompatProvider(LlmProvider):
                 out.pop(k, None)
         if self._no_stream_options:
             out.pop("stream_options", None)
+        if self._tools_effort_none and out.get("tools"):
+            out["reasoning_effort"] = "none"
         return out
 
     def transform_payload(self, payload: dict, purpose: str) -> dict:
@@ -208,13 +214,19 @@ class OpenAICompatProvider(LlmProvider):
             return None
         info = _parse_error(err)
         if _tools_unsupported_on_chat_completions(info, payload):
-            # 실측(2026-09-10, gpt-6-astra): "Function tools with reasoning_effort are not supported ... in
-            # /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'" —
-            # 그런데 'none'은 지원 목록에 없다(low/medium/high/xhigh만). 즉 이 모델은 이 API에서 도구 호출 불가.
-            raise LLMUnsupportedModel(
-                f"이 모델({self.model})은 /v1/chat/completions에서 도구 호출을 지원하지 않습니다 — "
-                "LLM 탭에서 다른 모델을 고르세요(예: gpt-5.2·gpt-5-mini·gpt-4.1-mini). "
-                f"API 응답: {info['message'][:160]}") from err
+            # "Function tools with reasoning_effort are not supported ... use /v1/responses or set reasoning_effort
+            # to 'none'" — 먼저 none을 붙여 본다(gpt-5.6 계열은 이걸로 200, 2026-09-10 실측).
+            if not payload.get("reasoning_effort"):
+                if not self._tools_effort_none:
+                    self._tools_effort_none = True
+                    print("⚠️ API가 도구 호출에 reasoning_effort:none을 요구 — 붙여서 재시도(이후 tools 요청도 동일)")
+                return self._apply_profile(dict(payload))
+            raise self._unsupported_model(info, err)
+        if (_param_root(info) == "reasoning_effort" and info.get("code") == "unsupported_value"
+                and payload.get("reasoning_effort") == "none" and payload.get("tools")):
+            # none마저 거부(gpt-6-astra: 지원 목록 low/medium/high/xhigh) → 이 API에서는 도구 호출 불가
+            self._tools_effort_none = False
+            raise self._unsupported_model(info, err)
         param = _unsupported_param(info)
         if param in _REASONING_PARAMS:
             if not self._reasoning_profile:
@@ -244,6 +256,12 @@ class OpenAICompatProvider(LlmProvider):
             print("⚠️ API가 json_object도 거부 — 프롬프트 지시만으로 재시도(이후 요청도 같은 단계)")
             return retry
         return None
+
+    def _unsupported_model(self, info: dict, err: Exception) -> LLMUnsupportedModel:
+        return LLMUnsupportedModel(
+            f"이 모델({self.model})은 /v1/chat/completions에서 도구 호출을 지원하지 않습니다 — "
+            "LLM 탭에서 다른 모델을 고르세요(예: gpt-5.6·gpt-5.2·gpt-5-mini). "
+            f"API 응답: {info.get('message', '')[:160]}")
 
     # ── 도달성·모델 목록 ─────────────────────────────────────────────────────
     def health(self) -> dict:
