@@ -2,6 +2,12 @@
 # Core/hardware/vram_estimate.py
 # 기동 전 예상 VRAM(스펙 4차 §3). 순수 함수 — 파일 stat·GGUF 헤더(KV 메타데이터)만 읽고 텐서는 건드리지 않는다.
 # LLM = 가중치(GGUF 파일 크기 합) + KV 캐시(레이어×KV헤드×(K+V 차원)×타입 바이트×총 컨텍스트) + 컴퓨트 고정비.
+# 레이어 구조는 헤더가 알려 주는 만큼 반영한다(실제 GGUF 덤프 2026-09-10):
+#   · gemma4: `attention.sliding_window_pattern`(bool 배열, True=SWA)·레이어별 `head_count_kv`(SWA 16/전역 4)·
+#     `key_length_swa`(256, 전역 512) — 균일 가정이면 KV가 5배 과대.
+#   · qwen35(하이브리드): `full_attention_interval`=4 → 4층 중 1층만 토큰별 KV(나머지는 SSM 상태, 토큰 무관).
+#   패턴이 없는 SWA 모델(gemma3 등)은 절반을 SWA로 가정한다(근사).
+# SWA 레이어 캐시는 --swa-full이 아니면 llama.cpp iswa 규칙(n_swa × 슬롯 수 + n_ubatch)만큼만 잡는다.
 # 보조 모델은 실측 상수(2026-09-10, 메모 aux-model-vram): TTS GPU 1.94GB·감정 0.58GB·ASR 0.6b 1.9GB(-c 2048 -np 1)·
 # 1.7b 3.2GB·화자 0. CUDA 컨텍스트 고정비 ≈ 250MB(Vulkan 대비).
 # 근사치다 — 드라이버·데스크톱·다른 프로그램 사용분은 포함하지 않는다(UI 안내 문구).
@@ -12,7 +18,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
 from Core.hardware import gpu_roles
-from Core.LlamaCpp.server_args import llm_total_context
+from Core.LlamaCpp.server_args import LLM_N_SLOTS, llm_total_context
 
 TTS_GPU_MB = 1950
 EMOTION_GPU_MB = 600
@@ -20,6 +26,7 @@ ASR_MB = {"0.6b": 1900, "1.7b": 3200}
 SPEAKER_MB = 0
 CUDA_CONTEXT_MB = 250
 COMPUTE_OVERHEAD_MB = 512
+SWA_UBATCH = 512               # llama-server 기본 n_ubatch — iswa 캐시 크기 = n_swa × n_seq_max + n_ubatch
 WARN_RATIO = 0.9
 OVER_RATIO = 1.0
 
@@ -42,6 +49,13 @@ class GgufMeta:
     key_length: int
     value_length: int
     sliding_window: int      # 0 = SWA 아님
+    # 아래는 헤더가 알려 줄 때만 채워진다(기본값 = 미상 → 균일/절반 가정).
+    attn_layers: int = -1        # 토큰별 KV를 갖는 레이어 수(하이브리드 full_attention_interval), -1 = 전 레이어
+    swa_layers: int = -1         # SWA 레이어 수(sliding_window_pattern), -1 = 미상(절반 가정)
+    head_count_kv_swa: int = 0   # SWA 레이어 KV 헤드(레이어별 배열에서 평균), 0 = head_count_kv
+    head_count_kv_full: int = 0  # 전역 레이어 KV 헤드, 0 = head_count_kv
+    key_length_swa: int = 0      # 0 = key_length
+    value_length_swa: int = 0    # 0 = value_length
 
 
 _cache: Dict[Tuple[str, int, float], Optional[GgufMeta]] = {}
@@ -124,7 +138,8 @@ def _parse_gguf(path: str) -> Optional[GgufMeta]:
             arch = None
             wanted_suffixes = ("block_count", "attention.head_count", "attention.head_count_kv",
                                "attention.key_length", "attention.value_length", "embedding_length",
-                               "attention.sliding_window")
+                               "attention.sliding_window", "attention.sliding_window_pattern",
+                               "attention.key_length_swa", "attention.value_length_swa", "full_attention_interval")
             for _ in range(n_kv):
                 key = r.string()
                 vtype = r.scalar("<I")
@@ -139,16 +154,32 @@ def _parse_gguf(path: str) -> Optional[GgufMeta]:
             heads = _num(kv.get(f"{arch}.attention.head_count"))
             if layers <= 0 or heads <= 0:
                 return None
-            kv_heads = _num(kv.get(f"{arch}.attention.head_count_kv"), heads) or heads
+            kv_heads_raw = kv.get(f"{arch}.attention.head_count_kv")
+            kv_heads = _num(kv_heads_raw, heads) or heads
             emb = _num(kv.get(f"{arch}.embedding_length"))
             head_dim = emb // heads if emb else 0
             key_len = _num(kv.get(f"{arch}.attention.key_length"), head_dim) or head_dim
             val_len = _num(kv.get(f"{arch}.attention.value_length"), head_dim) or head_dim
             if key_len <= 0 or val_len <= 0:
                 return None
+            # SWA 레이어 패턴(bool 배열) → SWA 레이어 수 + 레이어별 KV 헤드를 SWA/전역 그룹별 평균
+            swa_layers, kv_swa, kv_full = -1, 0, 0
+            pattern = kv.get(f"{arch}.attention.sliding_window_pattern")
+            if isinstance(pattern, list) and pattern:
+                is_swa = [bool(p) for p in pattern[:layers]]
+                swa_layers = sum(is_swa)
+                if isinstance(kv_heads_raw, list) and len(kv_heads_raw) >= len(is_swa):
+                    kv_swa = _num([h for h, s in zip(kv_heads_raw, is_swa) if s], kv_heads)
+                    kv_full = _num([h for h, s in zip(kv_heads_raw, is_swa) if not s], kv_heads)
+            interval = _num(kv.get(f"{arch}.full_attention_interval"))
+            attn_layers = layers // interval if interval > 1 else -1
             return GgufMeta(arch=arch, block_count=layers, head_count=heads, head_count_kv=kv_heads,
                             key_length=key_len, value_length=val_len,
-                            sliding_window=_num(kv.get(f"{arch}.attention.sliding_window")))
+                            sliding_window=_num(kv.get(f"{arch}.attention.sliding_window")),
+                            attn_layers=attn_layers, swa_layers=swa_layers,
+                            head_count_kv_swa=kv_swa, head_count_kv_full=kv_full,
+                            key_length_swa=_num(kv.get(f"{arch}.attention.key_length_swa")),
+                            value_length_swa=_num(kv.get(f"{arch}.attention.value_length_swa")))
     except (OSError, EOFError, ValueError, struct.error):
         return None
 
@@ -167,20 +198,44 @@ def read_gguf_meta(path: str) -> Optional[GgufMeta]:
     return meta
 
 
-def kv_bytes_per_token(meta: GgufMeta, cache_type: str) -> int:
+def _kv_groups(meta: GgufMeta, cache_type: str) -> Tuple[int, int]:
+    """→ (전역 레이어 토큰당 바이트, SWA 레이어 토큰당 바이트). 토큰별 KV를 갖는 레이어만 센다(하이브리드).
+    SWA 모델인데 패턴이 미상이면 절반을 SWA로 가정한다."""
     per = _KV_BYTES.get(str(cache_type or "f16").lower(), 2.0)
-    return int(meta.block_count * meta.head_count_kv * (meta.key_length + meta.value_length) * per)
+    n_kv_layers = meta.attn_layers if meta.attn_layers >= 0 else meta.block_count
+    n_kv_layers = min(n_kv_layers, meta.block_count)
+    dim_full = meta.key_length + meta.value_length
+    if meta.sliding_window <= 0:
+        return int(n_kv_layers * meta.head_count_kv * dim_full * per), 0
+    n_swa = meta.swa_layers if meta.swa_layers >= 0 else n_kv_layers // 2
+    n_swa = min(n_swa, n_kv_layers)
+    n_full = n_kv_layers - n_swa
+    kv_full = meta.head_count_kv_full or meta.head_count_kv
+    kv_swa = meta.head_count_kv_swa or meta.head_count_kv
+    dim_swa = (meta.key_length_swa or meta.key_length) + (meta.value_length_swa or meta.value_length)
+    return int(n_full * kv_full * dim_full * per), int(n_swa * kv_swa * dim_swa * per)
+
+
+def kv_bytes_per_token(meta: GgufMeta, cache_type: str) -> int:
+    """제한 없는(--swa-full 또는 비SWA) 토큰당 KV 바이트 = 전역 레이어분 + SWA 레이어분."""
+    full_b, swa_b = _kv_groups(meta, cache_type)
+    return full_b + swa_b
+
+
+def swa_cache_tokens(sliding_window: int, n_ctx_total: int) -> int:
+    """--swa-full이 아닐 때 SWA 레이어 캐시가 잡는 토큰 수 — llama.cpp iswa 규칙
+    min(n_ctx, n_swa × n_seq_max + n_ubatch). n_seq_max = LLM_N_SLOTS(-np)."""
+    if sliding_window <= 0:
+        return n_ctx_total
+    return min(n_ctx_total, sliding_window * LLM_N_SLOTS + SWA_UBATCH)
 
 
 def kv_total_bytes(meta: GgufMeta, cache_type: str, n_ctx_total: int, swa_full: bool) -> int:
-    """총 KV 바이트. SWA 모델(sliding_window>0)은 --swa-full이 아니면 SWA 레이어의 KV가 창 크기로 제한된다 —
-    레이어 패턴은 헤더에 없으므로 절반을 SWA 레이어로 가정한다(근사)."""
-    per_tok = kv_bytes_per_token(meta, cache_type)
+    """총 KV 바이트. SWA 모델(sliding_window>0)은 --swa-full이 아니면 SWA 레이어의 KV가 창 크기로 제한된다."""
+    full_b, swa_b = _kv_groups(meta, cache_type)
     if meta.sliding_window <= 0 or swa_full:
-        return per_tok * n_ctx_total
-    full_half = (per_tok * n_ctx_total) // 2
-    swa_half = (per_tok * n_ctx_total) // 2
-    return full_half + swa_half * min(n_ctx_total, meta.sliding_window) // n_ctx_total
+        return (full_b + swa_b) * n_ctx_total
+    return full_b * n_ctx_total + swa_b * swa_cache_tokens(meta.sliding_window, n_ctx_total)
 
 
 def _file_mb(path: str) -> float:

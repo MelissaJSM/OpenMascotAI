@@ -5,7 +5,8 @@ import pytest
 from Core.hardware import vram_estimate as ve
 
 # ── 합성 GGUF(헤더+KV 메타데이터만; 텐서 0개) ───────────────────────────────
-_T_UINT32, _T_FLOAT32, _T_STRING, _T_ARRAY, _T_UINT64 = 4, 6, 8, 9, 10
+_T_UINT32, _T_FLOAT32, _T_BOOL, _T_STRING, _T_ARRAY, _T_UINT64 = 4, 6, 7, 8, 9, 10
+_ARR_FMT = {_T_UINT32: "<I", _T_BOOL: "<?"}
 
 
 def _s(text: str) -> bytes:
@@ -21,9 +22,9 @@ def _kv(key: str, vtype: int, value) -> bytes:
         out += struct.pack("<f", value)
     elif vtype == _T_STRING:
         out += _s(value)
-    elif vtype == _T_ARRAY:          # value = (elem_type, [values]) — uint32 배열만 지원
+    elif vtype == _T_ARRAY:          # value = (elem_type, [values]) — uint32·bool 배열만 지원
         et, vals = value
-        out += struct.pack("<IQ", et, len(vals)) + b"".join(struct.pack("<I", v) for v in vals)
+        out += struct.pack("<IQ", et, len(vals)) + b"".join(struct.pack(_ARR_FMT[et], v) for v in vals)
     return out
 
 
@@ -82,6 +83,28 @@ def test_read_gguf_meta_reads_sliding_window(tmp_path):
     assert ve.read_gguf_meta(write_gguf(tmp_path / "g.gguf", m)).sliding_window == 1024
 
 
+def test_read_gguf_meta_reads_swa_pattern_and_per_group_kv_heads(tmp_path):
+    """gemma-4 실제 헤더 모양: 레이어별 head_count_kv(SWA 16·전역 4)·sliding_window_pattern(bool)·key_length_swa."""
+    m = _meta(arch="gemma4", layers=6, kv_heads=16, key_len=512, val_len=512, extra={
+        "gemma4.attention.head_count_kv": (_T_ARRAY, (_T_UINT32, [16, 16, 16, 16, 16, 4])),
+        "gemma4.attention.sliding_window": (_T_UINT32, 1024),
+        "gemma4.attention.sliding_window_pattern": (_T_ARRAY, (_T_BOOL, [True, True, True, True, True, False])),
+        "gemma4.attention.key_length_swa": (_T_UINT32, 256),
+        "gemma4.attention.value_length_swa": (_T_UINT32, 256),
+    })
+    meta = ve.read_gguf_meta(write_gguf(tmp_path / "g4.gguf", m))
+    assert (meta.swa_layers, meta.head_count_kv_swa, meta.head_count_kv_full) == (5, 16, 4)
+    assert (meta.key_length_swa, meta.value_length_swa) == (256, 256)
+    assert meta.attn_layers == -1                      # 하이브리드 아님 → 전 레이어가 KV 보유
+
+
+def test_read_gguf_meta_reads_full_attention_interval(tmp_path):
+    """qwen35 하이브리드: full_attention_interval=4 → 4레이어 중 1개만 토큰별 KV(나머지는 선형/SSM)."""
+    m = _meta(arch="qwen35", layers=8, extra={"qwen35.full_attention_interval": (_T_UINT32, 4)})
+    meta = ve.read_gguf_meta(write_gguf(tmp_path / "q.gguf", m))
+    assert meta.attn_layers == 2 and meta.swa_layers == -1
+
+
 def test_read_gguf_meta_rejects_bad_magic_missing_file_and_truncated(tmp_path):
     assert ve.read_gguf_meta(str(tmp_path / "none.gguf")) is None
     assert ve.read_gguf_meta(write_gguf(tmp_path / "bad.gguf", _meta(), magic=b"GGML")) is None
@@ -116,14 +139,43 @@ def test_kv_bytes_per_token_f16_and_quant():
     assert ve.kv_bytes_per_token(_m(), "q4_0") == int(32 * 8 * 256 * 0.5625)
 
 
+def test_swa_cache_tokens_follows_llama_cpp_iswa_cache_size():
+    # llama.cpp iswa 캐시 = n_swa × n_seq_max + n_ubatch(총 컨텍스트 상한)
+    from Core.LlamaCpp.server_args import LLM_N_SLOTS
+    assert ve.swa_cache_tokens(1024, 8192) == 1024 * LLM_N_SLOTS + ve.SWA_UBATCH
+    assert ve.swa_cache_tokens(1024, 1500) == 1500
+    assert ve.swa_cache_tokens(0, 8192) == 8192
+
+
 def test_kv_total_limits_swa_layers_unless_swa_full():
     meta = _m(swa=1024)
     full = ve.kv_bytes_per_token(meta, "f16") * 8192
     limited = ve.kv_total_bytes(meta, "f16", n_ctx_total=8192, swa_full=False)
-    # 절반이 SWA 레이어라 가정: 절반은 8192, 절반은 min(8192, 1024)
-    assert limited == full // 2 + (full // 2) * 1024 // 8192
+    # 패턴 미상 → 절반이 SWA 레이어라 가정: 절반은 8192, 절반은 SWA 캐시 토큰 수
+    assert limited == full // 2 + (full // 2) * ve.swa_cache_tokens(1024, 8192) // 8192
     assert ve.kv_total_bytes(meta, "f16", n_ctx_total=8192, swa_full=True) == full
     assert ve.kv_total_bytes(_m(), "f16", n_ctx_total=8192, swa_full=False) == ve.kv_bytes_per_token(_m(), "f16") * 8192
+
+
+def test_kv_uses_header_swa_pattern_and_per_group_heads():
+    # gemma-4 31B 실제 값: 60층 중 SWA 50(16헤드×(256+256))·전역 10(4헤드×(512+512))
+    meta = ve.GgufMeta(arch="gemma4", block_count=60, head_count=32, head_count_kv=14, key_length=512, value_length=512,
+                       sliding_window=1024, swa_layers=50, head_count_kv_swa=16, head_count_kv_full=4,
+                       key_length_swa=256, value_length_swa=256)
+    full_per_tok = 10 * 4 * 1024 * 2
+    swa_per_tok = 50 * 16 * 512 * 2
+    assert ve.kv_bytes_per_token(meta, "f16") == full_per_tok + swa_per_tok
+    n = 20480
+    assert ve.kv_total_bytes(meta, "f16", n_ctx_total=n, swa_full=False) == full_per_tok * n + swa_per_tok * ve.swa_cache_tokens(1024, n)
+    assert ve.kv_total_bytes(meta, "f16", n_ctx_total=n, swa_full=True) == (full_per_tok + swa_per_tok) * n
+
+
+def test_kv_hybrid_counts_only_attention_layers():
+    # qwen35류: 65층 중 full_attention_interval=4 → 16층만 토큰별 KV
+    meta = ve.GgufMeta(arch="qwen35", block_count=65, head_count=24, head_count_kv=4, key_length=256, value_length=256,
+                       sliding_window=0, attn_layers=16)
+    assert ve.kv_bytes_per_token(meta, "f16") == 16 * 4 * 512 * 2
+    assert ve.kv_total_bytes(meta, "f16", n_ctx_total=1000, swa_full=False) == 16 * 4 * 512 * 2 * 1000
 
 
 # ── LLM 추정 ──────────────────────────────────────────────────────────────────
