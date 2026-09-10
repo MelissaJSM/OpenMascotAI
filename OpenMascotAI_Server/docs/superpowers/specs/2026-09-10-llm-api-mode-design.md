@@ -274,7 +274,9 @@ class LlmProvider:
   16. `3a6b92e` feat(ui): 모니터링 로컬/API 토글·전환 확인창·API 모드 안내 문구·재시작 문구 분기
   17. `b4a6982` fix(api-mode): 검토 후속 정리 — 키 제어문자 거부·API 모드 정지 시 LLM 포트 보존·오류 본문 파서 보강·컨텍스트 헬퍼 가드·저장 후 status 발행 등
   18. `e1c588b` fix(ui): 모드 전환 실패 뒤 로컬 화면 복귀 가능(저장 모드로 되돌리기는 확인 없이)·재시작 중 토글 무시·API 안내 초기 표시·문구
-- **테스트**: 전체 스위트(`venv\Scripts\python.exe -m pytest -q`) — 2199 passed, 1 skipped.
+  19. `4ef17b0` docs: API 모드 README 절 + 스펙 문구 보정·구현 결과 기록 + 클라이언트 status 재조회 우회 제거
+  20. `f9aee7c` fix(api-mode): 최종 리뷰 반영 — 스트리밍 경로 재시도 훅·401 시 기억 추출 배치 보존·API 컨텍스트 기본 32000·키 없으면 호출 전 차단·API 타임아웃(10,60)·컨셉 버튼 비활성·문서
+- **테스트**: 전체 스위트(`venv\Scripts\python.exe -m pytest -q`) — 2209 passed, 1 skipped.
 - **검토 반영으로 계획보다 추가된 것**(1차 계획에 없던 항목):
   - 오류 본문(param/code) 기반 재시도 사다리 — `response_format` 스키마 사다리가 무관한 400에
     오발동하지 않도록 분기.
@@ -286,6 +288,12 @@ class LlmProvider:
     이 덕분에 클라이언트의 `/api/state` 재조회 우회(`refreshStatusSnapshot`)가 불필요해져 제거.
   - conftest의 secrets 격리(테스트 간 DPAPI/키 파일 오염 방지).
   - `_post_checked`가 오류 응답을 즉시 닫고, 백오프가 취소를 인지하도록 보강.
+  - `LlmProvider.requires_key()` — API 프로바이더는 키가 없으면 HTTP를 치지 않고 `LLMUnauthorized`.
+  - 채팅·자비스 스트리밍도 `_stream_llm_sse_deltas_with_retry`를 거치면서 `cancel`이 SSE 리더까지
+    전달된다 — 로컬 모드에서도 취소가 다음 델타 경계가 아니라 즉시 소켓을 끊는다(관찰·알림 경로가
+    이미 하던 방식; 소비자는 취소 뒤의 부분 메시지를 버리므로 안전). 로컬 "바이트 동일" 원칙의
+    유일한 의도적 예외.
+  - 기억 추출 워커는 `LLMUnauthorized`를 환경 실패로 보고 배치 실패 카운터를 올리지 않는다.
 - **남은 것**: §10 수동 실측 체크리스트는 실제 키가 있는 사용자 몫으로 남는다. 헤드리스 브라우저
   UI 점검 42/42는 구현자가 마쳤으나, 실제 API 키를 쓰는 서버 사이드 E2E(§10의 1~8항목)는
   아직 수행되지 않았다.
