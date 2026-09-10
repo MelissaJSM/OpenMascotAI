@@ -110,6 +110,13 @@ def test_sentinel_with_trailing_noise_still_declines(env):
     assert ws.sent == [] and out.declined
 
 
+def test_quoted_sentinel_still_declines(env):
+    """모델이 "<pass>"처럼 따옴표로 감싸도 센티널로 본다(홀드백 비교는 앞 공백·따옴표·백틱 제거 후)."""
+    ws = FakeWebSocket()
+    out = _run(ws, ['"<pa', 'ss>"'], sentinel="<pass>")
+    assert ws.sent == [] and out.declined and out.emitted == []
+
+
 def test_non_sentinel_angle_start_is_emitted(env):
     ws = FakeWebSocket()
     out = _run(ws, ["<par", "ty> 가자!"], sentinel="<pass>")
@@ -165,6 +172,16 @@ def test_wall_deadline_after_first_sentence(env):
     end = ws.frames("chat_end")[0]
     assert end["error"] == "timeout" and end["segments"] == 1
     assert out.timed_out and out.emitted == ["첫 문장."]
+
+
+def test_wall_deadline_applies_when_consumer_is_slower_than_producer(env, monkeypatch):
+    """프로듀서가 소비자(문장당 TTS)보다 빨라 큐가 비지 않아도 wall 마감은 매 반복 평가된다."""
+    monkeypatch.setattr(ss, "text_to_speech", lambda t, e: time.sleep(0.15) or b"WAV")
+    ws = FakeWebSocket()
+    out = _run(ws, [f"문장 {i}. " for i in range(12)], first=5.0, wall=0.3)
+    end = ws.frames("chat_end")[0]
+    assert out.timed_out and end["error"] == "timeout"
+    assert 0 < end["segments"] < 12
 
 
 def test_postprocess_can_clean_or_drop_sentence(env):

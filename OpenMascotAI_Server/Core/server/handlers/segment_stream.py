@@ -133,24 +133,26 @@ async def stream_plain_turn(websocket: WebSocket, conn_key: str, sessions, turn,
     def producer():
         splitter = SentenceSplitter()
         held = ""
-        deciding = holdback_sentinel is not None
+        deciding = bool(holdback_sentinel)   # 빈 센티널은 홀드백 없음(첫 조각 무조건 declined 방지)
         declined = False
         err = None
         try:
             for piece in gen:
+                if cancel_ev.is_set():      # 조각마다 확인 — 홀드백 continue가 검사를 건너뛰지 않게 맨 앞에
+                    break
                 if deciding:
                     held += piece
-                    if len(held.lstrip()) < len(holdback_sentinel):
+                    # 비교용 문자열: 앞 공백·따옴표·백틱 제거 — 모델이 "<pass>"·`<pass>`로 감싸도 센티널로 본다
+                    probe = held.lstrip(' \t\n"\'`')
+                    if len(probe) < len(holdback_sentinel):
                         continue
                     deciding = False
-                    if held.lstrip().startswith(holdback_sentinel):
+                    if probe.startswith(holdback_sentinel):
                         declined = True
                         break
-                    piece = held
+                    piece = held            # 센티널이 아니면 원문 그대로 분리기로
                 for s in splitter.feed(piece):
                     q.put(("sent", s))
-                if cancel_ev.is_set():
-                    break
             if deciding and held.strip():
                 # 센티널 길이 전에 끝난 짧은 한마디 — 그대로 방출
                 for s in splitter.feed(held):
@@ -178,13 +180,15 @@ async def stream_plain_turn(websocket: WebSocket, conn_key: str, sessions, turn,
     try:
         while True:
             item = await asyncio.to_thread(_get, q, _POLL_SEC)
+            # 마감 판정은 큐가 비었을 때만이 아니라 매 반복 방출 전에 한다 — 프로듀서가 소비자(문장당 TTS)보다
+            # 빠르면 큐가 비는 일이 없어 wall 상한이 사라지기 때문
+            if not timed_out and not cancel_ev.is_set():
+                elapsed = time.perf_counter() - started
+                limit = first_deadline if emitter.seq == 0 else wall_deadline
+                if elapsed >= limit:
+                    timed_out = True
+                    cancel_ev.set()       # 생성 중단 — done 센티널은 그래도 온다
             if item is None:
-                if not timed_out and not cancel_ev.is_set():
-                    elapsed = time.perf_counter() - started
-                    limit = first_deadline if emitter.seq == 0 else wall_deadline
-                    if elapsed >= limit:
-                        timed_out = True
-                        cancel_ev.set()       # 생성 중단 — done 센티널은 그래도 온다
                 continue
             kind, val = item
             if kind == "done":
