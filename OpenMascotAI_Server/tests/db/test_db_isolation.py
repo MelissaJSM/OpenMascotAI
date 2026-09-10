@@ -32,6 +32,7 @@ def test_handler_log_lands_in_isolated_db(tmp_path, monkeypatch, real_db_path):
     Image.new("RGB", (320, 200), (255, 255, 255)).save(img_path, "JPEG")
     monkeypatch.setattr(handlers.observe, "TEMP_IMAGE_PATH", str(img_dir))
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)
+    monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", False, raising=False)   # 단발 경로 고정
     monkeypatch.setattr(handlers.observe, "analyze_emotion", lambda text: "Neutral")
     OBSERVE = handlers.observe.InputTypeValue.OBSERVE
 
@@ -39,7 +40,7 @@ def test_handler_log_lands_in_isolated_db(tmp_path, monkeypatch, real_db_path):
         if kw["inputType"] == OBSERVE:
             return json.dumps({"evidence": "e", "app": "Code", "activity": "coding", "subject": "x",
                                "confidence": "high", "same_as_previous": False})
-        return json.dumps({"utterance": "격리 DB 확인용 발화"})
+        return "격리 DB 확인용 발화"          # 발화는 평문(스펙 2026-09-10 §3-6)
     monkeypatch.setattr(handlers.observe, "generate_llm_response", fake_llm)
     handlers.client_states.clear()
 

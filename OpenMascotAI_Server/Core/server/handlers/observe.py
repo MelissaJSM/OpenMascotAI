@@ -390,7 +390,7 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
             return
         except Exception as e:
             # 발화 호출이 죽어도 틱은 error:speak로 끝나고 타임라인·마지막 발화는 유지된다.
-            logger.warning(f"⚠️ Observe: 발화 LLM 실패 ({e}). 발화 생략, 마지막 발화 미갱신.")
+            logger.warning(f"⚠️ Observe: 발화 LLM 실패 ({type(e).__name__}: {e}). 발화 생략, 마지막 발화 미갱신.")
             log("error:speak", llm_ms=llm_ms, speak_ms=speak_ms, speak="asked")
             _log_speak_stats(client_id, stats)
             await reply_noop("error:speak")
