@@ -371,3 +371,17 @@ def test_api_mode_final_review_ui_contracts():
     assert "PRESET_NOTES" in api and "api-preset-note" in api
     main = _read("main.js")
     assert "LLM 탭에서 모델 ID를 먼저 골라야 합니다(없으면 저장이 거부됩니다)." in main
+
+
+def test_phase3_usage_ui_contracts():
+    """LLM API 모드 3차(사용량 집계·추정 비용·관찰 비용 가드) UI 계약: 단가·가드 설정 카드(api_view.js)와
+    모니터링 API 사용량 카드(monitoring.js, API 모드에서만 보이고 GET /api/usage를 오늘/이달로 조회)."""
+    api = _read("tabs/llm/api_view.js")
+    for needle in ("api-price-input", "api-price-output", "api-price-cache", "api-observe-calls", "api-daily-budget",
+                   "API_PRICE_INPUT", "API_PRICE_OUTPUT", "API_PRICE_CACHE", "OBSERVE_API_CALLS_PER_HOUR",
+                   "API_DAILY_TOKEN_BUDGET"):
+        assert needle in api, f"api_view.js: {needle} 누락"
+    mon = _read("tabs/monitoring.js")
+    for needle in ("mon-usage", "/api/usage", "mon-usage-guard", "data-range", 'provider_mode === "api"'):
+        assert needle in mon, f"monitoring.js: {needle} 누락"
+    assert "#mon-usage" in _read_css("style.css"), "style.css: #mon-usage 누락"

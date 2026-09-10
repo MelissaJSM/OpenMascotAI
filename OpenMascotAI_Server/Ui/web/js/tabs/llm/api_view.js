@@ -1,6 +1,6 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/llm/api_view.js
-// LLM 탭의 API 모드 화면(스펙 2026-09-10 §7-2) — 연결·모델·생성 파라미터 카드 3개.
+// LLM 탭의 API 모드 화면(스펙 2026-09-10 §7-2) — 연결·모델·단가·관찰 비용 가드·생성 파라미터 카드 5개.
 //   · 키 저장/삭제는 설정 적용과 별개로 즉시(PUT/DELETE /api/llm/api-key). 폼에는 키가 남지 않는다.
 //   · 연결 테스트(POST /api/llm/test)는 폼의 프리셋·base_url + 저장된 키로 GET /models.
 //   · collect()는 순수 함수(폴링이 매초 부른다) — 네트워크·DOM 변경 없음.
@@ -19,6 +19,18 @@ const SAMPLING = [
   { key: "LLM_TOP_P", id: "api-top-p", label: "Top P", min: 0, max: 1, step: 0.01, def: 0.9 },
   { key: "LLM_PRESENCE_PENALTY", id: "api-pre-penalty", label: "Presence Penalty", min: -2, max: 2, step: 0.01, def: 0 },
   { key: "LLM_FREQUENCY_PENALTY", id: "api-freq-penalty", label: "Frequency Penalty", min: -2, max: 2, step: 0.01, def: 0 },
+];
+
+// 단가(1M 토큰당 USD, 3차 스펙 §2-2) — 0이면 서버가 추정 금액을 내지 않는다(사용량 카드에 "단가 미설정").
+const PRICES = [
+  { key: "API_PRICE_INPUT", id: "api-price-input", label: "입력" },
+  { key: "API_PRICE_OUTPUT", id: "api-price-output", label: "출력" },
+  { key: "API_PRICE_CACHE", id: "api-price-cache", label: "캐시 읽기" },
+];
+// 관찰 비용 가드(3차 스펙 §2-3) — 관찰(리얼톡) LLM 호출만 제한한다. 0=무제한이 유효값이므로 `|| 기본값`을 쓰면 안 된다.
+const GUARDS = [
+  { key: "OBSERVE_API_CALLS_PER_HOUR", id: "api-observe-calls", label: "시간당 관찰 호출 상한(0=무제한)", step: 1, def: 20 },
+  { key: "API_DAILY_TOKEN_BUDGET", id: "api-daily-budget", label: "하루 토큰 예산(0=무제한)", step: 1000, def: 0 },
 ];
 
 function log(message, css = "log-info") { appendLog({ channel: "system", css, message }); }
@@ -61,6 +73,20 @@ export function html() {
       </div>
       <div class="muted">컨텍스트 크기의 70%가 대화 히스토리 예산입니다. 클수록 요청당 토큰(비용)이 늘어납니다.</div>
       <div class="muted">도구 호출 안정성을 위해 소형 모델보다 Claude Haiku 4.5·GPT-4.1 mini급 이상을 권장합니다.</div>
+    </div>
+    <div class="card">
+      <h3>단가(선택)</h3>
+      <div class="row">${PRICES.map((p) =>
+        `<div class="field"><label>${p.label}</label>` +
+        `<input type="number" id="${p.id}" min="0" step="0.01" style="width:96px" value="0"></div>`).join("")}</div>
+      <div class="muted">현재 모델의 1M 토큰당 USD. 모델을 바꾸면 다시 입력하세요. 비어 있으면 사용량 카드에 토큰만 표시됩니다.</div>
+    </div>
+    <div class="card">
+      <h3>관찰 비용 가드</h3>
+      <div class="row">${GUARDS.map((g) =>
+        `<div class="field"><label>${g.label}</label>` +
+        `<input type="number" id="${g.id}" min="0" step="${g.step}" style="width:110px" value="${g.def}"></div>`).join("")}</div>
+      <div class="muted">관찰(리얼톡) LLM 호출만 제한합니다. 넘으면 관찰만 멈추고 채팅·자비스는 계속됩니다. 설정 적용 후 반영.</div>
     </div>
     <div class="card">
       <h3>생성 파라미터</h3>
@@ -232,10 +258,16 @@ export function apply(data) {
   if (has("API_BASE_URL")) document.getElementById("api-base-url").value = String(data.API_BASE_URL);
   if (has("API_MODEL")) document.getElementById("api-model").value = String(data.API_MODEL);
   if (has("API_CONTEXT_TOKENS")) document.getElementById("api-context").value = String(data.API_CONTEXT_TOKENS);
-  for (const f of SAMPLING) {
+  for (const f of [...SAMPLING, ...PRICES, ...GUARDS]) {
     if (has(f.key)) document.getElementById(f.id).value = String(data[f.key]);
   }
   if (has("API_KEY_SET")) setKeyState(data.API_KEY_SET, data.API_KEY_HINT);
+}
+
+// 숫자 입력 하나를 읽는다 — 빈 칸·NaN·음수는 def로. 0은 0 그대로(가드의 0=무제한, 단가의 0=미설정).
+function numberOr(id, def, parse) {
+  const v = parse(document.getElementById(id).value);
+  return Number.isFinite(v) && v >= 0 ? v : def;
 }
 
 export function collect() {
@@ -245,6 +277,8 @@ export function collect() {
     API_MODEL: document.getElementById("api-model").value.trim(),
     API_CONTEXT_TOKENS: parseInt(document.getElementById("api-context").value, 10) || 32000,
   };
+  for (const p of PRICES) out[p.key] = numberOr(p.id, 0, parseFloat);
+  for (const g of GUARDS) out[g.key] = numberOr(g.id, g.def, (s) => parseInt(s, 10));
   return out;
 }
 

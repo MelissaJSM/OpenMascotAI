@@ -27,6 +27,12 @@ let formMode = "local";      // LLM 탭 화면이 보여주는 모드(llm.js set
 // 토글도 API로 보여야 탭 사이에 혼동이 없다. 저장 모드와 다르면 "(미적용)"을 붙여 아직 저장 전임을 알린다.
 const MAX_LOG_LINES = 2000;
 
+// API 사용량 카드(3차 스펙 §2-2) — API 모드에서만 보인다. 30초 주기 + 보이게 되는 순간 + 범위 토글에 새로고침.
+let usageRange = "today";
+let usageTimer = null;
+let usageVisible = false;
+const USAGE_REFRESH_MS = 30_000;
+
 export function init(state) {
   const el = document.getElementById("tab-monitoring");
   el.innerHTML = `
@@ -54,7 +60,33 @@ export function init(state) {
     <div class="card">
       <h3>GPU 사용량</h3>
       <div id="mon-gpu-body"></div>
+    </div>
+    <div class="card" id="mon-usage" hidden>
+      <div class="row card-head"><h3>API 사용량</h3>
+        <div class="seg" id="mon-usage-range">
+          <button data-range="today" class="active">오늘</button>
+          <button data-range="month">이달</button>
+        </div>
+      </div>
+      <table id="mon-usage-table">
+        <thead><tr><th>모델</th><th>입력</th><th>출력</th><th>캐시</th><th>호출</th><th>추정</th></tr></thead>
+        <tbody id="mon-usage-body"></tbody>
+      </table>
+      <div id="mon-usage-guard" class="muted"></div>
     </div>`;
+
+  for (const btn of document.querySelectorAll("#mon-usage-range button")) {
+    btn.addEventListener("click", () => {
+      usageRange = btn.dataset.range === "month" ? "month" : "today";
+      for (const b of document.querySelectorAll("#mon-usage-range button")) {
+        b.classList.toggle("active", b === btn);
+      }
+      refreshUsage();
+    });
+  }
+  if (usageTimer === null) {
+    usageTimer = setInterval(() => { if (usageVisible) refreshUsage(); }, USAGE_REFRESH_MS);
+  }
 
   document.getElementById("mon-startstop").addEventListener("click", () =>
     callServerApi(running ? "/api/server/stop" : "/api/server/start",
@@ -132,6 +164,13 @@ function applyStatus(s) {
   // 프로바이더 모드 토글 — 저장 모드는 status에서, 강조는 폼 모드에서(renderModeToggle)
   savedMode = s.provider_mode === "api" ? "api" : "local";
   renderModeToggle();
+
+  // API 사용량 카드 — 저장 모드가 API일 때만. 방금 보이게 됐으면 30초를 기다리지 않고 바로 채운다.
+  const apiMode = s.provider_mode === "api";
+  const usageCard = document.getElementById("mon-usage");
+  if (usageCard) usageCard.hidden = !apiMode;
+  if (!usageVisible && apiMode) refreshUsage();
+  usageVisible = apiMode;
 
   const lb = document.getElementById("st-llm-backend");
   if (!lb) return;
@@ -225,6 +264,97 @@ function buildGpuRows(body, list, error) {
     row.append(head, bar);
     body.appendChild(row);
   });
+}
+
+// ── API 사용량 카드 ─────────────────────────────────────────────────────────
+// GET /api/usage?range=today|month — (프리셋, 모델, 용도)별 행을 모델 행(합계) 아래 용도별 행(접힘)으로 그린다.
+// 모델명·프리셋은 서버 값이라 전부 createElement/textContent로만 넣는다(HTML 주입 차단).
+const GUARD_REASONS = { hourly_limit: "시간당 호출 상한", daily_budget: "오늘 토큰 예산 소진" };
+
+function fmtInt(n) { return Number(n || 0).toLocaleString("ko-KR"); }
+function fmtUsd(v) { return (v === null || v === undefined) ? "단가 미설정" : `$${Number(v).toFixed(4)}`; }
+
+function cell(text, tag = "td") {
+  const el = document.createElement(tag);
+  el.textContent = text;
+  return el;
+}
+
+function usageRow(cls, label, sums, usd) {
+  const tr = document.createElement("tr");
+  tr.className = cls;
+  tr.append(cell(label), cell(fmtInt(sums.prompt_tokens)), cell(fmtInt(sums.completion_tokens)),
+            cell(fmtInt(sums.cache_read_tokens)), cell(fmtInt(sums.calls)), cell(fmtUsd(usd)));
+  return tr;
+}
+
+// 여러 행의 토큰·호출 합계 + 추정 금액 합(하나라도 null이면 null — 부분 합은 과소 추정이라 보이지 않는다)
+function sumRows(rows) {
+  const sums = { prompt_tokens: 0, completion_tokens: 0, cache_read_tokens: 0, calls: 0 };
+  let usd = 0;
+  for (const r of rows) {
+    for (const k of Object.keys(sums)) sums[k] += Number(r[k] || 0);
+    if (usd !== null) usd = (r.estimated_usd === null || r.estimated_usd === undefined) ? null : usd + Number(r.estimated_usd);
+  }
+  return { sums, usd };
+}
+
+async function refreshUsage() {
+  const body = document.getElementById("mon-usage-body");
+  const guard = document.getElementById("mon-usage-guard");
+  if (!body || !guard) return;
+  let data;
+  try {
+    data = await api.get(`/api/usage?range=${usageRange}`);
+  } catch (err) {
+    guard.textContent = `사용량 조회 실패: ${err.detail || err.message}`;
+    return;
+  }
+  renderUsageRows(body, data.rows || [], data.totals || {}, data.cost || {});
+  guard.textContent = guardText(data.observe_guard);
+}
+
+function renderUsageRows(body, rows, totals, cost) {
+  body.replaceChildren();
+  if (!rows.length) {
+    const tr = document.createElement("tr");
+    const td = cell("기록 없음");
+    td.colSpan = 6;
+    td.className = "muted";
+    tr.appendChild(td);
+    body.appendChild(tr);
+    return;
+  }
+  // (preset, model)로 묶는다 — 서버가 preset, model, purpose 순으로 정렬해 주므로 순서는 그대로
+  const groups = new Map();
+  for (const r of rows) {
+    const key = `${r.preset}/${r.model}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(r);
+  }
+  for (const [, group] of groups) {
+    const { sums, usd } = sumRows(group);
+    const modelRow = usageRow("mon-usage-model", `${group[0].model} (${group[0].preset})`, sums, usd);
+    modelRow.style.cursor = "pointer";
+    modelRow.title = "클릭하면 용도별로 펼칩니다";
+    const detail = group.map((r) => {
+      const tr = usageRow("mon-usage-purpose", r.purpose, r, r.estimated_usd);
+      tr.hidden = true;
+      return tr;
+    });
+    modelRow.addEventListener("click", () => { for (const tr of detail) tr.hidden = !tr.hidden; });
+    body.append(modelRow, ...detail);
+  }
+  body.appendChild(usageRow("mon-usage-total", "총합", totals, cost.estimated_usd));
+}
+
+// observe_guard: null = 메인 서버 꺼짐(또는 로컬 모드), paused면 사유, 아니면 시간당·오늘 사용량
+function guardText(g) {
+  if (!g) return "관찰 가드: 서버 꺼짐";
+  if (g.paused) return `⏸️ 관찰 정지 — ${GUARD_REASONS[g.reason] || g.reason || ""}`;
+  const limit = g.limit_per_hour ? String(g.limit_per_hour) : "∞";
+  const budget = g.budget ? fmtInt(g.budget) : "∞";
+  return `관찰 정상 · 최근 1시간 ${g.calls_last_hour || 0}/${limit}회 · 오늘 ${fmtInt(g.used_today)}/${budget} 토큰`;
 }
 
 // 다른 탭도 사용자 안내를 같은 System 로그창에 남길 수 있도록 내보낸다
