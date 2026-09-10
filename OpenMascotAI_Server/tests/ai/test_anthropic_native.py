@@ -1,7 +1,8 @@
-"""Anthropic 어댑터(스펙 2차 §4) — 가짜 SDK 클라이언트로 변환·역변환·effort/format/temperature 사다리·refusal·스트리밍·취소·헬스."""
+"""Anthropic 어댑터(스펙 2차 §4) — 가짜 SDK 클라이언트로 변환·역변환·effort/format 사다리·refusal·스트리밍·취소·오류 매핑·헬스."""
 import json
 from types import SimpleNamespace as NS
 
+import httpx2          # anthropic 1.x가 쓰는 HTTP 스택(_base_client가 httpx2를 import) — SDK 예외의 response 타입
 import pytest
 import requests
 
@@ -15,11 +16,10 @@ from Core.ai.providers.anthropic_native import (AnthropicProvider, EFFORT_BY_PUR
 def _key(monkeypatch):
     from Core.runtime import secrets
     monkeypatch.setattr(secrets, "get_api_key", lambda preset: "k")
-    monkeypatch.setattr(server_config.LLM, "TEMPERATURE", "1.3")
 
 
-def _p(client=None):
-    p = AnthropicProvider(preset="anthropic", base_url="", model="claude-haiku-4-5", context_tokens=32000)
+def _p(client=None, model="claude-sonnet-5"):
+    p = AnthropicProvider(preset="anthropic", base_url="", model=model, context_tokens=32000)
     if client is not None:
         p._client = lambda: client
     return p
@@ -78,17 +78,17 @@ def test_build_kwargs_effort_format_temperature():
     p = _p()
     kw = p._build_kwargs({"messages": [{"role": "system", "content": "S"}, {"role": "user", "content": "hi"}], "tools": TOOLS,
                           "max_tokens": 9000, "stream": True}, "jarvis")
-    assert kw["model"] == "claude-haiku-4-5" and kw["max_tokens"] == 1024
+    assert kw["model"] == "claude-sonnet-5" and kw["max_tokens"] == 1024
     assert kw["system"] == [{"type": "text", "text": "S", "cache_control": {"type": "ephemeral"}}]
     assert kw["tool_choice"] == {"type": "auto"} and kw["tools"][0]["name"] == "set_volume"
     assert kw["output_config"] == {"effort": "medium"}
-    # SDK 1.x는 temperature를 키워드로 받지 않는다(TypeError) — extra_body로 실어 보내고 1.3 → 1.0 클램프
-    assert kw["extra_body"] == {"temperature": 1.0}
-    assert "temperature" not in kw and "thinking" not in kw and "top_p" not in kw and "stream" not in kw
+    # 샘플링은 보내지 않는다(Opus 4.7+·Sonnet 5는 400, SDK 1.x는 키워드 자체가 없다)
+    assert "extra_body" not in kw and "temperature" not in kw
+    assert "thinking" not in kw and "top_p" not in kw and "stream" not in kw
     schema = {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"], "additionalProperties": False}
     kw = p._build_kwargs({"messages": [{"role": "user", "content": "x"}], "json_schema": schema, "temperature": 0.3}, "observe")
     assert kw["output_config"] == {"effort": "low", "format": {"type": "json_schema", "schema": schema}}
-    assert kw["extra_body"] == {"temperature": 0.3} and kw["max_tokens"] == 512
+    assert "extra_body" not in kw and kw["max_tokens"] == 512
     assert "system" not in kw and "tools" not in kw and "tool_choice" not in kw
     assert EFFORT_BY_PURPOSE == {"jarvis": "medium"} or EFFORT_BY_PURPOSE.get("chat") == "low"
 
@@ -99,7 +99,7 @@ def test_transform_payload_strips_local_keys_and_marks_purpose():
                                "chat_template_kwargs": {}, "max_tokens": 5}, "chat")
     assert out == {"messages": [], "max_tokens": 5, "_purpose": "chat"}
     assert p.requires_key() and p.chat_url() == "https://api.anthropic.com/v1/messages"
-    assert p.model_name() == "claude-haiku-4-5" and p.context_tokens() == 32000
+    assert p.model_name() == "claude-sonnet-5" and p.context_tokens() == 32000
 
 
 def _msg(content_blocks, stop_reason="end_turn", usage=None):
@@ -152,24 +152,50 @@ def test_complete_refusal_and_max_tokens():
     assert r["choices"][0]["finish_reason"] == "length"
 
 
-def _bad_request(param, message):
+def _status_error(cls, code, message, error_type="invalid_request_error"):
+    """SDK 상태 오류 — 실제 Anthropic 본문 모양({"type":"error","error":{"type","message"}}, param 없음)."""
+    body = {"type": "error", "error": {"type": error_type, "message": message}}
+    resp = httpx2.Response(code, request=httpx2.Request("POST", "https://api.anthropic.com/v1/messages"),
+                           content=json.dumps(body).encode())
+    return cls(message, response=resp, body=body)
+
+
+def _bad_request(message):
     import anthropic
-    resp = requests.Response(); resp.status_code = 400
-    body = {"type": "error", "error": {"type": "invalid_request_error", "message": message, "param": param}}
-    resp._content = json.dumps(body).encode()
-    return anthropic.BadRequestError(message, response=resp, body=body)
+    return _status_error(anthropic.BadRequestError, 400, message)
 
 
 def test_effort_ladder_drops_effort_for_models_that_reject_it():
-    msgs = _FakeMessages([_bad_request("output_config.effort", "effort is not supported for this model"),
+    msgs = _FakeMessages([_bad_request("effort is not supported for this model"),
                           _msg([{"type": "text", "text": "ok"}])])
     p = _p(NS(messages=msgs))
     assert p.complete({"messages": [{"role": "user", "content": "x"}], "max_tokens": 5}, "chat")["choices"][0]["message"]["content"] == "ok"
-    assert "effort" not in msgs.calls[1].get("output_config", {}) and p._effort_unsupported is True
+    assert "output_config" not in msgs.calls[1] and p._effort_unsupported is True
+
+
+def test_effort_ladder_matches_parent_field_message():
+    """실제 Anthropic 400은 param 없이 부모 필드명만 온다 — "output_config: Extra inputs are not permitted"."""
+    msgs = _FakeMessages([_bad_request("output_config: Extra inputs are not permitted"), _msg([{"type": "text", "text": "ok"}])])
+    p = _p(NS(messages=msgs))
+    p.complete({"messages": [{"role": "user", "content": "x"}], "max_tokens": 5}, "chat")
+    assert "output_config" not in msgs.calls[1] and p._effort_unsupported and not p._format_unsupported
+
+
+def test_known_effort_rejecting_models_are_seeded():
+    """Haiku 4.5·Sonnet 4.5는 effort를 거부한다고 알려져 있다 — 첫 요청부터 빼되 format은 그대로 보낸다."""
+    msgs = _FakeMessages([_msg([{"type": "text", "text": "ok"}]), _msg([{"type": "text", "text": '{"a":"1"}'}])])
+    p = _p(NS(messages=msgs), model="claude-haiku-4-5")
+    assert p._effort_unsupported is True
+    p.complete({"messages": [{"role": "user", "content": "x"}], "max_tokens": 5}, "jarvis")
+    assert "output_config" not in msgs.calls[0]
+    schema = {"type": "object", "properties": {"a": {"type": "string"}}}
+    p.complete({"messages": [{"role": "user", "content": "x"}], "json_schema": schema, "max_tokens": 5}, "observe")
+    assert msgs.calls[1]["output_config"] == {"format": {"type": "json_schema", "schema": schema}}
+    assert _p(model="claude-sonnet-4-5")._effort_unsupported and not _p(model="claude-sonnet-4-6")._effort_unsupported
 
 
 def test_format_ladder_drops_format_and_adds_instruction():
-    msgs = _FakeMessages([_bad_request("output_config.format", "format is not supported"),
+    msgs = _FakeMessages([_bad_request("output_config.format: json_schema is not supported for this model"),
                           _msg([{"type": "text", "text": '{"a":"1"}'}])])
     p = _p(NS(messages=msgs))
     schema = {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"], "additionalProperties": False}
@@ -178,24 +204,53 @@ def test_format_ladder_drops_format_and_adds_instruction():
     assert "format" not in msgs.calls[1]["output_config"] and "JSON 객체만" in msgs.calls[1]["system"][0]["text"]
 
 
-def test_temperature_ladder_drops_sampling_for_models_that_reject_it():
-    """Opus 4.7+·Sonnet 5는 temperature가 실리면 400(param 없이 메시지만) — 빼고 재시도, 인스턴스에 기억."""
-    msgs = _FakeMessages([_bad_request("", "`temperature` is not supported for this model"),
-                          _msg([{"type": "text", "text": "ok"}]), _msg([{"type": "text", "text": "ok2"}])])
-    p = _p(NS(messages=msgs))
-    assert p.complete({"messages": [{"role": "user", "content": "x"}], "max_tokens": 5}, "chat")["choices"][0]["message"]["content"] == "ok"
-    assert "extra_body" in msgs.calls[0] and "extra_body" not in msgs.calls[1] and p._temperature_unsupported is True
-    assert msgs.calls[1]["output_config"] == {"effort": "low"}          # 다른 사다리는 건드리지 않는다
-    p.complete({"messages": [{"role": "user", "content": "y"}], "max_tokens": 5}, "chat")
-    assert "extra_body" not in msgs.calls[2]
+def test_format_ladder_after_effort_dropped_uses_parent_field():
+    """effort를 이미 뺀 뒤의 "output_config: …"는 남은 게 format뿐이니 format 칸으로."""
+    msgs = _FakeMessages([_bad_request("output_config: Extra inputs are not permitted"), _msg([{"type": "text", "text": "{}"}])])
+    p = _p(NS(messages=msgs), model="claude-haiku-4-5")
+    p.complete({"messages": [{"role": "user", "content": "x"}], "json_schema": {"type": "object", "properties": {}}, "max_tokens": 5}, "observe")
+    assert p._format_unsupported and "output_config" not in msgs.calls[1] and "JSON 객체만" in msgs.calls[1]["system"][0]["text"]
 
 
 def test_unrelated_400_propagates_with_message():
-    msgs = _FakeMessages([_bad_request("messages.0", "messages: first message must use the user role")])
+    msgs = _FakeMessages([_bad_request("messages: first message must use the user role")])
     p = _p(NS(messages=msgs))
     with pytest.raises(RuntimeError, match="400"):
         p.complete({"messages": [{"role": "user", "content": "x"}], "max_tokens": 5}, "chat")
     assert len(msgs.calls) == 1 and not p._effort_unsupported and not p._format_unsupported
+
+
+def test_image_format_400_is_not_mistaken_for_format_ladder():
+    """맨몸 "format"은 안 본다 — "unsupported image format"은 그대로 전파, _format_unsupported 유지."""
+    msgs = _FakeMessages([_bad_request("messages.0.content.0.image.source: unsupported image format")])
+    p = _p(NS(messages=msgs))
+    with pytest.raises(RuntimeError, match="unsupported image format"):
+        p.complete({"messages": [{"role": "user", "content": "x"}], "json_schema": {"type": "object"}, "max_tokens": 5}, "observe")
+    assert p._format_unsupported is False and len(msgs.calls) == 1
+
+
+def test_non_400_status_and_connection_errors_map_to_runtime_error():
+    import anthropic
+    msgs = _FakeMessages([_status_error(anthropic.RateLimitError, 429, "rate limited", "rate_limit_error"),
+                          anthropic.APIConnectionError(request=httpx2.Request("POST", "https://api.anthropic.com/v1/messages"))])
+    p = _p(NS(messages=msgs))
+    with pytest.raises(RuntimeError, match="429"):
+        p.complete({"messages": [{"role": "user", "content": "x"}], "max_tokens": 5}, "chat")
+    with pytest.raises(RuntimeError, match="연결 실패"):
+        p.complete({"messages": [{"role": "user", "content": "x"}], "max_tokens": 5}, "chat")
+
+
+def test_client_is_rebuilt_when_key_changes(monkeypatch):
+    import anthropic
+    from Core.runtime import secrets
+    built = []
+    monkeypatch.setattr(anthropic, "Anthropic", lambda **kw: built.append(kw) or NS(messages=None, key=kw["api_key"]))
+    p = _p()
+    a = p._client(); assert a is p._client() and built[-1]["api_key"] == "k" and len(built) == 1
+    monkeypatch.setattr(secrets, "get_api_key", lambda preset: "k2")
+    b = p._client()
+    assert b is not a and len(built) == 2 and built[-1]["api_key"] == "k2" and b is p._client()
+    assert built[-1]["base_url"] == "https://api.anthropic.com" and built[-1]["max_retries"] == 2
 
 
 def test_auth_error_maps_to_unauthorized():
@@ -256,10 +311,24 @@ def test_stream_cancel_closes_quietly():
     assert got == [{"content": "a"}] and fs.closed
 
 
+def test_stream_mid_iteration_api_error_maps_to_runtime_error():
+    import anthropic
+    def events():
+        yield NS(type="content_block_delta", index=0, delta=NS(type="text_delta", text="a"))
+        raise anthropic.APIConnectionError(request=httpx2.Request("POST", "https://api.anthropic.com/v1/messages"))
+    fs = _FakeStream(events(), None)
+    p = _p(NS(messages=NS(stream=lambda **kw: fs)))
+    got = []
+    with pytest.raises(RuntimeError, match="스트림 오류"):
+        for d in p.stream({"messages": [{"role": "user", "content": "x"}], "max_tokens": 5, "stream": True}, "chat"):
+            got.append(d)
+    assert got == [{"content": "a"}] and fs.closed
+
+
 def test_stream_ladder_catches_400_raised_on_enter():
     """SDK는 messages.stream()이 아니라 컨텍스트 진입(__enter__)에서 HTTP 요청을 보낸다 — 사다리가 그 400도 잡아야 한다."""
     class _Rejecting:
-        def __enter__(self): raise _bad_request("output_config.effort", "effort is not supported")
+        def __enter__(self): raise _bad_request("effort is not supported")
         def __exit__(self, *a): return False
     calls = []
     good = _FakeStream([NS(type="content_block_delta", index=0, delta=NS(type="text_delta", text="ok"))],

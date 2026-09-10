@@ -102,6 +102,15 @@ def test_switch_transport_signal_recalls_once(monkeypatch):
     assert out == "완료" and sw.switched and len(sw.completes) == 1
 
 
+def test_log_usage_appends_cache_hits_when_present(capsys):
+    llm_handler._log_usage({"usage": {"prompt_tokens": 10, "completion_tokens": 4, "cache_read_input_tokens": 500}})
+    llm_handler._log_usage({"usage": {"prompt_tokens": 10, "completion_tokens": 4, "cache_read_input_tokens": 0}})
+    llm_handler._log_usage({"usage": {"prompt_tokens": 10, "completion_tokens": 4}})
+    lines = capsys.readouterr().out.strip().splitlines()
+    assert lines[0].endswith("prompt=10 completion=4 cache=500")
+    assert lines[1].endswith("prompt=10 completion=4") and lines[2].endswith("prompt=10 completion=4")
+
+
 def test_local_mode_untouched(monkeypatch):
     seen = {}
     def fake_call(payload): seen["p"] = payload; return {"choices": [{"message": {"content": "ok"}}]}

@@ -131,7 +131,9 @@ def _log_usage(obj: dict) -> None:
     보내므로 그대로 찍으면 호출마다 로그가 난다."""
     u = obj.get("usage") if isinstance(obj, dict) else None
     if isinstance(u, dict) and (u.get("prompt_tokens") is not None or u.get("completion_tokens") is not None):
-        print(f"📈 [usage] prompt={u.get('prompt_tokens')} completion={u.get('completion_tokens')}")
+        cache = u.get("cache_read_input_tokens")      # Anthropic 프롬프트 캐시 히트(스펙 2차 §4 실측 항목)
+        print(f"📈 [usage] prompt={u.get('prompt_tokens')} completion={u.get('completion_tokens')}"
+              + (f" cache={cache}" if cache else ""))
 
 
 _RETRY_DELAYS = (1.0, 3.0)

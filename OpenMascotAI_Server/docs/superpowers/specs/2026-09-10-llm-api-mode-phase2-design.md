@@ -128,12 +128,14 @@ llm_handler는 이 신호를 받으면 같은 페이로드로 `p.complete/stream
   - 빈 assistant content(tool_calls만)는 text 블록을 넣지 않는다.
 - **도구**: `tools=[{"name","description","input_schema"}]`, 마지막 도구에 `cache_control`. `tool_choice={"type":"auto"}`
   (Fable 5.1은 `any`/`tool` 400). `strict`는 쓰지 않는다(인자는 `jarvis_tools.validate_args`가 검증).
-- **깊이**: `output_config={"effort": 자비스 medium / 그 외 low}`. effort를 거부하는 모델(400, param에 effort)이면
-  빼고 재시도·인스턴스 기억. `thinking`은 보내지 않는다.
+- **깊이**: `output_config={"effort": 자비스 medium / 그 외 low}`. effort를 거부하는 모델(400 message에 effort 또는
+  부모 필드 `output_config`)이면 빼고 재시도·인스턴스 기억. 거부가 알려진 Haiku 4.5·Sonnet 4.5는 처음부터 뺀다.
+  `thinking`은 보내지 않는다.
 - **구조화 출력**: 관찰·lookup·기억은 `output_config["format"]={"type":"json_schema","schema": 스키마}`. 400이면
   format 없이 + 시스템 지시 단계로.
-- **max_tokens**: 필수 — `API_MAX_TOKENS[purpose]`. **temperature**: 호출자 값(관찰 0.3) 또는 `LLM.TEMPERATURE`를
-  0~1로 클램프. top_p·penalty는 보내지 않는다.
+- **max_tokens**: 필수 — `API_MAX_TOKENS[purpose]`. **temperature·top_p·penalty는 보내지 않는다**(이유 위와 같음 —
+  Opus 4.7+·Sonnet 5는 temperature가 실리면 400, SDK 1.x도 키워드에서 뺐다; 관찰 환각 억제는 effort low + json_schema +
+  프롬프트).
 - **응답 변환**: `text` 블록 → content, `tool_use` → tool_calls(`arguments=json.dumps(input, ensure_ascii=False)`),
   `stop_reason` `end_turn`→`stop`, `tool_use`→`tool_calls`, `max_tokens`→`length`, `refusal`→content
   "(안전 정책으로 이 요청에는 답할 수 없어요)" + finish `refusal` + 경고 로그. tool_calls가 있으면 `response.content`
@@ -145,7 +147,9 @@ llm_handler는 이 신호를 받으면 같은 페이로드로 `p.complete/stream
   `cancel.is_set()`이면 루프를 빠져나가 스트림을 닫는다(with 블록 종료).
 - **오류**: `anthropic.AuthenticationError`/`PermissionDeniedError` → `LLMUnauthorized`; `RateLimitError`/
   `InternalServerError`/`APIConnectionError`는 SDK `max_retries=2`에 맡기고 넘어오면 RuntimeError 메시지로;
-  `BadRequestError`는 본문의 `param`으로 effort/format 사다리를 밟고 그 외는 메시지 그대로.
+  `BadRequestError`는 오류 message 텍스트로(Anthropic 본문엔 param이 없다) effort/format 사다리를 밟고 그 외는
+  메시지 그대로(맨몸 "format"은 이미지 400과 겹쳐 안 본다). 그 외 `APIStatusError`/`APIConnectionError`도
+  RuntimeError로 감싼다.
 - **캐싱 확인**: 자비스 턴 두 번째 요청부터 `cache_read_input_tokens > 0`이어야 한다(실측 항목).
 
 ## 5. UI·검증

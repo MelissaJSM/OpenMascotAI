@@ -5,10 +5,11 @@
 # Messages API로, 응답/스트림 이벤트를 OpenAI 모양으로 바꾼다. thinking 블록은 ReplayStore로 되돌린다.
 # 깊이: 자비스 medium·나머지 low(사용자 결정 A안). 구조화 출력은 output_config.format(json_schema).
 # 프롬프트 캐싱: system 끝·마지막 도구에 cache_control(자비스 카탈로그 89개가 매 요청 캐시 히트).
-#   · SDK 1.x(2026-09 설치 1.4.0)는 temperature/top_p/top_k를 키워드로 받지 않는다(TypeError) — extra_body로 싣는다.
-#     Opus 4.7+·Sonnet 5는 temperature 자체를 400으로 거부하고 Haiku 4.5·4.6 계열은 받으므로 사다리 한 칸으로 다룬다.
-#   · 사다리(temperature → effort → format)는 400의 param/message로 판단해 인스턴스에 기억한다 — registry가
-#     프리셋/모델 변경 때 새 인스턴스를 주므로 자연히 초기화.
+#   · temperature/top_p/top_k는 보내지 않는다 — Opus 4.7+·Sonnet 5는 400(SDK 1.x도 키워드에서 뺐다). 관찰 환각 억제는
+#     effort low + json_schema + 프롬프트로.
+#   · 사다리(effort → format)는 400의 오류 message 텍스트로 판단한다(Anthropic 본문엔 param이 없다 — "output_config:
+#     Extra inputs are not permitted"처럼 부모 필드명만 온다). 인스턴스에 기억 — registry가 프리셋/모델 변경 때 새
+#     인스턴스를 주므로 자연히 초기화. effort를 거부하는 것으로 아는 모델(Haiku 4.5·Sonnet 4.5)은 처음부터 빼 둔다.
 #   · messages.stream()은 컨텍스트 진입(__enter__) 때 HTTP 요청을 보낸다 — 사다리가 그 400도 잡도록 _call 안에서 진입한다.
 # ──────────────────────────────────────────────────────────────────────────────
 import json
@@ -33,7 +34,9 @@ DEFAULT_EFFORT = "low"
 REFUSAL_TEXT = "(안전 정책으로 이 요청에는 답할 수 없어요)"
 _CACHE = {"type": "ephemeral"}
 _LOCAL_ONLY_KEYS = ("chat_template_kwargs", "stop", "id_slot", "lora", "grammar")
-_LADDER_RUNGS = 3          # temperature · effort · format — 최대 3번 빼고 재시도
+_LADDER_RUNGS = 2          # effort · format — 최대 2번 빼고 재시도
+_EFFORT_UNSUPPORTED_PREFIXES = ("claude-haiku-4-5", "claude-sonnet-4-5")     # output_config.effort 거부(첫 요청 낭비 방지)
+_FORMAT_REJECT_WORDS = ("output_config.format", "json_schema")   # 맨몸 "format"은 안 본다 — "unsupported image format" 오탐
 
 
 def _data_url_to_image_block(url: str) -> Optional[dict]:
@@ -114,15 +117,6 @@ def to_anthropic_tools(tools: Optional[list]) -> list:
     return out
 
 
-def _clamp_temperature(value, default: float = 1.0) -> float:
-    """Anthropic temperature는 0..1 — 로컬 설정(0..2)을 잘라 쓴다."""
-    try:
-        t = float(value)
-    except (TypeError, ValueError):
-        t = default
-    return max(0.0, min(1.0, t))
-
-
 def _stop_to_finish(stop_reason: Optional[str], has_tools: bool) -> str:
     return {"end_turn": "tool_calls" if has_tools else "stop", "tool_use": "tool_calls", "max_tokens": "length",
             "stop_sequence": "stop", "refusal": "refusal"}.get(stop_reason or "", "stop")
@@ -160,13 +154,13 @@ def _usage_dict(usage) -> Optional[dict]:
     return out
 
 
-def _bad_request_info(err) -> Tuple[str, str]:
-    """SDK BadRequestError → (param, message). body가 {"error":{"param","message"}}가 아니면 예외 메시지만."""
+def _error_message(err) -> str:
+    """SDK APIStatusError → 본문 {"error":{"message"}}의 message(없으면 예외 메시지). Anthropic 본문엔 param이 없다."""
     body = getattr(err, "body", None) or {}
     inner = body.get("error") if isinstance(body, dict) else None
-    if isinstance(inner, dict):
-        return str(inner.get("param") or ""), str(inner.get("message") or "")
-    return "", str(getattr(err, "message", "") or err)
+    if isinstance(inner, dict) and inner.get("message"):
+        return str(inner["message"])
+    return str(getattr(err, "message", "") or err)
 
 
 class AnthropicProvider(LlmProvider):
@@ -180,10 +174,10 @@ class AnthropicProvider(LlmProvider):
         self._context_tokens = int(context_tokens)
         self._replay = ReplayStore()
         # 사다리 상태(인스턴스 수명) — 한 번 거부된 항목은 이후 요청에서도 보내지 않는다
-        self._temperature_unsupported = False
-        self._effort_unsupported = False
+        self._effort_unsupported = str(model or "").startswith(_EFFORT_UNSUPPORTED_PREFIXES)
         self._format_unsupported = False
         self._client_obj = None
+        self._client_key: Optional[str] = None      # 클라이언트를 만들 때 쓴 키 — 바뀌면 재생성(재시작 없이 키 교정 반영)
 
     # ── 공통 ────────────────────────────────────────────────────────────────
     def _key(self) -> Optional[str]:
@@ -194,6 +188,7 @@ class AnthropicProvider(LlmProvider):
         return True
 
     def chat_url(self) -> str:
+        """기본 계약(LlmProvider) 충족용 — own_transport라 llm_handler가 이 URL로 POST하지 않는다(SDK가 보낸다)."""
         return self.base_url + "/v1/messages"
 
     def headers(self) -> dict:
@@ -215,10 +210,12 @@ class AnthropicProvider(LlmProvider):
 
     def _client(self):
         """SDK 클라이언트(지연 생성·지연 import) — 관리 프로세스 경로(health/list_models)에선 절대 오지 않는다."""
-        if self._client_obj is None:
+        key = self._key() or ""
+        if self._client_obj is None or key != self._client_key:
             import anthropic
-            self._client_obj = anthropic.Anthropic(api_key=self._key() or "", base_url=self.base_url,
+            self._client_obj = anthropic.Anthropic(api_key=key, base_url=self.base_url,
                                                    timeout=REQUEST_TIMEOUT, max_retries=2)
+            self._client_key = key
         return self._client_obj
 
     # ── 요청 ────────────────────────────────────────────────────────────────
@@ -235,9 +232,6 @@ class AnthropicProvider(LlmProvider):
         if payload.get("tools"):
             kw["tools"] = to_anthropic_tools(payload["tools"])
             kw["tool_choice"] = {"type": "auto"}
-        if not self._temperature_unsupported:
-            import Core.runtime.server_config as server_config
-            kw["extra_body"] = {"temperature": _clamp_temperature(payload.get("temperature", server_config.LLM.TEMPERATURE))}
         output_config: dict = {}
         if not self._effort_unsupported:
             output_config["effort"] = EFFORT_BY_PURPOSE.get(purpose, DEFAULT_EFFORT)
@@ -247,26 +241,31 @@ class AnthropicProvider(LlmProvider):
             kw["output_config"] = output_config
         return kw
 
-    def _climb_ladder(self, err, schema_present: bool) -> bool:
-        """400을 사다리 한 칸으로 흡수할 수 있으면 상태를 바꾸고 True. 지금 보내고 있는 항목만 후보로 본다."""
-        param, message = _bad_request_info(err)
-        lowered = (param + " " + message).lower()
-        if not self._temperature_unsupported and "temperature" in lowered:
-            self._temperature_unsupported = True
-            print(f"⚠️ {self.model}이(가) temperature를 거부 — 빼고 재시도(이후 요청도 동일)")
-            return True
-        if not self._effort_unsupported and "effort" in lowered:
+    def _climb_ladder(self, message: str, schema_present: bool) -> bool:
+        """400 message를 사다리 한 칸으로 흡수할 수 있으면 상태를 바꾸고 True. 지금 보내고 있는 항목만 후보로 본다.
+        effort: "effort" 또는 부모 필드 "output_config"(Extra inputs …). format: output_config.format/json_schema, 또는
+        effort를 이미 뺀 뒤의 "output_config"(남은 게 format뿐). 맨몸 "format"은 이미지 400과 겹쳐 안 본다."""
+        lowered = message.lower()
+        format_open = schema_present and not self._format_unsupported
+        # 구체 낱말(output_config.format·json_schema)이 부모 필드 매칭보다 먼저 — "output_config.format: …"는 format 칸
+        if format_open and any(w in lowered for w in _FORMAT_REJECT_WORDS):
+            return self._drop_format()
+        if not self._effort_unsupported and ("effort" in lowered or "output_config" in lowered):
             self._effort_unsupported = True
             print(f"⚠️ {self.model}이(가) output_config.effort를 거부 — 빼고 재시도(이후 요청도 동일)")
             return True
-        if schema_present and not self._format_unsupported and ("format" in lowered or "schema" in lowered):
-            self._format_unsupported = True
-            print(f"⚠️ {self.model}이(가) output_config.format(json_schema)을 거부 — 프롬프트 지시로 재시도(이후 요청도 동일)")
-            return True
+        if format_open and "output_config" in lowered:        # effort는 이미 뺐으니 남은 건 format뿐
+            return self._drop_format()
         return False
 
+    def _drop_format(self) -> bool:
+        self._format_unsupported = True
+        print(f"⚠️ {self.model}이(가) output_config.format(json_schema)을 거부 — 프롬프트 지시로 재시도(이후 요청도 동일)")
+        return True
+
     def _call(self, fn, payload: dict, purpose: str):
-        """SDK 호출 + 사다리(temperature → effort → format). 401/403은 LLMUnauthorized, 흡수 못 한 400은 RuntimeError."""
+        """SDK 호출 + 사다리(effort → format). 401/403은 LLMUnauthorized, 흡수 못 한 400·그 외 상태 오류·연결 실패는
+        RuntimeError(429/5xx 재시도는 SDK max_retries=2가 먼저 한다)."""
         if not self._key():
             raise LLMUnauthorized("API 키 미설정 — LLM 탭에서 입력하세요")
         import anthropic
@@ -280,10 +279,14 @@ class AnthropicProvider(LlmProvider):
             except anthropic.PermissionDeniedError as e:
                 raise LLMUnauthorized("API 키 권한이 없습니다(HTTP 403) — LLM 탭에서 API 키를 확인하세요") from e
             except anthropic.BadRequestError as e:
-                if self._climb_ladder(e, schema_present):
+                message = _error_message(e)
+                if self._climb_ladder(message, schema_present):
                     continue
-                _, message = _bad_request_info(e)
                 raise RuntimeError(f"Anthropic 요청 거부(400): {message[:200]}") from e
+            except anthropic.APIStatusError as e:
+                raise RuntimeError(f"Anthropic 오류(HTTP {e.status_code}): {_error_message(e)[:200]}") from e
+            except anthropic.APIConnectionError as e:
+                raise RuntimeError(f"Anthropic 연결 실패: {e}") from e
         raise RuntimeError("Anthropic 요청이 재시도 뒤에도 거부됐습니다")
 
     def _open_stream(self, **kw):
@@ -313,11 +316,12 @@ class AnthropicProvider(LlmProvider):
 
     def stream(self, payload: dict, purpose: str, cancel=None) -> Iterator[dict]:
         cm, stream = self._call(self._open_stream, payload, purpose)
+        import anthropic
         index_map: dict = {}         # content_block index → tool_calls index
         stop_reason = None
         final = None
         try:
-            for event in stream:
+            for event in self._guarded(stream, anthropic.APIError):
                 if cancel is not None and cancel.is_set():
                     return
                 et = getattr(event, "type", "")
@@ -338,7 +342,10 @@ class AnthropicProvider(LlmProvider):
                         yield {"tool_calls": [{"index": idx, "function": {"arguments": d.partial_json}}]}
                 elif et == "message_delta":
                     stop_reason = getattr(event.delta, "stop_reason", None) or stop_reason
-            final = stream.get_final_message()
+            try:
+                final = stream.get_final_message()
+            except anthropic.APIError as e:
+                raise RuntimeError(f"Anthropic 스트림 오류: {e}") from e
         finally:
             cm.__exit__(None, None, None)
         content, tool_calls, raw = _blocks_to_message(final.content)
@@ -353,6 +360,19 @@ class AnthropicProvider(LlmProvider):
         if u:
             done["usage"] = u
         yield done
+
+    @staticmethod
+    def _guarded(stream, api_error):
+        """이벤트 반복 중 SDK 오류(연결 끊김·중간 error 이벤트)를 RuntimeError로 — 호출자가 다른 프로바이더와 같게 다룬다."""
+        it = iter(stream)
+        while True:
+            try:
+                event = next(it)
+            except StopIteration:
+                return
+            except api_error as e:
+                raise RuntimeError(f"Anthropic 스트림 오류: {e}") from e
+            yield event
 
     # ── 도달성·모델 목록(관리 프로세스 — SDK 없이) ───────────────────────────
     def models_url(self) -> str:
