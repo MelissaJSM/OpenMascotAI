@@ -151,6 +151,29 @@ def test_pass_sentinel_declines(env, caplog):
     assert "speak=declined" in caplog.text
 
 
+def test_trailing_pass_after_words_is_scrubbed_to_empty_and_declines(env):
+    """문법은 앞머리 `<`만 막는다 — "음… <pass>"처럼 뒤쪽에 붙은 센티널은 후처리로 지우고, 빈 문장이 되면 방출하지
+    않는다(=declined). 그렇지 않으면 "<pass>"가 그대로 읽힌다."""
+    env.pieces.extend(["음… <pass>"])
+    ws = FakeWebSocket()
+    _run(ws, env)
+    assert ws.frames("chat_segment") == [] and ws.frames("chat_end") == []
+    res = ws.frames("observe_result")[0]
+    assert res["should_speak"] is False and res["reason"] == "declined"
+    assert env.state["speak_stats"] == {"asked": 1, "declined": 1, "spoken": 0}
+    assert env.logged == []
+
+
+def test_pass_in_middle_of_sentence_is_scrubbed_and_rest_is_spoken(env):
+    env.pieces.extend(["그렇군요 <pass> 응원할게요."])
+    ws = FakeWebSocket()
+    _run(ws, env)
+    segs = ws.frames("chat_segment")
+    assert [s["text"] for s in segs] == ["그렇군요 응원할게요."]
+    assert ws.frames("chat_end")[0]["llm_response"] == "그렇군요 응원할게요."
+    assert env.state["last_spoken"]["text"] == "그렇군요 응원할게요."
+
+
 def test_cancel_after_first_sentence_records_emitted_only(env, caplog):
     caplog.set_level(logging.INFO, logger="server.handlers")
     gate = threading.Event()

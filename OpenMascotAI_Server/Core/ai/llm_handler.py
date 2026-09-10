@@ -282,6 +282,59 @@ def reset_lora_override_cache() -> None:
     _lora_off_override = None
 
 
+# llama-server가 `grammar` 필드를 400으로 거부한 적이 있으면 True — 이후 _prepare_llm_payload는 grammar를
+# 싣지 않는다(관찰 발화는 <pass> 홀드백만으로 간다, 스펙 2026-09-10 §3-5). 프로세스 수명 동안 유지.
+_grammar_unsupported = False
+
+
+def reset_grammar_support() -> None:
+    """grammar 거부 플래그를 지운다 — llama-server 재기동·테스트용."""
+    global _grammar_unsupported
+    _grammar_unsupported = False
+
+
+def _grammar_rejected(err: Exception, payload: dict) -> bool:
+    """이 오류가 'grammar 포함 요청을 llama-server가 400으로 거부'한 경우인가 — 문법 없는 1회 재시도 조건.
+    grammar가 없는 요청의 400(다른 원인)이나 400이 아닌 상태(500 등)는 해당하지 않는다."""
+    if "grammar" not in payload or not isinstance(err, requests.HTTPError):
+        return False
+    return getattr(getattr(err, "response", None), "status_code", None) == 400
+
+
+def _payload_without_grammar(payload: dict) -> dict:
+    """grammar 거부 재시도용 페이로드 — grammar만 뺀 사본. 플래그를 세우고 첫 거부 때 한 번만 알린다."""
+    global _grammar_unsupported
+    if not _grammar_unsupported:
+        _grammar_unsupported = True
+        print("⚠️ llama-server가 grammar를 거부 — 이후 요청은 문법 없이(<pass> 홀드백만)")
+    retry = dict(payload)
+    retry.pop("grammar", None)
+    return retry
+
+
+def _stream_llm_sse_deltas_grammar_fallback(payload: dict, cancel=None):
+    """_stream_llm_sse_deltas + grammar 400 폴백. HTTP 상태는 첫 델타를 요청할 때(raise_for_status) 드러나므로
+    첫 next()에서 grammar 거부면 문법 없는 페이로드로 한 번 다시 연다 — 델타가 하나라도 나간 뒤에는 재시도하지
+    않는다. close()는 내부 제너레이터에 전달돼 model_lock·소켓 해제 계약이 그대로 유지된다."""
+    gen = _stream_llm_sse_deltas(payload, cancel=cancel)
+    try:
+        try:
+            first = next(gen)
+        except StopIteration:
+            return
+        except requests.HTTPError as e:
+            if not _grammar_rejected(e, payload):
+                raise
+            gen.close()
+            gen = _stream_llm_sse_deltas(_payload_without_grammar(payload), cancel=cancel)
+            yield from gen
+            return
+        yield first
+        yield from gen
+    finally:
+        gen.close()
+
+
 def _configured_lora_ids() -> list:
     """llama-server 조회가 실패했을 때의 폴백 — 기동 설정으로 어댑터 수를 추정한다.
     build_server_args는 LoRA를 최대 1개(--lora-scaled)만 붙이므로 id는 0 하나뿐이다.
@@ -540,7 +593,8 @@ def _prepare_llm_payload(messages, image_paths: Optional[List[str]] = None, use_
     if json_schema:
         payload["json_schema"] = json_schema
 
-    if grammar:
+    if grammar and not _grammar_unsupported:
+        # llama-server가 grammar를 거부한 뒤(_grammar_unsupported)에는 싣지 않는다 — stop 토큰 선택은 그대로.
         payload["grammar"] = grammar
 
     if tools:
@@ -579,8 +633,18 @@ def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_
             if cancel is not None and cancel.is_set():
                 print("🛑 LLM 호출 취소 — 사용자 chat에 양보")
                 raise LLMCancelled()          # 락 대기 중 취소됨 — 요청을 보내지 않는다
-            response = (_call_llama_server_cancellable(payload, cancel) if cancel is not None
-                        else _call_llama_server(payload))
+
+            def _send(p):
+                return (_call_llama_server_cancellable(p, cancel) if cancel is not None
+                        else _call_llama_server(p))
+
+            try:
+                response = _send(payload)
+            except requests.HTTPError as e:
+                # grammar 포함 요청을 400으로 거부 — 문법 없이 1회 재시도(플래그 세움, 스펙 2026-09-10 §3-5)
+                if not _grammar_rejected(e, payload):
+                    raise
+                response = _send(_payload_without_grammar(payload))
 
         choice = response["choices"][0]
         message = choice["message"]
@@ -701,6 +765,7 @@ def stream_plain_response(messages, *, id_slot: int, max_response_tokens: int, c
     """선톡(관찰 발화·알림) 전용 평문 스트리밍 — content 델타를 순서대로 yield한다(스펙 2026-09-10 §3-4).
 
     - think는 항상 끔(사고 필터 불필요), json_schema 없음. grammar가 있으면 GBNF로 출력 형태를 강제한다.
+      llama-server가 grammar를 400으로 거부하면 문법 없이 1회 재시도하고 이후 요청은 싣지 않는다(§3-5).
     - cancel(threading.Event)은 델타 경계와 프롬프트 평가 대기(SSE 리더 워처) 양쪽에서 본다.
     - model_lock은 제너레이터 소진(또는 close)까지 보유 — 호출자는 반드시 끝까지 소비하거나 close.
     """
@@ -713,7 +778,7 @@ def stream_plain_response(messages, *, id_slot: int, max_response_tokens: int, c
     with model_lock:
         if cancel is not None and cancel.is_set():
             return
-        for delta in _stream_llm_sse_deltas(payload, cancel=cancel):
+        for delta in _stream_llm_sse_deltas_grammar_fallback(payload, cancel=cancel):
             if cancel is not None and cancel.is_set():
                 return
             piece = delta.get("content") or ""

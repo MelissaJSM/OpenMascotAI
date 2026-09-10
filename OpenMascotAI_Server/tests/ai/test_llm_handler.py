@@ -1,4 +1,5 @@
 import threading
+from types import SimpleNamespace
 
 import pytest
 
@@ -267,6 +268,99 @@ def test_stream_plain_response_skips_request_when_cancelled_before_start(monkeyp
         [{"role": "user", "content": "u"}], id_slot=llm_handler.SLOT_OBSERVE,
         max_response_tokens=64, cancel=ev)
     assert list(gen) == []
+
+
+# ── grammar 400 폴백(스펙 2026-09-10 §3-5): llama-server가 grammar 포함 요청을 400으로 거부하면
+#    문법 없이 1회 재시도하고 모듈 플래그를 세워 이후 요청은 grammar를 싣지 않는다(<pass> 홀드백만).
+
+def _http_error(status: int):
+    return llm_handler.requests.HTTPError(f"HTTP {status}", response=SimpleNamespace(status_code=status))
+
+
+@pytest.fixture
+def grammar_support():
+    llm_handler.reset_grammar_support()
+    yield
+    llm_handler.reset_grammar_support()
+
+
+def test_grammar_400_retries_once_without_grammar_and_sets_flag(grammar_support, monkeypatch, capsys):
+    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
+    seen = []
+
+    def fake_call(payload):
+        seen.append(payload)
+        if "grammar" in payload:
+            raise _http_error(400)
+        return {"choices": [{"message": {"content": "재시도 응답"}}]}
+
+    monkeypatch.setattr(llm_handler, "_call_llama_server", fake_call)
+    msgs = [{"role": "user", "content": "u"}]
+    out = llm_handler._execute_llm_request(msgs, grammar='root ::= "x"')
+    assert out == "재시도 응답"
+    assert len(seen) == 2 and "grammar" in seen[0] and "grammar" not in seen[1]
+    assert llm_handler._grammar_unsupported is True
+    assert "llama-server가 grammar를 거부" in capsys.readouterr().out
+    # 이후 요청은 grammar를 아예 싣지 않는다(재시도 없이 1회 호출)
+    seen.clear()
+    llm_handler._execute_llm_request(msgs, grammar='root ::= "x"')
+    assert len(seen) == 1 and "grammar" not in seen[0]
+
+
+def test_grammar_400_retry_covers_streaming_path(grammar_support, monkeypatch):
+    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
+    seen = []
+
+    def fake_deltas(payload, meta=None, cancel=None):
+        seen.append(payload)
+        if "grammar" in payload:
+            raise _http_error(400)
+        yield {"content": "안녕"}
+        yield {"content": "하세요."}
+
+    monkeypatch.setattr(llm_handler, "_stream_llm_sse_deltas", fake_deltas)
+    msgs = [{"role": "user", "content": "u"}]
+    pieces = list(llm_handler.stream_plain_response(
+        msgs, id_slot=llm_handler.SLOT_OBSERVE, max_response_tokens=64, grammar='root ::= "x"'))
+    assert pieces == ["안녕", "하세요."]
+    assert len(seen) == 2 and "grammar" in seen[0] and "grammar" not in seen[1]
+    assert seen[1]["stream"] is True
+    assert llm_handler._grammar_unsupported is True
+    seen.clear()
+    list(llm_handler.stream_plain_response(
+        msgs, id_slot=llm_handler.SLOT_OBSERVE, max_response_tokens=64, grammar='root ::= "x"'))
+    assert len(seen) == 1 and "grammar" not in seen[0]
+
+
+def test_http_400_without_grammar_is_not_retried(grammar_support, monkeypatch):
+    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
+    calls = []
+
+    def fake_call(payload):
+        calls.append(payload)
+        raise _http_error(400)
+
+    monkeypatch.setattr(llm_handler, "_call_llama_server", fake_call)
+    with pytest.raises(llm_handler.requests.HTTPError):
+        llm_handler._execute_llm_request([{"role": "user", "content": "u"}])
+    assert len(calls) == 1
+    assert llm_handler._grammar_unsupported is False
+
+
+def test_grammar_non_400_error_is_not_retried(grammar_support, monkeypatch):
+    """grammar가 있어도 400이 아닌 오류(500 등)는 문법 거부가 아니다 — 재시도·플래그 없이 그대로 던진다."""
+    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
+    calls = []
+
+    def fake_call(payload):
+        calls.append(payload)
+        raise _http_error(500)
+
+    monkeypatch.setattr(llm_handler, "_call_llama_server", fake_call)
+    with pytest.raises(llm_handler.requests.HTTPError):
+        llm_handler._execute_llm_request([{"role": "user", "content": "u"}], grammar='root ::= "x"')
+    assert len(calls) == 1
+    assert llm_handler._grammar_unsupported is False
 
 
 def test_observe_speak_request_passes_speak_level(monkeypatch):

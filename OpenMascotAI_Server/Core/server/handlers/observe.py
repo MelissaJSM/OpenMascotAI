@@ -25,8 +25,9 @@ import Core.runtime.server_config as server_config
 from Core.ai.emotion_analyzer import analyze_emotion
 from Core.ai.llm_handler import (generate_llm_response, stream_plain_response, InputTypeValue,
                                  LLMCancelled, SLOT_OBSERVE)
-from Core.ai.llm_prompts import (SPEAK_LEVELS, SPEAK_PASS, SPEAK_GRAMMAR, is_speak_pass,
+from Core.ai.llm_prompts import (SPEAK_LEVELS, SPEAK_PASS, SPEAK_GRAMMAR, PASS_LSTRIP_CHARS, is_speak_pass,
                                  _build_observe_speak_messages)
+from Core.ai.sentence_splitter import SENTENCE_ENDERS
 from Core.ai.tts_client import text_to_speech
 from Core.server.audio_store import TEMP_IMAGE_PATH, store_wav
 from Core.server.connection import client_states
@@ -60,6 +61,19 @@ def _lookup_cached(search_q: str):
     """이미 캐시에 있는 메모인지(로그 note=cached 판정용). 키는 힌트가 붙은 검색어(search_query). 없으면
     None — 검색 자체는 run_lookup이 한다."""
     return lookup_cache.get(search_q)
+
+
+def _scrub_pass(sentence: str) -> str:
+    """스트리밍 발화 문장 후처리 — 문법(SPEAK_GRAMMAR)은 앞머리 `<`만 막으므로 뒤쪽에 붙은 센티널(<pass>)은
+    여기서 걸러야 그대로 읽히지 않는다.
+    - 문장이 센티널로 끝나면("음… <pass>") 모델이 군말 뒤 참기로 결론낸 것 — 문장 전체를 버린다("").
+    - 중간에 낀 센티널("그렇군요 <pass> 응원할게요.")은 지우고 공백을 하나로 정리해 나머지를 말한다.
+    빈 문자열은 stream_plain_turn이 방출하지 않는다(전부 그러면 declined)."""
+    if SPEAK_PASS not in sentence:
+        return sentence
+    if sentence.rstrip(PASS_LSTRIP_CHARS + SENTENCE_ENDERS).endswith(SPEAK_PASS):
+        return ""
+    return re.sub(r"[ \t]{2,}", " ", sentence.replace(SPEAK_PASS, "")).strip()
 
 
 def _speak_level(data: dict) -> str:
@@ -394,7 +408,7 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
             outcome = await stream_plain_turn(
                 websocket, conn_key, bg_sessions, (bg_turn, cancel_ev), gen, source="observe",
                 holdback_sentinel=SPEAK_PASS, first_deadline=_SPEAK_TIMEOUT_SEC,
-                wall_deadline=_SPEAK_WALL_SEC)
+                wall_deadline=_SPEAK_WALL_SEC, postprocess=_scrub_pass)
             bg_turn = None                # stream_plain_turn이 sessions.end를 이미 했다 — finally 중복 방지
             speak_ms = outcome.first_ms
             if not outcome.emitted:

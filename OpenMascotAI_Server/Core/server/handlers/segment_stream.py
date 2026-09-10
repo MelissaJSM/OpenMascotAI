@@ -9,6 +9,7 @@ import queue
 import re
 import threading
 import time
+import uuid
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -128,6 +129,10 @@ async def stream_plain_turn(websocket: WebSocket, conn_key: str, sessions, turn,
     - postprocess(sentence)->str: 문장별 정리 훅. 빈 문자열이 되면 그 문장은 방출하지 않는다.
     """
     turn_id, cancel_ev = turn
+    if not turn_id:
+        # conn_key가 비어 sessions.begin을 거치지 않은 호출 등 — 클라 원장은 turn_id로 세그먼트를 묶으므로
+        # 프레임에 null이 나가면 안 된다. sessions.end는 자기 턴 매칭이라 새 id여도 무해하다.
+        turn_id = uuid.uuid4().hex
     q: queue.Queue = queue.Queue()
     started = time.perf_counter()
 

@@ -58,6 +58,8 @@ class StreamOutcome:
     declined: bool          # 센티널로 끝남(프레임 0건)
     timed_out: bool
     error: Exception | None
+    first_ms: float | None  # 시작 → 첫 세그먼트 전송(ms). 방출 0건이면 None — 첫 소리 지연 지표
+    total_ms: float         # 시작 → 종결까지 전체 소요(ms)
 
 async def stream_plain_turn(websocket, conn_key, sessions, turn, gen, *, source,
                             holdback_sentinel: str | None = None,
@@ -114,7 +116,7 @@ def stream_plain_response(messages, *, id_slot, max_response_tokens, cancel=None
 ```
 
 `generate_chat_response_stream`을 일반화하지 않고 배경 전용 제너레이터를 추가한다. `_prepare_llm_payload`
-+ `stream: True`, think 끔(`_ThinkFilter(False)`), `model_lock` 소진/close까지 보유, cancel은 조각 경계에서
++ `stream: True`, think 끔, `model_lock` 소진/close까지 보유, cancel은 조각 경계에서
 중단 — 기존 계약과 동일. `grammar`가 있으면 페이로드에 GBNF를 싣는다(§3-5). `json_schema`는 받지 않는다.
 
 | 호출 | 슬롯 | 토큰 상한 | LoRA | 이미지 |
@@ -136,7 +138,12 @@ def stream_plain_response(messages, *, id_slot, max_response_tokens, cancel=None
 
 문법(GBNF) `SPEAK_GRAMMAR`: `root ::= "<pass>" | [^<\n] [^\n]*` — 출력이 `<`로 시작하면 센티널뿐이고, 평문은
 한 줄이다. llama-server가 `grammar` 필드를 받는지 구현 시 프로브로 확인하고, 안 되면 문법 없이 홀드백만으로
-간다(홀드백은 문법과 무관하게 항상 동작한다).
+간다(홀드백은 문법과 무관하게 항상 동작한다). 런타임 폴백: `grammar`를 실은 요청이 HTTP 400으로 거부되면
+(단발 `_execute_llm_request`·스트리밍 `stream_plain_response` 모두) 문법을 뺀 페이로드로 1회 재시도하고 모듈
+플래그 `_grammar_unsupported`를 세운다 — 이후 요청은 `grammar`를 싣지 않고 `<pass>` 홀드백만으로 간다(재기동·
+테스트용 `reset_grammar_support()`). 문법은 앞머리 `<`만 막으므로 뒤쪽에 붙은 센티널("음… <pass>")은 관찰
+핸들러의 `postprocess=_scrub_pass`가 걸러낸다 — 문장이 센티널로 끝나면 그 문장을 버리고(빈 문자열 → 미방출,
+전부 그러면 declined), 중간에 낀 센티널은 지우고 나머지를 말한다.
 
 ### 3-6. 관찰 핸들러 — `Core/server/handlers/observe.py`
 
@@ -147,7 +154,7 @@ def stream_plain_response(messages, *, id_slot, max_response_tokens, cancel=None
 
 1. `gen = stream_plain_response(_build_observe_speak_messages(...), id_slot=SLOT_OBSERVE, ...)`.
 2. `outcome = await stream_plain_turn(ws, conn_key, bg_sessions, (bg_turn, cancel_ev), gen,
-   source="observe", holdback_sentinel="<pass>", first_deadline=15, wall_deadline=30)`.
+   source="observe", holdback_sentinel="<pass>", first_deadline=15, wall_deadline=30, postprocess=_scrub_pass)`.
 3. 결과 처리:
 
 | outcome | 프레임 | 기록 | 통계·로그 |

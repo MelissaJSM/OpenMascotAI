@@ -227,6 +227,26 @@ def test_stream_error_before_any_sentence_sends_nothing(env):
     assert ws.sent == [] and isinstance(out.error, RuntimeError) and out.emitted == []
 
 
+def test_missing_turn_id_falls_back_to_fresh_uuid(env):
+    """turn_id가 비어 있으면(conn_key 빈 호출 등) uuid로 대체한다 — chat_segment.turn_id는 절대 null이 아니다."""
+    ws = FakeWebSocket()
+    turn = (None, threading.Event())
+
+    async def go():
+        return await ss.stream_plain_turn(
+            ws, "c-none", bg_sessions, turn, _gen(["첫 문장. ", "둘째 문장."], turn[1]), source="observe",
+            first_deadline=15.0, wall_deadline=30.0)
+
+    out = asyncio.run(go())
+    segs = ws.frames("chat_segment")
+    assert len(segs) == 2 and out.emitted == ["첫 문장.", "둘째 문장."]
+    ids = {s["turn_id"] for s in segs} | {ws.frames("chat_end")[0]["turn_id"]}
+    assert len(ids) == 1
+    tid = ids.pop()
+    assert isinstance(tid, str) and len(tid) == 32     # uuid4().hex
+    assert bg_sessions.cancel("c-none") is False
+
+
 def test_tts_off_sends_text_only(env, monkeypatch):
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)
     ws = FakeWebSocket()
