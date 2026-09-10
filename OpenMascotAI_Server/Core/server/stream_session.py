@@ -44,6 +44,6 @@ class _StreamSessions:
 stream_sessions = _StreamSessions()
 
 # 관찰·알림(백그라운드 발화) 턴의 취소 레지스트리 — 연결당 최대 1개(클라 _isObservingBusy가 보장).
-# 취소 주체: 새 chat 도착(ws_loop 리더 — 사용자 우선), WS 종료. chat_cancel(사용자 중단)은 건드리지 않는다.
-# 스펙 2026-09-02 §4-3.
+# 취소 주체: 새 chat 도착(ws_loop 리더 — 사용자 우선), WS 종료, chat_cancel(사용자 중단)도 끊는다(2026-09-10).
+# 스펙 2026-09-02 §4-3 · 2026-09-10 §3-3.
 bg_sessions = _StreamSessions()

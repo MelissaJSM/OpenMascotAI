@@ -7,6 +7,7 @@
 # 대기표(tool_waiter) 키는 연결별 토큰(client_id:uuid) — client_id는 재접속에도 같아 겹친다.
 # chat 도착은 진행 중 관찰/알림 턴(bg_sessions)도 취소하고 사실 기억 추출을 양보시키며, 세대 번호(chat_gen)로
 # 큐에서 대기 중이던 옛 chat을 디스패처가 시작 전에 superseded로 걸러낸다(스펙 2026-09-02 §4-1).
+# chat_cancel(사용자 중단)도 스트리밍 턴·자비스 도구 대기와 함께 관찰/알림 턴을 끊는다(2026-09-10, 스펙 §3-3).
 # ──────────────────────────────────────────────────────────────────────────────
 from __future__ import annotations
 
@@ -108,6 +109,9 @@ async def _reader(websocket: WebSocket, conn: ConnInfo, queue: asyncio.Queue) ->
                 if stream_sessions.cancel(conn.waiter_key):
                     logger.info(f"[STREAM] chat_cancel — 진행 중 스트리밍 턴 취소 "
                                 f"(conn={conn.waiter_key}, client_turn_id={data.get('turn_id', '')})")
+                # 선톡(관찰·알림) 스트리밍 턴도 끊는다 — 사용자 중단 = 재생 중인 것이 무엇이든 멈춤(스펙 2026-09-10 §3-3)
+                if bg_sessions.cancel(conn.waiter_key):
+                    logger.info(f"[BG] chat_cancel — 진행 중 선톡 턴 취소 (conn={conn.waiter_key})")
                 # 자비스 도구 대기도 함께 선점한다 (게이트 스펙 §2 — 사용자 중단 = 도구 왕복도 중단.
                 # 이미 실행 중인 클라 도구는 완료되지만 결과는 무시된다).
                 n = tool_waiter.preempt(conn.waiter_key)

@@ -121,14 +121,15 @@ def test_new_chat_cancels_bg_session_and_yields_memory_worker(monkeypatch):
     assert conn.chat_gen == 1
 
 
-def test_chat_cancel_does_not_touch_bg_session():
-    """사용자 중단(chat_cancel)은 관찰·알림 턴을 건드리지 않는다."""
+def test_chat_cancel_cancels_bg_session():
+    """사용자 중단(chat_cancel)은 진행 중 선톡(관찰·알림) 턴도 끊는다 — 재생 중인 것이 무엇이든 멈춘다
+    (스펙 2026-09-10 §3-3)."""
     conn = ws_loop.ConnInfo("cid", "cid:t7")
     _, bg_ev = bg_sessions.begin(conn.waiter_key)
     ws = FakeWS([json.dumps({"op": "chat_cancel", "data": {}})])
     asyncio.run(ws_loop._reader(ws, conn, asyncio.Queue()))
-    assert not bg_ev.is_set()
-    bg_sessions.cancel(conn.waiter_key)
+    assert bg_ev.is_set()
+    assert bg_sessions.cancel(conn.waiter_key) is False     # 레지스트리에서도 빠졌다
 
 
 def test_queued_stale_chat_is_superseded_without_handler(monkeypatch):
