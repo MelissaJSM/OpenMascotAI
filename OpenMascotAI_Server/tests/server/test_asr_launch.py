@@ -25,6 +25,7 @@ def test_build_asr_args(monkeypatch):
         "-m", "C:/m/Qwen3-ASR-0.6B-Q8_0.gguf",
         "--mmproj", "C:/m/mmproj-Qwen3-ASR-0.6B-Q8_0.gguf",
         "--host", "127.0.0.1", "--port", "3983",
+        "-c", "2048", "-np", "1",
     ]
 
 

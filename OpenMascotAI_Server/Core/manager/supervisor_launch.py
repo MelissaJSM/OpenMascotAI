@@ -34,11 +34,19 @@ logger = logging.getLogger("system.server_control.launch")
 CUDA_FALLBACK_GRACE_S = 10.0
 
 
+# ASR 컨텍스트·슬롯 — -c를 안 주면 llama-server가 모델 학습 컨텍스트(65536)로 KV를
+# 잡아 0.6b도 8.9GB를 먹는다(2026-09-10 실측: KV ≈ 110KB/토큰). 3.8초 음성이 62토큰이라
+# 30초 발화도 500토큰 안쪽 → 2048·단일 슬롯이면 0.6b 1.9GB / 1.7b 3.2GB로 충분하다.
+ASR_CONTEXT = 2048
+ASR_PARALLEL = 1
+
+
 def build_asr_args(*, model_path: str, mmproj_path: str) -> list[str]:
     """ASR llama-server 기동 인자 (스모크 실측 조합 — 생성 파라미터는 요청별로 지정)."""
     return ["-m", model_path, "--mmproj", mmproj_path,
             "--host", server_config.PORTS.ASR_HOST,
-            "--port", str(server_config.PORTS.ASR_PORT)]
+            "--port", str(server_config.PORTS.ASR_PORT),
+            "-c", str(ASR_CONTEXT), "-np", str(ASR_PARALLEL)]
 
 
 class SupervisorLaunchMixin:
