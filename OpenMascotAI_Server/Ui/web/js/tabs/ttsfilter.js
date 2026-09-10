@@ -116,11 +116,15 @@ export function init(state) {
   syncFilterGpuSlots();
 
   on("gpu", auxGpu.onGpuTick);
-  // API 모드 안내(스펙 2026-09-10 §7-3) — 저장된 모드(status.provider_mode)를 따른다
-  on("status", (s) => {
-    const note = document.getElementById("tf-api-note");
-    if (note) note.hidden = s.provider_mode !== "api";
-  });
+  // API 모드 안내(스펙 2026-09-10 §7-3) — 저장된 모드(status.provider_mode)를 따른다.
+  // 첫 WS 프레임 전에도 맞도록 /api/state의 스냅샷으로 먼저 세운다(monitoring의 applyStatus와 같은 순서).
+  on("status", applyApiNote);
+  applyApiNote(state && state.status);
+}
+
+function applyApiNote(s) {
+  const note = document.getElementById("tf-api-note");
+  if (note) note.hidden = !(s && s.provider_mode === "api");
 }
 
 // ── RAG 진단 ─────────────────────────────────────────────────────────────────

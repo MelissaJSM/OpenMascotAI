@@ -39,6 +39,7 @@ document.querySelectorAll(".nav-btn").forEach((btn) => {
 let running = false;        // WS status.running — 메인 프로세스 생존
 let overall = "stopped";    // WS status.overall
 let applying = false;       // PUT 진행 중
+let savedMode = "local";    // WS status.provider_mode — 저장된 LLM 프로바이더 모드(토글 판정의 기준)
 
 // 실행 중 적용 확인창 — API 모드는 llama-server를 띄우지 않아 재시작이 수 초면 끝난다(스펙 2026-09-10 §7-1)
 function restartConfirmText() {
@@ -59,7 +60,7 @@ function modeConfirmText(mode) {
   const cost = mode === "api"
     ? "리얼톡(화면 관찰)이 켜져 있으면 이미지 비용이 계속 발생합니다. 클라이언트의 리얼톡 설정을 확인하세요.\n"
     : "";
-  const dirtyNote = dirty.isDirty() ? "미적용 변경이 있으면 함께 저장됩니다.\n" : "";
+  const dirtyNote = dirty.isDirty() ? "미적용 변경이 함께 저장됩니다.\n" : "";
   const restart = running ? "전환하면 서버가 재시작됩니다." : "다음 서버 시작부터 적용됩니다.";
   return `${base}${cost}${dirtyNote}${restart}\n계속할까요?`;
 }
@@ -67,9 +68,14 @@ function modeConfirmText(mode) {
 // 모니터링 탭 토글(tabs/monitoring.js)이 보내는 전환 요청 — 확인 → LLM 탭 화면 전환 → 평소의 적용 흐름
 // (collectAll()에 새 모드가 실려 다른 탭의 미적용 변경과 함께 저장·재시작된다). 토글 강조는 저장이 끝나
 // status.provider_mode가 바뀌면 모니터링 탭이 옮긴다.
+//   · 폼(LLM 탭 화면)이 이미 그 모드면 할 일 없음.
+//   · 저장된 모드로 되돌리는 요청은 화면만 되돌린다(확인·저장 없음) — 전환 저장이 400으로 거부된 뒤
+//     (첫 API 전환에서 모델 ID가 비어 있는 정상 경로) 화면만 API에 남은 상태에서 빠져나오는 길.
 window.addEventListener("oma:set-provider-mode", async (e) => {
-  if (applying) return;
+  if (applying || overall === "restarting") return;
   const mode = e.detail.mode;
+  if (mode === llm.providerMode()) return;
+  if (mode === savedMode) { llm.setProviderMode(mode); dirty.recheck(); return; }
   if (!window.confirm(modeConfirmText(mode))) return;
   llm.setProviderMode(mode);
   applying = true;
@@ -105,6 +111,7 @@ dirty.onChange(updateApplyButton);
 on("status", (s) => {
   running = !!s.running;
   overall = s.overall || "stopped";
+  savedMode = s.provider_mode === "api" ? "api" : "local";
   updateApplyButton();
 });
 
@@ -187,6 +194,7 @@ async function boot() {
   // WS 첫 status 프레임 전에도 확인창 판단이 맞도록 /api/state의 스냅샷으로 먼저 채운다
   running = !!(state.status && state.status.running);
   overall = (state.status && state.status.overall) || "stopped";
+  savedMode = (state.status && state.status.provider_mode) === "api" ? "api" : "local";
   // 폼 복원이 끝난 지금이 기준선. LLM 모델 목록은 비동기라 목록이 오면 collect() 값의 표기가
   // 바뀐다 — model_select가 보류 적용 뒤(사용자가 아직 안 건드렸으면) 다시 잡는다.
   dirty.install(collectAll);

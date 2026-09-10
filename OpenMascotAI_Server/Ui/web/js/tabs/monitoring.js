@@ -21,7 +21,7 @@ const BTN_MAP = {
 };
 
 let running = false;
-let currentMode = "local";   // 저장된 LLM 프로바이더 모드(status.provider_mode) — 토글 강조·재클릭 무시의 기준
+let currentMode = "local";   // 저장된 LLM 프로바이더 모드(status.provider_mode) — 토글 강조의 기준
 const MAX_LOG_LINES = 2000;
 
 export function init(state) {
@@ -60,9 +60,10 @@ export function init(state) {
     callServerApi("/api/server/restart", "서버 재시작"));
   // 로컬/API 토글 — 탭끼리는 import하지 않으므로 window 이벤트로 main.js에 넘긴다(확인창·저장·재시작은 그쪽).
   // 강조는 저장된 값을 따르므로 여기서 바꾸지 않는다 — 저장이 끝나 status가 오면 applyStatus가 옮긴다.
+  // 여기서 "이미 그 모드"를 걸러내지 않는다 — 저장 모드와 LLM 탭 화면이 어긋난 상태(전환 저장이 400으로
+  // 거부된 뒤)에서 저장 모드 버튼을 눌러 화면만 되돌리는 경로가 필요하다. 판정은 main.js가 한다.
   for (const mode of ["local", "api"]) {
     document.getElementById(`mon-mode-${mode}`).addEventListener("click", () => {
-      if (currentMode === mode) return;
       window.dispatchEvent(new CustomEvent("oma:set-provider-mode", { detail: { mode } }));
     });
   }
