@@ -129,6 +129,29 @@ def test_complete_once_calls_secrets_once(api_mode, monkeypatch):
     assert len(lookups) == 1
 
 
+def test_complete_once_anthropic_real_instance_uses_complete(monkeypatch):
+    # 회귀: Anthropic CAPS는 http_retry=False·own_transport=True — 로컬 가드가 이를 막으면 안 된다(실제 AnthropicProvider 경로)
+    snap = sc.snapshot()
+    sc._apply({**snap, "LLM_PROVIDER_MODE": "api", "API_PRESET": "anthropic", "API_MODEL": "claude-x", "API_CONTEXT_TOKENS": 32000})
+    registry.reset()
+    try:
+        monkeypatch.setattr("Core.runtime.secrets.get_api_key", lambda preset: "sk-ant-test")
+        p = registry.active()
+        assert type(p).__name__ == "AnthropicProvider" and p.capabilities.own_transport and not p.capabilities.http_retry
+        seen = {}
+
+        def fake_complete(self, payload, purpose, cancel=None):
+            seen["purpose"] = purpose; seen["payload"] = payload
+            return {"choices": [{"message": {"content": "클로드 본문"}, "finish_reason": "stop"}]}
+        monkeypatch.setattr(type(p), "complete", fake_complete)
+        monkeypatch.setattr(oneshot.requests, "post", lambda url, **kw: pytest.fail("Anthropic은 own_transport — HTTP 없음"))
+        assert oneshot.complete_once([{"role": "user", "content": "hi"}], max_tokens=64, timeout=5) == "클로드 본문"
+        assert seen["purpose"] == base.PURPOSE_CONCEPT and "_purpose" not in seen["payload"]
+    finally:
+        sc._apply(snap)
+        registry.reset()
+
+
 def test_complete_once_rejects_local_mode(monkeypatch):
     # conftest autouse 픽스처가 로컬 모드로 강제한 상태 그대로 — HTTP도, llm_handler 지연 import도 없어야 한다
     import sys

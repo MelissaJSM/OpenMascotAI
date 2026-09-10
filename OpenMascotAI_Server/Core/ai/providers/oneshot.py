@@ -4,13 +4,15 @@
 # Core.ai.llm_handler(무거운 의존)를 절대 import하지 않는다. 취소·스트리밍·원장 기록 없음(사용자가 버튼을 눌러
 # 기다리는 1회 호출). 400이면 프로바이더의 retry_payload 사다리를 최대 RETRY_MAX회 잇고, LLMSwitchTransport면
 # 원 페이로드로 own_transport(complete)로 넘어간다 — llm_handler의 비스트리밍 루프와 같은 규칙.
-# API 모드 전용: 로컬(LlamaLocalProvider)은 chat_url()/headers()가 llm_handler를 지연 import하므로 첫머리에서 막는다.
+# API 모드 전용(server_config.is_api_mode()): 로컬(LlamaLocalProvider)은 chat_url()/headers()가 llm_handler를 지연
+# import하므로 registry.active()보다 먼저 막는다.
 # ──────────────────────────────────────────────────────────────────────────────
 import re
 from typing import List, Optional
 
 import requests
 
+import Core.runtime.server_config as server_config
 from Core.ai.providers import registry
 from Core.ai.providers.base import LLMSwitchTransport, LLMUnauthorized, PURPOSE_CONCEPT
 
@@ -49,9 +51,10 @@ def complete_once(messages: List[dict], *, max_tokens: int, purpose: str = PURPO
     키 없음·401/403 → LLMUnauthorized. 그 외 HTTP 오류는 requests.HTTPError → RuntimeError("HTTP nnn …").
     temperature가 주어지면 초기 페이로드에 넣는다(openai_compat의 setdefault가 존중, Anthropic은 temperature를 안 보냄).
     timeout은 HTTP 경로에만 적용 — own_transport는 어댑터 자체 타임아웃(Anthropic 60s·Responses (10,60))."""
-    p = registry.active()
-    if not p.capabilities.http_retry:
+    # 모드 기준으로 막는다 — capabilities.http_retry는 Anthropic도 False(own_transport)라 판정 기준이 못 된다.
+    if not server_config.is_api_mode():
         raise RuntimeError("oneshot은 API 모드 전용입니다 — 로컬 모드에서는 쓸 수 없습니다")
+    p = registry.active()
     headers = p.headers()
     if p.requires_key() and not headers:
         raise LLMUnauthorized("API 키 미설정 — LLM 탭에서 입력하세요")

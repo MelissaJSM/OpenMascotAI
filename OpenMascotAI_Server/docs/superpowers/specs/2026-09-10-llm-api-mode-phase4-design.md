@@ -111,8 +111,9 @@ API 모드에서도 컨셉 자동 생성이 되게 한다.
   temperature: float | None = None) -> str`. `temperature`가 주어지면 초기 payload에 넣는다(openai_compat의 setdefault가
   존중, Anthropic은 temperature를 보내지 않으므로 무해). `timeout`은 HTTP 경로에만 적용 — own_transport는 어댑터 자체
   타임아웃(Anthropic 60s·Responses (10,60)).
-- API 모드 전용: `registry.active()`가 로컬(`capabilities.http_retry=False`)이면 `RuntimeError` — 로컬 프로바이더의
-  `chat_url()/headers()`는 `llm_handler`를 지연 import하므로 관리 프로세스에서 부르면 안 된다.
+- API 모드 전용: `server_config.is_api_mode()`가 아니면 `registry.active()`보다 먼저 `RuntimeError` — 로컬 프로바이더의
+  `chat_url()/headers()`는 `llm_handler`를 지연 import하므로 관리 프로세스에서 부르면 안 된다. (`capabilities.http_retry`는
+  Anthropic도 False(own_transport)라 판정 기준으로 쓰지 않는다.)
 - `registry.active()`로 프로바이더를 얻는다. `p.headers()`는 한 번만 받아 키 검사와 전송에 같이 쓴다(secrets 조회 1회).
   `requires_key`인데 헤더가 비면 `LLMUnauthorized`.
 - own_transport(`capabilities.own_transport`)면 `p.complete(payload, purpose, cancel=None)`의 message content.
