@@ -57,6 +57,12 @@ EXPECTED_SCHEMA = {
             # 일반 채팅 웹 도구(web_search·read_webpage) 사용 — 라우터 삭제 커밋(2026-09-02)에서
             # 환경변수 CHAT_WEB_TOOLS를 대체. 1=모델이 스스로 검색, 0=도구 없는 순수 대화.
             "chat_web_tools": "INTEGER DEFAULT 1",
+            # LLM API 모드(2026-09-10 스펙 §3-1). 기본 local — API는 보조 모드. 키는 DB에 두지 않는다.
+            "llm_provider_mode": "TEXT NOT NULL DEFAULT 'local'",
+            "api_preset": "TEXT NOT NULL DEFAULT 'openai'",
+            "api_base_url": "TEXT NOT NULL DEFAULT ''",
+            "api_model": "TEXT NOT NULL DEFAULT ''",
+            "api_context_tokens": "INTEGER NOT NULL DEFAULT 128000",
             "llm_location": "TEXT DEFAULT ''",
             "llm_model_file": "TEXT DEFAULT ''",
             "llm_mmproj_path": "TEXT DEFAULT ''",
