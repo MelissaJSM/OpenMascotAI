@@ -519,3 +519,18 @@ def test_save_command_persists_api_mode_columns(db, monkeypatch):
     assert row["api_base_url"] == "http://g/v1"
     assert row["api_model"] == "llama-x"
     assert row["api_context_tokens"] == 8192
+
+
+def test_api_usage_table_and_unique_index(db):
+    cur = db._cursor()
+    cols = {r[1] for r in cur.execute("PRAGMA table_info(apiUsage)")}
+    assert cols == {"date", "preset", "model", "purpose", "prompt_tokens", "completion_tokens", "cache_read_tokens", "calls", "updated_at"}
+    idx = [r[1] for r in cur.execute("PRAGMA index_list(apiUsage)")]
+    assert "idx_apiUsage_key" in idx
+    cur.close(); db.close()
+
+
+def test_settings_row_phase3_defaults(db):
+    row = _settings_row(db)
+    assert row["api_price_input"] == 0 and row["api_price_output"] == 0 and row["api_price_cache"] == 0
+    assert row["api_daily_token_budget"] == 0 and row["observe_api_calls_per_hour"] == 20

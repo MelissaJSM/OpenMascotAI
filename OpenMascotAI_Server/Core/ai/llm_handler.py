@@ -125,15 +125,22 @@ def _execution_lock():
     return model_lock if _provider().capabilities.serialize else contextlib.nullcontext()
 
 
-def _log_usage(obj: dict) -> None:
-    """응답의 usage(있을 때만)를 한 줄 남긴다 — API 모드 토큰 과금 확인용(집계는 3차).
+def _log_usage(obj: dict, purpose: str = "chat") -> None:
+    """응답의 usage(있을 때만)를 한 줄 남기고, API 모드면 사용량 원장(usage_ledger)에 누적한다(3차 스펙 §2-1).
     호출자는 API 모드(count_tokens 미지원)에서만 부른다 — 로컬 llama-server는 매 응답에 usage를 실어
-    보내므로 그대로 찍으면 호출마다 로그가 난다."""
+    보내므로 그대로 찍으면 호출마다 로그가 난다. purpose는 호출 문맥(chat/jarvis/observe/…)."""
     u = obj.get("usage") if isinstance(obj, dict) else None
     if isinstance(u, dict) and (u.get("prompt_tokens") is not None or u.get("completion_tokens") is not None):
         cache = u.get("cache_read_input_tokens")      # Anthropic 프롬프트 캐시 히트(스펙 2차 §4 실측 항목)
         print(f"📈 [usage] prompt={u.get('prompt_tokens')} completion={u.get('completion_tokens')}"
               + (f" cache={cache}" if cache else ""))
+        if not _provider().capabilities.count_tokens:       # API 모드만 원장에 기록(스펙 3차 §2-1)
+            try:
+                from Core.ai import usage_ledger
+                usage_ledger.record(server_config.API.PRESET, _provider().model_name(), purpose,
+                                    u.get("prompt_tokens"), u.get("completion_tokens"), cache)
+            except Exception as e:      # noqa: BLE001 — 집계 실패가 응답을 막으면 안 된다
+                print(f"⚠️ 사용량 기록 실패: {e}")
 
 
 _RETRY_DELAYS = (1.0, 3.0)
@@ -227,11 +234,11 @@ def _call_llama_server(payload: dict) -> dict:
         body = dict(payload)
         purpose = body.pop("_purpose", "chat")
         data = p.complete(body, purpose, None)
-        _log_usage(data)
+        _log_usage(data, purpose)
         return data
     data = _post_checked(payload, stream=False).json()
     if not p.capabilities.count_tokens:
-        _log_usage(data)                 # API 모드만 — 로컬은 매 응답에 usage가 실려 로그가 넘친다
+        _log_usage(data, payload.get("_purpose", "chat"))    # API 모드만 — 로컬은 매 응답에 usage가 실려 로그가 넘친다
     return data
 
 
@@ -337,7 +344,7 @@ def _stream_llm_sse_deltas(payload, meta=None, cancel=None):
                     meta["finish_reason"] = delta["finish_reason"]
                     meta["finished_normally"] = True
                 if delta.get("usage"):
-                    _log_usage({"usage": delta["usage"]})
+                    _log_usage({"usage": delta["usage"]}, purpose)
                 continue
             yield delta
         if cancel is not None and cancel.is_set():
@@ -382,7 +389,7 @@ def _stream_llm_sse_deltas(payload, meta=None, cancel=None):
                     except (json.JSONDecodeError, AttributeError, IndexError, TypeError):
                         continue     # 잘못된/예상 밖 페이로드(keep-alive 등)는 건너뛴다
                     if isinstance(obj, dict) and obj.get("usage") and not _provider().capabilities.count_tokens:
-                        _log_usage(obj)          # API 모드만(마지막 청크의 usage)
+                        _log_usage(obj, payload.get("_purpose", "chat"))    # API 모드만(마지막 청크의 usage)
                     if meta is not None and choice.get("finish_reason"):
                         meta["finish_reason"] = choice["finish_reason"]
                     if choice.get("finish_reason"):

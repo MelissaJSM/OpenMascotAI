@@ -63,6 +63,13 @@ EXPECTED_SCHEMA = {
             "api_base_url": "TEXT NOT NULL DEFAULT ''",
             "api_model": "TEXT NOT NULL DEFAULT ''",
             "api_context_tokens": "INTEGER NOT NULL DEFAULT 32000",
+            # LLM API 모드 3차(2026-09-10 스펙 §2-3·§3-1): 단가(1M 토큰당 USD, 0=미설정)·하루 토큰 예산(0=무제한)·
+            # 관찰 호출 상한(시간당, 0=무제한).
+            "api_price_input": "REAL NOT NULL DEFAULT 0",
+            "api_price_output": "REAL NOT NULL DEFAULT 0",
+            "api_price_cache": "REAL NOT NULL DEFAULT 0",
+            "api_daily_token_budget": "INTEGER NOT NULL DEFAULT 0",
+            "observe_api_calls_per_hour": "INTEGER NOT NULL DEFAULT 20",
             "llm_location": "TEXT DEFAULT ''",
             "llm_model_file": "TEXT DEFAULT ''",
             "llm_mmproj_path": "TEXT DEFAULT ''",
@@ -139,6 +146,20 @@ EXPECTED_SCHEMA = {
             "log_id": "INTEGER NOT NULL",
         },
     },
+    # API 모드 사용량 원장(3차 스펙 §2-1) — (date, preset, model, purpose)별 누적. 재생성 가능하므로 백업 필수 아님.
+    "apiUsage": {
+        "columns": {
+            "date": "TEXT NOT NULL",
+            "preset": "TEXT NOT NULL",
+            "model": "TEXT NOT NULL",
+            "purpose": "TEXT NOT NULL",
+            "prompt_tokens": "INTEGER NOT NULL DEFAULT 0",
+            "completion_tokens": "INTEGER NOT NULL DEFAULT 0",
+            "cache_read_tokens": "INTEGER NOT NULL DEFAULT 0",
+            "calls": "INTEGER NOT NULL DEFAULT 0",
+            "updated_at": "TEXT",
+        },
+    },
 }
 
 # 기능 제거로 소멸한 컬럼 — 기존 DB에서 발견되면 DROP COLUMN으로 떨어뜨린다(멱등).
@@ -163,6 +184,8 @@ _SEED_SQL = (
 # 컬럼 딕셔너리로 표현할 수 없는 제약 — 테이블 생성 뒤 멱등으로 보장한다.
 _INDEX_SQL = (
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_memoryFactSources ON memoryFactSources(fact_id, log_id)",
+    # 사용량 원장 upsert(ON CONFLICT)의 충돌 대상 — 유니크 인덱스가 없으면 upsert가 실패한다.
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_apiUsage_key ON apiUsage(date, preset, model, purpose)",
 )
 
 

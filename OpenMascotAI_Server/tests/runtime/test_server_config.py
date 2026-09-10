@@ -242,6 +242,8 @@ _TYPED_SENTINELS = {
     "SPLIT_MODE": "row",     # 허용값 layer/row 중 비기본값 — normalize_split_mode 통과
     "API_PRESET": "gemini",  # 허용값 API_PRESETS 중 비기본값 — normalize_api_preset 통과
     "LLM_PROVIDER_MODE": "api",  # 허용값 local/api 중 비기본값 — normalize_provider_mode 통과
+    # 3차 단가 — float 캐스트 대상(음수·비수치는 0으로 정규화되므로 양수 센티널)
+    "API_PRICE_INPUT": 3.5, "API_PRICE_OUTPUT": 17.25, "API_PRICE_CACHE": 0.35,
 }
 _INT_KEYS = frozenset({
     "CONTEXT", "CPU_THREADS", "GPU_LAYERS", "TTS_GPU_INDEX", "FILTER_GPU_INDEX",
@@ -250,6 +252,8 @@ _INT_KEYS = frozenset({
     "OBSERVE_SPEAK_COOLDOWN_SEC", "OBSERVE_SPEAK_MAX_PER_HOUR",
     "OBSERVE_DYNAMIC_PASS_COUNT", "OBSERVE_DYNAMIC_COOLDOWN_SEC",
     "API_CONTEXT_TOKENS",
+    # 3차 — 0 이상 정수(음수·비수치는 0으로 정규화되므로 양수 센티널)
+    "API_DAILY_TOKEN_BUDGET", "OBSERVE_API_CALLS_PER_HOUR",
 })
 
 

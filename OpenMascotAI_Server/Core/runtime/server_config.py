@@ -128,6 +128,8 @@ class LLM:
     OBSERVE_SPEAK_MAX_PER_HOUR = 8       # 최근 1시간 발화 상한
     OBSERVE_DYNAMIC_PASS_COUNT = 3       # 같은 창이 이 횟수 연속 통과하면 동적 창(영상·게임)
     OBSERVE_DYNAMIC_COOLDOWN_SEC = 120   # 동적 창 통과 뒤 창 단위 쿨다운
+    # 관찰 비용 가드(API 모드 전용, 3차 스펙 §3-1) — 최근 1시간 관찰 LLM 호출 상한. 0=무제한. 음수·비수치는 0.
+    OBSERVE_API_CALLS_PER_HOUR: int = 20
 
     # 채팅 스트리밍 파이프라인(스펙 2026-08-31) — 코드 상수(UI/DB 미노출) 폴백 스위치.
     # False면 기존 "전량 생성 → chat_result 1프레임" 경로로 되돌아간다.
@@ -162,6 +164,12 @@ class API:
     BASE_URL: str = ""              # 빈 값이면 프리셋 기본 URL(providers/presets.py)
     MODEL: str = ""                 # 모델 ID
     CONTEXT_TOKENS: int = 32000     # 히스토리 예산 계산용 컨텍스트 크기(70%가 히스토리 예산 — 클수록 요청당 토큰·비용 증가)
+    # 단가(3차 스펙 §2-3) — 1M 토큰당 USD, 0=미설정(사용량 카드에 토큰만 표시). 모델을 바꾸면 사용자가 다시 입력한다.
+    PRICE_INPUT: float = 0.0
+    PRICE_OUTPUT: float = 0.0
+    PRICE_CACHE: float = 0.0
+    # 하루 토큰 예산(3차 스펙 §3-1) — 오늘 총 토큰이 넘으면 관찰 호출을 건너뛴다. 0=무제한.
+    DAILY_TOKEN_BUDGET: int = 0
 
 
 def is_api_mode() -> bool:
@@ -282,6 +290,11 @@ DB_TO_APPLY = {
     "llm_provider_mode": "LLM_PROVIDER_MODE", "api_preset": "API_PRESET",
     "api_base_url": "API_BASE_URL", "api_model": "API_MODEL",
     "api_context_tokens": "API_CONTEXT_TOKENS",
+    # LLM API 모드 3차(2026-09-10): 단가·하루 예산·관찰 호출 상한
+    "api_price_input": "API_PRICE_INPUT", "api_price_output": "API_PRICE_OUTPUT",
+    "api_price_cache": "API_PRICE_CACHE",
+    "api_daily_token_budget": "API_DAILY_TOKEN_BUDGET",
+    "observe_api_calls_per_hour": "OBSERVE_API_CALLS_PER_HOUR",
     "filter_use_gpu": "FILTER_USE_GPU", "filter_gpu_index": "FILTER_GPU_INDEX",
     "character_name": "CHARACTER_NAME", "character_concept": "CHARACTER_CONCEPT",
     "user_name": "USER_NAME", "user_gender": "USER_GENDER",
@@ -313,6 +326,24 @@ def _positive_int(value, default: int) -> int:
     except (TypeError, ValueError):
         return default
     return v if v > 0 else default
+
+
+def _non_negative_int(value, default: int) -> int:
+    """0 이상 정수 설정 정규화 — None·비정수·음수는 기본값. 0은 유효(무제한 뜻)."""
+    try:
+        v = int(value)
+    except (TypeError, ValueError):
+        return default
+    return v if v >= 0 else default
+
+
+def _non_negative_float(value, default: float) -> float:
+    """0 이상 실수 설정 정규화 — None·비수치·음수·NaN은 기본값. 0은 유효(미설정 뜻)."""
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return default
+    return v if v >= 0 else default      # NaN은 비교가 거짓이라 기본값으로 떨어진다
 
 
 def _as_flag(value, default: bool) -> bool:
@@ -406,6 +437,12 @@ def _apply(data: dict):
     API.BASE_URL = str(data.get("API_BASE_URL", "") or "").strip()
     API.MODEL = str(data.get("API_MODEL", "") or "").strip()
     API.CONTEXT_TOKENS = _positive_int(data.get("API_CONTEXT_TOKENS"), 32000)
+    # 3차: 단가·예산·관찰 상한 — 0이 "미설정/무제한"이라 _positive_int 대신 0 이상 정규화(음수·비수치 → 0).
+    API.PRICE_INPUT = _non_negative_float(data.get("API_PRICE_INPUT"), 0.0)
+    API.PRICE_OUTPUT = _non_negative_float(data.get("API_PRICE_OUTPUT"), 0.0)
+    API.PRICE_CACHE = _non_negative_float(data.get("API_PRICE_CACHE"), 0.0)
+    API.DAILY_TOKEN_BUDGET = _non_negative_int(data.get("API_DAILY_TOKEN_BUDGET"), 0)
+    LLM.OBSERVE_API_CALLS_PER_HOUR = _non_negative_int(data.get("OBSERVE_API_CALLS_PER_HOUR", 20), 0)
     LLM.OBSERVE_HASH_THRESHOLD = int(data.get("OBSERVE_HASH_THRESHOLD", 10))
     LLM.OBSERVE_TEMPERATURE = float(data.get("OBSERVE_TEMPERATURE", 0.3))
     LLM.OBSERVE_SPEAK_COOLDOWN_SEC = _positive_int(data.get("OBSERVE_SPEAK_COOLDOWN_SEC"), 180)
@@ -483,6 +520,10 @@ def snapshot() -> dict:
         "LLM_PROVIDER_MODE": LLM.PROVIDER_MODE, "API_PRESET": API.PRESET,
         "API_BASE_URL": API.BASE_URL, "API_MODEL": API.MODEL,
         "API_CONTEXT_TOKENS": API.CONTEXT_TOKENS,
+        "API_PRICE_INPUT": API.PRICE_INPUT, "API_PRICE_OUTPUT": API.PRICE_OUTPUT,
+        "API_PRICE_CACHE": API.PRICE_CACHE,
+        "API_DAILY_TOKEN_BUDGET": API.DAILY_TOKEN_BUDGET,
+        "OBSERVE_API_CALLS_PER_HOUR": LLM.OBSERVE_API_CALLS_PER_HOUR,
         "OBSERVE_HASH_THRESHOLD": LLM.OBSERVE_HASH_THRESHOLD,
         "OBSERVE_TEMPERATURE": LLM.OBSERVE_TEMPERATURE,
         "OBSERVE_SPEAK_COOLDOWN_SEC": LLM.OBSERVE_SPEAK_COOLDOWN_SEC,

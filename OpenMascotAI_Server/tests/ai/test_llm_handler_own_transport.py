@@ -144,3 +144,21 @@ def test_cancelled_own_transport_stream_raises_llm_cancelled(monkeypatch):
     _use(monkeypatch, Cancelling())
     with pytest.raises(llm_handler.LLMCancelled):
         llm_handler._call_llama_server_cancellable({"messages": [], "_purpose": "observe"}, threading.Event())
+
+
+def test_log_usage_records_to_ledger_in_api_mode(monkeypatch):
+    from Core.ai import usage_ledger
+    seen = []
+    monkeypatch.setattr(usage_ledger, "record", lambda *a: seen.append(a))
+    server_config._apply({"LLM_PROVIDER_MODE": "api", "API_PRESET": "anthropic", "API_MODEL": "claude-sonnet-5"}); registry.reset()
+    llm_handler._log_usage({"usage": {"prompt_tokens": 7, "completion_tokens": 3, "cache_read_input_tokens": 500}}, purpose="observe")
+    assert seen == [("anthropic", "claude-sonnet-5", "observe", 7, 3, 500)]
+
+
+def test_log_usage_does_not_record_in_local_mode(monkeypatch):
+    from Core.ai import usage_ledger
+    seen = []
+    monkeypatch.setattr(usage_ledger, "record", lambda *a: seen.append(a))
+    server_config._apply({"LLM_PROVIDER_MODE": "local"}); registry.reset()
+    llm_handler._log_usage({"usage": {"prompt_tokens": 7, "completion_tokens": 3}}, purpose="chat")
+    assert seen == []

@@ -69,3 +69,17 @@ def test_llm_context_tokens_guards_bad_api_value(monkeypatch):
     server_config._apply({"CONTEXT": 12288, "LLM_PROVIDER_MODE": "api"})
     monkeypatch.setattr(server_config.API, "CONTEXT_TOKENS", "abc")
     assert server_config.llm_context_tokens() == 32000
+
+
+def test_phase3_keys_defaults_and_roundtrip():
+    server_config._apply({})
+    assert server_config.API.PRICE_INPUT == 0.0 and server_config.API.PRICE_OUTPUT == 0.0 and server_config.API.PRICE_CACHE == 0.0
+    assert server_config.API.DAILY_TOKEN_BUDGET == 0 and server_config.LLM.OBSERVE_API_CALLS_PER_HOUR == 20
+    server_config._apply({"API_PRICE_INPUT": "3", "API_PRICE_OUTPUT": 15, "API_PRICE_CACHE": "0.3",
+                          "API_DAILY_TOKEN_BUDGET": "200000", "OBSERVE_API_CALLS_PER_HOUR": "0"})
+    snap = server_config.snapshot()
+    assert snap["API_PRICE_INPUT"] == 3.0 and snap["API_PRICE_OUTPUT"] == 15.0 and snap["API_PRICE_CACHE"] == 0.3
+    assert snap["API_DAILY_TOKEN_BUDGET"] == 200000 and snap["OBSERVE_API_CALLS_PER_HOUR"] == 0
+    server_config._apply(snap); assert server_config.snapshot() == snap
+    server_config._apply({"API_PRICE_INPUT": "-1", "API_DAILY_TOKEN_BUDGET": "abc", "OBSERVE_API_CALLS_PER_HOUR": -5})
+    assert server_config.API.PRICE_INPUT == 0.0 and server_config.API.DAILY_TOKEN_BUDGET == 0 and server_config.LLM.OBSERVE_API_CALLS_PER_HOUR == 0
