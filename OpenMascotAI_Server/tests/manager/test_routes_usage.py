@@ -116,6 +116,21 @@ def test_usage_old_db_without_table_returns_empty(tmp_path, monkeypatch):
     assert tables == {"other"}
 
 
+def test_usage_db_path_with_hash_and_percent(tmp_path, monkeypatch):
+    """경로에 #·%가 있어도 읽기 전용 URI가 깨지지 않는다 — f"file:{path}"는 #에서 ?mode=ro가 잘리고 %가 디코딩돼
+    엉뚱한 빈 DB를 만들거나 500이 났다. 집계가 정상이고 잔여 파일도 안 생겨야 한다."""
+    c = make_client(tmp_path, monkeypatch)
+    folder = tmp_path / "a#b%20c"
+    folder.mkdir()
+    path = str(folder / "usage.db")
+    monkeypatch.setattr(server_config, "DB_PATH", path)
+    _seed(path, [(TODAY, "openai", "gpt-5.2", "chat", 10, 5, 0, 3)])
+    r = c.get("/api/usage")
+    assert r.status_code == 200 and r.json()["totals"]["calls"] == 3
+    assert sorted(p.name for p in folder.iterdir()) == ["usage.db"]
+    assert sorted(p.name for p in tmp_path.iterdir() if p.name.startswith("a")) == ["a#b%20c"]
+
+
 def test_usage_bad_range_400(tmp_path, monkeypatch):
     c = make_client(tmp_path, monkeypatch)
     assert c.get("/api/usage?range=year").status_code == 400

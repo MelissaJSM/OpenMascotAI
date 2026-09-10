@@ -9,6 +9,7 @@ import asyncio
 import os
 import sqlite3
 from datetime import date
+from pathlib import Path
 from typing import Optional, Tuple
 
 from fastapi import APIRouter, HTTPException, Query
@@ -46,7 +47,8 @@ def aggregate(db_path: str, since: str, prices: Prices) -> dict:
     읽기 전용 URI로 열어 파일을 만들거나 잠그지 않는다."""
     if not os.path.isfile(db_path):
         return _empty(prices)
-    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=5.0)
+    # as_uri()가 #·%·공백을 퍼센트 인코딩한다 — f"file:{path}"는 #에서 ?mode=ro가 잘리고 %가 디코딩된다.
+    conn = sqlite3.connect(Path(db_path).as_uri() + "?mode=ro", uri=True, timeout=5.0)
     conn.row_factory = sqlite3.Row
     try:
         rows = [dict(r) for r in conn.execute(
