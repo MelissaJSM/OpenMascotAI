@@ -430,3 +430,82 @@ def test_unauthorized_message_by_mode(monkeypatch):
     _patch_post(monkeypatch, [_FakeResp(403)])
     with pytest.raises(base.LLMUnauthorized, match="API 키가 거부되었습니다\(HTTP 403\) — LLM 탭에서 API 키를 확인하세요"):
         llm_handler._post_checked({"messages": []}, stream=False)
+
+
+# ── 프로바이더 재시도 연쇄(최대 3회)·도구 호출 불가 모델(2026-09-10 gpt-6-astra 실측) ──────────────
+
+class _Bad400StreamOptions:
+    status_code = 400
+    text = '{"error":{"code":"unsupported_parameter","param":"stream_options","message":"Unsupported parameter: stream_options"}}'
+    content = text.encode()
+    def close(self): pass
+    def raise_for_status(self):
+        raise llm_handler.requests.HTTPError("HTTP 400", response=self)
+
+
+class _Bad400ToolsNeedResponses:
+    """gpt-6-astra 실측 본문 — /v1/chat/completions에서는 도구 호출 불가."""
+    status_code = 400
+    text = ('{"error":{"code":null,"param":"reasoning_effort","message":"Function tools with reasoning_effort are not '
+            'supported for gpt-6-astra in /v1/chat/completions. To use function tools, use /v1/responses or set '
+            "reasoning_effort to 'none'.\"}}")
+    content = text.encode()
+    def close(self): pass
+    def raise_for_status(self):
+        raise llm_handler.requests.HTTPError("HTTP 400", response=self)
+
+
+class _JsonOk:
+    status_code = 200
+    def close(self): pass
+    def raise_for_status(self): pass
+    def json(self): return {"choices": [{"message": {"content": "ok"}}]}
+
+
+def test_chained_provider_retries_within_one_request(monkeypatch):
+    """max_tokens 거부 → 프로필 전환 → stream_options 거부 → 생략 → 성공: 한 요청 안에서 두 번 고쳐 간다."""
+    _api_mode(monkeypatch)
+    calls = _patch_post(monkeypatch, [_Bad400(), _Bad400StreamOptions(), _SseOk()])
+    monkeypatch.setattr(llm_handler, "_build_chat_messages",
+                        lambda *a, **k: [{"role": "user", "content": "안녕"}])
+    assert list(llm_handler.generate_chat_response_stream("안녕", [], "중립")) == ["hi"]
+    assert len(calls) == 3
+    third = calls[2]["json"]
+    assert "max_completion_tokens" in third and "stream_options" not in third
+
+
+def test_chained_retries_non_stream(monkeypatch):
+    _api_mode(monkeypatch)
+    calls = _patch_post(monkeypatch, [_Bad400(), _Bad400StreamOptions(), _JsonOk()])
+    out = llm_handler.generate_llm_response("x", [], llm_handler.InputTypeValue.NOTIFICATION, "중립")
+    assert out == "ok" and len(calls) == 3
+
+
+def test_retry_chain_gives_up_after_max(monkeypatch):
+    """같은 400이 계속 오면(고쳐도 안 바뀜) 상한(_PROVIDER_RETRY_MAX) 뒤 HTTPError."""
+    _api_mode(monkeypatch)
+    # 프로필을 켜도 계속 stream_options 거부 → 두 번째부터는 retry_payload가 같은 페이로드를 돌려주며 무한 반복할 수 있다
+    calls = _patch_post(monkeypatch, [_Bad400StreamOptions()] * 6)
+    monkeypatch.setattr(llm_handler, "_build_chat_messages",
+                        lambda *a, **k: [{"role": "user", "content": "안녕"}])
+    with pytest.raises((llm_handler.requests.HTTPError, RuntimeError)):
+        list(llm_handler.generate_chat_response_stream("안녕", [], "중립"))
+    assert len(calls) <= llm_handler._PROVIDER_RETRY_MAX + 1
+
+
+def test_tools_unsupported_model_raises_clear_message(monkeypatch):
+    """gpt-6-astra: max_tokens 고친 뒤 두 번째 400이 '도구는 /v1/responses 전용' → 모델 변경 안내 예외."""
+    _api_mode(monkeypatch)
+    calls = _patch_post(monkeypatch, [_Bad400(), _Bad400ToolsNeedResponses()])
+    tools = [{"type": "function", "function": {"name": "t", "description": "d", "parameters": {"type": "object", "properties": {}}}}]
+    with pytest.raises(base.LLMUnsupportedModel, match="도구 호출을 지원하지 않습니다"):
+        list(llm_handler.stream_jarvis_turn([{"role": "user", "content": "안녕"}], tools))
+    assert len(calls) == 2
+
+
+def test_tools_unsupported_message_without_tools_is_not_special(monkeypatch):
+    """같은 본문이라도 tools가 없는 요청이면 판정하지 않는다(None → 그냥 HTTPError)."""
+    from Core.ai.providers.openai_compat import OpenAICompatProvider
+    p = OpenAICompatProvider(preset="openai", base_url="", model="gpt-6-astra", context_tokens=1000)
+    err = llm_handler.requests.HTTPError("400", response=_Bad400ToolsNeedResponses())
+    assert p.retry_payload(err, {"messages": []}) is None

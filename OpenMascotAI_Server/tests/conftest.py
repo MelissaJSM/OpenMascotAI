@@ -24,6 +24,22 @@ def _isolate_db_path(tmp_path, monkeypatch):
     monkeypatch.setattr(server_config, "DB_PATH", str(tmp_path / "isolated-lucia.db"))
 
 
+@pytest.fixture(autouse=True)
+def _isolate_provider_mode(monkeypatch):
+    """모든 테스트를 로컬 프로바이더 모드 기본값에서 시작 — 개발 PC의 실 DB가 API 모드로 저장돼 있어도
+    (2026-09-10: gpt-6-astra로 저장된 상태에서 44개가 깨짐) 로컬을 전제한 테스트가 흔들리지 않게 한다.
+    API 모드가 필요한 테스트는 자기 안에서 _apply({"LLM_PROVIDER_MODE": "api", ...})를 부른다."""
+    from Core.ai.providers import registry
+    monkeypatch.setattr(server_config.LLM, "PROVIDER_MODE", "local", raising=False)
+    monkeypatch.setattr(server_config.API, "PRESET", "openai", raising=False)
+    monkeypatch.setattr(server_config.API, "BASE_URL", "", raising=False)
+    monkeypatch.setattr(server_config.API, "MODEL", "", raising=False)
+    monkeypatch.setattr(server_config.API, "CONTEXT_TOKENS", 32000, raising=False)
+    registry.reset()
+    yield
+    registry.reset()
+
+
 @pytest.fixture
 def real_db_path() -> str:
     """실 DB 절대 경로 (격리 검증용). 테스트는 이 경로를 읽기 전용으로만 써야 한다."""

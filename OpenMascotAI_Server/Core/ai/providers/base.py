@@ -20,6 +20,11 @@ class LLMUnauthorized(RuntimeError):
     """API 키 거부(401/403) — 재시도하지 않는다. 사용자에게 키 확인을 안내한다."""
 
 
+class LLMUnsupportedModel(RuntimeError):
+    """이 모델로는 이 요청을 처리할 수 없다(예: OpenAI gpt-6 계열은 /v1/chat/completions에서 도구 호출 불가 —
+    /v1/responses 전용). 재시도로 고칠 수 없으므로 사용자에게 모델 변경을 안내한다(2026-09-10 실측)."""
+
+
 @dataclass(frozen=True)
 class Capabilities:
     grammar: bool          # GBNF grammar 필드

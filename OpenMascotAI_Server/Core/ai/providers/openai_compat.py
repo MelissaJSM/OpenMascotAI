@@ -21,7 +21,7 @@ from typing import List, Optional
 import requests
 
 from Core.ai.providers import presets
-from Core.ai.providers.base import (Capabilities, LlmProvider, PURPOSE_CHAT, PURPOSE_JARVIS,
+from Core.ai.providers.base import (Capabilities, LlmProvider, LLMUnsupportedModel, PURPOSE_CHAT, PURPOSE_JARVIS,
                                     PURPOSE_MEMORY, PURPOSE_NOTIFICATION, PURPOSE_OBSERVE,
                                     PURPOSE_OBSERVE_LOOKUP, PURPOSE_OBSERVE_SPEAK)
 
@@ -96,6 +96,14 @@ def _is_schema_error(info: dict) -> bool:
         return True
     msg = info["message"].lower()
     return any(w in msg for w in _SCHEMA_ERROR_WORDS)
+
+
+def _tools_unsupported_on_chat_completions(info: dict, payload: dict) -> bool:
+    """tools를 실은 요청이 "이 API에서는 도구 호출 불가(/v1/responses 전용)"로 거부됐는가."""
+    if not payload.get("tools"):
+        return False
+    msg = str(info.get("message", "")).lower()
+    return "/v1/responses" in msg and ("function tools" in msg or "tools" in msg)
 
 
 def _unsupported_param(info: dict) -> str:
@@ -199,6 +207,14 @@ class OpenAICompatProvider(LlmProvider):
         if getattr(getattr(err, "response", None), "status_code", None) != 400:
             return None
         info = _parse_error(err)
+        if _tools_unsupported_on_chat_completions(info, payload):
+            # 실측(2026-09-10, gpt-6-astra): "Function tools with reasoning_effort are not supported ... in
+            # /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'" —
+            # 그런데 'none'은 지원 목록에 없다(low/medium/high/xhigh만). 즉 이 모델은 이 API에서 도구 호출 불가.
+            raise LLMUnsupportedModel(
+                f"이 모델({self.model})은 /v1/chat/completions에서 도구 호출을 지원하지 않습니다 — "
+                "LLM 탭에서 다른 모델을 고르세요(예: gpt-5.2·gpt-5-mini·gpt-4.1-mini). "
+                f"API 응답: {info['message'][:160]}") from err
         param = _unsupported_param(info)
         if param in _REASONING_PARAMS:
             if not self._reasoning_profile:

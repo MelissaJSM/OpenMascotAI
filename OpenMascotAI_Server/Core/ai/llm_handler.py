@@ -134,7 +134,8 @@ def _log_usage(obj: dict) -> None:
         print(f"📈 [usage] prompt={u.get('prompt_tokens')} completion={u.get('completion_tokens')}")
 
 
-_RETRY_DELAYS = (1.0, 3.0)       # 429·5xx·연결 오류 재시도 간격(API 모드만)
+_RETRY_DELAYS = (1.0, 3.0)
+_PROVIDER_RETRY_MAX = 3          # 프로바이더가 페이로드를 고쳐 주는 재시도 상한(요청당)       # 429·5xx·연결 오류 재시도 간격(API 모드만)
 
 
 def _close_response(resp) -> None:
@@ -441,22 +442,26 @@ def _stream_llm_sse_deltas_with_retry(payload: dict, cancel=None):
     (raise_for_status) 드러나므로 첫 next()에서 HTTPError면 프로바이더에게 재시도 페이로드를 묻고(로컬=grammar
     400 폴백, API=추론 모델 프로필·stream_options·스키마 사다리) 있으면 한 번 다시 연다 — 델타가 하나라도
     나간 뒤에는 재시도하지 않는다. close()는 내부 제너레이터에 전달돼 model_lock·소켓 해제 계약이 그대로 유지된다."""
-    gen = _stream_llm_sse_deltas(payload, cancel=cancel)
+    attempt = payload
+    gen = _stream_llm_sse_deltas(attempt, cancel=cancel)
     try:
-        try:
-            first = next(gen)
-        except StopIteration:
-            return
-        except requests.HTTPError as e:
-            retry = _provider().retry_payload(e, payload)
-            if retry is None:
-                raise
-            gen.close()
-            gen = _stream_llm_sse_deltas(retry, cancel=cancel)
+        for _ in range(_PROVIDER_RETRY_MAX + 1):
+            try:
+                first = next(gen)
+            except StopIteration:
+                return
+            except requests.HTTPError as e:
+                retry = _provider().retry_payload(e, attempt)
+                if retry is None:
+                    raise
+                gen.close()
+                attempt = retry
+                gen = _stream_llm_sse_deltas(attempt, cancel=cancel)
+                continue
+            yield first
             yield from gen
             return
-        yield first
-        yield from gen
+        raise RuntimeError(f"LLM 스트리밍 요청이 {_PROVIDER_RETRY_MAX}회 재시도 뒤에도 거부됐습니다")
     finally:
         gen.close()
 
@@ -774,15 +779,22 @@ def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_
                 return (_call_llama_server_cancellable(p, cancel) if cancel is not None
                         else _call_llama_server(p))
 
-            try:
-                response = _send(payload)
-            except requests.HTTPError as e:
-                # 프로바이더별 1회 재시도 — 로컬: grammar 400이면 문법 없이(스펙 2026-09-10 §3-5),
-                # API: response_format 400이면 다음 단계(json_object → 프롬프트 지시)로.
-                retry = _provider().retry_payload(e, payload)
-                if retry is None:
-                    raise
-                response = _send(retry)
+            # 프로바이더 재시도 — 로컬: grammar 400이면 문법 없이(스펙 2026-09-10 §3-5). API: 400의 본문에
+            # 따라 페이로드를 고쳐 다시 보낸다(추론 모델 프로필·stream_options·스키마 사다리). 한 요청에서
+            # 문제가 여러 개 겹칠 수 있어(max_tokens → 다음 파라미터) 최대 _PROVIDER_RETRY_MAX회 이어 간다
+            # (2026-09-10 실측: 1회로는 두 번째 400에서 그 턴이 통째로 실패했다).
+            attempt = payload
+            for _ in range(_PROVIDER_RETRY_MAX + 1):
+                try:
+                    response = _send(attempt)
+                    break
+                except requests.HTTPError as e:
+                    retry = _provider().retry_payload(e, attempt)
+                    if retry is None:
+                        raise
+                    attempt = retry
+            else:
+                raise RuntimeError(f"LLM 요청이 {_PROVIDER_RETRY_MAX}회 재시도 뒤에도 거부됐습니다")
 
         choice = response["choices"][0]
         message = choice["message"]
