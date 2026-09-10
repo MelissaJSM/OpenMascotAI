@@ -69,10 +69,12 @@ def test_complete_once_retries_with_retry_payload_up_to_three(api_mode, monkeypa
 
 def test_complete_once_gives_up_after_retry_max(api_mode, monkeypatch):
     p = registry.active()
-    monkeypatch.setattr(oneshot.requests, "post", lambda url, **kw: _Resp(400, {"error": {"message": "x"}}))
+    calls = []
+    monkeypatch.setattr(oneshot.requests, "post", lambda url, **kw: calls.append(1) or _Resp(400, {"error": {"message": "x"}}))
     monkeypatch.setattr(type(p), "retry_payload", lambda self, err, payload: dict(payload))
     with pytest.raises(RuntimeError, match="재시도"):
         oneshot.complete_once([{"role": "user", "content": "hi"}], max_tokens=64, timeout=5)
+    assert len(calls) == oneshot.RETRY_MAX + 1
 
 
 def test_complete_once_no_retry_when_provider_returns_none(api_mode, monkeypatch):
@@ -83,10 +85,59 @@ def test_complete_once_no_retry_when_provider_returns_none(api_mode, monkeypatch
     assert len(calls) == 1
 
 
-def test_complete_once_unauthorized(api_mode, monkeypatch):
-    monkeypatch.setattr(oneshot.requests, "post", lambda url, **kw: _Resp(401, {"error": "bad key"}))
+def test_complete_once_5xx_raises_without_retry(api_mode, monkeypatch):
+    calls = []
+    monkeypatch.setattr(oneshot.requests, "post", lambda url, **kw: calls.append(1) or _Resp(500, {"error": {"message": "boom"}}))
+    with pytest.raises(RuntimeError, match="HTTP 500"):
+        oneshot.complete_once([{"role": "user", "content": "hi"}], max_tokens=64, timeout=5)
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_complete_once_unauthorized(api_mode, monkeypatch, status):
+    monkeypatch.setattr(oneshot.requests, "post", lambda url, **kw: _Resp(status, {"error": "bad key"}))
     with pytest.raises(base.LLMUnauthorized):
         oneshot.complete_once([{"role": "user", "content": "hi"}], max_tokens=64, timeout=5)
+
+
+def test_complete_once_non_json_200_raises(api_mode, monkeypatch):
+    class _Html(_Resp):
+        def json(self):
+            raise ValueError("not json")
+    monkeypatch.setattr(oneshot.requests, "post", lambda url, **kw: _Html(200, "<html>login</html>"))
+    with pytest.raises(RuntimeError, match="JSON"):
+        oneshot.complete_once([{"role": "user", "content": "hi"}], max_tokens=64, timeout=5)
+
+
+def test_complete_once_strips_unclosed_think_on_http_path(api_mode, monkeypatch):
+    monkeypatch.setattr(oneshot.requests, "post", lambda url, **kw: _ok("앞말 <think>생각이 잘림"))
+    assert oneshot.complete_once([{"role": "user", "content": "hi"}], max_tokens=64, timeout=5) == "앞말"
+
+
+def test_complete_once_passes_temperature(api_mode, monkeypatch):
+    sent = []
+    monkeypatch.setattr(oneshot.requests, "post", lambda url, **kw: sent.append(kw["json"]) or _ok())
+    oneshot.complete_once([{"role": "user", "content": "hi"}], max_tokens=64, timeout=5, temperature=0.3)
+    assert sent[0]["temperature"] == 0.3
+
+
+def test_complete_once_calls_secrets_once(api_mode, monkeypatch):
+    lookups = []
+    monkeypatch.setattr("Core.runtime.secrets.get_api_key", lambda preset: lookups.append(preset) or "sk-test")
+    monkeypatch.setattr(oneshot.requests, "post", lambda url, **kw: _ok())
+    oneshot.complete_once([{"role": "user", "content": "hi"}], max_tokens=64, timeout=5)
+    assert len(lookups) == 1
+
+
+def test_complete_once_rejects_local_mode(monkeypatch):
+    # conftest autouse 픽스처가 로컬 모드로 강제한 상태 그대로 — HTTP도, llm_handler 지연 import도 없어야 한다
+    import sys
+    monkeypatch.setattr(oneshot.requests, "post", lambda url, **kw: pytest.fail("로컬 모드에서 HTTP가 나가면 안 된다"))
+    already_loaded = "Core.ai.llm_handler" in sys.modules
+    with pytest.raises(RuntimeError, match="API 모드 전용"):
+        oneshot.complete_once([{"role": "user", "content": "hi"}], max_tokens=64, timeout=5)
+    if not already_loaded:
+        assert "Core.ai.llm_handler" not in sys.modules
 
 
 def test_complete_once_missing_key_raises_before_http(api_mode, monkeypatch):
@@ -125,7 +176,7 @@ def test_complete_once_switch_transport_falls_back_to_complete(api_mode, monkeyp
 
 def test_purpose_concept_registered():
     from Core.ai.providers.openai_compat import API_MAX_TOKENS
-    assert base.PURPOSE_CONCEPT == "concept" and API_MAX_TOKENS[base.PURPOSE_CONCEPT] == 1024
+    assert base.PURPOSE_CONCEPT == "concept" and API_MAX_TOKENS[base.PURPOSE_CONCEPT] == 2048
 
 
 def test_oneshot_does_not_import_llm_handler():

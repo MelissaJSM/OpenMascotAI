@@ -4,52 +4,68 @@
 # Core.ai.llm_handler(무거운 의존)를 절대 import하지 않는다. 취소·스트리밍·원장 기록 없음(사용자가 버튼을 눌러
 # 기다리는 1회 호출). 400이면 프로바이더의 retry_payload 사다리를 최대 RETRY_MAX회 잇고, LLMSwitchTransport면
 # 원 페이로드로 own_transport(complete)로 넘어간다 — llm_handler의 비스트리밍 루프와 같은 규칙.
+# API 모드 전용: 로컬(LlamaLocalProvider)은 chat_url()/headers()가 llm_handler를 지연 import하므로 첫머리에서 막는다.
 # ──────────────────────────────────────────────────────────────────────────────
 import re
-from typing import List
+from typing import List, Optional
 
 import requests
 
 from Core.ai.providers import registry
 from Core.ai.providers.base import LLMSwitchTransport, LLMUnauthorized, PURPOSE_CONCEPT
 
-RETRY_MAX = 3
-_THINK_RE = re.compile(r"<think>.*?</think>\s*", re.S)
+RETRY_MAX = 3            # llm_handler._PROVIDER_RETRY_MAX와 같은 값(import 금지라 별도 상수)
+# 닫히지 않은 <think> 블록(max_tokens에서 잘린 추론)도 끝까지 제거한다
+_THINK_RE = re.compile(r"<think>.*?(</think>\s*|$)", re.S)
 
 
 def _content(data: dict) -> str:
     try:
-        text = (data["choices"][0]["message"].get("content") or "")
+        choice = data["choices"][0]
+        text = (choice["message"].get("content") or "")
     except (KeyError, IndexError, TypeError, AttributeError):
-        text = ""
+        return ""
+    if isinstance(choice, dict) and choice.get("finish_reason") == "length":
+        print("⚠️ oneshot: 응답이 max_tokens에서 잘렸습니다(finish_reason=length)")
     return _THINK_RE.sub("", str(text)).strip()
 
 
-def _post(p, payload: dict, timeout) -> dict:
+def _post(p, payload: dict, headers: dict, timeout) -> dict:
     body = {k: v for k, v in payload.items() if k != "_purpose"}
-    resp = requests.post(p.chat_url(), json=body, headers=p.headers(), timeout=timeout)
+    resp = requests.post(p.chat_url(), json=body, headers=headers, timeout=timeout)
     code = getattr(resp, "status_code", 200)
     if code in (401, 403):
         raise LLMUnauthorized(f"API 키가 거부되었습니다(HTTP {code}) — LLM 탭에서 API 키를 확인하세요")
     resp.raise_for_status()
-    return resp.json()
+    try:
+        return resp.json()
+    except Exception as e:
+        raise RuntimeError("응답이 JSON이 아닙니다 — base_url을 확인하세요") from e
 
 
-def complete_once(messages: List[dict], *, max_tokens: int, purpose: str = PURPOSE_CONCEPT, timeout=60) -> str:
+def complete_once(messages: List[dict], *, max_tokens: int, purpose: str = PURPOSE_CONCEPT, timeout=60,
+                  temperature: Optional[float] = None) -> str:
     """활성 프로바이더로 messages를 1회 보내고 assistant 본문(추론 태그 제거)을 돌려준다.
-    키 없음·401/403 → LLMUnauthorized. 그 외 HTTP 오류는 requests.HTTPError → RuntimeError("HTTP nnn …")."""
+    키 없음·401/403 → LLMUnauthorized. 그 외 HTTP 오류는 requests.HTTPError → RuntimeError("HTTP nnn …").
+    temperature가 주어지면 초기 페이로드에 넣는다(openai_compat의 setdefault가 존중, Anthropic은 temperature를 안 보냄).
+    timeout은 HTTP 경로에만 적용 — own_transport는 어댑터 자체 타임아웃(Anthropic 60s·Responses (10,60))."""
     p = registry.active()
-    if p.requires_key() and not p.headers().get("Authorization") and not p.headers().get("x-api-key"):
+    if not p.capabilities.http_retry:
+        raise RuntimeError("oneshot은 API 모드 전용입니다 — 로컬 모드에서는 쓸 수 없습니다")
+    headers = p.headers()
+    if p.requires_key() and not headers:
         raise LLMUnauthorized("API 키 미설정 — LLM 탭에서 입력하세요")
-    base_payload = p.transform_payload(
-        {"model": p.model_name(), "messages": messages, "max_tokens": int(max_tokens), "stream": False}, purpose)
+    initial = {"model": p.model_name(), "messages": messages, "max_tokens": int(max_tokens), "stream": False}
+    if temperature is not None:
+        initial["temperature"] = float(temperature)
+    base_payload = p.transform_payload(initial, purpose)
     attempt = base_payload
     for _ in range(RETRY_MAX + 1):
         if p.capabilities.own_transport:
             body = {k: v for k, v in attempt.items() if k != "_purpose"}
             return _content(p.complete(body, purpose, None))
         try:
-            return _content(_post(p, attempt, timeout))
+            return _content(_post(p, attempt, headers, timeout))
         except requests.HTTPError as e:
             try:
                 retry = p.retry_payload(e, attempt)

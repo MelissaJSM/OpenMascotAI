@@ -33,7 +33,9 @@ CAPS = Capabilities(grammar=False, id_slot=False, lora_toggle=False, special_sto
 
 API_MAX_TOKENS = {PURPOSE_CHAT: 1024, PURPOSE_JARVIS: 1024, PURPOSE_OBSERVE: 512,
                   PURPOSE_OBSERVE_SPEAK: 256, PURPOSE_OBSERVE_LOOKUP: 128,
-                  PURPOSE_NOTIFICATION: 512, PURPOSE_MEMORY: 1024, PURPOSE_CONCEPT: 1024}
+                  PURPOSE_NOTIFICATION: 512, PURPOSE_MEMORY: 1024,
+                  # 컨셉 생성 2048: gpt-5.x는 reasoning 토큰이 max_completion_tokens 안에서 차감돼 1024면 본문이 비거나 잘린다
+                  PURPOSE_CONCEPT: 2048}
 _LOCAL_ONLY_KEYS = ("chat_template_kwargs", "stop", "id_slot", "lora", "grammar", "json_schema")
 _SAMPLING_KEYS = ("temperature", "top_p", "presence_penalty", "frequency_penalty")
 _REASONING_PARAMS = frozenset(("max_tokens",) + _SAMPLING_KEYS)

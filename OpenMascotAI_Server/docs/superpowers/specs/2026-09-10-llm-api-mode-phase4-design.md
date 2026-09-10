@@ -107,17 +107,28 @@ API 모드에서도 컨셉 자동 생성이 되게 한다.
 ## 4. 컨셉 자동 생성 API화
 
 ### 4-1. 1회성 호출 헬퍼 `Core/ai/providers/oneshot.py`
-- `complete_once(messages: list, *, max_tokens: int, purpose: str = PURPOSE_CONCEPT, timeout: float) -> str`.
-- `registry.active()`로 프로바이더를 얻는다. `requires_key`인데 키가 없으면 `LLMUnauthorized`.
+- `complete_once(messages: list, *, max_tokens: int, purpose: str = PURPOSE_CONCEPT, timeout: float = 60,
+  temperature: float | None = None) -> str`. `temperature`가 주어지면 초기 payload에 넣는다(openai_compat의 setdefault가
+  존중, Anthropic은 temperature를 보내지 않으므로 무해). `timeout`은 HTTP 경로에만 적용 — own_transport는 어댑터 자체
+  타임아웃(Anthropic 60s·Responses (10,60)).
+- API 모드 전용: `registry.active()`가 로컬(`capabilities.http_retry=False`)이면 `RuntimeError` — 로컬 프로바이더의
+  `chat_url()/headers()`는 `llm_handler`를 지연 import하므로 관리 프로세스에서 부르면 안 된다.
+- `registry.active()`로 프로바이더를 얻는다. `p.headers()`는 한 번만 받아 키 검사와 전송에 같이 쓴다(secrets 조회 1회).
+  `requires_key`인데 헤더가 비면 `LLMUnauthorized`.
 - own_transport(`capabilities.own_transport`)면 `p.complete(payload, purpose, cancel=None)`의 message content.
 - 아니면 payload = `{"model": p.model_name(), "messages", "max_tokens", "stream": False}` → `p.transform_payload(payload,
-  purpose)` → `requests.post(p.chat_url(), json=payload, headers=p.headers(), timeout)`. 응답 400이면
-  `p.retry_payload(payload, status, body, attempt)`가 새 payload를 주는 동안 최대 3회 재시도(기존 사다리 그대로:
-  추론 모델의 max_tokens 거부·response_format 등). 401/403 → `LLMUnauthorized`, 그 외 비200 → `RuntimeError(본문 앞 200자)`.
+  purpose)` → `requests.post(p.chat_url(), json=payload, headers, timeout)`. 응답 400이면 `p.retry_payload(err, payload)`
+  (실제 계약: `requests.HTTPError`와 직전 payload)가 새 payload를 주는 동안 최대 3회 재시도(기존 사다리 그대로:
+  추론 모델의 max_tokens 거부·response_format 등); `LLMSwitchTransport`를 던지면 원 payload로 own_transport(`complete`)로
+  넘어간다. 401/403 → `LLMUnauthorized`, 그 외 비200 → `RuntimeError("HTTP nnn — 본문 앞 200자")`, 200인데 JSON이 아니면
+  `RuntimeError("응답이 JSON이 아닙니다 …")`.
+- 응답 본문의 `<think>…</think>`는 제거(닫히지 않은 블록도), `finish_reason == "length"`면 경고 로그 한 줄(반환은 그대로).
 - 스트리밍·취소·원장 기록 없음(사용자가 버튼을 눌러 기다리는 1회 호출이라 3차 usage 집계에서 제외). `llm_handler`를
-  import하지 않는다(`tests/manager/test_manager_import_does_not_load_sdk` 확장으로 고정).
-- `base.py`에 `PURPOSE_CONCEPT = "concept"` 추가. `openai_compat.transform_payload`의 purpose 분기가 미지 purpose를
-  기본 처리하는지 확인(도구 없음·JSON 강제 없음).
+  import하지 않는다(`tests/ai/test_anthropic_native.py::test_manager_import_does_not_load_sdk` 확장으로 고정).
+- `base.py`에 `PURPOSE_CONCEPT = "concept"` 추가, `openai_compat.API_MAX_TOKENS[PURPOSE_CONCEPT] = 2048`(gpt-5.x
+  chat/completions·Responses는 reasoning 토큰이 max_completion_tokens/max_output_tokens 안에서 차감돼 1024면 본문이
+  비거나 잘릴 수 있음; Anthropic은 thinking 미사용이라 무관). `openai_compat.transform_payload`는 미지 purpose를 기본
+  처리한다(도구 없음·JSON 강제 없음).
 
 ### 4-2. `Core/manager/concept_gen.py` 분기
 - `generate()` 첫머리에서 `server_config.is_api_mode()`면: 서버 실행 중 검사·`_lock` 외 모델 경로 검사·임시 llama-server를
