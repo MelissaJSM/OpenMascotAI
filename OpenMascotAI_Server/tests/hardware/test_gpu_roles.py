@@ -66,3 +66,17 @@ def test_requests_from_config_reads_server_config_sections():
         FILTER=SimpleNamespace(FILTER_USE_GPU=False, FILTER_GPU_INDEX=-1),
         ASR=SimpleNamespace(ASR_ENABLED=True, ASR_GPU_INDEX=-1))
     assert gr.requests_from_config(cfg) == [(gr.ROLE_LLM, 0), (gr.ROLE_LLM, 1), (gr.ROLE_TTS, 1), (gr.ROLE_ASR, None)]
+
+
+def test_role_requests_api_mode_drops_llm():
+    reqs = gr.role_requests(**_cfg(), provider_mode="api")
+    assert reqs == [(gr.ROLE_TTS, None), (gr.ROLE_EMOTION, None), (gr.ROLE_ASR, None)]
+
+
+def test_requests_from_config_reads_provider_mode():
+    cfg = SimpleNamespace(
+        LLM=SimpleNamespace(GPU_INDEX="0", PROVIDER_MODE="api"),
+        TTS=SimpleNamespace(TTS_MODE=1, TTS_GPU_INDEX=-1),
+        FILTER=SimpleNamespace(FILTER_USE_GPU=False, FILTER_GPU_INDEX=-1),
+        ASR=SimpleNamespace(ASR_ENABLED=False, ASR_GPU_INDEX=-1))
+    assert gr.requests_from_config(cfg) == [(gr.ROLE_TTS, None)]

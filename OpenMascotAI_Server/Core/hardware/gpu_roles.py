@@ -42,10 +42,11 @@ def _explicit(idx: Any) -> Optional[int]:
 
 
 def role_requests(llm_csv: Any, tts_mode: Any, tts_idx: Any, filter_gpu: Any, filter_idx: Any,
-                  asr_on: Any, asr_idx: Any) -> List[Request]:
+                  asr_on: Any, asr_idx: Any, provider_mode: Any = "local") -> List[Request]:
     """설정값 → (역할, 지정 인덱스) 목록. 꺼진 기능(TTS_MODE≠1, FILTER_USE_GPU False,
-    ASR_ENABLED False)은 GPU를 안 쓰므로 빠진다."""
-    out: List[Request] = [(ROLE_LLM, i) for i in _parse_csv(llm_csv)]
+    ASR_ENABLED False)은 GPU를 안 쓰므로 빠진다.
+    API 모드(provider_mode='api')는 LLM이 GPU를 안 쓰므로 LLM 태그가 빠진다."""
+    out: List[Request] = [] if str(provider_mode) == "api" else [(ROLE_LLM, i) for i in _parse_csv(llm_csv)]
     if _explicit(tts_mode) == 1:
         out.append((ROLE_TTS, _explicit(tts_idx)))
     if bool(filter_gpu):
@@ -64,7 +65,8 @@ def requests_from_config(cfg) -> List[Request]:
         filter_gpu=getattr(cfg.FILTER, "FILTER_USE_GPU", False),
         filter_idx=getattr(cfg.FILTER, "FILTER_GPU_INDEX", -1),
         asr_on=getattr(cfg.ASR, "ASR_ENABLED", False),
-        asr_idx=getattr(cfg.ASR, "ASR_GPU_INDEX", -1))
+        asr_idx=getattr(cfg.ASR, "ASR_GPU_INDEX", -1),
+        provider_mode=getattr(cfg.LLM, "PROVIDER_MODE", "local"))
 
 
 def assign_roles(requests: List[Request], gpu_ids: List[int]) -> Tuple[Dict[int, List[str]], List[str]]:
