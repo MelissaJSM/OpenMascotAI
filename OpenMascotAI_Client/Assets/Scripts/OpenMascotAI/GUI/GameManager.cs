@@ -237,15 +237,11 @@ namespace OpenMascotAI.GUI
             if (live2DParent == null)
                 Debug.LogError("[GameManager] live2DParent 미배선 — Task 18 씬 마이그레이션 필요");
             CharacterHost = gameObject.AddComponent<OpenMascotAI.Characters.CharacterHost>();
-            // 시선 Center는 구 씬과 동일하게 Main Camera Transform — localPosition x,y가 0이어야
-            // CubismLookController가 목표를 그대로 쓴다(모델 루트를 주면 배치 좌표만큼 어긋난다).
-            var lookCenterCamera = Camera.main != null ? Camera.main : FindFirstObjectByType<Camera>();
             CharacterHost.Initialize(new OpenMascotAI.Characters.LoaderContext
             {
                 Parent = live2DParent,
                 AudioInput = audioSource,
                 LookTarget = FindFirstObjectByType<CubismLookTarget>(),
-                LookCenter = lookCenterCamera != null ? lookCenterCamera.transform : null,
                 SortingOrder = 22,
             });
             // DontDestroyOnLoad(gameObject); // 필요 시 주석 해제 (씬 전환 시 유지)

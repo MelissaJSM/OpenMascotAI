@@ -146,6 +146,90 @@ namespace OpenMascotAI.Characters.Tests
             Assert.AreEqual(0.3f, t.Parts["PartA"], 1e-4f);      // 아무도 쓰지 않음 → 값 유지
         }
 
+        // ── FadeOutAll: 정지 시 클립 끝값으로 페이드 복귀(2026-09-10 "설정창 열면 표정이 굳음" 결함) ──
+
+        [Test]
+        public void FadeOutAll_BlendsCurrentValues_ToClipEndValues_OverFadeOutTime()
+        {
+            var p = new MotionPlayer(); var t = Target();
+            p.Play(Clip("a", 2f, 0.3f), MotionPriority.Force, false, 1f, 0f);
+            p.Update(0.5f, t);
+            Assert.AreEqual(0.25f, t.Params["P"], 1e-4f);
+            p.FadeOutAll(0.5f);
+            Assert.AreEqual(0, p.Queue.Count);
+            Assert.AreEqual(0, p.CurrentPriority);
+            // 첫 Update에서 현재값(0.25)을 시작값으로 잡고 끝값(1)까지 FadeOut 1s 동안 EasingSine으로 간다
+            p.Update(1.0f, t);
+            Assert.AreEqual(0.25f + (1f - 0.25f) * 0.5f, t.Params["P"], 1e-4f);   // sine(0.5) = 0.5
+            Assert.AreEqual(0.3f, t.Parts["PartA"], 1e-4f);                        // 상수 커브 → 끝값 = 현재값
+            p.Update(1.5f, t);
+            Assert.AreEqual(1f, t.Params["P"], 1e-4f);
+            // 복귀가 끝나면 더는 쓰지 않는다 — 외부에서 바꾼 값이 유지된다
+            t.Params["P"] = 0.42f;
+            p.Update(2f, t);
+            Assert.AreEqual(0.42f, t.Params["P"], 1e-4f);
+        }
+
+        [Test]
+        public void FadeOutAll_ZeroFadeOut_WritesEndValuesOnNextUpdate()
+        {
+            var p = new MotionPlayer(); var t = Target();
+            p.Play(Clip("a", 2f, 0.3f, fadeOut: 0f), MotionPriority.Force, false, 1f, 0f);
+            p.Update(0.5f, t);
+            p.FadeOutAll(0.5f);
+            p.Update(0.51f, t);
+            Assert.AreEqual(1f, t.Params["P"], 1e-4f);
+        }
+
+        [Test]
+        public void FadeOutAll_ThenPlay_CancelsReturn_NewClipWritesRaw()
+        {
+            var p = new MotionPlayer(); var t = Target();
+            p.Play(Clip("a", 2f, 0.3f), MotionPriority.Force, false, 1f, 0f);
+            p.Update(0.5f, t);
+            p.FadeOutAll(0.5f);
+            p.Update(0.75f, t);                                   // 복귀 도중
+            Assert.IsTrue(p.Play(Clip("b", 2f, 0.9f), MotionPriority.Idle, false, 1f, 0.75f));   // 정지 뒤엔 Idle도 수락
+            p.Update(1.25f, t);
+            Assert.AreEqual(0.25f, t.Params["P"], 1e-4f);         // b 단독 → 원값(0.5/2)
+            Assert.AreEqual(0.9f, t.Parts["PartA"], 1e-4f);
+        }
+
+        [Test]
+        public void FadeOutAll_DuringInterruptBlend_LatestClipEndWinsForSharedIds()
+        {
+            var p = new MotionPlayer(); var t = Target();
+            p.Play(Clip("a", 2f, 0f), MotionPriority.Force, false, 1f, 0f);
+            p.Play(Clip("b", 2f, 1f), MotionPriority.Force, false, 1f, 1f);
+            p.Update(1.5f, t);                                    // 블렌딩 중(PartA 0.5)
+            p.FadeOutAll(1.5f);
+            p.Update(3f, t);                                      // FadeOut 1s 경과 → 끝값
+            Assert.AreEqual(1f, t.Parts["PartA"], 1e-4f);         // b(최신)의 끝값 1
+            Assert.AreEqual(1f, t.ModelOpacity, 1e-4f);
+        }
+
+        [Test]
+        public void FadeOutAll_WhenNothingPlaying_IsNoOp()
+        {
+            var p = new MotionPlayer(); var t = Target();
+            t.Params["P"] = 0.7f;
+            p.FadeOutAll(0f);
+            p.Update(1f, t);
+            Assert.AreEqual(0.7f, t.Params["P"], 1e-4f);
+        }
+
+        [Test]
+        public void FadeOutAll_UnknownIds_AreSkipped()
+        {
+            var p = new MotionPlayer(); var t = new FakeTarget();   // "P"/"PartA" 없음
+            p.Play(Clip("a", 2f, 0.3f), MotionPriority.Force, false, 1f, 0f);
+            p.Update(0.5f, t);
+            p.FadeOutAll(0.5f);
+            p.Update(2f, t);
+            Assert.IsFalse(t.Params.ContainsKey("P"));
+            Assert.AreEqual(0.3f, t.ModelOpacity, 1e-4f);
+        }
+
         [Test]
         public void UnknownIds_AreSkipped()
         {

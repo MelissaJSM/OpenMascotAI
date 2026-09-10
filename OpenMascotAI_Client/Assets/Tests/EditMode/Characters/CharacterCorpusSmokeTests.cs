@@ -40,15 +40,13 @@ namespace OpenMascotAI.Characters.Tests
 
         // ── 픽스처 ───────────────────────────────────────────────────────────────
 
-        string _runtime; GameObject _parent; GameObject _lookCenter; LoadedCharacter _loaded;
+        string _runtime; GameObject _parent; LoadedCharacter _loaded;
 
         [SetUp]
         public void SetUp()
         {
             _runtime = Path.Combine(Path.GetTempPath(), "lucia-corpus-" + System.Guid.NewGuid().ToString("N"));
             _parent = new GameObject("Live2D Character");
-            _lookCenter = new GameObject("LookCenter");
-            _lookCenter.transform.localPosition = new Vector3(0f, 0f, -2000f);
         }
 
         [TearDown]
@@ -57,7 +55,6 @@ namespace OpenMascotAI.Characters.Tests
             _loaded?.Dispose(); _loaded = null;
             VrmSceneLight.RestoreAmbient();
             if (_parent != null) Object.DestroyImmediate(_parent);
-            if (_lookCenter != null) Object.DestroyImmediate(_lookCenter);
             if (Directory.Exists(_runtime)) Directory.Delete(_runtime, true);
         }
 
@@ -78,7 +75,7 @@ namespace OpenMascotAI.Characters.Tests
         LoaderContext Ctx() => new LoaderContext
         {
             Parent = _parent.transform, AudioInput = null, LookTarget = null,
-            LookCenter = _lookCenter.transform, SortingOrder = 22,
+            SortingOrder = 22,
         };
 
         // ── 코퍼스 구성 ───────────────────────────────────────────────────────────

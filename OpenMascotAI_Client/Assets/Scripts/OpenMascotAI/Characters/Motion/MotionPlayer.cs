@@ -36,6 +36,12 @@ namespace OpenMascotAI.Characters.Motion
         readonly List<Playing> _queue = new List<Playing>();
         bool _finished;
 
+        /// <summary>FadeOutAll이 예약한 "클립 끝값으로 복귀" 항목. 시작값은 첫 Update에서 대상의 현재값으로 잡는다.</summary>
+        sealed class ReturnEntry { public MotionCurveKind Kind; public string Id; public float Start; public float End; }
+        List<ReturnEntry> _return;
+        float _returnStart, _returnDuration;
+        bool _returnStartCaptured;
+
         public IReadOnlyList<Playing> Queue => _queue;
         public int CurrentPriority { get; private set; }
         public bool IsPlaying => _queue.Count > 0 && !_finished;
@@ -70,15 +76,66 @@ namespace OpenMascotAI.Characters.Motion
             });
             CurrentPriority = p;
             _finished = false;
+            _return = null;   // 복귀 도중 새 모션 → 새 클립의 페이드인이 현재값(복귀 중간값)에서 이어받는다
             return true;
         }
 
-        /// <summary>SDK StopAllAnimation과 동일 — 즉시 정지, 페이드 없음, 값은 그대로 남는다.</summary>
+        /// <summary>
+        /// SDK StopAllAnimation과 동일 — 즉시 정지, 페이드 없음, 값은 그대로 남는다.
+        /// 언바인드·캐릭터 교체처럼 모델이 곧 사라지는 경우 전용. 화면에 남는 캐릭터를 멈출 땐 <see cref="FadeOutAll"/>을 쓴다 —
+        /// 이걸 쓰면 그 순간의 파라미터(입 벌림·눈 감김)가 ParameterStore 기준선에 남아 다음 모션까지 굳는다(2026-09-10 설정창 실측).
+        /// </summary>
         public void StopAll()
         {
             _queue.Clear();
             CurrentPriority = 0;
             _finished = false;
+            _return = null;
+        }
+
+        /// <summary>
+        /// 부드러운 정지 — 큐를 비우고, 재생 중이던 클립들의 커브를 "현재값 → 클립 끝값"으로 최신 클립의 FadeOutTime 동안 EasingSine 복귀시킨다.
+        /// 끝값을 목표로 삼는 이유: 모션이 정상 종료됐을 때 유지되는 프레임이 바로 끝값이라(비루프 = 마지막 프레임 유지) 결과가 "끝까지 재생한 뒤"와 같다.
+        /// 같은 ID는 나중 클립(최신)이 이긴다. 우선순위는 0으로 내려 이후 Idle 재생도 받는다. 시작값은 다음 Update에서 대상의 현재값으로 잡는다.
+        /// </summary>
+        public void FadeOutAll(float now)
+        {
+            if (_queue.Count == 0) { _return = null; CurrentPriority = 0; _finished = false; return; }
+            var byId = new Dictionary<(MotionCurveKind, string), ReturnEntry>();
+            var order = new List<ReturnEntry>();
+            foreach (var e in _queue)
+            {
+                var c = e.Clip;
+                for (int i = 0; i < c.CurveCount; i++)
+                {
+                    if (c.Kinds[i] == MotionCurveKind.Ignored) continue;
+                    float end = c.Curves[i].Evaluate(c.Length);
+                    var key = (c.Kinds[i], c.Ids[i]);
+                    if (byId.TryGetValue(key, out var existing)) existing.End = end;
+                    else { var r = new ReturnEntry { Kind = c.Kinds[i], Id = c.Ids[i], End = end }; byId[key] = r; order.Add(r); }
+                }
+            }
+            _returnDuration = _queue[_queue.Count - 1].Clip.FadeOutTime;
+            _returnStart = now;
+            _returnStartCaptured = false;
+            _return = order;
+            _queue.Clear();
+            CurrentPriority = 0;
+            _finished = false;
+        }
+
+        /// <summary>FadeOutAll 복귀 1프레임. 복귀가 끝나면 끝값을 쓰고 상태를 비운다.</summary>
+        void UpdateReturn(float now, IMotionTarget target)
+        {
+            if (!_returnStartCaptured)
+            {
+                foreach (var r in _return) r.Start = Read(target, r.Kind, r.Id, out var cur) ? cur : r.End;
+                _returnStartCaptured = true;
+            }
+            float w = _returnDuration <= 0f ? 1f : CubismFadeMath.GetEasingSine((now - _returnStart) / _returnDuration);
+            bool done = w >= 1f;
+            foreach (var r in _return) Write(target, r.Kind, r.Id, done ? r.End : r.Start + (r.End - r.Start) * w);
+            if (done) _return = null;
         }
 
         /// <summary>
@@ -87,7 +144,9 @@ namespace OpenMascotAI.Characters.Motion
         /// </summary>
         public void Update(float now, IMotionTarget target)
         {
-            if (_queue.Count == 0 || target == null) return;
+            if (target == null) return;
+            if (_return != null) { UpdateReturn(now, target); return; }   // FadeOutAll 복귀 중(큐는 비어 있다 — Play가 복귀를 취소한다)
+            if (_queue.Count == 0) return;
             var latest = _queue[_queue.Count - 1];
             float latestElapsed = now - latest.StartTime;
             bool fading = _queue.Count > 1 && IsFadingIn(latest, latestElapsed);

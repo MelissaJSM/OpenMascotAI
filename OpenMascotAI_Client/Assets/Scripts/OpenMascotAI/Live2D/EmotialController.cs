@@ -322,10 +322,14 @@ namespace OpenMascotAI.Live2D
             PlayMotion(clip);
         }
 
+        /// <summary>
+        /// 화면에 남는 캐릭터의 모션 정지(설정창 열기 등). 2D는 <see cref="MotionPlayer.FadeOutAll"/> — 즉시 정지(StopAll)는 그 순간의
+        /// 파라미터(입 벌림·눈 감김)가 ParameterStore 기준선에 남아 다음 모션까지 굳는다(2026-09-10 실측: 대기 모션 중 우클릭 → 설정).
+        /// </summary>
         public void StopMotion()
         {
             if (_character != null && _character.Kind == CharacterKind.Vrm) { if (IsReady) _character.VrmDriver.StopAllMotions(); return; }
-            if (IsReady) _character.Driver.Player.StopAll();
+            if (IsReady) _character.Driver.Player.FadeOutAll(Time.time);
         }
 
         /// <summary>VrmMotionSet.Pick용 난수 — Pick이 후보 수로 나머지 연산해 고르므로 큰 난수를 넘긴다.</summary>

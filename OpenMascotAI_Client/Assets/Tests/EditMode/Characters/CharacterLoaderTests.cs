@@ -16,7 +16,7 @@ namespace OpenMascotAI.Characters.Tests
 {
     public class CharacterLoaderTests
     {
-        string _runtime; GameObject _parent; GameObject _lookCenter; LoadedCharacter _loaded;
+        string _runtime; GameObject _parent; LoadedCharacter _loaded;
 
         [SetUp]
         public void SetUp()
@@ -25,8 +25,6 @@ namespace OpenMascotAI.Characters.Tests
             _runtime = Path.Combine(Path.GetTempPath(), "lucia-loader-" + System.Guid.NewGuid().ToString("N"));
             _parent = new GameObject("Live2D Character");
             // 구 씬의 Main Camera 대역 — localPosition (0,0,-2000): z만 있고 어떤 시선 축도 z를 쓰지 않는다.
-            _lookCenter = new GameObject("LookCenter");
-            _lookCenter.transform.localPosition = new Vector3(0f, 0f, -2000f);
         }
 
         [TearDown]
@@ -34,7 +32,6 @@ namespace OpenMascotAI.Characters.Tests
         {
             _loaded?.Dispose();
             if (_parent != null) Object.DestroyImmediate(_parent);
-            if (_lookCenter != null) Object.DestroyImmediate(_lookCenter);
             if (Directory.Exists(_runtime)) Directory.Delete(_runtime, true);
         }
 
@@ -43,7 +40,7 @@ namespace OpenMascotAI.Characters.Tests
             var lib = new CharacterLibrary(_runtime, LuciaPack.PackRoot);
             Assert.IsTrue(lib.EnsureDefault(out var err), err);
             var entry = lib.Get(CharacterPaths.DefaultId);
-            var ctx = new LoaderContext { Parent = _parent.transform, AudioInput = null, LookTarget = null, LookCenter = _lookCenter.transform, SortingOrder = 22 };
+            var ctx = new LoaderContext { Parent = _parent.transform, AudioInput = null, LookTarget = null, SortingOrder = 22 };
             Assert.IsTrue(CharacterLoader.TryLoadSync(entry, ctx, out _loaded, out var loadErr), loadErr);
             return _loaded;
         }
@@ -89,10 +86,10 @@ namespace OpenMascotAI.Characters.Tests
             Assert.AreEqual(10, root.GetComponentsInChildren<CubismLookParameter>().Length);
             var look = root.GetComponent<CubismLookController>();
             Assert.AreEqual(0.15f, look.Damping, 1e-5f);
-            // Center는 ctx가 준 트랜스폼(구 씬의 Main Camera 자리) — 모델 루트를 쓰면
-            // SDK가 Center.localPosition(=캐릭터 배치 좌표)을 목표에서 빼 시선이 극단에 고정된다.
-            Assert.AreEqual(_lookCenter.transform, look.Center);
-            Assert.AreNotEqual(root.transform, look.Center);
+            // Center는 비워 둔다(SDK 5-r.4: ICubismLookCenter 전용, null = 0 오프셋). 모델 루트 등 ICubismLookCenter가 아닌 것을
+            // 주면 SDK가 경고와 함께 null로 만들고, CubismLookCenterTransform을 주면 배치 좌표만큼 시선이 어긋난다.
+            Assert.IsNull(look.Center);
+            Assert.IsNull(root.GetComponent<Live2D.Cubism.Framework.LookAt.ICubismLookCenter>());
             var mouthParams = root.GetComponentsInChildren<CubismMouthParameter>();
             Assert.AreEqual(1, mouthParams.Length);
             Assert.AreEqual("ParamMouthOpenY", mouthParams[0].name);
@@ -153,7 +150,9 @@ namespace OpenMascotAI.Characters.Tests
             float before = eye.Value;
             eye.Value = 0.25f;
             // ForceUpdateNow → OnModelUpdate → (WasJustEnabled) UpdateNow() → Update() → RestoreParameters().
+            // SDK 5-r.4는 에디터 비플레이에서 Update()의 복원을 건너뛰므로 플레이어와 같게 직접 복원한다(CubismEditModeFrame).
             c.Model.ForceUpdateNow();
+            CubismEditModeFrame.RestoreLikePlayer(c.Model);
             Assert.AreEqual(before, eye.Value, 1e-4f,
                 "OnModelUpdate가 기준선을 복원하지 않음 → Multiply/Additive 블렌드가 매 프레임 누적된다");
         }
@@ -166,7 +165,7 @@ namespace OpenMascotAI.Characters.Tests
             var lib = new CharacterLibrary(_runtime, LuciaPack.PackRoot);
             Assert.IsTrue(lib.EnsureDefault(out var err), err);
             var entry = lib.Get(CharacterPaths.DefaultId);
-            var ctx = new LoaderContext { Parent = _parent.transform, AudioInput = null, LookTarget = null, LookCenter = _lookCenter.transform, SortingOrder = 22 };
+            var ctx = new LoaderContext { Parent = _parent.transform, AudioInput = null, LookTarget = null, SortingOrder = 22 };
 
             LoadedCharacter result = null; string loadErr = null; int calls = 0;
             var steps = CharacterLoader.LoadAsync(entry, ctx, (r, e) => { result = r; loadErr = e; calls++; });
@@ -249,7 +248,7 @@ namespace OpenMascotAI.Characters.Tests
             m.SetEmotionImage(EmotionImageSlots.Angry, "../outside.png");         // 부재 파일(폴더 밖) → 마찬가지로 Validate가 비움
             Assert.IsTrue(m.Save(dir));
             var entry = lib.Get(CharacterPaths.DefaultId);
-            var ctx = new LoaderContext { Parent = _parent.transform, LookCenter = _lookCenter.transform };
+            var ctx = new LoaderContext { Parent = _parent.transform };
             Assert.IsTrue(CharacterLoader.TryLoadSync(entry, ctx, out _loaded, out var loadErr), loadErr);
             var c = _loaded;
             Assert.IsTrue(c.EmotionImages.ContainsKey(EmotionImageSlots.Happy));

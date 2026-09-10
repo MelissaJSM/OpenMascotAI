@@ -38,7 +38,7 @@ namespace OpenMascotAI.Characters.Tests
             var entry = lib.Get("RadDoll");
             Assert.IsNotNull(entry);
             Assert.AreEqual(CharacterKind.Vrm, entry.Manifest.Kind);
-            var ctx = new LoaderContext { Parent = _parent.transform, AudioInput = null, LookTarget = null, LookCenter = null, SortingOrder = 22 };
+            var ctx = new LoaderContext { Parent = _parent.transform, AudioInput = null, LookTarget = null, SortingOrder = 22 };
 
             LoadedCharacter c = null; string err = "";
             yield return VrmCharacterLoader.LoadAsync(entry, ctx, (r, e) => { c = r; err = e; }, immediate: true);

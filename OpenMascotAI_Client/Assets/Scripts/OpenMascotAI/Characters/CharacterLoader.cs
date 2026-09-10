@@ -328,7 +328,8 @@ namespace OpenMascotAI.Characters
                 return;
             }
             if (clearDiagnostics) c.RebuildDiagnostics.Clear();
-            c.Driver?.Player.StopAll();
+            // 미리보기 중 만들기/삭제 — 캐릭터는 화면에 남으므로 즉시 정지(StopAll) 대신 끝값으로 페이드 복귀(복귀 항목은 클립을 참조하지 않아 Motions.Clear와 무관)
+            c.Driver?.Player.FadeOutAll(Time.time);
             c.Motions.Clear();
             BuildMotions(c, c.Entry.Dir, c.Manifest, c.RebuildDiagnostics);
         }

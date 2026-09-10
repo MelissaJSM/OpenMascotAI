@@ -55,7 +55,7 @@ Unity 6 기반 클라이언트로, 모든 AI 추론(LLM · 음성인식 · 음�
 | 분류 | 기술 | 비고 |
 | :--- | :--- | :--- |
 | **Engine** | **Unity 6** (6000.3.x, C#, IL2CPP) | Windows x64 |
-| **캐릭터** | **Live2D Cubism SDK for Unity** 5-r.3 | Live2D 모델 렌더링·모션·립싱크 |
+| **캐릭터** | **Live2D Cubism SDK for Unity** 5-r.4.2 (BiRP 유지선) | Live2D 모델 렌더링·모션·립싱크 |
 | | **UniVRM** 0.131 (VRM 1.0 / VRMA) | VRM 모델·애니메이션 |
 | **AI (로컬)** | **ONNX Runtime Unity** (asus4) + **Silero VAD** | 발화 구간 검출만 로컬 — 나머지 추론은 서버 |
 | **통신** | WebSocket(`/ws`) + HTTP(`/health`, `/asr`, `/upload/image`, `/audio/*`) | UnityWebRequest / System.Net |

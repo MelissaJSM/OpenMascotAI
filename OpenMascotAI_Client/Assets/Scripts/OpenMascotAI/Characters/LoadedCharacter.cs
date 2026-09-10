@@ -14,11 +14,7 @@ namespace OpenMascotAI.Characters
         public Transform Parent;                 // "Live2D Character" (씬 루트 RectTransform)
         public AudioSource AudioInput;           // GameManager.AudioSource — 립싱크
         public Object LookTarget;                // 씬 CubismLookTarget(ICubismLookTarget) 컴포넌트
-        /// <summary>
-        /// CubismLookController.Center — 구 씬은 Main Camera Transform.
-        /// localPosition x,y가 0인 트랜스폼이어야 한다(모델 루트 금지: 배치 좌표만큼 시선이 어긋난다).
-        /// </summary>
-        public Transform LookCenter;
+        // 시선 Center는 받지 않는다 — SDK 5-r.4부터 Center는 ICubismLookCenter 전용이고, 이 앱은 0 오프셋(null)을 쓴다(CharacterLoader.Wire 참조).
         public int SortingOrder = 22;            // 씬 실측
     }
 

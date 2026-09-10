@@ -89,16 +89,13 @@ namespace OpenMascotAI.Characters
             // 마우스 극단 + 모션 극값이 겹치면 Core 클램프로 포화될 뿐 떨림은 없다.
             var look = root.AddComponent<CubismLookController>();
             look.BlendMode = CubismParameterBlendMode.Additive; look.Damping = 0.15f;
-            // SDK(CubismLookController.OnLateUpdate) 계산식:
-            //   GoalPosition = transform.InverseTransformPoint(target.GetPosition()) - Center.localPosition;
-            // Center.localPosition이 목표에서 그대로 빠진다. 모델 루트를 주면 캐릭터 배치 좌표(구 씬 기준 수백 단위)만큼
-            // 목표가 밀려 시선 파라미터가 한쪽 극단에 고정된다. 구 씬은 Main Camera Transform을 썼다
-            // (localPosition (0,0,-2000) — z만 있고 어떤 시선 축도 z를 쓰지 않는다).
-            look.Center = ctx.LookCenter != null ? ctx.LookCenter : (ctx.Parent != null ? ctx.Parent : root.transform);
-            if (ctx.LookCenter == null)
-                c.Diagnostics.Add(ctx.Parent != null
-                    ? "시선 Center 미지정 → 부모 앵커로 대체"
-                    : "시선 Center 미지정 → 모델 루트로 대체(배치 좌표만큼 시선이 어긋날 수 있음)");
+            // SDK 5-r.4(CubismLookController.OnLateUpdate) 계산식:
+            //   GoalPosition = transform.InverseTransformPoint(target.GetPosition()) - center;   // center = ICubismLookCenter ?? Vector3.zero
+            // Center는 ICubismLookCenter 구현체(CubismLookCenterTransform 등)만 받고, 그 외(Transform 포함)는 경고와 함께 null이 된다.
+            // 이 앱은 "목표 = 모델 로컬 좌표 그대로"가 필요하므로 Center를 비워 0 오프셋을 쓴다 — 5-r.3까지 Main Camera
+            // Transform(localPosition x,y = 0)을 넘겨 얻던 결과와 동일하다. CubismLookCenterTransform을 카메라로 주면
+            // 카메라의 모델-로컬 좌표(=캐릭터 배치 좌표의 역)가 빠져 시선이 한쪽 극단에 고정된다(5-r.3에서 모델 루트를 줬을 때와 같은 결함).
+            look.Center = null;
             if (ctx.LookTarget != null) look.Target = ctx.LookTarget; else c.Diagnostics.Add("CubismLookTarget 없음 → 시선 추적 비활성");
             int lookCount = 0;
             if (m.hasLookParameters)
