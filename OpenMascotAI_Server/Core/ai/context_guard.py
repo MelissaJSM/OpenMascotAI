@@ -47,6 +47,9 @@ def measure_prompt_tokens(messages, tools, use_think) -> Optional[int]:
     최종 프롬프트 문자열을 준다. tokenize는 add_special=false(템플릿이 이미 스페셜 토큰을 담고 있다)로
     센다. 미기동·타임아웃·4xx·JSON 이상이면 None — 호출자는 휴리스틱으로 진행한다(스펙 §2-7).
     """
+    from Core.ai.providers import registry
+    if not registry.active().capabilities.count_tokens:
+        return None          # API 모드 — 실측 엔드포인트가 없다. 호출자는 휴리스틱으로 진행(스펙 §5)
     base = llm_handler.LLAMA_SERVER_URL.rstrip("/")
     headers = llm_handler._llm_auth_headers()
     body = {"messages": messages, "chat_template_kwargs": {"enable_thinking": bool(use_think)}}

@@ -99,7 +99,7 @@ async def handle_notification(websocket: WebSocket, client_id: str, data: dict, 
             gen = stream_plain_response(
                 _build_notification_messages(prompt, "Neutral"), id_slot=SLOT_MISC,
                 max_response_tokens=server_config.LLM.NOTIFY_MAX_TOKENS, cancel=cancel_ev,
-                image_paths=valid_paths)
+                image_paths=valid_paths, purpose="notification")
             outcome = await stream_plain_turn(
                 websocket, conn_key, bg_sessions, (bg_turn, cancel_ev), gen, source="notification",
                 postprocess=_clean_notification, first_deadline=_FIRST_DEADLINE_SEC,

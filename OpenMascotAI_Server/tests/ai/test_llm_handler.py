@@ -578,7 +578,12 @@ def test_call_llama_server_sends_bearer_header_when_api_key_set(monkeypatch):
     captured = {}
 
     class _FakeResp:
+        status_code = 200
+
         def raise_for_status(self):
+            pass
+
+        def close(self):
             pass
 
         def json(self):

@@ -190,10 +190,7 @@ def _log_llm_reply(text: str, *, cancelled: bool = False) -> None:
 
 
 def _context_tokens() -> int:
-    try:
-        return int(getattr(server_config.LLM, "CONTEXT", 4096))
-    except (ValueError, TypeError):
-        return 4096
+    return server_config.llm_context_tokens()
 
 
 def _existing_image_paths(img_ids: list) -> list:

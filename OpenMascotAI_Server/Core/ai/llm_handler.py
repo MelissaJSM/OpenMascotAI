@@ -10,6 +10,7 @@ import threading
 import socket
 import requests
 import re
+import contextlib
 from typing import List, Optional
 from enum import IntEnum
 
@@ -104,12 +105,71 @@ def _llm_auth_headers() -> dict:
     return {"Authorization": f"Bearer {api_key}"} if api_key else {}
 
 
-def _call_llama_server(payload: dict) -> dict:
-    url = LLAMA_SERVER_URL.rstrip("/") + "/v1/chat/completions"
+def _provider():
+    """활성 프로바이더(로컬 llama-server 또는 OpenAI 호환 API). 지연 import — providers는 이 모듈을
+    톱레벨에서 import하지 않고, 이 모듈도 providers를 톱레벨에서 부르지 않는다(순환 방지)."""
+    from Core.ai.providers import registry
+    return registry.active()
+
+
+def _chat_url() -> str:
+    return _provider().chat_url()
+
+
+def _request_headers() -> dict:
+    return _provider().headers()
+
+
+def _execution_lock():
+    """로컬은 단일 GPU라 전 호출을 model_lock으로 직렬화한다. API 모드는 동시 호출이 가능하므로 잠그지 않는다."""
+    return model_lock if _provider().capabilities.serialize else contextlib.nullcontext()
+
+
+def _log_usage(obj: dict) -> None:
+    """응답의 usage(있을 때만)를 한 줄 남긴다 — API 모드 토큰 과금 확인용(집계는 3차)."""
+    u = obj.get("usage") if isinstance(obj, dict) else None
+    if isinstance(u, dict) and (u.get("prompt_tokens") is not None or u.get("completion_tokens") is not None):
+        print(f"📈 [usage] prompt={u.get('prompt_tokens')} completion={u.get('completion_tokens')}")
+
+
+_RETRY_DELAYS = (1.0, 3.0)       # 429·5xx·연결 오류 재시도 간격(API 모드만)
+
+
+def _post_checked(payload: dict, stream: bool):
+    """POST /chat/completions — 프로바이더가 http_retry면 429/5xx/연결 오류를 최대 2회 재시도하고,
+    401/403은 재시도 없이 LLMUnauthorized. 반환값은 raise_for_status를 통과한 Response."""
+    from Core.ai.providers.base import LLMUnauthorized
     timeout = getattr(server_config.LLM, "TIMEOUT", 120)
-    resp = requests.post(url, json=payload, headers=_llm_auth_headers(), timeout=timeout)
-    resp.raise_for_status()
-    return resp.json()
+    attempts = len(_RETRY_DELAYS) + 1 if _provider().capabilities.http_retry else 1
+    kwargs = {"json": payload, "headers": _request_headers(), "timeout": timeout}
+    if stream:
+        kwargs["stream"] = True
+    for i in range(attempts):
+        try:
+            resp = requests.post(_chat_url(), **kwargs)
+        except (requests.ConnectionError, requests.Timeout):
+            if i + 1 < attempts:
+                time.sleep(_RETRY_DELAYS[i])
+                continue
+            raise
+        code = getattr(resp, "status_code", 200)
+        if code in (401, 403):
+            resp.close()
+            raise LLMUnauthorized(f"API 키가 거부되었습니다(HTTP {code}) — LLM 탭에서 API 키를 확인하세요")
+        if (code == 429 or code >= 500) and i + 1 < attempts:
+            resp.close()
+            print(f"⚠️ LLM HTTP {code} — {_RETRY_DELAYS[i]}s 뒤 재시도 ({i + 1}/{attempts - 1})")
+            time.sleep(_RETRY_DELAYS[i])
+            continue
+        resp.raise_for_status()
+        return resp
+    raise RuntimeError("unreachable")
+
+
+def _call_llama_server(payload: dict) -> dict:
+    data = _post_checked(payload, stream=False).json()
+    _log_usage(data)
+    return data
 
 
 class LLMCancelled(Exception):
@@ -183,7 +243,8 @@ def _stream_llm_sse_deltas(payload, meta=None, cancel=None):
     청크 경계가 줄 중간에 걸릴 수 있어 바이트 버퍼로 줄을 복원한다.
     정상 종료는 반드시 `data: [DONE]` 수신으로만 인정한다 — 그 외에 스트림이
     끊기면(서버 조기 종료 등) RuntimeError를 던진다(스펙 §7: 무음 절단 금지) — 단,
-    취소로 인한 조기 종료는 예외로 삼지 않는다(아래 참고).
+    취소로 인한 조기 종료는 예외로 삼지 않는다(아래 참고). 프로바이더가 requires_done=False
+    (API 모드)이면 finish_reason을 받은 뒤의 연결 종료도 정상으로 본다.
 
     meta(dict)를 주면 종료 청크의 finish_reason을 meta["finish_reason"]에,
     [DONE] 정상 종료 여부를 meta["finished_normally"]에 채운다(종료 청크는 delta가
@@ -198,11 +259,8 @@ def _stream_llm_sse_deltas(payload, meta=None, cancel=None):
     취소로 인한 조기 종료(예외로 끊기든 자연 종료든)는 RuntimeError 없이 조용히
     return한다 — 호출자(주로 _call_llama_server_cancellable)가 cancel.is_set()을
     보고 LLMCancelled로 바꾼다."""
-    url = LLAMA_SERVER_URL.rstrip("/") + "/v1/chat/completions"
-    timeout = getattr(server_config.LLM, "TIMEOUT", 120)
-    with requests.post(url, json=payload, headers=_llm_auth_headers(),
-                       timeout=timeout, stream=True) as resp:
-        resp.raise_for_status()
+    saw_finish = False
+    with _post_checked(payload, stream=True) as resp:
 
         watch_done = threading.Event()
         if cancel is not None:
@@ -233,11 +291,16 @@ def _stream_llm_sse_deltas(payload, meta=None, cancel=None):
                             meta["finished_normally"] = True
                         return
                     try:
-                        choice = (json.loads(body).get("choices") or [{}])[0]
+                        obj = json.loads(body)
+                        choice = (obj.get("choices") or [{}])[0]
                     except (json.JSONDecodeError, AttributeError, IndexError, TypeError):
                         continue     # 잘못된/예상 밖 페이로드(keep-alive 등)는 건너뛴다
+                    if isinstance(obj, dict) and obj.get("usage"):
+                        _log_usage(obj)
                     if meta is not None and choice.get("finish_reason"):
                         meta["finish_reason"] = choice["finish_reason"]
+                    if choice.get("finish_reason"):
+                        saw_finish = True
                     delta = choice.get("delta") or {}
                     if delta:
                         yield delta
@@ -248,6 +311,11 @@ def _stream_llm_sse_deltas(payload, meta=None, cancel=None):
         finally:
             watch_done.set()
     if cancel is not None and cancel.is_set():
+        return
+    if saw_finish and not _provider().capabilities.requires_done:
+        # 일부 OpenAI 호환 서비스는 [DONE] 없이 연결을 닫는다 — finish_reason을 받았으면 정상 종료로 본다
+        if meta is not None:
+            meta["finished_normally"] = True
         return
     raise RuntimeError("LLM SSE 스트림이 [DONE] 없이 끊겼습니다 — 응답이 잘렸을 수 있습니다.")
 
@@ -260,7 +328,7 @@ def _stream_llm_sse(payload):
             yield piece
 
 
-def check_llm_backend_status() -> dict:
+def _local_health_status() -> dict:
     """llama-server의 /health를 조회한다. 200=ok, 503=loading(모델 로딩 중), 연결 실패=down."""
     url = LLAMA_SERVER_URL.rstrip("/") + "/health"
     start = time.time()
@@ -274,6 +342,11 @@ def check_llm_backend_status() -> dict:
         return {"status": "error", "detail": f"HTTP {resp.status_code}", "latency_ms": latency_ms}
     except Exception as e:
         return {"status": "down", "detail": str(e)}
+
+
+def check_llm_backend_status() -> dict:
+    """활성 프로바이더의 도달성 — 로컬은 /health, API는 GET /models."""
+    return _provider().health()
 
 
 def reset_lora_override_cache() -> None:
@@ -323,10 +396,11 @@ def _stream_llm_sse_deltas_grammar_fallback(payload: dict, cancel=None):
         except StopIteration:
             return
         except requests.HTTPError as e:
-            if not _grammar_rejected(e, payload):
+            retry = _provider().retry_payload(e, payload)
+            if retry is None:
                 raise
             gen.close()
-            gen = _stream_llm_sse_deltas(_payload_without_grammar(payload), cancel=cancel)
+            gen = _stream_llm_sse_deltas(retry, cancel=cancel)
             yield from gen
             return
         yield first
@@ -498,11 +572,14 @@ def build_warmup_payload(with_image: bool) -> dict:
 
 def warmup_llm() -> None:
     """텍스트(슬롯 0) → 이미지(슬롯 1) 순서로 워밍업. 실패는 경고만 — 기동을 막지 않는다."""
+    if not _provider().capabilities.warmup:
+        print("🔥 LLM 워밍업 생략 (API 모드)")
+        return
     for with_image in (False, True):
         label = "이미지" if with_image else "텍스트"
         started = time.perf_counter()
         try:
-            with model_lock:
+            with _execution_lock():
                 _call_llama_server(build_warmup_payload(with_image))
             print(f"🔥 LLM 워밍업 완료 ({label}, {time.perf_counter() - started:.1f}s)")
         except Exception as e:
@@ -517,12 +594,14 @@ def _prepare_llm_payload(messages, image_paths: Optional[List[str]] = None, use_
                          lora_off: bool = False,  # 요청 단위 강제 해제 — jarvis_turn/use_lora 조합과 무관하게 항상 끈다
                          max_response_tokens: Optional[int] = None,
                          measured_prompt_tokens: Optional[int] = None,
-                         grammar: Optional[str] = None) -> dict:
+                         grammar: Optional[str] = None,
+                         purpose: str = "chat") -> dict:
     """요청 payload 조립 — 컨텍스트 예산·max_tokens 계산·이미지 인라인 포함.
     _execute_llm_request(비스트리밍)와 generate_chat_response_stream(스트리밍)이 공유한다.
-    payload는 "stream": False를 기본 포함한다 — 스트리밍 호출자는 이 키를 True로 덮어쓴다."""
+    payload는 "stream": False를 기본 포함한다 — 스트리밍 호출자는 이 키를 True로 덮어쓴다.
+    purpose(providers.base.PURPOSE_*)는 프로바이더의 transform_payload에 전달된다 — 로컬은 무변환."""
     try:
-        base_context = int(getattr(server_config.LLM, "CONTEXT", 4096))
+        base_context = int(_provider().context_tokens())
     except (ValueError, TypeError):
         base_context = 4096
 
@@ -579,7 +658,7 @@ def _prepare_llm_payload(messages, image_paths: Optional[List[str]] = None, use_
         messages = _attach_images(messages, image_paths)
 
     payload = {
-        "model": LLAMA_SERVER_MODEL,
+        "model": _provider().model_name(),
         "messages": messages,
         "stream": False,
         "max_tokens": dynamic_max_tokens,
@@ -601,7 +680,7 @@ def _prepare_llm_payload(messages, image_paths: Optional[List[str]] = None, use_
         payload["tools"] = tools
         payload["tool_choice"] = "auto"
 
-    if (jarvis_turn and not use_lora) or lora_off:
+    if ((jarvis_turn and not use_lora) or lora_off) and _provider().capabilities.lora_toggle:
         # 페르소나 LoRA를 이 요청에만 끈다 — 자비스 턴(부록 A: LoRA 8.0에서는 도구 호출 0/20)과
         # 관찰 호출(스펙 2026-09-08 부록 A: LoRA 8이 저해상도에서 창작을 유발).
         lora_override = _lora_off_adapters()
@@ -613,10 +692,10 @@ def _prepare_llm_payload(messages, image_paths: Optional[List[str]] = None, use_
     if temperature is not None:
         payload["temperature"] = temperature
 
-    return payload
+    return _provider().transform_payload(payload, purpose)
 
 
-def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_think: bool = False, json_schema: Optional[dict] = None, temperature: Optional[float] = None, id_slot: int = SLOT_CHAT, tools: Optional[list] = None, raw_message: bool = False, extra_prompt_tokens: int = 0, jarvis_turn: bool = False, use_lora: bool = False, lora_off: bool = False, max_response_tokens: Optional[int] = None, cancel=None, measured_prompt_tokens: Optional[int] = None, grammar: Optional[str] = None):
+def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_think: bool = False, json_schema: Optional[dict] = None, temperature: Optional[float] = None, id_slot: int = SLOT_CHAT, tools: Optional[list] = None, raw_message: bool = False, extra_prompt_tokens: int = 0, jarvis_turn: bool = False, use_lora: bool = False, lora_off: bool = False, max_response_tokens: Optional[int] = None, cancel=None, measured_prompt_tokens: Optional[int] = None, grammar: Optional[str] = None, purpose: str = "chat"):
     payload = _prepare_llm_payload(messages, image_paths, use_think=use_think,
                                    json_schema=json_schema, temperature=temperature,
                                    id_slot=id_slot, tools=tools,
@@ -624,12 +703,12 @@ def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_
                                    jarvis_turn=jarvis_turn, use_lora=use_lora, lora_off=lora_off,
                                    max_response_tokens=max_response_tokens,
                                    measured_prompt_tokens=measured_prompt_tokens,
-                                   grammar=grammar)
+                                   grammar=grammar, purpose=purpose)
 
-    print(f"🚀 LLM 요청 시작 (Model: {LLAMA_SERVER_MODEL} | Think 모드: {'켜짐' if use_think else '꺼짐'})")
+    print(f"🚀 LLM 요청 시작 (Model: {payload.get('model')} | Think 모드: {'켜짐' if use_think else '꺼짐'})")
 
     try:
-        with model_lock:
+        with _execution_lock():
             if cancel is not None and cancel.is_set():
                 print("🛑 LLM 호출 취소 — 사용자 chat에 양보")
                 raise LLMCancelled()          # 락 대기 중 취소됨 — 요청을 보내지 않는다
@@ -641,10 +720,12 @@ def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_
             try:
                 response = _send(payload)
             except requests.HTTPError as e:
-                # grammar 포함 요청을 400으로 거부 — 문법 없이 1회 재시도(플래그 세움, 스펙 2026-09-10 §3-5)
-                if not _grammar_rejected(e, payload):
+                # 프로바이더별 1회 재시도 — 로컬: grammar 400이면 문법 없이(스펙 2026-09-10 §3-5),
+                # API: response_format 400이면 다음 단계(json_object → 프롬프트 지시)로.
+                retry = _provider().retry_payload(e, payload)
+                if retry is None:
                     raise
-                response = _send(_payload_without_grammar(payload))
+                response = _send(retry)
 
         choice = response["choices"][0]
         message = choice["message"]
@@ -681,7 +762,8 @@ def generate_llm_response(user_input, recent_conversation, inputType, emotion, i
         return _execute_llm_request(messages, image_paths, use_think=False,
                                     json_schema=OBSERVE_JSON_SCHEMA,
                                     temperature=server_config.LLM.OBSERVE_TEMPERATURE,
-                                    id_slot=SLOT_OBSERVE, lora_off=True, cancel=cancel)
+                                    id_slot=SLOT_OBSERVE, lora_off=True, cancel=cancel,
+                                    purpose="observe")
 
     # 🟢 [1-b] 관찰 발화(단발 경로): 페르소나·LoRA 유지, 텍스트 전용, 평문+<pass> 문법(스펙 2026-09-10 §3-4)
     elif inputType == InputTypeValue.OBSERVE_SPEAK:
@@ -690,7 +772,7 @@ def generate_llm_response(user_input, recent_conversation, inputType, emotion, i
                                     grammar=SPEAK_GRAMMAR,
                                     id_slot=SLOT_OBSERVE,
                                     max_response_tokens=server_config.LLM.OBSERVE_SPEAK_MAX_TOKENS,
-                                    cancel=cancel)
+                                    cancel=cancel, purpose="observe_speak")
 
     # 🟢 [1-c] 관찰 lookup 요약: 중립·LoRA 해제·텍스트 전용·128토큰(스펙 2026-09-08 observe-lookup §3-2)
     elif inputType == InputTypeValue.OBSERVE_LOOKUP:
@@ -700,7 +782,7 @@ def generate_llm_response(user_input, recent_conversation, inputType, emotion, i
                                     temperature=server_config.LLM.OBSERVE_TEMPERATURE,
                                     id_slot=SLOT_OBSERVE, lora_off=True,
                                     max_response_tokens=server_config.LLM.OBSERVE_LOOKUP_MAX_TOKENS,
-                                    cancel=cancel)
+                                    cancel=cancel, purpose="observe_lookup")
 
     # 🟡 [2] 채팅 모드 (RAG 포함)
     elif inputType == InputTypeValue.CHAT:
@@ -708,7 +790,8 @@ def generate_llm_response(user_input, recent_conversation, inputType, emotion, i
         messages = _build_chat_messages(user_input, recent_conversation, emotion, has_image=has_image,
                                         memory_block=memory_block, activity_block=activity_block)
         print("💬 일반 대화 처리 (Legacy RAG 결합)")
-        return _execute_llm_request(messages, image_paths, use_think=use_think, id_slot=SLOT_CHAT)
+        return _execute_llm_request(messages, image_paths, use_think=use_think, id_slot=SLOT_CHAT,
+                                    purpose="chat")
 
     # 🟠 [4] 알림 모드 (새로 추가)
     elif inputType == InputTypeValue.NOTIFICATION:
@@ -716,7 +799,7 @@ def generate_llm_response(user_input, recent_conversation, inputType, emotion, i
         print("🔔 알림 반응 처리 (웹 검색 스킵 적용됨)")
         return _execute_llm_request(messages, image_paths, use_think=use_think, id_slot=SLOT_MISC,
                                     max_response_tokens=server_config.LLM.NOTIFY_MAX_TOKENS,
-                                    cancel=cancel)
+                                    cancel=cancel, purpose="notification")
 
     else:
         print(f"❌ 알 수 없는 inputType: {inputType}")
@@ -742,12 +825,12 @@ def generate_chat_response_stream(user_input, recent_conversation, emotion,
                                     has_image=has_image, memory_block=memory_block,
                                     activity_block=activity_block)
     payload = _prepare_llm_payload(messages, image_paths, use_think=use_think,
-                                   id_slot=SLOT_CHAT)
+                                   id_slot=SLOT_CHAT, purpose="chat")
     payload["stream"] = True
-    print(f"🚀 LLM 스트리밍 요청 시작 (Model: {LLAMA_SERVER_MODEL} | Think 모드: {'켜짐' if use_think else '꺼짐'})")
+    print(f"🚀 LLM 스트리밍 요청 시작 (Model: {payload.get('model')} | Think 모드: {'켜짐' if use_think else '꺼짐'})")
 
     think = _ThinkFilter(use_think)
-    with model_lock:
+    with _execution_lock():
         for piece in _stream_llm_sse(payload):
             if cancel is not None and cancel.is_set():
                 return
@@ -761,7 +844,7 @@ def generate_chat_response_stream(user_input, recent_conversation, emotion,
 
 def stream_plain_response(messages, *, id_slot: int, max_response_tokens: int, cancel=None,
                           image_paths: Optional[List[str]] = None, grammar: Optional[str] = None,
-                          lora_off: bool = False):
+                          lora_off: bool = False, purpose: str = "observe_speak"):
     """선톡(관찰 발화·알림) 전용 평문 스트리밍 — content 델타를 순서대로 yield한다(스펙 2026-09-10 §3-4).
 
     - think는 항상 끔(사고 필터 불필요), json_schema 없음. grammar가 있으면 GBNF로 출력 형태를 강제한다.
@@ -771,11 +854,11 @@ def stream_plain_response(messages, *, id_slot: int, max_response_tokens: int, c
     """
     payload = _prepare_llm_payload(messages, image_paths, use_think=False, id_slot=id_slot,
                                    lora_off=lora_off, max_response_tokens=max_response_tokens,
-                                   grammar=grammar)
+                                   grammar=grammar, purpose=purpose)
     payload["stream"] = True
-    print(f"🚀 LLM 평문 스트리밍 요청 시작 (Model: {LLAMA_SERVER_MODEL} | slot={id_slot})")
+    print(f"🚀 LLM 평문 스트리밍 요청 시작 (Model: {payload.get('model')} | slot={id_slot})")
 
-    with model_lock:
+    with _execution_lock():
         if cancel is not None and cancel.is_set():
             return
         for delta in _stream_llm_sse_deltas_grammar_fallback(payload, cancel=cancel):
@@ -792,7 +875,7 @@ def run_memory_request(messages, cancel=None) -> str:
     return _execute_llm_request(messages, use_think=False, json_schema=memory.EXTRACT_JSON_SCHEMA,
                                 temperature=0.2, id_slot=SLOT_MEMORY,
                                 max_response_tokens=server_config.LLM.MEMORY_EXTRACT_MAX_TOKENS,
-                                cancel=cancel)
+                                cancel=cancel, purpose="memory")
 
 
 def run_jarvis_turn(messages: list, tools: list, use_think: bool = False,
@@ -805,7 +888,8 @@ def run_jarvis_turn(messages: list, tools: list, use_think: bool = False,
     return _execute_llm_request(messages, image_paths, use_think=use_think, id_slot=SLOT_CHAT,
                                 tools=tools or None, raw_message=True,
                                 extra_prompt_tokens=extra_prompt_tokens, jarvis_turn=True,
-                                use_lora=use_lora, measured_prompt_tokens=measured_prompt_tokens)
+                                use_lora=use_lora, measured_prompt_tokens=measured_prompt_tokens,
+                                purpose="jarvis")
 
 
 class _ToolCallAssembler:
@@ -858,7 +942,8 @@ def stream_jarvis_turn(messages: list, tools: list, use_think: bool = False,
                                    id_slot=SLOT_CHAT, tools=tools or None,
                                    extra_prompt_tokens=extra_prompt_tokens,
                                    jarvis_turn=True, use_lora=use_lora,
-                                   measured_prompt_tokens=measured_prompt_tokens)
+                                   measured_prompt_tokens=measured_prompt_tokens,
+                                   purpose="jarvis")
     payload["stream"] = True
     print(f"🚀 자비스 스트리밍 턴 시작 (tools={len(tools or [])})")
 
@@ -868,7 +953,7 @@ def stream_jarvis_turn(messages: list, tools: list, use_think: bool = False,
     hold = ""               # <tool_call 부분 걸침 방지 홀드백
     suppress = False        # content에 <tool_call 등장 — 이후 content 이벤트 금지
 
-    with model_lock:
+    with _execution_lock():
         for delta in _stream_llm_sse_deltas(payload):
             if cancel is not None and cancel.is_set():
                 return

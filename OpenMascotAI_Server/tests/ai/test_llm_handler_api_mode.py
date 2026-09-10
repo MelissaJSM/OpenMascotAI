@@ -1,0 +1,102 @@
+"""프로바이더 시임(스펙 §4) — 로컬 모드 페이로드 골든·purpose 전달·락 분기·API 모드 변환은 Task 6+에서."""
+import contextlib
+
+import pytest
+
+import Core.ai.llm_handler as llm_handler
+import Core.ai.memory as memory
+import Core.runtime.server_config as server_config
+from Core.ai.providers import base, registry
+
+
+@pytest.fixture(autouse=True)
+def _restore(monkeypatch):
+    snap = server_config.snapshot()
+    registry.reset()
+    monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나")
+    monkeypatch.setattr(server_config.LLM, "LLM_USER_NAME", "멜리사")
+    monkeypatch.setattr(server_config.LLM, "LLM_CHARACTER_NAME", "루시아")
+    monkeypatch.setattr(llm_handler, "_lora_off_override", [{"id": 0, "scale": 0.0}])
+    llm_handler.reset_grammar_support()
+    yield
+    server_config._apply(snap)
+    registry.reset()
+    llm_handler.reset_grammar_support()
+
+
+def _capture(monkeypatch):
+    seen = {}
+
+    def fake_call(payload):
+        seen["req"] = payload
+        return {"choices": [{"message": {"content": "{}"}}]}
+
+    monkeypatch.setattr(llm_handler, "_call_llama_server", fake_call)
+    return seen
+
+
+LOCAL_KEYS = {"model", "messages", "stream", "max_tokens", "chat_template_kwargs", "stop", "id_slot"}
+
+
+def test_local_chat_payload_golden(monkeypatch):
+    seen = _capture(monkeypatch)
+    llm_handler.generate_llm_response("안녕", [], llm_handler.InputTypeValue.CHAT, "중립")
+    p = seen["req"]
+    assert set(p) == LOCAL_KEYS
+    assert p["model"] == llm_handler.LLAMA_SERVER_MODEL
+    assert p["id_slot"] == llm_handler.SLOT_CHAT and p["stop"] == llm_handler.LLM_STOP_TOKENS
+    assert p["chat_template_kwargs"] == {"enable_thinking": False}
+
+
+def test_local_observe_payload_golden(monkeypatch):
+    seen = _capture(monkeypatch)
+    llm_handler.generate_llm_response("화면", [], llm_handler.InputTypeValue.OBSERVE, "중립")
+    p = seen["req"]
+    assert set(p) == LOCAL_KEYS | {"json_schema", "lora", "temperature"}
+    assert p["id_slot"] == llm_handler.SLOT_OBSERVE and p["lora"] == [{"id": 0, "scale": 0.0}]
+
+
+def test_local_memory_payload_golden(monkeypatch):
+    seen = _capture(monkeypatch)
+    llm_handler.run_memory_request([{"role": "user", "content": "x"}])
+    p = seen["req"]
+    assert set(p) == LOCAL_KEYS | {"json_schema", "temperature"}
+    assert p["json_schema"] == memory.EXTRACT_JSON_SCHEMA and p["temperature"] == 0.2
+
+
+def test_local_speak_payload_keeps_grammar(monkeypatch):
+    seen = _capture(monkeypatch)
+    llm_handler.generate_llm_response("구간", [], llm_handler.InputTypeValue.OBSERVE_SPEAK, "중립")
+    assert "grammar" in seen["req"] and seen["req"]["stop"] == llm_handler.JARVIS_STOP_TOKENS
+
+
+def test_execution_lock_is_model_lock_in_local_mode():
+    assert llm_handler._execution_lock() is llm_handler.model_lock
+
+
+def test_execution_lock_is_null_in_api_mode():
+    server_config._apply({"LLM_PROVIDER_MODE": "api", "API_MODEL": "m"})
+    assert isinstance(llm_handler._execution_lock(), contextlib.nullcontext)
+
+
+def test_purpose_reaches_transform(monkeypatch):
+    seen = []
+
+    class Spy(base.LlmProvider):
+        name = "spy"
+        capabilities = registry.active().capabilities
+        def chat_url(self): return "http://x"
+        def model_name(self): return "m"
+        def context_tokens(self): return 4096
+        def transform_payload(self, payload, purpose):
+            seen.append(purpose)
+            return payload
+        def health(self): return {"status": "ok"}
+
+    monkeypatch.setattr(registry, "active", lambda: Spy())
+    _capture(monkeypatch)
+    llm_handler.generate_llm_response("안녕", [], llm_handler.InputTypeValue.CHAT, "중립")
+    llm_handler.generate_llm_response("x", [], llm_handler.InputTypeValue.NOTIFICATION, "중립")
+    llm_handler.run_memory_request([{"role": "user", "content": "x"}])
+    llm_handler.run_jarvis_turn([{"role": "user", "content": "x"}], tools=[])
+    assert seen == [base.PURPOSE_CHAT, base.PURPOSE_NOTIFICATION, base.PURPOSE_MEMORY, base.PURPOSE_JARVIS]
