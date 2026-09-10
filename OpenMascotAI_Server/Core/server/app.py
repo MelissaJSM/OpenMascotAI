@@ -79,8 +79,11 @@ async def check_port_open(host: str, port: int) -> bool:
 
 
 async def check_llm_ready() -> bool:
-    """llama-server는 모델 로딩 전에 포트부터 열므로 포트 확인으로는 준비 여부를 알 수 없다.
-    /health가 200(모델 로드 완료)일 때만 준비된 것으로 판정한다."""
+    """로컬: llama-server는 모델 로딩 전에 포트부터 열므로 /health 200일 때만 준비. API 모드: 게이트 없음 —
+    키가 틀려도 WS는 받고 채팅에서 "API 키를 확인하세요"로 알린다(스펙 2026-09-10 §6)."""
+    from Core.ai.providers import registry
+    if not registry.active().capabilities.gate_on_health:
+        return True
     status = await asyncio.to_thread(check_llm_backend_status)
     return status.get("status") == "ok"
 
@@ -118,9 +121,12 @@ def init_server_settings():
 
 
 def _warmup_core() -> None:
-    """준비 판정 전에 끝내야 하는 워밍업 — 토크나이저·감정분석기·LLM."""
-    # 1. 토크나이저 초기화 (llm_handler.py 쪽에 fix_mistral_regex=True 필요)
-    init_tokenizer()
+    """준비 판정 전에 끝내야 하는 워밍업 — 토크나이저·감정분석기·LLM. API 모드는 감정분석기만."""
+    from Core.ai.providers import registry
+    caps = registry.active().capabilities
+    # 1. 토크나이저 초기화 (llm_handler.py 쪽에 fix_mistral_regex=True 필요) — 로컬 GGUF 전용
+    if caps.local_tokenizer:
+        init_tokenizer()
 
     # 2. 감정 분석기 워밍업
     try:
@@ -129,8 +135,9 @@ def _warmup_core() -> None:
         pass
 
     # 3. LLM 워밍업 — 텍스트(채팅 슬롯 0) + 이미지(관찰 슬롯 1). 이미지 첫 요청의
-    #    비전 경로 초기화(셰이더 캐시 없을 때 실측 최대 19s)를 여기서 흡수한다. 실패는 llm_handler가 경고로 삼킨다.
-    warmup_llm()
+    #    비전 경로 초기화(셰이더 캐시 없을 때 실측 최대 19s)를 여기서 흡수한다. API 모드엔 없다.
+    if caps.warmup:
+        warmup_llm()
 
 
 def _warmup_tts() -> None:
