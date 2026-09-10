@@ -1,5 +1,7 @@
 # 선톡(리얼톡 발화·알림 반응) 문장 단위 스트리밍 (2026-09-10)
 
+> **구현 완료 2026-09-10** (브랜치 feature/bg-utterance-streaming, 서버 tests 2092, 클라 EditMode 1699/1700(실패 1건은 기존 `OrtUnityEnvTest.GetOrtLibPathExists`), 빌드 OK). 남은 것 = §6 수동 실측 7항목 + SPEAK_GRAMMAR llama-server 프로브(서버 미가동으로 미실행; 400이면 grammar=None 폴백).
+
 ## 1. 배경과 목표
 
 채팅 문장 단위 스트리밍(스펙 `2026-08-31-chat-streaming-pipeline-design.md`)과 자비스 스트리밍 게이트
@@ -50,7 +52,7 @@ class SegmentEmitter:
 @dataclass
 class StreamOutcome:
     emitted: list[str]      # 실제로 나간 문장
-    full_text: str          # 정상 종료면 전문(태그 정리), 취소·오류면 emitted 이어붙임
+    full_text: str          # 방출 문장 이어붙임(정상 종료도 동일 — 클라가 받은 것과 일치, postprocess 탈락 문장 제외)
     final_emo: str          # 전문 재분석 감정(전문 없으면 첫 문장 감정, 그것도 없으면 "neutral")
     cancelled: bool
     declined: bool          # 센티널로 끝남(프레임 0건)
@@ -69,8 +71,12 @@ async def stream_plain_turn(websocket, conn_key, sessions, turn, gen, *, source,
   `SegmentEmitter.emit`한다. 취소·예외·close 규율은 현재 `_handle_chat_streaming`과 동일.
 - `holdback_sentinel`이 있으면 누적 조각이 센티널 길이(`len("<pass>")`=6)에 이를 때까지 방출을 보류한다.
   누적 앞 6자가 센티널이면 `declined=True`로 **프레임을 하나도 보내지 않고** 끝낸다(뒤에 잡음이 붙어도
-  앞 6자만 본다). 아니면 보류분부터 문장 분리기로 흘린다. 스트림이 6자 전에 끝나면(짧은 한마디) 그대로 방출.
+  앞 6자만 본다). 비교 전에 앞머리 공백·따옴표·백틱(`PASS_LSTRIP_CHARS`)을 벗긴다 — 단발 경로 `is_speak_pass`와
+  같은 기준. 마감 판정은 큐 폴링마다(비어 있지 않아도) 수행한다. 아니면 보류분부터 문장 분리기로 흘린다.
+  스트림이 6자 전에 끝나면(짧은 한마디) 그대로 방출.
 - `postprocess(sentence) -> str`는 문장별 정리 훅(알림의 따옴표·`Lucia:` 제거). 빈 문자열이 되면 방출 생략.
+- 소비자 쪽 예외(TTS 저장 등)도 `error`로 흡수해 방출 ≥1이면 `chat_end(error=…)`를 보낸다. `cut`(기록 표식)은
+  취소·타임아웃·오류 모두 포함.
 - `first_deadline`: 센티널 판정 또는 첫 문장 방출까지의 상한. 초과면 취소하고 `timed_out=True`
   (방출 0건). `wall_deadline`: 스트림 전체 상한. 초과면 취소하고 방출분까지로 `chat_end(error="timeout")`.
 - `chat_end` 전송은 **방출 1건 이상일 때만**. 방출 0건(declined·취소·타임아웃·오류·정리 뒤 빈 전문)은
@@ -88,7 +94,8 @@ async def stream_plain_turn(websocket, conn_key, sessions, turn, gen, *, source,
 `observe_result`·`notification_result`는 **should_speak=False 프레임 전용**으로 남는다
 (noop·declined·superseded·error). 말할 때는 세그먼트 + `chat_end`만 나가고, 클라는 `chat_end(source≠chat)`로
 관찰 busy를 푼다. 구 클라: should_speak=False 프레임은 지금과 같이 처리되고, 세그먼트는 원장에서 stale로
-버려져 깨지지 않는다(다만 말은 안 나온다 — 클라도 함께 배포한다).
+버려져 깨지지 않는다(다만 말은 안 나온다 — 클라도 함께 배포한다). `send_chat_superseded`의 무방출 `chat_end`도
+`source: "chat"`을 싣는다.
 
 ### 3-3. 세션·취소 — `Core/server/ws_loop.py`
 
@@ -149,12 +156,12 @@ def stream_plain_response(messages, *, id_slot, max_response_tokens, cancel=None
 | 방출 0 + cancelled | `observe_result(superseded)` | 없음 | `speak=asked` |
 | 방출 0 + timed_out/error | `observe_result(error:speak)` | 없음 | `error:speak` |
 | 방출 0 + 정상 종료(빈 전문) | `observe_result(declined)` | 없음 | `declined` |
-| 방출 ≥1 (정상·취소·타임아웃 모두) | 이미 `chat_end` 나감 | 마지막 발화 시각·텍스트 = `full_text`, 최근 발화 추가, BackgroundEvent(`full_text` + 취소면 `_CANCELLED_LOG_MARKER` 줄, 감정 `final_emo`) | `spoken`, `speak=spoken(n)` / `spoken(n,cut)` |
+| 방출 ≥1 (정상·취소·타임아웃·오류 모두) | 이미 `chat_end` 나감 | 마지막 발화 시각·텍스트 = `full_text`, 최근 발화 추가, BackgroundEvent(`full_text` + 취소면 `_CANCELLED_LOG_MARKER` 줄, 감정 `final_emo`) | `spoken`, `speak=spoken(n)` / `spoken(n,cut)` |
 
 - 마지막 발화·최근 발화·BackgroundEvent 갱신을 **방출 ≥1일 때만** 하는 것이 결정 A다. 게이트의 발화
   카운트(쿨다운·시간당 상한)도 이 조건으로 오른다.
 - `speak_ms`는 첫 세그먼트 전송 시각까지로 잰다(첫 소리 지연의 서버 측 지표). 전체 시간은 `stream_ms`로
-  따로 찍는다.
+  따로 찍는다. 로그에 `stream=`(전체 ms)을 `speak_llm=`(첫 세그먼트 ms) 옆에 찍는다.
 - `_SPEAK_TIMEOUT_SEC`(15)는 `first_deadline`으로 이어받고, `_SPEAK_WALL_SEC = 30.0`을 추가한다.
 
 단발(`STREAM_CHAT=False`): 현재 흐름 그대로, JSON 파싱 자리에 "전문 strip 뒤 앞 6자가 `<pass>`면 declined"
@@ -193,10 +200,11 @@ public SegmentVerdict Judge(string turnId, int seq, string reqId, float now,
 - 배경(source≠chat) seq 0: `PendingCount == 0 && !busy`면 Promote(`CurrentTurnId = turnId`), 아니면 Stale.
   **pending은 소모하지 않는다.** 배경 seq≠0은 기존 규칙(내 턴이면 Accept, 아니면 Stale).
 - 이것이 현재 `OnObserveResult`의 무시 조건("채팅 대기 중이거나 대화 중이면 무시")을 그대로 옮긴 것이다.
+- `busy`는 `_hasActiveAnswer || _isWaitingForChatResult`(캡처 업로드 대기 포함)를 넘긴다.
 
 ### 4-3. 배선 — `Server/ServerClient.Streaming.cs`·`ServerClient.Protocol.cs`
 
-- `OnChatSegment`: `_ledger.Judge(seg.turn_id, seg.seq, seg.req_id, now, seg.source, _hasActiveAnswer)`.
+- `OnChatSegment`: `_ledger.Judge(seg.turn_id, seg.seq, seg.req_id, now, seg.source, busy: _hasActiveAnswer || _isWaitingForChatResult)`.
   Promote면 기존 `BeginStreamTurn` — 게이트 덕에 인수할 이전 재생이 없다. 인트로 씬 무시는 기존과 같다.
   Stale 로그에 source를 함께 찍는다.
 - `OnChatEnd`: `source`가 chat이 아니면 **턴 여부와 무관하게 먼저** 관찰 busy 해제(`_observeTimeoutCo` 정지 +
