@@ -41,22 +41,26 @@ class ObserveApiGuard:
         self._trim(now)
         limit, budget = self._limits()
         reason = ""
+        used = 0
         if limit and len(self._calls) >= limit:
             reason = "hourly_limit"
-        elif budget and self._today_tokens() >= budget:
-            reason = "daily_budget"
-        self._log_transition(reason, now)
+        elif budget:
+            used = int(self._today_tokens())
+            if used >= budget:
+                reason = "daily_budget"
+        self._log_transition(reason, now, used)
         return (reason == ""), reason
 
     def note_call(self, now: Optional[float] = None) -> None:
         """실제로 관찰 LLM을 불렀을 때 1회 적립한다(막힌 틱은 세지 않는다)."""
         self._calls.append(time.monotonic() if now is None else now)
 
-    def _log_transition(self, reason: str, now: float) -> None:
+    def _log_transition(self, reason: str, now: float, used: int) -> None:
+        """used = allow()가 이미 읽은 오늘 토큰(daily_budget 상세용) — 원장을 다시 읽지 않는다."""
         if reason:
             if reason != self._paused_reason or self._last_log_at is None or now - self._last_log_at >= LOG_REPEAT_SEC:
                 limit, budget = self._limits()
-                detail = f"{limit}회" if reason == "hourly_limit" else f"{self._today_tokens():,} / {budget:,} 토큰"
+                detail = f"{limit}회" if reason == "hourly_limit" else f"{used:,} / {budget:,} 토큰"
                 print(f"⏸️ 관찰 정지: {REASON_TEXT[reason]} ({detail}) — 채팅·자비스는 계속 됩니다")
                 self._last_log_at = now
             self._paused_reason = reason

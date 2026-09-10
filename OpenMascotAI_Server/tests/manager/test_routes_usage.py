@@ -1,11 +1,21 @@
-"""GET /api/usage(스펙 3차 §2-2) — today/month 집계·금액·단가 미설정 null·observe_guard 전달·서버 꺼짐 null."""
+"""GET /api/usage(스펙 3차 §2-2) — today/month 집계·금액·단가 미설정 null·observe_guard 전달·서버 꺼짐 null.
+날짜는 usage_routes._today를 고정해 매월 1일·자정 경계에 흔들리지 않게 한다."""
+import os
 import sqlite3
-from datetime import date
 
 import pytest
 
+import Core.manager.routes.usage as usage_routes
 import Core.runtime.server_config as server_config
 from .test_manager_app import make_client, restore_server_config_globals, reset_manager_loggers  # noqa: F401
+
+TODAY = "2026-09-15"
+MONTH_FIRST = "2026-09-01"
+
+
+@pytest.fixture(autouse=True)
+def _fixed_today(monkeypatch):
+    monkeypatch.setattr(usage_routes, "_today", lambda: TODAY)
 
 
 def _seed(path, rows):
@@ -18,30 +28,34 @@ def _seed(path, rows):
     c.close()
 
 
-def test_usage_today_and_month(tmp_path, monkeypatch):
+def _client_with_db(tmp_path, monkeypatch, rows=None):
     c = make_client(tmp_path, monkeypatch)
     path = str(tmp_path / "usage.db")
     monkeypatch.setattr(server_config, "DB_PATH", path)
-    today = date.today().isoformat()
-    first = today[:8] + "01"
-    _seed(path, [(today, "anthropic", "claude-sonnet-5", "chat", 100, 20, 0, 2),
-                 (today, "anthropic", "claude-sonnet-5", "observe", 1000, 50, 900, 5),
-                 (first, "openai", "gpt-5.2", "chat", 10, 5, 0, 1),
-                 ("2000-01-01", "openai", "gpt-5.2", "chat", 999, 999, 0, 9)])
+    if rows is not None:
+        _seed(path, rows)
+    return c, path
+
+
+def test_usage_today_and_month(tmp_path, monkeypatch):
+    c, _ = _client_with_db(tmp_path, monkeypatch, [
+        (TODAY, "anthropic", "claude-sonnet-5", "chat", 100, 20, 0, 2),
+        (TODAY, "anthropic", "claude-sonnet-5", "observe", 1000, 50, 900, 5),
+        (MONTH_FIRST, "openai", "gpt-5.2", "chat", 10, 5, 0, 1),
+        ("2000-01-01", "openai", "gpt-5.2", "chat", 999, 999, 0, 9)])
     r = c.get("/api/usage?range=today").json()
     assert r["range"] == "today"
     assert r["totals"] == {"prompt_tokens": 1100, "completion_tokens": 70, "cache_read_tokens": 900, "calls": 7}
     assert {(x["model"], x["purpose"]) for x in r["rows"]} == {("claude-sonnet-5", "chat"), ("claude-sonnet-5", "observe")}
     assert r["cost"]["estimated_usd"] is None
     r = c.get("/api/usage?range=month").json()
+    assert r["range"] == "month"
     assert r["totals"]["calls"] == 8 and r["observe_guard"] is None     # 메인 서버 꺼짐
 
 
 def test_usage_cost_when_prices_set(tmp_path, monkeypatch):
-    c = make_client(tmp_path, monkeypatch)
-    path = str(tmp_path / "usage.db")
-    monkeypatch.setattr(server_config, "DB_PATH", path)
-    _seed(path, [(date.today().isoformat(), "anthropic", "claude-sonnet-5", "chat", 1_000_000, 100_000, 500_000, 1)])
+    c, _ = _client_with_db(tmp_path, monkeypatch, [
+        (TODAY, "anthropic", "claude-sonnet-5", "chat", 1_000_000, 100_000, 500_000, 1)])
     server_config._apply({**server_config.snapshot(), "API_PRICE_INPUT": 3, "API_PRICE_OUTPUT": 15, "API_PRICE_CACHE": 0.3})
     r = c.get("/api/usage?range=today").json()
     assert r["cost"] == {"input_per_m": 3.0, "output_per_m": 15.0, "cache_per_m": 0.3,
@@ -49,13 +63,19 @@ def test_usage_cost_when_prices_set(tmp_path, monkeypatch):
     assert r["rows"][0]["estimated_usd"] == pytest.approx(4.65)
 
 
+def test_usage_cost_rounded_to_6_places(tmp_path, monkeypatch):
+    c, _ = _client_with_db(tmp_path, monkeypatch, [(TODAY, "openai", "gpt-5.2", "chat", 1, 1, 0, 1)])
+    server_config._apply({**server_config.snapshot(), "API_PRICE_INPUT": 1.2345678, "API_PRICE_OUTPUT": 1, "API_PRICE_CACHE": 0})
+    r = c.get("/api/usage").json()
+    assert r["cost"]["estimated_usd"] == 0.000002        # (1.2345678 + 1) / 1e6 → 6자리 반올림
+
+
 def test_usage_cache_price_missing_makes_cost_null(tmp_path, monkeypatch):
-    """캐시 토큰이 있는데 캐시 단가가 0이면 금액을 추정하지 않는다(null) — 입력·출력 단가만으로 과소 추정하지 않는다."""
-    c = make_client(tmp_path, monkeypatch)
-    path = str(tmp_path / "usage.db")
-    monkeypatch.setattr(server_config, "DB_PATH", path)
-    _seed(path, [(date.today().isoformat(), "anthropic", "claude-sonnet-5", "chat", 1_000_000, 100_000, 500_000, 1),
-                 (date.today().isoformat(), "anthropic", "claude-sonnet-5", "observe", 1_000_000, 0, 0, 1)])
+    """캐시 토큰이 있는데 캐시 단가가 0이면 금액을 추정하지 않는다(null) — 입력·출력 단가만으로 과소 추정하지 않는다.
+    캐시 토큰이 0인 행은 캐시 단가 없이도 계산한다."""
+    c, _ = _client_with_db(tmp_path, monkeypatch, [
+        (TODAY, "anthropic", "claude-sonnet-5", "chat", 1_000_000, 100_000, 500_000, 1),
+        (TODAY, "anthropic", "claude-sonnet-5", "observe", 1_000_000, 0, 0, 1)])
     server_config._apply({**server_config.snapshot(), "API_PRICE_INPUT": 3, "API_PRICE_OUTPUT": 15, "API_PRICE_CACHE": 0})
     r = c.get("/api/usage?range=today").json()
     assert r["cost"]["estimated_usd"] is None
@@ -64,12 +84,36 @@ def test_usage_cache_price_missing_makes_cost_null(tmp_path, monkeypatch):
 
 
 def test_usage_empty_db(tmp_path, monkeypatch):
-    c = make_client(tmp_path, monkeypatch)
-    path = str(tmp_path / "usage.db")
-    monkeypatch.setattr(server_config, "DB_PATH", path)
-    _seed(path, [])
+    c, _ = _client_with_db(tmp_path, monkeypatch, [])
     r = c.get("/api/usage").json()
     assert r["rows"] == [] and r["totals"]["calls"] == 0 and r["cost"]["estimated_usd"] is None
+
+
+def test_usage_missing_db_file_returns_empty_without_creating_it(tmp_path, monkeypatch):
+    """첫 기동 전(DB 파일 없음) — 200 빈 결과, 파일을 만들지 않는다."""
+    c, path = _client_with_db(tmp_path, monkeypatch)
+    r = c.get("/api/usage")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["rows"] == [] and body["totals"] == {"prompt_tokens": 0, "completion_tokens": 0,
+                                                     "cache_read_tokens": 0, "calls": 0}
+    assert body["cost"]["estimated_usd"] is None
+    assert not os.path.exists(path)
+
+
+def test_usage_old_db_without_table_returns_empty(tmp_path, monkeypatch):
+    """구 DB(apiUsage 테이블 없음) — 500이 아니라 200 빈 결과. 읽기 전용이라 테이블도 만들지 않는다."""
+    c, path = _client_with_db(tmp_path, monkeypatch)
+    conn = sqlite3.connect(path)
+    conn.execute("CREATE TABLE other(x INTEGER)")
+    conn.commit()
+    conn.close()
+    r = c.get("/api/usage?range=month")
+    assert r.status_code == 200 and r.json()["rows"] == []
+    conn = sqlite3.connect(path)
+    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    conn.close()
+    assert tables == {"other"}
 
 
 def test_usage_bad_range_400(tmp_path, monkeypatch):
@@ -79,11 +123,7 @@ def test_usage_bad_range_400(tmp_path, monkeypatch):
 
 def test_usage_observe_guard_from_main_server(tmp_path, monkeypatch):
     """메인 서버가 살아 있으면 /hb/state의 observe_guard를 그대로 전달한다."""
-    import Core.manager.routes.usage as usage_routes
-    c = make_client(tmp_path, monkeypatch)
-    path = str(tmp_path / "usage.db")
-    monkeypatch.setattr(server_config, "DB_PATH", path)
-    _seed(path, [])
+    c, _ = _client_with_db(tmp_path, monkeypatch, [])
     snap = {"paused": True, "reason": "hourly_limit", "calls_last_hour": 20, "limit_per_hour": 20,
             "budget": 0, "used_today": 42}
     from Core.manager.managed_process import ManagedProcess

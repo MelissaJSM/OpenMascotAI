@@ -34,8 +34,11 @@ def test_hourly_sliding_limit():
     g.note_call(1.0)
     ok, reason = g.allow(2.0)
     assert not ok and reason == "hourly_limit"
-    ok, _ = g.allow(3601.0)
-    assert ok                                               # 첫 호출이 창 밖으로 나감
+    ok, _ = g.allow(3600.5)
+    assert ok                                               # 첫 호출(t=0)만 창 밖으로 나감, t=1은 아직 안
+    g.note_call(3600.5)
+    ok, reason = g.allow(3600.6)
+    assert not ok and reason == "hourly_limit"              # t=1 + t=3600.5 = 2회로 다시 상한
 
 
 def test_daily_budget():

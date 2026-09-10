@@ -55,21 +55,27 @@ def test_warmup_core_full_in_local_mode(monkeypatch):
 
 # ── 3차: /hb/state 관찰 가드 상태 + lifespan 원장 flush 스레드 ──────────────────
 
-def test_hb_state_carries_observe_guard_snapshot(monkeypatch):
-    """/hb/state는 관찰 가드 snapshot()을 observe_guard로 싣는다 — 관리 서버 /api/usage가 그대로 전달한다(스펙 3차 §2-2)."""
+@pytest.mark.parametrize("mode", ["api", "local"])
+def test_hb_state_carries_observe_guard_snapshot_only_in_api_mode(monkeypatch, mode):
+    """/hb/state는 API 모드에서만 관찰 가드 snapshot()을 observe_guard로 싣는다(관리 서버 /api/usage가 전달, 스펙 3차 §2-2).
+    로컬 모드는 null — 원장(DB)도 읽지 않는다."""
     import json
     from Core.server.observe_guard import ObserveApiGuard
-    server_config._apply({**server_config.snapshot(), "LLM_PROVIDER_MODE": "api", "API_MODEL": "m",
+    server_config._apply({**server_config.snapshot(), "LLM_PROVIDER_MODE": mode, "API_MODEL": "m",
                           "OBSERVE_API_CALLS_PER_HOUR": 7, "API_DAILY_TOKEN_BUDGET": 100})
-    guard = ObserveApiGuard(today_tokens=lambda: 42)
+    reads = []
+    guard = ObserveApiGuard(today_tokens=lambda: reads.append(1) or 42)
     guard.note_call()
     monkeypatch.setattr(app_mod.observe_handler, "API_GUARD", guard)
     monkeypatch.setattr(app_mod, "SERVER_IS_READY", True)
     monkeypatch.setattr(app_mod, "gpu_report", lambda: {})
     body = json.loads(asyncio.run(app_mod.hb_state()).body)
     assert body["ok"] is True
-    assert body["observe_guard"] == {"paused": False, "reason": "", "calls_last_hour": 1, "limit_per_hour": 7,
-                                     "budget": 100, "used_today": 42}
+    if mode == "api":
+        assert body["observe_guard"] == {"paused": False, "reason": "", "calls_last_hour": 1, "limit_per_hour": 7,
+                                         "budget": 100, "used_today": 42}
+    else:
+        assert body["observe_guard"] is None and reads == []
 
 
 @pytest.mark.parametrize("mode, expect_start", [("api", True), ("local", False)])

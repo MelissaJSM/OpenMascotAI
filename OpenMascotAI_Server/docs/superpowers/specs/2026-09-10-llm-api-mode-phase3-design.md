@@ -38,12 +38,14 @@ API 모드에서 토큰은 곧 비용인데, 지금 usage는 로그 한 줄(`�
 
 ### 2-2. 조회 라우트(관리 서버 `Core/manager/routes/usage.py`)
 - `GET /api/usage?range=today|month` → `{"range", "rows": [{"preset","model","purpose","prompt_tokens",
-  "completion_tokens","cache_read_tokens","calls"}], "totals": {...}, "cost": {"input_per_m","output_per_m",
-  "cache_per_m","estimated_usd"|null}, "observe_guard": {...§3-3}}`.
+  "completion_tokens","cache_read_tokens","calls","estimated_usd"|null}], "totals": {...}, "cost": {"input_per_m",
+  "output_per_m","cache_per_m","estimated_usd"|null}, "observe_guard": {...§3-3}|null}`. 행별 `estimated_usd`도
+  같은 규칙으로 계산한다. `observe_guard`는 메인 서버가 꺼져 있거나 로컬 모드면 null.
 - `month`는 이번 달 1일부터. DB 직접 읽기(관리 서버는 이미 `db_service`로 lucia.db를 읽는다). 메인 서버가 아직
   flush하지 않은 최근 5초 분량은 오차로 허용.
-- 추정 금액: `prompt×in + completion×out + cache×cache` (각 1M당 단가). 단가 셋 중 하나라도 0이면 `estimated_usd`
-  null(캐시 단가는 0이면 캐시 토큰을 입력 단가로 계산하지 않고 "미설정"으로 본다 — 과소 표시를 피한다).
+- 추정 금액: `prompt×in + completion×out + cache×cache` (각 1M당 단가, 소수 6자리 반올림). 입력·출력 단가 중
+  하나라도 0이면 `estimated_usd` null. 캐시 읽기 토큰이 있는데 캐시 단가가 0이면 null(캐시 토큰을 입력 단가로
+  계산하지 않는다 — 과소 표시 방지), 캐시 토큰이 0이면 캐시 단가 없이도 계산한다.
 
 ### 2-3. 단가 설정
 - DB 컬럼(`serverSettings`): `api_price_input REAL DEFAULT 0`, `api_price_output REAL DEFAULT 0`,
