@@ -283,23 +283,34 @@ def test_generate_api_mode_runs_while_server_alive_without_llama(api_mode_cfg, m
     assert seen["timeout"] == concept_gen.COMPLETE_TIMEOUT_S
     assert seen["messages"][0]["role"] == "system"
     assert "캐릭터 이름: 루시아" in seen["messages"][1]["content"]
-    stages = [p["stage"] for t, p in bus.events if t == "concept_gen"]
-    assert stages[0] == "api" and stages[-1] == "done"
+    events = [p for t, p in bus.events if t == "concept_gen"]
+    assert events[0]["stage"] == "api" and events[0]["detail"] == "openai · gpt-x"   # UI: "외부 API 호출 중… — openai · gpt-x"
+    assert events[-1]["stage"] == "done"
 
 
 def test_generate_api_mode_error_mapping(api_mode_cfg, monkeypatch):
+    import requests
+
     from Core.ai.providers import base, oneshot
-    monkeypatch.setattr(oneshot, "complete_once",
-                        lambda *a, **k: (_ for _ in ()).throw(base.LLMUnauthorized("x")))
-    with pytest.raises(concept_gen.ConceptGenError, match="API 키"):
-        asyncio.run(concept_gen.generate({}, _Sup(alive=False), _Bus()))
-    monkeypatch.setattr(oneshot, "complete_once", lambda *a, **k: "")
-    with pytest.raises(concept_gen.ConceptGenError, match="비었"):
-        asyncio.run(concept_gen.generate({}, _Sup(alive=False), _Bus()))
-    monkeypatch.setattr(oneshot, "complete_once",
-                        lambda *a, **k: (_ for _ in ()).throw(RuntimeError("HTTP 500 — boom")))
-    with pytest.raises(concept_gen.ConceptGenError, match="API 호출 실패"):
-        asyncio.run(concept_gen.generate({}, _Sup(alive=False), _Bus()))
+
+    def run(exc_or_text, match):
+        monkeypatch.setattr(oneshot, "complete_once",
+                            (lambda *a, **k: exc_or_text) if isinstance(exc_or_text, str)
+                            else (lambda *a, **k: (_ for _ in ()).throw(exc_or_text)))
+        bus = _Bus()
+        with pytest.raises(concept_gen.ConceptGenError, match=match) as ei:
+            asyncio.run(concept_gen.generate({}, _Sup(alive=False), bus))
+        last = [p for t, p in bus.events if t == "concept_gen"][-1]
+        assert last["stage"] == "error" and last["detail"] == str(ei.value)   # detail = 사용자 문구 전체(로컬과 동일)
+        return str(ei.value)
+
+    # 키 없음/거부 — 원인이 덧붙는다(401·403 구분 가능)
+    msg = run(base.LLMUnauthorized("API 키가 거부되었습니다(HTTP 403)"), "API 키를 먼저 저장하세요")
+    assert msg.endswith("— API 키가 거부되었습니다(HTTP 403)")
+    run("", "비었")
+    run(RuntimeError("HTTP 500 — boom"), "API 호출 실패 — HTTP 500 — boom")
+    # HTTP 경로 requests.Timeout(180s)은 시간 초과 문구로
+    run(requests.Timeout("read timed out"), f"{concept_gen.COMPLETE_TIMEOUT_S}초 안에 끝나지 않았습니다")
 
 
 def test_generate_api_mode_requires_model_id(api_mode_cfg, monkeypatch):

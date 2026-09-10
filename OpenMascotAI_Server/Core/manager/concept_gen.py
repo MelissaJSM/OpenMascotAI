@@ -112,32 +112,34 @@ async def generate(fields: dict, supervisor, bus) -> dict:
 async def _run_generation_api(messages: list, bus) -> dict:
     """API 모드 — 활성 프로바이더로 1회(providers/oneshot). 임시 llama-server 없음.
 
-    timeout은 HTTP 경로에만 적용된다(own_transport 어댑터는 자체 타임아웃) — wait_for가 바깥 상한.
-    "api" 발행 이후의 모든 이탈은 터미널 스테이지(done/error)를 남긴다."""
+    timeout=COMPLETE_TIMEOUT_S는 HTTP 경로의 requests 타임아웃이자 own_transport 어댑터의 1회 호출 타임아웃(재전송 없음)
+    — wait_for(+5s)가 바깥 상한. wait_for가 먼저 끊기면 락은 해제되지만 워커 스레드는 어댑터/requests 타임아웃까지 진행한다.
+    "api" 발행 이후의 모든 이탈은 터미널 스테이지(done/error)를 남기고, error detail은 사용자 문구와 같다(로컬 경로와 동일)."""
+    import requests
+
     from Core.ai.providers import oneshot
     from Core.ai.providers.base import LLMUnauthorized
-    _publish(bus, "api", "외부 API 호출 중")
+    _publish(bus, "api", f"{server_config.API.PRESET} · {server_config.API.MODEL}")
     try:
         text = await asyncio.wait_for(
             asyncio.to_thread(oneshot.complete_once, messages, max_tokens=API_GEN_MAX_TOKENS,
                               timeout=COMPLETE_TIMEOUT_S, temperature=GEN_TEMPERATURE),
             COMPLETE_TIMEOUT_S + 5)
-    except asyncio.TimeoutError:
-        _publish(bus, "error", "컨셉 생성 시간 초과")
-        raise ConceptGenError(f"컨셉 생성이 {COMPLETE_TIMEOUT_S}초 안에 끝나지 않았습니다")
-    except LLMUnauthorized:
-        _publish(bus, "error", "API 키 없음")
-        raise ConceptGenError("API 키를 먼저 저장하세요 (LLM 탭)")
+    except (asyncio.TimeoutError, requests.Timeout):
+        err = ConceptGenError(f"컨셉 생성이 {COMPLETE_TIMEOUT_S}초 안에 끝나지 않았습니다")
+    except LLMUnauthorized as e:
+        err = ConceptGenError(f"API 키를 먼저 저장하세요 (LLM 탭) — {e}")
     except Exception as e:      # noqa: BLE001 — HTTP·연결 오류 등은 메시지째로 사용자에게
-        _publish(bus, "error", "API 호출 실패")
-        raise ConceptGenError(f"API 호출 실패 — {e}")
+        err = ConceptGenError(f"API 호출 실패 — {e}")
     except BaseException:
         # 취소(CancelledError) 등 — 로컬 경로와 같이 스트림만 터미널로 닫고 그대로 올린다
         _publish(bus, "error", "생성이 중단됐습니다")
         raise
-    if not text.strip():
-        _publish(bus, "error", "빈 응답")
-        raise ConceptGenError("모델 응답이 비었습니다 — 다시 시도해 보세요")
+    else:
+        err = None if text.strip() else ConceptGenError("모델 응답이 비었습니다 — 다시 시도해 보세요")
+    if err is not None:
+        _publish(bus, "error", str(err))
+        raise err
     _publish(bus, "done", "")
     return {"concept": text.strip()}
 

@@ -1,4 +1,5 @@
-"""/api/llm/* (스펙 §3-2·§7-2) — 프리셋 목록, 키 저장/삭제(스냅샷 마스킹), 연결 테스트, 컨셉 생성 409."""
+"""/api/llm/* (스펙 §3-2·§7-2) — 프리셋 목록, 키 저장/삭제(스냅샷 마스킹), 연결 테스트.
+(컨셉 생성은 4차부터 API 모드도 허용 — tests/manager/test_routes_character.py)"""
 
 import Core.runtime.server_config as server_config
 from Core.runtime import secrets

@@ -76,9 +76,11 @@ class LlmProvider:
         """HTTP 오류 뒤 1회 재시도할 페이로드. None이면 재시도 없음."""
         return None
 
-    def complete(self, payload: dict, purpose: str, cancel=None) -> dict:
+    def complete(self, payload: dict, purpose: str, cancel=None, timeout=None) -> dict:
         """own_transport 전용 — 내부(OpenAI 모양) 페이로드를 자기 와이어로 보내고 OpenAI 모양 응답 dict를 돌려준다:
-        {"choices":[{"message":{"role","content","tool_calls"?},"finish_reason"}],"usage"?}"""
+        {"choices":[{"message":{"role","content","tool_calls"?},"finish_reason"}],"usage"?}
+        timeout(초)이 주어지면 어댑터 기본 대신 그 값으로 1회만 보낸다(자동 재전송 없음 — 긴 1회성 생성이 서버측에서
+        이미 끝난 요청을 재전송해 중복 과금되지 않게, oneshot). None이면 어댑터 기본(타임아웃·재시도)."""
         raise NotImplementedError
 
     def stream(self, payload: dict, purpose: str, cancel=None):

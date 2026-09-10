@@ -320,3 +320,29 @@ def test_complete_failed_status_raises(monkeypatch):
     monkeypatch.setattr(requests, "post", lambda url, **kw: _Resp(200, {"status": "failed", "error": {"message": "boom"}, "output": []}))
     with pytest.raises(RuntimeError, match="boom"):
         p.complete({"messages": [{"role": "user", "content": "x"}], "max_tokens": 5}, "chat")
+
+
+def test_complete_with_timeout_passes_requests_timeout_and_no_timeout_retry(monkeypatch):
+    """complete(timeout=)는 requests timeout으로 쓰이고, 읽기 시간 초과는 재시도 없이 그대로 올린다(중복 과금 방지)."""
+    p = _p()
+    out = {"id": "r", "status": "completed", "output": [{"type": "message", "role": "assistant",
+                                                          "content": [{"type": "output_text", "text": "ok"}]}]}
+    seen = []
+
+    def ok_post(url, **kw):
+        seen.append(kw["timeout"]); return _Resp(200, out)
+    monkeypatch.setattr(requests, "post", ok_post)
+    r = p.complete({"messages": [{"role": "user", "content": "hi"}], "max_tokens": 10}, "concept", timeout=180)
+    assert r["choices"][0]["message"]["content"] == "ok" and seen == [180]
+    seen.clear()
+    p.complete({"messages": [{"role": "user", "content": "hi"}], "max_tokens": 10}, "chat")
+    assert seen == [(10, 60)]                  # 기본 _TIMEOUT
+    calls = {"n": 0}
+
+    def timeout_post(url, **kw):
+        calls["n"] += 1; raise requests.Timeout("read timed out")
+    monkeypatch.setattr(requests, "post", timeout_post)
+    monkeypatch.setattr("Core.ai.providers.openai_responses.time.sleep", lambda d: None)
+    with pytest.raises(requests.Timeout):
+        p.complete({"messages": [{"role": "user", "content": "hi"}], "max_tokens": 10}, "concept", timeout=180)
+    assert calls["n"] == 1

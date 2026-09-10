@@ -288,8 +288,8 @@ class OpenAICompatProvider(LlmProvider):
               f"(API 응답: {info.get('message', '')[:120]})")
         raise LLMSwitchTransport()
 
-    def complete(self, payload, purpose, cancel=None):
-        return self._responses.complete(payload, purpose, cancel)
+    def complete(self, payload, purpose, cancel=None, timeout=None):
+        return self._responses.complete(payload, purpose, cancel, timeout)
 
     def stream(self, payload, purpose, cancel=None):
         return self._responses.stream(payload, purpose, cancel)

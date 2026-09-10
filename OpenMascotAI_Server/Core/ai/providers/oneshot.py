@@ -50,7 +50,8 @@ def complete_once(messages: List[dict], *, max_tokens: int, purpose: str = PURPO
     """활성 프로바이더로 messages를 1회 보내고 assistant 본문(추론 태그 제거)을 돌려준다.
     키 없음·401/403 → LLMUnauthorized. 그 외 HTTP 오류는 requests.HTTPError → RuntimeError("HTTP nnn …").
     temperature가 주어지면 초기 페이로드에 넣는다(openai_compat의 setdefault가 존중, Anthropic은 temperature를 안 보냄).
-    timeout은 HTTP 경로에만 적용 — own_transport는 어댑터 자체 타임아웃(Anthropic 60s·Responses (10,60))."""
+    timeout은 HTTP 경로의 requests 타임아웃이자 own_transport의 complete(timeout=)로도 전달된다 — 어댑터는 그 값으로
+    자동 재전송 없이 1회만 보낸다(Anthropic SDK 기본 60s·max_retries=2면 긴 생성이 중복 과금될 수 있어서)."""
     # 모드 기준으로 막는다 — capabilities.http_retry는 Anthropic도 False(own_transport)라 판정 기준이 못 된다.
     if not server_config.is_api_mode():
         raise RuntimeError("oneshot은 API 모드 전용입니다 — 로컬 모드에서는 쓸 수 없습니다")
@@ -66,7 +67,7 @@ def complete_once(messages: List[dict], *, max_tokens: int, purpose: str = PURPO
     for _ in range(RETRY_MAX + 1):
         if p.capabilities.own_transport:
             body = {k: v for k, v in attempt.items() if k != "_purpose"}
-            return _content(p.complete(body, purpose, None))
+            return _content(p.complete(body, purpose, None, timeout=timeout))
         try:
             return _content(_post(p, attempt, headers, timeout))
         except requests.HTTPError as e:

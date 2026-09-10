@@ -358,8 +358,8 @@ def test_model_select_rebases_dirty_after_pending_apply():
 
 
 def test_api_mode_final_review_ui_contracts():
-    """LLM API 모드 최종 리뷰(2026-09-10): 컨셉 생성 버튼은 API 모드에서 비활성(status.provider_mode 구독 + 스냅샷 시드),
-    API 컨텍스트 기본 32000 + 비용 안내, 전환 확인창에 모델 ID 선행 안내."""
+    """LLM API 모드 최종 리뷰(2026-09-10): 캐릭터 탭이 status.provider_mode를 구독(+ 스냅샷 시드 — 4차부터 API 모드
+    비활성이 아니라 안내 문구 전환에 쓴다), API 컨텍스트 기본 32000 + 비용 안내, 전환 확인창에 모델 ID 선행 안내."""
     ch = _read("tabs/character.js")
     # (4차에서 API 모드 비활성은 해제 — 문구·게이트 계약은 test_phase4_concept_api_mode_ui_contract)
     assert 'provider_mode === "api"' in ch and 'on("status"' in ch

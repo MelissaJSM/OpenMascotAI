@@ -127,14 +127,18 @@ sliding_window 1024)와 파일 크기 상수(모델 16833·mmproj 1145MiB)로 `-
 ### 4-1. 1회성 호출 헬퍼 `Core/ai/providers/oneshot.py`
 - `complete_once(messages: list, *, max_tokens: int, purpose: str = PURPOSE_CONCEPT, timeout: float = 60,
   temperature: float | None = None) -> str`. `temperature`가 주어지면 초기 payload에 넣는다(openai_compat의 setdefault가
-  존중, Anthropic은 temperature를 보내지 않으므로 무해). `timeout`은 HTTP 경로에만 적용 — own_transport는 어댑터 자체
-  타임아웃(Anthropic 60s·Responses (10,60)).
+  존중, Anthropic은 temperature를 보내지 않으므로 무해). `timeout`은 HTTP 경로의 requests 타임아웃이자 own_transport의
+  `p.complete(..., timeout=timeout)`로도 전달된다 — 어댑터는 그 값으로 **자동 재전송 없이 1회만** 보낸다(`LlmProvider.complete`
+  시그니처에 선택 인자 `timeout=None` 추가, None이면 어댑터 기본: Anthropic SDK 60s·max_retries=2, Responses (10,60)·
+  429/5xx/연결 오류 2회 재시도). Anthropic은 `client.with_options(timeout=, max_retries=0)`, Responses는 requests timeout으로
+  쓰고 읽기 시간 초과는 재시도하지 않는다 — 긴 비스트리밍 생성이 60s를 넘기면 SDK가 최대 3회 재전송해 서버측에서 이미
+  생성·과금된 요청이 중복(최대 3배)되던 문제 방지(Task 6 리뷰).
 - API 모드 전용: `server_config.is_api_mode()`가 아니면 `registry.active()`보다 먼저 `RuntimeError` — 로컬 프로바이더의
   `chat_url()/headers()`는 `llm_handler`를 지연 import하므로 관리 프로세스에서 부르면 안 된다. (`capabilities.http_retry`는
   Anthropic도 False(own_transport)라 판정 기준으로 쓰지 않는다.)
 - `registry.active()`로 프로바이더를 얻는다. `p.headers()`는 한 번만 받아 키 검사와 전송에 같이 쓴다(secrets 조회 1회).
   `requires_key`인데 헤더가 비면 `LLMUnauthorized`.
-- own_transport(`capabilities.own_transport`)면 `p.complete(payload, purpose, cancel=None)`의 message content.
+- own_transport(`capabilities.own_transport`)면 `p.complete(payload, purpose, cancel=None, timeout=timeout)`의 message content.
 - 아니면 payload = `{"model": p.model_name(), "messages", "max_tokens", "stream": False}` → `p.transform_payload(payload,
   purpose)` → `requests.post(p.chat_url(), json=payload, headers, timeout)`. 응답 400이면 `p.retry_payload(err, payload)`
   (실제 계약: `requests.HTTPError`와 직전 payload)가 새 payload를 주는 동안 최대 3회 재시도(기존 사다리 그대로:
@@ -151,18 +155,26 @@ sliding_window 1024)와 파일 크기 상수(모델 16833·mmproj 1145MiB)로 `-
 
 ### 4-2. `Core/manager/concept_gen.py` 분기
 - `generate()` 첫머리에서 `server_config.is_api_mode()`면: 서버 실행 중 검사·`_lock` 외 모델 경로 검사·임시 llama-server를
-  모두 건너뛰고 `_run_generation_api(messages, bus)`를 부른다. `_lock`은 그대로(중복 생성 방지).
-- `_run_generation_api`: `_publish(bus, "api", "외부 API 호출 중")` → `asyncio.to_thread(oneshot.complete_once, messages,
-  max_tokens=GEN_MAX_TOKENS, timeout=COMPLETE_TIMEOUT_S)` → 빈 문자열이면 `ConceptGenError("응답이 비었습니다")`.
-- 오류 매핑: `LLMUnauthorized` → `ConceptGenError("API 키를 먼저 저장하세요 (LLM 탭)")`; `API_MODEL` 비면
-  `ConceptGenError("LLM 탭에서 모델 ID를 고르세요")`; `requests` 예외 → `ConceptGenError("API 호출 실패 — …")`.
+  모두 건너뛰고 `_run_generation_api(messages, bus)`를 부른다. `_lock`은 그대로(중복 생성 방지). 검사 순서는
+  `_lock.locked()` → alive(로컬만) → 락 안에서 모델 ID(API)/모델 경로(로컬). 타임아웃(`wait_for`, COMPLETE_TIMEOUT_S+5)
+  시 락은 해제되고 워커 스레드는 어댑터/requests 타임아웃(COMPLETE_TIMEOUT_S)까지 진행한다.
+- `_run_generation_api`: `_publish(bus, "api", f"{API.PRESET} · {API.MODEL}")`(UI "외부 API 호출 중… — anthropic · claude-…")
+  → `asyncio.to_thread(oneshot.complete_once, messages, max_tokens=API_GEN_MAX_TOKENS(2048, openai_compat 상한과 동일 —
+  로컬 GEN_MAX_TOKENS=1024와 별도), timeout=COMPLETE_TIMEOUT_S, temperature=GEN_TEMPERATURE)` → 빈 문자열이면
+  `ConceptGenError("모델 응답이 비었습니다 — …")`. error 스테이지 detail은 사용자 문구 전체(`str(err)`, 로컬 경로와 동일).
+- 오류 매핑: `LLMUnauthorized` → `ConceptGenError(f"API 키를 먼저 저장하세요 (LLM 탭) — {e}")`(키 없음/401/403 구분);
+  `API_MODEL` 비면 `ConceptGenError("LLM 탭에서 모델 ID를 고르세요")`; `asyncio.TimeoutError`·`requests.Timeout` →
+  `ConceptGenError(f"컨셉 생성이 {COMPLETE_TIMEOUT_S}초 안에 끝나지 않았습니다")`; 그 외 예외 →
+  `ConceptGenError("API 호출 실패 — …")`; 취소(BaseException)는 error 스테이지만 남기고 그대로 올린다.
 - 로컬 모드 경로는 한 줄도 바꾸지 않는다.
 
 ### 4-3. 라우트·UI
 - `Core/manager/routes/character.py`: API 모드 409 분기 제거.
-- `Ui/web/js/tabs/character.js`: API 모드 버튼 비활성·툴팁 제거. 대신 버튼 옆 `<span id="ch-concept-note" class="muted">`에
-  API 모드면 "API 모드: 외부 서비스로 생성합니다(토큰 과금)", 로컬 모드면 기존 "서버 정지 상태에서만 생성됩니다" 안내.
-  `status.provider_mode` 구독은 그대로 쓴다.
+- `Ui/web/js/tabs/character.js`: API 모드 버튼 비활성·툴팁 제거. 별도 span 없이 기존 `#ch-generate-status`를 재사용해
+  API 모드면 "API 모드: 외부 서비스로 생성합니다(토큰 과금)", 로컬 모드·서버 구동 중이면 기존 "서버 구동 중에는 생성할 수
+  없습니다 — 서버 정지 후 사용", 로컬 유휴면 빈 문자열. 버튼 게이트는 `(!apiMode && serverRunning) || busy`.
+  `status.provider_mode` 구독은 그대로 쓴다. `STAGE_TEXT`에 `api: "외부 API 호출 중…"`. 요청 직후 `refreshGate`가
+  완료/실패 문구를 덮지 않도록 `refreshGate(keepText=true)`(기존 결함 수정).
 
 ### 4-4. 테스트
 - `tests/ai/test_oneshot.py`: HTTP 경로(가짜 requests — 200, 400→retry_payload 사다리 2회 후 200, 3회 초과 실패,

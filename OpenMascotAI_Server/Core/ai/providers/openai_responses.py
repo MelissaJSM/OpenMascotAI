@@ -217,17 +217,22 @@ class OpenAIResponsesProvider(OpenAICompatProvider):
             body["stream"] = True
         return body
 
-    def _post(self, body: dict, stream: bool, cancel=None):
+    def _post(self, body: dict, stream: bool, cancel=None, timeout=None):
         """POST /responses — 401/403은 LLMUnauthorized, 429/5xx·연결 오류는 _RETRY_DELAYS만큼 재시도(취소되면 중단),
-        그 외 4xx는 본문을 캐시한 뒤 HTTPError 전파(_parse_error가 읽는다)."""
+        그 외 4xx는 본문을 캐시한 뒤 HTTPError 전파(_parse_error가 읽는다).
+        timeout(초)이 주어지면 _TIMEOUT 대신 requests 타임아웃으로 쓰고, 읽기 시간 초과는 재시도하지 않는다
+        (1회성 긴 생성 — 서버측에서 이미 끝난 요청의 재전송·중복 과금 방지)."""
         if not self.headers():
             raise LLMUnauthorized("API 키 미설정 — LLM 탭에서 입력하세요")
         last = None
+        req_timeout = _TIMEOUT if timeout is None else timeout
         for i in range(len(_RETRY_DELAYS) + 1):
             try:
-                resp = requests.post(self.responses_url(), json=body, headers=self.headers(), timeout=_TIMEOUT, stream=stream)
+                resp = requests.post(self.responses_url(), json=body, headers=self.headers(), timeout=req_timeout, stream=stream)
             except (requests.ConnectionError, requests.Timeout) as e:
                 last = e
+                if isinstance(e, requests.Timeout) and timeout is not None:
+                    raise
                 if i < len(_RETRY_DELAYS) and not _backoff(_RETRY_DELAYS[i], cancel):
                     continue
                 raise
@@ -257,22 +262,22 @@ class OpenAIResponsesProvider(OpenAICompatProvider):
             return resp
         raise last or RuntimeError("unreachable")
 
-    def _send_with_format_fallback(self, payload: dict, purpose: str, stream: bool, cancel=None):
+    def _send_with_format_fallback(self, payload: dict, purpose: str, stream: bool, cancel=None, timeout=None):
         body = self._build_request(payload, purpose)
         try:
-            return self._post(body, stream, cancel)
+            return self._post(body, stream, cancel, timeout)
         except requests.HTTPError as e:
             info = _parse_error(e)
             if "text" in body and getattr(e.response, "status_code", None) == 400 and _is_text_format_error(info):
                 self._format_unsupported = True
                 print("⚠️ Responses API가 text.format(json_schema)을 거부 — 프롬프트 지시로 재시도(이후 요청도 동일)")
-                return self._post(self._build_request(payload, purpose), stream, cancel)
+                return self._post(self._build_request(payload, purpose), stream, cancel, timeout)
             raise
 
     # ── own_transport ────────────────────────────────────────────────────────
-    def complete(self, payload: dict, purpose: str, cancel=None) -> dict:
+    def complete(self, payload: dict, purpose: str, cancel=None, timeout=None) -> dict:
         body_payload = dict(payload); body_payload["stream"] = False
-        resp = self._send_with_format_fallback(body_payload, purpose, stream=False, cancel=cancel)
+        resp = self._send_with_format_fallback(body_payload, purpose, stream=False, cancel=cancel, timeout=timeout)
         data = resp.json()
         if not isinstance(data, dict):
             raise RuntimeError("Responses API 응답이 JSON 객체가 아닙니다")

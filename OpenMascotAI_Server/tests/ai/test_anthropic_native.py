@@ -394,3 +394,23 @@ def test_manager_import_does_not_load_sdk():
 def test_base_url_trailing_v1_is_stripped():
     p = AnthropicProvider(preset="anthropic", base_url="https://api.anthropic.com/v1/", model="m", context_tokens=1)
     assert p.base_url == "https://api.anthropic.com" and p.models_url() == "https://api.anthropic.com/v1/models"
+
+
+def test_complete_with_timeout_uses_with_options_no_retries():
+    """oneshot이 넘긴 timeout은 with_options(timeout, max_retries=0)로 1회만 — SDK 자동 재전송(중복 과금) 없이."""
+    msgs = _FakeMessages([_msg([{"type": "text", "text": "본문"}], stop_reason="end_turn")])
+    seen = {}
+
+    class _Client:
+        messages = _FakeMessages([])          # timeout 없이 이 messages를 쓰면 실패(응답 없음)
+        def with_options(self, **kw):
+            seen.update(kw); return NS(messages=msgs)
+    p = _p(_Client())
+    r = p.complete({"messages": [{"role": "user", "content": "hi"}], "max_tokens": 100}, "concept", timeout=180)
+    assert r["choices"][0]["message"]["content"] == "본문"
+    assert seen == {"timeout": 180.0, "max_retries": 0}
+    # timeout 없음 = 어댑터 기본(with_options 미호출)
+    seen.clear()
+    plain = _FakeMessages([_msg([{"type": "text", "text": "기본"}], stop_reason="end_turn")])
+    r = _p(NS(messages=plain)).complete({"messages": [{"role": "user", "content": "hi"}], "max_tokens": 100}, "chat")
+    assert r["choices"][0]["message"]["content"] == "기본" and seen == {}

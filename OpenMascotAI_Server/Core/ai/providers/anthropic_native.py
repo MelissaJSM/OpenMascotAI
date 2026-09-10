@@ -298,8 +298,13 @@ class AnthropicProvider(LlmProvider):
         return cm, cm.__enter__()
 
     # ── own_transport ────────────────────────────────────────────────────────
-    def complete(self, payload: dict, purpose: str, cancel=None) -> dict:
-        resp = self._call(self._client().messages.create, payload, purpose)
+    def complete(self, payload: dict, purpose: str, cancel=None, timeout=None) -> dict:
+        client = self._client()
+        if timeout is not None:
+            # 명시 타임아웃 = 1회성 긴 생성(oneshot): SDK 기본 60s·max_retries=2면 60s 초과 시 최대 3회 재전송돼
+            # 서버측은 이미 생성·과금된 요청이 중복될 수 있다 → 그 값으로 재시도 없이 1회만.
+            client = client.with_options(timeout=float(timeout), max_retries=0)
+        resp = self._call(client.messages.create, payload, purpose)
         content, tool_calls, raw = _blocks_to_message(resp.content)
         finish = _stop_to_finish(getattr(resp, "stop_reason", None), bool(tool_calls))
         if finish == "refusal":

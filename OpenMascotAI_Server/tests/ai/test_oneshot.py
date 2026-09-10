@@ -140,13 +140,14 @@ def test_complete_once_anthropic_real_instance_uses_complete(monkeypatch):
         assert type(p).__name__ == "AnthropicProvider" and p.capabilities.own_transport and not p.capabilities.http_retry
         seen = {}
 
-        def fake_complete(self, payload, purpose, cancel=None):
-            seen["purpose"] = purpose; seen["payload"] = payload
+        def fake_complete(self, payload, purpose, cancel=None, timeout=None):
+            seen["purpose"] = purpose; seen["payload"] = payload; seen["timeout"] = timeout
             return {"choices": [{"message": {"content": "클로드 본문"}, "finish_reason": "stop"}]}
         monkeypatch.setattr(type(p), "complete", fake_complete)
         monkeypatch.setattr(oneshot.requests, "post", lambda url, **kw: pytest.fail("Anthropic은 own_transport — HTTP 없음"))
         assert oneshot.complete_once([{"role": "user", "content": "hi"}], max_tokens=64, timeout=5) == "클로드 본문"
         assert seen["purpose"] == base.PURPOSE_CONCEPT and "_purpose" not in seen["payload"]
+        assert seen["timeout"] == 5          # own_transport에도 타임아웃 전달(SDK 재전송·중복 과금 방지)
     finally:
         sc._apply(snap)
         registry.reset()
@@ -175,14 +176,15 @@ def test_complete_once_own_transport_uses_complete(api_mode, monkeypatch):
     p = registry.active()
     seen = {}
 
-    def fake_complete(self, payload, purpose, cancel=None):
-        seen["purpose"] = purpose; seen["payload"] = payload
+    def fake_complete(self, payload, purpose, cancel=None, timeout=None):
+        seen["purpose"] = purpose; seen["payload"] = payload; seen["timeout"] = timeout
         return {"choices": [{"message": {"content": "<think>x</think>본문"}}]}
     monkeypatch.setattr(type(p), "complete", fake_complete)
     monkeypatch.setattr(p, "capabilities", dataclasses.replace(p.capabilities, own_transport=True))
     monkeypatch.setattr(oneshot.requests, "post", lambda url, **kw: pytest.fail("own_transport면 HTTP 없음"))
-    assert oneshot.complete_once([{"role": "user", "content": "hi"}], max_tokens=64, timeout=5) == "본문"
+    assert oneshot.complete_once([{"role": "user", "content": "hi"}], max_tokens=64, timeout=7) == "본문"
     assert seen["purpose"] == base.PURPOSE_CONCEPT and "_purpose" not in seen["payload"]
+    assert seen["timeout"] == 7
 
 
 def test_complete_once_switch_transport_falls_back_to_complete(api_mode, monkeypatch):
@@ -193,7 +195,8 @@ def test_complete_once_switch_transport_falls_back_to_complete(api_mode, monkeyp
         self.capabilities = dataclasses.replace(self.capabilities, own_transport=True)
         raise base.LLMSwitchTransport()
     monkeypatch.setattr(type(p), "retry_payload", switch)
-    monkeypatch.setattr(type(p), "complete", lambda self, payload, purpose, cancel=None: {"choices": [{"message": {"content": "via responses"}}]})
+    monkeypatch.setattr(type(p), "complete",
+                        lambda self, payload, purpose, cancel=None, timeout=None: {"choices": [{"message": {"content": "via responses"}}]})
     assert oneshot.complete_once([{"role": "user", "content": "hi"}], max_tokens=64, timeout=5) == "via responses"
 
 
