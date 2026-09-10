@@ -23,13 +23,16 @@ from fastapi import WebSocket
 import Core.ai.memory as memory
 import Core.runtime.server_config as server_config
 from Core.ai.emotion_analyzer import analyze_emotion
-from Core.ai.llm_handler import generate_llm_response, InputTypeValue, LLMCancelled
-from Core.ai.llm_prompts import SPEAK_LEVELS, SPEAK_PASS, is_speak_pass
+from Core.ai.llm_handler import (generate_llm_response, stream_plain_response, InputTypeValue,
+                                 LLMCancelled, SLOT_OBSERVE)
+from Core.ai.llm_prompts import (SPEAK_LEVELS, SPEAK_PASS, SPEAK_GRAMMAR, is_speak_pass,
+                                 _build_observe_speak_messages)
 from Core.ai.tts_client import text_to_speech
 from Core.server.audio_store import TEMP_IMAGE_PATH, store_wav
 from Core.server.connection import client_states
 from Core.server.frame_gate import compute_dhash
 from Core.server.handlers.common import cleanup_temp_images, record_log, send_bg_superseded
+from Core.server.handlers.segment_stream import stream_plain_turn, CANCELLED_LOG_MARKER
 from Core.server.observe_gate import Decision, FrameMeta, GateConfig, ObserveGate
 from Core.server.observe_lookup import accept_query, lookup as run_lookup, lookup_cache, search_query
 from Core.server.observe_timeline import (
@@ -44,6 +47,8 @@ _MAX_TITLE_LEN = 200
 _LLM_TIMEOUT_SEC = 30.0
 # 클라 관찰 워치독 90초 안에 관찰 30s + lookup 14s + 발화 15s + TTS가 들어가야 한다 — 발화는 텍스트 전용 256토큰이라 더 짧게 잡는다.
 _SPEAK_TIMEOUT_SEC = 15.0
+# 발화 스트리밍 전체 상한(스펙 2026-09-10 §3-6) — _SPEAK_TIMEOUT_SEC는 첫 결정(센티널 판정·첫 세그먼트)까지.
+_SPEAK_WALL_SEC = 30.0
 _DEFAULT_SPEAK_LEVEL = "normal"
 # lookup(검색+요약)은 관찰·발화 사이에 끼어드는 곁가지라 예산을 따로 짧게 잡는다(스펙 observe-lookup §3-5).
 _LOOKUP_TIMEOUT_SEC = 14.0
@@ -374,99 +379,144 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
 
         stats["asked"] += 1
         speak_started = time.perf_counter()
-        speak_ms = None                   # 발화 호출이 끝나야 채워진다(타임아웃이면 계속 None)
-        try:
-            speak_raw = await asyncio.wait_for(asyncio.to_thread(run_speak), timeout=_SPEAK_TIMEOUT_SEC)
-        except asyncio.TimeoutError:
-            logger.warning(f"⚠️ Observe: 발화 LLM 타임아웃 ({_SPEAK_TIMEOUT_SEC:.0f}초). 발화 생략, 마지막 발화 미갱신.")
-            log("error:speak", llm_ms=llm_ms, speak_ms=speak_ms, speak="asked")
-            _log_speak_stats(client_id, stats)
-            await reply_noop("error:speak")
-            return
-        except LLMCancelled:
-            logger.info(f"👀 Observe[{client_id}]: 사용자 chat에 양보 — 발화 LLM 중단")
-            _log_speak_stats(client_id, stats)
-            await reply_superseded()
-            return
-        except Exception as e:
-            # 발화 호출이 죽어도 틱은 error:speak로 끝나고 타임라인·마지막 발화는 유지된다.
-            logger.warning(f"⚠️ Observe: 발화 LLM 실패 ({type(e).__name__}: {e}). 발화 생략, 마지막 발화 미갱신.")
-            log("error:speak", llm_ms=llm_ms, speak_ms=speak_ms, speak="asked")
-            _log_speak_stats(client_id, stats)
-            await reply_noop("error:speak")
-            return
-        speak_ms = (time.perf_counter() - speak_started) * 1000.0
-        if cancel_ev.is_set():
-            logger.info(f"👀 Observe[{client_id}]: 사용자 chat에 양보 — 발화 결과 폐기")
-            _log_speak_stats(client_id, stats)
-            await reply_superseded()
-            return
+        speak_ms = None                   # 첫 세그먼트(스트리밍) 또는 발화 호출 종료(단발)까지
+        streaming = bool(getattr(server_config.LLM, "STREAM_CHAT", False))
 
-        # 발화 결과는 평문 또는 `<pass>` 센티널(grammar 강제, 스펙 2026-09-10 §3-6) — JSON 파싱 없음.
-        if is_speak_pass(speak_raw):
-            stats["declined"] += 1
-            log("declined", llm_ms=llm_ms, speak_ms=speak_ms, speak="declined")
-            _log_speak_stats(client_id, stats)
-            await reply_noop("declined")
-            return
-        utterance = str(speak_raw).strip()
-
-        # [뒤처리] 감정 → TTS → 취소 재확인 → 마지막 발화 갱신·로그 → 전송 → 최근 발화 → BackgroundEvent.
-        # 마지막 발화 갱신을 TTS 뒤로 미루는 이유: TTS가 도는 동안 사용자가 말을 걸면 이 발화는 버려지므로
-        # 마지막 발화·최근 발화·BackgroundEvent 어느 것도 남기면 안 된다.
-        def synth_tts(text, emo):
-            tts_text = re.sub(r'[^\u0000-\uFFFF]', '', text)
-            return text_to_speech(tts_text, emo)
-
-        emotion_res = "Neutral"
-        audio_filename = None
-        audio_url = None
-        # 감정 분석은 TTS 밖에서 — TTS만 실패해도 표정은 살아 있어야 한다
-        try:
-            emotion_res = await asyncio.to_thread(analyze_emotion, utterance)
-        except Exception as e:
-            logger.warning(f"⚠️ Observe 감정 분석 실패(Neutral로 진행): {e}")
-        if server_config.TTS.TTS_MODE != 0:
+        if streaming:
+            # [발화 스트리밍] 평문 조각 → 문장 방출 → chat_end. 결과 프레임(observe_result)은 방출 0건일 때만(§3-6).
+            gen = stream_plain_response(
+                _build_observe_speak_messages(speak_input, history, level=level),
+                id_slot=SLOT_OBSERVE, max_response_tokens=server_config.LLM.OBSERVE_SPEAK_MAX_TOKENS,
+                cancel=cancel_ev, grammar=SPEAK_GRAMMAR)
+            outcome = await stream_plain_turn(
+                websocket, conn_key, bg_sessions, (bg_turn, cancel_ev), gen, source="observe",
+                holdback_sentinel=SPEAK_PASS, first_deadline=_SPEAK_TIMEOUT_SEC,
+                wall_deadline=_SPEAK_WALL_SEC)
+            bg_turn = None                # stream_plain_turn이 sessions.end를 이미 했다 — finally 중복 방지
+            speak_ms = outcome.first_ms
+            if not outcome.emitted:
+                if outcome.cancelled:
+                    logger.info(f"👀 Observe[{client_id}]: 사용자 chat에 양보 — 발화 방출 전 중단")
+                    log("superseded", llm_ms=llm_ms, speak="asked")
+                    _log_speak_stats(client_id, stats)
+                    await reply_superseded()
+                    return
+                if outcome.timed_out or outcome.error is not None:
+                    why = ("타임아웃" if outcome.timed_out
+                           else f"오류 {type(outcome.error).__name__}: {outcome.error}")
+                    logger.warning(f"⚠️ Observe: 발화 스트림 {why} — 발화 생략, 마지막 발화 미갱신.")
+                    log("error:speak", llm_ms=llm_ms, speak="asked")
+                    _log_speak_stats(client_id, stats)
+                    await reply_noop("error:speak")
+                    return
+                # declined(<pass>) 또는 정리 뒤 빈 전문
+                stats["declined"] += 1
+                log("declined", llm_ms=llm_ms, speak_ms=outcome.total_ms, speak="declined")
+                _log_speak_stats(client_id, stats)
+                await reply_noop("declined")
+                return
+            utterance = outcome.full_text
+            emotion_res = outcome.final_emo
+            cut = outcome.cancelled or outcome.timed_out
+            frame_sent = True             # chat_end가 클라 잠금을 푼다
+            speak_tag = f"spoken({len(outcome.emitted)}{',cut' if cut else ''})"
+        else:
+            # [발화 단발] 기존 경로 — 전문 생성 뒤 센티널 검사·감정·TTS·observe_result 한 프레임
             try:
-                wav_bytes = await asyncio.to_thread(synth_tts, utterance, emotion_res)
-                if wav_bytes is not None:
-                    audio_filename, audio_url = store_wav(wav_bytes, websocket.url.hostname)
+                speak_raw = await asyncio.wait_for(asyncio.to_thread(run_speak), timeout=_SPEAK_TIMEOUT_SEC)
+            except asyncio.TimeoutError:
+                logger.warning(f"⚠️ Observe: 발화 LLM 타임아웃 ({_SPEAK_TIMEOUT_SEC:.0f}초). 발화 생략, 마지막 발화 미갱신.")
+                log("error:speak", llm_ms=llm_ms, speak_ms=speak_ms, speak="asked")
+                _log_speak_stats(client_id, stats)
+                await reply_noop("error:speak")
+                return
+            except LLMCancelled:
+                logger.info(f"👀 Observe[{client_id}]: 사용자 chat에 양보 — 발화 LLM 중단")
+                _log_speak_stats(client_id, stats)
+                await reply_superseded()
+                return
             except Exception as e:
-                logger.warning(f"⚠️ Observe TTS Error: {e}")
+                # 발화 호출이 죽어도 틱은 error:speak로 끝나고 타임라인·마지막 발화는 유지된다.
+                logger.warning(f"⚠️ Observe: 발화 LLM 실패 ({type(e).__name__}: {e}). 발화 생략, 마지막 발화 미갱신.")
+                log("error:speak", llm_ms=llm_ms, speak_ms=speak_ms, speak="asked")
+                _log_speak_stats(client_id, stats)
+                await reply_noop("error:speak")
+                return
+            speak_ms = (time.perf_counter() - speak_started) * 1000.0
+            if cancel_ev.is_set():
+                logger.info(f"👀 Observe[{client_id}]: 사용자 chat에 양보 — 발화 결과 폐기")
+                _log_speak_stats(client_id, stats)
+                await reply_superseded()
+                return
 
-        if cancel_ev.is_set():
-            # TTS가 도는 사이에 사용자가 말을 걸었다 — 마지막 발화·최근 발화·BackgroundEvent 어디에도 남기지 않는다
-            logger.info(f"👀 Observe[{client_id}]: 사용자 chat에 양보 — 발화 결과 폐기(TTS 뒤)")
-            _log_speak_stats(client_id, stats)
-            await reply_superseded()
-            return
+            # 발화 결과는 평문 또는 `<pass>` 센티널(grammar 강제, 스펙 2026-09-10 §3-6) — JSON 파싱 없음.
+            if is_speak_pass(speak_raw):
+                stats["declined"] += 1
+                log("declined", llm_ms=llm_ms, speak_ms=speak_ms, speak="declined")
+                _log_speak_stats(client_id, stats)
+                await reply_noop("declined")
+                return
+            utterance = str(speak_raw).strip()
+            cut = False
+            speak_tag = "spoken"
 
+            # [뒤처리] 감정 → TTS → 취소 재확인 → 전송. 마지막 발화 갱신·최근 발화·BackgroundEvent는 아래 공통 블록.
+            # 마지막 발화 갱신을 TTS 뒤로 미루는 이유: TTS가 도는 동안 사용자가 말을 걸면 이 발화는 버려지므로
+            # 마지막 발화·최근 발화·BackgroundEvent 어느 것도 남기면 안 된다.
+            def synth_tts(text, emo):
+                tts_text = re.sub(r'[^\u0000-\uFFFF]', '', text)
+                return text_to_speech(tts_text, emo)
+
+            emotion_res = "Neutral"
+            audio_filename = None
+            audio_url = None
+            # 감정 분석은 TTS 밖에서 — TTS만 실패해도 표정은 살아 있어야 한다
+            try:
+                emotion_res = await asyncio.to_thread(analyze_emotion, utterance)
+            except Exception as e:
+                logger.warning(f"⚠️ Observe 감정 분석 실패(Neutral로 진행): {e}")
+            if server_config.TTS.TTS_MODE != 0:
+                try:
+                    wav_bytes = await asyncio.to_thread(synth_tts, utterance, emotion_res)
+                    if wav_bytes is not None:
+                        audio_filename, audio_url = store_wav(wav_bytes, websocket.url.hostname)
+                except Exception as e:
+                    logger.warning(f"⚠️ Observe TTS Error: {e}")
+
+            if cancel_ev.is_set():
+                # TTS가 도는 사이에 사용자가 말을 걸었다 — 마지막 발화·최근 발화·BackgroundEvent 어디에도 남기지 않는다
+                logger.info(f"👀 Observe[{client_id}]: 사용자 chat에 양보 — 발화 결과 폐기(TTS 뒤)")
+                _log_speak_stats(client_id, stats)
+                await reply_superseded()
+                return
+
+            try:
+                await websocket.send_json({
+                    "op": "observe_result",
+                    "should_speak": True,
+                    "llm_response": utterance,
+                    "reason": "spoken",
+                    "emotion": emotion_res,
+                    "audio_filename": audio_filename,
+                    "audio_url": audio_url,
+                })
+            except RuntimeError as e:
+                if "once a close message has been sent" in str(e):
+                    logger.warning("⚠️ Observe: 클라이언트가 결과 수신 전에 연결을 끊었습니다.")
+                else:
+                    raise
+            frame_sent = True
+
+        # [공통 기록] 방출·전송된 발화만 남긴다(결정 A) — 마지막 발화·통계·최근 발화·BackgroundEvent.
+        # 스트리밍에서 중간에 끊긴 발화는 방출분까지만 남기고 로그에 중단 표식을 붙인다.
         last_spoken["at"] = time.monotonic()
         last_spoken["text"] = utterance
         stats["spoken"] += 1
-        log("spoken", llm_ms=llm_ms, speak_ms=speak_ms, speak="spoken")
+        log("spoken", llm_ms=llm_ms, speak_ms=speak_ms, speak=speak_tag)
         _log_speak_stats(client_id, stats)
         state["recent_utterances"].append(utterance)
-
-        try:
-            await websocket.send_json({
-                "op": "observe_result",
-                "should_speak": True,
-                "llm_response": utterance,
-                "reason": "spoken",
-                "emotion": emotion_res,
-                "audio_filename": audio_filename,
-                "audio_url": audio_url,
-            })
-        except RuntimeError as e:
-            if "once a close message has been sent" in str(e):
-                logger.warning("⚠️ Observe: 클라이언트가 결과 수신 전에 연결을 끊었습니다.")
-            else:
-                raise
-        frame_sent = True
-
-        # 발화한 경우에만 백그라운드 이벤트로 기록
-        await record_log(memory.BACKGROUND_EVENT_USER, utterance, emotion_res)
+        logged_text = f"{utterance}\n{CANCELLED_LOG_MARKER}" if cut else utterance
+        await record_log(memory.BACKGROUND_EVENT_USER, logged_text, emotion_res)
 
     except Exception as e:
         logger.exception(f"⚠️ Observe Error: {e}")

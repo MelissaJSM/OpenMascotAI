@@ -1,0 +1,208 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# tests/server/test_ws_observe_stream.py
+# 관찰 발화 스트리밍(스펙 2026-09-10 §3-6) — 세그먼트·종결·<pass>·양보(방출분만 기록)·타임아웃·통계·로그.
+# ──────────────────────────────────────────────────────────────────────────────
+import asyncio
+import json
+import logging
+import threading
+from collections import deque
+from types import SimpleNamespace
+
+import pytest
+from PIL import Image
+
+import Core.runtime.server_config as server_config
+import Core.server.handlers as handlers
+import Core.server.handlers.segment_stream as segment_stream
+from Core.server.observe_gate import ObserveGate
+from Core.server.observe_timeline import Timeline, timeline_store
+from Core.server.stream_session import bg_sessions
+
+OBSERVE = handlers.observe.InputTypeValue.OBSERVE
+CONN = "c1:k"
+
+
+class FakeWebSocket:
+    def __init__(self):
+        self.sent = []
+        self.url = SimpleNamespace(hostname="localhost")
+
+    async def send_json(self, obj):
+        self.sent.append(obj)
+
+    def frames(self, op):
+        return [f for f in self.sent if f.get("op") == op]
+
+
+def _fresh_state():
+    gate = ObserveGate()
+    gate.last_hash = None
+    return {
+        "recent_utterances": deque(maxlen=5), "is_processing": False, "gate": gate,
+        "timeline": Timeline(), "last_spoken": {"at": None, "text": ""},
+        "speak_stats": {"asked": 0, "declined": 0, "spoken": 0},
+    }
+
+
+def _obs_json():
+    return json.dumps({"evidence": "observe.py 탭", "app": "Code", "activity": "coding",
+                       "subject": "observe.py", "confidence": "high", "same_as_previous": False, "lookup": ""})
+
+
+@pytest.fixture
+def env(tmp_path, monkeypatch):
+    monkeypatch.setattr(handlers.observe, "TEMP_IMAGE_PATH", str(tmp_path))
+    monkeypatch.setattr(server_config.TTS, "TTS_MODE", 1)
+    monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", True, raising=False)
+    monkeypatch.setattr(server_config.LLM, "OBSERVE_HASH_THRESHOLD", 10, raising=False)
+    monkeypatch.setattr(segment_stream, "analyze_emotion", lambda t: "happy")
+    monkeypatch.setattr(segment_stream, "text_to_speech", lambda t, e: b"WAV")
+    monkeypatch.setattr(segment_stream, "store_wav", lambda b, h: ("seg.wav", "http://x/seg.wav"))
+    handlers.client_states.clear()
+    timeline_store.clear()
+
+    # 관찰 호출은 기존 단발 함수, 발화는 스트리밍 제너레이터 — 각각 가로챈다
+    monkeypatch.setattr(handlers.observe, "generate_llm_response",
+                        lambda **kw: _obs_json() if kw["inputType"] == OBSERVE else pytest.fail("speak must stream"))
+    pieces = []
+    speak_kwargs = {}
+
+    def fake_stream(messages, **kw):
+        speak_kwargs.update(kw)
+        speak_kwargs["messages"] = messages
+        cancel = kw.get("cancel")
+        for p in pieces:
+            if cancel is not None and cancel.is_set():
+                return
+            if isinstance(p, threading.Event):
+                p.wait(5)
+                continue
+            yield p
+
+    monkeypatch.setattr(handlers.observe, "stream_plain_response", fake_stream)
+    logged = []
+
+    async def fake_log(*a, **k):
+        logged.append(a)
+
+    monkeypatch.setattr(handlers.observe, "record_log", fake_log)
+
+    img_path = tmp_path / "frame.jpg"
+    Image.new("RGB", (320, 200), (255, 255, 255)).save(img_path, "JPEG")
+    state = _fresh_state()
+    handlers.client_states["c1"] = state
+    yield SimpleNamespace(image_id="frame.jpg", pieces=pieces, logged=logged, state=state, speak=speak_kwargs)
+    bg_sessions.cancel(CONN)
+    handlers.client_states.clear()
+    timeline_store.clear()
+
+
+def _run(ws, env, during=None):
+    async def go():
+        task = asyncio.create_task(handlers.handle_observe(ws, "c1", {"image_id": env.image_id}, conn_key=CONN))
+        if during:
+            await during()
+        await task
+    asyncio.run(go())
+
+
+def test_spoken_streams_segments_and_records(env, caplog):
+    caplog.set_level(logging.INFO, logger="server.handlers")
+    env.pieces.extend(["오, 코드 짜시네요! ", "재밌어 보여요."])
+    ws = FakeWebSocket()
+    _run(ws, env)
+    segs = ws.frames("chat_segment")
+    assert [s["text"] for s in segs] == ["오, 코드 짜시네요!", "재밌어 보여요."]
+    assert all(s["source"] == "observe" and s["req_id"] == "" for s in segs)
+    end = ws.frames("chat_end")[0]
+    assert end["source"] == "observe" and end["segments"] == 2 and end["error"] == ""
+    assert ws.frames("observe_result") == []                     # 말한 틱은 세그먼트+종결만
+    assert env.state["last_spoken"]["text"] == "오, 코드 짜시네요! 재밌어 보여요."
+    assert list(env.state["recent_utterances"]) == ["오, 코드 짜시네요! 재밌어 보여요."]
+    assert env.state["speak_stats"] == {"asked": 1, "declined": 0, "spoken": 1}
+    assert env.logged == [(handlers.observe.memory.BACKGROUND_EVENT_USER, "오, 코드 짜시네요! 재밌어 보여요.", "happy")]
+    assert "speak=spoken(2)" in caplog.text
+    # 발화 호출 인자: 관찰 슬롯·토큰 상한·문법·취소 토큰
+    assert env.speak["id_slot"] == handlers.observe.SLOT_OBSERVE
+    assert env.speak["max_response_tokens"] == server_config.LLM.OBSERVE_SPEAK_MAX_TOKENS
+    assert env.speak["grammar"] == handlers.observe.SPEAK_GRAMMAR
+    assert isinstance(env.speak["cancel"], threading.Event)
+    assert env.speak["messages"][-1]["role"] == "user" and "[지금 활동]" in env.speak["messages"][-1]["content"]
+
+
+def test_pass_sentinel_declines(env, caplog):
+    caplog.set_level(logging.INFO, logger="server.handlers")
+    env.pieces.extend(["<pass>"])
+    ws = FakeWebSocket()
+    _run(ws, env)
+    assert ws.frames("chat_segment") == [] and ws.frames("chat_end") == []
+    res = ws.frames("observe_result")[0]
+    assert res["should_speak"] is False and res["reason"] == "declined"
+    assert env.state["speak_stats"] == {"asked": 1, "declined": 1, "spoken": 0}
+    assert env.state["last_spoken"]["at"] is None and env.logged == []
+    assert "speak=declined" in caplog.text
+
+
+def test_cancel_after_first_sentence_records_emitted_only(env, caplog):
+    caplog.set_level(logging.INFO, logger="server.handlers")
+    gate = threading.Event()
+    env.pieces.extend(["첫 문장이에요. ", gate, "둘째 문장이에요."])
+    ws = FakeWebSocket()
+
+    async def during():
+        while not ws.frames("chat_segment"):
+            await asyncio.sleep(0.01)
+        bg_sessions.cancel(CONN)        # 새 chat 도착 = 리더가 bg 턴 취소
+        gate.set()
+
+    _run(ws, env, during)
+    end = ws.frames("chat_end")[0]
+    assert end["error"] == "cancelled" and end["segments"] == 1
+    assert env.state["last_spoken"]["text"] == "첫 문장이에요."
+    assert env.state["speak_stats"]["spoken"] == 1
+    assert env.logged[0][1] == "첫 문장이에요.\n" + segment_stream.CANCELLED_LOG_MARKER
+    assert "speak=spoken(1,cut)" in caplog.text
+
+
+def test_cancel_before_any_sentence_is_superseded(env):
+    gate = threading.Event()
+    env.pieces.extend([gate, "늦은 문장."])
+    ws = FakeWebSocket()
+
+    async def during():
+        await asyncio.sleep(0.05)
+        bg_sessions.cancel(CONN)
+        gate.set()
+
+    _run(ws, env, during)
+    assert ws.frames("chat_segment") == []
+    res = ws.frames("observe_result")[0]
+    assert res["should_speak"] is False and res["reason"] == "superseded"
+    assert env.state["last_spoken"]["at"] is None and env.logged == []
+    assert env.state["speak_stats"]["spoken"] == 0
+
+
+def test_first_deadline_reports_error_speak(env, monkeypatch, caplog):
+    caplog.set_level(logging.INFO, logger="server.handlers")
+    monkeypatch.setattr(handlers.observe, "_SPEAK_TIMEOUT_SEC", 0.2)
+    gate = threading.Event()
+    env.pieces.extend([gate, "늦은 문장."])
+    ws = FakeWebSocket()
+
+    async def during():
+        await asyncio.sleep(0.5)
+        gate.set()
+
+    _run(ws, env, during)
+    res = ws.frames("observe_result")[0]
+    assert res["should_speak"] is False and res["reason"] == "error:speak"
+    assert env.state["last_spoken"]["at"] is None
+    assert "error:speak" in caplog.text
+
+
+def test_empty_stream_declines(env):
+    ws = FakeWebSocket()
+    _run(ws, env)              # pieces 비어 있음 → 방출 0·정상 종료
+    res = ws.frames("observe_result")[0]
+    assert res["reason"] == "declined" and env.state["speak_stats"]["declined"] == 1

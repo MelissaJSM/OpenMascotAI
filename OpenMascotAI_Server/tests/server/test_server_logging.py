@@ -111,6 +111,8 @@ def observe_env(db_env, tmp_path, monkeypatch):
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)
     monkeypatch.setattr(handlers.observe, "analyze_emotion", lambda text: "Neutral")
     monkeypatch.setattr(server_config.LLM, "OBSERVE_HASH_THRESHOLD", 10, raising=False)
+    # 단발 경로 고정 — 발화 스트리밍(STREAM_CHAT)은 test_ws_observe_stream.py가 본다
+    monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", False, raising=False)
     handlers.client_states.clear()
 
     img_path = img_dir / "frame.jpg"
