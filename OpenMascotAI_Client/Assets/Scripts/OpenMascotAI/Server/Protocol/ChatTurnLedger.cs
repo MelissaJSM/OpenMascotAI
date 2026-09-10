@@ -66,12 +66,23 @@ namespace OpenMascotAI.Server.Protocol
             return true;
         }
 
-        /// <summary>세그먼트 프레임 판정. Promote면 CurrentTurnId를 turnId로 바꾼다(호출자가 이전 턴을 정리한다).</summary>
-        public SegmentVerdict Judge(string turnId, int seq, string reqId, float now)
+        /// <summary>source가 선톡(관찰·알림)인가 — 빈 값(구 서버)·"chat"은 채팅 턴.</summary>
+        public static bool IsBackground(string source) => !string.IsNullOrEmpty(source) && source != "chat";
+
+        /// <summary>세그먼트 프레임 판정. Promote면 CurrentTurnId를 turnId로 바꾼다(호출자가 이전 턴을 정리한다).
+        /// 선톡(source≠chat) 첫 프레임은 내 chat 대기가 없고 재생 중인 답변도 없을 때만 승격하며 pending을 소모하지
+        /// 않는다(스펙 2026-09-10 §4-2 — 기존 OnObserveResult의 무시 조건과 동일). busy는 호출자의 _hasActiveAnswer.</summary>
+        public SegmentVerdict Judge(string turnId, int seq, string reqId, float now, string source = null, bool busy = false)
         {
             Expire(now);
             if (!string.IsNullOrEmpty(turnId) && turnId == CurrentTurnId) return SegmentVerdict.Accept;
             if (seq != 0) return SegmentVerdict.Stale;
+            if (IsBackground(source))
+            {
+                if (_pending.Count > 0 || busy) return SegmentVerdict.Stale;
+                CurrentTurnId = turnId;
+                return SegmentVerdict.Promote;
+            }
             if (string.IsNullOrEmpty(reqId))
             {
                 if (_pending.Count == 0) return SegmentVerdict.Stale;   // 자격 0 — 취소된 턴의 늦은 첫 프레임

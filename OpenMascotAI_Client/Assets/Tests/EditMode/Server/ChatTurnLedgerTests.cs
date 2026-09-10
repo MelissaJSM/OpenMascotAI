@@ -142,5 +142,66 @@ namespace OpenMascotAI.Server.Protocol.Tests
             Assert.That(l.CurrentTurnId, Is.Null);
             Assert.That(l.PendingCount, Is.EqualTo(0));
         }
+
+        // ── 선톡(관찰·알림) 배경 턴 승격 (스펙 2026-09-10 §4-2) ──────────────────
+
+        [Test]
+        public void Judge_BackgroundSeg0_NoPendingNotBusy_Promotes()
+        {
+            var l = NewLedger();
+            Assert.That(l.Judge("B1", 0, "", 1f, "observe", false), Is.EqualTo(SegmentVerdict.Promote));
+            Assert.That(l.CurrentTurnId, Is.EqualTo("B1"));
+            Assert.That(l.Judge("B1", 1, "", 2f, "observe", true), Is.EqualTo(SegmentVerdict.Accept));
+        }
+
+        [Test]
+        public void Judge_BackgroundSeg0_WithPending_IsStaleAndKeepsPending()
+        {
+            var l = NewLedger("a");
+            l.Register(0f);
+            Assert.That(l.Judge("B1", 0, "", 1f, "notification", false), Is.EqualTo(SegmentVerdict.Stale));
+            Assert.That(l.CurrentTurnId, Is.Null);
+            Assert.That(l.PendingCount, Is.EqualTo(1));      // 배경 턴은 내 chat 자격을 소모하지 않는다
+        }
+
+        [Test]
+        public void Judge_BackgroundSeg0_WhenBusy_IsStale()
+        {
+            var l = NewLedger();
+            Assert.That(l.Judge("B1", 0, "", 1f, "observe", true), Is.EqualTo(SegmentVerdict.Stale));
+            Assert.That(l.CurrentTurnId, Is.Null);
+        }
+
+        [Test]
+        public void Judge_EmptyOrChatSource_UsesChatRule()
+        {
+            var l = NewLedger("a");
+            l.Register(0f);
+            // 빈 source(구 서버)·"chat"은 기존 규칙: req_id가 pending에 있어야 승격, 자격 소모
+            Assert.That(l.Judge("T1", 0, "a", 1f, "", false), Is.EqualTo(SegmentVerdict.Promote));
+            Assert.That(l.PendingCount, Is.EqualTo(0));
+            var m = NewLedger("b");
+            m.Register(0f);
+            Assert.That(m.Judge("T2", 0, "ghost", 1f, "chat", false), Is.EqualTo(SegmentVerdict.Stale));
+        }
+
+        [Test]
+        public void Judge_BackgroundFollowupOfOtherTurn_IsStale()
+        {
+            var l = NewLedger();
+            Assert.That(l.Judge("B1", 0, "", 1f, "observe", false), Is.EqualTo(SegmentVerdict.Promote));
+            Assert.That(l.Judge("B2", 1, "", 2f, "observe", true), Is.EqualTo(SegmentVerdict.Stale));
+            Assert.That(l.CurrentTurnId, Is.EqualTo("B1"));
+        }
+
+        [Test]
+        public void IsBackground_ClassifiesSource()
+        {
+            Assert.That(ChatTurnLedger.IsBackground(null), Is.False);
+            Assert.That(ChatTurnLedger.IsBackground(""), Is.False);
+            Assert.That(ChatTurnLedger.IsBackground("chat"), Is.False);
+            Assert.That(ChatTurnLedger.IsBackground("observe"), Is.True);
+            Assert.That(ChatTurnLedger.IsBackground("notification"), Is.True);
+        }
     }
 }
