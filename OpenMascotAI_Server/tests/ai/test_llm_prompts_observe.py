@@ -156,10 +156,13 @@ def test_speak_system_explains_memo(monkeypatch):
     assert "'메모:'" in system
 
 
-def test_speak_schema():
-    schema = llm_prompts.SPEAK_JSON_SCHEMA
-    assert schema == {"type": "object", "properties": {"utterance": {"type": "string"}},
-                      "required": ["utterance"], "additionalProperties": False}
+def test_speak_grammar_and_pass_helper():
+    assert llm_prompts.SPEAK_PASS == "<pass>"
+    assert llm_prompts.SPEAK_GRAMMAR == 'root ::= "<pass>" | [^<\\n] [^\\n]*'
+    assert llm_prompts.is_speak_pass("<pass>") and llm_prompts.is_speak_pass("  <pass>.") \
+        and llm_prompts.is_speak_pass("") and llm_prompts.is_speak_pass(None)
+    assert not llm_prompts.is_speak_pass("<party> 가자!") and not llm_prompts.is_speak_pass("안녕")
+    assert not hasattr(llm_prompts, "SPEAK_JSON_SCHEMA")
 
 
 # ── 발화 적극성·참기 (스펙 2026-09-08 speak-level §3-3) ──────────────────────

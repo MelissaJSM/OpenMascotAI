@@ -15,7 +15,7 @@ from enum import IntEnum
 
 from Core.ai.llm_prompts import (
     OBSERVE_JSON_SCHEMA,
-    SPEAK_JSON_SCHEMA,
+    SPEAK_GRAMMAR,
     LOOKUP_JSON_SCHEMA,
     _build_chat_messages,
     _build_notification_messages,
@@ -463,7 +463,8 @@ def _prepare_llm_payload(messages, image_paths: Optional[List[str]] = None, use_
                          use_lora: bool = False,
                          lora_off: bool = False,  # 요청 단위 강제 해제 — jarvis_turn/use_lora 조합과 무관하게 항상 끈다
                          max_response_tokens: Optional[int] = None,
-                         measured_prompt_tokens: Optional[int] = None) -> dict:
+                         measured_prompt_tokens: Optional[int] = None,
+                         grammar: Optional[str] = None) -> dict:
     """요청 payload 조립 — 컨텍스트 예산·max_tokens 계산·이미지 인라인 포함.
     _execute_llm_request(비스트리밍)와 generate_chat_response_stream(스트리밍)이 공유한다.
     payload는 "stream": False를 기본 포함한다 — 스트리밍 호출자는 이 키를 True로 덮어쓴다."""
@@ -539,6 +540,9 @@ def _prepare_llm_payload(messages, image_paths: Optional[List[str]] = None, use_
     if json_schema:
         payload["json_schema"] = json_schema
 
+    if grammar:
+        payload["grammar"] = grammar
+
     if tools:
         payload["tools"] = tools
         payload["tool_choice"] = "auto"
@@ -558,14 +562,15 @@ def _prepare_llm_payload(messages, image_paths: Optional[List[str]] = None, use_
     return payload
 
 
-def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_think: bool = False, json_schema: Optional[dict] = None, temperature: Optional[float] = None, id_slot: int = SLOT_CHAT, tools: Optional[list] = None, raw_message: bool = False, extra_prompt_tokens: int = 0, jarvis_turn: bool = False, use_lora: bool = False, lora_off: bool = False, max_response_tokens: Optional[int] = None, cancel=None, measured_prompt_tokens: Optional[int] = None):
+def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_think: bool = False, json_schema: Optional[dict] = None, temperature: Optional[float] = None, id_slot: int = SLOT_CHAT, tools: Optional[list] = None, raw_message: bool = False, extra_prompt_tokens: int = 0, jarvis_turn: bool = False, use_lora: bool = False, lora_off: bool = False, max_response_tokens: Optional[int] = None, cancel=None, measured_prompt_tokens: Optional[int] = None, grammar: Optional[str] = None):
     payload = _prepare_llm_payload(messages, image_paths, use_think=use_think,
                                    json_schema=json_schema, temperature=temperature,
                                    id_slot=id_slot, tools=tools,
                                    extra_prompt_tokens=extra_prompt_tokens,
                                    jarvis_turn=jarvis_turn, use_lora=use_lora, lora_off=lora_off,
                                    max_response_tokens=max_response_tokens,
-                                   measured_prompt_tokens=measured_prompt_tokens)
+                                   measured_prompt_tokens=measured_prompt_tokens,
+                                   grammar=grammar)
 
     print(f"🚀 LLM 요청 시작 (Model: {LLAMA_SERVER_MODEL} | Think 모드: {'켜짐' if use_think else '꺼짐'})")
 
@@ -614,11 +619,11 @@ def generate_llm_response(user_input, recent_conversation, inputType, emotion, i
                                     temperature=server_config.LLM.OBSERVE_TEMPERATURE,
                                     id_slot=SLOT_OBSERVE, lora_off=True, cancel=cancel)
 
-    # 🟢 [1-b] 관찰 발화: 페르소나·LoRA 유지, 텍스트 전용, 서버 기본 온도(§6-3)
+    # 🟢 [1-b] 관찰 발화(단발 경로): 페르소나·LoRA 유지, 텍스트 전용, 평문+<pass> 문법(스펙 2026-09-10 §3-4)
     elif inputType == InputTypeValue.OBSERVE_SPEAK:
         messages = _build_observe_speak_messages(user_input, recent_conversation, level=speak_level)
         return _execute_llm_request(messages, image_paths=None, use_think=False,
-                                    json_schema=SPEAK_JSON_SCHEMA,
+                                    grammar=SPEAK_GRAMMAR,
                                     id_slot=SLOT_OBSERVE,
                                     max_response_tokens=server_config.LLM.OBSERVE_SPEAK_MAX_TOKENS,
                                     cancel=cancel)
@@ -682,6 +687,39 @@ def generate_chat_response_stream(user_input, recent_conversation, emotion,
         for piece in _stream_llm_sse(payload):
             if cancel is not None and cancel.is_set():
                 return
+            out = think.feed(piece)
+            if out:
+                yield out
+    tail = think.flush()
+    if tail:
+        yield tail
+
+
+def stream_plain_response(messages, *, id_slot: int, max_response_tokens: int, cancel=None,
+                          image_paths: Optional[List[str]] = None, grammar: Optional[str] = None,
+                          lora_off: bool = False):
+    """선톡(관찰 발화·알림) 전용 평문 스트리밍 — content 델타를 순서대로 yield한다(스펙 2026-09-10 §3-4).
+
+    - think 끔, json_schema 없음. grammar가 있으면 GBNF로 출력 형태를 강제한다.
+    - cancel(threading.Event)은 델타 경계와 프롬프트 평가 대기(SSE 리더 워처) 양쪽에서 본다.
+    - model_lock은 제너레이터 소진(또는 close)까지 보유 — 호출자는 반드시 끝까지 소비하거나 close.
+    """
+    payload = _prepare_llm_payload(messages, image_paths, use_think=False, id_slot=id_slot,
+                                   lora_off=lora_off, max_response_tokens=max_response_tokens,
+                                   grammar=grammar)
+    payload["stream"] = True
+    print(f"🚀 LLM 평문 스트리밍 요청 시작 (Model: {LLAMA_SERVER_MODEL} | slot={id_slot})")
+
+    think = _ThinkFilter(False)
+    with model_lock:
+        if cancel is not None and cancel.is_set():
+            return
+        for delta in _stream_llm_sse_deltas(payload, cancel=cancel):
+            if cancel is not None and cancel.is_set():
+                return
+            piece = delta.get("content") or ""
+            if not piece:
+                continue
             out = think.feed(piece)
             if out:
                 yield out

@@ -1,3 +1,5 @@
+import threading
+
 import pytest
 
 import Core.ai.llm_handler as llm_handler
@@ -184,27 +186,69 @@ def test_observe_request_without_adapters_has_no_lora_key(monkeypatch):
     assert "lora" not in captured["req"]
 
 
-def test_observe_speak_request_keeps_lora_uses_speak_schema_and_history(monkeypatch):
-    """OBSERVE_SPEAK는 페르소나 LoRA를 유지하고(lora 키 없음), 발화 스키마·관찰 슬롯·서버 기본 온도를 쓴다(§6-3)."""
+def test_observe_speak_request_keeps_lora_uses_grammar_and_history(monkeypatch):
+    """OBSERVE_SPEAK(단발 경로)는 페르소나 LoRA를 유지하고, JSON 스키마 대신 평문+<pass> 문법·관찰 슬롯·
+    서버 기본 온도를 쓴다(스펙 2026-09-10 §3-4)."""
     _set_persona(monkeypatch)
     monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
     monkeypatch.setattr(llm_handler, "_lora_off_override", [{"id": 0, "scale": 0.0}])
-    captured = _capture_payload(monkeypatch, '{"utterance": "안녕"}')
+    captured = _capture_payload(monkeypatch, "안녕")
     out = llm_handler.generate_llm_response(
         "[지금 활동]\n…", [{"role": "assistant", "content": "예전 말"}],
         llm_handler.InputTypeValue.OBSERVE_SPEAK, "")
     req = captured["req"]
-    assert out == '{"utterance": "안녕"}'
+    assert out == "안녕"
     assert "lora" not in req
-    assert req["json_schema"] == llm_prompts.SPEAK_JSON_SCHEMA
+    assert "json_schema" not in req
+    assert req["grammar"] == llm_prompts.SPEAK_GRAMMAR
     assert req["id_slot"] == llm_handler.SLOT_OBSERVE
     assert "temperature" not in req
     assert req["messages"][1] == {"role": "assistant", "content": "예전 말"}
     assert all(isinstance(m["content"], str) for m in req["messages"])   # 이미지 없음(텍스트 전용)
     assert "chat_template_kwargs" in req and req["chat_template_kwargs"]["enable_thinking"] is False
     assert req["max_tokens"] <= server_config.LLM.OBSERVE_SPEAK_MAX_TOKENS
-    system = req["messages"][0]["content"]
-    assert "보통 모드" in system                      # speak_level 기본값 normal
+
+
+def test_stream_plain_response_payload_and_pieces(monkeypatch):
+    """stream_plain_response(스펙 2026-09-10 §3-4) — stream:true·grammar·슬롯·토큰 상한·think 끔, content 델타만 yield."""
+    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
+    captured = {}
+
+    def fake_deltas(payload, meta=None, cancel=None):
+        captured["req"] = payload
+        captured["cancel"] = cancel
+        yield {"content": "안녕"}
+        yield {"role": "assistant"}          # content 없는 델타는 건너뛴다
+        yield {"content": "하세요."}
+
+    monkeypatch.setattr(llm_handler, "_stream_llm_sse_deltas", fake_deltas)
+    ev = threading.Event()
+    pieces = list(llm_handler.stream_plain_response(
+        [{"role": "system", "content": "s"}, {"role": "user", "content": "u"}],
+        id_slot=llm_handler.SLOT_MISC, max_response_tokens=64, cancel=ev, grammar="root ::= \"x\""))
+    req = captured["req"]
+    assert pieces == ["안녕", "하세요."]
+    assert req["stream"] is True and req["grammar"] == 'root ::= "x"'
+    assert req["id_slot"] == llm_handler.SLOT_MISC and req["max_tokens"] <= 64
+    assert req["chat_template_kwargs"]["enable_thinking"] is False
+    assert "json_schema" not in req and "lora" not in req
+    assert captured["cancel"] is ev        # 프롬프트 평가 중 취소도 SSE 리더가 본다
+
+
+def test_stream_plain_response_stops_at_cancel(monkeypatch):
+    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
+    ev = threading.Event()
+
+    def fake_deltas(payload, meta=None, cancel=None):
+        yield {"content": "하나. "}
+        ev.set()
+        yield {"content": "둘."}
+
+    monkeypatch.setattr(llm_handler, "_stream_llm_sse_deltas", fake_deltas)
+    gen = llm_handler.stream_plain_response(
+        [{"role": "user", "content": "u"}], id_slot=llm_handler.SLOT_OBSERVE,
+        max_response_tokens=64, cancel=ev)
+    assert list(gen) == ["하나. "]
 
 
 def test_observe_speak_request_passes_speak_level(monkeypatch):

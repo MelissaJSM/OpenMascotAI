@@ -115,13 +115,16 @@ OBSERVE_JSON_SCHEMA = {
     "additionalProperties": False,
 }
 
-# 발화 호출 스키마(§6-3) — 빈 문자열이면 발화하지 않는다.
-SPEAK_JSON_SCHEMA = {
-    "type": "object",
-    "properties": {"utterance": {"type": "string"}},
-    "required": ["utterance"],
-    "additionalProperties": False,
-}
+# 발화 호출(§6-3, 스펙 2026-09-10 §3-5) — 평문 한 줄 또는 침묵 토큰. JSON 스키마는 폐기했다(스트리밍 불가).
+SPEAK_PASS = "<pass>"
+# GBNF: 출력이 '<'로 시작하면 센티널뿐이고, 평문은 개행 없는 한 줄이다.
+SPEAK_GRAMMAR = 'root ::= "<pass>" | [^<\\n] [^\\n]*'
+
+
+def is_speak_pass(text) -> bool:
+    """발화 전문(strip 뒤)이 침묵 토큰으로 시작하면 참 — 뒤에 잡음이 붙어도 앞부분만 본다. 빈 응답도 참."""
+    s = str(text or "").strip()
+    return not s or s.startswith(SPEAK_PASS)
 
 _OBSERVE_SYSTEM = (
     "[화면 분석기]\n"
