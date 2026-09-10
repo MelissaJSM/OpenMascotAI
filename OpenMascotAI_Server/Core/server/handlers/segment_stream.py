@@ -5,8 +5,12 @@
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import logging
+import queue
 import re
+import threading
 import time
+from dataclasses import dataclass, field
+from typing import Optional
 
 from fastapi import WebSocket
 
@@ -14,6 +18,7 @@ import Core.ai.llm_handler as llm_handler
 import Core.ai.memory as memory
 import Core.runtime.server_config as server_config
 from Core.ai.emotion_analyzer import analyze_emotion
+from Core.ai.sentence_splitter import SentenceSplitter
 from Core.ai.tts_client import text_to_speech
 from Core.server.audio_store import store_wav
 
@@ -25,9 +30,9 @@ CANCELLED_LOG_MARKER = memory.CANCELLED_MARKER_PREFIX + " 재생 중단 — 이�
 
 
 class SegmentEmitter:
-    """한 턴(turn_id)의 문장 방출기 — 일반 채팅·자비스·선톡 스트리밍이 공유한다 (게이트 스펙 §3-2).
+    """한 턴(turn_id)의 문장 방출기 — 일반 채팅·자비스·선톡 스트리밍이 공유한다 (2026-08-31 게이트 스펙 §3-2).
 
-    감정 정책(§5): 첫 방출 문장에서 analyze_emotion 1회 → 턴 전체의 TTS 참조·세그먼트 표기 고정.
+    감정 정책(2026-08-31 채팅 스트리밍 스펙 §5): 첫 방출 문장에서 analyze_emotion 1회 → 턴 전체의 TTS 참조·세그먼트 표기 고정.
     취소·전송 실패 시 False를 돌려주고(전송 실패는 cancel_ev도 세운다) 이후 emit은 no-op이 된다.
     source(chat|observe|notification)는 클라 원장이 배경 턴 승격 규칙을 고르는 근거다(스펙 2026-09-10 §4-2).
     """
@@ -79,3 +84,145 @@ class SegmentEmitter:
         self.emitted.append(sent_text)
         self.seq += 1
         return True
+
+
+@dataclass
+class StreamOutcome:
+    """stream_plain_turn의 결과 — 호출자(관찰·알림)가 기록·통계·no-op 프레임을 결정하는 재료."""
+    emitted: list = field(default_factory=list)   # 실제로 나간 문장
+    full_text: str = ""        # 방출 문장 이어붙임(방출 0건이면 "")
+    final_emo: str = "neutral"  # 전문 재분석 감정(전문 없으면 첫 문장 감정, 그것도 없으면 neutral)
+    cancelled: bool = False    # 외부 취소(새 chat·chat_cancel·WS 종료)
+    declined: bool = False     # 센티널로 끝남(프레임 0건)
+    timed_out: bool = False    # first/wall 마감 초과
+    error: Optional[Exception] = None
+    first_ms: Optional[float] = None   # 시작 → 첫 세그먼트 전송(ms). 방출 0건이면 None
+    total_ms: float = 0.0
+
+
+# 소비자가 큐를 살피는 주기 — 마감 판정과 취소 전파가 이 간격 안에서 이루어진다.
+_POLL_SEC = 0.1
+
+
+def _get(q: "queue.Queue", timeout: float):
+    try:
+        return q.get(timeout=timeout)
+    except queue.Empty:
+        return None
+
+
+async def stream_plain_turn(websocket: WebSocket, conn_key: str, sessions, turn, gen, *, source: str,
+                            holdback_sentinel: Optional[str] = None,
+                            first_deadline: float = 15.0, wall_deadline: float = 30.0,
+                            postprocess=None) -> StreamOutcome:
+    """평문 조각 제너레이터 → 문장 분리 → SegmentEmitter → chat_end (스펙 2026-09-10 §3-1).
+
+    - turn=(turn_id, cancel_ev)는 호출자가 sessions.begin으로 연 것. 종료 시 sessions.end.
+    - holdback_sentinel: 누적 앞 len(sentinel)자가 센티널이면 declined — 프레임을 하나도 보내지 않는다.
+      스트림이 그 길이 전에 끝나면 그대로 방출한다.
+    - first_deadline: 센티널 판정 또는 첫 세그먼트 전송까지. wall_deadline: 스트림 전체.
+      초과 시 cancel_ev를 세워 생성을 끊고, 방출분까지로 종결(timed_out=True).
+    - chat_end는 방출 1건 이상일 때만 보낸다. 방출 0건(declined·취소·타임아웃·오류·빈 전문)은 프레임을
+      보내지 않고 호출자가 should_speak=False 프레임으로 클라 잠금을 푼다.
+    - postprocess(sentence)->str: 문장별 정리 훅. 빈 문자열이 되면 그 문장은 방출하지 않는다.
+    """
+    turn_id, cancel_ev = turn
+    q: queue.Queue = queue.Queue()
+    started = time.perf_counter()
+
+    def producer():
+        splitter = SentenceSplitter()
+        held = ""
+        deciding = holdback_sentinel is not None
+        declined = False
+        err = None
+        try:
+            for piece in gen:
+                if deciding:
+                    held += piece
+                    if len(held.lstrip()) < len(holdback_sentinel):
+                        continue
+                    deciding = False
+                    if held.lstrip().startswith(holdback_sentinel):
+                        declined = True
+                        break
+                    piece = held
+                for s in splitter.feed(piece):
+                    q.put(("sent", s))
+                if cancel_ev.is_set():
+                    break
+            if deciding and held.strip():
+                # 센티널 길이 전에 끝난 짧은 한마디 — 그대로 방출
+                for s in splitter.feed(held):
+                    q.put(("sent", s))
+            if not declined:
+                tail = splitter.flush()
+                if tail:
+                    q.put(("sent", tail))
+        except Exception as e:
+            err = e
+        finally:
+            try:
+                gen.close()     # model_lock 해제 보장 (제너레이터 미소진 케이스)
+            except Exception as close_err:
+                logger.warning(f"⚠️ [BG-STREAM] 제너레이터 close 실패: {close_err}")
+            # done 센티널은 어떤 경우에도 반드시 들어가야 한다 — 소비자 영구 블록 방지
+            q.put(("done", (err, declined)))
+
+    threading.Thread(target=producer, daemon=True).start()
+
+    emitter = SegmentEmitter(websocket, turn_id, cancel_ev, source=source)
+    stream_err = None
+    declined = False
+    timed_out = False
+    try:
+        while True:
+            item = await asyncio.to_thread(_get, q, _POLL_SEC)
+            if item is None:
+                if not timed_out and not cancel_ev.is_set():
+                    elapsed = time.perf_counter() - started
+                    limit = first_deadline if emitter.seq == 0 else wall_deadline
+                    if elapsed >= limit:
+                        timed_out = True
+                        cancel_ev.set()       # 생성 중단 — done 센티널은 그래도 온다
+                continue
+            kind, val = item
+            if kind == "done":
+                stream_err, declined = val
+                break
+            if cancel_ev.is_set():
+                continue    # 취소·타임아웃 — done 센티널까지 큐만 비운다
+            sentence = postprocess(val) if postprocess is not None else val
+            if not sentence or not sentence.strip():
+                continue
+            await emitter.emit(sentence)
+    except BaseException:
+        cancel_ev.set()     # 오류·태스크 취소 — 프로듀서와 LLM 스트림도 같이 세운다
+        raise
+    finally:
+        sessions.end(conn_key, turn_id)
+
+    cancelled = cancel_ev.is_set() and not timed_out
+    full_text = " ".join(emitter.emitted)
+    final_emo = emitter.emo or "neutral"
+    if full_text:
+        try:
+            final_emo = await asyncio.to_thread(analyze_emotion, full_text)
+        except Exception as e:
+            logger.warning(f"⚠️ [BG-STREAM] 전문 감정 재분석 실패 — 첫 문장 감정 유지: {e}")
+        error = ("cancelled" if cancelled else "timeout" if timed_out
+                 else "" if stream_err is None else str(stream_err))
+        try:
+            await websocket.send_json({
+                "op": "chat_end", "turn_id": turn_id, "req_id": "", "source": source,
+                "llm_response": full_text, "emotion": final_emo,
+                "segments": emitter.seq, "error": error,
+            })
+        except Exception:
+            pass
+
+    total_ms = (time.perf_counter() - started) * 1000.0
+    first_ms = None if emitter.first_sent_at is None else (emitter.first_sent_at - started) * 1000.0
+    return StreamOutcome(emitted=list(emitter.emitted), full_text=full_text, final_emo=final_emo,
+                         cancelled=cancelled, declined=declined, timed_out=timed_out,
+                         error=stream_err, first_ms=first_ms, total_ms=total_ms)

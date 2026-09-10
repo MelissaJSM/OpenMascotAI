@@ -151,8 +151,8 @@ def test_queued_stale_chat_is_superseded_without_handler(monkeypatch):
     asyncio.run(go())
     assert ran == ["B"]
     ends = [f for f in ws.sent if f["op"] == "chat_end"]
-    assert ends == [{"op": "chat_end", "turn_id": "", "llm_response": "", "emotion": "",
-                     "segments": 0, "error": "superseded", "req_id": "ra"}]
+    assert ends == [{"op": "chat_end", "turn_id": "", "req_id": "ra", "source": "chat",
+                     "llm_response": "", "emotion": "", "segments": 0, "error": "superseded"}]
 
 
 def test_run_connection_cancels_bg_session_on_socket_death(monkeypatch):

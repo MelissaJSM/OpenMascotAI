@@ -28,8 +28,8 @@ async def send_chat_superseded(ws: WebSocket, req_id: str = "", error: str = "su
     """무방출 종결 프레임 — chat 1건 = 종결 프레임 1건 회계(스트리밍 스펙 §4)를 지킨다.
     선점(superseded)·취소(cancelled)·정상 무방출("")에 공통."""
     try:
-        await ws.send_json({"op": "chat_end", "turn_id": "", "llm_response": "", "emotion": "",
-                            "segments": 0, "error": error, "req_id": req_id})
+        await ws.send_json({"op": "chat_end", "turn_id": "", "req_id": req_id, "source": "chat",
+                            "llm_response": "", "emotion": "", "segments": 0, "error": error})
     except Exception:
         pass
 

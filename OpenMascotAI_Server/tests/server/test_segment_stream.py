@@ -1,0 +1,197 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# tests/server/test_segment_stream.py
+# stream_plain_turn(스펙 2026-09-10 §3-1) — 문장 방출·센티널 홀드백·취소·이중 타임아웃·후처리·종결 프레임.
+# ──────────────────────────────────────────────────────────────────────────────
+import asyncio
+import threading
+import time
+from types import SimpleNamespace
+
+import pytest
+
+import Core.runtime.server_config as server_config
+import Core.server.handlers.segment_stream as ss
+from Core.server.stream_session import bg_sessions
+
+
+class FakeWebSocket:
+    def __init__(self):
+        self.sent = []
+        self.url = SimpleNamespace(hostname="localhost")
+
+    async def send_json(self, obj):
+        self.sent.append(obj)
+
+    def frames(self, op):
+        return [f for f in self.sent if f.get("op") == op]
+
+
+@pytest.fixture
+def env(monkeypatch):
+    monkeypatch.setattr(server_config.TTS, "TTS_MODE", 1)
+    emotions = []
+    queue = ["happy", "sad"]
+
+    def fake_emotion(text):
+        emotions.append(text)
+        return queue[min(len(emotions) - 1, len(queue) - 1)]
+
+    monkeypatch.setattr(ss, "analyze_emotion", fake_emotion)
+    tts = []
+    monkeypatch.setattr(ss, "text_to_speech", lambda t, e: tts.append((t, e)) or b"WAV")
+    monkeypatch.setattr(ss, "store_wav", lambda b, h: ("seg.wav", "http://x/seg.wav"))
+    yield SimpleNamespace(emotions=emotions, tts=tts)
+    bg_sessions.cancel("c1")
+
+
+def _gen(pieces, cancel=None):
+    """조각 목록을 흘리는 가짜 LLM 스트림. threading.Event 항목은 세트될 때까지 대기(취소·타임아웃 시험용),
+    Exception 항목은 그 자리에서 raise, float 항목은 그만큼 sleep."""
+    def gen():
+        for p in pieces:
+            if cancel is not None and cancel.is_set():
+                return
+            if isinstance(p, Exception):
+                raise p
+            if isinstance(p, threading.Event):
+                p.wait(5)
+                continue
+            if isinstance(p, float):
+                time.sleep(p)
+                continue
+            yield p
+    return gen()
+
+
+def _run(ws, pieces, *, source="observe", sentinel=None, first=15.0, wall=30.0,
+         postprocess=None, during=None):
+    turn = bg_sessions.begin("c1")
+    cancel = turn[1]
+
+    async def go():
+        task = asyncio.create_task(ss.stream_plain_turn(
+            ws, "c1", bg_sessions, turn, _gen(pieces, cancel), source=source,
+            holdback_sentinel=sentinel, first_deadline=first, wall_deadline=wall,
+            postprocess=postprocess))
+        if during:
+            await during(cancel)
+        return await task
+    return asyncio.run(go())
+
+
+def test_two_sentences_emit_segments_and_end(env):
+    ws = FakeWebSocket()
+    out = _run(ws, ["첫 문장입니다! ", "둘째 문장입니다."])
+    segs = ws.frames("chat_segment")
+    assert [s["seq"] for s in segs] == [0, 1]
+    assert [s["text"] for s in segs] == ["첫 문장입니다!", "둘째 문장입니다."]
+    assert all(s["source"] == "observe" and s["req_id"] == "" for s in segs)
+    assert all(s["emotion"] == "happy" for s in segs)          # 첫 문장 감정 고정
+    end = ws.frames("chat_end")[0]
+    assert end["source"] == "observe" and end["segments"] == 2 and end["error"] == ""
+    assert end["emotion"] == "sad"                              # 전문 재분석
+    assert end["llm_response"] == "첫 문장입니다! 둘째 문장입니다."
+    assert out.emitted == ["첫 문장입니다!", "둘째 문장입니다."]
+    assert out.full_text == "첫 문장입니다! 둘째 문장입니다." and out.final_emo == "sad"
+    assert not out.cancelled and not out.declined and not out.timed_out and out.error is None
+    assert out.first_ms is not None and out.first_ms >= 0
+    assert bg_sessions.cancel("c1") is False                    # 세션이 정리됐다
+
+
+def test_sentinel_declines_without_frames(env):
+    ws = FakeWebSocket()
+    out = _run(ws, ["<pa", "ss>"], sentinel="<pass>")
+    assert ws.sent == [] and out.declined and out.emitted == []
+
+
+def test_sentinel_with_trailing_noise_still_declines(env):
+    ws = FakeWebSocket()
+    out = _run(ws, ["<pass>.", " 더 있음"], sentinel="<pass>")
+    assert ws.sent == [] and out.declined
+
+
+def test_non_sentinel_angle_start_is_emitted(env):
+    ws = FakeWebSocket()
+    out = _run(ws, ["<par", "ty> 가자!"], sentinel="<pass>")
+    assert [s["text"] for s in ws.frames("chat_segment")] == ["<party> 가자!"]
+    assert not out.declined
+
+
+def test_short_utterance_under_sentinel_length_is_emitted(env):
+    ws = FakeWebSocket()
+    out = _run(ws, ["응."], sentinel="<pass>")
+    assert [s["text"] for s in ws.frames("chat_segment")] == ["응."]
+    assert out.emitted == ["응."] and not out.declined
+
+
+def test_cancel_after_first_sentence_ends_with_cancelled(env):
+    gate = threading.Event()
+    ws = FakeWebSocket()
+
+    async def during(cancel):
+        while not ws.frames("chat_segment"):
+            await asyncio.sleep(0.01)
+        cancel.set()
+        gate.set()
+
+    out = _run(ws, ["첫 문장. ", gate, "둘째 문장."], during=during)
+    end = ws.frames("chat_end")[0]
+    assert end["error"] == "cancelled" and end["segments"] == 1
+    assert out.cancelled and out.emitted == ["첫 문장."] and out.full_text == "첫 문장."
+
+
+def test_cancel_before_any_sentence_sends_nothing(env):
+    gate = threading.Event()
+    ws = FakeWebSocket()
+
+    async def during(cancel):
+        await asyncio.sleep(0.05)
+        cancel.set()
+        gate.set()
+
+    out = _run(ws, [gate, "늦은 문장."], during=during)
+    assert ws.sent == [] and out.cancelled and out.emitted == []
+
+
+def test_first_deadline_before_any_sentence(env):
+    ws = FakeWebSocket()
+    out = _run(ws, [0.6, "늦은 문장."], first=0.2, wall=5.0)
+    assert ws.sent == [] and out.timed_out and not out.cancelled and out.emitted == []
+
+
+def test_wall_deadline_after_first_sentence(env):
+    ws = FakeWebSocket()
+    out = _run(ws, ["첫 문장. ", 0.6, "둘째 문장."], first=5.0, wall=0.3)
+    end = ws.frames("chat_end")[0]
+    assert end["error"] == "timeout" and end["segments"] == 1
+    assert out.timed_out and out.emitted == ["첫 문장."]
+
+
+def test_postprocess_can_clean_or_drop_sentence(env):
+    ws = FakeWebSocket()
+    out = _run(ws, ["Lucia: 안녕! ", "삭제할 문장."],
+               postprocess=lambda s: "" if "삭제" in s else s.replace("Lucia:", "").strip())
+    assert [s["text"] for s in ws.frames("chat_segment")] == ["안녕!"]
+    assert out.full_text == "안녕!"
+
+
+def test_stream_error_after_first_sentence_reports_error(env):
+    ws = FakeWebSocket()
+    out = _run(ws, ["첫 문장. ", RuntimeError("boom")])
+    end = ws.frames("chat_end")[0]
+    assert end["error"] == "boom" and end["segments"] == 1
+    assert isinstance(out.error, RuntimeError) and out.emitted == ["첫 문장."]
+
+
+def test_stream_error_before_any_sentence_sends_nothing(env):
+    ws = FakeWebSocket()
+    out = _run(ws, [RuntimeError("boom")])
+    assert ws.sent == [] and isinstance(out.error, RuntimeError) and out.emitted == []
+
+
+def test_tts_off_sends_text_only(env, monkeypatch):
+    monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)
+    ws = FakeWebSocket()
+    _run(ws, ["소리 없는 문장."])
+    seg = ws.frames("chat_segment")[0]
+    assert seg["audio_filename"] == "" and seg["tts_enabled"] is False and env.tts == []

@@ -3,7 +3,7 @@
 # 자율 웹 검색 실측 배터리 (스펙 2026-09-02 §7).
 #
 # 사용법(서버 루트에서, llama-server가 DB 설정대로 떠 있어야 한다.
-#        TTS_MODE != 0이면 TTS 서버(GPT-SoVITS)도 함께 떠 있어야 한다 — _SegmentEmitter.emit이
+#        TTS_MODE != 0이면 TTS 서버(GPT-SoVITS)도 함께 떠 있어야 한다 — SegmentEmitter.emit(segment_stream)이
 #        세그먼트마다 음성을 합성하므로, TTS를 끄면 first_audio는 '첫 소리'가 아니라
 #        '첫 세그먼트 프레임' 시각을 재는 값이 된다):
 #   venv/Scripts/python -m devtools.eval.web_autosearch_battery --mode chat   --character lucia
