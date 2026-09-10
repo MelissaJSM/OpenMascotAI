@@ -41,7 +41,9 @@ namespace OpenMascotAI.Server
         {
             if (IsIntroScene()) return;
 
-            var verdict = _ledger.Judge(seg.turn_id, seg.seq, seg.req_id, Time.realtimeSinceStartup, seg.source, _hasActiveAnswer);
+            // busy = 기존 OnObserveResult 무시 조건과 동일(업로드 중 포함) — 캡처 첨부 업로드 중(Register 전) 도착한 선톡도 승격하지 않는다
+            var verdict = _ledger.Judge(seg.turn_id, seg.seq, seg.req_id, Time.realtimeSinceStartup, seg.source,
+                busy: _hasActiveAnswer || _isWaitingForChatResult);
             if (verdict == SegmentVerdict.Stale)
             {
                 // 취소·선점된 턴의 늦은 프레임(스펙 §3-2), 또는 채팅 대기·재생 중에 도착한 선톡(스펙 2026-09-10 §4-2)
@@ -95,7 +97,7 @@ namespace OpenMascotAI.Server
                 if (background)
                 {
                     // 승격되지 않은(채팅 대기·재생 중이라 무시된) 선톡의 종결 — pending은 건드리지 않는다
-                    DebugLog.Verbose($"[Stream] 선톡 종결 무시 (source={end.source}, segments={end.segments}, error={end.error})");
+                    DebugLog.Verbose($"[Stream] 선톡 종결 무시 (turn={end.turn_id}, source={end.source}, segments={end.segments}, error={end.error})");
                     return;
                 }
                 // 내 재생 턴이 아닌 종결 — 해당 chat의 대기 자격만 지운다.

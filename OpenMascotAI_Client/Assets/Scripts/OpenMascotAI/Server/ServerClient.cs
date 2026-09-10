@@ -336,12 +336,8 @@ namespace OpenMascotAI.Server
             _panelManager.ResponseTextEnd(true);
             SetLive2DIdle();
             
-            // 강제 중단 시 관찰/알림 타임아웃 코루틴 정리
-            if (_observeTimeoutCo != null)
-            {
-                StopCoroutine(_observeTimeoutCo);
-                _observeTimeoutCo = null;
-            }
+            // 강제 중단 시 관찰/알림 타임아웃 코루틴 정리 + 관찰 잠금 해제
+            ReleaseObserveBusy();
 
             // 자비스: 확인 패널 닫기 + 대기 중 도구 호출 superseded (스펙 충돌 #7)
             GameManager.Instance?.JarvisHost?.CancelPending("superseded");
@@ -353,7 +349,6 @@ namespace OpenMascotAI.Server
             // (chat_end superseded/cancelled·error)을 반드시 보내므로 그때 지운다 (스펙 2026-09-02 §2)
             _hasActiveAnswer = false;
             IsUserTyping = false;
-            _isObservingBusy = false;
             _ledger.CancelCurrentTurn();
         }
 

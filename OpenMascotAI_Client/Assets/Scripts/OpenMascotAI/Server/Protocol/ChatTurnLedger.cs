@@ -8,7 +8,7 @@ namespace OpenMascotAI.Server.Protocol
     {
         /// <summary>진행 중 턴의 후속 세그먼트.</summary>
         Accept,
-        /// <summary>대기 중 chat의 첫 세그먼트(seq 0) — 새 턴으로 승격, 해당 req_id 자격 소모.</summary>
+        /// <summary>대기 중 chat의 첫 세그먼트(seq 0) — 새 턴으로 승격, 해당 req_id 자격 소모(선톡 배경 턴은 자격을 소모하지 않음).</summary>
         Promote,
         /// <summary>낡은 턴(취소·선점된 턴)의 프레임 — 무시.</summary>
         Stale,
