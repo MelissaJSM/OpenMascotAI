@@ -1,6 +1,6 @@
 # 선톡(리얼톡 발화·알림 반응) 문장 단위 스트리밍 (2026-09-10)
 
-> **구현 완료 2026-09-10** (브랜치 feature/bg-utterance-streaming, 서버 tests 2092, 클라 EditMode 1699/1700(실패 1건은 기존 `OrtUnityEnvTest.GetOrtLibPathExists`), 빌드 OK). 남은 것 = §6 수동 실측 7항목 + SPEAK_GRAMMAR llama-server 프로브(서버 미가동으로 미실행; 400이면 grammar=None 폴백).
+> **구현 완료 2026-09-10** (브랜치 feature/bg-utterance-streaming, 서버 tests 2092, 클라 EditMode 1699/1700(실패 1건은 기존 `OrtUnityEnvTest.GetOrtLibPathExists`), 빌드 OK). 남은 것 = §6 수동 실측 7항목 + SPEAK_GRAMMAR 프로브는 **실서버 OK(2026-09-10, b10xxx Gemma 31B: 평문 1.4s·`<pass>` 0.5s·`"<pass>"`도 관용 판정)**.
 
 ## 1. 배경과 목표
 
