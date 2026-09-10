@@ -4,12 +4,17 @@
 # OpenRouter·Groq·사용자 정의(Ollama·LM Studio 등).
 #   · 로컬 전용 필드(id_slot·lora·grammar·chat_template_kwargs·stop)를 걷어낸다.
 #   · json_schema(최상위) → response_format 사다리: json_schema(strict) → json_object+지시 → 지시만.
-#     400을 받으면 한 단계 내리고 프로세스 수명 플래그(_schema_rung)를 세운다 — 스키마는 변환된
-#     페이로드(response_format)에서 되찾으므로 재시도는 무상태다.
+#     response_format을 문제 삼는 400을 받으면 한 단계 내리고 인스턴스 플래그(_schema_rung)를 세운다 —
+#     스키마는 변환된 페이로드(response_format)에서 되찾으므로 재시도는 무상태다. 다른 400(컨텍스트
+#     초과·이미지 거부 등)은 사다리를 건드리지 않는다 — 오류 본문의 param/code/message로 분기한다.
+#   · 추론 모델 프로필: max_tokens·샘플링을 unsupported_parameter로 거부하면 max_completion_tokens로
+#     바꾸고 샘플링을 빼서 1회 재시도, 이후 요청도 같은 프로필. stream_options 거부도 같은 식.
 #   · max_tokens는 용도별 상한(API_MAX_TOKENS)으로 자른다 — 로컬의 동적 산정값(수천)은 과금 사고.
 #   · 샘플링은 항상 명시(temperature·top_p·presence·frequency). top_k·min_p·repeat_penalty는 안 보낸다.
 #   · 스트리밍이면 stream_options.include_usage로 usage를 받는다(llm_handler가 로그).
+#   · 사다리·프로필은 인스턴스 상태 — registry가 프리셋/모델 변경 때 새 인스턴스를 주므로 자연히 초기화.
 # ──────────────────────────────────────────────────────────────────────────────
+import json
 import time
 from typing import List, Optional
 
@@ -28,17 +33,12 @@ API_MAX_TOKENS = {PURPOSE_CHAT: 1024, PURPOSE_JARVIS: 1024, PURPOSE_OBSERVE: 512
                   PURPOSE_OBSERVE_SPEAK: 256, PURPOSE_OBSERVE_LOOKUP: 128,
                   PURPOSE_NOTIFICATION: 512, PURPOSE_MEMORY: 1024}
 _LOCAL_ONLY_KEYS = ("chat_template_kwargs", "stop", "id_slot", "lora", "grammar", "json_schema")
+_SAMPLING_KEYS = ("temperature", "top_p", "presence_penalty", "frequency_penalty")
+_REASONING_PARAMS = frozenset(("max_tokens",) + _SAMPLING_KEYS)
 _SCHEMA_NAMES = {PURPOSE_OBSERVE: "observe", PURPOSE_OBSERVE_LOOKUP: "lookup", PURPOSE_MEMORY: "memory"}
+_SCHEMA_ERROR_WORDS = ("response_format", "json_schema", "schema")
 HEALTH_TIMEOUT = 5.0
 _NO_BASE_URL_DETAIL = "base_url 없음 — 사용자 정의 프리셋은 주소가 필요합니다"
-
-# 구조화 출력 사다리 단계(프로세스 수명): 0=json_schema strict, 1=json_object+지시, 2=지시만
-_schema_rung = 0
-
-
-def reset_schema_rung() -> None:
-    global _schema_rung
-    _schema_rung = 0
 
 
 def _schema_instruction(schema: dict) -> str:
@@ -65,6 +65,46 @@ def _float_setting(value, default: float) -> float:
         return default
 
 
+def _parse_error(err: Exception) -> dict:
+    """OpenAI식 오류 본문 {"error": {"code","param","message"}} → 세 문자열(없거나 JSON이 아니면 빈 문자열).
+    _post_checked가 닫기 전에 본문을 읽어 캐시하므로 err.response.text를 읽을 수 있다."""
+    empty = {"code": "", "param": "", "message": ""}
+    resp = getattr(err, "response", None)
+    try:
+        text = resp.text if resp is not None else ""
+        body = json.loads(text) if text else None
+    except Exception:
+        return empty
+    if not isinstance(body, dict):
+        return empty
+    inner = body.get("error")
+    if not isinstance(inner, dict):
+        return empty
+    return {k: str(inner.get(k) or "") for k in empty}
+
+
+def _is_schema_error(info: dict) -> bool:
+    if info["param"].startswith("response_format"):
+        return True
+    msg = info["message"].lower()
+    return any(w in msg for w in _SCHEMA_ERROR_WORDS)
+
+
+def _unsupported_param(info: dict) -> str:
+    """unsupported_parameter 오류가 가리키는 파라미터명(없으면 빈 문자열)."""
+    param = info["param"]
+    if info["code"] == "unsupported_parameter" and param:
+        return param
+    msg = info["message"].lower()
+    if "unsupported" in msg:
+        if param:
+            return param
+        for name in tuple(_REASONING_PARAMS) + ("stream_options",):
+            if name in msg:
+                return name
+    return ""
+
+
 class OpenAICompatProvider(LlmProvider):
     name = "openai_compat"
     capabilities = CAPS
@@ -74,6 +114,12 @@ class OpenAICompatProvider(LlmProvider):
         self.base_url = presets.base_url_for(preset, base_url)
         self.model = model
         self._context_tokens = int(context_tokens)
+        # 구조화 출력 사다리 단계: 0=json_schema strict, 1=json_object+지시, 2=지시만
+        self._schema_rung = 0
+        # 추론 모델 프로필: max_completion_tokens 사용·샘플링 생략
+        self._reasoning_profile = False
+        # stream_options를 거부하는 서버(구형 호환 서버)
+        self._no_stream_options = False
 
     # ── 주소·인증 ────────────────────────────────────────────────────────────
     def chat_url(self) -> str:
@@ -97,6 +143,17 @@ class OpenAICompatProvider(LlmProvider):
         return self._context_tokens
 
     # ── 페이로드 ─────────────────────────────────────────────────────────────
+    def _apply_profile(self, out: dict) -> dict:
+        """프로필 플래그를 페이로드에 반영(제자리 수정 후 반환) — transform과 재시도가 같은 규칙을 쓴다."""
+        if self._reasoning_profile:
+            if "max_tokens" in out:
+                out["max_completion_tokens"] = out.pop("max_tokens")
+            for k in _SAMPLING_KEYS:
+                out.pop(k, None)
+        if self._no_stream_options:
+            out.pop("stream_options", None)
+        return out
+
     def transform_payload(self, payload: dict, purpose: str) -> dict:
         import Core.runtime.server_config as server_config
         out = {k: v for k, v in payload.items() if k not in _LOCAL_ONLY_KEYS}
@@ -112,36 +169,51 @@ class OpenAICompatProvider(LlmProvider):
         schema = payload.get("json_schema")
         if schema:
             name = _SCHEMA_NAMES.get(purpose, "output")
-            if _schema_rung == 0:
+            if self._schema_rung == 0:
                 out["response_format"] = {"type": "json_schema",
                                           "json_schema": {"name": name, "schema": schema, "strict": True}}
             else:
                 out["messages"] = _append_system_instruction(out["messages"], _schema_instruction(schema))
-                if _schema_rung == 1:
+                if self._schema_rung == 1:
                     out["response_format"] = {"type": "json_object"}
-        return out
+        return self._apply_profile(out)
 
     def retry_payload(self, err: Exception, payload: dict) -> Optional[dict]:
-        """response_format을 실은 요청이 400이면 한 단계 내려 재시도(사다리, 프로세스 수명 플래그)."""
-        global _schema_rung
+        """400의 오류 본문(param/code/message)으로 분기해 1회 재시도할 페이로드를 만든다.
+        · response_format을 문제 삼으면 사다리를 한 단계 내린다(인스턴스 플래그).
+        · max_tokens/샘플링을 unsupported_parameter로 거부하면 추론 모델 프로필을 켠다.
+        · stream_options 거부면 빼고 재시도. 그 외(컨텍스트 초과 등)는 None — 상태를 건드리지 않는다."""
         if not isinstance(err, requests.HTTPError):
             return None
         if getattr(getattr(err, "response", None), "status_code", None) != 400:
             return None
+        info = _parse_error(err)
+        param = _unsupported_param(info)
+        if param in _REASONING_PARAMS:
+            if not self._reasoning_profile:
+                self._reasoning_profile = True
+                print(f"⚠️ API가 {param}을(를) 지원하지 않음 — 추론 모델 프로필로 전환"
+                      "(max_completion_tokens·샘플링 생략, 이후 요청도 같은 프로필)")
+            return self._apply_profile(dict(payload))
+        if param == "stream_options":
+            if not self._no_stream_options:
+                self._no_stream_options = True
+                print("⚠️ API가 stream_options를 지원하지 않음 — 빼고 재시도(이후 요청도 생략)")
+            return self._apply_profile(dict(payload))
         fmt = payload.get("response_format")
-        if not isinstance(fmt, dict):
+        if not isinstance(fmt, dict) or not _is_schema_error(info):
             return None
         retry = dict(payload)
         if fmt.get("type") == "json_schema":
             schema = (fmt.get("json_schema") or {}).get("schema") or {}
             retry["messages"] = _append_system_instruction(retry["messages"], _schema_instruction(schema))
             retry["response_format"] = {"type": "json_object"}
-            _schema_rung = max(_schema_rung, 1)
+            self._schema_rung = max(self._schema_rung, 1)
             print("⚠️ API가 json_schema를 거부 — json_object + 프롬프트 지시로 재시도(이후 요청도 같은 단계)")
             return retry
         if fmt.get("type") == "json_object":
             retry.pop("response_format", None)
-            _schema_rung = max(_schema_rung, 2)
+            self._schema_rung = max(self._schema_rung, 2)
             print("⚠️ API가 json_object도 거부 — 프롬프트 지시만으로 재시도(이후 요청도 같은 단계)")
             return retry
         return None
@@ -173,5 +245,9 @@ class OpenAICompatProvider(LlmProvider):
             raise PermissionError(f"API 키 거부(HTTP {r.status_code})")
         if r.status_code != 200:
             raise RuntimeError(f"HTTP {r.status_code}")
-        data = r.json().get("data") or []
+        try:
+            body = r.json()
+        except Exception:
+            raise RuntimeError("응답이 JSON이 아닙니다 — base_url을 확인하세요")
+        data = (body.get("data") if isinstance(body, dict) else None) or []
         return sorted(str(m.get("id")) for m in data if isinstance(m, dict) and m.get("id"))

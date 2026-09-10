@@ -1,5 +1,8 @@
 # tests/ai/test_providers_openai_compat.py
-"""OpenAI 호환 어댑터(스펙 §5) — 빠지는 필드·response_format 사다리·max_tokens 상한·샘플링·헬스."""
+"""OpenAI 호환 어댑터(스펙 §5) — 빠지는 필드·response_format 사다리(오류 본문 분기)·추론 모델 프로필·
+max_tokens 상한·샘플링·헬스·모델 목록."""
+import json
+
 import pytest
 import requests
 
@@ -9,14 +12,11 @@ from Core.ai.providers.openai_compat import OpenAICompatProvider
 
 
 @pytest.fixture(autouse=True)
-def _reset(monkeypatch):
-    openai_compat.reset_schema_rung()
+def _sampling(monkeypatch):
     monkeypatch.setattr(server_config.LLM, "TEMPERATURE", "0.7")
     monkeypatch.setattr(server_config.LLM, "TOP_P", "0.9")
     monkeypatch.setattr(server_config.LLM, "PRESENCE_PENALTY", "0.1")
     monkeypatch.setattr(server_config.LLM, "FREQUENCY_PENALTY", "0.2")
-    yield
-    openai_compat.reset_schema_rung()
 
 
 def _p():
@@ -30,6 +30,11 @@ def _local_payload(**over):
          "stop": ["<eos>"], "id_slot": 0, "lora": [{"id": 0, "scale": 0.0}], "grammar": "root ::= x"}
     p.update(over)
     return p
+
+
+SCHEMA = {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}
+SCHEMA_400 = {"error": {"param": "response_format", "code": "invalid_request_error",
+                        "message": "Invalid schema for response_format 'observe'"}}
 
 
 def test_drops_local_only_fields_and_sets_model():
@@ -64,43 +69,125 @@ def test_sampling_is_always_explicit():
 
 
 def test_json_schema_moves_to_response_format_strict():
-    schema = {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}
-    out = _p().transform_payload(_local_payload(json_schema=schema), base.PURPOSE_MEMORY)
+    out = _p().transform_payload(_local_payload(json_schema=SCHEMA), base.PURPOSE_MEMORY)
     assert out["response_format"] == {"type": "json_schema",
-                                      "json_schema": {"name": "memory", "schema": schema, "strict": True}}
+                                      "json_schema": {"name": "memory", "schema": SCHEMA, "strict": True}}
 
 
-def _http400(payload_had):
+def _http400(body=None):
+    """HTTP 400 HTTPError. body(dict)를 주면 JSON 본문으로 실어 err.response.text로 읽힌다."""
     r = requests.Response()
     r.status_code = 400
+    if isinstance(body, dict):
+        r._content = json.dumps(body).encode()
+    elif isinstance(body, (str, bytes)):
+        r._content = body.encode() if isinstance(body, str) else body
     return requests.HTTPError("400", response=r)
 
 
+# ── response_format 사다리 ───────────────────────────────────────────────────────────────────
+
 def test_retry_ladder_json_schema_to_json_object_to_prompt():
-    p = _p()
-    schema = {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}
-    first = p.transform_payload(_local_payload(json_schema=schema), base.PURPOSE_OBSERVE)
-    second = p.retry_payload(_http400(first), first)
+    p = _p()                                     # 한 인스턴스로 transform→retry→retry→transform
+    first = p.transform_payload(_local_payload(json_schema=SCHEMA), base.PURPOSE_OBSERVE)
+    second = p.retry_payload(_http400(SCHEMA_400), first)
     assert second["response_format"] == {"type": "json_object"}
     assert second["messages"][0]["content"].endswith('JSON 객체만 출력한다. 키: a')
-    assert openai_compat._schema_rung == 1
-    third = p.retry_payload(_http400(second), second)
+    assert p._schema_rung == 1
+    third = p.retry_payload(_http400(SCHEMA_400), second)
     assert "response_format" not in third
     assert third["messages"][0]["content"].endswith('JSON 객체만 출력한다. 키: a')
-    assert openai_compat._schema_rung == 2
-    assert p.retry_payload(_http400(third), third) is None     # 더 내려갈 단계 없음
+    assert p._schema_rung == 2
+    assert p.retry_payload(_http400(SCHEMA_400), third) is None     # 더 내려갈 단계 없음
     # 이후 요청은 처음부터 rung 2로 나간다
-    later = p.transform_payload(_local_payload(json_schema=schema), base.PURPOSE_OBSERVE)
+    later = p.transform_payload(_local_payload(json_schema=SCHEMA), base.PURPOSE_OBSERVE)
     assert "response_format" not in later and "JSON 객체만 출력한다" in later["messages"][0]["content"]
+    # 새 인스턴스(프리셋/모델 변경 시 registry가 만든다)는 사다리가 처음부터
+    assert _p()._schema_rung == 0
+    assert "response_format" in _p().transform_payload(_local_payload(json_schema=SCHEMA), base.PURPOSE_OBSERVE)
 
 
 def test_retry_ignores_non_400_and_requests_without_schema():
     p = _p()
     plain = p.transform_payload(_local_payload(), base.PURPOSE_CHAT)
-    assert p.retry_payload(_http400(plain), plain) is None
+    assert p.retry_payload(_http400(SCHEMA_400), plain) is None
     r = requests.Response(); r.status_code = 500
     withfmt = p.transform_payload(_local_payload(json_schema={"type": "object"}), base.PURPOSE_MEMORY)
     assert p.retry_payload(requests.HTTPError("500", response=r), withfmt) is None
+    assert p._schema_rung == 0
+
+
+def test_unrelated_400_does_not_step_schema_ladder():
+    """컨텍스트 초과 같은 400은 response_format 탓이 아니다 — 사다리를 내리지 않는다."""
+    p = _p()
+    first = p.transform_payload(_local_payload(json_schema=SCHEMA), base.PURPOSE_OBSERVE)
+    err = _http400({"error": {"code": "context_length_exceeded", "param": "messages",
+                              "message": "This model's maximum context length is 128000 tokens"}})
+    assert p.retry_payload(err, first) is None
+    assert p._schema_rung == 0
+    assert "response_format" in p.transform_payload(_local_payload(json_schema=SCHEMA), base.PURPOSE_OBSERVE)
+
+
+def test_schema_error_matched_by_message_without_param():
+    p = _p()
+    first = p.transform_payload(_local_payload(json_schema=SCHEMA), base.PURPOSE_OBSERVE)
+    err = _http400({"error": {"message": "Invalid schema for response_format"}})
+    second = p.retry_payload(err, first)
+    assert second is not None and second["response_format"] == {"type": "json_object"}
+    assert p._schema_rung == 1
+
+
+def test_non_json_400_body_is_conservative():
+    p = _p()
+    first = p.transform_payload(_local_payload(json_schema=SCHEMA), base.PURPOSE_OBSERVE)
+    assert p.retry_payload(_http400("<html>Bad Request</html>"), first) is None
+    assert p.retry_payload(_http400(), first) is None                  # 본문 없음
+    assert p._schema_rung == 0
+
+
+# ── 추론 모델 프로필 ─────────────────────────────────────────────────────────────────────────
+
+def test_unsupported_max_tokens_switches_to_reasoning_profile():
+    p = _p()
+    first = p.transform_payload(_local_payload(json_schema=SCHEMA), base.PURPOSE_CHAT)
+    err = _http400({"error": {"code": "unsupported_parameter", "param": "max_tokens",
+                              "message": "Unsupported parameter: 'max_tokens' is not supported with this model. "
+                                         "Use 'max_completion_tokens' instead."}})
+    retry = p.retry_payload(err, first)
+    assert retry["max_completion_tokens"] == 1024 and "max_tokens" not in retry
+    for k in ("temperature", "top_p", "presence_penalty", "frequency_penalty"):
+        assert k not in retry
+    assert retry["response_format"] == first["response_format"]        # 사다리는 그대로
+    assert p._schema_rung == 0
+    # 이후 요청도 같은 프로필
+    later = p.transform_payload(_local_payload(stream=True), base.PURPOSE_OBSERVE)
+    assert later["max_completion_tokens"] == 512 and "max_tokens" not in later
+    assert not any(k in later for k in ("temperature", "top_p", "presence_penalty", "frequency_penalty"))
+    assert later["stream_options"] == {"include_usage": True}           # 프로필과 무관
+
+
+def test_unsupported_temperature_by_message_switches_profile():
+    """o-시리즈 실제 메시지 형태(code=unsupported_value·param=temperature)도 프로필로 잡는다."""
+    p = _p()
+    first = p.transform_payload(_local_payload(), base.PURPOSE_CHAT)
+    err = _http400({"error": {"code": "unsupported_value", "param": "temperature",
+                              "message": "Unsupported value: 'temperature' does not support 0.7 with this model."}})
+    retry = p.retry_payload(err, first)
+    assert retry is not None and "temperature" not in retry and "max_completion_tokens" in retry
+    assert p._reasoning_profile is True
+
+
+def test_unsupported_stream_options_is_dropped_and_not_sent_again():
+    p = _p()
+    first = p.transform_payload(_local_payload(stream=True), base.PURPOSE_CHAT)
+    assert "stream_options" in first
+    err = _http400({"error": {"code": "unsupported_parameter", "param": "stream_options",
+                              "message": "Unrecognized request argument supplied: stream_options"}})
+    retry = p.retry_payload(err, first)
+    assert retry is not None and "stream_options" not in retry
+    assert retry["max_tokens"] == 1024 and "temperature" in retry        # 추론 프로필은 켜지지 않음
+    later = p.transform_payload(_local_payload(stream=True), base.PURPOSE_CHAT)
+    assert "stream_options" not in later
 
 
 def test_stream_requests_usage():
@@ -109,11 +196,17 @@ def test_stream_requests_usage():
     assert "stream_options" not in _p().transform_payload(_local_payload(), base.PURPOSE_CHAT)
 
 
+# ── 헬스·모델 목록 ──────────────────────────────────────────────────────────────────────────
+
 class _Resp:
-    def __init__(self, code, payload=None):
+    def __init__(self, code, payload=None, raw=None):
         self.status_code = code
         self._payload = payload or {}
-    def json(self): return self._payload
+        self._raw = raw
+    def json(self):
+        if self._raw is not None:
+            return json.loads(self._raw)
+        return self._payload
 
 
 def test_health_ok_unauthorized_down(monkeypatch):
@@ -156,3 +249,15 @@ def test_list_models(monkeypatch):
     monkeypatch.setattr(openai_compat.requests, "get",
                         lambda url, headers, timeout: _Resp(200, {"data": [{"id": "b"}, {"id": "a"}]}))
     assert _p().list_models() == ["a", "b"]
+
+
+def test_list_models_non_json_body_raises_hint(monkeypatch):
+    """잘못된 base_url(HTML 200 등)이면 JSON 파싱 실패를 base_url 힌트로 바꾼다."""
+    from Core.runtime import secrets
+    monkeypatch.setattr(secrets, "get_api_key", lambda preset: "k")
+    monkeypatch.setattr(openai_compat.requests, "get",
+                        lambda url, headers, timeout: _Resp(200, raw="<html>welcome</html>"))
+    with pytest.raises(RuntimeError, match="JSON이 아닙니다"):
+        _p().list_models()
+    monkeypatch.setattr(openai_compat.requests, "get", lambda url, headers, timeout: _Resp(200, raw="[1, 2]"))
+    assert _p().list_models() == []                                     # dict가 아닌 JSON은 빈 목록
