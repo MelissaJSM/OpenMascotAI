@@ -148,3 +148,53 @@ def test_asr_decides_own_backend_when_llm_decision_missing(monkeypatch, tmp_path
         assert spawned["name"] == "asr" and spawned["program"] == "llama-server.exe"
         assert seen["csv"] == "0"          # ASR_GPU_INDEX=-1이면 LLM.GPU_INDEX를 선호 GPU로 쓴다
     asyncio.run(go())
+
+
+def test_api_probe_runs_on_first_tick_then_every_60(monkeypatch):
+    async def go():
+        _api(monkeypatch)
+        sup = await _sup()
+        calls = []
+        monkeypatch.setattr("Core.ai.providers.registry.active",
+                            lambda: SimpleNamespace(health=lambda: (calls.append(1) or {"status": "ok"})))
+        gen = sup._generation
+        for _ in range(61):
+            await sup._probe_llm_any(None, "http://unused", gen)
+        assert len(calls) == 2
+        assert sup.snapshot()["llm"] == "running" and sup.snapshot()["llm_backend"]["reason"] == ""
+    asyncio.run(go())
+
+
+def test_api_probe_unauthorized_sets_error_with_hint(monkeypatch):
+    async def go():
+        _api(monkeypatch)
+        sup = await _sup()
+        monkeypatch.setattr("Core.ai.providers.registry.active",
+                            lambda: SimpleNamespace(health=lambda: {"status": "unauthorized", "detail": "API 키 거부(HTTP 401)"}))
+        await sup._probe_llm_any(None, "http://unused", sup._generation)
+        assert sup.snapshot()["llm"] == "error"
+        assert sup.snapshot()["llm_backend"]["reason"] == "API 키 거부(HTTP 401)"
+    asyncio.run(go())
+
+
+def test_api_probe_ignores_stale_generation(monkeypatch):
+    async def go():
+        _api(monkeypatch)
+        sup = await _sup()
+        monkeypatch.setattr("Core.ai.providers.registry.active",
+                            lambda: SimpleNamespace(health=lambda: {"status": "ok"}))
+        await sup._probe_llm_any(None, "http://unused", sup._generation - 1)
+        assert sup.snapshot()["llm"] == "stopped"
+    asyncio.run(go())
+
+
+def test_local_probe_path_unchanged(monkeypatch):
+    async def go():
+        server_config._apply({"LLM_PROVIDER_MODE": "local"})
+        sup = await _sup()
+        hit = []
+        async def fake(client, url, generation): hit.append(url)
+        monkeypatch.setattr(sup, "_probe_llm", fake)
+        await sup._probe_llm_any(None, "http://llm/health", sup._generation)
+        assert hit == ["http://llm/health"]
+    asyncio.run(go())

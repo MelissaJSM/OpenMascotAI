@@ -15,6 +15,8 @@ from Core.runtime.process_utils import probe_host
 
 logger = logging.getLogger("system.server_control.health")
 
+API_PROBE_EVERY_TICKS = 60      # API 모드 도달성 확인 주기(폴링 1초 기준 = 60초)
+
 
 class SupervisorHealthMixin:
     """Supervisor의 헬스 폴링/프로브 부분 (본문은 분리 당시 그대로 유지한다)."""
@@ -64,7 +66,7 @@ class SupervisorHealthMixin:
                 results = await asyncio.gather(
                     self._probe_main(client, url_health, generation),
                     self._probe_hb(client, url_hb, generation),
-                    self._probe_llm(client, url_llm, generation),
+                    self._probe_llm_any(client, url_llm, generation),
                     self._probe_asr(client, url_asr, generation),
                     self._probe_tts(generation),
                     self._probe_audio(generation),
@@ -146,6 +148,34 @@ class SupervisorHealthMixin:
         self._set_service_quiet("out", s)
         if reachable and self._overall == "running(booting)":
             self._set_overall_quiet("running(process)")
+
+    async def _probe_llm_any(self, client, url, generation: int):
+        """로컬은 llama-server /health(매 틱), API 모드는 프로바이더 health()(60틱마다 1회)."""
+        if server_config.is_api_mode():
+            await self._probe_llm_api(generation)
+        else:
+            await self._probe_llm(client, url, generation)
+
+    async def _probe_llm_api(self, generation: int):
+        self._api_probe_tick += 1
+        if (self._api_probe_tick - 1) % API_PROBE_EVERY_TICKS != 0:
+            return
+        from Core.ai.providers import registry
+        try:
+            status = await asyncio.to_thread(lambda: registry.active().health())
+        except Exception as e:      # noqa: BLE001
+            status = {"status": "down", "detail": f"{type(e).__name__}: {e}"[:200]}
+        if not self._gen_ok(generation):
+            return
+        self._apply_api_health(status)
+
+    def _apply_api_health(self, status: dict):
+        if status.get("status") == "ok":
+            self._llm_api_hint = ""
+            self._set_service_quiet("llm", "running")
+        else:
+            self._llm_api_hint = str(status.get("detail") or status.get("status") or "연결 실패")
+            self._set_service_quiet("llm", "error")
 
     async def _probe_llm(self, client, url, generation: int):
         await self._probe_llama_server("llm", client, url, generation)
