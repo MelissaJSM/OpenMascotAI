@@ -382,7 +382,7 @@ def test_health_without_key_or_unreachable(monkeypatch):
 
 def test_manager_import_does_not_load_sdk():
     import subprocess, sys
-    code = ("import sys; import Core.manager.app; from Core.ai.providers import registry; "
+    code = ("import sys; import Core.manager.app; from Core.ai.providers import oneshot; from Core.ai.providers import registry; "
             "import Core.runtime.server_config as sc; sc._apply({**sc.snapshot(), 'LLM_PROVIDER_MODE':'api','API_PRESET':'anthropic','API_MODEL':'m'}); "
             "p = registry.active(); p.health(); assert 'anthropic' not in sys.modules, 'SDK loaded in manager path'; "
             "assert 'Core.ai.llm_handler' not in sys.modules, 'llm_handler loaded in manager path'; "

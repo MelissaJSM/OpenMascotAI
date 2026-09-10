@@ -14,6 +14,7 @@ PURPOSE_OBSERVE_SPEAK = "observe_speak"
 PURPOSE_OBSERVE_LOOKUP = "observe_lookup"
 PURPOSE_NOTIFICATION = "notification"
 PURPOSE_MEMORY = "memory"
+PURPOSE_CONCEPT = "concept"      # 컨셉 자동 생성(관리 서버 oneshot, 스펙 4차 §4-1)
 
 
 class LLMUnauthorized(RuntimeError):

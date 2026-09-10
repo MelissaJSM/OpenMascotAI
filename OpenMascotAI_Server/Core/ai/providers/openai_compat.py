@@ -23,7 +23,7 @@ from typing import List, Optional
 import requests
 
 from Core.ai.providers import presets
-from Core.ai.providers.base import (Capabilities, LlmProvider, PURPOSE_CHAT, PURPOSE_JARVIS,
+from Core.ai.providers.base import (Capabilities, LlmProvider, PURPOSE_CHAT, PURPOSE_CONCEPT, PURPOSE_JARVIS,
                                     PURPOSE_MEMORY, PURPOSE_NOTIFICATION, PURPOSE_OBSERVE,
                                     PURPOSE_OBSERVE_LOOKUP, PURPOSE_OBSERVE_SPEAK)
 
@@ -33,7 +33,7 @@ CAPS = Capabilities(grammar=False, id_slot=False, lora_toggle=False, special_sto
 
 API_MAX_TOKENS = {PURPOSE_CHAT: 1024, PURPOSE_JARVIS: 1024, PURPOSE_OBSERVE: 512,
                   PURPOSE_OBSERVE_SPEAK: 256, PURPOSE_OBSERVE_LOOKUP: 128,
-                  PURPOSE_NOTIFICATION: 512, PURPOSE_MEMORY: 1024}
+                  PURPOSE_NOTIFICATION: 512, PURPOSE_MEMORY: 1024, PURPOSE_CONCEPT: 1024}
 _LOCAL_ONLY_KEYS = ("chat_template_kwargs", "stop", "id_slot", "lora", "grammar", "json_schema")
 _SAMPLING_KEYS = ("temperature", "top_p", "presence_penalty", "frequency_penalty")
 _REASONING_PARAMS = frozenset(("max_tokens",) + _SAMPLING_KEYS)
