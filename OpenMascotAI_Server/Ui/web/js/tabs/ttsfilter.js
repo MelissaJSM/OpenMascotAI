@@ -116,15 +116,25 @@ export function init(state) {
   syncFilterGpuSlots();
 
   on("gpu", auxGpu.onGpuTick);
-  // API 모드 안내(스펙 2026-09-10 §7-3) — 저장된 모드(status.provider_mode)를 따른다.
-  // 첫 WS 프레임 전에도 맞도록 /api/state의 스냅샷으로 먼저 세운다(monitoring의 applyStatus와 같은 순서).
-  on("status", applyApiNote);
-  applyApiNote(state && state.status);
+  // API 모드 안내(스펙 2026-09-10 §7-3) — LLM 탭 화면이 보여주는 모드(폼 모드)를 따른다. 전환 저장이
+  // 거부된 뒤에도 LLM 탭·모니터링 토글과 같은 모드를 보여야 혼동이 없다. 저장 모드는 "(아직 적용 전)" 판정에만 쓴다.
+  window.addEventListener("oma:provider-mode-view", (e) => applyApiNote(e.detail.mode, savedProviderMode));
+  on("status", (s) => { savedProviderMode = (s && s.provider_mode) === "api" ? "api" : "local"; applyApiNote(formProviderMode, savedProviderMode); });
+  savedProviderMode = (state && state.status && state.status.provider_mode) === "api" ? "api" : "local";
+  applyApiNote(savedProviderMode, savedProviderMode);
 }
 
-function applyApiNote(s) {
+let formProviderMode = "local";
+let savedProviderMode = "local";
+
+function applyApiNote(formMode, savedMode) {
+  formProviderMode = formMode === "api" ? "api" : "local";
   const note = document.getElementById("tf-api-note");
-  if (note) note.hidden = !(s && s.provider_mode === "api");
+  if (!note) return;
+  note.hidden = formProviderMode !== "api";
+  const pending = formProviderMode === "api" && savedMode !== "api";
+  note.textContent = (pending ? "(아직 적용 전) " : "")
+    + "LLM은 외부 API를 쓰지만 TTS·감정분석·음성인식은 이 PC에서 돌아갑니다. 그래픽카드 메모리가 부족하면 CPU 모드나 끄기를 선택하세요.";
 }
 
 // ── RAG 진단 ─────────────────────────────────────────────────────────────────

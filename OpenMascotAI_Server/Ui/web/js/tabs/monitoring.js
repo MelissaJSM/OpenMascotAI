@@ -21,7 +21,10 @@ const BTN_MAP = {
 };
 
 let running = false;
-let currentMode = "local";   // 저장된 LLM 프로바이더 모드(status.provider_mode) — 토글 강조의 기준
+let savedMode = "local";     // 저장된 LLM 프로바이더 모드(status.provider_mode)
+let formMode = "local";      // LLM 탭 화면이 보여주는 모드(llm.js setProviderMode → oma:provider-mode-view)
+// 토글 강조는 폼 모드를 따른다 — 전환 저장이 400(모델 ID 없음 등)으로 거부돼도 LLM 탭은 API 화면이므로
+// 토글도 API로 보여야 탭 사이에 혼동이 없다. 저장 모드와 다르면 "(미적용)"을 붙여 아직 저장 전임을 알린다.
 const MAX_LOG_LINES = 2000;
 
 export function init(state) {
@@ -59,7 +62,7 @@ export function init(state) {
   document.getElementById("mon-restart").addEventListener("click", () =>
     callServerApi("/api/server/restart", "서버 재시작"));
   // 로컬/API 토글 — 탭끼리는 import하지 않으므로 window 이벤트로 main.js에 넘긴다(확인창·저장·재시작은 그쪽).
-  // 강조는 저장된 값을 따르므로 여기서 바꾸지 않는다 — 저장이 끝나 status가 오면 applyStatus가 옮긴다.
+  // 강조는 폼 모드를 따른다(llm.js가 oma:provider-mode-view로 알린다) — 여기서 직접 바꾸지 않는다.
   // 여기서 "이미 그 모드"를 걸러내지 않는다 — 저장 모드와 LLM 탭 화면이 어긋난 상태(전환 저장이 400으로
   // 거부된 뒤)에서 저장 모드 버튼을 눌러 화면만 되돌리는 경로가 필요하다. 판정은 main.js가 한다.
   for (const mode of ["local", "api"]) {
@@ -69,6 +72,10 @@ export function init(state) {
   }
   document.getElementById("mon-sys-clear").addEventListener("click", () => clearPane("log-system"));
   document.getElementById("mon-llm-clear").addEventListener("click", () => clearPane("log-llm"));
+  window.addEventListener("oma:provider-mode-view", (e) => {
+    formMode = e.detail.mode === "api" ? "api" : "local";
+    renderModeToggle();
+  });
 
   on("status", applyStatus);
   on("log", appendLog);
@@ -122,10 +129,9 @@ function applyStatus(s) {
   // 지원·선택 GPU 없음)는 정상 동작의 설명일 뿐이라 "CUDA를 깔라"는 재촉으로 읽힌다.
   // LLM 탭에도 같은 취지의 억제 규칙이 있다 (Ui/web/js/tabs/llm.js applyBackendStatus —
   // 탭끼리는 서로 import하지 않으므로 각 파일이 자기 목록을 갖는다).
-  // 프로바이더 모드 토글 — 저장된 값(status.provider_mode)을 따른다(폼이 아니라)
-  currentMode = s.provider_mode === "api" ? "api" : "local";
-  document.getElementById("mon-mode-local").classList.toggle("active", currentMode === "local");
-  document.getElementById("mon-mode-api").classList.toggle("active", currentMode === "api");
+  // 프로바이더 모드 토글 — 저장 모드는 status에서, 강조는 폼 모드에서(renderModeToggle)
+  savedMode = s.provider_mode === "api" ? "api" : "local";
+  renderModeToggle();
 
   const lb = document.getElementById("st-llm-backend");
   if (!lb) return;
@@ -139,6 +145,19 @@ function applyStatus(s) {
   lb.textContent = (b && b.active && s.llm !== "stopped" && s.llm !== "error")
     ? `${b.label}${showReason ? " · " + b.reason : ""}`
     : "";
+}
+
+// 토글 강조 = 폼 모드. 저장 모드와 다르면 그 버튼에 "(미적용)"을 붙인다(설정 적용을 누르면 사라진다).
+function renderModeToggle() {
+  for (const mode of ["local", "api"]) {
+    const btn = document.getElementById(`mon-mode-${mode}`);
+    if (!btn) continue;
+    const active = formMode === mode;
+    btn.classList.toggle("active", active);
+    btn.classList.toggle("pending", active && formMode !== savedMode);
+    btn.title = (active && formMode !== savedMode)
+      ? "아직 저장되지 않은 선택입니다 — 설정 적용을 누르면 반영됩니다" : "";
+  }
 }
 
 // ── GPU 사용량 카드 ──────────────────────────────────────────────────────────

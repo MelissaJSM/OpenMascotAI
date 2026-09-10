@@ -325,6 +325,9 @@ export function setProviderMode(mode) {
   document.getElementById("llm-provider-mode").value = m;
   document.getElementById("llm-local-view").hidden = (m === "api");
   document.getElementById("llm-api-view").hidden = (m !== "api");
+  // 다른 탭(모니터링 토글·TTS 탭 안내)이 "폼에서 고른 모드"를 따라가도록 알린다 — 저장이 거부돼
+  // 저장 모드와 어긋난 동안에도 화면끼리는 일관되게 보여야 한다(탭끼리는 import하지 않는다).
+  window.dispatchEvent(new CustomEvent("oma:provider-mode-view", { detail: { mode: m } }));
 }
 
 export function providerMode() {
