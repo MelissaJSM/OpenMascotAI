@@ -72,3 +72,17 @@ def test_reload_when_file_changes_on_disk(store):
 def test_posix_file_mode_600(store):
     sec.set_api_key("openai", "k")
     assert oct(os.stat(store).st_mode & 0o777) == "0o600"
+
+
+def test_save_failure_does_not_poison_cache(store, monkeypatch):
+    sec.set_api_key("a", "old")
+
+    def boom(*args, **kwargs):
+        raise PermissionError("파일이 다른 프로세스에 점유됨")
+
+    monkeypatch.setattr(sec.os, "replace", boom)
+    with pytest.raises(PermissionError):
+        sec.set_api_key("a", "new")
+
+    assert sec.get_api_key("a") == "old"
+    assert not os.path.exists(str(store) + ".tmp")

@@ -22,7 +22,7 @@ _IS_WINDOWS = sys.platform == "win32"
 _lock = threading.Lock()
 _cache: Optional[dict] = None
 _cache_mtime: Optional[float] = None
-_warned = False
+_warned: set = set()
 
 
 def reset_cache() -> None:
@@ -30,7 +30,7 @@ def reset_cache() -> None:
     global _cache, _cache_mtime, _warned
     _cache = None
     _cache_mtime = None
-    _warned = False
+    _warned = set()
 
 
 def mask(key) -> str:
@@ -46,20 +46,25 @@ def _dpapi(data: bytes, protect: bool) -> bytes:
     import ctypes
     import ctypes.wintypes as wt
 
+    crypt32 = ctypes.WinDLL("crypt32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    crypt32.CryptProtectData.restype = wt.BOOL
+    crypt32.CryptUnprotectData.restype = wt.BOOL
+
     class DATA_BLOB(ctypes.Structure):
         _fields_ = [("cbData", wt.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
 
     buf = ctypes.create_string_buffer(data, len(data))
     inp = DATA_BLOB(len(data), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char)))
     out = DATA_BLOB()
-    fn = ctypes.windll.crypt32.CryptProtectData if protect else ctypes.windll.crypt32.CryptUnprotectData
+    fn = crypt32.CryptProtectData if protect else crypt32.CryptUnprotectData
     ok = fn(ctypes.byref(inp), None, None, None, None, 0, ctypes.byref(out))
     if not ok:
-        raise OSError(f"DPAPI {'protect' if protect else 'unprotect'} 실패 (WinError {ctypes.GetLastError()})")
+        raise OSError(f"DPAPI {'protect' if protect else 'unprotect'} 실패 (WinError {ctypes.get_last_error()})")
     try:
         return ctypes.string_at(out.pbData, out.cbData)
     finally:
-        ctypes.windll.kernel32.LocalFree(out.pbData)
+        kernel32.LocalFree(out.pbData)
 
 
 def _encode(key: str) -> dict:
@@ -85,9 +90,8 @@ def _decode(entry: dict) -> Optional[str]:
 
 
 def _warn_once(msg: str) -> None:
-    global _warned
-    if not _warned:
-        _warned = True
+    if msg not in _warned:
+        _warned.add(msg)
         logger.warning(msg)
 
 
@@ -115,18 +119,28 @@ def _load() -> dict:
 
 
 def _save(data: dict) -> None:
+    """디스크에 쓴다. os.replace가 실패하면(다른 프로세스 점유·백신 등) .tmp를 지우고
+    그대로 예외를 올린다 — 이때 _cache는 절대 건드리지 않는다(호출자가 만든 복사본만 손상됨)."""
     global _cache, _cache_mtime
     os.makedirs(os.path.dirname(SECRETS_PATH), exist_ok=True)
     tmp = SECRETS_PATH + ".tmp"
     old_umask = os.umask(0o077)
     try:
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
-        os.replace(tmp, SECRETS_PATH)
-        if not _IS_WINDOWS:
-            os.chmod(SECRETS_PATH, 0o600)
+        try:
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, indent=2)
+            os.replace(tmp, SECRETS_PATH)
+        except Exception:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+            raise
     finally:
         os.umask(old_umask)
+    if not _IS_WINDOWS:
+        os.chmod(SECRETS_PATH, 0o600)
+    # os.replace가 성공한 뒤에만 캐시를 새 내용으로 갱신한다.
     _cache, _cache_mtime = data, os.path.getmtime(SECRETS_PATH)
 
 
@@ -144,14 +158,16 @@ def set_api_key(preset: str, key: str) -> None:
     if not key:
         raise ValueError("빈 키는 저장하지 않는다 — delete_api_key를 쓴다")
     with _lock:
-        data = _load()
+        cur = _load()
+        data = {**cur, "api_keys": dict(cur["api_keys"])}   # 저장 실패 시 공유 캐시가 오염되지 않도록 복사본에서 작업
         data["api_keys"][str(preset)] = _encode(key)
         _save(data)
 
 
 def delete_api_key(preset: str) -> None:
     with _lock:
-        data = _load()
+        cur = _load()
+        data = {**cur, "api_keys": dict(cur["api_keys"])}   # 저장 실패 시 공유 캐시가 오염되지 않도록 복사본에서 작업
         data["api_keys"].pop(str(preset), None)
         _save(data)
 
