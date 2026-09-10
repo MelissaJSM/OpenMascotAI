@@ -160,6 +160,8 @@ def test_observe_silent_writes_nothing(observe_env, monkeypatch):
 
 def test_notification_writes_background_event(db_env, monkeypatch):
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)
+    # 단발 경로 고정 — 알림 스트리밍(STREAM_CHAT)은 test_ws_notification_stream.py가 본다
+    monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", False, raising=False)
     monkeypatch.setattr(handlers.notification, "analyze_emotion", lambda text: "Surprise")
     monkeypatch.setattr(handlers.notification, "generate_llm_response",
                         lambda **kw: "새 메시지가 왔네요!")

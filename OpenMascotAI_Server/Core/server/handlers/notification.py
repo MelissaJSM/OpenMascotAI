@@ -13,13 +13,25 @@ from fastapi import WebSocket
 import Core.ai.memory as memory
 import Core.runtime.server_config as server_config
 from Core.ai.emotion_analyzer import analyze_emotion
-from Core.ai.llm_handler import generate_llm_response, InputTypeValue, LLMCancelled
+from Core.ai.llm_handler import (generate_llm_response, stream_plain_response, InputTypeValue,
+                                 LLMCancelled, SLOT_MISC)
+from Core.ai.llm_prompts import _build_notification_messages
 from Core.ai.tts_client import text_to_speech
 from Core.server.audio_store import TEMP_IMAGE_PATH, store_wav
 from Core.server.handlers.common import cleanup_temp_images, record_log, send_bg_superseded
+from Core.server.handlers.segment_stream import stream_plain_turn, CANCELLED_LOG_MARKER
 from Core.server.stream_session import bg_sessions
 
 logger = logging.getLogger("server.handlers")
+
+# 스트리밍 마감(스펙 2026-09-10 §3-7) — 첫 세그먼트까지 / 전체
+_FIRST_DEADLINE_SEC = 15.0
+_WALL_DEADLINE_SEC = 30.0
+
+
+def _clean_notification(text: str) -> str:
+    """앞뒤 따옴표 및 'Lucia:' 같은 이름 접두 제거 — 단발 경로와 같은 정리를 문장 단위로 적용한다."""
+    return str(text or "").replace('"', '').replace("Lucia:", "").strip()
 
 
 async def handle_notification(websocket: WebSocket, client_id: str, data: dict, conn_key: str = ""):
@@ -67,7 +79,7 @@ async def handle_notification(websocket: WebSocket, client_id: str, data: dict, 
             cancel=cancel_ev,
         )
         # 앞뒤 따옴표 및 Lucia: 같은 태그 제거
-        return llm_out.replace('"', '').replace("Lucia:", "").strip()
+        return _clean_notification(llm_out)
 
     def process_tts(message):
         # TTS 변환 및 감정 추출
@@ -81,6 +93,39 @@ async def handle_notification(websocket: WebSocket, client_id: str, data: dict, 
         return emo_out, wav_bytes
 
     try:
+        if bool(getattr(server_config.LLM, "STREAM_CHAT", False)):
+            # [알림 스트리밍] 평문 조각 → 문장별 정리·방출 → chat_end(source=notification).
+            # notification_result는 방출 0건일 때만 보낸다(스펙 2026-09-10 §3-7).
+            gen = stream_plain_response(
+                _build_notification_messages(prompt, "Neutral"), id_slot=SLOT_MISC,
+                max_response_tokens=server_config.LLM.NOTIFY_MAX_TOKENS, cancel=cancel_ev,
+                image_paths=valid_paths)
+            outcome = await stream_plain_turn(
+                websocket, conn_key, bg_sessions, (bg_turn, cancel_ev), gen, source="notification",
+                postprocess=_clean_notification, first_deadline=_FIRST_DEADLINE_SEC,
+                wall_deadline=_WALL_DEADLINE_SEC)
+            bg_turn = None                # stream_plain_turn이 sessions.end를 이미 했다 — finally 중복 방지
+            if not outcome.emitted:
+                if outcome.cancelled:
+                    logger.info(f"🔔 Notification[{client_id}]: 사용자 chat에 양보 — 방출 전 중단")
+                    await send_bg_superseded(websocket, "notification_result")
+                    return
+                if outcome.timed_out or outcome.error is not None:
+                    logger.warning(f"⚠️ Notification: 스트림 {'타임아웃' if outcome.timed_out else outcome.error} — 반응 생략")
+                await websocket.send_json({
+                    "op": "notification_result", "should_speak": False, "llm_response": None,
+                    "reason": "empty", "emotion": "Neutral", "audio_filename": None, "audio_url": None,
+                })
+                return
+            # 취소·타임아웃·중도 오류 모두 "끝까지 전달되지 않음" — 클라가 chat_end.error를 받는 것과 대칭으로
+            # 로그에도 중단 표식을 붙인다(관찰 발화와 동일 규칙).
+            cut = outcome.cancelled or outcome.timed_out or outcome.error is not None
+            logger.info(f"🔔 Notification[{client_id}] App: {app_name} -> Msg: {outcome.full_text} "
+                        f"({len(outcome.emitted)} seg{', cut' if cut else ''})")
+            logged_text = f"{outcome.full_text}\n{CANCELLED_LOG_MARKER}" if cut else outcome.full_text
+            await record_log(memory.BACKGROUND_EVENT_USER, logged_text, outcome.final_emo)
+            return
+
         try:
             message = await asyncio.to_thread(run_llm)
         except LLMCancelled:

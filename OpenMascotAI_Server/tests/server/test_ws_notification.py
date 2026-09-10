@@ -24,6 +24,8 @@ class FakeWebSocket:
 @pytest.fixture
 def env(monkeypatch):
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 1)
+    # 단발 경로 고정 — 알림 스트리밍(STREAM_CHAT)은 test_ws_notification_stream.py가 본다
+    monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", False, raising=False)
     tts = []
     monkeypatch.setattr(handlers.notification, "text_to_speech", lambda t, e: tts.append(t) or b"WAV")
     monkeypatch.setattr(handlers.notification, "store_wav", lambda b, h: ("n.wav", "http://x/n.wav"))
