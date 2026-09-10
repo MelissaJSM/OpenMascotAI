@@ -4,7 +4,6 @@ import json
 import pytest
 import requests
 
-import Core.runtime.server_config as server_config
 from Core.ai.providers import base
 from Core.ai.providers.openai_responses import OpenAIResponsesProvider, to_input_items, to_tools
 
@@ -144,17 +143,24 @@ def test_stream_events_to_deltas(monkeypatch):
              "output": [{"type": "reasoning", "id": "rs_2", "encrypted_content": "e", "summary": []},
                         {"type": "function_call", "id": "fc_2", "call_id": "call_2", "name": "set_volume", "arguments": '{"level":30}'}]}
     raw = _sse([("response.created", {"response": {"id": "resp_2"}}),
+                ("response.in_progress", {"response": {"id": "resp_2"}}),                  # 무시
+                ("response.output_item.added", {"output_index": 0, "item": {"type": "reasoning", "id": "rs_2"}}),   # 무시
                 ("response.output_text.delta", {"delta": "안"}),
                 ("response.output_text.delta", {"delta": "녕"}),
                 ("response.output_item.added", {"output_index": 1, "item": {"type": "function_call", "id": "fc_2", "call_id": "call_2", "name": "set_volume", "arguments": ""}}),
                 ("response.function_call_arguments.delta", {"output_index": 1, "delta": '{"level"'}),
+                ("response.function_call_arguments.delta", {"output_index": 7, "delta": 'stray'}),  # 모르는 항목 — 버린다
                 ("response.function_call_arguments.delta", {"output_index": 1, "delta": ':30}'}),
+                ("response.function_call_arguments.done", {"output_index": 1, "arguments": '{"level":30}'}),   # 무시
+                ("response.output_item.done", {"output_index": 1, "item": final["output"][1]}),               # 무시
                 ("response.completed", {"response": final})])
     monkeypatch.setattr(requests, "post", lambda url, **kw: _StreamResp(raw))
     deltas = list(p.stream({"messages": [{"role": "user", "content": "볼륨"}], "tools": TOOLS, "max_tokens": 50, "stream": True}, "jarvis"))
     assert deltas[0] == {"content": "안"} and deltas[1] == {"content": "녕"}
     assert deltas[2] == {"tool_calls": [{"index": 0, "id": "call_2", "type": "function", "function": {"name": "set_volume", "arguments": ""}}]}
     assert deltas[3] == {"tool_calls": [{"index": 0, "function": {"arguments": '{"level"'}}]}
+    assert deltas[4] == {"tool_calls": [{"index": 0, "function": {"arguments": ':30}'}}]}
+    assert len(deltas) == 6
     assert deltas[-1] == {"finish_reason": "tool_calls", "usage": {"prompt_tokens": 7, "completion_tokens": 3}}
     assert p._replay.lookup(["call_2"]) == final["output"]
 
@@ -229,3 +235,81 @@ def test_responses_provider_retry_payload_is_none():
     p = _p()
     err = requests.HTTPError("400", response=_Resp(400, {"error": {"code": "unsupported_parameter", "param": "max_tokens", "message": "Unsupported parameter: max_tokens"}}))
     assert p.retry_payload(err, {"messages": [], "max_tokens": 5}) is None and p._reasoning_profile is False
+
+
+def test_replay_hit_replaces_whole_turn_without_duplicate_text():
+    """content가 비어 있지 않은 assistant 턴에 왕복 원본이 있으면 원본만 쓴다 — output_text 중복 없음, 순서(reasoning→message→function_call) 유지."""
+    from Core.ai.providers.replay_store import ReplayStore
+    replay = ReplayStore()
+    original = [{"type": "reasoning", "id": "rs_1", "encrypted_content": "xyz", "summary": []},
+                {"type": "message", "id": "msg_1", "role": "assistant", "content": [{"type": "output_text", "text": "볼륨 맞출게"}]},
+                {"type": "function_call", "call_id": "call_1", "name": "set_volume", "arguments": '{"level":30}', "id": "fc_1"}]
+    replay.remember(["call_1"], original)
+    msgs = [{"role": "user", "content": "볼륨"},
+            {"role": "assistant", "content": "볼륨 맞출게", "tool_calls": [{"id": "call_1", "type": "function", "function": {"name": "set_volume", "arguments": '{"level":30}'}}]},
+            {"role": "tool", "tool_call_id": "call_1", "content": '{"ok":true}'}]
+    _, items = to_input_items(msgs, replay=replay)
+    assert items[1:4] == original and items[4]["type"] == "function_call_output" and len(items) == 5
+    assert json.dumps(items, ensure_ascii=False).count("output_text") == 1
+
+
+def test_format_fallback_ignores_unrelated_400(monkeypatch):
+    """이미지 거부("unsupported image format", param=input)는 text.format 사다리를 건드리지 않고 그대로 전파."""
+    p = _p()
+    calls = []
+    def post(url, **kw):
+        calls.append(1)
+        return _Resp(400, {"error": {"param": "input", "message": "unsupported image format"}})
+    monkeypatch.setattr(requests, "post", post)
+    with pytest.raises(requests.HTTPError):
+        p.complete({"messages": [{"role": "user", "content": "x"}], "json_schema": {"type": "object", "properties": {"a": {}}}, "max_tokens": 5}, "observe")
+    assert p._format_unsupported is False and len(calls) == 1
+
+
+def test_build_request_omits_empty_instructions():
+    body = _p()._build_request({"messages": [{"role": "user", "content": "hi"}], "max_tokens": 5}, "chat")
+    assert "instructions" not in body
+
+
+def test_finish_reason_content_filter_and_user_parts_guard():
+    from Core.ai.providers.openai_responses import _finish_reason
+    assert _finish_reason({"status": "incomplete", "incomplete_details": {"reason": "content_filter"}}, False) == "content_filter"
+    assert _finish_reason({"status": "incomplete", "incomplete_details": {"reason": "max_output_tokens"}}, True) == "length"
+    _, items = to_input_items([{"role": "user", "content": ["문자열 조각", None, {"type": "text", "text": "ok"}]}], replay=None)
+    assert items[0]["content"] == [{"type": "input_text", "text": "ok"}]
+
+
+def test_stream_incomplete_delivers_tool_calls_with_length(monkeypatch):
+    p = _p()
+    final = {"status": "incomplete", "incomplete_details": {"reason": "max_output_tokens"}, "usage": {"input_tokens": 1, "output_tokens": 2},
+             "output": [{"type": "function_call", "id": "fc_3", "call_id": "call_3", "name": "set_volume", "arguments": '{"level":30}'}]}
+    raw = _sse([("response.output_item.added", {"output_index": 0, "item": {**final["output"][0], "arguments": ""}}),
+                ("response.function_call_arguments.delta", {"output_index": 0, "delta": '{"level":30}'}),
+                ("response.incomplete", {"response": final})])
+    monkeypatch.setattr(requests, "post", lambda url, **kw: _StreamResp(raw))
+    deltas = list(p.stream({"messages": [{"role": "user", "content": "볼륨"}], "tools": TOOLS, "max_tokens": 16, "stream": True}, "jarvis"))
+    assert deltas[0]["tool_calls"][0]["id"] == "call_3" and deltas[1]["tool_calls"][0]["function"]["arguments"] == '{"level":30}'
+    assert deltas[-1] == {"finish_reason": "length", "usage": {"prompt_tokens": 1, "completion_tokens": 2}}
+    assert p._replay.lookup(["call_3"]) == final["output"]
+
+
+def test_stream_top_level_error_event(monkeypatch):
+    p = _p()
+    raw = _sse([("error", {"type": "error", "code": "server_error", "message": "top-level boom"})])
+    monkeypatch.setattr(requests, "post", lambda url, **kw: _StreamResp(raw))
+    with pytest.raises(RuntimeError, match="top-level boom"):
+        list(p.stream({"messages": [{"role": "user", "content": "x"}], "max_tokens": 5, "stream": True}, "chat"))
+
+
+def test_post_backoff_honors_cancel(monkeypatch):
+    import threading
+    p = _p()
+    calls = []
+    monkeypatch.setattr(requests, "post", lambda url, **kw: calls.append(1) or _Resp(503, {"error": {"message": "busy"}}))
+    ev = threading.Event()
+    class _Cancel:                       # wait()가 호출되면 즉시 취소된 것으로
+        def wait(self, d): ev.set()
+        def is_set(self): return ev.is_set()
+    with pytest.raises(requests.HTTPError):
+        p.complete({"messages": [{"role": "user", "content": "x"}], "max_tokens": 5}, "chat", cancel=_Cancel())
+    assert len(calls) == 1               # 취소된 뒤에는 재시도하지 않는다
