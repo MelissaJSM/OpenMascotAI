@@ -81,7 +81,7 @@ API 모드에서도 컨셉 자동 생성이 되게 한다.
 테스트는 실제 GGUF 없이 합성 메타(레이어·헤드·차원을 gemma-4 31B 값으로)로 kv_bytes_per_token을 계산해
 두 점의 기울기(1024토큰당 약 0.2GB)와 ±15% 안에서 맞는지 본다. 실기 검증은 §6 체크리스트.
 
-### 3-3. 라우트 `POST /api/llm/vram-estimate`(관리 서버, `Core/manager/routes/llm.py` 또는 새 `routes/vram.py`)
+### 3-3. 라우트 `POST /api/llm/vram-estimate`(관리 서버, 새 `Core/manager/routes/vram.py`(기존 `routes/llm_api.py`는 API 프리셋·키 전용이라 분리))
 - 본문: 폼 config dict(`collectConfig()` 결과 그대로). 응답: `estimate_per_gpu(body, gpu_info.get_all_vram_info())`.
 - 계산은 `asyncio.to_thread`(파일 stat·헤더 읽기). 예외는 500 대신 `{"gpus": [], "llm": None, "notes": ["추정 실패: …"]}`.
 - 헤더 파싱 캐시 덕에 반복 호출은 수 ms.
