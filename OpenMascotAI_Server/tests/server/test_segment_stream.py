@@ -200,6 +200,27 @@ def test_stream_error_after_first_sentence_reports_error(env):
     assert isinstance(out.error, RuntimeError) and out.emitted == ["첫 문장."]
 
 
+def test_consumer_error_after_first_sentence_still_ends_turn(env, monkeypatch):
+    """소비자 측 오류(TTS 저장 등)도 stream_err로 흡수 — 방출 ≥1이면 chat_end(error)로 종결하고 세션을 닫는다."""
+    calls = []
+
+    def flaky_store(b, h):
+        calls.append(b)
+        if len(calls) == 2:
+            raise OSError("disk full")
+        return ("seg.wav", "http://x/seg.wav")
+
+    monkeypatch.setattr(ss, "store_wav", flaky_store)
+    ws = FakeWebSocket()
+    out = _run(ws, ["첫 문장. ", "둘째 문장. ", "셋째 문장."])
+    assert len(ws.frames("chat_segment")) == 1
+    end = ws.frames("chat_end")[0]
+    assert "disk full" in end["error"] and end["segments"] == 1
+    assert isinstance(out.error, OSError) and out.emitted == ["첫 문장."]
+    assert not out.cancelled and not out.timed_out
+    assert bg_sessions.cancel("c1") is False                    # 세션이 정리됐다
+
+
 def test_stream_error_before_any_sentence_sends_nothing(env):
     ws = FakeWebSocket()
     out = _run(ws, [RuntimeError("boom")])

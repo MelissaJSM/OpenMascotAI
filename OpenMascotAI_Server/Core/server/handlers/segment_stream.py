@@ -178,6 +178,7 @@ async def stream_plain_turn(websocket: WebSocket, conn_key: str, sessions, turn,
     stream_err = None
     declined = False
     timed_out = False
+    consumer_failed = False
     try:
         while True:
             item = await asyncio.to_thread(_get, q, _POLL_SEC)
@@ -193,21 +194,33 @@ async def stream_plain_turn(websocket: WebSocket, conn_key: str, sessions, turn,
                 continue
             kind, val = item
             if kind == "done":
-                stream_err, declined = val
+                producer_err, declined = val
+                if stream_err is None:      # 소비자 오류가 먼저면 그것이 원인 — 프로듀서 쪽(대개 None)으로 덮지 않는다
+                    stream_err = producer_err
                 break
             if cancel_ev.is_set():
                 continue    # 취소·타임아웃 — done 센티널까지 큐만 비운다
-            sentence = postprocess(val) if postprocess is not None else val
-            if not sentence or not sentence.strip():
-                continue
-            await emitter.emit(sentence)
+            try:
+                sentence = postprocess(val) if postprocess is not None else val
+                if not sentence or not sentence.strip():
+                    continue
+                await emitter.emit(sentence)
+            except Exception as e:
+                # 소비자 측 오류(TTS 저장·감정 분석·후처리) — 프로듀서 오류와 같이 stream_err로 흡수하고
+                # 생성을 끊은 뒤 done 센티널까지 비운다. 방출 ≥1이면 아래에서 chat_end(error)로 종결해
+                # 클라 배경 턴이 열린 채 남지 않게 한다.
+                if stream_err is None:
+                    stream_err = e
+                consumer_failed = True
+                cancel_ev.set()
     except BaseException:
-        cancel_ev.set()     # 오류·태스크 취소 — 프로듀서와 LLM 스트림도 같이 세운다
+        cancel_ev.set()     # 태스크 취소 등 — 프로듀서와 LLM 스트림도 같이 세운다
         raise
     finally:
         sessions.end(conn_key, turn_id)
 
-    cancelled = cancel_ev.is_set() and not timed_out
+    # 소비자 오류로 세운 cancel_ev는 외부 취소가 아니다 — error 문자열에 예외 메시지가 남게 한다
+    cancelled = cancel_ev.is_set() and not timed_out and not consumer_failed
     full_text = " ".join(emitter.emitted)
     final_emo = emitter.emo or "neutral"
     if full_text:
