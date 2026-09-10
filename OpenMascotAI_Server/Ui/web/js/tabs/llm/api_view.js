@@ -52,8 +52,9 @@ export function html() {
       <h3>모델</h3>
       <div class="row">
         <div class="field grow"><label>모델 ID</label>
-          <input type="text" id="api-model" list="api-model-list" placeholder="연결 테스트 뒤 목록에서 고르거나 직접 입력">
-          <datalist id="api-model-list"></datalist></div>
+          <input type="text" id="api-model" placeholder="연결 테스트 뒤 목록에서 고르거나 직접 입력"></div>
+        <div class="field" id="api-model-pick-field" hidden><label>목록에서 고르기</label>
+          <select id="api-model-pick"></select></div>
         <div class="field"><label>컨텍스트 크기</label>
           <input type="number" id="api-context" min="1024" max="2000000" step="1024" style="width:110px" value="32000"></div>
       </div>
@@ -86,6 +87,12 @@ export async function wire() {
   document.getElementById("api-key-save").addEventListener("click", saveKey);
   document.getElementById("api-key-delete").addEventListener("click", deleteKey);
   document.getElementById("api-test").addEventListener("click", testConnection);
+  document.getElementById("api-model-pick").addEventListener("change", (e) => {
+    if (!e.target.value) return;
+    const model = document.getElementById("api-model");
+    model.value = e.target.value;
+    model.dispatchEvent(new Event("input", { bubbles: true }));   // dirty 판정 즉시
+  });
   document.getElementById("api-base-url").placeholder = presetUrl(sel.value) || "";
 }
 
@@ -158,16 +165,39 @@ async function testConnection() {
       base_url: document.getElementById("api-base-url").value.trim(),
     });
     if (!r.ok) { status.textContent = `실패: ${r.error}`; return; }
-    const list = document.getElementById("api-model-list");
-    list.replaceChildren(...r.models.map((m) => { const o = document.createElement("option"); o.value = m; return o; }));
-    status.textContent = `연결됨 · 모델 ${r.models.length}개`;
-    const model = document.getElementById("api-model");
-    if (!model.value && r.models.length) model.value = r.models[0];
+    // 자동으로 첫 항목을 채우지 않는다 — datalist 자동완성은 "입력된 글자로 시작하는 항목"만 보여줘
+    // 알파벳순 첫 모델(babbage-002)만 보이는 착시가 있었다(2026-09-10). 대신 드롭다운을 따로 둔다.
+    const chat = chatLikeModels(r.models);
+    const pick = document.getElementById("api-model-pick");
+    pick.replaceChildren(
+      optionEl("", chat.length ? "— 대화용 모델 —" : "— 모델 —", true),
+      ...chat.map((m) => optionEl(m, m)),
+      ...(chat.length && chat.length < r.models.length ? [optionEl("", "— 그 외(임베딩·음성·이미지 등) —", true)] : []),
+      ...r.models.filter((m) => !chat.includes(m)).map((m) => optionEl(m, m)));
+    document.getElementById("api-model-pick-field").hidden = false;
+    status.textContent = `연결됨 · 모델 ${r.models.length}개${chat.length && chat.length < r.models.length ? ` (대화용 ${chat.length}개)` : ""}`;
   } catch (err) {
     status.textContent = `실패: ${err.detail || err.message}`;
   } finally {
     btn.disabled = false;
   }
+}
+
+function optionEl(value, label, disabled = false) {
+  const o = document.createElement("option");
+  o.value = value;
+  o.textContent = label;
+  o.disabled = disabled;
+  return o;
+}
+
+// 대화(chat completions)에 못 쓰는 모델을 뒤로 보낸다 — OpenAI /models는 임베딩·TTS·Whisper·이미지·
+// 모더레이션·구형 completion 모델까지 전부 돌려준다. 이름 휴리스틱이라 완벽하진 않고, 뒤쪽 그룹도 고를 수는 있다.
+const NON_CHAT_HINTS = ["embedding", "tts", "whisper", "transcribe", "dall-e", "image", "moderation",
+                        "babbage", "davinci", "audio", "realtime", "search", "similarity", "edit",
+                        "codex", "computer-use", "sora", "veo", "imagen", "aqa", "guard"];
+function chatLikeModels(models) {
+  return models.filter((m) => { const l = m.toLowerCase(); return !NON_CHAT_HINTS.some((h) => l.includes(h)); });
 }
 
 // ── 모듈 계약(llm.js가 호출) ─────────────────────────────────────────────────
