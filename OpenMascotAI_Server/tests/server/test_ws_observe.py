@@ -858,3 +858,51 @@ def test_server_app_imports_like_production():
         cwd=project_root, env=env, capture_output=True, text=True, timeout=180,
     )
     assert result.returncode == 0, f"운영 방식 import 실패:\n{result.stderr[-2000:]}"
+
+
+# ── API 모드 비용 가드(스펙 3차 §3) ────────────────────────────────────────────
+
+def test_observe_tick_blocked_by_api_guard(observe_env, monkeypatch):
+    """API 모드에서 가드가 막으면 LLM을 부르지 않고 gated:api_guard:hourly_limit로 끝난다."""
+    from Core.server.observe_guard import ObserveApiGuard
+    snap = server_config.snapshot()
+    server_config._apply({**snap, "LLM_PROVIDER_MODE": "api", "API_MODEL": "m",
+                          "OBSERVE_API_CALLS_PER_HOUR": 1, "API_DAILY_TOKEN_BUDGET": 0})
+    try:
+        guard = ObserveApiGuard(today_tokens=lambda: 0)
+        guard.note_call()                                       # 이번 시간 1회 이미 씀 → 상한 도달
+        monkeypatch.setattr(handlers.observe, "API_GUARD", guard)
+
+        def boom(**kw):
+            raise AssertionError("가드가 막았는데 LLM이 불렸다")
+        monkeypatch.setattr(handlers.observe, "generate_llm_response", boom)
+        state = _fresh_state(last_hash=compute_dhash(observe_env.image_path))
+        state["gate"].last_process = "Code"
+        handlers.client_states["c1"] = state
+        ws = FakeWebSocket()
+        _run(ws, {"image_id": observe_env.image_id, "process": "chrome", "title": "YouTube"})   # 프로세스 전환 → 게이트 통과
+        assert ws.sent[0]["should_speak"] is False and ws.sent[0]["reason"] == "gated:api_guard:hourly_limit"
+        assert guard.snapshot()["calls_last_hour"] == 1        # 막힌 틱은 호출로 세지 않는다
+    finally:
+        server_config._apply(snap)
+
+
+def test_observe_tick_counts_call_when_guard_allows(observe_env, monkeypatch):
+    """가드를 통과한 틱은 LLM을 부르고 note_call로 1회 적립된다."""
+    from Core.server.observe_guard import ObserveApiGuard
+    snap = server_config.snapshot()
+    server_config._apply({**snap, "LLM_PROVIDER_MODE": "api", "API_MODEL": "m",
+                          "OBSERVE_API_CALLS_PER_HOUR": 5, "API_DAILY_TOKEN_BUDGET": 0})
+    try:
+        guard = ObserveApiGuard(today_tokens=lambda: 0)
+        monkeypatch.setattr(handlers.observe, "API_GUARD", guard)
+        seen = []
+        _two_stage_llm(monkeypatch, seen=seen)
+        state = _fresh_state(last_hash=compute_dhash(observe_env.image_path))
+        state["gate"].last_process = "Code"
+        handlers.client_states["c1"] = state
+        _run(FakeWebSocket(), {"image_id": observe_env.image_id, "process": "chrome", "title": "YouTube"})
+        assert [kw["inputType"] for kw in seen] == [OBSERVE, SPEAK]
+        assert guard.snapshot()["calls_last_hour"] == 1
+    finally:
+        server_config._apply(snap)

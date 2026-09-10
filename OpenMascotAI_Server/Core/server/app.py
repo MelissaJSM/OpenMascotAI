@@ -32,6 +32,7 @@ import Core.ai.speaker as speaker_core
 from Core.server import speaker_store
 from Core.db.sql import DatabaseManager
 from Core.ai.llm_handler import init_tokenizer, check_llm_backend_status, warmup_llm
+from Core.ai import usage_ledger
 from Core.ai.emotion_analyzer import analyze_emotion
 from Core.ai.tts_client import text_to_speech
 from Core.runtime.runtime_control import restart_auto
@@ -43,6 +44,7 @@ from Core.server.audio_store import (
     cleanup_audio_files, audio_cleanup_loop, start_file_server,
 )
 from Core.server.connection import manager, heartbeat_loop
+from Core.server.handlers import observe as observe_handler
 from Core.server.ws_loop import run_connection
 
 # ── 서버 프로세스 로깅: stdout으로 내보내 부모(Core/manager/supervisor)가 파이프로
@@ -189,11 +191,15 @@ async def lifespan(app: FastAPI):
     asyncio.create_task(run_startup_warmup())
     hb_task = asyncio.create_task(heartbeat_loop())
     audio_cleanup_task = asyncio.create_task(audio_cleanup_loop())
+    # 사용량 원장 주기 flush(스펙 3차 §2-1) — API 모드일 때만 기록이 생기므로 그때만 스레드를 띄운다.
+    if server_config.is_api_mode():
+        usage_ledger.start_background_flush()
     try:
         yield
     finally:
         hb_task.cancel()
         audio_cleanup_task.cancel()
+        usage_ledger.stop_background_flush()      # 마지막 flush 포함 — 남은 누적을 잃지 않는다
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -221,7 +227,9 @@ async def health():
 @app.get("/hb/state")
 async def hb_state():
     if not SERVER_IS_READY: return JSONResponse(status_code=503, content={"ok": False})
-    return JSONResponse({"ok": True, "active_count": len(manager.active), **gpu_report()})
+    # observe_guard: 관리 서버 /api/usage가 그대로 전달하는 관찰 비용 가드 상태(스펙 3차 §2-2·§3)
+    return JSONResponse({"ok": True, "active_count": len(manager.active), **gpu_report(),
+                         "observe_guard": observe_handler.API_GUARD.snapshot()})
 
 
 @app.post("/restart")

@@ -1,0 +1,75 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# Core/server/observe_guard.py
+# 관찰 비용 가드(스펙 3차 §3) — API 모드에서만 관찰 LLM 호출을 시간당 상한·하루 토큰 예산으로 막는다.
+# 프레임 게이트를 통과한 뒤, LLM 호출 직전에 allow()를 묻고 호출하면 note_call(). 막힌 틱은 조용히 버린다.
+# 채팅·자비스·알림·기억 추출은 영향이 없다. 로그는 사유 전환 시 1회 + 같은 사유 시간당 1회.
+# 로컬 모드에서는 어떤 검사도 하지 않는다(0=무제한).
+# ──────────────────────────────────────────────────────────────────────────────
+import time
+from collections import deque
+from typing import Callable, Optional, Tuple
+
+import Core.runtime.server_config as server_config
+
+WINDOW_SEC = 3600.0             # 슬라이딩 창 — 최근 1시간의 관찰 호출 수를 센다
+LOG_REPEAT_SEC = 3600.0         # 같은 사유로 계속 막히는 동안 정지 로그 반복 간격
+REASON_TEXT = {"hourly_limit": "시간당 관찰 호출 상한 도달", "daily_budget": "오늘 토큰 예산 소진"}
+
+
+class ObserveApiGuard:
+    """관찰 호출 허용 판정. today_tokens는 오늘 총 토큰(입력+출력+캐시)을 돌려주는 콜러블(usage_ledger.today_total_tokens)."""
+
+    def __init__(self, today_tokens: Callable[[], int]):
+        self._today_tokens = today_tokens
+        self._calls: deque = deque()            # 창 안의 호출 시각(monotonic)
+        self._paused_reason = ""
+        self._last_log_at: Optional[float] = None
+
+    def _limits(self) -> Tuple[int, int]:
+        return (int(getattr(server_config.LLM, "OBSERVE_API_CALLS_PER_HOUR", 20) or 0),
+                int(getattr(server_config.API, "DAILY_TOKEN_BUDGET", 0) or 0))
+
+    def _trim(self, now: float) -> None:
+        while self._calls and now - self._calls[0] >= WINDOW_SEC:
+            self._calls.popleft()
+
+    def allow(self, now: Optional[float] = None) -> Tuple[bool, str]:
+        """(허용 여부, 사유). 사유는 "" | "hourly_limit" | "daily_budget". 로컬 모드는 항상 허용."""
+        if not server_config.is_api_mode():
+            return True, ""
+        now = time.monotonic() if now is None else now
+        self._trim(now)
+        limit, budget = self._limits()
+        reason = ""
+        if limit and len(self._calls) >= limit:
+            reason = "hourly_limit"
+        elif budget and self._today_tokens() >= budget:
+            reason = "daily_budget"
+        self._log_transition(reason, now)
+        return (reason == ""), reason
+
+    def note_call(self, now: Optional[float] = None) -> None:
+        """실제로 관찰 LLM을 불렀을 때 1회 적립한다(막힌 틱은 세지 않는다)."""
+        self._calls.append(time.monotonic() if now is None else now)
+
+    def _log_transition(self, reason: str, now: float) -> None:
+        if reason:
+            if reason != self._paused_reason or self._last_log_at is None or now - self._last_log_at >= LOG_REPEAT_SEC:
+                limit, budget = self._limits()
+                detail = f"{limit}회" if reason == "hourly_limit" else f"{self._today_tokens():,} / {budget:,} 토큰"
+                print(f"⏸️ 관찰 정지: {REASON_TEXT[reason]} ({detail}) — 채팅·자비스는 계속 됩니다")
+                self._last_log_at = now
+            self._paused_reason = reason
+        elif self._paused_reason:
+            print("▶️ 관찰 재개")
+            self._paused_reason = ""
+            self._last_log_at = None
+
+    def snapshot(self, now: Optional[float] = None) -> dict:
+        """/hb/state → 관리 서버 /api/usage로 전달되는 상태."""
+        now = time.monotonic() if now is None else now
+        self._trim(now)
+        limit, budget = self._limits()
+        return {"paused": bool(self._paused_reason), "reason": self._paused_reason,
+                "calls_last_hour": len(self._calls), "limit_per_hour": limit,
+                "budget": budget, "used_today": int(self._today_tokens())}

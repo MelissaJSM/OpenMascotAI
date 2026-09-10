@@ -22,6 +22,7 @@ from fastapi import WebSocket
 
 import Core.ai.memory as memory
 import Core.runtime.server_config as server_config
+from Core.ai import usage_ledger
 from Core.ai.emotion_analyzer import analyze_emotion
 from Core.ai.llm_handler import (generate_llm_response, stream_plain_response, InputTypeValue,
                                  LLMCancelled, SLOT_OBSERVE)
@@ -35,6 +36,7 @@ from Core.server.frame_gate import compute_dhash
 from Core.server.handlers.common import cleanup_temp_images, record_log, send_bg_superseded
 from Core.server.handlers.segment_stream import stream_plain_turn, CANCELLED_LOG_MARKER
 from Core.server.observe_gate import Decision, FrameMeta, GateConfig, ObserveGate
+from Core.server.observe_guard import ObserveApiGuard
 from Core.server.observe_lookup import accept_query, lookup as run_lookup, lookup_cache, search_query
 from Core.server.observe_timeline import (
     LOW, UNKNOWN, Observation, Timeline, timeline_store, normalize_observation, verify_observation,
@@ -55,6 +57,9 @@ _DEFAULT_SPEAK_LEVEL = "normal"
 _LOOKUP_TIMEOUT_SEC = 14.0
 # 이 틱이 시작된 지 이만큼 지났으면 검색을 아예 시작하지 않는다 — 클라 관찰 워치독 90초를 지킨다.
 _LOOKUP_TICK_BUDGET_SEC = 30.0
+# API 모드 관찰 비용 가드(스펙 3차 §3) — 서버 수명 전역. 오늘 토큰은 사용량 원장에서 읽는다.
+# /hb/state가 snapshot()으로 노출하고, 테스트는 이 전역을 바꿔 끼운다.
+API_GUARD = ObserveApiGuard(usage_ledger.today_total_tokens)
 
 
 def _lookup_cached(search_q: str):
@@ -258,6 +263,15 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
             log()
             await reply_noop(f"gated:{decision.rule}")
             return
+
+        # [API 모드 비용 가드] 시간당 호출 상한·하루 토큰 예산(스펙 3차 §3-2) — 막힌 틱은 조용히 버린다
+        # (프레임 게이트를 통과한 틱만 여기 온다. 로컬 모드는 allow()가 항상 True).
+        ok, guard_reason = API_GUARD.allow()
+        if not ok:
+            log(reason=f"gated:api_guard:{guard_reason}")
+            await reply_noop(f"gated:api_guard:{guard_reason}")
+            return
+        API_GUARD.note_call()
 
         # 사용자 chat이 도착하면 리더가 bg_sessions.cancel로 이 턴을 끊는다(스펙 2026-09-02 §4-3).
         if conn_key:

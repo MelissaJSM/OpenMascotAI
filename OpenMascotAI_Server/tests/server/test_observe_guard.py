@@ -1,0 +1,76 @@
+"""관찰 비용 가드(스펙 3차 §3) — 시간당 슬라이딩 상한·하루 예산·0=무제한·로컬 무검사·로그 1회."""
+import pytest
+
+import Core.runtime.server_config as server_config
+from Core.server.observe_guard import ObserveApiGuard
+
+
+@pytest.fixture(autouse=True)
+def _restore():
+    snap = server_config.snapshot()
+    yield
+    server_config._apply(snap)
+
+
+def _api(limit=20, budget=0):
+    server_config._apply({**server_config.snapshot(), "LLM_PROVIDER_MODE": "api", "API_MODEL": "m",
+                          "OBSERVE_API_CALLS_PER_HOUR": limit, "API_DAILY_TOKEN_BUDGET": budget})
+
+
+def test_local_mode_never_blocks():
+    server_config._apply({**server_config.snapshot(), "LLM_PROVIDER_MODE": "local", "OBSERVE_API_CALLS_PER_HOUR": 1})
+    g = ObserveApiGuard(today_tokens=lambda: 10**9)
+    for t in range(5):
+        assert g.allow(now=float(t)) == (True, "")
+        g.note_call(now=float(t))
+
+
+def test_hourly_sliding_limit():
+    _api(limit=2)
+    g = ObserveApiGuard(today_tokens=lambda: 0)
+    assert g.allow(0.0)[0]
+    g.note_call(0.0)
+    assert g.allow(1.0)[0]
+    g.note_call(1.0)
+    ok, reason = g.allow(2.0)
+    assert not ok and reason == "hourly_limit"
+    ok, _ = g.allow(3601.0)
+    assert ok                                               # 첫 호출이 창 밖으로 나감
+
+
+def test_daily_budget():
+    _api(limit=0, budget=1000)
+    g = ObserveApiGuard(today_tokens=lambda: 999)
+    assert g.allow(0.0)[0]
+    g = ObserveApiGuard(today_tokens=lambda: 1000)
+    assert g.allow(0.0) == (False, "daily_budget")
+
+
+def test_zero_means_unlimited():
+    _api(limit=0, budget=0)
+    g = ObserveApiGuard(today_tokens=lambda: 10**9)
+    for t in range(50):
+        assert g.allow(float(t))[0]
+        g.note_call(float(t))
+
+
+def test_log_once_per_reason_per_hour(capsys):
+    _api(limit=1)
+    g = ObserveApiGuard(today_tokens=lambda: 0)
+    g.allow(0.0)
+    g.note_call(0.0)
+    for t in (1.0, 2.0, 3.0):
+        g.allow(t)
+    out = capsys.readouterr().out
+    assert out.count("⏸️ 관찰 정지") == 1
+    g.allow(3700.0)                                          # 창이 비어 재개
+    assert "▶️ 관찰 재개" in capsys.readouterr().out
+
+
+def test_snapshot_shape():
+    _api(limit=20, budget=5000)
+    g = ObserveApiGuard(today_tokens=lambda: 1234)
+    g.note_call(0.0)
+    s = g.snapshot(now=10.0)
+    assert s == {"paused": False, "reason": "", "calls_last_hour": 1, "limit_per_hour": 20,
+                 "budget": 5000, "used_today": 1234}

@@ -51,3 +51,47 @@ def test_warmup_core_full_in_local_mode(monkeypatch):
     monkeypatch.setattr(app_mod, "warmup_llm", lambda: calls.append("llm"))
     app_mod._warmup_core()
     assert calls == ["tok", "emo", "llm"]
+
+
+# ── 3차: /hb/state 관찰 가드 상태 + lifespan 원장 flush 스레드 ──────────────────
+
+def test_hb_state_carries_observe_guard_snapshot(monkeypatch):
+    """/hb/state는 관찰 가드 snapshot()을 observe_guard로 싣는다 — 관리 서버 /api/usage가 그대로 전달한다(스펙 3차 §2-2)."""
+    import json
+    from Core.server.observe_guard import ObserveApiGuard
+    server_config._apply({**server_config.snapshot(), "LLM_PROVIDER_MODE": "api", "API_MODEL": "m",
+                          "OBSERVE_API_CALLS_PER_HOUR": 7, "API_DAILY_TOKEN_BUDGET": 100})
+    guard = ObserveApiGuard(today_tokens=lambda: 42)
+    guard.note_call()
+    monkeypatch.setattr(app_mod.observe_handler, "API_GUARD", guard)
+    monkeypatch.setattr(app_mod, "SERVER_IS_READY", True)
+    monkeypatch.setattr(app_mod, "gpu_report", lambda: {})
+    body = json.loads(asyncio.run(app_mod.hb_state()).body)
+    assert body["ok"] is True
+    assert body["observe_guard"] == {"paused": False, "reason": "", "calls_last_hour": 1, "limit_per_hour": 7,
+                                     "budget": 100, "used_today": 42}
+
+
+@pytest.mark.parametrize("mode, expect_start", [("api", True), ("local", False)])
+def test_lifespan_starts_ledger_flush_only_in_api_mode(monkeypatch, mode, expect_start):
+    """기동 시 원장 flush 스레드는 API 모드에서만 띄우고, 종료 시엔 항상 stop(마지막 flush)을 부른다."""
+    server_config._apply({**server_config.snapshot(), "LLM_PROVIDER_MODE": mode, "API_MODEL": "m"})
+    registry.reset()
+    calls = []
+    monkeypatch.setattr(app_mod.usage_ledger, "start_background_flush", lambda: calls.append("start"))
+    monkeypatch.setattr(app_mod.usage_ledger, "stop_background_flush", lambda: calls.append("stop"))
+    monkeypatch.setattr(app_mod, "init_server_settings", lambda: None)
+    monkeypatch.setattr(app_mod, "cleanup_audio_files", lambda *_: None)
+    monkeypatch.setattr(app_mod, "start_file_server", lambda: None)
+
+    async def idle():
+        await asyncio.sleep(3600)
+    monkeypatch.setattr(app_mod, "run_startup_warmup", idle)
+    monkeypatch.setattr(app_mod, "heartbeat_loop", idle)
+    monkeypatch.setattr(app_mod, "audio_cleanup_loop", idle)
+
+    async def run():
+        async with app_mod.lifespan(app_mod.app):
+            pass
+    asyncio.run(run())
+    assert calls == (["start", "stop"] if expect_start else ["stop"])
