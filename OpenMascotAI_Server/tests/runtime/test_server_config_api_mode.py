@@ -83,3 +83,12 @@ def test_phase3_keys_defaults_and_roundtrip():
     server_config._apply(snap); assert server_config.snapshot() == snap
     server_config._apply({"API_PRICE_INPUT": "-1", "API_DAILY_TOKEN_BUDGET": "abc", "OBSERVE_API_CALLS_PER_HOUR": -5})
     assert server_config.API.PRICE_INPUT == 0.0 and server_config.API.DAILY_TOKEN_BUDGET == 0 and server_config.LLM.OBSERVE_API_CALLS_PER_HOUR == 20
+
+
+def test_non_negative_int_inf_falls_back_to_default():
+    """JSON Infinity(float inf)·"1e400" 같은 오버플로 입력은 예외 없이 기본값(OverflowError 보강)."""
+    assert server_config._non_negative_int(float("inf"), 20) == 20
+    assert server_config._non_negative_int("1e400", 20) == 20
+    server_config._apply({"OBSERVE_API_CALLS_PER_HOUR": float("inf"), "API_DAILY_TOKEN_BUDGET": float("inf")})
+    assert server_config.LLM.OBSERVE_API_CALLS_PER_HOUR == 20
+    assert server_config.API.DAILY_TOKEN_BUDGET == 0

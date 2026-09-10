@@ -97,3 +97,38 @@ API 모드에서 토큰은 곧 비용인데, 지금 usage는 로그 한 줄(`�
 3. 관찰 상한 2회로 낮추고 리얼톡 켜기 → 세 번째 틱부터 로그 `⏸️ 관찰 정지` 1회, 카드에 "정지(시간당 상한)".
 4. 하루 예산을 현재 사용량보다 작게 → 관찰 정지, 채팅은 정상.
 5. 로컬 모드 복귀 → 카드 사라짐, 기록 없음.
+
+## 6. 구현 결과(2026-09-10)
+
+브랜치 `feature/llm-api-mode-phase3`, 커밋(`git log --oneline main..HEAD`, 오래된 순):
+
+```
+b314660 docs(plan): LLM API 모드 3차 구현 계획(4 태스크 — 원장/설정, 관찰 가드/라우트, UI, 문서)
+848f268 feat(usage): 사용량 원장(apiUsage·5초 flush·오늘 합계) + 단가/예산/관찰 상한 설정 컬럼 + _log_usage 기록 훅
+7fea92d feat(api-mode): 관찰 비용 가드(시간당 상한·하루 예산, 게이트 직후 집행) + /hb/state 상태 + GET /api/usage 집계·추정 금액
+afb36b0 fix(api-mode): 관찰 상한 비정상 입력은 기본값 20으로, 원장 커밋 후 예외 이중 기록·실패 캐시·inf 처리 보강(Task 1 리뷰 반영)
+2e362ce fix(api-mode): /api/usage 날짜 고정·읽기 전용 DB·구 DB 빈 결과, 로컬 모드 observe_guard null, 스펙 금액 규칙 문구 정합(Task 2 리뷰 반영)
+e6de7a4 fix(api-mode): /api/usage 읽기 전용 URI를 Path.as_uri()로(경로의 #·% 안전)
+8c2a3c0 feat(ui): API 단가·관찰 가드 설정 카드 + 모니터링 API 사용량 카드(오늘/이달·모델별·용도 펼침·추정 금액·가드 상태)
+bd6e7cc fix(ui): 사용량 카드 응답 순번 가드·탭 표시 시 즉시 조회·용도 한글 라벨·가드 null 문구·단가 step 0.001·표 가로 스크롤(Task 3 리뷰 반영)
+```
+(+ Task 4 문서 커밋이 이 다음에 이어진다 — `_non_negative_int`의 `OverflowError` 보강 포함: JSON Infinity가
+`OBSERVE_API_CALLS_PER_HOUR`·`API_DAILY_TOKEN_BUDGET`에 들어와도 `_apply`가 죽지 않고 기본값으로.)
+
+전체 스위트: `venv\Scripts\python.exe -m pytest -q -p no:cacheprovider` → **2323 passed, 1 skipped**(1 warning = 기존 `pkg_resources` 사용 중단 경고, 이 브랜치와 무관).
+
+### 계획 대비 리뷰에서 바뀐 결정
+- **관찰 상한 비정상 입력은 0(무제한)이 아니라 기본 20으로.** `_non_negative_int`가 None·비정수·음수를 받으면
+  기본값을 돌려주므로 잘못된 값이 "무제한"으로 새지 않는다. 0은 사용자가 명시한 경우에만 무제한이다(§3-1).
+- **`/api/usage`는 읽기 전용 URI(`Path.as_uri() + "?mode=ro"`)로 DB를 열고, DB 파일이나 `apiUsage` 테이블이 없으면
+  빈 결과(rows [] · totals 0)를 돌려준다.** 관리 서버가 lucia.db에 쓰기 잠금을 잡지 않고, 메인 서버가 한 번도 뜨지
+  않은 구 DB에서도 카드가 오류 대신 "기록 없음"을 보인다. 날짜는 요청 시점에 한 번 고정한다.
+- **로컬 모드에서 `/hb/state`의 `observe_guard`는 null.** 가드 객체가 있어도 `is_api_mode()`가 아니면 상태를 싣지
+  않아 UI가 "가드 없음" 문구를 그린다(§3-3 "서버가 꺼져 있으면 null"에 "로컬 모드면 null"이 더해진 것).
+
+### 헤드리스 점검(Edge CDP, 세션 스크래치 하네스 — 미커밋)
+40/40 통과 — 카드 표시·모델/총합 행·용도 펼침·이달 전환·가드 줄·설정 왕복(단가·상한·예산)·로컬 전환 시 숨김·
+빠른 토글 왕복·탭 전환 즉시 조회.
+
+### 남은 것
+사용자 실측은 §5 체크리스트 5항목(실키·리얼톡 필요) — 이 세션에서는 수행하지 않았다.

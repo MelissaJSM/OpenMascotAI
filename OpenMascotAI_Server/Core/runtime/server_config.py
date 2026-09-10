@@ -331,10 +331,11 @@ def _positive_int(value, default: int) -> int:
 
 
 def _non_negative_int(value, default: int) -> int:
-    """0 이상 정수 설정 정규화 — None·비정수·음수는 기본값. 0은 유효(무제한 뜻)."""
+    """0 이상 정수 설정 정규화 — None·비정수·음수·inf는 기본값. 0은 유효(무제한 뜻).
+    int(float("inf"))는 OverflowError라 형제 _non_negative_float처럼 함께 잡는다."""
     try:
         v = int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
     return v if v >= 0 else default
 
