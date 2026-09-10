@@ -22,9 +22,10 @@ def _kv(key: str, vtype: int, value) -> bytes:
         out += struct.pack("<f", value)
     elif vtype == _T_STRING:
         out += _s(value)
-    elif vtype == _T_ARRAY:          # value = (elem_type, [values]) — uint32·bool 배열만 지원
+    elif vtype == _T_ARRAY:          # value = (elem_type, [values]) — uint32·bool·string 배열 지원
         et, vals = value
-        out += struct.pack("<IQ", et, len(vals)) + b"".join(struct.pack(_ARR_FMT[et], v) for v in vals)
+        out += struct.pack("<IQ", et, len(vals))
+        out += b"".join(_s(v) if et == _T_STRING else struct.pack(_ARR_FMT[et], v) for v in vals)
     return out
 
 
@@ -105,6 +106,13 @@ def test_read_gguf_meta_reads_full_attention_interval(tmp_path):
     assert meta.attn_layers == 2 and meta.swa_layers == -1
 
 
+def test_read_gguf_meta_integer_sliding_window_pattern(tmp_path):
+    # gemma-embedding류: 정수 N = N층마다 1층이 전역 → SWA 레이어 = layers - layers//N
+    m = _meta(arch="gemma3", layers=12, extra={"gemma3.attention.sliding_window": (_T_UINT32, 512),
+                                                "gemma3.attention.sliding_window_pattern": (_T_UINT32, 6)})
+    assert ve.read_gguf_meta(write_gguf(tmp_path / "ge.gguf", m)).swa_layers == 10
+
+
 def test_read_gguf_meta_rejects_bad_magic_missing_file_and_truncated(tmp_path):
     assert ve.read_gguf_meta(str(tmp_path / "none.gguf")) is None
     assert ve.read_gguf_meta(write_gguf(tmp_path / "bad.gguf", _meta(), magic=b"GGML")) is None
@@ -112,6 +120,29 @@ def test_read_gguf_meta_rejects_bad_magic_missing_file_and_truncated(tmp_path):
     with open(p, "r+b") as f:
         f.truncate(40)
     assert ve.read_gguf_meta(p) is None
+
+
+def test_read_gguf_meta_rejects_v1_and_unknown_value_type(tmp_path):
+    assert ve.read_gguf_meta(write_gguf(tmp_path / "v1.gguf", _meta(), version=1)) is None
+    m = {"general.weird": (99, None)}; m.update(_meta())          # 미지 타입 99(페이로드 없음) → None
+    assert ve.read_gguf_meta(write_gguf(tmp_path / "unk.gguf", m)) is None
+
+
+def test_read_gguf_meta_skips_string_arrays_and_unwanted_keys(tmp_path):
+    m = {"tokenizer.ggml.tokens": (_T_ARRAY, (_T_STRING, ["<s>", "</s>", "안녕"])),
+         "general.name": (_T_STRING, "x"), "llama.rope.freq_base": (_T_FLOAT32, 10000.0)}
+    m.update(_meta())
+    m["llama.vocab_size"] = (_T_ARRAY, (_T_UINT32, [1, 2, 3]))
+    meta = ve.read_gguf_meta(write_gguf(tmp_path / "s.gguf", m))
+    assert meta is not None and meta.block_count == 32
+
+
+def test_read_gguf_meta_rejects_oversized_array(tmp_path):
+    body = b"GGUF" + struct.pack("<I", 3) + struct.pack("<QQ", 0, 2)
+    body += _kv("general.architecture", _T_STRING, "llama")
+    body += _s("llama.attention.head_count_kv") + struct.pack("<I", _T_ARRAY) + struct.pack("<IQ", _T_UINT32, 1 << 25)
+    p = tmp_path / "big.gguf"; p.write_bytes(body)
+    assert ve.read_gguf_meta(str(p)) is None
 
 
 def test_read_gguf_meta_is_cached_by_path_size_mtime(tmp_path, monkeypatch):
@@ -139,11 +170,12 @@ def test_kv_bytes_per_token_f16_and_quant():
     assert ve.kv_bytes_per_token(_m(), "q4_0") == int(32 * 8 * 256 * 0.5625)
 
 
-def test_swa_cache_tokens_follows_llama_cpp_iswa_cache_size():
-    # llama.cpp iswa 캐시 = n_swa × n_seq_max + n_ubatch(총 컨텍스트 상한)
+def test_swa_cache_tokens_follows_llama_cpp_iswa_non_unified_rule():
+    # --no-kv-unified: 스트림(=슬롯)별 min(n_ctx/슬롯, n_swa + n_ubatch) × 슬롯 수
     from Core.LlamaCpp.server_args import LLM_N_SLOTS
-    assert ve.swa_cache_tokens(1024, 8192) == 1024 * LLM_N_SLOTS + ve.SWA_UBATCH
-    assert ve.swa_cache_tokens(1024, 1500) == 1500
+    assert ve.swa_cache_tokens(1024, 8192) == LLM_N_SLOTS * (1024 + ve.SWA_UBATCH)
+    assert ve.swa_cache_tokens(1024, 1500) == LLM_N_SLOTS * (1500 // LLM_N_SLOTS)
+    assert ve.swa_cache_tokens(1024, 40960, n_slots=4) == 4 * (1024 + ve.SWA_UBATCH)
     assert ve.swa_cache_tokens(0, 8192) == 8192
 
 
@@ -178,6 +210,25 @@ def test_kv_hybrid_counts_only_attention_layers():
     assert ve.kv_total_bytes(meta, "f16", n_ctx_total=1000, swa_full=False) == 16 * 4 * 512 * 2 * 1000
 
 
+# ── 합성 앵커(스펙 §3-2) ─────────────────────────────────────────────────────
+# gemma-4 31B 실제 헤더값(2026-09-10 덤프)과 파일 크기 상수로 실측 두 점을 재현한다.
+GEMMA4_META = ve.GgufMeta(arch="gemma4", block_count=60, head_count=32, head_count_kv=14, key_length=512, value_length=512,
+                          sliding_window=1024, swa_layers=50, head_count_kv_swa=16, head_count_kv_full=4,
+                          key_length_swa=256, value_length_swa=256)
+GEMMA4_MODEL_MB, GEMMA4_MMPROJ_MB = 16833, 1145      # gemma-4-31B_q4_0-it.gguf · gemma-4-31B-it-mmproj.gguf
+ANCHOR_A_MB = 24700                                  # 실측 -np 2 -c 20480 (mmproj 포함 구성) → 24.7GB
+ANCHOR_SLOPE_MB = 4000                               # 실측 -np 2/c 20480 → -np 4/c 40960: +4.0GB
+
+
+def test_synthetic_anchor_gemma4_total_and_slope():
+    kv_a = ve.kv_total_bytes(GEMMA4_META, "f16", n_ctx_total=20480, swa_full=False, n_slots=2) / 1024 ** 2
+    total_a = GEMMA4_MODEL_MB + GEMMA4_MMPROJ_MB + kv_a + ve.COMPUTE_OVERHEAD_MB + ve.MMPROJ_COMPUTE_MB
+    assert ANCHOR_A_MB * 0.85 <= total_a <= ANCHOR_A_MB * 1.15
+    # 두 실측점은 -np도 다르다(2 → 4): 슬롯 2 고정이면 전역 레이어분 +1600MiB만 늘어 기울기를 재현하지 못한다.
+    kv_b = ve.kv_total_bytes(GEMMA4_META, "f16", n_ctx_total=40960, swa_full=False, n_slots=4) / 1024 ** 2
+    assert ANCHOR_SLOPE_MB * 0.75 <= kv_b - kv_a <= ANCHOR_SLOPE_MB * 1.25
+
+
 # ── LLM 추정 ──────────────────────────────────────────────────────────────────
 def test_estimate_llm_mb_sums_files_kv_and_overhead(tmp_path):
     model = write_gguf(tmp_path / "m.gguf", _meta(), pad_bytes=10 * 1024 * 1024)      # ≈10MB
@@ -186,20 +237,25 @@ def test_estimate_llm_mb_sums_files_kv_and_overhead(tmp_path):
                              n_ctx_total=4096, cache_type="f16", n_gpu_layers=-1, backend="vulkan", swa_full=False)
     assert est["weights"] == pytest.approx(12, abs=1)
     assert est["kv"] == pytest.approx(131072 * 4096 / 1024 ** 2, abs=1)      # 512MB
-    assert est["overhead"] == ve.COMPUTE_OVERHEAD_MB
+    assert est["overhead"] == ve.COMPUTE_OVERHEAD_MB + ve.MMPROJ_COMPUTE_MB   # mmproj → clip 컴퓨트 버퍼 가산
     assert est["total"] == pytest.approx(est["weights"] + est["kv"] + est["overhead"], abs=1)
     cuda = ve.estimate_llm_mb(model_path=model, mmproj_path=str(mmproj), mtp_path="", lora_path="",
                               n_ctx_total=4096, cache_type="f16", n_gpu_layers=-1, backend="cuda", swa_full=False)
-    assert cuda["overhead"] == ve.COMPUTE_OVERHEAD_MB + ve.CUDA_CONTEXT_MB
+    assert cuda["overhead"] == ve.COMPUTE_OVERHEAD_MB + ve.MMPROJ_COMPUTE_MB + ve.CUDA_CONTEXT_MB
+    plain = ve.estimate_llm_mb(model_path=model, mmproj_path="", mtp_path="", lora_path="",
+                               n_ctx_total=4096, cache_type="f16", n_gpu_layers=-1, backend="vulkan", swa_full=False)
+    assert plain["overhead"] == ve.COMPUTE_OVERHEAD_MB
 
 
-def test_estimate_llm_mb_partial_offload_scales_weights_and_kv(tmp_path):
+def test_estimate_llm_mb_partial_offload_scales_model_and_kv_only(tmp_path):
     model = write_gguf(tmp_path / "m.gguf", _meta(layers=32), pad_bytes=32 * 1024 * 1024)
-    full = ve.estimate_llm_mb(model_path=model, mmproj_path="", mtp_path="", lora_path="",
+    lora = tmp_path / "a.lora.gguf"; lora.write_bytes(b"\0" * (4 * 1024 * 1024))         # 4MB — -ngl과 무관하게 전량
+    full = ve.estimate_llm_mb(model_path=model, mmproj_path="", mtp_path="", lora_path=str(lora),
                               n_ctx_total=4096, cache_type="f16", n_gpu_layers=-1, backend="vulkan", swa_full=False)
-    half = ve.estimate_llm_mb(model_path=model, mmproj_path="", mtp_path="", lora_path="",
+    half = ve.estimate_llm_mb(model_path=model, mmproj_path="", mtp_path="", lora_path=str(lora),
                               n_ctx_total=4096, cache_type="f16", n_gpu_layers=16, backend="vulkan", swa_full=False)
-    assert half["weights"] == pytest.approx(full["weights"] / 2, abs=1)
+    assert full["weights"] == pytest.approx(36, abs=1)
+    assert half["weights"] == pytest.approx(16 + 4, abs=1)
     assert half["kv"] == pytest.approx(full["kv"] / 2, abs=1)
 
 
@@ -282,13 +338,45 @@ def test_estimate_per_gpu_handles_empty_gpu_list(tmp_path):
     assert out["gpus"] == [] and out["llm"] is not None
 
 
+def test_estimate_per_gpu_llm_without_assigned_gpu_falls_back_to_all(tmp_path):
+    base = dict(TTS_MODE=0, FILTER_USE_GPU=False, ASR_ENABLED=False)
+    for idx in ("", "7"):                                    # 빈 값 · 목록에 없는 id
+        out = ve.estimate_per_gpu(_cfg(tmp_path, GPU_INDEX=idx, **base), GPUS)
+        llm0, llm1 = out["gpus"][0]["items"]["llm"], out["gpus"][1]["items"]["llm"]
+        assert llm0 is not None and llm0 == pytest.approx(llm1, abs=1)
+        assert llm0 + llm1 == pytest.approx(out["llm"]["total"], abs=1)
+        assert any("LLM GPU 지정" in n for n in out["notes"])
+
+
+def test_estimate_per_gpu_mmproj_fallback_from_model_dir(tmp_path):
+    (tmp_path / "x-mmproj.gguf").write_bytes(b"\0" * (2 * 1024 * 1024))
+    out = ve.estimate_per_gpu(_cfg(tmp_path, MMPROJ_PATH=""), GPUS)
+    assert out["llm"]["overhead"] == ve.COMPUTE_OVERHEAD_MB + ve.MMPROJ_COMPUTE_MB
+    assert out["llm"]["weights"] == pytest.approx(12, abs=1)
+
+
+def test_estimate_per_gpu_normalizes_string_booleans(tmp_path):
+    out = ve.estimate_per_gpu(_cfg(tmp_path, FILTER_USE_GPU="false", ASR_ENABLED="1", SWA_FULL="true"), GPUS)
+    assert out["gpus"][0]["items"]["emotion"] is None and out["gpus"][1]["items"]["asr"] == ve.ASR_MB["0.6b"]
+
+
+def _find_gemma4_model():
+    import glob
+    root = os.path.join(os.path.dirname(ve.__file__), "..", "..", "Models", "LLM")
+    hits = sorted(p for p in glob.glob(os.path.join(root, "**", "gemma-4*.gguf"), recursive=True)
+                  if "mmproj" not in os.path.basename(p).lower())
+    return hits[0] if hits else None
+
+
 def test_anchor_real_model_if_present():
-    """실측 앵커(server_args.py 주석): gemma-4 31B f16 KV, 총 컨텍스트 20480 → 24.7GB. 개발 PC에 모델이 없으면 skip."""
-    import Core.runtime.server_config as sc
-    path = os.path.join(str(sc.LLM.LOCATION or ""), str(sc.LLM.LOCATION_MODEL or ""))
-    if not (sc.LLM.LOCATION and os.path.isfile(path) and "gemma-4" in path.lower()):
+    """실측 앵커(server_args.py 주석): gemma-4 31B f16 KV, -np 2 -c 20480, mmproj 포함 구성 → 24.7GB.
+    단위: 실측 24.7GB를 24700MiB로 본다(GB/GiB 차 ±3.5%는 ±15% 허용 범위 안). 개발 PC에 모델이 없으면 skip."""
+    from Core.LlamaCpp.mmproj import find_mmproj_file
+    path = _find_gemma4_model()
+    if not path:
         pytest.skip("gemma-4 GGUF 없음")
-    est = ve.estimate_llm_mb(model_path=path, mmproj_path="", mtp_path="", lora_path="",
+    mmproj = find_mmproj_file(os.path.dirname(path)) or ""
+    est = ve.estimate_llm_mb(model_path=path, mmproj_path=mmproj, mtp_path="", lora_path="",
                              n_ctx_total=20480, cache_type="f16", n_gpu_layers=-1, backend="vulkan", swa_full=False)
     assert est["kv"] is not None
-    assert 24700 * 0.85 <= est["total"] <= 24700 * 1.15
+    assert ANCHOR_A_MB * 0.85 <= est["total"] <= ANCHOR_A_MB * 1.15, est

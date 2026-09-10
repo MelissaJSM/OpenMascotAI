@@ -5,9 +5,13 @@
 # 레이어 구조는 헤더가 알려 주는 만큼 반영한다(실제 GGUF 덤프 2026-09-10):
 #   · gemma4: `attention.sliding_window_pattern`(bool 배열, True=SWA)·레이어별 `head_count_kv`(SWA 16/전역 4)·
 #     `key_length_swa`(256, 전역 512) — 균일 가정이면 KV가 5배 과대.
-#   · qwen35(하이브리드): `full_attention_interval`=4 → 4층 중 1층만 토큰별 KV(나머지는 SSM 상태, 토큰 무관).
+#   · qwen35(하이브리드): `full_attention_interval`=4 → 4층 중 1층만 토큰별 KV. 나머지 층의 SSM 상태(시퀀스당
+#     고정, 토큰 무관·수십 MB)는 세지 않는다.
 #   패턴이 없는 SWA 모델(gemma3 등)은 절반을 SWA로 가정한다(근사).
-# SWA 레이어 캐시는 --swa-full이 아니면 llama.cpp iswa 규칙(n_swa × 슬롯 수 + n_ubatch)만큼만 잡는다.
+# SWA 레이어 캐시(--swa-full 아님)는 llama.cpp iswa 규칙으로 센다(swa_cache_tokens 참고).
+# 컴퓨트 고정비 512MB ≈ n_ubatch × (n_embd + n_vocab) × 4B(512 × (5376 + 262144) × 4 ≈ 522MiB, gemma-4 31B 기준).
+# mmproj가 있으면 clip 컴퓨트 버퍼(MMPROJ_COMPUTE_MB)를 더한다 — SigLIP 896px mmproj의 llama.cpp
+# "clip … compute allocated memory ≈ 1132MB" 로그 근거.
 # 보조 모델은 실측 상수(2026-09-10, 메모 aux-model-vram): TTS GPU 1.94GB·감정 0.58GB·ASR 0.6b 1.9GB(-c 2048 -np 1)·
 # 1.7b 3.2GB·화자 0. CUDA 컨텍스트 고정비 ≈ 250MB(Vulkan 대비).
 # 근사치다 — 드라이버·데스크톱·다른 프로그램 사용분은 포함하지 않는다(UI 안내 문구).
@@ -15,9 +19,10 @@
 import os
 import struct
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from Core.hardware import gpu_roles
+from Core.LlamaCpp.mmproj import find_mmproj_file
 from Core.LlamaCpp.server_args import LLM_N_SLOTS, llm_total_context
 
 TTS_GPU_MB = 1950
@@ -25,8 +30,9 @@ EMOTION_GPU_MB = 600
 ASR_MB = {"0.6b": 1900, "1.7b": 3200}
 SPEAKER_MB = 0
 CUDA_CONTEXT_MB = 250
-COMPUTE_OVERHEAD_MB = 512
-SWA_UBATCH = 512               # llama-server 기본 n_ubatch — iswa 캐시 크기 = n_swa × n_seq_max + n_ubatch
+COMPUTE_OVERHEAD_MB = 512      # ≈ n_ubatch × (n_embd + n_vocab) × 4B (상단 주석)
+MMPROJ_COMPUTE_MB = 1024       # clip 컴퓨트 버퍼(mmproj 로드 시) — 상단 주석
+SWA_UBATCH = 512               # llama-server 기본 n_ubatch — iswa 캐시 크기 항
 WARN_RATIO = 0.9
 OVER_RATIO = 1.0
 
@@ -38,6 +44,12 @@ _GGUF_MAGIC = b"GGUF"
 _SCALAR = {0: "<B", 1: "<b", 2: "<H", 3: "<h", 4: "<I", 5: "<i", 6: "<f", 7: "<?", 10: "<Q", 11: "<q", 12: "<d"}
 _T_STRING, _T_ARRAY = 8, 9
 _MAX_STRING = 1 << 20          # 메타데이터 문자열 상한(토크나이저 어휘가 배열로 오지만 개별 문자열은 작다)
+_MAX_ARRAY = 1 << 24
+# 헤더에서 읽을 키의 접미사. 나머지 키(토크나이저 어휘 등)는 값을 건너뛴다(seek).
+_WANTED_SUFFIXES = ("block_count", "attention.head_count", "attention.head_count_kv",
+                    "attention.key_length", "attention.value_length", "embedding_length",
+                    "attention.sliding_window", "attention.sliding_window_pattern",
+                    "attention.key_length_swa", "attention.value_length_swa", "full_attention_interval")
 
 
 @dataclass(frozen=True)
@@ -96,16 +108,41 @@ class _Reader:
             if et in _SCALAR:
                 fmt = _SCALAR[et]
                 size = struct.calcsize(fmt)
-                if n > 1 << 24:
+                if n > _MAX_ARRAY:
                     raise ValueError("array too long")
                 data = self.raw(size * n)
                 return list(struct.unpack("<" + fmt[1] * n, data))
             if et == _T_STRING:
-                for _ in range(n):
-                    self.string()
+                self._skip_strings(n)
                 return None
             raise ValueError(f"unsupported array elem type {et}")
         raise ValueError(f"unsupported value type {vtype}")
+
+    def skip(self, vtype: int) -> None:
+        """원치 않는 키의 값을 읽지 않고 건너뛴다(seek). 타입 검증은 value()와 같다 — 미지 타입이면 예외."""
+        if vtype in _SCALAR:
+            self.f.seek(struct.calcsize(_SCALAR[vtype]), 1)
+            return
+        if vtype == _T_STRING:
+            self.f.seek(self.scalar("<Q"), 1)
+            return
+        if vtype == _T_ARRAY:
+            et = self.scalar("<I")
+            n = self.scalar("<Q")
+            if et in _SCALAR:
+                self.f.seek(struct.calcsize(_SCALAR[et]) * n, 1)
+                return
+            if et == _T_STRING:
+                self._skip_strings(n)
+                return
+            raise ValueError(f"unsupported array elem type {et}")
+        raise ValueError(f"unsupported value type {vtype}")
+
+    def _skip_strings(self, n: int) -> None:
+        if n > _MAX_ARRAY:
+            raise ValueError("array too long")
+        for _ in range(n):
+            self.f.seek(self.scalar("<Q"), 1)
 
 
 def _num(v, default: int = 0) -> int:
@@ -136,18 +173,16 @@ def _parse_gguf(path: str) -> Optional[GgufMeta]:
                 return None
             kv: Dict[str, object] = {}
             arch = None
-            wanted_suffixes = ("block_count", "attention.head_count", "attention.head_count_kv",
-                               "attention.key_length", "attention.value_length", "embedding_length",
-                               "attention.sliding_window", "attention.sliding_window_pattern",
-                               "attention.key_length_swa", "attention.value_length_swa", "full_attention_interval")
+            # 조기 종료 없이 끝까지 훑는다 — 선택 키(sliding_window 등)가 어디에 있을지 모른다.
             for _ in range(n_kv):
                 key = r.string()
                 vtype = r.scalar("<I")
-                val = r.value(vtype)
                 if key == "general.architecture":
-                    arch = str(val)
-                elif key.endswith(wanted_suffixes):
-                    kv[key] = val
+                    arch = str(r.value(vtype))
+                elif key.endswith(_WANTED_SUFFIXES):
+                    kv[key] = r.value(vtype)
+                else:
+                    r.skip(vtype)
             if not arch:
                 return None
             layers = _num(kv.get(f"{arch}.block_count"))
@@ -162,7 +197,8 @@ def _parse_gguf(path: str) -> Optional[GgufMeta]:
             val_len = _num(kv.get(f"{arch}.attention.value_length"), head_dim) or head_dim
             if key_len <= 0 or val_len <= 0:
                 return None
-            # SWA 레이어 패턴(bool 배열) → SWA 레이어 수 + 레이어별 KV 헤드를 SWA/전역 그룹별 평균
+            # SWA 레이어 패턴: bool 배열(True=SWA) → 레이어 수 + 레이어별 KV 헤드를 SWA/전역 그룹별 평균.
+            # 정수 스칼라 N(gemma-embedding류)이면 N층마다 1층이 전역 → SWA = layers - layers//N.
             swa_layers, kv_swa, kv_full = -1, 0, 0
             pattern = kv.get(f"{arch}.attention.sliding_window_pattern")
             if isinstance(pattern, list) and pattern:
@@ -171,6 +207,8 @@ def _parse_gguf(path: str) -> Optional[GgufMeta]:
                 if isinstance(kv_heads_raw, list) and len(kv_heads_raw) >= len(is_swa):
                     kv_swa = _num([h for h, s in zip(kv_heads_raw, is_swa) if s], kv_heads)
                     kv_full = _num([h for h, s in zip(kv_heads_raw, is_swa) if not s], kv_heads)
+            elif _num(pattern) > 1:
+                swa_layers = layers - layers // _num(pattern)
             interval = _num(kv.get(f"{arch}.full_attention_interval"))
             attn_layers = layers // interval if interval > 1 else -1
             return GgufMeta(arch=arch, block_count=layers, head_count=heads, head_count_kv=kv_heads,
@@ -222,20 +260,25 @@ def kv_bytes_per_token(meta: GgufMeta, cache_type: str) -> int:
     return full_b + swa_b
 
 
-def swa_cache_tokens(sliding_window: int, n_ctx_total: int) -> int:
-    """--swa-full이 아닐 때 SWA 레이어 캐시가 잡는 토큰 수 — llama.cpp iswa 규칙
-    min(n_ctx, n_swa × n_seq_max + n_ubatch). n_seq_max = LLM_N_SLOTS(-np)."""
+def swa_cache_tokens(sliding_window: int, n_ctx_total: int, n_slots: int = LLM_N_SLOTS) -> int:
+    """--swa-full이 아닐 때 SWA 레이어 캐시가 잡는 셀 수(전 스트림 합).
+    llama.cpp iswa(llama-kv-cache-iswa.cpp): 스트림별 size_swa = min(kv_size, n_swa × (unified ? n_seq : 1) + n_ubatch).
+    기동은 --no-kv-unified 고정(server_args.py)이라 n_stream = n_seq = n_slots, kv_size = n_ctx_total / n_slots →
+    총 셀 = n_slots × min(n_ctx_total // n_slots, n_swa + n_ubatch). 실측(-np2/c20480 → -np4/c40960 +4.0GB)과 일치."""
     if sliding_window <= 0:
         return n_ctx_total
-    return min(n_ctx_total, sliding_window * LLM_N_SLOTS + SWA_UBATCH)
+    n_slots = max(int(n_slots), 1)
+    return n_slots * min(n_ctx_total // n_slots, sliding_window + SWA_UBATCH)
 
 
-def kv_total_bytes(meta: GgufMeta, cache_type: str, n_ctx_total: int, swa_full: bool) -> int:
-    """총 KV 바이트. SWA 모델(sliding_window>0)은 --swa-full이 아니면 SWA 레이어의 KV가 창 크기로 제한된다."""
+def kv_total_bytes(meta: GgufMeta, cache_type: str, n_ctx_total: int, swa_full: bool,
+                   n_slots: int = LLM_N_SLOTS) -> int:
+    """총 KV 바이트. SWA 모델(sliding_window>0)은 --swa-full이 아니면 SWA 레이어의 KV가 창 크기로 제한된다.
+    n_slots는 기동 -np(기본 LLM_N_SLOTS) — 실측 재현(앵커) 용도."""
     full_b, swa_b = _kv_groups(meta, cache_type)
     if meta.sliding_window <= 0 or swa_full:
         return (full_b + swa_b) * n_ctx_total
-    return full_b * n_ctx_total + swa_b * swa_cache_tokens(meta.sliding_window, n_ctx_total)
+    return full_b * n_ctx_total + swa_b * swa_cache_tokens(meta.sliding_window, n_ctx_total, n_slots)
 
 
 def _file_mb(path: str) -> float:
@@ -245,21 +288,32 @@ def _file_mb(path: str) -> float:
         return 0.0
 
 
+def _truthy(v: Any) -> bool:
+    """라우트가 임의 JSON을 받으므로 bool/숫자/"true"/"1"/"yes"를 모두 참으로 정규화."""
+    if isinstance(v, str):
+        return v.strip().lower() in ("1", "true", "yes", "on")
+    return bool(v)
+
+
 def estimate_llm_mb(*, model_path: str, mmproj_path: str, mtp_path: str, lora_path: str,
                     n_ctx_total: int, cache_type: str, n_gpu_layers: int, backend: str, swa_full: bool) -> dict:
-    """{"weights", "kv"(None=헤더 미상), "overhead", "total", "meta_ok"} (MB)."""
+    """{"weights", "kv"(None=헤더 미상), "overhead", "total", "meta_ok"} (MB).
+    n_gpu_layers 비율은 모델 파일에만 적용 — mmproj·LoRA·MTP는 -ngl과 무관하게 전량 GPU."""
     meta = read_gguf_meta(model_path)
-    weights = _file_mb(model_path) + _file_mb(mmproj_path) + _file_mb(mtp_path) + _file_mb(lora_path)
+    model_mb = _file_mb(model_path)
+    extra_mb = _file_mb(mmproj_path) + _file_mb(mtp_path) + _file_mb(lora_path)
     kv: Optional[float] = None
     if meta is not None:
         kv = kv_total_bytes(meta, cache_type, max(int(n_ctx_total or 0), 0), bool(swa_full)) / 1024 ** 2
     scale = 1.0
     if meta is not None and n_gpu_layers is not None and 0 <= int(n_gpu_layers) < meta.block_count:
         scale = int(n_gpu_layers) / meta.block_count
-    weights *= scale
+    weights = model_mb * scale + extra_mb
     if kv is not None:
         kv *= scale
     overhead = COMPUTE_OVERHEAD_MB + (CUDA_CONTEXT_MB if str(backend).lower() == "cuda" else 0)
+    if mmproj_path:
+        overhead += MMPROJ_COMPUTE_MB
     total = weights + (kv or 0.0) + overhead
     return {"weights": round(weights, 1), "kv": None if kv is None else round(kv, 1),
             "overhead": overhead, "total": round(total, 1), "meta_ok": meta is not None}
@@ -294,7 +348,8 @@ def estimate_per_gpu(cfg: dict, gpus: list) -> dict:
 
     llm_est: Optional[dict] = None
     if not api_mode:
-        model_path = os.path.join(str(cfg.get("LOCATION") or ""), str(cfg.get("LOCATION_MODEL") or ""))
+        model_dir = str(cfg.get("LOCATION") or "")
+        model_path = os.path.join(model_dir, str(cfg.get("LOCATION_MODEL") or ""))
         if not cfg.get("LOCATION") or not cfg.get("LOCATION_MODEL") or not os.path.isfile(model_path):
             notes.append("LLM 모델 미지정 — LLM 탭에서 모델을 고르면 LLM 몫이 계산됩니다")
         else:
@@ -302,20 +357,22 @@ def estimate_per_gpu(cfg: dict, gpus: list) -> dict:
                 n_ctx_total = llm_total_context(int(cfg.get("CONTEXT") or 0))
             except (TypeError, ValueError):
                 n_ctx_total = 0
+            # mmproj 폴백은 기동(resolve_model_files)과 같다: 지정이 비면 모델 폴더에서 *mmproj*.gguf 탐색.
+            mmproj_path = str(cfg.get("MMPROJ_PATH") or "") or (find_mmproj_file(model_dir) or "")
             llm_est = estimate_llm_mb(
-                model_path=model_path, mmproj_path=str(cfg.get("MMPROJ_PATH") or ""),
-                mtp_path=str(cfg.get("MTP_PATH") or "") if cfg.get("MTP_ENABLED") else "",
+                model_path=model_path, mmproj_path=mmproj_path,
+                mtp_path=str(cfg.get("MTP_PATH") or "") if _truthy(cfg.get("MTP_ENABLED")) else "",
                 lora_path=str(cfg.get("LORA_PATH") or ""), n_ctx_total=n_ctx_total,
                 cache_type=str(cfg.get("CACHE_QUANT") or "f16"),
                 n_gpu_layers=int(cfg.get("GPU_LAYERS", -1) if cfg.get("GPU_LAYERS") not in (None, "") else -1),
-                backend=backend, swa_full=bool(cfg.get("SWA_FULL", False)))
+                backend=backend, swa_full=_truthy(cfg.get("SWA_FULL", False)))
             if not llm_est["meta_ok"]:
                 notes.append("GGUF 헤더를 읽지 못해 KV 캐시를 뺀 값입니다")
 
     requests = gpu_roles.role_requests(
         llm_csv=cfg.get("GPU_INDEX", "0"), tts_mode=cfg.get("TTS_MODE", 0), tts_idx=cfg.get("TTS_GPU_INDEX", -1),
-        filter_gpu=cfg.get("FILTER_USE_GPU", False), filter_idx=cfg.get("FILTER_GPU_INDEX", -1),
-        asr_on=cfg.get("ASR_ENABLED", False), asr_idx=cfg.get("ASR_GPU_INDEX", -1),
+        filter_gpu=_truthy(cfg.get("FILTER_USE_GPU", False)), filter_idx=cfg.get("FILTER_GPU_INDEX", -1),
+        asr_on=_truthy(cfg.get("ASR_ENABLED", False)), asr_idx=cfg.get("ASR_GPU_INDEX", -1),
         provider_mode="api" if api_mode else "local")
     by_gpu, auto = gpu_roles.assign_roles(requests, gpu_ids)
     if auto and gpu_ids:
@@ -324,6 +381,10 @@ def estimate_per_gpu(cfg: dict, gpus: list) -> dict:
         notes.append("자동 배정 항목(" + "·".join(auto) + ")은 첫 GPU에 올라간다고 가정했습니다")
 
     llm_gpus = [g for g in gpu_ids if gpu_roles.ROLE_LLM in by_gpu.get(g, [])]
+    if llm_est is not None and not llm_gpus and gpu_ids:
+        # 기동(backend_select.visibility_env)과 같은 취지: 지정이 비거나 목록에 없으면 제한 없이 모든 GPU가 보인다.
+        llm_gpus = list(gpu_ids)
+        notes.append("LLM GPU 지정 없음/목록에 없음 — 모든 GPU 균등 분할로 가정했습니다")
     ratios = dict(zip(llm_gpus, _split_ratios(cfg.get("GPU_SPLIT", ""), len(llm_gpus))))
     asr_mb = ASR_MB.get(str(cfg.get("ASR_MODEL") or "0.6b"), ASR_MB["0.6b"]) + (CUDA_CONTEXT_MB if backend == "cuda" else 0)
 

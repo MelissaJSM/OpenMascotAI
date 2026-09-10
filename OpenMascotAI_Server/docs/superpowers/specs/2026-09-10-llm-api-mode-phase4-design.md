@@ -57,15 +57,25 @@ API 모드에서도 컨셉 자동 생성이 되게 한다.
   필요한 키: `general.architecture`, `{arch}.block_count`, `{arch}.attention.head_count`, `{arch}.attention.head_count_kv`
   (없으면 head_count), `{arch}.attention.key_length`·`value_length`(없으면 `embedding_length / head_count`),
   `{arch}.attention.sliding_window`(있으면 SWA 모델). 배열 값은 첫 원소만 쓰거나 건너뛴다(레이어별 배열은 평균).
+  레이어 구조 키(있을 때만): `{arch}.attention.sliding_window_pattern`(bool 배열 True=SWA → SWA 레이어 수와
+  SWA/전역 그룹별 `head_count_kv` 평균; 정수 N이면 SWA = layers − layers//N), `{arch}.attention.key_length_swa`·
+  `value_length_swa`, `{arch}.full_attention_interval`(하이브리드: layers//N 층만 토큰별 KV, SSM 상태는 미포함).
+  원치 않는 키의 값은 seek로 건너뛴다(조기 종료 없음).
   파일이 없거나 매직이 다르거나 파싱 예외면 None. 결과는 (경로, size, mtime) 키로 프로세스 캐시.
-- `kv_bytes_per_token(meta, cache_type) -> int`: `layers × head_count_kv × (key_length + value_length) × bytes`.
-  bytes = f16 2.0 / q8_0 1.0625 / q4_0 0.5625(블록 스케일 포함). SWA 모델은 `--swa-full`이 아니면 SWA 레이어의
-  KV를 `min(n_ctx, sliding_window)`로 제한한다 — 레이어 패턴을 모르면 절반을 SWA로 가정하고 근사임을 표기한다.
+- `kv_bytes_per_token(meta, cache_type) -> int`: `layers × head_count_kv × (key_length + value_length) × bytes`
+  (전역·SWA 그룹을 각자의 헤드·차원으로 합산). bytes = f16 2.0 / q8_0 1.0625 / q4_0 0.5625(블록 스케일 포함).
+  SWA 모델은 `--swa-full`이 아니면 SWA 레이어의 셀 수를 llama.cpp iswa 규칙으로 제한한다(`swa_cache_tokens`):
+  `--no-kv-unified` 고정이라 스트림 = 슬롯이고 총 셀 = `LLM_N_SLOTS × min(n_ctx_total // LLM_N_SLOTS,
+  sliding_window + n_ubatch 512)` — 실측 기울기(-np 2/c 20480 → -np 4/c 40960 +4.0GB)와 일치.
+  레이어 패턴을 모르면 절반을 SWA로 가정하고 근사임을 표기한다.
 - `estimate_llm_mb(*, model_path, mmproj_path, mtp_path, lora_path, n_ctx_total, cache_type, n_gpu_layers, backend)`
-  → `{"weights", "kv", "overhead", "total"}`(MB). weights = 파일 크기 합. kv = `kv_bytes_per_token × n_ctx_total`
+  → `{"weights", "kv", "overhead", "total"}`(MB). weights = 파일 크기 합. kv = `kv_total_bytes(...)`
   (n_ctx_total = `server_args.llm_total_context(CONTEXT)` = 슬롯 수 × 컨텍스트). overhead = 컴퓨트 버퍼 고정비
-  512MB + (backend가 cuda면 250MB). `n_gpu_layers`가 0 이상이고 `block_count`보다 작으면 weights·kv에
-  `n_gpu_layers / block_count`를 곱한다(-1 = 전체). meta가 None이면 kv는 None(UI "KV 미상")이고 total은 weights+overhead.
+  512MB(≈ n_ubatch × (n_embd + n_vocab) × 4B = 512 × (5376 + 262144) × 4 ≈ 522MiB) + mmproj가 있으면
+  `MMPROJ_COMPUTE_MB=1024`(clip 컴퓨트 버퍼, SigLIP 896px mmproj 로그 ≈ 1132MB) + (backend가 cuda면 250MB).
+  `n_gpu_layers`가 0 이상이고 `block_count`보다 작으면 **모델 파일** weights·kv에 `n_gpu_layers / block_count`를
+  곱한다(-1 = 전체; mmproj·LoRA·MTP는 -ngl과 무관하게 전량). meta가 None이면 kv는 None(UI "KV 미상")이고
+  total은 weights+overhead.
 - 보조 상수(실측 2026-09-10, `Core/hardware/vram_estimate.py` 상단 표): `TTS_GPU_MB=1950`, `EMOTION_GPU_MB=600`,
   `ASR_MB={"0.6b": 1900, "1.7b": 3200}`, `SPEAKER_MB=0`, `CUDA_CONTEXT_MB=250`(ASR이 CUDA로 뜨면 가산).
 - `estimate_per_gpu(cfg: dict, gpus: list) -> dict`: `cfg`는 `/api/config` 스냅샷과 같은 키의 dict(폼 값).
@@ -75,11 +85,19 @@ API 모드에서도 컨셉 자동 생성이 되게 한다.
   "ratio", "level": "ok"|"warn"|"over"}], "llm": {...estimate_llm_mb 결과 또는 None}, "notes": [str]}`.
   level: ratio ≥ 1.0 → over, ≥ 0.9 → warn. API 모드(`LLM_PROVIDER_MODE == "api"`)면 llm 항목이 None이고 배정에서도
   빠진다(gpu_roles가 이미 그렇게 한다). 모델 경로가 비거나 파일이 없으면 llm None + note "LLM 모델 미지정".
+  `MMPROJ_PATH`가 비면 기동과 같이 모델 폴더에서 `*mmproj*.gguf`를 찾아 쓴다(`find_mmproj_file`). LLM 추정이 있는데
+  배정된 GPU가 없으면(`GPU_INDEX` 빈 값·목록에 없는 id) 기동의 가시성 규칙(제한 없음)과 같이 모든 GPU 균등 분할 +
+  note. 라우트가 임의 JSON을 받으므로 bool 항목(`SWA_FULL`·`MTP_ENABLED`·`FILTER_USE_GPU`·`ASR_ENABLED`)은
+  bool/숫자/"true"/"1"/"yes"를 모두 참으로 본다.
 
 ### 3-2. 검증 앵커
-실측(`server_args.py` 상단 주석): gemma-4 31B, f16 KV, `-np 2 -c 20480` → 24.7GB; `-np 4 -c 40960` → 28.7GB.
-테스트는 실제 GGUF 없이 합성 메타(레이어·헤드·차원을 gemma-4 31B 값으로)로 kv_bytes_per_token을 계산해
-두 점의 기울기(1024토큰당 약 0.2GB)와 ±15% 안에서 맞는지 본다. 실기 검증은 §6 체크리스트.
+실측(`server_args.py` 상단 주석): gemma-4 31B, f16 KV, `-np 2 -c 20480` → 24.7GB; `-np 4 -c 40960` → 28.7GB
+(둘 다 mmproj 포함 구성; 24.7GB는 24700MiB로 비교 — GB/GiB 차 ±3.5%는 허용 범위 안).
+테스트는 실제 GGUF 없이 합성 메타(실제 헤더 덤프: 60층, SWA 50층 16헤드×(256+256), 전역 10층 4헤드×(512+512),
+sliding_window 1024)와 파일 크기 상수(모델 16833·mmproj 1145MiB)로 `-c 20480` 총 추정이 ±15% 안인지, 그리고
+두 점(-np 2/c 20480 → -np 4/c 40960; -np도 다르므로 `n_slots` 인자로 재현)의 KV 증가가 실측 기울기 +4000MiB의
+±25% 안인지 본다. 개발 PC에 `Models/LLM/**/gemma-4*.gguf`가 있으면 실파일로도 같은 앵커를 돈다(없으면 skip).
+실기 검증은 §6 체크리스트.
 
 ### 3-3. 라우트 `POST /api/llm/vram-estimate`(관리 서버, 새 `Core/manager/routes/vram.py`(기존 `routes/llm_api.py`는 API 프리셋·키 전용이라 분리))
 - 본문: 폼 config dict(`collectConfig()` 결과 그대로). 응답: `estimate_per_gpu(body, gpu_info.get_all_vram_info())`.
