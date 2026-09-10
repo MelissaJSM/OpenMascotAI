@@ -1,4 +1,4 @@
-"""프로바이더 시임(스펙 §4) — 로컬 모드 페이로드 골든·purpose 전달·락 분기·_post_checked 게이트웨이. API 모드 변환은 Task 6+에서."""
+"""프로바이더 시임(스펙 §4) — 로컬 모드 페이로드 골든·purpose 전달·락 분기·_post_checked 게이트웨이·API 모드 통합(변환·재시도·SSE 종료)."""
 import contextlib
 import threading
 
@@ -166,7 +166,8 @@ def _patch_sleep(monkeypatch):
 
 
 def _api_mode(monkeypatch):
-    server_config._apply({"LLM_PROVIDER_MODE": "api", "API_MODEL": "m"})
+    server_config._apply({"LLM_PROVIDER_MODE": "api", "API_PRESET": "openai", "API_MODEL": "gpt-x",
+                          "API_CONTEXT_TOKENS": 100000})
     monkeypatch.setattr(secrets, "get_api_key", lambda preset: "k")
     registry.reset()
 
@@ -233,3 +234,106 @@ def test_post_checked_api_mode_backoff_stops_on_cancel(monkeypatch):
     with pytest.raises(llm_handler.requests.HTTPError):
         llm_handler._post_checked({"messages": []}, stream=True, cancel=cancel)
     assert len(calls) == 1 and waited == [1.0] and first.closed == 1
+
+
+# ── API 모드 통합(Task 6) — 변환된 페이로드·재시도·SSE 종료 ────────────────────────────────────
+
+def test_api_mode_chat_payload_has_no_local_fields(monkeypatch):
+    _api_mode(monkeypatch)
+    seen = _capture(monkeypatch)
+    llm_handler.generate_llm_response("안녕", [], llm_handler.InputTypeValue.CHAT, "중립")
+    p = seen["req"]
+    for k in ("id_slot", "lora", "grammar", "stop", "chat_template_kwargs", "json_schema"):
+        assert k not in p
+    assert p["model"] == "gpt-x" and p["max_tokens"] <= 1024 and "temperature" in p
+
+
+def test_api_mode_observe_uses_response_format_and_no_lora_http(monkeypatch):
+    _api_mode(monkeypatch)
+    monkeypatch.setattr(llm_handler, "_lora_off_override", None)
+    def no_http(*a, **k): raise AssertionError("/lora-adapters 호출 금지")
+    monkeypatch.setattr(llm_handler.requests, "get", no_http)
+    seen = _capture(monkeypatch)
+    llm_handler.generate_llm_response("화면", [], llm_handler.InputTypeValue.OBSERVE, "중립")
+    assert seen["req"]["response_format"]["type"] == "json_schema"
+    assert seen["req"]["max_tokens"] <= 512
+
+
+def test_api_mode_speak_has_no_grammar_but_pass_rule_stays(monkeypatch):
+    _api_mode(monkeypatch)
+    seen = _capture(monkeypatch)
+    llm_handler.generate_llm_response("구간", [], llm_handler.InputTypeValue.OBSERVE_SPEAK, "중립")
+    assert "grammar" not in seen["req"]
+    assert any("<pass>" in (m.get("content") or "") for m in seen["req"]["messages"])
+
+
+def test_api_mode_unauthorized_raises_without_retry(monkeypatch):
+    _api_mode(monkeypatch)
+    calls = []
+
+    class R:
+        status_code = 401
+        def close(self): calls.append("closed")
+
+    monkeypatch.setattr(llm_handler.requests, "post", lambda url, **kw: R())
+    monkeypatch.setattr(llm_handler.time, "sleep", lambda s: None)
+    with pytest.raises(base.LLMUnauthorized):
+        llm_handler._call_llama_server({"messages": []})
+    assert calls == ["closed"]
+
+
+def test_api_mode_429_then_ok(monkeypatch):
+    _api_mode(monkeypatch)
+    seq = [429, 200]
+
+    class R:
+        def __init__(self, code): self.status_code = code
+        def close(self): pass
+        def raise_for_status(self): pass
+        def json(self): return {"choices": [{"message": {"content": "ok"}}], "usage": {"prompt_tokens": 1, "completion_tokens": 1}}
+
+    monkeypatch.setattr(llm_handler.requests, "post", lambda url, **kw: R(seq.pop(0)))
+    slept = []
+    monkeypatch.setattr(llm_handler.time, "sleep", lambda s: slept.append(s))
+    assert llm_handler._call_llama_server({"messages": []})["choices"][0]["message"]["content"] == "ok"
+    assert slept == [1.0]
+
+
+def test_local_mode_never_retries_http(monkeypatch):
+    seq = [500]
+
+    class R:
+        def __init__(self, code): self.status_code = code
+        def close(self): pass
+        def raise_for_status(self): raise llm_handler.requests.HTTPError("500")
+
+    monkeypatch.setattr(llm_handler.requests, "post", lambda url, **kw: R(seq.pop(0)))
+    with pytest.raises(llm_handler.requests.HTTPError):
+        llm_handler._call_llama_server({"messages": []})
+
+
+def test_measure_prompt_tokens_is_none_in_api_mode(monkeypatch):
+    _api_mode(monkeypatch)
+    import Core.ai.context_guard as guard
+    def no_http(*a, **k): raise AssertionError("HTTP 금지")
+    monkeypatch.setattr(guard.requests, "post", no_http)
+    assert guard.measure_prompt_tokens([{"role": "user", "content": "x"}], None, False) is None
+
+
+def test_sse_without_done_is_ok_in_api_mode_if_finish_seen(monkeypatch):
+    _api_mode(monkeypatch)
+
+    class R:
+        status_code = 200
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def raise_for_status(self): pass
+        def close(self): pass
+        def iter_content(self, chunk_size=None):
+            yield b'data: {"choices":[{"delta":{"content":"hi"},"finish_reason":null}]}\n'
+            yield b'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n'
+
+    monkeypatch.setattr(llm_handler.requests, "post", lambda url, **kw: R())
+    meta = {}
+    assert [d.get("content") for d in llm_handler._stream_llm_sse_deltas({"stream": True}, meta=meta)] == ["hi"]
+    assert meta["finished_normally"] is True and meta["finish_reason"] == "stop"

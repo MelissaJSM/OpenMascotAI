@@ -8,8 +8,9 @@ from typing import Optional
 import Core.runtime.server_config as server_config
 from Core.ai.providers.base import LlmProvider
 
-_active: Optional[LlmProvider] = None
-_signature: Optional[tuple] = None
+# (signature, provider) 한 튜플로 묶어 한 번에 대입한다 — 두 전역을 따로 갱신하면 스레드 사이에서
+# 서명과 인스턴스가 어긋난 순간을 볼 수 있다.
+_cached: Optional[tuple] = None
 
 
 def _current_signature() -> tuple:
@@ -20,22 +21,22 @@ def _current_signature() -> tuple:
 
 
 def active() -> LlmProvider:
-    global _active, _signature
+    global _cached
     sig = _current_signature()
-    if _active is not None and sig == _signature:
-        return _active
+    cached = _cached
+    if cached is not None and cached[0] == sig:
+        return cached[1]
     if sig[0] == "api":
         from Core.ai.providers.openai_compat import OpenAICompatProvider
-        _active = OpenAICompatProvider(preset=sig[1], base_url=sig[2], model=sig[3], context_tokens=sig[4])
+        provider = OpenAICompatProvider(preset=sig[1], base_url=sig[2], model=sig[3], context_tokens=sig[4])
     else:
         from Core.ai.providers.llama_local import LlamaLocalProvider
-        _active = LlamaLocalProvider()
-    _signature = sig
-    return _active
+        provider = LlamaLocalProvider()
+    _cached = (sig, provider)
+    return provider
 
 
 def reset() -> None:
     """테스트용 — 캐시를 비운다."""
-    global _active, _signature
-    _active = None
-    _signature = None
+    global _cached
+    _cached = None

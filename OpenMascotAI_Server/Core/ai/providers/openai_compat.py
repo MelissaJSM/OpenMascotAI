@@ -1,15 +1,68 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/ai/providers/openai_compat.py
-# OpenAI 호환 API 프로바이더(스펙 §5) — OpenAI·Gemini(OpenAI 호환 엔드포인트)·OpenRouter·Groq·사용자 정의.
+# OpenAI 호환 API 프로바이더(스펙 2026-09-10 llm-api-mode §5) — OpenAI·Gemini(OpenAI 호환 엔드포인트)·
+# OpenRouter·Groq·사용자 정의(Ollama·LM Studio 등).
+#   · 로컬 전용 필드(id_slot·lora·grammar·chat_template_kwargs·stop)를 걷어낸다.
+#   · json_schema(최상위) → response_format 사다리: json_schema(strict) → json_object+지시 → 지시만.
+#     400을 받으면 한 단계 내리고 프로세스 수명 플래그(_schema_rung)를 세운다 — 스키마는 변환된
+#     페이로드(response_format)에서 되찾으므로 재시도는 무상태다.
+#   · max_tokens는 용도별 상한(API_MAX_TOKENS)으로 자른다 — 로컬의 동적 산정값(수천)은 과금 사고.
+#   · 샘플링은 항상 명시(temperature·top_p·presence·frequency). top_k·min_p·repeat_penalty는 안 보낸다.
+#   · 스트리밍이면 stream_options.include_usage로 usage를 받는다(llm_handler가 로그).
 # ──────────────────────────────────────────────────────────────────────────────
-from typing import Optional
+import time
+from typing import List, Optional
+
+import requests
 
 from Core.ai.providers import presets
-from Core.ai.providers.base import Capabilities, LlmProvider
+from Core.ai.providers.base import (Capabilities, LlmProvider, PURPOSE_CHAT, PURPOSE_JARVIS,
+                                    PURPOSE_MEMORY, PURPOSE_NOTIFICATION, PURPOSE_OBSERVE,
+                                    PURPOSE_OBSERVE_LOOKUP, PURPOSE_OBSERVE_SPEAK)
 
 CAPS = Capabilities(grammar=False, id_slot=False, lora_toggle=False, special_stop=False,
                     count_tokens=False, serialize=False, warmup=False, gate_on_health=False,
                     requires_done=False, local_tokenizer=False, http_retry=True)
+
+API_MAX_TOKENS = {PURPOSE_CHAT: 1024, PURPOSE_JARVIS: 1024, PURPOSE_OBSERVE: 512,
+                  PURPOSE_OBSERVE_SPEAK: 256, PURPOSE_OBSERVE_LOOKUP: 128,
+                  PURPOSE_NOTIFICATION: 512, PURPOSE_MEMORY: 1024}
+_LOCAL_ONLY_KEYS = ("chat_template_kwargs", "stop", "id_slot", "lora", "grammar", "json_schema")
+_SCHEMA_NAMES = {PURPOSE_OBSERVE: "observe", PURPOSE_OBSERVE_LOOKUP: "lookup", PURPOSE_MEMORY: "memory"}
+HEALTH_TIMEOUT = 5.0
+_NO_BASE_URL_DETAIL = "base_url 없음 — 사용자 정의 프리셋은 주소가 필요합니다"
+
+# 구조화 출력 사다리 단계(프로세스 수명): 0=json_schema strict, 1=json_object+지시, 2=지시만
+_schema_rung = 0
+
+
+def reset_schema_rung() -> None:
+    global _schema_rung
+    _schema_rung = 0
+
+
+def _schema_instruction(schema: dict) -> str:
+    keys = ", ".join((schema or {}).get("properties", {}).keys()) or "(스키마 참조)"
+    return f"응답은 다른 말 없이 JSON 객체만 출력한다. 키: {keys}"
+
+
+def _append_system_instruction(messages: list, text: str) -> list:
+    """system 메시지 끝에 지시를 붙인 새 리스트(없으면 맨 앞에 system 추가). 이미 붙어 있으면 그대로."""
+    msgs = [dict(m) for m in messages]
+    for m in msgs:
+        if m.get("role") == "system" and isinstance(m.get("content"), str):
+            if text in m["content"]:
+                return msgs
+            m["content"] = m["content"].rstrip() + "\n\n" + text
+            return msgs
+    return [{"role": "system", "content": text}] + msgs
+
+
+def _float_setting(value, default: float) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
 
 
 class OpenAICompatProvider(LlmProvider):
@@ -22,15 +75,19 @@ class OpenAICompatProvider(LlmProvider):
         self.model = model
         self._context_tokens = int(context_tokens)
 
+    # ── 주소·인증 ────────────────────────────────────────────────────────────
     def chat_url(self) -> str:
         return self.base_url + "/chat/completions"
 
     def models_url(self) -> str:
         return self.base_url + "/models"
 
-    def headers(self) -> dict:
+    def _key(self) -> Optional[str]:
         from Core.runtime import secrets
-        key = secrets.get_api_key(self.preset)
+        return secrets.get_api_key(self.preset)
+
+    def headers(self) -> dict:
+        key = self._key()
         return {"Authorization": f"Bearer {key}"} if key else {}
 
     def model_name(self) -> str:
@@ -39,5 +96,82 @@ class OpenAICompatProvider(LlmProvider):
     def context_tokens(self) -> int:
         return self._context_tokens
 
-    def health(self) -> dict:      # Task 6에서 구현
-        return {"status": "down", "detail": "미구현"}
+    # ── 페이로드 ─────────────────────────────────────────────────────────────
+    def transform_payload(self, payload: dict, purpose: str) -> dict:
+        import Core.runtime.server_config as server_config
+        out = {k: v for k, v in payload.items() if k not in _LOCAL_ONLY_KEYS}
+        out["model"] = self.model
+        cap = API_MAX_TOKENS.get(purpose, API_MAX_TOKENS[PURPOSE_CHAT])
+        out["max_tokens"] = min(int(payload.get("max_tokens") or cap), cap)
+        out.setdefault("temperature", _float_setting(server_config.LLM.TEMPERATURE, 0.8))
+        out.setdefault("top_p", _float_setting(server_config.LLM.TOP_P, 0.9))
+        out.setdefault("presence_penalty", _float_setting(server_config.LLM.PRESENCE_PENALTY, 0.0))
+        out.setdefault("frequency_penalty", _float_setting(server_config.LLM.FREQUENCY_PENALTY, 0.0))
+        if out.get("stream"):
+            out["stream_options"] = {"include_usage": True}
+        schema = payload.get("json_schema")
+        if schema:
+            name = _SCHEMA_NAMES.get(purpose, "output")
+            if _schema_rung == 0:
+                out["response_format"] = {"type": "json_schema",
+                                          "json_schema": {"name": name, "schema": schema, "strict": True}}
+            else:
+                out["messages"] = _append_system_instruction(out["messages"], _schema_instruction(schema))
+                if _schema_rung == 1:
+                    out["response_format"] = {"type": "json_object"}
+        return out
+
+    def retry_payload(self, err: Exception, payload: dict) -> Optional[dict]:
+        """response_format을 실은 요청이 400이면 한 단계 내려 재시도(사다리, 프로세스 수명 플래그)."""
+        global _schema_rung
+        if not isinstance(err, requests.HTTPError):
+            return None
+        if getattr(getattr(err, "response", None), "status_code", None) != 400:
+            return None
+        fmt = payload.get("response_format")
+        if not isinstance(fmt, dict):
+            return None
+        retry = dict(payload)
+        if fmt.get("type") == "json_schema":
+            schema = (fmt.get("json_schema") or {}).get("schema") or {}
+            retry["messages"] = _append_system_instruction(retry["messages"], _schema_instruction(schema))
+            retry["response_format"] = {"type": "json_object"}
+            _schema_rung = max(_schema_rung, 1)
+            print("⚠️ API가 json_schema를 거부 — json_object + 프롬프트 지시로 재시도(이후 요청도 같은 단계)")
+            return retry
+        if fmt.get("type") == "json_object":
+            retry.pop("response_format", None)
+            _schema_rung = max(_schema_rung, 2)
+            print("⚠️ API가 json_object도 거부 — 프롬프트 지시만으로 재시도(이후 요청도 같은 단계)")
+            return retry
+        return None
+
+    # ── 도달성·모델 목록 ─────────────────────────────────────────────────────
+    def health(self) -> dict:
+        if not self.base_url:
+            return {"status": "error", "detail": _NO_BASE_URL_DETAIL}
+        if not self._key():
+            return {"status": "unauthorized", "detail": "API 키 미설정 — LLM 탭에서 입력하세요"}
+        start = time.time()
+        try:
+            r = requests.get(self.models_url(), headers=self.headers(), timeout=HEALTH_TIMEOUT)
+        except Exception as e:
+            return {"status": "down", "detail": f"{type(e).__name__}: {e}"[:200]}
+        latency = int((time.time() - start) * 1000)
+        if r.status_code in (401, 403):
+            return {"status": "unauthorized", "detail": f"API 키 거부(HTTP {r.status_code})", "latency_ms": latency}
+        if r.status_code != 200:
+            return {"status": "error", "detail": f"HTTP {r.status_code}", "latency_ms": latency}
+        return {"status": "ok", "latency_ms": latency}
+
+    def list_models(self) -> List[str]:
+        """GET /models → 모델 ID 정렬 목록. 실패는 예외 전파(연결 테스트 라우트가 사유를 보여준다)."""
+        if not self.base_url:
+            raise RuntimeError("base_url 없음")
+        r = requests.get(self.models_url(), headers=self.headers(), timeout=HEALTH_TIMEOUT)
+        if r.status_code in (401, 403):
+            raise PermissionError(f"API 키 거부(HTTP {r.status_code})")
+        if r.status_code != 200:
+            raise RuntimeError(f"HTTP {r.status_code}")
+        data = r.json().get("data") or []
+        return sorted(str(m.get("id")) for m in data if isinstance(m, dict) and m.get("id"))
