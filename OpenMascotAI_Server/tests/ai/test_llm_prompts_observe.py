@@ -127,10 +127,15 @@ def test_speak_messages_without_history(monkeypatch):
     assert [m["role"] for m in llm_prompts._build_observe_speak_messages("x", None)] == ["system", "user"]
 
 
-def test_speak_system_allows_empty_utterance_and_forbids_invention(monkeypatch):
+def test_speak_system_plain_text_and_pass_sentinel(monkeypatch):
+    """발화 지침(스펙 2026-09-10 §3-5): 평문 한 문장, 따옴표·JSON 금지, 참기는 정확히 <pass>. 참기 조건 3개 유지."""
     _set_persona(monkeypatch)
     system = llm_prompts._build_observe_speak_messages("x", [])[0]["content"]
-    assert "빈 문자열" in system and "지어내지" in system and "한 문장" in system
+    assert "평문으로" in system and "한 문장" in system and "JSON" in system
+    assert "정확히 <pass>만" in system
+    assert "'utterance'" not in system and "빈 문자열" not in system
+    assert "지어내지" in system
+    assert "(가)" in system and "(나)" in system and "(다)" in system
 
 
 def test_speak_system_marks_lines_as_internal_notes(monkeypatch):
@@ -214,7 +219,7 @@ def test_speak_system_explains_none_last_utterance_and_internal_mode(monkeypatch
 def test_speak_system_explains_holding_back_with_last_utterance(monkeypatch):
     _set_persona(monkeypatch)
     system = llm_prompts._build_observe_speak_messages("x", [])[0]["content"]
-    assert "빈 문자열로 내는 것이 곧 참는 것" in system
+    assert "참으려면 다른 말 없이 정확히 <pass>만 출력합니다" in system
     assert "[마지막 발화]" in system
 
 
