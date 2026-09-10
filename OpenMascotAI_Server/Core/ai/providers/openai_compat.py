@@ -218,7 +218,10 @@ class OpenAICompatProvider(LlmProvider):
         """400의 오류 본문(param/code/message)으로 분기해 1회 재시도할 페이로드를 만든다.
         · response_format을 문제 삼으면 사다리를 한 단계 내린다(인스턴스 플래그).
         · max_tokens/샘플링을 unsupported_parameter로 거부하면 추론 모델 프로필을 켠다.
-        · stream_options 거부면 빼고 재시도. 그 외(컨텍스트 초과 등)는 None — 상태를 건드리지 않는다."""
+        · stream_options 거부면 빼고 재시도. 그 외(컨텍스트 초과 등)는 None — 상태를 건드리지 않는다.
+        · 이미 Responses 전송으로 전환된 뒤의 오류는 어댑터(openai_responses) 몫 — chat 휴리스틱·재전환을 돌리지 않는다."""
+        if self._use_responses:
+            return None
         if not isinstance(err, requests.HTTPError):
             return None
         if getattr(getattr(err, "response", None), "status_code", None) != 400:
@@ -274,15 +277,10 @@ class OpenAICompatProvider(LlmProvider):
         LLMSwitchTransport를 던져 llm_handler가 같은 요청을 own_transport(complete/stream)로 다시 보내게 한다."""
         import dataclasses
         from Core.ai.providers.base import LLMSwitchTransport
+        from Core.ai.providers.openai_responses import OpenAIResponsesProvider   # 순환 import 회피(지연)
         self._use_responses = True
-        try:
-            # Task 4(Responses 어댑터) 전까지는 모듈이 없다 — 전환 상태만 세우고 위임 대상은 비워 둔다(Task 4에서 try 제거)
-            from Core.ai.providers.openai_responses import OpenAIResponsesProvider
-        except ImportError:
-            self._responses = None
-        else:
-            self._responses = OpenAIResponsesProvider(preset=self.preset, base_url=self.base_url, model=self.model,
-                                                      context_tokens=self._context_tokens)
+        self._responses = OpenAIResponsesProvider(preset=self.preset, base_url=self.base_url, model=self.model,
+                                                  context_tokens=self._context_tokens)
         self.capabilities = dataclasses.replace(self.capabilities, own_transport=True)
         print(f"🔀 {self.model}: /v1/chat/completions가 도구 호출을 거부 — Responses API로 전환 "
               f"(API 응답: {info.get('message', '')[:120]})")

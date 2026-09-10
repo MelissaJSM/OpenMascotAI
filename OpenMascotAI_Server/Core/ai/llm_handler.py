@@ -488,7 +488,6 @@ def _stream_llm_sse_deltas_with_retry(payload: dict, cancel=None):
                 try:
                     retry = _provider().retry_payload(e, attempt)
                 except LLMSwitchTransport:
-                    print("🔀 이 모델은 Responses API로 전환합니다(도구 호출) — 같은 요청을 다시 보냅니다")
                     gen.close()
                     attempt = payload            # 재시도 수정 전 페이로드(_purpose 포함)로 되돌린다 — own_transport가 자기 와이어로 변환
                     gen = _stream_llm_sse_deltas(attempt, cancel=cancel)
@@ -795,7 +794,11 @@ def _prepare_llm_payload(messages, image_paths: Optional[List[str]] = None, use_
     if temperature is not None:
         payload["temperature"] = temperature
 
-    return p.transform_payload(payload, purpose)
+    out = p.transform_payload(payload, purpose)
+    if p.capabilities.own_transport:
+        # 안전판 — own_transport 프로바이더가 기본(무변환) transform을 쓰더라도 complete/stream이 purpose를 되찾도록
+        out = {**out, "_purpose": purpose}
+    return out
 
 
 def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_think: bool = False, json_schema: Optional[dict] = None, temperature: Optional[float] = None, id_slot: int = SLOT_CHAT, tools: Optional[list] = None, raw_message: bool = False, extra_prompt_tokens: int = 0, jarvis_turn: bool = False, use_lora: bool = False, lora_off: bool = False, max_response_tokens: Optional[int] = None, cancel=None, measured_prompt_tokens: Optional[int] = None, grammar: Optional[str] = None, purpose: str = "chat"):
@@ -835,7 +838,6 @@ def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_
                     try:
                         retry = _provider().retry_payload(e, attempt)
                     except LLMSwitchTransport:
-                        print("🔀 이 모델은 Responses API로 전환합니다(도구 호출) — 같은 요청을 다시 보냅니다")
                         attempt = payload            # 재시도 수정 전 페이로드(_purpose 포함)로 되돌린다 — own_transport가 자기 와이어로 변환
                         continue
                     if retry is None:

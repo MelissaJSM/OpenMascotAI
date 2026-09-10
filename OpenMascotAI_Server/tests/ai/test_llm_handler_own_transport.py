@@ -108,3 +108,14 @@ def test_local_mode_untouched(monkeypatch):
     monkeypatch.setattr(llm_handler, "_call_llama_server", fake_call)
     llm_handler.generate_llm_response("안녕", [], llm_handler.InputTypeValue.CHAT, "중립")
     assert "_purpose" not in seen["p"] and "id_slot" in seen["p"]
+
+
+def test_identity_transform_still_gets_purpose(monkeypatch):
+    """안전판 — own_transport 프로바이더가 기본(무변환) transform_payload를 쓰더라도 complete가 올바른 purpose를 받는다."""
+    class Identity(Spy):
+        transform_payload = base.LlmProvider.transform_payload
+    spy = Identity(); _use(monkeypatch, spy)
+    out = llm_handler.generate_llm_response("x", [], llm_handler.InputTypeValue.NOTIFICATION, "중립")
+    assert out == "완료"
+    payload, purpose = spy.completes[0]
+    assert purpose == "notification" and "_purpose" not in payload

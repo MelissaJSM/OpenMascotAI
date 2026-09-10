@@ -5,7 +5,10 @@
 # 요청에 그대로 되돌려야 한다(빠지면 400). 어댑터가 툴콜 id → 원본 출력(블록/항목 목록)을 여기 기억해 두고,
 # 메시지를 변환할 때 id가 있으면 재구성 대신 원본을 쓴다. 프로세스 수명·인스턴스 귀속(프리셋·모델이 바뀌면
 # registry가 새 인스턴스를 만들며 비워진다). chat.py는 손대지 않는다.
+# 용량은 툴콜 id 단위(한 턴에 id가 n개면 n칸)이고 blocks는 참조로 저장한다 — 어댑터는 돌려받은 목록을 수정하면 안 된다.
+# 채팅·관찰·기억 워커가 다른 스레드에서 같은 인스턴스를 건드리므로 remember/lookup은 잠금으로 감싼다.
 # ──────────────────────────────────────────────────────────────────────────────
+import threading
 from collections import OrderedDict
 from typing import Any, Iterable, Optional
 
@@ -14,23 +17,27 @@ class ReplayStore:
     def __init__(self, max_entries: int = 64):
         self._max = int(max_entries)
         self._by_id: "OrderedDict[str, Any]" = OrderedDict()
+        self._lock = threading.Lock()
 
-    def remember(self, tool_call_ids: Iterable[str], blocks: Any) -> None:
-        ids = [str(i) for i in tool_call_ids if i]
+    def remember(self, tool_call_ids: Optional[Iterable[str]], blocks: Any) -> None:
+        ids = [str(i) for i in (tool_call_ids or []) if i]
         if not ids:
             return
-        for i in ids:
-            self._by_id.pop(i, None)
-            self._by_id[i] = blocks
-        while len(self._by_id) > self._max:
-            self._by_id.popitem(last=False)
+        with self._lock:
+            for i in ids:
+                self._by_id.pop(i, None)
+                self._by_id[i] = blocks
+            while len(self._by_id) > self._max:
+                self._by_id.popitem(last=False)
 
-    def lookup(self, tool_call_ids: Iterable[str]) -> Optional[Any]:
-        for i in tool_call_ids or []:
-            hit = self._by_id.get(str(i))
-            if hit is not None:
-                return hit
+    def lookup(self, tool_call_ids: Optional[Iterable[str]]) -> Optional[Any]:
+        with self._lock:
+            for i in tool_call_ids or []:
+                hit = self._by_id.get(str(i))
+                if hit is not None:
+                    return hit
         return None
 
     def __len__(self) -> int:
-        return len(self._by_id)
+        with self._lock:
+            return len(self._by_id)

@@ -1,0 +1,309 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# Core/ai/providers/openai_responses.py
+# OpenAI Responses API 어댑터(스펙 2차 §3) — gpt-6 계열은 /v1/chat/completions에서 도구 호출을 받지 않는다
+# (2026-09-10 실측). 인증·헬스·모델 목록·재시도 정책은 OpenAICompatProvider를 상속하고 전송(own_transport)만
+# 여기서 맡는다. 내부(OpenAI chat 모양) 페이로드 → Responses 요청, Responses 응답/이벤트 → OpenAI 모양.
+# reasoning 항목은 다음 요청에 되돌려야 하므로(store:false) ReplayStore에 툴콜 id로 기억한다.
+#   · 요청: system → instructions(합침), user 텍스트/이미지 → input_text/input_image, assistant.tool_calls →
+#     function_call(왕복 표에 원본이 있으면 reasoning 포함 원본), role:tool → function_call_output.
+#     tools는 평평한 {type,name,description,parameters} 형식. 샘플링(temperature·top_p)은 보내지 않는다
+#     (추론 모델이 거부). max_tokens는 용도별 상한(API_MAX_TOKENS)으로 잘라 max_output_tokens에.
+#   · 구조화 출력: text.format(json_schema strict) → 400이면 프롬프트 지시로 1회 재시도, 이후 요청도 지시만
+#     (_format_unsupported). 다른 400은 그대로 전파.
+#   · 스트리밍 이벤트 이름(2026-09-10 gpt-6-astra 실측): response.created → response.in_progress →
+#     response.output_item.added → response.output_text.delta / response.function_call_arguments.delta … →
+#     response.function_call_arguments.done → response.output_item.done → response.completed. max_output_tokens에
+#     걸리면 종료 이벤트가 response.incomplete(response.status=incomplete, 완성된 function_call이 실려 올 수 있다 →
+#     finish_reason=length라도 tool_calls는 그대로 전달). 오류는 response.failed / error. event: 헤더가 없으면
+#     data.type으로 판별(실측은 둘이 항상 같다). 짧은 도구 호출엔 reasoning 항목이 없을 수도 있다 — 왕복 표는
+#     output 전체를 그대로 기억하므로 있고 없음에 무관하다.
+# ──────────────────────────────────────────────────────────────────────────────
+import dataclasses
+import json
+import time
+from typing import Iterator, List, Optional, Tuple
+
+import requests
+
+from Core.ai.providers.base import LLMUnauthorized, PURPOSE_CHAT
+from Core.ai.providers.openai_compat import (API_MAX_TOKENS, CAPS as CHAT_CAPS, OpenAICompatProvider,
+                                             _parse_error, _schema_instruction, _SCHEMA_NAMES)
+from Core.ai.providers.replay_store import ReplayStore
+
+CAPS = dataclasses.replace(CHAT_CAPS, own_transport=True)
+_TIMEOUT = (10, 60)
+_RETRY_DELAYS = (1.0, 3.0)
+
+
+def _data_url_from_part(part: dict) -> str:
+    return str((part.get("image_url") or {}).get("url") or "")
+
+
+def to_input_items(messages: list, replay: Optional[ReplayStore]) -> Tuple[str, list]:
+    """내부 messages → (instructions, input 항목 배열). system은 합쳐 instructions로, assistant.tool_calls는
+    왕복 표의 원본이 있으면 그것으로(reasoning 포함), role:tool은 function_call_output으로."""
+    systems: List[str] = []
+    items: list = []
+    for m in messages:
+        role = m.get("role")
+        content = m.get("content")
+        if role == "system":
+            if isinstance(content, str) and content:
+                systems.append(content)
+            continue
+        if role == "user":
+            parts = []
+            if isinstance(content, list):
+                for part in content:
+                    if part.get("type") == "image_url":
+                        parts.append({"type": "input_image", "image_url": _data_url_from_part(part)})
+                    elif part.get("type") == "text":
+                        parts.append({"type": "input_text", "text": part.get("text", "")})
+            else:
+                parts.append({"type": "input_text", "text": content or ""})
+            items.append({"role": "user", "content": parts})
+            continue
+        if role == "assistant":
+            tool_calls = m.get("tool_calls") or []
+            if isinstance(content, str) and content:
+                items.append({"role": "assistant", "content": [{"type": "output_text", "text": content}]})
+            if tool_calls:
+                original = replay.lookup([tc.get("id") for tc in tool_calls]) if replay is not None else None
+                if original:
+                    items.extend(original)          # 왕복 표 원본은 참조 공유 — 여기서 수정하지 않는다
+                else:
+                    for tc in tool_calls:
+                        fn = tc.get("function") or {}
+                        args = fn.get("arguments")
+                        items.append({"type": "function_call", "call_id": str(tc.get("id") or ""),
+                                      "name": fn.get("name", ""),
+                                      "arguments": args if isinstance(args, str) else json.dumps(args or {}, ensure_ascii=False)})
+            continue
+        if role == "tool":
+            items.append({"type": "function_call_output", "call_id": str(m.get("tool_call_id") or ""),
+                          "output": content if isinstance(content, str) else json.dumps(content, ensure_ascii=False)})
+    return "\n\n".join(systems), items
+
+
+def to_tools(tools: Optional[list]) -> list:
+    """OpenAI chat 모양 tools({type,function:{…}}) → Responses 평평한 형식({type,name,description,parameters})."""
+    out = []
+    for t in tools or []:
+        fn = t.get("function") or {}
+        out.append({"type": "function", "name": fn.get("name", ""), "description": fn.get("description", ""),
+                    "parameters": fn.get("parameters") or {"type": "object", "properties": {}}})
+    return out
+
+
+def _output_to_message(output: list) -> Tuple[str, list]:
+    """Responses output 항목 배열 → (텍스트, OpenAI chat 모양 tool_calls)."""
+    texts, tool_calls = [], []
+    for item in output or []:
+        t = item.get("type")
+        if t == "message":
+            for part in item.get("content") or []:
+                if part.get("type") == "output_text":
+                    texts.append(part.get("text", ""))
+        elif t == "function_call":
+            tool_calls.append({"id": str(item.get("call_id") or ""), "type": "function",
+                               "function": {"name": item.get("name", ""), "arguments": item.get("arguments") or "{}"}})
+    return "".join(texts), tool_calls
+
+
+def _finish_reason(resp: dict, has_tools: bool) -> str:
+    if resp.get("status") == "incomplete":
+        reason = (resp.get("incomplete_details") or {}).get("reason", "")
+        return "length" if "max_output_tokens" in reason else "stop"
+    return "tool_calls" if has_tools else "stop"
+
+
+def _usage(resp: dict) -> Optional[dict]:
+    u = resp.get("usage") or {}
+    if not u:
+        return None
+    return {"prompt_tokens": u.get("input_tokens"), "completion_tokens": u.get("output_tokens")}
+
+
+# 자동 전송 전환(2차 §3) 뒤에는 llm_handler가 chat/completions용으로 변환된 페이로드를 그대로 넘긴다 — 아래 두 함수가
+# 내부 페이로드와 변환된 페이로드를 모두 받는다. chat 전용 키(stream_options·temperature·top_p·presence_penalty·
+# frequency_penalty·reasoning_effort·response_format·tool_choice 문자열·_purpose·model)는 읽지 않으므로 자연히 버려진다.
+def _schema_of(payload: dict) -> Optional[dict]:
+    """최상위 json_schema(내부 페이로드) 또는 변환된 response_format.json_schema.schema."""
+    schema = payload.get("json_schema")
+    if schema:
+        return schema
+    fmt = payload.get("response_format")
+    if isinstance(fmt, dict) and fmt.get("type") == "json_schema":
+        return (fmt.get("json_schema") or {}).get("schema") or None
+    return None
+
+
+def _requested_max_tokens(payload: dict) -> Optional[int]:
+    """max_tokens(내부) 또는 max_completion_tokens(추론 프로필로 변환된 뒤) — 있는 쪽."""
+    for k in ("max_tokens", "max_completion_tokens"):
+        v = payload.get(k)
+        if v:
+            try:
+                return int(v)
+            except (TypeError, ValueError):
+                continue
+    return None
+
+
+class OpenAIResponsesProvider(OpenAICompatProvider):
+    name = "openai_responses"
+
+    def __init__(self, preset: str, base_url: str, model: str, context_tokens: int):
+        super().__init__(preset=preset, base_url=base_url, model=model, context_tokens=context_tokens)
+        self.capabilities = CAPS
+        self._replay = ReplayStore()
+        # text.format(json_schema)을 거부한 뒤 프롬프트 지시만 쓰는 상태(인스턴스 수명)
+        self._format_unsupported = False
+
+    def responses_url(self) -> str:
+        return self.base_url + "/responses"
+
+    def retry_payload(self, err: Exception, payload: dict) -> Optional[dict]:
+        """chat/completions 휴리스틱(추론 프로필·stream_options·response_format 사다리·전환)은 이 와이어와 무관 —
+        구조화 출력 폴백은 _send_with_format_fallback이 안에서 처리하므로 handler 쪽 재시도는 없다."""
+        return None
+
+    # ── 요청 ────────────────────────────────────────────────────────────────
+    def _build_request(self, payload: dict, purpose: str) -> dict:
+        instructions, items = to_input_items(payload.get("messages") or [], self._replay)
+        schema = _schema_of(payload)
+        if schema and self._format_unsupported:
+            instructions = (instructions + "\n\n" if instructions else "") + _schema_instruction(schema)
+        cap = API_MAX_TOKENS.get(purpose, API_MAX_TOKENS[PURPOSE_CHAT])
+        body = {"model": self.model, "instructions": instructions, "input": items,
+                "max_output_tokens": min(_requested_max_tokens(payload) or cap, cap),
+                "store": False, "include": ["reasoning.encrypted_content"]}
+        if payload.get("tools"):
+            body["tools"] = to_tools(payload["tools"])
+            body["tool_choice"] = "auto"
+        if schema and not self._format_unsupported:
+            body["text"] = {"format": {"type": "json_schema", "name": _SCHEMA_NAMES.get(purpose, "output"),
+                                       "schema": schema, "strict": True}}
+        if payload.get("stream"):
+            body["stream"] = True
+        return body
+
+    def _post(self, body: dict, stream: bool, cancel=None):
+        """POST /responses — 401/403은 LLMUnauthorized, 429/5xx·연결 오류는 _RETRY_DELAYS만큼 재시도,
+        그 외 4xx는 본문을 캐시한 뒤 HTTPError 전파(_parse_error가 읽는다)."""
+        if not self.headers():
+            raise LLMUnauthorized("API 키 미설정 — LLM 탭에서 입력하세요")
+        last = None
+        for i in range(len(_RETRY_DELAYS) + 1):
+            try:
+                resp = requests.post(self.responses_url(), json=body, headers=self.headers(), timeout=_TIMEOUT, stream=stream)
+            except (requests.ConnectionError, requests.Timeout) as e:
+                last = e
+                if i < len(_RETRY_DELAYS):
+                    time.sleep(_RETRY_DELAYS[i]); continue
+                raise
+            code = getattr(resp, "status_code", 200)
+            if code in (401, 403):
+                resp.close()
+                raise LLMUnauthorized(f"API 키가 거부되었습니다(HTTP {code}) — LLM 탭에서 API 키를 확인하세요")
+            if (code == 429 or code >= 500) and i < len(_RETRY_DELAYS):
+                resp.close(); time.sleep(_RETRY_DELAYS[i]); continue
+            try:
+                resp.raise_for_status()
+            except requests.HTTPError:
+                try:
+                    resp.content            # 오류 본문을 읽어 캐시(닫은 뒤에도 .text 가능)
+                except Exception:
+                    pass
+                resp.close()
+                raise
+            return resp
+        raise last or RuntimeError("unreachable")
+
+    def _send_with_format_fallback(self, payload: dict, purpose: str, stream: bool, cancel=None):
+        body = self._build_request(payload, purpose)
+        try:
+            return self._post(body, stream, cancel)
+        except requests.HTTPError as e:
+            info = _parse_error(e)
+            if "text" in body and getattr(e.response, "status_code", None) == 400 and (
+                    info["param"].startswith("text") or "schema" in info["message"].lower() or "format" in info["message"].lower()):
+                self._format_unsupported = True
+                print("⚠️ Responses API가 text.format(json_schema)을 거부 — 프롬프트 지시로 재시도(이후 요청도 동일)")
+                return self._post(self._build_request(payload, purpose), stream, cancel)
+            raise
+
+    # ── own_transport ────────────────────────────────────────────────────────
+    def complete(self, payload: dict, purpose: str, cancel=None) -> dict:
+        body_payload = dict(payload); body_payload["stream"] = False
+        resp = self._send_with_format_fallback(body_payload, purpose, stream=False, cancel=cancel)
+        data = resp.json()
+        content, tool_calls = _output_to_message(data.get("output") or [])
+        if tool_calls:
+            self._replay.remember([tc["id"] for tc in tool_calls], data.get("output"))
+        message = {"role": "assistant", "content": content}
+        if tool_calls:
+            message["tool_calls"] = tool_calls
+        out = {"choices": [{"message": message, "finish_reason": _finish_reason(data, bool(tool_calls))}]}
+        usage = _usage(data)
+        if usage:
+            out["usage"] = usage
+        return out
+
+    def stream(self, payload: dict, purpose: str, cancel=None) -> Iterator[dict]:
+        body_payload = dict(payload); body_payload["stream"] = True
+        resp = self._send_with_format_fallback(body_payload, purpose, stream=True, cancel=cancel)
+        index_by_item: dict = {}      # output_index → tool_calls index
+        final: Optional[dict] = None
+        with resp:
+            buf = b""
+            event_name = ""
+            for chunk in resp.iter_content(chunk_size=None):
+                if cancel is not None and cancel.is_set():
+                    return
+                buf += chunk
+                while b"\n" in buf:
+                    raw, buf = buf.split(b"\n", 1)
+                    line = raw.decode("utf-8", errors="replace").rstrip("\r")
+                    if line.startswith("event:"):
+                        event_name = line[6:].strip(); continue
+                    if not line.startswith("data:"):
+                        continue
+                    try:
+                        data = json.loads(line[5:].strip())
+                    except json.JSONDecodeError:
+                        continue
+                    name = event_name or data.get("type", "")
+                    event_name = ""               # 이벤트 이름은 바로 다음 data 한 건에만 붙는다
+                    if name == "response.output_text.delta":
+                        yield {"content": data.get("delta", "")}
+                    elif name == "response.output_item.added" and (data.get("item") or {}).get("type") == "function_call":
+                        item = data["item"]
+                        idx = len(index_by_item)
+                        index_by_item[data.get("output_index")] = idx
+                        yield {"tool_calls": [{"index": idx, "id": str(item.get("call_id") or ""), "type": "function",
+                                               "function": {"name": item.get("name", ""), "arguments": item.get("arguments") or ""}}]}
+                    elif name == "response.function_call_arguments.delta":
+                        idx = index_by_item.get(data.get("output_index"), 0)
+                        yield {"tool_calls": [{"index": idx, "function": {"arguments": data.get("delta", "")}}]}
+                    elif name == "response.completed":
+                        final = data.get("response") or {}
+                    elif name in ("response.failed", "response.incomplete", "error"):
+                        r = data.get("response") or data
+                        if name == "response.incomplete":
+                            final = r
+                        else:
+                            msg = ((r.get("error") or {}).get("message")) or "Responses 스트림 오류"
+                            raise RuntimeError(f"Responses API 오류: {msg}")
+                    if cancel is not None and cancel.is_set():
+                        return
+        if final is None:
+            raise RuntimeError("Responses 스트림이 response.completed 없이 끊겼습니다")
+        _, tool_calls = _output_to_message(final.get("output") or [])
+        if tool_calls:
+            self._replay.remember([tc["id"] for tc in tool_calls], final.get("output"))
+        done = {"finish_reason": _finish_reason(final, bool(tool_calls))}
+        usage = _usage(final)
+        if usage:
+            done["usage"] = usage
+        yield done

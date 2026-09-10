@@ -53,19 +53,24 @@ def test_base_capabilities_and_hooks():
     assert issubclass(base.LLMSwitchTransport, Exception)
 
 
-@pytest.mark.skip(reason="Task 4·5에서 모듈 생성 뒤 해제")
 def test_registry_dispatches_by_kind(monkeypatch):
     from Core.runtime import secrets
     monkeypatch.setattr(secrets, "get_api_key", lambda preset: "k")
     server_config._apply({"LLM_PROVIDER_MODE": "api", "API_PRESET": "openai_responses", "API_MODEL": "gpt-6-astra"})
     p = registry.active()
     assert p.name == "openai_responses" and p.capabilities.own_transport
-    server_config._apply({"LLM_PROVIDER_MODE": "api", "API_PRESET": "anthropic", "API_MODEL": "claude-haiku-4-5"})
-    p = registry.active()
-    assert p.name == "anthropic" and p.capabilities.own_transport
     server_config._apply({"LLM_PROVIDER_MODE": "api", "API_PRESET": "openai", "API_MODEL": "gpt-5.2"})
     p = registry.active()
     assert p.name == "openai_compat" and not p.capabilities.own_transport
+
+
+@pytest.mark.skip(reason="Task 5")
+def test_registry_dispatches_anthropic(monkeypatch):
+    from Core.runtime import secrets
+    monkeypatch.setattr(secrets, "get_api_key", lambda preset: "k")
+    server_config._apply({"LLM_PROVIDER_MODE": "api", "API_PRESET": "anthropic", "API_MODEL": "claude-haiku-4-5"})
+    p = registry.active()
+    assert p.name == "anthropic" and p.capabilities.own_transport
 
 
 def test_openai_compat_capabilities_are_per_instance(monkeypatch):
