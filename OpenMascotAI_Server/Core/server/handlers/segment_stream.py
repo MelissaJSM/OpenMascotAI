@@ -18,6 +18,7 @@ import Core.ai.llm_handler as llm_handler
 import Core.ai.memory as memory
 import Core.runtime.server_config as server_config
 from Core.ai.emotion_analyzer import analyze_emotion
+from Core.ai.llm_prompts import PASS_LSTRIP_CHARS
 from Core.ai.sentence_splitter import SentenceSplitter
 from Core.ai.tts_client import text_to_speech
 from Core.server.audio_store import store_wav
@@ -143,7 +144,7 @@ async def stream_plain_turn(websocket: WebSocket, conn_key: str, sessions, turn,
                 if deciding:
                     held += piece
                     # 비교용 문자열: 앞 공백·따옴표·백틱 제거 — 모델이 "<pass>"·`<pass>`로 감싸도 센티널로 본다
-                    probe = held.lstrip(' \t\n"\'`')
+                    probe = held.lstrip(PASS_LSTRIP_CHARS)
                     if len(probe) < len(holdback_sentinel):
                         continue
                     deciding = False

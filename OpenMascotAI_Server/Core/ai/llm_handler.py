@@ -533,7 +533,7 @@ def _prepare_llm_payload(messages, image_paths: Optional[List[str]] = None, use_
         "chat_template_kwargs": {"enable_thinking": use_think},
         # 문법 강제 JSON(json_schema) 응답에는 "user:" 역할극 가드가 필요 없고, 값 문자열(예: 기억 내용에
         # 인용된 사용자 발화)에 "user:"가 섞이면 JSON이 중간에서 끊겨 파싱 실패가 되므로 자비스 stop을 쓴다.
-        "stop": JARVIS_STOP_TOKENS if (tools or jarvis_turn or json_schema) else LLM_STOP_TOKENS,
+        "stop": JARVIS_STOP_TOKENS if (tools or jarvis_turn or json_schema or grammar) else LLM_STOP_TOKENS,
         "id_slot": id_slot,   # 종류별 KV 슬롯 고정 (SLOT_*)
     }
 
@@ -700,7 +700,7 @@ def stream_plain_response(messages, *, id_slot: int, max_response_tokens: int, c
                           lora_off: bool = False):
     """선톡(관찰 발화·알림) 전용 평문 스트리밍 — content 델타를 순서대로 yield한다(스펙 2026-09-10 §3-4).
 
-    - think 끔, json_schema 없음. grammar가 있으면 GBNF로 출력 형태를 강제한다.
+    - think는 항상 끔(사고 필터 불필요), json_schema 없음. grammar가 있으면 GBNF로 출력 형태를 강제한다.
     - cancel(threading.Event)은 델타 경계와 프롬프트 평가 대기(SSE 리더 워처) 양쪽에서 본다.
     - model_lock은 제너레이터 소진(또는 close)까지 보유 — 호출자는 반드시 끝까지 소비하거나 close.
     """
@@ -710,7 +710,6 @@ def stream_plain_response(messages, *, id_slot: int, max_response_tokens: int, c
     payload["stream"] = True
     print(f"🚀 LLM 평문 스트리밍 요청 시작 (Model: {LLAMA_SERVER_MODEL} | slot={id_slot})")
 
-    think = _ThinkFilter(False)
     with model_lock:
         if cancel is not None and cancel.is_set():
             return
@@ -718,14 +717,8 @@ def stream_plain_response(messages, *, id_slot: int, max_response_tokens: int, c
             if cancel is not None and cancel.is_set():
                 return
             piece = delta.get("content") or ""
-            if not piece:
-                continue
-            out = think.feed(piece)
-            if out:
-                yield out
-    tail = think.flush()
-    if tail:
-        yield tail
+            if piece:
+                yield piece
 
 
 def run_memory_request(messages, cancel=None) -> str:

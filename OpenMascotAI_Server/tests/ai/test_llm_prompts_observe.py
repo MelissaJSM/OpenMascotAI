@@ -131,7 +131,7 @@ def test_speak_system_plain_text_and_pass_sentinel(monkeypatch):
     """발화 지침(스펙 2026-09-10 §3-5): 평문 한 문장, 따옴표·JSON 금지, 참기는 정확히 <pass>. 참기 조건 3개 유지."""
     _set_persona(monkeypatch)
     system = llm_prompts._build_observe_speak_messages("x", [])[0]["content"]
-    assert "평문으로" in system and "한 문장" in system and "JSON" in system
+    assert "평문만" in system and "한 문장" in system and "JSON" in system
     assert "정확히 <pass>만" in system
     assert "'utterance'" not in system and "빈 문자열" not in system
     assert "지어내지" in system
@@ -166,6 +166,8 @@ def test_speak_grammar_and_pass_helper():
     assert llm_prompts.SPEAK_GRAMMAR == 'root ::= "<pass>" | [^<\\n] [^\\n]*'
     assert llm_prompts.is_speak_pass("<pass>") and llm_prompts.is_speak_pass("  <pass>.") \
         and llm_prompts.is_speak_pass("") and llm_prompts.is_speak_pass(None)
+    # 홀드백(segment_stream)과 같은 기준: 앞머리 따옴표·백틱으로 감싸도 센티널로 본다
+    assert llm_prompts.is_speak_pass('"<pass>"') and llm_prompts.is_speak_pass("`<pass>`")
     assert not llm_prompts.is_speak_pass("<party> 가자!") and not llm_prompts.is_speak_pass("안녕")
     assert not hasattr(llm_prompts, "SPEAK_JSON_SCHEMA")
 

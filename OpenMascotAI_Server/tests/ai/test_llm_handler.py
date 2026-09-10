@@ -201,6 +201,7 @@ def test_observe_speak_request_keeps_lora_uses_grammar_and_history(monkeypatch):
     assert "lora" not in req
     assert "json_schema" not in req
     assert req["grammar"] == llm_prompts.SPEAK_GRAMMAR
+    assert req["stop"] == llm_handler.JARVIS_STOP_TOKENS   # 문법 강제 응답엔 "user:" 가드 불필요
     assert req["id_slot"] == llm_handler.SLOT_OBSERVE
     assert "temperature" not in req
     assert req["messages"][1] == {"role": "assistant", "content": "예전 말"}
@@ -249,6 +250,23 @@ def test_stream_plain_response_stops_at_cancel(monkeypatch):
         [{"role": "user", "content": "u"}], id_slot=llm_handler.SLOT_OBSERVE,
         max_response_tokens=64, cancel=ev)
     assert list(gen) == ["하나. "]
+
+
+def test_stream_plain_response_skips_request_when_cancelled_before_start(monkeypatch):
+    """호출 전에 cancel이 세트돼 있으면 llama-server 요청 자체를 보내지 않고 빈 스트림으로 끝난다."""
+    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
+    ev = threading.Event()
+    ev.set()
+
+    def fake_deltas(payload, meta=None, cancel=None):
+        pytest.fail("cancel이 이미 세트된 상태에서는 _stream_llm_sse_deltas를 부르면 안 된다")
+        yield  # pragma: no cover — 제너레이터 형태 유지
+
+    monkeypatch.setattr(llm_handler, "_stream_llm_sse_deltas", fake_deltas)
+    gen = llm_handler.stream_plain_response(
+        [{"role": "user", "content": "u"}], id_slot=llm_handler.SLOT_OBSERVE,
+        max_response_tokens=64, cancel=ev)
+    assert list(gen) == []
 
 
 def test_observe_speak_request_passes_speak_level(monkeypatch):
