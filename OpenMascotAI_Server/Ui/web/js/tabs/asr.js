@@ -16,6 +16,8 @@
 //     (monitoring 탭이 같은 이벤트로 램프를 갱신하는 것과 동일 계약).
 //   · 1.7B 다운로드: POST /api/downloads/Asr17/start — 진행/완료/실패는
 //     ws "download_progress"(key="Asr17")가 소유한다 (library 탭과 같은 계약).
+//   · 저사양 프리셋(4차 §2) — 모니터링 탭 버튼의 window 이벤트 oma:apply-low-vram-preset를 받아
+//     음성인식을 끈다(detail.dryRun이면 세기만, detail.changed에 누적). 저장은 "설정 적용" 흐름.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import { on } from "../ws.js";
@@ -90,6 +92,16 @@ export function init(state) {
   on("status", applyServiceStatus);
   on("download_progress", onDownloadProgress);
   on("gpu", onGpuTick);
+
+  // 저사양 프리셋(스펙 4차 §2, 모니터링 탭 버튼): dryRun이면 바뀔 항목만 센다, 아니면 실제로 끈다.
+  // 프로그램적 변경은 change 이벤트가 없으므로 종속 그룹을 명시 동기화한다 (ttsfilter와 같은 규칙).
+  window.addEventListener("oma:apply-low-vram-preset", (e) => {
+    if (!e.detail) return;              // detail 없는 디스패치는 계약 밖 — 세지도 바꾸지도 않는다
+    if (getRadio("asr-enable")) {
+      e.detail.changed = (e.detail.changed || 0) + 1;
+      if (!e.detail.dryRun) { setRadio("asr-enable", false); updateAsrUiState(); }
+    }
+  });
 }
 
 // ── 서비스 상태 표시 ─────────────────────────────────────────────────────────

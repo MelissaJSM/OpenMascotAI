@@ -423,3 +423,17 @@ def test_phase4_vram_estimate_ui_contracts():
     assert "llm.setConfigCollector(collectAll)" in main
     css = _read_css("style.css")
     assert ".gpu-est-warn" in css and ".gpu-est-over" in css
+
+
+def test_phase4_low_vram_preset_contracts():
+    """4차 §2: 저사양 버튼 — dryRun 선검사 → 확인창 → 세 탭 폼 변경(서버 호출 없음)."""
+    mon = _read("tabs/monitoring.js")
+    assert 'id="mon-low-vram"' in mon and '"oma:apply-low-vram-preset"' in mon
+    assert "dryRun: true" in mon and "dryRun: false" in mon and "이미 저사양 설정입니다" in mon
+    assert "TTS→CPU, 감정분석→CPU, 음성인식 끄기로 바꿉니다" in mon
+    assert "api." not in mon.split("mon-low-vram")[1].split("addEventListener")[1][:600], "버튼 핸들러는 서버를 부르지 않는다"
+    tf = _read("tabs/ttsfilter.js")
+    assert '"oma:apply-low-vram-preset"' in tf and "setTtsMode(2)" in tf and 'setRadio("tf-filter-use", false)' in tf
+    assert "e.detail.changed" in tf
+    asr = _read("tabs/asr.js")
+    assert '"oma:apply-low-vram-preset"' in asr and 'setRadio("asr-enable", false)' in asr and "e.detail.changed" in asr
