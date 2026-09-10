@@ -23,3 +23,6 @@ class ManagerContext:
     shutdown_event: threading.Event
     fire: Callable[[Coroutine[Any, Any, Any], str], asyncio.Task]   # 응답을 붙잡지 않는 백그라운드 실행 (app._fire)
     gpu_payload: Callable[[list], dict]               # GPU 목록 + 실패 사유 (app._gpu_payload)
+    # 관리 서버 GPU 루프(app._gpu_loop)가 마지막으로 열거한 목록의 스냅샷. gpu_info는 프로세스당 단일 스레드
+    # 계약이라 라우트가 요청마다 직접 열거하면 루프와 겹친다 — 라우트는 이 스냅샷을 쓴다(빈 목록이면 폴백).
+    latest_gpus: Callable[[], list] = lambda: []

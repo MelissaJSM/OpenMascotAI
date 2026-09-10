@@ -357,14 +357,19 @@ def estimate_per_gpu(cfg: dict, gpus: list) -> dict:
                 n_ctx_total = llm_total_context(int(cfg.get("CONTEXT") or 0))
             except (TypeError, ValueError):
                 n_ctx_total = 0
+            try:           # 폼 입력 중("abc"·"3.5")은 전량 오프로드(-1)로 관용 — CONTEXT와 같은 방식
+                n_gpu_layers = int(cfg.get("GPU_LAYERS")) if cfg.get("GPU_LAYERS") not in (None, "") else -1
+            except (TypeError, ValueError):
+                n_gpu_layers = -1
             # mmproj 폴백은 기동(resolve_model_files)과 같다: 지정이 비면 모델 폴더에서 *mmproj*.gguf 탐색.
             mmproj_path = str(cfg.get("MMPROJ_PATH") or "") or (find_mmproj_file(model_dir) or "")
+            if cfg.get("MMPROJ_PATH") and not os.path.isfile(mmproj_path):
+                notes.append("mmproj 경로 없음 — 기동 시 실패합니다(LLM 탭에서 경로 확인)")
             llm_est = estimate_llm_mb(
                 model_path=model_path, mmproj_path=mmproj_path,
                 mtp_path=str(cfg.get("MTP_PATH") or "") if _truthy(cfg.get("MTP_ENABLED")) else "",
                 lora_path=str(cfg.get("LORA_PATH") or ""), n_ctx_total=n_ctx_total,
-                cache_type=str(cfg.get("CACHE_QUANT") or "f16"),
-                n_gpu_layers=int(cfg.get("GPU_LAYERS", -1) if cfg.get("GPU_LAYERS") not in (None, "") else -1),
+                cache_type=str(cfg.get("CACHE_QUANT") or "f16"), n_gpu_layers=n_gpu_layers,
                 backend=backend, swa_full=_truthy(cfg.get("SWA_FULL", False)))
             if not llm_est["meta_ok"]:
                 notes.append("GGUF 헤더를 읽지 못해 KV 캐시를 뺀 값입니다")

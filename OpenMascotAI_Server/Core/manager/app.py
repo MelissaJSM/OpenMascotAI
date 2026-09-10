@@ -160,6 +160,9 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
     # 다운로드 매니저(llama.cpp CUDA 항목 활성 판정)에 넘겨 쓴다.
     startup_gpus = gpu_info.get_all_vram_info()
     downloads = DownloadManager(bus, save_dir=save_dir, gpus=startup_gpus)
+    # 마지막 열거 결과 스냅샷 — _gpu_loop가 갱신하고 라우트(vram-estimate)가 ctx.latest_gpus로 읽는다.
+    # 이벤트 버스는 gpu를 재생하지 않으므로(REPLAY_TYPES) 버스 대신 여기 보관한다.
+    gpu_snapshot: dict = {"list": list(startup_gpus)}
     shutdown_event = threading.Event()
     background: set[asyncio.Task] = set()
 
@@ -236,6 +239,7 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
         while True:
             try:
                 infos = await asyncio.to_thread(gpu_info.get_all_vram_info)
+                gpu_snapshot["list"] = list(infos)
                 bus.publish("gpu", _gpu_payload(infos))
             except asyncio.CancelledError:
                 raise
@@ -283,6 +287,7 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
     app.state.downloads = downloads
     app.state.shutdown_event = shutdown_event
     app.state.update_service = update_service
+    app.state.gpu_snapshot = gpu_snapshot
 
     @app.middleware("http")
     async def guard_origin(request: Request, call_next):
@@ -296,7 +301,8 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
 
     ctx = ManagerContext(bus=bus, supervisor=supervisor, downloads=downloads,
                          update_service=update_service, shutdown_event=shutdown_event,
-                         fire=_fire, gpu_payload=_gpu_payload)
+                         fire=_fire, gpu_payload=_gpu_payload,
+                         latest_gpus=lambda: list(gpu_snapshot["list"]))
     for build in routes.ALL_BUILDERS:
         app.include_router(build(ctx))
 

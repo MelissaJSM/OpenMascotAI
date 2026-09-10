@@ -312,6 +312,23 @@ def test_estimate_per_gpu_mmproj_fallback_from_model_dir(tmp_path):
     out = ve.estimate_per_gpu(_cfg(tmp_path, MMPROJ_PATH=""), GPUS)
     assert out["llm"]["overhead"] == ve.COMPUTE_OVERHEAD_MB + ve.MMPROJ_COMPUTE_MB
     assert out["llm"]["weights"] == pytest.approx(12, abs=1)
+    assert not any("mmproj 경로 없음" in n for n in out["notes"])
+
+
+def test_estimate_per_gpu_missing_mmproj_path_notes(tmp_path):
+    """지정한 mmproj 경로가 파일이 아니면 note로 알린다(기동 resolve_model_files가 mmproj를 필수로 봄) —
+    LLM 추정은 그대로 계산하고 clip 컴퓨트 버퍼는 가산하지 않는다."""
+    out = ve.estimate_per_gpu(_cfg(tmp_path, MMPROJ_PATH=str(tmp_path / "nope-mmproj.gguf")), GPUS)
+    assert any("mmproj 경로 없음" in n for n in out["notes"])
+    assert out["llm"] is not None and out["llm"]["overhead"] == ve.COMPUTE_OVERHEAD_MB
+
+
+@pytest.mark.parametrize("bad", ["abc", "3.5", " "])
+def test_estimate_per_gpu_tolerates_non_int_gpu_layers(tmp_path, bad):
+    """폼 입력 중 값("abc"·"3.5")은 -1(전량 오프로드)로 관용 — 예외 없이 LLM이 계산된다."""
+    out = ve.estimate_per_gpu(_cfg(tmp_path, GPU_LAYERS=bad), GPUS)
+    full = ve.estimate_per_gpu(_cfg(tmp_path, GPU_LAYERS=-1), GPUS)
+    assert out["llm"] is not None and out["llm"]["total"] == full["llm"]["total"]
 
 
 def test_estimate_per_gpu_normalizes_string_booleans(tmp_path):
