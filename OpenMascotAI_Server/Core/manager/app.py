@@ -66,6 +66,15 @@ def _as_int(value, default: int = 0) -> int:
         return default
 
 
+def _update_gpu_snapshot(snapshot: dict, infos: list, status: str | None) -> None:
+    """GPU 루프 틱 결과를 스냅샷(snapshot["list"])에 반영한다 — _gpu_payload와 같은 기준.
+    get_all_vram_info()는 예외를 삼키고 []를 돌려주므로, 비었는데 status(조회 실패 사유)가 있으면
+    실패 틱 — 이전 목록을 유지한다(라우트 vram-estimate가 GPU 0개로 오판하지 않게). 사유 없는 []는
+    진짜 GPU 0개라 그대로 반영."""
+    if infos or not status:
+        snapshot["list"] = list(infos)
+
+
 def _apply_db_migrations() -> None:
     """DB 스키마·값 마이그레이션을 기동 시 1회 적용하고 전역 설정을 다시 읽는다.
 
@@ -239,8 +248,9 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
         while True:
             try:
                 infos = await asyncio.to_thread(gpu_info.get_all_vram_info)
-                gpu_snapshot["list"] = list(infos)
-                bus.publish("gpu", _gpu_payload(infos))
+                payload = _gpu_payload(infos)
+                _update_gpu_snapshot(gpu_snapshot, infos, payload["error"])
+                bus.publish("gpu", payload)
             except asyncio.CancelledError:
                 raise
             except Exception as e:
