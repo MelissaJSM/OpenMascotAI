@@ -182,7 +182,9 @@ def _post_checked(payload: dict, stream: bool, cancel=None):
     api_mode = p.capabilities.http_retry
     timeout = _API_TIMEOUT if api_mode else getattr(server_config.LLM, "TIMEOUT", 120)
     attempts = len(_RETRY_DELAYS) + 1 if api_mode else 1
-    kwargs = {"json": payload, "headers": headers, "timeout": timeout}
+    # _purpose는 내부 표식(own_transport 전환 뒤 complete/stream이 꺼내 쓴다) — 와이어에는 싣지 않는다
+    body = {k: v for k, v in payload.items() if k != "_purpose"}
+    kwargs = {"json": body, "headers": headers, "timeout": timeout}
     if stream:
         kwargs["stream"] = True
     url = p.chat_url()
@@ -216,8 +218,17 @@ def _post_checked(payload: dict, stream: bool, cancel=None):
 
 
 def _call_llama_server(payload: dict) -> dict:
+    p = _provider()
+    if p.capabilities.own_transport:
+        # 프로바이더가 전송을 맡는다(Anthropic·OpenAI Responses, 스펙 2차 §2) — 내부 페이로드에 실린 _purpose를
+        # 꺼내 넘기고, OpenAI 모양 응답 dict를 그대로 받는다.
+        body = dict(payload)
+        purpose = body.pop("_purpose", "chat")
+        data = p.complete(body, purpose, None)
+        _log_usage(data)
+        return data
     data = _post_checked(payload, stream=False).json()
-    if not _provider().capabilities.count_tokens:
+    if not p.capabilities.count_tokens:
         _log_usage(data)                 # API 모드만 — 로컬은 매 응답에 usage가 실려 로그가 넘친다
     return data
 
@@ -308,7 +319,28 @@ def _stream_llm_sse_deltas(payload, meta=None, cancel=None):
     fd를 직접 떼어내 닫는다, 실측 2026-09-02).
     취소로 인한 조기 종료(예외로 끊기든 자연 종료든)는 RuntimeError 없이 조용히
     return한다 — 호출자(주로 _call_llama_server_cancellable)가 cancel.is_set()을
-    보고 LLMCancelled로 바꾼다."""
+    보고 LLMCancelled로 바꾼다.
+
+    프로바이더가 own_transport(스펙 2차 §2)이면 SSE 리더 대신 p.stream()에 위임한다 — 델타는 같은 OpenAI 모양이고,
+    마지막 {"finish_reason", "usage"?} 델타는 meta에만 기록하고 yield하지 않는다(종료 청크 취급)."""
+    p = _provider()
+    if p.capabilities.own_transport:
+        body = dict(payload)
+        purpose = body.pop("_purpose", "chat")
+        for delta in p.stream(body, purpose, cancel):
+            if cancel is not None and cancel.is_set():
+                return
+            if "finish_reason" in delta and not delta.get("content") and not delta.get("tool_calls"):
+                if meta is not None:
+                    meta["finish_reason"] = delta["finish_reason"]
+                    meta["finished_normally"] = True
+                if delta.get("usage"):
+                    _log_usage({"usage": delta["usage"]})
+                continue
+            yield delta
+        if meta is not None:
+            meta.setdefault("finished_normally", True)
+        return
     saw_finish = False
     with _post_checked(payload, stream=True, cancel=cancel) as resp:
 
@@ -441,7 +473,9 @@ def _stream_llm_sse_deltas_with_retry(payload: dict, cancel=None):
     """_stream_llm_sse_deltas + 프로바이더 재시도 훅(retry_payload). HTTP 상태는 첫 델타를 요청할 때
     (raise_for_status) 드러나므로 첫 next()에서 HTTPError면 프로바이더에게 재시도 페이로드를 묻고(로컬=grammar
     400 폴백, API=추론 모델 프로필·stream_options·스키마 사다리) 있으면 한 번 다시 연다 — 델타가 하나라도
-    나간 뒤에는 재시도하지 않는다. close()는 내부 제너레이터에 전달돼 model_lock·소켓 해제 계약이 그대로 유지된다."""
+    나간 뒤에는 재시도하지 않는다. close()는 내부 제너레이터에 전달돼 model_lock·소켓 해제 계약이 그대로 유지된다.
+    프로바이더가 LLMSwitchTransport를 던지면(자기 전송으로 전환, 스펙 2차 §3) 재시도 수정 전 페이로드로 같은 요청을 다시 연다."""
+    from Core.ai.providers.base import LLMSwitchTransport
     attempt = payload
     gen = _stream_llm_sse_deltas(attempt, cancel=cancel)
     try:
@@ -451,7 +485,14 @@ def _stream_llm_sse_deltas_with_retry(payload: dict, cancel=None):
             except StopIteration:
                 return
             except requests.HTTPError as e:
-                retry = _provider().retry_payload(e, attempt)
+                try:
+                    retry = _provider().retry_payload(e, attempt)
+                except LLMSwitchTransport:
+                    print("🔀 이 모델은 Responses API로 전환합니다(도구 호출) — 같은 요청을 다시 보냅니다")
+                    gen.close()
+                    attempt = payload            # 재시도 수정 전 페이로드(_purpose 포함)로 되돌린다 — own_transport가 자기 와이어로 변환
+                    gen = _stream_llm_sse_deltas(attempt, cancel=cancel)
+                    continue
                 if retry is None:
                     raise
                 gen.close()
@@ -783,13 +824,20 @@ def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_
             # 따라 페이로드를 고쳐 다시 보낸다(추론 모델 프로필·stream_options·스키마 사다리). 한 요청에서
             # 문제가 여러 개 겹칠 수 있어(max_tokens → 다음 파라미터) 최대 _PROVIDER_RETRY_MAX회 이어 간다
             # (2026-09-10 실측: 1회로는 두 번째 400에서 그 턴이 통째로 실패했다).
+            # 프로바이더가 LLMSwitchTransport를 던지면(자기 전송으로 전환, 스펙 2차 §3) 재시도 수정 전 페이로드로 다시 보낸다.
+            from Core.ai.providers.base import LLMSwitchTransport
             attempt = payload
             for _ in range(_PROVIDER_RETRY_MAX + 1):
                 try:
                     response = _send(attempt)
                     break
                 except requests.HTTPError as e:
-                    retry = _provider().retry_payload(e, attempt)
+                    try:
+                        retry = _provider().retry_payload(e, attempt)
+                    except LLMSwitchTransport:
+                        print("🔀 이 모델은 Responses API로 전환합니다(도구 호출) — 같은 요청을 다시 보냅니다")
+                        attempt = payload            # 재시도 수정 전 페이로드(_purpose 포함)로 되돌린다 — own_transport가 자기 와이어로 변환
+                        continue
                     if retry is None:
                         raise
                     attempt = retry

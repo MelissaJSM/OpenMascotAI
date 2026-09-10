@@ -13,6 +13,8 @@
 #   · 샘플링은 항상 명시(temperature·top_p·presence·frequency). top_k·min_p·repeat_penalty는 안 보낸다.
 #   · 스트리밍이면 stream_options.include_usage로 usage를 받는다(llm_handler가 로그).
 #   · 사다리·프로필은 인스턴스 상태 — registry가 프리셋/모델 변경 때 새 인스턴스를 주므로 자연히 초기화.
+#   · 자동 전송 전환(2차 §3): chat/completions가 도구 호출을 끝내 거부하면(reasoning_effort none마저 unsupported_value)
+#     이 인스턴스는 own_transport로 바뀌어 complete/stream을 OpenAIResponsesProvider에 위임한다.
 # ──────────────────────────────────────────────────────────────────────────────
 import json
 import time
@@ -21,7 +23,7 @@ from typing import List, Optional
 import requests
 
 from Core.ai.providers import presets
-from Core.ai.providers.base import (Capabilities, LlmProvider, LLMUnsupportedModel, PURPOSE_CHAT, PURPOSE_JARVIS,
+from Core.ai.providers.base import (Capabilities, LlmProvider, PURPOSE_CHAT, PURPOSE_JARVIS,
                                     PURPOSE_MEMORY, PURPOSE_NOTIFICATION, PURPOSE_OBSERVE,
                                     PURPOSE_OBSERVE_LOOKUP, PURPOSE_OBSERVE_SPEAK)
 
@@ -140,8 +142,11 @@ class OpenAICompatProvider(LlmProvider):
         self._no_stream_options = False
         # tools 요청에 reasoning_effort:"none"을 붙여야 하는 모델(2026-09-10 실측 gpt-5.6-sol: "Function tools with
         # reasoning_effort are not supported ... set reasoning_effort to 'none'" → none을 주면 200). gpt-6-astra는
-        # none마저 unsupported_value라 그때만 LLMUnsupportedModel.
+        # none마저 unsupported_value라 그때는 Responses 전송으로 전환(_switch_to_responses).
         self._tools_effort_none = False
+        # Responses 전송 전환 상태(2차 §3) — 전환되면 capabilities.own_transport=True, complete/stream이 _responses에 위임
+        self._use_responses = False
+        self._responses = None
 
     # ── 주소·인증 ────────────────────────────────────────────────────────────
     def chat_url(self) -> str:
@@ -204,6 +209,9 @@ class OpenAICompatProvider(LlmProvider):
                 out["messages"] = _append_system_instruction(out["messages"], _schema_instruction(schema))
                 if self._schema_rung == 1:
                     out["response_format"] = {"type": "json_object"}
+        # 내부 표식 — 전송 전환(own_transport) 뒤 llm_handler가 같은 페이로드를 재전송할 때 purpose를 되찾는다.
+        # 와이어에는 안 나간다(_post_checked가 뺀다, own_transport 경로는 complete/stream 전에 pop).
+        out["_purpose"] = purpose
         return self._apply_profile(out)
 
     def retry_payload(self, err: Exception, payload: dict) -> Optional[dict]:
@@ -224,12 +232,12 @@ class OpenAICompatProvider(LlmProvider):
                     self._tools_effort_none = True
                     print("⚠️ API가 도구 호출에 reasoning_effort:none을 요구 — 붙여서 재시도(이후 tools 요청도 동일)")
                 return self._apply_profile(dict(payload))
-            raise self._unsupported_model(info, err)
+            self._switch_to_responses(info)
         if (_param_root(info) == "reasoning_effort" and info.get("code") == "unsupported_value"
                 and payload.get("reasoning_effort") == "none" and payload.get("tools")):
             # none마저 거부(gpt-6-astra: 지원 목록 low/medium/high/xhigh) → 이 API에서는 도구 호출 불가
             self._tools_effort_none = False
-            raise self._unsupported_model(info, err)
+            self._switch_to_responses(info)
         param = _unsupported_param(info)
         if param in _REASONING_PARAMS:
             if not self._reasoning_profile:
@@ -260,11 +268,31 @@ class OpenAICompatProvider(LlmProvider):
             return retry
         return None
 
-    def _unsupported_model(self, info: dict, err: Exception) -> LLMUnsupportedModel:
-        return LLMUnsupportedModel(
-            f"이 모델({self.model})은 /v1/chat/completions에서 도구 호출을 지원하지 않습니다 — "
-            "LLM 탭에서 다른 모델을 고르세요(예: gpt-5.6·gpt-5.2·gpt-5-mini). "
-            f"API 응답: {info.get('message', '')[:160]}")
+    # ── 자동 전송 전환(2차 §3) ───────────────────────────────────────────────
+    def _switch_to_responses(self, info: dict):
+        """chat/completions가 도구 호출을 거부(none마저 unsupported_value) — 이 인스턴스는 Responses 전송으로 넘어간다.
+        LLMSwitchTransport를 던져 llm_handler가 같은 요청을 own_transport(complete/stream)로 다시 보내게 한다."""
+        import dataclasses
+        from Core.ai.providers.base import LLMSwitchTransport
+        self._use_responses = True
+        try:
+            # Task 4(Responses 어댑터) 전까지는 모듈이 없다 — 전환 상태만 세우고 위임 대상은 비워 둔다(Task 4에서 try 제거)
+            from Core.ai.providers.openai_responses import OpenAIResponsesProvider
+        except ImportError:
+            self._responses = None
+        else:
+            self._responses = OpenAIResponsesProvider(preset=self.preset, base_url=self.base_url, model=self.model,
+                                                      context_tokens=self._context_tokens)
+        self.capabilities = dataclasses.replace(self.capabilities, own_transport=True)
+        print(f"🔀 {self.model}: /v1/chat/completions가 도구 호출을 거부 — Responses API로 전환 "
+              f"(API 응답: {info.get('message', '')[:120]})")
+        raise LLMSwitchTransport()
+
+    def complete(self, payload, purpose, cancel=None):
+        return self._responses.complete(payload, purpose, cancel)
+
+    def stream(self, payload, purpose, cancel=None):
+        return self._responses.stream(payload, purpose, cancel)
 
     # ── 도달성·모델 목록 ─────────────────────────────────────────────────────
     def health(self) -> dict:

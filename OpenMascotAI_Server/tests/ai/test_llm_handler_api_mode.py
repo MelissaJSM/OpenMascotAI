@@ -520,14 +520,17 @@ def test_tools_need_effort_none_is_fixed_in_one_request(monkeypatch):
     assert "reasoning_effort" not in p.transform_payload({"messages": [], "max_tokens": 10}, "chat")
 
 
-def test_tools_unsupported_model_raises_clear_message(monkeypatch):
-    """gpt-6-astra: none을 붙여도 unsupported_value → 모델 변경 안내 예외(요청 3회 뒤)."""
+def test_tools_unsupported_switches_to_responses(monkeypatch):
+    """gpt-6-astra: none마저 거부 → 인스턴스가 Responses 전송으로 전환하고 같은 요청을 own_transport로 재호출."""
     _api_mode(monkeypatch)
     calls = _patch_post(monkeypatch, [_Bad400(), _Bad400ToolsNeedResponses(), _Bad400EffortNoneRejected()])
-    with pytest.raises(base.LLMUnsupportedModel, match="도구 호출을 지원하지 않습니다"):
-        list(llm_handler.stream_jarvis_turn([{"role": "user", "content": "안녕"}], _TOOLS))
-    assert len(calls) == 3
-    assert registry.active()._tools_effort_none is False     # 거부됐으니 플래그를 남기지 않는다
+    p = registry.active()
+    done = []
+    monkeypatch.setattr(type(p), "stream", lambda self, payload, purpose, cancel=None: (done.append(purpose) or iter([{"content": "hi"}, {"finish_reason": "stop"}])), raising=False)
+    events = list(llm_handler.stream_jarvis_turn([{"role": "user", "content": "안녕"}], _TOOLS))
+    assert ("content", "hi") in events and len(calls) == 3
+    assert p.capabilities.own_transport is True and done == ["jarvis"]
+    assert p._use_responses is True
 
 
 def test_tools_unsupported_message_without_tools_is_not_special(monkeypatch):
