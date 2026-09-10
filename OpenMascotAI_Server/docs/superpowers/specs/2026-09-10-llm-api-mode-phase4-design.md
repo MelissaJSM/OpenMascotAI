@@ -202,3 +202,78 @@ sliding_window 1024)와 파일 크기 상수(모델 16833·mmproj 1145MiB)로 `-
 5. API 모드(Claude 또는 OpenAI 키)에서 서버 실행 중에 캐릭터 탭 "컨셉 자동 생성" → 성공, 로그에 임시 llama-server
    기동 없음.
 6. 로컬 모드 컨셉 생성(서버 정지 상태) 회귀 없음.
+
+## 7. 구현 결과(2026-09-10)
+
+브랜치 `feature/llm-api-mode-phase4`, 커밋(`git log --oneline main..HEAD`, 오래된 순):
+
+```
+d4cfb40 feat(providers): 1회성 completion 헬퍼 oneshot.complete_once(활성 프로바이더·retry_payload 사다리·own_transport 전환·llm_handler 미의존) + PURPOSE_CONCEPT
+b1d167e feat(hardware): 예상 VRAM 계산 모듈(GGUF 헤더 KV 공식·가중치·고정비·보조 모델 실측 상수·gpu_roles 배정별 합산)
+5bea21c fix(providers): oneshot 로컬 모드 가드·concept max_tokens 2048·headers 1회·length 경고·미닫힘 think 제거·비JSON 처리·temperature 인자(Task 5 리뷰 반영)
+58bacee fix(hardware): 예상 VRAM KV 공식에 헤더의 레이어 구조 반영(gemma4 SWA 패턴·레이어별 KV 헤드·key_length_swa, qwen35 full_attention_interval, iswa 캐시 토큰 수)
+339e0fa fix(providers): oneshot 로컬 가드를 is_api_mode() 기준으로(Anthropic http_retry=False 오차단 수정) + Anthropic 실인스턴스 경로 테스트
+e880447 feat(concept): API 모드 컨셉 자동 생성(활성 프로바이더 1회 호출, 서버 실행 중에도 가능) + 라우트 409 제거 + 캐릭터 탭 안내
+dd60146 fix(hardware): 예상 VRAM non-unified SWA 셀 규칙·mmproj 컴퓨트 고정비·LLM GPU 미배정 폴백·합성/실파일 앵커(Task 1 리뷰 반영)
+c29c97d feat(manager): POST /api/llm/vram-estimate(폼 config → GPU별 예상 VRAM, 실패 시 notes)
+97d8d68 fix(concept): own_transport 타임아웃 전달(Anthropic 재시도 과금 방지)·오류 문구 원인 포함·시간 초과 매핑·스테이지 detail(Task 6 리뷰 반영)
+13593b1 fix(manager): /api/llm/vram-estimate가 관리 서버 GPU 스냅샷 재사용(열거 단일 스레드 계약) + GPU_LAYERS 관용·mmproj 없음 note(Task 2 리뷰 반영)
+5521d7d fix(manager): vram-estimate GPU 열거 폴백 제거·조회 실패 틱에 스냅샷 유지(Task 2 재검토 반영)
+cc40a1e feat(ui): LLM 탭 GPU 카드 예상 VRAM 줄(슬롯별 합계·항목·90%/100% 경고, 0.5초 디바운스 조회·순번 가드)
+9c8f338 feat(ui): 모니터링 탭 저사양 프리셋 버튼(TTS CPU·감정 CPU·ASR 끄기, dryRun 선검사·확인창·폼만 변경)
+f31a2e8 fix(ui): 예상 VRAM 정적 계약 강화 + 모델 목록 도착 뒤 재조회(Task 3 리뷰 반영)
+6f73a58 fix(ui): 저사양 프리셋 — TTS 꺼짐 유지(GPU일 때만 CPU)·정적 테스트 핸들러 슬라이스 교정·종속 갱신 계약(Task 4 리뷰 반영)
+```
+(+ Task 7 문서 커밋이 이 다음에 이어진다.)
+
+전체 스위트: `venv\Scripts\python.exe -m pytest -q -p no:cacheprovider` → **2401 passed, 1 skipped, 1 warning in 49.91s**
+(warning = 기존 `pkg_resources` 사용 중단 경고, 이 브랜치와 무관. skipped 1건은 기존 항목. 실파일 앵커 `tests/hardware/test_vram_estimate.py`는 개발 PC에 gemma-4 GGUF가 있어 실제로
+실행됐다 — 파일이 없는 환경에서는 그 항목이 skip으로 바뀐다.)
+
+### 헤드리스 점검(Edge CDP, 세션 스크래치 하네스 — 저장소 미포함)
+실행 방법: 격리된 관리 앱(임시 data 디렉터리·별도 포트, `pywebview` 대신 headless Edge를 CDP로 붙임)을 띄우고
+하네스가 `/api/config` 시드 → 페이지 조작 → DOM·fetch 기록·시스템 로그를 단언한다. 하네스 파일(`e2e_vram.py`·
+`e2e_lowvram.py`)은 세션 스크래치에만 있고 저장소에 넣지 않았다.
+- `e2e_vram.py` **32/32** — 기동 시 예상 줄(`예상 N / M GB`, LLM·TTS·감정 항목, 빈 슬롯은 빈 줄, notes 없음)·
+  기동 직후 apply 버튼 clean(모델 목록 합성 change는 dirty.js가 무시)·컨텍스트 60000 → 1초 안에 갱신 + `gpu-est-over`
+  "기동 실패 가능성 높음"·입력 1회당 fetch 1회·연타 5회 → fetch 1회(디바운스)·2048 복귀 시 경고 해제·90% 경계
+  `gpu-est-warn` "부족 예상" 도달·API 모드면 LLM 항목 제거(총 2.5GB = TTS+감정)·로컬 복귀 시 LLM 복귀·탭 표시 시 1회
+  조회·TTS 끄기 → TTS 항목 제거/켜기 → 복귀·저사양 dryRun은 조회 없음/적용은 1회·GPU 틱에 목록 동일(usage만 변동)이면
+  조회 없음, 새 GPU면 1회·늦게 도착한 60000 응답이 2048 결과를 덮지 않음(순번 가드)·조회 실패 → 줄 비움 + notes
+  "예상 VRAM 조회 실패" → 복구·모델 미지정 → notes "LLM 모델 미지정" + LLM 항목 없음·window 오류 0.
+- `e2e_lowvram.py` **39/39** — 버튼 위치(`#mon-mode` 세그먼트 바로 뒤)·시드(TTS GPU·필터 GPU·ASR 켜짐, 종속 그룹
+  활성, apply clean)·클릭 → 프리셋 문구 확인창·버튼 자체는 PUT 없음·폼만 변경(tf-mode 2·필터 no·ASR no, TTS GPU 그룹
+  비활성/언어 그룹 유지·필터 GPU 그룹 비활성·ASR 모델/GPU 그룹 비활성)·시스템 로그 "저사양 프리셋을 적용했습니다"·
+  1.5초 안에 apply dirty·LLM 탭 예상 줄에서 TTS·감정·ASR 항목 제거 + 재조회·설정 적용 후 `/api/config`
+  TTS_MODE=2/FILTER_USE_GPU=false/ASR_ENABLED=false·다른 값 불변·재클릭은 확인창 없이 "이미 저사양 설정입니다"·새로고침
+  뒤 값 유지 + 재클릭 동일·부분 상태(TTS만 GPU)도 확인창 → CPU·확인 거부 시 폼 불변·TTS 꺼짐(0)이면 확인창에 "TTS가
+  꺼져 있으면 그대로" + tf-mode 0 유지(CPU로 되살리지 않음) + 필터/ASR만 변경·TTS 꺼짐+필터 CPU+ASR 꺼짐이면 확인창
+  없이 "이미 …" 로그·window 오류 0.
+
+### 실키 실측
+Anthropic(Claude Fable 5.1) API 모드 + 메인 서버 실행 중 → 캐릭터 탭 "컨셉 자동 생성" 2회 성공(22.9s / 31.6s),
+임시 llama-server 기동 없음(§6-5 해당). OpenAI·Groq 등 다른 프리셋은 이 세션에서 실측하지 않았다.
+
+### 계획 대비 리뷰에서 바뀐 결정
+- **(a) oneshot 로컬 가드는 `is_api_mode()` 기준.** 계획의 `http_retry` 플래그 기준은 Anthropic(`http_retry=False`)까지
+  로컬로 오인해 차단했다. `concept` 용도 max_tokens는 2048(`API_GEN_MAX_TOKENS`, 로컬 `GEN_MAX_TOKENS=1024`와 별개).
+  own_transport 경로(Anthropic SDK)에도 timeout을 전달해 `client.with_options(timeout=…, max_retries=0)`로 1회만
+  보낸다 — SDK 기본 60s·max_retries=2면 긴 생성이 60s를 넘길 때 최대 3회 재전송돼 중복 과금될 수 있어서.
+- **(b) KV 공식은 GGUF 헤더의 레이어 구조를 반영한다.** gemma4의 SWA 레이어 패턴·레이어별 KV 헤드 수·`key_length_swa`,
+  qwen35의 `full_attention_interval`을 읽고, non-unified iswa 캐시의 SWA 셀 수 규칙(슬롯별 창 크기)을 적용한다. mmproj가
+  있으면 clip 컴퓨트 버퍼 `MMPROJ_COMPUTE_MB = 1024`를 고정비에 더한다. 실파일 앵커(gemma-4 + mmproj, -np 2 -c 20480)
+  = 예상 23514 / 실측 24700MiB → 비율 0.952(허용 ±15% 안).
+- **(c) `/api/llm/vram-estimate`는 관리 서버의 GPU 스냅샷만 쓴다.** 라우트에서 GPU를 직접 열거하지 않는다(열거는
+  모니터링 스레드 단일 계약 — NVML/PDH 동시 호출 회피). 스냅샷 조회에 실패한 틱에는 이전 값을 유지해 예상 줄이
+  깜빡이지 않는다.
+- **(d) 저사양 버튼은 TTS가 꺼져 있으면 그대로 둔다.** TTS는 GPU(1)일 때만 CPU(2)로 바꾸고, 끄기(0)를 CPU로 되살리지
+  않는다. 확인창·"이미 저사양" 판정 문구도 이에 맞췄다.
+- **(e) 컨셉 생성 API 모드의 검사 순서는 `_lock` → alive(로컬만).** 잠금을 먼저 잡아 동시 요청을 막고, alive 검사는
+  로컬 모드에서만 한다. 캐릭터 탭은 별도 span 없이 `#ch-generate-status`를 재사용하고, 요청 직후 `refreshGate(keepText)`
+  가 완료/실패 문구를 덮지 않도록 고쳤다(기존 결함).
+- **(f) 모델 목록이 늦게 도착하면 합성 change로 예상 VRAM을 재조회한다.** `model_select.refresh()` 끝에서
+  `llm-model-select`에 untrusted change 이벤트를 디스패치하고, dirty.js는 untrusted 이벤트를 무시해 apply 버튼이
+  더러워지지 않는다.
+
+### 남은 것
+§6 실측 체크리스트 6항목(사용자) + Groq 등 기타 프리셋에서 컨셉 자동 생성 확인.
