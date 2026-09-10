@@ -44,8 +44,8 @@ json_schema·stream 등, `transform_payload` 이전 값). 어댑터가 자기 �
 
 llm_handler 변경(최소):
 - `_call_llama_server(payload)`: `p.capabilities.own_transport`면 `return p.complete(payload, purpose, None)`.
-  purpose는 `_prepare_llm_payload`가 페이로드에 `"_purpose"` 키로 실어 두고 전송 직전에 뺀다(로컬·OpenAI
-  호환 경로는 transform 뒤라 이 키가 없다 — `transform_payload`가 걷어낸다).
+  own_transport 프로바이더의 `transform_payload`(또는 `_prepare_llm_payload`의 안전장치)가 `_purpose`를
+  싣고 llm_handler가 전송 직전에 뺀다; chat 경로는 `_post_checked`가 뺀다.
 - `_stream_llm_sse_deltas(payload, meta, cancel)`: `own_transport`면 `p.stream(...)`을 돌며 델타를 그대로
   yield하고 마지막 finish 건은 `meta["finish_reason"]`/`meta["finished_normally"]=True`/usage 로그로 소비한다.
 - `_call_llama_server_cancellable`(관찰·기억 등 취소 가능 비스트리밍)은 이미 `_stream_llm_sse_deltas`를
@@ -180,3 +180,48 @@ llm_handler는 이 신호를 받으면 같은 페이로드로 `p.complete/stream
 4. Anthropic 키, Sonnet 5: 자비스 2턴 — 두 번째 요청 usage에 cache_read 표시.
 5. 잘못된 키 → 램프 error + 클라 안내(두 서비스 모두).
 6. 로컬 복귀 회귀 확인.
+
+## 8. 구현 결과(2026-09-10)
+
+브랜치 `feature/llm-api-mode-phase2`, 커밋(`git log --oneline main..HEAD`, 오래된 순):
+
+```
+61b4409 feat(providers): assistant 왕복 표 ReplayStore(툴콜 id → 원본 블록, 최근 64건)
+ccf4444 feat(providers): own_transport 인터페이스·프리셋 표 kind/key_preset(Responses·Anthropic 항목)·API_PRESETS 표 파생·키 공유 매핑
+4679760 feat(llm): own_transport 위임(complete/stream·_purpose)·전환 신호 재호출 + OpenAI 어댑터의 Responses 자동 전환
+240a6fd feat(providers): OpenAI Responses API 어댑터 — input/function_call 변환·reasoning 왕복·SSE 이벤트→델타·text.format 사다리 + chat 어댑터 자동 전환 연결
+c4e35a4 fix(providers): Responses 어댑터 — 왕복 원본 사용 시 assistant 텍스트 중복 제거·text.format 400 판정 축소·error 이벤트 문구·content_filter·취소 인지 백오프 + 실 API 도구 왕복 확인
+d2f82d5 feat(providers): Anthropic(Claude) 네이티브 어댑터 — SDK 지연 import·메시지/도구/이미지/tool_result 변환·thinking 왕복·effort low/medium·구조화 출력·캐싱·스트리밍·requests 헬스
+f526dd0 fix(providers): Anthropic 어댑터 — temperature 미전송·effort/format 사다리 문구 매칭 보강(Haiku 4.5 시드)·키 변경 시 클라이언트 재생성·비-400 오류 매핑·usage cache 로그
+```
+(+ Task 6 문서 커밋이 이 다음에 이어진다.)
+
+전체 스위트: `venv\Scripts\python.exe -m pytest -q` → **2287 passed, 1 skipped**.
+`tests/test_web_ui_static.py` 단독도 PASS.
+
+### 계획 대비 리뷰 반영분(설계에 없던 것)
+- **Responses 어댑터**
+  - 자동 전환 뒤 페이로드 호환성: `LLMSwitchTransport` 재호출 시 재시도 수정 전 페이로드(`_purpose` 포함)로
+    되돌려서 다시 열어야 own_transport가 자기 와이어로 다시 변환할 수 있다(`llm_handler.py` 494·843줄).
+  - 왕복 표 원본을 쓸 때 assistant 텍스트 중복 제거 — 원본 출력 항목에 이미 text가 있으면 변환 쪽에서
+    다시 만들지 않는다.
+  - `text.format` 400 판정을 좁혔다 — 이미지 관련 400과 문구가 겹쳐 오판하지 않도록 판정 조건 축소.
+  - 취소 인지 백오프: 스트리밍 재시도 대기 중 `cancel`을 본다.
+- **Anthropic 어댑터**
+  - temperature를 보내지 않는다(설계 §4에 명시돼 있었지만 초기 구현에서 흘려보내던 것을 리뷰로 제거).
+  - effort/format 사다리 문구 매칭을 Haiku 4.5 실측 400 메시지로 시드해 보강.
+  - API 키가 바뀌면 클라이언트를 재생성(캐시된 `anthropic.Anthropic` 인스턴스가 옛 키를 들고 있던 결함).
+  - 400이 아닌 오류(`APIStatusError`/`APIConnectionError` 등)도 RuntimeError로 감싸는 매핑을 보강.
+  - 스트림 취소 가드: `cancel.is_set()`이면 스트림 컨텍스트를 즉시 닫는다.
+- **llm_handler**: `_prepare_llm_payload`의 `_purpose` 안전장치(own_transport인데 `transform_payload`가
+  기본 무변환이라 `_purpose`를 못 실었을 때 대비) + 전환 로그를 인스턴스당 1회만 찍도록.
+- **ReplayStore**: `threading.Lock`으로 왕복 표 접근을 보호(멀티 요청 경합 대비, 설계 문서엔 명시 없었음).
+
+### 실측(2026-09-10 gpt-6-astra, 이 컴퓨터의 OpenAI 키)
+- Responses 어댑터로 도구 호출 왕복 확인(OK) — 스트리밍 이벤트 이름 실측:
+  `response.created → response.in_progress → response.output_item.added → response.function_call_arguments.delta… → …done → response.output_item.done → response.completed`,
+  `max_output_tokens`가 작을 때는 `response.incomplete`(완성된 `function_call`이 실려 올 수 있어 별도 처리).
+- Anthropic은 이 컴퓨터에 키가 없어 실측하지 않음 — 가짜 클라이언트 단위 테스트로만 검증.
+
+### 남은 것
+§7 실측 체크리스트 6항목은 사용자(Anthropic 키 보유) 확인이 필요 — 이 세션에서는 수행하지 않았다.

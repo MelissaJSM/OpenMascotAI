@@ -47,6 +47,7 @@ export function html() {
         <button id="api-test">연결 테스트</button>
         <span id="api-test-status" class="muted"></span>
       </div>
+      <div class="muted" id="api-preset-note"></div>
     </div>
     <div class="card">
       <h3>모델</h3>
@@ -59,12 +60,30 @@ export function html() {
           <input type="number" id="api-context" min="1024" max="2000000" step="1024" style="width:110px" value="32000"></div>
       </div>
       <div class="muted">컨텍스트 크기의 70%가 대화 히스토리 예산입니다. 클수록 요청당 토큰(비용)이 늘어납니다.</div>
-      <div class="muted">도구 호출 안정성을 위해 소형 모델보다 Claude Haiku 4.5·GPT-4.1 mini급 이상을 권장합니다. OpenAI gpt-6 계열은 이 API(chat/completions)에서 도구 호출을 지원하지 않으니 gpt-5.6·gpt-5.2·gpt-5-mini 등을 고르세요.</div>
+      <div class="muted">도구 호출 안정성을 위해 소형 모델보다 Claude Haiku 4.5·GPT-4.1 mini급 이상을 권장합니다.</div>
     </div>
     <div class="card">
       <h3>생성 파라미터</h3>
       <div class="row">${SAMPLING.map(numField).join("")}</div>
+      <div class="muted" id="api-sampling-note"></div>
     </div>`;
+}
+
+// 프리셋별 안내(2차 §7-2 최종 리뷰) — 연결 카드 끝(#api-preset-note)에 표시. wire()의 프리셋 change와
+// applyPendingPreset()에서 호출한다. anthropic은 temperature·top_p를 받지 않으므로 생성 파라미터
+// 카드에 별도 안내(#api-sampling-note)를 붙인다 — 필드는 그대로 두고(collect()는 계속 보내되 서버가 무시).
+const PRESET_NOTES = {
+  openai: "gpt-5.6 계열은 도구 호출에 reasoning_effort:none이 자동으로 붙고, gpt-6 계열은 자동으로 Responses API로 전환합니다.",
+  openai_responses: "gpt-6 계열용 새 API. 키는 OpenAI와 공유합니다.",
+  anthropic: "추천: Claude Haiku 4.5(빠름)·Sonnet 5(균형). 키는 platform.claude.com에서 발급합니다. 응답 깊이는 자비스 medium·나머지 low입니다.",
+};
+const ANTHROPIC_SAMPLING_NOTE = "Claude는 temperature·top_p를 받지 않습니다(응답 깊이는 자동: 자비스 medium·나머지 low).";
+function renderPresetNote() {
+  const sel = document.getElementById("api-preset");
+  const note = document.getElementById("api-preset-note");
+  if (note && sel) note.textContent = PRESET_NOTES[sel.value] || "";
+  const samplingNote = document.getElementById("api-sampling-note");
+  if (samplingNote && sel) samplingNote.textContent = sel.value === "anthropic" ? ANTHROPIC_SAMPLING_NOTE : "";
 }
 
 export async function wire() {
@@ -78,11 +97,13 @@ export async function wire() {
   const wasClean = !dirty.isDirty();
   applyPendingPreset();
   if (wasClean) dirty.rebase();
+  renderPresetNote();
   sel.addEventListener("change", () => {
     document.getElementById("api-base-url").placeholder = presetUrl(sel.value) || "http://host:port/v1";
     // 프리셋별로 키가 따로 저장된다 — 힌트는 다음 /api/config 로드 때 정확해진다. 우선 비운다.
     setKeyState(false, "");
     refreshKeyHint();
+    renderPresetNote();
   });
   document.getElementById("api-key-save").addEventListener("click", saveKey);
   document.getElementById("api-key-delete").addEventListener("click", deleteKey);
@@ -109,6 +130,7 @@ function applyPendingPreset() {
   sel.value = pendingPreset;
   document.getElementById("api-base-url").placeholder = presetUrl(sel.value) || "";
   pendingPreset = null;
+  renderPresetNote();
 }
 
 function setKeyState(set, hint) {

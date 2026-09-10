@@ -14,6 +14,7 @@ PRESETS = {
     "custom":           {"label": "사용자 정의",              "base_url": "",                           "kind": "chat",      "key_preset": "custom"},
 }
 _ORDER = ("openai", "openai_responses", "anthropic", "gemini", "openrouter", "groq", "custom")
+ORDER = _ORDER   # 공개 별칭(server_config 등 외부 소비자용) — _ORDER는 기존 테스트 호환을 위해 유지
 
 
 def base_url_for(preset: str, user_value: str) -> str:

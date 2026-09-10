@@ -368,5 +368,6 @@ def test_api_mode_final_review_ui_contracts():
     api = _read("tabs/llm/api_view.js")
     assert 'value="32000"' in api and "|| 32000" in api and "128000" not in api
     assert "컨텍스트 크기의 70%가 대화 히스토리 예산입니다. 클수록 요청당 토큰(비용)이 늘어납니다." in api
+    assert "PRESET_NOTES" in api and "api-preset-note" in api
     main = _read("main.js")
     assert "LLM 탭에서 모델 ID를 먼저 골라야 합니다(없으면 저장이 거부됩니다)." in main
