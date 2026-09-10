@@ -45,6 +45,11 @@ class LlmProvider:
     def headers(self) -> dict:
         return {}
 
+    def requires_key(self) -> bool:
+        """True면 headers()에 Authorization이 없을 때 llm_handler가 HTTP 없이 LLMUnauthorized로 막는다
+        (외부 API — 키 없는 요청은 401만 낳는다). 로컬은 False(내부 키는 llama-server 몫)."""
+        return False
+
     def model_name(self) -> str:
         raise NotImplementedError
 

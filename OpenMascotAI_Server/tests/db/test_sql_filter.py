@@ -497,13 +497,13 @@ def test_schema_seeds_tts_ref_audio_as_empty_object(db):
 
 
 def test_settings_row_defaults_provider_mode_local(db):
-    """API 모드 컬럼 5종의 DDL DEFAULT = 코드 기본값(local/openai/''/''/128000)."""
+    """API 모드 컬럼 5종의 DDL DEFAULT = 코드 기본값(local/openai/''/''/32000)."""
     row = _settings_row(db)
     assert row["llm_provider_mode"] == "local"
     assert row["api_preset"] == "openai"
     assert row["api_base_url"] == ""
     assert row["api_model"] == ""
-    assert row["api_context_tokens"] == 128000
+    assert row["api_context_tokens"] == 32000
 
 
 def test_save_command_persists_api_mode_columns(db, monkeypatch):

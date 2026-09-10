@@ -355,3 +355,18 @@ def test_model_select_rebases_dirty_after_pending_apply():
     assert m, "refresh()의 pending 분기를 찾을 수 없음"
     assert "dirty.rebase()" in m.group(1), "pending 적용 분기 안에 dirty.rebase()가 있어야 한다"
     assert "wasClean" in m.group(1) and "dirty.recheck()" in m.group(1), "목록 도착 전 사용자 편집을 삼키지 않는 가드"
+
+
+def test_api_mode_final_review_ui_contracts():
+    """LLM API 모드 최종 리뷰(2026-09-10): 컨셉 생성 버튼은 API 모드에서 비활성(status.provider_mode 구독 + 스냅샷 시드),
+    API 컨텍스트 기본 32000 + 비용 안내, 전환 확인창에 모델 ID 선행 안내."""
+    ch = _read("tabs/character.js")
+    assert "컨셉 자동 생성은 로컬 모드에서만 지원합니다" in ch
+    assert 'provider_mode === "api"' in ch and 'on("status"' in ch
+    assert "applyStatus(state && state.status)" in ch, "첫 WS 프레임 전 /api/state 스냅샷으로 시드"
+    assert "btn.title = apiMode" in ch
+    api = _read("tabs/llm/api_view.js")
+    assert 'value="32000"' in api and "|| 32000" in api and "128000" not in api
+    assert "컨텍스트 크기의 70%가 대화 히스토리 예산입니다. 클수록 요청당 토큰(비용)이 늘어납니다." in api
+    main = _read("main.js")
+    assert "LLM 탭에서 모델 ID를 먼저 골라야 합니다(없으면 저장이 거부됩니다)." in main

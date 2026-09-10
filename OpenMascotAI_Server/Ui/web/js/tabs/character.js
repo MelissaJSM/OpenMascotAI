@@ -1,7 +1,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/character.js
 // 캐릭터 탭 — 사용자 정보(서버 이관) + 캐릭터 특성 입력 + 컨셉 자동 생성.
-//   · 생성은 서버(Supervisor) 정지 상태에서만 — 버튼 활성은 WS status로 따라간다
+//   · 생성은 서버(Supervisor) 정지 상태·로컬 모드에서만 — 버튼 활성은 WS status(running·provider_mode)로 따라간다
 //   · 생성 결과는 컨셉 textarea에 채우기만 한다(저장은 상단 '적용' 버튼)
 //   · {characterName}/{userName} 변수 체계는 폐기 — 실명이 그대로 들어간다
 // ──────────────────────────────────────────────────────────────────────────────
@@ -31,6 +31,7 @@ const PROFILE_FIELDS = [
 ];
 
 let serverRunning = false;   // WS status.running — 생성 버튼 게이트 표시용
+let apiMode = false;         // WS status.provider_mode === "api" — 컨셉 생성은 로컬 llama-server 전용(스펙 2026-09-10 §7-3)
 
 function inputHtml(f, idPrefix) {
   const id = `${idPrefix}${f.id || f.key}`;
@@ -46,7 +47,7 @@ function rowHtml(f, idPrefix) {
   return `<div class="row"><span style="min-width:160px">${f.label}</span>${inputHtml(f, idPrefix)}</div>`;
 }
 
-export function init(_state) {
+export function init(state) {
   document.getElementById("tab-character").innerHTML = `
     <div class="card">
       <div class="row"><h3>사용자 정보</h3>
@@ -82,13 +83,23 @@ export function init(_state) {
   const btn = document.getElementById("ch-generate");
   const status = document.getElementById("ch-generate-status");
 
+  const API_ONLY_NOTE = "컨셉 자동 생성은 로컬 모드에서만 지원합니다";
   const refreshGate = () => {
     // 생성 요청 중(busy)에는 status 재수신(running=false)이 와도 버튼을 다시 켜지 않는다
-    btn.disabled = serverRunning || !!btn.dataset.busy;
-    if (serverRunning) status.textContent = "서버 구동 중에는 생성할 수 없습니다 — 서버 정지 후 사용";
+    btn.disabled = apiMode || serverRunning || !!btn.dataset.busy;
+    btn.title = apiMode ? API_ONLY_NOTE : "";
+    if (apiMode) status.textContent = API_ONLY_NOTE;
+    else if (serverRunning) status.textContent = "서버 구동 중에는 생성할 수 없습니다 — 서버 정지 후 사용";
     else if (!btn.dataset.busy) status.textContent = "";
   };
-  on("status", (payload) => { serverRunning = !!payload.running; refreshGate(); });
+  const applyStatus = (payload) => {
+    if (!payload) return;
+    serverRunning = !!payload.running;
+    apiMode = payload.provider_mode === "api";
+    refreshGate();
+  };
+  on("status", applyStatus);
+  applyStatus(state && state.status);     // 첫 WS 프레임 전에도 맞도록 /api/state 스냅샷으로 먼저 세운다(ttsfilter와 같은 순서)
 
   const STAGE_TEXT = { loading: "모델 로드 중…(수십 초 걸릴 수 있습니다)",
                        generating: "컨셉 생성 중…",
@@ -113,7 +124,7 @@ export function init(_state) {
       status.textContent = `실패: ${err.detail || err.message}`;
     } finally {
       delete btn.dataset.busy;
-      btn.disabled = serverRunning;
+      refreshGate();
     }
   });
   refreshGate();

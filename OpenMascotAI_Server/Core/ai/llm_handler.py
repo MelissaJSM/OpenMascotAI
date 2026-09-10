@@ -163,16 +163,25 @@ def _backoff(delay: float, cancel) -> bool:
     return cancel is not None and cancel.is_set()
 
 
+_API_TIMEOUT = (10, 60)          # API 모드: 연결 10s·읽기 60s(스트리밍은 델타 간 60s) — 스펙 §5
+
+
 def _post_checked(payload: dict, stream: bool, cancel=None):
     """POST /chat/completions — 프로바이더가 http_retry면 429/5xx/연결 오류를 최대 2회 재시도하고,
     401/403은 재시도 없이 LLMUnauthorized. 오류 응답은 예외를 던지기 전에 닫는다(재시도 중 스트리밍
     소켓이 살아 있지 않도록). cancel이 있으면 백오프 대기 중 취소를 인지해 재시도를 접는다.
+    프로바이더가 requires_key()인데 Authorization 헤더가 없으면(API 키 미설정) HTTP 없이 LLMUnauthorized.
+    타임아웃은 API 모드(http_retry) _API_TIMEOUT, 로컬은 LLM.TIMEOUT.
     반환값은 raise_for_status를 통과한 Response."""
     from Core.ai.providers.base import LLMUnauthorized
     p = _provider()                      # 한 호출 안에서는 같은 프로바이더만 쓴다(설정 변경 경합 방지)
-    timeout = getattr(server_config.LLM, "TIMEOUT", 120)
-    attempts = len(_RETRY_DELAYS) + 1 if p.capabilities.http_retry else 1
-    kwargs = {"json": payload, "headers": p.headers(), "timeout": timeout}
+    headers = p.headers()
+    if p.requires_key() and not headers.get("Authorization"):
+        raise LLMUnauthorized("API 키 미설정 — LLM 탭에서 입력하세요")
+    api_mode = p.capabilities.http_retry
+    timeout = _API_TIMEOUT if api_mode else getattr(server_config.LLM, "TIMEOUT", 120)
+    attempts = len(_RETRY_DELAYS) + 1 if api_mode else 1
+    kwargs = {"json": payload, "headers": headers, "timeout": timeout}
     if stream:
         kwargs["stream"] = True
     url = p.chat_url()
@@ -186,7 +195,9 @@ def _post_checked(payload: dict, stream: bool, cancel=None):
         code = getattr(resp, "status_code", 200)
         if code in (401, 403):
             _close_response(resp)
-            raise LLMUnauthorized(f"API 키가 거부되었습니다(HTTP {code}) — LLM 탭에서 API 키를 확인하세요")
+            if api_mode:
+                raise LLMUnauthorized(f"API 키가 거부되었습니다(HTTP {code}) — LLM 탭에서 API 키를 확인하세요")
+            raise LLMUnauthorized(f"llama-server가 내부 API 키를 거부했습니다(HTTP {code}) — 서버를 재시작하세요")
         if (code == 429 or code >= 500) and i + 1 < attempts:
             _close_response(resp)
             print(f"⚠️ LLM HTTP {code} — {_RETRY_DELAYS[i]}s 뒤 재시도 ({i + 1}/{attempts - 1})")
@@ -358,9 +369,11 @@ def _stream_llm_sse_deltas(payload, meta=None, cancel=None):
     raise RuntimeError("LLM SSE 스트림이 [DONE] 없이 끊겼습니다 — 응답이 잘렸을 수 있습니다.")
 
 
-def _stream_llm_sse(payload):
-    """content 델타만 골라 yield하는 얇은 래퍼 — 기존 호출자(채팅 스트리밍) 계약 유지."""
-    for delta in _stream_llm_sse_deltas(payload):
+def _stream_llm_sse(payload, cancel=None):
+    """content 델타만 골라 yield하는 얇은 래퍼 — 기존 호출자(채팅 스트리밍) 계약 유지.
+    프로바이더 재시도 훅(_stream_llm_sse_deltas_with_retry)을 거친다 — API 모드의 400 폴백
+    (추론 모델 프로필·stream_options·스키마 사다리)이 채팅 스트리밍에도 적용되도록."""
+    for delta in _stream_llm_sse_deltas_with_retry(payload, cancel=cancel):
         piece = delta.get("content") or ""
         if piece:
             yield piece
@@ -423,10 +436,11 @@ def _payload_without_grammar(payload: dict) -> dict:
     return retry
 
 
-def _stream_llm_sse_deltas_grammar_fallback(payload: dict, cancel=None):
-    """_stream_llm_sse_deltas + grammar 400 폴백. HTTP 상태는 첫 델타를 요청할 때(raise_for_status) 드러나므로
-    첫 next()에서 grammar 거부면 문법 없는 페이로드로 한 번 다시 연다 — 델타가 하나라도 나간 뒤에는 재시도하지
-    않는다. close()는 내부 제너레이터에 전달돼 model_lock·소켓 해제 계약이 그대로 유지된다."""
+def _stream_llm_sse_deltas_with_retry(payload: dict, cancel=None):
+    """_stream_llm_sse_deltas + 프로바이더 재시도 훅(retry_payload). HTTP 상태는 첫 델타를 요청할 때
+    (raise_for_status) 드러나므로 첫 next()에서 HTTPError면 프로바이더에게 재시도 페이로드를 묻고(로컬=grammar
+    400 폴백, API=추론 모델 프로필·stream_options·스키마 사다리) 있으면 한 번 다시 연다 — 델타가 하나라도
+    나간 뒤에는 재시도하지 않는다. close()는 내부 제너레이터에 전달돼 model_lock·소켓 해제 계약이 그대로 유지된다."""
     gen = _stream_llm_sse_deltas(payload, cancel=cancel)
     try:
         try:
@@ -445,6 +459,10 @@ def _stream_llm_sse_deltas_grammar_fallback(payload: dict, cancel=None):
         yield from gen
     finally:
         gen.close()
+
+
+# 옛 이름 — 기존 테스트·패치 호환(동작 동일)
+_stream_llm_sse_deltas_grammar_fallback = _stream_llm_sse_deltas_with_retry
 
 
 def _configured_lora_ids() -> list:
@@ -870,7 +888,7 @@ def generate_chat_response_stream(user_input, recent_conversation, emotion,
 
     think = _ThinkFilter(use_think)
     with _execution_lock():
-        for piece in _stream_llm_sse(payload):
+        for piece in _stream_llm_sse(payload, cancel=cancel):
             if cancel is not None and cancel.is_set():
                 return
             out = think.feed(piece)
@@ -900,7 +918,7 @@ def stream_plain_response(messages, *, id_slot: int, max_response_tokens: int, c
     with _execution_lock():
         if cancel is not None and cancel.is_set():
             return
-        for delta in _stream_llm_sse_deltas_grammar_fallback(payload, cancel=cancel):
+        for delta in _stream_llm_sse_deltas_with_retry(payload, cancel=cancel):
             if cancel is not None and cancel.is_set():
                 return
             piece = delta.get("content") or ""
@@ -993,7 +1011,7 @@ def stream_jarvis_turn(messages: list, tools: list, use_think: bool = False,
     suppress = False        # content에 <tool_call 등장 — 이후 content 이벤트 금지
 
     with _execution_lock():
-        for delta in _stream_llm_sse_deltas(payload):
+        for delta in _stream_llm_sse_deltas_with_retry(payload, cancel=cancel):
             if cancel is not None and cancel.is_set():
                 return
             if delta.get("tool_calls"):

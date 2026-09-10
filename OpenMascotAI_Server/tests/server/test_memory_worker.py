@@ -74,6 +74,42 @@ def test_llm_call_maps_request_exceptions_to_none(monkeypatch, exc):
     assert mw._llm_call([{"role": "user", "content": "u"}]) is None
 
 
+def test_llm_call_maps_unauthorized_to_none(monkeypatch):
+    """API 키 거부/미설정(LLMUnauthorized — RuntimeError 계열)은 환경 실패다 — None(실패 카운터 미반영).
+    아니면 3턴 뒤 그 배치가 영영 건너뛰어진다(키를 고쳐도 복구 불가)."""
+    from Core.ai.providers.base import LLMUnauthorized
+
+    def denied(messages, cancel=None):
+        raise LLMUnauthorized("API 키가 거부되었습니다(HTTP 401)")
+
+    monkeypatch.setattr(mw.llm_handler, "run_memory_request", denied)
+    assert mw._llm_call([{"role": "user", "content": "u"}]) is None
+
+
+def test_unauthorized_keeps_watermark_and_no_batch_failure(tmp_path, monkeypatch):
+    """실SQLite 왕복 — 워커의 _llm_call이 LLMUnauthorized를 None으로 바꿔 memory가 워터마크·실패 회계를 건드리지 않는다."""
+    import Core.ai.memory as memory
+    from Core.ai.providers.base import LLMUnauthorized
+    from Core.db.sql import DatabaseManager
+
+    monkeypatch.setattr(server_config, "DB_PATH", str(tmp_path / "lucia.db"))
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", True)
+    monkeypatch.setattr(server_config.LLM, "MEMORY_BATCH_MAX_FAILURES", 3)
+    memory._batch_failures.clear()
+    db = DatabaseManager()
+    db.insert_log("u", "a", "neutral")
+
+    def denied(messages, cancel=None):
+        raise LLMUnauthorized("API 키 미설정")
+
+    monkeypatch.setattr(mw.llm_handler, "run_memory_request", denied)
+    for _ in range(4):
+        assert memory.run_pending_extraction(db, mw._llm_call) is False
+    assert db.fetch_memory_state()["last_fact_log_id"] == 0
+    assert memory._batch_failures == {}
+    db.close()
+
+
 def test_llm_call_propagates_non_request_exceptions(monkeypatch):
     """requests 계열이 아닌 예외는 그대로 올라가 memory의 실패 회계를 탄다."""
     def broken(messages, cancel=None):

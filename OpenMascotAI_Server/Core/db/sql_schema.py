@@ -62,7 +62,7 @@ EXPECTED_SCHEMA = {
             "api_preset": "TEXT NOT NULL DEFAULT 'openai'",
             "api_base_url": "TEXT NOT NULL DEFAULT ''",
             "api_model": "TEXT NOT NULL DEFAULT ''",
-            "api_context_tokens": "INTEGER NOT NULL DEFAULT 128000",
+            "api_context_tokens": "INTEGER NOT NULL DEFAULT 32000",
             "llm_location": "TEXT DEFAULT ''",
             "llm_model_file": "TEXT DEFAULT ''",
             "llm_mmproj_path": "TEXT DEFAULT ''",

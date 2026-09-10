@@ -337,3 +337,96 @@ def test_sse_without_done_is_ok_in_api_mode_if_finish_seen(monkeypatch):
     meta = {}
     assert [d.get("content") for d in llm_handler._stream_llm_sse_deltas({"stream": True}, meta=meta)] == ["hi"]
     assert meta["finished_normally"] is True and meta["finish_reason"] == "stop"
+
+
+# ── 스트리밍 경로의 프로바이더 재시도 훅(최종 리뷰 1) ──────────────────────────────────────────
+
+class _SseOk:
+    status_code = 200
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+    def raise_for_status(self): pass
+    def close(self): pass
+    def iter_content(self, chunk_size=None):
+        yield b'data: {"choices":[{"delta":{"content":"hi"},"finish_reason":null}]}\n'
+        yield b'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n'
+        yield b'data: [DONE]\n'
+
+
+class _Bad400:
+    """OpenAI식 unsupported_parameter(max_tokens) 400 — 추론 모델 프로필 전환을 유도한다."""
+    status_code = 400
+    text = '{"error":{"code":"unsupported_parameter","param":"max_tokens","message":"Unsupported parameter: max_tokens"}}'
+    content = text.encode()
+    def close(self): pass
+    def raise_for_status(self):
+        raise llm_handler.requests.HTTPError("HTTP 400", response=self)
+
+
+def test_chat_stream_uses_provider_retry_hook(monkeypatch):
+    _api_mode(monkeypatch)
+    calls = _patch_post(monkeypatch, [_Bad400(), _SseOk()])
+    monkeypatch.setattr(llm_handler, "_build_chat_messages",
+                        lambda *a, **k: [{"role": "user", "content": "안녕"}])
+    out = list(llm_handler.generate_chat_response_stream("안녕", [], "중립"))
+    assert out == ["hi"]
+    assert len(calls) == 2
+    second = calls[1]["json"]
+    assert "max_completion_tokens" in second and "max_tokens" not in second
+    assert "temperature" not in second
+
+
+def test_jarvis_stream_uses_provider_retry_hook(monkeypatch):
+    _api_mode(monkeypatch)
+    calls = _patch_post(monkeypatch, [_Bad400(), _SseOk()])
+    events = list(llm_handler.stream_jarvis_turn([{"role": "user", "content": "안녕"}], []))
+    assert ("content", "hi") in events
+    assert len(calls) == 2 and "max_completion_tokens" in calls[1]["json"]
+
+
+# ── _post_checked: 키 없으면 호출 전 차단·API 타임아웃·401 문구(최종 리뷰 5·6·7) ──────────────────
+
+def test_requires_key_per_provider(monkeypatch):
+    assert registry.active().requires_key() is False       # 로컬
+    assert base.LlmProvider().requires_key() is False
+    _api_mode(monkeypatch)
+    assert registry.active().requires_key() is True
+
+
+def test_api_mode_without_key_raises_before_http(monkeypatch):
+    _api_mode(monkeypatch)
+    monkeypatch.setattr(secrets, "get_api_key", lambda preset: None)
+    registry.reset()
+    calls = _patch_post(monkeypatch, [])
+    with pytest.raises(base.LLMUnauthorized, match="API 키 미설정 — LLM 탭에서 입력하세요"):
+        llm_handler._call_llama_server({"messages": []})
+    assert calls == []
+
+
+def test_local_mode_without_auth_header_still_posts(monkeypatch):
+    """로컬은 requires_key=False — 내부 키 헤더가 비어도 차단하지 않는다(로컬 인증은 llama-server 몫)."""
+    monkeypatch.setattr(llm_handler, "_llm_auth_headers", lambda: {})
+    calls = _patch_post(monkeypatch, [_FakeResp()])
+    llm_handler._post_checked({"messages": []}, stream=False)
+    assert len(calls) == 1
+
+
+def test_post_checked_timeout_by_mode(monkeypatch):
+    monkeypatch.setattr(server_config.LLM, "TIMEOUT", 77, raising=False)   # LLM.TIMEOUT은 선택 속성(getattr 기본 120)
+    calls = _patch_post(monkeypatch, [_FakeResp()])
+    llm_handler._post_checked({"messages": []}, stream=False)
+    assert calls[0]["timeout"] == 77
+    _api_mode(monkeypatch)
+    calls = _patch_post(monkeypatch, [_FakeResp()])
+    llm_handler._post_checked({"messages": []}, stream=True)
+    assert calls[0]["timeout"] == (10, 60)
+
+
+def test_unauthorized_message_by_mode(monkeypatch):
+    _patch_post(monkeypatch, [_FakeResp(401)])
+    with pytest.raises(base.LLMUnauthorized, match="llama-server가 내부 API 키를 거부했습니다\(HTTP 401\) — 서버를 재시작하세요"):
+        llm_handler._post_checked({"messages": []}, stream=False)
+    _api_mode(monkeypatch)
+    _patch_post(monkeypatch, [_FakeResp(403)])
+    with pytest.raises(base.LLMUnauthorized, match="API 키가 거부되었습니다\(HTTP 403\) — LLM 탭에서 API 키를 확인하세요"):
+        llm_handler._post_checked({"messages": []}, stream=False)

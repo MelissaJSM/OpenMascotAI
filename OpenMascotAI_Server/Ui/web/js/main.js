@@ -54,6 +54,7 @@ function modeConfirmText(mode) {
   const base = mode === "api"
     ? "API 모드는 그래픽카드 메모리가 부족할 때 외부 LLM 서비스(OpenAI·Gemini 등)를 쓰는 모드입니다.\n"
       + "TTS·감정분석·음성인식은 계속 이 PC에서 돌아갑니다.\n"
+      + "LLM 탭에서 모델 ID를 먼저 골라야 합니다(없으면 저장이 거부됩니다).\n"
     : "로컬 모드로 돌아갑니다. 이전에 저장한 모델·GPU·LoRA 설정이 그대로 쓰입니다.\n";
   // 관찰 발화 상한(observe_speak_max_per_hour)은 웹 UI에 노출되지 않아 여기서 켜짐 여부를 알 수 없다 —
   // API 전환 시에는 비용 경고를 항상 넣는다(스펙 §7-1).

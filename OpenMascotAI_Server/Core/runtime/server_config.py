@@ -160,7 +160,7 @@ class API:
     PRESET: str = "openai"          # API_PRESETS 중 하나
     BASE_URL: str = ""              # 빈 값이면 프리셋 기본 URL(providers/presets.py)
     MODEL: str = ""                 # 모델 ID
-    CONTEXT_TOKENS: int = 128000    # 히스토리 예산 계산용 컨텍스트 크기
+    CONTEXT_TOKENS: int = 32000     # 히스토리 예산 계산용 컨텍스트 크기(70%가 히스토리 예산 — 클수록 요청당 토큰·비용 증가)
 
 
 def is_api_mode() -> bool:
@@ -173,7 +173,7 @@ def llm_context_tokens() -> int:
         try:
             return int(API.CONTEXT_TOKENS)
         except (TypeError, ValueError):
-            return 128000
+            return 32000
     try:
         return int(LLM.CONTEXT)
     except (TypeError, ValueError):
@@ -404,7 +404,7 @@ def _apply(data: dict):
     API.PRESET = normalize_api_preset(data.get("API_PRESET", "openai"))
     API.BASE_URL = str(data.get("API_BASE_URL", "") or "").strip()
     API.MODEL = str(data.get("API_MODEL", "") or "").strip()
-    API.CONTEXT_TOKENS = _positive_int(data.get("API_CONTEXT_TOKENS"), 128000)
+    API.CONTEXT_TOKENS = _positive_int(data.get("API_CONTEXT_TOKENS"), 32000)
     LLM.OBSERVE_HASH_THRESHOLD = int(data.get("OBSERVE_HASH_THRESHOLD", 10))
     LLM.OBSERVE_TEMPERATURE = float(data.get("OBSERVE_TEMPERATURE", 0.3))
     LLM.OBSERVE_SPEAK_COOLDOWN_SEC = _positive_int(data.get("OBSERVE_SPEAK_COOLDOWN_SEC"), 180)

@@ -14,6 +14,7 @@ import requests
 import Core.ai.llm_handler as llm_handler
 import Core.ai.memory as memory
 import Core.runtime.server_config as server_config
+from Core.ai.providers.base import LLMUnauthorized
 from Core.db.sql import DatabaseManager
 
 logger = logging.getLogger("server.memory")
@@ -57,15 +58,20 @@ def yield_to_chat() -> None:
 
 
 def _llm_call(messages):
-    """추출 LLM 호출 — 양보와 환경 실패(연결·타임아웃·HTTP 오류)는 None — 모델 응답 결함만 실패로 센다.
+    """추출 LLM 호출 — 양보와 환경 실패(연결·타임아웃·HTTP 오류·API 키 거부)는 None — 모델 응답 결함만 실패로 센다.
 
     양보(LLMCancelled)와 RequestException(ConnectionError·Timeout·HTTPError의 공통 조상 — llama-server
-    재기동 중의 연결 거부·503(raise_for_status)·읽기 타임아웃)은 None으로 바꿔 memory가 배치 실패로 세지
-    않게 한다. 그 외 예외(모델 응답 결함 등)는 그대로 올라가 실패 카운터를 탄다.
+    재기동 중의 연결 거부·503(raise_for_status)·읽기 타임아웃), LLMUnauthorized(API 모드 키 미설정·401/403 —
+    RuntimeError 계열이라 따로 잡아야 한다)는 None으로 바꿔 memory가 배치 실패로 세지 않게 한다(아니면 3턴 뒤
+    그 배치가 영영 건너뛰어져 키를 고쳐도 복구되지 않는다). 그 외 예외(모델 응답 결함 등)는 그대로 올라가 실패
+    카운터를 탄다.
     """
     try:
         return llm_handler.run_memory_request(messages, cancel=_yield)
     except llm_handler.LLMCancelled:
+        return None
+    except LLMUnauthorized as e:
+        logger.warning(f"⚠️ 기억 추출 LLM 인증 실패(API 키 확인 — 키를 고치면 다음 턴에 재시도): {e}")
         return None
     except requests.exceptions.RequestException as e:
         # 환경 실패 — 모델 응답 결함이 아니므로 배치 실패 카운터에 태우지 않는다(워터마크 그대로, 다음 턴 재시도)

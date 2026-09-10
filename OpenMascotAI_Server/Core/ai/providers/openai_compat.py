@@ -144,6 +144,9 @@ class OpenAICompatProvider(LlmProvider):
         key = self._key()
         return {"Authorization": f"Bearer {key}"} if key else {}
 
+    def requires_key(self) -> bool:
+        return True
+
     def model_name(self) -> str:
         return self.model
 

@@ -55,8 +55,9 @@ export function html() {
           <input type="text" id="api-model" list="api-model-list" placeholder="연결 테스트 뒤 목록에서 고르거나 직접 입력">
           <datalist id="api-model-list"></datalist></div>
         <div class="field"><label>컨텍스트 크기</label>
-          <input type="number" id="api-context" min="1024" max="2000000" step="1024" style="width:110px" value="128000"></div>
+          <input type="number" id="api-context" min="1024" max="2000000" step="1024" style="width:110px" value="32000"></div>
       </div>
+      <div class="muted">컨텍스트 크기의 70%가 대화 히스토리 예산입니다. 클수록 요청당 토큰(비용)이 늘어납니다.</div>
       <div class="muted">도구 호출 안정성을 위해 소형 모델보다 Claude Haiku 4.5·GPT-4.1 mini급 이상을 권장합니다.</div>
     </div>
     <div class="card">
@@ -190,7 +191,7 @@ export function collect() {
     API_PRESET: document.getElementById("api-preset").value,
     API_BASE_URL: document.getElementById("api-base-url").value.trim(),
     API_MODEL: document.getElementById("api-model").value.trim(),
-    API_CONTEXT_TOKENS: parseInt(document.getElementById("api-context").value, 10) || 128000,
+    API_CONTEXT_TOKENS: parseInt(document.getElementById("api-context").value, 10) || 32000,
   };
   return out;
 }

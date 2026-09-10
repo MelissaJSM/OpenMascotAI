@@ -18,7 +18,7 @@ def test_defaults_are_local_mode():
     assert server_config.API.PRESET == "openai"
     assert server_config.API.BASE_URL == ""
     assert server_config.API.MODEL == ""
-    assert server_config.API.CONTEXT_TOKENS == 128000
+    assert server_config.API.CONTEXT_TOKENS == 32000
     assert server_config.is_api_mode() is False
 
 
@@ -48,7 +48,7 @@ def test_apply_and_snapshot_roundtrip_api_keys():
 def test_unknown_preset_falls_back_to_openai_and_bad_context_to_default():
     server_config._apply({"API_PRESET": "nope", "API_CONTEXT_TOKENS": "-5"})
     assert server_config.API.PRESET == "openai"
-    assert server_config.API.CONTEXT_TOKENS == 128000
+    assert server_config.API.CONTEXT_TOKENS == 32000
 
 
 def test_llm_context_tokens_follows_mode():
@@ -68,4 +68,4 @@ def test_db_to_apply_has_api_columns():
 def test_llm_context_tokens_guards_bad_api_value(monkeypatch):
     server_config._apply({"CONTEXT": 12288, "LLM_PROVIDER_MODE": "api"})
     monkeypatch.setattr(server_config.API, "CONTEXT_TOKENS", "abc")
-    assert server_config.llm_context_tokens() == 128000
+    assert server_config.llm_context_tokens() == 32000
