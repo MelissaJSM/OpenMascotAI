@@ -126,6 +126,8 @@ class OpenAICompatProvider(LlmProvider):
     capabilities = CAPS
 
     def __init__(self, preset: str, base_url: str, model: str, context_tokens: int):
+        # 인스턴스 속성 — 자동 전송 전환(2차 §3)이 이 인스턴스의 capabilities만 바꾼다(클래스 속성은 불변).
+        self.capabilities = CAPS
         self.preset = preset
         self.base_url = presets.base_url_for(preset, base_url)
         self.model = model
@@ -150,7 +152,8 @@ class OpenAICompatProvider(LlmProvider):
 
     def _key(self) -> Optional[str]:
         from Core.runtime import secrets
-        return secrets.get_api_key(self.preset)
+        # 키 저장 위치는 표의 key_preset(openai_responses → openai 키 공유, 스펙 2차 §2-2)
+        return secrets.get_api_key(presets.key_preset_for(self.preset))
 
     def headers(self) -> dict:
         key = self._key()

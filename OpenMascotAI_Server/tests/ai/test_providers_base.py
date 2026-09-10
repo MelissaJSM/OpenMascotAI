@@ -27,7 +27,8 @@ def test_presets_cover_config_list_and_have_urls():
 
 def test_presets_listing_for_ui():
     rows = presets.listing()
-    assert rows[0] == {"key": "openai", "label": "OpenAI", "base_url": "https://api.openai.com/v1"}
+    assert rows[0] == {"key": "openai", "label": "OpenAI", "base_url": "https://api.openai.com/v1",
+                       "kind": "chat", "key_preset": "openai"}      # 2차: kind·key_preset 동반(§2-2)
     assert [r["key"] for r in rows] == list(server_config.API_PRESETS)
 
 

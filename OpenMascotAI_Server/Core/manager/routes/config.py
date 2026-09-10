@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException
 
 import Core.hardware.gpu_info as gpu_info
 import Core.runtime.server_config as server_config
+from Core.ai.providers import presets
 from Core.manager import config_service, db_service
 from Core.manager.context import ManagerContext
 
@@ -23,7 +24,8 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         from Core.runtime import secrets
         data = server_config.snapshot()
         # API 키는 스냅샷에 없다(secrets.py) — 유무·힌트만 얹는다(스펙 §3-2). PUT은 이 두 키를 무시한다.
-        hint = secrets.key_hint(server_config.API.PRESET)     # 복호화 1회로 유무·힌트 둘 다
+        # 복호화 1회로 유무·힌트 둘 다 — 키 위치는 표의 key_preset(openai_responses → openai 키 공유)
+        hint = secrets.key_hint(presets.key_preset_for(server_config.API.PRESET))
         data["API_KEY_SET"] = bool(hint)
         data["API_KEY_HINT"] = hint
         current = await asyncio.to_thread(gpu_info.get_all_vram_info)

@@ -113,3 +113,23 @@ def test_character_generate_409_in_api_mode(tmp_path, monkeypatch):
     server_config._apply({**server_config.snapshot(), "LLM_PROVIDER_MODE": "api", "API_MODEL": "m"})
     r = c.post("/api/character/generate", json={"character_name": "a", "user_name": "b", "profile": {}})
     assert r.status_code == 409 and "로컬 모드" in r.json()["detail"]
+
+
+def test_api_key_routes_map_to_key_preset(tmp_path, monkeypatch):
+    """openai_responses 프리셋의 키는 openai 키와 같은 자리(스펙 §2-2)."""
+    c = make_client(tmp_path, monkeypatch)
+    r = c.put("/api/llm/api-key", json={"preset": "openai_responses", "key": "sk-shared1234"})
+    assert r.status_code == 200 and r.json()["preset"] == "openai_responses"
+    assert secrets.get_api_key("openai") == "sk-shared1234"
+    server_config._apply({**server_config.snapshot(), "API_PRESET": "openai_responses"})
+    cfg = c.get("/api/config").json()["config"]
+    assert cfg["API_KEY_SET"] is True and cfg["API_KEY_HINT"] == "••••1234"
+    assert c.delete("/api/llm/api-key?preset=openai_responses").status_code == 200
+    assert secrets.get_api_key("openai") is None
+
+
+def test_presets_listing_has_kind_and_key_preset(tmp_path, monkeypatch):
+    c = make_client(tmp_path, monkeypatch)
+    rows = c.get("/api/llm/presets").json()["presets"]
+    assert [r["key"] for r in rows] == ["openai", "openai_responses", "anthropic", "gemini", "openrouter", "groq", "custom"]
+    assert rows[2]["kind"] == "anthropic" and rows[1]["key_preset"] == "openai"

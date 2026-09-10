@@ -27,8 +27,17 @@ def active() -> LlmProvider:
     if cached is not None and cached[0] == sig:
         return cached[1]
     if sig[0] == "api":
-        from Core.ai.providers.openai_compat import OpenAICompatProvider
-        provider = OpenAICompatProvider(preset=sig[1], base_url=sig[2], model=sig[3], context_tokens=sig[4])
+        from Core.ai.providers import presets
+        kind = presets.kind_for(sig[1])
+        if kind == "anthropic":
+            from Core.ai.providers.anthropic_native import AnthropicProvider
+            provider = AnthropicProvider(preset=sig[1], base_url=sig[2], model=sig[3], context_tokens=sig[4])
+        elif kind == "responses":
+            from Core.ai.providers.openai_responses import OpenAIResponsesProvider
+            provider = OpenAIResponsesProvider(preset=sig[1], base_url=sig[2], model=sig[3], context_tokens=sig[4])
+        else:
+            from Core.ai.providers.openai_compat import OpenAICompatProvider
+            provider = OpenAICompatProvider(preset=sig[1], base_url=sig[2], model=sig[3], context_tokens=sig[4])
     else:
         from Core.ai.providers.llama_local import LlamaLocalProvider
         provider = LlamaLocalProvider()

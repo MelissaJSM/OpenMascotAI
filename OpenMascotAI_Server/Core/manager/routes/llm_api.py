@@ -29,7 +29,8 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         if not key:
             raise HTTPException(400, "API 키가 비어 있습니다")
         try:
-            await asyncio.to_thread(secrets.set_api_key, preset, key)
+            # 검증은 요청 프리셋, 저장은 표의 key_preset(openai_responses → openai 키 공유, 스펙 2차 §2-2)
+            await asyncio.to_thread(secrets.set_api_key, presets.key_preset_for(preset), key)
         except ValueError as e:         # 공백·개행·제어문자
             raise HTTPException(400, str(e))
         return {"ok": True, "preset": preset, "hint": secrets.mask(key)}
@@ -39,21 +40,30 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         preset = str(preset or "").strip().lower()
         if preset not in server_config.API_PRESETS:
             raise HTTPException(400, f"알 수 없는 프리셋: {preset}")
-        await asyncio.to_thread(secrets.delete_api_key, preset)
+        await asyncio.to_thread(secrets.delete_api_key, presets.key_preset_for(preset))
         return {"ok": True, "preset": preset}
 
     @router.post("/api/llm/test")
     async def llm_test(data: dict):
-        """폼의 프리셋·base_url(아직 저장 전일 수 있다)과 저장된 키로 GET /models. 실패는 500이 아니라 ok=False.
-        openai_compat은 requests를 끌어오므로 지연 import (기동 지연 로딩 원칙)."""
-        from Core.ai.providers.openai_compat import OpenAICompatProvider
+        """폼의 프리셋·base_url(아직 저장 전일 수 있다)과 저장된 키로 모델 목록 조회. 실패는 500이 아니라 ok=False.
+        프로바이더 모듈은 requests를 끌어오므로 지연 import (기동 지연 로딩 원칙). 설정을 바꾸지 않으므로
+        registry를 거치지 않고 프리셋 표의 kind로 직접 분기한다 — anthropic은 전용 프로바이더,
+        responses/chat은 같은 GET /models이라 OpenAICompatProvider."""
         preset = str((data or {}).get("preset") or "").strip().lower()
         if preset not in server_config.API_PRESETS:      # PUT/DELETE와 같은 거부 — 조용히 openai로 바꾸지 않는다
             raise HTTPException(400, f"알 수 없는 프리셋: {preset}")
         base_url = str((data or {}).get("base_url") or "")
-        if not secrets.has_api_key(preset):
+        if not secrets.has_api_key(presets.key_preset_for(preset)):
             return {"ok": False, "models": [], "error": "이 프리셋의 API 키가 없습니다 — 먼저 저장하세요"}
-        provider = OpenAICompatProvider(preset=preset, base_url=base_url, model="", context_tokens=1)
+        provider_cls = None
+        if presets.kind_for(preset) == "anthropic":
+            try:
+                from Core.ai.providers.anthropic_native import AnthropicProvider as provider_cls
+            except ImportError:     # Task 5(anthropic_native) 전까지의 임시 폴백 — 모듈이 생기면 제거
+                provider_cls = None
+        if provider_cls is None:
+            from Core.ai.providers.openai_compat import OpenAICompatProvider as provider_cls
+        provider = provider_cls(preset=preset, base_url=base_url, model="", context_tokens=1)
         try:
             models = await asyncio.wait_for(asyncio.to_thread(provider.list_models), timeout=15.0)
         except asyncio.TimeoutError:

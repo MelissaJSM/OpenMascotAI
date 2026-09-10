@@ -1,15 +1,19 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/ai/providers/presets.py
-# OpenAI 호환 프리셋 표(스펙 §3-1) — 단일 출처. UI는 /api/llm/presets로 이 표를 받는다.
+# 프리셋 표(1차 §3-1, 2차 §2-2) — 단일 출처. server_config.API_PRESETS·UI 드롭다운·registry 분기·키 저장 위치가
+# 전부 이 표를 읽는다. kind: chat(OpenAI 호환 chat/completions) | responses(OpenAI Responses API) | anthropic.
+# key_preset: 키를 저장·조회할 프리셋 이름 — openai_responses는 openai 키를 공유한다.
 # ──────────────────────────────────────────────────────────────────────────────
 PRESETS = {
-    "openai":     {"label": "OpenAI",        "base_url": "https://api.openai.com/v1"},
-    "gemini":     {"label": "Google Gemini", "base_url": "https://generativelanguage.googleapis.com/v1beta/openai"},
-    "openrouter": {"label": "OpenRouter",    "base_url": "https://openrouter.ai/api/v1"},
-    "groq":       {"label": "Groq",          "base_url": "https://api.groq.com/openai/v1"},
-    "custom":     {"label": "사용자 정의",     "base_url": ""},
+    "openai":           {"label": "OpenAI",                 "base_url": "https://api.openai.com/v1",  "kind": "chat",      "key_preset": "openai"},
+    "openai_responses": {"label": "OpenAI (Responses API)", "base_url": "https://api.openai.com/v1",  "kind": "responses", "key_preset": "openai"},
+    "anthropic":        {"label": "Anthropic (Claude)",     "base_url": "https://api.anthropic.com",  "kind": "anthropic", "key_preset": "anthropic"},
+    "gemini":           {"label": "Google Gemini",          "base_url": "https://generativelanguage.googleapis.com/v1beta/openai", "kind": "chat", "key_preset": "gemini"},
+    "openrouter":       {"label": "OpenRouter",             "base_url": "https://openrouter.ai/api/v1", "kind": "chat",    "key_preset": "openrouter"},
+    "groq":             {"label": "Groq",                   "base_url": "https://api.groq.com/openai/v1", "kind": "chat",  "key_preset": "groq"},
+    "custom":           {"label": "사용자 정의",              "base_url": "",                           "kind": "chat",      "key_preset": "custom"},
 }
-_ORDER = ("openai", "gemini", "openrouter", "groq", "custom")
+_ORDER = ("openai", "openai_responses", "anthropic", "gemini", "openrouter", "groq", "custom")
 
 
 def base_url_for(preset: str, user_value: str) -> str:
@@ -20,5 +24,14 @@ def base_url_for(preset: str, user_value: str) -> str:
     return PRESETS.get(preset, PRESETS["custom"])["base_url"]
 
 
+def key_preset_for(preset: str) -> str:
+    """키 저장 위치 — 표에 없는 값은 그대로(호출자가 API_PRESETS로 먼저 거른다)."""
+    return PRESETS.get(preset, {}).get("key_preset", preset)
+
+
+def kind_for(preset: str) -> str:
+    return PRESETS.get(preset, {}).get("kind", "chat")
+
+
 def listing() -> list:
-    return [{"key": k, "label": PRESETS[k]["label"], "base_url": PRESETS[k]["base_url"]} for k in _ORDER]
+    return [{"key": k, **PRESETS[k]} for k in _ORDER]

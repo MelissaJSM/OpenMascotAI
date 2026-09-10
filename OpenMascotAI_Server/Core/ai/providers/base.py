@@ -25,6 +25,11 @@ class LLMUnsupportedModel(RuntimeError):
     /v1/responses 전용). 재시도로 고칠 수 없으므로 사용자에게 모델 변경을 안내한다(2026-09-10 실측)."""
 
 
+class LLMSwitchTransport(Exception):
+    """프로바이더가 같은 요청을 자기 전송(own_transport)으로 다시 보내 달라는 내부 신호 —
+    OpenAI chat/completions가 "도구는 /v1/responses 전용"이라 거부했을 때(스펙 2차 §3). 사용자에게 보이지 않는다."""
+
+
 @dataclass(frozen=True)
 class Capabilities:
     grammar: bool          # GBNF grammar 필드
@@ -38,6 +43,7 @@ class Capabilities:
     requires_done: bool    # SSE 정상 종료에 data: [DONE] 필수
     local_tokenizer: bool  # transformers GGUF 토크나이저 로드 시도
     http_retry: bool       # 429/5xx/타임아웃 재시도
+    own_transport: bool = False   # 프로바이더가 전송을 맡는다(complete/stream) — Anthropic·OpenAI Responses
 
 
 class LlmProvider:
@@ -68,6 +74,17 @@ class LlmProvider:
     def retry_payload(self, err: Exception, payload: dict) -> Optional[dict]:
         """HTTP 오류 뒤 1회 재시도할 페이로드. None이면 재시도 없음."""
         return None
+
+    def complete(self, payload: dict, purpose: str, cancel=None) -> dict:
+        """own_transport 전용 — 내부(OpenAI 모양) 페이로드를 자기 와이어로 보내고 OpenAI 모양 응답 dict를 돌려준다:
+        {"choices":[{"message":{"role","content","tool_calls"?},"finish_reason"}],"usage"?}"""
+        raise NotImplementedError
+
+    def stream(self, payload: dict, purpose: str, cancel=None):
+        """own_transport 전용 — OpenAI 모양 델타를 순서대로 yield한다: {"content": str} | {"tool_calls":[조각]} |
+        마지막 {"finish_reason": str, "usage"?: dict}(델타 없음). cancel.is_set()이면 조용히 끝낸다."""
+        raise NotImplementedError
+        yield  # noqa: unreachable — 제너레이터 시그니처 유지
 
     def health(self) -> dict:
         """{"status": "ok"|"loading"|"down"|"error"|"unauthorized", "detail": str, "latency_ms": int}"""
