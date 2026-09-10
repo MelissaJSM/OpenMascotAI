@@ -340,6 +340,8 @@ def _stream_llm_sse_deltas(payload, meta=None, cancel=None):
                     _log_usage({"usage": delta["usage"]})
                 continue
             yield delta
+        if cancel is not None and cancel.is_set():
+            return                      # 어댑터가 취소로 조용히 끝냈다 — 정상 종료로 표시하면 잘린 내용이 결과로 새어 나간다
         if meta is not None:
             meta.setdefault("finished_normally", True)
         return

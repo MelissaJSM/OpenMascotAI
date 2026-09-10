@@ -137,7 +137,7 @@ llm_handler는 이 신호를 받으면 같은 페이로드로 `p.complete/stream
   Opus 4.7+·Sonnet 5는 temperature가 실리면 400, SDK 1.x도 키워드에서 뺐다; 관찰 환각 억제는 effort low + json_schema +
   프롬프트).
 - **응답 변환**: `text` 블록 → content, `tool_use` → tool_calls(`arguments=json.dumps(input, ensure_ascii=False)`),
-  `stop_reason` `end_turn`→`stop`, `tool_use`→`tool_calls`, `max_tokens`→`length`, `refusal`→content
+  `stop_reason` `end_turn`→`stop`(tool_use 블록이 있으면 `tool_calls`), `tool_use`→`tool_calls`, `max_tokens`→`length`, `refusal`→content
   "(안전 정책으로 이 요청에는 답할 수 없어요)" + finish `refusal` + 경고 로그. tool_calls가 있으면 `response.content`
   전체(thinking 블록 포함)를 표에 저장. usage → `prompt_tokens=input_tokens`, `completion_tokens=output_tokens`,
   `cache_read_input_tokens`도 실어 로그에 "cache=…"로 찍는다.

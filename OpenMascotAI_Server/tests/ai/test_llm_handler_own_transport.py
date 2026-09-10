@@ -128,3 +128,19 @@ def test_identity_transform_still_gets_purpose(monkeypatch):
     assert out == "완료"
     payload, purpose = spy.completes[0]
     assert purpose == "notification" and "_purpose" not in payload
+
+
+def test_cancelled_own_transport_stream_raises_llm_cancelled(monkeypatch):
+    """최종 리뷰: 어댑터가 취소로 조용히 끝나면 정상 종료로 표시하지 않는다 — 잘린 JSON이 관찰 파서로 새면 안 된다."""
+    import threading
+
+    class Cancelling(Spy):
+        def stream(self, payload, purpose, cancel=None):
+            yield {"content": '{"a":'}
+            cancel.set()
+            yield {"content": '1}'}
+            yield {"finish_reason": "stop"}
+
+    _use(monkeypatch, Cancelling())
+    with pytest.raises(llm_handler.LLMCancelled):
+        llm_handler._call_llama_server_cancellable({"messages": [], "_purpose": "observe"}, threading.Event())

@@ -169,7 +169,9 @@ class AnthropicProvider(LlmProvider):
 
     def __init__(self, preset: str, base_url: str, model: str, context_tokens: int):
         self.preset = preset
-        self.base_url = presets.base_url_for(preset, base_url) or "https://api.anthropic.com"
+        base = presets.base_url_for(preset, base_url) or "https://api.anthropic.com"
+        # 사용자가 ".../v1"까지 적어도 "/v1/v1/…"이 되지 않게 끝의 /v1은 떼어 낸다(경로는 이 어댑터가 붙인다)
+        self.base_url = base[:-3] if base.endswith("/v1") else base
         self.model = model
         self._context_tokens = int(context_tokens)
         self._replay = ReplayStore()

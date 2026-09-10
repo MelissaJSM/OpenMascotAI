@@ -389,3 +389,8 @@ def test_manager_import_does_not_load_sdk():
             "assert 'transformers' not in sys.modules, 'transformers loaded in manager path'; print('ok')")
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=".")
     assert out.returncode == 0 and "ok" in out.stdout, out.stderr[-500:]
+
+
+def test_base_url_trailing_v1_is_stripped():
+    p = AnthropicProvider(preset="anthropic", base_url="https://api.anthropic.com/v1/", model="m", context_tokens=1)
+    assert p.base_url == "https://api.anthropic.com" and p.models_url() == "https://api.anthropic.com/v1/models"

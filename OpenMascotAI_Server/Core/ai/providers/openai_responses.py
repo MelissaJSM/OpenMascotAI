@@ -274,6 +274,12 @@ class OpenAIResponsesProvider(OpenAICompatProvider):
         body_payload = dict(payload); body_payload["stream"] = False
         resp = self._send_with_format_fallback(body_payload, purpose, stream=False, cancel=cancel)
         data = resp.json()
+        if not isinstance(data, dict):
+            raise RuntimeError("Responses API 응답이 JSON 객체가 아닙니다")
+        if data.get("status") == "failed" or data.get("error"):
+            err = data.get("error") or {}
+            msg = (err.get("message") if isinstance(err, dict) else str(err)) or "Responses API 오류"
+            raise RuntimeError(f"Responses API 오류: {msg}")
         content, tool_calls = _output_to_message(data.get("output") or [])
         if tool_calls:
             self._replay.remember([tc["id"] for tc in tool_calls], data.get("output"))

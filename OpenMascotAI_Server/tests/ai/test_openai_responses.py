@@ -313,3 +313,10 @@ def test_post_backoff_honors_cancel(monkeypatch):
     with pytest.raises(requests.HTTPError):
         p.complete({"messages": [{"role": "user", "content": "x"}], "max_tokens": 5}, "chat", cancel=_Cancel())
     assert len(calls) == 1               # 취소된 뒤에는 재시도하지 않는다
+
+
+def test_complete_failed_status_raises(monkeypatch):
+    p = _p()
+    monkeypatch.setattr(requests, "post", lambda url, **kw: _Resp(200, {"status": "failed", "error": {"message": "boom"}, "output": []}))
+    with pytest.raises(RuntimeError, match="boom"):
+        p.complete({"messages": [{"role": "user", "content": "x"}], "max_tokens": 5}, "chat")
