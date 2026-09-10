@@ -34,7 +34,7 @@ def _now_str() -> str:
 def _int0(v) -> int:
     try:
         return max(0, int(v))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):     # OverflowError: int(float('inf'))
         return 0
 
 
@@ -55,38 +55,43 @@ def _db_today_total(conn, date: str) -> int:
 
 def today_total_tokens() -> int:
     """오늘 총 토큰(입력+출력+캐시) = DB 합계(캐시, flush 때 갱신) + 아직 flush 안 된 메모리 누적.
-    날짜가 바뀌면 캐시가 어제 것이라 DB를 다시 읽고, 메모리의 어제 항목은 합계에서 빠진다."""
+    날짜가 바뀌면 캐시가 어제 것이라 DB를 다시 읽고, 메모리의 어제 항목은 합계에서 빠진다.
+    DB 읽기에 실패하면 캐시를 갱신하지 않고(그날 내내 0으로 굳는 것을 막는다) 메모리 합계만 돌려준다."""
     global _db_today_cache
     today = _today()
     with _lock:
         mem = sum(v["prompt"] + v["completion"] + v["cache"] for k, v in _pending.items() if k[0] == today)
         cached = _db_today_cache
-    if cached is None or cached[0] != today:
+    if cached is not None and cached[0] == today:
+        # 캐시 히트 — flush가 진행 중이면 ±1배치만큼 잠깐 어긋날 수 있지만 다음 호출에서 자가 교정된다.
+        # 락을 잡고 DB를 읽어 '고치지' 말 것(요청 경로에서 DB를 건드리지 않는다는 원칙).
+        return cached[1] + mem
+    try:
+        conn = sqlite3.connect(server_config.DB_PATH, timeout=5.0)
         try:
-            conn = sqlite3.connect(server_config.DB_PATH)
-            try:
-                total = _db_today_total(conn, today)
-            finally:
-                conn.close()
-        except Exception as e:      # noqa: BLE001
-            logger.warning(f"사용량 DB 조회 실패 — 메모리 누적만 반영: {e}")
-            total = 0
-        cached = (today, total)
-        with _lock:
-            _db_today_cache = cached
-    return cached[1] + mem
+            total = _db_today_total(conn, today)
+        finally:
+            conn.close()
+    except Exception as e:      # noqa: BLE001
+        logger.warning(f"사용량 DB 조회 실패 — 메모리 누적만 반영: {e}")
+        return mem
+    with _lock:
+        _db_today_cache = (today, total)
+    return total + mem
 
 
 def flush() -> int:
-    """메모리 누적을 DB에 upsert하고 비운다. 반환 = 쓴 행 수. 실패 시 누적을 되돌려 다음 flush에 재시도."""
+    """메모리 누적을 DB에 upsert하고 비운다. 반환 = 쓴 행 수. 커밋 전 실패면 누적을 되돌려 다음 flush에 재시도 —
+    커밋 뒤(합계 읽기·close) 실패는 되돌리지 않는다(이미 쓴 batch를 다시 합치면 이중 기록)."""
     global _db_today_cache
     with _lock:
         if not _pending:
             return 0
         batch = dict(_pending)
         _pending.clear()
+    committed = False
     try:
-        conn = sqlite3.connect(server_config.DB_PATH)
+        conn = sqlite3.connect(server_config.DB_PATH, timeout=5.0)
         try:
             conn.execute("BEGIN IMMEDIATE")
             for (date, preset, model, purpose), v in batch.items():
@@ -100,11 +105,16 @@ def flush() -> int:
                     "calls = calls + excluded.calls, updated_at = excluded.updated_at",
                     (date, preset, model, purpose, v["prompt"], v["completion"], v["cache"], v["calls"], _now_str()))
             conn.commit()
+            committed = True
             today = _today()
             total = _db_today_total(conn, today)
         finally:
             conn.close()
     except Exception as e:      # noqa: BLE001
+        if committed:
+            # 이미 커밋됐다 — 합계 갱신만 건너뛴다(캐시는 다음 flush·날짜 경계에서 따라잡는다).
+            logger.warning(f"사용량 flush 뒤 합계 갱신 실패 — 캐시 유지: {e}")
+            return len(batch)
         logger.warning(f"사용량 flush 실패 — 다음에 재시도: {e}")
         with _lock:
             for k, v in batch.items():

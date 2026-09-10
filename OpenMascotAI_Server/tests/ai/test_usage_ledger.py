@@ -62,6 +62,12 @@ def test_background_flush_thread_starts_once_and_stops(ledger, monkeypatch):
     t1 = ledger.start_background_flush(); t2 = ledger.start_background_flush()
     assert t1 is t2 and t1.daemon
     ledger.record("openai", "m", "chat", 1, 1, 0)
-    import time; time.sleep(0.3)
+    import time
+    deadline = time.monotonic() + 2.0                # 고정 sleep 대신 데드라인 폴링(플래키 방지)
+    while time.monotonic() < deadline:
+        rows = _rows(server_config.DB_PATH)
+        if rows and rows[0]["calls"] == 1:
+            break
+        time.sleep(0.02)
     assert _rows(server_config.DB_PATH)[0]["calls"] == 1
     ledger.stop_background_flush(); assert not t1.is_alive()

@@ -82,4 +82,4 @@ def test_phase3_keys_defaults_and_roundtrip():
     assert snap["API_DAILY_TOKEN_BUDGET"] == 200000 and snap["OBSERVE_API_CALLS_PER_HOUR"] == 0
     server_config._apply(snap); assert server_config.snapshot() == snap
     server_config._apply({"API_PRICE_INPUT": "-1", "API_DAILY_TOKEN_BUDGET": "abc", "OBSERVE_API_CALLS_PER_HOUR": -5})
-    assert server_config.API.PRICE_INPUT == 0.0 and server_config.API.DAILY_TOKEN_BUDGET == 0 and server_config.LLM.OBSERVE_API_CALLS_PER_HOUR == 0
+    assert server_config.API.PRICE_INPUT == 0.0 and server_config.API.DAILY_TOKEN_BUDGET == 0 and server_config.LLM.OBSERVE_API_CALLS_PER_HOUR == 20

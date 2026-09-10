@@ -134,10 +134,11 @@ def _log_usage(obj: dict, purpose: str = "chat") -> None:
         cache = u.get("cache_read_input_tokens")      # Anthropic 프롬프트 캐시 히트(스펙 2차 §4 실측 항목)
         print(f"📈 [usage] prompt={u.get('prompt_tokens')} completion={u.get('completion_tokens')}"
               + (f" cache={cache}" if cache else ""))
-        if not _provider().capabilities.count_tokens:       # API 모드만 원장에 기록(스펙 3차 §2-1)
+        p = _provider()
+        if not p.capabilities.count_tokens:                 # API 모드만 원장에 기록(스펙 3차 §2-1)
             try:
                 from Core.ai import usage_ledger
-                usage_ledger.record(server_config.API.PRESET, _provider().model_name(), purpose,
+                usage_ledger.record(server_config.API.PRESET, p.model_name(), purpose,
                                     u.get("prompt_tokens"), u.get("completion_tokens"), cache)
             except Exception as e:      # noqa: BLE001 — 집계 실패가 응답을 막으면 안 된다
                 print(f"⚠️ 사용량 기록 실패: {e}")

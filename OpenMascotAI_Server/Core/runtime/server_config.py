@@ -9,6 +9,7 @@
 # ──────────────────────────────────────────────────────────────────────────────
 import os
 import json
+import math
 import sqlite3
 
 # CUDA 백엔드 스펙(2026-09-07): BACKEND/SPLIT_MODE 정규화 순수 함수.
@@ -128,7 +129,8 @@ class LLM:
     OBSERVE_SPEAK_MAX_PER_HOUR = 8       # 최근 1시간 발화 상한
     OBSERVE_DYNAMIC_PASS_COUNT = 3       # 같은 창이 이 횟수 연속 통과하면 동적 창(영상·게임)
     OBSERVE_DYNAMIC_COOLDOWN_SEC = 120   # 동적 창 통과 뒤 창 단위 쿨다운
-    # 관찰 비용 가드(API 모드 전용, 3차 스펙 §3-1) — 최근 1시간 관찰 LLM 호출 상한. 0=무제한. 음수·비수치는 0.
+    # 관찰 비용 가드(API 모드 전용, 3차 스펙 §3-1) — 최근 1시간 관찰 LLM 호출 상한. 0=무제한.
+    # 음수·비수치는 기본값 20으로 되돌린다(비정상 입력이 가드를 '꺼짐'으로 열면 안 된다).
     OBSERVE_API_CALLS_PER_HOUR: int = 20
 
     # 채팅 스트리밍 파이프라인(스펙 2026-08-31) — 코드 상수(UI/DB 미노출) 폴백 스위치.
@@ -338,12 +340,13 @@ def _non_negative_int(value, default: int) -> int:
 
 
 def _non_negative_float(value, default: float) -> float:
-    """0 이상 실수 설정 정규화 — None·비수치·음수·NaN은 기본값. 0은 유효(미설정 뜻)."""
+    """0 이상 유한 실수 설정 정규화 — None·비수치·음수·NaN·inf는 기본값. 0은 유효(미설정 뜻).
+    inf는 snapshot의 JSON 직렬화를 깨뜨리므로 isfinite로 걸러낸다."""
     try:
         v = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
-    return v if v >= 0 else default      # NaN은 비교가 거짓이라 기본값으로 떨어진다
+    return v if math.isfinite(v) and v >= 0 else default
 
 
 def _as_flag(value, default: bool) -> bool:
@@ -437,12 +440,13 @@ def _apply(data: dict):
     API.BASE_URL = str(data.get("API_BASE_URL", "") or "").strip()
     API.MODEL = str(data.get("API_MODEL", "") or "").strip()
     API.CONTEXT_TOKENS = _positive_int(data.get("API_CONTEXT_TOKENS"), 32000)
-    # 3차: 단가·예산·관찰 상한 — 0이 "미설정/무제한"이라 _positive_int 대신 0 이상 정규화(음수·비수치 → 0).
+    # 3차: 단가·하루 예산은 0이 "미설정/무제한"이라 _positive_int 대신 0 이상 정규화(음수·비수치 → 0).
+    # 관찰 상한은 0이 "무제한"이라 비정상 입력을 0으로 떨어뜨리면 가드가 열린다 — 기본값 20으로 되돌린다.
     API.PRICE_INPUT = _non_negative_float(data.get("API_PRICE_INPUT"), 0.0)
     API.PRICE_OUTPUT = _non_negative_float(data.get("API_PRICE_OUTPUT"), 0.0)
     API.PRICE_CACHE = _non_negative_float(data.get("API_PRICE_CACHE"), 0.0)
     API.DAILY_TOKEN_BUDGET = _non_negative_int(data.get("API_DAILY_TOKEN_BUDGET"), 0)
-    LLM.OBSERVE_API_CALLS_PER_HOUR = _non_negative_int(data.get("OBSERVE_API_CALLS_PER_HOUR", 20), 0)
+    LLM.OBSERVE_API_CALLS_PER_HOUR = _non_negative_int(data.get("OBSERVE_API_CALLS_PER_HOUR"), 20)
     LLM.OBSERVE_HASH_THRESHOLD = int(data.get("OBSERVE_HASH_THRESHOLD", 10))
     LLM.OBSERVE_TEMPERATURE = float(data.get("OBSERVE_TEMPERATURE", 0.3))
     LLM.OBSERVE_SPEAK_COOLDOWN_SEC = _positive_int(data.get("OBSERVE_SPEAK_COOLDOWN_SEC"), 180)
