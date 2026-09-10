@@ -429,3 +429,8 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 4px; }
   font-size: 12px; display: flex; flex-direction: column; gap: 6px; }
 #update-banner > div, #update-banner > span { display: block; }
 #update-banner #update-banner-close { align-self: flex-end; padding: 0 6px; }
+
+/* LLM 프로바이더 모드 세그먼트 토글(모니터링 상단) */
+.seg { display: inline-flex; margin-left: auto; border: 1px solid var(--border, #444); border-radius: 6px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; padding: 4px 12px; opacity: .7; }
+.seg button.active { opacity: 1; font-weight: 600; background: var(--accent, #3a6ea5); color: #fff; }

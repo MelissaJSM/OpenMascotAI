@@ -9,12 +9,17 @@
 //     실행 중인 백엔드는 ws "status"의 llm_backend로 GPU 카드 머리에 표시한다
 //     (스펙 2026-09-07 §5-2)
 //   · applyConfig는 "키가 있을 때만" 반영 — 없는 키는 기존 화면 값을 보존한다
+//   · 프로바이더 모드(LLM_PROVIDER_MODE: local·api, 스펙 2026-09-10 §7-2) — 로컬 화면(#llm-local-view)과
+//     API 화면(#llm-api-view, llm/api_view.js)이 둘 다 DOM에 있고 하나만 보인다. 모드 값은 숨은
+//     #llm-provider-mode에 있으며 collectConfig는 양쪽 키를 항상 낸다(샘플링 4종만 보이는 화면 값).
+//     화면 전환(setProviderMode)은 모니터링 토글·설정 로드가 부르고, 저장은 main.js의 적용 흐름.
 // GPU 슬롯 로직은 llm/gpu.js에 있다.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import { on } from "../ws.js";
 import * as gpu from "./llm/gpu.js";
 import * as modelSelect from "./llm/model_select.js";
+import * as apiView from "./llm/api_view.js";
 import { appendLog } from "./monitoring.js";
 
 // 숫자 입력 — min/max/step/def는 Ui/untitled.ui의 해당 스핀박스 속성 그대로다
@@ -57,6 +62,8 @@ export function init(state) {
   const cpuCount = (state && state.cpu_count) || 1;
 
   document.getElementById("tab-llm").innerHTML = `
+    <input type="hidden" id="llm-provider-mode" value="local">
+    <div id="llm-local-view">
     <div class="card">
       <div class="row"><h3>모델 지정</h3></div>
       ${modelSelect.html(radioHtml)}
@@ -105,9 +112,12 @@ export function init(state) {
         <span id="llm-backend-note" class="muted"></span>
       </div>
       <div id="llm-gpu-slots">${gpu.gpuSlotsHtml()}</div>
-    </div>`;
+    </div>
+    </div>
+    <div id="llm-api-view" hidden>${apiView.html()}</div>`;
 
   modelSelect.wire();
+  apiView.wire();                        // 비동기 — 프리셋 목록이 오면 보류한 프리셋을 적용한다
   gpu.renderGpuSlots();
   modelSelect.refresh();                 // 비동기 — applyConfig가 먼저 오면 model_select가 보류했다 적용한다
 
@@ -228,6 +238,9 @@ export function applyConfig(data) {
   if (!data) return;
   const has = (k) => data[k] !== undefined && data[k] !== null;
 
+  if (has("LLM_PROVIDER_MODE")) setProviderMode(data.LLM_PROVIDER_MODE);
+  apiView.apply(data);
+
   modelSelect.applySelection(data);
   if (has("SWA_FULL")) setRadio("llm-swa", truthy(data.SWA_FULL));
 
@@ -255,7 +268,19 @@ export function collectConfig() {
   }
   const gpuCfg = gpu.collectGpuSettings();
 
+  // 샘플링 4종(temperature·top_p·presence·frequency)은 로컬·API 화면이 같은 DB 컬럼을 쓴다 —
+  // 보이는 화면의 값을 보낸다. top_k·min_p·repetition_penalty는 로컬 전용이라 늘 로컬 값.
+  const mode = document.getElementById("llm-provider-mode").value;
+  const sampling = mode === "api"
+    ? { LLM_TOP_K: nums.LLM_TOP_K, LLM_MIN_P: nums.LLM_MIN_P, LLM_REPETITION_PENALTY: nums.LLM_REPETITION_PENALTY,
+        ...apiView.collectSampling() }
+    : { LLM_TEMPERATURE: nums.LLM_TEMPERATURE, LLM_TOP_K: nums.LLM_TOP_K, LLM_TOP_P: nums.LLM_TOP_P,
+        LLM_MIN_P: nums.LLM_MIN_P, LLM_REPETITION_PENALTY: nums.LLM_REPETITION_PENALTY,
+        LLM_PRESENCE_PENALTY: nums.LLM_PRESENCE_PENALTY, LLM_FREQUENCY_PENALTY: nums.LLM_FREQUENCY_PENALTY };
+
   return {
+    LLM_PROVIDER_MODE: mode,
+    ...apiView.collect(),
     ...modelSelect.collect(),
     SWA_FULL: getRadio("llm-swa"),
     CONTEXT: nums.CONTEXT,
@@ -266,13 +291,7 @@ export function collectConfig() {
     BACKEND: document.getElementById("llm-backend").value,
     SPLIT_MODE: document.getElementById("llm-split-mode").value,
     GPU_LAYERS: nums.GPU_LAYERS,
-    LLM_TEMPERATURE: nums.LLM_TEMPERATURE,
-    LLM_TOP_K: nums.LLM_TOP_K,
-    LLM_TOP_P: nums.LLM_TOP_P,
-    LLM_MIN_P: nums.LLM_MIN_P,
-    LLM_REPETITION_PENALTY: nums.LLM_REPETITION_PENALTY,
-    LLM_PRESENCE_PENALTY: nums.LLM_PRESENCE_PENALTY,
-    LLM_FREQUENCY_PENALTY: nums.LLM_FREQUENCY_PENALTY,
+    ...sampling,
     GPU_DEVICES: gpuCfg.GPU_DEVICES,
   };
 }
@@ -297,4 +316,17 @@ function setSelect(id, value) {
 function truthy(v) {
   if (typeof v === "string") return v !== "" && v !== "0" && v.toLowerCase() !== "false";
   return Boolean(v);
+}
+
+// ── 프로바이더 모드 ──────────────────────────────────────────────────────────
+// 모니터링 토글·설정 로드가 부른다 — 화면만 바꾼다(저장은 main.js의 적용 흐름).
+export function setProviderMode(mode) {
+  const m = mode === "api" ? "api" : "local";
+  document.getElementById("llm-provider-mode").value = m;
+  document.getElementById("llm-local-view").hidden = (m === "api");
+  document.getElementById("llm-api-view").hidden = (m !== "api");
+}
+
+export function providerMode() {
+  return document.getElementById("llm-provider-mode").value;
 }
