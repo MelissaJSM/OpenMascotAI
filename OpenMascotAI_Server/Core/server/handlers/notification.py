@@ -111,7 +111,9 @@ async def handle_notification(websocket: WebSocket, client_id: str, data: dict, 
                     await send_bg_superseded(websocket, "notification_result")
                     return
                 if outcome.timed_out or outcome.error is not None:
-                    logger.warning(f"⚠️ Notification: 스트림 {'타임아웃' if outcome.timed_out else outcome.error} — 반응 생략")
+                    why = ("타임아웃" if outcome.timed_out
+                           else f"오류 {type(outcome.error).__name__}: {outcome.error}")
+                    logger.warning(f"⚠️ Notification: 스트림 {why} — 반응 생략")
                 await websocket.send_json({
                     "op": "notification_result", "should_speak": False, "llm_response": None,
                     "reason": "empty", "emotion": "Neutral", "audio_filename": None, "audio_url": None,
