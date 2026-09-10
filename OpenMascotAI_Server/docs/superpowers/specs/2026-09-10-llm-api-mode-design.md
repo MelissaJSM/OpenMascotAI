@@ -145,7 +145,7 @@ class LlmProvider:
 | 토큰 예산 | `count_tokens`는 None → 기존 휴리스틱(`memory.estimate_tokens`, 2.5자/토큰) 폴백. 컨텍스트 크기 = `api_context_tokens`. `HISTORY_BUDGET_RATIO` 그대로. `LLM_N_SLOTS` 곱은 로컬 전용 |
 | 이미지 | `image_url` data URI 그대로(OpenAI·Gemini·OpenRouter 공통) |
 | 스트리밍 | 기존 SSE 리더 재사용. `[DONE]` 없이 연결이 닫혀도 `finish_reason`을 받았으면 정상 종료. `usage`(`stream_options.include_usage` 요청 시)를 읽어 LLM 로그에 한 줄 남긴다 |
-| 취소 | 로컬의 소켓 fd 강제 절단은 `llama_local.py`에 남기고, API는 응답 스트림 `close()` |
+| 취소 | 로컬의 소켓 fd 강제 절단은 API에도 그대로 쓴다(requests 응답이면 동일하게 동작) — 별도 분기 없음 |
 | 직렬화 | `model_lock`은 로컬 전용. API는 락을 잡지 않는다(채팅·기억 추출 동시 진행 가능) |
 | 타임아웃 | 연결 10s, 읽기 60s(스트리밍은 델타 간 60s). 관찰·lookup·발화의 기존 예산(30/14/15·30s)은 그대로 |
 | 오류 | 401/403 → `unauthorized`, 램프 error + 클라 안내 "API 키를 확인하세요". 429 → 지수 백오프(1s·3s) 2회 재시도. 5xx·타임아웃 → 1회 재시도. 404(모델) → 연결 테스트에서 미리 잡고, 런타임엔 안내 후 실패 |
@@ -162,7 +162,8 @@ class LlmProvider:
 - **LLM 램프**: API 모드의 `supervisor_health`는 프로세스 대신 `GET {base_url}/models`를
   기동 시 1회 + 60초마다 확인한다. 200 → `running`, 401/403 → `error`(hint "API 키 확인"),
   그 외 → `error`(hint 상태 코드). 키 미설정이면 HTTP 없이 `error`(hint "API 키 미설정").
-  메인 서버가 실제 호출에서 401을 받으면 이벤트 버스로 `error`를 올린다.
+  메인 서버는 401을 `LLMUnauthorized`로 던져 로그·클라 오류 문구로 알리고, 램프는 관리 서버의
+  60초 프로브가 반영한다.
 - `llm_backend` 스냅샷 필드는 `{active:"api", label:"API · openai · gpt-4.1", reason:null}`로
   재해석한다. UI의 `#st-llm-backend`가 그대로 표시한다.
 - 메인 서버 `wait_for_services`·WS 접속 게이트는 `check_llm_backend_status` → 프로바이더
@@ -184,8 +185,9 @@ class LlmProvider:
 > (관찰 발화가 켜져 있으면 추가) API 모드에서는 화면 관찰이 이미지 비용을 계속 발생시킵니다.
 > 클라이언트의 리얼톡 설정과 서버의 시간당 발화 상한을 확인하세요.
 
-확인 → `PUT /api/config {llm_provider_mode}`(다른 dirty 변경이 있으면 함께 적용됨을 문구로
-알림) → 재시작. API 키가 없어도 전환은 허용하고 램프가 error·hint로 LLM 탭을 가리킨다.
+확인 → `PUT /api/config {llm_provider_mode}`(dirty 상태면 확인창에 "미적용 변경이 함께
+저장됩니다." 문구 추가) → 재시작. API 키가 없어도 전환은 허용하고 램프가 error·hint로 LLM
+탭을 가리킨다.
 
 ### 7-2. LLM 탭(`js/tabs/llm.js` + 신규 `js/tabs/llm/api_view.js`)
 모드에 따라 카드 집합을 통째로 교체한다. 로컬 화면은 현행 그대로. API 화면:
@@ -244,3 +246,41 @@ class LlmProvider:
 6. 잘못된 키로 교체 → 램프 error + 클라 안내. 원복 → 복구.
 7. 그래픽카드 카드에 LLM 태그 없음, TTS/필터 탭 안내 문구 표시.
 8. 로컬로 복귀 → 이전 모델·GPU·LoRA 설정 그대로 기동.
+
+## 11. 구현 결과(2026-09-10)
+
+- **브랜치**: `feature/llm-api-mode`
+- **커밋 범위**(`git log --oneline main..HEAD`, 오래된 순):
+  1. `c5ed035` feat(config): LLM 프로바이더 모드(local/api)·API 설정 키 5종 + 컨텍스트 헬퍼(스펙 2026-09-10 §3-1)
+  2. `3e0bbf1` feat(db): serverSettings에 llm_provider_mode·api_* 컬럼 5종(기본 local) + save_command
+  3. `5ff15cb` feat(runtime): API 키 암호화 저장소 secrets.py(DPAPI/600, 프리셋별, mtime 캐시)
+  4. `114b657` feat(providers): LlmProvider 인터페이스·프리셋 표·registry + 로컬/OpenAI 호환 골격
+  5. `171fbd3` fix(runtime): secrets.py 저장 실패 시 캐시 오염 방지·DPAPI 오류 코드 idiom·경고 메시지별 1회
+  6. `c7a1d5c` refactor(llm): 프로바이더 시임 — URL·헤더·모델명·변환·재시도·헬스를 registry 경유(로컬 동작 불변, purpose 전달)
+  7. `4cb211a` fix(llm): _post_checked 오류 응답 즉시 종료·취소 인지 백오프·usage 로그 API 모드 한정 + 게이트웨이 직접 테스트
+  8. `9e24511` feat(server): API 모드에서 WS 게이트·워밍업·토크나이저 로드 생략
+  9. `251e12a` feat(gpu): API 모드에서는 그래픽카드 카드에 LLM 용도 태그를 내지 않는다
+  10. `e9b8411` feat(providers): OpenAI 호환 어댑터 — 로컬 필드 제거·response_format 사다리·max_tokens 상한·샘플링 명시·GET /models 헬스
+  11. `74ef42a` feat(supervisor): API 모드 기동(llama-server 미기동·포트/env 생략·키 유무 램프) + ASR 독자 백엔드 결정
+  12. `6db1c73` feat(supervisor): API 모드 llm 램프 — 60초마다 GET /models 도달성(ok/unauthorized/down)
+  13. `bd2a1c0` fix(providers): OpenAI 어댑터 재시도를 오류 본문(param/code)으로 분기 — 스키마 사다리 오발동 방지·추론 모델 프로필(max_completion_tokens·샘플링 생략)·인스턴스 상태
+  14. `c02faf6` feat(manager): /api/llm/{presets,api-key,test} + API 설정 검증 + 스냅샷 키 마스킹 + 컨셉 생성 API 모드 409
+  15. `818de26` feat(ui): LLM 탭 API 화면(연결·모델·생성 파라미터) + 로컬/API 뷰 전환
+  16. `3a6b92e` feat(ui): 모니터링 로컬/API 토글·전환 확인창·API 모드 안내 문구·재시작 문구 분기
+  17. `b4a6982` fix(api-mode): 검토 후속 정리 — 키 제어문자 거부·API 모드 정지 시 LLM 포트 보존·오류 본문 파서 보강·컨텍스트 헬퍼 가드·저장 후 status 발행 등
+  18. `e1c588b` fix(ui): 모드 전환 실패 뒤 로컬 화면 복귀 가능(저장 모드로 되돌리기는 확인 없이)·재시작 중 토글 무시·API 안내 초기 표시·문구
+- **테스트**: 전체 스위트(`venv\Scripts\python.exe -m pytest -q`) — 2199 passed, 1 skipped.
+- **검토 반영으로 계획보다 추가된 것**(1차 계획에 없던 항목):
+  - 오류 본문(param/code) 기반 재시도 사다리 — `response_format` 스키마 사다리가 무관한 400에
+    오발동하지 않도록 분기.
+  - 추론 모델 프로필 — `max_completion_tokens` 사용, 샘플링 파라미터 생략.
+  - 인스턴스 단위 사다리 상태(프로세스 전역 플래그가 아니라 프로바이더 인스턴스에 귀속).
+  - API 키 제어문자 거부(저장 시 입력 검증).
+  - API 모드에서 정지해도 LLM 포트는 보존(재시작 시 포트 재확보 경합 방지).
+  - `put_config`가 재시작을 부르지 않는 저장에서도 status를 직접 발행(`ctx.supervisor._publish()`) —
+    이 덕분에 클라이언트의 `/api/state` 재조회 우회(`refreshStatusSnapshot`)가 불필요해져 제거.
+  - conftest의 secrets 격리(테스트 간 DPAPI/키 파일 오염 방지).
+  - `_post_checked`가 오류 응답을 즉시 닫고, 백오프가 취소를 인지하도록 보강.
+- **남은 것**: §10 수동 실측 체크리스트는 실제 키가 있는 사용자 몫으로 남는다. 헤드리스 브라우저
+  UI 점검 42/42는 구현자가 마쳤으나, 실제 API 키를 쓰는 서버 사이드 E2E(§10의 1~8항목)는
+  아직 수행되지 않았다.

@@ -1,5 +1,5 @@
 import { api } from "./api.js";
-import { connect, on, emit } from "./ws.js";
+import { connect, on } from "./ws.js";
 import * as dirty from "./dirty.js";
 import * as monitoring from "./tabs/monitoring.js";
 import * as llm from "./tabs/llm.js";
@@ -142,17 +142,8 @@ async function applyConfig() {
     if (mod.onSaved) mod.onSaved(result);
   }
   dirty.rebase();
-  // 주 프로세스가 내려가 있으면 저장은 재시작을 부르지 않아 status 프레임이 오지 않는다 — 저장값을 따르는
-  // 표시(모니터링 로컬/API 토글·TTS 탭 안내·LLM 백엔드 라벨)가 다음 시작까지 옛 모드로 남지 않게
-  // /api/state 스냅샷을 한 번 당겨 같은 status 구독자에게 돌린다. 재시작이 걸렸으면 곧 프레임이 온다.
-  if (!(result && result.restarted)) await refreshStatusSnapshot();
-}
-
-async function refreshStatusSnapshot() {
-  try {
-    const st = await api.get("/api/state");
-    if (st && st.status) emit("status", st.status);
-  } catch (_) { /* 표시 갱신은 덤이다 — 다음 status 프레임이 맞춘다 */ }
+  // 주 프로세스가 내려가 있어도(재시작 없이 저장된 경우 포함) 서버 put_config가 status를 직접
+  // 발행하므로(관리 서버 쪽 처리) 여기서 별도로 /api/state를 당겨올 필요가 없다.
 }
 
 document.getElementById("apply-btn").addEventListener("click", async () => {

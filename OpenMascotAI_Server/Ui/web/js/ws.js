@@ -10,9 +10,7 @@ export function on(type, fn) {
   handlers.get(type).add(fn);
 }
 
-// 내보내는 이유: 서버가 프레임을 보내지 않는 순간(주 프로세스가 내려가 있을 때의 설정 저장)에
-// main.js가 /api/state 스냅샷을 같은 구독자에게 돌리기 위해서다 — 구독자는 출처를 구분하지 않는다.
-export function emit(type, payload) {
+function emit(type, payload) {
   (handlers.get(type) || []).forEach((fn) => fn(payload));
 }
 
