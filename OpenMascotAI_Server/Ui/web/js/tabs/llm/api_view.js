@@ -78,7 +78,7 @@ export function html() {
       <h3>단가(선택)</h3>
       <div class="row">${PRICES.map((p) =>
         `<div class="field"><label>${p.label}</label>` +
-        `<input type="number" id="${p.id}" min="0" step="0.01" style="width:96px" value="0"></div>`).join("")}</div>
+        `<input type="number" id="${p.id}" min="0" step="0.001" style="width:96px" value="0"></div>`).join("")}</div>
       <div class="muted">현재 모델의 1M 토큰당 USD. 모델을 바꾸면 다시 입력하세요. 비어 있으면 사용량 카드에 토큰만 표시됩니다.</div>
     </div>
     <div class="card">

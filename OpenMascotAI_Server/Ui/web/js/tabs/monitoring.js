@@ -31,6 +31,7 @@ const MAX_LOG_LINES = 2000;
 let usageRange = "today";
 let usageTimer = null;
 let usageVisible = false;
+let usageSeq = 0;            // 응답 순번 — 타이머 응답이 토글 뒤에 늦게 와서 다른 범위의 표를 덮지 않게 한다
 const USAGE_REFRESH_MS = 30_000;
 
 export function init(state) {
@@ -68,10 +69,12 @@ export function init(state) {
           <button data-range="month">이달</button>
         </div>
       </div>
-      <table id="mon-usage-table">
-        <thead><tr><th>모델</th><th>입력</th><th>출력</th><th>캐시</th><th>호출</th><th>추정</th></tr></thead>
-        <tbody id="mon-usage-body"></tbody>
-      </table>
+      <div class="mon-usage-scroll">
+        <table id="mon-usage-table">
+          <thead><tr><th>모델</th><th>입력</th><th>출력</th><th>캐시</th><th>호출</th><th>추정</th></tr></thead>
+          <tbody id="mon-usage-body"></tbody>
+        </table>
+      </div>
       <div id="mon-usage-guard" class="muted"></div>
     </div>`;
 
@@ -87,6 +90,10 @@ export function init(state) {
   if (usageTimer === null) {
     usageTimer = setInterval(() => { if (usageVisible) refreshUsage(); }, USAGE_REFRESH_MS);
   }
+  // 탭 표시 시 즉시 1회(스펙 §2-4) — main.js가 탭 전환마다 쏜다
+  window.addEventListener("oma:tab-shown", (e) => {
+    if (e.detail && e.detail.tab === "monitoring" && usageVisible) refreshUsage();
+  });
 
   document.getElementById("mon-startstop").addEventListener("click", () =>
     callServerApi(running ? "/api/server/stop" : "/api/server/start",
@@ -270,6 +277,11 @@ function buildGpuRows(body, list, error) {
 // GET /api/usage?range=today|month — (프리셋, 모델, 용도)별 행을 모델 행(합계) 아래 용도별 행(접힘)으로 그린다.
 // 모델명·프리셋은 서버 값이라 전부 createElement/textContent로만 넣는다(HTML 주입 차단).
 const GUARD_REASONS = { hourly_limit: "시간당 호출 상한", daily_budget: "오늘 토큰 예산 소진" };
+// 용도(Core/ai/providers/base.py PURPOSE_*) 한글 라벨 — 모르는 값은 원문
+const PURPOSE_LABELS = {
+  chat: "채팅", jarvis: "자비스", observe: "관찰", observe_speak: "관찰 발화", observe_lookup: "관찰 lookup",
+  notification: "알림", memory: "기억 추출",
+};
 
 function fmtInt(n) { return Number(n || 0).toLocaleString("ko-KR"); }
 function fmtUsd(v) { return (v === null || v === undefined) ? "단가 미설정" : `$${Number(v).toFixed(4)}`; }
@@ -303,13 +315,16 @@ async function refreshUsage() {
   const body = document.getElementById("mon-usage-body");
   const guard = document.getElementById("mon-usage-guard");
   if (!body || !guard) return;
+  const seq = ++usageSeq;
   let data;
   try {
     data = await api.get(`/api/usage?range=${usageRange}`);
   } catch (err) {
+    if (seq !== usageSeq) return;
     guard.textContent = `사용량 조회 실패: ${err.detail || err.message}`;
     return;
   }
+  if (seq !== usageSeq) return;    // 더 새 요청이 나갔다 — 늦게 온 응답은 버린다
   renderUsageRows(body, data.rows || [], data.totals || {}, data.cost || {});
   guard.textContent = guardText(data.observe_guard);
 }
@@ -338,7 +353,7 @@ function renderUsageRows(body, rows, totals, cost) {
     modelRow.style.cursor = "pointer";
     modelRow.title = "클릭하면 용도별로 펼칩니다";
     const detail = group.map((r) => {
-      const tr = usageRow("mon-usage-purpose", r.purpose, r, r.estimated_usd);
+      const tr = usageRow("mon-usage-purpose", PURPOSE_LABELS[r.purpose] || r.purpose, r, r.estimated_usd);
       tr.hidden = true;
       return tr;
     });
@@ -348,9 +363,9 @@ function renderUsageRows(body, rows, totals, cost) {
   body.appendChild(usageRow("mon-usage-total", "총합", totals, cost.estimated_usd));
 }
 
-// observe_guard: null = 메인 서버 꺼짐(또는 로컬 모드), paused면 사유, 아니면 시간당·오늘 사용량
+// observe_guard: null = 메인 서버 꺼짐·/hb/state 미응답(기동 중)·로컬 모드, paused면 사유, 아니면 시간당·오늘 사용량
 function guardText(g) {
-  if (!g) return "관찰 가드: 서버 꺼짐";
+  if (!g) return "관찰 가드: 서버 꺼짐 또는 준비 중";
   if (g.paused) return `⏸️ 관찰 정지 — ${GUARD_REASONS[g.reason] || g.reason || ""}`;
   const limit = g.limit_per_hour ? String(g.limit_per_hour) : "∞";
   const budget = g.budget ? fmtInt(g.budget) : "∞";

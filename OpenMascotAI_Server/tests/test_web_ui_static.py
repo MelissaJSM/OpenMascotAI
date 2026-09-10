@@ -381,7 +381,19 @@ def test_phase3_usage_ui_contracts():
                    "API_PRICE_INPUT", "API_PRICE_OUTPUT", "API_PRICE_CACHE", "OBSERVE_API_CALLS_PER_HOUR",
                    "API_DAILY_TOKEN_BUDGET"):
         assert needle in api, f"api_view.js: {needle} 누락"
+    assert "|| 20" not in api, "관찰 상한 0=무제한이 유효값 — `|| 20` 금지"
     mon = _read("tabs/monitoring.js")
-    for needle in ("mon-usage", "/api/usage", "mon-usage-guard", "data-range", 'provider_mode === "api"'):
+    for needle in ("mon-usage", "/api/usage", "mon-usage-guard", "data-range", 'provider_mode === "api"',
+                   "usageSeq",                                        # 늦게 온 응답이 다른 범위의 표를 덮지 않게
+                   "if (!usageVisible && apiMode) refreshUsage()",    # 보이게 되는 전이에서 즉시 1회
+                   "if (usageVisible) refreshUsage()",                # 30초 타이머는 보일 때만
+                   "PURPOSE_LABELS", "mon-usage-scroll"):
         assert needle in mon, f"monitoring.js: {needle} 누락"
-    assert "#mon-usage" in _read_css("style.css"), "style.css: #mon-usage 누락"
+    # 탭 표시 시 즉시 1회(§2-4) — main.js가 쏘고 monitoring.js가 받는다
+    assert "oma:tab-shown" in _read("main.js") and "oma:tab-shown" in mon
+    # 모델명·프리셋은 서버 값 — refreshUsage 본문에서 innerHTML 금지
+    start = mon.index("async function refreshUsage()")
+    end = mon.index("\nfunction ", start + 1)
+    assert "innerHTML" not in mon[start:end], "refreshUsage: innerHTML 금지"
+    css = _read_css("style.css")
+    assert "#mon-usage" in css and ".mon-usage-scroll" in css, "style.css: #mon-usage/.mon-usage-scroll 누락"

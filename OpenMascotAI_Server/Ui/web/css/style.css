@@ -437,6 +437,7 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 4px; }
 .seg button.pending::after { content: " (미적용)"; font-size: .85em; font-weight: 400; opacity: .85; }
 
 /* API 사용량 카드(모니터링, API 모드에서만) — 모델 행 클릭으로 용도별 행이 펼쳐진다 */
+#mon-usage .mon-usage-scroll { overflow-x: auto; }
 #mon-usage table { width: 100%; border-collapse: collapse; }
 #mon-usage th, #mon-usage td { padding: 2px 6px; text-align: right; white-space: nowrap; }
 #mon-usage th:first-child, #mon-usage td:first-child { text-align: left; }

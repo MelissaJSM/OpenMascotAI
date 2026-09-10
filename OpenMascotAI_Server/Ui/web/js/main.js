@@ -29,6 +29,8 @@ document.querySelectorAll(".nav-btn").forEach((btn) => {
     document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
     btn.classList.add("active");
     document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
+    // 탭이 보이게 됐다 — 주기 조회를 하는 탭(모니터링 API 사용량 카드)이 타이머를 기다리지 않고 바로 새로고침한다
+    window.dispatchEvent(new CustomEvent("oma:tab-shown", { detail: { tab: btn.dataset.tab } }));
   });
 });
 
