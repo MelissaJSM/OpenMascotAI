@@ -141,7 +141,7 @@ def test_character_tab_has_no_legacy_variable_hint():
 def test_js_modules_have_balanced_brackets():
     """Node가 없는 환경의 최소 문법 가드 — 문자열·템플릿·주석을 걷어낸 뒤 괄호 균형만 본다."""
     for rel in ("api.js", "dirty.js", "main.js", "tabs/character.js", "tabs/library.js", "tabs/llm.js",
-                "tabs/llm/gpu.js", "tabs/llm/model_select.js", "tabs/llm/model_paths.js",
+                "tabs/llm/api_view.js", "tabs/llm/gpu.js", "tabs/llm/model_select.js", "tabs/llm/model_paths.js",
                 "tabs/memory.js", "tabs/monitoring.js",
                 "tabs/ttsfilter.js", "tabs/ttsfilter/aux_gpu.js", "tabs/ttsfilter/ref_audio.js",
                 "tabs/ttsfilter/util.js", "tabs/update.js"):
@@ -333,7 +333,7 @@ def test_main_wires_dirty_indicator_and_restart_confirm():
     # boot 직후 + 저장 성공 직후 두 곳에서 기준선을 다시 잡는다
     assert src.count("dirty.rebase()") >= 2, "boot·저장 성공에서 dirty.rebase()"
     for needle in ("dirty.install(collectAll)", "dirty.onChange(updateApplyButton)",
-                   'on("status"', "window.confirm(RESTART_CONFIRM)", "메인 서버를 재시작합니다",
+                   'on("status"', "window.confirm(restartConfirmText())", "메인 서버를 재시작합니다",
                    "변경 있음 (재시작)", "재시작 중…", "저장 중…",
                    'classList.toggle("dirty"', "result.restarted", "다음 서버 시작 시 반영",
                    '"beforeunload"', 'createElement("small")', "state.status.running",

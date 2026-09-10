@@ -21,6 +21,7 @@ const BTN_MAP = {
 };
 
 let running = false;
+let currentMode = "local";   // 저장된 LLM 프로바이더 모드(status.provider_mode) — 토글 강조·재클릭 무시의 기준
 const MAX_LOG_LINES = 2000;
 
 export function init(state) {
@@ -34,6 +35,10 @@ export function init(state) {
       <span>LLM <b id="st-llm" class="st-stopped">■</b> <span id="st-llm-backend" class="muted"></span></span>
       <span>TTS <b id="st-tts" class="st-stopped">■</b></span>
       <span>오디오 <b id="st-audio" class="st-stopped">■</b></span>
+      <div class="seg" id="mon-mode" title="로컬: 이 PC의 llama-server. API: 그래픽카드 메모리가 부족할 때 외부 LLM 서비스(OpenAI·Gemini 등)">
+        <button id="mon-mode-local" class="active">로컬</button>
+        <button id="mon-mode-api">API</button>
+      </div>
     </div>
     <div class="card">
       <div class="row card-head"><h3>System 로그</h3><button id="mon-sys-clear">삭제</button></div>
@@ -53,6 +58,14 @@ export function init(state) {
                   running ? "서버 중지" : "서버 시작"));
   document.getElementById("mon-restart").addEventListener("click", () =>
     callServerApi("/api/server/restart", "서버 재시작"));
+  // 로컬/API 토글 — 탭끼리는 import하지 않으므로 window 이벤트로 main.js에 넘긴다(확인창·저장·재시작은 그쪽).
+  // 강조는 저장된 값을 따르므로 여기서 바꾸지 않는다 — 저장이 끝나 status가 오면 applyStatus가 옮긴다.
+  for (const mode of ["local", "api"]) {
+    document.getElementById(`mon-mode-${mode}`).addEventListener("click", () => {
+      if (currentMode === mode) return;
+      window.dispatchEvent(new CustomEvent("oma:set-provider-mode", { detail: { mode } }));
+    });
+  }
   document.getElementById("mon-sys-clear").addEventListener("click", () => clearPane("log-system"));
   document.getElementById("mon-llm-clear").addEventListener("click", () => clearPane("log-llm"));
 
@@ -108,9 +121,19 @@ function applyStatus(s) {
   // 지원·선택 GPU 없음)는 정상 동작의 설명일 뿐이라 "CUDA를 깔라"는 재촉으로 읽힌다.
   // LLM 탭에도 같은 취지의 억제 규칙이 있다 (Ui/web/js/tabs/llm.js applyBackendStatus —
   // 탭끼리는 서로 import하지 않으므로 각 파일이 자기 목록을 갖는다).
+  // 프로바이더 모드 토글 — 저장된 값(status.provider_mode)을 따른다(폼이 아니라)
+  currentMode = s.provider_mode === "api" ? "api" : "local";
+  document.getElementById("mon-mode-local").classList.toggle("active", currentMode === "local");
+  document.getElementById("mon-mode-api").classList.toggle("active", currentMode === "api");
+
   const lb = document.getElementById("st-llm-backend");
   if (!lb) return;
   const b = s.llm_backend;
+  // API 모드는 error여도 라벨을 보인다 — 사유(키 없음·인증 실패·도달 불가)가 곧 힌트다
+  if (b && b.active === "api") {
+    lb.textContent = b.label + (b.reason && s.llm === "error" ? ` · ${b.reason}` : "");
+    return;
+  }
   const showReason = Boolean(b && b.reason && b.reason.startsWith("CUDA 실패로 폴백"));
   lb.textContent = (b && b.active && s.llm !== "stopped" && s.llm !== "error")
     ? `${b.label}${showReason ? " · " + b.reason : ""}`

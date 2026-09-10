@@ -39,6 +39,7 @@ export function init(state) {
   auxGpu.initGpuState(state);
 
   document.getElementById("tab-ttsfilter").innerHTML = `
+    <div id="tf-api-note" class="muted" hidden>LLM은 외부 API를 쓰지만 TTS·감정분석·음성인식은 이 PC에서 돌아갑니다. 그래픽카드 메모리가 부족하면 CPU 모드나 끄기를 선택하세요.</div>
     <div class="card">
       <div class="row"><h3>TTS</h3></div>
       <div class="row">
@@ -115,6 +116,11 @@ export function init(state) {
   syncFilterGpuSlots();
 
   on("gpu", auxGpu.onGpuTick);
+  // API 모드 안내(스펙 2026-09-10 §7-3) — 저장된 모드(status.provider_mode)를 따른다
+  on("status", (s) => {
+    const note = document.getElementById("tf-api-note");
+    if (note) note.hidden = s.provider_mode !== "api";
+  });
 }
 
 // ── RAG 진단 ─────────────────────────────────────────────────────────────────

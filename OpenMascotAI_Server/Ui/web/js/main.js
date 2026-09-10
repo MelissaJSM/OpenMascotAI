@@ -1,5 +1,5 @@
 import { api } from "./api.js";
-import { connect, on } from "./ws.js";
+import { connect, on, emit } from "./ws.js";
 import * as dirty from "./dirty.js";
 import * as monitoring from "./tabs/monitoring.js";
 import * as llm from "./tabs/llm.js";
@@ -40,10 +40,47 @@ let running = false;        // WS status.running — 메인 프로세스 생존
 let overall = "stopped";    // WS status.overall
 let applying = false;       // PUT 진행 중
 
-const RESTART_CONFIRM =
-  "설정을 저장하고 메인 서버를 재시작합니다.\n" +
-  "진행 중인 대화·음성은 끊기고, 모델을 다시 불러오는 데 수십 초가 걸립니다.\n" +
-  "계속할까요?";
+// 실행 중 적용 확인창 — API 모드는 llama-server를 띄우지 않아 재시작이 수 초면 끝난다(스펙 2026-09-10 §7-1)
+function restartConfirmText() {
+  const slow = llm.providerMode() === "api"
+    ? "진행 중인 대화·음성은 끊깁니다. API 모드는 모델 로딩이 없어 수 초면 끝납니다.\n"
+    : "진행 중인 대화·음성은 끊기고, 모델을 다시 불러오는 데 수십 초가 걸립니다.\n";
+  return "설정을 저장하고 메인 서버를 재시작합니다.\n" + slow + "계속할까요?";
+}
+
+// 로컬↔API 전환 확인창(모니터링 토글) — 무엇이 바뀌고 무엇이 그대로인지·비용·재시작 여부를 한 번에
+function modeConfirmText(mode) {
+  const base = mode === "api"
+    ? "API 모드는 그래픽카드 메모리가 부족할 때 외부 LLM 서비스(OpenAI·Gemini 등)를 쓰는 모드입니다.\n"
+      + "TTS·감정분석·음성인식은 계속 이 PC에서 돌아갑니다.\n"
+    : "로컬 모드로 돌아갑니다. 이전에 저장한 모델·GPU·LoRA 설정이 그대로 쓰입니다.\n";
+  // 관찰 발화 상한(observe_speak_max_per_hour)은 웹 UI에 노출되지 않아 여기서 켜짐 여부를 알 수 없다 —
+  // API 전환 시에는 비용 경고를 항상 넣는다(스펙 §7-1).
+  const cost = mode === "api"
+    ? "리얼톡(화면 관찰)이 켜져 있으면 이미지 비용이 계속 발생합니다. 클라이언트의 리얼톡 설정을 확인하세요.\n"
+    : "";
+  const dirtyNote = dirty.isDirty() ? "미적용 변경이 있으면 함께 저장됩니다.\n" : "";
+  const restart = running ? "전환하면 서버가 재시작됩니다." : "다음 서버 시작부터 적용됩니다.";
+  return `${base}${cost}${dirtyNote}${restart}\n계속할까요?`;
+}
+
+// 모니터링 탭 토글(tabs/monitoring.js)이 보내는 전환 요청 — 확인 → LLM 탭 화면 전환 → 평소의 적용 흐름
+// (collectAll()에 새 모드가 실려 다른 탭의 미적용 변경과 함께 저장·재시작된다). 토글 강조는 저장이 끝나
+// status.provider_mode가 바뀌면 모니터링 탭이 옮긴다.
+window.addEventListener("oma:set-provider-mode", async (e) => {
+  if (applying) return;
+  const mode = e.detail.mode;
+  if (!window.confirm(modeConfirmText(mode))) return;
+  llm.setProviderMode(mode);
+  applying = true;
+  updateApplyButton();
+  try {
+    await applyConfig();          // collectAll()에 새 모드가 실려 저장·재시작된다
+  } finally {
+    applying = false;
+    updateApplyButton();
+  }
+});
 
 function updateApplyButton() {
   const btn = document.getElementById("apply-btn");
@@ -92,17 +129,28 @@ async function applyConfig() {
   }
   monitoring.appendLog({ channel: "system", css: "log-success",
                          message: (result && result.restarted)
-                           ? "설정 저장됨 — 메인 서버를 재시작합니다"
+                           ? `설정 저장됨 — 메인 서버를 재시작합니다${llm.providerMode() === "api" ? " (API 모드는 모델 로딩이 없어 빠릅니다)" : ""}`
                            : "설정 저장됨 — 다음 서버 시작 시 반영됩니다" });
   for (const mod of Object.values(tabs)) {
     if (mod.onSaved) mod.onSaved(result);
   }
   dirty.rebase();
+  // 주 프로세스가 내려가 있으면 저장은 재시작을 부르지 않아 status 프레임이 오지 않는다 — 저장값을 따르는
+  // 표시(모니터링 로컬/API 토글·TTS 탭 안내·LLM 백엔드 라벨)가 다음 시작까지 옛 모드로 남지 않게
+  // /api/state 스냅샷을 한 번 당겨 같은 status 구독자에게 돌린다. 재시작이 걸렸으면 곧 프레임이 온다.
+  if (!(result && result.restarted)) await refreshStatusSnapshot();
+}
+
+async function refreshStatusSnapshot() {
+  try {
+    const st = await api.get("/api/state");
+    if (st && st.status) emit("status", st.status);
+  } catch (_) { /* 표시 갱신은 덤이다 — 다음 status 프레임이 맞춘다 */ }
 }
 
 document.getElementById("apply-btn").addEventListener("click", async () => {
   if (applying) return;
-  if (running && !window.confirm(RESTART_CONFIRM)) return;
+  if (running && !window.confirm(restartConfirmText())) return;
   applying = true;
   updateApplyButton();
   try {
