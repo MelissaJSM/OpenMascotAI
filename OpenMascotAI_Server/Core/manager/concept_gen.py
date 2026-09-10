@@ -1,9 +1,11 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/manager/concept_gen.py
-# 캐릭터 컨셉 자동 생성 — 서버(Supervisor) 정지 상태에서만 순정(LoRA 없음)
-# llama-server를 임시 기동해 컨셉을 1회 생성하고 종료한다.
+# 캐릭터 컨셉 자동 생성 — 로컬 모드는 서버(Supervisor) 정지 상태에서만 순정(LoRA 없음)
+# llama-server를 임시 기동해 컨셉을 1회 생성하고 종료한다. API 모드는 활성 프로바이더로
+# 1회 호출(providers/oneshot)하며 서버 실행 여부와 무관하다(스펙 4차 §4-2, 2026-09-10).
 # (검색 지시어 2회차 생성은 검색분류 라우터 퇴역과 함께 제거 — 2026-09-02)
 # 진행 상태는 이벤트 버스 type="concept_gen" {stage}로 흐른다. (스펙 §3.4, 2026-08-27)
+#   로컬: loading → generating → done/error, API: api → done/error
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import logging
@@ -44,6 +46,9 @@ _SYSTEM_PROMPT = (
 
 GEN_TEMPERATURE = 0.7
 GEN_MAX_TOKENS = 1024
+# API 경로 상한 — openai_compat.API_MAX_TOKENS[concept](2048)와 같은 값. transform_payload가 min(요청, 2048)로
+# 자르므로 1024를 넘기면 그대로 1024가 된다(gpt-5.x는 reasoning 토큰이 이 안에서 차감돼 본문이 잘릴 수 있음).
+API_GEN_MAX_TOKENS = 2048
 LOAD_TIMEOUT_S = 300      # 모델 로드 대기 상한 (대형 모델 + 첫 압축 해제 여유)
 COMPLETE_TIMEOUT_S = 180  # 생성 자체의 상한
 
@@ -79,23 +84,62 @@ def _publish(bus, stage: str, detail: str = ""):
 
 
 async def generate(fields: dict, supervisor, bus) -> dict:
-    """게이트 검사 후 임시 llama-server로 컨셉을 생성해 {'concept': ...} 를 돌려준다."""
-    if any(mp.alive for mp in supervisor.procs.values()):
-        raise ConceptGenBusy("서버 구동 중에는 생성할 수 없습니다 — 서버를 정지한 뒤 시도하세요")
+    """게이트 검사 후 컨셉을 생성해 {'concept': ...} 를 돌려준다. 로컬 모드 = 임시 llama-server(서버 정지 상태에서만),
+    API 모드 = 활성 프로바이더 1회 호출(서버 실행 여부 무관, 스펙 4차 §4-2). _lock은 두 모드 공통(중복 생성 방지)."""
     if _lock.locked():
         raise ConceptGenBusy("이미 컨셉 생성이 진행 중입니다")
+    api_mode = server_config.is_api_mode()
+    if not api_mode and any(mp.alive for mp in supervisor.procs.values()):
+        raise ConceptGenBusy("서버 구동 중에는 생성할 수 없습니다 — 서버를 정지한 뒤 시도하세요")
     async with _lock:
-        model_dir = str(server_config.LLM.LOCATION or "").strip()
-        model_file = str(server_config.LLM.LOCATION_MODEL or "").strip()
-        if not model_dir or not model_file:
-            raise ConceptGenError("LLM 모델이 설정되지 않았습니다 — LLM 탭에서 모델을 지정하세요")
+        if api_mode:
+            if not str(server_config.API.MODEL or "").strip():
+                raise ConceptGenError("LLM 탭에서 모델 ID를 고르세요")
+        else:
+            model_dir = str(server_config.LLM.LOCATION or "").strip()
+            model_file = str(server_config.LLM.LOCATION_MODEL or "").strip()
+            if not model_dir or not model_file:
+                raise ConceptGenError("LLM 모델이 설정되지 않았습니다 — LLM 탭에서 모델을 지정하세요")
         fields = fields if isinstance(fields, dict) else {}
         messages = build_messages(
             fields.get("character_name") or server_config.LLM.LLM_CHARACTER_NAME,
             fields.get("user_name") or server_config.LLM.LLM_USER_NAME,
             fields.get("profile") or server_config.LLM.CHARACTER_PROFILE,
         )
-        return await _run_generation(messages, bus)
+        return await (_run_generation_api(messages, bus) if api_mode else _run_generation(messages, bus))
+
+
+async def _run_generation_api(messages: list, bus) -> dict:
+    """API 모드 — 활성 프로바이더로 1회(providers/oneshot). 임시 llama-server 없음.
+
+    timeout은 HTTP 경로에만 적용된다(own_transport 어댑터는 자체 타임아웃) — wait_for가 바깥 상한.
+    "api" 발행 이후의 모든 이탈은 터미널 스테이지(done/error)를 남긴다."""
+    from Core.ai.providers import oneshot
+    from Core.ai.providers.base import LLMUnauthorized
+    _publish(bus, "api", "외부 API 호출 중")
+    try:
+        text = await asyncio.wait_for(
+            asyncio.to_thread(oneshot.complete_once, messages, max_tokens=API_GEN_MAX_TOKENS,
+                              timeout=COMPLETE_TIMEOUT_S, temperature=GEN_TEMPERATURE),
+            COMPLETE_TIMEOUT_S + 5)
+    except asyncio.TimeoutError:
+        _publish(bus, "error", "컨셉 생성 시간 초과")
+        raise ConceptGenError(f"컨셉 생성이 {COMPLETE_TIMEOUT_S}초 안에 끝나지 않았습니다")
+    except LLMUnauthorized:
+        _publish(bus, "error", "API 키 없음")
+        raise ConceptGenError("API 키를 먼저 저장하세요 (LLM 탭)")
+    except Exception as e:      # noqa: BLE001 — HTTP·연결 오류 등은 메시지째로 사용자에게
+        _publish(bus, "error", "API 호출 실패")
+        raise ConceptGenError(f"API 호출 실패 — {e}")
+    except BaseException:
+        # 취소(CancelledError) 등 — 로컬 경로와 같이 스트림만 터미널로 닫고 그대로 올린다
+        _publish(bus, "error", "생성이 중단됐습니다")
+        raise
+    if not text.strip():
+        _publish(bus, "error", "빈 응답")
+        raise ConceptGenError("모델 응답이 비었습니다 — 다시 시도해 보세요")
+    _publish(bus, "done", "")
+    return {"concept": text.strip()}
 
 
 async def _run_generation(messages: list, bus) -> dict:

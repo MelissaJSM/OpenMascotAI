@@ -1,7 +1,8 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/character.js
 // 캐릭터 탭 — 사용자 정보(서버 이관) + 캐릭터 특성 입력 + 컨셉 자동 생성.
-//   · 생성은 서버(Supervisor) 정지 상태·로컬 모드에서만 — 버튼 활성은 WS status(running·provider_mode)로 따라간다
+//   · 로컬 모드 생성은 서버(Supervisor) 정지 상태에서만, API 모드는 서버 실행 여부와 무관(외부 서비스 1회 호출·토큰 과금)
+//     — 버튼 활성·안내는 WS status(running·provider_mode)로 따라간다(스펙 4차 §4-3)
 //   · 생성 결과는 컨셉 textarea에 채우기만 한다(저장은 상단 '적용' 버튼)
 //   · {characterName}/{userName} 변수 체계는 폐기 — 실명이 그대로 들어간다
 // ──────────────────────────────────────────────────────────────────────────────
@@ -31,7 +32,7 @@ const PROFILE_FIELDS = [
 ];
 
 let serverRunning = false;   // WS status.running — 생성 버튼 게이트 표시용
-let apiMode = false;         // WS status.provider_mode === "api" — 컨셉 생성은 로컬 llama-server 전용(스펙 2026-09-10 §7-3)
+let apiMode = false;         // WS status.provider_mode === "api" — API 모드는 서버 게이트 없이 과금 안내만(스펙 4차 §4-3)
 
 function inputHtml(f, idPrefix) {
   const id = `${idPrefix}${f.id || f.key}`;
@@ -83,14 +84,15 @@ export function init(state) {
   const btn = document.getElementById("ch-generate");
   const status = document.getElementById("ch-generate-status");
 
-  const API_ONLY_NOTE = "컨셉 자동 생성은 로컬 모드에서만 지원합니다";
-  const refreshGate = () => {
-    // 생성 요청 중(busy)에는 status 재수신(running=false)이 와도 버튼을 다시 켜지 않는다
-    btn.disabled = apiMode || serverRunning || !!btn.dataset.busy;
-    btn.title = apiMode ? API_ONLY_NOTE : "";
-    if (apiMode) status.textContent = API_ONLY_NOTE;
+  const API_NOTE = "API 모드: 외부 서비스로 생성합니다(토큰 과금)";
+  const refreshGate = (keepText = false) => {
+    // 생성 요청 중(busy)에는 status 재수신이 와도 버튼을 다시 켜지 않는다. API 모드는 서버 실행 여부와 무관(스펙 4차 §4-3).
+    btn.disabled = (!apiMode && serverRunning) || !!btn.dataset.busy;
+    btn.title = "";
+    if (btn.dataset.busy || keepText) return;   // keepText: 요청 직후의 완료/실패 문구를 안내로 덮지 않는다
+    if (apiMode) status.textContent = API_NOTE;
     else if (serverRunning) status.textContent = "서버 구동 중에는 생성할 수 없습니다 — 서버 정지 후 사용";
-    else if (!btn.dataset.busy) status.textContent = "";
+    else status.textContent = "";
   };
   const applyStatus = (payload) => {
     if (!payload) return;
@@ -103,6 +105,7 @@ export function init(state) {
 
   const STAGE_TEXT = { loading: "모델 로드 중…(수십 초 걸릴 수 있습니다)",
                        generating: "컨셉 생성 중…",
+                       api: "외부 API 호출 중…",
                        done: "완료", error: "실패" };
   on("concept_gen", (p) => {
     status.textContent = `${STAGE_TEXT[p.stage] || p.stage}${p.detail ? ` — ${p.detail}` : ""}`;
@@ -124,7 +127,7 @@ export function init(state) {
       status.textContent = `실패: ${err.detail || err.message}`;
     } finally {
       delete btn.dataset.busy;
-      refreshGate();
+      refreshGate(true);      // 버튼 게이트만 갱신 — 결과 문구는 다음 status 프레임까지 남긴다
     }
   });
   refreshGate();

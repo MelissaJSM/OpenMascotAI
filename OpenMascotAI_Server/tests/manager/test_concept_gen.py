@@ -248,3 +248,70 @@ def test_server_start_route_rejects_while_generating(monkeypatch):
     res = client.post("/api/server/start")
     assert res.status_code == 409
     assert calls["fire"] == 0
+
+
+# ── API 모드(스펙 4차 §4-2): 임시 llama-server 없이 활성 프로바이더 1회 호출 ──────
+@pytest.fixture
+def api_mode_cfg(monkeypatch):
+    """conftest의 autouse 로컬 강제 위에 API 모드를 덮는다(snapshot/_apply로 원복)."""
+    import Core.runtime.server_config as sc
+    snap = sc.snapshot()
+    sc._apply({**snap, "LLM_PROVIDER_MODE": "api", "API_PRESET": "openai", "API_MODEL": "gpt-x"})
+    yield sc
+    sc._apply(snap)
+
+
+def test_generate_api_mode_runs_while_server_alive_without_llama(api_mode_cfg, monkeypatch):
+    from Core.ai.providers import oneshot
+    monkeypatch.setattr(concept_gen, "_spawn_llama",
+                        lambda *a, **k: pytest.fail("API 모드는 llama-server를 띄우지 않는다"))
+    seen = {}
+
+    def fake_once(messages, *, max_tokens, purpose="concept", timeout=60, temperature=None):
+        seen["messages"] = messages
+        seen["max_tokens"] = max_tokens
+        seen["timeout"] = timeout
+        seen["temperature"] = temperature
+        return "생성된 컨셉"
+    monkeypatch.setattr(oneshot, "complete_once", fake_once)
+    bus = _Bus()
+    out = asyncio.run(concept_gen.generate({"character_name": "루시아"}, _Sup(alive=True), bus))
+    assert out == {"concept": "생성된 컨셉"}
+    # API 경로는 2048(openai_compat.API_MAX_TOKENS[concept] 상한과 같음) — 로컬 1024와 별도 상수
+    assert seen["max_tokens"] == concept_gen.API_GEN_MAX_TOKENS == 2048
+    assert seen["temperature"] == concept_gen.GEN_TEMPERATURE
+    assert seen["timeout"] == concept_gen.COMPLETE_TIMEOUT_S
+    assert seen["messages"][0]["role"] == "system"
+    assert "캐릭터 이름: 루시아" in seen["messages"][1]["content"]
+    stages = [p["stage"] for t, p in bus.events if t == "concept_gen"]
+    assert stages[0] == "api" and stages[-1] == "done"
+
+
+def test_generate_api_mode_error_mapping(api_mode_cfg, monkeypatch):
+    from Core.ai.providers import base, oneshot
+    monkeypatch.setattr(oneshot, "complete_once",
+                        lambda *a, **k: (_ for _ in ()).throw(base.LLMUnauthorized("x")))
+    with pytest.raises(concept_gen.ConceptGenError, match="API 키"):
+        asyncio.run(concept_gen.generate({}, _Sup(alive=False), _Bus()))
+    monkeypatch.setattr(oneshot, "complete_once", lambda *a, **k: "")
+    with pytest.raises(concept_gen.ConceptGenError, match="비었"):
+        asyncio.run(concept_gen.generate({}, _Sup(alive=False), _Bus()))
+    monkeypatch.setattr(oneshot, "complete_once",
+                        lambda *a, **k: (_ for _ in ()).throw(RuntimeError("HTTP 500 — boom")))
+    with pytest.raises(concept_gen.ConceptGenError, match="API 호출 실패"):
+        asyncio.run(concept_gen.generate({}, _Sup(alive=False), _Bus()))
+
+
+def test_generate_api_mode_requires_model_id(api_mode_cfg, monkeypatch):
+    api_mode_cfg._apply({**api_mode_cfg.snapshot(), "API_MODEL": ""})
+    with pytest.raises(concept_gen.ConceptGenError, match="모델 ID"):
+        asyncio.run(concept_gen.generate({}, _Sup(alive=False), _Bus()))
+
+
+def test_generate_api_mode_publishes_error_stage_on_failure(api_mode_cfg, monkeypatch):
+    from Core.ai.providers import oneshot
+    monkeypatch.setattr(oneshot, "complete_once", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("x")))
+    bus = _Bus()
+    with pytest.raises(concept_gen.ConceptGenError):
+        asyncio.run(concept_gen.generate({}, _Sup(alive=False), bus))
+    assert [p["stage"] for t, p in bus.events if t == "concept_gen"][-1] == "error"

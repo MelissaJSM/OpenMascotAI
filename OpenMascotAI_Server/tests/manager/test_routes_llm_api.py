@@ -108,11 +108,7 @@ def test_config_put_publishes_status_when_server_stopped(tmp_path, monkeypatch):
     assert statuses[-1]["llm_backend"]["label"].startswith("API")
 
 
-def test_character_generate_409_in_api_mode(tmp_path, monkeypatch):
-    c = make_client(tmp_path, monkeypatch)
-    server_config._apply({**server_config.snapshot(), "LLM_PROVIDER_MODE": "api", "API_MODEL": "m"})
-    r = c.post("/api/character/generate", json={"character_name": "a", "user_name": "b", "profile": {}})
-    assert r.status_code == 409 and "로컬 모드" in r.json()["detail"]
+# (API 모드 컨셉 생성 409 테스트는 4차에서 폐기 — API 모드 허용은 tests/manager/test_routes_character.py)
 
 
 def test_api_key_routes_map_to_key_preset(tmp_path, monkeypatch):

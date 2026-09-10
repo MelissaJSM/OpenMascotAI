@@ -361,10 +361,9 @@ def test_api_mode_final_review_ui_contracts():
     """LLM API 모드 최종 리뷰(2026-09-10): 컨셉 생성 버튼은 API 모드에서 비활성(status.provider_mode 구독 + 스냅샷 시드),
     API 컨텍스트 기본 32000 + 비용 안내, 전환 확인창에 모델 ID 선행 안내."""
     ch = _read("tabs/character.js")
-    assert "컨셉 자동 생성은 로컬 모드에서만 지원합니다" in ch
+    # (4차에서 API 모드 비활성은 해제 — 문구·게이트 계약은 test_phase4_concept_api_mode_ui_contract)
     assert 'provider_mode === "api"' in ch and 'on("status"' in ch
     assert "applyStatus(state && state.status)" in ch, "첫 WS 프레임 전 /api/state 스냅샷으로 시드"
-    assert "btn.title = apiMode" in ch
     api = _read("tabs/llm/api_view.js")
     assert 'value="32000"' in api and "|| 32000" in api and "128000" not in api
     assert "컨텍스트 크기의 70%가 대화 히스토리 예산입니다. 클수록 요청당 토큰(비용)이 늘어납니다." in api
@@ -397,3 +396,14 @@ def test_phase3_usage_ui_contracts():
     assert "innerHTML" not in mon[start:end], "refreshUsage: innerHTML 금지"
     css = _read_css("style.css")
     assert "#mon-usage" in css and ".mon-usage-scroll" in css, "style.css: #mon-usage/.mon-usage-scroll 누락"
+
+
+def test_phase4_concept_api_mode_ui_contract():
+    """LLM API 모드 4차(스펙 §4-3): 컨셉 생성은 API 모드에서도 가능 — 버튼 비활성·툴팁 제거, 과금 안내 문구,
+    로컬 모드 서버 구동 중 게이트는 유지. 진행 스테이지 api 라벨."""
+    ch = _read("tabs/character.js")
+    assert "컨셉 자동 생성은 로컬 모드에서만 지원합니다" not in ch
+    assert "API_ONLY_NOTE" not in ch
+    assert "API 모드: 외부 서비스로 생성합니다(토큰 과금)" in ch
+    assert "btn.disabled = serverRunning" in ch or "btn.disabled = (!apiMode && serverRunning)" in ch
+    assert 'api: "외부 API 호출 중…"' in ch
