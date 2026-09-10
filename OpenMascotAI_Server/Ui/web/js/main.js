@@ -192,6 +192,9 @@ async function boot() {
   // 폼 복원이 끝난 지금이 기준선. LLM 모델 목록은 비동기라 목록이 오면 collect() 값의 표기가
   // 바뀐다 — model_select가 보류 적용 뒤(사용자가 아직 안 건드렸으면) 다시 잡는다.
   dirty.install(collectAll);
+  // 예상 VRAM(스펙 2026-09-10 4차 §3-4) — 다른 탭(TTS·ASR)의 값도 계산에 들어가므로 전체 폼 수집 함수를
+  // LLM 탭에 주입한다(탭 모듈은 main.js를 import하지 않는다). 주입 즉시 첫 조회가 잡힌다.
+  llm.setConfigCollector(collectAll);
   dirty.rebase();
   updateApplyButton();
   connect();

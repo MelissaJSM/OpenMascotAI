@@ -13,6 +13,10 @@
 //     API 화면(#llm-api-view, llm/api_view.js)이 둘 다 DOM에 있고 하나만 보인다. 모드 값은 숨은
 //     #llm-provider-mode에 있으며 collectConfig는 양쪽 키를 항상 낸다(샘플링 4종만 보이는 화면 값).
 //     화면 전환(setProviderMode)은 모니터링 토글·설정 로드가 부르고, 저장은 main.js의 적용 흐름.
+//   · 예상 VRAM(스펙 2026-09-10 4차 §3-4) — GPU 카드 슬롯마다 "예상 N / M GB (LLM · TTS · 감정 · ASR)" 줄.
+//     main.js가 setConfigCollector(collectAll)로 주입한 전체 폼 수집 함수로 POST /api/llm/vram-estimate를
+//     0.5초 디바운스 조회한다(다른 탭의 TTS·ASR 값도 계산에 들어간다). 트리거 = 이 탭의 input/change·
+//     탭 표시(oma:tab-shown)·저사양 프리셋 적용(oma:apply-low-vram-preset)·GPU 목록 변경·설정 로드. 폴링 없음.
 // GPU 슬롯 로직은 llm/gpu.js에 있다.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
@@ -54,6 +58,45 @@ let installedBuilds = {};       // /api/state.llama_installed_builds — {vulkan
 // 사용자 안내는 모니터링 탭의 System 로그창에 남긴다 (llm/gpu.js의 log와 같은 래퍼)
 function log(message, css = "log-info") {
   appendLog({ channel: "system", css, message });
+}
+
+// ── 예상 VRAM(스펙 2026-09-10 4차 §3-4) ─────────────────────────────────────
+// main.js가 주입한 전체 폼 수집 함수(collectAll)로 /api/llm/vram-estimate를 0.5초 디바운스 조회한다.
+// 탭 모듈은 main.js를 import하지 않으므로(순환 금지) 수집 함수는 주입받는다. 응답 순번(estimateSeq)은
+// 3차 사용량 카드(monitoring.js refreshUsage)와 같은 패턴 — 늦게 온 옛 응답이 새 줄을 덮지 않게 한다.
+const ESTIMATE_DEBOUNCE_MS = 500;
+let collectAllConfig = null;
+let estimateTimer = null;
+let estimateSeq = 0;
+
+export function setConfigCollector(fn) { collectAllConfig = fn; scheduleEstimate(); }
+
+function scheduleEstimate() {
+  if (!collectAllConfig) return;
+  clearTimeout(estimateTimer);
+  estimateTimer = setTimeout(refreshEstimate, ESTIMATE_DEBOUNCE_MS);
+}
+
+async function refreshEstimate() {
+  if (!collectAllConfig) return;
+  const seq = ++estimateSeq;
+  let data;
+  try {
+    data = await api.post("/api/llm/vram-estimate", collectAllConfig());
+  } catch (err) {
+    if (seq !== estimateSeq) return;
+    gpu.renderEstimate(null);        // 조회 실패 — 줄을 비운다(추정은 곁가지, 카드를 깨지 않는다)
+    setEstimateNotes([`예상 VRAM 조회 실패: ${err.detail || err.message}`]);
+    return;
+  }
+  if (seq !== estimateSeq) return;   // 더 새 요청이 나갔다 — 늦게 온 응답은 버린다
+  gpu.renderEstimate(data);
+  setEstimateNotes((data && data.notes) || []);
+}
+
+function setEstimateNotes(notes) {
+  const el = document.getElementById("llm-gpu-est-notes");
+  if (el) el.textContent = notes.join(" · ");
 }
 
 // ── DOM 조립 ─────────────────────────────────────────────────────────────────
@@ -112,6 +155,8 @@ export function init(state) {
         <span id="llm-backend-note" class="muted"></span>
       </div>
       <div id="llm-gpu-slots">${gpu.gpuSlotsHtml()}</div>
+      <div id="llm-gpu-est-notes" class="muted"></div>
+      <div class="muted">가중치+KV 캐시 기준 근사치입니다. 드라이버·다른 프로그램 사용분은 포함되지 않습니다.</div>
     </div>
     </div>
     <div id="llm-api-view" hidden>${apiView.html()}</div>`;
@@ -134,6 +179,20 @@ export function init(state) {
   on("status", (s) => applyBackendStatus(s));
   applyBackendStatus(state && state.status);
   updateBackendControls();
+
+  // 예상 VRAM 트리거(§3-4) — 이 탭의 폼 변경(합성 이벤트 포함: 프리셋 적용이 값을 바꾸고 input을 쏜다),
+  // 탭 표시(다른 탭의 TTS·ASR 값이 바뀌었을 수 있다), 저사양 프리셋 적용(dryRun은 미리보기라 제외),
+  // GPU 목록 서명 변경. 첫 조회는 main.js의 setConfigCollector가 잡는다.
+  const tab = document.getElementById("tab-llm");
+  tab.addEventListener("input", scheduleEstimate);
+  tab.addEventListener("change", scheduleEstimate);
+  window.addEventListener("oma:tab-shown", (e) => {
+    if (e.detail && e.detail.tab === "llm") scheduleEstimate();
+  });
+  window.addEventListener("oma:apply-low-vram-preset", (e) => {
+    if (!e.detail || !e.detail.dryRun) scheduleEstimate();
+  });
+  gpu.onListChanged(scheduleEstimate);
 }
 
 // ws "download_progress" — 모델 목록과 CUDA 설치 상태를 한 핸들러에서 갱신한다
@@ -256,6 +315,7 @@ export function applyConfig(data) {
   gpu.applyGpuConfig(data);
   // 복원된 GPU 선택까지 반영된 뒤에 분할 드롭다운의 활성 상태를 정한다
   updateBackendControls();
+  scheduleEstimate();                // 스냅샷 로드 뒤 1회(프로그램 반영은 input/change를 쏘지 않는다)
 }
 
 export function collectConfig() {
@@ -328,6 +388,7 @@ export function setProviderMode(mode) {
   // 다른 탭(모니터링 토글·TTS 탭 안내)이 "폼에서 고른 모드"를 따라가도록 알린다 — 저장이 거부돼
   // 저장 모드와 어긋난 동안에도 화면끼리는 일관되게 보여야 한다(탭끼리는 import하지 않는다).
   window.dispatchEvent(new CustomEvent("oma:provider-mode-view", { detail: { mode: m } }));
+  scheduleEstimate();                // API 모드는 LLM 몫이 빠진다(§3-4) — 모드 전환도 폼 변경이다
 }
 
 export function providerMode() {

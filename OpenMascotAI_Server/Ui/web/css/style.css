@@ -447,3 +447,10 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 4px; }
 #mon-usage tr.mon-usage-purpose td:first-child { padding-left: 18px; }
 #mon-usage tr.mon-usage-total { font-weight: 600; border-top: 1px solid var(--border); }
 #mon-usage-guard { margin-top: 8px; }
+
+/* LLM 탭 GPU 카드 — 슬롯 아래 예상 VRAM 줄(스펙 2026-09-10 4차 §3-4). 왼쪽 여백 = GPU 아이콘 26px + 행 gap */
+.gpu-est { font-size: 12px; margin: 2px 0 6px calc(26px + var(--gap)); min-height: 1em; }
+.gpu-est:empty { display: none; }
+.gpu-est + .row { margin-top: 8px; }        /* .row + .row 간격이 est 줄 삽입으로 끊기지 않게 */
+.gpu-est-warn { color: var(--warn); }
+.gpu-est-over { color: var(--err); font-weight: 600; }

@@ -5,6 +5,8 @@
 // initGpuState(state)로 초기 스냅샷만 넘긴 뒤 공개 함수로만 접근한다.
 // 선택이 바뀌면 onSelectionChanged로 등록한 콜백을 부른다 — llm.js가 백엔드·분할
 // 드롭다운의 활성 상태를 다시 계산한다(스펙 2026-09-07 §5-2).
+// GPU 목록 서명(gpu_id·이름·용량)이 바뀌면 onListChanged 콜백을 부른다 — llm.js가 예상 VRAM을
+// 다시 조회한다(스펙 2026-09-10 4차 §3-4). 슬롯별 예상 VRAM 줄(renderEstimate)도 이 모듈이 그린다.
 // ──────────────────────────────────────────────────────────────────────────────
 import { appendLog } from "../monitoring.js";
 import { usageText } from "../../gpu_util.js";
@@ -13,14 +15,29 @@ export const GPU_SLOTS = 5;     // .ui 위젯 5세트와 같은 의도된 상한
 
 const NVIDIA_VENDOR_ID = 0x10DE;
 let selectionListener = null;   // 체크박스 변경 시 llm.js가 드롭다운 활성 상태를 다시 계산한다
+let listListener = null;        // GPU 목록 서명이 바뀌면 llm.js가 예상 VRAM을 다시 조회한다
 
 let gpuList = [];               // 현재 GPU 목록 (슬롯 순서 = 이 배열 순서)
 let gpuError = "";
 let everHadGpu = false;         // 한 번이라도 GPU를 본 적이 있는가 (슬롯 재구성 가드)
+let listSignature = "";         // gpu_id·이름·용량으로 만든 목록 서명 — 틱마다 오는 같은 목록에는 알리지 않는다
 
 export function onSelectionChanged(fn) { selectionListener = fn; }
+export function onListChanged(fn) { listListener = fn; }
 
 function notifySelection() { if (selectionListener) selectionListener(); }
+
+// 사용량(gpu_used)은 매 틱 바뀌므로 서명에서 뺀다 — 예상 VRAM은 목록 구성이 바뀔 때만 다시 계산하면 된다
+function signatureOf(list) {
+  return list.map((g) => `${g.gpu_id}:${g.gpu_name}:${g.gpu_total}`).join("|");
+}
+
+function updateListSignature() {
+  const sig = signatureOf(gpuList);
+  if (sig === listSignature) return;
+  listSignature = sig;
+  if (listListener) listListener();
+}
 
 // 체크된 GPU의 gpu_info 항목 목록 (슬롯 순서)
 export function checkedGpus() {
@@ -49,6 +66,7 @@ export function initGpuState(state) {
   gpuList = (state && state.gpu && state.gpu.list) || [];
   gpuError = (state && state.gpu && state.gpu.error) || "";
   everHadGpu = gpuList.length > 0;
+  listSignature = signatureOf(gpuList);   // 초기 스냅샷은 알리지 않는다 — 첫 조회는 setConfigCollector가 잡는다
 }
 
 export function gpuSlotsHtml() {
@@ -65,9 +83,45 @@ export function gpuSlotsHtml() {
                  style="width:76px" value="0"></div>
         <span id="llm-gpu-pct-${i}" class="muted"
               style="min-width:200px;text-align:right">N/A</span>
-      </div>`;
+      </div>
+      <div id="llm-gpu-est-${i}" class="muted gpu-est"></div>`;
   }
   return html;
+}
+
+// ── 예상 VRAM 줄(스펙 2026-09-10 4차 §3-4) ───────────────────────────────────
+// llm.js가 POST /api/llm/vram-estimate 응답을 그대로 넘긴다. 슬롯 i ↔ gpuList[i].gpu_id로 행을 찾는다.
+// 응답 형태: {gpus: [{gpu_id, capacity_mb, items: {llm|null, tts|null, emotion|null, asr|null}(MB),
+//            total_mb, level: ok|warn|over}], llm: {kv|null, …}|null, notes: [str]}
+// null(조회 실패)이나 행이 없는 슬롯은 줄을 비운다 — 추정은 곁가지라 실패해도 카드를 깨지 않는다.
+const EST_LABELS = { llm: "LLM", tts: "TTS", emotion: "감정", asr: "ASR" };
+const EST_KEYS = ["llm", "tts", "emotion", "asr"];
+
+function gb(mb) { return (Number(mb) / 1024).toFixed(1); }
+
+export function renderEstimate(data) {
+  const rows = (data && Array.isArray(data.gpus)) ? data.gpus : [];
+  const kvUnknown = Boolean(data && data.llm && data.llm.kv === null);
+  for (let i = 0; i < GPU_SLOTS; i++) {
+    const el = document.getElementById(`llm-gpu-est-${i}`);
+    if (!el) continue;
+    const info = gpuList[i];
+    const row = info ? rows.find((r) => r.gpu_id === info.gpu_id) : null;
+    el.className = "muted gpu-est";
+    if (!row) { el.textContent = ""; continue; }
+    const items = row.items || {};
+    const parts = [];
+    for (const key of EST_KEYS) {
+      const v = items[key];
+      if (v === null || v === undefined) continue;
+      parts.push(`${EST_LABELS[key]} ${gb(v)}${key === "llm" && kvUnknown ? "(KV 미상)" : ""}`);
+    }
+    let text = `예상 ${gb(row.total_mb)} / ${gb(row.capacity_mb)}GB`;
+    if (parts.length) text += ` (${parts.join(" · ")})`;
+    if (row.level === "over") { el.classList.add("gpu-est-over"); text += " ⚠ 기동 실패 가능성 높음"; }
+    else if (row.level === "warn") { el.classList.add("gpu-est-warn"); text += " ⚠ 부족 예상"; }
+    el.textContent = text;
+  }
 }
 
 export function renderGpuSlots() {
@@ -162,6 +216,7 @@ export function onGpuTick(payload) {
     const el = document.getElementById(`llm-gpu-pct-${i}`);
     if (el) el.textContent = usageText(list[i]);
   }
+  updateListSignature();     // 목록 구성이 바뀌었으면(기동 직후 감지·장치 추가/제거) 예상 VRAM을 다시 조회한다
 }
 
 // 저장된 GPU 구성이 현재 시스템과 같은지 (Core/manager/config_service.validate_gpu_config

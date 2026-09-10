@@ -407,3 +407,19 @@ def test_phase4_concept_api_mode_ui_contract():
     assert "API 모드: 외부 서비스로 생성합니다(토큰 과금)" in ch
     assert "btn.disabled = serverRunning" in ch or "btn.disabled = (!apiMode && serverRunning)" in ch
     assert 'api: "외부 API 호출 중…"' in ch
+
+
+def test_phase4_vram_estimate_ui_contracts():
+    """4차 §3-4: LLM 탭 GPU 카드 예상 VRAM — 슬롯별 줄·디바운스 조회·순번 가드·경고 클래스·근사치 안내."""
+    gpu = _read("tabs/llm/gpu.js")
+    assert 'id="llm-gpu-est-${i}"' in gpu and "export function renderEstimate" in gpu
+    assert "gpu-est-warn" in gpu and "gpu-est-over" in gpu and "KV 미상" in gpu
+    llm = _read("tabs/llm.js")
+    assert "/api/llm/vram-estimate" in llm and "export function setConfigCollector" in llm
+    assert "estimateSeq" in llm and "ESTIMATE_DEBOUNCE_MS = 500" in llm
+    assert '"oma:tab-shown"' in llm and '"oma:apply-low-vram-preset"' in llm
+    assert "가중치+KV 캐시 기준 근사치입니다" in llm
+    main = _read("main.js")
+    assert "llm.setConfigCollector(collectAll)" in main
+    css = _read_css("style.css")
+    assert ".gpu-est-warn" in css and ".gpu-est-over" in css
