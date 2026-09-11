@@ -86,11 +86,47 @@ namespace OpenMascotAI.Jarvis.Tools
             yield return new LambdaTool("write_text_file", JarvisCategories.File, (a, h, ct) => Do(() =>
             {
                 var p = Need(P, a, "path"); var g = Guard(P, p); if (g != null) return g;
+                bool append = a.GetBool("append");
+                bool existed = File.Exists(p);
+                long prevLen = existed ? new FileInfo(p).Length : 0;
+                byte[] prev = existed && !append && prevLen <= 1_000_000 ? File.ReadAllBytes(p) : null;
                 Directory.CreateDirectory(Path.GetDirectoryName(p) ?? P.Desktop);
-                if (a.GetBool("append")) File.AppendAllText(p, a.GetString("text", "")); else File.WriteAllText(p, a.GetString("text", ""));
-                return ToolOutcome.Success("written " + p);
+                if (append) File.AppendAllText(p, a.GetString("text", "")); else File.WriteAllText(p, a.GetString("text", ""));
+                var ok = ToolOutcome.Success("written " + p);
+                if (!existed) return ok.WithUndo($"파일 작성: {p}", () => Recycle(p, "파일"));
+                if (append) return ok.WithUndo($"파일 추가: {p}", () => UndoDo(() =>
+                {
+                    if (!File.Exists(p)) return Stale($"{p}이(가) 없어요");
+                    using (var fs = new FileStream(p, FileMode.Open, FileAccess.ReadWrite))
+                    {
+                        if (fs.Length < prevLen) return Stale("파일이 그 뒤에 더 줄었어요");
+                        fs.SetLength(prevLen);
+                    }
+                    return ToolOutcome.Success($"추가한 내용을 지웠어요: {p}");
+                }));
+                if (prev != null) return ok.WithUndo($"파일 덮어쓰기: {p}", () => UndoDo(() =>
+                {
+                    if (!File.Exists(p)) return Stale($"{p}이(가) 없어요");
+                    File.WriteAllBytes(p, prev);
+                    return ToolOutcome.Success($"이전 내용으로 되돌렸어요: {p}");
+                }));
+                return ok;   // 1MB 초과 덮어쓰기는 되돌리지 않는다(메모리에 안 담는다)
             }), risk: a => !a.GetBool("append") && Exists(P, a.GetString("path")) ? JarvisRiskGroups.FileOverwrite : null);
-            yield return new LambdaTool("create_folder", JarvisCategories.File, (a, h, ct) => Do(() => { var p = Need(P, a, "path"); Directory.CreateDirectory(p); return ToolOutcome.Success("created " + p); }));
+            yield return new LambdaTool("create_folder", JarvisCategories.File, (a, h, ct) => Do(() =>
+            {
+                var p = Need(P, a, "path");
+                bool existed = Directory.Exists(p);
+                Directory.CreateDirectory(p);
+                var ok = ToolOutcome.Success("created " + p);
+                if (existed) return ok;
+                return ok.WithUndo($"폴더 만들기: {p}", () => UndoDo(() =>
+                {
+                    if (!Directory.Exists(p)) return Stale($"{p}이(가) 없어요");
+                    if (Directory.EnumerateFileSystemEntries(p).Any()) return Stale("폴더가 비어 있지 않아요");
+                    Directory.Delete(p);
+                    return ToolOutcome.Success($"폴더를 지웠어요: {p}");
+                }));
+            }));
             yield return new LambdaTool("rename", JarvisCategories.File, (a, h, ct) => Do(() =>
             {
                 var p = Need(P, a, "path");
@@ -100,35 +136,42 @@ namespace OpenMascotAI.Jarvis.Tools
                 var dst = Path.Combine(Path.GetDirectoryName(p) ?? P.Desktop, name.Trim());
                 var g = Guard(P, p, dst); if (g != null) return g;
                 if (File.Exists(p)) File.Move(p, dst); else if (Directory.Exists(p)) Directory.Move(p, dst); else return ToolOutcome.Failure("not_found", p);
-                return ToolOutcome.Success($"renamed to {dst}");
+                return ToolOutcome.Success($"renamed to {dst}")
+                    .WithUndo($"이름 변경: {Path.GetFileName(p)} → {name.Trim()}", () => UndoDo(() => MoveBack(P, dst, p)));
             }));
             yield return new LambdaTool("copy", JarvisCategories.File, (a, h, ct) => Do(() =>
             {
                 var s = Need(P, a, "src"); var d = Need(P, a, "dst");
                 var g = Guard(P, d); if (g != null) return g;
+                bool existed = File.Exists(d) || Directory.Exists(d);
                 if (File.Exists(s)) { Directory.CreateDirectory(Path.GetDirectoryName(d)); File.Copy(s, d, true); }
                 else if (Directory.Exists(s)) CopyDir(s, d); else return ToolOutcome.Failure("not_found", s);
-                return ToolOutcome.Success($"copied to {d}");
+                var ok = ToolOutcome.Success($"copied to {d}");
+                return existed ? ok : ok.WithUndo($"복사: {d}", () => Recycle(d, "복사본"));
             }), risk: a => Exists(P, a.GetString("dst")) ? JarvisRiskGroups.FileOverwrite : null);
             yield return new LambdaTool("move", JarvisCategories.File, (a, h, ct) => Do(() =>
             {
                 var s = Need(P, a, "src"); var d = Need(P, a, "dst");
                 var g = Guard(P, s, d); if (g != null) return g;
+                bool overwrote = File.Exists(d);
                 if (File.Exists(s)) { Directory.CreateDirectory(Path.GetDirectoryName(d)); if (File.Exists(d)) File.Delete(d); File.Move(s, d); }
                 else if (Directory.Exists(s)) Directory.Move(s, d); else return ToolOutcome.Failure("not_found", s);
-                return ToolOutcome.Success($"moved to {d}");
+                return ToolOutcome.Success($"moved to {d}")
+                    .WithUndo($"이동: {s} → {d}" + (overwrote ? " (덮어쓴 파일은 복구 불가)" : ""), () => UndoDo(() => MoveBack(P, d, s)));
             }), risk: a => Exists(P, a.GetString("dst")) ? JarvisRiskGroups.FileOverwrite : null);
             yield return new LambdaTool("move_to_recycle_bin", JarvisCategories.File, (a, h, ct) => Do(() =>
             {
                 var p = Need(P, a, "path"); var g = Guard(P, p); if (g != null) return g;
                 if (!File.Exists(p) && !Directory.Exists(p)) return ToolOutcome.Failure("not_found", p);
-                return Win32.MoveToRecycleBin(p) ? ToolOutcome.Success("recycled " + p) : ToolOutcome.Failure("recycle_failed", p);
+                if (!Win32.MoveToRecycleBin(p)) return ToolOutcome.Failure("recycle_failed", p);
+                return ToolOutcome.Success("recycled " + p).WithUndo($"휴지통: {p}", () => UndoDo(() => RecycleBinIndex.Restore(p)));
             }), risk: _ => JarvisRiskGroups.Recycle);
             yield return new LambdaTool("zip", JarvisCategories.File, (a, h, ct) => Do(() =>
             {
                 var dst = ZipTarget(P, a); var g = Guard(P, dst); if (g != null) return g;
+                bool existed = File.Exists(dst);
                 // 이미 있는 zip을 지우는 건 덮어쓰기다 — risk 델리게이트가 file_overwrite로 확인을 받은 뒤에만 여기 온다.
-                if (File.Exists(dst)) File.Delete(dst);
+                if (existed) File.Delete(dst);
                 int n = 0;
                 using (var z = ZipFile.Open(dst, ZipArchiveMode.Create))
                 {
@@ -139,13 +182,17 @@ namespace OpenMascotAI.Jarvis.Tools
                         else if (Directory.Exists(p)) foreach (var f in Directory.EnumerateFiles(p, "*", SearchOption.AllDirectories)) { z.CreateEntryFromFile(f, Path.GetRelativePath(Path.GetDirectoryName(p), f).Replace('\\', '/')); n++; }
                     }
                 }
-                return ToolOutcome.Success($"zipped {n} files → {dst}");
+                var ok = ToolOutcome.Success($"zipped {n} files → {dst}");
+                return existed ? ok : ok.WithUndo($"압축: {dst}", () => Recycle(dst, "압축 파일"));
             }), risk: a => ZipTargetExists(P, a) ? JarvisRiskGroups.FileOverwrite : null);
             yield return new LambdaTool("unzip", JarvisCategories.File, (a, h, ct) => Do(() =>
             {
                 var src = Need(P, a, "src"); if (!File.Exists(src)) return ToolOutcome.Failure("not_found", src);
                 var dst = UnzipTarget(P, a, src); var g = Guard(P, dst); if (g != null) return g;
-                ZipFile.ExtractToDirectory(src, dst, true); return ToolOutcome.Success("extracted to " + dst);
+                bool existed = Directory.Exists(dst);
+                ZipFile.ExtractToDirectory(src, dst, true);
+                var ok = ToolOutcome.Success("extracted to " + dst);
+                return existed ? ok : ok.WithUndo($"압축 풀기: {dst}", () => Recycle(dst, "풀린 폴더"));
             }), risk: a => UnzipTargetNotEmpty(P, a) ? JarvisRiskGroups.FileOverwrite : null);
             yield return new LambdaTool("recent_files", JarvisCategories.File, (a, h, ct) => Do(() =>
             {
@@ -157,6 +204,28 @@ namespace OpenMascotAI.Jarvis.Tools
 
         static ToolOutcome Outcome(Func<ToolOutcome> f) { try { return f(); } catch (Exception e) { return ToolOutcome.Failure("io_error", e.Message); } }
         static Task<ToolOutcome> Do(Func<ToolOutcome> f) => Task.FromResult(Outcome(f));
+
+        // ── 되돌리기 헬퍼(스펙 2026-09-11 §3.3) ─────────────────────────────
+        static ToolOutcome Stale(string why) => ToolOutcome.Failure("undo_stale", "그 뒤에 바뀌어서 되돌릴 수 없어요: " + why);
+        static Task<ToolOutcome> UndoDo(Func<ToolOutcome> f) => Task.FromResult(Outcome(f));
+
+        /// <summary>되돌리기가 지우는 건 언제나 휴지통으로 — 되돌리기가 새로운 되돌릴 수 없는 작업이 되면 안 된다.</summary>
+        static Task<ToolOutcome> Recycle(string p, string what) => UndoDo(() =>
+        {
+            if (!File.Exists(p) && !Directory.Exists(p)) return Stale($"{what}이(가) 이미 없어요: {p}");
+            return Win32.MoveToRecycleBin(p) ? ToolOutcome.Success($"{what}을(를) 휴지통으로 보냈어요: {p}") : ToolOutcome.Failure("recycle_failed", p);
+        });
+
+        /// <summary>rename·move 역연산 — from이 그대로 있고 to 자리가 비어 있을 때만.</summary>
+        static ToolOutcome MoveBack(JarvisPaths P, string from, string to)
+        {
+            if (!File.Exists(from) && !Directory.Exists(from)) return Stale($"{from}이(가) 없어요");
+            if (File.Exists(to) || Directory.Exists(to)) return Stale($"{to}에 이미 다른 파일이 있어요");
+            var g = Guard(P, from, to); if (g != null) return g;
+            Directory.CreateDirectory(Path.GetDirectoryName(to) ?? P.Desktop);
+            if (File.Exists(from)) File.Move(from, to); else Directory.Move(from, to);
+            return ToolOutcome.Success($"되돌렸어요: {to}");
+        }
         static string Need(JarvisPaths P, ToolArgs a, string key) => P.Normalize(a.GetString(key)) ?? throw new ArgumentException("missing " + key);
 
         /// <summary>대상 존재 여부(위험 판정용). 정규화·조회 실패는 true로 — 확인을 건너뛰는 것보다 한 번 더 묻는 편이 낫다.</summary>
