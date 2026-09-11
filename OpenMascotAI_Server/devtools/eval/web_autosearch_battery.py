@@ -6,8 +6,10 @@
 #        TTS_MODE != 0이면 TTS 서버(GPT-SoVITS)도 함께 떠 있어야 한다 — SegmentEmitter.emit(segment_stream)이
 #        세그먼트마다 음성을 합성하므로, TTS를 끄면 first_audio는 '첫 소리'가 아니라
 #        '첫 세그먼트 프레임' 시각을 재는 값이 된다):
-#   venv/Scripts/python -m devtools.eval.web_autosearch_battery --mode chat   --character lucia
-#   venv/Scripts/python -m devtools.eval.web_autosearch_battery --mode jarvis --character hiyori --use-lora
+#   python -m devtools.eval.web_autosearch_battery --mode chat   --character lucia
+#   python -m devtools.eval.web_autosearch_battery --mode jarvis --character hiyori --use-lora
+#   python -m devtools.eval.web_autosearch_battery --mode jarvis-new --character lucia [--use-lora]
+#     ↑ 2026-09-11 보강 도구(반복 알림·포모도로·undo·루틴·브라우저 URL·출력 장치) — 발화마다 기대 도구·인자를 판정
 # 결과: devtools/eval/results/<날짜>_<mode>_<character>.json + 같은 이름 .md (스펙 부록에 붙일 표)
 #
 # 실 DB는 임시 폴더로 복사해 쓴다(격리). 대화 히스토리·로그 기록은 끊어 발화 간 독립성을 확보한다.
@@ -67,6 +69,44 @@ def score_chat(pos: list, neg: list) -> dict:
         "first_audio_p50": round(statistics.median(lat), 2) if lat else None,
         "passed": recall >= 18 and false_calls <= 1 and phrase_ok == len(searched_rows),
     }
+
+
+def _arg(args: dict, key: str) -> str:
+    return str((args or {}).get(key) or "").strip().lower()
+
+
+# 신규 도구 배터리의 인자 검사 — 이름 → (executed의 (name, args)) → 통과 여부. 없는 이름은 항상 통과.
+NEW_TOOL_ARG_CHECKS = {
+    "repeat_daily": lambda calls: any(_arg(a, "repeat") == "daily" for n, a in calls if n in ("add_reminder", "set_alarm")),
+    "repeat_weekdays": lambda calls: any(_arg(a, "repeat") == "weekdays" for n, a in calls if n in ("add_reminder", "set_alarm")),
+    "repeat_weekly": lambda calls: any(_arg(a, "repeat") == "weekly" for n, a in calls if n in ("add_reminder", "set_alarm")),
+    "routine_save": lambda calls: any(n == "routine" and _arg(a, "action") == "save" and (a.get("last_n") or a.get("steps")) for n, a in calls),
+    "routine_save_last3": lambda calls: any(n == "routine" and _arg(a, "action") == "save" and str(a.get("last_n")) == "3" for n, a in calls),
+    "routine_run": lambda calls: any(n == "routine" and _arg(a, "action") == "run" and _arg(a, "name") for n, a in calls),
+    "routine_list": lambda calls: any(n == "routine" and _arg(a, "action") == "list" for n, a in calls),
+    "routine_delete": lambda calls: any(n == "routine" and _arg(a, "action") == "delete" and _arg(a, "name") for n, a in calls),
+    "audio_device": lambda calls: any(n == "set_audio_output" and _arg(a, "device") for n, a in calls),
+}
+
+
+def score_new_tools(rows: list) -> dict:
+    """신규 도구 배터리 — 도구 정답·인자 정답 수. 합격선 = 도구 정답 ≥ 90%, 인자 정답 ≥ 80%(검사 있는 행 기준)."""
+    tool_ok = sum(1 for r in rows if r["tool_ok"])
+    checked = [r for r in rows if r.get("arg_check")]
+    arg_ok = sum(1 for r in checked if r["arg_ok"])
+    return {"tool_ok": tool_ok, "total": len(rows), "arg_ok": arg_ok, "arg_total": len(checked),
+            "passed": len(rows) > 0 and tool_ok >= 0.9 * len(rows) and (not checked or arg_ok >= 0.8 * len(checked))}
+
+
+def summarize_new_tools(score: dict, rows: list, *, character: str, use_lora: bool) -> str:
+    verdict = "PASS" if score["passed"] else "FAIL"
+    lines = [f"### jarvis-new / {character} / LoRA {'ON' if use_lora else 'OFF'} — {verdict}", "",
+             f"도구 정답 {score['tool_ok']}/{score['total']} · 인자 정답 {score['arg_ok']}/{score['arg_total']}", "",
+             "| 발화 | 기대 | 호출 | 도구 | 인자 |", "|---|---|---|---|---|"]
+    for r in rows:
+        lines.append(f"| {r['text']} | {'/'.join(sorted(r['expected']))} | {', '.join(r['called']) or '—'} | "
+                     f"{'O' if r['tool_ok'] else 'X'} | {('O' if r['arg_ok'] else 'X') if r.get('arg_check') else '-'} |")
+    return "\n".join(lines)
 
 
 def summarize(score: dict, *, mode: str, character: str) -> str:
@@ -153,7 +193,7 @@ def _hook_executed(executed: list):
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mode", choices=["chat", "jarvis"], required=True)
+    ap.add_argument("--mode", choices=["chat", "jarvis", "jarvis-new"], required=True)
     ap.add_argument("--character", required=True, help="결과 파일 이름용 라벨(lucia/hiyori)")
     ap.add_argument("--use-lora", action="store_true", help="자비스 모드에서 use_lora=true로 실행")
     args = ap.parse_args()
@@ -186,6 +226,28 @@ def main() -> int:
 
     executed: list = []
     _hook_executed(executed)
+
+    if args.mode == "jarvis-new":
+        jarvis = {"enabled": True, "max_calls": 4, "tool_timeout": 5, "confirm_wait": 1,
+                  "confirm_master": False, "use_lora": args.use_lora}
+        rows = []
+        for text, expected, check in prompts_web.JARVIS_NEW_TOOLS:
+            r = asyncio.run(_run_one(text, jarvis=jarvis, executed=executed))
+            calls = [(name, a) for name, a, *_ in executed]
+            r["expected"] = sorted(expected); r["arg_check"] = check
+            r["tool_ok"] = any(n in expected for n, _ in calls)
+            r["arg_ok"] = NEW_TOOL_ARG_CHECKS[check](calls) if check else True
+            r["args"] = [a for _, a in calls]
+            rows.append(r)
+            print(f"[{'O' if r['tool_ok'] else 'X'}] {text!r:34} → {r['called']} args={r['args']}")
+        score = score_new_tools(rows)
+        md = summarize_new_tools(score, rows, character=args.character, use_lora=args.use_lora)
+        RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+        stem = f"{datetime.now():%Y%m%d-%H%M}_jarvis-new_{args.character}_{'lora' if args.use_lora else 'nolora'}"
+        (RESULTS_DIR / f"{stem}.json").write_text(json.dumps({"score": score, "rows": rows}, ensure_ascii=False, indent=1), encoding="utf-8")
+        (RESULTS_DIR / f"{stem}.md").write_text(md, encoding="utf-8")
+        print("\n" + md)
+        return 0 if score["passed"] else 1
 
     if args.mode == "chat":
         jarvis = None

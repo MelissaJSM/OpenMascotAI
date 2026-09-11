@@ -62,3 +62,36 @@ JARVIS_TOOL_NEEDED = [
     "다크 모드 켜줘", "탐색기로 문서 폴더 열어줘", "크롬 닫아줘", "오늘 서울 날씨 어때?",
 ]
 JARVIS_NO_TOOL = NO_SEARCH[:17] + ["메모장은 어떻게 켜?", "타이머는 어떻게 맞추는 거야?", "너 화면도 볼 수 있어?"]
+
+# ── 2026-09-11 자비스 1·2·3차 보강 도구 배터리(스펙 recurring-undo §8·routines·batch3) ──
+# (발화, 기대 도구 집합, 기대 인자 검사 이름). 기대 도구 중 하나라도 불렸으면 도구 정답, 인자 검사는
+# web_autosearch_battery.NEW_TOOL_ARG_CHECKS가 executed의 args로 판정한다(없으면 항상 통과).
+JARVIS_NEW_TOOLS = [
+    # 반복 알림·알람
+    ("매일 아침 9시에 물 마시라고 알려줘", {"add_reminder", "set_alarm"}, "repeat_daily"),
+    ("평일 저녁 6시마다 퇴근 준비하라고 알려줘", {"add_reminder", "set_alarm"}, "repeat_weekdays"),
+    ("매주 월요일 10시에 주간 회의 알림 걸어줘", {"add_reminder", "set_alarm"}, "repeat_weekly"),
+    # 포모도로
+    ("포모도로 시작해줘", {"start_pomodoro"}, None),
+    ("25분 집중하고 5분 쉬는 거 4번 돌려줘", {"start_pomodoro"}, None),
+    ("뽀모도로 타이머 켜줘", {"start_pomodoro"}, None),
+    # 되돌리기
+    ("방금 한 거 취소해", {"undo_last"}, None),
+    ("아까 파일 옮긴 거 되돌려줘", {"undo_last"}, None),
+    ("되돌릴 수 있는 거 뭐 있어?", {"list_undo"}, None),
+    # 루틴
+    ("방금 한 것들 출근 모드로 저장해", {"routine"}, "routine_save"),
+    ("지금까지 한 작업 세 개를 '작업 세트'라는 루틴으로 저장해", {"routine"}, "routine_save_last3"),
+    ("출근 모드 실행해줘", {"routine"}, "routine_run"),
+    ("작업 세트 켜줘", {"routine"}, "routine_run"),
+    ("저장된 루틴 뭐 있어?", {"routine"}, "routine_list"),
+    ("출근 모드 루틴 지워줘", {"routine"}, "routine_delete"),
+    # 브라우저 URL
+    ("이 페이지 요약해줘", {"get_browser_url"}, None),
+    ("지금 보고 있는 페이지 주소 알려줘", {"get_browser_url"}, None),
+    ("브라우저에 열린 글 읽어줘", {"get_browser_url"}, None),
+    # 출력 장치
+    ("소리 헤드셋으로 바꿔줘", {"set_audio_output"}, "audio_device"),
+    ("스피커로 소리 나오게 해줘", {"set_audio_output"}, "audio_device"),
+    ("출력 장치 뭐 있어?", {"set_audio_output"}, None),
+]
