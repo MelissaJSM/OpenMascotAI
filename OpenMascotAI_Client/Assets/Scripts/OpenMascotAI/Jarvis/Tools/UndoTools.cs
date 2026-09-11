@@ -1,0 +1,65 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+using System.Threading.Tasks;
+using OpenMascotAI.Settings;
+
+namespace OpenMascotAI.Jarvis.Tools
+{
+    /// <summary>
+    /// 되돌리기 도구(undo_last·list_undo). 저널은 호스트가 들고 디스패처가 채운다 — 여기서는 꺼내 실행만 한다.
+    /// 둘 다 safe: 역연산이 무언가를 지울 때는 각 도구가 휴지통으로 보내도록 만들어져 있다(스펙 2026-09-11 §3.3).
+    /// </summary>
+    public static class UndoTools
+    {
+        public static IEnumerable<IJarvisTool> Create(Func<JarvisUndoJournal> journal)
+        {
+            yield return new LambdaTool("undo_last", JarvisCategories.Self, async (a, h, ct) =>
+            {
+                var j = Get(journal);
+                if (j == null) return ToolOutcome.Failure("not_ready", "되돌리기 기록이 아직 준비되지 않았어요");
+                int steps = Math.Max(1, Math.Min(5, a.GetInt("steps", 1)));
+                var taken = j.Take(steps);
+                if (taken.Count == 0) return ToolOutcome.Failure("nothing_to_undo", "되돌릴 작업이 없어요");
+
+                var sb = new StringBuilder();
+                for (int i = 0; i < taken.Count; i++)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var e = taken[i];
+                    ToolOutcome r;
+                    try { r = await e.Revert().ConfigureAwait(false); }
+                    catch (Exception ex) { r = ToolOutcome.Failure("undo_failed", ex.Message); }
+                    if (sb.Length > 0) sb.Append('\n');
+                    if (r != null && r.Ok) { sb.Append("되돌림: ").Append(e.Description); continue; }
+
+                    // 실패 — 여기서 멈추고, 아직 손대지 않은 더 오래된 항목은 저널에 되돌려 놓는다(오래된 것부터 push해야 최신이 앞).
+                    sb.Append("실패: ").Append(e.Description).Append(" — ").Append(r?.Output ?? r?.Error ?? "알 수 없는 오류");
+                    for (int k = taken.Count - 1; k > i; k--) j.Push(taken[k]);
+                    return ToolOutcome.Failure("undo_failed", sb.ToString());
+                }
+                return ToolOutcome.Success(sb.ToString());
+            });
+
+            yield return new LambdaTool("list_undo", JarvisCategories.Self, (a, h, ct) =>
+            {
+                var j = Get(journal);
+                if (j == null) return Task.FromResult(ToolOutcome.Failure("not_ready", "되돌리기 기록이 아직 준비되지 않았어요"));
+                var entries = j.Entries;
+                if (entries.Count == 0) return Task.FromResult(ToolOutcome.Success("(되돌릴 작업이 없어요)"));
+                var sb = new StringBuilder();
+                for (int i = 0; i < entries.Count; i++)
+                {
+                    if (i > 0) sb.Append('\n');
+                    sb.Append('[').Append(i + 1).Append("] ").Append(entries[i].At.ToString("HH:mm")).Append(' ').Append(entries[i].Description);
+                }
+                return Task.FromResult(ToolOutcome.Success(sb.ToString()));
+            });
+        }
+
+        static JarvisUndoJournal Get(Func<JarvisUndoJournal> getter)
+        {
+            try { return getter?.Invoke(); } catch (Exception) { return null; }
+        }
+    }
+}
