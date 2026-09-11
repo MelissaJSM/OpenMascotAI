@@ -163,3 +163,11 @@ Explorer의 `$I`/`$R` 쌍을 직접 다룬다 — COM 동사 이름은 로캘마
 ## 8. LoRA·데이터셋
 - 재학습 없음. 학습 행의 도구 목록은 행마다 다른 부분집합(사용한 도구 + 무작위 k개)이라 LoRA는 "목록을 읽고 고르는" 습관을 배웠고, 글자 단위 일치가 강제되는 건 서버 실행 도구(`web_search`·`read_webpage`)뿐이다.
 - 6개 후보가 다 끝난 뒤 `devtools/eval/web_autosearch_battery.py`에 신규 도구 그룹(도구당 5문장 안팎)을 추가해 LoRA ON/OFF를 측정한다. 특정 도구만 빠지면 그 도구용 시드를 step E 방식으로 20~40행 보강해 재학습한다.
+
+## 9. 구현 결과 (2026-09-11)
+- 브랜치 `feature/jarvis-recurring-undo`(계획 `docs/superpowers/plans/2026-09-11-jarvis-recurring-undo.md`).
+- 서버 pytest 전체 2,382 통과(1 skipped) / 클라 EditMode 1,748/1,749(기존 서드파티 `OrtUnityEnvTest` 1건 제외, 기준선 1,699 → 신규 49건) / PlayerBuild.Win64 OK.
+- 카탈로그 92(클라 90). 도구 토큰 휴리스틱 전체 ON 8,366(상한 8,600으로 상향), 기본 설정 8,175.
+- **트레이드오프**: 자비스 턴 히스토리 예산(휴리스틱) 3,071 → 2,879 토큰. 가드 임계값을 3,000 → 2,850으로 내리고 사유를 테스트에 기록(`tests/runtime/test_server_config.py`). 실제 토큰은 휴리스틱의 1/1.16~1/1.53이라 체감 감소는 ~100토큰.
+- 휴지통 복원은 EditMode 테스트가 실제 `$Recycle.Bin`을 써서 왕복 검증했다(`FileToolsUndoTests.MoveToRecycleBin_HasUndo_WithRestoreDescription`).
+- 남은 것 = §6 수동 실측 10항목, LoRA 배터리 신규 그룹(§8)은 2·3차 뒤 일괄.
