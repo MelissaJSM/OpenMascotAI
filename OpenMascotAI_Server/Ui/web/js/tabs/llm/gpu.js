@@ -1,49 +1,43 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/llm/gpu.js
 // LLM 탭 — GPU 슬롯 렌더·틱 갱신·설정 수집 (tabs/llm.js에서 분리).
-// 슬롯 상태(gpuList/gpuError/everHadGpu)는 이 모듈이 소유하고, llm.js는
+// 슬롯 상태(gpuList/gpuError)는 이 모듈이 소유하고, llm.js는
 // initGpuState(state)로 초기 스냅샷만 넘긴 뒤 공개 함수로만 접근한다.
 // 선택이 바뀌면 onSelectionChanged로 등록한 콜백을 부른다 — llm.js가 백엔드·분할
 // 드롭다운의 활성 상태를 다시 계산한다(스펙 2026-09-07 §5-2).
 // GPU 목록 서명(gpu_id·이름·용량)이 바뀌면 onListChanged 콜백을 부른다 — llm.js가 예상 VRAM을
 // 다시 조회한다(스펙 2026-09-10 4차 §3-4). 슬롯별 예상 VRAM 줄(renderEstimate)도 이 모듈이 그린다.
+//
+// 슬롯 개수는 실제 GPU 수를 따른다(스펙 2026-09-11) — 옛 .ui 위젯 5세트 상한은 없다.
+//   · 행 = gpuList 순번(슬롯 i ↔ gpuList[i]), 컨테이너 #llm-gpu-slots를 renderGpuSlots가 채운다
+//   · 목록 서명이 바뀐 틱에만 행을 다시 만들고, 체크/비율은 gpu_id 키로 기억해 되살린다
+//     (selectionMemory) — 조회가 한 틱 비었다가 돌아와도 사용자의 선택이 리셋되지 않는다
+//   · 목록이 비면 자리표시 1행("No GPU" / "GPU 감지 실패")만 남긴다
 // ──────────────────────────────────────────────────────────────────────────────
 import { appendLog } from "../monitoring.js";
-import { usageText } from "../../gpu_util.js";
-
-export const GPU_SLOTS = 5;     // .ui 위젯 5세트와 같은 의도된 상한 (가정용 메인보드 기준)
+import { listSignature, usageText } from "../../gpu_util.js";
 
 const NVIDIA_VENDOR_ID = 0x10DE;
 let selectionListener = null;   // 체크박스 변경 시 llm.js가 드롭다운 활성 상태를 다시 계산한다
 let listListener = null;        // GPU 목록 서명이 바뀌면 llm.js가 예상 VRAM을 다시 조회한다
 
 let gpuList = [];               // 현재 GPU 목록 (슬롯 순서 = 이 배열 순서)
+let renderedList = [];          // 지금 DOM 행이 반영하고 있는 목록 — 스냅샷은 이 순번으로 읽어야 gpu_id가 맞는다
 let gpuError = "";
-let everHadGpu = false;         // 한 번이라도 GPU를 본 적이 있는가 (슬롯 재구성 가드)
-let listSignature = "";         // gpu_id·이름·용량으로 만든 목록 서명 — 틱마다 오는 같은 목록에는 알리지 않는다
+let listSig = "";               // 지금 그려진 목록의 서명 — 틱마다 오는 같은 목록에는 다시 그리지 않는다
+const selectionMemory = new Map();   // gpu_id → {checked, ratio} — 행을 다시 만들 때 되살린다
+let savedConfig = null;         // 마지막 applyGpuConfig(data) — 목록이 늦게 감지되면 새 행에 저장값을 적용한다
 
 export function onSelectionChanged(fn) { selectionListener = fn; }
 export function onListChanged(fn) { listListener = fn; }
 
 function notifySelection() { if (selectionListener) selectionListener(); }
 
-// 사용량(gpu_used)은 매 틱 바뀌므로 서명에서 뺀다 — 예상 VRAM은 목록 구성이 바뀔 때만 다시 계산하면 된다
-function signatureOf(list) {
-  return list.map((g) => `${g.gpu_id}:${g.gpu_name}:${g.gpu_total}`).join("|");
-}
-
-function updateListSignature() {
-  const sig = signatureOf(gpuList);
-  if (sig === listSignature) return;
-  listSignature = sig;
-  if (listListener) listListener();
-}
-
 // 체크된 GPU의 gpu_info 항목 목록 (슬롯 순서)
 export function checkedGpus() {
   const out = [];
   gpuList.forEach((gpu, slot) => {
-    const chk = slot < GPU_SLOTS ? document.getElementById(`llm-gpu-chk-${slot}`) : null;
+    const chk = document.getElementById(`llm-gpu-chk-${slot}`);
     if (chk && !chk.disabled && chk.checked) out.push(gpu);
   });
   return out;
@@ -61,18 +55,20 @@ function log(message, css = "log-info") {
   appendLog({ channel: "system", css, message });
 }
 
-// init(state)가 받은 초기 GPU 스냅샷 반영 — 기존 llm.js init 첫머리의 대입 그대로다
+// init(state)가 받은 초기 GPU 스냅샷 반영
 export function initGpuState(state) {
   gpuList = (state && state.gpu && state.gpu.list) || [];
   gpuError = (state && state.gpu && state.gpu.error) || "";
-  everHadGpu = gpuList.length > 0;
-  listSignature = signatureOf(gpuList);   // 초기 스냅샷은 알리지 않는다 — 첫 조회는 setConfigCollector가 잡는다
+  listSig = listSignature(gpuList);   // 초기 스냅샷은 알리지 않는다 — 첫 조회는 setConfigCollector가 잡는다
 }
 
-export function gpuSlotsHtml() {
-  let html = "";
-  for (let i = 0; i < GPU_SLOTS; i++) {
-    html += `
+function labelText(info) {
+  return info ? `${info.gpu_name} (${info.gpu_total}MB)` : "No GPU";
+}
+
+// 행 HTML — 정적 구조와 슬롯 순번만 넣는다. GPU 이름은 드라이버 문자열이라 textContent로 따로 채운다(HTML 주입 차단).
+function rowHtml(i) {
+  return `
       <div class="row">
         <img id="llm-gpu-img-${i}" src="img/gpu.png" alt="" width="26" height="26"
              style="object-fit:contain">
@@ -85,8 +81,72 @@ export function gpuSlotsHtml() {
               style="min-width:200px;text-align:right">N/A</span>
       </div>
       <div id="llm-gpu-est-${i}" class="muted gpu-est"></div>`;
+}
+
+// 현재 DOM의 체크/비율을 gpu_id 키로 기억한다 — 자리표시 행(GPU 없음)은 건너뛴다.
+// 순번은 renderedList(DOM이 반영 중인 목록) 기준이다 — gpuList는 이미 새 목록으로 바뀌어 있을 수 있다.
+function snapshotSelection() {
+  renderedList.forEach((gpu, slot) => {
+    const chk = document.getElementById(`llm-gpu-chk-${slot}`);
+    const ratio = document.getElementById(`llm-gpu-ratio-${slot}`);
+    if (!chk || chk.disabled) return;
+    selectionMemory.set(gpu.gpu_id, { checked: chk.checked, ratio: ratio ? ratio.value : "100" });
+  });
+}
+
+// 기억에 없는 새 GPU의 초기값: 저장된 구성이 현재 목록과 맞으면 그 값, 아니면 기본 ON·100
+function initialSelection(gpu) {
+  const saved = savedConfig && gpuConfigValid(savedConfig.GPU_DEVICES) ? savedConfig : null;
+  if (saved) {
+    const dev = saved.GPU_DEVICES.find((s) => s.index === gpu.gpu_id);
+    const active = activeIdsOf(saved.GPU_INDEX);
+    const val = dev ? Number(dev.ratio_percent !== undefined ? dev.ratio_percent : dev.limit_gb) : NaN;
+    return { checked: active.includes(gpu.gpu_id), ratio: Number.isFinite(val) ? String(val) : "100" };
   }
-  return html;
+  return { checked: true, ratio: "100" };            // 존재하는 GPU는 기본 ON (기존 동작)
+}
+
+// 컨테이너 #llm-gpu-slots를 gpuList 길이만큼 채운다. 다시 부르면 직전 선택을 gpu_id로 되살린다.
+export function renderGpuSlots() {
+  const box = document.getElementById("llm-gpu-slots");
+  if (!box) return;
+  snapshotSelection();
+
+  const count = Math.max(gpuList.length, 1);         // 빈 목록은 자리표시 1행
+  let html = "";
+  for (let i = 0; i < count; i++) html += rowHtml(i);
+  box.innerHTML = html;
+  renderedList = gpuList.slice();
+
+  for (let i = 0; i < count; i++) {
+    const info = gpuList[i];
+    const exists = Boolean(info);
+    const img = document.getElementById(`llm-gpu-img-${i}`);
+    const label = document.getElementById(`llm-gpu-label-${i}`);
+    const chk = document.getElementById(`llm-gpu-chk-${i}`);
+    const ratio = document.getElementById(`llm-gpu-ratio-${i}`);
+
+    img.style.filter = exists ? "" : "grayscale(1) brightness(.55)";   // 빈 슬롯은 흑백
+    label.textContent = labelText(info);
+    label.title = "";
+    label.classList.toggle("muted", !exists);
+
+    chk.disabled = !exists;
+    ratio.disabled = !exists;
+    if (exists) {
+      const sel = selectionMemory.get(info.gpu_id) || initialSelection(info);
+      chk.checked = sel.checked;
+      ratio.value = String(sel.ratio);
+      chk.addEventListener("change", () => onGpuCheckboxChanged(chk));
+    } else {
+      chk.checked = false;
+      ratio.value = "0";
+    }
+  }
+
+  // 목록이 비었을 때 'GPU 없음'과 'Vulkan 조회 실패'를 구분할 수 있게 사유를 노출한다
+  if (!gpuList.length && gpuError) applyGpuErrorLabel(gpuError);
+  notifySelection();
 }
 
 // ── 예상 VRAM 줄(스펙 2026-09-10 4차 §3-4) ───────────────────────────────────
@@ -102,7 +162,8 @@ function gb(mb) { return (Number(mb) / 1024).toFixed(1); }
 export function renderEstimate(data) {
   const rows = (data && Array.isArray(data.gpus)) ? data.gpus : [];
   const kvUnknown = Boolean(data && data.llm && data.llm.kv === null);
-  for (let i = 0; i < GPU_SLOTS; i++) {
+  const count = Math.max(gpuList.length, 1);
+  for (let i = 0; i < count; i++) {
     const el = document.getElementById(`llm-gpu-est-${i}`);
     if (!el) continue;
     const info = gpuList[i];
@@ -124,38 +185,8 @@ export function renderEstimate(data) {
   }
 }
 
-export function renderGpuSlots() {
-  for (let i = 0; i < GPU_SLOTS; i++) {
-    const info = gpuList[i];
-    const exists = Boolean(info);
-    const img = document.getElementById(`llm-gpu-img-${i}`);
-    const label = document.getElementById(`llm-gpu-label-${i}`);
-    const chk = document.getElementById(`llm-gpu-chk-${i}`);
-    const ratio = document.getElementById(`llm-gpu-ratio-${i}`);
-
-    img.style.filter = exists ? "" : "grayscale(1) brightness(.55)";   // 빈 슬롯은 흑백
-    label.textContent = exists ? `${info.gpu_name} (${info.gpu_total}MB)` : "No GPU";
-    label.title = "";
-    label.classList.toggle("muted", !exists);
-
-    chk.disabled = !exists;
-    chk.checked = exists;                       // 존재하는 GPU는 기본 ON (기존 동작)
-    ratio.disabled = !exists;
-    ratio.value = exists ? "100" : "0";
-    if (!chk.dataset.wired) {
-      chk.addEventListener("change", () => onGpuCheckboxChanged(chk));
-      chk.dataset.wired = "1";
-    }
-  }
-
-  // 목록이 비었을 때 'GPU 없음'과 'Vulkan 조회 실패'를 구분할 수 있게 사유를 노출한다
-  if (!gpuList.length && gpuError) applyGpuErrorLabel(gpuError);
-  notifySelection();
-}
-
-// 슬롯 0 라벨에만 조회 실패 사유를 표시/해제한다. 슬롯 전체를 다시 그리지 않는
-// 이유는 renderGpuSlots가 체크박스/비율을 기본값으로 되돌리기 때문이다 —
-// 일시적인 조회 실패로 사용자의 선택을 잃으면 안 된다.
+// 슬롯 0 라벨에만 조회 실패 사유를 표시/해제한다. 행 전체를 다시 그리지 않는 이유는
+// 일시적인 조회 실패는 목록 구성이 바뀐 것이 아니기 때문이다 — 사유만 알리고 상태는 둔다.
 export function applyGpuErrorLabel(err) {
   const label = document.getElementById("llm-gpu-label-0");
   if (!label) return;
@@ -164,8 +195,7 @@ export function applyGpuErrorLabel(err) {
     label.title = err;
     return;
   }
-  const info = gpuList[0];
-  label.textContent = info ? `${info.gpu_name} (${info.gpu_total}MB)` : "No GPU";
+  label.textContent = labelText(gpuList[0]);
   label.title = "";
 }
 
@@ -178,15 +208,10 @@ function onGpuCheckboxChanged(clicked) {
 }
 
 function checkedGpuCount() {
-  let n = 0;
-  for (let i = 0; i < GPU_SLOTS; i++) {
-    const chk = document.getElementById(`llm-gpu-chk-${i}`);
-    if (chk && !chk.disabled && chk.checked) n++;
-  }
-  return n;
+  return checkedGpus().length;
 }
 
-// ws "gpu" 이벤트(1초 주기) — 사용량 라벨 갱신 (gpu_panel.update_gpu_usage 줄 128~161)
+// ws "gpu" 이벤트(1초 주기) — 사용량 라벨 갱신, 목록 구성이 바뀐 틱에는 행 재구성
 export function onGpuTick(payload) {
   const list = (payload && payload.list) || [];
   const err = (payload && payload.error) || "";
@@ -197,26 +222,24 @@ export function onGpuTick(payload) {
     applyGpuErrorLabel(err);
     return;
   }
-  // 기동 직후 Vulkan 일시 실패로 목록이 비어 있었다면 감지되는 즉시 슬롯을 재구성한다.
-  // 한 번이라도 목록을 구성한 뒤에는 다시 구성하지 않는다 — 조회가 한 틱 비었다가
-  // 돌아왔다는 이유로 사용자의 체크박스/비율 선택을 리셋하면 안 된다.
-  // (원본 gpu_panel.update_gpu_usage 줄 136의 _known_gpu_count 가드와 같은 의미로,
-  //  '지금 비었나'가 아니라 '한 번이라도 있었나'를 스티키로 기억한다.)
   gpuList = list;
   if (gpuError) {
     gpuError = "";
     applyGpuErrorLabel("");        // 복구 — 슬롯 0 라벨을 원래 이름으로 되돌린다
   }
-  if (!everHadGpu && list.length) {
-    everHadGpu = true;
+  // 기동 직후 Vulkan 지연 감지·장치 추가/제거 — 서명이 바뀐 틱에만 행을 다시 만든다.
+  // 체크/비율은 gpu_id로 기억해 되살리므로 재구성이 사용자의 선택을 리셋하지 않는다.
+  const sig = listSignature(list);
+  if (sig !== listSig) {
+    listSig = sig;
     renderGpuSlots();
+    if (listListener) listListener();   // 예상 VRAM 재조회
   }
 
-  for (let i = 0; i < GPU_SLOTS; i++) {
+  gpuList.forEach((info, i) => {
     const el = document.getElementById(`llm-gpu-pct-${i}`);
-    if (el) el.textContent = usageText(list[i]);
-  }
-  updateListSignature();     // 목록 구성이 바뀌었으면(기동 직후 감지·장치 추가/제거) 예상 VRAM을 다시 조회한다
+    if (el) el.textContent = usageText(info);
+  });
 }
 
 // 저장된 GPU 구성이 현재 시스템과 같은지 (Core/manager/config_service.validate_gpu_config
@@ -233,34 +256,35 @@ function gpuConfigValid(savedGpus) {
     s.index === gpuList[i].gpu_id);
 }
 
-// GPU 위젯은 슬롯 위치(목록 순서), 저장된 index는 Vulkan gpu_id — 슬롯별로 매핑한다
-// (Ui/config_binding._apply_gpu_config 줄 107~131).
-export function applyGpuConfig(data) {
-  const saved = data.GPU_DEVICES;
-  if (gpuConfigValid(saved)) {
-    const active = String(data.GPU_INDEX === undefined ? "0" : data.GPU_INDEX)
-      .split(",").map((x) => x.trim()).filter((x) => /^\d+$/.test(x)).map(Number);
+function activeIdsOf(gpuIndex) {
+  return String(gpuIndex === undefined ? "0" : gpuIndex)
+    .split(",").map((x) => x.trim()).filter((x) => /^\d+$/.test(x)).map(Number);
+}
 
-    saved.slice(0, GPU_SLOTS).forEach((s, slot) => {
+// GPU 위젯은 슬롯 위치(목록 순서), 저장된 index는 Vulkan gpu_id — gpu_id로 행을 찾아 반영한다.
+// 목록이 아직 비어 있어 검증에 실패하면 savedConfig로 남겨 두고, 목록이 감지돼 행이 생길 때
+// initialSelection이 적용한다.
+export function applyGpuConfig(data) {
+  savedConfig = data || null;
+  const saved = data && data.GPU_DEVICES;
+  if (gpuConfigValid(saved)) {
+    const active = activeIdsOf(data.GPU_INDEX);
+    gpuList.forEach((gpu, slot) => {
+      const s = saved.find((d) => d.index === gpu.gpu_id);
       const chk = document.getElementById(`llm-gpu-chk-${slot}`);
-      if (chk) chk.checked = active.includes(s.index);
+      if (chk) chk.checked = active.includes(gpu.gpu_id);
       const ratio = document.getElementById(`llm-gpu-ratio-${slot}`);
-      const val = Number(s.ratio_percent !== undefined ? s.ratio_percent : s.limit_gb);
+      const val = s ? Number(s.ratio_percent !== undefined ? s.ratio_percent : s.limit_gb) : NaN;
       if (ratio && Number.isFinite(val)) ratio.value = String(val);
     });
-    for (let slot = saved.length; slot < GPU_SLOTS; slot++) {
-      const chk = document.getElementById(`llm-gpu-chk-${slot}`);
-      if (chk) chk.checked = false;
-    }
+    snapshotSelection();               // 저장값이 기억에도 반영돼야 다음 재구성에서 살아남는다
   }
   notifySelection();
 }
 
 // save_config용 GPU 수집 (gpu_panel.collect_gpu_settings 줄 192~229).
 // 위젯 접근은 슬롯 위치, GPU_INDEX/GPU_SPLIT 값은 Vulkan 열거 인덱스(gpu_id) 기준이다.
-// GPU_DEVICES는 슬롯 상한(5)과 무관하게 현재 목록 전부를 기록한다 — 목록이 6개 이상인
-// 환경에서 앞 5개만 저장하면 validate_gpu_config의 길이 비교가 영영 실패해, 다음 기동에서
-// 저장된 GPU 선택이 통째로 무시된다.
+// GPU_DEVICES는 현재 목록 전부를 기록한다 — validate_gpu_config가 길이까지 비교하기 때문이다.
 export function collectGpuSettings() {
   const activeIds = [];
   const devices = [];
@@ -268,11 +292,10 @@ export function collectGpuSettings() {
   const split = new Array(maxId + 1).fill("0");
 
   gpuList.forEach((gpu, slot) => {
-    // 슬롯 위젯이 없는(6번째 이후) GPU는 선택 대상이 아니므로 enabled=false로 기록만 한다
     const chk = document.getElementById(`llm-gpu-chk-${slot}`);
     const ratioEl = document.getElementById(`llm-gpu-ratio-${slot}`);
-    const enabled = (slot < GPU_SLOTS && chk) ? chk.checked : false;
-    const ratio = (slot < GPU_SLOTS && ratioEl) ? (parseFloat(ratioEl.value) || 0) : 0;
+    const enabled = chk ? chk.checked : false;
+    const ratio = ratioEl ? (parseFloat(ratioEl.value) || 0) : 0;
 
     if (enabled) {
       activeIds.push(String(gpu.gpu_id));

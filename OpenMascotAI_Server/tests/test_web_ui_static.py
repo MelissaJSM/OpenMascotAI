@@ -539,3 +539,39 @@ def test_low_vram_restore_contracts():
     ls = llm.index('"oma:apply-low-vram-preset", "oma:apply-vram-restore"')
     sub = llm[ls:llm.index("\n  }\n", ls)]
     assert "if (!e.detail || !e.detail.dryRun) scheduleEstimate();" in sub
+
+
+def test_gpu_selection_slots_follow_actual_gpu_count():
+    """GPU 선택 슬롯 개수 유연화(스펙 2026-09-11): 세 모듈 모두 5칸 고정(GPU_SLOTS)을 버리고
+    gpuList 길이만큼 행을 만든다. 목록 서명이 바뀐 틱에만 재구성하고 선택은 gpu_id로 보존한다.
+    빈 목록은 자리표시 1행("No GPU"/"GPU 감지 실패"). GPU 이름은 textContent로만 넣는다(HTML 주입 차단)."""
+    util = _read("gpu_util.js")
+    assert "export function listSignature" in util, "서명 규칙은 gpu_util이 한 곳에서 소유한다"
+
+    modules = {
+        "tabs/llm/gpu.js": ("llm-gpu-slots", "renderGpuSlots"),
+        "tabs/ttsfilter/aux_gpu.js": ("tf-${prefix}-slots", "renderAuxSlots"),
+        "tabs/asr.js": ("asr-gpu-slots", "renderAuxSlots"),
+    }
+    for rel, (container, render_fn) in modules.items():
+        src = _read(rel)
+        assert "GPU_SLOTS" not in src, f"{rel}: 슬롯 상한 상수가 남아 있음"
+        assert "everHadGpu" not in src, f"{rel}: 스티키 가드는 gpu_id 보존으로 대체됐다"
+        assert container in src, f"{rel}: 행 컨테이너 {container} 누락"
+        assert f"function {render_fn}" in src, f"{rel}: {render_fn} 누락"
+        assert "listSignature(" in src, f"{rel}: 목록 서명 기반 재구성 누락"
+        assert "No GPU" in src and "GPU 감지 실패" in src, f"{rel}: 빈 목록 자리표시 문구 누락"
+        # 행 HTML(rowHtml)에는 정적 구조와 순번만 — GPU 이름(드라이버 문자열)은 textContent로 따로 채운다
+        rs = src.index("function rowHtml(")
+        row_fn = src[rs:src.index("\n}\n", rs)]
+        assert "gpu_name" not in row_fn and "labelText" not in row_fn, f"{rel}: rowHtml에 GPU 이름 삽입 금지"
+        assert "label.textContent = labelText(info)" in src, f"{rel}: 라벨은 textContent로"
+
+    # 모니터링 탭도 같은 서명 규칙을 쓴다
+    mon = _read("tabs/monitoring.js")
+    assert "listSignature(" in mon
+    # llm/gpu.js: 선택 보존은 gpu_id 키 스냅샷
+    gpu = _read("tabs/llm/gpu.js")
+    assert "snapshotSelection" in gpu and "gpu_id" in gpu
+    # 호출부는 컨테이너만 두고 render를 부른다(구조 변경 없음)
+    assert '<div id="llm-gpu-slots"></div>' in _read("tabs/llm.js")

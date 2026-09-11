@@ -155,7 +155,7 @@ export function init(state) {
           </select></div>
         <span id="llm-backend-note" class="muted"></span>
       </div>
-      <div id="llm-gpu-slots">${gpu.gpuSlotsHtml()}</div>
+      <div id="llm-gpu-slots"></div>
       <div id="llm-gpu-est-notes" class="muted"></div>
       <div class="muted">가중치+KV 캐시 기준 근사치입니다. 드라이버·다른 프로그램 사용분은 포함되지 않습니다.</div>
     </div>

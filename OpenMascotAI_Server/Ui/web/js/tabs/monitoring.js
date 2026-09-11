@@ -1,6 +1,6 @@
 import { api } from "../api.js";
 import { on } from "../ws.js";
-import { usagePercent, usageText } from "../gpu_util.js";
+import { listSignature, usagePercent, usageText } from "../gpu_util.js";
 
 // 상태 문자열 → CSS 클래스 (Ui/server_status_view.py color_map과 1:1)
 const ST_CLASS = {
@@ -301,8 +301,8 @@ function renderModeToggle() {
 }
 
 // ── GPU 사용량 카드 ──────────────────────────────────────────────────────────
-// LLM/TTS 탭의 슬롯은 '선택'이 목적이라 5칸 고정이지만, 여기는 순수 표시라
-// 실제로 있는 GPU만 한 줄씩 그린다. 표기 규칙(usageText)은 세 탭이 공유한다.
+// 실제로 있는 GPU만 한 줄씩 그린다(선택 슬롯 세 탭도 2026-09-11부터 같은 방식).
+// 표기 규칙(usageText)·목록 서명(listSignature)은 gpu_util이 소유한다.
 let gpuSig = "";     // 지금 그려진 GPU 구성의 서명 — 바뀔 때만 행을 다시 만든다
 
 // ws "gpu" 이벤트(1초 주기) + init의 state.gpu
@@ -314,9 +314,7 @@ function onGpuTick(payload) {
 
   // 1초마다 DOM을 통째로 새로 만들면 progress가 매 틱 깜빡인다 — 구성이 바뀐
   // 틱에서만 행을 다시 짓고, 평소에는 막대 값과 문구만 갱신한다.
-  const sig = list.length
-    ? list.map((g) => `${g.gpu_id}:${g.gpu_name}:${g.gpu_total}`).join("|")
-    : `none:${error}`;
+  const sig = list.length ? listSignature(list) : `none:${error}`;
   if (sig !== gpuSig) {
     gpuSig = sig;
     buildGpuRows(body, list, error);

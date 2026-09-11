@@ -8,6 +8,8 @@
 //   · 보조 GPU 슬롯: 단일 선택 / 선택 없으면 슬롯 0 기본 / 저장은 Vulkan gpu_id
 //     (없으면 -1=자동) / 복원은 gpu_id→슬롯, 목록에 없으면 슬롯 0 폴백
 //     — ttsfilter의 auxSlots 로직을 접두어 "asr-"·단일 그룹으로 복제했다.
+//     행 수는 실제 GPU 수(스펙 2026-09-11): 목록 서명이 바뀐 틱에만 재구성, 선택은 gpu_id로 보존,
+//     빈 목록은 자리표시 1행("No GPU" / "GPU 감지 실패").
 //     탭 간 공유 모듈을 두지 않는 복제 관례는 ttsfilter가 LLM 탭을 복제한
 //     선례를 그대로 따른 것이다.
 //   · applyConfig는 "키가 있을 때만" 반영 — 없는 키는 기존 화면 값을 보존한다
@@ -23,9 +25,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import { on } from "../ws.js";
-import { usageText } from "../gpu_util.js";
-
-const GPU_SLOTS = 5;            // .ui 위젯 5세트와 같은 의도된 상한 (LLM/ttsfilter 탭과 동일)
+import { listSignature, usageText } from "../gpu_util.js";
 
 // 모델 콤보 — value는 저장되는 ASR_MODEL 값(server_config.ASR.ASR_MODEL: "0.6b"|"1.7b")
 const MODELS = [
@@ -37,14 +37,16 @@ const MODELS = [
 const DL_KEY = "Asr17";
 
 let gpuList = [];               // 현재 GPU 목록 (슬롯 순서 = 이 배열 순서)
+let renderedList = [];          // 지금 DOM 행이 반영하고 있는 목록 — 스냅샷은 이 순번으로 읽어야 gpu_id가 맞는다
 let gpuError = "";
-let everHadGpu = false;         // 한 번이라도 GPU를 본 적이 있는가 (슬롯 재구성 가드)
+let listSig = "";               // 지금 그려진 목록의 서명 — 틱마다 오는 같은 목록에는 다시 그리지 않는다
+let selectedId;                 // 선택된 gpu_id (없으면 undefined) — 행을 다시 만들 때 되살린다
 
 // ── DOM 조립 ─────────────────────────────────────────────────────────────────
 export function init(state) {
   gpuList = (state && state.gpu && state.gpu.list) || [];
   gpuError = (state && state.gpu && state.gpu.error) || "";
-  everHadGpu = gpuList.length > 0;
+  listSig = listSignature(gpuList);
 
   document.getElementById("tab-asr").innerHTML = `
     <div class="card">
@@ -178,11 +180,24 @@ function applyDownloadState(p) {
   label.className = payload.error ? "log-error" : (payload.done ? "log-success" : "muted");
 }
 
-// ── 보조 GPU 슬롯 (ttsfilter auxSlots 복제 — 접두어 "asr-"·단일 그룹) ─────────
+// ── 보조 GPU 슬롯 (ttsfilter aux_gpu 복제 — 접두어 "asr-"·단일 그룹) ──────────
+// fieldset 안에 끼워 넣는 컨테이너 — 행은 renderAuxSlots가 채운다
 function auxSlotsHtml() {
-  let html = "";
-  for (let i = 0; i < GPU_SLOTS; i++) {
-    html += `
+  return `<div id="asr-gpu-slots"></div>`;
+}
+
+function radioHtml(name, label, value, checked) {
+  return `<label><input type="radio" name="${name}" value="${value}"` +
+    `${checked ? " checked" : ""}> ${label}</label>`;
+}
+
+function labelText(info) {
+  return info ? `${info.gpu_name} (${info.gpu_total}MB)` : "No GPU";
+}
+
+// 행 HTML — 정적 구조와 슬롯 순번만 넣는다. GPU 이름은 드라이버 문자열이라 textContent로 따로 채운다(HTML 주입 차단).
+function rowHtml(i) {
+  return `
           <div class="row">
             <img id="asr-gpu-img-${i}" src="img/gpu.png" alt="" width="26" height="26"
                  style="object-fit:contain">
@@ -191,21 +206,32 @@ function auxSlotsHtml() {
             <span id="asr-gpu-pct-${i}" class="muted"
                   style="min-width:200px;text-align:right">N/A</span>
           </div>`;
+}
+
+// 현재 DOM에서 선택된 gpu_id를 기억한다 — 실제 GPU 행이 선택돼 있을 때만 덮어쓴다.
+// 순번은 renderedList(DOM이 반영 중인 목록) 기준이다 — gpuList는 이미 새 목록으로 바뀌어 있을 수 있다.
+function snapshotSelection() {
+  for (let slot = 0; slot < renderedList.length; slot++) {
+    const radio = auxRadio(slot);
+    if (radio && !radio.disabled && radio.checked) { selectedId = Number(renderedList[slot].gpu_id); return; }
   }
-  return html;
 }
 
-function radioHtml(name, label, value, checked) {
-  return `<label><input type="radio" name="${name}" value="${value}"` +
-    `${checked ? " checked" : ""}> ${label}</label>`;
-}
-
-// gpu_panel.setup_aux_gpu_slots 이식 — 빈 슬롯은 흑백/비활성, 선택이 하나도
-// 없으면 첫 슬롯을 기본 선택한다. 이미 켜진 선택은 건드리지 않는다.
+// 컨테이너를 gpuList 길이만큼 채운다. 빈 슬롯(GPU 없음)은 흑백/비활성, 선택이 하나도
+// 없으면 첫 행을 기본 선택한다. 다시 부르면 직전 선택을 gpu_id로 되살린다.
 function renderAuxSlots() {
-  let anyChecked = false;
+  const box = document.getElementById("asr-gpu-slots");
+  if (!box) return;
+  snapshotSelection();
 
-  for (let i = 0; i < GPU_SLOTS; i++) {
+  const count = Math.max(gpuList.length, 1);         // 빈 목록은 자리표시 1행
+  let html = "";
+  for (let i = 0; i < count; i++) html += rowHtml(i);
+  box.innerHTML = html;
+  renderedList = gpuList.slice();
+
+  let anyChecked = false;
+  for (let i = 0; i < count; i++) {
     const info = gpuList[i];
     const exists = Boolean(info);
     const img = document.getElementById(`asr-gpu-img-${i}`);
@@ -213,13 +239,13 @@ function renderAuxSlots() {
     const radio = auxRadio(i);
 
     img.style.filter = exists ? "" : "grayscale(1) brightness(.55)";   // 빈 슬롯은 흑백
-    label.textContent = exists ? `${info.gpu_name} (${info.gpu_total}MB)` : "No GPU";
+    label.textContent = labelText(info);
     label.title = "";
     label.classList.toggle("muted", !exists);
 
     radio.disabled = !exists;
-    if (!exists) radio.checked = false;
-    else if (radio.checked) anyChecked = true;
+    radio.checked = exists && Number(info.gpu_id) === selectedId;
+    if (radio.checked) anyChecked = true;
   }
 
   const first = auxRadio(0);
@@ -229,8 +255,8 @@ function renderAuxSlots() {
   if (!gpuList.length && gpuError) applyGpuErrorLabel(gpuError);
 }
 
-// 슬롯 0 라벨에만 조회 실패 사유를 표시/해제한다. 슬롯 전체를 다시 그리지 않는
-// 이유는 renderAuxSlots가 라디오 선택을 기본값(슬롯 0)으로 되돌리기 때문이다.
+// 슬롯 0 라벨에만 조회 실패 사유를 표시/해제한다. 행 전체를 다시 그리지 않는 이유는
+// 일시적인 조회 실패는 목록 구성이 바뀐 것이 아니기 때문이다 — 사유만 알리고 상태는 둔다.
 function applyGpuErrorLabel(err) {
   const label = document.getElementById("asr-gpu-label-0");
   if (!label) return;
@@ -239,8 +265,7 @@ function applyGpuErrorLabel(err) {
     label.title = err;
     return;
   }
-  const info = gpuList[0];
-  label.textContent = info ? `${info.gpu_name} (${info.gpu_total}MB)` : "No GPU";
+  label.textContent = labelText(gpuList[0]);
   label.title = "";
 }
 
@@ -252,7 +277,7 @@ function auxRadio(slot) {
 // 그룹이 비활성(온오프 꺼짐)이어도 마지막 선택을 그대로 돌려준다 — 라디오의 체크
 // 상태는 부모 그룹의 활성/비활성과 무관하게 유지된다 (ttsfilter collectAuxGpu와 동일).
 function collectAuxGpu() {
-  for (let slot = 0; slot < gpuList.length && slot < GPU_SLOTS; slot++) {
+  for (let slot = 0; slot < gpuList.length; slot++) {
     const radio = auxRadio(slot);
     if (radio && radio.checked) return Number(gpuList[slot].gpu_id);
   }
@@ -261,16 +286,18 @@ function collectAuxGpu() {
 
 // 저장된 gpu_id를 슬롯 라디오에 반영. 목록에 없으면 슬롯 0 폴백.
 // 그룹이 비활성 상태로 로드되는 중이어도 복원되어야 하므로 disabled 가드는 두지 않는다.
+// 목록이 아직 비어 있으면 기억(selectedId)에만 남겨 두고, 목록이 감지돼 행이 생길 때 renderAuxSlots가 되살린다.
 function applyAuxGpu(gpuIndex) {
+  selectedId = Number(gpuIndex);
   let targetSlot = 0;
-  for (let slot = 0; slot < gpuList.length && slot < GPU_SLOTS; slot++) {
+  for (let slot = 0; slot < gpuList.length; slot++) {
     if (Number(gpuList[slot].gpu_id) === Number(gpuIndex)) { targetSlot = slot; break; }
   }
   const radio = auxRadio(targetSlot);
   if (radio) radio.checked = true;
 }
 
-// ws "gpu" 이벤트(1초 주기) — 사용량 라벨 갱신 (LLM/ttsfilter 탭과 같은 형식)
+// ws "gpu" 이벤트(1초 주기) — 사용량 라벨 갱신, 목록 구성이 바뀐 틱에는 행 재구성 (LLM/ttsfilter 탭과 같은 형식)
 function onGpuTick(payload) {
   const list = (payload && payload.list) || [];
   const err = (payload && payload.error) || "";
@@ -281,23 +308,23 @@ function onGpuTick(payload) {
     applyGpuErrorLabel(err);
     return;
   }
-  // 기동 직후 Vulkan 일시 실패로 목록이 비어 있었다면 감지되는 즉시 슬롯을 재구성한다.
-  // 한 번이라도 목록을 구성한 뒤에는 다시 구성하지 않는다 — 조회가 한 틱 비었다가
-  // 돌아왔다는 이유로 사용자의 GPU 선택을 리셋하면 안 된다 (스티키 가드 — ttsfilter 동일).
   gpuList = list;
   if (gpuError) {
     gpuError = "";
     applyGpuErrorLabel("");              // 복구 — 슬롯 0 라벨 원복
   }
-  if (!everHadGpu && list.length) {
-    everHadGpu = true;
+  // 기동 직후 Vulkan 지연 감지·장치 추가/제거 — 서명이 바뀐 틱에만 행을 다시 만든다.
+  // 선택은 gpu_id로 기억해 되살리므로 재구성이 사용자의 선택을 리셋하지 않는다.
+  const sig = listSignature(list);
+  if (sig !== listSig) {
+    listSig = sig;
     renderAuxSlots();
   }
 
-  for (let i = 0; i < GPU_SLOTS; i++) {
+  gpuList.forEach((info, i) => {
     const el = document.getElementById(`asr-gpu-pct-${i}`);
-    if (el) el.textContent = usageText(list[i]);
-  }
+    if (el) el.textContent = usageText(info);
+  });
 }
 
 // ── 모듈 계약 ────────────────────────────────────────────────────────────────

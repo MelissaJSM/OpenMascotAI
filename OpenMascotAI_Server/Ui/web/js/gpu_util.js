@@ -23,3 +23,10 @@ export function usageText(info) {
   if (pct === null) return `--% (사용량 미지원 / ${total}MB)`;
   return `${pct.toFixed(1)}% (${info.gpu_used}MB / ${total}MB)`;
 }
+
+// GPU 목록 구성의 서명 — gpu_id·이름·용량만 쓴다. 사용량(gpu_used)은 매 틱 바뀌므로 뺀다.
+// 선택 슬롯(LLM/TTS·필터/음성인식)과 모니터링 카드가 "구성이 바뀐 틱에만 행을 다시 만든다"의
+// 판정 근거로 같은 값을 쓴다(스펙 2026-09-11 §3-1).
+export function listSignature(list) {
+  return (list || []).map((g) => `${g.gpu_id}:${g.gpu_name}:${g.gpu_total}`).join("|");
+}
