@@ -551,7 +551,7 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
         _log_speak_stats(client_id, stats)
         state["recent_utterances"].append(utterance)
         logged_text = f"{utterance}\n{CANCELLED_LOG_MARKER}" if cut else utterance
-        await record_log(memory.BACKGROUND_EVENT_USER, logged_text, emotion_res)
+        await record_log(memory.BACKGROUND_EVENT_USER, logged_text, emotion_res, ws=websocket)
 
     except Exception as e:
         logger.exception(f"⚠️ Observe Error: {e}")

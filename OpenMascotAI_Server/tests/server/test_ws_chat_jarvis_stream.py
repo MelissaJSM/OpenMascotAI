@@ -65,9 +65,11 @@ def env(monkeypatch):
                         lambda *a, **k: [{"role": "system", "content": "sys"},
                                          {"role": "user", "content": a[0]}])
     logged = []
+    logged_ws = []
 
-    async def fake_record_log(user, assistant, emotion, user_time=None, assistant_time=None):
+    async def fake_record_log(user, assistant, emotion, user_time=None, assistant_time=None, ws=None):
         logged.append((user, assistant, emotion))
+        logged_ws.append(ws)
 
     monkeypatch.setattr(chat, "record_log", fake_record_log)
 
@@ -95,7 +97,7 @@ def env(monkeypatch):
             yield item
 
     monkeypatch.setattr(chat.llm_handler, "stream_jarvis_turn", fake_stream_jarvis_turn)
-    return SimpleNamespace(turns=turns, logged=logged, seen=seen, measured=measured)
+    return SimpleNamespace(turns=turns, logged=logged, logged_ws=logged_ws, seen=seen, measured=measured)
 
 
 def _run(ws, data, conn_key="c1", during=None):
@@ -138,6 +140,7 @@ def test_say_then_tool_then_final_same_turn(env):
     end = ws.frames("chat_end")[0]
     assert end["segments"] == 2 and end["error"] == ""
     assert "launch_app" in env.logged[0][1]              # 도구 요약 줄이 로그에 붙는다
+    assert env.logged_ws == [ws]                         # log_added 푸시용 연결 전달(2026-09-11)
 
 
 def test_no_content_tool_keeps_default_say(env):

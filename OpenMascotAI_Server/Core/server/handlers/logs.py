@@ -19,6 +19,9 @@ logger = logging.getLogger("server.handlers")
 #   log_delete     → {op:"log_delete_result", request_id, ok}
 #   log_delete_all → {op:"log_delete_all_result", request_id, ok}
 # request_id는 요청-응답 짝짓기용 문자열 에코(없으면 빈 문자열), 최상위 필드.
+# 푸시(요청 없음, 2026-09-11): 로그 1행 기록 직후 그 연결에
+#   log_added      → {op:"log_added", log:{id,user,assistant,emotion,userTime,assistantTime}}
+#   (common.record_log — log는 log_query_result.logs[] 원소와 같은 모양)
 # DB 실패 시에도 반드시 응답을 보낸다 (클라이언트 대기 방지) — query는 logs:[],
 # delete류는 ok:false + 경고 로그.
 # ─────────────────────────────────────────────────────────────────

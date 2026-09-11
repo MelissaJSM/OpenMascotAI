@@ -133,6 +133,24 @@ namespace OpenMascotAI.GUI
             return rowRt.gameObject;
         }
 
+        /// <summary>빈 화면 안내 행(서버 연결 대기·저장된 대화 없음 — 2026-09-11). 가운데 정렬 보조 텍스트 한 줄,
+        /// 부모 VLG(childControlHeight)에 LayoutElement로 높이를 공급한다. LogID가 없어 우클릭·삭제 대상이 아니다.</summary>
+        public static GameObject BuildHint(Transform parent, string text, TMP_FontAsset refFont)
+        {
+            var rt = NewRect("EmptyHint", parent);
+            var le = rt.gameObject.AddComponent<LayoutElement>();
+            le.preferredHeight = 48f;
+            var tmp = rt.gameObject.AddComponent<TextMeshProUGUI>();
+            if (refFont != null) tmp.font = refFont;
+            tmp.text = text ?? "";
+            tmp.fontSize = UiTheme.FontSmall;
+            tmp.color = UiTheme.TextSecondary;
+            tmp.alignment = TextAlignmentOptions.Center;
+            tmp.textWrappingMode = TextWrappingModes.Normal;
+            tmp.raycastTarget = false;
+            return rt.gameObject;
+        }
+
         static RectTransform NewRect(string name, Transform parent)
         {
             var go = new GameObject(name, typeof(RectTransform));

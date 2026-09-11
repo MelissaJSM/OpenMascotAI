@@ -31,12 +31,14 @@ def env(monkeypatch):
     monkeypatch.setattr(handlers.notification, "store_wav", lambda b, h: ("n.wav", "http://x/n.wav"))
     monkeypatch.setattr(handlers.notification, "analyze_emotion", lambda t: "Neutral")
     logged = []
+    logged_ws = []
 
     async def fake_log(*a, **k):
         logged.append(a)
+        logged_ws.append(k.get("ws"))
 
     monkeypatch.setattr(handlers.notification, "record_log", fake_log)
-    return SimpleNamespace(tts=tts, logged=logged)
+    return SimpleNamespace(tts=tts, logged=logged, logged_ws=logged_ws)
 
 
 def test_cancelled_llm_sends_superseded(env, monkeypatch):
@@ -72,6 +74,7 @@ def test_normal_path_speaks(env, monkeypatch):
     asyncio.run(handlers.handle_notification(ws, "c1", {"app_name": "A", "content": "x"}, conn_key="c1:k"))
     assert ws.sent[0]["should_speak"] is True and ws.sent[0]["audio_filename"] == "n.wav"
     assert env.tts == ["새 메시지네요!"] and len(env.logged) == 1
+    assert env.logged_ws == [ws]        # log_added 푸시용 연결 전달(2026-09-11)
 
 
 def test_without_conn_key_still_speaks(env, monkeypatch):

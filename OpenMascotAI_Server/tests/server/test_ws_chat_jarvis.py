@@ -66,9 +66,11 @@ def env(monkeypatch):
     monkeypatch.setattr(chat.llm_prompts, "build_jarvis_chat_messages",
                         lambda *a, **k: [{"role": "system", "content": "sys"}, {"role": "user", "content": a[0]}])
     logged = []
+    logged_ws = []
 
-    async def fake_record_log(user, assistant, emotion, user_time=None, assistant_time=None):
+    async def fake_record_log(user, assistant, emotion, user_time=None, assistant_time=None, ws=None):
         logged.append((user, assistant, emotion))
+        logged_ws.append(ws)
 
     monkeypatch.setattr(chat, "record_log", fake_record_log)
 
@@ -95,7 +97,7 @@ def env(monkeypatch):
     legacy = []
     monkeypatch.setattr(chat, "generate_llm_response", lambda **kw: legacy.append(kw) or "legacy reply")
     return SimpleNamespace(replies=replies, seen=seen_messages, paths=seen_paths,
-                           use_lora=seen_use_lora, logged=logged, legacy=legacy,
+                           use_lora=seen_use_lora, logged=logged, logged_ws=logged_ws, legacy=legacy,
                            measured=seen_measured)
 
 
@@ -147,6 +149,7 @@ def test_jarvis_disabled_flag_uses_legacy_path(env):
     assert env.legacy and env.seen == []
     assert ws.sent[-1]["op"] == "chat_result" and ws.sent[-1]["llm_response"] == "legacy reply"
     assert env.logged == [("안녕", "legacy reply", "Neutral")]
+    assert env.logged_ws == [ws]        # log_added 푸시용 연결 전달(2026-09-11)
 
 
 # ── 기본 왕복 ────────────────────────────────────────────────────

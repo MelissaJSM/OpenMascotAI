@@ -180,24 +180,9 @@ namespace OpenMascotAI.GUI
                 // 설정창은 그대로 둔다 — 각자 독립된 창이라 동시에 열린다.
                 _settingController.PauseVoiceForWindow();
 
-                // 로그 데이터 불러오기 및 UI 생성 (서버 WS RPC — 응답은 메인 스레드 콜백)
-                DeleteAllprefabs();
-                _mySQLManager.InQuiryLogData(0, 0, list =>
-                {
-                    // 응답 도착 전에 패널이 닫혔으면 무시
-                    if (!_logsOpen) return;
-
-                    _lastLogData = list;
-                    if (list is { Count: > 0 })
-                    {
-                        if (_createPrefabsCoroutine != null) StopCoroutine(_createPrefabsCoroutine);
-                        _createPrefabsCoroutine = StartCoroutine(CreatePrefabsRoutine(list));
-                    }
-                    else
-                    {
-                        DebugLog.Verbose("불러올 로그 데이터가 없습니다.");
-                    }
-                });
+                // 로그 데이터 불러오기 및 UI 생성 (서버 WS RPC — 응답은 메인 스레드 콜백).
+                // 열어 둔 뒤의 갱신은 LogController.Live(재연결 재조회·log_added 푸시)가 맡는다.
+                LoadFromServer();
 
                 // 로그 버튼 비활성화 (중복 클릭 방지) - 토글 기능을 위해 제거
                 // if (_settingController.MainUiButtons.Count > (int)UISettingEnums.MainUiButtonEnum.LogsButton)
@@ -213,6 +198,8 @@ namespace OpenMascotAI.GUI
 
                 ContextMenu.Close(); // 떠 있던 컨텍스트 메뉴 정리 (창 없는 메뉴 잔존 방지)
                 DeleteAllprefabs();
+                _lastLogData = null;
+                _pendingAppends.Clear();
                 _settingController.ResumeVoiceIfNoWindowLeft(); // 설정창이 남아 있으면 멈춘 채로
                 
                 // if (_settingController.MainUiButtons.Count > (int)UISettingEnums.MainUiButtonEnum.LogsButton)

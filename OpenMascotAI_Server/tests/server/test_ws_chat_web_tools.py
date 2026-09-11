@@ -66,7 +66,7 @@ def env(monkeypatch):
                                          {"role": "user", "content": a[0]}])
     logged = []
 
-    async def fake_record_log(user, assistant, emotion, user_time=None, assistant_time=None):
+    async def fake_record_log(user, assistant, emotion, user_time=None, assistant_time=None, ws=None):
         logged.append((user, assistant, emotion))
 
     monkeypatch.setattr(chat, "record_log", fake_record_log)

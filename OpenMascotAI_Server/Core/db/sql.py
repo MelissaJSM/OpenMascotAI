@@ -235,6 +235,27 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin):
         finally:
             self.close()
 
+    def get_log(self, log_id):
+        """로그 1행을 클라이언트 LogData 모양(query_logs 원소와 동일)으로 돌려준다. 없으면 None.
+        record_log가 insert 직후 log_added 푸시 페이로드로 쓴다(2026-09-11)."""
+        cur = self._cursor()
+        if cur is None:
+            return None
+        try:
+            cur.execute(
+                "SELECT id, user, assistant, emotion, userTime, assistantTime FROM logs "
+                "WHERE id = ?",
+                (int(log_id),),
+            )
+            row = cur.fetchone()
+            cur.close()
+            return dict(row) if row is not None else None
+        except sqlite3.Error as e:
+            print(f"❌ 로그 단건 조회 실패: {e}")
+            return None
+        finally:
+            self.close()
+
     def query_logs(self, limit=0, offset=0):
         """클라이언트 로그 패널용 조회 — 최신순(userTime DESC, id DESC).
 

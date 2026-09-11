@@ -55,6 +55,14 @@ namespace OpenMascotAI.Server
                     ResolvePending(json);
                     break;
 
+                // 로그 기록 푸시 — 열려 있는 로그창에 한 건 추가 (2026-09-11 실시간 갱신)
+                case "log_added":
+                    {
+                        var msg = JsonUtility.FromJson<LogAddedMsg>(json);
+                        _main.Enqueue(() => OpenMascotAI.GUI.GameManager.Instance?.LogController?.AppendLog(msg?.log));
+                        break;
+                    }
+
                 case "tool_request":
                     {
                         var req = JsonUtility.FromJson<OpenMascotAI.Jarvis.ToolRequestMsg>(json);

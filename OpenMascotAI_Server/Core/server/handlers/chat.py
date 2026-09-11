@@ -248,7 +248,7 @@ async def _finalize_chat(websocket: WebSocket, data: dict, text: str, reply_text
     # 추출 대상 범위(워터마크 이후)에 포함된다. userTime은 클라이언트가 보낸
     # 시각이 있으면 그대로, 없으면 수신(기록) 시각.
     logged_text = f"{reply_text}\n{extra_log_line}" if extra_log_line else reply_text
-    await record_log(text, logged_text, emo_res, user_time=data.get("user_time"))
+    await record_log(text, logged_text, emo_res, user_time=data.get("user_time"), ws=websocket)
 
     # 워터마크 이후 새 대화가 쌓였으면 백그라운드에서 사실 기억 추출
     _start_memory_worker()
@@ -357,7 +357,7 @@ async def _handle_chat_streaming(websocket: WebSocket, data: dict, text: str, co
         # (2026-09-01 제보: 부분 로그가 잘림 버그로 보임). 프롬프트 히스토리에서는
         # memory.strip_tool_summary가 걷어낸다 — [도구] 줄과 동일 취급.
         logged_text = f"{full_text}\n{CANCELLED_LOG_MARKER}" if was_cancelled else full_text
-        await record_log(text, logged_text, final_emo, user_time=data.get("user_time"))
+        await record_log(text, logged_text, final_emo, user_time=data.get("user_time"), ws=websocket)
         _start_memory_worker()
 
 
@@ -1013,5 +1013,5 @@ async def _run_jarvis_chat_streaming(websocket: WebSocket, data: dict, conn_key:
         logged_text = f"{full_text}\n{summary_line}" if summary_line else full_text
         if was_cancelled:
             logged_text = f"{logged_text}\n{CANCELLED_LOG_MARKER}"   # 일반 경로와 동일한 중단 표식
-        await record_log(text, logged_text, final_emo, user_time=data.get("user_time"))
+        await record_log(text, logged_text, final_emo, user_time=data.get("user_time"), ws=websocket)
         _start_memory_worker()

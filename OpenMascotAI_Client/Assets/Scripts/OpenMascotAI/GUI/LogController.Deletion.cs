@@ -1,4 +1,5 @@
 using UnityEngine;
+using OpenMascotAI.Server.Protocol;
 
 namespace OpenMascotAI.GUI
 {
@@ -26,6 +27,10 @@ namespace OpenMascotAI.GUI
                 if (ok)
                 {
                     Destroy(target);
+                    // 받아둔 목록에서도 제거 — '대화만 보기' 재그리기·log_added 중복 판정 기준이라 남겨 두면 되살아난다
+                    _lastLogData?.RemoveAll(l => l.id == logID);
+                    if (_lastLogData != null)
+                        ShowEmptyHint(LogLiveView.EmptyHint(IsServerConnected(), _lastLogData.Count));
                 }
                 else
                 {
@@ -51,6 +56,8 @@ namespace OpenMascotAI.GUI
                 if (ok)
                 {
                     DeleteAllprefabs();
+                    _lastLogData?.Clear();
+                    ShowEmptyHint(LogLiveView.EmptyHint(IsServerConnected(), 0));
                 }
                 else
                 {
@@ -71,6 +78,7 @@ namespace OpenMascotAI.GUI
                 _createPrefabsCoroutine = null;
             }
 
+            _emptyHint = null;   // 안내 행도 chatContainer 자식이라 아래에서 함께 지워진다
             if (chatContainer == null) return;
 
             foreach (Transform child in chatContainer)

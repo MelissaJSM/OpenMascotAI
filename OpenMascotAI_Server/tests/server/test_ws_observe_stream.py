@@ -85,9 +85,11 @@ def env(tmp_path, monkeypatch):
 
     monkeypatch.setattr(handlers.observe, "stream_plain_response", fake_stream)
     logged = []
+    logged_ws = []
 
     async def fake_log(*a, **k):
         logged.append(a)
+        logged_ws.append(k.get("ws"))
 
     monkeypatch.setattr(handlers.observe, "record_log", fake_log)
 
@@ -95,7 +97,7 @@ def env(tmp_path, monkeypatch):
     Image.new("RGB", (320, 200), (255, 255, 255)).save(img_path, "JPEG")
     state = _fresh_state()
     handlers.client_states["c1"] = state
-    yield SimpleNamespace(image_id="frame.jpg", pieces=pieces, logged=logged, state=state, speak=speak_kwargs)
+    yield SimpleNamespace(image_id="frame.jpg", pieces=pieces, logged=logged, logged_ws=logged_ws, state=state, speak=speak_kwargs)
     bg_sessions.cancel(CONN)
     handlers.client_states.clear()
     timeline_store.clear()
@@ -125,6 +127,7 @@ def test_spoken_streams_segments_and_records(env, caplog):
     assert list(env.state["recent_utterances"]) == ["오, 코드 짜시네요! 재밌어 보여요."]
     assert env.state["speak_stats"] == {"asked": 1, "declined": 0, "spoken": 1}
     assert env.logged == [(handlers.observe.memory.BACKGROUND_EVENT_USER, "오, 코드 짜시네요! 재밌어 보여요.", "happy")]
+    assert env.logged_ws == [ws]        # log_added 푸시용 연결 전달(2026-09-11)
     assert "speak=spoken(2)" in caplog.text
     # 소요 로그: speak_llm은 첫 세그먼트까지(값 있음), stream은 전체 소요(§3-6)
     spoken_line = next(ln for ln in caplog.text.splitlines() if "speak=spoken(2)" in ln)

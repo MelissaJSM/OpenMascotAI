@@ -56,12 +56,14 @@ def env(monkeypatch, tmp_path):
     monkeypatch.setattr(handlers.notification, "generate_llm_response",
                         lambda **kw: pytest.fail("streaming path must not call generate_llm_response"))
     logged = []
+    logged_ws = []
 
     async def fake_log(*a, **k):
         logged.append(a)
+        logged_ws.append(k.get("ws"))
 
     monkeypatch.setattr(handlers.notification, "record_log", fake_log)
-    yield SimpleNamespace(pieces=pieces, logged=logged, seen=seen, tmp=tmp_path)
+    yield SimpleNamespace(pieces=pieces, logged=logged, logged_ws=logged_ws, seen=seen, tmp=tmp_path)
     bg_sessions.cancel(CONN)
 
 
@@ -90,6 +92,7 @@ def test_streams_segments_with_cleanup_and_records(env):
     assert end["source"] == "notification" and end["segments"] == 2 and end["error"] == ""
     assert ws.frames("notification_result") == []
     assert env.logged == [(handlers.notification.memory.BACKGROUND_EVENT_USER, "새 메시지네요! 확인해 보세요.", "happy")]
+    assert env.logged_ws == [ws]        # log_added 푸시용 연결 전달(2026-09-11)
     assert env.seen["id_slot"] == handlers.notification.SLOT_MISC
     assert env.seen["max_response_tokens"] == server_config.LLM.NOTIFY_MAX_TOKENS
     assert "KakaoTalk" in env.seen["messages"][-1]["content"]

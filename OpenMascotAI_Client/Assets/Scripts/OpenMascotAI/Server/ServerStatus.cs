@@ -369,6 +369,12 @@ namespace OpenMascotAI.Server
     [Serializable] public class LogQueryResult { public string op; public string request_id; public List<LogData> logs; }
 
     /// <summary>
+    /// 서버가 로그 1행을 기록한 직후 밀어 주는 푸시(2026-09-11, record_log). log는 LogData 6필드와 1:1 —
+    /// 로그창이 열려 있으면 그 한 건만 붙인다(LogController.AppendLog).
+    /// </summary>
+    [Serializable] public class LogAddedMsg { public string op; public LogData log; }
+
+    /// <summary>
     /// 로그 삭제/전체 삭제 응답입니다. (request_id는 최상위)
     /// </summary>
     [Serializable] public class LogOpResult { public string op; public string request_id; public bool ok; }

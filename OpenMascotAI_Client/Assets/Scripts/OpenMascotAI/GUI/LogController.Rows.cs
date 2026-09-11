@@ -96,10 +96,11 @@ namespace OpenMascotAI.GUI
             {
                 yield return null; 
                 Canvas.ForceUpdateCanvases();
-                scrollRect.verticalNormalizedPosition = 0f; 
+                scrollRect.verticalNormalizedPosition = 0f;
             }
-            
+
             _createPrefabsCoroutine = null;
+            FlushPendingAppends();   // 생성 중 도착한 log_added 푸시를 이어 붙인다 (LogController.Live)
         }
 
         /// <summary>
@@ -155,6 +156,7 @@ namespace OpenMascotAI.GUI
             if (_createPrefabsCoroutine != null) { StopCoroutine(_createPrefabsCoroutine); _createPrefabsCoroutine = null; }
             ContextMenu.Close();   // 사라질 행을 가리키던 메뉴 정리
             DeleteAllprefabs();
+            ShowEmptyHint(LogLiveView.EmptyHint(IsServerConnected(), _lastLogData.Count));
             if (_lastLogData.Count > 0)
                 _createPrefabsCoroutine = StartCoroutine(CreatePrefabsRoutine(_lastLogData));
         }

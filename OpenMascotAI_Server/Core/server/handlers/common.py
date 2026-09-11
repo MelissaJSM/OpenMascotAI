@@ -45,20 +45,38 @@ async def send_bg_superseded(ws: WebSocket, op: str):
         pass
 
 
+def _insert_and_fetch_log(user, assistant, emotion, user_time, assistant_time):
+    """스레드에서 insert → 저장된 행 재조회(서버가 채운 시각 포함). 실패 시 None."""
+    db = DatabaseManager()
+    log_id = db.insert_log(user, assistant, emotion, user_time, assistant_time)
+    if log_id is None:
+        return None
+    return db.get_log(log_id)
+
+
 async def record_log(user: str, assistant: str, emotion: str,
-                     user_time=None, assistant_time=None):
+                     user_time=None, assistant_time=None, ws: WebSocket = None):
     """대화 로그 1행을 DB에 기록한다 (기존 Unity 클라이언트의 INSERT 이관).
 
-    기록 실패는 응답 전송을 막지 않아야 하므로 예외를 여기서 전부 삼키고
+    ws가 있으면 저장된 행 그대로를 {op:"log_added", log:{...}}로 그 연결에 밀어
+    클라 로그창이 열려 있을 때 즉시 붙이게 한다(2026-09-11). log는 log_query_result의
+    logs[] 원소와 같은 모양(LogData).
+
+    기록·푸시 실패는 응답 전송을 막지 않아야 하므로 예외를 여기서 전부 삼키고
     경고만 남긴다. DB 호출은 스레드로 — 이벤트 루프를 블로킹하지 않는다.
     """
+    row = None
     try:
-        await asyncio.to_thread(
-            DatabaseManager().insert_log, user, assistant, emotion,
-            user_time, assistant_time,
-        )
+        row = await asyncio.to_thread(
+            _insert_and_fetch_log, user, assistant, emotion, user_time, assistant_time)
     except Exception as e:
         logger.warning(f"⚠️ 대화 로그 기록 실패 (응답 전송에는 영향 없음): {e}")
+    if ws is None or row is None:
+        return
+    try:
+        await ws.send_json({"op": "log_added", "log": row})
+    except Exception as e:
+        logger.debug(f"log_added 푸시 실패(연결 종료 등) — 기록은 완료: {e}")
 
 
 def cleanup_temp_images(paths: list):

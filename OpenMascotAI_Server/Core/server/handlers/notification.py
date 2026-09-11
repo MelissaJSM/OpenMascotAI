@@ -125,7 +125,7 @@ async def handle_notification(websocket: WebSocket, client_id: str, data: dict, 
             logger.info(f"🔔 Notification[{client_id}] App: {app_name} -> Msg: {outcome.full_text} "
                         f"({len(outcome.emitted)} seg{', cut' if cut else ''})")
             logged_text = f"{outcome.full_text}\n{CANCELLED_LOG_MARKER}" if cut else outcome.full_text
-            await record_log(memory.BACKGROUND_EVENT_USER, logged_text, outcome.final_emo)
+            await record_log(memory.BACKGROUND_EVENT_USER, logged_text, outcome.final_emo, ws=websocket)
             return
 
         try:
@@ -160,7 +160,7 @@ async def handle_notification(websocket: WebSocket, client_id: str, data: dict, 
 
         # 발화(메시지 생성)한 경우에만 백그라운드 이벤트로 기록
         if message:
-            await record_log(memory.BACKGROUND_EVENT_USER, message, emo_out)
+            await record_log(memory.BACKGROUND_EVENT_USER, message, emo_out, ws=websocket)
 
     except Exception as e:
         logger.warning(f"⚠️ Notification Handling Failed: {e}")

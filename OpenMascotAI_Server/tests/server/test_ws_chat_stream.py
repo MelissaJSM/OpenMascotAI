@@ -60,9 +60,11 @@ def env(monkeypatch):
     monkeypatch.setattr(segment_stream, "store_wav", fake_store)
 
     logged = []
+    logged_ws = []
 
-    async def fake_record_log(user, assistant, emotion, user_time=None, assistant_time=None):
+    async def fake_record_log(user, assistant, emotion, user_time=None, assistant_time=None, ws=None):
         logged.append((user, assistant, emotion))
+        logged_ws.append(ws)
 
     monkeypatch.setattr(chat, "record_log", fake_record_log)
 
@@ -91,7 +93,7 @@ def env(monkeypatch):
     monkeypatch.setattr(chat, "generate_llm_response",
                         lambda **kw: legacy.append(kw) or "legacy reply")
     return SimpleNamespace(pieces=pieces, emotions=emotions, tts=tts_calls,
-                           logged=logged, legacy=legacy, inputs=inputs)
+                           logged=logged, logged_ws=logged_ws, legacy=legacy, inputs=inputs)
 
 
 def _run(ws, data, conn_key="c1", during=None):
@@ -124,6 +126,7 @@ def test_segments_in_order_with_fixed_emotion(env):
     assert "첫 문장입니다!" in end["llm_response"]
     # 로그는 전문 + 최종 감정
     assert env.logged[0][2] == "sad"
+    assert env.logged_ws == [ws]        # log_added 푸시용 연결 전달(2026-09-11)
     # 감정 분석은 정확히 2회: 첫 문장, 전문
     assert env.emotions[0] == "첫 문장입니다!"
     assert len(env.emotions) == 2

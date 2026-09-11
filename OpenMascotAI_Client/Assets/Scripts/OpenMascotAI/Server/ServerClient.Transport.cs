@@ -88,6 +88,8 @@ namespace OpenMascotAI.Server
                         if (newlyMismatched)   // 재연결마다 헬스체크가 다시 돌아도 경고는 불일치로 바뀔 때 한 번만
                             Debug.LogWarning($"[Version] 서버 {RuntimeState.ServerVersion} ≠ 클라 {Application.version} — 서버 업데이트 권장");
                         SetConnectedStatus();   // 이미 "정상"으로 칠해진 상태 줄에 꼬리를 반영
+                        // 로그창을 열어 둔 채 서버가 (재)기동됐으면 목록을 다시 받는다 (2026-09-11 실시간 갱신)
+                        GameManager.Instance?.LogController?.ReloadIfOpen();
 
                         // 1단계: 먼저 gemma3 (또는 gemma-3) 모델인지 확인합니다.
                         if (Regex.IsMatch(healthData.model_name, "gemma-?3", RegexOptions.IgnoreCase))
