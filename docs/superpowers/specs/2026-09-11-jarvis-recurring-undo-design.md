@@ -22,7 +22,7 @@ LoRA 재학습은 하지 않는다 — 6개가 다 끝난 뒤 배터리에 신�
 |---|---|---|
 | `set_alarm` | `repeat` 선택 인자 추가 | `repeat: none\|daily\|weekdays\|weekly` (enum, 기본 none) |
 | `add_reminder` | `repeat` 선택 인자 추가, 설명에 "repeat=daily/weekdays/weekly for recurring" | 위와 같음 |
-| `start_pomodoro` (신규, timer) | "Start a pomodoro: focus/break cycles, the character announces each switch. Cancel with cancel_timer('포모도로')" | `work_min` 1~180 기본 25, `break_min` 1~60 기본 5, `cycles` 1~12 기본 4 |
+| `start_pomodoro` (신규, timer) | "Start a pomodoro (focus/break cycles, each switch announced); cancel via cancel_timer('포모도로')" | `work_min` 1~180 기본 25, `break_min` 1~60 기본 5, `cycles` 1~12 기본 4 |
 
 셋 다 risk 없음(safe). 카테고리 `timer`.
 
@@ -62,8 +62,8 @@ LoRA 재학습은 하지 않는다 — 6개가 다 끝난 뒤 배터리에 신�
 ### 3.2 도구(서버 카탈로그, 카테고리 `self`, risk 없음)
 | 도구 | 설명 | 인자 |
 |---|---|---|
-| `undo_last` | "Undo the most recent reversible action(s) the assistant did this session: file rename/move/copy/write/recycle, wallpaper, theme, volume, mute, brightness" | `steps` 1~5 기본 1 |
-| `list_undo` | "List recent reversible actions that undo_last can revert" | 없음 |
+| `undo_last` | "Undo the last reversible action(s) this session (file ops, wallpaper, theme, volume, brightness)" — 120자 상한·토큰 예산 때문에 축약 | `steps` 1~5 기본 1 |
+| `list_undo` | "List actions undo_last can revert" | 없음 |
 
 - `undo_last`: 저널에서 최신부터 `steps`개를 꺼내 순서대로 `Revert`를 실행한다. 하나가 실패하면 거기서 멈추고 성공한 것·실패한 것을 한 줄씩 보고한다. 자기 자신은 저널에 넣지 않는다(`Undo == null`). 저널이 비어 있으면 `Failure("nothing_to_undo", "되돌릴 작업이 없어요")`.
 - `list_undo`: `[1] 14:02 이름 변경: a.txt → b.txt` 형식, 최신이 위. 비어 있으면 `(되돌릴 작업이 없어요)`.
@@ -91,7 +91,7 @@ LoRA 재학습은 하지 않는다 — 6개가 다 끝난 뒤 배터리에 신�
 
 ### 3.4 휴지통 복원
 Explorer의 `$I`/`$R` 쌍을 직접 다룬다 — COM 동사 이름은 로캘마다 다르고 PowerShell 왕복이 필요하기 때문.
-- 휴지통 폴더: `<드라이브>:\$Recycle.Bin\<현재 사용자 SID>` (`WindowsIdentity.GetCurrent().User`).
+- 휴지통 폴더: `<드라이브>:\$Recycle.Bin\<SID>` — 읽을 수 있는 SID 폴더를 전부 훑는다(남의 폴더는 접근 거부라 자연히 건너뜀; `WindowsIdentity` 의존을 피함). `%TEMP%`처럼 8.3 짧은 경로는 `Win32.LongPath`로 긴 이름으로 맞춰 비교한다.
 - `$I*` 파일 형식: 8바이트 버전(1 또는 2), 8바이트 크기, 8바이트 FILETIME, 그 다음 원래 경로(UTF‑16). 버전 2는 4바이트 글자 수 + 경로, 버전 1은 고정 520자(널 종료).
 - 복원 = 원래 경로가 일치하는 `$I`를 찾아 짝 `$R`(같은 접미사)을 원래 경로로 `File.Move`/`Directory.Move`, 성공 시 `$I` 삭제. 파싱은 `RecycleBinIndex.TryParse(byte[], out path)`로 분리해 단위 테스트한다.
 - 못 찾으면 `undo_stale`. 드라이브가 휴지통을 지원하지 않는 경우(네트워크·이동식)도 같은 실패.
