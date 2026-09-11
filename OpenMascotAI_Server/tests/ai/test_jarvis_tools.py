@@ -220,7 +220,7 @@ def test_full_catalog_token_budget_heuristic():
     (약 70개·≤12단어) 대비 커진 상태를 반영한 값이다(2026-08-22 측정 7274 → 2026-08-24
     search_in_files 추가로 7547 → 2026-08-25 web_search·read_webpage 추가로 7786 →
     2026-08-28 register_alias 추가로 7947 → 2026-09-11 repeat 인자·start_pomodoro·undo_last·list_undo 추가로
-    8440 + 여유분).
+    8366 + 여유분).
     슬롯 컨텍스트 12288(2026-08-27 상향, 이전 10240) 중 도구 선언이 차지하는 몫이라, 더 늘릴 때는
     실측(부록 A: gemma-4 실제 4,630 토큰으로 휴리스틱이 1.53배 과대추정 / 부록 C: Qwen3.8 실제
     6,533 토큰으로 1.16배)과 오호출률을 함께 확인할 것."""

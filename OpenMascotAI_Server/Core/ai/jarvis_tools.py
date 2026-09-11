@@ -160,7 +160,7 @@ def _write_risk(args: dict) -> Optional[str]:
 
 
 LEVEL = _i("0-100", 0, 100)
-REPEAT = _s("none|daily|weekdays|weekly (default none) — recurring alarm/reminder", enum=["none", "daily", "weekdays", "weekly"])
+REPEAT = _s("none|daily|weekdays|weekly", enum=["none", "daily", "weekdays", "weekly"])
 PATH = _s("file or folder path; ~, %ENV%, desktop-relative allowed")
 TITLE = _s("window title substring (case-insensitive)")
 
@@ -294,12 +294,12 @@ CATALOG: List[ToolSpec] = [
     # ── 4.10 timer ────────────────────────────────────────────────────────────
     ToolSpec("set_timer", "timer", "Start a countdown; the character announces when it ends",
              {"seconds": _i("", 1, 86400), "label": _s()}, ("seconds",)),
-    ToolSpec("set_alarm", "timer", "Set an alarm at HH:MM today/tomorrow; repeat=daily/weekdays/weekly for recurring",
+    ToolSpec("set_alarm", "timer", "Set an alarm at HH:MM today/tomorrow; repeat for recurring",
              {"time": _s("HH:MM"), "label": _s(), "repeat": REPEAT}, ("time",)),
-    ToolSpec("add_reminder", "timer", "Remind at a date-time (persists across restarts); repeat=daily/weekdays/weekly for recurring",
+    ToolSpec("add_reminder", "timer", "Remind at a date-time (persists across restarts); repeat for recurring",
              {"datetime": _s("YYYY-MM-DD HH:MM"), "text": _s(), "repeat": REPEAT}, ("datetime", "text")),
     ToolSpec("start_pomodoro", "timer",
-             "Start a pomodoro: focus/break cycles, the character announces each switch. Cancel with cancel_timer('포모도로')",
+             "Start a pomodoro (focus/break cycles, each switch announced); cancel via cancel_timer('포모도로')",
              {"work_min": _i("default 25", 1, 180), "break_min": _i("default 5", 1, 60), "cycles": _i("default 4", 1, 12)}),
     ToolSpec("list_timers", "timer", "List active timers, alarms, reminders"),
     ToolSpec("cancel_timer", "timer", "Cancel a timer/alarm/reminder by id or label", {"id_or_label": _s()}, ("id_or_label",)),
@@ -332,9 +332,9 @@ CATALOG: List[ToolSpec] = [
              ("action",), dynamic_risk=_mascot_risk),
     ToolSpec("mascot_status", "self", "Observe mode, TTS, character, server connection status"),
     ToolSpec("undo_last", "self",
-             "Undo the last reversible action(s) of this session: file rename/move/copy/write/recycle, wallpaper, theme, volume",
+             "Undo the last reversible action(s) this session (file ops, wallpaper, theme, volume, brightness)",
              {"steps": _i("default 1", 1, 5)}),
-    ToolSpec("list_undo", "self", "List recent reversible actions that undo_last can revert"),
+    ToolSpec("list_undo", "self", "List actions undo_last can revert"),
     # ── 4.15 network ──────────────────────────────────────────────────────────
     ToolSpec("get_network_status", "network", "Connection type, SSID, IP, internet reachability"),
     ToolSpec("toggle_wifi", "network", "Turn Wi-Fi on/off", {"on": _b()}, ("on",), risk_group="power"),

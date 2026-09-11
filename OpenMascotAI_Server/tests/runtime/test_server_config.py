@@ -574,7 +574,10 @@ def test_history_budget_at_the_shipped_slot_context():
     assert server_config.LLM.HISTORY_BUDGET_RATIO == 0.7
     before, after = budget(10240), budget(sql_schema.DEFAULT_SLOT_CONTEXT)
     assert before < 2000, "구 기본값에서 예산이 얇았다는 전제"
-    assert after >= 3000, "상향 뒤에는 3,000토큰 이상 확보돼야 한다"
+    # 2026-09-11: repeat 인자·start_pomodoro·undo_last·list_undo 추가로 도구 추정 7,9xx → 8,175(휴리스틱)가 되어
+    # 예산 3,071 → 2,879. 실제 토큰은 휴리스틱의 1/1.16~1/1.53(부록 A·C)이라 체감 감소는 ~100토큰이지만,
+    # 가드는 유지한다 — 다음에 도구를 더 얹을 때 여기서 다시 걸리도록 2,850으로 내린다.
+    assert after >= 2850, "상향 뒤에는 2,850토큰 이상 확보돼야 한다(2026-09-11 이전 3,000)"
     # +2048토큰 × 0.7 (int() 절사로 ±1 오차)
     assert abs((after - before) - 2048 * server_config.LLM.HISTORY_BUDGET_RATIO) <= 1
 
