@@ -101,6 +101,8 @@ export function html() {
 const PRESET_NOTES = {
   openai: "gpt-5.6 계열은 도구 호출에 reasoning_effort:none이 자동으로 붙고, gpt-6 계열은 자동으로 \"OpenAI (gpt-6 이상)\" 방식으로 전환합니다.",
   openai_responses: "gpt-6 이상 모델용(OpenAI Responses API). 키는 OpenAI와 공유하고, 모델 목록도 같습니다.",
+  xai: "xAI의 Grok(api.x.ai). 키는 console.x.ai에서 발급합니다. Groq(groq.com)와는 다른 서비스입니다.",
+  groq: "Groq(groq.com)의 고속 추론 서비스 — xAI의 Grok과는 다른 서비스입니다.",
   anthropic: "추천: Claude Haiku 4.5(빠름)·Sonnet 5(균형). 키는 platform.claude.com에서 발급합니다. 응답 깊이는 자비스 medium·나머지 low입니다.",
 };
 const ANTHROPIC_SAMPLING_NOTE = "Claude는 temperature·top_p를 받지 않습니다(응답 깊이는 자동: 자비스 medium·나머지 low).";

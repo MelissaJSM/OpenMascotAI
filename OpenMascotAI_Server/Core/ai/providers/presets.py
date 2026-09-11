@@ -9,11 +9,12 @@ PRESETS = {
     "openai_responses": {"label": "OpenAI (gpt-6 이상)", "base_url": "https://api.openai.com/v1",  "kind": "responses", "key_preset": "openai"},
     "anthropic":        {"label": "Anthropic (Claude)",     "base_url": "https://api.anthropic.com",  "kind": "anthropic", "key_preset": "anthropic"},
     "gemini":           {"label": "Google Gemini",          "base_url": "https://generativelanguage.googleapis.com/v1beta/openai", "kind": "chat", "key_preset": "gemini"},
+    "xai":              {"label": "xAI (Grok)",             "base_url": "https://api.x.ai/v1",        "kind": "chat",      "key_preset": "xai"},
     "openrouter":       {"label": "OpenRouter",             "base_url": "https://openrouter.ai/api/v1", "kind": "chat",    "key_preset": "openrouter"},
     "groq":             {"label": "Groq",                   "base_url": "https://api.groq.com/openai/v1", "kind": "chat",  "key_preset": "groq"},
     "custom":           {"label": "사용자 정의",              "base_url": "",                           "kind": "chat",      "key_preset": "custom"},
 }
-_ORDER = ("openai", "openai_responses", "anthropic", "gemini", "openrouter", "groq", "custom")
+_ORDER = ("openai", "openai_responses", "anthropic", "gemini", "xai", "openrouter", "groq", "custom")
 ORDER = _ORDER   # 공개 별칭(server_config 등 외부 소비자용) — _ORDER는 기존 테스트 호환을 위해 유지
 
 
