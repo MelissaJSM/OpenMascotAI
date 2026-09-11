@@ -329,3 +329,41 @@ def test_dotted_param_matches_top_level_name():
     retry = p.retry_payload(err, first)
     assert retry is not None and "stream_options" not in retry
     assert p._no_stream_options is True and p._reasoning_profile is False
+
+
+# ── Gemini thought_signature(도구 호출 되먹임) ─────────────────────────────────────────────────
+
+def _msgs_with_tool_calls(extra=None):
+    tc = {"id": "c1", "type": "function", "function": {"name": "open_site", "arguments": "{}"}}
+    if extra is not None:
+        tc["extra_content"] = extra
+    return [{"role": "user", "content": "유튜브"},
+            {"role": "assistant", "content": "", "tool_calls": [tc]},
+            {"role": "tool", "tool_call_id": "c1", "content": "{}"}]
+
+
+def test_gemini_keeps_tool_call_extra_content_but_others_strip_it():
+    sig = {"google": {"thought_signature": "SIG"}}
+    g = OpenAICompatProvider(preset="gemini", base_url="", model="models/gemini-3.8-flash", context_tokens=32000)
+    out = g.transform_payload(_local_payload(messages=_msgs_with_tool_calls(sig)), base.PURPOSE_JARVIS)
+    assert out["messages"][1]["tool_calls"][0]["extra_content"] == sig
+    o = _p().transform_payload(_local_payload(messages=_msgs_with_tool_calls(sig)), base.PURPOSE_JARVIS)
+    assert "extra_content" not in o["messages"][1]["tool_calls"][0]
+
+
+def test_missing_thought_signature_400_retries_with_dummy_signature():
+    """서명 없는 옛 히스토리(수정 전 대화·다른 프로바이더에서 넘어온 툴콜)를 되먹이면 Gemini가 400 —
+    더미 서명(context_engineering_is_the_way_to_go, 검증 생략)을 붙여 재시도하고 이후 요청도 같은 규칙."""
+    g = OpenAICompatProvider(preset="gemini", base_url="", model="models/gemini-3.8-flash", context_tokens=32000)
+    first = g.transform_payload(_local_payload(messages=_msgs_with_tool_calls()), base.PURPOSE_JARVIS)
+    body = [{"error": {"code": 400, "status": "INVALID_ARGUMENT",
+                       "message": "Function call is missing a thought_signature in functionCall parts. This is required for tools to work correctly, and missing thought_signature may lead to degraded model performance."}}]
+    retry = g.retry_payload(_http400(json.dumps(body)), first)
+    assert retry is not None
+    assert retry["messages"][1]["tool_calls"][0]["extra_content"] == {"google": {"thought_signature": "context_engineering_is_the_way_to_go"}}
+    later = g.transform_payload(_local_payload(messages=_msgs_with_tool_calls()), base.PURPOSE_JARVIS)
+    assert later["messages"][1]["tool_calls"][0]["extra_content"]["google"]["thought_signature"] == "context_engineering_is_the_way_to_go"
+    # 진짜 서명이 있는 툴콜은 덮지 않는다
+    sig = {"google": {"thought_signature": "REAL"}}
+    keep = g.transform_payload(_local_payload(messages=_msgs_with_tool_calls(sig)), base.PURPOSE_JARVIS)
+    assert keep["messages"][1]["tool_calls"][0]["extra_content"] == sig

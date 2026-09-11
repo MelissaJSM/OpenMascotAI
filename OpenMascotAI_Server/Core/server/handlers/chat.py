@@ -434,14 +434,15 @@ def _assistant_tool_calls_message(msg: dict, calls: list) -> dict:
     """모델이 낸 툴콜을 되먹일 assistant 메시지. 원본 message dict는 재사용하지 않는다 —
     reasoning_content 등 llama-server 확장 필드를 다시 올려보내면 템플릿이 깨질 수 있다."""
     content = (msg or {}).get("content") or ""
-    return {
-        "role": "assistant",
-        "content": content,
-        "tool_calls": [{"id": c.id, "type": "function",
-                        "function": {"name": c.name,
-                                     "arguments": json.dumps(c.args, ensure_ascii=False)}}
-                       for c in calls],
-    }
+    out = []
+    for c in calls:
+        item = {"id": c.id, "type": "function",
+                "function": {"name": c.name, "arguments": json.dumps(c.args, ensure_ascii=False)}}
+        if c.extra:
+            # Gemini 3의 thought_signature 등 — 프로바이더가 Google 엔드포인트가 아니면 transform_payload에서 뺀다
+            item["extra_content"] = c.extra
+        out.append(item)
+    return {"role": "assistant", "content": content, "tool_calls": out}
 
 
 # 예약형 도구 — 결과가 '앞으로 일어날 약속'이라 모델이 완료로 각색하기 쉽다.

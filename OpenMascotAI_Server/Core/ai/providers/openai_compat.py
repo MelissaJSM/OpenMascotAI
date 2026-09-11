@@ -107,6 +107,41 @@ def _unknown_field(info: dict) -> str:
     return name if name in _DROPPABLE_KEYS else ""
 
 
+DUMMY_THOUGHT_SIGNATURE = "context_engineering_is_the_way_to_go"   # Google 문서의 검증 생략용 더미 서명
+
+
+def _fix_tool_call_extras(msgs, *, keep: bool, dummy: bool):
+    """assistant.tool_calls[*].extra_content 처리 — keep=False면 제거(Google 아닌 서버는 모르는 필드),
+    keep=True·dummy=True면 서명 없는 툴콜에 더미 서명을 붙인다. 바꿀 게 없으면 원본 그대로."""
+    if not isinstance(msgs, list):
+        return msgs
+    out = None
+    for i, m in enumerate(msgs):
+        tcs = m.get("tool_calls") if isinstance(m, dict) else None
+        if not isinstance(tcs, list):
+            continue
+        new_tcs = None
+        for j, tc in enumerate(tcs):
+            if not isinstance(tc, dict):
+                continue
+            has = isinstance(tc.get("extra_content"), dict)
+            if not keep and has:
+                fixed = {k: v for k, v in tc.items() if k != "extra_content"}
+            elif keep and dummy and not (has and (tc["extra_content"].get("google") or {}).get("thought_signature")):
+                fixed = {**tc, "extra_content": {**(tc.get("extra_content") or {}),
+                                                 "google": {"thought_signature": DUMMY_THOUGHT_SIGNATURE}}}
+            else:
+                continue
+            if new_tcs is None:
+                new_tcs = list(tcs)
+            new_tcs[j] = fixed
+        if new_tcs is not None:
+            if out is None:
+                out = list(msgs)
+            out[i] = {**m, "tool_calls": new_tcs}
+    return out if out is not None else msgs
+
+
 def _param_root(info: dict) -> str:
     """오류 param의 최상위 이름 — 'stream_options.include_usage' → 'stream_options',
     'response_format.json_schema.schema' → 'response_format'."""
@@ -162,6 +197,11 @@ class OpenAICompatProvider(LlmProvider):
         self._no_stream_options = False
         # "모르는 필드"로 거부된 키(2026-09-11 실측 Gemini OpenAI 호환: frequency_penalty·presence_penalty) — 이후 요청에서 생략
         self._dropped_keys: set = set()
+        # Gemini 3 thought_signature(2026-09-11 실측): 도구 호출을 되먹일 때 extra_content.google.thought_signature가
+        # 없으면 400. Google 엔드포인트에만 extra_content를 보내고(다른 서버는 모르는 필드), 서명 없는 툴콜(옛 히스토리)로
+        # 400이 나면 더미 서명(검증 생략)을 붙여 재시도 — 이후 요청도 같은 규칙.
+        self._google = "generativelanguage.googleapis.com" in str(self.base_url).lower() or preset == "gemini"
+        self._dummy_thought_signature = False
         # tools 요청에 reasoning_effort:"none"을 붙여야 하는 모델(2026-09-10 실측 gpt-5.6-sol: "Function tools with
         # reasoning_effort are not supported ... set reasoning_effort to 'none'" → none을 주면 200). gpt-6-astra는
         # none마저 unsupported_value라 그때는 Responses 전송으로 전환(_switch_to_responses).
@@ -207,6 +247,7 @@ class OpenAICompatProvider(LlmProvider):
             out.pop("stream_options", None)
         for k in self._dropped_keys:
             out.pop(k, None)
+        out["messages"] = _fix_tool_call_extras(out.get("messages"), keep=self._google, dummy=self._dummy_thought_signature)
         if self._tools_effort_none and out.get("tools"):
             out["reasoning_effort"] = "none"
         return out
@@ -276,6 +317,10 @@ class OpenAICompatProvider(LlmProvider):
             if not self._no_stream_options:
                 self._no_stream_options = True
                 print("⚠️ API가 stream_options를 지원하지 않음 — 빼고 재시도(이후 요청도 생략)")
+            return self._apply_profile(dict(payload))
+        if self._google and "thought_signature" in info.get("message", "").lower() and not self._dummy_thought_signature:
+            self._dummy_thought_signature = True
+            print("⚠️ Gemini가 서명 없는 도구 호출을 거부 — 더미 thought_signature를 붙여 재시도(이후 요청도 동일)")
             return self._apply_profile(dict(payload))
         unknown = _unknown_field(info)
         if unknown and unknown in payload and unknown != "response_format":

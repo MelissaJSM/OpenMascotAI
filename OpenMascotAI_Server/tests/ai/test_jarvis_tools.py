@@ -356,3 +356,12 @@ def test_default_say_hash_is_stable_across_processes():
     variants = jt.DEFAULT_SAY["app"]
     expected = variants[zlib.crc32(b"tc7") % len(variants)]
     assert jt.default_say("launch_app", "tc7") == expected
+
+
+def test_parse_tool_calls_keeps_extra_content():
+    msg = {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "c1", "type": "function", "function": {"name": "open_site", "arguments": "{}"},
+         "extra_content": {"google": {"thought_signature": "SIG"}}},
+        {"id": "c2", "type": "function", "function": {"name": "set_volume", "arguments": "{}"}}]}
+    calls = jt.parse_tool_calls(msg)
+    assert calls[0].extra == {"google": {"thought_signature": "SIG"}} and calls[1].extra is None

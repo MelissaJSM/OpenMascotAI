@@ -463,6 +463,7 @@ class ToolCall:
     name: str
     args: dict
     error: Optional[str] = None   # 인자 JSON 오류 등 — 클라 왕복 없이 tool 메시지로 되돌린다
+    extra: Optional[dict] = None  # 프로바이더 확장(Gemini extra_content.google.thought_signature) — 되먹임에 그대로 싣는다
 
 
 def new_call_id() -> str:
@@ -518,7 +519,9 @@ def parse_tool_calls(message: Optional[dict]) -> List[ToolCall]:
             if not isinstance(name, str) or not name:
                 continue
             args, err = _coerce_args(fn.get("arguments"))
-            calls.append(ToolCall(id=str(item.get("id") or new_call_id()), name=name, args=args, error=err))
+            extra = item.get("extra_content")
+            calls.append(ToolCall(id=str(item.get("id") or new_call_id()), name=name, args=args, error=err,
+                                  extra=extra if isinstance(extra, dict) else None))
         return calls
 
     content = message.get("content")

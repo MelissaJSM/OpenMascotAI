@@ -1051,6 +1051,9 @@ class _ToolCallAssembler:
                 slot["id"] = str(d["id"])
             if d.get("type"):
                 slot["type"] = str(d["type"])
+            if isinstance(d.get("extra_content"), dict):
+                # Gemini 3(OpenAI 호환)의 thought_signature — 되먹일 때 없으면 400(2026-09-11 실측). 그대로 보존.
+                slot["extra_content"] = d["extra_content"]
             fn = d.get("function")
             if isinstance(fn, dict):
                 if fn.get("name"):

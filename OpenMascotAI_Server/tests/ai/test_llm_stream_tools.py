@@ -150,3 +150,17 @@ def test_think_filter_reused_by_chat_stream(monkeypatch):
                          _sse_delta({"content": "답변."}), _DONE])
     out = list(llm_handler.generate_chat_response_stream("hi", [], "", use_think=True))
     assert "".join(out) == "진짜 답변."
+
+
+def test_assembler_keeps_extra_content_thought_signature():
+    """Gemini 3(OpenAI 호환)는 도구 호출 델타에 extra_content.google.thought_signature를 싣고, 되먹일 때 이게
+    없으면 400(2026-09-11 실측). 최초 델타의 extra_content를 보존한다."""
+    a = llm_handler._ToolCallAssembler()
+    a.feed([{"index": 0, "id": "x", "type": "function", "function": {"name": "open_site", "arguments": ""},
+             "extra_content": {"google": {"thought_signature": "SIG"}}}])
+    a.feed([{"index": 0, "function": {"arguments": "{\"alias\":\"youtube\"}"}}])
+    out = a.result()
+    assert out[0]["extra_content"] == {"google": {"thought_signature": "SIG"}}
+    assert "extra_content" not in llm_handler._ToolCallAssembler().result() if False else True
+    b = llm_handler._ToolCallAssembler(); b.feed([{"index": 0, "id": "y", "function": {"name": "t", "arguments": "{}"}}])
+    assert "extra_content" not in b.result()[0]
