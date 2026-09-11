@@ -104,10 +104,11 @@ namespace OpenMascotAI.Jarvis
             }
             if (JarvisRiskPolicy.ShouldConfirm(req.risk, group, settings))
             {
-                if (_allow != null && _allow.IsAllowed(tool.Name, args))
+                // "다시 묻지 않기"로 기억한 (도구, 대상) — 그룹 토글과 달리 이 대상만 건너뛴다(3차 스펙 §2.3).
+                // 설정이 꺼져 있으면 기억도 적용하지 않고, 기억할 수 없는 그룹(app_exit·unknown)은 애초에 보지 않는다(fail-closed).
+                if (_allow != null && settings.confirmRemember && JarvisConfirmAllow.CanRememberGroup(group) && _allow.IsAllowed(tool.Name, args))
                 {
-                    // "다시 묻지 않기"로 기억한 (도구, 대상) — 그룹 토글과 달리 이 대상만 건너뛴다(3차 스펙 §2.3).
-                    _host?.Log($"[JARVIS] 기억한 허용으로 확인 생략: {tool.Name}({JarvisConfirmAllow.TargetOf(tool.Name, args)})");
+                    await LogOnMainAsync($"[JARVIS] 기억한 허용으로 확인 생략: {tool.Name}({JarvisConfirmAllow.TargetOf(tool.Name, args)})").ConfigureAwait(false);
                 }
                 else
                 {
@@ -129,7 +130,7 @@ namespace OpenMascotAI.Jarvis
                     if (creq.Remember && creq.CanRemember)
                     {
                         _allow.Add(tool.Name, args, group);
-                        _host?.Log($"[JARVIS] 다음부터 묻지 않음: {tool.Name}({JarvisConfirmAllow.TargetOf(tool.Name, args)})");
+                        await LogOnMainAsync($"[JARVIS] 다음부터 묻지 않음: {tool.Name}({JarvisConfirmAllow.TargetOf(tool.Name, args)})").ConfigureAwait(false);
                     }
                 }
             }
@@ -159,8 +160,17 @@ namespace OpenMascotAI.Jarvis
         {
             string group;
             try { group = tool.RiskGroup(args); } catch (Exception) { group = "unknown"; }
-            if (!JarvisRiskPolicy.ShouldConfirm("safe", group, _host?.Settings)) return false;
-            return !(_allow != null && _allow.IsAllowed(tool.Name, args));
+            var settings = _host?.Settings;
+            if (!JarvisRiskPolicy.ShouldConfirm("safe", group, settings)) return false;
+            return !(_allow != null && settings != null && settings.confirmRemember && JarvisConfirmAllow.CanRememberGroup(group) && _allow.IsAllowed(tool.Name, args));
+        }
+
+        /// <summary>IJarvisHost.Log는 메인스레드 전용 계약 — ConfigureAwait(false) 뒤라 스레드풀일 수 있어 되돌려 남긴다(종료 중이면 포기).</summary>
+        async Task LogOnMainAsync(string line)
+        {
+            if (_host == null) return;
+            try { await _host.RunOnMainAsync(() => { _host.Log(line); return 0; }).ConfigureAwait(false); }
+            catch (Exception) { }
         }
 
         /// <summary>

@@ -22,15 +22,17 @@
 
 | 도구 | 대상 |
 |---|---|
-| `launch_app` | `name_or_path` |
-| `open_path`·`open_with`·`play_file`·`move_to_recycle_bin`·`write_text_file`·`set_wallpaper` | `path` |
+| `launch_app` | `name_or_path` + (`args`가 있으면 `|sha1(args)`) — 위험은 인자(셸 호스트·탐색기+실행 파일)에서 오므로 |
+| `open_with` | `path|app` |
+| `open_path`·`play_file`·`move_to_recycle_bin`·`write_text_file`·`set_wallpaper`·`save_screenshot` | `path` |
 | `copy`·`move`·`zip`·`unzip` | `dst`(unzip은 없으면 `src`) |
 | `close_app` | `name` / `kill_process` | `name_or_pid` |
 | `run_powershell` | `script` 정규화(공백 정리) 후 SHA-1 — 같은 스크립트만 |
 | `run_command` | `cmd` 정규화 후 SHA-1 |
 | `power` | `action` / `mascot` | `action` + (`value`가 있으면 `:value`) |
-| `type_text`·`send_hotkey`·`press_key` | `window`(없으면 `"*"`) |
-| `register_alias`·`routine` | `name` |
+| `type_text` | `window(없으면 *)|sha1(text)` / `send_hotkey` | `window|keys` / `press_key` | `key` — 창만으로는 "무엇을 치는지"가 빠진다 |
+| `register_alias` | `name|target`(대상이 바뀌면 다시 묻는다 — 별칭 가로채기 방지) |
+| `routine` | `action:name`(save와 delete는 별개) |
 | 그 밖(`empty_recycle_bin`·`delete_note`·`toggle_wifi`·`toggle_bluetooth` 등) | `"*"` |
 
 - `IsAllowed(tool, args)`: `(tool, TargetOf)` 완전 일치(대소문자 무시).
@@ -49,7 +51,8 @@
 - `HandleCore`: 위험 그룹 판정 뒤, `ShouldConfirm`이면 **먼저** `_allow.IsAllowed(tool.Name, args)`를 본다 — 허용돼 있으면 확인을 건너뛰고 로그 `[JARVIS] 기억한 허용으로 확인 생략: launch_app(chrome)`.
 - `CanRemember = settings.confirmRemember && group ∉ {app_exit, unknown}`.
 - 대답이 yes이고 `creq.Remember`면 `_allow.Add(tool.Name, args, group)`, 로그 한 줄.
-- `StepNeedsConfirm`(루틴 사전 판정)도 allow를 본다 → 기억된 단계는 ⚠에서 빠진다. 루틴 실행 자체의 합산 확인에서 "다시 묻지 않기"를 누르면 대상 = 루틴 이름(`routine`, `name`).
+- `StepNeedsConfirm`(루틴 사전 판정)도 allow를 본다 → 기억된 단계는 ⚠에서 빠진다. 루틴 실행(run)의 합산 확인은 **기억할 수 없다**(리뷰 I1: 기억된 실행 + 나중에 셸 단계를 넣어 재저장하면 저장 확인만 보고 새 셸 단계가 조용히 돌 수 있다) — 단계 단위 기억으로 충분하다.
+- 설정 `confirmRemember`가 꺼져 있으면 버튼만 숨기는 게 아니라 **기억한 허용도 적용하지 않는다**; app_exit·unknown 그룹은 기억 여부와 무관하게 항상 묻는다(fail-closed).
 
 ### 2.4 서버
 변경 없음(확인은 클라 최종 판정, 스펙 2026-08-22 §5).
@@ -58,7 +61,7 @@
 - 설명(120자 내): `"Get the URL and title of the page open in the active browser (then read_webpage to read it)"`.
 - 클라 `Jarvis/Tools/BrowserTools.cs`:
   1. 대상 창: 포그라운드 창의 프로세스가 브라우저(`chrome, msedge, firefox, brave, whale, opera, vivaldi, chromium`)면 그것, 아니면 `WindowQuery.Live()`(z-order) 중 첫 브라우저 창. 없으면 `Failure("not_found", "열려 있는 브라우저 창이 없어요")`.
-  2. 주소 읽기: PowerShell(UIAutomationClient)로 그 창(hwnd)의 첫 `Edit` 컨트롤 ValuePattern 값 — 크롬·엣지·파이어폭스 모두 주소창이 첫 Edit이다. 스크립트는 `BrowserTools.UiaScript(hwnd)`(순수 함수, 테스트로 문자열 고정). 타임아웃 15s.
+  2. 주소 읽기: PowerShell(UIAutomationClient)로 그 창(hwnd)의 **Document 요소 ValuePattern 값**(크롬·엣지·파이어폭스 모두 스킴까지 든 현재 URL), 없으면 첫 `Edit`(주소창) 값. `FindFirst`만 써 페이지 전체 트리를 끌어오지 않는다(리뷰 I6). 스크립트는 `BrowserTools.UiaScript(hwnd)`(순수 함수, 테스트로 문자열 고정). 타임아웃 15s.
   3. 정규화 `BrowserTools.NormalizeUrl(raw)`: 빈 값 → null; 스킴 없으면 `https://` 붙임; 공백 포함(검색어 입력 중)이면 null; `chrome://`·`edge://`·`about:` 같은 내부 페이지는 그대로.
   4. 출력 `"url: https://…\ntitle: …\nbrowser: chrome"`. 값을 못 읽으면 `Failure("not_found", "브라우저 주소를 읽지 못했어요 — 주소창이 편집 중이거나 창이 가려져 있을 수 있어요")`.
 - 실기 의존이라 EditMode는 브라우저 판정·URL 정규화·PowerShell 출력 파싱만.
@@ -66,7 +69,7 @@
 ## 4. `set_audio_output`(system)
 - 설명: `"Switch the default speaker/headset output by (partial) device name; empty device lists outputs"`. 인자 `device`(선택).
 - `CoreAudio`에 추가: `ListRenderDevices()` → `(Id, Name, IsDefault)`(IMMDeviceCollection + IPropertyStore `PKEY_Device_FriendlyName`), `SetDefaultRenderDevice(id)`(IPolicyConfig `SetDefaultEndpoint` × eConsole·eMultimedia·eCommunications; 비공개 COM `{870af99c-171d-4f9e-af0d-e63df40c2bc9}` / IID `{f8679f50-850a-41cf-9c72-430f290290c8}` — vtable 12칸 전부 선언).
-- 도구(`SystemTools`): `device` 비면 목록 출력(`"현재: 스피커 (Realtek)\n- 헤드셋 (Logitech)\n- …"`). 매칭은 `AudioDeviceMatch.Pick(names, query)`(순수: 완전 일치 → 부분 일치 유일; 여럿이면 `ambiguous` + 후보, 없으면 `not_found` + 목록). 이미 기본이면 no-op(undo 없음). 성공 시 undo = 이전 기본 장치 id로 복원(장치가 사라졌으면 `undo_stale`).
+- 도구(`SystemTools`): `device` 비면 목록 출력(`"현재: 스피커 (Realtek)\n- 헤드셋 (Logitech)\n- …"`). 매칭은 `AudioDeviceMatch.Pick(names, query)`(순수: 완전 일치 → 부분 일치 유일; 여럿이면 `ambiguous` + 후보, 없으면 `not_found` + 목록). 이미 기본이면 no-op(undo 없음). 성공 시 undo = **역할별(콘솔·멀티미디어·통신) 이전 장치 id**로 각각 복원(리뷰 M5; 하나라도 사라졌으면 `undo_stale`). 전환 도중 실패하면 이전 구성 복원을 시도한 뒤 `not_supported` + 소리 설정 페이지. 목록 조회 실패도 같은 처리.
 - risk 없음(safe). EditMode는 매칭만.
 
 ## 5. 서버 변경
@@ -118,3 +121,4 @@
 - 서버 pytest 2,387 통과(1 skipped) / 클라 EditMode 1,794/1,795(기존 서드파티 `OrtUnityEnvTest` 1건 제외, 2차 뒤 1,779 → 신규 15건) / PlayerBuild.Win64 OK.
 - 카탈로그 95(클라 93). 도구 토큰 휴리스틱 전체 ON 8,750(상한 8,900), 기본 설정 8,559 → 슬롯 13,312에서 히스토리 예산 3,327(가드 3,000).
 - 남은 것 = §7 수동 실측 7항목(UIA 주소 읽기·IPolicyConfig 전환은 실기에서만 검증 가능), 세 차례 신규 도구 그룹으로 LoRA 배터리 실측.
+- **최종 리뷰 반영(Critical 1·Important 6·Minor 7)**: `launch_app` 키에 인자 해시(셸 호스트 우회 차단)·`open_with` 앱·`register_alias` 대상·`routine` action·`save_screenshot` 경로·입력 도구 창+내용/키; 루틴 실행 합산 확인은 기억 불가로 스펙 정정; 설정 OFF면 기억 적용도 중단·app_exit/unknown은 기억 조회 안 함(fail-closed); 로그는 메인스레드로; UIA는 Document URL 우선 + FindFirst; 오디오 undo는 역할 3개 각각 복원·전환 실패 시 이전 구성 복원 시도·목록 실패도 not_supported; `GetShareMode` 시그니처. 미반영 = 스크립트 정규화가 문자열 리터럴 안 공백도 접는 것(무시 가능).

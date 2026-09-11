@@ -47,11 +47,28 @@ namespace OpenMascotAI.Jarvis
         public static string TargetOf(string tool, ToolArgs a)
         {
             a = a ?? new ToolArgs(null);
+            var t = TargetCore(tool, a);
+            return string.IsNullOrEmpty(t) ? Any : t;
+        }
+
+        /// <summary>
+        /// 위험을 만드는 인자가 전부 키에 들어가야 한다(리뷰 2026-09-11 C1) — launch_app의 위험은 이름이 아니라
+        /// 인자(셸 호스트+인자, 탐색기+실행 파일)에서 오므로 인자 해시를 붙이고, open_with는 앱, register_alias는
+        /// 대상, routine은 action, 입력 도구는 창+내용/키까지 키에 넣는다. 그래야 "이 대상만"이라는 버튼 문구가 참이다.
+        /// </summary>
+        static string TargetCore(string tool, ToolArgs a)
+        {
             switch (tool)
             {
-                case "launch_app": return Norm(a.GetString("name_or_path"));
-                case "open_path": case "open_with": case "play_file": case "move_to_recycle_bin":
-                case "write_text_file": case "set_wallpaper":
+                case "launch_app":
+                {
+                    var name = Norm(a.GetString("name_or_path"));
+                    var args = a.GetString("args");
+                    return string.IsNullOrWhiteSpace(args) ? name : name + "|sha1:" + Hash(args);
+                }
+                case "open_with": return Norm(a.GetString("path")) + "|" + Norm(a.GetString("app"));
+                case "open_path": case "play_file": case "move_to_recycle_bin":
+                case "write_text_file": case "set_wallpaper": case "save_screenshot":
                     return Norm(a.GetString("path"));
                 case "copy": case "move": case "zip": return Norm(a.GetString("dst"));
                 case "unzip": return Norm(a.GetString("dst") ?? a.GetString("src"));
@@ -66,12 +83,17 @@ namespace OpenMascotAI.Jarvis
                     var val = a.GetString("value");
                     return string.IsNullOrWhiteSpace(val) ? act : act + ":" + Norm(val);
                 }
-                case "type_text": case "send_hotkey": case "press_key":
-                    return string.IsNullOrWhiteSpace(a.GetString("window")) ? Any : Norm(a.GetString("window"));
-                case "register_alias": case "routine": return Norm(a.GetString("name"));
+                // 입력 보조 — 창만으로는 "무엇을 치는지"가 빠진다. 창 + 정확한 내용/키.
+                case "type_text": return WindowKey(a) + "|sha1:" + Hash(a.GetString("text"));
+                case "send_hotkey": return WindowKey(a) + "|" + Norm(a.GetString("keys")).ToLowerInvariant();
+                case "press_key": return Norm(a.GetString("key")).ToLowerInvariant();
+                case "register_alias": return Norm(a.GetString("name")) + "|" + Norm(a.GetString("target"));
+                case "routine": return Norm(a.GetString("action")).ToLowerInvariant() + ":" + Norm(a.GetString("name"));
                 default: return Any;
             }
         }
+
+        static string WindowKey(ToolArgs a) => string.IsNullOrWhiteSpace(a.GetString("window")) ? Any : Norm(a.GetString("window"));
 
         public bool IsAllowed(string tool, ToolArgs args)
         {

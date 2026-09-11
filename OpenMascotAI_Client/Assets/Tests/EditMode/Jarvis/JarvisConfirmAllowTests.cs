@@ -25,17 +25,54 @@ namespace OpenMascotAI.Jarvis.Tests
         public void TargetOf_Table()
         {
             Assert.AreEqual("chrome", JarvisConfirmAllow.TargetOf("launch_app", Args("name_or_path", " chrome ")));
+            StringAssert.StartsWith("powershell|sha1:", JarvisConfirmAllow.TargetOf("launch_app", Args("name_or_path", "powershell", "args", "-NoExit Get-Date")), "인자가 있으면 인자 해시까지 — 셸 호스트 우회 방지(리뷰 C1)");
+            Assert.AreNotEqual(JarvisConfirmAllow.TargetOf("launch_app", Args("name_or_path", "powershell", "args", "Get-Date")),
+                               JarvisConfirmAllow.TargetOf("launch_app", Args("name_or_path", "powershell", "args", "Remove-Item x")));
+            Assert.AreEqual(@"C:\a.txt|notepad", JarvisConfirmAllow.TargetOf("open_with", Args("path", @"C:\a.txt", "app", "notepad")));
+            Assert.AreEqual(@"C:\shot.png", JarvisConfirmAllow.TargetOf("save_screenshot", Args("path", @"C:\shot.png")));
+            Assert.AreEqual("유튜브|https://youtube.com", JarvisConfirmAllow.TargetOf("register_alias", Args("name", "유튜브", "target", "https://youtube.com")));
+            Assert.AreEqual("save:출근 모드", JarvisConfirmAllow.TargetOf("routine", Args("action", "Save", "name", "출근 모드")));
+            Assert.AreNotEqual(JarvisConfirmAllow.TargetOf("routine", Args("action", "save", "name", "x")), JarvisConfirmAllow.TargetOf("routine", Args("action", "delete", "name", "x")));
+            Assert.AreEqual("메모장|ctrl+s", JarvisConfirmAllow.TargetOf("send_hotkey", Args("keys", "Ctrl+S", "window", "메모장")));
+            Assert.AreEqual("enter", JarvisConfirmAllow.TargetOf("press_key", Args("key", "Enter")));
+            Assert.AreEqual("*", JarvisConfirmAllow.TargetOf("zip", Args("paths", "x")), "키 인자가 비면 도구 전체");
             Assert.AreEqual(@"C:\a.txt", JarvisConfirmAllow.TargetOf("move_to_recycle_bin", Args("path", @"C:\a.txt")));
             Assert.AreEqual(@"D:\out", JarvisConfirmAllow.TargetOf("copy", Args("src", "x", "dst", @"D:\out")));
             Assert.AreEqual("in.zip", JarvisConfirmAllow.TargetOf("unzip", Args("src", "in.zip")));
             Assert.AreEqual("lock", JarvisConfirmAllow.TargetOf("power", Args("action", "lock")));
             Assert.AreEqual("set_character:루시아", JarvisConfirmAllow.TargetOf("mascot", Args("action", "set_character", "value", "루시아")));
             Assert.AreEqual("toggle_think", JarvisConfirmAllow.TargetOf("mascot", Args("action", "toggle_think")));
-            Assert.AreEqual("*", JarvisConfirmAllow.TargetOf("type_text", Args("text", "hi")));
-            Assert.AreEqual("메모장", JarvisConfirmAllow.TargetOf("type_text", Args("text", "hi", "window", "메모장")));
-            Assert.AreEqual("출근 모드", JarvisConfirmAllow.TargetOf("routine", Args("action", "run", "name", "출근 모드")));
+            StringAssert.StartsWith("*|sha1:", JarvisConfirmAllow.TargetOf("type_text", Args("text", "hi")), "창이 없어도 내용 해시는 붙는다");
+            StringAssert.StartsWith("메모장|sha1:", JarvisConfirmAllow.TargetOf("type_text", Args("text", "hi", "window", "메모장")));
+            Assert.AreNotEqual(JarvisConfirmAllow.TargetOf("type_text", Args("text", "hi")), JarvisConfirmAllow.TargetOf("type_text", Args("text", "bye")));
+            Assert.AreEqual("run:출근 모드", JarvisConfirmAllow.TargetOf("routine", Args("action", "run", "name", "출근 모드")));
             Assert.AreEqual("*", JarvisConfirmAllow.TargetOf("empty_recycle_bin", Args()));
             Assert.AreEqual("*", JarvisConfirmAllow.TargetOf("delete_note", null));
+        }
+
+        /// <summary>확인이 붙는 도구는 전부 대상 키가 "*"보다 좁아야 한다 — 도구 전체를 기억하는 것은 명시된 넷뿐(리뷰 I4).</summary>
+        [Test]
+        public void EveryConfirmTool_HasNarrowTarget_UnlessListed()
+        {
+            var wholeToolOk = new HashSet<string> { "empty_recycle_bin", "delete_note", "toggle_wifi", "toggle_bluetooth" };
+            var samples = new Dictionary<string, ToolArgs>
+            {
+                ["launch_app"] = Args("name_or_path", "cmd", "args", "/c dir"), ["open_path"] = Args("path", "a.exe"), ["open_with"] = Args("path", "a", "app", "b"),
+                ["play_file"] = Args("path", "a.exe"), ["close_app"] = Args("name", "x", "force", true), ["kill_process"] = Args("name_or_pid", "x"),
+                ["power"] = Args("action", "lock"), ["empty_recycle_bin"] = Args(), ["toggle_wifi"] = Args("on", true), ["toggle_bluetooth"] = Args("on", true),
+                ["write_text_file"] = Args("path", "a"), ["copy"] = Args("src", "a", "dst", "b"), ["move"] = Args("src", "a", "dst", "b"),
+                ["move_to_recycle_bin"] = Args("path", "a"), ["zip"] = Args("paths", "a", "dst", "b.zip"), ["unzip"] = Args("src", "a.zip"),
+                ["run_powershell"] = Args("script", "x"), ["run_command"] = Args("cmd", "x"), ["type_text"] = Args("text", "x"),
+                ["send_hotkey"] = Args("keys", "ctrl+s"), ["press_key"] = Args("key", "enter"), ["delete_note"] = Args("id", "1"),
+                ["save_screenshot"] = Args("path", "a.png"), ["mascot"] = Args("action", "set_character", "value", "x"),
+                ["register_alias"] = Args("name", "a", "target", "b"), ["routine"] = Args("action", "save", "name", "x"),
+            };
+            foreach (var kv in samples)
+            {
+                var t = JarvisConfirmAllow.TargetOf(kv.Key, kv.Value);
+                if (wholeToolOk.Contains(kv.Key)) Assert.AreEqual("*", t, kv.Key);
+                else Assert.AreNotEqual("*", t, $"{kv.Key}의 기억 대상이 도구 전체다");
+            }
         }
 
         [Test]

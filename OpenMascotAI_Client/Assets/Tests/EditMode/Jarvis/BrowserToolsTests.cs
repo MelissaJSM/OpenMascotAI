@@ -44,9 +44,12 @@ namespace OpenMascotAI.Jarvis.Tests
             var s = BrowserTools.UiaScript(123456);
             StringAssert.Contains("FromHandle([IntPtr]123456)", s);
             StringAssert.Contains("UIAutomationClient", s);
+            StringAssert.Contains("ControlType]::Document", s);
             StringAssert.Contains("ControlType]::Edit", s);
-            StringAssert.Contains("주소|address|url|search", s);
+            StringAssert.DoesNotContain("FindAll(", s, "페이지 전체 트리를 끌어오지 않는다");
+            StringAssert.Contains("FindFirst(", s);
             StringAssert.Contains("ValuePattern", s);
+            Assert.Less(s.IndexOf("ControlType]::Document", StringComparison.Ordinal), s.IndexOf("ControlType]::Edit", StringComparison.Ordinal), "Document 값을 먼저 본다");
         }
 
         static Win32.WindowInfo W(long h, string proc, bool min = false) => new Win32.WindowInfo { Handle = (IntPtr)h, Process = proc, Title = proc + " title", Minimized = min };

@@ -42,21 +42,22 @@ namespace OpenMascotAI.Jarvis.Tools
         }
 
         /// <summary>
-        /// UIAutomationClient로 창(hwnd)의 주소창 Edit 값을 찍는 PowerShell. 이름에 주소/address/url/search가 든 Edit을
-        /// 우선하고, 없으면 첫 Edit(크롬·엣지·파이어폭스 모두 툴바의 주소창이 첫 Edit이다). 못 찾으면 종료 코드 3.
+        /// UIAutomationClient로 창(hwnd)의 페이지 주소를 찍는 PowerShell. ① Document 요소의 ValuePattern —
+        /// 크롬·엣지·파이어폭스 모두 문서 요소 값이 스킴까지 든 현재 URL이라 가장 정확하고, 주소창 편집 중에도 흔들리지 않는다.
+        /// ② 없으면 첫 Edit(툴바의 주소창) 값. FindAll로 페이지 전체 트리를 끌어오지 않고 FindFirst로 멈춘다(리뷰 I6).
+        /// 못 찾으면 종료 코드 3.
         /// </summary>
         public static string UiaScript(long hwnd)
         {
             return "Add-Type -AssemblyName UIAutomationClient; Add-Type -AssemblyName UIAutomationTypes; "
-                 + "$ae = [System.Windows.Automation.AutomationElement]; "
+                 + "$ae = [System.Windows.Automation.AutomationElement]; $ts = [System.Windows.Automation.TreeScope]::Descendants; "
                  + "$el = $ae::FromHandle([IntPtr]" + hwnd.ToString(CultureInfo.InvariantCulture) + "); "
-                 + "$cond = New-Object System.Windows.Automation.PropertyCondition($ae::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit); "
-                 + "$edits = $el.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond); "
-                 + "if ($edits.Count -eq 0) { exit 3 }; "
-                 + "$pick = $null; foreach ($e in $edits) { $n = $e.Current.Name; if ($n -match '주소|address|url|search') { $pick = $e; break } }; "
-                 + "if ($pick -eq $null) { $pick = $edits.Item(0) }; "
-                 + "$vp = $pick.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern); "
-                 + "Write-Output $vp.Current.Value";
+                 + "$vpid = [System.Windows.Automation.ValuePattern]::Pattern; "
+                 + "$doc = $el.FindFirst($ts, (New-Object System.Windows.Automation.PropertyCondition($ae::ControlTypeProperty, [System.Windows.Automation.ControlType]::Document))); "
+                 + "if ($doc -ne $null) { try { $v = $doc.GetCurrentPattern($vpid).Current.Value; if ($v) { Write-Output $v; exit 0 } } catch {} }; "
+                 + "$edit = $el.FindFirst($ts, (New-Object System.Windows.Automation.PropertyCondition($ae::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit))); "
+                 + "if ($edit -eq $null) { exit 3 }; "
+                 + "Write-Output $edit.GetCurrentPattern($vpid).Current.Value";
         }
 
         /// <summary>PowerShell 출력의 첫 비어 있지 않은 줄(없으면 null).</summary>

@@ -196,10 +196,17 @@ namespace OpenMascotAI.Jarvis.Tests
                 Run(() => d.HandleAsync(Req("odd"), CancellationToken.None));
                 Assert.IsFalse(_host.Confirms[3].CanRemember, "판정 실패는 기억 불가");
 
-                // 5) 설정 OFF면 CanRemember=false
+                // 5) 설정 OFF면 CanRemember=false이고, 기억한 허용도 적용하지 않는다(다시 묻는다)
                 _host.Settings.confirmRemember = false;
                 Run(() => d.HandleAsync(Req("launch_app", "{\"name_or_path\":\"vscode\"}"), CancellationToken.None));
                 Assert.IsFalse(_host.Confirms[4].CanRemember);
+                Run(() => d.HandleAsync(Req("launch_app", "{\"name_or_path\":\"chrome\"}"), CancellationToken.None));
+                Assert.AreEqual(6, _host.Confirms.Count, "설정이 꺼지면 기억한 chrome도 다시 묻는다");
+                _host.Settings.confirmRemember = true;
+
+                // 5.5) 같은 이름이라도 인자가 다르면 다시 묻는다(리뷰 C1)
+                Run(() => d.HandleAsync(Req("launch_app", "{\"name_or_path\":\"chrome\",\"args\":\"--incognito\"}"), CancellationToken.None));
+                Assert.AreEqual(7, _host.Confirms.Count);
 
                 // 6) 루틴 사전 판정도 allow를 본다
                 Assert.IsFalse(d.StepNeedsConfirm(_reg.Find("launch_app"), new ToolArgs(new Dictionary<string, object> { ["name_or_path"] = "chrome" })));

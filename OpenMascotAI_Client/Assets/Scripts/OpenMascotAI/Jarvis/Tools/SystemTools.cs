@@ -77,7 +77,13 @@ namespace OpenMascotAI.Jarvis.Tools
             // 출력 장치 전환(3차 스펙 §4) — 부분 이름 매칭, 빈 device는 목록. 성공 시 이전 장치로 되돌리기.
             yield return new LambdaTool("set_audio_output", JarvisCategories.System, (a, h, ct) => Task.FromResult(Audio(() =>
             {
-                var devices = CoreAudio.ListRenderDevices();
+                System.Collections.Generic.List<CoreAudio.RenderDevice> devices;
+                try { devices = CoreAudio.ListRenderDevices(); }
+                catch (Exception e)
+                {
+                    ShellLaunch.OpenUrl("ms-settings:sound");
+                    return ToolOutcome.NotSupported("재생 장치 목록을 읽지 못했어요 — 소리 설정 창을 열어뒀어요 (" + e.Message + ")");
+                }
                 if (devices.Count == 0) return ToolOutcome.Failure("not_found", "재생 장치가 하나도 없어요");
                 var q = (a.GetString("device") ?? "").Trim();
                 if (q.Length == 0) return ToolOutcome.Success(DescribeOutputs(devices));
@@ -90,21 +96,26 @@ namespace OpenMascotAI.Jarvis.Tools
                 var target = devices[idx];
                 var prev = devices.Find(d => d.IsDefault);
                 if (target.IsDefault) return ToolOutcome.Success($"이미 '{target.Name}'(으)로 나가고 있어요");
+                // 역할별(콘솔·멀티미디어·통신) 이전 장치를 각각 기억한다 — 통신만 헤드셋이던 구성을 되돌리기가 뭉개면 안 된다(리뷰 M5).
+                string[] prevRoles;
+                try { prevRoles = CoreAudio.DefaultRenderDeviceIds(); } catch { prevRoles = null; }
                 try { CoreAudio.SetDefaultRenderDevice(target.Id); }
                 catch (Exception e)
                 {
-                    // 비공개 API라 보증이 없다 — 실패하면 정직하게 알리고 소리 설정 페이지를 열어 준다.
+                    // 비공개 API라 보증이 없다 — 중간에 실패했으면 이전 구성으로 되돌리려 시도한 뒤 정직하게 알리고 소리 설정 페이지를 열어 준다.
+                    try { if (prevRoles != null) CoreAudio.SetDefaultRenderDeviceRoles(prevRoles); } catch { }
                     ShellLaunch.OpenUrl("ms-settings:sound");
                     return ToolOutcome.NotSupported("이 PC에서는 출력 장치를 직접 바꾸지 못했어요 — 소리 설정 창을 열어뒀어요 (" + e.Message + ")");
                 }
                 var ok = ToolOutcome.Success($"소리를 '{target.Name}'(으)로 바꿨어요");
-                if (prev == null) return ok;
+                if (prev == null || prevRoles == null) return ok;
                 return ok.WithUndo($"출력 장치: {prev.Name} → {target.Name}", () => Task.FromResult(Audio(() =>
                 {
                     var now = CoreAudio.ListRenderDevices();
-                    if (!now.Exists(d => string.Equals(d.Id, prev.Id, StringComparison.OrdinalIgnoreCase)))
-                        return ToolOutcome.Failure("undo_stale", "그 뒤에 바뀌어서 되돌릴 수 없어요: 이전 장치가 지금 없어요");
-                    CoreAudio.SetDefaultRenderDevice(prev.Id);
+                    foreach (var id in prevRoles)
+                        if (!string.IsNullOrEmpty(id) && !now.Exists(d => string.Equals(d.Id, id, StringComparison.OrdinalIgnoreCase)))
+                            return ToolOutcome.Failure("undo_stale", "그 뒤에 바뀌어서 되돌릴 수 없어요: 이전 장치가 지금 없어요");
+                    CoreAudio.SetDefaultRenderDeviceRoles(prevRoles);
                     return ToolOutcome.Success($"소리를 '{prev.Name}'(으)로 되돌렸어요");
                 })));
             })));

@@ -190,7 +190,7 @@ namespace OpenMascotAI.GUI.SettingsUi
                 () => A.jarvis.confirmWaitSec, v => A.jarvis.confirmWaitSec = v);
             ToggleRow("입력창·음성 \"응/아니\"로 답하기 허용",
                 () => A.jarvis.textConfirm, v => A.jarvis.textConfirm = v);
-            ToggleRow("확인 패널에 \"네, 다시 묻지 않기\" 버튼 표시 (그 대상만 기억)",
+            ToggleRow("확인 패널에 \"네, 다시 묻지 않기\" 버튼 표시 — 끄면 기억한 허용도 적용하지 않음",
                 () => A.jarvis.confirmRemember, v => A.jarvis.confirmRemember = v);
 
             // 4) 한도

@@ -74,7 +74,7 @@ namespace OpenMascotAI.Jarvis.Tools.Native
             [PreserveSig] int SetDeviceFormat([MarshalAs(UnmanagedType.LPWStr)] string id, IntPtr endpointFormat, IntPtr mixFormat);
             [PreserveSig] int GetProcessingPeriod([MarshalAs(UnmanagedType.LPWStr)] string id, int isDefault, out long defaultPeriod, out long minPeriod);
             [PreserveSig] int SetProcessingPeriod([MarshalAs(UnmanagedType.LPWStr)] string id, ref long period);
-            [PreserveSig] int GetShareMode([MarshalAs(UnmanagedType.LPWStr)] string id, out IntPtr mode);
+            [PreserveSig] int GetShareMode([MarshalAs(UnmanagedType.LPWStr)] string id, out int mode);
             [PreserveSig] int SetShareMode([MarshalAs(UnmanagedType.LPWStr)] string id, IntPtr mode);
             [PreserveSig] int GetPropertyValue([MarshalAs(UnmanagedType.LPWStr)] string id, int fxStore, ref PROPERTYKEY key, out PROPVARIANT value);
             [PreserveSig] int SetPropertyValue([MarshalAs(UnmanagedType.LPWStr)] string id, int fxStore, ref PROPERTYKEY key, ref PROPVARIANT value);
@@ -194,16 +194,43 @@ namespace OpenMascotAI.Jarvis.Tools.Native
             return result;
         }
 
-        /// <summary>기본 재생 장치를 바꾼다(콘솔·멀티미디어·통신 세 역할 모두). 비공개 IPolicyConfig — 실패하면 COMException.</summary>
+        /// <summary>역할별(eConsole, eMultimedia, eCommunications) 기본 재생 장치 id — 없으면 null. 되돌리기용 스냅샷.</summary>
+        public static string[] DefaultRenderDeviceIds()
+        {
+            var ids = new string[3];
+            var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();
+            try
+            {
+                for (int role = 0; role <= 2; role++)
+                {
+                    IMMDevice dev = null;
+                    try { if (enumerator.GetDefaultAudioEndpoint(EDataFlowRender, role, out dev) == 0 && dev != null && dev.GetId(out var id) == 0) ids[role] = id; }
+                    catch { ids[role] = null; }
+                    finally { Release(dev); }
+                }
+            }
+            finally { Release(enumerator); }
+            return ids;
+        }
+
+        /// <summary>기본 재생 장치를 바꾼다(콘솔·멀티미디어·통신 세 역할 모두 같은 장치). 비공개 IPolicyConfig — 실패하면 COMException.</summary>
         public static void SetDefaultRenderDevice(string id)
         {
             if (string.IsNullOrEmpty(id)) throw new ArgumentException("device id");
+            SetDefaultRenderDeviceRoles(new[] { id, id, id });
+        }
+
+        /// <summary>역할별로 다른 장치를 되돌린다(통신은 헤드셋, 콘솔은 스피커였던 구성 보존). null 역할은 건너뛴다.</summary>
+        public static void SetDefaultRenderDeviceRoles(string[] idsByRole)
+        {
+            if (idsByRole == null) return;
             object pcObj = new PolicyConfigClientComObject();
             try
             {
                 var pc = (IPolicyConfig)pcObj;
-                for (int role = 0; role <= 2; role++)   // eConsole, eMultimedia, eCommunications
-                    Check(pc.SetDefaultEndpoint(id, role), "SetDefaultEndpoint(" + role + ")");
+                for (int role = 0; role < 3 && role < idsByRole.Length; role++)
+                    if (!string.IsNullOrEmpty(idsByRole[role]))
+                        Check(pc.SetDefaultEndpoint(idsByRole[role], role), "SetDefaultEndpoint(" + role + ")");
             }
             finally { Release(pcObj); }
         }
