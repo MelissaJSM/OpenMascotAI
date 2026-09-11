@@ -101,3 +101,12 @@
 - 브랜치 `feature/jarvis-batch4`(계획 `docs/superpowers/plans/2026-09-11-jarvis-batch4.md`). 카탈로그 96(클라 94). 서버 pytest 2,390 통과(1 skipped) / 클라 EditMode 1,852/1,853(기존 서드파티 `OrtUnityEnvTest` 1건 제외, 3차 뒤 1,795 → 신규 57건) / PlayerBuild.Win64 OK.
 - **리뷰 반영(Important 4·Minor 다수)**: 같은 exe를 가리키는 한글/영문 별칭은 한 후보로 세어 동점이 되지 않음(`BestGrouped`); 첫 단어 일치는 제안까지만(정확 일치 여럿도 되묻기) — "디스크"가 작업 관리자를 켜지 않음; 자음 2개짜리 뼈대는 로마자 모음열(어말 삽입 모음 `eu` 제거)까지 편집 거리 1일 때만 강한 일치 — "노트"→유니티 차단, "위드"→워드 유지; 브라우저가 하나라도 섞인 창 제목 폴백은 통째 닫기 금지; "Google Chrome"·"Microsoft Edge" 같은 정식 이름은 브라우저 자체로 인정; `close_app`·`is_running`도 별칭 유사("위드"→WINWORD) 적용; 셸 호스트는 제안으로만; 원문 이름을 게이트에 유지; `Path.HasExtension` 예외 방어; 탭 이름 null 방어.
 - 미반영(후속): 시스템 프로세스 유사 채택 제외 목록(자바/익스플로러 등 — close는 창이 없어 무해, kill은 확인 패널이 원문을 보여 줌), 시작 메뉴 색인 미준비 시 위험 판정과 실행의 유사 2단계 차이(기동 직후 몇 초), 두 번째 브라우저 창의 탭 검색, 사용자 별칭의 맨 exe 값 분류.
+
+## 10. 후속: "꺼줄래" 오보 수정 (2026-09-11, main 42b9700 → 514df47)
+- **증상(사용자 제보)**: "켜줄래"는 되는데 "꺼줄래"가 카카오톡은 "이미 꺼져 있다", 엑셀 등은 "껐다"고 하는데 안 꺼짐.
+- **원인(EditMode 프로브로 확인)**: Unity 런타임에서 `Process.MainWindowHandle`이 항상 0, `CloseMainWindow()`는 못 닫아도 true, IL2CPP에서는 `Process.GetProcessesByName`이 32비트 앱(카카오톡) 이름을 놓칠 수 있음 → 결과를 확인하지 않고 성공/부재를 보고했다.
+- **수정**: `Jarvis/Tools/Native/Win32Process.cs`(Toolhelp 스냅샷·OpenProcess/TerminateProcess·QueryFullProcessImageName·pid별 EnumWindows). `AppTools.FindProcs` = 정확 이름 → 별칭 유사 → 창 제목 → 실행 중 이름 발음 유사(자기 pid 제외, 창 목록은 필요할 때만). `ClosePids`는 보이는 앱 창(소유자 없는 본창 우선)에 WM_CLOSE 뒤 **프로세스 소멸 기준으로 최대 3초 확인**: `closed` / `closed window`(창만 닫히고 트레이 잔류, force 안내) / `already_background`(원래 창이 없던 트레이 앱 — 아무것도 안 한 걸 성공이라 하지 않음) / `close_failed`(저장 확인 창 등) / `no_window` / `not_running`. 강제 종료는 찾을 때의 이름을 다시 확인해 pid 재사용에 안전. `close_window`도 창 소멸 확인. `list_processes`·`set_app_volume`·`WindowQuery.Live`의 프로세스 이름도 스냅샷 표에서.
+- **리뷰 반영**: 대기를 "창 사라짐"에서 끊지 않음(오피스/크롬을 트레이 잔류로 오판 방지), 항목별 try/catch(부분 목록 = 거짓 "안 켜짐"), 폴링당 스냅샷·창 열거 1회, 보이는 창도 ListWindows와 같은 필터, 저장 확인 대화상자에 WM_CLOSE 보내 취소시키지 않음, 취소 토큰.
+- **테스트 규칙**: 실제 닫기/강제 종료는 테스트가 직접 띄운 `winver.exe`의 pid로만. 이름으로 닫지 않는다 — 초기 프로브가 메모장 이름으로 정리하다 사용자의 미저장 메모장을 종료한 사고(Win11 세션 복원으로 탭 3개 복구 확인). 죽은 pid로 Kill을 다시 부르지도 않는다(재사용 위험).
+- **미반영(후속 후보)**: `Windows/ForegroundProbe`(리얼톡 관찰)의 `Process.GetProcessById` 이름 조회도 스냅샷으로 옮기기(asmdef 경계 필요), 창 제목 폴백이 짧은 질의로 여러 창을 잡는 경우 되묻기.
+- 실측 남음: 엑셀 열고 "엑셀 꺼줄래"(closed) / 문서 수정 뒤 "꺼줄래"(close_failed + 저장 창 유지) / 카카오톡 창 띄운 채 "카카오톡 꺼줄래"(closed window) / 트레이 상태에서 "꺼줄래"(already_background) / "카카오톡 켜져 있어?"(running, IL2CPP 빌드).
