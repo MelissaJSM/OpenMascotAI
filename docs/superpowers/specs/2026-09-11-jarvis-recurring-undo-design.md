@@ -166,7 +166,7 @@ Explorer의 `$I`/`$R` 쌍을 직접 다룬다 — COM 동사 이름은 로캘마
 
 ## 9. 구현 결과 (2026-09-11)
 - 브랜치 `feature/jarvis-recurring-undo`(계획 `docs/superpowers/plans/2026-09-11-jarvis-recurring-undo.md`).
-- 서버 pytest 전체 2,382 통과(1 skipped) / 클라 EditMode 1,748/1,749(기존 서드파티 `OrtUnityEnvTest` 1건 제외, 기준선 1,699 → 신규 49건) / PlayerBuild.Win64 OK.
+- 서버 pytest 전체 2,382 통과(1 skipped) / 클라 EditMode 1,753/1,754(리뷰 반영 뒤 재실행; 기존 서드파티 `OrtUnityEnvTest` 1건 제외, 기준선 1,699 → 신규 54건) / PlayerBuild.Win64 OK.
 - 카탈로그 92(클라 90). 도구 토큰 휴리스틱 전체 ON 8,366(상한 8,600으로 상향), 기본 설정 8,175.
 - **트레이드오프**: 자비스 턴 히스토리 예산(휴리스틱) 3,071 → 2,879 토큰. 가드 임계값을 3,000 → 2,850으로 내리고 사유를 테스트에 기록(`tests/runtime/test_server_config.py`). 실제 토큰은 휴리스틱의 1/1.16~1/1.53이라 체감 감소는 ~100토큰.
 - 휴지통 복원은 EditMode 테스트가 실제 `$Recycle.Bin`을 써서 왕복 검증했다(`FileToolsUndoTests.MoveToRecycleBin_HasUndo_WithRestoreDescription`).
