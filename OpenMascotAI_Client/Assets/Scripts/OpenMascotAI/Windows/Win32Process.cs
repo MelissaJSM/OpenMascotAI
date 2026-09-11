@@ -18,6 +18,23 @@ namespace OpenMascotAI.Windows
         const uint ProcessQueryLimitedInformation = 0x1000;
         const uint StillActive = 259;
         const int ErrorInvalidParameter = 87;
+        const uint Th32csSnapProcess = 0x00000002;
+        static readonly IntPtr InvalidHandleValue = new IntPtr(-1);
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct PROCESSENTRY32W
+        {
+            public uint dwSize;
+            public uint cntUsage;
+            public uint th32ProcessID;
+            public IntPtr th32DefaultHeapID;
+            public uint th32ModuleID;
+            public uint cntThreads;
+            public uint th32ParentProcessID;
+            public int pcPriClassBase;
+            public uint dwFlags;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string szExeFile;
+        }
 
         [DllImport("kernel32.dll")] static extern uint GetCurrentProcessId();
         [DllImport("kernel32.dll")] static extern void ExitProcess(uint exitCode);
@@ -26,6 +43,9 @@ namespace OpenMascotAI.Windows
         [DllImport("kernel32.dll", SetLastError = true)] static extern bool CloseHandle(IntPtr h);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         static extern bool QueryFullProcessImageName(IntPtr h, uint flags, StringBuilder exeName, ref uint size);
+        [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr CreateToolhelp32Snapshot(uint dwFlags, uint th32ProcessID);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool Process32FirstW(IntPtr hSnapshot, ref PROCESSENTRY32W lppe);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool Process32NextW(IntPtr hSnapshot, ref PROCESSENTRY32W lppe);
 
         public static int CurrentPid => (int)GetCurrentProcessId();
 
@@ -60,6 +80,52 @@ namespace OpenMascotAI.Windows
                 Thread.Sleep(200);
             } while (DateTime.UtcNow < deadline);
             return false;
+        }
+
+        /// <summary>
+        /// pid의 실행 파일 이름(확장자 없음, "KakaoTalk") — BCL Process.GetProcessById(pid).ProcessName 대체.
+        /// BCL은 IL2CPP에서 32비트 앱 이름을 놓칠 수 있다(자비스 close_app 오보 원인, 2026-09-11). 먼저 QUERY_LIMITED 핸들로 이미지 이름을 읽고,
+        /// 그마저 막힌 프로세스(보호 프로세스 등)는 Toolhelp 스냅샷에서 찾는다. 못 찾으면 "".
+        /// </summary>
+        public static string NameOf(int pid)
+        {
+            if (pid <= 0) return "";
+            try
+            {
+                var h = OpenProcess(ProcessQueryLimitedInformation, false, (uint)pid);
+                if (h != IntPtr.Zero)
+                {
+                    try { var n = ImageName(h); if (!string.IsNullOrEmpty(n)) return StripExtension(n); }
+                    finally { CloseHandle(h); }
+                }
+                return SnapshotName(pid);
+            }
+            catch (Exception) { return ""; }
+        }
+
+        /// <summary>"KakaoTalk.exe" → "KakaoTalk"(순수).</summary>
+        public static string StripExtension(string exeName)
+        {
+            if (string.IsNullOrEmpty(exeName)) return "";
+            int dot = exeName.LastIndexOf('.');
+            return dot > 0 ? exeName.Substring(0, dot) : exeName;
+        }
+
+        static string SnapshotName(int pid)
+        {
+            var snap = CreateToolhelp32Snapshot(Th32csSnapProcess, 0);
+            if (snap == IntPtr.Zero || snap == InvalidHandleValue) return "";
+            try
+            {
+                var entry = new PROCESSENTRY32W { dwSize = (uint)Marshal.SizeOf(typeof(PROCESSENTRY32W)) };
+                if (!Process32FirstW(snap, ref entry)) return "";
+                do
+                {
+                    if ((int)entry.th32ProcessID == pid) return StripExtension(entry.szExeFile);
+                } while (Process32NextW(snap, ref entry));
+                return "";
+            }
+            finally { CloseHandle(snap); }
         }
 
         static string ImageName(IntPtr h)

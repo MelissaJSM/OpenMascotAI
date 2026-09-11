@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using OpenMascotAI.Diagnostics;
@@ -9,7 +8,8 @@ namespace OpenMascotAI.Windows
     /// <summary>
     /// 활성 창(프로세스명·제목)과 사용자 유휴 시간 조회(스펙 2026-09-02 §5-1).
     /// 자체 P/Invoke를 둔다(KakaoPopupWatcher와 같은 방식) — 자비스 asmdef의 Win32에 의존하지 않는다.
-    /// 프로세스명은 Process.GetProcessById(pid).ProcessName — 자비스 WindowQuery.Live와 같은 경로로 실빌드(IL2CPP)에서 확인된 방식.
+    /// 프로세스명은 Win32Process.NameOf(pid)(QueryFullProcessImageName → Toolhelp 스냅샷) — BCL Process.GetProcessById는 IL2CPP에서
+    /// 32비트 앱(카카오톡) 이름을 놓칠 수 있어 자비스 WindowQuery.Live와 함께 스냅샷 경로로 옮겼다(2026-09-11).
     /// 모든 실패는 빈 값/0으로 흡수한다(캡처를 막지 않는다).
     /// </summary>
     public static class ForegroundProbe
@@ -41,11 +41,7 @@ namespace OpenMascotAI.Windows
 
                 string proc = "";
                 GetWindowThreadProcessId(h, out int pid);
-                if (pid > 0)
-                {
-                    try { using var p = Process.GetProcessById(pid); proc = p.ProcessName ?? ""; }
-                    catch (Exception) { proc = ""; }
-                }
+                if (pid > 0) proc = Win32Process.NameOf(pid) ?? "";
                 return new ScreenMeta(proc, sb.ToString());
             }
             catch (Exception e)
