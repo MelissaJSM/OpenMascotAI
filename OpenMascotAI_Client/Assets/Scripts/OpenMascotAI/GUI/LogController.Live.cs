@@ -111,10 +111,9 @@ namespace OpenMascotAI.GUI
 
         private IEnumerator ScrollToBottomNextFrame()
         {
-            yield return null;   // 새 행의 레이아웃(ChatRow 실측)이 끝난 뒤
-            if (scrollRect == null) yield break;
-            Canvas.ForceUpdateCanvases();
-            scrollRect.verticalNormalizedPosition = 0f;
+            PinScrollToBottom();   // 이번 프레임 렌더 전에 고정
+            yield return null;     // 늦게 확정되는 레이아웃 대비 한 번 더
+            PinScrollToBottom();
         }
 
         #endregion

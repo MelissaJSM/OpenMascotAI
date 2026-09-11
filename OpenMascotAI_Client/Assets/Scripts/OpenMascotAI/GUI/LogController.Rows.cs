@@ -77,27 +77,31 @@ namespace OpenMascotAI.GUI
             int count = 0;
             const int batchSize = 10; // 한 프레임당 생성 개수
 
+            // 최신부터 거꾸로 채운다(2026-09-11): 최신 행을 먼저 만들어 맨 아래에 두고, 옛 행은
+            // SetAsFirstSibling으로 위에 끼워 넣으며 배치마다 바닥에 고정한다. 그래서 첫 프레임부터
+            // 최신 대화가 보이고 옛 대화는 위로 조용히 쌓인다 — 위에서부터 채우고 끝에 한 번
+            // 내리던 구 방식은 로그가 많을수록 옛 대화를 보다가 튀었다.
             bool conversationOnly = S.Current != null && S.Current.misc.logConversationOnly;
-            foreach (var log in logDataList)
+            for (int i = logDataList.Count - 1; i >= 0; i--)
             {
+                var log = logDataList[i];
                 // 시스템이 먼저 말을 건 턴(알림 감지·화면 관찰)은 '대화만 보기'에서 숨긴다.
                 if (!ChatLogFilter.ShouldShow(log.user, conversationOnly)) continue;
-                CreateSingleLogItem(log);
+                var entry = CreateSingleLogItem(log);
+                if (entry != null) entry.SetAsFirstSibling();
                 count++;
 
                 if (count % batchSize == 0)
                 {
-                    yield return null; 
+                    PinScrollToBottom();   // 이번 프레임 렌더 전에 레이아웃을 확정하고 바닥 고정
+                    yield return null;
                 }
             }
 
-            // 스크롤 위치 초기화 (맨 아래로)
-            if (scrollRect != null)
-            {
-                yield return null; 
-                Canvas.ForceUpdateCanvases();
-                scrollRect.verticalNormalizedPosition = 0f;
-            }
+            // 마지막 배치 고정 + 다음 프레임 한 번 더(늦게 확정되는 레이아웃 대비)
+            PinScrollToBottom();
+            yield return null;
+            PinScrollToBottom();
 
             _createPrefabsCoroutine = null;
             FlushPendingAppends();   // 생성 중 도착한 log_added 푸시를 이어 붙인다 (LogController.Live)
@@ -110,9 +114,9 @@ namespace OpenMascotAI.GUI
         /// Surface)을 쌓는다. 우클릭 히트(GetComponentInParent&lt;LogID&gt;)·개별 삭제
         /// (Destroy(엔트리))는 구 프리팹 루트 LogID와 동일하게 동작.
         /// </summary>
-        private void CreateSingleLogItem(LogData log)
+        private RectTransform CreateSingleLogItem(LogData log)
         {
-            if (chatContainer == null) return;
+            if (chatContainer == null) return null;
             var font = ChatFont();
 
             var entry = ChatRowBuilder.CreateEntry(chatContainer, log.id);
@@ -132,6 +136,15 @@ namespace OpenMascotAI.GUI
                 entry, false, assistantName, log.assistant, log.assistantTime, profile, font);
             var chatRow = assistantRow.GetComponent<ChatRow>();
             if (chatRow != null) chatRow.EmotionSlot = slot;
+            return entry;
+        }
+
+        /// <summary>레이아웃을 즉시 확정하고 스크롤을 맨 아래(최신)로 고정한다.</summary>
+        private void PinScrollToBottom()
+        {
+            if (scrollRect == null) return;
+            Canvas.ForceUpdateCanvases();
+            scrollRect.verticalNormalizedPosition = 0f;
         }
 
         /// <summary>
