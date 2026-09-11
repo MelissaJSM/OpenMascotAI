@@ -91,6 +91,7 @@ namespace OpenMascotAI.Jarvis.Tools.Native
         public const uint FO_DELETE = 0x0003;
         public const ushort FOF_ALLOWUNDO = 0x0040, FOF_NOCONFIRMATION = 0x0010, FOF_SILENT = 0x0004;
         public const uint SPI_SETDESKWALLPAPER = 0x0014;
+        public const uint SPI_GETDESKWALLPAPER = 0x0073;
         public const uint SPIF_UPDATEINIFILE = 0x01, SPIF_SENDWININICHANGE = 0x02;
         public const uint KEYEVENTF_KEYUP = 0x0002, KEYEVENTF_UNICODE = 0x0004;
         public const uint INPUT_KEYBOARD = 1;
@@ -131,6 +132,20 @@ namespace OpenMascotAI.Jarvis.Tools.Native
         [DllImport("user32.dll")] public static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
         [DllImport("user32.dll")] public static extern void LockWorkStation();
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool SystemParametersInfo(uint uiAction, uint uiParam, string pvParam, uint fWinIni);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool SystemParametersInfo(uint uiAction, uint uiParam, StringBuilder pvParam, uint fWinIni);
+
+        /// <summary>현재 배경화면 파일 경로(없거나 실패면 null) — set_wallpaper 되돌리기용.</summary>
+        public static string GetWallpaperPath()
+        {
+            try
+            {
+                var sb = new StringBuilder(1024);
+                if (!SystemParametersInfo(SPI_GETDESKWALLPAPER, (uint)sb.Capacity, sb, 0)) return null;
+                var s = sb.ToString();
+                return s.Length == 0 ? null : s;
+            }
+            catch { return null; }
+        }
 
         // ── dwmapi ────────────────────────────────────────────────────────
         [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out int pvAttribute, int cbAttribute);

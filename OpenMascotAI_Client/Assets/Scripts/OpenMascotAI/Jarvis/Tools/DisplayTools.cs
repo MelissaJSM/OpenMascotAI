@@ -19,16 +19,18 @@ namespace OpenMascotAI.Jarvis.Tools
             yield return new LambdaTool("set_brightness", JarvisCategories.Display, (a, h, ct) =>
             {
                 int level = Math.Max(0, Math.Min(100, a.GetInt("level", 50)));
+                // 이전 값 — 못 읽으면 되돌리기를 등록하지 않는다.
+                int? prev = null;
                 try
                 {
-                    // 인스턴스가 없으면 (…) 는 $null이 되고 .WmiSetBrightness 호출이 조용히 죽는다(패널이 여럿일 때도 첫 개만).
-                    // ForEach-Object로 돌리면 0개일 때는 아무 일도 없고, 여러 개면 전부 적용된다.
-                    var r = PsRunner.Run($"Get-WmiObject -Namespace root/WMI -Class WmiMonitorBrightnessMethods | ForEach-Object {{ $_.WmiSetBrightness(1,{level}) }}", 15);
-                    if (r.ExitCode != 0 || r.Stderr.Length > 0)
-                        return Task.FromResult(ToolOutcome.NotSupported("이 모니터는 밝기 조절을 지원하지 않아요 — 노트북 내장 화면만 됩니다"));
-                    return Task.FromResult(ToolOutcome.Success($"brightness: {level}%"));
+                    var read = PsRunner.Run("Get-WmiObject -Namespace root/WMI -Class WmiMonitorBrightness | Select-Object -First 1 -ExpandProperty CurrentBrightness", 15);
+                    if (read.ExitCode == 0 && read.Stderr.Length == 0) prev = SystemTools.ParseFirstInt(read.Stdout);
                 }
-                catch (Exception e) { return Task.FromResult(ToolOutcome.NotSupported("밝기 조절을 못 했어요: " + e.Message)); }
+                catch (Exception) { prev = null; }
+                var r = ApplyBrightness(level);
+                if (!r.Ok || prev == null || prev.Value == level) return Task.FromResult(r);
+                int p = prev.Value;
+                return Task.FromResult(r.WithUndo($"밝기: {level}%", () => Task.FromResult(ApplyBrightness(p))));
             });
 
             yield return new LambdaTool("turn_off_display", JarvisCategories.Display, (a, h, ct) =>
@@ -54,6 +56,20 @@ namespace OpenMascotAI.Jarvis.Tools
 
             yield return new LambdaTool("list_monitors", JarvisCategories.Display,
                 (a, h, ct) => Task.FromResult(ToolOutcome.Success(Format(Win32.ListMonitors()))));
+        }
+
+        static ToolOutcome ApplyBrightness(int level)
+        {
+            try
+            {
+                // 인스턴스가 없으면 (…) 는 $null이 되고 .WmiSetBrightness 호출이 조용히 죽는다(패널이 여럿일 때도 첫 개만).
+                // ForEach-Object로 돌리면 0개일 때는 아무 일도 없고, 여러 개면 전부 적용된다.
+                var r = PsRunner.Run($"Get-WmiObject -Namespace root/WMI -Class WmiMonitorBrightnessMethods | ForEach-Object {{ $_.WmiSetBrightness(1,{level}) }}", 15);
+                if (r.ExitCode != 0 || r.Stderr.Length > 0)
+                    return ToolOutcome.NotSupported("이 모니터는 밝기 조절을 지원하지 않아요 — 노트북 내장 화면만 됩니다");
+                return ToolOutcome.Success($"brightness: {level}%");
+            }
+            catch (Exception e) { return ToolOutcome.NotSupported("밝기 조절을 못 했어요: " + e.Message); }
         }
 
         /// <summary>"1. DISPLAY1 1920x1080 (primary)" — 주 모니터가 1번(Win32.ListMonitors 정렬 기준).</summary>

@@ -21,8 +21,10 @@ namespace OpenMascotAI.Jarvis.Tools
             yield return new LambdaTool("set_volume", JarvisCategories.System, (a, h, ct) => Task.FromResult(Audio(() =>
             {
                 int level = Math.Max(0, Math.Min(100, a.GetInt("level", 50)));
+                int prev = CoreAudio.GetMasterVolume();
                 CoreAudio.SetMasterVolume(level);
-                return $"volume: {level}%";
+                return ToolOutcome.Success($"volume: {level}%")
+                    .WithUndo($"볼륨: {level}%", () => Task.FromResult(Audio(() => { CoreAudio.SetMasterVolume(prev); return $"볼륨을 {prev}%로 되돌렸어요"; })));
             })));
 
             yield return new LambdaTool("get_volume", JarvisCategories.System, (a, h, ct) => Task.FromResult(Audio(()
@@ -31,8 +33,10 @@ namespace OpenMascotAI.Jarvis.Tools
             yield return new LambdaTool("set_mute", JarvisCategories.System, (a, h, ct) => Task.FromResult(Audio(() =>
             {
                 bool on = a.GetBool("on", true);
+                bool prev = CoreAudio.GetMute();
                 CoreAudio.SetMute(on);
-                return on ? "muted" : "unmuted";
+                return ToolOutcome.Success(on ? "muted" : "unmuted")
+                    .WithUndo(on ? "음소거" : "음소거 해제", () => Task.FromResult(Audio(() => { CoreAudio.SetMute(prev); return prev ? "다시 음소거했어요" : "음소거를 풀었어요"; })));
             })));
 
             yield return new LambdaTool("set_app_volume", JarvisCategories.System, (a, h, ct) =>
@@ -96,15 +100,14 @@ namespace OpenMascotAI.Jarvis.Tools
             yield return new LambdaTool("toggle_dark_mode", JarvisCategories.System, (a, h, ct) =>
             {
                 bool on = a.GetBool("on", true);
-                int light = on ? 0 : 1;   // AppsUseLightTheme=0 이면 어두운 모드
-                const string key = @"HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
-                var r = PsRunner.Run($"Set-ItemProperty -Path '{key}' -Name AppsUseLightTheme -Value {light} -Type DWord; " +
-                                     $"Set-ItemProperty -Path '{key}' -Name SystemUsesLightTheme -Value {light} -Type DWord", 15);
-                // PowerShell은 Set-ItemProperty가 실패해도(권한·키 없음) 종료 코드 0으로 끝나는 일이 있다 —
-                // 오류 스트림에 뭔가 찍혔으면 실패로 본다(DisplayTools 밝기와 같은 판정).
-                return Task.FromResult(r.ExitCode == 0 && r.Stderr.Length == 0
-                    ? ToolOutcome.Success(on ? "어두운 모드로 바꿨어요" : "밝은 모드로 바꿨어요")
-                    : ToolOutcome.Failure("theme_failed", r.Combined));
+                // 이전 값 — 못 읽으면 되돌리기를 등록하지 않는다(있는 척하지 않는다).
+                var read = PsRunner.Run($"(Get-ItemProperty -Path '{ThemeKey}' -Name AppsUseLightTheme).AppsUseLightTheme", 15);
+                int? prevLight = read.ExitCode == 0 && read.Stderr.Length == 0 ? ParseFirstInt(read.Stdout) : (int?)null;
+                var r = ApplyTheme(on);
+                if (!r.Ok || prevLight == null) return Task.FromResult(r);
+                bool prevDark = prevLight.Value == 0;
+                if (prevDark == on) return Task.FromResult(r);
+                return Task.FromResult(r.WithUndo(on ? "테마: 어두운 모드" : "테마: 밝은 모드", () => Task.FromResult(ApplyTheme(prevDark))));
             });
 
             yield return new LambdaTool("set_wallpaper", JarvisCategories.System, (a, h, ct) =>
@@ -115,15 +118,46 @@ namespace OpenMascotAI.Jarvis.Tools
                 // SystemParametersInfo는 그림이 아닌 파일에도 true를 돌려주고 배경을 검게 만든다 — 확장자를 먼저 거른다.
                 if (Array.IndexOf(WallpaperExt, Path.GetExtension(path).ToLowerInvariant()) < 0)
                     return Task.FromResult(ToolOutcome.Failure("not_image", "배경화면은 jpg·png·bmp 그림만 쓸 수 있어요"));
-                try
-                {
-                    bool ok = Win32.SystemParametersInfo(Win32.SPI_SETDESKWALLPAPER, 0, path,
-                                                         Win32.SPIF_UPDATEINIFILE | Win32.SPIF_SENDWININICHANGE);
-                    return Task.FromResult(ok ? ToolOutcome.Success("배경화면을 바꿨어요: " + Path.GetFileName(path))
-                                              : ToolOutcome.Failure("wallpaper_failed", path));
-                }
-                catch (Exception e) { return Task.FromResult(ToolOutcome.Failure("wallpaper_failed", e.Message)); }
+                string prev = Win32.GetWallpaperPath();
+                var r = ApplyWallpaper(path);
+                if (!r.Ok || string.IsNullOrEmpty(prev) || !File.Exists(prev) || string.Equals(prev, path, StringComparison.OrdinalIgnoreCase))
+                    return Task.FromResult(r);
+                return Task.FromResult(r.WithUndo($"배경화면: {Path.GetFileName(path)}", () => Task.FromResult(
+                    File.Exists(prev) ? ApplyWallpaper(prev) : ToolOutcome.Failure("undo_stale", "그 뒤에 바뀌어서 되돌릴 수 없어요: 이전 배경 파일이 없어요"))));
             });
+        }
+
+        const string ThemeKey = @"HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+
+        /// <summary>앱·시스템 테마를 함께 바꾼다. PowerShell은 Set-ItemProperty가 실패해도(권한·키 없음) 종료 코드 0으로
+        /// 끝나는 일이 있다 — 오류 스트림에 뭔가 찍혔으면 실패로 본다(DisplayTools 밝기와 같은 판정).</summary>
+        static ToolOutcome ApplyTheme(bool dark)
+        {
+            int light = dark ? 0 : 1;   // AppsUseLightTheme=0 이면 어두운 모드
+            var r = PsRunner.Run($"Set-ItemProperty -Path '{ThemeKey}' -Name AppsUseLightTheme -Value {light} -Type DWord; " +
+                                 $"Set-ItemProperty -Path '{ThemeKey}' -Name SystemUsesLightTheme -Value {light} -Type DWord", 15);
+            return r.ExitCode == 0 && r.Stderr.Length == 0
+                ? ToolOutcome.Success(dark ? "어두운 모드로 바꿨어요" : "밝은 모드로 바꿨어요")
+                : ToolOutcome.Failure("theme_failed", r.Combined);
+        }
+
+        static ToolOutcome ApplyWallpaper(string path)
+        {
+            try
+            {
+                bool ok = Win32.SystemParametersInfo(Win32.SPI_SETDESKWALLPAPER, 0, path, Win32.SPIF_UPDATEINIFILE | Win32.SPIF_SENDWININICHANGE);
+                return ok ? ToolOutcome.Success("배경화면을 바꿨어요: " + Path.GetFileName(path)) : ToolOutcome.Failure("wallpaper_failed", path);
+            }
+            catch (Exception e) { return ToolOutcome.Failure("wallpaper_failed", e.Message); }
+        }
+
+        /// <summary>PowerShell 출력 첫 줄의 정수(없으면 null) — 테마·밝기 이전 값 읽기.</summary>
+        public static int? ParseFirstInt(string stdout)
+        {
+            var line = (stdout ?? "").Trim();
+            int nl = line.IndexOfAny(new[] { '\r', '\n' });
+            if (nl >= 0) line = line.Substring(0, nl).Trim();
+            return int.TryParse(line, NumberStyles.Integer, CultureInfo.InvariantCulture, out int v) ? v : (int?)null;
         }
 
         /// <summary>배경화면으로 허용하는 확장자 — 윈도우가 바탕화면 배경으로 받아주는 형식.</summary>
@@ -268,6 +302,13 @@ namespace OpenMascotAI.Jarvis.Tools
         static ToolOutcome Audio(Func<string> act)
         {
             try { return ToolOutcome.Success(act()); }
+            catch (Exception e) { return ToolOutcome.Failure("audio_failed", e.Message); }
+        }
+
+        /// <summary>결과에 Undo를 실어야 하는 오디오 도구용 — 람다가 ToolOutcome을 직접 만든다.</summary>
+        static ToolOutcome Audio(Func<ToolOutcome> act)
+        {
+            try { return act(); }
             catch (Exception e) { return ToolOutcome.Failure("audio_failed", e.Message); }
         }
 
