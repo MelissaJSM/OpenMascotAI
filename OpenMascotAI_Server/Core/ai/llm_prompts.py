@@ -200,12 +200,21 @@ _SPEAK_LEVEL_LINES = {
     "active": "지금은 적극적인 모드입니다. 변화를 보면 반갑게 말을 걸되, 같은 말을 되풀이하지는 않습니다.",
 }
 
+# 발화 호출에 장기 기억이 들어갈 때만 붙는 규칙(스펙 2026-09-11 observe-memory §3-2) — 기억 언급 절제.
+_SPEAK_MEMORY_RULE = (
+    "5. [사용자가 직접 남긴 기억]·[기억하고 있는 사실]은 앞뒤가 맞지 않는 말을 피하는 데 씁니다. "
+    "사용자가 이미 답한 것은 다시 묻지 않습니다. 기억은 지금 화면과 직접 관련될 때만 가볍게 언급하고, "
+    "화면과 상관없는 기억을 꺼내 말을 만들지 않습니다.\n"
+)
 
-def _build_observe_speak_messages(user_input, history_log=None, level="normal"):
+
+def _build_observe_speak_messages(user_input, history_log=None, level="normal", memory_block=""):
     """발화 호출(§6-2): 채팅과 같은 페르소나 + 짧은 지침. history_log에는 캐릭터의 최근 관찰 발화가
     assistant 턴으로 들어와 반복 회피가 대화 맥락으로 동작한다. 이미지는 붙이지 않는다.
     level(quiet|normal|active|silent)이 단계 문장을 고른다 — 목록 밖 값은 normal(스펙 2026-09-08
-    speak-level §3-3). silent는 발화 호출 자체가 없는 단계라 방어적으로 normal 취급한다(quiet-observe §3-4)."""
+    speak-level §3-3). silent는 발화 호출 자체가 없는 단계라 방어적으로 normal 취급한다(quiet-observe §3-4).
+    memory_block(장기 기억, 스펙 2026-09-11 observe-memory §3-2)이 있으면 persona 뒤·지침 앞에 두고 절제 규칙 5를
+    붙인다 — 기억은 추출·편집 때만 바뀌어 평상시 KV 캐시 프리픽스가 유지된다. 없으면 system은 종전과 같다."""
     persona = server_config.LLM.LLM_CHAT_FORMAT
     observer_name = str(server_config.LLM.LLM_USER_NAME or "").strip() or "사용자"
     level_line = _SPEAK_LEVEL_LINES.get(level, _SPEAK_LEVEL_LINES["normal"])
@@ -227,7 +236,11 @@ def _build_observe_speak_messages(user_input, history_log=None, level="normal"):
         "의미가 겹친다. [마지막 발화]가 \"없음\"이면 아직 한 번도 말하지 않았다는 뜻이므로 이 조건에 걸리지 "
         "않습니다.\n"
     )
-    messages = [{"role": "system", "content": persona + instruction}]
+    if memory_block:
+        system = f"{persona}\n\n{memory_block}{instruction}{_SPEAK_MEMORY_RULE}"
+    else:
+        system = persona + instruction
+    messages = [{"role": "system", "content": system}]
     if isinstance(history_log, list) and history_log:
         messages.extend(history_log)
     messages.append({"role": "user", "content": user_input})

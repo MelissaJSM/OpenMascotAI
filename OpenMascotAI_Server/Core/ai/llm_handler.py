@@ -907,7 +907,8 @@ def generate_llm_response(user_input, recent_conversation, inputType, emotion, i
 
     # 🟢 [1-b] 관찰 발화(단발 경로): 페르소나·LoRA 유지, 텍스트 전용, 평문+<pass> 문법(스펙 2026-09-10 §3-4)
     elif inputType == InputTypeValue.OBSERVE_SPEAK:
-        messages = _build_observe_speak_messages(user_input, recent_conversation, level=speak_level)
+        messages = _build_observe_speak_messages(user_input, recent_conversation, level=speak_level,
+                                                 memory_block=memory_block)
         return _execute_llm_request(messages, image_paths=None, use_think=False,
                                     grammar=SPEAK_GRAMMAR,
                                     id_slot=SLOT_OBSERVE,

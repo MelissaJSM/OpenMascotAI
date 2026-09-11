@@ -231,3 +231,32 @@ def test_lookup_messages_include_screen_context_when_given(monkeypatch):
     ctx = llm_prompts._build_observe_lookup_messages("Eternal Return", "r", context="게임")[0]["content"]
     assert "화면에서 본" not in plain
     assert "사용자의 게임 화면에서 본 것입니다" in ctx and "맥락과 맞지 않으면" in ctx and "빈 문자열" in ctx
+
+
+# ── 발화 호출의 장기 기억 (스펙 2026-09-11 observe-memory §3-2) ──────────────────
+
+def test_speak_system_unchanged_without_memory_block(monkeypatch):
+    _set_persona(monkeypatch)
+    plain = llm_prompts._build_observe_speak_messages("x", None)[0]["content"]
+    assert llm_prompts._build_observe_speak_messages("x", None, memory_block="")[0]["content"] == plain
+    assert "이미 답한 것" not in plain
+
+
+def test_speak_system_puts_memory_between_persona_and_instruction_with_rule(monkeypatch):
+    _set_persona(monkeypatch)
+    block = "[기억하고 있는 사실]\n- (관계) 사용자는 연애 중이 아니다"
+    system = llm_prompts._build_observe_speak_messages("x", None, memory_block=block)[0]["content"]
+    assert system.startswith("페르소나 본문\n\n" + block)
+    assert system.index(block) < system.index("[관찰 발화 지침]")
+    assert "\n5. " in system and "이미 답한 것은 다시 묻지 않습니다" in system
+    assert "화면과 상관없는 기억" in system
+
+
+def test_generate_llm_response_passes_memory_block_to_speak_builder(monkeypatch):
+    from Core.ai import llm_handler
+    _set_persona(monkeypatch)
+    seen = {}
+    monkeypatch.setattr(llm_handler, "_execute_llm_request", lambda messages, **kw: seen.setdefault("m", messages))
+    llm_handler.generate_llm_response("x", [], llm_handler.InputTypeValue.OBSERVE_SPEAK, "",
+                                      memory_block="[기억하고 있는 사실]\n- 기억 A")
+    assert "- 기억 A" in seen["m"][0]["content"]
