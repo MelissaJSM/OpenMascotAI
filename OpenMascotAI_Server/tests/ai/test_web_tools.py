@@ -178,8 +178,8 @@ def test_chat_web_tools_default_is_on_and_ignores_env(monkeypatch):
 
 def test_server_tools_set_and_catalog_entries():
     assert jt.SERVER_TOOLS == {"web_search", "read_webpage"}
-    assert len(jt.CATALOG) == 95
-    assert len([s for s in jt.CATALOG if not s.server_side]) == 93, "클라이언트 구현 도구 수"
+    assert len(jt.CATALOG) == 96
+    assert len([s for s in jt.CATALOG if not s.server_side]) == 94, "클라이언트 구현 도구 수"
     for name in jt.SERVER_TOOLS:
         spec = jt.get_tool(name)
         assert spec.category == "web" and spec.server_side is True
@@ -264,6 +264,20 @@ def test_saved_routine_names_are_appended_to_routine_description():
     assert len(many) == jt.ROUTINE_NAMES_MAX
     long = jt.saved_routine_names({"routines": ["x" * 150, "y" * 100, "z"]})
     assert long == ["x" * 150], "200자를 넘기는 이름부터 끊는다"
+
+
+def test_user_alias_names_are_appended_to_launch_app_and_open_site():
+    """4차 스펙 §4 — 사용자 별칭(앱/사이트)도 같은 방식으로 설명 끝에 'Known: …'."""
+    tools = {t["function"]["name"]: t for t in jt.build_tools({"app_aliases": ["회사 메신저"], "site_aliases": ["우리 위키", "사내 포털"]})}
+    assert tools["launch_app"]["function"]["description"].endswith(". Known: 회사 메신저")
+    assert tools["open_site"]["function"]["description"].endswith(". Known: 우리 위키, 사내 포털")
+    assert tools["routine"]["function"]["description"] == jt.get_tool("routine").description
+
+
+def test_close_browser_tab_contract():
+    spec = jt.get_tool("close_browser_tab")
+    assert spec.category == "window" and spec.server_side is False and spec.risk_group is None and spec.required == ()
+    assert "title" in spec.parameters
 
 
 def test_routine_tool_contract():

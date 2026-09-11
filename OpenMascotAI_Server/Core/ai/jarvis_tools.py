@@ -196,6 +196,9 @@ CATALOG: List[ToolSpec] = [
               "monitor": _i("1-based monitor index", 1, 8)},
              ("title", "action")),
     ToolSpec("close_window", "window", "Close a window (WM_CLOSE)", {"title": TITLE}, ("title",)),
+    ToolSpec("close_browser_tab", "window",
+             "Close one browser tab whose title contains the text (not the whole browser); empty title lists open tabs",
+             {"title": TITLE}),
     ToolSpec("set_always_on_top", "window", "Pin/unpin a window on top", {"title": TITLE, "on": _b()}, ("title", "on")),
     ToolSpec("show_desktop", "window", "Minimize all windows and show the desktop"),
     ToolSpec("snap_layout", "window", "Arrange several windows side by side",
@@ -363,8 +366,8 @@ CATALOG: List[ToolSpec] = [
 
 _BY_NAME: Dict[str, ToolSpec] = {s.name: s for s in CATALOG}
 
-# 서버가 직접 실행하는 도구 — 나머지(93개)는 클라이언트가 구현·실행한다.
-# 카탈로그는 95개지만 클라이언트 디스패처가 아는 이름은 93개다(이 둘은 클라로 내려가지 않는다).
+# 서버가 직접 실행하는 도구 — 나머지(94개)는 클라이언트가 구현·실행한다.
+# 카탈로그는 96개지만 클라이언트 디스패처가 아는 이름은 94개다(이 둘은 클라로 내려가지 않는다).
 SERVER_TOOLS = {s.name for s in CATALOG if s.server_side}
 
 # 일반 채팅(자비스 OFF) 턴에 싣는 도구 — 서버 실행 도구 2개, 이 순서 고정(스펙 2026-09-02 §2-1).
@@ -404,7 +407,20 @@ ROUTINE_NAMES_MAX_CHARS = 200
 
 def saved_routine_names(settings: Optional[dict]) -> List[str]:
     """클라가 `jarvis.routines`로 실어 보낸 저장 루틴 이름(문자열만, 공백 제거, 중복 제거, 상한)."""
-    raw = (settings or {}).get("routines")
+    return _names_from(settings, "routines")
+
+
+# 설명 끝에 붙이는 (도구, 페이로드 키, 접두) — 루틴 이름·사용자 별칭(앱/사이트). 모델이 사용자가 지은 이름을
+# 미리 알아야 "작업 세트 켜줘"·"그 별칭 열어줘"를 맞는 도구로 보낸다(2026-09-11 배터리·4차 스펙 §4).
+_DESCRIPTION_INJECTIONS = (
+    ("routine", "routines", "Saved"),
+    ("launch_app", "app_aliases", "Known"),
+    ("open_site", "site_aliases", "Known"),
+)
+
+
+def _names_from(settings: Optional[dict], key: str) -> List[str]:
+    raw = (settings or {}).get(key)
     if not isinstance(raw, list):
         return []
     out: List[str] = []
@@ -428,14 +444,15 @@ def build_tools(settings: Optional[dict]) -> List[dict]:
     "작업 세트 켜줘"를 다른 도구로 오해한다(2026-09-11 배터리 실측, LoRA ON/OFF 모두)."""
     settings = settings or {}
     allowed = _allowed_categories(settings)
-    names = saved_routine_names(settings)
+    injections = {tool: (label, _names_from(settings, key)) for tool, key, label in _DESCRIPTION_INJECTIONS}
     tools = []
     for s in CATALOG:
         if s.category not in allowed:
             continue
         t = _to_openai(s)
-        if names and s.name == "routine":
-            t["function"]["description"] = s.description + ". Saved: " + ", ".join(names)
+        label, names = injections.get(s.name, (None, []))
+        if names:
+            t["function"]["description"] = s.description + f". {label}: " + ", ".join(names)
         tools.append(t)
     return tools
 
