@@ -60,6 +60,10 @@ _extract_lock = threading.Lock()
 # 관찰·알림 발화만인 배치를 연속으로 건너뛸 때의 반복 상한(배치 10개 기준 관찰 발화 2,000건).
 # 배치마다 DB 연결을 열고 닫으므로 무한정 돌지 않게 막는다 — 상한에 닿으면 다음 호출에서 이어간다.
 MEMORY_SKIP_BATCH_LIMIT = 200
+# 추출기 lead-in(스펙 2026-09-11 observe-memory §3-4): 사용자 대답 바로 앞의 관찰·알림 발화를 맥락으로 붙이는
+# 최대 간격. 그보다 오래된 발화는 그 대답과 무관하다고 본다.
+LEAD_IN_MAX_GAP_SEC = 1800
+LEAD_IN_LABEL = "assistant(먼저 건넨 말):"
 # 배치 시작 log id → 연속 실패 횟수. 동시에 한 배치만 추적한다(새 키로 시작할 때 다른 키는 지운다).
 # 프로세스 메모리 — 재시작이면 0부터(무해).
 _batch_failures = {}
@@ -91,7 +95,9 @@ EXTRACT_SYSTEM_PROMPT = (
     "[규칙]\n"
     "1. 사용자의 인적 사항(profile), 취향(preference), 관계·가족·친구·반려동물(relationship), "
     "약속·일정(plan), 중요한 사건(event)만 기억합니다. 인사·잡담·일회성 감상·캐릭터의 말은 기억하지 않습니다. "
-    "\"assistant:\" 줄은 캐릭터의 말입니다.\n"
+    "\"assistant:\" 줄은 캐릭터의 말입니다. \"assistant(먼저 건넨 말):\" 줄은 캐릭터가 화면을 보고 먼저 건넨 "
+    "말입니다. 바로 다음 user 대답의 뜻을 이해하는 데만 쓰고, 그 줄에서 사실을 뽑지 않습니다. 사용자가 "
+    "무엇을 보고 있었는지는 기억하지 않습니다.\n"
     "2. 각 사실은 3인칭 한 문장(120자 이하)으로 씁니다. \"사용자는 …\" 형태.\n"
     "3. 시점이 중요한 사실(약속·일정·사건)은 그 대화의 날짜를 기준으로 절대 날짜(YYYY-MM-DD)를 내용에 "
     "포함합니다. \"내일\"·\"다음주\" 같은 상대 표현은 절대 날짜로 바꿉니다.\n"
@@ -188,7 +194,8 @@ def build_extract_messages(facts, pairs, user_note=""):
     user_note(사용자 메모)가 있으면 기억 목록 앞에 읽기 전용 절로 넣는다 — 모델이 같은 내용을 add하거나
     고치려 들지 않게. 메모 자체는 패치 대상이 아니다(id가 없다).
     user 칸은 원문 그대로 쓴다 — 관찰·알림 행(BACKGROUND_EVENT_USER)은 run_pending_extraction이
-    미리 걸러내므로 여기까지 오지 않는다. assistant는 도구 요약 줄을 걷어낸다(strip_tool_summary).
+    미리 걸러내므로 여기까지 오지 않는다. 다만 쌍에 lead_in이 있으면 user 줄 앞에 LEAD_IN_LABEL 줄로
+    싣는다(_attach_lead_ins, 스펙 2026-09-11 observe-memory §3-4). assistant는 도구 요약 줄을 걷어낸다(strip_tool_summary).
     """
     if facts:
         lines = []
@@ -205,6 +212,9 @@ def build_extract_messages(facts, pairs, user_note=""):
         if label != last_label:
             dialog.append(f"--- {label} ---")
             last_label = label
+        lead_in = p.get("lead_in")
+        if lead_in:
+            dialog.append(f"{LEAD_IN_LABEL} {lead_in}")
         dialog.append(f"user: {p['user']}")
         dialog.append(f"assistant: {strip_tool_summary(p['assistant'])}")
 
@@ -317,6 +327,36 @@ def _note_batch_failure(db, batch_key, watermark, reason) -> None:
         print(f"⚠️ [기억] {reason} ({n}/{limit}, 다음 턴 재시도)")
 
 
+def _parse_log_time(value):
+    """로그 시각("YYYY-MM-DD HH:MM:SS") → datetime. 파싱 실패(빈 값 포함)는 None."""
+    try:
+        return datetime.strptime((value or "")[:19], "%Y-%m-%d %H:%M:%S")
+    except (TypeError, ValueError):
+        return None
+
+
+def _attach_lead_ins(db, rows) -> None:
+    """사용자 쌍 바로 앞 행이 관찰·알림 발화이고 LEAD_IN_MAX_GAP_SEC 이내면 그 발화를 쌍의 lead_in으로 붙인다.
+
+    배치 첫 행이 사용자 쌍이면 직전 행을 DB에서 따로 찾는다(워터마크 이전이어도 된다 — 관찰 행만 쌓인 배치를
+    건너뛴 직후나, 직전 추출이 그 관찰 행까지 워터마크를 옮긴 경우). lead_in 행은 사실의 출처가 아니다 —
+    호출자는 여전히 사용자 쌍 id만 출처로 넘긴다(스펙 2026-09-11 observe-memory §3-4).
+    """
+    prev = None
+    for i, row in enumerate(rows):
+        if row["user"] == BACKGROUND_EVENT_USER:
+            prev = row
+            continue
+        if i == 0:
+            prev = db.fetch_log_before(row["id"])
+        if prev is not None and prev.get("user") == BACKGROUND_EVENT_USER:
+            text = strip_tool_summary(prev.get("assistant") or "").strip()
+            t_bg, t_user = _parse_log_time(prev.get("userTime")), _parse_log_time(row.get("userTime"))
+            if text and t_bg and t_user and 0 <= (t_user - t_bg).total_seconds() <= LEAD_IN_MAX_GAP_SEC:
+                row["lead_in"] = text
+        prev = row
+
+
 def run_pending_extraction(db, llm_call) -> bool:
     """워터마크 이후의 새 대화 쌍에서 사실 패치를 추출해 반영한다.
 
@@ -359,6 +399,7 @@ def run_pending_extraction(db, llm_call) -> bool:
                   f"(log id {after_id}까지 전진)")
             return False
 
+        _attach_lead_ins(db, rows)          # rows의 dict에 붙으므로 pairs 원소에도 반영된다
         facts = db.fetch_facts()
         user_note = db.fetch_user_note()
         messages = build_extract_messages(facts, pairs, user_note=user_note)

@@ -599,10 +599,11 @@ def test_run_pending_extraction_skips_background_rows_but_advances_watermark(ext
     assert extract_env.fetch_memory_state()["last_fact_log_id"] == 2
 
     extract_env.insert_log("진짜 대화", "응답", "neutral")
-    extract_env.insert_log(memory.BACKGROUND_EVENT_USER, "선제", "neutral")
+    extract_env.insert_log(memory.BACKGROUND_EVENT_USER, "뒤 발화", "neutral")
     memory.run_pending_extraction(extract_env, lambda m: called.append(m) or _patch_json())
     body = called[0][1]["content"]
-    assert "진짜 대화" in body and "선제" not in body
+    assert "진짜 대화" in body and "뒤 발화" not in body
+    assert "assistant(먼저 건넨 말): 또 선제 발화" in body      # 직전 배경 행은 맥락으로(observe-memory §3-4)
     assert extract_env.fetch_memory_state()["last_fact_log_id"] == 4
 
 
@@ -933,3 +934,64 @@ def test_background_memory_block_empty_when_nothing_or_disabled(db, monkeypatch)
     db.insert_fact("사실", "other")
     monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", False)
     assert memory.fetch_background_memory_block(db, FakeTokenizer()) == ""
+
+
+# ── 추출기 lead-in (스펙 2026-09-11 observe-memory §3-4) ─────────────────────
+
+def test_extract_prompt_explains_lead_in_line():
+    assert "assistant(먼저 건넨 말):" in memory.EXTRACT_SYSTEM_PROMPT
+    assert "사실을 뽑지 않습니다" in memory.EXTRACT_SYSTEM_PROMPT
+
+
+def test_build_extract_messages_renders_lead_in_before_user_line():
+    pairs = [{"id": 2, "user": "내가 연애하면 너는 없었어", "assistant": "아하!", "userTime": "2026-09-11 10:01:00",
+              "lead_in": "카톡 보시네요? 연애중이세요?"}]
+    body = memory.build_extract_messages([], pairs)[1]["content"]
+    lines = body.splitlines()
+    i = lines.index("assistant(먼저 건넨 말): 카톡 보시네요? 연애중이세요?")
+    assert lines[i - 1].startswith("--- 2026-09-11")
+    assert lines[i + 1] == "user: 내가 연애하면 너는 없었어"
+
+
+def _lead_in_body(extract_env, bg_time, user_time, bg_text="카톡 보시네요? 연애중이세요?"):
+    extract_env.insert_log(memory.BACKGROUND_EVENT_USER, bg_text, "neutral", bg_time, bg_time)
+    extract_env.insert_log("내가 연애하면 너는 없었어", "아하!", "neutral", user_time, user_time)
+    called = []
+    memory.run_pending_extraction(extract_env, lambda m: called.append(m) or _patch_json(
+        add=[{"content": "사용자는 연애 중이 아니다", "category": "relationship"}]))
+    return called[0][1]["content"]
+
+
+def test_lead_in_attached_within_batch_and_not_a_source(extract_env):
+    body = _lead_in_body(extract_env, "2026-09-11 10:00:00", "2026-09-11 10:01:00")
+    assert "assistant(먼저 건넨 말): 카톡 보시네요? 연애중이세요?\nuser: 내가 연애하면 너는 없었어" in body
+    assert [f["sources"] for f in extract_env.fetch_facts()] == [[2]]
+
+
+def test_lead_in_not_attached_after_max_gap(extract_env):
+    body = _lead_in_body(extract_env, "2026-09-11 09:00:00", "2026-09-11 10:00:01")
+    assert "먼저 건넨 말" not in body
+
+
+def test_lead_in_found_before_watermark_for_first_row(extract_env):
+    """배경 행이 이전 추출에서 워터마크 뒤로 넘어갔어도 배치 첫 사용자 쌍의 lead-in으로 붙는다."""
+    extract_env.insert_log(memory.BACKGROUND_EVENT_USER, "카톡 보시네요?", "neutral",
+                           "2026-09-11 10:00:00", "2026-09-11 10:00:00")
+    extract_env.advance_fact_watermark(1)
+    extract_env.insert_log("응 여친이랑", "오!", "neutral", "2026-09-11 10:02:00", "2026-09-11 10:02:00")
+    called = []
+    memory.run_pending_extraction(extract_env, lambda m: called.append(m) or _patch_json())
+    assert "assistant(먼저 건넨 말): 카톡 보시네요?\nuser: 응 여친이랑" in called[0][1]["content"]
+
+
+def test_lead_in_only_from_background_row_and_strips_cancel_marker(extract_env):
+    extract_env.insert_log("평범한 질문", "평범한 답", "neutral", "2026-09-11 10:00:00", "2026-09-11 10:00:00")
+    extract_env.insert_log(memory.BACKGROUND_EVENT_USER, f"잘린 발화\n{memory.CANCELLED_MARKER_PREFIX} 중단", "neutral",
+                           "2026-09-11 10:01:00", "2026-09-11 10:01:00")
+    extract_env.insert_log("대답", "응", "neutral", "2026-09-11 10:02:00", "2026-09-11 10:02:00")
+    called = []
+    memory.run_pending_extraction(extract_env, lambda m: called.append(m) or _patch_json())
+    body = called[0][1]["content"]
+    assert body.count("먼저 건넨 말") == 1                    # 첫 쌍 앞(없음)·셋째 쌍 앞(배경)만
+    assert "assistant(먼저 건넨 말): 잘린 발화\nuser: 대답" in body
+    assert memory.CANCELLED_MARKER_PREFIX not in body
