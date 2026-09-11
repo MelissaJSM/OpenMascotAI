@@ -33,29 +33,44 @@ const MAX_LOG_LINES = 2000;
 // 모든 접근을 try/catch로 감싼다(실패해도 버튼 동작 자체는 막지 않는다).
 const LOW_VRAM_PREV_KEY = "oma.lowVramPrev";
 const VRAM_RESTORE_DEFAULTS = { TTS_MODE: 1, FILTER_USE_GPU: true, ASR_ENABLED: true };
+// localStorage가 막힌 환경(pywebview 일부·프라이빗 모드)용 세션 메모리 미러 — 저장이 실패해도 이 세션 안에서는
+// 기억이 유지된다. 읽기는 localStorage 값 || memPrev, 삭제는 둘 다.
+let memPrev = null;
 
-function readLowVramPrev() {
-  try {
-    const raw = window.localStorage.getItem(LOW_VRAM_PREV_KEY);
-    if (!raw) return null;
-    const obj = JSON.parse(raw);
-    return (obj && typeof obj === "object" && !Array.isArray(obj)) ? obj : null;
-  } catch (_) {
-    return null;
-  }
+// 알려진 3키만 골라 형을 검사한다(TTS_MODE ∈ {0,1,2}, 나머지는 boolean). 유효 키가 하나도 없으면 null —
+// 깨진 저장값(손으로 고친 JSON·옛 형식)이 되돌리기 값으로 새지 않게 하고, null이면 GPU 기본값으로 폴백한다.
+function sanitizeLowVramPrev(obj) {
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) return null;
+  const out = {};
+  if (obj.TTS_MODE === 0 || obj.TTS_MODE === 1 || obj.TTS_MODE === 2) out.TTS_MODE = obj.TTS_MODE;
+  if (typeof obj.FILTER_USE_GPU === "boolean") out.FILTER_USE_GPU = obj.FILTER_USE_GPU;
+  if (typeof obj.ASR_ENABLED === "boolean") out.ASR_ENABLED = obj.ASR_ENABLED;
+  return Object.keys(out).length ? out : null;
 }
 
-// 이미 저장된 키는 덮지 않는다 — 저사양을 두 번 눌러도 최초 원값이 남아야 한다.
-function mergeLowVramPrev(prev) {
-  if (!prev || typeof prev !== "object") return;
+function readLowVramPrev() {
+  let fromStorage = null;
   try {
-    const merged = Object.assign({}, prev, readLowVramPrev() || {});
-    if (Object.keys(merged).length === 0) return;
+    const raw = window.localStorage.getItem(LOW_VRAM_PREV_KEY);
+    if (raw) fromStorage = sanitizeLowVramPrev(JSON.parse(raw));
+  } catch (_) {
+    fromStorage = null;
+  }
+  return fromStorage || memPrev;
+}
+
+// 이미 저장된 키는 덮지 않는다 — 저사양을 두 번 눌러도 최초 원값이 남아야 한다. 정화를 거친 값만 저장한다.
+function mergeLowVramPrev(prev) {
+  const merged = sanitizeLowVramPrev(Object.assign({}, sanitizeLowVramPrev(prev) || {}, readLowVramPrev() || {}));
+  if (!merged) return;
+  memPrev = merged;
+  try {
     window.localStorage.setItem(LOW_VRAM_PREV_KEY, JSON.stringify(merged));
-  } catch (_) { /* 저장 불가 환경 — 기억 없이 진행(원래대로는 기본값으로 동작) */ }
+  } catch (_) { /* 저장 불가 환경 — memPrev만으로 이 세션 안에서 기억한다 */ }
 }
 
 function clearLowVramPrev() {
+  memPrev = null;
   try { window.localStorage.removeItem(LOW_VRAM_PREV_KEY); } catch (_) { /* 무시 */ }
 }
 

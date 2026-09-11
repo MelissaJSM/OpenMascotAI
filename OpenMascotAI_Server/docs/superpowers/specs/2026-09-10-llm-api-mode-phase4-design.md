@@ -315,3 +315,9 @@ API 토글(확인창·`api_model` 시드라 저장 성공) → 표시 → 저사
 표시·prev 유지·`{TTS_MODE:2}`만 복원·`TTS_MODE:5`는 무시 → 로컬 복귀 hidden → 전환 거부(모델 없음)로 폼만 API여도 표시,
 로컬 버튼으로 화면 복귀 시 hidden·window 오류 0. 기존 `e2e_lowvram.py`는 38/39 — 실패 1건은 "버튼이 `#mon-mode` 바로
 뒤"라는 옛 위치 단언(이제 묶음 span이 그 자리)이라 의도된 변화.
+- 리뷰 Minor 반영(구현 커밋 3311988 다음 `fix(ui): 원래대로 저장값 정화(알려진 키·형 검사)·localStorage 실패 시 세션 메모리
+  폴백`): `sanitizeLowVramPrev`가 알려진 3키만 형 검사(TTS_MODE ∈ {0,1,2}, 나머지 boolean)해 유효 키가 없으면 null(→ 기본값),
+  읽기·합치기·저장 모두 정화된 값만 다룬다. 모듈 변수 `memPrev` 미러 — 저장 시 localStorage가 throw해도 합쳐 두고 읽기는
+  localStorage 값 || memPrev, 삭제는 둘 다. 헤드리스 `e2e_restore.py` **68/68**(추가: 깨진 키만 `{TTS_MODE:5, foo:1}` →
+  기본값 적용·키 정리, 섞인 값은 boolean 키만 반영, 저장값 쓰레기 키는 저사양 합칠 때 정화, localStorage 3메서드 throw 상태에서
+  저사양→원래대로가 memPrev로 복원·재클릭은 기본값·오류 0).

@@ -106,12 +106,12 @@ export function init(state) {
       if (!e.detail.dryRun) { setRadio("asr-enable", false); updateAsrUiState(); }
     }
   });
-  // 원래대로(§2-4) — detail.values에 ASR_ENABLED가 있고 현재 값과 다를 때만 센다(dryRun 아니면 적용 + 종속 그룹 동기화).
+  // 원래대로(§2-4) — detail.values.ASR_ENABLED가 boolean이고 현재 값과 다를 때만 센다(dryRun 아니면 적용 + 종속 그룹 동기화).
   window.addEventListener("oma:apply-vram-restore", (e) => {
     if (!e.detail || !e.detail.values || typeof e.detail.values !== "object") return;
     const values = e.detail.values;
-    if (!Object.prototype.hasOwnProperty.call(values, "ASR_ENABLED")) return;
-    const enabled = !!values.ASR_ENABLED;
+    if (typeof values.ASR_ENABLED !== "boolean") return;
+    const enabled = values.ASR_ENABLED;
     if (getRadio("asr-enable") !== enabled) {
       e.detail.changed = (e.detail.changed || 0) + 1;
       if (!e.detail.dryRun) { setRadio("asr-enable", enabled); updateAsrUiState(); }

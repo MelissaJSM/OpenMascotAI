@@ -143,19 +143,18 @@ export function init(state) {
     }
   });
   // 원래대로(§2-4) — detail.values에 자기 키가 있고 현재 값과 다를 때만 센다(dryRun 아니면 적용 + 종속 그룹 동기화).
-  // TTS_MODE는 0/1/2 정수만 받는다(그 밖의 값은 무시 — 깨진 localStorage 방어).
+  // TTS_MODE는 0/1/2 정수, FILTER_USE_GPU는 boolean만 받는다(그 밖의 값은 무시 — 모니터링 탭이 정화해 보내지만
+  // 이벤트 계약상 여기서도 한 번 더 지킨다).
   window.addEventListener("oma:apply-vram-restore", (e) => {
     if (!e.detail || !e.detail.values || typeof e.detail.values !== "object") return;
     const values = e.detail.values;
-    if (Object.prototype.hasOwnProperty.call(values, "TTS_MODE")) {
-      const mode = values.TTS_MODE;
-      if ((mode === 0 || mode === 1 || mode === 2) && currentTtsMode() !== mode) {
-        e.detail.changed = (e.detail.changed || 0) + 1;
-        if (!e.detail.dryRun) { setTtsMode(mode); updateTtsUiState(); }
-      }
+    const mode = values.TTS_MODE;
+    if ((mode === 0 || mode === 1 || mode === 2) && currentTtsMode() !== mode) {
+      e.detail.changed = (e.detail.changed || 0) + 1;
+      if (!e.detail.dryRun) { setTtsMode(mode); updateTtsUiState(); }
     }
-    if (Object.prototype.hasOwnProperty.call(values, "FILTER_USE_GPU")) {
-      const useGpu = !!values.FILTER_USE_GPU;
+    if (typeof values.FILTER_USE_GPU === "boolean") {
+      const useGpu = values.FILTER_USE_GPU;
       if (getRadio("tf-filter-use") !== useGpu) {
         e.detail.changed = (e.detail.changed || 0) + 1;
         if (!e.detail.dryRun) { setRadio("tf-filter-use", useGpu); syncFilterGpuSlots(); }

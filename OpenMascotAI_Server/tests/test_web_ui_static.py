@@ -493,7 +493,21 @@ def test_low_vram_restore_contracts():
         assert "try {" in body and "catch (_)" in body, f"{fn}: localStorage 접근은 try/catch"
     merge_start = mon.index("function mergeLowVramPrev(prev)")
     merge = mon[merge_start:mon.index("\n}\n", merge_start)]
-    assert "Object.assign({}, prev, readLowVramPrev() || {})" in merge, "이미 저장된 키는 덮지 않는다(최초 원값 보존)"
+    assert "Object.assign({}, sanitizeLowVramPrev(prev) || {}, readLowVramPrev() || {})" in merge, "이미 저장된 키는 덮지 않는다(최초 원값 보존) + 정화된 값만 저장"
+    assert "memPrev = merged;" in merge, "localStorage 실패에 대비해 세션 메모리 미러에도 합친다"
+    # 정화: 알려진 3키·형 검사, 유효 키 없으면 null(→ 기본값 폴백)
+    san_start = mon.index("function sanitizeLowVramPrev(obj)")
+    san = mon[san_start:mon.index("\n}\n", san_start)]
+    assert "obj.TTS_MODE === 0 || obj.TTS_MODE === 1 || obj.TTS_MODE === 2" in san
+    assert 'typeof obj.FILTER_USE_GPU === "boolean"' in san and 'typeof obj.ASR_ENABLED === "boolean"' in san
+    assert "Object.keys(out).length ? out : null" in san
+    read_start = mon.index("function readLowVramPrev()")
+    read = mon[read_start:mon.index("\n}\n", read_start)]
+    assert "sanitizeLowVramPrev(JSON.parse(raw))" in read and "return fromStorage || memPrev;" in read
+    clear_start = mon.index("function clearLowVramPrev()")
+    clear = mon[clear_start:mon.index("\n}\n", clear_start)]
+    assert "memPrev = null;" in clear, "삭제는 localStorage와 메모리 미러 둘 다"
+    assert "let memPrev = null;" in mon
     # 원래대로 핸들러 슬라이스 — 서버 호출 없음·dryRun 선검사·확인창·성공 로그·키 삭제
     start = mon.index('getElementById("mon-vram-restore")')
     handler = mon[start:mon.index('getElementById("mon-sys-clear")', start)]
@@ -511,7 +525,9 @@ def test_low_vram_restore_contracts():
     assert "(mode === 0 || mode === 1 || mode === 2)" in tf, "TTS_MODE는 0/1/2 정수만"
     assert "{ setTtsMode(mode); updateTtsUiState(); }" in tf
     assert '{ setRadio("tf-filter-use", useGpu); syncFilterGpuSlots(); }' in tf
+    assert 'typeof values.FILTER_USE_GPU === "boolean"' in tf, "boolean만 받는다"
     assert '"oma:apply-vram-restore"' in asr and "e.detail.prev.ASR_ENABLED = true" in asr
+    assert 'typeof values.ASR_ENABLED !== "boolean"' in asr, "boolean만 받는다"
     assert '{ setRadio("asr-enable", enabled); updateAsrUiState(); }' in asr
     for src, name in ((tf, "ttsfilter"), (asr, "asr")):
         rs = src.index('"oma:apply-vram-restore"')
