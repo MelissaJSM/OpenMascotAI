@@ -10,12 +10,21 @@ namespace OpenMascotAI.Jarvis.Tools
     public sealed class TimerEntry
     {
         public string Id;
-        /// <summary>timer | alarm | reminder</summary>
+        /// <summary>timer | alarm | reminder | pomodoro</summary>
         public string Kind;
         public string Label;
         public DateTime Due;
         /// <summary>예약한 시각 — 타이머 길이(Due - Created) 계산용. 구 저장 파일에는 없어서 MinValue일 수 있다.</summary>
         public DateTime Created;
+        /// <summary>none | daily | weekdays | weekly — 알람·리마인더만. 구 저장 파일은 none.</summary>
+        public string Repeat = TimerStore.RepeatNone;
+        public bool IsRepeating => !string.IsNullOrEmpty(Repeat) && Repeat != TimerStore.RepeatNone;
+        // ── 포모도로 전용 ──
+        public int WorkMin, BreakMin, Cycles, CyclesLeft;
+        /// <summary>true = 지금 휴식 단계(다음 만료가 "휴식 끝"). PopDue가 돌려주는 복사본에서는 "방금 끝난 단계"가 휴식인지.</summary>
+        public bool InBreak;
+
+        public TimerEntry Clone() => (TimerEntry)MemberwiseClone();
     }
 
     /// <summary>
@@ -28,7 +37,10 @@ namespace OpenMascotAI.Jarvis.Tools
     /// </summary>
     public sealed class TimerStore
     {
-        public const string KindTimer = "timer", KindAlarm = "alarm", KindReminder = "reminder";
+        public const string KindTimer = "timer", KindAlarm = "alarm", KindReminder = "reminder", KindPomodoro = "pomodoro";
+        public const string RepeatNone = "none", RepeatDaily = "daily", RepeatWeekdays = "weekdays", RepeatWeekly = "weekly";
+        public const string PomodoroLabel = "포모도로";
+        static readonly string[] KoreanWeekdays = { "일", "월", "화", "수", "목", "금", "토" };
 
         readonly string _file;
         readonly object _gate = new object();
@@ -48,28 +60,102 @@ namespace OpenMascotAI.Jarvis.Tools
             lock (_gate) return Add(KindTimer, Label(label, "타이머"), now.AddSeconds(seconds), now);
         }
 
-        /// <summary>"HH:mm"·"H:mm"·"HHmm" 시각. 오늘 그 시각이 이미 지났으면 내일로 잡는다.</summary>
-        public TimerEntry AddAlarm(string time, string label, DateTime now)
+        public TimerEntry AddAlarm(string time, string label, DateTime now) => AddAlarm(time, label, null, now);
+
+        /// <summary>"HH:mm"·"H:mm"·"HHmm" 시각. 오늘 그 시각이 이미 지났으면 내일로. repeat(daily/weekdays/weekly)는 만료 뒤 재예약된다.</summary>
+        public TimerEntry AddAlarm(string time, string label, string repeat, DateTime now)
         {
             ParseHourMinute(time, out int h, out int m);
+            var rep = NormalizeRepeat(repeat);
             var due = new DateTime(now.Year, now.Month, now.Day, h, m, 0, now.Kind);
             if (due <= now) due = due.AddDays(1);
-            lock (_gate) return Add(KindAlarm, Label(label, "알람"), due, now);
+            due = FirstOccurrence(due, rep);
+            lock (_gate) return Add(KindAlarm, Label(label, "알람"), due, now, rep);
         }
 
-        /// <summary>"yyyy-MM-dd HH:mm"(T 구분자·초 포함 허용) 또는 연도 없는 "MM-dd HH:mm"(지났으면 내년).</summary>
-        public TimerEntry AddReminder(string when, string text, DateTime now)
+        public TimerEntry AddReminder(string when, string text, DateTime now) => AddReminder(when, text, null, now);
+
+        /// <summary>"yyyy-MM-dd HH:mm"(T 구분자·초 포함 허용) 또는 연도 없는 "MM-dd HH:mm"(지났으면 내년). repeat는 AddAlarm과 같다.</summary>
+        public TimerEntry AddReminder(string when, string text, string repeat, DateTime now)
         {
             var due = ParseDateTime(when, now);   // 파싱 예외는 락 밖에서 던진다
-            lock (_gate) return Add(KindReminder, Label(text, "알림"), due, now);
+            var rep = NormalizeRepeat(repeat);
+            due = FirstOccurrence(due, rep);
+            lock (_gate) return Add(KindReminder, Label(text, "알림"), due, now, rep);
+        }
+
+        /// <summary>포모도로 시작 — 한 번에 하나만(기존 것은 지운다). 첫 만료 = 집중 끝.</summary>
+        public TimerEntry AddPomodoro(int workMin, int breakMin, int cycles, DateTime now)
+        {
+            if (workMin <= 0 || breakMin <= 0 || cycles <= 0) throw new ArgumentException("포모도로 시간·횟수는 1 이상이어야 해요");
+            lock (_gate)
+            {
+                _entries.RemoveAll(x => x.Kind == KindPomodoro);
+                var e = new TimerEntry
+                {
+                    Kind = KindPomodoro, Label = PomodoroLabel, Due = now.AddMinutes(workMin), Created = now,
+                    WorkMin = workMin, BreakMin = breakMin, Cycles = cycles, CyclesLeft = cycles, InBreak = false,
+                };
+                return Insert(e);
+            }
+        }
+
+        /// <summary>빈 값·null은 none. 대소문자 무시. 모르는 값은 ArgumentException(도구가 bad_arg로 돌려준다).</summary>
+        public static string NormalizeRepeat(string raw)
+        {
+            var r = (raw ?? "").Trim().ToLowerInvariant();
+            switch (r)
+            {
+                case "": case RepeatNone: return RepeatNone;
+                case RepeatDaily: case RepeatWeekdays: case RepeatWeekly: return r;
+                default: throw new ArgumentException("반복 주기를 알아듣지 못했어요: " + raw + " (daily / weekdays / weekly)");
+            }
+        }
+
+        /// <summary>weekdays인데 첫 시각이 토·일이면 다음 월요일 같은 시각으로.</summary>
+        static DateTime FirstOccurrence(DateTime due, string repeat)
+        {
+            if (repeat != RepeatWeekdays) return due;
+            while (due.DayOfWeek == DayOfWeek.Saturday || due.DayOfWeek == DayOfWeek.Sunday) due = due.AddDays(1);
+            return due;
+        }
+
+        /// <summary>due 다음 회차 중 now보다 뒤인 첫 시각 — 여러 회차를 놓쳤어도 한 번만 통보하고 미래로 건너뛴다.</summary>
+        public static DateTime NextOccurrence(DateTime due, string repeat, DateTime now)
+        {
+            var d = due;
+            do
+            {
+                d = repeat == RepeatWeekly ? d.AddDays(7) : d.AddDays(1);
+                if (repeat == RepeatWeekdays)
+                    while (d.DayOfWeek == DayOfWeek.Saturday || d.DayOfWeek == DayOfWeek.Sunday) d = d.AddDays(1);
+            } while (d <= now);
+            return d;
+        }
+
+        /// <summary>목록 표시·성공 문구용 반복 표식: " (매일)" / " (평일)" / " (매주 금요일)". 반복 아니면 빈 문자열.</summary>
+        public static string RepeatTag(TimerEntry e)
+        {
+            if (e == null || !e.IsRepeating) return "";
+            switch (e.Repeat)
+            {
+                case RepeatDaily: return " (매일)";
+                case RepeatWeekdays: return " (평일)";
+                case RepeatWeekly: return " (매주 " + KoreanWeekdays[(int)e.Due.DayOfWeek] + "요일)";
+                default: return "";
+            }
         }
 
         static string Label(string raw, string fallback) => string.IsNullOrWhiteSpace(raw) ? fallback : raw.Trim();
 
         /// <summary>락을 잡은 채로만 부른다.</summary>
-        TimerEntry Add(string kind, string label, DateTime due, DateTime now)
+        TimerEntry Add(string kind, string label, DateTime due, DateTime now, string repeat = RepeatNone)
+            => Insert(new TimerEntry { Kind = kind, Label = label, Due = due, Created = now, Repeat = repeat ?? RepeatNone });
+
+        /// <summary>id 부여·추가·정렬·저장. 락을 잡은 채로만 부른다.</summary>
+        TimerEntry Insert(TimerEntry e)
         {
-            var e = new TimerEntry { Id = _nextId++.ToString(CultureInfo.InvariantCulture), Kind = kind, Label = label, Due = due, Created = now };
+            e.Id = _nextId++.ToString(CultureInfo.InvariantCulture);
             _entries.Add(e);
             Sort();
             Save();
@@ -77,7 +163,11 @@ namespace OpenMascotAI.Jarvis.Tools
         }
 
         // ── 만료·취소 ───────────────────────────────────────────────────────
-        /// <summary>만료된 항목을 목록에서 빼서 돌려준다(빠른 순서대로). 호출자가 알림을 띄운다.</summary>
+        /// <summary>
+        /// 만료된 항목을 돌려준다(빠른 순서대로). 호출자가 알림을 띄운다.
+        /// 일회성은 목록에서 빠지고, 반복 알림·포모도로는 남은 채 다음 시각으로 옮겨진다 — 돌려주는 것은
+        /// 그 회차의 복사본(Due·단계가 통보 시점 값)이다.
+        /// </summary>
         public List<TimerEntry> PopDue(DateTime now)
         {
             lock (_gate)
@@ -85,13 +175,50 @@ namespace OpenMascotAI.Jarvis.Tools
                 var due = new List<TimerEntry>();
                 for (int i = _entries.Count - 1; i >= 0; i--)
                 {
-                    if (_entries[i].Due > now) continue;
-                    due.Add(_entries[i]);
-                    _entries.RemoveAt(i);
+                    var e = _entries[i];
+                    if (e.Due > now) continue;
+                    if (e.Kind == KindPomodoro)
+                    {
+                        due.Add(AdvancePomodoro(e, now, out bool finished));
+                        if (finished) _entries.RemoveAt(i);
+                    }
+                    else if (e.IsRepeating)
+                    {
+                        due.Add(e.Clone());
+                        e.Due = NextOccurrence(e.Due, e.Repeat, now);
+                    }
+                    else
+                    {
+                        due.Add(e);
+                        _entries.RemoveAt(i);
+                    }
                 }
-                if (due.Count > 0) { due.Reverse(); Save(); }
+                if (due.Count > 0) { due.Reverse(); Sort(); Save(); }
                 return due;
             }
+        }
+
+        /// <summary>
+        /// 포모도로 단계 전환. 돌려주는 복사본의 InBreak = "방금 끝난 단계가 휴식이었나", CyclesLeft = 전환 뒤 값
+        /// (DueAnnouncement가 이 둘로 문구를 만든다). 마지막 휴식이 끝나면 finished=true.
+        /// </summary>
+        static TimerEntry AdvancePomodoro(TimerEntry e, DateTime now, out bool finished)
+        {
+            var fired = e.Clone();
+            finished = false;
+            if (!e.InBreak)
+            {
+                e.InBreak = true;
+                e.Due = now.AddMinutes(e.BreakMin);
+            }
+            else
+            {
+                e.CyclesLeft--;
+                if (e.CyclesLeft <= 0) finished = true;
+                else { e.InBreak = false; e.Due = now.AddMinutes(e.WorkMin); }
+            }
+            fired.CyclesLeft = e.CyclesLeft;
+            return fired;
         }
 
         /// <summary>
@@ -126,9 +253,17 @@ namespace OpenMascotAI.Jarvis.Tools
                 {
                     var e = _entries[i];
                     if (i > 0) sb.Append('\n');
+                    if (e.Kind == KindPomodoro)
+                    {
+                        sb.Append('[').Append(e.Id).Append("] 포모도로 — ").Append(e.InBreak ? "휴식" : "집중").Append(' ')
+                          .Append(e.Cycles - e.CyclesLeft + 1).Append('/').Append(e.Cycles)
+                          .Append(" (").Append(e.Due.ToString("HH:mm", CultureInfo.InvariantCulture)).Append("에 ")
+                          .Append(e.InBreak ? "집중" : "휴식").Append(", ").Append(Remaining(e.Due - now)).Append(" 남음)");
+                        continue;
+                    }
                     sb.Append('[').Append(e.Id).Append("] ").Append(KindName(e.Kind)).Append(' ').Append(e.Label)
                       .Append(" — ").Append(e.Due.ToString("MM-dd HH:mm", CultureInfo.InvariantCulture))
-                      .Append(" (").Append(Remaining(e.Due - now)).Append(" 남음)");
+                      .Append(" (").Append(Remaining(e.Due - now)).Append(" 남음)").Append(RepeatTag(e));
                 }
                 return sb.ToString();
             }
@@ -141,8 +276,22 @@ namespace OpenMascotAI.Jarvis.Tools
         public static string DueAnnouncement(TimerEntry e)
         {
             if (e == null) return "";
+            if (e.Kind == KindPomodoro)
+            {
+                int cycle = e.Cycles - e.CyclesLeft + 1;
+                if (!e.InBreak) return $"'{PomodoroLabel}' 집중 끝났어요, {e.BreakMin}분 쉬세요 ({cycle}/{e.Cycles} 사이클)";
+                if (e.CyclesLeft <= 0) return $"'{PomodoroLabel}' {e.Cycles}사이클 모두 끝났어요";
+                return $"'{PomodoroLabel}' 휴식 끝, {e.WorkMin}분 집중 시작이에요 ({cycle}/{e.Cycles} 사이클)";
+            }
             string label = string.IsNullOrEmpty(e.Label) ? KindName(e.Kind) : e.Label;
-            return "'" + label + "' 시간이 됐어요 (" + DueDetail(e) + ")";
+            return "'" + label + "' 시간이 됐어요 (" + DueDetail(e) + RepeatSuffix(e) + ")";
+        }
+
+        /// <summary>통보 괄호 안 반복 표기 — 모델이 "매일인지"를 지어내지 않게 실어 보낸다.</summary>
+        static string RepeatSuffix(TimerEntry e)
+        {
+            var tag = RepeatTag(e);   // " (매일)" → ", 매일"
+            return tag.Length == 0 ? "" : ", " + tag.Substring(2, tag.Length - 3);
         }
 
         /// <summary>괄호 안 상세 — 타이머는 길이, 알람·알림은 예정 시각. 길이를 모르면(구 저장 파일) 종류만.</summary>
@@ -172,6 +321,7 @@ namespace OpenMascotAI.Jarvis.Tools
             {
                 case KindAlarm: return "알람";
                 case KindReminder: return "알림";
+                case KindPomodoro: return "포모도로";
                 default: return "타이머";
             }
         }
@@ -260,6 +410,11 @@ namespace OpenMascotAI.Jarvis.Tools
                     if (Str(o, "created") is string cs
                         && DateTime.TryParse(cs, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var created))
                         e.Created = created;
+                    // repeat·포모도로 필드는 2026-09-11에 추가 — 없는 구 파일은 none/0/false로 읽는다.
+                    e.Repeat = Str(o, "repeat") is string rp && rp.Length > 0 ? rp : RepeatNone;
+                    e.WorkMin = Num(o, "work_min"); e.BreakMin = Num(o, "break_min");
+                    e.Cycles = Num(o, "cycles"); e.CyclesLeft = Num(o, "cycles_left");
+                    e.InBreak = o.TryGetValue("in_break", out var ib) && ib is bool b && b;
                     if (string.IsNullOrEmpty(e.Id)) noId.Add(e);
                     else if (int.TryParse(e.Id, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) && n > max) max = n;
                     _entries.Add(e);
@@ -277,6 +432,7 @@ namespace OpenMascotAI.Jarvis.Tools
         }
 
         static string Str(Dictionary<string, object> o, string key) => o.TryGetValue(key, out var v) ? v as string : null;
+        static int Num(Dictionary<string, object> o, string key) => o.TryGetValue(key, out var v) && v is double d ? (int)d : 0;
 
         /// <summary>락을 잡은 채로만 부른다 — 두 스레드가 같은 파일을 동시에 쓰면 반쯤 쓰인 JSON이 남는다.</summary>
         void Save()
@@ -293,6 +449,10 @@ namespace OpenMascotAI.Jarvis.Tools
                         ["id"] = e.Id, ["kind"] = e.Kind, ["label"] = e.Label,
                         ["due"] = e.Due.ToString("o", CultureInfo.InvariantCulture),
                         ["created"] = e.Created.ToString("o", CultureInfo.InvariantCulture),
+                        ["repeat"] = e.Repeat ?? RepeatNone,
+                        ["work_min"] = (double)e.WorkMin, ["break_min"] = (double)e.BreakMin,
+                        ["cycles"] = (double)e.Cycles, ["cycles_left"] = (double)e.CyclesLeft,
+                        ["in_break"] = e.InBreak,
                     });
                 File.WriteAllText(_file, JarvisJson.Write(list), Encoding.UTF8);
             }
