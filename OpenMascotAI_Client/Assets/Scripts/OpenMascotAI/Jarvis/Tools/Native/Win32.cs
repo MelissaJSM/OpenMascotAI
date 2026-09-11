@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using System.IO;
 using System.Text;
 
 namespace OpenMascotAI.Jarvis.Tools.Native
@@ -306,6 +307,29 @@ namespace OpenMascotAI.Jarvis.Tools.Native
             }
             catch { /* 개별 모니터 조회 실패는 건너뛴다 */ }
             return true;
+        }
+
+        // ── 헬퍼: 긴 경로 ────────────────────────────────────────────────
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetLongPathNameW")]
+        static extern uint GetLongPathNameW(string lpszShortPath, StringBuilder lpszLongPath, uint cchBuffer);
+
+        /// <summary>
+        /// 8.3 짧은 이름(C:\Users\RPIO_D~1\…)을 긴 이름으로. GetLongPathName은 존재하는 경로만 받으므로,
+        /// 지워진 파일은 존재하는 부모까지 올라가 긴 이름을 얻고 파일 이름을 다시 붙인다. 실패하면 입력 그대로.
+        /// </summary>
+        public static string LongPath(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return path;
+            try
+            {
+                var sb = new StringBuilder(1024);
+                uint n = GetLongPathNameW(path, sb, (uint)sb.Capacity);
+                if (n > 0 && n < sb.Capacity) return sb.ToString();
+                var parent = Path.GetDirectoryName(path);
+                if (string.IsNullOrEmpty(parent) || parent == path) return path;
+                return Path.Combine(LongPath(parent), Path.GetFileName(path));
+            }
+            catch { return path; }
         }
 
         // ── 헬퍼: 휴지통 ──────────────────────────────────────────────────
