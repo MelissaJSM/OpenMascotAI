@@ -108,5 +108,6 @@
 - **수정**: `Jarvis/Tools/Native/Win32Process.cs`(Toolhelp 스냅샷·OpenProcess/TerminateProcess·QueryFullProcessImageName·pid별 EnumWindows). `AppTools.FindProcs` = 정확 이름 → 별칭 유사 → 창 제목 → 실행 중 이름 발음 유사(자기 pid 제외, 창 목록은 필요할 때만). `ClosePids`는 보이는 앱 창(소유자 없는 본창 우선)에 WM_CLOSE 뒤 **프로세스 소멸 기준으로 최대 3초 확인**: `closed` / `closed window`(창만 닫히고 트레이 잔류, force 안내) / `already_background`(원래 창이 없던 트레이 앱 — 아무것도 안 한 걸 성공이라 하지 않음) / `close_failed`(저장 확인 창 등) / `no_window` / `not_running`. 강제 종료는 찾을 때의 이름을 다시 확인해 pid 재사용에 안전. `close_window`도 창 소멸 확인. `list_processes`·`set_app_volume`·`WindowQuery.Live`의 프로세스 이름도 스냅샷 표에서.
 - **리뷰 반영**: 대기를 "창 사라짐"에서 끊지 않음(오피스/크롬을 트레이 잔류로 오판 방지), 항목별 try/catch(부분 목록 = 거짓 "안 켜짐"), 폴링당 스냅샷·창 열거 1회, 보이는 창도 ListWindows와 같은 필터, 저장 확인 대화상자에 WM_CLOSE 보내 취소시키지 않음, 취소 토큰.
 - **테스트 규칙**: 실제 닫기/강제 종료는 테스트가 직접 띄운 `winver.exe`의 pid로만. 이름으로 닫지 않는다 — 초기 프로브가 메모장 이름으로 정리하다 사용자의 미저장 메모장을 종료한 사고(Win11 세션 복원으로 탭 3개 복구 확인). 죽은 pid로 Kill을 다시 부르지도 않는다(재사용 위험).
-- **미반영(후속 후보)**: `Windows/ForegroundProbe`(리얼톡 관찰)의 `Process.GetProcessById` 이름 조회도 스냅샷으로 옮기기(asmdef 경계 필요), 창 제목 폴백이 짧은 질의로 여러 창을 잡는 경우 되묻기.
+- **후속 완료(fafb5ff)**: `Windows/ForegroundProbe`(리얼톡 관찰)의 프로세스 이름도 `Windows/Win32Process.NameOf`(QueryFullProcessImageName → Toolhelp)로 — 자비스 asmdef 의존 없이 같은 파일 안에서 해결. **미반영(후속 후보)**: 창 제목 폴백이 짧은 질의로 여러 창을 잡는 경우 되묻기.
+- 실측: 엑셀 열고 "엑셀 꺼줄래" → 닫힘 확인(사용자, 2026-09-11).
 - 실측 남음: 엑셀 열고 "엑셀 꺼줄래"(closed) / 문서 수정 뒤 "꺼줄래"(close_failed + 저장 창 유지) / 카카오톡 창 띄운 채 "카카오톡 꺼줄래"(closed window) / 트레이 상태에서 "꺼줄래"(already_background) / "카카오톡 켜져 있어?"(running, IL2CPP 빌드).
