@@ -584,3 +584,18 @@ def fetch_chat_context(db, tokenizer, context_tokens, *, view_reserve_tokens=0):
                   format_memory_block(visible, tokenizer, server_config.LLM.MEMORY_PROMPT_MAX_TOKENS))
         memory_block = "\n\n".join(b for b in blocks if b)
     return pairs_to_messages(kept), memory_block
+
+
+def fetch_background_memory_block(db, tokenizer) -> str:
+    """리얼톡(관찰 발화) 호출에 넣을 기억 블록 — 메모 블록 + **전체** 사실 블록(스펙 2026-09-11 observe-memory §3-1).
+
+    채팅과 달리 발화 호출에는 히스토리가 없으므로 창 안에 원문이 있는 사실도 숨기지 않는다(정렬은
+    select_visible_facts와 같다). 경계·워터마크는 읽지도 쓰지도 않는 순수 조회다. 장기기억이 꺼져 있으면 "".
+    """
+    if not server_config.LLM.MEMORY_ENABLE:
+        return ""
+    note_block = format_user_note_block(db.fetch_user_note())
+    facts = sorted(db.fetch_facts(), key=lambda f: (_category_rank(f.get("category")), f["id"]))
+    blocks = (note_block,
+              format_memory_block(facts, tokenizer, server_config.LLM.MEMORY_PROMPT_MAX_TOKENS))
+    return "\n\n".join(b for b in blocks if b)

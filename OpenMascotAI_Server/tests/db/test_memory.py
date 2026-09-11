@@ -898,3 +898,38 @@ def test_run_pending_extraction_drops_add_duplicating_user_note(extract_env):
         add=[{"content": "고양이 이름은 복실이", "category": "relationship"},
              {"content": "사용자는 서울에 산다", "category": "profile"}]))
     assert [f["content"] for f in extract_env.fetch_facts()] == ["사용자는 서울에 산다"]
+
+
+# ── 리얼톡 발화용 기억 블록 (스펙 2026-09-11 observe-memory §3-1) ─────────────
+
+def test_background_memory_block_shows_all_facts_even_inside_history_window(db, monkeypatch):
+    """채팅은 창 안 원문이 있는 사실을 숨기지만, 리얼톡은 히스토리가 없으니 전부 노출한다."""
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", True)
+    db.insert_log("나 솔로야", "그렇군요", "neutral")
+    db.apply_fact_patch({"add": [{"content": "사용자는 연애 중이 아니다", "category": "relationship"}],
+                         "update": [], "delete": []}, [1], 1)
+    db.insert_fact("사용자는 고양이 모카를 키운다", "relationship")
+    db.save_user_note("생일은 6월 2일")
+    block = memory.fetch_background_memory_block(db, FakeTokenizer())
+    assert block.startswith(memory.USER_NOTE_BLOCK_HEADER)
+    assert "생일은 6월 2일" in block
+    assert memory.MEMORY_BLOCK_HEADER in block
+    assert block.index("생일은 6월 2일") < block.index(memory.MEMORY_BLOCK_HEADER)
+    assert "사용자는 연애 중이 아니다" in block and "사용자는 고양이 모카를 키운다" in block
+
+
+def test_background_memory_block_is_read_only(db, monkeypatch):
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", True)
+    _seed(db, n_logs=3, window_start=1)
+    db.insert_fact("사실", "other")
+    before = db.fetch_memory_state()
+    memory.fetch_background_memory_block(db, FakeTokenizer())
+    assert db.fetch_memory_state() == before
+
+
+def test_background_memory_block_empty_when_nothing_or_disabled(db, monkeypatch):
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", True)
+    assert memory.fetch_background_memory_block(db, FakeTokenizer()) == ""
+    db.insert_fact("사실", "other")
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", False)
+    assert memory.fetch_background_memory_block(db, FakeTokenizer()) == ""
