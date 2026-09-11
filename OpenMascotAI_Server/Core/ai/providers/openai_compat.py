@@ -17,6 +17,7 @@
 #     이 인스턴스는 own_transport로 바뀌어 complete/stream을 OpenAIResponsesProvider에 위임한다.
 # ──────────────────────────────────────────────────────────────────────────────
 import json
+import re
 import time
 from typing import List, Optional
 
@@ -79,6 +80,8 @@ def _parse_error(err: Exception) -> dict:
         body = json.loads(text) if text else None
     except Exception:
         return empty
+    if isinstance(body, list):          # Google(Gemini OpenAI 호환)식 [{"error": {...}}] — 첫 원소를 본다
+        body = body[0] if body and isinstance(body[0], dict) else None
     if not isinstance(body, dict):
         return empty
     inner = body.get("error")
@@ -87,6 +90,21 @@ def _parse_error(err: Exception) -> dict:
     if not isinstance(inner, dict):
         return empty
     return {k: str(inner.get(k) or "") for k in empty}
+
+
+# 서버가 "모르는 필드"로 거부할 때 빼도 되는 선택 키(필수 키 model·messages·tools 등은 제외).
+_DROPPABLE_KEYS = frozenset(_SAMPLING_KEYS + ("stream_options", "reasoning_effort", "max_completion_tokens",
+                                             "parallel_tool_calls", "tool_choice", "response_format", "seed", "n"))
+_UNKNOWN_FIELD_RE = re.compile(r"(?:unknown name|unrecognized request argument supplied|unknown parameter|"
+                               r"unknown field|extra inputs are not permitted)[^\"'\w]*[\"']?([A-Za-z_][A-Za-z0-9_.]*)", re.I)
+
+
+def _unknown_field(info: dict) -> str:
+    """'Unknown name "frequency_penalty": Cannot find field.'(Gemini) · 'Unrecognized request argument supplied:
+    presence_penalty'(OpenAI 호환 서버) 같은 메시지에서 거부된 필드의 최상위 이름. 빼도 되는 키가 아니면 빈 문자열."""
+    m = _UNKNOWN_FIELD_RE.search(info.get("message", ""))
+    name = (m.group(1) if m else _param_root(info)).split(".")[0]
+    return name if name in _DROPPABLE_KEYS else ""
 
 
 def _param_root(info: dict) -> str:
@@ -142,6 +160,8 @@ class OpenAICompatProvider(LlmProvider):
         self._reasoning_profile = False
         # stream_options를 거부하는 서버(구형 호환 서버)
         self._no_stream_options = False
+        # "모르는 필드"로 거부된 키(2026-09-11 실측 Gemini OpenAI 호환: frequency_penalty·presence_penalty) — 이후 요청에서 생략
+        self._dropped_keys: set = set()
         # tools 요청에 reasoning_effort:"none"을 붙여야 하는 모델(2026-09-10 실측 gpt-5.6-sol: "Function tools with
         # reasoning_effort are not supported ... set reasoning_effort to 'none'" → none을 주면 200). gpt-6-astra는
         # none마저 unsupported_value라 그때는 Responses 전송으로 전환(_switch_to_responses).
@@ -185,6 +205,8 @@ class OpenAICompatProvider(LlmProvider):
                 out.pop(k, None)
         if self._no_stream_options:
             out.pop("stream_options", None)
+        for k in self._dropped_keys:
+            out.pop(k, None)
         if self._tools_effort_none and out.get("tools"):
             out["reasoning_effort"] = "none"
         return out
@@ -255,8 +277,18 @@ class OpenAICompatProvider(LlmProvider):
                 self._no_stream_options = True
                 print("⚠️ API가 stream_options를 지원하지 않음 — 빼고 재시도(이후 요청도 생략)")
             return self._apply_profile(dict(payload))
+        unknown = _unknown_field(info)
+        if unknown and unknown in payload and unknown != "response_format":
+            # 서버가 필드 자체를 모른다(Gemini OpenAI 호환은 frequency_penalty·presence_penalty를 거부) — 그 키만 빼고
+            # 재시도, 이후 요청도 생략. 추론 프로필(샘플링 전부 생략·max_completion_tokens)은 켜지 않는다.
+            if unknown not in self._dropped_keys:
+                self._dropped_keys.add(unknown)
+                print(f"⚠️ API가 {unknown} 필드를 모름 — 빼고 재시도(이후 요청도 생략)")
+            return self._apply_profile(dict(payload))
         fmt = payload.get("response_format")
         if not isinstance(fmt, dict) or not _is_schema_error(info):
+            if info.get("message"):
+                print(f"⚠️ API 400 (재시도 규칙 없음): {info['message'][:200]}")
             return None
         retry = dict(payload)
         if fmt.get("type") == "json_schema":

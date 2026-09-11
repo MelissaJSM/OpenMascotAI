@@ -190,6 +190,53 @@ def test_unsupported_stream_options_is_dropped_and_not_sent_again():
     assert "stream_options" not in later
 
 
+# ── 알 수 없는 필드(Gemini OpenAI 호환: 배열 본문 + "Unknown name") ────────────────────────────────
+
+GEMINI_UNKNOWN = [{"error": {"code": 400, "status": "INVALID_ARGUMENT",
+                             "message": 'Invalid JSON payload received. Unknown name "frequency_penalty": Cannot find field.',
+                             "details": [{"@type": "type.googleapis.com/google.rpc.BadRequest",
+                                          "fieldViolations": [{"description": 'Invalid JSON payload received. Unknown name "frequency_penalty": Cannot find field.'}]}]}}]
+
+
+def test_parse_error_accepts_google_style_array_body():
+    from Core.ai.providers.openai_compat import _parse_error
+    info = _parse_error(_http400(json.dumps(GEMINI_UNKNOWN)))
+    assert "Unknown name" in info["message"] and info["code"] == "400"
+
+
+def test_unknown_field_is_dropped_and_not_sent_again():
+    """2026-09-11 실측(gemini-3.8-flash): frequency_penalty를 "Unknown name … Cannot find field"로 거부 →
+    그 필드만 빼고 재시도, 이후 요청도 생략. 추론 프로필(max_completion_tokens·샘플링 전부 생략)은 켜지 않는다."""
+    p = _p()
+    first = p.transform_payload(_local_payload(stream=True), base.PURPOSE_JARVIS)
+    assert "frequency_penalty" in first
+    retry = p.retry_payload(_http400(json.dumps(GEMINI_UNKNOWN)), first)
+    assert retry is not None and "frequency_penalty" not in retry
+    assert "temperature" in retry and retry["max_tokens"] == 1024 and "stream_options" in retry
+    later = p.transform_payload(_local_payload(), base.PURPOSE_CHAT)
+    assert "frequency_penalty" not in later and "presence_penalty" in later
+    # 두 번째 필드(presence_penalty)도 같은 형식으로 거부되면 사다리가 이어진다
+    body2 = [{"error": {"code": 400, "message": 'Invalid JSON payload received. Unknown name "presence_penalty": Cannot find field.'}}]
+    retry2 = p.retry_payload(_http400(json.dumps(body2)), retry)
+    assert retry2 is not None and "presence_penalty" not in retry2 and "frequency_penalty" not in retry2
+
+
+def test_unknown_field_only_drops_known_optional_keys():
+    """messages·model 같은 필수 키를 "Unknown name"으로 지목하면 빼지 않고 None(다른 원인)."""
+    p = _p()
+    first = p.transform_payload(_local_payload(), base.PURPOSE_CHAT)
+    body = [{"error": {"code": 400, "message": 'Invalid JSON payload received. Unknown name "messages": Cannot find field.'}}]
+    assert p.retry_payload(_http400(json.dumps(body)), first) is None
+
+
+def test_openai_style_unknown_parameter_message_is_dropped_too():
+    p = _p()
+    first = p.transform_payload(_local_payload(), base.PURPOSE_CHAT)
+    err = _http400({"error": {"code": None, "param": None, "message": "Unrecognized request argument supplied: presence_penalty"}})
+    retry = p.retry_payload(err, first)
+    assert retry is not None and "presence_penalty" not in retry and "temperature" in retry
+
+
 def test_stream_requests_usage():
     out = _p().transform_payload(_local_payload(stream=True), base.PURPOSE_CHAT)
     assert out["stream_options"] == {"include_usage": True}
