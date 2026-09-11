@@ -13,7 +13,7 @@ namespace OpenMascotAI.Jarvis.Tests
     public class JarvisToolSetTests
     {
         /// <summary>서버 카탈로그(Core/ai/jarvis_tools.py)와 맞춰 둔 도구 개수.</summary>
-        const int ExpectedToolCount = 90;
+        const int ExpectedToolCount = 91;
 
         static List<IJarvisTool> All()
         {
@@ -29,6 +29,32 @@ namespace OpenMascotAI.Jarvis.Tests
             Assert.AreEqual(JarvisCategories.Timer, all.Find(t => t.Name == "start_pomodoro")?.Category, "start_pomodoro");
             Assert.AreEqual(JarvisCategories.Self, all.Find(t => t.Name == "undo_last")?.Category, "undo_last");
             Assert.AreEqual(JarvisCategories.Self, all.Find(t => t.Name == "list_undo")?.Category, "list_undo");
+            Assert.AreEqual(JarvisCategories.Self, all.Find(t => t.Name == "routine")?.Category, "routine");
+        }
+
+        /// <summary>
+        /// 루틴 단계의 확인 여부는 클라 RiskGroup만으로 판정한다(서버 risk 표시 없음) — 서버 카탈로그에서
+        /// 정적 risk_group을 가진 도구는 전부 클라에도 위험 판정이 있어야 한다(루틴 스펙 §7).
+        /// </summary>
+        [Test]
+        public void ServerStaticRiskTools_HaveClientRiskGroup()
+        {
+            var all = All();
+            var expected = new System.Collections.Generic.Dictionary<string, string>
+            {
+                ["power"] = JarvisRiskGroups.Power, ["toggle_wifi"] = JarvisRiskGroups.Power,
+                ["kill_process"] = JarvisRiskGroups.ForceKill,
+                ["empty_recycle_bin"] = JarvisRiskGroups.Recycle, ["move_to_recycle_bin"] = JarvisRiskGroups.Recycle, ["delete_note"] = JarvisRiskGroups.Recycle,
+                ["run_powershell"] = JarvisRiskGroups.Powershell, ["run_command"] = JarvisRiskGroups.Powershell,
+                ["type_text"] = JarvisRiskGroups.Input, ["send_hotkey"] = JarvisRiskGroups.Input, ["press_key"] = JarvisRiskGroups.Input,
+                ["register_alias"] = JarvisRiskGroups.AliasRegister,
+            };
+            foreach (var kv in expected)
+            {
+                var t = all.Find(x => x.Name == kv.Key);
+                Assert.IsNotNull(t, kv.Key);
+                Assert.AreEqual(kv.Value, t.RiskGroup(Args("action", "lock")), $"{kv.Key}의 클라 위험 그룹");
+            }
         }
 
         [Test]

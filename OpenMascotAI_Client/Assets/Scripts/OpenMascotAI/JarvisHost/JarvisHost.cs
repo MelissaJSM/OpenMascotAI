@@ -30,6 +30,9 @@ namespace OpenMascotAI.JarvisHost
         public JarvisExecutionLog ExecutionLog { get; } = new JarvisExecutionLog(20);
         /// <summary>세션 되돌리기 저널(스펙 2026-09-11 §3) — 디스패처가 채우고 undo_last가 꺼낸다. 재시작하면 비어 있다.</summary>
         public JarvisUndoJournal UndoJournal { get; } = new JarvisUndoJournal(20);
+        /// <summary>세션 최근 실행 기록 — "방금 한 것들을 루틴으로 저장"의 원천(루틴 스펙 §3.2).</summary>
+        public JarvisRecentCalls RecentCalls { get; } = new JarvisRecentCalls(20);
+        OpenMascotAI.Jarvis.Tools.RoutineStore _routines;
         JarvisDispatcher _dispatcher;
         JarvisConfirmPanel _confirm;
         ServerClient _server;
@@ -75,7 +78,7 @@ namespace OpenMascotAI.JarvisHost
             if (_dispatcher != null) { Debug.LogWarning("[JarvisHost] Bind 중복 호출 무시"); return; }
             _server = server;
             _mainThreadId = Thread.CurrentThread.ManagedThreadId;
-            _dispatcher = new JarvisDispatcher(Registry, this, ExecutionLog, UndoJournal);
+            _dispatcher = new JarvisDispatcher(Registry, this, ExecutionLog, UndoJournal, RecentCalls);
             _confirm = gameObject.AddComponent<JarvisConfirmPanel>();
             _confirmAvailable = _confirm.Build(dimmers);
             var root = Path.GetDirectoryName(S.FilePath ?? SettingsPaths.ResolveDefault()) ?? Application.persistentDataPath;
@@ -89,10 +92,12 @@ namespace OpenMascotAI.JarvisHost
             {
                 _timers = new OpenMascotAI.Jarvis.Tools.TimerTools.Service(_dataDir);
                 _notes = new OpenMascotAI.Jarvis.Tools.NotesStore(Path.Combine(_dataDir, "Notes"));
+                _routines = new OpenMascotAI.Jarvis.Tools.RoutineStore(Path.Combine(_dataDir, "routines.json"));
             }
             catch (Exception e) { Debug.LogWarning("[JarvisHost] 타이머·메모 저장소 준비 실패: " + e.Message); }
 
-            Registry.RegisterAll(OpenMascotAI.Jarvis.Tools.JarvisToolSet.CreateAll(JarvisPaths.Default(), () => _timers, () => _notes, () => UndoJournal));
+            Registry.RegisterAll(OpenMascotAI.Jarvis.Tools.JarvisToolSet.CreateAll(JarvisPaths.Default(), () => _timers, () => _notes, () => UndoJournal,
+                                                                                    () => _routines, () => RecentCalls, () => _dispatcher, () => Registry));
             Debug.Log($"[JarvisHost] 도구 {Registry.Count}개 등록");
 
             ApplyFileIndexSettings();   // 파일 이름 색인 — 설정(범위·감시)대로 기동

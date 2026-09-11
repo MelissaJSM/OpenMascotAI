@@ -11,7 +11,9 @@ namespace OpenMascotAI.Jarvis.Tools
         /// 타이머·메모 저장소·되돌리기 저널은 호스트가 들고 있으므로 인스턴스가 아니라 게터를 받는다(Bind 순서·재생성에 안 깨진다).
         /// UndoTools(undo_last·list_undo)는 self 카테고리에 속한다.
         /// </summary>
-        public static IEnumerable<IJarvisTool> CreateAll(JarvisPaths paths, Func<TimerTools.Service> timers, Func<NotesStore> notes, Func<JarvisUndoJournal> undo)
+        public static IEnumerable<IJarvisTool> CreateAll(JarvisPaths paths, Func<TimerTools.Service> timers, Func<NotesStore> notes, Func<JarvisUndoJournal> undo,
+                                                          Func<RoutineStore> routines = null, Func<JarvisRecentCalls> recent = null,
+                                                          Func<JarvisDispatcher> dispatcher = null, Func<JarvisToolRegistry> registry = null)
         {
             var list = new List<IJarvisTool>();
             list.AddRange(AppTools.Create(paths));
@@ -29,6 +31,7 @@ namespace OpenMascotAI.Jarvis.Tools
             list.AddRange(ScreenTools.Create(paths));
             list.AddRange(SelfTools.Create());
             list.AddRange(UndoTools.Create(undo));      // self 카테고리 — 마스코트 자신의 작업 이력
+            list.AddRange(RoutineTools.Create(routines, recent, dispatcher, registry));   // self — 저장된 명령 묶음
             list.AddRange(NetworkTools.Create());
             return list;
         }
