@@ -20,12 +20,14 @@ namespace OpenMascotAI.Jarvis
         readonly JarvisUndoJournal _undo;
         /// <summary>세션 최근 실행 기록 — 루틴 저장(last_n)의 원천(null이면 기록하지 않는다).</summary>
         readonly JarvisRecentCalls _recent;
+        /// <summary>"다시 묻지 않기"로 기억한 허용 — (도구, 대상) 단위로 확인을 건너뛴다(null이면 기능 없음).</summary>
+        readonly JarvisConfirmAllow _allow;
         /// <summary>테스트용 — 설정의 toolTimeoutSec 대신 쓸 ms(0이면 설정값).</summary>
         public int TimeoutOverrideMs;
 
         public JarvisDispatcher(JarvisToolRegistry registry, IJarvisHost host, JarvisExecutionLog log, JarvisUndoJournal undo = null,
-                                JarvisRecentCalls recent = null)
-        { _registry = registry; _host = host; _log = log; _undo = undo; _recent = recent; }
+                                JarvisRecentCalls recent = null, JarvisConfirmAllow allow = null)
+        { _registry = registry; _host = host; _log = log; _undo = undo; _recent = recent; _allow = allow; }
 
         public async Task<ToolResultPayload> HandleAsync(ToolRequestMsg req, CancellationToken ct)
         {
@@ -102,20 +104,34 @@ namespace OpenMascotAI.Jarvis
             }
             if (JarvisRiskPolicy.ShouldConfirm(req.risk, group, settings))
             {
-                string detail = tool.Category == JarvisCategories.Shell ? (args.GetString("script") ?? args.GetString("cmd") ?? "") : null;
-                if (detail == null) { try { detail = (tool as Tools.ToolBase)?.ConfirmDetail(args); } catch (Exception) { detail = null; } }
-                var creq = new ConfirmRequest
+                if (_allow != null && _allow.IsAllowed(tool.Name, args))
                 {
-                    ToolName = tool.Name,
-                    Title = "정말 할까요?",
-                    Message = BuildConfirmMessage(tool.Name, args),
-                    Detail = detail,
-                    WaitSec = settings.confirmWaitSec,
-                };
-                bool yes = await _host.ConfirmAsync(creq, ct).ConfigureAwait(false);
-                ct.ThrowIfCancellationRequested();
-                // 거부와 시간 초과는 서버가 다르게 이어 말해야 한다("싫으시면 말고" vs "대답이 없어서 안 했어요").
-                if (!yes) return ToolResultPayload.Failure(req.call_id, creq.TimedOut ? "confirm_timeout" : "denied_by_user");
+                    // "다시 묻지 않기"로 기억한 (도구, 대상) — 그룹 토글과 달리 이 대상만 건너뛴다(3차 스펙 §2.3).
+                    _host?.Log($"[JARVIS] 기억한 허용으로 확인 생략: {tool.Name}({JarvisConfirmAllow.TargetOf(tool.Name, args)})");
+                }
+                else
+                {
+                    string detail = tool.Category == JarvisCategories.Shell ? (args.GetString("script") ?? args.GetString("cmd") ?? "") : null;
+                    if (detail == null) { try { detail = (tool as Tools.ToolBase)?.ConfirmDetail(args); } catch (Exception) { detail = null; } }
+                    var creq = new ConfirmRequest
+                    {
+                        ToolName = tool.Name,
+                        Title = "정말 할까요?",
+                        Message = BuildConfirmMessage(tool.Name, args),
+                        Detail = detail,
+                        WaitSec = settings.confirmWaitSec,
+                        CanRemember = _allow != null && settings.confirmRemember && JarvisConfirmAllow.CanRememberGroup(group),
+                    };
+                    bool yes = await _host.ConfirmAsync(creq, ct).ConfigureAwait(false);
+                    ct.ThrowIfCancellationRequested();
+                    // 거부와 시간 초과는 서버가 다르게 이어 말해야 한다("싫으시면 말고" vs "대답이 없어서 안 했어요").
+                    if (!yes) return ToolResultPayload.Failure(req.call_id, creq.TimedOut ? "confirm_timeout" : "denied_by_user");
+                    if (creq.Remember && creq.CanRemember)
+                    {
+                        _allow.Add(tool.Name, args, group);
+                        _host?.Log($"[JARVIS] 다음부터 묻지 않음: {tool.Name}({JarvisConfirmAllow.TargetOf(tool.Name, args)})");
+                    }
+                }
             }
 
             var outcome = await ExecuteAsync(tool, args, ct, record: true).ConfigureAwait(false);
@@ -138,12 +154,13 @@ namespace OpenMascotAI.Jarvis
             return await ExecuteAsync(tool, args, ct, record: false).ConfigureAwait(false);
         }
 
-        /// <summary>루틴 단계가 확인 대상인지 — 클라 RiskGroup(판정 실패는 "unknown"=확인)과 설정만 본다.</summary>
+        /// <summary>루틴 단계가 확인 대상인지 — 클라 RiskGroup(판정 실패는 "unknown"=확인)·설정·기억한 허용을 본다.</summary>
         public bool StepNeedsConfirm(IJarvisTool tool, ToolArgs args)
         {
             string group;
             try { group = tool.RiskGroup(args); } catch (Exception) { group = "unknown"; }
-            return JarvisRiskPolicy.ShouldConfirm("safe", group, _host?.Settings);
+            if (!JarvisRiskPolicy.ShouldConfirm("safe", group, _host?.Settings)) return false;
+            return !(_allow != null && _allow.IsAllowed(tool.Name, args));
         }
 
         /// <summary>

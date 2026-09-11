@@ -20,6 +20,8 @@ namespace OpenMascotAI.Jarvis.Tests
         public bool ConfirmTimeout;
         /// <summary>확인 패널이 열려 있는 시간을 흉내낸다(ms) — 루틴이 확인 대기를 타임아웃 예산에 넣는지 본다.</summary>
         public int ConfirmDelayMs;
+        /// <summary>true면 "네, 다시 묻지 않기"를 누른 것처럼 req.Remember를 세운다(CanRemember일 때만 — 실제 패널과 같다).</summary>
+        public bool RememberOnYes;
         public int MainCalls;
         public Task<T> RunOnMainAsync<T>(Func<T> fn) { MainCalls++; return Task.FromResult(fn()); }
         public async Task<bool> ConfirmAsync(ConfirmRequest req, CancellationToken ct)
@@ -27,6 +29,7 @@ namespace OpenMascotAI.Jarvis.Tests
             Confirms.Add(req);
             if (ConfirmDelayMs > 0) await Task.Delay(ConfirmDelayMs, ct).ConfigureAwait(false);
             if (ConfirmTimeout) { req.TimedOut = true; return false; }
+            if (ConfirmAnswer && RememberOnYes && req.CanRemember) req.Remember = true;
             return ConfirmAnswer;
         }
         public void Log(string line) => Logs.Add(line);
@@ -155,6 +158,54 @@ namespace OpenMascotAI.Jarvis.Tests
             Run(() => _d.HandleAsync(Req("det"), CancellationToken.None));
             Assert.AreEqual(1, _host.Confirms.Count);
             Assert.AreEqual("1. one\n2. two", _host.Confirms[0].Detail);
+        }
+
+        [Test]
+        public void ConfirmAllow_SkipsConfirm_RememberAdds_CanRememberRules()
+        {
+            var file = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "jarvis-allow-d-" + Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                var allow = new JarvisConfirmAllow(file);
+                var d = new JarvisDispatcher(_reg, _host, _log, null, null, allow);
+                int ran = 0;
+                _reg.Register(new FakeTool { Name = "launch_app", Category = "app", Group = JarvisRiskGroups.Powershell, Run = a => { ran++; return ToolOutcome.Success("x"); } });
+                _reg.Register(new FakeTool { Name = "mascot", Category = "self", Group = JarvisRiskGroups.AppExit });
+                _reg.Register(new FakeTool { Name = "odd", Category = "app", Group = "unknown" });
+
+                // 1) 처음: 확인 뜨고 CanRemember=true, 사용자가 "다시 묻지 않기"로 답함
+                _host.RememberOnYes = true;
+                Assert.IsTrue(Run(() => d.HandleAsync(Req("launch_app", "{\"name_or_path\":\"chrome\"}"), CancellationToken.None)).ok);
+                Assert.AreEqual(1, _host.Confirms.Count); Assert.IsTrue(_host.Confirms[0].CanRemember);
+                Assert.AreEqual(1, allow.Count); Assert.IsTrue(_host.Logs.Exists(l => l.Contains("다음부터 묻지 않음")));
+
+                // 2) 같은 대상: 확인 없이 실행 + 로그
+                _host.RememberOnYes = false;
+                Assert.IsTrue(Run(() => d.HandleAsync(Req("launch_app", "{\"name_or_path\":\"Chrome\"}"), CancellationToken.None)).ok);
+                Assert.AreEqual(1, _host.Confirms.Count, "기억한 대상은 묻지 않는다");
+                Assert.IsTrue(_host.Logs.Exists(l => l.Contains("기억한 허용으로 확인 생략")));
+                Assert.AreEqual(2, ran);
+
+                // 3) 다른 대상: 다시 묻는다
+                Assert.IsTrue(Run(() => d.HandleAsync(Req("launch_app", "{\"name_or_path\":\"slack\"}"), CancellationToken.None)).ok);
+                Assert.AreEqual(2, _host.Confirms.Count);
+
+                // 4) app_exit·unknown은 CanRemember=false
+                Run(() => d.HandleAsync(Req("mascot", "{\"action\":\"quit\"}"), CancellationToken.None));
+                Assert.IsFalse(_host.Confirms[2].CanRemember, "앱 종료는 기억 불가");
+                Run(() => d.HandleAsync(Req("odd"), CancellationToken.None));
+                Assert.IsFalse(_host.Confirms[3].CanRemember, "판정 실패는 기억 불가");
+
+                // 5) 설정 OFF면 CanRemember=false
+                _host.Settings.confirmRemember = false;
+                Run(() => d.HandleAsync(Req("launch_app", "{\"name_or_path\":\"vscode\"}"), CancellationToken.None));
+                Assert.IsFalse(_host.Confirms[4].CanRemember);
+
+                // 6) 루틴 사전 판정도 allow를 본다
+                Assert.IsFalse(d.StepNeedsConfirm(_reg.Find("launch_app"), new ToolArgs(new Dictionary<string, object> { ["name_or_path"] = "chrome" })));
+                Assert.IsTrue(d.StepNeedsConfirm(_reg.Find("launch_app"), new ToolArgs(new Dictionary<string, object> { ["name_or_path"] = "slack" })));
+            }
+            finally { if (System.IO.File.Exists(file)) System.IO.File.Delete(file); }
         }
 
         [Test]

@@ -21,6 +21,9 @@ namespace OpenMascotAI.JarvisHost
         // 팝업처럼 보인다(2026-08-28 스크린샷 제보). 복제본만 키운다 — 씬 원본·다른 팝업은 소형 유지.
         const float CardWidth = 560f, CardHeight = 380f, HeadHeight = 40f, BottomHeight = 50f;
         Transform _popup; TMP_Text _head, _main; Button _yes, _no, _close;
+        /// <summary>"네, 다시 묻지 않기" — ConfirmRequest.CanRemember일 때만 보인다(3차 스펙 §2.2).</summary>
+        Button _remember;
+        float _okBaseX, _okWidth;
         ScrollRect _scroll;
         Action<bool> _onAnswer; Coroutine _countdown; bool _open; ConfirmRequest _req;
 
@@ -53,13 +56,17 @@ namespace OpenMascotAI.JarvisHost
             var noGo = Object.Instantiate(ok.gameObject, ok.parent); noGo.name = "no";
             _no = noGo.GetComponent<Button>();
             var noLabel = noGo.GetComponentInChildren<TMP_Text>(true); if (noLabel != null) noLabel.text = "아니오";
-            var okRt = (RectTransform)ok; var noRt = (RectTransform)noGo.transform;
-            float half = okRt.sizeDelta.x * 0.5f + 12f;
-            okRt.anchoredPosition = new Vector2(okRt.anchoredPosition.x + half, okRt.anchoredPosition.y);
-            noRt.anchoredPosition = new Vector2(noRt.anchoredPosition.x - half, noRt.anchoredPosition.y);
-            _yes.onClick.RemoveAllListeners(); _no.onClick.RemoveAllListeners();
+            var okRt = (RectTransform)ok;
+            _okBaseX = okRt.anchoredPosition.x; _okWidth = okRt.sizeDelta.x;
+            var remGo = Object.Instantiate(ok.gameObject, ok.parent); remGo.name = "remember";
+            _remember = remGo.GetComponent<Button>();
+            var remLabel = remGo.GetComponentInChildren<TMP_Text>(true); if (remLabel != null) remLabel.text = "네, 다시 묻지 않기";
+            ((RectTransform)remGo.transform).sizeDelta = new Vector2(_okWidth * 1.4f, okRt.sizeDelta.y);
+            LayoutButtons(false);
+            _yes.onClick.RemoveAllListeners(); _no.onClick.RemoveAllListeners(); _remember.onClick.RemoveAllListeners();
             _yes.onClick.AddListener(() => Answer(true));
             _no.onClick.AddListener(() => Answer(false));
+            _remember.onClick.AddListener(() => { if (_req != null) _req.Remember = true; Answer(true); });
             if (_close != null) { _close.onClick.RemoveAllListeners(); _close.onClick.AddListener(() => Answer(false)); }
 
             Enlarge();
@@ -82,12 +89,39 @@ namespace OpenMascotAI.JarvisHost
             _onAnswer = onAnswer; _open = true; _req = req;
             var detail = JarvisConfirmText.ClampDetail(req.Detail);
             _main.text = string.IsNullOrEmpty(detail) ? req.Message : req.Message + "\n\n" + detail;
+            LayoutButtons(req.CanRemember);
             // 새 확인은 항상 맨 위(첫 줄 = 질문)부터 보여준다 — 이전 스크립트의 스크롤 위치가 남으면 안 된다.
             if (_scroll != null) _scroll.verticalNormalizedPosition = 1f;
             _popup.gameObject.SetActive(true);
             _popup.SetAsLastSibling();
             if (_countdown != null) StopCoroutine(_countdown);
             _countdown = StartCoroutine(Countdown(req.Title, Mathf.Max(1, req.WaitSec)));
+        }
+
+        /// <summary>
+        /// 버튼줄 배치 — 2버튼 [아니오][네] 또는 3버튼 [아니오][네][네, 다시 묻지 않기]. 원본 ok 위치를 중심으로
+        /// 전체 폭을 가운데 정렬한다(카드 560px, 버튼 폭 w·1.4w·간격 24 기준으로 들어간다).
+        /// </summary>
+        void LayoutButtons(bool withRemember)
+        {
+            if (_yes == null || _no == null) return;
+            var yesRt = (RectTransform)_yes.transform; var noRt = (RectTransform)_no.transform;
+            float gap = 24f, w = _okWidth, y = yesRt.anchoredPosition.y;
+            if (_remember != null) _remember.gameObject.SetActive(withRemember);
+            if (!withRemember || _remember == null)
+            {
+                float half = w * 0.5f + gap * 0.5f;
+                yesRt.anchoredPosition = new Vector2(_okBaseX + half, y);
+                noRt.anchoredPosition = new Vector2(_okBaseX - half, y);
+                return;
+            }
+            var remRt = (RectTransform)_remember.transform;
+            float rw = remRt.sizeDelta.x;
+            float total = w + gap + w + gap + rw;
+            float left = _okBaseX - total * 0.5f;
+            noRt.anchoredPosition = new Vector2(left + w * 0.5f, y);
+            yesRt.anchoredPosition = new Vector2(left + w + gap + w * 0.5f, y);
+            remRt.anchoredPosition = new Vector2(left + w + gap + w + gap + rw * 0.5f, y);
         }
 
         /// <summary>외부(새 채팅 인터럽트·음성 '응/아니')에서 답/닫기.</summary>

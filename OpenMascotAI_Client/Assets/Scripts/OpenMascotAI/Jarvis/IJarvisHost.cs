@@ -15,6 +15,10 @@ namespace OpenMascotAI.Jarvis
         /// denied_by_user / confirm_timeout으로 갈라 서버에 알린다.
         /// </summary>
         public bool TimedOut;
+        /// <summary>디스패처가 채운다 — 이 확인을 "다시 묻지 않기"로 기억할 수 있는가(설정 ON + app_exit·unknown 아님). 패널이 세 번째 버튼을 보인다.</summary>
+        public bool CanRemember;
+        /// <summary>호스트가 채운다 — 사용자가 "네, 다시 묻지 않기"를 눌렀다(답은 true). 텍스트·음성 "응"은 세우지 않는다.</summary>
+        public bool Remember;
     }
 
     /// <summary>

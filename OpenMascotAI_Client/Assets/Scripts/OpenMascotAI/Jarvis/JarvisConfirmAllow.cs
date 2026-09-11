@@ -1,0 +1,183 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+using OpenMascotAI.Settings;
+
+namespace OpenMascotAI.Jarvis
+{
+    /// <summary>"다시 묻지 않기"로 기억한 허용 1건 — (도구, 대상) 쌍.</summary>
+    public sealed class ConfirmAllowEntry
+    {
+        public string Tool;
+        public string Target;
+        public string Group;
+        public DateTime Added;
+    }
+
+    /// <summary>
+    /// 확인 기억 목록(스펙 2026-09-11 3차 §2). 설정 탭의 그룹 토글이 "이 종류 전부"라면 이것은 "이 대상만" —
+    /// 특정 앱·경로·스크립트(해시)·루틴 이름 단위로 다음부터 묻지 않는다. 앱 종료·재시작(app_exit)과
+    /// 판정 실패(unknown)는 기억할 수 없다. 파일 하나(JSON), 변경 즉시 저장, 락.
+    /// </summary>
+    public sealed class JarvisConfirmAllow
+    {
+        public const int Max = 200;
+        public const string Any = "*";
+
+        readonly string _file;
+        readonly object _gate = new object();
+        readonly List<ConfirmAllowEntry> _entries = new List<ConfirmAllowEntry>();
+
+        public JarvisConfirmAllow(string file) { _file = file; lock (_gate) Load(); }
+
+        public int Count { get { lock (_gate) return _entries.Count; } }
+        public IReadOnlyList<ConfirmAllowEntry> All { get { lock (_gate) return _entries.ToArray(); } }
+
+        /// <summary>기억할 수 있는 위험 그룹인가 — app_exit(되돌릴 수 없음)·unknown(판정 실패)·없음은 불가.</summary>
+        public static bool CanRememberGroup(string group)
+            => !string.IsNullOrEmpty(group) && group != JarvisRiskGroups.AppExit && group != "unknown";
+
+        /// <summary>
+        /// 도구별 "대상" — 같은 대상이면 같은 확인이라고 볼 수 있는 인자. 표에 없는 도구는 "*"(도구 전체).
+        /// 스크립트·명령은 공백을 정리한 뒤 SHA-1 — 한 글자만 달라도 다시 묻는다.
+        /// </summary>
+        public static string TargetOf(string tool, ToolArgs a)
+        {
+            a = a ?? new ToolArgs(null);
+            switch (tool)
+            {
+                case "launch_app": return Norm(a.GetString("name_or_path"));
+                case "open_path": case "open_with": case "play_file": case "move_to_recycle_bin":
+                case "write_text_file": case "set_wallpaper":
+                    return Norm(a.GetString("path"));
+                case "copy": case "move": case "zip": return Norm(a.GetString("dst"));
+                case "unzip": return Norm(a.GetString("dst") ?? a.GetString("src"));
+                case "close_app": return Norm(a.GetString("name"));
+                case "kill_process": return Norm(a.GetString("name_or_pid"));
+                case "run_powershell": return "sha1:" + Hash(a.GetString("script"));
+                case "run_command": return "sha1:" + Hash(a.GetString("cmd"));
+                case "power": return Norm(a.GetString("action"));
+                case "mascot":
+                {
+                    var act = Norm(a.GetString("action"));
+                    var val = a.GetString("value");
+                    return string.IsNullOrWhiteSpace(val) ? act : act + ":" + Norm(val);
+                }
+                case "type_text": case "send_hotkey": case "press_key":
+                    return string.IsNullOrWhiteSpace(a.GetString("window")) ? Any : Norm(a.GetString("window"));
+                case "register_alias": case "routine": return Norm(a.GetString("name"));
+                default: return Any;
+            }
+        }
+
+        public bool IsAllowed(string tool, ToolArgs args)
+        {
+            if (string.IsNullOrEmpty(tool)) return false;
+            var target = TargetOf(tool, args);
+            lock (_gate)
+                return _entries.Exists(e => string.Equals(e.Tool, tool, StringComparison.OrdinalIgnoreCase)
+                                            && string.Equals(e.Target, target, StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>기억 추가(같은 도구·대상은 갱신). 상한을 넘으면 가장 오래된 것부터 지운다.</summary>
+        public ConfirmAllowEntry Add(string tool, ToolArgs args, string group)
+        {
+            if (string.IsNullOrEmpty(tool)) return null;
+            var e = new ConfirmAllowEntry { Tool = tool, Target = TargetOf(tool, args), Group = group ?? "", Added = DateTime.Now };
+            lock (_gate)
+            {
+                _entries.RemoveAll(x => string.Equals(x.Tool, tool, StringComparison.OrdinalIgnoreCase)
+                                        && string.Equals(x.Target, e.Target, StringComparison.OrdinalIgnoreCase));
+                _entries.Add(e);
+                while (_entries.Count > Max) _entries.RemoveAt(0);
+                Save();
+            }
+            return e;
+        }
+
+        public void Clear() { lock (_gate) { _entries.Clear(); Save(); } }
+
+        /// <summary>탭·로그 표시용 — "launch_app(chrome)", "run_powershell(sha1:3f2a…)".</summary>
+        public static string Describe(ConfirmAllowEntry e)
+        {
+            if (e == null) return "";
+            var t = e.Target ?? "";
+            if (t.Length > 24) t = t.Substring(0, 24) + "…";
+            return e.Tool + "(" + t + ")";
+        }
+
+        static string Norm(string s) => (s ?? "").Trim();
+
+        /// <summary>연속 공백을 한 칸으로, 앞뒤 공백 제거 — 들여쓰기·줄 끝 공백 차이로 다시 묻지 않게.</summary>
+        public static string NormalizeScript(string script)
+        {
+            var s = (script ?? "").Trim();
+            var sb = new StringBuilder(s.Length);
+            bool ws = false;
+            foreach (var ch in s)
+            {
+                if (char.IsWhiteSpace(ch)) { if (!ws) sb.Append(' '); ws = true; }
+                else { sb.Append(ch); ws = false; }
+            }
+            return sb.ToString();
+        }
+
+        public static string Hash(string script)
+        {
+            var bytes = Encoding.UTF8.GetBytes(NormalizeScript(script));
+            using (var sha = SHA1.Create())
+            {
+                var h = sha.ComputeHash(bytes);
+                var sb = new StringBuilder(16);
+                for (int i = 0; i < 8; i++) sb.Append(h[i].ToString("x2"));
+                return sb.ToString();
+            }
+        }
+
+        // ── 영속 ────────────────────────────────────────────────────────────
+        void Load()
+        {
+            _entries.Clear();
+            try
+            {
+                if (string.IsNullOrEmpty(_file) || !File.Exists(_file)) return;
+                if (!(JarvisJson.Parse(File.ReadAllText(_file, Encoding.UTF8)) is List<object> root)) return;
+                foreach (var item in root)
+                {
+                    if (!(item is Dictionary<string, object> o)) continue;
+                    if (!(o.TryGetValue("tool", out var tv) && tv is string tool) || tool.Length == 0) continue;
+                    if (!(o.TryGetValue("target", out var gv) && gv is string target)) continue;
+                    var e = new ConfirmAllowEntry { Tool = tool, Target = target, Group = o.TryGetValue("group", out var grp) ? grp as string ?? "" : "" };
+                    if (o.TryGetValue("added", out var av) && av is string s
+                        && DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var added)) e.Added = added;
+                    _entries.Add(e);
+                }
+                while (_entries.Count > Max) _entries.RemoveAt(0);
+            }
+            catch (Exception) { _entries.Clear(); }
+        }
+
+        /// <summary>락을 잡은 채로만 부른다.</summary>
+        void Save()
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(_file)) return;
+                var dir = Path.GetDirectoryName(_file);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                var list = new List<object>();
+                foreach (var e in _entries)
+                    list.Add(new Dictionary<string, object>
+                    {
+                        ["tool"] = e.Tool, ["target"] = e.Target, ["group"] = e.Group ?? "",
+                        ["added"] = e.Added.ToString("o", CultureInfo.InvariantCulture),
+                    });
+                File.WriteAllText(_file, JarvisJson.Write(list), Encoding.UTF8);
+            }
+            catch (Exception) { /* 디스크가 막혀도 메모리 상태는 살려둔다 */ }
+        }
+    }
+}

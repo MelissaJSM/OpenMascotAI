@@ -172,6 +172,8 @@ namespace OpenMascotAI.Settings
         public bool confirmMascotMode = true;
         public int confirmWaitSec = 30;        // 5~120
         public bool textConfirm = true;        // 입력창/음성 "응·아니"로 확인 허용
+        /// <summary>확인 패널에 "네, 다시 묻지 않기" 버튼을 보일지 — 누르면 그 대상(앱·경로·스크립트 해시·루틴)만 다음부터 묻지 않는다(3차 스펙 §2).</summary>
+        public bool confirmRemember = true;
         // 도구 허용(카테고리) — shell만 기본 OFF
         public bool allowApp = true, allowWindow = true, allowSystem = true, allowDisplay = true, allowFile = true,
                     allowWeb = true, allowShell = false, allowMedia = true, allowInput = true, allowTimer = true,

@@ -32,6 +32,8 @@ namespace OpenMascotAI.JarvisHost
         public JarvisUndoJournal UndoJournal { get; } = new JarvisUndoJournal(20);
         /// <summary>세션 최근 실행 기록 — "방금 한 것들을 루틴으로 저장"의 원천(루틴 스펙 §3.2).</summary>
         public JarvisRecentCalls RecentCalls { get; } = new JarvisRecentCalls(20);
+        /// <summary>"다시 묻지 않기"로 기억한 허용(DataDir/confirm_allow.json) — 디스패처가 확인 생략·추가에 쓰고, 설정 탭이 건수·지우기를 보인다.</summary>
+        public JarvisConfirmAllow ConfirmAllow { get; private set; }
         OpenMascotAI.Jarvis.Tools.RoutineStore _routines;
         JarvisDispatcher _dispatcher;
         JarvisConfirmPanel _confirm;
@@ -78,12 +80,15 @@ namespace OpenMascotAI.JarvisHost
             if (_dispatcher != null) { Debug.LogWarning("[JarvisHost] Bind 중복 호출 무시"); return; }
             _server = server;
             _mainThreadId = Thread.CurrentThread.ManagedThreadId;
-            _dispatcher = new JarvisDispatcher(Registry, this, ExecutionLog, UndoJournal, RecentCalls);
-            _confirm = gameObject.AddComponent<JarvisConfirmPanel>();
-            _confirmAvailable = _confirm.Build(dimmers);
             var root = Path.GetDirectoryName(S.FilePath ?? SettingsPaths.ResolveDefault()) ?? Application.persistentDataPath;
             _dataDir = Path.Combine(root, "Jarvis");
             try { Directory.CreateDirectory(_dataDir); } catch (Exception e) { Debug.LogWarning("[JarvisHost] 데이터 폴더 생성 실패: " + e.Message); }
+            // 확인 기억 목록은 디스패처 생성자 인자라 데이터 폴더 다음, 디스패처 전에 만든다.
+            try { ConfirmAllow = new JarvisConfirmAllow(Path.Combine(_dataDir, "confirm_allow.json")); }
+            catch (Exception e) { Debug.LogWarning("[JarvisHost] 확인 기억 목록 준비 실패: " + e.Message); ConfirmAllow = null; }
+            _dispatcher = new JarvisDispatcher(Registry, this, ExecutionLog, UndoJournal, RecentCalls, ConfirmAllow);
+            _confirm = gameObject.AddComponent<JarvisConfirmPanel>();
+            _confirmAvailable = _confirm.Build(dimmers);
             // 사용자 별칭(aliases.txt) — 도구 등록 전에 초기화해야 첫 tool_request부터 반영된다
             OpenMascotAI.Jarvis.Tools.UserAliases.Initialize(_dataDir);
 

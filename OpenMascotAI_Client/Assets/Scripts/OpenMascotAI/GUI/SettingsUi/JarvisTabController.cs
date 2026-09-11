@@ -35,6 +35,8 @@ namespace OpenMascotAI.GUI.SettingsUi
         RectTransform _rowTemplate, _toggleTemplate;
         BindingSet _bindings;
         JarvisExecutionLog _log;
+        JarvisConfirmAllow _allow;
+        TMP_Text _allowNote;
         Action _onMasterChanged;
         PageVisibilityRelay _relay;
         TMP_Text _history;
@@ -46,9 +48,9 @@ namespace OpenMascotAI.GUI.SettingsUi
         /// <param name="bindings">설정창 공용 BindingSet (SettingsBindingInstaller.Bindings) — 확인/취소·LoadAll을 함께 탄다.</param>
         /// <param name="log">JarvisHost.ExecutionLog (최근 20건)</param>
         /// <param name="onMasterChanged">마스터 토글이 바뀐 뒤 호출(선택) — 트레이 체크 표시 등 즉시 반영이 필요한 쪽.</param>
-        public void Bind(Transform page, BindingSet bindings, JarvisExecutionLog log, Action onMasterChanged)
+        public void Bind(Transform page, BindingSet bindings, JarvisExecutionLog log, Action onMasterChanged, JarvisConfirmAllow allow = null)
         {
-            _bindings = bindings; _log = log; _onMasterChanged = onMasterChanged;
+            _bindings = bindings; _log = log; _onMasterChanged = onMasterChanged; _allow = allow;
             _card = page != null ? page.Find("Viewport/Content/Card") : null;
             _rowTemplate = _card != null ? _card.Find(JarvisTabNames.RowTemplate) as RectTransform : null;
             _toggleTemplate = _card != null ? _card.Find(JarvisTabNames.ToggleTemplate) as RectTransform : null;
@@ -96,7 +98,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             Header("이런 말을 할 수 있어요");
             NoteText("“메모장 켜줘” · “크롬 창 왼쪽으로 붙여” · “볼륨 30으로” · “바탕화면 보고서 찾아줘” · "
                      + "“이 폴더 zip으로 묶어” · “유튜브 열어줘” · “10분 타이머” · “지금 화면에 뭐 떠 있어?” · "
-                     + "“클립보드 내용 메모해 둬” · “컴퓨터 잠가” · “매일 아침 9시에 물 마시라고 알려줘” · “방금 한 거 취소해” · “방금 한 것들을 출근 모드로 저장해”");
+                     + "“클립보드 내용 메모해 둬” · “컴퓨터 잠가” · “매일 아침 9시에 물 마시라고 알려줘” · “방금 한 거 취소해” · “방금 한 것들을 출근 모드로 저장해” · “이 페이지 요약해줘” · “소리 헤드셋으로 바꿔줘”");
 
             // 1) 모드 — 마스터 한 줄
             Header("모드");
@@ -188,6 +190,8 @@ namespace OpenMascotAI.GUI.SettingsUi
                 () => A.jarvis.confirmWaitSec, v => A.jarvis.confirmWaitSec = v);
             ToggleRow("입력창·음성 \"응/아니\"로 답하기 허용",
                 () => A.jarvis.textConfirm, v => A.jarvis.textConfirm = v);
+            ToggleRow("확인 패널에 \"네, 다시 묻지 않기\" 버튼 표시 (그 대상만 기억)",
+                () => A.jarvis.confirmRemember, v => A.jarvis.confirmRemember = v);
 
             // 4) 한도
             Header("한도");
@@ -202,6 +206,8 @@ namespace OpenMascotAI.GUI.SettingsUi
                 () => A.jarvis.showInLog, v => A.jarvis.showInLog = v);
             Row("최근 실행 기록 (20건)", "지우기", () => { _log?.Clear(); PaintHistory(); });
             _history = NoteText("—");
+            Row("기억한 허용 (다시 묻지 않기)", "모두 지우기", () => { _allow?.Clear(); PaintAllow(); });
+            _allowNote = NoteText("—");
 
             // 5.4) 파일 색인 (2026-08-28) — Everything 원리 자체 구현. 적용은 확인 커밋 시
             // (JarvisHost.ApplyFileIndexSettings — SettingsCommitted 구독, 바뀐 경우에만 재기동).
@@ -369,8 +375,26 @@ namespace OpenMascotAI.GUI.SettingsUi
         }
 
         // ── 실행 기록 ────────────────────────────────────────────────────────
+        /// <summary>"다시 묻지 않기"로 기억한 (도구, 대상) 목록 — 건수와 앞 몇 개.</summary>
+        void PaintAllow()
+        {
+            if (_allowNote == null) return;
+            var all = _allow?.All;
+            if (all == null || all.Count == 0) { _allowNote.text = "기억한 허용 없음"; return; }
+            var sb = new StringBuilder();
+            sb.Append(all.Count).Append("건: ");
+            for (int i = 0; i < all.Count && i < 8; i++)
+            {
+                if (i > 0) sb.Append(", ");
+                sb.Append(JarvisConfirmAllow.Describe(all[i]));
+            }
+            if (all.Count > 8) sb.Append(" …");
+            _allowNote.text = sb.ToString();
+        }
+
         void PaintHistory()
         {
+            PaintAllow();
             if (_history == null) return;
             if (_log == null || _log.Count == 0) { _history.text = "—"; return; }
             var sb = new StringBuilder();
