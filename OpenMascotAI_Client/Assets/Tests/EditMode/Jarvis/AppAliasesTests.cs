@@ -319,8 +319,8 @@ namespace OpenMascotAI.Jarvis.Tests
         public void FindProcesses_NeverReturnsSelf()
         {
             var self = Process.GetCurrentProcess();
-            var found = AppTools.FindProcesses(self.ProcessName).ToList();
-            CollectionAssert.DoesNotContain(found.Select(p => p.Id).ToList(), self.Id);
+            var found = AppTools.FindProcs(self.ProcessName);
+            CollectionAssert.DoesNotContain(found.Select(p => p.Pid).ToList(), self.Id);
         }
 
         [Test]

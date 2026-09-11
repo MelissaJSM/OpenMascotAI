@@ -50,10 +50,9 @@ namespace OpenMascotAI.Jarvis.Tools
             yield return new LambdaTool("is_running", JarvisCategories.App, (a, h, ct) =>
             {
                 var name = a.GetString("name");
-                var procs = FindProcesses(name).ToList();
-                bool on = procs.Count > 0;
-                DisposeAll(procs);
-                return Task.FromResult(ToolOutcome.Success(on ? $"running: {name}" : $"not running: {name}"));
+                var procs = FindProcs(name, out _, out var picked);
+                var note = picked != null ? $" ('{name}'을(를) {picked}(으)로 알아들었어요)" : "";
+                return Task.FromResult(ToolOutcome.Success(procs.Count > 0 ? $"running: {name} (pid {string.Join(",", procs.Select(p => p.Pid))}){note}" : $"not running: {name}"));
             });
         }
 
@@ -171,53 +170,52 @@ namespace OpenMascotAI.Jarvis.Tools
         }
 
         /// <summary>자기 자신(마스코트 프로세스)의 pid. 조회 실패 시 0(어떤 pid와도 같지 않다).</summary>
-        static int SelfPid { get { try { return Process.GetCurrentProcess().Id; } catch { return 0; } } }
+        static int SelfPid { get { try { return Win32Process.GetCurrentProcessId(); } catch { return 0; } } }
+
+        /// <summary>이름으로 고른 실행 중 프로세스(pid·이름). BCL Process 대신 Win32 스냅샷(Win32Process) — 설명은 그 파일 머리.</summary>
+        public sealed class ProcHit { public int Pid; public string Name; }
 
         /// <summary>close_app·kill_process가 마스코트 자신을 끄지 못하도록 자기 프로세스는 결과에서 제외한다.</summary>
-        public static IEnumerable<Process> FindProcesses(string name) => FindProcesses(name, out _, out _);
+        public static List<ProcHit> FindProcs(string name) => FindProcs(name, out _, out _);
+
+        public static List<ProcHit> FindProcs(string name, out bool byTitle, out string picked)
+            => SelectProcs(name, Win32Process.ListProcesses(), WindowQuery.Live(), SelfPid, out byTitle, out picked);
 
         /// <summary>
-        /// 이름 → 프로세스: 정확한 프로세스 이름 → 창 제목 포함(byTitle=true) → 실행 중 프로세스 이름에 유사 매칭(picked에 채택 이름).
+        /// 이름 → 프로세스(순수 — 스냅샷·창 목록을 주입받아 테스트한다): 정확한 프로세스 이름 → 별칭 유사("위드"→워드→WINWORD)
+        /// → 창 제목 포함(byTitle=true) → 실행 중 프로세스 이름에 유사 매칭(picked에 채택 이름).
         /// 창 제목 폴백은 "카카오톡" 창처럼 프로세스 이름이 다른 앱을 잡지만, 브라우저는 탭 제목까지 잡히므로 Close가 따로 가드한다.
         /// </summary>
-        public static IEnumerable<Process> FindProcesses(string name, out bool byTitle, out string picked)
+        public static List<ProcHit> SelectProcs(string name, List<Win32Process.ProcessInfo> procs, List<Win32.WindowInfo> windows, int selfPid,
+                                                out bool byTitle, out string picked)
         {
             byTitle = false; picked = null;
             var pn = AppAliases.ProcessNameFor(name);
-            if (string.IsNullOrEmpty(pn)) return Enumerable.Empty<Process>();
-            Process[] all; try { all = Process.GetProcesses(); } catch { return Enumerable.Empty<Process>(); }
-            int self = SelfPid;
-            // GetProcesses()와 이름 조회 사이에 프로세스가 끝나면 ProcessName이 InvalidOperationException을
-            // 던진다(Mono) — 그 한 개 때문에 is_running/close_app 전체가 실패하면 안 되므로 개별로 삼킨다.
-            var exact = all.Where(p => p.Id != self && string.Equals(SafeName(p), pn, StringComparison.OrdinalIgnoreCase)).ToList();
-            if (exact.Count > 0) { DisposeExcept(all, exact); return exact; }
-            // 별칭 유사("위드" → 워드 → WINWORD) — launch_app과 같은 귀(리뷰 M3)
+            if (string.IsNullOrEmpty(pn) || procs == null) return new List<ProcHit>();
+            var others = procs.Where(p => p.Pid != selfPid && !string.IsNullOrEmpty(p.Name)).ToList();
+            List<ProcHit> ByName(string n) => others.Where(p => string.Equals(p.Name, n, StringComparison.OrdinalIgnoreCase))
+                                                    .Select(p => new ProcHit { Pid = p.Pid, Name = p.Name }).ToList();
+            var exact = ByName(pn);
+            if (exact.Count > 0) return exact;
             var aliasPick = AppAliases.FuzzyAliasName(name, out _);
             if (aliasPick != null)
             {
-                var apn = AppAliases.ProcessNameFor(aliasPick);
-                var viaAlias = all.Where(p => p.Id != self && string.Equals(SafeName(p), apn, StringComparison.OrdinalIgnoreCase)).ToList();
-                if (viaAlias.Count > 0) { picked = aliasPick; DisposeExcept(all, viaAlias); return viaAlias; }
+                var viaAlias = ByName(AppAliases.ProcessNameFor(aliasPick));
+                if (viaAlias.Count > 0) { picked = aliasPick; return viaAlias; }
             }
-            // 창 제목으로도 찾는다("카카오톡" 창 등)
-            var titled = new HashSet<int>(Win32.ListWindows(pid => "").Where(w => w.Title.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0).Select(w => w.Pid));
-            var hits = all.Where(p => p.Id != self && titled.Contains(p.Id)).ToList();
-            if (hits.Count > 0) { byTitle = true; DisposeExcept(all, hits); return hits; }
-            // 유사 매칭 — "디스코드"·"위드"처럼 발음만 같은 이름(4차 스펙 §3.3). 유일한 강한 후보만.
-            var names = all.Where(p => p.Id != self).Select(SafeName).Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            var chosen = PickProcessName(name, names);
-            if (chosen != null)
+            if (windows != null)
             {
-                picked = chosen;
-                var fuzzy = all.Where(p => p.Id != self && string.Equals(SafeName(p), chosen, StringComparison.OrdinalIgnoreCase)).ToList();
-                DisposeExcept(all, fuzzy);
-                return fuzzy;
+                var titled = new HashSet<int>(windows.Where(w => (w.Title ?? "").IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0).Select(w => w.Pid));
+                var hits = others.Where(p => titled.Contains(p.Pid)).Select(p => new ProcHit { Pid = p.Pid, Name = p.Name }).ToList();
+                if (hits.Count > 0) { byTitle = true; return hits; }
             }
-            DisposeExcept(all, hits);
-            return hits;
+            var names = others.Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var chosen = PickProcessName(name, names);
+            if (chosen != null) { picked = chosen; return ByName(chosen); }
+            return new List<ProcHit>();
         }
 
-        /// <summary>실행 중 프로세스 이름 중 질의와 발음 뼈대가 같은 유일 후보(순수 — 테스트 대상). 별칭 표를 거친 이름도 함께 본다.</summary>
+        /// <summary>실행 중 프로세스 이름 중 질의와 발음 뼈대가 같은 유일 후보(순수 — 테스트 대상).</summary>
         public static string PickProcessName(string query, IEnumerable<string> processNames)
         {
             var winner = AppNameMatch.Best(query, processNames, out int score, out _);
@@ -239,59 +237,73 @@ namespace OpenMascotAI.Jarvis.Tools
             return $"'{name}'은(는) 브라우저 탭이에요 — 탭만 닫으려면 close_browser_tab('{name}'), 브라우저 전체를 닫으려면 close_app('{browser}')";
         }
 
-        /// <summary>이미 끝난 프로세스는 이름 조회가 던지므로 빈 문자열로 취급한다(매칭에서 자연히 빠진다).</summary>
-        static string SafeName(Process p)
-        {
-            try { return p.ProcessName; } catch (Exception) { return ""; }
-        }
-
-        /// <summary>고른 것만 남기고 나머지 Process 핸들은 즉시 닫는다 — GetProcesses()는 프로세스마다 핸들을 연다.</summary>
-        static void DisposeExcept(Process[] all, List<Process> keep)
-        {
-            foreach (var p in all) if (!keep.Contains(p)) { try { p.Dispose(); } catch (Exception) { } }
-        }
-
-        /// <summary>FindProcesses가 돌려준 목록을 다 쓰고 닫는다(호출자 책임).</summary>
-        public static void DisposeAll(IEnumerable<Process> procs)
-        {
-            if (procs == null) return;
-            foreach (var p in procs) { try { p.Dispose(); } catch (Exception) { } }
-        }
-
         static string FindProcessPath(string name)
         {
-            var procs = FindProcesses(name).ToList();
-            try
+            foreach (var p in FindProcs(name))
             {
-                foreach (var p in procs) { try { return p.MainModule?.FileName; } catch { } }
-                return null;
+                var path = Win32Process.ImagePath(p.Pid);
+                if (!string.IsNullOrEmpty(path)) return path;
             }
-            finally { DisposeAll(procs); }
+            return null;
         }
+
+        /// <summary>닫기 뒤 실제로 사라졌는지 기다리는 상한·주기 — "잘 껐다"는 확인된 뒤에만 말한다.</summary>
+        const int CloseWaitMs = 3000, CloseWaitStepMs = 250;
 
         public static ToolOutcome Close(string name, bool force)
         {
-            var procs = FindProcesses(name, out bool byTitle, out string picked).ToList();
+            var procs = FindProcs(name, out bool byTitle, out string picked);
             if (procs.Count == 0) return ToolOutcome.Failure("not_running", $"'{name}' 실행 중이 아님");
-            var guard = BrowserTabGuard(name, byTitle, procs.Select(SafeName));
-            if (guard != null) { DisposeAll(procs); return ToolOutcome.Failure("browser_tab", guard); }
-            int n = 0;
-            try
-            {
-                foreach (var p in procs)
-                {
-                    try
-                    {
-                        if (force) { p.Kill(); n++; continue; }
-                        if (p.MainWindowHandle != IntPtr.Zero) { Win32.PostMessage(p.MainWindowHandle, Win32.WM_CLOSE, IntPtr.Zero, IntPtr.Zero); n++; }
-                        else if (p.CloseMainWindow()) n++;
-                    }
-                    catch { }
-                }
-            }
-            finally { DisposeAll(procs); }
+            var guard = BrowserTabGuard(name, byTitle, procs.Select(p => p.Name));
+            if (guard != null) return ToolOutcome.Failure("browser_tab", guard);
+            var pids = procs.Select(p => p.Pid).Distinct().ToList();
             var pickedNote = picked != null ? $" ('{name}'을(를) {picked}(으)로 알아들었어요)" : "";
-            return n > 0 ? ToolOutcome.Success($"{(force ? "killed" : "closed")}: {name} ({n}){pickedNote}") : ToolOutcome.Failure("no_window", "닫을 창이 없어요(백그라운드 프로세스) — force=true로 종료 가능");
+            return ClosePids(pids, name, force, pickedNote);
+        }
+
+        /// <summary>pid 목록을 닫거나(WM_CLOSE) 강제 종료하고, 실제로 사라졌는지 확인한 뒤 보고한다. 테스트는 자기가 띄운 pid만 넘긴다.</summary>
+        public static ToolOutcome ClosePids(List<int> pids, string name, bool force, string pickedNote)
+        {
+            if (pids == null || pids.Count == 0) return ToolOutcome.Failure("not_running", $"'{name}' 실행 중이 아님");
+            if (force)
+            {
+                int killed = 0;
+                foreach (var pid in pids) if (Win32Process.Terminate(pid)) killed++;
+                if (killed == 0) return ToolOutcome.Failure("kill_failed", $"'{name}'을(를) 종료하지 못했어요(권한 부족일 수 있어요)");
+                WaitUntil(() => pids.All(pid => !Win32Process.ProcessExists(pid)));
+                int left = pids.Count(Win32Process.ProcessExists);
+                return left == 0
+                    ? ToolOutcome.Success($"killed: {name} ({killed}){pickedNote}")
+                    : ToolOutcome.Failure("kill_failed", $"'{name}' 프로세스 {left}개가 아직 남아 있어요");
+            }
+
+            // 보이는 최상위 창에 WM_CLOSE. 보이는 창이 없으면(트레이) 제목 있는 숨은 창에도 보낸다 — 앱이 창을 감춘 채 살아 있을 수 있다.
+            int posted = 0;
+            foreach (var pid in pids)
+            {
+                var wins = Win32Process.TopLevelWindowsOf(pid, false);
+                if (wins.Count == 0) wins = Win32Process.TopLevelWindowsOf(pid, true);
+                foreach (var h in wins) { try { if (Win32.PostMessage(h, Win32.WM_CLOSE, IntPtr.Zero, IntPtr.Zero)) posted++; } catch { } }
+            }
+            if (posted == 0) return ToolOutcome.Failure("no_window", "닫을 창이 없어요(백그라운드 프로세스) — force=true로 종료 가능");
+
+            // 확인: 프로세스가 사라졌으면 닫힌 것. 창만 사라지고 프로세스가 남으면 트레이로 내려간 것(카카오톡 등) — 정직하게 말한다.
+            WaitUntil(() => pids.All(pid => !Win32Process.ProcessExists(pid) || !Win32Process.HasVisibleWindow(pid)));
+            bool allGone = pids.All(pid => !Win32Process.ProcessExists(pid));
+            if (allGone) return ToolOutcome.Success($"closed: {name}{pickedNote}");
+            bool windowsGone = pids.All(pid => !Win32Process.HasVisibleWindow(pid));
+            if (windowsGone)
+                return ToolOutcome.Success($"closed window: {name}{pickedNote} — 창은 닫혔지만 프로세스는 트레이/백그라운드에 남아 있어요. 완전히 끄려면 force=true");
+            return ToolOutcome.Failure("close_failed", $"'{name}'에 닫기 요청을 보냈지만 아직 떠 있어요 — 저장 확인 창이 열려 있을 수 있어요. 강제로 끄려면 force=true");
+        }
+
+        static void WaitUntil(Func<bool> done)
+        {
+            for (int waited = 0; waited < CloseWaitMs; waited += CloseWaitStepMs)
+            {
+                try { if (done()) return; } catch { return; }
+                Thread.Sleep(CloseWaitStepMs);
+            }
         }
 
         public static ToolOutcome Kill(string nameOrPid)
@@ -301,8 +313,10 @@ namespace OpenMascotAI.Jarvis.Tools
                 if (int.TryParse(nameOrPid, out int pid))
                 {
                     if (pid == SelfPid) return ToolOutcome.Failure("refused", "자기 자신은 종료할 수 없어요");
-                    using (var p = Process.GetProcessById(pid)) p.Kill();
-                    return ToolOutcome.Success($"killed pid {pid}");
+                    if (!Win32Process.ProcessExists(pid)) return ToolOutcome.Failure("not_running", $"pid {pid}는 실행 중이 아니에요");
+                    if (!Win32Process.Terminate(pid)) return ToolOutcome.Failure("kill_failed", $"pid {pid}를 종료하지 못했어요(권한 부족일 수 있어요)");
+                    WaitUntil(() => !Win32Process.ProcessExists(pid));
+                    return Win32Process.ProcessExists(pid) ? ToolOutcome.Failure("kill_failed", $"pid {pid}가 아직 남아 있어요") : ToolOutcome.Success($"killed pid {pid}");
                 }
                 return Close(nameOrPid, true);
             }
@@ -313,6 +327,7 @@ namespace OpenMascotAI.Jarvis.Tools
         {
             top = Math.Max(1, Math.Min(50, top));
             var procs = Process.GetProcesses();
+            var nameMap = Win32Process.ProcessNameMap();
             var rows = new List<(string name, int pid, double cpu, long mem)>();
             try
             {
@@ -326,12 +341,14 @@ namespace OpenMascotAI.Jarvis.Tools
                     {
                         double cpu = 0;
                         if (t0.TryGetValue(p.Id, out var a)) cpu = (p.TotalProcessorTime - a).TotalMilliseconds / 500.0 / cores * 100.0;
-                        rows.Add((p.ProcessName, p.Id, cpu, p.WorkingSet64));
+                        string pname; try { pname = p.ProcessName; } catch { pname = ""; }
+                        if (string.IsNullOrEmpty(pname) && nameMap.TryGetValue(p.Id, out var mapped)) pname = mapped;   // IL2CPP에서 빠지는 이름 보강
+                        rows.Add((pname, p.Id, cpu, p.WorkingSet64));
                     }
                     catch { }
                 }
             }
-            finally { DisposeAll(procs); }   // GetProcesses()가 연 핸들은 전부 닫는다
+            finally { foreach (var p in procs) { try { p.Dispose(); } catch { } } }   // GetProcesses()가 연 핸들은 전부 닫는다
             var sorted = sort == "memory" ? rows.OrderByDescending(r => r.mem) : rows.OrderByDescending(r => r.cpu);
             var sb = new StringBuilder();
             foreach (var r in sorted.Take(top)) sb.AppendLine($"{r.name} (pid {r.pid}) cpu {r.cpu:F1}% mem {r.mem / 1048576} MB");

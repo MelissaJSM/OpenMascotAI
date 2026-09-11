@@ -47,7 +47,15 @@ namespace OpenMascotAI.Jarvis.Tools
                 // 브라우저 창을 탭 제목("치지직")으로 잡았으면 통째로 닫지 않는다(4차 스펙 §2.2).
                 if (IsBrowserTabQuery(w.Process, title))
                     return Task.FromResult(ToolOutcome.Failure("browser_tab", $"'{title}'은(는) 브라우저 탭이에요 — 탭만 닫으려면 close_browser_tab('{title}'), 창 전체는 close_window('{w.Process}')"));
-                try { Win32.PostMessage(w.Handle, Win32.WM_CLOSE, IntPtr.Zero, IntPtr.Zero); return Task.FromResult(ToolOutcome.Success("closed: " + w.Title)); }
+                try
+                {
+                    Win32.PostMessage(w.Handle, Win32.WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+                    // 닫혔는지 확인한 뒤에 말한다 — 저장 확인 창이 뜨면 창은 그대로다.
+                    for (int waited = 0; waited < 3000 && Win32.IsWindow(w.Handle) && Win32.IsWindowVisible(w.Handle); waited += 250) System.Threading.Thread.Sleep(250);
+                    if (Win32.IsWindow(w.Handle) && Win32.IsWindowVisible(w.Handle))
+                        return Task.FromResult(ToolOutcome.Failure("close_failed", $"'{w.Title}' 창에 닫기 요청을 보냈지만 아직 떠 있어요 — 저장 확인 창이 열려 있을 수 있어요"));
+                    return Task.FromResult(ToolOutcome.Success("closed: " + w.Title));
+                }
                 catch (Exception e) { return Task.FromResult(ToolOutcome.Failure("window_op_failed", e.Message)); }
             });
 

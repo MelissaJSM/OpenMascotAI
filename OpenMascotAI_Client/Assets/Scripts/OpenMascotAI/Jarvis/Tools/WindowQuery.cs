@@ -17,8 +17,10 @@ namespace OpenMascotAI.Jarvis.Tools
         public static List<Win32.WindowInfo> Live()
         {
             int self = 0;
-            try { self = Process.GetCurrentProcess().Id; } catch { }
-            var list = Win32.ListWindows(pid => { try { using var p = Process.GetProcessById(pid); return p.ProcessName; } catch { return ""; } });
+            try { self = Win32Process.GetCurrentProcessId(); } catch { }
+            // 프로세스 이름은 Toolhelp 스냅샷에서 — BCL Process.GetProcessById는 IL2CPP 빌드에서 32비트 앱 이름을 놓칠 수 있다.
+            var names = Win32Process.ProcessNameMap();
+            var list = Win32.ListWindows(pid => names.TryGetValue(pid, out var n) ? n : "");
             if (self != 0) list.RemoveAll(w => w.Pid == self);
             return list;
         }
