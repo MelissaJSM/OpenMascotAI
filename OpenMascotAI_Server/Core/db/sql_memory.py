@@ -42,6 +42,25 @@ class MemoryFactsMixin:
         finally:
             self.close()
 
+    def fetch_log_before(self, log_id: int):
+        """id가 log_id보다 작은 가장 최근 로그 1행(id·user·assistant·userTime) 또는 None.
+        추출기가 배치 첫 사용자 쌍 앞의 관찰·알림 발화(lead-in)를 찾을 때 쓴다 — 워터마크 이전 행이어도 된다
+        (스펙 2026-09-11 observe-memory §3-4)."""
+        cur = self._cursor()
+        if cur is None:
+            return None
+        try:
+            cur.execute("SELECT id, user, assistant, userTime FROM logs WHERE id < ? ORDER BY id DESC LIMIT 1",
+                        (int(log_id),))
+            row = cur.fetchone()
+            cur.close()
+            return dict(row) if row else None
+        except sqlite3.Error as e:
+            print(f"❌ 직전 로그 조회 실패: {e}")
+            return None
+        finally:
+            self.close()
+
     def fetch_facts(self):
         """전체 사실(id 오름차순) + 각 사실의 sources(log_id 오름차순 목록)."""
         cur = self._cursor()

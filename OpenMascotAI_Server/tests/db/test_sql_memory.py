@@ -307,3 +307,15 @@ def test_fetch_user_note_null_column_reads_as_empty(db):
     raw.execute("UPDATE memoryState SET user_note = NULL WHERE id = 1")
     raw.commit(); raw.close()
     assert db.fetch_user_note() == ""
+
+
+# ── 직전 로그 행 (스펙 2026-09-11 observe-memory §3-4) ─────────────────────────
+
+def test_fetch_log_before_returns_previous_row_or_none(db):
+    db.insert_log("u1", "a1", "neutral", "2026-09-11 10:00:00", "2026-09-11 10:00:01")
+    db.insert_log("u2", "a2", "neutral")
+    db.insert_log("u3", "a3", "neutral")
+    db.delete_log(2)
+    assert db.fetch_log_before(1) is None
+    row = db.fetch_log_before(3)
+    assert (row["id"], row["user"], row["assistant"], row["userTime"]) == (1, "u1", "a1", "2026-09-11 10:00:00")
