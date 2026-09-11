@@ -27,6 +27,8 @@ RISK_GROUPS = ["powershell", "power", "recycle", "force_kill", "file_overwrite",
                "mascot_mode", "alias_register"]
 
 MAX_OUTPUT_CHARS = 2000
+# 루틴(routine) 한 개의 단계 상한 — 클라 RoutineStore와 같아야 하고, 서버는 routine 호출을 이 배수만큼 기다린다.
+ROUTINE_MAX_STEPS = 10
 
 
 @dataclass(frozen=True)
@@ -152,6 +154,12 @@ def _mascot_risk(args: dict) -> Optional[str]:
     if act in _MASCOT_MODE_ACTIONS:
         return "mascot_mode"
     return None
+
+
+def _routine_risk(args: dict) -> Optional[str]:
+    """save·delete는 별칭 등록과 같은 확인 그룹. run은 클라 러너가 단계별 위험을 모아 한 번 묻는다(서버는 safe)."""
+    act = str(args.get("action") or "").strip().lower()
+    return "alias_register" if act in ("save", "delete") else None
 
 
 def _write_risk(args: dict) -> Optional[str]:
@@ -335,6 +343,13 @@ CATALOG: List[ToolSpec] = [
              "Undo the last reversible action(s) this session (file ops, wallpaper, theme, volume, brightness)",
              {"steps": _i("default 1", 1, 5)}),
     ToolSpec("list_undo", "self", "List actions undo_last can revert"),
+    ToolSpec("routine", "self",
+             "Saved command sets: save(name + steps or last_n recent actions), run(name), list, delete(name)",
+             {"action": _s(enum=["save", "run", "list", "delete"]),
+              "name": _s("routine name the user will say"),
+              "steps": {"type": "array", "items": {"type": "object"}, "description": "[{tool, args}] to save (or use last_n)"},
+              "last_n": _i("save the last N actions just executed", 1, ROUTINE_MAX_STEPS)},
+             ("action",), dynamic_risk=_routine_risk),
     # ── 4.15 network ──────────────────────────────────────────────────────────
     ToolSpec("get_network_status", "network", "Connection type, SSID, IP, internet reachability"),
     ToolSpec("toggle_wifi", "network", "Turn Wi-Fi on/off", {"on": _b()}, ("on",), risk_group="power"),
@@ -345,8 +360,8 @@ CATALOG: List[ToolSpec] = [
 
 _BY_NAME: Dict[str, ToolSpec] = {s.name: s for s in CATALOG}
 
-# 서버가 직접 실행하는 도구 — 나머지(90개)는 클라이언트가 구현·실행한다.
-# 카탈로그는 92개지만 클라이언트 디스패처가 아는 이름은 90개다(이 둘은 클라로 내려가지 않는다).
+# 서버가 직접 실행하는 도구 — 나머지(91개)는 클라이언트가 구현·실행한다.
+# 카탈로그는 93개지만 클라이언트 디스패처가 아는 이름은 91개다(이 둘은 클라로 내려가지 않는다).
 SERVER_TOOLS = {s.name for s in CATALOG if s.server_side}
 
 # 일반 채팅(자비스 OFF) 턴에 싣는 도구 — 서버 실행 도구 2개, 이 순서 고정(스펙 2026-09-02 §2-1).

@@ -346,6 +346,16 @@ def test_timeout_returns_timeout_error_to_llm(env, monkeypatch):
     assert elapsed >= 0.9, "tool_timeout은 최소 1초로 클램프된다 (0.05초 설정을 그대로 쓰지 않는다)"
 
 
+def test_client_tool_wait_gives_routine_room_for_all_steps():
+    """routine은 클라가 단계 최대 10개를 순서대로 돌리고 확인도 스스로 판정한다 — 서버 대기는
+    tool_timeout×10 + confirm_wait + 슬랙. 다른 도구는 기존 식 그대로."""
+    from Core.ai import jarvis_tools as jt
+    slack = chat._ROUNDTRIP_SLACK_SEC
+    assert chat._client_tool_wait("routine", "safe", 30, 20) == 30 * jt.ROUTINE_MAX_STEPS + 20 + slack
+    assert chat._client_tool_wait("get_volume", "safe", 30, 20) == 30 + slack
+    assert chat._client_tool_wait("power", "confirm", 30, 20) == 30 + 20 + slack
+
+
 def test_roundtrip_slack_is_added_to_timeout(env):
     """서버는 클라가 쓴 tool_timeout보다 _ROUNDTRIP_SLACK_SEC만큼 더 기다려야 한다 —
     클라 UI/왕복 지연 때문에 늦게 도착한 tool_result가 버려지지 않도록."""

@@ -178,8 +178,8 @@ def test_chat_web_tools_default_is_on_and_ignores_env(monkeypatch):
 
 def test_server_tools_set_and_catalog_entries():
     assert jt.SERVER_TOOLS == {"web_search", "read_webpage"}
-    assert len(jt.CATALOG) == 92
-    assert len([s for s in jt.CATALOG if not s.server_side]) == 90, "클라이언트 구현 도구 수"
+    assert len(jt.CATALOG) == 93
+    assert len([s for s in jt.CATALOG if not s.server_side]) == 91, "클라이언트 구현 도구 수"
     for name in jt.SERVER_TOOLS:
         spec = jt.get_tool(name)
         assert spec.category == "web" and spec.server_side is True
@@ -240,3 +240,18 @@ def test_recurring_and_undo_tools_contract():
         assert spec.risk_group is None and spec.dynamic_risk is None
     assert jt.get_tool("undo_last").parameters["steps"]["maximum"] == 5
     assert jt.get_tool("list_undo").parameters == {}
+
+
+def test_routine_tool_contract():
+    """2026-09-11 2차 보강 — 단일 도구 routine(action). save/delete만 alias_register 확인, run은 클라 러너가 판정."""
+    spec = jt.get_tool("routine")
+    assert spec.category == "self" and spec.server_side is False and spec.required == ("action",)
+    assert spec.parameters["action"]["enum"] == ["save", "run", "list", "delete"]
+    assert spec.parameters["steps"]["type"] == "array"
+    assert spec.parameters["last_n"]["maximum"] == jt.ROUTINE_MAX_STEPS == 10
+    assert spec.risk_group is None
+    assert spec.dynamic_risk({"action": "save"}) == "alias_register"
+    assert spec.dynamic_risk({"action": "Delete "}) == "alias_register"
+    assert spec.dynamic_risk({"action": "run"}) is None
+    assert spec.dynamic_risk({"action": "list"}) is None
+    assert spec.dynamic_risk({}) is None
