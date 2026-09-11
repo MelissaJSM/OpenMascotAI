@@ -16,11 +16,13 @@ namespace OpenMascotAI.Jarvis
         readonly JarvisToolRegistry _registry;
         readonly IJarvisHost _host;
         readonly JarvisExecutionLog _log;
+        /// <summary>세션 되돌리기 저널 — 성공한 결과의 Undo를 쌓는다(null이면 기록하지 않는다).</summary>
+        readonly JarvisUndoJournal _undo;
         /// <summary>테스트용 — 설정의 toolTimeoutSec 대신 쓸 ms(0이면 설정값).</summary>
         public int TimeoutOverrideMs;
 
-        public JarvisDispatcher(JarvisToolRegistry registry, IJarvisHost host, JarvisExecutionLog log)
-        { _registry = registry; _host = host; _log = log; }
+        public JarvisDispatcher(JarvisToolRegistry registry, IJarvisHost host, JarvisExecutionLog log, JarvisUndoJournal undo = null)
+        { _registry = registry; _host = host; _log = log; _undo = undo; }
 
         public async Task<ToolResultPayload> HandleAsync(ToolRequestMsg req, CancellationToken ct)
         {
@@ -126,6 +128,8 @@ namespace OpenMascotAI.Jarvis
                 try
                 {
                     var outcome = await run.ConfigureAwait(false);   // 예외는 HandleAsync에서 처리
+                    if (outcome.Ok && outcome.Undo != null)
+                        _undo?.Push(new UndoEntry { Tool = tool.Name, Description = outcome.UndoDescription ?? tool.Name, Revert = outcome.Undo });
                     return outcome.Ok
                         ? ToolResultPayload.Success(req.call_id, outcome.Output)
                         : ToolResultPayload.Failure(req.call_id, outcome.Error, outcome.Output);

@@ -76,6 +76,39 @@ namespace OpenMascotAI.Jarvis.Tests
             => new ToolRequestMsg { call_id = id, name = name, args_json = argsJson, risk = risk };
 
         [Test]
+        public void Success_WithUndo_IsPushedToJournal_FailureIsNot()
+        {
+            var journal = new JarvisUndoJournal(20);
+            var d = new JarvisDispatcher(_reg, _host, _log, journal);
+            var undone = 0;
+            _reg.Register(new FakeTool
+            {
+                Name = "rev", Category = "file",
+                Run = a => a.GetString("x") == "fail"
+                    ? ToolOutcome.Failure("boom")
+                    : ToolOutcome.Success("ok").WithUndo("되돌리기 설명", () => { undone++; return Task.FromResult(ToolOutcome.Success("reverted")); })
+            });
+            _reg.Register(new FakeTool { Name = "plain", Category = "file" });
+
+            Assert.IsTrue(Run(() => d.HandleAsync(Req("rev", "{\"x\":\"ok\"}"), CancellationToken.None)).ok);
+            Assert.IsFalse(Run(() => d.HandleAsync(Req("rev", "{\"x\":\"fail\"}"), CancellationToken.None)).ok);
+            Assert.IsTrue(Run(() => d.HandleAsync(Req("plain"), CancellationToken.None)).ok);
+
+            Assert.AreEqual(1, journal.Count, "성공 + Undo 있는 것만");
+            Assert.AreEqual("rev", journal.Entries[0].Tool);
+            Assert.AreEqual("되돌리기 설명", journal.Entries[0].Description);
+            journal.Take(1)[0].Revert().GetAwaiter().GetResult();
+            Assert.AreEqual(1, undone);
+        }
+
+        [Test]
+        public void NoJournal_StillWorks()
+        {
+            _reg.Register(new FakeTool { Name = "rev", Category = "file", Run = a => ToolOutcome.Success("ok").WithUndo("d", () => Task.FromResult(ToolOutcome.Success("r"))) });
+            Assert.IsTrue(Run(() => _d.HandleAsync(Req("rev"), CancellationToken.None)).ok);
+        }
+
+        [Test]
         public void NotImplemented_WhenToolMissing()
         {
             var r = Run(() => _d.HandleAsync(Req("no_such"), CancellationToken.None));

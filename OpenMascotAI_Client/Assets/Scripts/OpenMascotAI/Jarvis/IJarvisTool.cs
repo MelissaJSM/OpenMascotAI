@@ -64,13 +64,19 @@ namespace OpenMascotAI.Jarvis
             => Math.Abs(d) < 1e15 && d == Math.Floor(d) ? ((long)d).ToString(CultureInfo.InvariantCulture) : d.ToString(CultureInfo.InvariantCulture);
     }
 
-    /// <summary>도구 실행 결과. Output은 모델이 읽을 텍스트(≤2000자 — 디스패처가 자른다).</summary>
+    /// <summary>도구 실행 결과. Output은 모델이 읽을 텍스트(≤2000자 — 디스패처가 자른다).
+    /// Undo가 있으면 디스패처가 JarvisUndoJournal에 넣어 undo_last가 되돌릴 수 있다(성공 결과에만 의미 있음).</summary>
     public sealed class ToolOutcome
     {
         public bool Ok; public string Output; public string Error;
+        /// <summary>사람이 읽을 되돌리기 설명("이름 변경: a.txt → b.txt"). list_undo·undo_last 보고에 쓴다.</summary>
+        public string UndoDescription;
+        /// <summary>역연산. 전제 조건이 어긋나면 Failure("undo_stale", …)를 돌려준다. null = 되돌릴 수 없는 작업.</summary>
+        public Func<Task<ToolOutcome>> Undo;
         public static ToolOutcome Success(string output) => new ToolOutcome { Ok = true, Output = output ?? "" };
         public static ToolOutcome Failure(string error, string output = null) => new ToolOutcome { Ok = false, Error = error, Output = output };
         public static ToolOutcome NotSupported(string why) => Failure("not_supported", why);
+        public ToolOutcome WithUndo(string description, Func<Task<ToolOutcome>> undo) { UndoDescription = description; Undo = undo; return this; }
     }
 
     /// <summary>클라이언트 도구 1개. 이름은 서버 카탈로그(Core/ai/jarvis_tools.py)와 같아야 한다.</summary>
