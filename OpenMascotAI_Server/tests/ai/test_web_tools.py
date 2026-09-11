@@ -178,8 +178,8 @@ def test_chat_web_tools_default_is_on_and_ignores_env(monkeypatch):
 
 def test_server_tools_set_and_catalog_entries():
     assert jt.SERVER_TOOLS == {"web_search", "read_webpage"}
-    assert len(jt.CATALOG) == 93
-    assert len([s for s in jt.CATALOG if not s.server_side]) == 91, "클라이언트 구현 도구 수"
+    assert len(jt.CATALOG) == 95
+    assert len([s for s in jt.CATALOG if not s.server_side]) == 93, "클라이언트 구현 도구 수"
     for name in jt.SERVER_TOOLS:
         spec = jt.get_tool(name)
         assert spec.category == "web" and spec.server_side is True
@@ -240,6 +240,15 @@ def test_recurring_and_undo_tools_contract():
         assert spec.risk_group is None and spec.dynamic_risk is None
     assert jt.get_tool("undo_last").parameters["steps"]["maximum"] == 5
     assert jt.get_tool("list_undo").parameters == {}
+
+
+def test_batch3_tools_contract():
+    """2026-09-11 3차 — 브라우저 URL 읽기(web)·출력 장치 전환(system). 둘 다 safe·클라 실행."""
+    b = jt.get_tool("get_browser_url")
+    assert b.category == "web" and b.server_side is False and b.parameters == {} and b.risk_group is None
+    a = jt.get_tool("set_audio_output")
+    assert a.category == "system" and a.server_side is False and a.risk_group is None and a.dynamic_risk is None
+    assert "device" in a.parameters and a.required == ()
 
 
 def test_routine_tool_contract():

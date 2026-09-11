@@ -216,16 +216,16 @@ def test_estimate_tools_tokens_with_and_without_tokenizer():
 def test_full_catalog_token_budget_heuristic():
     """전체 ON 기준 tools JSON 크기 가드 — 설명이 늘어나 프롬프트가 비대해지는 회귀를 막는다.
     (토크나이저 없는 환경 — 3문자≈1토큰 휴리스틱. 실제 토큰은 모델 실측 단계에서 기록; 스펙 §6.2)
-    상한 8600 — 실측 카탈로그(92개 도구, 설명 최대 120자·서버 실행 도구만 200자)가 계획서 초안
+    상한 8900 — 실측 카탈로그(95개 도구, 설명 최대 120자·서버 실행 도구만 200자)가 계획서 초안
     (약 70개·≤12단어) 대비 커진 상태를 반영한 값이다(2026-08-22 측정 7274 → 2026-08-24
     search_in_files 추가로 7547 → 2026-08-25 web_search·read_webpage 추가로 7786 →
     2026-08-28 register_alias 추가로 7947 → 2026-09-11 repeat 인자·start_pomodoro·undo_last·list_undo 추가로
-    8366 + 여유분).
+    8366 → 2026-09-11 routine 추가로 8573 → 같은 날 get_browser_url·set_audio_output 추가로 8750 + 여유분).
     슬롯 컨텍스트 12288(2026-08-27 상향, 이전 10240) 중 도구 선언이 차지하는 몫이라, 더 늘릴 때는
     실측(부록 A: gemma-4 실제 4,630 토큰으로 휴리스틱이 1.53배 과대추정 / 부록 C: Qwen3.8 실제
     6,533 토큰으로 1.16배)과 오호출률을 함께 확인할 것."""
     all_on = {f"allow_{c}": True for c in jt.CATEGORIES}
-    assert jt.estimate_tools_tokens(jt.build_tools(all_on), None) <= 8600
+    assert jt.estimate_tools_tokens(jt.build_tools(all_on), None) <= 8900
 
 
 def test_format_args_caps_length():

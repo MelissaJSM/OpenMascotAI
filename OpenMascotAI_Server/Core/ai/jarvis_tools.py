@@ -207,6 +207,8 @@ CATALOG: List[ToolSpec] = [
     ToolSpec("set_mute", "system", "Mute or unmute master volume", {"on": _b()}, ("on",)),
     ToolSpec("set_app_volume", "system", "Set volume of one app in the mixer",
              {"app": _s("process name"), "level": LEVEL}, ("app", "level")),
+    ToolSpec("set_audio_output", "system", "Switch the default speaker/headset output by (partial) device name; empty device lists outputs",
+             {"device": _s("partial name, e.g. 헤드셋, Realtek")}),
     ToolSpec("power", "system", "Lock/sleep/hibernate/shutdown/restart/sign out",
              {"action": _s(enum=["lock", "sleep", "hibernate", "shutdown", "restart", "sign_out"]),
               "delay_sec": _i("delay before shutdown/restart", 0, 3600)},
@@ -264,6 +266,7 @@ CATALOG: List[ToolSpec] = [
              {"query": _s(), "engine": _s(enum=["google", "naver", "youtube", "bing", "duckduckgo"])}, ("query",)),
     ToolSpec("open_site", "web", "Open a well-known site by alias",
              {"alias": _s("e.g. youtube, netflix, gmail, github, naver, chatgpt")}, ("alias",)),
+    ToolSpec("get_browser_url", "web", "Get the URL and title of the page open in the active browser (then read_webpage to read it)"),
     ToolSpec("register_alias", "web",
              "Register a personal alias for a site URL or app path, when the user asks to remember one",
              {"name": _s("alias the user will say"),
@@ -360,8 +363,8 @@ CATALOG: List[ToolSpec] = [
 
 _BY_NAME: Dict[str, ToolSpec] = {s.name: s for s in CATALOG}
 
-# 서버가 직접 실행하는 도구 — 나머지(91개)는 클라이언트가 구현·실행한다.
-# 카탈로그는 93개지만 클라이언트 디스패처가 아는 이름은 91개다(이 둘은 클라로 내려가지 않는다).
+# 서버가 직접 실행하는 도구 — 나머지(93개)는 클라이언트가 구현·실행한다.
+# 카탈로그는 95개지만 클라이언트 디스패처가 아는 이름은 93개다(이 둘은 클라로 내려가지 않는다).
 SERVER_TOOLS = {s.name for s in CATALOG if s.server_side}
 
 # 일반 채팅(자비스 OFF) 턴에 싣는 도구 — 서버 실행 도구 2개, 이 순서 고정(스펙 2026-09-02 §2-1).
