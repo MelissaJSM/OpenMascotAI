@@ -118,7 +118,7 @@
 
 ## 9. 구현 결과 (2026-09-11)
 - 브랜치 `feature/jarvis-batch3`(계획 `docs/superpowers/plans/2026-09-11-jarvis-batch3.md`).
-- 서버 pytest 2,387 통과(1 skipped) / 클라 EditMode 1,794/1,795(기존 서드파티 `OrtUnityEnvTest` 1건 제외, 2차 뒤 1,779 → 신규 15건) / PlayerBuild.Win64 OK.
+- 서버 pytest 2,387 통과(1 skipped) / 클라 EditMode 1,795/1,796(리뷰 반영 뒤 재실행; 기존 서드파티 `OrtUnityEnvTest` 1건 제외, 2차 뒤 1,779 → 신규 16건) / PlayerBuild.Win64 OK.
 - 카탈로그 95(클라 93). 도구 토큰 휴리스틱 전체 ON 8,750(상한 8,900), 기본 설정 8,559 → 슬롯 13,312에서 히스토리 예산 3,327(가드 3,000).
 - 남은 것 = §7 수동 실측 7항목(UIA 주소 읽기·IPolicyConfig 전환은 실기에서만 검증 가능), 세 차례 신규 도구 그룹으로 LoRA 배터리 실측.
 - **최종 리뷰 반영(Critical 1·Important 6·Minor 7)**: `launch_app` 키에 인자 해시(셸 호스트 우회 차단)·`open_with` 앱·`register_alias` 대상·`routine` action·`save_screenshot` 경로·입력 도구 창+내용/키; 루틴 실행 합산 확인은 기억 불가로 스펙 정정; 설정 OFF면 기억 적용도 중단·app_exit/unknown은 기억 조회 안 함(fail-closed); 로그는 메인스레드로; UIA는 Document URL 우선 + FindFirst; 오디오 undo는 역할 3개 각각 복원·전환 실패 시 이전 구성 복원 시도·목록 실패도 not_supported; `GetShareMode` 시그니처. 미반영 = 스크립트 정규화가 문자열 리터럴 안 공백도 접는 것(무시 가능).
