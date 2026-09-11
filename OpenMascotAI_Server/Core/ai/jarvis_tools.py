@@ -343,15 +343,15 @@ CATALOG: List[ToolSpec] = [
              ("action",), dynamic_risk=_mascot_risk),
     ToolSpec("mascot_status", "self", "Observe mode, TTS, character, server connection status"),
     ToolSpec("undo_last", "self",
-             "Undo the last reversible action(s) this session (file ops, wallpaper, theme, volume, brightness)",
+             "Undo the last action(s) done this session — call it directly when the user says 취소/되돌려 (no need to ask which)",
              {"steps": _i("default 1", 1, 5)}),
     ToolSpec("list_undo", "self", "List actions undo_last can revert"),
     ToolSpec("routine", "self",
-             "Saved command sets: save(name + steps or last_n recent actions), run(name), list, delete(name)",
+             "Saved command sets: save(name; pass last_n=N recent actions or steps), run(name), list, delete(name)",
              {"action": _s(enum=["save", "run", "list", "delete"]),
               "name": _s("routine name the user will say"),
               "steps": {"type": "array", "items": {"type": "object"}, "description": "[{tool, args}] to save (or use last_n)"},
-              "last_n": _i("save the last N actions just executed", 1, ROUTINE_MAX_STEPS)},
+              "last_n": _i("save: how many of the actions just executed to keep (required unless steps given)", 1, ROUTINE_MAX_STEPS)},
              ("action",), dynamic_risk=_routine_risk),
     # ── 4.15 network ──────────────────────────────────────────────────────────
     ToolSpec("get_network_status", "network", "Connection type, SSID, IP, internet reachability"),
@@ -397,11 +397,47 @@ def _to_openai(spec: ToolSpec) -> dict:
             "function": {"name": spec.name, "description": spec.description, "parameters": params}}
 
 
+# 저장된 루틴 이름을 routine 도구 설명에 붙일 때의 상한 — 이름 10개·전체 200자(토큰 예산 보호).
+ROUTINE_NAMES_MAX = 10
+ROUTINE_NAMES_MAX_CHARS = 200
+
+
+def saved_routine_names(settings: Optional[dict]) -> List[str]:
+    """클라가 `jarvis.routines`로 실어 보낸 저장 루틴 이름(문자열만, 공백 제거, 중복 제거, 상한)."""
+    raw = (settings or {}).get("routines")
+    if not isinstance(raw, list):
+        return []
+    out: List[str] = []
+    total = 0
+    for item in raw:
+        if not isinstance(item, str):
+            continue
+        name = item.strip().replace("\n", " ")
+        if not name or name in out:
+            continue
+        if len(out) >= ROUTINE_NAMES_MAX or total + len(name) > ROUTINE_NAMES_MAX_CHARS:
+            break
+        out.append(name)
+        total += len(name)
+    return out
+
+
 def build_tools(settings: Optional[dict]) -> List[dict]:
-    """jarvis 설정(평면 dict)의 allow_* 토글로 카탈로그를 걸러 OpenAI tools 배열을 만든다."""
+    """jarvis 설정(평면 dict)의 allow_* 토글로 카탈로그를 걸러 OpenAI tools 배열을 만든다.
+    저장된 루틴 이름(`routines`)이 오면 routine 도구 설명 끝에 "Saved: a, b"를 붙인다 — 모델이 이름을 모르면
+    "작업 세트 켜줘"를 다른 도구로 오해한다(2026-09-11 배터리 실측, LoRA ON/OFF 모두)."""
     settings = settings or {}
     allowed = _allowed_categories(settings)
-    return [_to_openai(s) for s in CATALOG if s.category in allowed]
+    names = saved_routine_names(settings)
+    tools = []
+    for s in CATALOG:
+        if s.category not in allowed:
+            continue
+        t = _to_openai(s)
+        if names and s.name == "routine":
+            t["function"]["description"] = s.description + ". Saved: " + ", ".join(names)
+        tools.append(t)
+    return tools
 
 
 def build_web_tools() -> List[dict]:

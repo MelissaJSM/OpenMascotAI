@@ -122,3 +122,43 @@
 - 카탈로그 95(클라 93). 도구 토큰 휴리스틱 전체 ON 8,750(상한 8,900), 기본 설정 8,559 → 슬롯 13,312에서 히스토리 예산 3,327(가드 3,000).
 - 남은 것 = §7 수동 실측 7항목(UIA 주소 읽기·IPolicyConfig 전환은 실기에서만 검증 가능), 세 차례 신규 도구 그룹으로 LoRA 배터리 실측.
 - **최종 리뷰 반영(Critical 1·Important 6·Minor 7)**: `launch_app` 키에 인자 해시(셸 호스트 우회 차단)·`open_with` 앱·`register_alias` 대상·`routine` action·`save_screenshot` 경로·입력 도구 창+내용/키; 루틴 실행 합산 확인은 기억 불가로 스펙 정정; 설정 OFF면 기억 적용도 중단·app_exit/unknown은 기억 조회 안 함(fail-closed); 로그는 메인스레드로; UIA는 Document URL 우선 + FindFirst; 오디오 undo는 역할 3개 각각 복원·전환 실패 시 이전 구성 복원 시도·목록 실패도 not_supported; `GetShareMode` 시그니처. 미반영 = 스크립트 정규화가 문자열 리터럴 안 공백도 접는 것(무시 가능).
+
+## 10. LoRA 배터리 실측 — 신규 도구 그룹 (2026-09-11)
+셋업: `devtools/eval/web_autosearch_battery.py --mode jarvis-new`(발화 21개, 기대 도구·인자 판정, 클라 도구는 FakeWS가 즉시 ok). llama-server는 앱 기동과 같은 인자(Qwen3.8-27B-UD-Q8_K_L + qwen_jarvis6 LoRA scale 8, MTP, `-c 26624`=13,312×2). 캐릭터 루시아. 합격선 = 도구 정답 ≥ 90%, 인자 정답 ≥ 80%.
+
+| 회차 | LoRA | 도구 정답 | 인자 정답 | 판정 |
+|---|---|---|---|---|
+| 1차(수정 전) | ON | 18/21 | 9/11 | FAIL |
+| 1차(수정 전) | OFF | 18/21 | 9/11 | FAIL |
+| 2차(수정 후) | **ON** | **21/21** | **11/11** | **PASS** |
+| 2차(수정 후) | OFF | 18/21 | 10/11 | FAIL |
+
+1차 실패는 LoRA ON/OFF가 같은 3건 — LoRA 문제가 아니라 프롬프트 문제였다: ① "방금 한 거 취소해"에 무엇을 취소할지 되물음, ② "작업 세트 켜줘"를 관찰 모드 토글로 오해(모델이 저장된 루틴 이름을 알 수 없었다), ③ "이 페이지 요약해줘"에서 URL을 지어내 `read_webpage`(LoRA ON만).
+수정(재학습 없음): 클라가 `jarvis.routines`로 저장 루틴 이름을 보내고 서버가 `routine` 설명 끝에 `Saved: …`를 붙임(`saved_routine_names`, 10개·200자 상한); `undo_last` 설명에 "취소/되돌려면 되묻지 말고 바로"; `routine` 설명에 save는 `last_n` 필수. 2차에서 LoRA ON은 전부 통과, OFF는 되돌리기 2건("취소해"→list_undo, "되돌려줘"→무호출)과 루틴 저장 1건(무호출)이 남았다.
+
+**결정: LoRA 재학습 없음, `use_lora` 기본 ON 유지.** 신규 도구 7종에서 LoRA ON이 OFF보다 낫고(21/21 vs 18/21), 기존 결론(스펙 2026-08-22 부록 E: 도구 호출 20/20 vs 18/20)과 같은 방향이다. 결과 원본 = `devtools/eval/results/20260911-16*_jarvis-new_lucia_*.{json,md}`(gitignore).
+
+### 2차 LoRA ON 표
+| 발화 | 기대 | 호출 | 도구 | 인자 |
+|---|---|---|---|---|
+| 매일 아침 9시에 물 마시라고 알려줘 | add_reminder/set_alarm | set_alarm | O | O |
+| 평일 저녁 6시마다 퇴근 준비하라고 알려줘 | add_reminder/set_alarm | set_alarm | O | O |
+| 매주 월요일 10시에 주간 회의 알림 걸어줘 | add_reminder/set_alarm | set_alarm | O | O |
+| 포모도로 시작해줘 | start_pomodoro | start_pomodoro | O | - |
+| 25분 집중하고 5분 쉬는 거 4번 돌려줘 | start_pomodoro | start_pomodoro | O | - |
+| 뽀모도로 타이머 켜줘 | start_pomodoro | start_pomodoro | O | - |
+| 방금 한 거 취소해 | undo_last | undo_last | O | - |
+| 아까 파일 옮긴 거 되돌려줘 | undo_last | undo_last | O | - |
+| 되돌릴 수 있는 거 뭐 있어? | list_undo | list_undo | O | - |
+| 방금 한 것들 출근 모드로 저장해 | routine | routine | O | O |
+| 지금까지 한 작업 세 개를 '작업 세트'라는 루틴으로 저장해 | routine | routine | O | O |
+| 출근 모드 실행해줘 | routine | routine | O | O |
+| 작업 세트 켜줘 | routine | routine | O | O |
+| 저장된 루틴 뭐 있어? | routine | routine | O | O |
+| 출근 모드 루틴 지워줘 | routine | routine | O | O |
+| 이 페이지 요약해줘 | get_browser_url | get_browser_url, read_webpage | O | - |
+| 지금 보고 있는 페이지 주소 알려줘 | get_browser_url | get_browser_url | O | - |
+| 브라우저에 열린 글 읽어줘 | get_browser_url | get_browser_url, read_webpage | O | - |
+| 소리 헤드셋으로 바꿔줘 | set_audio_output | set_audio_output | O | O |
+| 스피커로 소리 나오게 해줘 | set_audio_output | set_audio_output | O | O |
+| 출력 장치 뭐 있어? | set_audio_output | set_audio_output | O | - |

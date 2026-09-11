@@ -228,8 +228,9 @@ def main() -> int:
     _hook_executed(executed)
 
     if args.mode == "jarvis-new":
+        # 발화들이 전제하는 저장 루틴 이름을 클라처럼 실어 보낸다(jarvis.routines → routine 설명 "Saved: …").
         jarvis = {"enabled": True, "max_calls": 4, "tool_timeout": 5, "confirm_wait": 1,
-                  "confirm_master": False, "use_lora": args.use_lora}
+                  "confirm_master": False, "use_lora": args.use_lora, "routines": ["출근 모드", "작업 세트"]}
         rows = []
         for text, expected, check in prompts_web.JARVIS_NEW_TOOLS:
             r = asyncio.run(_run_one(text, jarvis=jarvis, executed=executed))

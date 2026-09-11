@@ -61,12 +61,15 @@ namespace OpenMascotAI.Jarvis
         /// <summary>도구 턴에도 페르소나 LoRA를 쓸지 — 기본 false면 서버가 이 요청만 LoRA scale 0으로 내린다.</summary>
         public bool use_lora;
         public int max_calls, tool_timeout, confirm_wait;
+        /// <summary>저장된 루틴 이름 — 서버가 routine 도구 설명 끝에 "Saved: …"로 붙여 모델이 이름을 알게 한다(2026-09-11 배터리).</summary>
+        public string[] routines;
 
-        public static JarvisChatPayload From(JarvisSettings s)
+        public static JarvisChatPayload From(JarvisSettings s, string[] routineNames = null)
         {
             if (s == null) return new JarvisChatPayload { enabled = false };
             return new JarvisChatPayload
             {
+                routines = routineNames ?? new string[0],
                 enabled = s.enabled,
                 confirm_master = s.confirmMaster, confirm_powershell = s.confirmPowershell, confirm_power = s.confirmPower,
                 confirm_recycle = s.confirmRecycle, confirm_force_kill = s.confirmForceKill, confirm_file_overwrite = s.confirmFileOverwrite,

@@ -251,6 +251,21 @@ def test_batch3_tools_contract():
     assert "device" in a.parameters and a.required == ()
 
 
+def test_saved_routine_names_are_appended_to_routine_description():
+    """배터리 실측(2026-09-11): 모델이 루틴 이름을 모르면 "작업 세트 켜줘"를 관찰 모드 토글로 오해했다 —
+    클라가 보낸 이름을 설명 끝에 붙인다. 문자열만·공백 정리·중복 제거·10개/200자 상한. 없으면 설명 그대로."""
+    base = jt.get_tool("routine").description
+    tools = {t["function"]["name"]: t for t in jt.build_tools({"routines": [" 출근 모드 ", "작업 세트", "작업 세트", 3, ""]})}
+    assert tools["routine"]["function"]["description"] == base + ". Saved: 출근 모드, 작업 세트"
+    plain = {t["function"]["name"]: t for t in jt.build_tools({})}
+    assert plain["routine"]["function"]["description"] == base
+    assert jt.saved_routine_names({"routines": "not a list"}) == []
+    many = jt.saved_routine_names({"routines": [f"r{i}" for i in range(30)]})
+    assert len(many) == jt.ROUTINE_NAMES_MAX
+    long = jt.saved_routine_names({"routines": ["x" * 150, "y" * 100, "z"]})
+    assert long == ["x" * 150], "200자를 넘기는 이름부터 끊는다"
+
+
 def test_routine_tool_contract():
     """2026-09-11 2차 보강 — 단일 도구 routine(action). save/delete만 alias_register 확인, run은 클라 러너가 판정."""
     spec = jt.get_tool("routine")
