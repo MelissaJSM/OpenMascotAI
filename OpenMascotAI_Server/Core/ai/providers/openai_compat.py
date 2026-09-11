@@ -96,14 +96,22 @@ def _parse_error(err: Exception) -> dict:
 _DROPPABLE_KEYS = frozenset(_SAMPLING_KEYS + ("stream_options", "reasoning_effort", "max_completion_tokens",
                                              "parallel_tool_calls", "tool_choice", "response_format", "seed", "n"))
 _UNKNOWN_FIELD_RE = re.compile(r"(?:unknown name|unrecognized request argument supplied|unknown parameter|"
-                               r"unknown field|extra inputs are not permitted)[^\"'\w]*[\"']?([A-Za-z_][A-Za-z0-9_.]*)", re.I)
+                               r"unknown field|extra inputs are not permitted|does not support parameter|"
+                               r"not supported on this model)[^\"'\w]*[\"']?([A-Za-z_][A-Za-z0-9_.]*)", re.I)
+_CAMEL_RE = re.compile(r"(?<!^)(?=[A-Z])")
+
+
+def _snake(name: str) -> str:
+    """presencePenalty(xAI 오류 문구) → presence_penalty. 이미 snake면 그대로."""
+    return _CAMEL_RE.sub("_", name).lower()
 
 
 def _unknown_field(info: dict) -> str:
     """'Unknown name "frequency_penalty": Cannot find field.'(Gemini) · 'Unrecognized request argument supplied:
-    presence_penalty'(OpenAI 호환 서버) 같은 메시지에서 거부된 필드의 최상위 이름. 빼도 되는 키가 아니면 빈 문자열."""
+    presence_penalty'(OpenAI 호환 서버) · 'Model grok-4.6 does not support parameter presencePenalty.'(xAI, 2026-09-11 실측)
+    같은 메시지에서 거부된 필드의 최상위 이름(snake_case). 빼도 되는 키가 아니면 빈 문자열."""
     m = _UNKNOWN_FIELD_RE.search(info.get("message", ""))
-    name = (m.group(1) if m else _param_root(info)).split(".")[0]
+    name = _snake((m.group(1) if m else _param_root(info)).split(".")[0])
     return name if name in _DROPPABLE_KEYS else ""
 
 

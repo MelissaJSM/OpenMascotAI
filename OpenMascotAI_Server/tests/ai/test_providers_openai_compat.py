@@ -367,3 +367,18 @@ def test_missing_thought_signature_400_retries_with_dummy_signature():
     sig = {"google": {"thought_signature": "REAL"}}
     keep = g.transform_payload(_local_payload(messages=_msgs_with_tool_calls(sig)), base.PURPOSE_JARVIS)
     assert keep["messages"][1]["tool_calls"][0]["extra_content"] == sig
+
+
+def test_xai_does_not_support_parameter_camel_case_is_dropped():
+    """2026-09-11 실측(xAI grok-4.6·grok-4.20-reasoning): "Model grok-4.6 does not support parameter presencePenalty." —
+    camelCase 이름을 snake_case로 바꿔 그 키만 빼고 재시도, 이후 요청도 생략."""
+    p = OpenAICompatProvider(preset="xai", base_url="", model="grok-4.6", context_tokens=32000)
+    first = p.transform_payload(_local_payload(stream=True), base.PURPOSE_CHAT)
+    err = _http400({"code": "Client specified an invalid argument", "error": "Model grok-4.6 does not support parameter presencePenalty."})
+    retry = p.retry_payload(err, first)
+    assert retry is not None and "presence_penalty" not in retry and "temperature" in retry and "stream_options" in retry
+    err2 = _http400({"error": "Model grok-4.6 does not support parameter frequencyPenalty."})
+    retry2 = p.retry_payload(err2, retry)
+    assert retry2 is not None and "frequency_penalty" not in retry2 and "presence_penalty" not in retry2
+    later = p.transform_payload(_local_payload(), base.PURPOSE_JARVIS)
+    assert "presence_penalty" not in later and "frequency_penalty" not in later and "top_p" in later
