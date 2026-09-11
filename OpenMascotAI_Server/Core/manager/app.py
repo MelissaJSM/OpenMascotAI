@@ -21,7 +21,7 @@ from fastapi.staticfiles import StaticFiles
 import Core.hardware.gpu_info as gpu_info
 import Core.runtime.server_config as server_config
 from Core.__version__ import __version__
-from Core.db.sql_schema import DEFAULT_SLOT_CONTEXT, LEGACY_SLOT_CONTEXT
+from Core.db.sql_schema import DEFAULT_SLOT_CONTEXT, LEGACY_SLOT_CONTEXT, PREV_SLOT_CONTEXT
 from Core.manager import db_service, routes, startup_checks
 from Core.manager.context import ManagerContext
 from Core.manager.downloads import DownloadManager
@@ -127,7 +127,7 @@ def _migrate_legacy_config(path: str) -> bool:
         # 파일 값이 DB 값을 이긴다 — 그래서 구버전 config.json에 남아 있는 슬롯당
         # 컨텍스트(10,240)가 새 기본값을 다시 덮어쓰지 못하게 여기서 같은 규칙을 적용한다
         # (DB 쪽 상향은 sql_schema.VALUE_MIGRATIONS가 담당).
-        if _as_int(merged.get("CONTEXT")) == LEGACY_SLOT_CONTEXT:
+        if _as_int(merged.get("CONTEXT")) in (LEGACY_SLOT_CONTEXT, PREV_SLOT_CONTEXT):
             merged["CONTEXT"] = DEFAULT_SLOT_CONTEXT
         server_config._apply(merged)
         if not db_service.save_command():

@@ -13,6 +13,7 @@ from Core.LlamaCpp.mmproj import find_mmproj_file
 # 실측(gemma-4 31B, f16 KV): -np 2 -c 2×10240 → VRAM 24.7GB(unified 14336의 25.4GB보다 낮음),
 # -np 4 -c 4×10240 → 28.7GB. 두 점의 기울기 = 총 컨텍스트 1024토큰당 약 0.2GB.
 # CONTEXT 기본값이 12288로 오른 뒤(2026-08-27) 추정: -np 2 → 약 25.5GB, -np 4 → 약 30.3GB.
+# 13312로 오른 뒤(2026-09-11) 추정: -np 2 → 약 25.9GB, -np 4 → 약 31.1GB.
 LLM_N_SLOTS = 2
 
 

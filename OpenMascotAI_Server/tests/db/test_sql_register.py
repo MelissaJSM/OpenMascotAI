@@ -270,7 +270,7 @@ def test_slot_context_default_is_in_sync_with_code_default(restore_config_after)
     "신규 설치 시드 행 = 코드 기본값" 계약만 본다."""
     import Core.db.sql_schema as sql_schema
     import Core.runtime.server_config as server_config
-    assert sql_schema.DEFAULT_SLOT_CONTEXT == 12288
+    assert sql_schema.DEFAULT_SLOT_CONTEXT == 13312
     assert (EXPECTED_SCHEMA["serverSettings"]["columns"]["context_length"]
             == f"INTEGER DEFAULT {sql_schema.DEFAULT_SLOT_CONTEXT}")
     server_config._apply({})
@@ -295,7 +295,7 @@ def test_new_db_gets_the_new_context_default_and_current_version(tmp_path):
 
 
 def test_existing_install_is_migrated_from_the_legacy_slot_context(tmp_path):
-    """기존 사용자가 웹 UI를 손대지 않아도 새 기본값을 받아야 한다 (10240 → 12288)."""
+    """기존 사용자가 웹 UI를 손대지 않아도 새 기본값을 받아야 한다 (10240 → 12288 → 13312, 한 번의 ensure_schema에서 연쇄)."""
     import Core.db.sql_schema as sql_schema
     path = tmp_path / "t.db"
     conn = sqlite3.connect(path)
@@ -309,6 +309,23 @@ def test_existing_install_is_migrated_from_the_legacy_slot_context(tmp_path):
     report = ensure_schema(conn)
     assert _context(conn) == sql_schema.DEFAULT_SLOT_CONTEXT
     assert _user_version(conn) == sql_schema.SCHEMA_VERSION
+    assert len(report["migrated"]) == 2, "10240 사용자는 1(→12288)·2(→13312) 둘 다 적용"
+    conn.close()
+
+
+def test_previous_default_user_is_migrated_to_13312(tmp_path):
+    """2026-08-27~09-11 사이에 설치해 12,288을 받은 사용자 — 마이그레이션 2만 적용."""
+    import Core.db.sql_schema as sql_schema
+    conn = sqlite3.connect(tmp_path / "t.db")
+    ensure_schema(conn)
+    conn.execute("UPDATE serverSettings SET context_length = ? WHERE id = 1",
+                 (sql_schema.PREV_SLOT_CONTEXT,))
+    conn.execute("PRAGMA user_version = 1")
+    conn.commit()
+
+    report = ensure_schema(conn)
+    assert _context(conn) == sql_schema.DEFAULT_SLOT_CONTEXT == 13312
+    assert _user_version(conn) == sql_schema.SCHEMA_VERSION == 2
     assert len(report["migrated"]) == 1
     conn.close()
 

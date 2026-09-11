@@ -69,7 +69,7 @@ def test_reload_seed_row_yields_code_defaults(tmp_path, monkeypatch,
     _seed_db(tmp_path, monkeypatch)
     assert server_config.reload() is True
     assert server_config.LLM.GPU_LAYERS == -1
-    assert server_config.LLM.CONTEXT == 12288
+    assert server_config.LLM.CONTEXT == 13312
     assert server_config.LLM.CPU_THREADS == 1
     assert server_config.TTS.TTS_MODE == 0
     assert server_config.TTS.TTS_LANGUAGE == "ko"
@@ -574,12 +574,11 @@ def test_history_budget_at_the_shipped_slot_context():
     assert server_config.LLM.HISTORY_BUDGET_RATIO == 0.7
     before, after = budget(10240), budget(sql_schema.DEFAULT_SLOT_CONTEXT)
     assert before < 2000, "구 기본값에서 예산이 얇았다는 전제"
-    # 2026-09-11: repeat 인자·start_pomodoro·undo_last·list_undo 추가로 도구 추정 7,9xx → 8,175(휴리스틱)가 되어
-    # 예산 3,071 → 2,879. 실제 토큰은 휴리스틱의 1/1.16~1/1.53(부록 A·C)이라 체감 감소는 ~100토큰이지만,
-    # 가드는 유지한다 — 다음에 도구를 더 얹을 때 여기서 다시 걸리도록 2,850으로 내린다.
-    assert after >= 2850, "상향 뒤에는 2,850토큰 이상 확보돼야 한다(2026-09-11 이전 3,000)"
-    # +2048토큰 × 0.7 (int() 절사로 ±1 오차)
-    assert abs((after - before) - 2048 * server_config.LLM.HISTORY_BUDGET_RATIO) <= 1
+    # 2026-09-11: 자비스 도구가 89→93개로 늘어 12,288에서는 예산이 2,8xx로 떨어졌다. 가드를 내리는 대신
+    # 슬롯 컨텍스트를 13,312로 올려(사용자 결정) 3,000 이상을 다시 확보한다 — 도구를 더 얹으면 여기서 먼저 걸린다.
+    assert after >= 3000, "상향 뒤에는 3,000토큰 이상 확보돼야 한다"
+    # +3072토큰(10,240 → 13,312) × 0.7 (int() 절사로 ±1 오차)
+    assert abs((after - before) - 3072 * server_config.LLM.HISTORY_BUDGET_RATIO) <= 1
 
 
 # ── 유저 프로필·캐릭터 특성 (2026-08-27) ─────────────────────────────────────

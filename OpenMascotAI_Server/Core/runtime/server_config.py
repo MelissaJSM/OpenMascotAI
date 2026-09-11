@@ -93,7 +93,7 @@ class LLM:
     # 프롬프트에서 8천 토큰 가까이 먹기 때문에 10,240에서 12,288로 올렸다(2026-08-27,
     # 스펙 부록 C.7). DDL DEFAULT(sql_schema.serverSettings.context_length)와 같아야 한다 —
     # 기존 사용자의 저장값은 sql_schema.VALUE_MIGRATIONS가 1회 상향한다.
-    CONTEXT = 12288
+    CONTEXT = 13312
 
     # 프롬프트 템플릿 (DB 또는 config.json에서 로드)
     LLM_CHAT_FORMAT: str = ""
@@ -414,7 +414,7 @@ def _apply(data: dict):
     LLM.FREQUENCY_PENALTY = data.get("LLM_FREQUENCY_PENALTY", "0.0")
     
     LLM.CPU_THREADS = int(data.get("CPU_THREADS", 1))
-    LLM.CONTEXT = data.get("CONTEXT", 12288)
+    LLM.CONTEXT = data.get("CONTEXT", 13312)
 
     LLM.LLM_CHARACTER_NAME = data.get("CHARACTER_NAME","")
     LLM.LLM_CHAT_FORMAT = data.get("CHARACTER_CONCEPT", "")

@@ -37,7 +37,7 @@ EXPECTED_SCHEMA = {
         "columns": {
             "id": "INTEGER PRIMARY KEY",
             "character_concept": "TEXT",
-            "context_length": "INTEGER DEFAULT 12288",
+            "context_length": "INTEGER DEFAULT 13312",
             "cpu_threads": "INTEGER DEFAULT 1",
             "llm_cache_quant": "TEXT DEFAULT ''",
             "llm_gpu_index": "TEXT DEFAULT '0'",
@@ -203,15 +203,26 @@ _INDEX_SQL = (
 # (version, 설명, SQL) — version은 1부터 오름차순. 새 항목은 뒤에 덧붙이기만 한다.
 # ──────────────────────────────────────────────────────────────────────────────
 LEGACY_SLOT_CONTEXT = 10240     # 2026-08-27 이전의 슬롯당 컨텍스트
-DEFAULT_SLOT_CONTEXT = 12288    # serverSettings.context_length DDL DEFAULT와 같아야 한다
+PREV_SLOT_CONTEXT = 12288       # 2026-08-27 ~ 2026-09-11의 기본값
+DEFAULT_SLOT_CONTEXT = 13312    # serverSettings.context_length DDL DEFAULT와 같아야 한다 (256의 배수)
 
+# 마이그레이션은 순서대로 연쇄 적용된다 — 10,240 사용자는 1이 12,288로 올린 뒤 2가 13,312로 올린다.
+# 2026-09-11 상향 이유: 자비스 도구 카탈로그가 92→93개로 늘어 히스토리 예산(3,000토큰 가드)을 지키려면
+# 슬롯당 +1,024가 필요했다(-np 2 기준 KV 캐시 총 +2,048토큰 ≈ +0.4GB, 사용자 확인).
 VALUE_MIGRATIONS = (
     (
         1,
-        f"슬롯당 컨텍스트 {LEGACY_SLOT_CONTEXT} → {DEFAULT_SLOT_CONTEXT}",
+        f"슬롯당 컨텍스트 {LEGACY_SLOT_CONTEXT} → {PREV_SLOT_CONTEXT}",
         "UPDATE serverSettings SET context_length = ? "
         "WHERE id = 1 AND context_length = ?",
-        (DEFAULT_SLOT_CONTEXT, LEGACY_SLOT_CONTEXT),
+        (PREV_SLOT_CONTEXT, LEGACY_SLOT_CONTEXT),
+    ),
+    (
+        2,
+        f"슬롯당 컨텍스트 {PREV_SLOT_CONTEXT} → {DEFAULT_SLOT_CONTEXT}",
+        "UPDATE serverSettings SET context_length = ? "
+        "WHERE id = 1 AND context_length = ?",
+        (DEFAULT_SLOT_CONTEXT, PREV_SLOT_CONTEXT),
     ),
 )
 SCHEMA_VERSION = max(m[0] for m in VALUE_MIGRATIONS)
