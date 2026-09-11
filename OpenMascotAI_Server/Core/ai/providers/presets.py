@@ -6,7 +6,7 @@
 # ──────────────────────────────────────────────────────────────────────────────
 PRESETS = {
     "openai":           {"label": "OpenAI",                 "base_url": "https://api.openai.com/v1",  "kind": "chat",      "key_preset": "openai"},
-    "openai_responses": {"label": "OpenAI (Responses API)", "base_url": "https://api.openai.com/v1",  "kind": "responses", "key_preset": "openai"},
+    "openai_responses": {"label": "OpenAI (gpt-6 이상)", "base_url": "https://api.openai.com/v1",  "kind": "responses", "key_preset": "openai"},
     "anthropic":        {"label": "Anthropic (Claude)",     "base_url": "https://api.anthropic.com",  "kind": "anthropic", "key_preset": "anthropic"},
     "gemini":           {"label": "Google Gemini",          "base_url": "https://generativelanguage.googleapis.com/v1beta/openai", "kind": "chat", "key_preset": "gemini"},
     "openrouter":       {"label": "OpenRouter",             "base_url": "https://openrouter.ai/api/v1", "kind": "chat",    "key_preset": "openrouter"},

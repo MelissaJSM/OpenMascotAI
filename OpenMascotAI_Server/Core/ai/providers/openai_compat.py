@@ -284,7 +284,7 @@ class OpenAICompatProvider(LlmProvider):
         self._responses = OpenAIResponsesProvider(preset=self.preset, base_url=self.base_url, model=self.model,
                                                   context_tokens=self._context_tokens)
         self.capabilities = dataclasses.replace(self.capabilities, own_transport=True)
-        print(f"🔀 {self.model}: /v1/chat/completions가 도구 호출을 거부 — Responses API로 전환 "
+        print(f"🔀 {self.model}: /v1/chat/completions가 도구 호출을 거부 — gpt-6 이상용 API(Responses)로 전환 "
               f"(API 응답: {info.get('message', '')[:120]})")
         raise LLMSwitchTransport()
 
