@@ -15,12 +15,12 @@ def _restore():
 
 
 def test_order_and_new_entries():
-    assert presets._ORDER == ("openai", "openai_responses", "anthropic", "gemini", "xai", "openrouter", "groq", "custom")
+    assert presets._ORDER == ("openai", "openai_responses", "anthropic", "gemini", "xai", "openrouter", "custom")
     assert presets.PRESETS["openai_responses"] == {"label": "OpenAI (gpt-6 이상)", "base_url": "https://api.openai.com/v1",
                                                    "kind": "responses", "key_preset": "openai"}
     assert presets.PRESETS["anthropic"] == {"label": "Anthropic (Claude)", "base_url": "https://api.anthropic.com",
                                             "kind": "anthropic", "key_preset": "anthropic"}
-    for k in ("openai", "gemini", "xai", "openrouter", "groq", "custom"):
+    for k in ("openai", "gemini", "xai", "openrouter", "custom"):
         assert presets.PRESETS[k]["kind"] == "chat" and presets.PRESETS[k]["key_preset"] == k
 
 

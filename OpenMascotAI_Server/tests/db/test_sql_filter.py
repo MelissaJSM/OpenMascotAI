@@ -508,14 +508,14 @@ def test_settings_row_defaults_provider_mode_local(db):
 
 def test_save_command_persists_api_mode_columns(db, monkeypatch):
     monkeypatch.setattr(server_config.LLM, "PROVIDER_MODE", "api", raising=False)
-    monkeypatch.setattr(server_config.API, "PRESET", "groq", raising=False)
+    monkeypatch.setattr(server_config.API, "PRESET", "xai", raising=False)
     monkeypatch.setattr(server_config.API, "BASE_URL", "http://g/v1", raising=False)
     monkeypatch.setattr(server_config.API, "MODEL", "llama-x", raising=False)
     monkeypatch.setattr(server_config.API, "CONTEXT_TOKENS", 8192, raising=False)
     assert db.save_command() is True
     row = _settings_row(db)
     assert row["llm_provider_mode"] == "api"
-    assert row["api_preset"] == "groq"
+    assert row["api_preset"] == "xai"
     assert row["api_base_url"] == "http://g/v1"
     assert row["api_model"] == "llama-x"
     assert row["api_context_tokens"] == 8192

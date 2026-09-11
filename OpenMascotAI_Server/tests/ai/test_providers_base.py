@@ -20,7 +20,7 @@ def test_presets_cover_config_list_and_have_urls():
     assert presets.base_url_for("openai", "") == "https://api.openai.com/v1"
     assert presets.base_url_for("gemini", "") == "https://generativelanguage.googleapis.com/v1beta/openai"
     assert presets.base_url_for("openrouter", "") == "https://openrouter.ai/api/v1"
-    assert presets.base_url_for("groq", "") == "https://api.groq.com/openai/v1"
+    assert presets.base_url_for("xai", "") == "https://api.x.ai/v1"
     assert presets.base_url_for("custom", "") == ""
     assert presets.base_url_for("openai", "http://my/v1/") == "http://my/v1"   # 사용자 값 우선·끝 슬래시 제거
 
@@ -41,11 +41,11 @@ def test_registry_returns_local_by_default():
 
 
 def test_registry_switches_to_openai_compat_and_invalidates_on_change():
-    server_config._apply({"LLM_PROVIDER_MODE": "api", "API_PRESET": "groq", "API_MODEL": "m"})
+    server_config._apply({"LLM_PROVIDER_MODE": "api", "API_PRESET": "xai", "API_MODEL": "m"})
     p = registry.active()
     assert p.name == "openai_compat"
     assert not p.capabilities.grammar and not p.capabilities.id_slot and not p.capabilities.serialize
-    server_config._apply({"LLM_PROVIDER_MODE": "api", "API_PRESET": "groq", "API_MODEL": "m2"})
+    server_config._apply({"LLM_PROVIDER_MODE": "api", "API_PRESET": "xai", "API_MODEL": "m2"})
     assert registry.active() is not p      # 모델이 바뀌면 새 인스턴스
 
 

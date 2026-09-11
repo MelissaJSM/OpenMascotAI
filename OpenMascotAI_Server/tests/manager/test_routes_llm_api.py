@@ -128,5 +128,5 @@ def test_api_key_routes_map_to_key_preset(tmp_path, monkeypatch):
 def test_presets_listing_has_kind_and_key_preset(tmp_path, monkeypatch):
     c = make_client(tmp_path, monkeypatch)
     rows = c.get("/api/llm/presets").json()["presets"]
-    assert [r["key"] for r in rows] == ["openai", "openai_responses", "anthropic", "gemini", "xai", "openrouter", "groq", "custom"]
+    assert [r["key"] for r in rows] == ["openai", "openai_responses", "anthropic", "gemini", "xai", "openrouter", "custom"]
     assert rows[2]["kind"] == "anthropic" and rows[1]["key_preset"] == "openai"

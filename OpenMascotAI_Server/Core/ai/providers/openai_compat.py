@@ -1,7 +1,7 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/ai/providers/openai_compat.py
 # OpenAI 호환 API 프로바이더(스펙 2026-09-10 llm-api-mode §5) — OpenAI·Gemini(OpenAI 호환 엔드포인트)·
-# OpenRouter·Groq·사용자 정의(Ollama·LM Studio 등).
+# xAI(Grok)·OpenRouter·사용자 정의(Ollama·LM Studio 등).
 #   · 로컬 전용 필드(id_slot·lora·grammar·chat_template_kwargs·stop)를 걷어낸다.
 #   · json_schema(최상위) → response_format 사다리: json_schema(strict) → json_object+지시 → 지시만.
 #     response_format을 문제 삼는 400을 받으면 한 단계 내리고 인스턴스 플래그(_schema_rung)를 세운다 —

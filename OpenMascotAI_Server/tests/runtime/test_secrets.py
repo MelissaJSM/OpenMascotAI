@@ -22,7 +22,7 @@ def test_roundtrip_per_preset(store):
     sec.set_api_key("gemini", "AIza-xyz")
     assert sec.get_api_key("openai") == "sk-abc123"
     assert sec.get_api_key("gemini") == "AIza-xyz"
-    assert sec.get_api_key("groq") is None
+    assert sec.get_api_key("openrouter") is None
 
 
 def test_file_never_contains_plaintext_on_windows(store):
