@@ -25,6 +25,14 @@ namespace OpenMascotAI.Jarvis.Tests
 
         [TearDown] public void TearDown() { try { Directory.Delete(_dir, true); } catch { } }
 
+        /// <summary>테스트가 휴지통에 흘린 파일을 되돌려 지운다 — 매 실행마다 휴지통이 불어나지 않게(복원 경로의 추가 검증도 겸한다).</summary>
+        void PurgeFromBin(string path)
+        {
+            var r = RecycleBinIndex.Restore(path);
+            Assert.IsTrue(r.Ok, "휴지통 정리 실패: " + r.Output);
+            if (File.Exists(path)) File.Delete(path); else if (Directory.Exists(path)) Directory.Delete(path, true);
+        }
+
         static ToolArgs Args(params object[] kv)
         {
             var d = new Dictionary<string, object>();
@@ -74,6 +82,7 @@ namespace OpenMascotAI.Jarvis.Tests
             Assert.IsTrue(Undo(r).Ok);
             Assert.IsFalse(File.Exists(P("b.txt")), "복사본은 휴지통으로");
             Assert.IsTrue(File.Exists(P("a.txt")));
+            PurgeFromBin(P("b.txt"));
 
             File.WriteAllText(P("b.txt"), "old");
             var r2 = Run("copy", Args("src", P("a.txt"), "dst", P("b.txt")));
@@ -100,6 +109,7 @@ namespace OpenMascotAI.Jarvis.Tests
         {
             var r1 = Run("write_text_file", Args("path", P("n.txt"), "text", "hello"));
             Assert.IsNotNull(r1.Undo); Assert.IsTrue(Undo(r1).Ok); Assert.IsFalse(File.Exists(P("n.txt")));
+            PurgeFromBin(P("n.txt"));
 
             File.WriteAllText(P("o.txt"), "원래");
             var r2 = Run("write_text_file", Args("path", P("o.txt"), "text", "새것"));
@@ -109,6 +119,25 @@ namespace OpenMascotAI.Jarvis.Tests
             var r3 = Run("write_text_file", Args("path", P("p.txt"), "text", "cd", "append", true));
             Assert.AreEqual("abcd", File.ReadAllText(P("p.txt")));
             Assert.IsTrue(Undo(r3).Ok); Assert.AreEqual("ab", File.ReadAllText(P("p.txt")));
+        }
+
+        /// <summary>자비스가 쓴 뒤 사용자가 손으로 고친 파일은 되돌리지 않는다 — 되돌리기가 사용자 편집을 지우면 안 된다(리뷰 #1).</summary>
+        [Test]
+        public void WriteTextFile_Undo_IsStale_WhenUserEditedAfterwards()
+        {
+            File.WriteAllText(P("o.txt"), "원래");
+            var over = Run("write_text_file", Args("path", P("o.txt"), "text", "새것"));
+            File.WriteAllText(P("o.txt"), "사용자가 고침");
+            var u1 = Undo(over);
+            Assert.IsFalse(u1.Ok); Assert.AreEqual("undo_stale", u1.Error);
+            Assert.AreEqual("사용자가 고침", File.ReadAllText(P("o.txt")));
+
+            File.WriteAllText(P("p.txt"), "ab");
+            var app = Run("write_text_file", Args("path", P("p.txt"), "text", "cd", "append", true));
+            File.WriteAllText(P("p.txt"), "abXY");   // 길이는 같지만 꼬리가 다르다
+            var u2 = Undo(app);
+            Assert.IsFalse(u2.Ok); Assert.AreEqual("undo_stale", u2.Error);
+            Assert.AreEqual("abXY", File.ReadAllText(P("p.txt")));
         }
 
         [Test]
@@ -121,6 +150,7 @@ namespace OpenMascotAI.Jarvis.Tests
             Assert.IsTrue(u.Ok, u.Output); Assert.IsNotNull(u.Undo);
             Assert.IsTrue(Undo(u).Ok); Assert.IsFalse(Directory.Exists(P("unz")));
             Assert.IsTrue(Undo(z).Ok); Assert.IsFalse(File.Exists(P("out.zip")));
+            PurgeFromBin(P("unz")); PurgeFromBin(P("out.zip"));
         }
 
         [Test]
@@ -131,6 +161,23 @@ namespace OpenMascotAI.Jarvis.Tests
             Assert.IsTrue(r.Ok, r.Output); Assert.IsNotNull(r.Undo); StringAssert.Contains("휴지통", r.UndoDescription);
             var u = Undo(r);   // 실제 휴지통 복원 — 임시 폴더 파일도 $Recycle.Bin에 들어가므로 되돌아와야 한다
             Assert.IsTrue(u.Ok, u.Output); Assert.IsTrue(File.Exists(P("r.txt")));
+        }
+
+        /// <summary>같은 경로를 두 번 지웠으면 가장 최근 것(v2)이 돌아와야 한다(리뷰 #4).</summary>
+        [Test]
+        public void MoveToRecycleBin_Undo_RestoresNewestVersion()
+        {
+            File.WriteAllText(P("v.txt"), "v1");
+            var r1 = Run("move_to_recycle_bin", Args("path", P("v.txt")));
+            Assert.IsTrue(r1.Ok, r1.Output);
+            System.Threading.Thread.Sleep(1100);   // FILETIME 해상도는 100ns지만 Explorer 기록 시각이 같을 수 있어 1초 띄운다
+            File.WriteAllText(P("v.txt"), "v2");
+            var r2 = Run("move_to_recycle_bin", Args("path", P("v.txt")));
+            Assert.IsTrue(r2.Ok, r2.Output);
+            Assert.IsTrue(Undo(r2).Ok);
+            Assert.AreEqual("v2", File.ReadAllText(P("v.txt")));
+            File.Delete(P("v.txt"));
+            PurgeFromBin(P("v.txt"));   // v1도 정리(복원 → 삭제)
         }
     }
 }

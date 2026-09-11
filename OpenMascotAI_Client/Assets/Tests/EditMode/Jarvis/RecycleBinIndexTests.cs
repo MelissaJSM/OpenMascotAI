@@ -38,6 +38,14 @@ namespace OpenMascotAI.Jarvis.Tests
         }
 
         [Test]
+        public void Parse_ExposesDeletionTime()
+        {
+            var bytes = V2(@"C:\x\y.txt");
+            Assert.IsTrue(RecycleBinIndex.TryParse(bytes, out _, out long at));
+            Assert.AreEqual(BitConverter.ToInt64(bytes, 16), at);
+        }
+
+        [Test]
         public void Parse_Version1_Vista()
         {
             Assert.IsTrue(RecycleBinIndex.TryParse(V1(@"D:\old\a.txt"), out var p));

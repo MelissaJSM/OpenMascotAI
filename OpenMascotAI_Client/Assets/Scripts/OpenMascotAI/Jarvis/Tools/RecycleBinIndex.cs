@@ -12,11 +12,15 @@ namespace OpenMascotAI.Jarvis.Tools
     /// </summary>
     public static class RecycleBinIndex
     {
-        public static bool TryParse(byte[] data, out string originalPath)
+        public static bool TryParse(byte[] data, out string originalPath) => TryParse(data, out originalPath, out _);
+
+        /// <param name="deletedAt">삭제 시각(FILETIME 원값) — 같은 경로로 여러 번 지웠을 때 가장 최근 것을 고르는 기준.</param>
+        public static bool TryParse(byte[] data, out string originalPath, out long deletedAt)
         {
-            originalPath = null;
+            originalPath = null; deletedAt = 0;
             if (data == null || data.Length < 24) return false;
             long version = BitConverter.ToInt64(data, 0);
+            deletedAt = BitConverter.ToInt64(data, 16);
             string path;
             if (version == 1)
             {
@@ -40,7 +44,10 @@ namespace OpenMascotAI.Jarvis.Tools
 
         /// <summary>
         /// originalPath로 지워진 항목을 휴지통에서 찾아 제자리로 옮긴다. 같은 드라이브의 `$Recycle.Bin` 아래
-        /// 읽을 수 있는 SID 폴더를 전부 훑는다(다른 사용자 폴더는 접근 거부라 자연히 건너뛴다).
+        /// 읽을 수 있는 SID 폴더를 전부 훑는다 — 현재 사용자 SID를 얻으려면 WindowsIdentity(플랫폼 API)가 필요해
+        /// 순수 어셈블리에서 피했고, 다른 사용자 폴더는 접근 거부라 자연히 건너뛴다(관리자 권한이면 남의 휴지통도
+        /// 보이지만 원래 경로가 그 사용자 폴더라 실사용에서 겹치지 않는다).
+        /// 같은 경로가 여러 번 지워져 있으면 삭제 시각이 가장 늦은 것을 되돌린다(리뷰 2026-09-11 #4).
         /// </summary>
         public static ToolOutcome Restore(string originalPath)
         {
@@ -57,6 +64,7 @@ namespace OpenMascotAI.Jarvis.Tools
 
             string[] sidDirs;
             try { sidDirs = Directory.GetDirectories(bin); } catch (Exception) { sidDirs = Array.Empty<string>(); }
+            string bestI = null, bestR = null; long bestAt = long.MinValue;
             foreach (var dir in sidDirs)
             {
                 string[] metas;
@@ -65,24 +73,24 @@ namespace OpenMascotAI.Jarvis.Tools
                 {
                     byte[] data;
                     try { data = File.ReadAllBytes(iFile); } catch (Exception) { continue; }
-                    if (!TryParse(data, out var orig)) continue;
+                    if (!TryParse(data, out var orig, out var at)) continue;
                     if (!string.Equals(orig, originalPath, StringComparison.OrdinalIgnoreCase)
                         && !string.Equals(Native.Win32.LongPath(orig), wanted, StringComparison.OrdinalIgnoreCase)) continue;
                     var rFile = Path.Combine(dir, "$R" + Path.GetFileName(iFile).Substring(2));
-                    try
-                    {
-                        var parent = Path.GetDirectoryName(originalPath);
-                        if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
-                        if (File.Exists(rFile)) File.Move(rFile, originalPath);
-                        else if (Directory.Exists(rFile)) Directory.Move(rFile, originalPath);
-                        else continue;
-                    }
-                    catch (Exception e) { return ToolOutcome.Failure("undo_failed", "휴지통에서 꺼내지 못했어요: " + e.Message); }
-                    try { File.Delete(iFile); } catch (Exception) { /* 메타만 남아도 Explorer가 무시한다 */ }
-                    return ToolOutcome.Success("휴지통에서 되돌렸어요: " + originalPath);
+                    if (!File.Exists(rFile) && !Directory.Exists(rFile)) continue;
+                    if (at > bestAt) { bestAt = at; bestI = iFile; bestR = rFile; }
                 }
             }
-            return ToolOutcome.Failure("undo_stale", "휴지통에서 찾지 못했어요: " + originalPath);
+            if (bestI == null) return ToolOutcome.Failure("undo_stale", "휴지통에서 찾지 못했어요: " + originalPath);
+            try
+            {
+                var parent = Path.GetDirectoryName(originalPath);
+                if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+                if (File.Exists(bestR)) File.Move(bestR, originalPath); else Directory.Move(bestR, originalPath);
+            }
+            catch (Exception e) { return ToolOutcome.Failure("undo_failed", "휴지통에서 꺼내지 못했어요: " + e.Message); }
+            try { File.Delete(bestI); } catch (Exception) { /* 메타만 남아도 Explorer가 무시한다 */ }
+            return ToolOutcome.Success("휴지통에서 되돌렸어요: " + originalPath);
         }
     }
 }

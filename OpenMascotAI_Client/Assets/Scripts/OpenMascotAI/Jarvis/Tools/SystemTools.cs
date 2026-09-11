@@ -23,8 +23,9 @@ namespace OpenMascotAI.Jarvis.Tools
                 int level = Math.Max(0, Math.Min(100, a.GetInt("level", 50)));
                 int prev = CoreAudio.GetMasterVolume();
                 CoreAudio.SetMasterVolume(level);
-                return ToolOutcome.Success($"volume: {level}%")
-                    .WithUndo($"볼륨: {level}%", () => Task.FromResult(Audio(() => { CoreAudio.SetMasterVolume(prev); return $"볼륨을 {prev}%로 되돌렸어요"; })));
+                var r = ToolOutcome.Success($"volume: {level}%");
+                if (prev == level) return r;   // 값이 그대로면 되돌릴 게 없다(배경·테마·밝기와 같은 규칙)
+                return r.WithUndo($"볼륨: {prev}% → {level}%", () => Task.FromResult(Audio(() => { CoreAudio.SetMasterVolume(prev); return $"볼륨을 {prev}%로 되돌렸어요"; })));
             })));
 
             yield return new LambdaTool("get_volume", JarvisCategories.System, (a, h, ct) => Task.FromResult(Audio(()
@@ -35,8 +36,9 @@ namespace OpenMascotAI.Jarvis.Tools
                 bool on = a.GetBool("on", true);
                 bool prev = CoreAudio.GetMute();
                 CoreAudio.SetMute(on);
-                return ToolOutcome.Success(on ? "muted" : "unmuted")
-                    .WithUndo(on ? "음소거" : "음소거 해제", () => Task.FromResult(Audio(() => { CoreAudio.SetMute(prev); return prev ? "다시 음소거했어요" : "음소거를 풀었어요"; })));
+                var r = ToolOutcome.Success(on ? "muted" : "unmuted");
+                if (prev == on) return r;
+                return r.WithUndo(on ? "음소거" : "음소거 해제", () => Task.FromResult(Audio(() => { CoreAudio.SetMute(prev); return prev ? "다시 음소거했어요" : "음소거를 풀었어요"; })));
             })));
 
             yield return new LambdaTool("set_app_volume", JarvisCategories.System, (a, h, ct) =>
@@ -100,14 +102,15 @@ namespace OpenMascotAI.Jarvis.Tools
             yield return new LambdaTool("toggle_dark_mode", JarvisCategories.System, (a, h, ct) =>
             {
                 bool on = a.GetBool("on", true);
-                // 이전 값 — 못 읽으면 되돌리기를 등록하지 않는다(있는 척하지 않는다).
-                var read = PsRunner.Run($"(Get-ItemProperty -Path '{ThemeKey}' -Name AppsUseLightTheme).AppsUseLightTheme", 15);
-                int? prevLight = read.ExitCode == 0 && read.Stderr.Length == 0 ? ParseFirstInt(read.Stdout) : (int?)null;
-                var r = ApplyTheme(on);
-                if (!r.Ok || prevLight == null) return Task.FromResult(r);
-                bool prevDark = prevLight.Value == 0;
-                if (prevDark == on) return Task.FromResult(r);
-                return Task.FromResult(r.WithUndo(on ? "테마: 어두운 모드" : "테마: 밝은 모드", () => Task.FromResult(ApplyTheme(prevDark))));
+                // 이전 값 — 앱·시스템 두 키를 따로 읽는다("사용자 지정" 모드는 둘이 다르다). 못 읽으면 되돌리기를 등록하지 않는다.
+                var read = PsRunner.Run($"$p = Get-ItemProperty -Path '{ThemeKey}'; \"$($p.AppsUseLightTheme)`n$($p.SystemUsesLightTheme)\"", 15);
+                var prev = read.ExitCode == 0 && read.Stderr.Length == 0 ? ParseInts(read.Stdout, 2) : null;
+                int light = on ? 0 : 1;
+                var r = ApplyTheme(light, light);
+                if (!r.Ok || prev == null) return Task.FromResult(r);
+                int prevApps = prev[0], prevSystem = prev[1];
+                if (prevApps == light && prevSystem == light) return Task.FromResult(r);
+                return Task.FromResult(r.WithUndo(on ? "테마: 어두운 모드" : "테마: 밝은 모드", () => Task.FromResult(ApplyTheme(prevApps, prevSystem))));
             });
 
             yield return new LambdaTool("set_wallpaper", JarvisCategories.System, (a, h, ct) =>
@@ -129,16 +132,15 @@ namespace OpenMascotAI.Jarvis.Tools
 
         const string ThemeKey = @"HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
 
-        /// <summary>앱·시스템 테마를 함께 바꾼다. PowerShell은 Set-ItemProperty가 실패해도(권한·키 없음) 종료 코드 0으로
-        /// 끝나는 일이 있다 — 오류 스트림에 뭔가 찍혔으면 실패로 본다(DisplayTools 밝기와 같은 판정).</summary>
-        static ToolOutcome ApplyTheme(bool dark)
+        /// <summary>앱·시스템 테마 값을 각각 쓴다(0=어두움, 1=밝음). PowerShell은 Set-ItemProperty가 실패해도(권한·키 없음)
+        /// 종료 코드 0으로 끝나는 일이 있다 — 오류 스트림에 뭔가 찍혔으면 실패로 본다(DisplayTools 밝기와 같은 판정).</summary>
+        static ToolOutcome ApplyTheme(int appsLight, int systemLight)
         {
-            int light = dark ? 0 : 1;   // AppsUseLightTheme=0 이면 어두운 모드
-            var r = PsRunner.Run($"Set-ItemProperty -Path '{ThemeKey}' -Name AppsUseLightTheme -Value {light} -Type DWord; " +
-                                 $"Set-ItemProperty -Path '{ThemeKey}' -Name SystemUsesLightTheme -Value {light} -Type DWord", 15);
-            return r.ExitCode == 0 && r.Stderr.Length == 0
-                ? ToolOutcome.Success(dark ? "어두운 모드로 바꿨어요" : "밝은 모드로 바꿨어요")
-                : ToolOutcome.Failure("theme_failed", r.Combined);
+            var r = PsRunner.Run($"Set-ItemProperty -Path '{ThemeKey}' -Name AppsUseLightTheme -Value {appsLight} -Type DWord; " +
+                                 $"Set-ItemProperty -Path '{ThemeKey}' -Name SystemUsesLightTheme -Value {systemLight} -Type DWord", 15);
+            if (!(r.ExitCode == 0 && r.Stderr.Length == 0)) return ToolOutcome.Failure("theme_failed", r.Combined);
+            if (appsLight == systemLight) return ToolOutcome.Success(appsLight == 0 ? "어두운 모드로 바꿨어요" : "밝은 모드로 바꿨어요");
+            return ToolOutcome.Success($"테마를 되돌렸어요 (앱 {(appsLight == 0 ? "어두움" : "밝음")}, 시스템 {(systemLight == 0 ? "어두움" : "밝음")})");
         }
 
         static ToolOutcome ApplyWallpaper(string path)
@@ -151,13 +153,22 @@ namespace OpenMascotAI.Jarvis.Tools
             catch (Exception e) { return ToolOutcome.Failure("wallpaper_failed", e.Message); }
         }
 
-        /// <summary>PowerShell 출력 첫 줄의 정수(없으면 null) — 테마·밝기 이전 값 읽기.</summary>
+        /// <summary>PowerShell 출력 첫 줄의 정수(없으면 null) — 밝기 이전 값 읽기.</summary>
         public static int? ParseFirstInt(string stdout)
         {
-            var line = (stdout ?? "").Trim();
-            int nl = line.IndexOfAny(new[] { '\r', '\n' });
-            if (nl >= 0) line = line.Substring(0, nl).Trim();
-            return int.TryParse(line, NumberStyles.Integer, CultureInfo.InvariantCulture, out int v) ? v : (int?)null;
+            var v = ParseInts(stdout, 1);
+            return v == null ? (int?)null : v[0];
+        }
+
+        /// <summary>PowerShell 출력을 줄 단위 정수 count개로. 줄이 모자라거나 하나라도 정수가 아니면 null — 테마 두 키 읽기.</summary>
+        public static int[] ParseInts(string stdout, int count)
+        {
+            var lines = (stdout ?? "").Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            if (lines.Length < count) return null;
+            var result = new int[count];
+            for (int i = 0; i < count; i++)
+                if (!int.TryParse(lines[i].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out result[i])) return null;
+            return result;
         }
 
         /// <summary>배경화면으로 허용하는 확장자 — 윈도우가 바탕화면 배경으로 받아주는 형식.</summary>

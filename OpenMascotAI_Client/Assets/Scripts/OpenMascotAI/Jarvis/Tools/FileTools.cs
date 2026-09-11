@@ -90,16 +90,20 @@ namespace OpenMascotAI.Jarvis.Tools
                 bool existed = File.Exists(p);
                 long prevLen = existed ? new FileInfo(p).Length : 0;
                 byte[] prev = existed && !append && prevLen <= 1_000_000 ? File.ReadAllBytes(p) : null;
+                var text = a.GetString("text", "");
                 Directory.CreateDirectory(Path.GetDirectoryName(p) ?? P.Desktop);
-                if (append) File.AppendAllText(p, a.GetString("text", "")); else File.WriteAllText(p, a.GetString("text", ""));
+                if (append) File.AppendAllText(p, text); else File.WriteAllText(p, text);
                 var ok = ToolOutcome.Success("written " + p);
                 if (!existed) return ok.WithUndo($"파일 작성: {p}", () => Recycle(p, "파일"));
+                // 되돌리기 전제 = "지금 파일 내용이 자비스가 쓴 그대로"여야 한다. 사용자가 그 뒤에 손으로 고친 파일을
+                // 잘라내거나 덮어쓰면 되돌리기가 새로운 되돌릴 수 없는 작업이 된다(리뷰 2026-09-11 #1) — 바이트 비교로 막는다.
+                byte[] wrote = Encoding.UTF8.GetBytes(text);   // File.AppendAllText/WriteAllText = UTF-8(BOM 없음)
                 if (append) return ok.WithUndo($"파일 추가: {p}", () => UndoDo(() =>
                 {
                     if (!File.Exists(p)) return Stale($"{p}이(가) 없어요");
                     using (var fs = new FileStream(p, FileMode.Open, FileAccess.ReadWrite))
                     {
-                        if (fs.Length < prevLen) return Stale("파일이 그 뒤에 더 줄었어요");
+                        if (fs.Length != prevLen + wrote.Length || !TailEquals(fs, wrote)) return Stale("그 뒤에 파일이 편집됐어요");
                         fs.SetLength(prevLen);
                     }
                     return ToolOutcome.Success($"추가한 내용을 지웠어요: {p}");
@@ -107,6 +111,7 @@ namespace OpenMascotAI.Jarvis.Tools
                 if (prev != null) return ok.WithUndo($"파일 덮어쓰기: {p}", () => UndoDo(() =>
                 {
                     if (!File.Exists(p)) return Stale($"{p}이(가) 없어요");
+                    if (!BytesEqual(File.ReadAllBytes(p), wrote)) return Stale("그 뒤에 파일이 편집됐어요");
                     File.WriteAllBytes(p, prev);
                     return ToolOutcome.Success($"이전 내용으로 되돌렸어요: {p}");
                 }));
@@ -207,9 +212,30 @@ namespace OpenMascotAI.Jarvis.Tools
 
         // ── 되돌리기 헬퍼(스펙 2026-09-11 §3.3) ─────────────────────────────
         static ToolOutcome Stale(string why) => ToolOutcome.Failure("undo_stale", "그 뒤에 바뀌어서 되돌릴 수 없어요: " + why);
+        /// <summary>Do와 같다 — 역연산 람다임을 읽는 자리에서 드러내려는 이름일 뿐이다.</summary>
         static Task<ToolOutcome> UndoDo(Func<ToolOutcome> f) => Task.FromResult(Outcome(f));
 
-        /// <summary>되돌리기가 지우는 건 언제나 휴지통으로 — 되돌리기가 새로운 되돌릴 수 없는 작업이 되면 안 된다.</summary>
+        static bool BytesEqual(byte[] a, byte[] b)
+        {
+            if (a == null || b == null || a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) return false;
+            return true;
+        }
+
+        /// <summary>스트림 꼬리가 tail과 같은가(append 되돌리기 전제). 위치는 호출자가 신경 쓰지 않아도 된다.</summary>
+        static bool TailEquals(FileStream fs, byte[] tail)
+        {
+            if (fs.Length < tail.Length) return false;
+            var buf = new byte[tail.Length];
+            fs.Position = fs.Length - tail.Length;
+            int read = 0;
+            while (read < buf.Length) { int n = fs.Read(buf, read, buf.Length - read); if (n <= 0) break; read += n; }
+            return read == buf.Length && BytesEqual(buf, tail);
+        }
+
+        /// <summary>되돌리기가 지우는 건 언제나 휴지통으로 — 되돌리기가 새로운 되돌릴 수 없는 작업이 되면 안 된다.
+        /// (휴지통이 없는 드라이브(네트워크·이동식)에서는 SHFileOperation이 영구 삭제하므로, 지우는 대상이
+        /// 자비스가 이번 세션에 만든 파일뿐이라는 점에 기대어 허용한다.)</summary>
         static Task<ToolOutcome> Recycle(string p, string what) => UndoDo(() =>
         {
             if (!File.Exists(p) && !Directory.Exists(p)) return Stale($"{what}이(가) 이미 없어요: {p}");

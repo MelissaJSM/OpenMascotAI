@@ -411,7 +411,8 @@ namespace OpenMascotAI.Jarvis.Tools
                         && DateTime.TryParse(cs, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var created))
                         e.Created = created;
                     // repeat·포모도로 필드는 2026-09-11에 추가 — 없는 구 파일은 none/0/false로 읽는다.
-                    e.Repeat = Str(o, "repeat") is string rp && rp.Length > 0 ? rp : RepeatNone;
+                    try { e.Repeat = NormalizeRepeat(Str(o, "repeat")); }
+                    catch (ArgumentException) { e.Repeat = RepeatNone; }   // 손으로 고친 파일의 모르는 값은 일회성으로
                     e.WorkMin = Num(o, "work_min"); e.BreakMin = Num(o, "break_min");
                     e.Cycles = Num(o, "cycles"); e.CyclesLeft = Num(o, "cycles_left");
                     e.InBreak = o.TryGetValue("in_break", out var ib) && ib is bool b && b;

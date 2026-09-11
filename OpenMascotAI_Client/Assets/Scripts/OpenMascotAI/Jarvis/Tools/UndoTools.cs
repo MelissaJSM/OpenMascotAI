@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 using System.Threading.Tasks;
 using OpenMascotAI.Settings;
@@ -19,23 +20,25 @@ namespace OpenMascotAI.Jarvis.Tools
                 var j = Get(journal);
                 if (j == null) return ToolOutcome.Failure("not_ready", "되돌리기 기록이 아직 준비되지 않았어요");
                 int steps = Math.Max(1, Math.Min(5, a.GetInt("steps", 1)));
-                var taken = j.Take(steps);
-                if (taken.Count == 0) return ToolOutcome.Failure("nothing_to_undo", "되돌릴 작업이 없어요");
+                if (j.Count == 0) return ToolOutcome.Failure("nothing_to_undo", "되돌릴 작업이 없어요");
 
+                // 한 건씩 꺼내 실행한다 — 미리 다 꺼내 두면 디스패처 타임아웃·취소(새 채팅)에 걸렸을 때
+                // 아직 손대지 않은 항목까지 저널에서 사라진다(리뷰 2026-09-11 #3).
                 var sb = new StringBuilder();
-                for (int i = 0; i < taken.Count; i++)
+                for (int i = 0; i < steps; i++)
                 {
                     ct.ThrowIfCancellationRequested();
-                    var e = taken[i];
+                    var taken = j.Take(1);
+                    if (taken.Count == 0) break;
+                    var e = taken[0];
                     ToolOutcome r;
                     try { r = await e.Revert().ConfigureAwait(false); }
                     catch (Exception ex) { r = ToolOutcome.Failure("undo_failed", ex.Message); }
                     if (sb.Length > 0) sb.Append('\n');
                     if (r != null && r.Ok) { sb.Append("되돌림: ").Append(e.Description); continue; }
 
-                    // 실패 — 여기서 멈추고, 아직 손대지 않은 더 오래된 항목은 저널에 되돌려 놓는다(오래된 것부터 push해야 최신이 앞).
+                    // 실패 — 여기서 멈춘다. 더 오래된 항목은 아직 꺼내지 않았으니 저널에 그대로 있다.
                     sb.Append("실패: ").Append(e.Description).Append(" — ").Append(r?.Output ?? r?.Error ?? "알 수 없는 오류");
-                    for (int k = taken.Count - 1; k > i; k--) j.Push(taken[k]);
                     return ToolOutcome.Failure("undo_failed", sb.ToString());
                 }
                 return ToolOutcome.Success(sb.ToString());
@@ -51,7 +54,7 @@ namespace OpenMascotAI.Jarvis.Tools
                 for (int i = 0; i < entries.Count; i++)
                 {
                     if (i > 0) sb.Append('\n');
-                    sb.Append('[').Append(i + 1).Append("] ").Append(entries[i].At.ToString("HH:mm")).Append(' ').Append(entries[i].Description);
+                    sb.Append('[').Append(i + 1).Append("] ").Append(entries[i].At.ToString("HH:mm", CultureInfo.InvariantCulture)).Append(' ').Append(entries[i].Description);
                 }
                 return Task.FromResult(ToolOutcome.Success(sb.ToString()));
             });

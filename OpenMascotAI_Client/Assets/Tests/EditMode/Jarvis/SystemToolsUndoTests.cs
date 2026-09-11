@@ -15,5 +15,13 @@ namespace OpenMascotAI.Jarvis.Tests
             Assert.IsNull(SystemTools.ParseFirstInt(""));
             Assert.IsNull(SystemTools.ParseFirstInt("Get-ItemProperty : Cannot find path"));
         }
+
+        [Test]
+        public void ParseInts_ReadsTwoLines_OrNull()
+        {
+            CollectionAssert.AreEqual(new[] { 0, 1 }, SystemTools.ParseInts("0\r\n1\r\n", 2));
+            Assert.IsNull(SystemTools.ParseInts("0\r\n", 2), "줄이 모자라면 null");
+            Assert.IsNull(SystemTools.ParseInts("0\r\nabc", 2), "정수가 아니면 null");
+        }
     }
 }

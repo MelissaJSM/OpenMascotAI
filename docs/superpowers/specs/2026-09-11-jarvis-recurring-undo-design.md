@@ -65,7 +65,7 @@ LoRA 재학습은 하지 않는다 — 6개가 다 끝난 뒤 배터리에 신�
 | `undo_last` | "Undo the last reversible action(s) this session (file ops, wallpaper, theme, volume, brightness)" — 120자 상한·토큰 예산 때문에 축약 | `steps` 1~5 기본 1 |
 | `list_undo` | "List actions undo_last can revert" | 없음 |
 
-- `undo_last`: 저널에서 최신부터 `steps`개를 꺼내 순서대로 `Revert`를 실행한다. 하나가 실패하면 거기서 멈추고 성공한 것·실패한 것을 한 줄씩 보고한다. 자기 자신은 저널에 넣지 않는다(`Undo == null`). 저널이 비어 있으면 `Failure("nothing_to_undo", "되돌릴 작업이 없어요")`.
+- `undo_last`: 저널에서 **한 건씩** 꺼내(`Take(1)`) `Revert`를 실행하며 최대 `steps`개. 하나가 실패하면 거기서 멈추고 성공한 것·실패한 것을 한 줄씩 보고한다(아직 꺼내지 않은 더 오래된 항목은 저널에 남는다 — 디스패처 타임아웃·취소에도 유실되지 않는다). 자기 자신은 저널에 넣지 않는다(`Undo == null`). 저널이 비어 있으면 `Failure("nothing_to_undo", "되돌릴 작업이 없어요")`.
 - `list_undo`: `[1] 14:02 이름 변경: a.txt → b.txt` 형식, 최신이 위. 비어 있으면 `(되돌릴 작업이 없어요)`.
 - 카테고리를 `self`에 두는 이유: 마스코트 자신의 작업 이력이며, 별도 토글을 늘리지 않는다.
 
@@ -80,11 +80,11 @@ LoRA 재학습은 하지 않는다 — 6개가 다 끝난 뒤 배터리에 신�
 | `zip` | 아카이브가 새로 생겼을 때만 | 존재 | 아카이브를 휴지통으로 |
 | `unzip` | 대상 폴더가 새로 생겼을 때만 | 존재 | 폴더를 휴지통으로 |
 | `create_folder` | 새로 만들었을 때만 | 폴더가 아직 비어 있음 | 폴더 삭제 |
-| `write_text_file` | 새 파일 / 덮어쓰기(이전 내용 ≤ 1MB) / append | 존재 | 새 파일 → 휴지통, 덮어쓰기 → 이전 내용 복원, append → 원래 길이로 자름 |
+| `write_text_file` | 새 파일 / 덮어쓰기(이전 내용 ≤ 1MB) / append | 존재 + **지금 내용이 자비스가 쓴 그대로**(덮어쓰기 = 전체 바이트 일치, append = 꼬리 바이트 일치) — 사용자가 그 뒤에 고쳤으면 `undo_stale` | 새 파일 → 휴지통, 덮어쓰기 → 이전 내용 복원, append → 원래 길이로 자름 |
 | `move_to_recycle_bin` | 항상 | 원래 경로가 비어 있고 휴지통에 항목이 있음 | §3.4로 복원 |
 | `set_wallpaper` | 이전 경로를 읽을 수 있을 때 | 이전 파일 존재 | `SPI_SETDESKWALLPAPER` 이전 경로 |
-| `toggle_dark_mode` | 이전 값을 읽을 수 있을 때 | 없음 | 이전 `AppsUseLightTheme`/`SystemUsesLightTheme` |
-| `set_volume` / `set_mute` | 항상 | 없음 | `CoreAudio` 이전 값 |
+| `toggle_dark_mode` | 이전 값(두 키)을 읽을 수 있고 하나라도 바뀔 때 | 없음 | 이전 `AppsUseLightTheme`/`SystemUsesLightTheme`를 **각각** 복원("사용자 지정" 모드 보존) |
+| `set_volume` / `set_mute` | 값이 실제로 바뀔 때(같은 값이면 미등록 — 배경·테마·밝기와 같은 규칙) | 없음 | `CoreAudio` 이전 값 |
 | `set_brightness` | 이전 값을 읽을 수 있을 때 | 없음 | WMI 이전 값 |
 
 이전 값 읽기: 배경은 `SystemParametersInfo(SPI_GETDESKWALLPAPER=0x0073, MAX_PATH, StringBuilder)` P/Invoke 오버로드 추가, 테마는 `Get-ItemProperty`(PsRunner), 밝기는 `WmiMonitorBrightness.CurrentBrightness`(PsRunner). 읽기에 실패하면 undo를 등록하지 않는다(있는 척하지 않는다).
@@ -93,7 +93,7 @@ LoRA 재학습은 하지 않는다 — 6개가 다 끝난 뒤 배터리에 신�
 Explorer의 `$I`/`$R` 쌍을 직접 다룬다 — COM 동사 이름은 로캘마다 다르고 PowerShell 왕복이 필요하기 때문.
 - 휴지통 폴더: `<드라이브>:\$Recycle.Bin\<SID>` — 읽을 수 있는 SID 폴더를 전부 훑는다(남의 폴더는 접근 거부라 자연히 건너뜀; `WindowsIdentity` 의존을 피함). `%TEMP%`처럼 8.3 짧은 경로는 `Win32.LongPath`로 긴 이름으로 맞춰 비교한다.
 - `$I*` 파일 형식: 8바이트 버전(1 또는 2), 8바이트 크기, 8바이트 FILETIME, 그 다음 원래 경로(UTF‑16). 버전 2는 4바이트 글자 수 + 경로, 버전 1은 고정 520자(널 종료).
-- 복원 = 원래 경로가 일치하는 `$I`를 찾아 짝 `$R`(같은 접미사)을 원래 경로로 `File.Move`/`Directory.Move`, 성공 시 `$I` 삭제. 파싱은 `RecycleBinIndex.TryParse(byte[], out path)`로 분리해 단위 테스트한다.
+- 복원 = 원래 경로가 일치하는 `$I` 중 **삭제 시각(FILETIME)이 가장 늦은 것**을 골라 짝 `$R`(같은 접미사)을 원래 경로로 `File.Move`/`Directory.Move`, 성공 시 `$I` 삭제(같은 경로를 여러 번 지웠을 때 최신 버전이 돌아온다). 파싱은 `RecycleBinIndex.TryParse(byte[], out path)`로 분리해 단위 테스트한다.
 - 못 찾으면 `undo_stale`. 드라이브가 휴지통을 지원하지 않는 경우(네트워크·이동식)도 같은 실패.
 
 ### 3.5 표시
@@ -171,3 +171,4 @@ Explorer의 `$I`/`$R` 쌍을 직접 다룬다 — COM 동사 이름은 로캘마
 - **트레이드오프**: 자비스 턴 히스토리 예산(휴리스틱) 3,071 → 2,879 토큰. 가드 임계값을 3,000 → 2,850으로 내리고 사유를 테스트에 기록(`tests/runtime/test_server_config.py`). 실제 토큰은 휴리스틱의 1/1.16~1/1.53이라 체감 감소는 ~100토큰.
 - 휴지통 복원은 EditMode 테스트가 실제 `$Recycle.Bin`을 써서 왕복 검증했다(`FileToolsUndoTests.MoveToRecycleBin_HasUndo_WithRestoreDescription`).
 - 남은 것 = §6 수동 실측 10항목, LoRA 배터리 신규 그룹(§8)은 2·3차 뒤 일괄.
+- **최종 리뷰 반영(리뷰 에이전트, Important 4건 전부 수정)**: write 되돌리기 바이트 일치 전제, 테마 두 키 개별 복원, `undo_last` 한 건씩 꺼내기, 휴지통 최신 항목 선택 + Minor(로드 시 repeat 검증·시각 포맷 불변 문화권·볼륨/음소거 no-op 생략 통일·테스트가 흘린 휴지통 항목 정리·포모도로 영속 테스트). 미반영 Minor = `create_folder`가 만든 상위 폴더까지 되돌리기, 휴지통 없는 드라이브 caveat(주석으로만), 레지스트리 직접 읽기(PsRunner 유지).

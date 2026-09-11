@@ -81,6 +81,25 @@ namespace OpenMascotAI.Jarvis.Tests
             var s3 = new TimerStore(_file);
             Assert.AreEqual(TimerStore.RepeatNone, s3.Entries[0].Repeat);
             Assert.IsFalse(s3.Entries[0].IsRepeating);
+
+            File.WriteAllText(_file, "[{\"id\":\"8\",\"kind\":\"alarm\",\"label\":\"손상\",\"due\":\"2026-09-11T09:00:00.0000000\",\"repeat\":\"monthly\"}]");
+            var s4 = new TimerStore(_file);
+            Assert.AreEqual(TimerStore.RepeatNone, s4.Entries[0].Repeat, "모르는 repeat 값은 일회성으로 읽는다");
+        }
+
+        [Test]
+        public void Pomodoro_PersistsAndLoads_Phase()
+        {
+            var s = new TimerStore(_file);
+            s.AddPomodoro(25, 5, 4, Fri);
+            s.PopDue(Fri.AddMinutes(25));   // 집중 끝 → 휴식 단계
+            var s2 = new TimerStore(_file);
+            var e = s2.Entries[0];
+            Assert.AreEqual(TimerStore.KindPomodoro, e.Kind);
+            Assert.AreEqual(25, e.WorkMin); Assert.AreEqual(5, e.BreakMin);
+            Assert.AreEqual(4, e.Cycles); Assert.AreEqual(4, e.CyclesLeft);
+            Assert.IsTrue(e.InBreak);
+            Assert.AreEqual(Fri.AddMinutes(30), e.Due);
         }
 
         [Test]
