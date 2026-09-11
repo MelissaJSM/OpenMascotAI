@@ -33,7 +33,7 @@ namespace OpenMascotAI.Jarvis.Tests
         public void Create_RegistersTools_WithRisk()
         {
             var sys = new List<IJarvisTool>(SystemTools.Create(new JarvisPaths(@"C:\u", @"C:\u\Desktop", _ => null)));
-            CollectionAssert.AreEquivalent(new[] { "set_volume", "get_volume", "set_mute", "set_app_volume", "power", "cancel_shutdown", "get_system_info", "get_battery", "empty_recycle_bin", "open_settings_page", "toggle_dark_mode", "set_wallpaper" }, sys.ConvertAll(t => t.Name));
+            CollectionAssert.AreEquivalent(new[] { "set_volume", "get_volume", "set_mute", "set_app_volume", "set_audio_output", "power", "cancel_shutdown", "get_system_info", "get_battery", "empty_recycle_bin", "open_settings_page", "toggle_dark_mode", "set_wallpaper" }, sys.ConvertAll(t => t.Name));
             Assert.IsTrue(sys.TrueForAll(t => t.Category == "system"));
             var power = sys.Find(t => t.Name == "power");
             // 잠금 무확인 예외 제거(2026-08-28) — 잠금 포함 전 동작 power 확인

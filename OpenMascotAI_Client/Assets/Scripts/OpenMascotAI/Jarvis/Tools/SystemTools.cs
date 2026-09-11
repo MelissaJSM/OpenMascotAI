@@ -10,8 +10,26 @@ using OpenMascotAI.Settings;
 
 namespace OpenMascotAI.Jarvis.Tools
 {
+    /// <summary>장치 이름 매칭(순수) — 완전 일치 → 부분 일치가 하나일 때. 여럿이면 -1 + 후보, 없으면 -1 + 빈 목록.</summary>
+    public static class AudioDeviceMatch
+    {
+        public static int Pick(System.Collections.Generic.IList<string> names, string query, out System.Collections.Generic.List<string> candidates)
+        {
+            candidates = new System.Collections.Generic.List<string>();
+            var q = (query ?? "").Trim();
+            if (names == null || q.Length == 0) return -1;
+            for (int i = 0; i < names.Count; i++)
+                if (string.Equals(names[i], q, StringComparison.OrdinalIgnoreCase)) return i;
+            int found = -1;
+            for (int i = 0; i < names.Count; i++)
+                if ((names[i] ?? "").IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0) { candidates.Add(names[i]); found = i; }
+            if (candidates.Count == 1) { candidates.Clear(); return found; }
+            return -1;
+        }
+    }
+
     /// <summary>
-    /// 시스템 도구(볼륨·음소거·앱별 볼륨·전원·시스템 정보·배터리·휴지통·설정 페이지·다크 모드·배경화면).
+    /// 시스템 도구(볼륨·음소거·앱별 볼륨·출력 장치·전원·시스템 정보·배터리·휴지통·설정 페이지·다크 모드·배경화면).
     /// 볼륨은 Core Audio COM(CoreAudio), 전원은 Win32/shutdown.exe, 나머지는 셸 URI·레지스트리.
     /// </summary>
     public static class SystemTools
@@ -55,6 +73,41 @@ namespace OpenMascotAI.Jarvis.Tools
                 }
                 catch (Exception e) { return Task.FromResult(ToolOutcome.Failure("audio_failed", e.Message)); }
             });
+
+            // 출력 장치 전환(3차 스펙 §4) — 부분 이름 매칭, 빈 device는 목록. 성공 시 이전 장치로 되돌리기.
+            yield return new LambdaTool("set_audio_output", JarvisCategories.System, (a, h, ct) => Task.FromResult(Audio(() =>
+            {
+                var devices = CoreAudio.ListRenderDevices();
+                if (devices.Count == 0) return ToolOutcome.Failure("not_found", "재생 장치가 하나도 없어요");
+                var q = (a.GetString("device") ?? "").Trim();
+                if (q.Length == 0) return ToolOutcome.Success(DescribeOutputs(devices));
+                var names = devices.ConvertAll(d => d.Name);
+                int idx = AudioDeviceMatch.Pick(names, q, out var cands);
+                if (idx < 0)
+                    return cands.Count > 1
+                        ? ToolOutcome.Failure("ambiguous", $"'{q}'에 맞는 장치가 여럿이에요: {string.Join(", ", cands)} — 어느 것인가요?")
+                        : ToolOutcome.Failure("not_found", $"'{q}' 장치가 없어요\n" + DescribeOutputs(devices));
+                var target = devices[idx];
+                var prev = devices.Find(d => d.IsDefault);
+                if (target.IsDefault) return ToolOutcome.Success($"이미 '{target.Name}'(으)로 나가고 있어요");
+                try { CoreAudio.SetDefaultRenderDevice(target.Id); }
+                catch (Exception e)
+                {
+                    // 비공개 API라 보증이 없다 — 실패하면 정직하게 알리고 소리 설정 페이지를 열어 준다.
+                    ShellLaunch.OpenUrl("ms-settings:sound");
+                    return ToolOutcome.NotSupported("이 PC에서는 출력 장치를 직접 바꾸지 못했어요 — 소리 설정 창을 열어뒀어요 (" + e.Message + ")");
+                }
+                var ok = ToolOutcome.Success($"소리를 '{target.Name}'(으)로 바꿨어요");
+                if (prev == null) return ok;
+                return ok.WithUndo($"출력 장치: {prev.Name} → {target.Name}", () => Task.FromResult(Audio(() =>
+                {
+                    var now = CoreAudio.ListRenderDevices();
+                    if (!now.Exists(d => string.Equals(d.Id, prev.Id, StringComparison.OrdinalIgnoreCase)))
+                        return ToolOutcome.Failure("undo_stale", "그 뒤에 바뀌어서 되돌릴 수 없어요: 이전 장치가 지금 없어요");
+                    CoreAudio.SetDefaultRenderDevice(prev.Id);
+                    return ToolOutcome.Success($"소리를 '{prev.Name}'(으)로 되돌렸어요");
+                })));
+            })));
 
             yield return new LambdaTool("power", JarvisCategories.System,
                 (a, h, ct) => Task.FromResult(Power(a.GetString("action"), a.GetInt("delay_sec", 0))),
@@ -173,6 +226,15 @@ namespace OpenMascotAI.Jarvis.Tools
 
         /// <summary>배경화면으로 허용하는 확장자 — 윈도우가 바탕화면 배경으로 받아주는 형식.</summary>
         static readonly string[] WallpaperExt = { ".jpg", ".jpeg", ".png", ".bmp" };
+
+        static string DescribeOutputs(System.Collections.Generic.List<CoreAudio.RenderDevice> devices)
+        {
+            var sb = new StringBuilder();
+            var cur = devices.Find(d => d.IsDefault);
+            sb.Append("현재: ").Append(cur != null ? cur.Name : "(모름)");
+            foreach (var d in devices) sb.Append("\n- ").Append(d.Name).Append(d.IsDefault ? " (현재)" : "");
+            return sb.ToString();
+        }
 
         // ── 설정 페이지 별칭 ──────────────────────────────────────────────
         static readonly Dictionary<string, string> SettingsPages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)

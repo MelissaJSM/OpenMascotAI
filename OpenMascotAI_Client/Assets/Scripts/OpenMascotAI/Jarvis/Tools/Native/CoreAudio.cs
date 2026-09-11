@@ -37,6 +37,58 @@ namespace OpenMascotAI.Jarvis.Tools.Native
             [PreserveSig] int GetState(out uint state);
         }
 
+        [ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IMMDeviceCollection
+        {
+            [PreserveSig] int GetCount(out uint count);
+            [PreserveSig] int Item(uint index, out IMMDevice device);
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct PROPERTYKEY { public Guid fmtid; public uint pid; }
+
+        /// <summary>PROPVARIANT(x64 24바이트) — 여기서는 VT_LPWSTR(31)만 읽는다.</summary>
+        [StructLayout(LayoutKind.Sequential)]
+        struct PROPVARIANT { public ushort vt; public ushort r1; public ushort r2; public ushort r3; public IntPtr p; public IntPtr p2; }
+
+        [ComImport, Guid("886d8eeb-8cf2-4446-8d02-cdba1dbdcf99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IPropertyStore
+        {
+            [PreserveSig] int GetCount(out uint count);
+            [PreserveSig] int GetAt(uint index, out PROPERTYKEY key);
+            [PreserveSig] int GetValue(ref PROPERTYKEY key, out PROPVARIANT value);
+            [PreserveSig] int SetValue(ref PROPERTYKEY key, ref PROPVARIANT value);
+            [PreserveSig] int Commit();
+        }
+
+        [ComImport, Guid("870af99c-171d-4f9e-af0d-e63df40c2bc9")]
+        class PolicyConfigClientComObject { }
+
+        /// <summary>비공개 IPolicyConfig — 기본 재생 장치 전환. 앞의 10칸은 쓰지 않지만 vtable 자리를 지킨다.</summary>
+        [ComImport, Guid("f8679f50-850a-41cf-9c72-430f290290c8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IPolicyConfig
+        {
+            [PreserveSig] int GetMixFormat([MarshalAs(UnmanagedType.LPWStr)] string id, out IntPtr format);
+            [PreserveSig] int GetDeviceFormat([MarshalAs(UnmanagedType.LPWStr)] string id, int isDefault, out IntPtr format);
+            [PreserveSig] int ResetDeviceFormat([MarshalAs(UnmanagedType.LPWStr)] string id);
+            [PreserveSig] int SetDeviceFormat([MarshalAs(UnmanagedType.LPWStr)] string id, IntPtr endpointFormat, IntPtr mixFormat);
+            [PreserveSig] int GetProcessingPeriod([MarshalAs(UnmanagedType.LPWStr)] string id, int isDefault, out long defaultPeriod, out long minPeriod);
+            [PreserveSig] int SetProcessingPeriod([MarshalAs(UnmanagedType.LPWStr)] string id, ref long period);
+            [PreserveSig] int GetShareMode([MarshalAs(UnmanagedType.LPWStr)] string id, out IntPtr mode);
+            [PreserveSig] int SetShareMode([MarshalAs(UnmanagedType.LPWStr)] string id, IntPtr mode);
+            [PreserveSig] int GetPropertyValue([MarshalAs(UnmanagedType.LPWStr)] string id, int fxStore, ref PROPERTYKEY key, out PROPVARIANT value);
+            [PreserveSig] int SetPropertyValue([MarshalAs(UnmanagedType.LPWStr)] string id, int fxStore, ref PROPERTYKEY key, ref PROPVARIANT value);
+            [PreserveSig] int SetDefaultEndpoint([MarshalAs(UnmanagedType.LPWStr)] string id, int role);
+            [PreserveSig] int SetEndpointVisibility([MarshalAs(UnmanagedType.LPWStr)] string id, int visible);
+        }
+
+        [DllImport("ole32.dll")] static extern int PropVariantClear(ref PROPVARIANT pvar);
+
+        static readonly Guid DevicePropertiesFmtid = new Guid("a45c254e-df1c-4efd-8020-67d146a850e0");
+        const uint PidDeviceFriendlyName = 14;
+        const uint DEVICE_STATE_ACTIVE = 1;
+        const ushort VT_LPWSTR = 31;
+
         [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
         interface IAudioEndpointVolume
         {
@@ -110,6 +162,68 @@ namespace OpenMascotAI.Jarvis.Tools.Native
         }
 
         // ── 공개 API ─────────────────────────────────────────────────────
+        public sealed class RenderDevice { public string Id; public string Name; public bool IsDefault; }
+
+        /// <summary>활성 재생 장치 목록(친숙한 이름) — 기본 장치는 IsDefault. 이름을 못 읽은 장치는 id 꼬리로 대신한다.</summary>
+        public static System.Collections.Generic.List<RenderDevice> ListRenderDevices()
+        {
+            var result = new System.Collections.Generic.List<RenderDevice>();
+            var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();
+            object collObj = null; IMMDevice def = null;
+            try
+            {
+                string defaultId = null;
+                if (enumerator.GetDefaultAudioEndpoint(EDataFlowRender, ERoleConsole, out def) == 0 && def != null && def.GetId(out var did) == 0) defaultId = did;
+                Check(enumerator.EnumAudioEndpoints(EDataFlowRender, DEVICE_STATE_ACTIVE, out collObj), "EnumAudioEndpoints");
+                var coll = (IMMDeviceCollection)collObj;
+                Check(coll.GetCount(out uint count), "GetCount");
+                for (uint i = 0; i < count; i++)
+                {
+                    IMMDevice dev = null;
+                    try
+                    {
+                        if (coll.Item(i, out dev) != 0 || dev == null) continue;
+                        if (dev.GetId(out var id) != 0 || string.IsNullOrEmpty(id)) continue;
+                        var name = FriendlyName(dev) ?? ("장치 " + id.Substring(Math.Max(0, id.Length - 8)));
+                        result.Add(new RenderDevice { Id = id, Name = name, IsDefault = defaultId != null && string.Equals(id, defaultId, StringComparison.OrdinalIgnoreCase) });
+                    }
+                    finally { Release(dev); }
+                }
+            }
+            finally { Release(collObj); Release(def); Release(enumerator); }
+            return result;
+        }
+
+        /// <summary>기본 재생 장치를 바꾼다(콘솔·멀티미디어·통신 세 역할 모두). 비공개 IPolicyConfig — 실패하면 COMException.</summary>
+        public static void SetDefaultRenderDevice(string id)
+        {
+            if (string.IsNullOrEmpty(id)) throw new ArgumentException("device id");
+            object pcObj = new PolicyConfigClientComObject();
+            try
+            {
+                var pc = (IPolicyConfig)pcObj;
+                for (int role = 0; role <= 2; role++)   // eConsole, eMultimedia, eCommunications
+                    Check(pc.SetDefaultEndpoint(id, role), "SetDefaultEndpoint(" + role + ")");
+            }
+            finally { Release(pcObj); }
+        }
+
+        static string FriendlyName(IMMDevice dev)
+        {
+            object storeObj = null;
+            try
+            {
+                if (dev.OpenPropertyStore(0 /* STGM_READ */, out storeObj) != 0 || storeObj == null) return null;
+                var store = (IPropertyStore)storeObj;
+                var key = new PROPERTYKEY { fmtid = DevicePropertiesFmtid, pid = PidDeviceFriendlyName };
+                if (store.GetValue(ref key, out var pv) != 0) return null;
+                try { return pv.vt == VT_LPWSTR && pv.p != IntPtr.Zero ? Marshal.PtrToStringUni(pv.p) : null; }
+                finally { PropVariantClear(ref pv); }
+            }
+            catch { return null; }
+            finally { Release(storeObj); }
+        }
+
         /// <summary>기본 재생 장치의 마스터 볼륨(0~100).</summary>
         public static int GetMasterVolume()
         {
