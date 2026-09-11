@@ -17,6 +17,19 @@ namespace OpenMascotAI.Jarvis.Tools
         static readonly HashSet<string> Browsers = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             { "chrome", "msedge", "firefox", "brave", "whale", "opera", "vivaldi", "chromium" };
 
+        /// <summary>질의가 브라우저 자체를 가리키는가 — 별칭·프로세스 이름·"Google Chrome"처럼 프로세스 이름을 품은 표기·발음 유사(리뷰 M4).</summary>
+        public static bool NamesBrowser(string query, string browserProcess)
+        {
+            if (string.IsNullOrWhiteSpace(query) || string.IsNullOrWhiteSpace(browserProcess)) return false;
+            var q = query.Trim();
+            if (IsBrowserProcess(AppAliases.ProcessNameFor(q))) return true;
+            foreach (var word in q.Split(' ')) if (word.Length > 0 && IsBrowserProcess(AppAliases.ProcessNameFor(word))) return true;
+            if (browserProcess.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            if (q.IndexOf(browserProcess, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            foreach (var b in Browsers) if (q.IndexOf(b, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            return AppNameMatch.IsAutoPick(AppNameMatch.Score(q, browserProcess));
+        }
+
         static readonly string[] InternalSchemes = { "about:", "chrome://", "edge://", "brave://", "vivaldi://", "opera://", "whale://", "file://", "view-source:" };
 
         public static bool IsBrowserProcess(string processName)
@@ -75,7 +88,7 @@ namespace OpenMascotAI.Jarvis.Tools
                  + "if ($strip -eq $null) { exit 3 }; "
                  + "$tabs = $strip.FindAll([System.Windows.Automation.TreeScope]::Children, (New-Object System.Windows.Automation.PropertyCondition($ae::ControlTypeProperty, $ct::TabItem))); "
                  + "$needle = '" + needle + "'; $pick = $null; "
-                 + "foreach ($t in $tabs) { $n = $t.Current.Name; if ($needle.Length -gt 0 -and $pick -eq $null -and $n.IndexOf($needle, [StringComparison]::OrdinalIgnoreCase) -ge 0) { $pick = $t }; Write-Output ('tab: ' + $n) }; "
+                 + "foreach ($t in $tabs) { $n = [string]$t.Current.Name; if ($needle.Length -gt 0 -and $pick -eq $null -and $n.IndexOf($needle, [StringComparison]::OrdinalIgnoreCase) -ge 0) { $pick = $t }; Write-Output ('tab: ' + $n) }; "
                  + "if ($needle.Length -eq 0) { exit 0 }; if ($pick -eq $null) { exit 4 }; "
                  + "$pick.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select(); Start-Sleep -Milliseconds 150; "
                  + "$btn = $pick.FindFirst([System.Windows.Automation.TreeScope]::Children, (New-Object System.Windows.Automation.PropertyCondition($ae::ControlTypeProperty, $ct::Button))); "

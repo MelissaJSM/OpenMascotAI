@@ -196,11 +196,9 @@ namespace OpenMascotAI.Jarvis.Tools
             var lnk = findShortcut(nameOrPath);
             if (lnk != null) return lnk;
             // 경로처럼 생긴 입력(구분자·확장자)은 유사 매칭 대상이 아니다 — 파일 이름 오타를 앱으로 바꿔치기하지 않는다.
-            if (nameOrPath.IndexOfAny(new[] { '\\', '/', ':' }) >= 0 || Path.HasExtension(nameOrPath.Trim())) return nameOrPath;
-            // 1단계: 별칭 이름(내장 + 사용자). "워드"와 시작 메뉴의 "Word"가 같은 앱인데 동점으로 되묻는 일이 없게 별칭을 먼저 본다.
-            var aliasNames = new List<string>(Map.Keys);
-            aliasNames.AddRange(UserAliases.Names(sites: false));
-            var winner = AppNameMatch.Best(nameOrPath, aliasNames, out int score, out suggestions);
+            if (LooksLikePath(nameOrPath)) return nameOrPath;
+            // 1단계: 별칭 이름(내장 + 사용자) — 같은 exe를 가리키는 이름("노션"·"notion")은 한 그룹으로 세어 동점이 되지 않는다.
+            var winner = AppNameMatch.BestGrouped(nameOrPath, AliasCandidates(), out int score, out suggestions);
             if (winner == null && suggestions.Count > 0) return nameOrPath;          // 별칭끼리 동점·약한 후보 — 되묻는다
             if (winner == null)
             {
@@ -208,7 +206,6 @@ namespace OpenMascotAI.Jarvis.Tools
                 winner = AppNameMatch.Best(nameOrPath, AppTools.StartMenuNames(scanStartMenu), out score, out suggestions);
                 if (winner == null) return nameOrPath;
             }
-            if (!AppNameMatch.IsAutoPick(score)) return nameOrPath;
             if (IsShellHost(winner)) { suggestions = new List<string> { winner }; return nameOrPath; }
             var target = Resolve(winner);
             string resolved = target != null ? ResolveAliasExe(target, winner, Native.Win32.FindOnPath, findShortcut) : findShortcut(winner);
@@ -216,6 +213,41 @@ namespace OpenMascotAI.Jarvis.Tools
             pickedName = winner;
             suggestions = new List<string>();
             return resolved;
+        }
+
+        /// <summary>내장 별칭 + 사용자 별칭을 (이름, 그룹=대상) 쌍으로 — 같은 대상은 한 후보로 센다.</summary>
+        static IEnumerable<KeyValuePair<string, string>> AliasCandidates()
+        {
+            foreach (var kv in Map) yield return new KeyValuePair<string, string>(kv.Key, kv.Value);
+            foreach (var name in UserAliases.Names(sites: false))
+                yield return new KeyValuePair<string, string>(name, UserAliases.Lookup(name) ?? name);
+        }
+
+        /// <summary>
+        /// 별칭 단계만의 유사 매칭 — close_app·is_running이 "위드"를 "워드"(WINWORD)로 알아듣는 데 쓴다(리뷰 M3).
+        /// 자동 채택할 별칭 이름을 돌려주고(셸 호스트 제외), 아니면 null + suggestions.
+        /// </summary>
+        public static string FuzzyAliasName(string name, out List<string> suggestions)
+        {
+            suggestions = new List<string>();
+            if (string.IsNullOrWhiteSpace(name) || LooksLikePath(name)) return null;
+            var winner = AppNameMatch.BestGrouped(name, AliasCandidates(), out _, out suggestions);
+            if (winner == null) return null;
+            var target = Resolve(winner);
+            if (IsShellHost(winner) || (target != null && (IsShellHost(target) || IsScriptFile(target))))
+            {
+                suggestions = new List<string> { winner };   // 셸 호스트는 제안까지만 — 사용자가 정확히 말해야 한다
+                return null;
+            }
+            return winner;
+        }
+
+        /// <summary>구분자·드라이브·확장자가 있으면 경로로 본다. 잘못된 문자가 섞여 Path가 던지면 경로로 취급한다(유사 매칭 안 함).</summary>
+        static bool LooksLikePath(string s)
+        {
+            var t = (s ?? "").Trim();
+            if (t.IndexOfAny(new[] { '\\', '/', ':' }) >= 0) return true;
+            try { return Path.HasExtension(t); } catch (Exception) { return true; }
         }
 
         /// <summary>

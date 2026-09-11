@@ -90,10 +90,7 @@ namespace OpenMascotAI.Jarvis.Tools
         public static bool IsBrowserTabQuery(string windowProcess, string title)
         {
             if (!BrowserTools.IsBrowserProcess(windowProcess) || string.IsNullOrWhiteSpace(title)) return false;
-            var q = title.Trim();
-            if (BrowserTools.IsBrowserProcess(AppAliases.ProcessNameFor(q))) return false;
-            if (windowProcess.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0) return false;
-            return true;
+            return !BrowserTools.NamesBrowser(title.Trim(), windowProcess);
         }
 
         static ToolOutcome With(string title, Func<Win32.WindowInfo, string> act)

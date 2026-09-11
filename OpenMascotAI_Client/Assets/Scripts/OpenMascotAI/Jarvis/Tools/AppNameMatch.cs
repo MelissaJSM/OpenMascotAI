@@ -108,7 +108,8 @@ namespace OpenMascotAI.Jarvis.Tools
 
         /// <summary>
         /// 질의와 후보의 점수 — 0 정확(대소문자·공백 무시) / 1 뼈대 같음 / 2 뼈대 편집 거리 1(첫 자음 같음, 길이 3 이상) / -1 무관.
-        /// 후보에 버전·부제가 붙어 있으면("Word 2021", "한글 2022", "Discord Inc.") 첫 단어에 대해서도 채점한다.
+        /// 후보에 버전·부제가 붙어 있으면("Word 2021", "한글 2022") 첫 단어도 본다 — 단 첫 단어 일치는 **제안까지만**(정확 일치는 1,
+        /// 뼈대 일치는 2): "디스크"가 "task manager"의 task와 같다고 작업 관리자를 켜면 안 된다(리뷰 I2·I3).
         /// </summary>
         public static int Score(string query, string candidate)
         {
@@ -120,8 +121,9 @@ namespace OpenMascotAI.Jarvis.Tools
             if (sp > 0)
             {
                 var head = c.Substring(0, sp);
-                if (string.Equals(q, head, StringComparison.OrdinalIgnoreCase)) return Exact;
-                best = Min(best, SkeletonScore(q, head));
+                if (string.Equals(q, head, StringComparison.OrdinalIgnoreCase)) return Min(best, SkeletonEqual);
+                int hs = SkeletonScore(q, head);
+                if (hs != None) best = Min(best, Near);
             }
             return best;
         }
@@ -130,9 +132,24 @@ namespace OpenMascotAI.Jarvis.Tools
         {
             var a = Skeleton(q); var b = Skeleton(c);
             if (a.Length < 2 || b.Length < 2) return None;
-            if (a == b) return SkeletonEqual;
+            if (a == b)
+            {
+                // 자음 2개짜리 뼈대는 너무 자주 겹친다(nt: 노트·유니티, tk: 도커·닥) — 모음열까지 가까울 때만 강한 일치(리뷰 M1).
+                if (a.Length < 3 && Levenshtein(Vowels(q), Vowels(c)) > 1) return Near;
+                return SkeletonEqual;
+            }
             if (a.Length >= 3 && b.Length >= 3 && a[0] == b[0] && Levenshtein(a, b) == 1) return Near;
             return None;
+        }
+
+        /// <summary>로마자 모음열(짧은 뼈대의 보조 판정) — 위드 "ieu" vs 워드 "oeu"는 1, 노트 "oeu" vs 유니티 "yuii"는 멀다.</summary>
+        static string Vowels(string s)
+        {
+            var t = Romanize((s ?? "").Trim().ToLowerInvariant());
+            if (t.Length > 2 && t.EndsWith("eu", StringComparison.Ordinal)) t = t.Substring(0, t.Length - 2);   // 어말 삽입 모음(워드 wodeu → wod)
+            var sb = new StringBuilder();
+            foreach (var ch in t) if (IsVowel(ch)) sb.Append(ch);
+            return sb.ToString();
         }
 
         static int Min(int a, int b) => a == None ? b : b == None ? a : Math.Min(a, b);
@@ -146,25 +163,40 @@ namespace OpenMascotAI.Jarvis.Tools
         /// </summary>
         public static string Best(string query, IEnumerable<string> candidates, out int score, out List<string> suggestions)
         {
+            var grouped = new List<KeyValuePair<string, string>>();
+            if (candidates != null) foreach (var c in candidates) grouped.Add(new KeyValuePair<string, string>(c, c));
+            return BestGrouped(query, grouped, out score, out suggestions);
+        }
+
+        /// <summary>
+        /// (이름, 그룹) 후보판 — 같은 그룹(같은 앱: "노션"과 "notion"이 같은 exe)은 하나로 세어 동점으로 되묻지 않는다(리뷰 I1).
+        /// 그룹 점수 = 이름들 중 최선, 돌려주는 이름 = 그 그룹에서 가장 좋은 이름. 정확 일치가 여럿이면 그것도 동점(되묻기).
+        /// </summary>
+        public static string BestGrouped(string query, IEnumerable<KeyValuePair<string, string>> candidates, out int score, out List<string> suggestions)
+        {
             suggestions = new List<string>();
             score = None;
             if (candidates == null) return null;
-            var scored = new List<KeyValuePair<string, int>>();
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var c in candidates)
+            var byGroup = new Dictionary<string, KeyValuePair<string, int>>(StringComparer.OrdinalIgnoreCase);
+            var order = new List<string>();
+            foreach (var kv in candidates)
             {
-                if (string.IsNullOrWhiteSpace(c) || !seen.Add(c.Trim())) continue;
-                int s = Score(query, c);
-                if (s == Exact) { score = Exact; return c.Trim(); }
-                if (s != None) scored.Add(new KeyValuePair<string, int>(c.Trim(), s));
+                var name = (kv.Key ?? "").Trim();
+                if (name.Length == 0) continue;
+                var group = string.IsNullOrWhiteSpace(kv.Value) ? name : kv.Value.Trim();
+                int s = Score(query, name);
+                if (s == None) continue;
+                if (!byGroup.TryGetValue(group, out var cur)) { byGroup[group] = new KeyValuePair<string, int>(name, s); order.Add(group); }
+                else if (s < cur.Value) byGroup[group] = new KeyValuePair<string, int>(name, s);
             }
-            if (scored.Count == 0) return null;
+            if (order.Count == 0) return null;
             int min = int.MaxValue;
-            foreach (var kv in scored) if (kv.Value < min) min = kv.Value;
-            var top = scored.FindAll(kv => kv.Value == min);
-            if (min == SkeletonEqual && top.Count == 1) { score = min; return top[0].Key; }
-            foreach (var kv in scored) { if (suggestions.Count >= 5) break; suggestions.Add(kv.Key); }
+            foreach (var g in order) if (byGroup[g].Value < min) min = byGroup[g].Value;
+            var top = new List<string>();
+            foreach (var g in order) if (byGroup[g].Value == min) top.Add(byGroup[g].Key);
             score = min;
+            if (top.Count == 1 && IsAutoPick(min)) return top[0];
+            foreach (var g in order) { if (suggestions.Count >= 5) break; suggestions.Add(byGroup[g].Key); }
             return null;
         }
 

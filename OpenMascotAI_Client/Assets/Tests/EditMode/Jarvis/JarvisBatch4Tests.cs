@@ -33,6 +33,26 @@ namespace OpenMascotAI.Jarvis.Tests
         }
 
         [Test]
+        public void ResolveTargetEx_KoreanPronunciationOfEnglishApp_AutoPicks_DespiteBothKeys()
+        {
+            var t = AppAliases.ResolveTargetEx("노숀", _paths, false, out var picked, out var sug);
+            Assert.AreEqual("노션", picked, "노션/notion 두 키가 같은 exe라 동점이 아니다(리뷰 I1)");
+            StringAssert.Contains("Notion", t); Assert.AreEqual(0, sug.Count);
+            AppAliases.ResolveTargetEx("디스크", _paths, false, out var p2, out var s2);
+            Assert.IsNull(p2, "'디스크'는 작업 관리자(task manager)로 자동 실행되지 않는다(리뷰 I2)");
+            AppAliases.ResolveTargetEx("노트", _paths, false, out var p3, out _);
+            Assert.IsNull(p3, "'노트'는 유니티로 자동 실행되지 않는다(리뷰 M1)");
+        }
+
+        [Test]
+        public void FuzzyAliasName_ForProcessLookup()
+        {
+            Assert.AreEqual("워드", AppAliases.FuzzyAliasName("위드", out _));
+            Assert.IsNull(AppAliases.FuzzyAliasName("파워셀", out var sug)); Assert.IsTrue(sug.Count > 0);
+            Assert.IsNull(AppAliases.FuzzyAliasName(@"C:\x.exe", out _));
+        }
+
+        [Test]
         public void ResolveTargetEx_ShellHostLookalike_NeverAutoPicks()
         {
             var t = AppAliases.ResolveTargetEx("파워셀", _paths, false, out var picked, out var sug);
@@ -82,6 +102,9 @@ namespace OpenMascotAI.Jarvis.Tests
             Assert.IsNull(AppTools.BrowserTabGuard("chrome", true, new[] { "chrome" }));
             Assert.IsNull(AppTools.BrowserTabGuard("카카오톡", true, new[] { "KakaoTalk" }), "브라우저가 아니면 기존 동작");
             Assert.IsNull(AppTools.BrowserTabGuard("x", true, new string[0]));
+            Assert.IsNotNull(AppTools.BrowserTabGuard("치지직", true, new[] { "notepad", "chrome" }), "브라우저가 섞여 있어도 막는다(리뷰 I4)");
+            Assert.IsNull(AppTools.BrowserTabGuard("Google Chrome", true, new[] { "chrome" }), "브라우저 정식 이름은 통째 닫기(리뷰 M4)");
+            Assert.IsNull(AppTools.BrowserTabGuard("Microsoft Edge", true, new[] { "msedge" }));
         }
 
         [Test]
@@ -90,6 +113,8 @@ namespace OpenMascotAI.Jarvis.Tests
             Assert.IsTrue(WindowTools.IsBrowserTabQuery("chrome", "치지직"));
             Assert.IsFalse(WindowTools.IsBrowserTabQuery("chrome", "크롬"));
             Assert.IsFalse(WindowTools.IsBrowserTabQuery("msedge", "edge"));
+            Assert.IsFalse(WindowTools.IsBrowserTabQuery("chrome", "Google Chrome"));
+            Assert.IsFalse(WindowTools.IsBrowserTabQuery("msedge", "Microsoft Edge"));
             Assert.IsFalse(WindowTools.IsBrowserTabQuery("notepad", "치지직"));
             Assert.IsFalse(WindowTools.IsBrowserTabQuery("chrome", ""));
         }
@@ -103,6 +128,7 @@ namespace OpenMascotAI.Jarvis.Tests
             StringAssert.Contains("$ct::Tab)", s); StringAssert.Contains("$ct::TabItem)", s);
             StringAssert.Contains("SelectionItemPattern", s); StringAssert.Contains("InvokePattern", s);
             StringAssert.Contains("$needle = 'it''s 치지직'", s);
+            StringAssert.Contains("[string]$t.Current.Name", s, "이름이 null인 탭에서 죽지 않게");
             StringAssert.Contains("exit 4", s); StringAssert.Contains("exit 5", s);
             Assert.Less(s.IndexOf("$ct::Tab)", StringComparison.Ordinal), s.IndexOf("TreeScope]::Children", StringComparison.Ordinal), "탭 스트립을 먼저 찾고 자식만 훑는다");
         }

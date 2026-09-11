@@ -68,7 +68,7 @@ namespace OpenMascotAI.Jarvis.Tools
             // 원문 이름도 함께 넘긴다 — "파워셸"·"Windows PowerShell"은 색인 유무에 따라 해석 결과가 달라질 수 있어
             // 해석된 경로만 보면 게이트에 구멍이 남는다(위험 판정도 raw·resolved를 둘 다 본다).
             var ok = $"launched: {target}" + (picked != null ? $" ('{nameOrPath}'을(를) {picked}(으)로 알아들었어요)" : "");
-            return ShellLaunch.OpenResolved(target, picked ?? nameOrPath, args, settings, ok);
+            return ShellLaunch.OpenResolved(target, nameOrPath, args, settings, ok);   // 게이트는 원문 이름을 본다(raw·resolved 둘 다)
         }
 
         static readonly string[] StartMenuRoots =
@@ -191,6 +191,14 @@ namespace OpenMascotAI.Jarvis.Tools
             // 던진다(Mono) — 그 한 개 때문에 is_running/close_app 전체가 실패하면 안 되므로 개별로 삼킨다.
             var exact = all.Where(p => p.Id != self && string.Equals(SafeName(p), pn, StringComparison.OrdinalIgnoreCase)).ToList();
             if (exact.Count > 0) { DisposeExcept(all, exact); return exact; }
+            // 별칭 유사("위드" → 워드 → WINWORD) — launch_app과 같은 귀(리뷰 M3)
+            var aliasPick = AppAliases.FuzzyAliasName(name, out _);
+            if (aliasPick != null)
+            {
+                var apn = AppAliases.ProcessNameFor(aliasPick);
+                var viaAlias = all.Where(p => p.Id != self && string.Equals(SafeName(p), apn, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (viaAlias.Count > 0) { picked = aliasPick; DisposeExcept(all, viaAlias); return viaAlias; }
+            }
             // 창 제목으로도 찾는다("카카오톡" 창 등)
             var titled = new HashSet<int>(Win32.ListWindows(pid => "").Where(w => w.Title.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0).Select(w => w.Pid));
             var hits = all.Where(p => p.Id != self && titled.Contains(p.Id)).ToList();
@@ -224,10 +232,10 @@ namespace OpenMascotAI.Jarvis.Tools
         public static string BrowserTabGuard(string name, bool byTitle, IEnumerable<string> processNames)
         {
             if (!byTitle || processNames == null) return null;
-            var list = processNames.ToList();
-            if (list.Count == 0 || !list.All(BrowserTools.IsBrowserProcess)) return null;
-            if (BrowserTools.IsBrowserProcess(AppAliases.ProcessNameFor(name))) return null;
-            var browser = list[0];
+            var browser = processNames.FirstOrDefault(BrowserTools.IsBrowserProcess);
+            // 브라우저가 하나라도 섞여 있으면 막는다 — 메모장 "치지직.txt"와 크롬 "치지직 - 방송"이 같이 잡혀도 브라우저를 닫으면 안 된다(리뷰 I4).
+            if (browser == null) return null;
+            if (BrowserTools.NamesBrowser(name, browser)) return null;
             return $"'{name}'은(는) 브라우저 탭이에요 — 탭만 닫으려면 close_browser_tab('{name}'), 브라우저 전체를 닫으려면 close_app('{browser}')";
         }
 
