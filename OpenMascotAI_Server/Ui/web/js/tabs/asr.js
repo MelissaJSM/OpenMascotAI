@@ -18,6 +18,8 @@
 //     ws "download_progress"(key="Asr17")가 소유한다 (library 탭과 같은 계약).
 //   · 저사양 프리셋(4차 §2) — 모니터링 탭 버튼의 window 이벤트 oma:apply-low-vram-preset를 받아
 //     음성인식을 끈다(detail.dryRun이면 세기만, detail.changed에 누적). 저장은 "설정 적용" 흐름.
+//     실제 적용이면 직전 값을 detail.prev.ASR_ENABLED에 남기고, 원래대로(§2-4)는 oma:apply-vram-restore의
+//     detail.values.ASR_ENABLED로 되돌린다(현재와 다를 때만 세고 적용).
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import { on } from "../ws.js";
@@ -99,7 +101,20 @@ export function init(state) {
     if (!e.detail) return;              // detail 없는 디스패치는 계약 밖 — 세지도 바꾸지도 않는다
     if (getRadio("asr-enable")) {
       e.detail.changed = (e.detail.changed || 0) + 1;
+      // 실제 적용이면 바꾸기 직전 값을 detail.prev에 남긴다(§2-4) — 모니터링 탭이 기억한다
+      if (!e.detail.dryRun && e.detail.prev && typeof e.detail.prev === "object") e.detail.prev.ASR_ENABLED = true;
       if (!e.detail.dryRun) { setRadio("asr-enable", false); updateAsrUiState(); }
+    }
+  });
+  // 원래대로(§2-4) — detail.values에 ASR_ENABLED가 있고 현재 값과 다를 때만 센다(dryRun 아니면 적용 + 종속 그룹 동기화).
+  window.addEventListener("oma:apply-vram-restore", (e) => {
+    if (!e.detail || !e.detail.values || typeof e.detail.values !== "object") return;
+    const values = e.detail.values;
+    if (!Object.prototype.hasOwnProperty.call(values, "ASR_ENABLED")) return;
+    const enabled = !!values.ASR_ENABLED;
+    if (getRadio("asr-enable") !== enabled) {
+      e.detail.changed = (e.detail.changed || 0) + 1;
+      if (!e.detail.dryRun) { setRadio("asr-enable", enabled); updateAsrUiState(); }
     }
   });
 }

@@ -17,6 +17,8 @@
 //     스스로 부를지. 아니오면 도구 없는 순수 대화. (검색분류 ONNX 라우터는 2026-09-02 퇴역)
 //   · 저사양 프리셋(4차 §2) — 모니터링 탭 버튼이 window 이벤트 oma:apply-low-vram-preset로 알리면
 //     TTS GPU→CPU(2, 꺼짐은 유지)·감정분석→CPU로 폼만 바꾼다(detail.dryRun이면 세기만, detail.changed에 누적).
+//     실제 적용이면 바꾼 항목의 직전 값을 detail.prev(TTS_MODE·FILTER_USE_GPU)에 남기고, 원래대로(§2-4)는
+//     oma:apply-vram-restore의 detail.values로 되돌린다(자기 키가 있고 현재와 다를 때만 세고 적용).
 //   · 보조 GPU 슬롯은 ttsfilter/aux_gpu.js, 참조 음성은 ttsfilter/ref_audio.js,
 //     라디오/셀렉트 소형 유틸은 ttsfilter/util.js (하위 모듈; UI·동작 불변)
 // ──────────────────────────────────────────────────────────────────────────────
@@ -127,13 +129,37 @@ export function init(state) {
   // 저장·재시작은 여기서 하지 않는다 — 폼만 바뀌고 dirty 폴링(1초)이 "설정 적용"을 강조한다.
   window.addEventListener("oma:apply-low-vram-preset", (e) => {
     if (!e.detail) return;              // detail 없는 디스패치는 계약 밖 — 세지도 바꾸지도 않는다
+    // 실제 적용이면 바꾸기 직전 값을 detail.prev에 남긴다(§2-4, 바꾼 항목만) — 모니터링 탭이 기억한다
+    const prev = (!e.detail.dryRun && e.detail.prev && typeof e.detail.prev === "object") ? e.detail.prev : null;
     if (currentTtsMode() === 1) {
       e.detail.changed = (e.detail.changed || 0) + 1;
+      if (prev) prev.TTS_MODE = 1;
       if (!e.detail.dryRun) { setTtsMode(2); updateTtsUiState(); }
     }
     if (getRadio("tf-filter-use")) {
       e.detail.changed = (e.detail.changed || 0) + 1;
+      if (prev) prev.FILTER_USE_GPU = true;
       if (!e.detail.dryRun) { setRadio("tf-filter-use", false); syncFilterGpuSlots(); }
+    }
+  });
+  // 원래대로(§2-4) — detail.values에 자기 키가 있고 현재 값과 다를 때만 센다(dryRun 아니면 적용 + 종속 그룹 동기화).
+  // TTS_MODE는 0/1/2 정수만 받는다(그 밖의 값은 무시 — 깨진 localStorage 방어).
+  window.addEventListener("oma:apply-vram-restore", (e) => {
+    if (!e.detail || !e.detail.values || typeof e.detail.values !== "object") return;
+    const values = e.detail.values;
+    if (Object.prototype.hasOwnProperty.call(values, "TTS_MODE")) {
+      const mode = values.TTS_MODE;
+      if ((mode === 0 || mode === 1 || mode === 2) && currentTtsMode() !== mode) {
+        e.detail.changed = (e.detail.changed || 0) + 1;
+        if (!e.detail.dryRun) { setTtsMode(mode); updateTtsUiState(); }
+      }
+    }
+    if (Object.prototype.hasOwnProperty.call(values, "FILTER_USE_GPU")) {
+      const useGpu = !!values.FILTER_USE_GPU;
+      if (getRadio("tf-filter-use") !== useGpu) {
+        e.detail.changed = (e.detail.changed || 0) + 1;
+        if (!e.detail.dryRun) { setRadio("tf-filter-use", useGpu); syncFilterGpuSlots(); }
+      }
     }
   });
   on("status", (s) => { savedProviderMode = (s && s.provider_mode) === "api" ? "api" : "local"; applyApiNote(formProviderMode, savedProviderMode); });

@@ -435,6 +435,8 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 4px; }
 .seg button { border: 0; border-radius: 0; padding: 4px 12px; opacity: .7; }
 .seg button.active { opacity: 1; font-weight: 600; background: var(--accent, #3a6ea5); color: #fff; }
 .seg button.pending::after { content: " (미적용)"; font-size: .85em; font-weight: 400; opacity: .85; }
+/* 저사양·원래대로 묶음(모니터링, API 모드에서만 보인다) — 묶음 안 버튼 간격은 .row의 gap과 같게 */
+#mon-vram-presets:not([hidden]) { display: inline-flex; align-items: center; gap: var(--gap); }
 
 /* API 사용량 카드(모니터링, API 모드에서만) — 모델 행 클릭으로 용도별 행이 펼쳐진다 */
 #mon-usage .mon-usage-scroll { overflow-x: auto; }

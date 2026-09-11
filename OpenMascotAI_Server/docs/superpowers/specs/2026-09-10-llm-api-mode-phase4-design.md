@@ -296,3 +296,22 @@ Anthropic(Claude Fable 5.1) API 모드 + 메인 서버 실행 중 → 캐릭터 
 
 ### 남은 것
 §6 실측 체크리스트 6항목(사용자) + Groq 등 기타 프리셋에서 컨셉 자동 생성 확인.
+
+### 후속(2026-09-11): §2-4 원래대로·API 모드 한정 구현
+스펙 커밋 9213dc5 다음의 `feat(ui): 저사양/원래대로 버튼 — API 모드에서만 표시, 저사양 직전 값 localStorage 기억·복원
+(기억 없으면 GPU 기본값)` 1커밋(브랜치 `feature/low-vram-restore`). 두 버튼을 `<span id="mon-vram-presets">`로 묶어
+`renderModeToggle()`이 폼 모드(`oma:provider-mode-view`)가 API일 때만 보이게 하고, 첫 프레임은 `applyStatus`의
+`status.provider_mode`로 시드한다(이벤트가 오면 그쪽이 이긴다). 저사양 실제 디스패치의 `detail.prev`에 ttsfilter/asr가
+직전 값을 넣고 monitoring.js가 `localStorage["oma.lowVramPrev"]`에 합친다(기존 키 보존·try/catch). 원래대로는
+`oma:apply-vram-restore {dryRun, values, changed}`(TTS_MODE는 0/1/2만 인정, 깨진 JSON은 기본값). CSS는
+`#mon-vram-presets:not([hidden])`로 묶음 안 간격만 준다(`hidden`을 display 규칙이 깨지 않게). 정적 테스트
+`test_web_ui_static.py` 34 passed(기존 `test_phase4_low_vram_preset_contracts` 갱신 + 새 `test_low_vram_restore_contracts`).
+헤드리스 `e2e_restore.py`(세션 스크래치, 저장소 미포함) **59/59** — 로컬 화면 hidden(속성 + computed display none) →
+API 토글(확인창·`api_model` 시드라 저장 성공) → 표시 → 저사양 → prev 3키 저장·PUT 없음·dirty → 재클릭 "이미 저사양" →
+원래대로(스펙 문구 확인창) → 세 값 복원·종속 그룹 활성·키 삭제·성공 로그·예상 VRAM 재조회 1회 → 다시 원래대로 → 다이얼로그
+없이 "이미 원래 설정입니다"·조회 없음 → 부분 기억(TTS 꺼짐+감정 CPU에서 저사양 → prev `{ASR_ENABLED}`만 → ASR만 복원) →
+두 번 저사양에도 최초 원값 유지 → 깨진 JSON → 기본값 → 기억 없음(키 삭제 뒤) → GPU 기본값·TTS만 CPU였을 때 TTS만 복원 →
+확인 거부 시 폼·키 불변 → 설정 적용으로 `/api/config` 왕복(저사양 값 → 복원 값, 모드·모델 불변) → 새로고침(저장 API)에서도
+표시·prev 유지·`{TTS_MODE:2}`만 복원·`TTS_MODE:5`는 무시 → 로컬 복귀 hidden → 전환 거부(모델 없음)로 폼만 API여도 표시,
+로컬 버튼으로 화면 복귀 시 hidden·window 오류 0. 기존 `e2e_lowvram.py`는 38/39 — 실패 1건은 "버튼이 `#mon-mode` 바로
+뒤"라는 옛 위치 단언(이제 묶음 span이 그 자리)이라 의도된 변화.

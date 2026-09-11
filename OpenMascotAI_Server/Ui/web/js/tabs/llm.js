@@ -16,7 +16,8 @@
 //   · 예상 VRAM(스펙 2026-09-10 4차 §3-4) — GPU 카드 슬롯마다 "예상 N / M GB (LLM · TTS · 감정 · ASR)" 줄.
 //     main.js가 setConfigCollector(collectAll)로 주입한 전체 폼 수집 함수로 POST /api/llm/vram-estimate를
 //     0.5초 디바운스 조회한다(다른 탭의 TTS·ASR 값도 계산에 들어간다). 트리거 = 이 탭의 input/change·
-//     탭 표시(oma:tab-shown)·저사양 프리셋 적용(oma:apply-low-vram-preset)·GPU 목록 변경·설정 로드. 폴링 없음.
+//     탭 표시(oma:tab-shown)·저사양 프리셋 적용(oma:apply-low-vram-preset)·원래대로 적용(oma:apply-vram-restore)·
+//     GPU 목록 변경·설정 로드. 폴링 없음.
 // GPU 슬롯 로직은 llm/gpu.js에 있다.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
@@ -194,9 +195,12 @@ export function init(state) {
   window.addEventListener("oma:tab-shown", (e) => {
     if (e.detail && e.detail.tab === "llm") scheduleEstimate();
   });
-  window.addEventListener("oma:apply-low-vram-preset", (e) => {
-    if (!e.detail || !e.detail.dryRun) scheduleEstimate();
-  });
+  // 저사양·원래대로(4차 §2·§2-4) — dryRun 프로브는 폼을 바꾸지 않으므로 실제 적용에만 재조회한다.
+  for (const name of ["oma:apply-low-vram-preset", "oma:apply-vram-restore"]) {
+    window.addEventListener(name, (e) => {
+      if (!e.detail || !e.detail.dryRun) scheduleEstimate();
+    });
+  }
   gpu.onListChanged(scheduleEstimate);
 }
 

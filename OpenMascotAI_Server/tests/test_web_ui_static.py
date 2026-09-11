@@ -444,12 +444,13 @@ def test_phase4_low_vram_preset_contracts():
     assert "이미 저사양 설정입니다 (TTS CPU 또는 끄기 · 감정분석 CPU · 음성인식 끄기)" in mon
     assert "TTS→CPU, 감정분석→CPU, 음성인식 끄기로 바꿉니다(TTS가 꺼져 있으면 그대로)" in mon
     assert 'title="TTS를 CPU로(꺼져 있으면 그대로), 감정분석을 CPU로, 음성인식을 끕니다.' in mon
-    # 버튼 핸들러 본문만 잘라 본다 — 핸들러 등록부터 바로 다음 등록(mon-sys-clear)까지
+    # 버튼 핸들러 본문만 잘라 본다 — 핸들러 등록부터 바로 다음 등록(mon-vram-restore, §2-4)까지
     start = mon.index('getElementById("mon-low-vram")')
-    handler = mon[start:mon.index('getElementById("mon-sys-clear")', start)]
+    handler = mon[start:mon.index('getElementById("mon-vram-restore")', start)]
     assert "api." not in handler and "fetch(" not in handler, "버튼 핸들러는 서버를 부르지 않는다"
     assert "dryRun: true" in handler and "dryRun: false" in handler and "window.confirm(" in handler
     assert "probe.detail.changed === 0" in handler
+    assert "prev: {}" in handler and "mergeLowVramPrev(apply.detail.prev)" in handler, "실제 디스패치는 직전 값을 기억한다(§2-4)"
     tf = _read("tabs/ttsfilter.js")
     assert '"oma:apply-low-vram-preset"' in tf and "setTtsMode(2)" in tf and 'setRadio("tf-filter-use", false)' in tf
     assert "e.detail.changed" in tf
@@ -461,3 +462,64 @@ def test_phase4_low_vram_preset_contracts():
     assert '{ setRadio("asr-enable", false); updateAsrUiState(); }' in asr
     llm = _read("tabs/llm.js")
     assert "!e.detail.dryRun" in llm, "llm.js: dryRun 프로브는 예상 VRAM 재조회를 부르지 않는다"
+
+
+def test_low_vram_restore_contracts():
+    """4차 §2-4: 원래대로 버튼 — 저사양 직전 값을 localStorage에 기억·복원(없으면 GPU 기본값), 두 버튼은
+    폼 모드(oma:provider-mode-view)가 API일 때만 보인다. 핸들러는 서버를 부르지 않고 dryRun 선검사 → 확인창."""
+    mon = _read("tabs/monitoring.js")
+    tf = _read("tabs/ttsfilter.js")
+    asr = _read("tabs/asr.js")
+    llm = _read("tabs/llm.js")
+    # 두 버튼 묶음 + 표시 조건 = 폼 모드가 API (renderModeToggle이 토글 강조와 같은 기준으로 갱신)
+    assert '<span id="mon-vram-presets" hidden>' in mon
+    assert 'id="mon-low-vram"' in mon and 'id="mon-vram-restore"' in mon
+    span_start = mon.index('<span id="mon-vram-presets"')
+    span = mon[span_start:mon.index("</span>", span_start)]
+    assert 'id="mon-low-vram"' in span and 'id="mon-vram-restore"' in span, "두 버튼은 묶음 안에서 hidden을 함께 받는다"
+    assert 'title="저사양을 누르기 전 설정으로 되돌립니다(기억된 값이 없으면 TTS GPU·감정분석 GPU·음성인식 켜기). 설정 적용을 눌러야 반영됩니다."' in mon
+    assert 'presets.hidden = formMode !== "api"' in mon, "표시 조건은 폼 모드(provider-mode-view)를 따른다"
+    render_start = mon.index("function renderModeToggle()")
+    render = mon[render_start:mon.index("\n}\n", render_start)]
+    assert 'getElementById("mon-vram-presets")' in render and 'formMode !== "api"' in render
+    assert "if (!formModeKnown) formMode = savedMode;" in mon, "첫 프레임은 status.provider_mode로 시드한다"
+    assert "formModeKnown = true;" in mon
+    # localStorage 기억 — 키·기존 키 보존·try/catch
+    assert 'LOW_VRAM_PREV_KEY = "oma.lowVramPrev"' in mon
+    assert "VRAM_RESTORE_DEFAULTS = { TTS_MODE: 1, FILTER_USE_GPU: true, ASR_ENABLED: true }" in mon
+    for fn in ("function readLowVramPrev()", "function mergeLowVramPrev(prev)", "function clearLowVramPrev()"):
+        body_start = mon.index(fn)
+        body = mon[body_start:mon.index("\n}\n", body_start)]
+        assert "try {" in body and "catch (_)" in body, f"{fn}: localStorage 접근은 try/catch"
+    merge_start = mon.index("function mergeLowVramPrev(prev)")
+    merge = mon[merge_start:mon.index("\n}\n", merge_start)]
+    assert "Object.assign({}, prev, readLowVramPrev() || {})" in merge, "이미 저장된 키는 덮지 않는다(최초 원값 보존)"
+    # 원래대로 핸들러 슬라이스 — 서버 호출 없음·dryRun 선검사·확인창·성공 로그·키 삭제
+    start = mon.index('getElementById("mon-vram-restore")')
+    handler = mon[start:mon.index('getElementById("mon-sys-clear")', start)]
+    assert "api." not in handler and "fetch(" not in handler, "원래대로 핸들러는 서버를 부르지 않는다"
+    assert '"oma:apply-vram-restore"' in handler
+    assert "dryRun: true, values, changed: 0" in handler and "dryRun: false, values, changed: 0" in handler
+    assert "window.confirm(" in handler and "probe.detail.changed === 0" in handler
+    assert "saved || VRAM_RESTORE_DEFAULTS" in handler, "기억이 없으면 GPU 기본값"
+    assert "이미 원래 설정입니다" in handler
+    assert "TTS·감정분석·음성인식을 저사양 이전 설정으로 되돌립니다(기억된 값이 없으면 GPU 기본값). 설정 적용을 누르면 반영됩니다. 계속할까요?" in handler
+    assert "원래 설정으로 되돌렸습니다 — 설정 적용을 누르면 반영됩니다" in handler
+    assert "clearLowVramPrev()" in handler
+    # 각 탭: 직전 값 기록(detail.prev) + 원래대로 구독(값 있고 다를 때만 세고, 적용 뒤 종속 그룹 동기화)
+    assert '"oma:apply-vram-restore"' in tf and "prev.TTS_MODE = 1" in tf and "prev.FILTER_USE_GPU = true" in tf
+    assert "(mode === 0 || mode === 1 || mode === 2)" in tf, "TTS_MODE는 0/1/2 정수만"
+    assert "{ setTtsMode(mode); updateTtsUiState(); }" in tf
+    assert '{ setRadio("tf-filter-use", useGpu); syncFilterGpuSlots(); }' in tf
+    assert '"oma:apply-vram-restore"' in asr and "e.detail.prev.ASR_ENABLED = true" in asr
+    assert '{ setRadio("asr-enable", enabled); updateAsrUiState(); }' in asr
+    for src, name in ((tf, "ttsfilter"), (asr, "asr")):
+        rs = src.index('"oma:apply-vram-restore"')
+        restore = src[rs:src.index("});\n", rs)]
+        assert "e.detail.changed = (e.detail.changed || 0) + 1" in restore, f"{name}: 다를 때만 changed 누적"
+        assert "!e.detail.dryRun" in restore, f"{name}: dryRun이면 세기만"
+    # llm.js: 두 이벤트 모두 실제 적용에만 예상 VRAM 재조회
+    assert '"oma:apply-vram-restore"' in llm
+    ls = llm.index('"oma:apply-low-vram-preset", "oma:apply-vram-restore"')
+    sub = llm[ls:llm.index("\n  }\n", ls)]
+    assert "if (!e.detail || !e.detail.dryRun) scheduleEstimate();" in sub
