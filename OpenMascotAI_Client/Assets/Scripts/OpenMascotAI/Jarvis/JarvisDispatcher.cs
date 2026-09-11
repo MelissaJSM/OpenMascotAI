@@ -18,11 +18,14 @@ namespace OpenMascotAI.Jarvis
         readonly JarvisExecutionLog _log;
         /// <summary>세션 되돌리기 저널 — 성공한 결과의 Undo를 쌓는다(null이면 기록하지 않는다).</summary>
         readonly JarvisUndoJournal _undo;
+        /// <summary>세션 최근 실행 기록 — 루틴 저장(last_n)의 원천(null이면 기록하지 않는다).</summary>
+        readonly JarvisRecentCalls _recent;
         /// <summary>테스트용 — 설정의 toolTimeoutSec 대신 쓸 ms(0이면 설정값).</summary>
         public int TimeoutOverrideMs;
 
-        public JarvisDispatcher(JarvisToolRegistry registry, IJarvisHost host, JarvisExecutionLog log, JarvisUndoJournal undo = null)
-        { _registry = registry; _host = host; _log = log; _undo = undo; }
+        public JarvisDispatcher(JarvisToolRegistry registry, IJarvisHost host, JarvisExecutionLog log, JarvisUndoJournal undo = null,
+                                JarvisRecentCalls recent = null)
+        { _registry = registry; _host = host; _log = log; _undo = undo; _recent = recent; }
 
         public async Task<ToolResultPayload> HandleAsync(ToolRequestMsg req, CancellationToken ct)
         {
@@ -99,12 +102,14 @@ namespace OpenMascotAI.Jarvis
             }
             if (JarvisRiskPolicy.ShouldConfirm(req.risk, group, settings))
             {
+                string detail = tool.Category == JarvisCategories.Shell ? (args.GetString("script") ?? args.GetString("cmd") ?? "") : null;
+                if (detail == null) { try { detail = (tool as Tools.ToolBase)?.ConfirmDetail(args); } catch (Exception) { detail = null; } }
                 var creq = new ConfirmRequest
                 {
                     ToolName = tool.Name,
                     Title = "정말 할까요?",
                     Message = BuildConfirmMessage(tool.Name, args),
-                    Detail = tool.Category == JarvisCategories.Shell ? (args.GetString("script") ?? args.GetString("cmd") ?? "") : null,
+                    Detail = detail,
                     WaitSec = settings.confirmWaitSec,
                 };
                 bool yes = await _host.ConfirmAsync(creq, ct).ConfigureAwait(false);
@@ -113,7 +118,45 @@ namespace OpenMascotAI.Jarvis
                 if (!yes) return ToolResultPayload.Failure(req.call_id, creq.TimedOut ? "confirm_timeout" : "denied_by_user");
             }
 
-            int timeoutMs = TimeoutOverrideMs > 0 ? TimeoutOverrideMs : Math.Max(1, settings.toolTimeoutSec) * 1000;
+            var outcome = await ExecuteAsync(tool, args, ct, record: true).ConfigureAwait(false);
+            return outcome.Ok
+                ? ToolResultPayload.Success(req.call_id, outcome.Output)
+                : ToolResultPayload.Failure(req.call_id, outcome.Error, outcome.Output);
+        }
+
+        /// <summary>
+        /// 루틴 단계 실행 — 카테고리 허용만 검사하고 확인은 하지 않는다(러너가 단계 위험을 모아 이미 한 번 물었다).
+        /// 최근 실행 기록에는 넣지 않는다(루틴이 루틴으로 다시 저장되는 순환 방지).
+        /// </summary>
+        public async Task<ToolOutcome> RunStepAsync(string toolName, ToolArgs args, CancellationToken ct)
+        {
+            var tool = _registry.Find(toolName);
+            if (tool == null) return ToolOutcome.Failure("not_implemented", $"'{toolName}' 도구가 없어요");
+            var settings = _host?.Settings;
+            if (settings == null || !settings.enabled) return ToolOutcome.Failure("jarvis_disabled", "자비스 모드가 꺼져 있어요");
+            if (!settings.IsCategoryAllowed(tool.Category)) return ToolOutcome.Failure("category_disabled", $"'{tool.Category}' 종류는 설정에서 꺼져 있어요");
+            return await ExecuteAsync(tool, args, ct, record: false).ConfigureAwait(false);
+        }
+
+        /// <summary>루틴 단계가 확인 대상인지 — 클라 RiskGroup(판정 실패는 "unknown"=확인)과 설정만 본다.</summary>
+        public bool StepNeedsConfirm(IJarvisTool tool, ToolArgs args)
+        {
+            string group;
+            try { group = tool.RiskGroup(args); } catch (Exception) { group = "unknown"; }
+            return JarvisRiskPolicy.ShouldConfirm("safe", group, _host?.Settings);
+        }
+
+        /// <summary>
+        /// 실행 본체: 메인스레드/스레드풀, 타임아웃(× TimeoutSteps), 성공 시 undo 저널·최근 기록.
+        /// 타임아웃은 Failure("timeout"), 상위 취소(ct)는 OperationCanceledException으로 나간다.
+        /// </summary>
+        async Task<ToolOutcome> ExecuteAsync(IJarvisTool tool, ToolArgs args, CancellationToken ct, bool record)
+        {
+            var settings = _host?.Settings;
+            int steps = 1;
+            try { steps = Math.Max(1, (tool as Tools.ToolBase)?.TimeoutSteps(args) ?? 1); } catch (Exception) { steps = 1; }
+            int baseMs = TimeoutOverrideMs > 0 ? TimeoutOverrideMs : Math.Max(1, settings?.toolTimeoutSec ?? 30) * 1000;
+            int timeoutMs = (int)Math.Min(int.MaxValue, (long)baseMs * steps);
             var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
             Task<ToolOutcome> run = tool.NeedsMainThread
                 ? _host.RunOnMainAsync(() => tool.RunAsync(args, _host, linked.Token)).Unwrap()
@@ -128,11 +171,13 @@ namespace OpenMascotAI.Jarvis
                 try
                 {
                     var outcome = await run.ConfigureAwait(false);   // 예외는 HandleAsync에서 처리
-                    if (outcome.Ok && outcome.Undo != null)
-                        _undo?.Push(new UndoEntry { Tool = tool.Name, Description = outcome.UndoDescription ?? tool.Name, Revert = outcome.Undo });
-                    return outcome.Ok
-                        ? ToolResultPayload.Success(req.call_id, outcome.Output)
-                        : ToolResultPayload.Failure(req.call_id, outcome.Error, outcome.Output);
+                    if (outcome != null && outcome.Ok)
+                    {
+                        if (outcome.Undo != null)
+                            _undo?.Push(new UndoEntry { Tool = tool.Name, Description = outcome.UndoDescription ?? tool.Name, Revert = outcome.Undo });
+                        if (record && IsRecordable(tool)) _recent?.Record(tool.Name, args.ToDictionary());
+                    }
+                    return outcome ?? ToolOutcome.Failure("exception: null outcome");
                 }
                 finally
                 {
@@ -145,8 +190,12 @@ namespace OpenMascotAI.Jarvis
             linked.Cancel();
             run.ContinueWith(t => { _ = t.Exception; linked.Dispose(); }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
             ct.ThrowIfCancellationRequested();
-            return ToolResultPayload.Failure(req.call_id, "timeout");
+            return ToolOutcome.Failure("timeout");
         }
+
+        /// <summary>최근 실행 기록·루틴 단계로 쓸 수 있는 도구 — 마스코트 자신(self)과 화면 캡처(screen)는 제외.</summary>
+        static bool IsRecordable(IJarvisTool tool)
+            => tool.Category != JarvisCategories.Self && tool.Category != JarvisCategories.Screen;
 
         /// <summary>확인 패널 첫 줄 — 도구별로 사람이 읽을 문장을 만든다(테스트가 문구 분기를 지킨다).</summary>
         public static string BuildConfirmMessage(string tool, ToolArgs args)
@@ -168,6 +217,14 @@ namespace OpenMascotAI.Jarvis
                 case "toggle_wifi": return $"Wi-Fi를 {(args.GetBool("on") ? "켤" : "끌")}까요?";
                 case "toggle_bluetooth": return $"블루투스를 {(args.GetBool("on") ? "켤" : "끌")}까요?";
                 case "delete_note": return "메모를 삭제할까요?";
+                // routine — save/delete만 여기 온다(run은 러너가 단계를 모아 스스로 묻는다).
+                case "routine":
+                {
+                    var act = (args.GetString("action") ?? "").Trim().ToLowerInvariant();
+                    if (act == "save") return $"'{args.GetString("name")}' 루틴을 저장할까요?";
+                    if (act == "delete") return $"'{args.GetString("name")}' 루틴을 지울까요?";
+                    break;
+                }
                 // app_exit — 앱이 죽으면 되돌릴 방법이 없다. 종료와 재시작은 되돌림 비용이 달라 문장을 나눈다.
                 case "mascot":
                 {

@@ -102,6 +102,59 @@ namespace OpenMascotAI.Jarvis.Tests
         }
 
         [Test]
+        public void Success_IsRecordedInRecent_ExceptSelfAndScreen_AndFailures()
+        {
+            var recent = new JarvisRecentCalls(20);
+            var d = new JarvisDispatcher(_reg, _host, _log, null, recent);
+            _reg.Register(new FakeTool { Name = "open", Category = "app" });
+            _reg.Register(new FakeTool { Name = "shot", Category = "screen" });
+            _reg.Register(new FakeTool { Name = "me", Category = "self" });
+            _reg.Register(new FakeTool { Name = "bad", Category = "app", Run = a => ToolOutcome.Failure("boom") });
+            Run(() => d.HandleAsync(Req("open", "{\"x\":\"1\"}"), CancellationToken.None));
+            Run(() => d.HandleAsync(Req("shot"), CancellationToken.None));
+            Run(() => d.HandleAsync(Req("me"), CancellationToken.None));
+            Run(() => d.HandleAsync(Req("bad"), CancellationToken.None));
+            Run(() => d.HandleAsync(Req("open", "{\"x\":\"2\"}"), CancellationToken.None));
+            var last = recent.Last(10);
+            Assert.AreEqual(2, last.Count, "성공한 app 호출 2건만");
+            Assert.AreEqual("1", last[0].Args["x"]); Assert.AreEqual("2", last[1].Args["x"]);
+        }
+
+        [Test]
+        public void RunStepAsync_SkipsConfirm_ButChecksCategory()
+        {
+            _reg.Register(new FakeTool { Name = "risky", Category = "app", Group = JarvisRiskGroups.Power });
+            _reg.Register(new FakeTool { Name = "sh", Category = "shell" });
+            var r = Run(() => _d.RunStepAsync("risky", new ToolArgs(null), CancellationToken.None));
+            Assert.IsTrue(r.Ok); Assert.AreEqual(0, _host.Confirms.Count, "루틴 단계는 확인 없이");
+            Assert.AreEqual("category_disabled", Run(() => _d.RunStepAsync("sh", new ToolArgs(null), CancellationToken.None)).Error);
+            Assert.AreEqual("not_implemented", Run(() => _d.RunStepAsync("nope", new ToolArgs(null), CancellationToken.None)).Error);
+            Assert.IsTrue(_d.StepNeedsConfirm(_reg.Find("risky"), new ToolArgs(null)));
+            Assert.IsFalse(_d.StepNeedsConfirm(_reg.Find("sh"), new ToolArgs(null)));
+        }
+
+        [Test]
+        public void TimeoutSteps_MultipliesDispatcherTimeout()
+        {
+            _d.TimeoutOverrideMs = 120;
+            Func<ToolArgs, IJarvisHost, CancellationToken, Task<ToolOutcome>> slow = async (a, h, ct) => { await Task.Delay(300, ct); return ToolOutcome.Success("slow ok"); };
+            _reg.Register(new OpenMascotAI.Jarvis.Tools.LambdaTool("slow1", "app", slow));
+            _reg.Register(new OpenMascotAI.Jarvis.Tools.LambdaTool("slow5", "app", slow, timeoutSteps: _ => 5));
+            Assert.AreEqual("timeout", Run(() => _d.HandleAsync(Req("slow1"), CancellationToken.None)).error);
+            Assert.IsTrue(Run(() => _d.HandleAsync(Req("slow5"), CancellationToken.None)).ok, "5배면 300ms 도구가 끝난다");
+        }
+
+        [Test]
+        public void ConfirmDetail_GoesToPanel()
+        {
+            _reg.Register(new OpenMascotAI.Jarvis.Tools.LambdaTool("det", "app", (a, h, ct) => Task.FromResult(ToolOutcome.Success("x")),
+                risk: _ => JarvisRiskGroups.AliasRegister, confirmDetail: a => "1. one\n2. two"));
+            Run(() => _d.HandleAsync(Req("det"), CancellationToken.None));
+            Assert.AreEqual(1, _host.Confirms.Count);
+            Assert.AreEqual("1. one\n2. two", _host.Confirms[0].Detail);
+        }
+
+        [Test]
         public void NoJournal_StillWorks()
         {
             _reg.Register(new FakeTool { Name = "rev", Category = "file", Run = a => ToolOutcome.Success("ok").WithUndo("d", () => Task.FromResult(ToolOutcome.Success("r"))) });

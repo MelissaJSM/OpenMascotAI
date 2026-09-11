@@ -15,6 +15,8 @@ namespace OpenMascotAI.Jarvis
         public bool Has(string key) => _d.TryGetValue(key, out var v) && v != null;
         public object Raw(string key) => _d.TryGetValue(key, out var v) ? v : null;
         public IEnumerable<string> Keys => _d.Keys;
+        /// <summary>원본 인자의 얕은 사본 — 최근 실행 기록·루틴 단계로 그대로 저장한다.</summary>
+        public Dictionary<string, object> ToDictionary() => new Dictionary<string, object>(_d);
 
         public string GetString(string key, string def = null)
         {

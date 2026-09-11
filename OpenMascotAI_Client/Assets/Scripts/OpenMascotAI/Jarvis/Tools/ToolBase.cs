@@ -11,6 +11,10 @@ namespace OpenMascotAI.Jarvis.Tools
         public string Category { get; }
         public virtual string RiskGroup(ToolArgs args) => null;
         public virtual bool NeedsMainThread => false;
+        /// <summary>디스패처 타임아웃 배수 — 여러 단계를 순서대로 도는 도구(routine run)는 단계 수를 돌려준다.</summary>
+        public virtual int TimeoutSteps(ToolArgs args) => 1;
+        /// <summary>확인 패널 아래쪽 상세(여러 줄) — null이면 첫 줄만. shell 도구의 스크립트는 디스패처가 따로 넣는다.</summary>
+        public virtual string ConfirmDetail(ToolArgs args) => null;
         public abstract Task<ToolOutcome> RunAsync(ToolArgs args, IJarvisHost host, CancellationToken ct);
     }
 
@@ -38,11 +42,15 @@ namespace OpenMascotAI.Jarvis.Tools
     {
         readonly System.Func<ToolArgs, IJarvisHost, CancellationToken, Task<ToolOutcome>> _run;
         readonly System.Func<ToolArgs, string> _risk; readonly bool _main;
+        readonly System.Func<ToolArgs, int> _timeoutSteps; readonly System.Func<ToolArgs, string> _detail;
         public LambdaTool(string name, string category, System.Func<ToolArgs, IJarvisHost, CancellationToken, Task<ToolOutcome>> run,
-                          System.Func<ToolArgs, string> risk = null, bool mainThread = false) : base(name, category)
-        { _run = run; _risk = risk; _main = mainThread; }
+                          System.Func<ToolArgs, string> risk = null, bool mainThread = false,
+                          System.Func<ToolArgs, int> timeoutSteps = null, System.Func<ToolArgs, string> confirmDetail = null) : base(name, category)
+        { _run = run; _risk = risk; _main = mainThread; _timeoutSteps = timeoutSteps; _detail = confirmDetail; }
         public override string RiskGroup(ToolArgs args) { try { return _risk?.Invoke(args); } catch { return "unknown"; } }
         public override bool NeedsMainThread => _main;
+        public override int TimeoutSteps(ToolArgs args) { try { return System.Math.Max(1, _timeoutSteps?.Invoke(args) ?? 1); } catch { return 1; } }
+        public override string ConfirmDetail(ToolArgs args) { try { return _detail?.Invoke(args); } catch { return null; } }
         public override Task<ToolOutcome> RunAsync(ToolArgs args, IJarvisHost host, CancellationToken ct) => _run(args, host, ct);
     }
 }
