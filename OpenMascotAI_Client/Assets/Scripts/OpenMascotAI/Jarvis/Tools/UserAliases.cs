@@ -37,6 +37,22 @@ namespace OpenMascotAI.Jarvis.Tools
 
         public static string FilePath { get { lock (Lock) return _path; } }
 
+        /// <summary>등록된 이름 목록 — sites=true면 URL 대상, false면 앱 경로 대상(설명 주입·유사 매칭 후보용). 미초기화면 빈 목록.</summary>
+        public static List<string> Names(bool sites)
+        {
+            var list = new List<string>();
+            lock (Lock)
+            {
+                Reload();
+                foreach (var kv in _map)
+                {
+                    bool isSite = WebTools.NormalizeUrl(kv.Value) != null;
+                    if (isSite == sites) list.Add(kv.Key);
+                }
+            }
+            return list;
+        }
+
         /// <summary>이름 → 대상(URL 또는 실행 경로). 미등록·미초기화면 null.</summary>
         public static string Lookup(string name)
         {

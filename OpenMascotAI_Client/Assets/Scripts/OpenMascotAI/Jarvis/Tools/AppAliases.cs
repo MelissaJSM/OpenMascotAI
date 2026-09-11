@@ -28,7 +28,44 @@ namespace OpenMascotAI.Jarvis.Tools
             ["제어판"] = "control.exe", ["control panel"] = "control.exe",
             ["스니핑"] = "ms-screenclip:", ["캡처 도구"] = "ms-screenclip:",
             ["카메라"] = "microsoft.windows.camera:", ["camera"] = "microsoft.windows.camera:",
+            // 4차(2026-09-11): 영어 이름의 한글 발음 — 유사 매칭(AppNameMatch)의 안전망. 값은 exe 이름(설치 여부는 시작 메뉴 폴백이 처리).
+            ["노션"] = "Notion.exe", ["notion"] = "Notion.exe",
+            ["슬랙"] = "slack.exe", ["slack"] = "slack.exe",
+            ["줌"] = "Zoom.exe", ["zoom"] = "Zoom.exe",
+            ["옵시디언"] = "Obsidian.exe", ["obsidian"] = "Obsidian.exe",
+            ["피그마"] = "Figma.exe", ["figma"] = "Figma.exe",
+            ["포토샵"] = "Photoshop.exe", ["photoshop"] = "Photoshop.exe",
+            ["프리미어"] = "Adobe Premiere Pro.exe", ["premiere"] = "Adobe Premiere Pro.exe",
+            ["블렌더"] = "blender.exe", ["blender"] = "blender.exe",
+            ["유니티"] = "Unity Hub.exe", ["unity"] = "Unity Hub.exe",
+            ["파이어폭스"] = "firefox.exe", ["firefox"] = "firefox.exe",
+            ["웨일"] = "whale.exe", ["whale"] = "whale.exe",
+            ["브레이브"] = "brave.exe", ["brave"] = "brave.exe",
+            ["텔레그램"] = "Telegram.exe", ["telegram"] = "Telegram.exe",
+            ["라인"] = "LINE.exe", ["line"] = "LINE.exe",
+            ["아웃룩"] = "OUTLOOK.EXE", ["outlook"] = "OUTLOOK.EXE",
+            ["팀즈"] = "ms-teams.exe", ["teams"] = "ms-teams.exe",
+            ["원노트"] = "ONENOTE.EXE", ["onenote"] = "ONENOTE.EXE",
+            ["노트패드"] = "notepad++.exe", ["notepad++"] = "notepad++.exe",
+            ["반디집"] = "Bandizip.exe", ["bandizip"] = "Bandizip.exe",
+            ["한글"] = "Hwp.exe", ["한컴"] = "Hwp.exe", ["hwp"] = "Hwp.exe", ["hangul"] = "Hwp.exe",
+            ["배틀넷"] = "Battle.net.exe", ["battle.net"] = "Battle.net.exe",
+            ["에픽"] = "EpicGamesLauncher.exe", ["에픽게임즈"] = "EpicGamesLauncher.exe", ["epic games"] = "EpicGamesLauncher.exe",
+            ["롤"] = "LeagueClient.exe", ["리그오브레전드"] = "LeagueClient.exe", ["league of legends"] = "LeagueClient.exe",
+            ["오버워치"] = "Overwatch.exe", ["overwatch"] = "Overwatch.exe",
+            ["발로란트"] = "VALORANT.exe", ["valorant"] = "VALORANT.exe",
+            ["마인크래프트"] = "Minecraft.exe", ["minecraft"] = "Minecraft.exe",
+            ["오비에스"] = "obs64.exe", ["obs"] = "obs64.exe",
+            ["파이참"] = "pycharm64.exe", ["pycharm"] = "pycharm64.exe",
+            ["인텔리제이"] = "idea64.exe", ["intellij"] = "idea64.exe",
+            ["안드로이드 스튜디오"] = "studio64.exe", ["android studio"] = "studio64.exe",
+            ["커서"] = "Cursor.exe", ["cursor"] = "Cursor.exe",
+            ["포스트맨"] = "Postman.exe", ["postman"] = "Postman.exe",
+            ["도커"] = "Docker Desktop.exe", ["docker"] = "Docker Desktop.exe",
         };
+
+        /// <summary>내장 별칭 이름 전부(유사 매칭 후보용).</summary>
+        public static IEnumerable<string> BuiltinNames => Map.Keys;
 
         public static string Resolve(string nameOrPath)
         {
@@ -138,16 +175,47 @@ namespace OpenMascotAI.Jarvis.Tools
         /// 색인이 없으면 평범한 이름으로 취급한다(셸 호스트 판정은 이름만으로도 충분하다).
         /// </param>
         public static string ResolveTarget(string nameOrPath, JarvisPaths paths, bool scanStartMenu)
+            => ResolveTargetEx(nameOrPath, paths, scanStartMenu, out _, out _);
+
+        /// <summary>
+        /// ResolveTarget + 유사 매칭(4차 스펙 §3.3). 정확한 별칭·경로·시작 메뉴 부분 포함이 전부 없을 때
+        /// 내장 별칭·사용자 별칭·시작 메뉴 이름을 후보로 AppNameMatch를 돌린다. 뼈대가 같은 유일 후보면 자동 채택하고
+        /// pickedName에 그 이름을 남긴다(결과 문구용). 후보가 여럿이거나 약하면 suggestions만 채우고 원문을 돌려준다.
+        /// 셸 호스트·스크립트·바로가기 이름은 자동 채택하지 않는다(정확 일치만 — 우회 방지).
+        /// 위험 판정(scanStartMenu=false)도 같은 함수를 타 실행과 같은 결론을 본다.
+        /// </summary>
+        public static string ResolveTargetEx(string nameOrPath, JarvisPaths paths, bool scanStartMenu, out string pickedName, out List<string> suggestions)
         {
+            pickedName = null; suggestions = new List<string>();
             if (string.IsNullOrWhiteSpace(nameOrPath)) return null;
+            Func<string, string> findShortcut = key => scanStartMenu ? AppTools.FindStartMenuShortcut(key) : AppTools.FindStartMenuShortcutCached(key);
             var alias = Resolve(nameOrPath);
-            if (alias != null)
-                return ResolveAliasExe(alias, nameOrPath, Native.Win32.FindOnPath,
-                    key => scanStartMenu ? AppTools.FindStartMenuShortcut(key) : AppTools.FindStartMenuShortcutCached(key));
+            if (alias != null) return ResolveAliasExe(alias, nameOrPath, Native.Win32.FindOnPath, findShortcut);
             var norm = paths?.Normalize(nameOrPath);
             if (norm != null && (File.Exists(norm) || Directory.Exists(norm))) return norm;
-            var lnk = scanStartMenu ? AppTools.FindStartMenuShortcut(nameOrPath) : AppTools.FindStartMenuShortcutCached(nameOrPath);
-            return lnk ?? nameOrPath;   // 없으면 PATH/ShellExecute에 맡긴다
+            var lnk = findShortcut(nameOrPath);
+            if (lnk != null) return lnk;
+            // 경로처럼 생긴 입력(구분자·확장자)은 유사 매칭 대상이 아니다 — 파일 이름 오타를 앱으로 바꿔치기하지 않는다.
+            if (nameOrPath.IndexOfAny(new[] { '\\', '/', ':' }) >= 0 || Path.HasExtension(nameOrPath.Trim())) return nameOrPath;
+            // 1단계: 별칭 이름(내장 + 사용자). "워드"와 시작 메뉴의 "Word"가 같은 앱인데 동점으로 되묻는 일이 없게 별칭을 먼저 본다.
+            var aliasNames = new List<string>(Map.Keys);
+            aliasNames.AddRange(UserAliases.Names(sites: false));
+            var winner = AppNameMatch.Best(nameOrPath, aliasNames, out int score, out suggestions);
+            if (winner == null && suggestions.Count > 0) return nameOrPath;          // 별칭끼리 동점·약한 후보 — 되묻는다
+            if (winner == null)
+            {
+                // 2단계: 시작 메뉴 바로가기 이름
+                winner = AppNameMatch.Best(nameOrPath, AppTools.StartMenuNames(scanStartMenu), out score, out suggestions);
+                if (winner == null) return nameOrPath;
+            }
+            if (!AppNameMatch.IsAutoPick(score)) return nameOrPath;
+            if (IsShellHost(winner)) { suggestions = new List<string> { winner }; return nameOrPath; }
+            var target = Resolve(winner);
+            string resolved = target != null ? ResolveAliasExe(target, winner, Native.Win32.FindOnPath, findShortcut) : findShortcut(winner);
+            if (resolved == null || IsShellHost(resolved) || IsScriptFile(resolved)) { suggestions = new List<string> { winner }; return nameOrPath; }
+            pickedName = winner;
+            suggestions = new List<string>();
+            return resolved;
         }
 
         /// <summary>

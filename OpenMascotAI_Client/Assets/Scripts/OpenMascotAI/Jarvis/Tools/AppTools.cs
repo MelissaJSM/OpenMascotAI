@@ -60,11 +60,15 @@ namespace OpenMascotAI.Jarvis.Tools
         public static ToolOutcome Launch(string nameOrPath, string args, JarvisPaths paths, JarvisSettings settings = null)
         {
             if (string.IsNullOrWhiteSpace(nameOrPath)) return ToolOutcome.Failure("missing name_or_path");
-            string target = AppAliases.ResolveTarget(nameOrPath, paths);
+            string target = AppAliases.ResolveTargetEx(nameOrPath, paths, true, out var picked, out var suggestions);
+            // 유사 후보가 여럿이거나 약하면 실행하지 않고 되묻는다(4차 스펙 §3.3) — "코드"가 Code인지 Xcode인지 모델이 확인한다.
+            if (picked == null && suggestions.Count > 0)
+                return ToolOutcome.Failure("ambiguous_app", $"'{nameOrPath}'은(는) 없어요. 혹시: {string.Join(", ", suggestions)}?");
             // 허용 대상 검사 + 셸/스크립트 게이트는 ShellLaunch 한 곳에 있다(open_with·open_path와 같은 규칙).
             // 원문 이름도 함께 넘긴다 — "파워셸"·"Windows PowerShell"은 색인 유무에 따라 해석 결과가 달라질 수 있어
             // 해석된 경로만 보면 게이트에 구멍이 남는다(위험 판정도 raw·resolved를 둘 다 본다).
-            return ShellLaunch.OpenResolved(target, nameOrPath, args, settings, $"launched: {target}");
+            var ok = $"launched: {target}" + (picked != null ? $" ('{nameOrPath}'을(를) {picked}(으)로 알아들었어요)" : "");
+            return ShellLaunch.OpenResolved(target, picked ?? nameOrPath, args, settings, ok);
         }
 
         static readonly string[] StartMenuRoots =
@@ -86,6 +90,22 @@ namespace OpenMascotAI.Jarvis.Tools
         /// <summary>시작 메뉴에서 바로가기 찾기 — 색인이 없으면 여기서 만든다(느릴 수 있으니 실행 경로에서만).</summary>
         public static string FindStartMenuShortcut(string name)
             => Lookup(name, EnsureIndex(true));
+
+        /// <summary>시작 메뉴 바로가기 표시 이름 목록(유사 매칭 후보). build=false면 준비된 색인만(위험 판정 경로).</summary>
+        public static List<string> StartMenuNames(bool build)
+        {
+            var index = EnsureIndex(build);
+            var names = new List<string>();
+            if (index == null) return names;
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var list in index)
+                foreach (var kv in list)
+                {
+                    var display = Path.GetFileNameWithoutExtension(kv.Value);
+                    if (!string.IsNullOrEmpty(display) && seen.Add(display)) names.Add(display);
+                }
+            return names;
+        }
 
         /// <summary>이미 만들어 둔 색인으로만 찾는다 — 없으면 백그라운드 준비만 시키고 null(위험 판정 전용).</summary>
         public static string FindStartMenuShortcutCached(string name)
@@ -154,8 +174,15 @@ namespace OpenMascotAI.Jarvis.Tools
         static int SelfPid { get { try { return Process.GetCurrentProcess().Id; } catch { return 0; } } }
 
         /// <summary>close_app·kill_process가 마스코트 자신을 끄지 못하도록 자기 프로세스는 결과에서 제외한다.</summary>
-        public static IEnumerable<Process> FindProcesses(string name)
+        public static IEnumerable<Process> FindProcesses(string name) => FindProcesses(name, out _, out _);
+
+        /// <summary>
+        /// 이름 → 프로세스: 정확한 프로세스 이름 → 창 제목 포함(byTitle=true) → 실행 중 프로세스 이름에 유사 매칭(picked에 채택 이름).
+        /// 창 제목 폴백은 "카카오톡" 창처럼 프로세스 이름이 다른 앱을 잡지만, 브라우저는 탭 제목까지 잡히므로 Close가 따로 가드한다.
+        /// </summary>
+        public static IEnumerable<Process> FindProcesses(string name, out bool byTitle, out string picked)
         {
+            byTitle = false; picked = null;
             var pn = AppAliases.ProcessNameFor(name);
             if (string.IsNullOrEmpty(pn)) return Enumerable.Empty<Process>();
             Process[] all; try { all = Process.GetProcesses(); } catch { return Enumerable.Empty<Process>(); }
@@ -165,10 +192,43 @@ namespace OpenMascotAI.Jarvis.Tools
             var exact = all.Where(p => p.Id != self && string.Equals(SafeName(p), pn, StringComparison.OrdinalIgnoreCase)).ToList();
             if (exact.Count > 0) { DisposeExcept(all, exact); return exact; }
             // 창 제목으로도 찾는다("카카오톡" 창 등)
-            var byTitle = new HashSet<int>(Win32.ListWindows(pid => "").Where(w => w.Title.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0).Select(w => w.Pid));
-            var hits = all.Where(p => p.Id != self && byTitle.Contains(p.Id)).ToList();
+            var titled = new HashSet<int>(Win32.ListWindows(pid => "").Where(w => w.Title.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0).Select(w => w.Pid));
+            var hits = all.Where(p => p.Id != self && titled.Contains(p.Id)).ToList();
+            if (hits.Count > 0) { byTitle = true; DisposeExcept(all, hits); return hits; }
+            // 유사 매칭 — "디스코드"·"위드"처럼 발음만 같은 이름(4차 스펙 §3.3). 유일한 강한 후보만.
+            var names = all.Where(p => p.Id != self).Select(SafeName).Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var chosen = PickProcessName(name, names);
+            if (chosen != null)
+            {
+                picked = chosen;
+                var fuzzy = all.Where(p => p.Id != self && string.Equals(SafeName(p), chosen, StringComparison.OrdinalIgnoreCase)).ToList();
+                DisposeExcept(all, fuzzy);
+                return fuzzy;
+            }
             DisposeExcept(all, hits);
             return hits;
+        }
+
+        /// <summary>실행 중 프로세스 이름 중 질의와 발음 뼈대가 같은 유일 후보(순수 — 테스트 대상). 별칭 표를 거친 이름도 함께 본다.</summary>
+        public static string PickProcessName(string query, IEnumerable<string> processNames)
+        {
+            var winner = AppNameMatch.Best(query, processNames, out int score, out _);
+            if (winner != null && AppNameMatch.IsAutoPick(score) && !AppAliases.IsShellHost(winner)) return winner;
+            return null;
+        }
+
+        /// <summary>
+        /// close_app이 창 제목 폴백으로 브라우저를 잡았고 입력이 브라우저 이름이 아니면(예: "치지직") 탭을 의미한 것이다 —
+        /// 통째로 닫지 않고 탭 도구를 안내한다(4차 스펙 §2.2). 안내 문구를 돌려주고, 해당 없으면 null(순수 — 테스트 대상).
+        /// </summary>
+        public static string BrowserTabGuard(string name, bool byTitle, IEnumerable<string> processNames)
+        {
+            if (!byTitle || processNames == null) return null;
+            var list = processNames.ToList();
+            if (list.Count == 0 || !list.All(BrowserTools.IsBrowserProcess)) return null;
+            if (BrowserTools.IsBrowserProcess(AppAliases.ProcessNameFor(name))) return null;
+            var browser = list[0];
+            return $"'{name}'은(는) 브라우저 탭이에요 — 탭만 닫으려면 close_browser_tab('{name}'), 브라우저 전체를 닫으려면 close_app('{browser}')";
         }
 
         /// <summary>이미 끝난 프로세스는 이름 조회가 던지므로 빈 문자열로 취급한다(매칭에서 자연히 빠진다).</summary>
@@ -203,8 +263,10 @@ namespace OpenMascotAI.Jarvis.Tools
 
         public static ToolOutcome Close(string name, bool force)
         {
-            var procs = FindProcesses(name).ToList();
+            var procs = FindProcesses(name, out bool byTitle, out string picked).ToList();
             if (procs.Count == 0) return ToolOutcome.Failure("not_running", $"'{name}' 실행 중이 아님");
+            var guard = BrowserTabGuard(name, byTitle, procs.Select(SafeName));
+            if (guard != null) { DisposeAll(procs); return ToolOutcome.Failure("browser_tab", guard); }
             int n = 0;
             try
             {
@@ -220,7 +282,8 @@ namespace OpenMascotAI.Jarvis.Tools
                 }
             }
             finally { DisposeAll(procs); }
-            return n > 0 ? ToolOutcome.Success($"{(force ? "killed" : "closed")}: {name} ({n})") : ToolOutcome.Failure("no_window", "닫을 창이 없어요(백그라운드 프로세스) — force=true로 종료 가능");
+            var pickedNote = picked != null ? $" ('{name}'을(를) {picked}(으)로 알아들었어요)" : "";
+            return n > 0 ? ToolOutcome.Success($"{(force ? "killed" : "closed")}: {name} ({n}){pickedNote}") : ToolOutcome.Failure("no_window", "닫을 창이 없어요(백그라운드 프로세스) — force=true로 종료 가능");
         }
 
         public static ToolOutcome Kill(string nameOrPid)

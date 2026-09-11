@@ -39,8 +39,17 @@ namespace OpenMascotAI.Jarvis.Tools
                 return $"{action}: {w.Title}";
             })));
 
-            yield return new LambdaTool("close_window", JarvisCategories.Window,
-                (a, h, ct) => Task.FromResult(With(a.GetString("title"), w => { Win32.PostMessage(w.Handle, Win32.WM_CLOSE, IntPtr.Zero, IntPtr.Zero); return "closed: " + w.Title; })));
+            yield return new LambdaTool("close_window", JarvisCategories.Window, (a, h, ct) =>
+            {
+                var title = a.GetString("title");
+                var w = WindowQuery.Match(WindowQuery.Live(), title);
+                if (w == null) return Task.FromResult(ToolOutcome.Failure("window_not_found", $"'{title}' 창을 못 찾았어요 — list_windows로 확인"));
+                // 브라우저 창을 탭 제목("치지직")으로 잡았으면 통째로 닫지 않는다(4차 스펙 §2.2).
+                if (IsBrowserTabQuery(w.Process, title))
+                    return Task.FromResult(ToolOutcome.Failure("browser_tab", $"'{title}'은(는) 브라우저 탭이에요 — 탭만 닫으려면 close_browser_tab('{title}'), 창 전체는 close_window('{w.Process}')"));
+                try { Win32.PostMessage(w.Handle, Win32.WM_CLOSE, IntPtr.Zero, IntPtr.Zero); return Task.FromResult(ToolOutcome.Success("closed: " + w.Title)); }
+                catch (Exception e) { return Task.FromResult(ToolOutcome.Failure("window_op_failed", e.Message)); }
+            });
 
             yield return new LambdaTool("set_always_on_top", JarvisCategories.Window, (a, h, ct) => Task.FromResult(With(a.GetString("title"), w =>
             {
@@ -75,6 +84,16 @@ namespace OpenMascotAI.Jarvis.Tools
                 }
                 return Task.FromResult(ToolOutcome.Success($"placed {placed}/{titles.Count}"));
             });
+        }
+
+        /// <summary>창 프로세스가 브라우저인데 질의가 브라우저 이름(별칭·프로세스 이름 포함)이 아니면 탭을 뜻한 것이다(순수 — 테스트 대상).</summary>
+        public static bool IsBrowserTabQuery(string windowProcess, string title)
+        {
+            if (!BrowserTools.IsBrowserProcess(windowProcess) || string.IsNullOrWhiteSpace(title)) return false;
+            var q = title.Trim();
+            if (BrowserTools.IsBrowserProcess(AppAliases.ProcessNameFor(q))) return false;
+            if (windowProcess.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0) return false;
+            return true;
         }
 
         static ToolOutcome With(string title, Func<Win32.WindowInfo, string> act)
