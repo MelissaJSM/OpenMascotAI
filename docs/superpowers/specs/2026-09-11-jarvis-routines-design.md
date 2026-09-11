@@ -122,7 +122,7 @@ routine(action: save|run|list|delete, name?, steps?, last_n?)
 
 ## 9. 구현 결과 (2026-09-11)
 - 브랜치 `feature/jarvis-routines`(계획 `docs/superpowers/plans/2026-09-11-jarvis-routines.md`).
-- 서버 pytest 2,387 통과(1 skipped) / 클라 EditMode 1,779/1,780(리뷰 반영 뒤 재실행; 기존 서드파티 `OrtUnityEnvTest` 1건 제외, 1차 뒤 1,753 → 신규 26건) / PlayerBuild.Win64 OK.
+- 서버 pytest 2,386 통과(1 skipped) / 클라 EditMode 1,779/1,780(리뷰 반영 뒤 재실행; 기존 서드파티 `OrtUnityEnvTest` 1건 제외, 1차 뒤 1,753 → 신규 26건) / PlayerBuild.Win64 OK.
 - 카탈로그 93(클라 91). 도구 토큰 휴리스틱 전체 ON 8,573(상한 8,600 안), 기본 설정 8,382 → 슬롯 13,312에서 히스토리 예산 3,451(가드 3,000 복귀).
 - 슬롯 컨텍스트 13,312: DDL 기본·마이그레이션 2(12288→13312, 10240 사용자는 1·2 연쇄)·config.json 이관 경로·`-c 26624`.
 - 남은 것 = §7 수동 실측 8항목, 3차(브라우저 URL·출력 장치·확인 기억하기), LoRA 배터리 신규 그룹.
