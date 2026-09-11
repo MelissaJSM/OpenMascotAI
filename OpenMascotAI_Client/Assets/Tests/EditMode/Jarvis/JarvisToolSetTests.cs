@@ -13,7 +13,7 @@ namespace OpenMascotAI.Jarvis.Tests
     public class JarvisToolSetTests
     {
         /// <summary>서버 카탈로그(Core/ai/jarvis_tools.py)와 맞춰 둔 도구 개수.</summary>
-        const int ExpectedToolCount = 93;
+        const int ExpectedToolCount = 94;
 
         static List<IJarvisTool> All()
         {
@@ -32,6 +32,7 @@ namespace OpenMascotAI.Jarvis.Tests
             Assert.AreEqual(JarvisCategories.Self, all.Find(t => t.Name == "routine")?.Category, "routine");
             Assert.AreEqual(JarvisCategories.Web, all.Find(t => t.Name == "get_browser_url")?.Category, "get_browser_url");
             Assert.AreEqual(JarvisCategories.System, all.Find(t => t.Name == "set_audio_output")?.Category, "set_audio_output");
+            Assert.AreEqual(JarvisCategories.Window, all.Find(t => t.Name == "close_browser_tab")?.Category, "close_browser_tab");
         }
 
         /// <summary>

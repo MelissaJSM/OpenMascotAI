@@ -63,13 +63,16 @@ namespace OpenMascotAI.Jarvis
         public int max_calls, tool_timeout, confirm_wait;
         /// <summary>저장된 루틴 이름 — 서버가 routine 도구 설명 끝에 "Saved: …"로 붙여 모델이 이름을 알게 한다(2026-09-11 배터리).</summary>
         public string[] routines;
+        /// <summary>사용자 별칭 이름(앱 경로 대상 / URL 대상) — launch_app·open_site 설명 끝에 "Known: …"(4차 스펙 §4).</summary>
+        public string[] app_aliases, site_aliases;
 
-        public static JarvisChatPayload From(JarvisSettings s, string[] routineNames = null)
+        public static JarvisChatPayload From(JarvisSettings s, string[] routineNames = null, string[] appAliases = null, string[] siteAliases = null)
         {
             if (s == null) return new JarvisChatPayload { enabled = false };
             return new JarvisChatPayload
             {
                 routines = routineNames ?? new string[0],
+                app_aliases = appAliases ?? new string[0], site_aliases = siteAliases ?? new string[0],
                 enabled = s.enabled,
                 confirm_master = s.confirmMaster, confirm_powershell = s.confirmPowershell, confirm_power = s.confirmPower,
                 confirm_recycle = s.confirmRecycle, confirm_force_kill = s.confirmForceKill, confirm_file_overwrite = s.confirmFileOverwrite,

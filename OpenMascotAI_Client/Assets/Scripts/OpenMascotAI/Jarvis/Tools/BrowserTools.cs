@@ -60,6 +60,41 @@ namespace OpenMascotAI.Jarvis.Tools
                  + "Write-Output $edit.GetCurrentPattern($vpid).Current.Value";
         }
 
+        /// <summary>
+        /// 탭 닫기 PowerShell(4차 스펙 §2.1). 창의 첫 Tab(탭 스트립)을 FindFirst로 찾고 그 자식 TabItem만 훑는다(문서 트리 비용 없음).
+        /// title이 비면 "tab: 이름" 줄만 출력(종료 0). 제목에 title이 든 첫 탭을 선택(SelectionItemPattern)한 뒤 자식 닫기 Button을
+        /// Invoke → "closed: 이름". 탭 스트립 없음=3, 맞는 탭 없음=4(목록 출력), 닫기 버튼 없음=5(선택은 된 상태).
+        /// </summary>
+        public static string TabScript(long hwnd, string title)
+        {
+            var needle = (title ?? "").Trim().Replace("'", "''");
+            return "Add-Type -AssemblyName UIAutomationClient; Add-Type -AssemblyName UIAutomationTypes; "
+                 + "$ae = [System.Windows.Automation.AutomationElement]; $ct = [System.Windows.Automation.ControlType]; "
+                 + "$el = $ae::FromHandle([IntPtr]" + hwnd.ToString(CultureInfo.InvariantCulture) + "); "
+                 + "$strip = $el.FindFirst([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition($ae::ControlTypeProperty, $ct::Tab))); "
+                 + "if ($strip -eq $null) { exit 3 }; "
+                 + "$tabs = $strip.FindAll([System.Windows.Automation.TreeScope]::Children, (New-Object System.Windows.Automation.PropertyCondition($ae::ControlTypeProperty, $ct::TabItem))); "
+                 + "$needle = '" + needle + "'; $pick = $null; "
+                 + "foreach ($t in $tabs) { $n = $t.Current.Name; if ($needle.Length -gt 0 -and $pick -eq $null -and $n.IndexOf($needle, [StringComparison]::OrdinalIgnoreCase) -ge 0) { $pick = $t }; Write-Output ('tab: ' + $n) }; "
+                 + "if ($needle.Length -eq 0) { exit 0 }; if ($pick -eq $null) { exit 4 }; "
+                 + "$pick.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select(); Start-Sleep -Milliseconds 150; "
+                 + "$btn = $pick.FindFirst([System.Windows.Automation.TreeScope]::Children, (New-Object System.Windows.Automation.PropertyCondition($ae::ControlTypeProperty, $ct::Button))); "
+                 + "if ($btn -eq $null) { exit 5 }; "
+                 + "$btn.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Write-Output ('closed: ' + $pick.Current.Name)";
+        }
+
+        /// <summary>탭 스크립트 출력 파싱 — "tab: …" 줄들과 "closed: …" 한 줄.</summary>
+        public static void ParseTabOutput(string stdout, out List<string> tabs, out string closed)
+        {
+            tabs = new List<string>(); closed = null;
+            foreach (var raw in (stdout ?? "").Split('\n'))
+            {
+                var line = raw.Trim('\r', ' ', '\t');
+                if (line.StartsWith("tab: ", StringComparison.Ordinal)) tabs.Add(line.Substring(5));
+                else if (line.StartsWith("closed: ", StringComparison.Ordinal)) closed = line.Substring(8);
+            }
+        }
+
         /// <summary>PowerShell 출력의 첫 비어 있지 않은 줄(없으면 null).</summary>
         public static string ParseOutput(string stdout)
         {
@@ -96,6 +131,33 @@ namespace OpenMascotAI.Jarvis.Tools
                                                             + (r.Stderr.Length > 0 ? " (" + Trim(r.Stderr, 120) + ")" : ""));
                 return ToolOutcome.Success($"url: {url}\ntitle: {win.Title}\nbrowser: {win.Process}");
             }, ct));
+
+            // 탭 하나만 닫기 — close_app/close_window가 브라우저 통째를 닫는 대신 안내하는 도구(4차 스펙 §2).
+            yield return new LambdaTool("close_browser_tab", JarvisCategories.Window,
+                (a, h, ct) => Task.Run(() => CloseTab(a.GetString("title"), ct), ct));
+        }
+
+        static ToolOutcome CloseTab(string title, System.Threading.CancellationToken ct)
+        {
+            Win32.WindowInfo win;
+            try { win = PickBrowserWindow(WindowQuery.Live(), Win32.GetForegroundWindow()); }
+            catch (Exception e) { return ToolOutcome.Failure("window_query_failed", e.Message); }
+            if (win == null) return ToolOutcome.Failure("not_found", "열려 있는 브라우저 창이 없어요");
+            var r = PsRunner.Run(TabScript(win.Handle.ToInt64(), title), 15, ct);
+            if (r.Canceled) return ToolOutcome.Failure("cancelled");
+            ParseTabOutput(r.Stdout, out var tabs, out var closed);
+            var list = tabs.Count == 0 ? "(없음)" : string.Join("\n", tabs.ConvertAll(t => "- " + t));
+            if (string.IsNullOrWhiteSpace(title))
+                return r.ExitCode == 0 ? ToolOutcome.Success($"{win.Process} 탭 {tabs.Count}개:\n{list}")
+                                       : ToolOutcome.Failure("not_found", "탭 목록을 읽지 못했어요" + (r.Stderr.Length > 0 ? " (" + Trim(r.Stderr, 120) + ")" : ""));
+            switch (r.ExitCode)
+            {
+                case 0 when closed != null: return ToolOutcome.Success($"탭을 닫았어요: {closed} (실수면 Ctrl+Shift+T로 되살릴 수 있어요)");
+                case 3: return ToolOutcome.Failure("not_found", $"{win.Process} 창에서 탭 목록을 찾지 못했어요");
+                case 4: return ToolOutcome.Failure("tab_not_found", $"'{title}' 탭이 없어요 — 열린 탭:\n{list}");
+                case 5: return ToolOutcome.Failure("tab_close_failed", $"'{title}' 탭을 골랐지만 닫기 버튼을 못 찾았어요 — Ctrl+W로 닫아 주세요");
+                default: return ToolOutcome.Failure("tab_close_failed", "탭을 닫지 못했어요" + (r.Stderr.Length > 0 ? " (" + Trim(r.Stderr, 120) + ")" : ""));
+            }
         }
 
         static string Trim(string s, int n) => string.IsNullOrEmpty(s) ? "" : (s.Length <= n ? s : s.Substring(0, n) + "…");

@@ -35,6 +35,13 @@ namespace OpenMascotAI.JarvisHost
         /// <summary>"다시 묻지 않기"로 기억한 허용(DataDir/confirm_allow.json) — 디스패처가 확인 생략·추가에 쓰고, 설정 탭이 건수·지우기를 보인다.</summary>
         public JarvisConfirmAllow ConfirmAllow { get; private set; }
         OpenMascotAI.Jarvis.Tools.RoutineStore _routines;
+        /// <summary>사용자 별칭 이름(chat 페이로드용) — sites=true면 URL 별칭, false면 앱 별칭.</summary>
+        public string[] AliasNames(bool sites)
+        {
+            try { return OpenMascotAI.Jarvis.Tools.UserAliases.Names(sites).ToArray(); }
+            catch (Exception) { return new string[0]; }
+        }
+
         /// <summary>저장된 루틴 이름(chat 페이로드용) — 저장소가 아직 없으면 빈 배열.</summary>
         public string[] RoutineNames
         {
