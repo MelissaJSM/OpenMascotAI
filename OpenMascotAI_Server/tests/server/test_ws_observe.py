@@ -373,6 +373,36 @@ def test_speak_history_carries_recent_utterances(observe_env, monkeypatch):
     assert seen[1]["recent_conversation"] == [{"role": "assistant", "content": "예전에 한 말"}]
 
 
+def test_speak_call_gets_memory_block(observe_env, monkeypatch):
+    """발화 호출에 장기 기억 블록이 들어간다(스펙 2026-09-11 observe-memory §3-3)."""
+    seen = []
+    _two_stage_llm(monkeypatch, seen=seen)
+    monkeypatch.setattr(handlers.observe, "_fetch_speak_memory_block", lambda: "[기억하고 있는 사실]\n- 솔로")
+    _run(FakeWebSocket(), {"image_id": observe_env.image_id, "process": "Code", "title": "a"})
+    assert seen[0].get("memory_block", "") == ""           # 관찰(비전) 호출에는 넣지 않는다
+    assert seen[1]["memory_block"] == "[기억하고 있는 사실]\n- 솔로"
+
+
+def test_memory_lookup_failure_falls_back_to_empty(observe_env, monkeypatch):
+    seen = []
+    _two_stage_llm(monkeypatch, seen=seen)
+
+    def boom(db, tokenizer):
+        raise RuntimeError("db down")
+    monkeypatch.setattr(handlers.observe.memory, "fetch_background_memory_block", boom)
+    ws = FakeWebSocket()
+    _run(ws, {"image_id": observe_env.image_id, "process": "Code", "title": "a"})
+    assert seen[1]["memory_block"] == ""
+    assert any(f.get("op") == "observe_result" for f in ws.sent)
+
+
+def test_fetch_speak_memory_block_reads_real_db(monkeypatch):
+    from Core.db.sql import DatabaseManager
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", True)
+    DatabaseManager().insert_fact("사용자는 연애 중이 아니다", "relationship")
+    assert "사용자는 연애 중이 아니다" in handlers.observe._fetch_speak_memory_block()
+
+
 def test_low_confidence_subject_is_unknown_in_timeline(observe_env, monkeypatch):
     _two_stage_llm(monkeypatch, observe=_obs_json(subject="추측", confidence="low"))
     state = _fresh_state()

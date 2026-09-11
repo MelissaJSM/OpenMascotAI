@@ -20,6 +20,7 @@ from datetime import datetime
 
 from fastapi import WebSocket
 
+import Core.ai.llm_handler as llm_handler
 import Core.ai.memory as memory
 import Core.runtime.server_config as server_config
 from Core.ai import usage_ledger
@@ -30,6 +31,7 @@ from Core.ai.llm_prompts import (SPEAK_LEVELS, SPEAK_PASS, SPEAK_GRAMMAR, PASS_L
                                  _build_observe_speak_messages)
 from Core.ai.sentence_splitter import SENTENCE_ENDERS
 from Core.ai.tts_client import text_to_speech
+from Core.db.sql import DatabaseManager
 from Core.server.audio_store import TEMP_IMAGE_PATH, store_wav
 from Core.server.connection import client_states
 from Core.server.frame_gate import compute_dhash
@@ -86,6 +88,18 @@ def _speak_level(data: dict) -> str:
     raw = data.get("speak_level")
     level = str(raw).strip().lower() if isinstance(raw, str) else ""
     return level if level in SPEAK_LEVELS else _DEFAULT_SPEAK_LEVEL
+
+
+def _fetch_speak_memory_block() -> str:
+    """발화 호출용 장기 기억 블록(스펙 2026-09-11 observe-memory §3-3). 동기 — 호출자가 스레드로 넘긴다.
+
+    DatabaseManager 메서드는 호출마다 연결을 열고 닫으므로 따로 닫지 않는다. 조회 실패는 경고 뒤 "" —
+    기억 때문에 발화가 막히면 안 된다."""
+    try:
+        return memory.fetch_background_memory_block(DatabaseManager(), llm_handler.GLOBAL_TOKENIZER)
+    except Exception as e:
+        logger.warning(f"⚠️ Observe 기억 블록 조회 실패(기억 없이 진행): {e}")
+        return ""
 
 
 def _since_text(seconds: float) -> str:
@@ -401,12 +415,15 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
             f"[현재 시간]\n{now_str}"
         )
         history = [{"role": "assistant", "content": u} for u in state["recent_utterances"]]
+        # 장기 기억(메모+사실) — 채팅에서 이미 답한 것을 되묻지 않게(스펙 2026-09-11 observe-memory §3-3).
+        # 게이트를 통과한 발화 직전에만 조회한다(시간당 최대 8회).
+        memory_block = await asyncio.to_thread(_fetch_speak_memory_block)
 
         def run_speak():
             return generate_llm_response(
                 user_input=speak_input, recent_conversation=history,
                 inputType=InputTypeValue.OBSERVE_SPEAK, emotion="", image_paths=None, cancel=cancel_ev,
-                speak_level=level)
+                speak_level=level, memory_block=memory_block)
 
         stats["asked"] += 1
         speak_started = time.perf_counter()
@@ -416,7 +433,7 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
         if streaming:
             # [발화 스트리밍] 평문 조각 → 문장 방출 → chat_end. 결과 프레임(observe_result)은 방출 0건일 때만(§3-6).
             gen = stream_plain_response(
-                _build_observe_speak_messages(speak_input, history, level=level),
+                _build_observe_speak_messages(speak_input, history, level=level, memory_block=memory_block),
                 id_slot=SLOT_OBSERVE, max_response_tokens=server_config.LLM.OBSERVE_SPEAK_MAX_TOKENS,
                 cancel=cancel_ev, grammar=SPEAK_GRAMMAR)
             outcome = await stream_plain_turn(

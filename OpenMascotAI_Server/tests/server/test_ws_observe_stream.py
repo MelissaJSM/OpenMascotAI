@@ -290,3 +290,11 @@ def test_empty_stream_declines(env):
     _run(ws, env)              # pieces 비어 있음 → 방출 0·정상 종료
     res = ws.frames("observe_result")[0]
     assert res["reason"] == "declined" and env.state["speak_stats"]["declined"] == 1
+
+
+def test_streaming_speak_prompt_has_memory_block(env, monkeypatch):
+    """스트리밍 발화 프롬프트에도 장기 기억이 들어간다(스펙 2026-09-11 observe-memory §3-3)."""
+    monkeypatch.setattr(handlers.observe, "_fetch_speak_memory_block", lambda: "[기억하고 있는 사실]\n- 솔로")
+    env.pieces.extend(["오, 코드 짜시네요!"])
+    _run(FakeWebSocket(), env)
+    assert "- 솔로" in env.speak["messages"][0]["content"]
