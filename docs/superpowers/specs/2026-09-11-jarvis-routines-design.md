@@ -52,7 +52,7 @@ routine(action: save|run|list|delete, name?, steps?, last_n?)
 - `HandleCore` = 검사(카테고리·위험·확인) + `ExecuteAsync(tool, args, ct, record)`. `ExecuteAsync`가 타임아웃·메인스레드·undo 저널 push·최근 기록을 맡는다.
 - 공개 `RunStepAsync(string toolName, ToolArgs args, CancellationToken ct)`: 카테고리 허용 검사 + `ExecuteAsync(record:false)`. 확인은 하지 않는다(러너가 이미 받았다).
 - 공개 `StepNeedsConfirm(IJarvisTool tool, ToolArgs args, out string group)`: `tool.RiskGroup(args)`(실패 시 `"unknown"`) → `JarvisRiskPolicy.ShouldConfirm("safe", group, settings)`.
-- 타임아웃: `ToolBase`에 `virtual int TimeoutSteps(ToolArgs) => 1`. 디스패처는 `timeoutMs × TimeoutSteps`. `LambdaTool`은 생성자 선택 인자 `timeoutSteps`로 받는다. `routine run`은 찾은 루틴의 단계 수(못 찾으면 1).
+- 타임아웃: `ToolBase`에 `virtual int TimeoutSteps(ToolArgs) => 1`. 디스패처는 `timeoutMs × TimeoutSteps`. `LambdaTool`은 생성자 선택 인자 `timeoutSteps`로 받는다. `routine run`은 찾은 루틴의 단계 수(못 찾으면 1). 추가로 `ToolBase.ConfirmsInside(args)`가 true인 도구(`routine run`)는 실행 도중 스스로 패널을 띄우므로 디스패처가 `confirmWaitSec + 5초`를 예산에 더한다(서버 대기와 같은 식; 리뷰 #1).
 - 확인 패널 Detail: `ToolBase.virtual string ConfirmDetail(ToolArgs) => null`(LambdaTool 선택 인자). 디스패처는 shell 카테고리면 스크립트, 아니면 `tool.ConfirmDetail(args)`. `routine save`는 단계 목록을 Detail로 준다.
 - 생성자에 `JarvisRecentCalls recent = null` 추가.
 
@@ -62,8 +62,8 @@ routine(action: save|run|list|delete, name?, steps?, last_n?)
 `run` 순서:
 1. `Find(name)` — 없으면 `Failure("not_found", "'{q}' 루틴이 없어요")`, 둘 이상이면 `Failure("ambiguous", "…중 어느 것인가요?")`.
 2. 단계마다 레지스트리 조회. 없는 도구·허용 안 된 카테고리는 실행 단계에서 실패로 보고(미리 막지 않는다 — 나머지는 돌아야 한다).
-3. 위험 사전 판정: `StepNeedsConfirm` 하나라도 true면 `host.ConfirmAsync` **한 번**: `Message = "'출근 모드' 루틴 5단계 중 2단계가 확인이 필요해요. 전부 실행할까요?"`, `Detail = "1. launch_app(name_or_path=chrome)\n⚠ 2. run_powershell(script=…)\n…"`(⚠ = 확인 대상, `JarvisDispatcher.Summarize`로 인자 요약), `WaitSec = 설정`. 거부 → `denied_by_user` / 시간 초과 → `confirm_timeout`, **아무 단계도 실행하지 않는다**.
-4. 단계 실행: `RunStepAsync` 순서대로, 실패해도 계속. 각 단계 뒤 `host.Log($"[JARVIS]   ├ {i}. {tool}({summary}) → ok|err:…")`. `ct` 취소는 즉시 중단(예외 전파 → superseded).
+3. 위험 사전 판정(꺼진 카테고리·금지 도구 단계는 확인 대상에서 빼고 "(꺼짐)" 표시): `StepNeedsConfirm` 하나라도 true면 `host.ConfirmAsync` **한 번**: `Message = "'출근 모드' 루틴 5단계 중 2단계가 확인이 필요해요. 전부 실행할까요?"`, `Detail = "1. launch_app(name_or_path=chrome)\n⚠ 2. run_powershell(script=…)\n…"`(⚠ = 확인 대상, `JarvisDispatcher.Summarize`로 인자 요약; **셸 단계는 요약 아래에 스크립트 전문을 붙인다** — 직접 호출과 같은 정보량, 리뷰 #3), `WaitSec = 설정`. 거부 → `denied_by_user` / 시간 초과 → `confirm_timeout`, **아무 단계도 실행하지 않는다**.
+4. 단계 실행: 금지 도구(self·screen·없는 도구)는 실행하지 않고 실패로 보고(손으로 고친 파일의 루틴 재귀 방지), 나머지는 `RunStepAsync` 순서대로, 실패해도 계속. 단계 로그 줄은 `showInLog` 설정을 따른다. 각 단계 뒤 `host.Log($"[JARVIS]   ├ {i}. {tool}({summary}) → ok|err:…")`. `ct` 취소는 즉시 중단(예외 전파 → superseded).
 5. 결과: `"'출근 모드' 5단계 중 4 성공\n1. launch_app(chrome) → ok\n2. …"`. 하나라도 성공이면 `Success`, 전부 실패면 `Failure("routine_failed", 같은 보고)`.
 
 `save`:
@@ -84,7 +84,7 @@ routine(action: save|run|list|delete, name?, steps?, last_n?)
 - `server_config.LLM.CONTEXT` 기본 13312(두 곳).
 - `server_args.py` 주석: -np 2 → 약 25.9GB 추정(1024토큰당 0.2GB).
 - 테스트: `test_sql_register`(기본값·마이그레이션 12288→13312·10240→13312 연쇄), `test_server_config`(CONTEXT 13312, 히스토리 예산 가드 **3,000 복귀**), `test_supervisor_launch_ctx`(-c 26624), `test_server_args`(`llm_total_context(13312) == 26624`), `test_server_config_api_mode`는 값만 바꿔도 되나 12288 리터럴이 의미상 "슬롯 값"이면 유지 가능 — 실패하는 것만 고친다.
-- 웹 UI 설정 페이지에 12288 하드코딩이 있으면 함께 갱신(구현 때 grep).
+- 웹 UI `Ui/web/js/tabs/llm.js`의 CONTEXT `def`도 13312(원래대로 버튼이 옛 값을 되살리지 않게).
 
 ## 7. 테스트
 
@@ -126,3 +126,4 @@ routine(action: save|run|list|delete, name?, steps?, last_n?)
 - 카탈로그 93(클라 91). 도구 토큰 휴리스틱 전체 ON 8,573(상한 8,600 안), 기본 설정 8,382 → 슬롯 13,312에서 히스토리 예산 3,451(가드 3,000 복귀).
 - 슬롯 컨텍스트 13,312: DDL 기본·마이그레이션 2(12288→13312, 10240 사용자는 1·2 연쇄)·config.json 이관 경로·`-c 26624`.
 - 남은 것 = §7 수동 실측 8항목, 3차(브라우저 URL·출력 장치·확인 기억하기), LoRA 배터리 신규 그룹.
+- **최종 리뷰 반영(Important 3건 전부 + Minor 5건)**: 루틴 확인 대기를 타임아웃 예산에 포함(`ConfirmsInside`), 웹 UI CONTEXT 기본값 13312, 셸 단계 스크립트 전문 표시, 실행 시 금지 도구 재검사, 꺼진 카테고리 "(꺼짐)"·확인 제외, 단계 로그 `showInLog` 준수, 저장 경계 깊은 복사(JSON 왕복), 서버 대기 특례를 `run`에만, 주석 갱신. 미반영 Minor = undo한 작업이 최근 기록에 남는 것(후속 결정), 10단계 루틴은 `undo_last(5)` 두 번.

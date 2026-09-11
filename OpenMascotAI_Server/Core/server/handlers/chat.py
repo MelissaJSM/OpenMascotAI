@@ -547,11 +547,13 @@ async def _run_server_tool(websocket: WebSocket, call, jarvis: dict, tool_timeou
         return {"ok": False, "error": "fetch_failed"}
 
 
-def _client_tool_wait(name: str, risk: str, tool_timeout: float, confirm_wait: float) -> float:
+def _client_tool_wait(name: str, risk: str, tool_timeout: float, confirm_wait: float,
+                      args: dict = None) -> float:
     """클라 tool_result를 기다리는 시간. confirm 등급은 사용자가 확인 팝업을 볼 시간만큼 늘려주고,
-    클라 UI/왕복 지연 여유(_ROUNDTRIP_SLACK_SEC)를 더한다. 루틴(routine)은 클라가 단계를 최대
-    ROUTINE_MAX_STEPS개 순서대로 돌리고 확인도 클라가 스스로 판정하므로 단계 수 배 + 확인 시간을 준다."""
-    if name == "routine":
+    클라 UI/왕복 지연 여유(_ROUNDTRIP_SLACK_SEC)를 더한다. 루틴 실행(routine run)은 클라가 단계를 최대
+    ROUTINE_MAX_STEPS개 순서대로 돌리고 확인도 클라가 스스로 판정하므로 단계 수 배 + 확인 시간을 준다
+    (save/delete는 서버 risk가 confirm이라 기존 식으로 확인 시간이 붙는다)."""
+    if name == "routine" and str((args or {}).get("action") or "").strip().lower() == "run":
         return tool_timeout * jarvis_tools.ROUTINE_MAX_STEPS + confirm_wait + _ROUNDTRIP_SLACK_SEC
     return tool_timeout + (confirm_wait if risk == "confirm" else 0) + _ROUNDTRIP_SLACK_SEC
 
@@ -575,7 +577,7 @@ async def _request_tool_result(websocket: WebSocket, conn_key: str, call, risk: 
         tool_waiter.discard(conn_key, wire_id)
         raise
 
-    timeout = _client_tool_wait(call.name, risk, tool_timeout, confirm_wait)
+    timeout = _client_tool_wait(call.name, risk, tool_timeout, confirm_wait, call.args if isinstance(call.args, dict) else None)
 
     async def _heartbeat():
         # 클라가 확인 팝업·긴 도구 실행 중에도 스트리밍 대기 타이머를 유지하게 한다.

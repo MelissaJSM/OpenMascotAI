@@ -18,13 +18,16 @@ namespace OpenMascotAI.Jarvis.Tests
         public bool ConfirmAnswer = true;
         /// <summary>true면 "대기 시간 초과"를 흉내낸다 — 답은 false지만 ConfirmRequest.TimedOut을 세운다(실제 패널의 카운트다운과 같은 동작).</summary>
         public bool ConfirmTimeout;
+        /// <summary>확인 패널이 열려 있는 시간을 흉내낸다(ms) — 루틴이 확인 대기를 타임아웃 예산에 넣는지 본다.</summary>
+        public int ConfirmDelayMs;
         public int MainCalls;
         public Task<T> RunOnMainAsync<T>(Func<T> fn) { MainCalls++; return Task.FromResult(fn()); }
-        public Task<bool> ConfirmAsync(ConfirmRequest req, CancellationToken ct)
+        public async Task<bool> ConfirmAsync(ConfirmRequest req, CancellationToken ct)
         {
             Confirms.Add(req);
-            if (ConfirmTimeout) { req.TimedOut = true; return Task.FromResult(false); }
-            return Task.FromResult(ConfirmAnswer);
+            if (ConfirmDelayMs > 0) await Task.Delay(ConfirmDelayMs, ct).ConfigureAwait(false);
+            if (ConfirmTimeout) { req.TimedOut = true; return false; }
+            return ConfirmAnswer;
         }
         public void Log(string line) => Logs.Add(line);
         public Task<string> CaptureScreenToImageIdAsync(int monitor, string windowTitle, CancellationToken ct) => Task.FromResult<string>(null);

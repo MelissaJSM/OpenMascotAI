@@ -156,7 +156,13 @@ namespace OpenMascotAI.Jarvis
             int steps = 1;
             try { steps = Math.Max(1, (tool as Tools.ToolBase)?.TimeoutSteps(args) ?? 1); } catch (Exception) { steps = 1; }
             int baseMs = TimeoutOverrideMs > 0 ? TimeoutOverrideMs : Math.Max(1, settings?.toolTimeoutSec ?? 30) * 1000;
-            int timeoutMs = (int)Math.Min(int.MaxValue, (long)baseMs * steps);
+            long budget = (long)baseMs * steps;
+            // 직접 호출은 확인이 이 시계 밖(HandleCore)에서 끝나지만, 스스로 패널을 띄우는 도구(routine run)는
+            // 사용자가 읽는 시간이 예산 안에 든다 — 서버 대기(chat._client_tool_wait)와 같이 확인 시간 + 여유를 더한다.
+            bool confirmsInside = false;
+            try { confirmsInside = (tool as Tools.ToolBase)?.ConfirmsInside(args) ?? false; } catch (Exception) { confirmsInside = false; }
+            if (confirmsInside) budget += ((long)Math.Max(0, settings?.confirmWaitSec ?? 30) + 5) * 1000;
+            int timeoutMs = (int)Math.Min(int.MaxValue, budget);
             var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
             Task<ToolOutcome> run = tool.NeedsMainThread
                 ? _host.RunOnMainAsync(() => tool.RunAsync(args, _host, linked.Token)).Unwrap()

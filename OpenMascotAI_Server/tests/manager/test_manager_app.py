@@ -1582,6 +1582,16 @@ def test_db_migration_hook_keeps_a_deliberate_custom_context(tmp_path, monkeypat
         assert server_config.LLM.CONTEXT == 6144
 
 
+def test_previous_default_config_json_is_lifted_to_13312(tmp_path, monkeypatch):
+    """2026-08-27~09-11 사이 기본값(12,288)이 남은 config.json도 새 기본값(13,312)으로 이관한다."""
+    import Core.db.sql_schema as sql_schema
+    (tmp_path / "config.json").write_text(
+        json.dumps({"CONTEXT": sql_schema.PREV_SLOT_CONTEXT, "CPU_THREADS": 5}), encoding="utf-8")
+    with make_db_client(tmp_path, monkeypatch):
+        assert _db_value(tmp_path, "context_length") == sql_schema.DEFAULT_SLOT_CONTEXT == 13312
+        assert _db_value(tmp_path, "cpu_threads") == 5
+
+
 def test_legacy_config_json_no_longer_pins_the_old_slot_context(tmp_path, monkeypatch):
     """구버전 config.json의 CONTEXT(10,240)가 새 기본값을 다시 덮어쓰면 안 된다
     (파일 값이 DB 값을 이기는 이관 훅의 성질 때문에 별도 처리가 필요하다)."""

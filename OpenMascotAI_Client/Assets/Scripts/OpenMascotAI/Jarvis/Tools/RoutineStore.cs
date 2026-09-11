@@ -50,7 +50,7 @@ namespace OpenMascotAI.Jarvis.Tools
                 if (s == null || string.IsNullOrWhiteSpace(s.Tool)) throw new ArgumentException("도구 이름이 빈 단계가 있어요");
             var r = new Routine { Name = name, Created = now };
             foreach (var s in steps)
-                r.Steps.Add(new RoutineStep { Tool = s.Tool.Trim(), Args = s.Args != null ? new Dictionary<string, object>(s.Args) : new Dictionary<string, object>() });
+                r.Steps.Add(new RoutineStep { Tool = s.Tool.Trim(), Args = JarvisRecentCalls.DeepCopy(s.Args) });   // 중첩 값까지 사본
             lock (_gate)
             {
                 int idx = _routines.FindIndex(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));

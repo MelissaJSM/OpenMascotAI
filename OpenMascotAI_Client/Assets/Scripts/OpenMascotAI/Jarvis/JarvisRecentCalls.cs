@@ -29,7 +29,8 @@ namespace OpenMascotAI.Jarvis
         public void Record(string tool, Dictionary<string, object> args)
         {
             if (string.IsNullOrEmpty(tool)) return;
-            var e = new RecentCall { At = DateTime.Now, Tool = tool, Args = args != null ? new Dictionary<string, object>(args) : new Dictionary<string, object>() };
+            // 깊은 복사(JSON 왕복) — 중첩 배열·딕셔너리가 살아 있는 인자와 공유되면 나중 변형이 기록에 새어 든다.
+            var e = new RecentCall { At = DateTime.Now, Tool = tool, Args = DeepCopy(args) };
             lock (_gate)
             {
                 _entries.Insert(0, e);
@@ -50,5 +51,12 @@ namespace OpenMascotAI.Jarvis
         }
 
         public void Clear() { lock (_gate) _entries.Clear(); }
+
+        public static Dictionary<string, object> DeepCopy(Dictionary<string, object> args)
+        {
+            if (args == null || args.Count == 0) return new Dictionary<string, object>();
+            try { return JarvisJson.Parse(JarvisJson.Write(args)) as Dictionary<string, object> ?? new Dictionary<string, object>(args); }
+            catch (Exception) { return new Dictionary<string, object>(args); }
+        }
     }
 }

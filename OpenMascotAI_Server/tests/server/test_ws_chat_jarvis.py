@@ -351,7 +351,9 @@ def test_client_tool_wait_gives_routine_room_for_all_steps():
     tool_timeout×10 + confirm_wait + 슬랙. 다른 도구는 기존 식 그대로."""
     from Core.ai import jarvis_tools as jt
     slack = chat._ROUNDTRIP_SLACK_SEC
-    assert chat._client_tool_wait("routine", "safe", 30, 20) == 30 * jt.ROUTINE_MAX_STEPS + 20 + slack
+    assert chat._client_tool_wait("routine", "safe", 30, 20, {"action": "run", "name": "x"}) == 30 * jt.ROUTINE_MAX_STEPS + 20 + slack
+    assert chat._client_tool_wait("routine", "confirm", 30, 20, {"action": "save"}) == 30 + 20 + slack, "save/delete는 기존 식"
+    assert chat._client_tool_wait("routine", "safe", 30, 20, {"action": "list"}) == 30 + slack
     assert chat._client_tool_wait("get_volume", "safe", 30, 20) == 30 + slack
     assert chat._client_tool_wait("power", "confirm", 30, 20) == 30 + 20 + slack
 

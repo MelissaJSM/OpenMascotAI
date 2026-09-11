@@ -168,7 +168,72 @@ namespace OpenMascotAI.Jarvis.Tests
             SaveDirect("전멸", ("fail", null), ("nope", null));
             var f = Run(Args("action", "run", "name", "전멸"));
             Assert.IsFalse(f.Ok); Assert.AreEqual("routine_failed", f.Error);
-            StringAssert.Contains("도구가 없어요", f.Output);
+            StringAssert.Contains("없는 도구예요", f.Output, "실행 시에도 없는 도구는 금지 검사에서 걸린다");
+        }
+
+        /// <summary>루틴은 실행 도중 스스로 패널을 띄운다 — 사용자가 패널을 읽는 시간이 도구 타임아웃을 잡아먹으면 안 된다(리뷰 #1).</summary>
+        [Test]
+        public void Run_ConfirmWait_DoesNotEatToolTimeout()
+        {
+            _reg.Register(_routine);
+            SaveDirect("위험", ("danger", null));
+            _d.TimeoutOverrideMs = 100;                 // 단계 1 × 100ms
+            _host.Settings.confirmWaitSec = 1;          // + (1 + 5)s 여유
+            _host.ConfirmDelayMs = 400;                 // 패널이 400ms 열려 있음 — 예산 100ms만이면 timeout
+            var r = Task.Run(() => _d.HandleAsync(new ToolRequestMsg { call_id = "r", name = "routine", args_json = "{\"action\":\"run\",\"name\":\"위험\"}", risk = "safe" }, CancellationToken.None)).GetAwaiter().GetResult();
+            Assert.IsTrue(r.ok, r.error + " " + r.output);
+            CollectionAssert.AreEqual(new[] { "danger" }, _ran);
+        }
+
+        /// <summary>새 채팅 인터럽트로 취소되면 남은 단계는 돌지 않고, 이미 끝난 단계의 undo만 저널에 남는다.</summary>
+        [Test]
+        public void Run_Cancelled_MidRoutine_StopsAndKeepsDoneUndo()
+        {
+            var cts = new CancellationTokenSource();
+            _reg.Register(new FakeTool { Name = "cancel", Category = "app", Run = a => { _ran.Add("cancel"); cts.Cancel(); return ToolOutcome.Success("x"); } });
+            SaveDirect("중단", ("open", "a"), ("cancel", null), ("open", "c"));
+            Assert.Throws<OperationCanceledException>(() =>
+            {
+                try { Task.Run(() => _routine.RunAsync(Args("action", "run", "name", "중단"), _host, cts.Token)).GetAwaiter().GetResult(); }
+                catch (AggregateException e) { throw e.InnerException; }
+            });
+            CollectionAssert.AreEqual(new[] { "open:a", "cancel" }, _ran, "3단계는 돌지 않는다");
+            Assert.AreEqual(1, _undo.Count, "끝난 open의 undo만");
+        }
+
+        /// <summary>꺼진 카테고리·금지 도구 단계는 확인 대상에서 빠지고 "(꺼짐)"으로 표시되며, 실행 단계에서 실패로 보고된다(리뷰 #4·#5).</summary>
+        [Test]
+        public void Run_DisabledCategory_And_ForbiddenStep_NotConfirmed_ReportedFailed()
+        {
+            _reg.Register(new FakeTool { Name = "sh", Category = "shell", Group = JarvisRiskGroups.Powershell });
+            _store.Save("혼합", new List<RoutineStep>
+            {
+                new RoutineStep { Tool = "open", Args = new Dictionary<string, object> { ["x"] = "a" } },
+                new RoutineStep { Tool = "sh" },        // allowShell=false
+                new RoutineStep { Tool = "me" },        // self — 손으로 고친 파일에서만 나올 수 있는 단계
+            }, DateTime.Now);
+            var r = Run(Args("action", "run", "name", "혼합"));
+            Assert.AreEqual(0, _host.Confirms.Count, "꺼진 셸 단계 때문에 패널을 띄우지 않는다");
+            Assert.IsTrue(r.Ok, r.Output);
+            StringAssert.Contains("3단계 중 1 성공", r.Output);
+            StringAssert.Contains("2. sh() → 실패:", r.Output);
+            StringAssert.Contains("루틴에 넣을 수 없어요", r.Output);
+            CollectionAssert.AreEqual(new[] { "open:a" }, _ran);
+        }
+
+        /// <summary>셸 단계가 확인 대상이면 Detail에 스크립트 전문이 붙는다(리뷰 #3).</summary>
+        [Test]
+        public void Run_ShellStep_ShowsFullScriptInDetail()
+        {
+            _host.Settings.allowShell = true;
+            _reg.Register(new FakeTool { Name = "run_powershell", Category = "shell", Group = JarvisRiskGroups.Powershell, Run = a => { _ran.Add("ps"); return ToolOutcome.Success("x"); } });
+            var script = "Get-ChildItem C:\\Users\\me\\Docs -Recurse | Where-Object Length -gt 100MB | Remove-Item -WhatIf";
+            _store.Save("셸", new List<RoutineStep> { new RoutineStep { Tool = "run_powershell", Args = new Dictionary<string, object> { ["script"] = script } } }, DateTime.Now);
+            var r = Run(Args("action", "run", "name", "셸"));
+            Assert.IsTrue(r.Ok, r.Output);
+            Assert.AreEqual(1, _host.Confirms.Count);
+            StringAssert.Contains("⚠ 1. run_powershell(", _host.Confirms[0].Detail);
+            StringAssert.Contains("--- 1. run_powershell ---\n" + script, _host.Confirms[0].Detail);
         }
 
         [Test]

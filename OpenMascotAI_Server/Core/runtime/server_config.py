@@ -89,10 +89,11 @@ class LLM:
     # 시스템 리소스
     CPU_THREADS = 1             # CPU 스레드 수
     # 슬롯당 컨텍스트 길이(cache_size). llama-server의 -c는 여기에 슬롯 수를 곱한 값이다
-    # (Core/LlamaCpp/server_args.llm_total_context). 자비스 도구 카탈로그(88개)가
-    # 프롬프트에서 8천 토큰 가까이 먹기 때문에 10,240에서 12,288로 올렸다(2026-08-27,
-    # 스펙 부록 C.7). DDL DEFAULT(sql_schema.serverSettings.context_length)와 같아야 한다 —
-    # 기존 사용자의 저장값은 sql_schema.VALUE_MIGRATIONS가 1회 상향한다.
+    # (Core/LlamaCpp/server_args.llm_total_context). 자비스 도구 카탈로그가 프롬프트에서
+    # 8천 토큰 넘게 먹기 때문에 10,240 → 12,288(2026-08-27, 스펙 부록 C.7) → 13,312(2026-09-11,
+    # 루틴 스펙 §6: 히스토리 예산 3,000토큰 가드 유지)로 올렸다. DDL DEFAULT
+    # (sql_schema.serverSettings.context_length)·웹 UI llm.js의 def와 같아야 한다 —
+    # 기존 사용자의 저장값은 sql_schema.VALUE_MIGRATIONS가 단계별로 상향한다.
     CONTEXT = 13312
 
     # 프롬프트 템플릿 (DB 또는 config.json에서 로드)

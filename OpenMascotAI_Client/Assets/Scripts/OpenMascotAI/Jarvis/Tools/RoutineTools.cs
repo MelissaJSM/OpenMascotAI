@@ -23,7 +23,9 @@ namespace OpenMascotAI.Jarvis.Tools
                 risk: a => { var act = ActionOf(a); return act == "save" || act == "delete" ? JarvisRiskGroups.AliasRegister : null; },
                 // run은 단계 수만큼 시간이 걸린다 — 디스패처 타임아웃을 단계 수 배로.
                 timeoutSteps: a => ActionOf(a) == "run" ? Math.Max(1, Get(store)?.Find(a.GetString("name"))?.Steps.Count ?? 1) : 1,
-                confirmDetail: a => ActionOf(a) == "save" ? DescribeForConfirm(a, Get(recent)) : null);
+                confirmDetail: a => ActionOf(a) == "save" ? DescribeForConfirm(a, Get(recent)) : null,
+                // run은 위험 단계가 있으면 실행 도중 스스로 패널을 띄운다 — 디스패처가 확인 대기 시간을 예산에 더한다(리뷰 #1).
+                confirmsInside: a => ActionOf(a) == "run");
         }
 
         static T Get<T>(Func<T> f) where T : class
@@ -142,19 +144,31 @@ namespace OpenMascotAI.Jarvis.Tools
             if (r == null) return NotFound(q, store);
 
             // 사전 위험 판정 — 단계 하나라도 확인 대상이면 패널 한 번에 전체 단계를 보여 준다(⚠ = 확인 대상).
+            // 설정에서 꺼진 카테고리·금지 도구는 어차피 실행 단계에서 실패하므로 확인 대상에서 빼고 "(꺼짐)"으로 표시한다.
             var stepArgs = new List<ToolArgs>(r.Steps.Count);
             var lines = new List<string>(r.Steps.Count);
+            var scripts = new List<string>();
             int risky = 0;
+            var settings = h?.Settings;
             for (int i = 0; i < r.Steps.Count; i++)
             {
                 var s = r.Steps[i];
                 var args = new ToolArgs(new Dictionary<string, object>(s.Args ?? new Dictionary<string, object>()));
                 stepArgs.Add(args);
                 var tool = registry.Find(s.Tool);
-                bool needs = tool != null && dispatcher.StepNeedsConfirm(tool, args);
+                bool runnable = tool != null && Forbidden(s.Tool, registry) == null
+                                && (settings == null || settings.IsCategoryAllowed(tool.Category));
+                bool needs = runnable && dispatcher.StepNeedsConfirm(tool, args);
                 if (needs) risky++;
-                lines.Add($"{(needs ? "⚠ " : "")}{i + 1}. {s.Tool}({JarvisDispatcher.Summarize(args)})");
+                lines.Add($"{(needs ? "⚠ " : "")}{i + 1}. {s.Tool}({JarvisDispatcher.Summarize(args)}){(tool != null && !runnable ? " (꺼짐)" : "")}");
+                // 셸 단계는 요약 40자로는 무엇을 실행하는지 알 수 없다 — 직접 호출과 같이 스크립트 전문을 아래에 붙인다(리뷰 #3).
+                if (needs && tool.Category == JarvisCategories.Shell)
+                {
+                    var script = args.GetString("script") ?? args.GetString("cmd");
+                    if (!string.IsNullOrEmpty(script)) scripts.Add($"--- {i + 1}. {s.Tool} ---\n{script}");
+                }
             }
+            if (scripts.Count > 0) lines.Add(string.Join("\n", scripts));
             if (risky > 0)
             {
                 if (h == null) return ToolOutcome.Failure("denied_by_user", "확인을 받을 수 없어요");
@@ -172,18 +186,25 @@ namespace OpenMascotAI.Jarvis.Tools
 
             var sb = new StringBuilder();
             int okCount = 0;
+            bool showInLog = settings?.showInLog != false;
             for (int i = 0; i < r.Steps.Count; i++)
             {
                 ct.ThrowIfCancellationRequested();
                 var s = r.Steps[i];
                 ToolOutcome res;
-                try { res = await dispatcher.RunStepAsync(s.Tool, stepArgs[i], ct).ConfigureAwait(false); }
-                catch (OperationCanceledException) { throw; }
-                catch (Exception e) { res = ToolOutcome.Failure("exception", e.Message); }
+                // 손으로 고친 routines.json에 self(routine·undo·mascot)·screen 단계가 들어 있어도 돌리지 않는다 — 루틴 재귀 방지(리뷰 #4).
+                var forbidden = Forbidden(s.Tool, registry);
+                if (forbidden != null) res = ToolOutcome.Failure("bad_arg", forbidden);
+                else
+                {
+                    try { res = await dispatcher.RunStepAsync(s.Tool, stepArgs[i], ct).ConfigureAwait(false); }
+                    catch (OperationCanceledException) { throw; }
+                    catch (Exception e) { res = ToolOutcome.Failure("exception", e.Message); }
+                }
                 if (res != null && res.Ok) okCount++;
                 var line = $"{i + 1}. {s.Tool}({JarvisDispatcher.Summarize(stepArgs[i])}) → {(res != null && res.Ok ? "ok" : "실패: " + (res?.Output ?? res?.Error ?? "?"))}";
                 sb.Append('\n').Append(line);
-                await LogAsync(h, "[JARVIS]   ├ " + line).ConfigureAwait(false);
+                if (showInLog) await LogAsync(h, "[JARVIS]   ├ " + line).ConfigureAwait(false);
             }
             var report = $"'{r.Name}' {r.Steps.Count}단계 중 {okCount} 성공" + sb;
             return okCount > 0 ? ToolOutcome.Success(report) : ToolOutcome.Failure("routine_failed", report);
