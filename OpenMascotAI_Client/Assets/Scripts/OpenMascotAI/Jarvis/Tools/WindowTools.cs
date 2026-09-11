@@ -49,10 +49,11 @@ namespace OpenMascotAI.Jarvis.Tools
                     return Task.FromResult(ToolOutcome.Failure("browser_tab", $"'{title}'은(는) 브라우저 탭이에요 — 탭만 닫으려면 close_browser_tab('{title}'), 창 전체는 close_window('{w.Process}')"));
                 try
                 {
-                    Win32.PostMessage(w.Handle, Win32.WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+                    if (!Win32.PostMessage(w.Handle, Win32.WM_CLOSE, IntPtr.Zero, IntPtr.Zero))
+                        return Task.FromResult(ToolOutcome.Failure("window_op_failed", $"'{w.Title}' 창에 닫기 요청을 보내지 못했어요"));
                     // 닫혔는지 확인한 뒤에 말한다 — 저장 확인 창이 뜨면 창은 그대로다.
-                    for (int waited = 0; waited < 3000 && Win32.IsWindow(w.Handle) && Win32.IsWindowVisible(w.Handle); waited += 250) System.Threading.Thread.Sleep(250);
-                    if (Win32.IsWindow(w.Handle) && Win32.IsWindowVisible(w.Handle))
+                    for (int waited = 0; waited < 3000 && StillShowing(w) && !ct.IsCancellationRequested; waited += 250) System.Threading.Thread.Sleep(250);
+                    if (StillShowing(w))
                         return Task.FromResult(ToolOutcome.Failure("close_failed", $"'{w.Title}' 창에 닫기 요청을 보냈지만 아직 떠 있어요 — 저장 확인 창이 열려 있을 수 있어요"));
                     return Task.FromResult(ToolOutcome.Success("closed: " + w.Title));
                 }
@@ -95,6 +96,14 @@ namespace OpenMascotAI.Jarvis.Tools
         }
 
         /// <summary>창 프로세스가 브라우저인데 질의가 브라우저 이름(별칭·프로세스 이름 포함)이 아니면 탭을 뜻한 것이다(순수 — 테스트 대상).</summary>
+        /// <summary>창이 아직 떠 있는가 — 핸들 값은 재사용되므로 같은 프로세스의 창인지까지 본다.</summary>
+        static bool StillShowing(Win32.WindowInfo w)
+        {
+            if (!Win32.IsWindow(w.Handle) || !Win32.IsWindowVisible(w.Handle)) return false;
+            Win32.GetWindowThreadProcessId(w.Handle, out int pid);
+            return pid == w.Pid;
+        }
+
         public static bool IsBrowserTabQuery(string windowProcess, string title)
         {
             if (!BrowserTools.IsBrowserProcess(windowProcess) || string.IsNullOrWhiteSpace(title)) return false;

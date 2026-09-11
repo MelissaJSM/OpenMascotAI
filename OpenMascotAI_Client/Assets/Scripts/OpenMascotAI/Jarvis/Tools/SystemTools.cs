@@ -66,7 +66,8 @@ namespace OpenMascotAI.Jarvis.Tools
                 int level = Math.Max(0, Math.Min(100, a.GetInt("level", 50)));
                 try
                 {
-                    int hits = CoreAudio.SetAppVolume(AppAliases.ProcessNameFor(app), level, ProcessNameOf);
+                    var names = Win32Process.ProcessNameMap();   // 세션마다 스냅샷을 다시 뜨지 않도록 한 번만
+                    int hits = CoreAudio.SetAppVolume(AppAliases.ProcessNameFor(app), level, pid => names.TryGetValue(pid, out var n) ? n : null);
                     return Task.FromResult(hits > 0
                         ? ToolOutcome.Success($"{app} volume: {level}% ({hits} session{(hits > 1 ? "s" : "")})")
                         : ToolOutcome.Failure("session_not_found", $"'{app}' 오디오 세션이 없어요 — 소리를 내고 있는 앱만 조절할 수 있어요"));
@@ -396,10 +397,6 @@ namespace OpenMascotAI.Jarvis.Tools
             catch (Exception e) { return ToolOutcome.Failure("audio_failed", e.Message); }
         }
 
-        static string ProcessNameOf(int pid)
-        {
-            try { using var p = Process.GetProcessById(pid); return p.ProcessName; }
-            catch { return null; }
-        }
+        // pid→이름은 Win32Process.ProcessNameMap()으로 — BCL Process는 IL2CPP에서 32비트 앱 이름을 놓칠 수 있다(close_app 오보 수정과 같은 이유).
     }
 }

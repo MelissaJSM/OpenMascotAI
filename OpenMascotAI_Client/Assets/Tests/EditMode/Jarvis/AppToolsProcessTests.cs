@@ -43,8 +43,10 @@ namespace OpenMascotAI.Jarvis.Tests
         [Test]
         public void Close_NotRunning_IsHonest()
         {
-            var r = AppTools.Close("없는앱이름xyz", false);
+            // 실행마다 유일한 이름 — 실제 스냅샷·창 목록을 훑으므로 어떤 앱과도 맞물리지 않아야 한다.
+            var r = AppTools.Close("nope-" + Guid.NewGuid().ToString("N"), false);
             Assert.IsFalse(r.Ok); Assert.AreEqual("not_running", r.Error);
+            Assert.AreEqual("not_running", AppTools.Kill("999999").Error, "없는 pid는 손대지 않고 not_running");
         }
 
         /// <summary>
@@ -58,11 +60,12 @@ namespace OpenMascotAI.Jarvis.Tests
             var p = Process.Start("winver.exe");
             try
             {
-                Thread.Sleep(1200);
                 Assert.IsTrue(Win32Process.ProcessExists(p.Id));
-                Assert.IsTrue(Win32Process.HasVisibleWindow(p.Id) || Win32Process.TopLevelWindowsOf(p.Id, true).Count > 0, "winver 창이 보여야 한다");
+                if (!WaitForWindow(p.Id)) Assert.Ignore("창이 뜨지 않는 세션(비대화형 스테이션) — 실닫기 검증은 건너뜀");
+                Assert.IsTrue(Win32Process.HasVisibleWindow(p.Id), "winver 창은 보이는 앱 창으로 잡혀야 한다");
                 var r = AppTools.ClosePids(new List<int> { p.Id }, "winver", false, "");
                 Assert.IsTrue(r.Ok, r.Output);
+                StringAssert.StartsWith("closed: ", r.Output, "프로세스가 사라졌으니 '창만 닫힘'이 아니라 closed");
                 Assert.IsFalse(Win32Process.ProcessExists(p.Id), "closed라고 했으면 정말 사라져야 한다");
             }
             finally { try { if (!p.HasExited) p.Kill(); } catch { } }
@@ -70,13 +73,24 @@ namespace OpenMascotAI.Jarvis.Tests
             var q = Process.Start("winver.exe");
             try
             {
-                Thread.Sleep(800);
+                if (!WaitForWindow(q.Id)) Assert.Ignore("창이 뜨지 않는 세션 — 강제 종료 검증은 건너뜀");
                 var r = AppTools.Kill(q.Id.ToString());
                 Assert.IsTrue(r.Ok, r.Output);
                 Assert.IsFalse(Win32Process.ProcessExists(q.Id));
-                Assert.AreEqual("not_running", AppTools.Kill(q.Id.ToString()).Error);
+                // 죽은 pid로 Kill을 다시 부르지 않는다 — 그 사이 pid가 재사용되면 남의 프로세스를 끄게 된다(not_running 검증은 999999로).
             }
             finally { try { if (!q.HasExited) q.Kill(); } catch { } }
+        }
+
+        /// <summary>창 생성은 시간이 걸린다 — 고정 대기 대신 보이는 창이 뜰 때까지 최대 4초 폴링.</summary>
+        static bool WaitForWindow(int pid)
+        {
+            for (int i = 0; i < 40; i++)
+            {
+                if (Win32Process.HasVisibleWindow(pid)) return true;   // 숨은 소유자 창이 먼저 생기므로 보이는 창 기준
+                Thread.Sleep(100);
+            }
+            return false;
         }
 
         [Test]
@@ -88,6 +102,8 @@ namespace OpenMascotAI.Jarvis.Tests
             Assert.IsTrue(Win32Process.ProcessNameMap().ContainsKey(self));
             Assert.IsFalse(Win32Process.ProcessExists(999999));
             Assert.AreEqual(0, Win32Process.TopLevelWindowsOf(999999, true).Count);
+            Assert.AreEqual(0, Win32Process.VisiblePids(new[] { 999999 }).Count);
+            Assert.IsTrue(Win32Process.PidSet().Contains(self));
         }
     }
 }
