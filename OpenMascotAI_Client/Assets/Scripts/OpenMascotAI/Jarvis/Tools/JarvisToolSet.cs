@@ -22,6 +22,7 @@ namespace OpenMascotAI.Jarvis.Tools
             list.AddRange(DisplayTools.Create());
             list.AddRange(FileTools.Create(paths));
             list.AddRange(WebTools.Create());
+            list.AddRange(BrowserTools.Create());       // web — 활성 브라우저 주소 읽기
             list.AddRange(ShellTools.Create());
             list.AddRange(MediaTools.Create(paths));
             list.AddRange(InputTools.Create());
