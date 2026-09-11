@@ -47,6 +47,25 @@ API 모드에서도 컨셉 자동 생성이 되게 한다.
    0이 아니면 1의 확인창 → 2의 실제 디스패치 순서다.
 6. 로컬·API 모드 무관하게 같은 동작. 서버 실행 중에도 누를 수 있다(폼만 바뀐다).
 
+### 2-4. 원래대로 버튼·API 모드 한정(사용자 결정 2026-09-11, A안)
+병합 뒤 사용자 피드백: "저사양해놓고 다시 돌아가는 게 번거롭다", "API 모드일 때만 보이게". §1-1의 "되돌리기 버튼은
+두지 않는다"를 뒤집는다.
+- **표시 조건**: `저사양`·`원래대로` 두 버튼 모두 LLM 탭 화면이 API일 때만 보인다(`oma:provider-mode-view`의 폼 모드 —
+  모니터링 토글 강조와 같은 기준). 로컬 화면이면 `hidden`. 첫 프레임은 `status.provider_mode`로 시드한다.
+- **기억**: 저사양을 실제 적용할 때(dryRun 아닌 디스패치) 각 탭 핸들러가 바꾸기 **직전 값**을 `detail.prev`에 넣는다
+  (`prev.TTS_MODE`, `prev.FILTER_USE_GPU`, `prev.ASR_ENABLED` — 바꾼 항목만). monitoring.js가 이를
+  `localStorage["oma.lowVramPrev"]`에 JSON으로 합쳐 저장한다(이미 저장된 키는 덮지 않는다 — 저사양을 두 번 눌러도 최초
+  원값이 남게). 저장은 try/catch(pywebview·프라이빗 모드 대비).
+- **원래대로 동작**: 클릭 → 저장된 prev를 읽는다(없으면 고사양 기본값 `{TTS_MODE: 1, FILTER_USE_GPU: true,
+  ASR_ENABLED: true}`) → dryRun 프로브 `oma:apply-vram-restore {dryRun: true, values, changed: 0}` → `changed === 0`이면
+  로그 "이미 원래 설정입니다" → 아니면 확인창 "TTS·감정분석·음성인식을 저사양 이전 설정으로 되돌립니다(기억된 값이
+  없으면 GPU 기본값). 설정 적용을 누르면 반영됩니다. 계속할까요?" → 실제 디스패치 → 성공 로그 → `localStorage` 키 삭제.
+  각 탭 핸들러는 `values`에 자기 키가 있고 현재 값과 다를 때만 `changed += 1`하고(dryRun 아니면) 적용 + 종속 그룹 동기화.
+- llm.js는 `oma:apply-vram-restore`도 구독해(dryRun 아닐 때) 예상 VRAM을 재조회한다.
+- 테스트: 정적 계약(두 버튼 id `mon-low-vram`·`mon-vram-restore`, 이벤트 이름, `localStorage` 키, 표시 조건이
+  `provider-mode-view`를 따름), 헤드리스(로컬 화면에서 두 버튼 hidden → API 전환 시 표시 → 저사양(직전 값 TTS GPU·감정
+  GPU·ASR 켜기 기억) → 원래대로 → 세 값 복원·키 삭제 → 기억 없을 때 원래대로 → GPU 기본값 → 이미 원래면 로그).
+
 ### 2-3. 테스트
 - 정적 계약(`tests/test_web_ui_static.py`): `mon-low-vram`·`oma:apply-low-vram-preset`가 monitoring.js·ttsfilter.js·
   asr.js에 모두 있음, 확인창 문구.
