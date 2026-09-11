@@ -8,7 +8,7 @@ using OpenMascotAI.Settings;
 namespace OpenMascotAI.Jarvis.Tools
 {
     /// <summary>
-    /// 타이머 도구(set_timer·set_alarm·add_reminder·list_timers·cancel_timer·notify·get_datetime).
+    /// 타이머 도구(set_timer·set_alarm·add_reminder·start_pomodoro·list_timers·cancel_timer·notify·get_datetime).
     /// 만료 감시는 도구가 아니라 호스트의 매 프레임 Tick이 한다 — 도구 호출이 끝난 뒤에도 예약은 살아 있어야 하고,
     /// 스레드를 따로 띄우면 종료·도메인 리로드에서 새기 때문이다.
     /// </summary>
@@ -40,7 +40,8 @@ namespace OpenMascotAI.Jarvis.Tools
                 foreach (var e in due)
                 {
                     var label = string.IsNullOrEmpty(e.Label) ? TimerStore.KindName(e.Kind) : e.Label;
-                    host?.ShowToast(AppInfo.DisplayName, $"{label} 시간이에요");
+                    var toast = e.Kind == TimerStore.KindPomodoro ? TimerStore.DueAnnouncement(e) : $"{label} 시간이에요";
+                    host?.ShowToast(AppInfo.DisplayName, toast);
                     // 캐릭터에게는 종류·길이까지 실어 보낸다 — 라벨만 주면 모델이 길이를 지어낸다(실측).
                     host?.AnnounceTimer(TimerStore.DueAnnouncement(e));
                 }
@@ -59,14 +60,24 @@ namespace OpenMascotAI.Jarvis.Tools
 
             yield return new LambdaTool("set_alarm", JarvisCategories.Timer, (a, h, ct) => With(svc, s =>
             {
-                var e = s.Store.AddAlarm(a.GetString("time"), a.GetString("label"), DateTime.Now);
-                return ToolOutcome.Success($"[{e.Id}] {e.Label} 알람 — {e.Due.ToString("MM-dd HH:mm", CultureInfo.InvariantCulture)}");
+                var e = s.Store.AddAlarm(a.GetString("time"), a.GetString("label"), a.GetString("repeat"), DateTime.Now);
+                return ToolOutcome.Success($"[{e.Id}] {e.Label} 알람 — {e.Due.ToString("MM-dd HH:mm", CultureInfo.InvariantCulture)}{TimerStore.RepeatTag(e)}");
             }));
 
             yield return new LambdaTool("add_reminder", JarvisCategories.Timer, (a, h, ct) => With(svc, s =>
             {
-                var e = s.Store.AddReminder(a.GetString("datetime"), a.GetString("text"), DateTime.Now);
-                return ToolOutcome.Success($"[{e.Id}] {e.Label} — {e.Due.ToString("MM-dd HH:mm", CultureInfo.InvariantCulture)}에 알려드릴게요");
+                var e = s.Store.AddReminder(a.GetString("datetime"), a.GetString("text"), a.GetString("repeat"), DateTime.Now);
+                return ToolOutcome.Success($"[{e.Id}] {e.Label} — {e.Due.ToString("MM-dd HH:mm", CultureInfo.InvariantCulture)}에 알려드릴게요{TimerStore.RepeatTag(e)}");
+            }));
+
+            // 포모도로 — 한 번에 하나. 단계 전환 통보는 Service.Tick → TimerStore.DueAnnouncement.
+            yield return new LambdaTool("start_pomodoro", JarvisCategories.Timer, (a, h, ct) => With(svc, s =>
+            {
+                int work = Clamp(a.GetInt("work_min", 25), 1, 180);
+                int brk = Clamp(a.GetInt("break_min", 5), 1, 60);
+                int cycles = Clamp(a.GetInt("cycles", 4), 1, 12);
+                var e = s.Store.AddPomodoro(work, brk, cycles, DateTime.Now);
+                return ToolOutcome.Success($"[{e.Id}] 포모도로 시작 — {work}분 집중 / {brk}분 휴식 × {cycles}. 멈추려면 '포모도로 취소'");
             }));
 
             yield return new LambdaTool("list_timers", JarvisCategories.Timer,
@@ -103,6 +114,8 @@ namespace OpenMascotAI.Jarvis.Tools
             try { return CultureInfo.GetCultureInfo("ko-KR"); }
             catch (Exception) { return CultureInfo.InvariantCulture; }
         }
+
+        static int Clamp(int v, int lo, int hi) => v < lo ? lo : v > hi ? hi : v;
 
         static Task<ToolOutcome> With(Func<Service> svc, Func<Service, ToolOutcome> body)
             => StoreTool.With(svc, body, "타이머 저장소가 아직 준비되지 않았어요", "timer_failed");
