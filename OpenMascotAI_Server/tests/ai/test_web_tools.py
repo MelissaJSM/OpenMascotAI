@@ -178,8 +178,8 @@ def test_chat_web_tools_default_is_on_and_ignores_env(monkeypatch):
 
 def test_server_tools_set_and_catalog_entries():
     assert jt.SERVER_TOOLS == {"web_search", "read_webpage"}
-    assert len(jt.CATALOG) == 89
-    assert len([s for s in jt.CATALOG if not s.server_side]) == 87, "클라이언트 구현 도구 수"
+    assert len(jt.CATALOG) == 92
+    assert len([s for s in jt.CATALOG if not s.server_side]) == 90, "클라이언트 구현 도구 수"
     for name in jt.SERVER_TOOLS:
         spec = jt.get_tool(name)
         assert spec.category == "web" and spec.server_side is True
@@ -220,3 +220,23 @@ def test_validate_args_for_server_tools():
     assert jt.validate_args("read_webpage", {}) == "missing required argument: url"
     assert jt.validate_args("read_webpage", {"url": 3}) == \
         "argument 'url' has wrong type (expected string)"
+
+
+def test_recurring_and_undo_tools_contract():
+    """2026-09-11 1차 보강 — repeat 인자·포모도로·되돌리기. 전부 클라 실행·risk 없음(safe)."""
+    for name in ("set_alarm", "add_reminder"):
+        spec = jt.get_tool(name)
+        assert spec.parameters["repeat"]["enum"] == ["none", "daily", "weekdays", "weekly"]
+        assert "repeat" not in spec.required
+    pomo = jt.get_tool("start_pomodoro")
+    assert pomo.category == "timer" and pomo.server_side is False
+    assert pomo.risk_group is None and pomo.dynamic_risk is None and pomo.required == ()
+    assert pomo.parameters["work_min"]["maximum"] == 180
+    assert pomo.parameters["break_min"]["maximum"] == 60
+    assert pomo.parameters["cycles"]["maximum"] == 12
+    for name in ("undo_last", "list_undo"):
+        spec = jt.get_tool(name)
+        assert spec.category == "self" and spec.server_side is False
+        assert spec.risk_group is None and spec.dynamic_risk is None
+    assert jt.get_tool("undo_last").parameters["steps"]["maximum"] == 5
+    assert jt.get_tool("list_undo").parameters == {}
