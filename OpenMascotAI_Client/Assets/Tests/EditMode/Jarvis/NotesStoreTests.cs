@@ -43,7 +43,7 @@ namespace OpenMascotAI.Jarvis.Tests
         {
             TimerTools.Service svc = null;
             var timer = new System.Collections.Generic.List<IJarvisTool>(TimerTools.Create(() => svc));
-            CollectionAssert.AreEquivalent(new[] { "set_timer", "set_alarm", "add_reminder", "list_timers", "cancel_timer", "notify", "get_datetime" }, timer.ConvertAll(t => t.Name));
+            CollectionAssert.AreEquivalent(new[] { "set_timer", "set_alarm", "add_reminder", "start_pomodoro", "list_timers", "cancel_timer", "notify", "get_datetime" }, timer.ConvertAll(t => t.Name));
             Assert.IsTrue(timer.TrueForAll(t => t.Category == "timer"));
             var clip = new System.Collections.Generic.List<IJarvisTool>(ClipboardTools.Create());
             CollectionAssert.AreEquivalent(new[] { "get_clipboard_text", "set_clipboard_text", "clipboard_history" }, clip.ConvertAll(t => t.Name));

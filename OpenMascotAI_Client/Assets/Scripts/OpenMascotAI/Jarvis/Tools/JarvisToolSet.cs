@@ -8,9 +8,10 @@ namespace OpenMascotAI.Jarvis.Tools
     {
         /// <summary>
         /// 서버 카탈로그(Core/ai/jarvis_tools.py)의 15개 카테고리 전부를 여기서 조립한다.
-        /// 타이머·메모 저장소는 호스트가 들고 있으므로 인스턴스가 아니라 게터를 받는다(Bind 순서·재생성에 안 깨진다).
+        /// 타이머·메모 저장소·되돌리기 저널은 호스트가 들고 있으므로 인스턴스가 아니라 게터를 받는다(Bind 순서·재생성에 안 깨진다).
+        /// UndoTools(undo_last·list_undo)는 self 카테고리에 속한다.
         /// </summary>
-        public static IEnumerable<IJarvisTool> CreateAll(JarvisPaths paths, Func<TimerTools.Service> timers, Func<NotesStore> notes)
+        public static IEnumerable<IJarvisTool> CreateAll(JarvisPaths paths, Func<TimerTools.Service> timers, Func<NotesStore> notes, Func<JarvisUndoJournal> undo)
         {
             var list = new List<IJarvisTool>();
             list.AddRange(AppTools.Create(paths));
@@ -27,6 +28,7 @@ namespace OpenMascotAI.Jarvis.Tools
             list.AddRange(NotesTools.Create(notes));
             list.AddRange(ScreenTools.Create(paths));
             list.AddRange(SelfTools.Create());
+            list.AddRange(UndoTools.Create(undo));      // self 카테고리 — 마스코트 자신의 작업 이력
             list.AddRange(NetworkTools.Create());
             return list;
         }

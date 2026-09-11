@@ -13,13 +13,22 @@ namespace OpenMascotAI.Jarvis.Tests
     public class JarvisToolSetTests
     {
         /// <summary>서버 카탈로그(Core/ai/jarvis_tools.py)와 맞춰 둔 도구 개수.</summary>
-        const int ExpectedToolCount = 87;
+        const int ExpectedToolCount = 90;
 
         static List<IJarvisTool> All()
         {
             var dir = Path.Combine(Path.GetTempPath(), "jarvis-set-" + System.Guid.NewGuid().ToString("N"));
             var paths = new JarvisPaths(dir, dir, _ => null);
-            return new List<IJarvisTool>(JarvisToolSet.CreateAll(paths, () => null, () => null));
+            return new List<IJarvisTool>(JarvisToolSet.CreateAll(paths, () => null, () => null, () => null));
+        }
+
+        [Test]
+        public void NewTools_Exist_WithCategories()
+        {
+            var all = All();
+            Assert.AreEqual(JarvisCategories.Timer, all.Find(t => t.Name == "start_pomodoro")?.Category, "start_pomodoro");
+            Assert.AreEqual(JarvisCategories.Self, all.Find(t => t.Name == "undo_last")?.Category, "undo_last");
+            Assert.AreEqual(JarvisCategories.Self, all.Find(t => t.Name == "list_undo")?.Category, "list_undo");
         }
 
         [Test]
