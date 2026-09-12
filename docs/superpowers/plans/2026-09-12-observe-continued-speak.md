@@ -599,7 +599,7 @@ git commit -m "feat(observe): 적극적 단계에서 이어지는 구간도 화�
 - Modify: `OpenMascotAI_Server/Core/server/handlers/observe.py:400-415` (`speak_input` 조립), `:418-421` (`run_speak`), `:440-445` (스트리밍 `stream_plain_response` 호출)
 - Test: `OpenMascotAI_Server/tests/server/test_ws_observe.py`, `OpenMascotAI_Server/tests/server/test_ws_observe_stream.py`
 
-- [ ] **Step 1: 실패하는 테스트를 쓴다**
+- [x] **Step 1: 실패하는 테스트를 쓴다**
 
 `tests/server/test_ws_observe.py` 끝에 추가:
 
@@ -680,7 +680,7 @@ def test_continued_stream_speak_gets_continued_block(env, monkeypatch):
     assert "[지금 화면]\nobserve.py 탭" in messages[-1]["content"]
 ```
 
-- [ ] **Step 2: 실패를 확인한다**
+- [x] **Step 2: 실패를 확인한다**
 
 ```bash
 cd OpenMascotAI_Server && /c/Users/USERNAME/.conda/envs/ProjectLucia/python.exe -m pytest tests/server/test_ws_observe.py::test_continued_speak_input_has_screen_block tests/server/test_ws_observe_stream.py::test_continued_stream_speak_gets_continued_block -q
@@ -688,7 +688,7 @@ cd OpenMascotAI_Server && /c/Users/USERNAME/.conda/envs/ProjectLucia/python.exe 
 
 기대: FAIL — `KeyError: 'continued'` / `[지금 화면]`이 입력에 없음
 
-- [ ] **Step 3: `speak_input`에 블록을 끼운다**
+- [x] **Step 3: `speak_input`에 블록을 끼운다**
 
 `Core/server/handlers/observe.py`의 `speak_input` 조립부를 바꾼다.
 
@@ -721,7 +721,7 @@ cd OpenMascotAI_Server && /c/Users/USERNAME/.conda/envs/ProjectLucia/python.exe 
         )
 ```
 
-- [ ] **Step 4: 단발 경로에 `continued`를 넘긴다**
+- [x] **Step 4: 단발 경로에 `continued`를 넘긴다**
 
 `run_speak` 안의 `generate_llm_response(...)` 호출에 인자를 더한다:
 
@@ -733,7 +733,7 @@ cd OpenMascotAI_Server && /c/Users/USERNAME/.conda/envs/ProjectLucia/python.exe 
                 speak_level=level, memory_block=memory_block, continued=continued_speak)
 ```
 
-- [ ] **Step 5: 스트리밍 경로에 `continued`를 넘긴다**
+- [x] **Step 5: 스트리밍 경로에 `continued`를 넘긴다**
 
 `stream_plain_response(...)` 호출의 첫 인자를 고친다:
 
@@ -745,7 +745,7 @@ cd OpenMascotAI_Server && /c/Users/USERNAME/.conda/envs/ProjectLucia/python.exe 
                 cancel=cancel_ev, grammar=SPEAK_GRAMMAR)
 ```
 
-- [ ] **Step 6: 테스트가 통과하는지 확인한다**
+- [x] **Step 6: 테스트가 통과하는지 확인한다**
 
 ```bash
 cd OpenMascotAI_Server && /c/Users/USERNAME/.conda/envs/ProjectLucia/python.exe -m pytest tests/server/test_ws_observe.py tests/server/test_ws_observe_stream.py -q
@@ -753,7 +753,7 @@ cd OpenMascotAI_Server && /c/Users/USERNAME/.conda/envs/ProjectLucia/python.exe 
 
 기대: PASS
 
-- [ ] **Step 7: 커밋**
+- [x] **Step 7: 커밋**
 
 ```bash
 cd /c/Users/USERNAME/Documents/GitHub/OpenMascotAI
@@ -769,7 +769,7 @@ git commit -m "feat(observe): 이어지는 구간 발화에 [지금 화면] 블�
 - Modify: `OpenMascotAI_Server/Core/server/handlers/observe.py:1-10` (파일 머리 주석)
 - Modify: `docs/superpowers/specs/2026-09-12-observe-continued-speak-design.md` (머리말)
 
-- [ ] **Step 1: 핸들러 머리 주석에 스펙을 추가한다**
+- [x] **Step 1: 핸들러 머리 주석에 스펙을 추가한다**
 
 `Core/server/handlers/observe.py` 파일 머리 주석의 스펙 목록 마지막 줄 뒤에 추가:
 
@@ -777,7 +777,7 @@ git commit -m "feat(observe): 이어지는 구간 발화에 [지금 화면] 블�
 # 2026-09-12(observe-continued-speak) §3-1 — 적극적 단계는 이어지는 구간도 화면이 크게 바뀌면 발화 후보.
 ```
 
-- [ ] **Step 2: 전체 회귀 테스트**
+- [x] **Step 2: 전체 회귀 테스트**
 
 ```bash
 cd OpenMascotAI_Server && /c/Users/USERNAME/.conda/envs/ProjectLucia/python.exe -m pytest -q
@@ -785,7 +785,7 @@ cd OpenMascotAI_Server && /c/Users/USERNAME/.conda/envs/ProjectLucia/python.exe 
 
 기대: 사전 확인에서 적어둔 기준선 + 새 테스트 수만큼 통과, 실패 0. 실패가 있으면 **여기서 멈추고** 원인을 찾는다 — 새 조건이 기존 경로를 가로챈 것인지부터 본다.
 
-- [ ] **Step 3: 스펙 문서에 구현 상태를 적는다**
+- [x] **Step 3: 스펙 문서에 구현 상태를 적는다**
 
 `docs/superpowers/specs/2026-09-12-observe-continued-speak-design.md`의 제목 줄 바로 아래에 인용 블록을 삽입한다(기존 스펙들의 관례). `<N>`은 Step 2에서 실제로 나온 숫자로 바꾼다:
 
@@ -793,7 +793,7 @@ cd OpenMascotAI_Server && /c/Users/USERNAME/.conda/envs/ProjectLucia/python.exe 
 > **구현 완료 2026-09-12** (브랜치 `feature/observe-continued-speak`, 서버 <N> tests). 남은 것 = §7 수동 실측 7항목.
 ```
 
-- [ ] **Step 4: 커밋**
+- [x] **Step 4: 커밋**
 
 ```bash
 cd /c/Users/USERNAME/Documents/GitHub/OpenMascotAI
@@ -805,9 +805,9 @@ git commit -m "docs(observe): 이어지는 구간 발화 구현 상태·핸들�
 
 ## 완료 기준
 
-- [ ] 서버 `pytest` 전체 통과, 실패 0
-- [ ] 새 테스트 20건 안팎이 모두 통과(게이트 예외 11 + 상태 3 + 프롬프트 5 + 배선 3)
-- [ ] `git diff main --stat`에 `OpenMascotAI_Client/`가 **없다**(클라이언트 무변경)
-- [ ] `grep -rn "OBSERVE_CONTINUED" OpenMascotAI_Server/Core/db/ OpenMascotAI_Server/Ui/`가 비어 있다(DB 마이그레이션·웹 UI 노출 없음 — 코드 상수로만 둔다)
-- [ ] 새 코드는 전부 기존 패키지 안에 머문다 — 새 모듈 파일을 만들지 않았다(`Core/` 역할별 패키지 규칙, `OpenMascotAI_Server/CLAUDE.md` 3항)
-- [ ] 스펙 §7 수동 실측 7항목은 **사용자 몫**으로 남긴다 — 실빌드 게임 플레이가 필요하다
+- [x] 서버 `pytest` 전체 통과, 실패 0
+- [x] 새 테스트 20건 안팎이 모두 통과(게이트 예외 11 + 상태 3 + 프롬프트 5 + 배선 3)
+- [x] `git diff main --stat`에 `OpenMascotAI_Client/`가 **없다**(클라이언트 무변경)
+- [x] `grep -rn "OBSERVE_CONTINUED" OpenMascotAI_Server/Core/db/ OpenMascotAI_Server/Ui/`가 비어 있다(DB 마이그레이션·웹 UI 노출 없음 — 코드 상수로만 둔다)
+- [x] 새 코드는 전부 기존 패키지 안에 머문다 — 새 모듈 파일을 만들지 않았다(`Core/` 역할별 패키지 규칙, `OpenMascotAI_Server/CLAUDE.md` 3항)
+- [x] 스펙 §7 수동 실측 7항목은 **사용자 몫**으로 남긴다 — 실빌드 게임 플레이가 필요하다
