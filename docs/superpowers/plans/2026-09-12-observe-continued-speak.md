@@ -14,20 +14,20 @@
 
 ## 사전 확인
 
-- [ ] **작업 브랜치를 만든다**
+- [x] **작업 브랜치를 만든다**
 
 ```bash
 cd /c/Users/USERNAME/Documents/GitHub/OpenMascotAI
 git checkout -b feature/observe-continued-speak
 ```
 
-- [ ] **기준선 테스트를 돌려 현재 통과 수를 적어둔다**
+- [x] **기준선 테스트를 돌려 현재 통과 수를 적어둔다**
 
 ```bash
-cd OpenMascotAI_Server && python -m pytest -q
+cd OpenMascotAI_Server && /c/Users/USERNAME/.conda/envs/ProjectLucia/python.exe -m pytest -q
 ```
 
-기대: 전부 통과(`... passed`). 이 숫자가 기준선이다. 서버 파이썬 환경은 conda `ProjectLucia` 하나다 — venv를 만들지 않는다.
+기대: `2408 passed, 2 skipped` (2026-09-12 실측 기준선). 서버 파이썬 환경은 conda `ProjectLucia` 하나다 — venv를 만들지 않는다.
 
 ---
 
@@ -52,7 +52,7 @@ cd OpenMascotAI_Server && python -m pytest -q
 - Modify: `OpenMascotAI_Server/Core/ai/llm_handler.py:910`, `:925-927`
 - Test: `OpenMascotAI_Server/tests/ai/test_llm_prompts_observe.py`
 
-- [ ] **Step 1: 실패하는 테스트를 쓴다**
+- [x] **Step 1: 실패하는 테스트를 쓴다**
 
 `tests/ai/test_llm_prompts_observe.py` 파일 끝에 추가:
 
@@ -89,15 +89,15 @@ def test_speak_continued_keeps_level_line(monkeypatch):
     assert llm_prompts._SPEAK_LEVEL_LINES["active"] in system
 ```
 
-- [ ] **Step 2: 실패를 확인한다**
+- [x] **Step 2: 실패를 확인한다**
 
 ```bash
-cd OpenMascotAI_Server && python -m pytest tests/ai/test_llm_prompts_observe.py -q -k continued
+cd OpenMascotAI_Server && /c/Users/USERNAME/.conda/envs/ProjectLucia/python.exe -m pytest tests/ai/test_llm_prompts_observe.py -q -k continued
 ```
 
 기대: FAIL — `TypeError: _build_observe_speak_messages() got an unexpected keyword argument 'continued'`
 
-- [ ] **Step 3: 상수를 추가한다**
+- [x] **Step 3: 상수를 추가한다**
 
 `Core/ai/llm_prompts.py`, `_SPEAK_MEMORY_RULE` 정의 바로 아래에 추가:
 
@@ -107,16 +107,17 @@ cd OpenMascotAI_Server && python -m pytest tests/ai/test_llm_prompts_observe.py 
 # 번호를 붙이지 않는다: _SPEAK_MEMORY_RULE이 이미 "5."를 쓰고 있어 조건부 조합마다 번호가 어긋난다.
 _SPEAK_CONTINUED_RULE = (
     "\n[이어지는 활동]\n"
-    "지금은 같은 활동이 계속 이어지는 중이고 화면만 달라졌습니다. [지금 활동]은 새로 시작된 활동이 "
-    "아니므로 활동 자체를 다시 소개하지 않습니다(예: \"게임 하고 있네\"). 규칙 4의 (나)는 이 경우 "
-    "활동을 소개하는 말에만 해당합니다.\n"
+    "지금은 같은 활동이 계속 이어지는 중이고 화면만 달라졌습니다. 위 지침의 \"방금 새로운 활동이 "
+    "시작됐습니다\"는 이 경우 해당하지 않습니다. [지금 활동]은 새로 시작된 활동이 아니므로 활동 "
+    "자체를 다시 소개하지 않습니다(예: \"게임 하고 있네\"). 규칙 4의 (나)도 활동을 소개하는 말에만 "
+    "해당합니다.\n"
     "[지금 화면]은 방금 화면에서 읽힌 글자 조각입니다. 조각을 그대로 읽지 말고, 그중 이전에 말하지 "
     "않은 새로운 것 하나를 골라 짧게 한마디 합니다. 새로운 것이 없거나 대화 기록의 최근 발언과 "
     "겹치면 <pass>를 냅니다.\n"
 )
 ```
 
-- [ ] **Step 4: 빌더에 인자를 더한다**
+- [x] **Step 4: 빌더에 인자를 더한다**
 
 `Core/ai/llm_prompts.py`의 `_build_observe_speak_messages` 시그니처를 바꾼다:
 
@@ -143,15 +144,15 @@ system 조립부(현재 `if memory_block: ... else: ...`) 바로 아래에 두 �
         system += _SPEAK_CONTINUED_RULE
 ```
 
-- [ ] **Step 5: 테스트가 통과하는지 확인한다**
+- [x] **Step 5: 테스트가 통과하는지 확인한다**
 
 ```bash
-cd OpenMascotAI_Server && python -m pytest tests/ai/test_llm_prompts_observe.py -q
+cd OpenMascotAI_Server && /c/Users/USERNAME/.conda/envs/ProjectLucia/python.exe -m pytest tests/ai/test_llm_prompts_observe.py -q
 ```
 
 기대: PASS (기존 테스트 포함 전부)
 
-- [ ] **Step 6: `generate_llm_response`에 인자를 흘려보낸다**
+- [x] **Step 6: `generate_llm_response`에 인자를 흘려보낸다**
 
 `Core/ai/llm_handler.py:910` 시그니처 끝에 인자를 더한다(마지막 인자 `lookup_context: str = ""` 뒤):
 
@@ -173,7 +174,7 @@ def generate_llm_response(user_input, recent_conversation, inputType, emotion, i
                                                  memory_block=memory_block, continued=continued)
 ```
 
-- [ ] **Step 7: 배선 테스트를 쓰고 돌린다**
+- [x] **Step 7: 배선 테스트를 쓰고 돌린다**
 
 `tests/ai/test_llm_prompts_observe.py` 끝에 추가:
 
@@ -202,12 +203,12 @@ def test_generate_llm_response_forwards_continued(monkeypatch):
 `_execute_llm_request`는 `OBSERVE_SPEAK` 분기가 실제로 부르는 함수다(`Core/ai/llm_handler.py:928`).
 
 ```bash
-cd OpenMascotAI_Server && python -m pytest tests/ai/test_llm_prompts_observe.py -q
+cd OpenMascotAI_Server && /c/Users/USERNAME/.conda/envs/ProjectLucia/python.exe -m pytest tests/ai/test_llm_prompts_observe.py -q
 ```
 
 기대: PASS
 
-- [ ] **Step 8: 커밋**
+- [x] **Step 8: 커밋**
 
 ```bash
 cd /c/Users/USERNAME/Documents/GitHub/OpenMascotAI
@@ -268,7 +269,7 @@ def test_get_state_backfills_last_ask(observe_env, monkeypatch):
 - [ ] **Step 2: 실패를 확인한다**
 
 ```bash
-cd OpenMascotAI_Server && python -m pytest tests/server/test_ws_observe.py -q -k last_ask
+cd OpenMascotAI_Server && /c/Users/USERNAME/.conda/envs/ProjectLucia/python.exe -m pytest tests/server/test_ws_observe.py -q -k last_ask
 ```
 
 기대: FAIL — `KeyError: 'last_ask'` 또는 `assert None is not None`
@@ -311,7 +312,7 @@ def _new_last_ask() -> dict:
 - [ ] **Step 6: 테스트가 통과하는지 확인한다**
 
 ```bash
-cd OpenMascotAI_Server && python -m pytest tests/server/test_ws_observe.py -q
+cd OpenMascotAI_Server && /c/Users/USERNAME/.conda/envs/ProjectLucia/python.exe -m pytest tests/server/test_ws_observe.py -q
 ```
 
 기대: PASS (기존 테스트 포함 전부)
@@ -504,7 +505,7 @@ import time
 - [ ] **Step 3: 실패를 확인한다**
 
 ```bash
-cd OpenMascotAI_Server && python -m pytest tests/server/test_ws_observe.py -q -k continued
+cd OpenMascotAI_Server && /c/Users/USERNAME/.conda/envs/ProjectLucia/python.exe -m pytest tests/server/test_ws_observe.py -q -k continued
 ```
 
 기대: FAIL — `test_continued_active_big_change_asks_character`가 `[OBSERVE] != [OBSERVE, SPEAK]`로 떨어지고, 사유 로그 단언들이 `reason=continued`(접미사 없음)를 만나 실패한다.
@@ -575,7 +576,7 @@ def _continued_block_reason(level, verified, distance, last_ask, current_seg) ->
 - [ ] **Step 7: 테스트가 통과하는지 확인한다**
 
 ```bash
-cd OpenMascotAI_Server && python -m pytest tests/server/test_ws_observe.py -q
+cd OpenMascotAI_Server && /c/Users/USERNAME/.conda/envs/ProjectLucia/python.exe -m pytest tests/server/test_ws_observe.py -q
 ```
 
 기대: PASS. 기존 `test_continued_segment_skips_speak`도 통과해야 한다 — 그 테스트는 `speak_level`을 보내지 않아 `normal`이므로 `continued:level`로 막히고, 클라가 받는 `reason`은 `"continued"` 그대로다.
@@ -682,7 +683,7 @@ def test_continued_stream_speak_gets_continued_block(env, monkeypatch):
 - [ ] **Step 2: 실패를 확인한다**
 
 ```bash
-cd OpenMascotAI_Server && python -m pytest tests/server/test_ws_observe.py::test_continued_speak_input_has_screen_block tests/server/test_ws_observe_stream.py::test_continued_stream_speak_gets_continued_block -q
+cd OpenMascotAI_Server && /c/Users/USERNAME/.conda/envs/ProjectLucia/python.exe -m pytest tests/server/test_ws_observe.py::test_continued_speak_input_has_screen_block tests/server/test_ws_observe_stream.py::test_continued_stream_speak_gets_continued_block -q
 ```
 
 기대: FAIL — `KeyError: 'continued'` / `[지금 화면]`이 입력에 없음
@@ -747,7 +748,7 @@ cd OpenMascotAI_Server && python -m pytest tests/server/test_ws_observe.py::test
 - [ ] **Step 6: 테스트가 통과하는지 확인한다**
 
 ```bash
-cd OpenMascotAI_Server && python -m pytest tests/server/test_ws_observe.py tests/server/test_ws_observe_stream.py -q
+cd OpenMascotAI_Server && /c/Users/USERNAME/.conda/envs/ProjectLucia/python.exe -m pytest tests/server/test_ws_observe.py tests/server/test_ws_observe_stream.py -q
 ```
 
 기대: PASS
@@ -779,7 +780,7 @@ git commit -m "feat(observe): 이어지는 구간 발화에 [지금 화면] 블�
 - [ ] **Step 2: 전체 회귀 테스트**
 
 ```bash
-cd OpenMascotAI_Server && python -m pytest -q
+cd OpenMascotAI_Server && /c/Users/USERNAME/.conda/envs/ProjectLucia/python.exe -m pytest -q
 ```
 
 기대: 사전 확인에서 적어둔 기준선 + 새 테스트 수만큼 통과, 실패 0. 실패가 있으면 **여기서 멈추고** 원인을 찾는다 — 새 조건이 기존 경로를 가로챈 것인지부터 본다.
