@@ -224,7 +224,7 @@ git commit -m "feat(observe): 이어지는 구간 발화용 system 블록·conti
 - Modify: `OpenMascotAI_Server/Core/server/handlers/observe.py:111-140` (`_new_last_spoken` 아래, `_get_state`), `:395-420` (`stats["asked"] += 1` 부근)
 - Test: `OpenMascotAI_Server/tests/server/test_ws_observe.py`
 
-- [ ] **Step 1: 실패하는 테스트를 쓴다**
+- [x] **Step 1: 실패하는 테스트를 쓴다**
 
 먼저 `tests/server/test_ws_observe.py`의 `_fresh_state` 헬퍼에 키를 더한다(`"speak_stats"` 줄 아래):
 
@@ -266,7 +266,7 @@ def test_get_state_backfills_last_ask(observe_env, monkeypatch):
     assert state["last_ask"]["at"] is not None
 ```
 
-- [ ] **Step 2: 실패를 확인한다**
+- [x] **Step 2: 실패를 확인한다**
 
 ```bash
 cd OpenMascotAI_Server && /c/Users/USERNAME/.conda/envs/ProjectLucia/python.exe -m pytest tests/server/test_ws_observe.py -q -k last_ask
@@ -274,7 +274,7 @@ cd OpenMascotAI_Server && /c/Users/USERNAME/.conda/envs/ProjectLucia/python.exe 
 
 기대: FAIL — `KeyError: 'last_ask'` 또는 `assert None is not None`
 
-- [ ] **Step 3: 상태 생성자를 추가한다**
+- [x] **Step 3: 상태 생성자를 추가한다**
 
 `Core/server/handlers/observe.py`의 `_new_last_spoken` 정의 바로 아래에 추가:
 
@@ -286,7 +286,7 @@ def _new_last_ask() -> dict:
     return {"at": None}
 ```
 
-- [ ] **Step 4: `_get_state`에 초기화를 더한다**
+- [x] **Step 4: `_get_state`에 초기화를 더한다**
 
 `if "last_spoken" not in state:` 블록 바로 아래에 추가:
 
@@ -295,7 +295,7 @@ def _new_last_ask() -> dict:
         state["last_ask"] = _new_last_ask()          # 마지막으로 물어본 시각(이어지는 구간 바닥 간격)
 ```
 
-- [ ] **Step 5: 핸들러에서 읽고 갱신한다**
+- [x] **Step 5: 핸들러에서 읽고 갱신한다**
 
 `handle_observe` 안, `last_spoken: dict = state["last_spoken"]` 줄 바로 아래에 추가:
 
@@ -309,7 +309,7 @@ def _new_last_ask() -> dict:
         last_ask["at"] = time.monotonic()   # 참아도·실패해도 갱신 — 즉시 재시도를 막는다(스펙 2026-09-12 §5)
 ```
 
-- [ ] **Step 6: 테스트가 통과하는지 확인한다**
+- [x] **Step 6: 테스트가 통과하는지 확인한다**
 
 ```bash
 cd OpenMascotAI_Server && /c/Users/USERNAME/.conda/envs/ProjectLucia/python.exe -m pytest tests/server/test_ws_observe.py -q
@@ -317,7 +317,7 @@ cd OpenMascotAI_Server && /c/Users/USERNAME/.conda/envs/ProjectLucia/python.exe 
 
 기대: PASS (기존 테스트 포함 전부)
 
-- [ ] **Step 7: 커밋**
+- [x] **Step 7: 커밋**
 
 ```bash
 cd /c/Users/USERNAME/Documents/GitHub/OpenMascotAI
@@ -334,7 +334,7 @@ git commit -m "feat(observe): 마지막으로 물어본 시각(last_ask) 상태 
 - Modify: `OpenMascotAI_Server/Core/server/handlers/observe.py:385-388` (`if not is_new:` 블록)
 - Test: `OpenMascotAI_Server/tests/server/test_ws_observe.py`
 
-- [ ] **Step 1: 테스트 헬퍼를 준비한다**
+- [x] **Step 1: 테스트 헬퍼를 준비한다**
 
 `tests/server/test_ws_observe.py`의 `_obs_json` 헬퍼에 `evidence` 인자를 더한다(기존 호출부는 기본값을 쓰므로 영향 없음):
 
@@ -373,7 +373,7 @@ def _tick(level="active", **data):
 OBS_IMAGE_ID = "frame.jpg"      # observe_env 픽스처가 만드는 프레임 파일명
 ```
 
-- [ ] **Step 2: 실패하는 테스트를 쓴다**
+- [x] **Step 2: 실패하는 테스트를 쓴다**
 
 `tests/server/test_ws_observe.py` 끝에 추가:
 
@@ -502,7 +502,7 @@ def test_continued_unknown_activity_uses_existing_path(observe_env, monkeypatch,
 import time
 ```
 
-- [ ] **Step 3: 실패를 확인한다**
+- [x] **Step 3: 실패를 확인한다**
 
 ```bash
 cd OpenMascotAI_Server && /c/Users/USERNAME/.conda/envs/ProjectLucia/python.exe -m pytest tests/server/test_ws_observe.py -q -k continued
@@ -510,7 +510,7 @@ cd OpenMascotAI_Server && /c/Users/USERNAME/.conda/envs/ProjectLucia/python.exe 
 
 기대: FAIL — `test_continued_active_big_change_asks_character`가 `[OBSERVE] != [OBSERVE, SPEAK]`로 떨어지고, 사유 로그 단언들이 `reason=continued`(접미사 없음)를 만나 실패한다.
 
-- [ ] **Step 4: 상수를 추가한다**
+- [x] **Step 4: 상수를 추가한다**
 
 `Core/runtime/server_config.py`의 `OBSERVE_DYNAMIC_COOLDOWN_SEC = 120` 줄 바로 아래에 추가:
 
@@ -521,7 +521,7 @@ cd OpenMascotAI_Server && /c/Users/USERNAME/.conda/envs/ProjectLucia/python.exe 
     OBSERVE_CONTINUED_ASK_INTERVAL_SEC = 120   # 마지막으로 '물어본' 뒤 이만큼은 다시 묻지 않는다
 ```
 
-- [ ] **Step 5: 판정 함수를 추가한다**
+- [x] **Step 5: 판정 함수를 추가한다**
 
 `Core/server/handlers/observe.py`의 `_log_segment` 정의 바로 위에 추가:
 
@@ -545,7 +545,7 @@ def _continued_block_reason(level, verified, distance, last_ask, current_seg) ->
     return ""
 ```
 
-- [ ] **Step 6: 게이트 예외를 배선한다**
+- [x] **Step 6: 게이트 예외를 배선한다**
 
 `Core/server/handlers/observe.py:385`의 블록을 바꾼다.
 
@@ -573,7 +573,7 @@ def _continued_block_reason(level, verified, distance, last_ask, current_seg) ->
             continued_speak = True
 ```
 
-- [ ] **Step 7: 테스트가 통과하는지 확인한다**
+- [x] **Step 7: 테스트가 통과하는지 확인한다**
 
 ```bash
 cd OpenMascotAI_Server && /c/Users/USERNAME/.conda/envs/ProjectLucia/python.exe -m pytest tests/server/test_ws_observe.py -q
@@ -581,7 +581,7 @@ cd OpenMascotAI_Server && /c/Users/USERNAME/.conda/envs/ProjectLucia/python.exe 
 
 기대: PASS. 기존 `test_continued_segment_skips_speak`도 통과해야 한다 — 그 테스트는 `speak_level`을 보내지 않아 `normal`이므로 `continued:level`로 막히고, 클라가 받는 `reason`은 `"continued"` 그대로다.
 
-- [ ] **Step 8: 커밋**
+- [x] **Step 8: 커밋**
 
 ```bash
 cd /c/Users/USERNAME/Documents/GitHub/OpenMascotAI

@@ -76,15 +76,22 @@ if not is_new:
 |---|---|---|
 | 1 | `level == "active"` | `continued:level` |
 | 2 | `verified.confidence != LOW` | `continued:lowconf` |
-| 3 | `decision.distance is not None and decision.distance >= OBSERVE_CONTINUED_HASH_MIN` | `continued:hash` |
-| 4 | `last_ask["at"] is None or now - last_ask["at"] >= OBSERVE_CONTINUED_ASK_INTERVAL_SEC` | `continued:interval` |
-| 5 | `timeline.current()`가 있고 그 `evidence`가 `UNKNOWN`이 아니다 | `continued:noevidence` |
+| 3 | `decision.distance is not None` | `continued:nodist` |
+| 4 | `decision.distance >= OBSERVE_CONTINUED_HASH_MIN` | `continued:hash` |
+| 5 | `last_ask["at"] is None or now - last_ask["at"] >= OBSERVE_CONTINUED_ASK_INTERVAL_SEC` | `continued:interval` |
+| 6 | `timeline.current()`가 있고 그 `evidence`가 `UNKNOWN`이 아니다 | `continued:noevidence` |
 
 - 조건은 **위에서부터 순서대로** 보고 처음 막힌 사유 하나만 로그에 남긴다(가장 싼 것부터).
+  순서는 §7의 수동 체크리스트가 특정 사유 문자열을 합격 기준으로 삼으므로 **테스트로 고정한다**
+  (§6 #13·#14) — 취향이 아니라 문서화된 검증 절차의 일부다.
 - 어느 사유로 막히든 클라에 보내는 `reason`은 종전대로 `"continued"`다 — 클라 프로토콜은 바뀌지
   않는다. 사유는 서버 로그에만 남는다.
-- `decision.distance`가 `None`인 경우(첫 프레임·`process_change` 규칙 통과)는 막는다. 두 경우 모두
-  실제로는 새 구간이 열리므로 이 경로에 오지 않지만, 방어적으로 "변화량을 모르면 말하지 않는다".
+- **`distance`가 `None`인 틱은 실제로 이 경로에 온다**(Task 3 리뷰에서 프로브로 확인). 연결이 끊기면
+  `ConnectionManager.disconnect`가 `client_states`를 지워 게이트(`last_hash`)가 초기화되지만
+  `timeline_store`는 서버 수명이라 타임라인은 남는다. 그래서 재접속 직후 첫 틱은 `distance=None`이면서
+  동시에 "이어지는 구간"이 된다(실측 로그: `pass/pass dist=- proc=Code level=active … reason=continued:nodist`).
+  막는 판단은 그대로지만("변화량을 모르면 말하지 않는다", 다음 틱이면 distance가 생긴다) **사유는
+  `hash`와 분리한다** — §7-6의 임계값 보정 때 `dist=-`인 틱이 "임계 20 미달" 사례로 섞이면 안 된다.
 - 통과하면 지역 변수 `continued_speak = True`로 두고 아래 공통 경로를 그대로 탄다.
 
 이후 분기는 순서를 바꾸지 않는다:
@@ -190,8 +197,18 @@ system 블록과 `[지금 화면]`이 함께 나가는지를 테스트로 못박
 ```python
 # 이어지는 구간 발화(스펙 2026-09-12) — 코드 상수(UI/DB 미노출). 적극적 단계에서만 쓰인다.
 OBSERVE_CONTINUED_HASH_MIN = 20          # 이 이상 벌어진 프레임만 "화면이 크게 달라졌다"로 본다
+# 동적 창(게임·영상)은 OBSERVE_DYNAMIC_COOLDOWN_SEC(120)이 프레임 자체를 막으므로,
+# 이 값과 겹쳐 체감 간격이 ~120초가 아니라 ~240초로 튈 수 있다(§8, 실측 후속).
 OBSERVE_CONTINUED_ASK_INTERVAL_SEC = 120 # 마지막으로 '물어본' 뒤 이만큼은 다시 묻지 않는다
 ```
+
+두 쿨다운이 겹치는 메커니즘(Task 3 리뷰): 같은 창이 3회 연속 통과하면 `dynamic=True`가 되고 그 뒤로는
+**통과할 때마다** 쿨다운이 재무장되어 프레임 자체가 ~120초에 한 번만 관찰된다. 쿨다운은 `gate.commit`
+시각에 무장되는데 `last_ask`는 그보다 δ(lookup + 기억 블록 조회, 최대 ~14초) 뒤에 찍히므로, 쿨다운이
+풀린 직후 도착한 틱은 `now - last_ask ≈ 120 - δ < 120`이라 `interval`로 막히고 그 틱이 다시 쿨다운을
+재무장한다 → 다음 기회는 ~240초 뒤. 반대로 제목이 자주 바뀌는 창은 창 키가 매번 새로 생겨 `dynamic`이
+되지 않으므로 쿨다운이 걸리지 않고 이 값만 바닥을 잡는다. **조건 5는 게임에서는 거의 잉여, 제목이
+자주 바뀌는 창에서는 유일한 방어다.**
 
 `_KEY_MAP`·`sql_schema`·`sql_settings`·웹 UI는 건드리지 않는다(마이그레이션 없음).
 
@@ -234,13 +251,16 @@ OBSERVE_CONTINUED_ASK_INTERVAL_SEC = 120 # 마지막으로 '물어본' 뒤 이�
 | 3 | 이어짐 + quiet / silent | `reason=continued:level` |
 | 4 | 이어짐 + active + conf=low | `reason=continued:lowconf` |
 | 5 | 이어짐 + active + dist=12 | `reason=continued:hash` |
-| 6 | 이어짐 + active + dist=None | `reason=continued:hash` |
+| 5-b | 이어짐 + active + dist=20(경계) | 발화 호출이 일어난다(`<`이지 `<=`가 아니다) |
+| 6 | 이어짐 + active + dist=None(재접속 첫 틱) | `reason=continued:nodist` |
 | 7 | 이어짐 + active + dist=27 + last_ask 30초 전 | `reason=continued:interval` |
 | 8 | 이어짐 + active + dist=27 + last_ask 130초 전 | 발화 호출이 일어난다 |
 | 9 | 이어짐 + active + evidence=unknown | `reason=continued:noevidence` |
 | 10 | 이어짐 + active + activity=unknown | `reason=unknown`(기존 경로 그대로) |
 | 11 | 새 구간 + 임의 단계 | `last_ask`가 갱신된다 |
 | 12 | 새 구간 + normal + dist=12 | 종전대로 발화 호출(새 경로 조건이 새 구간을 막지 않는다) |
+| 13 | 이어짐 + 다섯 조건 전부 위반 | `reason=continued:level` — `level`이 나머지를 전부 이긴다(§7-4 기준) |
+| 14 | 이어짐 + active + dist=12 + last_ask 방금 | `reason=continued:hash` — `hash`가 `interval`을 이긴다(§7-3 기준) |
 
 **`tests/ai/test_llm_prompts_observe.py`** — 프롬프트
 
@@ -264,6 +284,8 @@ OBSERVE_CONTINUED_ASK_INTERVAL_SEC = 120 # 마지막으로 '물어본' 뒤 이�
 4. 적극성 "보통"으로 같은 게임 → 종전대로 조용하다(`continued:level`).
 5. 활동 전환(게임 → 브라우저) → 새 구간 발화가 종전과 같이 즉시 나온다.
 6. 로그의 `dist=` 분포를 보고 임계 20이 적절한지 판단한다(너무 자주 → 올리고, 전혀 안 걸리면 → 내린다).
+   셀 때 `reason=continued:nodist`인 줄은 **제외한다** — 재접속으로 변화량을 모르는 틱이라 임계값과
+   무관하다. 막힌 사유는 여섯 가지다: `level` / `lowconf` / `nodist` / `hash` / `interval` / `noevidence`.
 7. 리얼톡 도중 사용자가 채팅을 보냄 → `superseded`로 끊기고 중복 발화가 없다.
 
 ## 8. 범위 제외·후속
