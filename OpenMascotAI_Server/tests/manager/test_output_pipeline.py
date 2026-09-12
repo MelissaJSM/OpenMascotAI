@@ -169,3 +169,32 @@ def test_reset_clears_llm_continuation():
     p.feed("이어지는 것처럼 보이는 줄\n".encode("utf-8"))
     assert _msgs(llm_h) == ["🔹 LLM 응답: 한 줄"]
     assert len(sys_h.records) == 1
+
+
+# ── 서드파티 혼합 대소문자 경고 (2026-09-12: Dawn/WebGPU 한도 클램프 안내) ──
+
+DAWN_LIMIT_WARNING = (
+    b"Warning: maxDynamicUniformBuffersPerPipelineLayout artificially reduced "
+    b"from 500000 to 16 to fit dynamic offset allocation limit."
+)
+
+
+def test_dawn_webgpu_limit_warning_hidden_but_kept_in_ring():
+    """onnxruntime WebGPU EP(Dawn)가 장치 생성 때 찍는 한도 클램프 안내는
+    실패가 아니라 정보성이다 — 표시에서 걸러지되 링버퍼에는 남아야 한다."""
+    p, sys_h, llm_h = make_pipeline()
+    p.feed(DAWN_LIMIT_WARNING + b"\n")
+    assert sys_h.records == []
+    assert llm_h.records == []
+    assert len(p.recent) == 1
+
+
+def test_mixed_case_warning_after_llm_line_returns_to_system_logger():
+    """"Warning:"/"Error:"처럼 대소문자가 섞인 서드파티 줄도 새 레코드다 —
+    직전 LLM 줄의 연속으로 오인돼 LLM 로그창에 붙으면 안 된다."""
+    p, sys_h, llm_h = make_pipeline()
+    p.feed("🔹 LLM 응답: 한 줄\n".encode("utf-8"))
+    p.feed(b"Warning: some third-party notice\nError: another notice\n")
+    assert _msgs(llm_h) == ["🔹 LLM 응답: 한 줄"]
+    assert [m.split("] ", 1)[1] for m in _msgs(sys_h)] == [
+        "Warning: some third-party notice", "Error: another notice"]

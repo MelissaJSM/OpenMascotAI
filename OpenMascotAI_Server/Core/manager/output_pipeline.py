@@ -25,6 +25,7 @@ NOISY_KEYWORDS = (
     "VerifyEachNodeIsAssignedToAnEp",  # onnxruntime의 의도된 EP 배정 안내
     "control-looking token",           # Gemma 토크나이저 메타데이터 소음
     "special_eog_ids contains",        # 〃
+    "artificially reduced",            # Dawn(onnxruntime WebGPU EP)의 한도 클램프 안내 — 실패가 아님
 )
 # ※ 진단 제외 목록(Core/runtime/failure_diagnosis._BENIGN_LINE_RE)과 취지를 같이한다 — 수정 시 함께 검토
 
@@ -44,8 +45,11 @@ def _tz():
 PENDING_MAX = 65536  # 줄 경계 없이 이 크기를 넘으면 병리적 출력으로 보고 통째로 밀어낸다
 
 # 새 로그 레코드의 시작으로 보는 줄머리 — 로거 형식("[name] msg")·uvicorn 레벨·트레이스백.
+# 서드파티(Dawn 등)는 "Warning:"처럼 대소문자를 섞어 쓰므로 그 형태도 포함한다 —
+# 빠지면 직전 LLM 줄의 연속으로 오인돼 LLM 로그창에 엉뚱한 줄이 붙는다.
 # 이 밖의 줄은 직전 레코드의 이어지는 줄(여러 줄 print의 2행 이후)로 본다.
-_RECORD_PREFIXES = ("[", "INFO", "WARNING", "ERROR", "DEBUG", "CRITICAL", "Traceback")
+_RECORD_PREFIXES = ("[", "INFO", "WARNING", "ERROR", "DEBUG", "CRITICAL", "Traceback",
+                    "Warning", "Error", "Debug", "Critical")
 
 
 def _is_llm_marker(line: str) -> bool:
