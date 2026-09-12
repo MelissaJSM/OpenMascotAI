@@ -277,6 +277,11 @@ def test_speak_system_appends_continued_block(monkeypatch):
     system = llm_prompts._build_observe_speak_messages("x", continued=True)[0]["content"]
     assert system.endswith(llm_prompts._SPEAK_CONTINUED_RULE)
     assert "[이어지는 활동]" in system and "[지금 화면]" in system and "<pass>" in system
+    assert "활동 자체를 다시 소개하지 않습니다" in system
+    assert "조각을 그대로 읽지 말고" in system
+    assert "(나) 지금 활동에 대해 이미 말했다" in system  # 새 블록이 이름으로 참조하는 대상 — 지침 재번호 가드
+    # 지침 도입부("방금 새로운 활동이 시작됐습니다")를 명시적으로 덮는 문장 — 이 기능의 핵심이라 못박는다.
+    assert '위 지침의 "방금 새로운 활동이 시작됐습니다"는 이 경우 해당하지 않습니다' in system
 
 
 def test_speak_continued_block_comes_after_memory_rule(monkeypatch):
@@ -285,6 +290,7 @@ def test_speak_continued_block_comes_after_memory_rule(monkeypatch):
     system = llm_prompts._build_observe_speak_messages(
         "x", memory_block="[기억하고 있는 사실]\n- 고양이를 키운다\n\n", continued=True)[0]["content"]
     assert system.index(llm_prompts._SPEAK_MEMORY_RULE) < system.index(llm_prompts._SPEAK_CONTINUED_RULE)
+    assert system.endswith(llm_prompts._SPEAK_CONTINUED_RULE)
 
 
 def test_speak_continued_keeps_level_line(monkeypatch):
