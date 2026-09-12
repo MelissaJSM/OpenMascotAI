@@ -1170,8 +1170,10 @@ def test_continued_speak_input_has_screen_block(observe_env, monkeypatch):
     speak = seen[1]
     assert speak["continued"] is True
     text = speak["user_input"]
-    assert "[지금 화면]\n사격 훈련장, 스파이더" in text
-    assert text.index("[지금 활동]") < text.index("[지금 화면]") < text.index("[마지막 발화]")
+    assert "[지금 화면]\n사격 훈련장, 스파이더" in text          # 내용이 틀리면 여기서 읽기 쉽게 깨진다
+    # 앞뒤 빈 줄까지 고정한다 — 순서만 보는 단언은 구분자(\n\n)가 사라져 evidence 줄에 다음 블록
+    # 헤더가 붙는 변이("…스파이더[마지막 발화]")를 놓친다. "한 줄 = 한 블록" 계약이 프롬프트의 전제다.
+    assert "\n\n[지금 화면]\n사격 훈련장, 스파이더\n\n[마지막 발화]" in text
 
 
 def test_new_segment_speak_input_has_no_screen_block(observe_env, monkeypatch):

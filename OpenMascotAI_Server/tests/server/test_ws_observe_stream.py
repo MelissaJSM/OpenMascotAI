@@ -16,7 +16,8 @@ from PIL import Image
 import Core.runtime.server_config as server_config
 import Core.server.handlers as handlers
 import Core.server.handlers.segment_stream as segment_stream
-from Core.server.observe_gate import ObserveGate
+from Core.server.frame_gate import compute_dhash
+from Core.server.observe_gate import FrameMeta, ObserveGate
 from Core.server.observe_timeline import Timeline, timeline_store
 from Core.server.stream_session import bg_sessions
 
@@ -301,14 +302,16 @@ def test_streaming_speak_prompt_has_memory_block(env, monkeypatch):
     env.pieces.extend(["오, 코드 짜시네요!"])
     _run(FakeWebSocket(), env)
     assert "- 솔로" in env.speak["messages"][0]["content"]
+    # 새 구간은 종전 그대로 — 이어지는 구간 전용 블록이 새지 않는다(스펙 2026-09-12 §3-4)
+    assert "[이어지는 활동]" not in env.speak["messages"][0]["content"]
 
 
 def test_continued_stream_speak_gets_continued_block(env, monkeypatch):
     """스트리밍 경로도 이어지는 구간 전용 system 블록과 [지금 화면]을 받는다(스펙 2026-09-12 §3-4)."""
-    from Core.server.frame_gate import compute_dhash
-    from Core.server.observe_gate import FrameMeta
-
-    monkeypatch.setattr(handlers.observe, "generate_llm_response", lambda **kw: _obs_json(same=True))
+    # 픽스처의 '발화는 스트리밍이어야 한다' 안전망을 그대로 유지한 채 관찰 응답만 same=True로 바꾼다.
+    monkeypatch.setattr(handlers.observe, "generate_llm_response",
+                        lambda **kw: _obs_json(same=True) if kw["inputType"] == OBSERVE
+                        else pytest.fail("speak must stream"))
     meta = FrameMeta("Code", "a")
     obs = handlers.observe.verify_observation(
         handlers.observe.normalize_observation(json.loads(_obs_json())), meta)
