@@ -6,10 +6,10 @@
 #                (서브에이전트에 한 덩이씩 맡기기 쉽도록. 각 항목에 원본 인덱스 "i"를 남긴다)
 #    3) merge:   채워진 청크들을 인덱스 순서로 다시 워크리스트 파일에 합친다
 #    4) apply:   채워진 파일을 검증하고 parquet에 반영한다(judge_flags += "say_added")
-#    실행: venv/Scripts/python -m devtools.dataset.step_b_say extract --persona lucia
-#          venv/Scripts/python -m devtools.dataset.step_b_say split   --persona lucia
-#          venv/Scripts/python -m devtools.dataset.step_b_say merge   --persona lucia
-#          venv/Scripts/python -m devtools.dataset.step_b_say apply   --persona lucia
+#    실행: python -m devtools.dataset.step_b_say extract --persona lucia
+#          python -m devtools.dataset.step_b_say split   --persona lucia
+#          python -m devtools.dataset.step_b_say merge   --persona lucia
+#          python -m devtools.dataset.step_b_say apply   --persona lucia
 # ──────────────────────────────────────────────────────────────────────────────
 import argparse
 import json

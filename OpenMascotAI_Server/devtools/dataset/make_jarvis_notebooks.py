@@ -5,7 +5,7 @@
 #   - 페르소나 상수 → step_j_jarvis_only.NEUTRAL_PERSONA (자리표시자 {{PERSONA}} 치환값)
 #   - 어댑터 이름 → jarvis_qwen38_27b_gguf / jarvis_gemma4_31B_qat_gguf
 # 치환은 앵커 문자열 정확히 1회 일치를 확인하며, 하나라도 어긋나면 아무 파일도 쓰지 않는다.
-#   실행: venv/Scripts/python -m devtools.dataset.make_jarvis_notebooks [--dir <노트북 폴더>] [--dry-run]
+#   실행: python -m devtools.dataset.make_jarvis_notebooks [--dir <노트북 폴더>] [--dry-run]
 # ──────────────────────────────────────────────────────────────────────────────
 from __future__ import annotations
 

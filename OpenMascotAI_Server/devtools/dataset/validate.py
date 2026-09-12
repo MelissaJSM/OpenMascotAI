@@ -9,7 +9,7 @@
 #   6. tools 행 수 = 5,495 / 322 (2026-09-02 5,301/301 + E 보강 194/21)
 #   7. 두 페르소나의 id 집합이 같다
 #   8. 실측 배터리 발화(devtools/eval/prompts_web.py)와 정규화 일치하는 첫 발화가 없다(홀드아웃, E 보강)
-#    실행: venv/Scripts/python -m devtools.dataset.validate [--allow-counts]  (--allow-counts: 5·6을 경고로만)
+#    실행: python -m devtools.dataset.validate [--allow-counts]  (--allow-counts: 5·6을 경고로만)
 # ──────────────────────────────────────────────────────────────────────────────
 from __future__ import annotations
 

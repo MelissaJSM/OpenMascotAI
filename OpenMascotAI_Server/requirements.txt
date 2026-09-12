@@ -1,7 +1,12 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # OpenMascotAI 서버/관리 GUI 의존성 (README '설치 방법' 참고)
 #
-# 버전은 검증된 개발 환경(pip freeze) 기준 고정.
+# 버전은 검증된 개발 환경(pip freeze) 기준 고정 — 2026-09-11 전면 최신화.
+#   검증 환경: Python 3.13 / Anaconda 환경(conda env)에 pip으로 설치, 서버 테스트 2380건 통과,
+#   감정분석(WebGPU/CPU)·TTS 프론트엔드(ko/en/ja/zh)·전 의존성 import 스모크 OK.
+#   설치(원하는 환경을 활성화한 뒤):
+#     python -m pip install -r requirements.txt -r Lib/GptSoVits/requirements_onnx.txt
+#   자동 세팅 스크립트(setup.bat/setup.sh·venv)는 2026-09-11에 제거 — 환경 구성은 사용자 몫.
 #
 # 주의:
 #  - LLM은 프리빌드 llama.cpp(Vulkan) llama-server 바이너리로 구동된다 (pip 의존성 없음, README 참고).
@@ -12,55 +17,55 @@
 # ──────────────────────────────────────────────────────────────────────────────
 
 # 웹 서버 (WebSocket 포함)
-fastapi==0.136.1
-starlette==1.0.0
-uvicorn==0.46.0
+fastapi==0.141.1
+starlette==1.6.0
+uvicorn==0.52.4
 # 메인 서버의 이미지 업로드(UploadFile/File) — fastapi가 라우트 등록 시점에 요구.
 # 개발 환경에 우연히 깔려 있어 누락이 늦게 드러났다 (우분투 신규 설치 실사례).
-python-multipart==0.0.27
-# 개발 환경에는 2.8.2가 깔려 있으나 fastapi 0.136.1은 pydantic>=2.9.0을 요구해
-# 신규 설치에서 ==2.8.2 고정은 해석 불가. 범위로 완화한다.
+python-multipart==0.0.32
+# fastapi가 pydantic>=2.9.0을 요구 — 범위로 두어 fastapi 갱신 때 함께 따라오게 한다.
 pydantic>=2.9,<3
-websockets==16.0
+# uvicorn의 WebSocket 백엔드(코드에서 직접 import하지 않지만 없으면 WS 업그레이드 불가).
+websockets==17.1
 
-# LLM / 모델
-transformers==5.12.1
-huggingface_hub==1.14.0
+# LLM / 모델 — 모델·LoRA 다운로드(Core/manager 라이브러리 탭)
+# transformers는 2026-09-11에 제외: torch 없는 본 구성에서는 GGUF 내장 토크나이저 로드가
+# 항상 실패해(llm_handler.init_tokenizer 폴백) 대형 의존성만 끌고 왔다. 지연 import로 남겨두어
+# 개발 환경에 따로 설치돼 있으면 예전처럼 시도한다(devtools/dataset README 참고).
+huggingface_hub==1.31.0
 
 # ONNX 추론 (감정분석 KoElectra — 전 GPU 벤더 호환)
 # GPU 가속: onnxruntime-webgpu / CPU 전용 환경은 'pip install onnxruntime'으로 대체 가능
 # 주의: onnxruntime 변종(onnxruntime / -gpu / -webgpu)은 같은 패키지 경로를 덮어쓰므로
 #       반드시 하나만 설치할 것 — 여러 개가 깔리면 마지막 설치본이 이겨 WebGPU EP가 사라진다.
-# 참고: transformers의 GGUF 내장 토크나이저 로드는 torch를 요구하므로 본 구성에서는
-#       실패가 정상이며, llm_handler가 토크나이저 미탐지 폴백으로 동작한다.
 onnxruntime-webgpu>=1.27.0
-tokenizers==0.22.2
-# numba(TTS 서버의 librosa 의존)가 numpy<2.5를 요구 — 상한 준수
-numpy>=2,<2.5
+tokenizers==0.23.2
+# numba(TTS 서버의 librosa 의존)가 numpy<2.6을 요구 — 상한 준수(numba 갱신 시 함께 올릴 것)
+numpy>=2,<2.6
 
 # 화자 검증(내 목소리만 듣기, 2026-09-02) — 화자 임베딩 추출(kaldi fbank 내장, CPU).
 # 자체 onnxruntime 네이티브를 동봉하지만 pip onnxruntime 패키지와 경로가 겹치지 않는다
 # (위 "변종 하나만" 규칙과 별개). 모델은 라이브러리 탭 "화자 인식 모델"로 받는다.
-sherpa-onnx==1.13.7
+sherpa-onnx==1.13.8
 
 # GPU 사용량 (리눅스 NVIDIA 전용 — Core/hardware/vram_usage.py가 UUID 매칭으로 사용)
 # 열거·총량은 Vulkan(ctypes) 직접 호출이라 pip 의존성이 없고, Windows 사용량은
 # PDH 성능 카운터를 쓴다. 'import pynvml'을 제공하는 공식 패키지는 nvidia-ml-py이다
 # (PyPI의 'pynvml' 패키지는 deprecated — 둘을 같이 설치하지 말 것).
 # 미설치여도 동작하며, 리눅스 NVIDIA에서 사용량만 '미지원'으로 표시된다.
-nvidia-ml-py==13.595.45
+nvidia-ml-py==13.610.43
 
 # 네트워크 / 유틸 (DB는 표준 라이브러리 sqlite3 — pip 의존성 없음)
-requests==2.33.1
+requests==2.34.2
 # 관리 서버의 비동기 HTTP (Core/manager: 다운로드 진행률, 헬스 폴링)
 httpx==0.28.1
 # LLM API 모드 Anthropic(Claude) 네이티브 어댑터(Core/ai/providers/anthropic_native.py) — 메인 서버의 complete/stream에서만
 # 지연 import(관리 프로세스는 requests로 헬스만). SDK 1.x는 httpx2를 따로 끌어와 위 httpx 핀과 충돌하지 않는다.
-anthropic==1.4.0
+anthropic==1.5.0
 psutil==7.2.2
-pytz==2026.2
-Pillow==12.1.1
-ddgs==9.14.2
+pytz==2026.3.post1
+Pillow==12.3.0
+ddgs==9.16.0
 # 관리 UI 네이티브 창 (openmascotai.py) — 실패 시 기본 브라우저로 폴백
 pywebview==6.2.1
 

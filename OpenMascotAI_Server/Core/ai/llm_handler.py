@@ -24,7 +24,6 @@ from Core.ai.llm_prompts import (
     _build_observe_speak_messages,
     _build_observe_lookup_messages,
 )
-from transformers import AutoTokenizer
 import Core.runtime.server_config as server_config
 import Core.ai.memory as memory
 
@@ -79,9 +78,26 @@ class InputTypeValue(IntEnum):
 GLOBAL_TOKENIZER = None
 
 
+def _auto_tokenizer_cls():
+    """transformers.AutoTokenizer를 지연 import한다.
+
+    transformers는 requirements.txt에 없다(2026-09-11 정리) — torch 없는 본 구성에서는
+    GGUF 내장 토크나이저 로드가 항상 실패해 GLOBAL_TOKENIZER가 None(휴리스틱 폴백)으로
+    남았으므로, 대형 의존성만 끌고 오는 셈이었다. 개발 환경에 별도로 설치돼 있으면
+    (devtools/dataset·tests/manual_context_budget_check.py 용) 예전처럼 시도한다.
+    """
+    from transformers import AutoTokenizer
+    return AutoTokenizer
+
+
 def init_tokenizer():
     global GLOBAL_TOKENIZER
     if GLOBAL_TOKENIZER is None:
+        try:
+            AutoTokenizer = _auto_tokenizer_cls()
+        except ImportError:
+            print("ℹ️ transformers 미설치 — 토크나이저 없이 휴리스틱 토큰 추정으로 동작합니다.")
+            return
         try:
             # llama.cpp(llama-server) 백엔드에서는 LOCATION_MODEL이 (구 exllama 시절의 HF 모델
             # 디렉토리가 아니라) 단일 .gguf 파일명이므로, 폴더 경로와 gguf_file(파일명)을

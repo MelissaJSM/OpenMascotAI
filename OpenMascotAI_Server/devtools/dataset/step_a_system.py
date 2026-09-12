@@ -1,7 +1,7 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # devtools/dataset/step_a_system.py
 # A. tools config train/eval 전 행의 system 끝에 [웹 검색] 4줄을 붙인다(스펙 §5-1). 멱등.
-#    실행: venv/Scripts/python -m devtools.dataset.step_a_system --persona lucia
+#    실행: python -m devtools.dataset.step_a_system --persona lucia
 # ──────────────────────────────────────────────────────────────────────────────
 import argparse
 import json

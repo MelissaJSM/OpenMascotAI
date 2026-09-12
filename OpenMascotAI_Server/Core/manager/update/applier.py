@@ -218,7 +218,7 @@ class Applier:
             rc = self._run(cmd, lambda line: self.log("pip | " + line))
             if rc != 0:
                 self.log("pip 실패 — venv가 부분 변경됐을 수 있습니다. 롤백 뒤에도 서버가 안 뜨면 "
-                          "setup.bat/setup.sh(또는 venv python -m pip install -r requirements.txt)를 다시 실행하세요. "
+                          "venv python -m pip install -r requirements.txt 를 다시 실행하세요. "
                           "(Linux: build-essential/python3-dev 필요할 수 있음)")
                 raise RuntimeError("pip install 실패")
             self.log("pip ok")

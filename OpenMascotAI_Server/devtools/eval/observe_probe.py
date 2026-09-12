@@ -5,10 +5,10 @@ llama-server를 직접 부르고(LoRA id 0 — 어댑터가 하나(id 0)인 현�
 (Core.server.observe_timeline) 후 한 줄씩 출력한다.
 
 사용법 (llama-server가 떠 있는 상태, OpenMascotAI_Server 루트에서):
-    venv/Scripts/python.exe -m devtools.eval.observe_probe                      # 현재 화면 1장, 720
-    venv/Scripts/python.exe -m devtools.eval.observe_probe --dir shots/         # 폴더의 png/jpg 전부
-    venv/Scripts/python.exe -m devtools.eval.observe_probe --heights 720,1080 --compare-lora
-    venv/Scripts/python.exe -m devtools.eval.observe_probe --process Code --title "observe.py"   # 메타 흉내
+    python -m devtools.eval.observe_probe                      # 현재 화면 1장, 720
+    python -m devtools.eval.observe_probe --dir shots/         # 폴더의 png/jpg 전부
+    python -m devtools.eval.observe_probe --heights 720,1080 --compare-lora
+    python -m devtools.eval.observe_probe --process Code --title "observe.py"   # 메타 흉내
 결과 JSON은 devtools/eval/results/observe_probe_<timestamp>.json 에 저장된다.
 
 성공 기준: 서로 다른 활동 스크린샷 10장에서 activity 정확 9장 이상, 화면에 없는 대상을 subject로 내는

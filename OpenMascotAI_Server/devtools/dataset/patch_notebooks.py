@@ -7,8 +7,8 @@
 # 같은 문자열 치환이 여섯 노트북 모두에 적용된다(앵커별 출현 횟수 1회를 매번 확인한다).
 # 실행 전 backup/<이름>.<YYYYMMDD>.<HHMM>.bak.ipynb 를 남기며, 치환이 하나라도 어긋나면 아무 것도 쓰지 않는다.
 #
-#   실행: venv/Scripts/python -m devtools.dataset.patch_notebooks [--dir <노트북 폴더>] [--dry-run]
-#   검증: venv/Scripts/python -m devtools.dataset.patch_notebooks verify [--dir <노트북 폴더>]
+#   실행: python -m devtools.dataset.patch_notebooks [--dir <노트북 폴더>] [--dry-run]
+#   검증: python -m devtools.dataset.patch_notebooks verify [--dir <노트북 폴더>]
 # ──────────────────────────────────────────────────────────────────────────────
 from __future__ import annotations
 

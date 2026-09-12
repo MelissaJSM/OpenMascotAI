@@ -66,7 +66,7 @@ LLM(대규모 언어 모델), TTS(음성 합성), Vision(화면 인식), 감정 
 ### 1. 필수 요구 사항
 *   **OS**: Windows 10/11 (Linux 호환 가능하나 관리 UI는 Windows 최적화)
     *   우분투에서 네이티브 창을 쓰려면 `sudo apt install python3-gi gir1.2-webkit2-4.1` 이 필요합니다. 설치하지 않으면 기본 브라우저로 폴백됩니다.
-*   **Python**: 3.11~3.13 (3.13 권장) — 설치 스크립트가 자동 탐색
+*   **Python**: 3.11~3.13 (3.13 권장)
 *   **GPU**: Vulkan 지원 GPU (인텔/AMD/엔비디아, VRAM 8GB 이상 권장)
 
 데이터베이스는 SQLite 내장이므로 별도 설치가 필요 없습니다 (`data/lucia.db` 자동 생성).
@@ -76,16 +76,15 @@ LLM(대규모 언어 모델), TTS(음성 합성), Vision(화면 인식), 감정 
 git clone https://github.com/YourRepo/OpenMascotAI_Server.git
 cd OpenMascotAI_Server
 ```
-설치 스크립트를 실행합니다.
-
-*   **윈도우**: `setup.bat` 더블클릭 (또는 터미널에서 `setup.bat`)
-*   **우분투**: `./setup.sh` (또는 `bash setup.sh`)
-
-스크립트가 Python 3.11~3.13 탐색(3.13 권장) → `venv` 생성 → 의존성 설치(서버 +
-TTS) → 시스템 의존성(Vulkan/ffmpeg 등) 점검까지 수행하고 요약을 출력합니다.
-`[주의]`로 표시된 항목은 안내된 명령으로 설치한 뒤 스크립트를 다시 실행하면
-재점검됩니다. 설치가 반복 실패하면 `venv/` 폴더를 지우고 다시 실행하세요.
-(LLM 백엔드 아카이브와 모델 파일은 관리 UI의 **필수 파일** 탭에서
+Python 3.13 환경(Anaconda 권장 — `conda create -n openmascotai python=3.13`)을 활성화한 뒤
+의존성(서버 + TTS)을 설치합니다. `requirements.txt`의 버전은 2026-09-11 기준 검증된 조합으로
+고정되어 있습니다.
+```bash
+python -m pip install -r requirements.txt -r Lib/GptSoVits/requirements_onnx.txt
+```
+우분투는 TTS 의존성 컴파일에 `build-essential`·`python3-dev`, 실행에 `ffmpeg`가 추가로 필요합니다.
+(자동 세팅 스크립트 setup.bat/setup.sh와 venv 구성은 2026-09-11에 제거했습니다 — 설치 방식은 재검토 예정.
+LLM 백엔드 아카이브와 모델 파일은 관리 UI의 **필수 파일** 탭에서
 다운로드합니다 — 아래 [LLM 백엔드 준비](#-llm-백엔드-준비-프리빌드-llamacpp-vulkan) 참고.)
 
 ### 3. (참고) 구버전 MySQL 데이터
@@ -100,10 +99,8 @@ TTS) → 시스템 의존성(Vulkan/ffmpeg 등) 점검까지 수행하고 요약
 ### 1. 관리 도구 실행
 프로젝트 루트에서 다음 명령어로 관리 UI를 실행합니다.
 ```bash
-# 윈도우
-venv\Scripts\python openmascotai.py
-# 우분투
-venv/bin/python openmascotai.py
+# 의존성을 설치한 환경(conda 등)을 활성화한 상태에서
+python openmascotai.py
 ```
 pywebview 네이티브 창이 뜨며, 창을 띄울 수 없는 환경에서는 기본 브라우저로 폴백됩니다.
 
@@ -156,7 +153,6 @@ DB 접속 설정은 필요 없습니다 — SQLite DB(`data/lucia.db`)가 자동
 ```
 OpenMascotAI_Server/
 ├── openmascotai.py       # 프로그램 진입점 (관리 UI 실행)
-├── setup.bat / setup.sh   # 자동 세팅 스크립트 (윈도우/우분투)
 ├── Core/                  # 핵심 로직 (AI, DB, 통신)
 │   ├── manager/             # 관리 서버 (FastAPI) — 프로세스 감독·다운로드·자체 업데이트·이벤트/로그 버스
 │   │   ├── app.py / routes/     # 앱 조립·WS·정적 서빙 / 도메인별 REST 라우터 (system·config·db·downloads·update)
@@ -184,7 +180,7 @@ OpenMascotAI_Server/
 │       ├── css/style.css
 │       ├── img/             # 캐릭터/GPU 이미지
 │       └── js/              # api·ws 클라이언트 + 탭별 로직(tabs/; LLM 탭은 tabs/llm/, TTS/필터 탭은 tabs/ttsfilter/ 하위 모듈)
-├── scripts/               # 보조 도구 (setup_env.py, repackage_gptsovits.py, apply_update.py)
+├── scripts/               # 보조 도구 (repackage_gptsovits.py, apply_update.py)
 └── tests/                 # pytest 테스트 스위트 (db·ai·hardware·runtime·server·manager 하위 폴더)
 ```
 

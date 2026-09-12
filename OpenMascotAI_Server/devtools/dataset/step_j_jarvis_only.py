@@ -6,10 +6,10 @@
 #    system은 `{{PERSONA}}` 자리표시자 + 서버 지시문 그대로라 사용자가 자기 프롬프트를 끼워 쓸 수 있다.
 #
 #    실행(서버 루트, 순정 llama-server가 떠 있어야 generate 가능):
-#      venv/Scripts/python -m devtools.dataset.step_j_jarvis_only build      # work/jarvis_only/rows.jsonl
-#      venv/Scripts/python -m devtools.dataset.step_j_jarvis_only generate   # gen.jsonl (재개 가능)
-#      venv/Scripts/python -m devtools.dataset.step_j_jarvis_only assemble   # parquet + 검증 + 통계
-#      venv/Scripts/python -m devtools.dataset.step_j_jarvis_only push --message "..." [--dry-run]
+#      python -m devtools.dataset.step_j_jarvis_only build      # work/jarvis_only/rows.jsonl
+#      python -m devtools.dataset.step_j_jarvis_only generate   # gen.jsonl (재개 가능)
+#      python -m devtools.dataset.step_j_jarvis_only assemble   # parquet + 검증 + 통계
+#      python -m devtools.dataset.step_j_jarvis_only push --message "..." [--dry-run]
 # ──────────────────────────────────────────────────────────────────────────────
 from __future__ import annotations
 

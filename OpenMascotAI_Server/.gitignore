@@ -15,8 +15,9 @@ Lib/Emotion/
 Lib/GptSoVits/GPT_SoVITS/pretrained_models/
 Lib/ffmpeg/
 
-# 환경 세팅 스크립트(setup.bat/setup.sh)가 만드는 가상환경
+# 로컬 가상환경
 /venv/
+/.venv/
 # 파이썬 바이트코드 캐시 (모든 하위 폴더)
 __pycache__/
 

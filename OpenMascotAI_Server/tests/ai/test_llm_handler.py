@@ -27,7 +27,8 @@ def test_init_tokenizer_uses_gguf_file_argument(monkeypatch):
         captured["gguf_file"] = kwargs.get("gguf_file")
         return object()
 
-    monkeypatch.setattr(llm_handler.AutoTokenizer, "from_pretrained", fake_from_pretrained)
+    monkeypatch.setattr(llm_handler, "_auto_tokenizer_cls",
+                        lambda: SimpleNamespace(from_pretrained=fake_from_pretrained))
 
     llm_handler.init_tokenizer()
 
@@ -50,11 +51,28 @@ def test_init_tokenizer_falls_back_gracefully_on_unsupported_gguf_architecture(m
     def raise_unsupported(path, *args, **kwargs):
         raise ValueError("GGUF model with architecture gemma4 is not supported yet.")
 
-    monkeypatch.setattr(llm_handler.AutoTokenizer, "from_pretrained", raise_unsupported)
+    monkeypatch.setattr(llm_handler, "_auto_tokenizer_cls",
+                        lambda: SimpleNamespace(from_pretrained=raise_unsupported))
 
     llm_handler.init_tokenizer()
 
     assert llm_handler.GLOBAL_TOKENIZER is None
+
+
+def test_init_tokenizer_skips_when_transformers_missing(monkeypatch, capsys):
+    """transformers는 선택 의존(requirements 미포함, 2026-09-11)이다. 미설치 환경에서도
+    init_tokenizer가 죽지 않고 GLOBAL_TOKENIZER=None(휴리스틱 폴백)으로 조용히 넘어가야 한다."""
+    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
+
+    def missing():
+        raise ImportError("No module named 'transformers'")
+
+    monkeypatch.setattr(llm_handler, "_auto_tokenizer_cls", missing)
+
+    llm_handler.init_tokenizer()
+
+    assert llm_handler.GLOBAL_TOKENIZER is None
+    assert "transformers 미설치" in capsys.readouterr().out
 
 
 def test_strip_reasoning_tags_removes_entire_thought_block_content():

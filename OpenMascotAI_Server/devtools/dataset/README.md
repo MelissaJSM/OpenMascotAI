@@ -8,10 +8,11 @@
 그래서 반드시 **서버 루트(`OpenMascotAI_Server/`)에서** 다음 형태로 실행한다.
 
 ```
-venv/Scripts/python -m devtools.dataset.<모듈> [인자]
+python -m devtools.dataset.<모듈> [인자]   # 서버 의존성을 설치한 환경(conda 등)에서
 ```
 
-`pandas`·`pyarrow`가 venv에 필요하다(`venv/Scripts/python -m pip install pandas pyarrow`).
+`pandas`·`pyarrow`가 그 환경에 추가로 필요하고, step_e_boost의 토큰 길이 측정에는 `transformers`도 필요하다
+(`python -m pip install pandas pyarrow transformers`).
 데이터 도구 전용이라 `requirements*.txt`에는 넣지 않는다. HF 업로드는 `~/.cache/huggingface/token`의
 로그인 계정으로 나간다.
 

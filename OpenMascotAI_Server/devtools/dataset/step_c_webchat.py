@@ -5,8 +5,8 @@
 #                 (도구 출력 포맷이 서버와 글자 단위로 같아지도록). authored/webchat_work.json
 #    2) (상위 모델) authored/webchat_<persona>.json 에 say·final·brief 작성
 #    3) assemble: 검증·조립 → tools_train/eval에 추가(train 270 / eval 30, 시드 순서로 10건마다 1건 eval)
-#    실행: venv/Scripts/python -m devtools.dataset.step_c_webchat fetch
-#          venv/Scripts/python -m devtools.dataset.step_c_webchat assemble --persona lucia
+#    실행: python -m devtools.dataset.step_c_webchat fetch
+#          python -m devtools.dataset.step_c_webchat assemble --persona lucia
 # ──────────────────────────────────────────────────────────────────────────────
 import argparse
 import json

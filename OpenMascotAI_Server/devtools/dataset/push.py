@@ -1,7 +1,7 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # devtools/dataset/push.py
 # validate 통과 후 parquet 3종을 올리고 README의 dataset_info num_examples를 갱신한다.
-#    실행: venv/Scripts/python -m devtools.dataset.push --persona lucia --message "..." [--dry-run]
+#    실행: python -m devtools.dataset.push --persona lucia --message "..." [--dry-run]
 #    --skip-validate: validate를 건너뛴다(--dry-run 전용 — 실제 푸시에서는 거부한다)
 # ──────────────────────────────────────────────────────────────────────────────
 from __future__ import annotations

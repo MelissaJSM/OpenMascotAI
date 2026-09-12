@@ -4,9 +4,9 @@
 #    1) 누출 발화 11행 재표현  2) 안정 상식 검색 13행 → 무호출 전환  3) 기억 창작 답변 재작성
 #    4) 신규 tools 행 215(jrt/jkn/ckn/mem-h/mem-r/mem-b)  5) 신규 default 행 20
 #    시드 authored/boost_seeds.json(공용) + 답변 authored/boost_<persona>.json.
-#    실행: venv/Scripts/python -m devtools.dataset.step_e_boost apply  --persona lucia [--force-download]
-#          venv/Scripts/python -m devtools.dataset.step_e_boost leaks  --persona lucia   (배터리 누출 목록)
-#          venv/Scripts/python -m devtools.dataset.step_e_boost render --persona lucia  (Qwen 템플릿 렌더 검사)
+#    실행: python -m devtools.dataset.step_e_boost apply  --persona lucia [--force-download]
+#          python -m devtools.dataset.step_e_boost leaks  --persona lucia   (배터리 누출 목록)
+#          python -m devtools.dataset.step_e_boost render --persona lucia  (Qwen 템플릿 렌더 검사)
 # ──────────────────────────────────────────────────────────────────────────────
 from __future__ import annotations
 

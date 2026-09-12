@@ -5,8 +5,11 @@
 # ──────────────────────────────────────────────────────────────────────────────
 import json
 
-import pandas as pd
 import pytest
+
+# pandas·pyarrow는 데이터 도구 전용이라 requirements*.txt에 없다(devtools/dataset/README.md).
+# 최소 설치 환경에서는 이 파일만 skip 되게 한다 — 실패로 보이면 안 된다.
+pd = pytest.importorskip("pandas")
 
 import Core.ai.llm_prompts as lp
 from devtools.dataset import common, step_a_system, step_b_say
