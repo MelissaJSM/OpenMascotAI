@@ -907,8 +907,9 @@ def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_
         raise
 
 
-def generate_llm_response(user_input, recent_conversation, inputType, emotion, image_paths: Optional[List[str]] = None, use_think: bool = False, memory_block: str = "", cancel=None, speak_level: str = "normal", activity_block: str = "", lookup_query: str = "", lookup_context: str = ""):
+def generate_llm_response(user_input, recent_conversation, inputType, emotion, image_paths: Optional[List[str]] = None, use_think: bool = False, memory_block: str = "", cancel=None, speak_level: str = "normal", activity_block: str = "", lookup_query: str = "", lookup_context: str = "", continued: bool = False):
     # speak_level(quiet|normal|active|silent)은 OBSERVE_SPEAK 전용이다 — 다른 inputType에서는 쓰이지 않는다.
+    # continued(이어지는 구간 발화, 스펙 2026-09-12)도 OBSERVE_SPEAK 전용이다.
     # activity_block(quiet-observe §3-2)은 CHAT 전용이다 — 다른 inputType에서는 쓰이지 않는다.
     # lookup_query·lookup_context는 OBSERVE_LOOKUP 전용이다 — user_input에는 검색 결과 텍스트를 넘기는 관례를 따른다.
 
@@ -924,7 +925,7 @@ def generate_llm_response(user_input, recent_conversation, inputType, emotion, i
     # 🟢 [1-b] 관찰 발화(단발 경로): 페르소나·LoRA 유지, 텍스트 전용, 평문+<pass> 문법(스펙 2026-09-10 §3-4)
     elif inputType == InputTypeValue.OBSERVE_SPEAK:
         messages = _build_observe_speak_messages(user_input, recent_conversation, level=speak_level,
-                                                 memory_block=memory_block)
+                                                 memory_block=memory_block, continued=continued)
         return _execute_llm_request(messages, image_paths=None, use_think=False,
                                     grammar=SPEAK_GRAMMAR,
                                     id_slot=SLOT_OBSERVE,

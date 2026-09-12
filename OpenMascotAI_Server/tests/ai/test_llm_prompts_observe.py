@@ -260,3 +260,56 @@ def test_generate_llm_response_passes_memory_block_to_speak_builder(monkeypatch)
     llm_handler.generate_llm_response("x", [], llm_handler.InputTypeValue.OBSERVE_SPEAK, "",
                                       memory_block="[기억하고 있는 사실]\n- 기억 A")
     assert "- 기억 A" in seen["m"][0]["content"]
+
+
+# ── 이어지는 구간 발화 (스펙 2026-09-12 §3-3) ────────────────────────────────
+
+def test_speak_system_has_no_continued_block_by_default(monkeypatch):
+    """새 구간 경로의 system은 종전과 같아야 한다 — 회귀 가드."""
+    _set_persona(monkeypatch)
+    system = llm_prompts._build_observe_speak_messages("x")[0]["content"]
+    assert "[이어지는 활동]" not in system
+    assert system == llm_prompts._build_observe_speak_messages("x", continued=False)[0]["content"]
+
+
+def test_speak_system_appends_continued_block(monkeypatch):
+    _set_persona(monkeypatch)
+    system = llm_prompts._build_observe_speak_messages("x", continued=True)[0]["content"]
+    assert system.endswith(llm_prompts._SPEAK_CONTINUED_RULE)
+    assert "[이어지는 활동]" in system and "[지금 화면]" in system and "<pass>" in system
+
+
+def test_speak_continued_block_comes_after_memory_rule(monkeypatch):
+    """조립 순서: 페르소나 → 기억 블록 → 지침 → 기억 규칙 → 이어지는 활동."""
+    _set_persona(monkeypatch)
+    system = llm_prompts._build_observe_speak_messages(
+        "x", memory_block="[기억하고 있는 사실]\n- 고양이를 키운다\n\n", continued=True)[0]["content"]
+    assert system.index(llm_prompts._SPEAK_MEMORY_RULE) < system.index(llm_prompts._SPEAK_CONTINUED_RULE)
+
+
+def test_speak_continued_keeps_level_line(monkeypatch):
+    """단계 문장은 이어지는 구간에서도 그대로 들어간다."""
+    _set_persona(monkeypatch)
+    system = llm_prompts._build_observe_speak_messages("x", level="active", continued=True)[0]["content"]
+    assert llm_prompts._SPEAK_LEVEL_LINES["active"] in system
+
+
+def test_generate_llm_response_forwards_continued(monkeypatch):
+    """OBSERVE_SPEAK 분기가 continued를 빌더로 넘긴다 — 단발 경로 배선 가드."""
+    from Core.ai import llm_handler
+    _set_persona(monkeypatch)
+    seen = {}
+
+    def fake_execute(messages, **kw):
+        seen["system"] = messages[0]["content"]
+        return "한마디"
+
+    monkeypatch.setattr(llm_handler, "_execute_llm_request", fake_execute)
+    llm_handler.generate_llm_response(
+        user_input="x", recent_conversation=[], inputType=llm_handler.InputTypeValue.OBSERVE_SPEAK,
+        emotion="", continued=True)
+    assert "[이어지는 활동]" in seen["system"]
+    llm_handler.generate_llm_response(
+        user_input="x", recent_conversation=[], inputType=llm_handler.InputTypeValue.OBSERVE_SPEAK,
+        emotion="")
+    assert "[이어지는 활동]" not in seen["system"]

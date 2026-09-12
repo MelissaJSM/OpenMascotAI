@@ -207,14 +207,30 @@ _SPEAK_MEMORY_RULE = (
     "화면과 상관없는 기억을 꺼내 말을 만들지 않습니다.\n"
 )
 
+# 이어지는 구간 발화에만 붙는 블록(스펙 2026-09-12 §3-3). 규칙 4의 (나)("지금 활동에 대해 이미 말했다")를
+# 좁히지 않으면 같은 구간이 이어질 때 캐릭터가 100% <pass>를 낸다 — 이 블록이 없으면 기능이 동작하지 않는다.
+# 번호를 붙이지 않는다: _SPEAK_MEMORY_RULE이 이미 "5."를 쓰고 있어 조건부 조합마다 번호가 어긋난다.
+_SPEAK_CONTINUED_RULE = (
+    "\n[이어지는 활동]\n"
+    "지금은 같은 활동이 계속 이어지는 중이고 화면만 달라졌습니다. [지금 활동]은 새로 시작된 활동이 "
+    "아니므로 활동 자체를 다시 소개하지 않습니다(예: \"게임 하고 있네\"). 규칙 4의 (나)는 이 경우 "
+    "활동을 소개하는 말에만 해당합니다.\n"
+    "[지금 화면]은 방금 화면에서 읽힌 글자 조각입니다. 조각을 그대로 읽지 말고, 그중 이전에 말하지 "
+    "않은 새로운 것 하나를 골라 짧게 한마디 합니다. 새로운 것이 없거나 대화 기록의 최근 발언과 "
+    "겹치면 <pass>를 냅니다.\n"
+)
 
-def _build_observe_speak_messages(user_input, history_log=None, level="normal", memory_block=""):
+
+def _build_observe_speak_messages(user_input, history_log=None, level="normal", memory_block="",
+                                  continued=False):
     """발화 호출(§6-2): 채팅과 같은 페르소나 + 짧은 지침. history_log에는 캐릭터의 최근 관찰 발화가
     assistant 턴으로 들어와 반복 회피가 대화 맥락으로 동작한다. 이미지는 붙이지 않는다.
     level(quiet|normal|active|silent)이 단계 문장을 고른다 — 목록 밖 값은 normal(스펙 2026-09-08
     speak-level §3-3). silent는 발화 호출 자체가 없는 단계라 방어적으로 normal 취급한다(quiet-observe §3-4).
     memory_block(장기 기억, 스펙 2026-09-11 observe-memory §3-2)이 있으면 persona 뒤·지침 앞에 두고 절제 규칙 5를
-    붙인다 — 기억은 추출·편집 때만 바뀌어 평상시 KV 캐시 프리픽스가 유지된다. 없으면 system은 종전과 같다."""
+    붙인다 — 기억은 추출·편집 때만 바뀌어 평상시 KV 캐시 프리픽스가 유지된다. 없으면 system은 종전과 같다.
+    continued=True(스펙 2026-09-12 §3-3)면 지침 맨 끝에 _SPEAK_CONTINUED_RULE을 붙인다 — 같은 구간이
+    이어지는 중이라는 사실과 [지금 화면]을 읽는 법을 알린다. False면 system은 종전과 바이트 단위로 같다."""
     persona = server_config.LLM.LLM_CHAT_FORMAT
     observer_name = str(server_config.LLM.LLM_USER_NAME or "").strip() or "사용자"
     level_line = _SPEAK_LEVEL_LINES.get(level, _SPEAK_LEVEL_LINES["normal"])
@@ -240,6 +256,8 @@ def _build_observe_speak_messages(user_input, history_log=None, level="normal", 
         system = f"{persona}\n\n{memory_block}{instruction}{_SPEAK_MEMORY_RULE}"
     else:
         system = persona + instruction
+    if continued:
+        system += _SPEAK_CONTINUED_RULE
     messages = [{"role": "system", "content": system}]
     if isinstance(history_log, list) and history_log:
         messages.extend(history_log)
