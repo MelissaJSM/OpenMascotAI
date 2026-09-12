@@ -315,10 +315,7 @@ def test_continued_segment_skips_speak(observe_env, monkeypatch, caplog):
     seen = []
     _two_stage_llm(monkeypatch, observe=_obs_json(same=True), seen=seen)
     state = _fresh_state()
-    state["timeline"].apply(
-        handlers.observe.verify_observation(
-            handlers.observe.normalize_observation(json.loads(_obs_json())), FrameMeta("Code", "a")),
-        FrameMeta("Code", "a"))
+    _seed_continued(state, observe_env.image_path)      # 시딩 관용구는 _seed_continued 하나로 통일
     handlers.client_states["c1"] = state
     caplog.set_level(logging.INFO, logger="server.handlers")
     ws = FakeWebSocket()
@@ -1037,21 +1034,28 @@ def test_continued_other_levels_stay_silent(observe_env, monkeypatch, caplog, le
     assert "reason=continued:level" in caplog.text
 
 
-def test_continued_small_change_blocked(observe_env, monkeypatch, caplog):
-    """프레임 게이트(10)는 넘었지만 '크게 달라짐'(20)에는 못 미친다."""
+@pytest.mark.parametrize("distance,asks", [(12, False), (20, True)])
+def test_continued_hash_threshold_boundary(observe_env, monkeypatch, caplog, distance, asks):
+    """12는 프레임 게이트(10)는 넘었지만 '크게 달라짐'(20)에 못 미친다. 20은 임계값 자신 —
+    경계가 포함(>=)임을 고정한다(조건이 <에서 <=로 새면 여기서 깨진다)."""
     seen = []
     _two_stage_llm(monkeypatch, observe=_obs_json(same=True), seen=seen)
     state = _fresh_state()
-    _seed_continued(state, observe_env.image_path, distance=12)
+    _seed_continued(state, observe_env.image_path, distance=distance)
     handlers.client_states["c1"] = state
     caplog.set_level(logging.INFO, logger="server.handlers")
     _tick()
-    assert [kw["inputType"] for kw in seen] == [OBSERVE]
-    assert "reason=continued:hash" in caplog.text
+    if asks:
+        assert [kw["inputType"] for kw in seen] == [OBSERVE, SPEAK]
+    else:
+        assert [kw["inputType"] for kw in seen] == [OBSERVE]
+        assert "reason=continued:hash" in caplog.text
 
 
 def test_continued_without_distance_blocked(observe_env, monkeypatch, caplog):
-    """변화량을 모르는 틱(last_hash 없음)은 말하지 않는다."""
+    """변화량을 모르는 틱(last_hash 없음)은 말하지 않는다. 재접속 직후 첫 틱이 실제로 이 모양이다 —
+    client_states는 pop되어 게이트가 날아가고 timeline_store는 서버 수명이라 구간은 이어진다.
+    임계값 보정 때 hash 미달과 섞이지 않게 사유를 nodist로 나눈다."""
     seen = []
     _two_stage_llm(monkeypatch, observe=_obs_json(same=True), seen=seen)
     state = _fresh_state()
@@ -1060,7 +1064,8 @@ def test_continued_without_distance_blocked(observe_env, monkeypatch, caplog):
     caplog.set_level(logging.INFO, logger="server.handlers")
     _tick()
     assert [kw["inputType"] for kw in seen] == [OBSERVE]
-    assert "reason=continued:hash" in caplog.text
+    assert "reason=continued:nodist" in caplog.text
+    assert "reason=continued:hash" not in caplog.text
 
 
 def test_continued_lowconf_blocked(observe_env, monkeypatch, caplog):
@@ -1123,3 +1128,32 @@ def test_continued_unknown_activity_uses_existing_path(observe_env, monkeypatch,
     ws = _tick()
     assert [kw["inputType"] for kw in seen] == [OBSERVE]
     assert ws.sent[0]["reason"] == "unknown" and "reason=unknown" in caplog.text
+
+
+def test_continued_level_beats_every_other_reason(observe_env, monkeypatch, caplog):
+    """다섯 조건이 전부 막는 틱에서도 level이 이긴다 — 스펙 §7-4(보통 단계 → continued:level)가
+    이 문자열을 수동 체크리스트의 합격 기준으로 쓴다. 순서가 밀리면 체크리스트가 거짓 실패를 낸다."""
+    seen = []
+    _two_stage_llm(monkeypatch, observe=_obs_json(same=True, confidence="low", evidence=""), seen=seen)
+    state = _fresh_state(last_ask={"at": time.monotonic()})
+    _seed_continued(state, observe_env.image_path, distance=12)
+    handlers.client_states["c1"] = state
+    caplog.set_level(logging.INFO, logger="server.handlers")
+    _tick(level="normal")
+    assert [kw["inputType"] for kw in seen] == [OBSERVE]
+    assert "reason=continued:level" in caplog.text
+
+
+def test_continued_hash_beats_interval(observe_env, monkeypatch, caplog):
+    """적극적 + 작은 변화 + 방금 물어봄 → hash가 interval을 이긴다 — 스펙 §7-3(정적 화면 →
+    continued:hash)의 기대다. 순서가 뒤집히면 §7-3 체크리스트가 거짓 실패를 낸다."""
+    seen = []
+    _two_stage_llm(monkeypatch, observe=_obs_json(same=True), seen=seen)
+    state = _fresh_state(last_ask={"at": time.monotonic()})
+    _seed_continued(state, observe_env.image_path, distance=12)
+    handlers.client_states["c1"] = state
+    caplog.set_level(logging.INFO, logger="server.handlers")
+    _tick()
+    assert [kw["inputType"] for kw in seen] == [OBSERVE]
+    assert "reason=continued:hash" in caplog.text
+    assert "reason=continued:interval" not in caplog.text

@@ -17,6 +17,7 @@ import threading
 import time
 from collections import deque
 from datetime import datetime
+from typing import Optional
 
 from fastapi import WebSocket
 
@@ -41,7 +42,7 @@ from Core.server.observe_gate import Decision, FrameMeta, GateConfig, ObserveGat
 from Core.server.observe_guard import ObserveApiGuard
 from Core.server.observe_lookup import accept_query, lookup as run_lookup, lookup_cache, search_query
 from Core.server.observe_timeline import (
-    LOW, UNKNOWN, Observation, Timeline, timeline_store, normalize_observation, verify_observation,
+    LOW, UNKNOWN, Observation, Segment, Timeline, timeline_store, normalize_observation, verify_observation,
 )
 from Core.server.stream_session import bg_sessions
 
@@ -189,31 +190,40 @@ def _log_speak_stats(client_id: str, stats: dict) -> None:
                 f"declined={stats['declined']} spoken={stats['spoken']}")
 
 
-def _continued_block_reason(level, verified, distance, last_ask, current_seg) -> str:
-    """이어지는 구간에서 발화를 묻지 못하는 첫 사유(스펙 2026-09-12 §3-1). 빈 문자열이면 물어도 된다.
-
-    싼 조건부터 순서대로 본다. distance가 None이면(첫 프레임·process_change 통과) 변화량을 모르므로
-    막는다 — "모르면 말하지 않는다". 설정값은 틱마다 읽어 핫 리로드가 다음 틱부터 반영되게 한다."""
-    if level != "active":
-        return "level"
-    if verified.confidence == LOW:
-        return "lowconf"
-    if distance is None or distance < server_config.LLM.OBSERVE_CONTINUED_HASH_MIN:
-        return "hash"
-    at = last_ask.get("at")
-    if at is not None and (time.monotonic() - at) < server_config.LLM.OBSERVE_CONTINUED_ASK_INTERVAL_SEC:
-        return "interval"
-    if current_seg is None or current_seg.evidence == UNKNOWN:
-        return "noevidence"
-    return ""
-
-
 def _log_segment(client_id: str, is_new: bool, raw: Observation, verified: Observation, llm_ms: float) -> None:
     """관찰 결과 한 줄(스펙 2026-09-08 §4-5) — 왜 이렇게 판단했나(evidence는 DEBUG)."""
     logger.info(f"👀 Observe seg[{client_id}]: {'new' if is_new else 'cont'} act={verified.activity} "
                 f"app={raw.app}/{verified.app} subj={verified.subject} conf={verified.confidence} "
                 f"same={raw.same_as_previous} llm={llm_ms:.0f}ms")
     logger.debug(f"👀 Observe seg[{client_id}] evidence: {verified.evidence}")
+
+
+def _continued_block_reason(level: str, verified: Observation, distance: Optional[int],
+                            last_ask: dict, current_seg: Optional[Segment]) -> str:
+    """이어지는 구간에서 발화를 묻지 못하는 첫 사유(스펙 2026-09-12 §3-1) — 로그에는 `continued:<사유>`로
+    찍힌다. 빈 문자열이면 물어도 된다.
+
+    싼 조건부터 순서대로 본다 — 이 순서 자체가 계약이다. 스펙 §7-3·§7-4가 특정 사유 문자열을 수동
+    체크리스트의 합격 기준으로 쓰므로, 순서를 바꾸면 체크리스트가 거짓 실패·거짓 성공을 낸다.
+    설정값은 틱마다 읽어 핫 리로드가 다음 틱부터 반영되게 한다."""
+    if level != "active":
+        return "level"
+    if verified.confidence == LOW:
+        return "lowconf"
+    # distance가 None인 틱 — 재접속으로 게이트(last_hash)만 초기화되고 타임라인은 저장소에 남아
+    # 이어지는 구간이 되는 경우가 실제로 있다(connection.py의 client_states.pop vs 서버 수명 timeline_store).
+    # 첫 프레임·process_change 통과도 같은 모양이다. 변화량을 모르므로 막되,
+    # 임계값 보정(스펙 §7-6) 때 hash 미달과 섞이지 않게 사유를 나눈다.
+    if distance is None:
+        return "nodist"
+    if distance < server_config.LLM.OBSERVE_CONTINUED_HASH_MIN:
+        return "hash"
+    at = last_ask["at"]
+    if at is not None and (time.monotonic() - at) < server_config.LLM.OBSERVE_CONTINUED_ASK_INTERVAL_SEC:
+        return "interval"
+    if current_seg is None or current_seg.evidence == UNKNOWN:
+        return "noevidence"
+    return ""
 
 
 async def _send_gated(websocket: WebSocket, reason: str) -> None:
