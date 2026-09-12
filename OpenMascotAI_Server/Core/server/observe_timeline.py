@@ -85,7 +85,7 @@ class Segment:
     title: str          # 지금은 쓰기 전용 — 2·3단계(채팅 주입·웹 검색, 스펙 §10)에서 소비
     activity: str
     subject: str
-    evidence: str       # 지금은 쓰기 전용(DEBUG 로그만) — 2·3단계(채팅 주입·웹 검색, 스펙 §10)에서 소비
+    evidence: str       # 이어지는 구간 발화의 [지금 화면] 블록으로 나간다(스펙 2026-09-12 §3-3)
     passes: int = 1
     note: str = ""              # 웹 검색 요약(스펙 2026-09-08 observe-lookup §3-3), 구간이 바뀌면 초기화
     lookup_tried: bool = False  # 이 구간에서 검색을 이미 시도했는지(구간당 1회 보장)
