@@ -455,7 +455,7 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
         last_line = ("없음" if last_spoken["at"] is None
                      else f"경과: {_since_text(since_last)}\n"
                           f"내용: {re.sub(r'\s+', ' ', last_spoken['text'])}")
-        # 이어지는 구간은 [직전 활동]·[지금 활동] 두 줄이 같아 줄 정보가 없다 — 방금 화면에서 읽힌
+        # 이어지는 구간은 [직전 활동]·[지금 활동] 두 줄이 직전 틱과 똑같아 새 정보가 없다 — 방금 화면에서 읽힌
         # evidence를 근거로 준다(스펙 2026-09-12 §3-3). 공백 접기·길이 제한은 normalize_observation이 이미 했고,
         # speak_seg가 None이 아님은 _continued_block_reason의 noevidence 조건이 보장한다.
         screen_block = ""
