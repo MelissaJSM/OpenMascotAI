@@ -43,12 +43,14 @@ def _fresh_state():
         "recent_utterances": deque(maxlen=5), "is_processing": False, "gate": gate,
         "timeline": Timeline(), "last_spoken": {"at": None, "text": ""},
         "speak_stats": {"asked": 0, "declined": 0, "spoken": 0},
+        "last_ask": {"at": None},
     }
 
 
-def _obs_json():
-    return json.dumps({"evidence": "observe.py 탭", "app": "Code", "activity": "coding",
-                       "subject": "observe.py", "confidence": "high", "same_as_previous": False, "lookup": ""})
+def _obs_json(same=False, evidence="observe.py 탭"):
+    return json.dumps({"evidence": evidence, "app": "Code", "activity": "coding",
+                       "subject": "observe.py", "confidence": "high",
+                       "same_as_previous": same, "lookup": ""})
 
 
 @pytest.fixture
@@ -97,7 +99,8 @@ def env(tmp_path, monkeypatch):
     Image.new("RGB", (320, 200), (255, 255, 255)).save(img_path, "JPEG")
     state = _fresh_state()
     handlers.client_states["c1"] = state
-    yield SimpleNamespace(image_id="frame.jpg", pieces=pieces, logged=logged, logged_ws=logged_ws, state=state, speak=speak_kwargs)
+    yield SimpleNamespace(image_id="frame.jpg", image_path=str(img_path), pieces=pieces,
+                          logged=logged, logged_ws=logged_ws, state=state, speak=speak_kwargs)
     bg_sessions.cancel(CONN)
     handlers.client_states.clear()
     timeline_store.clear()
@@ -298,3 +301,25 @@ def test_streaming_speak_prompt_has_memory_block(env, monkeypatch):
     env.pieces.extend(["오, 코드 짜시네요!"])
     _run(FakeWebSocket(), env)
     assert "- 솔로" in env.speak["messages"][0]["content"]
+
+
+def test_continued_stream_speak_gets_continued_block(env, monkeypatch):
+    """스트리밍 경로도 이어지는 구간 전용 system 블록과 [지금 화면]을 받는다(스펙 2026-09-12 §3-4)."""
+    from Core.server.frame_gate import compute_dhash
+    from Core.server.observe_gate import FrameMeta
+
+    monkeypatch.setattr(handlers.observe, "generate_llm_response", lambda **kw: _obs_json(same=True))
+    meta = FrameMeta("Code", "a")
+    obs = handlers.observe.verify_observation(
+        handlers.observe.normalize_observation(json.loads(_obs_json())), meta)
+    env.state["timeline"].apply(obs, meta)
+    # 낮은 32비트를 뒤집어 이번 프레임과의 해밍 거리를 정확히 32로 만든다.
+    env.state["gate"].last_hash = compute_dhash(env.image_path) ^ ((1 << 32) - 1)
+
+    ws = FakeWebSocket()
+    asyncio.run(handlers.handle_observe(ws, "c1", {
+        "image_id": env.image_id, "process": "Code", "title": "a", "speak_level": "active"}, conn_key=CONN))
+
+    messages = env.speak["messages"]
+    assert "[이어지는 활동]" in messages[0]["content"]
+    assert "[지금 화면]\nobserve.py 탭" in messages[-1]["content"]

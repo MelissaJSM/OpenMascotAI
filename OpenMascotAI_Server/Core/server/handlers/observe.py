@@ -453,9 +453,16 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
         last_line = ("없음" if last_spoken["at"] is None
                      else f"경과: {_since_text(since_last)}\n"
                           f"내용: {re.sub(r'\s+', ' ', last_spoken['text'])}")
+        # 이어지는 구간은 [직전 활동]·[지금 활동] 두 줄이 같아 줄 정보가 없다 — 방금 화면에서 읽힌
+        # evidence를 근거로 준다(스펙 2026-09-12 §3-3). 공백 접기·길이 제한은 normalize_observation이 이미 했다.
+        screen_block = ""
+        if continued_speak:
+            speak_seg = timeline.current()
+            screen_block = f"[지금 화면]\n{speak_seg.evidence}\n\n"
         speak_input = (
             f"[직전 활동]\n{prev_line}\n\n"
             f"[지금 활동]\n{cur_line}\n\n"
+            f"{screen_block}"
             f"[마지막 발화]\n{last_line}\n\n"
             f"[현재 시간]\n{now_str}"
         )
@@ -468,7 +475,7 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
             return generate_llm_response(
                 user_input=speak_input, recent_conversation=history,
                 inputType=InputTypeValue.OBSERVE_SPEAK, emotion="", image_paths=None, cancel=cancel_ev,
-                speak_level=level, memory_block=memory_block)
+                speak_level=level, memory_block=memory_block, continued=continued_speak)
 
         stats["asked"] += 1
         last_ask["at"] = time.monotonic()   # 참아도·실패해도 갱신 — 즉시 재시도를 막는다(스펙 2026-09-12 §5)
@@ -479,7 +486,8 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
         if streaming:
             # [발화 스트리밍] 평문 조각 → 문장 방출 → chat_end. 결과 프레임(observe_result)은 방출 0건일 때만(§3-6).
             gen = stream_plain_response(
-                _build_observe_speak_messages(speak_input, history, level=level, memory_block=memory_block),
+                _build_observe_speak_messages(speak_input, history, level=level,
+                                              memory_block=memory_block, continued=continued_speak),
                 id_slot=SLOT_OBSERVE, max_response_tokens=server_config.LLM.OBSERVE_SPEAK_MAX_TOKENS,
                 cancel=cancel_ev, grammar=SPEAK_GRAMMAR)
             outcome = await stream_plain_turn(

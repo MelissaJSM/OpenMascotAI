@@ -1157,3 +1157,30 @@ def test_continued_hash_beats_interval(observe_env, monkeypatch, caplog):
     assert [kw["inputType"] for kw in seen] == [OBSERVE]
     assert "reason=continued:hash" in caplog.text
     assert "reason=continued:interval" not in caplog.text
+
+
+def test_continued_speak_input_has_screen_block(observe_env, monkeypatch):
+    """이어지는 구간 발화에는 [지금 화면]이 [지금 활동]과 [마지막 발화] 사이에 들어간다."""
+    seen = []
+    _two_stage_llm(monkeypatch, observe=_obs_json(same=True, evidence="사격 훈련장, 스파이더"), seen=seen)
+    state = _fresh_state()
+    _seed_continued(state, observe_env.image_path, distance=32)
+    handlers.client_states["c1"] = state
+    _tick()
+    speak = seen[1]
+    assert speak["continued"] is True
+    text = speak["user_input"]
+    assert "[지금 화면]\n사격 훈련장, 스파이더" in text
+    assert text.index("[지금 활동]") < text.index("[지금 화면]") < text.index("[마지막 발화]")
+
+
+def test_new_segment_speak_input_has_no_screen_block(observe_env, monkeypatch):
+    """새 구간 발화의 입력은 종전과 같다 — 회귀 가드."""
+    seen = []
+    _two_stage_llm(monkeypatch, seen=seen)
+    handlers.client_states["c1"] = _fresh_state()
+    _run(FakeWebSocket(), {"image_id": observe_env.image_id, "process": "Code", "title": "a",
+                           "speak_level": "active"})
+    speak = seen[1]
+    assert speak["continued"] is False
+    assert "[지금 화면]" not in speak["user_input"]
