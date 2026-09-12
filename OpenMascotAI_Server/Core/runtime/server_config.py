@@ -130,6 +130,10 @@ class LLM:
     OBSERVE_SPEAK_MAX_PER_HOUR = 8       # 최근 1시간 발화 상한
     OBSERVE_DYNAMIC_PASS_COUNT = 3       # 같은 창이 이 횟수 연속 통과하면 동적 창(영상·게임)
     OBSERVE_DYNAMIC_COOLDOWN_SEC = 120   # 동적 창 통과 뒤 창 단위 쿨다운
+    # 이어지는 구간 발화(스펙 2026-09-12 §3-5) — 코드 상수(UI·DB 미노출). 적극적 단계에서만 쓰인다.
+    # 실측으로 보정한 뒤 필요하면 DB·웹 UI로 승격한다(스펙 §8).
+    OBSERVE_CONTINUED_HASH_MIN = 20            # 이 이상 벌어진 프레임만 "화면이 크게 달라졌다"로 본다
+    OBSERVE_CONTINUED_ASK_INTERVAL_SEC = 120   # 마지막으로 '물어본' 뒤 이만큼은 다시 묻지 않는다
     # 관찰 비용 가드(API 모드 전용, 3차 스펙 §3-1) — 최근 1시간 관찰 LLM 호출 상한. 0=무제한.
     # 음수·비수치는 기본값 20으로 되돌린다(비정상 입력이 가드를 '꺼짐'으로 열면 안 된다).
     OBSERVE_API_CALLS_PER_HOUR: int = 20

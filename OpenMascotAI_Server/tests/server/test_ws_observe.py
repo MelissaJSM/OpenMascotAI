@@ -5,6 +5,7 @@ import logging
 import os
 import subprocess
 import sys
+import time
 from collections import deque
 from types import SimpleNamespace
 
@@ -22,6 +23,7 @@ from Core.server.stream_session import bg_sessions
 
 OBSERVE = handlers.observe.InputTypeValue.OBSERVE
 SPEAK = handlers.observe.InputTypeValue.OBSERVE_SPEAK
+OBS_IMAGE_ID = "frame.jpg"      # observe_env 픽스처가 만드는 프레임 파일명
 
 
 class FakeWebSocket:
@@ -49,8 +51,9 @@ def _fresh_state(last_hash=None, **overrides):
     return state
 
 
-def _obs_json(activity="coding", subject="observe.py", same=False, confidence="high", app="Code", lookup=""):
-    return json.dumps({"evidence": "observe.py 탭", "app": app, "activity": activity, "subject": subject,
+def _obs_json(activity="coding", subject="observe.py", same=False, confidence="high", app="Code",
+              lookup="", evidence="observe.py 탭"):
+    return json.dumps({"evidence": evidence, "app": app, "activity": activity, "subject": subject,
                        "confidence": confidence, "same_as_previous": same, "lookup": lookup})
 
 
@@ -129,6 +132,25 @@ def _write_changed_frame(path):
 
 def _run(ws, data, conn_key=""):
     asyncio.run(handlers.handle_observe(ws, "c1", data, conn_key=conn_key))
+
+
+def _seed_continued(state, image_path, distance=None):
+    """구간 하나를 심어 다음 틱이 '이어지는 구간'이 되게 하고, 게이트가 이번 프레임에서 정확히
+    distance만큼 벌어졌다고 보게 last_hash를 맞춘다. distance=None이면 last_hash를 비워 둔다
+    (Decision.distance가 None인 경우 — 첫 프레임·process_change)."""
+    meta = FrameMeta("Code", "a")
+    obs = handlers.observe.verify_observation(
+        handlers.observe.normalize_observation(json.loads(_obs_json())), meta)
+    state["timeline"].apply(obs, meta)
+    # 낮은 distance 비트만 뒤집으면 해밍 거리가 정확히 distance가 된다.
+    state["gate"].last_hash = None if distance is None else compute_dhash(image_path) ^ ((1 << distance) - 1)
+
+
+def _tick(level="active", **data):
+    """이어지는 구간 틱 한 번. 프로세스·제목은 _seed_continued가 심은 구간과 같게 둔다."""
+    ws = FakeWebSocket()
+    _run(ws, {"image_id": OBS_IMAGE_ID, "process": "Code", "title": "a", "speak_level": level, **data})
+    return ws
 
 
 # ── 프레임 게이트 (기존 동작) ──────────────────────────────────────────────────
@@ -983,3 +1005,121 @@ def test_speak_failure_still_stamps_last_ask(observe_env, monkeypatch):
     assert ws.sent[0]["reason"] == "error:speak"   # 발화 호출이 실제로 실패 경로를 탔다
     assert state["last_ask"]["at"] is not None     # 호출 앞에서 찍혔다
     assert state["last_spoken"]["at"] is None      # 발화는 나가지 않았다
+
+
+# ── 이어지는 구간 발화 게이트 (스펙 2026-09-12 §3-1) ─────────────────────────
+
+def test_continued_active_big_change_asks_character(observe_env, monkeypatch, caplog):
+    """적극적 + 화면이 크게 달라짐 + 물어본 적 없음 → 캐릭터에게 묻는다."""
+    seen = []
+    _two_stage_llm(monkeypatch, observe=_obs_json(same=True), seen=seen)
+    state = _fresh_state()
+    _seed_continued(state, observe_env.image_path, distance=32)
+    handlers.client_states["c1"] = state
+    caplog.set_level(logging.INFO, logger="server.handlers")
+    _tick()
+    assert [kw["inputType"] for kw in seen] == [OBSERVE, SPEAK]
+    assert "reason=spoken" in caplog.text
+    assert state["timeline"].current().passes == 2 and len(state["timeline"].segments) == 1
+
+
+@pytest.mark.parametrize("level", ["normal", "quiet", "silent"])
+def test_continued_other_levels_stay_silent(observe_env, monkeypatch, caplog, level):
+    seen = []
+    _two_stage_llm(monkeypatch, observe=_obs_json(same=True), seen=seen)
+    state = _fresh_state()
+    _seed_continued(state, observe_env.image_path, distance=32)
+    handlers.client_states["c1"] = state
+    caplog.set_level(logging.INFO, logger="server.handlers")
+    ws = _tick(level=level)
+    assert [kw["inputType"] for kw in seen] == [OBSERVE]
+    assert ws.sent[0]["should_speak"] is False and ws.sent[0]["reason"] == "continued"
+    assert "reason=continued:level" in caplog.text
+
+
+def test_continued_small_change_blocked(observe_env, monkeypatch, caplog):
+    """프레임 게이트(10)는 넘었지만 '크게 달라짐'(20)에는 못 미친다."""
+    seen = []
+    _two_stage_llm(monkeypatch, observe=_obs_json(same=True), seen=seen)
+    state = _fresh_state()
+    _seed_continued(state, observe_env.image_path, distance=12)
+    handlers.client_states["c1"] = state
+    caplog.set_level(logging.INFO, logger="server.handlers")
+    _tick()
+    assert [kw["inputType"] for kw in seen] == [OBSERVE]
+    assert "reason=continued:hash" in caplog.text
+
+
+def test_continued_without_distance_blocked(observe_env, monkeypatch, caplog):
+    """변화량을 모르는 틱(last_hash 없음)은 말하지 않는다."""
+    seen = []
+    _two_stage_llm(monkeypatch, observe=_obs_json(same=True), seen=seen)
+    state = _fresh_state()
+    _seed_continued(state, observe_env.image_path, distance=None)
+    handlers.client_states["c1"] = state
+    caplog.set_level(logging.INFO, logger="server.handlers")
+    _tick()
+    assert [kw["inputType"] for kw in seen] == [OBSERVE]
+    assert "reason=continued:hash" in caplog.text
+
+
+def test_continued_lowconf_blocked(observe_env, monkeypatch, caplog):
+    """화면을 못 읽은 틱은 '새로운 것'을 말할 근거가 없다."""
+    seen = []
+    _two_stage_llm(monkeypatch, observe=_obs_json(same=True, confidence="low"), seen=seen)
+    state = _fresh_state()
+    _seed_continued(state, observe_env.image_path, distance=32)
+    handlers.client_states["c1"] = state
+    caplog.set_level(logging.INFO, logger="server.handlers")
+    _tick()
+    assert [kw["inputType"] for kw in seen] == [OBSERVE]
+    assert "reason=continued:lowconf" in caplog.text
+
+
+def test_continued_recent_ask_blocked(observe_env, monkeypatch, caplog):
+    seen = []
+    _two_stage_llm(monkeypatch, observe=_obs_json(same=True), seen=seen)
+    state = _fresh_state(last_ask={"at": time.monotonic()})
+    _seed_continued(state, observe_env.image_path, distance=32)
+    handlers.client_states["c1"] = state
+    caplog.set_level(logging.INFO, logger="server.handlers")
+    _tick()
+    assert [kw["inputType"] for kw in seen] == [OBSERVE]
+    assert "reason=continued:interval" in caplog.text
+
+
+def test_continued_old_ask_allowed(observe_env, monkeypatch, caplog):
+    seen = []
+    _two_stage_llm(monkeypatch, observe=_obs_json(same=True), seen=seen)
+    state = _fresh_state(last_ask={"at": time.monotonic() - 130})
+    _seed_continued(state, observe_env.image_path, distance=32)
+    handlers.client_states["c1"] = state
+    caplog.set_level(logging.INFO, logger="server.handlers")
+    _tick()
+    assert [kw["inputType"] for kw in seen] == [OBSERVE, SPEAK]
+
+
+def test_continued_without_evidence_blocked(observe_env, monkeypatch, caplog):
+    """evidence가 판독 불가(unknown)면 [지금 화면]에 쓸 것이 없다."""
+    seen = []
+    _two_stage_llm(monkeypatch, observe=_obs_json(same=True, evidence=""), seen=seen)
+    state = _fresh_state()
+    _seed_continued(state, observe_env.image_path, distance=32)
+    handlers.client_states["c1"] = state
+    caplog.set_level(logging.INFO, logger="server.handlers")
+    _tick()
+    assert [kw["inputType"] for kw in seen] == [OBSERVE]
+    assert "reason=continued:noevidence" in caplog.text
+
+
+def test_continued_unknown_activity_uses_existing_path(observe_env, monkeypatch, caplog):
+    """판독 불가 활동은 기존 unknown 경로로 끊긴다 — 새 조건이 그 앞을 가로채지 않는다."""
+    seen = []
+    _two_stage_llm(monkeypatch, observe=_obs_json(same=True, activity="unknown"), seen=seen)
+    state = _fresh_state()
+    _seed_continued(state, observe_env.image_path, distance=32)
+    handlers.client_states["c1"] = state
+    caplog.set_level(logging.INFO, logger="server.handlers")
+    ws = _tick()
+    assert [kw["inputType"] for kw in seen] == [OBSERVE]
+    assert ws.sent[0]["reason"] == "unknown" and "reason=unknown" in caplog.text

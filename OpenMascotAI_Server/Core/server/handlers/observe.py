@@ -189,6 +189,25 @@ def _log_speak_stats(client_id: str, stats: dict) -> None:
                 f"declined={stats['declined']} spoken={stats['spoken']}")
 
 
+def _continued_block_reason(level, verified, distance, last_ask, current_seg) -> str:
+    """이어지는 구간에서 발화를 묻지 못하는 첫 사유(스펙 2026-09-12 §3-1). 빈 문자열이면 물어도 된다.
+
+    싼 조건부터 순서대로 본다. distance가 None이면(첫 프레임·process_change 통과) 변화량을 모르므로
+    막는다 — "모르면 말하지 않는다". 설정값은 틱마다 읽어 핫 리로드가 다음 틱부터 반영되게 한다."""
+    if level != "active":
+        return "level"
+    if verified.confidence == LOW:
+        return "lowconf"
+    if distance is None or distance < server_config.LLM.OBSERVE_CONTINUED_HASH_MIN:
+        return "hash"
+    at = last_ask.get("at")
+    if at is not None and (time.monotonic() - at) < server_config.LLM.OBSERVE_CONTINUED_ASK_INTERVAL_SEC:
+        return "interval"
+    if current_seg is None or current_seg.evidence == UNKNOWN:
+        return "noevidence"
+    return ""
+
+
 def _log_segment(client_id: str, is_new: bool, raw: Observation, verified: Observation, llm_ms: float) -> None:
     """관찰 결과 한 줄(스펙 2026-09-08 §4-5) — 왜 이렇게 판단했나(evidence는 DEBUG)."""
     logger.info(f"👀 Observe seg[{client_id}]: {'new' if is_new else 'cont'} act={verified.activity} "
@@ -392,10 +411,16 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
             logger.info(f"👀 Observe[{client_id}]: 사용자 chat에 양보 — 발화 생략")
             await reply_superseded()
             return
+        # 이어지는 구간도 적극적 단계에서는 화면이 크게 달라졌으면 발화 후보다(스펙 2026-09-12 §3-1).
+        # 클라에 보내는 reason은 종전대로 "continued" — 사유는 서버 로그에만 남긴다.
+        continued_speak = False
         if not is_new:
-            log("continued", llm_ms=llm_ms)
-            await reply_noop("continued")
-            return
+            why = _continued_block_reason(level, verified, decision.distance, last_ask, timeline.current())
+            if why:
+                log(f"continued:{why}", llm_ms=llm_ms)
+                await reply_noop("continued")
+                return
+            continued_speak = True
         if verified.activity == UNKNOWN:
             # 판독 불가(전부 unknown)는 기록만 하고 말을 걸지 않는다 — 화면에 없는 것을 말하지 않는다(Task 3 리뷰 반영)
             log("unknown", llm_ms=llm_ms)
