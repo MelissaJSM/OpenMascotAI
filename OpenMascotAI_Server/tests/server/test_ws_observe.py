@@ -43,6 +43,7 @@ def _fresh_state(last_hash=None, **overrides):
         "timeline": Timeline(),
         "last_spoken": {"at": None, "text": ""},
         "speak_stats": {"asked": 0, "declined": 0, "spoken": 0},
+        "last_ask": {"at": None},
     }
     state.update(overrides)
     return state
@@ -936,3 +937,34 @@ def test_observe_tick_counts_call_when_guard_allows(observe_env, monkeypatch):
         assert guard.snapshot()["calls_last_hour"] == 1
     finally:
         server_config._apply(snap)
+
+
+# ── last_ask (스펙 2026-09-12 §3-2) ──────────────────────────────────────────
+
+def test_new_segment_stamps_last_ask(observe_env, monkeypatch):
+    """새 구간 발화도 '물어본 시각'을 남긴다 — 직후의 이어지는 구간이 바로 묻지 않게."""
+    _two_stage_llm(monkeypatch)
+    state = _fresh_state()
+    handlers.client_states["c1"] = state
+    _run(FakeWebSocket(), {"image_id": observe_env.image_id, "process": "Code", "title": "a"})
+    assert state["last_ask"]["at"] is not None
+
+
+def test_declined_speak_still_stamps_last_ask(observe_env, monkeypatch):
+    """캐릭터가 참아도(<pass>) 갱신된다 — 참기 연타가 매 틱 LLM을 부르지 않게."""
+    _two_stage_llm(monkeypatch, speak="<pass>")
+    state = _fresh_state()
+    handlers.client_states["c1"] = state
+    _run(FakeWebSocket(), {"image_id": observe_env.image_id, "process": "Code", "title": "a"})
+    assert state["last_ask"]["at"] is not None
+    assert state["last_spoken"]["at"] is None
+
+
+def test_get_state_backfills_last_ask(observe_env, monkeypatch):
+    """last_ask 키가 없는 옛 dict(재접속 전 잔존)에도 붙는다."""
+    _two_stage_llm(monkeypatch)
+    state = _fresh_state()
+    del state["last_ask"]
+    handlers.client_states["c1"] = state
+    _run(FakeWebSocket(), {"image_id": observe_env.image_id, "process": "Code", "title": "a"})
+    assert state["last_ask"]["at"] is not None

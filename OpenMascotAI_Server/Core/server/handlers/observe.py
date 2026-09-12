@@ -113,6 +113,13 @@ def _new_last_spoken() -> dict:
     return {"at": None, "text": ""}
 
 
+def _new_last_ask() -> dict:
+    """마지막으로 캐릭터에게 발화를 물어본 시각(monotonic). 캐릭터가 참아도(<pass>) 갱신된다 —
+    이어지는 구간 경로의 바닥 간격이 '물어본' 기준이라야 참기 연타가 매 틱 발화 LLM을 부르지 않는다
+    (스펙 2026-09-12 §3-2). 발화가 나갔을 때만 갱신하는 last_spoken과 구분한다."""
+    return {"at": None}
+
+
 def _new_speak_stats() -> dict:
     """연결 수명 동안의 발화 회계 — 단계별 수다 정도를 실측으로 보기 위한 누적 카운터(§3-4)."""
     return {"asked": 0, "declined": 0, "spoken": 0}
@@ -133,6 +140,8 @@ def _get_state(client_id: str) -> dict:
         state["gate"] = ObserveGate()                # 프레임 게이트·last_hash (연결 수명, 스펙 §5-3)
     if "last_spoken" not in state:
         state["last_spoken"] = _new_last_spoken()    # 마지막으로 실제 발화한 시각·내용
+    if "last_ask" not in state:
+        state["last_ask"] = _new_last_ask()          # 마지막으로 물어본 시각(이어지는 구간 바닥 간격)
     if "speak_stats" not in state:
         state["speak_stats"] = _new_speak_stats()    # asked/declined/spoken 카운터(실측용)
     # 매 틱 저장소에서 다시 얻는다(in 검사로 건너뛰지 않는다) — 저장소가 서버 수명·클라 재접속을
@@ -223,6 +232,7 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
     gate: ObserveGate = state["gate"]
     timeline: Timeline = state["timeline"]
     last_spoken: dict = state["last_spoken"]
+    last_ask: dict = state["last_ask"]
     stats: dict = state["speak_stats"]
     level = _speak_level(data)
     # 패킷 lookup: bool False만 끔. 키가 없거나 다른 값이면 켬 — 구 클라 호환(스펙 observe-lookup §3-4).
@@ -426,6 +436,7 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
                 speak_level=level, memory_block=memory_block)
 
         stats["asked"] += 1
+        last_ask["at"] = time.monotonic()   # 참아도·실패해도 갱신 — 즉시 재시도를 막는다(스펙 2026-09-12 §5)
         speak_started = time.perf_counter()
         speak_ms = None                   # 첫 세그먼트(스트리밍) 또는 발화 호출 종료(단발)까지
         streaming = bool(getattr(server_config.LLM, "STREAM_CHAT", False))
