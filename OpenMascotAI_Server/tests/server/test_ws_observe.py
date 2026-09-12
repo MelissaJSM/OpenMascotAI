@@ -968,3 +968,18 @@ def test_get_state_backfills_last_ask(observe_env, monkeypatch):
     handlers.client_states["c1"] = state
     _run(FakeWebSocket(), {"image_id": observe_env.image_id, "process": "Code", "title": "a"})
     assert state["last_ask"]["at"] is not None
+
+
+def test_speak_failure_still_stamps_last_ask(observe_env, monkeypatch):
+    """발화 LLM이 터져도 '물어본' 것으로 친다 — 스탬프가 호출 앞에 있어야 죽은 LLM을 매 틱 재시도하지 않는다.
+    이 단언이 스탬프 위치(스펙 2026-09-12 §5)를 고정한다 — 성공 경로 뒤로 내려가면 여기서 깨진다."""
+    def boom():
+        raise RuntimeError("boom")
+    _two_stage_llm(monkeypatch, speak=boom)
+    state = _fresh_state()
+    handlers.client_states["c1"] = state
+    ws = FakeWebSocket()
+    _run(ws, {"image_id": observe_env.image_id, "process": "Code", "title": "a"})
+    assert ws.sent[0]["reason"] == "error:speak"   # 발화 호출이 실제로 실패 경로를 탔다
+    assert state["last_ask"]["at"] is not None     # 호출 앞에서 찍혔다
+    assert state["last_spoken"]["at"] is None      # 발화는 나가지 않았다
