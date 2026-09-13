@@ -194,6 +194,35 @@ namespace OpenMascotAI.Server.Protocol.Tests
             Assert.That(l.CurrentTurnId, Is.EqualTo("B1"));
         }
 
+        // ── 리얼톡 OFF 뒤 늦게 도착한 관찰 발화 (2026-09-13 버그: 끄기 직전 올라간 틱이 끈 뒤에 말함) ──
+
+        [Test]
+        public void DropObserveSpeech_OnlyObserveSourceWhileRealTalkOff()
+        {
+            Assert.That(ChatTurnLedger.DropObserveSpeech("observe", realTalkOn: false), Is.True);
+            Assert.That(ChatTurnLedger.DropObserveSpeech("observe", realTalkOn: true), Is.False);
+            // 알림 선톡은 리얼톡과 무관한 기능이다 — 끄지 않는다
+            Assert.That(ChatTurnLedger.DropObserveSpeech("notification", realTalkOn: false), Is.False);
+            Assert.That(ChatTurnLedger.DropObserveSpeech("chat", realTalkOn: false), Is.False);
+            Assert.That(ChatTurnLedger.DropObserveSpeech("", realTalkOn: false), Is.False);
+            Assert.That(ChatTurnLedger.DropObserveSpeech(null, realTalkOn: false), Is.False);
+        }
+
+        [Test]
+        public void Judge_ObserveSeg0AfterRealTalkOff_IsStale_ButPlayingTurnContinues()
+        {
+            // 클라 배선: busy 인자에 DropObserveSpeech를 합친다 — 새 관찰 턴 승격만 막고
+            var l = NewLedger();
+            bool off = ChatTurnLedger.DropObserveSpeech("observe", realTalkOn: false);
+            Assert.That(l.Judge("B1", 0, "", 1f, "observe", busy: off), Is.EqualTo(SegmentVerdict.Stale));
+            Assert.That(l.CurrentTurnId, Is.Null);
+
+            // 켜진 상태에서 이미 재생을 시작한 턴은 도중에 꺼도 끝까지 받는다(말하다 뚝 끊기지 않게)
+            var m = NewLedger();
+            Assert.That(m.Judge("B2", 0, "", 1f, "observe", busy: false), Is.EqualTo(SegmentVerdict.Promote));
+            Assert.That(m.Judge("B2", 1, "", 2f, "observe", busy: off), Is.EqualTo(SegmentVerdict.Accept));
+        }
+
         [Test]
         public void IsBackground_ClassifiesSource()
         {

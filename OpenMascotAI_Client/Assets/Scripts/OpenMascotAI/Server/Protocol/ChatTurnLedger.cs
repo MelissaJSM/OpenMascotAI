@@ -69,6 +69,17 @@ namespace OpenMascotAI.Server.Protocol
         /// <summary>source가 선톡(관찰·알림)인가 — 빈 값(구 서버)·"chat"은 채팅 턴.</summary>
         public static bool IsBackground(string source) => !string.IsNullOrEmpty(source) && source != "chat";
 
+        /// <summary>리얼톡(화면 관찰) 발화의 source 값 — 서버 handlers/observe.py의 stream_plain_turn(source="observe").</summary>
+        public const string ObserveSource = "observe";
+
+        /// <summary>
+        /// 리얼톡이 꺼진 뒤 도착한 관찰 발화를 버릴지(2026-09-13 버그 수정). 끄는 순간 이미 서버로 올라간 틱은
+        /// 서버가 끝까지 처리해 한마디를 보내므로, 받는 쪽에서 시작을 막는다. 알림 선톡은 리얼톡과 무관한 기능이라
+        /// 대상이 아니다. 클라 배선은 Judge의 busy에 합친다 — 새 턴 승격만 막히고 이미 재생 중인 턴의 후속
+        /// 세그먼트는 Accept라 말하던 문장이 도중에 끊기지 않는다.
+        /// </summary>
+        public static bool DropObserveSpeech(string source, bool realTalkOn) => source == ObserveSource && !realTalkOn;
+
         /// <summary>세그먼트 프레임 판정. Promote면 CurrentTurnId를 turnId로 바꾼다(호출자가 이전 턴을 정리한다).
         /// 선톡(source≠chat) 첫 프레임은 내 chat 대기가 없고 재생 중인 답변도 없을 때만 승격하며 pending을 소모하지
         /// 않는다(스펙 2026-09-10 §4-2 — 기존 OnObserveResult의 무시 조건과 동일). busy는 호출자의 _hasActiveAnswer.</summary>

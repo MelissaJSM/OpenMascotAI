@@ -25,7 +25,8 @@ namespace OpenMascotAI.Server
                 case "notification_result":
                     {
                         var res = JsonUtility.FromJson<ObserveResult>(json);
-                        _main.Enqueue(() => OnObserveResult(res));
+                        string source = op == "observe_result" ? ChatTurnLedger.ObserveSource : "notification";
+                        _main.Enqueue(() => OnObserveResult(res, source));
                         break;
                     }
 
@@ -110,7 +111,7 @@ namespace OpenMascotAI.Server
             _isObservingBusy = false;
         }
 
-        private void OnObserveResult(ObserveResult res)
+        private void OnObserveResult(ObserveResult res, string source)
         {
             // 서버 응답 도달 시 타임아웃 코루틴 해제 및 락 동기화
             ReleaseObserveBusy();
@@ -121,6 +122,12 @@ namespace OpenMascotAI.Server
                 if (_isWaitingForChatResult || _hasActiveAnswer)
                 {
                     DebugLog.Verbose("[관찰/알림 무시] 현재 유저 채팅 처리 중이거나 대화 중입니다.");
+                    return;
+                }
+                // 리얼톡을 끈 뒤 도착한 관찰 발화 — 끄기 직전 올라간 틱의 늦은 결과라 말하지 않는다(2026-09-13)
+                if (ChatTurnLedger.DropObserveSpeech(source, OpenMascotAI.Settings.RuntimeState.IsRealTalk))
+                {
+                    DebugLog.Verbose($"[관찰 무시] 리얼톡이 꺼진 뒤 도착한 발화입니다. ({res.llm_response})");
                     return;
                 }
 

@@ -41,9 +41,11 @@ namespace OpenMascotAI.Server
         {
             if (IsIntroScene()) return;
 
-            // busy = 기존 OnObserveResult 무시 조건과 동일(업로드 중 포함) — 캡처 첨부 업로드 중(Register 전) 도착한 선톡도 승격하지 않는다
+            // busy = 기존 OnObserveResult 무시 조건과 동일(업로드 중 포함) — 캡처 첨부 업로드 중(Register 전) 도착한 선톡도 승격하지 않는다.
+            // 리얼톡을 끈 뒤 도착한 관찰 발화도 승격하지 않는다(끄기 직전 올라간 틱의 늦은 결과, 2026-09-13).
             var verdict = _ledger.Judge(seg.turn_id, seg.seq, seg.req_id, Time.realtimeSinceStartup, seg.source,
-                busy: _hasActiveAnswer || _isWaitingForChatResult);
+                busy: _hasActiveAnswer || _isWaitingForChatResult
+                      || ChatTurnLedger.DropObserveSpeech(seg.source, OpenMascotAI.Settings.RuntimeState.IsRealTalk));
             if (verdict == SegmentVerdict.Stale)
             {
                 // 취소·선점된 턴의 늦은 프레임(스펙 §3-2), 또는 채팅 대기·재생 중에 도착한 선톡(스펙 2026-09-10 §4-2)
