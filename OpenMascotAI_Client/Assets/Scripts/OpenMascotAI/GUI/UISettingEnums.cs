@@ -87,6 +87,8 @@ namespace OpenMascotAI.GUI
             TargetMonitor = 17,
             [Tooltip("리얼톡 발화 적극성(조용히/보통/적극적/말 안 함)")]
             SpeakLevel = 18,
+            [Tooltip("리얼톡 캡처 디스플레이 선택")]
+            CaptureMonitor = 19,
         }
 
         /// <summary>

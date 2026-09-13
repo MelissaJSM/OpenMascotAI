@@ -33,6 +33,9 @@ namespace OpenMascotAI.GUI.SettingsUi
         // 표시 모니터 드롭다운 — 옵션은 설정을 열 때마다 현재 모니터 목록으로 갱신(LoadAll).
         TMP_Dropdown _monitorDropdown;
 
+        // 리얼톡 캡처 디스플레이 드롭다운 — 옵션은 Win32 모니터 목록, 설정을 열 때마다 갱신(LoadAll).
+        TMP_Dropdown _captureMonitorDropdown;
+
         /// <summary>GameManager 배선 완료 후 1회 호출 (UiRuntimeBootstrap.Install 끝에서).</summary>
         public void Install(GameManager gm)
         {
@@ -146,6 +149,12 @@ namespace OpenMascotAI.GUI.SettingsUi
                 });
             AddDropdownText(Pick(dd, (int)UISettingEnums.DropDownEnum.RealtimePixel, "RealtimePixel"),
                 () => S.desktop.realTalkPixel, v => S.desktop.realTalkPixel = v);
+            // 리얼톡 캡처 디스플레이 — 미리보기 없음(옵저버가 캡처마다 설정을 읽는다; 스펙 2026-09-13 realtalk-capture-monitor §4-5)
+            _captureMonitorDropdown = Pick(dd, (int)UISettingEnums.DropDownEnum.CaptureMonitor, "CaptureMonitor");
+            RefreshCaptureMonitorOptions();
+            AddDropdownText(_captureMonitorDropdown,
+                () => OpenMascotAI.Layout.CaptureMonitorModel.OptionFromSetting(S.desktop.captureMonitor),
+                v => S.desktop.captureMonitor = OpenMascotAI.Layout.CaptureMonitorModel.SettingFromOption(v));
             AddDropdown(Pick(dd, (int)UISettingEnums.DropDownEnum.SpeakLevel, "SpeakLevel"),
                 () => S.desktop.speakLevel, v => S.desktop.speakLevel = SpeakLevelModel.Clamp(v));
             // 리얼톡 관찰 중 모르는 대상 웹 검색 — 패킷 lookup으로만 전달, 미리보기 없음(스펙 2026-09-08 observe-lookup §4)
@@ -208,6 +217,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             SettingsService.EnsureInitialized();
             IdleModel.LoadFrom01(S.character.idleRandomMin, S.character.idleRandomMax);
             RefreshMonitorOptions();   // 모니터 연결/해제 반영 — 저장값 매칭은 LoadAll의 SetSilently가 수행
+            RefreshCaptureMonitorOptions();
             Bindings.LoadAll();
             if (gm.SettingController != null) gm.SettingController.GraphicsPanel.LoadFromActive();
         }
@@ -224,6 +234,15 @@ namespace OpenMascotAI.GUI.SettingsUi
                 descs.Add(new OpenMascotAI.Layout.MonitorSelectionModel.MonitorDesc(d.name, d.width, d.height));
             var options = OpenMascotAI.Layout.MonitorSelectionModel.BuildOptions(descs);
             _monitorDropdown.options = options.ConvertAll(t => new TMP_Dropdown.OptionData(t));
+        }
+
+        /// <summary>캡처 디스플레이 드롭다운 옵션 재구성 — [캐릭터가 있는 화면, 1: …, 2: …](Win32 목록).
+        /// 저장 라벨이 목록에 없으면 DropdownTextWidget.SetSilently가 0번(기본)을 표시한다(저장값은 보존).</summary>
+        void RefreshCaptureMonitorOptions()
+        {
+            if (_captureMonitorDropdown == null) return;
+            var options = OpenMascotAI.Layout.CaptureMonitorModel.BuildOptions(MonitorInterop.ListMonitors());
+            _captureMonitorDropdown.options = options.ConvertAll(t => new TMP_Dropdown.OptionData(t));
         }
 
         // ── 등록 헬퍼 ──────────────────────────────────────────────────
