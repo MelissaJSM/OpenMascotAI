@@ -1,6 +1,6 @@
 # 리얼톡 캡처 디스플레이 선택 Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 기타 탭 "실시간 대화 설정" 카드에 캡처 디스플레이 드롭다운(기본 "캐릭터가 있는 화면")을 추가하고, 리얼톡 캡처·창 정보를 선택 모니터 기준으로 바꾼다.
 
@@ -61,7 +61,7 @@ namespace OpenMascotAI.Layout.Tests
     {
         static readonly CaptureMonitorModel.Region Lg = new(0, 0, 2560, 1440);
         static readonly CaptureMonitorModel.Region Dell = new(2560, 0, 1920, 1080);
-        static readonly CaptureMonitorModel.Region Left = new(-1920, 200, 1920, 1080);
+        static readonly CaptureMonitorModel.Region LeftSide = new(-1920, 200, 1920, 1080);
 
         static List<CaptureMonitorModel.Monitor> Sorted() => CaptureMonitorModel.Sort(new[]
         {
@@ -76,7 +76,7 @@ namespace OpenMascotAI.Layout.Tests
             {
                 new CaptureMonitorModel.Monitor("B", Dell, false),
                 new CaptureMonitorModel.Monitor("P", Lg, true),
-                new CaptureMonitorModel.Monitor("A", Left, false),
+                new CaptureMonitorModel.Monitor("A", LeftSide, false),
             });
             Assert.That(sorted.ConvertAll(m => m.Name), Is.EqualTo(new[] { "P", "A", "B" }));
         }
