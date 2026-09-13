@@ -96,6 +96,7 @@ namespace OpenMascotAI.Settings
         public string realTalkPixel = "High";    // 구 RealTalkPixel — 스펙 2026-09-08 §7: Low·Medium은 판독 불가 수준
         public bool captureVisible = true;       // 구 IsCaptureVisible
         public string targetMonitor = "";        // 표시 모니터 라벨("" = 주 모니터) — MonitorSelectionModel
+        public string captureMonitor = "";       // 리얼톡 캡처 디스플레이 라벨("" = 캐릭터가 있는 화면) — CaptureMonitorModel (스펙 2026-09-13)
         public int speakLevel = SpeakLevelModel.Default;   // 리얼톡 발화 적극성 0 조용히·1 보통·2 적극적·3 말 안 함 (스펙 2026-09-08 speak-level §4·quiet-observe §4)
         public bool realTalkLookup = true;   // 리얼톡에서 모르는 대상 웹 검색(스펙 2026-09-08 observe-lookup §4)
     }

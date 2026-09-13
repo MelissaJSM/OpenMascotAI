@@ -88,6 +88,19 @@ namespace OpenMascotAI.Settings.Tests
         }
 
         [Test]
+        public void Desktop_CaptureMonitor_DefaultsToEmpty()
+        {
+            Assert.That(new AppSettings().desktop.captureMonitor, Is.EqualTo(""));
+        }
+
+        [Test]
+        public void Desktop_CaptureMonitor_MissingKeyInJson_IsEmpty()
+        {
+            var s = JsonUtility.FromJson<AppSettings>("{\"version\":4,\"desktop\":{\"targetMonitor\":\"2: X (1920×1080)\"}}");
+            Assert.That(s.desktop.captureMonitor, Is.EqualTo(""));
+        }
+
+        [Test]
         public void GraphicsConfig_Defaults_MatchLegacy()
         {
             var c = new GraphicsConfig();
