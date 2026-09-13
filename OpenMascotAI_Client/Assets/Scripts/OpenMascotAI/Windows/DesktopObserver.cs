@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using OpenMascotAI.Capture;
 using OpenMascotAI.Capture.Sampling;
 using OpenMascotAI.GUI;
+using OpenMascotAI.Layout;
 using OpenMascotAI.Server;
 using OpenMascotAI.Settings;
 using OpenMascotAI.Live2D;
@@ -188,6 +189,33 @@ namespace OpenMascotAI.Windows
         // 그 캡처는 메인에서 다시 인코딩하고 이후 캡처는 바로 메인에서 인코딩한다(매번 워커 예외를 내지 않게). 경고 로그는 1회. 정적: 프로세스 수명 동안 유지.
         private static bool s_encodeOnMain;
 
+        // 저장된 캡처 디스플레이를 못 찾았을 때 경고를 저장값당 1회만 남기기 위한 마지막 경고 대상
+        private string _missingMonitorWarnedFor;
+
+        /// <summary>
+        /// 리얼톡 캡처 영역 — 캡처 디스플레이 설정(스펙 2026-09-13 realtalk-capture-monitor §4-6).
+        /// 기본값("")이면 열거 없이 캐릭터 모니터(모르면 주 모니터). 고른 모니터는 캡처마다 다시 열거한다 —
+        /// 캐시하면 모니터 분리를 놓쳐 화면 밖 영역(검은 화면)을 보낼 수 있다. 못 찾으면 캐릭터 모니터로 폴백, 설정은 보존.
+        /// </summary>
+        CaptureMonitorModel.Region ResolveCaptureRegion()
+        {
+            string saved = S.Current.desktop.captureMonitor;
+            var monitors = string.IsNullOrEmpty(saved) ? null : MonitorInterop.ListMonitors();
+            CaptureMonitorModel.Region? character = null;
+            if (DesktopCapture.TryGetTargetMonitorRect(out int left, out int top, out int w, out int h))
+                character = new CaptureMonitorModel.Region(left, top, w, h);
+            var primary = new CaptureMonitorModel.Region(0, 0, DesktopCapture.PrimaryWidth, DesktopCapture.PrimaryHeight);
+
+            var region = CaptureMonitorModel.Choose(saved, monitors, character, primary, out bool missing);
+            if (!missing) _missingMonitorWarnedFor = null;
+            else if (_missingMonitorWarnedFor != saved)
+            {
+                _missingMonitorWarnedFor = saved;
+                UnityEngine.Debug.LogWarning($"[Observer] 캡처 디스플레이 '{saved}' 미발견 — 캐릭터가 있는 화면으로 폴백 (설정은 보존)");
+            }
+            return region;
+        }
+
         /// <summary>
         /// 화면을 캡처하고 서버로 전송하는 비동기 메서드입니다.
         /// 변화 여부 판단은 서버에서 수행합니다.
@@ -204,15 +232,18 @@ namespace OpenMascotAI.Windows
         {
             _isProcessing = true;
 
-            // 활성 창 정보는 캡처와 같은 시점에 메인 스레드에서 읽는다(워커가 캡처하는 동안 창이 바뀔 수 있으니 먼저)
-            var meta = ForegroundProbe.Query();
+            // 캡처 영역과 활성 창 정보는 캡처와 같은 시점에 메인 스레드에서 정한다(워커가 캡처하는 동안 창이 바뀔 수 있으니 먼저).
+            // 창 정보는 캡처 모니터 위의 창일 때만 채운다(스펙 2026-09-13 realtalk-capture-monitor §4-7).
+            var region = ResolveCaptureRegion();
+            var meta = ForegroundProbe.Query(region);
 
             // 비동기 작업 시작 (캡처, 샘플링, (가능하면) JPG 인코딩을 백그라운드 스레드에서 수행)
             await Task.Run(() =>
             {
                 // 1. 화면 캡처 (GDI 원본 BGRX를 재사용 버퍼에)
                 var sw = Stopwatch.StartNew();
-                bool ok = DesktopCapture.CaptureFullPrimaryDisplayBgrx(ref _bgrx, out int width, out int height, out bool bgrxRealloc);
+                int width = region.Width, height = region.Height;
+                bool ok = DesktopCapture.CaptureRegionBgrx(region.Left, region.Top, width, height, ref _bgrx, out bool bgrxRealloc);
                 double grabMs = sw.Elapsed.TotalMilliseconds;
 
                 if (!ok)

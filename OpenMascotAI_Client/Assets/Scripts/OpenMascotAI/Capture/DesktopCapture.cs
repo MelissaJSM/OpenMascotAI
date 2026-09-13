@@ -173,27 +173,6 @@ namespace OpenMascotAI.Capture
         }
 
         /// <summary>
-        /// 대상 모니터 전체(미지정 시 주 모니터)를 GDI 원본 그대로(32bpp BGRX, bottom-up = row 0이 화면 아래쪽) 재사용 버퍼에 캡처합니다.
-        /// (메인 스레드가 아닌 곳에서도 호출 가능 — DesktopObserver 관찰 경로 전용)
-        /// <paramref name="buffer"/>가 null이거나 width*height*4보다 작을 때만 새로 할당하고 <paramref name="reallocated"/>=true를 돌려준다
-        /// (해상도/모니터가 바뀌지 않으면 매 캡처마다 같은 배열을 다시 채운다). 변환·복사는 하지 않는다 — 저해상 샘플링은 PixelSampler가 맡는다.
-        /// </summary>
-        /// <returns>성공 여부(실패 시 buffer 내용은 정의되지 않음)</returns>
-        public static bool CaptureFullPrimaryDisplayBgrx(ref byte[] buffer, out int width, out int height, out bool reallocated)
-        {
-            var mon = s_targetMonitor;
-            if (mon != null)
-            {
-                width = mon.Width;
-                height = mon.Height;
-                return CaptureRegionBgrx(mon.Left, mon.Top, width, height, ref buffer, out reallocated);
-            }
-            width = GetSystemMetrics(SM_CXSCREEN);
-            height = GetSystemMetrics(SM_CYSCREEN);
-            return CaptureRegionBgrx(0, 0, width, height, ref buffer, out reallocated);
-        }
-
-        /// <summary>
         /// 화면의 특정 영역을 캡처하여 Texture2D로 반환합니다.
         /// </summary>
         public static Texture2D CaptureRegion(int screenX, int screenY, int width, int height)
@@ -235,9 +214,12 @@ namespace OpenMascotAI.Capture
 
         /// <summary>
         /// 화면의 특정 영역을 GDI(BitBlt→GetDIBits)로 32bpp BGRX(bottom-up, stride = width*4) 버퍼에 캡처합니다 — 모든 캡처 경로의 공통 코어.
+        /// (메인 스레드가 아닌 곳에서도 호출 가능 — DesktopObserver 관찰 경로가 워커에서 캡처 디스플레이 영역으로 부른다)
         /// <paramref name="buffer"/>는 충분히 크면 그대로 재사용하고, null이거나 작으면 새로 할당한다(<paramref name="reallocated"/>).
+        /// 변환·복사는 하지 않는다 — 저해상 샘플링은 PixelSampler가 맡는다.
         /// </summary>
-        static bool CaptureRegionBgrx(int screenX, int screenY, int width, int height, ref byte[] buffer, out bool reallocated)
+        /// <returns>성공 여부(실패 시 buffer 내용은 정의되지 않음)</returns>
+        public static bool CaptureRegionBgrx(int screenX, int screenY, int width, int height, ref byte[] buffer, out bool reallocated)
         {
             reallocated = false;
             if (width <= 0 || height <= 0)

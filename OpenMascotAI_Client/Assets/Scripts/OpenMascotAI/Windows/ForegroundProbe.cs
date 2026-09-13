@@ -2,6 +2,7 @@ using System;
 using System.Runtime.InteropServices;
 using System.Text;
 using OpenMascotAI.Diagnostics;
+using OpenMascotAI.Layout;
 
 namespace OpenMascotAI.Windows
 {
@@ -33,26 +34,56 @@ namespace OpenMascotAI.Windows
         {
             try
             {
-                var h = GetForegroundWindow();
-                if (h == IntPtr.Zero) return ScreenMeta.Empty;
-
-                var sb = new StringBuilder(MaxTitleChars + 1);   // GetWindowText는 nMaxCount-1자까지 복사
-                GetWindowText(h, sb, MaxTitleChars + 1);
-
-                string proc = "";
-                GetWindowThreadProcessId(h, out int pid);
-                if (pid > 0) proc = Win32Process.NameOf(pid) ?? "";
-                return new ScreenMeta(proc, sb.ToString());
+                return Describe(GetForegroundWindow());
             }
             catch (Exception e)
             {
-                if (!s_loggedQueryFailure)
-                {
-                    s_loggedQueryFailure = true;   // 스펙 §6: 빈 메타로 계속 보내되 원인은 1회만 남긴다
-                    DebugLog.Verbose($"[ForegroundProbe] 활성 창 조회 실패(이후 로그 생략): {e.GetType().Name}: {e.Message}");
-                }
+                LogQueryFailureOnce(e);
                 return ScreenMeta.Empty;
             }
+        }
+
+        /// <summary>
+        /// 캡처 모니터 필터판(스펙 2026-09-13 realtalk-capture-monitor §4-7) — 활성 창이 올라간 모니터가
+        /// <paramref name="captureRegion"/>과 같을 때만 창 정보를 채운다. 다른 모니터이거나 판정 실패면 빈 메타
+        /// (화면에 없는 창 이름을 LLM에 보내지 않는다). 메인 스레드에서 부른다.
+        /// </summary>
+        public static ScreenMeta Query(CaptureMonitorModel.Region captureRegion)
+        {
+            try
+            {
+                var h = GetForegroundWindow();
+                if (h == IntPtr.Zero) return ScreenMeta.Empty;
+                if (!MonitorInterop.TryGetMonitorRects(h, out var mon, out _)) return ScreenMeta.Empty;
+                if (!CaptureMonitorModel.Region.FromLtrb(mon.Left, mon.Top, mon.Right, mon.Bottom).Equals(captureRegion))
+                    return ScreenMeta.Empty;
+                return Describe(h);
+            }
+            catch (Exception e)
+            {
+                LogQueryFailureOnce(e);
+                return ScreenMeta.Empty;
+            }
+        }
+
+        static ScreenMeta Describe(IntPtr h)
+        {
+            if (h == IntPtr.Zero) return ScreenMeta.Empty;
+
+            var sb = new StringBuilder(MaxTitleChars + 1);   // GetWindowText는 nMaxCount-1자까지 복사
+            GetWindowText(h, sb, MaxTitleChars + 1);
+
+            string proc = "";
+            GetWindowThreadProcessId(h, out int pid);
+            if (pid > 0) proc = Win32Process.NameOf(pid) ?? "";
+            return new ScreenMeta(proc, sb.ToString());
+        }
+
+        static void LogQueryFailureOnce(Exception e)
+        {
+            if (s_loggedQueryFailure) return;
+            s_loggedQueryFailure = true;   // 스펙 §6: 빈 메타로 계속 보내되 원인은 1회만 남긴다
+            DebugLog.Verbose($"[ForegroundProbe] 활성 창 조회 실패(이후 로그 생략): {e.GetType().Name}: {e.Message}");
         }
 
         /// <summary>마지막 키보드·마우스 입력 후 경과 초. 실패 시 0(유휴 아님).</summary>
