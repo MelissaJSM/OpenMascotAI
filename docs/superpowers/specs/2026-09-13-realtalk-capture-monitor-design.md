@@ -1,5 +1,7 @@
 # 리얼톡 캡처 디스플레이 선택 설계 (2026-09-13)
 
+> **구현 상태:** 브랜치 `feature/realtalk-capture-monitor` 구현 완료(계획 `docs/superpowers/plans/2026-09-13-realtalk-capture-monitor.md`). 계획 단계 조정: §4-6 `CaptureMonitorBgrx` 신설 대신 기존 `CaptureRegionBgrx`를 public으로 열고 호출자가 없어진 `CaptureFullPrimaryDisplayBgrx` 삭제, §6 `MonitorInterop` 콜백 규약 EditMode 테스트는 테스트 asmdef가 Assembly-CSharp를 참조할 수 없어 생략(실빌드 실측으로 확인). 남은 것 = §6 사용자 실측 6항목.
+
 ## 1. 배경
 
 리얼톡(`DesktopObserver`)은 캐릭터 창이 올라간 모니터 **한 대 전체**를 캡처한다.

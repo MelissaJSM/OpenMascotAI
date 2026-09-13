@@ -1,6 +1,6 @@
 # 리얼톡 캡처 디스플레이 선택 Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** 기타 탭 "실시간 대화 설정" 카드에 캡처 디스플레이 드롭다운(기본 "캐릭터가 있는 화면")을 추가하고, 리얼톡 캡처·창 정보를 선택 모니터 기준으로 바꾼다.
 
@@ -43,13 +43,13 @@
 
 ### Task 0: 브랜치
 
-- [ ] `git checkout -b feature/realtalk-capture-monitor` (main `119735a` 기준)
+- [x] `git checkout -b feature/realtalk-capture-monitor` (main `119735a` 기준)
 
 ### Task 1: CaptureMonitorModel (순수 로직, TDD)
 
 **Files:** Create `Layout/CaptureMonitorModel.cs`, `Tests/EditMode/Layout/CaptureMonitorModelTests.cs`
 
-- [ ] **Step 1: 실패하는 테스트 작성**
+- [x] **Step 1: 실패하는 테스트 작성**
 
 ```csharp
 using System.Collections.Generic;
@@ -168,9 +168,9 @@ namespace OpenMascotAI.Layout.Tests
 }
 ```
 
-- [ ] **Step 2: 실패 확인** — EditMode `-testFilter CaptureMonitorModelTests` → 컴파일 오류(`CaptureMonitorModel` 없음).
+- [x] **Step 2: 실패 확인** — EditMode `-testFilter CaptureMonitorModelTests` → 컴파일 오류(`CaptureMonitorModel` 없음).
 
-- [ ] **Step 3: 구현**
+- [x] **Step 3: 구현**
 
 ```csharp
 using System;
@@ -284,14 +284,14 @@ namespace OpenMascotAI.Layout
 }
 ```
 
-- [ ] **Step 4: 통과 확인** — `-testFilter CaptureMonitorModelTests` → 11 passed.
-- [ ] **Step 5: 커밋** — `feat(capture): 리얼톡 캡처 디스플레이 선택 순수 모델`
+- [x] **Step 4: 통과 확인** — `-testFilter CaptureMonitorModelTests` → 11 passed.
+- [x] **Step 5: 커밋** — `feat(capture): 리얼톡 캡처 디스플레이 선택 순수 모델`
 
 ### Task 2: 설정 필드
 
 **Files:** Modify `Settings/AppSettings.cs`(DesktopSettings, `targetMonitor` 다음 줄), `Tests/EditMode/Settings/AppSettingsTests.cs`
 
-- [ ] **Step 1: 테스트** (`Desktop_TargetMonitor_DefaultsToEmpty` 다음에)
+- [x] **Step 1: 테스트** (`Desktop_TargetMonitor_DefaultsToEmpty` 다음에)
 
 ```csharp
         [Test]
@@ -308,20 +308,20 @@ namespace OpenMascotAI.Layout
         }
 ```
 
-- [ ] **Step 2: 구현**
+- [x] **Step 2: 구현**
 
 ```csharp
         public string captureMonitor = "";       // 리얼톡 캡처 디스플레이 라벨("" = 캐릭터가 있는 화면) — CaptureMonitorModel (스펙 2026-09-13)
 ```
 
-- [ ] **Step 3:** Task 1·2 테스트를 한 번의 EditMode 실행으로 확인(`-testFilter "CaptureMonitorModelTests|AppSettingsTests"`) → 전부 통과.
-- [ ] **Step 4: 커밋** — `feat(settings): desktop.captureMonitor 설정 필드`
+- [x] **Step 3:** Task 1·2 테스트를 한 번의 EditMode 실행으로 확인(`-testFilter "CaptureMonitorModelTests|AppSettingsTests"`) → 전부 통과.
+- [x] **Step 4: 커밋** — `feat(settings): desktop.captureMonitor 설정 필드`
 
 ### Task 3: Win32 모니터 열거
 
 **Files:** Create `Windows/DisplayConfigNames.cs`, Modify `Windows/MonitorInterop.cs`
 
-- [ ] **Step 1: DisplayConfigNames.cs**
+- [x] **Step 1: DisplayConfigNames.cs**
 
 ```csharp
 using System;
@@ -435,7 +435,7 @@ namespace OpenMascotAI.Windows
 }
 ```
 
-- [ ] **Step 2: MonitorInterop.ListMonitors** — `using System.Collections.Generic;`, `using OpenMascotAI.Layout;` 추가, 클래스 끝에:
+- [x] **Step 2: MonitorInterop.ListMonitors** — `using System.Collections.Generic;`, `using OpenMascotAI.Layout;` 추가, 클래스 끝에:
 
 ```csharp
         // ── 모니터 열거 (리얼톡 캡처 디스플레이, 스펙 2026-09-13 realtalk-capture-monitor §4-3) ──
@@ -512,15 +512,15 @@ namespace OpenMascotAI.Windows
         }
 ```
 
-- [ ] **Step 3:** 컴파일은 Task 4와 함께 확인(단독 호출자 없음). 커밋 — `feat(windows): Win32 모니터 열거·친숙 이름(캡처 디스플레이 목록)`
+- [x] **Step 3:** 컴파일은 Task 4와 함께 확인(단독 호출자 없음). 커밋 — `feat(windows): Win32 모니터 열거·친숙 이름(캡처 디스플레이 목록)`
 
 ### Task 4: 캡처·창 정보 배선
 
 **Files:** Modify `Capture/DesktopCapture.cs`, `Windows/ForegroundProbe.cs`, `Windows/DesktopObserver.cs`
 
-- [ ] **Step 1: DesktopCapture** — `CaptureFullPrimaryDisplayBgrx` 메서드(요약 주석 포함) 삭제. `CaptureRegionBgrx`를 `public static bool`로 바꾸고 요약 첫 줄에 "(메인 스레드가 아닌 곳에서도 호출 가능 — DesktopObserver 관찰 경로가 워커에서 부른다)"를 덧붙인다.
+- [x] **Step 1: DesktopCapture** — `CaptureFullPrimaryDisplayBgrx` 메서드(요약 주석 포함) 삭제. `CaptureRegionBgrx`를 `public static bool`로 바꾸고 요약 첫 줄에 "(메인 스레드가 아닌 곳에서도 호출 가능 — DesktopObserver 관찰 경로가 워커에서 부른다)"를 덧붙인다.
 
-- [ ] **Step 2: ForegroundProbe** — 기존 `Query()` 본문의 hwnd 이후를 `Describe(IntPtr h)`로 추출하고 필터 오버로드 추가:
+- [x] **Step 2: ForegroundProbe** — 기존 `Query()` 본문의 hwnd 이후를 `Describe(IntPtr h)`로 추출하고 필터 오버로드 추가:
 
 ```csharp
         /// <summary>활성 창의 프로세스명·제목(제목 200자 절단). 메인 스레드에서 부른다.</summary>
@@ -582,7 +582,7 @@ namespace OpenMascotAI.Windows
 ```
   `using OpenMascotAI.Layout;` 추가.
 
-- [ ] **Step 3: DesktopObserver** — `using OpenMascotAI.Layout;` 추가. 비공개 필드 영역에:
+- [x] **Step 3: DesktopObserver** — `using OpenMascotAI.Layout;` 추가. 비공개 필드 영역에:
 
 ```csharp
         // 저장된 캡처 디스플레이를 못 찾았을 때 경고를 저장값당 1회만 남기기 위한 마지막 경고 대상
@@ -635,21 +635,21 @@ namespace OpenMascotAI.Windows
         }
 ```
 
-- [ ] **Step 4:** 컴파일+EditMode 전체 실행 → `error CS` 0, 기준선 유지. `grep -r CaptureFullPrimaryDisplayBgrx Assets` 0건.
-- [ ] **Step 5: 커밋** — `feat(observe): 리얼톡 캡처를 캡처 디스플레이 기준으로·다른 모니터 창 정보 비움`
+- [x] **Step 4:** 컴파일+EditMode 전체 실행 → `error CS` 0, 기준선 유지. `grep -r CaptureFullPrimaryDisplayBgrx Assets` 0건.
+- [x] **Step 5: 커밋** — `feat(observe): 리얼톡 캡처를 캡처 디스플레이 기준으로·다른 모니터 창 정보 비움`
 
 ### Task 5: 드롭다운 행 베이크
 
 **Files:** Modify `GUI/UISettingEnums.cs`, Create `Editor/CaptureMonitorRowBaker.cs`, Modify `Scenes/MainScene.unity`(베이커 산출)
 
-- [ ] **Step 1: 열거값** — `SpeakLevel = 18,` 다음:
+- [x] **Step 1: 열거값** — `SpeakLevel = 18,` 다음:
 
 ```csharp
             [Tooltip("리얼톡 캡처 디스플레이 선택")]
             CaptureMonitor = 19,
 ```
 
-- [ ] **Step 2: 베이커**
+- [x] **Step 2: 베이커**
 
 ```csharp
 using System;
@@ -800,22 +800,22 @@ namespace OpenMascotAI.EditorTools
 }
 ```
 
-- [ ] **Step 3: 베이커 실행** — batch `-executeMethod OpenMascotAI.EditorTools.CaptureMonitorRowBaker.Bake` → `[CaptureMonitorRowBaker] OK`, 로그의 카드 순서 덤프에서 실시간 대화 설정 카드가 늘고 아래 카드가 같은 양 밀렸는지 확인.
-- [ ] **Step 4: 멱등 확인** — 같은 명령 재실행 → OK, `git diff --stat Assets/Scenes/MainScene.unity`가 1회차와 동일(추가 이동 없음).
-- [ ] **Step 5: 커밋** — `feat(ui): 기타 탭 실시간 대화 설정에 캡처 디스플레이 행 베이크`
+- [x] **Step 3: 베이커 실행** — batch `-executeMethod OpenMascotAI.EditorTools.CaptureMonitorRowBaker.Bake` → `[CaptureMonitorRowBaker] OK`, 로그의 카드 순서 덤프에서 실시간 대화 설정 카드가 늘고 아래 카드가 같은 양 밀렸는지 확인.
+- [x] **Step 4: 멱등 확인** — 같은 명령 재실행 → OK, `git diff --stat Assets/Scenes/MainScene.unity`가 1회차와 동일(추가 이동 없음).
+- [x] **Step 5: 커밋** — `feat(ui): 기타 탭 실시간 대화 설정에 캡처 디스플레이 행 베이크`
 
 ### Task 6: 바인딩·가이드
 
 **Files:** Modify `GUI/SettingsUi/SettingsBindingInstaller.cs`, `GUI/GuideViewer.cs`
 
-- [ ] **Step 1: 필드** — `_monitorDropdown` 선언 다음:
+- [x] **Step 1: 필드** — `_monitorDropdown` 선언 다음:
 
 ```csharp
         // 리얼톡 캡처 디스플레이 드롭다운 — 옵션은 Win32 모니터 목록, 설정을 열 때마다 갱신(LoadAll).
         TMP_Dropdown _captureMonitorDropdown;
 ```
 
-- [ ] **Step 2: 등록** — RealtimePixel `AddDropdownText` 다음:
+- [x] **Step 2: 등록** — RealtimePixel `AddDropdownText` 다음:
 
 ```csharp
             // 리얼톡 캡처 디스플레이 — 미리보기 없음(옵저버가 캡처마다 설정을 읽는다; 스펙 2026-09-13 realtalk-capture-monitor §4-5)
@@ -826,9 +826,9 @@ namespace OpenMascotAI.EditorTools
                 v => S.desktop.captureMonitor = OpenMascotAI.Layout.CaptureMonitorModel.SettingFromOption(v));
 ```
 
-- [ ] **Step 3: LoadAll** — `RefreshMonitorOptions();` 다음 줄에 `RefreshCaptureMonitorOptions();`
+- [x] **Step 3: LoadAll** — `RefreshMonitorOptions();` 다음 줄에 `RefreshCaptureMonitorOptions();`
 
-- [ ] **Step 4: 메서드** — `RefreshMonitorOptions()` 다음:
+- [x] **Step 4: 메서드** — `RefreshMonitorOptions()` 다음:
 
 ```csharp
         /// <summary>캡처 디스플레이 드롭다운 옵션 재구성 — [캐릭터가 있는 화면, 1: …, 2: …](Win32 목록).
@@ -841,7 +841,7 @@ namespace OpenMascotAI.EditorTools
         }
 ```
 
-- [ ] **Step 5: 가이드** — `GuideViewer.cs` 분석 해상도 두 줄 다음에:
+- [x] **Step 5: 가이드** — `GuideViewer.cs` 분석 해상도 두 줄 다음에:
 
 ```csharp
              "· 기타 > 실시간 대화 설정 > 캡처 디스플레이 — 리얼톡이 읽을 모니터입니다. 기본은 캐릭터가 " +
@@ -849,11 +849,11 @@ namespace OpenMascotAI.EditorTools
              "있는 창의 이름은 보내지 않습니다.\n" +
 ```
 
-- [ ] **Step 6:** 컴파일+EditMode 전체 → `error CS` 0, 기준선(실패 1건 서드파티) 유지.
-- [ ] **Step 7: 커밋** — `feat(ui): 캡처 디스플레이 드롭다운 바인딩·가이드`
+- [x] **Step 6:** 컴파일+EditMode 전체 → `error CS` 0, 기준선(실패 1건 서드파티) 유지.
+- [x] **Step 7: 커밋** — `feat(ui): 캡처 디스플레이 드롭다운 바인딩·가이드`
 
 ### Task 7: 빌드·마무리
 
-- [ ] **Step 1:** `PlayerBuild.Win64 -buildDir <scratchpad>/build-capture-monitor` → Succeeded.
-- [ ] **Step 2:** 스펙 머리에 구현 상태(브랜치·커밋) 한 줄, 계획 체크박스 갱신 → 커밋 `docs(observe): 캡처 디스플레이 구현 상태`.
+- [x] **Step 1:** `PlayerBuild.Win64 -buildDir <scratchpad>/build-capture-monitor` → Succeeded.
+- [x] **Step 2:** 스펙 머리에 구현 상태(브랜치·커밋) 한 줄, 계획 체크박스 갱신 → 커밋 `docs(observe): 캡처 디스플레이 구현 상태`.
 - [ ] **Step 3:** 사용자에게 스펙 §6 실측 6항목 전달, 병합 방식 확인(기존 관례: main ff).
