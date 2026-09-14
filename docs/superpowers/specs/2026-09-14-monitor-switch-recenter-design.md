@@ -1,6 +1,6 @@
 # 표시 모니터 전환 뒤 캐릭터 위치 보정·"가운데로 불러오기" 설계 (2026-09-14)
 
-> **구현 상태:** 브랜치 `feature/monitor-switch-recenter` 구현 완료(계획 `docs/superpowers/plans/2026-09-14-monitor-switch-recenter.md`). EditMode 1926/1927(기준선 서드파티 1건)·Win64 빌드 성공. 남은 것 = §6 사용자 실측 5항목.
+> **구현 상태:** 브랜치 `feature/monitor-switch-recenter` 구현 완료(계획 `docs/superpowers/plans/2026-09-14-monitor-switch-recenter.md`). EditMode 1926/1927(기준선 서드파티 1건)·Win64 빌드 성공. main 병합(01512a8), 사용자 실측 확인(2026-09-14) — 완결.
 
 ## 1. 배경
 
