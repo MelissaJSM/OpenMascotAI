@@ -222,6 +222,8 @@ namespace OpenMascotAI.GUI.SettingsUi
             IdleModel.LoadFrom01(S.character.idleRandomMin, S.character.idleRandomMax);
             RefreshMonitorOptions();   // 모니터 연결/해제 반영 — 저장값 매칭은 LoadAll의 SetSilently가 수행
             RefreshCaptureMonitorOptions();
+            // 마이크를 새로 꽂았으면 반영 — 값은 아래 LoadAll이 저장값으로 맞춘다.
+            if (gm.MicrophoneRecord != null) gm.MicrophoneRecord.RefreshMicOptions();
             OptionsRefreshing?.Invoke();
             Bindings.LoadAll();
             if (gm.SettingController != null) gm.SettingController.GraphicsPanel.LoadFromActive();

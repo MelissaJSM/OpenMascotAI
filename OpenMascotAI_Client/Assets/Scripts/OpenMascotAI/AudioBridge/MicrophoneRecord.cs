@@ -166,7 +166,7 @@ namespace OpenMascotAI.AudioBridge
         }
 
         /// <summary>
-        /// 마이크 드롭다운 옵션 = [기본 라벨, 장치…]. 설정창을 열 때마다 SoundTabController가 다시 불러 새로 꽂은 장치를 반영한다.
+        /// 마이크 드롭다운 옵션 = [기본 라벨, 장치…]. 설정창을 열 때마다 SettingsBindingInstaller.LoadAll이 다시 불러 새로 꽂은 장치를 반영한다.
         /// 옵션만 바꾸고 값은 바인딩 LoadAll이 저장값으로 맞춘다. 드롭다운 조작은 Draft만 바꾸며, 실제 녹음 장치는
         /// ApplySavedDevice(부팅·확인)가 정한다 — 전에는 조작 즉시 바뀌고 취소해도 되돌아가지 않았다.
         /// LoadAll 밖에서 불려도(설정창이 열린 채 VAD 다운로드 완료 등) 보이던 장치를 그대로 보이게 한다 — 옵션만 갈면

@@ -179,14 +179,28 @@ namespace OpenMascotAI.GUI
         /// <summary>
         /// 설정창 '사운드' 탭(베이크: SoundTabBaker) 배선 — 출력 장치·볼륨·소리 테스트. 마이크 행은 설치기가 묶는다.
         /// 설치기 생성 뒤·첫 LoadAll 전에 부른다: 탭 바인딩이 그 LoadAll을 타야 부팅 때 저장된 볼륨·출력 장치가 적용된다.
+        /// 탭 페이지가 없거나 Bind가 실패하면(SoundTabBaker 미실행 등) 여기서 직접 한 번 적용해 저장된 지정이 죽지 않게 한다.
         /// </summary>
         static void WireSoundTab(GameManager gm, GameObject host, RectTransform settingRt, SettingsUi.SettingsBindingInstaller bindings)
         {
             var page = settingRt != null ? settingRt.Find("ContentArea/Sound") : null;
-            if (page == null) { Debug.LogWarning("[UiBootstrap] 사운드 탭 미발견(SoundTabBaker 미실행?) — 배선 생략"); return; }
-            var ctrl = host.AddComponent<SettingsUi.SoundTabController>();
-            if (!ctrl.Bind(page, bindings, gm.MicrophoneRecord)) Object.Destroy(ctrl);
-            else Debug.Log("[UiBootstrap] 사운드 탭 배선 완료");
+            bool bound = false;
+            if (page == null)
+                Debug.LogWarning("[UiBootstrap] 사운드 탭 미발견(SoundTabBaker 미실행?) — 배선 생략");
+            else
+            {
+                var ctrl = host.AddComponent<SettingsUi.SoundTabController>();
+                bound = ctrl.Bind(page, bindings);
+                if (!bound) Object.Destroy(ctrl);
+                else Debug.Log("[UiBootstrap] 사운드 탭 배선 완료");
+            }
+            if (!bound)
+            {
+                // 탭 UI가 없어도 저장된 출력 장치·볼륨은 부팅 때 한 번은 실제로 적용해야 한다
+                // (SettingsService.EnsureInitialized는 위 Install(gm)에서 이미 끝났다).
+                OpenMascotAI.AudioBridge.SoundOutputApplier.ApplyVolume(OpenMascotAI.Settings.SettingsService.Current.sound.volume);
+                OpenMascotAI.AudioBridge.SoundOutputApplier.ApplyDevice(OpenMascotAI.Settings.SettingsService.Current.sound.outputDeviceId);
+            }
         }
 
         /// <summary>설정창 '디버그' 탭(베이크: DebugTabBaker) 배선 — 성능/캐릭터/윈도우·입력 값과 로그 버퍼(필터·복사·지우기). 탭 활성 중에만 갱신.</summary>

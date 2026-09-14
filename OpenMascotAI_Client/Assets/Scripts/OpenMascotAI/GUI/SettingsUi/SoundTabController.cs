@@ -15,7 +15,7 @@ namespace OpenMascotAI.GUI.SettingsUi
     /// 설정창 사운드 탭(스펙 2026-09-14 sound-settings §4-5) — 출력 장치 드롭다운 · 볼륨 슬라이더 · 소리 테스트 · 안내.
     /// 두 값은 Draft(SettingsService.Active)+BindingSet이라 확인/취소를 따르고, onChanged가 SoundOutputApplier로 즉시 미리 들려준다
     /// (LoadFromSource도 onChanged를 부르므로 부팅·열기·취소 때 저장값이 다시 적용된다).
-    /// 마이크 행은 씬 드롭다운(dropdowns[9])이라 SettingsBindingInstaller가 묶고, 여기서는 옵션만 새로 채운다.
+    /// 마이크 행은 씬 드롭다운(dropdowns[9])이라 배선·옵션 갱신 모두 SettingsBindingInstaller가 직접 맡는다(이 컨트롤러는 재생 장치·볼륨만).
     /// 소리 테스트는 GameManager.AudioSource와 분리된 전용 소스 — 캐릭터 입이 움직이지 않고 TTS와 섞이지 않는다.
     /// </summary>
     public sealed class SoundTabController : MonoBehaviour
@@ -26,7 +26,6 @@ namespace OpenMascotAI.GUI.SettingsUi
         Transform _card;
         RectTransform _rowTemplate, _sliderTemplate, _dropdownTemplate;
         SettingsBindingInstaller _installer;
-        MicrophoneRecord _mic;
         PageVisibilityRelay _relay;
 
         TMP_Dropdown _deviceDropdown;
@@ -35,12 +34,13 @@ namespace OpenMascotAI.GUI.SettingsUi
         AudioClip _testClip;
         OutputDeviceModel.Options _options = OutputDeviceModel.Build(null, "", "");
         System.Collections.Generic.List<OutputDeviceModel.Device> _devices;   // null이면 ApplyDevice가 직접 열거
+        bool _devicesFresh;   // true면 _devices가 방금 RefreshOptions가 열거한 최신 목록 — 사용자가 다시 고를 때는 재열거한다
 
         /// <param name="page">SettingPanel/ContentArea/Sound</param>
         /// <returns>배선 성공 여부. false면 호출자가 컴포넌트를 걷어 간다.</returns>
-        public bool Bind(Transform page, SettingsBindingInstaller installer, MicrophoneRecord mic)
+        public bool Bind(Transform page, SettingsBindingInstaller installer)
         {
-            _installer = installer; _mic = mic;
+            _installer = installer;
             _card = page != null ? page.Find("Viewport/Content/" + SoundCardNames.OutputCard) : null;
             _rowTemplate = _card != null ? _card.Find(SoundCardNames.RowTemplate) as RectTransform : null;
             _sliderTemplate = _card != null ? _card.Find(SoundCardNames.SliderTemplate) as RectTransform : null;
@@ -62,7 +62,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             _installer.OptionsRefreshing += RefreshOptions;
             _relay = page.GetComponent<PageVisibilityRelay>() ?? page.gameObject.AddComponent<PageVisibilityRelay>();
             _relay.VisibilityChanged += OnVisibility;
-            RefreshOptions();
+            // RefreshOptions는 여기서 부르지 않는다 — 설치기의 첫 LoadAll이 OptionsRefreshing으로 바로 부른다(중복 열거 방지).
             PaintError();
             return true;
         }
@@ -96,7 +96,11 @@ namespace OpenMascotAI.GUI.SettingsUi
                     },
                     _ =>
                     {
-                        SoundOutputApplier.ApplyDevice(A.sound.outputDeviceId, _devices);   // RefreshOptions가 방금 열거한 목록 재사용
+                        // LoadAll의 1회 onChanged만 RefreshOptions가 방금 열거한 목록을 재사용한다 — 그 뒤 사용자가
+                        // 다시 고를 때는 그 목록이 낡았을 수 있어(꽂거나 뺀 장치) ApplyDevice가 새로 열거하게 한다.
+                        var devices = _devicesFresh ? _devices : null;
+                        _devicesFresh = false;
+                        SoundOutputApplier.ApplyDevice(A.sound.outputDeviceId, devices);
                         PaintError();
                     });
 
@@ -119,7 +123,7 @@ namespace OpenMascotAI.GUI.SettingsUi
                 + "연결되지 않은 장치는 '(연결 안 됨)'으로 표시되며 그동안 시스템 기본 장치로 재생합니다.");
         }
 
-        /// <summary>재생 장치·마이크 목록 갱신 — 설정창을 열 때마다(LoadAll 직전) 불린다. 값은 뒤이은 바인딩 로드가 맞춘다.</summary>
+        /// <summary>재생 장치 목록 갱신 — 설정창을 열 때마다(LoadAll 직전) 불린다. 값은 뒤이은 바인딩 로드가 맞춘다.</summary>
         void RefreshOptions()
         {
             var sound = A.sound;
@@ -127,12 +131,13 @@ namespace OpenMascotAI.GUI.SettingsUi
             _options = OutputDeviceModel.Build(_devices, sound.outputDeviceId, sound.outputDeviceName);
             if (_deviceDropdown != null)
                 _deviceDropdown.options = _options.Labels.Select(t => new TMP_Dropdown.OptionData(t)).ToList();
-            if (_mic != null) _mic.RefreshMicOptions();
+            _devicesFresh = true;
         }
 
         void PaintError()
         {
             if (_error == null) return;
+            _error.text = SoundOutputApplier.LastErrorUnsupported ? SoundOutputApplier.UnsupportedMessage : SoundOutputApplier.ApplyFailedMessage;
             _error.transform.parent.gameObject.SetActive(!string.IsNullOrEmpty(SoundOutputApplier.LastError));
         }
 
@@ -141,10 +146,11 @@ namespace OpenMascotAI.GUI.SettingsUi
             if (_testSource == null) return;
             int rate = AudioSettings.outputSampleRate;   // Reset 뒤 바뀔 수 있어 누를 때마다 만든다
             var data = TestTone.Generate(rate);
+            // 먼저 멈추고 옛 클립을 지운 뒤에 새로 만들어 건다 — 재생 중인 클립을 먼저 Destroy하면 경고가 난다.
+            _testSource.Stop();
             if (_testClip != null) Destroy(_testClip);
             _testClip = AudioClip.Create("SoundTestTone", data.Length, 1, rate, false);
             _testClip.SetData(data, 0);
-            _testSource.Stop();
             _testSource.clip = _testClip;
             _testSource.Play();
             StartCoroutine(LogSessionDevice());
@@ -155,9 +161,16 @@ namespace OpenMascotAI.GUI.SettingsUi
         {
             yield return new WaitForSecondsRealtime(SessionLogDelaySec);
 #if !UNITY_EDITOR
-            var sessions = OpenMascotAI.Jarvis.Tools.Native.CoreAudio.ListProcessSessions(OpenMascotAI.Windows.AppAudioEndpoint.CurrentProcessId);
-            Debug.Log("[Sound] 테스트음 세션: " + (sessions.Count == 0 ? "(없음)"
-                : string.Join(", ", sessions.Select(s => s.DeviceName + (s.Active ? "(재생 중)" : "")))));
+            try
+            {
+                var sessions = OpenMascotAI.Jarvis.Tools.Native.CoreAudio.ListProcessSessions(OpenMascotAI.Windows.AppAudioEndpoint.CurrentProcessId);
+                Debug.Log("[Sound] 테스트음 세션: " + (sessions.Count == 0 ? "(없음)"
+                    : string.Join(", ", sessions.Select(s => s.DeviceName + (s.Active ? "(재생 중)" : "")))));
+            }
+            catch (System.Exception e)
+            {
+                OpenMascotAI.Diagnostics.DebugLog.Verbose($"[Sound] 테스트음 세션 조회 실패: {e.GetType().Name}: {e.Message}");
+            }
 #endif
         }
     }

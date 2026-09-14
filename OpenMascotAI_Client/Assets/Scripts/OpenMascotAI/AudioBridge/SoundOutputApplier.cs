@@ -19,8 +19,14 @@ namespace OpenMascotAI.AudioBridge
         public const string UnsupportedMessage =
             "이 Windows에서는 출력 장치를 바꿀 수 없어요 — Windows 설정 > 소리 > 볼륨 믹서에서 바꿔 주세요";
 
+        public const string ApplyFailedMessage =
+            "출력 장치를 바꾸지 못했어요 — 다시 골라 보거나 Windows 설정 > 소리 > 볼륨 믹서에서 바꿔 주세요";
+
         /// <summary>마지막 출력 장치 적용 실패 사유(null = 정상). 탭 안내 문구가 읽는다.</summary>
         public static string LastError { get; private set; }
+
+        /// <summary>마지막 실패가 "이 Windows에서는 바꿀 수 없다"(미지원) 종류였는지 — UnsupportedMessage vs ApplyFailedMessage 문구 선택.</summary>
+        public static bool LastErrorUnsupported { get; private set; }
 
         public static void ApplyVolume(float slider) => AudioListener.volume = VolumeModel.ToListenerVolume(slider);
 
@@ -50,12 +56,14 @@ namespace OpenMascotAI.AudioBridge
         {
 #if UNITY_EDITOR
             LastError = null;
+            LastErrorUnsupported = false;
 #else
             devices ??= ListDevices();
             if (!AppAudioEndpoint.TryGetForCurrentProcess(out string multimedia, out string console, out string error)) { Fail(error); return; }
             if (!OutputDeviceModel.NeedsRoute(devices, savedId, multimedia, console, out string target, out bool missing))
             {
                 LastError = null;
+                LastErrorUnsupported = false;
                 CoreAudio.ProcessRenderRouted = target.Length > 0;
                 return;
             }
@@ -75,6 +83,7 @@ namespace OpenMascotAI.AudioBridge
                 applied = "";
             }
             LastError = null;
+            LastErrorUnsupported = false;
             CoreAudio.ProcessRenderRouted = applied.Length > 0;
             // AudioSettings.Reset은 부르지 않는다 — Windows가 열린 스트림을 즉시 옮긴다(스파이크 A1, 스펙 §7 결과). 재생 중 TTS가 끊기지 않는다.
             Debug.Log($"[Sound] 출력 장치 적용: {(applied.Length == 0 ? "시스템 기본" : applied)}");
@@ -86,6 +95,9 @@ namespace OpenMascotAI.AudioBridge
             error ??= "unknown";
             if (LastError != error) Debug.LogWarning("[Sound] 출력 장치 적용 실패 — " + error);
             LastError = error;
+            // AppAudioEndpoint가 E_NOINTERFACE/REGDB_E_CLASSNOTREG일 때만 붙이는 접미사 — 이 Windows에서 아예 지원하지 않는 경우와
+            // 이번만 실패한 경우를 구분해 탭 안내 문구를 고른다.
+            LastErrorUnsupported = error.Contains("지원하지 않습니다");
         }
     }
 }
