@@ -166,7 +166,7 @@ namespace OpenMascotAI.Jarvis.Tools.Native
         /// 이 프로세스에 앱별 출력 장치 지정이 걸려 있는지 — SoundOutputApplier가 적용·확인할 때마다 갱신한다.
         /// 지정이 걸리면 GetDefaultAudioEndpoint가 **지정된 장치**를 기본으로 돌려주므로(스펙 §7 결과) IsDefault·역할별 기본 장치 스냅샷은
         /// 시스템 기본이 아니라 캐릭터 출력 장치를 가리킨다. 자비스 출력 장치 도구는 이 값을 보고 판단을 바꾼다.
-        /// (Jarvis asmdef는 Assembly-CSharp을 참조할 수 없어 값을 여기 둔다. 메인 스레드에서만 쓴다.)
+        /// (Jarvis asmdef는 Assembly-CSharp을 참조할 수 없어 값을 여기 둔다. 쓰기는 메인 스레드(SoundOutputApplier), 읽기는 자비스 도구 스레드 — bool 하나라 동기화 없이 둔다.)
         /// </summary>
         public static bool ProcessRenderRouted { get; set; }
 

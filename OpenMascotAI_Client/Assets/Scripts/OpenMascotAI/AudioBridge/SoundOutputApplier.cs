@@ -63,12 +63,15 @@ namespace OpenMascotAI.AudioBridge
                 DebugLog.Verbose($"[Sound] 저장된 출력 장치 '{savedId}' 없음 — 지정은 저장 장치로 유지, 그동안 시스템 기본으로 재생");
 
             string applied = target;
+            // 지정 실패 때는 한 역할만 바뀐 부분 지정일 수 있으니, 대상이나 읽어 둔 역할 중 하나라도 장치면 지정된 것으로 본다 —
+            // 자비스 출력 장치 도구가 가상화된 기본 장치를 시스템 기본으로 믿지 않게(리뷰 반영). Get 실패(역할 미확인)면 플래그는 그대로 둔다.
+            bool maybeRouted = target.Length > 0 || !string.IsNullOrEmpty(multimedia) || !string.IsNullOrEmpty(console);
             if (!AppAudioEndpoint.TrySetForCurrentProcess(target, out error))
             {
-                if (!missing) { Fail(error); return; }
+                if (!missing) { CoreAudio.ProcessRenderRouted = maybeRouted; Fail(error); return; }
                 // 빠진 장치로의 지정이 거부되면(일부 빌드는 없는 인터페이스 경로를 받지 않을 수 있다) 지정을 풀어 시스템 기본으로라도 확실히 나가게 한다.
                 DebugLog.Verbose($"[Sound] 빠진 장치로 지정 실패({error}) — 지정 해제로 폴백");
-                if (!AppAudioEndpoint.TrySetForCurrentProcess("", out _)) { Fail(error); return; }
+                if (!AppAudioEndpoint.TrySetForCurrentProcess("", out _)) { CoreAudio.ProcessRenderRouted = maybeRouted; Fail(error); return; }
                 applied = "";
             }
             LastError = null;
