@@ -149,6 +149,7 @@ public class SoundSettings
   5. 볼륨 20% → TTS가 작게 들리고 립싱크(2D·3D) 입 크기는 100%와 같다.
   6. 마이크를 다른 장치로 확인 → 재시작 뒤에도 그 마이크로 인식된다. 취소하면 바뀌지 않는다.
   7. 탭 레일: 최소 창 크기에서 14개 탭 모두 보인다.
+  8. 출력 장치를 시스템 기본이 아닌 장치로 둔 상태에서 자비스 "볼륨 올려줘"·"출력 장치 뭐야" — 어느 장치 기준으로 동작하는지 기록(§7 부수 관찰: 캐릭터 출력 장치 기준이 예상). 불편하면 후속 과제로 분리.
 
 ## 7. 0단계 스파이크 (구현 전 필수)
 
@@ -160,3 +161,25 @@ public class SoundSettings
 4. 재생 중 장치 분리 시 동작.
 
 1이 실패하면 구현을 멈추고 방식 B(자체 WASAPI 출력기)를 사용자와 다시 논의한다. 결과는 이 문서 §7에 기록한다.
+
+### 결과 (2026-09-14) — **PASS**
+
+환경: Windows 11 26200.9168, IL2CPP Win64 빌드(`97c120d` + 임시 하네스), 메인 스레드 아파트 MainSTA(`CoGetApartmentType` aptType=3). 재생 장치 3개(기본 Realtek Digital Output, 대상 LC32G5xT, BenQ GW2480). 예외·마샬링 오류 0건 — vtable 직접 호출(`GetDelegateForFunctionPointer`)이 IL2CPP에서 동작한다.
+
+| 단계 | 결과 |
+|---|---|
+| 지정 전 `get` | `''` |
+| A0 기본 | 활성 세션 = Realtek |
+| `set(LC32G5xT)` → `get` | True, 같은 id 왕복 |
+| **A1 지정만(Reset 없음)** | 활성 세션 = **LC32G5xT** (Realtek 세션 state=0) |
+| B 지정 + Reset | 활성 세션 = LC32G5xT |
+| C 해제(빈 HSTRING) + Reset | 활성 세션 = Realtek 복귀, `get` = `''` |
+| **D 지정 남기고 재시작** | 새 프로세스가 Set 없이 시작부터 LC32G5xT 활성 — Windows가 exe 경로 기준으로 영속 적용 |
+
+결정:
+- **`AudioSettings.Reset` 생략** — OS가 열린 스트림을 즉시 옮긴다(A1). 장치를 바꿔도 재생 중 TTS가 끊기지 않는다(스펙 §4-4의 Reset 단계 삭제).
+- 부팅 때 추가 작업 불필요(D) — "현재 지정과 같으면 아무것도 안 함"이 그대로 맞다.
+- 4번(재생 중 장치 분리)은 자동 검증 불가 → §6 수동 실측 4번으로 확인.
+
+부수 관찰(구현 시 유의):
+- 앱별 지정이 걸린 프로세스에서는 `IMMDeviceEnumerator.GetDefaultAudioEndpoint`가 **지정된 장치를 기본으로 돌려준다**(D 실행의 장치 목록에서 LC32G5xT에 `*`). 따라서 같은 프로세스의 자비스 도구 — `CoreAudio.GetMasterVolume/SetMasterVolume/GetMute/SetMute`(볼륨·음소거), `ListRenderDevices`의 IsDefault 표시, `DefaultRenderDeviceIds`(출력 장치 전환 되돌리기 스냅샷) — 는 사용자가 사운드 탭에서 장치를 고른 동안 **시스템 기본 장치가 아니라 캐릭터 출력 장치**를 기준으로 동작한다. §6 수동 실측에 자비스 "볼륨 올려줘"·"출력 장치 바꿔줘" 동작 확인을 추가한다(8번).

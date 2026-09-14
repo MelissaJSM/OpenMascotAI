@@ -959,7 +959,7 @@ namespace OpenMascotAI.Windows
 
 **Files:** Create `AudioBridge/SoundOutputApplier.cs`
 
-- [ ] **Step 1: 구현** (Task 6에서 "Reset 불필요"로 판정됐다면 `AudioSettings.Reset` 두 줄을 빼고 로그 문구에서 오디오 재시작 부분을 지운다)
+- [ ] **Step 1: 구현** (Task 6 스파이크 PASS — Reset 불필요로 판정되어 아래 코드에 이미 반영)
 
 ```csharp
 using System;
@@ -1025,8 +1025,8 @@ namespace OpenMascotAI.AudioBridge
             if (string.Equals(current, target, StringComparison.OrdinalIgnoreCase)) { LastError = null; return; }
             if (!AppAudioEndpoint.TrySetForCurrentProcess(target, out error)) { Fail(error); return; }
             LastError = null;
-            bool reset = AudioSettings.Reset(AudioSettings.GetConfiguration());
-            Debug.Log($"[Sound] 출력 장치 적용: {(target.Length == 0 ? "시스템 기본" : target)} (오디오 재시작 {(reset ? "OK" : "실패")})");
+            // AudioSettings.Reset은 부르지 않는다 — Windows가 열린 스트림을 즉시 옮긴다(스파이크 A1, 스펙 §7 결과). 재생 중 TTS가 끊기지 않는다.
+            Debug.Log($"[Sound] 출력 장치 적용: {(target.Length == 0 ? "시스템 기본" : target)}");
 #endif
         }
 
