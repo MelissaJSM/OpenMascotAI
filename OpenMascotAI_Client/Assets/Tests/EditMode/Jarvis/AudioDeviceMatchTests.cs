@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using OpenMascotAI.Jarvis.Tools;
+using OpenMascotAI.Jarvis.Tools.Native;
 
 namespace OpenMascotAI.Jarvis.Tests
 {
@@ -41,6 +42,26 @@ namespace OpenMascotAI.Jarvis.Tests
             Assert.AreEqual(-1, AudioDeviceMatch.Pick(Names, "블루투스", out var c)); Assert.AreEqual(0, c.Count);
             Assert.AreEqual(-1, AudioDeviceMatch.Pick(Names, "", out _));
             Assert.AreEqual(-1, AudioDeviceMatch.Pick(null, "x", out _));
+        }
+
+        static List<CoreAudio.RenderDevice> Devices() => new List<CoreAudio.RenderDevice>
+        {
+            new CoreAudio.RenderDevice { Id = "a", Name = "스피커", IsDefault = false },
+            new CoreAudio.RenderDevice { Id = "b", Name = "헤드셋", IsDefault = true },
+        };
+
+        [Test]
+        public void DescribeOutputs_NotRouted_MarksDefault()
+        {
+            Assert.AreEqual("현재: 헤드셋\n- 스피커\n- 헤드셋 (현재)", SystemTools.DescribeOutputs(Devices(), routed: false));
+        }
+
+        [Test]
+        public void DescribeOutputs_Routed_NoCurrentMark()
+        {
+            // 앱별 출력 지정 중엔 IsDefault가 캐릭터 출력 장치로 가상화돼 있다 — "(현재)"를 붙이지 않는다(스펙 sound-settings §7).
+            Assert.AreEqual("현재: (캐릭터 목소리는 사운드 탭에서 따로 지정됨 — 시스템 기본은 확인 불가)\n- 스피커\n- 헤드셋",
+                SystemTools.DescribeOutputs(Devices(), routed: true));
         }
     }
 }

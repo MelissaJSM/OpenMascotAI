@@ -292,44 +292,57 @@ namespace OpenMascotAI.Jarvis.Tools.Native
             finally { Release(vol); Release(device); }
         }
 
-        /// <summary>프로세스 이름(확장자 없이)이 같은 오디오 세션의 볼륨을 바꾼다. 반환 = 바꾼 세션 수(0이면 해당 앱이 소리를 내고 있지 않은 것).</summary>
+        /// <summary>
+        /// 프로세스 이름(확장자 없이)이 같은 오디오 세션의 볼륨을 바꾼다. 반환 = 바꾼 세션 수(0이면 해당 앱이 소리를 내고 있지 않은 것).
+        /// 활성 재생 장치 **전부**의 세션을 본다 — 기본 장치만 보면 앱별 출력 장치로 다른 장치에 나가는 앱을 놓치고,
+        /// 우리 프로세스에 지정이 걸리면 "기본 장치"부터 캐릭터 출력 장치로 가상화된다(ProcessRenderRouted).
+        /// </summary>
         public static int SetAppVolume(string processName, int level, Func<int, string> pidToName)
         {
             if (string.IsNullOrWhiteSpace(processName)) return 0;
             float scalar = Math.Max(0, Math.Min(100, level)) / 100f;
             int hits = 0;
 
-            object mgrObj = null; IMMDevice device = null; IAudioSessionEnumerator sessions = null;
+            var devices = ListRenderDevices();   // 열거 자체가 실패하면 예외 — 호출부가 audio_failed로 알린다
+            var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();
             try
             {
-                device = DefaultRenderDevice();
-                var iid = typeof(IAudioSessionManager2).GUID;
-                Check(device.Activate(ref iid, CLSCTX_ALL, IntPtr.Zero, out mgrObj), "Activate(IAudioSessionManager2)");
-                var mgr = (IAudioSessionManager2)mgrObj;
-                Check(mgr.GetSessionEnumerator(out sessions), "GetSessionEnumerator");
-                Check(sessions.GetCount(out int count), "GetCount");
-
-                for (int i = 0; i < count; i++)
+                foreach (var dev in devices)
                 {
-                    object sessionObj = null;
+                    object mgrObj = null; IMMDevice device = null; IAudioSessionEnumerator sessions = null;
                     try
                     {
-                        if (sessions.GetSession(i, out sessionObj) != 0 || sessionObj == null) continue;
-                        var ctl = sessionObj as IAudioSessionControl2;
-                        if (ctl == null || ctl.GetProcessId(out int pid) != 0 || pid <= 0) continue;
-                        string name;
-                        try { name = pidToName?.Invoke(pid); } catch { name = null; }
-                        if (string.IsNullOrEmpty(name) || !string.Equals(name, processName, StringComparison.OrdinalIgnoreCase)) continue;
-                        var sav = sessionObj as ISimpleAudioVolume;   // 캐스트가 곧 QueryInterface
-                        if (sav == null) continue;
-                        var ctx = Guid.Empty;
-                        if (sav.SetMasterVolume(scalar, ref ctx) == 0) hits++;
+                        if (enumerator.GetDevice(dev.Id, out device) != 0 || device == null) continue;
+                        var iid = typeof(IAudioSessionManager2).GUID;
+                        if (device.Activate(ref iid, CLSCTX_ALL, IntPtr.Zero, out mgrObj) != 0 || mgrObj == null) continue;
+                        if (((IAudioSessionManager2)mgrObj).GetSessionEnumerator(out sessions) != 0 || sessions == null) continue;
+                        if (sessions.GetCount(out int count) != 0) continue;
+
+                        for (int i = 0; i < count; i++)
+                        {
+                            object sessionObj = null;
+                            try
+                            {
+                                if (sessions.GetSession(i, out sessionObj) != 0 || sessionObj == null) continue;
+                                var ctl = sessionObj as IAudioSessionControl2;
+                                if (ctl == null || ctl.GetProcessId(out int pid) != 0 || pid <= 0) continue;
+                                string name;
+                                try { name = pidToName?.Invoke(pid); } catch { name = null; }
+                                if (string.IsNullOrEmpty(name) || !string.Equals(name, processName, StringComparison.OrdinalIgnoreCase)) continue;
+                                var sav = sessionObj as ISimpleAudioVolume;   // 캐스트가 곧 QueryInterface
+                                if (sav == null) continue;
+                                var ctx = Guid.Empty;
+                                if (sav.SetMasterVolume(scalar, ref ctx) == 0) hits++;
+                            }
+                            catch { /* 세션 하나가 사라졌을 뿐 — 나머지는 계속 */ }
+                            finally { Release(sessionObj); }
+                        }
                     }
-                    catch { /* 세션 하나가 사라졌을 뿐 — 나머지는 계속 */ }
-                    finally { Release(sessionObj); }
+                    catch { /* 장치 하나 실패가 나머지 장치를 막지 않게 */ }
+                    finally { Release(sessions); Release(mgrObj); Release(device); }
                 }
             }
-            finally { Release(sessions); Release(mgrObj); Release(device); }
+            finally { Release(enumerator); }
             return hits;
         }
 

@@ -41,20 +41,20 @@ namespace OpenMascotAI.Jarvis.Tools
                 int level = Math.Max(0, Math.Min(100, a.GetInt("level", 50)));
                 int prev = CoreAudio.GetMasterVolume();
                 CoreAudio.SetMasterVolume(level);
-                var r = ToolOutcome.Success($"volume: {level}%");
+                var r = ToolOutcome.Success($"volume: {level}%{RoutedNote()}");
                 if (prev == level) return r;   // 값이 그대로면 되돌릴 게 없다(배경·테마·밝기와 같은 규칙)
                 return r.WithUndo($"볼륨: {prev}% → {level}%", () => Task.FromResult(Audio(() => { CoreAudio.SetMasterVolume(prev); return $"볼륨을 {prev}%로 되돌렸어요"; })));
             })));
 
             yield return new LambdaTool("get_volume", JarvisCategories.System, (a, h, ct) => Task.FromResult(Audio(()
-                => $"volume: {CoreAudio.GetMasterVolume()}%{(CoreAudio.GetMute() ? " (muted)" : "")}")));
+                => $"volume: {CoreAudio.GetMasterVolume()}%{(CoreAudio.GetMute() ? " (muted)" : "")}{RoutedNote()}")));
 
             yield return new LambdaTool("set_mute", JarvisCategories.System, (a, h, ct) => Task.FromResult(Audio(() =>
             {
                 bool on = a.GetBool("on", true);
                 bool prev = CoreAudio.GetMute();
                 CoreAudio.SetMute(on);
-                var r = ToolOutcome.Success(on ? "muted" : "unmuted");
+                var r = ToolOutcome.Success((on ? "muted" : "unmuted") + RoutedNote());
                 if (prev == on) return r;
                 return r.WithUndo(on ? "음소거" : "음소거 해제", () => Task.FromResult(Audio(() => { CoreAudio.SetMute(prev); return prev ? "다시 음소거했어요" : "음소거를 풀었어요"; })));
             })));
@@ -95,6 +95,18 @@ namespace OpenMascotAI.Jarvis.Tools
                         ? ToolOutcome.Failure("ambiguous", $"'{q}'에 맞는 장치가 여럿이에요: {string.Join(", ", cands)} — 어느 것인가요?")
                         : ToolOutcome.Failure("not_found", $"'{q}' 장치가 없어요\n" + DescribeOutputs(devices));
                 var target = devices[idx];
+                if (CoreAudio.ProcessRenderRouted)
+                {
+                    // 앱별 출력 지정 중 — IsDefault·역할별 스냅샷은 캐릭터 출력 장치로 가상화돼 시스템 기본을 알 수 없다(스펙 sound-settings §7).
+                    // "이미 …" 판단과 되돌리기(스냅샷)는 믿을 수 없어 건너뛰고, 전환 자체는 IPolicyConfig가 실제 시스템 기본을 바꾼다.
+                    try { CoreAudio.SetDefaultRenderDevice(target.Id); }
+                    catch (Exception e)
+                    {
+                        ShellLaunch.OpenUrl("ms-settings:sound");
+                        return ToolOutcome.NotSupported("이 PC에서는 출력 장치를 직접 바꾸지 못했어요 — 소리 설정 창을 열어뒀어요 (" + e.Message + ")");
+                    }
+                    return ToolOutcome.Success($"소리를 '{target.Name}'(으)로 바꿨어요 — 캐릭터 목소리는 사운드 탭에서 고른 장치로 계속 나가요");
+                }
                 var prev = devices.Find(d => d.IsDefault);
                 if (target.IsDefault) return ToolOutcome.Success($"이미 '{target.Name}'(으)로 나가고 있어요");
                 // 역할별(콘솔·멀티미디어·통신) 이전 장치를 각각 기억한다 — 통신만 헤드셋이던 구성을 되돌리기가 뭉개면 안 된다(리뷰 M5).
@@ -240,13 +252,24 @@ namespace OpenMascotAI.Jarvis.Tools
         static readonly string[] WallpaperExt = { ".jpg", ".jpeg", ".png", ".bmp" };
 
         static string DescribeOutputs(System.Collections.Generic.List<CoreAudio.RenderDevice> devices)
+            => DescribeOutputs(devices, CoreAudio.ProcessRenderRouted);
+
+        /// <summary>출력 장치 목록 문구. routed(앱별 출력 지정 중)면 IsDefault가 캐릭터 출력 장치로 가상화돼 있어 "(현재)"를 표시하지 않는다.</summary>
+        public static string DescribeOutputs(System.Collections.Generic.List<CoreAudio.RenderDevice> devices, bool routed)
         {
             var sb = new StringBuilder();
-            var cur = devices.Find(d => d.IsDefault);
-            sb.Append("현재: ").Append(cur != null ? cur.Name : "(모름)");
-            foreach (var d in devices) sb.Append("\n- ").Append(d.Name).Append(d.IsDefault ? " (현재)" : "");
+            if (routed) sb.Append("현재: (캐릭터 목소리는 사운드 탭에서 따로 지정됨 — 시스템 기본은 확인 불가)");
+            else
+            {
+                var cur = devices.Find(d => d.IsDefault);
+                sb.Append("현재: ").Append(cur != null ? cur.Name : "(모름)");
+            }
+            foreach (var d in devices) sb.Append("\n- ").Append(d.Name).Append(!routed && d.IsDefault ? " (현재)" : "");
             return sb.ToString();
         }
+
+        /// <summary>앱별 출력 지정 중이면 마스터 볼륨·음소거가 캐릭터 출력 장치 기준이라는 꼬리표(가상화된 기본 장치를 조절하므로).</summary>
+        static string RoutedNote() => CoreAudio.ProcessRenderRouted ? " (캐릭터 출력 장치 기준)" : "";
 
         // ── 설정 페이지 별칭 ──────────────────────────────────────────────
         static readonly Dictionary<string, string> SettingsPages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
