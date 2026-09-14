@@ -162,10 +162,9 @@ namespace OpenMascotAI.AudioBridge
 
         string ResolveDevice(string micDevice)
         {
-            if (string.IsNullOrEmpty(micDevice) || micDevice == "default" || micDevice == _mic.microphoneDefaultLabel) return null;
-            if (_mic.AvailableMicDevices.Contains(micDevice)) return micDevice;
-            DebugLog.Verbose($"[Sampler] 저장된 마이크 '{micDevice}' 없음 — 기본 장치 사용");
-            return null;
+            string device = MicDeviceModel.Resolve(micDevice, _mic.microphoneDefaultLabel, _mic.AvailableMicDevices, out bool missing);
+            if (missing) DebugLog.Verbose($"[Sampler] 저장된 마이크 '{micDevice}' 없음 — 기본 장치 사용");
+            return device;
         }
 
         // MicrophoneRecord.OnAudioChunk(메인 스레드). chunk는 프레임마다 재사용되는 버퍼라 보관하지 않는다 —

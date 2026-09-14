@@ -447,6 +447,9 @@ namespace OpenMascotAI.Server
             if (_gameManager != null && _gameManager.SettingsBindings != null)
                 _gameManager.SettingsBindings.LoadAll(_gameManager);
 
+            // 마이크 장치 — 드롭다운은 Draft만 바꾼다. 확정값을 녹음 장치로 올린 뒤 아래 재시작이 새 장치로 연다(스펙 2026-09-14 sound-settings §4-7)
+            if (_microphoneRecord != null && s != null) _microphoneRecord.ApplySavedDevice(s.voice.micDevice);
+
             // 마이크 녹음 중이면 재시작 (구 후처리)
             if (_microphoneRecord != null && _microphoneRecord.isRecording && _streamingSampleMic != null)
                 _streamingSampleMic.OnRestart();

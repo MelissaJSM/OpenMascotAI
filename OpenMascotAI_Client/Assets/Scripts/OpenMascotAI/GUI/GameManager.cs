@@ -258,6 +258,9 @@ namespace OpenMascotAI.GUI
             // 저장된 설정 로드 (UI, 서버 설정 등)
             saveController.LoadSettings();
 
+            // 저장된 마이크를 실제 녹음 장치로 — 전에는 드롭다운을 만져야만 반영돼 재시작하면 기본 장치로 돌아갔다(스펙 2026-09-14 sound-settings §4-7)
+            microphoneRecord.ApplySavedDevice(OpenMascotAI.Settings.SettingsService.Current.voice.micDevice);
+
             // Live2D 위치 로드 및 적용 (화면 밖 복구 포함)
             saveController.LoadLive2DLocation();
 

@@ -130,7 +130,8 @@ namespace OpenMascotAI.GUI.SettingsUi
                 () => S.chat.iconFade, v => S.chat.iconFade = v);
 
             // ── Voice ──────────────────────────────────────────────────
-            // 마이크 목록이 비어 있는(=VAD 미설치) 시점에는 빈 문자열이 올 수 있으므로 저장하지 않는다.
+            // 마이크 드롭다운(사운드 탭으로 이동) — Draft만 바꾼다. 실제 녹음 장치는 확인 시 MicrophoneRecord.ApplySavedDevice.
+            // 옵션이 채워지기 전(부팅 첫 순간)에는 빈 문자열이 올 수 있으므로 저장하지 않는다.
             AddDropdownText(Pick(dd, (int)UISettingEnums.DropDownEnum.MicDevice, "MicDevice"),
                 () => S.voice.micDevice, v => { if (!string.IsNullOrEmpty(v)) S.voice.micDevice = v; });
             AddToggle(Pick(tg, (int)UISettingEnums.TogglesEnum.IsCallNow, "IsCallNow"),

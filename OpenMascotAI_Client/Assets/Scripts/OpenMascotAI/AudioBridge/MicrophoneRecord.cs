@@ -62,7 +62,6 @@ namespace OpenMascotAI.AudioBridge
 
         private AudioClip _clip;
         private int _lastMicPos;
-        private bool _dropdownInitialized;
         private string _selectedMicDevice;
 
         public List<Sprite> VadImages
@@ -162,25 +161,28 @@ namespace OpenMascotAI.AudioBridge
                 DebugLog.Verbose("Checking VAD model existence...");
             }
 
-            if (!RuntimeState.IsExistedVad) return;
+            // 목록은 VAD 유무와 무관하다(스펙 2026-09-14 sound-settings §4-7) — 전에는 VAD가 없으면 비어 있었다.
+            RefreshMicOptions();
+        }
 
-            if (microphoneDropdown != null && !_dropdownInitialized)
-            {
-                _dropdownInitialized = true;
-                microphoneDropdown.options = AvailableMicDevices
-                    .Prepend(microphoneDefaultLabel)
-                    .Select(text => new TMP_Dropdown.OptionData(text))
-                    .ToList();
+        /// <summary>
+        /// 마이크 드롭다운 옵션 = [기본 라벨, 장치…]. 설정창을 열 때마다 SoundTabController가 다시 불러 새로 꽂은 장치를 반영한다.
+        /// 옵션만 바꾸고 값은 바인딩 LoadAll이 저장값으로 맞춘다. 드롭다운 조작은 Draft만 바꾸며, 실제 녹음 장치는
+        /// ApplySavedDevice(부팅·확인)가 정한다 — 전에는 조작 즉시 바뀌고 취소해도 되돌아가지 않았다.
+        /// </summary>
+        public void RefreshMicOptions()
+        {
+            if (microphoneDropdown == null) return;
+            microphoneDropdown.options = MicDeviceModel.BuildOptions(microphoneDefaultLabel, AvailableMicDevices)
+                .Select(text => new TMP_Dropdown.OptionData(text))
+                .ToList();
+        }
 
-                // 설정 재구축(Stage 3): .value 대입은 onValueChanged를 발화시킨다 —
-                // VAD를 나중에 받아 이 초기화가 바인딩 설치 뒤에 돌면 마이크 설정이
-                // "Default microphone"으로 덮어써진다. 아래 AddListener보다 앞선 대입이라
-                // 원래도 통지받는 소비자가 없었으므로 무통지 대입이 동작 보존이다.
-                microphoneDropdown.SetValueWithoutNotify(microphoneDropdown.options
-                    .FindIndex(op => op.text == microphoneDefaultLabel));
-
-                microphoneDropdown.onValueChanged.AddListener(OnMicrophoneChanged);
-            }
+        /// <summary>저장된 마이크(voice.micDevice)를 다음 녹음 시작 장치로 정한다. 없는 장치면 시스템 기본.</summary>
+        public void ApplySavedDevice(string saved)
+        {
+            _selectedMicDevice = MicDeviceModel.Resolve(saved, microphoneDefaultLabel, AvailableMicDevices, out bool missing);
+            if (missing) DebugLog.Verbose($"[Mic] 저장된 마이크 '{saved}' 없음 — 기본 장치 사용");
         }
 
         public bool IsExistedVadFind()
@@ -230,13 +232,6 @@ namespace OpenMascotAI.AudioBridge
                 _clip = null;
             }
             _lastMicPos = 0;
-        }
-
-        private void OnMicrophoneChanged(int ind)
-        {
-            if (microphoneDropdown == null) return;
-            var opt = microphoneDropdown.options[ind];
-            SelectedMicDevice = opt.text == microphoneDefaultLabel ? null : opt.text;
         }
 
         #endregion
