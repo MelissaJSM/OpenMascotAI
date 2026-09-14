@@ -230,8 +230,8 @@ namespace OpenMascotAI.Server
             var screenResult = cam.WorldToScreenPoint(boundsCenter);
 
             bool outOfScreen = nanCorrupted ||
-                               (screenResult.x < 0 || screenResult.x > Screen.width ||
-                                screenResult.y < 0 || screenResult.y > Screen.height);
+                               OpenMascotAI.Layout.PlacementRules.IsOffScreen(
+                                   screenResult.x, screenResult.y, Screen.width, Screen.height);
 
             if (outOfScreen)
             {
