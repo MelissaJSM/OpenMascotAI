@@ -19,7 +19,7 @@ namespace OpenMascotAI.Settings
             return v * v;
         }
 
-        public static int Percent(float slider) => (int)Math.Round(Clamp(slider) * 100f, MidpointRounding.AwayFromZero);
+        public static int Percent(float slider) => (int)Math.Round((double)Clamp(slider) * 100.0, MidpointRounding.AwayFromZero);
 
         public static string Display(float slider) => Percent(slider) + "%";
     }

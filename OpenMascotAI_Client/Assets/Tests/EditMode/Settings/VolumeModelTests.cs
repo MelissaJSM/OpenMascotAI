@@ -30,6 +30,8 @@ namespace OpenMascotAI.Settings.Tests
             Assert.That(VolumeModel.Percent(0.254f), Is.EqualTo(25));
             Assert.That(VolumeModel.Percent(0.256f), Is.EqualTo(26));
             Assert.That(VolumeModel.Percent(1f), Is.EqualTo(100));
+            Assert.That(VolumeModel.Percent(0.29f), Is.EqualTo(29));
+            Assert.That(VolumeModel.Percent(0.57f), Is.EqualTo(57));
             Assert.That(VolumeModel.Display(0.5f), Is.EqualTo("50%"));
         }
     }

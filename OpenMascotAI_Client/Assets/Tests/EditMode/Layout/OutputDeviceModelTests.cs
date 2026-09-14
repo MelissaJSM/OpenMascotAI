@@ -34,6 +34,8 @@ namespace OpenMascotAI.Layout.Tests
                 new OutputDeviceModel.Device("", "id 없음"),
             }, "", "");
             Assert.That(o.Labels, Is.EqualTo(new[] { OutputDeviceModel.DefaultLabel, "모니터", "모니터 (2)", OutputDeviceModel.UnknownName }));
+            Assert.That(o.Names, Is.EqualTo(new[] { "", "모니터", "모니터", OutputDeviceModel.UnknownName }));
+            Assert.That(o.Ids, Is.EqualTo(new[] { "", Speaker, Headset, Hdmi }));
         }
 
         [Test]
@@ -82,6 +84,8 @@ namespace OpenMascotAI.Layout.Tests
             Assert.That(missing, Is.False);
             Assert.That(OutputDeviceModel.Resolve(null, Speaker, out missing), Is.EqualTo(""));
             Assert.That(missing, Is.True);
+            Assert.That(OutputDeviceModel.Resolve(Devices, Headset.ToUpperInvariant(), out missing), Is.EqualTo(Headset));
+            Assert.That(missing, Is.False);
         }
 
         [Test]
@@ -93,6 +97,8 @@ namespace OpenMascotAI.Layout.Tests
             Assert.That(OutputDeviceModel.ToEndpointPath(""), Is.EqualTo(""));
             Assert.That(OutputDeviceModel.FromEndpointPath(null), Is.EqualTo(""));
             Assert.That(OutputDeviceModel.FromEndpointPath(Headset), Is.EqualTo(Headset));
+            string lowerPrefixPath = @"\\?\swd#mmdevapi#" + Headset + "#{e6327cad-dcec-4949-ae8a-991e976a79d2}";
+            Assert.That(OutputDeviceModel.FromEndpointPath(lowerPrefixPath), Is.EqualTo(Headset));
         }
     }
 }

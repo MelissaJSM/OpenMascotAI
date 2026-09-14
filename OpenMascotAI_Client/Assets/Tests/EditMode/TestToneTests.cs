@@ -11,8 +11,7 @@ namespace OpenMascotAI.Audio.Tests
         [Test]
         public void Generate_Length_IsSumOfBothTones()
         {
-            int n1 = (int)(TestTone.FirstSec * Rate), n2 = (int)(TestTone.SecondSec * Rate);
-            Assert.That(TestTone.Generate(Rate).Length, Is.EqualTo(n1 + n2));
+            Assert.That(TestTone.Generate(Rate).Length, Is.EqualTo(16800));   // 48 kHz: 7200 + 9600
         }
 
         [Test]

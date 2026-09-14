@@ -9,12 +9,13 @@ namespace OpenMascotAI.Settings
     /// </summary>
     public static class MicDeviceModel
     {
-        public const string LegacyDefault = "default";
+        /// <summary>설정 기본값 "default" — VoiceSettings.micDevice 초기값.</summary>
+        public const string DefaultSetting = "default";
 
         public static string Resolve(string saved, string defaultLabel, IEnumerable<string> available, out bool missing)
         {
             missing = false;
-            if (string.IsNullOrEmpty(saved) || saved == LegacyDefault || saved == defaultLabel) return null;
+            if (string.IsNullOrEmpty(saved) || saved == DefaultSetting || saved == defaultLabel) return null;
             if (available != null)
                 foreach (var d in available)
                     if (d == saved) return saved;
