@@ -325,7 +325,14 @@ namespace OpenMascotAI.Jarvis.Tools.Native
             return hits;
         }
 
-        public sealed class ProcessSession { public string DeviceId; public string DeviceName; public bool Active; }
+        public sealed class ProcessSession
+        {
+            public string DeviceId;
+            public string DeviceName;
+            /// <summary>AudioSessionState — 0 Inactive, 1 Active, 2 Expired; -1 = GetState 실패.</summary>
+            public int State;
+            public bool Active => State == 1;
+        }
 
         /// <summary>
         /// pid의 오디오 세션이 올라간 재생 장치 목록 — 앱별 출력 장치가 실제로 적용됐는지 확인하는 진단용
@@ -334,35 +341,39 @@ namespace OpenMascotAI.Jarvis.Tools.Native
         public static System.Collections.Generic.List<ProcessSession> ListProcessSessions(int pid)
         {
             var result = new System.Collections.Generic.List<ProcessSession>();
-            foreach (var dev in ListRenderDevices())
+            var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();
+            try
             {
-                var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();
-                object mgrObj = null; IMMDevice device = null; IAudioSessionEnumerator sessions = null;
-                try
+                foreach (var dev in ListRenderDevices())
                 {
-                    if (enumerator.GetDevice(dev.Id, out device) != 0 || device == null) continue;
-                    var iid = typeof(IAudioSessionManager2).GUID;
-                    if (device.Activate(ref iid, CLSCTX_ALL, IntPtr.Zero, out mgrObj) != 0 || mgrObj == null) continue;
-                    if (((IAudioSessionManager2)mgrObj).GetSessionEnumerator(out sessions) != 0 || sessions == null) continue;
-                    if (sessions.GetCount(out int count) != 0) continue;
-                    for (int i = 0; i < count; i++)
+                    object mgrObj = null; IMMDevice device = null; IAudioSessionEnumerator sessions = null;
+                    try
                     {
-                        object sessionObj = null;
-                        try
+                        if (enumerator.GetDevice(dev.Id, out device) != 0 || device == null) continue;
+                        var iid = typeof(IAudioSessionManager2).GUID;
+                        if (device.Activate(ref iid, CLSCTX_ALL, IntPtr.Zero, out mgrObj) != 0 || mgrObj == null) continue;
+                        if (((IAudioSessionManager2)mgrObj).GetSessionEnumerator(out sessions) != 0 || sessions == null) continue;
+                        if (sessions.GetCount(out int count) != 0) continue;
+                        for (int i = 0; i < count; i++)
                         {
-                            if (sessions.GetSession(i, out sessionObj) != 0 || sessionObj == null) continue;
-                            var ctl = sessionObj as IAudioSessionControl2;
-                            if (ctl == null || ctl.GetProcessId(out int sessionPid) != 0 || sessionPid != pid) continue;
-                            ctl.GetState(out int state);
-                            result.Add(new ProcessSession { DeviceId = dev.Id, DeviceName = dev.Name, Active = state == 1 /* AudioSessionStateActive */ });
+                            object sessionObj = null;
+                            try
+                            {
+                                if (sessions.GetSession(i, out sessionObj) != 0 || sessionObj == null) continue;
+                                var ctl = sessionObj as IAudioSessionControl2;
+                                if (ctl == null || ctl.GetProcessId(out int sessionPid) != 0 || sessionPid != pid) continue;
+                                int state = ctl.GetState(out int st) == 0 ? st : -1;
+                                result.Add(new ProcessSession { DeviceId = dev.Id, DeviceName = dev.Name, State = state });
+                            }
+                            catch { /* 세션 하나가 사라졌을 뿐 */ }
+                            finally { Release(sessionObj); }
                         }
-                        catch { /* 세션 하나가 사라졌을 뿐 */ }
-                        finally { Release(sessionObj); }
                     }
+                    catch { /* 장치 하나 실패가 목록 전체를 막지 않게 */ }
+                    finally { Release(sessions); Release(mgrObj); Release(device); }
                 }
-                catch { /* 장치 하나 실패가 목록 전체를 막지 않게 */ }
-                finally { Release(sessions); Release(mgrObj); Release(device); Release(enumerator); }
             }
+            finally { Release(enumerator); }
             return result;
         }
 

@@ -9,8 +9,8 @@ namespace OpenMascotAI.Windows
     /// 비공개 WinRT 팩토리 Windows.Media.Internal.AudioPolicyConfig(스펙 2026-09-14 sound-settings §4-3).
     /// Unity에는 출력 장치 API가 없어, OS가 우리 프로세스의 스트림을 고른 장치로 보내게 한다(EarTrumpet과 같은 방식).
     ///
-    /// · IID는 Windows 10 21H2(19044)부터의 것만 쓴다 — 그 이전 빌드는 지원 종료이고, 확인할 수 없는 vtable을
-    ///   부르면 엉뚱한 메서드가 불린다. 팩토리를 못 얻으면 "지원 안 됨"으로 실패한다.
+    /// · IID `ab3d4648-…`는 Windows 11(22000+) 계열에서 쓰는 변형이다(EarTrumpet 21H2 변형). Windows 10(19041~19045)은
+    ///   옛 IID일 가능성이 높아 "지원 안 됨"으로 실패할 수 있다 — 이 PC에서 검증할 수 없는 옛 vtable은 부르지 않는다.
     /// · RCW 대신 vtable 슬롯을 직접 부른다(IInspectable 마샬링을 IL2CPP에 기대지 않는다). 슬롯 순서가 곧 ABI —
     ///   IUnknown 3 + IInspectable 3 + 쓰지 않는 메서드 19개 뒤에 SetPersistedDefaultAudioEndpoint(25)·Get…(26).
     /// · 지정은 Windows에 exe 경로 기준으로 영속된다 — 시스템 기본은 빈 HSTRING으로 지운다.
@@ -21,19 +21,21 @@ namespace OpenMascotAI.Windows
         static readonly Guid FactoryIid = new Guid("ab3d4648-e242-459f-b02f-541c70306324");
         const int ERender = 0, ERoleConsole = 0, ERoleMultimedia = 1;
         const int SlotRelease = 2, SlotSetPersisted = 25, SlotGetPersisted = 26;
-        const int CoENotInitialized = unchecked((int)0x800401F0);
-        const int RoInitMultithreaded = 1;
+        const int ENoInterface = unchecked((int)0x80004002);
+        const int RegDbEClassNotReg = unchecked((int)0x80040154);
+
+        static IntPtr s_mtaCookie;
 
         [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate uint ReleaseFn(IntPtr self);
         [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int SetPersistedFn(IntPtr self, uint processId, int flow, int role, IntPtr deviceId);
         [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int GetPersistedFn(IntPtr self, uint processId, int flow, int role, out IntPtr deviceId);
 
         [DllImport("combase.dll")] static extern int RoGetActivationFactory(IntPtr activatableClassId, ref Guid iid, out IntPtr factory);
-        [DllImport("combase.dll")] static extern int RoInitialize(int initType);
         [DllImport("combase.dll", CharSet = CharSet.Unicode)] static extern int WindowsCreateString([MarshalAs(UnmanagedType.LPWStr)] string source, uint length, out IntPtr hstring);
         [DllImport("combase.dll")] static extern int WindowsDeleteString(IntPtr hstring);
         [DllImport("combase.dll")] static extern IntPtr WindowsGetStringRawBuffer(IntPtr hstring, out uint length);
         [DllImport("kernel32.dll")] static extern uint GetCurrentProcessId();
+        [DllImport("ole32.dll")] static extern int CoIncrementMTAUsage(out IntPtr cookie);
 
         public static int CurrentProcessId => (int)GetCurrentProcessId();
 
@@ -48,14 +50,14 @@ namespace OpenMascotAI.Windows
                 if (path.Length > 0)
                 {
                     int hrStr = WindowsCreateString(path, (uint)path.Length, out hDevice);
-                    if (hrStr != 0) { error = Hr("WindowsCreateString", hrStr); return false; }
+                    if (hrStr < 0) { error = Hr("WindowsCreateString", hrStr); return false; }
                 }
                 var set = Slot<SetPersistedFn>(factory, SlotSetPersisted);
                 uint pid = GetCurrentProcessId();
-                foreach (int role in new[] { ERoleConsole, ERoleMultimedia })
+                foreach (int role in new[] { ERoleMultimedia, ERoleConsole })
                 {
                     int hr = set(factory, pid, ERender, role, hDevice);
-                    if (hr != 0) { error = Hr("SetPersistedDefaultAudioEndpoint", hr); return false; }
+                    if (hr < 0) { error = Hr($"SetPersistedDefaultAudioEndpoint(role {role})", hr); return false; }
                 }
                 error = null;
                 return true;
@@ -82,7 +84,7 @@ namespace OpenMascotAI.Windows
                 if (!TryGetFactory(out factory, out error)) return false;
                 var get = Slot<GetPersistedFn>(factory, SlotGetPersisted);
                 int hr = get(factory, GetCurrentProcessId(), ERender, ERoleMultimedia, out hDevice);
-                if (hr != 0) { error = Hr("GetPersistedDefaultAudioEndpoint", hr); return false; }
+                if (hr < 0) { error = Hr("GetPersistedDefaultAudioEndpoint", hr); return false; }
                 if (hDevice != IntPtr.Zero)
                 {
                     IntPtr raw = WindowsGetStringRawBuffer(hDevice, out uint length);
@@ -109,19 +111,18 @@ namespace OpenMascotAI.Windows
             IntPtr hClass = IntPtr.Zero;
             try
             {
+                // 스레드 아파트를 바꾸지 않고 암시적 MTA만 보장 — 코드 리뷰 2026-09-14
+                if (s_mtaCookie == IntPtr.Zero) { try { CoIncrementMTAUsage(out s_mtaCookie); } catch { /* 실패해도 계속 시도 */ } }
                 int hr = WindowsCreateString(ClassId, (uint)ClassId.Length, out hClass);
-                if (hr != 0) { error = Hr("WindowsCreateString", hr); return false; }
+                if (hr < 0) { error = Hr("WindowsCreateString", hr); return false; }
                 var iid = FactoryIid;
                 hr = RoGetActivationFactory(hClass, ref iid, out factory);
-                if (hr == CoENotInitialized)
-                {
-                    RoInitialize(RoInitMultithreaded);   // 이 스레드에 COM이 없을 때만 — 이미 STA면 위 호출이 성공한다
-                    hr = RoGetActivationFactory(hClass, ref iid, out factory);
-                }
-                if (hr != 0 || factory == IntPtr.Zero)
+                if (hr < 0 || factory == IntPtr.Zero)
                 {
                     factory = IntPtr.Zero;
-                    error = Hr("RoGetActivationFactory", hr) + " — 이 Windows 빌드는 앱별 출력 장치를 지원하지 않습니다";
+                    error = Hr("RoGetActivationFactory", hr);
+                    if (hr == ENoInterface || hr == RegDbEClassNotReg)
+                        error += " — 이 Windows 빌드는 앱별 출력 장치를 지원하지 않습니다";
                     return false;
                 }
                 error = null;
@@ -133,7 +134,7 @@ namespace OpenMascotAI.Windows
             }
         }
 
-        static T Slot<T>(IntPtr com, int slot) where T : class
+        static T Slot<T>(IntPtr com, int slot) where T : Delegate
         {
             IntPtr vtable = Marshal.ReadIntPtr(com);
             IntPtr fn = Marshal.ReadIntPtr(vtable, slot * IntPtr.Size);
