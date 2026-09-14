@@ -4,7 +4,7 @@
 
 **Goal:** 설정창에 '사운드' 탭(출력 장치·볼륨·소리 테스트·마이크)을 추가하고, 저장된 마이크가 부팅 때 적용되지 않던 결함을 고친다.
 
-**Architecture:** 판정·옵션·곡선·파형은 순수 모델(`Layout/OutputDeviceModel`, `Settings/VolumeModel`·`MicDeviceModel`, `Audio/TestTone`, EditMode 테스트). 출력 장치는 비공개 WinRT `Windows.Media.Internal.AudioPolicyConfig`로 **이 프로세스의 앱별 기본 재생 장치**를 지정하고 `AudioSettings.Reset`으로 Unity 오디오를 다시 연다(`Windows/AppAudioEndpoint`, vtable 직접 호출). 구현 전에 실빌드 스파이크(Task 6)로 동작을 확인한다. 탭은 에디터 베이커(`SoundTabBaker`)가 페이지·템플릿을 굽고 기존 "마이크 설정" 카드를 옮기며, 행 조립·바인딩은 런타임 `SoundTabController`(자비스·음성 탭과 같은 템플릿 방식).
+**Architecture:** 판정·옵션·곡선·파형은 순수 모델(`Layout/OutputDeviceModel`, `Settings/VolumeModel`·`MicDeviceModel`, `Audio/TestTone`, EditMode 테스트). 출력 장치는 비공개 WinRT `Windows.Media.Internal.AudioPolicyConfig`로 **이 프로세스의 앱별 기본 재생 장치**를 지정한다(`Windows/AppAudioEndpoint`, vtable 직접 호출). 구현 전에 실빌드 스파이크(Task 6)로 동작을 확인한다. 탭은 에디터 베이커(`SoundTabBaker`)가 페이지·템플릿을 굽고 기존 "마이크 설정" 카드를 옮기며, 행 조립·바인딩은 런타임 `SoundTabController`(자비스·음성 탭과 같은 템플릿 방식).
 
 **Tech Stack:** Unity 6000.3.5f2(IL2CPP, Win64), C# 9, NUnit EditMode, Win32/COM/WinRT P/Invoke.
 
@@ -25,6 +25,10 @@
 5. 진단용 `CoreAudio.ListProcessSessions(pid)`를 추가한다 — 스파이크 자동 판정과 소리 테스트 로그(실제로 어느 장치에 세션이 있는지)에 쓴다.
 6. 음성 탭의 "마이크 설정" 카드(헤더 + 마이크 행)를 **카드째 이동**한다(헤더를 "마이크"로). 출력 카드 헤더는 "스피커".
 7. 장치 경로 조립(`\\?\SWD#MMDEVAPI#{id}#{…}`)은 테스트를 위해 `OutputDeviceModel.ToEndpointPath/FromEndpointPath`에 둔다.
+8. 자비스 오디오 도구(`SystemTools`·`CoreAudio`)를 앱별 지정 중 동작하도록 보정한다 — `CoreAudio.ProcessRenderRouted`로 가상화된 기본 장치를 감지하고, `set_audio_output`의 "이미 …" 지름길·되돌리기를 그 상태에서 건너뛰며, 볼륨·음소거 결과 문구에 "(캐릭터 출력 장치 기준)"을 덧붙인다(8927299).
+9. 빠진 장치도 앱별 지정은 저장 id로 유지한다 — `Resolve`(목록 기준 장치 판정)와 별개로 `OutputDeviceModel.NeedsRoute`를 추가해 실제 적용 대상을 정한다(9a434f7, 리뷰 반영). Task 7의 "직전 적용 id와 비교" no-op 판정도 "Windows의 두 역할 지정과 비교"로 바뀐다.
+10. 볼륨 믹서에 이미 걸려 있는 기존 앱별 지정을 첫 부팅에 한 번 가져온다(`SoundSettings.routeAdopted`, `SoundOutputApplier.AdoptPersistedRouteOnce`, `OutputDeviceModel.AdoptableRoute`) — 이 빌드 이전에 사용자가 볼륨 믹서로 직접 지정해 둔 장치를 사운드 탭이 못 본 척하지 않는다(사용자 결정 2026-09-14).
+11. Task 5 WinRT 인터롭은 리뷰로 세 가지가 더 들어갔다 — `CoIncrementMTAUsage`로 프로세스 수명 동안 암시적 MTA 보장, `TryGetForCurrentProcess`가 멀티미디어·콘솔 두 역할을 각각 읽음(부분 지정 감지), `UnsupportedSuffix` 상수로 "이 Windows는 아예 지원 안 함" 오류만 가려냄(97c120d).
 
 ---
 
@@ -42,7 +46,9 @@
 | Create `OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Layout/OutputDeviceModel.cs` | 출력 장치 옵션·선택·폴백·장치 경로 |
 | Create `OpenMascotAI_Client/Assets/Tests/EditMode/Layout/OutputDeviceModelTests.cs` | 위 테스트 |
 | Create `OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Windows/AppAudioEndpoint.cs` | 앱별 기본 재생 장치 지정/조회(WinRT vtable) |
-| Modify `OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Jarvis/Tools/Native/CoreAudio.cs` | `ListProcessSessions(pid)` |
+| Modify `OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Jarvis/Tools/Native/CoreAudio.cs` | `ListProcessSessions(pid)`·`ProcessRenderRouted`(스펙 대비 조정 8) |
+| Modify `OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Jarvis/Tools/SystemTools.cs` | 앱별 지정 중 출력·볼륨·음소거 도구 보정(스펙 대비 조정 8) |
+| Create `OpenMascotAI_Client/Assets/Tests/EditMode/Jarvis/AudioDeviceMatchTests.cs` | 장치 이름 매칭·`DescribeOutputs` 테스트 |
 | Create→Delete `OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Windows/SoundRouteSpike.cs` | 임시 스파이크(Task 6에서 삭제) |
 | Create `OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/AudioBridge/SoundOutputApplier.cs` | 볼륨·출력 장치 적용(에디터 no-op) |
 | Modify `OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/AudioBridge/MicrophoneRecord.cs` | 옵션 갱신 분리·저장 장치 적용·드롭다운 직접 반영 제거 |
@@ -57,7 +63,9 @@
 | Modify `OpenMascotAI_Client/Assets/Scenes/MainScene.unity` | 베이커 산출물 |
 | Create `OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/SettingsUi/SoundTabController.cs` | 행 조립·바인딩·소리 테스트·안내 |
 | Modify `OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/SettingsUi/SettingsBindingInstaller.cs` | `OptionsRefreshing` 이벤트, 마이크 주석 |
-| Modify `OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/UiRuntimeBootstrap.Tabs.cs`, `UiRuntimeBootstrap.cs` | `WireSoundTab`·호출·탭 개수 주석 |
+| Modify `OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/SettingsUi/VoiceTabController.cs` | 마이크 카드 이동에 따른 참조 정리 |
+| Modify `OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/PanelManager.cs` | 주석만(사운드 탭 인덱스) |
+| Modify `OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/UiRuntimeBootstrap.Tabs.cs`, `UiRuntimeBootstrap.cs` | `WireSoundTab`(+ `AdoptPersistedRouteOnce` 호출, 스펙 대비 조정 10)·호출·탭 개수 주석 |
 | Modify `OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/GuideViewer.cs` | 가이드 한 줄 |
 
 새 `.cs` 파일의 `.meta`는 Unity가 첫 배치 실행 때 만든다 — 커밋할 때 함께 `git add`.
@@ -66,13 +74,13 @@
 
 ### Task 0: 브랜치
 
-- [ ] `git checkout -b feature/sound-settings` (main 기준)
+- [x] `git checkout -b feature/sound-settings` (main 기준)
 
 ### Task 1: TestTone (순수 로직, TDD)
 
 **Files:** Create `Audio/TestTone.cs`, `Tests/EditMode/TestToneTests.cs`
 
-- [ ] **Step 1: 실패하는 테스트 작성** — `Tests/EditMode/TestToneTests.cs`
+- [x] **Step 1: 실패하는 테스트 작성** — `Tests/EditMode/TestToneTests.cs`
 
 ```csharp
 using System;
@@ -121,9 +129,9 @@ namespace OpenMascotAI.Audio.Tests
 }
 ```
 
-- [ ] **Step 2: 실패 확인** — EditMode `-testFilter TestToneTests` → 컴파일 오류(`TestTone` 없음).
+- [x] **Step 2: 실패 확인** — EditMode `-testFilter TestToneTests` → 컴파일 오류(`TestTone` 없음).
 
-- [ ] **Step 3: 구현** — `Audio/TestTone.cs`
+- [x] **Step 3: 구현** — `Audio/TestTone.cs`
 
 ```csharp
 using System;
@@ -166,14 +174,14 @@ namespace OpenMascotAI.Audio
 }
 ```
 
-- [ ] **Step 4: 통과 확인** — `-testFilter TestToneTests` → 4 passed.
-- [ ] **Step 5: 커밋** — `git add` 두 파일과 `.meta` → `feat(audio): 소리 테스트 파형 TestTone`
+- [x] **Step 4: 통과 확인** — `-testFilter TestToneTests` → 4 passed.
+- [x] **Step 5: 커밋** — `git add` 두 파일과 `.meta` → `feat(audio): 소리 테스트 파형 TestTone`
 
 ### Task 2: VolumeModel·MicDeviceModel (순수 로직, TDD)
 
 **Files:** Create `Settings/VolumeModel.cs`, `Settings/MicDeviceModel.cs`, `Tests/EditMode/Settings/VolumeModelTests.cs`, `Tests/EditMode/Settings/MicDeviceModelTests.cs`
 
-- [ ] **Step 1: 실패하는 테스트 작성**
+- [x] **Step 1: 실패하는 테스트 작성**
 
 `Tests/EditMode/Settings/VolumeModelTests.cs`:
 
@@ -267,9 +275,9 @@ namespace OpenMascotAI.Settings.Tests
 }
 ```
 
-- [ ] **Step 2: 실패 확인** — `-testFilter "VolumeModelTests|MicDeviceModelTests"` → 컴파일 오류.
+- [x] **Step 2: 실패 확인** — `-testFilter "VolumeModelTests|MicDeviceModelTests"` → 컴파일 오류.
 
-- [ ] **Step 3: 구현**
+- [x] **Step 3: 구현**
 
 `Settings/VolumeModel.cs`:
 
@@ -341,14 +349,14 @@ namespace OpenMascotAI.Settings
 }
 ```
 
-- [ ] **Step 4: 통과 확인** — `-testFilter "VolumeModelTests|MicDeviceModelTests"` → 전부 통과(10건).
-- [ ] **Step 5: 커밋** — `feat(settings): 볼륨 곡선·마이크 장치 판정 모델`
+- [x] **Step 4: 통과 확인** — `-testFilter "VolumeModelTests|MicDeviceModelTests"` → 전부 통과(10건).
+- [x] **Step 5: 커밋** — `feat(settings): 볼륨 곡선·마이크 장치 판정 모델`
 
 ### Task 3: 설정 필드 `sound`
 
 **Files:** Modify `Settings/AppSettings.cs`, `Tests/EditMode/Settings/AppSettingsTests.cs`
 
-- [ ] **Step 1: 테스트** — `Desktop_TargetMonitor_DefaultsToEmpty` 테스트 앞에 추가:
+- [x] **Step 1: 테스트** — `Desktop_TargetMonitor_DefaultsToEmpty` 테스트 앞에 추가:
 
 ```csharp
         [Test]
@@ -391,7 +399,7 @@ namespace OpenMascotAI.Settings
         }
 ```
 
-- [ ] **Step 2: 구현** — `AppSettings.cs`
+- [x] **Step 2: 구현** — `AppSettings.cs`
 
 `VoiceSettings` 클래스 다음에:
 
@@ -421,14 +429,14 @@ namespace OpenMascotAI.Settings
             if (sound.outputDeviceName == null || sound.outputDeviceId.Length == 0) sound.outputDeviceName = "";
 ```
 
-- [ ] **Step 3:** `-testFilter "AppSettingsTests|SettingsServiceTests"` → 전부 통과.
-- [ ] **Step 4: 커밋** — `feat(settings): sound 설정 섹션(출력 장치·볼륨)`
+- [x] **Step 3:** `-testFilter "AppSettingsTests|SettingsServiceTests"` → 전부 통과.
+- [x] **Step 4: 커밋** — `feat(settings): sound 설정 섹션(출력 장치·볼륨)`
 
 ### Task 4: OutputDeviceModel (순수 로직, TDD)
 
 **Files:** Create `Layout/OutputDeviceModel.cs`, `Tests/EditMode/Layout/OutputDeviceModelTests.cs`
 
-- [ ] **Step 1: 실패하는 테스트 작성**
+- [x] **Step 1: 실패하는 테스트 작성**
 
 ```csharp
 using NUnit.Framework;
@@ -531,9 +539,9 @@ namespace OpenMascotAI.Layout.Tests
 }
 ```
 
-- [ ] **Step 2: 실패 확인** — `-testFilter OutputDeviceModelTests` → 컴파일 오류.
+- [x] **Step 2: 실패 확인** — `-testFilter OutputDeviceModelTests` → 컴파일 오류.
 
-- [ ] **Step 3: 구현** — `Layout/OutputDeviceModel.cs`
+- [x] **Step 3: 구현** — `Layout/OutputDeviceModel.cs`
 
 ```csharp
 using System;
@@ -640,14 +648,14 @@ namespace OpenMascotAI.Layout
 }
 ```
 
-- [ ] **Step 4: 통과 확인** — `-testFilter OutputDeviceModelTests` → 8 passed.
-- [ ] **Step 5: 커밋** — `feat(layout): 출력 장치 옵션·폴백·장치 경로 모델`
+- [x] **Step 4: 통과 확인** — `-testFilter OutputDeviceModelTests` → 8 passed.
+- [x] **Step 5: 커밋** — `feat(layout): 출력 장치 옵션·폴백·장치 경로 모델`
 
 ### Task 5: 앱별 출력 장치 인터롭 + 세션 진단
 
 **Files:** Create `Windows/AppAudioEndpoint.cs`, Modify `Jarvis/Tools/Native/CoreAudio.cs`
 
-- [ ] **Step 1: AppAudioEndpoint.cs**
+- [x] **Step 1: AppAudioEndpoint.cs**
 
 ```csharp
 using System;
@@ -803,7 +811,7 @@ namespace OpenMascotAI.Windows
 }
 ```
 
-- [ ] **Step 2: CoreAudio.ListProcessSessions** — `CoreAudio.cs`의 `// ── 공개 API ──` 구역, `SetAppVolume` 메서드 다음에:
+- [x] **Step 2: CoreAudio.ListProcessSessions** — `CoreAudio.cs`의 `// ── 공개 API ──` 구역, `SetAppVolume` 메서드 다음에:
 
 ```csharp
         public sealed class ProcessSession { public string DeviceId; public string DeviceName; public bool Active; }
@@ -848,14 +856,14 @@ namespace OpenMascotAI.Windows
         }
 ```
 
-- [ ] **Step 3:** 컴파일+EditMode 전체 → `error CS` 0, 기준선 유지.
-- [ ] **Step 4: 커밋** — `feat(windows): 앱별 출력 장치 인터롭·오디오 세션 진단`
+- [x] **Step 3:** 컴파일+EditMode 전체 → `error CS` 0, 기준선 유지.
+- [x] **Step 4: 커밋** — `feat(windows): 앱별 출력 장치 인터롭·오디오 세션 진단`
 
 ### Task 6: 실빌드 스파이크 (게이트)
 
 **Files:** Create→Delete `Windows/SoundRouteSpike.cs`, Modify `docs/superpowers/specs/2026-09-14-sound-settings-tab-design.md` §7
 
-- [ ] **Step 1: 임시 하네스** — `Windows/SoundRouteSpike.cs`
+- [x] **Step 1: 임시 하네스** — `Windows/SoundRouteSpike.cs`
 
 ```csharp
 using System;
@@ -943,23 +951,25 @@ namespace OpenMascotAI.Windows
 }
 ```
 
-- [ ] **Step 2: 빌드** — `-buildDir "$SCRATCH/build-sound-spike"` → `[PlayerBuild] Succeeded`.
-- [ ] **Step 3: 실행 1(전체)** — `"$SCRATCH/build-sound-spike/OpenMascotAI.exe" -soundspike -logFile "$SCRATCH/spike1.log"`(종료까지 대기, 60초 제한). `grep "\[SoundSpike\]" spike1.log`.
-- [ ] **Step 4: 실행 2·3(재시작 영속)** — `-soundspike-keep -logFile spike2.log` 실행·종료 후 `-soundspike-check -logFile spike3.log`.
-- [ ] **Step 5: 판정**
+- [x] **Step 2: 빌드** — `-buildDir "$SCRATCH/build-sound-spike"` → `[PlayerBuild] Succeeded`.
+- [x] **Step 3: 실행 1(전체)** — `"$SCRATCH/build-sound-spike/OpenMascotAI.exe" -soundspike -logFile "$SCRATCH/spike1.log"`(종료까지 대기, 60초 제한). `grep "\[SoundSpike\]" spike1.log`.
+- [x] **Step 4: 실행 2·3(재시작 영속)** — `-soundspike-keep -logFile spike2.log` 실행·종료 후 `-soundspike-check -logFile spike3.log`.
+- [x] **Step 5: 판정**
   - **PASS 조건:** `set(...) → True`, `get[after set]`이 target id, `B set + Reset`의 `[active]` 세션이 target 장치, `C cleared + Reset`의 `[active]` 세션이 기본 장치.
   - `A1 set, no Reset`이 이미 target이면 → Task 7에서 `AudioSettings.Reset`을 **생략**하도록 조정(소리 끊김 제거)하고 그 사실을 기록.
   - `D startup(persisted)`가 target이면 → 부팅 때 Reset 없이 이미 적용됨(Task 7의 "현재 지정과 같으면 아무것도 안 함"이 맞다).
   - `RESULT SKIP`(장치 1개) → 사용자에게 헤드셋·HDMI 등 두 번째 재생 장치를 연결해 달라고 요청하고 재실행.
   - **FAIL**(set 실패, `MarshalDirectiveException`/`NotSupportedException`, 세션이 target으로 안 옮겨짐) → **구현 중단**. 로그를 붙여 사용자에게 방식 B(자체 WASAPI 출력기) 재논의를 요청한다.
-- [ ] **Step 6: 기록** — 스펙 §7 끝에 "### 결과 (2026-09-14)" 소절을 추가해 A0/A1/B/C/D 세션 줄과 판정·Reset 필요 여부를 적는다.
-- [ ] **Step 7: 하네스 삭제·커밋** — `git rm` 없이 파일·`.meta` 삭제(커밋된 적 없음) → 스펙만 커밋: `docs(sound): 앱별 출력 장치 스파이크 결과`
+- [x] **Step 6: 기록** — 스펙 §7 끝에 "### 결과 (2026-09-14)" 소절을 추가해 A0/A1/B/C/D 세션 줄과 판정·Reset 필요 여부를 적는다.
+- [x] **Step 7: 하네스 삭제·커밋** — `git rm` 없이 파일·`.meta` 삭제(커밋된 적 없음) → 스펙만 커밋: `docs(sound): 앱별 출력 장치 스파이크 결과`
 
 ### Task 7: SoundOutputApplier
 
 **Files:** Create `AudioBridge/SoundOutputApplier.cs`
 
-- [ ] **Step 1: 구현** (Task 6 스파이크 PASS — Reset 불필요로 판정되어 아래 코드에 이미 반영)
+※ 최종 코드는 리뷰 반영으로 바뀌었다(9a434f7·5e0b6a1·23b7b35 및 이후 커밋) — `NeedsRoute` 기반. 아래는 최초 계획 코드.
+
+- [x] **Step 1: 구현** (Task 6 스파이크 PASS — Reset 불필요로 판정되어 아래 코드에 이미 반영)
 
 ```csharp
 using System;
@@ -1039,14 +1049,14 @@ namespace OpenMascotAI.AudioBridge
 }
 ```
 
-- [ ] **Step 2:** 컴파일+EditMode 전체 → `error CS` 0.
-- [ ] **Step 3: 커밋** — `feat(audio): 볼륨·출력 장치 적용기`
+- [x] **Step 2:** 컴파일+EditMode 전체 → `error CS` 0.
+- [x] **Step 3: 커밋** — `feat(audio): 볼륨·출력 장치 적용기`
 
 ### Task 8: 마이크 결함 수정
 
 **Files:** Modify `AudioBridge/MicrophoneRecord.cs`, `AudioBridge/UtteranceSampler.cs`, `GUI/GameManager.cs`, `Server/SettingController.cs`, `GUI/SettingsUi/SettingsBindingInstaller.cs`
 
-- [ ] **Step 1: MicrophoneRecord**
+- [x] **Step 1: MicrophoneRecord**
   - 필드 `private bool _dropdownInitialized;` 삭제.
   - `CheckVadModel()`의 `if (!RuntimeState.IsExistedVad) return;` 줄부터 메서드 끝까지를 아래로 교체:
 
@@ -1078,7 +1088,7 @@ namespace OpenMascotAI.AudioBridge
 
   - `OnMicrophoneChanged` 메서드 전체 삭제.
 
-- [ ] **Step 2: UtteranceSampler.ResolveDevice** 본문 교체(파일에 `using OpenMascotAI.Settings;`가 없으면 추가):
+- [x] **Step 2: UtteranceSampler.ResolveDevice** 본문 교체(파일에 `using OpenMascotAI.Settings;`가 없으면 추가):
 
 ```csharp
         string ResolveDevice(string micDevice)
@@ -1089,7 +1099,7 @@ namespace OpenMascotAI.AudioBridge
         }
 ```
 
-- [ ] **Step 3: GameManager.Start** — `saveController.LoadSettings();` 다음 줄:
+- [x] **Step 3: GameManager.Start** — `saveController.LoadSettings();` 다음 줄:
 
 ```csharp
 
@@ -1097,7 +1107,7 @@ namespace OpenMascotAI.AudioBridge
             microphoneRecord.ApplySavedDevice(OpenMascotAI.Settings.SettingsService.Current.voice.micDevice);
 ```
 
-- [ ] **Step 4: SettingController.RunCommitSideEffects** — `// 마이크 녹음 중이면 재시작 (구 후처리)` 주석 바로 앞:
+- [x] **Step 4: SettingController.RunCommitSideEffects** — `// 마이크 녹음 중이면 재시작 (구 후처리)` 주석 바로 앞:
 
 ```csharp
             // 마이크 장치 — 드롭다운은 Draft만 바꾼다. 확정값을 녹음 장치로 올린 뒤 아래 재시작이 새 장치로 연다(스펙 2026-09-14 sound-settings §4-7)
@@ -1105,7 +1115,7 @@ namespace OpenMascotAI.AudioBridge
 
 ```
 
-- [ ] **Step 5: SettingsBindingInstaller** — MicDevice 등록 위 주석 교체:
+- [x] **Step 5: SettingsBindingInstaller** — MicDevice 등록 위 주석 교체:
 
 ```csharp
             // 마이크 드롭다운(사운드 탭으로 이동) — Draft만 바꾼다. 실제 녹음 장치는 확인 시 MicrophoneRecord.ApplySavedDevice.
@@ -1114,14 +1124,14 @@ namespace OpenMascotAI.AudioBridge
 
   또 `// ── Voice ──` 구역 제목은 그대로 둔다(필드가 voice 섹션).
 
-- [ ] **Step 6:** 컴파일+EditMode 전체 → `error CS` 0, 기준선 유지. `grep -rn "OnMicrophoneChanged\|_dropdownInitialized" Assets/Scripts` 0건.
-- [ ] **Step 7: 커밋** — `fix(voice): 저장된 마이크를 부팅·확인 때 적용하고 드롭다운은 Draft만 바꾼다`
+- [x] **Step 6:** 컴파일+EditMode 전체 → `error CS` 0, 기준선 유지. `grep -rn "OnMicrophoneChanged\|_dropdownInitialized" Assets/Scripts` 0건.
+- [x] **Step 7: 커밋** — `fix(voice): 저장된 마이크를 부팅·확인 때 적용하고 드롭다운은 Draft만 바꾼다`
 
 ### Task 9: 탭 순서·사운드 탭 베이크
 
 **Files:** Modify `GUI/UISettingEnums.cs`, `Editor/SettingTabOrderBaker.cs`, `Editor/UpdateTabBaker.cs`, `Editor/DebugTabBaker.cs`, `Editor/ControlSkinOriginals.cs`; Create `Editor/SoundTabBaker.cs`; Modify `Scenes/MainScene.unity`(베이커 산출)
 
-- [ ] **Step 1: TabsEnum** — `Voice = 3,` 다음부터 enum 끝까지를 교체:
+- [x] **Step 1: TabsEnum** — `Voice = 3,` 다음부터 enum 끝까지를 교체:
 
 ```csharp
             [Tooltip("사운드 탭 — 출력 장치·볼륨·소리 테스트·마이크 (스펙 2026-09-14 sound-settings)")]
@@ -1155,7 +1165,7 @@ namespace OpenMascotAI.AudioBridge
         }
 ```
 
-- [ ] **Step 2: SettingTabOrderBaker**
+- [x] **Step 2: SettingTabOrderBaker**
   - `Nav_음성` 행 다음에 `            (UISettingEnums.TabsEnum.Sound,    "Nav_사운드",    "Sound",      "기능"),`
   - 버튼 높이:
 
@@ -1164,15 +1174,15 @@ namespace OpenMascotAI.AudioBridge
         const float ButtonHeight = 30f;
 ```
 
-- [ ] **Step 3: 베이커 상수** — `UpdateTabBaker.cs` `const int TabIndex = 9;      // UISettingEnums.TabsEnum.Update`, `DebugTabBaker.cs` `const int TabIndex = 11;            // UISettingEnums.TabsEnum.Debug`.
+- [x] **Step 3: 베이커 상수** — `UpdateTabBaker.cs` `const int TabIndex = 9;      // UISettingEnums.TabsEnum.Update`, `DebugTabBaker.cs` `const int TabIndex = 11;            // UISettingEnums.TabsEnum.Debug`.
 
-- [ ] **Step 4: ControlSkinOriginals** — `Nav_음성` 항목 다음 줄:
+- [x] **Step 4: ControlSkinOriginals** — `Nav_음성` 항목 다음 줄:
 
 ```csharp
             ["SettingPanel/NavRail/NavButtons/Nav_사운드"] = new ColorBlock { normalColor = new Color(1.0000f, 1.0000f, 1.0000f, 0.0000f), highlightedColor = new Color(1.0000f, 1.0000f, 1.0000f, 0.0600f), pressedColor = new Color(1.0000f, 1.0000f, 1.0000f, 0.1200f), selectedColor = new Color(1.0000f, 1.0000f, 1.0000f, 0.0000f), disabledColor = new Color(1.0000f, 1.0000f, 1.0000f, 0.0000f), colorMultiplier = 1.00f, fadeDuration = 0.1f },
 ```
 
-- [ ] **Step 5: SoundTabBaker.cs**
+- [x] **Step 5: SoundTabBaker.cs**
 
 ```csharp
 using System;
@@ -1374,17 +1384,17 @@ namespace OpenMascotAI.EditorTools
 }
 ```
 
-- [ ] **Step 6: 베이커 실행** — `-executeMethod OpenMascotAI.EditorTools.SoundTabBaker.Bake` → `[SoundTabBaker] OK` + `[SettingTabOrderBaker]` SelfCheck 통과(레일 515 ≤ 520).
+- [x] **Step 6: 베이커 실행** — `-executeMethod OpenMascotAI.EditorTools.SoundTabBaker.Bake` → `[SoundTabBaker] OK` + `[SettingTabOrderBaker]` SelfCheck 통과(레일 515 ≤ 520).
   - `micCard.SetParent`에서 "prefab instance" 관련 예외가 나면(카드가 음성 페이지 프리팹 인스턴스의 원본 자식인 경우): 중단하고 로그를 사용자에게 보여 준 뒤, 음성 페이지 프리팹 인스턴스를 `PrefabUtility.UnpackPrefabInstance(…, OutermostRoot)`로 풀어도 되는지 확인받는다(씬 diff가 커진다).
-- [ ] **Step 7: 커밋** — Step 1~6 변경 전부(씬 포함) → `feat(ui): 설정창 사운드 탭 베이크·마이크 카드 이동·탭 버튼 30px`
-- [ ] **Step 8: 멱등 확인** — 같은 베이커 명령 재실행 → OK, `git diff --stat Assets/Scenes/MainScene.unity`가 비어 있거나 fileID 재배정 외 의미 있는 변경이 없어야 한다. 의미 있는 diff가 생기면 원인을 고치고 다시 커밋.
-- [ ] **Step 9:** EditMode `-testFilter SceneFontScaleTests` → 통과.
+- [x] **Step 7: 커밋** — Step 1~6 변경 전부(씬 포함) → `feat(ui): 설정창 사운드 탭 베이크·마이크 카드 이동·탭 버튼 30px`
+- [x] **Step 8: 멱등 확인** — 같은 베이커 명령 재실행 → OK, `git diff --stat Assets/Scenes/MainScene.unity`가 비어 있거나 fileID 재배정 외 의미 있는 변경이 없어야 한다. 의미 있는 diff가 생기면 원인을 고치고 다시 커밋.
+- [x] **Step 9:** EditMode `-testFilter SceneFontScaleTests` → 통과.
 
 ### Task 10: SoundTabController·배선·가이드
 
 **Files:** Create `GUI/SettingsUi/SoundTabController.cs`; Modify `GUI/SettingsUi/SettingsBindingInstaller.cs`, `GUI/UiRuntimeBootstrap.Tabs.cs`, `GUI/UiRuntimeBootstrap.cs`, `GUI/GuideViewer.cs`
 
-- [ ] **Step 1: 설치기 이벤트** — `SettingsBindingInstaller`의 `_captureMonitorDropdown` 선언 다음:
+- [x] **Step 1: 설치기 이벤트** — `SettingsBindingInstaller`의 `_captureMonitorDropdown` 선언 다음:
 
 ```csharp
 
@@ -1394,7 +1404,7 @@ namespace OpenMascotAI.EditorTools
 
   `LoadAll`의 `RefreshCaptureMonitorOptions();` 다음 줄에 `OptionsRefreshing?.Invoke();`
 
-- [ ] **Step 2: SoundTabController.cs**
+- [x] **Step 2: SoundTabController.cs**
 
 ```csharp
 using System.Collections;
@@ -1572,7 +1582,7 @@ namespace OpenMascotAI.GUI.SettingsUi
 }
 ```
 
-- [ ] **Step 3: WireSoundTab** — `UiRuntimeBootstrap.Tabs.cs`의 `WireUpdateTab` 메서드 다음:
+- [x] **Step 3: WireSoundTab** — `UiRuntimeBootstrap.Tabs.cs`의 `WireUpdateTab` 메서드 다음:
 
 ```csharp
         /// <summary>
@@ -1591,7 +1601,7 @@ namespace OpenMascotAI.GUI.SettingsUi
 
   같은 파일 주석: 클래스 요약의 `NavRail 13탭 전환` → `NavRail 14탭 전환`, `WireNavRail` 요약의 `NavRail 탭 버튼 13개(= TabsEnum)` → `NavRail 탭 버튼 14개(= TabsEnum)`.
 
-- [ ] **Step 4: 호출** — `UiRuntimeBootstrap.cs`의 `WireVoiceSpeaker(gm, host, settingRt, settingsBindings);` 다음 줄:
+- [x] **Step 4: 호출** — `UiRuntimeBootstrap.cs`의 `WireVoiceSpeaker(gm, host, settingRt, settingsBindings);` 다음 줄:
 
 ```csharp
             // ── 15-3) 사운드 탭 — 출력 장치·볼륨·소리 테스트 (WireSoundTab) ────
@@ -1600,7 +1610,7 @@ namespace OpenMascotAI.GUI.SettingsUi
 
   주석 갱신: 35행 `(자식 13 = TabsEnum: Nav_Live2D/그래픽/서버/음성/기타/잠금/비밀번호/가이드/About/초기화/업데이트/디버그/자비스)` → `(자식 14 = TabsEnum — 순서는 SettingTabOrderBaker.Order)`, 299행 `NavRail 탭 13개(= TabsEnum)` → `NavRail 탭 14개(= TabsEnum)`.
 
-- [ ] **Step 5: 가이드** — `GuideViewer.cs` "설정 창 개요" 섹션의 `"하단 '확인'으로 저장하고, '취소' 또는 ✕는 저장 없이 닫습니다.\n" +` 다음 줄:
+- [x] **Step 5: 가이드** — `GuideViewer.cs` "설정 창 개요" 섹션의 `"하단 '확인'으로 저장하고, '취소' 또는 ✕는 저장 없이 닫습니다.\n" +` 다음 줄:
 
 ```csharp
              "· 사운드 — 캐릭터 목소리가 나올 출력 장치와 볼륨, 마이크를 고릅니다. 출력 장치는 고르는 즉시 " +
@@ -1608,13 +1618,13 @@ namespace OpenMascotAI.GUI.SettingsUi
              "시스템 기본 장치로 재생합니다.\n" +
 ```
 
-- [ ] **Step 6:** 컴파일+EditMode 전체 → `error CS` 0, 기준선 유지.
-- [ ] **Step 7: 커밋** — `feat(ui): 사운드 탭 컨트롤러·배선·가이드`
+- [x] **Step 6:** 컴파일+EditMode 전체 → `error CS` 0, 기준선 유지.
+- [x] **Step 7: 커밋** — `feat(ui): 사운드 탭 컨트롤러·배선·가이드`
 
 ### Task 11: 빌드·마무리
 
-- [ ] **Step 1:** EditMode 전체 최종 실행 → 기준선(서드파티 1건 실패만) + 새 테스트 전부 통과, 결과 수 기록.
-- [ ] **Step 2:** `PlayerBuild.Win64 -buildDir "$SCRATCH/build-sound"` → Succeeded.
-- [ ] **Step 3: 스모크** — 빌드 실행 → Player.log(`%USERPROFILE%/AppData/LocalLow/MelissaIndustry/OpenMascotAI/Player.log`)에 `[UiBootstrap] 사운드 탭 배선 완료`, `[SoundTab]` 오류 없음, `NavRail 탭 버튼 14개` 오류 없음 확인 후 종료.
-- [ ] **Step 4:** 스펙 머리에 구현 상태(브랜치·커밋·스펙 대비 조정 요약) 한 줄, 계획 체크박스 갱신 → 커밋 `docs(sound): 사운드 탭 구현 상태`.
-- [ ] **Step 5:** 사용자에게 스펙 §6 수동 실측 7항목 전달, 병합 방식 확인(기존 관례: main ff).
+- [x] **Step 1:** EditMode 전체 최종 실행 → 기준선(서드파티 1건 실패만) + 새 테스트 전부 통과, 결과 수 기록.
+- [x] **Step 2:** `PlayerBuild.Win64 -buildDir "$SCRATCH/build-sound"` → Succeeded.
+- [x] **Step 3: 스모크** — 빌드 실행 → Player.log(`%USERPROFILE%/AppData/LocalLow/MelissaIndustry/OpenMascotAI/Player.log`)에 `[UiBootstrap] 사운드 탭 배선 완료`, `[SoundTab]` 오류 없음, `NavRail 탭 버튼 14개` 오류 없음 확인 후 종료.
+- [x] **Step 4:** 스펙 머리에 구현 상태(브랜치·커밋·스펙 대비 조정 요약) 한 줄, 계획 체크박스 갱신 → 커밋 `docs(sound): 사운드 탭 구현 상태`.
+- [ ] **Step 5:** 사용자에게 스펙 §6 수동 실측 20항목 전달, 병합 방식 확인(기존 관례: main ff).
