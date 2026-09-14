@@ -100,8 +100,9 @@ namespace OpenMascotAI.AudioBridge
             LastErrorUnsupported = IsUnsupportedError(error);
         }
 
-        /// <summary>"지원하지 않습니다" 부분 문자열로 "이 Windows는 아예 지원 안 함" 종류를 가린다 — Fail·AdoptPersistedRouteOnce 공용.</summary>
-        static bool IsUnsupportedError(string error) => error != null && error.Contains("지원하지 않습니다");
+        /// <summary>AppAudioEndpoint.UnsupportedSuffix 부분 문자열로 "이 Windows는 아예 지원 안 함" 종류를 가린다 — Fail·AdoptPersistedRouteOnce 공용
+        /// (리터럴 문자열 중복 대신 상수 하나를 공유, 코드 리뷰 2026-09-14).</summary>
+        static bool IsUnsupportedError(string error) => error != null && error.Contains(AppAudioEndpoint.UnsupportedSuffix);
 
         /// <summary>
         /// 처음 한 번, Windows 볼륨 믹서에 이미 걸려 있는 앱별 지정을 사운드 설정으로 가져온다(스펙 2026-09-14 sound-settings §부칙).

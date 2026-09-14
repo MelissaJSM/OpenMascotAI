@@ -305,6 +305,7 @@ namespace OpenMascotAI.Jarvis.Tools.Native
 
             var devices = ListRenderDevices();   // 열거 자체가 실패하면 예외 — 호출부가 audio_failed로 알린다
             var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();
+            int enumeratedDevices = 0;   // Activate(IAudioSessionManager2)+GetSessionEnumerator까지 성공한 장치 수
             try
             {
                 foreach (var dev in devices)
@@ -317,6 +318,7 @@ namespace OpenMascotAI.Jarvis.Tools.Native
                         if (device.Activate(ref iid, CLSCTX_ALL, IntPtr.Zero, out mgrObj) != 0 || mgrObj == null) continue;
                         if (((IAudioSessionManager2)mgrObj).GetSessionEnumerator(out sessions) != 0 || sessions == null) continue;
                         if (sessions.GetCount(out int count) != 0) continue;
+                        enumeratedDevices++;
 
                         for (int i = 0; i < count; i++)
                         {
@@ -341,6 +343,11 @@ namespace OpenMascotAI.Jarvis.Tools.Native
                     catch { /* 장치 하나 실패가 나머지 장치를 막지 않게 */ }
                     finally { Release(sessions); Release(mgrObj); Release(device); }
                 }
+                // 장치가 하나라도 있었는데 세션 열거가 전부 실패했으면(예: 오디오 서비스 문제) 기존 판정을 되살린다 —
+                // 그래야 호출부(SystemTools)가 "0곡 재생 중"이 아니라 audio_failed로 정확히 알린다(리뷰 반영, 2026-09-14).
+                // 장치별 회복력(부분 실패는 계속 진행)은 그대로 유지한다.
+                if (devices.Count > 0 && enumeratedDevices == 0)
+                    Check(unchecked((int)0x80004005), "SetAppVolume(모든 장치의 세션 열거 실패)");   // E_FAIL
             }
             finally { Release(enumerator); }
             return hits;

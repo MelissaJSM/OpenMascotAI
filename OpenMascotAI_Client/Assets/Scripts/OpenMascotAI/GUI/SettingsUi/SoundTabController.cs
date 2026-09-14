@@ -58,7 +58,12 @@ namespace OpenMascotAI.GUI.SettingsUi
             _testSource.playOnAwake = false;
             _testSource.spatialBlend = 0f;
 
-            BuildRows();
+            if (!BuildRows())
+            {
+                Debug.LogError("[SoundTab] 출력 장치 드롭다운 또는 볼륨 슬라이더 위젯 결손 — 배선 생략 (부팅 폴백이 저장값을 적용한다)");
+                Destroy(sourceGo);   // 컴포넌트만 걷어가는 호출자 대신 여기서 직접 정리(안 그러면 고아 오브젝트로 샌다)
+                return false;
+            }
             _installer.OptionsRefreshing += RefreshOptions;
             _relay = page.GetComponent<PageVisibilityRelay>() ?? page.gameObject.AddComponent<PageVisibilityRelay>();
             _relay.VisibilityChanged += OnVisibility;
@@ -79,7 +84,9 @@ namespace OpenMascotAI.GUI.SettingsUi
             if (visible) PaintError();
         }
 
-        void BuildRows()
+        /// <returns>출력 장치 드롭다운과 볼륨 슬라이더 바를 둘 다 찾아 배선했는지 — 하나라도 없으면 Bind가 이 탭을 걷어간다
+        /// (배선 실패 폴백, 코드 리뷰 2026-09-14).</returns>
+        bool BuildRows()
         {
             var bindings = _installer.Bindings;
 
@@ -121,6 +128,8 @@ namespace OpenMascotAI.GUI.SettingsUi
             TemplateRowFactory.Note(_rowTemplate, _card,
                 "캐릭터 목소리가 나올 장치와 크기입니다. 장치는 고르는 즉시 바뀌고, 확인을 눌러야 저장됩니다. "
                 + "연결되지 않은 장치는 '(연결 안 됨)'으로 표시되며 그동안 시스템 기본 장치로 재생합니다.");
+
+            return _deviceDropdown != null && bar != null;
         }
 
         /// <summary>재생 장치 목록 갱신 — 설정창을 열 때마다(LoadAll 직전) 불린다. 값은 뒤이은 바인딩 로드가 맞춘다.</summary>
@@ -164,7 +173,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             try
             {
                 var sessions = OpenMascotAI.Jarvis.Tools.Native.CoreAudio.ListProcessSessions(OpenMascotAI.Windows.AppAudioEndpoint.CurrentProcessId);
-                Debug.Log("[Sound] 테스트음 세션: " + (sessions.Count == 0 ? "(없음)"
+                OpenMascotAI.Diagnostics.DebugLog.Verbose("[Sound] 테스트음 세션: " + (sessions.Count == 0 ? "(없음)"
                     : string.Join(", ", sessions.Select(s => s.DeviceName + (s.Active ? "(재생 중)" : "")))));
             }
             catch (System.Exception e)

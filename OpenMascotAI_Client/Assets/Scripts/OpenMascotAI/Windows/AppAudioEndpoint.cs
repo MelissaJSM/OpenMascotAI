@@ -25,6 +25,10 @@ namespace OpenMascotAI.Windows
         const int ENoInterface = unchecked((int)0x80004002);
         const int RegDbEClassNotReg = unchecked((int)0x80040154);
 
+        /// <summary>"이 Windows 빌드는 지원 안 함" 오류 문구의 접미사 — SoundOutputApplier가 이 부분 문자열로 미지원/일시 실패를 가른다.
+        /// 상수 하나를 양쪽이 같이 봐서 "지원하지 않습니다" 리터럴이 두 파일에 따로 박히지 않게 한다(코드 리뷰 2026-09-14).</summary>
+        public const string UnsupportedSuffix = " — 이 Windows 빌드는 앱별 출력 장치를 지원하지 않습니다";
+
         static IntPtr s_mtaCookie;
         static bool s_mtaFailLogged;
 
@@ -159,7 +163,7 @@ namespace OpenMascotAI.Windows
                     factory = IntPtr.Zero;
                     error = Hr("RoGetActivationFactory", hr);
                     if (hr == ENoInterface || hr == RegDbEClassNotReg)
-                        error += " — 이 Windows 빌드는 앱별 출력 장치를 지원하지 않습니다";
+                        error += UnsupportedSuffix;
                     return false;
                 }
                 error = null;

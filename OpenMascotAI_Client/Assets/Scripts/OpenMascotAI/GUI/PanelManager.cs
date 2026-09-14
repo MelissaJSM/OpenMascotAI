@@ -251,7 +251,7 @@ namespace OpenMascotAI.GUI
             SetInteractableSafe(_settingController.ShutDownButton,    !isLocked);
             SetInteractableSafe(_settingController.InstructionButton, !isLocked);
 
-            // Voice 탭은 예외적으로 잠금 해제 상태 유지 (기존 정책).
+            // Voice 탭은 예외적으로 잠금 해제 상태 유지 (기존 정책). 사운드 탭(마이크·출력 장치)은 예외 없음 — 스펙 2026-09-14 sound-settings §3
             if (_settingController.TabButtons != null)
             {
                 for (int i = 0; i < _settingController.TabButtons.Count; i++)
