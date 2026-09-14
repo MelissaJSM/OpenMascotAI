@@ -285,6 +285,43 @@ def test_import_failure_reports_reason(monkeypatch):
     assert "Could not find module" in status
 
 
+def test_concurrent_calls_do_not_overlap(fake_vulkan, monkeypatch):
+    """메인 서버는 이벤트 루프(monitoring·/hb/state)와 워밍업 스레드(onnx_device)가, 관리 서버는
+    asyncio.to_thread 워커 여럿이 동시에 부른다 — 전역 세션 상태(Vulkan 인스턴스·PDH 쿼리)를 공유하므로
+    한 번에 한 호출만 조회 구간에 들어가야 한다(2026-09-14 조사)."""
+    import threading
+    import time
+
+    fake_vulkan.devices = [_discrete()]
+    inside = 0
+    overlap = []
+    lock = threading.Lock()
+    real_enumerate = gpu_info._enumerate_devices
+
+    def slow_enumerate():
+        nonlocal inside
+        with lock:
+            inside += 1
+            overlap.append(inside)
+        time.sleep(0.02)
+        with lock:
+            inside -= 1
+        return real_enumerate()
+
+    monkeypatch.setattr(gpu_info, "_enumerate_devices", slow_enumerate)
+    results = []
+    threads = [threading.Thread(target=lambda: results.append(gpu_info.get_all_vram_info()))
+               for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert max(overlap) == 1
+    assert fake_vulkan.init_calls == 1          # 인스턴스도 한 번만 만든다(경합 시 중복 생성·누수 없음)
+    assert all(len(r) == 1 for r in results)
+
+
 def test_matching_keys_exposed_for_onnx_pinning(fake_vulkan):
     """TTS·필터 GPU 지정(onnx_device)이 쓰는 매칭 키가 공개 dict에 노출돼야 한다:
     gpu_luid(64비트 정수, 리틀엔디안 — EP Devices metadata LUID와 동일 값),

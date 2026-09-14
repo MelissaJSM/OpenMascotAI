@@ -11,12 +11,15 @@
 # (VK_PHYSICAL_DEVICE_TYPE_CPU, llvmpipe 등)는 목록에서 빼되 인덱스는
 # 건너뛴 채 유지한다.
 #
-# 스레드 계약: 전역 세션 상태(_INSTANCE 등)는 프로세스당 단일 스레드 호출을
-# 전제한다(UI 메인 스레드 또는 서버 이벤트 루프에서만 호출).
+# 스레드 계약: 전역 세션 상태(_INSTANCE·vram_usage의 PDH/NVML 핸들)를 여러 스레드가
+# 공유한다 — 메인 서버는 이벤트 루프(monitoring·/hb/state)와 워밍업 스레드(onnx_device),
+# 관리 서버는 asyncio.to_thread 워커 여럿이 동시에 부른다. 그래서 get_all_vram_info
+# 전체를 _LOCK으로 직렬화한다(한 번 조회는 수 ms라 대기 비용이 무시할 만하다).
 # ──────────────────────────────────────────────────────────────────────────────
 import ctypes
 import logging
 import sys
+import threading
 import uuid as _uuid
 from typing import Any, Dict, List, Optional
 
@@ -177,6 +180,7 @@ _DEVICE_ERRORS: Dict[int, str] = {}
 _PCI_EXT_CACHE: Dict[int, bool] = {}  # 장치별 VK_EXT_pci_bus_info 지원 여부 캐시
 _INSTANCE: Optional[ctypes.c_void_p] = None
 _PROPS2_FN = None  # vkGetPhysicalDeviceProperties2 포인터 (1.0 전용 환경이면 None)
+_LOCK = threading.Lock()  # 조회 1회(인스턴스 준비~사용량 수집)를 직렬화 — 위 스레드 계약 참고
 
 
 def get_gpu_status() -> str | None:
@@ -378,6 +382,11 @@ def _build_info(index: int, raw: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 
 
 def get_all_vram_info() -> List[Dict[str, Any]]:
+    with _LOCK:
+        return _get_all_vram_info_locked()
+
+
+def _get_all_vram_info_locked() -> List[Dict[str, Any]]:
     global _LAST_GPU_ERROR
     infos: List[Dict[str, Any]] = []
     if not _HAS_VULKAN:
