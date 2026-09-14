@@ -22,6 +22,10 @@ namespace OpenMascotAI.EditorTools
     ///    · MicCard: 음성 탭의 "마이크 설정" 카드를 **이동**(복제 아님 — DropdownManager.dropdowns[9]·MicrophoneRecord.microphoneDropdown 참조 보존), 헤더 "마이크"
     ///  - PanelManager.tabs · SettingController.tabButtons · NavRailSelection.Markers 등록 → SettingTabOrderBaker.Apply
     /// 행 조립·배선은 런타임(SoundTabController). 선행: JarvisTabBaker·VoiceTabBaker.
+    ///
+    /// 템플릿은 Jarvis Card → Voice SpeakerCard → Sound OutputCard 순으로 복제된 사본이라,
+    /// JarvisTabBaker·VoiceTabBaker로 행 템플릿 모양을 바꾸면 그 순서대로 재베이크한 뒤
+    /// SoundTabBaker도 다시 실행해야 한다.
     /// </summary>
     public static class SoundTabBaker
     {
@@ -34,6 +38,7 @@ namespace OpenMascotAI.EditorTools
         const string OutputHeader = "스피커", MicHeader = "마이크", NavLabel = "사운드";
         const int TabIndex = 4;          // UISettingEnums.TabsEnum.Sound
         const int MicDropdownIndex = 9;  // UISettingEnums.DropDownEnum.MicDevice
+        const float RowHeight = 50f;     // JarvisTabBaker.RowTemplate·VoiceTabBaker.SliderTemplate과 동일
 
         [MenuItem("Tools/OpenMascotAI/Bake Sound Tab")]
         public static void Bake()
@@ -92,6 +97,9 @@ namespace OpenMascotAI.EditorTools
             var ddTemplate = Object.Instantiate(micRow.gameObject, card).transform;
             ddTemplate.name = DropdownTemplateName;
             TargetMonitorRowBaker.UnpackIfInstance(ddTemplate.gameObject);
+            var ddRt = (RectTransform)ddTemplate;
+            Debug.Log("[SoundTabBaker] 마이크 행 원본 높이(sizeDelta.y) = " + ddRt.sizeDelta.y);
+            ddRt.sizeDelta = new Vector2(ddRt.sizeDelta.x, RowHeight);
             var tdd = ddTemplate.GetComponentInChildren<TMP_Dropdown>(true) ?? throw new Exception("DropdownTemplate에 드롭다운 없음");
             var label = TargetMonitorRowBaker.RowLabelOf(ddTemplate, tdd);
             label.name = JarvisTabBaker.LabelName;   // TemplateRowFactory.LabelOf 경로 계약
@@ -149,10 +157,12 @@ namespace OpenMascotAI.EditorTools
             Must(SettingTabOrderBaker.TabIndexOfNav(NavName) == TabIndex, "TabIndex가 순서 정본과 다르다");
             Must(SettingTabOrderBaker.TabPositionOfNav(navButtons, NavName) == TabIndex, $"Nav_사운드가 {TabIndex}번째 탭이 아님");
             Must(nav.transform.Find("Label").GetComponent<TMP_Text>().text == NavLabel, "Nav 라벨");
+            Must(nav.GetComponent<Button>().colors.normalColor.a < 0.01f, "Nav 버튼 normal 알파가 0이 아님(고스트 스킨 손실)");
             Must(contentArea.GetChild(TabIndex).name == PageName, $"Sound 페이지가 {TabIndex}번째가 아님");
             Must(!page.activeSelf, "페이지는 기본 비활성");
             var sr = page.GetComponent<ScrollRect>();
-            Must(sr != null && sr.content != null && sr.content.IsChildOf(page.transform), "ScrollRect 참조가 복제 페이지 밖");
+            Must(sr != null && sr.content != null && sr.viewport != null && sr.content.IsChildOf(page.transform) && sr.viewport.IsChildOf(page.transform),
+                "ScrollRect 참조가 복제 페이지 밖");
 
             var content = page.transform.Find("Viewport/Content");
             Must(content.childCount == 2 && content.GetChild(0).name == OutputCardName && content.GetChild(1).name == MicCardName,
@@ -162,12 +172,25 @@ namespace OpenMascotAI.EditorTools
             {
                 var t = card.Find(n);
                 Must(t != null && !t.gameObject.activeSelf, n + " 템플릿 없음 또는 활성");
+                var rt = (RectTransform)t;
+                Must(Mathf.Approximately(rt.sizeDelta.y, RowHeight), n + " 행 높이가 " + RowHeight + "px가 아님(" + rt.sizeDelta.y + ")");
             }
             var template = card.Find(DropdownTemplateName);
             var tdd = template.GetComponentInChildren<TMP_Dropdown>(true);
             Must(tdd != null && tdd != micDd, "DropdownTemplate 드롭다운");
             Must(template.Find(JarvisTabBaker.LabelName)?.GetComponent<TMP_Text>() != null, "DropdownTemplate/Label");
-            Must(new SerializedObject(tdd).FindProperty("m_OnValueChanged.m_PersistentCalls.m_Calls").arraySize == 0, "템플릿 드롭다운 영속 이벤트 잔존");
+
+            // OutputCard(복제 템플릿) 밑에는 영속 이벤트가 전혀 없어야 한다 — 배선은 전부 런타임(SoundTabController).
+            // MicCard는 대상에서 제외한다 — 이동해 온 마이크 드롭다운이 씬 영속 콜(DropdownManager.SetMicDevice)을
+            // 정당하게 유지할 수 있다.
+            foreach (var b in card.GetComponentsInChildren<Button>(true))
+                Must(new SerializedObject(b).FindProperty("m_OnClick.m_PersistentCalls.m_Calls").arraySize == 0, "OutputCard 영속 onClick 잔존: " + b.name);
+            foreach (var tg in card.GetComponentsInChildren<Toggle>(true))
+                Must(new SerializedObject(tg).FindProperty("onValueChanged.m_PersistentCalls.m_Calls").arraySize == 0, "OutputCard 영속 onValueChanged 잔존: " + tg.name);
+            foreach (var scb in card.GetComponentsInChildren<Scrollbar>(true))
+                Must(new SerializedObject(scb).FindProperty("m_OnValueChanged.m_PersistentCalls.m_Calls").arraySize == 0, "OutputCard 영속 onValueChanged 잔존: " + scb.name);
+            foreach (var d in card.GetComponentsInChildren<TMP_Dropdown>(true))
+                Must(new SerializedObject(d).FindProperty("m_OnValueChanged.m_PersistentCalls.m_Calls").arraySize == 0, "OutputCard 영속 onValueChanged 잔존: " + d.name);
 
             Must(dm.Dropdowns[MicDropdownIndex] == micDd && micDd.transform.IsChildOf(page.transform), "마이크 드롭다운이 사운드 탭에 없음");
             Must(!micDd.transform.IsChildOf(voicePage), "음성 탭에 마이크 드롭다운 잔존");
