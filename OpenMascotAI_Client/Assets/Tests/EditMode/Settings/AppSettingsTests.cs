@@ -88,6 +88,7 @@ namespace OpenMascotAI.Settings.Tests
             Assert.That(s.sound.outputDeviceId, Is.EqualTo(""));
             Assert.That(s.sound.outputDeviceName, Is.EqualTo(""));
             Assert.That(s.sound.volume, Is.EqualTo(1f));
+            Assert.That(s.sound.routeAdopted, Is.False);
         }
 
         [Test]
@@ -97,6 +98,7 @@ namespace OpenMascotAI.Settings.Tests
             Assert.That(s.sound, Is.Not.Null);
             Assert.That(s.sound.outputDeviceId, Is.EqualTo(""));
             Assert.That(s.sound.volume, Is.EqualTo(1f));
+            Assert.That(s.sound.routeAdopted, Is.False);
         }
 
         [Test]

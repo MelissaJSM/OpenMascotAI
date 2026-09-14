@@ -183,6 +183,10 @@ namespace OpenMascotAI.GUI
         /// </summary>
         static void WireSoundTab(GameManager gm, GameObject host, RectTransform settingRt, SettingsUi.SettingsBindingInstaller bindings)
         {
+            // 부팅 첫 LoadAll보다 먼저다(호출자 주석 참고) — 이 시점엔 SettingsService.Draft가 아직 없어(설정창을 아직
+            // 연 적이 없다) Current에 바로 써도 안전하다. 여기서 채택한 값이 곧 이어질 LoadAll·바인딩이 읽는 값이 된다.
+            OpenMascotAI.AudioBridge.SoundOutputApplier.AdoptPersistedRouteOnce();
+
             var page = settingRt != null ? settingRt.Find("ContentArea/Sound") : null;
             bool bound = false;
             if (page == null)

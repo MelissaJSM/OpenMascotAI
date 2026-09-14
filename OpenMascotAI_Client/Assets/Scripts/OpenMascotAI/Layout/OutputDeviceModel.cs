@@ -98,6 +98,19 @@ namespace OpenMascotAI.Layout
                 || !string.Equals(currentConsole ?? "", target, StringComparison.OrdinalIgnoreCase);
         }
 
+        /// <summary>
+        /// 처음 한 번, 저장 장치가 없는데 Windows 볼륨 믹서에 이미 앱별 지정이 걸려 있으면 그걸 가져온다
+        /// (SoundOutputApplier.AdoptPersistedRouteOnce, 스펙 2026-09-14 sound-settings §부칙).
+        /// savedId가 이미 있으면(사용자가 사운드 탭에서 고른 적이 있음) 건드리지 않는다 — "". 두 역할 중 멀티미디어를 우선한다.
+        /// </summary>
+        public static string AdoptableRoute(string savedId, string multimedia, string console)
+        {
+            if (!string.IsNullOrEmpty(savedId)) return "";
+            if (!string.IsNullOrEmpty(multimedia)) return multimedia;
+            if (!string.IsNullOrEmpty(console)) return console;
+            return "";
+        }
+
         /// <summary>IMMDevice id → AudioPolicyConfig가 받는 장치 인터페이스 경로. "" → "".</summary>
         public static string ToEndpointPath(string deviceId)
             => string.IsNullOrEmpty(deviceId) ? "" : EndpointPrefix + deviceId + RenderInterfaceSuffix;

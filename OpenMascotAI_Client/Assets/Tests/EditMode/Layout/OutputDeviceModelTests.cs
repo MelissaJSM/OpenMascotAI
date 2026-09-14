@@ -152,6 +152,36 @@ namespace OpenMascotAI.Layout.Tests
         }
 
         [Test]
+        public void AdoptableRoute_SavedNonEmpty_ReturnsEmpty()
+        {
+            Assert.That(OutputDeviceModel.AdoptableRoute(Speaker, Headset, Headset), Is.EqualTo(""));
+        }
+
+        [Test]
+        public void AdoptableRoute_BothEmpty_ReturnsEmpty()
+        {
+            Assert.That(OutputDeviceModel.AdoptableRoute("", "", ""), Is.EqualTo(""));
+        }
+
+        [Test]
+        public void AdoptableRoute_MultimediaSet_PrefersMultimedia()
+        {
+            Assert.That(OutputDeviceModel.AdoptableRoute("", Headset, Speaker), Is.EqualTo(Headset));
+        }
+
+        [Test]
+        public void AdoptableRoute_OnlyConsoleSet_UsesConsole()
+        {
+            Assert.That(OutputDeviceModel.AdoptableRoute("", "", Speaker), Is.EqualTo(Speaker));
+        }
+
+        [Test]
+        public void AdoptableRoute_Nulls_ReturnsEmpty()
+        {
+            Assert.That(OutputDeviceModel.AdoptableRoute(null, null, null), Is.EqualTo(""));
+        }
+
+        [Test]
         public void EndpointPath_RoundTrip()
         {
             string path = OutputDeviceModel.ToEndpointPath(Headset);

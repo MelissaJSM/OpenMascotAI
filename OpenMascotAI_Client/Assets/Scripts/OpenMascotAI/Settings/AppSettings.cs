@@ -96,6 +96,9 @@ namespace OpenMascotAI.Settings
         public string outputDeviceId = "";    // "" = 시스템 기본 장치. IMMDevice id — SoundOutputApplier가 앱별 기본 장치로 지정
         public string outputDeviceName = "";  // 저장 시점의 친숙한 이름 — 장치가 빠졌을 때 "(연결 안 됨)" 라벨용
         public float volume = VolumeModel.Default;   // 슬라이더 값 0..1 (곡선 적용 전)
+        // 기존 볼륨 믹서 앱별 지정을 한 번 가져왔는지 — true면 다시 가져오지 않는다(SoundOutputApplier.AdoptPersistedRouteOnce).
+        // 설정 초기화 뒤에는 false로 되돌아가지만, 그때는 이미 LoadAll이 출력 장치 지정을 지운 뒤라 가져올 게 남아 있지 않다.
+        public bool routeAdopted = false;
     }
 
     [Serializable]

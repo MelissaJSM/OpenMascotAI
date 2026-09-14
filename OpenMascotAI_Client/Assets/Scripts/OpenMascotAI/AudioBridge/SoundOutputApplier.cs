@@ -97,7 +97,51 @@ namespace OpenMascotAI.AudioBridge
             LastError = error;
             // AppAudioEndpoint가 E_NOINTERFACE/REGDB_E_CLASSNOTREG일 때만 붙이는 접미사 — 이 Windows에서 아예 지원하지 않는 경우와
             // 이번만 실패한 경우를 구분해 탭 안내 문구를 고른다.
-            LastErrorUnsupported = error.Contains("지원하지 않습니다");
+            LastErrorUnsupported = IsUnsupportedError(error);
+        }
+
+        /// <summary>"지원하지 않습니다" 부분 문자열로 "이 Windows는 아예 지원 안 함" 종류를 가린다 — Fail·AdoptPersistedRouteOnce 공용.</summary>
+        static bool IsUnsupportedError(string error) => error != null && error.Contains("지원하지 않습니다");
+
+        /// <summary>
+        /// 처음 한 번, Windows 볼륨 믹서에 이미 걸려 있는 앱별 지정을 사운드 설정으로 가져온다(스펙 2026-09-14 sound-settings §부칙).
+        /// WireSoundTab이 부팅 첫 LoadAll보다 먼저 부른다 — 여기서 outputDeviceId를 채워야 그 LoadAll·바인딩이 채택된 값을 읽는다.
+        /// 판단은 OutputDeviceModel.AdoptableRoute(순수·테스트). 에디터에서는 no-op(마킹도 안 한다 — 표시 장치가 없다).
+        /// 일시 실패(Get 자체가 실패)면 다음 부팅에 재시도할 수 있게 routeAdopted를 마킹하지 않고 돌아간다.
+        /// </summary>
+        public static void AdoptPersistedRouteOnce()
+        {
+#if UNITY_EDITOR
+            return;
+#else
+            var s = SettingsService.Current;
+            if (s == null || s.sound.routeAdopted) return;
+
+            if (!AppAudioEndpoint.TryGetForCurrentProcess(out string multimedia, out string console, out string error))
+            {
+                if (IsUnsupportedError(error))
+                {
+                    // 이 Windows 빌드는 아예 지원하지 않는다 — 앞으로도 가져올 게 없으니 재시도할 필요가 없다.
+                    s.sound.routeAdopted = true;
+                    SettingsService.Save();
+                }
+                // 그 외(일시 실패)는 마킹 없이 돌아간다 — 다음 부팅에 다시 시도.
+                return;
+            }
+
+            string route = OutputDeviceModel.AdoptableRoute(s.sound.outputDeviceId, multimedia, console);
+            if (route.Length > 0)
+            {
+                s.sound.outputDeviceId = route;
+                string name = "";
+                foreach (var d in ListDevices())
+                    if (string.Equals(d.Id, route, StringComparison.OrdinalIgnoreCase)) { name = d.Name; break; }
+                s.sound.outputDeviceName = name;
+                Debug.Log("[Sound] 볼륨 믹서의 앱별 출력 장치를 사운드 설정으로 가져왔습니다: " + (name.Length > 0 ? name : route));
+            }
+            s.sound.routeAdopted = true;
+            SettingsService.Save();
+#endif
         }
     }
 }
