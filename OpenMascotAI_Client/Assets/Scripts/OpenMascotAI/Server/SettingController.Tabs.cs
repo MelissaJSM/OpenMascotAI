@@ -82,13 +82,32 @@ namespace OpenMascotAI.Server
             TabInteractable(tabIndex);
         }
 
-        /// <summary>설정창을 연 뒤 특정 탭으로 이동 (트레이 진입점 — 6차).
+        /// <summary>
+        /// 탭 인덱스 → OnTab* — 탭 전환의 단일 진입점(NavRail 클릭·트레이·자비스 공용).
+        /// 숫자가 아니라 TabsEnum으로 분기한다 — 탭 순서는 SettingTabOrderBaker.Order가 정하고 enum 값이 따라 움직인다.
+        /// 고유 부수효과(서버 탭 상태 폴링·음성 탭 목록 표시)가 있는 탭을 OnTabSimple로 열면 그 부수효과가 빠진다 —
+        /// 자비스 open_tab이 그 경로라 서버 그래픽카드 카드가 "서버 연결 후 표시됩니다"에 머물렀다(2026-09-14).
+        /// </summary>
+        public void OpenTab(int tabIndex)
+        {
+            switch ((UISettingEnums.TabsEnum)tabIndex)
+            {
+                case UISettingEnums.TabsEnum.Live2D:  OnTabLive2D(); break;
+                case UISettingEnums.TabsEnum.Graphic: OnTabGrapic(); break;
+                case UISettingEnums.TabsEnum.Server:  OnTabServer(); break;
+                case UISettingEnums.TabsEnum.Voice:   OnTabVoice(); break;
+                case UISettingEnums.TabsEnum.Etc:     OnTabEtc(); break;
+                default: OnTabSimple(tabIndex); break;
+            }
+        }
+
+        /// <summary>설정창을 연 뒤 특정 탭으로 이동 (트레이·자비스 진입점 — 6차).
         /// 팝업 내용이 탭으로 옮겨가면서 트레이는 '창 열고 해당 탭 선택'으로 동작한다.
         /// 이미 열려 있으면 탭만 바꾼다(토글식 OnSettings를 그대로 쓰면 닫혀버린다).</summary>
         public void OpenAtTab(int tabIndex)
         {
             if (!SettingsOpen) OnSettings();
-            OnTabSimple(tabIndex);
+            OpenTab(tabIndex);
         }
 
         private void TabInteractable(int value)

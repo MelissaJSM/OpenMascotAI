@@ -64,33 +64,12 @@ namespace OpenMascotAI.GUI
             for (int i = 0; i < buttons.Count; i++)
             {
                 int idx = i; // 클로저 캡처 고정
-                buttons[i].onClick.AddListener(() => InvokeTab(settingCtrl, idx));
+                buttons[i].onClick.AddListener(() => settingCtrl.OpenTab(idx));
             }
 
             var selection = navRail.GetComponent<NavRailSelection>();
             if (selection != null) settingCtrl.TabSelected += selection.Select;
             else Debug.LogWarning("[UiBootstrap] NavRail에 NavRailSelection 없음 — 선택 마커 동기화 생략");
-        }
-
-        /// <summary>
-        /// 탭 인덱스 → SettingController.OnTab*.
-        ///
-        /// 숫자가 아니라 TabsEnum으로 분기한다 — 탭 순서는 SettingTabOrderBaker.Order가
-        /// 정하고 enum 값이 그걸 따라 움직이므로, 여기에 숫자를 적어 두면 재배치 때마다
-        /// 조용히 엉뚱한 탭을 여는 두 번째 정의가 된다.
-        /// 나머지 탭은 고유 부수효과가 없어 인덱스 하나로 처리한다(6차).
-        /// </summary>
-        static void InvokeTab(SettingController sc, int index)
-        {
-            switch ((UISettingEnums.TabsEnum)index)
-            {
-                case UISettingEnums.TabsEnum.Live2D:  sc.OnTabLive2D(); break;
-                case UISettingEnums.TabsEnum.Graphic: sc.OnTabGrapic(); break;
-                case UISettingEnums.TabsEnum.Server:  sc.OnTabServer(); break;
-                case UISettingEnums.TabsEnum.Voice:   sc.OnTabVoice(); break;
-                case UISettingEnums.TabsEnum.Etc:     sc.OnTabEtc(); break;
-                default: sc.OnTabSimple(index); break;
-            }
         }
 
         /// <summary>NavRail 탭 개수 — UISettingEnums.TabsEnum과 같아야 한다.</summary>
