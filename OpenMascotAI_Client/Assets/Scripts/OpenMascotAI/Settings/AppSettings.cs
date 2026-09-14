@@ -89,6 +89,15 @@ namespace OpenMascotAI.Settings
         public float speakerThreshold = 0.45f;  // 화자 검증 엄격도(0.30~0.80) — 등록이 있을 때만 /asr에 실어 보낸다
     }
 
+    /// <summary>사운드 탭(스펙 2026-09-14 sound-settings §4-1). 마이크는 voice.micDevice에 그대로 둔다.</summary>
+    [Serializable]
+    public class SoundSettings
+    {
+        public string outputDeviceId = "";    // "" = 시스템 기본 장치. IMMDevice id — SoundOutputApplier가 앱별 기본 장치로 지정
+        public string outputDeviceName = "";  // 저장 시점의 친숙한 이름 — 장치가 빠졌을 때 "(연결 안 됨)" 라벨용
+        public float volume = VolumeModel.Default;   // 슬라이더 값 0..1 (곡선 적용 전)
+    }
+
     [Serializable]
     public class DesktopSettings
     {
@@ -246,6 +255,7 @@ namespace OpenMascotAI.Settings
         public GraphicsSettings graphics = new GraphicsSettings();
         public ServerSettings server = new ServerSettings();
         public VoiceSettings voice = new VoiceSettings();
+        public SoundSettings sound = new SoundSettings();
         public DesktopSettings desktop = new DesktopSettings();
         public LockSettings locking = new LockSettings();
         public List<WindowRect> windows = new List<WindowRect>();
@@ -368,6 +378,10 @@ namespace OpenMascotAI.Settings
             voice.speakerThreshold = float.IsNaN(voice.speakerThreshold)
                 ? SpeakerThresholdModel.Default
                 : SpeakerThresholdModel.Clamp(voice.speakerThreshold);
+            if (sound == null) sound = new SoundSettings();
+            sound.volume = VolumeModel.Clamp(sound.volume);
+            if (sound.outputDeviceId == null) sound.outputDeviceId = "";
+            if (sound.outputDeviceName == null || sound.outputDeviceId.Length == 0) sound.outputDeviceName = "";
             desktop.minSendInterval = Clamp01OrDefault(desktop.minSendInterval, 9f / 59f);
             desktop.speakLevel = SpeakLevelModel.Clamp(desktop.speakLevel);
             misc.alertNotification = Mathf.Clamp(misc.alertNotification, 0, 2);

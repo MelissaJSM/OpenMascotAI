@@ -82,6 +82,45 @@ namespace OpenMascotAI.Settings.Tests
         }
 
         [Test]
+        public void Sound_Defaults()
+        {
+            var s = new AppSettings();
+            Assert.That(s.sound.outputDeviceId, Is.EqualTo(""));
+            Assert.That(s.sound.outputDeviceName, Is.EqualTo(""));
+            Assert.That(s.sound.volume, Is.EqualTo(1f));
+        }
+
+        [Test]
+        public void Sound_MissingInJson_Defaults()
+        {
+            var s = JsonUtility.FromJson<AppSettings>("{\"version\":4,\"voice\":{\"micDevice\":\"USB Mic\"}}");
+            Assert.That(s.sound, Is.Not.Null);
+            Assert.That(s.sound.outputDeviceId, Is.EqualTo(""));
+            Assert.That(s.sound.volume, Is.EqualTo(1f));
+        }
+
+        [Test]
+        public void Normalize_Sound_CorruptValues()
+        {
+            var s = new AppSettings();
+            s.sound.volume = float.NaN;
+            s.sound.outputDeviceId = null;
+            s.sound.outputDeviceName = "헤드셋";
+            s.Normalize();
+            Assert.That(s.sound.volume, Is.EqualTo(1f));
+            Assert.That(s.sound.outputDeviceId, Is.EqualTo(""));
+            Assert.That(s.sound.outputDeviceName, Is.EqualTo(""));
+
+            s.sound.volume = 1.7f;
+            s.Normalize();
+            Assert.That(s.sound.volume, Is.EqualTo(1f));
+
+            s.sound = null;
+            s.Normalize();
+            Assert.That(s.sound, Is.Not.Null);
+        }
+
+        [Test]
         public void Desktop_TargetMonitor_DefaultsToEmpty()
         {
             Assert.That(new AppSettings().desktop.targetMonitor, Is.EqualTo(""));
