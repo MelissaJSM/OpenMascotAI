@@ -1,0 +1,102 @@
+using System;
+using System.Collections.Generic;
+
+namespace OpenMascotAI.Layout
+{
+    /// <summary>
+    /// 사운드 탭 출력 장치 선택 — 순수 로직(스펙 2026-09-14 sound-settings §4-2).
+    /// 저장값은 IMMDevice id("" = 시스템 기본)와 저장 시점 이름. 드롭다운 옵션은 [시스템 기본, 장치…]이고,
+    /// 저장 장치가 빠져 있으면 "이름 (연결 안 됨)" 옵션을 끝에 붙여 선택을 보여 준다(설정값은 보존).
+    /// 실제 적용할 장치는 Resolve — 빠진 장치는 시스템 기본으로 폴백한다.
+    /// </summary>
+    public static class OutputDeviceModel
+    {
+        public const string DefaultLabel = "시스템 기본 장치";
+        public const string MissingSuffix = " (연결 안 됨)";
+        public const string UnknownName = "알 수 없는 장치";
+
+        const string EndpointPrefix = @"\\?\SWD#MMDEVAPI#";
+        const string RenderInterfaceSuffix = "#{e6327cad-dcec-4949-ae8a-991e976a79d2}";   // KSCATEGORY_AUDIO render 인터페이스
+
+        public readonly struct Device
+        {
+            public readonly string Id, Name;
+
+            public Device(string id, string name)
+            {
+                Id = id; Name = name;
+            }
+        }
+
+        /// <summary>드롭다운 옵션 — 같은 인덱스의 라벨·id·이름.</summary>
+        public sealed class Options
+        {
+            public readonly List<string> Labels = new List<string>();
+            public readonly List<string> Ids = new List<string>();
+            public readonly List<string> Names = new List<string>();
+
+            internal void Add(string label, string id, string name)
+            {
+                Labels.Add(label); Ids.Add(id); Names.Add(name);
+            }
+        }
+
+        public static Options Build(IReadOnlyList<Device> devices, string savedId, string savedName)
+        {
+            var o = new Options();
+            o.Add(DefaultLabel, "", "");
+            bool found = string.IsNullOrEmpty(savedId);
+            var seen = new Dictionary<string, int>(StringComparer.Ordinal);
+            if (devices != null)
+                foreach (var d in devices)
+                {
+                    if (string.IsNullOrEmpty(d.Id)) continue;
+                    string name = string.IsNullOrEmpty(d.Name) ? UnknownName : d.Name;
+                    seen.TryGetValue(name, out int n);
+                    seen[name] = ++n;
+                    o.Add(n == 1 ? name : $"{name} ({n})", d.Id, name);
+                    if (SameId(d.Id, savedId)) found = true;
+                }
+            if (!found)
+                o.Add((string.IsNullOrEmpty(savedName) ? UnknownName : savedName) + MissingSuffix, savedId, savedName ?? "");
+            return o;
+        }
+
+        /// <summary>저장 id의 옵션 인덱스. ""·못 찾음·옵션 없음은 0(시스템 기본).</summary>
+        public static int IndexOfId(Options options, string savedId)
+        {
+            if (options == null || string.IsNullOrEmpty(savedId)) return 0;
+            for (int i = 1; i < options.Ids.Count; i++)
+                if (SameId(options.Ids[i], savedId)) return i;
+            return 0;
+        }
+
+        /// <summary>실제 적용할 장치 id("" = 시스템 기본). <paramref name="missing"/> = 저장 장치가 목록에 없음.</summary>
+        public static string Resolve(IReadOnlyList<Device> devices, string savedId, out bool missing)
+        {
+            missing = false;
+            if (string.IsNullOrEmpty(savedId)) return "";
+            if (devices != null)
+                foreach (var d in devices)
+                    if (SameId(d.Id, savedId)) return d.Id;
+            missing = true;
+            return "";
+        }
+
+        /// <summary>IMMDevice id → AudioPolicyConfig가 받는 장치 인터페이스 경로. "" → "".</summary>
+        public static string ToEndpointPath(string deviceId)
+            => string.IsNullOrEmpty(deviceId) ? "" : EndpointPrefix + deviceId + RenderInterfaceSuffix;
+
+        /// <summary>장치 인터페이스 경로 → IMMDevice id. 접두·접미가 없으면 그대로 돌려준다.</summary>
+        public static string FromEndpointPath(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return "";
+            string s = path.StartsWith(EndpointPrefix, StringComparison.OrdinalIgnoreCase) ? path.Substring(EndpointPrefix.Length) : path;
+            int suffix = s.IndexOf("#{", StringComparison.Ordinal);
+            return suffix >= 0 ? s.Substring(0, suffix) : s;
+        }
+
+        static bool SameId(string a, string b)
+            => !string.IsNullOrEmpty(a) && string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+    }
+}
