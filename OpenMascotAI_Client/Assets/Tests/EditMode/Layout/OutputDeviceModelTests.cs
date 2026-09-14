@@ -89,6 +89,69 @@ namespace OpenMascotAI.Layout.Tests
         }
 
         [Test]
+        public void NeedsRoute_DefaultSaved_NoRoute_NoChange()
+        {
+            Assert.That(OutputDeviceModel.NeedsRoute(Devices, "", "", "", out string target, out bool missing), Is.False);
+            Assert.That(target, Is.EqualTo(""));
+            Assert.That(missing, Is.False);
+            Assert.That(OutputDeviceModel.NeedsRoute(Devices, null, null, null, out target, out missing), Is.False);
+            Assert.That(target, Is.EqualTo(""));
+        }
+
+        [Test]
+        public void NeedsRoute_DefaultSaved_RoutedElsewhere_Clears()
+        {
+            Assert.That(OutputDeviceModel.NeedsRoute(Devices, "", Headset, "", out string target, out bool missing), Is.True);
+            Assert.That(target, Is.EqualTo(""));
+            Assert.That(missing, Is.False);
+        }
+
+        [Test]
+        public void NeedsRoute_Found_BothRolesSameIgnoringCase_NoChange()
+        {
+            Assert.That(OutputDeviceModel.NeedsRoute(Devices, Headset.ToUpperInvariant(), Headset.ToLowerInvariant(), Headset.ToLowerInvariant(),
+                out string target, out bool missing), Is.False);
+            Assert.That(target, Is.EqualTo(Headset));
+            Assert.That(missing, Is.False);
+        }
+
+        [Test]
+        public void NeedsRoute_Found_ConsoleDiffers_RepairsPartialSet()
+        {
+            Assert.That(OutputDeviceModel.NeedsRoute(Devices, Headset, Headset, "", out string target, out bool missing), Is.True);
+            Assert.That(target, Is.EqualTo(Headset));
+            Assert.That(missing, Is.False);
+            Assert.That(OutputDeviceModel.NeedsRoute(Devices, Headset, Headset, Speaker, out target, out missing), Is.True);
+        }
+
+        [Test]
+        public void NeedsRoute_Missing_AlreadyRoutedToSaved_NoChange()
+        {
+            Assert.That(OutputDeviceModel.NeedsRoute(Devices, Hdmi, Hdmi, Hdmi, out string target, out bool missing), Is.False);
+            Assert.That(missing, Is.True);
+            Assert.That(target, Is.EqualTo(Hdmi));
+        }
+
+        [Test]
+        public void NeedsRoute_Missing_RoutedElsewhere_KeepsSavedId()
+        {
+            // 미리보기로 헤드셋에 지정한 뒤 취소 — 저장 장치(HDMI)가 빠져 있어도 지정은 HDMI로 되돌린다.
+            Assert.That(OutputDeviceModel.NeedsRoute(Devices, Hdmi, Headset, Headset, out string target, out bool missing), Is.True);
+            Assert.That(missing, Is.True);
+            Assert.That(target, Is.EqualTo(Hdmi));
+            Assert.That(OutputDeviceModel.NeedsRoute(Devices, Hdmi, "", "", out target, out missing), Is.True);
+            Assert.That(target, Is.EqualTo(Hdmi));
+        }
+
+        [Test]
+        public void NeedsRoute_NullDevices_SavedNonEmpty_IsMissing()
+        {
+            Assert.That(OutputDeviceModel.NeedsRoute(null, Speaker, "", "", out string target, out bool missing), Is.True);
+            Assert.That(missing, Is.True);
+            Assert.That(target, Is.EqualTo(Speaker));
+        }
+
+        [Test]
         public void EndpointPath_RoundTrip()
         {
             string path = OutputDeviceModel.ToEndpointPath(Headset);

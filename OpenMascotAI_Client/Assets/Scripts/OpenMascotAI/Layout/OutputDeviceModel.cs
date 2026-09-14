@@ -7,7 +7,7 @@ namespace OpenMascotAI.Layout
     /// 사운드 탭 출력 장치 선택 — 순수 로직(스펙 2026-09-14 sound-settings §4-2).
     /// 저장값은 IMMDevice id("" = 시스템 기본)와 저장 시점 이름. 드롭다운 옵션은 [시스템 기본, 장치…]이고,
     /// 저장 장치가 빠져 있으면 "이름 (연결 안 됨)" 옵션을 끝에 붙여 선택을 보여 준다(설정값은 보존).
-    /// 실제 적용할 장치는 Resolve — 빠진 장치는 시스템 기본으로 폴백한다.
+    /// 목록 기준 장치는 Resolve(빠진 장치 = missing), 앱별 지정을 바꿀지는 NeedsRoute — 빠진 장치도 지정은 저장 id로 유지한다.
     /// </summary>
     public static class OutputDeviceModel
     {
@@ -81,6 +81,21 @@ namespace OpenMascotAI.Layout
                     if (SameId(d.Id, savedId)) return d.Id;
             missing = true;
             return "";
+        }
+
+        /// <summary>
+        /// 앱별 지정을 바꿔야 하는지와 그 대상(스펙 2026-09-14 sound-settings §4-4, 코드 리뷰 반영).
+        /// 저장 장치가 목록에 있으면 목록 표기의 id, "" 이면 지정 해제(""), 목록에 없으면(분리·열거 실패) **저장 id 그대로** —
+        /// 빠진 장치도 지정을 유지해야 재연결 때 Windows가 그 장치로 되돌리고, 미리보기 뒤 취소도 원래 지정으로 복원된다.
+        /// 두 역할(멀티미디어·콘솔) 중 하나라도 대상과 다르면 바꾼다(부분 실패 복구).
+        /// </summary>
+        public static bool NeedsRoute(IReadOnlyList<Device> devices, string savedId, string currentMultimedia, string currentConsole,
+            out string target, out bool missing)
+        {
+            target = Resolve(devices, savedId, out missing);
+            if (missing) target = savedId;
+            return !string.Equals(currentMultimedia ?? "", target, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(currentConsole ?? "", target, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>IMMDevice id → AudioPolicyConfig가 받는 장치 인터페이스 경로. "" → "".</summary>

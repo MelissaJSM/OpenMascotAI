@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
+using OpenMascotAI.Diagnostics;
 using OpenMascotAI.Layout;
 
 namespace OpenMascotAI.Windows
@@ -25,6 +26,7 @@ namespace OpenMascotAI.Windows
         const int RegDbEClassNotReg = unchecked((int)0x80040154);
 
         static IntPtr s_mtaCookie;
+        static bool s_mtaFailLogged;
 
         [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate uint ReleaseFn(IntPtr self);
         [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int SetPersistedFn(IntPtr self, uint processId, int flow, int role, IntPtr deviceId);
@@ -74,22 +76,22 @@ namespace OpenMascotAI.Windows
             }
         }
 
-        /// <summary>현재 지정된 재생 장치 id(멀티미디어 역할). 지정 없음 = "".</summary>
-        public static bool TryGetForCurrentProcess(out string deviceId, out string error)
+        /// <summary>
+        /// 현재 지정된 재생 장치 id — 멀티미디어·콘솔 두 역할을 각각 읽는다(Set이 한 역할만 성공한 부분 지정을 알아채려고).
+        /// 지정 없음 = "". 실패하면 두 값 모두 "".
+        /// </summary>
+        public static bool TryGetForCurrentProcess(out string multimedia, out string console, out string error)
         {
-            deviceId = "";
-            IntPtr factory = IntPtr.Zero, hDevice = IntPtr.Zero;
+            multimedia = ""; console = "";
+            IntPtr factory = IntPtr.Zero;
             try
             {
                 if (!TryGetFactory(out factory, out error)) return false;
                 var get = Slot<GetPersistedFn>(factory, SlotGetPersisted);
-                int hr = get(factory, GetCurrentProcessId(), ERender, ERoleMultimedia, out hDevice);
-                if (hr < 0) { error = Hr("GetPersistedDefaultAudioEndpoint", hr); return false; }
-                if (hDevice != IntPtr.Zero)
-                {
-                    IntPtr raw = WindowsGetStringRawBuffer(hDevice, out uint length);
-                    deviceId = OutputDeviceModel.FromEndpointPath(raw == IntPtr.Zero ? "" : Marshal.PtrToStringUni(raw, (int)length));
-                }
+                uint pid = GetCurrentProcessId();
+                if (!TryGetRole(get, factory, pid, ERoleMultimedia, out string mm, out error)) return false;
+                if (!TryGetRole(get, factory, pid, ERoleConsole, out string con, out error)) return false;
+                multimedia = mm; console = con;
                 error = null;
                 return true;
             }
@@ -100,8 +102,30 @@ namespace OpenMascotAI.Windows
             }
             finally
             {
-                if (hDevice != IntPtr.Zero) WindowsDeleteString(hDevice);
                 ReleaseCom(factory);
+            }
+        }
+
+        /// <summary>한 역할의 지정 장치 id. 돌려받은 HSTRING은 역할마다 바로 지운다.</summary>
+        static bool TryGetRole(GetPersistedFn get, IntPtr factory, uint pid, int role, out string deviceId, out string error)
+        {
+            deviceId = "";
+            IntPtr hDevice = IntPtr.Zero;
+            try
+            {
+                int hr = get(factory, pid, ERender, role, out hDevice);
+                if (hr < 0) { error = Hr($"GetPersistedDefaultAudioEndpoint(role {role})", hr); return false; }
+                if (hDevice != IntPtr.Zero)
+                {
+                    IntPtr raw = WindowsGetStringRawBuffer(hDevice, out uint length);
+                    deviceId = OutputDeviceModel.FromEndpointPath(raw == IntPtr.Zero ? "" : Marshal.PtrToStringUni(raw, (int)length));
+                }
+                error = null;
+                return true;
+            }
+            finally
+            {
+                if (hDevice != IntPtr.Zero) WindowsDeleteString(hDevice);
             }
         }
 
@@ -111,8 +135,21 @@ namespace OpenMascotAI.Windows
             IntPtr hClass = IntPtr.Zero;
             try
             {
-                // 스레드 아파트를 바꾸지 않고 암시적 MTA만 보장 — 코드 리뷰 2026-09-14
-                if (s_mtaCookie == IntPtr.Zero) { try { CoIncrementMTAUsage(out s_mtaCookie); } catch { /* 실패해도 계속 시도 */ } }
+                // 스레드 아파트를 바꾸지 않고 암시적 MTA만 보장 — 코드 리뷰 2026-09-14.
+                // 쿠키는 일부러 CoDecrementMTAUsage로 놓지 않는다 — 프로세스 수명 동안 MTA를 유지하는 게 목적이다.
+                if (s_mtaCookie == IntPtr.Zero)
+                {
+                    try
+                    {
+                        int hrMta = CoIncrementMTAUsage(out s_mtaCookie);
+                        if (hrMta < 0 && !s_mtaFailLogged)
+                        {
+                            s_mtaFailLogged = true;
+                            DebugLog.Verbose($"[Sound] CoIncrementMTAUsage 실패 0x{hrMta:X8} — 그대로 팩토리를 시도한다");
+                        }
+                    }
+                    catch { /* 실패해도 계속 시도 */ }
+                }
                 int hr = WindowsCreateString(ClassId, (uint)ClassId.Length, out hClass);
                 if (hr < 0) { error = Hr("WindowsCreateString", hr); return false; }
                 var iid = FactoryIid;
