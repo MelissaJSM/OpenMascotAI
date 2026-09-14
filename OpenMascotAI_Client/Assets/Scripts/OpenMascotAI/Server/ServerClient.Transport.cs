@@ -221,35 +221,50 @@ namespace OpenMascotAI.Server
             });
         }
 
+        // 수신·감시 루프는 시작 시점의 소켓을 붙잡고 그 소켓에 대해서만 돈다. 예전에는 루프 조건이 필드(_ws)를 읽어
+        // 재접속 뒤 옛 루프가 새 소켓을 따라가거나(감시 루프 중복), 옛 소켓의 늦은 수신 예외가 이미 붙은 새 연결을
+        // Close로 끊을 수 있었다(2026-09-14 조사 — SendPump의 ReferenceEquals 가드와 같은 이유).
         private async Task ReceiveLoop()
         {
+            var ws = _ws;
+            var cts = _cts;
+            if (ws == null || cts == null) return;
             var buf = new byte[64 * 1024];
             try
             {
-                while (IsOpen && _cts is { IsCancellationRequested: false })
+                var token = cts.Token;
+                while (ws.State == WebSocketState.Open && !token.IsCancellationRequested)
                 {
                     var ms = new System.IO.MemoryStream();
                     WebSocketReceiveResult res;
                     do
                     {
-                        res = await _ws.ReceiveAsync(new ArraySegment<byte>(buf), _cts.Token);
-                        if (res.MessageType == WebSocketMessageType.Close) { await Close("server close", hard: true); return; }
+                        res = await ws.ReceiveAsync(new ArraySegment<byte>(buf), token);
+                        if (res.MessageType == WebSocketMessageType.Close) { await Close("server close", hard: true, owner: ws); return; }
                         ms.Write(buf, 0, res.Count);
                     } while (!res.EndOfMessage);
 
                     if (res.MessageType == WebSocketMessageType.Text) HandleIncoming(Encoding.UTF8.GetString(ms.ToArray()));
                 }
+                // 예외 없이 소켓이 Open을 벗어난 경우(중단 상태 등)도 끊김 처리(상태 줄·카드·대기 회계)를 거친다 —
+                // 이미 Close/재접속이 진행됐으면 owner 가드가 무시한다.
+                await Close("recv loop ended", hard: true, owner: ws);
             }
-            catch { await Close("recv exception", hard: true); }
+            catch { await Close("recv exception", hard: true, owner: ws); }
         }
 
         private async Task WatchdogLoop()
         {
-            while (IsOpen && _cts is { IsCancellationRequested: false })
+            var ws = _ws;
+            var cts = _cts;
+            if (ws == null || cts == null) return;
+            CancellationToken token;
+            try { token = cts.Token; } catch (ObjectDisposedException) { return; }
+            while (ws.State == WebSocketState.Open && !token.IsCancellationRequested)
             {
                 if (_lastServerPingAt > 0 && (Time.realtimeSinceStartup - _lastServerPingAt) > heartbeatGrace)
                 {
-                    await Close("server_ping timeout", hard: true);
+                    await Close("server_ping timeout", hard: true, owner: ws);
                     break;
                 }
                 await Task.Delay(250);
@@ -258,8 +273,11 @@ namespace OpenMascotAI.Server
 
         private bool IsOpen => _ws is { State: WebSocketState.Open };
 
-        private async Task Close(string reason, bool hard = false)
+        /// <param name="owner">닫기를 요청한 루프의 소켓. 지정했는데 현재 소켓(_ws)이 아니면 이미 재접속이 진행된 뒤의
+        /// 늦은 요청이라 아무것도 하지 않는다 — 새 연결·새 대기 회계·상태 줄을 건드리지 않는다. null이면 현재 연결을 닫는다.</param>
+        private async Task Close(string reason, bool hard = false, ClientWebSocket owner = null)
         {
+            if (owner != null && !ReferenceEquals(owner, _ws)) return;
             if (_closing) return;
             _closing = true;
             try
@@ -288,6 +306,11 @@ namespace OpenMascotAI.Server
                     _ledger.HardReset();                 // 종결 프레임은 영원히 오지 않는다 — 대기 회계 전부 초기화
                     StopChatUpload();
                     GameManager.Instance?.JarvisHost?.CancelPending("disconnected");
+
+                    // 서버 그래픽카드 카드는 monitoring 응답으로만 채워져 끊긴 뒤에도 마지막 값이 남았다 —
+                    // 0개로 되돌려 행을 숨기고 "서버 연결 후 표시됩니다"로 바꾼다. 재연결 뒤 첫 폴링이 다시 채운다(2026-09-14).
+                    // 상태 줄과 달리 발화 재생 중이어도 비운다(로컬 재생 여부와 무관한 서버 정보라서).
+                    if (!IsIntroScene() && _saveController != null) _saveController.OnMonitoringGuiServer(null, null);
 
                     if (!IsIntroScene() && !_hasActiveAnswer && _audioWaitCo == null)
                     {
