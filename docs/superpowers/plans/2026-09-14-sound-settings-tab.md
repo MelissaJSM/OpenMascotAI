@@ -1433,6 +1433,7 @@ namespace OpenMascotAI.GUI.SettingsUi
         AudioSource _testSource;
         AudioClip _testClip;
         OutputDeviceModel.Options _options = OutputDeviceModel.Build(null, "", "");
+        System.Collections.Generic.List<OutputDeviceModel.Device> _devices;   // null이면 ApplyDevice가 직접 열거
 
         /// <param name="page">SettingPanel/ContentArea/Sound</param>
         /// <returns>배선 성공 여부. false면 호출자가 컴포넌트를 걷어 간다.</returns>
@@ -1494,7 +1495,7 @@ namespace OpenMascotAI.GUI.SettingsUi
                     },
                     _ =>
                     {
-                        SoundOutputApplier.ApplyDevice(A.sound.outputDeviceId);
+                        SoundOutputApplier.ApplyDevice(A.sound.outputDeviceId, _devices);   // RefreshOptions가 방금 열거한 목록 재사용
                         PaintError();
                     });
 
@@ -1521,7 +1522,8 @@ namespace OpenMascotAI.GUI.SettingsUi
         void RefreshOptions()
         {
             var sound = A.sound;
-            _options = OutputDeviceModel.Build(SoundOutputApplier.ListDevices(), sound.outputDeviceId, sound.outputDeviceName);
+            _devices = SoundOutputApplier.ListDevices();
+            _options = OutputDeviceModel.Build(_devices, sound.outputDeviceId, sound.outputDeviceName);
             if (_deviceDropdown != null)
                 _deviceDropdown.options = _options.Labels.Select(t => new TMP_Dropdown.OptionData(t)).ToList();
             if (_mic != null) _mic.RefreshMicOptions();
