@@ -32,7 +32,7 @@ namespace OpenMascotAI.GUI
     /// 졸업하여 삭제됨 — 5차 리뷰 시점 커밋 기록 참고.)
     ///
     /// 경로는 전부 씬 YAML 실측 확인분이다 (5차 T8):
-    /// - SettingPanel/NavRail/NavButtons (자식 13 = TabsEnum: Nav_Live2D/그래픽/서버/음성/기타/잠금/비밀번호/가이드/About/초기화/업데이트/디버그/자비스)
+    /// - SettingPanel/NavRail/NavButtons (자식 14 = TabsEnum — 순서는 SettingTabOrderBaker.Order)
     /// - LogPanel/ToolBar/AllDeleteButton, LogPanel/ChatScroll/Viewport/Content
     /// - {SettingPanel,LogPanel}/ResizeGrip (Target/Window/MinSize 직렬화 완료)
     /// - TotalCanvas/Dimmers (직계) + 팝업 6종, 각 팝업의 ✕는 &lt;팝업&gt;/Alert/DialogClose
@@ -296,7 +296,7 @@ namespace OpenMascotAI.GUI
             WireResizeGrip(logRt, clickThrough, "로그");
             WireResizeGrip(mappingRt, clickThrough, "캐릭터 매핑");
 
-            // ── 8) NavRail 탭 13개(= TabsEnum) ───────────────────────────────────────────────
+            // ── 8) NavRail 탭 14개(= TabsEnum) ───────────────────────────────────────────────
             WireNavRail(settingRt, settingCtrl);
 
             // ── 9) 로그창 배선 (툴바 + 채팅 뷰) ─────────────────────────────────
@@ -381,6 +381,8 @@ namespace OpenMascotAI.GUI
             WireJarvis(gm, host, settingRt, dimmers, settingsBindings);
             // ── 15-2) 내 목소리만 듣기 — 음성 탭 카드 + 일회성 녹음기 (WireVoiceSpeaker) ────
             WireVoiceSpeaker(gm, host, settingRt, settingsBindings);
+            // ── 15-3) 사운드 탭 — 출력 장치·볼륨·소리 테스트 (WireSoundTab) ────
+            WireSoundTab(gm, host, settingRt, settingsBindings);
             gm.SettingsBindings = settingsBindings;
             // 부팅 순서상 SaveController.LoadSettings는 여기보다 앞서 끝났다(그때는
             // SettingsBindings가 null이라 위젯 동기화를 건너뛴다) — 저장값 → 위젯·엔진

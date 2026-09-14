@@ -8,11 +8,11 @@ using UnityEngine.UI;
 
 namespace OpenMascotAI.GUI
 {
-    /// <summary>UiRuntimeBootstrap의 설정창 탭 배선 — NavRail 13탭 전환과 탭별 위젯(가이드·초기화·업데이트·디버그·자비스·잠금·비밀번호·캡처) 부분(partial).</summary>
+    /// <summary>UiRuntimeBootstrap의 설정창 탭 배선 — NavRail 14탭 전환과 탭별 위젯(가이드·초기화·업데이트·디버그·자비스·잠금·비밀번호·캡처) 부분(partial).</summary>
     public static partial class UiRuntimeBootstrap
     {
         /// <summary>
-        /// NavRail 탭 버튼 13개(= TabsEnum) 배선. 씬 실측 경로 SettingPanel/NavRail/NavButtons.
+        /// NavRail 탭 버튼 14개(= TabsEnum) 배선. 씬 실측 경로 SettingPanel/NavRail/NavButtons.
         /// 자식 순서는 SettingTabOrderBaker.Order가 정하며 그 순서가 곧 TabsEnum 값이다.
         /// NavButtons에는 그룹 구분선도 자식으로 섞여 있으므로 **Button을 가진 자식만** 센다 —
         /// 그래야 i번째 버튼이 TabsEnum i번 탭이 된다.
@@ -174,6 +174,19 @@ namespace OpenMascotAI.GUI
             if (page == null) { Debug.LogWarning("[UiBootstrap] 업데이트 탭 미발견 — 배선 생략"); return; }
             var ctrl = host.AddComponent<SettingsUi.UpdateTabController>();
             ctrl.Bind(page, restart);
+        }
+
+        /// <summary>
+        /// 설정창 '사운드' 탭(베이크: SoundTabBaker) 배선 — 출력 장치·볼륨·소리 테스트. 마이크 행은 설치기가 묶는다.
+        /// 설치기 생성 뒤·첫 LoadAll 전에 부른다: 탭 바인딩이 그 LoadAll을 타야 부팅 때 저장된 볼륨·출력 장치가 적용된다.
+        /// </summary>
+        static void WireSoundTab(GameManager gm, GameObject host, RectTransform settingRt, SettingsUi.SettingsBindingInstaller bindings)
+        {
+            var page = settingRt != null ? settingRt.Find("ContentArea/Sound") : null;
+            if (page == null) { Debug.LogWarning("[UiBootstrap] 사운드 탭 미발견(SoundTabBaker 미실행?) — 배선 생략"); return; }
+            var ctrl = host.AddComponent<SettingsUi.SoundTabController>();
+            if (!ctrl.Bind(page, bindings, gm.MicrophoneRecord)) Object.Destroy(ctrl);
+            else Debug.Log("[UiBootstrap] 사운드 탭 배선 완료");
         }
 
         /// <summary>설정창 '디버그' 탭(베이크: DebugTabBaker) 배선 — 성능/캐릭터/윈도우·입력 값과 로그 버퍼(필터·복사·지우기). 탭 활성 중에만 갱신.</summary>

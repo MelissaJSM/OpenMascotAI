@@ -36,6 +36,9 @@ namespace OpenMascotAI.GUI.SettingsUi
         // 리얼톡 캡처 디스플레이 드롭다운 — 옵션은 Win32 모니터 목록, 설정을 열 때마다 갱신(LoadAll).
         TMP_Dropdown _captureMonitorDropdown;
 
+        /// <summary>LoadAll이 바인딩을 동기화하기 직전 — 옵션 목록이 바뀌는 탭(사운드: 재생 장치·마이크)이 목록을 새로 채운다.</summary>
+        public event Action OptionsRefreshing;
+
         /// <summary>GameManager 배선 완료 후 1회 호출 (UiRuntimeBootstrap.Install 끝에서).</summary>
         public void Install(GameManager gm)
         {
@@ -219,6 +222,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             IdleModel.LoadFrom01(S.character.idleRandomMin, S.character.idleRandomMax);
             RefreshMonitorOptions();   // 모니터 연결/해제 반영 — 저장값 매칭은 LoadAll의 SetSilently가 수행
             RefreshCaptureMonitorOptions();
+            OptionsRefreshing?.Invoke();
             Bindings.LoadAll();
             if (gm.SettingController != null) gm.SettingController.GraphicsPanel.LoadFromActive();
         }

@@ -357,7 +357,7 @@ namespace OpenMascotAI.GUI.SettingsUi
                 return;
             }
             // bad_format은 다시 읽어도 같은 결과다(포맷·샘플레이트 문제) — 재녹음시키지 않는다.
-            if (r.code == "bad_format") { EndBusy("등록 실패 (bad_format) — 마이크 설정 확인"); return; }
+            if (r.code == "bad_format") { EndBusy("등록 실패 (bad_format) — 사운드 탭의 마이크 확인"); return; }
             if ((r.code == "inconsistent" || r.code == "too_short") && r.index >= 0 && r.index < _session.Count)
             {
                 if (_retries != null && _retries[r.index] >= MaxRetriesPerSentence)
