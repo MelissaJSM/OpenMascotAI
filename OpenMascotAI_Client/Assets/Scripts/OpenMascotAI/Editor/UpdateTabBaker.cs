@@ -30,7 +30,7 @@ namespace OpenMascotAI.EditorTools
         public const string ToggleName = "IsUpdateCheckOnStartup";
         public const string CurrentRow = "CurrentVersionRow", LatestRow = "LatestVersionRow", CheckRow = "CheckRow", UpdateNowRow = "UpdateNowRow";
         public const string CheckButtonName = "CheckButton", UpdateNowButtonName = "UpdateNowButton", ValueName = "Value";
-        const int TabIndex = 8;      // UISettingEnums.TabsEnum.Update
+        const int TabIndex = 9;      // UISettingEnums.TabsEnum.Update
         const int ToggleIndex = 13;   // UISettingEnums.TogglesEnum.IsUpdateCheckOnStartup
 
         [MenuItem("Tools/OpenMascotAI/Bake Update Tab")]

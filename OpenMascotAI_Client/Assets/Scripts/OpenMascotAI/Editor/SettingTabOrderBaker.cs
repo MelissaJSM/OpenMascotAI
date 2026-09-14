@@ -40,8 +40,8 @@ namespace OpenMascotAI.EditorTools
         const string DividerPrefix = "Divider_";
         const string SelectedName = "Selected";
 
-        /// <summary>탭 버튼 높이(px). 라벨이 13.5pt라 32px면 넉넉하다.</summary>
-        const float ButtonHeight = 32f;
+        /// <summary>탭 버튼 높이(px). 라벨이 13.5pt라 30px로도 넉넉하다 — 14탭이 최소 창(560) 레일 520에 들어가도록 32에서 줄였다(필요 515).</summary>
+        const float ButtonHeight = 30f;
         /// <summary>세로 레이아웃 간격(px).</summary>
         const float Spacing = 3f;
         /// <summary>구분선 항목의 높이(px) — 가운데 1px 선 + 위아래 여백.</summary>
@@ -65,6 +65,7 @@ namespace OpenMascotAI.EditorTools
 
             (UISettingEnums.TabsEnum.Jarvis,   "Nav_자비스",    "Jarvis",     "기능"),
             (UISettingEnums.TabsEnum.Voice,    "Nav_음성",      "Voice",      "기능"),
+            (UISettingEnums.TabsEnum.Sound,    "Nav_사운드",    "Sound",      "기능"),
             (UISettingEnums.TabsEnum.Server,   "Nav_서버",      "Monitoring", "기능"),
             (UISettingEnums.TabsEnum.Etc,      "Nav_기타",      "Etc",        "기능"),
 

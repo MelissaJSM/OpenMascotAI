@@ -299,32 +299,34 @@ namespace OpenMascotAI.GUI
             Jarvis = 2,
             [Tooltip("음성 설정 탭")]
             Voice = 3,
+            [Tooltip("사운드 탭 — 출력 장치·볼륨·소리 테스트·마이크 (스펙 2026-09-14 sound-settings)")]
+            Sound = 4,
             [Tooltip("서버 설정 탭")]
-            Server = 4,
+            Server = 5,
             [Tooltip("기타 설정 탭")]
-            Etc = 5,
+            Etc = 6,
 
             // ── 보안 ──
             // 6차: 트레이 전용이던 기능을 항목별 탭으로 편입. 팝업 내용을 탭으로 옮겼으므로
             // 트레이는 '설정창 열고 해당 탭 선택'으로 동작한다.
             [Tooltip("잠금 탭 — 잠금 활성화/부팅 잠금")]
-            Lock = 6,
+            Lock = 7,
             [Tooltip("비밀번호 탭 — 비밀번호 변경")]
-            Password = 7,
+            Password = 8,
 
             // ── 관리 ──
             [Tooltip("업데이트 탭 — 현재/최신 버전, 시작 시 확인 토글, 지금 업데이트")]
-            Update = 8,
+            Update = 9,
             [Tooltip("초기화 탭 — 설정 초기화")]
-            Reset = 9,
+            Reset = 10,
             [Tooltip("디버그 탭 — 성능/캐릭터/윈도우·입력/로그 뷰어 (구 디버그 모드·Reporter 대체)")]
-            Debug = 10,
+            Debug = 11,
 
             // ── 도움말 ──
             [Tooltip("가이드 탭 — 사용 설명 본문")]
-            Guide = 11,
+            Guide = 12,
             [Tooltip("About me 탭 — 프로젝트/라이선스 정보")]
-            About = 12,
+            About = 13,
         }
 
         #endregion

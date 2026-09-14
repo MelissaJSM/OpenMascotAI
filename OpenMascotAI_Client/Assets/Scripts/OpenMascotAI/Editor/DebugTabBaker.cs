@@ -39,7 +39,7 @@ namespace OpenMascotAI.EditorTools
         public const string FilterRow = "FilterRow", LogRow = "LogRow", LogText = "LogText", ValueName = "Value";
         public const string FilterVerbose = "FilterVerbose", FilterLog = "FilterLog", FilterWarning = "FilterWarning", FilterError = "FilterError";
         public const string CopyButton = "CopyButton", ClearButton = "ClearButton";
-        const int TabIndex = 10;            // UISettingEnums.TabsEnum.Debug
+        const int TabIndex = 11;            // UISettingEnums.TabsEnum.Debug
         const int DebugToggleIndex = 1;     // UISettingEnums.TogglesEnum.IsDebug (결번)
         static readonly int[] DeadTextIndices = { 8, 9, 10 };   // TextsEnum.MouseCoordText/HitText/DebugText (결번)
         const float LogViewHeight = 360f;
