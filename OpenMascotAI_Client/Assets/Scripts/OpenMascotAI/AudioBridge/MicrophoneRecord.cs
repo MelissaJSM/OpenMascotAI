@@ -169,13 +169,22 @@ namespace OpenMascotAI.AudioBridge
         /// 마이크 드롭다운 옵션 = [기본 라벨, 장치…]. 설정창을 열 때마다 SoundTabController가 다시 불러 새로 꽂은 장치를 반영한다.
         /// 옵션만 바꾸고 값은 바인딩 LoadAll이 저장값으로 맞춘다. 드롭다운 조작은 Draft만 바꾸며, 실제 녹음 장치는
         /// ApplySavedDevice(부팅·확인)가 정한다 — 전에는 조작 즉시 바뀌고 취소해도 되돌아가지 않았다.
+        /// LoadAll 밖에서 불려도(설정창이 열린 채 VAD 다운로드 완료 등) 보이던 장치를 그대로 보이게 한다 — 옵션만 갈면
+        /// 인덱스가 그대로라 다른 장치 이름이 보일 수 있다(코드 리뷰 2026-09-14). 사라진 장치면 기본 라벨(0).
         /// </summary>
         public void RefreshMicOptions()
         {
             if (microphoneDropdown == null) return;
-            microphoneDropdown.options = MicDeviceModel.BuildOptions(microphoneDefaultLabel, AvailableMicDevices)
+            var old = microphoneDropdown.options;
+            int oldIndex = microphoneDropdown.value;
+            string shown = old != null && oldIndex >= 0 && oldIndex < old.Count ? old[oldIndex].text : null;
+
+            var options = MicDeviceModel.BuildOptions(microphoneDefaultLabel, AvailableMicDevices)
                 .Select(text => new TMP_Dropdown.OptionData(text))
                 .ToList();
+            microphoneDropdown.options = options;
+            int index = shown == null ? 0 : options.FindIndex(o => o.text == shown);
+            microphoneDropdown.SetValueWithoutNotify(index < 0 ? 0 : index);
         }
 
         /// <summary>저장된 마이크(voice.micDevice)를 다음 녹음 시작 장치로 정한다. 없는 장치면 시스템 기본.</summary>
