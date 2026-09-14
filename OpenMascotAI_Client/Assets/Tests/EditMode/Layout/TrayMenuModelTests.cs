@@ -11,7 +11,7 @@ namespace OpenMascotAI.Layout.Tests
         {
             return new TrayMenuActions
             {
-                OpenSettings = () => { }, OpenLogs = () => { }, ShowMascot = () => { },
+                OpenSettings = () => { }, OpenLogs = () => { }, ShowMascot = () => { }, CenterMascot = () => { },
                 ToggleMic = () => { }, ToggleRealTalk = () => { }, ToggleThink = () => { },
                 ToggleJarvis = () => { },
                 ToggleDockLeft = () => { },
@@ -32,7 +32,7 @@ namespace OpenMascotAI.Layout.Tests
             var labels = items.Select(i => i.Kind == TrayItemKind.Separator ? "---" : i.Label).ToArray();
             Assert.That(labels, Is.EqualTo(new[]
             {
-                "설정", "로그", "마스코트 보이기", "---",
+                "설정", "로그", "마스코트 보이기", "가운데로 불러오기", "---",
                 "마이크", "리얼톡", "생각 모드", "자비스 모드", "상태등 왼쪽에 표시", "---",
                 "잠금", "가이드", "About me", "비밀번호 관리", "설정 초기화", "업데이트", "---",
                 "재시작", "종료",
@@ -129,6 +129,26 @@ namespace OpenMascotAI.Layout.Tests
             Assert.That(settings.IsEnabled(), Is.True);
             locked = true;
             Assert.That(settings.IsEnabled(), Is.False);
+        }
+
+        [Test]
+        public void CenterMascot_IsActionDisabledWhileLocked()
+        {
+            // 위치를 settings.json에 기록하는 동작 — 잠금 중에는 막는다(마스코트 보이기와 다르다).
+            var a = DummyActions();
+            a.Locked = () => true;
+            var center = TrayMenuModel.Build(a).First(i => i.Label == "가운데로 불러오기");
+            Assert.That(center.Kind, Is.EqualTo(TrayItemKind.Action));
+            Assert.That(center.IsEnabled(), Is.False);
+        }
+
+        [Test]
+        public void Build_Throws_WhenCenterMascotMissing()
+        {
+            var a = DummyActions();
+            a.CenterMascot = null;
+            var ex = Assert.Throws<System.InvalidOperationException>(() => TrayMenuModel.Build(a));
+            Assert.That(ex.Message, Does.Contain("가운데로 불러오기"));
         }
     }
 }

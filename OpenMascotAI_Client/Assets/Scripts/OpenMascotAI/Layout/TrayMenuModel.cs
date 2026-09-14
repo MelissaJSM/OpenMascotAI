@@ -23,6 +23,9 @@ namespace OpenMascotAI.Layout
         public Action OpenSettings, OpenLogs;
         /// <summary>자비스 mascot hide로 창을 숨긴 뒤의 복구 경로 — 트레이가 유일한 확실한 진입점이다(창이 안 보이면 클릭할 곳이 없다).</summary>
         public Action ShowMascot;
+        /// <summary>화면 밖으로 사라진 캐릭터를 지금 화면 중앙으로 — 크기는 유지하고 위치는 저장한다
+        /// (표시 모니터 전환 등으로 캐릭터를 잃었을 때의 복구 경로, 스펙 2026-09-14 monitor-switch-recenter §4-4).</summary>
+        public Action CenterMascot;
         public Action ToggleMic, ToggleRealTalk, ToggleThink, ToggleDockLeft;
         /// <summary>자비스 모드(대화 + Windows 작업 제어) 마스터 토글 — 설정 탭과 같은 값(jarvis.enabled)을 즉시 저장한다.</summary>
         public Action ToggleJarvis;
@@ -61,6 +64,8 @@ namespace OpenMascotAI.Layout
                 // 잠금 중에도 살려 둔다 — 자비스 'mascot hide'로 창이 숨겨진 채 잠기면 트레이가 유일한
                 // 복구 경로다. 창을 다시 보이게 해도 보이는 건 잠금 패널이므로 우회가 아니다.
                 Always("마스코트 보이기", a.ShowMascot),
+                // 위치를 설정 파일에 기록하므로 잠금 중에는 막는다(마스코트 보이기와 달리 복구 필수 경로가 아니다).
+                Act("가운데로 불러오기", a.CenterMascot),
                 Sep(),
                 Tog("마이크", a.ToggleMic, a.MicOn),
                 Tog("리얼톡", a.ToggleRealTalk, a.RealTalkOn),
