@@ -23,12 +23,14 @@ namespace OpenMascotAI.GUI
         /// - 비밀번호: LockController.OnLockPasswordChange
         ///   (팝업 3종은 Dimmers째 TotalCanvas 직계라 설정 창 선행 없이 단독 표시된다)
         /// - 설정 초기화: ProgramRebooter.AlertDisplayReset (AlartDimmerReset 확인 팝업)
+        /// - 가운데로 불러오기: CharacterDragController.ResetPlacement (스케일 유지)
         /// - 종료: ProgramShutdown.QuitGame(true) 즉시 종료 — 트레이 관례 유지
         /// - 재시작: 새 프로세스 기동(Process.Start) 성공 시에만 기존 종료 경로 호출
         /// </summary>
         /// <returns>설치를 시도한 TrayIconService (호출부가 Installed로 판단).</returns>
         static TrayIconService InstallTray(GameManager gm, GameObject host,
             SettingController settingCtrl, LogController logCtrl, GameObject lockPanelGo,
+            OpenMascotAI.Live2D.CharacterDragController drag,
             out TrayMenuActions actionsOut)
         {
             var mic = gm.StreamingSampleMic != null
@@ -65,6 +67,9 @@ namespace OpenMascotAI.GUI
                     OpenMascotAI.Jarvis.Tools.Native.Win32.ShowWindow(hwnd, OpenMascotAI.Jarvis.Tools.Native.Win32.SW_SHOW);
                     OpenMascotAI.Jarvis.Tools.Native.Win32.SetForegroundWindow(hwnd);
                 },
+                // 표시 모니터 전환 등으로 캐릭터가 화면 밖에 남았을 때의 복구 — 크기는 그대로 두고 위치만 중앙
+                // (로그 말풍선 '위치 초기화'는 스케일 1 복원까지 한다 — 용도가 다르다). ResetPlacement가 위치를 저장한다.
+                CenterMascot = () => { if (unlocked() && drag != null) drag.ResetPlacement(); },
                 ToggleMic = () => { if (unlocked() && mic != null) mic.OnButtonPressed(); },
                 MicOn = () => mic != null && mic.IsRunning,
                 ToggleRealTalk = () => { if (unlocked() && settingCtrl != null) settingCtrl.OnClickRealTalk(); },

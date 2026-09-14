@@ -234,6 +234,16 @@ namespace OpenMascotAI.GUI
                     }
                 };
 
+            // ── 표시 모니터 이동 뒤 위치 재검사 ─────────────────────────────────
+            // 가로 모니터에서 둔 월드 좌표가 세로 모니터에선 화면 밖일 수 있다. 기동 시 LoadLive2DLocation은
+            // 모니터 이동(코루틴)이 끝나기 전에 돌아 이전 해상도로 판정하므로, 이동 완료 뒤 한 번 더 돌린다.
+            // 자동 복구 위치는 저장하지 않는다 — 원래 모니터로 돌아가면 저장 위치가 복원된다(스펙 2026-09-14 §3).
+            if (gm.TransparentApp != null)
+                gm.TransparentApp.DisplayMoved += () =>
+                {
+                    if (gm != null && gm.SaveController != null) gm.SaveController.LoadLive2DLocation();
+                };
+
             // ── 5) 컨텍스트 메뉴 "위치 초기화" 델리게이트 ───────────────────────
             var logCtrl = gm.LogController != null
                 ? gm.LogController : Object.FindFirstObjectByType<LogController>();
@@ -344,7 +354,7 @@ namespace OpenMascotAI.GUI
             // ── 14) 시스템 트레이 + 작업표시줄 숨김 ─────────────────────────────
             // 5차에서 캐릭터 곁 액션 아이콘이 삭제돼 트레이가 유일한 진입점이다
             // (폴백 복원 경로도 함께 제거 — 아이콘 오브젝트 자체가 씬에 없다).
-            var tray = InstallTray(gm, host, settingCtrl, logCtrl, lockPanelGo, out var trayActions);
+            var tray = InstallTray(gm, host, settingCtrl, logCtrl, lockPanelGo, drag, out var trayActions);
             var app = gm.TransparentApp;
             // 진입점 상실 방지 — 트레이 설치 성공 시에만 작업표시줄에서 숨긴다.
             if (tray != null && tray.Installed && app != null) app.EnableToolWindow();

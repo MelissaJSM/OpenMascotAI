@@ -247,6 +247,13 @@ namespace OpenMascotAI.Windows
 
         #region Monitor Selection (표시 모니터)
 
+        /// <summary>
+        /// 표시 모니터 이동이 끝나고 해상도가 목표 모니터 크기로 반영된 뒤 발화 — 캐릭터 위치 재검사용
+        /// (스펙 2026-09-14 monitor-switch-recenter §4-2). 새 이동 요청으로 중단된 이동은 발화하지 않는다.
+        /// 에디터에서는 모니터 이동이 no-op이라 발화하지 않는다.
+        /// </summary>
+        public event System.Action DisplayMoved;
+
 #if !UNITY_EDITOR
         // 진행 중인 모니터 이동 — 새 요청이 오면 이전 이동을 중단하고 갈아탄다
         // (두 이동이 겹치면 낡은 검증이 새 이동을 실패로 판정해 창모드 폴백으로 떨어뜨린다).
@@ -317,7 +324,21 @@ namespace OpenMascotAI.Windows
             }
 
             UpdateCaptureRect();
+
+            // SetResolution은 프레임 지연 반영 — 이전 해상도로 위치를 판정하면 화면 밖인데도 통과한다.
+            const int MaxResolutionWaitFrames = 30;
+            int waited = 0;
+            while (!Layout.PlacementRules.ResolutionApplied(Screen.width, Screen.height, target.width, target.height)
+                   && waited < MaxResolutionWaitFrames)
+            {
+                waited++;
+                yield return null;
+            }
+            if (!Layout.PlacementRules.ResolutionApplied(Screen.width, Screen.height, target.width, target.height))
+                Debug.LogWarning($"[TransparentApp] 해상도 반영 대기 초과 — Screen {Screen.width}×{Screen.height}, 목표 {target.width}×{target.height} (위치 재검사는 진행)");
+
             _moveRoutine = null;
+            DisplayMoved?.Invoke();
         }
 
         /// <summary>창이 실제로 올라간 모니터의 가상 데스크톱 rect를 캡처에 공급한다.</summary>
