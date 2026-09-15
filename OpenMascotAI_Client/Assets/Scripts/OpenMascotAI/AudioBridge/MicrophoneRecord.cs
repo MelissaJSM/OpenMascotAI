@@ -12,6 +12,7 @@ using UnityEngine.UI;
 using Debug = UnityEngine.Debug;
 using S = OpenMascotAI.Settings.SettingsService;
 using OpenMascotAI.Diagnostics;
+using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.AudioBridge
 {
@@ -220,7 +221,7 @@ namespace OpenMascotAI.AudioBridge
             RecordStartMicDevice = SelectedMicDevice;
             _clip = Microphone.Start(RecordStartMicDevice, true, maxLengthSec, Frequency);
             if (_clip == null)
-                throw new InvalidOperationException("마이크를 시작할 수 없습니다.");
+                throw new InvalidOperationException(Loc.T("마이크를 시작할 수 없습니다."));   // 등록 녹음기(UtteranceSampler)가 e.Message를 음성 탭에 그대로 띄운다
 
             _lastMicPos = 0;
             int blockCount = Math.Max(1, ClipSamples / BlockSamples);

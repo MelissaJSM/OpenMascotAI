@@ -139,7 +139,7 @@ namespace OpenMascotAI.Windows
 
                 Debug.Log($"<color=yellow>[카톡 캡처 감지]</color> 경로: {path}");
                 if (serverClient != null)
-                    serverClient.SendNotificationAlert("카카오톡", "이미지 알림", path);
+                    serverClient.SendNotificationAlert("카카오톡", "이미지 알림", path);   // loc-ignore 서버(LLM)로 보내는 알림 필드
             }
             catch (Exception e)
             {

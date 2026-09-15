@@ -34,7 +34,7 @@ namespace OpenMascotAI.AudioBridge
         #region Private Fields
 
         // 장치 이중 점유 거부 사유 — SafeStartAsync가 이 문구로 던지고, 두 catch가 이 문구로 2006을 가려낸다.
-        private const string MicBusyMessage = "마이크 장치 사용 중";
+        private const string MicBusyMessage = "마이크 장치 사용 중";   // loc-ignore 예외 식별 문구(화면엔 2006 안내가 뜬다)
 
         private VoicePipeline _pipeline;
         private VoicePipelineWorker _worker;
@@ -435,7 +435,7 @@ namespace OpenMascotAI.AudioBridge
                 // 호출 웨이크업 기능 (voice.callNow)
                 if (S.Current.voice.callNow)
                 {
-                    string callName = string.IsNullOrEmpty(S.Current.voice.callName) ? "루시아" : S.Current.voice.callName;
+                    string callName = string.IsNullOrEmpty(S.Current.voice.callName) ? "루시아" : S.Current.voice.callName;   // loc-ignore 호출명 매칭(캐릭터 이름)
                     if (!clean.Contains(callName))
                     {
                         DebugLog.Verbose($"[WakeUp] 호출명 '{callName}' 미포함, 무시: {clean}");

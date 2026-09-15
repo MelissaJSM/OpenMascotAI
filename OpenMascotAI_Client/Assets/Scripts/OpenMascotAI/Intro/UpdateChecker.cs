@@ -38,14 +38,14 @@ namespace OpenMascotAI.Intro
         /// overrideActive: feedUrlOverride 사용 중(https 강제 해제).</summary>
         public static IEnumerator FetchLatest(string apiUrl, bool overrideActive, Action<ReleaseInfo, string> done)
         {
-            if (!IsAllowedUrl(apiUrl, overrideActive)) { done(null, "허용되지 않는 URL 스킴: " + apiUrl); yield break; }
+            if (!IsAllowedUrl(apiUrl, overrideActive)) { done(null, "허용되지 않는 URL 스킴: " + apiUrl); yield break; }   // loc-ignore 업데이트 실패 사유(로그 전용)
             using var req = UnityWebRequest.Get(apiUrl);
             req.timeout = ApiTimeoutSec;
             req.SetRequestHeader("Accept", "application/vnd.github+json");
             req.SetRequestHeader("User-Agent", "OpenMascotAI/" + Application.version);
             yield return req.SendWebRequest();
-            if (req.result != UnityWebRequest.Result.Success) { done(null, $"API 실패: {req.responseCode} {req.error}"); yield break; }
-            if (!ReleaseFeed.TryParse(req.downloadHandler.text, out var info, out var err)) { done(null, "응답 해석 실패: " + err); yield break; }
+            if (req.result != UnityWebRequest.Result.Success) { done(null, $"API 실패: {req.responseCode} {req.error}"); yield break; }   // loc-ignore 업데이트 실패 사유(로그 전용)
+            if (!ReleaseFeed.TryParse(req.downloadHandler.text, out var info, out var err)) { done(null, "응답 해석 실패: " + err); yield break; }   // loc-ignore 업데이트 실패 사유(로그 전용)
             done(info, null);
         }
 
@@ -54,9 +54,9 @@ namespace OpenMascotAI.Intro
         public static IEnumerator DownloadAndStage(ReleaseInfo info, string appDir, bool overrideActive,
             Action<float, float> onProgress, Action<string> onStatus, Action<bool, string> done)
         {
-            if (!IsAllowedUrl(info.ZipUrl, overrideActive)) { done(false, "허용되지 않는 URL 스킴: " + info.ZipUrl); yield break; }
+            if (!IsAllowedUrl(info.ZipUrl, overrideActive)) { done(false, "허용되지 않는 URL 스킴: " + info.ZipUrl); yield break; }   // loc-ignore 업데이트 실패 사유(로그 전용)
             if (!string.IsNullOrEmpty(info.Sha256Url) && !IsAllowedUrl(info.Sha256Url, overrideActive))
-            { done(false, "허용되지 않는 URL 스킴: " + info.Sha256Url); yield break; }
+            { done(false, "허용되지 않는 URL 스킴: " + info.Sha256Url); yield break; }   // loc-ignore 업데이트 실패 사유(로그 전용)
 
             string updateDir = UpdatePlan.UpdateDir(appDir);
             string zipPath = UpdatePlan.ZipPath(appDir);
@@ -68,7 +68,7 @@ namespace OpenMascotAI.Intro
                 if (Directory.Exists(updateDir)) Directory.Delete(updateDir, true);
                 Directory.CreateDirectory(updateDir);
             }
-            catch (Exception e) { prepErr = "작업 폴더 준비 실패: " + e.Message; }
+            catch (Exception e) { prepErr = "작업 폴더 준비 실패: " + e.Message; }   // loc-ignore 업데이트 실패 사유(로그 전용)
             if (prepErr != null) { done(false, prepErr); yield break; }
 
             // 디스크 여유 (확인 자체가 실패하면 경고만 하고 진행)
@@ -78,7 +78,7 @@ namespace OpenMascotAI.Intro
                 var drive = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(appDir)));
                 long need = UpdatePlan.RequiredFreeBytes(info.ZipSize);
                 if (info.ZipSize > 0 && drive.AvailableFreeSpace < need)
-                    spaceErr = $"디스크 여유 부족 (필요 {need / 1048576}MB, 남음 {drive.AvailableFreeSpace / 1048576}MB)";
+                    spaceErr = $"디스크 여유 부족 (필요 {need / 1048576}MB, 남음 {drive.AvailableFreeSpace / 1048576}MB)";   // loc-ignore 업데이트 실패 사유(로그 전용)
             }
             catch (Exception e) { DebugLog.Verbose("[Update] 디스크 여유 확인 실패 — 계속: " + e.Message); }
             if (spaceErr != null) { done(false, spaceErr); yield break; }
@@ -104,14 +104,14 @@ namespace OpenMascotAI.Intro
                 if (string.IsNullOrEmpty(expected))
                 {
                     FileDownloadService.SafeDeleteFile(zipPath);   // 수백 MB zip이 "그래도 시작" 뒤에 남지 않게
-                    done(false, "sha256 파일 형식 오류(64자리 hex가 아님) 또는 내려받기 실패"); yield break;
+                    done(false, "sha256 파일 형식 오류(64자리 hex가 아님) 또는 내려받기 실패"); yield break;   // loc-ignore 업데이트 실패 사유(로그 전용)
                 }
                 yield return null;   // 문구가 그려진 뒤 동기 해시
                 string actual = FileDownloadService.ComputeSha256(zipPath);
                 if (!DownloadMath.Sha1Matches(actual, expected))   // 대소문자 무시 동등 비교 — 해시 종류와 무관
                 {
                     FileDownloadService.SafeDeleteFile(zipPath);
-                    done(false, $"SHA-256 불일치 (예상 {expected}, 실제 {actual})"); yield break;
+                    done(false, $"SHA-256 불일치 (예상 {expected}, 실제 {actual})"); yield break;   // loc-ignore 업데이트 실패 사유(로그 전용)
                 }
             }
 
@@ -120,10 +120,10 @@ namespace OpenMascotAI.Intro
             yield return null;
             string extractErr = null;
             try { ExtractSafely(zipPath, stageDir); }
-            catch (Exception e) { extractErr = "압축 해제 실패: " + e.Message; }
+            catch (Exception e) { extractErr = "압축 해제 실패: " + e.Message; }   // loc-ignore 업데이트 실패 사유(로그 전용)
             if (extractErr != null) { done(false, extractErr); yield break; }
             if (!File.Exists(Path.Combine(stageDir, UpdatePlan.ExeName)))
-            { done(false, "zip 루트에 " + UpdatePlan.ExeName + " 가 없음"); yield break; }
+            { done(false, "zip 루트에 " + UpdatePlan.ExeName + " 가 없음"); yield break; }   // loc-ignore 업데이트 실패 사유(로그 전용)
 
             FileDownloadService.SafeDeleteFile(zipPath);
             done(true, null);

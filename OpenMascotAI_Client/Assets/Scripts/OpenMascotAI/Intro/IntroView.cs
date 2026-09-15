@@ -1,5 +1,6 @@
 using System.Collections;
 using OpenMascotAI.Layout;
+using OpenMascotAI.Localization;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -74,7 +75,7 @@ namespace OpenMascotAI.Intro
             statusText.text = message;
             statusText.color = UiTheme.Danger;
             SetDownloadMetaVisible(false);
-            SetRetryLabel(DefaultRetryLabel);
+            SetRetryLabel(Loc.T(DefaultRetryLabel));
             continueButtonLabel.text = continueLabel;
             buttonRow.SetActive(true);
         }
@@ -99,7 +100,7 @@ namespace OpenMascotAI.Intro
             statusText.text = status;
         }
 
-        private const string DefaultRetryLabel = "재시도";
+        private const string DefaultRetryLabel = "재시도";   // loc-key
 
         /// <summary>재시도 버튼 라벨 — 베이크가 라벨 참조를 따로 결선하지 않아(IntroSceneBaker: continueButtonLabel만) 자식 TMP를 찾는다.</summary>
         private void SetRetryLabel(string label)

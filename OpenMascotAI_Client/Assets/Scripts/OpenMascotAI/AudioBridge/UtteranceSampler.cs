@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using OpenMascotAI.Audio;
 using OpenMascotAI.Diagnostics;
+using OpenMascotAI.Localization;
 using OpenMascotAI.Settings;
 using UnityEngine;
 
@@ -23,9 +24,10 @@ namespace OpenMascotAI.AudioBridge
         public const float NoSpeechTimeoutSeconds = 30f;
 
         // 시작 거부 사유 문구 — 카드가 그대로 띄운다. 장치 점유는 시작 전/로드 후 두 번 보므로 상수로 묶는다.
-        const string MicBusyMessage = "마이크가 아직 사용 중입니다 — 잠시 후 다시 시도";
-        const string BusyMessage = "준비 중입니다 — 잠시 후 다시 시도";
-        const string NoSpeechMessage = "30초 동안 발화가 감지되지 않았습니다 — 다시 시도";
+        // 카드에 뜨는 문구라 쓰는 곳에서 Loc.T로 번역한다(예외 메시지도 던질 때 번역해 e.Message가 그대로 보이게).
+        const string MicBusyMessage = "마이크가 아직 사용 중입니다 — 잠시 후 다시 시도";   // loc-key
+        const string BusyMessage = "준비 중입니다 — 잠시 후 다시 시도";   // loc-key
+        const string NoSpeechMessage = "30초 동안 발화가 감지되지 않았습니다 — 다시 시도";   // loc-key
 
         MicrophoneRecord _mic;
         VoicePipeline _pipeline;
@@ -66,7 +68,7 @@ namespace OpenMascotAI.AudioBridge
                 _beginToken++;   // 늦게 도착할 발화 콜백을 폐기 처리한다(세대 토큰 규율)
                 Teardown();
                 DebugLog.Verbose("[Sampler] 무발화 타임아웃 — 녹음 종료");
-                try { cb?.Invoke(NoSpeechMessage); }
+                try { cb?.Invoke(Loc.T(NoSpeechMessage)); }
                 catch (Exception e) { DebugLog.Verbose("[Sampler] 타임아웃 콜백 예외: " + e); }
             }
         }
@@ -96,17 +98,17 @@ namespace OpenMascotAI.AudioBridge
         public async void Begin(string micDevice, Action<float[]> onUtterance, Action<string> onError)
         {
             // 조용한 return은 카드가 "눌렀는데 아무 일도 없음"으로 보인다 — 거부 사유를 항상 알린다.
-            if (_destroyed) { onError?.Invoke("녹음기가 이미 파괴됨"); return; }
-            if (IsRecording || _starting) { onError?.Invoke(BusyMessage); return; }
+            if (_destroyed) { onError?.Invoke(Loc.T("녹음기가 이미 파괴됨")); return; }
+            if (IsRecording || _starting) { onError?.Invoke(Loc.T(BusyMessage)); return; }
             _starting = true;
             int token = ++_beginToken;
             _onUtterance = onUtterance;
             _onError = onError;
             try
             {
-                if (!RuntimeState.IsExistedVad) throw new InvalidOperationException("VAD 모델이 없습니다");
+                if (!RuntimeState.IsExistedVad) throw new InvalidOperationException(Loc.T("VAD 모델이 없습니다"));
                 string device = ResolveDevice(micDevice);
-                if (Microphone.IsRecording(device)) throw new InvalidOperationException(MicBusyMessage);
+                if (Microphone.IsRecording(device)) throw new InvalidOperationException(Loc.T(MicBusyMessage));
                 _mic.SelectedMicDevice = device;
 
                 if (_vad == null)
@@ -121,7 +123,7 @@ namespace OpenMascotAI.AudioBridge
                 _vad.Reset();                       // 재사용 경로: 이전 발화의 RNN 상태를 지운다
 
                 // 로드가 오래 걸리는 사이 메인 마이크가 다시 켜졌을 수 있다 — 장치를 한 번 더 확인한다.
-                if (Microphone.IsRecording(device)) throw new InvalidOperationException(MicBusyMessage);
+                if (Microphone.IsRecording(device)) throw new InvalidOperationException(Loc.T(MicBusyMessage));
 
                 var vad = new StreamingVad(_vad, new VadSettings
                 {

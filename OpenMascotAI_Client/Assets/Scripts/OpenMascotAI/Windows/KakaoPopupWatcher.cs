@@ -114,7 +114,7 @@ namespace OpenMascotAI.Windows
 
             var titleBuf = new StringBuilder(256);
             GetWindowText(hwnd, titleBuf, titleBuf.Capacity);
-            if (titleBuf.ToString() == "카카오톡") return true; // 본체 창 제외
+            if (titleBuf.ToString() == "카카오톡") return true; // loc-ignore 본체 창 제목 매칭 — 본체 창 제외
 
             ((List<IntPtr>)GCHandle.FromIntPtr(lParam).Target).Add(hwnd);
             return true;

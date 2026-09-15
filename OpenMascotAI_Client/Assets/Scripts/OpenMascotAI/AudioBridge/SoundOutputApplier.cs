@@ -17,10 +17,10 @@ namespace OpenMascotAI.AudioBridge
     public static class SoundOutputApplier
     {
         public const string UnsupportedMessage =
-            "이 Windows에서는 출력 장치를 바꿀 수 없어요 — Windows 설정 > 소리 > 볼륨 믹서에서 바꿔 주세요";
+            "이 Windows에서는 출력 장치를 바꿀 수 없어요 — Windows 설정 > 소리 > 볼륨 믹서에서 바꿔 주세요";   // loc-key
 
         public const string ApplyFailedMessage =
-            "출력 장치를 바꾸지 못했어요 — 다시 골라 보거나 Windows 설정 > 소리 > 볼륨 믹서에서 바꿔 주세요";
+            "출력 장치를 바꾸지 못했어요 — 다시 골라 보거나 Windows 설정 > 소리 > 볼륨 믹서에서 바꿔 주세요";   // loc-key
 
         /// <summary>마지막 출력 장치 적용 실패 사유(null = 정상). 탭 안내 문구가 읽는다.</summary>
         public static string LastError { get; private set; }

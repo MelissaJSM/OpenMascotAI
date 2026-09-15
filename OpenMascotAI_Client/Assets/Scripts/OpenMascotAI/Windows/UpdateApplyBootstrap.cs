@@ -30,7 +30,7 @@ namespace OpenMascotAI.Windows
             {
                 stageDir = Directory.GetParent(Application.dataPath)?.FullName;   // 이 exe의 폴더 = stage
                 if (stageDir == null)
-                    AppendQuiet(Path.Combine(".", "bootstrap-fatal.log"), "stageDir null — Application.dataPath 상위 폴더를 못 찾음");
+                    AppendQuiet(Path.Combine(".", "bootstrap-fatal.log"), "stageDir null — Application.dataPath 상위 폴더를 못 찾음");   // loc-ignore 적용기 진단 로그
 
                 if (!UpdateFlowModel.TryParseApplyArgs(args, out appDir, out var pid))
                 {

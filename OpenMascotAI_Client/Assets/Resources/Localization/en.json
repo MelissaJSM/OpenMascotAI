@@ -201,6 +201,11 @@
       "ctx": ""
     },
     {
+      "ko": "30초 동안 발화가 감지되지 않았습니다 — 다시 시도",
+      "en": "No speech detected for 30 seconds - try again",
+      "ctx": ""
+    },
+    {
       "ko": "3D 캐릭터: 폴더의 .vrma와 내장 세트(CharacterPacks/DefaultVrma)를 함께 보여 줍니다(내장 행도 체크로 켜고 끕니다). 표정·모션 만들기는 2D 전용입니다.",
       "en": "3D character: shows the folder's .vrma files together with the built-in set (CharacterPacks/DefaultVrma); built-in rows are also turned on/off with the checkbox. Create expressions/motions is 2D only.",
       "ctx": ""
@@ -243,6 +248,11 @@
     {
       "ko": "VAD 모델을 내려받지 못했습니다. 네트워크 연결을 확인해 주세요.",
       "en": "Couldn't download the VAD model. Check your network connection.",
+      "ctx": ""
+    },
+    {
+      "ko": "VAD 모델이 없습니다",
+      "en": "The VAD model is missing",
       "ctx": ""
     },
     {
@@ -796,6 +806,11 @@
       "ctx": ""
     },
     {
+      "ko": "녹음기가 이미 파괴됨",
+      "en": "The recorder was already destroyed",
+      "ctx": ""
+    },
+    {
       "ko": "높음",
       "en": "High",
       "ctx": ""
@@ -1053,6 +1068,16 @@
     {
       "ko": "마이크 장치",
       "en": "Microphone device",
+      "ctx": ""
+    },
+    {
+      "ko": "마이크가 아직 사용 중입니다 — 잠시 후 다시 시도",
+      "en": "The microphone is still in use - try again in a moment",
+      "ctx": ""
+    },
+    {
+      "ko": "마이크를 시작할 수 없습니다.",
+      "en": "Couldn't start the microphone.",
       "ctx": ""
     },
     {
@@ -1936,6 +1961,11 @@
       "ctx": ""
     },
     {
+      "ko": "음성 인식에 필요한 파일을 준비하고 있습니다…",
+      "en": "Preparing the files needed for speech recognition...",
+      "ctx": ""
+    },
+    {
       "ko": "음성 인식에 필요한 파일을 확인하고 있습니다…",
       "en": "Checking files needed for voice recognition...",
       "ctx": ""
@@ -1948,6 +1978,11 @@
     {
       "ko": "응답이 비어 있음",
       "en": "Empty response",
+      "ctx": ""
+    },
+    {
+      "ko": "이 Windows에서는 출력 장치를 바꿀 수 없어요 — Windows 설정 > 소리 > 볼륨 믹서에서 바꿔 주세요",
+      "en": "The output device can't be changed on this version of Windows - change it in Windows Settings > Sound > Volume mixer",
       "ctx": ""
     },
     {
@@ -2271,6 +2306,11 @@
       "ctx": ""
     },
     {
+      "ko": "준비 중입니다 — 잠시 후 다시 시도",
+      "en": "Getting ready - try again in a moment",
+      "ctx": ""
+    },
+    {
       "ko": "중간",
       "en": "Medium",
       "ctx": ""
@@ -2383,6 +2423,11 @@
     {
       "ko": "출력 장치",
       "en": "Output device",
+      "ctx": ""
+    },
+    {
+      "ko": "출력 장치를 바꾸지 못했어요 — 다시 골라 보거나 Windows 설정 > 소리 > 볼륨 믹서에서 바꿔 주세요",
+      "en": "Couldn't change the output device - pick it again or change it in Windows Settings > Sound > Volume mixer",
       "ctx": ""
     },
     {

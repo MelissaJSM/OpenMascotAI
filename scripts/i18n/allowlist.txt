@@ -1,9 +1,6 @@
 # UI 영어화 허용 목록 — scripts/i18n/i18n_scan.py (스펙 2026-09-15 ui-i18n, 계획 스펙 대비 조정 3)
 # pending <경로>  아직 영어화 전: 감싸기 위반·키 번역 필수 검사 둘 다 제외. 그 파일 작업이 끝나면 줄을 지운다.
 # keep <경로>     의도적 한국어(LLM 전용 문구·입력 매칭 별칭 등): 감싸기 위반만 제외, Loc 키는 번역 필수.
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/AudioBridge/SoundOutputApplier.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/AudioBridge/StreamingSampleMic.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/AudioBridge/UtteranceSampler.cs
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/AutoGen/Live2DAutoSet.cs   # 만들기·지우기 결과 요약 — 매핑 창 진단 카드(1단계 영어화 범위 밖, 스펙 §9)
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/AutoGen/Live2DMotionCatalog.cs   # 파라미터 설명·생성 노트 — 매핑 창 진단 카드(1단계 영어화 범위 밖, 스펙 §9)
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/AutoGen/Live2DParamResolver.cs   # 모델 파라미터 이름 매칭 토큰
@@ -18,9 +15,6 @@ keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/Vrm/Motion/VrmMo
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/Vrm/Motion/VrmaClip.cs   # VRMA 로드 오류(모션 세트 진단으로만 감)
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/Vrm/VrmDriver.cs   # 표정 키 진단
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/GuideViewer.Sections.cs   # 내장 가이드 본문 폴백(스펙 §2 가이드 문서 범위 밖)
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Intro/IntroFlowController.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Intro/IntroView.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Intro/UpdateChecker.cs
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Jarvis/Tools/AppAliases.cs   # 앱 이름 입력 매칭 별칭
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Jarvis/Tools/AppTools.cs   # 자비스 도구 결과·오류 문구(LLM 전용)
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Jarvis/Tools/BrowserTools.cs   # 자비스 도구 결과·오류 문구(LLM 전용)
@@ -56,10 +50,6 @@ pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Server/ServerClient.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Server/ServerStatus.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Server/SettingController.ServerTab.cs
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Settings/TransparentWindowRules.cs   # 빌드 가드·기동 자가 점검 진단(개발자용 로그·측정 결과)
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Windows/AppAudioEndpoint.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Windows/KakaoPopupWatcher.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Windows/NotificationManager.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Windows/UpdateApplyBootstrap.cs
 pending OpenMascotAI_Server/Core/ai/providers/openai_compat.py
 pending OpenMascotAI_Server/Core/hardware/gpu_roles.py
 pending OpenMascotAI_Server/Core/manager/app.py

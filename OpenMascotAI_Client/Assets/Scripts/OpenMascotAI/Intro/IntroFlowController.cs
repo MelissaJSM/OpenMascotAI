@@ -9,6 +9,7 @@ using UnityEngine.Networking;
 using UnityEngine.SceneManagement;
 using S = OpenMascotAI.Settings.SettingsService;
 using OpenMascotAI.Diagnostics;
+using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.Intro
 {
@@ -280,7 +281,7 @@ namespace OpenMascotAI.Intro
             }
 
             FileDownloadService.SafeDeleteFile(fullPath); // 손상 파일 정리 후 재다운로드
-            view.ShowDownload("VAD 모델 내려받는 중", "음성 인식에 필요한 파일을 준비하고 있습니다…");
+            view.ShowDownload(Loc.T("VAD 모델 내려받는 중"), Loc.T("음성 인식에 필요한 파일을 준비하고 있습니다…"));
 
             var handle = new FileDownloadService.Handle();
             yield return StartCoroutine(FileDownloadService.Download(
