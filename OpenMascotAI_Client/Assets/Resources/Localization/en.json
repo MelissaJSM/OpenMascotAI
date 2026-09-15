@@ -216,6 +216,11 @@
       "ctx": ""
     },
     {
+      "ko": "API 실패: {0} {1}",
+      "en": "API error: {0} {1}",
+      "ctx": ""
+    },
+    {
       "ko": "GitHub에서 최신 릴리스를 조회합니다",
       "en": "Checks GitHub for the latest release",
       "ctx": ""
@@ -857,7 +862,7 @@
     },
     {
       "ko": "녹음기가 이미 파괴됨",
-      "en": "The recorder was already destroyed",
+      "en": "The recorder is no longer available",
       "ctx": ""
     },
     {
@@ -2246,6 +2251,11 @@
       "ctx": ""
     },
     {
+      "ko": "응답 해석 실패: {0}",
+      "en": "Couldn't parse the response: {0}",
+      "ctx": ""
+    },
+    {
       "ko": "응답이 비어 있음",
       "en": "Empty response",
       "ctx": ""
@@ -2467,7 +2477,7 @@
     },
     {
       "ko": "재시작중..",
-      "en": "Restarting..",
+      "en": "Restarting...",
       "ctx": ""
     },
     {
@@ -2597,7 +2607,7 @@
     },
     {
       "ko": "조회중..",
-      "en": "Looking up..",
+      "en": "Looking up...",
       "ctx": ""
     },
     {
@@ -3156,6 +3166,11 @@
       "ctx": ""
     },
     {
+      "ko": "허용되지 않는 URL 스킴: {0}",
+      "en": "URL scheme not allowed: {0}",
+      "ctx": ""
+    },
+    {
       "ko": "헤헤, 멜리사님의 가르침 입력 완료! 저 좀 똑똑해졌죠?",
       "en": "Hehe, your lesson is saved, Melissa! I got a bit smarter, right?",
       "ctx": ""
@@ -3187,7 +3202,7 @@
     },
     {
       "ko": "호출 키워드 파일을 못 찾겠거나 망가졌어요. 저 부르셨어요?",
-      "en": "The wake keyword file is missing or broken. Did you call me?",
+      "en": "The wake word file is missing or broken. Did you call me?",
       "ctx": ""
     },
     {

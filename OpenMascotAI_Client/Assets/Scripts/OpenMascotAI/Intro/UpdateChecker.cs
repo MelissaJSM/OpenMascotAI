@@ -3,6 +3,7 @@ using System.Collections;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
+using OpenMascotAI.Localization;
 using OpenMascotAI.Server;
 using OpenMascotAI.Windows;
 using UnityEngine;
@@ -38,14 +39,14 @@ namespace OpenMascotAI.Intro
         /// overrideActive: feedUrlOverride 사용 중(https 강제 해제).</summary>
         public static IEnumerator FetchLatest(string apiUrl, bool overrideActive, Action<ReleaseInfo, string> done)
         {
-            if (!IsAllowedUrl(apiUrl, overrideActive)) { done(null, "허용되지 않는 URL 스킴: " + apiUrl); yield break; }   // loc-ignore 업데이트 실패 사유(로그 전용)
+            if (!IsAllowedUrl(apiUrl, overrideActive)) { done(null, Loc.F("허용되지 않는 URL 스킴: {0}", apiUrl)); yield break; }
             using var req = UnityWebRequest.Get(apiUrl);
             req.timeout = ApiTimeoutSec;
             req.SetRequestHeader("Accept", "application/vnd.github+json");
             req.SetRequestHeader("User-Agent", "OpenMascotAI/" + Application.version);
             yield return req.SendWebRequest();
-            if (req.result != UnityWebRequest.Result.Success) { done(null, $"API 실패: {req.responseCode} {req.error}"); yield break; }   // loc-ignore 업데이트 실패 사유(로그 전용)
-            if (!ReleaseFeed.TryParse(req.downloadHandler.text, out var info, out var err)) { done(null, "응답 해석 실패: " + err); yield break; }   // loc-ignore 업데이트 실패 사유(로그 전용)
+            if (req.result != UnityWebRequest.Result.Success) { done(null, Loc.F("API 실패: {0} {1}", req.responseCode, req.error)); yield break; }
+            if (!ReleaseFeed.TryParse(req.downloadHandler.text, out var info, out var err)) { done(null, Loc.F("응답 해석 실패: {0}", err)); yield break; }
             done(info, null);
         }
 

@@ -260,7 +260,8 @@ namespace OpenMascotAI.Server
         }
 
         /// <summary>
-        /// 미리 정의된 상태별 정보 목록입니다. message는 원문(키) — 표시할 때 Loc.T(message)로 번역한다(정적 초기화라 여기서 번역하면 원문으로 굳는다).
+        /// 미리 정의된 상태별 정보 목록입니다(현재 어디서도 읽지 않는 죽은 코드). message는 원문(키)으로 남겨둔다 —
+        /// 나중에 표시할 일이 생기면 Loc.T(message)로 번역한다(정적 초기화라 여기서 번역하면 원문으로 굳는다).
         /// </summary>
         public static List<MysqlStatusInfo> statusInfos = new List<MysqlStatusInfo>
         {
