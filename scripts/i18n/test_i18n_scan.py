@@ -169,3 +169,47 @@ def test_py_violations_skip_logs_docstrings_markers():
     r = s.scan_python("p.py", src, check_violations=True)
     assert r.keys == {s.Key("오류 발생")}
     assert [(f.line, f.detail) for f in r.violations] == [(12, "DB 파일을 열 수 없습니다: {…}")]
+
+
+# ── 평가 ────────────────────────────────────────────────────────────────────
+def _rs(files, violations=None, code_paths=()):
+    return s.RepoScan(files=files, violations=violations or {}, errors=[], code_paths=set(code_paths))
+
+
+def test_evaluate_pending_excludes_required_keys_but_not_known():
+    rs = _rs({"a.cs": {"client": {s.Key("설정")}}, "b.cs": {"client": {s.Key("저장")}}})
+    tables = {"client": {s.Key("저장"): "Save", s.Key("옛날"): "Old"}, "web": {}}
+    rep = s.evaluate(rs, tables, {"a.cs": "pending"})
+    assert rep.missing["client"] == [] and rep.empty["client"] == []
+    assert rep.stale["client"] == [s.Key("옛날")]
+    rep2 = s.evaluate(rs, tables, {})
+    assert rep2.missing["client"] == [s.Key("설정")]
+
+
+def test_evaluate_empty_translation_and_placeholder_mismatch():
+    rs = _rs({"a.cs": {"client": {s.Key("{0}개"), s.Key("빈 값")}}})
+    tables = {"client": {s.Key("{0}개"): "{1} items", s.Key("빈 값"): ""}, "web": {}}
+    rep = s.evaluate(rs, tables, {})
+    assert rep.empty["client"] == [s.Key("빈 값")]
+    assert len(rep.placeholder) == 1
+
+
+def test_evaluate_violations_respect_allowlist_and_flag_stale_entries(tmp_path, monkeypatch):
+    monkeypatch.setattr(s, "ROOT", str(tmp_path))
+    for name in ("a.cs", "b.cs", "c.cs"):
+        (tmp_path / name).write_text("", encoding="utf-8")
+    f = s.Finding("b.cs", 1, "저장")
+    rs = _rs({}, {"a.cs": [s.Finding("a.cs", 1, "설정")], "b.cs": [f]}, code_paths={"a.cs", "b.cs", "c.cs"})
+    rep = s.evaluate(rs, {"client": {}, "web": {}}, {"a.cs": "keep", "c.cs": "pending", "gone.cs": "pending"})
+    assert rep.violations == [f]
+    assert rep.stale_allow == ["c.cs (pending: 위반 없음 — 줄을 지운다)", "gone.cs (파일 없음)"]
+    assert not rep.ok()
+
+
+def test_allowlist_roundtrip(tmp_path):
+    p = tmp_path / "allow.txt"
+    s.save_allowlist({"b.cs": "keep", "a.unity": "pending"}, str(p))
+    assert s.load_allowlist(str(p)) == {"a.unity": "pending", "b.cs": "keep"}
+    p.write_text("maybe a.cs\n", encoding="utf-8")
+    with pytest.raises(ValueError):
+        s.load_allowlist(str(p))

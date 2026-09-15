@@ -705,3 +705,270 @@ def scan_python(path: str, src: str, check_violations: bool) -> FileScan:
             continue
         out.violations.append(Finding(path, node.lineno, _snippet(text)))
     return out
+
+
+# ── 저장소 스캔 ─────────────────────────────────────────────────────────────
+CS_ROOT = os.path.join(CLIENT_ASSETS, "Scripts", "OpenMascotAI")
+CS_EXCLUDE_DIRS = {"Editor", "ThirdParty"}
+UNITY_DIRS = ((os.path.join(CLIENT_ASSETS, "Scenes"), ".unity"), (os.path.join(CLIENT_ASSETS, "Prefabs"), ".prefab"))
+WEB_JS_ROOT = os.path.join(SERVER_DIR, "Ui", "web", "js")
+WEB_HTML = os.path.join(SERVER_DIR, "Ui", "web", "index.html")
+SERVER_PY_ROOTS = (os.path.join(SERVER_DIR, "Core"), os.path.join(SERVER_DIR, "openmascotai.py"))
+# 화면에 그대로 보이는 문자열을 만드는 서버 파일 — 위반 검사 대상(스펙 §6-4). 목록 밖 파일은 ui_str·ui_fields만 추출.
+SERVER_UI_FILES = {
+    "OpenMascotAI_Server/Core/manager/download_jobs.py",
+    "OpenMascotAI_Server/Core/manager/db_service.py",
+    "OpenMascotAI_Server/Core/manager/routes/llm_api.py",
+    "OpenMascotAI_Server/Core/ai/providers/openai_compat.py",
+    "OpenMascotAI_Server/Core/runtime/essential_check.py",
+    "OpenMascotAI_Server/Core/manager/config_service.py",
+    "OpenMascotAI_Server/Core/manager/supervisor.py",
+    "OpenMascotAI_Server/Core/hardware/gpu_roles.py",
+}
+# 서버 파일 → 키가 들어갈 표(기본 web). GPU 용도 이름은 클라 GPU 카드와 웹 모니터링 양쪽에 보인다.
+SERVER_TABLES = {"OpenMascotAI_Server/Core/hardware/gpu_roles.py": ("client", "web")}
+
+
+def _walk(root: str, ext: str, exclude_dirs=frozenset()):
+    if os.path.isfile(root):
+        yield root
+        return
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = sorted(d for d in dirnames if d not in exclude_dirs and d != "__pycache__")
+        for fn in sorted(filenames):
+            if fn.endswith(ext):
+                yield os.path.join(dirpath, fn)
+
+
+@dataclass
+class RepoScan:
+    files: dict[str, dict[str, set[Key]]]     # 경로 → 표 → 키
+    violations: dict[str, list[Finding]]      # 경로 → 위반
+    errors: list[Finding]
+    code_paths: set[str]                      # 위반 검사를 한 파일(cs·js·SERVER_UI_FILES)
+
+
+def scan_repo() -> RepoScan:
+    rs = RepoScan({}, {}, [], set())
+
+    def add(path: str, tables: tuple[str, ...], fs: FileScan, checked: bool) -> None:
+        p = rel(path)
+        for t in tables:
+            if fs.keys:
+                rs.files.setdefault(p, {}).setdefault(t, set()).update(fs.keys)
+        if fs.violations:
+            rs.violations[p] = fs.violations
+        rs.errors.extend(fs.errors)
+        if checked:
+            rs.code_paths.add(p)
+
+    for path in _walk(CS_ROOT, ".cs", CS_EXCLUDE_DIRS):
+        add(path, ("client",), scan_cs(rel(path), _read(path)), True)
+    for root, ext in UNITY_DIRS:
+        for path in _walk(root, ext):
+            keys = {Key(v) for _, v in scan_unity_texts(_read(path)) if has_hangul(v)}
+            add(path, ("client",), FileScan(keys=keys), False)
+    for path in _walk(WEB_JS_ROOT, ".js"):
+        add(path, ("web",), scan_js(rel(path), _read(path)), True)
+    add(WEB_HTML, ("web",), FileScan(keys={Key(v) for _, v in scan_html_texts(_read(WEB_HTML))}), False)
+    for root in SERVER_PY_ROOTS:
+        for path in _walk(root, ".py"):
+            p = rel(path)
+            checked = p in SERVER_UI_FILES
+            add(path, SERVER_TABLES.get(p, ("web",)), scan_python(p, _read(path), checked), checked)
+    return rs
+
+
+# ── 허용 목록 ───────────────────────────────────────────────────────────────
+_ALLOW_HEADER = """\
+# UI 영어화 허용 목록 — scripts/i18n/i18n_scan.py (스펙 2026-09-15 ui-i18n, 계획 스펙 대비 조정 3)
+# pending <경로>  아직 영어화 전: 감싸기 위반·키 번역 필수 검사 둘 다 제외. 그 파일 작업이 끝나면 줄을 지운다.
+# keep <경로>     의도적 한국어(LLM 전용 문구·입력 매칭 별칭 등): 감싸기 위반만 제외, Loc 키는 번역 필수.
+"""
+
+
+def load_allowlist(path: str = ALLOWLIST_PATH) -> dict[str, str]:
+    out: dict[str, str] = {}
+    if not os.path.isfile(path):
+        return out
+    for n, raw in enumerate(_read(path).splitlines(), 1):
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            continue
+        status, _, p = line.partition(" ")
+        if status not in ("pending", "keep") or not p.strip():
+            raise ValueError(f"allowlist {n}행 형식 오류: {raw!r}")
+        out[p.strip()] = status
+    return out
+
+
+def save_allowlist(entries: dict[str, str], path: str = ALLOWLIST_PATH) -> None:
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(_ALLOW_HEADER)
+        for p in sorted(entries):
+            f.write(f"{entries[p]} {p}\n")
+
+
+# ── 평가 ────────────────────────────────────────────────────────────────────
+@dataclass
+class Report:
+    missing: dict[str, list[Key]]     # 표에 없는 필수 키
+    empty: dict[str, list[Key]]       # en이 빈 필수 키
+    stale: dict[str, list[Key]]       # 코드·씬 어디에도 없는 표 항목
+    placeholder: list[str]            # {0} 번호 집합이 원문과 다른 번역
+    violations: list[Finding]         # 허용 목록 밖 감싸기 위반
+    stale_allow: list[str]            # 지워야 할 허용 목록 줄
+    errors: list[Finding]             # 사용 오류(보간·연결·비리터럴 인자)
+
+    def ok(self) -> bool:
+        return not (any(self.missing.values()) or any(self.empty.values()) or any(self.stale.values())
+                    or self.placeholder or self.violations or self.stale_allow or self.errors)
+
+
+def evaluate(rs: RepoScan, tables: dict[str, dict[Key, str]], allow: dict[str, str]) -> Report:
+    required = {t: set() for t in TABLE_PATHS}
+    known = {t: set() for t in TABLE_PATHS}
+    for p, by_table in rs.files.items():
+        for t, keys in by_table.items():
+            known[t] |= keys
+            if allow.get(p) != "pending":
+                required[t] |= keys
+    rep = Report({}, {}, {}, [], [], [], list(rs.errors))
+    for t in TABLE_PATHS:
+        table = tables.get(t, {})
+        rep.missing[t] = sorted(k for k in required[t] if k not in table)
+        rep.empty[t] = sorted(k for k in required[t] if k in table and not table[k])
+        rep.stale[t] = sorted(k for k in table if k not in known[t])
+        for k in sorted(table):
+            if table[k] and placeholders(table[k]) != placeholders(k.ko):
+                rep.placeholder.append(f"{t}: {k.ko!r} → {table[k]!r}")
+    for p in sorted(rs.violations):
+        if p not in allow:
+            rep.violations.extend(rs.violations[p])
+    for p in sorted(allow):
+        if not os.path.exists(os.path.join(ROOT, p)):
+            rep.stale_allow.append(f"{p} (파일 없음)")
+        elif p in rs.code_paths and p not in rs.violations:
+            rep.stale_allow.append(f"{p} ({allow[p]}: 위반 없음 — 줄을 지운다)")
+    return rep
+
+
+def _print_list(title: str, items, limit: int = 60) -> None:
+    items = list(items)
+    if not items:
+        return
+    print(f"■ {title} ({len(items)})")
+    for it in items[:limit]:
+        print(f"  {it}")
+    if len(items) > limit:
+        print(f"  … 외 {len(items) - limit}")
+
+
+def main(argv=None) -> int:
+    import argparse
+    ap = argparse.ArgumentParser(description="UI 영어화 추출·검사 (스펙 2026-09-15 ui-i18n §7)")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("report", help="누락·잔여·위반 요약(문제가 있으면 종료 코드 1)")
+    sub.add_parser("sync", help="필수 키(pending 밖)를 en 빈 값으로 넣고 코드·씬에 없는 항목을 지운다")
+    m = sub.add_parser("missing", help="번역이 필요한 키를 JSON 배열로 출력(fill 입력 형식)")
+    m.add_argument("table", choices=sorted(TABLE_PATHS))
+    m.add_argument("--path", help="이 경로 접두어에서 나온 키만(pending 파일 포함)")
+    fl = sub.add_parser("fill", help="번역 JSON으로 en을 채운다(없는 항목은 추가): {원문: 번역} 또는 [{ko, ctx, en}]")
+    fl.add_argument("table", choices=sorted(TABLE_PATHS))
+    fl.add_argument("json_file")
+    v = sub.add_parser("violations", help="경로 접두어의 감싸기 위반(허용 목록 무시)")
+    v.add_argument("prefix")
+    sub.add_parser("allowlist-init", help="현재 위반 파일·씬·프리팹·index.html을 pending으로 기록(허용 목록이 비었을 때만)")
+    args = ap.parse_args(argv)
+
+    rs = scan_repo()
+    allow = load_allowlist()
+    tables = {t: load_table(p) for t, p in TABLE_PATHS.items()}
+
+    if args.cmd == "report":
+        rep = evaluate(rs, tables, allow)
+        for t in TABLE_PATHS:
+            _print_list(f"{t}: 표에 없는 필수 키 → sync 후 fill", rep.missing[t])
+            _print_list(f"{t}: 번역이 빈 필수 키 → fill", rep.empty[t])
+            _print_list(f"{t}: 코드에 없는 표 항목 → sync", rep.stale[t])
+        _print_list("자리표시자 불일치", rep.placeholder)
+        _print_list("감싸기 위반(허용 목록 밖)", rep.violations)
+        _print_list("허용 목록 정리", rep.stale_allow)
+        _print_list("사용 오류", rep.errors)
+        pending = sorted(p for p, st in allow.items() if st == "pending")
+        print(f"pending {len(pending)}개 · keep {len(allow) - len(pending)}개")
+        print("OK" if rep.ok() else "문제 있음")
+        return 0 if rep.ok() else 1
+
+    def known_keys(t: str, prefix: str = "") -> set[Key]:
+        return {k for p, by in rs.files.items() if p.startswith(prefix) for k in by.get(t, ())}
+
+    if args.cmd == "sync":
+        rep = evaluate(rs, tables, allow)
+        for t, path in TABLE_PATHS.items():
+            table = tables[t]
+            for k in rep.missing[t]:
+                table[k] = ""
+            for k in rep.stale[t]:
+                del table[k]
+            save_table(path, table)
+            print(f"{t}: +{len(rep.missing[t])} −{len(rep.stale[t])} → {len(table)}개")
+        return 0
+
+    if args.cmd == "missing":
+        t = args.table
+        if args.path:
+            keys = known_keys(t, args.path)
+        else:
+            rep = evaluate(rs, tables, allow)
+            keys = set(rep.missing[t]) | set(rep.empty[t])
+        todo = sorted(k for k in keys if not tables[t].get(k))
+        print(json.dumps([{"ko": k.ko, "ctx": k.ctx, "en": ""} for k in todo], ensure_ascii=False, indent=2))
+        return 0
+
+    if args.cmd == "fill":
+        t = args.table
+        data = json.loads(_read(args.json_file))
+        items = [(Key(ko), en) for ko, en in data.items()] if isinstance(data, dict) \
+            else [(Key(e["ko"], e.get("ctx") or ""), e.get("en") or "") for e in data]
+        known = known_keys(t)
+        problems = []
+        for key, en in items:
+            if key not in known:
+                problems.append(f"코드·씬에 없는 키(원문·ctx 확인): {key}")
+            elif en and placeholders(en) != placeholders(key.ko):
+                problems.append(f"자리표시자 불일치: {key.ko!r} → {en!r}")
+        if problems:
+            _print_list("채우지 않음", problems, limit=200)
+            return 1
+        for key, en in items:
+            if en:
+                tables[t][key] = en
+        save_table(TABLE_PATHS[t], tables[t])
+        print(f"{t}: {sum(1 for _, en in items if en)}개 채움")
+        return 0
+
+    if args.cmd == "violations":
+        found = [f for p in sorted(rs.violations) if p.startswith(args.prefix) for f in rs.violations[p]]
+        _print_list("감싸기 위반", found, limit=10_000)
+        return 0
+
+    if args.cmd == "allowlist-init":
+        if allow:
+            print("허용 목록이 이미 있다 — 손으로 고친다")
+            return 1
+        entries = {p: "pending" for p in rs.violations}
+        for p, by in rs.files.items():
+            if p.endswith((".unity", ".prefab", ".html")) and by:
+                entries[p] = "pending"
+        save_allowlist(entries)
+        for t, path in TABLE_PATHS.items():
+            if not os.path.isfile(path):
+                save_table(path, {})
+        print(f"pending {len(entries)}개 기록")
+        return 0
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
