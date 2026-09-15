@@ -15,7 +15,8 @@ def build_router(ctx: ManagerContext) -> APIRouter:
 
     @router.get("/api/ui-language")
     async def get_ui_language():
-        return {"language": await asyncio.to_thread(ui_prefs.get_language)}
+        # 저장값이 없을 때 기존 설치는 "ko"로 답한다 — 브라우저 언어가 영어라고 쓰던 패널이 영어로 바뀌면 안 된다(스펙 §9).
+        return {"language": await asyncio.to_thread(ui_prefs.effective_language)}
 
     @router.put("/api/ui-language")
     async def put_ui_language(data: dict):

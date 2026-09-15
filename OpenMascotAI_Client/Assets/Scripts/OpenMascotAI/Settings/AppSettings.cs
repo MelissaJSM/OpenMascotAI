@@ -252,7 +252,7 @@ namespace OpenMascotAI.Settings
     [Serializable]
     public class AppSettings
     {
-        public const int CurrentVersion = 4;
+        public const int CurrentVersion = 5;
         /// <summary>v2 이하 저장 위치(구 세계 z=-2000·루트 스케일 1000) → v3 미터 배율. Layout.CameraRig.LegacyPositionScale과 같은 값(0.001).</summary>
         public const float V2PositionScale = 0.001f;
         public int version = CurrentVersion;
@@ -319,11 +319,12 @@ namespace OpenMascotAI.Settings
                && characters.states.RemoveAll(s => string.Equals(s.id, id, StringComparison.OrdinalIgnoreCase)) > 0;
 
         /// <summary>구 스키마 승격(멱등). v1: character.scaleFactor/pos* → characters.states["Lucia"]. v2: 저장 위치 ×0.001(미터).
-        /// v3: 리얼톡 해상도 Low·Medium → High(한 번).</summary>
+        /// v3: 리얼톡 해상도 Low·Medium → High(한 번). v4: 미정 UI 언어 → 한국어(기존 설치 유지).</summary>
         public void UpgradeSchema()
         {
             if (characters == null) characters = new CharactersSettings();
             if (desktop == null) desktop = new DesktopSettings();
+            if (misc == null) misc = new MiscSettings();
             if (version < 2)
             {
 #pragma warning disable 618   // v1 필드 읽기/비우기는 이 승격 경로의 존재 이유다
@@ -356,6 +357,15 @@ namespace OpenMascotAI.Settings
                 if (desktop.realTalkPixel == "Low" || desktop.realTalkPixel == "Medium")
                     desktop.realTalkPixel = "High";
                 version = 4;
+            }
+            if (version < 5)
+            {
+                // UI 언어(스펙 2026-09-15 ui-i18n §4-3·§9): 구 파일이 있다 = 이미 쓰던 설치본 —
+                // 지금까지 한국어로 써 왔으니 OS 언어가 영어라도 한국어를 유지한다.
+                // 미정("")일 때만 채운다(사용자가 이미 고른 값은 존중). 새 설치는 version=CurrentVersion으로
+                // 태어나 이 블록을 타지 않으므로 ""로 남아 OS 언어가 정한다(LocBootstrap.Sync).
+                if (string.IsNullOrEmpty(misc.uiLanguage)) misc.uiLanguage = UiLanguageModel.Korean;
+                version = 5;
             }
         }
 

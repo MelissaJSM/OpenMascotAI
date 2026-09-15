@@ -30,6 +30,18 @@ def get_language() -> str:
     return lang if lang in LANGUAGES else ""
 
 
+def effective_language() -> str:
+    """화면에 적용할 언어. 저장값이 있으면 그것, 없으면 기존 설치는 "ko"·새 설치는 ""(브라우저 언어가 정한다).
+
+    기존 설치 판정 = DB 파일이 이미 있다(스펙 2026-09-15 ui-i18n §9). 지금까지 한국어 패널을 써 온 설치본이
+    업데이트만으로 영어로 바뀌면 안 되고, 진짜 첫 설치에서만 브라우저 언어가 정하게 한다.
+    """
+    lang = get_language()
+    if lang:
+        return lang
+    return "ko" if os.path.exists(server_config.DB_PATH) else ""
+
+
 def set_language(lang: str) -> None:
     """원자적 교체(임시 파일 → os.replace). 알 수 없는 값은 ValueError."""
     if lang not in LANGUAGES:

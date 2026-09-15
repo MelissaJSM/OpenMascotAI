@@ -26,6 +26,31 @@ def test_set_language_rejects_unknown():
         ui_prefs.set_language("ja")
 
 
+def _make_db_file():
+    """기존 설치 흉내 — DB 파일만 만든다(스키마는 판정에 쓰이지 않는다)."""
+    os.makedirs(os.path.dirname(server_config.DB_PATH), exist_ok=True)
+    with open(server_config.DB_PATH, "wb"):
+        pass
+
+
+def test_effective_language_empty_on_first_install():
+    # DB도 prefs도 없다 = 진짜 첫 설치 → 브라우저 언어가 정한다(스펙 §9).
+    assert not os.path.exists(server_config.DB_PATH)
+    assert ui_prefs.effective_language() == ""
+
+
+def test_effective_language_korean_when_db_exists_without_prefs():
+    _make_db_file()
+    assert ui_prefs.get_language() == ""        # 저장값은 그대로 미정
+    assert ui_prefs.effective_language() == "ko"
+
+
+def test_effective_language_explicit_choice_wins():
+    _make_db_file()
+    ui_prefs.set_language("en")
+    assert ui_prefs.effective_language() == "en"
+
+
 def test_corrupt_or_unknown_file_reads_empty():
     os.makedirs(os.path.dirname(ui_prefs.prefs_path()), exist_ok=True)
     with open(ui_prefs.prefs_path(), "w", encoding="utf-8") as f:

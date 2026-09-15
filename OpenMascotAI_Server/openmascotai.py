@@ -32,10 +32,13 @@ WINDOW_TITLE_EN = "OpenMascotAI — Control Panel"
 
 
 def window_title() -> str:
-    """관리 패널 창 제목 — 웹 UI 언어(data/ui_prefs.json)가 영어면 영어(스펙 2026-09-15 ui-i18n §5-2). 미정·읽기 실패는 한국어."""
+    """관리 패널 창 제목 — 웹 UI 언어(data/ui_prefs.json)가 영어면 영어(스펙 2026-09-15 ui-i18n §5-2). 미정·읽기 실패는 한국어.
+
+    패널과 같은 유효 언어(effective_language)를 쓴다 — 기존 설치는 저장값이 없어도 한국어다(스펙 §9).
+    """
     try:
         from Core.runtime import ui_prefs
-        return WINDOW_TITLE_EN if ui_prefs.get_language() == "en" else WINDOW_TITLE
+        return WINDOW_TITLE_EN if ui_prefs.effective_language() == "en" else WINDOW_TITLE
     except Exception:
         return WINDOW_TITLE
 

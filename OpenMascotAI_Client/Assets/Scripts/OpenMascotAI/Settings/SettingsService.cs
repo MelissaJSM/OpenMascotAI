@@ -122,10 +122,14 @@ namespace OpenMascotAI.Settings
             if (cur.jarvis != null && draft.jarvis != null) draft.jarvis.enabled = cur.jarvis.enabled;
         }
 
-        /// <summary>설정 초기화(구 ResetSettings의 DeleteAll 대체) — 기본값 교체 + 저장.</summary>
+        /// <summary>설정 초기화(구 ResetSettings의 DeleteAll 대체) — 기본값 교체 + 저장.
+        /// UI 언어는 이월한다 — 초기화가 화면 언어를 OS 언어로 되돌리면(기본값은 미정 "") 지금 읽고 있는 화면이
+        /// 통째로 바뀌어 초기화를 되돌릴 방법조차 못 읽게 된다(스펙 2026-09-15 ui-i18n §9).</summary>
         public static void ResetToDefaults()
         {
+            string uiLanguage = Current != null && Current.misc != null ? Current.misc.uiLanguage : null;
             Current = new AppSettings();
+            if (!string.IsNullOrEmpty(uiLanguage)) Current.misc.uiLanguage = uiLanguage;
             Draft = null;
             Save();
         }

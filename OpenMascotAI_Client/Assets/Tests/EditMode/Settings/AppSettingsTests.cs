@@ -41,7 +41,7 @@ namespace OpenMascotAI.Settings.Tests
             Assert.AreEqual(0, s.windows.Count);
             Assert.IsTrue(!s.misc.statusDockLeft);
             Assert.AreEqual(0, s.misc.alertNotification);
-            Assert.AreEqual(4, s.version);
+            Assert.AreEqual(5, s.version);
         }
 
         [Test]
@@ -59,10 +59,10 @@ namespace OpenMascotAI.Settings.Tests
             var low = JsonUtility.FromJson<AppSettings>("{\"version\":3,\"desktop\":{\"realTalkPixel\":\"Low\"}}");
             low.UpgradeSchema();
             Assert.AreEqual("High", low.desktop.realTalkPixel);
-            Assert.AreEqual(4, low.version);
+            Assert.AreEqual(5, low.version);
             low.UpgradeSchema();                                   // 멱등 — 두 번 돌아도 값·버전이 그대로다
             Assert.AreEqual("High", low.desktop.realTalkPixel);
-            Assert.AreEqual(4, low.version);
+            Assert.AreEqual(5, low.version);
 
             var medium = JsonUtility.FromJson<AppSettings>("{\"version\":3,\"desktop\":{\"realTalkPixel\":\"Medium\"}}");
             medium.UpgradeSchema();
@@ -79,6 +79,40 @@ namespace OpenMascotAI.Settings.Tests
             var s = JsonUtility.FromJson<AppSettings>("{\"version\":4,\"desktop\":{\"realTalkPixel\":\"Low\"}}");
             s.UpgradeSchema();
             Assert.AreEqual("Low", s.desktop.realTalkPixel);   // 이미 v4 — 사용자가 다시 내린 값은 존중
+        }
+
+        [Test]
+        public void UpgradeSchema_V4ToV5_FillsEmptyUiLanguageWithKorean_Once()
+        {
+            // 스펙 2026-09-15 ui-i18n §9: 구 파일이 있다 = 기존 설치 — OS 언어와 무관하게 한국어를 유지한다.
+            var s = JsonUtility.FromJson<AppSettings>("{\"version\":4}");
+            s.UpgradeSchema();
+            Assert.AreEqual("ko", s.misc.uiLanguage);
+            Assert.AreEqual(5, s.version);
+            s.misc.uiLanguage = "en";
+            s.UpgradeSchema();                                 // 멱등 — 이미 v5면 사용자가 고른 값을 덮지 않는다
+            Assert.AreEqual("en", s.misc.uiLanguage);
+            Assert.AreEqual(5, s.version);
+        }
+
+        [Test]
+        public void UpgradeSchema_V4ToV5_KeepsExplicitUiLanguage()
+        {
+            var s = JsonUtility.FromJson<AppSettings>("{\"version\":4,\"misc\":{\"uiLanguage\":\"en\"}}");
+            s.UpgradeSchema();
+            Assert.AreEqual("en", s.misc.uiLanguage);          // 이미 고른 값이 있으면 그대로
+            Assert.AreEqual(5, s.version);
+        }
+
+        [Test]
+        public void Defaults_LeaveUiLanguageUndecided_SoOsDecides()
+        {
+            // 새 설치는 version=CurrentVersion으로 태어나 v5 채우기를 타지 않는다 — ""로 남아 LocBootstrap이 OS 언어로 정한다.
+            var s = new AppSettings();
+            Assert.AreEqual("", s.misc.uiLanguage);
+            s.UpgradeSchema();
+            Assert.AreEqual("", s.misc.uiLanguage);
+            Assert.AreEqual(AppSettings.CurrentVersion, s.version);
         }
 
         [Test]
