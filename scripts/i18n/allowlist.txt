@@ -4,31 +4,21 @@
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/AudioBridge/SoundOutputApplier.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/AudioBridge/StreamingSampleMic.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/AudioBridge/UtteranceSampler.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/AutoGen/Live2DAutoSet.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/AutoGen/Live2DMotionCatalog.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/AutoGen/Live2DParamResolver.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/AutoGen/Live2DSensitiveRegions.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/CharacterAutoMapper.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/CharacterEmotionImageLoader.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/CharacterEmotionImageStore.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/CharacterHost.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/CharacterLibrary.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/CharacterLoader.Checklist.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/CharacterLoader.Emotion.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/CharacterLoader.Sensitive.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/CharacterLoader.Wire.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/CharacterLoader.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/CharacterManifest.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/CharacterTextureLoader.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/EmotionImageSlots.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/MotionChecklistMigration.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/Ui/CharacterUiModel.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/Vrm/Motion/DefaultVrmaScan.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/Vrm/Motion/VrmMotionSet.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/Vrm/Motion/VrmaClip.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/Vrm/VrmCharacterLoader.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/Vrm/VrmDriver.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/Vrm/VrmSyntheticExpressions.cs
+keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/AutoGen/Live2DAutoSet.cs   # 만들기·지우기 결과 요약(진단 카드 전용)
+keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/AutoGen/Live2DMotionCatalog.cs   # 파라미터 설명·생성 노트(개발 진단)
+keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/AutoGen/Live2DParamResolver.cs   # 모델 파라미터 이름 매칭 토큰
+keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/AutoGen/Live2DSensitiveRegions.cs   # 자동 영역 진단 한 줄
+keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/CharacterAutoMapper.cs   # 파일 이름 매칭 키워드
+keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/CharacterEmotionImageLoader.cs   # 감정 이미지 로드 진단
+keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/CharacterLoader.Checklist.cs   # 체크리스트 변환 진단
+keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/CharacterLoader.Emotion.cs   # 감정 이미지 진단
+keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/CharacterLoader.Sensitive.cs   # 민감 부위·파츠 그룹 보충 진단
+keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/CharacterLoader.Wire.cs   # 파라미터 배선 진단(CharacterHost.SummaryKeys가 매칭)
+keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/CharacterManifest.cs   # 매니페스트 검증 경고·읽기 오류(진단·로그)
+keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/Vrm/Motion/DefaultVrmaScan.cs   # 기본 모션 스캔 진단
+keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/Vrm/Motion/VrmMotionSet.cs   # 모션 세트 로드 진단
+keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/Vrm/Motion/VrmaClip.cs   # VRMA 로드 오류(모션 세트 진단으로만 감)
+keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/Vrm/VrmDriver.cs   # 표정 키 진단
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/CharacterUi/CharacterCardController.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/CharacterUi/CharacterMappingController.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/CharacterUi/EmotionImageCardController.cs

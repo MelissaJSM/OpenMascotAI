@@ -8,7 +8,8 @@
         "VRM10",
         "UniGLTF",
         "UniGLTF.Utils",
-        "UniHumanoid"
+        "UniHumanoid",
+        "OpenMascotAI.Localization"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

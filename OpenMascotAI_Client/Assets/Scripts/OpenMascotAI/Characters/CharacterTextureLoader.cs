@@ -1,4 +1,5 @@
 using UnityEngine;
+using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.Characters
 {
@@ -8,9 +9,9 @@ namespace OpenMascotAI.Characters
         public static Texture2D Load(byte[] png, TextureQuality quality, out string diagnostics)
         {
             diagnostics = "";
-            if (png == null || png.Length == 0) { diagnostics = "텍스처 데이터 없음"; return null; }
+            if (png == null || png.Length == 0) { diagnostics = Loc.T("텍스처 데이터 없음"); return null; }
             var tex = new Texture2D(2, 2, TextureFormat.RGBA32, true);
-            if (!tex.LoadImage(png, false)) { Object.DestroyImmediate(tex); diagnostics = "PNG 디코드 실패"; return null; }
+            if (!tex.LoadImage(png, false)) { Object.DestroyImmediate(tex); diagnostics = Loc.T("PNG 디코드 실패"); return null; }
             int srcW = tex.width, srcH = tex.height;
 
             // 알파 팽창은 반드시 축소·압축 전에 — 필터링(Blit 축소·밉 생성·BC3 압축) 전에 투명 텍셀의
@@ -37,9 +38,9 @@ namespace OpenMascotAI.Characters
             tex.anisoLevel = 4;
             tex.Apply(quality != TextureQuality.CompressedBC3, true);    // 밉맵 갱신(압축본은 Compress가 이미 처리) + CPU 사본 해제
             diagnostics = $"{srcW}x{srcH} → {tex.width}x{tex.height} {tex.format} ({quality}) ≈{EstimateBytes(tex) / (1024 * 1024)}MB";
-            if (dilated > 0) diagnostics += $" 알파팽창 {dilated}px {sw.ElapsedMilliseconds}ms";
+            if (dilated > 0) diagnostics += $" 알파팽창 {dilated}px {sw.ElapsedMilliseconds}ms";   // loc-ignore
             if (compressed && tex.format != TextureFormat.DXT5 && tex.format != TextureFormat.DXT1)
-                diagnostics += " (BC3 미적용: 치수가 4의 배수가 아니거나 압축 불가)";
+                diagnostics += " (BC3 미적용: 치수가 4의 배수가 아니거나 압축 불가)";   // loc-ignore
             return tex;
         }
 

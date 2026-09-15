@@ -72,7 +72,7 @@ namespace OpenMascotAI.Characters
 
             m.schemaVersion = CharacterManifest.CurrentSchemaVersion;
             var policyName = policy.ToString().ToLowerInvariant();   // 원문(motionSource)이 아니라 해석된 정책을 남긴다
-            return $"모션 출처({policyName}) → 체크리스트로 변환(대기 {idle}·터치 {touch}·반응 {react}·그룹 {groups}·내장 끔 {disabled})";
+            return $"모션 출처({policyName}) → 체크리스트로 변환(대기 {idle}·터치 {touch}·반응 {react}·그룹 {groups}·내장 끔 {disabled})";   // loc-ignore
         }
 
         /// <summary>목록에 원작자 파일이 하나라도 있는가 — 빈 항목은 근거가 못 된다(3D는 isAuthor가 항상 참이라 "비지 않은 항목이 있는가").</summary>

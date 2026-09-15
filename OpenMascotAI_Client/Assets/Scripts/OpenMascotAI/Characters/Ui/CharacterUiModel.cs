@@ -3,21 +3,22 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using UnityEngine;
+using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.Characters.Ui
 {
     /// <summary>설정창 캐릭터 블록·매핑 창의 순수 로직(스펙 §6.2). Unity 위젯과 무관 — EditMode 테스트 대상.</summary>
     public static class CharacterUiModel
     {
-        public const string NoCharacterLabel = "(캐릭터 없음)";
-        public const string NoneLabel = "없음";
-        public const string LoadingLabel = "불러오는 중…";
-        public const string NoDiagnosticsLabel = "(진단 없음)";
+        public static string NoCharacterLabel => Loc.T("(캐릭터 없음)");
+        public static string NoneLabel => Loc.T("없음");
+        public static string LoadingLabel => Loc.T("불러오는 중…");
+        public static string NoDiagnosticsLabel => Loc.T("(진단 없음)");
         /// <summary>최근 재빌드 진단 구획 머리말 — 로드 진단과 섞이지 않게 구분한다.</summary>
-        public const string RebuildHeader = "— 최근 재빌드 —";
+        public static string RebuildHeader => Loc.T("— 최근 재빌드 —");
         /// <summary>재빌드는 텍스처·파라미터 배선을 다시 조사하지 않는다는 안내(진단 맨 끝).</summary>
-        public const string DiagnosticsFooter = "(텍스처·파라미터 배선 정보는 캐릭터 재로드 후 갱신됩니다)";
-        public static readonly string[] TextureQualityLabels = { "원본", "압축(BC3)", "축소 4096", "축소 2048" };
+        public static string DiagnosticsFooter => Loc.T("(텍스처·파라미터 배선 정보는 캐릭터 재로드 후 갱신됩니다)");
+        public static readonly string[] TextureQualityLabels = { "원본", "압축(BC3)", "축소 4096", "축소 2048" };   // loc-ignore — 런타임 미사용(표시는 씬 드롭다운 옵션)
 
         // ── 3D 뷰 슬라이더(0..1) ↔ 실제 범위 — 스펙 §4.7: 조명 0.2~2.0, 상하 ±15°, 좌우 ±45° ──
         public const float LightMin = 0.2f, LightMax = 2f;
@@ -60,7 +61,7 @@ namespace OpenMascotAI.Characters.Ui
         // ── VRM 표정 키 옵션(3D 매핑 창): 프리셋(감정 6개, 표시 순서 고정·한글 힌트) → 커스텀(이름 순). blink/aa 등 절차 키는 제외.
         static readonly (string key, string label)[] VrmPresetOrder =
         {
-            ("happy", "happy (기쁨)"), ("angry", "angry (화남)"), ("sad", "sad (슬픔)"), ("relaxed", "relaxed (편안)"), ("surprised", "surprised (놀람)"), ("neutral", "neutral (무표정)"),
+            ("happy", "happy (기쁨)"), ("angry", "angry (화남)"), ("sad", "sad (슬픔)"), ("relaxed", "relaxed (편안)"), ("surprised", "surprised (놀람)"), ("neutral", "neutral (무표정)"),   // loc-key — 표시할 때 Loc.T
         };
         static readonly HashSet<string> VrmProceduralKeys = new HashSet<string>(StringComparer.Ordinal) { "aa", "ih", "ou", "ee", "oh", "blink", "blinkLeft", "blinkRight", "lookUp", "lookDown", "lookLeft", "lookRight" };
 
@@ -73,7 +74,7 @@ namespace OpenMascotAI.Characters.Ui
             void Add(string key, string label) { if (string.Equals(key, currentKey, StringComparison.Ordinal)) o.SelectedIndex = o.Ids.Count; o.Labels.Add(label); o.Ids.Add(key); }
             if (slot == null || slot == EmotionSlots.Loading || string.Equals(currentKey, OpenMascotAI.Characters.Vrm.VrmSyntheticExpressions.LoadingKey, StringComparison.Ordinal))
                 Add(OpenMascotAI.Characters.Vrm.VrmSyntheticExpressions.LoadingKey, OpenMascotAI.Characters.Vrm.VrmSyntheticExpressions.LoadingLabel);
-            foreach (var (key, label) in VrmPresetOrder) if (keys.Contains(key)) Add(key, label);
+            foreach (var (key, label) in VrmPresetOrder) if (keys.Contains(key)) Add(key, Loc.T(label));
             var presetSet = new HashSet<string>(VrmPresetOrder.Select(p => p.key), StringComparer.Ordinal);
             foreach (var k in keys.Where(k => !presetSet.Contains(k) && !VrmProceduralKeys.Contains(k)).OrderBy(k => k, StringComparer.Ordinal)) Add(k, k);
             return o;
@@ -174,9 +175,9 @@ namespace OpenMascotAI.Characters.Ui
         /// 파일명만 보여주면 "루시아 에러"로 오인한다(2026-08-29 제보) — 캐릭터 표시명과 잠금 힌트를 함께 담는다.</summary>
         public static string ManifestSaveFailedMessage(string displayName)
         {
-            var who = string.IsNullOrEmpty(displayName) ? "캐릭터 설정" : "'" + displayName + "'의 캐릭터 설정";
-            return who + "(" + CharacterManifest.FileName + ")을 저장하지 못했습니다.\n"
-                 + "다른 프로그램(백신·압축 프로그램 등)이 파일을 잠갔을 수 있습니다 — 잠시 후 다시 시도하세요.";
+            return string.IsNullOrEmpty(displayName)
+                ? Loc.F("캐릭터 설정({0})을 저장하지 못했습니다.\n다른 프로그램(백신·압축 프로그램 등)이 파일을 잠갔을 수 있습니다 — 잠시 후 다시 시도하세요.", CharacterManifest.FileName)
+                : Loc.F("'{0}'의 캐릭터 설정({1})을 저장하지 못했습니다.\n다른 프로그램(백신·압축 프로그램 등)이 파일을 잠갔을 수 있습니다 — 잠시 후 다시 시도하세요.", displayName, CharacterManifest.FileName);
         }
 
         // ── 모션 체크리스트(스펙 2026-09-09) ──
@@ -187,7 +188,7 @@ namespace OpenMascotAI.Characters.Ui
             => isBuiltin ? MotionSource.Builtin : AutoGen.Live2DAutoSet.IsOwnFile(file) ? MotionSource.Program : MotionSource.Author;
 
         public static string SourceBadge(MotionSource s)
-            => s == MotionSource.Builtin ? "[내장]" : s == MotionSource.Program ? "[자동 생성]" : "[캐릭터]";   // 사용자 어휘(2026-09-09): 캐릭터 폴더 / 만들기 / 앱 내장
+            => s == MotionSource.Builtin ? Loc.T("[내장]") : s == MotionSource.Program ? Loc.T("[자동 생성]") : Loc.T("[캐릭터]");   // 사용자 어휘(2026-09-09): 캐릭터 폴더 / 만들기 / 앱 내장
 
         /// <summary>목록 종류별 폴더 후보(스펙 §5-2·자동 파츠 그룹 §5-5): 2D는 .motion3.json 중 단계 토큰 파일을 대기/터치/반응에서 빼고(민감 그룹 행에만),
         /// 반응은 이름에 "react"가 든 파일만, 전신 터치는 머리 전용(oma_touch_head_*)을 뺀다.

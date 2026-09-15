@@ -9,6 +9,7 @@ using Live2D.Cubism.Framework.Json;
 using OpenMascotAI.Characters.Motion;
 using OpenMascotAI.Diagnostics;
 using UnityEngine;
+using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.Characters
 {
@@ -23,7 +24,7 @@ namespace OpenMascotAI.Characters
         public const float ReferenceCanvasHeightUnits = 1.414465f; // 2026-08-15 멜리사3 실측 (2026-08-17 ×1000 제거)
 
         /// <summary>ctx.AudioInput이 없을 때 남기는 진단 문구(소비자·테스트가 문자열을 공유한다).</summary>
-        public const string DiagNoAudioSource = "AudioSource 없음 → 립싱크 입력 미부착";
+        public const string DiagNoAudioSource = "AudioSource 없음 → 립싱크 입력 미부착";   // loc-ignore — 진단
 
         // 시선·립싱크·눈깜빡임·호흡이 소유한 파라미터 ID는 Live2DOwnedParameters가 정의한다 — 아래는 기존 공개 이름을 유지하는 위임.
         /// <inheritdoc cref="Live2DOwnedParameters.LookOwnedParameterIds"/>
@@ -48,7 +49,7 @@ namespace OpenMascotAI.Characters
 
         public static bool TryLoadSync(CharacterEntry entry, LoaderContext ctx, out LoadedCharacter result, out string error)
         {
-            if (entry?.Manifest != null && entry.Manifest.Kind == CharacterKind.Vrm) { result = null; error = "VRM 캐릭터는 비동기 로드만 지원합니다."; return false; }
+            if (entry?.Manifest != null && entry.Manifest.Kind == CharacterKind.Vrm) { result = null; error = Loc.T("VRM 캐릭터는 비동기 로드만 지원합니다."); return false; }
             PerfProbe.BeginCharacterLoad(entry?.Id ?? "?");   // 측정 전용(PerfProbe.LastCharacterLoad) — 아래 LoadSteps 단계 경계가 표식을 찍는다
             LoadedCharacter r = null; string e = null;
             var steps = LoadSteps(entry, ctx, (rr, ee) => { r = rr; e = ee; }, blockingIo: true);
@@ -71,19 +72,19 @@ namespace OpenMascotAI.Characters
         /// 어느 쪽이든 moc3·텍스처 파일 읽기는 워커에서 병렬로 먼저 시작된다(BeginPrefetch) — 메인은 검사·디코드만.</summary>
         static IEnumerator LoadSteps(CharacterEntry entry, LoaderContext ctx, Action<LoadedCharacter, string> done, bool blockingIo)
         {
-            if (entry == null || entry.Manifest == null) { done(null, "캐릭터 항목이 비어 있음"); yield break; }
+            if (entry == null || entry.Manifest == null) { done(null, Loc.T("캐릭터 항목이 비어 있음")); yield break; }
             ctx = ctx ?? new LoaderContext();
             var manifest = entry.Manifest;
             var dir = entry.Dir;
             var model3Path = Path.Combine(dir, manifest.model3);
-            if (!File.Exists(model3Path)) { done(null, "model3 없음: " + model3Path); yield break; }
+            if (!File.Exists(model3Path)) { done(null, Loc.F("model3 없음: {0}", model3Path)); yield break; }
 
             var info = Model3Reader.FromFile(model3Path);
-            if (info == null) { done(null, "model3 해석 실패: " + model3Path); yield break; }
+            if (info == null) { done(null, Loc.F("model3 해석 실패: {0}", model3Path)); yield break; }
             var mocPath = Path.Combine(dir, info.Moc);
-            if (string.IsNullOrEmpty(info.Moc) || !File.Exists(mocPath)) { done(null, "moc3 없음: " + info.Moc); yield break; }
+            if (string.IsNullOrEmpty(info.Moc) || !File.Exists(mocPath)) { done(null, Loc.F("moc3 없음: {0}", info.Moc)); yield break; }
             foreach (var t in info.Textures)
-                if (!File.Exists(Path.Combine(dir, t))) { done(null, "텍스처 없음: " + t); yield break; }
+                if (!File.Exists(Path.Combine(dir, t))) { done(null, Loc.F("텍스처 없음: {0}", t)); yield break; }
             PerfProbe.MarkCharacterLoad("manifest");
 
             // moc3·텍스처 파일을 워커에서 병렬로 읽기 시작(메인은 아래서 검사·디코드만). 텍스처 바이트는 LoadImage 직전까지 dict에만 산다.
@@ -94,8 +95,8 @@ namespace OpenMascotAI.Characters
 
             // moc3는 GameObject를 만들기 전에 읽고 검사한다 — ToModel 안에서 실패하면 반쯤 만들어진 모델이 남는다.
             if (!blockingIo) while (!IsPrefetchReady(prefetch, mocFull)) yield return null;
-            if (!TryTakePrefetched(prefetch, mocFull, out var mocBytes, out var mocErr)) { done(null, "moc3 읽기 실패: " + info.Moc + " — " + mocErr); yield break; }
-            if (!HasMocConsistency(mocBytes)) { done(null, "moc3 형식이 손상되었거나 지원 버전보다 높음: " + info.Moc); yield break; }
+            if (!TryTakePrefetched(prefetch, mocFull, out var mocBytes, out var mocErr)) { done(null, Loc.F("moc3 읽기 실패: {0} — {1}", info.Moc, mocErr)); yield break; }
+            if (!HasMocConsistency(mocBytes)) { done(null, Loc.F("moc3 형식이 손상되었거나 지원 버전보다 높음: {0}", info.Moc)); yield break; }
             PerfProbe.MarkCharacterLoad("moc");
 
             var loaded = new LoadedCharacter { Id = entry.Id, Entry = entry };
@@ -107,13 +108,13 @@ namespace OpenMascotAI.Characters
             {
                 var full = SafeFullPath(Path.Combine(dir, t));
                 if (!blockingIo) while (!IsPrefetchReady(prefetch, full)) yield return null;
-                if (!TryTakePrefetched(prefetch, full, out var png, out var readErr)) { loaded.Dispose(); done(null, "텍스처 읽기 실패: " + t + " — " + readErr); yield break; }
+                if (!TryTakePrefetched(prefetch, full, out var png, out var readErr)) { loaded.Dispose(); done(null, Loc.F("텍스처 읽기 실패: {0} — {1}", t, readErr)); yield break; }
                 var tex = CharacterTextureLoader.Load(png, manifest.TextureQuality, out var diag);
-                if (tex == null) { loaded.Dispose(); done(null, "텍스처 디코드 실패: " + t + " (" + diag + ")"); yield break; }
+                if (tex == null) { loaded.Dispose(); done(null, Loc.F("텍스처 디코드 실패: {0} ({1})", t, diag)); yield break; }
                 tex.name = Path.GetFileName(t);
                 textures[full] = tex;
                 loaded.Owned.Add(tex);
-                loaded.Diagnostics.Add("텍스처 " + t + ": " + diag);
+                loaded.Diagnostics.Add("텍스처 " + t + ": " + diag);   // loc-ignore — 진단(CharacterHost.SummaryKeys가 매칭)
                 yield return null;
             }
             PerfProbe.MarkCharacterLoad("textures");
@@ -129,7 +130,7 @@ namespace OpenMascotAI.Characters
                 if (model == null) throw new IOException("ToModel 실패(moc 손상?)");
                 root = model.gameObject;
             }
-            catch (Exception ex) { loaded.Dispose(); done(null, "모델 생성 실패: " + ex.Message); yield break; }
+            catch (Exception ex) { loaded.Dispose(); done(null, Loc.F("모델 생성 실패: {0}", ex.Message)); yield break; }
             PerfProbe.MarkCharacterLoad("model");
 
             loaded.Root = root; loaded.Model = model;
@@ -180,7 +181,7 @@ namespace OpenMascotAI.Characters
                 model.RefreshParameterStore();
                 model.ForceUpdateNow();
             }
-            catch (Exception ex) { loaded.Dispose(); done(null, "배선 실패: " + ex.Message); yield break; }
+            catch (Exception ex) { loaded.Dispose(); done(null, Loc.F("배선 실패: {0}", ex.Message)); yield break; }
 
             PerfProbe.MarkCharacterLoad("normalize");
 
@@ -202,8 +203,8 @@ namespace OpenMascotAI.Characters
             var ids = new List<string>();
             foreach (var d in c.Model.Drawables) if (d != null) ids.Add(d.name);   // 히트 판정(CharacterHitService)이 쓰는 것과 같은 이름
             var (chest, lower) = AutoGen.Live2DAutoSet.SuggestSensitiveDrawables(ids);
-            FillSensitiveGroup(m, Vrm.VrmBoneGroups.Chest, chest, "가슴", diag);
-            FillSensitiveGroup(m, Vrm.VrmBoneGroups.LowerBody, lower, "아래", diag);
+            FillSensitiveGroup(m, Vrm.VrmBoneGroups.Chest, chest, "가슴", diag);   // loc-ignore
+            FillSensitiveGroup(m, Vrm.VrmBoneGroups.LowerBody, lower, "아래", diag);   // loc-ignore
         }
 
         static void FillSensitiveGroup(CharacterManifest m, string token, string[] found, string label, List<string> diag)
@@ -214,7 +215,7 @@ namespace OpenMascotAI.Characters
                 if (g == null || g.name != token) continue;
                 if (m.HasDrawablePrefixes(token)) return;   // 사용자 지정 존중(자동 영역 판정과 같은 단일 출처 — 스펙 2026-09-09 §3-3)
                 g.drawableIdPrefixes = found;
-                diag?.Add(label + " 부위 자동 매핑(이름 휴리스틱): " + string.Join(", ", found) + " — 틀리면 매핑 창에서 수정");
+                diag?.Add(label + " 부위 자동 매핑(이름 휴리스틱): " + string.Join(", ", found) + " — 틀리면 매핑 창에서 수정");   // loc-ignore
                 return;
             }
         }
@@ -230,13 +231,13 @@ namespace OpenMascotAI.Characters
                 var file = m.ExpressionFor(slot);
                 if (string.IsNullOrEmpty(file)) continue;
                 var path = Path.Combine(dir, file);
-                if (!File.Exists(path)) { diag.Add("표정 파일 없음: " + file); continue; }
+                if (!File.Exists(path)) { diag.Add("표정 파일 없음: " + file); continue; }   // loc-ignore
                 // 손상 JSON은 JsonUtility가 null이 아니라 예외를 던진다 — 파일 단위로 격리해야 한 슬롯 결함이
                 // 나머지 슬롯(로드 시엔 캐릭터 전체)을 무너뜨리지 않는다(스펙 §6.4).
                 CubismExp3Json json;
                 try { json = CubismExp3Json.LoadFrom(File.ReadAllText(path)); }
-                catch (Exception e) { diag.Add("표정 파싱 실패: " + file + " (" + e.Message + ")"); continue; }
-                if (json == null) { diag.Add("표정 파싱 실패: " + file); continue; }
+                catch (Exception e) { diag.Add("표정 파싱 실패: " + file + " (" + e.Message + ")"); continue; }   // loc-ignore
+                if (json == null) { diag.Add("표정 파싱 실패: " + file); continue; }   // loc-ignore
                 var data = CubismExpressionData.CreateInstance(json);
                 data.name = file;
                 c.Owned.Add(data);
@@ -255,9 +256,9 @@ namespace OpenMascotAI.Characters
             foreach (var file in m.AllMotionFiles())
             {
                 var path = Path.Combine(dir, file);
-                if (!File.Exists(path)) { diag.Add("모션 파일 없음: " + file); continue; }
+                if (!File.Exists(path)) { diag.Add("모션 파일 없음: " + file); continue; }   // loc-ignore
                 var clip = MotionClipData.FromMotion3Json(File.ReadAllText(path), file);
-                if (clip == null) { diag.Add("모션 파싱 실패: " + file); continue; }
+                if (clip == null) { diag.Add("모션 파싱 실패: " + file); continue; }   // loc-ignore
                 c.Motions[file] = clip;
             }
         }
@@ -350,7 +351,7 @@ namespace OpenMascotAI.Characters
             float units = ci.PixelsPerUnit > 0f ? ci.CanvasHeight / ci.PixelsPerUnit : 0f;
             c.BaseScale = (units > 0f && ReferenceCanvasHeightUnits > 0f) ? ReferenceCanvasHeightUnits / units : 1f;
             c.Root.transform.localScale = new Vector3(c.BaseScale, c.BaseScale, c.BaseScale);   // 구 씬과 동일하게 z도 맞춘다
-            c.Diagnostics.Add($"캔버스 {ci.CanvasWidth}x{ci.CanvasHeight}px, {ci.PixelsPerUnit}px/unit → BaseScale {c.BaseScale:F4}");
+            c.Diagnostics.Add($"캔버스 {ci.CanvasWidth}x{ci.CanvasHeight}px, {ci.PixelsPerUnit}px/unit → BaseScale {c.BaseScale:F4}");   // loc-ignore
         }
     }
 }

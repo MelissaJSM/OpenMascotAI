@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using OpenMascotAI.Settings;
 using OpenMascotAI.Diagnostics;
 using UnityEngine;
+using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.Characters
 {
@@ -78,9 +79,9 @@ namespace OpenMascotAI.Characters
         public bool SwitchToSync(string id, out string error)
         {
             error = "";
-            if (IsLoading) { error = "이미 로드 중"; return false; }
+            if (IsLoading) { error = Loc.T("이미 로드 중"); return false; }
             var entry = Library?.Get(id);
-            if (entry == null) { error = "캐릭터 없음: " + id; return false; }
+            if (entry == null) { error = Loc.F("캐릭터 없음: {0}", id); return false; }
             IsLoading = true;
             try
             {
@@ -94,16 +95,16 @@ namespace OpenMascotAI.Characters
         /// <summary>비동기 교체(설정창). done(success, error).</summary>
         public void SwitchTo(string id, Action<bool, string> done)
         {
-            if (IsLoading) { done?.Invoke(false, "이미 로드 중"); return; }
+            if (IsLoading) { done?.Invoke(false, Loc.T("이미 로드 중")); return; }
             var entry = Library?.Get(id);
-            if (entry == null) { done?.Invoke(false, "캐릭터 없음: " + id); return; }
+            if (entry == null) { done?.Invoke(false, Loc.F("캐릭터 없음: {0}", id)); return; }
             StartCoroutine(SwitchRoutine(entry, done));
         }
 
         /// <summary>현재 캐릭터 재로드(텍스처 품질 변경 등).</summary>
         public void ReloadCurrent(Action<bool, string> done)
         {
-            if (Current == null) { done?.Invoke(false, "현재 캐릭터 없음"); return; }
+            if (Current == null) { done?.Invoke(false, Loc.T("현재 캐릭터 없음")); return; }
             SwitchTo(Current.Id, done);
         }
 
@@ -130,8 +131,8 @@ namespace OpenMascotAI.Characters
         /// </summary>
         public void ImportAsync(string model3Path, Action<int, int> progress, Action<ImportResult> done)
         {
-            if (IsLoading) { done?.Invoke(ImportResult.Fail("이미 로드 중")); return; }
-            if (Library == null) { done?.Invoke(ImportResult.Fail("캐릭터 라이브러리가 준비되지 않았습니다.")); return; }
+            if (IsLoading) { done?.Invoke(ImportResult.Fail(Loc.T("이미 로드 중"))); return; }
+            if (Library == null) { done?.Invoke(ImportResult.Fail(Loc.T("캐릭터 라이브러리가 준비되지 않았습니다."))); return; }
             if (!Library.ValidateImport(model3Path, out var plan, out var error)) { done?.Invoke(ImportResult.Fail(error)); return; }
             try
             {
@@ -141,7 +142,7 @@ namespace OpenMascotAI.Characters
             {
                 // StartCoroutine 자체가 실패하면(예: 이 컴포넌트가 비활성 상태) 코루틴 본문은 한 줄도 돌지 않으므로
                 // IsLoading은 아직 false다 — 여기서 풀어줄 잠금이 없다, 실패만 알리면 된다.
-                done?.Invoke(ImportResult.Fail("가져오기 시작 실패: " + e.Message));
+                done?.Invoke(ImportResult.Fail(Loc.F("가져오기 시작 실패: {0}", e.Message)));
             }
         }
 
@@ -169,8 +170,8 @@ namespace OpenMascotAI.Characters
                 // 반쯤 복사된 폴더는 다음 Scan에서 깨진 캐릭터로 보인다 — 반드시 지운다.
                 CharacterLibrary.DeleteQuietly(plan.DestinationDir);
                 IsLoading = false;
-                var msg = task.Exception != null ? task.Exception.GetBaseException().Message : "알 수 없는 오류";
-                done?.Invoke(ImportResult.Fail("가져오기 실패: " + msg));
+                var msg = task.Exception != null ? task.Exception.GetBaseException().Message : Loc.T("알 수 없는 오류");
+                done?.Invoke(ImportResult.Fail(Loc.F("가져오기 실패: {0}", msg)));
                 yield break;
             }
             var r = Library.FinishImport(plan);
@@ -215,7 +216,7 @@ namespace OpenMascotAI.Characters
         }
 
         // 요약에 남길 진단 — 배선이 실제로 붙었는지 한눈에 보이는 줄만 고른다.
-        static readonly string[] SummaryKeys = { "시선 파라미터", "립싱크", "호흡 파라미터", "BaseScale", "텍스처" };
+        static readonly string[] SummaryKeys = { "시선 파라미터", "립싱크", "호흡 파라미터", "BaseScale", "텍스처" };   // loc-ignore — 진단 문구(한국어) 매칭 토큰
 
         /// <summary>진단 전량은 Verbose(디버그 탭), 콘솔에는 핵심 배선 1줄 요약 — 평상시 로그 소음을 줄인다.</summary>
         static void LogAdopt(LoadedCharacter next)

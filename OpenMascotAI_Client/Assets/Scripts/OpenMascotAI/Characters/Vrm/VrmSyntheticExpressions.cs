@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.Characters.Vrm
 {
@@ -13,7 +14,7 @@ namespace OpenMascotAI.Characters.Vrm
     {
         /// <summary>로딩(생각 중) 얼굴 — 눈을 위로(lookUp), 살짝 놀란 눈썹(surprised), 입을 아주 조금 벌림(oh). 2D 생성기의 oma_loading(한쪽 눈썹 위·입 오므림)에 대응.</summary>
         public const string LoadingKey = "oma:loading";
-        public const string LoadingLabel = "로딩 합성 (눈 위로·살짝 놀람, 자동)";
+        public static string LoadingLabel => Loc.T("로딩 합성 (눈 위로·살짝 놀람, 자동)");
         public static readonly (string key, float weight)[] LoadingRecipe =
         {
             ("lookUp", 0.55f), ("surprised", 0.2f), ("oh", 0.1f),

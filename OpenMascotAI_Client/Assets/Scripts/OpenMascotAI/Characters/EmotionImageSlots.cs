@@ -1,4 +1,5 @@
 using System;
+using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.Characters
 {
@@ -11,12 +12,12 @@ namespace OpenMascotAI.Characters
         public const string Idle = "Idle", Happy = "Happy", Sad = "Sad", Angry = "Angry", Loading = "Loading";
         /// <summary>순서 = 내장 폴백 리스트(LogController.emotionSprite, 씬 직렬화 5장) 인덱스.</summary>
         public static readonly string[] All = { Idle, Happy, Sad, Angry, Loading };
-        static readonly string[] Labels = { "평상", "기쁨", "슬픔", "화남", "생각중" };
+        static readonly string[] Labels = { "평상", "기쁨", "슬픔", "화남", "생각중" };   // loc-key — Label()이 Loc.T
 
         /// <summary>내장 스프라이트 리스트 인덱스(All 순서). 정규형만 인정(대소문자 구분), 미지정 -1.</summary>
         public static int BuiltInIndex(string slot) => string.IsNullOrEmpty(slot) ? -1 : Array.IndexOf(All, slot);
         public static bool IsValid(string slot) => BuiltInIndex(slot) >= 0;
-        public static string Label(string slot) { int i = BuiltInIndex(slot); return i < 0 ? (slot ?? "") : Labels[i]; }
+        public static string Label(string slot) { int i = BuiltInIndex(slot); return i < 0 ? (slot ?? "") : Loc.T(Labels[i]); }
 
         /// <summary>
         /// 감정 문자열 → 슬롯(대소문자·앞뒤 공백 무시). 구 EmotialController.EmotionMapBalloon과

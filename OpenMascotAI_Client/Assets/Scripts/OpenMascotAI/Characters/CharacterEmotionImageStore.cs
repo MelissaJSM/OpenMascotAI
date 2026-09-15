@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using UnityEngine;
+using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.Characters
 {
@@ -27,9 +28,9 @@ namespace OpenMascotAI.Characters
         public static bool Assign(string characterDir, string slot, string srcPath, out string relPath, out string error)
         {
             relPath = ""; error = "";
-            if (!EmotionImageSlots.IsValid(slot)) { error = "알 수 없는 슬롯: " + slot; return false; }
-            if (string.IsNullOrWhiteSpace(srcPath) || !File.Exists(srcPath)) { error = "파일을 찾을 수 없습니다: " + srcPath; return false; }
-            if (!IsAllowedExtension(srcPath)) { error = "PNG/JPG 파일만 사용할 수 있습니다: " + Path.GetFileName(srcPath); return false; }
+            if (!EmotionImageSlots.IsValid(slot)) { error = Loc.F("알 수 없는 슬롯: {0}", slot); return false; }
+            if (string.IsNullOrWhiteSpace(srcPath) || !File.Exists(srcPath)) { error = Loc.F("파일을 찾을 수 없습니다: {0}", srcPath); return false; }
+            if (!IsAllowedExtension(srcPath)) { error = Loc.F("PNG/JPG 파일만 사용할 수 있습니다: {0}", Path.GetFileName(srcPath)); return false; }
 
             var ext = Path.GetExtension(srcPath).ToLowerInvariant();
             var dir = Path.Combine(characterDir, DirName);
@@ -44,7 +45,7 @@ namespace OpenMascotAI.Characters
             }
             catch (Exception e)
             {
-                error = "복사 실패: " + e.Message;
+                error = Loc.F("복사 실패: {0}", e.Message);
                 if (!same) { try { if (File.Exists(dst)) File.Delete(dst); } catch (Exception) { /* 부분 산출물 정리 실패 무시 */ } }
                 return false;
             }

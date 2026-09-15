@@ -7,6 +7,7 @@ using OpenMascotAI.Settings;
 using UniGLTF;
 using UniVRM10;
 using UnityEngine;
+using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.Characters.Vrm
 {
@@ -20,10 +21,10 @@ namespace OpenMascotAI.Characters.Vrm
         public static IEnumerator LoadAsync(CharacterEntry entry, LoaderContext ctx, Action<LoadedCharacter, string> done, bool immediate = false)
         {
             var m = entry?.Manifest;
-            if (m == null || m.Kind != CharacterKind.Vrm || string.IsNullOrEmpty(m.vrm)) { done(null, "VRM 매니페스트가 아닙니다."); yield break; }
+            if (m == null || m.Kind != CharacterKind.Vrm || string.IsNullOrEmpty(m.vrm)) { done(null, Loc.T("VRM 매니페스트가 아닙니다.")); yield break; }
             ctx = ctx ?? new LoaderContext();
             var path = Path.Combine(entry.Dir, m.vrm);
-            if (!File.Exists(path)) { done(null, ".vrm 파일이 없습니다: " + m.vrm); yield break; }
+            if (!File.Exists(path)) { done(null, Loc.F(".vrm 파일이 없습니다: {0}", m.vrm)); yield break; }
 
             Task<Vrm10Instance> task;
             try
@@ -31,12 +32,12 @@ namespace OpenMascotAI.Characters.Vrm
                 task = Vrm10.LoadPathAsync(path, canLoadVrm0X: true, showMeshes: false,
                     awaitCaller: (immediate || !Application.isPlaying) ? (IAwaitCaller)new ImmediateCaller() : new RuntimeOnlyAwaitCaller());
             }
-            catch (Exception e) { done(null, "VRM 로드 시작 실패: " + e.Message); yield break; }
+            catch (Exception e) { done(null, Loc.F("VRM 로드 시작 실패: {0}", e.Message)); yield break; }
             while (!task.IsCompleted) yield return null;
             if (task.IsFaulted || task.IsCanceled || task.Result == null)
             {
-                var msg = task.Exception != null ? task.Exception.GetBaseException().Message : "알 수 없는 오류";
-                done(null, "VRM 로드 실패: " + msg); yield break;
+                var msg = task.Exception != null ? task.Exception.GetBaseException().Message : Loc.T("알 수 없는 오류");
+                done(null, Loc.F("VRM 로드 실패: {0}", msg)); yield break;
             }
 
             var vrm = task.Result;
@@ -51,7 +52,7 @@ namespace OpenMascotAI.Characters.Vrm
                 // Root에 아직 안 붙었을 수 있다(계층 구성 전 예외) — 인스턴스 자원을 직접 회수.
                 var gltf = vrm != null ? vrm.GetComponent<RuntimeGltfInstance>() : null;
                 if (gltf != null) gltf.Dispose();
-                done(null, "VRM 배선 실패: " + e.Message); yield break;
+                done(null, Loc.F("VRM 배선 실패: {0}", e.Message)); yield break;
             }
 
             // 옛 모션 출처 정책 → 체크 상태(스펙 2026-09-09 모션 체크리스트 §3-2). 내장 키는 폴더 스캔만으로 얻는다(클립 로드 전).
@@ -73,12 +74,12 @@ namespace OpenMascotAI.Characters.Vrm
                     // 여기서 예외가 새면 이 코루틴과 함께 호출자(CharacterHost.SwitchRoutine)까지 죽어 IsLoading이
                     // true로 박힌 채 영구 잠금이 된다 — 모션은 있으면 좋은 보조 자산이므로 진단만 남기고 넘어간다.
                     try { more = motions.MoveNext(); }
-                    catch (Exception e) { c.Diagnostics.Add("기본 모션 로드 실패: " + e.Message); break; }
+                    catch (Exception e) { c.Diagnostics.Add("기본 모션 로드 실패: " + e.Message); break; }   // loc-ignore
                     if (!more) break;
                     yield return motions.Current;
                 }
                 // 스트리밍 도중 캐릭터가 폐기됐다면(교체·창 종료) 반쯤 만든 것을 넘기지 않는다.
-                if (c.Root == null) { c.Dispose(); done(null, "로드 중 캐릭터가 폐기되었습니다."); yield break; }
+                if (c.Root == null) { c.Dispose(); done(null, Loc.T("로드 중 캐릭터가 폐기되었습니다.")); yield break; }
             }
             done(c, "");
         }
@@ -105,7 +106,7 @@ namespace OpenMascotAI.Characters.Vrm
             var rArm = vrm.Humanoid != null ? vrm.Humanoid.GetBoneTransform(HumanBodyBones.RightUpperArm) : null;
             bool facesPlusZ = lArm != null && rArm != null && rArm.position.x > lArm.position.x;
             if (facesPlusZ) vrm.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
-            c.Diagnostics.Add(facesPlusZ ? "VRM 정면 +Z → 180° 회전(카메라 방향)" : "VRM 정면 -Z(그대로)");
+            c.Diagnostics.Add(facesPlusZ ? "VRM 정면 +Z → 180° 회전(카메라 방향)" : "VRM 정면 -Z(그대로)");   // loc-ignore
 
             // 오프스크린 바운즈 갱신(바운즈 측정 전에 먼저).
             // 메시는 여기서 보이게 하지 않는다 — Vrm10.LoadPathAsync를 showMeshes:false로 불렀으므로
@@ -146,13 +147,13 @@ namespace OpenMascotAI.Characters.Vrm
             int springs = vrm.SpringBone != null && vrm.SpringBone.Springs != null ? vrm.SpringBone.Springs.Count : 0;
             int bones = 0; foreach (HumanBodyBones b in Enum.GetValues(typeof(HumanBodyBones))) if (b != HumanBodyBones.LastBone && vrm.Humanoid != null && vrm.Humanoid.GetBoneTransform(b) != null) bones++;
             var meta = vrm.Vrm != null ? vrm.Vrm.Meta : null;
-            c.Diagnostics.Add($"VRM 표정 {vrm.Runtime.Expression.ExpressionKeys.Count}·Humanoid 본 {bones}·SpringBone {springs}그룹·키 {height:F2}m" + (meta != null && !string.IsNullOrEmpty(meta.Name) ? $"·메타 '{meta.Name}'" : ""));
+            c.Diagnostics.Add($"VRM 표정 {vrm.Runtime.Expression.ExpressionKeys.Count}·Humanoid 본 {bones}·SpringBone {springs}그룹·키 {height:F2}m" + (meta != null && !string.IsNullOrEmpty(meta.Name) ? $"·메타 '{meta.Name}'" : ""));   // loc-ignore
             foreach (var slot in EmotionSlots.All)
             {
                 var key = c.Manifest.ExpressionFor(slot);
-                if (key.Length > 0 && !HasKey(vrm, key)) c.Diagnostics.Add($"표정 키 없음({slot}): {key}");
+                if (key.Length > 0 && !HasKey(vrm, key)) c.Diagnostics.Add($"표정 키 없음({slot}): {key}");   // loc-ignore
             }
-            c.Diagnostics.Add("BaseScale 1 (VRM 실측 키)");
+            c.Diagnostics.Add("BaseScale 1 (VRM 실측 키)");   // loc-ignore
         }
 
         /// <summary>매니페스트 목록(idle·touch·그룹) 합집합 + 기본 세트를 로드해 c.VrmMotions에 둔다. 홀더 GO는 Root/VrmaClips —
