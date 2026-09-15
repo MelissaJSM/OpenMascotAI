@@ -1,4 +1,5 @@
 using System;
+using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.Settings
 {
@@ -26,7 +27,7 @@ namespace OpenMascotAI.Settings
         public static string Label(float threshold)
         {
             float t = Clamp(threshold);
-            return t < 0.45f ? "낮음" : (t < 0.65f ? "보통" : "높음");
+            return t < 0.45f ? Loc.T("낮음") : (t < 0.65f ? Loc.T("보통") : Loc.T("높음"));
         }
 
         public static string Display(float threshold) => $"{Clamp(threshold):0.00} · {Label(threshold)}";

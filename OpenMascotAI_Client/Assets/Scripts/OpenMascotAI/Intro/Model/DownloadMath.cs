@@ -1,4 +1,5 @@
 using System;
+using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.Intro
 {
@@ -34,6 +35,6 @@ namespace OpenMascotAI.Intro
 
         /// <summary>진행 메타 문자열 — 승인 목업 형식 "47% · 8초 남음".</summary>
         public static string ProgressMeta(float progress01, float remainingSec) =>
-            $"{Math.Round(progress01 * 100)}% · {Math.Round(remainingSec)}초 남음";
+            Loc.F("{0}% · {1}초 남음", Math.Round(progress01 * 100), Math.Round(remainingSec));
     }
 }

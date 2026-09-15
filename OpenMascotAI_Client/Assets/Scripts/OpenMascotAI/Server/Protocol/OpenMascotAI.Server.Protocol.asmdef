@@ -1,7 +1,9 @@
 {
     "name": "OpenMascotAI.Server.Protocol",
     "rootNamespace": "OpenMascotAI.Server.Protocol",
-    "references": [],
+    "references": [
+        "OpenMascotAI.Localization"
+    ],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.Layout
 {
@@ -59,34 +60,34 @@ namespace OpenMascotAI.Layout
 
             var items = new List<TrayMenuItem>
             {
-                Act("설정", a.OpenSettings),
-                Act("로그", a.OpenLogs),
+                Act(Loc.T("설정"), a.OpenSettings),
+                Act(Loc.T("로그"), a.OpenLogs),
                 // 잠금 중에도 살려 둔다 — 자비스 'mascot hide'로 창이 숨겨진 채 잠기면 트레이가 유일한
                 // 복구 경로다. 창을 다시 보이게 해도 보이는 건 잠금 패널이므로 우회가 아니다.
-                Always("마스코트 보이기", a.ShowMascot),
+                Always(Loc.T("마스코트 보이기"), a.ShowMascot),
                 // 위치를 설정 파일에 기록하므로 잠금 중에는 막는다(마스코트 보이기와 달리 복구 필수 경로가 아니다).
-                Act("가운데로 불러오기", a.CenterMascot),
+                Act(Loc.T("가운데로 불러오기"), a.CenterMascot),
                 Sep(),
-                Tog("마이크", a.ToggleMic, a.MicOn),
-                Tog("리얼톡", a.ToggleRealTalk, a.RealTalkOn),
-                Tog("생각 모드", a.ToggleThink, a.ThinkOn),
-                Tog("자비스 모드", a.ToggleJarvis, a.JarvisOn),
-                Tog("상태등 왼쪽에 표시", a.ToggleDockLeft, a.DockLeft),
+                Tog(Loc.T("마이크"), a.ToggleMic, a.MicOn),
+                Tog(Loc.T("리얼톡"), a.ToggleRealTalk, a.RealTalkOn),
+                Tog(Loc.T("생각 모드"), a.ToggleThink, a.ThinkOn),
+                Tog(Loc.T("자비스 모드"), a.ToggleJarvis, a.JarvisOn),
+                Tog(Loc.T("상태등 왼쪽에 표시"), a.ToggleDockLeft, a.DockLeft),
                 Sep(),
                 // 최종 리뷰: NavFooter(잠금 버튼)가 트레이 폴백 전용이 되면서 잠금
                 // 메뉴(LockDimmer: 잠금 실행/부팅 잠금)의 정식 진입점은 트레이 —
                 // 보안 액션이라 그룹 첫 항목에 배치.
-                Act("잠금", a.OpenLock),
-                Act("가이드", a.OpenGuide),
+                Act(Loc.T("잠금"), a.OpenLock),
+                Act(Loc.T("가이드"), a.OpenGuide),
                 Act("About me", a.OpenAbout),
-                Act("비밀번호 관리", a.OpenPassword),
+                Act(Loc.T("비밀번호 관리"), a.OpenPassword),
                 // 4차 F3: 전원 메뉴 진입점(NavFooter)이 트레이 폴백 전용이 되면서
                 // 트레이가 초기화의 상시 경로 — 델리게이트는 기존 확인 팝업 표시.
-                Act("설정 초기화", a.ResetSettings),
-                Act("업데이트", a.OpenUpdate),
+                Act(Loc.T("설정 초기화"), a.ResetSettings),
+                Act(Loc.T("업데이트"), a.OpenUpdate),
                 Sep(),
-                Always("재시작", a.Restart),
-                Always("종료", a.Quit),
+                Always(Loc.T("재시작"), a.Restart),
+                Always(Loc.T("종료"), a.Quit),
             };
 
             // 불변식 검증 — 트레이가 유일 진입점이 되므로(P6에서 씬 아이콘 퇴역)

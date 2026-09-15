@@ -107,7 +107,7 @@ namespace OpenMascotAI.Settings
             s.server.port = src.GetString("SetserverPort", "");
             s.voice.micDevice = src.GetString("MicDevice", "default");
             s.voice.callNow   = B("IsCallNow", false);
-            s.voice.callName  = src.GetString("CallName", "루시아 발렌타인");
+            s.voice.callName  = src.GetString("CallName", "루시아 발렌타인");   // loc-ignore — 캐릭터 이름
             s.desktop.minSendInterval = src.GetFloat("MinSendInterval", 9f / 59f);
             // 레거시 값도 판독 불가 구간이면 바로 올린다 — 호출자의 UpgradeSchema(v4)와 중복이지만 무해하고,
             // Migrate 결과를 그대로 쓰는 경로에서도 기본이 High로 보장된다(스펙 2026-09-08 §7).

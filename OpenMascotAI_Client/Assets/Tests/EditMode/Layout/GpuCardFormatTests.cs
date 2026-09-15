@@ -1,11 +1,28 @@
 using NUnit.Framework;
 using OpenMascotAI.Layout;
+using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.Layout.Tests
 {
     /// <summary>서버 그래픽카드 카드 문자열 포맷(스펙 2026-09-09 §4-2) — 경계값과 JsonUtility null 계약.</summary>
     public class GpuCardFormatTests
     {
+        [TearDown] public void ResetLanguage() => Loc.ResetForTests();
+
+        [Test]
+        public void English_TranslatesLoadRolesAndNotes()
+        {
+            Loc.Init(Loc.English, "{\"entries\":[" +
+                "{\"ko\":\"부하 {0}%\",\"en\":\"Load {0}%\",\"ctx\":\"\"}," +
+                "{\"ko\":\"감정분석\",\"en\":\"Emotion analysis\",\"ctx\":\"\"}," +
+                "{\"ko\":\"사용 중인 기능 없음\",\"en\":\"No features in use\",\"ctx\":\"\"}," +
+                "{\"ko\":\"자동 선택(기본 GPU): {0}\",\"en\":\"Auto (default GPU): {0}\",\"ctx\":\"\"}]}");
+            Assert.AreEqual("44.8 / 47.4 GB · Load 37%", GpuCardFormat.Usage(45830, 48565, 37));
+            Assert.AreEqual("LLM · Emotion analysis", GpuCardFormat.Roles(new[] { "LLM", "감정분석" }));
+            Assert.AreEqual("No features in use", GpuCardFormat.Roles(null));
+            Assert.AreEqual("Auto (default GPU): TTS · Emotion analysis", GpuCardFormat.AutoNote(new[] { "TTS", "감정분석" }));
+        }
+
         [Test] public void Title_JoinsIdAndName() => Assert.AreEqual("GPU 0 · NVIDIA RTX A6000", GpuCardFormat.Title(0, "NVIDIA RTX A6000"));
         [Test] public void Title_EmptyName() => Assert.AreEqual("GPU 1", GpuCardFormat.Title(1, ""));
 

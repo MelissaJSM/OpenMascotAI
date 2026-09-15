@@ -1,7 +1,9 @@
 {
     "name": "OpenMascotAI.Diagnostics",
     "rootNamespace": "OpenMascotAI.Diagnostics",
-    "references": [],
+    "references": [
+        "OpenMascotAI.Localization"
+    ],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

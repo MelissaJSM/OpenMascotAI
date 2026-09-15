@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.Diagnostics
 {
@@ -12,7 +13,7 @@ namespace OpenMascotAI.Diagnostics
         public const int MaxLines = 200;       // 탭 본문에 그리는 최신 줄 수
         public const int MaxLineChars = 300;   // 한 줄 최대 글자 수(TMP 정점 한계 방어)
         public const int MaxTotalChars = 14000;   // TMP 메시 한계(≈16k 글자) 방어 — 이 예산을 넘기면 더 오래된 줄부터 버린다
-        public const string EmptyText = "(로그 없음)";
+        public static string EmptyText => Loc.T("(로그 없음)");
         // 레벨 색(UiTheme: TextSecondary / TextPrimary / 경고 호박색 / Danger)
         public const string VerboseHex = "8B90A8", LogHex = "E8EAF2", WarningHex = "FFC857", ErrorHex = "FF5F57";
 
@@ -25,7 +26,7 @@ namespace OpenMascotAI.Diagnostics
         }
 
         public static string FormatMemory(long allocatedBytes, long managedBytes)
-            => string.Format(Inv, "할당 {0} MB / 관리힙 {1} MB", allocatedBytes / (1024L * 1024), managedBytes / (1024L * 1024));
+            => Loc.F("할당 {0} MB / 관리힙 {1} MB", allocatedBytes / (1024L * 1024), managedBytes / (1024L * 1024));
 
         public static string FormatCharacter(string id, string kind)
             => string.IsNullOrEmpty(id) ? Dash : id + " (" + kind + ")";
@@ -37,10 +38,10 @@ namespace OpenMascotAI.Diagnostics
             => has ? string.Format(Inv, "x {0:0}~{1:0}, y {2:0}~{3:0}", xMin, xMax, yMin, yMax) : Dash;
 
         public static string FormatFocus(bool? programFocus)
-            => programFocus == null ? Dash : (programFocus.Value ? "프로그램 집중 모드" : "윈도우 집중 모드");
+            => programFocus == null ? Dash : (programFocus.Value ? Loc.T("프로그램 집중 모드") : Loc.T("윈도우 집중 모드"));
 
         public static string FormatMouse(int x, int y, bool onCharacter)
-            => string.Format(Inv, "({0}, {1})  캐릭터 위: {2}", x, y, onCharacter ? "예" : "아니오");
+            => Loc.F("({0}, {1})  캐릭터 위: {2}", x, y, onCharacter ? Loc.T("예") : Loc.T("아니오"));
 
         public static string FormatHitPart(string partId) => string.IsNullOrEmpty(partId) ? Dash : partId;
 

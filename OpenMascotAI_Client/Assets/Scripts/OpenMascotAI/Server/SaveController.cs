@@ -162,7 +162,7 @@ namespace OpenMascotAI.Server
             var note = _settingController.GpuAutoNote;
             if (note != null)
             {
-                string text = gpus.Length == 0 ? OpenMascotAI.Layout.GpuCardFormat.WaitingForServer
+                string text = gpus.Length == 0 ? OpenMascotAI.Localization.Loc.T(OpenMascotAI.Layout.GpuCardFormat.WaitingForServer)
                                                : OpenMascotAI.Layout.GpuCardFormat.AutoNote(autoRoles);
                 note.text = text;
                 note.gameObject.SetActive(text.Length > 0);

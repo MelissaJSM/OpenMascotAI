@@ -1,17 +1,18 @@
 using System;
 using System.Globalization;
+using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.Intro
 {
     /// <summary>업데이트 확인 단계의 순수 판정·문구·적용 모드 인자 규약. 네트워크·파일은 UpdateChecker/UpdateApplier.</summary>
     public static class UpdateFlowModel
     {
-        public const string UpdateNowLabel = "지금 업데이트";
-        public const string LaterLabel = "나중에";
-        public const string DownloadLabel = "업데이트 내려받는 중";
-        public const string VerifyingStatus = "내려받은 파일을 검증하고 있습니다…";
-        public const string ExtractingStatus = "업데이트 파일을 준비하고 있습니다…";
-        public const string RestartingStatus = "업데이트를 적용하기 위해 다시 시작합니다…";
+        public static string UpdateNowLabel => Loc.T("지금 업데이트");
+        public static string LaterLabel => Loc.T("나중에");
+        public static string DownloadLabel => Loc.T("업데이트 내려받는 중");
+        public static string VerifyingStatus => Loc.T("내려받은 파일을 검증하고 있습니다…");
+        public static string ExtractingStatus => Loc.T("업데이트 파일을 준비하고 있습니다…");
+        public static string RestartingStatus => Loc.T("업데이트를 적용하기 위해 다시 시작합니다…");
         public const string ApplyFlag = "--apply-update";
 
         /// <summary>물어볼지: 확인 켜짐 + 최신·현재 파싱 가능 + 최신 &gt; 현재 + 건너뛴 버전과 다름.</summary>
@@ -26,9 +27,9 @@ namespace OpenMascotAI.Intro
 
         // 버전 숫자에 따라 "을/를" 조사가 갈리는 것을 피하기 위해 조사 없는 문구로 고정.
         public static string PromptText(string currentVersion, string latestTag) =>
-            $"새 버전이 있습니다: {Display(latestTag)} (현재 {Display(currentVersion)})";
+            Loc.F("새 버전이 있습니다: {0} (현재 {1})", Display(latestTag), Display(currentVersion));
 
-        public static string DownloadingStatus(string latestTag) => $"{Display(latestTag)} 빌드를 내려받고 있습니다…";
+        public static string DownloadingStatus(string latestTag) => Loc.F("{0} 빌드를 내려받고 있습니다…", Display(latestTag));
 
         /// <summary>표시용 — 파싱되면 항상 "v1.2.6" 꼴, 아니면 원문.</summary>
         public static string Display(string versionOrTag) =>

@@ -1,7 +1,9 @@
 {
     "name": "OpenMascotAI.Intro",
     "rootNamespace": "OpenMascotAI.Intro",
-    "references": [],
+    "references": [
+        "OpenMascotAI.Localization"
+    ],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

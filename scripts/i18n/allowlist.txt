@@ -29,7 +29,6 @@ pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/Vrm/Motion/Vr
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/Vrm/VrmCharacterLoader.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/Vrm/VrmDriver.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/Vrm/VrmSyntheticExpressions.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Diagnostics/DebugTabModel.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/CharacterUi/CharacterCardController.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/CharacterUi/CharacterMappingController.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/CharacterUi/EmotionImageCardController.cs
@@ -48,13 +47,6 @@ pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/SettingsUi/VoiceTabC
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/UiRuntimeBootstrap.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Intro/IntroFlowController.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Intro/IntroView.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Intro/Model/DownloadMath.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Intro/Model/IntroFlowModel.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Intro/Model/ReleaseFeed.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Intro/Model/UpdateApplier.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Intro/Model/UpdateFlowModel.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Intro/Model/UpdateTabModel.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Intro/Model/VersionCompat.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Intro/UpdateChecker.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Jarvis/JarvisConfirmText.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Jarvis/JarvisDispatcher.cs
@@ -91,23 +83,15 @@ pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Jarvis/Tools/WebTools.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Jarvis/Tools/WindowTools.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/JarvisHost/JarvisConfirmPanel.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/JarvisHost/JarvisHost.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Layout/GpuCardFormat.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Layout/OutputDeviceModel.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Layout/TrayMenuModel.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Live2D/ActionManager.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Server/AudioModelDownloader.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Server/FileDownloadService.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Server/Protocol/LogLiveView.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Server/ServerClient.Jarvis.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Server/ServerClient.Transport.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Server/ServerClient.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Server/ServerStatus.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Server/SettingController.ServerTab.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Settings/AppSettings.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Settings/LegacyMigration.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Settings/SpeakerCardButtons.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Settings/SpeakerThresholdModel.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Settings/TransparentWindowRules.cs
+keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Settings/TransparentWindowRules.cs   # 빌드 가드·기동 자가 점검 진단(개발자용 로그·측정 결과)
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Windows/AppAudioEndpoint.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Windows/KakaoPopupWatcher.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Windows/NotificationManager.cs

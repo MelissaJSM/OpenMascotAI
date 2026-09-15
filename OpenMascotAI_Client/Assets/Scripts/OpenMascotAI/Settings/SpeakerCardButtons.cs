@@ -1,3 +1,5 @@
+using OpenMascotAI.Localization;
+
 namespace OpenMascotAI.Settings
 {
     /// <summary>
@@ -7,9 +9,9 @@ namespace OpenMascotAI.Settings
     /// </summary>
     public static class SpeakerCardButtons
     {
-        public const string LabelEnroll = "등록";
-        public const string LabelDone = "등록 완료";
-        public const string LabelReEnroll = "재등록";
+        public static string LabelEnroll => Loc.T("등록");
+        public static string LabelDone => Loc.T("등록 완료");
+        public static string LabelReEnroll => Loc.T("재등록");
 
         /// <summary>/asr/status 중 이 카드가 보는 세 필드. null(응답 없음)은 Derive(null)로 넘긴다.</summary>
         public readonly struct Status

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.Server.Protocol
 {
@@ -10,10 +11,10 @@ namespace OpenMascotAI.Server.Protocol
     public static class LogLiveView
     {
         /// <summary>서버 미연결 상태에서 로그창이 비어 있을 때 — "로그 없음"과 구분되는 안내.</summary>
-        public const string HintWaitingServer = "서버 연결을 기다리는 중…";
+        public static string HintWaitingServer => Loc.T("서버 연결을 기다리는 중…");
 
         /// <summary>서버는 연결됐지만 저장된 대화가 없을 때.</summary>
-        public const string HintNoLogs = "저장된 대화가 없습니다.";
+        public static string HintNoLogs => Loc.T("저장된 대화가 없습니다.");
 
         /// <summary>빈 화면에 띄울 안내 문구. 행이 하나라도 있으면 null(안내 없음 — 끊겨도 받아둔 행은 남긴다).</summary>
         public static string EmptyHint(bool serverConnected, int rowCount)

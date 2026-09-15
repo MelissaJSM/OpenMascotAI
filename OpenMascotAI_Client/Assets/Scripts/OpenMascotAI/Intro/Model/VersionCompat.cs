@@ -1,3 +1,5 @@
+using OpenMascotAI.Localization;
+
 namespace OpenMascotAI.Intro
 {
     /// <summary>클라이언트↔서버 버전 호환 수준. Unknown = 서버가 버전을 안 주거나 파싱 불가(구버전 서버).</summary>
@@ -16,8 +18,8 @@ namespace OpenMascotAI.Intro
         /// <summary>설정창 서버 상태 줄("정상")에 덧붙일 꼬리 — 경고가 필요할 때만 비어 있지 않다.</summary>
         public static string StatusSuffix(VersionCompatLevel level, string clientVersion, string serverVersion) => level switch
         {
-            VersionCompatLevel.Mismatch => $" · 서버 {UpdateFlowModel.Display(serverVersion)} ≠ 클라 {UpdateFlowModel.Display(clientVersion)} — 서버 PC에서 업데이트하세요",
-            VersionCompatLevel.Unknown  => " · 서버 버전 확인 불가(구버전 서버)",
+            VersionCompatLevel.Mismatch => " · " + Loc.F("서버 {0} ≠ 클라 {1} — 서버 PC에서 업데이트하세요", UpdateFlowModel.Display(serverVersion), UpdateFlowModel.Display(clientVersion)),
+            VersionCompatLevel.Unknown  => " · " + Loc.T("서버 버전 확인 불가(구버전 서버)"),
             _ => "",
         };
     }

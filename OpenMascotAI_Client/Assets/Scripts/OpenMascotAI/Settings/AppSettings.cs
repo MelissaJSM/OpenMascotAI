@@ -24,7 +24,7 @@ namespace OpenMascotAI.Settings
         [Obsolete(V1Only)] public bool hasPosition = false;       // 구 Live2D_X/Y/Z 키 존재 여부
         [Obsolete(V1Only)] public float posX, posY, posZ;
 
-        const string V1Only = "v1 이관 전용 — characters.states를 사용";
+        const string V1Only = "v1 이관 전용 — characters.states를 사용";   // loc-ignore — [Obsolete] 메시지(개발자용)
     }
 
     [Serializable]
@@ -85,7 +85,7 @@ namespace OpenMascotAI.Settings
     {
         public string micDevice = MicDeviceModel.DefaultSetting;   // 구 MicDevice
         public bool callNow = false;           // 구 IsCallNow
-        public string callName = "루시아 발렌타인"; // 구 CallName
+        public string callName = "루시아 발렌타인"; // 구 CallName · loc-ignore — 캐릭터 이름
         public float speakerThreshold = 0.45f;  // 화자 검증 엄격도(0.30~0.80) — 등록이 있을 때만 /asr에 실어 보낸다
     }
 

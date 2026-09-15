@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.Intro
 {
@@ -29,12 +30,12 @@ namespace OpenMascotAI.Intro
         public static bool TryParse(string json, out ReleaseInfo info, out string error)
         {
             info = null; error = null;
-            if (string.IsNullOrWhiteSpace(json)) { error = "응답이 비어 있음"; return false; }
+            if (string.IsNullOrWhiteSpace(json)) { error = Loc.T("응답이 비어 있음"); return false; }
             try
             {
                 var tag = MiniJson.FindString(json, "tag_name", 0, json.Length);
-                if (string.IsNullOrEmpty(tag)) { error = "tag_name 없음"; return false; }
-                if (!MiniJson.FindArray(json, "assets", out int aStart, out int aEnd)) { error = "assets 없음"; return false; }
+                if (string.IsNullOrEmpty(tag)) { error = Loc.T("tag_name 없음"); return false; }
+                if (!MiniJson.FindArray(json, "assets", out int aStart, out int aEnd)) { error = Loc.T("assets 없음"); return false; }
                 var r = new ReleaseInfo { Tag = tag };
                 foreach (var (s, e) in MiniJson.SplitObjects(json, aStart, aEnd))
                 {
@@ -49,10 +50,10 @@ namespace OpenMascotAI.Intro
                         r.ZipUrl = url; r.ZipName = name; r.ZipSize = MiniJson.FindLong(json, "size", s, e);
                     }
                 }
-                if (r.ZipUrl.Length == 0) { error = $"'{ZipSuffix}' 자산 없음 (태그 {tag})"; return false; }
+                if (r.ZipUrl.Length == 0) { error = Loc.F("'{0}' 자산 없음 (태그 {1})", ZipSuffix, tag); return false; }
                 info = r; return true;
             }
-            catch (Exception e) { error = "JSON 해석 예외: " + e.Message; return false; }
+            catch (Exception e) { error = Loc.F("JSON 해석 예외: {0}", e.Message); return false; }
         }
     }
 

@@ -1,4 +1,5 @@
 using System.IO;
+using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.Intro
 {
@@ -24,11 +25,11 @@ namespace OpenMascotAI.Intro
 
         public static string StatusText(IntroStep step) => step switch
         {
-            IntroStep.LoadSettings => "사용자 설정을 불러오고 있습니다…",
-            IntroStep.UpdateCheck  => "업데이트를 확인하고 있습니다…",
-            IntroStep.ServerHealth => "서버 상태를 확인하고 있습니다…",
-            IntroStep.VadEnsure    => "음성 인식에 필요한 파일을 확인하고 있습니다…",
-            _                      => "시작합니다…",
+            IntroStep.LoadSettings => Loc.T("사용자 설정을 불러오고 있습니다…"),
+            IntroStep.UpdateCheck  => Loc.T("업데이트를 확인하고 있습니다…"),
+            IntroStep.ServerHealth => Loc.T("서버 상태를 확인하고 있습니다…"),
+            IntroStep.VadEnsure    => Loc.T("음성 인식에 필요한 파일을 확인하고 있습니다…"),
+            _                      => Loc.T("시작합니다…"),
         };
 
         public static IntroFailure FailureFor(IntroStep step) => step switch
@@ -41,17 +42,17 @@ namespace OpenMascotAI.Intro
 
         public static string FailureText(IntroFailure failure) => failure switch
         {
-            IntroFailure.Server   => "서버에 연결할 수 없습니다. 서버가 켜져 있는지 확인해 주세요.",
-            IntroFailure.Download => "VAD 모델을 내려받지 못했습니다. 네트워크 연결을 확인해 주세요.",
-            IntroFailure.Update   => "업데이트에 실패했습니다. 네트워크 연결을 확인해 주세요.",
+            IntroFailure.Server   => Loc.T("서버에 연결할 수 없습니다. 서버가 켜져 있는지 확인해 주세요."),
+            IntroFailure.Download => Loc.T("VAD 모델을 내려받지 못했습니다. 네트워크 연결을 확인해 주세요."),
+            IntroFailure.Update   => Loc.T("업데이트에 실패했습니다. 네트워크 연결을 확인해 주세요."),
             _                     => "",
         };
 
         public static string ContinueLabel(IntroFailure failure) => failure switch
         {
-            IntroFailure.Download => "그래도 시작 (음성 인식 꺼짐)",
-            IntroFailure.Update   => "그래도 시작 (업데이트 없이)",
-            _                     => "그래도 시작",
+            IntroFailure.Download => Loc.T("그래도 시작 (음성 인식 꺼짐)"),
+            IntroFailure.Update   => Loc.T("그래도 시작 (업데이트 없이)"),
+            _                     => Loc.T("그래도 시작"),
         };
 
         public const string DefaultServerIp = "localhost";

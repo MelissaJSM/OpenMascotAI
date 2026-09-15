@@ -20,15 +20,15 @@ namespace OpenMascotAI.Intro
         {
             var exe = Path.Combine(appDir, UpdatePlan.ExeName);
             Log($"apply start stage={stageDir} app={appDir} pid={oldPid}");
-            if (!File.Exists(exe)) { Log("abort: appDir에 " + UpdatePlan.ExeName + " 없음"); return 1; }
+            if (!File.Exists(exe)) { Log("abort: appDir에 " + UpdatePlan.ExeName + " 없음"); return 1; }   // loc-ignore
             if (!File.Exists(Path.Combine(stageDir, UpdatePlan.ExeName)))
             {
                 // 이 시점엔 구 앱이 이미 종료돼 있다(적용기는 종료를 기다린 뒤 기동됨) — 여기서 그냥 abort하면 아무것도 안 뜬 채 남는다.
-                Log("abort: stage에 " + UpdatePlan.ExeName + " 없음");
+                Log("abort: stage에 " + UpdatePlan.ExeName + " 없음");   // loc-ignore
                 Log(SafeRelaunch(exe) ? "relaunch(old) ok" : "relaunch(old) FAILED");
                 return 1;
             }
-            if (!WaitForExit(oldPid, ExitTimeout)) { Log($"abort: pid {oldPid} 가 {ExitTimeout.TotalSeconds}초 안에 종료되지 않음"); return 1; }
+            if (!WaitForExit(oldPid, ExitTimeout)) { Log($"abort: pid {oldPid} 가 {ExitTimeout.TotalSeconds}초 안에 종료되지 않음"); return 1; }   // loc-ignore
             try { ApplyFiles(stageDir, appDir, Log); }
             catch (Exception e)
             {

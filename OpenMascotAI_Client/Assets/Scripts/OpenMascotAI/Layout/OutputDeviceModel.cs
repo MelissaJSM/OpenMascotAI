@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.Layout
 {
@@ -11,9 +12,9 @@ namespace OpenMascotAI.Layout
     /// </summary>
     public static class OutputDeviceModel
     {
-        public const string DefaultLabel = "시스템 기본 장치";
-        public const string MissingSuffix = " (연결 안 됨)";
-        public const string UnknownName = "알 수 없는 장치";
+        public const string DefaultLabel = "시스템 기본 장치";   // loc-key
+        public const string MissingSuffix = " (연결 안 됨)";   // loc-key
+        public const string UnknownName = "알 수 없는 장치";   // loc-key
 
         const string EndpointPrefix = @"\\?\SWD#MMDEVAPI#";
         const string RenderInterfaceSuffix = "#{e6327cad-dcec-4949-ae8a-991e976a79d2}";   // KSCATEGORY_AUDIO render 인터페이스
@@ -44,21 +45,22 @@ namespace OpenMascotAI.Layout
         public static Options Build(IReadOnlyList<Device> devices, string savedId, string savedName)
         {
             var o = new Options();
-            o.Add(DefaultLabel, "", "");
+            o.Add(Loc.T(DefaultLabel), "", "");
             bool found = string.IsNullOrEmpty(savedId);
             var seen = new Dictionary<string, int>(StringComparer.Ordinal);
             if (devices != null)
                 foreach (var d in devices)
                 {
                     if (string.IsNullOrEmpty(d.Id)) continue;
-                    string name = string.IsNullOrEmpty(d.Name) ? UnknownName : d.Name;
+                    string name = string.IsNullOrEmpty(d.Name) ? UnknownName : d.Name;   // 저장 이름은 원문 — 표시 라벨만 번역
+                    string shown = string.IsNullOrEmpty(d.Name) ? Loc.T(UnknownName) : d.Name;
                     seen.TryGetValue(name, out int n);
                     seen[name] = ++n;
-                    o.Add(n == 1 ? name : $"{name} ({n})", d.Id, name);
+                    o.Add(n == 1 ? shown : $"{shown} ({n})", d.Id, name);
                     if (SameId(d.Id, savedId)) found = true;
                 }
             if (!found)
-                o.Add((string.IsNullOrEmpty(savedName) ? UnknownName : savedName) + MissingSuffix, savedId, savedName ?? "");
+                o.Add((string.IsNullOrEmpty(savedName) ? Loc.T(UnknownName) : savedName) + Loc.T(MissingSuffix), savedId, savedName ?? "");
             return o;
         }
 
