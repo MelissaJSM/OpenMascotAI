@@ -45,7 +45,8 @@
          외부 라이브러리/모델 목록은 requirements.txt·Core/manager/registry.py·Lib/ 기준으로 유지한다. -->
     <section id="tab-about" class="tab">
       <div class="card" style="text-align:center">
-        <img src="img/openmascotai_about.png" alt="OpenMascotAI Server"
+        <!-- 배너에 문구가 구워져 있어 언어별 이미지를 쓴다 — i18n.js localizeDom이 영어면 data-src-en으로 갈아 끼운다 -->
+        <img src="img/openmascotai_about.png" data-src-en="img/openmascotai_about_en.png" alt="OpenMascotAI Server"
              style="width:640px;max-width:100%;margin:0 auto;display:block;border-radius:var(--radius)">
         <p style="margin:12px 0 0;font-size:14px;color:var(--muted)">
           <!-- 번역 스윕은 텍스트 노드 단위(i18n.js localizeDom) — 조각이 줄바꿈 없이 한 노드여야 키가 깔끔하다 -->

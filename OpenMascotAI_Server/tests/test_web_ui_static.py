@@ -591,6 +591,21 @@ def test_i18n_module_contract():
     assert "return tMeta(meta)" in src and "detailI18n.map((m) => tMeta(m))" in src
 
 
+def test_about_banner_has_english_image():
+    """About 배너는 문구가 그림에 구워져 있어 언어별 파일을 쓴다 — 영어면 data-src-en으로 교체(스펙 §5-2)."""
+    with open(os.path.join(WEB, "..", "index.html"), encoding="utf-8") as f:
+        html = f.read()
+    m = re.search(r'<img[^>]*src="img/openmascotai_about\.png"[^>]*>', html)
+    assert m, "About 배너 <img>를 찾을 수 없음"
+    assert 'data-src-en="img/openmascotai_about_en.png"' in m.group(0)
+    img = os.path.join(WEB, "..", "img", "openmascotai_about_en.png")
+    assert os.path.exists(img), "영어판 배너 PNG 누락"
+    # localizeDom(영어일 때만 도는 스윕)이 data-src-en을 src로 옮긴다
+    src = _read("i18n.js")
+    sweep = src[src.index("export function localizeDom("):]
+    assert "[data-src-en]" in sweep and 'setAttribute("src"' in sweep
+
+
 def test_boot_loads_i18n_before_tabs_render():
     """탭 DOM이 그려지기 전에 표가 로드돼야 첫 렌더부터 번역된다(스펙 §5-3)."""
     src = _read("main.js")

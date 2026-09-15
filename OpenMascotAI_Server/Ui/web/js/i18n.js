@@ -78,6 +78,11 @@ export function localizeDom(root) {
     const tr = t(trimmed);
     if (tr !== trimmed) node.nodeValue = node.nodeValue.replace(trimmed, () => tr);
   }
+  // 문구가 구워진 이미지(About 배너)는 언어별 파일로 교체한다 — data-src-en="img/..._en.png".
+  for (const el of root.querySelectorAll("[data-src-en]")) {
+    const src = el.getAttribute("data-src-en");
+    if (src) el.setAttribute("src", src);
+  }
   for (const el of root.querySelectorAll("*")) {
     for (const name of ATTRS) {
       const v = el.getAttribute(name);

@@ -3,7 +3,8 @@
 docs/brand/*.svg 를 원본으로 두고, Chrome 헤드리스로 PNG를 뽑아
 클라이언트(Unity 아이콘·About 배너)와 서버(창 ICO·파비콘·사이드바 마크·About 배너)에 배치한다.
 
-    python docs/brand/generate.py
+    python docs/brand/generate.py             # 전체
+    python docs/brand/generate.py about-en    # About 배너 영어판만(기존 PNG는 그대로)
 
 - 색: 클라이언트 UiTheme.Accent #7C5CFF, 서버 --accent #4F8CFF (각 프로젝트의 단일 출처 토큰과 일치)
 - 공통 마크 = 보라→파랑 그라데이션 말풍선 + 두 눈 ("말하는 마스코트", 클라+서버가 합쳐진 하나)
@@ -24,6 +25,8 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[2]
 BRAND = ROOT / "docs" / "brand"
 CLIENT_DIR = ROOT / "OpenMascotAI_Client" / "Assets" / "Icons" / "Brand"
+# 영어판 이미지 규칙(스펙 2026-09-15 ui-i18n §4-5): Assets/Resources/Localization/<스프라이트 이름>_en.png
+CLIENT_LOC_DIR = ROOT / "OpenMascotAI_Client" / "Assets" / "Resources" / "Localization"
 SERVER_DIR = ROOT / "OpenMascotAI_Server" / "Ui" / "web" / "img"
 CHROME = [
     r"C:\Program Files\Google\Chrome\Application\chrome.exe",
@@ -81,7 +84,12 @@ CHIP_SERVER = (f'<g transform="scale(0.22)"><rect width="256" height="256" rx="5
                f'<text x="72" y="38" font-family="{FONT}" font-size="24" fill="{TEXT}">Server <tspan fill="{MUTED}">· FastAPI · llama.cpp</tspan></text>')
 
 
-def svg_banner(bg: str, chips: str) -> str:
+TAGLINE_KO = "바탕화면 위의 Live2D / VRM 컴패니언 · 모든 AI 추론은 로컬 GPU에서"
+# 영어판 슬로건: 같은 틀(1280×400, font-size 26, x=402)에 들어가야 해서 한 줄로 짧게 유지한다.
+TAGLINE_EN = "Live2D / VRM desktop companion · all AI inference on your local GPU"
+
+
+def svg_banner(bg: str, chips: str, tagline: str = TAGLINE_KO) -> str:
     """1280×400 배너: 마크 + 워드마크 + 슬로건 + 칩. README 히어로와 About me 배너가 같은 틀을 공유한다."""
     return f'''<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="400" viewBox="0 0 1280 400">
   <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
@@ -92,7 +100,7 @@ def svg_banner(bg: str, chips: str) -> str:
     {EYES.format(c="#FFFFFF")}
   </g>
   <text x="400" y="178" font-family="{FONT}" font-size="72" font-weight="600" fill="{TEXT}" letter-spacing="-1">OpenMascotAI</text>
-  <text x="402" y="228" font-family="{FONT}" font-size="26" fill="{MUTED}">바탕화면 위의 Live2D / VRM 컴패니언 · 모든 AI 추론은 로컬 GPU에서</text>
+  <text x="402" y="228" font-family="{FONT}" font-size="26" fill="{MUTED}">{tagline}</text>
   <g transform="translate(402 272)">{chips}</g>
 </svg>'''
 
@@ -102,14 +110,14 @@ def svg_hero() -> str:
     return svg_banner(BG, CHIP_CLIENT + f'<g transform="translate(400 0)">{CHIP_SERVER}</g>')
 
 
-def svg_about_client() -> str:
+def svg_about_client(tagline: str = TAGLINE_KO) -> str:
     """클라 About me 배너: 배경 = UiTheme.Surface(#262939, About 카드색), Client 칩만."""
-    return svg_banner("#262939", CHIP_CLIENT)
+    return svg_banner("#262939", CHIP_CLIENT, tagline)
 
 
-def svg_about_server() -> str:
+def svg_about_server(tagline: str = TAGLINE_KO) -> str:
     """서버 About me 배너: 배경 = --panel(#1E2128, .card 배경), Server 칩만."""
-    return svg_banner(DARK_TILE, CHIP_SERVER)
+    return svg_banner(DARK_TILE, CHIP_SERVER, tagline)
 
 
 def find_chrome() -> str:
@@ -168,7 +176,24 @@ def write_ico(pngs: list[Path], out: Path) -> None:
     out.write_bytes(header + dirs + blobs)
 
 
+def render_about_en(chrome: str) -> None:
+    """About 배너 영어판 — 클라는 Resources/Localization(언어별 스프라이트 규칙), 서버는 web/img.
+
+    한국어판 PNG는 건드리지 않는다(`generate.py about-en`으로 이것만 다시 뽑을 수 있다).
+    """
+    (BRAND / "about-client-en.svg").write_text(svg_about_client(TAGLINE_EN), encoding="utf-8")
+    (BRAND / "about-server-en.svg").write_text(svg_about_server(TAGLINE_EN), encoding="utf-8")
+    render(svg_about_client(TAGLINE_EN), 1280, 400, CLIENT_LOC_DIR / "openmascotai_about_en.png", chrome)
+    render(svg_about_server(TAGLINE_EN), 1280, 400, SERVER_DIR / "openmascotai_about_en.png", chrome)
+
+
 def main() -> None:
+    if len(sys.argv) > 1:
+        if sys.argv[1] != "about-en":
+            sys.exit("사용법: generate.py [about-en]")
+        render_about_en(find_chrome())
+        print("OK")
+        return
     chrome = find_chrome()
     # 1) SVG 원본 저장
     (BRAND / "openmascotai-mark.svg").write_text(svg_mark(256), encoding="utf-8")
@@ -206,6 +231,9 @@ def main() -> None:
         f'<g transform="translate(520 40) scale(0.625)">{svg_server(256)[svg_server(256).index(">")+1:-6]}</g>'
         f'</svg>', encoding="utf-8")
     render((BRAND / "preview.svg").read_text(encoding="utf-8"), 720, 240, BRAND / "preview.png", chrome)
+
+    # 6) About 배너 영어판(언어별 교체용)
+    render_about_en(chrome)
     print("OK")
 
 
