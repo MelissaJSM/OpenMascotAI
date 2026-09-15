@@ -89,6 +89,8 @@ namespace OpenMascotAI.GUI
             SpeakLevel = 18,
             [Tooltip("리얼톡 캡처 디스플레이 선택")]
             CaptureMonitor = 19,
+            [Tooltip("UI 언어(한국어/English)")]
+            UiLanguage = 20,
         }
 
         /// <summary>

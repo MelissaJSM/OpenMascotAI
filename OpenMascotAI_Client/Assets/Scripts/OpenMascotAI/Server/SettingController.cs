@@ -343,6 +343,7 @@ namespace OpenMascotAI.Server
             string prevIp = cur != null ? cur.server.ip : null;
             string prevPort = cur != null ? cur.server.port : null;
             string prevMonitor = cur != null ? cur.desktop.targetMonitor : null;
+            string prevLanguage = cur != null ? cur.misc.uiLanguage : null;
 
             // 설정창 밖(바인딩 미경유)에서 Current에 직접 기록되는 필드(트레이 도킹·서버 캐릭터명·잠금·
             // 창 목록·캐릭터 위치/스케일)는 Draft에 이월 후 커밋 — 목록은 SettingsService.CarryOverExternalFields
@@ -365,6 +366,14 @@ namespace OpenMascotAI.Server
                 _panelManager.ResponseTextEnd(false);
             }
             SettingsCommitted?.Invoke();
+            // UI 언어가 바뀌었으면 소프트 리부트 — 텍스트는 씬 로드 때 한 번만 채운다(스펙 2026-09-15 ui-i18n §4-4)
+            var committedLanguage = OpenMascotAI.Settings.SettingsService.Current?.misc.uiLanguage;
+            if (prevLanguage != null && committedLanguage != prevLanguage)
+            {
+                var rebooter = GameManager.Instance != null ? GameManager.Instance.ProgramRebooter : null;
+                if (rebooter != null) { rebooter.OnReboot(); return; }
+                Debug.LogWarning("[Setting] ProgramRebooter 없음 — UI 언어는 다음 실행부터 적용");
+            }
             _actionManager.AnnounceCharacterAction(1); // 설정 완료 모션
         }
 

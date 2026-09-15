@@ -199,6 +199,21 @@ namespace OpenMascotAI.GUI.SettingsUi
             // 레지스트리 반영은 커밋 부수효과(SettingController.RunCommitSideEffects) — 미리보기 없음
             AddToggle(Pick(tg, (int)UISettingEnums.TogglesEnum.IsLaunchOnStartup, "IsLaunchOnStartup"),
                 () => S.misc.launchOnStartup, v => S.misc.launchOnStartup = v);
+
+            // UI 언어 — 옵션은 번역하지 않는 고정 표기(모르는 언어로 바꿔도 되돌릴 수 있게). 적용은 확인 시 소프트 리부트
+            // (SettingController.OnSettingsApply). 스펙 2026-09-15 ui-i18n §4-4
+            var languageDropdown = Pick(dd, (int)UISettingEnums.DropDownEnum.UiLanguage, "UiLanguage");
+            if (languageDropdown != null)
+            {
+                languageDropdown.options = new List<TMP_Dropdown.OptionData>
+                {
+                    new TMP_Dropdown.OptionData("한국어"),   // loc-ignore
+                    new TMP_Dropdown.OptionData("English"),
+                };
+                AddDropdown(languageDropdown,
+                    () => UiLanguageModel.IndexOf(S.misc.uiLanguage),
+                    v => S.misc.uiLanguage = UiLanguageModel.FromIndex(v));
+            }
         }
 
         /// <summary>구 SetMotionCheck: 대기 모션 토글 조합에 따른 슬라이더 표시.</summary>
