@@ -5,6 +5,7 @@ using OpenMascotAI.Characters;
 using OpenMascotAI.Diagnostics;
 using OpenMascotAI.Layout;
 using OpenMascotAI.Live2D;
+using OpenMascotAI.Localization;
 using OpenMascotAI.Settings;
 using OpenMascotAI.Windows;
 using TMPro;
@@ -22,7 +23,7 @@ namespace OpenMascotAI.GUI.SettingsUi
     {
         const float TickSeconds = 0.25f;
         const float MeasureSeconds = 60f;          // 측정 모드 자동 정지
-        const string MeasureStartLabel = "측정 시작", MeasureStopLabel = "측정 정지";
+        const string MeasureStartLabel = "측정 시작", MeasureStopLabel = "측정 정지";   // loc-key
 
         // 의존(배선 시 주입) — 비어 있으면 해당 값은 "—"
         CharacterHost _host;
@@ -226,10 +227,10 @@ namespace OpenMascotAI.GUI.SettingsUi
         {
             if (_measureToggle == null || _measureText == null) return;
             var label = _measureToggle.GetComponentInChildren<TMP_Text>(true);
-            if (label != null) label.text = _measure != null ? MeasureStopLabel : MeasureStartLabel;
+            if (label != null) label.text = Loc.T(_measure != null ? MeasureStopLabel : MeasureStartLabel);
             _measureText.text = _measure != null
-                ? "측정 중… " + PerfProbe.RenderIdle(_idle, CurrentCpuPercent(), _mSeconds)
-                : (string.IsNullOrEmpty(_measureResult) ? "(측정 결과 없음 — 측정 시작 후 설정창을 닫고 유휴 상태를 만들면 60초 뒤 자동 정지)" : _measureResult);
+                ? Loc.F("측정 중… {0}", PerfProbe.RenderIdle(_idle, CurrentCpuPercent(), _mSeconds))
+                : (string.IsNullOrEmpty(_measureResult) ? Loc.T("(측정 결과 없음 — 측정 시작 후 설정창을 닫고 유휴 상태를 만들면 60초 뒤 자동 정지)") : _measureResult);
         }
 
         /// <summary>유휴 측정 — 매 프레임 프레임 시간·관리 힙 할당 델타, 1초마다 프로세스 CPU 시간 델타. 60초 후 자동 정지.
@@ -247,7 +248,7 @@ namespace OpenMascotAI.GUI.SettingsUi
                 if (a1 <= a0 || probe.Length == 0) useGcThread = false;
             }
             catch (System.Exception) { useGcThread = false; }
-            _mAllocMethod = useGcThread ? "GC.GetAllocatedBytesForCurrentThread 델타" : "Profiler.GetMonoUsedSizeLong 증가분(근사, IL2CPP 폴백)";
+            _mAllocMethod = useGcThread ? "GC.GetAllocatedBytesForCurrentThread 델타" : "Profiler.GetMonoUsedSizeLong 증가분(근사, IL2CPP 폴백)";   // loc-ignore — 측정 결과 블록(복사해 붙이는 개발 진단)
 
             Process proc = null; System.TimeSpan lastCpu = System.TimeSpan.Zero; bool cpuOk = true;
             try { proc = Process.GetCurrentProcess(); _mProc = proc; }   // 수동 정지(StopCoroutine) 경로에서도 Dispose되도록 필드에 보관
@@ -300,11 +301,11 @@ namespace OpenMascotAI.GUI.SettingsUi
         void FinishMeasure(bool stoppedManually)
         {
             var sb = new StringBuilder();
-            sb.Append("[measure ").Append(_mStartedAt.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)).Append(stoppedManually ? " · 수동 정지" : " · 자동 정지").Append(']').Append('\n');
+            sb.Append("[measure ").Append(_mStartedAt.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)).Append(stoppedManually ? " · 수동 정지" : " · 자동 정지").Append(']').Append('\n');   // loc-ignore — 측정 결과 블록(개발 진단)
             sb.Append(PerfProbe.RenderIdle(_idle, CurrentCpuPercent(), _mSeconds)).Append(" · alloc=").Append(_mAllocMethod).Append('\n');
             sb.Append(PerfProbe.Startup.Render()).Append('\n');
             if (PerfProbe.LastCharacterLoad != null) sb.Append(PerfProbe.LastCharacterLoad.Render()).Append('\n');
-            if (PerfProbe.LastCapture != null) sb.Append(PerfProbe.RenderCapture(PerfProbe.LastCapture)).Append(" (alloc=새 할당 바이트: 보통 JPG만, 버퍼 재할당 시 포함 · encode@=JPG 인코딩 스레드)").Append('\n');
+            if (PerfProbe.LastCapture != null) sb.Append(PerfProbe.RenderCapture(PerfProbe.LastCapture)).Append(" (alloc=새 할당 바이트: 보통 JPG만, 버퍼 재할당 시 포함 · encode@=JPG 인코딩 스레드)").Append('\n');   // loc-ignore — 측정 결과 블록(개발 진단)
             sb.Append(ObserveStatusLine());
             if (TransparentApp.SelfCheckReport != null) sb.Append('\n').Append(TransparentApp.SelfCheckReport);
             _measureResult = sb.ToString();
@@ -318,7 +319,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             string on = RuntimeState.IsRealTalk ? "on" : "off";
             return _observer != null
                 ? string.Format(System.Globalization.CultureInfo.InvariantCulture, "observe: {0} · interval {1:0.0}s · res {2}px", on, _observer.minSendInterval, _observer.LowResSize)
-                : "observe: " + on + " · (DesktopObserver 없음)";
+                : "observe: " + on + " · (DesktopObserver 없음)";   // loc-ignore — 측정 결과 블록(개발 진단)
         }
     }
 }

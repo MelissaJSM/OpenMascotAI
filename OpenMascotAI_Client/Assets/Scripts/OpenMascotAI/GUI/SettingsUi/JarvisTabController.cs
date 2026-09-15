@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 using OpenMascotAI.Jarvis;
 using OpenMascotAI.Layout;
+using OpenMascotAI.Localization;
 using OpenMascotAI.Settings;
 using TMPro;
 using UnityEngine;
@@ -95,14 +96,12 @@ namespace OpenMascotAI.GUI.SettingsUi
         void BuildRows()
         {
             // 0) 예시 — 기능 소개를 겸한다
-            Header("이런 말을 할 수 있어요");
-            NoteText("“메모장 켜줘” · “크롬 창 왼쪽으로 붙여” · “볼륨 30으로” · “바탕화면 보고서 찾아줘” · "
-                     + "“이 폴더 zip으로 묶어” · “유튜브 열어줘” · “10분 타이머” · “지금 화면에 뭐 떠 있어?” · "
-                     + "“클립보드 내용 메모해 둬” · “컴퓨터 잠가” · “매일 아침 9시에 물 마시라고 알려줘” · “방금 한 거 취소해” · “방금 한 것들을 출근 모드로 저장해” · “이 페이지 요약해줘” · “소리 헤드셋으로 바꿔줘”");
+            Header(Loc.T("이런 말을 할 수 있어요"));
+            NoteText(Loc.T("“메모장 켜줘” · “크롬 창 왼쪽으로 붙여” · “볼륨 30으로” · “바탕화면 보고서 찾아줘” · “이 폴더 zip으로 묶어” · “유튜브 열어줘” · “10분 타이머” · “지금 화면에 뭐 떠 있어?” · “클립보드 내용 메모해 둬” · “컴퓨터 잠가” · “매일 아침 9시에 물 마시라고 알려줘” · “방금 한 거 취소해” · “방금 한 것들을 출근 모드로 저장해” · “이 페이지 요약해줘” · “소리 헤드셋으로 바꿔줘”"));
 
             // 1) 모드 — 마스터 한 줄
-            Header("모드");
-            ToggleRow("자비스 모드 켜기 (대화 + Windows 작업 제어)",
+            Header(Loc.T("모드"));
+            ToggleRow(Loc.T("자비스 모드 켜기 (대화 + Windows 작업 제어)"),
                 () => S.Current != null && S.Current.jarvis.enabled,
                 v =>
                 {
@@ -113,133 +112,127 @@ namespace OpenMascotAI.GUI.SettingsUi
                     _onMasterChanged?.Invoke();
                 },
                 onBound: b => _masterBinding = b);   // 트레이 토글이 이 한 줄만 다시 읽는다(RefreshMaster)
-            NoteText("설정 저장 없이 즉시 적용됩니다. 트레이/우클릭 메뉴에서도 켜고 끌 수 있어요. 서버 컨텍스트 16k 이상 권장.");
+            NoteText(Loc.T("설정 저장 없이 즉시 적용됩니다. 트레이/우클릭 메뉴에서도 켜고 끌 수 있어요. 서버 컨텍스트 16k 이상 권장."));
 
             // 2) 도구 허용 — 성격별 4묶음(일상 6 · 확인 4 · 메모 3 · 위험 2 = 15종)
-            Header("도구 허용");
-            NoteText("끄면 캐릭터가 그 종류의 일을 시도하지 않아요.");
-            SubHeader("일상 조작");
-            ToggleRow("앱·프로세스 — 프로그램 켜기·끄기, 실행 중 목록",
+            Header(Loc.T("도구 허용"));
+            NoteText(Loc.T("끄면 캐릭터가 그 종류의 일을 시도하지 않아요."));
+            SubHeader(Loc.T("일상 조작"));
+            ToggleRow(Loc.T("앱·프로세스 — 프로그램 켜기·끄기, 실행 중 목록"),
                 () => A.jarvis.allowApp, v => A.jarvis.allowApp = v);
-            ToggleRow("창 — 최소화·최대화·정렬·모니터 이동",
+            ToggleRow(Loc.T("창 — 최소화·최대화·정렬·모니터 이동"),
                 () => A.jarvis.allowWindow, v => A.jarvis.allowWindow = v);
-            ToggleRow("파일·폴더 — 찾기·열기·복사·압축",
+            ToggleRow(Loc.T("파일·폴더 — 찾기·열기·복사·압축"),
                 () => A.jarvis.allowFile, v => A.jarvis.allowFile = v);
-            ToggleRow("웹 — 사이트 열기·검색",
+            ToggleRow(Loc.T("웹 — 사이트 열기·검색"),
                 () => A.jarvis.allowWeb, v => A.jarvis.allowWeb = v);
-            ToggleRow("미디어 — 재생·일시정지·다음 곡",
+            ToggleRow(Loc.T("미디어 — 재생·일시정지·다음 곡"),
                 () => A.jarvis.allowMedia, v => A.jarvis.allowMedia = v);
-            ToggleRow("마스코트 자신 — 표정·크기·위치 바꾸기",
+            ToggleRow(Loc.T("마스코트 자신 — 표정·크기·위치 바꾸기"),
                 () => A.jarvis.allowSelf, v => A.jarvis.allowSelf = v);
 
-            SubHeader("상태 확인·조절");
-            ToggleRow("시스템 — 볼륨·절전·잠금·배터리 확인",
+            SubHeader(Loc.T("상태 확인·조절"));
+            ToggleRow(Loc.T("시스템 — 볼륨·절전·잠금·배터리 확인"),
                 () => A.jarvis.allowSystem, v => A.jarvis.allowSystem = v);
-            ToggleRow("디스플레이 — 밝기·해상도·야간 모드",
+            ToggleRow(Loc.T("디스플레이 — 밝기·해상도·야간 모드"),
                 () => A.jarvis.allowDisplay, v => A.jarvis.allowDisplay = v);
-            ToggleRow("네트워크 — 연결 상태 확인·Wi-Fi 토글",
+            ToggleRow(Loc.T("네트워크 — 연결 상태 확인·Wi-Fi 토글"),
                 () => A.jarvis.allowNetwork, v => A.jarvis.allowNetwork = v);
-            ToggleRow("화면 보기 — 지금 화면에 무엇이 떠 있는지",
+            ToggleRow(Loc.T("화면 보기 — 지금 화면에 무엇이 떠 있는지"),
                 () => A.jarvis.allowScreen, v => A.jarvis.allowScreen = v);
 
-            SubHeader("메모·알림");
+            SubHeader(Loc.T("메모·알림"));
             // 라벨에 방향을 박아 둔다 — 기타 탭의 '알림 감지'는 남의 알림을 **받는** 기능이고 이건 **띄우는** 권한이다.
-            ToggleRow("타이머·알람·리마인더 — 예약해 두고 때 되면 알림 띄우기",
+            ToggleRow(Loc.T("타이머·알람·리마인더 — 예약해 두고 때 되면 알림 띄우기"),
                 () => A.jarvis.allowTimer, v => A.jarvis.allowTimer = v);
-            ToggleRow("메모·할 일 — 적어 두기·목록 관리",
+            ToggleRow(Loc.T("메모·할 일 — 적어 두기·목록 관리"),
                 () => A.jarvis.allowNotes, v => A.jarvis.allowNotes = v);
-            ToggleRow("클립보드 — 읽기·쓰기",
+            ToggleRow(Loc.T("클립보드 — 읽기·쓰기"),
                 () => A.jarvis.allowClipboard, v => A.jarvis.allowClipboard = v);
 
-            SubHeader("조심해서 쓰는 것");
-            ToggleRow("입력 보조 — 대신 타이핑·단축키 누르기",
+            SubHeader(Loc.T("조심해서 쓰는 것"));
+            ToggleRow(Loc.T("입력 보조 — 대신 타이핑·단축키 누르기"),
                 () => A.jarvis.allowInput, v => A.jarvis.allowInput = v);
-            ToggleRow("셸 — PowerShell·cmd (기본 꺼짐, 항상 확인)",
+            ToggleRow(Loc.T("셸 — PowerShell·cmd (기본 꺼짐, 항상 확인)"),
                 () => A.jarvis.allowShell, v => A.jarvis.allowShell = v);
 
             // 3) 한 번 더 묻기 — 마스터+하위 / 마스터 무관 / 확인 방식 세 묶음
-            Header("한 번 더 묻기 (안전 등급)");
-            ToggleRow("되돌리기 어려운 일은 한 번 더 묻기",
+            Header(Loc.T("한 번 더 묻기 (안전 등급)"));
+            ToggleRow(Loc.T("되돌리기 어려운 일은 한 번 더 묻기"),
                 () => A.jarvis.confirmMaster,
                 v => A.jarvis.confirmMaster = v,
                 onChanged: SetConfirmChildrenEnabled);
-            AddConfirmChild("  ├ 전원·네트워크 토글 (잠금·절전·Wi-Fi 끄기 등)",
+            AddConfirmChild(Loc.T("  ├ 전원·네트워크 토글 (잠금·절전·Wi-Fi 끄기 등)"),
                 () => A.jarvis.confirmPower, v => A.jarvis.confirmPower = v);
-            AddConfirmChild("  ├ 휴지통 이동·비우기·메모 삭제",
+            AddConfirmChild(Loc.T("  ├ 휴지통 이동·비우기·메모 삭제"),
                 () => A.jarvis.confirmRecycle, v => A.jarvis.confirmRecycle = v);
-            AddConfirmChild("  ├ 앱·프로세스 강제 종료",
+            AddConfirmChild(Loc.T("  ├ 앱·프로세스 강제 종료"),
                 () => A.jarvis.confirmForceKill, v => A.jarvis.confirmForceKill = v);
-            AddConfirmChild("  ├ 파일 덮어쓰기",
+            AddConfirmChild(Loc.T("  ├ 파일 덮어쓰기"),
                 () => A.jarvis.confirmFileOverwrite, v => A.jarvis.confirmFileOverwrite = v);
-            AddConfirmChild("  ├ 키보드 입력 보조 (대신 타이핑·단축키)",
+            AddConfirmChild(Loc.T("  ├ 키보드 입력 보조 (대신 타이핑·단축키)"),
                 () => A.jarvis.confirmInput, v => A.jarvis.confirmInput = v);
-            AddConfirmChild("  └ 캐릭터·생각·관찰 모드 변경 확인",
+            AddConfirmChild(Loc.T("  └ 캐릭터·생각·관찰 모드 변경 확인"),
                 () => A.jarvis.confirmMascotMode, v => A.jarvis.confirmMascotMode = v);
             SetConfirmChildrenEnabled(A.jarvis.confirmMaster);
 
             // 마스터와 독립 — AddConfirmChild가 아니라 일반 행이라 '한 번 더 묻기'를 꺼도 조작 가능하고 회색이 되지 않는다.
-            SubHeader("위 설정과 무관하게 항상 묻기");
-            ToggleRow("PowerShell·명령 실행",
+            SubHeader(Loc.T("위 설정과 무관하게 항상 묻기"));
+            ToggleRow(Loc.T("PowerShell·명령 실행"),
                 () => A.jarvis.confirmPowershell, v => A.jarvis.confirmPowershell = v);
-            ToggleRow("앱 종료·재시작",
+            ToggleRow(Loc.T("앱 종료·재시작"),
                 () => A.jarvis.confirmAppExit, v => A.jarvis.confirmAppExit = v);
-            NoteText("되돌릴 수 없어서 '한 번 더 묻기'를 꺼도 항상 물어봅니다");
+            NoteText(Loc.T("되돌릴 수 없어서 '한 번 더 묻기'를 꺼도 항상 물어봅니다"));
 
-            SubHeader("확인 방식");
-            Cycle("확인 대기 시간", WaitOptions, "초",
+            SubHeader(Loc.T("확인 방식"));
+            Cycle(Loc.T("확인 대기 시간"), WaitOptions, Loc.T("초"),
                 () => A.jarvis.confirmWaitSec, v => A.jarvis.confirmWaitSec = v);
-            ToggleRow("입력창·음성 \"응/아니\"로 답하기 허용",
+            ToggleRow(Loc.T("입력창·음성 \"응/아니\"로 답하기 허용"),
                 () => A.jarvis.textConfirm, v => A.jarvis.textConfirm = v);
-            ToggleRow("확인 패널에 \"네, 다시 묻지 않기\" 버튼 표시 — 끄면 기억한 허용도 적용하지 않음",
+            ToggleRow(Loc.T("확인 패널에 \"네, 다시 묻지 않기\" 버튼 표시 — 끄면 기억한 허용도 적용하지 않음"),
                 () => A.jarvis.confirmRemember, v => A.jarvis.confirmRemember = v);
 
             // 4) 한도
-            Header("한도");
-            Cycle("한 턴 최대 도구 호출 수", MaxCallOptions, "회",
+            Header(Loc.T("한도"));
+            Cycle(Loc.T("한 턴 최대 도구 호출 수"), MaxCallOptions, Loc.T("회", ctx: "도구 호출"),
                 () => A.jarvis.maxCalls, v => A.jarvis.maxCalls = v);
-            Cycle("도구 실행 타임아웃", TimeoutOptions, "초",
+            Cycle(Loc.T("도구 실행 타임아웃"), TimeoutOptions, Loc.T("초"),
                 () => A.jarvis.toolTimeoutSec, v => A.jarvis.toolTimeoutSec = v);
 
             // 5) 기록
-            Header("기록");
-            ToggleRow("실행 로그를 로그창에 표시",
+            Header(Loc.T("기록"));
+            ToggleRow(Loc.T("실행 로그를 로그창에 표시"),
                 () => A.jarvis.showInLog, v => A.jarvis.showInLog = v);
-            Row("최근 실행 기록 (20건)", "지우기", () => { _log?.Clear(); PaintHistory(); });
+            Row(Loc.T("최근 실행 기록 (20건)"), Loc.T("지우기"), () => { _log?.Clear(); PaintHistory(); });
             _history = NoteText("—");
-            Row("기억한 허용 (다시 묻지 않기)", "모두 지우기", () => { _allow?.Clear(); PaintAllow(); });
+            Row(Loc.T("기억한 허용 (다시 묻지 않기)"), Loc.T("모두 지우기"), () => { _allow?.Clear(); PaintAllow(); });
             _allowNote = NoteText("—");
 
             // 5.4) 파일 색인 (2026-08-28) — Everything 원리 자체 구현. 적용은 확인 커밋 시
             // (JarvisHost.ApplyFileIndexSettings — SettingsCommitted 구독, 바뀐 경우에만 재기동).
-            Header("파일 색인");
-            ToggleRow("파일 이름 색인 사용 — \"찾아줘\"가 미리 만든 색인에서 즉시 답해요 (기본: 내 폴더 전체)",
+            Header(Loc.T("파일 색인"));
+            ToggleRow(Loc.T("파일 이름 색인 사용 — \"찾아줘\"가 미리 만든 색인에서 즉시 답해요 (기본: 내 폴더 전체)"),
                 () => A.jarvis.fileIndexOn, v => A.jarvis.fileIndexOn = v);
-            ToggleRow("  ├ 범위를 모든 드라이브로 넓히기 — 고정 드라이브 전체 (첫 색인 오래 걸림)",
+            ToggleRow(Loc.T("  ├ 범위를 모든 드라이브로 넓히기 — 고정 드라이브 전체 (첫 색인 오래 걸림)"),
                 () => A.jarvis.fileIndexAllDrives, v => A.jarvis.fileIndexAllDrives = v);
-            ToggleRow("  └ 상주 감시 — 파일 생성·삭제를 실시간 반영",
+            ToggleRow(Loc.T("  └ 상주 감시 — 파일 생성·삭제를 실시간 반영"),
                 () => A.jarvis.fileIndexWatch, v => A.jarvis.fileIndexWatch = v);
-            NoteText("색인이 꺼져 있거나 범위 밖 폴더는 예전처럼 실시간으로 훑습니다. "
-                     + "개발 폴더 노이즈(.git·node_modules·Library·venv·Temp·Logs·Build 등)와 숨김 폴더는 "
-                     + "색인에서 제외됩니다 — 같은 이름의 일반 폴더도 함께 빠지니 참고하세요.");
+            NoteText(Loc.T("색인이 꺼져 있거나 범위 밖 폴더는 예전처럼 실시간으로 훑습니다. 개발 폴더 노이즈(.git·node_modules·Library·venv·Temp·Logs·Build 등)와 숨김 폴더는 색인에서 제외됩니다 — 같은 이름의 일반 폴더도 함께 빠지니 참고하세요."));
 
             // 5.5) 사용자 별칭 (2026-08-28) — 내장 별칭·시작 메뉴 검색보다 우선하는 개인 등록표
-            Header("사용자 별칭");
-            Row("자주 쓰는 사이트·앱 직접 등록", "파일 편집", () =>
+            Header(Loc.T("사용자 별칭"));
+            Row(Loc.T("자주 쓰는 사이트·앱 직접 등록"), Loc.T("파일 편집"), () =>
             {
                 var r = OpenMascotAI.Jarvis.Tools.UserAliases.OpenForEdit();
                 if (!r.Ok) Debug.LogWarning("[JarvisTab] 별칭 파일 열기 실패: " + r.Error + " — " + r.Output);
             });
-            NoteText("메모장이 열리면 \"이름 = 대상\" 형식으로 한 줄씩 적고 저장하세요. "
-                     + "대상이 https:// 주소면 사이트, 실행 파일 경로면 앱으로 동작하고, 저장하면 바로 반영됩니다. "
-                     + "예: 치지직생방 = https://chzzk.naver.com/lives. "
-                     + "캐릭터에게 \"이 주소를 ○○로 등록해 둬\"라고 말해도 됩니다(항상 확인창을 거칩니다).");
+            NoteText(Loc.T("메모장이 열리면 \"이름 = 대상\" 형식으로 한 줄씩 적고 저장하세요. 대상이 https:// 주소면 사이트, 실행 파일 경로면 앱으로 동작하고, 저장하면 바로 반영됩니다. 예: 치지직생방 = https://chzzk.naver.com/lives. 캐릭터에게 \"이 주소를 ○○로 등록해 둬\"라고 말해도 됩니다(항상 확인창을 거칩니다)."));
 
             // 6) 고급
-            Header("고급");
-            ToggleRow("도구 턴에 페르소나 LoRA 사용",
+            Header(Loc.T("고급"));
+            ToggleRow(Loc.T("도구 턴에 페르소나 LoRA 사용"),
                 () => A.jarvis.useLora, v => A.jarvis.useLora = v);
-            NoteText("재학습(도구 샘플 포함) LoRA면 켠 채로 두세요 — 도구 데이터 없이 학습한 구 LoRA일 때만 끕니다"
-                     + "(그쪽은 도구 호출을 억누름: 실측 Gemma4 0/20 · Qwen3.8 2/20)");
+            NoteText(Loc.T("재학습(도구 샘플 포함) LoRA면 켠 채로 두세요 — 도구 데이터 없이 학습한 구 LoRA일 때만 끕니다(그쪽은 도구 호출을 억누름: 실측 Gemma4 0/20 · Qwen3.8 2/20)"));
         }
 
         void AddConfirmChild(string label, Func<bool> get, Action<bool> set)
@@ -380,9 +373,9 @@ namespace OpenMascotAI.GUI.SettingsUi
         {
             if (_allowNote == null) return;
             var all = _allow?.All;
-            if (all == null || all.Count == 0) { _allowNote.text = "기억한 허용 없음"; return; }
+            if (all == null || all.Count == 0) { _allowNote.text = Loc.T("기억한 허용 없음"); return; }
             var sb = new StringBuilder();
-            sb.Append(all.Count).Append("건: ");
+            sb.Append(Loc.F("{0}건: ", all.Count));
             for (int i = 0; i < all.Count && i < 8; i++)
             {
                 if (i > 0) sb.Append(", ");

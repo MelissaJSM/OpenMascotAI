@@ -29,11 +29,6 @@ pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/InputHandler.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/LockController.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/LogController.Rows.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/LogController.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/SettingsUi/DebugTabController.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/SettingsUi/JarvisTabController.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/SettingsUi/SoundTabController.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/SettingsUi/UpdateTabController.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/SettingsUi/VoiceTabController.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/UiRuntimeBootstrap.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Intro/IntroFlowController.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Intro/IntroView.cs

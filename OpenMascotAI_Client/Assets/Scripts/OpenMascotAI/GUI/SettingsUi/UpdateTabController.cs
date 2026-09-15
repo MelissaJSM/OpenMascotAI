@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using OpenMascotAI.Intro;
+using OpenMascotAI.Localization;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -79,8 +80,8 @@ namespace OpenMascotAI.GUI.SettingsUi
             var u = S.Current.update;
             u.pendingTag = _info.Tag;     // 인트로가 묻지 않고 바로 내려받도록
             u.skippedVersion = "";        // '나중에'로 건너뛴 기록도 해제
-            if (!S.Save()) { _latest.text = "설정 저장 실패 — 다시 시도해 주세요"; return; }
-            _latest.text = "다시 시작하는 중…";   // 재시작이 실패해도(드묾) 상태가 보이게 — pendingTag는 저장돼 다음 수동 재시작 때 자동 진행
+            if (!S.Save()) { _latest.text = Loc.T("설정 저장 실패 — 다시 시도해 주세요"); return; }
+            _latest.text = Loc.T("다시 시작하는 중…");   // 재시작이 실패해도(드묾) 상태가 보이게 — pendingTag는 저장돼 다음 수동 재시작 때 자동 진행
             _restart?.Invoke();
         }
     }

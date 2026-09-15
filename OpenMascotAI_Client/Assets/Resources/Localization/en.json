@@ -1,6 +1,46 @@
 {
   "entries": [
     {
+      "ko": "  └ 상주 감시 — 파일 생성·삭제를 실시간 반영",
+      "en": "  └ Background watch - reflect file creation/deletion in real time",
+      "ctx": ""
+    },
+    {
+      "ko": "  └ 캐릭터·생각·관찰 모드 변경 확인",
+      "en": "  └ Changing character, Thinking mode, or RealTalk",
+      "ctx": ""
+    },
+    {
+      "ko": "  ├ 범위를 모든 드라이브로 넓히기 — 고정 드라이브 전체 (첫 색인 오래 걸림)",
+      "en": "  ├ Extend to all drives - every fixed drive (first indexing takes a while)",
+      "ctx": ""
+    },
+    {
+      "ko": "  ├ 앱·프로세스 강제 종료",
+      "en": "  ├ Force-closing apps/processes",
+      "ctx": ""
+    },
+    {
+      "ko": "  ├ 전원·네트워크 토글 (잠금·절전·Wi-Fi 끄기 등)",
+      "en": "  ├ Power/network toggles (lock, sleep, Wi-Fi off, etc.)",
+      "ctx": ""
+    },
+    {
+      "ko": "  ├ 키보드 입력 보조 (대신 타이핑·단축키)",
+      "en": "  ├ Keyboard input assist (typing, shortcuts)",
+      "ctx": ""
+    },
+    {
+      "ko": "  ├ 파일 덮어쓰기",
+      "en": "  ├ Overwriting files",
+      "ctx": ""
+    },
+    {
+      "ko": "  ├ 휴지통 이동·비우기·메모 삭제",
+      "en": "  ├ Moving to/emptying the Recycle Bin, deleting memos",
+      "ctx": ""
+    },
+    {
       "ko": " (연결 안 됨)",
       "en": " (disconnected)",
       "ctx": ""
@@ -72,7 +112,7 @@
     },
     {
       "ko": "'포모도로' 휴식 끝, {0}분 집중 시작이에요 ({1}/{2} 사이클)",
-      "en": "Pomodoro: break over, {0} min of focus starts (cycle {1}/{2})",
+      "en": "Pomodoro: break over, starting {0} min of focus (cycle {1}/{2})",
       "ctx": ""
     },
     {
@@ -91,8 +131,18 @@
       "ctx": ""
     },
     {
+      "ko": "(저장 실패 — 설정 파일 쓰기 확인)",
+      "en": " (save failed - check that the settings file is writable)",
+      "ctx": ""
+    },
+    {
       "ko": "(진단 없음)",
       "en": "(No diagnostics)",
+      "ctx": ""
+    },
+    {
+      "ko": "(측정 결과 없음 — 측정 시작 후 설정창을 닫고 유휴 상태를 만들면 60초 뒤 자동 정지)",
+      "en": "(No results - after starting, close Settings and leave the app idle; it stops automatically after 60 seconds)",
       "ctx": ""
     },
     {
@@ -163,6 +213,11 @@
     {
       "ko": "PNG/JPG 파일만 사용할 수 있습니다: {0}",
       "en": "Only PNG/JPG files can be used: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "PowerShell·명령 실행",
+      "en": "PowerShell/command execution",
       "ctx": ""
     },
     {
@@ -341,8 +396,28 @@
       "ctx": ""
     },
     {
+      "ko": "{0}건: ",
+      "en": "{0} entries: ",
+      "ctx": ""
+    },
+    {
+      "ko": "{0}번 문장을 두 번 다시 받았지만 실패 — 조용한 곳에서 다시 등록해 주세요",
+      "en": "Sentence {0} still failed after two retries - try enrolling again somewhere quiet",
+      "ctx": ""
+    },
+    {
+      "ko": "{0}번 문장이 잘 들리지 않았어요. ",
+      "en": "Sentence {0} wasn't clear. ",
+      "ctx": ""
+    },
+    {
       "ko": "— 최근 재빌드 —",
       "en": "- Last rebuild -",
+      "ctx": ""
+    },
+    {
+      "ko": "“메모장 켜줘” · “크롬 창 왼쪽으로 붙여” · “볼륨 30으로” · “바탕화면 보고서 찾아줘” · “이 폴더 zip으로 묶어” · “유튜브 열어줘” · “10분 타이머” · “지금 화면에 뭐 떠 있어?” · “클립보드 내용 메모해 둬” · “컴퓨터 잠가” · “매일 아침 9시에 물 마시라고 알려줘” · “방금 한 거 취소해” · “방금 한 것들을 출근 모드로 저장해” · “이 페이지 요약해줘” · “소리 헤드셋으로 바꿔줘”",
+      "en": "\"Open Notepad\" · \"Snap the Chrome window to the left\" · \"Set the volume to 30\" · \"Find the report on my desktop\" · \"Zip this folder\" · \"Open YouTube\" · \"10-minute timer\" · \"What's on my screen right now?\" · \"Save the clipboard as a memo\" · \"Lock the computer\" · \"Remind me to drink water every morning at 9\" · \"Undo what you just did\" · \"Save what you just did as a 'work mode' routine\" · \"Summarize this page\" · \"Switch the sound to my headset\"",
       "ctx": ""
     },
     {
@@ -396,18 +471,23 @@
       "ctx": ""
     },
     {
+      "ko": "고급",
+      "en": "Advanced",
+      "ctx": ""
+    },
+    {
       "ko": "고유 IP 입력",
       "en": "Enter IP address",
       "ctx": ""
     },
     {
       "ko": "관찰 모드를 끌까요? 켜면 화면을 지켜보다가 먼저 말을 걸어요.",
-      "en": "Turn off RealTalk? When on, I watch your screen and start conversations.",
+      "en": "Turn off RealTalk? When on, the mascot watches your screen and talks to you first.",
       "ctx": ""
     },
     {
       "ko": "관찰 모드를 켤까요? 켜면 화면을 지켜보다가 먼저 말을 걸어요.",
-      "en": "Turn on RealTalk? When on, I watch your screen and start conversations.",
+      "en": "Turn on RealTalk? When on, the mascot watches your screen and talks to you first.",
       "ctx": ""
     },
     {
@@ -438,6 +518,11 @@
     {
       "ko": "그룹 추가",
       "en": "Add group",
+      "ctx": ""
+    },
+    {
+      "ko": "기록",
+      "en": "History",
       "ctx": ""
     },
     {
@@ -476,6 +561,16 @@
       "ctx": ""
     },
     {
+      "ko": "기억한 허용 (다시 묻지 않기)",
+      "en": "Remembered permissions (don't ask again)",
+      "ctx": ""
+    },
+    {
+      "ko": "기억한 허용 없음",
+      "en": "No remembered permissions",
+      "ctx": ""
+    },
+    {
       "ko": "기타",
       "en": "Other",
       "ctx": ""
@@ -488,6 +583,11 @@
     {
       "ko": "끄기",
       "en": "Off",
+      "ctx": ""
+    },
+    {
+      "ko": "끄면 캐릭터가 그 종류의 일을 시도하지 않아요.",
+      "en": "When off, the character won't attempt that kind of task.",
       "ctx": ""
     },
     {
@@ -506,6 +606,11 @@
       "ctx": ""
     },
     {
+      "ko": "내 목소리 등록 — 문장 5개 읽기",
+      "en": "Enroll my voice - read 5 Korean sentences aloud",
+      "ctx": ""
+    },
+    {
       "ko": "내 목소리만 듣기",
       "en": "Respond to my voice only",
       "ctx": ""
@@ -521,8 +626,23 @@
       "ctx": ""
     },
     {
+      "ko": "네트워크 — 연결 상태 확인·Wi-Fi 토글",
+      "en": "Network - check connection, toggle Wi-Fi",
+      "ctx": ""
+    },
+    {
       "ko": "노이즈 확산",
       "en": "Jitter spread",
+      "ctx": ""
+    },
+    {
+      "ko": "녹음 시작 실패 — 녹음기 없음",
+      "en": "Couldn't start recording - no recorder",
+      "ctx": ""
+    },
+    {
+      "ko": "녹음 중 {0} — 다음 문장을 읽어 주세요:\n“{1}”",
+      "en": "Recording {0} - read this Korean sentence aloud:\n\"{1}\"",
       "ctx": ""
     },
     {
@@ -533,6 +653,11 @@
     {
       "ko": "다시 배정",
       "en": "Reassign",
+      "ctx": ""
+    },
+    {
+      "ko": "다시 시작하는 중…",
+      "en": "Restarting...",
       "ctx": ""
     },
     {
@@ -571,6 +696,21 @@
       "ctx": ""
     },
     {
+      "ko": "도구 실행 타임아웃",
+      "en": "Tool timeout",
+      "ctx": ""
+    },
+    {
+      "ko": "도구 턴에 페르소나 LoRA 사용",
+      "en": "Use persona LoRA on tool turns",
+      "ctx": ""
+    },
+    {
+      "ko": "도구 허용",
+      "en": "Allowed tools",
+      "ctx": ""
+    },
+    {
       "ko": "동봉 원본 없음: {0}",
       "en": "Bundled original not found: {0}",
       "ctx": ""
@@ -578,6 +718,16 @@
     {
       "ko": "동적 블렌딩",
       "en": "Motion blending",
+      "ctx": ""
+    },
+    {
+      "ko": "되돌리기 어려운 일은 한 번 더 묻기",
+      "en": "Ask again before hard-to-undo actions",
+      "ctx": ""
+    },
+    {
+      "ko": "되돌릴 수 없어서 '한 번 더 묻기'를 꺼도 항상 물어봅니다",
+      "en": "These can't be undone, so they always ask even when 'Ask again' is off",
       "ctx": ""
     },
     {
@@ -591,13 +741,63 @@
       "ctx": ""
     },
     {
+      "ko": "등록 삭제 — 모든 목소리에 반응",
+      "en": "Delete enrollment - respond to all voices",
+      "ctx": ""
+    },
+    {
+      "ko": "등록 실패 (bad_format) — 사운드 탭의 마이크 확인",
+      "en": "Enrollment failed (bad_format) - check the microphone in the Sound tab",
+      "ctx": ""
+    },
+    {
+      "ko": "등록 실패 ({0})",
+      "en": "Enrollment failed ({0})",
+      "ctx": ""
+    },
+    {
+      "ko": "등록 실패 — 서버 응답 없음",
+      "en": "Enrollment failed - no response from the server",
+      "ctx": ""
+    },
+    {
+      "ko": "등록 실패 — 서버 화자 모델 미설치(라이브러리 탭에서 다운로드)",
+      "en": "Enrollment failed - speaker model not installed on the server (download it in the Library tab)",
+      "ctx": ""
+    },
+    {
       "ko": "등록 완료",
       "en": "Enrolled",
       "ctx": ""
     },
     {
+      "ko": "등록 완료 — 추천 엄격도 {0:0.00} 적용",
+      "en": "Enrolled - applied recommended strictness {0:0.00}",
+      "ctx": ""
+    },
+    {
+      "ko": "등록 중… 서버에 샘플을 보내고 있습니다",
+      "en": "Enrolling... sending samples to the server",
+      "ctx": ""
+    },
+    {
+      "ko": "등록됨 — 등록한 목소리만 인식합니다",
+      "en": "Enrolled - only the enrolled voice is recognized",
+      "ctx": ""
+    },
+    {
+      "ko": "등록하면 등록한 목소리만 인식하고 다른 목소리는 상태등만 잠깐 주황색으로 켜진 뒤 무시됩니다. 엄격도가 높을수록 타인을 잘 거르지만 내 목소리도 가끔 놓칠 수 있어요. 마이크·방이 바뀌면 자동 보정을 눌러 주세요.",
+      "en": "Once enrolled, only the enrolled voice is recognized; other voices just turn the status light orange briefly and are ignored. Higher strictness filters out other people better but may occasionally miss your own voice. If your microphone or room changes, press Auto-calibrate. Enrollment and calibration ask you to read Korean sentences aloud.",
+      "ctx": ""
+    },
+    {
       "ko": "디버그",
       "en": "Debug",
+      "ctx": ""
+    },
+    {
+      "ko": "디스플레이 — 밝기·해상도·야간 모드",
+      "en": "Display - brightness, resolution, night light",
       "ctx": ""
     },
     {
@@ -661,6 +861,11 @@
       "ctx": ""
     },
     {
+      "ko": "마스코트 자신 — 표정·크기·위치 바꾸기",
+      "en": "The mascot itself - change expression, size, position",
+      "ctx": ""
+    },
+    {
       "ko": "마스코트를 다시 시작할까요?",
       "en": "Restart the mascot?",
       "ctx": ""
@@ -716,6 +921,16 @@
       "ctx": ""
     },
     {
+      "ko": "메모·알림",
+      "en": "Memos & reminders",
+      "ctx": ""
+    },
+    {
+      "ko": "메모·할 일 — 적어 두기·목록 관리",
+      "en": "Memos & to-dos - jot down, manage lists",
+      "ctx": ""
+    },
+    {
       "ko": "메모를 삭제할까요?",
       "en": "Delete the note?",
       "ctx": ""
@@ -723,6 +938,11 @@
     {
       "ko": "메모리",
       "en": "Memory",
+      "ctx": ""
+    },
+    {
+      "ko": "메모장이 열리면 \"이름 = 대상\" 형식으로 한 줄씩 적고 저장하세요. 대상이 https:// 주소면 사이트, 실행 파일 경로면 앱으로 동작하고, 저장하면 바로 반영됩니다. 예: 치지직생방 = https://chzzk.naver.com/lives. 캐릭터에게 \"이 주소를 ○○로 등록해 둬\"라고 말해도 됩니다(항상 확인창을 거칩니다).",
+      "en": "When Notepad opens, write one entry per line as \"name = target\" and save. An https:// target opens as a site and an executable path opens as an app; changes apply as soon as you save. Example: chzzklive = https://chzzk.naver.com/lives. You can also tell the character \"Register this address as ...\" (it always asks for confirmation).",
       "ctx": ""
     },
     {
@@ -751,8 +971,18 @@
       "ctx": ""
     },
     {
+      "ko": "모두 지우기",
+      "en": "Clear all",
+      "ctx": ""
+    },
+    {
       "ko": "모두 켜기",
       "en": "Enable all",
+      "ctx": ""
+    },
+    {
+      "ko": "모드",
+      "en": "Mode",
       "ctx": ""
     },
     {
@@ -776,8 +1006,28 @@
       "ctx": ""
     },
     {
+      "ko": "무시됨",
+      "en": "Ignored",
+      "ctx": ""
+    },
+    {
+      "ko": "무음",
+      "en": "Silent",
+      "ctx": ""
+    },
+    {
       "ko": "문의",
       "en": "Contact",
+      "ctx": ""
+    },
+    {
+      "ko": "미등록 — 모든 목소리에 반응합니다",
+      "en": "Not enrolled - responds to all voices",
+      "ctx": ""
+    },
+    {
+      "ko": "미디어 — 재생·일시정지·다음 곡",
+      "en": "Media - play, pause, next track",
       "ctx": ""
     },
     {
@@ -811,6 +1061,36 @@
       "ctx": ""
     },
     {
+      "ko": "보정",
+      "en": "Calibrate",
+      "ctx": ""
+    },
+    {
+      "ko": "보정 녹음 중 — 다음 문장을 읽어 주세요:\n“{0}”",
+      "en": "Recording for calibration - read this Korean sentence aloud:\n\"{0}\"",
+      "ctx": ""
+    },
+    {
+      "ko": "보정 실패 ({0})",
+      "en": "Calibration failed ({0})",
+      "ctx": ""
+    },
+    {
+      "ko": "보정 실패 — 서버 응답 없음",
+      "en": "Calibration failed - no response from the server",
+      "ctx": ""
+    },
+    {
+      "ko": "보정 완료 — 유사도 {0:0.00} · 엄격도 {1:0.00} 적용",
+      "en": "Calibrated - similarity {0:0.00} · applied strictness {1:0.00}",
+      "ctx": ""
+    },
+    {
+      "ko": "보정 중… 서버에서 유사도를 재고 있습니다",
+      "en": "Calibrating... the server is measuring similarity",
+      "ctx": ""
+    },
+    {
       "ko": "보통",
       "en": "Normal",
       "ctx": ""
@@ -823,6 +1103,11 @@
     {
       "ko": "복사 실패: {0}",
       "en": "Copy failed: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "볼륨",
+      "en": "Volume",
       "ctx": ""
     },
     {
@@ -901,6 +1186,11 @@
       "ctx": ""
     },
     {
+      "ko": "사용자 별칭",
+      "en": "Custom aliases",
+      "ctx": ""
+    },
+    {
       "ko": "사용자 설정을 불러오고 있습니다…",
       "en": "Loading your settings...",
       "ctx": ""
@@ -926,8 +1216,18 @@
       "ctx": ""
     },
     {
+      "ko": "삭제 실패 — 서버 연결을 확인해 주세요",
+      "en": "Delete failed - check the server connection",
+      "ctx": ""
+    },
+    {
       "ko": "삭제 실패: {0}",
       "en": "Delete failed: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "상태 확인·조절",
+      "en": "Status & adjustments",
       "ctx": ""
     },
     {
@@ -953,6 +1253,11 @@
     {
       "ko": "새 비밀번호 확인",
       "en": "Confirm new password",
+      "ctx": ""
+    },
+    {
+      "ko": "색인이 꺼져 있거나 범위 밖 폴더는 예전처럼 실시간으로 훑습니다. 개발 폴더 노이즈(.git·node_modules·Library·venv·Temp·Logs·Build 등)와 숨김 폴더는 색인에서 제외됩니다 — 같은 이름의 일반 폴더도 함께 빠지니 참고하세요.",
+      "en": "When the index is off, or for folders outside its scope, folders are scanned live as before. Dev-folder noise (.git, node_modules, Library, venv, Temp, Logs, Build, etc.) and hidden folders are excluded from the index - note that regular folders with the same names are excluded too.",
       "ctx": ""
     },
     {
@@ -1031,6 +1336,11 @@
       "ctx": ""
     },
     {
+      "ko": "서버 연결 필요",
+      "en": "Server connection required",
+      "ctx": ""
+    },
+    {
       "ko": "서버 연결 후 표시됩니다",
       "en": "Shown after connecting",
       "ctx": ""
@@ -1071,6 +1381,16 @@
       "ctx": ""
     },
     {
+      "ko": "설정 저장 실패 — 다시 시도해 주세요",
+      "en": "Couldn't save settings - please try again",
+      "ctx": ""
+    },
+    {
+      "ko": "설정 저장 없이 즉시 적용됩니다. 트레이/우클릭 메뉴에서도 켜고 끌 수 있어요. 서버 컨텍스트 16k 이상 권장.",
+      "en": "Applies immediately without saving settings. You can also turn it on or off from the tray or right-click menu. A server context of 16k or more is recommended.",
+      "ctx": ""
+    },
+    {
       "ko": "설정 초기화",
       "en": "Reset settings",
       "ctx": ""
@@ -1091,6 +1411,16 @@
       "ctx": ""
     },
     {
+      "ko": "셸 — PowerShell·cmd (기본 꺼짐, 항상 확인)",
+      "en": "Shell - PowerShell, cmd (off by default, always confirms)",
+      "ctx": ""
+    },
+    {
+      "ko": "소리 테스트 — 지금 고른 장치·볼륨으로 짧은 신호음",
+      "en": "Sound test - short beep on the selected device and volume",
+      "ctx": ""
+    },
+    {
       "ko": "스피커",
       "en": "Speaker",
       "ctx": ""
@@ -1098,6 +1428,11 @@
     {
       "ko": "슬픔",
       "en": "Sad",
+      "ctx": ""
+    },
+    {
+      "ko": "시스템 — 볼륨·절전·잠금·배터리 확인",
+      "en": "System - volume, sleep, lock, battery status",
       "ctx": ""
     },
     {
@@ -1133,6 +1468,11 @@
     {
       "ko": "실패:{0}",
       "en": "failed:{0}",
+      "ctx": ""
+    },
+    {
+      "ko": "실행 로그를 로그창에 표시",
+      "en": "Show execution log in the log window",
       "ctx": ""
     },
     {
@@ -1231,6 +1571,16 @@
       "ctx": ""
     },
     {
+      "ko": "앱 종료·재시작",
+      "en": "Quitting/restarting the app",
+      "ctx": ""
+    },
+    {
+      "ko": "앱·프로세스 — 프로그램 켜기·끄기, 실행 중 목록",
+      "en": "Apps & processes - start/close programs, list running ones",
+      "ctx": ""
+    },
+    {
       "ko": "언어 (Language)",
       "en": "Language (언어)",
       "ctx": ""
@@ -1286,6 +1636,16 @@
       "ctx": ""
     },
     {
+      "ko": "웹 — 사이트 열기·검색",
+      "en": "Web - open sites, search",
+      "ctx": ""
+    },
+    {
+      "ko": "위 설정과 무관하게 항상 묻기",
+      "en": "Always ask, regardless of the setting above",
+      "ctx": ""
+    },
+    {
       "ko": "위치·배율",
       "en": "Position/Scale",
       "ctx": ""
@@ -1302,7 +1662,7 @@
     },
     {
       "ko": "윈도우 집중 모드",
-      "en": "Windows focus mode",
+      "en": "Desktop focus mode",
       "ctx": ""
     },
     {
@@ -1331,6 +1691,11 @@
       "ctx": ""
     },
     {
+      "ko": "이런 말을 할 수 있어요",
+      "en": "Things you can say",
+      "ctx": ""
+    },
+    {
       "ko": "이미 로드 중",
       "en": "Already loading",
       "ctx": ""
@@ -1348,6 +1713,16 @@
     {
       "ko": "일부만",
       "en": "Per texture",
+      "ctx": ""
+    },
+    {
+      "ko": "일상 조작",
+      "en": "Everyday controls",
+      "ctx": ""
+    },
+    {
+      "ko": "입력 보조 — 대신 타이핑·단축키 누르기",
+      "en": "Input assist - type text and press shortcuts for you",
       "ctx": ""
     },
     {
@@ -1371,6 +1746,16 @@
       "ctx": ""
     },
     {
+      "ko": "입력창·음성 \"응/아니\"로 답하기 허용",
+      "en": "Allow answering \"yes/no\" in the input box or by voice",
+      "ctx": ""
+    },
+    {
+      "ko": "자동 보정 — 지금 환경에서 한 문장 읽기",
+      "en": "Auto-calibrate - read one Korean sentence aloud where you are now",
+      "ctx": ""
+    },
+    {
       "ko": "자동 선택(기본 GPU): {0}",
       "en": "Auto-selected (default GPU): {0}",
       "ctx": ""
@@ -1383,6 +1768,16 @@
     {
       "ko": "자비스 모드",
       "en": "Jarvis Mode",
+      "ctx": ""
+    },
+    {
+      "ko": "자비스 모드 켜기 (대화 + Windows 작업 제어)",
+      "en": "Turn on Jarvis Mode (chat + Windows task control)",
+      "ctx": ""
+    },
+    {
+      "ko": "자주 쓰는 사이트·앱 직접 등록",
+      "en": "Register your frequently used sites and apps",
       "ctx": ""
     },
     {
@@ -1421,6 +1816,16 @@
       "ctx": ""
     },
     {
+      "ko": "재등록 필요 — 서버 화자 모델이 바뀌었습니다",
+      "en": "Re-enrollment required - the server's speaker model changed",
+      "ctx": ""
+    },
+    {
+      "ko": "재생",
+      "en": "Play",
+      "ctx": ""
+    },
+    {
       "ko": "재생 간격",
       "en": "Playback interval",
       "ctx": ""
@@ -1438,6 +1843,11 @@
     {
       "ko": "재시작",
       "en": "Restart",
+      "ctx": ""
+    },
+    {
+      "ko": "재학습(도구 샘플 포함) LoRA면 켠 채로 두세요 — 도구 데이터 없이 학습한 구 LoRA일 때만 끕니다(그쪽은 도구 호출을 억누름: 실측 Gemma4 0/20 · Qwen3.8 2/20)",
+      "en": "Keep this on for a retrained LoRA (with tool samples) - turn it off only for an old LoRA trained without tool data (it suppresses tool calls: measured Gemma4 0/20 · Qwen3.8 2/20)",
       "ctx": ""
     },
     {
@@ -1506,8 +1916,23 @@
       "ctx": ""
     },
     {
+      "ko": "조금 더 길게 읽어 주세요. ",
+      "en": "Please read a little longer. ",
+      "ctx": ""
+    },
+    {
+      "ko": "조금 더 길게 읽어 주세요:\n“{0}”",
+      "en": "Please read a little longer:\n\"{0}\"",
+      "ctx": ""
+    },
+    {
       "ko": "조명 밝기 (3D)",
       "en": "Light brightness (3D)",
+      "ctx": ""
+    },
+    {
+      "ko": "조심해서 쓰는 것",
+      "en": "Use with care",
       "ctx": ""
     },
     {
@@ -1561,6 +1986,11 @@
       "ctx": ""
     },
     {
+      "ko": "창 — 최소화·최대화·정렬·모니터 이동",
+      "en": "Windows - minimize, maximize, arrange, move between monitors",
+      "ctx": ""
+    },
+    {
       "ko": "채팅 기록을\n전부 삭제 하시겠습니까?",
       "en": "Are you sure you want to\ndelete the entire chat history?",
       "ctx": ""
@@ -1571,6 +2001,11 @@
       "ctx": ""
     },
     {
+      "ko": "초",
+      "en": "s",
+      "ctx": ""
+    },
+    {
       "ko": "초기 비밀번호는 3545 입니다.",
       "en": "The default password is 3545.",
       "ctx": ""
@@ -1578,6 +2013,21 @@
     {
       "ko": "초기화",
       "en": "Reset",
+      "ctx": ""
+    },
+    {
+      "ko": "최근 실행 기록 (20건)",
+      "en": "Recent executions (20)",
+      "ctx": ""
+    },
+    {
+      "ko": "최근 판정: —",
+      "en": "Last result: -",
+      "ctx": ""
+    },
+    {
+      "ko": "최근 판정: 유사도 {0:0.00} · {1}",
+      "en": "Last result: similarity {0:0.00} · {1}",
       "ctx": ""
     },
     {
@@ -1626,6 +2076,11 @@
       "ctx": ""
     },
     {
+      "ko": "취소됨",
+      "en": "Canceled",
+      "ctx": ""
+    },
+    {
       "ko": "측정",
       "en": "Measurement",
       "ctx": ""
@@ -1638,6 +2093,16 @@
     {
       "ko": "측정 시작",
       "en": "Start",
+      "ctx": ""
+    },
+    {
+      "ko": "측정 정지",
+      "en": "Stop",
+      "ctx": ""
+    },
+    {
+      "ko": "측정 중… {0}",
+      "en": "Measuring... {0}",
       "ctx": ""
     },
     {
@@ -1663,6 +2128,11 @@
     {
       "ko": "캐릭터 모션 우선",
       "en": "Character motions first",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터 목소리가 나올 장치와 크기입니다. 장치는 고르는 즉시 바뀌고, 확인을 눌러야 저장됩니다. 연결되지 않은 장치는 '(연결 안 됨)'으로 표시되며 그동안 시스템 기본 장치로 재생합니다.",
+      "en": "The device and volume for the character's voice. The device switches as soon as you pick it; press Confirm to save. Disconnected devices are shown as '(disconnected)', and the system default device plays in the meantime.",
       "ctx": ""
     },
     {
@@ -1726,6 +2196,11 @@
       "ctx": ""
     },
     {
+      "ko": "클립보드 — 읽기·쓰기",
+      "en": "Clipboard - read, write",
+      "ctx": ""
+    },
+    {
       "ko": "키 '{0}'를 누를까요?",
       "en": "Press the key '{0}'?",
       "ctx": ""
@@ -1738,6 +2213,11 @@
     {
       "ko": "타이머 시간이에요",
       "en": "Timer's up",
+      "ctx": ""
+    },
+    {
+      "ko": "타이머·알람·리마인더 — 예약해 두고 때 되면 알림 띄우기",
+      "en": "Timers, alarms, reminders - schedule and show a notification when due",
       "ctx": ""
     },
     {
@@ -1773,6 +2253,31 @@
     {
       "ko": "텍스처 품질",
       "en": "Texture quality",
+      "ctx": ""
+    },
+    {
+      "ko": "통과",
+      "en": "Accepted",
+      "ctx": ""
+    },
+    {
+      "ko": "파일 색인",
+      "en": "File index",
+      "ctx": ""
+    },
+    {
+      "ko": "파일 이름 색인 사용 — \"찾아줘\"가 미리 만든 색인에서 즉시 답해요 (기본: 내 폴더 전체)",
+      "en": "Use file name index - \"find\" requests answer instantly from a prebuilt index (default: your whole user folder)",
+      "ctx": ""
+    },
+    {
+      "ko": "파일 편집",
+      "en": "Edit file",
+      "ctx": ""
+    },
+    {
+      "ko": "파일·폴더 — 찾기·열기·복사·압축",
+      "en": "Files & folders - find, open, copy, compress",
       "ctx": ""
     },
     {
@@ -1881,6 +2386,21 @@
       "ctx": ""
     },
     {
+      "ko": "한 번 더 묻기 (안전 등급)",
+      "en": "Ask again (safety levels)",
+      "ctx": ""
+    },
+    {
+      "ko": "한 턴 최대 도구 호출 수",
+      "en": "Max tool calls per turn",
+      "ctx": ""
+    },
+    {
+      "ko": "한도",
+      "en": "Limits",
+      "ctx": ""
+    },
+    {
       "ko": "할당 {0} MB / 관리힙 {1} MB",
       "en": "Allocated {0} MB / Managed heap {1} MB",
       "ctx": ""
@@ -1931,6 +2451,11 @@
       "ctx": ""
     },
     {
+      "ko": "화면 보기 — 지금 화면에 무엇이 떠 있는지",
+      "en": "Screen view - what's on the screen right now",
+      "ctx": ""
+    },
+    {
       "ko": "화면 잠금",
       "en": "Screen lock",
       "ctx": ""
@@ -1938,6 +2463,11 @@
     {
       "ko": "화면 캡처 설정",
       "en": "Screen capture settings",
+      "ctx": ""
+    },
+    {
+      "ko": "화자 모델 미설치 — 서버 관리 화면의 라이브러리 탭에서 '화자 인식 모델'을 받아 주세요",
+      "en": "Speaker model not installed - download the 'Speaker recognition model' from the Library tab in the Control Panel",
       "ctx": ""
     },
     {
@@ -1951,6 +2481,16 @@
       "ctx": ""
     },
     {
+      "ko": "확인 대기 시간",
+      "en": "Confirmation timeout",
+      "ctx": ""
+    },
+    {
+      "ko": "확인 방식",
+      "en": "Confirmation method",
+      "ctx": ""
+    },
+    {
       "ko": "확인 실패 — {0}",
       "en": "Check failed - {0}",
       "ctx": ""
@@ -1958,6 +2498,11 @@
     {
       "ko": "확인 중…",
       "en": "Checking...",
+      "ctx": ""
+    },
+    {
+      "ko": "확인 패널에 \"네, 다시 묻지 않기\" 버튼 표시 — 끄면 기억한 허용도 적용하지 않음",
+      "en": "Show a \"Yes, don't ask again\" button on the confirmation panel - when off, remembered permissions aren't applied either",
       "ctx": ""
     },
     {
@@ -1969,6 +2514,11 @@
       "ko": "활성 창에 텍스트를 입력할까요? \"{0}\"",
       "en": "Type text into the active window? \"{0}\"",
       "ctx": ""
+    },
+    {
+      "ko": "회",
+      "en": "x",
+      "ctx": "도구 호출"
     },
     {
       "ko": "휴지통을 비울까요?",

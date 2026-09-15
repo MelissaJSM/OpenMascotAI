@@ -3,6 +3,7 @@ using System.Linq;
 using OpenMascotAI.Audio;
 using OpenMascotAI.AudioBridge;
 using OpenMascotAI.Layout;
+using OpenMascotAI.Localization;
 using OpenMascotAI.Settings;
 using TMPro;
 using UnityEngine;
@@ -111,7 +112,7 @@ namespace OpenMascotAI.GUI.SettingsUi
                         PaintError();
                     });
 
-            var (bar, value) = TemplateRowFactory.Slider(_sliderTemplate, _card, "볼륨");
+            var (bar, value) = TemplateRowFactory.Slider(_sliderTemplate, _card, Loc.T("볼륨"));
             _volumeValue = value;
             if (bar != null)
                 bindings.Add(new ScrollbarWidget(bar),
@@ -123,11 +124,10 @@ namespace OpenMascotAI.GUI.SettingsUi
                         if (_volumeValue != null) _volumeValue.text = VolumeModel.Display(v);
                     });
 
-            TemplateRowFactory.Row(_rowTemplate, _card, "소리 테스트 — 지금 고른 장치·볼륨으로 짧은 신호음", "재생", OnTestClicked);
-            _error = TemplateRowFactory.Note(_rowTemplate, _card, SoundOutputApplier.UnsupportedMessage);
+            TemplateRowFactory.Row(_rowTemplate, _card, Loc.T("소리 테스트 — 지금 고른 장치·볼륨으로 짧은 신호음"), Loc.T("재생"), OnTestClicked);
+            _error = TemplateRowFactory.Note(_rowTemplate, _card, Loc.T(SoundOutputApplier.UnsupportedMessage));
             TemplateRowFactory.Note(_rowTemplate, _card,
-                "캐릭터 목소리가 나올 장치와 크기입니다. 장치는 고르는 즉시 바뀌고, 확인을 눌러야 저장됩니다. "
-                + "연결되지 않은 장치는 '(연결 안 됨)'으로 표시되며 그동안 시스템 기본 장치로 재생합니다.");
+                Loc.T("캐릭터 목소리가 나올 장치와 크기입니다. 장치는 고르는 즉시 바뀌고, 확인을 눌러야 저장됩니다. 연결되지 않은 장치는 '(연결 안 됨)'으로 표시되며 그동안 시스템 기본 장치로 재생합니다."));
 
             return _deviceDropdown != null && bar != null;
         }
@@ -146,7 +146,7 @@ namespace OpenMascotAI.GUI.SettingsUi
         void PaintError()
         {
             if (_error == null) return;
-            _error.text = SoundOutputApplier.LastErrorUnsupported ? SoundOutputApplier.UnsupportedMessage : SoundOutputApplier.ApplyFailedMessage;
+            _error.text = Loc.T(SoundOutputApplier.LastErrorUnsupported ? SoundOutputApplier.UnsupportedMessage : SoundOutputApplier.ApplyFailedMessage);
             _error.transform.parent.gameObject.SetActive(!string.IsNullOrEmpty(SoundOutputApplier.LastError));
         }
 
