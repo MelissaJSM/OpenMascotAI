@@ -56,6 +56,11 @@
       "ctx": ""
     },
     {
+      "ko": "(기록 없음)",
+      "en": "(no records)",
+      "ctx": ""
+    },
+    {
       "ko": "(메인 서버 재시작됨)",
       "en": "(main server restarted)",
       "ctx": ""
@@ -198,6 +203,11 @@
     {
       "ko": "GPU 선택",
       "en": "GPU selection",
+      "ctx": ""
+    },
+    {
+      "ko": "GitHub Release에서 서버 zip을 내려받아 적용하고 관리 패널을 다시 시작합니다. 적용 중에는 서버가 잠시 멈춥니다.",
+      "en": "Downloads the server zip from GitHub Releases, applies it and restarts the Control Panel. The server stops briefly while it is applied.",
       "ctx": ""
     },
     {
@@ -506,6 +516,31 @@
       "ctx": ""
     },
     {
+      "ko": "[업데이트] 다운로드를 시작합니다 — 완료되면 서버를 멈추고 적용 후 관리 패널이 다시 시작됩니다",
+      "en": "[Update] Starting download - when it finishes, the server stops, the update is applied and the Control Panel restarts",
+      "ctx": ""
+    },
+    {
+      "ko": "[업데이트] 로그 조회 실패: {0}",
+      "en": "[Update] Couldn't load the log: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "[업데이트] 시작 실패: {0}",
+      "en": "[Update] Couldn't start: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "[업데이트] 취소 실패: {0}",
+      "en": "[Update] Couldn't cancel: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "[업데이트] 확인 실패: {0}",
+      "en": "[Update] Couldn't check: {0}",
+      "ctx": ""
+    },
+    {
       "ko": "[전부 다운로드 실패] {0}",
       "en": "[Couldn't download all] {0}",
       "ctx": ""
@@ -548,6 +583,11 @@
     {
       "ko": "{0} ({1}행)",
       "en": "{0} ({1} rows)",
+      "ctx": ""
+    },
+    {
+      "ko": "{0} 사용 가능",
+      "en": "{0} available",
       "ctx": ""
     },
     {
@@ -1051,6 +1091,11 @@
       "ctx": ""
     },
     {
+      "ko": "로그 보기",
+      "en": "View log",
+      "ctx": ""
+    },
+    {
       "ko": "로컬",
       "en": "Local",
       "ctx": ""
@@ -1068,6 +1113,11 @@
     {
       "ko": "리얼톡(화면 관찰)이 켜져 있으면 이미지 비용이 계속 발생합니다. 클라이언트의 리얼톡 설정을 확인하세요.",
       "en": "While RealTalk (screen observation) is on, image costs keep adding up. Check the RealTalk settings in the client.",
+      "ctx": ""
+    },
+    {
+      "ko": "마지막 적용",
+      "en": "Last update",
       "ctx": ""
     },
     {
@@ -1381,6 +1431,11 @@
       "ctx": ""
     },
     {
+      "ko": "서버 업데이트",
+      "en": "Server update",
+      "ctx": ""
+    },
+    {
       "ko": "서버 재시작",
       "en": "Restart server",
       "ctx": ""
@@ -1473,6 +1528,11 @@
     {
       "ko": "성격·특성",
       "en": "Personality / traits",
+      "ctx": ""
+    },
+    {
+      "ko": "성공",
+      "en": "Succeeded",
       "ctx": ""
     },
     {
@@ -1976,6 +2036,11 @@
       "ctx": ""
     },
     {
+      "ko": "지금 업데이트",
+      "en": "Update now",
+      "ctx": ""
+    },
+    {
       "ko": "직업·배경",
       "en": "Occupation / background",
       "ctx": ""
@@ -2021,6 +2086,11 @@
       "ctx": ""
     },
     {
+      "ko": "진행률: {0}%",
+      "en": "Progress: {0}%",
+      "ctx": ""
+    },
+    {
       "ko": "진행률: {0}% ({1} / {2})",
       "en": "Progress: {0}% ({1} / {2})",
       "ctx": ""
@@ -2063,6 +2133,21 @@
     {
       "ko": "최소 하나의 GPU는 선택되어야 합니다.",
       "en": "At least one GPU must be selected.",
+      "ctx": ""
+    },
+    {
+      "ko": "최신 버전",
+      "en": "Latest version",
+      "ctx": ""
+    },
+    {
+      "ko": "최신 버전 확인",
+      "en": "Check for updates",
+      "ctx": ""
+    },
+    {
+      "ko": "최신 버전입니다 ({0})",
+      "en": "Up to date ({0})",
       "ctx": ""
     },
     {
@@ -2341,6 +2426,11 @@
       "ctx": ""
     },
     {
+      "ko": "현재 버전",
+      "en": "Current version",
+      "ctx": ""
+    },
+    {
       "ko": "호출",
       "en": "Calls",
       "ctx": ""
@@ -2348,6 +2438,11 @@
     {
       "ko": "화자 인식 모델 (내 목소리만 듣기)",
       "en": "Speaker recognition model (Respond to my voice only)",
+      "ctx": ""
+    },
+    {
+      "ko": "확인 실패 — {0}",
+      "en": "Couldn't check - {0}",
       "ctx": ""
     },
     {
