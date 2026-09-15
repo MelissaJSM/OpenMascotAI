@@ -36,6 +36,11 @@
       "ctx": ""
     },
     {
+      "ko": "1.7B 모델 다운로드 (선택)",
+      "en": "1.7B model download (optional)",
+      "ctx": ""
+    },
+    {
       "ko": "AI 모델",
       "en": "AI models",
       "ctx": ""
@@ -158,6 +163,16 @@
     {
       "ko": "OpenMascotAI — 관리 패널",
       "en": "OpenMascotAI - Control Panel",
+      "ctx": ""
+    },
+    {
+      "ko": "Qwen3-ASR-0.6B (기본, 약 1GB)",
+      "en": "Qwen3-ASR-0.6B (default, about 1GB)",
+      "ctx": ""
+    },
+    {
+      "ko": "Qwen3-ASR-1.7B (선택 다운로드, 약 2.5GB)",
+      "en": "Qwen3-ASR-1.7B (optional download, about 2.5GB)",
       "ctx": ""
     },
     {
@@ -556,6 +571,11 @@
       "ctx": ""
     },
     {
+      "ko": "다운로드",
+      "en": "Download",
+      "ctx": ""
+    },
+    {
       "ko": "다음 서버 시작부터 적용됩니다.",
       "en": "It takes effect the next time the server starts.",
       "ctx": ""
@@ -628,6 +648,11 @@
     {
       "ko": "모델 ID",
       "en": "Model ID",
+      "ctx": ""
+    },
+    {
+      "ko": "모델 선택",
+      "en": "Model selection",
       "ctx": ""
     },
     {
@@ -708,6 +733,26 @@
     {
       "ko": "상업적 허용, 대신 반드시 출처 표기 / 개발자를 위변조하여 표기 금지",
       "en": "Commercial use allowed, but attribution is required / Do not misrepresent the developer",
+      "ctx": ""
+    },
+    {
+      "ko": "상태 : {0}",
+      "en": "Status: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "상태: 대기",
+      "en": "Status: idle",
+      "ctx": ""
+    },
+    {
+      "ko": "상태: 시작 실패 — {0}",
+      "en": "Status: couldn't start - {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "상태: 시작 요청 중...",
+      "en": "Status: requesting start...",
       "ctx": ""
     },
     {
@@ -973,6 +1018,16 @@
     {
       "ko": "음성인식",
       "en": "Speech recognition",
+      "ctx": ""
+    },
+    {
+      "ko": "음성인식 (Qwen3-ASR)",
+      "en": "Speech recognition (Qwen3-ASR)",
+      "ctx": ""
+    },
+    {
+      "ko": "음성인식 사용",
+      "en": "Use speech recognition",
       "ctx": ""
     },
     {

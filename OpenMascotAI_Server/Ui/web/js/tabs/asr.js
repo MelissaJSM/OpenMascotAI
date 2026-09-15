@@ -26,11 +26,12 @@
 import { api } from "../api.js";
 import { on } from "../ws.js";
 import { listSignature, usageText } from "../gpu_util.js";
+import { t, tErr, tMsg } from "../i18n.js";
 
-// 모델 콤보 — value는 저장되는 ASR_MODEL 값(server_config.ASR.ASR_MODEL: "0.6b"|"1.7b")
+// 모델 콤보 — value는 저장되는 ASR_MODEL 값(server_config.ASR.ASR_MODEL: "0.6b"|"1.7b"). 라벨은 원문 — 그릴 때 t(label)
 const MODELS = [
-  { value: "0.6b", label: "Qwen3-ASR-0.6B (기본, 약 1GB)" },
-  { value: "1.7b", label: "Qwen3-ASR-1.7B (선택 다운로드, 약 2.5GB)" },
+  { value: "0.6b", label: "Qwen3-ASR-0.6B (기본, 약 1GB)" }, // loc-key
+  { value: "1.7b", label: "Qwen3-ASR-1.7B (선택 다운로드, 약 2.5GB)" }, // loc-key
 ];
 
 // 1.7B 다운로드 잡 키 — Core/manager/registry.py build_asr_optional_item()의 key
@@ -50,33 +51,33 @@ export function init(state) {
 
   document.getElementById("tab-asr").innerHTML = `
     <div class="card">
-      <div class="row"><h3>음성인식 (Qwen3-ASR)</h3>
-        <span id="asr-status" class="muted">상태 : -</span></div>
+      <div class="row"><h3>${t("음성인식 (Qwen3-ASR)")}</h3>
+        <span id="asr-status" class="muted">${t("상태 : {0}", "-")}</span></div>
       <div class="row">
-        <fieldset><legend>음성인식 사용</legend>
-          ${radioHtml("asr-enable", "네", "yes", false)}
-          ${radioHtml("asr-enable", "아니오", "no", true)}
+        <fieldset><legend>${t("음성인식 사용")}</legend>
+          ${radioHtml("asr-enable", t("네"), "yes", false)}
+          ${radioHtml("asr-enable", t("아니오"), "no", true)}
         </fieldset>
       </div>
       <div class="row">
-        <fieldset id="asr-model-group" class="grow" disabled><legend>모델 선택</legend>
-          <div class="field"><label>모델</label>
+        <fieldset id="asr-model-group" class="grow" disabled><legend>${t("모델 선택")}</legend>
+          <div class="field"><label>${t("모델")}</label>
             <select id="asr-model">${MODELS.map(
-              (m) => `<option value="${m.value}">${m.label}</option>`).join("")}</select></div>
+              (m) => `<option value="${m.value}">${t(m.label)}</option>`).join("")}</select></div>
         </fieldset>
       </div>
       <div class="row">
-        <fieldset id="asr-gpu-group" class="grow" disabled><legend>GPU 선택</legend>
+        <fieldset id="asr-gpu-group" class="grow" disabled><legend>${t("GPU 선택")}</legend>
           ${auxSlotsHtml()}
         </fieldset>
       </div>
     </div>
 
     <div class="card">
-      <h3>1.7B 모델 다운로드 (선택)</h3>
+      <h3>${t("1.7B 모델 다운로드 (선택)")}</h3>
       <div class="row">
-        <button id="asr-dl-start">다운로드</button>
-        <span id="asr-dl-status" class="muted">상태: 대기</span>
+        <button id="asr-dl-start">${t("다운로드")}</button>
+        <span id="asr-dl-status" class="muted">${t("상태: 대기")}</span>
       </div>
     </div>`;
 
@@ -126,7 +127,7 @@ export function init(state) {
 // audio, error_hint, running}. 여기서는 "asr" 문자열만 그대로 보여준다.
 function applyServiceStatus(s) {
   const el = document.getElementById("asr-status");
-  if (el) el.textContent = `상태 : ${(s && s.asr) || "-"}`;
+  if (el) el.textContent = t("상태 : {0}", (s && s.asr) || "-");
 }
 
 // ── 온오프 종속 위젯 활성화 (ttsfilter updateTtsUiState와 같은 규칙) ──────────
@@ -143,14 +144,14 @@ async function onDownloadStart() {
   const button = document.getElementById("asr-dl-start");
   const label = document.getElementById("asr-dl-status");
   button.disabled = true;
-  label.textContent = "상태: 시작 요청 중...";
+  label.textContent = t("상태: 시작 요청 중...");
   label.className = "muted";
   try {
     await api.post(`/api/downloads/${DL_KEY}/start`);
     // 성공하면 곧바로 download_progress(running=true)가 와서 버튼/라벨을 이어받는다.
   } catch (err) {
     button.disabled = false;                        // 실패 시 버튼 복구
-    label.textContent = `상태: 시작 실패 — ${err.message}`;
+    label.textContent = t("상태: 시작 실패 — {0}", tErr(err));
     label.className = "log-error";
   }
 }
@@ -175,8 +176,8 @@ function applyDownloadState(p) {
 
   button.disabled = Boolean(payload.disabled) || Boolean(payload.running);
   label.textContent = payload.status_text
-    ? `${payload.status_text}${payload.running ? ` (${payload.pct || 0}%)` : ""}`
-    : "상태: 대기";
+    ? tMsg(payload, "status_text") + (payload.running ? ` (${payload.pct || 0}%)` : "")
+    : t("상태: 대기");
   label.className = payload.error ? "log-error" : (payload.done ? "log-success" : "muted");
 }
 
@@ -202,7 +203,7 @@ function rowHtml(i) {
             <img id="asr-gpu-img-${i}" src="img/gpu.png" alt="" width="26" height="26"
                  style="object-fit:contain">
             <span id="asr-gpu-label-${i}" class="grow"></span>
-            <label><input type="radio" name="asr-gpu" value="${i}"> 사용</label>
+            <label><input type="radio" name="asr-gpu" value="${i}"> ${t("사용")}</label>
             <span id="asr-gpu-pct-${i}" class="muted"
                   style="min-width:200px;text-align:right">N/A</span>
           </div>`;
@@ -261,7 +262,7 @@ function applyGpuErrorLabel(err) {
   const label = document.getElementById("asr-gpu-label-0");
   if (!label) return;
   if (err) {
-    label.textContent = "GPU 감지 실패";
+    label.textContent = t("GPU 감지 실패");
     label.title = err;
     return;
   }
