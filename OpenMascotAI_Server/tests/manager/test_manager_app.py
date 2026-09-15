@@ -136,7 +136,7 @@ def test_state_endpoint(tmp_path, monkeypatch):
         assert body["cuda_item"] == {"enabled": False, "reason": "NVIDIA GPU 없음",
                                      "reason_i18n": {"tpl": "NVIDIA GPU 없음", "args": []}, "version": ""}
         assert body["llama_installed_builds"] == {"vulkan": None, "cuda": None, "cuda_version": ""}
-        assert body["status"]["llm_backend"] == {"active": None, "label": "", "reason": ""}
+        assert body["status"]["llm_backend"] == {"active": None, "label": "", "reason": "", "reason_i18n": None}
 
 
 def test_state_reports_cuda_availability_from_gpu_list(tmp_path, monkeypatch):

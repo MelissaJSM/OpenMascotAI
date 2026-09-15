@@ -103,11 +103,11 @@ export function init(state) {
       </span>
     </div>
     <div class="card">
-      <div class="row card-head"><h3>${t("System 로그")}</h3><button id="mon-sys-clear">${t("삭제")}</button></div>
+      <div class="row card-head"><h3>${t("System 로그")}</h3><button id="mon-sys-clear">${t("삭제", { ctx: "로그창" })}</button></div>
       <div id="log-system" class="log-pane"></div>
     </div>
     <div class="card">
-      <div class="row card-head"><h3>${t("LLM 로그")}</h3><button id="mon-llm-clear">${t("삭제")}</button></div>
+      <div class="row card-head"><h3>${t("LLM 로그")}</h3><button id="mon-llm-clear">${t("삭제", { ctx: "로그창" })}</button></div>
       <div id="log-llm" class="log-pane"></div>
     </div>
     <div class="card">
@@ -276,12 +276,12 @@ function applyStatus(s) {
   const b = s.llm_backend;
   // API 모드는 error여도 라벨을 보인다 — 사유(키 없음·인증 실패·도달 불가)가 곧 힌트다
   if (b && b.active === "api") {
-    lb.textContent = b.label + (b.reason && s.llm === "error" ? ` · ${tMsg(b, "reason")}` : "");
+    lb.textContent = tMsg(b, "label") + (b.reason && s.llm === "error" ? ` · ${tMsg(b, "reason")}` : "");
     return;
   }
   const showReason = Boolean(b && b.reason && b.reason.startsWith("CUDA 실패로 폴백")); // loc-ignore — 서버 원문 비교
   lb.textContent = (b && b.active && s.llm !== "stopped" && s.llm !== "error")
-    ? `${b.label}${showReason ? " · " + tMsg(b, "reason") : ""}`
+    ? `${tMsg(b, "label")}${showReason ? " · " + tMsg(b, "reason") : ""}`
     : "";
 }
 
@@ -312,7 +312,7 @@ function onGpuTick(payload) {
   const body = document.getElementById("mon-gpu-body");
   if (!body) return;
   const list = (payload && payload.list) || [];
-  const error = (payload && payload.error) || "";
+  const error = tMsg(payload, "error") || "";      // Vulkan 조회 실패 사유(error_i18n)
 
   // 1초마다 DOM을 통째로 새로 만들면 progress가 매 틱 깜빡인다 — 구성이 바뀐
   // 틱에서만 행을 다시 짓고, 평소에는 막대 값과 문구만 갱신한다.

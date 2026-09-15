@@ -24,6 +24,7 @@ from Core.LlamaCpp.binaries import ServerBinary, resolve_server_binary
 from Core.LlamaCpp.server_args import (build_server_args, llm_total_context,
                                        resolve_model_files)
 from Core.manager.managed_process import init_server_settings
+from Core.runtime.ui_text import ui_str, ui_text
 from Core.runtime.process_utils import (force_free_port, is_port_free,
                                         probe_host)
 
@@ -62,7 +63,7 @@ class SupervisorLaunchMixin:
         env.pop("LLAMA_API_KEY", None)
         from Core.ai.providers import presets
         if not api_secrets.get_api_key(presets.key_preset_for(server_config.API.PRESET)):   # openai_responses는 openai 키 공유
-            self._llm_api_hint = "API 키 미설정 — LLM 탭에서 입력하세요"
+            self._llm_api_hint = ui_text("API 키 미설정 — LLM 탭에서 입력하세요")
             logger.warning(f"[LLM] API 모드 — {self._llm_api_hint}")
             self._set_service("llm", "error")
         else:
@@ -156,7 +157,7 @@ class SupervisorLaunchMixin:
             # 실패한 CUDA 시도의 출력이 재시도 진단을 오염시키지 않게 링버퍼를 비운다
             self.procs["llm"].pipeline.reset()
             decision = backend_select.fallback_to_vulkan(decision, cause)
-            assert not decision.fallback_allowed, "폴백 결정은 다시 폴백하지 않는다"
+            assert not decision.fallback_allowed, "폴백 결정은 다시 폴백하지 않는다"   # loc-ignore — 불변식 assert
             if decision.error:
                 self._fail_llm_binary(decision.error)
                 return False
@@ -204,7 +205,7 @@ class SupervisorLaunchMixin:
         logger.error("[진단] 해결: 라이브러리 탭 → 필수 파일에서 llama.cpp를 다시 다운로드하거나 "
                      "LLM 탭의 실행 백엔드를 확인하세요")
         self._mark_error_hint()
-        self._set_overall("오류 발생")
+        self._set_overall(ui_str("오류 발생"))
 
     async def _llm_exited_early(self, grace_s: float) -> str | None:
         """grace_s 동안 LLM 프로세스가 죽으면 원인 한 줄(마지막 출력 또는 종료 코드)을, 살아남으면 None.
@@ -217,7 +218,7 @@ class SupervisorLaunchMixin:
         """
         mp = self.procs["llm"]
         if mp.proc is None:      # 기동 자체가 없었다 (방어 — 정상 경로에선 오지 않는다)
-            return "프로세스 없음"
+            return ui_text("프로세스 없음")
         loop = asyncio.get_running_loop()
         deadline = loop.time() + grace_s
         while True:
@@ -271,7 +272,7 @@ class SupervisorLaunchMixin:
             logger.error(f"[진단] 원인: 모델 파일 검증 실패 — {e}")
             logger.error("[진단] 해결: LLM 탭에서 모델 파일을 다시 지정하세요")
             self._mark_error_hint()
-            self._set_overall("오류 발생")
+            self._set_overall(ui_str("오류 발생"))
             return None
 
         if mtp_enabled:
@@ -413,7 +414,7 @@ class SupervisorLaunchMixin:
             # _spawn의 실패 처리와 같은 직접 호출이 안전하다).
             logger.error("❌ ASR 서버 시작 실패")
             self._mark_error_hint()
-            self._set_overall("오류 발생")
+            self._set_overall(ui_str("오류 발생"))
             await self._error_teardown_locked()
             return False
         server_bin = decision.binary   # LLM 결정(로컬 모드) 또는 ASR 독자 결정(API 모드)의 바이너리
@@ -425,7 +426,7 @@ class SupervisorLaunchMixin:
             logger.error("[진단] 해결: 라이브러리 탭 → 필수 파일에서 Asr을 다운로드하세요"
                          " (1.7B는 음성인식 탭)")
             self._mark_error_hint()
-            self._set_overall("오류 발생")
+            self._set_overall(ui_str("오류 발생"))
             await self._error_teardown_locked()   # 이미 뜬 LLM/TTS 정리 (위와 동일 이유)
             return False
 

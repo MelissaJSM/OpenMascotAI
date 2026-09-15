@@ -12,6 +12,7 @@ import logging
 
 import Core.runtime.server_config as server_config
 from Core.runtime.process_utils import probe_host
+from Core.runtime.ui_text import ui_of, ui_text
 
 logger = logging.getLogger("system.server_control.health")
 
@@ -89,7 +90,7 @@ class SupervisorHealthMixin:
         않지만, 취소 전달과 _on_finished(비정상 종료)가 경합하면 여기서 "오류
         발생"을 "stopped"로 덮을 수 있다 — 오류 표시는 보존한다 (I1 계약).
         """
-        if self._overall == "오류 발생":
+        if self._overall == "오류 발생":   # loc-ignore — 상태 값 비교(표시는 웹 t(overall))
             return
         for k in ("in", "out", "audio"):
             self._service[k] = "stopped"
@@ -174,7 +175,9 @@ class SupervisorHealthMixin:
             self._llm_api_hint = ""
             self._set_service_quiet("llm", "running")
         else:
-            self._llm_api_hint = str(status.get("detail") or status.get("status") or "연결 실패")
+            # 프로바이더 health의 detail_i18n을 살려 둔다 — 스냅샷 reason_i18n으로 웹이 번역(monitoring.js tMsg)
+            self._llm_api_hint = (ui_of(status, "detail") if status.get("detail")
+                                  else str(status.get("status") or "") or ui_text("연결 실패"))
             self._set_service_quiet("llm", "error")
 
     async def _probe_llm(self, client, url, generation: int):

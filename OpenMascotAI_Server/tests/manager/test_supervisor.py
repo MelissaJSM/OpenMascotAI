@@ -71,7 +71,7 @@ def test_snapshot_initial_state():
                         "llm": "stopped", "tts": "stopped", "asr": "stopped",
                         "audio": "stopped", "error_hint": False, "running": False,
                         "provider_mode": "local",
-                        "llm_backend": {"active": None, "label": "", "reason": ""}}
+                        "llm_backend": {"active": None, "label": "", "reason": "", "reason_i18n": None}}
     asyncio.run(run())
 
 
@@ -104,7 +104,7 @@ def test_unexpected_llm_exit_keeps_error_state(monkeypatch, tts_mode, tts_state)
             "llm": "error", "tts": tts_state, "asr": "disabled", "audio": "error",
             "error_hint": True, "running": False,
             "provider_mode": "local",
-            "llm_backend": {"active": None, "label": "", "reason": ""},
+            "llm_backend": {"active": None, "label": "", "reason": "", "reason_i18n": None},
         }
     asyncio.run(run())
 
@@ -179,7 +179,7 @@ def test_spawn_failure_tears_down_siblings(monkeypatch):
             "llm": "error", "tts": "error", "asr": "error", "audio": "error",
             "error_hint": True, "running": False,
             "provider_mode": "local",
-            "llm_backend": {"active": None, "label": "", "reason": ""},
+            "llm_backend": {"active": None, "label": "", "reason": "", "reason_i18n": None},
         }
     asyncio.run(run())
 

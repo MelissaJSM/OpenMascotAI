@@ -296,6 +296,9 @@ def test_estimate_per_gpu_auto_roles_go_to_first_gpu_with_note(tmp_path):
     out = ve.estimate_per_gpu(_cfg(tmp_path, TTS_GPU_INDEX=-1, FILTER_GPU_INDEX=-1, ASR_GPU_INDEX=-1), GPUS)
     assert out["gpus"][0]["items"]["tts"] == ve.TTS_GPU_MB and out["gpus"][0]["items"]["asr"] == ve.ASR_MB["0.6b"]
     assert any("자동" in n for n in out["notes"])
+    auto = next(m for m in out["notes_i18n"] if m["tpl"].startswith("자동 배정 항목"))
+    assert auto["args"][0]["tpl"].count("{") >= 2          # 역할 목록은 원소별 중첩 인자(감정분석 번역)
+    assert {"tpl": "감정분석", "args": []} in auto["args"][0]["args"]
 
 
 def test_estimate_per_gpu_asr_cuda_adds_context_overhead(tmp_path):

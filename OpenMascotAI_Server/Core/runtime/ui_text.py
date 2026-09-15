@@ -62,6 +62,23 @@ def ui_value(field: str, value) -> dict:
     return {field: "" if value is None else str(value), f"{field}_i18n": None}
 
 
+def ui_of(payload: dict, field: str):
+    """ui_fields·ui_value로 만든 페이로드의 필드 → 템플릿이 있으면 UiText, 없으면 원래 값(다른 문구의 인자로 다시 넘길 때)."""
+    value = (payload or {}).get(field)
+    meta = (payload or {}).get(f"{field}_i18n")
+    if isinstance(value, str) and isinstance(meta, dict) and isinstance(meta.get("tpl"), str):
+        return UiText(value, meta)
+    return value
+
+
+def ui_join(sep: str, items) -> UiText:
+    """문구 목록을 sep로 이은 UiText — 각 원소를 중첩 인자로 실어 받는 쪽이 원소별로 번역한다(평문 원소도 원문 키로 조회)."""
+    items = [x if isinstance(x, UiText) else UiText(str(x)) for x in items]
+    tpl = sep.join("{%d}" % i for i in range(len(items)))
+    text, metas = _format(tpl, tuple(items))
+    return UiText(text, {"tpl": tpl, "args": metas})
+
+
 def exc_text(e: BaseException) -> str:
     """예외 메시지 — ui_text로 만든 메시지면 템플릿을 보존한 UiText(str(e)는 평범한 str로 벗긴다)."""
     if e.args and isinstance(e.args[0], UiText):

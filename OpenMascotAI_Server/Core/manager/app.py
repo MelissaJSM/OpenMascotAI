@@ -29,6 +29,7 @@ from Core.manager.event_bus import EventBus
 from Core.manager.log_bus import setup_manager_loggers
 from Core.manager.supervisor import Supervisor
 from Core.manager.update.service import UpdateService
+from Core.runtime.ui_text import ui_value
 
 logger = logging.getLogger("system")
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -241,8 +242,8 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
         빈 목록을 그대로 반영하면 사용자의 GPU 선택/비율이 지워지기 때문이다.
         get_gpu_status()는 None을 돌려줄 수 있어 여기서 빈 문자열로 정규화한다.
         """
-        return {"list": infos,
-                "error": (gpu_info.get_gpu_status() or "") if not infos else ""}
+        return {"list": infos,     # error_i18n — 웹 GPU 카드·슬롯 라벨이 tMsg로 번역
+                **ui_value("error", (gpu_info.get_gpu_status() or "") if not infos else "")}
 
     async def _gpu_loop():
         while True:

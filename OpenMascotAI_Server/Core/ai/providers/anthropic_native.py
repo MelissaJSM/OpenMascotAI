@@ -22,6 +22,7 @@ from Core.ai.providers import presets
 from Core.ai.providers.base import (Capabilities, LlmProvider, LLMUnauthorized, PURPOSE_CHAT, PURPOSE_JARVIS)
 from Core.ai.providers.openai_compat import API_MAX_TOKENS, _schema_instruction
 from Core.ai.providers.replay_store import ReplayStore
+from Core.runtime.ui_text import ui_fields, ui_text
 
 CAPS = Capabilities(grammar=False, id_slot=False, lora_toggle=False, special_stop=False, count_tokens=False,
                     serialize=False, warmup=False, gate_on_health=False, requires_done=False,
@@ -31,7 +32,7 @@ HEALTH_TIMEOUT = 5.0
 REQUEST_TIMEOUT = 60.0
 EFFORT_BY_PURPOSE = {PURPOSE_JARVIS: "medium"}     # 그 외 전부 low
 DEFAULT_EFFORT = "low"
-REFUSAL_TEXT = "(안전 정책으로 이 요청에는 답할 수 없어요)"
+REFUSAL_TEXT = "(안전 정책으로 이 요청에는 답할 수 없어요)"   # loc-ignore — 캐릭터 대답 본문으로 대화에 들어간다(스펙 §2 대화 범위 밖)
 _CACHE = {"type": "ephemeral"}
 _LOCAL_ONLY_KEYS = ("chat_template_kwargs", "stop", "id_slot", "lora", "grammar")
 _LADDER_RUNGS = 2          # effort · format — 최대 2번 빼고 재시도
@@ -271,7 +272,7 @@ class AnthropicProvider(LlmProvider):
         requests.Timeout과 같은 문구로 매핑되도록 — concept_gen), 흡수 못 한 400·그 외 상태 오류·연결 실패는
         RuntimeError(429/5xx 재시도는 SDK max_retries=2가 먼저 한다)."""
         if not self._key():
-            raise LLMUnauthorized("API 키 미설정 — LLM 탭에서 입력하세요")
+            raise LLMUnauthorized(ui_text("API 키 미설정 — LLM 탭에서 입력하세요"))
         import anthropic
         schema_present = bool(payload.get("json_schema"))
         for _ in range(_LADDER_RUNGS + 1):
@@ -279,21 +280,21 @@ class AnthropicProvider(LlmProvider):
             try:
                 return fn(**kw)
             except anthropic.AuthenticationError as e:
-                raise LLMUnauthorized("API 키가 거부되었습니다(HTTP 401) — LLM 탭에서 API 키를 확인하세요") from e
+                raise LLMUnauthorized(ui_text("API 키가 거부되었습니다(HTTP {0}) — LLM 탭에서 API 키를 확인하세요", 401)) from e
             except anthropic.PermissionDeniedError as e:
-                raise LLMUnauthorized("API 키 권한이 없습니다(HTTP 403) — LLM 탭에서 API 키를 확인하세요") from e
+                raise LLMUnauthorized(ui_text("API 키 권한이 없습니다(HTTP {0}) — LLM 탭에서 API 키를 확인하세요", 403)) from e
             except anthropic.BadRequestError as e:
                 message = _error_message(e)
                 if self._climb_ladder(message, schema_present):
                     continue
-                raise RuntimeError(f"Anthropic 요청 거부(400): {message[:200]}") from e
+                raise RuntimeError(ui_text("Anthropic 요청 거부(400): {0}", message[:200])) from e
             except anthropic.APIStatusError as e:
-                raise RuntimeError(f"Anthropic 오류(HTTP {e.status_code}): {_error_message(e)[:200]}") from e
+                raise RuntimeError(ui_text("Anthropic 오류(HTTP {0}): {1}", e.status_code, _error_message(e)[:200])) from e
             except anthropic.APITimeoutError as e:      # APIConnectionError의 하위 — 먼저 잡는다
-                raise TimeoutError("Anthropic 요청 시간 초과") from e
+                raise TimeoutError(ui_text("Anthropic 요청 시간 초과")) from e
             except anthropic.APIConnectionError as e:
-                raise RuntimeError(f"Anthropic 연결 실패: {e}") from e
-        raise RuntimeError("Anthropic 요청이 재시도 뒤에도 거부됐습니다")
+                raise RuntimeError(ui_text("Anthropic 연결 실패: {0}", e)) from e
+        raise RuntimeError(ui_text("Anthropic 요청이 재시도 뒤에도 거부됐습니다"))
 
     def _open_stream(self, **kw):
         """messages.stream(**kw)를 만들고 바로 진입한다 — HTTP 요청(과 400)은 진입 때 일어나므로 _call의 사다리 안에 둔다.
@@ -356,7 +357,7 @@ class AnthropicProvider(LlmProvider):
             try:
                 final = stream.get_final_message()
             except anthropic.APIError as e:
-                raise RuntimeError(f"Anthropic 스트림 오류: {e}") from e
+                raise RuntimeError(ui_text("Anthropic 스트림 오류: {0}", e)) from e
         finally:
             cm.__exit__(None, None, None)
         content, tool_calls, raw = _blocks_to_message(final.content)
@@ -382,7 +383,7 @@ class AnthropicProvider(LlmProvider):
             except StopIteration:
                 return
             except api_error as e:
-                raise RuntimeError(f"Anthropic 스트림 오류: {e}") from e
+                raise RuntimeError(ui_text("Anthropic 스트림 오류: {0}", e)) from e
             yield event
 
     # ── 도달성·모델 목록(관리 프로세스 — SDK 없이) ───────────────────────────
@@ -391,7 +392,7 @@ class AnthropicProvider(LlmProvider):
 
     def health(self) -> dict:
         if not self._key():
-            return {"status": "unauthorized", "detail": "API 키 미설정 — LLM 탭에서 입력하세요"}
+            return {"status": "unauthorized", **ui_fields("detail", "API 키 미설정 — LLM 탭에서 입력하세요")}
         start = time.time()
         try:
             r = requests.get(self.models_url(), headers=self.headers(), timeout=HEALTH_TIMEOUT)
@@ -399,7 +400,7 @@ class AnthropicProvider(LlmProvider):
             return {"status": "down", "detail": f"{type(e).__name__}: {e}"[:200]}
         latency = int((time.time() - start) * 1000)
         if r.status_code in (401, 403):
-            return {"status": "unauthorized", "detail": f"API 키 거부(HTTP {r.status_code})", "latency_ms": latency}
+            return {"status": "unauthorized", **ui_fields("detail", "API 키 거부(HTTP {0})", r.status_code), "latency_ms": latency}
         if r.status_code != 200:
             return {"status": "error", "detail": f"HTTP {r.status_code}", "latency_ms": latency}
         return {"status": "ok", "latency_ms": latency}
@@ -407,12 +408,12 @@ class AnthropicProvider(LlmProvider):
     def list_models(self) -> List[str]:
         r = requests.get(self.models_url(), headers=self.headers(), timeout=HEALTH_TIMEOUT)
         if r.status_code in (401, 403):
-            raise PermissionError(f"API 키 거부(HTTP {r.status_code})")
+            raise PermissionError(ui_text("API 키 거부(HTTP {0})", r.status_code))
         if r.status_code != 200:
             raise RuntimeError(f"HTTP {r.status_code}")
         try:
             body = r.json()
         except ValueError:
-            raise RuntimeError("응답이 JSON이 아닙니다 — base_url을 확인하세요")
+            raise RuntimeError(ui_text("응답이 JSON이 아닙니다 — base_url을 확인하세요"))
         data = body.get("data") if isinstance(body, dict) else []
         return sorted(str(m.get("id")) for m in data or [] if isinstance(m, dict) and m.get("id"))

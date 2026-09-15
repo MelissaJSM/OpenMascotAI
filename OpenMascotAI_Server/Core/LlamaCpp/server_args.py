@@ -3,6 +3,7 @@ import os
 from typing import Any, Dict, List, Optional, Tuple
 
 from Core.LlamaCpp.mmproj import find_mmproj_file
+from Core.runtime.ui_text import ui_text
 
 # llama-server 슬롯 수 — Core/ai/llm_handler의 SLOT_*(요청 종류별 id_slot) 계약의 상한.
 # 슬롯 0 = 채팅 단독, 슬롯 1 = 관찰·요약·알림 공유.
@@ -131,16 +132,15 @@ def resolve_model_files(
     """
     mmproj = str(mmproj_override or "").strip() or (find_mmproj_file(model_dir) or "")
     if not mmproj or not os.path.isfile(mmproj):
-        raise ValueError(
-            f"mmproj GGUF를 찾을 수 없습니다 (필수): "
-            f"{mmproj or model_dir} — 모델 폴더에 mmproj GGUF를 두거나 경로를 지정하세요."
-        )
+        raise ValueError(ui_text(
+            "mmproj GGUF를 찾을 수 없습니다 (필수): {0} — 모델 폴더에 mmproj GGUF를 두거나 경로를 지정하세요.",
+            mmproj or model_dir))
     mtp = str(mtp_path or "").strip()
     if mtp and not os.path.isfile(mtp):
-        raise ValueError(f"MTP GGUF 파일이 존재하지 않습니다: {mtp}")
+        raise ValueError(ui_text("MTP GGUF 파일이 존재하지 않습니다: {0}", mtp))
     if stock_mode:
         return mmproj, "", mtp
     lora = str(lora_path or "").strip()
     if lora and not os.path.isfile(lora):
-        raise ValueError(f"LoRA 파일이 존재하지 않습니다: {lora}")
+        raise ValueError(ui_text("LoRA 파일이 존재하지 않습니다: {0}", lora))
     return mmproj, lora, mtp

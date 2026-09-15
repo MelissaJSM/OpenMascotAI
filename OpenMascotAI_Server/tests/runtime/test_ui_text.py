@@ -87,3 +87,19 @@ def test_ui_text_survives_copy_and_pickle():
     v = ui_text("{0}개", 3)
     for c in (copy.deepcopy(v), pickle.loads(pickle.dumps(v)), copy.deepcopy({"x": [v]})["x"][0]):
         assert isinstance(c, UiText) and c == "3개" and c.i18n == v.i18n
+
+
+def test_ui_of_restores_ui_text_from_payload():
+    from Core.runtime.ui_text import ui_of
+    p = {"status": "down", **ui_fields("detail", "API 키 거부(HTTP {0})", 401)}
+    v = ui_of(p, "detail")
+    assert isinstance(v, UiText) and v == "API 키 거부(HTTP 401)" and v.i18n["args"] == ["401"]
+    assert ui_of({"detail": "raw"}, "detail") == "raw" and not isinstance(ui_of({"detail": "raw"}, "detail"), UiText)
+    assert ui_of({}, "detail") is None
+
+
+def test_ui_join_nests_each_item():
+    from Core.runtime.ui_text import ui_join
+    v = ui_join("·", ["LLM", ui_text("감정분석")])
+    assert v == "LLM·감정분석"
+    assert v.i18n == {"tpl": "{0}·{1}", "args": [{"tpl": "LLM", "args": []}, {"tpl": "감정분석", "args": []}]}

@@ -35,7 +35,9 @@ def test_snapshot_carries_provider_mode_and_api_label(monkeypatch):
         sup = await _sup()
         snap = sup.snapshot()
         assert snap["provider_mode"] == "api"
-        assert snap["llm_backend"] == {"active": "api", "label": "API · openai · gpt-x", "reason": ""}
+        assert snap["llm_backend"] == {"active": "api", "label": "API · openai · gpt-x",
+                                       "label_i18n": {"tpl": "API · {0} · {1}", "args": ["openai", "gpt-x"]},
+                                       "reason": "", "reason_i18n": None}
     asyncio.run(go())
 
 
@@ -45,7 +47,7 @@ def test_snapshot_local_mode_unchanged(monkeypatch):
         sup = await _sup()
         snap = sup.snapshot()
         assert snap["provider_mode"] == "local"
-        assert snap["llm_backend"] == {"active": None, "label": "", "reason": ""}
+        assert snap["llm_backend"] == {"active": None, "label": "", "reason": "", "reason_i18n": None}
     asyncio.run(go())
 
 
@@ -58,6 +60,14 @@ def test_start_llm_api_without_key_marks_error_but_continues(monkeypatch):
         assert "LLAMA_API_KEY" not in env
         assert sup.snapshot()["llm"] == "error"
         assert "미설정" in sup.snapshot()["llm_backend"]["reason"]
+        assert sup.snapshot()["llm_backend"]["reason_i18n"] == {"tpl": "API 키 미설정 — LLM 탭에서 입력하세요", "args": []}
+        # 폴러가 받은 health detail_i18n도 reason_i18n으로 이어진다
+        sup._apply_api_health({"status": "unauthorized", "detail": "API 키 거부(HTTP 401)",
+                               "detail_i18n": {"tpl": "API 키 거부(HTTP {0})", "args": ["401"]}})
+        assert sup.snapshot()["llm_backend"]["reason_i18n"] == {"tpl": "API 키 거부(HTTP {0})", "args": ["401"]}
+        sup._apply_api_health({"status": "down", "detail": "ConnectionError: x"})
+        assert sup.snapshot()["llm_backend"] == {**sup.snapshot()["llm_backend"], "reason": "ConnectionError: x",
+                                                 "reason_i18n": None}
         assert sup.llm_backend_decision is None
     asyncio.run(go())
 

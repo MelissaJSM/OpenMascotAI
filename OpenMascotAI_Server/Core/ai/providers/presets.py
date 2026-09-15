@@ -4,14 +4,16 @@
 # 전부 이 표를 읽는다. kind: chat(OpenAI 호환 chat/completions) | responses(OpenAI Responses API) | anthropic.
 # key_preset: 키를 저장·조회할 프리셋 이름 — openai_responses는 openai 키를 공유한다.
 # ──────────────────────────────────────────────────────────────────────────────
+from Core.runtime.ui_text import ui_str
+
 PRESETS = {
     "openai":           {"label": "OpenAI",                 "base_url": "https://api.openai.com/v1",  "kind": "chat",      "key_preset": "openai"},
-    "openai_responses": {"label": "OpenAI (gpt-6 이상)", "base_url": "https://api.openai.com/v1",  "kind": "responses", "key_preset": "openai"},
+    "openai_responses": {"label": ui_str("OpenAI (gpt-6 이상)"), "base_url": "https://api.openai.com/v1",  "kind": "responses", "key_preset": "openai"},
     "anthropic":        {"label": "Anthropic (Claude)",     "base_url": "https://api.anthropic.com",  "kind": "anthropic", "key_preset": "anthropic"},
     "gemini":           {"label": "Google Gemini",          "base_url": "https://generativelanguage.googleapis.com/v1beta/openai", "kind": "chat", "key_preset": "gemini"},
     "xai":              {"label": "xAI (Grok)",             "base_url": "https://api.x.ai/v1",        "kind": "chat",      "key_preset": "xai"},
     "openrouter":       {"label": "OpenRouter",             "base_url": "https://openrouter.ai/api/v1", "kind": "chat",    "key_preset": "openrouter"},
-    "custom":           {"label": "사용자 정의",              "base_url": "",                           "kind": "chat",      "key_preset": "custom"},
+    "custom":           {"label": ui_str("사용자 정의"),              "base_url": "",                           "kind": "chat",      "key_preset": "custom"},
 }
 _ORDER = ("openai", "openai_responses", "anthropic", "gemini", "xai", "openrouter", "custom")
 ORDER = _ORDER   # 공개 별칭(server_config 등 외부 소비자용) — _ORDER는 기존 테스트 호환을 위해 유지

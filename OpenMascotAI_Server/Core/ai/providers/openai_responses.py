@@ -29,6 +29,7 @@ from Core.ai.providers.base import LLMUnauthorized, PURPOSE_CHAT
 from Core.ai.providers.openai_compat import (API_MAX_TOKENS, CAPS as CHAT_CAPS, OpenAICompatProvider,
                                              _parse_error, _schema_instruction, _SCHEMA_NAMES)
 from Core.ai.providers.replay_store import ReplayStore
+from Core.runtime.ui_text import ui_text
 
 CAPS = dataclasses.replace(CHAT_CAPS, own_transport=True)
 _TIMEOUT = (10, 60)
@@ -223,7 +224,7 @@ class OpenAIResponsesProvider(OpenAICompatProvider):
         timeout(초)이 주어지면 _TIMEOUT 대신 requests 타임아웃으로 쓰고, 읽기 시간 초과는 재시도하지 않는다
         (1회성 긴 생성 — 서버측에서 이미 끝난 요청의 재전송·중복 과금 방지)."""
         if not self.headers():
-            raise LLMUnauthorized("API 키 미설정 — LLM 탭에서 입력하세요")
+            raise LLMUnauthorized(ui_text("API 키 미설정 — LLM 탭에서 입력하세요"))
         last = None
         req_timeout = _TIMEOUT if timeout is None else timeout
         for i in range(len(_RETRY_DELAYS) + 1):
@@ -239,7 +240,7 @@ class OpenAIResponsesProvider(OpenAICompatProvider):
             code = getattr(resp, "status_code", 200)
             if code in (401, 403):
                 resp.close()
-                raise LLMUnauthorized(f"API 키가 거부되었습니다(HTTP {code}) — LLM 탭에서 API 키를 확인하세요")
+                raise LLMUnauthorized(ui_text("API 키가 거부되었습니다(HTTP {0}) — LLM 탭에서 API 키를 확인하세요", code))
             if (code == 429 or code >= 500) and i < len(_RETRY_DELAYS):
                 try:
                     resp.content            # 오류 본문 캐시(취소 시 그대로 올린다)
@@ -248,7 +249,7 @@ class OpenAIResponsesProvider(OpenAICompatProvider):
                 resp.close()
                 if _backoff(_RETRY_DELAYS[i], cancel):
                     resp.raise_for_status()          # 취소됨 — 마지막 오류를 그대로 올린다(llm_handler._post_checked와 동일)
-                    raise RuntimeError(f"Responses HTTP {code} — 취소로 재시도 중단")
+                    raise RuntimeError(f"Responses HTTP {code} — 취소로 재시도 중단")   # loc-ignore — 취소 경로(요청자가 이미 떠남 — 로그)
                 continue
             try:
                 resp.raise_for_status()
@@ -280,11 +281,11 @@ class OpenAIResponsesProvider(OpenAICompatProvider):
         resp = self._send_with_format_fallback(body_payload, purpose, stream=False, cancel=cancel, timeout=timeout)
         data = resp.json()
         if not isinstance(data, dict):
-            raise RuntimeError("Responses API 응답이 JSON 객체가 아닙니다")
+            raise RuntimeError(ui_text("Responses API 응답이 JSON 객체가 아닙니다"))
         if data.get("status") == "failed" or data.get("error"):
             err = data.get("error") or {}
-            msg = (err.get("message") if isinstance(err, dict) else str(err)) or "Responses API 오류"
-            raise RuntimeError(f"Responses API 오류: {msg}")
+            msg = (err.get("message") if isinstance(err, dict) else str(err)) or ui_text("Responses API 오류")
+            raise RuntimeError(ui_text("Responses API 오류: {0}", msg))
         content, tool_calls = _output_to_message(data.get("output") or [])
         if tool_calls:
             self._replay.remember([tc["id"] for tc in tool_calls], data.get("output"))
@@ -343,12 +344,12 @@ class OpenAIResponsesProvider(OpenAICompatProvider):
                             final = r
                         else:
                             # response.failed는 response.error.message, error 이벤트는 최상위 message
-                            msg = ((r.get("error") or {}).get("message")) or r.get("message") or "Responses 스트림 오류"
-                            raise RuntimeError(f"Responses API 오류: {msg}")
+                            msg = ((r.get("error") or {}).get("message")) or r.get("message") or ui_text("Responses 스트림 오류")
+                            raise RuntimeError(ui_text("Responses API 오류: {0}", msg))
                     if cancel is not None and cancel.is_set():
                         return
         if final is None:
-            raise RuntimeError("Responses 스트림이 response.completed 없이 끊겼습니다")
+            raise RuntimeError(ui_text("Responses 스트림이 response.completed 없이 끊겼습니다"))
         _, tool_calls = _output_to_message(final.get("output") or [])
         if tool_calls:
             self._replay.remember([tc["id"] for tc in tool_calls], final.get("output"))

@@ -3,6 +3,8 @@ import os
 
 import pytest
 
+from Core.runtime.ui_text import UiText
+
 from Core.LlamaCpp import backend_select as bs
 from Core.LlamaCpp.backends import VULKAN, cuda
 from Core.LlamaCpp.binaries import ServerBinary
@@ -144,6 +146,19 @@ def test_fallback_to_vulkan():
     assert fb.reason == "CUDA 실패로 폴백: cudart64_13.dll not found" and fb.error == ""
     fb2 = bs.fallback_to_vulkan(bs.select_backend("cuda", [_nv(0)], CU_ONLY, "Windows"), "x")
     assert "Vulkan" in fb2.error
+
+
+def test_reasons_and_errors_carry_templates():
+    """사유·오류는 UiText — 상태 스냅샷 reason_i18n·컨셉 생성 detail로 웹이 번역한다(값 비교는 원문 그대로)."""
+    cu = bs.select_backend("auto", [_nv(0)], BOTH, "Windows")
+    fb = bs.fallback_to_vulkan(cu, "cudart64_13.dll not found")
+    assert isinstance(fb.reason, UiText)
+    assert fb.reason.i18n == {"tpl": "CUDA 실패로 폴백: {0}", "args": ["cudart64_13.dll not found"]}
+    vk = bs.select_backend("auto", [_nv(0)], VK_ONLY, "Windows", errors={"cuda": "RuntimeError: broken"})
+    assert vk.reason == "CUDA 미설치 (RuntimeError: broken)" and vk.reason.i18n["tpl"] == "CUDA 미설치 ({0})"
+    none = bs.select_backend("vulkan", [], {"vulkan": None, "cuda": None}, "Windows")
+    assert none.error.i18n["args"][0] == {"tpl": "라이브러리 탭 → 필수 파일에서 llama.cpp (Vulkan)을 다운로드하세요",
+                                          "args": []}
 
 
 def test_selected_gpus_filters_by_index_csv():

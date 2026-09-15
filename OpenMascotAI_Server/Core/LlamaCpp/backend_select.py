@@ -11,6 +11,7 @@ from Core.hardware.nvidia_driver import is_nvidia
 from Core.LlamaCpp import backends, gpu_config
 from Core.LlamaCpp.backends import Backend
 from Core.LlamaCpp.binaries import ServerBinary
+from Core.runtime.ui_text import ui_text
 
 # 백엔드별 GPU 가시성 환경변수 이름 — 재시도(폴백) 시 이전 백엔드의 값이 남지 않도록
 # 호출자가 두 키를 모두 지운 뒤 새 결정의 visibility_env()를 적용한다.
@@ -23,7 +24,7 @@ _BRIEF_LIMIT = 120
 class BackendDecision:
     backend: Backend
     binary: Optional[ServerBinary]          # 기동에 쓸 바이너리 (error가 있으면 None일 수 있다)
-    reason: str                             # "자동" | "설정" | "CUDA 미설치" | "비NVIDIA GPU 포함" | "GPU UUID 없음" | "선택 GPU 없음" | "이 OS는 Vulkan만 지원" | "CUDA 실패로 폴백: ..."
+    reason: str                             # "자동" | "설정" | "CUDA 미설치" | "비NVIDIA GPU 포함" | "GPU UUID 없음" | "선택 GPU 없음" | "이 OS는 Vulkan만 지원" | "CUDA 실패로 폴백: ..." (ui_text — 페이로드에 reason_i18n)
     fallback_allowed: bool = False          # 자동 모드 CUDA일 때만 True — 기동 실패 시 Vulkan 1회 재시도
     error: str = ""                         # 비어 있지 않으면 기동 불가
     vulkan_binary: Optional[ServerBinary] = None   # 폴백용 Vulkan 바이너리 (설치돼 있으면)
@@ -84,8 +85,8 @@ def select_backend(setting: str, gpus: List[dict], installed: Dict[str, Optional
     def _vulkan(reason: str) -> BackendDecision:
         error = ""
         if vulkan_bin is None:
-            error = "Vulkan 바이너리 준비 실패 — " + (
-                errors.get("vulkan") or "라이브러리 탭 → 필수 파일에서 llama.cpp (Vulkan)을 다운로드하세요")
+            error = ui_text("Vulkan 바이너리 준비 실패 — {0}", errors.get("vulkan") or ui_text(
+                "라이브러리 탭 → 필수 파일에서 llama.cpp (Vulkan)을 다운로드하세요"))
         return BackendDecision(backends.VULKAN, vulkan_bin, reason, False, error, vulkan_bin,
                                selected)
 
@@ -95,46 +96,47 @@ def select_backend(setting: str, gpus: List[dict], installed: Dict[str, Optional
                                selected)
 
     if system != "Windows":
-        return _vulkan("이 OS는 Vulkan만 지원")
+        return _vulkan(ui_text("이 OS는 Vulkan만 지원"))
     if setting == "vulkan":
-        return _vulkan("설정")
+        return _vulkan(ui_text("설정"))
 
     if setting == "cuda":
         if cuda_bin is None:
             detail = _brief(errors.get("cuda"))
-            return _cuda(backends.newest_cuda(), None, "설정", False,
-                         "CUDA 바이너리가 설치되지 않았습니다. 라이브러리 탭에서 llama.cpp (CUDA)를 받으세요"
-                         + (f" ({detail})" if detail else ""))
+            return _cuda(backends.newest_cuda(), None, ui_text("설정"), False,
+                         ui_text("CUDA 바이너리가 설치되지 않았습니다. 라이브러리 탭에서 llama.cpp (CUDA)를 받으세요 ({0})",
+                                 detail) if detail else
+                         ui_text("CUDA 바이너리가 설치되지 않았습니다. 라이브러리 탭에서 llama.cpp (CUDA)를 받으세요"))
         if non_nvidia:
             names = ", ".join(str(g.get("gpu_name")) for g in gpus)
-            return _cuda(cuda_bin.backend, cuda_bin, "설정", False,
-                         f"CUDA는 NVIDIA GPU만 사용할 수 있습니다. 선택 GPU: {names}")
+            return _cuda(cuda_bin.backend, cuda_bin, ui_text("설정"), False,
+                         ui_text("CUDA는 NVIDIA GPU만 사용할 수 있습니다. 선택 GPU: {0}", names))
         if no_uuid:
             # CUDA_VISIBLE_DEVICES는 UUID로만 지정한다 — 여기서 막지 않으면 기동 직전에
             # visibility_env가 터진다(자격 조건 = env 생성 가능 조건).
             names = ", ".join(str(g.get("gpu_name")) for g in no_uuid)
-            return _cuda(cuda_bin.backend, cuda_bin, "설정", False,
-                         f"CUDA는 GPU UUID가 있어야 지정할 수 있습니다. UUID 없는 GPU: {names}")
-        return _cuda(cuda_bin.backend, cuda_bin, "설정")
+            return _cuda(cuda_bin.backend, cuda_bin, ui_text("설정"), False,
+                         ui_text("CUDA는 GPU UUID가 있어야 지정할 수 있습니다. UUID 없는 GPU: {0}", names))
+        return _cuda(cuda_bin.backend, cuda_bin, ui_text("설정"))
 
     # auto — 조건을 하나라도 못 채우면 사유를 남기고 Vulkan으로 간다
     if cuda_bin is None:
         detail = _brief(errors.get("cuda"))
-        return _vulkan("CUDA 미설치" + (f" ({detail})" if detail else ""))
+        return _vulkan(ui_text("CUDA 미설치 ({0})", detail) if detail else ui_text("CUDA 미설치"))
     if not gpus:
-        return _vulkan("선택 GPU 없음")
+        return _vulkan(ui_text("선택 GPU 없음"))
     if non_nvidia:
-        return _vulkan("비NVIDIA GPU 포함")
+        return _vulkan(ui_text("비NVIDIA GPU 포함"))
     if no_uuid:
-        return _vulkan("GPU UUID 없음")
-    return _cuda(cuda_bin.backend, cuda_bin, "자동", True)
+        return _vulkan(ui_text("GPU UUID 없음"))
+    return _cuda(cuda_bin.backend, cuda_bin, ui_text("자동"), True)
 
 
 def fallback_to_vulkan(decision: BackendDecision, cause: str) -> BackendDecision:
     """CUDA 기동 실패 후 Vulkan 재시도용 결정. 결정이 들고 있던 Vulkan 바이너리를 쓴다."""
     vulkan_bin = decision.vulkan_binary
-    error = "" if vulkan_bin is not None else "CUDA 기동에 실패했고 Vulkan 바이너리가 없어 폴백할 수 없습니다"
-    return BackendDecision(backends.VULKAN, vulkan_bin, f"CUDA 실패로 폴백: {cause}",
+    error = "" if vulkan_bin is not None else ui_text("CUDA 기동에 실패했고 Vulkan 바이너리가 없어 폴백할 수 없습니다")
+    return BackendDecision(backends.VULKAN, vulkan_bin, ui_text("CUDA 실패로 폴백: {0}", cause),
                            False, error, vulkan_bin, decision.gpus)
 
 
@@ -158,9 +160,8 @@ def visibility_env(decision: BackendDecision, gpu_index_csv: str,
     for gpu in gpus:
         uuid = gpu.get("gpu_uuid")
         if not uuid:
-            raise ValueError(
-                f"gpu_id={gpu.get('gpu_id')}({gpu.get('gpu_name')})에 UUID가 없어 "
-                f"CUDA로 지정할 수 없습니다")
+            raise ValueError(ui_text("gpu_id={0}({1})에 UUID가 없어 CUDA로 지정할 수 없습니다",
+                                     gpu.get("gpu_id"), gpu.get("gpu_name")))
         uuids.append(f"GPU-{uuid}")
     return {"CUDA_VISIBLE_DEVICES": ",".join(uuids)}
 
@@ -196,8 +197,8 @@ def decide(base_dir: str, system: str, setting: str, gpu_index_csv: str, all_gpu
     setting = gpu_config.normalize_backend(setting)
     gpus = selected_gpus(gpu_index_csv, all_gpus)
     if not backends.VULKAN.supported(system):
-        return BackendDecision(backends.VULKAN, None, "지원하지 않는 OS", False,
-                               f"지원하지 않는 OS: {system} (Windows/Linux만 지원합니다)",
+        return BackendDecision(backends.VULKAN, None, ui_text("지원하지 않는 OS"), False,
+                               ui_text("지원하지 않는 OS: {0} (Windows/Linux만 지원합니다)", system),
                                None, tuple(gpus))
 
     installed: Dict[str, Optional[ServerBinary]] = {"vulkan": None, "cuda": None}

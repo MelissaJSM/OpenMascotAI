@@ -26,7 +26,7 @@ import * as gpu from "./llm/gpu.js";
 import * as modelSelect from "./llm/model_select.js";
 import * as apiView from "./llm/api_view.js";
 import { appendLog } from "./monitoring.js";
-import { t, tErr, tMsg } from "../i18n.js";
+import { t, tErr, tMeta, tMsg } from "../i18n.js";
 
 // 숫자 입력 — min/max/step/def는 Ui/untitled.ui의 해당 스핀박스 속성 그대로다
 // (명시되지 않은 속성은 Qt 기본값: QSpinBox min 0, QDoubleSpinBox min 0·max 99.99).
@@ -88,17 +88,20 @@ async function refreshEstimate() {
   } catch (err) {
     if (seq !== estimateSeq) return;
     gpu.renderEstimate(null);        // 조회 실패 — 줄을 비운다(추정은 곁가지, 카드를 깨지 않는다)
-    setEstimateNotes([t("예상 VRAM 조회 실패: {0}", tErr(err))]);
+    setEstimateNotes([t("예상 VRAM 조회 실패: {0}", tErr(err))]);     // 이미 번역된 문장
     return;
   }
   if (seq !== estimateSeq) return;   // 더 새 요청이 나갔다 — 늦게 온 응답은 버린다
   gpu.renderEstimate(data);
-  setEstimateNotes((data && data.notes) || []);
+  // 서버 notes는 한국어 문장, notes_i18n은 같은 순서의 {tpl, args}(값이 끼는 문장도 번역) — 없으면 원문으로 번역
+  const notes = (data && data.notes) || [];
+  const metas = (data && data.notes_i18n) || [];
+  setEstimateNotes(notes.map((n, i) => (metas[i] ? tMeta(metas[i]) : t(n))));
 }
 
-function setEstimateNotes(notes) {
+function setEstimateNotes(texts) {
   const el = document.getElementById("llm-gpu-est-notes");
-  if (el) el.textContent = notes.map((n) => t(n)).join(" · ");   // 서버 notes는 원문 — 표에 있으면 번역
+  if (el) el.textContent = texts.join(" · ");
 }
 
 // ── DOM 조립 ─────────────────────────────────────────────────────────────────
@@ -254,7 +257,7 @@ function applyBackendStatus(s) {
   if (!b || !b.active || s.llm === "stopped" || s.llm === "error") { el.textContent = ""; return; }
   const reason = b.reason || "";
   const hide = !reason || HIDDEN_BACKEND_REASONS.some((r) => reason.startsWith(r));
-  el.textContent = t("실행 중: {0}", b.label + (hide ? "" : " (" + tMsg(b, "reason") + ")"));
+  el.textContent = t("실행 중: {0}", tMsg(b, "label") + (hide ? "" : " (" + tMsg(b, "reason") + ")"));
 }
 
 // 설치 완료 보고 뒤에는 파일시스템을 다시 스캔해야 정확한 설치 상태를 알 수 있다

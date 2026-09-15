@@ -20,6 +20,7 @@ from Core.manager.managed_process import (  # noqa: F401 — 기존 경로 호�
 from Core.manager.supervisor_health import SupervisorHealthMixin
 from Core.manager.supervisor_launch import SupervisorLaunchMixin
 from Core.runtime.process_utils import force_free_port
+from Core.runtime.ui_text import ui_fields, ui_str, ui_text, ui_value
 
 logger = logging.getLogger("system.server_control")
 
@@ -88,13 +89,13 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
     def _llm_backend_payload(self) -> dict:
         """상태 스냅샷의 llm_backend — 로컬은 백엔드 결정(전이면 active None), API 모드는 프리셋·모델."""
         if server_config.is_api_mode():
-            model = server_config.API.MODEL or "(모델 미지정)"
-            return {"active": "api", "label": f"API · {server_config.API.PRESET} · {model}",
-                    "reason": self._llm_api_hint}
+            model = server_config.API.MODEL or ui_text("(모델 미지정)")
+            return {"active": "api", **ui_fields("label", "API · {0} · {1}", server_config.API.PRESET, model),
+                    **ui_value("reason", self._llm_api_hint)}
         d = self.llm_backend_decision
         if d is None:
-            return {"active": None, "label": "", "reason": ""}
-        return {"active": d.backend.name, "label": d.backend.label, "reason": d.reason}
+            return {"active": None, "label": "", "reason": "", "reason_i18n": None}
+        return {"active": d.backend.name, "label": d.backend.label, **ui_value("reason", d.reason)}
 
     def _publish(self):
         self.bus.publish("status", self.snapshot())
@@ -164,7 +165,7 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
             logger.error("[진단] 원인: 포트 충돌 — 다른 프로그램이 서버 포트를 계속 점유하고 있습니다")
             logger.error("[진단] 해결: 해당 포트를 쓰는 프로그램을 종료하거나 PC를 재부팅한 뒤 다시 시작하세요")
             self._mark_error_hint()
-            self._set_overall("오류 발생")
+            self._set_overall(ui_str("오류 발생"))
             return
 
         # 이전 세션 출력이 새 진단을 오염시키지 않게 링버퍼 초기화
@@ -214,7 +215,7 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
         except Exception as e:
             logger.error(f"{prefix} 프로세스 오류 발생: {e}")
             self._mark_error_hint()
-            self._set_overall("오류 발생")
+            self._set_overall(ui_str("오류 발생"))
             await self._error_teardown_locked()
             return False
         # 감시 태스크는 생성 시점의 세대와 LLM 시도 번호를 캡처한다
@@ -302,7 +303,7 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
     async def _handle_unexpected_exit(self, generation: int | None = None):
         """서브 프로세스 비정상 종료 시 전체 중단 (감시 태스크에서 온다 — 락을 잡는다)"""
         self._mark_error_hint()
-        self._set_overall("오류 발생")
+        self._set_overall(ui_str("오류 발생"))
         # 폴러는 락을 잡기 "전에" 끊는다. 락 대기 중에도 폴 태스크는 계속 돌기
         # 때문에, 방금 칠한 error 표시를 running으로 되돌려버린다 (I1 위반).
         # 실제 정리(_stop_locked)에서도 한 번 더 취소하지만 그때는 이미 늦다.
@@ -331,7 +332,7 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
         await self._stop_locked(reset_status=False)
         self._set_service("in", "stopped")
         self._set_service("out", "stopped")
-        self._set_overall("오류 발생")
+        self._set_overall(ui_str("오류 발생"))
 
     def _log_failure_diagnosis(self, name: str, mp: ManagedProcess, exit_code: int):
         """비정상 종료 원인을 진단해 [진단] 블록으로 남긴다. 실패해도 조용히 넘어간다."""

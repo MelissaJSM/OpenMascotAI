@@ -149,6 +149,23 @@ def test_generate_spawn_failure_publishes_error_stage(monkeypatch, tmp_path):
         asyncio.run(concept_gen.generate({}, _Sup(alive=False), bus))
     stages = [p["stage"] for t, p in bus.events if t == "concept_gen"]
     assert stages[0] == "loading" and stages[-1] == "error"
+    # 진행 문구는 detail_i18n을 싣는다(character.js tMsg) — 평문 예외는 None
+    first = [p for t, p in bus.events if t == "concept_gen"][0]
+    assert first["detail_i18n"] == {"tpl": "모델 로드 중", "args": []}
+    assert [p for t, p in bus.events if t == "concept_gen"][-1]["detail_i18n"] is None
+
+
+def test_wait_ready_exit_message_carries_template(monkeypatch):
+    """자동 모드 CUDA 로드 실패 문구는 백엔드 라벨을 인자로 한 템플릿(웹 tErr·tMsg가 번역)."""
+    from Core.runtime.ui_text import UiText, exc_text
+
+    class _Dead:
+        returncode = 1
+    with pytest.raises(concept_gen.ConceptGenError) as ei:
+        asyncio.run(concept_gen._wait_ready(_Dead(), "CUDA 13.3", auto=True))
+    msg = exc_text(ei.value)
+    assert isinstance(msg, UiText) and "CUDA 13.3" in msg and "자동 모드" in msg
+    assert msg.i18n["args"] == ["CUDA 13.3"]
 
 
 def test_spawn_llama_uses_full_context_and_api_key(monkeypatch, tmp_path):

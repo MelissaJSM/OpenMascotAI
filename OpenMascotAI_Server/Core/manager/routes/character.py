@@ -3,10 +3,12 @@
 # 캐릭터 컨셉 자동 생성 API — 로컬 모드는 서버 정지 상태 전용(임시 llama-server 1회 기동),
 # API 모드는 활성 프로바이더 1회 호출(서버 실행 중에도 가능). 모드 분기는 concept_gen.generate가 한다.
 # ──────────────────────────────────────────────────────────────────────────────
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
+from fastapi.responses import JSONResponse
 
 from Core.manager import concept_gen
 from Core.manager.context import ManagerContext
+from Core.runtime.ui_text import exc_text, ui_msgs, ui_value
 
 
 def build_router(ctx: ManagerContext) -> APIRouter:
@@ -22,9 +24,10 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         try:
             result = await concept_gen.generate(data or {}, ctx.supervisor, ctx.bus)
         except concept_gen.ConceptGenBusy as e:
-            raise HTTPException(409, str(e))
+            # {"detail", "detail_i18n"} — HTTPException과 같은 detail에 템플릿을 덧붙인다(웹 tErr가 번역)
+            return JSONResponse(status_code=409, content=ui_msgs([ui_value("msg", exc_text(e))]))
         except concept_gen.ConceptGenError as e:
-            raise HTTPException(400, str(e))
+            return JSONResponse(status_code=400, content=ui_msgs([ui_value("msg", exc_text(e))]))
         return {"ok": True, **result}
 
     return router

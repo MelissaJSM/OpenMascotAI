@@ -16,7 +16,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 import { appendLog } from "../monitoring.js";
 import { listSignature, usageText } from "../../gpu_util.js";
-import { t } from "../../i18n.js";
+import { t, tMsg } from "../../i18n.js";
 
 const NVIDIA_VENDOR_ID = 0x10DE;
 let selectionListener = null;   // 체크박스 변경 시 llm.js가 드롭다운 활성 상태를 다시 계산한다
@@ -59,7 +59,7 @@ function log(message, css = "log-info") {
 // init(state)가 받은 초기 GPU 스냅샷 반영
 export function initGpuState(state) {
   gpuList = (state && state.gpu && state.gpu.list) || [];
-  gpuError = (state && state.gpu && state.gpu.error) || "";
+  gpuError = tMsg(state && state.gpu, "error") || "";     // 서버 error_i18n으로 번역(Vulkan 조회 실패 사유)
   listSig = listSignature(gpuList);   // 초기 스냅샷은 알리지 않는다 — 첫 조회는 setConfigCollector가 잡는다
 }
 
@@ -215,7 +215,7 @@ function checkedGpuCount() {
 // ws "gpu" 이벤트(1초 주기) — 사용량 라벨 갱신, 목록 구성이 바뀐 틱에는 행 재구성
 export function onGpuTick(payload) {
   const list = (payload && payload.list) || [];
-  const err = (payload && payload.error) || "";
+  const err = tMsg(payload, "error") || "";
   // 조회 실패 틱: 목록은 비어 오지만 그것을 그대로 반영하면 collectGpuSettings가
   // 빈 구성을 저장해 사용자의 선택이 사라진다 — 상태는 그대로 두고 사유만 알린다.
   if (err) {

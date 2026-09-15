@@ -10,7 +10,7 @@
 //   · 목록이 비면 자리표시 1행("No GPU" / "GPU 감지 실패")만 남긴다
 // ──────────────────────────────────────────────────────────────────────────────
 import { listSignature, usageText } from "../../gpu_util.js";
-import { t } from "../../i18n.js";
+import { t, tMsg } from "../../i18n.js";
 
 // 보조 GPU 슬롯 그룹 — 원본 prefix(TtsGpu/FilterGpu)와 1:1
 export const AUX_TTS = "tts";
@@ -26,7 +26,7 @@ const selectedId = {};          // prefix → 선택된 gpu_id (없으면 undefi
 // init(state)가 받은 초기 GPU 스냅샷 반영
 export function initGpuState(state) {
   gpuList = (state && state.gpu && state.gpu.list) || [];
-  gpuError = (state && state.gpu && state.gpu.error) || "";
+  gpuError = tMsg(state && state.gpu, "error") || "";     // 서버 error_i18n으로 번역(Vulkan 조회 실패 사유)
   listSig = listSignature(gpuList);
 }
 
@@ -147,7 +147,7 @@ export function applyAuxGpu(prefix, gpuIndex) {
 // ws "gpu" 이벤트(1초 주기) — 사용량 라벨 갱신, 목록 구성이 바뀐 틱에는 행 재구성 (LLM 탭과 같은 형식)
 export function onGpuTick(payload) {
   const list = (payload && payload.list) || [];
-  const err = (payload && payload.error) || "";
+  const err = tMsg(payload, "error") || "";
   // 조회 실패 틱: 빈 목록을 반영하면 collectAuxGpu가 -1(자동)로 떨어져 사용자의
   // GPU 지정이 사라진다 — 상태는 그대로 두고 사유만 알린다 (LLM 탭과 같은 규칙).
   if (err) {

@@ -13,6 +13,7 @@ from fastapi import APIRouter, HTTPException, Request
 
 from Core.hardware import vram_estimate
 from Core.manager.context import ManagerContext
+from Core.runtime.ui_text import ui_str, ui_text
 
 
 def _compute(ctx: ManagerContext, cfg: dict) -> dict:
@@ -29,10 +30,11 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         except Exception:      # noqa: BLE001 — 깨진 JSON도 400
             body = None
         if not isinstance(body, dict):
-            raise HTTPException(400, "본문은 설정 객체여야 합니다")
+            raise HTTPException(400, ui_str("본문은 설정 객체여야 합니다"))
         try:
             return await asyncio.to_thread(_compute, ctx, body)
         except Exception as e:      # noqa: BLE001 — 추정은 곁가지, 실패로 UI를 깨지 않는다
-            return {"gpus": [], "llm": None, "notes": [f"추정 실패: {type(e).__name__}: {e}"]}
+            return {"gpus": [], "llm": None,
+                    **vram_estimate.notes_payload([ui_text("추정 실패: {0}: {1}", type(e).__name__, e)])}
 
     return router

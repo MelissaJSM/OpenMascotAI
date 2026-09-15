@@ -24,6 +24,7 @@ from typing import List, Optional
 import requests
 
 from Core.ai.providers import presets
+from Core.runtime.ui_text import ui_fields, ui_text
 from Core.ai.providers.base import (Capabilities, LlmProvider, PURPOSE_CHAT, PURPOSE_CONCEPT, PURPOSE_JARVIS,
                                     PURPOSE_MEMORY, PURPOSE_NOTIFICATION, PURPOSE_OBSERVE,
                                     PURPOSE_OBSERVE_LOOKUP, PURPOSE_OBSERVE_SPEAK)
@@ -43,12 +44,11 @@ _REASONING_PARAMS = frozenset(("max_tokens",) + _SAMPLING_KEYS)
 _SCHEMA_NAMES = {PURPOSE_OBSERVE: "observe", PURPOSE_OBSERVE_LOOKUP: "lookup", PURPOSE_MEMORY: "memory"}
 _SCHEMA_ERROR_WORDS = ("response_format", "json_schema", "schema")
 HEALTH_TIMEOUT = 5.0
-_NO_BASE_URL_DETAIL = "base_url 없음 — 사용자 정의 프리셋은 주소가 필요합니다"
 
 
 def _schema_instruction(schema: dict) -> str:
-    keys = ", ".join((schema or {}).get("properties", {}).keys()) or "(스키마 참조)"
-    return f"응답은 다른 말 없이 JSON 객체만 출력한다. 키: {keys}"
+    keys = ", ".join((schema or {}).get("properties", {}).keys()) or "(스키마 참조)"   # loc-ignore — LLM 지시
+    return f"응답은 다른 말 없이 JSON 객체만 출력한다. 키: {keys}"   # loc-ignore — LLM 지시
 
 
 def _append_system_instruction(messages: list, text: str) -> list:
@@ -382,9 +382,9 @@ class OpenAICompatProvider(LlmProvider):
     # ── 도달성·모델 목록 ─────────────────────────────────────────────────────
     def health(self) -> dict:
         if not self.base_url:
-            return {"status": "error", "detail": _NO_BASE_URL_DETAIL}
+            return {"status": "error", **ui_fields("detail", "base_url 없음 — 사용자 정의 프리셋은 주소가 필요합니다")}
         if not self._key():
-            return {"status": "unauthorized", "detail": "API 키 미설정 — LLM 탭에서 입력하세요"}
+            return {"status": "unauthorized", **ui_fields("detail", "API 키 미설정 — LLM 탭에서 입력하세요")}
         start = time.time()
         try:
             r = requests.get(self.models_url(), headers=self.headers(), timeout=HEALTH_TIMEOUT)
@@ -392,7 +392,7 @@ class OpenAICompatProvider(LlmProvider):
             return {"status": "down", "detail": f"{type(e).__name__}: {e}"[:200]}
         latency = int((time.time() - start) * 1000)
         if r.status_code in (401, 403):
-            return {"status": "unauthorized", "detail": f"API 키 거부(HTTP {r.status_code})", "latency_ms": latency}
+            return {"status": "unauthorized", **ui_fields("detail", "API 키 거부(HTTP {0})", r.status_code), "latency_ms": latency}
         if r.status_code != 200:
             return {"status": "error", "detail": f"HTTP {r.status_code}", "latency_ms": latency}
         return {"status": "ok", "latency_ms": latency}
@@ -400,15 +400,15 @@ class OpenAICompatProvider(LlmProvider):
     def list_models(self) -> List[str]:
         """GET /models → 모델 ID 정렬 목록. 실패는 예외 전파(연결 테스트 라우트가 사유를 보여준다)."""
         if not self.base_url:
-            raise RuntimeError("base_url 없음")
+            raise RuntimeError(ui_text("base_url 없음"))
         r = requests.get(self.models_url(), headers=self.headers(), timeout=HEALTH_TIMEOUT)
         if r.status_code in (401, 403):
-            raise PermissionError(f"API 키 거부(HTTP {r.status_code})")
+            raise PermissionError(ui_text("API 키 거부(HTTP {0})", r.status_code))
         if r.status_code != 200:
             raise RuntimeError(f"HTTP {r.status_code}")
         try:
             body = r.json()
         except Exception:
-            raise RuntimeError("응답이 JSON이 아닙니다 — base_url을 확인하세요")
+            raise RuntimeError(ui_text("응답이 JSON이 아닙니다 — base_url을 확인하세요"))
         data = (body.get("data") if isinstance(body, dict) else None) or []
         return sorted(str(m.get("id")) for m in data if isinstance(m, dict) and m.get("id"))

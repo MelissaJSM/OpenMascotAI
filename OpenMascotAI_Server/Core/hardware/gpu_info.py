@@ -24,6 +24,7 @@ import uuid as _uuid
 from typing import Any, Dict, List, Optional
 
 from Core.hardware import vram_usage
+from Core.runtime.ui_text import exc_text, ui_text
 
 logger = logging.getLogger("system.gpu_info")
 
@@ -152,7 +153,7 @@ def _load_vulkan():
             return ctypes.CDLL(name)
         except OSError as e:
             last_err = e
-    raise OSError(f"libvulkan.so.1 로드 실패: {last_err}")
+    raise OSError(ui_text("libvulkan.so.1 로드 실패: {0}", last_err))
 
 
 try:
@@ -184,9 +185,9 @@ _LOCK = threading.Lock()  # 조회 1회(인스턴스 준비~사용량 수집)를
 
 
 def get_gpu_status() -> str | None:
-    """마지막 GPU 목록 조회의 실패 사유를 돌려준다. 정상이면 None."""
+    """마지막 GPU 목록 조회의 실패 사유를 돌려준다(ui_text — 웹이 번역). 정상이면 None."""
     if not _HAS_VULKAN:
-        return f"Vulkan 런타임 로드 실패(그래픽 드라이버 확인 필요): {_VULKAN_IMPORT_ERROR}"
+        return ui_text("Vulkan 런타임 로드 실패(그래픽 드라이버 확인 필요): {0}", _VULKAN_IMPORT_ERROR)
     return _LAST_GPU_ERROR
 
 
@@ -217,7 +218,7 @@ def _create_instance() -> ctypes.c_void_p:
             return instance
         if res != _VK_ERROR_INCOMPATIBLE_DRIVER:
             break
-    raise RuntimeError(f"vkCreateInstance 실패 (VkResult={res})")
+    raise RuntimeError(ui_text("vkCreateInstance 실패 (VkResult={0})", res))
 
 
 def _load_props2_fn(instance):
@@ -250,7 +251,7 @@ def _ensure_instance() -> bool:
     try:
         _INSTANCE = _create_instance()
     except Exception as e:
-        _set_gpu_error(f"Vulkan 초기화 실패(그래픽 드라이버 확인 필요): {e}")
+        _set_gpu_error(ui_text("Vulkan 초기화 실패(그래픽 드라이버 확인 필요): {0}", exc_text(e)))
         return False
     try:
         # FFI 호출 실패가 1초 폴링 호출자로 새지 않도록 인스턴스 생성과 분리한다.
@@ -278,13 +279,13 @@ def _enumerate_devices() -> List[ctypes.c_void_p]:
     count = ctypes.c_uint32(0)
     res = _vk.vkEnumeratePhysicalDevices(_INSTANCE, ctypes.byref(count), None)
     if res != _VK_SUCCESS:
-        raise RuntimeError(f"vkEnumeratePhysicalDevices 실패 (VkResult={res})")
+        raise RuntimeError(ui_text("vkEnumeratePhysicalDevices 실패 (VkResult={0})", res))
     if count.value == 0:
         return []
     handles = (ctypes.c_void_p * count.value)()
     res = _vk.vkEnumeratePhysicalDevices(_INSTANCE, ctypes.byref(count), handles)
     if res not in (_VK_SUCCESS, _VK_INCOMPLETE):
-        raise RuntimeError(f"vkEnumeratePhysicalDevices 실패 (VkResult={res})")
+        raise RuntimeError(ui_text("vkEnumeratePhysicalDevices 실패 (VkResult={0})", res))
     return [ctypes.c_void_p(h) for h in handles[: count.value]]
 
 
@@ -423,10 +424,10 @@ def _get_all_vram_info_locked() -> List[Dict[str, Any]]:
                 info["gpu_used"] = used
                 info["gpu_load"] = pct
         if devices and not infos and failed:
-            _set_gpu_error(f"GPU {len(devices)}개가 감지되었으나 정보 조회에 모두 실패")
+            _set_gpu_error(ui_text("GPU {0}개가 감지되었으나 정보 조회에 모두 실패", len(devices)))
         else:
             _LAST_GPU_ERROR = None
     except Exception as e:
-        _set_gpu_error(f"GPU 목록 조회 실패: {e}")
+        _set_gpu_error(ui_text("GPU 목록 조회 실패: {0}", exc_text(e)))
         _reset_instance()
     return infos

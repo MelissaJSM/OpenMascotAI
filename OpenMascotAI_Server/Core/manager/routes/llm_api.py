@@ -6,11 +6,13 @@
 import asyncio
 
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import JSONResponse
 
 import Core.runtime.server_config as server_config
 from Core.ai.providers import presets
 from Core.manager.context import ManagerContext
 from Core.runtime import secrets
+from Core.runtime.ui_text import exc_text, ui_fields, ui_msgs, ui_str, ui_value
 
 
 def build_router(ctx: ManagerContext) -> APIRouter:
@@ -25,21 +27,21 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         preset = str((data or {}).get("preset") or "").strip().lower()
         key = str((data or {}).get("key") or "").strip()
         if preset not in server_config.API_PRESETS:
-            raise HTTPException(400, f"알 수 없는 프리셋: {preset}")
+            return _bad_preset(preset)
         if not key:
-            raise HTTPException(400, "API 키가 비어 있습니다")
+            raise HTTPException(400, ui_str("API 키가 비어 있습니다"))
         try:
             # 검증은 요청 프리셋, 저장은 표의 key_preset(openai_responses → openai 키 공유, 스펙 2차 §2-2)
             await asyncio.to_thread(secrets.set_api_key, presets.key_preset_for(preset), key)
         except ValueError as e:         # 공백·개행·제어문자
-            raise HTTPException(400, str(e))
+            return JSONResponse(status_code=400, content=ui_msgs([ui_value("msg", exc_text(e))]))
         return {"ok": True, "preset": preset, "hint": secrets.mask(key)}
 
     @router.delete("/api/llm/api-key")
     async def delete_api_key(preset: str):
         preset = str(preset or "").strip().lower()
         if preset not in server_config.API_PRESETS:
-            raise HTTPException(400, f"알 수 없는 프리셋: {preset}")
+            return _bad_preset(preset)
         await asyncio.to_thread(secrets.delete_api_key, presets.key_preset_for(preset))
         return {"ok": True, "preset": preset}
 
@@ -51,10 +53,10 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         responses/chat은 같은 GET /models이라 OpenAICompatProvider."""
         preset = str((data or {}).get("preset") or "").strip().lower()
         if preset not in server_config.API_PRESETS:      # PUT/DELETE와 같은 거부 — 조용히 openai로 바꾸지 않는다
-            raise HTTPException(400, f"알 수 없는 프리셋: {preset}")
+            return _bad_preset(preset)
         base_url = str((data or {}).get("base_url") or "")
         if not secrets.has_api_key(presets.key_preset_for(preset)):
-            return {"ok": False, "models": [], "error": "이 프리셋의 API 키가 없습니다 — 먼저 저장하세요"}
+            return {"ok": False, "models": [], **ui_fields("error", "이 프리셋의 API 키가 없습니다 — 먼저 저장하세요")}
         if presets.kind_for(preset) == "anthropic":
             from Core.ai.providers.anthropic_native import AnthropicProvider as provider_cls
         else:
@@ -63,9 +65,14 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         try:
             models = await asyncio.wait_for(asyncio.to_thread(provider.list_models), timeout=15.0)
         except asyncio.TimeoutError:
-            return {"ok": False, "models": [], "error": "15초 안에 응답이 없습니다 — base_url·네트워크를 확인하세요"}
+            return {"ok": False, "models": [], **ui_fields("error", "{0}초 안에 응답이 없습니다 — base_url·네트워크를 확인하세요", 15)}
         except Exception as e:      # noqa: BLE001 — 사유를 그대로 보여준다
-            return {"ok": False, "models": [], "error": f"{e}"}
-        return {"ok": True, "models": models, "error": None}
+            return {"ok": False, "models": [], **ui_value("error", exc_text(e))}
+        return {"ok": True, "models": models, "error": None, "error_i18n": None}
 
     return router
+
+
+def _bad_preset(preset: str) -> JSONResponse:
+    """400 {"detail", "detail_i18n"} — HTTPException(400, 문구)와 같은 detail에 템플릿을 덧붙인다(웹 tErr)."""
+    return JSONResponse(status_code=400, content=ui_msgs([ui_fields("msg", "알 수 없는 프리셋: {0}", preset)]))

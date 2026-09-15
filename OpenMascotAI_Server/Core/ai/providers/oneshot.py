@@ -15,6 +15,7 @@ import requests
 import Core.runtime.server_config as server_config
 from Core.ai.providers import registry
 from Core.ai.providers.base import LLMSwitchTransport, LLMUnauthorized, PURPOSE_CONCEPT
+from Core.runtime.ui_text import ui_text
 
 RETRY_MAX = 3            # llm_handler._PROVIDER_RETRY_MAX와 같은 값(import 금지라 별도 상수)
 # 닫히지 않은 <think> 블록(max_tokens에서 잘린 추론)도 끝까지 제거한다
@@ -37,12 +38,12 @@ def _post(p, payload: dict, headers: dict, timeout) -> dict:
     resp = requests.post(p.chat_url(), json=body, headers=headers, timeout=timeout)
     code = getattr(resp, "status_code", 200)
     if code in (401, 403):
-        raise LLMUnauthorized(f"API 키가 거부되었습니다(HTTP {code}) — LLM 탭에서 API 키를 확인하세요")
+        raise LLMUnauthorized(ui_text("API 키가 거부되었습니다(HTTP {0}) — LLM 탭에서 API 키를 확인하세요", code))
     resp.raise_for_status()
     try:
         return resp.json()
     except Exception as e:
-        raise RuntimeError("응답이 JSON이 아닙니다 — base_url을 확인하세요") from e
+        raise RuntimeError(ui_text("응답이 JSON이 아닙니다 — base_url을 확인하세요")) from e
 
 
 def complete_once(messages: List[dict], *, max_tokens: int, purpose: str = PURPOSE_CONCEPT, timeout=60,
@@ -54,11 +55,11 @@ def complete_once(messages: List[dict], *, max_tokens: int, purpose: str = PURPO
     자동 재전송 없이 1회만 보낸다(Anthropic SDK 기본 60s·max_retries=2면 긴 생성이 중복 과금될 수 있어서)."""
     # 모드 기준으로 막는다 — capabilities.http_retry는 Anthropic도 False(own_transport)라 판정 기준이 못 된다.
     if not server_config.is_api_mode():
-        raise RuntimeError("oneshot은 API 모드 전용입니다 — 로컬 모드에서는 쓸 수 없습니다")
+        raise RuntimeError("oneshot은 API 모드 전용입니다 — 로컬 모드에서는 쓸 수 없습니다")   # loc-ignore — 호출 계약 위반(concept_gen이 모드로 먼저 가른다)
     p = registry.active()
     headers = p.headers()
     if p.requires_key() and not headers:
-        raise LLMUnauthorized("API 키 미설정 — LLM 탭에서 입력하세요")
+        raise LLMUnauthorized(ui_text("API 키 미설정 — LLM 탭에서 입력하세요"))
     initial = {"model": p.model_name(), "messages": messages, "max_tokens": int(max_tokens), "stream": False}
     if temperature is not None:
         initial["temperature"] = float(temperature)
@@ -81,4 +82,4 @@ def complete_once(messages: List[dict], *, max_tokens: int, purpose: str = PURPO
                 text = str(getattr(getattr(e, "response", None), "text", ""))[:200]
                 raise RuntimeError(f"HTTP {code} — {text}") from e
             attempt = retry
-    raise RuntimeError(f"LLM 요청이 {RETRY_MAX}회 재시도 뒤에도 거부됐습니다")
+    raise RuntimeError(ui_text("LLM 요청이 {0}회 재시도 뒤에도 거부됐습니다", RETRY_MAX))

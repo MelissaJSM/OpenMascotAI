@@ -53,19 +53,22 @@ def test_connection_test_success(tmp_path, monkeypatch):
     monkeypatch.setattr("Core.ai.providers.openai_compat.OpenAICompatProvider.list_models",
                         lambda self: ["gpt-a", "gpt-b"])
     r = c.post("/api/llm/test", json={"preset": "openai", "base_url": ""})
-    assert r.json() == {"ok": True, "models": ["gpt-a", "gpt-b"], "error": None}
+    assert r.json() == {"ok": True, "models": ["gpt-a", "gpt-b"], "error": None, "error_i18n": None}
 
 
 def test_connection_test_rejects_unknown_preset(tmp_path, monkeypatch):
     c = make_client(tmp_path, monkeypatch)
     r = c.post("/api/llm/test", json={"preset": "zzz", "base_url": ""})
     assert r.status_code == 400 and "zzz" in r.json()["detail"]
+    # 웹 tErr가 번역할 템플릿(스펙 2026-09-15 ui-i18n §6-3)
+    assert r.json()["detail_i18n"] == [{"tpl": "알 수 없는 프리셋: {0}", "args": ["zzz"]}]
 
 
 def test_connection_test_without_key(tmp_path, monkeypatch):
     c = make_client(tmp_path, monkeypatch)
     r = c.post("/api/llm/test", json={"preset": "openai", "base_url": ""})
     assert r.json()["ok"] is False and "키" in r.json()["error"]
+    assert r.json()["error_i18n"] is None      # 고정 문구 — 웹 tMsg가 error 원문으로 번역
 
 
 def test_connection_test_unauthorized(tmp_path, monkeypatch):

@@ -25,3 +25,23 @@ def test_concept_route_allows_api_mode(client, monkeypatch):
         assert r.status_code == 200 and r.json()["concept"] == "ok"
     finally:
         server_config._apply(snap)
+
+
+def test_concept_route_error_carries_detail_i18n(client, monkeypatch):
+    """거부 사유는 HTTPException과 같은 detail에 detail_i18n 템플릿 목록을 덧붙인다(웹 api.js → tErr)."""
+    from Core.manager import concept_gen
+    from Core.runtime.ui_text import ui_text
+
+    async def busy(fields, supervisor, bus):
+        raise concept_gen.ConceptGenBusy(ui_text("이미 컨셉 생성이 진행 중입니다"))
+    monkeypatch.setattr(concept_gen, "generate", busy)
+    r = client.post("/api/character/generate", json={})
+    assert r.status_code == 409
+    assert r.json() == {"detail": "이미 컨셉 생성이 진행 중입니다",
+                        "detail_i18n": [{"tpl": "이미 컨셉 생성이 진행 중입니다", "args": []}]}
+
+    async def plain(fields, supervisor, bus):
+        raise concept_gen.ConceptGenError("평문")
+    monkeypatch.setattr(concept_gen, "generate", plain)
+    r = client.post("/api/character/generate", json={})
+    assert r.status_code == 400 and r.json() == {"detail": "평문", "detail_i18n": [{"tpl": "평문", "args": []}]}

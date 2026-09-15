@@ -15,6 +15,8 @@ import sys
 import threading
 from typing import Optional
 
+from Core.runtime.ui_text import ui_text
+
 logger = logging.getLogger("system.secrets")
 
 SECRETS_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "data", "secrets.json"))
@@ -60,7 +62,7 @@ def _dpapi(data: bytes, protect: bool) -> bytes:
     fn = crypt32.CryptProtectData if protect else crypt32.CryptUnprotectData
     ok = fn(ctypes.byref(inp), None, None, None, None, 0, ctypes.byref(out))
     if not ok:
-        raise OSError(f"DPAPI {'protect' if protect else 'unprotect'} 실패 (WinError {ctypes.get_last_error()})")
+        raise OSError(f"DPAPI {'protect' if protect else 'unprotect'} 실패 (WinError {ctypes.get_last_error()})")   # loc-ignore — OS 오류(로그)
     try:
         return ctypes.string_at(out.pbData, out.cbData)
     finally:
@@ -85,7 +87,7 @@ def _decode(entry: dict) -> Optional[str]:
         if scheme == "plain":
             return blob.decode("utf-8")
     except Exception as e:      # noqa: BLE001 — 손상·다른 계정 암호문: None으로 강등
-        _warn_once(f"API 키 복호화 실패: {e}")
+        _warn_once(f"API 키 복호화 실패: {e}")   # loc-ignore — 로그
     return None
 
 
@@ -110,9 +112,9 @@ def _load() -> dict:
         with open(SECRETS_PATH, "r", encoding="utf-8") as f:
             data = json.load(f)
         if not isinstance(data, dict) or not isinstance(data.get("api_keys"), dict):
-            raise ValueError("구조 불일치")
+            raise ValueError("구조 불일치")   # loc-ignore — 로그로만 간다
     except Exception as e:      # noqa: BLE001
-        _warn_once(f"secrets.json 읽기 실패 — 빈 것으로 취급: {e}")
+        _warn_once(f"secrets.json 읽기 실패 — 빈 것으로 취급: {e}")   # loc-ignore — 로그
         data = {"version": 1, "api_keys": {}}
     _cache, _cache_mtime = data, mtime
     return data
@@ -156,11 +158,11 @@ def get_api_key(preset: str) -> Optional[str]:
 def set_api_key(preset: str, key: str) -> None:
     key = str(key or "").strip()
     if not key:
-        raise ValueError("빈 키는 저장하지 않는다 — delete_api_key를 쓴다")
+        raise ValueError("빈 키는 저장하지 않는다 — delete_api_key를 쓴다")   # loc-ignore — 호출 계약 위반(라우트가 빈 키를 먼저 거른다)
     # 개행·제어문자가 든 키는 requests가 InvalidHeader로 거부하면서 헤더 값(=키)을 오류 메시지에
     # 되비춘다 — 그 문자열이 /api/llm/test 응답으로 새나가지 않게 저장 단계에서 막는다.
     if any(ch.isspace() or ord(ch) < 32 or ch == "\x7f" for ch in key):
-        raise ValueError("키에 공백·개행·제어문자가 있습니다")
+        raise ValueError(ui_text("키에 공백·개행·제어문자가 있습니다"))
     with _lock:
         cur = _load()
         data = {**cur, "api_keys": dict(cur["api_keys"])}   # 저장 실패 시 공유 캐시가 오염되지 않도록 복사본에서 작업
