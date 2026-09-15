@@ -54,3 +54,58 @@ def test_html_texts_nodes_and_attributes_skip_script():
     src = ('<title>관리 패널</title><button title="이번 세션 동안 숨김">✕</button>\n'
            '<span>새 버전 <b></b></span><script>const x = "무시";</script><p>English</p>')
     assert s.scan_html_texts(src) == [(1, "관리 패널"), (1, "이번 세션 동안 숨김"), (2, "새 버전")]
+
+
+# ── C# ──────────────────────────────────────────────────────────────────────
+def cs(src):
+    return s.scan_cs("X.cs", src)
+
+
+def test_cs_loc_keys_ctx_ternary_and_format():
+    r = cs('a.text = Loc.T("설정"); b = Loc.T("열기", ctx: "폴더"); '
+           'c = Loc.T(on ? "켜짐" : "꺼짐"); d = Loc.F("{0}개 남음", n);')
+    assert r.keys == {s.Key("설정"), s.Key("열기", "폴더"), s.Key("켜짐"), s.Key("꺼짐"), s.Key("{0}개 남음")}
+    assert not r.violations and not r.errors
+
+
+def test_cs_unwrapped_is_violation_with_line():
+    r = cs('int x;\nlabel.text = "저장";\nAct("설정", run);')
+    assert [(f.line, f.detail) for f in r.violations] == [(2, "저장"), (3, "설정")]
+
+
+def test_cs_exempt_logs_attributes_exceptions():
+    r = cs('[Tooltip("툴팁")] public int a;\n'
+           'DebugLog.Verbose($"[Mic] 장치 {name} 없음");\n'
+           'Debug.LogWarning("경고");\n'
+           'throw new InvalidOperationException($"{x} 누락");\n'
+           'UnityEngine.Debug.Log(Foo("안쪽"));')
+    assert r.violations == [] and r.keys == set()
+
+
+def test_cs_markers_key_and_ignore():
+    r = cs('public const string DefaultLabel = "기본 (주 모니터)";   // loc-key\n'
+           'var n = root.Find("Nav_기타"); // loc-ignore')
+    assert r.keys == {s.Key("기본 (주 모니터)")} and not r.violations
+
+
+def test_cs_interpolation_and_concat_in_loc_are_errors():
+    r = cs('a = Loc.T($"{n}개"); b = Loc.T("저장 " + "완료");')
+    assert len(r.errors) == 3 and not r.keys
+
+
+def test_cs_verbatim_escapes_comments_and_chars():
+    src = ('var a = @"경로 ""인용"""; // 주석 "무시"\n'
+           'var b = "줄\\n바꿈\\u0021"; var c = \'"\'; /* "블록 주석" */ var d = Loc.T("확인");')
+    r = cs(src)
+    assert [f.detail for f in r.violations] == ['경로 "인용"', "줄⏎바꿈!"]
+    assert r.keys == {s.Key("확인")}
+
+
+def test_cs_interpolation_hole_is_scanned():
+    r = cs('label.text = $"{Loc.T("부하")} {pct}%";')
+    assert r.keys == {s.Key("부하")} and not r.violations
+
+
+def test_cs_lambda_block_is_statement_boundary():
+    r = cs('Loc.T(x, () => { label.text = "안쪽"; });')
+    assert [f.detail for f in r.violations] == ["안쪽"]

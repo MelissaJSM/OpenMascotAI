@@ -220,3 +220,264 @@ def scan_html_texts(src: str) -> list[tuple[int, str]]:
     p.feed(src)
     p.close()
     return p.found
+
+
+# ── 코드 리터럴 스캐너(C#·JS 공용 뼈대) ──────────────────────────────────────
+@dataclass
+class Lit:
+    start: int          # 접두어($ @) 포함 시작 오프셋
+    end: int            # 닫는 따옴표 다음 오프셋
+    value: str          # 디코드한 본문(보간 구멍은 "{…}")
+    interpolated: bool  # 보간 구멍이 있는 리터럴
+    line: int
+
+
+@dataclass
+class Tokens:
+    code: str                    # 리터럴 본문·주석·보간 괄호를 공백으로 지운 소스(오프셋·줄바꿈 유지, 구멍 속 코드는 남김)
+    lits: list[Lit]
+    comments: dict[int, str]     # 줄 → 주석 텍스트
+
+
+@dataclass
+class FileScan:
+    keys: set[Key] = field(default_factory=set)
+    violations: list[Finding] = field(default_factory=list)
+    errors: list[Finding] = field(default_factory=list)
+
+
+class _Scanner:
+    def __init__(self, src: str):
+        self.src = src
+        self.n = len(src)
+        self.code = list(src)
+        self.lits: list[Lit] = []
+        self.comments: dict[int, str] = {}
+        self.lines = _LineIndex(src)
+
+    def blank(self, a: int, b: int) -> None:
+        for k in range(max(a, 0), min(b, self.n)):
+            if self.code[k] != "\n":
+                self.code[k] = " "
+
+    def line_comment(self, i: int) -> int:
+        j = self.src.find("\n", i)
+        j = self.n if j < 0 else j
+        ln = self.lines.line(i)
+        self.comments[ln] = self.comments.get(ln, "") + self.src[i:j]
+        self.blank(i, j)
+        return j
+
+    def block_comment(self, i: int) -> int:
+        j = self.src.find("*/", i + 2)
+        j = self.n if j < 0 else j + 2
+        self.blank(i, j)
+        return j
+
+    def tokens(self) -> Tokens:
+        self.scan(0, in_hole=False)
+        return Tokens("".join(self.code), self.lits, self.comments)
+
+    def scan(self, i: int, in_hole: bool) -> int:
+        raise NotImplementedError
+
+
+_CS_ESC = {"n": "\n", "t": "\t", "r": "\r", "0": "\0", "a": "\a", "b": "\b", "f": "\f", "v": "\v",
+           "'": "'", '"': '"', "\\": "\\"}
+
+
+def _cs_escape(src: str, i: int, out: list[str]) -> int:
+    """src[i] == '\\' — 이스케이프 하나를 out에 붙이고 다음 오프셋을 돌려준다."""
+    n = src[i + 1]
+    if n in "uU":
+        width = 4 if n == "u" else 8
+        out.append(chr(int(src[i + 2:i + 2 + width], 16)))
+        return i + 2 + width
+    if n == "x":
+        j = i + 2
+        while j < len(src) and j < i + 6 and src[j] in "0123456789abcdefABCDEF":
+            j += 1
+        out.append(chr(int(src[i + 2:j], 16)))
+        return j
+    out.append(_CS_ESC.get(n, n))
+    return i + 2
+
+
+class _CsScanner(_Scanner):
+    def scan(self, i: int, in_hole: bool) -> int:
+        src, n = self.src, self.n
+        depth = 0
+        while i < n:
+            c = src[i]
+            nxt = src[i + 1] if i + 1 < n else ""
+            if c == "/" and nxt == "/":
+                i = self.line_comment(i)
+            elif c == "/" and nxt == "*":
+                i = self.block_comment(i)
+            elif c == "'":
+                j = i + 1
+                while j < n and src[j] != "'" and src[j] != "\n":
+                    j += 2 if src[j] == "\\" else 1
+                self.blank(i + 1, j)
+                i = j + 1
+            elif c == '"' or (c in "$@" and (nxt == '"' or (nxt in "$@" and nxt != c and src[i + 2:i + 3] == '"'))):
+                i = self.string(i)
+            else:
+                if in_hole:
+                    if c == "{":
+                        depth += 1
+                    elif c == "}":
+                        if depth == 0:
+                            return i
+                        depth -= 1
+                i += 1
+        return i
+
+    def string(self, i: int) -> int:
+        src, n = self.src, self.n
+        start = i
+        verbatim = interp = False
+        while src[i] in "$@":
+            interp |= src[i] == "$"
+            verbatim |= src[i] == "@"
+            i += 1
+        i += 1                                    # 여는 따옴표
+        seg = i
+        out: list[str] = []
+        has_hole = False
+        while i < n:
+            c = src[i]
+            if c == '"':
+                if verbatim and i + 1 < n and src[i + 1] == '"':
+                    out.append('"')
+                    i += 2
+                    continue
+                break
+            if c == "\\" and not verbatim and i + 1 < n:
+                i = _cs_escape(src, i, out)
+                continue
+            if interp and c in "{}":
+                if i + 1 < n and src[i + 1] == c:
+                    out.append(c)
+                    i += 2
+                    continue
+                if c == "{":
+                    self.blank(seg, i + 1)                 # 앞 텍스트 조각 + 여는 괄호
+                    close = self.scan(i + 1, in_hole=True)
+                    self.blank(close, close + 1)           # 닫는 괄호
+                    out.append("{…}")
+                    has_hole = True
+                    i = close + 1
+                    seg = i
+                    continue
+            if c == "\n" and not verbatim:
+                break                                      # 닫히지 않은 문자열 — 줄 끝에서 멈춘다
+            out.append(c)
+            i += 1
+        self.blank(seg, i)
+        end = min(i + 1, n)
+        self.lits.append(Lit(start, end, "".join(out), has_hole, self.lines.line(start)))
+        return end
+
+
+# ── 호출 문맥 판정 ───────────────────────────────────────────────────────────
+_CALL_NAME = re.compile(r"(?:\bnew\s+)?([A-Za-z_$][\w.$]*)\s*(?:<[^<>()]*>)?\s*$")
+_CTX_BEFORE = re.compile(r"\bctx\s*:\s*$")
+
+
+def _enclosing_calls(code: str, pos: int, block_is_boundary: bool):
+    """pos를 감싸는 호출을 안쪽부터 (이름, 여는 괄호 위치)로 낸다. 문장 경계(;, C#은 { }도)에서 멈춘다."""
+    depth = 0
+    i = pos - 1
+    while i >= 0:
+        c = code[i]
+        if c in ")]}":
+            if c == "}" and block_is_boundary and depth == 0:
+                return
+            depth += 1
+        elif c in "([{":
+            if depth == 0:
+                if c == "{" and block_is_boundary:
+                    return
+                if c == "(":
+                    m = _CALL_NAME.search(code[max(0, i - 200):i])
+                    yield (m.group(1) if m else ""), i
+            else:
+                depth -= 1
+        elif c == ";" and depth == 0:
+            return
+        i -= 1
+
+
+def _matching_close(code: str, open_idx: int) -> int:
+    depth = 0
+    for k in range(open_idx, len(code)):
+        c = code[k]
+        if c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth -= 1
+            if depth == 0:
+                return k
+    return len(code)
+
+
+def _name_is(name: str, full: str) -> bool:
+    return name == full or name.endswith("." + full)
+
+
+def _ctx_of_call(toks: Tokens, open_idx: int) -> str:
+    close = _matching_close(toks.code, open_idx)
+    for lit in toks.lits:
+        if open_idx < lit.start < close and _CTX_BEFORE.search(toks.code[max(0, lit.start - 40):lit.start]):
+            return lit.value
+    return ""
+
+
+def _loc_arg_key(path: str, toks: Tokens, lit: Lit, open_idx: int, fn: str, out: FileScan) -> Key | None:
+    """번역 함수의 직접 인자 리터럴 → 키. 문맥 리터럴이면 None, 보간·연결이면 오류 기록 후 None."""
+    before = toks.code[max(0, lit.start - 40):lit.start]
+    if _CTX_BEFORE.search(before):
+        return None
+    if lit.interpolated:
+        out.errors.append(Finding(path, lit.line, f"{fn} 인자에 보간 문자열 — {{0}} 자리표시자로: {_snippet(lit.value)}"))
+        return None
+    if re.match(r"\s*\+", toks.code[lit.end:lit.end + 40]) or re.search(r"\+\s*$", before):
+        out.errors.append(Finding(path, lit.line, f"{fn} 인자에서 문자열 연결 — 한 리터럴로: {_snippet(lit.value)}"))
+        return None
+    return Key(lit.value, _ctx_of_call(toks, open_idx))
+
+
+def _classify(path: str, toks: Tokens, loc_fns: tuple[str, ...], exempt: re.Pattern,
+              block_is_boundary: bool) -> FileScan:
+    out = FileScan()
+    for lit in toks.lits:
+        comment = toks.comments.get(lit.line, "")
+        hangul = has_hangul(lit.value)
+        if "loc-ignore" in comment:
+            continue
+        if "loc-key" in comment:
+            if hangul and lit.interpolated:
+                out.errors.append(Finding(path, lit.line, f"loc-key 줄의 보간 문자열: {_snippet(lit.value)}"))
+            elif hangul:
+                out.keys.add(Key(lit.value))
+            continue
+        calls = list(_enclosing_calls(toks.code, lit.start, block_is_boundary))
+        fn = next((f for f in loc_fns if calls and _name_is(calls[0][0], f)), None)
+        if fn:
+            key = _loc_arg_key(path, toks, lit, calls[0][1], fn, out)
+            if key is not None and hangul:
+                out.keys.add(key)
+            continue
+        if not hangul or any(exempt.search(name) for name, _ in calls):
+            continue
+        out.violations.append(Finding(path, lit.line, _snippet(lit.value)))
+    return out
+
+
+_CS_EXEMPT = re.compile(r"(?:^|\.)(?:DebugLog\.\w+|Debug\.\w+|Console\.\w+|PerfProbe\.\w+|Tooltip|Header|MenuItem|"
+                        r"ContextMenu|InspectorName|Obsolete|\w*Exception)$")
+
+
+def scan_cs(path: str, src: str) -> FileScan:
+    return _classify(path, _CsScanner(src).tokens(), ("Loc.T", "Loc.F"), _CS_EXEMPT, block_is_boundary=True)
