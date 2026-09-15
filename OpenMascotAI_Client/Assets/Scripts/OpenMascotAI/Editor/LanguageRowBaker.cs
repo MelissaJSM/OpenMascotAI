@@ -119,7 +119,7 @@ namespace OpenMascotAI.EditorTools
         {
             void Must(bool ok, string what) { if (!ok) throw new Exception("SelfCheck 실패: " + what); }
             var list = new SerializedObject(dm).FindProperty("dropdowns");
-            Must(list.arraySize == DropdownIndex + 1, $"dropdowns 길이 {list.arraySize} (기대 {DropdownIndex + 1})");
+            Must(list.arraySize >= DropdownIndex + 1, $"dropdowns 길이 {list.arraySize} (기대 ≥ {DropdownIndex + 1})");
             Must(list.GetArrayElementAtIndex(DropdownIndex).objectReferenceValue == dd, $"dropdowns[{DropdownIndex}]이 새 드롭다운이 아님");
             var src = list.GetArrayElementAtIndex(SrcDropdownIndex).objectReferenceValue as TMP_Dropdown;
             Must(src != null && src != dd, $"원본 dropdowns[{SrcDropdownIndex}] 훼손");

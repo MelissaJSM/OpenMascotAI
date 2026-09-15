@@ -355,6 +355,27 @@ namespace OpenMascotAI.Server
             OpenMascotAI.Settings.SettingsService.CommitDraft();
             if (!committed) _saveController.SaveSettings();   // Draft 부재(비정상 진입) 백스톱
             RunCommitSideEffects(prevIp, prevPort, prevMonitor);
+
+            // UI 언어가 바뀌었으면 소프트 리부트 — 텍스트는 씬 로드 때 한 번만 채운다(스펙 2026-09-15 ui-i18n §4-4).
+            // 판정을 마이크 재개보다 먼저 끝내 둔다 — 리부트 직전에 마이크를 되살렸다가 한 프레임 뒤
+            // 씬 재로드로 바로 파기되는 일을 막기 위해서다(리뷰 반영, 2026-09-15).
+            var committedLanguage = OpenMascotAI.Settings.SettingsService.Current?.misc.uiLanguage;
+            bool languageChanged = prevLanguage != null && committedLanguage != prevLanguage;
+            if (languageChanged)
+            {
+                var rebooter = GameManager.Instance != null ? GameManager.Instance.ProgramRebooter : null;
+                if (rebooter != null)
+                {
+                    // 설정은 이미 커밋·저장 완료 — 리부트 전 최소한만 수행하고 마이크 재개·말풍선
+                    // 처리·완료 모션은 건너뛴다(어차피 곧 파기될 세션이라 새로 띄우지 않는다).
+                    OnStopServerStatus();
+                    SettingsCommitted?.Invoke(); // 구독자(자비스 파일 색인 등)가 리부트 전 커밋된 설정을 반영
+                    rebooter.OnReboot();
+                    return;
+                }
+                Debug.LogWarning("[Setting] ProgramRebooter 없음 — UI 언어는 다음 실행부터 적용");
+            }
+
             OnStopServerStatus();
             // 액션 아이콘 퇴역(5차) — 참조가 비어도 정상 동작
             SetMainUiInteractable(UISettingEnums.MainUiButtonEnum.LogsButton, true);
@@ -366,14 +387,6 @@ namespace OpenMascotAI.Server
                 _panelManager.ResponseTextEnd(false);
             }
             SettingsCommitted?.Invoke();
-            // UI 언어가 바뀌었으면 소프트 리부트 — 텍스트는 씬 로드 때 한 번만 채운다(스펙 2026-09-15 ui-i18n §4-4)
-            var committedLanguage = OpenMascotAI.Settings.SettingsService.Current?.misc.uiLanguage;
-            if (prevLanguage != null && committedLanguage != prevLanguage)
-            {
-                var rebooter = GameManager.Instance != null ? GameManager.Instance.ProgramRebooter : null;
-                if (rebooter != null) { rebooter.OnReboot(); return; }
-                Debug.LogWarning("[Setting] ProgramRebooter 없음 — UI 언어는 다음 실행부터 적용");
-            }
             _actionManager.AnnounceCharacterAction(1); // 설정 완료 모션
         }
 
