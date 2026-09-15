@@ -41,8 +41,18 @@
       "ctx": ""
     },
     {
+      "ko": "1인칭",
+      "en": "First-person pronoun",
+      "ctx": ""
+    },
+    {
       "ko": "AI 모델",
       "en": "AI models",
+      "ctx": ""
+    },
+    {
+      "ko": "API 모드: 외부 서비스로 생성합니다(토큰 과금)",
+      "en": "API mode: generates with an external service (tokens are billed)",
       "ctx": ""
     },
     {
@@ -586,6 +596,11 @@
       "ctx": ""
     },
     {
+      "ko": "금지사항",
+      "en": "Don'ts",
+      "ctx": ""
+    },
+    {
       "ko": "기록 없음",
       "en": "No records",
       "ctx": ""
@@ -618,6 +633,11 @@
     {
       "ko": "꺼짐",
       "en": "off",
+      "ctx": ""
+    },
+    {
+      "ko": "남성",
+      "en": "Male",
       "ctx": ""
     },
     {
@@ -696,6 +716,11 @@
       "ctx": ""
     },
     {
+      "ko": "말투",
+      "en": "Speech style",
+      "ctx": ""
+    },
+    {
       "ko": "모니터링",
       "en": "Monitoring",
       "ctx": ""
@@ -708,6 +733,11 @@
     {
       "ko": "모델 ID",
       "en": "Model ID",
+      "ctx": ""
+    },
+    {
+      "ko": "모델 로드 중…(수십 초 걸릴 수 있습니다)",
+      "en": "Loading model... (may take tens of seconds)",
       "ctx": ""
     },
     {
@@ -776,6 +806,11 @@
       "ctx": ""
     },
     {
+      "ko": "빈 칸은 생성에서 생략됩니다",
+      "en": "Empty fields are skipped when generating",
+      "ctx": ""
+    },
+    {
       "ko": "사용",
       "en": "Use",
       "ctx": ""
@@ -793,6 +828,31 @@
     {
       "ko": "사용자",
       "en": "Custom",
+      "ctx": ""
+    },
+    {
+      "ko": "사용자 생년월일",
+      "en": "User birthday",
+      "ctx": ""
+    },
+    {
+      "ko": "사용자 성별",
+      "en": "User gender",
+      "ctx": ""
+    },
+    {
+      "ko": "사용자 이름",
+      "en": "User name",
+      "ctx": ""
+    },
+    {
+      "ko": "사용자 정보",
+      "en": "User info",
+      "ctx": ""
+    },
+    {
+      "ko": "사용자와의 관계·호칭",
+      "en": "Relationship to user / how to address them",
       "ctx": ""
     },
     {
@@ -841,6 +901,16 @@
       "ctx": ""
     },
     {
+      "ko": "생년월일",
+      "en": "Birthday",
+      "ctx": ""
+    },
+    {
+      "ko": "생성 결과를 검토·수정한 뒤 상단 '적용'으로 저장하세요",
+      "en": "Review and edit the result, then save with Apply settings",
+      "ctx": ""
+    },
+    {
       "ko": "생성 파라미터",
       "en": "Generation parameters",
       "ctx": ""
@@ -848,6 +918,11 @@
     {
       "ko": "서버 / 유틸리티",
       "en": "Server / utilities",
+      "ctx": ""
+    },
+    {
+      "ko": "서버 구동 중에는 생성할 수 없습니다 — 서버 정지 후 사용",
+      "en": "Can't generate while the server is running - stop the server first",
       "ctx": ""
     },
     {
@@ -873,6 +948,11 @@
     {
       "ko": "선택",
       "en": "Select",
+      "ctx": ""
+    },
+    {
+      "ko": "선택 안 함",
+      "en": "Not selected",
       "ctx": ""
     },
     {
@@ -916,6 +996,16 @@
       "ctx": ""
     },
     {
+      "ko": "성격·특성",
+      "en": "Personality / traits",
+      "ctx": ""
+    },
+    {
+      "ko": "성별",
+      "en": "Gender",
+      "ctx": ""
+    },
+    {
       "ko": "속도: {0}",
       "en": "Speed: {0}",
       "ctx": ""
@@ -941,6 +1031,11 @@
       "ctx": ""
     },
     {
+      "ko": "실패",
+      "en": "Failed",
+      "ctx": ""
+    },
+    {
       "ko": "실패: {0}",
       "en": "Failed: {0}",
       "ctx": ""
@@ -953,6 +1048,11 @@
     {
       "ko": "실행 중: {0}",
       "en": "Running: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "싫어하는 것",
+      "en": "Dislikes",
       "ctx": ""
     },
     {
@@ -1003,6 +1103,11 @@
     {
       "ko": "없음",
       "en": "none",
+      "ctx": ""
+    },
+    {
+      "ko": "여성",
+      "en": "Female",
       "ctx": ""
     },
     {
@@ -1061,6 +1166,26 @@
       "ctx": ""
     },
     {
+      "ko": "완료",
+      "en": "Done",
+      "ctx": ""
+    },
+    {
+      "ko": "완료 — 컨셉을 확인하고 '적용'으로 저장하세요",
+      "en": "Done - check the concept and save with Apply settings",
+      "ctx": ""
+    },
+    {
+      "ko": "외부 API 호출 중…",
+      "en": "Calling external API...",
+      "ctx": ""
+    },
+    {
+      "ko": "요청 중…",
+      "en": "Requesting...",
+      "ctx": ""
+    },
+    {
       "ko": "요청당 프리필 고정비 약 -0.8s(1.3s→0.5s), RAG↔일반 턴 전환 시 SWA 되감기 재계산(실측 7.5s) 제거. 단 VRAM을 컨텍스트에 비례해 크게 더 씁니다 — 실측 20480 ctx(-c=2×CONTEXT) +11.1GB. VRAM이 포화되면 생성 속도가 1/4로 떨어져 순손해이므로 여유가 충분할 때만 켜세요. 기본 꺼짐.",
       "en": "Cuts the fixed prefill cost per request by about 0.8s (1.3s -> 0.5s) and removes the SWA rewind recompute when switching between RAG and normal turns (measured 7.5s). But it uses much more VRAM in proportion to the context - measured +11.1GB at 20480 ctx (-c=2×CONTEXT). If VRAM fills up, generation drops to 1/4 speed and you lose overall, so only turn it on with plenty of headroom. Off by default.",
       "ctx": ""
@@ -1073,6 +1198,11 @@
     {
       "ko": "원래대로",
       "en": "Restore",
+      "ctx": ""
+    },
+    {
+      "ko": "원하시는 캐릭터의 이름을 입력 해 주세요",
+      "en": "Enter a name for your character",
       "ctx": ""
     },
     {
@@ -1256,8 +1386,18 @@
       "ctx": ""
     },
     {
+      "ko": "좋아하는 것",
+      "en": "Likes",
+      "ctx": ""
+    },
+    {
       "ko": "중지",
       "en": "Stop",
+      "ctx": ""
+    },
+    {
+      "ko": "직업·배경",
+      "en": "Occupation / background",
       "ctx": ""
     },
     {
@@ -1346,6 +1486,21 @@
       "ctx": ""
     },
     {
+      "ko": "캐릭터 이름",
+      "en": "Character name",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터 정보",
+      "en": "Character info",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터 컨셉",
+      "en": "Character concept",
+      "ctx": ""
+    },
+    {
       "ko": "캐시",
       "en": "Cache",
       "ctx": ""
@@ -1358,6 +1513,16 @@
     {
       "ko": "캐시 읽기",
       "en": "Cache read",
+      "ctx": ""
+    },
+    {
+      "ko": "컨셉 생성",
+      "en": "Generate concept",
+      "ctx": ""
+    },
+    {
+      "ko": "컨셉 생성 중…",
+      "en": "Generating concept...",
       "ctx": ""
     },
     {
@@ -1383,6 +1548,11 @@
     {
       "ko": "코어: {0} · mmproj {1} · MTP {2}",
       "en": "Core: {0} · mmproj {1} · MTP {2}",
+      "ctx": ""
+    },
+    {
+      "ko": "클라이언트에서 이관됨 — 여기서 입력합니다",
+      "en": "Moved from the client - enter it here",
       "ctx": ""
     },
     {

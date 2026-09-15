@@ -8,27 +8,28 @@
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import { on } from "../ws.js";
+import { t, tErr, tMsg } from "../i18n.js";
 
-// 사용자 정보(설정 키 1:1)
+// 사용자 정보(설정 키 1:1). 라벨·성별 옵션은 원문 키(옵션 값은 저장값 그대로) — 그릴 때 t()
 const USER_FIELDS = [
-  { key: "USER_NAME", id: "user-name", label: "사용자 이름", type: "text" },
-  { key: "USER_GENDER", id: "user-gender", label: "사용자 성별", type: "select",
-    options: ["", "남성", "여성"] },
-  { key: "USER_BIRTH", id: "user-birth", label: "사용자 생년월일", type: "date" },
+  { key: "USER_NAME", id: "user-name", label: "사용자 이름", type: "text" }, // loc-key
+  { key: "USER_GENDER", id: "user-gender", label: "사용자 성별", type: "select", // loc-key
+    options: ["", "남성", "여성"] }, // loc-key
+  { key: "USER_BIRTH", id: "user-birth", label: "사용자 생년월일", type: "date" }, // loc-key
 ];
 
 // 캐릭터 특성(CHARACTER_PROFILE JSON 키 1:1 — 서버 concept_gen.FIELD_LABELS와 키·순서 동일)
 const PROFILE_FIELDS = [
-  { key: "gender", label: "성별", type: "select", options: ["", "남성", "여성"] },
-  { key: "birth", label: "생년월일", type: "date" },
-  { key: "traits", label: "성격·특성", type: "textarea" },
-  { key: "speech", label: "말투", type: "text" },
-  { key: "relation", label: "사용자와의 관계·호칭", type: "text" },
-  { key: "job", label: "직업·배경", type: "text" },
-  { key: "likes", label: "좋아하는 것", type: "text" },
-  { key: "dislikes", label: "싫어하는 것", type: "text" },
-  { key: "taboo", label: "금지사항", type: "text" },
-  { key: "first_person", label: "1인칭", type: "text" },
+  { key: "gender", label: "성별", type: "select", options: ["", "남성", "여성"] }, // loc-key
+  { key: "birth", label: "생년월일", type: "date" }, // loc-key
+  { key: "traits", label: "성격·특성", type: "textarea" }, // loc-key
+  { key: "speech", label: "말투", type: "text" }, // loc-key
+  { key: "relation", label: "사용자와의 관계·호칭", type: "text" }, // loc-key
+  { key: "job", label: "직업·배경", type: "text" }, // loc-key
+  { key: "likes", label: "좋아하는 것", type: "text" }, // loc-key
+  { key: "dislikes", label: "싫어하는 것", type: "text" }, // loc-key
+  { key: "taboo", label: "금지사항", type: "text" }, // loc-key
+  { key: "first_person", label: "1인칭", type: "text" }, // loc-key
 ];
 
 let serverRunning = false;   // WS status.running — 생성 버튼 게이트 표시용
@@ -38,45 +39,45 @@ function inputHtml(f, idPrefix) {
   const id = `${idPrefix}${f.id || f.key}`;
   if (f.type === "select")
     return `<select id="${id}">` +
-      f.options.map((o) => `<option value="${o}">${o || "선택 안 함"}</option>`).join("") +
+      f.options.map((o) => `<option value="${o}">${o ? t(o) : t("선택 안 함")}</option>`).join("") +
       `</select>`;
   if (f.type === "textarea") return `<textarea id="${id}" class="grow" rows="4"></textarea>`;
   return `<input type="${f.type}" id="${id}" class="grow">`;
 }
 
 function rowHtml(f, idPrefix) {
-  return `<div class="row"><span style="min-width:160px">${f.label}</span>${inputHtml(f, idPrefix)}</div>`;
+  return `<div class="row"><span style="min-width:160px">${t(f.label)}</span>${inputHtml(f, idPrefix)}</div>`;
 }
 
 export function init(state) {
   document.getElementById("tab-character").innerHTML = `
     <div class="card">
-      <div class="row"><h3>사용자 정보</h3>
+      <div class="row"><h3>${t("사용자 정보")}</h3>
         <span class="spacer"></span>
-        <span class="muted">클라이언트에서 이관됨 — 여기서 입력합니다</span></div>
+        <span class="muted">${t("클라이언트에서 이관됨 — 여기서 입력합니다")}</span></div>
       ${USER_FIELDS.map((f) => rowHtml(f, "ch-")).join("")}
     </div>
     <div class="card">
-      <div class="row"><h3>캐릭터 이름</h3></div>
+      <div class="row"><h3>${t("캐릭터 이름")}</h3></div>
       <div class="row">
         <input type="text" id="ch-name" class="grow"
-               placeholder="원하시는 캐릭터의 이름을 입력 해 주세요">
+               placeholder="${t("원하시는 캐릭터의 이름을 입력 해 주세요")}">
       </div>
     </div>
     <div class="card">
-      <div class="row"><h3>캐릭터 정보</h3>
+      <div class="row"><h3>${t("캐릭터 정보")}</h3>
         <span class="spacer"></span>
-        <span class="muted">빈 칸은 생성에서 생략됩니다</span></div>
+        <span class="muted">${t("빈 칸은 생성에서 생략됩니다")}</span></div>
       ${PROFILE_FIELDS.map((f) => rowHtml(f, "cp-")).join("")}
       <div class="row">
-        <button id="ch-generate">컨셉 생성</button>
+        <button id="ch-generate">${t("컨셉 생성")}</button>
         <span id="ch-generate-status" class="muted"></span>
       </div>
     </div>
     <div class="card">
-      <div class="row"><h3>캐릭터 컨셉</h3>
+      <div class="row"><h3>${t("캐릭터 컨셉")}</h3>
         <span class="spacer"></span>
-        <span class="muted">생성 결과를 검토·수정한 뒤 상단 '적용'으로 저장하세요</span></div>
+        <span class="muted">${t("생성 결과를 검토·수정한 뒤 상단 '적용'으로 저장하세요")}</span></div>
       <div class="row"><textarea id="ch-concept" class="grow" rows="10"></textarea></div>
     </div>
     </div>`;
@@ -84,14 +85,14 @@ export function init(state) {
   const btn = document.getElementById("ch-generate");
   const status = document.getElementById("ch-generate-status");
 
-  const API_NOTE = "API 모드: 외부 서비스로 생성합니다(토큰 과금)";
+  const API_NOTE = "API 모드: 외부 서비스로 생성합니다(토큰 과금)"; // loc-key
   const refreshGate = (keepText = false) => {
     // 생성 요청 중(busy)에는 status 재수신이 와도 버튼을 다시 켜지 않는다. API 모드는 서버 실행 여부와 무관(스펙 4차 §4-3).
     btn.disabled = (!apiMode && serverRunning) || !!btn.dataset.busy;
     btn.title = "";
     if (btn.dataset.busy || keepText) return;   // keepText: 요청 직후의 완료/실패 문구를 안내로 덮지 않는다
-    if (apiMode) status.textContent = API_NOTE;
-    else if (serverRunning) status.textContent = "서버 구동 중에는 생성할 수 없습니다 — 서버 정지 후 사용";
+    if (apiMode) status.textContent = t(API_NOTE);
+    else if (serverRunning) status.textContent = t("서버 구동 중에는 생성할 수 없습니다 — 서버 정지 후 사용");
     else status.textContent = "";
   };
   const applyStatus = (payload) => {
@@ -103,17 +104,19 @@ export function init(state) {
   on("status", applyStatus);
   applyStatus(state && state.status);     // 첫 WS 프레임 전에도 맞도록 /api/state 스냅샷으로 먼저 세운다(ttsfilter와 같은 순서)
 
-  const STAGE_TEXT = { loading: "모델 로드 중…(수십 초 걸릴 수 있습니다)",
-                       generating: "컨셉 생성 중…",
-                       api: "외부 API 호출 중…",
-                       done: "완료", error: "실패" };
+  // 스테이지 문구는 원문 키 — 표시할 때 t(STAGE_TEXT[p.stage] || p.stage)
+  const STAGE_TEXT = { loading: "모델 로드 중…(수십 초 걸릴 수 있습니다)", // loc-key
+                       generating: "컨셉 생성 중…", // loc-key
+                       api: "외부 API 호출 중…", // loc-key
+                       done: "완료", error: "실패" }; // loc-key
   on("concept_gen", (p) => {
-    status.textContent = `${STAGE_TEXT[p.stage] || p.stage}${p.detail ? ` — ${p.detail}` : ""}`;
+    const stage = t(STAGE_TEXT[p.stage] || p.stage);
+    status.textContent = p.detail ? `${stage} — ${tMsg(p, "detail")}` : stage;
   });
 
   btn.addEventListener("click", async () => {
     btn.disabled = true; btn.dataset.busy = "1";
-    status.textContent = "요청 중…";
+    status.textContent = t("요청 중…");
     try {
       const res = await api.post("/api/character/generate", {
         character_name: document.getElementById("ch-name").value,
@@ -121,10 +124,10 @@ export function init(state) {
         profile: collectProfile(),
       });
       document.getElementById("ch-concept").value = res.concept;
-      status.textContent = "완료 — 컨셉을 확인하고 '적용'으로 저장하세요";
+      status.textContent = t("완료 — 컨셉을 확인하고 '적용'으로 저장하세요");
     } catch (err) {
       // 서버가 준 사유(detail)만 보여준다 — "POST /api/... → 400" 프리픽스는 소음
-      status.textContent = `실패: ${err.detail || err.message}`;
+      status.textContent = t("실패: {0}", tErr(err));
     } finally {
       delete btn.dataset.busy;
       refreshGate(true);      // 버튼 게이트만 갱신 — 결과 문구는 다음 status 프레임까지 남긴다
