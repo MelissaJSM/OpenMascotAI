@@ -337,6 +337,7 @@ namespace OpenMascotAI.GUI.CharacterUi
             foreach (var file in candidateFiles)
             {
                 var row = Instantiate(_motionRowPrefab, list); row.name = file;
+                OpenMascotAI.GUI.Localize.SceneLocalizer.Apply(row);   // 프리팹 에셋이라 씬 스윕을 못 받았다
                 var lbl = row.transform.Find("Text (TMP)")?.GetComponent<TMP_Text>();
                 if (lbl != null) lbl.text = RowLabel(file, vrm, builtin: false, orphan: orphans != null && orphans.Contains(file));
                 var tg = row.GetComponent<Toggle>();
@@ -351,6 +352,7 @@ namespace OpenMascotAI.GUI.CharacterUi
         {
             if (list == null || _motionRowPrefab == null) return;
             var row = Instantiate(_motionRowPrefab, list); row.name = "builtin_" + key;
+            OpenMascotAI.GUI.Localize.SceneLocalizer.Apply(row);   // 프리팹 에셋이라 씬 스윕을 못 받았다
             var lbl = row.transform.Find("Text (TMP)")?.GetComponent<TMP_Text>();
             if (lbl != null) lbl.text = RowLabel(key, vrm: true, builtin: true, orphan: false);
             var tg = row.GetComponent<Toggle>();
@@ -369,6 +371,7 @@ namespace OpenMascotAI.GUI.CharacterUi
             {
                 var g = M.partGroups[gi]; int index = gi;
                 var row = Instantiate(_groupRowPrefab, _groupList); row.name = "Group_" + gi;
+                OpenMascotAI.GUI.Localize.SceneLocalizer.Apply(row);   // PartGroupRow.prefab의 구운 한국어(버튼·placeholder) — 씬 스윕 뒤에 생긴다
                 var nameIf = row.transform.Find("Line/Name")?.GetComponent<TMP_InputField>();
                 var prefIf = row.transform.Find("Line/Prefixes")?.GetComponent<TMP_InputField>();
                 if (nameIf != null) { nameIf.SetTextWithoutNotify(g.name); nameIf.onEndEdit.AddListener(v => { g.name = v.Trim(); SaveManifest(); }); }

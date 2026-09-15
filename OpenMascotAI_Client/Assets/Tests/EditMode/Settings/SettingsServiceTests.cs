@@ -275,5 +275,42 @@ namespace OpenMascotAI.Settings.Tests
             Assert.IsTrue(legacy.HasKey("presetIndex"), "레거시 미접촉");
             Assert.AreEqual(3, SettingsService.Current.graphics.presetId, "마이그레이션하지 않은 기본값");
         }
+
+        [Test]
+        public void LoadedFromFallback_SetOnlyWhenUnreadable_ClearedByReadableInitSaveAndReset()
+        {
+            // 부팅 자동 저장(LocBootstrap의 언어 채우기 등)이 못 읽은 실파일을 기본값으로 덮지 않게 하는 표식.
+            SettingsStore.Save(_path, new AppSettings());
+            using (new FileStream(_path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                SettingsService.Init(_path, null);
+                Assert.IsTrue(SettingsService.LoadedFromFallback, "읽기 실패 분기 → 표식");
+                Assert.IsFalse(SettingsService.Save(), "잠긴 동안 저장 실패");
+                Assert.IsTrue(SettingsService.LoadedFromFallback, "저장 실패는 표식 유지");
+            }
+            Assert.IsTrue(SettingsService.Save(), "잠금 해제 뒤 명시적 저장 성공");
+            Assert.IsFalse(SettingsService.LoadedFromFallback, "저장 성사 → 해제");
+
+            using (new FileStream(_path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                SettingsService.Init(_path, null);
+            Assert.IsTrue(SettingsService.LoadedFromFallback);
+            SettingsService.Init(_path, null);
+            Assert.IsFalse(SettingsService.LoadedFromFallback, "정상 로드 → 해제");
+
+            using (new FileStream(_path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                SettingsService.Init(_path, null);
+            SettingsService.ResetForTests();
+            Assert.IsFalse(SettingsService.LoadedFromFallback, "ResetForTests → 해제");
+        }
+
+        [Test]
+        public void LoadedFromFallback_FalseForMissingAndCorruptFiles()
+        {
+            SettingsService.Init(_path, null);
+            Assert.IsFalse(SettingsService.LoadedFromFallback, "파일 없음(기본값 생성)");
+            File.WriteAllText(_path, "{ this is not json");
+            SettingsService.Init(_path, null);
+            Assert.IsFalse(SettingsService.LoadedFromFallback, "손상 파일(.bak 보존 뒤 재생성)");
+        }
     }
 }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using OpenMascotAI.Localization;
@@ -41,20 +42,36 @@ namespace OpenMascotAI.GUI.Localize
                 if (!t.isActiveAndEnabled || string.IsNullOrEmpty(text)) continue;
                 if (Loc.IsEnglish && Loc.HasHangul(text)) Report("hangul", t, text);
                 if (t.isTextOverflowing || t.isTextTruncated) Report("overflow", t, text);
-                if (t.font != null && !t.font.HasCharacters(RichTextTag.Replace(text, ""), out List<char> missing))
+                // 폴백 폰트까지 찾고 동적 폰트엔 글리프 추가를 시도한다 — 2인자 오버로드는 둘 다 안 해서 거짓 누락을 낸다.
+                if (t.font != null
+                    && !t.font.HasCharacters(RichTextTag.Replace(text, ""), out uint[] missing, searchFallbacks: true, tryAddCharacter: true)
+                    && missing != null)
                 {
+                    var seen = new HashSet<uint>();
                     var shown = new StringBuilder();
-                    foreach (var c in missing)
-                        if (!char.IsControl(c) && shown.ToString().IndexOf(c) < 0) shown.Append(c);
+                    foreach (var cp in missing)
+                        if (!IsInvisible(cp) && seen.Add(cp)) shown.Append(char.ConvertFromUtf32((int)cp));
                     if (shown.Length > 0) Report("glyph", t, shown.ToString());
                 }
             }
         }
 
+        /// <summary>공백·제어·서식 문자(U+200B 등)는 글리프가 없어도 보이지 않으니 누락으로 치지 않는다. 잘못된 코드포인트도 제외.</summary>
+        static bool IsInvisible(uint cp)
+        {
+            if (cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) return true;
+            if (cp == 0x200B || cp == 0xFEFF) return true;
+            string s = char.ConvertFromUtf32((int)cp);
+            if (char.IsWhiteSpace(s, 0)) return true;
+            var cat = CharUnicodeInfo.GetUnicodeCategory(s, 0);
+            return cat == UnicodeCategory.Format || cat == UnicodeCategory.Control;
+        }
+
+        /// <summary>같은 종류·같은 대상은 한 번만 — 키에 본문을 넣지 않아 스트리밍·갱신 텍스트가 재보고되거나 집합이 끝없이 커지지 않는다.</summary>
         void Report(string kind, Component c, string detail)
         {
             string path = PathOf(c.transform);
-            if (!_reported.Add(kind + "|" + path + "|" + detail)) return;
+            if (!_reported.Add(kind + "|" + path)) return;
             string brief = detail.Length > 80 ? detail.Substring(0, 80) + "…" : detail;
             Debug.LogWarning($"[LocDebug] {kind} {path}: {brief.Replace("\n", "⏎")}");
         }

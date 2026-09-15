@@ -149,6 +149,7 @@ namespace OpenMascotAI.Server
             for (int i = _gpuPool.Count; i < gpus.Length; i++)
             {
                 var go = Instantiate(_settingController.VramStatus, _settingController.GpuInfoParent);
+                OpenMascotAI.GUI.Localize.SceneLocalizer.Apply(go);   // Vram.prefab 에셋의 구운 한국어 — 씬 스윕 뒤에 생긴다
                 _gpuPool.Add(go.GetComponent<GpuVramItemUI>() ?? go.AddComponent<GpuVramItemUI>());
             }
             for (int i = 0; i < _gpuPool.Count; i++)

@@ -219,6 +219,9 @@ namespace OpenMascotAI.GUI
             // 다른 매니저 Awake보다 앞선다는 보장은 이 클래스에 붙은
             // [DefaultExecutionOrder(-1000)]에서 나온다(멱등이라 중복 호출 무해).
             OpenMascotAI.Settings.SettingsService.EnsureInitialized();
+            // UI 언어도 여기서 맞춘다 — 에디터에서 MainScene을 직접 실행하면 인트로를 거치지 않아, 뒤따르는 Awake/OnEnable의
+            // Loc.T가 한국어 기본으로 굳는다(멱등 — SaveController.EnsureSettingsLoaded 등 기존 호출과 중복 무해).
+            OpenMascotAI.GUI.Localize.LocBootstrap.Sync();
             // 병존기 재이관(Stage 4) — 잠금 4키가 PlayerPrefs에 남아 있으면 신 상태로 흡수 후 삭제.
             // LockController.Awake(비밀번호 초기화)와 아래 Start의 잠금 판정보다 반드시 앞서야 한다.
             LockController.ReconcileLegacyLockKeys();

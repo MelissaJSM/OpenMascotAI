@@ -15,6 +15,13 @@ namespace OpenMascotAI.Settings
         public static AppSettings Active => Draft ?? Current;
         public static bool Initialized => Current != null;
 
+        /// <summary>
+        /// settings.json을 읽지 못해(잠김·접근 거부) 파일을 건드리지 않고 메모리 기본값으로 기동한 상태.
+        /// 이 동안 Current는 실제 설정이 아니므로 사용자 조작이 아닌 자동 저장(부팅 시 기본값 채우기 등)은 건너뛰어야 한다.
+        /// 저장이 성사되면(사용자의 명시적 저장·초기화) 파일이 메모리와 같아지므로 해제된다.
+        /// </summary>
+        public static bool LoadedFromFallback { get; private set; }
+
         /// <summary>실사용 진입점 — 경로·레거시 소스를 기본값으로 1회 초기화.</summary>
         public static void EnsureInitialized()
         {
@@ -26,6 +33,7 @@ namespace OpenMascotAI.Settings
         {
             FilePath = filePath;
             var loaded = SettingsStore.Load(filePath, out var status);
+            LoadedFromFallback = status == LoadStatus.Unreadable;
             if (status == LoadStatus.Unreadable)
             {
                 // 정상일 수 있는 파일을 못 읽은 것뿐 — 기본값으로 덮어쓰거나 레거시를 재마이그레이션하면
@@ -63,7 +71,12 @@ namespace OpenMascotAI.Settings
         }
 
         /// <summary>Current를 저장. 성공 시 true (실패는 로그만, 메모리 값 유지).</summary>
-        public static bool Save() => SettingsStore.Save(FilePath, Current);
+        public static bool Save()
+        {
+            bool ok = SettingsStore.Save(FilePath, Current);
+            if (ok) LoadedFromFallback = false;   // 파일이 메모리와 같아졌다 — 폴백 상태 해제
+            return ok;
+        }
 
         public static AppSettings Clone(AppSettings s)
             => JsonUtility.FromJson<AppSettings>(JsonUtility.ToJson(s));
@@ -123,6 +136,7 @@ namespace OpenMascotAI.Settings
             Current = null;
             Draft = null;
             FilePath = null;
+            LoadedFromFallback = false;
         }
     }
 }
