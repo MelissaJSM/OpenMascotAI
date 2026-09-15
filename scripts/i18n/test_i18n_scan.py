@@ -109,3 +109,34 @@ def test_cs_interpolation_hole_is_scanned():
 def test_cs_lambda_block_is_statement_boundary():
     r = cs('Loc.T(x, () => { label.text = "안쪽"; });')
     assert [f.detail for f in r.violations] == ["안쪽"]
+
+
+# ── JS ──────────────────────────────────────────────────────────────────────
+def js(src):
+    return s.scan_js("x.js", src)
+
+
+def test_js_t_calls_ctx_object_and_template_hole():
+    r = js('el.innerHTML = `<b>${t("저장")}</b>`;\n'
+           'msg(t("열기", { ctx: "폴더" }));\n'
+           'label.textContent = t("설정 저장 실패: {0}", err.message);')
+    assert r.keys == {s.Key("저장"), s.Key("열기", "폴더"), s.Key("설정 저장 실패: {0}")}
+    assert not r.violations and not r.errors
+
+
+def test_js_unwrapped_template_and_quotes_are_violations():
+    r = js('showMessage(`불러올 수 없습니다: ${err.message}`);\nbtn.title = \'숨김\';')
+    assert [(f.line, f.detail) for f in r.violations] == [(1, "불러올 수 없습니다: {…}"), (2, "숨김")]
+
+
+def test_js_console_regex_division_and_markers():
+    r = js('console.warn("경고");\n'
+           'if (/설치 완료/.test(x)) {}\n'
+           'const M = { "오류 발생": 1 }; // loc-key\n'
+           'x.includes("설치 완료"); // loc-ignore\n'
+           'const y = a / b / c;')
+    assert not r.violations and r.keys == {s.Key("오류 발생")}
+
+
+def test_js_interpolated_template_in_t_is_error():
+    assert len(js('t(`${n}개`);').errors) == 1

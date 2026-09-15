@@ -481,3 +481,142 @@ _CS_EXEMPT = re.compile(r"(?:^|\.)(?:DebugLog\.\w+|Debug\.\w+|Console\.\w+|PerfP
 
 def scan_cs(path: str, src: str) -> FileScan:
     return _classify(path, _CsScanner(src).tokens(), ("Loc.T", "Loc.F"), _CS_EXEMPT, block_is_boundary=True)
+
+
+_JS_ESC = {"n": "\n", "t": "\t", "r": "\r", "b": "\b", "f": "\f", "v": "\v", "0": "\0",
+           "'": "'", '"': '"', "\\": "\\", "`": "`", "$": "$"}
+
+
+def _js_escape(src: str, i: int, out: list[str]) -> int:
+    n = src[i + 1]
+    if n == "u" and src[i + 2:i + 3] == "{":
+        close = src.index("}", i + 3)
+        out.append(chr(int(src[i + 3:close], 16)))
+        return close + 1
+    if n == "u":
+        out.append(chr(int(src[i + 2:i + 6], 16)))
+        return i + 6
+    if n == "x":
+        out.append(chr(int(src[i + 2:i + 4], 16)))
+        return i + 4
+    out.append(_JS_ESC.get(n, n))
+    return i + 2
+
+
+class _JsScanner(_Scanner):
+    _REGEX_PREV = set("(,=:[!&|?{};+-*%<>~^")
+    _REGEX_WORDS = {"return", "typeof", "case", "in", "of", "delete", "void", "throw", "new", "else", "do"}
+
+    def _regex_allowed(self, i: int) -> bool:
+        k = i - 1
+        while k >= 0 and self.code[k] in " \t\r\n":
+            k -= 1
+        if k < 0 or self.code[k] in self._REGEX_PREV:
+            return True
+        m = re.search(r"([A-Za-z_$][\w$]*)$", "".join(self.code[max(0, k - 10):k + 1]))
+        return bool(m and m.group(1) in self._REGEX_WORDS)
+
+    def scan(self, i: int, in_hole: bool) -> int:
+        src, n = self.src, self.n
+        depth = 0
+        while i < n:
+            c = src[i]
+            nxt = src[i + 1] if i + 1 < n else ""
+            if c == "/" and nxt == "/":
+                i = self.line_comment(i)
+            elif c == "/" and nxt == "*":
+                i = self.block_comment(i)
+            elif c in "'\"":
+                i = self.quoted(i)
+            elif c == "`":
+                i = self.template(i)
+            elif c == "/" and self._regex_allowed(i):
+                i = self.regex(i)
+            else:
+                if in_hole:
+                    if c == "{":
+                        depth += 1
+                    elif c == "}":
+                        if depth == 0:
+                            return i
+                        depth -= 1
+                i += 1
+        return i
+
+    def quoted(self, i: int) -> int:
+        src, n = self.src, self.n
+        q, start = src[i], i
+        i += 1
+        out: list[str] = []
+        while i < n and src[i] != q:
+            if src[i] == "\\" and i + 1 < n:
+                if src[i + 1] == "\n":
+                    i += 2
+                    continue
+                i = _js_escape(src, i, out)
+                continue
+            if src[i] == "\n":
+                break
+            out.append(src[i])
+            i += 1
+        self.blank(start + 1, i)
+        end = min(i + 1, n)
+        self.lits.append(Lit(start, end, "".join(out), False, self.lines.line(start)))
+        return end
+
+    def template(self, i: int) -> int:
+        src, n = self.src, self.n
+        start = i
+        i += 1
+        seg = i
+        out: list[str] = []
+        has_hole = False
+        while i < n and src[i] != "`":
+            c = src[i]
+            if c == "\\" and i + 1 < n:
+                i = _js_escape(src, i, out)
+                continue
+            if c == "$" and i + 1 < n and src[i + 1] == "{":
+                self.blank(seg, i + 2)
+                close = self.scan(i + 2, in_hole=True)
+                self.blank(close, close + 1)
+                out.append("{…}")
+                has_hole = True
+                i = close + 1
+                seg = i
+                continue
+            out.append(c)
+            i += 1
+        self.blank(seg, i)
+        end = min(i + 1, n)
+        self.lits.append(Lit(start, end, "".join(out), has_hole, self.lines.line(start)))
+        return end
+
+    def regex(self, i: int) -> int:
+        src, n = self.src, self.n
+        j = i + 1
+        in_class = False
+        while j < n and src[j] != "\n":
+            c = src[j]
+            if c == "\\":
+                j += 2
+                continue
+            if c == "[":
+                in_class = True
+            elif c == "]":
+                in_class = False
+            elif c == "/" and not in_class:
+                break
+            j += 1
+        self.blank(i + 1, j)
+        j += 1
+        while j < n and src[j].isalpha():
+            j += 1
+        return j
+
+
+_JS_EXEMPT = re.compile(r"^console\.\w+$")
+
+
+def scan_js(path: str, src: str) -> FileScan:
+    return _classify(path, _JsScanner(src).tokens(), ("t",), _JS_EXEMPT, block_is_boundary=False)
