@@ -23,6 +23,7 @@ from Core.manager.download_jobs import ArchiveJob
 from Core.manager.update import feed, manifest as mf
 from Core.manager.update.applier import lock_pid, pid_alive
 from Core.manager.update.semver import SemVer
+from Core.runtime.ui_text import UiText, exc_text, ui_fields, ui_join, ui_str, ui_text
 
 logger = logging.getLogger("system.manager.update")
 KEY = "ServerUpdate"
@@ -39,7 +40,7 @@ class UpdateService:
         self._pending = None                          # 진행 중인 적용의 정보 스냅샷 — 이후 check()에 흔들리지 않는다
         self._lock = threading.Lock()
         self.status = {"current": current_version, "latest": None, "available": False, "checked_at": None,
-                       "error": None, "phase": "idle", "last_result": self._last_summary()}
+                       "error": None, "error_i18n": None, "phase": "idle", "last_result": self._last_summary()}
         self.job = ArchiveJob(bus, KEY, self.update_dir, url="", url_provider=self._provider,
                               on_complete=self._on_downloaded)
         downloads.jobs[KEY] = self.job                # /api/state.downloads·download_progress·cancel 경로 공유
@@ -67,7 +68,7 @@ class UpdateService:
         try:
             url, override = feed.feed_url(self.env)
             if not feed.url_allowed(url, override):
-                raise RuntimeError("허용되지 않는 피드 URL 스킴")
+                raise RuntimeError(ui_text("허용되지 않는 피드 URL 스킴"))
             info = feed.fetch_latest(url)
             latest, cur = SemVer.parse(info.tag), SemVer.parse(self.current)
             available = bool(latest and cur and latest > cur)
@@ -75,24 +76,24 @@ class UpdateService:
             self._set(latest=info.tag, available=available, error=None, checked_at=time.time())
         except Exception as e:
             self._info = None
-            self._set(available=False, error=f"{type(e).__name__}: {e}", checked_at=time.time())
+            self._set(available=False, error=ui_text("{0}: {1}", type(e).__name__, exc_text(e)), checked_at=time.time())
         return self.snapshot()
 
     # ── 적용 ────────────────────────────────────────────────────────────────
     def start_apply(self) -> tuple[bool, str]:
         with self._lock:
             if self.status["phase"] in ("downloading", "staged", "applying") or self.job.running:
-                return False, "이미 진행 중"
+                return False, ui_text("이미 진행 중")
             if self.applier_running():
-                return False, "적용기가 아직 실행 중입니다"
+                return False, ui_text("적용기가 아직 실행 중입니다")
             if self._info is None:
                 self.check()
             if self._info is None:
-                return False, self.status["error"] or "최신 버전입니다 — 적용할 업데이트가 없습니다"
+                return False, self.status["error"] or ui_text("최신 버전입니다 — 적용할 업데이트가 없습니다")
             url, override = feed.feed_url(self.env)
             for u in (self._info.zip_url, self._info.sha_url):
                 if u and not feed.url_allowed(u, override):
-                    return False, "허용되지 않는 자산 URL 스킴: " + u
+                    return False, ui_text("허용되지 않는 자산 URL 스킴: {0}", u)
             self._pending = self._info
             shutil.rmtree(self.update_dir, ignore_errors=True)
             os.makedirs(self.update_dir, exist_ok=True)
@@ -118,7 +119,7 @@ class UpdateService:
     def _provider(self):
         """ArchiveJob이 run() 시점에 부른다 — 저장 이름은 잡이 URL basename으로 정한다."""
         if self._pending is None:
-            raise RuntimeError("적용할 업데이트 정보가 없습니다")
+            raise RuntimeError(ui_text("적용할 업데이트 정보가 없습니다"))
         return self._pending.zip_url
 
     def _on_downloaded(self, archive_path):
@@ -126,31 +127,32 @@ class UpdateService:
         job, info = self.job, self._pending
         try:
             if info and info.sha_url:
-                job.report(status_text="상태: 검증 중(sha256)...")
+                job.report(**ui_fields("status_text", "상태: 검증 중(sha256)..."))
                 expected = self._first_token(self._fetch_text(info.sha_url))
                 if not expected or len(expected) != 64:
-                    raise RuntimeError("sha256 사이드카 형식 오류")
+                    raise RuntimeError(ui_text("sha256 사이드카 형식 오류"))
                 if mf.sha256_file(archive_path) != expected:
-                    raise RuntimeError("sha256 불일치")
-            job.report(status_text="상태: 압축 해제 중...")
+                    raise RuntimeError(ui_text("sha256 불일치"))
+            job.report(**ui_fields("status_text", "상태: 압축 해제 중..."))
             self._extract(archive_path, self.stage_dir)
             m = mf.load(os.path.join(self.stage_dir, mf.MANIFEST_NAME))
             if not m:
-                raise RuntimeError("release-manifest.json 없음")
+                raise RuntimeError(ui_text("release-manifest.json 없음"))
             m_ver, tag_ver = SemVer.parse(m.get("version")), SemVer.parse(info.tag if info else None)
             if m_ver and tag_ver and m_ver != tag_ver:
-                raise RuntimeError(f"매니페스트 버전({m.get('version')})이 릴리스 태그({info.tag})와 다릅니다")
+                raise RuntimeError(ui_text("매니페스트 버전({0})이 릴리스 태그({1})와 다릅니다", m.get("version"), info.tag))
             errs = mf.verify_stage(self.stage_dir, m)
             if errs:
-                raise RuntimeError("매니페스트 검증 실패: " + "; ".join(errs[:3]))
+                # 파일별 사유(manifest.verify_stage)는 경로 진단 원문 — 인자로만 싣는다
+                raise RuntimeError(ui_text("매니페스트 검증 실패: {0}", "; ".join(errs[:3])))
             if not os.path.isfile(os.path.join(self.stage_dir, "openmascotai.py")):
-                raise RuntimeError("zip 루트에 openmascotai.py 없음")
+                raise RuntimeError(ui_text("zip 루트에 openmascotai.py 없음"))
             try:
                 os.remove(archive_path)
             except OSError:
                 pass
             self._set(phase="staged")
-            job.report(status_text="상태: 준비 완료 — 서버를 멈추고 적용합니다")
+            job.report(**ui_fields("status_text", "상태: 준비 완료 — 서버를 멈추고 적용합니다"))
             if self.on_staged:
                 self.on_staged()
         except Exception as e:
@@ -161,8 +163,8 @@ class UpdateService:
             except OSError:
                 pass
             shutil.rmtree(self.stage_dir, ignore_errors=True)
-            self._set(phase="failed", error=f"{type(e).__name__}: {e}")
-            job.report(done=False, error=type(e).__name__, status_text=f"상태: 실패 — {e}")
+            self._set(phase="failed", error=ui_text("{0}: {1}", type(e).__name__, exc_text(e)))
+            job.report(done=False, error=type(e).__name__, **ui_fields("status_text", "상태: 실패 — {0}", exc_text(e)))
 
     def launch_applier(self) -> bool:
         """Supervisor.stop 뒤 호출(app.py). 적용기를 분리 프로세스로 띄운다. True면 호출부가 shutdown을 진행한다."""
@@ -185,7 +187,7 @@ class UpdateService:
             return True
         except Exception as e:
             logger.exception("[업데이트] 적용기 기동 실패")
-            self._set(phase="failed", error=f"적용기 기동 실패: {e}")
+            self._set(phase="failed", error=ui_text("적용기 기동 실패: {0}", exc_text(e)))
             return False
 
     # ── 잔재 정리 / 로그 ────────────────────────────────────────────────────
@@ -225,6 +227,11 @@ class UpdateService:
         return dict(self.status)
 
     def _set(self, **fields):
+        if "error" in fields:     # error_i18n — 웹 update.js tMsg(ui_text면 템플릿, 평문·None이면 None)
+            err = fields["error"]
+            fields["error_i18n"] = dict(err.i18n) if isinstance(err, UiText) else None
+            if isinstance(err, UiText):
+                fields["error"] = str.__str__(err)
         self.status.update(fields)
         self.bus.publish("update_status", dict(self.status))
 
@@ -248,10 +255,10 @@ class UpdateService:
             for member in zf.infolist():
                 name = member.filename.replace("\\", "/")
                 if not mf.is_safe_rel(name):
-                    raise RuntimeError("안전하지 않은 zip 경로: " + name)
+                    raise RuntimeError(ui_text("안전하지 않은 zip 경로: {0}", name))
                 dst = os.path.abspath(os.path.join(stage_dir, *name.split("/")))
                 if not dst.startswith(root):
-                    raise RuntimeError("zip 경로 탈출: " + name)
+                    raise RuntimeError(ui_text("zip 경로 탈출: {0}", name))
                 if name.endswith("/"):
                     os.makedirs(dst, exist_ok=True)
                     continue

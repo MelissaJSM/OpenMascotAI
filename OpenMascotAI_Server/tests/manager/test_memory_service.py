@@ -60,6 +60,10 @@ def test_add_fact_rejects_when_cap_reached(db, monkeypatch):
     assert memory_service.add_fact("하나", "other")["ok"] is True
     out = memory_service.add_fact("둘", "other")
     assert out["ok"] is False and "상한" in out["error"]
+    # 값이 끼는 실패 문구는 error_i18n 템플릿(웹 memory.js tMsg) — error는 평범한 문자열
+    assert out["error_i18n"] == {"tpl": "기억 상한({0}건)에 도달했습니다 — 먼저 정리하세요", "args": ["1"]}
+    assert type(out["error"]) is str
+    assert "error_i18n" not in memory_service.update_fact(1, category="zzz")    # 고정 문구는 원문으로 번역
 
 
 def test_update_and_delete_fact(db):

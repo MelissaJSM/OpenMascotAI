@@ -10,12 +10,17 @@ import logging
 
 import Core.ai.memory as memory
 import Core.runtime.server_config as server_config
+from Core.runtime.ui_text import UiText, ui_str, ui_text
 
 logger = logging.getLogger("system.manager.memory")
 
 
 def _fail(error: str, **extra) -> dict:
-    return {"ok": False, "error": error, **extra}
+    """실패 응답 — error가 ui_text(값이 끼는 문구)면 error_i18n 템플릿을 덧붙인다(웹 memory.js tMsg)."""
+    out = {"ok": False, "error": error, **extra}
+    if isinstance(error, UiText):
+        out["error"], out["error_i18n"] = str.__str__(error), dict(error.i18n)
+    return out
 
 
 def _list_fail(error: str) -> dict:
@@ -33,7 +38,7 @@ def list_facts() -> dict:
         # DB 파일을 못 열면 명확한 문구로 보고(db_service.status와 같은 방식).
         # 각 fetch_* 메서드는 스스로 연결하므로 확인용 연결은 바로 닫는다.
         if not db.connect():
-            return _list_fail("DB 파일을 열 수 없습니다")
+            return _list_fail(ui_str("DB 파일을 열 수 없습니다"))
         db.close()
         state = db.fetch_memory_state()
         facts = db.fetch_facts()
@@ -71,15 +76,16 @@ def add_fact(content, category) -> dict:
         # content는 원값 그대로 정제기에 넘긴다 — 비문자열(숫자·리스트 등)은 sanitize가 None으로 거부
         cleaned, category = _clean(content, category or "other", fallback_category=True)
         if cleaned is None:
-            return _fail("내용이 비어 있거나 기억으로 쓸 수 없는 형식입니다")
+            return _fail(ui_str("내용이 비어 있거나 기억으로 쓸 수 없는 형식입니다"))
         db = DatabaseManager()
         # 상한 검사와 삽입이 다른 연결이라 동시 요청이면 1~수 건 넘길 수 있다(TOCTOU) —
         # 프롬프트 블록은 토큰 기준으로 절단되므로 실질 피해는 없다.
         if len(db.fetch_facts()) >= server_config.LLM.MEMORY_FACTS_MAX_COUNT:
-            return _fail(f"기억 상한({server_config.LLM.MEMORY_FACTS_MAX_COUNT}건)에 도달했습니다 — 먼저 정리하세요")
+            return _fail(ui_text("기억 상한({0}건)에 도달했습니다 — 먼저 정리하세요",
+                                 server_config.LLM.MEMORY_FACTS_MAX_COUNT))
         fact_id = db.insert_fact(cleaned, category)
         if fact_id is None:
-            return _fail("기억 추가 실패")
+            return _fail(ui_str("기억 추가 실패"))
         logger.info(f"기억 추가: #{fact_id} ({category}) {cleaned[:40]}")
         return {"ok": True, "error": None, "id": fact_id, "content": cleaned}
     except Exception as e:
@@ -94,14 +100,14 @@ def update_fact(fact_id: int, content=None, category=None) -> dict:
     try:
         cleaned, category = _clean(content, category, fallback_category=False)
         if category is _BAD_CATEGORY:
-            return _fail("알 수 없는 분류입니다")
+            return _fail(ui_str("알 수 없는 분류입니다"))
         if content is not None and cleaned is None:
-            return _fail("내용이 비어 있거나 기억으로 쓸 수 없는 형식입니다")
+            return _fail(ui_str("내용이 비어 있거나 기억으로 쓸 수 없는 형식입니다"))
         if cleaned is None and category is None:
-            return _fail("바꿀 내용이 없습니다")
+            return _fail(ui_str("바꿀 내용이 없습니다"))
         ok = DatabaseManager().update_fact(int(fact_id), content=cleaned, category=category)
         if not ok:
-            return _fail(f"해당 기억이 없습니다 (id={fact_id})")
+            return _fail(ui_text("해당 기억이 없습니다 (id={0})", fact_id))
         logger.info(f"기억 수정: #{fact_id}")
         out = {"ok": True, "error": None}
         if cleaned is not None:
@@ -116,7 +122,7 @@ def delete_fact(fact_id: int) -> dict:
     from Core.db.sql import DatabaseManager
     try:
         if not DatabaseManager().delete_fact(int(fact_id)):
-            return _fail(f"해당 기억이 없습니다 (id={fact_id})")
+            return _fail(ui_text("해당 기억이 없습니다 (id={0})", fact_id))
         logger.info(f"기억 삭제: #{fact_id}")
         return {"ok": True, "error": None}
     except Exception as e:
@@ -131,11 +137,11 @@ def clear_facts(scope) -> dict:
     """범위별 초기화 — 'extracted'(자동 추출) 또는 'user'(직접 작성·편집)만. 전체 삭제는 없고 메모는 불변."""
     from Core.db.sql import DatabaseManager
     if not isinstance(scope, str) or scope not in CLEAR_SCOPES:
-        return _fail("초기화 범위는 extracted 또는 user여야 합니다", deleted=0, scope=scope)
+        return _fail(ui_str("초기화 범위는 extracted 또는 user여야 합니다"), deleted=0, scope=scope)
     try:
         n = DatabaseManager().clear_facts(scope)
         if n < 0:
-            return _fail("기억 초기화 실패", deleted=0, scope=scope)
+            return _fail(ui_str("기억 초기화 실패"), deleted=0, scope=scope)
         logger.info(f"기억 초기화({scope}): {n}건")
         return {"ok": True, "error": None, "deleted": n, "scope": scope}
     except Exception as e:
@@ -152,7 +158,7 @@ def get_user_note() -> dict:
         db = DatabaseManager()
         # DB 파일을 못 열면 명확한 문구로 보고(list_facts와 같은 방식).
         if not db.connect():
-            return _fail("DB 파일을 열 수 없습니다", note="", max_chars=max_chars)
+            return _fail(ui_str("DB 파일을 열 수 없습니다"), note="", max_chars=max_chars)
         db.close()
         return {"ok": True, "error": None, "note": db.fetch_user_note(), "max_chars": max_chars}
     except Exception as e:
@@ -165,13 +171,13 @@ def save_user_note(note) -> dict:
     from Core.db.sql import DatabaseManager
     try:
         if not isinstance(note, str):
-            return _fail("메모는 문자열이어야 합니다")
+            return _fail(ui_str("메모는 문자열이어야 합니다"))
         text = note.replace("\r\n", "\n").replace("\r", "\n").strip()
         limit = server_config.LLM.MEMORY_USER_NOTE_MAX_CHARS
         if len(text) > limit:
-            return _fail(f"메모 상한({limit}자)을 넘었습니다 — 현재 {len(text)}자")
+            return _fail(ui_text("메모 상한({0}자)을 넘었습니다 — 현재 {1}자", limit, len(text)))
         if not DatabaseManager().save_user_note(text):
-            return _fail("메모 저장 실패")
+            return _fail(ui_str("메모 저장 실패"))
         logger.info(f"사용자 메모 저장: {len(text)}자")
         return {"ok": True, "error": None, "length": len(text)}
     except Exception as e:

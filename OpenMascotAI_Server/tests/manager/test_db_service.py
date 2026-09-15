@@ -370,6 +370,7 @@ def test_browse_rows_pagination_boundary(browse_db):
 def test_browse_rows_rejects_unknown_table(browse_db):
     out = db_service.browse_rows('logs"; DROP TABLE logs;--')
     assert out["ok"] is False and out["error"]
+    assert out["error_i18n"] == {"tpl": "존재하지 않는 테이블입니다: {0}", "args": ['logs"; DROP TABLE logs;--']}
     assert _current_users() == ["u1", "u2", "u3"]   # 무손상
 
 

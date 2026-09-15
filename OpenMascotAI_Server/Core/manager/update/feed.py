@@ -7,6 +7,8 @@ import re
 import urllib.request
 from dataclasses import dataclass
 
+from Core.runtime.ui_text import ui_text
+
 LATEST_API_URL = "https://api.github.com/repos/MelissaJSM/OpenMascotAI/releases/latest"
 FEED_ENV = "OPENMASCOTAI_UPDATE_FEED"
 _ZIP_RE = re.compile(r"^OpenMascotAI-server-v.*\.zip$", re.IGNORECASE)
@@ -43,7 +45,7 @@ def fetch_latest(url: str, timeout: float = 5.0) -> ReleaseInfo:
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         data = json.load(resp)
     if not isinstance(data, dict):
-        raise RuntimeError("릴리스 응답이 객체가 아닙니다(latest 엔드포인트인지 확인)")
+        raise RuntimeError(ui_text("릴리스 응답이 객체가 아닙니다(latest 엔드포인트인지 확인)"))
     tag = data.get("tag_name") or ""
     zip_url = zip_name = sha_url = ""
     zip_size = 0
@@ -60,5 +62,5 @@ def fetch_latest(url: str, timeout: float = 5.0) -> ReleaseInfo:
             except (TypeError, ValueError):
                 zip_size = 0
     if not tag or not zip_url:
-        raise RuntimeError(f"릴리스 정보가 불완전합니다 (tag={tag!r}, 서버 zip 자산 없음)")
+        raise RuntimeError(ui_text("릴리스 정보가 불완전합니다 (tag={0}, 서버 zip 자산 없음)", repr(tag)))
     return ReleaseInfo(tag=tag, zip_url=zip_url, zip_name=zip_name, zip_size=zip_size, sha_url=sha_url)

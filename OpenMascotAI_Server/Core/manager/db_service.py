@@ -12,6 +12,7 @@
 import logging
 
 import Core.runtime.server_config as server_config
+from Core.runtime.ui_text import ui_fields, ui_str, ui_text
 from Core.manager.db_backup import export_snapshot, import_db  # noqa: F401 — 라우트·테스트가 db_service 경유로 호출 (관리 DB 작업 퍼사드)
 
 logger = logging.getLogger("system.manager.db")
@@ -44,7 +45,7 @@ def status() -> dict:
     db = DatabaseManager()
     try:
         ok = db.connect()
-        return {"ok": bool(ok), "error": None if ok else "DB 파일을 열 수 없습니다",
+        return {"ok": bool(ok), "error": None if ok else ui_str("DB 파일을 열 수 없습니다"),
                 "path": server_config.DB_PATH}
     except Exception as e:
         return {"ok": False, "error": str(e), "path": server_config.DB_PATH}
@@ -67,10 +68,10 @@ def status() -> dict:
 # 행 삭제 화이트리스트 — 나머지는 전용 초기화 버튼으로 안내한다
 _BROWSE_DELETABLE = frozenset({"logs"})
 _BROWSE_DELETE_GUIDE = {
-    "serverSettings": "[서버 설정 초기화]를 사용하세요",
-    "memoryState": "[대화 로그 초기화]를 사용하세요",
-    "memoryFacts": "[기억] 탭을 사용하세요",
-    "memoryFactSources": "[기억] 탭을 사용하세요",
+    "serverSettings": ui_text("[서버 설정 초기화]를 사용하세요"),
+    "memoryState": ui_text("[대화 로그 초기화]를 사용하세요"),
+    "memoryFacts": ui_text("[기억] 탭을 사용하세요"),
+    "memoryFactSources": ui_text("[기억] 탭을 사용하세요"),
 }
 _BROWSE_LIMIT_MAX = 500          # 한 페이지 상한 (UI는 50 고정 — 방어적 클램프)
 
@@ -99,7 +100,7 @@ def _browse_columns(cur, table: str) -> list[dict]:
 def _jsonable(value):
     """SQLite 값 → JSON 직렬화 가능 값. BLOB만 표시용 문자열로 바꾼다."""
     if isinstance(value, (bytes, bytearray, memoryview)):
-        return f"<BLOB {len(value)}바이트>"
+        return f"<BLOB {len(value)}바이트>"   # loc-ignore — 그리드 셀 값 자리표시(데이터 값으로 왕복 — 번역하지 않음)
     return value
 
 
@@ -115,7 +116,7 @@ def browse_tables() -> dict:
         db = DatabaseManager()
         cur = db._cursor()
         if cur is None:
-            return {"ok": False, "tables": [], "error": "DB 파일을 열 수 없습니다"}
+            return {"ok": False, "tables": [], "error": ui_str("DB 파일을 열 수 없습니다")}
         tables = []
         for name in _browse_user_tables(cur):
             cur.execute(f"SELECT COUNT(*) FROM {_quote_ident(name)}")
@@ -144,9 +145,9 @@ def browse_rows(table: str, limit: int = 50, offset: int = 0) -> dict:
         db = DatabaseManager()
         cur = db._cursor()
         if cur is None:
-            return {**fail, "error": "DB 파일을 열 수 없습니다"}
+            return {**fail, "error": ui_str("DB 파일을 열 수 없습니다")}
         if table not in _browse_user_tables(cur):
-            return {**fail, "error": f"존재하지 않는 테이블입니다: {table}"}
+            return {**fail, **ui_fields("error", "존재하지 않는 테이블입니다: {0}", table)}
         limit = max(1, min(int(limit), _BROWSE_LIMIT_MAX))
         offset = max(0, int(offset))
 
@@ -186,21 +187,21 @@ def browse_update(table: str, pk, column: str, value) -> dict:
         db = DatabaseManager()
         cur = db._cursor()
         if cur is None:
-            return {"ok": False, "error": "DB 파일을 열 수 없습니다", "hint": None}
+            return {"ok": False, "error": ui_str("DB 파일을 열 수 없습니다"), "hint": None}
         if table not in _browse_user_tables(cur):
             return {"ok": False, "hint": None,
-                    "error": f"존재하지 않는 테이블입니다: {table}"}
+                    **ui_fields("error", "존재하지 않는 테이블입니다: {0}", table)}
         columns = {c["name"]: c["pk"] for c in _browse_columns(cur, table)}
         if column not in columns:
             return {"ok": False, "hint": None,
-                    "error": f"존재하지 않는 컬럼입니다: {column}"}
+                    **ui_fields("error", "존재하지 않는 컬럼입니다: {0}", column)}
         if columns[column] > 0:
             return {"ok": False, "hint": None,
-                    "error": "PK 컬럼은 편집할 수 없습니다"}
+                    "error": ui_str("PK 컬럼은 편집할 수 없습니다")}
         pk_cols = [name for name, flag in columns.items() if flag > 0]
         if len(pk_cols) != 1:
             return {"ok": False, "hint": None,
-                    "error": "단일 PK 테이블만 편집할 수 있습니다"}
+                    "error": ui_str("단일 PK 테이블만 편집할 수 있습니다")}
 
         cur.execute(f"UPDATE {_quote_ident(table)} "
                     f"SET {_quote_ident(column)} = ? "
@@ -208,7 +209,7 @@ def browse_update(table: str, pk, column: str, value) -> dict:
         db.connection.commit()
         if cur.rowcount == 0:
             return {"ok": False, "hint": None,
-                    "error": f"해당 행이 없습니다 (pk={pk})"}
+                    **ui_fields("error", "해당 행이 없습니다 (pk={0})", pk)}
 
         hint = None
         if table in ("serverSettings", "speakerProfile"):
@@ -216,7 +217,7 @@ def browse_update(table: str, pk, column: str, value) -> dict:
             if not server_config.reload():
                 logger.warning("serverSettings 편집 후 reload 실패 — "
                                "전역은 다음 reload까지 이전 값 유지")
-            hint = "메인 서버는 재시작 시 반영됩니다"
+            hint = ui_str("메인 서버는 재시작 시 반영됩니다")
         logger.info(f"DB 브라우저 편집: {table}.{column} (pk={pk})")
         return {"ok": True, "error": None, "hint": hint}
     except Exception as e:
@@ -237,14 +238,13 @@ def browse_delete_row(table: str, pk) -> dict:
     try:
         if table in _BROWSE_DELETE_GUIDE:
             return {"ok": False,
-                    "error": ("이 테이블의 행은 삭제할 수 없습니다 — "
-                              + _BROWSE_DELETE_GUIDE[table])}
+                    **ui_fields("error", "이 테이블의 행은 삭제할 수 없습니다 — {0}", _BROWSE_DELETE_GUIDE[table])}
         if table not in _BROWSE_DELETABLE:
-            return {"ok": False, "error": "행 삭제는 logs 테이블만 지원합니다"}
+            return {"ok": False, "error": ui_str("행 삭제는 logs 테이블만 지원합니다")}
         # logs 삭제는 기존 단건 삭제 경로 재사용 (없는 id면 False)
         deleted = DatabaseManager().delete_log(pk)
         if not deleted:
-            return {"ok": False, "error": f"해당 행이 없습니다 (pk={pk})"}
+            return {"ok": False, **ui_fields("error", "해당 행이 없습니다 (pk={0})", pk)}
         logger.info(f"DB 브라우저 행 삭제: {table} (pk={pk})")
         return {"ok": True, "error": None}
     except Exception as e:
@@ -263,7 +263,7 @@ def reset_settings() -> dict:
         ok = DatabaseManager().reset_settings()
         if ok and not server_config.reload():   # 초기화된 기본값을 관리 서버 전역에 반영
             logger.warning("설정 초기화 후 reload 실패 — 전역은 다음 reload까지 이전 값 유지")
-        return {"ok": bool(ok), "error": None if ok else "설정 초기화 실패"}
+        return {"ok": bool(ok), "error": None if ok else ui_str("설정 초기화 실패")}
     except Exception as e:
         logger.exception("설정 초기화 중 오류")
         return {"ok": False, "error": str(e)}
@@ -275,7 +275,7 @@ def clear_logs() -> dict:
     from Core.db.sql import DatabaseManager
     try:
         ok = DatabaseManager().delete_all_logs()
-        return {"ok": bool(ok), "error": None if ok else "로그 초기화 실패"}
+        return {"ok": bool(ok), "error": None if ok else ui_str("로그 초기화 실패")}
     except Exception as e:
         logger.exception("로그 초기화 중 오류")
         return {"ok": False, "error": str(e)}

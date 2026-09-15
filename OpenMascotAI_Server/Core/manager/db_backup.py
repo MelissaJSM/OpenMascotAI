@@ -11,6 +11,7 @@ import uuid
 from datetime import datetime
 
 import Core.runtime.server_config as server_config
+from Core.runtime.ui_text import UiText, ui_join, ui_str, ui_text, ui_value
 
 logger = logging.getLogger("system.manager.db")
 
@@ -46,7 +47,7 @@ def export_snapshot() -> dict:
     db_path = os.path.abspath(server_config.DB_PATH)
     if not os.path.exists(db_path):
         return {"ok": False, "path": None, "filename": None,
-                "error": "DB 파일이 아직 없습니다 (서버 첫 실행 전)"}
+                "error": ui_str("DB 파일이 아직 없습니다 (서버 첫 실행 전)")}
 
     tmp_path = os.path.join(os.path.dirname(db_path),
                             f"lucia-export-{uuid.uuid4().hex}.tmp")
@@ -54,7 +55,7 @@ def export_snapshot() -> dict:
         if not DatabaseManager().snapshot_to(tmp_path):
             _remove_quiet(tmp_path)
             return {"ok": False, "path": None, "filename": None,
-                    "error": "DB 스냅샷 생성에 실패했습니다"}
+                    "error": ui_str("DB 스냅샷 생성에 실패했습니다")}
         # 파일명 타임스탬프는 로컬 시간 — DB 기록 시각과 같은 의미론
         filename = datetime.now().strftime("lucia-backup-%Y%m%d-%H%M%S.db")
         return {"ok": True, "path": tmp_path, "filename": filename, "error": None}
@@ -65,8 +66,8 @@ def export_snapshot() -> dict:
 
 
 def _import_fail(error: str, backup: str | None = None) -> dict:
-    """import_db 실패 응답 한 벌 — 반환 키를 성공 경로와 동일하게 유지한다."""
-    return {"ok": False, "error": error, "warning": None, "backup": backup}
+    """import_db 실패 응답 한 벌 — 반환 키를 성공 경로와 동일하게 유지한다(error_i18n·warning_i18n 포함)."""
+    return {"ok": False, **ui_value("error", error), "warning": None, "warning_i18n": None, "backup": backup}
 
 
 def _validate_upload(upload_bytes: bytes, tmp_path: str) -> str | None:
@@ -85,12 +86,10 @@ def _validate_upload(upload_bytes: bytes, tmp_path: str) -> str | None:
         finally:
             conn.close()
     except sqlite3.Error as e:
-        return (f"업로드 파일을 DB로 열 수 없습니다: {e} — "
-                "내보내기로 받은 .db 파일을 선택하세요")
+        return ui_text("업로드 파일을 DB로 열 수 없습니다: {0} — 내보내기로 받은 .db 파일을 선택하세요", e)
     missing = [t for t in _REQUIRED_TABLES if t not in tables]
     if missing:
-        return ("필수 테이블 누락(" + ", ".join(missing) + ") — "
-                "Lucia 백업 파일이 맞는지 확인하세요")
+        return ui_text("필수 테이블 누락({0}) — Lucia 백업 파일이 맞는지 확인하세요", ", ".join(missing))
     return None
 
 
@@ -108,8 +107,8 @@ def _pre_restore_backup(db_path: str, data_dir: str) -> tuple[str | None, str | 
         return None, None
     backup_name = datetime.now().strftime("lucia-pre-restore-%Y%m%d-%H%M%S.db")
     if not DatabaseManager().snapshot_to(os.path.join(data_dir, backup_name)):
-        return ("복원 전 자동 백업 실패로 중단했습니다 — data/ 폴더의 "
-                "쓰기 권한과 디스크 공간을 확인하세요"), None
+        return ui_text("복원 전 자동 백업 실패로 중단했습니다 — data/ 폴더의 "
+                       "쓰기 권한과 디스크 공간을 확인하세요"), None
     return None, backup_name
 
 
@@ -134,7 +133,7 @@ def _cleanup_wal_leftovers(db_path: str) -> str | None:
             logger.warning(f"WAL 잔재 정리 실패(무시 가능): {leftover}")
             failed.append(os.path.basename(leftover))
     if failed:
-        return "WAL 잔재 정리 실패(무시 가능): " + ", ".join(failed)
+        return ui_text("WAL 잔재 정리 실패(무시 가능): {0}", ", ".join(failed))
     return None
 
 
@@ -155,7 +154,7 @@ def _reensure_schema(db_path: str) -> str | None:
         return None
     except (sqlite3.Error, OSError) as e:
         logger.warning(f"교체본 스키마 보강 실패(다음 연결에서 재시도): {e}")
-        return f"스키마 보강 실패(다음 연결에서 재시도됩니다): {e}"
+        return ui_text("스키마 보강 실패(다음 연결에서 재시도됩니다): {0}", e)
 
 
 def import_db(upload_bytes: bytes) -> dict:
@@ -179,8 +178,8 @@ def import_db(upload_bytes: bytes) -> dict:
 
     # ── 2단계: 검증 — 매직 헤더 (0바이트 업로드 포함 조기 거부) ──
     if not upload_bytes.startswith(_SQLITE_MAGIC):
-        return _import_fail("SQLite DB 파일이 아닙니다 — "
-                            "내보내기로 받은 .db 파일을 선택하세요")
+        return _import_fail(ui_text("SQLite DB 파일이 아닙니다 — "
+                                    "내보내기로 받은 .db 파일을 선택하세요"))
 
     db_path = os.path.abspath(server_config.DB_PATH)
     data_dir = os.path.dirname(db_path)
@@ -202,8 +201,8 @@ def import_db(upload_bytes: bytes) -> dict:
         try:
             _replace_db(tmp_path, db_path)
         except PermissionError:
-            return _import_fail("DB 파일이 사용 중입니다 — 메인 서버와 다른 "
-                                "프로그램을 닫고 다시 시도하세요", backup=backup_name)
+            return _import_fail(ui_text("DB 파일이 사용 중입니다 — 메인 서버와 다른 "
+                                        "프로그램을 닫고 다시 시도하세요"), backup=backup_name)
     except Exception as e:
         logger.exception("DB 가져오기 중 오류 (교체 전 — 원본 무손상)")
         return _import_fail(str(e))
@@ -221,8 +220,10 @@ def import_db(upload_bytes: bytes) -> dict:
     finally:
         invalidate_schema_cache(db_path)  # 캐시 무효화만은 반드시 보장
 
-    warning = "; ".join(warnings) if warnings else None
+    warning = ui_join("; ", warnings) if warnings else None
     logger.info("DB 가져오기 완료"
                 + (f" (교체 전 백업: {backup_name})" if backup_name else "")
                 + (f" — 경고: {warning}" if warning else ""))
-    return {"ok": True, "error": None, "warning": warning, "backup": backup_name}
+    return {"ok": True, "error": None, "error_i18n": None,
+            "warning": str.__str__(warning) if isinstance(warning, UiText) else None,
+            "warning_i18n": dict(warning.i18n) if isinstance(warning, UiText) else None, "backup": backup_name}

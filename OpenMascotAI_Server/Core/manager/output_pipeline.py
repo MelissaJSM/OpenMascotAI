@@ -17,7 +17,7 @@ NOISY_KEYWORDS = (
     "GET /health",
     "GET /hb/state",
     "200 OK",
-    "🤖 생성 완료:",
+    "🤖 생성 완료:",   # loc-ignore — 메인 서버 로그 줄 매칭 키워드
     "📝 Prompt Tokens:",
     # 알려진 무해 소음 — 표시만 숨긴다 (스펙 2026-08-03-log-noise-cleanup)
     "normal during memory fitting",    # llama-server 메모리 피팅 예정 실패의 자기식별 문구 (llama.cpp #24343)

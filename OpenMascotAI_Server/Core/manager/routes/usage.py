@@ -13,10 +13,12 @@ from pathlib import Path
 from typing import Optional, Tuple
 
 from fastapi import APIRouter, HTTPException, Query
+from fastapi.responses import JSONResponse
 
 import Core.runtime.server_config as server_config
 from Core.manager.context import ManagerContext
 from Core.runtime.process_utils import probe_host
+from Core.runtime.ui_text import ui_fields, ui_msgs, ui_str
 
 Prices = Tuple[float, float, float]        # (입력, 출력, 캐시 읽기) — 100만 토큰당 USD
 _KEYS = ("prompt_tokens", "completion_tokens", "cache_read_tokens", "calls")
@@ -93,7 +95,7 @@ def build_router(ctx: ManagerContext) -> APIRouter:
     @router.get("/api/usage")
     async def get_usage(range_: str = Query("today", alias="range")):
         if range_ not in ("today", "month"):
-            raise HTTPException(400, "range는 today 또는 month")
+            raise HTTPException(400, ui_str("range는 today 또는 month"))
         today = _today()
         since = today if range_ == "today" else today[:8] + "01"
         prices: Prices = (float(server_config.API.PRICE_INPUT or 0), float(server_config.API.PRICE_OUTPUT or 0),
@@ -101,7 +103,7 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         try:
             data = await asyncio.to_thread(aggregate, server_config.DB_PATH, since, prices)
         except sqlite3.Error as e:
-            raise HTTPException(500, f"사용량 조회 실패: {e}")
+            return JSONResponse(status_code=500, content=ui_msgs([ui_fields("msg", "사용량 조회 실패: {0}", e)]))
         guard = None
         if ctx.supervisor.procs["main"].alive:
             host = probe_host(server_config.PORTS.MAIN_SERVER_HOST)

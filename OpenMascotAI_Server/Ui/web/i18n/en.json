@@ -286,8 +286,28 @@
       "ctx": ""
     },
     {
+      "ko": "DB 스냅샷 생성에 실패했습니다",
+      "en": "Couldn't create a DB snapshot",
+      "ctx": ""
+    },
+    {
       "ko": "DB 파일 경로",
       "en": "DB file path",
+      "ctx": ""
+    },
+    {
+      "ko": "DB 파일을 열 수 없습니다",
+      "en": "Couldn't open the DB file",
+      "ctx": ""
+    },
+    {
+      "ko": "DB 파일이 사용 중입니다 — 메인 서버와 다른 프로그램을 닫고 다시 시도하세요",
+      "en": "The DB file is in use - close the main server and other programs, then try again",
+      "ctx": ""
+    },
+    {
+      "ko": "DB 파일이 아직 없습니다 (서버 첫 실행 전)",
+      "en": "No DB file yet (the server hasn't run for the first time)",
       "ctx": ""
     },
     {
@@ -476,6 +496,11 @@
       "ctx": ""
     },
     {
+      "ko": "PK 컬럼은 편집할 수 없습니다",
+      "en": "PK columns can't be edited",
+      "ctx": ""
+    },
+    {
       "ko": "PK 컬럼은 편집할 수 없습니다.",
       "en": "PK columns can't be edited.",
       "ctx": ""
@@ -523,6 +548,11 @@
     {
       "ko": "Responses 스트림이 response.completed 없이 끊겼습니다",
       "en": "Responses stream ended without response.completed",
+      "ctx": ""
+    },
+    {
+      "ko": "SQLite DB 파일이 아닙니다 — 내보내기로 받은 .db 파일을 선택하세요",
+      "en": "Not an SQLite DB file - choose a .db file you got from Export",
       "ctx": ""
     },
     {
@@ -603,6 +633,11 @@
     {
       "ko": "Vulkan은 미지원",
       "en": "Not supported on Vulkan",
+      "ctx": ""
+    },
+    {
+      "ko": "WAL 잔재 정리 실패(무시 가능): {0}",
+      "en": "Couldn't clean up leftover WAL files (safe to ignore): {0}",
       "ctx": ""
     },
     {
@@ -716,6 +751,11 @@
       "ctx": ""
     },
     {
+      "ko": "[기억] 탭을 사용하세요",
+      "en": "Use the [Memory] tab",
+      "ctx": ""
+    },
+    {
       "ko": "[다운로드 시작 실패: {0}] {1}",
       "en": "[Couldn't start download: {0}] {1}",
       "ctx": ""
@@ -723,6 +763,11 @@
     {
       "ko": "[다운로드 취소 실패: {0}] {1}",
       "en": "[Couldn't cancel download: {0}] {1}",
+      "ctx": ""
+    },
+    {
+      "ko": "[대화 로그 초기화]를 사용하세요",
+      "en": "Use [Reset chat logs]",
       "ctx": ""
     },
     {
@@ -768,6 +813,11 @@
     {
       "ko": "[모델 폴더] 열기: {0}",
       "en": "[Model folder] Opened: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "[서버 설정 초기화]를 사용하세요",
+      "en": "Use [Reset server settings]",
       "ctx": ""
     },
     {
@@ -906,6 +956,26 @@
       "ctx": ""
     },
     {
+      "ko": "range는 today 또는 month",
+      "en": "range must be today or month",
+      "ctx": ""
+    },
+    {
+      "ko": "release-manifest.json 없음",
+      "en": "No release-manifest.json",
+      "ctx": ""
+    },
+    {
+      "ko": "sha256 불일치",
+      "en": "sha256 mismatch",
+      "ctx": ""
+    },
+    {
+      "ko": "sha256 사이드카 형식 오류",
+      "en": "Invalid sha256 sidecar format",
+      "ctx": ""
+    },
+    {
       "ko": "vkCreateInstance 실패 (VkResult={0})",
       "en": "vkCreateInstance failed (VkResult={0})",
       "ctx": ""
@@ -913,6 +983,16 @@
     {
       "ko": "vkEnumeratePhysicalDevices 실패 (VkResult={0})",
       "en": "vkEnumeratePhysicalDevices failed (VkResult={0})",
+      "ctx": ""
+    },
+    {
+      "ko": "zip 경로 탈출: {0}",
+      "en": "Zip path escapes the target folder: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "zip 루트에 openmascotai.py 없음",
+      "en": "No openmascotai.py at the zip root",
       "ctx": ""
     },
     {
@@ -1296,6 +1376,11 @@
       "ctx": ""
     },
     {
+      "ko": "기억 상한({0}건)에 도달했습니다 — 먼저 정리하세요",
+      "en": "Memory limit ({0} items) reached - clean some up first",
+      "ctx": ""
+    },
+    {
       "ko": "기억 수정 실패: {0}",
       "en": "Couldn't edit memory: {0}",
       "ctx": ""
@@ -1318,6 +1403,16 @@
     {
       "ko": "기억 조회 요청 실패: {0}",
       "en": "Memory load request failed: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "기억 초기화 실패",
+      "en": "Couldn't reset memory",
+      "ctx": ""
+    },
+    {
+      "ko": "기억 추가 실패",
+      "en": "Couldn't add the memory",
       "ctx": ""
     },
     {
@@ -1371,6 +1466,11 @@
       "ctx": ""
     },
     {
+      "ko": "내용이 비어 있거나 기억으로 쓸 수 없는 형식입니다",
+      "en": "The content is empty or can't be used as a memory",
+      "ctx": ""
+    },
+    {
       "ko": "네",
       "en": "Yes",
       "ctx": ""
@@ -1418,6 +1518,11 @@
     {
       "ko": "단가(선택)",
       "en": "Pricing (optional)",
+      "ctx": ""
+    },
+    {
+      "ko": "단일 PK 테이블만 편집할 수 있습니다",
+      "en": "Only tables with a single PK can be edited",
       "ctx": ""
     },
     {
@@ -1486,6 +1591,11 @@
       "ctx": ""
     },
     {
+      "ko": "로그 초기화 실패",
+      "en": "Couldn't reset the logs",
+      "ctx": ""
+    },
+    {
       "ko": "로컬",
       "en": "Local",
       "ctx": ""
@@ -1503,6 +1613,16 @@
     {
       "ko": "리얼톡(화면 관찰)이 켜져 있으면 이미지 비용이 계속 발생합니다. 클라이언트의 리얼톡 설정을 확인하세요.",
       "en": "While RealTalk (screen observation) is on, image costs keep adding up. Check the RealTalk settings in the client.",
+      "ctx": ""
+    },
+    {
+      "ko": "릴리스 응답이 객체가 아닙니다(latest 엔드포인트인지 확인)",
+      "en": "Release response isn't an object (check that it's the latest endpoint)",
+      "ctx": ""
+    },
+    {
+      "ko": "릴리스 정보가 불완전합니다 (tag={0}, 서버 zip 자산 없음)",
+      "en": "Incomplete release info (tag={0}, no server zip asset)",
       "ctx": ""
     },
     {
@@ -1531,6 +1651,21 @@
       "ctx": ""
     },
     {
+      "ko": "매니페스트 검증 실패: {0}",
+      "en": "Manifest check failed: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "매니페스트 버전({0})이 릴리스 태그({1})와 다릅니다",
+      "en": "Manifest version ({0}) doesn't match the release tag ({1})",
+      "ctx": ""
+    },
+    {
+      "ko": "메모 상한({0}자)을 넘었습니다 — 현재 {1}자",
+      "en": "Notes exceed the limit ({0} characters) - currently {1}",
+      "ctx": ""
+    },
+    {
       "ko": "메모 저장",
       "en": "Save notes",
       "ctx": ""
@@ -1538,6 +1673,11 @@
     {
       "ko": "메모 저장 ({0}자)",
       "en": "Notes saved (length: {0})",
+      "ctx": ""
+    },
+    {
+      "ko": "메모 저장 실패",
+      "en": "Couldn't save the notes",
       "ctx": ""
     },
     {
@@ -1561,8 +1701,18 @@
       "ctx": ""
     },
     {
+      "ko": "메모는 문자열이어야 합니다",
+      "en": "Notes must be a string",
+      "ctx": ""
+    },
+    {
       "ko": "메모에 저장하지 않은 변경이 있어 서버 값으로 덮어쓰지 않았습니다",
       "en": "The notes have unsaved changes, so they weren't overwritten with the server value",
+      "ctx": ""
+    },
+    {
+      "ko": "메인 서버는 재시작 시 반영됩니다",
+      "en": "The main server picks this up when it restarts",
       "ctx": ""
     },
     {
@@ -1661,6 +1811,11 @@
       "ctx": ""
     },
     {
+      "ko": "바꿀 내용이 없습니다",
+      "en": "Nothing to change",
+      "ctx": ""
+    },
+    {
       "ko": "발신",
       "en": "Out",
       "ctx": ""
@@ -1683,6 +1838,11 @@
     {
       "ko": "보통",
       "en": "Normal",
+      "ctx": ""
+    },
+    {
+      "ko": "복원 전 자동 백업 실패로 중단했습니다 — data/ 폴더의 쓰기 권한과 디스크 공간을 확인하세요",
+      "en": "Stopped because the automatic pre-restore backup failed - check write permission and disk space for the data/ folder",
       "ctx": ""
     },
     {
@@ -1836,6 +1996,11 @@
       "ctx": ""
     },
     {
+      "ko": "상태: 검증 중(sha256)...",
+      "en": "Status: verifying (sha256)...",
+      "ctx": ""
+    },
+    {
       "ko": "상태: 다운로드 완료 — 설치 보류 (로그를 확인하세요)",
       "en": "Status: download complete - installation on hold (check the log)",
       "ctx": ""
@@ -1876,6 +2041,16 @@
       "ctx": ""
     },
     {
+      "ko": "상태: 실패 — {0}",
+      "en": "Status: failed - {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "상태: 압축 해제 중...",
+      "en": "Status: extracting...",
+      "ctx": ""
+    },
+    {
       "ko": "상태: 에러 ({0})",
       "en": "Status: error ({0})",
       "ctx": ""
@@ -1898,6 +2073,11 @@
     {
       "ko": "상태: 이미 설치됨 (최신 버전)",
       "en": "Status: already installed (latest version)",
+      "ctx": ""
+    },
+    {
+      "ko": "상태: 준비 완료 — 서버를 멈추고 적용합니다",
+      "en": "Status: ready - stopping the server to apply",
       "ctx": ""
     },
     {
@@ -2036,6 +2216,11 @@
       "ctx": ""
     },
     {
+      "ko": "서버를 먼저 중지하세요 — 실행 중에는 DB를 교체할 수 없습니다",
+      "en": "Stop the server first - the DB can't be replaced while it's running",
+      "ctx": ""
+    },
+    {
       "ko": "서버에서 경로를 불러오는 중...",
       "en": "Loading the path from the server...",
       "ctx": ""
@@ -2111,6 +2296,11 @@
       "ctx": ""
     },
     {
+      "ko": "설정 초기화 실패",
+      "en": "Couldn't reset settings",
+      "ctx": ""
+    },
+    {
       "ko": "설정 초기화 실패: {0}",
       "en": "Couldn't reset settings: {0}",
       "ctx": ""
@@ -2158,6 +2348,11 @@
     {
       "ko": "수정",
       "en": "Edit",
+      "ctx": ""
+    },
+    {
+      "ko": "스키마 보강 실패(다음 연결에서 재시도됩니다): {0}",
+      "en": "Couldn't update the schema (will retry on the next connection): {0}",
       "ctx": ""
     },
     {
@@ -2216,8 +2411,18 @@
       "ctx": ""
     },
     {
+      "ko": "안전하지 않은 zip 경로: {0}",
+      "en": "Unsafe zip path: {0}",
+      "ctx": ""
+    },
+    {
       "ko": "알 수 없는 감정 키입니다",
       "en": "Unknown emotion key",
+      "ctx": ""
+    },
+    {
+      "ko": "알 수 없는 분류입니다",
+      "en": "Unknown category",
       "ctx": ""
     },
     {
@@ -2263,6 +2468,11 @@
     {
       "ko": "업데이트 탭",
       "en": "Update tab",
+      "ctx": ""
+    },
+    {
+      "ko": "업로드 파일을 DB로 열 수 없습니다: {0} — 내보내기로 받은 .db 파일을 선택하세요",
+      "en": "Couldn't open the uploaded file as a DB: {0} - choose a .db file you got from Export",
       "ctx": ""
     },
     {
@@ -2456,6 +2666,11 @@
       "ctx": ""
     },
     {
+      "ko": "이 테이블의 행은 삭제할 수 없습니다 — {0}",
+      "en": "Rows in this table can't be deleted - {0}",
+      "ctx": ""
+    },
+    {
       "ko": "이 프리셋의 API 키가 없습니다 — 먼저 저장하세요",
       "en": "No API key for this preset - save one first",
       "ctx": ""
@@ -2473,6 +2688,11 @@
     {
       "ko": "이미 저사양 설정입니다 (TTS CPU 또는 끄기 · 감정분석 CPU · 음성인식 끄기)",
       "en": "Already on low VRAM settings (TTS on CPU or off · emotion analysis on CPU · speech recognition off)",
+      "ctx": ""
+    },
+    {
+      "ko": "이미 진행 중",
+      "en": "Already in progress",
       "ctx": ""
     },
     {
@@ -2498,6 +2718,16 @@
     {
       "ko": "이번 세션 동안 숨김",
       "en": "Hide for this session",
+      "ctx": ""
+    },
+    {
+      "ko": "이벤트 루프 닫힘",
+      "en": "Event loop closed",
+      "ctx": ""
+    },
+    {
+      "ko": "이벤트 루프 없음",
+      "en": "No event loop",
       "ctx": ""
     },
     {
@@ -2651,8 +2881,28 @@
       "ctx": ""
     },
     {
+      "ko": "적용 준비 중 오류",
+      "en": "Error while preparing to apply",
+      "ctx": ""
+    },
+    {
+      "ko": "적용기 기동 실패: {0}",
+      "en": "Couldn't start the updater: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "적용기가 아직 실행 중입니다",
+      "en": "The updater is still running",
+      "ctx": ""
+    },
+    {
       "ko": "적용하지 않은 설정 변경이 사라집니다. 언어를 바꿀까요?",
       "en": "Pending settings changes will be lost. Change the language?",
+      "ctx": ""
+    },
+    {
+      "ko": "적용할 업데이트 정보가 없습니다",
+      "en": "No update info to apply",
       "ctx": ""
     },
     {
@@ -2688,6 +2938,16 @@
     {
       "ko": "조회 실패 — 서버 로그 확인",
       "en": "Couldn't load - check the server log",
+      "ctx": ""
+    },
+    {
+      "ko": "존재하지 않는 컬럼입니다: {0}",
+      "en": "Column doesn't exist: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "존재하지 않는 테이블입니다: {0}",
+      "en": "Table doesn't exist: {0}",
       "ctx": ""
     },
     {
@@ -2806,6 +3066,11 @@
       "ctx": ""
     },
     {
+      "ko": "초기화 범위는 extracted 또는 user여야 합니다",
+      "en": "Reset scope must be extracted or user",
+      "ctx": ""
+    },
+    {
       "ko": "초기화 실패: {0}",
       "en": "Couldn't reset: {0}",
       "ctx": ""
@@ -2843,6 +3108,11 @@
     {
       "ko": "최신 버전입니다 ({0})",
       "en": "Up to date ({0})",
+      "ctx": ""
+    },
+    {
+      "ko": "최신 버전입니다 — 적용할 업데이트가 없습니다",
+      "en": "You're on the latest version - no update to apply",
       "ctx": ""
     },
     {
@@ -3096,6 +3366,11 @@
       "ctx": ""
     },
     {
+      "ko": "필수 테이블 누락({0}) — Lucia 백업 파일이 맞는지 확인하세요",
+      "en": "Required tables missing ({0}) - make sure this is a Lucia backup file",
+      "ctx": ""
+    },
+    {
       "ko": "필수 파일",
       "en": "Required files",
       "ctx": ""
@@ -3121,8 +3396,18 @@
       "ctx": ""
     },
     {
+      "ko": "해당 기억이 없습니다 (id={0})",
+      "en": "Memory not found (id={0})",
+      "ctx": ""
+    },
+    {
       "ko": "해당 프로젝트는 MIT 라이선스의 효과를 받습니다.",
       "en": "This project is licensed under the MIT License.",
+      "ctx": ""
+    },
+    {
+      "ko": "해당 행이 없습니다 (pk={0})",
+      "en": "Row not found (pk={0})",
       "ctx": ""
     },
     {
@@ -3161,6 +3446,11 @@
       "ctx": ""
     },
     {
+      "ko": "행 삭제는 logs 테이블만 지원합니다",
+      "en": "Row deletion is only supported for the logs table",
+      "ctx": ""
+    },
+    {
       "ko": "행 조회 실패: {0}",
       "en": "Couldn't load rows: {0}",
       "ctx": ""
@@ -3168,6 +3458,16 @@
     {
       "ko": "행 조회 요청 실패: {0}",
       "en": "Row load request failed: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "허용되지 않는 자산 URL 스킴: {0}",
+      "en": "Asset URL scheme not allowed: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "허용되지 않는 피드 URL 스킴",
+      "en": "Feed URL scheme not allowed",
       "ctx": ""
     },
     {

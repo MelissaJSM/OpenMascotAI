@@ -90,6 +90,9 @@ def test_apply_fails_on_sha_mismatch(tmp_path, monkeypatch):
     assert svc.start_apply()[0]
     dl.jobs[KEY].run()
     assert not staged.is_set() and svc.snapshot()["phase"] == "failed" and "sha256" in (svc.snapshot()["error"] or "").lower()
+    # 상태 error는 평범한 문자열 + error_i18n("{0}: {1}" + 중첩 사유) — 웹 update.js tMsg
+    assert svc.snapshot()["error_i18n"] == {"tpl": "{0}: {1}", "args": ["RuntimeError", {"tpl": "sha256 불일치", "args": []}]}
+    assert type(svc.snapshot()["error"]) is str
     # 실패한 zip은 남기지 않는다 (저장 이름은 URL basename — ArchiveJob이 정한다)
     assert glob.glob(os.path.join(str(tmp_path), "_update", "*.zip")) == []
 
@@ -232,7 +235,7 @@ def test_mark_failed_sets_phase_and_error(tmp_path, monkeypatch):
     svc, bus, _, _ = _service(tmp_path, monkeypatch)
     svc.mark_failed("이벤트 루프 없음")
     st = svc.snapshot()
-    assert st["phase"] == "failed" and st["error"] == "이벤트 루프 없음"
+    assert st["phase"] == "failed" and st["error"] == "이벤트 루프 없음" and st["error_i18n"] is None
     assert ("update_status", st) in bus.events
 
 
@@ -247,6 +250,7 @@ def test_staging_failure_is_reported_on_job(tmp_path, monkeypatch):
     svc.run_job()
     last = svc.job.last
     assert last["done"] is False and last["error"] == "RuntimeError" and "실패" in last["status_text"]
+    assert last["status_text_i18n"] == {"tpl": "상태: 실패 — {0}", "args": [{"tpl": "sha256 불일치", "args": []}]}
 
 
 def test_fetch_text_reads_bounded(monkeypatch):

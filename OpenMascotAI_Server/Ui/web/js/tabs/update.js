@@ -64,7 +64,7 @@ function applyStatus(st) {
   lastStatus = st || {};
   document.getElementById("upd-current").textContent = disp(lastStatus.current);
   const latestEl = document.getElementById("upd-latest");
-  if (lastStatus.error) latestEl.textContent = t("확인 실패 — {0}", String(lastStatus.error).slice(0, 60));
+  if (lastStatus.error) latestEl.textContent = t("확인 실패 — {0}", String(tMsg(lastStatus, "error")).slice(0, 60));   // error_i18n으로 번역
   else if (!lastStatus.latest) latestEl.textContent = "—";
   else latestEl.textContent = lastStatus.available ? t("{0} 사용 가능", disp(lastStatus.latest)) : t("최신 버전입니다 ({0})", disp(lastStatus.latest));
   const busy = ["downloading", "staged", "applying"].includes(lastStatus.phase);

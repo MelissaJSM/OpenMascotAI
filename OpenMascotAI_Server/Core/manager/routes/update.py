@@ -4,9 +4,11 @@
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
+from fastapi.responses import JSONResponse
 
 from Core.manager.context import ManagerContext
+from Core.runtime.ui_text import ui_msgs, ui_value
 
 
 def build_router(ctx: ManagerContext) -> APIRouter:
@@ -22,8 +24,9 @@ def build_router(ctx: ManagerContext) -> APIRouter:
     async def update_apply():
         ok, reason = await asyncio.to_thread(update_service.start_apply)
         if not ok:
-            raise HTTPException(409, reason)
-        ctx.fire(asyncio.to_thread(update_service.run_job), "서버 업데이트 다운로드")
+            # {"detail", "detail_i18n"} — HTTPException(409)과 같은 detail에 템플릿(웹 update.js tErr)
+            return JSONResponse(status_code=409, content=ui_msgs([ui_value("msg", reason)]))
+        ctx.fire(asyncio.to_thread(update_service.run_job), "서버 업데이트 다운로드")   # loc-ignore — 백그라운드 작업 이름(로그)
         return {"ok": True}
 
     @router.get("/api/update/last-log")

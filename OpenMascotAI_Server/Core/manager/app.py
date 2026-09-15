@@ -29,7 +29,7 @@ from Core.manager.event_bus import EventBus
 from Core.manager.log_bus import setup_manager_loggers
 from Core.manager.supervisor import Supervisor
 from Core.manager.update.service import UpdateService
-from Core.runtime.ui_text import ui_value
+from Core.runtime.ui_text import ui_text, ui_value
 
 logger = logging.getLogger("system")
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -209,11 +209,11 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
             await supervisor.stop()
             if not update_service.launch_applier():
                 # 적용기를 못 띄웠다 — 멈춘 서버를 되살리고 관리 패널은 그대로 둔다
-                _fire(supervisor.start(), "적용 실패 후 서버 재시작")
+                _fire(supervisor.start(), "적용 실패 후 서버 재시작")   # loc-ignore — 백그라운드 작업 이름(로그)
                 return
         except Exception:
             logger.exception("[업데이트] 적용 준비 중 오류")
-            update_service.mark_failed("적용 준비 중 오류")
+            update_service.mark_failed(ui_text("적용 준비 중 오류"))
             return
         shutdown_event.set()
 
@@ -222,16 +222,16 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
         loop = bus.loop
         if loop is None or loop.is_closed():
             logger.error("[업데이트] 이벤트 루프 없음 — 적용을 시작할 수 없습니다")
-            update_service.mark_failed("이벤트 루프 없음")
+            update_service.mark_failed(ui_text("이벤트 루프 없음"))
             return
         coro = _finish_update_apply()
         try:
-            loop.call_soon_threadsafe(_fire, coro, "서버 업데이트 적용")
+            loop.call_soon_threadsafe(_fire, coro, "서버 업데이트 적용")   # loc-ignore — 백그라운드 작업 이름(로그)
         except RuntimeError:
             # is_closed() 검사와 스케줄 사이에 루프가 닫힌 경우(TOCTOU) — 코루틴을 닫아 경고를 남기지 않는다
             coro.close()
             logger.error("[업데이트] 이벤트 루프 닫힘 — 적용을 시작할 수 없습니다")
-            update_service.mark_failed("이벤트 루프 닫힘")
+            update_service.mark_failed(ui_text("이벤트 루프 닫힘"))
     update_service.on_staged = _on_staged
 
     # ── 수명 주기 ────────────────────────────────────────────────

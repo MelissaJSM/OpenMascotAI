@@ -11,6 +11,7 @@ from starlette.background import BackgroundTask
 
 from Core.manager import db_service
 from Core.manager.context import ManagerContext
+from Core.runtime.ui_text import ui_str
 
 
 def build_router(ctx: ManagerContext) -> APIRouter:
@@ -32,7 +33,7 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         result = await asyncio.to_thread(db_service.reset_settings)
         restarted = False
         if result.get("ok") and ctx.supervisor.procs["main"].alive:
-            ctx.fire(ctx.supervisor.restart(), "설정 초기화 후 재시작")
+            ctx.fire(ctx.supervisor.restart(), "설정 초기화 후 재시작")   # loc-ignore — 백그라운드 작업 이름(로그)
             restarted = True
         return {**result, "restarted": restarted}
 
@@ -65,7 +66,7 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         out = await asyncio.to_thread(db_service.export_snapshot)
         if not out["ok"]:
             # 실패는 JSON — 프런트가 Content-Type으로 파일/오류를 구분한다
-            return {"ok": False, "error": out["error"]}
+            return {"ok": False, "error": out["error"]}      # 고정 문구(ui_str) — sql.js tMsg
         # 임시 파일은 전송 완료 후 BackgroundTask가 지운다 (export_snapshot 계약)
         return FileResponse(out["path"], filename=out["filename"],
                             media_type="application/octet-stream",
@@ -76,7 +77,7 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         # 실행 중 프로세스가 열고 있는 DB는 교체 금지 (스펙 1단계 — 라우트 담당)
         if ctx.supervisor.snapshot()["overall"] != "stopped":
             return {"ok": False,
-                    "error": "서버를 먼저 중지하세요 — 실행 중에는 DB를 교체할 수 없습니다"}
+                    "error": ui_str("서버를 먼저 중지하세요 — 실행 중에는 DB를 교체할 수 없습니다")}
         data = await file.read()
         return await asyncio.to_thread(db_service.import_db, data)
 
