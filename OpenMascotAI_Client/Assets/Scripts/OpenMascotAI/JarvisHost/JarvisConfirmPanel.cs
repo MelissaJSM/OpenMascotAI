@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using OpenMascotAI.Jarvis;
+using OpenMascotAI.Localization;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -52,15 +53,15 @@ namespace OpenMascotAI.JarvisHost
             if (strayCancel != null) strayCancel.gameObject.SetActive(false);
 
             _yes = ok.GetComponent<Button>();
-            var okLabel = ok.GetComponentInChildren<TMP_Text>(true); if (okLabel != null) okLabel.text = "네";
+            var okLabel = ok.GetComponentInChildren<TMP_Text>(true); if (okLabel != null) okLabel.text = Loc.T("네");
             var noGo = Object.Instantiate(ok.gameObject, ok.parent); noGo.name = "no";
             _no = noGo.GetComponent<Button>();
-            var noLabel = noGo.GetComponentInChildren<TMP_Text>(true); if (noLabel != null) noLabel.text = "아니오";
+            var noLabel = noGo.GetComponentInChildren<TMP_Text>(true); if (noLabel != null) noLabel.text = Loc.T("아니오");
             var okRt = (RectTransform)ok;
             _okBaseX = okRt.anchoredPosition.x; _okWidth = okRt.sizeDelta.x;
             var remGo = Object.Instantiate(ok.gameObject, ok.parent); remGo.name = "remember";
             _remember = remGo.GetComponent<Button>();
-            var remLabel = remGo.GetComponentInChildren<TMP_Text>(true); if (remLabel != null) remLabel.text = "네, 다시 묻지 않기";
+            var remLabel = remGo.GetComponentInChildren<TMP_Text>(true); if (remLabel != null) remLabel.text = Loc.T("네, 다시 묻지 않기");
             ((RectTransform)remGo.transform).sizeDelta = new Vector2(_okWidth * 1.4f, okRt.sizeDelta.y);
             LayoutButtons(false);
             _yes.onClick.RemoveAllListeners(); _no.onClick.RemoveAllListeners(); _remember.onClick.RemoveAllListeners();

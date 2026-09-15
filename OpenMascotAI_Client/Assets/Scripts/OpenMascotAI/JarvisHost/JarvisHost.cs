@@ -196,7 +196,7 @@ namespace OpenMascotAI.JarvisHost
             if (_dispatcher == null) { done(ToolResultPayload.Failure(req.call_id, "client_not_ready")); return; }
             // 자비스가 꺼져 있으면 큐에 넣지도 않는다(디스패처도 한 번 더 본다 — 이중 방어).
             var s0 = Settings;
-            if (s0 == null || !s0.enabled) { done(ToolResultPayload.Failure(req.call_id, "jarvis_disabled", "자비스 모드가 꺼져 있어요")); return; }
+            if (s0 == null || !s0.enabled) { done(ToolResultPayload.Failure(req.call_id, "jarvis_disabled", "자비스 모드가 꺼져 있어요")); return; }   // loc-ignore 도구 결과(LLM 전용)
             _pending.Enqueue((req, done));
             PumpPending();
         }
@@ -533,7 +533,7 @@ namespace OpenMascotAI.JarvisHost
             if (_server.IsBusyForNotification || HasPendingConfirm || _busy) return;
             _announce.Dequeue();
             // 문구는 TimerStore.DueAnnouncement가 이미 완성해 뒀다 — 여기서 다시 감싸지 않는다.
-            _server.SendNotificationAlert("타이머", text, null);
+            _server.SendNotificationAlert("타이머", text, null);   // loc-ignore 서버(LLM)로 보내는 알림 필드
         }
 
         /// <summary>예약된 종료·재시작 실행 — 작별 인사가 나가기 시작한 뒤(또는 30초 상한).</summary>
@@ -580,27 +580,27 @@ namespace OpenMascotAI.JarvisHost
                     case "open_settings":
                         if (gm.SettingController == null) return null;
                         gm.SettingController.OnSettings();
-                        return "설정 창을 열었어요";
+                        return "설정 창을 열었어요";   // loc-ignore 도구 결과(LLM 전용)
 
                     case "open_tab":
                     {
                         if (gm.SettingController == null) return null;
                         if (!TryParseTab(value, out var tab)) return null;
                         gm.SettingController.OpenAtTab((int)tab);
-                        return $"설정 창 '{tab}' 탭을 열었어요";
+                        return $"설정 창 '{tab}' 탭을 열었어요";   // loc-ignore 도구 결과(LLM 전용)
                     }
 
                     case "open_log":
                         if (gm.LogController == null) return null;
                         gm.LogController.OnLogs();
-                        return "로그 창을 열었어요";
+                        return "로그 창을 열었어요";   // loc-ignore 도구 결과(LLM 전용)
 
                     case "toggle_observe":
                     {
                         if (gm.SettingController == null) return null;
                         bool want = WantOn(value, RuntimeState.IsRealTalk);
                         if (RuntimeState.IsRealTalk != want) gm.SettingController.OnClickRealTalk();
-                        return "리얼톡(관찰) 모드를 " + (want ? "켰어요" : "껐어요");
+                        return "리얼톡(관찰) 모드를 " + (want ? "켰어요" : "껐어요");   // loc-ignore 도구 결과(LLM 전용)
                     }
 
                     case "toggle_think":
@@ -608,7 +608,7 @@ namespace OpenMascotAI.JarvisHost
                         if (gm.ToggleManager == null) return null;
                         bool want = WantOn(value, RuntimeState.IsThink);
                         if (RuntimeState.IsThink != want) gm.ToggleManager.IsThink();
-                        return "생각 모드를 " + (want ? "켰어요" : "껐어요");
+                        return "생각 모드를 " + (want ? "켰어요" : "껐어요");   // loc-ignore 도구 결과(LLM 전용)
                     }
 
                     case "hide":
@@ -619,8 +619,8 @@ namespace OpenMascotAI.JarvisHost
                         bool hide = act == "hide";
                         Win32.ShowWindow(hwnd, hide ? Win32.SW_HIDE : Win32.SW_SHOW);
                         return hide
-                            ? "잠깐 숨을게요 — '보여줘'/'나와'라고 말하거나 트레이 메뉴의 '마스코트 보이기'로 다시 부르시면 돼요"
-                            : "다시 나왔어요";
+                            ? "잠깐 숨을게요 — '보여줘'/'나와'라고 말하거나 트레이 메뉴의 '마스코트 보이기'로 다시 부르시면 돼요"   // loc-ignore 도구 결과(LLM 전용)
+                            : "다시 나왔어요";   // loc-ignore 도구 결과(LLM 전용)
                     }
 
                     case "set_character":
@@ -655,12 +655,12 @@ namespace OpenMascotAI.JarvisHost
         {
             var gm = GameManager.Instance;
             string character = gm != null && gm.CharacterHost != null && gm.CharacterHost.Current != null
-                ? gm.CharacterHost.Current.Id : "(없음)";
+                ? gm.CharacterHost.Current.Id : "(없음)";   // loc-ignore 도구 결과(LLM 전용)
             bool connected = _server != null && _server.IsConnected;
-            return $"리얼톡(관찰): {(RuntimeState.IsRealTalk ? "켜짐" : "꺼짐")}, " +
-                   $"생각 모드: {(RuntimeState.IsThink ? "켜짐" : "꺼짐")}, " +
-                   $"캐릭터: {character}, 서버: {(connected ? "연결됨" : "끊김")}, " +
-                   $"도구: {Registry.Count}개";
+            return $"리얼톡(관찰): {(RuntimeState.IsRealTalk ? "켜짐" : "꺼짐")}, " +   // loc-ignore 도구 결과(LLM 전용)
+                   $"생각 모드: {(RuntimeState.IsThink ? "켜짐" : "꺼짐")}, " +   // loc-ignore 도구 결과(LLM 전용)
+                   $"캐릭터: {character}, 서버: {(connected ? "연결됨" : "끊김")}, " +   // loc-ignore 도구 결과(LLM 전용)
+                   $"도구: {Registry.Count}개";   // loc-ignore 도구 결과(LLM 전용)
         }
 
         /// <summary>"on"/"true"/"켜기" 등은 켜기, "off"/"false"/"끄기"는 끄기, 값이 없으면 현재 상태를 뒤집는다.</summary>
@@ -668,8 +668,8 @@ namespace OpenMascotAI.JarvisHost
         {
             var v = (value ?? "").Trim().ToLowerInvariant();
             if (v.Length == 0) return !current;
-            if (v == "on" || v == "true" || v == "1" || v == "yes" || v.StartsWith("켜")) return true;
-            if (v == "off" || v == "false" || v == "0" || v == "no" || v.StartsWith("끄") || v.StartsWith("꺼")) return false;
+            if (v == "on" || v == "true" || v == "1" || v == "yes" || v.StartsWith("켜")) return true;   // loc-ignore 입력 값 매칭
+            if (v == "off" || v == "false" || v == "0" || v == "no" || v.StartsWith("끄") || v.StartsWith("꺼")) return false;   // loc-ignore 입력 값 매칭
             return !current;
         }
 
@@ -698,11 +698,11 @@ namespace OpenMascotAI.JarvisHost
             {
                 var names = new List<string>();
                 foreach (var e in entries) names.Add(e.DisplayName);
-                return $"'{key}' 캐릭터가 없어요 — 있는 캐릭터: {(names.Count > 0 ? string.Join(", ", names) : "(없음)")}";
+                return $"'{key}' 캐릭터가 없어요 — 있는 캐릭터: {(names.Count > 0 ? string.Join(", ", names) : "(없음)")}";   // loc-ignore 도구 결과(LLM 전용)
             }
             var id = found.Id;
             host.SwitchTo(id, (ok, err) => DebugLog.Verbose(ok ? $"[JARVIS] 캐릭터 전환: {id}" : $"[JARVIS] 캐릭터 전환 실패: {err}"));
-            return $"'{found.DisplayName}'(으)로 바꾸고 있어요";
+            return $"'{found.DisplayName}'(으)로 바꾸고 있어요";   // loc-ignore 도구 결과(LLM 전용)
         }
     }
 }

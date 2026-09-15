@@ -39,9 +39,6 @@ keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Jarvis/Tools/UndoTools.cs  
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Jarvis/Tools/UserAliases.cs   # 별칭 등록 결과(LLM)·사용자 편집용 별칭 파일 템플릿(저장 데이터)
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Jarvis/Tools/WebTools.cs   # 자비스 도구 결과·오류 문구(LLM 전용)
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Jarvis/Tools/WindowTools.cs   # 자비스 도구 결과·오류 문구(LLM 전용)
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/JarvisHost/JarvisConfirmPanel.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/JarvisHost/JarvisHost.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Live2D/ActionManager.cs
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Settings/TransparentWindowRules.cs   # 빌드 가드·기동 자가 점검 진단(개발자용 로그·측정 결과)
 pending OpenMascotAI_Server/Core/ai/providers/openai_compat.py
 pending OpenMascotAI_Server/Core/hardware/gpu_roles.py
