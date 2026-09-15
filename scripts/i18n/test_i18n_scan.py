@@ -140,3 +140,32 @@ def test_js_console_regex_division_and_markers():
 
 def test_js_interpolated_template_in_t_is_error():
     assert len(js('t(`${n}개`);').errors) == 1
+
+
+# ── Python ──────────────────────────────────────────────────────────────────
+def test_py_ui_helpers_keys_and_errors():
+    src = ('from Core.runtime.ui_text import ui_str, ui_fields\n'
+           'A = ui_str("상태: 대기")\n'
+           'self.report(**ui_fields("status_text", "상태: 에러 ({0})", name))\n'
+           'B = ui_str(f"{x} 실패")\n')
+    r = s.scan_python("p.py", src, check_violations=False)
+    assert r.keys == {s.Key("상태: 대기"), s.Key("상태: 에러 ({0})")}
+    assert [f.line for f in r.errors] == [4]
+
+
+def test_py_violations_skip_logs_docstrings_markers():
+    src = ('"""모듈 설명"""\n'
+           'import logging\n'
+           'logger = logging.getLogger("x")\n'
+           'def f(e):\n'
+           '    """함수 설명"""\n'
+           '    logger.warning("로그 %s", e)\n'
+           '    print(f"출력 {e}")\n'
+           '    STATUS = "오류 발생"  # loc-key\n'
+           '    code = "non_korean"\n'
+           '    x = "비교용"  # loc-ignore\n'
+           '    self.log.info("속성 로거")\n'
+           '    return {"error": f"DB 파일을 열 수 없습니다: {e}"}\n')
+    r = s.scan_python("p.py", src, check_violations=True)
+    assert r.keys == {s.Key("오류 발생")}
+    assert [(f.line, f.detail) for f in r.violations] == [(12, "DB 파일을 열 수 없습니다: {…}")]

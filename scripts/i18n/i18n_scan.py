@@ -620,3 +620,88 @@ _JS_EXEMPT = re.compile(r"^console\.\w+$")
 
 def scan_js(path: str, src: str) -> FileScan:
     return _classify(path, _JsScanner(src).tokens(), ("t",), _JS_EXEMPT, block_is_boundary=False)
+
+
+# ── Python(서버) ─────────────────────────────────────────────────────────────
+_PY_LOG_NAMES = {"logger", "log", "logging", "_log", "_logger", "LOG"}
+
+
+def _py_call_name(func: ast.expr) -> str:
+    parts = []
+    while isinstance(func, ast.Attribute):
+        parts.append(func.attr)
+        func = func.value
+    if isinstance(func, ast.Name):
+        parts.append(func.id)
+    return ".".join(reversed(parts))
+
+
+def _py_comments(src: str) -> dict[int, str]:
+    out: dict[int, str] = {}
+    try:
+        for tok in tokenize.generate_tokens(io.StringIO(src).readline):
+            if tok.type == tokenize.COMMENT:
+                out[tok.start[0]] = tok.string
+    except (tokenize.TokenError, IndentationError):
+        pass
+    return out
+
+
+def _py_exempt(node: ast.AST, parents: dict) -> bool:
+    cur = parents.get(node)
+    while cur is not None:
+        if isinstance(cur, ast.Call):
+            parts = _py_call_name(cur.func).split(".")
+            if parts == ["print"] or any(p in _PY_LOG_NAMES for p in parts[:-1]) or parts[-1] in ("ui_str", "ui_fields"):
+                return True
+        cur = parents.get(cur)
+    return False
+
+
+def scan_python(path: str, src: str, check_violations: bool) -> FileScan:
+    """ui_str·ui_fields 리터럴 → 키. check_violations면 그 밖의 한국어 문자열을 위반으로(로그·print·독스트링 제외)."""
+    out = FileScan()
+    tree = ast.parse(src)
+    parents: dict[ast.AST, ast.AST] = {}
+    for node in ast.walk(tree):
+        for child in ast.iter_child_nodes(node):
+            parents[child] = node
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        name = _py_call_name(node.func).split(".")[-1]
+        idx = {"ui_str": 0, "ui_fields": 1}.get(name)
+        if idx is None:
+            continue
+        arg = node.args[idx] if len(node.args) > idx else None
+        if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+            if has_hangul(arg.value):
+                out.keys.add(Key(arg.value))
+        else:
+            out.errors.append(Finding(path, node.lineno, f"{name}의 문구 인자는 문자열 리터럴이어야 한다"))
+    if not check_violations:
+        return out
+    comments = _py_comments(src)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            text = node.value
+        elif isinstance(node, ast.JoinedStr):
+            text = "".join(v.value if isinstance(v, ast.Constant) else "{…}" for v in node.values)
+        else:
+            continue
+        parent = parents.get(node)
+        if not has_hangul(text) or isinstance(parent, (ast.JoinedStr, ast.Expr)):
+            continue                     # f-string 조각은 바깥 JoinedStr가, 독스트링·단독 문자열은 제외
+        comment = comments.get(node.lineno, "")
+        if "loc-ignore" in comment:
+            continue
+        if "loc-key" in comment:
+            if isinstance(node, ast.Constant):
+                out.keys.add(Key(text))
+            else:
+                out.errors.append(Finding(path, node.lineno, f"loc-key 줄의 f-string: {_snippet(text)}"))
+            continue
+        if _py_exempt(node, parents):
+            continue
+        out.violations.append(Finding(path, node.lineno, _snippet(text)))
+    return out
