@@ -101,7 +101,7 @@ namespace OpenMascotAI.GUI
         IEnumerator Run()
         {
             Clear();   // 재시도 대비 — 앞선 시도가 남긴 것을 지우고 시작한다
-            BuildNotice("가이드를 불러오는 중…");
+            BuildNotice(OpenMascotAI.Localization.Loc.T("가이드를 불러오는 중…"));
 
             string markdown = null;
             using (var req = UnityWebRequest.Get(DocUrl))

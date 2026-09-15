@@ -37,7 +37,7 @@
     },
     {
       "ko": "  ├ 휴지통 이동·비우기·메모 삭제",
-      "en": "  ├ Moving to/emptying the Recycle Bin, deleting memos",
+      "en": "  ├ Recycle Bin (move/empty), deleting memos",
       "ctx": ""
     },
     {
@@ -63,6 +63,11 @@
     {
       "ko": "'{0}' 자산 없음 (태그 {1})",
       "en": "No '{0}' asset (tag {1})",
+      "ctx": ""
+    },
+    {
+      "ko": "'{0}' 캐릭터를 삭제할까요? 폴더가 통째로 지워집니다.",
+      "en": "Delete the '{0}' character? Its entire folder will be removed.",
       "ctx": ""
     },
     {
@@ -181,6 +186,11 @@
       "ctx": ""
     },
     {
+      "ko": ".vrm을 읽을 수 없습니다: {0}",
+      "en": "Couldn't read the .vrm: {0}",
+      "ctx": ""
+    },
+    {
       "ko": "0.55 · 보통",
       "en": "0.55 · Normal",
       "ctx": ""
@@ -188,6 +198,11 @@
     {
       "ko": "1초",
       "en": "1s",
+      "ctx": ""
+    },
+    {
+      "ko": "3D 캐릭터: 폴더의 .vrma와 내장 세트(CharacterPacks/DefaultVrma)를 함께 보여 줍니다(내장 행도 체크로 켜고 끕니다). 표정·모션 만들기는 2D 전용입니다.",
+      "en": "3D character: shows the folder's .vrma files together with the built-in set (CharacterPacks/DefaultVrma); built-in rows are also turned on/off with the checkbox. Create expressions/motions is 2D only.",
       "ctx": ""
     },
     {
@@ -217,7 +232,7 @@
     },
     {
       "ko": "PowerShell·명령 실행",
-      "en": "PowerShell/command execution",
+      "en": "Running PowerShell/commands",
       "ctx": ""
     },
     {
@@ -286,6 +301,11 @@
       "ctx": ""
     },
     {
+      "ko": "[연결됨]",
+      "en": "[Linked]",
+      "ctx": ""
+    },
+    {
       "ko": "[자동 생성]",
       "en": "[Auto-generated]",
       "ctx": ""
@@ -331,6 +351,16 @@
       "ctx": ""
     },
     {
+      "ko": "model3 경로가 캐릭터 폴더 밖입니다: {0}",
+      "en": "The model3 path is outside the character folder: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "model3 경로를 해석할 수 없습니다: {0}",
+      "en": "Couldn't resolve the model3 path: {0}",
+      "ctx": ""
+    },
+    {
       "ko": "model3 없음: {0}",
       "en": "model3 not found: {0}",
       "ctx": ""
@@ -343,6 +373,11 @@
     {
       "ko": "model3.json 파일이 없습니다: {0}",
       "en": "model3.json file not found: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "model3.json을 읽을 수 없습니다: {0}",
+      "en": "Couldn't read model3.json: {0}",
       "ctx": ""
     },
     {
@@ -376,6 +411,21 @@
       "ctx": ""
     },
     {
+      "ko": "{0}\n이미지는 적용됐고 다음 저장 때 함께 기록됩니다.",
+      "en": "{0}\nThe image was applied and will be recorded on the next save.",
+      "ctx": ""
+    },
+    {
+      "ko": "{0}\n자세한 내용은 진단 카드를 보세요.",
+      "en": "{0}\nSee the Diagnostics card for details.",
+      "ctx": ""
+    },
+    {
+      "ko": "{0} (2D 전용)",
+      "en": "{0} (2D only)",
+      "ctx": ""
+    },
+    {
       "ko": "{0} 빌드를 내려받고 있습니다…",
       "en": "Downloading build {0}...",
       "ctx": ""
@@ -391,13 +441,28 @@
       "ctx": ""
     },
     {
+      "ko": "{0} 이미지를 기본으로 되돌렸습니다.",
+      "en": "Reset the {0} image to the default.",
+      "ctx": ""
+    },
+    {
+      "ko": "{0} 이미지를 바꿨습니다.",
+      "en": "Changed the {0} image.",
+      "ctx": ""
+    },
+    {
+      "ko": "{0} 이미지를 바꿨습니다. ({1})",
+      "en": "Changed the {0} image. ({1})",
+      "ctx": ""
+    },
+    {
       "ko": "{0}% · {1}초 남음",
       "en": "{0}% · {1}s left",
       "ctx": ""
     },
     {
       "ko": "{0}건: ",
-      "en": "{0} entries: ",
+      "en": "{0} total: ",
       "ctx": ""
     },
     {
@@ -426,6 +491,26 @@
       "ctx": ""
     },
     {
+      "ko": "⚠ 매니페스트 저장 실패 — 다음 실행에는 연결 해제가 남지 않습니다",
+      "en": "⚠ Couldn't save the manifest - the unlinking won't persist after restart",
+      "ctx": ""
+    },
+    {
+      "ko": "⚠ 매니페스트 저장 실패 — 다음 실행에는 연결이 남지 않습니다",
+      "en": "⚠ Couldn't save the manifest - the links won't persist after restart",
+      "ctx": ""
+    },
+    {
+      "ko": "⚠ 매핑 정보를 채우지 못했습니다: {0} — {1}",
+      "en": "⚠ Couldn't load the mapping info: {0} - {1}",
+      "ctx": ""
+    },
+    {
+      "ko": "⚠ 체크된 모션이 없어 이 목록은 재생하지 않습니다.",
+      "en": "⚠ No motions are checked, so this list won't play.",
+      "ctx": ""
+    },
+    {
       "ko": "가운데로 불러오기",
       "en": "Bring to center",
       "ctx": ""
@@ -433,6 +518,11 @@
     {
       "ko": "가이드",
       "en": "Guide",
+      "ctx": ""
+    },
+    {
+      "ko": "가이드를 불러오는 중…",
+      "en": "Loading guide...",
       "ctx": ""
     },
     {
@@ -448,6 +538,11 @@
     {
       "ko": "가져오기 시작 실패: {0}",
       "en": "Couldn't start import: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "가져오기 실패",
+      "en": "Import failed",
       "ctx": ""
     },
     {
@@ -473,6 +568,11 @@
     {
       "ko": "감정 이미지 디코드 실패({0}): {1}",
       "en": "Couldn't decode emotion image ({0}): {1}",
+      "ctx": ""
+    },
+    {
+      "ko": "감정 이미지 선택 — {0}",
+      "en": "Choose emotion image - {0}",
       "ctx": ""
     },
     {
@@ -521,6 +621,11 @@
       "ctx": ""
     },
     {
+      "ko": "교체 실패",
+      "en": "Switch failed",
+      "ctx": ""
+    },
+    {
       "ko": "그래도 시작",
       "en": "Start anyway",
       "ctx": ""
@@ -538,6 +643,11 @@
     {
       "ko": "그래픽",
       "en": "Graphics",
+      "ctx": ""
+    },
+    {
+      "ko": "그룹 {0}",
+      "en": "Group {0}",
       "ctx": ""
     },
     {
@@ -571,6 +681,11 @@
       "ctx": ""
     },
     {
+      "ko": "기본 캐릭터 복원",
+      "en": "Restore default character",
+      "ctx": ""
+    },
+    {
       "ko": "기본 캐릭터 폴더 삭제 실패: {0}",
       "en": "Couldn't delete the default character folder: {0}",
       "ctx": ""
@@ -578,6 +693,11 @@
     {
       "ko": "기본 캐릭터는 삭제할 수 없습니다.",
       "en": "The default character can't be deleted.",
+      "ctx": ""
+    },
+    {
+      "ko": "기본 캐릭터를 동봉 원본으로 되돌릴까요? 매핑 변경이 사라집니다.",
+      "en": "Restore the default character to the bundled original? Your mapping changes will be lost.",
       "ctx": ""
     },
     {
@@ -637,7 +757,7 @@
     },
     {
       "ko": "내 목소리 등록 — 문장 5개 읽기",
-      "en": "Enroll my voice - read 5 Korean sentences aloud",
+      "en": "Enroll my voice - read 5 Korean sentences",
       "ctx": ""
     },
     {
@@ -718,6 +838,11 @@
     {
       "ko": "대상 경로가 캐릭터 폴더 밖입니다.",
       "en": "The target path is outside the character folder.",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 삭제",
+      "en": "Delete message",
       "ctx": ""
     },
     {
@@ -856,6 +981,11 @@
       "ctx": ""
     },
     {
+      "ko": "로드되지 않은 모션입니다: {0}",
+      "en": "This motion isn't loaded: {0}",
+      "ctx": ""
+    },
+    {
       "ko": "로딩",
       "en": "Loading",
       "ctx": ""
@@ -892,7 +1022,7 @@
     },
     {
       "ko": "마스코트 자신 — 표정·크기·위치 바꾸기",
-      "en": "The mascot itself - change expression, size, position",
+      "en": "Mascot itself - change expression, size, position",
       "ctx": ""
     },
     {
@@ -923,6 +1053,26 @@
     {
       "ko": "마이크 장치",
       "en": "Microphone device",
+      "ctx": ""
+    },
+    {
+      "ko": "만든 파일을 폴더에 저장하지 못했습니다(권한·잠금 확인).",
+      "en": "Couldn't save the created files to the folder (check permissions/locks).",
+      "ctx": ""
+    },
+    {
+      "ko": "만든 표정·모션 삭제",
+      "en": "Delete created expressions/motions",
+      "ctx": ""
+    },
+    {
+      "ko": "만든 표정·모션 삭제 완료. 파일 {0}개",
+      "en": "Deleted created expressions/motions. {0} files",
+      "ctx": ""
+    },
+    {
+      "ko": "만든 표정·모션 삭제: [자동 생성] oma_ 파일을 지우고 연결을 풉니다(캐릭터 파일은 그대로). 지운 뒤 버튼은 다시 '만들기'가 됩니다.",
+      "en": "Delete created expressions/motions: removes the [Auto-generated] oma_ files and unlinks them (character files are kept). Afterwards the button turns back into 'Create'.",
       "ctx": ""
     },
     {
@@ -962,7 +1112,7 @@
     },
     {
       "ko": "메모를 삭제할까요?",
-      "en": "Delete the note?",
+      "en": "Delete the memo?",
       "ctx": ""
     },
     {
@@ -1001,6 +1151,11 @@
       "ctx": ""
     },
     {
+      "ko": "모델이 로드되지 않았습니다.",
+      "en": "The model isn't loaded.",
+      "ctx": ""
+    },
+    {
       "ko": "모두 지우기",
       "en": "Clear all",
       "ctx": ""
@@ -1021,8 +1176,18 @@
       "ctx": ""
     },
     {
+      "ko": "모션",
+      "en": "Motion",
+      "ctx": ""
+    },
+    {
       "ko": "모션 일괄 선택",
       "en": "Bulk-select motions",
+      "ctx": ""
+    },
+    {
+      "ko": "모션 파일을 읽을 수 없습니다: {0}",
+      "en": "Couldn't read the motion file: {0}",
       "ctx": ""
     },
     {
@@ -1063,6 +1228,11 @@
     {
       "ko": "미리 설정",
       "en": "Preset",
+      "ctx": ""
+    },
+    {
+      "ko": "미리보기",
+      "en": "Preview",
       "ctx": ""
     },
     {
@@ -1136,6 +1306,31 @@
       "ctx": ""
     },
     {
+      "ko": "복사 중…",
+      "en": "Copying...",
+      "ctx": ""
+    },
+    {
+      "ko": "복사 중… {0}/{1}",
+      "en": "Copying... {0}/{1}",
+      "ctx": ""
+    },
+    {
+      "ko": "복원",
+      "en": "Restore",
+      "ctx": ""
+    },
+    {
+      "ko": "복원 실패",
+      "en": "Restore failed",
+      "ctx": ""
+    },
+    {
+      "ko": "본 그룹(쉼표): Head, Body, LeftArm, RightArm, LeftLeg, RightLeg",
+      "en": "Bone groups (comma): Head, Body, LeftArm, RightArm, LeftLeg, RightLeg",
+      "ctx": ""
+    },
+    {
       "ko": "볼륨",
       "en": "Volume",
       "ctx": ""
@@ -1148,6 +1343,11 @@
     {
       "ko": "부팅 잠금 설정",
       "en": "Enable boot lock",
+      "ctx": ""
+    },
+    {
+      "ko": "부팅 잠금 해제",
+      "en": "Disable boot lock",
       "ctx": ""
     },
     {
@@ -1191,6 +1391,11 @@
       "ctx": ""
     },
     {
+      "ko": "비밀번호가 틀렸습니다.",
+      "en": "Incorrect password.",
+      "ctx": ""
+    },
+    {
       "ko": "비밀번호를 입력해주세요",
       "en": "Enter your password",
       "ctx": ""
@@ -1203,6 +1408,11 @@
     {
       "ko": "사용 중인 기능 없음",
       "en": "No features in use",
+      "ctx": ""
+    },
+    {
+      "ko": "사용자",
+      "en": "User",
       "ctx": ""
     },
     {
@@ -1243,6 +1453,11 @@
     {
       "ko": "삭제",
       "en": "Delete",
+      "ctx": ""
+    },
+    {
+      "ko": "삭제 실패",
+      "en": "Delete failed",
       "ctx": ""
     },
     {
@@ -1417,7 +1632,7 @@
     },
     {
       "ko": "설정 저장 없이 즉시 적용됩니다. 트레이/우클릭 메뉴에서도 켜고 끌 수 있어요. 서버 컨텍스트 16k 이상 권장.",
-      "en": "Applies immediately without saving settings. You can also turn it on or off from the tray or right-click menu. A server context of 16k or more is recommended.",
+      "en": "Takes effect immediately - no need to press Confirm. You can also turn it on or off from the tray or right-click menu. A server context of 16k or more is recommended.",
       "ctx": ""
     },
     {
@@ -1468,6 +1683,11 @@
     {
       "ko": "시스템 기본 장치",
       "en": "System default device",
+      "ctx": ""
+    },
+    {
+      "ko": "시스템이 잠겨있습니다.\n암호를 입력해 주세요.",
+      "en": "The system is locked.\nEnter your password.",
       "ctx": ""
     },
     {
@@ -1671,8 +1891,18 @@
       "ctx": ""
     },
     {
+      "ko": "웹 문서 열기",
+      "en": "Open web guide",
+      "ctx": ""
+    },
+    {
       "ko": "위 설정과 무관하게 항상 묻기",
       "en": "Always ask, regardless of the setting above",
+      "ctx": ""
+    },
+    {
+      "ko": "위치 초기화",
+      "en": "Reset position",
       "ctx": ""
     },
     {
@@ -1721,6 +1951,11 @@
       "ctx": ""
     },
     {
+      "ko": "이 모델에서 표준 ID/cdi3 이름 어느 쪽으로도 쓸 파라미터를 찾지 못했습니다.",
+      "en": "Couldn't find usable parameters in this model by standard ID or cdi3 name.",
+      "ctx": ""
+    },
+    {
       "ko": "이런 말을 할 수 있어요",
       "en": "Things you can say",
       "ctx": ""
@@ -1733,6 +1968,36 @@
     {
       "ko": "이미 캐릭터 폴더 안에 있는 모델입니다.",
       "en": "This model is already inside the character folder.",
+      "ctx": ""
+    },
+    {
+      "ko": "이미지 (*.png;*.jpg;*.jpeg)|*.png;*.jpg;*.jpeg",
+      "en": "Images (*.png;*.jpg;*.jpeg)|*.png;*.jpg;*.jpeg",
+      "ctx": ""
+    },
+    {
+      "ko": "이미지 선택",
+      "en": "Choose image",
+      "ctx": ""
+    },
+    {
+      "ko": "이미지 열기 실패",
+      "en": "Couldn't open image",
+      "ctx": ""
+    },
+    {
+      "ko": "이미지 적용 실패",
+      "en": "Couldn't apply image",
+      "ctx": ""
+    },
+    {
+      "ko": "이미지를 읽을 수 없습니다.",
+      "en": "Couldn't read the image.",
+      "ctx": ""
+    },
+    {
+      "ko": "이미지를 적용하지 못했습니다.",
+      "en": "Couldn't apply the image.",
       "ctx": ""
     },
     {
@@ -1777,12 +2042,17 @@
     },
     {
       "ko": "입력창·음성 \"응/아니\"로 답하기 허용",
-      "en": "Allow answering \"yes/no\" in the input box or by voice",
+      "en": "Allow \"yes/no\" answers by text or voice",
+      "ctx": ""
+    },
+    {
+      "ko": "입력칸은 비어있으면 안됩니다.",
+      "en": "Fields can't be empty.",
       "ctx": ""
     },
     {
       "ko": "자동 보정 — 지금 환경에서 한 문장 읽기",
-      "en": "Auto-calibrate - read one Korean sentence aloud where you are now",
+      "en": "Auto-calibrate - read one Korean sentence here",
       "ctx": ""
     },
     {
@@ -1841,6 +2111,11 @@
       "ctx": ""
     },
     {
+      "ko": "잠긴 상태로 강제 재시작 되었습니다\n암호를 입력해 주세요",
+      "en": "Restarted while locked\nEnter your password",
+      "ctx": ""
+    },
+    {
       "ko": "재등록",
       "en": "Re-enroll",
       "ctx": ""
@@ -1848,6 +2123,11 @@
     {
       "ko": "재등록 필요 — 서버 화자 모델이 바뀌었습니다",
       "en": "Re-enrollment required - the server's speaker model changed",
+      "ctx": ""
+    },
+    {
+      "ko": "재로드 실패",
+      "en": "Reload failed",
       "ctx": ""
     },
     {
@@ -1878,6 +2158,11 @@
     {
       "ko": "재학습(도구 샘플 포함) LoRA면 켠 채로 두세요 — 도구 데이터 없이 학습한 구 LoRA일 때만 끕니다(그쪽은 도구 호출을 억누름: 실측 Gemma4 0/20 · Qwen3.8 2/20)",
       "en": "Keep this on for a retrained LoRA (with tool samples) - turn it off only for an old LoRA trained without tool data (it suppresses tool calls: measured Gemma4 0/20 · Qwen3.8 2/20)",
+      "ctx": ""
+    },
+    {
+      "ko": "저장 실패",
+      "en": "Save failed",
       "ctx": ""
     },
     {
@@ -2146,6 +2431,11 @@
       "ctx": ""
     },
     {
+      "ko": "캐릭터 교체 실패",
+      "en": "Character switch failed",
+      "ctx": ""
+    },
+    {
       "ko": "캐릭터 라이브러리가 준비되지 않았습니다.",
       "en": "The character library isn't ready.",
       "ctx": ""
@@ -2153,6 +2443,16 @@
     {
       "ko": "캐릭터 매핑",
       "en": "Character mapping",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터 모델 (*.model3.json;*.vrm)|*.model3.json;*.vrm|Live2D (*.model3.json)|*.model3.json|VRM (*.vrm)|*.vrm",
+      "en": "Character models (*.model3.json;*.vrm)|*.model3.json;*.vrm|Live2D (*.model3.json)|*.model3.json|VRM (*.vrm)|*.vrm",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터 모델 선택",
+      "en": "Choose character model",
       "ctx": ""
     },
     {
@@ -2211,8 +2511,18 @@
       "ctx": ""
     },
     {
+      "ko": "캐릭터를 불러오지 못했습니다. 설정 > 캐릭터 탭에서 '기본 캐릭터 복원'을 눌러 주세요.",
+      "en": "Couldn't load the character. Press 'Restore default character' in Settings > Character tab.",
+      "ctx": ""
+    },
+    {
       "ko": "캐릭터에서 고르기",
       "en": "Pick on character",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터의 원하는 부위를 클릭하세요… (창을 닫으면 취소)",
+      "en": "Click the part of the character you want... (close the window to cancel)",
       "ctx": ""
     },
     {
@@ -2247,7 +2557,7 @@
     },
     {
       "ko": "타이머·알람·리마인더 — 예약해 두고 때 되면 알림 띄우기",
-      "en": "Timers, alarms, reminders - schedule and show a notification when due",
+      "en": "Timers, alarms, reminders - notify when due",
       "ctx": ""
     },
     {
@@ -2297,7 +2607,7 @@
     },
     {
       "ko": "파일 이름 색인 사용 — \"찾아줘\"가 미리 만든 색인에서 즉시 답해요 (기본: 내 폴더 전체)",
-      "en": "Use file name index - \"find\" requests answer instantly from a prebuilt index (default: your whole user folder)",
+      "en": "Use file name index - \"find\" answers instantly from the index (default: user folder)",
       "ctx": ""
     },
     {
@@ -2361,8 +2671,18 @@
       "ctx": ""
     },
     {
+      "ko": "폴더 파일로 다시 배정했습니다.",
+      "en": "Reassigned from folder files.",
+      "ctx": ""
+    },
+    {
       "ko": "폴더 파일로 자동 배정",
       "en": "Auto-assign from folder files",
+      "ctx": ""
+    },
+    {
+      "ko": "폴더 파일로 자동 배정: 폴더에 있는 표정·모션 파일을 이름 기준으로 다시 배정합니다(현재 연결 초기화).",
+      "en": "Auto-assign from folder files: reassigns the expression/motion files in the folder by name (resets current links).",
       "ctx": ""
     },
     {
@@ -2388,6 +2708,16 @@
     {
       "ko": "표정·모션 만들기",
       "en": "Create expressions/motions",
+      "ctx": ""
+    },
+    {
+      "ko": "표정·모션 만들기 완료. 표정 {0}·대기 {1}·터치 {2}·민감 {3}·머리 {4}",
+      "en": "Created expressions/motions. Expressions {0} · Idle {1} · Touch {2} · Sensitive {3} · Head {4}",
+      "ctx": ""
+    },
+    {
+      "ko": "표정·모션 만들기: 이 모델의 파라미터로 표정·모션을 새로 만들어 목록에 [자동 생성]으로 넣습니다(캐릭터 파일은 건드리지 않음).",
+      "en": "Create expressions/motions: creates new expressions/motions from this model's parameters and adds them to the lists as [Auto-generated] (character files are untouched).",
       "ctx": ""
     },
     {
@@ -2532,7 +2862,12 @@
     },
     {
       "ko": "확인 패널에 \"네, 다시 묻지 않기\" 버튼 표시 — 끄면 기억한 허용도 적용하지 않음",
-      "en": "Show a \"Yes, don't ask again\" button on the confirmation panel - when off, remembered permissions aren't applied either",
+      "en": "Show \"Yes, don't ask again\" button - when off, remembered permissions are ignored",
+      "ctx": ""
+    },
+    {
+      "ko": "확인용 비밀번호가 일치하지 않습니다.",
+      "en": "The confirmation password doesn't match.",
       "ctx": ""
     },
     {

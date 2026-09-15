@@ -37,7 +37,7 @@ namespace OpenMascotAI.GUI
         {
             DebugLog.Verbose("포인터 다운 눌러짐");
 
-            _panelManager.ResponseTextProcess("텍스트 사이즈를 확인 할 수 있습니다.\nYou can check the text size.\nテキストサイズを確認できます", false);
+            _panelManager.ResponseTextProcess("텍스트 사이즈를 확인 할 수 있습니다.\nYou can check the text size.\nテキストサイズを確認できます", false);   // loc-ignore — 다국어 글자 크기 견본(원래 3개 언어)
         }
 
         /// <summary>

@@ -283,19 +283,19 @@ namespace OpenMascotAI.GUI
             // - 로그: 비토글 닫기 메서드가 없고 OnLogs()가 토글 유일 경로 — LogsOpen==true
             //   일 때만 호출해 사실상 "닫기"로만 동작시킨다.
             var settingRt = AttachWindow(panelManager,
-                (int)UISettingEnums.PanelsEnum.SettingPanel, "설정",
+                (int)UISettingEnums.PanelsEnum.SettingPanel, "설정",   // loc-ignore — 로그용 창 이름
                 settingCtrl == null ? (System.Action)null : () =>
                 {
                     if (settingCtrl.SettingsOpen) settingCtrl.OnSettingsCancel();
                 });
             var logRt = AttachWindow(panelManager,
-                (int)UISettingEnums.PanelsEnum.LOGPanel, "로그",
+                (int)UISettingEnums.PanelsEnum.LOGPanel, "로그",   // loc-ignore — 로그용 창 이름
                 logCtrl == null ? (System.Action)null : () =>
                 {
                     if (logCtrl.LogsOpen) logCtrl.OnLogs();
                 });
             // 캐릭터 매핑 창 — ✕는 패널 비활성화(전용 컨트롤러 없이 창 자체가 상태를 갖지 않는다).
-            var mappingRt = AttachWindow(panelManager, (int)UISettingEnums.PanelsEnum.CharacterMappingPanel, "캐릭터 매핑",
+            var mappingRt = AttachWindow(panelManager, (int)UISettingEnums.PanelsEnum.CharacterMappingPanel, "캐릭터 매핑",   // loc-ignore — 로그용 창 이름
                 () => PanelGo(panelManager, (int)UISettingEnums.PanelsEnum.CharacterMappingPanel)?.SetActive(false));
 
             // 창 올리기 상한 경계 — static 필드라 직렬화 대상이 아니다(코드 배선 필수).
@@ -306,9 +306,9 @@ namespace OpenMascotAI.GUI
             else Debug.LogWarning("[UiBootstrap] Dimmers 미발견 — 창 올리기 경계 미설정");
 
             // ── 7) 리사이즈 그립 ────────────────────────────────────────────────
-            WireResizeGrip(settingRt, clickThrough, "설정");
-            WireResizeGrip(logRt, clickThrough, "로그");
-            WireResizeGrip(mappingRt, clickThrough, "캐릭터 매핑");
+            WireResizeGrip(settingRt, clickThrough, "설정");   // loc-ignore — 로그용 창 이름
+            WireResizeGrip(logRt, clickThrough, "로그");   // loc-ignore — 로그용 창 이름
+            WireResizeGrip(mappingRt, clickThrough, "캐릭터 매핑");   // loc-ignore — 로그용 창 이름
 
             // ── 8) NavRail 탭 14개(= TabsEnum) ───────────────────────────────────────────────
             WireNavRail(settingRt, settingCtrl);
@@ -467,7 +467,7 @@ namespace OpenMascotAI.GUI
         }
 
         static void ShowBootLoadFailedAlert()
-            => CharacterUi.CharacterAlert.Show("캐릭터", "캐릭터를 불러오지 못했습니다. 설정 > 캐릭터 탭에서 '기본 캐릭터 복원'을 눌러 주세요.");
+            => CharacterUi.CharacterAlert.Show(OpenMascotAI.Localization.Loc.T("캐릭터"), OpenMascotAI.Localization.Loc.T("캐릭터를 불러오지 못했습니다. 설정 > 캐릭터 탭에서 '기본 캐릭터 복원'을 눌러 주세요."));
 
         /// <summary>비동기(VRM) 부팅 로드가 끝날 때까지 기다렸다가, 폴백까지 실패해 캐릭터가 없을 때만 알린다.</summary>
         static System.Collections.IEnumerator AlertIfBootLoadFails(OpenMascotAI.Characters.CharacterHost host)

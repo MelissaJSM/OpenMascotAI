@@ -17,17 +17,7 @@ keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/Vrm/Motion/Defau
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/Vrm/Motion/VrmMotionSet.cs   # 모션 세트 로드 진단
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/Vrm/Motion/VrmaClip.cs   # VRMA 로드 오류(모션 세트 진단으로만 감)
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/Vrm/VrmDriver.cs   # 표정 키 진단
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/CharacterUi/CharacterCardController.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/CharacterUi/CharacterMappingController.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/CharacterUi/EmotionImageCardController.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/FontSizeTrigger.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/GuideDocument.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/GuideViewer.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/InputHandler.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/LockController.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/LogController.Rows.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/LogController.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/UiRuntimeBootstrap.cs
+keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/GuideViewer.Sections.cs   # 내장 가이드 본문 폴백(스펙 §2 가이드 문서 범위 밖)
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Intro/IntroFlowController.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Intro/IntroView.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Intro/UpdateChecker.cs

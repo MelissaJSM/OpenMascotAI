@@ -18,7 +18,7 @@ namespace OpenMascotAI.GUI
     /// 클릭스루는 ClickThroughController의 EventSystem 폴백(IsPointerOverGameObject)이
     /// 커버 — 등록 목록 밖 런타임 UI 규약(F4 ContextMenu와 동일 확인).
     /// </summary>
-    public static class GuideViewer
+    public static partial class GuideViewer
     {
         // 2026-09-04 실측(본문이 작아 눈이 아프다) — 본문 18(FontBody)로 올리며 카드도 560×480 → 660×560.
         const float CardWidth = 660f;
@@ -29,75 +29,6 @@ namespace OpenMascotAI.GUI
 
         /// <summary>뷰어 표시 중 여부 — 호출측 재진입 가드용.</summary>
         public static bool IsOpen => s_layer != null;
-
-        // ── 가이드 콘텐츠 (정적 테이블) ──────────────────────────────────────
-        // 현 기능 기준(4차 공사 산출물: 트레이 상주/와이드 창/리사이즈/도킹/컨텍스트
-        // 메뉴) 한국어 신규 작성 — 기존 웹 문서는 구세대 UI 기준이라 이식하지 않음.
-        static readonly (string header, string body)[] Sections =
-        {
-            ("시작하기",
-             "루시아는 바탕화면 위에 캐릭터가 상주하는 데스크톱 컴패니언입니다. " +
-             "실행하면 작업표시줄에는 나타나지 않고 시스템 트레이(작업표시줄 오른쪽 알림 영역) " +
-             "아이콘으로 상주합니다.\n" +
-             "캐릭터 곁의 입력창에 메시지를 입력해 대화합니다. 설정·로그 등 모든 기능은 " +
-             "트레이 아이콘의 우클릭 메뉴에서 엽니다."),
-
-            ("캐릭터 조작",
-             "· 이동 — 캐릭터를 마우스 왼쪽 버튼으로 끌어 원하는 위치로 옮깁니다.\n" +
-             "· 크기 — 캐릭터 위에서 Ctrl+마우스 휠을 굴립니다. 설정 창 Live2D 카테고리의 " +
-             "슬라이더로도 조절할 수 있습니다.\n" +
-             "· 터치 — 캐릭터를 클릭하면 터치 모션으로 반응합니다(설정에서 터치 모션이 켜져 " +
-             "있을 때).\n" +
-             "· 캐릭터와 UI가 없는 영역의 클릭은 바탕화면으로 그대로 통과합니다.\n" +
-             "· 위치·크기 초기화 — 로그 창에서 마우스 오른쪽 버튼을 눌러 '위치 초기화'를 " +
-             "선택합니다.\n" +
-             "· 캐릭터 교체 — 설정 창 Live2D 카테고리 맨 위 '캐릭터'에서 다른 Live2D 모델" +
-             "(*.model3.json)을 가져오고 드롭다운으로 교체합니다. 표정·모션·터치 파츠 매핑은 " +
-             "'매핑 편집'에서 조정하며 즉시 저장됩니다.\n" +
-             "· 감정 이미지 — 같은 카테고리의 '감정 이미지'에서 말풍선·로그 프로필에 쓰이는 얼굴 " +
-             "그림(평상/기쁨/슬픔/화남/생각중)을 캐릭터별로 바꿉니다. 비어 있으면 기본 이미지입니다."),
-
-            ("시스템 트레이 메뉴",
-             "· 설정 / 로그 — 각 창을 엽니다.\n" +
-             "· 마이크 / 리얼톡 / 생각 모드 — 기능 켬·끔 토글입니다(체크 표시로 상태 확인).\n" +
-             "· 상태등 왼쪽에 표시 — 화면 하단 상태등의 도킹 위치를 좌/우로 전환합니다.\n" +
-             "· 가이드 / About me — 이 설명서와 개발자 정보를 엽니다.\n" +
-             "· 비밀번호 관리 / 설정 초기화 — 잠금 비밀번호 변경, 설정 전체 초기화(확인 팝업).\n" +
-             "· 재시작 / 종료 — 앱을 다시 시작하거나 완전히 종료합니다."),
-
-            ("설정 창 개요",
-             "왼쪽 카테고리 5종(Live2D · 그래픽 · 서버 · 음성 · 기타)으로 항목이 정리되어 " +
-             "있습니다.\n" +
-             "타이틀바를 끌어 창을 옮기고, 모서리를 끌어 크기를 바꿀 수 있습니다. 변경 사항은 " +
-             "하단 '확인'으로 저장하고, '취소' 또는 ✕는 저장 없이 닫습니다.\n" +
-             "· 사운드 — 캐릭터 목소리가 나올 출력 장치와 볼륨, 마이크를 고릅니다. 출력 장치는 고르는 즉시 " +
-             "바뀌니 '소리 테스트'로 확인하세요. 연결되지 않은 장치는 '(연결 안 됨)'으로 표시되고 그동안 " +
-             "시스템 기본 장치로 재생합니다.\n" +
-             "· 기타 > 실시간 대화 설정 > 분석 해상도 — 리얼톡이 화면을 읽는 해상도입니다. Low·Medium은 " +
-             "글자를 읽지 못해 판단이 부정확하니 High 이상을 권장합니다(기본 High).\n" +
-             "· 기타 > 실시간 대화 설정 > 캡처 디스플레이 — 리얼톡이 읽을 모니터입니다. 기본은 캐릭터가 " +
-             "있는 화면이며, 고른 모니터가 연결돼 있지 않으면 캐릭터가 있는 화면을 읽습니다. 다른 모니터에 " +
-             "있는 창의 이름은 보내지 않습니다.\n" +
-             "· 기타 > 발화 적극성 > 말 거는 정도 — 리얼톡에서 캐릭터가 먼저 말을 거는 빈도입니다" +
-             "(조용히/보통/적극적/말 안 함, 기본 보통). 말 안 함은 말을 걸지 않고 보기만 하며, " +
-             "본 것은 대화에 참고합니다.\n" +
-             "· 기타 > 리얼톡 검색 > 모르는 건 검색해서 알아보기 — 화면에 낯선 이름이 보이면 한 번 " +
-             "검색해 대화에 참고합니다. 검색어는 화면에서 읽은 이름이며 외부 검색엔진으로 나갑니다."),
-
-            ("로그 창",
-             "대화 기록이 말풍선 형태로 표시됩니다(왼쪽 = 루시아, 오른쪽 = 나).\n" +
-             "· 행 우클릭 — 커서 위치에 메뉴가 열립니다: 삭제 / 위치 초기화.\n" +
-             "· 툴바의 전체 삭제로 기록을 모두 비울 수 있습니다.\n" +
-             "· 설정 창과 같은 방식으로 드래그 이동·크기 조절이 됩니다."),
-
-            ("문제 해결",
-             "· 응답이 없거나 연결 오류 — 서버가 켜져 있는지 확인한 뒤, 설정 > 서버에서 " +
-             "주소·포트를 확인하고 적용하세요. 화면 하단 상태등이 연결 상태를 표시합니다.\n" +
-             "· 트레이 아이콘이 안 보일 때 — 트레이 등록에 실패하면 캐릭터 곁에 설정/로그 " +
-             "아이콘이 대신 표시됩니다. 앱을 재시작하면 대부분 복구됩니다.\n" +
-             "· 잠금 화면 — 설정한 비밀번호로만 해제됩니다. 비밀번호는 트레이 메뉴 > " +
-             "비밀번호 관리에서 변경하세요."),
-        };
 
         /// <summary>뷰어 표시. canvasRoot = TotalCanvas RectTransform(PanelManager.CanvasRect).
         /// font = 한글 폰트 참조(런타임 TMP 기본 폰트에는 한글이 없다 — W2 관례).
@@ -171,7 +102,7 @@ namespace OpenMascotAI.GUI
             titleRt.offsetMax = new Vector2(-46f, 0f); // ✕ 자리
             var title = titleRt.gameObject.AddComponent<TextMeshProUGUI>();
             if (font != null) title.font = font;
-            title.text = "설명서";
+            title.text = OpenMascotAI.Localization.Loc.T("설명서");
             title.fontSize = UiTheme.FontTitle;
             title.color = UiTheme.TextPrimary;
             title.alignment = TextAlignmentOptions.MidlineLeft;
@@ -278,7 +209,7 @@ namespace OpenMascotAI.GUI
                 Stretch(webLabelRt, 0f);
                 var webLabel = webLabelRt.gameObject.AddComponent<TextMeshProUGUI>();
                 if (font != null) webLabel.font = font;
-                webLabel.text = "웹 문서 열기";
+                webLabel.text = OpenMascotAI.Localization.Loc.T("웹 문서 열기");
                 webLabel.fontSize = UiTheme.FontSmall;
                 webLabel.color = UiTheme.TextPrimary;
                 webLabel.alignment = TextAlignmentOptions.Center;

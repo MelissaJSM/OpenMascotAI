@@ -121,9 +121,9 @@ namespace OpenMascotAI.GUI
 
             var entry = ChatRowBuilder.CreateEntry(chatContainer, log.id);
 
-            string userName = "사용자";   // 유저 프로필 서버 이관(2026-08-27) — 사용자 행은 이름 미표시라 표시 영향 없음
+            string userName = OpenMascotAI.Localization.Loc.T("사용자");   // 유저 프로필 서버 이관(2026-08-27) — 사용자 행은 이름 미표시라 표시 영향 없음
             string assistantName = S.Current.voice.callName == null || S.Current.voice.callName.Trim() == ""
-                ? "루시아 발렌타인" : S.Current.voice.callName;
+                ? "루시아 발렌타인" : S.Current.voice.callName;   // loc-ignore — 기본 캐릭터 이름(VoiceSettings.callName 기본값과 같음)
 
             // 사용자 행 — 이름/프로필 없음(카톡 관례: 본인 메시지는 버블+시간만)
             ChatRowBuilder.Build(entry, true, userName, log.user, log.userTime, null, font);

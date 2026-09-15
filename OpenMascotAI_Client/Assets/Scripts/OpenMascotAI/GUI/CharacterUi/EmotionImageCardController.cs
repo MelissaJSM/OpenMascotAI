@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using OpenMascotAI.Characters;
+using OpenMascotAI.Localization;
 using OpenMascotAI.Characters.Ui;
 using OpenMascotAI.Windows;
 using TMPro;
@@ -88,8 +89,8 @@ namespace OpenMascotAI.GUI.CharacterUi
             string[] picked;
             try
             {
-                picked = WindowsFileBrowser.ShowDialog("감정 이미지 선택 — " + EmotionImageSlots.Label(slot),
-                    "이미지 (*.png;*.jpg;*.jpeg)|*.png;*.jpg;*.jpeg", "png", null, owner);
+                picked = WindowsFileBrowser.ShowDialog(Loc.F("감정 이미지 선택 — {0}", EmotionImageSlots.Label(slot)),
+                    Loc.T("이미지 (*.png;*.jpg;*.jpeg)|*.png;*.jpg;*.jpeg"), "png", null, owner);
             }
             finally { if (app != null && owner != System.IntPtr.Zero) app.SetWindows(); }
             if (picked == null || picked.Length == 0) return;
@@ -97,13 +98,13 @@ namespace OpenMascotAI.GUI.CharacterUi
 
             // 복사 전에 디코드 검사 — 손상 이미지는 아무것도 바꾸지 않는다(스펙 §6).
             if (!CharacterEmotionImageLoader.TryLoad(picked[0], slot, out var probeTex, out var probeSprite, out var probeDiag))
-            { CharacterAlert.Show("이미지 열기 실패", string.IsNullOrEmpty(probeDiag) ? "이미지를 읽을 수 없습니다." : probeDiag); return; }
+            { CharacterAlert.Show(Loc.T("이미지 열기 실패"), string.IsNullOrEmpty(probeDiag) ? Loc.T("이미지를 읽을 수 없습니다.") : probeDiag); return; }
             Destroy(probeSprite); Destroy(probeTex);
 
             var m = c.Manifest; var dir = c.Entry.Dir;
             var previous = m.EmotionImageFor(slot);
             if (!CharacterEmotionImageStore.Assign(dir, slot, picked[0], out var rel, out var err))
-            { CharacterAlert.Show("이미지 선택", err); return; }
+            { CharacterAlert.Show(Loc.T("이미지 선택"), err); return; }
             m.SetEmotionImage(slot, rel);
             // 저장 실패해도 메모리 매핑은 rel로 둔다 — 디스크 파일은 Assign이 이미 바꿨으므로 되돌리면 메모리/디스크가 어긋난다.
             // 복사본은 남고 다음 성공 저장 때 매니페스트에 반영된다(스펙 §6). 알림은 재로드 판정 뒤에 띄운다.
@@ -115,13 +116,15 @@ namespace OpenMascotAI.GUI.CharacterUi
                 if (!m.Save(dir)) Debug.LogWarning("[EmotionImageCard] 롤백 저장 실패 — 매니페스트가 깨진 참조를 가리킬 수 있습니다: " + rel);
                 if (!string.Equals(previous, rel, System.StringComparison.OrdinalIgnoreCase)) CharacterEmotionImageStore.Reset(dir, slot, rel);
                 Debug.LogWarning("[EmotionImageCard] 감정 이미지 적용 실패(" + slot + "): " + diag);
-                CharacterAlert.Show("이미지 적용 실패", string.IsNullOrEmpty(diag) ? "이미지를 적용하지 못했습니다." : diag);
+                CharacterAlert.Show(Loc.T("이미지 적용 실패"), string.IsNullOrEmpty(diag) ? Loc.T("이미지를 적용하지 못했습니다.") : diag);
                 Refresh();
                 return;
             }
-            if (!saved) CharacterAlert.Show("저장 실패", CharacterUiModel.ManifestSaveFailedMessage(m.displayName) + "\n이미지는 적용됐고 다음 저장 때 함께 기록됩니다.");
+            if (!saved) CharacterAlert.Show(Loc.T("저장 실패"), Loc.F("{0}\n이미지는 적용됐고 다음 저장 때 함께 기록됩니다.", CharacterUiModel.ManifestSaveFailedMessage(m.displayName)));
             // 성공하되 경고 진단(예: 4096 초과 축소)이 있으면 괄호로 덧붙인다.
-            _lastMessage = EmotionImageSlots.Label(slot) + " 이미지를 바꿨습니다." + (string.IsNullOrEmpty(diag) ? "" : " (" + diag + ")");
+            _lastMessage = string.IsNullOrEmpty(diag)
+                ? Loc.F("{0} 이미지를 바꿨습니다.", EmotionImageSlots.Label(slot))
+                : Loc.F("{0} 이미지를 바꿨습니다. ({1})", EmotionImageSlots.Label(slot), diag);
             _host.NotifyEmotionImageChanged(slot);
             Refresh();
         }
@@ -137,12 +140,12 @@ namespace OpenMascotAI.GUI.CharacterUi
             if (!m.Save(dir))
             {
                 m.SetEmotionImage(slot, previous);
-                CharacterAlert.Show("저장 실패", CharacterUiModel.ManifestSaveFailedMessage(m.displayName));
+                CharacterAlert.Show(Loc.T("저장 실패"), CharacterUiModel.ManifestSaveFailedMessage(m.displayName));
                 return;
             }
             CharacterEmotionImageStore.Reset(dir, slot, previous);   // emotion/ 안의 관리 파일만 삭제
             CharacterLoader.ReloadEmotionImage(c, slot, out _);       // 항목 제거 → 내장 폴백
-            _lastMessage = EmotionImageSlots.Label(slot) + " 이미지를 기본으로 되돌렸습니다.";
+            _lastMessage = Loc.F("{0} 이미지를 기본으로 되돌렸습니다.", EmotionImageSlots.Label(slot));
             _host.NotifyEmotionImageChanged(slot);
             Refresh();
         }

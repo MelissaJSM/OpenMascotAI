@@ -1,5 +1,6 @@
 using System.IO;
 using OpenMascotAI.Characters;
+using OpenMascotAI.Localization;
 using OpenMascotAI.Characters.Ui;
 using OpenMascotAI.Live2D;
 using OpenMascotAI.Windows;
@@ -103,7 +104,7 @@ namespace OpenMascotAI.GUI.CharacterUi
             _quality.SetValueWithoutNotify(CharacterUiModel.TextureQualityToIndex(q)); _quality.RefreshShownValue();
             _suppress = false;
             bool isDefault = _host.Current != null && _host.Current.Entry != null && _host.Current.Entry.IsDefault;
-            if (_deleteLabel != null) _deleteLabel.text = isDefault ? "기본 캐릭터 복원" : "삭제";
+            if (_deleteLabel != null) _deleteLabel.text = isDefault ? Loc.T("기본 캐릭터 복원") : Loc.T("삭제");
             if (_confirmRow != null) _confirmRow.SetActive(false);
             // 3D 전용 행 표시/값 동기화 — 2D면 접는다(스펙 2026-08-17 §4.7·§5).
             bool is3d = _host.Current != null && _host.Current.Kind == CharacterKind.Vrm;
@@ -145,7 +146,7 @@ namespace OpenMascotAI.GUI.CharacterUi
             if (_scale != null) _scale.FlushSave();     // 이전 캐릭터의 위치/배율 확정(디바운스 중이던 값) — Unity null 검사
             _host.SwitchTo(id, (ok, err) =>
             {
-                if (!ok) { _lastError = err; CharacterAlert.Show("캐릭터 교체 실패", err); }
+                if (!ok) { _lastError = err; CharacterAlert.Show(Loc.T("캐릭터 교체 실패"), err); }
                 Refresh();
             });
         }
@@ -157,9 +158,9 @@ namespace OpenMascotAI.GUI.CharacterUi
             var m = _host.Current.Manifest;
             if (m == null || m.TextureQuality == q) return;
             m.TextureQuality = q;
-            if (!m.Save(_host.Current.Entry.Dir)) { CharacterAlert.Show("저장 실패", CharacterUiModel.ManifestSaveFailedMessage(m.displayName)); return; }
+            if (!m.Save(_host.Current.Entry.Dir)) { CharacterAlert.Show(Loc.T("저장 실패"), CharacterUiModel.ManifestSaveFailedMessage(m.displayName)); return; }
             _lastError = ""; SetBusy(true);
-            _host.ReloadCurrent((ok, err) => { if (!ok) { _lastError = err; CharacterAlert.Show("재로드 실패", err); } Refresh(); });
+            _host.ReloadCurrent((ok, err) => { if (!ok) { _lastError = err; CharacterAlert.Show(Loc.T("재로드 실패"), err); } Refresh(); });
         }
 
         // ── 3D 뷰 슬라이더: 즉시 반영 + 디바운스 저장 ──
@@ -249,16 +250,16 @@ namespace OpenMascotAI.GUI.CharacterUi
             var owner = app != null ? app.HWnd : System.IntPtr.Zero;
             if (app != null) app.EnableInteractionForDialog();          // 최상위/클릭스루 해제(플레이어 빌드에서만 동작)
             string[] picked;
-            try { picked = WindowsFileBrowser.ShowDialog("캐릭터 모델 선택", "캐릭터 모델 (*.model3.json;*.vrm)|*.model3.json;*.vrm|Live2D (*.model3.json)|*.model3.json|VRM (*.vrm)|*.vrm", "json", null, owner); }
+            try { picked = WindowsFileBrowser.ShowDialog(Loc.T("캐릭터 모델 선택"), Loc.T("캐릭터 모델 (*.model3.json;*.vrm)|*.model3.json;*.vrm|Live2D (*.model3.json)|*.model3.json|VRM (*.vrm)|*.vrm"), "json", null, owner); }
             finally { if (app != null && owner != System.IntPtr.Zero) app.SetWindows(); }   // 최상위·클릭스루 상태 복원
             if (picked == null || picked.Length == 0) return;
             // 복사는 워커 스레드에서 돈다 — 그동안 카드를 잠그고 진행률을 상태줄에 보여 준다.
             _lastError = ""; SetBusy(true);
             _host.ImportAsync(picked[0],
-                (d, t) => { if (_status != null) _status.text = t > 0 ? $"복사 중… {d}/{t}" : "복사 중…"; },
+                (d, t) => { if (_status != null) _status.text = t > 0 ? Loc.F("복사 중… {0}/{1}", d, t) : Loc.T("복사 중…"); },
                 r =>
                 {
-                    if (!r.Success) { _lastError = r.Error; CharacterAlert.Show("가져오기 실패", r.Error); Refresh(); return; }
+                    if (!r.Success) { _lastError = r.Error; CharacterAlert.Show(Loc.T("가져오기 실패"), r.Error); Refresh(); return; }
                     Switch(r.Entry.Id);   // 가져온 캐릭터로 곧바로 교체(Switch가 다시 잠그고 끝나면 Refresh)
                 });
         }
@@ -268,10 +269,10 @@ namespace OpenMascotAI.GUI.CharacterUi
             if (_host.Current == null || _confirmRow == null) return;
             bool isDefault = _host.Current.Entry.IsDefault;
             if (_confirmText != null) _confirmText.text = isDefault
-                ? "기본 캐릭터를 동봉 원본으로 되돌릴까요? 매핑 변경이 사라집니다."
-                : $"'{_host.Current.Entry.DisplayName}' 캐릭터를 삭제할까요? 폴더가 통째로 지워집니다.";
+                ? Loc.T("기본 캐릭터를 동봉 원본으로 되돌릴까요? 매핑 변경이 사라집니다.")
+                : Loc.F("'{0}' 캐릭터를 삭제할까요? 폴더가 통째로 지워집니다.", _host.Current.Entry.DisplayName);
             var okLabel = _confirmOk != null ? _confirmOk.GetComponentInChildren<TMP_Text>(true) : null;
-            if (okLabel != null) okLabel.text = isDefault ? "복원" : "삭제";
+            if (okLabel != null) okLabel.text = isDefault ? Loc.T("복원") : Loc.T("삭제");
             _confirmRow.SetActive(true);
         }
 
@@ -282,7 +283,7 @@ namespace OpenMascotAI.GUI.CharacterUi
             var cur = _host.Current.Entry;
             if (cur.IsDefault)
             {
-                if (!_host.Library.RestoreDefault(out var err)) { CharacterAlert.Show("복원 실패", err); return; }
+                if (!_host.Library.RestoreDefault(out var err)) { CharacterAlert.Show(Loc.T("복원 실패"), err); return; }
                 Switch(CharacterPaths.DefaultId);
                 return;
             }
@@ -292,8 +293,8 @@ namespace OpenMascotAI.GUI.CharacterUi
             if (_scale != null) _scale.FlushSave();
             _host.SwitchTo(CharacterPaths.DefaultId, (ok, err) =>
             {
-                if (!ok) { _lastError = err; CharacterAlert.Show("교체 실패", err); Refresh(); return; }
-                if (!_host.Library.Delete(id, out var derr)) CharacterAlert.Show("삭제 실패", derr);
+                if (!ok) { _lastError = err; CharacterAlert.Show(Loc.T("교체 실패"), err); Refresh(); return; }
+                if (!_host.Library.Delete(id, out var derr)) CharacterAlert.Show(Loc.T("삭제 실패"), derr);
                 else if (OpenMascotAI.Settings.SettingsService.Current != null)
                 {
                     OpenMascotAI.Settings.SettingsService.Current.RemoveCharacterState(id);

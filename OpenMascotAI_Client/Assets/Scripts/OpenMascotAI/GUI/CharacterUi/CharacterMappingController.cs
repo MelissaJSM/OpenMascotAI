@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using OpenMascotAI.Characters;
+using OpenMascotAI.Localization;
 using OpenMascotAI.Characters.AutoGen;
 using OpenMascotAI.Characters.Ui;
 using OpenMascotAI.Live2D;
@@ -40,29 +41,29 @@ namespace OpenMascotAI.GUI.CharacterUi
         bool _suppress, _wired, _previewing; int _pickingGroup = -1; Coroutine _previewCo;
 
         // 사용자에게 보이는 이름(2026-08-20, "자동 생성"/"자동 매핑으로 되돌리기"가 헷갈린다는 피드백): 베이커의 버튼 라벨과 같은 말을 쓴다.
-        const string GenerateTitle = "표정·모션 만들기";       // 이 모델의 파라미터로 파일을 새로 만들어 빈 칸에 연결
-        const string AutoMapTitle = "폴더 파일로 자동 배정";   // 폴더에 있는 파일을 이름 기준으로 다시 배정(현재 연결 초기화)
+        const string GenerateTitle = "표정·모션 만들기";       // loc-key — 이 모델의 파라미터로 파일을 새로 만들어 빈 칸에 연결
+        const string AutoMapTitle = "폴더 파일로 자동 배정";   // loc-key — 폴더에 있는 파일을 이름 기준으로 다시 배정(현재 연결 초기화)
 
         /// <summary>폴더 파일 자동 배정 직후 1회만 진단 맨 앞에 붙는 안내 — 다음 Populate에서 사라진다.</summary>
-        const string AutoMapDoneLabel = "폴더 파일로 다시 배정했습니다.";
+        const string AutoMapDoneLabel = "폴더 파일로 다시 배정했습니다.";   // loc-key
 
-        /// <summary>표정·모션 만들기 직후 1회만 진단 맨 앞에 붙는 요약 — 다음 Populate에서 사라진다.</summary>
-        const string AutoGenDoneLabel = "표정·모션 만들기 완료.";
+        /// <summary>표정·모션 만들기 직후 1회만 진단 맨 앞에 붙는 요약(만든 개수) — 다음 Populate에서 사라진다.</summary>
+        const string AutoGenDoneFormat = "표정·모션 만들기 완료. 표정 {0}·대기 {1}·터치 {2}·민감 {3}·머리 {4}";   // loc-key
 
         /// <summary>만든 표정·모션이 이미 있을 때 같은 버튼이 갖는 이름 — 누르면 oma_* 파일 삭제 + 연결 해제(재생성 테스트 편의, 2026-08-22).</summary>
-        const string DeleteGeneratedTitle = "만든 표정·모션 삭제";
-        const string DeleteGeneratedDoneLabel = "만든 표정·모션 삭제 완료.";
+        const string DeleteGeneratedTitle = "만든 표정·모션 삭제";   // loc-key
+        const string DeleteGeneratedDoneFormat = "만든 표정·모션 삭제 완료. 파일 {0}개";   // loc-key
 
         // 버튼 위 안내(ActionsHint) — 베이커(CharacterUiBaker)의 기본 문구와 같고, 버튼이 "삭제"일 때 첫 줄만 바뀐다.
-        const string GenerateHint = "표정·모션 만들기: 이 모델의 파라미터로 표정·모션을 새로 만들어 목록에 [자동 생성]으로 넣습니다(캐릭터 파일은 건드리지 않음).";
-        const string DeleteGeneratedHint = "만든 표정·모션 삭제: [자동 생성] oma_ 파일을 지우고 연결을 풉니다(캐릭터 파일은 그대로). 지운 뒤 버튼은 다시 '만들기'가 됩니다.";
-        const string AutoMapHint = "폴더 파일로 자동 배정: 폴더에 있는 표정·모션 파일을 이름 기준으로 다시 배정합니다(현재 연결 초기화).";
+        const string GenerateHint = "표정·모션 만들기: 이 모델의 파라미터로 표정·모션을 새로 만들어 목록에 [자동 생성]으로 넣습니다(캐릭터 파일은 건드리지 않음).";   // loc-key
+        const string DeleteGeneratedHint = "만든 표정·모션 삭제: [자동 생성] oma_ 파일을 지우고 연결을 풉니다(캐릭터 파일은 그대로). 지운 뒤 버튼은 다시 '만들기'가 됩니다.";   // loc-key
+        const string AutoMapHint = "폴더 파일로 자동 배정: 폴더에 있는 표정·모션 파일을 이름 기준으로 다시 배정합니다(현재 연결 초기화).";   // loc-key
 
         /// <summary>목록 카드가 체크 0개일 때 카드 안에 뜨는 한 줄(스펙 2026-09-09 모션 체크리스트 §5-4).</summary>
-        const string EmptyListHint = "⚠ 체크된 모션이 없어 이 목록은 재생하지 않습니다.";
+        const string EmptyListHint = "⚠ 체크된 모션이 없어 이 목록은 재생하지 않습니다.";   // loc-key
 
         /// <summary>3D(VRM)에서 진단 맨 앞에 붙는 안내 — 목록에 폴더 .vrma와 내장 세트가 함께 뜨는 이유를 창 안에서 설명한다(2026-08-22 테스트 피드백).</summary>
-        const string VrmModeHint = "3D 캐릭터: 폴더의 .vrma와 내장 세트(CharacterPacks/DefaultVrma)를 함께 보여 줍니다(내장 행도 체크로 켜고 끕니다). 표정·모션 만들기는 2D 전용입니다.";
+        const string VrmModeHint = "3D 캐릭터: 폴더의 .vrma와 내장 세트(CharacterPacks/DefaultVrma)를 함께 보여 줍니다(내장 행도 체크로 켜고 끕니다). 표정·모션 만들기는 2D 전용입니다.";   // loc-key
 
         public void Bind(CharacterHost host, EmotialController emotial, CharacterDragController drag)
             => Bind(host, emotial, drag, motionRowPrefab, groupRowPrefab);
@@ -180,7 +181,7 @@ namespace OpenMascotAI.GUI.CharacterUi
                 RefreshEmptyHints();
                 // 로드 진단(불변) + 최근 재빌드 진단(갈아 끼움) + 재로드 안내 푸터. 3D는 안내 한 줄을 맨 앞에.
                 if (_diag != null)
-                    _diag.text = (vrm ? VrmModeHint + "\n" : "") + CharacterUiModel.BuildDiagnosticsText(C.Entry, C.Diagnostics, C.RebuildDiagnostics);
+                    _diag.text = (vrm ? Loc.T(VrmModeHint) + "\n" : "") + CharacterUiModel.BuildDiagnosticsText(C.Entry, C.Diagnostics, C.RebuildDiagnostics);
             }
             catch (System.Exception ex)
             {
@@ -189,7 +190,7 @@ namespace OpenMascotAI.GUI.CharacterUi
                 ClearLists();
                 // 행이 사라진 카드에 "체크가 없다"는 경고만 남으면 원인을 잘못 짚는다 — 캐릭터 없음 경로와 같이 숨긴다.
                 foreach (var row in _emptyHints.Values) if (row != null) row.SetActive(false);
-                if (_diag != null) _diag.text = "⚠ 매핑 정보를 채우지 못했습니다: " + ex.GetType().Name + " — " + ex.Message;
+                if (_diag != null) _diag.text = Loc.F("⚠ 매핑 정보를 채우지 못했습니다: {0} — {1}", ex.GetType().Name, ex.Message);
             }
             finally
             {
@@ -204,10 +205,10 @@ namespace OpenMascotAI.GUI.CharacterUi
             if (_generateBtn != null)
             {
                 var lbl = _generateBtn.GetComponentInChildren<TMP_Text>(true);
-                if (lbl != null) lbl.text = vrm ? GenerateTitle + " (2D 전용)" : (_ownFilesPresent ? DeleteGeneratedTitle : GenerateTitle);
+                if (lbl != null) lbl.text = vrm ? Loc.F("{0} (2D 전용)", Loc.T(GenerateTitle)) : Loc.T(_ownFilesPresent ? DeleteGeneratedTitle : GenerateTitle);
             }
             if (_actionsHint != null)
-                _actionsHint.text = (_ownFilesPresent ? DeleteGeneratedHint : GenerateHint) + "\n" + AutoMapHint;
+                _actionsHint.text = Loc.T(_ownFilesPresent ? DeleteGeneratedHint : GenerateHint) + "\n" + Loc.T(AutoMapHint);
         }
 
         /// <summary>대기·터치·반응·그룹 목록의 행을 모두 떼어 낸다(채우기 실패·캐릭터 없음일 때 옛 행이 남지 않게).</summary>
@@ -310,15 +311,15 @@ namespace OpenMascotAI.GUI.CharacterUi
         /// <summary>행 라벨(스펙 §5-2) — 내장 → "[내장]", 후보 밖 체크 파일 → "[연결됨]"(출처 배지를 붙일 근거가 없다),
         /// 그 밖은 출처 배지. 3D 폴더 .vrma는 항상 원작자다(SourceOf의 oma_ 이름 규칙은 2D 생성물 전용).</summary>
         static string RowLabel(string file, bool vrm, bool builtin, bool orphan)
-            => builtin ? "[내장] " + file
-             : orphan ? "[연결됨] " + file
+            => builtin ? Loc.T("[내장]") + " " + file
+             : orphan ? Loc.T("[연결됨]") + " " + file
              : CharacterUiModel.SourceBadge(vrm ? CharacterUiModel.MotionSource.Author : CharacterUiModel.SourceOf(file, false)) + " " + file;
 
         void SetEmptyHint(MotionListKind kind, int checkedCount)
         {
             if (!_emptyHints.TryGetValue(kind, out var row) || row == null) return;
             var txt = row.transform.Find("Text")?.GetComponent<TMP_Text>();
-            if (txt != null) txt.text = EmptyListHint;
+            if (txt != null) txt.text = Loc.T(EmptyListHint);
             row.SetActive(checkedCount == 0);
         }
 
@@ -380,7 +381,7 @@ namespace OpenMascotAI.GUI.CharacterUi
                     // 같은 입력칸이 2D는 드로어블 ID 접두사, 3D는 본 그룹 토큰(VrmBoneGroups.All 정규화)을 받는다.
                     bool vrm = M.Kind == CharacterKind.Vrm;
                     prefIf.SetTextWithoutNotify(CharacterUiModel.JoinPrefixes(vrm ? g.bones : g.drawableIdPrefixes));
-                    if (prefIf.placeholder is TMP_Text ph) ph.text = vrm ? "본 그룹(쉼표): Head, Body, LeftArm, RightArm, LeftLeg, RightLeg" : "드로어블 ID 접두사(쉼표 구분)";
+                    if (prefIf.placeholder is TMP_Text ph) ph.text = vrm ? Loc.T("본 그룹(쉼표): Head, Body, LeftArm, RightArm, LeftLeg, RightLeg") : Loc.T("드로어블 ID 접두사(쉼표 구분)");
                     prefIf.onEndEdit.AddListener(v =>
                     {
                         if (vrm)
@@ -483,11 +484,11 @@ namespace OpenMascotAI.GUI.CharacterUi
             if (C.Kind == CharacterKind.Vrm)
             {
                 if (C.VrmMotions != null && C.VrmMotions.Clips.TryGetValue(file, out var vc)) C.VrmDriver?.PlayMotion(vc);
-                else CharacterAlert.Show("미리보기", "로드되지 않은 모션입니다: " + file);
+                else CharacterAlert.Show(Loc.T("미리보기"), Loc.F("로드되지 않은 모션입니다: {0}", file));
                 return;
             }
             var clip = CharacterLoader.LoadMotionForPreview(C, file);
-            if (clip == null) { CharacterAlert.Show("모션", "모션 파일을 읽을 수 없습니다: " + file); return; }
+            if (clip == null) { CharacterAlert.Show(Loc.T("모션"), Loc.F("모션 파일을 읽을 수 없습니다: {0}", file)); return; }
             _emotial?.PlayMotion(clip);
         }
 
@@ -495,7 +496,7 @@ namespace OpenMascotAI.GUI.CharacterUi
         {
             if (C == null || M == null) return false;
             if (M.Save(C.Entry.Dir)) return true;
-            CharacterAlert.Show("저장 실패", CharacterUiModel.ManifestSaveFailedMessage(M?.displayName));
+            CharacterAlert.Show(Loc.T("저장 실패"), CharacterUiModel.ManifestSaveFailedMessage(M?.displayName));
             return false;
         }
         void SaveAndRebuildMotions() { SaveManifest(); CharacterLoader.RebuildMotions(C); }
@@ -503,12 +504,12 @@ namespace OpenMascotAI.GUI.CharacterUi
         void OnAddGroup()
         {
             if (M == null) return;
-            var l = M.partGroups.ToList(); l.Add(new PartGroup { name = "그룹 " + (l.Count + 1) }); M.partGroups = l.ToArray();
+            var l = M.partGroups.ToList(); l.Add(new PartGroup { name = Loc.F("그룹 {0}", l.Count + 1) }); M.partGroups = l.ToArray();
             SaveManifest(); Populate();
         }
 
         // "캐릭터에서 고르기": 다음 캐릭터 클릭 1회를 가로채 드로어블 ID를 접두사에 추가
-        void ArmPick(int groupIndex) { SetPicking(groupIndex); if (_diag != null) { _diag.text = "캐릭터의 원하는 부위를 클릭하세요… (창을 닫으면 취소)"; RebuildLayout(); } }
+        void ArmPick(int groupIndex) { SetPicking(groupIndex); if (_diag != null) { _diag.text = Loc.T("캐릭터의 원하는 부위를 클릭하세요… (창을 닫으면 취소)"); RebuildLayout(); } }
 
         /// <summary>고르기 무장/해제의 단일 출처 — 무장 중에는 터치 모션을 억제한다(스펙 §8-2).
         /// 고르려고 누른 클릭에 모션이 딸려 나오면 정작 고르려던 부위가 움직여 버린다.</summary>
@@ -557,14 +558,14 @@ namespace OpenMascotAI.GUI.CharacterUi
             if (M.Kind == CharacterKind.Vrm)
             {
                 var vinfo = OpenMascotAI.Characters.Vrm.VrmInfo.FromFile(Path.Combine(C.Entry.Dir, M.vrm));
-                if (vinfo == null) { CharacterAlert.Show(AutoMapTitle, ".vrm을 읽을 수 없습니다: " + M.vrm); return; }
+                if (vinfo == null) { CharacterAlert.Show(Loc.T(AutoMapTitle), Loc.F(".vrm을 읽을 수 없습니다: {0}", M.vrm)); return; }
                 fresh = CharacterAutoMapper.BuildVrm(vinfo, M.vrm, CharacterLibrary.RelativeFiles(C.Entry.Dir), M.displayName);
             }
             else
             {
                 var info = Model3Reader.FromFile(Path.Combine(C.Entry.Dir, M.model3));
                 // model3를 못 읽으면 Build가 빈 Model3Info로 진행해 매핑을 통째로 날린다 — 여기서 멈춘다.
-                if (info == null) { CharacterAlert.Show(AutoMapTitle, "model3.json을 읽을 수 없습니다: " + M.model3); return; }
+                if (info == null) { CharacterAlert.Show(Loc.T(AutoMapTitle), Loc.F("model3.json을 읽을 수 없습니다: {0}", M.model3)); return; }
                 fresh = CharacterAutoMapper.Build(info, M.model3, CharacterLibrary.RelativeFiles(C.Entry.Dir), M.displayName);
             }
             fresh.TextureQuality = M.TextureQuality;   // 품질은 매핑이 아니므로 보존
@@ -582,7 +583,7 @@ namespace OpenMascotAI.GUI.CharacterUi
             // (VRM은 표정이 키 매핑이라 즉시 반영 — 다음 감정 요청부터 새 키를 쓴다. 모션 재빌드는 2B.)
             Populate();
             // 되돌림은 눈에 보이는 변화가 적어(드롭다운이 조용히 바뀔 뿐) 성공 표시가 필요하다.
-            if (_diag != null) { _diag.text = AutoMapDoneLabel + "\n" + _diag.text; RebuildLayout(); }
+            if (_diag != null) { _diag.text = Loc.T(AutoMapDoneLabel) + "\n" + _diag.text; RebuildLayout(); }
         }
 
         /// <summary>
@@ -612,8 +613,8 @@ namespace OpenMascotAI.GUI.CharacterUi
             Populate();   // 폴더 재스캔 → 버튼이 다시 "만들기"로
             if (_diag != null)
             {
-                var lines = new List<string> { DeleteGeneratedDoneLabel + " 파일 " + deleted + "개" };
-                if (!saved) lines.Add("⚠ 매니페스트 저장 실패 — 다음 실행에는 연결 해제가 남지 않습니다");
+                var lines = new List<string> { Loc.F(DeleteGeneratedDoneFormat, deleted) };
+                if (!saved) lines.Add(Loc.T("⚠ 매니페스트 저장 실패 — 다음 실행에는 연결 해제가 남지 않습니다"));
                 lines.AddRange(cleared);
                 lines.AddRange(notes);
                 _diag.text = string.Join("\n", lines) + "\n" + _diag.text;
@@ -624,7 +625,7 @@ namespace OpenMascotAI.GUI.CharacterUi
         void OnGenerate()
         {
             if (C == null || M == null || M.Kind == CharacterKind.Vrm) return;
-            if (C.Model == null) { CharacterAlert.Show(GenerateTitle, "모델이 로드되지 않았습니다."); return; }
+            if (C.Model == null) { CharacterAlert.Show(Loc.T(GenerateTitle), Loc.T("모델이 로드되지 않았습니다.")); return; }
 
             // 경로는 한 번만 정규화해 읽기·쓰기가 같은 값을 쓴다. 매니페스트는 사용자가 손댈 수 있는 텍스트라
             // 쓰기 대상이 캐릭터 폴더 안인지 반드시 확인한다(읽기와 달리 폴더 밖 쓰기는 되돌릴 수 없다).
@@ -637,12 +638,12 @@ namespace OpenMascotAI.GUI.CharacterUi
                 model3DirAbs = Path.GetDirectoryName(model3Abs);
             }
             catch (System.Exception)   // 잘못된 문자·너무 긴 경로 등 — 매니페스트는 사용자가 손댈 수 있는 텍스트다
-            { CharacterAlert.Show(GenerateTitle, "model3 경로를 해석할 수 없습니다: " + M.model3); return; }
+            { CharacterAlert.Show(Loc.T(GenerateTitle), Loc.F("model3 경로를 해석할 수 없습니다: {0}", M.model3)); return; }
             if (string.IsNullOrEmpty(model3DirAbs) || !CharacterPaths.IsInside(C.Entry.Dir, model3DirAbs))
-            { CharacterAlert.Show(GenerateTitle, "model3 경로가 캐릭터 폴더 밖입니다: " + M.model3); return; }
+            { CharacterAlert.Show(Loc.T(GenerateTitle), Loc.F("model3 경로가 캐릭터 폴더 밖입니다: {0}", M.model3)); return; }
 
             var info = Model3Reader.FromFile(model3Abs);
-            if (info == null) { CharacterAlert.Show(GenerateTitle, "model3.json을 읽을 수 없습니다: " + M.model3); return; }
+            if (info == null) { CharacterAlert.Show(Loc.T(GenerateTitle), Loc.F("model3.json을 읽을 수 없습니다: {0}", M.model3)); return; }
 
             // 항상 전부 만든다(2026-08-29 결정: "일단 만들고 고민") — 원작자 자산이 있어도 파일은 전 슬롯·전 목록 생성.
             // 예전엔 "채울 수 있는" 곳만 골라 생성해서, 원작자 모션이 있는 캐릭터는 일괄 선택 [기본 모션만](스펙 2026-09-09 §5-3)을
@@ -661,12 +662,12 @@ namespace OpenMascotAI.GUI.CharacterUi
             {
                 // 항상 전 세트를 요청하므로(2026-08-29) "남은 슬롯" 분기는 사라졌다 — 못 만들었다면 파라미터 자체가 없는 것.
                 var reason = nothingBuilt
-                    ? "이 모델에서 표준 ID/cdi3 이름 어느 쪽으로도 쓸 파라미터를 찾지 못했습니다."
-                    : "만든 파일을 폴더에 저장하지 못했습니다(권한·잠금 확인).";
+                    ? Loc.T("이 모델에서 표준 ID/cdi3 이름 어느 쪽으로도 쓸 파라미터를 찾지 못했습니다.")
+                    : Loc.T("만든 파일을 폴더에 저장하지 못했습니다(권한·잠금 확인).");
                 Populate();   // 실패 요약도 성공 경로처럼 카드를 다시 세운 뒤 얹는다(반복 클릭 시 누적 방지)
                 if (_diag != null)
                 { _diag.text = reason + "\n" + string.Join("\n", preNotes.Concat(result.Notes)) + "\n" + _diag.text; RebuildLayout(); }
-                CharacterAlert.Show(GenerateTitle,reason + "\n자세한 내용은 진단 카드를 보세요.");
+                CharacterAlert.Show(Loc.T(GenerateTitle), Loc.F("{0}\n자세한 내용은 진단 카드를 보세요.", reason));
                 return;
             }
 
@@ -679,8 +680,8 @@ namespace OpenMascotAI.GUI.CharacterUi
             if (_diag != null)
             {
                 var lines = new List<string>
-                { AutoGenDoneLabel + " 표정 " + result.Expressions.Count + "·대기 " + result.Idle.Count + "·터치 " + result.Touch.Count + "·민감 " + (result.SensitiveChest.Count + result.SensitiveLower.Count) + "·머리 " + result.HeadTouch.Count };
-                if (!saved) lines.Add("⚠ 매니페스트 저장 실패 — 다음 실행에는 연결이 남지 않습니다");
+                { Loc.F(AutoGenDoneFormat, result.Expressions.Count, result.Idle.Count, result.Touch.Count, result.SensitiveChest.Count + result.SensitiveLower.Count, result.HeadTouch.Count) };
+                if (!saved) lines.Add(Loc.T("⚠ 매니페스트 저장 실패 — 다음 실행에는 연결이 남지 않습니다"));
                 lines.AddRange(wired);
                 lines.AddRange(preNotes);
                 lines.AddRange(result.Notes);

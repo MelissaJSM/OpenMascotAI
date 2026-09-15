@@ -50,7 +50,7 @@ namespace OpenMascotAI.GUI
         private bool _isLockIme;
 
         // 정규식 (한글, 공백)
-        private static readonly Regex KoreanRegex = new Regex(@"[가-힣ㄱ-ㅎㅏ-ㅣ]", RegexOptions.Compiled);
+        private static readonly Regex KoreanRegex = new Regex(@"[가-힣ㄱ-ㅎㅏ-ㅣ]", RegexOptions.Compiled);   // loc-ignore — 한글 입력 감지 정규식
         private static readonly Regex SpaceRegex = new Regex(@"\s");
         
         // Enum 범위 캐싱 (탭 이동 로직용)

@@ -1,4 +1,5 @@
 using System;
+using OpenMascotAI.Localization;
 using OpenMascotAI.Server;
 using OpenMascotAI.Settings;
 using TMPro;
@@ -191,8 +192,8 @@ namespace OpenMascotAI.GUI
 
             bool bootLocked = wasLocked;
             lockToggleText.text = bootLocked
-                ? "잠긴 상태로 강제 재시작 되었습니다\n암호를 입력해 주세요"
-                : "시스템이 잠겨있습니다.\n암호를 입력해 주세요.";
+                ? Loc.T("잠긴 상태로 강제 재시작 되었습니다\n암호를 입력해 주세요")
+                : Loc.T("시스템이 잠겨있습니다.\n암호를 입력해 주세요.");
         }
 
         /// <summary>
@@ -218,7 +219,7 @@ namespace OpenMascotAI.GUI
             if (!bootLockButtonText) return;
 
             bool on = Lock.bootingLocked;
-            bootLockButtonText.text = on ? "부팅 잠금 해제" : "부팅 잠금 설정";
+            bootLockButtonText.text = on ? Loc.T("부팅 잠금 해제") : Loc.T("부팅 잠금 설정");
         }
 
         #endregion
@@ -239,19 +240,19 @@ namespace OpenMascotAI.GUI
                 string.IsNullOrWhiteSpace(newPw) ||
                 string.IsNullOrWhiteSpace(newPwCheck))
             {
-                ShowPasswordCheckMsg("입력칸은 비어있으면 안됩니다.");
+                ShowPasswordCheckMsg(Loc.T("입력칸은 비어있으면 안됩니다."));
                 return;
             }
 
             if (!VerifyPassword(oldPw.Trim()))
             {
-                ShowPasswordCheckMsg("비밀번호가 틀렸습니다.");
+                ShowPasswordCheckMsg(Loc.T("비밀번호가 틀렸습니다."));
                 return;
             }
 
             if (!string.Equals(newPw.Trim(), newPwCheck.Trim(), StringComparison.Ordinal))
             {
-                ShowPasswordCheckMsg("확인용 비밀번호가 일치하지 않습니다.");
+                ShowPasswordCheckMsg(Loc.T("확인용 비밀번호가 일치하지 않습니다."));
                 return;
             }
 
@@ -278,7 +279,7 @@ namespace OpenMascotAI.GUI
             }
             else
             {
-                if (_unlockAnnounceLabel) _unlockAnnounceLabel.text = "비밀번호가 틀렸습니다.";
+                if (_unlockAnnounceLabel) _unlockAnnounceLabel.text = Loc.T("비밀번호가 틀렸습니다.");
                 SetActiveSafe(unlockAnnouncementObject, true);
 
                 FocusInput(UISettingEnums.InputEnum.LockPasswordInput);

@@ -144,10 +144,10 @@ namespace OpenMascotAI.GUI
         {
             var items = new List<(string label, System.Action run)>
             {
-                ("대화 삭제", (System.Action)DeletePrefabs),
+                (OpenMascotAI.Localization.Loc.T("대화 삭제"), (System.Action)DeletePrefabs),
             };
             if (ResetPlacementAction != null)
-                items.Add(("위치 초기화", ResetPlacementAction));
+                items.Add((OpenMascotAI.Localization.Loc.T("위치 초기화"), ResetPlacementAction));
 
             var canvasRect = _panelManager != null ? _panelManager.CanvasRect : null;
             ContextMenu.Show(canvasRect, Input.mousePosition, items.ToArray(), ChatFont());
