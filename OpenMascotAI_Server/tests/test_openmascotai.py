@@ -74,3 +74,13 @@ def test_icon_passed_to_start_only_when_present():
     openmascotai.try_native_window(
         "http://x", threading.Event(), webview_module=fake2)
     assert calls2["start_kwargs"] == {}
+
+
+def test_window_title_follows_ui_language():
+    """관리 패널 창 제목은 웹 UI 언어를 따른다 — 미정·한국어는 한국어(스펙 2026-09-15 ui-i18n §5-2)."""
+    from Core.runtime import ui_prefs
+    assert openmascotai.window_title() == openmascotai.WINDOW_TITLE
+    ui_prefs.set_language("en")
+    assert openmascotai.window_title() == openmascotai.WINDOW_TITLE_EN
+    ui_prefs.set_language("ko")
+    assert openmascotai.window_title() == openmascotai.WINDOW_TITLE

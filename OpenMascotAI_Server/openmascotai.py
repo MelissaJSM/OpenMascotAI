@@ -28,6 +28,18 @@ from Core.runtime.process_utils import is_port_free
 MANAGER_HOST = "127.0.0.1"
 MANAGER_PORT_START = 3990   # 메인(3545)/오디오(3546)/LLM(3982)/TTS(4595)와 겹치지 않는 대역
 WINDOW_TITLE = "OpenMascotAI — 관리 패널"
+WINDOW_TITLE_EN = "OpenMascotAI — Control Panel"
+
+
+def window_title() -> str:
+    """관리 패널 창 제목 — 웹 UI 언어(data/ui_prefs.json)가 영어면 영어(스펙 2026-09-15 ui-i18n §5-2). 미정·읽기 실패는 한국어."""
+    try:
+        from Core.runtime import ui_prefs
+        return WINDOW_TITLE_EN if ui_prefs.get_language() == "en" else WINDOW_TITLE
+    except Exception:
+        return WINDOW_TITLE
+
+
 APP_USER_MODEL_ID = "openmascotai.server.1.0"   # 작업표시줄 아이콘 분리용 고유 ID
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -158,7 +170,7 @@ def try_native_window(url: str, shutdown_event, icon=None, webview_module=None) 
         # ALLOW_DOWNLOADS 기본값은 False — 켜지 않으면 관리 UI의 DB 백업(내보내기)
         # 다운로드가 저장 대화상자 없이 조용히 무시된다 (실사례). 창 생성 전에 설정.
         webview.settings["ALLOW_DOWNLOADS"] = True
-        window = webview.create_window(WINDOW_TITLE, url, width=1280, height=860)
+        window = webview.create_window(window_title(), url, width=1280, height=860)
     except Exception as e:
         print(f"pywebview 사용 불가({type(e).__name__}: {e}) — 기본 브라우저로 엽니다: {url}")
         return False
