@@ -2,7 +2,7 @@
   "entries": [
     {
       "ko": "  └ 상주 감시 — 파일 생성·삭제를 실시간 반영",
-      "en": "  └ Background watch - reflect file creation/deletion in real time",
+      "en": "  └ Live watch - track file changes in real time",
       "ctx": ""
     },
     {
@@ -12,7 +12,7 @@
     },
     {
       "ko": "  ├ 범위를 모든 드라이브로 넓히기 — 고정 드라이브 전체 (첫 색인 오래 걸림)",
-      "en": "  ├ Extend to all drives - every fixed drive (first indexing takes a while)",
+      "en": "  ├ All fixed drives (first indexing is slow)",
       "ctx": ""
     },
     {
@@ -1762,7 +1762,7 @@
     },
     {
       "ko": "서버 설정 적용",
-      "en": "Apply server settings",
+      "en": "Apply",
       "ctx": ""
     },
     {
@@ -1892,7 +1892,7 @@
     },
     {
       "ko": "소리 테스트 — 지금 고른 장치·볼륨으로 짧은 신호음",
-      "en": "Sound test - short beep on the selected device and volume",
+      "en": "Sound test - beep on selected device",
       "ctx": ""
     },
     {
@@ -2027,7 +2027,7 @@
     },
     {
       "ko": "알람 감지 설정",
-      "en": "Notification detection settings",
+      "en": "Alert detection settings",
       "ctx": ""
     },
     {
@@ -2042,7 +2042,7 @@
     },
     {
       "ko": "알림 감지",
-      "en": "Notification detection",
+      "en": "Alert detection",
       "ctx": ""
     },
     {
@@ -2077,7 +2077,7 @@
     },
     {
       "ko": "앱·프로세스 — 프로그램 켜기·끄기, 실행 중 목록",
-      "en": "Apps & processes - start/close programs, list running ones",
+      "en": "Apps & processes - open/close apps, list running",
       "ctx": ""
     },
     {
@@ -2197,7 +2197,7 @@
     },
     {
       "ko": "위 설정과 무관하게 항상 묻기",
-      "en": "Always ask, regardless of the setting above",
+      "en": "Always ask (overrides above)",
       "ctx": ""
     },
     {
@@ -2702,7 +2702,7 @@
     },
     {
       "ko": "창 — 최소화·최대화·정렬·모니터 이동",
-      "en": "Windows - minimize, maximize, arrange, move between monitors",
+      "en": "Windows - min/maximize, arrange, move to monitor",
       "ctx": ""
     },
     {
@@ -3012,7 +3012,7 @@
     },
     {
       "ko": "파일 이름 색인 사용 — \"찾아줘\"가 미리 만든 색인에서 즉시 답해요 (기본: 내 폴더 전체)",
-      "en": "Use file name index - \"find\" answers instantly from the index (default: user folder)",
+      "en": "File index - instant \"find\" (default: user folder)",
       "ctx": ""
     },
     {
@@ -3282,7 +3282,7 @@
     },
     {
       "ko": "확인 패널에 \"네, 다시 묻지 않기\" 버튼 표시 — 끄면 기억한 허용도 적용하지 않음",
-      "en": "Show \"Yes, don't ask again\" button - when off, remembered permissions are ignored",
+      "en": "Show \"Don't ask again\" - off ignores saved choices",
       "ctx": ""
     },
     {
