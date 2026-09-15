@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
+using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.Jarvis.Tools.Native
 {
@@ -192,7 +193,8 @@ namespace OpenMascotAI.Jarvis.Tools.Native
                     {
                         if (coll.Item(i, out dev) != 0 || dev == null) continue;
                         if (dev.GetId(out var id) != 0 || string.IsNullOrEmpty(id)) continue;
-                        var name = FriendlyName(dev) ?? ("장치 " + id.Substring(Math.Max(0, id.Length - 8)));
+                        // 이름 폴백은 사운드 탭 출력 장치 드롭다운에 보인다(저장값은 Id라 번역해도 선택이 유지된다)
+                        var name = FriendlyName(dev) ?? Loc.F("장치 {0}", id.Substring(Math.Max(0, id.Length - 8)));
                         result.Add(new RenderDevice { Id = id, Name = name, IsDefault = defaultId != null && string.Equals(id, defaultId, StringComparison.OrdinalIgnoreCase) });
                     }
                     finally { Release(dev); }

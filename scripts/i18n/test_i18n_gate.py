@@ -46,3 +46,9 @@ def test_no_unwrapped_korean_outside_allowlist(report):
 
 def test_allowlist_is_current(report):
     assert not report.stale_allow, "scripts/i18n/allowlist.txt 정리:\n" + _fmt(report.stale_allow)
+
+
+def test_no_pending_files():
+    """영어화 1단계 완료 조건(계획 Task 23) — 남은 한국어는 keep(의도적)뿐이다."""
+    pending = sorted(p for p, st in s.load_allowlist().items() if st == "pending")
+    assert not pending, "영어화 전 파일이 남음:\n" + _fmt(pending)
