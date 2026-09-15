@@ -27,9 +27,9 @@ namespace OpenMascotAI.Jarvis
         public const float HardCapSec = 30f;
 
         /// <summary>도구 결과 문장 — 모델이 이 말을 받아 작별 인사를 만든다.</summary>
-        public const string QuitReply = "곧 종료할게요";
-        public const string RestartReply = "곧 다시 시작할게요";
-        public const string AlreadyReply = "이미 종료 준비 중이에요";
+        public const string QuitReply = "곧 종료할게요";   // loc-ignore
+        public const string RestartReply = "곧 다시 시작할게요";   // loc-ignore
+        public const string AlreadyReply = "이미 종료 준비 중이에요";   // loc-ignore
 
         public JarvisShutdownKind Pending { get; private set; }
         public bool IsPending => Pending != JarvisShutdownKind.None;

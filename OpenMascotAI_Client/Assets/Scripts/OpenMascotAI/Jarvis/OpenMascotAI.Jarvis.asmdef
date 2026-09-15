@@ -1,7 +1,7 @@
 {
     "name": "OpenMascotAI.Jarvis",
     "rootNamespace": "OpenMascotAI.Jarvis",
-    "references": [ "OpenMascotAI.Settings" ],
+    "references": [ "OpenMascotAI.Settings", "OpenMascotAI.Localization" ],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

@@ -6,13 +6,78 @@
       "ctx": ""
     },
     {
+      "ko": "'{0}' 루틴 {1}단계 중 {2}단계가 확인이 필요해요. 전부 실행할까요?",
+      "en": "{2} of the {1} steps in the '{0}' routine need confirmation. Run them all?",
+      "ctx": ""
+    },
+    {
+      "ko": "'{0}' 루틴을 저장할까요?",
+      "en": "Save the '{0}' routine?",
+      "ctx": ""
+    },
+    {
+      "ko": "'{0}' 루틴을 지울까요?",
+      "en": "Delete the '{0}' routine?",
+      "ctx": ""
+    },
+    {
       "ko": "'{0}' 자산 없음 (태그 {1})",
       "en": "No '{0}' asset (tag {1})",
       "ctx": ""
     },
     {
+      "ko": "'{0}' 파일을 덮어쓸까요?",
+      "en": "Overwrite the file '{0}'?",
+      "ctx": ""
+    },
+    {
+      "ko": "'{0}' 프로세스를 강제 종료할까요?",
+      "en": "Force-quit the process '{0}'?",
+      "ctx": ""
+    },
+    {
+      "ko": "'{0}'에 이미 파일이 있어요. 덮어쓸까요?",
+      "en": "A file already exists at '{0}'. Overwrite it?",
+      "ctx": ""
+    },
+    {
+      "ko": "'{0}'을(를) 강제 종료할까요?",
+      "en": "Force-quit '{0}'?",
+      "ctx": ""
+    },
+    {
+      "ko": "'{0}'을(를) 실행할까요? ({1})",
+      "en": "Run '{0}'? ({1})",
+      "ctx": ""
+    },
+    {
+      "ko": "'{0}'을(를) 휴지통으로 보낼까요?",
+      "en": "Move '{0}' to the Recycle Bin?",
+      "ctx": ""
+    },
+    {
+      "ko": "'포모도로' {0}사이클 모두 끝났어요",
+      "en": "Pomodoro: all {0} cycles done",
+      "ctx": ""
+    },
+    {
+      "ko": "'포모도로' 집중 끝났어요, {0}분 쉬세요 ({1}/{2} 사이클)",
+      "en": "Pomodoro: focus done, take a {0}-min break (cycle {1}/{2})",
+      "ctx": ""
+    },
+    {
+      "ko": "'포모도로' 휴식 끝, {0}분 집중 시작이에요 ({1}/{2} 사이클)",
+      "en": "Pomodoro: break over, {0} min of focus starts (cycle {1}/{2})",
+      "ctx": ""
+    },
+    {
       "ko": "({0}, {1})  캐릭터 위: {2}",
       "en": "({0}, {1})  Over character: {2}",
+      "ctx": ""
+    },
+    {
+      "ko": "(꺼짐)",
+      "en": "(off)",
       "ctx": ""
     },
     {
@@ -91,6 +156,16 @@
       "ctx": ""
     },
     {
+      "ko": "Wi-Fi를 끌까요?",
+      "en": "Turn off Wi-Fi?",
+      "ctx": ""
+    },
+    {
+      "ko": "Wi-Fi를 켤까요?",
+      "en": "Turn on Wi-Fi?",
+      "ctx": ""
+    },
+    {
       "ko": "assets 없음",
       "en": "No assets",
       "ctx": ""
@@ -111,8 +186,18 @@
       "ctx": ""
     },
     {
+      "ko": "{0} 시간이에요",
+      "en": "Time for {0}",
+      "ctx": ""
+    },
+    {
       "ko": "{0}% · {1}초 남음",
       "en": "{0}% · {1}s left",
+      "ctx": ""
+    },
+    {
+      "ko": "…(이하 생략)",
+      "en": "...(truncated)",
       "ctx": ""
     },
     {
@@ -148,6 +233,16 @@
     {
       "ko": "고유 IP 입력",
       "en": "Enter IP address",
+      "ctx": ""
+    },
+    {
+      "ko": "관찰 모드를 끌까요? 켜면 화면을 지켜보다가 먼저 말을 걸어요.",
+      "en": "Turn off RealTalk? When on, I watch your screen and start conversations.",
+      "ctx": ""
+    },
+    {
+      "ko": "관찰 모드를 켤까요? 켜면 화면을 지켜보다가 먼저 말을 걸어요.",
+      "en": "Turn on RealTalk? When on, I watch your screen and start conversations.",
       "ctx": ""
     },
     {
@@ -276,6 +371,11 @@
       "ctx": ""
     },
     {
+      "ko": "단축키 '{0}'를 보낼까요?",
+      "en": "Send the shortcut '{0}'?",
+      "ctx": ""
+    },
+    {
       "ko": "대기 모션",
       "en": "Idle motion",
       "ctx": ""
@@ -361,6 +461,11 @@
       "ctx": ""
     },
     {
+      "ko": "마스코트를 다시 시작할까요?",
+      "en": "Restart the mascot?",
+      "ctx": ""
+    },
+    {
       "ko": "마우스",
       "en": "Mouse",
       "ctx": ""
@@ -408,6 +513,11 @@
     {
       "ko": "매핑 편집",
       "en": "Edit mapping",
+      "ctx": ""
+    },
+    {
+      "ko": "메모를 삭제할까요?",
+      "en": "Delete the note?",
       "ctx": ""
     },
     {
@@ -516,6 +626,16 @@
       "ctx": ""
     },
     {
+      "ko": "블루투스를 끌까요?",
+      "en": "Turn off Bluetooth?",
+      "ctx": ""
+    },
+    {
+      "ko": "블루투스를 켤까요?",
+      "en": "Turn on Bluetooth?",
+      "ctx": ""
+    },
+    {
       "ko": "비밀번호",
       "en": "Password",
       "ctx": ""
@@ -608,6 +728,16 @@
     {
       "ko": "생각 모드",
       "en": "Thinking mode",
+      "ctx": ""
+    },
+    {
+      "ko": "생각 모드를 끌까요? 켜면 답이 느려지는 대신 더 오래 생각해요.",
+      "en": "Turn off thinking mode? When on, replies are slower but more thought through.",
+      "ctx": ""
+    },
+    {
+      "ko": "생각 모드를 켤까요? 켜면 답이 느려지는 대신 더 오래 생각해요.",
+      "en": "Turn on thinking mode? When on, replies are slower but more thought through.",
       "ctx": ""
     },
     {
@@ -771,8 +901,23 @@
       "ctx": ""
     },
     {
+      "ko": "실패:{0}",
+      "en": "failed:{0}",
+      "ctx": ""
+    },
+    {
       "ko": "아니오",
       "en": "No",
+      "ctx": ""
+    },
+    {
+      "ko": "아래 PowerShell 스크립트를 실행할까요?",
+      "en": "Run the PowerShell script below?",
+      "ctx": ""
+    },
+    {
+      "ko": "아래 명령을 실행할까요?",
+      "en": "Run the command below?",
       "ctx": ""
     },
     {
@@ -806,6 +951,11 @@
       "ctx": ""
     },
     {
+      "ko": "알람 시간이에요",
+      "en": "Alarm time",
+      "ctx": ""
+    },
+    {
       "ko": "알림",
       "en": "Notice",
       "ctx": ""
@@ -813,6 +963,11 @@
     {
       "ko": "알림 감지",
       "en": "Notification detection",
+      "ctx": ""
+    },
+    {
+      "ko": "알림 시간이에요",
+      "en": "Reminder time",
       "ctx": ""
     },
     {
@@ -1051,6 +1206,11 @@
       "ctx": ""
     },
     {
+      "ko": "전원 동작 '{0}'을(를) 실행할까요?",
+      "en": "Run the power action '{0}'?",
+      "ctx": ""
+    },
+    {
       "ko": "전체",
       "en": "Full",
       "ctx": ""
@@ -1068,6 +1228,11 @@
     {
       "ko": "정말 삭제할까요? 폴더가 통째로 지워집니다.",
       "en": "Delete this character? Its entire folder will be removed.",
+      "ctx": ""
+    },
+    {
+      "ko": "정말 할까요?",
+      "en": "Are you sure?",
       "ctx": ""
     },
     {
@@ -1113,6 +1278,11 @@
     {
       "ko": "중간",
       "en": "Medium",
+      "ctx": ""
+    },
+    {
+      "ko": "지금 마스코트를 종료할까요? 다시 부르려면 바탕화면에서 직접 실행해야 해요.",
+      "en": "Quit the mascot now? To bring it back, you'll need to launch it from the desktop.",
       "ctx": ""
     },
     {
@@ -1256,6 +1426,11 @@
       "ctx": ""
     },
     {
+      "ko": "캐릭터를 '{0}'(으)로 바꿀까요? 지금 대화 말투와 목소리가 바뀌어요.",
+      "en": "Switch the character to '{0}'? The conversation tone and voice will change.",
+      "ctx": ""
+    },
+    {
       "ko": "캐릭터에서 고르기",
       "en": "Pick on character",
       "ctx": ""
@@ -1271,8 +1446,18 @@
       "ctx": ""
     },
     {
+      "ko": "키 '{0}'를 누를까요?",
+      "en": "Press the key '{0}'?",
+      "ctx": ""
+    },
+    {
       "ko": "키보드 입력",
       "en": "Keyboard input",
+      "ctx": ""
+    },
+    {
+      "ko": "타이머 시간이에요",
+      "en": "Timer's up",
       "ctx": ""
     },
     {
@@ -1458,6 +1643,16 @@
     {
       "ko": "확인중..",
       "en": "Checking...",
+      "ctx": ""
+    },
+    {
+      "ko": "활성 창에 텍스트를 입력할까요? \"{0}\"",
+      "en": "Type text into the active window? \"{0}\"",
+      "ctx": ""
+    },
+    {
+      "ko": "휴지통을 비울까요?",
+      "en": "Empty the Recycle Bin?",
       "ctx": ""
     },
     {

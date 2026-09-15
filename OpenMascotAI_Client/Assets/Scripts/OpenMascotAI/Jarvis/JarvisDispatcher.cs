@@ -4,6 +4,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using OpenMascotAI.Settings;
+using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.Jarvis
 {
@@ -91,7 +92,7 @@ namespace OpenMascotAI.Jarvis
             var tool = _registry.Find(req.name);
             if (tool == null) return ToolResultPayload.Failure(req.call_id, "not_implemented");
             // 클라 설정이 최종이다(스펙 §5) — 서버가 자비스를 켠 채로 요청을 보내도, 여기서 꺼져 있으면 아무것도 하지 않는다.
-            if (settings == null || !settings.enabled) return ToolResultPayload.Failure(req.call_id, "jarvis_disabled", "자비스 모드가 꺼져 있어요");
+            if (settings == null || !settings.enabled) return ToolResultPayload.Failure(req.call_id, "jarvis_disabled", "자비스 모드가 꺼져 있어요");   // loc-ignore
             if (!settings.IsCategoryAllowed(tool.Category)) return ToolResultPayload.Failure(req.call_id, "category_disabled");
 
             string group;
@@ -100,7 +101,7 @@ namespace OpenMascotAI.Jarvis
             {
                 // Fail-closed: 위험 그룹 판정이 죽으면 "안전"이 아니라 "모름"으로 취급해 한 번 더 묻는다.
                 group = "unknown";
-                _host?.Log($"[JARVIS] {req.name} RiskGroup 실패 — 확인으로 처리: {e.Message}");
+                _host?.Log($"[JARVIS] {req.name} RiskGroup 실패 — 확인으로 처리: {e.Message}");   // loc-ignore
             }
             if (JarvisRiskPolicy.ShouldConfirm(req.risk, group, settings))
             {
@@ -108,7 +109,7 @@ namespace OpenMascotAI.Jarvis
                 // 설정이 꺼져 있으면 기억도 적용하지 않고, 기억할 수 없는 그룹(app_exit·unknown)은 애초에 보지 않는다(fail-closed).
                 if (_allow != null && settings.confirmRemember && JarvisConfirmAllow.CanRememberGroup(group) && _allow.IsAllowed(tool.Name, args))
                 {
-                    await LogOnMainAsync($"[JARVIS] 기억한 허용으로 확인 생략: {tool.Name}({JarvisConfirmAllow.TargetOf(tool.Name, args)})").ConfigureAwait(false);
+                    await LogOnMainAsync($"[JARVIS] 기억한 허용으로 확인 생략: {tool.Name}({JarvisConfirmAllow.TargetOf(tool.Name, args)})").ConfigureAwait(false);   // loc-ignore
                 }
                 else
                 {
@@ -117,7 +118,7 @@ namespace OpenMascotAI.Jarvis
                     var creq = new ConfirmRequest
                     {
                         ToolName = tool.Name,
-                        Title = "정말 할까요?",
+                        Title = Loc.T("정말 할까요?"),
                         Message = BuildConfirmMessage(tool.Name, args),
                         Detail = detail,
                         WaitSec = settings.confirmWaitSec,
@@ -130,7 +131,7 @@ namespace OpenMascotAI.Jarvis
                     if (creq.Remember && creq.CanRemember)
                     {
                         _allow.Add(tool.Name, args, group);
-                        await LogOnMainAsync($"[JARVIS] 다음부터 묻지 않음: {tool.Name}({JarvisConfirmAllow.TargetOf(tool.Name, args)})").ConfigureAwait(false);
+                        await LogOnMainAsync($"[JARVIS] 다음부터 묻지 않음: {tool.Name}({JarvisConfirmAllow.TargetOf(tool.Name, args)})").ConfigureAwait(false);   // loc-ignore
                     }
                 }
             }
@@ -148,10 +149,10 @@ namespace OpenMascotAI.Jarvis
         public async Task<ToolOutcome> RunStepAsync(string toolName, ToolArgs args, CancellationToken ct)
         {
             var tool = _registry.Find(toolName);
-            if (tool == null) return ToolOutcome.Failure("not_implemented", $"'{toolName}' 도구가 없어요");
+            if (tool == null) return ToolOutcome.Failure("not_implemented", $"'{toolName}' 도구가 없어요");   // loc-ignore
             var settings = _host?.Settings;
-            if (settings == null || !settings.enabled) return ToolOutcome.Failure("jarvis_disabled", "자비스 모드가 꺼져 있어요");
-            if (!settings.IsCategoryAllowed(tool.Category)) return ToolOutcome.Failure("category_disabled", $"'{tool.Category}' 종류는 설정에서 꺼져 있어요");
+            if (settings == null || !settings.enabled) return ToolOutcome.Failure("jarvis_disabled", "자비스 모드가 꺼져 있어요");   // loc-ignore
+            if (!settings.IsCategoryAllowed(tool.Category)) return ToolOutcome.Failure("category_disabled", $"'{tool.Category}' 종류는 설정에서 꺼져 있어요");   // loc-ignore
             return await ExecuteAsync(tool, args, ct, record: false).ConfigureAwait(false);
         }
 
@@ -235,47 +236,47 @@ namespace OpenMascotAI.Jarvis
         {
             switch (tool)
             {
-                case "power": return $"전원 동작 '{args.GetString("action")}'을(를) 실행할까요?";
-                case "move_to_recycle_bin": return $"'{args.GetString("path")}'을(를) 휴지통으로 보낼까요?";
-                case "empty_recycle_bin": return "휴지통을 비울까요?";
-                case "kill_process": return $"'{args.GetString("name_or_pid")}' 프로세스를 강제 종료할까요?";
-                case "close_app": return $"'{args.GetString("name")}'을(를) 강제 종료할까요?";
-                case "write_text_file": return $"'{args.GetString("path")}' 파일을 덮어쓸까요?";
-                case "copy": case "move": return $"'{args.GetString("dst")}'에 이미 파일이 있어요. 덮어쓸까요?";
-                case "run_powershell": return "아래 PowerShell 스크립트를 실행할까요?";
-                case "run_command": return "아래 명령을 실행할까요?";
-                case "type_text": return $"활성 창에 텍스트를 입력할까요? \"{Trim(args.GetString("text"), 60)}\"";
-                case "send_hotkey": return $"단축키 '{args.GetString("keys")}'를 보낼까요?";
-                case "press_key": return $"키 '{args.GetString("key")}'를 누를까요?";
-                case "toggle_wifi": return $"Wi-Fi를 {(args.GetBool("on") ? "켤" : "끌")}까요?";
-                case "toggle_bluetooth": return $"블루투스를 {(args.GetBool("on") ? "켤" : "끌")}까요?";
-                case "delete_note": return "메모를 삭제할까요?";
+                case "power": return Loc.F("전원 동작 '{0}'을(를) 실행할까요?", args.GetString("action"));
+                case "move_to_recycle_bin": return Loc.F("'{0}'을(를) 휴지통으로 보낼까요?", args.GetString("path"));
+                case "empty_recycle_bin": return Loc.T("휴지통을 비울까요?");
+                case "kill_process": return Loc.F("'{0}' 프로세스를 강제 종료할까요?", args.GetString("name_or_pid"));
+                case "close_app": return Loc.F("'{0}'을(를) 강제 종료할까요?", args.GetString("name"));
+                case "write_text_file": return Loc.F("'{0}' 파일을 덮어쓸까요?", args.GetString("path"));
+                case "copy": case "move": return Loc.F("'{0}'에 이미 파일이 있어요. 덮어쓸까요?", args.GetString("dst"));
+                case "run_powershell": return Loc.T("아래 PowerShell 스크립트를 실행할까요?");
+                case "run_command": return Loc.T("아래 명령을 실행할까요?");
+                case "type_text": return Loc.F("활성 창에 텍스트를 입력할까요? \"{0}\"", Trim(args.GetString("text"), 60));
+                case "send_hotkey": return Loc.F("단축키 '{0}'를 보낼까요?", args.GetString("keys"));
+                case "press_key": return Loc.F("키 '{0}'를 누를까요?", args.GetString("key"));
+                case "toggle_wifi": return args.GetBool("on") ? Loc.T("Wi-Fi를 켤까요?") : Loc.T("Wi-Fi를 끌까요?");
+                case "toggle_bluetooth": return args.GetBool("on") ? Loc.T("블루투스를 켤까요?") : Loc.T("블루투스를 끌까요?");
+                case "delete_note": return Loc.T("메모를 삭제할까요?");
                 // routine — save/delete만 여기 온다(run은 러너가 단계를 모아 스스로 묻는다).
                 case "routine":
                 {
                     var act = (args.GetString("action") ?? "").Trim().ToLowerInvariant();
-                    if (act == "save") return $"'{args.GetString("name")}' 루틴을 저장할까요?";
-                    if (act == "delete") return $"'{args.GetString("name")}' 루틴을 지울까요?";
+                    if (act == "save") return Loc.F("'{0}' 루틴을 저장할까요?", args.GetString("name"));
+                    if (act == "delete") return Loc.F("'{0}' 루틴을 지울까요?", args.GetString("name"));
                     break;
                 }
                 // app_exit — 앱이 죽으면 되돌릴 방법이 없다. 종료와 재시작은 되돌림 비용이 달라 문장을 나눈다.
                 case "mascot":
                 {
                     var kind = JarvisShutdownSchedule.Parse(args.GetString("action"));
-                    if (kind == JarvisShutdownKind.Quit) return "지금 마스코트를 종료할까요? 다시 부르려면 바탕화면에서 직접 실행해야 해요.";
-                    if (kind == JarvisShutdownKind.Restart) return "마스코트를 다시 시작할까요?";
+                    if (kind == JarvisShutdownKind.Quit) return Loc.T("지금 마스코트를 종료할까요? 다시 부르려면 바탕화면에서 직접 실행해야 해요.");
+                    if (kind == JarvisShutdownKind.Restart) return Loc.T("마스코트를 다시 시작할까요?");
                     // mascot_mode — 되돌릴 수 있지만 대화의 인상이 통째로 바뀐다. 무엇이 바뀌는지 함께 말한다.
                     var act = JarvisMascotActions.Normalize(args.GetString("action"));
                     if (act == JarvisMascotActions.SetCharacter)
-                        return $"캐릭터를 '{args.GetString("value")}'(으)로 바꿀까요? 지금 대화 말투와 목소리가 바뀌어요.";
+                        return Loc.F("캐릭터를 '{0}'(으)로 바꿀까요? 지금 대화 말투와 목소리가 바뀌어요.", args.GetString("value"));
                     if (act == JarvisMascotActions.ToggleThink && JarvisMascotActions.TryParseOnOff(args.GetString("value"), out bool on))
-                        return $"생각 모드를 {(on ? "켤" : "끌")}까요? 켜면 답이 느려지는 대신 더 오래 생각해요.";
+                        return on ? Loc.T("생각 모드를 켤까요? 켜면 답이 느려지는 대신 더 오래 생각해요.") : Loc.T("생각 모드를 끌까요? 켜면 답이 느려지는 대신 더 오래 생각해요.");
                     if (act == JarvisMascotActions.ToggleObserve && JarvisMascotActions.TryParseOnOff(args.GetString("value"), out bool obs))
-                        return $"관찰 모드를 {(obs ? "켤" : "끌")}까요? 켜면 화면을 지켜보다가 먼저 말을 걸어요.";
+                        return obs ? Loc.T("관찰 모드를 켤까요? 켜면 화면을 지켜보다가 먼저 말을 걸어요.") : Loc.T("관찰 모드를 끌까요? 켜면 화면을 지켜보다가 먼저 말을 걸어요.");
                     break;   // 그 밖의 mascot 동작(값 없는 toggle_think·toggle_observe 포함)은 아래 기본 문장
                 }
             }
-            return $"'{tool}'을(를) 실행할까요? ({Summarize(args)})";
+            return Loc.F("'{0}'을(를) 실행할까요? ({1})", tool, Summarize(args));
         }
 
         static string Trim(string s, int n) => string.IsNullOrEmpty(s) ? "" : (s.Length <= n ? s : s.Substring(0, n) + "…");

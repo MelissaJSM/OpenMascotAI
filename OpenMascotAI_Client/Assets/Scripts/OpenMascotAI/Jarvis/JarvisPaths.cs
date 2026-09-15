@@ -81,13 +81,13 @@ namespace OpenMascotAI.Jarvis
         {
             switch ((alias ?? "").Trim().ToLowerInvariant())
             {
-                case "desktop": case "바탕화면": case "바탕 화면": return _desktop;
-                case "documents": case "문서": case "내 문서": return Path.Combine(_home, "Documents");
-                case "downloads": case "다운로드": return Path.Combine(_home, "Downloads");
-                case "pictures": case "사진": case "그림": return Path.Combine(_home, "Pictures");
-                case "music": case "음악": return Path.Combine(_home, "Music");
-                case "videos": case "동영상": case "비디오": return Path.Combine(_home, "Videos");
-                case "home": case "홈": case "~": return _home;
+                case "desktop": case "바탕화면": case "바탕 화면": return _desktop;   // loc-ignore
+                case "documents": case "문서": case "내 문서": return Path.Combine(_home, "Documents");   // loc-ignore
+                case "downloads": case "다운로드": return Path.Combine(_home, "Downloads");   // loc-ignore
+                case "pictures": case "사진": case "그림": return Path.Combine(_home, "Pictures");   // loc-ignore
+                case "music": case "음악": return Path.Combine(_home, "Music");   // loc-ignore
+                case "videos": case "동영상": case "비디오": return Path.Combine(_home, "Videos");   // loc-ignore
+                case "home": case "홈": case "~": return _home;   // loc-ignore
                 default: return null;
             }
         }

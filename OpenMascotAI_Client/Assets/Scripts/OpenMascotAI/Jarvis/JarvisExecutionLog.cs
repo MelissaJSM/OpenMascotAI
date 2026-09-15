@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.Jarvis
 {
@@ -7,7 +8,7 @@ namespace OpenMascotAI.Jarvis
     {
         public DateTime At; public string Tool; public string Summary; public bool Ok; public string Error; public long ElapsedMs;
         public override string ToString()
-            => $"{At:HH:mm:ss} {Tool}({Summary}) → {(Ok ? "ok" : "실패:" + Error)} ({ElapsedMs}ms)";
+            => $"{At:HH:mm:ss} {Tool}({Summary}) → {(Ok ? "ok" : Loc.F("실패:{0}", Error))} ({ElapsedMs}ms)";
     }
 
     /// <summary>

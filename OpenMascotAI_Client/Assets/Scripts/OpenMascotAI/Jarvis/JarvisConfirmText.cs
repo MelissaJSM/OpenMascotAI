@@ -1,3 +1,5 @@
+using OpenMascotAI.Localization;
+
 namespace OpenMascotAI.Jarvis
 {
     /// <summary>
@@ -9,7 +11,7 @@ namespace OpenMascotAI.Jarvis
     {
         /// <summary>TMP 한 덩어리에 넣을 수 있는 현실적인 상한 — 이보다 긴 스크립트는 뒤를 자르고 알린다.</summary>
         public const int MaxDetailChars = 20000;
-        public const string EllipsisMark = "…(이하 생략)";
+        public static string EllipsisMark => Loc.T("…(이하 생략)");
 
         public static string ClampDetail(string detail)
         {

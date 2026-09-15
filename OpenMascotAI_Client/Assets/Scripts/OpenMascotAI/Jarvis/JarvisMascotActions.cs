@@ -35,8 +35,8 @@ namespace OpenMascotAI.Jarvis
             var v = Normalize(value);
             on = false;
             if (v.Length == 0) return false;
-            if (v == "on" || v == "true" || v == "1" || v == "yes" || v.StartsWith("켜")) { on = true; return true; }
-            if (v == "off" || v == "false" || v == "0" || v == "no" || v.StartsWith("끄") || v.StartsWith("꺼")) return true;
+            if (v == "on" || v == "true" || v == "1" || v == "yes" || v.StartsWith("켜")) { on = true; return true; }   // loc-ignore
+            if (v == "off" || v == "false" || v == "0" || v == "no" || v.StartsWith("끄") || v.StartsWith("꺼")) return true;   // loc-ignore
             return false;
         }
     }

@@ -4,6 +4,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using OpenMascotAI.Settings;
+using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.Jarvis.Tools
 {
@@ -38,7 +39,7 @@ namespace OpenMascotAI.Jarvis.Tools
         static async Task<ToolOutcome> RunAsync(ToolArgs a, IJarvisHost h, CancellationToken ct, RoutineStore store,
                                                JarvisRecentCalls recent, JarvisDispatcher dispatcher, JarvisToolRegistry registry)
         {
-            if (store == null) return ToolOutcome.Failure("not_ready", "루틴 저장소가 아직 준비되지 않았어요");
+            if (store == null) return ToolOutcome.Failure("not_ready", "루틴 저장소가 아직 준비되지 않았어요");   // loc-ignore
             var act = ActionOf(a);
             switch (act)
             {
@@ -46,8 +47,8 @@ namespace OpenMascotAI.Jarvis.Tools
                 case "run": return await Run(a, h, ct, store, dispatcher, registry).ConfigureAwait(false);
                 case "list": return List(store);
                 case "delete": return Delete(a, store);
-                case "": return ToolOutcome.Failure("bad_arg", "action이 비어 있어요 (save / run / list / delete)");
-                default: return ToolOutcome.Failure("bad_arg", $"모르는 action이에요: {act}");
+                case "": return ToolOutcome.Failure("bad_arg", "action이 비어 있어요 (save / run / list / delete)");   // loc-ignore
+                default: return ToolOutcome.Failure("bad_arg", $"모르는 action이에요: {act}");   // loc-ignore
             }
         }
 
@@ -63,7 +64,7 @@ namespace OpenMascotAI.Jarvis.Tools
             try
             {
                 var r = store.Save(a.GetString("name"), steps, DateTime.Now);
-                return ToolOutcome.Success($"'{r.Name}' 저장 — {r.Steps.Count}단계: {Brief(r.Steps)}");
+                return ToolOutcome.Success($"'{r.Name}' 저장 — {r.Steps.Count}단계: {Brief(r.Steps)}");   // loc-ignore
             }
             catch (ArgumentException e) { return ToolOutcome.Failure("bad_arg", e.Message); }
         }
@@ -79,14 +80,14 @@ namespace OpenMascotAI.Jarvis.Tools
             }
             if (a.Has("last_n"))
             {
-                if (recent == null) { error = "최근 실행 기록이 아직 준비되지 않았어요"; return false; }
+                if (recent == null) { error = "최근 실행 기록이 아직 준비되지 않았어요"; return false; }   // loc-ignore
                 int n = Math.Max(1, Math.Min(RoutineStore.MaxSteps, a.GetInt("last_n", 1)));
                 var calls = recent.Last(n);
-                if (calls.Count == 0) { error = "이번 세션에 저장할 만한 최근 작업이 없어요"; return false; }
+                if (calls.Count == 0) { error = "이번 세션에 저장할 만한 최근 작업이 없어요"; return false; }   // loc-ignore
                 steps = calls.ConvertAll(c => new RoutineStep { Tool = c.Tool, Args = c.Args });
                 return true;
             }
-            error = "단계 목록(steps)이나 최근 작업 수(last_n)가 필요해요";
+            error = "단계 목록(steps)이나 최근 작업 수(last_n)가 필요해요";   // loc-ignore
             return false;
         }
 
@@ -94,12 +95,12 @@ namespace OpenMascotAI.Jarvis.Tools
         public static List<RoutineStep> ParseSteps(object raw, out string error)
         {
             error = null;
-            if (!(raw is List<object> items) || items.Count == 0) { error = "steps는 [{tool, args}] 배열이어야 해요"; return null; }
+            if (!(raw is List<object> items) || items.Count == 0) { error = "steps는 [{tool, args}] 배열이어야 해요"; return null; }   // loc-ignore
             var list = new List<RoutineStep>();
             for (int i = 0; i < items.Count; i++)
             {
                 if (!(items[i] is Dictionary<string, object> o) || !(o.TryGetValue("tool", out var tv) && tv is string tool) || tool.Trim().Length == 0)
-                { error = $"{i + 1}번째 단계에 tool 이름이 없어요"; return null; }
+                { error = $"{i + 1}번째 단계에 tool 이름이 없어요"; return null; }   // loc-ignore
                 var step = new RoutineStep { Tool = tool.Trim() };
                 if (o.TryGetValue("args", out var av) && av is Dictionary<string, object> args) step.Args = new Dictionary<string, object>(args);
                 list.Add(step);
@@ -111,9 +112,9 @@ namespace OpenMascotAI.Jarvis.Tools
         static string Forbidden(string tool, JarvisToolRegistry registry)
         {
             var t = registry?.Find(tool);
-            if (t == null) return $"'{tool}'은(는) 없는 도구예요";
+            if (t == null) return $"'{tool}'은(는) 없는 도구예요";   // loc-ignore
             if (t.Category == JarvisCategories.Self || t.Category == JarvisCategories.Screen)
-                return $"'{tool}'은(는) 루틴에 넣을 수 없어요 (마스코트 제어·화면 캡처)";
+                return $"'{tool}'은(는) 루틴에 넣을 수 없어요 (마스코트 제어·화면 캡처)";   // loc-ignore
             return null;
         }
 
@@ -138,7 +139,7 @@ namespace OpenMascotAI.Jarvis.Tools
         static async Task<ToolOutcome> Run(ToolArgs a, IJarvisHost h, CancellationToken ct, RoutineStore store,
                                           JarvisDispatcher dispatcher, JarvisToolRegistry registry)
         {
-            if (dispatcher == null || registry == null) return ToolOutcome.Failure("not_ready", "실행기가 아직 준비되지 않았어요");
+            if (dispatcher == null || registry == null) return ToolOutcome.Failure("not_ready", "실행기가 아직 준비되지 않았어요");   // loc-ignore
             var q = a.GetString("name");
             var r = store.Find(q);
             if (r == null) return NotFound(q, store);
@@ -160,7 +161,7 @@ namespace OpenMascotAI.Jarvis.Tools
                                 && (settings == null || settings.IsCategoryAllowed(tool.Category));
                 bool needs = runnable && dispatcher.StepNeedsConfirm(tool, args);
                 if (needs) risky++;
-                lines.Add($"{(needs ? "⚠ " : "")}{i + 1}. {s.Tool}({JarvisDispatcher.Summarize(args)}){(tool != null && !runnable ? " (꺼짐)" : "")}");
+                lines.Add($"{(needs ? "⚠ " : "")}{i + 1}. {s.Tool}({JarvisDispatcher.Summarize(args)}){(tool != null && !runnable ? " " + Loc.T("(꺼짐)") : "")}");
                 // 셸 단계는 요약 40자로는 무엇을 실행하는지 알 수 없다 — 직접 호출과 같이 스크립트 전문을 아래에 붙인다(리뷰 #3).
                 if (needs && tool.Category == JarvisCategories.Shell)
                 {
@@ -171,17 +172,17 @@ namespace OpenMascotAI.Jarvis.Tools
             if (scripts.Count > 0) lines.Add(string.Join("\n", scripts));
             if (risky > 0)
             {
-                if (h == null) return ToolOutcome.Failure("denied_by_user", "확인을 받을 수 없어요");
+                if (h == null) return ToolOutcome.Failure("denied_by_user", "확인을 받을 수 없어요");   // loc-ignore
                 var creq = new ConfirmRequest
                 {
-                    ToolName = "routine", Title = "정말 할까요?",
-                    Message = $"'{r.Name}' 루틴 {r.Steps.Count}단계 중 {risky}단계가 확인이 필요해요. 전부 실행할까요?",
+                    ToolName = "routine", Title = Loc.T("정말 할까요?"),
+                    Message = Loc.F("'{0}' 루틴 {1}단계 중 {2}단계가 확인이 필요해요. 전부 실행할까요?", r.Name, r.Steps.Count, risky),
                     Detail = string.Join("\n", lines),
                     WaitSec = h.Settings?.confirmWaitSec ?? 30,
                 };
                 bool yes = await h.ConfirmAsync(creq, ct).ConfigureAwait(false);
                 ct.ThrowIfCancellationRequested();
-                if (!yes) return ToolOutcome.Failure(creq.TimedOut ? "confirm_timeout" : "denied_by_user", "루틴을 실행하지 않았어요");
+                if (!yes) return ToolOutcome.Failure(creq.TimedOut ? "confirm_timeout" : "denied_by_user", "루틴을 실행하지 않았어요");   // loc-ignore
             }
 
             var sb = new StringBuilder();
@@ -202,11 +203,11 @@ namespace OpenMascotAI.Jarvis.Tools
                     catch (Exception e) { res = ToolOutcome.Failure("exception", e.Message); }
                 }
                 if (res != null && res.Ok) okCount++;
-                var line = $"{i + 1}. {s.Tool}({JarvisDispatcher.Summarize(stepArgs[i])}) → {(res != null && res.Ok ? "ok" : "실패: " + (res?.Output ?? res?.Error ?? "?"))}";
+                var line = $"{i + 1}. {s.Tool}({JarvisDispatcher.Summarize(stepArgs[i])}) → {(res != null && res.Ok ? "ok" : "실패: " + (res?.Output ?? res?.Error ?? "?"))}";   // loc-ignore
                 sb.Append('\n').Append(line);
                 if (showInLog) await LogAsync(h, "[JARVIS]   ├ " + line).ConfigureAwait(false);
             }
-            var report = $"'{r.Name}' {r.Steps.Count}단계 중 {okCount} 성공" + sb;
+            var report = $"'{r.Name}' {r.Steps.Count}단계 중 {okCount} 성공" + sb;   // loc-ignore
             return okCount > 0 ? ToolOutcome.Success(report) : ToolOutcome.Failure("routine_failed", report);
         }
 
@@ -222,12 +223,12 @@ namespace OpenMascotAI.Jarvis.Tools
         static ToolOutcome List(RoutineStore store)
         {
             var all = store.All;
-            if (all.Count == 0) return ToolOutcome.Success("(저장된 루틴이 없어요)");
+            if (all.Count == 0) return ToolOutcome.Success("(저장된 루틴이 없어요)");   // loc-ignore
             var sb = new StringBuilder();
             foreach (var r in all)
             {
                 if (sb.Length > 0) sb.Append('\n');
-                sb.Append("- ").Append(r.Name).Append(" (").Append(r.Steps.Count).Append("단계): ").Append(Brief(r.Steps));
+                sb.Append("- ").Append(r.Name).Append(" (").Append(r.Steps.Count).Append("단계): ").Append(Brief(r.Steps));   // loc-ignore
             }
             return ToolOutcome.Success(sb.ToString());
         }
@@ -237,15 +238,15 @@ namespace OpenMascotAI.Jarvis.Tools
             var q = a.GetString("name");
             var r = store.Find(q);
             if (r == null) return NotFound(q, store);
-            return store.Delete(r.Name) ? ToolOutcome.Success($"'{r.Name}' 루틴을 지웠어요") : ToolOutcome.Failure("not_found", $"'{q}' 루틴이 없어요");
+            return store.Delete(r.Name) ? ToolOutcome.Success($"'{r.Name}' 루틴을 지웠어요") : ToolOutcome.Failure("not_found", $"'{q}' 루틴이 없어요");   // loc-ignore
         }
 
         static ToolOutcome NotFound(string q, RoutineStore store)
         {
             var cands = store.Candidates(q);
             return cands.Count > 1
-                ? ToolOutcome.Failure("ambiguous", $"'{q}'에 맞는 루틴이 여럿이에요: {string.Join(", ", cands)} — 어느 것인가요?")
-                : ToolOutcome.Failure("not_found", $"'{q}' 루틴이 없어요");
+                ? ToolOutcome.Failure("ambiguous", $"'{q}'에 맞는 루틴이 여럿이에요: {string.Join(", ", cands)} — 어느 것인가요?")   // loc-ignore
+                : ToolOutcome.Failure("not_found", $"'{q}' 루틴이 없어요");   // loc-ignore
         }
 
         /// <summary>"launch_app(chrome), snap_layout(two_side_by_side)" — 단계마다 첫 문자열 인자 하나만 힌트로.</summary>

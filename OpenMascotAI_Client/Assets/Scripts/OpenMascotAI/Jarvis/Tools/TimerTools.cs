@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Threading.Tasks;
 using OpenMascotAI.Settings;
+using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.Jarvis.Tools
 {
@@ -39,13 +40,36 @@ namespace OpenMascotAI.Jarvis.Tools
                 catch (Exception) { return; }
                 foreach (var e in due)
                 {
-                    var label = string.IsNullOrEmpty(e.Label) ? TimerStore.KindName(e.Kind) : e.Label;
-                    var toast = e.Kind == TimerStore.KindPomodoro ? TimerStore.DueAnnouncement(e) : $"{label} 시간이에요";
-                    host?.ShowToast(AppInfo.DisplayName, toast);
+                    host?.ShowToast(AppInfo.DisplayName, ToastText(e));
                     // 캐릭터에게는 종류·길이까지 실어 보낸다 — 라벨만 주면 모델이 길이를 지어낸다(실측).
                     host?.AnnounceTimer(TimerStore.DueAnnouncement(e));
                 }
             }
+        }
+
+        /// <summary>
+        /// 만료 토스트 문구(화면용 — UI 언어로 번역). 한국어 결과는 캐릭터 통보(TimerStore.DueAnnouncement, LLM 전용·한국어 고정)와
+        /// 예전 토스트("{라벨} 시간이에요"·포모도로는 통보 문구)와 같다. 라벨이 종류 기본 이름이면 종류별 문구로 번역한다.
+        /// </summary>
+        public static string ToastText(TimerEntry e)
+        {
+            if (e.Kind == TimerStore.KindPomodoro)
+            {
+                int cycle = e.Cycles - e.CyclesLeft + 1;
+                if (!e.InBreak) return Loc.F("'포모도로' 집중 끝났어요, {0}분 쉬세요 ({1}/{2} 사이클)", e.BreakMin, cycle, e.Cycles);
+                if (e.CyclesLeft <= 0) return Loc.F("'포모도로' {0}사이클 모두 끝났어요", e.Cycles);
+                return Loc.F("'포모도로' 휴식 끝, {0}분 집중 시작이에요 ({1}/{2} 사이클)", e.WorkMin, cycle, e.Cycles);
+            }
+            if (string.IsNullOrEmpty(e.Label) || e.Label == TimerStore.KindName(e.Kind))
+            {
+                switch (e.Kind)
+                {
+                    case TimerStore.KindAlarm: return Loc.T("알람 시간이에요");
+                    case TimerStore.KindReminder: return Loc.T("알림 시간이에요");
+                    default: return Loc.T("타이머 시간이에요");
+                }
+            }
+            return Loc.F("{0} 시간이에요", e.Label);
         }
 
         public static IEnumerable<IJarvisTool> Create(Func<Service> svc)
@@ -55,19 +79,19 @@ namespace OpenMascotAI.Jarvis.Tools
                 int seconds = a.GetInt("seconds", 60);
                 var now = DateTime.Now;
                 var e = s.Store.AddTimer(seconds, a.GetString("label"), now);
-                return ToolOutcome.Success($"[{e.Id}] {e.Label} — {TimerStore.Remaining(e.Due - now)} 뒤에 알려드릴게요");
+                return ToolOutcome.Success($"[{e.Id}] {e.Label} — {TimerStore.Remaining(e.Due - now)} 뒤에 알려드릴게요");   // loc-ignore
             }));
 
             yield return new LambdaTool("set_alarm", JarvisCategories.Timer, (a, h, ct) => With(svc, s =>
             {
                 var e = s.Store.AddAlarm(a.GetString("time"), a.GetString("label"), a.GetString("repeat"), DateTime.Now);
-                return ToolOutcome.Success($"[{e.Id}] {e.Label} 알람 — {e.Due.ToString("MM-dd HH:mm", CultureInfo.InvariantCulture)}{TimerStore.RepeatTag(e)}");
+                return ToolOutcome.Success($"[{e.Id}] {e.Label} 알람 — {e.Due.ToString("MM-dd HH:mm", CultureInfo.InvariantCulture)}{TimerStore.RepeatTag(e)}");   // loc-ignore
             }));
 
             yield return new LambdaTool("add_reminder", JarvisCategories.Timer, (a, h, ct) => With(svc, s =>
             {
                 var e = s.Store.AddReminder(a.GetString("datetime"), a.GetString("text"), a.GetString("repeat"), DateTime.Now);
-                return ToolOutcome.Success($"[{e.Id}] {e.Label} — {e.Due.ToString("MM-dd HH:mm", CultureInfo.InvariantCulture)}에 알려드릴게요{TimerStore.RepeatTag(e)}");
+                return ToolOutcome.Success($"[{e.Id}] {e.Label} — {e.Due.ToString("MM-dd HH:mm", CultureInfo.InvariantCulture)}에 알려드릴게요{TimerStore.RepeatTag(e)}");   // loc-ignore
             }));
 
             // 포모도로 — 한 번에 하나. 단계 전환 통보는 Service.Tick → TimerStore.DueAnnouncement.
@@ -77,7 +101,7 @@ namespace OpenMascotAI.Jarvis.Tools
                 int brk = Clamp(a.GetInt("break_min", 5), 1, 60);
                 int cycles = Clamp(a.GetInt("cycles", 4), 1, 12);
                 var e = s.Store.AddPomodoro(work, brk, cycles, DateTime.Now);
-                return ToolOutcome.Success($"[{e.Id}] 포모도로 시작 — {work}분 집중 / {brk}분 휴식 × {cycles}. 멈추려면 '포모도로 취소'");
+                return ToolOutcome.Success($"[{e.Id}] 포모도로 시작 — {work}분 집중 / {brk}분 휴식 × {cycles}. 멈추려면 '포모도로 취소'");   // loc-ignore
             }));
 
             yield return new LambdaTool("list_timers", JarvisCategories.Timer,
@@ -87,8 +111,8 @@ namespace OpenMascotAI.Jarvis.Tools
             {
                 var key = a.GetString("id_or_label") ?? a.GetString("id") ?? a.GetString("label");
                 return s.Store.Cancel(key)
-                    ? ToolOutcome.Success($"'{key}' 취소했어요")
-                    : ToolOutcome.Failure("not_found", $"'{key}' 예약을 못 찾았어요");
+                    ? ToolOutcome.Success($"'{key}' 취소했어요")   // loc-ignore
+                    : ToolOutcome.Failure("not_found", $"'{key}' 예약을 못 찾았어요");   // loc-ignore
             }));
 
             // 알림 창은 메인스레드에서 띄운다(호스트가 트레이 아이콘·UI를 만진다).
@@ -97,7 +121,7 @@ namespace OpenMascotAI.Jarvis.Tools
                 var text = a.GetString("text", "");
                 if (h == null) return Task.FromResult(ToolOutcome.Failure("not_ready"));
                 h.ShowToast(a.GetString("title", AppInfo.DisplayName), text);
-                return Task.FromResult(ToolOutcome.Success("알림을 띄웠어요"));
+                return Task.FromResult(ToolOutcome.Success("알림을 띄웠어요"));   // loc-ignore
             }, mainThread: true);
 
             yield return new LambdaTool("get_datetime", JarvisCategories.Timer,
@@ -118,6 +142,6 @@ namespace OpenMascotAI.Jarvis.Tools
         static int Clamp(int v, int lo, int hi) => v < lo ? lo : v > hi ? hi : v;
 
         static Task<ToolOutcome> With(Func<Service> svc, Func<Service, ToolOutcome> body)
-            => StoreTool.With(svc, body, "타이머 저장소가 아직 준비되지 않았어요", "timer_failed");
+            => StoreTool.With(svc, body, "타이머 저장소가 아직 준비되지 않았어요", "timer_failed");   // loc-ignore
     }
 }
