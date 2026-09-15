@@ -2,7 +2,7 @@
   "entries": [
     {
       "ko": " (미적용)",
-      "en": " (pending)",
+      "en": " (not applied)",
       "ctx": ""
     },
     {
@@ -17,7 +17,32 @@
     },
     {
       "ko": "API 모드는 그래픽카드 메모리가 부족할 때 외부 LLM 서비스(OpenAI·Gemini 등)를 쓰는 모드입니다.",
-      "en": "API mode uses an external LLM service (OpenAI, Gemini, etc.) when your graphics card is short on memory.",
+      "en": "API mode uses an external LLM service (OpenAI, Gemini, etc.) when your graphics card is low on memory.",
+      "ctx": ""
+    },
+    {
+      "ko": "API 사용량",
+      "en": "API usage",
+      "ctx": ""
+    },
+    {
+      "ko": "GPU 감지 실패",
+      "en": "Couldn't detect a GPU",
+      "ctx": ""
+    },
+    {
+      "ko": "GPU 감지 실패 — {0}",
+      "en": "Couldn't detect a GPU - {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "GPU 사용량",
+      "en": "GPU usage",
+      "ctx": ""
+    },
+    {
+      "ko": "LLM 로그",
+      "en": "LLM log",
       "ctx": ""
     },
     {
@@ -46,6 +71,11 @@
       "ctx": ""
     },
     {
+      "ko": "System 로그",
+      "en": "System log",
+      "ctx": ""
+    },
+    {
       "ko": "TTS/필터/RAG",
       "en": "TTS/Filter/RAG",
       "ctx": ""
@@ -53,6 +83,26 @@
     {
       "ko": "TTS·감정분석·음성인식은 계속 이 PC에서 돌아갑니다.",
       "en": "TTS, emotion analysis and speech recognition keep running on this PC.",
+      "ctx": ""
+    },
+    {
+      "ko": "TTS·감정분석·음성인식을 저사양 이전 설정으로 되돌립니다(기억된 값이 없으면 GPU 기본값). 설정 적용을 누르면 반영됩니다. 계속할까요?",
+      "en": "This restores TTS, emotion analysis and speech recognition to their settings from before Low VRAM (GPU defaults if nothing was remembered). Changes take effect when you press Apply settings. Continue?",
+      "ctx": ""
+    },
+    {
+      "ko": "TTS→CPU, 감정분석→CPU, 음성인식 끄기로 바꿉니다(TTS가 꺼져 있으면 그대로). 설정 적용을 누르면 반영됩니다. 계속할까요?",
+      "en": "This switches TTS to CPU, emotion analysis to CPU and turns speech recognition off (TTS stays off if it is already off). Changes take effect when you press Apply settings. Continue?",
+      "ctx": ""
+    },
+    {
+      "ko": "TTS를 CPU로(꺼져 있으면 그대로), 감정분석을 CPU로, 음성인식을 끕니다. 설정 적용을 눌러야 반영됩니다.",
+      "en": "Moves TTS to CPU (unchanged if off), emotion analysis to CPU, and turns speech recognition off. Press Apply settings to take effect.",
+      "ctx": ""
+    },
+    {
+      "ko": "[{0} 실패] {1}",
+      "en": "[{0} failed] {1}",
       "ctx": ""
     },
     {
@@ -87,7 +137,7 @@
     },
     {
       "ko": "— TTS 오디오 변환 (Windows 동봉, LGPL/GPL)",
-      "en": "- TTS audio conversion (bundled on Windows, LGPL/GPL)",
+      "en": "- TTS audio conversion (bundled for Windows, LGPL/GPL)",
       "ctx": ""
     },
     {
@@ -97,7 +147,7 @@
     },
     {
       "ko": "— 감정별 음성합성 TTS (ONNX 포팅본, MIT)",
-      "en": "- Per-emotion speech synthesis TTS (ONNX port, MIT)",
+      "en": "- Per-emotion text-to-speech (ONNX port, MIT)",
       "ctx": ""
     },
     {
@@ -107,12 +157,12 @@
     },
     {
       "ko": "— 루시아 페르소나 파인튜닝 LoRA (런타임 로드)",
-      "en": "- Lucia persona fine-tuning LoRA (loaded at runtime)",
+      "en": "- Lucia persona fine-tuned LoRA (loaded at runtime)",
       "ctx": ""
     },
     {
       "ko": "— 웹 검색 필요 여부 분류 (ONNX)",
-      "en": "- Classifies whether a web search is needed (ONNX)",
+      "en": "- Classifier for whether a web search is needed (ONNX)",
       "ctx": ""
     },
     {
@@ -141,6 +191,11 @@
       "ctx": ""
     },
     {
+      "ko": "⏸️ 관찰 정지 — {0}",
+      "en": "⏸️ Observation paused - {0}",
+      "ctx": ""
+    },
+    {
       "ko": "개발: 멜리사J (MelissaJSM)",
       "en": "Developer: MelissaJ (MelissaJSM)",
       "ctx": ""
@@ -151,8 +206,43 @@
       "ctx": ""
     },
     {
+      "ko": "관찰",
+      "en": "Observation",
+      "ctx": ""
+    },
+    {
+      "ko": "관찰 lookup",
+      "en": "Observation lookup",
+      "ctx": ""
+    },
+    {
+      "ko": "관찰 가드: 서버 꺼짐 또는 준비 중",
+      "en": "Observation guard: server off or starting",
+      "ctx": ""
+    },
+    {
+      "ko": "관찰 발화",
+      "en": "Observation speech",
+      "ctx": ""
+    },
+    {
+      "ko": "관찰 정상 · 최근 1시간 {0}/{1}회 · 오늘 {2}/{3} 토큰",
+      "en": "Observation OK · last hour {0}/{1} calls · today {2}/{3} tokens",
+      "ctx": ""
+    },
+    {
+      "ko": "기록 없음",
+      "en": "No records",
+      "ctx": ""
+    },
+    {
       "ko": "기억",
       "en": "Memory",
+      "ctx": ""
+    },
+    {
+      "ko": "기억 추출",
+      "en": "Memory extraction",
       "ctx": ""
     },
     {
@@ -161,13 +251,28 @@
       "ctx": ""
     },
     {
+      "ko": "단가 미설정",
+      "en": "No price set",
+      "ctx": ""
+    },
+    {
       "ko": "라이브러리",
       "en": "Library",
       "ctx": ""
     },
     {
+      "ko": "로컬",
+      "en": "Local",
+      "ctx": ""
+    },
+    {
       "ko": "로컬 모드로 돌아갑니다. 이전에 저장한 모델·GPU·LoRA 설정이 그대로 쓰입니다.",
       "en": "Switching back to local mode. Your previously saved model, GPU and LoRA settings will be used as they are.",
+      "ctx": ""
+    },
+    {
+      "ko": "로컬: 이 PC의 llama-server. API: 그래픽카드 메모리가 부족할 때 외부 LLM 서비스(OpenAI·Gemini 등)",
+      "en": "Local: llama-server on this PC. API: an external LLM service (OpenAI, Gemini, etc.) for when your graphics card is low on memory",
       "ctx": ""
     },
     {
@@ -181,8 +286,18 @@
       "ctx": ""
     },
     {
+      "ko": "모델",
+      "en": "Model",
+      "ctx": ""
+    },
+    {
       "ko": "미적용 변경이 함께 저장됩니다.",
       "en": "Pending changes will be saved as well.",
+      "ctx": ""
+    },
+    {
+      "ko": "발신",
+      "en": "Out",
       "ctx": ""
     },
     {
@@ -201,6 +316,16 @@
       "ctx": ""
     },
     {
+      "ko": "사용량 조회 실패: {0}",
+      "en": "Couldn't load usage: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "삭제",
+      "en": "Delete",
+      "ctx": ""
+    },
+    {
       "ko": "상업적 허용, 대신 반드시 출처 표기 / 개발자를 위변조하여 표기 금지",
       "en": "Commercial use allowed, but attribution is required / Do not misrepresent the developer",
       "ctx": ""
@@ -216,6 +341,21 @@
       "ctx": ""
     },
     {
+      "ko": "서버 시작",
+      "en": "Start server",
+      "ctx": ""
+    },
+    {
+      "ko": "서버 재시작",
+      "en": "Restart server",
+      "ctx": ""
+    },
+    {
+      "ko": "서버 중지",
+      "en": "Stop server",
+      "ctx": ""
+    },
+    {
       "ko": "선택",
       "en": "Select",
       "ctx": ""
@@ -227,7 +367,7 @@
     },
     {
       "ko": "설정 저장 실패: {0}",
-      "en": "Failed to save settings: {0}",
+      "en": "Couldn't save settings: {0}",
       "ctx": ""
     },
     {
@@ -256,6 +396,31 @@
       "ctx": ""
     },
     {
+      "ko": "수신",
+      "en": "In",
+      "ctx": ""
+    },
+    {
+      "ko": "시간당 호출 상한",
+      "en": "hourly call limit",
+      "ctx": ""
+    },
+    {
+      "ko": "시작",
+      "en": "Start",
+      "ctx": ""
+    },
+    {
+      "ko": "아직 저장되지 않은 선택입니다 — 설정 적용을 누르면 반영됩니다",
+      "en": "Not saved yet - press Apply settings to take effect",
+      "ctx": ""
+    },
+    {
+      "ko": "알림",
+      "en": "Notifications",
+      "ctx": ""
+    },
+    {
       "ko": "언어를 저장하지 못했습니다: {0}",
       "en": "Couldn't save the language: {0}",
       "ctx": ""
@@ -268,6 +433,31 @@
     {
       "ko": "업데이트 탭",
       "en": "Update tab",
+      "ctx": ""
+    },
+    {
+      "ko": "오늘",
+      "en": "Today",
+      "ctx": ""
+    },
+    {
+      "ko": "오늘 토큰 예산 소진",
+      "en": "today's token budget used up",
+      "ctx": ""
+    },
+    {
+      "ko": "오디오",
+      "en": "Audio",
+      "ctx": ""
+    },
+    {
+      "ko": "원래 설정으로 되돌렸습니다 — 설정 적용을 누르면 반영됩니다",
+      "en": "Restored the previous settings - press Apply settings to take effect",
+      "ctx": ""
+    },
+    {
+      "ko": "원래대로",
+      "en": "Restore",
       "ctx": ""
     },
     {
@@ -291,13 +481,63 @@
       "ctx": ""
     },
     {
+      "ko": "이달",
+      "en": "This month",
+      "ctx": ""
+    },
+    {
+      "ko": "이미 원래 설정입니다",
+      "en": "Already on the previous settings",
+      "ctx": ""
+    },
+    {
+      "ko": "이미 저사양 설정입니다 (TTS CPU 또는 끄기 · 감정분석 CPU · 음성인식 끄기)",
+      "en": "Already on low VRAM settings (TTS on CPU or off · emotion analysis on CPU · speech recognition off)",
+      "ctx": ""
+    },
+    {
       "ko": "이번 세션 동안 숨김",
       "en": "Hide for this session",
       "ctx": ""
     },
     {
+      "ko": "입력",
+      "en": "Input",
+      "ctx": ""
+    },
+    {
+      "ko": "자비스",
+      "en": "Jarvis",
+      "ctx": ""
+    },
+    {
+      "ko": "재시작",
+      "en": "Restart",
+      "ctx": ""
+    },
+    {
       "ko": "재시작 중…",
       "en": "Restarting...",
+      "ctx": ""
+    },
+    {
+      "ko": "재시작중…",
+      "en": "Restarting...",
+      "ctx": ""
+    },
+    {
+      "ko": "저사양",
+      "en": "Low VRAM",
+      "ctx": ""
+    },
+    {
+      "ko": "저사양 프리셋을 적용했습니다 — 설정 적용을 누르면 반영됩니다",
+      "en": "Applied the Low VRAM preset - press Apply settings to take effect",
+      "ctx": ""
+    },
+    {
+      "ko": "저사양을 누르기 전 설정으로 되돌립니다(기억된 값이 없으면 TTS GPU·감정분석 GPU·음성인식 켜기). 설정 적용을 눌러야 반영됩니다.",
+      "en": "Restores the settings from before Low VRAM was pressed (if nothing was remembered: TTS on GPU, emotion analysis on GPU, speech recognition on). Press Apply settings to take effect.",
       "ctx": ""
     },
     {
@@ -321,6 +561,11 @@
       "ctx": ""
     },
     {
+      "ko": "중지",
+      "en": "Stop",
+      "ctx": ""
+    },
+    {
       "ko": "진행 중인 대화·음성은 끊기고, 모델을 다시 불러오는 데 수십 초가 걸립니다.",
       "en": "Ongoing chat and audio will be cut off, and reloading the model takes tens of seconds.",
       "ctx": ""
@@ -331,8 +576,28 @@
       "ctx": ""
     },
     {
+      "ko": "채팅",
+      "en": "Chat",
+      "ctx": ""
+    },
+    {
+      "ko": "총합",
+      "en": "Total",
+      "ctx": ""
+    },
+    {
       "ko": "추론 엔진 / 런타임",
       "en": "Inference engines / runtimes",
+      "ctx": ""
+    },
+    {
+      "ko": "추정",
+      "en": "Est. cost",
+      "ctx": ""
+    },
+    {
+      "ko": "출력",
+      "en": "Output",
       "ctx": ""
     },
     {
@@ -343,6 +608,16 @@
     {
       "ko": "캐릭터",
       "en": "Character",
+      "ctx": ""
+    },
+    {
+      "ko": "캐시",
+      "en": "Cache",
+      "ctx": ""
+    },
+    {
+      "ko": "클릭하면 용도별로 펼칩니다",
+      "en": "Click to expand by purpose",
       "ctx": ""
     },
     {
@@ -368,6 +643,11 @@
     {
       "ko": "해당 프로젝트는 MIT 라이선스의 효과를 받습니다.",
       "en": "This project is licensed under the MIT License.",
+      "ctx": ""
+    },
+    {
+      "ko": "호출",
+      "en": "Calls",
       "ctx": ""
     }
   ]

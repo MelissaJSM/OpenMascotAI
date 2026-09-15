@@ -1,24 +1,24 @@
 import { api } from "../api.js";
 import { on } from "../ws.js";
 import { listSignature, usagePercent, usageText } from "../gpu_util.js";
-import { t } from "../i18n.js";
+import { t, tErr, tMsg } from "../i18n.js";
 
 // 상태 문자열 → CSS 클래스 (Ui/server_status_view.py color_map과 1:1)
 const ST_CLASS = {
   "stopped": "st-stopped", "running(process)": "st-running-process",
   "running(booting)": "st-running-booting", "running(ready)": "st-running-ready",
   "running(idle)": "st-running-idle", "restarting": "st-restarting",
-  "오류 발생": "st-error", "running": "st-running-ready", "booting": "st-running-booting",
+  "오류 발생": "st-error", "running": "st-running-ready", "booting": "st-running-booting", // loc-ignore — 서버 상태값(키)
   "error": "st-error", "disabled": "st-disabled",
 };
-// overall → 버튼 사양 (ServerStatusView.update_controls mapping 그대로)
+// overall → 버튼 사양 (ServerStatusView.update_controls mapping 그대로). 라벨은 원문 — 그릴 때 t(spec.label)
 const BTN_MAP = {
-  "stopped":            { label: "시작",      startEnabled: true,  restartEnabled: false },
-  "running(process)":   { label: "중지",      startEnabled: true,  restartEnabled: true },
-  "running(booting)":   { label: "중지",      startEnabled: true,  restartEnabled: false },
-  "running(ready)":     { label: "중지",      startEnabled: true,  restartEnabled: true },
-  "restarting":         { label: "재시작중…", startEnabled: false, restartEnabled: false },
-  "오류 발생":          { label: "시작",      startEnabled: true,  restartEnabled: false },
+  "stopped":            { label: "시작",      startEnabled: true,  restartEnabled: false }, // loc-key
+  "running(process)":   { label: "중지",      startEnabled: true,  restartEnabled: true }, // loc-key
+  "running(booting)":   { label: "중지",      startEnabled: true,  restartEnabled: false }, // loc-key
+  "running(ready)":     { label: "중지",      startEnabled: true,  restartEnabled: true }, // loc-key
+  "restarting":         { label: "재시작중…", startEnabled: false, restartEnabled: false }, // loc-key
+  "오류 발생":          { label: "시작",      startEnabled: true,  restartEnabled: false }, // loc-ignore — 서버 상태값 키(라벨 "시작"은 위 줄의 키)
 };
 
 let running = false;
@@ -86,44 +86,44 @@ export function init(state) {
   const el = document.getElementById("tab-monitoring");
   el.innerHTML = `
     <div class="card row">
-      <button id="mon-startstop">시작</button>
-      <button id="mon-restart" disabled>재시작</button>
-      <span>수신 <b id="st-in" class="st-stopped">■</b></span>
-      <span>발신 <b id="st-out" class="st-stopped">■</b></span>
+      <button id="mon-startstop">${t("시작")}</button>
+      <button id="mon-restart" disabled>${t("재시작")}</button>
+      <span>${t("수신")} <b id="st-in" class="st-stopped">■</b></span>
+      <span>${t("발신")} <b id="st-out" class="st-stopped">■</b></span>
       <span>LLM <b id="st-llm" class="st-stopped">■</b> <span id="st-llm-backend" class="muted"></span></span>
       <span>TTS <b id="st-tts" class="st-stopped">■</b></span>
-      <span>오디오 <b id="st-audio" class="st-stopped">■</b></span>
-      <div class="seg" id="mon-mode" title="로컬: 이 PC의 llama-server. API: 그래픽카드 메모리가 부족할 때 외부 LLM 서비스(OpenAI·Gemini 등)">
-        <button id="mon-mode-local" class="active">로컬</button>
+      <span>${t("오디오")} <b id="st-audio" class="st-stopped">■</b></span>
+      <div class="seg" id="mon-mode" title="${t("로컬: 이 PC의 llama-server. API: 그래픽카드 메모리가 부족할 때 외부 LLM 서비스(OpenAI·Gemini 등)")}">
+        <button id="mon-mode-local" class="active">${t("로컬")}</button>
         <button id="mon-mode-api">API</button>
       </div>
       <span id="mon-vram-presets" hidden>
-        <button id="mon-low-vram" title="TTS를 CPU로(꺼져 있으면 그대로), 감정분석을 CPU로, 음성인식을 끕니다. 설정 적용을 눌러야 반영됩니다.">저사양</button>
-        <button id="mon-vram-restore" title="저사양을 누르기 전 설정으로 되돌립니다(기억된 값이 없으면 TTS GPU·감정분석 GPU·음성인식 켜기). 설정 적용을 눌러야 반영됩니다.">원래대로</button>
+        <button id="mon-low-vram" title="${t("TTS를 CPU로(꺼져 있으면 그대로), 감정분석을 CPU로, 음성인식을 끕니다. 설정 적용을 눌러야 반영됩니다.")}">${t("저사양")}</button>
+        <button id="mon-vram-restore" title="${t("저사양을 누르기 전 설정으로 되돌립니다(기억된 값이 없으면 TTS GPU·감정분석 GPU·음성인식 켜기). 설정 적용을 눌러야 반영됩니다.")}">${t("원래대로")}</button>
       </span>
     </div>
     <div class="card">
-      <div class="row card-head"><h3>System 로그</h3><button id="mon-sys-clear">삭제</button></div>
+      <div class="row card-head"><h3>${t("System 로그")}</h3><button id="mon-sys-clear">${t("삭제")}</button></div>
       <div id="log-system" class="log-pane"></div>
     </div>
     <div class="card">
-      <div class="row card-head"><h3>LLM 로그</h3><button id="mon-llm-clear">삭제</button></div>
+      <div class="row card-head"><h3>${t("LLM 로그")}</h3><button id="mon-llm-clear">${t("삭제")}</button></div>
       <div id="log-llm" class="log-pane"></div>
     </div>
     <div class="card">
-      <h3>GPU 사용량</h3>
+      <h3>${t("GPU 사용량")}</h3>
       <div id="mon-gpu-body"></div>
     </div>
     <div class="card" id="mon-usage" hidden>
-      <div class="row card-head"><h3>API 사용량</h3>
+      <div class="row card-head"><h3>${t("API 사용량")}</h3>
         <div class="seg" id="mon-usage-range">
-          <button data-range="today" class="active">오늘</button>
-          <button data-range="month">이달</button>
+          <button data-range="today" class="active">${t("오늘")}</button>
+          <button data-range="month">${t("이달")}</button>
         </div>
       </div>
       <div class="mon-usage-scroll">
         <table id="mon-usage-table">
-          <thead><tr><th>모델</th><th>입력</th><th>출력</th><th>캐시</th><th>호출</th><th>추정</th></tr></thead>
+          <thead><tr><th>${t("모델")}</th><th>${t("입력")}</th><th>${t("출력")}</th><th>${t("캐시")}</th><th>${t("호출")}</th><th>${t("추정")}</th></tr></thead>
           <tbody id="mon-usage-body"></tbody>
         </table>
       </div>
@@ -149,9 +149,9 @@ export function init(state) {
 
   document.getElementById("mon-startstop").addEventListener("click", () =>
     callServerApi(running ? "/api/server/stop" : "/api/server/start",
-                  running ? "서버 중지" : "서버 시작"));
+                  running ? t("서버 중지") : t("서버 시작")));
   document.getElementById("mon-restart").addEventListener("click", () =>
-    callServerApi("/api/server/restart", "서버 재시작"));
+    callServerApi("/api/server/restart", t("서버 재시작")));
   // 로컬/API 토글 — 탭끼리는 import하지 않으므로 window 이벤트로 main.js에 넘긴다(확인창·저장·재시작은 그쪽).
   // 강조는 폼 모드를 따른다(llm.js가 oma:provider-mode-view로 알린다) — 여기서 직접 바꾸지 않는다.
   // 여기서 "이미 그 모드"를 걸러내지 않는다 — 저장 모드와 LLM 탭 화면이 어긋난 상태(전환 저장이 400으로
@@ -171,14 +171,14 @@ export function init(state) {
     const probe = new CustomEvent("oma:apply-low-vram-preset", { detail: { dryRun: true, changed: 0 } });
     window.dispatchEvent(probe);
     if (probe.detail.changed === 0) {
-      appendLog({ channel: "system", css: "log-info", message: "이미 저사양 설정입니다 (TTS CPU 또는 끄기 · 감정분석 CPU · 음성인식 끄기)" });
+      appendLog({ channel: "system", css: "log-info", message: t("이미 저사양 설정입니다 (TTS CPU 또는 끄기 · 감정분석 CPU · 음성인식 끄기)") });
       return;
     }
-    if (!window.confirm("TTS→CPU, 감정분석→CPU, 음성인식 끄기로 바꿉니다(TTS가 꺼져 있으면 그대로). 설정 적용을 누르면 반영됩니다. 계속할까요?")) return;
+    if (!window.confirm(t("TTS→CPU, 감정분석→CPU, 음성인식 끄기로 바꿉니다(TTS가 꺼져 있으면 그대로). 설정 적용을 누르면 반영됩니다. 계속할까요?"))) return;
     const apply = new CustomEvent("oma:apply-low-vram-preset", { detail: { dryRun: false, changed: 0, prev: {} } });
     window.dispatchEvent(apply);
     mergeLowVramPrev(apply.detail.prev);
-    appendLog({ channel: "system", css: "log-info", message: "저사양 프리셋을 적용했습니다 — 설정 적용을 누르면 반영됩니다" });
+    appendLog({ channel: "system", css: "log-info", message: t("저사양 프리셋을 적용했습니다 — 설정 적용을 누르면 반영됩니다") });
   });
   // 원래대로(스펙 4차 §2-4) — 기억된 직전 값(없으면 GPU 기본값)으로 세 탭 폼을 되돌린다. 저사양과 같은
   // dryRun 선검사 → 확인창 → 실제 디스패치 순서이고, 각 탭은 values에 자기 키가 있고 현재와 다를 때만 센다.
@@ -189,12 +189,12 @@ export function init(state) {
     const probe = new CustomEvent("oma:apply-vram-restore", { detail: { dryRun: true, values, changed: 0 } });
     window.dispatchEvent(probe);
     if (probe.detail.changed === 0) {
-      appendLog({ channel: "system", css: "log-info", message: "이미 원래 설정입니다" });
+      appendLog({ channel: "system", css: "log-info", message: t("이미 원래 설정입니다") });
       return;
     }
-    if (!window.confirm("TTS·감정분석·음성인식을 저사양 이전 설정으로 되돌립니다(기억된 값이 없으면 GPU 기본값). 설정 적용을 누르면 반영됩니다. 계속할까요?")) return;
+    if (!window.confirm(t("TTS·감정분석·음성인식을 저사양 이전 설정으로 되돌립니다(기억된 값이 없으면 GPU 기본값). 설정 적용을 누르면 반영됩니다. 계속할까요?"))) return;
     window.dispatchEvent(new CustomEvent("oma:apply-vram-restore", { detail: { dryRun: false, values, changed: 0 } }));
-    appendLog({ channel: "system", css: "log-info", message: "원래 설정으로 되돌렸습니다 — 설정 적용을 누르면 반영됩니다" });
+    appendLog({ channel: "system", css: "log-info", message: t("원래 설정으로 되돌렸습니다 — 설정 적용을 누르면 반영됩니다") });
     clearLowVramPrev();
   });
   document.getElementById("mon-sys-clear").addEventListener("click", () => clearPane("log-system"));
@@ -231,7 +231,7 @@ async function callServerApi(path, label) {
   try {
     await api.post(path);
   } catch (err) {
-    appendLog({ channel: "system", css: "log-error", message: `[${label} 실패] ${err.message}` });
+    appendLog({ channel: "system", css: "log-error", message: t("[{0} 실패] {1}", label, tErr(err)) });
   }
 }
 
@@ -239,7 +239,7 @@ function applyStatus(s) {
   running = s.running;
   const spec = BTN_MAP[s.overall] || BTN_MAP["stopped"];
   const btn = document.getElementById("mon-startstop");
-  btn.textContent = spec.label;
+  btn.textContent = t(spec.label);
   btn.disabled = !spec.startEnabled;
   document.getElementById("mon-restart").disabled = !spec.restartEnabled;
   for (const [key, id] of [["in","st-in"],["out","st-out"],["llm","st-llm"],
@@ -276,12 +276,12 @@ function applyStatus(s) {
   const b = s.llm_backend;
   // API 모드는 error여도 라벨을 보인다 — 사유(키 없음·인증 실패·도달 불가)가 곧 힌트다
   if (b && b.active === "api") {
-    lb.textContent = b.label + (b.reason && s.llm === "error" ? ` · ${b.reason}` : "");
+    lb.textContent = b.label + (b.reason && s.llm === "error" ? ` · ${tMsg(b, "reason")}` : "");
     return;
   }
-  const showReason = Boolean(b && b.reason && b.reason.startsWith("CUDA 실패로 폴백"));
+  const showReason = Boolean(b && b.reason && b.reason.startsWith("CUDA 실패로 폴백")); // loc-ignore — 서버 원문 비교
   lb.textContent = (b && b.active && s.llm !== "stopped" && s.llm !== "error")
-    ? `${b.label}${showReason ? " · " + b.reason : ""}`
+    ? `${b.label}${showReason ? " · " + tMsg(b, "reason") : ""}`
     : "";
 }
 
@@ -298,7 +298,7 @@ function renderModeToggle() {
     btn.classList.toggle("pending", active && formMode !== savedMode);
     btn.dataset.pendingLabel = t(" (미적용)");   // style.css .seg button.pending::after가 attr()로 읽는다
     btn.title = (active && formMode !== savedMode)
-      ? "아직 저장되지 않은 선택입니다 — 설정 적용을 누르면 반영됩니다" : "";
+      ? t("아직 저장되지 않은 선택입니다 — 설정 적용을 누르면 반영됩니다") : "";
   }
 }
 
@@ -339,7 +339,7 @@ function buildGpuRows(body, list, error) {
     // GPU가 없는 것과 Vulkan 조회가 실패한 것을 사유로 구분해 보여준다
     const msg = document.createElement("div");
     msg.className = "muted";
-    msg.textContent = error ? `GPU 감지 실패 — ${error}` : "GPU 감지 실패";
+    msg.textContent = error ? t("GPU 감지 실패 — {0}", error) : t("GPU 감지 실패");
     body.appendChild(msg);
     return;
   }
@@ -370,15 +370,16 @@ function buildGpuRows(body, list, error) {
 // ── API 사용량 카드 ─────────────────────────────────────────────────────────
 // GET /api/usage?range=today|month — (프리셋, 모델, 용도)별 행을 모델 행(합계) 아래 용도별 행(접힘)으로 그린다.
 // 모델명·프리셋은 서버 값이라 전부 createElement/textContent로만 넣는다(HTML 주입 차단).
-const GUARD_REASONS = { hourly_limit: "시간당 호출 상한", daily_budget: "오늘 토큰 예산 소진" };
+// 사유·용도 라벨은 원문(모듈 최상위 상수는 표 로드 전에 평가된다) — 쓰는 곳에서 t()
+const GUARD_REASONS = { hourly_limit: "시간당 호출 상한", daily_budget: "오늘 토큰 예산 소진" }; // loc-key
 // 용도(Core/ai/providers/base.py PURPOSE_*) 한글 라벨 — 모르는 값은 원문
 const PURPOSE_LABELS = {
-  chat: "채팅", jarvis: "자비스", observe: "관찰", observe_speak: "관찰 발화", observe_lookup: "관찰 lookup",
-  notification: "알림", memory: "기억 추출",
+  chat: "채팅", jarvis: "자비스", observe: "관찰", observe_speak: "관찰 발화", observe_lookup: "관찰 lookup", // loc-key
+  notification: "알림", memory: "기억 추출", // loc-key
 };
 
 function fmtInt(n) { return Number(n || 0).toLocaleString("ko-KR"); }
-function fmtUsd(v) { return (v === null || v === undefined) ? "단가 미설정" : `$${Number(v).toFixed(4)}`; }
+function fmtUsd(v) { return (v === null || v === undefined) ? t("단가 미설정") : `$${Number(v).toFixed(4)}`; }
 
 function cell(text, tag = "td") {
   const el = document.createElement(tag);
@@ -415,7 +416,7 @@ async function refreshUsage() {
     data = await api.get(`/api/usage?range=${usageRange}`);
   } catch (err) {
     if (seq !== usageSeq) return;
-    guard.textContent = `사용량 조회 실패: ${err.detail || err.message}`;
+    guard.textContent = t("사용량 조회 실패: {0}", tErr(err));
     return;
   }
   if (seq !== usageSeq) return;    // 더 새 요청이 나갔다 — 늦게 온 응답은 버린다
@@ -427,7 +428,7 @@ function renderUsageRows(body, rows, totals, cost) {
   body.replaceChildren();
   if (!rows.length) {
     const tr = document.createElement("tr");
-    const td = cell("기록 없음");
+    const td = cell(t("기록 없음"));
     td.colSpan = 6;
     td.className = "muted";
     tr.appendChild(td);
@@ -445,25 +446,25 @@ function renderUsageRows(body, rows, totals, cost) {
     const { sums, usd } = sumRows(group);
     const modelRow = usageRow("mon-usage-model", `${group[0].model} (${group[0].preset})`, sums, usd);
     modelRow.style.cursor = "pointer";
-    modelRow.title = "클릭하면 용도별로 펼칩니다";
+    modelRow.title = t("클릭하면 용도별로 펼칩니다");
     const detail = group.map((r) => {
-      const tr = usageRow("mon-usage-purpose", PURPOSE_LABELS[r.purpose] || r.purpose, r, r.estimated_usd);
+      const tr = usageRow("mon-usage-purpose", PURPOSE_LABELS[r.purpose] ? t(PURPOSE_LABELS[r.purpose]) : r.purpose, r, r.estimated_usd);
       tr.hidden = true;
       return tr;
     });
     modelRow.addEventListener("click", () => { for (const tr of detail) tr.hidden = !tr.hidden; });
     body.append(modelRow, ...detail);
   }
-  body.appendChild(usageRow("mon-usage-total", "총합", totals, cost.estimated_usd));
+  body.appendChild(usageRow("mon-usage-total", t("총합"), totals, cost.estimated_usd));
 }
 
 // observe_guard: null = 메인 서버 꺼짐·/hb/state 미응답(기동 중)·로컬 모드, paused면 사유, 아니면 시간당·오늘 사용량
 function guardText(g) {
-  if (!g) return "관찰 가드: 서버 꺼짐 또는 준비 중";
-  if (g.paused) return `⏸️ 관찰 정지 — ${GUARD_REASONS[g.reason] || g.reason || ""}`;
+  if (!g) return t("관찰 가드: 서버 꺼짐 또는 준비 중");
+  if (g.paused) return t("⏸️ 관찰 정지 — {0}", GUARD_REASONS[g.reason] ? t(GUARD_REASONS[g.reason]) : (g.reason || ""));
   const limit = g.limit_per_hour ? String(g.limit_per_hour) : "∞";
   const budget = g.budget ? fmtInt(g.budget) : "∞";
-  return `관찰 정상 · 최근 1시간 ${g.calls_last_hour || 0}/${limit}회 · 오늘 ${fmtInt(g.used_today)}/${budget} 토큰`;
+  return t("관찰 정상 · 최근 1시간 {0}/{1}회 · 오늘 {2}/{3} 토큰", g.calls_last_hour || 0, limit, fmtInt(g.used_today), budget);
 }
 
 // 다른 탭도 사용자 안내를 같은 System 로그창에 남길 수 있도록 내보낸다

@@ -443,7 +443,7 @@ def test_phase4_low_vram_preset_contracts():
     assert 'id="mon-low-vram"' in mon and '"oma:apply-low-vram-preset"' in mon
     assert "이미 저사양 설정입니다 (TTS CPU 또는 끄기 · 감정분석 CPU · 음성인식 끄기)" in mon
     assert "TTS→CPU, 감정분석→CPU, 음성인식 끄기로 바꿉니다(TTS가 꺼져 있으면 그대로)" in mon
-    assert 'title="TTS를 CPU로(꺼져 있으면 그대로), 감정분석을 CPU로, 음성인식을 끕니다.' in mon
+    assert 'title="${t("TTS를 CPU로(꺼져 있으면 그대로), 감정분석을 CPU로, 음성인식을 끕니다.' in mon
     # 버튼 핸들러 본문만 잘라 본다 — 핸들러 등록부터 바로 다음 등록(mon-vram-restore, §2-4)까지
     start = mon.index('getElementById("mon-low-vram")')
     handler = mon[start:mon.index('getElementById("mon-vram-restore")', start)]
@@ -477,7 +477,7 @@ def test_low_vram_restore_contracts():
     span_start = mon.index('<span id="mon-vram-presets"')
     span = mon[span_start:mon.index("</span>", span_start)]
     assert 'id="mon-low-vram"' in span and 'id="mon-vram-restore"' in span, "두 버튼은 묶음 안에서 hidden을 함께 받는다"
-    assert 'title="저사양을 누르기 전 설정으로 되돌립니다(기억된 값이 없으면 TTS GPU·감정분석 GPU·음성인식 켜기). 설정 적용을 눌러야 반영됩니다."' in mon
+    assert 'title="${t("저사양을 누르기 전 설정으로 되돌립니다(기억된 값이 없으면 TTS GPU·감정분석 GPU·음성인식 켜기). 설정 적용을 눌러야 반영됩니다.")}"' in mon
     assert 'presets.hidden = formMode !== "api"' in mon, "표시 조건은 폼 모드(provider-mode-view)를 따른다"
     render_start = mon.index("function renderModeToggle()")
     render = mon[render_start:mon.index("\n}\n", render_start)]
