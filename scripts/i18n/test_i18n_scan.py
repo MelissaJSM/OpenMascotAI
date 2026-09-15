@@ -50,6 +50,36 @@ def test_unity_texts_decode_escapes_and_folding():
     ]
 
 
+def test_unity_texts_prefab_instance_overrides():
+    src = (
+        '    - target: {fileID: 123, guid: abc, type: 3}\n'
+        '      propertyPath: m_text\n'
+        '      value: "\\uD3EC\\uD2B8 \\uBC88\\uD638 \\uC785\\uB825"\n'
+        '      objectReference: {fileID: 0}\n'
+        '    - target: {fileID: 124, guid: abc, type: 3}\n'
+        '      propertyPath: m_fontSize\n'
+        '      value: 18\n'
+        '      objectReference: {fileID: 0}\n'
+        '    - target: {fileID: 125, guid: abc, type: 3}\n'
+        '      propertyPath: m_Text\n'
+        '      value: "\\uC124\\uC815\\uC744 \\uCC98\\uC74C\n'
+        '        \\uC0C1\\uD0DC\\uB85C"\n'
+        '      objectReference: {fileID: 0}\n'
+        '    - target: {fileID: 126, guid: abc, type: 3}\n'
+        '      propertyPath: m_Options.m_Options.Array.data[2].m_Text\n'
+        '      value: "\\uC808\\uBC18"\n'
+        '    - target: {fileID: 127, guid: abc, type: 3}\n'
+        "      propertyPath: m_Options.m_Options.Array.data[10].m_Text\n"
+        "      value: 'it''s'\n"
+        '    - target: {fileID: 128, guid: abc, type: 3}\n'
+        '      propertyPath: m_Options.m_Options.Array.data[0].m_Text\n'
+        '      value: Low\n'
+    )
+    assert s.scan_unity_texts(src) == [
+        (3, "포트 번호 입력"), (11, "설정을 처음 상태로"), (16, "절반"), (19, "it's"), (22, "Low"),
+    ]
+
+
 def test_html_texts_nodes_and_attributes_skip_script():
     src = ('<title>관리 패널</title><button title="이번 세션 동안 숨김">✕</button>\n'
            '<span>새 버전 <b></b></span><script>const x = "무시";</script><p>English</p>')
@@ -80,6 +110,36 @@ def test_cs_exempt_logs_attributes_exceptions():
            'throw new InvalidOperationException($"{x} 누락");\n'
            'UnityEngine.Debug.Log(Foo("안쪽"));')
     assert r.violations == [] and r.keys == set()
+
+
+def test_cs_attribute_names_exempt_only_as_attributes():
+    r = cs('Header("모드");\n'
+           'card.Tooltip("툴팁");\n'
+           '[Tooltip("속성 툴팁")] public int a;\n'
+           '[Header("헤더"), Tooltip("목록 툴팁")] public int b;\n'
+           '[field: Tooltip("대상 지정")] public int C { get; set; }')
+    assert [(f.line, f.detail) for f in r.violations] == [(1, "모드"), (2, "툴팁")]
+
+
+def test_cs_exception_exempt_only_for_constructor():
+    r = cs('throw new InvalidOperationException($"{x} 누락");\n'
+           'Show(CreateException("사용자 메시지"));')
+    assert [(f.line, f.detail) for f in r.violations] == [(2, "사용자 메시지")]
+
+
+def test_cs_format_args_of_loc_are_not_keys():
+    r = cs('a = Loc.F("{0} 실패", "모델"); b = Loc.F("{0} 완료", Loc.T("저장"));\n'
+           'c = Loc.F("{0}/{1} 진행", Foo(1, 2), "뒤 인자"); d = Loc.T(on ? "켜짐" : "꺼짐", ctx: "스위치");')
+    assert r.keys == {s.Key("{0} 실패"), s.Key("{0} 완료"), s.Key("저장"), s.Key("{0}/{1} 진행"),
+                      s.Key("켜짐", "스위치"), s.Key("꺼짐", "스위치")}
+    assert [(f.line, f.detail) for f in r.violations] == [(1, "모델"), (2, "뒤 인자")]
+    assert not r.errors
+
+
+def test_cs_format_arg_interpolation_is_violation_not_error():
+    r = cs('a = Loc.F("{0} 남음", $"{n}개");')
+    assert r.keys == {s.Key("{0} 남음")} and not r.errors
+    assert [f.detail for f in r.violations] == ["{…}개"]
 
 
 def test_cs_markers_key_and_ignore():
@@ -142,6 +202,33 @@ def test_js_interpolated_template_in_t_is_error():
     assert len(js('t(`${n}개`);').errors) == 1
 
 
+def test_js_format_args_of_t_are_not_keys():
+    r = js('a.textContent = t("{0} 실패", "모델");\n'
+           'b.textContent = t("{0} {1} 진행", [x, y].join(","), "뒤 인자");\n'
+           'c.textContent = t("열기", { ctx: "폴더" });')
+    assert r.keys == {s.Key("{0} 실패"), s.Key("{0} {1} 진행"), s.Key("열기", "폴더")}
+    assert [(f.line, f.detail) for f in r.violations] == [(1, "모델"), (2, "뒤 인자")]
+    assert not r.errors
+
+
+def test_js_division_after_increment_is_not_regex():
+    r = js('x = a++ / 2; el.textContent = "나눗셈 뒤";\ny = b-- / 2; el.title = "감소 뒤";')
+    assert [f.detail for f in r.violations] == ["나눗셈 뒤", "감소 뒤"]
+
+
+# ── CSS ─────────────────────────────────────────────────────────────────────
+def test_css_content_strings_are_violations():
+    src = ('.dirty::after { content: " (미적용)"; }\n'
+           '/* 주석 "무시" */ .a::before { content: \'\\BBF8\\C801\\C6A9\'; }\n'
+           '.b::after { content: "영어 only"; } /* loc-ignore */\n'
+           '.c { font-family: "Segoe UI"; }\n'
+           '.d::after { content: "이스케이프 \\"따옴표\\""; }')
+    r = s.scan_css("style.css", src)
+    assert [(f.line, f.detail) for f in r.violations] == [
+        (1, " (미적용)"), (2, "미적용"), (5, '이스케이프 "따옴표"')]
+    assert not r.keys and not r.errors
+
+
 # ── Python ──────────────────────────────────────────────────────────────────
 def test_py_ui_helpers_keys_and_errors():
     src = ('from Core.runtime.ui_text import ui_str, ui_fields\n'
@@ -169,6 +256,28 @@ def test_py_violations_skip_logs_docstrings_markers():
     r = s.scan_python("p.py", src, check_violations=True)
     assert r.keys == {s.Key("오류 발생")}
     assert [(f.line, f.detail) for f in r.violations] == [(12, "DB 파일을 열 수 없습니다: {…}")]
+
+
+def test_py_only_phrase_arg_of_ui_helpers_is_wrapped():
+    src = ('A = ui_str("상태: 대기")\n'
+           'self.report(**ui_fields("status_text", "{0} 실패", "모델"))\n'
+           'B = ui_str("{0} 남음", f"{n}개")\n')
+    r = s.scan_python("p.py", src, check_violations=True)
+    assert r.keys == {s.Key("상태: 대기"), s.Key("{0} 실패"), s.Key("{0} 남음")}
+    assert sorted((f.line, f.detail) for f in r.violations) == [(2, "모델"), (3, "{…}개")]
+    assert not r.errors
+
+
+def test_server_checks_violations_scope():
+    assert s.server_checks_violations("OpenMascotAI_Server/Core/manager/downloads.py")
+    assert s.server_checks_violations("OpenMascotAI_Server/Core/manager/routes/system.py")
+    assert s.server_checks_violations("OpenMascotAI_Server/Core/manager/update/service.py")
+    assert s.server_checks_violations("OpenMascotAI_Server/Core/runtime/essential_check.py")
+    assert s.server_checks_violations("OpenMascotAI_Server/Core/ai/providers/openai_compat.py")
+    assert s.server_checks_violations("OpenMascotAI_Server/Core/hardware/gpu_roles.py")
+    assert not s.server_checks_violations("OpenMascotAI_Server/Core/ai/llm_prompts.py")
+    assert not s.server_checks_violations("OpenMascotAI_Server/Core/managers.py")
+    assert not s.server_checks_violations("OpenMascotAI_Server/openmascotai.py")
 
 
 # ── 평가 ────────────────────────────────────────────────────────────────────

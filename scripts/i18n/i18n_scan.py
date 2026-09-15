@@ -103,6 +103,8 @@ def save_table(path: str, table: dict[Key, str]) -> None:
 
 # ── Unity 씬·프리팹 ─────────────────────────────────────────────────────────
 _UNITY_TEXT = re.compile(r"^\s*(?:-\s+)?m_[tT]ext:[ \t]?(.*)$")
+_UNITY_OVERRIDE_PATH = re.compile(r"^\s*propertyPath:\s*(?:m_[tT]ext|m_Options\.m_Options\.Array\.data\[\d+\]\.m_Text)\s*$")
+_UNITY_OVERRIDE_VALUE = re.compile(r"^\s*value:[ \t]?(.*)$")
 _YAML_ESC = {"0": "\0", "a": "\a", "b": "\b", "t": "\t", "\t": "\t", "n": "\n", "v": "\v", "f": "\f",
              "r": "\r", "e": "\x1b", " ": " ", '"': '"', "/": "/", "\\": "\\", "N": "\x85", "_": "\xa0"}
 
@@ -155,33 +157,41 @@ def _yaml_unescape(s: str) -> str:
     return "".join(out).encode("utf-16", "surrogatepass").decode("utf-16")
 
 
+def _yaml_scalar(lines: list[str], i: int, rest: str) -> tuple[str, int]:
+    """lines[i]의 'key: ' 뒤 rest부터 스칼라 하나를 디코드 → (값, 값이 끝난 줄 번호). 큰따옴표는 여러 줄·접기·이스케이프."""
+    if rest.startswith('"'):
+        buf = rest[1:]
+        while True:
+            end = next((k for k in range(len(buf)) if buf[k] == '"' and not _odd_backslashes_before(buf, k)), -1)
+            if end >= 0:
+                buf = buf[:end]
+                break
+            if i + 1 >= len(lines):
+                break
+            i += 1
+            buf += "\n" + lines[i]
+        return _yaml_unescape(_yaml_fold(buf)), i
+    if rest.startswith("'"):
+        return (rest[1:-1].replace("''", "'") if len(rest) > 1 and rest.endswith("'") else rest[1:]), i
+    return rest.strip(), i
+
+
 def scan_unity_texts(src: str) -> list[tuple[int, str]]:
-    """씬·프리팹 YAML의 m_text(TMP)·m_Text(드롭다운 옵션·uGUI) 값 → [(줄, 디코드한 값)]."""
+    """씬·프리팹 YAML의 m_text(TMP)·m_Text(드롭다운 옵션·uGUI) 값 → [(줄, 디코드한 값)].
+    프리팹 인스턴스 오버라이드(m_Modifications의 propertyPath: m_text … value: …)도 같은 규칙으로 읽는다."""
     lines = src.split("\n")
     found = []
     i = 0
     while i < len(lines):
         m = _UNITY_TEXT.match(lines[i])
+        if not m and _UNITY_OVERRIDE_PATH.match(lines[i]) and i + 1 < len(lines):
+            i += 1
+            m = _UNITY_OVERRIDE_VALUE.match(lines[i])
         if not m:
             i += 1
             continue
-        start, rest = i, m.group(1)
-        if rest.startswith('"'):
-            buf = rest[1:]
-            while True:
-                end = next((k for k in range(len(buf)) if buf[k] == '"' and not _odd_backslashes_before(buf, k)), -1)
-                if end >= 0:
-                    buf = buf[:end]
-                    break
-                i += 1
-                if i >= len(lines):
-                    break
-                buf += "\n" + lines[i]
-            value = _yaml_unescape(_yaml_fold(buf))
-        elif rest.startswith("'"):
-            value = rest[1:-1].replace("''", "'") if len(rest) > 1 and rest.endswith("'") else rest[1:]
-        else:
-            value = rest.strip()
+        start = i
+        value, i = _yaml_scalar(lines, i, m.group(1))
         found.append((start + 1, value))
         i += 1
     return found
@@ -381,12 +391,19 @@ class _CsScanner(_Scanner):
 
 
 # ── 호출 문맥 판정 ───────────────────────────────────────────────────────────
-_CALL_NAME = re.compile(r"(?:\bnew\s+)?([A-Za-z_$][\w.$]*)\s*(?:<[^<>()]*>)?\s*$")
+_CALL_NAME = re.compile(r"(\bnew\s+)?([A-Za-z_$][\w.$]*)\s*(?:<[^<>()]*>)?\s*$")
 _CTX_BEFORE = re.compile(r"\bctx\s*:\s*$")
 
 
+@dataclass(frozen=True)
+class Call:
+    name: str        # 호출 이름. 생성자 호출이면 "new Foo"
+    open_idx: int    # 여는 괄호 위치
+    name_start: int  # 이름(new 포함) 시작 위치 — 속성 괄호 판정용
+
+
 def _enclosing_calls(code: str, pos: int, block_is_boundary: bool):
-    """pos를 감싸는 호출을 안쪽부터 (이름, 여는 괄호 위치)로 낸다. 문장 경계(;, C#은 { }도)에서 멈춘다."""
+    """pos를 감싸는 호출을 안쪽부터 Call로 낸다. 문장 경계(;, C#은 { }도)에서 멈춘다."""
     depth = 0
     i = pos - 1
     while i >= 0:
@@ -400,13 +417,71 @@ def _enclosing_calls(code: str, pos: int, block_is_boundary: bool):
                 if c == "{" and block_is_boundary:
                     return
                 if c == "(":
-                    m = _CALL_NAME.search(code[max(0, i - 200):i])
-                    yield (m.group(1) if m else ""), i
+                    base = max(0, i - 200)
+                    m = _CALL_NAME.search(code[base:i])
+                    if m:
+                        yield Call(("new " if m.group(1) else "") + m.group(2), i, base + m.start())
+                    else:
+                        yield Call("", i, i)
             else:
                 depth -= 1
         elif c == ";" and depth == 0:
             return
         i -= 1
+
+
+def _unmatched_opener(code: str, pos: int) -> str:
+    """pos 앞에서 닫히지 않은 가장 가까운 여는 괄호 문자(없거나 ; 를 먼저 만나면 "")."""
+    depth = 0
+    k = pos - 1
+    while k >= 0:
+        c = code[k]
+        if c in ")]}":
+            depth += 1
+        elif c in "([{":
+            if depth == 0:
+                return c
+            depth -= 1
+        elif c == ";" and depth == 0:
+            return ""
+        k -= 1
+    return ""
+
+
+def _in_first_arg(code: str, open_idx: int, pos: int) -> bool:
+    """호출 여는 괄호와 pos 사이에 최상위 쉼표가 없으면 첫 인자다(중첩 괄호 속 쉼표는 무시)."""
+    depth = 0
+    for k in range(open_idx + 1, pos):
+        c = code[k]
+        if c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth -= 1
+        elif c == "," and depth == 0:
+            return False
+    return True
+
+
+_CS_ATTR_TARGET = re.compile(r"\b(?:assembly|module|field|event|method|param|property|return|type)\s*:\s*$")
+
+
+def _is_cs_attribute(code: str, name_start: int) -> bool:
+    """이름이 속성 괄호 바로 안인지 — [Tooltip(…)], [field: Tooltip(…)], [Header(…), Tooltip(…)]."""
+    k = name_start - 1
+    while k >= 0 and code[k] in " \t\r\n":
+        k -= 1
+    if k >= 0 and code[k] == ":":
+        m = _CS_ATTR_TARGET.search(code[max(0, k - 20):k + 1])
+        if not m:
+            return False
+        k -= len(m.group(0))
+        while k >= 0 and code[k] in " \t\r\n":
+            k -= 1
+    if k < 0:
+        return False
+    if code[k] == "[":
+        return True
+    return code[k] == "," and _unmatched_opener(code, k) == "["
 
 
 def _matching_close(code: str, open_idx: int) -> int:
@@ -435,10 +510,8 @@ def _ctx_of_call(toks: Tokens, open_idx: int) -> str:
 
 
 def _loc_arg_key(path: str, toks: Tokens, lit: Lit, open_idx: int, fn: str, out: FileScan) -> Key | None:
-    """번역 함수의 직접 인자 리터럴 → 키. 문맥 리터럴이면 None, 보간·연결이면 오류 기록 후 None."""
+    """번역 함수의 첫 인자 리터럴 → 키. 보간·연결이면 오류 기록 후 None."""
     before = toks.code[max(0, lit.start - 40):lit.start]
-    if _CTX_BEFORE.search(before):
-        return None
     if lit.interpolated:
         out.errors.append(Finding(path, lit.line, f"{fn} 인자에 보간 문자열 — {{0}} 자리표시자로: {_snippet(lit.value)}"))
         return None
@@ -448,8 +521,8 @@ def _loc_arg_key(path: str, toks: Tokens, lit: Lit, open_idx: int, fn: str, out:
     return Key(lit.value, _ctx_of_call(toks, open_idx))
 
 
-def _classify(path: str, toks: Tokens, loc_fns: tuple[str, ...], exempt: re.Pattern,
-              block_is_boundary: bool) -> FileScan:
+def _classify(path: str, toks: Tokens, loc_fns: tuple[str, ...], exempt, block_is_boundary: bool) -> FileScan:
+    """exempt(code, Call) -> bool: 감싸는 호출 중 하나라도 참이면 위반에서 뺀다(로그·속성·예외 등)."""
     out = FileScan()
     for lit in toks.lits:
         comment = toks.comments.get(lit.line, "")
@@ -463,24 +536,35 @@ def _classify(path: str, toks: Tokens, loc_fns: tuple[str, ...], exempt: re.Patt
                 out.keys.add(Key(lit.value))
             continue
         calls = list(_enclosing_calls(toks.code, lit.start, block_is_boundary))
-        fn = next((f for f in loc_fns if calls and _name_is(calls[0][0], f)), None)
+        fn = next((f for f in loc_fns if calls and _name_is(calls[0].name, f)), None)
         if fn:
-            key = _loc_arg_key(path, toks, lit, calls[0][1], fn, out)
-            if key is not None and hangul:
-                out.keys.add(key)
-            continue
-        if not hangul or any(exempt.search(name) for name, _ in calls):
+            if _CTX_BEFORE.search(toks.code[max(0, lit.start - 40):lit.start]):
+                continue                 # 문맥 리터럴 — 키가 아니다
+            if _in_first_arg(toks.code, calls[0].open_idx, lit.start):
+                key = _loc_arg_key(path, toks, lit, calls[0].open_idx, fn, out)
+                if key is not None and hangul:
+                    out.keys.add(key)
+                continue
+            # 서식 인자({0} 자리에 들어가는 값)는 그대로 보인다 — 아래 일반 판정으로
+        if not hangul or any(exempt(toks.code, call) for call in calls):
             continue
         out.violations.append(Finding(path, lit.line, _snippet(lit.value)))
     return out
 
 
-_CS_EXEMPT = re.compile(r"(?:^|\.)(?:DebugLog\.\w+|Debug\.\w+|Console\.\w+|PerfProbe\.\w+|Tooltip|Header|MenuItem|"
-                        r"ContextMenu|InspectorName|Obsolete|\w*Exception)$")
+_CS_EXEMPT_CALL = re.compile(r"(?:^|\.)(?:DebugLog|Debug|Console|PerfProbe)\.\w+$")
+_CS_EXEMPT_ATTR = re.compile(r"(?:^|\.)(?:Tooltip|Header|MenuItem|ContextMenu|InspectorName|Obsolete)$")
+_CS_EXEMPT_NEW = re.compile(r"^new\s+[\w.]*Exception$")
+
+
+def _cs_exempt(code: str, call: Call) -> bool:
+    if _CS_EXEMPT_CALL.search(call.name) or _CS_EXEMPT_NEW.match(call.name):
+        return True
+    return bool(_CS_EXEMPT_ATTR.search(call.name)) and _is_cs_attribute(code, call.name_start)
 
 
 def scan_cs(path: str, src: str) -> FileScan:
-    return _classify(path, _CsScanner(src).tokens(), ("Loc.T", "Loc.F"), _CS_EXEMPT, block_is_boundary=True)
+    return _classify(path, _CsScanner(src).tokens(), ("Loc.T", "Loc.F"), _cs_exempt, block_is_boundary=True)
 
 
 _JS_ESC = {"n": "\n", "t": "\t", "r": "\r", "b": "\b", "f": "\f", "v": "\v", "0": "\0",
@@ -511,6 +595,8 @@ class _JsScanner(_Scanner):
         k = i - 1
         while k >= 0 and self.code[k] in " \t\r\n":
             k -= 1
+        if k >= 1 and self.code[k] in "+-" and self.code[k - 1] == self.code[k]:
+            return False                 # a++ / 2 — 후위 증감 뒤는 나눗셈
         if k < 0 or self.code[k] in self._REGEX_PREV:
             return True
         m = re.search(r"([A-Za-z_$][\w$]*)$", "".join(self.code[max(0, k - 10):k + 1]))
@@ -619,7 +705,60 @@ _JS_EXEMPT = re.compile(r"^console\.\w+$")
 
 
 def scan_js(path: str, src: str) -> FileScan:
-    return _classify(path, _JsScanner(src).tokens(), ("t",), _JS_EXEMPT, block_is_boundary=False)
+    return _classify(path, _JsScanner(src).tokens(), ("t",), lambda code, call: bool(_JS_EXEMPT.match(call.name)),
+                     block_is_boundary=False)
+
+
+# ── CSS ─────────────────────────────────────────────────────────────────────
+def _css_escape(src: str, i: int, out: list[str]) -> int:
+    """src[i] == '\\' — CSS 이스케이프(16진 1~6자리 + 공백 하나, 줄 이음, 그 밖의 문자 그대로)."""
+    j = i + 1
+    while j < len(src) and j < i + 7 and src[j] in "0123456789abcdefABCDEF":
+        j += 1
+    if j > i + 1:
+        out.append(chr(min(int(src[i + 1:j], 16), 0x10FFFF)))
+        if j < len(src) and src[j] in " \t\n":
+            j += 1
+        return j
+    if j < len(src) and src[j] == "\n":
+        return j + 1
+    if j < len(src):
+        out.append(src[j])
+    return j + 1
+
+
+def scan_css(path: str, src: str) -> FileScan:
+    """따옴표 문자열(content: 등)의 한국어 → 위반. 같은 줄 주석에 loc-ignore가 있으면 제외. 번역 함수가 없어 키는 없다."""
+    out = FileScan()
+    lines = _LineIndex(src)
+    comments: dict[int, str] = {}
+    strings: list[tuple[int, str]] = []
+    i, n = 0, len(src)
+    while i < n:
+        c = src[i]
+        if c == "/" and src[i + 1:i + 2] == "*":
+            j = src.find("*/", i + 2)
+            j = n if j < 0 else j + 2
+            for ln in range(lines.line(i), lines.line(max(i, j - 1)) + 1):
+                comments[ln] = comments.get(ln, "") + src[i:j]
+            i = j
+        elif c in "'\"":
+            start, buf = i, []
+            i += 1
+            while i < n and src[i] != c and src[i] != "\n":
+                if src[i] == "\\" and i + 1 < n:
+                    i = _css_escape(src, i, buf)
+                    continue
+                buf.append(src[i])
+                i += 1
+            strings.append((lines.line(start), "".join(buf)))
+            i += 1
+        else:
+            i += 1
+    for ln, value in strings:
+        if has_hangul(value) and "loc-ignore" not in comments.get(ln, ""):
+            out.violations.append(Finding(path, ln, _snippet(value)))
+    return out
 
 
 # ── Python(서버) ─────────────────────────────────────────────────────────────
@@ -647,12 +786,25 @@ def _py_comments(src: str) -> dict[int, str]:
     return out
 
 
+_PY_UI_HELPERS = {"ui_str": 0, "ui_fields": 1}     # 도우미 이름 → 문구 인자 위치
+
+
+def _py_wrapped(node: ast.AST, parents: dict) -> bool:
+    """node가 ui_str·ui_fields의 문구 인자 그 자체인지 — 나머지 인자(서식 값 등)는 감싼 것이 아니다."""
+    parent = parents.get(node)
+    if not isinstance(parent, ast.Call):
+        return False
+    idx = _PY_UI_HELPERS.get(_py_call_name(parent.func).split(".")[-1])
+    return idx is not None and len(parent.args) > idx and parent.args[idx] is node
+
+
 def _py_exempt(node: ast.AST, parents: dict) -> bool:
+    """print·로거 호출 안의 문자열 → 화면에 보이지 않는다."""
     cur = parents.get(node)
     while cur is not None:
         if isinstance(cur, ast.Call):
             parts = _py_call_name(cur.func).split(".")
-            if parts == ["print"] or any(p in _PY_LOG_NAMES for p in parts[:-1]) or parts[-1] in ("ui_str", "ui_fields"):
+            if parts == ["print"] or any(p in _PY_LOG_NAMES for p in parts[:-1]):
                 return True
         cur = parents.get(cur)
     return False
@@ -670,7 +822,7 @@ def scan_python(path: str, src: str, check_violations: bool) -> FileScan:
         if not isinstance(node, ast.Call):
             continue
         name = _py_call_name(node.func).split(".")[-1]
-        idx = {"ui_str": 0, "ui_fields": 1}.get(name)
+        idx = _PY_UI_HELPERS.get(name)
         if idx is None:
             continue
         arg = node.args[idx] if len(node.args) > idx else None
@@ -701,7 +853,7 @@ def scan_python(path: str, src: str, check_violations: bool) -> FileScan:
             else:
                 out.errors.append(Finding(path, node.lineno, f"loc-key 줄의 f-string: {_snippet(text)}"))
             continue
-        if _py_exempt(node, parents):
+        if _py_wrapped(node, parents) or _py_exempt(node, parents):
             continue
         out.violations.append(Finding(path, node.lineno, _snippet(text)))
     return out
@@ -713,18 +865,21 @@ CS_EXCLUDE_DIRS = {"Editor", "ThirdParty"}
 UNITY_DIRS = ((os.path.join(CLIENT_ASSETS, "Scenes"), ".unity"), (os.path.join(CLIENT_ASSETS, "Prefabs"), ".prefab"))
 WEB_JS_ROOT = os.path.join(SERVER_DIR, "Ui", "web", "js")
 WEB_HTML = os.path.join(SERVER_DIR, "Ui", "web", "index.html")
+WEB_CSS_ROOT = os.path.join(SERVER_DIR, "Ui", "web", "css")
 SERVER_PY_ROOTS = (os.path.join(SERVER_DIR, "Core"), os.path.join(SERVER_DIR, "openmascotai.py"))
-# 화면에 그대로 보이는 문자열을 만드는 서버 파일 — 위반 검사 대상(스펙 §6-4). 목록 밖 파일은 ui_str·ui_fields만 추출.
-SERVER_UI_FILES = {
-    "OpenMascotAI_Server/Core/manager/download_jobs.py",
-    "OpenMascotAI_Server/Core/manager/db_service.py",
-    "OpenMascotAI_Server/Core/manager/routes/llm_api.py",
-    "OpenMascotAI_Server/Core/ai/providers/openai_compat.py",
+# 화면에 그대로 보이는 문자열을 만드는 서버 파일 — 위반 검사 대상(스펙 §6-4). 범위 밖 파일은 ui_str·ui_fields만 추출.
+# Core/manager/ 아래 전부(웹 관리 패널·상태 보고) + 그 밖에서 화면 문구를 만드는 파일.
+SERVER_UI_DIR = "OpenMascotAI_Server/Core/manager/"
+SERVER_UI_EXTRA_FILES = frozenset({
     "OpenMascotAI_Server/Core/runtime/essential_check.py",
-    "OpenMascotAI_Server/Core/manager/config_service.py",
-    "OpenMascotAI_Server/Core/manager/supervisor.py",
+    "OpenMascotAI_Server/Core/ai/providers/openai_compat.py",
     "OpenMascotAI_Server/Core/hardware/gpu_roles.py",
-}
+})
+
+
+def server_checks_violations(rel_path: str) -> bool:
+    """저장소 기준 상대 경로(/)의 서버 파이썬 파일이 감싸기 위반 검사 대상인지."""
+    return (rel_path.startswith(SERVER_UI_DIR) and rel_path.endswith(".py")) or rel_path in SERVER_UI_EXTRA_FILES
 # 서버 파일 → 키가 들어갈 표(기본 web). GPU 용도 이름은 클라 GPU 카드와 웹 모니터링 양쪽에 보인다.
 SERVER_TABLES = {"OpenMascotAI_Server/Core/hardware/gpu_roles.py": ("client", "web")}
 
@@ -745,7 +900,7 @@ class RepoScan:
     files: dict[str, dict[str, set[Key]]]     # 경로 → 표 → 키
     violations: dict[str, list[Finding]]      # 경로 → 위반
     errors: list[Finding]
-    code_paths: set[str]                      # 위반 검사를 한 파일(cs·js·SERVER_UI_FILES)
+    code_paths: set[str]                      # 위반 검사를 한 파일(cs·js·css·server_checks_violations)
 
 
 def scan_repo() -> RepoScan:
@@ -771,10 +926,12 @@ def scan_repo() -> RepoScan:
     for path in _walk(WEB_JS_ROOT, ".js"):
         add(path, ("web",), scan_js(rel(path), _read(path)), True)
     add(WEB_HTML, ("web",), FileScan(keys={Key(v) for _, v in scan_html_texts(_read(WEB_HTML))}), False)
+    for path in _walk(WEB_CSS_ROOT, ".css"):
+        add(path, ("web",), scan_css(rel(path), _read(path)), True)
     for root in SERVER_PY_ROOTS:
         for path in _walk(root, ".py"):
             p = rel(path)
-            checked = p in SERVER_UI_FILES
+            checked = server_checks_violations(p)
             add(path, SERVER_TABLES.get(p, ("web",)), scan_python(p, _read(path), checked), checked)
     return rs
 
