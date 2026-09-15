@@ -786,7 +786,7 @@ def _py_comments(src: str) -> dict[int, str]:
     return out
 
 
-_PY_UI_HELPERS = {"ui_str": 0, "ui_fields": 1}     # 도우미 이름 → 문구 인자 위치
+_PY_UI_HELPERS = {"ui_str": 0, "ui_fields": 1, "ui_text": 0}     # 도우미 이름 → 문구 인자 위치
 
 
 def _py_wrapped(node: ast.AST, parents: dict) -> bool:
@@ -811,7 +811,7 @@ def _py_exempt(node: ast.AST, parents: dict) -> bool:
 
 
 def scan_python(path: str, src: str, check_violations: bool) -> FileScan:
-    """ui_str·ui_fields 리터럴 → 키. check_violations면 그 밖의 한국어 문자열을 위반으로(로그·print·독스트링 제외)."""
+    """ui_str·ui_fields·ui_text 리터럴 → 키. check_violations면 그 밖의 한국어 문자열을 위반으로(로그·print·독스트링 제외)."""
     out = FileScan()
     tree = ast.parse(src)
     parents: dict[ast.AST, ast.AST] = {}

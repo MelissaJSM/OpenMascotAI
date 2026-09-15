@@ -36,11 +36,20 @@ export function t(ko, ...rest) {
   return rest.length ? format(tpl, rest) : tpl;
 }
 
+// 서버 템플릿 {tpl, args} 하나를 번역한다. args 원소가 다시 {tpl, args}면(서버 ui_text — 사유·예외 문구를 인자로
+// 넘긴 경우) 먼저 그것을 번역해 끼운다. 그 밖의 인자는 값이라 번역하지 않는다.
+export function tMeta(meta) {
+  if (!meta || typeof meta.tpl !== "string") return "";
+  const args = (Array.isArray(meta.args) ? meta.args : [])
+    .map((a) => (a && typeof a === "object" && typeof a.tpl === "string" ? tMeta(a) : a));
+  return t(meta.tpl, ...args);
+}
+
 // 서버 페이로드의 사람용 문구 — <field>_i18n {tpl, args}가 있으면 템플릿으로, 없으면 원문으로 번역(스펙 §6-3).
 export function tMsg(payload, field) {
   if (!payload) return "";
   const meta = payload[`${field}_i18n`];
-  if (meta && typeof meta.tpl === "string") return t(meta.tpl, ...(Array.isArray(meta.args) ? meta.args : []));
+  if (meta && typeof meta.tpl === "string") return tMeta(meta);
   const v = payload[field];
   return typeof v === "string" ? t(v) : (v ?? "");
 }
@@ -48,9 +57,7 @@ export function tMsg(payload, field) {
 // api.js 에러 — detail_i18n(검증 메시지 목록)이 있으면 조각별로, 없으면 detail·message 원문으로 번역.
 export function tErr(err) {
   if (err && Array.isArray(err.detailI18n)) {
-    return err.detailI18n
-      .map((m) => (m && typeof m.tpl === "string" ? t(m.tpl, ...(Array.isArray(m.args) ? m.args : [])) : ""))
-      .join(" / ");
+    return err.detailI18n.map((m) => tMeta(m)).join(" / ");
   }
   return t((err && (err.detail || err.message)) || "");
 }

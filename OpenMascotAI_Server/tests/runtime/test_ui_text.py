@@ -30,3 +30,60 @@ def test_ui_msgs_joins_messages_and_keeps_each_template():
         "detail_i18n": [{"tpl": "참조 음성[{0}]: 파일이 없습니다", "args": ["joy"]},
                         {"tpl": "API 설정: 모델 ID가 비어 있습니다", "args": []}],
     }
+
+
+# ── 인자로 넘기는 번역 문구(ui_text) — 예외 메시지·사유가 다른 문구의 인자·필드 값이 될 때 ─────────
+from Core.runtime.ui_text import UiText, exc_text, ui_text, ui_value  # noqa: E402
+
+
+def test_ui_text_is_str_with_template():
+    v = ui_text("NVIDIA 드라이버 {0} 이상 필요", "580.65")
+    assert isinstance(v, str) and isinstance(v, UiText)
+    assert v == "NVIDIA 드라이버 580.65 이상 필요"
+    assert v.i18n == {"tpl": "NVIDIA 드라이버 {0} 이상 필요", "args": ["580.65"]}
+    assert ui_text("CUDA 미설치").i18n == {"tpl": "CUDA 미설치", "args": []}
+
+
+def test_ui_fields_nests_ui_text_args():
+    reason = ui_text("이번 릴리즈({0})에 {1} 자산이 없습니다", "b100", "cudart")
+    out = ui_fields("status_text", "상태: 최신 버전 확인 실패 — {0}", reason)
+    assert out["status_text"] == "상태: 최신 버전 확인 실패 — 이번 릴리즈(b100)에 cudart 자산이 없습니다"
+    assert out["status_text_i18n"] == {
+        "tpl": "상태: 최신 버전 확인 실패 — {0}",
+        "args": [{"tpl": "이번 릴리즈({0})에 {1} 자산이 없습니다", "args": ["b100", "cudart"]}],
+    }
+
+
+def test_ui_text_nests_ui_text_args():
+    inner = ui_text("GPU UUID 없음")
+    v = ui_text("CUDA 실패로 폴백: {0}", inner)
+    assert v == "CUDA 실패로 폴백: GPU UUID 없음"
+    assert v.i18n == {"tpl": "CUDA 실패로 폴백: {0}", "args": [{"tpl": "GPU UUID 없음", "args": []}]}
+
+
+def test_ui_value_carries_template_of_ui_text_only():
+    assert ui_value("reason", ui_text("{0}개", 3)) == {"reason": "3개", "reason_i18n": {"tpl": "{0}개", "args": ["3"]}}
+    assert ui_value("reason", "평문") == {"reason": "평문", "reason_i18n": None}
+    assert ui_value("reason", None) == {"reason": "", "reason_i18n": None}
+    assert type(ui_value("reason", ui_text("고정"))["reason"]) is str      # JSON에는 평범한 문자열로
+
+
+def test_exc_text_keeps_ui_text_argument():
+    e = RuntimeError(ui_text("릴리즈({0}) 없음", "b1"))
+    assert isinstance(exc_text(e), UiText) and exc_text(e).i18n["args"] == ["b1"]
+    assert exc_text(ValueError("plain")) == "plain" and not isinstance(exc_text(ValueError("plain")), UiText)
+    assert exc_text(KeyError()) == "KeyError"
+
+
+def test_ui_msgs_keeps_nested_args():
+    items = [ui_fields("msg", "{0}: 파일이 없습니다", ui_text("참조 음성[{0}]", "joy"))]
+    assert ui_msgs(items)["detail_i18n"] == [
+        {"tpl": "{0}: 파일이 없습니다", "args": [{"tpl": "참조 음성[{0}]", "args": ["joy"]}]}]
+
+
+def test_ui_text_survives_copy_and_pickle():
+    import copy
+    import pickle
+    v = ui_text("{0}개", 3)
+    for c in (copy.deepcopy(v), pickle.loads(pickle.dumps(v)), copy.deepcopy({"x": [v]})["x"][0]):
+        assert isinstance(c, UiText) and c == "3개" and c.i18n == v.i18n

@@ -582,9 +582,13 @@ def test_i18n_module_contract():
     src = _read("i18n.js")
     for name in ("export function t(", "export function tMsg(", "export function tErr(",
                  "export function localizeDom(", "export async function loadI18n(", "export function language(",
-                 "export function setTable("):
+                 "export function setTable(", "export function tMeta("):
         assert name in src, f"i18n.js에 {name} 없음"
     assert '"/api/ui-language"' in src and '"i18n/en.json"' in src
+    # 서버 ui_text 중첩 인자({tpl, args})는 tMeta가 재귀로 번역하고 tMsg·tErr가 그것을 쓴다(계획 Task 22)
+    tmeta = src[src.index("export function tMeta("):src.index("export function tMsg(")]
+    assert "tMeta(a)" in tmeta
+    assert "return tMeta(meta)" in src and "detailI18n.map((m) => tMeta(m))" in src
 
 
 def test_boot_loads_i18n_before_tabs_render():

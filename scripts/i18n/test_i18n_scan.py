@@ -268,6 +268,15 @@ def test_py_only_phrase_arg_of_ui_helpers_is_wrapped():
     assert not r.errors
 
 
+def test_py_ui_text_is_a_helper():
+    src = ('raise RuntimeError(ui_text("릴리즈({0})에 자산이 없습니다", tag))\n'
+           'r = ui_text(name)\n')
+    r = s.scan_python("p.py", src, check_violations=True)
+    assert r.keys == {s.Key("릴리즈({0})에 자산이 없습니다")}
+    assert not r.violations
+    assert [f.line for f in r.errors] == [2]
+
+
 def test_server_checks_violations_scope():
     assert s.server_checks_violations("OpenMascotAI_Server/Core/manager/downloads.py")
     assert s.server_checks_violations("OpenMascotAI_Server/Core/manager/routes/system.py")

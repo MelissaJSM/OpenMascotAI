@@ -1,8 +1,9 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/runtime/ui_text.py
 # 화면에 그대로 보이는 서버 문자열 표시(스펙 2026-09-15 ui-i18n §6). 서버는 한국어를 보내고 받는 쪽(웹 i18n.js t()·
-# 클라 Loc.T)이 자기 영어 표로 번역한다. scripts/i18n/i18n_scan.py가 ui_str·ui_fields의 문구 리터럴을 번역 키로
+# 클라 Loc.T)이 자기 영어 표로 번역한다. scripts/i18n/i18n_scan.py가 ui_str·ui_fields·ui_text의 문구 리터럴을 번역 키로
 # 모으므로 문구 인자는 반드시 문자열 리터럴이다(f-string 금지 — 값은 {0} 자리표시자 + 인자).
+# ui_text는 사유·예외 메시지처럼 다른 문구의 인자로 넘어가는 문구용 — args에 중첩 {tpl, args}로 실려 웹 tMeta가 번역한다.
 # ──────────────────────────────────────────────────────────────────────────────
 import re
 
@@ -14,18 +15,68 @@ def ui_str(ko: str) -> str:
     return ko
 
 
+class UiText(str):
+    """번역 템플릿을 함께 든 한국어 문장(ui_text가 만든다). 값은 평범한 str과 같다 — 비교·로그·JSON 직렬화가 그대로 된다.
+
+    예외 메시지·사유처럼 다른 문구의 인자(ui_fields·ui_text)나 필드 값(ui_value)으로 넘어가는 문구에 쓴다. 인자로 넘기면
+    받는 쪽이 중첩 번역하도록 args에 {"tpl", "args"}를 싣는다. + 연결·f-string·str()을 거치면 템플릿이 사라진다."""
+    i18n: dict
+
+    def __new__(cls, text: str, i18n: dict | None = None):
+        obj = super().__new__(cls, text)
+        obj.i18n = i18n if i18n is not None else {"tpl": str.__str__(obj), "args": []}
+        return obj
+
+    def __reduce__(self):          # copy·pickle이 템플릿을 잃지 않게
+        return (UiText, (str.__str__(self), self.i18n))
+
+
+def _arg_meta(a):
+    """ui_fields·ui_text 인자 → 와이어 args 원소. UiText는 중첩 {"tpl", "args"}(받는 쪽이 번역), 나머지는 str."""
+    return dict(a.i18n) if isinstance(a, UiText) else str(a)
+
+
+def _format(tpl: str, args: tuple) -> tuple[str, list]:
+    texts = [str.__str__(a) if isinstance(a, UiText) else str(a) for a in args]
+
+    def sub(m):
+        i = int(m.group(1))
+        return texts[i] if i < len(texts) else m.group(0)
+
+    return _PLACEHOLDER.sub(sub, tpl), [_arg_meta(a) for a in args]
+
+
+def ui_text(tpl: str, *args) -> UiText:
+    """값이 끼는(또는 고정) 문구 → 템플릿을 든 문자열. 인자가 없어도 i18n을 싣는다(인자로 넘어가면 중첩 번역되도록)."""
+    text, metas = _format(tpl, args)
+    return UiText(text, {"tpl": tpl, "args": metas})
+
+
+def ui_value(field: str, value) -> dict:
+    """이미 만들어진 문구 값 → {field: 문자열, field + "_i18n": UiText면 그 템플릿, 아니면 None}.
+
+    사유·오류가 여러 곳을 거쳐 전달될 때(레지스트리 disabled_reason → 페이로드 reason 등) 쓴다. value는 리터럴이 아니므로
+    추출기 대상이 아니다 — 문구는 만든 곳의 ui_text에서 키가 된다."""
+    if isinstance(value, UiText):
+        return {field: str.__str__(value), f"{field}_i18n": dict(value.i18n)}
+    return {field: "" if value is None else str(value), f"{field}_i18n": None}
+
+
+def exc_text(e: BaseException) -> str:
+    """예외 메시지 — ui_text로 만든 메시지면 템플릿을 보존한 UiText(str(e)는 평범한 str로 벗긴다)."""
+    if e.args and isinstance(e.args[0], UiText):
+        return e.args[0]
+    return str(e) or type(e).__name__
+
+
 def ui_fields(field: str, tpl: str, *args) -> dict:
     """값이 끼는 문구 → {field: 완성 한국어 문장, field + "_i18n": {"tpl", "args"} 또는 None}.
 
     인자가 없으면 _i18n은 None(받는 쪽은 원문으로 번역). 같은 필드를 다시 보고할 때 이전 _i18n이 병합 상태에 남지 않도록
-    (DownloadJob.report의 self.last.update) 두 키를 항상 함께 준다. 인자는 str로 싣고 번역하지 않는다."""
-    str_args = [str(a) for a in args]
-
-    def sub(m):
-        i = int(m.group(1))
-        return str_args[i] if i < len(str_args) else m.group(0)
-
-    return {field: _PLACEHOLDER.sub(sub, tpl), f"{field}_i18n": {"tpl": tpl, "args": str_args} if str_args else None}
+    (DownloadJob.report의 self.last.update) 두 키를 항상 함께 준다. 인자는 str로 싣고 번역하지 않는다 — 단 UiText 인자는
+    중첩 {"tpl", "args"}로 실어 받는 쪽이 번역한다."""
+    text, metas = _format(tpl, args)
+    return {field: text, f"{field}_i18n": {"tpl": tpl, "args": metas} if args else None}
 
 
 def ui_msgs(items: list, field: str = "msg", out_field: str = "detail") -> dict:
@@ -35,7 +86,7 @@ def ui_msgs(items: list, field: str = "msg", out_field: str = "detail") -> dict:
     tpl=원문·args=[]로 싣는다 — 받는 쪽이 목록 길이만큼 번역해 같은 구분자로 잇는다."""
     texts, i18n = [], []
     for item in items:
-        texts.append(item[field])
+        texts.append(str(item[field]))
         meta = item.get(f"{field}_i18n")
         i18n.append(meta if meta else {"tpl": item[field], "args": []})
     return {out_field: " / ".join(texts), f"{out_field}_i18n": i18n}
