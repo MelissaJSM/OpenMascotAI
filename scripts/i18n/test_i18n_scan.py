@@ -275,9 +275,15 @@ def test_server_checks_violations_scope():
     assert s.server_checks_violations("OpenMascotAI_Server/Core/runtime/essential_check.py")
     assert s.server_checks_violations("OpenMascotAI_Server/Core/ai/providers/openai_compat.py")
     assert s.server_checks_violations("OpenMascotAI_Server/Core/hardware/gpu_roles.py")
-    assert not s.server_checks_violations("OpenMascotAI_Server/Core/ai/llm_prompts.py")
-    assert not s.server_checks_violations("OpenMascotAI_Server/Core/managers.py")
+    # Core/** 전체 — manager 밖에서도 웹 화면으로 가는 문구가 있다(vram_estimate notes·backend_select 사유 등)
+    assert s.server_checks_violations("OpenMascotAI_Server/Core/hardware/vram_estimate.py")
+    assert s.server_checks_violations("OpenMascotAI_Server/Core/LlamaCpp/backend_select.py")
+    assert s.server_checks_violations("OpenMascotAI_Server/Core/ai/llm_prompts.py")
+    assert s.server_checks_violations("OpenMascotAI_Server/Core/managers.py")
+    assert not s.server_checks_violations("OpenMascotAI_Server/Core/manager/notes.txt")
     assert not s.server_checks_violations("OpenMascotAI_Server/openmascotai.py")
+    assert not s.server_checks_violations("OpenMascotAI_Server/tests/manager/test_download_jobs.py")
+    assert not hasattr(s, "SERVER_UI_EXTRA_FILES")
 
 
 # ── 평가 ────────────────────────────────────────────────────────────────────

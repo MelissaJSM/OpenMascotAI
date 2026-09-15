@@ -867,19 +867,15 @@ WEB_JS_ROOT = os.path.join(SERVER_DIR, "Ui", "web", "js")
 WEB_HTML = os.path.join(SERVER_DIR, "Ui", "web", "index.html")
 WEB_CSS_ROOT = os.path.join(SERVER_DIR, "Ui", "web", "css")
 SERVER_PY_ROOTS = (os.path.join(SERVER_DIR, "Core"), os.path.join(SERVER_DIR, "openmascotai.py"))
-# 화면에 그대로 보이는 문자열을 만드는 서버 파일 — 위반 검사 대상(스펙 §6-4). 범위 밖 파일은 ui_str·ui_fields만 추출.
-# Core/manager/ 아래 전부(웹 관리 패널·상태 보고) + 그 밖에서 화면 문구를 만드는 파일.
-SERVER_UI_DIR = "OpenMascotAI_Server/Core/manager/"
-SERVER_UI_EXTRA_FILES = frozenset({
-    "OpenMascotAI_Server/Core/runtime/essential_check.py",
-    "OpenMascotAI_Server/Core/ai/providers/openai_compat.py",
-    "OpenMascotAI_Server/Core/hardware/gpu_roles.py",
-})
+# 서버 위반 검사 대상(스펙 §6-4) — Core/ 아래 파이썬 전부. manager 밖에서도 웹 화면으로 가는 문구가 있어서
+# (vram_estimate notes·backend_select 사유·다운로드 오류 등) 파일을 골라 넣지 않고 전부 본 뒤, LLM·대화 전용 파일은
+# 허용 목록 keep, 섞인 파일은 프롬프트 줄만 # loc-ignore. 범위 밖(openmascotai.py 등)은 ui_str·ui_fields만 추출.
+SERVER_UI_DIR = "OpenMascotAI_Server/Core/"
 
 
 def server_checks_violations(rel_path: str) -> bool:
     """저장소 기준 상대 경로(/)의 서버 파이썬 파일이 감싸기 위반 검사 대상인지."""
-    return (rel_path.startswith(SERVER_UI_DIR) and rel_path.endswith(".py")) or rel_path in SERVER_UI_EXTRA_FILES
+    return rel_path.startswith(SERVER_UI_DIR) and rel_path.endswith(".py")
 # 서버 파일 → 키가 들어갈 표(기본 web). GPU 용도 이름은 클라 GPU 카드와 웹 모니터링 양쪽에 보인다.
 SERVER_TABLES = {"OpenMascotAI_Server/Core/hardware/gpu_roles.py": ("client", "web")}
 
