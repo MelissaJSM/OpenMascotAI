@@ -8,6 +8,7 @@ import { pickFile } from "../../filepicker.js";
 import { basename, dirOf } from "../llm/model_paths.js";
 import { appendLog } from "../monitoring.js";
 import { optionsHtml, setSelect } from "./util.js";
+import { t, tErr } from "../../i18n.js";
 
 // 참조 음성 대사 언어 — 기본은 서버(/api/tts/ref-audio/defaults의 langs)로 덮인다
 let PROMPT_LANGS = ["ko", "ja", "en", "zh"];
@@ -23,12 +24,12 @@ function refRowHtml(key) {
   return `
           <div class="row tf-ref-row" data-key="${key}">
             <span id="tf-ref-label-${key}" style="min-width:40px"></span>
-            <input type="text" id="tf-ref-path-${key}" class="grow" readonly placeholder="(.wav 파일)">
-            <button id="tf-ref-browse-${key}">찾기</button>
-            <input type="text" id="tf-ref-text-${key}" class="grow" placeholder="참조 음성의 대사">
+            <input type="text" id="tf-ref-path-${key}" class="grow" readonly placeholder="${t("(.wav 파일)")}">
+            <button id="tf-ref-browse-${key}">${t("찾기")}</button>
+            <input type="text" id="tf-ref-text-${key}" class="grow" placeholder="${t("참조 음성의 대사")}">
             <select id="tf-ref-lang-${key}">${optionsHtml(PROMPT_LANGS)}</select>
-            <span id="tf-ref-badge-${key}" class="muted">기본</span>
-            <button id="tf-ref-reset-${key}" disabled>기본값</button>
+            <span id="tf-ref-badge-${key}" class="muted">${t("기본")}</span>
+            <button id="tf-ref-reset-${key}" disabled>${t("기본값")}</button>
             <span id="tf-ref-warn-${key}" class="log-warning"></span>
           </div>`;
 }
@@ -48,7 +49,7 @@ export function renderRefRows() {
 
 function refLabel(key) {
   const d = refDefaults[key];
-  return (d && d.label) || key;
+  return (d && d.label) ? t(d.label) : key;      // 서버 감정 라벨(원문) — 표에 있으면 번역
 }
 
 // 서버에서 기본값 1회 수신 — 이미 사용자 지정인 행은 건드리지 않고 기본 행만 채운다.
@@ -58,10 +59,10 @@ export async function loadRefDefaults() {
     out = await api.get("/api/tts/ref-audio/defaults");
   } catch (err) {
     appendLog({ channel: "system", css: "log-warning",
-                message: `참조 음성 기본값을 불러오지 못했습니다: ${err.message}` });
+                message: t("참조 음성 기본값을 불러오지 못했습니다: {0}", tErr(err)) });
     for (const key of refKeys) {                 // 행은 그대로, 기본값 칸은 비운 채 사유만
       const el = document.getElementById(`tf-ref-warn-${key}`);
-      if (el) el.textContent = "기본값을 불러오지 못했습니다";
+      if (el) el.textContent = t("기본값을 불러오지 못했습니다");
     }
     return;
   }
@@ -95,7 +96,7 @@ function setRefRow(key, item, custom) {
   row.dataset.custom = custom ? "1" : "";
   pathEl.classList.toggle("muted", !custom);
   document.getElementById(`tf-ref-text-${key}`).classList.toggle("muted", !custom);
-  document.getElementById(`tf-ref-badge-${key}`).textContent = custom ? "사용자" : "기본";
+  document.getElementById(`tf-ref-badge-${key}`).textContent = custom ? t("사용자") : t("기본");
   document.getElementById(`tf-ref-reset-${key}`).disabled = !custom;
   document.getElementById(`tf-ref-warn-${key}`).textContent = "";
 }
@@ -106,7 +107,7 @@ function markRefCustom(key) {
   row.dataset.custom = "1";
   document.getElementById(`tf-ref-path-${key}`).classList.remove("muted");
   document.getElementById(`tf-ref-text-${key}`).classList.remove("muted");
-  document.getElementById(`tf-ref-badge-${key}`).textContent = "사용자";
+  document.getElementById(`tf-ref-badge-${key}`).textContent = t("사용자");
   document.getElementById(`tf-ref-reset-${key}`).disabled = false;
 }
 

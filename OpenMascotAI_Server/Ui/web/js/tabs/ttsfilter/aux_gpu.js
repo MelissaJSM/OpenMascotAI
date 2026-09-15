@@ -10,6 +10,7 @@
 //   · 목록이 비면 자리표시 1행("No GPU" / "GPU 감지 실패")만 남긴다
 // ──────────────────────────────────────────────────────────────────────────────
 import { listSignature, usageText } from "../../gpu_util.js";
+import { t } from "../../i18n.js";
 
 // 보조 GPU 슬롯 그룹 — 원본 prefix(TtsGpu/FilterGpu)와 1:1
 export const AUX_TTS = "tts";
@@ -45,7 +46,7 @@ function rowHtml(prefix, i) {
             <img id="tf-${prefix}-img-${i}" src="img/gpu.png" alt="" width="26" height="26"
                  style="object-fit:contain">
             <span id="tf-${prefix}-label-${i}" class="grow"></span>
-            <label><input type="radio" name="tf-${prefix}-gpu" value="${i}"> 사용</label>
+            <label><input type="radio" name="tf-${prefix}-gpu" value="${i}"> ${t("사용")}</label>
             <span id="tf-${prefix}-pct-${i}" class="muted"
                   style="min-width:200px;text-align:right">N/A</span>
           </div>`;
@@ -106,7 +107,7 @@ function applyGpuErrorLabel(prefix, err) {
   const label = document.getElementById(`tf-${prefix}-label-0`);
   if (!label) return;
   if (err) {
-    label.textContent = "GPU 감지 실패";
+    label.textContent = t("GPU 감지 실패");
     label.title = err;
     return;
   }

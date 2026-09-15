@@ -27,15 +27,16 @@ import { on } from "../ws.js";
 import * as auxGpu from "./ttsfilter/aux_gpu.js";
 import * as refAudio from "./ttsfilter/ref_audio.js";
 import { radioHtml, optionsHtml, radios, getRadio, setRadio, setSelect, truthy } from "./ttsfilter/util.js";
+import { t, tErr, tMsg } from "../i18n.js";
 
 // 언어 콤보 항목 — ONNX 프론트엔드 SUPPORTED_LANGUAGES 기준("cn"은 없다, "zh"가 맞다 — 2026-08-20)
 const LANGUAGES = ["auto", "ko", "ja", "zh", "en"];
 
-// TTS 모드 라디오 — 라벨은 원본 .ui 문구, value는 저장되는 TTS_MODE 값
+// TTS 모드 라디오 — 라벨은 원본 .ui 문구(원문 키 — 그릴 때 t(label)), value는 저장되는 TTS_MODE 값
 const TTS_MODES = [
-  { value: "1", label: "GPU 모드" },
-  { value: "2", label: "CPU 모드" },
-  { value: "0", label: "아니오", checked: true },   // .ui 기본 체크 = 끄기
+  { value: "1", label: "GPU 모드" }, // loc-key
+  { value: "2", label: "CPU 모드" }, // loc-key
+  { value: "0", label: "아니오", checked: true },   // loc-key — .ui 기본 체크 = 끄기
 ];
 
 // ── DOM 조립 ─────────────────────────────────────────────────────────────────
@@ -43,63 +44,63 @@ export function init(state) {
   auxGpu.initGpuState(state);
 
   document.getElementById("tab-ttsfilter").innerHTML = `
-    <div id="tf-api-note" class="muted" hidden>LLM은 외부 API를 쓰지만 TTS·감정분석·음성인식은 이 PC에서 돌아갑니다. 그래픽카드 메모리가 부족하면 CPU 모드나 끄기를 선택하세요.</div>
+    <div id="tf-api-note" class="muted" hidden>${t("LLM은 외부 API를 쓰지만 TTS·감정분석·음성인식은 이 PC에서 돌아갑니다. 그래픽카드 메모리가 부족하면 CPU 모드나 끄기를 선택하세요.")}</div>
     <div class="card">
       <div class="row"><h3>TTS</h3></div>
       <div class="row">
-        <fieldset><legend>TTS 사용</legend>
-          ${TTS_MODES.map((m) => radioHtml("tf-mode", m.label, m.value, m.checked)).join("")}
+        <fieldset><legend>${t("TTS 사용")}</legend>
+          ${TTS_MODES.map((m) => radioHtml("tf-mode", t(m.label), m.value, m.checked)).join("")}
         </fieldset>
       </div>
       <div class="row">
-        <fieldset id="tf-lang-group" class="grow" disabled><legend>언어 설정</legend>
-          <div class="field"><label>언어</label>
+        <fieldset id="tf-lang-group" class="grow" disabled><legend>${t("언어 설정")}</legend>
+          <div class="field"><label>${t("언어")}</label>
             <select id="tf-language">${optionsHtml(LANGUAGES)}</select></div>
         </fieldset>
       </div>
       <div class="row">
-        <fieldset id="tf-ref-group" class="grow"><legend>감정별 참조 음성 (원샷 클로닝)</legend>
+        <fieldset id="tf-ref-group" class="grow"><legend>${t("감정별 참조 음성 (원샷 클로닝)")}</legend>
           <div class="row">
-            <span class="muted grow">감정마다 참조 .wav(PCM 권장, 3~10초)와 그 음성의 대사·언어를 지정합니다. 비워 두면 내장 기본 음성을 씁니다.</span>
-            <button id="tf-ref-reset-all">전부 기본값</button>
+            <span class="muted grow">${t("감정마다 참조 .wav(PCM 권장, 3~10초)와 그 음성의 대사·언어를 지정합니다. 비워 두면 내장 기본 음성을 씁니다.")}</span>
+            <button id="tf-ref-reset-all">${t("전부 기본값")}</button>
           </div>
           <div id="tf-ref-rows"></div>
         </fieldset>
       </div>
       <div class="row">
-        <fieldset id="tf-tts-gpu-group" class="grow" disabled><legend>TTS GPU 선택</legend>
+        <fieldset id="tf-tts-gpu-group" class="grow" disabled><legend>${t("TTS GPU 선택")}</legend>
           ${auxGpu.auxSlotsHtml(auxGpu.AUX_TTS)}
         </fieldset>
       </div>
     </div>
 
     <div class="card">
-      <h3>감정분석</h3>
+      <h3>${t("감정분석")}</h3>
       <div class="row">
-        <fieldset><legend>GPU 사용</legend>
-          ${radioHtml("tf-filter-use", "GPU 사용", "yes", false)}
-          ${radioHtml("tf-filter-use", "CPU 모드", "no", true)}
+        <fieldset><legend>${t("GPU 사용")}</legend>
+          ${radioHtml("tf-filter-use", t("GPU 사용"), "yes", false)}
+          ${radioHtml("tf-filter-use", t("CPU 모드"), "no", true)}
         </fieldset>
       </div>
       <div class="row">
-        <fieldset id="tf-filter-gpu-group" class="grow" disabled><legend>GPU 선택</legend>
+        <fieldset id="tf-filter-gpu-group" class="grow" disabled><legend>${t("GPU 선택")}</legend>
           ${auxGpu.auxSlotsHtml(auxGpu.AUX_FILTER)}
         </fieldset>
       </div>
     </div>
 
     <div class="card">
-      <h3>웹 검색</h3>
+      <h3>${t("웹 검색")}</h3>
       <div class="row">
-        <fieldset><legend>웹 검색 사용</legend>
-          ${radioHtml("tf-web", "네", "yes", true)}
-          ${radioHtml("tf-web", "아니오", "no", false)}
+        <fieldset><legend>${t("웹 검색 사용")}</legend>
+          ${radioHtml("tf-web", t("네"), "yes", true)}
+          ${radioHtml("tf-web", t("아니오"), "no", false)}
         </fieldset>
-        <span class="muted grow">일반 채팅에서 모델이 필요할 때 스스로 웹을 검색합니다(자비스 모드는 항상 사용). 아니오면 검색 없이 대화만 합니다.</span>
+        <span class="muted grow">${t("일반 채팅에서 모델이 필요할 때 스스로 웹을 검색합니다(자비스 모드는 항상 사용). 아니오면 검색 없이 대화만 합니다.")}</span>
       </div>
       <div class="row">
-        <button id="tf-rag-test">RAG 테스트</button>
-        <span id="tf-rag-result" class="muted">결과 : (버튼을 누르면 ddgs 웹 검색을 1회 실행합니다)</span>
+        <button id="tf-rag-test">${t("RAG 테스트")}</button>
+        <span id="tf-rag-result" class="muted">${t("결과 : (버튼을 누르면 ddgs 웹 검색을 1회 실행합니다)")}</span>
       </div>
     </div>`;
 
@@ -175,8 +176,8 @@ function applyApiNote(formMode, savedMode) {
   if (!note) return;
   note.hidden = formProviderMode !== "api";
   const pending = formProviderMode === "api" && savedMode !== "api";
-  note.textContent = (pending ? "(아직 적용 전) " : "")
-    + "LLM은 외부 API를 쓰지만 TTS·감정분석·음성인식은 이 PC에서 돌아갑니다. 그래픽카드 메모리가 부족하면 CPU 모드나 끄기를 선택하세요.";
+  const text = t("LLM은 외부 API를 쓰지만 TTS·감정분석·음성인식은 이 PC에서 돌아갑니다. 그래픽카드 메모리가 부족하면 CPU 모드나 끄기를 선택하세요.");
+  note.textContent = pending ? t("(아직 적용 전) {0}", text) : text;
 }
 
 // ── RAG 진단 ─────────────────────────────────────────────────────────────────
@@ -186,20 +187,20 @@ async function onRagTest() {
   const button = document.getElementById("tf-rag-test");
   const result = document.getElementById("tf-rag-result");
   button.disabled = true;
-  result.textContent = "결과 : 검색 중... (첫 실행은 몇 초 걸립니다)";
+  result.textContent = t("결과 : 검색 중... (첫 실행은 몇 초 걸립니다)");
   result.className = "muted";
   try {
     const out = await api.post("/api/rag/test");
     if (out && out.ok) {
       result.textContent =
-        `결과 : OK — ${out.count}건, ${out.elapsed_ms}ms (첫 결과: ${out.first_title})`;
+        t("결과 : OK — {0}건, {1}ms (첫 결과: {2})", out.count ?? "", out.elapsed_ms ?? "", out.first_title ?? "");
       result.className = "log-success";
     } else {
-      result.textContent = `결과 : FAIL — ${(out && out.error) || "알 수 없는 오류"}`;
+      result.textContent = t("결과 : FAIL — {0}", (out && out.error) ? tMsg(out, "error") : t("알 수 없는 오류"));
       result.className = "log-error";
     }
   } catch (err) {
-    result.textContent = `결과 : FAIL — ${err.message}`;
+    result.textContent = t("결과 : FAIL — {0}", tErr(err));
     result.className = "log-error";
   } finally {
     button.disabled = false;

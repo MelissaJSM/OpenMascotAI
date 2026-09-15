@@ -6,6 +6,11 @@
       "ctx": ""
     },
     {
+      "ko": "(.wav 파일)",
+      "en": "(.wav file)",
+      "ctx": ""
+    },
+    {
       "ko": "(KV 미상)",
       "en": "(KV unknown)",
       "ctx": ""
@@ -13,6 +18,11 @@
     {
       "ko": "(Models/LLM 에 모델 폴더가 없습니다 — 라이브러리 탭에서 다운로드)",
       "en": "(No model folders in Models/LLM - download one from the Library tab)",
+      "ctx": ""
+    },
+    {
+      "ko": "(아직 적용 전) {0}",
+      "en": "(Not applied yet) {0}",
       "ctx": ""
     },
     {
@@ -43,6 +53,11 @@
     {
       "ko": "API 키",
       "en": "API key",
+      "ctx": ""
+    },
+    {
+      "ko": "CPU 모드",
+      "en": "CPU mode",
       "ctx": ""
     },
     {
@@ -81,8 +96,23 @@
       "ctx": ""
     },
     {
+      "ko": "GPU 모드",
+      "en": "GPU mode",
+      "ctx": ""
+    },
+    {
+      "ko": "GPU 사용",
+      "en": "Use GPU",
+      "ctx": ""
+    },
+    {
       "ko": "GPU 사용량",
       "en": "GPU usage",
+      "ctx": ""
+    },
+    {
+      "ko": "GPU 선택",
+      "en": "GPU selection",
       "ctx": ""
     },
     {
@@ -93,6 +123,11 @@
     {
       "ko": "LLM 탭에서 모델 ID를 먼저 골라야 합니다(없으면 저장이 거부됩니다).",
       "en": "Pick a model ID in the LLM tab first (saving is rejected without one).",
+      "ctx": ""
+    },
+    {
+      "ko": "LLM은 외부 API를 쓰지만 TTS·감정분석·음성인식은 이 PC에서 돌아갑니다. 그래픽카드 메모리가 부족하면 CPU 모드나 끄기를 선택하세요.",
+      "en": "The LLM uses an external API, but TTS, emotion analysis and speech recognition run on this PC. If your graphics card is low on memory, choose CPU mode or turn them off.",
       "ctx": ""
     },
     {
@@ -126,6 +161,11 @@
       "ctx": ""
     },
     {
+      "ko": "RAG 테스트",
+      "en": "Test RAG",
+      "ctx": ""
+    },
+    {
       "ko": "SQLite(파이썬 표준 라이브러리) — 대화 로그·설정 저장",
       "en": "SQLite (Python standard library) - chat log and settings storage",
       "ctx": ""
@@ -138,6 +178,16 @@
     {
       "ko": "System 로그",
       "en": "System log",
+      "ctx": ""
+    },
+    {
+      "ko": "TTS GPU 선택",
+      "en": "TTS GPU selection",
+      "ctx": ""
+    },
+    {
+      "ko": "TTS 사용",
+      "en": "Use TTS",
       "ctx": ""
     },
     {
@@ -381,8 +431,43 @@
       "ctx": ""
     },
     {
+      "ko": "감정마다 참조 .wav(PCM 권장, 3~10초)와 그 음성의 대사·언어를 지정합니다. 비워 두면 내장 기본 음성을 씁니다.",
+      "en": "Set a reference .wav (PCM recommended, 3-10 seconds) for each emotion, along with its transcript and language. Leave empty to use the built-in default voice.",
+      "ctx": ""
+    },
+    {
+      "ko": "감정별 참조 음성 (원샷 클로닝)",
+      "en": "Reference voice per emotion (one-shot cloning)",
+      "ctx": ""
+    },
+    {
+      "ko": "감정분석",
+      "en": "Emotion analysis",
+      "ctx": ""
+    },
+    {
       "ko": "개발: 멜리사J (MelissaJSM)",
       "en": "Developer: MelissaJ (MelissaJSM)",
+      "ctx": ""
+    },
+    {
+      "ko": "결과 : (버튼을 누르면 ddgs 웹 검색을 1회 실행합니다)",
+      "en": "Result: (press the button to run one ddgs web search)",
+      "ctx": ""
+    },
+    {
+      "ko": "결과 : FAIL — {0}",
+      "en": "Result: FAIL - {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "결과 : OK — {0}건, {1}ms (첫 결과: {2})",
+      "en": "Result: OK - {0} results, {1}ms (first result: {2})",
+      "ctx": ""
+    },
+    {
+      "ko": "결과 : 검색 중... (첫 실행은 몇 초 걸립니다)",
+      "en": "Result: searching... (the first run takes a few seconds)",
       "ctx": ""
     },
     {
@@ -436,6 +521,21 @@
       "ctx": ""
     },
     {
+      "ko": "기본",
+      "en": "Default",
+      "ctx": ""
+    },
+    {
+      "ko": "기본값",
+      "en": "Reset",
+      "ctx": ""
+    },
+    {
+      "ko": "기본값을 불러오지 못했습니다",
+      "en": "Couldn't load defaults",
+      "ctx": ""
+    },
+    {
       "ko": "기억",
       "en": "Memory",
       "ctx": ""
@@ -448,6 +548,11 @@
     {
       "ko": "꺼짐",
       "en": "off",
+      "ctx": ""
+    },
+    {
+      "ko": "네",
+      "en": "Yes",
       "ctx": ""
     },
     {
@@ -588,6 +693,11 @@
     {
       "ko": "사용량 조회 실패: {0}",
       "en": "Couldn't load usage: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "사용자",
+      "en": "Custom",
       "ctx": ""
     },
     {
@@ -736,8 +846,23 @@
       "ctx": ""
     },
     {
+      "ko": "알 수 없는 오류",
+      "en": "Unknown error",
+      "ctx": ""
+    },
+    {
       "ko": "알림",
       "en": "Notifications",
+      "ctx": ""
+    },
+    {
+      "ko": "언어",
+      "en": "Language",
+      "ctx": ""
+    },
+    {
+      "ko": "언어 설정",
+      "en": "Language settings",
       "ctx": ""
     },
     {
@@ -831,6 +956,16 @@
       "ctx": ""
     },
     {
+      "ko": "웹 검색",
+      "en": "Web search",
+      "ctx": ""
+    },
+    {
+      "ko": "웹 검색 사용",
+      "en": "Use web search",
+      "ctx": ""
+    },
+    {
       "ko": "위로",
       "en": "Up",
       "ctx": ""
@@ -873,6 +1008,11 @@
     {
       "ko": "이번 세션 동안 숨김",
       "en": "Hide for this session",
+      "ctx": ""
+    },
+    {
+      "ko": "일반 채팅에서 모델이 필요할 때 스스로 웹을 검색합니다(자비스 모드는 항상 사용). 아니오면 검색 없이 대화만 합니다.",
+      "en": "In normal chat, the model searches the web on its own when needed (always on in Jarvis Mode). If No, it just chats without searching.",
       "ctx": ""
     },
     {
@@ -961,6 +1101,11 @@
       "ctx": ""
     },
     {
+      "ko": "전부 기본값",
+      "en": "Reset all",
+      "ctx": ""
+    },
+    {
       "ko": "전환하면 서버가 재시작됩니다.",
       "en": "Switching restarts the server.",
       "ctx": ""
@@ -983,6 +1128,21 @@
     {
       "ko": "진행 중인 대화·음성은 끊깁니다. API 모드는 모델 로딩이 없어 수 초면 끝납니다.",
       "en": "Ongoing chat and audio will be cut off. API mode has no model loading, so it only takes a few seconds.",
+      "ctx": ""
+    },
+    {
+      "ko": "참조 음성 기본값을 불러오지 못했습니다: {0}",
+      "en": "Couldn't load the reference voice defaults: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "참조 음성의 대사",
+      "en": "Transcript of the reference audio",
+      "ctx": ""
+    },
+    {
+      "ko": "찾기",
+      "en": "Browse",
       "ctx": ""
     },
     {
