@@ -60,6 +60,10 @@ namespace OpenMascotAI.Intro
 
         private IEnumerator Run()
         {
+            // 첫 로딩 문구부터 고른 언어로 — 언어를 맞추고 인트로 씬에 구운 텍스트를 번역한다(스펙 2026-09-15 ui-i18n §4-3·§4-5)
+            SaveController.EnsureSettingsLoaded();
+            OpenMascotAI.GUI.Localize.SceneLocalizer.Apply(gameObject.scene);
+            OpenMascotAI.GUI.Localize.LocDebugProbe.EnsureInstalled();
             yield return view.FadeIn();
             MarkStartup("fade_in");
 

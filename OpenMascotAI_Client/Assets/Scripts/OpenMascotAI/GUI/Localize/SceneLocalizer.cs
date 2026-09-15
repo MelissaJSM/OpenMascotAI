@@ -1,0 +1,48 @@
+using System;
+using OpenMascotAI.Localization;
+using TMPro;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace OpenMascotAI.GUI.Localize
+{
+    /// <summary>
+    /// 씬·오브젝트에 구워진 텍스트를 한 번 훑어 번역한다(스펙 2026-09-15 ui-i18n §4-5). 한국어 모드면 아무것도 하지 않는다.
+    /// 텍스트·드롭다운 옵션 문자열만 바꾸고 오브젝트 이름(Find 키)·선택 인덱스·바인딩 값은 건드리지 않는다.
+    /// 호출 지점: 인트로 시작(IntroFlowController.Run)·메인 씬 부트스트랩 시작(UiRuntimeBootstrap.Install) — 씬 로드 직후 1회.
+    /// </summary>
+    public static class SceneLocalizer
+    {
+        public static int Apply(Scene scene)
+        {
+            if (!Loc.IsEnglish || !scene.IsValid()) return 0;
+            int n = 0;
+            foreach (var root in scene.GetRootGameObjects()) n += Apply(root);
+            return n;
+        }
+
+        public static int Apply(GameObject root)
+        {
+            if (!Loc.IsEnglish || root == null) return 0;
+            int n = 0;
+            foreach (var t in root.GetComponentsInChildren<TMP_Text>(true))
+                if (Swap(t.text, out var en)) { t.text = en; n++; }
+            foreach (var t in root.GetComponentsInChildren<UnityEngine.UI.Text>(true))
+                if (Swap(t.text, out var en)) { t.text = en; n++; }
+            foreach (var dd in root.GetComponentsInChildren<TMP_Dropdown>(true))
+            {
+                bool changed = false;
+                foreach (var option in dd.options)
+                    if (Swap(option.text, out var en)) { option.text = en; changed = true; n++; }
+                if (changed) dd.RefreshShownValue();
+            }
+            return n;
+        }
+
+        static bool Swap(string ko, out string en)
+        {
+            en = Loc.T(ko);
+            return !string.Equals(en, ko, StringComparison.Ordinal);
+        }
+    }
+}

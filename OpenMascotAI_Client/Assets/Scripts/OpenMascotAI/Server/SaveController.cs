@@ -102,6 +102,8 @@ namespace OpenMascotAI.Server
         public static void EnsureSettingsLoaded()
         {
             OpenMascotAI.Settings.SettingsService.EnsureInitialized();
+            // UI 언어를 설정과 같은 이음매에서 맞춘다 — 인트로·메인 씬(에디터 직접 실행 포함) 모두 이 경로를 탄다(스펙 2026-09-15 ui-i18n §4-3)
+            OpenMascotAI.GUI.Localize.LocBootstrap.Sync();
         }
 
         /// <summary>

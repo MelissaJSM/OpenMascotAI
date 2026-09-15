@@ -59,6 +59,10 @@ namespace OpenMascotAI.GUI
                 Debug.LogError("[UiBootstrap] PanelManager.CanvasRect 미배선 — 부트스트랩 중단");
                 return;
             }
+            // 씬에 구운 텍스트를 UI 언어로 — 컨트롤러가 템플릿을 복제하기 전에 한다(복제본도 번역된 채로 나온다).
+            // 캔버스의 씬 = MainScene(GameManager가 DontDestroyOnLoad여도 영향 없음). 스펙 2026-09-15 ui-i18n §4-5
+            OpenMascotAI.GUI.Localize.SceneLocalizer.Apply(canvasRect.gameObject.scene);
+            OpenMascotAI.GUI.Localize.LocDebugProbe.EnsureInstalled();
             var cam = Camera.main;
             if (cam == null)
                 Debug.LogError("[UiBootstrap] Camera.main 없음 — 위성 레이아웃 비활성 상태");
