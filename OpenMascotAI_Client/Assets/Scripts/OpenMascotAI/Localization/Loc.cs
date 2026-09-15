@@ -59,7 +59,7 @@ namespace OpenMascotAI.Localization
         {
             if (string.IsNullOrEmpty(s)) return false;
             foreach (char c in s)
-                if (c >= '가' && c <= '힣') return true;
+                if (c >= '\uAC00' && c <= '\uD7A3') return true;
             return false;
         }
 

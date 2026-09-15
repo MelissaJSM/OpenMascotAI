@@ -59,7 +59,7 @@ namespace OpenMascotAI.Localization
 
             public void SkipWhitespace()
             {
-                while (_i < _s.Length && (_s[_i] == ' ' || _s[_i] == '\t' || _s[_i] == '\n' || _s[_i] == '\r' || _s[_i] == '﻿'))
+                while (_i < _s.Length && (_s[_i] == ' ' || _s[_i] == '\t' || _s[_i] == '\n' || _s[_i] == '\r' || _s[_i] == '\uFEFF'))
                     _i++;
             }
 

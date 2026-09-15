@@ -27,7 +27,7 @@ TABLE_PATHS = {
 }
 ALLOWLIST_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "allowlist.txt")
 
-HANGUL = re.compile(r"[가-힣]")
+HANGUL = re.compile(r"[\uac00-\ud7a3]")
 _PLACEHOLDER = re.compile(r"\{(\d+)(?:[,:][^{}]*)?\}")
 
 
@@ -153,7 +153,7 @@ def _yaml_unescape(s: str) -> str:
         else:
             out.append(_YAML_ESC.get(n, n))
             i += 2
-    # Unity는 BMP 밖 문자를 😀 같은 대리쌍으로 쓴다 — 합친다
+    # Unity는 BMP 밖 문자를 \uD83D\uDE00 같은 대리쌍으로 쓴다 — 합친다
     return "".join(out).encode("utf-16", "surrogatepass").decode("utf-16")
 
 

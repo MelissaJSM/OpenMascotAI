@@ -13,7 +13,7 @@ namespace OpenMascotAI.Localization
 
         public int Count => _map.Count;
 
-        static string KeyOf(string ko, string ctx) => (ctx ?? "") + "" + ko;
+        static string KeyOf(string ko, string ctx) => (ctx ?? "") + "\u0001" + ko;
 
         public bool TryGet(string ko, string ctx, out string en)
         {
