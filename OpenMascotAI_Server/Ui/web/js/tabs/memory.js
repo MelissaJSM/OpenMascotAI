@@ -18,14 +18,15 @@
 import { api } from "../api.js";
 import { appendLog } from "./monitoring.js";
 import { radioHtml, getRadio, setRadio, truthy } from "./ttsfilter/util.js";
+import { t, tErr, tMsg } from "../i18n.js";
 
-// 서버 memory.FACT_CATEGORIES·FACT_CATEGORY_LABELS와 같은 순서·라벨
+// 서버 memory.FACT_CATEGORIES·FACT_CATEGORY_LABELS와 같은 순서·라벨. 라벨·안내 상수는 원문 키 — 그릴 때 t()
 const CATEGORIES = [
-  ["profile", "인적사항"], ["preference", "취향"], ["relationship", "관계"],
-  ["plan", "약속·일정"], ["event", "사건"], ["other", "기타"],
+  ["profile", "인적사항"], ["preference", "취향"], ["relationship", "관계"], // loc-key
+  ["plan", "약속·일정"], ["event", "사건"], ["other", "기타"], // loc-key
 ];
 const LABEL = Object.fromEntries(CATEGORIES);
-const EDITING_WARN = "편집 중인 항목이 있습니다 — 먼저 저장 또는 취소하세요";
+const EDITING_WARN = "편집 중인 항목이 있습니다 — 먼저 저장 또는 취소하세요"; // loc-key
 
 let facts = [];          // GET /api/memory/facts 응답의 facts
 let editingId = null;    // 인라인 편집 중인 사실 id (없으면 null)
@@ -52,7 +53,7 @@ function log(message, css = "log-info") {
 // selected가 목록 밖이면 "other"를 고른다(서버가 모르는 분류를 돌려줘도 빈 select가 되지 않게).
 function categoryOptions(selected) {
   const pick = LABEL[selected] ? selected : "other";
-  return CATEGORIES.map(([v, l]) => `<option value="${v}"${v === pick ? " selected" : ""}>${l}</option>`).join("");
+  return CATEGORIES.map(([v, l]) => `<option value="${v}"${v === pick ? " selected" : ""}>${t(l)}</option>`).join("");
 }
 
 // 요청 1건을 busy로 감싼다 — 진행 중이면 무시, 버튼은 끝날 때까지 잠근다.
@@ -73,46 +74,41 @@ async function withBusy(button, fn) {
 export function init(_state) {
   document.getElementById("tab-memory").innerHTML = `
     <div class="card">
-      <h3>장기기억 (사실 기억)</h3>
+      <h3>${t("장기기억 (사실 기억)")}</h3>
       <div class="row">
-        <fieldset><legend>장기기억 사용</legend>
-          ${radioHtml("mem-enable", "네", "yes", true)}
-          ${radioHtml("mem-enable", "아니오", "no", false)}
+        <fieldset><legend>${t("장기기억 사용")}</legend>
+          ${radioHtml("mem-enable", t("네"), "yes", true)}
+          ${radioHtml("mem-enable", t("아니오"), "no", false)}
         </fieldset>
-        <span id="mem-stats" class="muted">기억 0 / 0건</span>
+        <span id="mem-stats" class="muted">${t("기억 {0} / {1}건", 0, 0)}</span>
         <span class="spacer"></span>
-        <button id="mem-refresh">새로고침</button>
-        <button id="mem-clear-extracted" class="danger">추출된 기억 초기화</button>
-        <button id="mem-clear-user" class="danger">직접 작성 항목 초기화</button>
+        <button id="mem-refresh">${t("새로고침")}</button>
+        <button id="mem-clear-extracted" class="danger">${t("추출된 기억 초기화")}</button>
+        <button id="mem-clear-user" class="danger">${t("직접 작성 항목 초기화")}</button>
       </div>
       <div class="row">
         <div class="field col grow">
-          <label for="mem-note">직접 남기는 기억</label>
+          <label for="mem-note">${t("직접 남기는 기억")}</label>
           <textarea id="mem-note" rows="6" maxlength="2000" aria-describedby="mem-note-count"
-                    placeholder="예: 사용자의 고양이 이름은 복실이다. 다음달 3일에 이사한다."></textarea>
+                    placeholder="${t("예: 사용자의 고양이 이름은 복실이다. 다음달 3일에 이사한다.")}"></textarea>
         </div>
       </div>
       <div class="row">
         <span id="mem-note-count" class="muted">0 / 2000</span>
         <span class="spacer"></span>
-        <button id="mem-note-save" class="accent">메모 저장</button>
+        <button id="mem-note-save" class="accent">${t("메모 저장")}</button>
       </div>
       <div class="row"><span class="muted">
-        직접 기억시키고 싶은 내용은 여기에 적으세요. 사용자에 관한 사실만(이름·가족·반려동물·일정 등) — 캐릭터의
-        말투·행동 지시는 캐릭터 탭의 컨셉에 적습니다.
-        이 메모는 로그 삭제·기억 초기화와 무관하게, 장기기억이 켜져 있으면 항상 프롬프트에 원문 그대로 들어갑니다.
+        ${t("직접 기억시키고 싶은 내용은 여기에 적으세요. 사용자에 관한 사실만(이름·가족·반려동물·일정 등) — 캐릭터의 말투·행동 지시는 캐릭터 탭의 컨셉에 적습니다. 이 메모는 로그 삭제·기억 초기화와 무관하게, 장기기억이 켜져 있으면 항상 프롬프트에 원문 그대로 들어갑니다.")}
       </span></div>
       <div class="row"><span class="muted">
-        대화가 끝날 때마다 사용자의 인적사항·취향·관계·약속·사건을 항목으로 뽑아 저장합니다.
-        출처 대화가 아직 히스토리 창 안에 있으면 "윈도우 안(숨김)", 밀려나면 "노출 중"으로 프롬프트에 들어갑니다.
-        직접 작성·편집한 항목은 로그 삭제와 무관하게 남습니다. 초기화 버튼은 각각 추출된 항목·직접 작성 항목만 지우며
-        메모는 건드리지 않습니다(메모는 빈 상태로 저장해 지웁니다). 사용 여부는 [설정 적용]으로 저장됩니다.
+        ${t("대화가 끝날 때마다 사용자의 인적사항·취향·관계·약속·사건을 항목으로 뽑아 저장합니다. 출처 대화가 아직 히스토리 창 안에 있으면 \"윈도우 안(숨김)\", 밀려나면 \"노출 중\"으로 프롬프트에 들어갑니다. 직접 작성·편집한 항목은 로그 삭제와 무관하게 남습니다. 초기화 버튼은 각각 추출된 항목·직접 작성 항목만 지우며 메모는 건드리지 않습니다(메모는 빈 상태로 저장해 지웁니다). 사용 여부는 [설정 적용]으로 저장됩니다.")}
       </span></div>
       <div class="row"><div id="mem-log" class="log-pane grow" style="height:72px"></div></div>
     </div>
 
     <div class="card">
-      <h3>기억 목록</h3>
+      <h3>${t("기억 목록")}</h3>
       <div class="row"><div id="mem-grid" class="sqlb-grid grow"></div></div>
     </div>`;
 
@@ -143,19 +139,19 @@ async function refresh() {
   try {
     const out = await api.get("/api/memory/facts");
     if (!out.ok) {
-      stats.textContent = "조회 실패 — 서버 로그 확인";
-      log(`기억 조회 실패: ${out.error || "알 수 없는 오류"}`, "log-error");
+      stats.textContent = t("조회 실패 — 서버 로그 확인");
+      log(t("기억 조회 실패: {0}", out.error ? tMsg(out, "error") : t("알 수 없는 오류")), "log-error");
       return;
     }
     facts = out.facts || [];
     stats.textContent =
-      `기억 ${out.count ?? facts.length} / ${out.max ?? "-"}건 · 윈도우 경계 log ${out.window_start_log_id ?? "-"}` +
-      ` · 추출 log ${out.last_fact_log_id ?? "-"}까지` +
-      (out.enabled === false ? " · 장기기억 꺼짐(설정 적용 전)" : "");
+      t("기억 {0} / {1}건 · 윈도우 경계 log {2} · 추출 log {3}까지",
+        out.count ?? facts.length, out.max ?? "-", out.window_start_log_id ?? "-", out.last_fact_log_id ?? "-") +
+      (out.enabled === false ? " · " + t("장기기억 꺼짐(설정 적용 전)") : "");
     renderGrid();
   } catch (err) {
-    stats.textContent = "조회 실패 — 서버 로그 확인";
-    log(`기억 조회 요청 실패: ${err.message}`, "log-error");
+    stats.textContent = t("조회 실패 — 서버 로그 확인");
+    log(t("기억 조회 요청 실패: {0}", tErr(err)), "log-error");
   } finally {
     await loadNote();     // 사실 조회 성공·실패와 무관하게 메모는 따로 읽는다
   }
@@ -175,21 +171,21 @@ async function loadNote() {
   if (!note) return;
   try {
     const out = await api.get("/api/memory/note");
-    if (!out.ok) { log(`메모 조회 실패: ${out.error || "알 수 없는 오류"}`, "log-error"); return; }
+    if (!out.ok) { log(t("메모 조회 실패: {0}", out.error ? tMsg(out, "error") : t("알 수 없는 오류")), "log-error"); return; }
     noteMax = out.max_chars ?? noteMax;
     note.maxLength = noteMax;
     // dirty 가드 — 사실 편집(추가·수정·삭제·초기화·새로고침) 뒤에도 refresh()가 여기로 오므로,
     // 타이핑 중인 메모를 서버 값으로 덮어쓰지 않는다(한도만 갱신)
     if (note.value !== noteLoaded) {
       updateNoteCount();
-      log("메모에 저장하지 않은 변경이 있어 서버 값으로 덮어쓰지 않았습니다", "log-warning");
+      log(t("메모에 저장하지 않은 변경이 있어 서버 값으로 덮어쓰지 않았습니다"), "log-warning");
       return;
     }
     note.value = out.note || "";
     noteLoaded = note.value;
     updateNoteCount();
   } catch (err) {
-    log(`메모 조회 요청 실패: ${err.message}`, "log-error");
+    log(t("메모 조회 요청 실패: {0}", tErr(err)), "log-error");
   }
 }
 
@@ -197,12 +193,12 @@ async function saveNote() {
   const note = document.getElementById("mem-note");
   try {
     const out = await api.put("/api/memory/note", { note: note.value });
-    if (!out.ok) { log(`메모 저장 실패: ${out.error}`, "log-error"); return; }
-    log(`메모 저장 (${out.length}자)`, "log-success");
+    if (!out.ok) { log(t("메모 저장 실패: {0}", tMsg(out, "error")), "log-error"); return; }
+    log(t("메모 저장 ({0}자)", out.length ?? ""), "log-success");
     noteLoaded = note.value;   // 저장한 값을 기준으로 삼아야 loadNote()가 dirty로 보지 않는다
     await loadNote();          // 서버 strip·정규화 결과를 되읽는다
   } catch (err) {
-    log(`메모 저장 요청 실패: ${err.message}`, "log-error");
+    log(t("메모 저장 요청 실패: {0}", tErr(err)), "log-error");
   }
 }
 
@@ -212,13 +208,13 @@ function onSaveNote() {
 
 // [새로고침] — 편집 중이면 입력이 날아가므로 막는다
 function onRefresh() {
-  if (editingId !== null) { log(EDITING_WARN, "log-warning"); return; }
+  if (editingId !== null) { log(t(EDITING_WARN), "log-warning"); return; }
   return withBusy(document.getElementById("mem-refresh"), refresh);
 }
 
 function statusOf(f) {
-  if (f.origin === "user") return "직접 작성";
-  return f.visible ? "노출 중" : "윈도우 안(숨김)";
+  if (f.origin === "user") return t("직접 작성");
+  return f.visible ? t("노출 중") : t("윈도우 안(숨김)");
 }
 
 function cell(tr, text, title) {
@@ -233,7 +229,7 @@ function renderGrid() {
   grid.textContent = "";
   const table = document.createElement("table");
   const hr = table.createTHead().insertRow();
-  for (const h of ["#", "분류", "내용", "상태", "출처", "갱신", "작업"]) {
+  for (const h of ["#", t("분류"), t("내용"), t("상태"), t("출처"), t("갱신"), t("작업")]) {
     const th = document.createElement("th");
     th.scope = "col";
     th.textContent = h;
@@ -244,7 +240,7 @@ function renderGrid() {
     const td = tbody.insertRow().insertCell();
     td.colSpan = 7;
     td.className = "muted";
-    td.textContent = "저장된 기억이 없습니다.";
+    td.textContent = t("저장된 기억이 없습니다.");
   }
   for (const f of facts) tbody.appendChild(f.id === editingId ? editRow(f) : viewRow(f));
   grid.appendChild(table);
@@ -259,26 +255,26 @@ function renderGrid() {
 function viewRow(f) {
   const tr = document.createElement("tr");
   cell(tr, String(f.id));
-  cell(tr, LABEL[f.category] || f.category);
+  cell(tr, LABEL[f.category] ? t(LABEL[f.category]) : f.category);
   cell(tr, f.content, f.content);
   cell(tr, statusOf(f));
   const sources = f.sources || [];
   const sourceText = sources.length ? `log ${sources.join(", ")}` : "—";
-  cell(tr, sourceText, sources.length ? sourceText : "출처 대화 없음(직접 작성)");
+  cell(tr, sourceText, sources.length ? sourceText : t("출처 대화 없음(직접 작성)"));
   cell(tr, f.updated_at || "");
   const td = tr.insertCell();
   const edit = document.createElement("button");
-  edit.textContent = "수정";
-  edit.setAttribute("aria-label", `#${f.id} 수정`);
+  edit.textContent = t("수정");
+  edit.setAttribute("aria-label", t("#{0} 수정", f.id));
   edit.addEventListener("click", () => {
-    if (editingId !== null) { log(EDITING_WARN, "log-warning"); return; }
+    if (editingId !== null) { log(t(EDITING_WARN), "log-warning"); return; }
     editingId = f.id;
     renderGrid();
   });
   const del = document.createElement("button");
-  del.textContent = "삭제";
+  del.textContent = t("삭제");
   del.className = "danger";
-  del.setAttribute("aria-label", `#${f.id} 삭제`);
+  del.setAttribute("aria-label", t("#{0} 삭제", f.id));
   del.disabled = editingId !== null;       // 편집 중엔 다른 행 삭제 금지(행 밀림으로 편집 내용 유실 방지)
   del.addEventListener("click", () => onDelete(f, del));
   td.append(edit, " ", del);
@@ -290,26 +286,26 @@ function editRow(f) {
   cell(tr, String(f.id));
   const sel = document.createElement("select");
   sel.innerHTML = categoryOptions(f.category);     // 고정 목록(CATEGORIES)만 — 서버 문자열 아님
-  sel.setAttribute("aria-label", `#${f.id} 분류`);
+  sel.setAttribute("aria-label", t("#{0} 분류", f.id));
   tr.insertCell().appendChild(sel);
   const input = document.createElement("input");
   input.type = "text";
   input.maxLength = 120;
   input.value = f.content;
   input.style.width = "100%";
-  input.setAttribute("aria-label", `#${f.id} 내용`);
+  input.setAttribute("aria-label", t("#{0} 내용", f.id));
   const tdContent = tr.insertCell();
   tdContent.colSpan = 4;
   tdContent.appendChild(input);
   const td = tr.insertCell();
   const save = document.createElement("button");
-  save.textContent = "저장";
+  save.textContent = t("저장");
   save.className = "accent";
-  save.setAttribute("aria-label", `#${f.id} 저장`);
+  save.setAttribute("aria-label", t("#{0} 저장", f.id));
   save.addEventListener("click", () => onSave(f.id, input.value, sel.value, save));
   const cancel = document.createElement("button");
-  cancel.textContent = "취소";
-  cancel.setAttribute("aria-label", `#${f.id} 편집 취소`);
+  cancel.textContent = t("취소");
+  cancel.setAttribute("aria-label", t("#{0} 편집 취소", f.id));
   cancel.addEventListener("click", () => { editingId = null; renderGrid(); });
   td.append(save, " ", cancel);
   input.addEventListener("keydown", (ev) => {
@@ -323,29 +319,29 @@ function editRow(f) {
 function onSave(id, content, category, button) {
   return withBusy(button, async () => {
     const cleaned = content.trim();
-    if (!cleaned) { log(`기억 #${id} 수정: 내용이 비어 있습니다 — 저장하지 않음`, "log-warning"); return; }
+    if (!cleaned) { log(t("기억 #{0} 수정: 내용이 비어 있습니다 — 저장하지 않음", id), "log-warning"); return; }
     try {
       const out = await api.put(`/api/memory/facts/${id}`, { content: cleaned, category });
-      if (!out.ok) { log(`기억 수정 실패: ${out.error}`, "log-error"); return; }
+      if (!out.ok) { log(t("기억 수정 실패: {0}", tMsg(out, "error")), "log-error"); return; }
       editingId = null;
-      log(`기억 수정: #${id} → 직접 작성으로 전환: ${out.content ?? cleaned}`, "log-success");
+      log(t("기억 수정: #{0} → 직접 작성으로 전환: {1}", id, out.content ?? cleaned), "log-success");
       await refresh();
     } catch (err) {
-      log(`기억 수정 요청 실패: ${err.message}`, "log-error");
+      log(t("기억 수정 요청 실패: {0}", tErr(err)), "log-error");
     }
   });
 }
 
 function onDelete(f, button) {
   return withBusy(button, async () => {
-    if (!confirm(`기억 #${f.id}을(를) 삭제할까요?\n${f.content}`)) return;
+    if (!confirm(t("기억 #{0}을(를) 삭제할까요?\n{1}", f.id, f.content))) return;
     try {
       const out = await api.del(`/api/memory/facts/${f.id}`);
-      if (!out.ok) { log(`기억 삭제 실패: ${out.error}`, "log-error"); return; }
-      log(`기억 삭제: #${f.id}`, "log-warning");
+      if (!out.ok) { log(t("기억 삭제 실패: {0}", tMsg(out, "error")), "log-error"); return; }
+      log(t("기억 삭제: #{0}", f.id), "log-warning");
       await refresh();
     } catch (err) {
-      log(`기억 삭제 요청 실패: ${err.message}`, "log-error");
+      log(t("기억 삭제 요청 실패: {0}", tErr(err)), "log-error");
     }
   });
 }
@@ -354,30 +350,30 @@ function onDelete(f, button) {
 async function clearScope(body, label) {
   try {
     const out = await api.post("/api/memory/clear", body);
-    if (!out.ok) { log(`${label} 실패: ${out.error}`, "log-error"); return; }
+    if (!out.ok) { log(t("{0} 실패: {1}", label, tMsg(out, "error")), "log-error"); return; }
     editingId = null;
-    log(`${label}: ${out.deleted}건 삭제`, "log-warning");
+    log(t("{0}: {1}건 삭제", label, out.deleted ?? 0), "log-warning");
     await refresh();
   } catch (err) {
-    log(`${label} 요청 실패: ${err.message}`, "log-error");
+    log(t("{0} 요청 실패: {1}", label, tErr(err)), "log-error");
   }
 }
 
 function onClearExtracted() {
-  if (editingId !== null) { log(EDITING_WARN, "log-warning"); return; }
+  if (editingId !== null) { log(t(EDITING_WARN), "log-warning"); return; }
   return withBusy(document.getElementById("mem-clear-extracted"), async () => {
-    if (!confirm("자동 추출된 기억을 모두 지울까요? 직접 작성·편집한 항목과 위의 메모는 남습니다.")) return;
-    await clearScope({ scope: "extracted" }, "추출된 기억 초기화");
+    if (!confirm(t("자동 추출된 기억을 모두 지울까요? 직접 작성·편집한 항목과 위의 메모는 남습니다."))) return;
+    await clearScope({ scope: "extracted" }, t("추출된 기억 초기화"));
   });
 }
 
 function onClearUser() {
-  if (editingId !== null) { log(EDITING_WARN, "log-warning"); return; }
+  if (editingId !== null) { log(t(EDITING_WARN), "log-warning"); return; }
   return withBusy(document.getElementById("mem-clear-user"), async () => {
     const n = facts.filter((f) => f.origin === "user").length;
-    if (n === 0) { log("직접 작성 항목이 없습니다"); return; }
-    if (!confirm(`직접 작성·편집한 항목 ${n}건을 지울까요? 위의 메모는 남습니다.`)) return;
-    if (!confirm("정말로 지웁니다. 되돌릴 수 없습니다.")) return;
-    await clearScope({ scope: "user" }, "직접 작성 항목 초기화");
+    if (n === 0) { log(t("직접 작성 항목이 없습니다")); return; }
+    if (!confirm(t("직접 작성·편집한 항목 {0}건을 지울까요? 위의 메모는 남습니다.", n))) return;
+    if (!confirm(t("정말로 지웁니다. 되돌릴 수 없습니다."))) return;
+    await clearScope({ scope: "user" }, t("직접 작성 항목 초기화"));
   });
 }
