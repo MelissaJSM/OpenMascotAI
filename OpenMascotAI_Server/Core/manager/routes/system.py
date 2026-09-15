@@ -17,6 +17,7 @@ from Core.LlamaCpp.autoselect import describe_model_folder, is_under, list_model
 from Core.manager import browse, concept_gen
 from Core.manager.context import ManagerContext
 from Core.manager.registry import lora_items_payload
+from Core.runtime.ui_text import ui_fields, ui_str, ui_value
 
 logger = logging.getLogger("system")
 
@@ -40,7 +41,7 @@ def build_router(ctx: ManagerContext) -> APIRouter:
             # cuda_supported/cuda_availability/llama_installed_builds는 LLM 탭 백엔드
             # 드롭다운과 라이브러리 탭 CUDA 행 표시용 (스펙 2026-09-07 §5-2·§5-3).
             "cuda_supported": platform.system() == "Windows",
-            "cuda_availability": {"version": avail.version, "reason": avail.reason},
+            "cuda_availability": {"version": avail.version, **ui_value("reason", avail.reason)},
             # cuda_item은 라이브러리 탭 CUDA 행 전용 — 위 cuda_availability는 요청마다
             # 다시 열거한 값이라, 기동 때 열거가 일시적으로 실패했으면 실제 행(잡 구성)과
             # 어긋난다. 행 제목은 잡을 만든 근거와 같은 값을 봐야 한다 (스펙 §5-3).
@@ -57,8 +58,8 @@ def build_router(ctx: ManagerContext) -> APIRouter:
     @router.post("/api/server/start")
     async def server_start():
         if concept_gen.is_running():
-            raise HTTPException(409, "컨셉 생성이 진행 중입니다 — 끝난 뒤 서버를 시작하세요")
-        ctx.fire(supervisor.start(), "서버 시작")
+            raise HTTPException(409, ui_str("컨셉 생성이 진행 중입니다 — 끝난 뒤 서버를 시작하세요"))
+        ctx.fire(supervisor.start(), "서버 시작")   # loc-ignore — 백그라운드 작업 이름(로그)
         return {"ok": True}
 
     @router.post("/api/server/stop")
@@ -68,7 +69,7 @@ def build_router(ctx: ManagerContext) -> APIRouter:
 
     @router.post("/api/server/restart")
     async def server_restart():
-        ctx.fire(supervisor.restart(), "서버 재시작")
+        ctx.fire(supervisor.restart(), "서버 재시작")   # loc-ignore — 백그라운드 작업 이름(로그)
         return {"ok": True}
 
     # ── 파일 선택기(참조 음성 탭) ──────────────────────────────────
@@ -103,7 +104,7 @@ def build_router(ctx: ManagerContext) -> APIRouter:
             location = str(server_config.LLM.LOCATION or "").strip()
             if location and not is_under(location, root):
                 external = describe_model_folder(location)
-                external["id"] = f"(외부) {external['id']}"
+                external.update(ui_fields("id", "(외부) {0}", external["id"]))     # 표시 이름(id_i18n) — model_select.js
             return {"root": root, "models": models, "external": external}
 
         return await asyncio.to_thread(scan)
@@ -120,12 +121,12 @@ def build_router(ctx: ManagerContext) -> APIRouter:
 
         location = str(server_config.LLM.LOCATION or "").strip()
         if not (same(folder, root) or is_under(folder, root) or (location and same(folder, location))):
-            raise HTTPException(400, "모델 폴더(Models/LLM 하위)나 현재 설정 경로만 열 수 있습니다")
+            raise HTTPException(400, ui_str("모델 폴더(Models/LLM 하위)나 현재 설정 경로만 열 수 있습니다"))
         if same(folder, root):
             os.makedirs(root, exist_ok=True)   # 신규 설치 — 폴더를 넣을 곳을 만들어서 보여준다
             folder = root
         if not os.path.isdir(folder):
-            raise HTTPException(404, "폴더가 없습니다")
+            raise HTTPException(404, ui_str("폴더가 없습니다"))
         await asyncio.to_thread(browse.open_folder, folder)
         return {"ok": True, "folder": folder}
 

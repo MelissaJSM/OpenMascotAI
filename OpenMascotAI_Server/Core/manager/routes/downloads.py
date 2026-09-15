@@ -23,7 +23,7 @@ def build_router(ctx: ManagerContext) -> APIRouter:
     async def download_start(key: str):
         job = _require_job(key)
         if not job.running:
-            ctx.fire(asyncio.to_thread(job.run), f"다운로드 '{key}'")
+            ctx.fire(asyncio.to_thread(job.run), f"다운로드 '{key}'")   # loc-ignore — 백그라운드 작업 이름(로그)
         return {"ok": True}
 
     @router.post("/api/downloads/{key}/cancel")
@@ -40,7 +40,7 @@ def build_router(ctx: ManagerContext) -> APIRouter:
                 if job and not job.running:
                     logger.info(f"[다운로드] 일괄: '{key}' 시작")
                     await asyncio.to_thread(job.run)
-        ctx.fire(run_all(), "필수 파일 일괄 다운로드")
+        ctx.fire(run_all(), "필수 파일 일괄 다운로드")   # loc-ignore — 백그라운드 작업 이름(로그)
         return {"ok": True}
 
     def _require_job(key: str):

@@ -12,6 +12,8 @@
 from dataclasses import dataclass
 from typing import Optional, Tuple
 
+from Core.runtime.ui_text import ui_text
+
 NVIDIA_VENDOR_ID = 0x10DE
 CUDA_13_MIN_DRIVER = (580, 88)
 CUDA_12_MIN_DRIVER = (528, 33)
@@ -38,7 +40,7 @@ def is_nvidia(gpu: dict) -> bool:
 @dataclass(frozen=True)
 class CudaAvailability:
     version: Optional[str]   # "12.4" | "13.3" | None(불가)
-    reason: str              # 불가 사유 (가능하면 빈 문자열)
+    reason: str              # 불가 사유 (가능하면 빈 문자열) — ui_text(UiText)라 페이로드에 ui_value로 싣는다
     driver_major: int = 0    # 판정에 쓴 드라이버 major (NVIDIA 없으면 0)
     driver_minor: int = 0    # 판정에 쓴 드라이버 minor (NVIDIA 없으면 0)
 
@@ -49,7 +51,7 @@ def cuda_availability(gpus) -> CudaAvailability:
     NVIDIA가 여러 장이면 가장 낮은 드라이버(major, minor) 기준(보통 동일)."""
     nvidia = [g for g in (gpus or []) if is_nvidia(g)]
     if not nvidia:
-        return CudaAvailability(None, "NVIDIA GPU 없음")
+        return CudaAvailability(None, ui_text("NVIDIA GPU 없음"))
     major, minor = min(
         decode_nvidia_driver(int(g.get("gpu_driver_raw") or 0)) for g in nvidia)
     version = pick_cuda_version(major, minor)
@@ -57,6 +59,7 @@ def cuda_availability(gpus) -> CudaAvailability:
         min_major, min_minor = CUDA_12_MIN_DRIVER
         return CudaAvailability(
             None,
-            f"NVIDIA 드라이버 {min_major}.{min_minor:02d} 이상 필요 (현재 {major}.{minor:02d})",
+            ui_text("NVIDIA 드라이버 {0}.{1} 이상 필요 (현재 {2}.{3})",
+                    min_major, f"{min_minor:02d}", major, f"{minor:02d}"),
             major, minor)
     return CudaAvailability(version, "", major, minor)

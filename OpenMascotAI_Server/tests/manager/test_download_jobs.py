@@ -410,6 +410,46 @@ def test_archive_job_reports_error_on_network_failure(tmp_path, monkeypatch):
     assert last["error"] == "ConnectionError" and "에러" in last["status_text"]
 
 
+def test_status_text_i18n_template_then_reset_by_fixed_report(tmp_path, monkeypatch):
+    """값이 끼는 상태 문구는 status_text_i18n 템플릿을 싣고, 이어진 고정 문구 보고가 그것을 None으로 되돌린다
+    (report가 self.last에 병합하므로 옛 템플릿이 남으면 받는 쪽이 이전 문구로 번역한다 — 계획 Task 22)."""
+    def boom(url):
+        raise ConnectionError("no network")
+    monkeypatch.setattr(dl, "http_get_stream", boom)
+    bus = FakeBus()
+    job = ArchiveJob(bus=bus, key="G", url="http://x/a.zip", save_dir=str(tmp_path),
+                     already_installed=lambda: False)
+    assert job.last["status_text_i18n"] is None          # 초기 "상태: 대기"
+    job.run()
+    last = bus.events[-1][1]
+    assert last["status_text_i18n"] == {"tpl": "상태: 에러 ({0})", "args": ["ConnectionError"]}
+
+    job.already_installed = lambda: True
+    job.run()
+    last = bus.events[-1][1]
+    assert last["status_text"] == "상태: 이미 설치됨" and last["status_text_i18n"] is None
+
+
+def test_latest_release_failure_nests_reason_template(tmp_path):
+    """최신 버전 확인 실패 사유(ui_text RuntimeError)는 status_text_i18n args에 중첩 템플릿으로 실린다."""
+    from Core.runtime.ui_text import ui_text
+
+    def provider():
+        raise RuntimeError(ui_text("이번 릴리즈({0})에 {1} 자산이 없습니다", "b1", "CUDA 13.3"))
+    bus = FakeBus()
+    ArchiveJob(bus=bus, key="L", save_dir=str(tmp_path), url_provider=provider).run()
+    last = bus.events[-1][1]
+    assert last["status_text"] == "상태: 최신 버전 확인 실패 — 이번 릴리즈(b1)에 CUDA 13.3 자산이 없습니다"
+    assert last["status_text_i18n"] == {"tpl": "상태: 최신 버전 확인 실패 — {0}",
+                                        "args": [{"tpl": "이번 릴리즈({0})에 {1} 자산이 없습니다",
+                                                  "args": ["b1", "CUDA 13.3"]}]}
+    job = ArchiveJob(bus=FakeBus(), key="N", save_dir=str(tmp_path),
+                     url_provider=lambda: (_ for _ in ()).throw(OSError("dns")))
+    job.run()
+    assert job.last["status_text_i18n"] == {"tpl": "상태: 최신 버전 확인 실패 — {0}",
+                                            "args": [{"tpl": "네트워크를 확인하세요", "args": []}]}
+
+
 def test_archive_job_midstream_error_leaves_retryable_state(tmp_path, monkeypatch):
     """전송 도중 끊겨도 재시도가 정상 완료된다 (.part는 wb 오픈으로 truncate)."""
     data = b"x" * 100_000

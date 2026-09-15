@@ -9,6 +9,7 @@ import platform
 
 import Core.runtime.server_config as server_config
 from Core.runtime import essential_check
+from Core.runtime.ui_text import ui_fields, ui_str, ui_value
 from Core.LlamaCpp import backends, binaries, releases
 from Core.manager.download_jobs import (  # noqa: F401 — 기존 경로 호환 재export
     ArchiveJob,
@@ -69,7 +70,7 @@ class DownloadManager:
                 job = ArchiveJob(bus, item.key, item.save_dir, item.extract_dir,
                                  url="disabled://")
                 job.disabled = True
-                job.last["status_text"] = f"상태: {item.disabled_reason}"
+                job.last.update(ui_fields("status_text", "상태: {0}", item.disabled_reason))
                 job.last["disabled"] = True
                 self.jobs[item.key] = job
                 continue
@@ -147,10 +148,10 @@ class DownloadManager:
                 logger.warning(
                     f"[다운로드] 즉시 해제 생략 — 받은 파일이 최신 빌드로 "
                     f"인식되지 않음 (기대 {build!r}, 인식 {found.build if found else None!r})")
-                job.report(status_text="상태: 다운로드 완료 — 설치 보류 (로그를 확인하세요)")
+                job.report(**ui_fields("status_text", "상태: 다운로드 완료 — 설치 보류 (로그를 확인하세요)"))
                 return
 
-            job.report(status_text="상태: 해제 중...")
+            job.report(**ui_fields("status_text", "상태: 해제 중..."))
             try:
                 binaries.install_from_archive(item.save_dir, archive_path,
                                               platform.system(),
@@ -158,14 +159,14 @@ class DownloadManager:
             except Exception:
                 # 아카이브는 install_from_archive 규약상 남아 있다 — 기동 폴백이 재시도.
                 logger.exception("[다운로드] llama.cpp 즉시 해제 실패")
-                job.report(status_text="상태: 해제 실패 — 서버 시작 시 재시도됩니다")
+                job.report(**ui_fields("status_text", "상태: 해제 실패 — 서버 시작 시 재시도됩니다"))
                 return
-            job.report(status_text="상태: 다운로드·설치 완료!")
+            job.report(**ui_fields("status_text", "상태: 다운로드·설치 완료!"))
 
         job = ArchiveJob(self.bus, item.key, item.save_dir, item.extract_dir,
                          url="", url_provider=provider, on_complete=on_complete,
                          already_installed=already_installed,
-                         installed_text="상태: 이미 설치됨 (최신 버전)")
+                         installed_text=ui_str("상태: 이미 설치됨 (최신 버전)"))
         holder["job"] = job
         return job
 
@@ -211,10 +212,10 @@ class DownloadManager:
                 logger.warning(
                     f"[다운로드] 즉시 해제 생략 — 받은 파일이 최신 {backend.label} 빌드로 "
                     f"인식되지 않음 (기대 {build!r}, 인식 {found.build if found else None!r})")
-                job.report(status_text="상태: 다운로드 완료 — 설치 보류 (로그를 확인하세요)")
+                job.report(**ui_fields("status_text", "상태: 다운로드 완료 — 설치 보류 (로그를 확인하세요)"))
                 return
 
-            job.report(status_text="상태: 해제 중...")
+            job.report(**ui_fields("status_text", "상태: 해제 중..."))
             try:
                 binaries.install_from_archive(item.save_dir, archive_path,
                                               platform.system(),
@@ -222,9 +223,9 @@ class DownloadManager:
                                               companion_path=cudart_path)
             except Exception:
                 logger.exception(f"[다운로드] llama.cpp ({backend.label}) 즉시 해제 실패")
-                job.report(status_text="상태: 해제 실패 — 서버 시작 시 재시도됩니다")
+                job.report(**ui_fields("status_text", "상태: 해제 실패 — 서버 시작 시 재시도됩니다"))
                 return
-            job.report(status_text="상태: 다운로드·설치 완료!")
+            job.report(**ui_fields("status_text", "상태: 다운로드·설치 완료!"))
 
         job = CudaReleaseJob(self.bus, item.key, item.save_dir,
                              url_provider=provider, cudart_url_provider=cudart_provider,
@@ -269,7 +270,7 @@ class DownloadManager:
         if item is None:      # 레지스트리에 CUDA 항목이 없는 구성 (방어)
             return {"enabled": False, "reason": "", "version": ""}
         return {"enabled": bool(item.enabled),
-                "reason": item.disabled_reason,
+                **ui_value("reason", item.disabled_reason),     # 사유 템플릿(reason_i18n) — library.js tMsg
                 "version": item.cuda_version}
 
     def get(self, key: str) -> BaseJob | None:
@@ -278,7 +279,7 @@ class DownloadManager:
     def cancel(self, key: str) -> None:
         job = self.jobs.get(key)
         if job and job.running:
-            job.report(status_text="상태: 취소 중...")
+            job.report(**ui_fields("status_text", "상태: 취소 중..."))
             job.cancel()
 
     def cancel_all(self) -> None:

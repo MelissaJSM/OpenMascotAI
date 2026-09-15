@@ -15,6 +15,7 @@ from typing import Dict, List, Optional
 
 import Core.runtime.server_config as server_config
 from Core.hardware import nvidia_driver
+from Core.runtime.ui_text import ui_fields, ui_text
 
 
 @dataclass(frozen=True)
@@ -80,7 +81,7 @@ class EssentialItem:
                         # 실제 경로는 DownloadTask가 키로 server_config 상수를 직접 사용)
     extract_dir: str = ""  # 지정 시 다운로드 후 이 폴더로 해제하고 아카이브 삭제
     enabled: bool = True       # False면 다운로드 불가 — UI는 버튼 비활성 + 사유 표시
-    disabled_reason: str = ""  # 비활성 사유 (상태 라벨에 표시)
+    disabled_reason: str = ""  # 비활성 사유 (상태 라벨에 표시) — ui_text(UiText)면 받는 쪽이 번역
     files: tuple = ()   # kind="hf_files": source 리포에서 받을 파일명 목록
     cuda_version: str = ""     # kind="latest_release"의 CUDA 항목: 받을 CUDA 버전 ("12.4"/"13.3")
 
@@ -100,7 +101,7 @@ def build_essential_registry(system: Optional[str] = None, gpus=None) -> List[Es
     system = system or platform.system()
     lib = server_config.LIB_DIR
     if system != "Windows":
-        cuda_enabled, cuda_reason, cuda_version = False, "Windows 전용 (리눅스는 CUDA 프리빌드 없음)", ""
+        cuda_enabled, cuda_reason, cuda_version = False, ui_text("Windows 전용 (리눅스는 CUDA 프리빌드 없음)"), ""
     else:
         avail = nvidia_driver.cuda_availability(gpus or [])
         cuda_enabled, cuda_reason, cuda_version = avail.version is not None, avail.reason, avail.version or ""
@@ -128,7 +129,7 @@ def build_essential_registry(system: Optional[str] = None, gpus=None) -> List[Es
             extract_dir=os.path.join(lib, "ffmpeg"),
             enabled=(system == "Windows"),
             disabled_reason="" if system == "Windows"
-                            else "윈도우 전용 (리눅스는 시스템 ffmpeg 사용)",
+                            else ui_text("윈도우 전용 (리눅스는 시스템 ffmpeg 사용)"),
         ),
         EssentialItem(
             key="Emotion", kind="hf_repo", source=EMOTION_REPO,
@@ -167,9 +168,9 @@ def build_asr_optional_item() -> EssentialItem:
 # (Models/LLM/<사이즈 키>/)라 LLM 탭의 LoRA 드롭다운(폴더 안 *lora*.gguf)에 바로 뜬다.
 # 리포 ID가 빈 문자열이면 미업로드 — 잡은 안내만 보고한다(HfFilesJob 가드).
 # ──────────────────────────────────────────────────────────────────────────────
-LORA_CHARACTERS = (("lucia", "루시아"), ("hiyori", "히요리"))
+LORA_CHARACTERS = (("lucia", "루시아"), ("hiyori", "히요리"))   # loc-ignore — 캐릭터 이름(번역 대상 아님, 스펙 §2)
 LORA_REPOS = {"lucia": "", "hiyori": ""}   # 업로드 후 "MelissaJ/lucia-gemma4-lora-gguf" 형태로 채운다
-LORA_FILENAME_RULE = "{캐릭터}-{모델키 소문자}.lora.gguf"
+LORA_FILENAME_RULE = "{캐릭터}-{모델키 소문자}.lora.gguf"   # loc-ignore — 툴팁은 영어 표기 규칙을 템플릿에 따로 둔다
 
 
 def lora_filename(character: str, size_key: str) -> str:
@@ -204,11 +205,11 @@ def lora_items_payload() -> list:
     (JS에 파일명 규칙을 중복 기재하지 않는다). 순서는 build_lora_items와 같다."""
     out = []
     for (character, label, size_key), item in zip(_lora_pairs(), build_lora_items()):
-        repo = item.source or "(미업로드)"
+        repo = item.source or ui_text("(미업로드)")
         out.append({
             "key": item.key,
-            "title": f"{label} LoRA — {_QAT_SIZE_LABELS[size_key]}",
-            "tooltip": (f"저장 위치: Models/LLM/{size_key}/ · 파일명: {item.files[0]} · 리포: {repo}"
-                        f" · 규칙: {LORA_FILENAME_RULE}"),
+            **ui_fields("title", "{0} LoRA — {1}", label, _QAT_SIZE_LABELS[size_key]),
+            **ui_fields("tooltip", "저장 위치: Models/LLM/{0}/ · 파일명: {1} · 리포: {2} · 규칙: {3}",
+                        size_key, item.files[0], repo, ui_text("{캐릭터}-{모델키 소문자}.lora.gguf")),
         })
     return out

@@ -151,7 +151,8 @@ function renderModelOptions() {
   }
   sel.disabled = false;
   for (const e of entries) {
-    const label = e.status === "ok" ? e.id : `${e.id} (${tMsg(e, "problem")})`;
+    const name = e.id_i18n ? tMsg(e, "id") : e.id;     // 폴더 이름은 값 — 외부 항목의 "(외부) …" 접두만 id_i18n으로 번역
+    const label = e.status === "ok" ? name : `${name} (${tMsg(e, "problem")})`;
     const opt = new Option(label, e.folder);     // Option은 textContent로 넣는다 — 서버 문자열 innerHTML 금지
     opt.disabled = e.status !== "ok";
     sel.add(opt);

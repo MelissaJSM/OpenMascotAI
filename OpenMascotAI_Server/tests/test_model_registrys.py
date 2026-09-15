@@ -178,4 +178,8 @@ def test_lora_items_payload_has_title_and_tooltip_from_rule():
     assert "hiyori-gemma4_31b.lora.gguf" in last["tooltip"]
     assert "(미업로드)" in last["tooltip"]            # LORA_REPOS가 비어 있는 동안
     assert "{캐릭터}-{모델키 소문자}.lora.gguf" in last["tooltip"]
-    assert set(payload[0]) == {"key", "title", "tooltip"}
+    assert set(payload[0]) == {"key", "title", "title_i18n", "tooltip", "tooltip_i18n"}
+    # 번역 템플릿 — 캐릭터 이름·모델 라벨·파일명은 값(번역 안 함), 미업로드·규칙 표기는 중첩 템플릿(웹 tMsg)
+    assert last["title_i18n"] == {"tpl": "{0} LoRA — {1}", "args": ["히요리", "Gemma4 31B"]}
+    assert last["tooltip_i18n"]["args"][2] == {"tpl": "(미업로드)", "args": []}
+    assert last["tooltip_i18n"]["args"][3] == {"tpl": "{캐릭터}-{모델키 소문자}.lora.gguf", "args": []}

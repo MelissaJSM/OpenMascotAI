@@ -636,6 +636,11 @@
       "ctx": ""
     },
     {
+      "ko": "감정분석",
+      "en": "Emotion",
+      "ctx": ""
+    },
+    {
       "ko": "감지 언어 설정",
       "en": "Detection language settings",
       "ctx": ""

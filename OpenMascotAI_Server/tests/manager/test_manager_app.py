@@ -130,9 +130,11 @@ def test_state_endpoint(tmp_path, monkeypatch):
         assert "llama_installed_build" in body
         assert body["gpu"]["list"] == []
         assert body["cuda_supported"] == (body["platform"] == "Windows")
-        assert body["cuda_availability"] == {"version": None, "reason": "NVIDIA GPU 없음"}
+        assert body["cuda_availability"] == {"version": None, "reason": "NVIDIA GPU 없음",
+                                             "reason_i18n": {"tpl": "NVIDIA GPU 없음", "args": []}}
         # cuda_item은 기동 시 확정한 필수 항목 그대로 — 라이브러리 탭 CUDA 행이 이걸 본다
-        assert body["cuda_item"] == {"enabled": False, "reason": "NVIDIA GPU 없음", "version": ""}
+        assert body["cuda_item"] == {"enabled": False, "reason": "NVIDIA GPU 없음",
+                                     "reason_i18n": {"tpl": "NVIDIA GPU 없음", "args": []}, "version": ""}
         assert body["llama_installed_builds"] == {"vulkan": None, "cuda": None, "cuda_version": ""}
         assert body["status"]["llm_backend"] == {"active": None, "label": "", "reason": ""}
 
@@ -144,7 +146,7 @@ def test_state_reports_cuda_availability_from_gpu_list(tmp_path, monkeypatch):
     with make_client(tmp_path, monkeypatch) as c:
         monkeypatch.setattr(gpu_info, "get_all_vram_info", lambda: gpus)
         body = c.get("/api/state").json()
-    assert body["cuda_availability"] == {"version": "13.3", "reason": ""}
+    assert body["cuda_availability"] == {"version": "13.3", "reason": "", "reason_i18n": None}
     assert body["gpu"]["list"][0]["gpu_name"] == "RTX"
 
 

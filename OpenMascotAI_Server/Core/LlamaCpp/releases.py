@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from typing import Dict, Optional, Tuple
 
 from Core.LlamaCpp import backends
+from Core.runtime.ui_text import ui_text
 
 # 나이틀리는 하루 10건 안팎 — 30건이면 자산 업로드 지연을 감안해도 충분하다.
 RELEASES_API_URL = (
@@ -45,25 +46,25 @@ class LatestRelease:
         backend = backend or backends.VULKAN
         if backend.name == "cuda":
             if system != "Windows":
-                raise RuntimeError(f"{system}에는 CUDA 프리빌드가 없습니다 (Windows 전용)")
+                raise RuntimeError(ui_text("{0}에는 CUDA 프리빌드가 없습니다 (Windows 전용)", system))
             url = self.cuda_urls.get(backend.cuda_version, "")
             if not url:
-                raise RuntimeError(f"이번 릴리즈({self.build})에 {backend.label} 자산이 없습니다")
+                raise RuntimeError(ui_text("이번 릴리즈({0})에 {1} 자산이 없습니다", self.build, backend.label))
             return url
         if system == "Windows":
             url = self.win_url
         elif system == "Linux":
             url = self.linux_url
         else:
-            raise RuntimeError(f"지원하지 않는 OS: {system} (Windows/Linux만 지원합니다)")
+            raise RuntimeError(ui_text("지원하지 않는 OS: {0} (Windows/Linux만 지원합니다)", system))
         if not url:
-            raise RuntimeError(f"이번 릴리즈({self.build})에 {system}용 Vulkan 자산이 없습니다")
+            raise RuntimeError(ui_text("이번 릴리즈({0})에 {1}용 Vulkan 자산이 없습니다", self.build, system))
         return url
 
     def cudart_url_for(self, cuda_version: str) -> str:
         url = self.cudart_urls.get(cuda_version, "")
         if not url:
-            raise RuntimeError(f"이번 릴리즈({self.build})에 CUDA {cuda_version} cudart 자산이 없습니다")
+            raise RuntimeError(ui_text("이번 릴리즈({0})에 CUDA {1} cudart 자산이 없습니다", self.build, cuda_version))
         return url
 
 
@@ -109,7 +110,7 @@ def fetch_latest_release(timeout: float = 5.0) -> LatestRelease:
         data = json.load(resp)
 
     if not isinstance(data, list):
-        raise RuntimeError(f"릴리즈 목록 응답이 배열이 아닙니다 ({type(data).__name__})")
+        raise RuntimeError(ui_text("릴리즈 목록 응답이 배열이 아닙니다 ({0})", type(data).__name__))
 
     candidates = []
     for release in data:
@@ -128,4 +129,4 @@ def fetch_latest_release(timeout: float = 5.0) -> LatestRelease:
                                  cuda_urls=cuda_urls, cudart_urls=cudart_urls)
 
     raise RuntimeError(
-        f"릴리즈 정보가 불완전합니다 (빌드 태그 {len(candidates)}건, Vulkan 자산 없음)")
+        ui_text("릴리즈 정보가 불완전합니다 (빌드 태그 {0}건, Vulkan 자산 없음)", len(candidates)))

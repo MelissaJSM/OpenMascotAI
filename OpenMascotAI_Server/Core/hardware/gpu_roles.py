@@ -8,9 +8,11 @@
 # ──────────────────────────────────────────────────────────────────────────────
 from typing import Any, Dict, List, Optional, Tuple
 
+from Core.runtime.ui_text import ui_str
+
 ROLE_LLM = "LLM"
 ROLE_TTS = "TTS"
-ROLE_EMOTION = "감정분석"
+ROLE_EMOTION = ui_str("감정분석")     # 값은 한국어 그대로 — 클라 GPU 카드 Loc.T·웹 t()가 표시할 때 번역
 ROLE_ASR = "ASR"
 ROLE_ORDER = (ROLE_LLM, ROLE_TTS, ROLE_EMOTION, ROLE_ASR)
 

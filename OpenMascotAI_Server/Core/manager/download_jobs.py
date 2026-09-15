@@ -19,6 +19,7 @@ import zipfile
 
 import Core.runtime.server_config as server_config
 from Core.LlamaCpp import binaries
+from Core.runtime.ui_text import exc_text, ui_fields, ui_str, ui_text
 # HTTP 헬퍼는 download_http.py에 있지만 여기 모듈 전역으로 다시 바인딩한다 — 잡 클래스가
 # bare 이름으로 호출하고, 테스트가 이 모듈의 이름(jobs.http_get_stream 등)을 monkeypatch한다.
 from Core.manager.download_http import (
@@ -29,7 +30,7 @@ logger = logging.getLogger("system.manager.download_jobs")
 
 REPORT_INTERVAL = 0.5                                  # 진행 보고 최소 간격 (초)
 CHUNK_SIZE = 32768                                     # 32KB — 원본과 동일
-NOT_UPLOADED_TEXT = "상태: 미업로드 (아직 다운로드할 수 없습니다)"   # 리포 ID 미채움 항목 공통 안내
+NOT_UPLOADED_TEXT = ui_str("상태: 미업로드 (아직 다운로드할 수 없습니다)")   # 리포 ID 미채움 항목 공통 안내
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -45,7 +46,7 @@ class BaseJob:
         self.disabled = False          # 이 OS에서 받을 수 없는 항목 (원본의 버튼 비활성)
         self.last: dict = {"key": key, "running": False, "done": False, "error": None,
                            "pct": 0, "received": 0, "total": 0, "speed_bps": None,
-                           "eta_s": None, "status_text": "상태: 대기", "disabled": False}
+                           "eta_s": None, **ui_fields("status_text", "상태: 대기"), "disabled": False}
         # 속도 계산용 — _last_t가 None이면 아직 기준 시각을 안 잡은 상태
         self._last_t = None
         self._last_bytes = 0
@@ -57,6 +58,7 @@ class BaseJob:
         return self._cancel.is_set()
 
     def report(self, **fields):
+        # status_text는 **ui_fields("status_text", …)로 status_text_i18n과 함께 준다 — 병합 상태에 옛 템플릿이 남지 않게
         self.last.update(fields)
         self.bus.publish("download_progress", dict(self.last))
 
@@ -107,7 +109,7 @@ class BaseJob:
         except Exception as e:
             logger.exception(f"[다운로드] '{self.key}' 실패")
             self._on_error(e)
-            self.report(error=type(e).__name__, status_text=f"상태: 에러 ({type(e).__name__})")
+            self.report(error=type(e).__name__, **ui_fields("status_text", "상태: 에러 ({0})", type(e).__name__))
         finally:
             self.running = False
             self.report(running=False)
@@ -119,7 +121,7 @@ class BaseJob:
         """실패 시 잔여 정리 훅 (보고 직전 호출)."""
 
     def _on_cancelled(self):  # 서브클래스에서 잔여 정리 후 보고
-        self.report(status_text="상태: 취소됨", pct=0, received=0,
+        self.report(**ui_fields("status_text", "상태: 취소됨"), pct=0, received=0,
                     speed_bps=None, eta_s=None)
 
 
@@ -144,9 +146,9 @@ class HfRepoJob(BaseJob):
 
     def _run(self):
         if not self.repo_id:
-            self.report(status_text=NOT_UPLOADED_TEXT)
+            self.report(status_text=NOT_UPLOADED_TEXT, status_text_i18n=None)
             return
-        self.report(status_text="상태: 파일 목록 조회 중...")
+        self.report(**ui_fields("status_text", "상태: 파일 목록 조회 중..."))
 
         # 1. 파일 목록 및 전체 크기 조회
         api = HfApi()
@@ -163,12 +165,12 @@ class HfRepoJob(BaseJob):
         # 2. 각 파일 순차 다운로드
         for i, file_info in enumerate(siblings):
             if self.cancelled():
-                raise InterruptedError("사용자에 의해 취소됨")
+                raise InterruptedError("사용자에 의해 취소됨")   # loc-ignore — 내부 신호(_on_cancelled가 보고)
 
             filename = file_info.rfilename
             self.report(total=total,
-                        status_text=f"상태: [{i + 1}/{len(siblings)}] "
-                                    f"{os.path.basename(filename)}")
+                        **ui_fields("status_text", "상태: [{0}/{1}] {2}",
+                                    i + 1, len(siblings), os.path.basename(filename)))
 
             file_url = hf_hub_url(repo_id=self.repo_id, filename=filename)
             local_path = os.path.join(self.save_dir, filename)
@@ -191,7 +193,7 @@ class HfRepoJob(BaseJob):
                 with open(local_path, "wb") as f:
                     for chunk in response.iter_content(chunk_size=CHUNK_SIZE):
                         if self.cancelled():
-                            raise InterruptedError("사용자에 의해 취소됨")
+                            raise InterruptedError("사용자에 의해 취소됨")   # loc-ignore — 내부 신호(_on_cancelled가 보고)
                         if chunk:
                             f.write(chunk)
                             received += len(chunk)
@@ -202,9 +204,10 @@ class HfRepoJob(BaseJob):
         # 전부 크기 일치로 건너뛰었으면 받은 게 없다 — "다운로드 완료!"라고 하면
         # 이미 있는 모델(감정분석)을 클릭할 때마다 새로 받은 것처럼 보인다.
         # 리포 파일 크기와 대조해 확인한 결과이므로 "이미 설치됨"으로 보고한다.
-        status = "상태: 다운로드 완료!" if fetched else "상태: 이미 설치됨"
+        status = (ui_fields("status_text", "상태: 다운로드 완료!") if fetched
+                  else ui_fields("status_text", "상태: 이미 설치됨"))
         self.report(done=True, pct=100, received=received, total=total,
-                    speed_bps=None, eta_s=None, status_text=status)
+                    speed_bps=None, eta_s=None, **status)
 
     def _on_cancelled(self):
         # 취소 시 폴더 삭제 (Ui/download_task.py 줄 158~176)
@@ -223,10 +226,10 @@ class HfRepoJob(BaseJob):
                 if not os.listdir(self.save_dir):
                     # LoRA가 남지 않았으면 기존과 동일하게 폴더 자체도 정리한다.
                     os.rmdir(self.save_dir)
-            self.report(status_text="상태: 취소됨 및 잔여 파일 삭제 완료",
+            self.report(**ui_fields("status_text", "상태: 취소됨 및 잔여 파일 삭제 완료"),
                         pct=0, received=0, speed_bps=None, eta_s=None)
         except Exception as e:
-            self.report(status_text=f"상태: 취소됨 (삭제 실패: {e})",
+            self.report(**ui_fields("status_text", "상태: 취소됨 (삭제 실패: {0})", e),
                         pct=0, received=0, speed_bps=None, eta_s=None)
 
 
@@ -254,13 +257,13 @@ class HfFilesJob(BaseJob):
 
     def _run(self):
         if self.installed():
-            self.report(done=True, pct=100, status_text="상태: 이미 설치됨")
+            self.report(done=True, pct=100, **ui_fields("status_text", "상태: 이미 설치됨"))
             return
         if not self.repo_id:
             # 미업로드 항목(예: 아직 HF에 올리지 않은 LoRA) — HfRepoJob과 같은 안내, 네트워크·폴더 생성 없음
-            self.report(status_text=NOT_UPLOADED_TEXT)
+            self.report(status_text=NOT_UPLOADED_TEXT, status_text_i18n=None)
             return
-        self.report(status_text="상태: 파일 목록 조회 중...")
+        self.report(**ui_fields("status_text", "상태: 파일 목록 조회 중..."))
 
         # 파일 크기 조회 — 전체 진행률(total) 계산과 완료 파일 스킵 판정에 쓴다
         api = HfApi()
@@ -270,7 +273,7 @@ class HfFilesJob(BaseJob):
         missing = [name for name in self.files if name not in by_name]
         if missing:
             # 조용히 건너뛰면 "완료!"가 거짓말이 된다 — 에러로 보고한다
-            raise RuntimeError(f"리포에 없는 파일: {', '.join(missing)}")
+            raise RuntimeError(f"리포에 없는 파일: {', '.join(missing)}")   # loc-ignore — 상태 줄엔 예외 이름만, 메시지는 로그
         targets = [by_name[name] for name in self.files]
 
         total = sum((f.size if f.size is not None else 0) for f in targets)
@@ -279,11 +282,11 @@ class HfFilesJob(BaseJob):
 
         for i, file_info in enumerate(targets):
             if self.cancelled():
-                raise InterruptedError("사용자에 의해 취소됨")
+                raise InterruptedError("사용자에 의해 취소됨")   # loc-ignore — 내부 신호(_on_cancelled가 보고)
 
             filename = file_info.rfilename
             self.report(total=total,
-                        status_text=f"상태: [{i + 1}/{len(targets)}] {filename}")
+                        **ui_fields("status_text", "상태: [{0}/{1}] {2}", i + 1, len(targets), filename))
             local_path = os.path.join(self.save_dir, filename)
 
             # 이미 다운로드된 파일 스킵 (크기 비교로 무결성 검증 역할)
@@ -301,7 +304,7 @@ class HfFilesJob(BaseJob):
                 with open(part_path, "wb") as f:
                     for chunk in response.iter_content(chunk_size=CHUNK_SIZE):
                         if self.cancelled():
-                            raise InterruptedError("사용자에 의해 취소됨")
+                            raise InterruptedError("사용자에 의해 취소됨")   # loc-ignore — 내부 신호(_on_cancelled가 보고)
                         if chunk:
                             f.write(chunk)
                             received += len(chunk)
@@ -311,7 +314,7 @@ class HfFilesJob(BaseJob):
                 close_quietly(response)
 
         self.report(done=True, pct=100, received=received, total=total,
-                    speed_bps=None, eta_s=None, status_text="상태: 다운로드 완료!")
+                    speed_bps=None, eta_s=None, **ui_fields("status_text", "상태: 다운로드 완료!"))
 
     def _on_cancelled(self):
         # 잔여 .part만 지운다 — 완성 파일은 재실행 시 크기 비교로 스킵된다
@@ -320,10 +323,10 @@ class HfFilesJob(BaseJob):
                 part = os.path.join(self.save_dir, name) + ".part"
                 if os.path.exists(part):
                     os.remove(part)
-            self.report(status_text="상태: 취소됨", pct=0, received=0,
+            self.report(**ui_fields("status_text", "상태: 취소됨"), pct=0, received=0,
                         speed_bps=None, eta_s=None)
         except Exception as e:
-            self.report(status_text=f"상태: 취소됨 (삭제 실패: {e})", pct=0, received=0,
+            self.report(**ui_fields("status_text", "상태: 취소됨 (삭제 실패: {0})", e), pct=0, received=0,
                         speed_bps=None, eta_s=None)
 
 
@@ -335,10 +338,10 @@ class ArchiveJob(BaseJob):
 
     def __init__(self, bus, key: str, save_dir: str, extract_dir: str = "",
                  url: str = "", url_provider=None, on_complete=None, already_installed=None,
-                 installed_text: str = "상태: 이미 설치됨"):
+                 installed_text: str = ui_str("상태: 이미 설치됨")):
         super().__init__(bus, key)
         if not url and url_provider is None:
-            raise ValueError("url 또는 url_provider 중 하나는 필요합니다")
+            raise ValueError("url 또는 url_provider 중 하나는 필요합니다")   # loc-ignore — 호출 계약 위반(개발자용)
         self.url = url
         self.url_provider = url_provider    # run() 시점에 호출해 URL 확정 (최신 릴리즈용)
         self.on_complete = on_complete      # 다운로드 성공 시 (archive_path) 콜백
@@ -357,24 +360,23 @@ class ArchiveJob(BaseJob):
 
     def _run(self):
         if self.url_provider is not None:
-            self.report(status_text="상태: 최신 버전 확인 중...")
+            self.report(**ui_fields("status_text", "상태: 최신 버전 확인 중..."))
             try:
                 self.url = self.url_provider()
                 if not isinstance(self.url, str) or not self.url:
-                    raise RuntimeError("최신 릴리즈 URL을 얻지 못했습니다")
+                    raise RuntimeError(ui_text("최신 릴리즈 URL을 얻지 못했습니다"))
             except Exception as e:
                 logger.warning(f"[다운로드] 최신 버전 확인 실패: {type(e).__name__}: {e}")
                 # RuntimeError는 우리 코드의 진단 메시지(자산 없음 등) — 그대로 노출.
                 # 그 외(네트워크 계열)는 일반 안내로 뭉뚱그린다.
-                reason = (str(e) or type(e).__name__) if isinstance(e, RuntimeError) \
-                    else "네트워크를 확인하세요"
-                self.report(status_text=f"상태: 최신 버전 확인 실패 — {reason}")
+                reason = exc_text(e) if isinstance(e, RuntimeError) else ui_text("네트워크를 확인하세요")
+                self.report(**ui_fields("status_text", "상태: 최신 버전 확인 실패 — {0}", reason))
                 return
             self.filename = self.url.rsplit("/", 1)[-1]
             self.archive_path = os.path.join(self.save_dir, self.filename)
 
         if self.already_installed is not None and self.already_installed():
-            self.report(done=True, pct=100, status_text=self.installed_text)
+            self.report(done=True, pct=100, status_text=self.installed_text, status_text_i18n=None)
             return
 
         self._download()
@@ -383,7 +385,7 @@ class ArchiveJob(BaseJob):
     # 내부 구현
     # ──────────────────────────────────────────────────────────────
     def _download(self):
-        self.report(status_text="상태: 연결 중...")
+        self.report(**ui_fields("status_text", "상태: 연결 중..."))
 
         # 본문 수신 구간만 try/finally로 감싸 정상·예외·취소 전 경로에서 연결을 닫는다.
         # 아카이브는 대용량이라 여기서 새는 연결이 가장 비싸다.
@@ -395,7 +397,7 @@ class ArchiveJob(BaseJob):
 
         if already_downloaded and not self.extract_dir:
             self.report(done=True, pct=100, received=total, total=total,
-                        speed_bps=None, eta_s=None, status_text="상태: 이미 다운로드됨")
+                        speed_bps=None, eta_s=None, **ui_fields("status_text", "상태: 이미 다운로드됨"))
             self._notify_complete()
             return
 
@@ -403,7 +405,7 @@ class ArchiveJob(BaseJob):
             self._extract_and_cleanup()
 
         self.report(done=True, pct=100, speed_bps=None, eta_s=None,
-                    status_text="상태: 다운로드 완료!")
+                    **ui_fields("status_text", "상태: 다운로드 완료!"))
         self._notify_complete()
 
     def _receive(self, response, archive_path: str) -> tuple[bool, int]:
@@ -436,12 +438,12 @@ class ArchiveJob(BaseJob):
 
         os.makedirs(self.save_dir, exist_ok=True)
         received = 0
-        self.report(total=total, status_text="상태: 다운로드 중...")
+        self.report(total=total, **ui_fields("status_text", "상태: 다운로드 중..."))
 
         with open(part_path, "wb") as f:
             for chunk in response.iter_content(chunk_size=CHUNK_SIZE):
                 if self.cancelled():
-                    raise InterruptedError("사용자에 의해 취소됨")
+                    raise InterruptedError("사용자에 의해 취소됨")   # loc-ignore — 내부 신호(_on_cancelled가 보고)
                 if chunk:
                     f.write(chunk)
                     received += len(chunk)
@@ -467,10 +469,10 @@ class ArchiveJob(BaseJob):
             for path in self._cancel_targets():
                 if path and os.path.exists(path):
                     os.remove(path)
-            self.report(status_text="상태: 취소됨", pct=0, received=0,
+            self.report(**ui_fields("status_text", "상태: 취소됨"), pct=0, received=0,
                         speed_bps=None, eta_s=None)
         except Exception as e:
-            self.report(status_text=f"상태: 취소됨 (삭제 실패: {e})", pct=0, received=0,
+            self.report(**ui_fields("status_text", "상태: 취소됨 (삭제 실패: {0})", e), pct=0, received=0,
                         speed_bps=None, eta_s=None)
 
     def _notify_complete(self):
@@ -503,7 +505,7 @@ class ArchiveJob(BaseJob):
             for i, member in enumerate(members):
                 zf.extract(member, tmp_dir)
                 if i % 20 == 0:
-                    self.report(status_text=f"상태: 해제 중... ({i + 1}/{len(members)})")
+                    self.report(**ui_fields("status_text", "상태: 해제 중... ({0}/{1})", i + 1, len(members)))
 
         if os.path.isdir(self.extract_dir):
             shutil.rmtree(self.extract_dir)
@@ -528,7 +530,7 @@ class CudaReleaseJob(ArchiveJob):
         super().__init__(bus, key, save_dir, extract_dir="", url="",
                          url_provider=url_provider,
                          on_complete=on_complete, already_installed=already_installed,
-                         installed_text="상태: 이미 설치됨 (최신 버전)")
+                         installed_text=ui_str("상태: 이미 설치됨 (최신 버전)"))
         self.cudart_url_provider = cudart_url_provider   # url_provider 뒤에 호출 (같은 릴리즈)
         self.cudart_path = ""
         self._cudart_phase = False      # True면 본체는 완료본 — 취소 정리에서 제외한다
@@ -539,7 +541,7 @@ class CudaReleaseJob(ArchiveJob):
         return bool(path) and os.path.isfile(path) and binaries.archive_readable(path)
 
     def _download(self):
-        self.report(status_text="상태: 연결 중...")
+        self.report(**ui_fields("status_text", "상태: 연결 중..."))
         self._cudart_phase = False
         # 완성본이 이미 있으면 건너뛴다 — 이전 실행에서 본체는 다 받고 설치만
         # 실패한 경우 250MB를 다시 받지 않는다.
@@ -555,7 +557,7 @@ class CudaReleaseJob(ArchiveJob):
         if not self._ready(self.cudart_path):
             self._cudart_phase = True
             self._last_t, self._last_bytes = None, 0       # 속도 계산을 두 번째 파일 기준으로
-            self.report(status_text="상태: CUDA 런타임(cudart) 다운로드 중...",
+            self.report(**ui_fields("status_text", "상태: CUDA 런타임(cudart) 다운로드 중..."),
                         pct=0, received=0, total=0, speed_bps=None, eta_s=None)
             response = http_get_stream(cudart_url)
             try:
@@ -564,7 +566,7 @@ class CudaReleaseJob(ArchiveJob):
                 close_quietly(response)
 
         self.report(done=True, pct=100, speed_bps=None, eta_s=None,
-                    status_text="상태: 다운로드 완료!")
+                    **ui_fields("status_text", "상태: 다운로드 완료!"))
         self._notify_complete()
 
     def _cancel_targets(self) -> tuple:

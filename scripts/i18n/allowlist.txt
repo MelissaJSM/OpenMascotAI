@@ -41,6 +41,7 @@ keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Jarvis/Tools/WebTools.cs   
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Jarvis/Tools/WindowTools.cs   # 자비스 도구 결과·오류 문구(LLM 전용)
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Settings/TransparentWindowRules.cs   # 빌드 가드·기동 자가 점검 진단(개발자용 로그·측정 결과)
 keep OpenMascotAI_Server/Core/LlamaCpp/backends.py   # 백엔드 이름·버전 불변식 예외(호출 전에 검사됨 — 화면 경로 없음)
+keep OpenMascotAI_Server/Core/LlamaCpp/binaries.py   # llama.cpp 설치·해제 예외 — 경로·원인 예외를 포함한 여러 줄 진단(로그·예외 원문 인자로만 전달, 스펙 §2)
 keep OpenMascotAI_Server/Core/ai/emotion_analyzer.py   # 감정 모델 출력 라벨 매칭 키·직접 실행 테스트 문장
 keep OpenMascotAI_Server/Core/ai/jarvis_tools.py   # 자비스 도구 설명·결과(LLM 전용)
 keep OpenMascotAI_Server/Core/ai/llm_handler.py   # 대화 경로 LLM 오류(메인 WS 오류·로그 — 관리 패널 표시 경로 없음)·프롬프트 조각
@@ -51,8 +52,8 @@ keep OpenMascotAI_Server/Core/ai/onnx_device.py   # GPU 고정 실패 경고(로
 keep OpenMascotAI_Server/Core/ai/rag_search.py   # 검색 결과 요약(LLM 컨텍스트)
 keep OpenMascotAI_Server/Core/ai/speaker.py   # 화자 모델 예외(로그 전용 — 클라에는 code만 간다)
 keep OpenMascotAI_Server/Core/db/sql_schema.py   # 마이그레이션 요약(로그)
-keep OpenMascotAI_Server/Core/hardware/gpu_info.py   # GPU 조회 실패(로그 전용)
 keep OpenMascotAI_Server/Core/hardware/vram_usage.py   # VRAM·부하 조회 실패(로그 전용)
+keep OpenMascotAI_Server/Core/runtime/essential_check.py   # 기동 필수 파일 점검 결과 — 로그 전용(startup_checks가 로그로만 남긴다)
 keep OpenMascotAI_Server/Core/runtime/failure_diagnosis.py   # 비정상 종료 진단 — 서버 로그 전용(스펙 §2 로그 범위 밖)·OS 오류 문구 매칭 패턴
 keep OpenMascotAI_Server/Core/server/app.py   # 워밍업 입력 문장
 keep OpenMascotAI_Server/Core/server/handlers/chat.py   # 채팅 빈 응답 대체 문구·LLM 지시(스펙 §2 범위 밖)
@@ -62,10 +63,7 @@ keep OpenMascotAI_Server/Core/server/handlers/segment_stream.py   # 대화 로�
 keep OpenMascotAI_Server/Core/server/observe_guard.py   # 관찰 정지 콘솔 로그(웹은 사유 코드로 자체 문구)
 keep OpenMascotAI_Server/Core/server/observe_lookup.py   # 관찰 검색 프롬프트·응답 매칭 문구(LLM 전용)
 keep OpenMascotAI_Server/Core/server/observe_timeline.py   # 관찰 타임라인 프롬프트(LLM 전용)
-pending OpenMascotAI_Server/Core/LlamaCpp/autoselect.py
 pending OpenMascotAI_Server/Core/LlamaCpp/backend_select.py
-pending OpenMascotAI_Server/Core/LlamaCpp/binaries.py
-pending OpenMascotAI_Server/Core/LlamaCpp/releases.py
 pending OpenMascotAI_Server/Core/LlamaCpp/server_args.py
 pending OpenMascotAI_Server/Core/ai/providers/anthropic_native.py
 pending OpenMascotAI_Server/Core/ai/providers/oneshot.py
@@ -73,24 +71,18 @@ pending OpenMascotAI_Server/Core/ai/providers/openai_compat.py
 pending OpenMascotAI_Server/Core/ai/providers/openai_responses.py
 pending OpenMascotAI_Server/Core/ai/providers/presets.py
 pending OpenMascotAI_Server/Core/ai/tts_client.py
-pending OpenMascotAI_Server/Core/hardware/gpu_roles.py
-pending OpenMascotAI_Server/Core/hardware/nvidia_driver.py
+pending OpenMascotAI_Server/Core/hardware/gpu_info.py
 pending OpenMascotAI_Server/Core/hardware/vram_estimate.py
 pending OpenMascotAI_Server/Core/manager/app.py
 pending OpenMascotAI_Server/Core/manager/concept_gen.py
 pending OpenMascotAI_Server/Core/manager/config_service.py
 pending OpenMascotAI_Server/Core/manager/db_backup.py
 pending OpenMascotAI_Server/Core/manager/db_service.py
-pending OpenMascotAI_Server/Core/manager/download_jobs.py
-pending OpenMascotAI_Server/Core/manager/downloads.py
 pending OpenMascotAI_Server/Core/manager/memory_service.py
 pending OpenMascotAI_Server/Core/manager/output_pipeline.py
-pending OpenMascotAI_Server/Core/manager/registry.py
 pending OpenMascotAI_Server/Core/manager/routes/config.py
 pending OpenMascotAI_Server/Core/manager/routes/db.py
-pending OpenMascotAI_Server/Core/manager/routes/downloads.py
 pending OpenMascotAI_Server/Core/manager/routes/llm_api.py
-pending OpenMascotAI_Server/Core/manager/routes/system.py
 pending OpenMascotAI_Server/Core/manager/routes/update.py
 pending OpenMascotAI_Server/Core/manager/routes/usage.py
 pending OpenMascotAI_Server/Core/manager/routes/vram.py
@@ -101,5 +93,4 @@ pending OpenMascotAI_Server/Core/manager/update/applier.py
 pending OpenMascotAI_Server/Core/manager/update/feed.py
 pending OpenMascotAI_Server/Core/manager/update/manifest.py
 pending OpenMascotAI_Server/Core/manager/update/service.py
-pending OpenMascotAI_Server/Core/runtime/essential_check.py
 pending OpenMascotAI_Server/Core/runtime/secrets.py

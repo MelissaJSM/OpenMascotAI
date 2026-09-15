@@ -16,6 +16,7 @@ import os
 from typing import Any, Dict, List, Optional
 
 from Core.LlamaCpp.mmproj import find_mmproj_file
+from Core.runtime.ui_text import ui_str
 
 
 def _is_lora_name(name: str) -> bool:
@@ -103,9 +104,9 @@ def describe_model_folder(folder: str) -> Dict[str, Any]:
     picked = resolve_model_folder(folder)
     loras = [{"name": os.path.basename(p), "path": p} for p in list_lora_files(folder)]
     if not picked["model_file"]:
-        status, problem = "invalid", "코어 GGUF 없음"
+        status, problem = "invalid", ui_str("코어 GGUF 없음")
     elif not picked["mmproj"]:
-        status, problem = "invalid", "mmproj GGUF 없음"
+        status, problem = "invalid", ui_str("mmproj GGUF 없음")
     else:
         status, problem = "ok", ""
     return {

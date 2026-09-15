@@ -166,7 +166,7 @@ def test_snapshot_payloads_share_one_key_set(tmp_path):
 
     assert len(key_sets) == 1
     assert {"key", "running", "done", "error", "pct", "received", "total",
-            "speed_bps", "eta_s", "status_text", "disabled"} == set(next(iter(key_sets)))
+            "speed_bps", "eta_s", "status_text", "status_text_i18n", "disabled"} == set(next(iter(key_sets)))
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -755,11 +755,11 @@ def test_essential_keys_include_cuda_when_enabled(tmp_path, monkeypatch):
 def test_cuda_item_payload_reports_registry_item(tmp_path, monkeypatch):
     """/api/state.cuda_item은 기동 시 확정한 필수 항목 그대로다 (스펙 2026-09-07 §5-3)."""
     mgr, _ = _cuda_job(tmp_path, monkeypatch)
-    assert mgr.cuda_item_payload() == {"enabled": True, "reason": "", "version": "13.3"}
+    assert mgr.cuda_item_payload() == {"enabled": True, "reason": "", "reason_i18n": None, "version": "13.3"}
 
 
 def test_cuda_item_payload_reports_disabled_reason_without_nvidia(tmp_path, monkeypatch):
     monkeypatch.setattr(dl.platform, "system", lambda: "Windows")
     mgr = _make_manager(tmp_path, monkeypatch, gpus=[])
     assert mgr.cuda_item_payload() == {"enabled": False, "reason": "NVIDIA GPU 없음",
-                                       "version": ""}
+                                       "reason_i18n": {"tpl": "NVIDIA GPU 없음", "args": []}, "version": ""}
