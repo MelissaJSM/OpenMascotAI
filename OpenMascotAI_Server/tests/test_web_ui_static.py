@@ -575,3 +575,34 @@ def test_gpu_selection_slots_follow_actual_gpu_count():
     assert "snapshotSelection" in gpu and "gpu_id" in gpu
     # 호출부는 컨테이너만 두고 render를 부른다(구조 변경 없음)
     assert '<div id="llm-gpu-slots"></div>' in _read("tabs/llm.js")
+
+
+def test_i18n_module_contract():
+    """웹 UI 번역 모듈 계약(스펙 2026-09-15 ui-i18n §5-1) — 탭 코드가 쓰는 함수와 조회 경로."""
+    src = _read("i18n.js")
+    for name in ("export function t(", "export function tMsg(", "export function tErr(",
+                 "export function localizeDom(", "export async function loadI18n(", "export function language(",
+                 "export function setTable("):
+        assert name in src, f"i18n.js에 {name} 없음"
+    assert '"/api/ui-language"' in src and '"i18n/en.json"' in src
+
+
+def test_boot_loads_i18n_before_tabs_render():
+    """탭 DOM이 그려지기 전에 표가 로드돼야 첫 렌더부터 번역된다(스펙 §5-3)."""
+    src = _read("main.js")
+    boot = src[src.index("async function boot()"):]
+    assert "await loadI18n()" in boot
+    assert boot.index("await loadI18n()") < boot.index("mod.init(state)")
+
+
+def test_lang_toggle_is_fixed_bilingual_label():
+    """언어 토글은 번역하지 않는 고정 표기(스펙 §5-5)."""
+    with open(os.path.join(WEB, "..", "index.html"), encoding="utf-8") as f:
+        html = f.read()
+    assert 'id="lang-btn"' in html
+    assert '<span data-lang="ko">한국어</span>' in html and '<span data-lang="en">English</span>' in html
+
+
+def test_api_error_carries_detail_i18n():
+    """검증 오류 응답의 detail_i18n을 에러 객체에 싣는다 — tErr가 조각별로 번역(계획 Task 12 ui_msgs)."""
+    assert "err.detailI18n" in _read("api.js")

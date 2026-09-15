@@ -10,6 +10,7 @@ import * as character from "./tabs/character.js";
 import * as memory from "./tabs/memory.js";
 import * as sql from "./tabs/sql.js";
 import * as update from "./tabs/update.js";
+import { language, loadI18n, t } from "./i18n.js";
 
 const tabs = { monitoring, llm, ttsfilter, asr, library, character, memory, sql, update };
 
@@ -169,6 +170,20 @@ window.addEventListener("beforeunload", (e) => {
   e.returnValue = "";
 });
 
+// 언어 토글(스펙 2026-09-15 ui-i18n §5-5) — 저장 후 새로고침. 새로고침은 미적용 폼 변경을 버리므로 있으면 먼저 묻는다.
+document.getElementById("lang-btn").addEventListener("click", async () => {
+  const next = language() === "en" ? "ko" : "en";
+  if (dirty.isDirty() && !confirm(t("적용하지 않은 설정 변경이 사라집니다. 언어를 바꿀까요?"))) return;
+  try {
+    await api.put("/api/ui-language", { language: next });
+  } catch (err) {
+    alert(t("언어를 저장하지 못했습니다: {0}", err.message));
+    return;
+  }
+  dirty.rebase();              // 묻고 동의했으니 beforeunload 경고는 내지 않는다
+  location.reload();
+});
+
 // 프로그램 종료 (기존 ExitButton 동작)
 document.getElementById("exit-btn").addEventListener("click", async () => {
   dirty.rebase();              // 종료를 택했으니 미적용 경고(beforeunload)는 더 내지 않는다
@@ -178,6 +193,7 @@ document.getElementById("exit-btn").addEventListener("click", async () => {
 });
 
 async function boot() {
+  await loadI18n();            // 탭 DOM이 그려지기 전에 표를 올린다(스펙 §5-3)
   const state = await api.get("/api/state");
   const config = (await api.get("/api/config")).config;
   for (const mod of Object.values(tabs)) {
