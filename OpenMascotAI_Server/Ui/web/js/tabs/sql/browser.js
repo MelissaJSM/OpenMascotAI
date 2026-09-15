@@ -10,6 +10,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../../api.js";
 import { appendLog } from "../monitoring.js";
+import { t, tErr, tMsg } from "../../i18n.js";
 
 const PAGE_SIZE = 50;
 
@@ -40,22 +41,22 @@ function tabLog(message, css) {
 export function browserCardHtml() {
   return `
     <div class="card">
-      <h3>DB 브라우저</h3>
+      <h3>${t("DB 브라우저")}</h3>
       <div class="row">
-        <div class="field"><label>테이블</label>
+        <div class="field"><label>${t("테이블")}</label>
           <select id="sqlb-table"></select></div>
-        <button id="sqlb-refresh">새로고침</button>
-        <button id="sqlb-delete" class="danger" disabled>선택 행 삭제</button>
-        <button id="sql-clear-logs" class="danger">대화 로그 초기화</button>
-        <button id="sql-reset-settings" class="danger">서버 설정 초기화</button>
+        <button id="sqlb-refresh">${t("새로고침")}</button>
+        <button id="sqlb-delete" class="danger" disabled>${t("선택 행 삭제")}</button>
+        <button id="sql-clear-logs" class="danger">${t("대화 로그 초기화")}</button>
+        <button id="sql-reset-settings" class="danger">${t("서버 설정 초기화")}</button>
         <span class="spacer"></span>
-        <button id="sqlb-prev" disabled>이전</button>
+        <button id="sqlb-prev" disabled>${t("이전")}</button>
         <span id="sqlb-range" class="muted">0 / 0</span>
-        <button id="sqlb-next" disabled>다음</button>
+        <button id="sqlb-next" disabled>${t("다음")}</button>
       </div>
       <div class="row"><span class="muted">
-        셀 더블클릭으로 편집 (Enter 저장 · Shift+Enter 줄바꿈 · Esc 취소).
-        행 삭제는 logs 테이블만 · 로그 초기화는 로그에서 추출된 기억까지 지웁니다(직접 작성한 기억은 유지) · 설정 초기화는 대화를 유지합니다.
+        ${t("셀 더블클릭으로 편집 (Enter 저장 · Shift+Enter 줄바꿈 · Esc 취소).")}
+        ${t("행 삭제는 logs 테이블만 · 로그 초기화는 로그에서 추출된 기억까지 지웁니다(직접 작성한 기억은 유지) · 설정 초기화는 대화를 유지합니다.")}
       </span></div>
       <div class="row"><div id="sqlb-grid" class="sqlb-grid grow"></div></div>
     </div>`;
@@ -84,15 +85,15 @@ async function refreshTables() {
   try {
     const out = await api.get("/api/db/browse/tables");
     if (!out.ok) {
-      tabLog(`테이블 목록 조회 실패: ${out.error || "알 수 없는 오류"}`, "log-error");
+      tabLog(t("테이블 목록 조회 실패: {0}", out.error ? tMsg(out, "error") : t("알 수 없는 오류")), "log-error");
       return;
     }
-    const names = out.tables.map((t) => t.name);
+    const names = out.tables.map((tb) => tb.name);
     select.textContent = "";                    // option 전부 제거
-    for (const t of out.tables) {
+    for (const tb of out.tables) {
       const opt = document.createElement("option");
-      opt.value = t.name;
-      opt.textContent = `${t.name} (${t.rows}행)`;
+      opt.value = tb.name;
+      opt.textContent = t("{0} ({1}행)", tb.name, tb.rows);
       select.appendChild(opt);
     }
     // 기존 선택 유지 — 사라진 테이블이면 첫 항목으로
@@ -100,7 +101,7 @@ async function refreshTables() {
     select.value = currentTable;
     await loadRows(0);
   } catch (err) {
-    tabLog(`테이블 목록 요청 실패: ${err.message}`, "log-error");
+    tabLog(t("테이블 목록 요청 실패: {0}", tErr(err)), "log-error");
   }
 }
 
@@ -116,7 +117,7 @@ async function loadRows(newOffset) {
       `/api/db/browse/rows?table=${encodeURIComponent(currentTable)}`
       + `&limit=${PAGE_SIZE}&offset=${newOffset}`);
     if (!out.ok) {
-      tabLog(`행 조회 실패: ${out.error || "알 수 없는 오류"}`, "log-error");
+      tabLog(t("행 조회 실패: {0}", out.error ? tMsg(out, "error") : t("알 수 없는 오류")), "log-error");
       return;
     }
     // 삭제 등으로 마지막 페이지가 통째로 사라졌으면 한 페이지 뒤로 물러난다
@@ -130,7 +131,7 @@ async function loadRows(newOffset) {
     selectedPk = null;                          // 페이지가 바뀌면 선택 해제
     renderGrid();
   } catch (err) {
-    tabLog(`행 조회 요청 실패: ${err.message}`, "log-error");
+    tabLog(t("행 조회 요청 실패: {0}", tErr(err)), "log-error");
   }
 }
 
@@ -154,7 +155,7 @@ function renderGrid() {
   // 페이지 이동/새로고침 한 번에 세션 내내 더블클릭 편집이 조용히 죽는다.
   if (editing) {
     editing = false;
-    tabLog("그리드를 다시 그려 진행 중이던 셀 편집을 취소했습니다.", "log-warning");
+    tabLog(t("그리드를 다시 그려 진행 중이던 셀 편집을 취소했습니다."), "log-warning");
   }
   const grid = document.getElementById("sqlb-grid");
   grid.textContent = "";
@@ -162,7 +163,7 @@ function renderGrid() {
   if (!columns.length) {
     const empty = document.createElement("span");
     empty.className = "muted";
-    empty.textContent = "표시할 테이블이 없습니다.";
+    empty.textContent = t("표시할 테이블이 없습니다.");
     grid.appendChild(empty);
     return;
   }
@@ -219,17 +220,17 @@ function selectRow(tr, row, pkIdx) {
 function beginEdit(td, rowIdx, colIdx) {
   if (editing) {
     // renderGrid가 editing을 리셋하므로 여기 걸리는 건 진짜 동시 편집 시도뿐
-    tabLog("다른 셀을 편집 중입니다 — 저장(Enter)하거나 취소(Esc)한 뒤 시도하세요.",
+    tabLog(t("다른 셀을 편집 중입니다 — 저장(Enter)하거나 취소(Esc)한 뒤 시도하세요."),
            "log-warning");
     return;
   }
   const pkIdx = pkIndex();
   if (pkIdx < 0) {
-    tabLog("PK가 없는 테이블은 편집할 수 없습니다.", "log-warning");
+    tabLog(t("PK가 없는 테이블은 편집할 수 없습니다."), "log-warning");
     return;
   }
   if (columns[colIdx].pk > 0) {
-    tabLog("PK 컬럼은 편집할 수 없습니다.", "log-warning");
+    tabLog(t("PK 컬럼은 편집할 수 없습니다."), "log-warning");
     return;
   }
   editing = true;
@@ -267,25 +268,25 @@ async function saveCell(td, rowIdx, colIdx, value, cancel) {
       rows[rowIdx][colIdx] = value;
       editing = false;
       paintCell(td, value);
-      tabLog(`저장됨: ${name}` + (out.hint ? ` — ${out.hint}` : ""), "log-success");
-      log(`[DB 브라우저] ${name} 저장` + (out.hint ? ` (${out.hint})` : ""),
+      tabLog(t("저장됨: {0}", name) + (out.hint ? ` — ${tMsg(out, "hint")}` : ""), "log-success");
+      log(t("[DB 브라우저] {0} 저장", name) + (out.hint ? ` (${tMsg(out, "hint")})` : ""),
           "log-success");
     } else {
       cancel();                                      // 실패 시 원복
-      tabLog(`저장 실패: ${(out && out.error) || "알 수 없는 오류"}`, "log-error");
-      log(`[DB 브라우저] ${name} 저장 실패`, "log-warning");
+      tabLog(t("저장 실패: {0}", (out && out.error) ? tMsg(out, "error") : t("알 수 없는 오류")), "log-error");
+      log(t("[DB 브라우저] {0} 저장 실패", name), "log-warning");
     }
   } catch (err) {
     cancel();
-    tabLog(`저장 요청 실패: ${err.message}`, "log-error");
-    log(`[DB 브라우저] ${name} 저장 요청 실패: ${err.message}`, "log-error");
+    tabLog(t("저장 요청 실패: {0}", tErr(err)), "log-error");
+    log(t("[DB 브라우저] {0} 저장 요청 실패: {1}", name, tErr(err)), "log-error");
   }
 }
 
 // ── 선택 행 삭제 (logs 전용) ─────────────────────────────────────────────────
 async function onDeleteRow() {
   if (selectedPk === null || currentTable !== "logs") return;
-  if (!window.confirm(`logs 행(pk=${selectedPk})을 삭제합니다.\n계속할까요?`)) return;
+  if (!window.confirm(t("logs 행(pk={0})을 삭제합니다.", selectedPk) + "\n" + t("계속할까요?"))) return;
 
   const button = document.getElementById("sqlb-delete");
   button.disabled = true;                            // 요청 중 중복 클릭 방지
@@ -293,17 +294,17 @@ async function onDeleteRow() {
     const out = await api.post("/api/db/browse/delete-row",
                                { table: currentTable, pk: selectedPk });
     if (out && out.ok) {
-      tabLog(`행 삭제 완료: logs pk=${selectedPk}`, "log-success");
-      log(`[DB 브라우저] logs 행 삭제 (pk=${selectedPk})`, "log-success");
+      tabLog(t("행 삭제 완료: logs pk={0}", selectedPk), "log-success");
+      log(t("[DB 브라우저] logs 행 삭제 (pk={0})", selectedPk), "log-success");
       selectedPk = null;
       await refreshTables();                         // 드롭다운 행 수 + 그리드 갱신
     } else {
-      tabLog(`행 삭제 실패: ${(out && out.error) || "알 수 없는 오류"}`, "log-error");
-      log("[DB 브라우저] 행 삭제 실패", "log-warning");
+      tabLog(t("행 삭제 실패: {0}", (out && out.error) ? tMsg(out, "error") : t("알 수 없는 오류")), "log-error");
+      log(t("[DB 브라우저] 행 삭제 실패"), "log-warning");
     }
   } catch (err) {
-    tabLog(`행 삭제 요청 실패: ${err.message}`, "log-error");
-    log(`[DB 브라우저] 행 삭제 요청 실패: ${err.message}`, "log-error");
+    tabLog(t("행 삭제 요청 실패: {0}", tErr(err)), "log-error");
+    log(t("[DB 브라우저] 행 삭제 요청 실패: {0}", tErr(err)), "log-error");
   } finally {
     updateControls();                                // 선택 상태 기준으로 재계산
   }
