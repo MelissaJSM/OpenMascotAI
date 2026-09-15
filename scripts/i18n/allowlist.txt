@@ -1,14 +1,6 @@
 # UI 영어화 허용 목록 — scripts/i18n/i18n_scan.py (스펙 2026-09-15 ui-i18n, 계획 스펙 대비 조정 3)
 # pending <경로>  아직 영어화 전: 감싸기 위반·키 번역 필수 검사 둘 다 제외. 그 파일 작업이 끝나면 줄을 지운다.
 # keep <경로>     의도적 한국어(LLM 전용 문구·입력 매칭 별칭 등): 감싸기 위반만 제외, Loc 키는 번역 필수.
-pending OpenMascotAI_Client/Assets/Prefabs/AlartDimmer Variant.prefab
-pending OpenMascotAI_Client/Assets/Prefabs/DownLoad.prefab
-pending OpenMascotAI_Client/Assets/Prefabs/SubTitle.prefab
-pending OpenMascotAI_Client/Assets/Prefabs/UiObject/PartGroupRow.prefab
-pending OpenMascotAI_Client/Assets/Prefabs/UiObject/Silder.prefab
-pending OpenMascotAI_Client/Assets/Prefabs/Vram.prefab
-pending OpenMascotAI_Client/Assets/Scenes/IntroScene.unity
-pending OpenMascotAI_Client/Assets/Scenes/MainScene.unity
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/AudioBridge/SoundOutputApplier.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/AudioBridge/StreamingSampleMic.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/AudioBridge/UtteranceSampler.cs

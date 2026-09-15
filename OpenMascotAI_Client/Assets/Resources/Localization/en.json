@@ -1,8 +1,118 @@
 {
   "entries": [
     {
+      "ko": "(로그 없음)",
+      "en": "(No logs)",
+      "ctx": ""
+    },
+    {
+      "ko": "(진단 없음)",
+      "en": "(No diagnostics)",
+      "ctx": ""
+    },
+    {
+      "ko": "(측정 결과 없음)",
+      "en": "(No measurement results)",
+      "ctx": ""
+    },
+    {
+      "ko": "(캐릭터 없음)",
+      "en": "(No character)",
+      "ctx": ""
+    },
+    {
       "ko": ", 주",
       "en": ", primary",
+      "ctx": ""
+    },
+    {
+      "ko": "- 닉네임 : 멜리사J",
+      "en": "- Nickname: MelissaJ",
+      "ctx": ""
+    },
+    {
+      "ko": "0.55 · 보통",
+      "en": "0.55 · Normal",
+      "ctx": ""
+    },
+    {
+      "ko": "1초",
+      "en": "1 second",
+      "ctx": ""
+    },
+    {
+      "ko": "<link=\"https://huggingface.co/deepghs/silero-vad-onnx\"><color=#0000EE><u>모델의 사용 조항에 동의합니다.</u></color></link>\r\n",
+      "en": "<link=\"https://huggingface.co/deepghs/silero-vad-onnx\"><color=#0000EE><u>I agree to the model's terms of use.</u></color></link>\r\n",
+      "ctx": ""
+    },
+    {
+      "ko": "GitHub에서 최신 릴리스를 조회합니다",
+      "en": "Checking the latest release on GitHub",
+      "ctx": ""
+    },
+    {
+      "ko": "VAD 모델 내려받는 중",
+      "en": "Downloading VAD model",
+      "ctx": ""
+    },
+    {
+      "ko": "VAD 모델이 존재하지 않습니다.\n다운로드를 진행 할 수 있습니다.",
+      "en": "VAD model not found.\nYou can proceed with the download.",
+      "ctx": ""
+    },
+    {
+      "ko": "VAD 안내",
+      "en": "VAD guide",
+      "ctx": ""
+    },
+    {
+      "ko": "가이드",
+      "en": "Guide",
+      "ctx": ""
+    },
+    {
+      "ko": "가져오기",
+      "en": "Import",
+      "ctx": ""
+    },
+    {
+      "ko": "감정 말풍선",
+      "en": "Emotion speech bubble",
+      "ctx": ""
+    },
+    {
+      "ko": "감정 이미지",
+      "en": "Emotion image",
+      "ctx": ""
+    },
+    {
+      "ko": "감지 언어 설정",
+      "en": "Detection language settings",
+      "ctx": ""
+    },
+    {
+      "ko": "고유 IP 입력",
+      "en": "Enter custom IP",
+      "ctx": ""
+    },
+    {
+      "ko": "그래도 시작",
+      "en": "Start anyway",
+      "ctx": ""
+    },
+    {
+      "ko": "그래픽",
+      "en": "Graphics",
+      "ctx": ""
+    },
+    {
+      "ko": "그룹 이름",
+      "en": "Group name",
+      "ctx": ""
+    },
+    {
+      "ko": "그룹 추가",
+      "en": "Add group",
       "ctx": ""
     },
     {
@@ -11,13 +121,1078 @@
       "ctx": ""
     },
     {
+      "ko": "기본 모션만",
+      "en": "Default motion only",
+      "ctx": ""
+    },
+    {
+      "ko": "기본으로",
+      "en": "Default",
+      "ctx": ""
+    },
+    {
+      "ko": "기쁨",
+      "en": "Joy",
+      "ctx": ""
+    },
+    {
+      "ko": "기타",
+      "en": "Etc",
+      "ctx": ""
+    },
+    {
+      "ko": "기타 설정",
+      "en": "Other settings",
+      "ctx": ""
+    },
+    {
+      "ko": "끄기",
+      "en": "Off",
+      "ctx": ""
+    },
+    {
+      "ko": "남은시간 : ",
+      "en": "Time left: ",
+      "ctx": ""
+    },
+    {
+      "ko": "낮음",
+      "en": "Low",
+      "ctx": ""
+    },
+    {
+      "ko": "내 목소리만 듣기",
+      "en": "Respond to my voice only",
+      "ctx": ""
+    },
+    {
+      "ko": "내려받아 적용하고 다시 시작합니다",
+      "en": "Downloads, applies, and restarts.",
+      "ctx": ""
+    },
+    {
+      "ko": "노이즈 확산",
+      "en": "Noise diffusion",
+      "ctx": ""
+    },
+    {
+      "ko": "높음",
+      "en": "High",
+      "ctx": ""
+    },
+    {
+      "ko": "다시 배정",
+      "en": "Reassign",
+      "ctx": ""
+    },
+    {
+      "ko": "다시한번 입력해주세요.",
+      "en": "Please enter it again.",
+      "ctx": ""
+    },
+    {
+      "ko": "다운로드",
+      "en": "Download",
+      "ctx": ""
+    },
+    {
+      "ko": "다이나믹 해상도",
+      "en": "Dynamic resolution",
+      "ctx": ""
+    },
+    {
+      "ko": "대기 모션",
+      "en": "Idle motion",
+      "ctx": ""
+    },
+    {
+      "ko": "대화만 보기",
+      "en": "Show chat only",
+      "ctx": ""
+    },
+    {
+      "ko": "동적 블렌딩",
+      "en": "Dynamic blending",
+      "ctx": ""
+    },
+    {
+      "ko": "드로어블 ID 접두사(쉼표 구분)",
+      "en": "Drawable ID prefix (comma-separated)",
+      "ctx": ""
+    },
+    {
+      "ko": "디버그",
+      "en": "Debug",
+      "ctx": ""
+    },
+    {
+      "ko": "디퍼드",
+      "en": "Deferred",
+      "ctx": ""
+    },
+    {
+      "ko": "랜덤 속도",
+      "en": "Random speed",
+      "ctx": ""
+    },
+    {
+      "ko": "렌더링 품질",
+      "en": "Rendering quality",
+      "ctx": ""
+    },
+    {
+      "ko": "로그",
+      "en": "Log",
+      "ctx": ""
+    },
+    {
+      "ko": "로딩",
+      "en": "Loading",
+      "ctx": ""
+    },
+    {
+      "ko": "루시아 발렌타인",
+      "en": "Lucia Valentine",
+      "ctx": ""
+    },
+    {
+      "ko": "리셋 하시겠습니까?\n리셋 완료 후 자동 재시작\n됩니다.",
+      "en": "Are you sure you want to reset?\nThe app will restart automatically\nafter the reset.",
+      "ctx": ""
+    },
+    {
+      "ko": "리얼톡 검색",
+      "en": "RealTalk search",
+      "ctx": ""
+    },
+    {
+      "ko": "마우스",
+      "en": "Mouse",
+      "ctx": ""
+    },
+    {
+      "ko": "마우스 추적",
+      "en": "Mouse tracking",
+      "ctx": ""
+    },
+    {
+      "ko": "마이크",
+      "en": "Microphone",
+      "ctx": ""
+    },
+    {
+      "ko": "마이크 설정",
+      "en": "Microphone settings",
+      "ctx": ""
+    },
+    {
+      "ko": "마이크 장치",
+      "en": "Microphone device",
+      "ctx": ""
+    },
+    {
+      "ko": "말 거는 정도",
+      "en": "Talkativeness",
+      "ctx": ""
+    },
+    {
+      "ko": "말 안 함",
+      "en": "Silent",
+      "ctx": ""
+    },
+    {
+      "ko": "말풍선 표시",
+      "en": "Show speech bubble",
+      "ctx": ""
+    },
+    {
+      "ko": "말풍선과 채팅 로그 프로필에 함께 쓰입니다. PNG/JPG, 투명 배경 권장. 비어 있으면 기본 이미지.",
+      "en": "Used for both the speech bubble and chat log profile. PNG/JPG recommended with a transparent background. Uses the default image if empty.",
+      "ctx": ""
+    },
+    {
+      "ko": "매핑 편집",
+      "en": "Edit mapping",
+      "ctx": ""
+    },
+    {
+      "ko": "메모리",
+      "en": "Memory",
+      "ctx": ""
+    },
+    {
       "ko": "모니터",
       "en": "Monitor",
       "ctx": ""
     },
     {
+      "ko": "모니터 선택",
+      "en": "Select monitor",
+      "ctx": ""
+    },
+    {
+      "ko": "모델의 사용 조항에 동의합니다.",
+      "en": "I agree to the model's terms of use.",
+      "ctx": ""
+    },
+    {
+      "ko": "모두 켜기",
+      "en": "Turn all on",
+      "ctx": ""
+    },
+    {
+      "ko": "모르는 건 검색해서 알아보기",
+      "en": "Search the web for what it doesn't know",
+      "ctx": ""
+    },
+    {
+      "ko": "모션 일괄 선택",
+      "en": "Bulk-select motions",
+      "ctx": ""
+    },
+    {
+      "ko": "모션…",
+      "en": "Motion...",
+      "ctx": ""
+    },
+    {
+      "ko": "목록 새로고침",
+      "en": "Refresh list",
+      "ctx": ""
+    },
+    {
+      "ko": "문의",
+      "en": "Contact",
+      "ctx": ""
+    },
+    {
+      "ko": "미리 설정",
+      "en": "Preset",
+      "ctx": ""
+    },
+    {
+      "ko": "반응 모션",
+      "en": "Reaction motion",
+      "ctx": ""
+    },
+    {
+      "ko": "발화 적극성",
+      "en": "Talkativeness",
+      "ctx": ""
+    },
+    {
+      "ko": "버텍스릿",
+      "en": "Vertex Lit",
+      "ctx": ""
+    },
+    {
+      "ko": "변경",
+      "en": "Change",
+      "ctx": ""
+    },
+    {
+      "ko": "보통",
+      "en": "Normal",
+      "ctx": ""
+    },
+    {
+      "ko": "복사",
+      "en": "Copy",
+      "ctx": ""
+    },
+    {
+      "ko": "부팅 시 잠금",
+      "en": "Lock on boot",
+      "ctx": ""
+    },
+    {
+      "ko": "부팅 잠금 설정",
+      "en": "Boot lock settings",
+      "ctx": ""
+    },
+    {
+      "ko": "분석 해상도",
+      "en": "Analysis resolution",
+      "ctx": ""
+    },
+    {
+      "ko": "비밀번호",
+      "en": "Password",
+      "ctx": ""
+    },
+    {
+      "ko": "비밀번호 변경",
+      "en": "Change password",
+      "ctx": ""
+    },
+    {
+      "ko": "비밀번호를 입력해주세요",
+      "en": "Please enter your password",
+      "ctx": ""
+    },
+    {
+      "ko": "빠른 모드",
+      "en": "Fast mode",
+      "ctx": ""
+    },
+    {
+      "ko": "사용 중인 기능 없음",
+      "en": "No features in use",
+      "ctx": ""
+    },
+    {
+      "ko": "사용자 감정 분석",
+      "en": "User emotion analysis",
+      "ctx": ""
+    },
+    {
+      "ko": "사용자 감정인식 설정",
+      "en": "User emotion recognition settings",
+      "ctx": ""
+    },
+    {
+      "ko": "사용한 라이브러리",
+      "en": "Libraries used",
+      "ctx": ""
+    },
+    {
+      "ko": "사운드",
+      "en": "Sound",
+      "ctx": ""
+    },
+    {
+      "ko": "사이즈",
+      "en": "Size",
+      "ctx": ""
+    },
+    {
+      "ko": "삭제",
+      "en": "Delete",
+      "ctx": ""
+    },
+    {
+      "ko": "상하 회전 (3D)",
+      "en": "Vertical rotation (3D)",
+      "ctx": ""
+    },
+    {
+      "ko": "새 비밀번호",
+      "en": "New password",
+      "ctx": ""
+    },
+    {
+      "ko": "새 비밀번호 확인",
+      "en": "Confirm new password",
+      "ctx": ""
+    },
+    {
+      "ko": "생각중",
+      "en": "Thinking",
+      "ctx": ""
+    },
+    {
+      "ko": "서버",
+      "en": "Server",
+      "ctx": ""
+    },
+    {
+      "ko": "서버 IP",
+      "en": "Server IP",
+      "ctx": ""
+    },
+    {
+      "ko": "서버 그래픽카드",
+      "en": "Server GPU",
+      "ctx": ""
+    },
+    {
+      "ko": "서버 그래픽카드 상태 확인",
+      "en": "Check server GPU status",
+      "ctx": ""
+    },
+    {
+      "ko": "서버 상태",
+      "en": "Server status",
+      "ctx": ""
+    },
+    {
+      "ko": "서버 상태 확인",
+      "en": "Check server status",
+      "ctx": ""
+    },
+    {
+      "ko": "서버 설정 적용",
+      "en": "Apply server settings",
+      "ctx": ""
+    },
+    {
+      "ko": "서버 연결 설정",
+      "en": "Server connection settings",
+      "ctx": ""
+    },
+    {
+      "ko": "서버 연결 후 표시됩니다",
+      "en": "Shown after connecting",
+      "ctx": ""
+    },
+    {
+      "ko": "서버 재부팅",
+      "en": "Reboot server",
+      "ctx": ""
+    },
+    {
+      "ko": "서버 포트 번호",
+      "en": "Server port number",
+      "ctx": ""
+    },
+    {
+      "ko": "선명도",
+      "en": "Sharpness",
+      "ctx": ""
+    },
+    {
+      "ko": "설명서",
+      "en": "Manual",
+      "ctx": ""
+    },
+    {
+      "ko": "설정",
+      "en": "Settings",
+      "ctx": ""
+    },
+    {
+      "ko": "설정 초기화",
+      "en": "Reset settings",
+      "ctx": ""
+    },
+    {
+      "ko": "설정을 처음 상태로 되돌립니다",
+      "en": "Resets settings to their initial state",
+      "ctx": ""
+    },
+    {
+      "ko": "설정을 처음 상태로 되돌립니다. 되돌린 뒤 자동으로 재시작됩니다.",
+      "en": "Resets settings to their initial state. The app restarts automatically afterward.",
+      "ctx": ""
+    },
+    {
+      "ko": "성능",
+      "en": "Performance",
+      "ctx": ""
+    },
+    {
+      "ko": "스피커",
+      "en": "Speaker",
+      "ctx": ""
+    },
+    {
+      "ko": "슬픔",
+      "en": "Sadness",
+      "ctx": ""
+    },
+    {
+      "ko": "시스템 기본 장치",
+      "en": "System default device",
+      "ctx": ""
+    },
+    {
+      "ko": "시작 시 자동 실행",
+      "en": "Run on startup",
+      "ctx": ""
+    },
+    {
+      "ko": "시작할 때 업데이트 확인",
+      "en": "Check for updates on startup",
+      "ctx": ""
+    },
+    {
+      "ko": "신규 비밀번호를 입력하세요.",
+      "en": "Enter a new password.",
+      "ctx": ""
+    },
+    {
+      "ko": "실시간 대화 설정",
+      "en": "Real-time conversation settings",
+      "ctx": ""
+    },
+    {
+      "ko": "아이콘 설정",
+      "en": "Icon settings",
+      "ctx": ""
+    },
+    {
+      "ko": "안티앨리어싱",
+      "en": "Anti-aliasing",
+      "ctx": ""
+    },
+    {
+      "ko": "안티앨리어싱 설정",
+      "en": "Anti-aliasing settings",
+      "ctx": ""
+    },
+    {
+      "ko": "알람 감지 설정",
+      "en": "Alarm detection settings",
+      "ctx": ""
+    },
+    {
+      "ko": "알림",
+      "en": "Notification",
+      "ctx": ""
+    },
+    {
+      "ko": "알림 감지",
+      "en": "Notification detection",
+      "ctx": ""
+    },
+    {
+      "ko": "알림만",
+      "en": "Notifications only",
+      "ctx": ""
+    },
+    {
+      "ko": "알파값 유지",
+      "en": "Keep alpha value",
+      "ctx": ""
+    },
+    {
+      "ko": "암호 결과",
+      "en": "Passphrase result",
+      "ctx": ""
+    },
+    {
+      "ko": "압축(BC3)",
+      "en": "Compressed (BC3)",
+      "ctx": ""
+    },
+    {
+      "ko": "언어 (Language)",
+      "en": "Language (언어)",
+      "ctx": ""
+    },
+    {
+      "ko": "엄격도",
+      "en": "Strictness",
+      "ctx": ""
+    },
+    {
+      "ko": "업데이트",
+      "en": "Update",
+      "ctx": ""
+    },
+    {
+      "ko": "없음",
+      "en": "None",
+      "ctx": ""
+    },
+    {
+      "ko": "원본",
+      "en": "Original",
+      "ctx": ""
+    },
+    {
+      "ko": "위치·배율",
+      "en": "Position/Scale",
+      "ctx": ""
+    },
+    {
+      "ko": "윈도우",
+      "en": "Windows",
+      "ctx": ""
+    },
+    {
+      "ko": "윈도우 시작",
+      "en": "Windows startup",
+      "ctx": ""
+    },
+    {
+      "ko": "윈도우·입력",
+      "en": "Windows & Input",
+      "ctx": ""
+    },
+    {
+      "ko": "음성",
+      "en": "Voice",
+      "ctx": ""
+    },
+    {
+      "ko": "이방성텍스쳐",
+      "en": "Anisotropic filtering",
+      "ctx": ""
+    },
+    {
+      "ko": "일부만",
+      "en": "Partial",
+      "ctx": ""
+    },
+    {
+      "ko": "입력 설정",
+      "en": "Input settings",
+      "ctx": ""
+    },
+    {
+      "ko": "입력창 근접 시 표시",
+      "en": "Show when near input box",
+      "ctx": ""
+    },
+    {
+      "ko": "입력창 표시",
+      "en": "Show input box",
+      "ctx": ""
+    },
+    {
+      "ko": "입력창 항상 표시",
+      "en": "Always show input box",
+      "ctx": ""
+    },
+    {
+      "ko": "자비스",
+      "en": "Jarvis",
+      "ctx": ""
+    },
+    {
+      "ko": "자비스 모드",
+      "en": "Jarvis Mode",
+      "ctx": ""
+    },
+    {
+      "ko": "잠금",
+      "en": "Lock",
+      "ctx": ""
+    },
+    {
+      "ko": "잠금 안내.",
+      "en": "Lock guide.",
+      "ctx": ""
+    },
+    {
+      "ko": "잠금 활성화",
+      "en": "Enable lock",
+      "ctx": ""
+    },
+    {
+      "ko": "잠금을 활성화 합니다.",
+      "en": "Enables the lock.",
+      "ctx": ""
+    },
+    {
+      "ko": "잠금을 활성화합니다. 해제하려면 비밀번호가 필요합니다.",
+      "en": "Enables the lock. A password is required to unlock it.",
+      "ctx": ""
+    },
+    {
+      "ko": "재생 간격",
+      "en": "Playback interval",
+      "ctx": ""
+    },
+    {
+      "ko": "재생 빈도 설정",
+      "en": "Playback frequency settings",
+      "ctx": ""
+    },
+    {
+      "ko": "재시도",
+      "en": "Retry",
+      "ctx": ""
+    },
+    {
+      "ko": "적극적",
+      "en": "Active",
+      "ctx": ""
+    },
+    {
+      "ko": "전부",
+      "en": "All",
+      "ctx": ""
+    },
+    {
+      "ko": "전송 간격",
+      "en": "Send interval",
+      "ctx": ""
+    },
+    {
+      "ko": "전체",
+      "en": "All",
+      "ctx": ""
+    },
+    {
+      "ko": "전체 삭제",
+      "en": "Delete all",
+      "ctx": ""
+    },
+    {
+      "ko": "절반",
+      "en": "Half",
+      "ctx": ""
+    },
+    {
+      "ko": "정말 삭제할까요? 폴더가 통째로 지워집니다.",
+      "en": "Are you sure you want to delete it? The entire folder will be removed.",
+      "ctx": ""
+    },
+    {
+      "ko": "정보",
+      "en": "Info",
+      "ctx": ""
+    },
+    {
+      "ko": "정적 블렌딩",
+      "en": "Static blending",
+      "ctx": ""
+    },
+    {
+      "ko": "제거",
+      "en": "Remove",
+      "ctx": ""
+    },
+    {
+      "ko": "조명 밝기 (3D)",
+      "en": "Light brightness (3D)",
+      "ctx": ""
+    },
+    {
+      "ko": "조용히",
+      "en": "Quiet",
+      "ctx": ""
+    },
+    {
+      "ko": "종료 하시겠습니까?",
+      "en": "Are you sure you want to exit?",
+      "ctx": ""
+    },
+    {
+      "ko": "좌우 회전 (3D)",
+      "en": "Horizontal rotation (3D)",
+      "ctx": ""
+    },
+    {
+      "ko": "중간",
+      "en": "Medium",
+      "ctx": ""
+    },
+    {
+      "ko": "지금 업데이트",
+      "en": "Update now",
+      "ctx": ""
+    },
+    {
+      "ko": "지우기",
+      "en": "Clear",
+      "ctx": ""
+    },
+    {
+      "ko": "진단",
+      "en": "Diagnostics",
+      "ctx": ""
+    },
+    {
+      "ko": "집중 모드",
+      "en": "Focus mode",
+      "ctx": ""
+    },
+    {
+      "ko": "채팅 기록을\n전부 삭제 하시겠습니까?",
+      "en": "Are you sure you want to\ndelete the entire chat history?",
+      "ctx": ""
+    },
+    {
+      "ko": "체크된 모션만 재생됩니다. [캐릭터]는 캐릭터 폴더에 있던 모션, [자동 생성]은 만들기로 만든 모션, [내장]은 앱에 들어 있는 3D 기본 세트입니다. 아래 버튼은 대기·터치·반응·파츠 그룹의 체크 상태를 한 번에 바꿉니다.",
+      "en": "Only checked motions play. [Character] is a motion from the character's folder, [Auto-generated] is a motion made with Create, and [Built-in] is the app's default 3D set. The buttons below toggle the checked state of idle, touch, reaction, and parts groups all at once.",
+      "ctx": ""
+    },
+    {
+      "ko": "초기 비밀번호는 3545 입니다.",
+      "en": "The default password is 3545.",
+      "ctx": ""
+    },
+    {
+      "ko": "초기화",
+      "en": "Reset",
+      "ctx": ""
+    },
+    {
+      "ko": "최대 시간",
+      "en": "Maximum time",
+      "ctx": ""
+    },
+    {
+      "ko": "최소 시간",
+      "en": "Minimum time",
+      "ctx": ""
+    },
+    {
+      "ko": "최신 버전",
+      "en": "Latest version",
+      "ctx": ""
+    },
+    {
+      "ko": "최신 버전 확인",
+      "en": "Check latest version",
+      "ctx": ""
+    },
+    {
+      "ko": "축소 2048",
+      "en": "Downscale to 2048",
+      "ctx": ""
+    },
+    {
+      "ko": "축소 4096",
+      "en": "Downscale to 4096",
+      "ctx": ""
+    },
+    {
+      "ko": "출력 장치",
+      "en": "Output device",
+      "ctx": ""
+    },
+    {
+      "ko": "취소",
+      "en": "Cancel",
+      "ctx": ""
+    },
+    {
+      "ko": "측정",
+      "en": "Measure",
+      "ctx": ""
+    },
+    {
+      "ko": "측정 결과 복사",
+      "en": "Copy measurement results",
+      "ctx": ""
+    },
+    {
+      "ko": "측정 시작",
+      "en": "Start measuring",
+      "ctx": ""
+    },
+    {
+      "ko": "카톡+윈도우",
+      "en": "KakaoTalk+Windows",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터",
+      "en": "Character",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터 매핑",
+      "en": "Character mapping",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터 모션 우선",
+      "en": "Prioritize character motion",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터 반응 설정",
+      "en": "Character reaction settings",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터 사이즈 설정",
+      "en": "Character size settings",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터·UI 포함",
+      "en": "Include character/UI",
+      "ctx": ""
+    },
+    {
       "ko": "캐릭터가 있는 화면",
       "en": "Screen with the character",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터에서 고르기",
+      "en": "Choose from character",
+      "ctx": ""
+    },
+    {
+      "ko": "캡처 디스플레이",
+      "en": "Capture display",
+      "ctx": ""
+    },
+    {
+      "ko": "켜기",
+      "en": "On",
+      "ctx": ""
+    },
+    {
+      "ko": "키보드 입력",
+      "en": "Keyboard input",
+      "ctx": ""
+    },
+    {
+      "ko": "터치 모션",
+      "en": "Touch motion",
+      "ctx": ""
+    },
+    {
+      "ko": "텍스처 품질",
+      "en": "Texture quality",
+      "ctx": ""
+    },
+    {
+      "ko": "파츠 그룹",
+      "en": "Parts group",
+      "ctx": ""
+    },
+    {
+      "ko": "패스워드 안내",
+      "en": "Password guide",
+      "ctx": ""
+    },
+    {
+      "ko": "평상",
+      "en": "Neutral",
+      "ctx": ""
+    },
+    {
+      "ko": "포워드",
+      "en": "Forward",
+      "ctx": ""
+    },
+    {
+      "ko": "포트 번호 입력",
+      "en": "Enter port number",
+      "ctx": ""
+    },
+    {
+      "ko": "폰트 사이즈 설정",
+      "en": "Font size settings",
+      "ctx": ""
+    },
+    {
+      "ko": "폰트 크기",
+      "en": "Font size",
+      "ctx": ""
+    },
+    {
+      "ko": "폴더 열기",
+      "en": "Open folder",
+      "ctx": ""
+    },
+    {
+      "ko": "폴더 파일로 자동 배정",
+      "en": "Auto-assign from folder files",
+      "ctx": ""
+    },
+    {
+      "ko": "폴더의 표정·모션 파일을 이름 기준으로 다시 배정할까요? 지금 지정한 연결은 모두 초기화됩니다.",
+      "en": "Reassign the folder's expression/motion files by name? All current connections will be reset.",
+      "ctx": ""
+    },
+    {
+      "ko": "표시 모니터",
+      "en": "Display monitor",
+      "ctx": ""
+    },
+    {
+      "ko": "표시 언어",
+      "en": "Display language",
+      "ctx": ""
+    },
+    {
+      "ko": "표정 슬롯",
+      "en": "Expression slot",
+      "ctx": ""
+    },
+    {
+      "ko": "표정·모션 만들기",
+      "en": "Create expressions/motions",
+      "ctx": ""
+    },
+    {
+      "ko": "표정·모션 만들기: 이 모델의 파라미터로 표정·모션을 새로 만들어 빈 칸에 연결합니다(원작자 파일은 건드리지 않음).\n폴더 파일로 자동 배정: 폴더에 있는 표정·모션 파일을 이름 기준으로 다시 배정합니다(현재 연결 초기화).",
+      "en": "Create expressions/motions: Creates new expressions/motions using this model's parameters and links them to empty slots (the original author's files are untouched).\nAuto-assign from folder files: Reassigns the expression/motion files in the folder by name (resets current connections).",
+      "ctx": ""
+    },
+    {
+      "ko": "품질",
+      "en": "Quality",
+      "ctx": ""
+    },
+    {
+      "ko": "프레임 제한",
+      "en": "Frame limit",
+      "ctx": ""
+    },
+    {
+      "ko": "프리셋",
+      "en": "Preset",
+      "ctx": ""
+    },
+    {
+      "ko": "해당 프로젝트는 MIT 라이선스의 영향을 받으며 일부 라이브러리는 다른 라이선스의 영향을 받습니다.",
+      "en": "This project is licensed under the MIT License, and some libraries are covered by other licenses.",
+      "ctx": ""
+    },
+    {
+      "ko": "현재",
+      "en": "Current",
+      "ctx": ""
+    },
+    {
+      "ko": "현재 버전",
+      "en": "Current version",
+      "ctx": ""
+    },
+    {
+      "ko": "현재 비밀번호",
+      "en": "Current password",
+      "ctx": ""
+    },
+    {
+      "ko": "호출 명령어 설정",
+      "en": "Wake word settings",
+      "ctx": ""
+    },
+    {
+      "ko": "호출 활성화",
+      "en": "Enable wake word",
+      "ctx": ""
+    },
+    {
+      "ko": "화남",
+      "en": "Anger",
+      "ctx": ""
+    },
+    {
+      "ko": "화면 바운즈",
+      "en": "Screen bounds",
+      "ctx": ""
+    },
+    {
+      "ko": "화면 잠금",
+      "en": "Screen lock",
+      "ctx": ""
+    },
+    {
+      "ko": "화면 캡처 설정",
+      "en": "Screen capture settings",
+      "ctx": ""
+    },
+    {
+      "ko": "화자 인식 설정",
+      "en": "Speaker recognition settings",
+      "ctx": ""
+    },
+    {
+      "ko": "확인",
+      "en": "OK",
+      "ctx": ""
+    },
+    {
+      "ko": "확인중..",
+      "en": "Checking..",
+      "ctx": ""
+    },
+    {
+      "ko": "히트 파츠",
+      "en": "Hit parts",
       "ctx": ""
     }
   ]
