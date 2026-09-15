@@ -99,9 +99,7 @@ pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Jarvis/Tools/WebTools.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Jarvis/Tools/WindowTools.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/JarvisHost/JarvisConfirmPanel.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/JarvisHost/JarvisHost.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Layout/CaptureMonitorModel.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Layout/GpuCardFormat.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Layout/MonitorSelectionModel.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Layout/OutputDeviceModel.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Layout/TrayMenuModel.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Live2D/ActionManager.cs

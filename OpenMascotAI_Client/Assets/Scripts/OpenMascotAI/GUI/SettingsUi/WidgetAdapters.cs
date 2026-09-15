@@ -30,17 +30,23 @@ namespace OpenMascotAI.GUI.SettingsUi
             _dd = dd;
             _dd.onValueChanged.AddListener(i =>
             {
-                if (i >= 0 && i < _dd.options.Count) Changed?.Invoke(_dd.options[i].text);
+                if (i >= 0 && i < _dd.options.Count) Changed?.Invoke(ValueAt(i));
             });
         }
         public string Value
             => _dd.options.Count > 0 && _dd.value < _dd.options.Count
-                ? _dd.options[_dd.value].text : "";
+                ? ValueAt(_dd.value) : "";
         public void SetSilently(string value)
         {
-            int idx = _dd.options.FindIndex(o => o.text == value);
+            int idx = DropdownRawOptions.TryGet(_dd, out var raw)
+                ? raw.IndexOf(value)
+                : _dd.options.FindIndex(o => o.text == value);
             _dd.SetValueWithoutNotify(idx == -1 ? 0 : idx);
         }
+
+        /// <summary>원문 목록이 등록돼 있으면 원문(저장값), 아니면 표시 라벨 — DropdownRawOptions.</summary>
+        string ValueAt(int i)
+            => DropdownRawOptions.TryGet(_dd, out var raw) && i < raw.Count ? raw[i] : _dd.options[i].text;
     }
 
     public sealed class ToggleWidget : IValueWidget<bool>

@@ -1,3 +1,24 @@
 {
-  "entries": []
+  "entries": [
+    {
+      "ko": ", 주",
+      "en": ", primary",
+      "ctx": ""
+    },
+    {
+      "ko": "기본 (주 모니터)",
+      "en": "Default (primary monitor)",
+      "ctx": ""
+    },
+    {
+      "ko": "모니터",
+      "en": "Monitor",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터가 있는 화면",
+      "en": "Screen with the character",
+      "ctx": ""
+    }
+  ]
 }

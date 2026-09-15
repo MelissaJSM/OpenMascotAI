@@ -13,7 +13,7 @@ namespace OpenMascotAI.Layout
     public static class CaptureMonitorModel
     {
         /// <summary>드롭다운 0번 옵션 — 저장값으로는 ""로 환원된다.</summary>
-        public const string DefaultLabel = "캐릭터가 있는 화면";
+        public const string DefaultLabel = "캐릭터가 있는 화면";   // loc-key
 
         /// <summary>가상 데스크톱 좌표 영역.</summary>
         public readonly struct Region : IEquatable<Region>
@@ -61,21 +61,21 @@ namespace OpenMascotAI.Layout
             return list;
         }
 
-        /// <summary>정렬된 목록 → 라벨("1: 이름 (W×H, 주)").</summary>
-        public static List<string> BuildLabels(IReadOnlyList<Monitor> sorted)
+        /// <summary>정렬된 목록 → 라벨("1: 이름 (W×H, 주)"). display는 MonitorSelectionModel.FormatLabel과 같은 뜻.</summary>
+        public static List<string> BuildLabels(IReadOnlyList<Monitor> sorted, bool display = false)
         {
             var labels = new List<string>(sorted?.Count ?? 0);
             if (sorted == null) return labels;
             for (int i = 0; i < sorted.Count; i++)
-                labels.Add(MonitorSelectionModel.FormatLabel(i, sorted[i].Name, sorted[i].Bounds.Width, sorted[i].Bounds.Height));
+                labels.Add(MonitorSelectionModel.FormatLabel(i, sorted[i].Name, sorted[i].Bounds.Width, sorted[i].Bounds.Height, display));
             return labels;
         }
 
         /// <summary>드롭다운 옵션 전체 — [캐릭터가 있는 화면, 1: …, 2: …].</summary>
-        public static List<string> BuildOptions(IReadOnlyList<Monitor> sorted)
+        public static List<string> BuildOptions(IReadOnlyList<Monitor> sorted, bool display = false)
         {
-            var options = new List<string> { DefaultLabel };
-            options.AddRange(BuildLabels(sorted));
+            var options = new List<string> { MonitorSelectionModel.Word(DefaultLabel, display) };
+            options.AddRange(BuildLabels(sorted, display));
             return options;
         }
 

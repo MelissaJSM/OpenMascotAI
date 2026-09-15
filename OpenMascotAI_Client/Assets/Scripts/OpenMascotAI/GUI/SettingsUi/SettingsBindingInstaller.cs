@@ -239,8 +239,10 @@ namespace OpenMascotAI.GUI.SettingsUi
             var descs = new List<OpenMascotAI.Layout.MonitorSelectionModel.MonitorDesc>(displays.Count);
             foreach (var d in displays)
                 descs.Add(new OpenMascotAI.Layout.MonitorSelectionModel.MonitorDesc(d.name, d.width, d.height));
-            var options = OpenMascotAI.Layout.MonitorSelectionModel.BuildOptions(descs);
-            _monitorDropdown.options = options.ConvertAll(t => new TMP_Dropdown.OptionData(t));
+            // 저장·매칭은 한국어 원문 라벨, 화면에는 번역 라벨(스펙 2026-09-15 ui-i18n §4-7)
+            DropdownRawOptions.Set(_monitorDropdown,
+                OpenMascotAI.Layout.MonitorSelectionModel.BuildOptions(descs),
+                OpenMascotAI.Layout.MonitorSelectionModel.BuildOptions(descs, display: true));
         }
 
         /// <summary>캡처 디스플레이 드롭다운 옵션 재구성 — [캐릭터가 있는 화면, 1: …, 2: …](Win32 목록).
@@ -248,8 +250,10 @@ namespace OpenMascotAI.GUI.SettingsUi
         void RefreshCaptureMonitorOptions()
         {
             if (_captureMonitorDropdown == null) return;
-            var options = OpenMascotAI.Layout.CaptureMonitorModel.BuildOptions(MonitorInterop.ListMonitors());
-            _captureMonitorDropdown.options = options.ConvertAll(t => new TMP_Dropdown.OptionData(t));
+            var monitors = MonitorInterop.ListMonitors();
+            DropdownRawOptions.Set(_captureMonitorDropdown,
+                OpenMascotAI.Layout.CaptureMonitorModel.BuildOptions(monitors),
+                OpenMascotAI.Layout.CaptureMonitorModel.BuildOptions(monitors, display: true));
         }
 
         // ── 등록 헬퍼 ──────────────────────────────────────────────────

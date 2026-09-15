@@ -1,16 +1,39 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using OpenMascotAI.Layout;
+using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.Layout.Tests
 {
     public class MonitorSelectionModelTests
     {
+        const string EnTable = "{\"entries\":[" +
+            "{\"ko\":\"기본 (주 모니터)\",\"en\":\"Default (primary monitor)\",\"ctx\":\"\"}," +
+            "{\"ko\":\"모니터\",\"en\":\"Monitor\",\"ctx\":\"\"}," +
+            "{\"ko\":\", 주\",\"en\":\", primary\",\"ctx\":\"\"}]}";
+
+        [TearDown] public void ResetLanguage() => Loc.ResetForTests();
+
         static List<MonitorSelectionModel.MonitorDesc> TwoMonitors() => new()
         {
             new MonitorSelectionModel.MonitorDesc("LG ULTRAGEAR", 2560, 1440),
             new MonitorSelectionModel.MonitorDesc("DELL U2419", 1920, 1080),
         };
+
+        [Test]
+        public void BuildOptions_Display_TranslatesFixedWords_RawStaysKorean()
+        {
+            Loc.Init(Loc.English, EnTable);
+            var descs = new List<MonitorSelectionModel.MonitorDesc>
+            {
+                new MonitorSelectionModel.MonitorDesc("", 2560, 1440),
+                new MonitorSelectionModel.MonitorDesc("DELL U2419", 1920, 1080),
+            };
+            Assert.That(MonitorSelectionModel.BuildOptions(descs, display: true),
+                Is.EqualTo(new[] { "Default (primary monitor)", "1: Monitor (2560×1440, primary)", "2: DELL U2419 (1920×1080)" }));
+            Assert.That(MonitorSelectionModel.BuildOptions(descs),
+                Is.EqualTo(new[] { "기본 (주 모니터)", "1: 모니터 (2560×1440, 주)", "2: DELL U2419 (1920×1080)" }));
+        }
 
         [Test]
         public void FormatLabel_Primary_HasIndexNameSizeAndPrimaryMark()

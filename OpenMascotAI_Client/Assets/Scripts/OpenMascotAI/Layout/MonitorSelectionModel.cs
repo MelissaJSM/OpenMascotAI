@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.Layout
 {
@@ -12,8 +13,10 @@ namespace OpenMascotAI.Layout
     /// </summary>
     public static class MonitorSelectionModel
     {
-        /// <summary>드롭다운 0번 옵션 — 저장값으로는 빈 문자열("")로 환원된다.</summary>
-        public const string DefaultLabel = "기본 (주 모니터)";
+        /// <summary>드롭다운 0번 옵션 — 저장값으로는 빈 문자열("")로 환원된다. 화면에는 BuildOptions(display: true)가 번역해 보인다.</summary>
+        public const string DefaultLabel = "기본 (주 모니터)";   // loc-key
+        const string UnnamedMonitor = "모니터";   // loc-key
+        const string PrimaryMark = ", 주";   // loc-key
 
         public readonly struct MonitorDesc
         {
@@ -26,28 +29,32 @@ namespace OpenMascotAI.Layout
             }
         }
 
-        /// <summary>표시 라벨 — "1: 이름 (2560×1440, 주)". index 0이 주 모니터(Screen.GetDisplayLayout 규약).</summary>
-        public static string FormatLabel(int index, string name, int width, int height)
+        /// <summary>표시 라벨 — "1: 이름 (2560×1440, 주)". index 0이 주 모니터(Screen.GetDisplayLayout 규약).
+        /// display=false(기본)는 저장·매칭용 한국어 원문, true는 드롭다운에 보일 번역 라벨(스펙 2026-09-15 ui-i18n §4-7).</summary>
+        public static string FormatLabel(int index, string name, int width, int height, bool display = false)
         {
-            string shown = string.IsNullOrEmpty(name) ? "모니터" : name;
-            string primary = index == 0 ? ", 주" : "";
+            string shown = string.IsNullOrEmpty(name) ? Word(UnnamedMonitor, display) : name;
+            string primary = index == 0 ? Word(PrimaryMark, display) : "";
             return $"{index + 1}: {shown} ({width}×{height}{primary})";
         }
 
+        /// <summary>고정 낱말 — 화면용이면 번역, 저장용이면 원문.</summary>
+        internal static string Word(string ko, bool display) => display ? Loc.T(ko) : ko;
+
         /// <summary>디스플레이 목록 → 라벨 목록 (드롭다운 옵션에서 Default 다음에 온다).</summary>
-        public static List<string> BuildLabels(IReadOnlyList<MonitorDesc> displays)
+        public static List<string> BuildLabels(IReadOnlyList<MonitorDesc> displays, bool display = false)
         {
             var labels = new List<string>(displays.Count);
             for (int i = 0; i < displays.Count; i++)
-                labels.Add(FormatLabel(i, displays[i].Name, displays[i].Width, displays[i].Height));
+                labels.Add(FormatLabel(i, displays[i].Name, displays[i].Width, displays[i].Height, display));
             return labels;
         }
 
         /// <summary>드롭다운 옵션 전체 — [기본, 모니터1, 모니터2, …].</summary>
-        public static List<string> BuildOptions(IReadOnlyList<MonitorDesc> displays)
+        public static List<string> BuildOptions(IReadOnlyList<MonitorDesc> displays, bool display = false)
         {
-            var options = new List<string>(displays.Count + 1) { DefaultLabel };
-            options.AddRange(BuildLabels(displays));
+            var options = new List<string>(displays.Count + 1) { Word(DefaultLabel, display) };
+            options.AddRange(BuildLabels(displays, display));
             return options;
         }
 

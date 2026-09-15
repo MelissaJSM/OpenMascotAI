@@ -1,7 +1,9 @@
 {
     "name": "OpenMascotAI.Layout",
     "rootNamespace": "OpenMascotAI.Layout",
-    "references": [],
+    "references": [
+        "OpenMascotAI.Localization"
+    ],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,
