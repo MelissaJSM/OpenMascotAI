@@ -14,19 +14,20 @@
 import { api } from "../api.js";
 import { on } from "../ws.js";
 import { appendLog } from "./monitoring.js";
+import { t, tErr, tMsg } from "../i18n.js";
 
 // 필수 파일 7행 — 제목은 Ui/untitled.ui의 해당 QGroupBox title 그대로 (Asr·Speaker는 신규).
 // LlamaCpp·LlamaCppCuda는 설치 여부·CUDA 가용성에 따라 동적으로 정해지므로 여기 두지
-// 않는다 (setLlamaTitles 참고).
+// 않는다 (setLlamaTitles 참고). 제목은 원문 — 그릴 때 t(ROW_TITLES[key])
 const ESSENTIAL_KEYS = ["LlamaCpp", "LlamaCppCuda", "GptSoVits", "Ffmpeg", "Emotion", "Asr", "Speaker"];
 const QAT_KEYS = ["Gemma4_e2b", "Gemma4_e4b", "Gemma4_12b", "Gemma4_26b_a4b", "Gemma4_31b"];
 
 const ROW_TITLES = {
-  GptSoVits: "GptSoVits (TTS 구동/모델)",
-  Ffmpeg: "FFmpeg (윈도우 전용 · 오디오 처리)",
-  Emotion: "감정분석 모델",
-  Asr: "음성인식 모델 (Qwen3-ASR 0.6B)",
-  Speaker: "화자 인식 모델 (내 목소리만 듣기)",
+  GptSoVits: "GptSoVits (TTS 구동/모델)", // loc-key
+  Ffmpeg: "FFmpeg (윈도우 전용 · 오디오 처리)", // loc-key
+  Emotion: "감정분석 모델", // loc-key
+  Asr: "음성인식 모델 (Qwen3-ASR 0.6B)", // loc-key
+  Speaker: "화자 인식 모델 (내 목소리만 듣기)", // loc-key
   Gemma4_e2b: "Gemma4 E2B (QAT)",
   Gemma4_e4b: "Gemma4 E4B (QAT)",
   Gemma4_12b: "Gemma4 12B (QAT)",
@@ -70,14 +71,14 @@ function humanTime(seconds) {
 export function init(state) {
   document.getElementById("tab-library").innerHTML = `
     <div class="row">
-      <button id="lib-subtab-essential" class="accent">필수 파일</button>
+      <button id="lib-subtab-essential" class="accent">${t("필수 파일")}</button>
       <button id="lib-subtab-qat">Gemma4_QAT</button>
       <button id="lib-subtab-lora">LoRA</button>
     </div>
     <div id="lib-view-essential">
       <div class="card">
-        <div class="row"><h3>필수 파일</h3><span class="spacer"></span>
-          <button id="lib-download-all">전부 다운로드</button></div>
+        <div class="row"><h3>${t("필수 파일")}</h3><span class="spacer"></span>
+          <button id="lib-download-all">${t("전부 다운로드")}</button></div>
       </div>
       ${ESSENTIAL_KEYS.map(rowHtml).join("")}
     </div>
@@ -86,8 +87,8 @@ export function init(state) {
     </div>
     <div id="lib-view-lora" style="display:none">
       <div class="card">
-        <div class="row"><h3>캐릭터 LoRA</h3></div>
-        <div class="row"><span class="muted">모델 폴더(Models/LLM/&lt;모델&gt;/) 안에 저장됩니다. 받은 뒤 LLM 탭의 LoRA 드롭다운에서 고르세요. 각 행에 마우스를 올리면 파일명 규칙이 보입니다.</span></div>
+        <div class="row"><h3>${t("캐릭터 LoRA")}</h3></div>
+        <div class="row"><span class="muted">${t("모델 폴더(Models/LLM/&lt;모델&gt;/) 안에 저장됩니다. 받은 뒤 LLM 탭의 LoRA 드롭다운에서 고르세요. 각 행에 마우스를 올리면 파일명 규칙이 보입니다.")}</span></div>
       </div>
       ${loraItems(state).map((item) => rowHtml(item.key)).join("")}
     </div>`;
@@ -95,15 +96,15 @@ export function init(state) {
   // 제목은 전부 textContent로 세운다 (innerHTML에 서버발 문자열을 절대 넣지 않는다).
   for (const key of ESSENTIAL_KEYS.concat(QAT_KEYS)) {
     if (key === "LlamaCpp" || key === "LlamaCppCuda") continue;
-    setTitle(key, ROW_TITLES[key]);
+    setTitle(key, t(ROW_TITLES[key]));
   }
   setLlamaTitles(state);
 
-  // LoRA 행 제목·툴팁은 서버 페이로드 그대로 — textContent/title 속성으로만 싣는다(innerHTML 금지).
+  // LoRA 행 제목·툴팁은 서버 페이로드(tMsg로 번역) — textContent/title 속성으로만 싣는다(innerHTML 금지).
   for (const item of loraItems(state)) {
-    setTitle(item.key, item.title || "");
+    setTitle(item.key, item.title ? tMsg(item, "title") : "");
     const row = document.getElementById(`lib-row-${item.key}`);
-    if (row) row.title = item.tooltip || "";
+    if (row) row.title = item.tooltip ? tMsg(item, "tooltip") : "";
   }
 
   // 초기 상태 복원 — state.downloads[key] 스냅샷 (Core/manager/downloads.snapshot)
@@ -143,15 +144,15 @@ function rowHtml(key) {
       <div class="row"><h3 id="lib-title-${key}"></h3></div>
       <div class="row"><progress id="lib-bar-${key}" max="100" value="0" class="grow"></progress></div>
       <div class="row">
-        <span id="lib-pct-${key}" class="muted">진행률: 0% (- / -)</span>
-        <span id="lib-speed-${key}" class="muted">속도: -</span>
-        <span id="lib-eta-${key}" class="muted">남은시간: </span>
+        <span id="lib-pct-${key}" class="muted">${t("진행률: {0}% ({1} / {2})", 0, "-", "-")}</span>
+        <span id="lib-speed-${key}" class="muted">${t("속도: {0}", "-")}</span>
+        <span id="lib-eta-${key}" class="muted">${t("남은시간: {0}", "")}</span>
       </div>
       <div class="row">
-        <span id="lib-status-${key}">상태: 대기</span>
+        <span id="lib-status-${key}">${t("상태: 대기")}</span>
         <span class="spacer"></span>
-        <button id="lib-start-${key}">다운로드</button>
-        <button id="lib-cancel-${key}" disabled>취소</button>
+        <button id="lib-start-${key}">${t("다운로드")}</button>
+        <button id="lib-cancel-${key}" disabled>${t("취소")}</button>
       </div>
     </div>`;
 }
@@ -166,19 +167,19 @@ function setLlamaTitles(state) {
   const builds = (state && state.llama_installed_builds) || {};
   const vk = builds.vulkan || (state && state.llama_installed_build);
   setTitle("LlamaCpp", vk
-    ? `llama.cpp (Vulkan) — ${vk} 설치됨`
-    : "llama.cpp (Vulkan) — 항상 최신 버전을 받습니다");
+    ? t("llama.cpp (Vulkan) — {0} 설치됨", vk)
+    : t("llama.cpp (Vulkan) — 항상 최신 버전을 받습니다"));
   // 제목은 행의 실제 상태(다운로드 버튼의 활성 여부)와 같은 근거를 봐야 한다 —
   // cuda_item은 서버가 기동 시 확정한 필수 항목(essential_items) 그대로이고,
   // cuda_availability는 요청마다 다시 열거한 값이다. 기동 때 GPU 열거가 일시적으로
   // 실패하면 둘이 어긋나(행은 비활성인데 제목은 '선택') 사용자가 혼란스럽다.
   const item = state && state.cuda_item;
   if (builds.cuda) {
-    setTitle("LlamaCppCuda", `llama.cpp (CUDA ${builds.cuda_version}) — ${builds.cuda} 설치됨`);
+    setTitle("LlamaCppCuda", t("llama.cpp (CUDA {0}) — {1} 설치됨", builds.cuda_version ?? "", builds.cuda));
   } else if (item) {
     setTitle("LlamaCppCuda", item.enabled
-      ? `llama.cpp (CUDA ${item.version}) — 선택 · NVIDIA 전용, 항상 최신 버전을 받습니다`
-      : `llama.cpp (CUDA) — ${item.reason || "사용 불가"}`);
+      ? t("llama.cpp (CUDA {0}) — 선택 · NVIDIA 전용, 항상 최신 버전을 받습니다", item.version ?? "")
+      : t("llama.cpp (CUDA) — {0}", item.reason ? tMsg(item, "reason") : t("사용 불가")));
   } else {
     // cuda_item이 없는 구버전 서버 응답용 폴백 — cuda_supported는 OS 게이트(윈도우 전용
     // 프리빌드), cuda_availability는 GPU·드라이버 판정이다. 리눅스에서는 드라이버 판정이
@@ -186,11 +187,11 @@ function setLlamaTitles(state) {
     const cudaSupported = Boolean(state && state.cuda_supported);
     const avail = (state && state.cuda_availability) || {};
     if (cudaSupported && avail.version) {
-      setTitle("LlamaCppCuda", `llama.cpp (CUDA ${avail.version}) — 선택 · NVIDIA 전용, 항상 최신 버전을 받습니다`);
+      setTitle("LlamaCppCuda", t("llama.cpp (CUDA {0}) — 선택 · NVIDIA 전용, 항상 최신 버전을 받습니다", avail.version));
     } else {
       const reason = !cudaSupported
-        ? "Windows 전용 (리눅스는 CUDA 프리빌드 없음)" : (avail.reason || "사용 불가");
-      setTitle("LlamaCppCuda", `llama.cpp (CUDA) — ${reason}`);
+        ? t("Windows 전용 (리눅스는 CUDA 프리빌드 없음)") : (avail.reason ? tMsg(avail, "reason") : t("사용 불가"));
+      setTitle("LlamaCppCuda", t("llama.cpp (CUDA) — {0}", reason));
     }
   }
 }
@@ -203,7 +204,7 @@ async function refreshLlamaTitles() {
     const state = await api.get("/api/state");
     setLlamaTitles(state);
   } catch (err) {
-    log(`[llama.cpp] 설치 상태 재조회 실패: ${err.message}`, "log-error");
+    log(t("[llama.cpp] 설치 상태 재조회 실패: {0}", tErr(err)), "log-error");
   }
 }
 
@@ -217,14 +218,14 @@ function applyRowState(key, p) {
 
   bar.value = payload.pct || 0;
   document.getElementById(`lib-pct-${key}`).textContent =
-    `진행률: ${payload.pct || 0}% (${humanBytes(payload.received)} / ${humanBytes(payload.total)})`;
+    t("진행률: {0}% ({1} / {2})", payload.pct || 0, humanBytes(payload.received), humanBytes(payload.total));
   document.getElementById(`lib-speed-${key}`).textContent =
     payload.speed_bps === null || payload.speed_bps === undefined
-      ? "속도: -" : `속도: ${humanBytes(payload.speed_bps)}/s`;
+      ? t("속도: {0}", "-") : t("속도: {0}", `${humanBytes(payload.speed_bps)}/s`);
   document.getElementById(`lib-eta-${key}`).textContent =
     payload.eta_s === null || payload.eta_s === undefined
-      ? "남은시간: " : `남은시간: ${humanTime(payload.eta_s)}`;
-  document.getElementById(`lib-status-${key}`).textContent = payload.status_text || "";
+      ? t("남은시간: {0}", "") : t("남은시간: {0}", humanTime(payload.eta_s));
+  document.getElementById(`lib-status-${key}`).textContent = payload.status_text ? tMsg(payload, "status_text") : "";
 
   const start = document.getElementById(`lib-start-${key}`);
   const cancel = document.getElementById(`lib-cancel-${key}`);
@@ -242,7 +243,7 @@ function wireRow(key) {
       // 성공하면 곧바로 download_progress(running=true)가 와서 버튼 상태를 이어받는다.
     } catch (err) {
       start.disabled = false;
-      log(`[다운로드 시작 실패: ${key}] ${err.message}`, "log-error");
+      log(t("[다운로드 시작 실패: {0}] {1}", key, tErr(err)), "log-error");
     }
   });
 
@@ -250,7 +251,7 @@ function wireRow(key) {
     try {
       await api.post(`/api/downloads/${key}/cancel`);
     } catch (err) {
-      log(`[다운로드 취소 실패: ${key}] ${err.message}`, "log-error");
+      log(t("[다운로드 취소 실패: {0}] {1}", key, tErr(err)), "log-error");
     }
   });
 }
@@ -261,7 +262,7 @@ async function onDownloadAll() {
   try {
     await api.post("/api/downloads/essentials");
   } catch (err) {
-    log(`[전부 다운로드 실패] ${err.message}`, "log-error");
+    log(t("[전부 다운로드 실패] {0}", tErr(err)), "log-error");
   } finally {
     btn.disabled = false;
   }
@@ -284,7 +285,7 @@ function onDownloadProgress(payload) {
   // llama.cpp 설치 완료 보고 → 제목을 다시 계산해야 하므로 상태를 재조회한다
   // (status_text 문자열 파싱이 아니라 done && "설치 완료" 포함 여부만 트리거로 쓴다).
   if ((payload.key === "LlamaCpp" || payload.key === "LlamaCppCuda") && payload.done
-      && typeof payload.status_text === "string" && payload.status_text.includes("설치 완료")) {
+      && typeof payload.status_text === "string" && payload.status_text.includes("설치 완료")) { // loc-ignore — 서버 원문 비교
     refreshLlamaTitles();
   }
 }

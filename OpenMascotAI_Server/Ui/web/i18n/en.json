@@ -81,6 +81,11 @@
       "ctx": ""
     },
     {
+      "ko": "FFmpeg (윈도우 전용 · 오디오 처리)",
+      "en": "FFmpeg (Windows only · audio processing)",
+      "ctx": ""
+    },
+    {
       "ko": "GPU 2장 이상 필요",
       "en": "Requires 2 or more GPUs",
       "ctx": ""
@@ -118,6 +123,11 @@
     {
       "ko": "GPU 선택",
       "en": "GPU selection",
+      "ctx": ""
+    },
+    {
+      "ko": "GptSoVits (TTS 구동/모델)",
+      "en": "GptSoVits (TTS runtime/models)",
       "ctx": ""
     },
     {
@@ -236,6 +246,11 @@
       "ctx": ""
     },
     {
+      "ko": "Windows 전용 (리눅스는 CUDA 프리빌드 없음)",
+      "en": "Windows only (no prebuilt CUDA build for Linux)",
+      "ctx": ""
+    },
+    {
       "ko": "[API] {0} 키 삭제됨",
       "en": "[API] {0} key deleted",
       "ctx": ""
@@ -276,6 +291,16 @@
       "ctx": ""
     },
     {
+      "ko": "[다운로드 시작 실패: {0}] {1}",
+      "en": "[Couldn't start download: {0}] {1}",
+      "ctx": ""
+    },
+    {
+      "ko": "[다운로드 취소 실패: {0}] {1}",
+      "en": "[Couldn't cancel download: {0}] {1}",
+      "ctx": ""
+    },
+    {
       "ko": "[모델 목록] {0}개 폴더",
       "en": "[Model list] {0} folders",
       "ctx": ""
@@ -306,6 +331,11 @@
       "ctx": ""
     },
     {
+      "ko": "[전부 다운로드 실패] {0}",
+      "en": "[Couldn't download all] {0}",
+      "ctx": ""
+    },
+    {
       "ko": "gpt-5.6 계열은 도구 호출에 reasoning_effort:none이 자동으로 붙고, gpt-6 계열은 자동으로 \"OpenAI (gpt-6 이상)\" 방식으로 전환합니다.",
       "en": "gpt-5.6 models automatically get reasoning_effort:none on tool calls, and gpt-6 models automatically switch to the \"OpenAI (gpt-6 and later)\" method.",
       "ctx": ""
@@ -313,6 +343,26 @@
     {
       "ko": "gpt-6 이상 모델용(OpenAI Responses API). 키는 OpenAI와 공유하고, 모델 목록도 같습니다.",
       "en": "For gpt-6 and later (OpenAI Responses API). Shares the key and model list with OpenAI.",
+      "ctx": ""
+    },
+    {
+      "ko": "llama.cpp (CUDA {0}) — {1} 설치됨",
+      "en": "llama.cpp (CUDA {0}) - {1} installed",
+      "ctx": ""
+    },
+    {
+      "ko": "llama.cpp (CUDA {0}) — 선택 · NVIDIA 전용, 항상 최신 버전을 받습니다",
+      "en": "llama.cpp (CUDA {0}) - optional · NVIDIA only, always downloads the latest version",
+      "ctx": ""
+    },
+    {
+      "ko": "llama.cpp (Vulkan) — {0} 설치됨",
+      "en": "llama.cpp (Vulkan) - {0} installed",
+      "ctx": ""
+    },
+    {
+      "ko": "llama.cpp (Vulkan) — 항상 최신 버전을 받습니다",
+      "en": "llama.cpp (Vulkan) - always downloads the latest version",
       "ctx": ""
     },
     {
@@ -461,6 +511,11 @@
       "ctx": ""
     },
     {
+      "ko": "감정분석 모델",
+      "en": "Emotion analysis model",
+      "ctx": ""
+    },
+    {
       "ko": "개발: 멜리사J (MelissaJSM)",
       "en": "Developer: MelissaJ (MelissaJSM)",
       "ctx": ""
@@ -566,6 +621,11 @@
       "ctx": ""
     },
     {
+      "ko": "남은시간: {0}",
+      "en": "Time left: {0}",
+      "ctx": ""
+    },
+    {
       "ko": "네",
       "en": "Yes",
       "ctx": ""
@@ -666,6 +726,11 @@
       "ctx": ""
     },
     {
+      "ko": "모델 폴더(Models/LLM/&lt;모델&gt;/) 안에 저장됩니다. 받은 뒤 LLM 탭의 LoRA 드롭다운에서 고르세요. 각 행에 마우스를 올리면 파일명 규칙이 보입니다.",
+      "en": "Saved inside the model folder (Models/LLM/&lt;model&gt;/). After downloading, pick it from the LoRA dropdown in the LLM tab. Hover over a row to see the file name rule.",
+      "ctx": ""
+    },
+    {
       "ko": "목록에서 고르기",
       "en": "Pick from list",
       "ctx": ""
@@ -713,6 +778,11 @@
     {
       "ko": "사용",
       "en": "Use",
+      "ctx": ""
+    },
+    {
+      "ko": "사용 불가",
+      "en": "Unavailable",
       "ctx": ""
     },
     {
@@ -843,6 +913,11 @@
     {
       "ko": "설정을 저장하고 메인 서버를 재시작합니다.",
       "en": "This saves your settings and restarts the main server.",
+      "ctx": ""
+    },
+    {
+      "ko": "속도: {0}",
+      "en": "Speed: {0}",
       "ctx": ""
     },
     {
@@ -1026,6 +1101,11 @@
       "ctx": ""
     },
     {
+      "ko": "음성인식 모델 (Qwen3-ASR 0.6B)",
+      "en": "Speech recognition model (Qwen3-ASR 0.6B)",
+      "ctx": ""
+    },
+    {
       "ko": "음성인식 사용",
       "en": "Use speech recognition",
       "ctx": ""
@@ -1161,6 +1241,11 @@
       "ctx": ""
     },
     {
+      "ko": "전부 다운로드",
+      "en": "Download all",
+      "ctx": ""
+    },
+    {
       "ko": "전환하면 서버가 재시작됩니다.",
       "en": "Switching restarts the server.",
       "ctx": ""
@@ -1183,6 +1268,11 @@
     {
       "ko": "진행 중인 대화·음성은 끊깁니다. API 모드는 모델 로딩이 없어 수 초면 끝납니다.",
       "en": "Ongoing chat and audio will be cut off. API mode has no model loading, so it only takes a few seconds.",
+      "ctx": ""
+    },
+    {
+      "ko": "진행률: {0}% ({1} / {2})",
+      "en": "Progress: {0}% ({1} / {2})",
       "ctx": ""
     },
     {
@@ -1248,6 +1338,11 @@
     {
       "ko": "캐릭터",
       "en": "Character",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터 LoRA",
+      "en": "Character LoRA",
       "ctx": ""
     },
     {
@@ -1331,6 +1426,11 @@
       "ctx": ""
     },
     {
+      "ko": "필수 파일",
+      "en": "Required files",
+      "ctx": ""
+    },
+    {
       "ko": "하루 토큰 예산(0=무제한)",
       "en": "Daily token budget (0 = unlimited)",
       "ctx": ""
@@ -1373,6 +1473,11 @@
     {
       "ko": "호출",
       "en": "Calls",
+      "ctx": ""
+    },
+    {
+      "ko": "화자 인식 모델 (내 목소리만 듣기)",
+      "en": "Speaker recognition model (Respond to my voice only)",
       "ctx": ""
     },
     {
