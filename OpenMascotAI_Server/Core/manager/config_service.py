@@ -12,6 +12,7 @@ import os
 import wave
 
 import Core.runtime.server_config as server_config
+from Core.runtime.ui_text import ui_fields, ui_text
 
 logger = logging.getLogger("system.manager.config")
 
@@ -58,66 +59,72 @@ def _wav_duration(path: str):
         return None
 
 
-def validate_ref_audio(overrides) -> tuple[list[str], list[str]]:
-    """감정별 참조 음성 덮어쓰기 검증 → (errors, warnings).
+def _ref_msg(key, reason) -> dict:
+    """"참조 음성[감정키]: 사유" 한 건 — 사유는 중첩 템플릿(웹 ref_audio.js가 args[0]으로 행을 찾고 args[1]을 번역)."""
+    return ui_fields("msg", "참조 음성[{0}]: {1}", key, reason)
+
+
+def validate_ref_audio(overrides) -> tuple[list[dict], list[dict]]:
+    """감정별 참조 음성 덮어쓰기 검증 → (errors, warnings). 각 원소는 ui_fields("msg", …) 딕셔너리.
 
     errors가 하나라도 있으면 호출부는 저장을 거부한다(400). warnings는 저장은 하되
     사용자에게 알린다. 메시지는 전부 "참조 음성[감정키]: 사유" 형식 — UI가 감정키로
-    행을 찾아 옆에 표시한다.
+    행을 찾아 옆에 표시한다(템플릿이 있으면 msg_i18n args로, 구 응답은 원문 파싱).
     """
     errors, warnings = [], []
     if isinstance(overrides, str):          # DB 저장 형태(JSON 문자열)도 받는다 — _apply와 동일
         try:
             overrides = json.loads(overrides) if overrides.strip() else {}
         except ValueError:
-            return ["TTS_REF_AUDIO_OVERRIDES: JSON을 해석할 수 없습니다"], []
+            return [ui_fields("msg", "TTS_REF_AUDIO_OVERRIDES: JSON을 해석할 수 없습니다")], []
     if not isinstance(overrides, dict):
-        return ["TTS_REF_AUDIO_OVERRIDES는 객체(JSON object)여야 합니다"], []
+        return [ui_fields("msg", "TTS_REF_AUDIO_OVERRIDES는 객체(JSON object)여야 합니다")], []
     for key, item in overrides.items():
-        label = f"참조 음성[{key}]"
         if key not in server_config.TTS_EMOTION_KEYS:
-            errors.append(f"{label}: 알 수 없는 감정 키입니다")
+            errors.append(_ref_msg(key, ui_text("알 수 없는 감정 키입니다")))
             continue
         if not isinstance(item, dict):
-            errors.append(f"{label}: 항목 형식이 잘못되었습니다")
+            errors.append(_ref_msg(key, ui_text("항목 형식이 잘못되었습니다")))
             continue
         lang = str(item.get("lang") or "").strip().lower()
         if lang not in server_config.TTS_PROMPT_LANGS:
-            errors.append(f"{label}: 지원하지 않는 대사 언어 '{lang}' (ko/ja/en/zh)")
+            errors.append(_ref_msg(key, ui_text("지원하지 않는 대사 언어 '{0}' (ko/ja/en/zh)", lang)))
         path = str(item.get("path") or "")
         if not path:
-            errors.append(f"{label}: 파일 경로가 비어 있습니다")
+            errors.append(_ref_msg(key, ui_text("파일 경로가 비어 있습니다")))
             continue
         if not os.path.isfile(path):
-            errors.append(f"{label}: 파일이 없습니다 — {path}")
+            errors.append(_ref_msg(key, ui_text("파일이 없습니다 — {0}", path)))
             continue
         if not path.lower().endswith(".wav"):
-            errors.append(f"{label}: .wav 파일만 지원합니다 — {os.path.basename(path)}")
+            errors.append(_ref_msg(key, ui_text(".wav 파일만 지원합니다 — {0}", os.path.basename(path))))
             continue
         duration = _wav_duration(path)
         if duration is None:
-            errors.append(f"{label}: WAV 헤더를 읽을 수 없습니다(PCM .wav 권장) — {os.path.basename(path)}")
+            errors.append(_ref_msg(key, ui_text("WAV 헤더를 읽을 수 없습니다(PCM .wav 권장) — {0}",
+                                                os.path.basename(path))))
             continue
         if not (REF_AUDIO_MIN_SEC <= duration <= REF_AUDIO_MAX_SEC):
-            warnings.append(f"{label}: 길이 {duration:.1f}초 — 권장 {REF_AUDIO_MIN_SEC:.0f}~"
-                            f"{REF_AUDIO_MAX_SEC:.0f}초를 벗어나 품질이 떨어질 수 있습니다")
+            warnings.append(_ref_msg(key, ui_text("길이 {0}초 — 권장 {1}~{2}초를 벗어나 품질이 떨어질 수 있습니다",
+                                                  f"{duration:.1f}", f"{REF_AUDIO_MIN_SEC:.0f}",
+                                                  f"{REF_AUDIO_MAX_SEC:.0f}")))
         if not str(item.get("text") or "").strip():
-            warnings.append(f"{label}: 대사가 비어 있습니다 — 참조 음성의 대사를 넣어야 억양·품질이 좋아집니다")
+            warnings.append(_ref_msg(key, ui_text("대사가 비어 있습니다 — 참조 음성의 대사를 넣어야 억양·품질이 좋아집니다")))
     return errors, warnings
 
 
-def validate_api_settings(merged: dict) -> list[str]:
+def validate_api_settings(merged: dict) -> list[dict]:
     """API 모드 설정 검증(스펙 §8) — 머지된 전체 스냅샷을 받는다. 로컬 모드면 검사하지 않는다.
-    errors가 하나라도 있으면 호출부는 저장을 거부한다(400, 전역·DB 불변)."""
+    errors(ui_fields("msg", …) 딕셔너리)가 하나라도 있으면 호출부는 저장을 거부한다(400, 전역·DB 불변)."""
     if server_config.normalize_provider_mode(merged.get("LLM_PROVIDER_MODE")) != "api":
         return []
-    errors: list[str] = []
+    errors: list[dict] = []
     preset = server_config.normalize_api_preset(merged.get("API_PRESET"))
     base_url = str(merged.get("API_BASE_URL") or "").strip()
     if preset == "custom" and not base_url:
-        errors.append("API 설정: 사용자 정의 프리셋은 base_url이 필요합니다")
+        errors.append(ui_fields("msg", "API 설정: 사용자 정의 프리셋은 base_url이 필요합니다"))
     if base_url and not (base_url.startswith("http://") or base_url.startswith("https://")):
-        errors.append("API 설정: base_url은 http:// 또는 https://로 시작해야 합니다")
+        errors.append(ui_fields("msg", "API 설정: base_url은 http:// 또는 https://로 시작해야 합니다"))
     if not str(merged.get("API_MODEL") or "").strip():
-        errors.append("API 설정: 모델 ID가 비어 있습니다 — 연결 테스트 뒤 모델을 고르세요")
+        errors.append(ui_fields("msg", "API 설정: 모델 ID가 비어 있습니다 — 연결 테스트 뒤 모델을 고르세요"))
     return errors

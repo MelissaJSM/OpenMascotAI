@@ -9,6 +9,7 @@ from typing import Optional
 
 # 프로젝트 설정
 from Core.runtime.server_config import TTS
+from Core.runtime.ui_text import ui_str
 
 # ──────────────────────────────────────────────────────────────────────────────
 # 설정 및 상수
@@ -24,9 +25,9 @@ tts_lock = threading.Lock()
 # 프로젝트 루트 (OpenMascotAI_Server) — 기본 참조 음성 상대 경로의 기준
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
-# 감정 한국어 라벨 — UI 표시용 (키 순서는 server_config.TTS_EMOTION_KEYS가 진본)
-EMOTION_LABELS = {"neutral": "보통", "happy": "기쁨", "sad": "슬픔",
-                  "angry": "분노", "surprise": "당황"}
+# 감정 한국어 라벨 — UI 표시용 (키 순서는 server_config.TTS_EMOTION_KEYS가 진본). 값은 한국어 그대로 — 웹 t(label)가 번역
+EMOTION_LABELS = {"neutral": ui_str("보통"), "happy": ui_str("기쁨"), "sad": ui_str("슬픔"),
+                  "angry": ui_str("분노"), "surprise": ui_str("당황")}
 _KO_TO_EN = {label: key for key, label in EMOTION_LABELS.items()}
 
 # 감정별 내장 참조 오디오(원샷 프롬프트) 기본값 — 경로·그 음성의 대사·대사 언어.
@@ -177,7 +178,7 @@ def text_to_speech(text: str, emotion: str = "neutral") -> Optional[bytes]:
 # ──────────────────────────────────────────────────────────────────────────────
 if __name__ == '__main__':
     # 테스트용 텍스트 및 감정
-    test_text = "안녕하세요? GPT-SoVITS 테스트입니다. 목소리가 잘 들리시나요?"
+    test_text = "안녕하세요? GPT-SoVITS 테스트입니다. 목소리가 잘 들리시나요?"   # loc-ignore — 직접 실행 테스트 합성 문장
     test_emotion = "happy"
 
     print(f"🧪 TTS 테스트 시작: '{test_text}' ({test_emotion})")

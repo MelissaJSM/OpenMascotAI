@@ -8,7 +8,7 @@ import { pickFile } from "../../filepicker.js";
 import { basename, dirOf } from "../llm/model_paths.js";
 import { appendLog } from "../monitoring.js";
 import { optionsHtml, setSelect } from "./util.js";
-import { t, tErr } from "../../i18n.js";
+import { t, tErr, tMeta } from "../../i18n.js";
 
 // 참조 음성 대사 언어 — 기본은 서버(/api/tts/ref-audio/defaults의 langs)로 덮인다
 let PROMPT_LANGS = ["ko", "ja", "en", "zh"];
@@ -155,21 +155,30 @@ export function applyRefOverrides(overrides) {
   }
 }
 
-// 저장 응답의 경고/거부 사유를 "참조 음성[감정키]: ..." 형식에서 감정키로 찾아 행 옆에 표시한다.
-// 거부(400)는 여러 사유가 " / "로 이어져 오므로 쪼개서 각 행에 나눠 붙인다.
-export function showRefWarnings(warnings) {
+// 서버 config_service._ref_msg 템플릿 — args[0]=감정키, args[1]=사유(중첩 {tpl, args})
+const REF_MSG_TPL = "참조 음성[{0}]: {1}"; // loc-ignore — 서버 템플릿과 비교하는 계약 문자열
+
+// 저장 응답의 경고/거부 사유를 감정키로 찾아 행 옆에 표시한다. items 원소는 서버 템플릿 {tpl, args}(번역해 표시)
+// 또는 한국어 원문 문자열(템플릿 없는 응답 — "참조 음성[감정키]: ..." 형식을 파싱, 거부(400)는 " / "로 이어져 온다).
+export function showRefWarnings(items) {
   for (const key of refKeys) {
     const el = document.getElementById(`tf-ref-warn-${key}`);
     if (el) el.textContent = "";
   }
-  const re = /참조 음성\[([a-z]+)\]:\s*([^/]*)/g;
-  for (const w of warnings || []) {
-    let m;
-    while ((m = re.exec(String(w))) !== null) {
-      const el = document.getElementById(`tf-ref-warn-${m[1]}`);
-      if (!el) continue;
-      const msg = m[2].trim();
-      el.textContent = el.textContent ? `${el.textContent} · ${msg}` : msg;
+  const add = (key, msg) => {
+    const el = document.getElementById(`tf-ref-warn-${key}`);
+    if (!el || !msg) return;
+    el.textContent = el.textContent ? `${el.textContent} · ${msg}` : msg;
+  };
+  const re = /참조 음성\[([a-z]+)\]:\s*([^/]*)/g; // loc-ignore — 템플릿 없는 서버 원문 파싱
+  for (const w of items || []) {
+    if (w && typeof w === "object") {
+      if (w.tpl !== REF_MSG_TPL || !Array.isArray(w.args)) continue;     // 행과 무관한 조각(JSON 형식 오류 등)
+      const reason = w.args[1];
+      add(String(w.args[0]), reason && typeof reason === "object" ? tMeta(reason) : t(String(reason ?? "")));
+      continue;
     }
+    let m;
+    while ((m = re.exec(String(w))) !== null) add(m[1], m[2].trim());
   }
 }

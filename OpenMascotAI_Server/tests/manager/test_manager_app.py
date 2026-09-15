@@ -256,6 +256,9 @@ def test_config_put_rejects_bad_ref_audio_without_saving(tmp_path, monkeypatch):
             "happy": {"path": str(tmp_path / "none.wav"), "text": "x", "lang": "ko"}}})
         assert r.status_code == 400
         assert "참조 음성[happy]" in r.json()["detail"]
+        # 조각별 템플릿(웹 api.js detailI18n → tErr·ref_audio.js 행 표시)
+        assert r.json()["detail_i18n"][0]["tpl"] == "참조 음성[{0}]: {1}"
+        assert r.json()["detail_i18n"][0]["args"][0] == "happy"
         assert c.get("/api/config").json()["config"]["TTS_REF_AUDIO_OVERRIDES"] == {}
     assert FakeDB.saved == before          # 거부 시 DB 저장 0
 
@@ -269,13 +272,17 @@ def test_config_put_saves_ref_audio_and_returns_warnings(tmp_path, monkeypatch):
         body = r.json()
         assert body["ok"] is True and body["db_saved"] is True
         assert len(body["warnings"]) == 2 and all("참조 음성[sad]" in w for w in body["warnings"])
+        # warnings는 문자열 목록 그대로, warnings_i18n은 같은 순서의 {tpl, args}
+        assert [m["tpl"] for m in body["warnings_i18n"]] == ["참조 음성[{0}]: {1}"] * 2
+        assert all(m["args"][0] == "sad" for m in body["warnings_i18n"])
         cfg = c.get("/api/config").json()["config"]
         assert cfg["TTS_REF_AUDIO_OVERRIDES"] == {"sad": {"path": short, "text": "", "lang": "ko"}}
 
 
 def test_config_put_without_ref_audio_key_has_empty_warnings(tmp_path, monkeypatch):
     with make_client(tmp_path, monkeypatch) as c:
-        assert c.put("/api/config", json={"LOCATION": "C:/m"}).json()["warnings"] == []
+        body = c.put("/api/config", json={"LOCATION": "C:/m"}).json()
+        assert body["warnings"] == [] and body["warnings_i18n"] == []
 
 
 def test_config_put_empty_ref_audio_clears_overrides(tmp_path, monkeypatch):

@@ -10,7 +10,7 @@ import * as character from "./tabs/character.js";
 import * as memory from "./tabs/memory.js";
 import * as sql from "./tabs/sql.js";
 import * as update from "./tabs/update.js";
-import { language, loadI18n, t } from "./i18n.js";
+import { language, loadI18n, t, tErr, tMeta } from "./i18n.js";
 
 const tabs = { monitoring, llm, ttsfilter, asr, library, character, memory, sql, update };
 
@@ -128,17 +128,21 @@ async function applyConfig() {
   try {
     result = await api.put("/api/config", collectAll());
   } catch (err) {
+    // 거부 사유(400 detail·detail_i18n)는 tErr로 번역 — 템플릿이 없으면 detail·message 원문
     monitoring.appendLog({ channel: "system", css: "log-error",
-                           message: t("설정 저장 실패: {0}", err.message) });
-    // 거부 사유(400 detail 포함)를 탭에도 넘긴다 — 어느 행이 막았는지 그 자리에서 보이게
+                           message: t("설정 저장 실패: {0}", tErr(err)) });
+    // 거부 사유를 탭에도 넘긴다 — 어느 행이 막았는지 그 자리에서 보이게(error_i18n: 조각별 {tpl, args})
     for (const mod of Object.values(tabs)) {
-      if (mod.onSaved) mod.onSaved({ ok: false, warnings: [], error: err.message });
+      if (mod.onSaved) mod.onSaved({ ok: false, warnings: [], error: tErr(err), error_i18n: err.detailI18n || null });
     }
     return;
   }
-  for (const w of (result && result.warnings) || []) {
-    monitoring.appendLog({ channel: "system", css: "log-warning", message: t("설정 경고: {0}", t(w)) });
-  }
+  // warnings는 한국어 문자열 목록, warnings_i18n은 같은 순서의 {tpl, args} — 있으면 템플릿으로 번역
+  ((result && result.warnings) || []).forEach((w, i) => {
+    const m = result.warnings_i18n && result.warnings_i18n[i];
+    const txt = m && m.tpl ? tMeta(m) : t(w);
+    monitoring.appendLog({ channel: "system", css: "log-warning", message: t("설정 경고: {0}", txt) });
+  });
   monitoring.appendLog({ channel: "system", css: "log-success",
                          message: (result && result.restarted)
                            ? (llm.providerMode() === "api"

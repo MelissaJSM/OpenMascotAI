@@ -4,13 +4,15 @@
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
+from fastapi.responses import JSONResponse
 
 import Core.hardware.gpu_info as gpu_info
 import Core.runtime.server_config as server_config
 from Core.ai.providers import presets
 from Core.manager import config_service, db_service
 from Core.manager.context import ManagerContext
+from Core.runtime.ui_text import exc_text, ui_fields, ui_msgs, ui_value
 
 
 def build_router(ctx: ManagerContext) -> APIRouter:
@@ -37,12 +39,13 @@ def build_router(ctx: ManagerContext) -> APIRouter:
     async def put_config(data: dict):
         # 참조 음성 덮어쓰기는 저장 전에 검증한다 — 원본(data) 기준으로 검사해야
         # parse가 조용히 버리는 미지 감정 키도 거부할 수 있다. 거부면 전역·DB 불변.
-        warnings: list[str] = []
+        warnings: list[dict] = []
         if "TTS_REF_AUDIO_OVERRIDES" in data:
             errors, warnings = await asyncio.to_thread(
                 config_service.validate_ref_audio, data["TTS_REF_AUDIO_OVERRIDES"])
             if errors:
-                raise HTTPException(400, " / ".join(errors))
+                # {"detail": " / "로 이은 문구, "detail_i18n": [조각별 템플릿]} — HTTPException(400)과 같은 detail
+                return JSONResponse(status_code=400, content=ui_msgs(errors))
         # 현 스냅샷 위에 얕은 머지 — 프런트가 전체 스냅샷을 보내는 정상 경로에서는
         # 결과가 같고, 일부 키만 담긴 요청이 와도 무관한 기존 설정이 통째로
         # 날아가지 않는다. 저장 경로는 save_command 하나 — config.json 접근 없음.
@@ -53,19 +56,21 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         # API 모드 설정 검증(스펙 §8) — 거부면 전역·DB 불변. 로컬 모드면 검사하지 않는다.
         api_errors = config_service.validate_api_settings(merged)
         if api_errors:
-            raise HTTPException(400, " / ".join(api_errors))
+            return JSONResponse(status_code=400, content=ui_msgs(api_errors))
         server_config._apply(merged)
         db_saved = await asyncio.to_thread(db_service.save_command)
         restarted = False
         if ctx.supervisor.procs["main"].alive:
-            ctx.fire(ctx.supervisor.restart(), "설정 변경 후 재시작")
+            ctx.fire(ctx.supervisor.restart(), "설정 변경 후 재시작")   # loc-ignore — 백그라운드 작업 이름(로그)
             restarted = True
         else:
             # 재시작이 없으면 status 프레임이 안 나간다 — 저장된 provider_mode·llm_backend 라벨을
             # 즉시 발행해 UI 토글(저장된 status를 따른다)이 옛 모드에 머물지 않게 한다.
             ctx.supervisor._publish()
+        # warnings는 문자열 목록 그대로(기존 소비자), warnings_i18n은 같은 순서의 {tpl, args}(main.js·ttsfilter 번역)
         return {"ok": True, "restarted": restarted, "db_saved": db_saved,
-                "warnings": warnings}
+                "warnings": [w["msg"] for w in warnings],
+                "warnings_i18n": ui_msgs(warnings, out_field="warnings")["warnings_i18n"]}
 
     @router.get("/api/tts/ref-audio/defaults")
     async def tts_ref_audio_defaults():
@@ -93,23 +98,23 @@ def build_router(ctx: ManagerContext) -> APIRouter:
             import time as _time
             from Core.ai import rag_search
             t0 = _time.perf_counter()
-            docs = rag_search.run_ddgs_search("오늘 날씨", "text", 3)
+            docs = rag_search.run_ddgs_search("오늘 날씨", "text", 3)   # loc-ignore — 검색 엔진에 보내는 진단 질의
             elapsed = int((_time.perf_counter() - t0) * 1000)
             return docs, elapsed
 
         try:
             docs, elapsed = await asyncio.wait_for(asyncio.to_thread(probe), timeout=20.0)
         except asyncio.TimeoutError:
-            return {"ok": False, "count": 0, "first_title": None,
-                    "elapsed_ms": None, "error": "20초 안에 응답이 없습니다 — 네트워크/방화벽을 확인하세요"}
+            return {"ok": False, "count": 0, "first_title": None, "elapsed_ms": None,
+                    **ui_fields("error", "{0}초 안에 응답이 없습니다 — 네트워크/방화벽을 확인하세요", 20)}
         except Exception as e:
             return {"ok": False, "count": 0, "first_title": None,
-                    "elapsed_ms": None, "error": str(e)}
+                    "elapsed_ms": None, **ui_value("error", exc_text(e))}
         if not docs:
             return {"ok": False, "count": 0, "first_title": None,
-                    "elapsed_ms": elapsed, "error": "검색 결과 0건 — 네트워크 또는 검색 엔진 차단 가능성"}
+                    "elapsed_ms": elapsed, **ui_fields("error", "검색 결과 0건 — 네트워크 또는 검색 엔진 차단 가능성")}
         return {"ok": True, "count": len(docs),
                 "first_title": (docs[0].get("title") or "")[:80],
-                "elapsed_ms": elapsed, "error": None}
+                "elapsed_ms": elapsed, "error": None, "error_i18n": None}
 
     return router

@@ -29,7 +29,23 @@ def test_validate_gpu_config_matches():
 
 
 # ── 참조 음성 검증 (validate_ref_audio, 2026-08-20) ──────────────────────────
-from Core.manager.config_service import validate_ref_audio
+from Core.manager.config_service import validate_ref_audio as _validate_ref_audio_items
+
+
+def validate_ref_audio(overrides):
+    """문구 비교용 — 검증기는 ui_fields("msg", …) 딕셔너리 목록을 돌려준다(스펙 2026-09-15 ui-i18n §6-3)."""
+    errors, warnings = _validate_ref_audio_items(overrides)
+    return [e["msg"] for e in errors], [w["msg"] for w in warnings]
+
+
+def test_validate_ref_audio_items_carry_row_key_and_nested_reason(tmp_path):
+    """웹 ref_audio.js는 tpl "참조 음성[{0}]: {1}"의 args[0]으로 행을 찾고 args[1](중첩 템플릿)을 번역해 붙인다."""
+    errors, _ = _validate_ref_audio_items({"happy": {"path": str(tmp_path / "no.wav"), "text": "x", "lang": "ko"}})
+    assert errors[0]["msg"] == f"참조 음성[happy]: 파일이 없습니다 — {tmp_path / 'no.wav'}"
+    assert errors[0]["msg_i18n"] == {"tpl": "참조 음성[{0}]: {1}",
+                                     "args": ["happy", {"tpl": "파일이 없습니다 — {0}", "args": [str(tmp_path / "no.wav")]}]}
+    errors, _ = _validate_ref_audio_items([1])
+    assert errors[0] == {"msg": "TTS_REF_AUDIO_OVERRIDES는 객체(JSON object)여야 합니다", "msg_i18n": None}
 
 
 def _wav(path, seconds, rate=16000):
@@ -121,7 +137,10 @@ def test_validate_api_settings():
     from Core.manager import config_service as cs
     assert cs.validate_api_settings({"LLM_PROVIDER_MODE": "local"}) == []
     assert cs.validate_api_settings({"LLM_PROVIDER_MODE": "api", "API_PRESET": "openai", "API_MODEL": "m"}) == []
-    errs = cs.validate_api_settings({"LLM_PROVIDER_MODE": "api", "API_PRESET": "custom", "API_BASE_URL": " ", "API_MODEL": ""})
+    items = cs.validate_api_settings({"LLM_PROVIDER_MODE": "api", "API_PRESET": "custom", "API_BASE_URL": " ", "API_MODEL": ""})
+    errs = [e["msg"] for e in items]
     assert any("base_url" in e for e in errs) and any("모델" in e for e in errs)
-    errs = cs.validate_api_settings({"LLM_PROVIDER_MODE": "api", "API_PRESET": "custom", "API_BASE_URL": "ftp://x", "API_MODEL": "m"})
+    assert all(set(e) == {"msg", "msg_i18n"} for e in items)
+    errs = [e["msg"] for e in cs.validate_api_settings(
+        {"LLM_PROVIDER_MODE": "api", "API_PRESET": "custom", "API_BASE_URL": "ftp://x", "API_MODEL": "m"})]
     assert any("http" in e for e in errs)

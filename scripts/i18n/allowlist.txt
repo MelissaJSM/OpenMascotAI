@@ -63,14 +63,11 @@ keep OpenMascotAI_Server/Core/server/handlers/segment_stream.py   # 대화 로�
 keep OpenMascotAI_Server/Core/server/observe_guard.py   # 관찰 정지 콘솔 로그(웹은 사유 코드로 자체 문구)
 keep OpenMascotAI_Server/Core/server/observe_lookup.py   # 관찰 검색 프롬프트·응답 매칭 문구(LLM 전용)
 keep OpenMascotAI_Server/Core/server/observe_timeline.py   # 관찰 타임라인 프롬프트(LLM 전용)
-pending OpenMascotAI_Server/Core/ai/tts_client.py
 pending OpenMascotAI_Server/Core/manager/app.py
-pending OpenMascotAI_Server/Core/manager/config_service.py
 pending OpenMascotAI_Server/Core/manager/db_backup.py
 pending OpenMascotAI_Server/Core/manager/db_service.py
 pending OpenMascotAI_Server/Core/manager/memory_service.py
 pending OpenMascotAI_Server/Core/manager/output_pipeline.py
-pending OpenMascotAI_Server/Core/manager/routes/config.py
 pending OpenMascotAI_Server/Core/manager/routes/db.py
 pending OpenMascotAI_Server/Core/manager/routes/update.py
 pending OpenMascotAI_Server/Core/manager/routes/usage.py

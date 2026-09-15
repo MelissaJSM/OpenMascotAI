@@ -267,10 +267,14 @@ export function collectConfig() {
   };
 }
 
-// 저장 결과 훅 (main.js) — 성공이면 warnings, 거부/실패면 error 문자열이 온다.
+// 저장 결과 훅 (main.js) — 성공이면 warnings(+warnings_i18n), 거부/실패면 error(번역됨)+error_i18n이 온다.
 // 둘 다 "참조 음성[감정키]: 사유" 조각을 행 옆에 표시한다 (이전 저장의 경고는 지운다).
+// 템플릿이 있으면 템플릿으로(번역), 없으면(구 서버·네트워크 오류) 한국어 원문을 파싱한다.
 export function onSaved(result) {
-  const items = [...((result && result.warnings) || [])];
-  if (result && result.error) items.push(String(result.error));
+  const r = result || {};
+  const items = [];
+  (r.warnings || []).forEach((w, i) => items.push((r.warnings_i18n && r.warnings_i18n[i]) || w));
+  if (Array.isArray(r.error_i18n)) items.push(...r.error_i18n);
+  else if (r.error) items.push(String(r.error));
   refAudio.showRefWarnings(items);
 }
