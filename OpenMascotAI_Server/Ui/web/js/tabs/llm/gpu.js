@@ -16,6 +16,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 import { appendLog } from "../monitoring.js";
 import { listSignature, usageText } from "../../gpu_util.js";
+import { t } from "../../i18n.js";
 
 const NVIDIA_VENDOR_ID = 0x10DE;
 let selectionListener = null;   // 체크박스 변경 시 llm.js가 드롭다운 활성 상태를 다시 계산한다
@@ -73,8 +74,8 @@ function rowHtml(i) {
         <img id="llm-gpu-img-${i}" src="img/gpu.png" alt="" width="26" height="26"
              style="object-fit:contain">
         <span id="llm-gpu-label-${i}" class="grow"></span>
-        <label><input type="checkbox" id="llm-gpu-chk-${i}"> 사용</label>
-        <div class="field"><label>비율</label>
+        <label><input type="checkbox" id="llm-gpu-chk-${i}"> ${t("사용")}</label>
+        <div class="field"><label>${t("비율")}</label>
           <input type="number" id="llm-gpu-ratio-${i}" min="0" max="100" step="1"
                  style="width:76px" value="0"></div>
         <span id="llm-gpu-pct-${i}" class="muted"
@@ -154,7 +155,7 @@ export function renderGpuSlots() {
 // 응답 형태: {gpus: [{gpu_id, capacity_mb, items: {llm|null, tts|null, emotion|null, asr|null}(MB),
 //            total_mb, level: ok|warn|over}], llm: {kv|null, …}|null, notes: [str]}
 // null(조회 실패)이나 행이 없는 슬롯은 줄을 비운다 — 추정은 곁가지라 실패해도 카드를 깨지 않는다.
-const EST_LABELS = { llm: "LLM", tts: "TTS", emotion: "감정", asr: "ASR" };
+const EST_LABELS = { llm: "LLM", tts: "TTS", emotion: "감정", asr: "ASR" }; // loc-key — 그릴 때 t()
 const EST_KEYS = ["llm", "tts", "emotion", "asr"];
 
 function gb(mb) { return (Number(mb) / 1024).toFixed(1); }
@@ -175,12 +176,12 @@ export function renderEstimate(data) {
     for (const key of EST_KEYS) {
       const v = items[key];
       if (v === null || v === undefined) continue;
-      parts.push(`${EST_LABELS[key]} ${gb(v)}${key === "llm" && kvUnknown ? "(KV 미상)" : ""}`);
+      parts.push(`${t(EST_LABELS[key])} ${gb(v)}${key === "llm" && kvUnknown ? t("(KV 미상)") : ""}`);
     }
-    let text = `예상 ${gb(row.total_mb)} / ${gb(row.capacity_mb)}GB`;
+    let text = t("예상 {0} / {1}GB", gb(row.total_mb), gb(row.capacity_mb));
     if (parts.length) text += ` (${parts.join(" · ")})`;
-    if (row.level === "over") { el.classList.add("gpu-est-over"); text += " ⚠ 기동 실패 가능성 높음"; }
-    else if (row.level === "warn") { el.classList.add("gpu-est-warn"); text += " ⚠ 부족 예상"; }
+    if (row.level === "over") { el.classList.add("gpu-est-over"); text += " " + t("⚠ 기동 실패 가능성 높음"); }
+    else if (row.level === "warn") { el.classList.add("gpu-est-warn"); text += " " + t("⚠ 부족 예상"); }
     el.textContent = text;
   }
 }
@@ -191,7 +192,7 @@ export function applyGpuErrorLabel(err) {
   const label = document.getElementById("llm-gpu-label-0");
   if (!label) return;
   if (err) {
-    label.textContent = "GPU 감지 실패";
+    label.textContent = t("GPU 감지 실패");
     label.title = err;
     return;
   }
@@ -202,7 +203,7 @@ export function applyGpuErrorLabel(err) {
 function onGpuCheckboxChanged(clicked) {
   if (checkedGpuCount() === 0) {
     clicked.checked = true;                     // 최소 하나의 GPU는 선택되어야 한다
-    log("최소 하나의 GPU는 선택되어야 합니다.");
+    log(t("최소 하나의 GPU는 선택되어야 합니다."));
   }
   notifySelection();                            // 선택이 바뀌면 백엔드·분할 드롭다운을 다시 계산한다
 }

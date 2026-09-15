@@ -6,6 +6,21 @@
       "ctx": ""
     },
     {
+      "ko": "(KV 미상)",
+      "en": "(KV unknown)",
+      "ctx": ""
+    },
+    {
+      "ko": "(Models/LLM 에 모델 폴더가 없습니다 — 라이브러리 탭에서 다운로드)",
+      "en": "(No model folders in Models/LLM - download one from the Library tab)",
+      "ctx": ""
+    },
+    {
+      "ko": "(없음)",
+      "en": "(None)",
+      "ctx": ""
+    },
+    {
       "ko": "--% (사용량 미지원 / {0}MB)",
       "en": "--% (usage unavailable / {0}MB)",
       "ctx": ""
@@ -26,6 +41,31 @@
       "ctx": ""
     },
     {
+      "ko": "API 키",
+      "en": "API key",
+      "ctx": ""
+    },
+    {
+      "ko": "CPU 스레드",
+      "en": "CPU threads",
+      "ctx": ""
+    },
+    {
+      "ko": "CUDA 미설치",
+      "en": "CUDA not installed",
+      "ctx": ""
+    },
+    {
+      "ko": "Claude는 temperature·top_p를 받지 않습니다(응답 깊이는 자동: 자비스 medium·나머지 low).",
+      "en": "Claude doesn't accept temperature or top_p (response depth is automatic: medium for Jarvis, low for everything else).",
+      "ctx": ""
+    },
+    {
+      "ko": "GPU 2장 이상 필요",
+      "en": "Requires 2 or more GPUs",
+      "ctx": ""
+    },
+    {
       "ko": "GPU 감지 실패",
       "en": "Couldn't detect a GPU",
       "ctx": ""
@@ -33,6 +73,11 @@
     {
       "ko": "GPU 감지 실패 — {0}",
       "en": "Couldn't detect a GPU - {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "GPU 레이어",
+      "en": "GPU layers",
       "ctx": ""
     },
     {
@@ -61,6 +106,21 @@
       "ctx": ""
     },
     {
+      "ko": "MTP 사용",
+      "en": "Use MTP",
+      "ctx": ""
+    },
+    {
+      "ko": "Models/LLM 폴더를 다시 읽습니다",
+      "en": "Re-reads the Models/LLM folder",
+      "ctx": ""
+    },
+    {
+      "ko": "Models/LLM/ 바로 아래 폴더를 나열합니다. 직접 넣은 모델도 폴더째 두면 보입니다(코어 GGUF + mmproj GGUF 필수, MTP·LoRA 선택).",
+      "en": "Lists the folders directly under Models/LLM/. Models you add yourself show up too if you keep them in their own folder (core GGUF + mmproj GGUF required, MTP and LoRA optional).",
+      "ctx": ""
+    },
+    {
       "ko": "OpenMascotAI — 관리 패널",
       "en": "OpenMascotAI - Control Panel",
       "ctx": ""
@@ -68,6 +128,11 @@
     {
       "ko": "SQLite(파이썬 표준 라이브러리) — 대화 로그·설정 저장",
       "en": "SQLite (Python standard library) - chat log and settings storage",
+      "ctx": ""
+    },
+    {
+      "ko": "SWA 전체 캐시 (--swa-full)",
+      "en": "Full SWA cache (--swa-full)",
       "ctx": ""
     },
     {
@@ -101,8 +166,93 @@
       "ctx": ""
     },
     {
+      "ko": "Vulkan은 미지원",
+      "en": "Not supported on Vulkan",
+      "ctx": ""
+    },
+    {
+      "ko": "[API] {0} 키 삭제됨",
+      "en": "[API] {0} key deleted",
+      "ctx": ""
+    },
+    {
+      "ko": "[API] {0} 키 저장됨 ({1}) — 재시작 없이 다음 호출부터 적용",
+      "en": "[API] {0} key saved ({1}) - applies from the next call, no restart needed",
+      "ctx": ""
+    },
+    {
+      "ko": "[API] 키 삭제 실패: {0}",
+      "en": "[API] Couldn't delete the key: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "[API] 키 저장 실패: {0}",
+      "en": "[API] Couldn't save the key: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "[API] 키가 비어 있습니다",
+      "en": "[API] The key is empty",
+      "ctx": ""
+    },
+    {
+      "ko": "[API] 프리셋 목록 조회 실패: {0}",
+      "en": "[API] Couldn't load the service list: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "[llama.cpp] 설치 상태 재조회 실패: {0}",
+      "en": "[llama.cpp] Couldn't recheck the install status: {0}",
+      "ctx": ""
+    },
+    {
       "ko": "[{0} 실패] {1}",
       "en": "[{0} failed] {1}",
+      "ctx": ""
+    },
+    {
+      "ko": "[모델 목록] {0}개 폴더",
+      "en": "[Model list] {0} folders",
+      "ctx": ""
+    },
+    {
+      "ko": "[모델 목록] 고른 모델 폴더가 목록에 없습니다: {0}",
+      "en": "[Model list] The selected model folder is no longer in the list: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "[모델 목록] 저장된 모델 폴더를 고를 수 없습니다: {0} — 목록에서 다시 선택하세요",
+      "en": "[Model list] Can't select the saved model folder: {0} - pick one from the list again",
+      "ctx": ""
+    },
+    {
+      "ko": "[모델 목록] 조회 실패: {0}",
+      "en": "[Model list] Couldn't load: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "[모델 폴더] 열기 실패: {0}",
+      "en": "[Model folder] Couldn't open: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "[모델 폴더] 열기: {0}",
+      "en": "[Model folder] Opened: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "gpt-5.6 계열은 도구 호출에 reasoning_effort:none이 자동으로 붙고, gpt-6 계열은 자동으로 \"OpenAI (gpt-6 이상)\" 방식으로 전환합니다.",
+      "en": "gpt-5.6 models automatically get reasoning_effort:none on tool calls, and gpt-6 models automatically switch to the \"OpenAI (gpt-6 and later)\" method.",
+      "ctx": ""
+    },
+    {
+      "ko": "gpt-6 이상 모델용(OpenAI Responses API). 키는 OpenAI와 공유하고, 모델 목록도 같습니다.",
+      "en": "For gpt-6 and later (OpenAI Responses API). Shares the key and model list with OpenAI.",
+      "ctx": ""
+    },
+    {
+      "ko": "{0} 서비스의 저장된 API 키를 삭제할까요?",
+      "en": "Delete the saved API key for {0}?",
       "ctx": ""
     },
     {
@@ -151,13 +301,28 @@
       "ctx": ""
     },
     {
+      "ko": "— 그 외(임베딩·음성·이미지 등) —",
+      "en": "- Other (embedding, audio, image, etc.) -",
+      "ctx": ""
+    },
+    {
       "ko": "— 대화·관찰·요약 LLM (QAT GGUF, Gemma 이용약관)",
       "en": "- LLM for chat, observation and summaries (QAT GGUF, Gemma Terms of Use)",
       "ctx": ""
     },
     {
+      "ko": "— 대화용 모델 —",
+      "en": "- Chat models -",
+      "ctx": ""
+    },
+    {
       "ko": "— 루시아 페르소나 파인튜닝 LoRA (런타임 로드)",
       "en": "- Lucia persona fine-tuned LoRA (loaded at runtime)",
+      "ctx": ""
+    },
+    {
+      "ko": "— 모델 —",
+      "en": "- Models -",
       "ctx": ""
     },
     {
@@ -196,6 +361,26 @@
       "ctx": ""
     },
     {
+      "ko": "⚠ 기동 실패 가능성 높음",
+      "en": "⚠ likely to fail to start",
+      "ctx": ""
+    },
+    {
+      "ko": "⚠ 부족 예상",
+      "en": "⚠ may run short",
+      "ctx": ""
+    },
+    {
+      "ko": "가중치+KV 캐시 기준 근사치입니다. 드라이버·다른 프로그램 사용분은 포함되지 않습니다.",
+      "en": "Approximate, based on weights + KV cache. Memory used by drivers and other programs isn't included.",
+      "ctx": ""
+    },
+    {
+      "ko": "감정",
+      "en": "Emotion",
+      "ctx": ""
+    },
+    {
       "ko": "개발: 멜리사J (MelissaJSM)",
       "en": "Developer: MelissaJ (MelissaJSM)",
       "ctx": ""
@@ -226,8 +411,23 @@
       "ctx": ""
     },
     {
+      "ko": "관찰 비용 가드",
+      "en": "Observation cost guard",
+      "ctx": ""
+    },
+    {
       "ko": "관찰 정상 · 최근 1시간 {0}/{1}회 · 오늘 {2}/{3} 토큰",
       "en": "Observation OK · last hour {0}/{1} calls · today {2}/{3} tokens",
+      "ctx": ""
+    },
+    {
+      "ko": "관찰(리얼톡) LLM 호출만 제한합니다. 넘으면 관찰만 멈추고 채팅·자비스는 계속됩니다. 설정 적용 후 반영.",
+      "en": "Limits only observation (RealTalk) LLM calls. When exceeded, only observation stops; chat and Jarvis keep working. Takes effect after Apply settings.",
+      "ctx": ""
+    },
+    {
+      "ko": "그래픽카드 메모리가 부족할 때 외부 LLM 서비스를 씁니다",
+      "en": "Uses an external LLM service when your graphics card is low on memory",
       "ctx": ""
     },
     {
@@ -246,8 +446,18 @@
       "ctx": ""
     },
     {
+      "ko": "꺼짐",
+      "en": "off",
+      "ctx": ""
+    },
+    {
       "ko": "다음 서버 시작부터 적용됩니다.",
       "en": "It takes effect the next time the server starts.",
+      "ctx": ""
+    },
+    {
+      "ko": "다중 GPU 분할 방식",
+      "en": "Multi-GPU split mode",
       "ctx": ""
     },
     {
@@ -256,8 +466,28 @@
       "ctx": ""
     },
     {
+      "ko": "단가(선택)",
+      "en": "Pricing (optional)",
+      "ctx": ""
+    },
+    {
+      "ko": "도구 호출 안정성을 위해 소형 모델보다 Claude Haiku 4.5·GPT-4.1 mini급 이상을 권장합니다.",
+      "en": "For reliable tool calls, Claude Haiku 4.5 / GPT-4.1 mini class or better is recommended over small models.",
+      "ctx": ""
+    },
+    {
       "ko": "라이브러리",
       "en": "Library",
+      "ctx": ""
+    },
+    {
+      "ko": "라이브러리 탭에서 llama.cpp (CUDA)를 받으세요. 재시작 후 반영됩니다",
+      "en": "Download llama.cpp (CUDA) from the Library tab. Takes effect after a restart",
+      "ctx": ""
+    },
+    {
+      "ko": "레이어 분할",
+      "en": "Layer split",
       "ctx": ""
     },
     {
@@ -291,6 +521,31 @@
       "ctx": ""
     },
     {
+      "ko": "모델 ID",
+      "en": "Model ID",
+      "ctx": ""
+    },
+    {
+      "ko": "모델 지정",
+      "en": "Model",
+      "ctx": ""
+    },
+    {
+      "ko": "모델 폴더 안의 LoRA GGUF만 보입니다. 파일명 규칙: {캐릭터}-{모델키 소문자}.lora.gguf (예: lucia-gemma4_31b.lora.gguf). 라이브러리 → LoRA 탭에서 받으면 자동으로 이 폴더에 저장됩니다.",
+      "en": "Only LoRA GGUFs inside the model folder are shown. File name rule: {character}-{model key in lowercase}.lora.gguf (e.g. lucia-gemma4_31b.lora.gguf). Downloads from Library > LoRA are saved to this folder automatically.",
+      "ctx": ""
+    },
+    {
+      "ko": "목록에서 고르기",
+      "en": "Pick from list",
+      "ctx": ""
+    },
+    {
+      "ko": "문제: {0}",
+      "en": "Problem: {0}",
+      "ctx": ""
+    },
+    {
       "ko": "미적용 변경이 함께 저장됩니다.",
       "en": "Pending changes will be saved as well.",
       "ctx": ""
@@ -311,8 +566,23 @@
       "ctx": ""
     },
     {
+      "ko": "분리형 MTP GGUF(파일명에 mtp)가 모델 폴더에 있을 때만 켤 수 있습니다.",
+      "en": "Can only be turned on when a separate MTP GGUF (with mtp in the file name) is in the model folder.",
+      "ctx": ""
+    },
+    {
       "ko": "불러올 수 없습니다: {0}",
       "en": "Couldn't load: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "비율",
+      "en": "Ratio",
+      "ctx": ""
+    },
+    {
+      "ko": "사용",
+      "en": "Use",
       "ctx": ""
     },
     {
@@ -336,6 +606,21 @@
       "ctx": ""
     },
     {
+      "ko": "새로고침",
+      "en": "Refresh",
+      "ctx": ""
+    },
+    {
+      "ko": "샘플링",
+      "en": "Sampling",
+      "ctx": ""
+    },
+    {
+      "ko": "생성 파라미터",
+      "en": "Generation parameters",
+      "ctx": ""
+    },
+    {
       "ko": "서버 / 유틸리티",
       "en": "Server / utilities",
       "ctx": ""
@@ -356,8 +641,18 @@
       "ctx": ""
     },
     {
+      "ko": "서비스",
+      "en": "Service",
+      "ctx": ""
+    },
+    {
       "ko": "선택",
       "en": "Select",
+      "ctx": ""
+    },
+    {
+      "ko": "선택한 모델 폴더를 탐색기로 엽니다(LoRA GGUF도 이 폴더에 넣습니다). 선택이 없으면 Models/LLM 루트를 엽니다.",
+      "en": "Opens the selected model folder in Explorer (LoRA GGUFs go in this folder too). Opens the Models/LLM root if nothing is selected.",
       "ctx": ""
     },
     {
@@ -401,6 +696,11 @@
       "ctx": ""
     },
     {
+      "ko": "시간당 관찰 호출 상한(0=무제한)",
+      "en": "Observation calls per hour (0 = unlimited)",
+      "ctx": ""
+    },
+    {
       "ko": "시간당 호출 상한",
       "en": "hourly call limit",
       "ctx": ""
@@ -408,6 +708,26 @@
     {
       "ko": "시작",
       "en": "Start",
+      "ctx": ""
+    },
+    {
+      "ko": "실패: {0}",
+      "en": "Failed: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "실행 백엔드",
+      "en": "Backend",
+      "ctx": ""
+    },
+    {
+      "ko": "실행 중: {0}",
+      "en": "Running: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "아니오",
+      "en": "No",
       "ctx": ""
     },
     {
@@ -436,6 +756,51 @@
       "ctx": ""
     },
     {
+      "ko": "없음",
+      "en": "none",
+      "ctx": ""
+    },
+    {
+      "ko": "연결",
+      "en": "Connection",
+      "ctx": ""
+    },
+    {
+      "ko": "연결 테스트",
+      "en": "Test connection",
+      "ctx": ""
+    },
+    {
+      "ko": "연결 테스트 뒤 목록에서 고르거나 직접 입력",
+      "en": "Pick from the list after testing the connection, or type it in",
+      "ctx": ""
+    },
+    {
+      "ko": "연결됨 · 모델 {0}개",
+      "en": "Connected · {0} models",
+      "ctx": ""
+    },
+    {
+      "ko": "연결됨 · 모델 {0}개 (대화용 {1}개)",
+      "en": "Connected · {0} models ({1} for chat)",
+      "ctx": ""
+    },
+    {
+      "ko": "예",
+      "en": "Yes",
+      "ctx": ""
+    },
+    {
+      "ko": "예상 VRAM 조회 실패: {0}",
+      "en": "Couldn't estimate VRAM: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "예상 {0} / {1}GB",
+      "en": "Estimated {0} / {1}GB",
+      "ctx": ""
+    },
+    {
       "ko": "오늘",
       "en": "Today",
       "ctx": ""
@@ -448,6 +813,11 @@
     {
       "ko": "오디오",
       "en": "Audio",
+      "ctx": ""
+    },
+    {
+      "ko": "요청당 프리필 고정비 약 -0.8s(1.3s→0.5s), RAG↔일반 턴 전환 시 SWA 되감기 재계산(실측 7.5s) 제거. 단 VRAM을 컨텍스트에 비례해 크게 더 씁니다 — 실측 20480 ctx(-c=2×CONTEXT) +11.1GB. VRAM이 포화되면 생성 속도가 1/4로 떨어져 순손해이므로 여유가 충분할 때만 켜세요. 기본 꺼짐.",
+      "en": "Cuts the fixed prefill cost per request by about 0.8s (1.3s -> 0.5s) and removes the SWA rewind recompute when switching between RAG and normal turns (measured 7.5s). But it uses much more VRAM in proportion to the context - measured +11.1GB at 20480 ctx (-c=2×CONTEXT). If VRAM fills up, generation drops to 1/4 speed and you lose overall, so only turn it on with plenty of headroom. Off by default.",
       "ctx": ""
     },
     {
@@ -473,6 +843,11 @@
     {
       "ko": "의 로컬 백엔드 — LLM 대화 · 음성인식(ASR) · 음성합성(TTS) · 감정 분석 · 화면 관찰 · 웹 검색(RAG)을 모두 로컬 GPU(Vulkan)에서 처리합니다.",
       "en": ". Runs LLM chat, speech recognition (ASR), speech synthesis (TTS), emotion analysis, screen observation and web search (RAG) entirely on the local GPU (Vulkan).",
+      "ctx": ""
+    },
+    {
+      "ko": "이 OS는 Vulkan만 지원",
+      "en": "This OS supports Vulkan only",
       "ctx": ""
     },
     {
@@ -503,6 +878,21 @@
     {
       "ko": "입력",
       "en": "Input",
+      "ctx": ""
+    },
+    {
+      "ko": "있음",
+      "en": "set",
+      "ctx": ""
+    },
+    {
+      "ko": "자동",
+      "en": "Auto",
+      "ctx": ""
+    },
+    {
+      "ko": "자동: 선택 GPU가 전부 NVIDIA이고 llama.cpp (CUDA)가 설치돼 있으면 CUDA, 아니면 Vulkan. CUDA 기동에 실패하면 자동 모드에서만 Vulkan으로 한 번 재시도합니다.",
+      "en": "Auto: CUDA if all selected GPUs are NVIDIA and llama.cpp (CUDA) is installed, otherwise Vulkan. If CUDA fails to start, Auto mode (only) retries once with Vulkan.",
       "ctx": ""
     },
     {
@@ -541,8 +931,28 @@
       "ctx": ""
     },
     {
+      "ko": "저장",
+      "en": "Save",
+      "ctx": ""
+    },
+    {
       "ko": "저장 중…",
       "en": "Saving...",
+      "ctx": ""
+    },
+    {
+      "ko": "저장된 설정 유지(목록에서 다시 선택 전까지) — LoRA {0} · MTP {1}",
+      "en": "Keeping saved settings (until you pick again from the list) - LoRA {0} · MTP {1}",
+      "ctx": ""
+    },
+    {
+      "ko": "저장된 키 없음",
+      "en": "No saved key",
+      "ctx": ""
+    },
+    {
+      "ko": "저장됨 {0}",
+      "en": "Saved {0}",
       "ctx": ""
     },
     {
@@ -586,6 +996,11 @@
       "ctx": ""
     },
     {
+      "ko": "최소 하나의 GPU는 선택되어야 합니다.",
+      "en": "At least one GPU must be selected.",
+      "ctx": ""
+    },
+    {
       "ko": "추론 엔진 / 런타임",
       "en": "Inference engines / runtimes",
       "ctx": ""
@@ -593,6 +1008,16 @@
     {
       "ko": "추정",
       "en": "Est. cost",
+      "ctx": ""
+    },
+    {
+      "ko": "추천: Claude Haiku 4.5(빠름)·Sonnet 5(균형). 키는 platform.claude.com에서 발급합니다. 응답 깊이는 자비스 medium·나머지 low입니다.",
+      "en": "Recommended: Claude Haiku 4.5 (fast), Sonnet 5 (balanced). Get a key at platform.claude.com. Response depth is medium for Jarvis and low for everything else.",
+      "ctx": ""
+    },
+    {
+      "ko": "추천: grok-4.20-0309-non-reasoning(첫 응답 0.8s)·grok-4.5(3s). grok-4.6은 추론이 길어 첫 응답 20s. 키는 console.x.ai에서 발급합니다.",
+      "en": "Recommended: grok-4.20-0309-non-reasoning (first response 0.8s), grok-4.5 (3s). grok-4.6 reasons for a long time, so its first response takes 20s. Get a key at console.x.ai.",
       "ctx": ""
     },
     {
@@ -616,8 +1041,53 @@
       "ctx": ""
     },
     {
+      "ko": "캐시 양자화",
+      "en": "Cache quantization",
+      "ctx": ""
+    },
+    {
+      "ko": "캐시 읽기",
+      "en": "Cache read",
+      "ctx": ""
+    },
+    {
+      "ko": "컨텍스트",
+      "en": "Context",
+      "ctx": ""
+    },
+    {
+      "ko": "컨텍스트 크기",
+      "en": "Context size",
+      "ctx": ""
+    },
+    {
+      "ko": "컨텍스트 크기의 70%가 대화 히스토리 예산입니다. 클수록 요청당 토큰(비용)이 늘어납니다.",
+      "en": "70% of the context size is the chat history budget. Larger values mean more tokens (cost) per request.",
+      "ctx": ""
+    },
+    {
+      "ko": "켜짐",
+      "en": "on",
+      "ctx": ""
+    },
+    {
+      "ko": "코어: {0} · mmproj {1} · MTP {2}",
+      "en": "Core: {0} · mmproj {1} · MTP {2}",
+      "ctx": ""
+    },
+    {
       "ko": "클릭하면 용도별로 펼칩니다",
       "en": "Click to expand by purpose",
+      "ctx": ""
+    },
+    {
+      "ko": "키를 입력하고 저장",
+      "en": "Enter a key and save",
+      "ctx": ""
+    },
+    {
+      "ko": "키를 저장하면 이 서비스에 기억됩니다",
+      "en": "Saving a key remembers it for this service",
       "ctx": ""
     },
     {
@@ -626,8 +1096,28 @@
       "ctx": ""
     },
     {
+      "ko": "파라미터",
+      "en": "Parameters",
+      "ctx": ""
+    },
+    {
+      "ko": "폴더 열기",
+      "en": "Open folder",
+      "ctx": ""
+    },
+    {
       "ko": "프로그램 종료",
       "en": "Quit",
+      "ctx": ""
+    },
+    {
+      "ko": "프리셋 기본값",
+      "en": "Preset default",
+      "ctx": ""
+    },
+    {
+      "ko": "하루 토큰 예산(0=무제한)",
+      "en": "Daily token budget (0 = unlimited)",
       "ctx": ""
     },
     {
@@ -646,8 +1136,33 @@
       "ctx": ""
     },
     {
+      "ko": "행 분할(텐서 병렬)",
+      "en": "Row split (tensor parallel)",
+      "ctx": ""
+    },
+    {
+      "ko": "행 분할(텐서 병렬)은 CUDA + GPU 2장 이상에서만. PCIe 환경에서는 프롬프트 처리는 빨라지고 토큰 생성은 느려질 수 있습니다.",
+      "en": "Row split (tensor parallel) needs CUDA + 2 or more GPUs. Over PCIe, prompt processing may get faster while token generation gets slower.",
+      "ctx": ""
+    },
+    {
+      "ko": "행 분할: {0}",
+      "en": "Row split: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "현재 모델의 1M 토큰당 USD. 모델을 바꾸면 다시 입력하세요. 비어 있으면 사용량 카드에 토큰만 표시됩니다.",
+      "en": "USD per 1M tokens for the current model. Re-enter when you change models. If empty, the usage card shows tokens only.",
+      "ctx": ""
+    },
+    {
       "ko": "호출",
       "en": "Calls",
+      "ctx": ""
+    },
+    {
+      "ko": "확인 중…",
+      "en": "Checking...",
       "ctx": ""
     }
   ]

@@ -8,6 +8,7 @@
 import { api } from "../../api.js";
 import * as dirty from "../../dirty.js";
 import { appendLog } from "../monitoring.js";
+import { t, tErr, tMsg } from "../../i18n.js";
 
 let presets = [];          // /api/llm/presets
 let pendingPreset = null;  // 프리셋 목록이 오기 전에 applyConfig가 준 값 — 목록이 오면 적용(model_select와 같은 보류 패턴)
@@ -22,15 +23,16 @@ const SAMPLING = [
 ];
 
 // 단가(1M 토큰당 USD, 3차 스펙 §2-2) — 0이면 서버가 추정 금액을 내지 않는다(사용량 카드에 "단가 미설정").
+// 라벨은 원문(모듈 최상위 상수는 표 로드 전에 평가된다) — 그릴 때 t(label)
 const PRICES = [
-  { key: "API_PRICE_INPUT", id: "api-price-input", label: "입력" },
-  { key: "API_PRICE_OUTPUT", id: "api-price-output", label: "출력" },
-  { key: "API_PRICE_CACHE", id: "api-price-cache", label: "캐시 읽기" },
+  { key: "API_PRICE_INPUT", id: "api-price-input", label: "입력" }, // loc-key
+  { key: "API_PRICE_OUTPUT", id: "api-price-output", label: "출력" }, // loc-key
+  { key: "API_PRICE_CACHE", id: "api-price-cache", label: "캐시 읽기" }, // loc-key
 ];
 // 관찰 비용 가드(3차 스펙 §2-3) — 관찰(리얼톡) LLM 호출만 제한한다. 0=무제한이 유효값이므로 `|| 기본값`을 쓰면 안 된다.
 const GUARDS = [
-  { key: "OBSERVE_API_CALLS_PER_HOUR", id: "api-observe-calls", label: "시간당 관찰 호출 상한(0=무제한)", step: 1, def: 20 },
-  { key: "API_DAILY_TOKEN_BUDGET", id: "api-daily-budget", label: "하루 토큰 예산(0=무제한)", step: 1000, def: 0 },
+  { key: "OBSERVE_API_CALLS_PER_HOUR", id: "api-observe-calls", label: "시간당 관찰 호출 상한(0=무제한)", step: 1, def: 20 }, // loc-key
+  { key: "API_DAILY_TOKEN_BUDGET", id: "api-daily-budget", label: "하루 토큰 예산(0=무제한)", step: 1000, def: 0 }, // loc-key
 ];
 
 function log(message, css = "log-info") { appendLog({ channel: "system", css, message }); }
@@ -43,53 +45,53 @@ function numField(f) {
 export function html() {
   return `
     <div class="card">
-      <div class="row"><h3>연결</h3><span class="muted">그래픽카드 메모리가 부족할 때 외부 LLM 서비스를 씁니다</span></div>
+      <div class="row"><h3>${t("연결")}</h3><span class="muted">${t("그래픽카드 메모리가 부족할 때 외부 LLM 서비스를 씁니다")}</span></div>
       <div class="row">
-        <div class="field"><label>서비스</label><select id="api-preset"></select></div>
-        <div class="field grow"><label>base_url</label><input type="text" id="api-base-url" placeholder="프리셋 기본값"></div>
+        <div class="field"><label>${t("서비스")}</label><select id="api-preset"></select></div>
+        <div class="field grow"><label>base_url</label><input type="text" id="api-base-url" placeholder="${t("프리셋 기본값")}"></div>
       </div>
       <div class="row">
-        <div class="field grow"><label>API 키</label>
-          <input type="password" id="api-key" autocomplete="off" placeholder="키를 입력하고 저장"></div>
-        <button id="api-key-save">저장</button>
-        <button id="api-key-delete">삭제</button>
+        <div class="field grow"><label>${t("API 키")}</label>
+          <input type="password" id="api-key" autocomplete="off" placeholder="${t("키를 입력하고 저장")}"></div>
+        <button id="api-key-save">${t("저장")}</button>
+        <button id="api-key-delete">${t("삭제")}</button>
         <span id="api-key-hint" class="muted"></span>
       </div>
       <div class="row">
-        <button id="api-test">연결 테스트</button>
+        <button id="api-test">${t("연결 테스트")}</button>
         <span id="api-test-status" class="muted"></span>
       </div>
       <div class="muted" id="api-preset-note"></div>
     </div>
     <div class="card">
-      <h3>모델</h3>
+      <h3>${t("모델")}</h3>
       <div class="row">
-        <div class="field grow"><label>모델 ID</label>
-          <input type="text" id="api-model" placeholder="연결 테스트 뒤 목록에서 고르거나 직접 입력"></div>
-        <div class="field" id="api-model-pick-field" hidden><label>목록에서 고르기</label>
+        <div class="field grow"><label>${t("모델 ID")}</label>
+          <input type="text" id="api-model" placeholder="${t("연결 테스트 뒤 목록에서 고르거나 직접 입력")}"></div>
+        <div class="field" id="api-model-pick-field" hidden><label>${t("목록에서 고르기")}</label>
           <select id="api-model-pick"></select></div>
-        <div class="field"><label>컨텍스트 크기</label>
+        <div class="field"><label>${t("컨텍스트 크기")}</label>
           <input type="number" id="api-context" min="1024" max="2000000" step="1024" style="width:110px" value="32000"></div>
       </div>
-      <div class="muted">컨텍스트 크기의 70%가 대화 히스토리 예산입니다. 클수록 요청당 토큰(비용)이 늘어납니다.</div>
-      <div class="muted">도구 호출 안정성을 위해 소형 모델보다 Claude Haiku 4.5·GPT-4.1 mini급 이상을 권장합니다.</div>
+      <div class="muted">${t("컨텍스트 크기의 70%가 대화 히스토리 예산입니다. 클수록 요청당 토큰(비용)이 늘어납니다.")}</div>
+      <div class="muted">${t("도구 호출 안정성을 위해 소형 모델보다 Claude Haiku 4.5·GPT-4.1 mini급 이상을 권장합니다.")}</div>
     </div>
     <div class="card">
-      <h3>단가(선택)</h3>
+      <h3>${t("단가(선택)")}</h3>
       <div class="row">${PRICES.map((p) =>
-        `<div class="field"><label>${p.label}</label>` +
+        `<div class="field"><label>${t(p.label)}</label>` +
         `<input type="number" id="${p.id}" min="0" step="0.001" style="width:96px" value="0"></div>`).join("")}</div>
-      <div class="muted">현재 모델의 1M 토큰당 USD. 모델을 바꾸면 다시 입력하세요. 비어 있으면 사용량 카드에 토큰만 표시됩니다.</div>
+      <div class="muted">${t("현재 모델의 1M 토큰당 USD. 모델을 바꾸면 다시 입력하세요. 비어 있으면 사용량 카드에 토큰만 표시됩니다.")}</div>
     </div>
     <div class="card">
-      <h3>관찰 비용 가드</h3>
+      <h3>${t("관찰 비용 가드")}</h3>
       <div class="row">${GUARDS.map((g) =>
-        `<div class="field"><label>${g.label}</label>` +
+        `<div class="field"><label>${t(g.label)}</label>` +
         `<input type="number" id="${g.id}" min="0" step="${g.step}" style="width:110px" value="${g.def}"></div>`).join("")}</div>
-      <div class="muted">관찰(리얼톡) LLM 호출만 제한합니다. 넘으면 관찰만 멈추고 채팅·자비스는 계속됩니다. 설정 적용 후 반영.</div>
+      <div class="muted">${t("관찰(리얼톡) LLM 호출만 제한합니다. 넘으면 관찰만 멈추고 채팅·자비스는 계속됩니다. 설정 적용 후 반영.")}</div>
     </div>
     <div class="card">
-      <h3>생성 파라미터</h3>
+      <h3>${t("생성 파라미터")}</h3>
       <div class="row">${SAMPLING.map(numField).join("")}</div>
       <div class="muted" id="api-sampling-note"></div>
     </div>`;
@@ -99,26 +101,27 @@ export function html() {
 // applyPendingPreset()에서 호출한다. anthropic은 temperature·top_p를 받지 않으므로 생성 파라미터
 // 카드에 별도 안내(#api-sampling-note)를 붙인다 — 필드는 그대로 두고(collect()는 계속 보내되 서버가 무시).
 const PRESET_NOTES = {
-  openai: "gpt-5.6 계열은 도구 호출에 reasoning_effort:none이 자동으로 붙고, gpt-6 계열은 자동으로 \"OpenAI (gpt-6 이상)\" 방식으로 전환합니다.",
-  openai_responses: "gpt-6 이상 모델용(OpenAI Responses API). 키는 OpenAI와 공유하고, 모델 목록도 같습니다.",
-  xai: "추천: grok-4.20-0309-non-reasoning(첫 응답 0.8s)·grok-4.5(3s). grok-4.6은 추론이 길어 첫 응답 20s. 키는 console.x.ai에서 발급합니다.",
-  anthropic: "추천: Claude Haiku 4.5(빠름)·Sonnet 5(균형). 키는 platform.claude.com에서 발급합니다. 응답 깊이는 자비스 medium·나머지 low입니다.",
+  // 문구는 원문 — renderPresetNote에서 t()
+  openai: "gpt-5.6 계열은 도구 호출에 reasoning_effort:none이 자동으로 붙고, gpt-6 계열은 자동으로 \"OpenAI (gpt-6 이상)\" 방식으로 전환합니다.", // loc-key
+  openai_responses: "gpt-6 이상 모델용(OpenAI Responses API). 키는 OpenAI와 공유하고, 모델 목록도 같습니다.", // loc-key
+  xai: "추천: grok-4.20-0309-non-reasoning(첫 응답 0.8s)·grok-4.5(3s). grok-4.6은 추론이 길어 첫 응답 20s. 키는 console.x.ai에서 발급합니다.", // loc-key
+  anthropic: "추천: Claude Haiku 4.5(빠름)·Sonnet 5(균형). 키는 platform.claude.com에서 발급합니다. 응답 깊이는 자비스 medium·나머지 low입니다.", // loc-key
 };
-const ANTHROPIC_SAMPLING_NOTE = "Claude는 temperature·top_p를 받지 않습니다(응답 깊이는 자동: 자비스 medium·나머지 low).";
+const ANTHROPIC_SAMPLING_NOTE = "Claude는 temperature·top_p를 받지 않습니다(응답 깊이는 자동: 자비스 medium·나머지 low)."; // loc-key
 function renderPresetNote() {
   const sel = document.getElementById("api-preset");
   const note = document.getElementById("api-preset-note");
-  if (note && sel) note.textContent = PRESET_NOTES[sel.value] || "";
+  if (note && sel) note.textContent = PRESET_NOTES[sel.value] ? t(PRESET_NOTES[sel.value]) : "";
   const samplingNote = document.getElementById("api-sampling-note");
-  if (samplingNote && sel) samplingNote.textContent = sel.value === "anthropic" ? ANTHROPIC_SAMPLING_NOTE : "";
+  if (samplingNote && sel) samplingNote.textContent = sel.value === "anthropic" ? t(ANTHROPIC_SAMPLING_NOTE) : "";
 }
 
 export async function wire() {
   try {
     presets = (await api.get("/api/llm/presets")).presets;
-  } catch (err) { log(`[API] 프리셋 목록 조회 실패: ${err.message}`, "log-error"); presets = []; }
+  } catch (err) { log(t("[API] 프리셋 목록 조회 실패: {0}", tErr(err)), "log-error"); presets = []; }
   const sel = document.getElementById("api-preset");
-  sel.innerHTML = presets.map((p) => `<option value="${p.key}">${p.label}</option>`).join("");
+  sel.innerHTML = presets.map((p) => `<option value="${p.key}">${t(p.label)}</option>`).join("");
   // 목록이 늦게 왔다 — applyConfig가 보류해 둔 프리셋을 지금 적용하고, 사용자가 아직 아무것도
   // 안 건드렸으면 기준선을 다시 잡는다(목록 도착으로 collect() 값이 ""→"openai"로 바뀌어 dirty가 되면 안 된다)
   const wasClean = !dirty.isDirty();
@@ -164,7 +167,7 @@ function setKeyState(set, hint) {
   keySet = Boolean(set);
   keyHint = hint || "";
   const el = document.getElementById("api-key-hint");
-  if (el) el.textContent = keySet ? `저장됨 ${keyHint}` : "저장된 키 없음";
+  if (el) el.textContent = keySet ? t("저장됨 {0}", keyHint) : t("저장된 키 없음");
   const del = document.getElementById("api-key-delete");
   if (del) del.disabled = !keySet;
 }
@@ -176,7 +179,7 @@ async function refreshKeyHint() {
   try {
     const cfg = (await api.get("/api/config")).config;
     if (cfg.API_PRESET === sel.value) setKeyState(cfg.API_KEY_SET, cfg.API_KEY_HINT);
-    else document.getElementById("api-key-hint").textContent = "키를 저장하면 이 서비스에 기억됩니다";
+    else document.getElementById("api-key-hint").textContent = t("키를 저장하면 이 서비스에 기억됩니다");
   } catch (_) { /* 힌트는 덤이다 */ }
 }
 
@@ -184,49 +187,51 @@ async function saveKey() {
   const preset = document.getElementById("api-preset").value;
   const input = document.getElementById("api-key");
   const key = input.value.trim();
-  if (!key) { log("[API] 키가 비어 있습니다", "log-warning"); return; }
+  if (!key) { log(t("[API] 키가 비어 있습니다"), "log-warning"); return; }
   try {
     const r = await api.put("/api/llm/api-key", { preset, key });
     input.value = "";
     setKeyState(true, r.hint);
-    log(`[API] ${preset} 키 저장됨 (${r.hint}) — 재시작 없이 다음 호출부터 적용`, "log-success");
-  } catch (err) { log(`[API] 키 저장 실패: ${err.detail || err.message}`, "log-error"); }
+    log(t("[API] {0} 키 저장됨 ({1}) — 재시작 없이 다음 호출부터 적용", preset, r.hint ?? ""), "log-success");
+  } catch (err) { log(t("[API] 키 저장 실패: {0}", tErr(err)), "log-error"); }
 }
 
 async function deleteKey() {
   const preset = document.getElementById("api-preset").value;
-  if (!window.confirm(`${preset} 서비스의 저장된 API 키를 삭제할까요?`)) return;
+  if (!window.confirm(t("{0} 서비스의 저장된 API 키를 삭제할까요?", preset))) return;
   try {
     await api.del(`/api/llm/api-key?preset=${encodeURIComponent(preset)}`);
     setKeyState(false, "");
-    log(`[API] ${preset} 키 삭제됨`, "log-success");
-  } catch (err) { log(`[API] 키 삭제 실패: ${err.detail || err.message}`, "log-error"); }
+    log(t("[API] {0} 키 삭제됨", preset), "log-success");
+  } catch (err) { log(t("[API] 키 삭제 실패: {0}", tErr(err)), "log-error"); }
 }
 
 async function testConnection() {
   const status = document.getElementById("api-test-status");
   const btn = document.getElementById("api-test");
   btn.disabled = true;
-  status.textContent = "확인 중…";
+  status.textContent = t("확인 중…");
   try {
     const r = await api.post("/api/llm/test", {
       preset: document.getElementById("api-preset").value,
       base_url: document.getElementById("api-base-url").value.trim(),
     });
-    if (!r.ok) { status.textContent = `실패: ${r.error}`; return; }
+    if (!r.ok) { status.textContent = t("실패: {0}", tMsg(r, "error")); return; }
     // 자동으로 첫 항목을 채우지 않는다 — datalist 자동완성은 "입력된 글자로 시작하는 항목"만 보여줘
     // 알파벳순 첫 모델(babbage-002)만 보이는 착시가 있었다(2026-09-10). 대신 드롭다운을 따로 둔다.
     const chat = chatLikeModels(r.models);
     const pick = document.getElementById("api-model-pick");
     pick.replaceChildren(
-      optionEl("", chat.length ? "— 대화용 모델 —" : "— 모델 —", true),
+      optionEl("", chat.length ? t("— 대화용 모델 —") : t("— 모델 —"), true),
       ...chat.map((m) => optionEl(m, m)),
-      ...(chat.length && chat.length < r.models.length ? [optionEl("", "— 그 외(임베딩·음성·이미지 등) —", true)] : []),
+      ...(chat.length && chat.length < r.models.length ? [optionEl("", t("— 그 외(임베딩·음성·이미지 등) —"), true)] : []),
       ...r.models.filter((m) => !chat.includes(m)).map((m) => optionEl(m, m)));
     document.getElementById("api-model-pick-field").hidden = false;
-    status.textContent = `연결됨 · 모델 ${r.models.length}개${chat.length && chat.length < r.models.length ? ` (대화용 ${chat.length}개)` : ""}`;
+    status.textContent = chat.length && chat.length < r.models.length
+      ? t("연결됨 · 모델 {0}개 (대화용 {1}개)", r.models.length, chat.length)
+      : t("연결됨 · 모델 {0}개", r.models.length);
   } catch (err) {
-    status.textContent = `실패: ${err.detail || err.message}`;
+    status.textContent = t("실패: {0}", tErr(err));
   } finally {
     btn.disabled = false;
   }

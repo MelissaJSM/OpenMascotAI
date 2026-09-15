@@ -26,6 +26,7 @@ import * as gpu from "./llm/gpu.js";
 import * as modelSelect from "./llm/model_select.js";
 import * as apiView from "./llm/api_view.js";
 import { appendLog } from "./monitoring.js";
+import { t, tErr, tMsg } from "../i18n.js";
 
 // 숫자 입력 — min/max/step/def는 Ui/untitled.ui의 해당 스핀박스 속성 그대로다
 // (명시되지 않은 속성은 Qt 기본값: QSpinBox min 0, QDoubleSpinBox min 0·max 99.99).
@@ -34,8 +35,8 @@ import { appendLog } from "./monitoring.js";
 // serverSettings.context_length DDL DEFAULT = 13312)을 따른다 — 자비스 도구 카탈로그가
 // 프롬프트에서 8천 토큰 가까이 먹어 1024로는 대화가 성립하지 않는다(2026-08-27).
 const PARAM_NUMS = [
-  { key: "CONTEXT", id: "context", label: "컨텍스트", min: 0, max: 128000, step: 1, def: 13312, int: true },
-  { key: "GPU_LAYERS", id: "gpu-layers", label: "GPU 레이어", min: -1, max: 999, step: 1, def: -1, int: true },
+  { key: "CONTEXT", id: "context", label: "컨텍스트", min: 0, max: 128000, step: 1, def: 13312, int: true }, // loc-key
+  { key: "GPU_LAYERS", id: "gpu-layers", label: "GPU 레이어", min: -1, max: 999, step: 1, def: -1, int: true }, // loc-key
 ];
 const SAMPLING_NUMS = [
   { key: "LLM_TEMPERATURE", id: "temperature", label: "Temperature", min: 0, max: 99.99, step: 0.1, def: 0.5 },
@@ -87,7 +88,7 @@ async function refreshEstimate() {
   } catch (err) {
     if (seq !== estimateSeq) return;
     gpu.renderEstimate(null);        // 조회 실패 — 줄을 비운다(추정은 곁가지, 카드를 깨지 않는다)
-    setEstimateNotes([`예상 VRAM 조회 실패: ${err.detail || err.message}`]);
+    setEstimateNotes([t("예상 VRAM 조회 실패: {0}", tErr(err))]);
     return;
   }
   if (seq !== estimateSeq) return;   // 더 새 요청이 나갔다 — 늦게 온 응답은 버린다
@@ -97,7 +98,7 @@ async function refreshEstimate() {
 
 function setEstimateNotes(notes) {
   const el = document.getElementById("llm-gpu-est-notes");
-  if (el) el.textContent = notes.join(" · ");
+  if (el) el.textContent = notes.map((n) => t(n)).join(" · ");   // 서버 notes는 원문 — 표에 있으면 번역
 }
 
 // ── DOM 조립 ─────────────────────────────────────────────────────────────────
@@ -109,30 +110,30 @@ export function init(state) {
     <input type="hidden" id="llm-provider-mode" value="local">
     <div id="llm-local-view">
     <div class="card">
-      <div class="row"><h3>모델 지정</h3></div>
+      <div class="row"><h3>${t("모델 지정")}</h3></div>
       ${modelSelect.html(radioHtml)}
-        <fieldset title="요청당 프리필 고정비 약 -0.8s(1.3s→0.5s), RAG↔일반 턴 전환 시 SWA 되감기 재계산(실측 7.5s) 제거. 단 VRAM을 컨텍스트에 비례해 크게 더 씁니다 — 실측 20480 ctx(-c=2×CONTEXT) +11.1GB. VRAM이 포화되면 생성 속도가 1/4로 떨어져 순손해이므로 여유가 충분할 때만 켜세요. 기본 꺼짐.">
-          <legend>SWA 전체 캐시 (--swa-full)</legend>
-          ${radioHtml("llm-swa", "예", "yes", false)}
-          ${radioHtml("llm-swa", "아니오", "no", true)}
+        <fieldset title="${t("요청당 프리필 고정비 약 -0.8s(1.3s→0.5s), RAG↔일반 턴 전환 시 SWA 되감기 재계산(실측 7.5s) 제거. 단 VRAM을 컨텍스트에 비례해 크게 더 씁니다 — 실측 20480 ctx(-c=2×CONTEXT) +11.1GB. VRAM이 포화되면 생성 속도가 1/4로 떨어져 순손해이므로 여유가 충분할 때만 켜세요. 기본 꺼짐.")}">
+          <legend>${t("SWA 전체 캐시 (--swa-full)")}</legend>
+          ${radioHtml("llm-swa", t("예"), "yes", false)}
+          ${radioHtml("llm-swa", t("아니오"), "no", true)}
         </fieldset>
       </div>
     </div>
 
     <div class="card">
-      <h3>파라미터</h3>
+      <h3>${t("파라미터")}</h3>
       <div class="row">
         ${numFieldHtml(PARAM_NUMS[0])}
-        <div class="field"><label>CPU 스레드</label>
+        <div class="field"><label>${t("CPU 스레드")}</label>
           <select id="llm-threads">${optionsHtml(threadOptions(cpuCount))}</select></div>
-        <div class="field"><label>캐시 양자화</label>
+        <div class="field"><label>${t("캐시 양자화")}</label>
           <select id="llm-cache-quant">${optionsHtml(CACHE_QUANTS)}</select></div>
         ${numFieldHtml(PARAM_NUMS[1])}
       </div>
     </div>
 
     <div class="card">
-      <h3>샘플링</h3>
+      <h3>${t("샘플링")}</h3>
       <div class="row">${SAMPLING_NUMS.map(numFieldHtml).join("")}</div>
     </div>
 
@@ -140,24 +141,24 @@ export function init(state) {
       <div class="row"><h3>GPU</h3>
         <span id="llm-backend-active" class="muted"></span></div>
       <div class="row">
-        <div class="field" title="자동: 선택 GPU가 전부 NVIDIA이고 llama.cpp (CUDA)가 설치돼 있으면 CUDA, 아니면 Vulkan. CUDA 기동에 실패하면 자동 모드에서만 Vulkan으로 한 번 재시도합니다.">
-          <label>실행 백엔드</label>
+        <div class="field" title="${t("자동: 선택 GPU가 전부 NVIDIA이고 llama.cpp (CUDA)가 설치돼 있으면 CUDA, 아니면 Vulkan. CUDA 기동에 실패하면 자동 모드에서만 Vulkan으로 한 번 재시도합니다.")}">
+          <label>${t("실행 백엔드")}</label>
           <select id="llm-backend">
-            <option value="auto">자동</option>
+            <option value="auto">${t("자동")}</option>
             <option value="vulkan">Vulkan</option>
             <option value="cuda">CUDA</option>
           </select></div>
-        <div class="field" title="행 분할(텐서 병렬)은 CUDA + GPU 2장 이상에서만. PCIe 환경에서는 프롬프트 처리는 빨라지고 토큰 생성은 느려질 수 있습니다.">
-          <label>다중 GPU 분할 방식</label>
+        <div class="field" title="${t("행 분할(텐서 병렬)은 CUDA + GPU 2장 이상에서만. PCIe 환경에서는 프롬프트 처리는 빨라지고 토큰 생성은 느려질 수 있습니다.")}">
+          <label>${t("다중 GPU 분할 방식")}</label>
           <select id="llm-split-mode">
-            <option value="layer">레이어 분할</option>
-            <option value="row">행 분할(텐서 병렬)</option>
+            <option value="layer">${t("레이어 분할")}</option>
+            <option value="row">${t("행 분할(텐서 병렬)")}</option>
           </select></div>
         <span id="llm-backend-note" class="muted"></span>
       </div>
       <div id="llm-gpu-slots"></div>
       <div id="llm-gpu-est-notes" class="muted"></div>
-      <div class="muted">가중치+KV 캐시 기준 근사치입니다. 드라이버·다른 프로그램 사용분은 포함되지 않습니다.</div>
+      <div class="muted">${t("가중치+KV 캐시 기준 근사치입니다. 드라이버·다른 프로그램 사용분은 포함되지 않습니다.")}</div>
     </div>
     </div>
     <div id="llm-api-view" hidden>${apiView.html()}</div>`;
@@ -174,7 +175,7 @@ export function init(state) {
   installedBuilds = (state && state.llama_installed_builds) || {};
   const backendSel = document.getElementById("llm-backend");
   const cudaOpt = backendSel.querySelector('option[value="cuda"]');
-  if (!cudaSupported) { cudaOpt.disabled = true; cudaOpt.title = "이 OS는 Vulkan만 지원"; }
+  if (!cudaSupported) { cudaOpt.disabled = true; cudaOpt.title = t("이 OS는 Vulkan만 지원"); }
   backendSel.addEventListener("change", updateBackendControls);
   gpu.onSelectionChanged(updateBackendControls);
   on("status", (s) => applyBackendStatus(s));
@@ -211,7 +212,7 @@ function onDownloadProgress(p) {
   if (p.done) modelSelect.refresh();
   // CUDA 빌드가 실제로 설치된 뒤에야 안내문이 바뀐다 — library.js와 같은 판정식을 쓴다
   if (p.key === "LlamaCppCuda" && p.done
-      && typeof p.status_text === "string" && p.status_text.includes("설치 완료")) {
+      && typeof p.status_text === "string" && p.status_text.includes("설치 완료")) { // loc-ignore — 서버 원문 비교
     refreshInstalledBuilds();
   }
 }
@@ -227,15 +228,15 @@ function updateBackendControls() {
     || (backend === "auto" && gpu.allCheckedNvidia() && Boolean(installedBuilds.cuda));
   const count = gpu.checkedGpus().length;
   let reason = "";
-  if (backend === "auto" && gpu.allCheckedNvidia() && !installedBuilds.cuda) reason = "CUDA 미설치";
-  else if (!cudaLike) reason = "Vulkan은 미지원";
-  else if (count < 2) reason = "GPU 2장 이상 필요";
+  if (backend === "auto" && gpu.allCheckedNvidia() && !installedBuilds.cuda) reason = t("CUDA 미설치");
+  else if (!cudaLike) reason = t("Vulkan은 미지원");
+  else if (count < 2) reason = t("GPU 2장 이상 필요");
   split.disabled = Boolean(reason);
   split.title = reason;
   if (backend === "cuda" && cudaSupported && !installedBuilds.cuda) {
-    note.textContent = "라이브러리 탭에서 llama.cpp (CUDA)를 받으세요. 재시작 후 반영됩니다";
+    note.textContent = t("라이브러리 탭에서 llama.cpp (CUDA)를 받으세요. 재시작 후 반영됩니다");
   } else {
-    note.textContent = reason ? `행 분할: ${reason}` : "";
+    note.textContent = reason ? t("행 분할: {0}", reason) : "";
   }
 }
 
@@ -243,7 +244,7 @@ function updateBackendControls() {
 // "CUDA를 설치하라"는 안내로 읽힌다. 감출 게 아닌 사유(설정·자동·CUDA 실패로 폴백)는
 // 그대로 보인다. 모니터링 탭에도 같은 취지의 규칙이 있다
 // (Ui/web/js/tabs/monitoring.js — 탭끼리는 서로 import하지 않으므로 목록은 파일마다 둔다).
-const HIDDEN_BACKEND_REASONS = ["CUDA 미설치", "이 OS는 Vulkan만 지원", "선택 GPU 없음"];
+const HIDDEN_BACKEND_REASONS = ["CUDA 미설치", "이 OS는 Vulkan만 지원", "선택 GPU 없음"]; // loc-ignore — 서버 사유 원문 접두어 비교
 
 // ws "status" — 실행 중인 백엔드 표시 (LLM이 내려가 있으면 비운다)
 function applyBackendStatus(s) {
@@ -253,7 +254,7 @@ function applyBackendStatus(s) {
   if (!b || !b.active || s.llm === "stopped" || s.llm === "error") { el.textContent = ""; return; }
   const reason = b.reason || "";
   const hide = !reason || HIDDEN_BACKEND_REASONS.some((r) => reason.startsWith(r));
-  el.textContent = `실행 중: ${b.label}${hide ? "" : ` (${reason})`}`;
+  el.textContent = t("실행 중: {0}", b.label + (hide ? "" : " (" + tMsg(b, "reason") + ")"));
 }
 
 // 설치 완료 보고 뒤에는 파일시스템을 다시 스캔해야 정확한 설치 상태를 알 수 있다
@@ -262,11 +263,11 @@ async function refreshInstalledBuilds() {
     const st = await api.get("/api/state");
     installedBuilds = (st && st.llama_installed_builds) || {};
     updateBackendControls();
-  } catch (err) { log(`[llama.cpp] 설치 상태 재조회 실패: ${err.message}`, "log-error"); }
+  } catch (err) { log(t("[llama.cpp] 설치 상태 재조회 실패: {0}", tErr(err)), "log-error"); }
 }
 
 function numFieldHtml(f) {
-  return `<div class="field"><label>${f.label}</label>` +
+  return `<div class="field"><label>${t(f.label)}</label>` +
     `<input type="number" id="llm-${f.id}" min="${f.min}" max="${f.max}" ` +
     `step="${f.step}" style="width:96px" value="${f.def}"></div>`;
 }
