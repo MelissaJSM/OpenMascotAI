@@ -466,6 +466,36 @@
       "ctx": ""
     },
     {
+      "ko": "감정 이미지 경로가 캐릭터 폴더 밖({0}): {1}",
+      "en": "Emotion image path is outside the character folder ({0}): {1}",
+      "ctx": ""
+    },
+    {
+      "ko": "감정 이미지 디코드 실패({0}): {1}",
+      "en": "Couldn't decode emotion image ({0}): {1}",
+      "ctx": ""
+    },
+    {
+      "ko": "감정 이미지 읽기 실패({0}): {1}",
+      "en": "Couldn't read emotion image ({0}): {1}",
+      "ctx": ""
+    },
+    {
+      "ko": "감정 이미지 파일 없음({0}): {1}",
+      "en": "Emotion image file not found ({0}): {1}",
+      "ctx": ""
+    },
+    {
+      "ko": "감정 이미지가 비어 있음({0}): {1}",
+      "en": "Emotion image is empty ({0}): {1}",
+      "ctx": ""
+    },
+    {
+      "ko": "감정 이미지가 큼({0}): {1}x{2} — {3} 이하 권장",
+      "en": "Emotion image is large ({0}): {1}x{2} - {3} or smaller recommended",
+      "ctx": ""
+    },
+    {
       "ko": "감지 언어 설정",
       "en": "Detection language settings",
       "ctx": ""

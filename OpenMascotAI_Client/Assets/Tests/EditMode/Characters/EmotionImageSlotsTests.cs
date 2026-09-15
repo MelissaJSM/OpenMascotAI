@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.Characters.Tests
 {
@@ -27,6 +28,19 @@ namespace OpenMascotAI.Characters.Tests
             Assert.AreEqual("생각중", EmotionImageSlots.Label("Loading"));
             Assert.AreEqual("X", EmotionImageSlots.Label("X"));
             Assert.AreEqual("", EmotionImageSlots.Label(null));
+        }
+
+        [Test]
+        public void RawLabel_StaysKoreanInEnglish_LabelTranslates()
+        {
+            try
+            {
+                Loc.Init(Loc.English, "{\"entries\":[{\"ko\":\"기쁨\",\"en\":\"Happy\",\"ctx\":\"\"}]}");   // loc-ignore — 테스트 표
+                Assert.AreEqual("Happy", EmotionImageSlots.Label("Happy"));
+                Assert.AreEqual("기쁨", EmotionImageSlots.RawLabel("Happy"), "베이커는 원문을 굽는다");
+                Assert.AreEqual("X", EmotionImageSlots.RawLabel("X"));
+            }
+            finally { Loc.ResetForTests(); }
         }
 
         // 구 EmotialController.EmotionMapBalloon + LogController.EmotionProfile 통합 대응표

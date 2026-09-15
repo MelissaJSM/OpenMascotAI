@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.Layout.Tests
 {
@@ -192,6 +193,21 @@ namespace OpenMascotAI.Layout.Tests
             Assert.That(OutputDeviceModel.FromEndpointPath(Headset), Is.EqualTo(Headset));
             string lowerPrefixPath = @"\\?\swd#mmdevapi#" + Headset + "#{e6327cad-dcec-4949-ae8a-991e976a79d2}";
             Assert.That(OutputDeviceModel.FromEndpointPath(lowerPrefixPath), Is.EqualTo(Headset));
+        }
+
+        [Test]
+        public void Build_English_SavedUnknownRawName_ShowsTranslated()
+        {
+            try
+            {
+                Loc.Init(Loc.English, "{\"entries\":[" +
+                    "{\"ko\":\"알 수 없는 장치\",\"en\":\"Unknown device\",\"ctx\":\"\"}," +   // loc-ignore — 테스트 표
+                    "{\"ko\":\" (연결 안 됨)\",\"en\":\" (disconnected)\",\"ctx\":\"\"}]}");   // loc-ignore — 테스트 표
+                var o = OutputDeviceModel.Build(null, Hdmi, OutputDeviceModel.UnknownName);
+                Assert.That(o.Labels[o.Labels.Count - 1], Is.EqualTo("Unknown device (disconnected)"));
+                Assert.That(o.Names[o.Names.Count - 1], Is.EqualTo(OutputDeviceModel.UnknownName), "저장 이름은 원문 유지");
+            }
+            finally { Loc.ResetForTests(); }
         }
     }
 }

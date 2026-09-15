@@ -18,6 +18,8 @@ namespace OpenMascotAI.Characters
         public static int BuiltInIndex(string slot) => string.IsNullOrEmpty(slot) ? -1 : Array.IndexOf(All, slot);
         public static bool IsValid(string slot) => BuiltInIndex(slot) >= 0;
         public static string Label(string slot) { int i = BuiltInIndex(slot); return i < 0 ? (slot ?? "") : Loc.T(Labels[i]); }
+        /// <summary>번역 전 한국어 라벨 — 베이커 전용(영어 Play 뒤 도메인 리로드 없이 베이크해도 원문을 굽는다).</summary>
+        public static string RawLabel(string slot) { int i = BuiltInIndex(slot); return i < 0 ? (slot ?? "") : Labels[i]; }
 
         /// <summary>
         /// 감정 문자열 → 슬롯(대소문자·앞뒤 공백 무시). 구 EmotialController.EmotionMapBalloon과

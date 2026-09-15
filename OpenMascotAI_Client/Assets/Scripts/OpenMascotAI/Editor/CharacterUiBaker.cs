@@ -104,7 +104,7 @@ namespace OpenMascotAI.EditorTools
             emoCard.SetSiblingIndex(card.GetSiblingIndex() + 1);
             AddHintRow(emoCard, "EmotionImageHint", "말풍선과 채팅 로그 프로필에 함께 쓰입니다. PNG/JPG, 투명 배경 권장. 비어 있으면 기본 이미지.");
             foreach (var slot in OpenMascotAI.Characters.EmotionImageSlots.All)
-                AddEmotionImageRow(emoCard, "Slot_" + slot, OpenMascotAI.Characters.EmotionImageSlots.Label(slot));
+                AddEmotionImageRow(emoCard, "Slot_" + slot, OpenMascotAI.Characters.EmotionImageSlots.RawLabel(slot));
             AddStatusRow(emoCard, "EmotionImageStatus");
 
             // ①-3 설정 탭 본문을 높이 제어형으로(2026-08-20): 탭 Content VLG childControlHeight=true, 카드의 CSF 제거.

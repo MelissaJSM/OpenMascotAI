@@ -4,14 +4,12 @@
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/AudioBridge/SoundOutputApplier.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/AudioBridge/StreamingSampleMic.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/AudioBridge/UtteranceSampler.cs
-keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/AutoGen/Live2DAutoSet.cs   # 만들기·지우기 결과 요약(진단 카드 전용)
-keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/AutoGen/Live2DMotionCatalog.cs   # 파라미터 설명·생성 노트(개발 진단)
+keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/AutoGen/Live2DAutoSet.cs   # 만들기·지우기 결과 요약 — 매핑 창 진단 카드(1단계 영어화 범위 밖, 스펙 §9)
+keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/AutoGen/Live2DMotionCatalog.cs   # 파라미터 설명·생성 노트 — 매핑 창 진단 카드(1단계 영어화 범위 밖, 스펙 §9)
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/AutoGen/Live2DParamResolver.cs   # 모델 파라미터 이름 매칭 토큰
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/AutoGen/Live2DSensitiveRegions.cs   # 자동 영역 진단 한 줄
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/CharacterAutoMapper.cs   # 파일 이름 매칭 키워드
-keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/CharacterEmotionImageLoader.cs   # 감정 이미지 로드 진단
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/CharacterLoader.Checklist.cs   # 체크리스트 변환 진단
-keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/CharacterLoader.Emotion.cs   # 감정 이미지 진단
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/CharacterLoader.Sensitive.cs   # 민감 부위·파츠 그룹 보충 진단
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/CharacterLoader.Wire.cs   # 파라미터 배선 진단(CharacterHost.SummaryKeys가 매칭)
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/CharacterManifest.cs   # 매니페스트 검증 경고·읽기 오류(진단·로그)

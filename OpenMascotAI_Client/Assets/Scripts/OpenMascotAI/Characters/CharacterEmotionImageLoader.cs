@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using OpenMascotAI.Localization;
 using UnityEngine;
 
 namespace OpenMascotAI.Characters
@@ -18,8 +19,8 @@ namespace OpenMascotAI.Characters
             texture = null; sprite = null; diag = "";
             byte[] bytes;
             try { bytes = File.ReadAllBytes(fullPath); }
-            catch (Exception e) { diag = $"감정 이미지 읽기 실패({slot}): {e.Message}"; return false; }
-            if (bytes == null || bytes.Length == 0) { diag = $"감정 이미지가 비어 있음({slot}): {Path.GetFileName(fullPath)}"; return false; }
+            catch (Exception e) { diag = Loc.F("감정 이미지 읽기 실패({0}): {1}", slot, e.Message); return false; }
+            if (bytes == null || bytes.Length == 0) { diag = Loc.F("감정 이미지가 비어 있음({0}): {1}", slot, Path.GetFileName(fullPath)); return false; }
 
             var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
             bool ok;
@@ -28,7 +29,7 @@ namespace OpenMascotAI.Characters
             if (!ok)
             {
                 LoadedCharacter.SafeDestroy(tex);
-                diag = $"감정 이미지 디코드 실패({slot}): {Path.GetFileName(fullPath)}";
+                diag = Loc.F("감정 이미지 디코드 실패({0}): {1}", slot, Path.GetFileName(fullPath));
                 return false;
             }
             tex.name = "EmotionImage_" + slot;
@@ -38,7 +39,7 @@ namespace OpenMascotAI.Characters
             sp.name = tex.name;
             texture = tex; sprite = sp;
             if (tex.width > WarnSize || tex.height > WarnSize)
-                diag = $"감정 이미지가 큼({slot}): {tex.width}x{tex.height} — {WarnSize} 이하 권장";
+                diag = Loc.F("감정 이미지가 큼({0}): {1}x{2} — {3} 이하 권장", slot, tex.width, tex.height, WarnSize);
             return true;
         }
     }

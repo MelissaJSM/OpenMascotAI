@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.Characters
 {
@@ -27,8 +28,8 @@ namespace OpenMascotAI.Characters
             var file = m.EmotionImageFor(slot);
             if (string.IsNullOrEmpty(file)) { DestroyEmotionImage(c, slot); return true; }
             var full = SafeFullPath(Path.Combine(dir, file));
-            if (!CharacterPaths.IsInside(dir, full)) { diag?.Add($"감정 이미지 경로가 캐릭터 폴더 밖({slot}): {file}"); return false; }
-            if (!File.Exists(full)) { diag?.Add($"감정 이미지 파일 없음({slot}): {file}"); return false; }
+            if (!CharacterPaths.IsInside(dir, full)) { diag?.Add(Loc.F("감정 이미지 경로가 캐릭터 폴더 밖({0}): {1}", slot, file)); return false; }
+            if (!File.Exists(full)) { diag?.Add(Loc.F("감정 이미지 파일 없음({0}): {1}", slot, file)); return false; }
             if (!CharacterEmotionImageLoader.TryLoad(full, slot, out var tex, out var sprite, out var d)) { diag?.Add(d); return false; }
             DestroyEmotionImage(c, slot);
             c.Owned.Add(tex); c.Owned.Add(sprite);

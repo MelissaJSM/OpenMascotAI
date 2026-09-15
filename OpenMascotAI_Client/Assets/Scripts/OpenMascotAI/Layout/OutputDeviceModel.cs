@@ -60,7 +60,7 @@ namespace OpenMascotAI.Layout
                     if (SameId(d.Id, savedId)) found = true;
                 }
             if (!found)
-                o.Add((string.IsNullOrEmpty(savedName) ? Loc.T(UnknownName) : savedName) + Loc.T(MissingSuffix), savedId, savedName ?? "");
+                o.Add((string.IsNullOrEmpty(savedName) || savedName == UnknownName ? Loc.T(UnknownName) : savedName) + Loc.T(MissingSuffix), savedId, savedName ?? "");
             return o;
         }
 
