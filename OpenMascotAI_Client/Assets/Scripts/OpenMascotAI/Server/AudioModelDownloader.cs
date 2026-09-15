@@ -8,6 +8,7 @@ using OpenMascotAI.AudioBridge;
 using OpenMascotAI.GUI;
 using S = OpenMascotAI.Settings.SettingsService;
 using OpenMascotAI.Diagnostics;
+using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.Server
 {
@@ -137,7 +138,7 @@ namespace OpenMascotAI.Server
                 if (downloadList.Count == 0)
                 {
                     DebugLog.Verbose("VAD URL/SHA1이 설정되지 않았습니다.");
-                    SafeSetUIError(_vadUI, "실패", "모델 정보 없음");
+                    SafeSetUIError(_vadUI, Loc.T("실패"), Loc.T("모델 정보 없음"));
                     return;
                 }
 
@@ -164,8 +165,8 @@ namespace OpenMascotAI.Server
                 DebugLog.Verbose($"[DownloadSet] Starting {i + 1}/{files.Count}: {fileName}");
 
                 SafeActivate(_vadUI.StatusRoot, true);
-                SafeSetUIButton(_vadUI, "중지");
-                SafeSetProgress(_vadUI, 0f, $"0.0% {stepInfo}", "준비 중...");
+                SafeSetUIButton(_vadUI, Loc.T("중지"));
+                SafeSetProgress(_vadUI, 0f, $"0.0% {stepInfo}", Loc.T("준비 중..."));
 
                 string fullPath = Path.Combine(Application.streamingAssetsPath, VadFolder, fileName);
                 _handle = new FileDownloadService.Handle();
@@ -177,28 +178,28 @@ namespace OpenMascotAI.Server
                     onPhase: phase =>
                     {
                         if (phase == FileDownloadService.Phase.Verifying)
-                            SafeSetTime(_vadUI, "무결성 검사 중...");
+                            SafeSetTime(_vadUI, Loc.T("무결성 검사 중..."));
                     },
                     onProgress: (progress, elapsed) =>
                     {
                         float remaining = Intro.DownloadMath.EstimateRemainingSeconds(progress, elapsed);
-                        SafeSetProgress(_vadUI, progress, $"{progress * 100f:F1}% {stepInfo}", $"{remaining:F1}초 남음");
+                        SafeSetProgress(_vadUI, progress, $"{progress * 100f:F1}% {stepInfo}", Loc.F("{0:F1}초 남음", remaining));
                     },
                     handle));
 
-                SafeSetUIButton(_vadUI, "다운로드");
+                SafeSetUIButton(_vadUI, Loc.T("다운로드"));
 
                 if (!handle.Success)
                 {
                     DebugLog.Verbose($"[DownloadSet] Failed at {fileName}: {handle.Error}");
-                    SafeSetUIError(_vadUI, "실패", handle.Error != null && handle.Error.Contains("SHA1") ? "무결성 오류" : "오류 발생");
+                    SafeSetUIError(_vadUI, Loc.T("실패"), handle.Error != null && handle.Error.Contains("SHA1") ? Loc.T("무결성 오류") : Loc.T("오류 발생"));
                     _vadCoroutine = null;
                     _handle = null;
                     NotifyBusy();
                     yield break;
                 }
 
-                SafeSetProgress(_vadUI, 1f, $"100% {stepInfo}", "완료 (검증됨)");
+                SafeSetProgress(_vadUI, 1f, $"100% {stepInfo}", Loc.T("완료 (검증됨)"));
             }
 
             // All success
@@ -237,8 +238,8 @@ namespace OpenMascotAI.Server
             string fullPath = Path.Combine(folder, fileName);
             FileDownloadService.SafeDeleteFile(fullPath);
 
-            SafeSetProgress(ui, 0f, "취소됨", "중단됨");
-            SafeSetUIButton(ui, "다운로드");
+            SafeSetProgress(ui, 0f, Loc.T("취소됨"), Loc.T("중단됨"));
+            SafeSetUIButton(ui, Loc.T("다운로드"));
         }
 
         private void CleanupAll()

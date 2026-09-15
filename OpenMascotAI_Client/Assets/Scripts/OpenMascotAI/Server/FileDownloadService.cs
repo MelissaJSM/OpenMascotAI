@@ -55,7 +55,7 @@ namespace OpenMascotAI.Server
 
                 if (handle.Cancelled)
                 {
-                    Finish(handle, false, "취소됨");
+                    Finish(handle, false, "취소됨");   // loc-ignore 실패 사유(로그·"SHA1" 매칭 전용)
                     yield break;
                 }
 
@@ -96,7 +96,7 @@ namespace OpenMascotAI.Server
                     if (handle.Cancelled)
                     {
                         SafeDeleteFile(fullPath);
-                        Finish(handle, false, "취소됨");
+                        Finish(handle, false, "취소됨");   // loc-ignore 실패 사유(로그·"SHA1" 매칭 전용)
                         yield break;
                     }
 
@@ -110,20 +110,20 @@ namespace OpenMascotAI.Server
                         if (handle.Cancelled)
                         {
                             SafeDeleteFile(fullPath);
-                            Finish(handle, false, "취소됨");
+                            Finish(handle, false, "취소됨");   // loc-ignore 실패 사유(로그·"SHA1" 매칭 전용)
                             yield break;
                         }
                         continue;
                     }
 
                     SafeDeleteFile(fullPath);
-                    Finish(handle, false, $"다운로드 실패 (HTTP {code}, {netErr})");
+                    Finish(handle, false, $"다운로드 실패 (HTTP {code}, {netErr})");   // loc-ignore 실패 사유(로그·"SHA1" 매칭 전용)
                     yield break;
                 }
 
                 if (!File.Exists(fullPath))
                 {
-                    Finish(handle, false, "다운로드된 파일이 존재하지 않음");
+                    Finish(handle, false, "다운로드된 파일이 존재하지 않음");   // loc-ignore 실패 사유(로그·"SHA1" 매칭 전용)
                     yield break;
                 }
 
@@ -146,7 +146,7 @@ namespace OpenMascotAI.Server
                 else
                 {
                     SafeDeleteFile(fullPath);
-                    Finish(handle, false, $"SHA1 불일치 (예상 {expectedSha1}, 실제 {actual})");
+                    Finish(handle, false, $"SHA1 불일치 (예상 {expectedSha1}, 실제 {actual})");   // loc-ignore 실패 사유(로그·"SHA1" 매칭 전용)
                 }
             }
             finally
@@ -157,7 +157,7 @@ namespace OpenMascotAI.Server
                 handle.ActiveRequest = null;
                 // StopCoroutine·예외·조기 중단 어느 경로든 Done 계약 보장
                 if (!handle.Done)
-                    Finish(handle, false, handle.Cancelled ? "취소됨" : "중단됨");
+                    Finish(handle, false, handle.Cancelled ? "취소됨" : "중단됨");   // loc-ignore 실패 사유(로그·"SHA1" 매칭 전용)
             }
         }
 

@@ -421,6 +421,11 @@
       "ctx": ""
     },
     {
+      "ko": "{0:F1}초 남음",
+      "en": "{0:F1}s left",
+      "ctx": ""
+    },
+    {
       "ko": "{0}\n이미지는 적용됐고 다음 저장 때 함께 기록됩니다.",
       "en": "{0}\nThe image was applied and will be recorded on the next save.",
       "ctx": ""
@@ -498,6 +503,11 @@
     {
       "ko": "…(이하 생략)",
       "en": "...(truncated)",
+      "ctx": ""
+    },
+    {
+      "ko": "…작업 중",
+      "en": "...working",
       "ctx": ""
     },
     {
@@ -846,6 +856,11 @@
       "ctx": ""
     },
     {
+      "ko": "닫힘",
+      "en": "Closed",
+      "ctx": ""
+    },
+    {
       "ko": "대기 모션",
       "en": "Idle motion",
       "ctx": ""
@@ -863,6 +878,11 @@
     {
       "ko": "대화만 보기",
       "en": "Show chat only",
+      "ctx": ""
+    },
+    {
+      "ko": "데이터 수신 중",
+      "en": "Fetching data",
       "ctx": ""
     },
     {
@@ -1151,6 +1171,11 @@
       "ctx": ""
     },
     {
+      "ko": "명령 실행 중",
+      "en": "Executing",
+      "ctx": ""
+    },
+    {
       "ko": "모니터",
       "en": "Monitor",
       "ctx": ""
@@ -1163,6 +1188,11 @@
     {
       "ko": "모델 생성 실패: {0}",
       "en": "Couldn't create the model: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "모델 정보 없음",
+      "en": "No model info",
       "ctx": ""
     },
     {
@@ -1223,6 +1253,16 @@
     {
       "ko": "목록 새로고침",
       "en": "Refresh list",
+      "ctx": ""
+    },
+    {
+      "ko": "무결성 검사 중...",
+      "en": "Verifying integrity...",
+      "ctx": ""
+    },
+    {
+      "ko": "무결성 오류",
+      "en": "Integrity error",
       "ctx": ""
     },
     {
@@ -1606,6 +1646,11 @@
       "ctx": ""
     },
     {
+      "ko": "서버 연결 안 됨",
+      "en": "Server not connected",
+      "ctx": ""
+    },
+    {
       "ko": "서버 연결 필요",
       "en": "Server connection required",
       "ctx": ""
@@ -1613,6 +1658,11 @@
     {
       "ko": "서버 연결 후 표시됩니다",
       "en": "Shown after connecting",
+      "ctx": ""
+    },
+    {
+      "ko": "서버 연결됨(내장 DB)",
+      "en": "Server connected (built-in DB)",
       "ctx": ""
     },
     {
@@ -1738,6 +1788,11 @@
     {
       "ko": "실시간 대화 설정",
       "en": "RealTalk settings",
+      "ctx": ""
+    },
+    {
+      "ko": "실패",
+      "en": "Failed",
       "ctx": ""
     },
     {
@@ -1901,8 +1956,38 @@
       "ctx": ""
     },
     {
+      "ko": "연결 끊김",
+      "en": "Disconnected",
+      "ctx": ""
+    },
+    {
+      "ko": "연결 손상됨",
+      "en": "Connection broken",
+      "ctx": ""
+    },
+    {
+      "ko": "연결 중",
+      "en": "Connecting",
+      "ctx": ""
+    },
+    {
+      "ko": "열림",
+      "en": "Open",
+      "ctx": ""
+    },
+    {
       "ko": "예",
       "en": "Yes",
+      "ctx": ""
+    },
+    {
+      "ko": "오류 발생",
+      "en": "Error",
+      "ctx": ""
+    },
+    {
+      "ko": "완료 (검증됨)",
+      "en": "Done (verified)",
       "ctx": ""
     },
     {
@@ -2191,6 +2276,11 @@
       "ctx": ""
     },
     {
+      "ko": "재시작중..",
+      "en": "Restarting..",
+      "ctx": ""
+    },
+    {
       "ko": "재학습(도구 샘플 포함) LoRA면 켠 채로 두세요 — 도구 데이터 없이 학습한 구 LoRA일 때만 끕니다(그쪽은 도구 호출을 억누름: 실측 Gemma4 0/20 · Qwen3.8 2/20)",
       "en": "Keep this on for a retrained LoRA (with tool samples) - turn it off only for an old LoRA trained without tool data (it suppresses tool calls: measured Gemma4 0/20 · Qwen3.8 2/20)",
       "ctx": ""
@@ -2256,6 +2346,11 @@
       "ctx": ""
     },
     {
+      "ko": "정상",
+      "en": "OK",
+      "ctx": ""
+    },
+    {
       "ko": "정적 블렌딩",
       "en": "Stationary blending",
       "ctx": ""
@@ -2291,6 +2386,16 @@
       "ctx": ""
     },
     {
+      "ko": "조회실패",
+      "en": "Lookup failed",
+      "ctx": ""
+    },
+    {
+      "ko": "조회중..",
+      "en": "Looking up..",
+      "ctx": ""
+    },
+    {
       "ko": "종료",
       "en": "Quit",
       "ctx": ""
@@ -2306,6 +2411,11 @@
       "ctx": ""
     },
     {
+      "ko": "준비 중...",
+      "en": "Preparing...",
+      "ctx": ""
+    },
+    {
       "ko": "준비 중입니다 — 잠시 후 다시 시도",
       "en": "Getting ready - try again in a moment",
       "ctx": ""
@@ -2313,6 +2423,16 @@
     {
       "ko": "중간",
       "en": "Medium",
+      "ctx": ""
+    },
+    {
+      "ko": "중단됨",
+      "en": "Stopped",
+      "ctx": ""
+    },
+    {
+      "ko": "중지",
+      "en": "Stop",
       "ctx": ""
     },
     {

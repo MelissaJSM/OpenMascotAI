@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Networking;
 using OpenMascotAI.Diagnostics;
+using OpenMascotAI.Localization;
 using OpenMascotAI.GUI;
 using OpenMascotAI.Settings;
 
@@ -217,7 +218,7 @@ namespace OpenMascotAI.Server
             _main.Enqueue(() =>
             {
                 SetConnectedStatus();
-                SetDbStatusText("서버 연결됨(내장 DB)", new Color32(50, 205, 50, 255));
+                SetDbStatusText(Loc.T("서버 연결됨(내장 DB)"), new Color32(50, 205, 50, 255));
             });
         }
 
@@ -314,8 +315,8 @@ namespace OpenMascotAI.Server
 
                     if (!IsIntroScene() && !_hasActiveAnswer && _audioWaitCo == null)
                     {
-                        SetServerStatusText("연결 끊김", Color.red);
-                        SetDbStatusText("서버 연결 안 됨", Color.red);
+                        SetServerStatusText(Loc.T("연결 끊김"), Color.red);
+                        SetDbStatusText(Loc.T("서버 연결 안 됨"), Color.red);
                         _actionManager.ErrorCharacterAction(0, false);
                     }
                 });

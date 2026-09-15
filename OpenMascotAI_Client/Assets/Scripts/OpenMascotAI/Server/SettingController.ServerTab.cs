@@ -3,6 +3,7 @@ using TMPro;
 using UnityEngine.Networking;
 using OpenMascotAI.GUI;
 using OpenMascotAI.Diagnostics;
+using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.Server
 {
@@ -50,7 +51,7 @@ namespace OpenMascotAI.Server
                 ? _inputHandler.Inputs[(int)UISettingEnums.InputEnum.ServerIP]
                 : _inputHandler.Inputs[(int)UISettingEnums.InputEnum.SqlIP];
 
-            inputIP.text = "조회중..";
+            inputIP.text = Loc.T("조회중..");
 
             using var req = UnityWebRequest.Get("https://api.ipify.org");
             req.timeout = 5; 
@@ -58,7 +59,7 @@ namespace OpenMascotAI.Server
 
             if (req.result != UnityWebRequest.Result.Success)
             {
-                inputIP.text = "조회실패";   // 표시만 — Draft에는 흘리지 않는다
+                inputIP.text = Loc.T("조회실패");   // 표시만 — Draft에는 흘리지 않는다
                 yield break;
             }
 

@@ -3,6 +3,7 @@ using System.Collections;
 using OpenMascotAI.Diagnostics;
 using OpenMascotAI.GUI;
 using OpenMascotAI.Jarvis;
+using OpenMascotAI.Localization;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -41,7 +42,7 @@ namespace OpenMascotAI.Server
             // 세그먼트 자막이 이미 떠 있으면 유지한다(게이트 스펙 §5 "말풍선 유지") — 덮어쓰면 앞 문장이 사라진다.
             // 자막이 없을 때만 일시 상태로 표시 — 다음 문장이 오면 누적되지 않고 교체된다 (스펙 2026-09-02 §5-4, C2).
             if (_panelManager == null || _ledger.CurrentTurnId != null) return;
-            _panelManager.ShowTransientStatus("…작업 중");
+            _panelManager.ShowTransientStatus(Loc.T("…작업 중"));
         }
 
         /// <summary>
@@ -52,8 +53,8 @@ namespace OpenMascotAI.Server
         {
             // 콜백을 한 번은 반드시 부른다 — 호출자(JarvisHost)가 TaskCompletionSource로 기다리고 있어서
             // 조용히 돌아가면 도구가 타임아웃까지 매달린다.
-            if (jpeg == null || jpeg.Length == 0) { Finish(done, null, "빈 이미지"); return; }
-            if (string.IsNullOrEmpty(uploadImageUrl)) { Finish(done, null, "업로드 주소 미설정"); return; }
+            if (jpeg == null || jpeg.Length == 0) { Finish(done, null, "빈 이미지"); return; }   // loc-ignore 로그 전용 사유
+            if (string.IsNullOrEmpty(uploadImageUrl)) { Finish(done, null, "업로드 주소 미설정"); return; }   // loc-ignore 로그 전용 사유
             StartCoroutine(UploadImageRoutine(jpeg, done));
         }
 

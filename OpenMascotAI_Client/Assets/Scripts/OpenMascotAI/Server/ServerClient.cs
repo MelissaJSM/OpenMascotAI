@@ -10,6 +10,7 @@ using UnityEngine.Networking;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using OpenMascotAI.Diagnostics;
+using OpenMascotAI.Localization;
 using OpenMascotAI.Server.Protocol;
 
 // 프로젝트 매니저들
@@ -439,12 +440,12 @@ namespace OpenMascotAI.Server
             if (req.result == UnityWebRequest.Result.Success)
             {
                 _actionManager.LoadingCharacterAction(0);
-                SetServerStatusText("재시작중..", Color.yellow);
+                SetServerStatusText(Loc.T("재시작중.."), Color.yellow);
             }
             else
             {
                 _actionManager.ErrorCharacterAction((int)req.responseCode, false);
-                SetServerStatusText("오류 발생", Color.red);
+                SetServerStatusText(Loc.T("오류 발생"), Color.red);
             }
         }
 
@@ -472,7 +473,7 @@ namespace OpenMascotAI.Server
                 ? OpenMascotAI.Intro.VersionCompat.StatusSuffix(_serverCompat, Application.version, RuntimeState.ServerVersion)
                 : "";
             bool warn = _healthChecked && _serverCompat == OpenMascotAI.Intro.VersionCompatLevel.Mismatch;
-            SetServerStatusText("정상" + suffix, warn ? Color.yellow : new Color32(50, 205, 50, 255));
+            SetServerStatusText(Loc.T("정상") + suffix, warn ? Color.yellow : new Color32(50, 205, 50, 255));
         }
 
         /// <summary>

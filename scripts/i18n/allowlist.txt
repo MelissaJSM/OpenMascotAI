@@ -42,13 +42,6 @@ keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Jarvis/Tools/WindowTools.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/JarvisHost/JarvisConfirmPanel.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/JarvisHost/JarvisHost.cs
 pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Live2D/ActionManager.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Server/AudioModelDownloader.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Server/FileDownloadService.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Server/ServerClient.Jarvis.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Server/ServerClient.Transport.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Server/ServerClient.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Server/ServerStatus.cs
-pending OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Server/SettingController.ServerTab.cs
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Settings/TransparentWindowRules.cs   # 빌드 가드·기동 자가 점검 진단(개발자용 로그·측정 결과)
 pending OpenMascotAI_Server/Core/ai/providers/openai_compat.py
 pending OpenMascotAI_Server/Core/hardware/gpu_roles.py

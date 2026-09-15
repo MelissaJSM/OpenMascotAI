@@ -260,16 +260,16 @@ namespace OpenMascotAI.Server
         }
 
         /// <summary>
-        /// 미리 정의된 상태별 정보 목록입니다.
+        /// 미리 정의된 상태별 정보 목록입니다. message는 원문(키) — 표시할 때 Loc.T(message)로 번역한다(정적 초기화라 여기서 번역하면 원문으로 굳는다).
         /// </summary>
         public static List<MysqlStatusInfo> statusInfos = new List<MysqlStatusInfo>
         {
-            new(ConnectionState.Closed, "닫힘", Color.red),
-            new(ConnectionState.Open, "열림", Color.green),
-            new(ConnectionState.Connecting, "연결 중", Color.yellow),
-            new(ConnectionState.Executing, "명령 실행 중", Color.black),
-            new(ConnectionState.Fetching, "데이터 수신 중", Color.black),
-            new(ConnectionState.Broken, "연결 손상됨", Color.red)
+            new(ConnectionState.Closed, "닫힘", Color.red),   // loc-key
+            new(ConnectionState.Open, "열림", Color.green),   // loc-key
+            new(ConnectionState.Connecting, "연결 중", Color.yellow),   // loc-key
+            new(ConnectionState.Executing, "명령 실행 중", Color.black),   // loc-key
+            new(ConnectionState.Fetching, "데이터 수신 중", Color.black),   // loc-key
+            new(ConnectionState.Broken, "연결 손상됨", Color.red)   // loc-key
         };
     }
 
