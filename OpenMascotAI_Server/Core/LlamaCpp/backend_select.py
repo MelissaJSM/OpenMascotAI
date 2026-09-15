@@ -11,7 +11,7 @@ from Core.hardware.nvidia_driver import is_nvidia
 from Core.LlamaCpp import backends, gpu_config
 from Core.LlamaCpp.backends import Backend
 from Core.LlamaCpp.binaries import ServerBinary
-from Core.runtime.ui_text import ui_text
+from Core.runtime.ui_text import exc_text, ui_text
 
 # 백엔드별 GPU 가시성 환경변수 이름 — 재시도(폴백) 시 이전 백엔드의 값이 남지 않도록
 # 호출자가 두 키를 모두 지운 뒤 새 결정의 visibility_env()를 적용한다.
@@ -39,6 +39,11 @@ def _brief(message: Optional[str], limit: int = _BRIEF_LIMIT) -> str:
     """예외 메시지를 상태 라벨에 실을 수 있게 첫 줄·limit자로 줄인다 (안내문 여러 줄 방지)."""
     lines = str(message or "").strip().splitlines()
     return lines[0].strip()[:limit] if lines else ""
+
+
+def _error_reason(e: BaseException) -> str:
+    """준비 실패 예외 → "예외이름: 메시지". 메시지가 ui_text(binaries.py 안내문)면 중첩 인자로 실어 웹이 번역한다."""
+    return ui_text("{0}: {1}", type(e).__name__, exc_text(e))
 
 
 def _resolve_csv(gpu_index_csv: str, all_gpus: List[dict]) -> List[dict]:
@@ -205,8 +210,8 @@ def decide(base_dir: str, system: str, setting: str, gpu_index_csv: str, all_gpu
     errors: Dict[str, str] = {}
     try:
         installed["vulkan"] = resolve(base_dir, system, backend=backends.VULKAN)
-    except Exception as e:      # FileNotFoundError 포함 — 메시지를 결정 오류에 싣는다
-        errors["vulkan"] = f"{type(e).__name__}: {e}"
+    except Exception as e:      # FileNotFoundError 포함 — 메시지를 결정 오류에 싣는다(템플릿 보존)
+        errors["vulkan"] = _error_reason(e)
 
     if setting != "vulkan":
         for backend in backends.cuda_backends(system):
@@ -216,6 +221,6 @@ def decide(base_dir: str, system: str, setting: str, gpu_index_csv: str, all_gpu
             except FileNotFoundError:
                 continue
             except Exception as e:
-                errors["cuda"] = f"{type(e).__name__}: {e}"
+                errors["cuda"] = _error_reason(e)
                 continue
     return select_backend(setting, gpus, installed, system, errors)

@@ -226,6 +226,20 @@ def test_decide_reports_vulkan_resolver_error(tmp_path):
     assert d.error and "Vulkan 프리빌드가 없습니다" in d.error
 
 
+def test_decide_missing_llamacpp_error_keeps_binaries_template(tmp_path):
+    """llama.cpp 미설치(실제 resolve_server_binary) — 오류에 binaries.py 안내문 템플릿이 중첩으로 남아 웹이 번역한다."""
+    from Core.LlamaCpp.binaries import resolve_server_binary
+
+    d = bs.decide(str(tmp_path), "Windows", "auto", "0", [_nv(0)], resolve=resolve_server_binary)
+    assert isinstance(d.error, UiText) and d.error.i18n["tpl"] == "Vulkan 바이너리 준비 실패 — {0}"
+    reason = d.error.i18n["args"][0]
+    assert reason["tpl"] == "{0}: {1}" and reason["args"][0] == "FileNotFoundError"
+    inner = reason["args"][1]
+    assert inner["tpl"].startswith("llama.cpp {0} 프리빌드가 없습니다: {1}\n")
+    assert inner["args"][:2] == ["Vulkan", str(tmp_path)]
+    assert str(d.error).startswith(f"Vulkan 바이너리 준비 실패 — FileNotFoundError: llama.cpp Vulkan 프리빌드가 없습니다: {tmp_path}")
+
+
 def test_decide_damaged_cuda_is_recorded_but_does_not_block_vulkan(tmp_path):
     def fake_resolve(base_dir, system=None, *, backend):
         if backend.name == "cuda":

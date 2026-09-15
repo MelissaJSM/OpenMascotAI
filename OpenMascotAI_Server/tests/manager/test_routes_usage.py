@@ -131,6 +131,18 @@ def test_usage_db_path_with_hash_and_percent(tmp_path, monkeypatch):
     assert sorted(p.name for p in tmp_path.iterdir() if p.name.startswith("a")) == ["a#b%20c"]
 
 
+def test_usage_db_error_500_detail_is_bare_reason(tmp_path, monkeypatch):
+    """DB 오류 500 — detail은 사유만. "사용량 조회 실패: " 접두어는 웹 monitoring.js가 붙인다(중복 방지)."""
+    c = make_client(tmp_path, monkeypatch)
+
+    def boom(*_a, **_k):
+        raise sqlite3.OperationalError("disk I/O error")
+
+    monkeypatch.setattr(usage_routes, "aggregate", boom)
+    r = c.get("/api/usage")
+    assert r.status_code == 500 and r.json() == {"detail": "disk I/O error"}
+
+
 def test_usage_bad_range_400(tmp_path, monkeypatch):
     c = make_client(tmp_path, monkeypatch)
     assert c.get("/api/usage?range=year").status_code == 400

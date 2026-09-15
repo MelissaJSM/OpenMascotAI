@@ -23,7 +23,7 @@ from Core.manager.download_jobs import ArchiveJob
 from Core.manager.update import feed, manifest as mf
 from Core.manager.update.applier import lock_pid, pid_alive
 from Core.manager.update.semver import SemVer
-from Core.runtime.ui_text import UiText, exc_text, ui_fields, ui_join, ui_str, ui_text
+from Core.runtime.ui_text import UiText, exc_text, ui_fields, ui_join, ui_of, ui_str, ui_text
 
 logger = logging.getLogger("system.manager.update")
 KEY = "ServerUpdate"
@@ -89,7 +89,8 @@ class UpdateService:
             if self._info is None:
                 self.check()
             if self._info is None:
-                return False, self.status["error"] or ui_text("최신 버전입니다 — 적용할 업데이트가 없습니다")
+                # _set이 error를 평문+error_i18n으로 나눠 두므로 ui_of로 템플릿을 되살린다(409 detail_i18n)
+                return False, ui_of(self.status, "error") or ui_text("최신 버전입니다 — 적용할 업데이트가 없습니다")
             url, override = feed.feed_url(self.env)
             for u in (self._info.zip_url, self._info.sha_url):
                 if u and not feed.url_allowed(u, override):

@@ -18,7 +18,7 @@ from fastapi.responses import JSONResponse
 import Core.runtime.server_config as server_config
 from Core.manager.context import ManagerContext
 from Core.runtime.process_utils import probe_host
-from Core.runtime.ui_text import ui_fields, ui_msgs, ui_str
+from Core.runtime.ui_text import ui_str
 
 Prices = Tuple[float, float, float]        # (입력, 출력, 캐시 읽기) — 100만 토큰당 USD
 _KEYS = ("prompt_tokens", "completion_tokens", "cache_read_tokens", "calls")
@@ -103,7 +103,8 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         try:
             data = await asyncio.to_thread(aggregate, server_config.DB_PATH, since, prices)
         except sqlite3.Error as e:
-            return JSONResponse(status_code=500, content=ui_msgs([ui_fields("msg", "사용량 조회 실패: {0}", e)]))
+            # 사유만 보낸다 — 웹 monitoring.js가 "사용량 조회 실패: {0}"를 앞에 붙인다(접두어 중복 방지)
+            return JSONResponse(status_code=500, content={"detail": str(e) or type(e).__name__})
         guard = None
         if ctx.supervisor.procs["main"].alive:
             host = probe_host(server_config.PORTS.MAIN_SERVER_HOST)

@@ -75,6 +75,21 @@ def test_exc_text_keeps_ui_text_argument():
     assert exc_text(KeyError()) == "KeyError"
 
 
+def test_exc_text_follows_custom_str():
+    """예외 클래스가 __str__로 꾸민 메시지는 str(e) 그대로 — args[0]만 꺼내 따옴표·코드·나머지 인자를 잃지 않는다."""
+    assert exc_text(KeyError("gpu_id")) == "'gpu_id'"
+    assert exc_text(OSError(2, "No such file")) == "[Errno 2] No such file"
+
+    class Coded(Exception):
+        def __str__(self):
+            return f"E42: {self.args[0]}"
+
+    e = Coded(ui_text("고정"))
+    assert exc_text(e) == "E42: 고정" and not isinstance(exc_text(e), UiText)
+    assert exc_text(KeyError(ui_text("고정"))) == "'고정'"
+    assert exc_text(RuntimeError(ui_text("고정"), "extra")) == str(RuntimeError("고정", "extra"))
+
+
 def test_ui_msgs_keeps_nested_args():
     items = [ui_fields("msg", "{0}: 파일이 없습니다", ui_text("참조 음성[{0}]", "joy"))]
     assert ui_msgs(items)["detail_i18n"] == [

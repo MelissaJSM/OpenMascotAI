@@ -132,6 +132,21 @@ def test_start_apply_refuses_while_busy_or_not_newer(tmp_path, monkeypatch):
     assert not ok and "최신" in reason
 
 
+def test_start_apply_after_failed_check_keeps_error_template(tmp_path, monkeypatch):
+    """확인 실패 뒤 적용 거부 사유는 _set이 벗긴 평문이 아니라 템플릿을 든 UiText — 409 detail_i18n으로 번역된다."""
+    from Core.runtime.ui_text import UiText, ui_msgs, ui_text, ui_value
+
+    svc, _, _, _ = _service(tmp_path, monkeypatch)
+    err = ui_text("허용되지 않는 피드 URL 스킴")
+    monkeypatch.setattr(feed, "fetch_latest", lambda url, timeout=5.0: (_ for _ in ()).throw(RuntimeError(err)))
+    ok, reason = svc.start_apply()
+    expected = {"tpl": "{0}: {1}", "args": ["RuntimeError", {"tpl": "허용되지 않는 피드 URL 스킴", "args": []}]}
+    assert not ok and reason == "RuntimeError: 허용되지 않는 피드 URL 스킴"
+    assert isinstance(reason, UiText) and reason.i18n == expected
+    body = ui_msgs([ui_value("msg", reason)])      # routes/update.py 409 본문
+    assert body["detail_i18n"] == [expected]
+
+
 def test_cleanup_leftovers_moves_log_and_removes_dir(tmp_path):
     svc, _, _, _ = _service(tmp_path, None)
     upd = os.path.join(str(tmp_path), "_update"); os.makedirs(os.path.join(upd, "stage"))

@@ -41,7 +41,6 @@ keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Jarvis/Tools/WebTools.cs   
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Jarvis/Tools/WindowTools.cs   # 자비스 도구 결과·오류 문구(LLM 전용)
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Settings/TransparentWindowRules.cs   # 빌드 가드·기동 자가 점검 진단(개발자용 로그·측정 결과)
 keep OpenMascotAI_Server/Core/LlamaCpp/backends.py   # 백엔드 이름·버전 불변식 예외(호출 전에 검사됨 — 화면 경로 없음)
-keep OpenMascotAI_Server/Core/LlamaCpp/binaries.py   # llama.cpp 설치·해제 예외 — 경로·원인 예외를 포함한 여러 줄 진단(로그·예외 원문 인자로만 전달, 스펙 §2)
 keep OpenMascotAI_Server/Core/ai/emotion_analyzer.py   # 감정 모델 출력 라벨 매칭 키·직접 실행 테스트 문장
 keep OpenMascotAI_Server/Core/ai/jarvis_tools.py   # 자비스 도구 설명·결과(LLM 전용)
 keep OpenMascotAI_Server/Core/ai/llm_handler.py   # 대화 경로 LLM 오류(메인 WS 오류·로그 — 관리 패널 표시 경로 없음)·프롬프트 조각

@@ -71,6 +71,11 @@
       "ctx": ""
     },
     {
+      "ko": "(미발견)",
+      "en": "(not found)",
+      "ctx": ""
+    },
+    {
       "ko": "(미업로드)",
       "en": "(not uploaded)",
       "ctx": ""
@@ -307,7 +312,7 @@
     },
     {
       "ko": "DB 파일이 아직 없습니다 (서버 첫 실행 전)",
-      "en": "No DB file yet (the server hasn't run for the first time)",
+      "en": "No DB file yet (before the server's first run)",
       "ctx": ""
     },
     {
@@ -487,7 +492,7 @@
     },
     {
       "ko": "OpenAI (gpt-6 이상)",
-      "en": "OpenAI (gpt-6 or later)",
+      "en": "OpenAI (gpt-6 and later)",
       "ctx": ""
     },
     {
@@ -936,6 +941,31 @@
       "ctx": ""
     },
     {
+      "ko": "llama.cpp {0} 프리빌드가 없습니다: {1}\n라이브러리 탭 → 필수 파일에서 llama.cpp ({0})을 다운로드하거나, https://github.com/ggml-org/llama.cpp/releases 의 {2} 형식(b10245는 예시 빌드) 아카이브를 Lib/LlamaCpp/ 에 두세요.",
+      "en": "No prebuilt llama.cpp {0} build found: {1}\nDownload llama.cpp ({0}) from the Library tab -> Required files, or put a {2}-style archive (b10245 is an example build) from https://github.com/ggml-org/llama.cpp/releases in Lib/LlamaCpp/.",
+      "ctx": ""
+    },
+    {
+      "ko": "llama.cpp 아카이브 파일명 형식이 아닙니다: {0}\n(예: {1} — b10245는 예시 빌드)",
+      "en": "Not a llama.cpp archive file name: {0}\n(e.g. {1} - b10245 is an example build)",
+      "ctx": ""
+    },
+    {
+      "ko": "llama.cpp 아카이브({0})에 llama-server가 없습니다: {1}\n필수 파일 탭에서 다시 다운로드하세요.",
+      "en": "llama.cpp archive ({0}) has no llama-server: {1}\nDownload it again from Required files.",
+      "ctx": ""
+    },
+    {
+      "ko": "llama.cpp 아카이브({0}, {1})가 손상된 것 같습니다: {2}\n필수 파일 탭에서 다시 다운로드하세요. ({3})",
+      "en": "llama.cpp archive ({0}, {1}) seems to be damaged: {2}\nDownload it again from Required files. ({3})",
+      "ctx": ""
+    },
+    {
+      "ko": "llama.cpp 프리빌드 아카이브가 없습니다: {0}\n라이브러리 탭 → 필수 파일에서 다시 다운로드하세요.",
+      "en": "No prebuilt llama.cpp archive found: {0}\nDownload it again from the Library tab -> Required files.",
+      "ctx": ""
+    },
+    {
       "ko": "logs 행(pk={0})을 삭제합니다.",
       "en": "This deletes the logs row (pk={0}).",
       "ctx": ""
@@ -1001,6 +1031,21 @@
       "ctx": ""
     },
     {
+      "ko": "{0} 런타임 DLL({1})이 없습니다: {2}\n라이브러리 탭에서 llama.cpp ({0})를 다시 다운로드하세요.",
+      "en": "{0} runtime DLL ({1}) is missing: {2}\nDownload llama.cpp ({0}) again from the Library tab.",
+      "ctx": ""
+    },
+    {
+      "ko": "{0} 런타임 아카이브(cudart)가 손상된 것 같습니다: {1}\n이 파일을 지우고 라이브러리 탭에서 llama.cpp ({0})를 다시 다운로드하세요. ({2})",
+      "en": "{0} runtime archive (cudart) seems to be damaged: {1}\nDelete this file and download llama.cpp ({0}) again from the Library tab. ({2})",
+      "ctx": ""
+    },
+    {
+      "ko": "{0} 런타임 아카이브(cudart)가 없습니다 — 라이브러리 탭 → 필수 파일에서 llama.cpp ({0})를 다시 다운로드하세요.",
+      "en": "{0} runtime archive (cudart) is missing - download llama.cpp ({0}) again from the Library tab -> Required files.",
+      "ctx": ""
+    },
+    {
       "ko": "{0} 사용 가능",
       "en": "{0} available",
       "ctx": ""
@@ -1031,6 +1076,11 @@
       "ctx": ""
     },
     {
+      "ko": "{0}에는 {1} 프리빌드가 없습니다",
+      "en": "No prebuilt {1} build for {0}",
+      "ctx": ""
+    },
+    {
       "ko": "{0}초 안에 응답이 없습니다 — base_url·네트워크를 확인하세요",
       "en": "No response within {0} seconds - check base_url and your network",
       "ctx": ""
@@ -1042,7 +1092,7 @@
     },
     {
       "ko": "{캐릭터}-{모델키 소문자}.lora.gguf",
-      "en": "{character}-{lowercase model key}.lora.gguf",
+      "en": "{character}-{model key in lowercase}.lora.gguf",
       "ctx": ""
     },
     {
@@ -1477,7 +1527,7 @@
     },
     {
       "ko": "네트워크를 확인하세요",
-      "en": "Check your network connection",
+      "en": "check your network connection",
       "ctx": ""
     },
     {
@@ -1572,7 +1622,7 @@
     },
     {
       "ko": "라이브러리 탭 → 필수 파일에서 llama.cpp (Vulkan)을 다운로드하세요",
-      "en": "Download llama.cpp (Vulkan) from Library tab -> Required files",
+      "en": "download llama.cpp (Vulkan) from the Library tab -> Required files",
       "ctx": ""
     },
     {
@@ -1712,7 +1762,7 @@
     },
     {
       "ko": "메인 서버는 재시작 시 반영됩니다",
-      "en": "The main server picks this up when it restarts",
+      "en": "Takes effect on the main server after a restart",
       "ctx": ""
     },
     {
@@ -2411,6 +2461,16 @@
       "ctx": ""
     },
     {
+      "ko": "아카이브 링크를 해석할 수 없습니다: {0}",
+      "en": "Couldn't resolve an archive link: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "아카이브에 비정상 경로가 있습니다: {0}",
+      "en": "Archive contains an invalid path: {0}",
+      "ctx": ""
+    },
+    {
       "ko": "안전하지 않은 zip 경로: {0}",
       "en": "Unsafe zip path: {0}",
       "ctx": ""
@@ -2882,7 +2942,7 @@
     },
     {
       "ko": "적용 준비 중 오류",
-      "en": "Error while preparing to apply",
+      "en": "Error while preparing the update",
       "ctx": ""
     },
     {

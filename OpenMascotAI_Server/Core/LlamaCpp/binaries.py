@@ -28,6 +28,7 @@ from typing import Dict, Optional
 
 from Core.LlamaCpp import backends, releases
 from Core.LlamaCpp.backends import Backend
+from Core.runtime.ui_text import ui_text
 
 logger = logging.getLogger("system.llamacpp")
 
@@ -37,9 +38,9 @@ _EXE_NAMES = {"Windows": "llama-server.exe", "Linux": "llama-server"}
 
 def _require_supported(backend: Backend, system: str) -> None:
     if system not in _EXE_NAMES:
-        raise RuntimeError(f"지원하지 않는 OS: {system} (Windows/Linux만 지원합니다)")
+        raise RuntimeError(ui_text("지원하지 않는 OS: {0} (Windows/Linux만 지원합니다)", system))
     if not backend.supported(system):
-        raise RuntimeError(f"{system}에는 {backend.label} 프리빌드가 없습니다")
+        raise RuntimeError(ui_text("{0}에는 {1} 프리빌드가 없습니다", system, backend.label))
 
 
 def archive_name(build: str, system: str, backend: Backend = backends.VULKAN) -> str:
@@ -189,7 +190,7 @@ def archive_readable(path: str) -> bool:
         return False
 
 
-def _remove_quietly(path: str, action: str = "구버전 정리") -> None:
+def _remove_quietly(path: str, action: str = "구버전 정리") -> None:   # loc-ignore — 로그 문구
     try:
         if os.path.isdir(path):
             shutil.rmtree(path)
@@ -227,9 +228,10 @@ def install_from_archive(base_dir: str, archive_path: str,
 
     m = backend.archive_res[system].match(os.path.basename(archive_path))
     if not m:
-        raise RuntimeError(
-            f"llama.cpp 아카이브 파일명 형식이 아닙니다: {os.path.basename(archive_path)}\n"
-            f"(예: {backend.archive_name('b10245', system)} — b10245는 예시 빌드)")
+        raise RuntimeError(ui_text(
+            "llama.cpp 아카이브 파일명 형식이 아닙니다: {0}\n"
+            "(예: {1} — b10245는 예시 빌드)",
+            os.path.basename(archive_path), backend.archive_name('b10245', system)))
     build = m.group(1)
 
     bin_dir = os.path.join(base_dir, "bin", backend.bin_dir_name(build, system))
@@ -239,9 +241,9 @@ def install_from_archive(base_dir: str, archive_path: str,
         # 실제로 해제해야 할 때만 동반 아카이브를 요구한다 — 이미 완전한 설치본이면
         # cudart 없이 다시 불려도 아래 정리 경로로 그대로 통과해야 한다(멱등).
         if backend.companion_re is not None and not companion_path:
-            raise FileNotFoundError(
-                f"{backend.label} 런타임 아카이브(cudart)가 없습니다 — "
-                f"라이브러리 탭 → 필수 파일에서 llama.cpp ({backend.label})를 다시 다운로드하세요.")
+            raise FileNotFoundError(ui_text(
+                "{0} 런타임 아카이브(cudart)가 없습니다 — "
+                "라이브러리 탭 → 필수 파일에서 llama.cpp ({0})를 다시 다운로드하세요.", backend.label))
         if companion_path:
             _require_archive(companion_path)
 
@@ -265,32 +267,32 @@ def install_from_archive(base_dir: str, archive_path: str,
             # 손상 아카이브 — 재다운로드를 안내한다. 두 아카이브 모두 남긴다.
             # (경로탈출 RuntimeError는 이 튜플에 없으므로 그대로 전파된다.)
             if failing["path"] == companion_path:
-                raise RuntimeError(
-                    f"{backend.label} 런타임 아카이브(cudart)가 손상된 것 같습니다: "
-                    f"{companion_path}\n"
-                    f"이 파일을 지우고 라이브러리 탭에서 llama.cpp ({backend.label})를 "
-                    f"다시 다운로드하세요. ({e})"
+                raise RuntimeError(ui_text(
+                    "{0} 런타임 아카이브(cudart)가 손상된 것 같습니다: {1}\n"
+                    "이 파일을 지우고 라이브러리 탭에서 llama.cpp ({0})를 다시 다운로드하세요. ({2})",
+                    backend.label, companion_path, e)
                 ) from e
-            raise RuntimeError(
-                f"llama.cpp 아카이브({build}, {backend.label})가 손상된 것 같습니다: {archive_path}\n"
-                f"필수 파일 탭에서 다시 다운로드하세요. ({e})"
+            raise RuntimeError(ui_text(
+                "llama.cpp 아카이브({0}, {1})가 손상된 것 같습니다: {2}\n"
+                "필수 파일 탭에서 다시 다운로드하세요. ({3})",
+                build, backend.label, archive_path, e)
             ) from e
 
         if not os.path.isfile(exe):
             # 열리긴 했지만 llama-server가 없는 아카이브 — 여기서 멈춰야
             # 아래 삭제·정리가 정상 구버전을 건드리지 않는다.
-            raise RuntimeError(
-                f"llama.cpp 아카이브({build})에 llama-server가 없습니다: {archive_path}\n"
-                f"필수 파일 탭에서 다시 다운로드하세요.")
+            raise RuntimeError(ui_text(
+                "llama.cpp 아카이브({0})에 llama-server가 없습니다: {1}\n"
+                "필수 파일 탭에서 다시 다운로드하세요.", build, archive_path))
         if not _companion_marker_present(bin_dir, backend):
-            raise RuntimeError(
-                f"{backend.label} 런타임 DLL({backend.companion_marker_glob})이 없습니다: "
-                f"{companion_path}\n"
-                f"라이브러리 탭에서 llama.cpp ({backend.label})를 다시 다운로드하세요.")
+            raise RuntimeError(ui_text(
+                "{0} 런타임 DLL({1})이 없습니다: {2}\n"
+                "라이브러리 탭에서 llama.cpp ({0})를 다시 다운로드하세요.",
+                backend.label, backend.companion_marker_glob, companion_path))
 
     # 검증 통과 — 본체 아카이브는 더 필요 없다 (설치 판정·기동 모두 해제본 기준).
     # cudart는 다음 빌드 설치에 다시 쓰이므로 남긴다.
-    _remove_quietly(archive_path, action="원본 아카이브 정리")
+    _remove_quietly(archive_path, action="원본 아카이브 정리")   # loc-ignore — 로그 문구
 
     # 구버전 정리는 이 빌드가 실제 최고 빌드일 때만 — 호출자가 실수로 구버전
     # 아카이브를 넘겨도 더 새 설치본을 지우지 않는다.
@@ -319,13 +321,13 @@ def resolve_server_binary(base_dir: str, system: Optional[str] = None, *,
 
     installed = find_installed(base_dir, system, backend)
     if installed is None:
-        raise FileNotFoundError(
-            f"llama.cpp {backend.label} 프리빌드가 없습니다: {base_dir}\n"
-            f"라이브러리 탭 → 필수 파일에서 llama.cpp ({backend.label})을 다운로드하거나, "
-            f"https://github.com/ggml-org/llama.cpp/releases 의 "
-            f"{backend.archive_name('b10245', system)} 형식(b10245는 예시 빌드) 아카이브를 "
-            f"Lib/LlamaCpp/ 에 두세요."
-        )
+        # ui_text — 기동 결정 사유(backend_select)를 거쳐 웹 화면(컨셉 생성 등)에 번역돼 보인다
+        raise FileNotFoundError(ui_text(
+            "llama.cpp {0} 프리빌드가 없습니다: {1}\n"
+            "라이브러리 탭 → 필수 파일에서 llama.cpp ({0})을 다운로드하거나, "
+            "https://github.com/ggml-org/llama.cpp/releases 의 "
+            "{2} 형식(b10245는 예시 빌드) 아카이브를 Lib/LlamaCpp/ 에 두세요.",
+            backend.label, base_dir, backend.archive_name('b10245', system)))
 
     bin_dir = os.path.join(base_dir, "bin", backend.bin_dir_name(installed.build, system))
     exe = os.path.join(bin_dir, _EXE_NAMES[system])
@@ -340,7 +342,7 @@ def resolve_server_binary(base_dir: str, system: Optional[str] = None, *,
 
     # 해제본이 정본이므로 같은 빌드의 잔존 아카이브(이전 삭제 실패분)도 회수한다
     if installed.archive_path:
-        _remove_quietly(installed.archive_path, action="원본 아카이브 정리")
+        _remove_quietly(installed.archive_path, action="원본 아카이브 정리")   # loc-ignore — 로그 문구
 
     # 해제 여부와 무관하게 매번 정리 — 이전에 잠김으로 건너뛴 잔재도 여기서 재시도된다.
     # 위에서 완전한 해제본을 확인한 뒤에만 도달하므로, 구버전은 항상 유효한 신버전이
@@ -353,10 +355,10 @@ def resolve_server_binary(base_dir: str, system: Optional[str] = None, *,
 
 def _require_archive(archive: str) -> None:
     if not archive or not os.path.isfile(archive):
-        raise FileNotFoundError(
-            f"llama.cpp 프리빌드 아카이브가 없습니다: {archive or '(미발견)'}\n"
-            f"라이브러리 탭 → 필수 파일에서 다시 다운로드하세요."
-        )
+        raise FileNotFoundError(ui_text(
+            "llama.cpp 프리빌드 아카이브가 없습니다: {0}\n"
+            "라이브러리 탭 → 필수 파일에서 다시 다운로드하세요.",
+            archive or ui_text("(미발견)")))
 
 
 def _atomic_extract(bin_dir: str, extract_fn) -> None:
@@ -401,7 +403,7 @@ def _extract_tar_stripped(archive: str, dest: str) -> None:
                 continue  # 최상위 폴더 엔트리 자체는 건너뛴다
             rel_name = parts[1]
             if ".." in rel_name.split("/"):
-                raise RuntimeError(f"아카이브에 비정상 경로가 있습니다: {member.name}")
+                raise RuntimeError(ui_text("아카이브에 비정상 경로가 있습니다: {0}", member.name))
             target = os.path.join(dest, *rel_name.split("/"))
             if member.isdir():
                 os.makedirs(target, exist_ok=True)
@@ -410,7 +412,7 @@ def _extract_tar_stripped(archive: str, dest: str) -> None:
             try:
                 src = tf.extractfile(member)
             except KeyError as exc:
-                raise RuntimeError(f"아카이브 링크를 해석할 수 없습니다: {member.name}") from exc
+                raise RuntimeError(ui_text("아카이브 링크를 해석할 수 없습니다: {0}", member.name)) from exc
             if src is None:
                 continue  # fifo/디바이스 등 실질 데이터가 없는 멤버는 건너뛴다
             with src, open(target, "wb") as out:

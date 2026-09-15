@@ -80,10 +80,14 @@ def ui_join(sep: str, items) -> UiText:
 
 
 def exc_text(e: BaseException) -> str:
-    """예외 메시지 — ui_text로 만든 메시지면 템플릿을 보존한 UiText(str(e)는 평범한 str로 벗긴다)."""
-    if e.args and isinstance(e.args[0], UiText):
+    """예외 메시지 — ui_text로 만든 메시지면 템플릿을 보존한 UiText(str(e)는 평범한 str로 벗긴다).
+
+    UiText는 str(e)가 그 문장 그대로일 때만 돌려준다 — KeyError의 따옴표·인자 여러 개·__str__을 고친 예외 클래스처럼
+    str(e)가 다르게 꾸미면 그 형태(str(e))를 따른다."""
+    text = str(e)
+    if e.args and isinstance(e.args[0], UiText) and text == str.__str__(e.args[0]):
         return e.args[0]
-    return str(e) or type(e).__name__
+    return text or type(e).__name__
 
 
 def ui_fields(field: str, tpl: str, *args) -> dict:
