@@ -324,5 +324,23 @@ namespace OpenMascotAI.Settings.Tests
             Assert.AreEqual("v1.2.6", back.update.skippedVersion);
             Assert.AreEqual("file:///C:/t/latest.json", back.update.feedUrlOverride);
         }
+
+        [Test]
+        public void UiLanguage_DefaultsEmpty_NormalizeFillsNull()
+        {
+            var s = new AppSettings();
+            Assert.AreEqual("", s.misc.uiLanguage);
+            s.misc.uiLanguage = null;
+            s.Normalize();
+            Assert.AreEqual("", s.misc.uiLanguage);
+        }
+
+        [Test]
+        public void UiLanguage_OldFileWithoutField_ReadsEmpty()
+        {
+            var s = JsonUtility.FromJson<AppSettings>("{\"version\":4,\"misc\":{\"emotion\":true}}");
+            Assert.AreEqual("", s.misc.uiLanguage);
+            Assert.IsTrue(s.misc.emotion);
+        }
     }
 }

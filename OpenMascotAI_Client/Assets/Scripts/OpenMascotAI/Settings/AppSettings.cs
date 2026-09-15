@@ -142,6 +142,9 @@ namespace OpenMascotAI.Settings
         /// <summary>윈도우 시작 시 자동 실행(HKCU Run) — 레지스트리 반영은 StartupRegistrar.Sync
         /// (커밋 부수효과·부팅 갱신). 설정창 기타 탭 토글이 Draft를 편집한다.</summary>
         public bool launchOnStartup = false;
+        /// <summary>UI 언어 "ko"·"en" — ""는 첫 실행(OS 언어로 정해 저장, LocBootstrap.Sync). 설정창 기타 탭 드롭다운이
+        /// Draft를 편집하고, 확인 시 바뀌었으면 소프트 리부트한다(스펙 2026-09-15 ui-i18n §4-3·§4-4).</summary>
+        public string uiLanguage = "";
     }
 
     [Serializable]
@@ -388,6 +391,7 @@ namespace OpenMascotAI.Settings
             desktop.minSendInterval = Clamp01OrDefault(desktop.minSendInterval, 9f / 59f);
             desktop.speakLevel = SpeakLevelModel.Clamp(desktop.speakLevel);
             misc.alertNotification = Mathf.Clamp(misc.alertNotification, 0, 2);
+            if (misc.uiLanguage == null) misc.uiLanguage = "";
             if (characters == null) characters = new CharactersSettings();
             if (string.IsNullOrEmpty(characters.currentId)) characters.currentId = CharactersSettings.DefaultId;
             foreach (var st in characters.states)
