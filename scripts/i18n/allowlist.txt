@@ -98,11 +98,6 @@ pending OpenMascotAI_Server/Core/manager/update/feed.py
 pending OpenMascotAI_Server/Core/manager/update/manifest.py
 pending OpenMascotAI_Server/Core/manager/update/service.py
 pending OpenMascotAI_Server/Core/runtime/essential_check.py
-pending OpenMascotAI_Server/Ui/web/css/style.css
-pending OpenMascotAI_Server/Ui/web/index.html
-pending OpenMascotAI_Server/Ui/web/js/filepicker.js
-pending OpenMascotAI_Server/Ui/web/js/gpu_util.js
-pending OpenMascotAI_Server/Ui/web/js/main.js
 pending OpenMascotAI_Server/Ui/web/js/tabs/asr.js
 pending OpenMascotAI_Server/Ui/web/js/tabs/character.js
 pending OpenMascotAI_Server/Ui/web/js/tabs/library.js

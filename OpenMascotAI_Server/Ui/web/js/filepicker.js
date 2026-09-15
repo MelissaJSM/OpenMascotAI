@@ -7,6 +7,7 @@
 // 않고 textContent로만 넣는다 — 파일명에 태그 문자가 있어도 스크립트가 되지 않는다.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "./api.js";
+import { t } from "./i18n.js";
 
 export function pickFile(opt = {}) { return openPicker({ mode: "file", ...opt }); }
 export function pickDir(opt = {}) { return openPicker({ mode: "dir", ...opt }); }
@@ -19,14 +20,14 @@ function openPicker({ mode, exts = [], start = "" }) {
       <div class="modal-backdrop"><div class="modal">
         <div class="row">
           <input type="text" id="fp-path" class="grow" readonly>
-          <button id="fp-up">위로</button>
+          <button id="fp-up">${t("위로")}</button>
         </div>
         <select id="fp-roots"></select>
         <ul id="fp-list" class="fp-list"></ul>
         <div class="row">
           <span class="spacer"></span>
-          <button id="fp-ok" class="accent" ${mode === "file" ? "disabled" : ""}>선택</button>
-          <button id="fp-cancel">취소</button>
+          <button id="fp-ok" class="accent" ${mode === "file" ? "disabled" : ""}>${t("선택")}</button>
+          <button id="fp-cancel">${t("취소")}</button>
         </div>
       </div></div>`;
 
@@ -52,7 +53,7 @@ function openPicker({ mode, exts = [], start = "" }) {
       } catch (err) {
         if (closed) return;
         // 접근 불가 폴더 등 — 현재 위치를 유지한 채 사유만 알린다
-        showMessage(`불러올 수 없습니다: ${err.message}`);
+        showMessage(t("불러올 수 없습니다: {0}", err.message));
         // 시작 폴더(start)가 지워졌거나 접근 불가라 한 번도 어디에도 못 들어갔다면
         // 루트 목록으로 폴백한다 — 그러지 않으면 탐색이 아예 불가능한 빈 모달이 남는다.
         if (dir && !cur) load("");
@@ -63,7 +64,7 @@ function openPicker({ mode, exts = [], start = "" }) {
       fillRoots(out.roots || [], dir ? out.path : "");
       if (!dir) {                              // 최초 진입: 첫 루트로 들어간다
         if (out.roots && out.roots.length) load(out.roots[0]);
-        else showMessage("탐색할 수 있는 드라이브가 없습니다");
+        else showMessage(t("탐색할 수 있는 드라이브가 없습니다"));
         return;
       }
 

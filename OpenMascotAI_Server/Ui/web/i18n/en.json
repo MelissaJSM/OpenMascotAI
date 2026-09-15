@@ -1,3 +1,374 @@
 {
-  "entries": []
+  "entries": [
+    {
+      "ko": " (미적용)",
+      "en": " (pending)",
+      "ctx": ""
+    },
+    {
+      "ko": "--% (사용량 미지원 / {0}MB)",
+      "en": "--% (usage unavailable / {0}MB)",
+      "ctx": ""
+    },
+    {
+      "ko": "AI 모델",
+      "en": "AI models",
+      "ctx": ""
+    },
+    {
+      "ko": "API 모드는 그래픽카드 메모리가 부족할 때 외부 LLM 서비스(OpenAI·Gemini 등)를 쓰는 모드입니다.",
+      "en": "API mode uses an external LLM service (OpenAI, Gemini, etc.) when your graphics card is short on memory.",
+      "ctx": ""
+    },
+    {
+      "ko": "LLM 탭에서 모델 ID를 먼저 골라야 합니다(없으면 저장이 거부됩니다).",
+      "en": "Pick a model ID in the LLM tab first (saving is rejected without one).",
+      "ctx": ""
+    },
+    {
+      "ko": "Language / 언어",
+      "en": "Language / 언어",
+      "ctx": ""
+    },
+    {
+      "ko": "Live2D / VRM 데스크톱 컴패니언",
+      "en": "Local backend for the Live2D / VRM desktop companion",
+      "ctx": ""
+    },
+    {
+      "ko": "OpenMascotAI — 관리 패널",
+      "en": "OpenMascotAI - Control Panel",
+      "ctx": ""
+    },
+    {
+      "ko": "SQLite(파이썬 표준 라이브러리) — 대화 로그·설정 저장",
+      "en": "SQLite (Python standard library) - chat log and settings storage",
+      "ctx": ""
+    },
+    {
+      "ko": "TTS/필터/RAG",
+      "en": "TTS/Filter/RAG",
+      "ctx": ""
+    },
+    {
+      "ko": "TTS·감정분석·음성인식은 계속 이 PC에서 돌아갑니다.",
+      "en": "TTS, emotion analysis and speech recognition keep running on this PC.",
+      "ctx": ""
+    },
+    {
+      "ko": "· 프로젝트에 사용된 외부 라이브러리 / 모델은 다음과 같습니다.",
+      "en": "· This project uses the following external libraries / models.",
+      "ctx": ""
+    },
+    {
+      "ko": "— DuckDuckGo 웹 검색(RAG) (MIT)",
+      "en": "- DuckDuckGo web search (RAG) (MIT)",
+      "ctx": ""
+    },
+    {
+      "ko": "— KoELECTRA·GPT-SoVITS 추론 (WebGPU/CPU, 전 GPU 벤더, MIT)",
+      "en": "- KoELECTRA and GPT-SoVITS inference (WebGPU/CPU, all GPU vendors, MIT)",
+      "ctx": ""
+    },
+    {
+      "ko": "— LLM·ASR 추론 (프리빌드 Vulkan llama-server, 최신 릴리스 자동 관리, MIT)",
+      "en": "- LLM and ASR inference (prebuilt Vulkan llama-server, latest release managed automatically, MIT)",
+      "ctx": ""
+    },
+    {
+      "ko": "— LoRA 파인튜닝 · QAT GGUF 배포본 (Apache-2.0)",
+      "en": "- LoRA fine-tuning · QAT GGUF builds (Apache-2.0)",
+      "ctx": ""
+    },
+    {
+      "ko": "— REST / WebSocket 서버 (MIT · BSD-3)",
+      "en": "- REST / WebSocket server (MIT · BSD-3)",
+      "ctx": ""
+    },
+    {
+      "ko": "— TTS 오디오 변환 (Windows 동봉, LGPL/GPL)",
+      "en": "- TTS audio conversion (bundled on Windows, LGPL/GPL)",
+      "ctx": ""
+    },
+    {
+      "ko": "— 감정 분석 (7분류, ONNX)",
+      "en": "- Emotion analysis (7 classes, ONNX)",
+      "ctx": ""
+    },
+    {
+      "ko": "— 감정별 음성합성 TTS (ONNX 포팅본, MIT)",
+      "en": "- Per-emotion speech synthesis TTS (ONNX port, MIT)",
+      "ctx": ""
+    },
+    {
+      "ko": "— 대화·관찰·요약 LLM (QAT GGUF, Gemma 이용약관)",
+      "en": "- LLM for chat, observation and summaries (QAT GGUF, Gemma Terms of Use)",
+      "ctx": ""
+    },
+    {
+      "ko": "— 루시아 페르소나 파인튜닝 LoRA (런타임 로드)",
+      "en": "- Lucia persona fine-tuning LoRA (loaded at runtime)",
+      "ctx": ""
+    },
+    {
+      "ko": "— 웹 검색 필요 여부 분류 (ONNX)",
+      "en": "- Classifies whether a web search is needed (ONNX)",
+      "ctx": ""
+    },
+    {
+      "ko": "— 위 두 분류기의 베이스 모델 (Apache-2.0)",
+      "en": "- Base model of the two classifiers above (Apache-2.0)",
+      "ctx": ""
+    },
+    {
+      "ko": "— 음성인식 (GGUF by ggml-org, Apache-2.0)",
+      "en": "- Speech recognition (GGUF by ggml-org, Apache-2.0)",
+      "ctx": ""
+    },
+    {
+      "ko": "— 이 관리 UI의 네이티브 창 (BSD-3)",
+      "en": "- Native window for this Control Panel (BSD-3)",
+      "ctx": ""
+    },
+    {
+      "ko": "— 토크나이저 · 모델 다운로드 (Apache-2.0)",
+      "en": "- Tokenizers · model downloads (Apache-2.0)",
+      "ctx": ""
+    },
+    {
+      "ko": "— 프로세스/이미지/HTTP/GPU 유틸",
+      "en": "- Process/image/HTTP/GPU utilities",
+      "ctx": ""
+    },
+    {
+      "ko": "개발: 멜리사J (MelissaJSM)",
+      "en": "Developer: MelissaJ (MelissaJSM)",
+      "ctx": ""
+    },
+    {
+      "ko": "계속할까요?",
+      "en": "Continue?",
+      "ctx": ""
+    },
+    {
+      "ko": "기억",
+      "en": "Memory",
+      "ctx": ""
+    },
+    {
+      "ko": "다음 서버 시작부터 적용됩니다.",
+      "en": "It takes effect the next time the server starts.",
+      "ctx": ""
+    },
+    {
+      "ko": "라이브러리",
+      "en": "Library",
+      "ctx": ""
+    },
+    {
+      "ko": "로컬 모드로 돌아갑니다. 이전에 저장한 모델·GPU·LoRA 설정이 그대로 쓰입니다.",
+      "en": "Switching back to local mode. Your previously saved model, GPU and LoRA settings will be used as they are.",
+      "ctx": ""
+    },
+    {
+      "ko": "리얼톡(화면 관찰)이 켜져 있으면 이미지 비용이 계속 발생합니다. 클라이언트의 리얼톡 설정을 확인하세요.",
+      "en": "While RealTalk (screen observation) is on, image costs keep adding up. Check the RealTalk settings in the client.",
+      "ctx": ""
+    },
+    {
+      "ko": "모니터링",
+      "en": "Monitoring",
+      "ctx": ""
+    },
+    {
+      "ko": "미적용 변경이 함께 저장됩니다.",
+      "en": "Pending changes will be saved as well.",
+      "ctx": ""
+    },
+    {
+      "ko": "변경 있음",
+      "en": "Pending changes",
+      "ctx": ""
+    },
+    {
+      "ko": "변경 있음 (재시작)",
+      "en": "Pending changes (restart)",
+      "ctx": ""
+    },
+    {
+      "ko": "불러올 수 없습니다: {0}",
+      "en": "Couldn't load: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "상업적 허용, 대신 반드시 출처 표기 / 개발자를 위변조하여 표기 금지",
+      "en": "Commercial use allowed, but attribution is required / Do not misrepresent the developer",
+      "ctx": ""
+    },
+    {
+      "ko": "새 버전",
+      "en": "New version",
+      "ctx": ""
+    },
+    {
+      "ko": "서버 / 유틸리티",
+      "en": "Server / utilities",
+      "ctx": ""
+    },
+    {
+      "ko": "선택",
+      "en": "Select",
+      "ctx": ""
+    },
+    {
+      "ko": "설정 경고: {0}",
+      "en": "Settings warning: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "설정 저장 실패: {0}",
+      "en": "Failed to save settings: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "설정 저장됨 — 다음 서버 시작 시 반영됩니다",
+      "en": "Settings saved - they take effect the next time the server starts",
+      "ctx": ""
+    },
+    {
+      "ko": "설정 저장됨 — 메인 서버를 재시작합니다",
+      "en": "Settings saved - restarting the main server",
+      "ctx": ""
+    },
+    {
+      "ko": "설정 저장됨 — 메인 서버를 재시작합니다 (API 모드는 모델 로딩이 없어 빠릅니다)",
+      "en": "Settings saved - restarting the main server (quick in API mode, no model loading)",
+      "ctx": ""
+    },
+    {
+      "ko": "설정 적용",
+      "en": "Apply settings",
+      "ctx": ""
+    },
+    {
+      "ko": "설정을 저장하고 메인 서버를 재시작합니다.",
+      "en": "This saves your settings and restarts the main server.",
+      "ctx": ""
+    },
+    {
+      "ko": "언어를 저장하지 못했습니다: {0}",
+      "en": "Couldn't save the language: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "업데이트",
+      "en": "Update",
+      "ctx": ""
+    },
+    {
+      "ko": "업데이트 탭",
+      "en": "Update tab",
+      "ctx": ""
+    },
+    {
+      "ko": "위로",
+      "en": "Up",
+      "ctx": ""
+    },
+    {
+      "ko": "음성인식",
+      "en": "Speech recognition",
+      "ctx": ""
+    },
+    {
+      "ko": "의 로컬 백엔드 — LLM 대화 · 음성인식(ASR) · 음성합성(TTS) · 감정 분석 · 화면 관찰 · 웹 검색(RAG)을 모두 로컬 GPU(Vulkan)에서 처리합니다.",
+      "en": ". Runs LLM chat, speech recognition (ASR), speech synthesis (TTS), emotion analysis, screen observation and web search (RAG) entirely on the local GPU (Vulkan).",
+      "ctx": ""
+    },
+    {
+      "ko": "이 외에 다양한 프로젝트를 참고하였습니다.",
+      "en": "Many other projects were also referenced.",
+      "ctx": ""
+    },
+    {
+      "ko": "이번 세션 동안 숨김",
+      "en": "Hide for this session",
+      "ctx": ""
+    },
+    {
+      "ko": "재시작 중…",
+      "en": "Restarting...",
+      "ctx": ""
+    },
+    {
+      "ko": "저장 중…",
+      "en": "Saving...",
+      "ctx": ""
+    },
+    {
+      "ko": "적용하지 않은 설정 변경이 사라집니다. 언어를 바꿀까요?",
+      "en": "Pending settings changes will be lost. Change the language?",
+      "ctx": ""
+    },
+    {
+      "ko": "전환하면 서버가 재시작됩니다.",
+      "en": "Switching restarts the server.",
+      "ctx": ""
+    },
+    {
+      "ko": "종료되었습니다. 이 창은 닫아도 됩니다.",
+      "en": "The program has exited. You can close this window.",
+      "ctx": ""
+    },
+    {
+      "ko": "진행 중인 대화·음성은 끊기고, 모델을 다시 불러오는 데 수십 초가 걸립니다.",
+      "en": "Ongoing chat and audio will be cut off, and reloading the model takes tens of seconds.",
+      "ctx": ""
+    },
+    {
+      "ko": "진행 중인 대화·음성은 끊깁니다. API 모드는 모델 로딩이 없어 수 초면 끝납니다.",
+      "en": "Ongoing chat and audio will be cut off. API mode has no model loading, so it only takes a few seconds.",
+      "ctx": ""
+    },
+    {
+      "ko": "추론 엔진 / 런타임",
+      "en": "Inference engines / runtimes",
+      "ctx": ""
+    },
+    {
+      "ko": "취소",
+      "en": "Cancel",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터",
+      "en": "Character",
+      "ctx": ""
+    },
+    {
+      "ko": "탐색할 수 있는 드라이브가 없습니다",
+      "en": "No drives available to browse",
+      "ctx": ""
+    },
+    {
+      "ko": "프로그램 종료",
+      "en": "Quit",
+      "ctx": ""
+    },
+    {
+      "ko": "한국어",
+      "en": "한국어",
+      "ctx": ""
+    },
+    {
+      "ko": "함께 쓰이는 외부 라이브러리·모델은 각자의 라이선스(MIT · Apache-2.0 · BSD · Gemma 이용약관 · LGPL 등)를 따릅니다.",
+      "en": "The external libraries and models used alongside it follow their own licenses (MIT · Apache-2.0 · BSD · Gemma Terms of Use · LGPL, etc.).",
+      "ctx": ""
+    },
+    {
+      "ko": "해당 프로젝트는 MIT 라이선스의 효과를 받습니다.",
+      "en": "This project is licensed under the MIT License.",
+      "ctx": ""
+    }
+  ]
 }

@@ -27,7 +27,7 @@ function collectAll() {
 document.querySelectorAll(".nav-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
     document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
-    document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
+    document.querySelectorAll(".tab").forEach((el) => el.classList.remove("active"));
     btn.classList.add("active");
     document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
     // 탭이 보이게 됐다 — 주기 조회를 하는 탭(모니터링 API 사용량 카드)이 타이머를 기다리지 않고 바로 새로고침한다
@@ -46,27 +46,28 @@ let savedMode = "local";    // WS status.provider_mode — 저장된 LLM 프로�
 
 // 실행 중 적용 확인창 — API 모드는 llama-server를 띄우지 않아 재시작이 수 초면 끝난다(스펙 2026-09-10 §7-1)
 function restartConfirmText() {
+  // 문장마다 t()를 따로 부르고 줄바꿈은 번역 밖에서 잇는다(키가 문장 단위로 남게)
   const slow = llm.providerMode() === "api"
-    ? "진행 중인 대화·음성은 끊깁니다. API 모드는 모델 로딩이 없어 수 초면 끝납니다.\n"
-    : "진행 중인 대화·음성은 끊기고, 모델을 다시 불러오는 데 수십 초가 걸립니다.\n";
-  return "설정을 저장하고 메인 서버를 재시작합니다.\n" + slow + "계속할까요?";
+    ? t("진행 중인 대화·음성은 끊깁니다. API 모드는 모델 로딩이 없어 수 초면 끝납니다.")
+    : t("진행 중인 대화·음성은 끊기고, 모델을 다시 불러오는 데 수십 초가 걸립니다.");
+  return t("설정을 저장하고 메인 서버를 재시작합니다.") + "\n" + slow + "\n" + t("계속할까요?");
 }
 
 // 로컬↔API 전환 확인창(모니터링 토글) — 무엇이 바뀌고 무엇이 그대로인지·비용·재시작 여부를 한 번에
 function modeConfirmText(mode) {
   const base = mode === "api"
-    ? "API 모드는 그래픽카드 메모리가 부족할 때 외부 LLM 서비스(OpenAI·Gemini 등)를 쓰는 모드입니다.\n"
-      + "TTS·감정분석·음성인식은 계속 이 PC에서 돌아갑니다.\n"
-      + "LLM 탭에서 모델 ID를 먼저 골라야 합니다(없으면 저장이 거부됩니다).\n"
-    : "로컬 모드로 돌아갑니다. 이전에 저장한 모델·GPU·LoRA 설정이 그대로 쓰입니다.\n";
+    ? t("API 모드는 그래픽카드 메모리가 부족할 때 외부 LLM 서비스(OpenAI·Gemini 등)를 쓰는 모드입니다.") + "\n"
+      + t("TTS·감정분석·음성인식은 계속 이 PC에서 돌아갑니다.") + "\n"
+      + t("LLM 탭에서 모델 ID를 먼저 골라야 합니다(없으면 저장이 거부됩니다).") + "\n"
+    : t("로컬 모드로 돌아갑니다. 이전에 저장한 모델·GPU·LoRA 설정이 그대로 쓰입니다.") + "\n";
   // 관찰 발화 상한(observe_speak_max_per_hour)은 웹 UI에 노출되지 않아 여기서 켜짐 여부를 알 수 없다 —
   // API 전환 시에는 비용 경고를 항상 넣는다(스펙 §7-1).
   const cost = mode === "api"
-    ? "리얼톡(화면 관찰)이 켜져 있으면 이미지 비용이 계속 발생합니다. 클라이언트의 리얼톡 설정을 확인하세요.\n"
+    ? t("리얼톡(화면 관찰)이 켜져 있으면 이미지 비용이 계속 발생합니다. 클라이언트의 리얼톡 설정을 확인하세요.") + "\n"
     : "";
-  const dirtyNote = dirty.isDirty() ? "미적용 변경이 함께 저장됩니다.\n" : "";
-  const restart = running ? "전환하면 서버가 재시작됩니다." : "다음 서버 시작부터 적용됩니다.";
-  return `${base}${cost}${dirtyNote}${restart}\n계속할까요?`;
+  const dirtyNote = dirty.isDirty() ? t("미적용 변경이 함께 저장됩니다.") + "\n" : "";
+  const restart = running ? t("전환하면 서버가 재시작됩니다.") : t("다음 서버 시작부터 적용됩니다.");
+  return base + cost + dirtyNote + restart + "\n" + t("계속할까요?");
 }
 
 // 모니터링 탭 토글(tabs/monitoring.js)이 보내는 전환 요청 — 확인 → LLM 탭 화면 전환 → 평소의 적용 흐름
@@ -96,12 +97,12 @@ function updateApplyButton() {
   const btn = document.getElementById("apply-btn");
   if (!btn) return;            // 프로그램 종료로 body가 비워진 뒤 폴링·status가 와도 죽지 않게
   const isDirty = dirty.isDirty();
-  let label = "설정 적용";
+  let label = t("설정 적용");
   let sub = "";                // 둘째 줄(작게) — 사이드바 폭(180px)에 한 줄로는 안 들어간다
   let disabled = false;
-  if (applying) { label = "저장 중…"; disabled = true; }
-  else if (overall === "restarting") { label = "재시작 중…"; disabled = true; }
-  else if (isDirty) sub = running ? "변경 있음 (재시작)" : "변경 있음";
+  if (applying) { label = t("저장 중…"); disabled = true; }
+  else if (overall === "restarting") { label = t("재시작 중…"); disabled = true; }
+  else if (isDirty) sub = running ? t("변경 있음 (재시작)") : t("변경 있음");
   btn.textContent = label;
   if (sub) {
     const small = document.createElement("small");
@@ -128,7 +129,7 @@ async function applyConfig() {
     result = await api.put("/api/config", collectAll());
   } catch (err) {
     monitoring.appendLog({ channel: "system", css: "log-error",
-                           message: `설정 저장 실패: ${err.message}` });
+                           message: t("설정 저장 실패: {0}", err.message) });
     // 거부 사유(400 detail 포함)를 탭에도 넘긴다 — 어느 행이 막았는지 그 자리에서 보이게
     for (const mod of Object.values(tabs)) {
       if (mod.onSaved) mod.onSaved({ ok: false, warnings: [], error: err.message });
@@ -136,12 +137,14 @@ async function applyConfig() {
     return;
   }
   for (const w of (result && result.warnings) || []) {
-    monitoring.appendLog({ channel: "system", css: "log-warning", message: `설정 경고: ${w}` });
+    monitoring.appendLog({ channel: "system", css: "log-warning", message: t("설정 경고: {0}", t(w)) });
   }
   monitoring.appendLog({ channel: "system", css: "log-success",
                          message: (result && result.restarted)
-                           ? `설정 저장됨 — 메인 서버를 재시작합니다${llm.providerMode() === "api" ? " (API 모드는 모델 로딩이 없어 빠릅니다)" : ""}`
-                           : "설정 저장됨 — 다음 서버 시작 시 반영됩니다" });
+                           ? (llm.providerMode() === "api"
+                               ? t("설정 저장됨 — 메인 서버를 재시작합니다 (API 모드는 모델 로딩이 없어 빠릅니다)")
+                               : t("설정 저장됨 — 메인 서버를 재시작합니다"))
+                           : t("설정 저장됨 — 다음 서버 시작 시 반영됩니다") });
   for (const mod of Object.values(tabs)) {
     if (mod.onSaved) mod.onSaved(result);
   }
@@ -172,6 +175,7 @@ window.addEventListener("beforeunload", (e) => {
 
 // 언어 토글(스펙 2026-09-15 ui-i18n §5-5) — 저장 후 새로고침. 새로고침은 미적용 폼 변경을 버리므로 있으면 먼저 묻는다.
 document.getElementById("lang-btn").addEventListener("click", async () => {
+  if (applying) return;        // 설정 적용(PUT /api/config) 중에 새로고침하면 저장 결과 처리가 끊긴다
   const next = language() === "en" ? "ko" : "en";
   if (dirty.isDirty() && !confirm(t("적용하지 않은 설정 변경이 사라집니다. 언어를 바꿀까요?"))) return;
   try {
@@ -188,7 +192,7 @@ document.getElementById("lang-btn").addEventListener("click", async () => {
 document.getElementById("exit-btn").addEventListener("click", async () => {
   dirty.rebase();              // 종료를 택했으니 미적용 경고(beforeunload)는 더 내지 않는다
   try { await api.post("/api/shutdown"); } catch (_) {}
-  document.body.innerHTML = "<p style='margin:2rem'>종료되었습니다. 이 창은 닫아도 됩니다.</p>";
+  document.body.innerHTML = `<p style='margin:2rem'>${t("종료되었습니다. 이 창은 닫아도 됩니다.")}</p>`;
   window.close();   // pywebview에서는 무시될 수 있음 — watch_shutdown이 창을 닫는다
 });
 

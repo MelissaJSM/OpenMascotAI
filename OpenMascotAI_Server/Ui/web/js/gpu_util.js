@@ -5,6 +5,7 @@
 //   · gpu_used는 사용량 provider(PDH/NVML/sysfs)가 값을 못 주면 null로 온다
 //   · 원본 규칙은 Ui/gpu_panel.py update_gpu_usage(줄 128~161)
 // ──────────────────────────────────────────────────────────────────────────────
+import { t } from "./i18n.js";
 
 // 사용량 백분율(0~100). 값을 못 얻으면 null — 호출부가 '미지원'으로 표기한다.
 export function usagePercent(info) {
@@ -20,7 +21,7 @@ export function usageText(info) {
   if (!info) return "N/A";
   const total = info.gpu_total === undefined ? 1 : info.gpu_total;
   const pct = usagePercent(info);
-  if (pct === null) return `--% (사용량 미지원 / ${total}MB)`;
+  if (pct === null) return t("--% (사용량 미지원 / {0}MB)", total);
   return `${pct.toFixed(1)}% (${info.gpu_used}MB / ${total}MB)`;
 }
 

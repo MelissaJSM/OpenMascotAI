@@ -1,6 +1,7 @@
 import { api } from "../api.js";
 import { on } from "../ws.js";
 import { listSignature, usagePercent, usageText } from "../gpu_util.js";
+import { t } from "../i18n.js";
 
 // 상태 문자열 → CSS 클래스 (Ui/server_status_view.py color_map과 1:1)
 const ST_CLASS = {
@@ -295,6 +296,7 @@ function renderModeToggle() {
     const active = formMode === mode;
     btn.classList.toggle("active", active);
     btn.classList.toggle("pending", active && formMode !== savedMode);
+    btn.dataset.pendingLabel = t(" (미적용)");   // style.css .seg button.pending::after가 attr()로 읽는다
     btn.title = (active && formMode !== savedMode)
       ? "아직 저장되지 않은 선택입니다 — 설정 적용을 누르면 반영됩니다" : "";
   }
