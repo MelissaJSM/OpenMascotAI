@@ -35,23 +35,20 @@ def contains_account(text: str, account: str) -> bool:
     return account in text
 
 
-# 개인정보 대체값 — 캐릭터 탭의 사용자 이름·생년월일은 컨셉 본문·호칭에도 섞여 들어가므로
-# 입력란만 가려서는 안 되고 문자열 자체를 페이지 전역에서 바꿔야 한다.
-SAMPLE_NAME = {"ko": "홍길동", "en": "Alex"}
+# 생년월일 대체값. 사용자 이름은 **가리지 않는다** — 이 프로젝트의 사용자 이름은 공개 개발자명이라
+# 신상 노출이 아니고, 가리면 클라이언트 로그 스크린샷(캐릭터가 이름을 부른다)과 어긋난다.
+# 계정명·생년월일만 가린다(사용자 결정 2026-09-16).
 SAMPLE_BIRTH = "1990-01-01"
 
 
-def build_terms(lang: str, account: str, user_name: str, user_birth: str) -> list:
+def build_terms(lang: str, account: str, user_birth: str) -> list:
     """페이지 전역에서 바꿀 (원본, 대체) 쌍. 빈 값과 너무 짧은 값은 제외한다.
 
-    두 글자 미만인 이름까지 바꾸면 본문의 관계 없는 글자가 함께 망가진다.
     긴 문자열부터 바꿔야 짧은 문자열이 긴 문자열의 일부를 먼저 깨뜨리지 않는다.
     """
     terms = []
     if account:
         terms.append((account, replacement_for(lang)))
-    if user_name and len(user_name) >= 2:
-        terms.append((user_name, SAMPLE_NAME.get(lang, SAMPLE_NAME["ko"])))
     if user_birth and len(user_birth) >= 4:
         terms.append((user_birth, SAMPLE_BIRTH))
     terms.sort(key=lambda pair: len(pair[0]), reverse=True)
@@ -178,7 +175,7 @@ def shoot(base_url: str, lang: str, out_dir: str, account: str = DEFAULT_ACCOUNT
             page.click('button.nav-btn[data-tab="character"]')
             page.wait_for_timeout(700)
             user = page.evaluate(_READ_USER_JS)
-            terms = build_terms(lang, account, user.get("name", ""), user.get("birth", ""))
+            terms = build_terms(lang, account, user.get("birth", ""))
             print(f"[마스킹] 치환 항목 {len(terms)}개: {[src for src, _ in terms]}")
 
             for tab in TABS:
