@@ -29,3 +29,7 @@
 * [VRAM 맞추기](tuning/vram.md)
 * [저사양 구성](tuning/low-spec.md)
 * [리얼톡 설정](tuning/realtalk.md)
+
+## 문제 해결
+
+* [증상별 해결](troubleshooting.md)
