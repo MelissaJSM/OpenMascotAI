@@ -5,6 +5,10 @@ namespace OpenMascotAI.Layout
     /// <summary>위성 UI 배치 계산. 상태 없는 순수 함수 집합.</summary>
     public static class SatelliteLayoutSolver
     {
+        /// <summary>위성 사이 기본 간격(px, uiScale 적용 전). SatelliteLayoutEngine.Spacing의 초기값이자
+        /// 감정 카드 꼬리 높이(ThinkBalloonGeometry.TailHeight)의 근거 — 리터럴은 여기 하나뿐이다.</summary>
+        public const float DefaultSpacing = 8f;
+
         /// <summary>직전 방향을 뒤집으려면 반대쪽 공간이 이 배율 이상 넓어야 한다.</summary>
         public const float HysteresisRatio = 1.5f;
 

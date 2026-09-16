@@ -15,7 +15,8 @@ namespace OpenMascotAI.Layout
         public const float Padding = 12f;
         /// <summary>꼬리 밑변(카드 모서리에 닿는 변).</summary>
         public const float TailBase = 18f;
-        /// <summary>꼬리 높이 — SatelliteLayoutEngine.Spacing(8)과 같게 두어 끝이 캐릭터 바운즈에 닿는다.</summary>
+        /// <summary>꼬리 높이 — 위성 간격(SatelliteLayoutSolver.DefaultSpacing)과 같게 두어 끝이 캐릭터 바운즈에 닿는다.
+        /// 두 값이 어긋나면 ThinkBalloonGeometryTests가 깨진다.</summary>
         public const float TailHeight = 8f;
         /// <summary>카드·꼬리 공통 테두리 두께.</summary>
         public const float TailBorderWidth = 2f;

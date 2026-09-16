@@ -75,21 +75,33 @@ namespace OpenMascotAI.Layout.Tests
         [Test]
         public void TailFillShift_LeavesExactBorderWidthOnTheSlantedEdges()
         {
-            // 삼각형을 축 방향으로 s만큼 밀면 빗변에는 s × (밑변/2)/빗변길이 만큼만 남는다.
-            // 이 보정을 안 하면 꼬리 테두리가 카드 테두리보다 얇아 보인다.
+            // 유도식을 되풀이하지 않고 삼각형 꼭짓점에서 직접 잰다 — TailFillShift의 유도가 틀리면
+            // 여기서 깨져야 한다. 위를 향한 삼각형: 밑변 두 끝 (±base/2, 0), 꼭짓점 (0, height).
+            // 채움 삼각형은 축(-y) 방향으로 TailFillShift만큼 내려간 같은 삼각형이다.
             float half = ThinkBalloonGeometry.TailBase * 0.5f;
-            float hyp = Mathf.Sqrt(ThinkBalloonGeometry.TailHeight * ThinkBalloonGeometry.TailHeight + half * half);
-            float perpendicular = ThinkBalloonGeometry.TailFillShift * half / hyp;
-            Assert.AreEqual(ThinkBalloonGeometry.TailBorderWidth, perpendicular, 0.001f);
-            Assert.That(ThinkBalloonGeometry.TailFillShift, Is.GreaterThan(ThinkBalloonGeometry.TailBorderWidth));
+            float height = ThinkBalloonGeometry.TailHeight;
+            var baseLeft = new Vector2(-half, 0f);
+            var apex = new Vector2(0f, height);
+            var shift = new Vector2(0f, -ThinkBalloonGeometry.TailFillShift);
+
+            // 왼쪽 빗변(baseLeft→apex) 위의 두 점을 shift만큼 옮긴 직선까지의 수직 거리 =
+            // |외적(변 방향, 옮긴 점 - 변 위의 점)| / |변 방향|.
+            Vector2 edge = apex - baseLeft;
+            Vector2 toShifted = (baseLeft + shift) - baseLeft;
+            float perpendicular = Mathf.Abs(edge.x * toShifted.y - edge.y * toShifted.x) / edge.magnitude;
+
+            Assert.AreEqual(ThinkBalloonGeometry.TailBorderWidth, perpendicular, 0.001f,
+                "축 방향으로 민 거리가 빗변에 수직 테두리 두께를 남기지 않는다 — 꼬리 테두리가 카드보다 얇거나 두꺼워진다");
+            Assert.That(ThinkBalloonGeometry.TailFillShift, Is.GreaterThan(ThinkBalloonGeometry.TailBorderWidth),
+                "빗변이 기울어져 있으므로 축 방향 이동량은 테두리 두께보다 커야 한다");
         }
 
         [Test]
         public void TailHeight_MatchesSatelliteSpacing_SoTheTipReachesTheCharacter()
         {
-            // 카드와 캐릭터 사이 간격은 SatelliteLayoutEngine.Spacing(8). 꼬리가 그보다 길면
-            // 캐릭터를 파고들고, 짧으면 허공에 뜬다.
-            Assert.AreEqual(8f, ThinkBalloonGeometry.TailHeight, 0.001f);
+            // 카드와 캐릭터 사이 간격(SatelliteLayoutSolver.DefaultSpacing)보다 꼬리가 길면 캐릭터를
+            // 파고들고, 짧으면 허공에 뜬다. 어느 한쪽만 바꾸면 여기서 깨진다.
+            Assert.AreEqual(SatelliteLayoutSolver.DefaultSpacing, ThinkBalloonGeometry.TailHeight, 0.001f);
         }
     }
 }

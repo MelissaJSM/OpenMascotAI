@@ -21,7 +21,7 @@ namespace OpenMascotAI.GUI
         public RectTransform[] Icons;    // OptionPanel의 버튼들 (개별 배치)
 
         public CharacterScreenBoundsProvider BoundsProvider;
-        public float Spacing = 8f;
+        public float Spacing = SatelliteLayoutSolver.DefaultSpacing;
         public float EdgeMargin = 8f;
         /// <summary>캐릭터 스케일 factor에 연동되는 위성 UI 배율 (ScaleController가 갱신).</summary>
         public float UiScale = 1f;
