@@ -202,7 +202,7 @@ def main() -> int:
     import Core.runtime.server_config as server_config
     server_config.LLM.CHAT_WEB_TOOLS = True
 
-    import Core.ai.llm_handler as llm_handler
+    import Core.llm.handler as llm_handler
     status = llm_handler.check_llm_backend_status()
     if status.get("status") != "ok":
         print("llama-server가 응답하지 않습니다 — DB 설정대로 먼저 띄운 뒤 다시 실행하세요"

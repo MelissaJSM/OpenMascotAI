@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import pytest
 
 import Core.ai.jarvis_tools as jt
-import Core.ai.llm_prompts as llm_prompts
+import Core.llm.prompts as llm_prompts
 import Core.runtime.server_config as server_config
 import Core.server.handlers.chat as chat
 import Core.server.handlers.segment_stream as segment_stream
@@ -322,7 +322,7 @@ def test_prepare_failure_cleans_up_temp_images(env, monkeypatch):
 
 def test_prepare_tool_context_web_only_uses_the_real_builder(monkeypatch):
     """페이크 없이 — 시스템 프롬프트가 [웹 검색] 지시문으로 끝나고 도구·예산·LoRA가 web_only 값."""
-    import Core.ai.llm_prompts as llm_prompts
+    import Core.llm.prompts as llm_prompts
 
     monkeypatch.setattr(server_config.LLM, "CONTEXT", 8192)
     monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나", raising=False)

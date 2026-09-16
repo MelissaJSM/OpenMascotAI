@@ -13,9 +13,9 @@ from fastapi import WebSocket
 import Core.ai.memory as memory
 import Core.runtime.server_config as server_config
 from Core.emotion.analyzer import analyze_emotion
-from Core.ai.llm_handler import (generate_llm_response, stream_plain_response, InputTypeValue,
+from Core.llm.handler import (generate_llm_response, stream_plain_response, InputTypeValue,
                                  LLMCancelled, SLOT_MISC)
-from Core.ai.llm_prompts import _build_notification_messages
+from Core.llm.prompts import _build_notification_messages
 from Core.speech.tts_client import text_to_speech
 from Core.speech.audio_store import TEMP_IMAGE_PATH, store_wav
 from Core.server.handlers.common import cleanup_temp_images, record_log, send_bg_superseded

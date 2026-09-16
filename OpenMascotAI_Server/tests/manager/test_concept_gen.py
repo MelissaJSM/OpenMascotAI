@@ -279,7 +279,7 @@ def api_mode_cfg(monkeypatch):
 
 
 def test_generate_api_mode_runs_while_server_alive_without_llama(api_mode_cfg, monkeypatch):
-    from Core.ai.providers import oneshot
+    from Core.llm.providers import oneshot
     monkeypatch.setattr(concept_gen, "_spawn_llama",
                         lambda *a, **k: pytest.fail("API 모드는 llama-server를 띄우지 않는다"))
     seen = {}
@@ -308,7 +308,7 @@ def test_generate_api_mode_runs_while_server_alive_without_llama(api_mode_cfg, m
 def test_generate_api_mode_error_mapping(api_mode_cfg, monkeypatch):
     import requests
 
-    from Core.ai.providers import base, oneshot
+    from Core.llm.providers import base, oneshot
 
     def run(exc_or_text, match):
         monkeypatch.setattr(oneshot, "complete_once",
@@ -340,7 +340,7 @@ def test_generate_api_mode_requires_model_id(api_mode_cfg, monkeypatch):
 
 
 def test_generate_api_mode_publishes_error_stage_on_failure(api_mode_cfg, monkeypatch):
-    from Core.ai.providers import oneshot
+    from Core.llm.providers import oneshot
     monkeypatch.setattr(oneshot, "complete_once", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("x")))
     bus = _Bus()
     with pytest.raises(concept_gen.ConceptGenError):

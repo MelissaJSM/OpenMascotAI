@@ -5,7 +5,7 @@ import pytest
 
 import Core.runtime.server_config as server_config
 import Core.server.app as app_mod
-from Core.ai.providers import registry
+from Core.llm.providers import registry
 
 
 @pytest.fixture(autouse=True)

@@ -3,7 +3,7 @@
 `MelissaJ/ProjectLucia_Hera`(루시아)·`MelissaJ/SampleToHiyori`(히요리) 두 HF 데이터셋을
 2026-09-02 자율 웹 검색 스펙에 맞춰 고치고 다시 올리는 도구 모음이다.
 
-프롬프트 상수와 도구 정의는 서버 모듈(`Core.ai.llm_prompts.WEB_SEARCH_SYSTEM_ADDENDUM`,
+프롬프트 상수와 도구 정의는 서버 모듈(`Core.llm.prompts.WEB_SEARCH_SYSTEM_ADDENDUM`,
 `Core.ai.jarvis_tools.build_web_tools`)을 **import**해서 쓴다(복사본 드리프트 방지).
 그래서 반드시 **서버 루트(`OpenMascotAI_Server/`)에서** 다음 형태로 실행한다.
 

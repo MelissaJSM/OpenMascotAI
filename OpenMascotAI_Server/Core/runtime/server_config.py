@@ -16,7 +16,7 @@ import sqlite3
 # gpu_config는 별도 import가 없는 순수 함수 모듈이라 순환 import가 생기지 않는다.
 from Core.LlamaCpp import gpu_config as _gpu_config
 # 프리셋 목록은 providers/presets.py 표에서 파생(단일 출처). presets는 의존이 없어 순환이 생기지 않는다.
-from Core.ai.providers.presets import ORDER as API_PRESETS
+from Core.llm.providers.presets import ORDER as API_PRESETS
 
 # (deprecated) 구버전 설정 파일 경로 — 설정은 더 이상 config.json에서 읽지 않는다.
 # 기존 사용자 1회 이관 훅(관리 서버 기동 시, Core/manager/app.py)만 참조한다.

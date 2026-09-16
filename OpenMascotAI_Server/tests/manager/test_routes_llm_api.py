@@ -50,7 +50,7 @@ def test_config_put_ignores_api_key_fields(tmp_path, monkeypatch):
 def test_connection_test_success(tmp_path, monkeypatch):
     c = make_client(tmp_path, monkeypatch)
     secrets.set_api_key("openai", "k")
-    monkeypatch.setattr("Core.ai.providers.openai_compat.OpenAICompatProvider.list_models",
+    monkeypatch.setattr("Core.llm.providers.openai_compat.OpenAICompatProvider.list_models",
                         lambda self: ["gpt-a", "gpt-b"])
     r = c.post("/api/llm/test", json={"preset": "openai", "base_url": ""})
     assert r.json() == {"ok": True, "models": ["gpt-a", "gpt-b"], "error": None, "error_i18n": None}
@@ -75,7 +75,7 @@ def test_connection_test_unauthorized(tmp_path, monkeypatch):
     c = make_client(tmp_path, monkeypatch)
     secrets.set_api_key("openai", "bad")
     def boom(self): raise PermissionError("API 키 거부(HTTP 401)")
-    monkeypatch.setattr("Core.ai.providers.openai_compat.OpenAICompatProvider.list_models", boom)
+    monkeypatch.setattr("Core.llm.providers.openai_compat.OpenAICompatProvider.list_models", boom)
     r = c.post("/api/llm/test", json={"preset": "openai", "base_url": ""})
     assert r.json()["ok"] is False and "401" in r.json()["error"]
 

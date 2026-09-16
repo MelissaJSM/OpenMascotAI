@@ -1,6 +1,6 @@
 """리얼톡 관찰 호출 실측 도구(스펙 2026-09-08 §9-2).
 
-현재 화면을 잡거나 스크린샷 폴더를 받아, 실제 관찰 프롬프트·스키마(Core.ai.llm_prompts)로
+현재 화면을 잡거나 스크린샷 폴더를 받아, 실제 관찰 프롬프트·스키마(Core.llm.prompts)로
 llama-server를 직접 부르고(LoRA id 0 — 어댑터가 하나(id 0)인 현재 구성 기준), 서버 검증
 (Core.server.observe_timeline) 후 한 줄씩 출력한다.
 
@@ -30,7 +30,7 @@ import requests
 from PIL import Image
 
 import Core.runtime.server_config as server_config
-from Core.ai.llm_prompts import OBSERVE_JSON_SCHEMA, _build_observe_messages
+from Core.llm.prompts import OBSERVE_JSON_SCHEMA, _build_observe_messages
 from Core.server.observe_gate import FrameMeta
 from Core.server.observe_timeline import normalize_observation, verify_observation
 

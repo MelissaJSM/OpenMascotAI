@@ -27,8 +27,8 @@ sc.DB_PATH = repro_db
 from Core.db.sql import DatabaseManager  # noqa: E402
 import Core.ai.memory as memory  # noqa: E402
 import Core.ai.jarvis_tools as jarvis_tools  # noqa: E402
-import Core.ai.llm_prompts as llm_prompts  # noqa: E402
-import Core.ai.context_guard as guard  # noqa: E402
+import Core.llm.prompts as llm_prompts  # noqa: E402
+import Core.llm.context_guard as guard  # noqa: E402
 from transformers import AutoTokenizer  # noqa: E402
 
 tok = AutoTokenizer.from_pretrained("unsloth/Qwen3.8-27B")

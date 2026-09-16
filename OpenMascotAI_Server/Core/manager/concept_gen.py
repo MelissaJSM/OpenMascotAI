@@ -118,8 +118,8 @@ async def _run_generation_api(messages: list, bus) -> dict:
     "api" 발행 이후의 모든 이탈은 터미널 스테이지(done/error)를 남기고, error detail은 사용자 문구와 같다(로컬 경로와 동일)."""
     import requests
 
-    from Core.ai.providers import oneshot
-    from Core.ai.providers.base import LLMUnauthorized
+    from Core.llm.providers import oneshot
+    from Core.llm.providers.base import LLMUnauthorized
     _publish(bus, "api", f"{server_config.API.PRESET} · {server_config.API.MODEL}")
     try:
         text = await asyncio.wait_for(

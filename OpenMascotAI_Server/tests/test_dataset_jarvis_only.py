@@ -103,7 +103,7 @@ def test_manual_fixes_file_is_clean():
 def test_user_info_block_matches_server_prompt(monkeypatch):
     """학습 system에 넣는 인적 정보 블록은 서버 llm_prompts._user_info_block과 바이트 단위로 같아야 한다."""
     import Core.runtime.server_config as server_config
-    from Core.ai import llm_prompts
+    from Core.llm import prompts as llm_prompts
     monkeypatch.setattr(server_config.LLM, "LLM_USER_NAME", "지수")
     monkeypatch.setattr(server_config.LLM, "USER_GENDER", "", raising=False)
     monkeypatch.setattr(server_config.LLM, "USER_BIRTH", "", raising=False)

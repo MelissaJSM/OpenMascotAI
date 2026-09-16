@@ -161,7 +161,7 @@ class SupervisorHealthMixin:
         self._api_probe_tick += 1
         if (self._api_probe_tick - 1) % API_PROBE_EVERY_TICKS != 0:
             return
-        from Core.ai.providers import registry
+        from Core.llm.providers import registry
         try:
             status = await asyncio.to_thread(lambda: registry.active().health())
         except Exception as e:      # noqa: BLE001

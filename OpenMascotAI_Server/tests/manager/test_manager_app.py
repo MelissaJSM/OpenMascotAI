@@ -458,7 +458,7 @@ def test_rag_test_endpoint_success(tmp_path, monkeypatch):
     """RAG 테스트 라우트 — ddgs 검색 1회를 실제로 배선 (지연 import라 rag_search를 패치)."""
     with make_client(tmp_path, monkeypatch) as c:
         monkeypatch.setattr(
-            "Core.ai.rag_search.run_ddgs_search",
+            "Core.llm.rag_search.run_ddgs_search",
             lambda query, category, max_results: [
                 {"title": "테스트 결과", "url": "https://x", "content": "본문"}])
         body = c.post("/api/rag/test").json()
@@ -472,12 +472,12 @@ def test_rag_test_endpoint_failure_is_reported(tmp_path, monkeypatch):
     """검색 실패(예외·0건)도 500이 아니라 ok=False 리포트로."""
     with make_client(tmp_path, monkeypatch) as c:
         monkeypatch.setattr(
-            "Core.ai.rag_search.run_ddgs_search",
+            "Core.llm.rag_search.run_ddgs_search",
             lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("network down")))
         body = c.post("/api/rag/test").json()
         assert body["ok"] is False and "network down" in body["error"]
 
-        monkeypatch.setattr("Core.ai.rag_search.run_ddgs_search", lambda *a, **kw: [])
+        monkeypatch.setattr("Core.llm.rag_search.run_ddgs_search", lambda *a, **kw: [])
         body = c.post("/api/rag/test").json()
         assert body["ok"] is False and body["count"] == 0
 

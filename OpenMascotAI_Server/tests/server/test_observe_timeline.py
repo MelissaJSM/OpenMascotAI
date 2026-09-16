@@ -338,7 +338,7 @@ def test_store_is_lru_capped_at_50():
 
 
 def test_activity_ko_covers_all_activities():
-    from Core.ai.llm_prompts import OBSERVE_ACTIVITIES
+    from Core.llm.prompts import OBSERVE_ACTIVITIES
     assert set(ACTIVITY_KO) == set(OBSERVE_ACTIVITIES)
     assert ACTIVITY_KO["coding"] == "코딩" and ACTIVITY_KO["video"] == "영상 시청" and ACTIVITY_KO["idle"] == "자리 비움"
 

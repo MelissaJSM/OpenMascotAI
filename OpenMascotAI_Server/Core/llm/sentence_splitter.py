@@ -1,0 +1,70 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# Core/llm/sentence_splitter.py
+# LLM 토큰 스트림을 문장 단위로 자르는 증분 분리기 (순수 로직 — I/O 없음).
+# 채팅 스트리밍 파이프라인(스펙 2026-08-31 §3-1)용: 델타 조각을 feed()로 넣으면
+# 완성된 문장 목록을 돌려주고, 스트림이 끝나면 flush()로 잔여 버퍼를 회수한다.
+# ──────────────────────────────────────────────────────────────────────────────
+
+SENTENCE_ENDERS = ".!?…。！？"
+# 경계 부호 뒤에 붙어 문장에 함께 딸려가는 닫힘 문자(따옴표·괄호)
+TRAILING_CLOSERS = "\"'”’」』)]}"
+# 경계 앞 누적이 이보다 짧으면 문장으로 확정하지 않고 다음 경계까지 미룬다 ("네." 등)
+MIN_SENTENCE_CHARS = 5
+
+
+class SentenceSplitter:
+    """feed(델타)→[완성 문장...], flush()→잔여 문장 or None."""
+
+    def __init__(self):
+        self._buf = ""
+
+    def feed(self, piece: str) -> list:
+        self._buf += piece
+        out = []
+        while True:
+            cut = self._find_boundary()
+            if cut is None:
+                break
+            sent = self._buf[:cut].strip()
+            self._buf = self._buf[cut:]
+            if sent:
+                out.append(sent)
+        return out
+
+    def flush(self):
+        tail = self._buf.strip()
+        self._buf = ""
+        return tail or None
+
+    def _find_boundary(self):
+        """확정 가능한 첫 문장 경계(경계 문자열 다음 인덱스)를 찾는다.
+
+        - 경계 문자가 버퍼 마지막이면 보류한다 — 다음 델타에 연속 부호·닫힘 문자가
+          올 수 있다(None 반환, 다음 feed에서 재시도).
+        - 숫자.숫자(소수점)는 경계가 아니다.
+        - 경계 앞 누적(strip)이 MIN_SENTENCE_CHARS 미만이면 그 경계는 건너뛴다.
+        - 줄바꿈은 길이와 무관하게 항상 경계다.
+        """
+        i = 0
+        n = len(self._buf)
+        while i < n:
+            ch = self._buf[i]
+            if ch == "\n":
+                return i + 1
+            if ch in SENTENCE_ENDERS:
+                if (ch == "." and 0 < i < n - 1
+                        and self._buf[i - 1].isdigit() and self._buf[i + 1].isdigit()):
+                    i += 1
+                    continue
+                j = i + 1
+                while j < n and (self._buf[j] in SENTENCE_ENDERS
+                                 or self._buf[j] in TRAILING_CLOSERS):
+                    j += 1
+                if j >= n:
+                    return None     # 버퍼 끝에 걸림 — 다음 델타를 기다린다
+                if len(self._buf[:j].strip()) < MIN_SENTENCE_CHARS:
+                    i = j
+                    continue
+                return j
+            i += 1
+        return None

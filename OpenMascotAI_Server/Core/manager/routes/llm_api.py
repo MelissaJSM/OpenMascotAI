@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse
 
 import Core.runtime.server_config as server_config
-from Core.ai.providers import presets
+from Core.llm.providers import presets
 from Core.manager.context import ManagerContext
 from Core.runtime import secrets
 from Core.runtime.ui_text import exc_text, ui_fields, ui_msgs, ui_str, ui_value
@@ -58,9 +58,9 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         if not secrets.has_api_key(presets.key_preset_for(preset)):
             return {"ok": False, "models": [], **ui_fields("error", "이 프리셋의 API 키가 없습니다 — 먼저 저장하세요")}
         if presets.kind_for(preset) == "anthropic":
-            from Core.ai.providers.anthropic_native import AnthropicProvider as provider_cls
+            from Core.llm.providers.anthropic_native import AnthropicProvider as provider_cls
         else:
-            from Core.ai.providers.openai_compat import OpenAICompatProvider as provider_cls
+            from Core.llm.providers.openai_compat import OpenAICompatProvider as provider_cls
         provider = provider_cls(preset=preset, base_url=base_url, model="", context_tokens=1)
         try:
             models = await asyncio.wait_for(asyncio.to_thread(provider.list_models), timeout=15.0)

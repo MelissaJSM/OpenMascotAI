@@ -12,8 +12,8 @@ import threading
 from collections import OrderedDict
 from typing import Callable, Optional, Tuple
 
-from Core.ai import web_tools
-from Core.ai.llm_handler import generate_llm_response, InputTypeValue
+from Core.llm import web_tools
+from Core.llm.handler import generate_llm_response, InputTypeValue
 from Core.server.observe_timeline import _MAX_NOTE, ACTIVITY_KO   # 메모 상한은 타임라인 쪽이 정의(한 곳)
 
 logger = logging.getLogger("server.handlers")

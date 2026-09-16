@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 
 import Core.hardware.gpu_info as gpu_info
 import Core.runtime.server_config as server_config
-from Core.ai.providers import presets
+from Core.llm.providers import presets
 from Core.manager import config_service, db_service
 from Core.manager.context import ManagerContext
 from Core.runtime.ui_text import exc_text, ui_fields, ui_msgs, ui_value
@@ -96,7 +96,7 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         """
         def probe():
             import time as _time
-            from Core.ai import rag_search
+            from Core.llm import rag_search
             t0 = _time.perf_counter()
             docs = rag_search.run_ddgs_search("오늘 날씨", "text", 3)   # loc-ignore — 검색 엔진에 보내는 진단 질의
             elapsed = int((_time.perf_counter() - t0) * 1000)

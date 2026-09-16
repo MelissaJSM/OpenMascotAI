@@ -31,8 +31,8 @@ import Core.speech.asr as asr_core
 import Core.speech.speaker as speaker_core
 from Core.speech import speaker_store
 from Core.db.sql import DatabaseManager
-from Core.ai.llm_handler import init_tokenizer, check_llm_backend_status, warmup_llm
-from Core.ai import usage_ledger
+from Core.llm.handler import init_tokenizer, check_llm_backend_status, warmup_llm
+from Core.llm import usage_ledger
 from Core.emotion.analyzer import analyze_emotion
 from Core.speech.tts_client import text_to_speech
 from Core.runtime.runtime_control import restart_auto
@@ -83,7 +83,7 @@ async def check_port_open(host: str, port: int) -> bool:
 async def check_llm_ready() -> bool:
     """로컬: llama-server는 모델 로딩 전에 포트부터 열므로 /health 200일 때만 준비. API 모드: 게이트 없음 —
     키가 틀려도 WS는 받고 채팅에서 "API 키를 확인하세요"로 알린다(스펙 2026-09-10 §6)."""
-    from Core.ai.providers import registry
+    from Core.llm.providers import registry
     if not registry.active().capabilities.gate_on_health:
         return True
     status = await asyncio.to_thread(check_llm_backend_status)
@@ -124,7 +124,7 @@ def init_server_settings():
 
 def _warmup_core() -> None:
     """준비 판정 전에 끝내야 하는 워밍업 — 토크나이저·감정분석기·LLM. API 모드는 감정분석기만."""
-    from Core.ai.providers import registry
+    from Core.llm.providers import registry
     caps = registry.active().capabilities
     # 1. 토크나이저 초기화 (llm_handler.py 쪽에 fix_mistral_regex=True 필요) — 로컬 GGUF 전용
     if caps.local_tokenizer:

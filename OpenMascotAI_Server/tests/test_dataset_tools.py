@@ -11,7 +11,7 @@ import pytest
 # 최소 설치 환경에서는 이 파일만 skip 되게 한다 — 실패로 보이면 안 된다.
 pd = pytest.importorskip("pandas")
 
-import Core.ai.llm_prompts as lp
+import Core.llm.prompts as lp
 from devtools.dataset import common, step_a_system, step_b_say
 from devtools.dataset import step_c_webchat as c
 from devtools.dataset import step_d_conflicts as d

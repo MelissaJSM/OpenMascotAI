@@ -15,12 +15,12 @@ from typing import Optional
 
 from fastapi import WebSocket
 
-import Core.ai.llm_handler as llm_handler
+import Core.llm.handler as llm_handler
 import Core.ai.memory as memory
 import Core.runtime.server_config as server_config
 from Core.emotion.analyzer import analyze_emotion
-from Core.ai.llm_prompts import PASS_LSTRIP_CHARS
-from Core.ai.sentence_splitter import SentenceSplitter
+from Core.llm.prompts import PASS_LSTRIP_CHARS
+from Core.llm.sentence_splitter import SentenceSplitter
 from Core.speech.tts_client import text_to_speech
 from Core.speech.audio_store import store_wav
 

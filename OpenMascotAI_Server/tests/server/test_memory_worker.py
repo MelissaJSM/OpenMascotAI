@@ -77,7 +77,7 @@ def test_llm_call_maps_request_exceptions_to_none(monkeypatch, exc):
 def test_llm_call_maps_unauthorized_to_none(monkeypatch):
     """API 키 거부/미설정(LLMUnauthorized — RuntimeError 계열)은 환경 실패다 — None(실패 카운터 미반영).
     아니면 3턴 뒤 그 배치가 영영 건너뛰어진다(키를 고쳐도 복구 불가)."""
-    from Core.ai.providers.base import LLMUnauthorized
+    from Core.llm.providers.base import LLMUnauthorized
 
     def denied(messages, cancel=None):
         raise LLMUnauthorized("API 키가 거부되었습니다(HTTP 401)")
@@ -89,7 +89,7 @@ def test_llm_call_maps_unauthorized_to_none(monkeypatch):
 def test_unauthorized_keeps_watermark_and_no_batch_failure(tmp_path, monkeypatch):
     """실SQLite 왕복 — 워커의 _llm_call이 LLMUnauthorized를 None으로 바꿔 memory가 워터마크·실패 회계를 건드리지 않는다."""
     import Core.ai.memory as memory
-    from Core.ai.providers.base import LLMUnauthorized
+    from Core.llm.providers.base import LLMUnauthorized
     from Core.db.sql import DatabaseManager
 
     monkeypatch.setattr(server_config, "DB_PATH", str(tmp_path / "lucia.db"))

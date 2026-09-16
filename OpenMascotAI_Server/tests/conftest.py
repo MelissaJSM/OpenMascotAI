@@ -29,7 +29,7 @@ def _isolate_provider_mode(monkeypatch):
     """모든 테스트를 로컬 프로바이더 모드 기본값에서 시작 — 개발 PC의 실 DB가 API 모드로 저장돼 있어도
     (2026-09-10: gpt-6-astra로 저장된 상태에서 44개가 깨짐) 로컬을 전제한 테스트가 흔들리지 않게 한다.
     API 모드가 필요한 테스트는 자기 안에서 _apply({"LLM_PROVIDER_MODE": "api", ...})를 부른다."""
-    from Core.ai.providers import registry
+    from Core.llm.providers import registry
     monkeypatch.setattr(server_config.LLM, "PROVIDER_MODE", "local", raising=False)
     monkeypatch.setattr(server_config.API, "PRESET", "openai", raising=False)
     monkeypatch.setattr(server_config.API, "BASE_URL", "", raising=False)

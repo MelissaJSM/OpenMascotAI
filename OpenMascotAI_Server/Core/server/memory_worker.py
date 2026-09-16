@@ -11,10 +11,10 @@ import threading
 
 import requests
 
-import Core.ai.llm_handler as llm_handler
+import Core.llm.handler as llm_handler
 import Core.ai.memory as memory
 import Core.runtime.server_config as server_config
-from Core.ai.providers.base import LLMUnauthorized
+from Core.llm.providers.base import LLMUnauthorized
 from Core.db.sql import DatabaseManager
 
 logger = logging.getLogger("server.memory")

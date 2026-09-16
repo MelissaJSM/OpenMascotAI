@@ -392,7 +392,7 @@ def test_summary_symbols_are_gone():
 
 def test_fact_block_reaches_system_prompt_end_to_end(db, monkeypatch):
     """fetch_chat_context → llm_prompts._build_chat_messages 경로에서 [기억하고 있는 사실] 헤더가 system 끝에 붙는다."""
-    import Core.ai.llm_prompts as llm_prompts
+    import Core.llm.prompts as llm_prompts
     monkeypatch.setattr(server_config.LLM, "HISTORY_BUDGET_RATIO", 0.5)
     monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", True)
     monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나")

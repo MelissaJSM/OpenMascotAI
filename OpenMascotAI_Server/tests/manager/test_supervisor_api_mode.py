@@ -178,7 +178,7 @@ def test_api_probe_runs_on_first_tick_then_every_60(monkeypatch):
         _api(monkeypatch)
         sup = await _sup()
         calls = []
-        monkeypatch.setattr("Core.ai.providers.registry.active",
+        monkeypatch.setattr("Core.llm.providers.registry.active",
                             lambda: SimpleNamespace(health=lambda: (calls.append(1) or {"status": "ok"})))
         gen = sup._generation
         for _ in range(61):
@@ -192,7 +192,7 @@ def test_api_probe_unauthorized_sets_error_with_hint(monkeypatch):
     async def go():
         _api(monkeypatch)
         sup = await _sup()
-        monkeypatch.setattr("Core.ai.providers.registry.active",
+        monkeypatch.setattr("Core.llm.providers.registry.active",
                             lambda: SimpleNamespace(health=lambda: {"status": "unauthorized", "detail": "API 키 거부(HTTP 401)"}))
         await sup._probe_llm_any(None, "http://unused", sup._generation)
         assert sup.snapshot()["llm"] == "error"
@@ -204,7 +204,7 @@ def test_api_probe_ignores_stale_generation(monkeypatch):
     async def go():
         _api(monkeypatch)
         sup = await _sup()
-        monkeypatch.setattr("Core.ai.providers.registry.active",
+        monkeypatch.setattr("Core.llm.providers.registry.active",
                             lambda: SimpleNamespace(health=lambda: {"status": "ok"}))
         await sup._probe_llm_any(None, "http://unused", sup._generation - 1)
         assert sup.snapshot()["llm"] == "stopped"

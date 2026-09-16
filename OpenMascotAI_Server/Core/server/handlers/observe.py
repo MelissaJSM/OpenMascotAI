@@ -23,16 +23,16 @@ from typing import Optional
 
 from fastapi import WebSocket
 
-import Core.ai.llm_handler as llm_handler
+import Core.llm.handler as llm_handler
 import Core.ai.memory as memory
 import Core.runtime.server_config as server_config
-from Core.ai import usage_ledger
+from Core.llm import usage_ledger
 from Core.emotion.analyzer import analyze_emotion
-from Core.ai.llm_handler import (generate_llm_response, stream_plain_response, InputTypeValue,
+from Core.llm.handler import (generate_llm_response, stream_plain_response, InputTypeValue,
                                  LLMCancelled, SLOT_OBSERVE)
-from Core.ai.llm_prompts import (SPEAK_LEVELS, SPEAK_PASS, SPEAK_GRAMMAR, PASS_LSTRIP_CHARS, is_speak_pass,
+from Core.llm.prompts import (SPEAK_LEVELS, SPEAK_PASS, SPEAK_GRAMMAR, PASS_LSTRIP_CHARS, is_speak_pass,
                                  _build_observe_speak_messages)
-from Core.ai.sentence_splitter import SENTENCE_ENDERS
+from Core.llm.sentence_splitter import SENTENCE_ENDERS
 from Core.speech.tts_client import text_to_speech
 from Core.db.sql import DatabaseManager
 from Core.speech.audio_store import TEMP_IMAGE_PATH, store_wav

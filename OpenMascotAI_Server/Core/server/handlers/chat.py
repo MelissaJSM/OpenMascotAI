@@ -15,16 +15,16 @@ from types import SimpleNamespace
 
 from fastapi import WebSocket
 
-import Core.ai.context_guard as context_guard
+import Core.llm.context_guard as context_guard
 import Core.ai.jarvis_tools as jarvis_tools
-import Core.ai.llm_handler as llm_handler
-import Core.ai.llm_prompts as llm_prompts
+import Core.llm.handler as llm_handler
+import Core.llm.prompts as llm_prompts
 import Core.ai.memory as memory
-import Core.ai.web_tools as web_tools
+import Core.llm.web_tools as web_tools
 import Core.runtime.server_config as server_config
 from Core.emotion.analyzer import analyze_emotion
-from Core.ai.llm_handler import generate_llm_response, InputTypeValue
-from Core.ai.sentence_splitter import SentenceSplitter
+from Core.llm.handler import generate_llm_response, InputTypeValue
+from Core.llm.sentence_splitter import SentenceSplitter
 from Core.speech.tts_client import text_to_speech
 from Core.db.sql import DatabaseManager
 from Core.speech.audio_store import TEMP_IMAGE_PATH, store_wav

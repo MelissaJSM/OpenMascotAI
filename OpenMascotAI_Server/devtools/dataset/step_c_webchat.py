@@ -14,7 +14,7 @@ import uuid
 
 import pandas as pd
 
-import Core.ai.web_tools as web_tools
+import Core.llm.web_tools as web_tools
 from devtools.dataset import common
 
 SEEDS = common.AUTHORED / "webchat_seeds.json"
