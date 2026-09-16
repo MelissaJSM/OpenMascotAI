@@ -1,7 +1,7 @@
 # 클라이언트 주제 폴더 재배치·중복 제거·큰 파일 분할 — 설계 (3차 정리 2단계)
 
 - 작성: 2026-09-17
-- 상태: 확정 (사용자 부재 중 자율 진행 — 결정 지점은 추천안으로 확정, 메모리 `autonomous-run-2026-09-17`)
+- 상태: 구현 완료(2026-09-17) — EditMode 2020/2021(허용 실패 1)·씬 스캔 0·Win64 빌드·i18n 44 OK. 사용자 수동 §6-4 대기.
 - 배경: 클라이언트(`OpenMascotAI_Client/Assets/Scripts/OpenMascotAI`, 59k줄)는 폴더·asmdef 구조가 잡혀 있고 규칙(CLAUDE.md 1~6)이 있다. 남은 문제는 (1) `GUI/`에 68파일이 평면으로 쌓여 있고, (2) `Server/`에 네트워크(ServerClient)와 설정 UI(SettingController·SaveController)가 섞여 있으며, (3) `Windows/` 20파일이 트레이·프로세스·디스플레이·감시로 섞여 있고, (4) Win32 interop이 `Windows/`와 `Jarvis/Tools/Native/`에 중복되고(`Win32Process`·`MonitorInfo`·`Rect32`), (5) MySQL 시절 잔재(`MySQLManager`·`ServerStatus.cs`의 미사용 DTO 5개)와 미사용 유틸이 남아 있고, (6) 400~700줄 파일과 100줄 넘는 메서드가 있다(`UiRuntimeBootstrap.Install` 433줄 등). 기준선: EditMode 2,054건 중 1건 실패(서드파티 `OrtUnityEnvTest`), Win64 빌드 OK.
 
 ## 1. 원칙

@@ -606,7 +606,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls:
       - m_Target: {fileID: 0}
-        m_TargetAssemblyTypeName: OpenMascotAI.Server.SettingController, Assembly-CSharp
+        m_TargetAssemblyTypeName: OpenMascotAI.GUI.SettingsUi.SettingController, Assembly-CSharp
         m_MethodName: OnClickMyIP
         m_Mode: 6
         m_Arguments:

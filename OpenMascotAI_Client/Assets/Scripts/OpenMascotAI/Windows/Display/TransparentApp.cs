@@ -165,8 +165,8 @@ namespace OpenMascotAI.Windows.Display
             // 창 속성을 변경하기 전에 원래 상태 백업
             _originalStyle = GetWindowLong(_hWnd, GwlExstyle);
 
-            int screenWidth = Display.main.systemWidth; 
-            int screenHeight = Display.main.systemHeight;
+            int screenWidth = UnityEngine.Display.main.systemWidth;
+            int screenHeight = UnityEngine.Display.main.systemHeight;
 
             Margins margins = new Margins { LeftWidth = -1 };
             int dwmHr = unchecked((int)DwmExtendFrameIntoClientArea(_hWnd, ref margins));
