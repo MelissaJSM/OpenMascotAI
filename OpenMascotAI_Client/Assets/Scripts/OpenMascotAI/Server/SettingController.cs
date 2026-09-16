@@ -296,8 +296,8 @@ namespace OpenMascotAI.Server
                 // 창을 열 때 폴더 실측(목록·현재 선택·품질)을 다시 읽는다.
                 GameManager.Instance?.CharacterCard?.Refresh();
 
-                // 대화 및 모션 중단
-                _serverClient.ForceStopResponse();
+                // 모션만 멈춘다(설정창 캐릭터 미리보기). 응답은 끊지 않는다 — 로그창과 같은 동작이며,
+                // 카드는 창이 열린 동안 게이트가 가리고 닫으면 돌아온다(스펙 2026-09-16 표시 소유권 §2.4).
                 _actionManager.StopIdleMotion();
                 _emotialController.StopMotion();
 
