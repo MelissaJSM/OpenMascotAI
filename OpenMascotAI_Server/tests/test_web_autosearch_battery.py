@@ -53,13 +53,13 @@ def test_hook_executed_survives_current_dispatch_tool_batch_signature(monkeypatc
         executed.append(("read_webpage", {"url": "b"}, "ok"))
         return ["msg"]
 
-    monkeypatch.setattr(chat, "_dispatch_tool_batch", fake_dispatch_tool_batch)
+    monkeypatch.setattr(chat.jarvis_turn, "_dispatch_tool_batch", fake_dispatch_tool_batch)
 
     collected: list = []
     _hook_executed(collected)
 
     exec_list: list = []
-    result = asyncio.run(chat._dispatch_tool_batch(
+    result = asyncio.run(chat.jarvis_turn._dispatch_tool_batch(
         object(), "c", [], {}, None, 1.0, 1.0, 3, exec_list, [], {},
         cancel_ev=None, say_emit=None, server_only=True))
 
@@ -67,7 +67,7 @@ def test_hook_executed_survives_current_dispatch_tool_batch_signature(monkeypatc
     assert result == ["msg"]
 
     # 같은 턴 안의 두 번째 배치 — 이미 옮겨온 항목을 중복시키지 않고 새로 생긴 것만 붙는다.
-    result2 = asyncio.run(chat._dispatch_tool_batch(
+    result2 = asyncio.run(chat.jarvis_turn._dispatch_tool_batch(
         object(), "c", [], {}, None, 1.0, 1.0, 3, exec_list, [], {},
         cancel_ev=None, say_emit=None, server_only=True))
 

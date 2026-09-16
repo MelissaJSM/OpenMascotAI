@@ -1,0 +1,122 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# Core/server/handlers/chat_support.py
+# chat.py와 Core/jarvis/turn.py가 함께 쓰는 공용 헬퍼 — 로그 한 줄 기록, 컨텍스트 토큰 예산,
+# 업로드 이미지 존재 확인, 사실 기억 추출 예약, 응답 한 문장 마무리(감정·TTS·전송·로그).
+# ──────────────────────────────────────────────────────────────────────────────
+import asyncio
+import logging
+import os
+import re
+
+from fastapi import WebSocket
+
+import Core.memory.worker as memory_worker
+import Core.runtime.server_config as server_config
+from Core.emotion.analyzer import analyze_emotion
+from Core.speech.tts_client import text_to_speech
+from Core.speech.audio_store import TEMP_IMAGE_PATH, store_wav
+from Core.server.handlers.common import record_log
+
+logger = logging.getLogger("server.handlers")
+
+
+def _log_llm_reply(text: str, *, cancelled: bool = False) -> None:
+    """캐릭터의 최종 답변을 LLM 로그 창에 한 줄로 남긴다.
+
+    비스트리밍 경로는 llm_handler._execute_llm_request가 "🔹 LLM 응답:"을 찍지만, 스트리밍 경로는
+    문장 조각만 흘러가고 자비스 루프의 raw 로그는 80자에서 잘린다. 🔹 마커는 output_pipeline이
+    llm 채널로 분류하는 기준이라 같은 마커를 쓴다. 중단된 턴은 클라가 실제로 받은 데까지만 남긴다."""
+    if not text:
+        return
+    tag = "[중단됨]" if cancelled else ""
+    print(f"🔹 LLM 응답{tag}: {text}")
+
+
+def _context_tokens() -> int:
+    return server_config.llm_context_tokens()
+
+
+def _existing_image_paths(img_ids: list) -> list:
+    """클라이언트가 올린 image_id 중 임시 폴더에 실제로 있는 파일만 고른다.
+    basename으로 걸러 "../" 등이 섞인 id가 임시 폴더 밖으로 빠져나가지 못하게 막는다."""
+    paths = [os.path.join(TEMP_IMAGE_PATH, os.path.basename(i)) for i in img_ids]
+    return [p for p in paths if os.path.exists(p)]
+
+
+def _start_memory_worker():
+    """턴 종료 — 사실 기억 추출을 예약한다(2초 유예·chat 도착 시 양보, memory_worker 참조)."""
+    memory_worker.schedule()
+
+
+async def _finalize_chat(websocket: WebSocket, data: dict, text: str, reply_text: str,
+                         extra_log_line: str = ""):
+    """응답 한 문장을 마무리한다 — 감정 분석·TTS(스레드) → chat_result 전송 → 대화 로그 기록
+    → 기억 추출 워커. 일반 경로와 자비스 경로가 같은 순서·같은 포맷을 쓰도록 한곳에 모았다.
+    extra_log_line은 로그에만 덧붙는다(TTS·화면 표시용 llm_response에는 넣지 않는다)."""
+
+    def synthesize():
+        tts_text = re.sub(r'[^\u0000-\uFFFF]', '', reply_text)
+        emo_out = analyze_emotion(reply_text)
+
+        if server_config.TTS.TTS_MODE != 0:
+            wav_bytes = text_to_speech(tts_text, emo_out)
+        else:
+            wav_bytes = None
+
+        return emo_out, wav_bytes
+
+    emo_res, wav_bytes = await asyncio.to_thread(synthesize)
+
+    audio_filename = None
+    audio_url = None
+
+    if wav_bytes is not None:
+        audio_filename, audio_url = store_wav(wav_bytes, websocket.url.hostname)
+
+    try:
+        await websocket.send_json({
+            "op": "chat_result",
+            "llm_response": reply_text,
+            "emotion": emo_res,
+            "audio_filename": audio_filename,
+            "audio_url": audio_url
+        })
+    except RuntimeError as e:
+        if "once a close message has been sent" in str(e):
+            logger.warning("⚠️ Client disconnected before receiving the chat result.")
+        else:
+            raise e
+
+    # 응답 시점에 대화 로그 기록 — 기억 추출 워커보다 먼저 넣어야 이번 턴이
+    # 추출 대상 범위(워터마크 이후)에 포함된다. userTime은 클라이언트가 보낸
+    # 시각이 있으면 그대로, 없으면 수신(기록) 시각.
+    logged_text = f"{reply_text}\n{extra_log_line}" if extra_log_line else reply_text
+    await record_log(text, logged_text, emo_res, user_time=data.get("user_time"), ws=websocket)
+
+    # 워터마크 이후 새 대화가 쌓였으면 백그라운드에서 사실 기억 추출
+    _start_memory_worker()
+
+
+def _capture_followup(count: int) -> str:
+    """capture_screen 결과 이미지를 다음 턴에 붙일 때 모델에게 주는 안내 문구."""
+    return (f"(자동 첨부) 방금 capture_screen으로 캡처한 화면 이미지 {count}장입니다. "
+            "이 이미지를 보고 이어서 답하세요.")
+
+
+def _clamp_int(value, low: int, high: int, default: int) -> int:
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        n = default
+    return max(low, min(high, n))
+
+
+def _as_float(value, default: float, low: float, high: float) -> float:
+    """클라이언트가 보낸 초 단위 설정을 float으로 읽고 허용 범위로 클램프한다."""
+    try:
+        n = float(value)
+    except (TypeError, ValueError):
+        n = default
+    if n != n:      # NaN — 비교가 모두 False라 클램프를 통과해 버린다
+        n = default
+    return max(low, min(high, n))

@@ -57,11 +57,11 @@ def env(monkeypatch):
     monkeypatch.setattr(server_config.LLM, "CONTEXT", 8192)
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)     # 오디오 없이 문장 프레임만 검증
     fake_emotion = lambda text: "neutral"
-    monkeypatch.setattr(chat, "analyze_emotion", fake_emotion)
+    monkeypatch.setattr(chat.jarvis_turn, "analyze_emotion", fake_emotion)
     monkeypatch.setattr(segment_stream, "analyze_emotion", fake_emotion)
     monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx, **kw: ([], ""))
-    monkeypatch.setattr(chat.context_guard, "measure_prompt_tokens", lambda *a, **k: None)
-    monkeypatch.setattr(chat.llm_prompts, "build_jarvis_chat_messages",
+    monkeypatch.setattr(chat.jarvis_turn.context_guard, "measure_prompt_tokens", lambda *a, **k: None)
+    monkeypatch.setattr(chat.jarvis_turn.llm_prompts, "build_jarvis_chat_messages",
                         lambda *a, **k: [{"role": "system", "content": "sys"},
                                          {"role": "user", "content": a[0]}])
     logged = []
@@ -71,7 +71,7 @@ def env(monkeypatch):
         logged.append((user, assistant, emotion))
         logged_ws.append(ws)
 
-    monkeypatch.setattr(chat, "record_log", fake_record_log)
+    monkeypatch.setattr(chat.jarvis_turn, "record_log", fake_record_log)
 
     # 각 LLM 호출을 (이벤트 목록) 스크립트로 흉내낸다 — pop(0)씩 소비.
     # 이벤트: ("content", str) / ("message", dict) / ("gate", threading.Event) — gate는 대기 후 통과
@@ -277,7 +277,7 @@ def test_cancel_short_circuits_tool_batch(env):
 
 def test_tool_wait_resends_tool_running_heartbeat(env, monkeypatch):
     """도구 대기 중 tool_running 하트비트 재송신 — 클라 30s 타이머 조기 발화 방지 (최종 리뷰)."""
-    monkeypatch.setattr(chat, "_TOOL_RUNNING_HEARTBEAT_SEC", 0.05)
+    monkeypatch.setattr(chat.jarvis_turn, "_TOOL_RUNNING_HEARTBEAT_SEC", 0.05)
     env.turns.append([("message", _msg("", [("launch_app", {"name_or_path": "메모장"})]))])
     env.turns.append([("content", "완료했어요! "), ("message", _msg("완료했어요! "))])
     ws = FakeWebSocket()
@@ -331,7 +331,7 @@ def test_silent_final_after_client_tool_gets_fallback(env):
 
     _run(ws, {"text": "메모장 열어줘", "jarvis": _jarvis()}, during=resolve_tool)
 
-    assert [s["text"] for s in ws.frames("chat_segment")] == [chat._EMPTY_FINAL_FALLBACK]
+    assert [s["text"] for s in ws.frames("chat_segment")] == [chat.jarvis_turn._EMPTY_FINAL_FALLBACK]
     assert ws.frames("chat_end")[0]["error"] == ""
 
 
@@ -376,16 +376,16 @@ def test_preempted_superseded_frame_carries_req_id(env):
 def test_server_tool_returns_cancelled_promptly(monkeypatch):
     """스펙 §4-2 S5 — 실행 중인 서버 도구는 cancel_ev 세트 후 폴링 주기 안에 cancelled로 돌아온다."""
     gate = threading.Event()
-    monkeypatch.setattr(chat.jarvis_tools, "category_allowed", lambda name, j: True)
-    monkeypatch.setattr(chat, "_execute_server_tool",
+    monkeypatch.setattr(chat.jarvis_turn.jarvis_tools, "category_allowed", lambda name, j: True)
+    monkeypatch.setattr(chat.jarvis_turn, "_execute_server_tool",
                         lambda n, a, c: (gate.wait(5), (True, "late"))[1])
-    monkeypatch.setattr(chat, "_SERVER_TOOL_POLL_SEC", 0.02)
+    monkeypatch.setattr(chat.jarvis_turn, "_SERVER_TOOL_POLL_SEC", 0.02)
     ws = FakeWebSocket()
     cancel = threading.Event()
     call = SimpleNamespace(name="web_search", args={"query": "x"})
 
     async def go():
-        task = asyncio.create_task(chat._run_server_tool(ws, call, {}, 5.0, {}, cancel_ev=cancel))
+        task = asyncio.create_task(chat.jarvis_turn._run_server_tool(ws, call, {}, 5.0, {}, cancel_ev=cancel))
         await asyncio.sleep(0.05)
         cancel.set()
         t0 = asyncio.get_running_loop().time()
@@ -399,21 +399,21 @@ def test_server_tool_returns_cancelled_promptly(monkeypatch):
 
 
 def test_server_tool_normal_and_timeout(monkeypatch):
-    monkeypatch.setattr(chat.jarvis_tools, "category_allowed", lambda name, j: True)
-    monkeypatch.setattr(chat, "_SERVER_TOOL_POLL_SEC", 0.02)
+    monkeypatch.setattr(chat.jarvis_turn.jarvis_tools, "category_allowed", lambda name, j: True)
+    monkeypatch.setattr(chat.jarvis_turn, "_SERVER_TOOL_POLL_SEC", 0.02)
     call = SimpleNamespace(name="web_search", args={"query": "x"})
 
-    monkeypatch.setattr(chat, "_execute_server_tool", lambda n, a, c: (True, "결과"))
-    assert asyncio.run(chat._run_server_tool(FakeWebSocket(), call, {}, 1.0, {})) == {"ok": True, "output": "결과"}
+    monkeypatch.setattr(chat.jarvis_turn, "_execute_server_tool", lambda n, a, c: (True, "결과"))
+    assert asyncio.run(chat.jarvis_turn._run_server_tool(FakeWebSocket(), call, {}, 1.0, {})) == {"ok": True, "output": "결과"}
 
-    monkeypatch.setattr(chat, "_execute_server_tool", lambda n, a, c: (False, "fetch_failed"))
-    assert asyncio.run(chat._run_server_tool(FakeWebSocket(), call, {}, 1.0, {})) == {"ok": False, "error": "fetch_failed"}
+    monkeypatch.setattr(chat.jarvis_turn, "_execute_server_tool", lambda n, a, c: (False, "fetch_failed"))
+    assert asyncio.run(chat.jarvis_turn._run_server_tool(FakeWebSocket(), call, {}, 1.0, {})) == {"ok": False, "error": "fetch_failed"}
 
     gate = threading.Event()
-    monkeypatch.setattr(chat, "_execute_server_tool", lambda n, a, c: (gate.wait(5), (True, "late"))[1])
+    monkeypatch.setattr(chat.jarvis_turn, "_execute_server_tool", lambda n, a, c: (gate.wait(5), (True, "late"))[1])
 
     async def slow():
-        res = await chat._run_server_tool(FakeWebSocket(), call, {}, 0.1, {})
+        res = await chat.jarvis_turn._run_server_tool(FakeWebSocket(), call, {}, 0.1, {})
         gate.set()
         return res
 
@@ -429,12 +429,12 @@ def test_guard_runs_before_every_llm_call_and_drops_history(env, monkeypatch):
     hist = [{"role": "user", "content": "옛날 질문" * 25}, {"role": "assistant", "content": "옛날 답" * 25},
             {"role": "user", "content": "최근 질문" * 25}, {"role": "assistant", "content": "최근 답" * 25}]
     monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx, **kw: (list(hist), ""))
-    monkeypatch.setattr(chat.llm_prompts, "build_jarvis_chat_messages",
+    monkeypatch.setattr(chat.jarvis_turn.llm_prompts, "build_jarvis_chat_messages",
                         lambda text, logs, *a, **k: [{"role": "system", "content": "sys"}, *logs,
                                                      {"role": "user", "content": text}])
     measurements = iter([1000, 7690, 1000])   # 2차: 한도 8192-512=7680 초과 10       # 1차 이내, 2차 초과→드롭→재측정 이내
     measured_seen = []
-    monkeypatch.setattr(chat.context_guard, "measure_prompt_tokens",
+    monkeypatch.setattr(chat.jarvis_turn.context_guard, "measure_prompt_tokens",
                         lambda msgs, tools, think: measured_seen.append(len(msgs)) or next(measurements))
     env.turns.append([("message", _msg("", [("get_volume", {})]))])
     env.turns.append([("content", "볼륨은 30이에요."), ("message", _msg("볼륨은 30이에요."))])

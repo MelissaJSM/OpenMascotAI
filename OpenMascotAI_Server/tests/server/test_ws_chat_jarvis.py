@@ -60,10 +60,10 @@ def env(monkeypatch):
     monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", False)
     monkeypatch.setattr(server_config.LLM, "CONTEXT", 8192)
     monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", False, raising=False)
-    monkeypatch.setattr(chat, "analyze_emotion", lambda text: "Neutral")
+    monkeypatch.setattr(chat.cs, "analyze_emotion", lambda text: "Neutral")
     monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx, **kw: ([], ""))
-    monkeypatch.setattr(chat.context_guard, "measure_prompt_tokens", lambda *a, **k: None)
-    monkeypatch.setattr(chat.llm_prompts, "build_jarvis_chat_messages",
+    monkeypatch.setattr(chat.jarvis_turn.context_guard, "measure_prompt_tokens", lambda *a, **k: None)
+    monkeypatch.setattr(chat.jarvis_turn.llm_prompts, "build_jarvis_chat_messages",
                         lambda *a, **k: [{"role": "system", "content": "sys"}, {"role": "user", "content": a[0]}])
     logged = []
     logged_ws = []
@@ -72,7 +72,7 @@ def env(monkeypatch):
         logged.append((user, assistant, emotion))
         logged_ws.append(ws)
 
-    monkeypatch.setattr(chat, "record_log", fake_record_log)
+    monkeypatch.setattr(chat.cs, "record_log", fake_record_log)
 
     replies = []
     seen_messages = []
@@ -190,7 +190,7 @@ def test_build_jarvis_chat_messages_runs_off_event_loop(env, monkeypatch):
         seen_thread_ids.append(threading.get_ident())
         return [{"role": "system", "content": "sys"}, {"role": "user", "content": a[0]}]
 
-    monkeypatch.setattr(chat.llm_prompts, "build_jarvis_chat_messages", fake_build)
+    monkeypatch.setattr(chat.jarvis_turn.llm_prompts, "build_jarvis_chat_messages", fake_build)
     env.replies.append(_msg("ok"))
     ws = FakeWebSocket()
     _run(ws, {"text": "x", "jarvis": _jarvis()})
@@ -268,17 +268,17 @@ def test_power_is_pending_only_when_delayed(env, delay, expected):
 ])
 def test_is_scheduled_never_raises_on_odd_power_args(args):
     """예약 판정은 어떤 인자가 와도 예외 없이 False로 떨어져야 한다 — 여기서 던지면 턴 전체가 깨진다."""
-    assert chat._is_scheduled("power", args) is False
+    assert chat.jarvis_turn._is_scheduled("power", args) is False
 
 
 def test_is_scheduled_covers_all_reservation_tools():
     """전수조사(2026-08-26)에서 추린 예약형 목록 — 새 예약 도구가 생기면 여기에 추가한다."""
     for name in ("set_timer", "set_alarm", "add_reminder"):
-        assert chat._is_scheduled(name, {}) is True
-    assert chat._is_scheduled("power", {"delay_sec": 30}) is True
-    assert chat._is_scheduled("power", {"delay_sec": 0}) is False
+        assert chat.jarvis_turn._is_scheduled(name, {}) is True
+    assert chat.jarvis_turn._is_scheduled("power", {"delay_sec": 30}) is True
+    assert chat.jarvis_turn._is_scheduled("power", {"delay_sec": 0}) is False
     for name in ("launch_app", "notify", "media_control", "mascot"):
-        assert chat._is_scheduled(name, {"delay_sec": 30}) is False, name
+        assert chat.jarvis_turn._is_scheduled(name, {"delay_sec": 30}) is False, name
 
 
 def test_non_scheduled_tool_result_has_no_pending_marker(env):
@@ -333,7 +333,7 @@ def test_timeout_returns_timeout_error_to_llm(env, monkeypatch):
     # _ROUNDTRIP_SLACK_SEC(왕복 여유 3s)까지 실제로 기다리면 이 테스트가 느려진다 —
     # 슬랙 자체는 별도 테스트(test_roundtrip_slack_is_added_to_timeout)로 검증하고
     # 여기서는 0으로 죽여 tool_timeout 클램프 동작만 빠르게 확인한다.
-    monkeypatch.setattr(chat, "_ROUNDTRIP_SLACK_SEC", 0)
+    monkeypatch.setattr(chat.jarvis_turn, "_ROUNDTRIP_SLACK_SEC", 0)
     env.replies.append(_msg("", [("get_volume", {})]))
     env.replies.append(_msg("응답이 없네요"))
     ws = FakeWebSocket()
@@ -350,12 +350,12 @@ def test_client_tool_wait_gives_routine_room_for_all_steps():
     """routine은 클라가 단계 최대 10개를 순서대로 돌리고 확인도 스스로 판정한다 — 서버 대기는
     tool_timeout×10 + confirm_wait + 슬랙. 다른 도구는 기존 식 그대로."""
     from Core import jarvis as jt
-    slack = chat._ROUNDTRIP_SLACK_SEC
-    assert chat._client_tool_wait("routine", "safe", 30, 20, {"action": "run", "name": "x"}) == 30 * jt.ROUTINE_MAX_STEPS + 20 + slack
-    assert chat._client_tool_wait("routine", "confirm", 30, 20, {"action": "save"}) == 30 + 20 + slack, "save/delete는 기존 식"
-    assert chat._client_tool_wait("routine", "safe", 30, 20, {"action": "list"}) == 30 + slack
-    assert chat._client_tool_wait("get_volume", "safe", 30, 20) == 30 + slack
-    assert chat._client_tool_wait("power", "confirm", 30, 20) == 30 + 20 + slack
+    slack = chat.jarvis_turn._ROUNDTRIP_SLACK_SEC
+    assert chat.jarvis_turn._client_tool_wait("routine", "safe", 30, 20, {"action": "run", "name": "x"}) == 30 * jt.ROUTINE_MAX_STEPS + 20 + slack
+    assert chat.jarvis_turn._client_tool_wait("routine", "confirm", 30, 20, {"action": "save"}) == 30 + 20 + slack, "save/delete는 기존 식"
+    assert chat.jarvis_turn._client_tool_wait("routine", "safe", 30, 20, {"action": "list"}) == 30 + slack
+    assert chat.jarvis_turn._client_tool_wait("get_volume", "safe", 30, 20) == 30 + slack
+    assert chat.jarvis_turn._client_tool_wait("power", "confirm", 30, 20) == 30 + 20 + slack
 
 
 def test_roundtrip_slack_is_added_to_timeout(env):
@@ -379,7 +379,7 @@ def test_confirm_wait_zero_is_not_defaulted_to_thirty(env, monkeypatch):
     """confirm_wait: 0은 `... or 30` 관용구로 30이 되면 안 된다 — 그러면 confirm 위험군
     도구의 타임아웃이 tool_timeout+30까지 늘어나 버린다. 왕복 슬랙은 별도 테스트 대상이라
     여기서는 0으로 죽여 빠르게 확인한다."""
-    monkeypatch.setattr(chat, "_ROUNDTRIP_SLACK_SEC", 0)
+    monkeypatch.setattr(chat.jarvis_turn, "_ROUNDTRIP_SLACK_SEC", 0)
     env.replies.append(_msg("", [("move_to_recycle_bin", {"path": "a.txt"})]))
     env.replies.append(_msg("응답이 없네요"))
     ws = FakeWebSocket()
@@ -402,28 +402,28 @@ def test_unknown_tool_and_bad_args_do_not_roundtrip(env):
 
 
 def test_timeouts_are_clamped_to_sane_range():
-    assert chat._as_float(0.2, 30.0, 1.0, 300.0) == 1.0
-    assert chat._as_float(10_000, 30.0, 1.0, 300.0) == 300.0
-    assert chat._as_float("nope", 30.0, 1.0, 300.0) == 30.0
-    assert chat._as_float(float("nan"), 30.0, 1.0, 300.0) == 30.0
-    assert chat._as_float(-3, 30.0, 0.0, 300.0) == 0.0, "confirm_wait는 0까지 허용"
+    assert chat.cs._as_float(0.2, 30.0, 1.0, 300.0) == 1.0
+    assert chat.cs._as_float(10_000, 30.0, 1.0, 300.0) == 300.0
+    assert chat.cs._as_float("nope", 30.0, 1.0, 300.0) == 30.0
+    assert chat.cs._as_float(float("nan"), 30.0, 1.0, 300.0) == 30.0
+    assert chat.cs._as_float(-3, 30.0, 0.0, 300.0) == 0.0, "confirm_wait는 0까지 허용"
 
 
 def test_settings_zero_is_not_defaulted_by_or_idiom():
     """호출부가 `jarvis.get("x", default) or default`였을 때 0은 falsy라 default로
     되돌아가 하한(0.0/1)을 낼 수 없었다. 헬퍼에 None이 아닌 0을 그대로 넘겨야 한다."""
-    assert chat._as_float(0, 30.0, *chat._CONFIRM_WAIT_RANGE) == 0.0, "confirm_wait: 0 → 0.0"
-    assert chat._as_float(0, 30.0, *chat._TOOL_TIMEOUT_RANGE) == 1.0, "tool_timeout: 0 → 하한 1.0"
-    assert chat._clamp_int(0, 1, 8, 4) == 1, "max_calls: 0 → 하한 1"
+    assert chat.cs._as_float(0, 30.0, *chat.jarvis_turn._CONFIRM_WAIT_RANGE) == 0.0, "confirm_wait: 0 → 0.0"
+    assert chat.cs._as_float(0, 30.0, *chat.jarvis_turn._TOOL_TIMEOUT_RANGE) == 1.0, "tool_timeout: 0 → 하한 1.0"
+    assert chat.cs._clamp_int(0, 1, 8, 4) == 1, "max_calls: 0 → 하한 1"
 
 
 def test_existing_image_paths_basenames_untrusted_ids(monkeypatch, tmp_path):
     """image_id는 클라이언트가 그대로 보내는 값이라 "../" 등이 섞여도 TEMP_IMAGE_PATH
     밖으로 나가면 안 된다 — basename만 취해 join한다."""
-    monkeypatch.setattr(chat, "TEMP_IMAGE_PATH", str(tmp_path))
+    monkeypatch.setattr(chat.cs, "TEMP_IMAGE_PATH", str(tmp_path))
     (tmp_path / "safe.png").write_bytes(b"x")
 
-    paths = chat._existing_image_paths(["safe.png", "../../etc/passwd", "sub/dir/nope.png"])
+    paths = chat.cs._existing_image_paths(["safe.png", "../../etc/passwd", "sub/dir/nope.png"])
 
     assert len(paths) == 1, "basename 후 실제로 존재하는 파일만 남는다 — 경로 탈출 id는 걸러진다"
     import os
@@ -566,7 +566,7 @@ def test_send_failure_discards_registration(env, monkeypatch):
 def test_turn_failure_after_tool_round_reports_error_and_cleans_up(env, monkeypatch, tmp_path):
     img = tmp_path / "in.jpg"
     img.write_bytes(b"\xff\xd8\xff\xd9")
-    monkeypatch.setattr(chat, "TEMP_IMAGE_PATH", str(tmp_path))
+    monkeypatch.setattr(chat.cs, "TEMP_IMAGE_PATH", str(tmp_path))
     calls = []
 
     def boom_turn(messages, tools, use_think=False, image_paths=None, extra_prompt_tokens=0,
@@ -605,7 +605,7 @@ def test_empty_conn_key_logs_warning_once(env, caplog):
 def test_capture_screen_result_attaches_image_to_next_turn(env, monkeypatch, tmp_path):
     img = tmp_path / "shot.jpg"
     img.write_bytes(b"\xff\xd8\xff\xd9")
-    monkeypatch.setattr(chat, "TEMP_IMAGE_PATH", str(tmp_path))
+    monkeypatch.setattr(chat.jarvis_turn, "TEMP_IMAGE_PATH", str(tmp_path))
     env.replies.append(_msg("", [("capture_screen", {})]))
     env.replies.append(_msg("화면에 메모장이 떠 있네요"))
     ws = FakeWebSocket()
@@ -622,7 +622,7 @@ def test_capture_screen_result_attaches_image_to_next_turn(env, monkeypatch, tmp
 def test_capture_image_is_not_reattached_on_later_turn(env, monkeypatch, tmp_path):
     img = tmp_path / "shot.jpg"
     img.write_bytes(b"\xff\xd8\xff\xd9")
-    monkeypatch.setattr(chat, "TEMP_IMAGE_PATH", str(tmp_path))
+    monkeypatch.setattr(chat.jarvis_turn, "TEMP_IMAGE_PATH", str(tmp_path))
     env.replies.append(_msg("", [("capture_screen", {})]))
     env.replies.append(_msg("", [("get_volume", {})]))
     env.replies.append(_msg("다 봤어요"))
@@ -642,7 +642,7 @@ def test_capture_image_is_not_reattached_on_later_turn(env, monkeypatch, tmp_pat
 def test_capture_followup_comes_after_all_tool_messages(env, monkeypatch, tmp_path):
     img = tmp_path / "shot.jpg"
     img.write_bytes(b"\xff\xd8\xff\xd9")
-    monkeypatch.setattr(chat, "TEMP_IMAGE_PATH", str(tmp_path))
+    monkeypatch.setattr(chat.jarvis_turn, "TEMP_IMAGE_PATH", str(tmp_path))
     env.replies.append(_msg("", [("capture_screen", {}), ("get_volume", {})]))
     env.replies.append(_msg("둘 다 확인했어요"))
     ws = FakeWebSocket()
@@ -659,7 +659,7 @@ def test_capture_followup_comes_after_all_tool_messages(env, monkeypatch, tmp_pa
 def test_two_captures_in_one_batch_emit_single_followup(env, monkeypatch, tmp_path):
     for name in ("a.jpg", "b.jpg"):
         (tmp_path / name).write_bytes(b"\xff\xd8\xff\xd9")
-    monkeypatch.setattr(chat, "TEMP_IMAGE_PATH", str(tmp_path))
+    monkeypatch.setattr(chat.jarvis_turn, "TEMP_IMAGE_PATH", str(tmp_path))
     env.replies.append(_msg("", [("capture_screen", {}), ("capture_screen", {"monitor": 2})]))
     env.replies.append(_msg("두 화면 다 봤어요"))
     ws = FakeWebSocket()
@@ -678,7 +678,7 @@ def test_two_captures_in_one_batch_emit_single_followup(env, monkeypatch, tmp_pa
 def test_capture_output_is_basenamed(env, monkeypatch, tmp_path):
     img = tmp_path / "shot.jpg"
     img.write_bytes(b"\xff\xd8\xff\xd9")
-    monkeypatch.setattr(chat, "TEMP_IMAGE_PATH", str(tmp_path))
+    monkeypatch.setattr(chat.jarvis_turn, "TEMP_IMAGE_PATH", str(tmp_path))
     env.replies.append(_msg("", [("capture_screen", {})]))
     env.replies.append(_msg("봤어요"))
     ws = FakeWebSocket()
@@ -691,7 +691,7 @@ def test_capture_output_is_basenamed(env, monkeypatch, tmp_path):
 
 
 def test_capture_empty_output_is_rejected(env, monkeypatch, tmp_path):
-    monkeypatch.setattr(chat, "TEMP_IMAGE_PATH", str(tmp_path))
+    monkeypatch.setattr(chat.jarvis_turn, "TEMP_IMAGE_PATH", str(tmp_path))
     env.replies.append(_msg("", [("capture_screen", {})]))
     env.replies.append(_msg("못 찍었네요"))
     ws = FakeWebSocket()
@@ -715,8 +715,8 @@ def test_empty_final_text_falls_back_when_tools_ran(env):
         await _resolve_next(ws, "50%")
 
     _run(ws, {"text": "볼륨?", "jarvis": _jarvis()}, resolver=resolver)
-    assert ws.sent[-1]["llm_response"] == chat._EMPTY_FINAL_FALLBACK
-    assert env.logged[0][1].startswith(chat._EMPTY_FINAL_FALLBACK)
+    assert ws.sent[-1]["llm_response"] == chat.jarvis_turn._EMPTY_FINAL_FALLBACK
+    assert env.logged[0][1].startswith(chat.jarvis_turn._EMPTY_FINAL_FALLBACK)
 
 
 def test_empty_final_text_without_tools_is_sent_as_is(env):
@@ -804,7 +804,7 @@ def test_server_tool_with_web_disabled_returns_category_disabled(env, fake_ddgs)
     _run(ws, {"text": "날씨", "jarvis": _jarvis(allow_web=False)})
 
     assert fake_ddgs == [] and ws.requests == []
-    assert _tool_payloads(env.seen[1][0]) == [{"ok": False, "error": chat._CATEGORY_DISABLED}]
+    assert _tool_payloads(env.seen[1][0]) == [{"ok": False, "error": chat.jarvis_turn._CATEGORY_DISABLED}]
 
 
 def test_server_tool_error_is_returned_to_the_model(env, monkeypatch):
@@ -839,7 +839,7 @@ def test_server_tool_counts_against_max_calls(env, fake_ddgs):
     _run(ws, {"text": "?", "jarvis": _jarvis(max_calls=1)})
     payloads = _tool_payloads(env.seen[1][0])
     assert payloads[0]["ok"] is True
-    assert payloads[1] == {"ok": False, "error": chat._BUDGET_ERROR}
+    assert payloads[1] == {"ok": False, "error": chat.jarvis_turn._BUDGET_ERROR}
     assert len(fake_ddgs) == 1
     assert env.seen[1][1] == [], "예산을 다 쓴 마무리 턴에는 tools를 붙이지 않는다"
 
@@ -925,11 +925,11 @@ def test_guard_runs_before_every_llm_call_legacy(env, monkeypatch):
     hist = [{"role": "user", "content": "옛날 질문" * 25}, {"role": "assistant", "content": "옛날 답" * 25},
             {"role": "user", "content": "최근 질문" * 25}, {"role": "assistant", "content": "최근 답" * 25}]
     monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx, **kw: (list(hist), ""))
-    monkeypatch.setattr(chat.llm_prompts, "build_jarvis_chat_messages",
+    monkeypatch.setattr(chat.jarvis_turn.llm_prompts, "build_jarvis_chat_messages",
                         lambda text, logs, *a, **k: [{"role": "system", "content": "sys"}, *logs,
                                                      {"role": "user", "content": text}])
     measurements = iter([1000, 7690, 1000])   # 2차: 한도 8192-512=7680 초과 10
-    monkeypatch.setattr(chat.context_guard, "measure_prompt_tokens",
+    monkeypatch.setattr(chat.jarvis_turn.context_guard, "measure_prompt_tokens",
                         lambda msgs, tools, think: next(measurements))
     env.replies.append(_msg("", [("get_volume", {})]))
     env.replies.append(_msg("볼륨은 30이에요."))

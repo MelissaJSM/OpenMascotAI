@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
+import Core.llm.prompts as llm_prompts
 import Core.runtime.server_config as server_config
 import Core.server.handlers.chat as chat
 import Core.server.handlers.segment_stream as segment_stream
@@ -39,7 +40,7 @@ def env(monkeypatch):
     monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", False)
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 1)
     monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx, **kw: ([], ""))
-    monkeypatch.setattr(chat.context_guard, "measure_prompt_tokens", lambda *a, **k: None)
+    monkeypatch.setattr(chat.jarvis_turn.context_guard, "measure_prompt_tokens", lambda *a, **k: None)
 
     emotions = []       # analyze_emotion 호출 기록 (인자)
     emo_queue = ["happy", "sad"]    # 첫 문장 → happy, 전문 재분석 → sad
@@ -49,14 +50,15 @@ def env(monkeypatch):
         return emo_queue[min(len(emotions) - 1, len(emo_queue) - 1)]
 
     monkeypatch.setattr(chat, "analyze_emotion", fake_emotion)
+    monkeypatch.setattr(chat.cs, "analyze_emotion", fake_emotion)     # 예전 비스트리밍 경로(_finalize_chat)용
     monkeypatch.setattr(segment_stream, "analyze_emotion", fake_emotion)
 
     tts_calls = []
     fake_tts = lambda text, emo: tts_calls.append((text, emo)) or b"WAV"
     fake_store = lambda b, host: ("seg.wav", "http://x/seg.wav")
-    monkeypatch.setattr(chat, "text_to_speech", fake_tts)
+    monkeypatch.setattr(chat.cs, "text_to_speech", fake_tts)
     monkeypatch.setattr(segment_stream, "text_to_speech", fake_tts)
-    monkeypatch.setattr(chat, "store_wav", fake_store)
+    monkeypatch.setattr(chat.cs, "store_wav", fake_store)
     monkeypatch.setattr(segment_stream, "store_wav", fake_store)
 
     logged = []
@@ -67,6 +69,7 @@ def env(monkeypatch):
         logged_ws.append(ws)
 
     monkeypatch.setattr(chat, "record_log", fake_record_log)
+    monkeypatch.setattr(chat.cs, "record_log", fake_record_log)       # 예전 비스트리밍 경로(_finalize_chat)용
 
     pieces = []     # 테스트가 채우는 LLM 델타 목록
     # 핸들러가 넘긴 인자로 실제 빌더가 조립하는 마지막 user 메시지 — 프롬프트 주입 검증용
@@ -75,7 +78,7 @@ def env(monkeypatch):
 
     def fake_stream(user_input, recent_conversation, emotion, image_paths=None,
                     use_think=False, memory_block="", cancel=None, activity_block=""):
-        inputs.append(chat.llm_prompts._build_chat_messages(
+        inputs.append(llm_prompts._build_chat_messages(
             user_input, recent_conversation, emotion, memory_block=memory_block,
             activity_block=activity_block)[-1]["content"])
         for p in pieces:
@@ -157,7 +160,7 @@ def test_tts_failure_continues(env, monkeypatch):
         calls.append(text)
         return None if len(calls) == 1 else b"WAV"
 
-    monkeypatch.setattr(chat, "text_to_speech", flaky)
+    monkeypatch.setattr(chat.cs, "text_to_speech", flaky)
     monkeypatch.setattr(segment_stream, "text_to_speech", flaky)
     env.pieces.extend(["실패할 문장입니다. ", "성공할 문장입니다."])
     ws = FakeWebSocket()

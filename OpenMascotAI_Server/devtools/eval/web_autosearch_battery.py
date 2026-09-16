@@ -179,8 +179,8 @@ def _hook_executed(executed: list):
     """_dispatch_tool_batch가 채우는 executed 리스트를 밖에서 보기 위해 감싼다.
     시그니처 변화(cancel_ev·say_emit·server_only …)에 흔들리지 않도록 *args/**kwargs로 그대로 넘긴다.
     executed는 위치 인자 9번째(index 8) 또는 키워드 `executed`로 온다."""
-    import Core.server.handlers.chat as chat
-    original = chat._dispatch_tool_batch
+    from Core.jarvis import turn as jarvis_turn
+    original = jarvis_turn._dispatch_tool_batch
 
     async def wrapped(*args, **kwargs):
         out = await original(*args, **kwargs)
@@ -188,7 +188,7 @@ def _hook_executed(executed: list):
         executed.extend(exec_list[len(executed):])
         return out
 
-    chat._dispatch_tool_batch = wrapped
+    jarvis_turn._dispatch_tool_batch = wrapped
 
 
 def main() -> int:
@@ -211,7 +211,7 @@ def main() -> int:
 
     _isolate_db()
     import Core.memory.facts as memory
-    import Core.server.handlers.chat as chat
+    from Core.jarvis import turn as jarvis_turn
     llm_handler.init_tokenizer()
     # 발화 간 독립: 히스토리 없음, 로그 기록 없음, 요약 없음
     # 시그니처 변화(view_reserve_tokens 등 키워드 추가)에 흔들리지 않게 *args/**kwargs로 받는다
@@ -220,7 +220,7 @@ def main() -> int:
     async def _no_log(*a, **k):
         return None
 
-    chat.record_log = _no_log
+    jarvis_turn.record_log = _no_log
     server_config.LLM.MEMORY_ENABLE = False
     server_config.LLM.STREAM_CHAT = True
 

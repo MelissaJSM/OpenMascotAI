@@ -54,14 +54,16 @@ def env(monkeypatch):
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)
     monkeypatch.setattr(server_config.LLM, "CHAT_WEB_TOOLS", True)
     fake_emotion = lambda text: "neutral"
-    monkeypatch.setattr(chat, "analyze_emotion", fake_emotion)
+    monkeypatch.setattr(chat, "analyze_emotion", fake_emotion)          # 예전 웹 도구 꺼짐 폴백(_handle_chat_streaming)용
+    monkeypatch.setattr(chat.jarvis_turn, "analyze_emotion", fake_emotion)   # 자비스/웹 도구 스트리밍 루프(turn.py)용
+    monkeypatch.setattr(chat.cs, "analyze_emotion", fake_emotion)       # 예전 비스트리밍 자비스 루프(_finalize_chat)용
     monkeypatch.setattr(segment_stream, "analyze_emotion", fake_emotion)
     monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx, **kw: ([], ""))
-    monkeypatch.setattr(chat.context_guard, "measure_prompt_tokens", lambda *a, **k: None)
-    monkeypatch.setattr(chat.llm_prompts, "build_web_chat_messages",
+    monkeypatch.setattr(chat.jarvis_turn.context_guard, "measure_prompt_tokens", lambda *a, **k: None)
+    monkeypatch.setattr(chat.jarvis_turn.llm_prompts, "build_web_chat_messages",
                         lambda *a, **k: [{"role": "system", "content": "sys+web"},
                                          {"role": "user", "content": a[0]}])
-    monkeypatch.setattr(chat.llm_prompts, "build_jarvis_chat_messages",
+    monkeypatch.setattr(chat.jarvis_turn.llm_prompts, "build_jarvis_chat_messages",
                         lambda *a, **k: [{"role": "system", "content": "sys+jarvis+web"},
                                          {"role": "user", "content": a[0]}])
     logged = []
@@ -69,7 +71,9 @@ def env(monkeypatch):
     async def fake_record_log(user, assistant, emotion, user_time=None, assistant_time=None, ws=None):
         logged.append((user, assistant, emotion))
 
-    monkeypatch.setattr(chat, "record_log", fake_record_log)
+    monkeypatch.setattr(chat, "record_log", fake_record_log)            # 예전 웹 도구 꺼짐 폴백용
+    monkeypatch.setattr(chat.jarvis_turn, "record_log", fake_record_log)    # 자비스/웹 도구 스트리밍 루프용
+    monkeypatch.setattr(chat.cs, "record_log", fake_record_log)         # 예전 비스트리밍 자비스 루프(_finalize_chat)용
 
     searches = []
 
@@ -173,7 +177,7 @@ def test_silent_final_after_server_phrase_gets_web_fallback(env):
 
     segs = [s["text"] for s in ws.frames("chat_segment")]
     assert segs[0] in jt.TOOL_SAY["web_search"]
-    assert segs[1] == chat._EMPTY_FINAL_FALLBACK_WEB
+    assert segs[1] == chat.jarvis_turn._EMPTY_FINAL_FALLBACK_WEB
     assert len(segs) == 2
     assert ws.frames("chat_end")[0]["error"] == ""
 
@@ -186,7 +190,7 @@ def test_model_final_text_suppresses_fallback(env):
     _run(ws, {"text": "오늘 서울 날씨 어때?"})
 
     segs = [s["text"] for s in ws.frames("chat_segment")]
-    assert segs[-1] == "맑아요!" and chat._EMPTY_FINAL_FALLBACK_WEB not in segs
+    assert segs[-1] == "맑아요!" and chat.jarvis_turn._EMPTY_FINAL_FALLBACK_WEB not in segs
 
 
 def test_second_silent_batch_gets_its_own_phrase(env, monkeypatch):
@@ -268,8 +272,8 @@ def test_jarvis_turn_still_uses_jarvis_settings(env):
 
 def test_image_stays_attached_across_the_tool_roundtrip(env, monkeypatch):
     """사진을 보며 검색하는 턴 — 검색 뒤 마무리 호출에도 이미지가 남아 있어야 한다."""
-    monkeypatch.setattr(chat, "_existing_image_paths", lambda ids: ["/tmp/x.jpg"])
-    monkeypatch.setattr(chat, "cleanup_temp_images", lambda paths: None)
+    monkeypatch.setattr(chat.cs, "_existing_image_paths", lambda ids: ["/tmp/x.jpg"])
+    monkeypatch.setattr(chat.jarvis_turn, "cleanup_temp_images", lambda paths: None)
     env.turns.append([("message", _msg("", [("web_search", {"query": "제품 가격"})]))])
     env.turns.append([("content", "3만원쯤 해요. "), ("message", _msg("3만원쯤 해요. "))])
     ws = FakeWebSocket()
@@ -280,8 +284,8 @@ def test_image_stays_attached_across_the_tool_roundtrip(env, monkeypatch):
 
 def test_jarvis_turn_still_drops_the_image_after_the_first_call(env, monkeypatch):
     """자비스는 현행 유지 — 첫 호출에만 이미지를 싣는다."""
-    monkeypatch.setattr(chat, "_existing_image_paths", lambda ids: ["/tmp/x.jpg"])
-    monkeypatch.setattr(chat, "cleanup_temp_images", lambda paths: None)
+    monkeypatch.setattr(chat.cs, "_existing_image_paths", lambda ids: ["/tmp/x.jpg"])
+    monkeypatch.setattr(chat.jarvis_turn, "cleanup_temp_images", lambda paths: None)
     env.turns.append([("message", _msg("", [("web_search", {"query": "q"})]))])
     env.turns.append([("content", "됐어요. "), ("message", _msg("됐어요. "))])
     ws = FakeWebSocket()
@@ -299,19 +303,19 @@ def test_hallucinated_client_tool_is_refused_without_a_tool_request(env):
     _run(ws, {"text": "메모장 열어줘"})
     assert ws.frames("tool_request") == []
     assert ws.frames("chat_segment")[0]["text"] == "그건 못 해요."     # 한마디 없음
-    assert env.tool_msgs[-1] == [{"ok": False, "error": chat._TOOL_NOT_AVAILABLE}]
+    assert env.tool_msgs[-1] == [{"ok": False, "error": chat.jarvis_turn._TOOL_NOT_AVAILABLE}]
 
 
 def test_prepare_failure_cleans_up_temp_images(env, monkeypatch):
     """준비 단계에서 터져도 업로드된 임시 이미지는 지운다(누수 방지)."""
     cleaned = []
-    monkeypatch.setattr(chat, "_existing_image_paths", lambda ids: ["/tmp/x.jpg"])
-    monkeypatch.setattr(chat, "cleanup_temp_images", lambda paths: cleaned.append(list(paths)))
+    monkeypatch.setattr(chat.cs, "_existing_image_paths", lambda ids: ["/tmp/x.jpg"])
+    monkeypatch.setattr(chat.jarvis_turn, "cleanup_temp_images", lambda paths: cleaned.append(list(paths)))
 
     def boom(*a, **k):
         raise RuntimeError("prompt boom")
 
-    monkeypatch.setattr(chat.llm_prompts, "build_web_chat_messages", boom)
+    monkeypatch.setattr(chat.jarvis_turn.llm_prompts, "build_web_chat_messages", boom)
     ws = FakeWebSocket()
     _run(ws, {"text": "hi", "image_ids": ["x.jpg"]})
     assert ["/tmp/x.jpg"] in cleaned
@@ -327,10 +331,10 @@ def test_prepare_tool_context_web_only_uses_the_real_builder(monkeypatch):
     monkeypatch.setattr(server_config.LLM, "CONTEXT", 8192)
     monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나", raising=False)
     monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx, **kw: ([], ""))
-    monkeypatch.setattr(chat.context_guard, "measure_prompt_tokens", lambda *a, **k: None)
+    monkeypatch.setattr(chat.jarvis_turn.context_guard, "measure_prompt_tokens", lambda *a, **k: None)
     ws = FakeWebSocket()
 
-    ctx = asyncio.run(chat._prepare_tool_context(ws, "오늘 환율 알려줘", False, [], {},
+    ctx = asyncio.run(chat.jarvis_turn._prepare_tool_context(ws, "오늘 환율 알려줘", False, [], {},
                                                  web_only=True))
     assert [t["function"]["name"] for t in ctx.tools] == ["web_search", "read_webpage"]
     assert ctx.use_lora is True and ctx.max_calls == 3 and ctx.web_only is True
@@ -371,7 +375,7 @@ def test_activity_block_reaches_the_tool_prompt(env, monkeypatch):
                                               verify_observation)
 
     monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나", raising=False)
-    monkeypatch.setattr(chat.llm_prompts, "build_web_chat_messages", _REAL_BUILD_WEB_CHAT)
+    monkeypatch.setattr(chat.jarvis_turn.llm_prompts, "build_web_chat_messages", _REAL_BUILD_WEB_CHAT)
     timeline_store.clear()
     try:
         meta = FrameMeta("Code", "a")

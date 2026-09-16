@@ -55,10 +55,10 @@ def chat_env(db_env, monkeypatch):
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)
     monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", False, raising=False)
     monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", False, raising=False)
-    monkeypatch.setattr(handlers.chat, "analyze_emotion", lambda text: "Joy")
+    monkeypatch.setattr(handlers.chat.cs, "analyze_emotion", lambda text: "Joy")
     monkeypatch.setattr(handlers.chat.memory, "fetch_chat_context",
                         lambda db, tokenizer, ctx, **kw: ([], ""))
-    monkeypatch.setattr(handlers.chat.context_guard, "measure_prompt_tokens", lambda *a, **k: None)
+    monkeypatch.setattr(handlers.chat.jarvis_turn.context_guard, "measure_prompt_tokens", lambda *a, **k: None)
     monkeypatch.setattr(handlers.chat, "generate_llm_response",
                         lambda **kw: "안녕하세요, 반가워요!")
 
