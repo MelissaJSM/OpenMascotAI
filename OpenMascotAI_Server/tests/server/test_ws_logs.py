@@ -137,6 +137,37 @@ def test_log_query_invalid_limit_offset_treated_as_zero(db_env):
     assert len(ws.sent[0]["logs"]) == 2
 
 
+def test_log_query_caps_at_max_rows(db_env):
+    """limit 0(전체 요청)이어도 LOG_QUERY_MAX_ROWS(2000)행으로 잘려야 한다 — 최신순 그대로."""
+    total = logs_handler.LOG_QUERY_MAX_ROWS + 100
+    for i in range(total):
+        day = 1 + i // 1440
+        hh, mm = (i % 1440) // 60, i % 60
+        _insert(f"q{i}", f"a{i}", f"2026-01-{day:02d} {hh:02d}:{mm:02d}:00")
+
+    ws = FakeWebSocket()
+    asyncio.run(logs_handler.handle_log_query(
+        ws, {"request_id": "cap1", "limit": 0, "offset": 0}))
+
+    res = ws.sent[0]
+    assert len(res["logs"]) == logs_handler.LOG_QUERY_MAX_ROWS
+    # 최신순 유지 — 가장 나중에 넣은 q(total-1)이 맨 앞
+    assert res["logs"][0]["user"] == f"q{total - 1}"
+    assert res["logs"][-1]["user"] == f"q{total - logs_handler.LOG_QUERY_MAX_ROWS}"
+
+
+def test_log_query_over_cap_limit_clamped_to_max(db_env):
+    """limit이 상한보다 크게 와도 상한으로 잘린다."""
+    for i in range(5):
+        _insert(f"q{i}", f"a{i}", f"2026-01-01 10:0{i}:00")
+
+    ws = FakeWebSocket()
+    asyncio.run(logs_handler.handle_log_query(
+        ws, {"request_id": "cap2", "limit": logs_handler.LOG_QUERY_MAX_ROWS + 500, "offset": 0}))
+
+    assert len(ws.sent[0]["logs"]) == 5   # 실제 행이 상한보다 적으면 그대로
+
+
 def test_log_query_db_failure_still_replies_empty_logs(db_env, monkeypatch):
     def boom(self, *args, **kwargs):
         raise RuntimeError("DB 죽음")

@@ -11,6 +11,8 @@ from Core.db.sql import DatabaseManager
 
 logger = logging.getLogger("server.handlers")
 
+LOG_QUERY_MAX_ROWS = 2000   # log_query 한 번에 돌려주는 최대 행 수 — limit 0(전체)·과대 limit 모두 이 상한으로 클램프
+
 
 # ─────────────────────────────────────────────────────────────────
 # 클라이언트용 로그 op 3종 (log_query / log_delete / log_delete_all)
@@ -47,6 +49,8 @@ async def handle_log_query(websocket: WebSocket, data: dict):
     request_id = _echo_request_id(data)
     limit = _to_page_int(data.get("limit", 0))
     offset = _to_page_int(data.get("offset", 0))
+    if limit <= 0 or limit > LOG_QUERY_MAX_ROWS:
+        limit = LOG_QUERY_MAX_ROWS
     try:
         logs = await asyncio.to_thread(DatabaseManager().query_logs, limit, offset)
     except Exception as e:
