@@ -705,6 +705,7 @@ async def _stream_finalize(state: _StreamTurnState) -> None:
             logged_text = f"{logged_text}\n{CANCELLED_LOG_MARKER}"   # 일반 경로와 동일한 중단 표식
         await record_log(state.text, logged_text, final_emo,
                          user_time=state.data.get("user_time"), ws=state.websocket)
+        cs._start_memory_worker()
 
 
 async def _run_jarvis_chat_streaming(websocket: WebSocket, data: dict, conn_key: str,

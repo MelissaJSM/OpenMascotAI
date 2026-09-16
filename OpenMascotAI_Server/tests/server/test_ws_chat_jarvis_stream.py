@@ -73,6 +73,10 @@ def env(monkeypatch):
 
     monkeypatch.setattr(chat.jarvis_turn, "record_log", fake_record_log)
 
+    memory_worker_calls = []
+    monkeypatch.setattr(chat.jarvis_turn.cs, "_start_memory_worker",
+                        lambda: memory_worker_calls.append(1))
+
     # 각 LLM 호출을 (이벤트 목록) 스크립트로 흉내낸다 — pop(0)씩 소비.
     # 이벤트: ("content", str) / ("message", dict) / ("gate", threading.Event) — gate는 대기 후 통과
     # / ("error", Exception) — 이 지점에서 예외를 던진다
@@ -97,7 +101,8 @@ def env(monkeypatch):
             yield item
 
     monkeypatch.setattr(chat.llm_handler, "stream_jarvis_turn", fake_stream_jarvis_turn)
-    return SimpleNamespace(turns=turns, logged=logged, logged_ws=logged_ws, seen=seen, measured=measured)
+    return SimpleNamespace(turns=turns, logged=logged, logged_ws=logged_ws, seen=seen, measured=measured,
+                           memory_worker_calls=memory_worker_calls)
 
 
 def _run(ws, data, conn_key="c1", during=None):
@@ -141,6 +146,7 @@ def test_say_then_tool_then_final_same_turn(env):
     assert end["segments"] == 2 and end["error"] == ""
     assert "launch_app" in env.logged[0][1]              # 도구 요약 줄이 로그에 붙는다
     assert env.logged_ws == [ws]                         # log_added 푸시용 연결 전달(2026-09-11)
+    assert len(env.memory_worker_calls) == 1              # 로그 뒤 기억 추출 예약 — 이동 중 유실 회귀 방지
 
 
 def test_no_content_tool_keeps_default_say(env):
@@ -201,6 +207,7 @@ def test_preempt_during_tool_wait_without_emit_sends_superseded(env):
     end = ws.frames("chat_end")[0]
     assert end["segments"] == 0 and end["error"] == "superseded"
     assert not env.logged
+    assert env.memory_worker_calls == []                  # 선점 — 기억 추출 예약 없음
 
 
 def test_budget_exhausted_final_turn_streams(env):
@@ -256,6 +263,7 @@ def test_preempt_after_emit_sends_cancelled_without_log(env):
     assert end["error"] == "cancelled" and end["turn_id"]
     assert end["segments"] == 1
     assert not env.logged
+    assert env.memory_worker_calls == []                  # 선점 — 기억 추출 예약 없음
 
 
 def test_cancel_short_circuits_tool_batch(env):
