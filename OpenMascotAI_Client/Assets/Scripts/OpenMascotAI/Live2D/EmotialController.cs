@@ -41,7 +41,7 @@ namespace OpenMascotAI.Live2D
         private CharacterHost _host;
         private LoadedCharacter _character;
         private string _pendingEmotion;   // 로드 중 도착한 마지막 감정 — 교체 완료 후 1회 재적용
-        private string _lastBalloonSlot;  // 마지막으로 말풍선에 띄운 슬롯 — 슬롯 이미지 변경/캐릭터 교체 시 즉시 갱신 근거
+        private string _lastBalloonSlot;  // 지금 카드에 올려 둔 슬롯(표시 중일 때만 유효) — SyncEmotionCard의 Show에서만 대입; 슬롯 이미지 변경/캐릭터 교체 재적용 근거
         private string _balloonSlotWanted;  // 띄워야 할 슬롯(스펙 2026-09-16 표시 소유권 §2.1). null이면 띄우지 않는다
         private ThinkBalloonView _balloonView;   // 지연 해석 — 설치기가 Awake 뒤에 붙인다
         private bool _balloonViewWarned;         // 폴백 경고 1회만
@@ -191,11 +191,12 @@ namespace OpenMascotAI.Live2D
         /// 되살리기(터치가 Force로 루프를 밀어낸 뒤 복귀)와 최초 걸기(감정 전환 순간 터치가 재생 중이라 반응이
         /// 거절돼 루프가 아예 안 걸린 경우)를 한 규칙으로 덮는다 — 규칙 둘이 각자 절반씩 막는 것보다 안전하다.
         /// 터치가 루프를 밀어내는 것 자체는 의도된 동작(기다리는 동안 찔러 볼 수 있어야 한다)이고, 여기서 되돌린다.
-        /// 평상시(로딩 아님) 비용은 필드 문자열 비교 1회. 폐기된 클립을 재생하지 않도록 IsReady와 Bind의 상태 초기화로 이중 방어한다.
+        /// 평상시(로딩 아님) 비용은 SyncEmotionCard의 activeSelf 몇 회 + 문자열 비교 1회, 그리고 필드 문자열 비교 1회.
+        /// 폐기된 클립을 재생하지 않도록 IsReady와 Bind의 상태 초기화로 이중 방어한다.
         /// </summary>
         private void Update()
         {
-            SyncEmotionCard();   // 카드 표시는 매 프레임 원하는 상태와 실제를 맞춘다 — 값이 같으면 비용은 activeSelf 2회 + 문자열 비교 1회
+            SyncEmotionCard();   // 카드 표시는 매 프레임 원하는 상태와 실제를 맞춘다 — 값이 같으면 패널 activeSelf 확인과 문자열 비교뿐
             if (_moodBucket != "loading") return;                    // 대기 중이 아닐 때의 전체 비용
             if (!IsReady || _character.Kind != CharacterKind.Vrm) { _loadingLoopClip = null; _loadingReviveAt = 0f; return; }
             if (_character.VrmDriver.IsMotionPlaying) { _loadingReviveAt = 0f; return; }
@@ -381,7 +382,11 @@ namespace OpenMascotAI.Live2D
         }
 
         // ── 표정 ─────────────────────────────────────────────────────────
-        public void UpdateLive2DExpression(string emotion)
+        public void UpdateLive2DExpression(string emotion) => UpdateLive2DExpression(emotion, updateCard: true);
+
+        /// <summary>표정 갱신. <paramref name="updateCard"/>가 false면 표정만 바꾸고 감정 카드 슬롯(_balloonSlotWanted)은
+        /// 건드리지 않는다 — 시스템 안내가 표정을 Idle로 되돌릴 때 카드가 "평상"으로 바뀌지 않게(스펙 2026-09-16 표시 소유권 §2.1).</summary>
+        public void UpdateLive2DExpression(string emotion, bool updateCard)
         {
             DebugLog.Verbose($"감정 결과 : {emotion}");
             if (!IsReady) { _pendingEmotion = emotion; return; }
@@ -440,7 +445,7 @@ namespace OpenMascotAI.Live2D
 
             // 카드는 여기서 띄우지 않는다 — 원하는 슬롯만 적고, 표시·숨김은 SyncEmotionCard가 매 프레임 맞춘다
             // (창 열림·설정 토글을 여기서 보면 창을 닫을 때 되돌릴 경로가 없다 — 스펙 2026-09-16 표시 소유권 §1).
-            if (!string.IsNullOrEmpty(emotion)) _balloonSlotWanted = EmotionImageSlots.SlotFor(emotion);
+            if (updateCard && !string.IsNullOrEmpty(emotion)) _balloonSlotWanted = EmotionImageSlots.SlotFor(emotion);
         }
 
         /// <summary>대화 종료 — 카드를 내린다(실제 숨김은 같은 프레임의 SyncEmotionCard).</summary>
@@ -452,21 +457,22 @@ namespace OpenMascotAI.Live2D
         /// </summary>
         void SyncEmotionCard()
         {
-            if (_panelManager == null) return;
+            if (_panelManager == null || S.Current == null) return;
             var panels = _panelManager.Panels;
             bool blocked = panels[(int)UISettingEnums.PanelsEnum.SettingPanel].activeSelf
                         || panels[(int)UISettingEnums.PanelsEnum.LOGPanel].activeSelf;
-            string shown = IsThinkPanelActive() ? _lastBalloonSlot : null;
+            var think = panels[(int)UISettingEnums.PanelsEnum.ThinkPanel];
+            string shown = think.activeSelf && IsThinkPanelActive() ? _lastBalloonSlot : null;   // 패널이 꺼져 있으면 View를 묻지 않는다(폴백 GetComponent 매 프레임 방지)
             switch (EmotionCardGate.Decide(_balloonSlotWanted, shown, blocked, S.Current.character.thinkBalloon))
             {
                 case EmotionCardAction.Show:
                     _lastBalloonSlot = _balloonSlotWanted;
                     var view = BalloonView;
                     if (view != null) view.Show(_balloonSlotWanted, ResolveBalloonSprite(_balloonSlotWanted));
-                    else { panels[(int)UISettingEnums.PanelsEnum.ThinkPanel].SetActive(true); ApplyBalloonSprite(_balloonSlotWanted); }
+                    else { think.SetActive(true); ApplyBalloonSprite(_balloonSlotWanted); }
                     break;
                 case EmotionCardAction.Hide:
-                    ThinkBalloonView.HideOrDeactivate(panels[(int)UISettingEnums.PanelsEnum.ThinkPanel]);
+                    ThinkBalloonView.HideOrDeactivate(think);
                     break;
             }
         }
@@ -505,6 +511,7 @@ namespace OpenMascotAI.Live2D
         public void ClearExpression()
         {
             _pendingEmotion = null;
+            // 감정 카드(_balloonSlotWanted)는 여기서 건드리지 않는다 — 카드 해제는 PanelManager.ResponseTextEnd → ClearEmotionCard의 계약
             CancelTouchExpressionOverride();   // 표정 해제도 새 감정(없음) 확정과 같은 의미 — 낡은 복귀 예약을 지운다
             // 표정 해제 = 감정 없음(neutral). 로딩 중에 들어오면(서버 대기 취소 등) 루프도 같이 내린다 —
             // 안 그러면 대기가 끝났는데도 루프가 계속 돌며 이후 감정 반응을 전부 막는다.

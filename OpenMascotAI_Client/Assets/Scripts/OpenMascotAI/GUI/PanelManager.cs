@@ -242,7 +242,11 @@ namespace OpenMascotAI.GUI
 
             var emotial = GameManager.Instance != null ? GameManager.Instance.EmotialController : null;
             if (emotial != null) emotial.ClearEmotionCard();
-            else ThinkBalloonView.HideOrDeactivate(_panelManager.panels[(int)UISettingEnums.PanelsEnum.ThinkPanel]);   // 컨트롤러 없는 씬(인트로) 폴백
+            else
+            {
+                int thinkIdx = (int)UISettingEnums.PanelsEnum.ThinkPanel;   // 컨트롤러 없는 씬(인트로) 폴백 — 자기 panels를 가드하고 쓴다
+                if (IsValid(panels, thinkIdx)) ThinkBalloonView.HideOrDeactivate(panels[thinkIdx]);
+            }
         }
 
         #endregion

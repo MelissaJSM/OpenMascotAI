@@ -1,5 +1,4 @@
 using NUnit.Framework;
-using OpenMascotAI.Layout;
 
 namespace OpenMascotAI.Layout.Tests
 {

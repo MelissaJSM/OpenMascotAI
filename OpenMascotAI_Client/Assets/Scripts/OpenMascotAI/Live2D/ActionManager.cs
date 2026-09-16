@@ -203,7 +203,8 @@ namespace OpenMascotAI.Live2D
             if (SuppressAnnouncement("announce", announceCode)) return;
 
             ActionCoroutineCheck();
-            _emotialController.UpdateLive2DExpression(ExpIdle);
+            // 안내는 표정만 Idle로 — 감정 카드는 대화 상태를 따른다(창 닫힘 안내가 "평상" 카드를 띄우지 않게)
+            _emotialController.UpdateLive2DExpression(ExpIdle, updateCard: false);
 
             var msg = GetDictMessage(AnnounceLive2DStatus, announceCode, Loc.T("안내"));
             _characterActionCoroutine = StartCoroutine(AnnounceTalking(msg));
@@ -293,7 +294,7 @@ namespace OpenMascotAI.Live2D
 
             // 그 사이 채팅 턴이 말풍선을 인수했으면(토큰 변경) 닫지도, 표정을 되돌리지도 않는다 (스펙 2026-09-02 §5-3)
             if (_panelManager.TextGen != gen) yield break;
-            _emotialController.UpdateLive2DExpression(ExpIdle);
+            _emotialController.UpdateLive2DExpression(ExpIdle, updateCard: false);
             _panelManager.ResponseTextEnd(isTalk);
         }
 
@@ -303,7 +304,7 @@ namespace OpenMascotAI.Live2D
             yield return _wait3Sec; // 캐싱된 WaitForSeconds 사용
 
             if (_panelManager.TextGen != gen) yield break;
-            _emotialController.UpdateLive2DExpression(ExpIdle);
+            _emotialController.UpdateLive2DExpression(ExpIdle, updateCard: false);
             _panelManager.ResponseTextEnd(false);
         }
 
@@ -313,7 +314,7 @@ namespace OpenMascotAI.Live2D
             yield return _wait3Sec; // 캐싱된 WaitForSeconds 사용
 
             if (_panelManager.TextGen != gen) yield break;
-            _emotialController.UpdateLive2DExpression(ExpIdle);
+            _emotialController.UpdateLive2DExpression(ExpIdle, updateCard: false);
             _panelManager.ResponseTextEnd(false);
         }
 
