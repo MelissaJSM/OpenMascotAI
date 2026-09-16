@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import Core.ai.jarvis_tools as jt
+import Core.jarvis as jt
 import Core.llm.prompts as llm_prompts
 import Core.runtime.server_config as server_config
 import Core.server.handlers.chat as chat

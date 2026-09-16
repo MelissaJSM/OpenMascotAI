@@ -12,10 +12,10 @@ from types import SimpleNamespace
 
 import pytest
 
-import Core.ai.jarvis_tools as jarvis_tools
+import Core.jarvis as jarvis_tools
 import Core.runtime.server_config as server_config
 import Core.server.handlers.chat as chat
-from Core.server.tool_waiter import tool_waiter
+from Core.jarvis.tool_waiter import tool_waiter
 
 
 class FakeWebSocket:
@@ -349,7 +349,7 @@ def test_timeout_returns_timeout_error_to_llm(env, monkeypatch):
 def test_client_tool_wait_gives_routine_room_for_all_steps():
     """routine은 클라가 단계 최대 10개를 순서대로 돌리고 확인도 스스로 판정한다 — 서버 대기는
     tool_timeout×10 + confirm_wait + 슬랙. 다른 도구는 기존 식 그대로."""
-    from Core.ai import jarvis_tools as jt
+    from Core import jarvis as jt
     slack = chat._ROUNDTRIP_SLACK_SEC
     assert chat._client_tool_wait("routine", "safe", 30, 20, {"action": "run", "name": "x"}) == 30 * jt.ROUTINE_MAX_STEPS + 20 + slack
     assert chat._client_tool_wait("routine", "confirm", 30, 20, {"action": "save"}) == 30 + 20 + slack, "save/delete는 기존 식"

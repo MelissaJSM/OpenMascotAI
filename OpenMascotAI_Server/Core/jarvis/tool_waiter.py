@@ -1,5 +1,5 @@
 # ──────────────────────────────────────────────────────────────────────────────
-# Core/server/tool_waiter.py
+# Core/jarvis/tool_waiter.py
 # 자비스 도구 왕복 대기표 — 연결(client_id)별 call_id → asyncio.Future.
 # 리더 태스크(ws_loop)가 tool_result를 resolve하고, chat 핸들러가 wait한다. 스펙 §3·§6.1.
 # ──────────────────────────────────────────────────────────────────────────────

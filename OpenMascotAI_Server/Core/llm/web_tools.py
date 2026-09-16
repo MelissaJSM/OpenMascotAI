@@ -20,7 +20,7 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
 
-from Core.ai.jarvis_tools import MAX_OUTPUT_CHARS
+from Core.jarvis import MAX_OUTPUT_CHARS
 from Core.llm.rag_search import RAG_SEARCH_TIMEOUT_SEC, fetch_full_content, run_ddgs_search
 import Core.runtime.server_config as server_config
 

@@ -7,7 +7,7 @@ import pytest
 from fastapi import WebSocketDisconnect
 
 import Core.server.ws_loop as ws_loop
-from Core.server.tool_waiter import tool_waiter
+from Core.jarvis.tool_waiter import tool_waiter
 
 
 class ScriptedWebSocket:

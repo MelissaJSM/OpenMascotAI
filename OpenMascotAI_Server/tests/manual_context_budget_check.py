@@ -26,7 +26,7 @@ sc.DB_PATH = repro_db
 
 from Core.db.sql import DatabaseManager  # noqa: E402
 import Core.memory.facts as memory  # noqa: E402
-import Core.ai.jarvis_tools as jarvis_tools  # noqa: E402
+import Core.jarvis as jarvis_tools  # noqa: E402
 import Core.llm.prompts as llm_prompts  # noqa: E402
 import Core.llm.context_guard as guard  # noqa: E402
 from transformers import AutoTokenizer  # noqa: E402

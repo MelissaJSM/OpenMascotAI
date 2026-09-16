@@ -16,7 +16,7 @@ from types import SimpleNamespace
 from fastapi import WebSocket
 
 import Core.llm.context_guard as context_guard
-import Core.ai.jarvis_tools as jarvis_tools
+import Core.jarvis as jarvis_tools
 import Core.llm.handler as llm_handler
 import Core.llm.payload as llm_payload
 import Core.llm.prompts as llm_prompts
@@ -34,7 +34,7 @@ import Core.memory.worker as memory_worker
 from Core.observe.timeline import timeline_store
 from Core.server.stream_session import stream_sessions
 from Core.server.handlers.segment_stream import SegmentEmitter, CANCELLED_LOG_MARKER
-from Core.server.tool_waiter import ToolTurnPreempted, tool_waiter
+from Core.jarvis.tool_waiter import ToolTurnPreempted, tool_waiter
 
 logger = logging.getLogger("server.handlers")
 

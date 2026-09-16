@@ -1,9 +1,9 @@
-# tests/server/test_tool_waiter.py
+# tests/jarvis/test_tool_waiter.py
 import asyncio
 
 import pytest
 
-from Core.server.tool_waiter import ToolResultWaiter, ToolTurnPreempted
+from Core.jarvis.tool_waiter import ToolResultWaiter, ToolTurnPreempted
 
 
 def test_resolve_delivers_payload_to_waiter():
@@ -193,5 +193,5 @@ def test_multiple_call_ids_per_client_resolve_independently():
 
 
 def test_module_singleton_exists():
-    from Core.server.tool_waiter import tool_waiter
+    from Core.jarvis.tool_waiter import tool_waiter
     assert isinstance(tool_waiter, ToolResultWaiter)

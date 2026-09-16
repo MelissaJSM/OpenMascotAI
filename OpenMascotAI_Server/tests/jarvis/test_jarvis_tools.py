@@ -1,9 +1,9 @@
-# tests/ai/test_jarvis_tools.py
+# tests/jarvis/test_jarvis_tools.py
 import json
 
 import pytest
 
-import Core.ai.jarvis_tools as jt
+import Core.jarvis as jt
 
 
 def _names(tools):

@@ -14,7 +14,7 @@ import Core.runtime.server_config as server_config
 import Core.server.handlers.chat as chat
 import Core.server.handlers.segment_stream as segment_stream
 from Core.server.stream_session import stream_sessions
-from Core.server.tool_waiter import tool_waiter
+from Core.jarvis.tool_waiter import tool_waiter
 
 
 class FakeWebSocket:
@@ -296,7 +296,7 @@ def test_tool_wait_resends_tool_running_heartbeat(env, monkeypatch):
 def test_mixed_batch_server_tool_phrase_then_client_tool_without_say(env, monkeypatch):
     """[web_search, launch_app] 배치에 모델 평문이 없으면 — 서버 도구 앞 TOOL_SAY 세그먼트가
     한 번 나가고, 뒤따르는 클라 도구의 say는 비어 있다(배치 첫 도구만 한마디, 스펙 §3-1)."""
-    import Core.ai.jarvis_tools as jarvis_tools
+    import Core.jarvis as jarvis_tools
 
     monkeypatch.setattr(chat.web_tools, "search",
                         lambda q, max_results=5, *, cache=None: (True, "1. 결과 — https://e.com"))

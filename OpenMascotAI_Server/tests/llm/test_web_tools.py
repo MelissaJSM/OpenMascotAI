@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-import Core.ai.jarvis_tools as jt
+import Core.jarvis as jt
 import Core.llm.web_tools as web_tools
 import Core.runtime.server_config as server_config
 

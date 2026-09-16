@@ -10,7 +10,7 @@ from fastapi import WebSocketDisconnect
 
 import Core.server.ws_loop as ws_loop
 from Core.server.stream_session import stream_sessions, bg_sessions
-from Core.server.tool_waiter import ToolTurnPreempted, tool_waiter
+from Core.jarvis.tool_waiter import ToolTurnPreempted, tool_waiter
 
 
 class FakeWS:
@@ -73,7 +73,7 @@ def test_chat_cancel_preempts_jarvis_tool_wait():
 
     주의: tool_waiter.preempt()는 대기 future를 취소 표시만 하고 즉시 제거하지 않는다 —
     실제 pending 항목 제거는 wait()가 CancelledError로 깨어나며 finally에서 수행한다
-    (Core/server/tool_waiter.py 문서화된 계약). 따라서 pending_count가 실제로 0으로
+    (Core/jarvis/tool_waiter.py 문서화된 계약). 따라서 pending_count가 실제로 0으로
     떨어지는 것을 확인하려면 register()만으로는 부족하고, 실제 자비스 루프처럼 wait()로
     대기 중인 컨슈머 태스크가 있어야 한다.
     """

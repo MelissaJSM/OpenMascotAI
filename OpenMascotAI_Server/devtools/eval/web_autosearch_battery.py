@@ -29,7 +29,7 @@ from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 
-import Core.ai.jarvis_tools as jt
+import Core.jarvis as jt
 import Core.runtime.server_config as server_config
 
 from devtools.eval import prompts_web
@@ -136,7 +136,7 @@ class _FakeWS:
         if op == "chat_segment" and self.first_segment_at is None:
             self.first_segment_at = time.perf_counter() - self.t0
         if op == "tool_request":
-            from Core.server.tool_waiter import tool_waiter
+            from Core.jarvis.tool_waiter import tool_waiter
             tool_waiter.resolve(self.conn_key, obj["call_id"],
                                 {"call_id": obj["call_id"], "ok": True, "output": "done"})
 

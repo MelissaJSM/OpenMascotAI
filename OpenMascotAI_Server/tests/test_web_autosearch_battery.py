@@ -4,7 +4,7 @@
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 
-import Core.ai.jarvis_tools as jt
+import Core.jarvis as jt
 import Core.server.handlers.chat as chat
 from devtools.eval import prompts_web
 from devtools.eval.web_autosearch_battery import _hook_executed, classify_phrase_source, score_chat, summarize
