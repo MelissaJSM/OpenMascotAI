@@ -49,18 +49,19 @@ tests/도 같은 이름으로 나눈다: `tests/ai/` → `tests/llm`·`tests/spe
 | `server/handlers/chat.py`(남김) — 채팅 핸들러 본체 | `_activity_block`·`handle_chat`·`_handle_chat_body`·`_log_llm_reply`·`_context_tokens`·`_existing_image_paths`·`_start_memory_worker`·`_finalize_chat`·`_handle_chat_streaming`(41-401, `producer` **단계 분할 §4**), `_capture_followup`·`_clamp_int`·`_as_float`(402-426) |
 | `jarvis/turn.py` — 자비스 턴(도구 배치·클라 왕복·스트리밍) | `_tool_message`·`_assistant_tool_calls_message`·`_is_scheduled`·`_tool_result_payload`·`_captured_image_path`·`_execute_server_tool`·`_run_server_tool`·`_client_tool_wait`·`_request_tool_result`·`_dispatch_tool_batch`·`_prepare_tool_context`·`_guard_context`·`_run_jarvis_chat`·`_consume_jarvis_stream`·`_run_jarvis_chat_streaming`(427-1026) |
 
-`chat.py`는 `from Core.jarvis import turn as jarvis_turn`로 자비스 턴을 부른다. turn.py가 chat.py의 `_finalize_chat`·`_log_llm_reply` 등을 역참조하면 순환이 되므로, 필요한 것은 인자로 넘기거나 `server/handlers/common.py`로 내린다(계획에서 실제 참조를 확인해 결정).
+`chat.py`는 `from Core.jarvis import turn as jarvis_turn`로 자비스 턴을 부른다. 확인 결과 자비스 부분이 채팅 부분의 헬퍼 8개(`_log_llm_reply`·`_context_tokens`·`_existing_image_paths`·`_start_memory_worker`·`_finalize_chat`·`_capture_followup`·`_clamp_int`·`_as_float`)를 역참조하므로, 이 8개는 새 파일 **`server/handlers/chat_support.py`**로 내리고 chat.py·turn.py 둘 다 거기서 가져온다(순환 없음: chat → turn → chat_support, chat → chat_support).
 
 ### 3.3 `ai/jarvis_tools.py`(729줄) → `Core/jarvis/`
 
 | 새 파일 | 정의 |
 |---|---|
 | `catalog.py` — 도구 정의 표 | `CATEGORIES`·`DEFAULT_ALLOW`·`RISK_GROUPS`·`MAX_OUTPUT_CHARS`·`ROUTINE_MAX_STEPS`·`ToolSpec`·스키마 헬퍼 `_s/_i/_b/_arr_s`·공용 스키마 `LEVEL/REPEAT/PATH/TITLE`·`CATALOG`·`SERVER_TOOLS`·`get_tool` |
-| `risk.py` — 위험 판정 | `_close_app_risk`·`_launch_risk`·`_is_explorer`·`_args_executable`·`_is_shell_host`·`_open_risk`·`_open_with_risk`·`_mascot_risk`·`_routine_risk`·`_write_risk`(212줄, **표 데이터와 판정 분리 §4**)·`risk_for` |
-| `schema.py` — 설정 반영·OpenAI 스키마·인자 검증 | `_allowed_categories`·`category_allowed`·`_to_openai`·`ROUTINE_NAMES_MAX*`·`saved_routine_names`·`_DESCRIPTION_INJECTIONS`·`_names_from`·`build_tools`·`build_web_tools`·`_type_ok`·`validate_args` |
+| `risk.py` — 인자 기반 동적 위험 판정 | `_SHELL_HOSTS`·`_SCRIPT_EXTS`·`_EXEC_EXTS`·`_EXPLORER_NAMES`·`_APP_EXIT_ACTIONS`·`_MASCOT_MODE_ACTIONS`, `_close_app_risk`·`_launch_risk`·`_is_explorer`·`_args_executable`·`_is_shell_host`·`_open_risk`·`_open_with_risk`·`_mascot_risk`·`_routine_risk`·`_write_risk`(212줄, **표 데이터와 판정 분리 §4**) |
+| `schema.py` — 설정 반영·OpenAI 스키마·인자 검증·최종 위험 | `_allowed_categories`·`category_allowed`·`_to_openai`·`ROUTINE_NAMES_MAX*`·`saved_routine_names`·`_DESCRIPTION_INJECTIONS`·`_names_from`·`build_tools`·`build_web_tools`·`risk_for`·`_type_ok`·`validate_args` |
 | `parse.py` — 모델 출력 파싱 | `ToolCall`·`new_call_id`·`_TOOL_CALL_TAG`·`_coerce_args`·`_from_obj`·`parse_tool_calls` |
+| `say.py` — 도구 호출 안내 문구·토큰 추정·결과 요약 | `SAY_MAX_CHARS`·`DEFAULT_SAY`·`TOOL_SAY`·`default_say`·`estimate_tools_tokens`·`format_args`·`TOOL_SUMMARY_PREFIX`·`summarize_calls` |
 
-`catalog.py`의 ToolSpec이 위험 판정 함수를 참조한다면(`risk=` 필드에 callable) `risk.py`가 catalog보다 먼저 정의돼야 한다 — 계획에서 실제 참조 방향을 확인해 두 파일의 의존 방향을 한쪽으로 고정한다.
+의존 방향(확인됨): `ToolSpec.dynamic_risk` 필드가 위험 함수를 참조하므로 **`catalog` → `risk`**, `risk_for`는 `get_tool`이 필요하므로 **`schema` → `catalog`**. `risk.py`는 아무것도 import하지 않는다(순환 없음). 공개 이름은 `Core/jarvis/__init__.py`가 재수출한다(`build_tools`·`build_web_tools`·`risk_for`·`validate_args`·`parse_tool_calls`·`ToolCall`·`get_tool`·`SERVER_TOOLS`·`CATALOG`·`category_allowed`·`MAX_OUTPUT_CHARS`·`ROUTINE_MAX_STEPS`·`saved_routine_names`·`new_call_id`), 호출부는 `from Core import jarvis` 또는 `from Core.jarvis import build_tools`처럼 쓴다.
 
 ### 3.4 `ai/memory.py`(642줄) → `Core/memory/`
 
@@ -75,12 +76,14 @@ tests/도 같은 이름으로 나눈다: `tests/ai/` → `tests/llm`·`tests/spe
 
 | 새 파일 | 정의 |
 |---|---|
-| `handler.py` — WS op 진입·상태·게이트 로그 | `_speak_level`·`_new_last_spoken`·`_new_last_ask`·`_new_speak_stats`·`_get_state`·`_frame_meta`·`_log_gate`·`_log_speak_stats`·`_log_segment`·`_continued_block_reason`·`_send_gated`·`_parse_json_object`·`handle_observe`(**`run_observe` 단계 분할 §4**) |
-| `speak.py` — 발화·검색·TTS | `_lookup_cached`·`_scrub_pass`·`_fetch_speak_memory_block`·`_since_text`·`run_speak`·`synth_tts`(현재 `handle_observe` 안의 내부 함수라면 모듈 수준으로 끌어올려 상태를 인자로 받는다 — 계획에서 클로저 변수를 확인) |
+| `handler.py` — WS op 진입·상태·게이트 로그·**틱 단계 함수** | `_speak_level`·`_new_last_spoken`·`_new_last_ask`·`_new_speak_stats`·`_get_state`·`_frame_meta`·`_log_gate`·`_log_speak_stats`·`_log_segment`·`_continued_block_reason`·`_send_gated`·`_parse_json_object`·`handle_observe`(현재 **약 390줄**, 252-641행 — 게이트/관찰 LLM/발화 판단/발화 LLM/TTS·전송 단계가 한 함수 안에 있다. **§4 단계 분할 대상**) |
+| `support.py` — 순수 보조 | `_lookup_cached`·`_scrub_pass`·`_fetch_speak_memory_block`·`_since_text` |
+
+`handle_observe` 안의 내부 함수(`run_observe`·`run_speak`·`synth_tts`·`log`·`reply_*`)는 클로저 변수(`cancel_ev`·`frame_sent`·`stats` 등)를 쓴다. 단계 분할은 **같은 모듈 안에서** 단계별 `async def _stage_xxx(ctx: _Tick, ...)` 형태로 꺼내고, 공유 상태는 작은 `_Tick` 데이터클래스(틱 시작 시각·이미지 경로·state 참조·cancel_ev·level·lookup_enabled·frame_sent)로 넘긴다. 테스트가 `handlers.observe.generate_llm_response`·`analyze_emotion`·`TEMP_IMAGE_PATH`를 monkeypatch하므로, LLM·감정·TTS 호출은 **`handler.py` 모듈 속성으로만** 조회한다(다른 모듈로 옮기지 않는다).
 
 ## 4. 코드 정리
 
-- **100줄 넘는 함수 9개 단계 분할**(각각 단계 이름의 헬퍼 3~5개로): `_prepare_llm_payload`(114)·chat `producer`(131)·`_run_jarvis_chat_streaming`(126)·`_dispatch_tool_batch`(99)·`run_observe`(131)·`run_speak`(98)·`server_config._apply`(113)·`parse_ref_audio_overrides`(110)·`_write_risk`(212 — 대부분 경로·확장자 표이므로 상수 표로 빼고 판정만 남긴다).
+- **긴 함수 단계 분할**(각각 단계 이름의 헬퍼 3~6개로, 동작 동일): `handle_observe`(≈390줄)·`_handle_chat_streaming`(145, 안의 `producer` 131 포함)·`_run_jarvis_chat_streaming`(126, 안의 `producer`)·`_prepare_llm_payload`(114)·`_dispatch_tool_batch`(99)·`server_config._apply`(113)·`parse_ref_audio_overrides`(110)·`_write_risk`(212 — 대부분 경로·확장자 표이므로 상수 표로 빼고 판정만 남긴다). 나누는 기준은 "단계 사이에 넘어가는 값이 3개 이하"인 지점이고, 클로저(`nonlocal`) 변수는 작은 컨텍스트 객체로 넘긴다.
 - pyflakes 17건: 미사용 import 5건(db_service 2·supervisor 1·update/service 2) 삭제, `web_tools`의 `server_config` 3중 import 정리, `llm_prompts`의 미사용 `now`, chat.py의 자리표시자 없는 f-string. `handlers/__init__.py`의 재수출 8건은 `__all__`로 명시해 pyflakes 지적을 없앤다.
 - BOM 있는 `.py` 2개(`Core/ai/tts_client.py` 등)를 UTF-8(BOM 없음)로 저장.
 - `scripts/__pycache__`에 남은 삭제된 스크립트의 pyc(`migrate_mysql_to_sqlite`)는 무시 대상이라 손대지 않는다.
