@@ -27,6 +27,7 @@ import Core.memory.extract as extract
 # 실제로 호출하는 곳은 client.xxx()·payload.xxx()처럼 모듈 속성으로 조회한다(monkeypatch가
 # Core.llm.client/Core.llm.payload를 패치해도 이 파일의 내부 호출이 그대로 반영되도록) — 아래 bare
 # import는 재수출(다른 모듈·테스트가 직접 호출하는 용도) 전용이다.
+# LLAMA_SERVER_URL·LLAMA_SERVER_MODEL은 providers/llama_local.py가 llm_handler(h) 경유로 읽는다.
 from Core.llm.client import (       # noqa: F401 — 재수출
     LLAMA_SERVER_URL,
     LLAMA_SERVER_MODEL,
@@ -83,6 +84,8 @@ from Core.llm.payload import (      # noqa: F401 — 재수출
 # 아니라 값이 복사되는 별도 바인딩이라서). 읽는 쪽은 반드시 Core.llm.payload.GLOBAL_TOKENIZER로 접근한다.
 # _grammar_unsupported·_lora_off_override도 같은 이유로 재수출하지 않는다 — 각각
 # Core.llm.client._grammar_unsupported·Core.llm.payload._lora_off_override로 읽는다.
+# 그 밖의 사설 헬퍼·상수·stdlib import(예: client.py/payload.py 내부에서만 쓰는 이름, requests 등)도
+# 외부에서 이 파일을 거쳐 읽는 곳이 없어 재수출하지 않는다(외부 참조 0 확인).
 
 __all__ = [
     "LLAMA_SERVER_URL", "LLAMA_SERVER_MODEL", "model_lock", "LLMCancelled", "_ToolCallAssembler",
@@ -94,7 +97,8 @@ __all__ = [
     "InputTypeValue", "SLOT_CHAT", "SLOT_OBSERVE", "SLOT_MEMORY", "SLOT_MISC",
     "LLM_STOP_TOKENS", "JARVIS_STOP_TOKENS",
     "init_tokenizer", "reset_lora_override_cache", "_configured_lora_ids", "_lora_off_adapters",
-    "build_warmup_payload", "warmup_llm", "_ThinkFilter", "_jpeg_image_part", "_encode_image_part",
+    "build_warmup_payload", "warmup_llm", "_strip_reasoning_tags",
+    "_ThinkFilter", "_jpeg_image_part", "_encode_image_part",
     "_message_text", "_attach_images", "_warmup_jpeg_bytes", "_prepare_llm_payload",
     "generate_llm_response", "generate_chat_response_stream", "stream_plain_response",
     "run_memory_request", "run_jarvis_turn", "stream_jarvis_turn",
@@ -153,7 +157,7 @@ def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_
             # Gemma4는 reasoning이 max_tokens를 먼저 소진해 content가 빌 수 있다
             print(f"⚠️ content가 비어 있습니다 (finish_reason={choice.get('finish_reason')}) "
                   f"— reasoning이 응답 토큰을 소진했을 수 있습니다.")
-        result = _strip_reasoning_tags(result)
+        result = payload._strip_reasoning_tags(result)
 
         if raw_message:
             out = dict(message)
@@ -387,7 +391,7 @@ def stream_jarvis_turn(messages: list, tools: list, use_think: bool = False,
         yield ("content", hold)
 
     msg = {"role": "assistant",
-           "content": _strip_reasoning_tags("".join(content_parts))}
+           "content": payload._strip_reasoning_tags("".join(content_parts))}
     tool_calls = assembler.result()
     if tool_calls:
         msg["tool_calls"] = tool_calls

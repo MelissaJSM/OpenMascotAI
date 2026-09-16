@@ -218,7 +218,6 @@ class _Tick:
     지나가면서 채운다 — 기본값(None/빈 값)은 '아직 그 단계 전'이라는 뜻이다."""
     tick_started: float
     client_id: str
-    image_id: str
     image_path: str
     conn_key: str
     state: dict
@@ -293,10 +292,8 @@ async def _stage_gate(t: _Tick, websocket: WebSocket, data: dict) -> bool:
         return False
 
     t.since_last = None if t.last_spoken["at"] is None else max(0.0, time.monotonic() - t.last_spoken["at"])
-    # lookup 단계가 채우는 값 — 그 뒤 어느 갈래에서 _log_tick이 불려도 같은 검색어·메모 결과가 찍히게
-    # 값을 캡처하지 않고 호출 시점의 t 필드를 그대로 읽는다.
-    t.lookup_q = ""
-    t.note_state = None
+    # lookup_q/note_state는 재초기화하지 않는다 — 이 틱의 _Tick은 방금 만든 새 인스턴스라 위 필드
+    # 선언의 dataclass 기본값("" / None) 그대로다.
 
     if not t.decision.passed:
         _log_tick(t)
@@ -647,8 +644,6 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
     gate: ObserveGate = state["gate"]
     timeline: Timeline = state["timeline"]
     last_spoken: dict = state["last_spoken"]
-    last_ask: dict = state["last_ask"]
-    stats: dict = state["speak_stats"]
     level = _speak_level(data)
     # 패킷 lookup: bool False만 끔. 키가 없거나 다른 값이면 켬 — 구 클라 호환(스펙 observe-lookup §3-4).
     lookup_enabled = data.get("lookup") is not False
@@ -660,9 +655,10 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
 
     state["is_processing"] = True
     t = _Tick(
-        tick_started=tick_started, client_id=client_id, image_id=current_image_id,
+        tick_started=tick_started, client_id=client_id,
         image_path=current_image_path, conn_key=conn_key, state=state,
-        gate=gate, timeline=timeline, last_spoken=last_spoken, last_ask=last_ask, stats=stats,
+        gate=gate, timeline=timeline, last_spoken=last_spoken,
+        last_ask=state["last_ask"], stats=state["speak_stats"],
         level=level, lookup_enabled=lookup_enabled, cancel_ev=threading.Event(),
     )
 
@@ -678,8 +674,8 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
 
         # [단계 5~7] 발화 호출 준비 → 발화 LLM(스트리밍/단발 분기) → 공통 기록.
         await _stage_speak_prepare(t)
-        stats["asked"] += 1
-        last_ask["at"] = time.monotonic()   # 참아도·실패해도 갱신 — 즉시 재시도를 막는다(스펙 2026-09-12 §5)
+        t.stats["asked"] += 1
+        t.last_ask["at"] = time.monotonic()   # 참아도·실패해도 갱신 — 즉시 재시도를 막는다(스펙 2026-09-12 §5)
         speak_started = time.perf_counter()
         streaming = bool(getattr(server_config.LLM, "STREAM_CHAT", False))
         if streaming:
