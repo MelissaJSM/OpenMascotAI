@@ -11,3 +11,7 @@
 ## 클라이언트
 
 * [사용설명서](client/guide.md)
+
+## 서버 관리 패널
+
+* [모니터링](server/monitoring.md)
