@@ -16,3 +16,4 @@
 
 * [모니터링](server/monitoring.md)
 * [LLM - 로컬 모델](server/llm.md)
+* [LLM - API 모드](server/api-mode.md)
