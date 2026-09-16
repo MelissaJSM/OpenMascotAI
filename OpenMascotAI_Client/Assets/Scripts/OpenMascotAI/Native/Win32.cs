@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 using System.IO;
 using System.Text;
 
-namespace OpenMascotAI.Jarvis.Tools.Native
+namespace OpenMascotAI.Native
 {
     /// <summary>
     /// Win32 P/Invoke 묶음(user32/dwmapi/powrprof/kernel32/shell32) — 창·모니터·입력·전원·휴지통.

@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
-using OpenMascotAI.Jarvis.Tools.Native;
 
+using OpenMascotAI.Native;
 namespace OpenMascotAI.Jarvis.Tools
 {
     /// <summary>창 목록 조회·검색·배치 계산 — 순수 로직(창 API 호출은 Win32 쪽). WindowTools가 이 위에서 실제 동작을 수행한다.</summary>

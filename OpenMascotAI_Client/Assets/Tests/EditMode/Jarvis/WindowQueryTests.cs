@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using OpenMascotAI.Jarvis.Tools;
-using OpenMascotAI.Jarvis.Tools.Native;
 
+using OpenMascotAI.Native;
 namespace OpenMascotAI.Jarvis.Tests
 {
     public class WindowQueryTests

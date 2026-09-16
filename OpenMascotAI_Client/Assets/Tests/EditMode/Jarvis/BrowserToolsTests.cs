@@ -2,8 +2,8 @@ using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using OpenMascotAI.Jarvis.Tools;
-using OpenMascotAI.Jarvis.Tools.Native;
 
+using OpenMascotAI.Native;
 namespace OpenMascotAI.Jarvis.Tests
 {
     /// <summary>get_browser_url의 순수 부분 — 브라우저 판정·창 선택·URL 정규화·출력 파싱(3차 스펙 §3). 실제 UIA는 수동 실측.</summary>

@@ -2,7 +2,7 @@ using System;
 using System.Runtime.InteropServices;
 using OpenMascotAI.Localization;
 
-namespace OpenMascotAI.Jarvis.Tools.Native
+namespace OpenMascotAI.Native
 {
     /// <summary>
     /// Windows Core Audio(MMDevice/EndpointVolume/AudioSession) COM 인터롭 — 마스터 볼륨·음소거·앱별 볼륨.

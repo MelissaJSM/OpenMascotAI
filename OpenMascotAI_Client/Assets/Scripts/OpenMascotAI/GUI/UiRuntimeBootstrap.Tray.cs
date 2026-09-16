@@ -6,6 +6,7 @@ using OpenMascotAI.Windows;
 using UnityEngine;
 using S = OpenMascotAI.Settings.SettingsService;
 
+using OpenMascotAI.Native;
 namespace OpenMascotAI.GUI
 {
     /// <summary>UiRuntimeBootstrap의 시스템 트레이 배선 — 메뉴 액션 묶음(TrayMenuActions)·종료/재시작·입력창 표시 정책 정규화 부분(partial).</summary>
@@ -64,8 +65,8 @@ namespace OpenMascotAI.GUI
                 {
                     var hwnd = app != null ? app.HWnd : System.IntPtr.Zero;
                     if (hwnd == System.IntPtr.Zero) return;
-                    OpenMascotAI.Jarvis.Tools.Native.Win32.ShowWindow(hwnd, OpenMascotAI.Jarvis.Tools.Native.Win32.SW_SHOW);
-                    OpenMascotAI.Jarvis.Tools.Native.Win32.SetForegroundWindow(hwnd);
+                    OpenMascotAI.Native.Win32.ShowWindow(hwnd, OpenMascotAI.Native.Win32.SW_SHOW);
+                    OpenMascotAI.Native.Win32.SetForegroundWindow(hwnd);
                 },
                 // 표시 모니터 전환 등으로 캐릭터가 화면 밖에 남았을 때의 복구 — 크기는 그대로 두고 위치만 중앙
                 // (로그 말풍선 '위치 초기화'는 스케일 1 복원까지 한다 — 용도가 다르다). ResetPlacement가 위치를 저장한다.

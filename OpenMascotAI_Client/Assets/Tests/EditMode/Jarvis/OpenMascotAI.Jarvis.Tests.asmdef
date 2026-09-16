@@ -1,7 +1,7 @@
 {
     "name": "OpenMascotAI.Jarvis.Tests",
     "rootNamespace": "OpenMascotAI.Jarvis.Tests",
-    "references": [ "UnityEngine.TestRunner", "UnityEditor.TestRunner", "OpenMascotAI.Jarvis", "OpenMascotAI.Settings" ],
+    "references": [ "UnityEngine.TestRunner", "UnityEditor.TestRunner", "OpenMascotAI.Jarvis", "OpenMascotAI.Settings", "OpenMascotAI.Native" ],
     "includePlatforms": [ "Editor" ],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

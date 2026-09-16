@@ -4,6 +4,7 @@ using System.Text;
 using OpenMascotAI.Diagnostics;
 using OpenMascotAI.Layout;
 
+using OpenMascotAI.Native;
 namespace OpenMascotAI.Windows
 {
     /// <summary>

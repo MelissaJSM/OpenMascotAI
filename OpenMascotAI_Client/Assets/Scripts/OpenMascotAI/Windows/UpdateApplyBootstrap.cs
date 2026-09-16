@@ -3,6 +3,7 @@ using System.IO;
 using OpenMascotAI.Intro;
 using UnityEngine;
 
+using OpenMascotAI.Native;
 namespace OpenMascotAI.Windows
 {
     /// <summary>적용 모드 진입점 — `-batchmode -nographics --apply-update &lt;appDir&gt; &lt;pid&gt;` 로 기동된 새 빌드

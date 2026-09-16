@@ -2,9 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Threading.Tasks;
-using OpenMascotAI.Jarvis.Tools.Native;
 using OpenMascotAI.Settings;
 
+using OpenMascotAI.Native;
 namespace OpenMascotAI.Jarvis.Tools
 {
     /// <summary>

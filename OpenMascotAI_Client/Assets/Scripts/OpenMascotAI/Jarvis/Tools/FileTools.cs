@@ -5,9 +5,9 @@ using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
-using OpenMascotAI.Jarvis.Tools.Native;
 using OpenMascotAI.Settings;
 
+using OpenMascotAI.Native;
 namespace OpenMascotAI.Jarvis.Tools
 {
     /// <summary>

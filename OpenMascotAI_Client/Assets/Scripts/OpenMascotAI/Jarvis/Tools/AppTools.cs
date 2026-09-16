@@ -6,9 +6,9 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using OpenMascotAI.Jarvis.Tools.Native;
 using OpenMascotAI.Settings;
 
+using OpenMascotAI.Native;
 namespace OpenMascotAI.Jarvis.Tools
 {
     /// <summary>앱·프로세스 도구(launch_app·close_app·restart_app·list_processes·kill_process·is_running).</summary>

@@ -8,12 +8,12 @@ using OpenMascotAI.Capture;
 using OpenMascotAI.Diagnostics;
 using OpenMascotAI.GUI;
 using OpenMascotAI.Jarvis;
-using OpenMascotAI.Jarvis.Tools.Native;
 using OpenMascotAI.Server;
 using OpenMascotAI.Settings;
 using UnityEngine;
 using S = OpenMascotAI.Settings.SettingsService;
 
+using OpenMascotAI.Native;
 namespace OpenMascotAI.JarvisHost
 {
     /// <summary>

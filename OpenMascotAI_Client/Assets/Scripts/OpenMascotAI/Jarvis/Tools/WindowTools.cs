@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using OpenMascotAI.Jarvis.Tools.Native;
 using OpenMascotAI.Settings;
 
+using OpenMascotAI.Native;
 namespace OpenMascotAI.Jarvis.Tools
 {
     /// <summary>창 도구(list_windows·get_active_window·focus_window·arrange_window·close_window·set_always_on_top·show_desktop·snap_layout).</summary>

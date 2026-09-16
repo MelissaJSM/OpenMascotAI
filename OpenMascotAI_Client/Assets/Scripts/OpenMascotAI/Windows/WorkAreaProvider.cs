@@ -2,6 +2,7 @@ using System;
 using System.Runtime.InteropServices;
 using UnityEngine;
 
+using OpenMascotAI.Native;
 namespace OpenMascotAI.Windows
 {
     /// <summary>
@@ -74,12 +75,9 @@ namespace OpenMascotAI.Windows
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
         const uint SpiGetWorkArea = 0x0030;
 
-        [StructLayout(LayoutKind.Sequential)]
-        struct Rect32 { public int Left, Top, Right, Bottom; }
-
         [DllImport("user32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        static extern bool SystemParametersInfo(uint action, uint param, out Rect32 result, uint winIni);
+        static extern bool SystemParametersInfo(uint action, uint param, out MonitorInterop.Rect32 result, uint winIni);
 #endif
     }
 }

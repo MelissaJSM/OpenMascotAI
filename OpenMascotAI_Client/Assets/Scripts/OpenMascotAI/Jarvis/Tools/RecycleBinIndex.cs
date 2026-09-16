@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Text;
 
+using OpenMascotAI.Native;
 namespace OpenMascotAI.Jarvis.Tools
 {
     /// <summary>

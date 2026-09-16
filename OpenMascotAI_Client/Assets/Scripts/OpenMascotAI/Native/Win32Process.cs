@@ -2,16 +2,19 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 
-namespace OpenMascotAI.Jarvis.Tools.Native
+namespace OpenMascotAI.Native
 {
     /// <summary>
-    /// 프로세스 계층의 Win32 직접 호출(kernel32 Toolhelp·OpenProcess·TerminateProcess + user32 EnumWindows).
+    /// 프로세스 계층의 Win32 직접 호출(kernel32 Toolhelp·OpenProcess·TerminateProcess·GetExitCodeProcess·ExitProcess
+    /// + user32 EnumWindows).
     /// System.Diagnostics.Process는 Unity 런타임에서 MainWindowHandle이 항상 0이고 CloseMainWindow()가 못 닫아도 true를
     /// 돌려주며(프로브 2026-09-11), IL2CPP 빌드에서는 32비트 앱 이름 조회가 빠질 수 있다 — "잘 껐다"고 하는데 안 꺼지고
     /// "이미 꺼져 있다"고 하는데 켜져 있던 원인. 여기서는 스냅샷으로 프로세스를 세고, 창은 pid로 직접 열거해 WM_CLOSE를 보내고,
     /// 결과는 프로세스·창이 실제로 사라졌는지로 확인한다.
-    /// (OpenMascotAI.Windows.Win32Process는 다른 asmdef의 별개 래퍼 — 자비스 asmdef는 그쪽을 참조하지 않아 여기 따로 둔다.)
+    /// (2026-09-17: 예전에 OpenMascotAI.Windows에 있던 별개 Win32Process 래퍼 — 종료 대기(WaitForExit)·즉시 종료(ExitNow)·
+    /// 프로세스명 단건 조회(NameOf)·CurrentPid — 를 여기로 합쳤다. 9개 P/Invoke 중 5개가 겹쳐 있었다.)
     /// </summary>
     public static class Win32Process
     {
@@ -26,6 +29,8 @@ namespace OpenMascotAI.Jarvis.Tools.Native
         const uint TH32CS_SNAPPROCESS = 0x00000002;
         const uint PROCESS_TERMINATE = 0x0001;
         const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+        const uint STILL_ACTIVE = 259;
+        const int ERROR_INVALID_PARAMETER = 87;
         static readonly IntPtr INVALID_HANDLE_VALUE = new IntPtr(-1);
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -51,6 +56,14 @@ namespace OpenMascotAI.Jarvis.Tools.Native
         [DllImport("kernel32.dll", SetLastError = true)] static extern bool TerminateProcess(IntPtr hProcess, uint uExitCode);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool QueryFullProcessImageNameW(IntPtr hProcess, uint dwFlags, StringBuilder lpExeName, ref int lpdwSize);
         [DllImport("kernel32.dll")] public static extern int GetCurrentProcessId();
+        [DllImport("kernel32.dll", SetLastError = true)] static extern bool GetExitCodeProcess(IntPtr hProcess, out uint lpExitCode);
+        [DllImport("kernel32.dll")] static extern void ExitProcess(uint uExitCode);
+
+        /// <summary>현재 프로세스 pid.</summary>
+        public static int CurrentPid => GetCurrentProcessId();
+
+        /// <summary>즉시 종료 — 돌아오지 않는다. 로그는 호출 전에 flush돼 있어야 한다(File.AppendAllText는 매번 닫으므로 OK).</summary>
+        public static void ExitNow(int code) => ExitProcess((uint)code);
 
         /// <summary>"KakaoTalk.exe" → "KakaoTalk". Path.GetFileNameWithoutExtension은 이상한 문자에 예외를 던질 수 있어 직접 자른다.</summary>
         static string StripExe(string exe)
@@ -129,19 +142,74 @@ namespace OpenMascotAI.Jarvis.Tools.Native
             return Terminate(pid);
         }
 
+        static string QueryImagePath(IntPtr h)
+        {
+            var sb = new StringBuilder(1024);
+            int size = sb.Capacity;
+            return QueryFullProcessImageNameW(h, 0, sb, ref size) ? sb.ToString(0, size) : null;
+        }
+
         /// <summary>실행 파일 전체 경로(restart_app용). 못 읽으면 null.</summary>
         public static string ImagePath(int pid)
         {
             var h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
             if (h == IntPtr.Zero) return null;
-            try
-            {
-                var sb = new StringBuilder(1024);
-                int size = sb.Capacity;
-                return QueryFullProcessImageNameW(h, 0, sb, ref size) ? sb.ToString(0, size) : null;
-            }
+            try { return QueryImagePath(h); }
             catch (Exception) { return null; }
             finally { CloseHandle(h); }
+        }
+
+        /// <summary>
+        /// pid의 실행 파일 이름(확장자 없음, "KakaoTalk") — BCL Process.GetProcessById(pid).ProcessName 대체.
+        /// BCL은 IL2CPP에서 32비트 앱 이름을 놓칠 수 있다(자비스 close_app 오보 원인, 2026-09-11). 먼저 QUERY_LIMITED 핸들로 이미지 이름을 읽고,
+        /// 그마저 막힌 프로세스(보호 프로세스 등)는 Toolhelp 스냅샷(ListProcesses)에서 찾는다. 못 찾으면 "".
+        /// </summary>
+        public static string NameOf(int pid)
+        {
+            if (pid <= 0) return "";
+            try
+            {
+                var h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+                if (h != IntPtr.Zero)
+                {
+                    try { var full = QueryImagePath(h); if (!string.IsNullOrEmpty(full)) return StripExe(full); }
+                    finally { CloseHandle(h); }
+                }
+                foreach (var p in ListProcesses()) if (p.Pid == pid) return p.Name;
+                return "";
+            }
+            catch (Exception) { return ""; }
+        }
+
+        /// <summary>
+        /// pid 프로세스가 timeout 안에 끝났는가. 핸들 대기(SYNCHRONIZE)가 아니라 존재 폴링 — 관리자 권한 구 앱도 QUERY_LIMITED로 조회된다.
+        /// 같은 pid가 다른 이미지(우리 exe 이름이 아님)에 재사용됐으면 '종료'로 본다. 접근 거부 등 조회 불가는 '아직 살아 있음'으로
+        /// 보고 계속 기다린다(타임아웃이 보호).
+        /// </summary>
+        public static bool WaitForExit(int pid, TimeSpan timeout, string expectedExeNamePrefix)
+        {
+            var deadline = DateTime.UtcNow + timeout;
+            do
+            {
+                var h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+                if (h == IntPtr.Zero)
+                {
+                    if (Marshal.GetLastWin32Error() == ERROR_INVALID_PARAMETER) return true;   // 없는 프로세스
+                }
+                else
+                {
+                    try
+                    {
+                        if (GetExitCodeProcess(h, out uint code) && code != STILL_ACTIVE) return true;
+                        var full = QueryImagePath(h);
+                        var name = string.IsNullOrEmpty(full) ? null : StripExe(full);
+                        if (name != null && !name.StartsWith(expectedExeNamePrefix, StringComparison.OrdinalIgnoreCase)) return true;   // pid 재사용
+                    }
+                    finally { CloseHandle(h); }
+                }
+                Thread.Sleep(200);
+            } while (DateTime.UtcNow < deadline);
+            return false;
         }
 
         // ── pid의 최상위 창 열거 ─────────────────────────────────────────────

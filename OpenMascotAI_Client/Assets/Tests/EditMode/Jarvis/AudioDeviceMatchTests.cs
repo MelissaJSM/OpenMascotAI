@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using OpenMascotAI.Jarvis.Tools;
-using OpenMascotAI.Jarvis.Tools.Native;
 
+using OpenMascotAI.Native;
 namespace OpenMascotAI.Jarvis.Tests
 {
     /// <summary>set_audio_output의 장치 이름 매칭(3차 스펙 §4). 실제 전환은 수동 실측.</summary>

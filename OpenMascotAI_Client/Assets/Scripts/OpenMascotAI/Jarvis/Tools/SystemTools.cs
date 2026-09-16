@@ -5,9 +5,9 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Threading.Tasks;
-using OpenMascotAI.Jarvis.Tools.Native;
 using OpenMascotAI.Settings;
 
+using OpenMascotAI.Native;
 namespace OpenMascotAI.Jarvis.Tools
 {
     /// <summary>장치 이름 매칭(순수) — 완전 일치 → 부분 일치가 하나일 때. 여럿이면 -1 + 후보, 없으면 -1 + 빈 목록.</summary>

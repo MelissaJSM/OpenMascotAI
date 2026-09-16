@@ -12,6 +12,7 @@ using Debug = UnityEngine.Debug;
 using S = OpenMascotAI.Settings.SettingsService;
 using OpenMascotAI.Diagnostics;
 
+using OpenMascotAI.Native;
 namespace OpenMascotAI.Intro
 {
     /// <summary>업데이트 확인·다운로드·스테이징·적용기 기동·잔재 정리 — 인트로 코루틴이 쓰는 정적 서비스(FileDownloadService와 같은 꼴).

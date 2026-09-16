@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using OpenMascotAI.Layout;
 
+using OpenMascotAI.Native;
 namespace OpenMascotAI.Windows
 {
     /// <summary>
@@ -15,7 +16,7 @@ namespace OpenMascotAI.Windows
         public struct Rect32 { public int Left, Top, Right, Bottom; }
 
         [StructLayout(LayoutKind.Sequential)]
-        struct MonitorInfo
+        struct MONITORINFO
         {
             public int Size;
             public Rect32 Monitor;
@@ -30,7 +31,7 @@ namespace OpenMascotAI.Windows
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        static extern bool GetMonitorInfo(IntPtr hMonitor, ref MonitorInfo info);
+        static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO info);
 
         /// <summary>창이 속한 모니터의 전체/작업 rect. 실패 시 false(호출자가 폴백).</summary>
         public static bool TryGetMonitorRects(IntPtr hWnd, out Rect32 monitor, out Rect32 work)
@@ -39,7 +40,7 @@ namespace OpenMascotAI.Windows
             if (hWnd == IntPtr.Zero) return false;
             IntPtr hMon = MonitorFromWindow(hWnd, MonitorDefaultToNearest);
             if (hMon == IntPtr.Zero) return false;
-            var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+            var info = new MONITORINFO { Size = Marshal.SizeOf<MONITORINFO>() };
             if (!GetMonitorInfo(hMon, ref info)) return false;
             monitor = info.Monitor;
             work = info.Work;
@@ -53,7 +54,7 @@ namespace OpenMascotAI.Windows
         // ── 모니터 열거 (리얼톡 캡처 디스플레이, 스펙 2026-09-13 realtalk-capture-monitor §4-3) ──
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-        struct MonitorInfoEx
+        struct MONITORINFOEX
         {
             public int Size;
             public Rect32 Monitor;
@@ -69,7 +70,7 @@ namespace OpenMascotAI.Windows
 
         [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW", CharSet = CharSet.Unicode)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        static extern bool GetMonitorInfoEx(IntPtr hMonitor, ref MonitorInfoEx info);
+        static extern bool GetMonitorInfoEx(IntPtr hMonitor, ref MONITORINFOEX info);
 
         [DllImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
@@ -112,7 +113,7 @@ namespace OpenMascotAI.Windows
             try
             {
                 if (!(GCHandle.FromIntPtr(data).Target is MonitorEnumState state)) return true;
-                var info = new MonitorInfoEx { Size = Marshal.SizeOf<MonitorInfoEx>() };
+                var info = new MONITORINFOEX { Size = Marshal.SizeOf<MONITORINFOEX>() };
                 if (GetMonitorInfoEx(hMonitor, ref info))
                     state.Items.Add((info.Monitor, (info.Flags & MonitorInfoFlagPrimary) != 0, info.Device));
             }

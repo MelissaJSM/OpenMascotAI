@@ -2,8 +2,8 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using NUnit.Framework;
-using OpenMascotAI.Jarvis.Tools.Native;
 
+using OpenMascotAI.Native;
 namespace OpenMascotAI.Jarvis.Tests
 {
     public class Win32LayoutTests

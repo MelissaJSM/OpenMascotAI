@@ -5,8 +5,8 @@ using System.Linq;
 using System.Threading;
 using NUnit.Framework;
 using OpenMascotAI.Jarvis.Tools;
-using OpenMascotAI.Jarvis.Tools.Native;
 
+using OpenMascotAI.Native;
 namespace OpenMascotAI.Jarvis.Tests
 {
     /// <summary>
