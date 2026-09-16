@@ -14,7 +14,7 @@ namespace OpenMascotAI.EditorTools.Live2DSdk
             var s = CubismCoreStatus.Probe();
             if (s == CubismCoreState.Missing)
                 throw new BuildFailedException(
-                    "[Live2D Core] Cubism Core 바이너리가 없습니다 — 메뉴 OpenMascotAI/Live2D Cubism Core 설치… 를 먼저 실행하세요. " +
+                    "[Live2D Core] Cubism Core 바이너리가 없습니다 — 메뉴 OpenMascotAI/Live2D Cubism Core 설치… (Install Cubism Core) 를 먼저 실행하세요. " +
                     "/ Cubism Core is missing; run the installer menu (or CubismCoreInstaller.InstallHeadless) first.");
             if (s == CubismCoreState.Unverified)
                 Debug.LogWarning($"[Live2D Core] Core dll 해시가 알려진 {CubismSdkSpec.Version} 빌드와 다릅니다(재배포판일 수 있음) — 빌드는 계속합니다.");

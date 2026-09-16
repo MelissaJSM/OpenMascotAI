@@ -24,6 +24,7 @@ namespace OpenMascotAI.EditorTools.Live2DSdk
         }
 
         void OnEnable() => Refresh();
+        void OnFocus() => Refresh();
         void Refresh() => _state = CubismCoreStatus.Probe();
 
         void OnGUI()
@@ -61,12 +62,19 @@ namespace OpenMascotAI.EditorTools.Live2DSdk
                     ? "다운로드·설치 / Download & Install"
                     : "다시 설치 / Reinstall";
                 if (GUILayout.Button(primary, GUILayout.Height(32)))
+                {
                     Apply(CubismCoreInstaller.InstallFromOfficialUrl());
+                    GUIUtility.ExitGUI();
+                }
 
                 if (GUILayout.Button("받아둔 .unitypackage 선택… / Use a downloaded .unitypackage"))
                 {
                     var path = EditorUtility.OpenFilePanel("Cubism SDK for Unity (BiRP " + CubismSdkSpec.Version + ")", "", "unitypackage");
-                    if (!string.IsNullOrEmpty(path)) Apply(CubismCoreInstaller.InstallFromFile(path));
+                    if (!string.IsNullOrEmpty(path))
+                    {
+                        Apply(CubismCoreInstaller.InstallFromFile(path));
+                        GUIUtility.ExitGUI();
+                    }
                 }
             }
             if (GUILayout.Button("다운로드 페이지 열기 (BiRP " + CubismSdkSpec.Version + ") / Open download page"))

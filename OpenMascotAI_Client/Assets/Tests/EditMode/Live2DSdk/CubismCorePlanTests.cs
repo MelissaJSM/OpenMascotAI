@@ -79,6 +79,17 @@ namespace OpenMascotAI.EditorTools.Live2DSdk.Tests
         }
 
         [Test]
+        public void PathTraversal_IsRejected()
+        {
+            Assert.IsFalse(CubismCorePlan.IsPlatformPath(Root + "Windows/../../../../evil.bat", Root, Folders));
+            Assert.IsFalse(CubismCorePlan.IsPlatformPath(Root + "Windows/./x86_64/a.dll", Root, Folders));
+            Assert.IsFalse(CubismCorePlan.IsPlatformPath(Root + "Windows//a.dll", Root, Folders));
+            Assert.IsFalse(CubismCorePlan.IsPlatformPath(Root + "Windows\\..\\a.dll", Root, Folders));
+            Assert.IsFalse(CubismCorePlan.IsPlatformPath(Root + "Windows/C:/a.dll", Root, Folders));
+            Assert.IsTrue(CubismCorePlan.IsPlatformPath(Root + "Windows/x86_64/Live2DCubismCore.dll", Root, Folders));
+        }
+
+        [Test]
         public void ParseVersion_ReadsVersionLine()
         {
             Assert.AreEqual("5-r.4.2", CubismCorePlan.ParseVersion("id: 9\nversion: 5-r.4.2\nhash:\n  core: abc\n"));

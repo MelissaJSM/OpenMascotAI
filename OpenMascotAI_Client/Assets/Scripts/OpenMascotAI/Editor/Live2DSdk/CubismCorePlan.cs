@@ -53,6 +53,10 @@ namespace OpenMascotAI.EditorTools.Live2DSdk
         public static bool IsPlatformPath(string path, string pluginsRoot, IReadOnlyList<string> platformFolders)
         {
             if (string.IsNullOrEmpty(path) || !path.StartsWith(pluginsRoot, StringComparison.Ordinal)) return false;
+            // 경로 이탈 방지 — "받아둔 파일 선택" 경로는 신뢰할 수 없는 패키지를 받는다. 세그먼트 단위로 ..·.·빈 세그먼트·역슬래시·드라이브 콜론을 거부한다.
+            if (path.IndexOf('\\') >= 0 || path.IndexOf(':') >= 0) return false;
+            foreach (var seg in path.Split('/'))
+                if (seg.Length == 0 || seg == "." || seg == "..") return false;
             var rest = path.Substring(pluginsRoot.Length);
             foreach (var f in platformFolders)
                 if (rest == f || rest.StartsWith(f + "/", StringComparison.Ordinal)) return true;
