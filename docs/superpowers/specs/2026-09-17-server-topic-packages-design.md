@@ -24,7 +24,7 @@
 | `Core/memory/` | ai/memory → **분할(§3)**, server/memory_worker → worker.py, manager/memory_service → service.py | 사실 기억 |
 | `Core/server/` (남김) | app.py, connection.py, ws_loop.py, stream_session.py, gpu_report.py, handlers/{__init__, chat(채팅 본체), segment_stream, common, logs} | WS·REST 입구와 채팅 파이프라인 |
 
-`Core/ai/` 패키지는 삭제한다. `Core/server/handlers/__init__.py`의 재수출(`handle_observe`·`handle_notification`)은 새 위치에서 가져오도록 고친다(`ws_loop`가 이 이름으로 디스패치한다).
+`Core/ai/` 패키지는 삭제한다. `handle_observe`·`handle_notification`은 `Core/server/handlers/__init__.py`가 재수출하지 않고 `ws_loop.py`가 `Core.observe.handler`·`Core.observe.notification`에서 직접 import한다 — `Core.observe`가 `server/handlers/common.py`(`cleanup_temp_images`·`record_log`·`send_bg_superseded` 등)를 쓰므로, `handlers/__init__.py`가 이 둘을 재수출하면 `Core.observe.handler` → `handlers/__init__` → `Core.observe.handler`로 순환 import가 된다(리뷰 후속 2026-09-17, 커밋 16bc6411).
 
 tests/도 같은 이름으로 나눈다: `tests/ai/` → `tests/llm`·`tests/speech`·`tests/emotion`·`tests/jarvis`·`tests/memory`로, `tests/server/`의 observe·tool_waiter·memory_worker·speaker_store·audio_store 테스트는 각 주제 폴더로. 루트에 흩어진 `tests/test_*.py` 16개는 주제가 맞는 폴더로 옮긴다(`test_llamacpp_*` → `tests/llamacpp/`, `test_dataset_*`·`test_web_autosearch_battery`·`test_observe_probe` → `tests/devtools/`, `test_web_ui_static` → `tests/manager/`, `test_requirements_*`·`test_openmascotai`·`test_model_registrys`·`test_repackage_gptsovits` → `tests/runtime/`).
 
@@ -36,9 +36,9 @@ tests/도 같은 이름으로 나눈다: `tests/ai/` → `tests/llm`·`tests/spe
 
 | 새 파일 | 옮겨 갈 정의(현재 줄) |
 |---|---|
-| `client.py` — llama-server/API HTTP 호출·SSE·재시도·취소 | `_llm_auth_headers`·`_provider`·`_chat_url`·`_request_headers`·`_execution_lock`·`_log_usage`(117-166), `_close_response`·`_backoff`·`_post_checked`·`_call_llama_server`·`LLMCancelled`·`_call_llama_server_cancellable`·`_abort_response_socket`·`_stream_llm_sse_deltas`·`_stream_llm_sse`(167-451), `_local_health_status`·`check_llm_backend_status`(452-472), `reset_grammar_support`·`_grammar_rejected`·`_payload_without_grammar`·`_stream_llm_sse_deltas_with_retry`(484-549) |
+| `client.py` — llama-server/API HTTP 호출·SSE·재시도·취소 | `_llm_auth_headers`·`_provider`·`_chat_url`·`_request_headers`·`_execution_lock`·`_log_usage`(117-166), `_close_response`·`_backoff`·`_post_checked`·`_call_llama_server`·`LLMCancelled`·`_call_llama_server_cancellable`·`_abort_response_socket`·`_stream_llm_sse_deltas`·`_stream_llm_sse`(167-451), `_local_health_status`·`check_llm_backend_status`(452-472), `reset_grammar_support`·`_grammar_rejected`·`_payload_without_grammar`·`_stream_llm_sse_deltas_with_retry`(484-549), `_ToolCallAssembler`(1053, `_stream_llm_sse`가 쓰므로 client) |
 | `payload.py` — 페이로드 조립·이미지·LoRA·워밍업 | `InputTypeValue`(70), `_auto_tokenizer_cls`·`init_tokenizer`(81-116), `reset_lora_override_cache`·`_configured_lora_ids`·`_lora_off_adapters`(473-584), `_strip_reasoning_tags`·`_ThinkFilter`(585-621), `_jpeg_image_part`·`_encode_image_part`·`_message_text`·`_attach_images`·`_warmup_jpeg_bytes`·`build_warmup_payload`·`warmup_llm`(622-726), `_prepare_llm_payload`(727-840, **단계 분할 §4**) |
-| `handler.py` — 공개 API(호출부가 쓰는 이름) | `_execute_llm_request`(841), `generate_llm_response`(910), `generate_chat_response_stream`(967), `stream_plain_response`(1003), `run_memory_request`(1030), `run_jarvis_turn`(1039), `_ToolCallAssembler`(1053), `stream_jarvis_turn`(1090) |
+| `handler.py` — 공개 API(호출부가 쓰는 이름) | `_execute_llm_request`(841), `generate_llm_response`(910), `generate_chat_response_stream`(967), `stream_plain_response`(1003), `run_memory_request`(1030), `run_jarvis_turn`(1039), `stream_jarvis_turn`(1090) |
 
 `Core/llm/__init__.py`는 비워 두고, 호출부는 `from Core.llm import handler as llm_handler`처럼 모듈을 직접 가리킨다. 테스트가 `Core.ai.llm_handler._stream_llm_sse_deltas` 같은 사설 이름을 monkeypatch하는 곳(32건)은 새 모듈 경로로 바꾼다 — patch 대상이 **호출 시점에 조회되는 모듈 속성**이어야 하므로, `handler.py`가 `client`의 함수를 `from ... import`로 가져오지 말고 `client.xxx()`로 모듈 참조 호출하게 한다(monkeypatch가 계속 먹게).
 
@@ -56,7 +56,7 @@ tests/도 같은 이름으로 나눈다: `tests/ai/` → `tests/llm`·`tests/spe
 | 새 파일 | 정의 |
 |---|---|
 | `catalog.py` — 도구 정의 표 | `CATEGORIES`·`DEFAULT_ALLOW`·`RISK_GROUPS`·`MAX_OUTPUT_CHARS`·`ROUTINE_MAX_STEPS`·`ToolSpec`·스키마 헬퍼 `_s/_i/_b/_arr_s`·공용 스키마 `LEVEL/REPEAT/PATH/TITLE`·`CATALOG`·`SERVER_TOOLS`·`get_tool` |
-| `risk.py` — 인자 기반 동적 위험 판정 | `_SHELL_HOSTS`·`_SCRIPT_EXTS`·`_EXEC_EXTS`·`_EXPLORER_NAMES`·`_APP_EXIT_ACTIONS`·`_MASCOT_MODE_ACTIONS`, `_close_app_risk`·`_launch_risk`·`_is_explorer`·`_args_executable`·`_is_shell_host`·`_open_risk`·`_open_with_risk`·`_mascot_risk`·`_routine_risk`·`_write_risk`(212줄, **표 데이터와 판정 분리 §4**) |
+| `risk.py` — 인자 기반 동적 위험 판정 | `_SHELL_HOSTS`·`_SCRIPT_EXTS`·`_EXEC_EXTS`·`_EXPLORER_NAMES`·`_APP_EXIT_ACTIONS`·`_MASCOT_MODE_ACTIONS`, `_close_app_risk`·`_launch_risk`·`_is_explorer`·`_args_executable`·`_is_shell_host`·`_open_risk`·`_open_with_risk`·`_mascot_risk`·`_routine_risk`·`_write_risk`(실제 3줄 — §4 참고, 분리 대상 아님) |
 | `schema.py` — 설정 반영·OpenAI 스키마·인자 검증·최종 위험 | `_allowed_categories`·`category_allowed`·`_to_openai`·`ROUTINE_NAMES_MAX*`·`saved_routine_names`·`_DESCRIPTION_INJECTIONS`·`_names_from`·`build_tools`·`build_web_tools`·`risk_for`·`_type_ok`·`validate_args` |
 | `parse.py` — 모델 출력 파싱 | `ToolCall`·`new_call_id`·`_TOOL_CALL_TAG`·`_coerce_args`·`_from_obj`·`parse_tool_calls` |
 | `say.py` — 도구 호출 안내 문구·토큰 추정·결과 요약 | `SAY_MAX_CHARS`·`DEFAULT_SAY`·`TOOL_SAY`·`default_say`·`estimate_tools_tokens`·`format_args`·`TOOL_SUMMARY_PREFIX`·`summarize_calls` |
@@ -79,11 +79,12 @@ tests/도 같은 이름으로 나눈다: `tests/ai/` → `tests/llm`·`tests/spe
 | `handler.py` — WS op 진입·상태·게이트 로그·**틱 단계 함수** | `_speak_level`·`_new_last_spoken`·`_new_last_ask`·`_new_speak_stats`·`_get_state`·`_frame_meta`·`_log_gate`·`_log_speak_stats`·`_log_segment`·`_continued_block_reason`·`_send_gated`·`_parse_json_object`·`handle_observe`(현재 **약 390줄**, 252-641행 — 게이트/관찰 LLM/발화 판단/발화 LLM/TTS·전송 단계가 한 함수 안에 있다. **§4 단계 분할 대상**) |
 | `support.py` — 순수 보조 | `_lookup_cached`·`_scrub_pass`·`_fetch_speak_memory_block`·`_since_text` |
 
-`handle_observe` 안의 내부 함수(`run_observe`·`run_speak`·`synth_tts`·`log`·`reply_*`)는 클로저 변수(`cancel_ev`·`frame_sent`·`stats` 등)를 쓴다. 단계 분할은 **같은 모듈 안에서** 단계별 `async def _stage_xxx(ctx: _Tick, ...)` 형태로 꺼내고, 공유 상태는 작은 `_Tick` 데이터클래스(틱 시작 시각·이미지 경로·state 참조·cancel_ev·level·lookup_enabled·frame_sent)로 넘긴다. 테스트가 `handlers.observe.generate_llm_response`·`analyze_emotion`·`TEMP_IMAGE_PATH`를 monkeypatch하므로, LLM·감정·TTS 호출은 **`handler.py` 모듈 속성으로만** 조회한다(다른 모듈로 옮기지 않는다).
+`handle_observe` 안의 내부 함수(`run_observe`·`run_speak`·`synth_tts`·`log`·`reply_*`)는 클로저 변수(`cancel_ev`·`frame_sent`·`stats` 등)를 쓴다. 단계 분할은 **같은 모듈 안에서** 단계별 `async def _stage_xxx(t: _Tick, ...)` 형태로 꺼내고, 공유 상태는 `_Tick` 데이터클래스로 넘긴다. 실제 결과: 단계 함수 9개(`_stage_gate`·`_stage_observe`·`_stage_lookup`·`_stage_judge`·`_stage_speak_prepare`·`_stage_speak_stream`·`_stage_speak_single`·`_stage_speak_tts`·`_stage_record`)로 나뉘었고, `_Tick`은 원본 함수가 단계 경계를 넘겨 쓰던 값(게이트 판정·검증된 관찰·발화 입력·TTS 결과 등)을 모두 담다 보니 35필드로 "작은" 데이터클래스가 아니다 — 대신 단계 함수 사이에 직접 넘기는 인자는 각각 3개 이하로 유지된다(`t`·`websocket`·많아야 1개 더). 테스트가 `handlers.observe.generate_llm_response`·`analyze_emotion`·`TEMP_IMAGE_PATH`를 monkeypatch하므로, LLM·감정·TTS 호출은 **`handler.py` 모듈 속성으로만** 조회한다(다른 모듈로 옮기지 않는다).
 
 ## 4. 코드 정리
 
-- **긴 함수 단계 분할**(각각 단계 이름의 헬퍼 3~6개로, 동작 동일): `handle_observe`(≈390줄)·`_handle_chat_streaming`(145, 안의 `producer` 131 포함)·`_run_jarvis_chat_streaming`(126, 안의 `producer`)·`_prepare_llm_payload`(114)·`_dispatch_tool_batch`(99)·`server_config._apply`(113)·`parse_ref_audio_overrides`(110)·`_write_risk`(212 — 대부분 경로·확장자 표이므로 상수 표로 빼고 판정만 남긴다). 나누는 기준은 "단계 사이에 넘어가는 값이 3개 이하"인 지점이고, 클로저(`nonlocal`) 변수는 작은 컨텍스트 객체로 넘긴다.
+- **긴 함수 단계 분할**(동작 동일): `handle_observe`(≈390줄, 실제로는 단계 함수 9개 + `_Tick` 35필드 — §3.5 참고)·`_handle_chat_streaming`(145, 안의 `producer` 131 포함)·`_run_jarvis_chat_streaming`(126, 안의 `producer`)·`_prepare_llm_payload`(114)·`_dispatch_tool_batch`(99)·`server_config._apply`(113)·`parse_ref_audio_overrides`(110). 나누는 기준은 "단계 사이에 넘어가는 값이 3개 이하"인 지점이고, 클로저(`nonlocal`) 변수는 컨텍스트 객체(`_Tick` 등)로 넘긴다.
+  `_write_risk`는 애초에 분할 대상이 아니었다 — "212줄"은 측정 스크립트가 다음 `def`가 나올 때까지를 함수 몸통으로 셌을 뿐(뒤에 이어지는 `_SHELL_HOSTS` 등 모듈 상수·다른 함수까지 포함), 실제 `_write_risk` 자체는 조건 분기 하나짜리 3줄이다.
 - pyflakes 17건: 미사용 import 5건(db_service 2·supervisor 1·update/service 2) 삭제, `web_tools`의 `server_config` 3중 import 정리, `llm_prompts`의 미사용 `now`, chat.py의 자리표시자 없는 f-string. `handlers/__init__.py`의 재수출 8건은 `__all__`로 명시해 pyflakes 지적을 없앤다.
 - BOM 있는 `.py` 2개(`Core/ai/tts_client.py` 등)를 UTF-8(BOM 없음)로 저장.
 - `scripts/__pycache__`에 남은 삭제된 스크립트의 pyc(`migrate_mysql_to_sqlite`)는 무시 대상이라 손대지 않는다.

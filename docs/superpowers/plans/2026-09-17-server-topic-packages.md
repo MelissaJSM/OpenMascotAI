@@ -96,7 +96,14 @@ print("files changed:", changed)
   - `handlers/__init__.py`: 재수출 8개를 `__all__ = [...]`로 선언하고 `# noqa: F401` 주석은 지운다.
   Run: `"$PY" -m pyflakes Core openmascotai.py | wc -l` → `0`.
 
-- [ ] **Step 3: BOM 제거** — `grep -rl $'^\xEF\xBB\xBF' --include=*.py Core openmascotai.py tests` 로 찾은 파일을 `"$PY" - <<EOF`가 아니라 스크립트로: 위 rewrite_imports.py를 매핑 없이 실행하면 읽은 파일을 그대로 다시 쓰지 않으므로, 별도로 `"$PY" -c "import sys;[open(p,'w',encoding='utf-8',newline='').write(open(p,encoding='utf-8-sig').read()) for p in sys.argv[1:]]" <파일들>` 실행. 다시 grep → 0.
+- [ ] **Step 3: BOM 제거** — `grep -rl $'^\xEF\xBB\xBF' --include=*.py Core openmascotai.py tests` 로 찾은 파일을 스크립트로 다시 쓴다. **주의**: 읽기·쓰기를 한 리스트 컴프리헨션 안에서 `open(p,'w',...).write(open(p,encoding='utf-8-sig').read())` 형태로 쓰면 안 된다 — `open(p, 'w', ...)`가 인자 평가 순서상 `.read()`보다 먼저 실행되어 파일을 0바이트로 잘라 버린 뒤에 읽으므로 내용을 통째로 날린다(실제로 겪은 버그, 2026-09-17 리뷰). 반드시 두 단계로 나눠 읽기를 먼저 끝낸다:
+  ```python
+  # Write/스크립트로 실행 — 절대 read와 write를 한 표현식에 묶지 않는다.
+  for p in files:
+      data = open(p, encoding="utf-8-sig").read()   # 1) 먼저 전체를 읽는다
+      open(p, "w", encoding="utf-8", newline="").write(data)  # 2) 그 다음에 연다·쓴다
+  ```
+  다시 grep → 0.
 
 - [ ] **Step 4: 게이트** — pytest `2479 passed`.
 
@@ -232,6 +239,8 @@ printf '# ───────────────────────�
 ```
 손으로: `handlers/__init__.py`의 `from Core.server.handlers.observe import handle_observe` → `from Core.observe.handler import handle_observe`(notification도), `app.py`의 `from Core.server.handlers import observe as observe_handler` → `from Core.observe import handler as observe_handler`, 테스트의 `handlers.observe` 속성 접근(`monkeypatch.setattr(handlers.observe, …)`) → `from Core.observe import handler as observe_handler` 후 `observe_handler`. `grep -rn "handlers\.observe\|handlers\.notification" Core tests` → 0.
 
+**순환 import 주의**: `handlers/__init__.py`가 `handle_observe`/`handle_notification`을 계속 재수출하면 `Core.observe.handler`/`Core.observe.notification`이 `Core.server.handlers.common`을 import할 때 `Core.server.handlers.__init__` → `Core.observe.handler`로 되돌아오는 순환이 생겨 `Core.observe.handler`를 단독 import하면 부분초기화 `ImportError`가 난다(다른 모듈이 먼저 `Core.server.ws_loop`를 import해 우연히 동작할 뿐). 그러니 이 재수출은 만들지 말고, `Core/server/ws_loop.py`가 `from Core.observe.handler import handle_observe`·`from Core.observe.notification import handle_notification`으로 **직접** import하게 한다(`handlers/__init__.py`의 `__all__`·재수출 목록에는 이 둘을 넣지 않는다). `app.py`의 `observe_handler` import는 다른 `Core.*` import들 옆 제자리에 둔다(ws_loop보다 먼저 와도 상관없다 — 순환이 없으므로 순서 의존성이 사라진다). Task 완료 뒤 회귀 가드로 `tests/observe/test_import_standalone.py`(`import Core.observe.handler`/`Core.observe.notification`이 단독으로 성공하는지 서브프로세스로 확인)를 추가한다.
+
 - [ ] **Step 2: 게이트·커밋** — pytest `2479 passed`. 커밋 `refactor(server): Core/observe 패키지 신설 — 리얼톡 게이트·검색·타임라인·핸들러·알림 이동`.
 
 - [ ] **Step 3: `support.py` 분리** — `_lookup_cached`·`_scrub_pass`·`_fetch_speak_memory_block`·`_since_text`를 `support.py`로(순수 보조; `handler.py`는 `from Core.observe import support`로 부른다). 테스트가 이 넷을 patch하는지 `grep -rn "_lookup_cached\|_scrub_pass\|_fetch_speak_memory_block\|_since_text" tests`로 확인해 규칙 3 적용.
@@ -257,7 +266,7 @@ printf '# ───────────────────────�
 
 - [ ] **Step 4: 분할** — 스펙 §3.3 표대로 `catalog.py`에서 `risk.py`·`schema.py`·`parse.py`·`say.py`를 잘라 낸다. 의존: `risk.py`(import 없음) ← `catalog.py`(`from Core.jarvis.risk import _close_app_risk, …`) ← `schema.py`(`from Core.jarvis import catalog`; `risk_for`는 여기) ← `parse.py`·`say.py`(필요한 것만). `__init__.py`의 재수출을 각 서브모듈로 갈라 쓴다. 테스트의 사설 이름 import를 새 서브모듈로.
 
-- [ ] **Step 5: `_write_risk` 표 분리**(risk.py, 212줄) — 함수 안의 경로 목록·확장자·키워드 표를 모듈 상수(`_WRITE_PROTECTED_DIRS`·`_WRITE_RISKY_EXTS` 등, 실제 내용에 맞는 이름)로 올리고 판정 로직만 함수에 남긴다. 상수 값·순서는 그대로.
+- [ ] **Step 5: `_write_risk` 표 분리** — 해당 없음(3줄 함수). "212줄"은 측정 스크립트가 다음 `def`가 나올 때까지(뒤에 이어지는 모듈 상수·다른 함수까지)를 몸통으로 잰 착시였다 — 실제 `_write_risk`는 `append` 여부만 보는 조건문 한 줄짜리 3줄 함수라 상수 표로 뺄 경로·확장자·키워드가 없다(2026-09-17 리뷰로 확인).
 
 - [ ] **Step 6: 게이트·커밋** — pytest `2479 passed`, pyflakes 0. 커밋 `refactor(jarvis): 도구 정의(catalog)·위험 판정(risk)·스키마/검증(schema)·파싱(parse)·안내 문구(say)로 분할`.
 
@@ -309,7 +318,7 @@ git rm -q Core/ai/__init__.py; rmdir Core/ai 2>/dev/null; [ -f tests/ai/__init__
 grep -rn "Core\.ai\b\|Core/ai/" Core tests Ui scripts devtools README.md --include=*.py --include=*.md --include=*.js   # → 0건
 ```
 
-- [ ] **Step 2: 루트 테스트 이동** — `git mv tests/test_llamacpp_*.py tests/llamacpp/`(폴더 신설), `tests/test_dataset_*.py tests/test_web_autosearch_battery.py tests/test_observe_probe.py → tests/devtools/`, `tests/test_web_ui_static.py → tests/manager/`, `tests/test_requirements_*.py tests/test_openmascotai.py tests/test_model_registrys.py tests/test_repackage_gptsovits.py → tests/runtime/`. 테스트 안의 상대 경로(`Path(__file__).parent / ".."`류)가 있으면 한 단계 더 올린다(`grep -n "__file__" <파일>`). `manual_*.py`·`wavgen.py`·`conftest.py`는 루트에 둔다. `--co` 2481 확인.
+- [ ] **Step 2: 루트 테스트 이동** — `git mv tests/test_llamacpp_*.py tests/llamacpp/`(폴더 신설), `tests/test_dataset_*.py tests/test_web_autosearch_battery.py tests/test_observe_probe.py → tests/devtools/`, `tests/test_web_ui_static.py → tests/manager/`, `tests/test_requirements_*.py tests/test_openmascotai.py tests/test_model_registrys.py tests/test_repackage_gptsovits.py → tests/runtime/`. 테스트 안의 상대 경로(`Path(__file__).parent / ".."`류)가 있으면 한 단계 더 올린다(`grep -n "__file__" <파일>`). `manual_*.py`·`wavgen.py`·`conftest.py`는 루트에 둔다. **`tests/ai/`에 남아 있는 llama.cpp 관련 4개**(`test_gpu_config.py`·`test_mmproj.py`·`test_model_autoselect.py`·`test_server_args.py` — GPU 설정·mmproj·모델 자동 선택·서버 인자 검사로 llamacpp 주제이지 ai 잔재가 아니다)도 `git mv`로 `tests/llamacpp/`에 옮긴다(Step 1의 "tests/ai에는 __init__.py만 남아야 한다" 전제를 이 네 파일이 깬다). `--co` 2481 확인.
 
 - [ ] **Step 3: 문서** — CLAUDE.md 3번: `Core/ 하위는 층 패키지(db·hardware·runtime·manager·LlamaCpp·server)와 주제 패키지(llm·speech·emotion·jarvis·observe·memory)로 나뉜다. 새 모듈은 주제가 있으면 주제 패키지에, 없으면 층 패키지에 두고, 최상위 Core/에는 __version__.py만 남긴다.` README 구조 절을 실제 `find Core -maxdepth 1 -type d` 결과로 갱신하고 `Core/ai/jarvis_tools.py` 참조를 `Core/jarvis/catalog.py`로.
 
