@@ -68,9 +68,9 @@ OpenMascotAI_Client/Assets/Live2D/Cubism/Samples.meta
 | `UnityPackageReader` (순수) | gzip+tar 스트림 → 엔트리 목록 `{guid, pathname, asset(byte[] 또는 null=폴더), meta(string)}`. 512바이트 헤더·ustar name+prefix·8진 크기·타입 '0'/'5'만 처리(패키지는 `guid/asset`, `guid/asset.meta`, `guid/pathname` 세 파일뿐이라 longname 불필요). `pathname` 첫 줄만 쓴다(줄바꿈·"00" 꼬리 무시). | 없음 |
 | `CubismCorePlan` (순수) | 엔트리 목록 → 설치 목록. 규칙: pathname이 `Assets/Live2D/Cubism/Plugins/<7개 중 하나>` 또는 그 하위이면 채택(폴더 엔트리 포함). 그 외(Framework·Plugins/Editor·LICENSE·Samples)는 버린다. 패키지의 `Assets/Live2D/Cubism/cubism-info.yml`에서 `version:` 줄을 읽어 `5-r.4.2`가 아니면 실패(`WrongVersion`, 실제 버전 문자열 포함). 없으면 실패(`NoInfo`). | 없음 |
 | `CubismCoreStatus` (순수 판정 + IO 얇은 껍질) | `Missing`(dll 없음) / `Installed`(dll 있고 해시 일치) / `Unverified`(dll 있고 해시 불일치). 판정 함수는 `(exists, sha256)`를 받는 순수 함수. | 없음 |
-| `CubismCoreInstaller` | 다운로드(`UnityWebRequest` + `DownloadHandlerFile`, 임시 파일은 `Temp/` 아래) → `UnityPackageReader` → `CubismCorePlan` → 파일 쓰기(폴더 엔트리는 mkdir + `.meta`) → `AssetDatabase.Refresh()` → 상태 재판정. 진행률은 `EditorUtility.DisplayProgressBar`. 실패는 예외 대신 `InstallResult{ok, message}`. | Reader·Plan·Status |
+| `CubismCoreInstaller` | 다운로드(`UnityWebRequest` + `DownloadHandlerFile`, 임시 파일은 OS 임시 폴더(`Path.GetTempPath()`)에 무작위 이름으로 두고 성공·실패 모두 지운다) → `UnityPackageReader` → `CubismCorePlan` → 파일 쓰기(폴더 엔트리는 mkdir + `.meta`) → `AssetDatabase.Refresh()` → 상태 재판정. 진행률은 `EditorUtility.DisplayProgressBar`. 실패는 예외 대신 `InstallResult{ok, message}`. | Reader·Plan·Status |
 | `CubismCoreSetupWindow` (EditorWindow) | §4.2 | Installer |
-| `CubismCoreAutoPrompt` (`[InitializeOnLoad]`) | 도메인 리로드 뒤 `delayCall`에서 상태가 `Installed`가 아니고 `Application.isBatchMode`가 아니면 창을 연다. `SessionState`로 에디터 세션당 1회만 자동으로 띄운다(수동은 메뉴). | Status·Window |
+| `CubismCoreAutoPrompt` (`[InitializeOnLoad]`) | 도메인 리로드 뒤 `delayCall`에서 상태가 `Missing`이고(`Unverified`는 경고 로그만) `Application.isBatchMode`가 아니면 창을 연다. `SessionState`로 에디터 세션당 1회만 자동으로 띄운다(수동은 메뉴). | Status·Window |
 | `CubismCoreBuildGuard` (`IPreprocessBuildWithReport`) | 상태 `Missing`이면 빌드를 `BuildFailedException`으로 막는다(안 막으면 플레이어가 Live2D 로드에서 죽는다). `Unverified`는 경고만. | Status |
 
 `CubismCoreStatus`의 `Installed`는 "알려진 Core 빌드"임을 뜻할 뿐 "정확히 5-r.4.2"를 보장하지 않는다 — 5-r.4.1의 Windows x64 dll도 같은 SHA-256이라 dll 해시만으론 두 버전을 구분할 수 없다. 실제 버전 판정(5-r.4.2인지 거부할지)은 설치 시점에 `cubism-info.yml`을 읽는 `CubismCorePlan`이 담당한다.
@@ -96,7 +96,7 @@ OpenMascotAI_Client/Assets/Live2D/Cubism/Samples.meta
 1. 다운로드 완료(또는 파일 선택) → gzip 해제 오류(deflate 손상·끝까지 읽은 뒤의 CRC 불일치)는 "손상된 파일"로 실패 — 리더가 끝 표식 뒤를 끝까지 비워 CRC가 검사되게 한다.
 2. `cubism-info.yml`의 `version:`이 `5-r.4.2`가 아니면 실패. 메시지에 실제 버전과 "URP판이나 다른 버전일 수 있습니다 — BiRP 5-r.4.2를 받으세요"를 넣는다.
 3. 설치 목록이 비어 있으면(플랫폼 폴더가 하나도 없음) 실패.
-4. 파일 쓰기 → Refresh → Windows x64 dll SHA-256 대조. 불일치는 **경고**(`Unverified`)로 남기고 설치는 성공으로 친다(Live2D가 같은 버전을 재배포할 수 있으므로 막지 않는다).
+4. 파일 쓰기 → Refresh → Windows x64 dll SHA-256 대조. 불일치는 **경고**(`Unverified`)로 남기고 설치는 성공으로 친다(Live2D가 같은 버전을 재배포할 수 있으므로 막지 않는다). 성공 메시지에 "여전히 안 뜨면 에디터 재시작" 안내를 넣는다(네이티브 플러그인은 세션당 1회 로드).
 
 패키지 전체 해시는 고정하지 않는다(재배포 시 영영 실패하는 것을 피한다). gzip CRC가 전송 손상을 잡는다.
 
@@ -141,3 +141,4 @@ OpenMascotAI_Client/Assets/Live2D/Cubism/Samples.meta
 - URP판 지원, 다른 SDK 버전 선택 UI.
 - Live2D 집계 페이지 경유.
 - 배포 exe 패키징(이미 Core 포함).
+- Core 버전 인상 시의 "기존 7개 폴더 선삭제" 단계(지금은 5-r.4.2 고정이라 파일 집합이 늘 같다).
