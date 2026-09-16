@@ -1,6 +1,6 @@
 from PIL import Image, ImageDraw
 
-from Core.observe.frame_gate import compute_dhash, hamming_distance
+from Core.observe.frame_gate import _dhash_from_image, compute_dhash, hamming_distance
 
 
 def _save_gradient(path: str, reverse: bool = False):
@@ -50,3 +50,20 @@ def test_dhash_is_64_bits(tmp_path):
     h = compute_dhash(p1)
     assert isinstance(h, int)
     assert 0 <= h < (1 << 64)
+
+
+def test_draft_decode_matches_full_decode_on_720p_jpeg(tmp_path):
+    """JPEG draft(축소 DCT 디코드)를 써도 720p 원본에서 풀 디코드와 같은 해시가 나와야 한다."""
+    p = str(tmp_path / "a.jpg")
+    img = Image.new("RGB", (1280, 720))
+    draw = ImageDraw.Draw(img)
+    for x in range(1280):
+        v = int(x * 255 / 1279)
+        draw.line([(x, 0), (x, 719)], fill=(v, v, v))
+    draw.rectangle([100, 100, 300, 300], fill=(0, 0, 0))
+    img.save(p, "JPEG", quality=90)
+
+    with Image.open(p) as ref_img:                          # draft를 호출하지 않은 풀 디코드 경로
+        reference = _dhash_from_image(ref_img)
+
+    assert compute_dhash(p) == reference

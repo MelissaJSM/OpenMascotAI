@@ -9,11 +9,10 @@
 from PIL import Image
 
 
-def compute_dhash(image_path: str) -> int:
-    """이미지 파일의 64비트 dHash를 계산한다."""
-    with Image.open(image_path) as img:
-        gray = img.convert("L").resize((9, 8), Image.LANCZOS)
-        pixels = gray.tobytes()
+def _dhash_from_image(img: Image.Image) -> int:
+    """열린 PIL 이미지에서 64비트 dHash를 계산한다(그레이스케일 9x8 축소 → 인접 픽셀 비교)."""
+    gray = img.convert("L").resize((9, 8), Image.LANCZOS)
+    pixels = gray.tobytes()
 
     bits = 0
     for row in range(8):
@@ -22,6 +21,18 @@ def compute_dhash(image_path: str) -> int:
             right = pixels[row * 9 + col + 1]
             bits = (bits << 1) | (1 if left > right else 0)
     return bits
+
+
+def compute_dhash(image_path: str) -> int:
+    """이미지 파일의 64비트 dHash를 계산한다."""
+    with Image.open(image_path) as img:
+        try:
+            # JPEG DCT 스케일 디코드로 미리 축소해 그레이스케일 변환 전 픽셀 수를 줄인다.
+            # 9x8까지 어차피 다시 축소하므로 해시 결과는 동일하다. 다른 포맷은 no-op.
+            img.draft("L", (72, 64))
+        except Exception:
+            pass
+        return _dhash_from_image(img)
 
 
 def hamming_distance(a: int, b: int) -> int:
