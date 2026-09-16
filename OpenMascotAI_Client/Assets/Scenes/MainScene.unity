@@ -60179,7 +60179,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1365006248549595844, guid: a7735ec39c83593448ed629d705685ae, type: 3}
       propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.data[0].m_TargetAssemblyTypeName
-      value: OpenMascotAI.Server.AudioModelDownloader, Assembly-CSharp
+      value: OpenMascotAI.Server.Downloads.AudioModelDownloader, Assembly-CSharp
       objectReference: {fileID: 0}
     - target: {fileID: 1365006248549595844, guid: a7735ec39c83593448ed629d705685ae, type: 3}
       propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.data[0].m_Arguments.m_BoolArgument
@@ -62725,7 +62725,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls:
       - m_Target: {fileID: 1084225919}
-        m_TargetAssemblyTypeName: OpenMascotAI.Server.SettingController, Assembly-CSharp
+        m_TargetAssemblyTypeName: OpenMascotAI.GUI.SettingsUi.SettingController, Assembly-CSharp
         m_MethodName: ServerSettingApply
         m_Mode: 6
         m_Arguments:
@@ -66838,7 +66838,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls:
       - m_Target: {fileID: 1084225919}
-        m_TargetAssemblyTypeName: OpenMascotAI.Server.SettingController, Assembly-CSharp
+        m_TargetAssemblyTypeName: OpenMascotAI.GUI.SettingsUi.SettingController, Assembly-CSharp
         m_MethodName: OnSettingsCancel
         m_Mode: 1
         m_Arguments:
