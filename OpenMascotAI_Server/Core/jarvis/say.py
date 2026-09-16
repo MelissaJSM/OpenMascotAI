@@ -1,0 +1,110 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# Core/jarvis/say.py
+# 자비스 도구 카탈로그 — 도구 호출 안내 문구(say)·tools 정의 토큰 추정·결과 요약.
+# ──────────────────────────────────────────────────────────────────────────────
+from __future__ import annotations
+
+import json
+import zlib
+from typing import Dict, List, Optional, Tuple
+
+from Core.jarvis.catalog import get_tool
+
+# ──────────────────────────────────────────────────────────────────────────────
+# tool_request.say — 실행 전 한마디 기본 문구
+#
+# say는 원래 모델이 tool_calls와 함께 낸 평문(content)이다. 그런데 재학습 Qwen LoRA는
+# 순수 함수 호출만 내보내 content=''가 되고(실측 2026-08-26, 0/26 — 스펙 부록 D),
+# 확인 팝업이 뜨거나 검색이 도는 동안 마스코트가 그냥 침묵한다. 모델이 아무것도 주지
+# 않았을 때만 이 표에서 한 줄을 골라 채운다 — **모델이 준 한마디는 절대 덮지 않는다.**
+#
+# 규칙: 카테고리별 2~3개, 각 20자 이하, 정중체, **호칭 없음**
+# (캐릭터마다 멜리사님/오빠로 갈리므로 호칭이 들어가면 다른 캐릭터에서 어색해진다).
+# 어떤 줄을 고를지는 call_id 해시로 정한다 — 같은 call_id면 늘 같은 줄(테스트 안정),
+# 턴이 바뀌면 call_id가 바뀌어 매번 똑같은 대사를 반복하지 않는다.
+# ──────────────────────────────────────────────────────────────────────────────
+DEFAULT_SAY: Dict[str, Tuple[str, ...]] = {
+    "app":       ("바로 할게요", "지금 열게요", "금방 해드릴게요"),
+    "window":    ("바로 할게요", "창 좀 볼게요", "금방 정리할게요"),
+    "system":    ("바로 볼게요", "시스템 좀 볼게요", "금방 확인할게요"),
+    "display":   ("화면 좀 만질게요", "바로 맞출게요", "금방 조절할게요"),
+    "file":      ("파일 좀 볼게요", "파일 찾아볼게요", "바로 처리할게요"),
+    "web":       ("확인해 볼게요", "찾아볼게요", "검색해 볼게요"),
+    "shell":     ("바로 실행할게요", "조심히 해볼게요", "금방 돌려볼게요"),
+    "media":     ("소리 좀 만질게요", "바로 틀게요", "금방 맞출게요"),
+    "input":     ("바로 입력할게요", "제가 눌러둘게요", "금방 해둘게요"),
+    "timer":     ("적어둘게요", "타이머 맞출게요", "시간 맞춰둘게요"),
+    "clipboard": ("적어둘게요", "복사해 둘게요", "잠깐 담아둘게요"),
+    "notes":     ("적어둘게요", "메모해 둘게요", "받아 적을게요"),
+    "screen":    ("확인해 볼게요", "화면 좀 볼게요", "잠깐 볼게요"),
+    "self":      ("바로 바꿀게요", "제 모습 좀 바꿀게요", "금방 할게요"),
+    "network":   ("연결 좀 볼게요", "확인해 볼게요", "금방 확인할게요"),
+}
+# 카탈로그에 없는 이름(모델 환각·구버전 클라이언트)이 와도 예외 없이 무난한 한마디를 준다.
+GENERIC_SAY: Tuple[str, ...] = ("잠시만요", "바로 할게요", "금방 할게요")
+SAY_MAX_CHARS = 20
+
+# 서버 실행 도구의 도구별 한마디 — 카테고리표(DEFAULT_SAY["web"])보다 우선한다.
+# 스트리밍 루프가 모델 평문 없이 web_search를 부르면 이 문구를 chat_segment로 먼저 내보낸다
+# (스펙 2026-09-02 §3-2). 결과를 미리 단정하지 않는 형태만 쓴다("찾아볼게요" O, "~래요" X).
+TOOL_SAY: Dict[str, Tuple[str, ...]] = {
+    "web_search":   ("잠깐 찾아볼게요", "웹에서 확인해 볼게요", "한번 검색해 볼게요",
+                     "금방 찾아볼게요", "인터넷에서 찾아볼게요", "잠시 확인해 볼게요"),
+    "read_webpage": ("페이지를 좀 읽어볼게요", "내용을 자세히 볼게요", "좀 더 읽어볼게요"),
+}
+
+
+def default_say(name: str, call_id: str = "") -> str:
+    """모델이 say를 안 줬을 때 쓸 기본 한마디 — 도구별 표(TOOL_SAY) → 카테고리별 표 순으로 고른다.
+
+    순수 함수이며 예외를 던지지 않는다: 모르는 도구/빈 이름은 GENERIC_SAY로 떨어진다.
+    call_id 해시는 zlib.crc32 — 파이썬 내장 hash()는 프로세스마다 시드가 달라
+    같은 call_id가 재기동 뒤 다른 줄을 고른다(테스트도 불안정해진다).
+    """
+    variants = TOOL_SAY.get(name) if isinstance(name, str) else None
+    if not variants:
+        spec = get_tool(name) if isinstance(name, str) else None
+        variants = DEFAULT_SAY.get(spec.category) if spec is not None else None
+    if not variants:
+        variants = GENERIC_SAY
+    key = str(call_id or "").encode("utf-8", "replace")
+    return variants[zlib.crc32(key) % len(variants)]
+
+
+def estimate_tools_tokens(tools: List[dict], tokenizer) -> int:
+    """tools 정의가 프롬프트에서 차지할 토큰 수 추정 — 컨텍스트 예산 차감·max_tokens 계산용.
+    토크나이저가 없으면 3문자≈1토큰 휴리스틱."""
+    if not tools:
+        return 0
+    text = json.dumps(tools, ensure_ascii=False)
+    if tokenizer is not None:
+        try:
+            return len(tokenizer.encode(text))
+        except Exception:
+            pass
+    return len(text) // 3
+
+
+def format_args(args: Optional[dict], max_len: int = 80) -> str:
+    """도구 인자를 로그용 문자열로 렌더링하고 길이를 자른다(대용량 스크립트 등이
+    로그 한 줄을 뒤덮지 않도록). 자를 때는 "..."을 포함해 max_len 이하가 되게 한다."""
+    arg_s = ", ".join(f"{k}={v}" for k, v in (args or {}).items())
+    if len(arg_s) > max_len:
+        arg_s = arg_s[:max_len - 3] + "..."
+    return arg_s
+
+
+# 대화 로그에 붙는 도구 요약 줄의 머리말(단일 출처). Core.memory.facts가 프롬프트 히스토리를
+# 만들 때 이 머리말로 시작하는 꼬리 줄을 걷어낸다 — 리터럴을 양쪽에 복제하지 않는다.
+TOOL_SUMMARY_PREFIX = "[도구] "
+
+
+def summarize_calls(results: List[Tuple[str, dict, bool, Optional[str]]]) -> str:
+    """대화 로그에 남길 한 줄 요약. results = [(name, args, ok, error), ...]"""
+    if not results:
+        return ""
+    parts = []
+    for name, args, ok, error in results:
+        arg_s = format_args(args)
+        parts.append(f"{name}({arg_s}) " + ("ok" if ok else f"실패({error or 'error'})"))
+    return TOOL_SUMMARY_PREFIX + "; ".join(parts)

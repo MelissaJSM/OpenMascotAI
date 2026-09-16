@@ -2,6 +2,8 @@
 # Core/jarvis/
 # 자비스 모드 — 도구 카탈로그(단일 출처)·위험등급·스키마/검증·툴콜 파싱·안내 문구·왕복 대기표.
 # 호출부는 `import Core.jarvis as jt` 또는 `from Core.jarvis import build_tools` 형태로 쓴다.
+# 의존 방향: risk(아무것도 import 안 함) ← catalog(risk의 동적 위험 함수를 import) ←
+# schema(catalog을 import) / say(catalog의 get_tool을 import). parse는 독립적이다.
 # ──────────────────────────────────────────────────────────────────────────────
 from __future__ import annotations
 
@@ -9,32 +11,34 @@ from Core.jarvis.catalog import (
     CATALOG,
     CATEGORIES,
     DEFAULT_ALLOW,
-    DEFAULT_SAY,
-    GENERIC_SAY,
     LEVEL,
     MAX_OUTPUT_CHARS,
     RISK_GROUPS,
     ROUTINE_MAX_STEPS,
-    ROUTINE_NAMES_MAX,
-    SAY_MAX_CHARS,
     SERVER_TOOLS,
+    WEB_TOOL_NAMES,
+    ToolSpec,
+    get_tool,
+)
+from Core.jarvis.parse import ToolCall, new_call_id, parse_tool_calls
+from Core.jarvis.say import (
+    DEFAULT_SAY,
+    GENERIC_SAY,
+    SAY_MAX_CHARS,
     TOOL_SAY,
     TOOL_SUMMARY_PREFIX,
-    ToolCall,
-    ToolSpec,
-    WEB_TOOL_NAMES,
-    build_tools,
-    build_web_tools,
-    category_allowed,
     default_say,
     estimate_tools_tokens,
     format_args,
-    get_tool,
-    new_call_id,
-    parse_tool_calls,
+    summarize_calls,
+)
+from Core.jarvis.schema import (
+    ROUTINE_NAMES_MAX,
+    build_tools,
+    build_web_tools,
+    category_allowed,
     risk_for,
     saved_routine_names,
-    summarize_calls,
     validate_args,
 )
 
