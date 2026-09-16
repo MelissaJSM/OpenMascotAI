@@ -11,3 +11,18 @@
 ## Client
 
 * [Client manual](client/guide.md)
+
+## Server control panel
+
+* [Monitoring](server/monitoring.md)
+* [LLM - local model](server/llm.md)
+* [LLM - API mode](server/api-mode.md)
+* [TTS / Filter / RAG](server/tts-filter-rag.md)
+* [Speech recognition](server/asr.md)
+* [Library](server/library.md)
+
+## Tuning
+
+* [Fitting into VRAM](tuning/vram.md)
+* [Running on low-spec hardware](tuning/low-spec.md)
+* [Tuning RealTalk](tuning/realtalk.md)
