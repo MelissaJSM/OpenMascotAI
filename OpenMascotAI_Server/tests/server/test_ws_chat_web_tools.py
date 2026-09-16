@@ -54,9 +54,7 @@ def env(monkeypatch):
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)
     monkeypatch.setattr(server_config.LLM, "CHAT_WEB_TOOLS", True)
     fake_emotion = lambda text: "neutral"
-    monkeypatch.setattr(chat, "analyze_emotion", fake_emotion)          # 예전 웹 도구 꺼짐 폴백(_handle_chat_streaming)용
-    monkeypatch.setattr(chat.jarvis_turn, "analyze_emotion", fake_emotion)   # 자비스/웹 도구 스트리밍 루프(turn.py)용
-    monkeypatch.setattr(chat.cs, "analyze_emotion", fake_emotion)       # 예전 비스트리밍 자비스 루프(_finalize_chat)용
+    monkeypatch.setattr(chat.analyzer, "analyze_emotion", fake_emotion)   # chat·chat_support·turn 공용(소유 모듈 1곳)
     monkeypatch.setattr(segment_stream, "analyze_emotion", fake_emotion)
     monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx, **kw: ([], ""))
     monkeypatch.setattr(chat.jarvis_turn.context_guard, "measure_prompt_tokens", lambda *a, **k: None)
@@ -71,9 +69,7 @@ def env(monkeypatch):
     async def fake_record_log(user, assistant, emotion, user_time=None, assistant_time=None, ws=None):
         logged.append((user, assistant, emotion))
 
-    monkeypatch.setattr(chat, "record_log", fake_record_log)            # 예전 웹 도구 꺼짐 폴백용
-    monkeypatch.setattr(chat.jarvis_turn, "record_log", fake_record_log)    # 자비스/웹 도구 스트리밍 루프용
-    monkeypatch.setattr(chat.cs, "record_log", fake_record_log)         # 예전 비스트리밍 자비스 루프(_finalize_chat)용
+    monkeypatch.setattr(chat.common, "record_log", fake_record_log)     # chat·chat_support·turn 공용(소유 모듈 1곳)
 
     searches = []
 
@@ -273,7 +269,7 @@ def test_jarvis_turn_still_uses_jarvis_settings(env):
 def test_image_stays_attached_across_the_tool_roundtrip(env, monkeypatch):
     """사진을 보며 검색하는 턴 — 검색 뒤 마무리 호출에도 이미지가 남아 있어야 한다."""
     monkeypatch.setattr(chat.cs, "_existing_image_paths", lambda ids: ["/tmp/x.jpg"])
-    monkeypatch.setattr(chat.jarvis_turn, "cleanup_temp_images", lambda paths: None)
+    monkeypatch.setattr(chat.common, "cleanup_temp_images", lambda paths: None)
     env.turns.append([("message", _msg("", [("web_search", {"query": "제품 가격"})]))])
     env.turns.append([("content", "3만원쯤 해요. "), ("message", _msg("3만원쯤 해요. "))])
     ws = FakeWebSocket()
@@ -285,7 +281,7 @@ def test_image_stays_attached_across_the_tool_roundtrip(env, monkeypatch):
 def test_jarvis_turn_still_drops_the_image_after_the_first_call(env, monkeypatch):
     """자비스는 현행 유지 — 첫 호출에만 이미지를 싣는다."""
     monkeypatch.setattr(chat.cs, "_existing_image_paths", lambda ids: ["/tmp/x.jpg"])
-    monkeypatch.setattr(chat.jarvis_turn, "cleanup_temp_images", lambda paths: None)
+    monkeypatch.setattr(chat.common, "cleanup_temp_images", lambda paths: None)
     env.turns.append([("message", _msg("", [("web_search", {"query": "q"})]))])
     env.turns.append([("content", "됐어요. "), ("message", _msg("됐어요. "))])
     ws = FakeWebSocket()
@@ -310,7 +306,7 @@ def test_prepare_failure_cleans_up_temp_images(env, monkeypatch):
     """준비 단계에서 터져도 업로드된 임시 이미지는 지운다(누수 방지)."""
     cleaned = []
     monkeypatch.setattr(chat.cs, "_existing_image_paths", lambda ids: ["/tmp/x.jpg"])
-    monkeypatch.setattr(chat.jarvis_turn, "cleanup_temp_images", lambda paths: cleaned.append(list(paths)))
+    monkeypatch.setattr(chat.common, "cleanup_temp_images", lambda paths: cleaned.append(list(paths)))
 
     def boom(*a, **k):
         raise RuntimeError("prompt boom")

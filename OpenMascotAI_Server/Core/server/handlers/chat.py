@@ -16,12 +16,12 @@ import Core.llm.payload as llm_payload
 import Core.memory.facts as memory
 import Core.llm.web_tools as web_tools
 import Core.runtime.server_config as server_config
-from Core.emotion.analyzer import analyze_emotion
+from Core.emotion import analyzer
 from Core.llm.handler import generate_llm_response, InputTypeValue
 from Core.llm.sentence_splitter import SentenceSplitter
 from Core.db.sql import DatabaseManager
 from Core.server.handlers import chat_support as cs
-from Core.server.handlers.common import cleanup_temp_images, record_log, ws_error, send_chat_superseded
+from Core.server.handlers import common
 from Core.jarvis import turn as jarvis_turn
 from Core.observe.timeline import timeline_store
 from Core.server.stream_session import stream_sessions
@@ -73,7 +73,7 @@ async def handle_chat(websocket: WebSocket, data: dict, conn_key: str = None,
     except Exception as e:
         # 본문 밖(상태 프레임·DB 핸들 생성 등)에서 새는 예외도 종결 프레임 1건으로 — 클라 대기 회계가 TTL까지 막히지 않게
         logger.warning(f"⚠️ Chat 처리 실패: {e}")
-        await ws_error(websocket, str(e), req_id=req_id)
+        await common.ws_error(websocket, str(e), req_id=req_id)
     finally:
         if turn is not None:
             stream_sessions.end(conn_key, turn[0])      # 정상 종료·예외 모두 — 자기 턴일 때만 지운다
@@ -98,7 +98,7 @@ async def _handle_chat_body(websocket: WebSocket, data: dict, conn_key: str, tex
                                                  activity_block=activity_block)
             except Exception as e:
                 logger.warning(f"⚠️ {label} Chat(stream) Failed: {e}")
-                await ws_error(websocket, str(e), req_id=req_id)
+                await common.ws_error(websocket, str(e), req_id=req_id)
         else:
             try:
                 await jarvis_turn._run_jarvis_chat(websocket, data, conn_key, text, is_emotion,
@@ -106,7 +106,7 @@ async def _handle_chat_body(websocket: WebSocket, data: dict, conn_key: str, tex
                                        activity_block=activity_block)
             except Exception as e:
                 logger.warning(f"⚠️ {label} Chat Failed (준비 단계): {e}")
-                await ws_error(websocket, str(e), req_id=req_id)
+                await common.ws_error(websocket, str(e), req_id=req_id)
         return
 
     await websocket.send_json({"op": "status", "stage": "fetch_context"})
@@ -118,7 +118,7 @@ async def _handle_chat_body(websocket: WebSocket, data: dict, conn_key: str, tex
     except Exception as e:
         # 컨텍스트 조회 실패도 종결 프레임 1건으로 끝낸다 — 클라 대기 회계(req_id)가 TTL까지 막히지 않게
         logger.warning(f"⚠️ Chat 컨텍스트 조회 실패: {e}")
-        await ws_error(websocket, str(e), req_id=req_id)
+        await common.ws_error(websocket, str(e), req_id=req_id)
         return
     finally:
         db.close()
@@ -128,8 +128,8 @@ async def _handle_chat_body(websocket: WebSocket, data: dict, conn_key: str, tex
     if streaming:
         if turn[1].is_set():
             # 준비 단계 중 선점·취소됨 — LLM을 태우지 않는다 (스펙 §4-2)
-            cleanup_temp_images(valid_paths)
-            await send_chat_superseded(websocket, req_id)
+            common.cleanup_temp_images(valid_paths)
+            await common.send_chat_superseded(websocket, req_id)
             return
         await websocket.send_json({"op": "status", "stage": "processing"})
         try:
@@ -139,9 +139,9 @@ async def _handle_chat_body(websocket: WebSocket, data: dict, conn_key: str, tex
                                          activity_block=activity_block)
         except Exception as e:
             logger.warning(f"⚠️ Chat(stream) Failed: {e}")
-            await ws_error(websocket, str(e), req_id=req_id)
+            await common.ws_error(websocket, str(e), req_id=req_id)
         finally:
-            cleanup_temp_images(valid_paths)
+            common.cleanup_temp_images(valid_paths)
         return
 
     await websocket.send_json({"op": "status", "stage": "processing"})
@@ -160,9 +160,9 @@ async def _handle_chat_body(websocket: WebSocket, data: dict, conn_key: str, tex
         await cs._finalize_chat(websocket, data, text, llm_res)
     except Exception as e:
         logger.warning(f"⚠️ Chat Failed: {e}")
-        await ws_error(websocket, str(e), req_id=req_id)
+        await common.ws_error(websocket, str(e), req_id=req_id)
     finally:
-        cleanup_temp_images(valid_paths)
+        common.cleanup_temp_images(valid_paths)
 
 
 @dataclass
@@ -240,7 +240,7 @@ async def _finish_chat_stream(result: _ChatStreamResult) -> None:
     final_emo = result.emitter.emo or "neutral"
     if full_text:
         try:
-            final_emo = await asyncio.to_thread(analyze_emotion, full_text)
+            final_emo = await asyncio.to_thread(analyzer.analyze_emotion, full_text)
         except Exception as e:
             logger.warning(f"⚠️ [STREAM] 전문 감정 재분석 실패 — 첫 문장 감정 유지: {e}")
 
@@ -260,7 +260,7 @@ async def _finish_chat_stream(result: _ChatStreamResult) -> None:
         # (2026-09-01 제보: 부분 로그가 잘림 버그로 보임). 프롬프트 히스토리에서는
         # memory.strip_tool_summary가 걷어낸다 — [도구] 줄과 동일 취급.
         logged_text = f"{full_text}\n{CANCELLED_LOG_MARKER}" if was_cancelled else full_text
-        await record_log(result.text, logged_text, final_emo,
+        await common.record_log(result.text, logged_text, final_emo,
                          user_time=result.data.get("user_time"), ws=result.websocket)
         cs._start_memory_worker()
 

@@ -12,10 +12,11 @@ from fastapi import WebSocket
 
 import Core.memory.worker as memory_worker
 import Core.runtime.server_config as server_config
-from Core.emotion.analyzer import analyze_emotion
+import Core.speech.audio_store as audio_store
+from Core.emotion import analyzer
 from Core.speech.tts_client import text_to_speech
-from Core.speech.audio_store import TEMP_IMAGE_PATH, store_wav
-from Core.server.handlers.common import record_log
+from Core.speech.audio_store import store_wav
+from Core.server.handlers import common
 
 logger = logging.getLogger("server.handlers")
 
@@ -39,7 +40,7 @@ def _context_tokens() -> int:
 def _existing_image_paths(img_ids: list) -> list:
     """클라이언트가 올린 image_id 중 임시 폴더에 실제로 있는 파일만 고른다.
     basename으로 걸러 "../" 등이 섞인 id가 임시 폴더 밖으로 빠져나가지 못하게 막는다."""
-    paths = [os.path.join(TEMP_IMAGE_PATH, os.path.basename(i)) for i in img_ids]
+    paths = [os.path.join(audio_store.TEMP_IMAGE_PATH, os.path.basename(i)) for i in img_ids]
     return [p for p in paths if os.path.exists(p)]
 
 
@@ -56,7 +57,7 @@ async def _finalize_chat(websocket: WebSocket, data: dict, text: str, reply_text
 
     def synthesize():
         tts_text = re.sub(r'[^\u0000-\uFFFF]', '', reply_text)
-        emo_out = analyze_emotion(reply_text)
+        emo_out = analyzer.analyze_emotion(reply_text)
 
         if server_config.TTS.TTS_MODE != 0:
             wav_bytes = text_to_speech(tts_text, emo_out)
@@ -91,7 +92,7 @@ async def _finalize_chat(websocket: WebSocket, data: dict, text: str, reply_text
     # 추출 대상 범위(워터마크 이후)에 포함된다. userTime은 클라이언트가 보낸
     # 시각이 있으면 그대로, 없으면 수신(기록) 시각.
     logged_text = f"{reply_text}\n{extra_log_line}" if extra_log_line else reply_text
-    await record_log(text, logged_text, emo_res, user_time=data.get("user_time"), ws=websocket)
+    await common.record_log(text, logged_text, emo_res, user_time=data.get("user_time"), ws=websocket)
 
     # 워터마크 이후 새 대화가 쌓였으면 백그라운드에서 사실 기억 추출
     _start_memory_worker()

@@ -60,7 +60,7 @@ def env(monkeypatch):
     monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", False)
     monkeypatch.setattr(server_config.LLM, "CONTEXT", 8192)
     monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", False, raising=False)
-    monkeypatch.setattr(chat.cs, "analyze_emotion", lambda text: "Neutral")
+    monkeypatch.setattr(chat.analyzer, "analyze_emotion", lambda text: "Neutral")
     monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx, **kw: ([], ""))
     monkeypatch.setattr(chat.jarvis_turn.context_guard, "measure_prompt_tokens", lambda *a, **k: None)
     monkeypatch.setattr(chat.jarvis_turn.llm_prompts, "build_jarvis_chat_messages",
@@ -72,7 +72,7 @@ def env(monkeypatch):
         logged.append((user, assistant, emotion))
         logged_ws.append(ws)
 
-    monkeypatch.setattr(chat.cs, "record_log", fake_record_log)
+    monkeypatch.setattr(chat.common, "record_log", fake_record_log)
 
     replies = []
     seen_messages = []
@@ -420,7 +420,7 @@ def test_settings_zero_is_not_defaulted_by_or_idiom():
 def test_existing_image_paths_basenames_untrusted_ids(monkeypatch, tmp_path):
     """image_id는 클라이언트가 그대로 보내는 값이라 "../" 등이 섞여도 TEMP_IMAGE_PATH
     밖으로 나가면 안 된다 — basename만 취해 join한다."""
-    monkeypatch.setattr(chat.cs, "TEMP_IMAGE_PATH", str(tmp_path))
+    monkeypatch.setattr(chat.cs.audio_store, "TEMP_IMAGE_PATH", str(tmp_path))
     (tmp_path / "safe.png").write_bytes(b"x")
 
     paths = chat.cs._existing_image_paths(["safe.png", "../../etc/passwd", "sub/dir/nope.png"])
@@ -566,7 +566,7 @@ def test_send_failure_discards_registration(env, monkeypatch):
 def test_turn_failure_after_tool_round_reports_error_and_cleans_up(env, monkeypatch, tmp_path):
     img = tmp_path / "in.jpg"
     img.write_bytes(b"\xff\xd8\xff\xd9")
-    monkeypatch.setattr(chat.cs, "TEMP_IMAGE_PATH", str(tmp_path))
+    monkeypatch.setattr(chat.cs.audio_store, "TEMP_IMAGE_PATH", str(tmp_path))
     calls = []
 
     def boom_turn(messages, tools, use_think=False, image_paths=None, extra_prompt_tokens=0,
@@ -605,7 +605,7 @@ def test_empty_conn_key_logs_warning_once(env, caplog):
 def test_capture_screen_result_attaches_image_to_next_turn(env, monkeypatch, tmp_path):
     img = tmp_path / "shot.jpg"
     img.write_bytes(b"\xff\xd8\xff\xd9")
-    monkeypatch.setattr(chat.jarvis_turn, "TEMP_IMAGE_PATH", str(tmp_path))
+    monkeypatch.setattr(chat.jarvis_turn.audio_store, "TEMP_IMAGE_PATH", str(tmp_path))
     env.replies.append(_msg("", [("capture_screen", {})]))
     env.replies.append(_msg("화면에 메모장이 떠 있네요"))
     ws = FakeWebSocket()
@@ -622,7 +622,7 @@ def test_capture_screen_result_attaches_image_to_next_turn(env, monkeypatch, tmp
 def test_capture_image_is_not_reattached_on_later_turn(env, monkeypatch, tmp_path):
     img = tmp_path / "shot.jpg"
     img.write_bytes(b"\xff\xd8\xff\xd9")
-    monkeypatch.setattr(chat.jarvis_turn, "TEMP_IMAGE_PATH", str(tmp_path))
+    monkeypatch.setattr(chat.jarvis_turn.audio_store, "TEMP_IMAGE_PATH", str(tmp_path))
     env.replies.append(_msg("", [("capture_screen", {})]))
     env.replies.append(_msg("", [("get_volume", {})]))
     env.replies.append(_msg("다 봤어요"))
@@ -642,7 +642,7 @@ def test_capture_image_is_not_reattached_on_later_turn(env, monkeypatch, tmp_pat
 def test_capture_followup_comes_after_all_tool_messages(env, monkeypatch, tmp_path):
     img = tmp_path / "shot.jpg"
     img.write_bytes(b"\xff\xd8\xff\xd9")
-    monkeypatch.setattr(chat.jarvis_turn, "TEMP_IMAGE_PATH", str(tmp_path))
+    monkeypatch.setattr(chat.jarvis_turn.audio_store, "TEMP_IMAGE_PATH", str(tmp_path))
     env.replies.append(_msg("", [("capture_screen", {}), ("get_volume", {})]))
     env.replies.append(_msg("둘 다 확인했어요"))
     ws = FakeWebSocket()
@@ -659,7 +659,7 @@ def test_capture_followup_comes_after_all_tool_messages(env, monkeypatch, tmp_pa
 def test_two_captures_in_one_batch_emit_single_followup(env, monkeypatch, tmp_path):
     for name in ("a.jpg", "b.jpg"):
         (tmp_path / name).write_bytes(b"\xff\xd8\xff\xd9")
-    monkeypatch.setattr(chat.jarvis_turn, "TEMP_IMAGE_PATH", str(tmp_path))
+    monkeypatch.setattr(chat.jarvis_turn.audio_store, "TEMP_IMAGE_PATH", str(tmp_path))
     env.replies.append(_msg("", [("capture_screen", {}), ("capture_screen", {"monitor": 2})]))
     env.replies.append(_msg("두 화면 다 봤어요"))
     ws = FakeWebSocket()
@@ -678,7 +678,7 @@ def test_two_captures_in_one_batch_emit_single_followup(env, monkeypatch, tmp_pa
 def test_capture_output_is_basenamed(env, monkeypatch, tmp_path):
     img = tmp_path / "shot.jpg"
     img.write_bytes(b"\xff\xd8\xff\xd9")
-    monkeypatch.setattr(chat.jarvis_turn, "TEMP_IMAGE_PATH", str(tmp_path))
+    monkeypatch.setattr(chat.jarvis_turn.audio_store, "TEMP_IMAGE_PATH", str(tmp_path))
     env.replies.append(_msg("", [("capture_screen", {})]))
     env.replies.append(_msg("봤어요"))
     ws = FakeWebSocket()
@@ -691,7 +691,7 @@ def test_capture_output_is_basenamed(env, monkeypatch, tmp_path):
 
 
 def test_capture_empty_output_is_rejected(env, monkeypatch, tmp_path):
-    monkeypatch.setattr(chat.jarvis_turn, "TEMP_IMAGE_PATH", str(tmp_path))
+    monkeypatch.setattr(chat.jarvis_turn.audio_store, "TEMP_IMAGE_PATH", str(tmp_path))
     env.replies.append(_msg("", [("capture_screen", {})]))
     env.replies.append(_msg("못 찍었네요"))
     ws = FakeWebSocket()

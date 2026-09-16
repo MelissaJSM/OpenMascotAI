@@ -23,12 +23,12 @@ import Core.llm.payload as llm_payload
 import Core.llm.prompts as llm_prompts
 import Core.memory.facts as memory
 import Core.llm.web_tools as web_tools
-from Core.emotion.analyzer import analyze_emotion
+from Core.emotion import analyzer
 from Core.llm.sentence_splitter import SentenceSplitter
 from Core.db.sql import DatabaseManager
-from Core.speech.audio_store import TEMP_IMAGE_PATH
+import Core.speech.audio_store as audio_store
 from Core.server.handlers import chat_support as cs
-from Core.server.handlers.common import cleanup_temp_images, record_log, ws_error, send_chat_superseded
+from Core.server.handlers import common
 from Core.server.stream_session import stream_sessions
 from Core.server.handlers.segment_stream import SegmentEmitter, CANCELLED_LOG_MARKER
 from Core.jarvis.tool_waiter import ToolTurnPreempted, tool_waiter
@@ -140,7 +140,7 @@ def _captured_image_path(result: dict) -> str:
     name = os.path.basename(str(result.get("output") or "").strip())
     if not name:
         return ""
-    path = os.path.join(TEMP_IMAGE_PATH, name)
+    path = os.path.join(audio_store.TEMP_IMAGE_PATH, name)
     return path if os.path.isfile(path) else ""
 
 
@@ -470,7 +470,7 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
         ctx = await _prepare_tool_context(websocket, text, is_emotion, img_ids, jarvis,
                                           web_only=web_only, activity_block=activity_block)
     except BaseException:
-        cleanup_temp_images(cs._existing_image_paths(img_ids))   # 준비 단계 예외 — 임시 이미지 누수 방지
+        common.cleanup_temp_images(cs._existing_image_paths(img_ids))   # 준비 단계 예외 — 임시 이미지 누수 방지
         raise
     max_calls, tool_timeout, confirm_wait, use_lora = (
         ctx.max_calls, ctx.tool_timeout, ctx.confirm_wait, ctx.use_lora)
@@ -496,7 +496,7 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
                 image_paths or None, tools_tokens if use_tools else 0, use_lora,
                 measured
             )
-            cleanup_temp_images(extra_image_paths)
+            common.cleanup_temp_images(extra_image_paths)
             extra_image_paths = []
 
             calls = jarvis_tools.parse_tool_calls(msg) if use_tools else []
@@ -526,13 +526,13 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
         # 단, 클라이언트의 채팅 대기 회계(chat 1건 = 종결 프레임 1건)를 위해
         # 종결 프레임 1건은 보낸다 — 디스패처가 직렬이라 새 chat의 첫 프레임보다 먼저 도착한다.
         logger.info(f"[JARVIS] 진행 중이던 자비스 턴이 새 chat으로 선점됨 (conn={conn_key})")
-        await send_chat_superseded(websocket)     # 레거시 경로 — req_id 없음(구 계약 그대로)
+        await common.send_chat_superseded(websocket)     # 레거시 경로 — req_id 없음(구 계약 그대로)
     except Exception as e:
         logger.warning(f"⚠️ {label} Chat Failed: {e}")
-        await ws_error(websocket, str(e))
+        await common.ws_error(websocket, str(e))
     finally:
-        cleanup_temp_images(valid_paths)
-        cleanup_temp_images(extra_image_paths)
+        common.cleanup_temp_images(valid_paths)
+        common.cleanup_temp_images(extra_image_paths)
 
 
 async def _consume_jarvis_stream(messages, tools, use_think, image_paths, tools_tokens,
@@ -621,7 +621,7 @@ async def _stream_tool_loop(state: _StreamTurnState, use_think: bool) -> None:
                     ctx.messages, use_tools, use_think, image_paths or None,
                     ctx.tools_tokens if use_tools else 0, ctx.use_lora, cancel_ev, emitter,
                     measured)
-                cleanup_temp_images(state.extra_image_paths)
+                common.cleanup_temp_images(state.extra_image_paths)
                 state.extra_image_paths = []
                 if cancel_ev.is_set():
                     break
@@ -655,8 +655,8 @@ async def _stream_tool_loop(state: _StreamTurnState, use_think: bool) -> None:
             raise
     finally:
         stream_sessions.end(state.conn_key, state.turn_id)
-        cleanup_temp_images(ctx.valid_paths)
-        cleanup_temp_images(state.extra_image_paths)
+        common.cleanup_temp_images(ctx.valid_paths)
+        common.cleanup_temp_images(state.extra_image_paths)
 
 
 async def _stream_finalize(state: _StreamTurnState) -> None:
@@ -673,7 +673,7 @@ async def _stream_finalize(state: _StreamTurnState) -> None:
         if state.stream_err is not None:
             raise state.stream_err           # 무방출 오류 — 기존 경로처럼 ws_error (호출자 except)
         # 무방출 종결(선점 포함) — 기존 superseded 계약 (클라 대기 회계 1건)
-        await send_chat_superseded(state.websocket, state.req_id,
+        await common.send_chat_superseded(state.websocket, state.req_id,
                                    error="superseded" if state.preempted else
                                          ("cancelled" if was_cancelled else ""))
         return
@@ -682,7 +682,7 @@ async def _stream_finalize(state: _StreamTurnState) -> None:
     cs._log_llm_reply(full_text, cancelled=was_cancelled)
     final_emo = emitter.emo or "neutral"
     try:
-        final_emo = await asyncio.to_thread(analyze_emotion, full_text)
+        final_emo = await asyncio.to_thread(analyzer.analyze_emotion, full_text)
     except Exception as e:
         logger.warning(f"⚠️ [JARVIS-STREAM] 전문 감정 재분석 실패 — 첫 문장 감정 유지: {e}")
 
@@ -703,7 +703,7 @@ async def _stream_finalize(state: _StreamTurnState) -> None:
         logged_text = f"{full_text}\n{summary_line}" if summary_line else full_text
         if was_cancelled:
             logged_text = f"{logged_text}\n{CANCELLED_LOG_MARKER}"   # 일반 경로와 동일한 중단 표식
-        await record_log(state.text, logged_text, final_emo,
+        await common.record_log(state.text, logged_text, final_emo,
                          user_time=state.data.get("user_time"), ws=state.websocket)
         cs._start_memory_worker()
 
@@ -724,14 +724,14 @@ async def _run_jarvis_chat_streaming(websocket: WebSocket, data: dict, conn_key:
         ctx = await _prepare_tool_context(websocket, text, is_emotion, img_ids, jarvis,
                                           web_only=web_only, activity_block=activity_block)
     except BaseException:
-        cleanup_temp_images(cs._existing_image_paths(img_ids))   # 준비 단계 예외 — 임시 이미지 누수 방지
+        common.cleanup_temp_images(cs._existing_image_paths(img_ids))   # 준비 단계 예외 — 임시 이미지 누수 방지
         raise
     turn_id, cancel_ev = turn if turn is not None else stream_sessions.begin(conn_key)
     if cancel_ev.is_set():
         # 준비 단계(DB·RAG) 중 선점·취소됨 — LLM·도구를 태우지 않고 무방출 종결 (스펙 §4-2)
-        cleanup_temp_images(ctx.valid_paths)
+        common.cleanup_temp_images(ctx.valid_paths)
         stream_sessions.end(conn_key, turn_id)
-        await send_chat_superseded(websocket, req_id)
+        await common.send_chat_superseded(websocket, req_id)
         return
     emitter = SegmentEmitter(websocket, turn_id, cancel_ev, req_id)
     state = _StreamTurnState(websocket=websocket, data=data, conn_key=conn_key, text=text,

@@ -57,7 +57,7 @@ def env(monkeypatch):
     monkeypatch.setattr(server_config.LLM, "CONTEXT", 8192)
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)     # 오디오 없이 문장 프레임만 검증
     fake_emotion = lambda text: "neutral"
-    monkeypatch.setattr(chat.jarvis_turn, "analyze_emotion", fake_emotion)
+    monkeypatch.setattr(chat.jarvis_turn.analyzer, "analyze_emotion", fake_emotion)
     monkeypatch.setattr(segment_stream, "analyze_emotion", fake_emotion)
     monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx, **kw: ([], ""))
     monkeypatch.setattr(chat.jarvis_turn.context_guard, "measure_prompt_tokens", lambda *a, **k: None)
@@ -71,7 +71,7 @@ def env(monkeypatch):
         logged.append((user, assistant, emotion))
         logged_ws.append(ws)
 
-    monkeypatch.setattr(chat.jarvis_turn, "record_log", fake_record_log)
+    monkeypatch.setattr(chat.jarvis_turn.common, "record_log", fake_record_log)
 
     memory_worker_calls = []
     monkeypatch.setattr(chat.jarvis_turn.cs, "_start_memory_worker",

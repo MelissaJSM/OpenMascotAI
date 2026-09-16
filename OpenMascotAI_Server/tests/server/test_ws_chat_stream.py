@@ -49,8 +49,7 @@ def env(monkeypatch):
         emotions.append(text)
         return emo_queue[min(len(emotions) - 1, len(emo_queue) - 1)]
 
-    monkeypatch.setattr(chat, "analyze_emotion", fake_emotion)
-    monkeypatch.setattr(chat.cs, "analyze_emotion", fake_emotion)     # 예전 비스트리밍 경로(_finalize_chat)용
+    monkeypatch.setattr(chat.analyzer, "analyze_emotion", fake_emotion)   # chat·chat_support·turn 공용(소유 모듈 1곳)
     monkeypatch.setattr(segment_stream, "analyze_emotion", fake_emotion)
 
     tts_calls = []
@@ -68,8 +67,7 @@ def env(monkeypatch):
         logged.append((user, assistant, emotion))
         logged_ws.append(ws)
 
-    monkeypatch.setattr(chat, "record_log", fake_record_log)
-    monkeypatch.setattr(chat.cs, "record_log", fake_record_log)       # 예전 비스트리밍 경로(_finalize_chat)용
+    monkeypatch.setattr(chat.common, "record_log", fake_record_log)   # chat·chat_support·turn 공용(소유 모듈 1곳)
 
     pieces = []     # 테스트가 채우는 LLM 델타 목록
     # 핸들러가 넘긴 인자로 실제 빌더가 조립하는 마지막 user 메시지 — 프롬프트 주입 검증용
@@ -247,7 +245,7 @@ def test_final_emotion_failure_keeps_first_sentence_emotion(env, monkeypatch):
             return "happy"
         raise RuntimeError("emotion boom")
 
-    monkeypatch.setattr(chat, "analyze_emotion", flaky_emotion)
+    monkeypatch.setattr(chat.analyzer, "analyze_emotion", flaky_emotion)
     monkeypatch.setattr(segment_stream, "analyze_emotion", flaky_emotion)
     env.pieces.extend(["한 문장입니다."])
     ws = FakeWebSocket()
