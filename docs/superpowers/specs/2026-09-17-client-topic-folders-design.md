@@ -74,7 +74,7 @@
 
 | 대상 | 방법 |
 |---|---|
-| `GUI/Bootstrap/UiRuntimeBootstrap.cs` `Install()` 433줄 | 이미 partial이 주제별(Tabs·Tray·Voice·Windows·Jarvis)로 있으므로 `Install()` 본문의 연속 구간을 각 partial의 `InstallXxx()`로 옮기고 본문은 호출 순서만 남긴다(순서 불변). |
+| `GUI/Bootstrap/UiRuntimeBootstrap.cs` `Install()` 433줄 | 이미 partial이 주제별(Tabs·Tray·Voice·Windows·Jarvis)로 있으므로 `Install()` 본문의 연속 구간을 각 partial의 `InstallXxx()`로 옮기고 본문은 호출 순서만 남긴다(순서 불변). 실제로는 지역변수 26개가 전 구간에 쓰여 인자 전달이 불가 → `InstallContext`(`.Core.cs`) 채택. |
 | `JarvisHost/JarvisHost.cs` 708줄 | `JarvisHost.Confirm.cs`(확인 패널·대기)·`JarvisHost.Pump.cs`(`PumpPending` 131줄 단계 분할)·`JarvisHost.Tools.cs`(도구 실행·결과 전송)로 partial 분할 |
 | `GUI/CharacterUi/CharacterMappingController.cs` 694줄 | `.Live2D.cs`·`.Vrm.cs`·`.Motions.cs`처럼 매핑 창의 탭/섹션 단위 partial |
 | `Jarvis/Tools/FileIndex.cs` 678줄(순수) | `FileIndex.Scan.cs`(색인 구축)·`FileIndex.Query.cs`(검색)로 partial(asmdef 안이라 테스트 유지) |

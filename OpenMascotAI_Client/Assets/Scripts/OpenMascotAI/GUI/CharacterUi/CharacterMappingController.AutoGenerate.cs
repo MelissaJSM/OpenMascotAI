@@ -15,7 +15,7 @@ using UnityEngine.UI;
 namespace OpenMascotAI.GUI.CharacterUi
 {
     /// <summary>CharacterMappingController의 자동 배정·표정·모션 만들기 부분(partial, 2026-09-17 T6) — 폴더 파일 자동 배정(확인 카드 포함), 표정·모션 생성/삭제.</summary>
-    public sealed partial class CharacterMappingController : MonoBehaviour
+    public sealed partial class CharacterMappingController
     {
         /// <summary>확인 카드는 스크롤 본문의 맨 아래 카드다 — 켜고 나서 본문을 바닥까지 내려 보이게 한다.</summary>
         void ShowConfirm()

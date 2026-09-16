@@ -22,7 +22,7 @@ using OpenMascotAI.Windows.Display;
 namespace OpenMascotAI.JarvisHost
 {
     /// <summary>JarvisHost의 대기열·알림 pump 부분(partial, 2026-09-17 T6) — tool_request 처리 큐(HandleToolRequest/PumpPending/RunOne/CancelPending), 로그, 트레이 알림·타이머 알림·예약 종료 pump.</summary>
-    public sealed partial class JarvisHost : MonoBehaviour, IJarvisHost
+    public sealed partial class JarvisHost
     {
         // ── tool_request 처리 ────────────────────────────────────────────────
         public void HandleToolRequest(ToolRequestMsg req, Action<ToolResultPayload> done)

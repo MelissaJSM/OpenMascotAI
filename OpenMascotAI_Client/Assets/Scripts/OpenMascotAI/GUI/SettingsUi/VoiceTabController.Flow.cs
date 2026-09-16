@@ -16,7 +16,7 @@ using RS = OpenMascotAI.Settings.RuntimeState;
 namespace OpenMascotAI.GUI.SettingsUi
 {
     // VoiceTabController — 등록·보정·삭제 흐름 + 공통 녹음 헬퍼 (VoiceTabController.cs 분할)
-    public sealed partial class VoiceTabController : MonoBehaviour
+    public sealed partial class VoiceTabController
     {
         // ── 등록 흐름 ────────────────────────────────────────────────────────
         void OnEnrollClicked()

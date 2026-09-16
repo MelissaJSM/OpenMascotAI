@@ -15,7 +15,7 @@ using UnityEngine.UI;
 namespace OpenMascotAI.GUI.CharacterUi
 {
     /// <summary>CharacterMappingController의 표정 매핑·미리보기 부분(partial, 2026-09-17 T6) — 표정 드롭다운 변경 반영, Live2D/VRM 표정 미리보기, 모션 미리보기.</summary>
-    public sealed partial class CharacterMappingController : MonoBehaviour
+    public sealed partial class CharacterMappingController
     {
         /// <summary>로드된 VRM의 표정 키 이름 열거(프리셋·커스텀 모두). VRM이 아니거나 미로드면 빈 열거.</summary>
         IEnumerable<string> VrmExpressionKeys()

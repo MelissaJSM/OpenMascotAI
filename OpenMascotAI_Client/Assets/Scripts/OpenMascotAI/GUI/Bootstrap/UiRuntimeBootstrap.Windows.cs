@@ -13,7 +13,7 @@ using OpenMascotAI.GUI.Window;
 using OpenMascotAI.GUI.Lock;
 namespace OpenMascotAI.GUI.Bootstrap
 {
-    /// <summary>UiRuntimeBootstrap의 창(설정·로그·매핑) 배선 — 크롬 닫기·위치 복원·리사이즈 그립·팝업 ✕·CanvasGroup 확보 부분(partial).</summary>
+    /// <summary>UiRuntimeBootstrap의 창(설정·로그·매핑) 배선 — 크롬 닫기·위치 복원(<c>InstallResetPlacementAction</c>)·리사이즈 그립·팝업 ✕·로그창 배선(<c>WireLogWindow</c>)·CanvasGroup 확보 부분(partial).</summary>
     public static partial class UiRuntimeBootstrap
     {
         /// <summary>5) 컨텍스트 메뉴 "위치 초기화" 델리게이트 — LogController 취득 + ResetPlacementAction 배선.</summary>

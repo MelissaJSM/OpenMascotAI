@@ -15,7 +15,7 @@ using UnityEngine.UI;
 namespace OpenMascotAI.GUI.CharacterUi
 {
     /// <summary>CharacterMappingController의 모션 체크리스트·파츠 그룹 부분(partial, 2026-09-17 T6) — 목록 채우기·내장 행·빈 목록 경고·일괄 선택·그룹 추가/고르기.</summary>
-    public sealed partial class CharacterMappingController : MonoBehaviour
+    public sealed partial class CharacterMappingController
     {
         /// <summary>로드된 3D 내장 세트의 키 전체(스펙 §3-1). 2D·미로드면 빈 목록 — 내장 행도 일괄 선택도 없다.</summary>
         List<string> BuiltinKeys()

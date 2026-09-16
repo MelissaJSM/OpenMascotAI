@@ -1,5 +1,4 @@
 using OpenMascotAI.AudioBridge;
-using OpenMascotAI.Characters;
 using OpenMascotAI.Layout;
 using OpenMascotAI.Live2D;
 using OpenMascotAI.Server;
@@ -19,7 +18,7 @@ using OpenMascotAI.Windows.Process;
 using OpenMascotAI.Windows.Display;
 namespace OpenMascotAI.GUI.Bootstrap
 {
-    /// <summary>UiRuntimeBootstrap의 시스템 트레이 배선 — 메뉴 액션 묶음(TrayMenuActions)·종료/재시작·입력창 표시 정책 정규화 부분(partial).</summary>
+    /// <summary>UiRuntimeBootstrap의 시스템 트레이 배선 — 메뉴 액션 묶음(TrayMenuActions)·종료/재시작·입력창 표시 정책 정규화·아이콘 표시 정책(<c>InstallIconVisibility</c>)·캐릭터 컨텍스트 메뉴(<c>InstallCharacterContextMenu</c>) 부분(partial).</summary>
     public static partial class UiRuntimeBootstrap
     {
         /// <summary>

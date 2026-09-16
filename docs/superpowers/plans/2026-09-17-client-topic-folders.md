@@ -180,8 +180,8 @@ print("using added in", touched, "files")
 - Modify: `GUI/Bootstrap/UiRuntimeBootstrap*.cs`
 - Create(partial): `JarvisHost/JarvisHost.Confirm.cs`, `JarvisHost/JarvisHost.Pump.cs`, `JarvisHost/JarvisHost.Tools.cs`; `GUI/CharacterUi/CharacterMappingController.<Section>.cs` 2~3개
 
-- [ ] **Step 1: `Install()` 433줄** — 본문을 읽어 구간(탭 설치·트레이·음성·창·자비스·기타)을 표시하고, 각 구간을 같은 이름의 기존 partial 파일(`.Tabs/.Tray/.Voice/.Windows/.Jarvis`)의 `void InstallXxx()`로 옮긴다(이미 그 partial에 관련 헬퍼가 있음). 구간이 지역 변수를 공유하면 필드로 올리지 말고 인자로 넘긴다(3개 이하). `Install()` 본문은 호출 순서 나열만 남긴다(순서 불변). 구간 사이에 조건문이 걸쳐 있으면 그 조건을 헬퍼 안으로 통째로 옮긴다.
-- [ ] **Step 2: JarvisHost 708줄** — `#region`·주석 구획을 기준으로 확인 패널/대기(`.Confirm.cs`), `PumpPending`과 큐 처리(`.Pump.cs`), 도구 실행·결과 전송(`.Tools.cs`)로 메서드를 옮긴다. 필드·`[SerializeField]`·Unity 이벤트 메서드(`Awake/Update/OnDestroy`)는 원 파일. `PumpPending` 131줄은 단계 헬퍼 3~4개로.
+- [ ] **Step 1: `Install()` 433줄** — 본문을 읽어 구간(탭 설치·트레이·음성·창·자비스·기타)을 표시하고, 각 구간을 같은 이름의 기존 partial 파일(`.Tabs/.Tray/.Voice/.Windows/.Jarvis`)의 `void InstallXxx()`로 옮긴다(이미 그 partial에 관련 헬퍼가 있음). 구간이 지역 변수를 공유하면 필드로 올리지 말고 인자로 넘긴다(3개 이하). `Install()` 본문은 호출 순서 나열만 남긴다(순서 불변). 구간 사이에 조건문이 걸쳐 있으면 그 조건을 헬퍼 안으로 통째로 옮긴다. 실제로는 지역변수 26개가 전 구간에 쓰여 인자 전달이 불가 → `InstallContext`(`.Core.cs`) 채택.
+- [ ] **Step 2: JarvisHost 708줄** — `#region`·주석 구획을 기준으로 확인 패널/대기(`.Confirm.cs`), `PumpPending`과 큐 처리(`.Pump.cs`), 도구 실행·결과 전송(`.Tools.cs`)로 메서드를 옮긴다. 필드·`[SerializeField]`·Unity 이벤트 메서드(`Awake/Update/OnDestroy`)는 원 파일. `PumpPending`은 실측 9줄(스펙의 131줄 추정과 다름) — tool_request 파이프라인 전체를 `.Pump.cs`로 옮겼다.
 - [ ] **Step 3: CharacterMappingController 694줄** — 창의 섹션(예: 표정 매핑·모션 체크리스트·민감 부위·저장/불러오기)을 기준으로 partial 2~3개. 필드는 원 파일.
 - [ ] **Step 4: 게이트** — EditMode 기준선, 씬 스캔 0(클래스명·GUID 불변이라 0).
 - [ ] **Step 5: 커밋** — `refactor(client): UiRuntimeBootstrap.Install 구간 분할·JarvisHost/CharacterMappingController partial 분할`.

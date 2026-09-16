@@ -22,7 +22,7 @@ using OpenMascotAI.Windows.Display;
 namespace OpenMascotAI.JarvisHost
 {
     /// <summary>JarvisHost의 도구 실행 지원 부분(partial, 2026-09-17 T6) — 화면 캡처(창 전면화·JPEG 인코딩·축소), 클립보드, self 카테고리(mascot 자기 제어) 도구.</summary>
-    public sealed partial class JarvisHost : MonoBehaviour, IJarvisHost
+    public sealed partial class JarvisHost
     {
         /// <summary>캡처 이미지 긴 변 상한 — 서버 비전 모델이 보기에 충분하고, 업로드·인코딩도 가볍다.</summary>
         const int CaptureMaxSide = 1280;

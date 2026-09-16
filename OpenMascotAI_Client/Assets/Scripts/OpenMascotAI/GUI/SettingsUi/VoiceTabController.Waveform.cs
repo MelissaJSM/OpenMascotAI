@@ -16,7 +16,7 @@ using RS = OpenMascotAI.Settings.RuntimeState;
 namespace OpenMascotAI.GUI.SettingsUi
 {
     // VoiceTabController — 파형 행(레벨 표시·그리기) (VoiceTabController.cs 분할)
-    public sealed partial class VoiceTabController : MonoBehaviour
+    public sealed partial class VoiceTabController
     {
         // ── 파형 ─────────────────────────────────────────────────────────────
         /// <summary>

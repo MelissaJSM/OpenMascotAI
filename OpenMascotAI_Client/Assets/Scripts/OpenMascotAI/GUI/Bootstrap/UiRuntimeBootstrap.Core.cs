@@ -219,7 +219,7 @@ namespace OpenMascotAI.GUI.Bootstrap
 
             // 파츠 매핑 터치 — 히트 파츠 ID(2D 드로어블 이름/3D 본 그룹)를 현재 캐릭터 매니페스트 파츠 그룹에 매칭(EmotialController.PlayTouch).
             // (게이트: 터치 모션 설정 토글 + 잠금 화면.)
-            // 순서 주의: 이 구독은 CharacterMappingController.Bind(아래 17번, ~L382)보다 반드시 먼저 붙어야 한다.
+            // 순서 주의: 이 구독은 InstallCharacterMapping의 mapCtrl.Bind보다 먼저 붙어야 한다.
             // 매핑 컨트롤러도 같은 CharacterClicked에 자기 핸들러를 달아 pick 모드 종료 시 SuppressTouch를 끄는데,
             // Action의 멀티캐스트는 구독 순서대로 호출되므로 순서가 뒤바뀌면 SuppressTouch가 아직 켜진 상태에서
             // 이 핸들러가 먼저 불려 pick 모드 중에도 터치 모션이 재생돼 버린다.

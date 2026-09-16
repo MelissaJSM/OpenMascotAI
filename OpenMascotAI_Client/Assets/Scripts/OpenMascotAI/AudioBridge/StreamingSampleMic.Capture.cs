@@ -16,7 +16,7 @@ using OpenMascotAI.Diagnostics;
 namespace OpenMascotAI.AudioBridge
 {
     // StreamingSampleMic — 마이크 시작/중지·재시작·버튼 UI (StreamingSampleMic.cs 분할)
-    public partial class StreamingSampleMic : MonoBehaviour
+    public partial class StreamingSampleMic
     {
         /// <summary>마이크 버튼 클릭 시 호출. 스트리밍을 시작하거나 중지한다.</summary>
         public async void OnButtonPressed()

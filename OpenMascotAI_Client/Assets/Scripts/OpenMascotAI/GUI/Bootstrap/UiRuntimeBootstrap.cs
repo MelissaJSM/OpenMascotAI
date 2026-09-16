@@ -1,21 +1,6 @@
-using OpenMascotAI.Characters;
-using OpenMascotAI.Layout;
-using OpenMascotAI.Live2D;
-using OpenMascotAI.Server;
-using OpenMascotAI.Windows;
 using UnityEngine;
-using UnityEngine.UI;
-using S = OpenMascotAI.Settings.SettingsService;
-using OpenMascotAI.GUI.SettingsUi;
-
-using OpenMascotAI.GUI.Log;
-using OpenMascotAI.GUI.Guide;
-using OpenMascotAI.GUI.Window;
 using OpenMascotAI.GUI.Widgets;
-using OpenMascotAI.GUI.Satellite;
-using OpenMascotAI.GUI.Lock;
 using OpenMascotAI.Windows.Process;
-using OpenMascotAI.Windows.Display;
 namespace OpenMascotAI.GUI.Bootstrap
 {
     /// <summary>
@@ -55,6 +40,7 @@ namespace OpenMascotAI.GUI.Bootstrap
         // 2개 기동되는 사고 방지. 새 프로세스 기동 실패 시에만 해제(재시도 허용).
         static bool s_restarting;
 
+        // 이 호출 목록의 순서 = InstallContext 필드 대입 순서(뒤 단계가 앞 단계의 ctx 필드를 읽는다). 재배치 금지.
         public static void Install(GameManager gm)
         {
             var ctx = PrepareShell(gm);

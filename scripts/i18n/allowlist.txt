@@ -14,7 +14,7 @@ keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/Vrm/Motion/Defau
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/Vrm/Motion/VrmMotionSet.cs   # 모션 세트 로드 진단 — 매핑 창 진단 카드(1단계 영어화 범위 밖, 스펙 §9)
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/Vrm/Motion/VrmaClip.cs   # VRMA 로드 오류(모션 세트 진단으로 감) — 매핑 창 진단 카드(1단계 영어화 범위 밖, 스펙 §9)
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters/Vrm/VrmDriver.cs   # 표정 키 진단 — 매핑 창 진단 카드(1단계 영어화 범위 밖, 스펙 §9)
-keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/GuideViewer.Sections.cs   # 내장 가이드 본문 폴백(스펙 §2 가이드 문서 범위 밖)
+keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/Guide/GuideViewer.Sections.cs   # 내장 가이드 본문 폴백(스펙 §2 가이드 문서 범위 밖)
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Jarvis/Tools/AppAliases.cs   # 앱 이름 입력 매칭 별칭
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Jarvis/Tools/AppTools.cs   # 자비스 도구 결과·오류 문구(LLM 전용)
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Jarvis/Tools/BrowserTools.cs   # 자비스 도구 결과·오류 문구(LLM 전용)
@@ -22,10 +22,11 @@ keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Jarvis/Tools/ClipboardTools
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Jarvis/Tools/DisplayTools.cs   # 자비스 도구 결과·오류 문구(LLM 전용)
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Jarvis/Tools/FileGrep.cs   # 자비스 도구 결과·오류 문구(LLM 전용)
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Jarvis/Tools/FileIndex.cs   # 색인 진단 로그
+keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Jarvis/Tools/FileIndex.Scan.cs   # 색인 진단 로그
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Jarvis/Tools/FileTools.cs   # 자비스 도구 결과·오류 문구(LLM 전용)
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Jarvis/Tools/InputTools.cs   # 자비스 도구 결과·오류 문구(LLM 전용)
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Jarvis/Tools/MediaTools.cs   # 자비스 도구 결과·오류 문구(LLM 전용)
-keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Jarvis/Tools/Native/CoreAudio.cs   # 오류 코드 문구(LLM·로그)
+keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Native/CoreAudio.cs   # 오류 코드 문구(LLM·로그)
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Jarvis/Tools/NetworkTools.cs   # 자비스 도구 결과·오류 문구(LLM 전용)
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Jarvis/Tools/NotesStore.cs   # 메모 도구 결과(LLM)·기본 제목(저장 데이터)
 keep OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Jarvis/Tools/NotesTools.cs   # 자비스 도구 결과·오류 문구(LLM 전용)

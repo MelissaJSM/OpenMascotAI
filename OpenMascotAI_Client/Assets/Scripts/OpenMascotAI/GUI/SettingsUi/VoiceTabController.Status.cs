@@ -16,7 +16,7 @@ using RS = OpenMascotAI.Settings.RuntimeState;
 namespace OpenMascotAI.GUI.SettingsUi
 {
     // VoiceTabController — 상태 문구·버튼·최근 판정 (VoiceTabController.cs 분할)
-    public sealed partial class VoiceTabController : MonoBehaviour
+    public sealed partial class VoiceTabController
     {
         // ── 상태 ─────────────────────────────────────────────────────────────
         void RefreshStatus()

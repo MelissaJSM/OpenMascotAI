@@ -16,7 +16,7 @@ using OpenMascotAI.Diagnostics;
 namespace OpenMascotAI.AudioBridge
 {
     // StreamingSampleMic — VAD 파이프라인 억제/재개·발화 전사·전송 (StreamingSampleMic.cs 분할)
-    public partial class StreamingSampleMic : MonoBehaviour
+    public partial class StreamingSampleMic
     {
         /// <summary>응답 대기/TTS 재생 동안 마이크 입력을 완전히 무시한다.</summary>
         public void SuppressListening() => _pipeline?.Suppress();

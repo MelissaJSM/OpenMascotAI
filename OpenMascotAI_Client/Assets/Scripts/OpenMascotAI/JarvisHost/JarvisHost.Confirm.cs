@@ -22,7 +22,7 @@ using OpenMascotAI.Windows.Display;
 namespace OpenMascotAI.JarvisHost
 {
     /// <summary>JarvisHost의 확인 패널·대기 부분(partial, 2026-09-17 T6) — 입력창/음성 답 소비, IJarvisHost 확인 요청(ConfirmAsync)·워치독·창 복구·확인 중 마이크 펌프.</summary>
-    public sealed partial class JarvisHost : MonoBehaviour, IJarvisHost
+    public sealed partial class JarvisHost
     {
         /// <summary>입력창/음성 텍스트가 대기 중 확인의 답이면 소비하고 true.</summary>
         public bool TryAnswerPendingConfirm(string text)
