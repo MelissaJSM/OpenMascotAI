@@ -27,8 +27,25 @@ crashlytics-build.properties
 .vs/
 
 # ── 서드파티·대용량 자산(재배포 제한 또는 앱 내 다운로드) ──────────
-OpenMascotAI_Client/Assets/Live2D/
-OpenMascotAI_Client/Assets/Live2D.meta
+# Live2D Cubism SDK — Framework(Open Software License)는 추적, Core 바이너리(Proprietary)·샘플은 제외.
+# Core는 Editor 설치기(메뉴 OpenMascotAI/Live2D Cubism Core 설치…)가 Live2D 서버에서 받아 채운다.
+# 폴더 .meta까지 제외해야 설치기가 패키지 원본 GUID로 폴더를 만든다(스펙 2026-09-16 live2d-sdk-in-repo §3).
+OpenMascotAI_Client/Assets/Live2D/Cubism/Plugins/Android/
+OpenMascotAI_Client/Assets/Live2D/Cubism/Plugins/Android.meta
+OpenMascotAI_Client/Assets/Live2D/Cubism/Plugins/Experimental/
+OpenMascotAI_Client/Assets/Live2D/Cubism/Plugins/Experimental.meta
+OpenMascotAI_Client/Assets/Live2D/Cubism/Plugins/HarmonyOS/
+OpenMascotAI_Client/Assets/Live2D/Cubism/Plugins/HarmonyOS.meta
+OpenMascotAI_Client/Assets/Live2D/Cubism/Plugins/iOS/
+OpenMascotAI_Client/Assets/Live2D/Cubism/Plugins/iOS.meta
+OpenMascotAI_Client/Assets/Live2D/Cubism/Plugins/Linux/
+OpenMascotAI_Client/Assets/Live2D/Cubism/Plugins/Linux.meta
+OpenMascotAI_Client/Assets/Live2D/Cubism/Plugins/macOS/
+OpenMascotAI_Client/Assets/Live2D/Cubism/Plugins/macOS.meta
+OpenMascotAI_Client/Assets/Live2D/Cubism/Plugins/Windows/
+OpenMascotAI_Client/Assets/Live2D/Cubism/Plugins/Windows.meta
+OpenMascotAI_Client/Assets/Live2D/Cubism/Samples/
+OpenMascotAI_Client/Assets/Live2D/Cubism/Samples.meta
 OpenMascotAI_Client/Assets/Fonts/
 OpenMascotAI_Client/Assets/Fonts.meta
 OpenMascotAI_Client/Assets/StreamingAssets/Keyword/
