@@ -87,5 +87,84 @@ namespace OpenMascotAI.EditorTools.Live2DSdk.Tests
             Assert.AreEqual("Assets/a", list[0].Pathname);
             Assert.AreEqual("Assets/b", list[1].Pathname);
         }
+
+        [Test]
+        public void Octal_AcceptsSpacePaddedSize()
+        {
+            // BSD/GNU 계열은 크기 필드를 "   3522\0"처럼 선행 공백으로 채운다 — 앞의 두 번째 공백에서 끊기면 안 된다.
+            var bytes = Enumerable.Range(0, 700).Select(i => (byte)i).ToArray();
+            var items = new List<TarItem>
+            {
+                new TarItem("sp1/asset", bytes, spacePaddedSize: true),
+                TarItem.Text("sp1/asset.meta", "m"),
+                TarItem.Text("sp1/pathname", "Assets/X/space.bin"),
+            };
+            var e = Read(items).Single();
+            CollectionAssert.AreEqual(bytes, e.Asset);
+        }
+
+        [Test]
+        public void PosixUstarPrefix_IsJoinedToName()
+        {
+            var items = new List<TarItem>
+            {
+                new TarItem("asset", new byte[] { 5 }, prefix: "abc"),
+                TarItem.Text("asset.meta", "m", prefix: "abc"),
+                TarItem.Text("pathname", "Assets/X/prefixed.bin", prefix: "abc"),
+            };
+            var e = Read(items).Single();
+            Assert.AreEqual("abc", e.Guid);
+            Assert.AreEqual("Assets/X/prefixed.bin", e.Pathname);
+        }
+
+        [Test]
+        public void GnuMagic_IgnoresOffset345()
+        {
+            // GNU 매직에선 offset 345가 atime이다 — prefix로 잘못 읽으면 이름이 깨진다.
+            var items = new List<TarItem>
+            {
+                new TarItem("g1/asset", new byte[] { 6 }, gnuMagic: true),
+                TarItem.Text("g1/asset.meta", "m"),
+                TarItem.Text("g1/pathname", "Assets/X/gnu.bin"),
+            };
+            var e = Read(items).Single();
+            Assert.AreEqual("g1", e.Guid);
+            Assert.AreEqual("Assets/X/gnu.bin", e.Pathname);
+        }
+
+        [Test]
+        public void TrailingGarbageAfterEndMarker_IsTolerated()
+        {
+            var items = TinyTarWriter.Asset("g9", "Assets/X/g9.bin", new byte[] { 3 });
+            var trailer = Enumerable.Repeat((byte)0xFF, 1024).ToArray();
+            var list = UnityPackageReader.Read(new MemoryStream(TinyTarWriter.BuildGzip(items, trailer)));
+            Assert.AreEqual(1, list.Count);
+            Assert.AreEqual("g9", list[0].Guid);
+        }
+
+        [Test]
+        public void CorruptedGzip_Throws()
+        {
+            var items = TinyTarWriter.Asset("gc", "Assets/X/gc.bin", new byte[] { 4 });
+            var bytes = TinyTarWriter.BuildGzip(items);
+            int i = bytes.Length / 2;
+            bytes[i] ^= 0x55;
+            Assert.Catch<System.Exception>(() => UnityPackageReader.Read(new MemoryStream(bytes)));
+        }
+
+        [Test]
+        public void PreviewPngLeaf_IsIgnored()
+        {
+            var items = new List<TarItem>
+            {
+                new TarItem("p1/asset", new byte[] { 1, 2 }),
+                TarItem.Text("p1/asset.meta", "m"),
+                TarItem.Text("p1/pathname", "Assets/X/p.dll"),
+                new TarItem("p1/preview.png", new byte[] { 9, 9, 9, 9 }),
+            };
+            var e = Read(items).Single();
+            Assert.AreEqual("p1", e.Guid);
+            CollectionAssert.AreEqual(new byte[] { 1, 2 }, e.Asset);
+        }
     }
 }

@@ -84,5 +84,24 @@ namespace OpenMascotAI.EditorTools.Live2DSdk.Tests
             Assert.AreEqual("5-r.4.2", CubismCorePlan.ParseVersion("id: 9\nversion: 5-r.4.2\nhash:\n  core: abc\n"));
             Assert.IsNull(CubismCorePlan.ParseVersion("id: 9\n"));
         }
+
+        [Test]
+        public void ParseVersion_IgnoresBom()
+        {
+            Assert.AreEqual("5-r.4.2", CubismCorePlan.ParseVersion("﻿id: 9\nversion: 5-r.4.2\n"));
+        }
+
+        [Test]
+        public void InfoWithoutVersionLine_IsNoInfo()
+        {
+            var info = new UnityPackageEntry
+            {
+                Guid = "info",
+                Pathname = CubismSdkSpec.InfoPath,
+                Asset = System.Text.Encoding.UTF8.GetBytes("id: 9\ncreated: x\n"),
+            };
+            var r = Build(info, File(Root + "Windows/x86_64/Live2DCubismCore.dll"));
+            Assert.AreEqual(CubismCorePlanError.NoInfo, r.Error);
+        }
     }
 }

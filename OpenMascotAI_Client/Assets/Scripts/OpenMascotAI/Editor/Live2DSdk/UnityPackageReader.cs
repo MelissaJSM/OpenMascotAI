@@ -27,11 +27,13 @@ namespace OpenMascotAI.EditorTools.Live2DSdk
             var byGuid = new Dictionary<string, UnityPackageEntry>(StringComparer.Ordinal);
             using var gz = new GZipStream(gzipStream, CompressionMode.Decompress);
             var header = new byte[512];
+            var pad = new byte[512];
             while (ReadExactly(gz, header, 512))
             {
                 if (IsZeroBlock(header)) break;   // 끝 표식(빈 블록) — 첫 빈 블록에서 멈춘다
                 string name = ReadString(header, 0, 100);
-                string prefix = ReadString(header, 345, 155);
+                // offset 345는 POSIX ustar에서만 prefix다 — GNU 매직("ustar  \0")에선 atime이라 읽으면 안 된다.
+                string prefix = IsPosixUstar(header) ? ReadString(header, 345, 155) : "";
                 if (prefix.Length > 0) name = prefix + "/" + name;
                 if (name.StartsWith("./", StringComparison.Ordinal)) name = name.Substring(2);
                 long size = ReadOctal(header, 124, 12);
@@ -43,8 +45,8 @@ namespace OpenMascotAI.EditorTools.Live2DSdk
                     data = new byte[size];
                     if (!ReadExactly(gz, data, (int)size)) throw new InvalidDataException("tar truncated at " + name);
                 }
-                int pad = (int)((512 - size % 512) % 512);
-                if (pad > 0 && !ReadExactly(gz, new byte[pad], pad)) throw new InvalidDataException("tar truncated (pad) at " + name);
+                int padLen = (int)((512 - size % 512) % 512);
+                if (padLen > 0 && !ReadExactly(gz, pad, padLen)) throw new InvalidDataException("tar truncated (pad) at " + name);
 
                 if (type != '0' && type != '\0') continue;   // 디렉터리('5')·pax('x','g') 등은 데이터만 건너뛰었다
                 var slash = name.IndexOf('/');
@@ -60,12 +62,25 @@ namespace OpenMascotAI.EditorTools.Live2DSdk
                 }
             }
 
+            // 끝 표식 뒤의 남은 바이트를 비운다 — GZipStream은 트레일러까지 읽어야 CRC를 검사한다(스펙 §4.3-1)
+            var drain = new byte[8192];
+            while (gz.Read(drain, 0, drain.Length) > 0) { }
+
             var list = new List<UnityPackageEntry>();
             foreach (var e in byGuid.Values) if (!string.IsNullOrEmpty(e.Pathname)) list.Add(e);
             list.Sort((a, b) => string.CompareOrdinal(a.Pathname, b.Pathname));
             return list;
         }
 
+        /// <summary>POSIX ustar 헤더인지 — magic(257..262) == "ustar\0" && version(263..264) == "00".
+        /// GNU tar의 매직 "ustar  \0"(공백 2개)은 offset 345가 prefix가 아니라 atime이라 구분해야 한다.</summary>
+        static bool IsPosixUstar(byte[] h)
+        {
+            return h[257] == (byte)'u' && h[258] == (byte)'s' && h[259] == (byte)'t' && h[260] == (byte)'a' && h[261] == (byte)'r'
+                && h[262] == 0 && h[263] == (byte)'0' && h[264] == (byte)'0';
+        }
+
+        // false = 스트림 끝(정상 종료), 예외 = 엔트리 중간에서 잘림(손상)
         static bool ReadExactly(Stream s, byte[] buf, int count)
         {
             int off = 0;
@@ -89,12 +104,13 @@ namespace OpenMascotAI.EditorTools.Live2DSdk
 
         static long ReadOctal(byte[] b, int off, int len)
         {
-            long v = 0;
+            long v = 0; bool started = false;
             for (int i = off; i < off + len; i++)
             {
                 byte c = b[i];
-                if (c == 0 || c == (byte)' ') { if (v > 0 || i > off) break; continue; }
+                if (c == 0 || c == (byte)' ') { if (started) break; continue; }   // 선행 공백·0은 건너뛰고, 숫자 뒤의 공백·NUL에서 끝난다
                 if (c < (byte)'0' || c > (byte)'7') break;
+                started = true;
                 v = v * 8 + (c - (byte)'0');
             }
             return v;

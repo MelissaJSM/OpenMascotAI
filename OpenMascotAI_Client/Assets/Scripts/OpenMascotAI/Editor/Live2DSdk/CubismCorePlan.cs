@@ -38,6 +38,7 @@ namespace OpenMascotAI.EditorTools.Live2DSdk
             if (info == null || info.Asset == null) { r.Error = CubismCorePlanError.NoInfo; return r; }
 
             r.FoundVersion = ParseVersion(Encoding.UTF8.GetString(info.Asset));
+            if (r.FoundVersion == null) { r.Error = CubismCorePlanError.NoInfo; return r; }
             if (r.FoundVersion != expectedVersion) { r.Error = CubismCorePlanError.WrongVersion; return r; }
 
             foreach (var e in entries)
@@ -62,6 +63,7 @@ namespace OpenMascotAI.EditorTools.Live2DSdk
         public static string ParseVersion(string yaml)
         {
             if (yaml == null) return null;
+            yaml = yaml.TrimStart('﻿');   // UTF-8 BOM — 일부 배포 파이프라인이 붙인다
             foreach (var raw in yaml.Split('\n'))
             {
                 var line = raw.Trim();

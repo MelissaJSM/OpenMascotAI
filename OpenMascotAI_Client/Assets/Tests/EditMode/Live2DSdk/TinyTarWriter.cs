@@ -9,13 +9,18 @@ namespace OpenMascotAI.EditorTools.Live2DSdk.Tests
     public readonly struct TarItem
     {
         public readonly string Name; public readonly byte[] Data; public readonly char Type;
-        public TarItem(string name, byte[] data, char type = '0') { Name = name; Data = data ?? new byte[0]; Type = type; }
-        public static TarItem Text(string name, string text) => new TarItem(name, Encoding.UTF8.GetBytes(text));
+        public readonly bool SpacePaddedSize; public readonly string Prefix; public readonly bool GnuMagic;
+        public TarItem(string name, byte[] data, char type = '0', bool spacePaddedSize = false, string prefix = null, bool gnuMagic = false)
+        {
+            Name = name; Data = data ?? new byte[0]; Type = type;
+            SpacePaddedSize = spacePaddedSize; Prefix = prefix; GnuMagic = gnuMagic;
+        }
+        public static TarItem Text(string name, string text, string prefix = null) => new TarItem(name, Encoding.UTF8.GetBytes(text), prefix: prefix);
     }
 
     public static class TinyTarWriter
     {
-        public static byte[] BuildGzip(IEnumerable<TarItem> items)
+        public static byte[] BuildGzip(IEnumerable<TarItem> items, byte[] trailer = null)
         {
             using var ms = new MemoryStream();
             using (var gz = new GZipStream(ms, CompressionLevel.Fastest, leaveOpen: true))
@@ -27,12 +32,23 @@ namespace OpenMascotAI.EditorTools.Live2DSdk.Tests
                     Encoding.ASCII.GetBytes("0000644").CopyTo(h, 100);
                     Encoding.ASCII.GetBytes("0000000").CopyTo(h, 108);
                     Encoding.ASCII.GetBytes("0000000").CopyTo(h, 116);
-                    Encoding.ASCII.GetBytes(System.Convert.ToString(it.Data.Length, 8).PadLeft(11, '0')).CopyTo(h, 124);
+                    var sizeOctal = System.Convert.ToString(it.Data.Length, 8);
+                    Encoding.ASCII.GetBytes(sizeOctal.PadLeft(11, it.SpacePaddedSize ? ' ' : '0')).CopyTo(h, 124);
                     Encoding.ASCII.GetBytes("00000000000").CopyTo(h, 136);
                     for (int i = 148; i < 156; i++) h[i] = (byte)' ';
                     h[156] = (byte)it.Type;
-                    Encoding.ASCII.GetBytes("ustar").CopyTo(h, 257);
-                    h[263] = (byte)'0'; h[264] = (byte)'0';
+                    if (it.GnuMagic)
+                    {
+                        // GNU 매직: magic "ustar "(공백)+version " \0" — offset 345는 prefix가 아니라 atime이다
+                        Encoding.ASCII.GetBytes("ustar  \0").CopyTo(h, 257);
+                        Encoding.ASCII.GetBytes("00000000000").CopyTo(h, 345);   // 가짜 atime(8진 11자리)
+                    }
+                    else
+                    {
+                        Encoding.ASCII.GetBytes("ustar").CopyTo(h, 257);
+                        h[263] = (byte)'0'; h[264] = (byte)'0';
+                        if (!string.IsNullOrEmpty(it.Prefix)) Encoding.ASCII.GetBytes(it.Prefix).CopyTo(h, 345);
+                    }
                     int sum = 0; foreach (var b in h) sum += b;
                     Encoding.ASCII.GetBytes(System.Convert.ToString(sum, 8).PadLeft(6, '0') + "\0 ").CopyTo(h, 148);
                     gz.Write(h, 0, 512);
@@ -41,6 +57,7 @@ namespace OpenMascotAI.EditorTools.Live2DSdk.Tests
                     if (pad > 0) gz.Write(new byte[pad], 0, pad);
                 }
                 gz.Write(new byte[1024], 0, 1024);   // 끝 표식: 빈 블록 2개
+                if (trailer != null) gz.Write(trailer, 0, trailer.Length);
             }
             return ms.ToArray();
         }
