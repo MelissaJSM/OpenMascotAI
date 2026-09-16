@@ -1,10 +1,10 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/llm/providers/replay_store.py
 # assistant 왕복 표(스펙 2차 §2-1). 자비스 루프는 이전 assistant 턴을 content·tool_calls만으로 재구성하는데
-# (chat.py _assistant_tool_calls_message), Claude는 thinking 블록을, OpenAI Responses는 reasoning 항목을 다음
+# (Core/jarvis/turn.py _assistant_tool_calls_message), Claude는 thinking 블록을, OpenAI Responses는 reasoning 항목을 다음
 # 요청에 그대로 되돌려야 한다(빠지면 400). 어댑터가 툴콜 id → 원본 출력(블록/항목 목록)을 여기 기억해 두고,
 # 메시지를 변환할 때 id가 있으면 재구성 대신 원본을 쓴다. 프로세스 수명·인스턴스 귀속(프리셋·모델이 바뀌면
-# registry가 새 인스턴스를 만들며 비워진다). chat.py는 손대지 않는다.
+# registry가 새 인스턴스를 만들며 비워진다). Core/jarvis/turn.py는 손대지 않는다.
 # 용량은 툴콜 id 단위(한 턴에 id가 n개면 n칸)이고 blocks는 참조로 저장한다 — 어댑터는 돌려받은 목록을 수정하면 안 된다.
 # 채팅·관찰·기억 워커가 다른 스레드에서 같은 인스턴스를 건드리므로 remember/lookup은 잠금으로 감싼다.
 # ──────────────────────────────────────────────────────────────────────────────

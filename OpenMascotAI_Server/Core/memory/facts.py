@@ -14,7 +14,7 @@ from Core.jarvis import TOOL_SUMMARY_PREFIX
 # 토크나이저 미로드 시 근사치 (한국어 기준 대략 2.5글자 = 1토큰, 보수적으로 잡음)
 CHARS_PER_TOKEN = 2.5
 
-# 중단된 스트리밍 턴의 로그 표식 접두 — 서버(handlers/chat.py)가 로그 맨 끝 줄로 붙인다.
+# 중단된 스트리밍 턴의 로그 표식 접두 — 서버(handlers/chat.py·jarvis/turn.py 양쪽)가 로그 맨 끝 줄로 붙인다.
 # DB·로그 창에는 남기고(중단 턴의 부분 로그가 "잘림"으로 보이던 문제, 2026-09-01 제보),
 # 프롬프트로 나가는 뷰에서는 도구 요약 줄과 같은 이유로 걷어낸다(형식 모방 방지).
 CANCELLED_MARKER_PREFIX = "[중단됨]"

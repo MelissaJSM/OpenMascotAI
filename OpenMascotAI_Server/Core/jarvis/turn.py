@@ -264,10 +264,12 @@ class _BatchCtx:
 @dataclass
 class _BatchState:
     """배치를 도는 동안 누적·갱신되는 값. tool_msgs는 이 배치만의 것이고, executed·
-    extra_image_paths는 호출자가 준 리스트를 그대로 참조해 그 자리에서 덧붙인다(기존 계약)."""
+    extra_image_paths는 호출자가 준 리스트를 그대로 참조해 그 자리에서 덧붙인다(기존 계약) —
+    그래서 기본값을 두지 않는다: 새 빈 리스트로 채워지면 호출자의 리스트를 더는 참조하지 않게 돼
+    이 계약이 조용히 깨진다."""
+    executed: list
+    extra_image_paths: list
     tool_msgs: list = field(default_factory=list)
-    executed: list = field(default_factory=list)
-    extra_image_paths: list = field(default_factory=list)
     say_pending: bool = True    # 실행 전 한마디는 이번 배치의 **첫 클라 요청**에만 붙인다
     captured: int = 0
 
