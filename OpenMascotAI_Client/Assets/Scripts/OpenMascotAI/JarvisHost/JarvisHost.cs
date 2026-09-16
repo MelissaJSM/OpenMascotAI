@@ -17,6 +17,8 @@ using OpenMascotAI.GUI.SettingsUi;
 
 using OpenMascotAI.GUI.Log;
 using OpenMascotAI.GUI.Widgets;
+using OpenMascotAI.Windows.Tray;
+using OpenMascotAI.Windows.Display;
 namespace OpenMascotAI.JarvisHost
 {
     /// <summary>
@@ -515,8 +517,8 @@ namespace OpenMascotAI.JarvisHost
             try
             {
                 // 트레이 서비스는 같은 호스트 오브젝트에 붙어 있다(UiRuntimeBootstrap.Tray) — 없으면 씬에서 한 번 찾는다.
-                var tray = GetComponent<OpenMascotAI.Windows.TrayIconService>()
-                           ?? FindFirstObjectByType<OpenMascotAI.Windows.TrayIconService>();
+                var tray = GetComponent<OpenMascotAI.Windows.Tray.TrayIconService>()
+                           ?? FindFirstObjectByType<OpenMascotAI.Windows.Tray.TrayIconService>();
                 if (tray != null) tray.ShowBalloon(title, text);
                 else DebugLog.Verbose($"[JARVIS] 알림: {title} — {text}");   // 트레이 미설치(에디터)
             }

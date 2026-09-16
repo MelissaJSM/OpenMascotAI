@@ -14,6 +14,9 @@ using OpenMascotAI.GUI.Log;
 using OpenMascotAI.GUI.Window;
 using OpenMascotAI.GUI.Widgets;
 using OpenMascotAI.GUI.Lock;
+using OpenMascotAI.Windows.Process;
+using OpenMascotAI.Windows.Display;
+using OpenMascotAI.Windows.Watchers;
 namespace OpenMascotAI.GUI
 {
     /// <summary>

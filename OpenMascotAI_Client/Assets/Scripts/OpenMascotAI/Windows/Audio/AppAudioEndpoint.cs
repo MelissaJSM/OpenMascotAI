@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using OpenMascotAI.Diagnostics;
 using OpenMascotAI.Layout;
 
-namespace OpenMascotAI.Windows
+namespace OpenMascotAI.Windows.Audio
 {
     /// <summary>
     /// 이 프로세스의 앱별 기본 재생 장치(Windows 설정 > 소리 > 볼륨 믹서의 앱별 "출력 장치") —

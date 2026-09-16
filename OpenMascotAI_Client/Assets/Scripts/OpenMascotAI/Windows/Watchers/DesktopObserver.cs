@@ -15,7 +15,8 @@ using OpenMascotAI.Diagnostics;
 using OpenMascotAI.GUI.SettingsUi;
 
 using OpenMascotAI.GUI.Log;
-namespace OpenMascotAI.Windows
+using OpenMascotAI.Windows.Display;
+namespace OpenMascotAI.Windows.Watchers
 {
     /// <summary>
     /// 캡처한 화면 이미지와 캡처 시점의 활성 창 정보를 전송하는 이벤트 델리게이트입니다.

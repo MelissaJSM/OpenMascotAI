@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 using OpenMascotAI.Layout;
 
 using OpenMascotAI.Native;
-namespace OpenMascotAI.Windows
+namespace OpenMascotAI.Windows.Display
 {
     /// <summary>
     /// 창이 올라간 모니터의 rcMonitor(전체)·rcWork(작업표시줄 제외)를 가상 데스크톱

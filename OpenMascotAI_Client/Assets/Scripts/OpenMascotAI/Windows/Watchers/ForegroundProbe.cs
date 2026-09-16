@@ -5,7 +5,8 @@ using OpenMascotAI.Diagnostics;
 using OpenMascotAI.Layout;
 
 using OpenMascotAI.Native;
-namespace OpenMascotAI.Windows
+using OpenMascotAI.Windows.Display;
+namespace OpenMascotAI.Windows.Watchers
 {
     /// <summary>
     /// 활성 창(프로세스명·제목)과 사용자 유휴 시간 조회(스펙 2026-09-02 §5-1).

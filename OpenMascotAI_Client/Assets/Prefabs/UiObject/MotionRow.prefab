@@ -101,7 +101,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6e95975d2e4eaac4cbea1c58e8a85061, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.ToggleSwitchVisual
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Widgets.ToggleSwitchVisual
   _toggle: {fileID: 5654925662512432395}
   _track: {fileID: 5467417570407913969}
   _knob: {fileID: 5277391530686426213}

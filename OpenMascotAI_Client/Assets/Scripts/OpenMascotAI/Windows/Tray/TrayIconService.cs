@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 using OpenMascotAI.Layout;
 using UnityEngine;
 
-namespace OpenMascotAI.Windows
+namespace OpenMascotAI.Windows.Tray
 {
     /// <summary>
     /// 시스템 트레이 아이콘 + 네이티브 우클릭 메뉴 (Win32 어댑터).

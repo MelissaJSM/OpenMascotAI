@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using UnityEngine;
 
-namespace OpenMascotAI.Windows
+namespace OpenMascotAI.Windows.Watchers
 {
     /// <summary>
     /// LuciaToastListener.dll(C++/WinRT)을 P/Invoke로 감싸 윈도우 토스트 알림을 폴링하는 워처.

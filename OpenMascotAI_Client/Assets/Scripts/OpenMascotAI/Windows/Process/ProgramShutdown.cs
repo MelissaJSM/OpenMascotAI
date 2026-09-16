@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace OpenMascotAI.Windows
+namespace OpenMascotAI.Windows.Process
 {
     /// <summary>
     /// 프로그램 종료 기능을 담당하는 클래스입니다.

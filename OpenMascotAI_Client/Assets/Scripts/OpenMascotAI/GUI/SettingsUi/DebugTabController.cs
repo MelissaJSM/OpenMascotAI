@@ -13,6 +13,8 @@ using UnityEngine;
 using UnityEngine.UI;
 using Debug = UnityEngine.Debug;
 
+using OpenMascotAI.Windows.Display;
+using OpenMascotAI.Windows.Watchers;
 namespace OpenMascotAI.GUI.SettingsUi
 {
     /// <summary>설정창 '디버그' 탭 — 성능/캐릭터/윈도우·입력 값과 로그 본문을 **탭이 보이는 동안만** 0.25초 틱으로 갱신한다.

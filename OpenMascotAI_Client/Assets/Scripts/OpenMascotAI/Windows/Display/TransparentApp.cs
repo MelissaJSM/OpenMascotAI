@@ -4,7 +4,8 @@ using UnityEngine;
 using S = OpenMascotAI.Settings.SettingsService;
 using OpenMascotAI.Diagnostics;
 
-namespace OpenMascotAI.Windows
+using OpenMascotAI.Windows.Process;
+namespace OpenMascotAI.Windows.Display
 {
     /// <summary>
     /// Windows API를 사용하여 Unity 창을 투명하게 만들고, 마우스 클릭 투과(Click-through) 기능을 제어하는 클래스입니다.

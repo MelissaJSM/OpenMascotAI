@@ -3,6 +3,7 @@ using OpenMascotAI.Windows;
 using UnityEngine;
 using S = OpenMascotAI.Settings.SettingsService;
 
+using OpenMascotAI.Windows.Display;
 namespace OpenMascotAI.GUI.Widgets
 {
     /// <summary>

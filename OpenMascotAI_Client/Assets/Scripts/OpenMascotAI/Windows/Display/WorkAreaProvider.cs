@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using UnityEngine;
 
 using OpenMascotAI.Native;
-namespace OpenMascotAI.Windows
+namespace OpenMascotAI.Windows.Display
 {
     /// <summary>
     /// 작업표시줄을 뺀 화면 영역(작업 영역)을 Unity 스크린 좌표로 알려준다.

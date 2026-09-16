@@ -4,7 +4,7 @@ using OpenMascotAI.Intro;
 using UnityEngine;
 
 using OpenMascotAI.Native;
-namespace OpenMascotAI.Windows
+namespace OpenMascotAI.Windows.Process
 {
     /// <summary>적용 모드 진입점 — `-batchmode -nographics --apply-update &lt;appDir&gt; &lt;pid&gt;` 로 기동된 새 빌드
     /// (= &lt;appDir&gt;/_update/stage/ 안의 exe)가 씬이 돌기 전에 파일 교체를 끝내고 프로세스를 끝낸다.

@@ -7,7 +7,7 @@ using OpenMascotAI.Diagnostics;
 
 
 
-namespace OpenMascotAI.Windows
+namespace OpenMascotAI.Windows.Process
 {
     /// <summary>
     /// 미구현
@@ -67,7 +67,7 @@ namespace OpenMascotAI.Windows
         // 프로그램 실행 여부를 확인하는 함수
         private bool IsProgramRunning()
         {
-            Process[] processes = Process.GetProcessesByName(targetProgram);
+            System.Diagnostics.Process[] processes = System.Diagnostics.Process.GetProcessesByName(targetProgram);
             return processes.Length > 0;
         }
         

@@ -3,7 +3,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace OpenMascotAI.Windows
+namespace OpenMascotAI.Windows.Shell
 {
     public static class WindowsFileBrowser
     {

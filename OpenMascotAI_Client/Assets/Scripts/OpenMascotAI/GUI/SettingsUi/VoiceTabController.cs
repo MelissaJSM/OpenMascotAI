@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using OpenMascotAI.Audio;
 using OpenMascotAI.AudioBridge;

@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 
-namespace OpenMascotAI.Windows
+namespace OpenMascotAI.Windows.Display
 {
     /// <summary>
     /// GDI 장치 이름(\\.\DISPLAY1) → 모니터 친숙 이름(EDID, 예 "LG ULTRAGEAR") 표 — QueryDisplayConfig 활성 경로의

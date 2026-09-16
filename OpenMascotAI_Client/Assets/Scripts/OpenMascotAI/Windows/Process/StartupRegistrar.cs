@@ -3,7 +3,8 @@ using System.Runtime.InteropServices;
 using OpenMascotAI.Settings;
 using UnityEngine;
 
-namespace OpenMascotAI.Windows
+using OpenMascotAI.Windows.Tray;
+namespace OpenMascotAI.Windows.Process
 {
     /// <summary>
     /// 윈도우 시작 시 자동 실행 등록 — HKCU\Software\Microsoft\Windows\CurrentVersion\Run에

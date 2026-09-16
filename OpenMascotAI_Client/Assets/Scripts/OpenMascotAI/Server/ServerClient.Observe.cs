@@ -7,6 +7,7 @@ using OpenMascotAI.Settings;
 using OpenMascotAI.Windows;
 using S = OpenMascotAI.Settings.SettingsService;
 
+using OpenMascotAI.Windows.Display;
 namespace OpenMascotAI.Server
 {
     /// <summary>ServerClient의 화면 관찰(Observer)·알림(Notification) 업로드/전송 부분(partial).</summary>

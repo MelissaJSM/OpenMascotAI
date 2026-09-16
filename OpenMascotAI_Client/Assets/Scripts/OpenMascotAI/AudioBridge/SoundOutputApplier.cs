@@ -7,6 +7,7 @@ using OpenMascotAI.Windows;
 using UnityEngine;
 
 using OpenMascotAI.Native;
+using OpenMascotAI.Windows.Audio;
 namespace OpenMascotAI.AudioBridge
 {
     /// <summary>

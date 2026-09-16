@@ -550,7 +550,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6f9c8d417e6e74f48a29a56206263da5, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.GpuVramItemUI
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Widgets.GpuVramItemUI
   titleText: {fileID: 6755779492956090360}
   usageText: {fileID: 2069820361213782240}
   rolesText: {fileID: 6125086350216336691}

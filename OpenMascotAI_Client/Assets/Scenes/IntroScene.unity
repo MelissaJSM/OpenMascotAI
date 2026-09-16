@@ -616,7 +616,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 8de594fe418f16d41a9647776378dbea, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.Windows.TransparentApp
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.Windows.Display.TransparentApp
 --- !u!4 &653066128
 Transform:
   m_ObjectHideFlags: 0

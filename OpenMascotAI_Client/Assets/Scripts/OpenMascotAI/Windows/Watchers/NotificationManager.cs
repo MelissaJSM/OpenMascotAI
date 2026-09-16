@@ -7,7 +7,8 @@ using OpenMascotAI.Notifications;
 using OpenMascotAI.Server;
 using UnityEngine;
 
-namespace OpenMascotAI.Windows
+using OpenMascotAI.Windows.Tray;
+namespace OpenMascotAI.Windows.Watchers
 {
     /// <summary>
     /// 카카오톡 팝업·윈도우 토스트 알림을 프로세스 내부 워처로 감시한다.

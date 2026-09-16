@@ -10,6 +10,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.UI;
 
+using OpenMascotAI.Windows.Display;
 namespace OpenMascotAI.EditorTools
 {
     /// <summary>IntroScene 1회 베이크 — 구식(비디오·캐릭터·Loding) 전부 삭제 후

@@ -6,7 +6,7 @@ using System.Text;
 using System.Threading;
 using OpenMascotAI.Notifications;
 
-namespace OpenMascotAI.Windows
+namespace OpenMascotAI.Windows.Watchers
 {
     /// <summary>
     /// 카카오톡 알림 팝업(클래스명 EVA_Window*)을 백그라운드 스레드에서 감시하고

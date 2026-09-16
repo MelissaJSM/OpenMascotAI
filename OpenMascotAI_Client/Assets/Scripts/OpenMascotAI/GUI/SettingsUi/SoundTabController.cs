@@ -11,6 +11,7 @@ using UnityEngine.UI;
 using S = OpenMascotAI.Settings.SettingsService;
 
 using OpenMascotAI.Native;
+using OpenMascotAI.Windows.Audio;
 namespace OpenMascotAI.GUI.SettingsUi
 {
     /// <summary>
@@ -173,7 +174,7 @@ namespace OpenMascotAI.GUI.SettingsUi
 #if !UNITY_EDITOR
             try
             {
-                var sessions = OpenMascotAI.Native.CoreAudio.ListProcessSessions(OpenMascotAI.Windows.AppAudioEndpoint.CurrentProcessId);
+                var sessions = OpenMascotAI.Native.CoreAudio.ListProcessSessions(OpenMascotAI.Windows.Audio.AppAudioEndpoint.CurrentProcessId);
                 OpenMascotAI.Diagnostics.DebugLog.Verbose("[Sound] 테스트음 세션: " + (sessions.Count == 0 ? "(없음)"
                     : string.Join(", ", sessions.Select(s => s.DeviceName + (s.Active ? "(재생 중)" : "")))));
             }

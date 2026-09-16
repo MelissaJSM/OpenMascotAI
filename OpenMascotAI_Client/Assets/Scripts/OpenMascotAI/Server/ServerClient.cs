@@ -23,6 +23,7 @@ using OpenMascotAI.Windows;
 using S = OpenMascotAI.Settings.SettingsService;
 
 using OpenMascotAI.GUI.Widgets;
+using OpenMascotAI.Windows.Watchers;
 // ReSharper disable EmptyGeneralCatchClause
 // ReSharper disable InconsistentNaming
 // ReSharper disable AsyncVoidMethod

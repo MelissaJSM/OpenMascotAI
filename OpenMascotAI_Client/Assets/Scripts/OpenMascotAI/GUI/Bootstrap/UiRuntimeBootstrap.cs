@@ -14,6 +14,8 @@ using OpenMascotAI.GUI.Window;
 using OpenMascotAI.GUI.Widgets;
 using OpenMascotAI.GUI.Satellite;
 using OpenMascotAI.GUI.Lock;
+using OpenMascotAI.Windows.Process;
+using OpenMascotAI.Windows.Display;
 namespace OpenMascotAI.GUI.Bootstrap
 {
     /// <summary>

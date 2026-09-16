@@ -6,7 +6,7 @@ using UnityEngine.SceneManagement;
 using Debug = UnityEngine.Debug;
 using OpenMascotAI.GUI.SettingsUi;
 
-namespace OpenMascotAI.Windows
+namespace OpenMascotAI.Windows.Process
 {
     /// <summary>
     /// 프로그램의 재시작(Reboot) 및 초기화(Reset) 기능을 담당하는 클래스입니다.

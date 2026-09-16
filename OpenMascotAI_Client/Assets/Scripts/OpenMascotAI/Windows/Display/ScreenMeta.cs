@@ -1,6 +1,6 @@
 using System;
 
-namespace OpenMascotAI.Windows
+namespace OpenMascotAI.Windows.Display
 {
     /// <summary>
     /// 캡처 시점의 활성 창 정보 — observe 패킷의 process·title 필드(스펙 2026-09-02 §4-2).

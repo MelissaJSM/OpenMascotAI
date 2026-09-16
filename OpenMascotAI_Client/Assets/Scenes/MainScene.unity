@@ -3879,7 +3879,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: c84fe94be24639047a4e870b0e18e384, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.TMPLinkManager
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Widgets.TMPLinkManager
 --- !u!114 &76119480
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -4050,7 +4050,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: a53cea331215cd34488ebe66e99b9053, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.WindowResizeGrip
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Window.WindowResizeGrip
   Target: {fileID: 545144399}
   MinSize: {x: 640, y: 480}
   Window: {fileID: 545144400}
@@ -10817,7 +10817,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 21b748cefa4a7cc41b88f5d2394436e6, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.DraggableWindow
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Window.DraggableWindow
   PrefsKeyPrefix: Win_Setting
   TitleStripHeight: 40
   MinSize: {x: 760, y: 560}
@@ -10832,7 +10832,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 2440e53a04005c948af33d0103a9d220, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.WindowChrome
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Window.WindowChrome
   Title: "\uC124\uC815"
   CloseButton: {fileID: 1477389452}
 --- !u!225 &259165492
@@ -10858,7 +10858,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: d3c7a71b6e645fa4d9fc0888e92beb4d, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.WindowAnimator
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Window.WindowAnimator
   ShowDuration: 0.15
   HideDuration: 0.12
   UsePopScale: 1
@@ -11421,7 +11421,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4970462785601561711, guid: 70f81b14887ab1140a22fb08c23b0b51, type: 3}
       propertyPath: m_OnValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_TargetAssemblyTypeName
-      value: OpenMascotAI.GUI.DropdownManager, Assembly-CSharp
+      value: OpenMascotAI.GUI.Widgets.DropdownManager, Assembly-CSharp
       objectReference: {fileID: 0}
     - target: {fileID: 5559068515053870572, guid: 70f81b14887ab1140a22fb08c23b0b51, type: 3}
       propertyPath: m_Name
@@ -12688,7 +12688,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: a53cea331215cd34488ebe66e99b9053, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.WindowResizeGrip
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Window.WindowResizeGrip
   Target: {fileID: 770210263}
   MinSize: {x: 560, y: 400}
   Window: {fileID: 770210264}
@@ -14483,7 +14483,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls:
       - m_Target: {fileID: 1084225928}
-        m_TargetAssemblyTypeName: OpenMascotAI.GUI.InstructionController, Assembly-CSharp
+        m_TargetAssemblyTypeName: OpenMascotAI.GUI.Widgets.InstructionController, Assembly-CSharp
         m_MethodName: OnInstructionWebSite
         m_Mode: 1
         m_Arguments:
@@ -15745,7 +15745,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls:
       - m_Target: {fileID: 1084225929}
-        m_TargetAssemblyTypeName: OpenMascotAI.GUI.LockController, Assembly-CSharp
+        m_TargetAssemblyTypeName: OpenMascotAI.GUI.Lock.LockController, Assembly-CSharp
         m_MethodName: LockBootController
         m_Mode: 6
         m_Arguments:
@@ -17079,7 +17079,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4970462785601561711, guid: 70f81b14887ab1140a22fb08c23b0b51, type: 3}
       propertyPath: m_OnValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_TargetAssemblyTypeName
-      value: OpenMascotAI.GUI.DropdownManager, Assembly-CSharp
+      value: OpenMascotAI.GUI.Widgets.DropdownManager, Assembly-CSharp
       objectReference: {fileID: 0}
     - target: {fileID: 5559068515053870572, guid: 70f81b14887ab1140a22fb08c23b0b51, type: 3}
       propertyPath: m_Name
@@ -22352,7 +22352,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6e95975d2e4eaac4cbea1c58e8a85061, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.ToggleSwitchVisual
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Widgets.ToggleSwitchVisual
   _toggle: {fileID: 472047757}
   _track: {fileID: 438711971}
   _knob: {fileID: 753265458}
@@ -23216,7 +23216,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4970462785601561711, guid: 70f81b14887ab1140a22fb08c23b0b51, type: 3}
       propertyPath: m_OnValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_TargetAssemblyTypeName
-      value: OpenMascotAI.GUI.DropdownManager, Assembly-CSharp
+      value: OpenMascotAI.GUI.Widgets.DropdownManager, Assembly-CSharp
       objectReference: {fileID: 0}
     - target: {fileID: 5559068515053870572, guid: 70f81b14887ab1140a22fb08c23b0b51, type: 3}
       propertyPath: m_Name
@@ -24479,7 +24479,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6e95975d2e4eaac4cbea1c58e8a85061, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.ToggleSwitchVisual
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Widgets.ToggleSwitchVisual
   _toggle: {fileID: 497594063}
   _track: {fileID: 548474645}
   _knob: {fileID: 1207902988}
@@ -24923,7 +24923,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: c84fe94be24639047a4e870b0e18e384, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.TMPLinkManager
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Widgets.TMPLinkManager
 --- !u!1 &507696637
 GameObject:
   m_ObjectHideFlags: 0
@@ -26995,7 +26995,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 21b748cefa4a7cc41b88f5d2394436e6, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.DraggableWindow
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Window.DraggableWindow
   PrefsKeyPrefix: Win_CharMap
   TitleStripHeight: 40
   MinSize: {x: 640, y: 480}
@@ -27050,7 +27050,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 2440e53a04005c948af33d0103a9d220, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.WindowChrome
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Window.WindowChrome
   Title: "\uCE90\uB9AD\uD130 \uB9E4\uD551"
   CloseButton: {fileID: 844029176}
 --- !u!225 &545144404
@@ -27076,7 +27076,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: d3c7a71b6e645fa4d9fc0888e92beb4d, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.WindowAnimator
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Window.WindowAnimator
   ShowDuration: 0.15
   HideDuration: 0.12
   UsePopScale: 1
@@ -28132,7 +28132,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 787979291715071005, guid: 4cd9aabc5ab828945985a802ef61661b, type: 3}
       propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.data[0].m_TargetAssemblyTypeName
-      value: OpenMascotAI.GUI.LogController, Assembly-CSharp
+      value: OpenMascotAI.GUI.Log.LogController, Assembly-CSharp
       objectReference: {fileID: 0}
     - target: {fileID: 1915745004611498380, guid: 4cd9aabc5ab828945985a802ef61661b, type: 3}
       propertyPath: m_AnchorMax.y
@@ -28288,7 +28288,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4413187984447834031, guid: 4cd9aabc5ab828945985a802ef61661b, type: 3}
       propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.data[0].m_TargetAssemblyTypeName
-      value: OpenMascotAI.GUI.LogController, Assembly-CSharp
+      value: OpenMascotAI.GUI.Log.LogController, Assembly-CSharp
       objectReference: {fileID: 0}
     - target: {fileID: 4726206864332826549, guid: 4cd9aabc5ab828945985a802ef61661b, type: 3}
       propertyPath: m_AnchorMax.y
@@ -33178,7 +33178,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 837073108474731983, guid: 1c18cc8f33cc62642a4761ebf7ad96b7, type: 3}
       propertyPath: onValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_TargetAssemblyTypeName
-      value: OpenMascotAI.GUI.ToggleManager, Assembly-CSharp
+      value: OpenMascotAI.GUI.Widgets.ToggleManager, Assembly-CSharp
       objectReference: {fileID: 0}
     - target: {fileID: 837073108474731983, guid: 1c18cc8f33cc62642a4761ebf7ad96b7, type: 3}
       propertyPath: onValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_Arguments.m_BoolArgument
@@ -33893,7 +33893,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6e95975d2e4eaac4cbea1c58e8a85061, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.ToggleSwitchVisual
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Widgets.ToggleSwitchVisual
   _toggle: {fileID: 650459697}
   _track: {fileID: 1654962325}
   _knob: {fileID: 497449992}
@@ -36367,7 +36367,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: c84fe94be24639047a4e870b0e18e384, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.TMPLinkManager
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Widgets.TMPLinkManager
 --- !u!1 &698512181
 GameObject:
   m_ObjectHideFlags: 0
@@ -37527,7 +37527,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: a53cea331215cd34488ebe66e99b9053, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.WindowResizeGrip
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Window.WindowResizeGrip
   Target: {fileID: 259165488}
   MinSize: {x: 760, y: 560}
   Window: {fileID: 259165490}
@@ -37896,7 +37896,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 641859147c0af0e4e9c27a5134fe75db, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.Windows.DesktopObserver
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.Windows.Watchers.DesktopObserver
   showDebugLog: 1
   minSendInterval: 5
   idleStopSeconds: 300
@@ -38122,7 +38122,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6e95975d2e4eaac4cbea1c58e8a85061, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.ToggleSwitchVisual
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Widgets.ToggleSwitchVisual
   _toggle: {fileID: 720356320}
   _track: {fileID: 2102959954}
   _knob: {fileID: 1571596909}
@@ -39287,7 +39287,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4970462785601561711, guid: 70f81b14887ab1140a22fb08c23b0b51, type: 3}
       propertyPath: m_OnValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_TargetAssemblyTypeName
-      value: OpenMascotAI.GUI.DropdownManager, Assembly-CSharp
+      value: OpenMascotAI.GUI.Widgets.DropdownManager, Assembly-CSharp
       objectReference: {fileID: 0}
     - target: {fileID: 5559068515053870572, guid: 70f81b14887ab1140a22fb08c23b0b51, type: 3}
       propertyPath: m_Name
@@ -39942,7 +39942,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6e95975d2e4eaac4cbea1c58e8a85061, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.ToggleSwitchVisual
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Widgets.ToggleSwitchVisual
   _toggle: {fileID: 639264331}
   _track: {fileID: 1537128850}
   _knob: {fileID: 1643608335}
@@ -41826,7 +41826,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 21b748cefa4a7cc41b88f5d2394436e6, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.DraggableWindow
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Window.DraggableWindow
   PrefsKeyPrefix: Win_Log
   TitleStripHeight: 40
   MinSize: {x: 560, y: 400}
@@ -41841,7 +41841,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 2440e53a04005c948af33d0103a9d220, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.WindowChrome
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Window.WindowChrome
   Title: "\uB85C\uADF8"
   CloseButton: {fileID: 916432262}
 --- !u!225 &770210266
@@ -41867,7 +41867,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: d3c7a71b6e645fa4d9fc0888e92beb4d, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.WindowAnimator
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Window.WindowAnimator
   ShowDuration: 0.15
   HideDuration: 0.12
   UsePopScale: 1
@@ -42726,7 +42726,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6e95975d2e4eaac4cbea1c58e8a85061, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.ToggleSwitchVisual
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Widgets.ToggleSwitchVisual
   _toggle: {fileID: 781641779}
   _track: {fileID: 1320403779}
   _knob: {fileID: 186200683}
@@ -50210,7 +50210,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4970462785601561711, guid: 70f81b14887ab1140a22fb08c23b0b51, type: 3}
       propertyPath: m_OnValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_TargetAssemblyTypeName
-      value: OpenMascotAI.GUI.DropdownManager, Assembly-CSharp
+      value: OpenMascotAI.GUI.Widgets.DropdownManager, Assembly-CSharp
       objectReference: {fileID: 0}
     - target: {fileID: 5559068515053870572, guid: 70f81b14887ab1140a22fb08c23b0b51, type: 3}
       propertyPath: m_Name
@@ -51068,7 +51068,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 837073108474731983, guid: 1c18cc8f33cc62642a4761ebf7ad96b7, type: 3}
       propertyPath: onValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_TargetAssemblyTypeName
-      value: OpenMascotAI.GUI.ToggleManager, Assembly-CSharp
+      value: OpenMascotAI.GUI.Widgets.ToggleManager, Assembly-CSharp
       objectReference: {fileID: 0}
     - target: {fileID: 1498338271407363879, guid: 1c18cc8f33cc62642a4761ebf7ad96b7, type: 3}
       propertyPath: m_IsActive
@@ -51233,7 +51233,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6e95975d2e4eaac4cbea1c58e8a85061, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.ToggleSwitchVisual
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Widgets.ToggleSwitchVisual
   _toggle: {fileID: 911344269}
   _track: {fileID: 507696639}
   _knob: {fileID: 1862382984}
@@ -53342,7 +53342,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6e95975d2e4eaac4cbea1c58e8a85061, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.ToggleSwitchVisual
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Widgets.ToggleSwitchVisual
   _toggle: {fileID: 958100435}
   _track: {fileID: 1701707655}
   _knob: {fileID: 1020314865}
@@ -54824,7 +54824,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls:
       - m_Target: {fileID: 1084225929}
-        m_TargetAssemblyTypeName: OpenMascotAI.GUI.LockController, Assembly-CSharp
+        m_TargetAssemblyTypeName: OpenMascotAI.GUI.Lock.LockController, Assembly-CSharp
         m_MethodName: UnlockController
         m_Mode: 1
         m_Arguments:
@@ -60636,7 +60636,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8786488678477420280, guid: a7735ec39c83593448ed629d705685ae, type: 3}
       propertyPath: onValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_TargetAssemblyTypeName
-      value: OpenMascotAI.GUI.ToggleManager, Assembly-CSharp
+      value: OpenMascotAI.GUI.Widgets.ToggleManager, Assembly-CSharp
       objectReference: {fileID: 0}
     - target: {fileID: 8786488678477420280, guid: a7735ec39c83593448ed629d705685ae, type: 3}
       propertyPath: onValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_Arguments.m_ObjectArgument
@@ -60739,7 +60739,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6e95975d2e4eaac4cbea1c58e8a85061, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.ToggleSwitchVisual
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Widgets.ToggleSwitchVisual
   _toggle: {fileID: 1077437148}
   _track: {fileID: 1595936343}
   _knob: {fileID: 26528605}
@@ -61110,7 +61110,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 787979291715071005, guid: 4cd9aabc5ab828945985a802ef61661b, type: 3}
       propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.data[0].m_TargetAssemblyTypeName
-      value: OpenMascotAI.Windows.ProgramRebooter, Assembly-CSharp
+      value: OpenMascotAI.Windows.Process.ProgramRebooter, Assembly-CSharp
       objectReference: {fileID: 0}
     - target: {fileID: 787979291715071005, guid: 4cd9aabc5ab828945985a802ef61661b, type: 3}
       propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.data[0].m_Arguments.m_BoolArgument
@@ -61262,7 +61262,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4413187984447834031, guid: 4cd9aabc5ab828945985a802ef61661b, type: 3}
       propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.data[0].m_TargetAssemblyTypeName
-      value: OpenMascotAI.Windows.ProgramRebooter, Assembly-CSharp
+      value: OpenMascotAI.Windows.Process.ProgramRebooter, Assembly-CSharp
       objectReference: {fileID: 0}
     - target: {fileID: 4726206864332826549, guid: 4cd9aabc5ab828945985a802ef61661b, type: 3}
       propertyPath: m_AnchorMax.y
@@ -64756,7 +64756,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 837073108474731983, guid: 1c18cc8f33cc62642a4761ebf7ad96b7, type: 3}
       propertyPath: onValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_TargetAssemblyTypeName
-      value: OpenMascotAI.GUI.ToggleManager, Assembly-CSharp
+      value: OpenMascotAI.GUI.Widgets.ToggleManager, Assembly-CSharp
       objectReference: {fileID: 0}
     - target: {fileID: 1498338271407363879, guid: 1c18cc8f33cc62642a4761ebf7ad96b7, type: 3}
       propertyPath: m_IsActive
@@ -64941,7 +64941,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6e95975d2e4eaac4cbea1c58e8a85061, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.ToggleSwitchVisual
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Widgets.ToggleSwitchVisual
   _toggle: {fileID: 1159285390}
   _track: {fileID: 1116918290}
   _knob: {fileID: 2017673835}
@@ -67486,7 +67486,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4970462785601561711, guid: 70f81b14887ab1140a22fb08c23b0b51, type: 3}
       propertyPath: m_OnValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_TargetAssemblyTypeName
-      value: OpenMascotAI.GUI.DropdownManager, Assembly-CSharp
+      value: OpenMascotAI.GUI.Widgets.DropdownManager, Assembly-CSharp
       objectReference: {fileID: 0}
     - target: {fileID: 5559068515053870572, guid: 70f81b14887ab1140a22fb08c23b0b51, type: 3}
       propertyPath: m_Name
@@ -69038,7 +69038,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 787979291715071005, guid: 4cd9aabc5ab828945985a802ef61661b, type: 3}
       propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.data[0].m_TargetAssemblyTypeName
-      value: OpenMascotAI.GUI.LockController, Assembly-CSharp
+      value: OpenMascotAI.GUI.Lock.LockController, Assembly-CSharp
       objectReference: {fileID: 0}
     - target: {fileID: 787979291715071005, guid: 4cd9aabc5ab828945985a802ef61661b, type: 3}
       propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.data[0].m_Arguments.m_BoolArgument
@@ -69190,7 +69190,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4413187984447834031, guid: 4cd9aabc5ab828945985a802ef61661b, type: 3}
       propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.data[0].m_TargetAssemblyTypeName
-      value: OpenMascotAI.GUI.LockController, Assembly-CSharp
+      value: OpenMascotAI.GUI.Lock.LockController, Assembly-CSharp
       objectReference: {fileID: 0}
     - target: {fileID: 4726206864332826549, guid: 4cd9aabc5ab828945985a802ef61661b, type: 3}
       propertyPath: m_AnchorMax.y
@@ -70573,7 +70573,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 837073108474731983, guid: 1c18cc8f33cc62642a4761ebf7ad96b7, type: 3}
       propertyPath: onValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_TargetAssemblyTypeName
-      value: OpenMascotAI.GUI.ToggleManager, Assembly-CSharp
+      value: OpenMascotAI.GUI.Widgets.ToggleManager, Assembly-CSharp
       objectReference: {fileID: 0}
     - target: {fileID: 837073108474731983, guid: 1c18cc8f33cc62642a4761ebf7ad96b7, type: 3}
       propertyPath: onValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_Arguments.m_BoolArgument
@@ -70746,7 +70746,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6e95975d2e4eaac4cbea1c58e8a85061, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.ToggleSwitchVisual
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Widgets.ToggleSwitchVisual
   _toggle: {fileID: 1270737889}
   _track: {fileID: 991225515}
   _knob: {fileID: 359178158}
@@ -73420,7 +73420,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 837073108474731983, guid: 1c18cc8f33cc62642a4761ebf7ad96b7, type: 3}
       propertyPath: onValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_TargetAssemblyTypeName
-      value: OpenMascotAI.GUI.ToggleManager, Assembly-CSharp
+      value: OpenMascotAI.GUI.Widgets.ToggleManager, Assembly-CSharp
       objectReference: {fileID: 0}
     - target: {fileID: 837073108474731983, guid: 1c18cc8f33cc62642a4761ebf7ad96b7, type: 3}
       propertyPath: onValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_Arguments.m_BoolArgument
@@ -73593,7 +73593,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6e95975d2e4eaac4cbea1c58e8a85061, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.ToggleSwitchVisual
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Widgets.ToggleSwitchVisual
   _toggle: {fileID: 1328308811}
   _track: {fileID: 759146302}
   _knob: {fileID: 903091787}
@@ -77066,7 +77066,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 837073108474731983, guid: 1c18cc8f33cc62642a4761ebf7ad96b7, type: 3}
       propertyPath: onValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_TargetAssemblyTypeName
-      value: OpenMascotAI.GUI.ToggleManager, Assembly-CSharp
+      value: OpenMascotAI.GUI.Widgets.ToggleManager, Assembly-CSharp
       objectReference: {fileID: 0}
     - target: {fileID: 1498338271407363879, guid: 1c18cc8f33cc62642a4761ebf7ad96b7, type: 3}
       propertyPath: m_IsActive
@@ -77251,7 +77251,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6e95975d2e4eaac4cbea1c58e8a85061, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.ToggleSwitchVisual
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Widgets.ToggleSwitchVisual
   _toggle: {fileID: 1429532969}
   _track: {fileID: 483220641}
   _knob: {fileID: 497539501}
@@ -81541,7 +81541,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: c84fe94be24639047a4e870b0e18e384, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.TMPLinkManager
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Widgets.TMPLinkManager
 --- !u!1 &1515997191
 GameObject:
   m_ObjectHideFlags: 0
@@ -81692,7 +81692,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: c84fe94be24639047a4e870b0e18e384, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.TMPLinkManager
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Widgets.TMPLinkManager
 --- !u!1 &1515997291
 GameObject:
   m_ObjectHideFlags: 0
@@ -81843,7 +81843,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: c84fe94be24639047a4e870b0e18e384, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.TMPLinkManager
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Widgets.TMPLinkManager
 --- !u!1 &1516628110
 GameObject:
   m_ObjectHideFlags: 0
@@ -82015,7 +82015,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 837073108474731983, guid: 1c18cc8f33cc62642a4761ebf7ad96b7, type: 3}
       propertyPath: onValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_TargetAssemblyTypeName
-      value: OpenMascotAI.GUI.ToggleManager, Assembly-CSharp
+      value: OpenMascotAI.GUI.Widgets.ToggleManager, Assembly-CSharp
       objectReference: {fileID: 0}
     - target: {fileID: 837073108474731983, guid: 1c18cc8f33cc62642a4761ebf7ad96b7, type: 3}
       propertyPath: onValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_Arguments.m_BoolArgument
@@ -82188,7 +82188,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6e95975d2e4eaac4cbea1c58e8a85061, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.ToggleSwitchVisual
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Widgets.ToggleSwitchVisual
   _toggle: {fileID: 1516818396}
   _track: {fileID: 1307502529}
   _knob: {fileID: 308482305}
@@ -85143,7 +85143,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4970462785601561711, guid: 70f81b14887ab1140a22fb08c23b0b51, type: 3}
       propertyPath: m_OnValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_TargetAssemblyTypeName
-      value: OpenMascotAI.GUI.DropdownManager, Assembly-CSharp
+      value: OpenMascotAI.GUI.Widgets.DropdownManager, Assembly-CSharp
       objectReference: {fileID: 0}
     - target: {fileID: 5559068515053870572, guid: 70f81b14887ab1140a22fb08c23b0b51, type: 3}
       propertyPath: m_Name
@@ -85729,7 +85729,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 5aecd8ba5d0c5f94cbfc67a848dfa92e, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.NavRailSelection
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Widgets.NavRailSelection
   Markers:
   - {fileID: 27662521}
   - {fileID: 1170444900}
@@ -85920,7 +85920,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 837073108474731983, guid: 1c18cc8f33cc62642a4761ebf7ad96b7, type: 3}
       propertyPath: onValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_TargetAssemblyTypeName
-      value: OpenMascotAI.GUI.ToggleManager, Assembly-CSharp
+      value: OpenMascotAI.GUI.Widgets.ToggleManager, Assembly-CSharp
       objectReference: {fileID: 0}
     - target: {fileID: 1498338271407363879, guid: 1c18cc8f33cc62642a4761ebf7ad96b7, type: 3}
       propertyPath: m_IsActive
@@ -86085,7 +86085,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6e95975d2e4eaac4cbea1c58e8a85061, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.ToggleSwitchVisual
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Widgets.ToggleSwitchVisual
   _toggle: {fileID: 1577164065}
   _track: {fileID: 1921664574}
   _knob: {fileID: 14244818}
@@ -87285,7 +87285,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 837073108474731983, guid: 1c18cc8f33cc62642a4761ebf7ad96b7, type: 3}
       propertyPath: onValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_TargetAssemblyTypeName
-      value: OpenMascotAI.GUI.ToggleManager, Assembly-CSharp
+      value: OpenMascotAI.GUI.Widgets.ToggleManager, Assembly-CSharp
       objectReference: {fileID: 0}
     - target: {fileID: 1498338271407363879, guid: 1c18cc8f33cc62642a4761ebf7ad96b7, type: 3}
       propertyPath: m_IsActive
@@ -87450,7 +87450,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6e95975d2e4eaac4cbea1c58e8a85061, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.ToggleSwitchVisual
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Widgets.ToggleSwitchVisual
   _toggle: {fileID: 1613712638}
   _track: {fileID: 2035343244}
   _knob: {fileID: 1701665825}
@@ -90485,7 +90485,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6e95975d2e4eaac4cbea1c58e8a85061, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.ToggleSwitchVisual
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Widgets.ToggleSwitchVisual
   _toggle: {fileID: 1667966498}
   _track: {fileID: 330573383}
   _knob: {fileID: 1933770157}
@@ -91450,7 +91450,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4970462785601561711, guid: 70f81b14887ab1140a22fb08c23b0b51, type: 3}
       propertyPath: m_OnValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_TargetAssemblyTypeName
-      value: OpenMascotAI.GUI.DropdownManager, Assembly-CSharp
+      value: OpenMascotAI.GUI.Widgets.DropdownManager, Assembly-CSharp
       objectReference: {fileID: 0}
     - target: {fileID: 5559068515053870572, guid: 70f81b14887ab1140a22fb08c23b0b51, type: 3}
       propertyPath: m_Name
@@ -92082,7 +92082,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 373a29047ef97de41b07fce505847d27, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.StatusLights
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Widgets.StatusLights
   RealTalk: {fileID: 314653067}
   Vad: {fileID: 589790076}
   Think: {fileID: 1804394055}
@@ -97455,7 +97455,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 837073108474731983, guid: 1c18cc8f33cc62642a4761ebf7ad96b7, type: 3}
       propertyPath: onValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_TargetAssemblyTypeName
-      value: OpenMascotAI.GUI.ToggleManager, Assembly-CSharp
+      value: OpenMascotAI.GUI.Widgets.ToggleManager, Assembly-CSharp
       objectReference: {fileID: 0}
     - target: {fileID: 1498338271407363879, guid: 1c18cc8f33cc62642a4761ebf7ad96b7, type: 3}
       propertyPath: m_IsActive
@@ -97628,7 +97628,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6e95975d2e4eaac4cbea1c58e8a85061, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.ToggleSwitchVisual
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Widgets.ToggleSwitchVisual
   _toggle: {fileID: 1793946534}
   _track: {fileID: 1796640383}
   _knob: {fileID: 157831509}
@@ -99262,7 +99262,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 867eb7f326ac22e439f8963202c736f2, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.Windows.NotificationManager
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.Windows.Watchers.NotificationManager
   serverClient: {fileID: 1997706806}
 --- !u!1 &1859501793
 GameObject:
@@ -100418,7 +100418,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 837073108474731983, guid: 1c18cc8f33cc62642a4761ebf7ad96b7, type: 3}
       propertyPath: onValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_TargetAssemblyTypeName
-      value: OpenMascotAI.GUI.ToggleManager, Assembly-CSharp
+      value: OpenMascotAI.GUI.Widgets.ToggleManager, Assembly-CSharp
       objectReference: {fileID: 0}
     - target: {fileID: 837073108474731983, guid: 1c18cc8f33cc62642a4761ebf7ad96b7, type: 3}
       propertyPath: onValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_Arguments.m_BoolArgument
@@ -100591,7 +100591,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6e95975d2e4eaac4cbea1c58e8a85061, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.ToggleSwitchVisual
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Widgets.ToggleSwitchVisual
   _toggle: {fileID: 1868510571}
   _track: {fileID: 1334681693}
   _knob: {fileID: 272085319}
@@ -102553,7 +102553,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4970462785601561711, guid: 70f81b14887ab1140a22fb08c23b0b51, type: 3}
       propertyPath: m_OnValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_TargetAssemblyTypeName
-      value: OpenMascotAI.GUI.DropdownManager, Assembly-CSharp
+      value: OpenMascotAI.GUI.Widgets.DropdownManager, Assembly-CSharp
       objectReference: {fileID: 0}
     - target: {fileID: 5559068515053870572, guid: 70f81b14887ab1140a22fb08c23b0b51, type: 3}
       propertyPath: m_Name
@@ -102792,7 +102792,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls:
       - m_Target: {fileID: 1084225929}
-        m_TargetAssemblyTypeName: OpenMascotAI.GUI.LockController, Assembly-CSharp
+        m_TargetAssemblyTypeName: OpenMascotAI.GUI.Lock.LockController, Assembly-CSharp
         m_MethodName: LockPasswordChanger
         m_Mode: 1
         m_Arguments:
@@ -104100,7 +104100,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: c84fe94be24639047a4e870b0e18e384, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.TMPLinkManager
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Widgets.TMPLinkManager
 --- !u!1 &1951656442
 GameObject:
   m_ObjectHideFlags: 0
@@ -107966,7 +107966,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4970462785601561711, guid: 70f81b14887ab1140a22fb08c23b0b51, type: 3}
       propertyPath: m_OnValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_TargetAssemblyTypeName
-      value: OpenMascotAI.GUI.DropdownManager, Assembly-CSharp
+      value: OpenMascotAI.GUI.Widgets.DropdownManager, Assembly-CSharp
       objectReference: {fileID: 0}
     - target: {fileID: 5559068515053870572, guid: 70f81b14887ab1140a22fb08c23b0b51, type: 3}
       propertyPath: m_Name
@@ -108185,7 +108185,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: c84fe94be24639047a4e870b0e18e384, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.TMPLinkManager
+  m_EditorClassIdentifier: Assembly-CSharp::OpenMascotAI.GUI.Widgets.TMPLinkManager
 --- !u!114 &2024337093
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -110484,7 +110484,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4970462785601561711, guid: 70f81b14887ab1140a22fb08c23b0b51, type: 3}
       propertyPath: m_OnValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_TargetAssemblyTypeName
-      value: OpenMascotAI.GUI.DropdownManager, Assembly-CSharp
+      value: OpenMascotAI.GUI.Widgets.DropdownManager, Assembly-CSharp
       objectReference: {fileID: 0}
     - target: {fileID: 5559068515053870572, guid: 70f81b14887ab1140a22fb08c23b0b51, type: 3}
       propertyPath: m_Name
@@ -112548,7 +112548,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls:
       - m_Target: {fileID: 1084225929}
-        m_TargetAssemblyTypeName: OpenMascotAI.GUI.LockController, Assembly-CSharp
+        m_TargetAssemblyTypeName: OpenMascotAI.GUI.Lock.LockController, Assembly-CSharp
         m_MethodName: OffLockPasswordChange
         m_Mode: 1
         m_Arguments:
@@ -114967,7 +114967,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4970462785601561711, guid: 70f81b14887ab1140a22fb08c23b0b51, type: 3}
       propertyPath: m_OnValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_TargetAssemblyTypeName
-      value: OpenMascotAI.GUI.DropdownManager, Assembly-CSharp
+      value: OpenMascotAI.GUI.Widgets.DropdownManager, Assembly-CSharp
       objectReference: {fileID: 0}
     - target: {fileID: 5559068515053870572, guid: 70f81b14887ab1140a22fb08c23b0b51, type: 3}
       propertyPath: m_Name

@@ -11,6 +11,9 @@ using OpenMascotAI.GUI.SettingsUi;
 using OpenMascotAI.GUI.Log;
 using OpenMascotAI.GUI.Widgets;
 using OpenMascotAI.GUI.Lock;
+using OpenMascotAI.Windows.Tray;
+using OpenMascotAI.Windows.Process;
+using OpenMascotAI.Windows.Display;
 namespace OpenMascotAI.GUI.Bootstrap
 {
     /// <summary>UiRuntimeBootstrap의 시스템 트레이 배선 — 메뉴 액션 묶음(TrayMenuActions)·종료/재시작·입력창 표시 정책 정규화 부분(partial).</summary>

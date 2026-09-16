@@ -7,6 +7,8 @@ using OpenMascotAI.Settings;
 using OpenMascotAI.Windows;
 
 using OpenMascotAI.GUI.Widgets;
+using OpenMascotAI.Windows.Display;
+using OpenMascotAI.Windows.Watchers;
 namespace OpenMascotAI.GUI.SettingsUi
 {
     /// <summary>

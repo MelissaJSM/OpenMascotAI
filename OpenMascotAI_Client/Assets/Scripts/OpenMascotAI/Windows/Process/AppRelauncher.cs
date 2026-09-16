@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 using UnityEngine;
 using Debug = UnityEngine.Debug;
 
-namespace OpenMascotAI.Windows
+namespace OpenMascotAI.Windows.Process
 {
     /// <summary>
     /// 재시작용 새 프로세스 기동.
@@ -53,7 +53,7 @@ namespace OpenMascotAI.Windows
                     // 작업 디렉터리를 물려받으면 상대 경로로 찾는 자원이 어긋난다.
                     WorkingDirectory = Path.GetDirectoryName(exePath) ?? string.Empty,
                 };
-                var child = Process.Start(psi);
+                var child = System.Diagnostics.Process.Start(psi);
                 if (child == null)
                 {
                     Debug.LogWarning("[Relaunch] 프로세스 핸들을 받지 못했다 — 다른 경로로 재시도");

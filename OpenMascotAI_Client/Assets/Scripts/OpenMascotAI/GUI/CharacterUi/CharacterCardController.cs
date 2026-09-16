@@ -10,6 +10,8 @@ using UnityEngine;
 using UnityEngine.UI;
 
 using OpenMascotAI.GUI.Window;
+using OpenMascotAI.Windows.Display;
+using OpenMascotAI.Windows.Shell;
 namespace OpenMascotAI.GUI.CharacterUi
 {
     /// <summary>

@@ -13,6 +13,7 @@ using OpenMascotAI.Localization;
 using OpenMascotAI.Server.Downloads;
 using OpenMascotAI.GUI.SettingsUi;
 
+using OpenMascotAI.Windows.Display;
 namespace OpenMascotAI.Intro
 {
     /// <summary>인트로 오케스트레이터 — 체크 단계를 순서대로 실행하는 코루틴 1개를 소유한다.

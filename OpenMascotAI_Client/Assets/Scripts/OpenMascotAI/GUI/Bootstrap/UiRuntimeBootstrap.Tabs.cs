@@ -10,6 +10,8 @@ using OpenMascotAI.GUI.SettingsUi;
 using OpenMascotAI.GUI.Guide;
 using OpenMascotAI.GUI.Widgets;
 using OpenMascotAI.GUI.Lock;
+using OpenMascotAI.Windows.Process;
+using OpenMascotAI.Windows.Display;
 namespace OpenMascotAI.GUI.Bootstrap
 {
     /// <summary>UiRuntimeBootstrap의 설정창 탭 배선 — NavRail 14탭 전환과 탭별 위젯(가이드·초기화·업데이트·디버그·자비스·잠금·비밀번호·캡처) 부분(partial).</summary>

@@ -3,6 +3,7 @@ using OpenMascotAI.Live2D;
 using OpenMascotAI.Windows;
 using UnityEngine;
 
+using OpenMascotAI.Windows.Display;
 namespace OpenMascotAI.GUI.Window
 {
     /// <summary>
