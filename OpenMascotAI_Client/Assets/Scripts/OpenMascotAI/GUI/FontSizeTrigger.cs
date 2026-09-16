@@ -42,13 +42,13 @@ namespace OpenMascotAI.GUI
 
         /// <summary>
         /// UI 요소에서 클릭(터치)을 뗐을 때 호출됩니다.
-        /// 텍스트 출력을 종료하고 대화창을 닫거나 초기화합니다.
+        /// 텍스트 출력을 종료하고 견본 말풍선만 닫습니다(감정 카드는 유지).
         /// </summary>
         /// <param name="eventData">입력 이벤트 데이터</param>
         public void OnPointerUp(PointerEventData eventData)
         {
             DebugLog.Verbose("포인터 업 눌러짐");
-            _panelManager.ResponseTextEnd(false);
+            _panelManager.CloseBubble();
         }
 
         #endregion

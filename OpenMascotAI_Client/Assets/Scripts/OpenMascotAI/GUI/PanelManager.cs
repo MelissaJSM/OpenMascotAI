@@ -207,11 +207,10 @@ namespace OpenMascotAI.GUI
         }
 
         /// <summary>
-        /// 대화창(말풍선)을 닫고 텍스트를 초기화합니다.
-        /// 어시스턴트 발화 종료 시 VAD(음성 감지)를 재개합니다.
+        /// 말풍선만 닫고 텍스트를 비운다. 감정 카드·마이크는 건드리지 않는다
+        /// (폰트 크기 견본처럼 "대화 종료가 아닌" 닫기 — 스펙 2026-09-16 표시 상태 소유권 §2.3).
         /// </summary>
-        /// <param name="isTalk">어시스턴트 발화 여부</param>
-        public void ResponseTextEnd(bool isTalk)
+        public void CloseBubble()
         {
             var talkingPanelIndex = (int)UISettingEnums.PanelsEnum.TalikngPanel;
             if (IsValid(panels, talkingPanelIndex))
@@ -227,12 +226,23 @@ namespace OpenMascotAI.GUI
 
             _transient = false;
             ++_textGen;
+        }
+
+        /// <summary>
+        /// 대화 종료 — 말풍선 닫기 + (어시스턴트 발화였으면) VAD 재개 + 감정 카드 해제.
+        /// 카드는 직접 숨기지 않고 EmotialController의 "띄울 슬롯"을 비운다(실제 숨김은 같은 프레임의 폴링).
+        /// </summary>
+        /// <param name="isTalk">어시스턴트 발화 여부</param>
+        public void ResponseTextEnd(bool isTalk)
+        {
+            CloseBubble();
 
             if (isTalk)
                 GameManager.Instance.StreamingSampleMic?.ResumeListening();
-            
-            // 감정 카드는 페이드 아웃 후 스스로 비활성화한다(View가 없으면 즉시 비활성 — 스펙 2026-09-16 §6).
-            ThinkBalloonView.HideOrDeactivate(_panelManager.panels[(int)UISettingEnums.PanelsEnum.ThinkPanel]);
+
+            var emotial = GameManager.Instance != null ? GameManager.Instance.EmotialController : null;
+            if (emotial != null) emotial.ClearEmotionCard();
+            else ThinkBalloonView.HideOrDeactivate(_panelManager.panels[(int)UISettingEnums.PanelsEnum.ThinkPanel]);   // 컨트롤러 없는 씬(인트로) 폴백
         }
 
         #endregion
