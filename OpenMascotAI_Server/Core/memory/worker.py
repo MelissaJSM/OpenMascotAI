@@ -2,7 +2,7 @@
 # Core/memory/worker.py
 # 사실 기억 추출 백그라운드 워커(스펙 2026-09-03 §5) — 턴 종료 후 짧은 유예를 두고 시작하고, 어느 연결에서든
 # 새 chat이 도착하면 양보한다(유예 중이면 시작 취소, 진행 중이면 LLM 스트림 취소). 추출은 워터마크가 갱신되지
-# 않으면 다음 턴 종료에 자연 재시도되므로(memory.run_pending_extraction) 건너뛰어도 잃는 것이 없다.
+# 않으면 다음 턴 종료에 자연 재시도되므로(extract.run_pending_extraction) 건너뛰어도 잃는 것이 없다.
 # 배경: 옛 롤링 요약 워커(2026-09-02 S4)의 유예·양보 구조를 그대로 물려받았다 — 요약 스레드가 model_lock을
 # 잡은 채 돌면 다음 턴 첫 소리가 그만큼 늦었다.
 # ──────────────────────────────────────────────────────────────────────────────
@@ -12,7 +12,7 @@ import threading
 import requests
 
 import Core.llm.handler as llm_handler
-import Core.memory.facts as memory
+import Core.memory.extract as extract
 import Core.runtime.server_config as server_config
 from Core.llm.providers.base import LLMUnauthorized
 from Core.db.sql import DatabaseManager
@@ -93,7 +93,7 @@ def _run() -> None:
         with _lock:
             _running = True
         db = DatabaseManager()
-        memory.run_pending_extraction(db, _llm_call)
+        extract.run_pending_extraction(db, _llm_call)
     except Exception as e:
         logger.warning(f"⚠️ 기억 추출 워커 실패(다음 턴에 재시도): {e}")
     finally:

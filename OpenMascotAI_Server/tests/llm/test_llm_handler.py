@@ -146,7 +146,7 @@ def test_run_memory_request_forces_json_schema_no_think_low_temperature(monkeypa
     assert result == '{"add":[],"update":[],"delete":[]}'
     assert captured["chat_template_kwargs"] == {"enable_thinking": False}
     assert captured["temperature"] == 0.2
-    assert captured["json_schema"] is llm_handler.memory.EXTRACT_JSON_SCHEMA
+    assert captured["json_schema"] is llm_handler.extract.EXTRACT_JSON_SCHEMA
     assert captured["max_tokens"] <= 1024
     assert captured["id_slot"] == llm_handler.SLOT_MEMORY
     assert captured["stream"] is False

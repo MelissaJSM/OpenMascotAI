@@ -7,7 +7,7 @@ import pytest
 import Core.llm.handler as llm_handler
 import Core.llm.client as llm_client
 import Core.llm.payload as llm_payload
-import Core.memory.facts as memory
+import Core.memory.extract as extract
 import Core.runtime.secrets as secrets
 import Core.runtime.server_config as server_config
 from Core.llm.providers import base, registry
@@ -65,7 +65,7 @@ def test_local_memory_payload_golden(monkeypatch):
     llm_handler.run_memory_request([{"role": "user", "content": "x"}])
     p = seen["req"]
     assert set(p) == LOCAL_KEYS | {"json_schema", "temperature"}
-    assert p["json_schema"] == memory.EXTRACT_JSON_SCHEMA and p["temperature"] == 0.2
+    assert p["json_schema"] == extract.EXTRACT_JSON_SCHEMA and p["temperature"] == 0.2
 
 
 def test_local_speak_payload_keeps_grammar(monkeypatch):

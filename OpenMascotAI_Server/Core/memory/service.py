@@ -8,6 +8,7 @@
 # ──────────────────────────────────────────────────────────────────────────────
 import logging
 
+import Core.memory.extract as extract
 import Core.memory.facts as memory
 import Core.runtime.server_config as server_config
 from Core.runtime.ui_text import UiText, ui_str, ui_text
@@ -59,12 +60,12 @@ _BAD_CATEGORY = object()     # _clean이 "알 수 없는 분류"를 거부했음
 
 
 def _clean(content, category, fallback_category: bool):
-    """추출기와 같은 정제 규칙(memory.sanitize_fact_content). content가 None이면 cleaned도 None.
+    """추출기와 같은 정제 규칙(extract.sanitize_fact_content). content가 None이면 cleaned도 None.
     분류가 FACT_CATEGORIES 밖이면 fallback_category=True일 때 "other"로 폴백(추가),
     False면 _BAD_CATEGORY를 돌려 호출자가 거부하게 한다(수정 — 기존 분류를 몰래 바꾸지 않는다)."""
     cleaned = None
     if content is not None:
-        cleaned = memory.sanitize_fact_content(content, server_config.LLM.MEMORY_FACT_MAX_CHARS)
+        cleaned = extract.sanitize_fact_content(content, server_config.LLM.MEMORY_FACT_MAX_CHARS)
     if category is not None and category not in memory.FACT_CATEGORIES:
         category = "other" if fallback_category else _BAD_CATEGORY
     return cleaned, category

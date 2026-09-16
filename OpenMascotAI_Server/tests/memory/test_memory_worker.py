@@ -31,7 +31,7 @@ def fast(monkeypatch):
         done.set()
         return True
 
-    monkeypatch.setattr(mw.memory, "run_pending_extraction", fake_run)
+    monkeypatch.setattr(mw.extract, "run_pending_extraction", fake_run)
     yield SimpleNamespace(calls=calls, done=done)
     mw.yield_to_chat()      # 잔여 타이머 정리
 
@@ -87,15 +87,15 @@ def test_llm_call_maps_unauthorized_to_none(monkeypatch):
 
 
 def test_unauthorized_keeps_watermark_and_no_batch_failure(tmp_path, monkeypatch):
-    """실SQLite 왕복 — 워커의 _llm_call이 LLMUnauthorized를 None으로 바꿔 memory가 워터마크·실패 회계를 건드리지 않는다."""
-    import Core.memory.facts as memory
+    """실SQLite 왕복 — 워커의 _llm_call이 LLMUnauthorized를 None으로 바꿔 extract가 워터마크·실패 회계를 건드리지 않는다."""
+    import Core.memory.extract as extract
     from Core.llm.providers.base import LLMUnauthorized
     from Core.db.sql import DatabaseManager
 
     monkeypatch.setattr(server_config, "DB_PATH", str(tmp_path / "lucia.db"))
     monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", True)
     monkeypatch.setattr(server_config.LLM, "MEMORY_BATCH_MAX_FAILURES", 3)
-    memory._batch_failures.clear()
+    extract._batch_failures.clear()
     db = DatabaseManager()
     db.insert_log("u", "a", "neutral")
 
@@ -104,14 +104,14 @@ def test_unauthorized_keeps_watermark_and_no_batch_failure(tmp_path, monkeypatch
 
     monkeypatch.setattr(mw.llm_handler, "run_memory_request", denied)
     for _ in range(4):
-        assert memory.run_pending_extraction(db, mw._llm_call) is False
+        assert extract.run_pending_extraction(db, mw._llm_call) is False
     assert db.fetch_memory_state()["last_fact_log_id"] == 0
-    assert memory._batch_failures == {}
+    assert extract._batch_failures == {}
     db.close()
 
 
 def test_llm_call_propagates_non_request_exceptions(monkeypatch):
-    """requests 계열이 아닌 예외는 그대로 올라가 memory의 실패 회계를 탄다."""
+    """requests 계열이 아닌 예외는 그대로 올라가 extract의 실패 회계를 탄다."""
     def broken(messages, cancel=None):
         raise RuntimeError("model went sideways")
 
@@ -135,7 +135,7 @@ def test_yield_while_running_sets_cancel(fast, monkeypatch):
         seen["set"] = mw._yield.is_set()
         fast.done.set()
 
-    monkeypatch.setattr(mw.memory, "run_pending_extraction", fake_run)
+    monkeypatch.setattr(mw.extract, "run_pending_extraction", fake_run)
     mw.schedule()
     assert fast.done.wait(1.0)
     assert seen["set"] is True
@@ -154,7 +154,7 @@ def test_schedule_while_running_after_yield_fires_next_run(fast, monkeypatch):
         else:
             fast.done.set()
 
-    monkeypatch.setattr(mw.memory, "run_pending_extraction", fake_run)
+    monkeypatch.setattr(mw.extract, "run_pending_extraction", fake_run)
     mw.schedule()
     assert fast.done.wait(1.0)
     assert len(calls) == 2

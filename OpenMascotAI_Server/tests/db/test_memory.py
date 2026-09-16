@@ -1,5 +1,6 @@
 import pytest
 
+import Core.memory.extract as extract
 import Core.memory.facts as memory
 import Core.runtime.server_config as server_config
 from Core.db.sql import DatabaseManager
@@ -491,8 +492,8 @@ def test_build_extract_messages_lists_facts_with_ids_and_dates_dialog(monkeypatc
              _fact(15, "2026-09-09 병원 예약", category="plan", origin="user")]
     pairs = [{"id": 3, "user": "안녕", "assistant": "안녕하세요\n" + MARKER, "userTime": "2026-09-02 15:31:39"},
              {"id": 4, "user": "고양이 데려왔어", "assistant": "우와!", "userTime": "2026-09-03 02:00:00"}]
-    messages = memory.build_extract_messages(facts, pairs)
-    assert messages[0] == {"role": "system", "content": memory.EXTRACT_SYSTEM_PROMPT}
+    messages = extract.build_extract_messages(facts, pairs)
+    assert messages[0] == {"role": "system", "content": extract.EXTRACT_SYSTEM_PROMPT}
     body = messages[1]["content"]
     assert "[현재 기억 목록] (2/80건)" in body
     assert "#12 (인적사항) 사용자는 서울에 산다" in body
@@ -502,17 +503,17 @@ def test_build_extract_messages_lists_facts_with_ids_and_dates_dialog(monkeypatc
 
 
 def test_build_extract_messages_without_facts_says_none():
-    body = memory.build_extract_messages([], [{"id": 1, "user": "u", "assistant": "a", "userTime": ""}])[1]["content"]
+    body = extract.build_extract_messages([], [{"id": 1, "user": "u", "assistant": "a", "userTime": ""}])[1]["content"]
     assert "(없음)" in body and "--- 날짜 미상 ---" in body
 
 
 def test_sanitize_fact_content_rules():
-    assert memory.sanitize_fact_content("  사용자는\n 서울에   산다 ", 120) == "사용자는 서울에 산다"
-    assert memory.sanitize_fact_content("가" * 130, 120) == "가" * 120
-    assert memory.sanitize_fact_content("   ", 120) is None
-    assert memory.sanitize_fact_content(None, 120) is None
-    assert memory.sanitize_fact_content("user: 대화체", 120) is None
-    assert memory.sanitize_fact_content(MARKER, 120) is None
+    assert extract.sanitize_fact_content("  사용자는\n 서울에   산다 ", 120) == "사용자는 서울에 산다"
+    assert extract.sanitize_fact_content("가" * 130, 120) == "가" * 120
+    assert extract.sanitize_fact_content("   ", 120) is None
+    assert extract.sanitize_fact_content(None, 120) is None
+    assert extract.sanitize_fact_content("user: 대화체", 120) is None
+    assert extract.sanitize_fact_content(MARKER, 120) is None
 
 
 def test_validate_patch_filters_everything_the_model_may_get_wrong():
@@ -528,7 +529,7 @@ def test_validate_patch_filters_everything_the_model_may_get_wrong():
                    {"id": 1, "content": "기존 사실"}],                      # 내용 동일 → 무시
         "delete": [3, 2, 999],                                             # user(2)·없는 id 무시
     }
-    patch = memory.validate_patch(raw, facts, max_count=80, max_chars=120)
+    patch = extract.validate_patch(raw, facts, max_count=80, max_chars=120)
     assert patch == {"add": [{"content": "새 사실", "category": "other"}],
                      "update": [],
                      "delete": [3]}
@@ -538,12 +539,12 @@ def test_validate_patch_enforces_total_cap_after_deletes():
     facts = [_fact(i, f"사실 {i}") for i in range(1, 4)]
     raw = {"add": [{"content": "a", "category": "other"}, {"content": "b", "category": "other"}],
            "update": [], "delete": [1]}
-    patch = memory.validate_patch(raw, facts, max_count=3, max_chars=120)
+    patch = extract.validate_patch(raw, facts, max_count=3, max_chars=120)
     assert [a["content"] for a in patch["add"]] == ["a"]        # 3-1=2건 → 1건만 더 들어간다
 
 
 def test_validate_patch_non_dict_is_empty():
-    assert memory.validate_patch("garbage", [], 80, 120) == {"add": [], "update": [], "delete": []}
+    assert extract.validate_patch("garbage", [], 80, 120) == {"add": [], "update": [], "delete": []}
 
 
 # ── 사실 기억: run_pending_extraction (실SQLite 왕복) ─────────────────────────
@@ -554,7 +555,7 @@ def extract_env(db, monkeypatch):
     monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", True)
     monkeypatch.setattr(server_config.LLM, "MEMORY_EXTRACT_MAX_PAIRS", 10)
     monkeypatch.setattr(server_config.LLM, "MEMORY_BATCH_MAX_FAILURES", 3)
-    memory._batch_failures.clear()
+    extract._batch_failures.clear()
     return db
 
 
@@ -567,10 +568,10 @@ def test_run_pending_extraction_disabled_or_nothing_pending(extract_env, monkeyp
     called = []
     monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", False)
     extract_env.insert_log("u", "a", "neutral")
-    assert memory.run_pending_extraction(extract_env, lambda m: called.append(m)) is False
+    assert extract.run_pending_extraction(extract_env, lambda m: called.append(m)) is False
     monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", True)
     extract_env.advance_fact_watermark(1)
-    assert memory.run_pending_extraction(extract_env, lambda m: called.append(m)) is False
+    assert extract.run_pending_extraction(extract_env, lambda m: called.append(m)) is False
     assert called == []
 
 
@@ -583,7 +584,7 @@ def test_run_pending_extraction_applies_patch_with_sources_and_watermark(extract
         seen["messages"] = messages
         return _patch_json(add=[{"content": "사용자는 고양이 모카를 키운다", "category": "relationship"}])
 
-    assert memory.run_pending_extraction(extract_env, fake_llm) is True
+    assert extract.run_pending_extraction(extract_env, fake_llm) is True
     facts = extract_env.fetch_facts()
     assert [(f["content"], f["sources"]) for f in facts] == [("사용자는 고양이 모카를 키운다", [1, 2])]
     assert extract_env.fetch_memory_state()["last_fact_log_id"] == 2
@@ -594,13 +595,13 @@ def test_run_pending_extraction_skips_background_rows_but_advances_watermark(ext
     extract_env.insert_log(memory.BACKGROUND_EVENT_USER, "선제 발화", "neutral")
     extract_env.insert_log(memory.BACKGROUND_EVENT_USER, "또 선제 발화", "neutral")
     called = []
-    assert memory.run_pending_extraction(extract_env, lambda m: called.append(m)) is False
+    assert extract.run_pending_extraction(extract_env, lambda m: called.append(m)) is False
     assert called == []
     assert extract_env.fetch_memory_state()["last_fact_log_id"] == 2
 
     extract_env.insert_log("진짜 대화", "응답", "neutral")
     extract_env.insert_log(memory.BACKGROUND_EVENT_USER, "뒤 발화", "neutral")
-    memory.run_pending_extraction(extract_env, lambda m: called.append(m) or _patch_json())
+    extract.run_pending_extraction(extract_env, lambda m: called.append(m) or _patch_json())
     body = called[0][1]["content"]
     assert "진짜 대화" in body and "뒤 발화" not in body
     assert "assistant(먼저 건넨 말): 또 선제 발화" in body      # 직전 배경 행은 맥락으로(observe-memory §3-4)
@@ -614,7 +615,7 @@ def test_run_pending_extraction_skips_over_all_background_batches_in_one_call(ex
         extract_env.insert_log(memory.BACKGROUND_EVENT_USER, "선제", "neutral")
     extract_env.insert_log("진짜 대화", "응답", "neutral")
     called = []
-    assert memory.run_pending_extraction(extract_env, lambda m: called.append(m) or _patch_json()) is True
+    assert extract.run_pending_extraction(extract_env, lambda m: called.append(m) or _patch_json()) is True
     assert len(called) == 1 and "진짜 대화" in called[0][1]["content"]
     assert extract_env.fetch_memory_state()["last_fact_log_id"] == 6
 
@@ -622,23 +623,23 @@ def test_run_pending_extraction_skips_over_all_background_batches_in_one_call(ex
 def test_run_pending_extraction_skip_limit_stops_and_resumes_next_call(extract_env, monkeypatch):
     """배경 배치 건너뛰기 상한에 닿으면 False로 끝나되 워터마크는 전진해 다음 호출이 이어간다."""
     monkeypatch.setattr(server_config.LLM, "MEMORY_EXTRACT_MAX_PAIRS", 2)
-    monkeypatch.setattr(memory, "MEMORY_SKIP_BATCH_LIMIT", 2)
+    monkeypatch.setattr(extract, "MEMORY_SKIP_BATCH_LIMIT", 2)
     for _ in range(5):
         extract_env.insert_log(memory.BACKGROUND_EVENT_USER, "선제", "neutral")
     extract_env.insert_log("진짜 대화", "응답", "neutral")
     called = []
-    assert memory.run_pending_extraction(extract_env, lambda m: called.append(m) or _patch_json()) is False
+    assert extract.run_pending_extraction(extract_env, lambda m: called.append(m) or _patch_json()) is False
     assert called == []
     assert extract_env.fetch_memory_state()["last_fact_log_id"] == 4
-    assert memory.run_pending_extraction(extract_env, lambda m: called.append(m) or _patch_json()) is True
+    assert extract.run_pending_extraction(extract_env, lambda m: called.append(m) or _patch_json()) is True
     assert len(called) == 1 and extract_env.fetch_memory_state()["last_fact_log_id"] == 6
 
 
 def test_run_pending_extraction_cancelled_none_keeps_state_and_no_failure_count(extract_env):
     extract_env.insert_log("u", "a", "neutral")
-    assert memory.run_pending_extraction(extract_env, lambda m: None) is False
+    assert extract.run_pending_extraction(extract_env, lambda m: None) is False
     assert extract_env.fetch_memory_state()["last_fact_log_id"] == 0
-    assert memory._batch_failures == {}
+    assert extract._batch_failures == {}
 
 
 def test_run_pending_extraction_skips_batch_after_max_failures(extract_env):
@@ -648,51 +649,51 @@ def test_run_pending_extraction_skips_batch_after_max_failures(extract_env):
         raise RuntimeError("LLM down")
 
     for n in (1, 2):
-        assert memory.run_pending_extraction(extract_env, boom) is False
+        assert extract.run_pending_extraction(extract_env, boom) is False
         assert extract_env.fetch_memory_state()["last_fact_log_id"] == 0
-        assert memory._batch_failures == {1: n}
-    assert memory.run_pending_extraction(extract_env, boom) is False       # 3회째 — 건너뜀
+        assert extract._batch_failures == {1: n}
+    assert extract.run_pending_extraction(extract_env, boom) is False       # 3회째 — 건너뜀
     assert extract_env.fetch_memory_state()["last_fact_log_id"] == 1
-    assert memory._batch_failures == {}
+    assert extract._batch_failures == {}
 
 
 def test_run_pending_extraction_discards_patch_when_logs_cleared_during_llm_call(extract_env):
     """LLM 호출 중 로그 전체 삭제(워터마크 0 리셋) — 패치는 폐기하되 실패로 세지 않는다."""
     extract_env.insert_log("u1", "a1", "neutral")
     extract_env.insert_log("u2", "a2", "neutral")
-    assert memory.run_pending_extraction(extract_env, lambda m: _patch_json()) is True   # 워터마크 2
+    assert extract.run_pending_extraction(extract_env, lambda m: _patch_json()) is True   # 워터마크 2
     extract_env.insert_log("u3", "a3", "neutral")
 
     def clear_then_patch(messages):
         assert extract_env.delete_all_logs() is True                # 동시 삭제 시뮬레이션 → 워터마크 0
         return _patch_json(add=[{"content": "지워진 로그 기반 사실", "category": "other"}])
 
-    assert memory.run_pending_extraction(extract_env, clear_then_patch) is False
+    assert extract.run_pending_extraction(extract_env, clear_then_patch) is False
     assert extract_env.fetch_facts() == []
-    assert memory._batch_failures == {}
+    assert extract._batch_failures == {}
     assert extract_env.fetch_memory_state()["last_fact_log_id"] == 0
 
 
 def test_run_pending_extraction_invalid_json_counts_as_failure(extract_env):
     extract_env.insert_log("u", "a", "neutral")
-    assert memory.run_pending_extraction(extract_env, lambda m: "not json") is False
-    assert memory._batch_failures == {1: 1}
+    assert extract.run_pending_extraction(extract_env, lambda m: "not json") is False
+    assert extract._batch_failures == {1: 1}
 
 
 def test_run_pending_extraction_success_clears_failure_count(extract_env):
     extract_env.insert_log("u", "a", "neutral")
-    memory._batch_failures[1] = 2
-    assert memory.run_pending_extraction(extract_env, lambda m: _patch_json()) is True
-    assert memory._batch_failures == {}
+    extract._batch_failures[1] = 2
+    assert extract.run_pending_extraction(extract_env, lambda m: _patch_json()) is True
+    assert extract._batch_failures == {}
 
 
 def test_run_pending_extraction_skips_when_already_running(extract_env):
     extract_env.insert_log("u", "a", "neutral")
-    memory._extract_lock.acquire()
+    extract._extract_lock.acquire()
     try:
-        assert memory.run_pending_extraction(extract_env, lambda m: _patch_json()) is False
+        assert extract.run_pending_extraction(extract_env, lambda m: _patch_json()) is False
     finally:
-        memory._extract_lock.release()
+        extract._extract_lock.release()
     assert extract_env.fetch_memory_state()["last_fact_log_id"] == 0
 
 
@@ -703,36 +704,36 @@ def test_validate_patch_allows_add_replacing_deleted_content():
     """delete #3 + 같은 내용 add(교체 패턴) — 삭제된 사실의 내용은 중복으로 보지 않는다."""
     facts = [_fact(1, "기존"), _fact(3, "교체될 사실")]
     raw = {"add": [{"content": "교체될 사실", "category": "event"}], "update": [], "delete": [3]}
-    patch = memory.validate_patch(raw, facts, max_count=80, max_chars=120)
+    patch = extract.validate_patch(raw, facts, max_count=80, max_chars=120)
     assert patch == {"add": [{"content": "교체될 사실", "category": "event"}], "update": [], "delete": [3]}
 
 
 def test_validate_patch_duplicate_update_id_takes_first():
     facts = [_fact(1, "원래")]
     raw = {"add": [], "update": [{"id": 1, "content": "첫 갱신"}, {"id": 1, "content": "둘째 갱신"}], "delete": []}
-    assert memory.validate_patch(raw, facts, 80, 120)["update"] == [{"id": 1, "content": "첫 갱신"}]
+    assert extract.validate_patch(raw, facts, 80, 120)["update"] == [{"id": 1, "content": "첫 갱신"}]
 
 
 def test_validate_patch_update_to_another_facts_content_is_ignored():
     facts = [_fact(1, "사실 A"), _fact(2, "사실 B")]
     raw = {"add": [], "update": [{"id": 1, "content": "사실 B"}, {"id": 2, "content": "사실 B"}], "delete": []}
-    assert memory.validate_patch(raw, facts, 80, 120)["update"] == []
+    assert extract.validate_patch(raw, facts, 80, 120)["update"] == []
 
 
 def test_validate_patch_ignores_bool_ids():
     facts = [_fact(1, "사실 1")]
     raw = {"add": [], "update": [{"id": True, "content": "갱신"}], "delete": [True]}
-    assert memory.validate_patch(raw, facts, 80, 120) == {"add": [], "update": [], "delete": []}
+    assert extract.validate_patch(raw, facts, 80, 120) == {"add": [], "update": [], "delete": []}
 
 
 def test_sanitize_fact_content_strips_user_written_mark():
-    assert memory.sanitize_fact_content("[직접 작성] 사용자는  서울에 산다", 120) == "사용자는 서울에 산다"
-    assert memory.sanitize_fact_content("[직접 작성]", 120) is None
+    assert extract.sanitize_fact_content("[직접 작성] 사용자는  서울에 산다", 120) == "사용자는 서울에 산다"
+    assert extract.sanitize_fact_content("[직접 작성]", 120) is None
 
 
 def test_build_extract_messages_unparseable_date_is_unknown():
     pairs = [{"id": 1, "user": "u", "assistant": "a", "userTime": "2026/09/03 10:00"}]
-    body = memory.build_extract_messages([], pairs)[1]["content"]
+    body = extract.build_extract_messages([], pairs)[1]["content"]
     assert "--- 날짜 미상 ---" in body and "2026/09/03" not in body
 
 
@@ -754,12 +755,12 @@ def test_run_pending_extraction_apply_failure_counts_and_skips_after_max(extract
     extract_env.insert_log("u", "a", "neutral")
     monkeypatch.setattr(extract_env, "apply_fact_patch", lambda *a, **k: False)
     for n in (1, 2):
-        assert memory.run_pending_extraction(extract_env, lambda m: _patch_json()) is False
+        assert extract.run_pending_extraction(extract_env, lambda m: _patch_json()) is False
         assert extract_env.fetch_memory_state()["last_fact_log_id"] == 0
-        assert memory._batch_failures == {1: n}
-    assert memory.run_pending_extraction(extract_env, lambda m: _patch_json()) is False   # 3회째 — 건너뜀
+        assert extract._batch_failures == {1: n}
+    assert extract.run_pending_extraction(extract_env, lambda m: _patch_json()) is False   # 3회째 — 건너뜀
     assert extract_env.fetch_memory_state()["last_fact_log_id"] == 1
-    assert memory._batch_failures == {}
+    assert extract._batch_failures == {}
 
 
 def test_batch_failures_tracks_only_current_batch(extract_env):
@@ -768,12 +769,12 @@ def test_batch_failures_tracks_only_current_batch(extract_env):
     def boom(messages):
         raise RuntimeError("LLM down")
 
-    memory.run_pending_extraction(extract_env, boom)
-    assert memory._batch_failures == {1: 1}
+    extract.run_pending_extraction(extract_env, boom)
+    assert extract._batch_failures == {1: 1}
     extract_env.advance_fact_watermark(1)                      # 배치 1이 다른 경로로 끝났다고 치고
     extract_env.insert_log("u2", "a2", "neutral")
-    memory.run_pending_extraction(extract_env, boom)
-    assert memory._batch_failures == {2: 1}                     # 옛 키 1은 남지 않는다
+    extract.run_pending_extraction(extract_env, boom)
+    assert extract._batch_failures == {2: 1}                     # 옛 키 1은 남지 않는다
 
 
 # ── 사용자 메모 블록 ─────────────────────────────────────────────────────────
@@ -810,24 +811,24 @@ def test_fetch_chat_context_user_note_alone_and_disabled(db, monkeypatch):
 def test_build_extract_messages_includes_user_note_read_only(monkeypatch):
     monkeypatch.setattr(server_config.LLM, "MEMORY_FACTS_MAX_COUNT", 80)
     pairs = [{"id": 1, "user": "u", "assistant": "a", "userTime": "2026-09-03 00:00:00"}]
-    body = memory.build_extract_messages([], pairs, user_note="고양이 이름은 복실이")[1]["content"]
+    body = extract.build_extract_messages([], pairs, user_note="고양이 이름은 복실이")[1]["content"]
     assert body.index("[사용자가 직접 남긴 기억") < body.index("[현재 기억 목록]")
     assert "편집 불가" in body and "고양이 이름은 복실이" in body
-    assert "[사용자가 직접 남긴 기억" not in memory.build_extract_messages([], pairs)[1]["content"]
-    assert "[사용자가 직접 남긴 기억]에 이미 있는 내용은 add하지 않습니다" in memory.EXTRACT_SYSTEM_PROMPT
+    assert "[사용자가 직접 남긴 기억" not in extract.build_extract_messages([], pairs)[1]["content"]
+    assert "[사용자가 직접 남긴 기억]에 이미 있는 내용은 add하지 않습니다" in extract.EXTRACT_SYSTEM_PROMPT
 
 
 def test_run_pending_extraction_passes_user_note_to_prompt(extract_env):
     extract_env.save_user_note("고양이 이름은 복실이")
     extract_env.insert_log("u", "a", "neutral")
     seen = {}
-    memory.run_pending_extraction(extract_env, lambda m: seen.setdefault("m", m) or _patch_json())
+    extract.run_pending_extraction(extract_env, lambda m: seen.setdefault("m", m) or _patch_json())
     assert "고양이 이름은 복실이" in seen["m"][1]["content"]
 
 
 def test_validate_patch_ignores_update_on_user_fact():
     facts = [_fact(2, "직접 작성", origin="user")]
-    patch = memory.validate_patch({"add": [], "update": [{"id": 2, "content": "고침"}], "delete": []}, facts, 80, 120)
+    patch = extract.validate_patch({"add": [], "update": [{"id": 2, "content": "고침"}], "delete": []}, facts, 80, 120)
     assert patch["update"] == []
 
 
@@ -886,16 +887,16 @@ def test_validate_patch_ignores_add_identical_to_a_user_note_line():
     raw = {"add": [{"content": "  고양이 이름은   복실이 ", "category": "relationship"},
                    {"content": "고양이 이름은 복실이다", "category": "relationship"},
                    {"content": "사용자는 서울에 산다", "category": "profile"}], "update": [], "delete": []}
-    patch = memory.validate_patch(raw, [], 80, 120, user_note="고양이 이름은 복실이\n\n생일은 6월")
+    patch = extract.validate_patch(raw, [], 80, 120, user_note="고양이 이름은 복실이\n\n생일은 6월")
     assert [a["content"] for a in patch["add"]] == ["고양이 이름은 복실이다", "사용자는 서울에 산다"]
     # 기본값(메모 없음)이면 종전과 같다
-    assert len(memory.validate_patch(raw, [], 80, 120)["add"]) == 3
+    assert len(extract.validate_patch(raw, [], 80, 120)["add"]) == 3
 
 
 def test_run_pending_extraction_drops_add_duplicating_user_note(extract_env):
     extract_env.save_user_note("고양이 이름은 복실이")
     extract_env.insert_log("u", "a", "neutral")
-    memory.run_pending_extraction(extract_env, lambda m: _patch_json(
+    extract.run_pending_extraction(extract_env, lambda m: _patch_json(
         add=[{"content": "고양이 이름은 복실이", "category": "relationship"},
              {"content": "사용자는 서울에 산다", "category": "profile"}]))
     assert [f["content"] for f in extract_env.fetch_facts()] == ["사용자는 서울에 산다"]
@@ -939,14 +940,14 @@ def test_background_memory_block_empty_when_nothing_or_disabled(db, monkeypatch)
 # ── 추출기 lead-in (스펙 2026-09-11 observe-memory §3-4) ─────────────────────
 
 def test_extract_prompt_explains_lead_in_line():
-    assert "assistant(먼저 건넨 말):" in memory.EXTRACT_SYSTEM_PROMPT
-    assert "사실을 뽑지 않습니다" in memory.EXTRACT_SYSTEM_PROMPT
+    assert "assistant(먼저 건넨 말):" in extract.EXTRACT_SYSTEM_PROMPT
+    assert "사실을 뽑지 않습니다" in extract.EXTRACT_SYSTEM_PROMPT
 
 
 def test_build_extract_messages_renders_lead_in_before_user_line():
     pairs = [{"id": 2, "user": "내가 연애하면 너는 없었어", "assistant": "아하!", "userTime": "2026-09-11 10:01:00",
               "lead_in": "카톡 보시네요? 연애중이세요?"}]
-    body = memory.build_extract_messages([], pairs)[1]["content"]
+    body = extract.build_extract_messages([], pairs)[1]["content"]
     lines = body.splitlines()
     i = lines.index("assistant(먼저 건넨 말): 카톡 보시네요? 연애중이세요?")
     assert lines[i - 1].startswith("--- 2026-09-11")
@@ -957,7 +958,7 @@ def _lead_in_body(extract_env, bg_time, user_time, bg_text="카톡 보시네요?
     extract_env.insert_log(memory.BACKGROUND_EVENT_USER, bg_text, "neutral", bg_time, bg_time)
     extract_env.insert_log("내가 연애하면 너는 없었어", "아하!", "neutral", user_time, user_time)
     called = []
-    memory.run_pending_extraction(extract_env, lambda m: called.append(m) or _patch_json(
+    extract.run_pending_extraction(extract_env, lambda m: called.append(m) or _patch_json(
         add=[{"content": "사용자는 연애 중이 아니다", "category": "relationship"}]))
     return called[0][1]["content"]
 
@@ -980,7 +981,7 @@ def test_lead_in_found_before_watermark_for_first_row(extract_env):
     extract_env.advance_fact_watermark(1)
     extract_env.insert_log("응 여친이랑", "오!", "neutral", "2026-09-11 10:02:00", "2026-09-11 10:02:00")
     called = []
-    memory.run_pending_extraction(extract_env, lambda m: called.append(m) or _patch_json())
+    extract.run_pending_extraction(extract_env, lambda m: called.append(m) or _patch_json())
     assert "assistant(먼저 건넨 말): 카톡 보시네요?\nuser: 응 여친이랑" in called[0][1]["content"]
 
 
@@ -990,7 +991,7 @@ def test_lead_in_only_from_background_row_and_strips_cancel_marker(extract_env):
                            "2026-09-11 10:01:00", "2026-09-11 10:01:00")
     extract_env.insert_log("대답", "응", "neutral", "2026-09-11 10:02:00", "2026-09-11 10:02:00")
     called = []
-    memory.run_pending_extraction(extract_env, lambda m: called.append(m) or _patch_json())
+    extract.run_pending_extraction(extract_env, lambda m: called.append(m) or _patch_json())
     body = called[0][1]["content"]
     assert body.count("먼저 건넨 말") == 1                    # 첫 쌍 앞(없음)·셋째 쌍 앞(배경)만
     assert "assistant(먼저 건넨 말): 잘린 발화\nuser: 대답" in body

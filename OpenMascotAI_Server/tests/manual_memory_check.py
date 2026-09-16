@@ -10,7 +10,7 @@ import sys
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 import Core.llm.handler as llm_handler
-import Core.memory.facts as memory
+import Core.memory.extract as extract
 import Core.runtime.server_config as server_config
 
 SAMPLE_PAIRS = [
@@ -29,14 +29,14 @@ EXISTING = [
 
 
 def main():
-    messages = memory.build_extract_messages(EXISTING, SAMPLE_PAIRS)
+    messages = extract.build_extract_messages(EXISTING, SAMPLE_PAIRS)
     print("=== 추출 요청 프롬프트 ===")
     print(messages[1]["content"])
     print("\n=== 모델 응답 ===")
     raw = llm_handler.run_memory_request(messages)
     print(raw)
     print("\n=== 검증된 패치 ===")
-    patch = memory.validate_patch(json.loads(raw), EXISTING,
+    patch = extract.validate_patch(json.loads(raw), EXISTING,
                                   server_config.LLM.MEMORY_FACTS_MAX_COUNT,
                                   server_config.LLM.MEMORY_FACT_MAX_CHARS)
     print(json.dumps(patch, ensure_ascii=False, indent=2))

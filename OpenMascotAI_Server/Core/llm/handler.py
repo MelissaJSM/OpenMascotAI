@@ -20,7 +20,7 @@ from Core.llm.prompts import (
     _build_observe_lookup_messages,
 )
 import Core.runtime.server_config as server_config
-import Core.memory.facts as memory
+import Core.memory.extract as extract
 
 # 재수출 — 다른 모듈이 llm_handler.X로 읽거나(llama_local 프로바이더의 h.LLAMA_SERVER_URL 등)
 # 테스트가 llm_handler.X를 직접 부르는 이름들. 실제 정의는 client.py/payload.py에 있다. 이 파일 안에서
@@ -291,9 +291,9 @@ def stream_plain_response(messages, *, id_slot: int, max_response_tokens: int, c
 
 
 def run_memory_request(messages, cancel=None) -> str:
-    """사실 기억 추출 전용 호출 — think 끔, temperature 0.2, JSON 스키마 강제(memory.EXTRACT_JSON_SCHEMA),
+    """사실 기억 추출 전용 호출 — think 끔, temperature 0.2, JSON 스키마 강제(extract.EXTRACT_JSON_SCHEMA),
     응답 상한 MEMORY_EXTRACT_MAX_TOKENS, 기억 슬롯. cancel(워커의 양보 이벤트)이 세트되면 LLMCancelled."""
-    return _execute_llm_request(messages, use_think=False, json_schema=memory.EXTRACT_JSON_SCHEMA,
+    return _execute_llm_request(messages, use_think=False, json_schema=extract.EXTRACT_JSON_SCHEMA,
                                 temperature=0.2, id_slot=SLOT_MEMORY,
                                 max_response_tokens=server_config.LLM.MEMORY_EXTRACT_MAX_TOKENS,
                                 cancel=cancel, purpose="memory")
