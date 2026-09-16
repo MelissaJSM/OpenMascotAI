@@ -19,7 +19,32 @@ namespace OpenMascotAI.Characters
     /// <summary>CharacterLoader의 씬 배선(렌더·마스킹·레이캐스트·눈깜빡임·립싱크·시선·호흡·표정/모션 컨트롤러) 부분(partial).</summary>
     public static partial class CharacterLoader
     {
+        /// <summary>Wire() 단계 사이에 넘기는 값 묶음 — 인자 5개를 하나로(2026-09-17 T8).</summary>
+        readonly struct WireArgs
+        {
+            public readonly LoadedCharacter C;
+            public readonly Model3Info Info;
+            public readonly CharacterManifest M;
+            public readonly LoaderContext Ctx;
+            public readonly Dictionary<string, CubismParameter> ParamById;
+            public WireArgs(LoadedCharacter c, Model3Info info, CharacterManifest m, LoaderContext ctx, Dictionary<string, CubismParameter> paramById)
+            {
+                C = c; Info = info; M = m; Ctx = ctx; ParamById = paramById;
+            }
+        }
+
         static void Wire(LoadedCharacter c, Model3Info info, CharacterManifest m, LoaderContext ctx)
+        {
+            var paramById = WireRenderMaskRaycast(c, ctx);
+            var args = new WireArgs(c, info, m, ctx, paramById);
+            WireBlinkAndMouth(args);
+            WireLook(args);
+            WireBreath(args);
+            WireExpressionAndMotion(c);
+        }
+
+        /// <summary>Playables 잔재 제거 → 렌더·마스크·레이캐스트 부착 → 파라미터 id 사전 구축.</summary>
+        static Dictionary<string, CubismParameter> WireRenderMaskRaycast(LoadedCharacter c, LoaderContext ctx)
         {
             var root = c.Root; var model = c.Model;
 
@@ -54,6 +79,13 @@ namespace OpenMascotAI.Characters
 
             var paramById = new Dictionary<string, CubismParameter>();
             foreach (var p in model.Parameters) if (!paramById.ContainsKey(p.Id)) paramById[p.Id] = p;
+            return paramById;
+        }
+
+        /// <summary>눈깜빡임 컴포넌트 + 립싱크(AudioMouthInput 포함) 부착.</summary>
+        static void WireBlinkAndMouth(in WireArgs a)
+        {
+            var c = a.C; var root = c.Root; var info = a.Info; var m = a.M; var ctx = a.Ctx; var paramById = a.ParamById;
 
             // 눈깜빡임
             if (root.GetComponent<CubismEyeBlinkController>() == null) root.AddComponent<CubismEyeBlinkController>();
@@ -80,6 +112,12 @@ namespace OpenMascotAI.Characters
                 ami.AudioInput = ctx.AudioInput; ami.SamplingQuality = CubismAudioSamplingQuality.High; ami.Gain = 2f; ami.Smoothing = 0.2f;
             }
             else c.Diagnostics.Add(DiagNoAudioSource);
+        }
+
+        /// <summary>시선 추적(CubismLookController) — 매니페스트 lookParameters 우선, 없으면 Live2DOwnedParameters.AutoLook.</summary>
+        static void WireLook(in WireArgs a)
+        {
+            var c = a.C; var root = c.Root; var m = a.M; var ctx = a.Ctx; var paramById = a.ParamById;
 
             // 시선 — Additive(2026-08-20 품질 점검에서 Override→Additive): CubismLookParameter.TickAndEvaluate는
             // "목표 위치 × Factor"라는 0 중심 오프셋을 돌려주므로 더하기 블렌드가 곧 "모션 위에 시선"이다.
@@ -121,8 +159,13 @@ namespace OpenMascotAI.Characters
                         lp.Axis = axis; lp.Factor = factor;
                     }
             c.Diagnostics.Add("시선 파라미터 " + lookCount + "개");
+        }
 
-            // 호흡
+        /// <summary>호흡(CubismHarmonicMotionController, 원점 중앙 ± 전 진폭 3초 주기) 부착.</summary>
+        static void WireBreath(in WireArgs a)
+        {
+            var c = a.C; var root = c.Root; var m = a.M; var paramById = a.ParamById;
+
             var harmonic = root.AddComponent<CubismHarmonicMotionController>();
             // 구 씬 실측 BlendMode 0 = Override(enum은 Override=0/Additive=1/Multiply=2).
             // CubismHarmonicMotionParameter.Evaluate()는 원점 ± 진폭의 "절대값"을 돌려준다 →
@@ -140,6 +183,12 @@ namespace OpenMascotAI.Characters
                     breathCount++;
                 }
             c.Diagnostics.Add("호흡 파라미터 " + breathCount + "개");
+        }
+
+        /// <summary>표정 컨트롤러(ToModel OW=true) + 모션 드라이버 부착·바인딩.</summary>
+        static void WireExpressionAndMotion(LoadedCharacter c)
+        {
+            var root = c.Root; var model = c.Model;
 
             // 표정 컨트롤러(ToModel OW=true가 부착) 확보
             c.Expression = root.GetComponent<CubismExpressionController>() ?? root.AddComponent<CubismExpressionController>();

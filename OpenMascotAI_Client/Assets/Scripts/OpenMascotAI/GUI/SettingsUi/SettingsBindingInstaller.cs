@@ -42,17 +42,44 @@ namespace OpenMascotAI.GUI.SettingsUi
         /// <summary>LoadAll이 바인딩을 동기화하기 직전 — 옵션 목록이 바뀌는 탭(사운드: 재생 장치·마이크)이 목록을 새로 채운다.</summary>
         public event Action OptionsRefreshing;
 
+        /// <summary>Install() 단계 사이에 넘기는 위젯 리스트 묶음 — 인자 5개를 한 값으로(2026-09-17 T8).</summary>
+        struct BindingCtx
+        {
+            public GameManager Gm;
+            public List<TMP_Dropdown> Dd;
+            public List<Toggle> Tg;
+            public List<Scrollbar> Sb;
+            public List<TMP_InputField> Inputs;
+            public SettingController SettingController;
+        }
+
         /// <summary>GameManager 배선 완료 후 1회 호출 (UiRuntimeBootstrap.Install 끝에서).</summary>
         public void Install(GameManager gm)
         {
             if (gm == null) { Debug.LogError("[SettingsBinding] GameManager 없음 — 바인딩 설치 중단"); return; }
             SettingsService.EnsureInitialized();   // Awake 순서와 무관하게 안전(멱등)
 
-            var dd = gm.DropdownManager != null ? gm.DropdownManager.Dropdowns : null;
-            var tg = gm.ToggleManager != null ? gm.ToggleManager.Toggles : null;
-            var sb = gm.SideBarManager != null ? gm.SideBarManager.Scrollbars : null;
-            var inputs = gm.InputHandler != null ? gm.InputHandler.Inputs : null;
-            var settingController = gm.SettingController;
+            var ctx = new BindingCtx
+            {
+                Gm = gm,
+                Dd = gm.DropdownManager != null ? gm.DropdownManager.Dropdowns : null,
+                Tg = gm.ToggleManager != null ? gm.ToggleManager.Toggles : null,
+                Sb = gm.SideBarManager != null ? gm.SideBarManager.Scrollbars : null,
+                Inputs = gm.InputHandler != null ? gm.InputHandler.Inputs : null,
+                SettingController = gm.SettingController,
+            };
+
+            InstallCharacterBindings(ctx);
+            InstallChatAndVoiceBindings(ctx);
+            InstallDesktopBindings(ctx);
+            InstallUpdateServerMiscBindings(ctx);
+            InstallLanguageBinding(ctx);
+        }
+
+        /// <summary>대기 모션·표정·시선 등 Character 탭(스크롤바 포함) 바인딩.</summary>
+        void InstallCharacterBindings(BindingCtx ctx)
+        {
+            var gm = ctx.Gm; var tg = ctx.Tg; var sb = ctx.Sb;
 
             // ── Character ──────────────────────────────────────────────
             AddToggle(Pick(tg, (int)UISettingEnums.TogglesEnum.IsTouchMotion, "IsTouchMotion"),
@@ -111,6 +138,13 @@ namespace OpenMascotAI.GUI.SettingsUi
                 () => S.character.idleFixed, v => S.character.idleFixed = v,
                 v => SetText(gm, UISettingEnums.TextsEnum.IdleMotionFixed,
                     $"{IdleIntervalModel.FixedSecFrom01(v)}"));
+        }
+
+        /// <summary>말풍선·폰트 크기(Chat)·마이크·통화 즉시 시작(Voice) 바인딩.</summary>
+        void InstallChatAndVoiceBindings(BindingCtx ctx)
+        {
+            var gm = ctx.Gm; var tg = ctx.Tg; var sb = ctx.Sb; var dd = ctx.Dd;
+            var settingController = ctx.SettingController;
 
             // ── Chat ───────────────────────────────────────────────────
             AddToggle(Pick(tg, (int)UISettingEnums.TogglesEnum.IsKeyboard, "IsKeyboard"),
@@ -142,6 +176,12 @@ namespace OpenMascotAI.GUI.SettingsUi
                 () => S.voice.micDevice, v => { if (!string.IsNullOrEmpty(v)) S.voice.micDevice = v; });
             AddToggle(Pick(tg, (int)UISettingEnums.TogglesEnum.IsCallNow, "IsCallNow"),
                 () => S.voice.callNow, v => S.voice.callNow = v);
+        }
+
+        /// <summary>화면 전송 간격·해상도·캡처 디스플레이·발화 적극성·창 표시 모니터(Desktop) 바인딩.</summary>
+        void InstallDesktopBindings(BindingCtx ctx)
+        {
+            var gm = ctx.Gm; var tg = ctx.Tg; var sb = ctx.Sb; var dd = ctx.Dd;
 
             // ── Desktop ────────────────────────────────────────────────
             AddScrollbar(Pick(sb, (int)UISettingEnums.ScrollbarEnum.MinSendIntervalScrollbar, "MinSendInterval"),
@@ -182,6 +222,12 @@ namespace OpenMascotAI.GUI.SettingsUi
                     ? OpenMascotAI.Layout.MonitorSelectionModel.DefaultLabel
                     : S.desktop.targetMonitor,
                 v => S.desktop.targetMonitor = OpenMascotAI.Layout.MonitorSelectionModel.SettingFromOption(v));
+        }
+
+        /// <summary>업데이트 확인·서버 접속 정보·감정 표시·알림·시작 시 실행(Update/Server/Misc) 바인딩.</summary>
+        void InstallUpdateServerMiscBindings(BindingCtx ctx)
+        {
+            var gm = ctx.Gm; var tg = ctx.Tg; var dd = ctx.Dd; var inputs = ctx.Inputs;
 
             // ── Update ─────────────────────────────────────────────────
             AddToggle(Pick(tg, (int)UISettingEnums.TogglesEnum.IsUpdateCheckOnStartup, "IsUpdateCheckOnStartup"),
@@ -202,9 +248,14 @@ namespace OpenMascotAI.GUI.SettingsUi
             // 레지스트리 반영은 커밋 부수효과(SettingController.RunCommitSideEffects) — 미리보기 없음
             AddToggle(Pick(tg, (int)UISettingEnums.TogglesEnum.IsLaunchOnStartup, "IsLaunchOnStartup"),
                 () => S.misc.launchOnStartup, v => S.misc.launchOnStartup = v);
+        }
 
-            // UI 언어 — 옵션은 번역하지 않는 고정 표기(모르는 언어로 바꿔도 되돌릴 수 있게). 적용은 확인 시 소프트 리부트
-            // (SettingController.OnSettingsApply). 스펙 2026-09-15 ui-i18n §4-4
+        /// <summary>UI 언어 드롭다운 — 옵션은 번역하지 않는 고정 표기(모르는 언어로 바꿔도 되돌릴 수 있게). 적용은 확인 시 소프트 리부트
+        /// (SettingController.OnSettingsApply). 스펙 2026-09-15 ui-i18n §4-4</summary>
+        void InstallLanguageBinding(BindingCtx ctx)
+        {
+            var dd = ctx.Dd;
+
             var languageDropdown = Pick(dd, (int)UISettingEnums.DropDownEnum.UiLanguage, "UiLanguage");
             if (languageDropdown != null)
             {

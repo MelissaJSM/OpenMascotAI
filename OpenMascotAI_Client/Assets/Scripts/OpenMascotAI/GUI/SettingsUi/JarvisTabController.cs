@@ -95,6 +95,17 @@ namespace OpenMascotAI.GUI.SettingsUi
         /// </summary>
         void BuildRows()
         {
+            BuildExamplesAndMode();
+            BuildToolPermissionRows();
+            BuildConfirmRows();
+            BuildLimitsAndHistoryRows();
+            BuildFileIndexAndAliasRows();
+            BuildAdvancedRows();
+        }
+
+        /// <summary>0) 예시 문구 + 1) 모드 마스터 한 줄.</summary>
+        void BuildExamplesAndMode()
+        {
             // 0) 예시 — 기능 소개를 겸한다
             Header(Loc.T("이런 말을 할 수 있어요"));
             NoteText(Loc.T("“메모장 켜줘” · “크롬 창 왼쪽으로 붙여” · “볼륨 30으로” · “바탕화면 보고서 찾아줘” · “이 폴더 zip으로 묶어” · “유튜브 열어줘” · “10분 타이머” · “지금 화면에 뭐 떠 있어?” · “클립보드 내용 메모해 둬” · “컴퓨터 잠가” · “매일 아침 9시에 물 마시라고 알려줘” · “방금 한 거 취소해” · “방금 한 것들을 출근 모드로 저장해” · “이 페이지 요약해줘” · “소리 헤드셋으로 바꿔줘”"));
@@ -113,8 +124,11 @@ namespace OpenMascotAI.GUI.SettingsUi
                 },
                 onBound: b => _masterBinding = b);   // 트레이 토글이 이 한 줄만 다시 읽는다(RefreshMaster)
             NoteText(Loc.T("설정 저장 없이 즉시 적용됩니다. 트레이/우클릭 메뉴에서도 켜고 끌 수 있어요. 서버 컨텍스트 16k 이상 권장."));
+        }
 
-            // 2) 도구 허용 — 성격별 4묶음(일상 6 · 확인 4 · 메모 3 · 위험 2 = 15종)
+        /// <summary>2) 도구 허용 — 성격별 4묶음(일상 6 · 확인 4 · 메모 3 · 위험 2 = 15종).</summary>
+        void BuildToolPermissionRows()
+        {
             Header(Loc.T("도구 허용"));
             NoteText(Loc.T("끄면 캐릭터가 그 종류의 일을 시도하지 않아요."));
             SubHeader(Loc.T("일상 조작"));
@@ -155,8 +169,11 @@ namespace OpenMascotAI.GUI.SettingsUi
                 () => A.jarvis.allowInput, v => A.jarvis.allowInput = v);
             ToggleRow(Loc.T("셸 — PowerShell·cmd (기본 꺼짐, 항상 확인)"),
                 () => A.jarvis.allowShell, v => A.jarvis.allowShell = v);
+        }
 
-            // 3) 한 번 더 묻기 — 마스터+하위 / 마스터 무관 / 확인 방식 세 묶음
+        /// <summary>3) 한 번 더 묻기 — 마스터+하위 / 마스터 무관 / 확인 방식 세 묶음.</summary>
+        void BuildConfirmRows()
+        {
             Header(Loc.T("한 번 더 묻기 (안전 등급)"));
             ToggleRow(Loc.T("되돌리기 어려운 일은 한 번 더 묻기"),
                 () => A.jarvis.confirmMaster,
@@ -191,8 +208,11 @@ namespace OpenMascotAI.GUI.SettingsUi
                 () => A.jarvis.textConfirm, v => A.jarvis.textConfirm = v);
             ToggleRow(Loc.T("확인 패널에 \"네, 다시 묻지 않기\" 버튼 표시 — 끄면 기억한 허용도 적용하지 않음"),
                 () => A.jarvis.confirmRemember, v => A.jarvis.confirmRemember = v);
+        }
 
-            // 4) 한도
+        /// <summary>4) 한도 + 5) 실행 기록.</summary>
+        void BuildLimitsAndHistoryRows()
+        {
             Header(Loc.T("한도"));
             Cycle(Loc.T("한 턴 최대 도구 호출 수"), MaxCallOptions, Loc.T("회", ctx: "도구 호출"),
                 () => A.jarvis.maxCalls, v => A.jarvis.maxCalls = v);
@@ -207,7 +227,11 @@ namespace OpenMascotAI.GUI.SettingsUi
             _history = NoteText("—");
             Row(Loc.T("기억한 허용 (다시 묻지 않기)"), Loc.T("모두 지우기"), () => { _allow?.Clear(); PaintAllow(); });
             _allowNote = NoteText("—");
+        }
 
+        /// <summary>5.4) 파일 색인 + 5.5) 사용자 별칭.</summary>
+        void BuildFileIndexAndAliasRows()
+        {
             // 5.4) 파일 색인 (2026-08-28) — Everything 원리 자체 구현. 적용은 확인 커밋 시
             // (JarvisHost.ApplyFileIndexSettings — SettingsCommitted 구독, 바뀐 경우에만 재기동).
             Header(Loc.T("파일 색인"));
@@ -227,8 +251,11 @@ namespace OpenMascotAI.GUI.SettingsUi
                 if (!r.Ok) Debug.LogWarning("[JarvisTab] 별칭 파일 열기 실패: " + r.Error + " — " + r.Output);
             });
             NoteText(Loc.T("메모장이 열리면 \"이름 = 대상\" 형식으로 한 줄씩 적고 저장하세요. 대상이 https:// 주소면 사이트, 실행 파일 경로면 앱으로 동작하고, 저장하면 바로 반영됩니다. 예: 치지직생방 = https://chzzk.naver.com/lives. 캐릭터에게 \"이 주소를 ○○로 등록해 둬\"라고 말해도 됩니다(항상 확인창을 거칩니다)."));
+        }
 
-            // 6) 고급
+        /// <summary>6) 고급.</summary>
+        void BuildAdvancedRows()
+        {
             Header(Loc.T("고급"));
             ToggleRow(Loc.T("도구 턴에 페르소나 LoRA 사용"),
                 () => A.jarvis.useLora, v => A.jarvis.useLora = v);
