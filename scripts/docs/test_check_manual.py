@@ -1,0 +1,42 @@
+# 문서 검사기 테스트 — 파일 시스템을 쓰지 않는 순수 함수만 다룬다.
+import check_manual as c
+
+
+def test_summary_links_are_extracted():
+    text = "# 목차\n\n* [홈](README.md)\n* [서버 설치](getting-started/install-server.md)\n"
+    assert c.summary_links(text) == ["README.md", "getting-started/install-server.md"]
+
+
+def test_summary_links_ignore_external_urls():
+    text = "* [깃허브](https://github.com/MelissaJSM/OpenMascotAI)\n* [홈](README.md)\n"
+    assert c.summary_links(text) == ["README.md"]
+
+
+def test_image_refs_are_extracted():
+    text = "본문\n\n![LLM 탭](../images/server/llm.png)\n\n![](../images/server/asr.png)\n"
+    assert c.image_refs(text) == ["../images/server/llm.png", "../images/server/asr.png"]
+
+
+def test_find_emoji_reports_offenders():
+    assert c.find_emoji("시스템 요구 사양") == []
+    assert c.find_emoji("🖥️ 시스템") == ["🖥"]
+    assert c.find_emoji("체크 ✅ 완료") == ["✅"]
+
+
+def test_wide_tables_are_reported_by_line():
+    text = (
+        "| 항목 | 값 |\n|---|---|\n| 가 | 나 |\n\n"
+        "| 가 | 나 | 다 | 라 |\n|---|---|---|---|\n| 1 | 2 | 3 | 4 |\n"
+    )
+    assert c.wide_table_lines(text, max_columns=3) == [5]
+
+
+def test_narrow_tables_pass():
+    text = "| 항목 | 값 | 비고 |\n|---|---|---|\n| 가 | 나 | 다 |\n"
+    assert c.wide_table_lines(text, max_columns=3) == []
+
+
+def test_content_row_with_hyphen_is_not_a_separator():
+    # "| 가-나 | 다 | 라 | 마 |"를 구분행으로 오인하면 없는 문제를 만든다.
+    text = "| 항목 | 값 |\n|---|---|\n| 가-나 | 다 |\n"
+    assert c.wide_table_lines(text, max_columns=1) == [1]
