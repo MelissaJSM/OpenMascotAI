@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
+using OpenMascotAI.GUI.Window;
 namespace OpenMascotAI.GUI.CharacterUi
 {
     /// <summary>

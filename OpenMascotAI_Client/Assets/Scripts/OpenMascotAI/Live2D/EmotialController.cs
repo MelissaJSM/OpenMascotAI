@@ -12,6 +12,8 @@ using Random = UnityEngine.Random;
 using S = OpenMascotAI.Settings.SettingsService;
 using OpenMascotAI.Diagnostics;
 
+using OpenMascotAI.GUI.Log;
+using OpenMascotAI.GUI.Satellite;
 namespace OpenMascotAI.Live2D
 {
     /// <summary>

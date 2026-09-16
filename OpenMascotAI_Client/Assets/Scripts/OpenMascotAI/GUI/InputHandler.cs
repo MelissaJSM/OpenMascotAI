@@ -11,6 +11,7 @@ using S = OpenMascotAI.Settings.SettingsService;
 using OpenMascotAI.Diagnostics;
 using OpenMascotAI.GUI.SettingsUi;
 
+using OpenMascotAI.GUI.Lock;
 namespace OpenMascotAI.GUI
 {
     /// <summary>

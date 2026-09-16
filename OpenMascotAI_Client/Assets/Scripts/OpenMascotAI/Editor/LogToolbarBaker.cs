@@ -8,6 +8,8 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
+using OpenMascotAI.GUI.Window;
+using OpenMascotAI.GUI.Widgets;
 namespace OpenMascotAI.EditorTools
 {
     /// <summary>

@@ -8,6 +8,8 @@ using OpenMascotAI.Windows;
 using Debug = UnityEngine.Debug;
 using S = OpenMascotAI.Settings.SettingsService;
 
+using OpenMascotAI.GUI.Widgets;
+using OpenMascotAI.GUI.Lock;
 namespace OpenMascotAI.GUI.SettingsUi
 {
     /// <summary>

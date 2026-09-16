@@ -13,6 +13,7 @@ using UnityEngine.UI;
 using Object = UnityEngine.Object;
 using OpenMascotAI.GUI.SettingsUi;
 
+using OpenMascotAI.GUI.Widgets;
 namespace OpenMascotAI.EditorTools
 {
     /// <summary>

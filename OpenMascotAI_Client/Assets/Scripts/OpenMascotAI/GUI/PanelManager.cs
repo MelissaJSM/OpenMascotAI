@@ -8,6 +8,8 @@ using OpenMascotAI.Diagnostics;
 using OpenMascotAI.Server.Downloads;
 using OpenMascotAI.GUI.SettingsUi;
 
+using OpenMascotAI.GUI.Widgets;
+using OpenMascotAI.GUI.Satellite;
 namespace OpenMascotAI.GUI
 {
     /// <summary>

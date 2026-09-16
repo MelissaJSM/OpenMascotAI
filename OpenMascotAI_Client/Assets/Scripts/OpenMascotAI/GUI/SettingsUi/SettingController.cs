@@ -10,6 +10,9 @@ using OpenMascotAI.Server;
 using OpenMascotAI.Server.Downloads;
 using OpenMascotAI.Windows;
 
+using OpenMascotAI.GUI.Log;
+using OpenMascotAI.GUI.Window;
+using OpenMascotAI.GUI.Widgets;
 namespace OpenMascotAI.GUI.SettingsUi
 {
     /// <summary>

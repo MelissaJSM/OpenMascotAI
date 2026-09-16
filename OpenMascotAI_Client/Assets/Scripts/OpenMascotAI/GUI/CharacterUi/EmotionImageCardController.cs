@@ -7,6 +7,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
+using OpenMascotAI.GUI.Log;
 namespace OpenMascotAI.GUI.CharacterUi
 {
     /// <summary>

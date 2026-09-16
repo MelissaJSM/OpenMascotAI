@@ -9,6 +9,11 @@ using OpenMascotAI.Windows;
 using UnityEngine;
 using UnityEngine.Serialization;
 
+using OpenMascotAI.GUI.Bootstrap;
+using OpenMascotAI.GUI.Log;
+using OpenMascotAI.GUI.Window;
+using OpenMascotAI.GUI.Widgets;
+using OpenMascotAI.GUI.Lock;
 namespace OpenMascotAI.GUI
 {
     /// <summary>

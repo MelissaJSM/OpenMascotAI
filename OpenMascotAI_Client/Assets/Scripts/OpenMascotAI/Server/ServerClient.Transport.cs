@@ -12,6 +12,7 @@ using OpenMascotAI.Localization;
 using OpenMascotAI.GUI;
 using OpenMascotAI.Settings;
 
+using OpenMascotAI.GUI.Log;
 namespace OpenMascotAI.Server
 {
     /// <summary>ServerClient의 통신(WebSocket 연결·수신·감시·종료·재연결, 헬스체크, JSON 송신) 부분(partial).</summary>

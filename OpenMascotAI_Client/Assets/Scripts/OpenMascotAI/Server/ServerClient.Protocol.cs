@@ -2,6 +2,7 @@ using UnityEngine;
 using OpenMascotAI.Diagnostics;
 using OpenMascotAI.Server.Protocol;
 
+using OpenMascotAI.GUI.Log;
 namespace OpenMascotAI.Server
 {
     /// <summary>ServerClient의 수신 프로토콜 처리(op 분기·결과 핸들러) 부분(partial).</summary>

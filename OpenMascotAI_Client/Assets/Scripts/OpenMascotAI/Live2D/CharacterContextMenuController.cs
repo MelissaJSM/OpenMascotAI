@@ -2,6 +2,8 @@ using OpenMascotAI.Layout;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
+using OpenMascotAI.GUI.Window;
+using OpenMascotAI.GUI.Widgets;
 namespace OpenMascotAI.Live2D
 {
     /// <summary>
@@ -13,7 +15,7 @@ namespace OpenMascotAI.Live2D
     public class CharacterContextMenuController : MonoBehaviour
     {
         public CharacterHitService HitService;
-        public GUI.ClickThroughController ClickThrough;   // null 허용 — EventSystem 폴백으로 판정
+        public GUI.Window.ClickThroughController ClickThrough;   // null 허용 — EventSystem 폴백으로 판정
         public CharacterDragController Drag;          // null 허용 — 누름 판정만 잃는다
 
         /// <summary>커서 스크린 좌표를 받아 메뉴를 띄운다. 설치기가 트레이 항목으로 채운다.</summary>
@@ -44,7 +46,7 @@ namespace OpenMascotAI.Live2D
 
             if (!CharacterMenuGate.ShouldOpen(
                     overUi: overUi, onCharacter: onCharacter,
-                    pressing: pressing, menuOpen: GUI.ContextMenu.IsOpen)) return;
+                    pressing: pressing, menuOpen: GUI.Widgets.ContextMenu.IsOpen)) return;
 
             ShowMenu(mouse);
         }

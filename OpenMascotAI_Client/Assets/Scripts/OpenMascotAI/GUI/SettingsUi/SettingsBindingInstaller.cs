@@ -6,6 +6,7 @@ using UnityEngine.UI;
 using OpenMascotAI.Settings;
 using OpenMascotAI.Windows;
 
+using OpenMascotAI.GUI.Widgets;
 namespace OpenMascotAI.GUI.SettingsUi
 {
     /// <summary>

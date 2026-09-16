@@ -2,6 +2,7 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using OpenMascotAI.GUI.SettingsUi;
 
+using OpenMascotAI.GUI.Window;
 namespace OpenMascotAI.Live2D
 {
     /// <summary>
@@ -18,7 +19,7 @@ namespace OpenMascotAI.Live2D
         public const float DragThresholdPx = 4f;
 
         public CharacterHitService HitService;
-        public GUI.ClickThroughController ClickThrough;
+        public GUI.Window.ClickThroughController ClickThrough;
         public Transform Model;
         public Camera Cam;
         /// <summary>위치 저장 경로 — UiRuntimeBootstrap이 GameManager.SaveController를 주입.</summary>

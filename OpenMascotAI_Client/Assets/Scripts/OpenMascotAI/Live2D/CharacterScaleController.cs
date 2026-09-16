@@ -2,6 +2,8 @@ using OpenMascotAI.Layout;
 using UnityEngine;
 using OpenMascotAI.GUI.SettingsUi;
 
+using OpenMascotAI.GUI.Window;
+using OpenMascotAI.GUI.Satellite;
 namespace OpenMascotAI.Live2D
 {
     /// <summary>
@@ -18,9 +20,9 @@ namespace OpenMascotAI.Live2D
 
         public CharacterHitService HitService;
         public CharacterScreenBoundsProvider BoundsProvider;
-        public GUI.SatelliteLayoutEngine Engine;
+        public GUI.Satellite.SatelliteLayoutEngine Engine;
         /// <summary>UI 위 커서 게이트 — 드래그 컨트롤러와 동일 정책 (UI 위에선 휠 줌 금지).</summary>
-        public GUI.ClickThroughController ClickThrough;
+        public GUI.Window.ClickThroughController ClickThrough;
         public Transform Model;
         /// <summary>위치 저장 경로 — 발밑 고정 보정이 피벗을 옮기므로 factor와 함께 저장.
         /// UiRuntimeBootstrap이 GameManager.SaveController를 주입한다.</summary>

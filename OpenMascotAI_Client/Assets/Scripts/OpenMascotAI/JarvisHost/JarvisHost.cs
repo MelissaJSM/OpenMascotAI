@@ -15,6 +15,8 @@ using S = OpenMascotAI.Settings.SettingsService;
 using OpenMascotAI.Native;
 using OpenMascotAI.GUI.SettingsUi;
 
+using OpenMascotAI.GUI.Log;
+using OpenMascotAI.GUI.Widgets;
 namespace OpenMascotAI.JarvisHost
 {
     /// <summary>

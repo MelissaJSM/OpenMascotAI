@@ -7,6 +7,7 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.UI;
 
+using OpenMascotAI.GUI.Window;
 namespace OpenMascotAI.EditorTools
 {
     /// <summary>CharacterUiBaker의 베이크 결과 자가 검증(SelfCheck)·계층 덤프 부분(partial).</summary>
