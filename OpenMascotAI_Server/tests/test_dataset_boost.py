@@ -4,7 +4,7 @@ import random
 
 import pytest
 
-from Core.ai import memory as memory_mod
+from Core.memory import facts as memory_mod
 from devtools.dataset import common, push, step_e_boost, validate
 
 

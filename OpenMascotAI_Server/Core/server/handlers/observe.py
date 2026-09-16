@@ -24,7 +24,7 @@ from typing import Optional
 from fastapi import WebSocket
 
 import Core.llm.payload as llm_payload
-import Core.ai.memory as memory
+import Core.memory.facts as memory
 import Core.runtime.server_config as server_config
 from Core.llm import usage_ledger
 from Core.emotion.analyzer import analyze_emotion

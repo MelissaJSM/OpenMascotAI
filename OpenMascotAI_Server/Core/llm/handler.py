@@ -20,7 +20,7 @@ from Core.llm.prompts import (
     _build_observe_lookup_messages,
 )
 import Core.runtime.server_config as server_config
-import Core.ai.memory as memory
+import Core.memory.facts as memory
 
 # 재수출 — 다른 모듈이 llm_handler.X로 읽거나(llama_local 프로바이더의 h.LLAMA_SERVER_URL 등)
 # 테스트가 llm_handler.X를 직접 부르는 이름들. 실제 정의는 client.py/payload.py에 있다. 이 파일 안에서

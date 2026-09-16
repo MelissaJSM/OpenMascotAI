@@ -20,7 +20,7 @@ import Core.ai.jarvis_tools as jarvis_tools
 import Core.llm.handler as llm_handler
 import Core.llm.payload as llm_payload
 import Core.llm.prompts as llm_prompts
-import Core.ai.memory as memory
+import Core.memory.facts as memory
 import Core.llm.web_tools as web_tools
 import Core.runtime.server_config as server_config
 from Core.emotion.analyzer import analyze_emotion
@@ -30,7 +30,7 @@ from Core.speech.tts_client import text_to_speech
 from Core.db.sql import DatabaseManager
 from Core.speech.audio_store import TEMP_IMAGE_PATH, store_wav
 from Core.server.handlers.common import cleanup_temp_images, record_log, ws_error, send_chat_superseded
-import Core.server.memory_worker as memory_worker
+import Core.memory.worker as memory_worker
 from Core.server.observe_timeline import timeline_store
 from Core.server.stream_session import stream_sessions
 from Core.server.handlers.segment_stream import SegmentEmitter, CANCELLED_LOG_MARKER

@@ -16,7 +16,7 @@ from typing import Optional
 from fastapi import WebSocket
 
 import Core.llm.handler as llm_handler
-import Core.ai.memory as memory
+import Core.memory.facts as memory
 import Core.runtime.server_config as server_config
 from Core.emotion.analyzer import analyze_emotion
 from Core.llm.prompts import PASS_LSTRIP_CHARS

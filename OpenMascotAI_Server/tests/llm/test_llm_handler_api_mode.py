@@ -7,7 +7,7 @@ import pytest
 import Core.llm.handler as llm_handler
 import Core.llm.client as llm_client
 import Core.llm.payload as llm_payload
-import Core.ai.memory as memory
+import Core.memory.facts as memory
 import Core.runtime.secrets as secrets
 import Core.runtime.server_config as server_config
 from Core.llm.providers import base, registry

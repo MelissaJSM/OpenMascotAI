@@ -1,5 +1,5 @@
 # ──────────────────────────────────────────────────────────────────────────────
-# tests/server/test_memory_worker.py
+# tests/memory/test_memory_worker.py
 # 사실 기억 추출 워커(스펙 2026-09-03 §5) — 2초 유예 뒤 실행, chat 도착 시 양보(유예 중 취소·진행 중 cancel),
 # LLMCancelled → None 변환. 본체는 옛 롤링 요약 워커(2026-09-02 S4)와 같다.
 # ──────────────────────────────────────────────────────────────────────────────
@@ -10,7 +10,7 @@ import pytest
 import requests
 
 import Core.runtime.server_config as server_config
-import Core.server.memory_worker as mw
+import Core.memory.worker as mw
 
 
 @pytest.fixture
@@ -88,7 +88,7 @@ def test_llm_call_maps_unauthorized_to_none(monkeypatch):
 
 def test_unauthorized_keeps_watermark_and_no_batch_failure(tmp_path, monkeypatch):
     """실SQLite 왕복 — 워커의 _llm_call이 LLMUnauthorized를 None으로 바꿔 memory가 워터마크·실패 회계를 건드리지 않는다."""
-    import Core.ai.memory as memory
+    import Core.memory.facts as memory
     from Core.llm.providers.base import LLMUnauthorized
     from Core.db.sql import DatabaseManager
 

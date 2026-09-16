@@ -26,7 +26,7 @@ from Core.server.handlers import (
     handle_log_query, handle_notification, handle_observe,
 )
 from Core.server.handlers.common import send_bg_superseded, send_chat_superseded
-import Core.server.memory_worker as memory_worker
+import Core.memory.worker as memory_worker
 from Core.server.stream_session import bg_sessions, stream_sessions
 from Core.server.tool_waiter import ToolTurnPreempted, tool_waiter
 

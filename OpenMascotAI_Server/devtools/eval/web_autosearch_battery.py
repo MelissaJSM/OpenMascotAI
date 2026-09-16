@@ -210,7 +210,7 @@ def main() -> int:
         return 2
 
     _isolate_db()
-    import Core.ai.memory as memory
+    import Core.memory.facts as memory
     import Core.server.handlers.chat as chat
     llm_handler.init_tokenizer()
     # 발화 간 독립: 히스토리 없음, 로그 기록 없음, 요약 없음

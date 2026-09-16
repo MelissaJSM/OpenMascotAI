@@ -1,5 +1,5 @@
 # ──────────────────────────────────────────────────────────────────────────────
-# Core/server/memory_worker.py
+# Core/memory/worker.py
 # 사실 기억 추출 백그라운드 워커(스펙 2026-09-03 §5) — 턴 종료 후 짧은 유예를 두고 시작하고, 어느 연결에서든
 # 새 chat이 도착하면 양보한다(유예 중이면 시작 취소, 진행 중이면 LLM 스트림 취소). 추출은 워터마크가 갱신되지
 # 않으면 다음 턴 종료에 자연 재시도되므로(memory.run_pending_extraction) 건너뛰어도 잃는 것이 없다.
@@ -12,7 +12,7 @@ import threading
 import requests
 
 import Core.llm.handler as llm_handler
-import Core.ai.memory as memory
+import Core.memory.facts as memory
 import Core.runtime.server_config as server_config
 from Core.llm.providers.base import LLMUnauthorized
 from Core.db.sql import DatabaseManager

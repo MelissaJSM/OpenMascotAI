@@ -1,14 +1,12 @@
 # ──────────────────────────────────────────────────────────────────────────────
-# Core/manager/memory_service.py 단위 테스트 — HTTP 계층 없이 함수만 직접 부른다(실 tmp SQLite).
+# Core/memory/service.py 단위 테스트 — HTTP 계층 없이 함수만 직접 부른다(실 tmp SQLite).
 # (라우트 배선은 tests/manager/test_manager_app.py가 덮는다)
 # ──────────────────────────────────────────────────────────────────────────────
 import pytest
 
 import Core.runtime.server_config as server_config
 from Core.db.sql import DatabaseManager
-from Core.manager import memory_service
-
-
+from Core.memory import service as memory_service
 @pytest.fixture
 def db(tmp_path, monkeypatch):
     monkeypatch.setattr(server_config, "DB_PATH", str(tmp_path / "lucia.db"))

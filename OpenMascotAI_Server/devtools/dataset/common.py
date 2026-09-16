@@ -17,8 +17,7 @@ from huggingface_hub import HfApi, hf_hub_download
 
 import Core.ai.jarvis_tools as jarvis_tools
 import Core.llm.prompts as llm_prompts
-from Core.ai import memory as _memory
-
+from Core.memory import facts as _memory
 REPOS = {
     "lucia": "MelissaJ/ProjectLucia_Hera",
     "hiyori": "MelissaJ/SampleToHiyori",

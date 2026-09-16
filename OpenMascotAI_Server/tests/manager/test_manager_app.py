@@ -1622,7 +1622,7 @@ def test_legacy_config_json_custom_context_is_preserved(tmp_path, monkeypatch):
 
 # ── 기억 탭 API 배선 (memory_service는 대역) ─────────────────────────────────
 def test_memory_routes_are_wired_to_memory_service(tmp_path, monkeypatch):
-    from Core.manager import memory_service
+    from Core.memory import service as memory_service
     calls = []
     monkeypatch.setattr(memory_service, "list_facts", lambda: calls.append("list") or {"ok": True, "facts": []})
     monkeypatch.setattr(memory_service, "add_fact",

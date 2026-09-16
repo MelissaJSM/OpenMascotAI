@@ -1,5 +1,5 @@
 # ──────────────────────────────────────────────────────────────────────────────
-# Core/manager/memory_service.py
+# Core/memory/service.py
 # 관리 앱의 사실 기억(memoryFacts) 동기 작업 — 목록(노출 여부 포함)·추가·수정·삭제·범위별 초기화(추출된 기억 / 직접 작성 항목)·사용자 메모.
 # 스펙 2026-09-03 §9. 전부 워커 스레드(asyncio.to_thread)에서 불린다. 라우트(routes/memory.py)는 배선만.
 # DatabaseManager는 함수 안에서 임포트한다 — DB 없는 환경에서도 앱이 뜨게(db_service와 같은 관례).
@@ -8,7 +8,7 @@
 # ──────────────────────────────────────────────────────────────────────────────
 import logging
 
-import Core.ai.memory as memory
+import Core.memory.facts as memory
 import Core.runtime.server_config as server_config
 from Core.runtime.ui_text import UiText, ui_str, ui_text
 

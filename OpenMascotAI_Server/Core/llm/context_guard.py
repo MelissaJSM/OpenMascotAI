@@ -13,7 +13,7 @@ from typing import Optional
 import requests
 
 import Core.llm.handler as llm_handler
-import Core.ai.memory as memory
+import Core.memory.facts as memory
 
 logger = logging.getLogger(__name__)
 

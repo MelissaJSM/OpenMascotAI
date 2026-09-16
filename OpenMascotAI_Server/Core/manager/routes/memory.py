@@ -6,7 +6,7 @@ import asyncio
 
 from fastapi import APIRouter
 
-from Core.manager import memory_service
+from Core.memory import service as memory_service
 from Core.manager.context import ManagerContext
 
 

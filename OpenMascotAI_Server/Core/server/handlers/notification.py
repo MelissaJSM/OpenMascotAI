@@ -10,7 +10,7 @@ import threading
 
 from fastapi import WebSocket
 
-import Core.ai.memory as memory
+import Core.memory.facts as memory
 import Core.runtime.server_config as server_config
 from Core.emotion.analyzer import analyze_emotion
 from Core.llm.handler import (generate_llm_response, stream_plain_response, InputTypeValue,

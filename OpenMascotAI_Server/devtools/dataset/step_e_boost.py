@@ -19,7 +19,7 @@ from datetime import datetime, timedelta
 
 import pandas as pd
 
-from Core.ai import memory as memory_mod
+from Core.memory import facts as memory_mod
 from devtools.dataset import common
 
 SEEDS = common.AUTHORED / "boost_seeds.json"

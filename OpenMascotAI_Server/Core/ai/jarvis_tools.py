@@ -713,7 +713,7 @@ def format_args(args: Optional[dict], max_len: int = 80) -> str:
     return arg_s
 
 
-# 대화 로그에 붙는 도구 요약 줄의 머리말(단일 출처). Core.ai.memory가 프롬프트 히스토리를
+# 대화 로그에 붙는 도구 요약 줄의 머리말(단일 출처). Core.memory.facts가 프롬프트 히스토리를
 # 만들 때 이 머리말로 시작하는 꼬리 줄을 걷어낸다 — 리터럴을 양쪽에 복제하지 않는다.
 TOOL_SUMMARY_PREFIX = "[도구] "
 
