@@ -90,8 +90,8 @@ ThinkPanel                 sizeDelta = CardSize (View가 런타임 설정), 루�
 | `CardSize` | 168 × 152 | `ThinkPanel.sizeDelta`와 동일 |
 | `Padding` | 12 | 이미지 영역 = 144 × 128 (현재 표시 크기 150 × 132.65와 유사) |
 | `TailBase` / `TailHeight` | 18 / 8 | 높이는 `SatelliteLayoutEngine.Spacing`(8)과 같게 두어 꼬리 끝이 캐릭터 바운즈에 닿는다 |
-| `TailBorderWidth` | 2 | `Border`/`Fill` 두께와 동일 |
-| `TailFillShift` | 2.7 | `TailFill`을 카드 쪽으로 미는 거리. 빗변에 수직 2px가 남도록 = `TailBorderWidth / sin(α)`, α = 빗변과 축이 이루는 각 (밑변 18·높이 8 → 법선 (8, 9)/√145, 계수 0.747 → 2 / 0.747 ≈ 2.7) |
+| `BorderWidth` | 2 | `Border`/`Fill` 두께와 동일 |
+| `TailFillShift` | 2.7 | `TailFill`을 카드 쪽으로 미는 거리. 빗변에 수직 2px가 남도록 = `BorderWidth / sin(α)`, α = 빗변과 축이 이루는 각 (밑변 18·높이 8 → 법선 (8, 9)/√145, 계수 0.747 → 2 / 0.747 ≈ 2.7) |
 | `TailBottomOffset` | 36 | 카드 아래쪽에서 꼬리 중심까지 |
 | `ShadowSpread` / `ShadowDrop` | 12 / 3 | |
 
@@ -151,15 +151,15 @@ public static Color BorderFor(string slot);   // EmotionImageSlots.All 5종, 그
 ```csharp
 public void Bind(SatelliteLayoutEngine engine, LogController log, CharacterHost host);
 public void Show(string slot, Sprite sprite);   // 표시 + 감정 적용
-public void Apply(string slot, Sprite sprite);  // 이미 표시 중일 때 이미지·색만 교체
+public void ApplyEmotion(string slot, Sprite sprite);  // 이미 표시 중일 때 이미지·색만 교체
 public void Hide();                             // 페이드 아웃 후 ThinkPanel 비활성
 public bool IsShown { get; }
 ```
 
 - `Awake`: 카드 자식 생성(멱등 — 이름으로 찾아 있으면 재사용), `ThinkPanel.sizeDelta = CardSize`, `ThinkCharacterImage`를 `Card` 아래로 이동·`preserveAspect = true`·stretch−`Padding`.
   - 씬 초기 상태를 믿지 않는다 — 크기·앵커·`preserveAspect`·`raycastTarget`을 전부 코드에서 정렬한다.
-- `Show(slot, sprite)`: 꺼져 있었으면 `ThinkPanel.SetActive(true)` + `Card.SetActive(true)`(→ `WindowAnimator.OnEnable`이 등장 재생). 이미 켜져 있으면 `Apply`만.
-- `Apply(slot, sprite)`: `Border.color = TailBorder.color = EmotionCardPalette.BorderFor(slot)`, `ThinkCharacterImage.sprite = sprite`(null이면 이미지 유지 — 현재 동작과 동일). **애니메이션 재생 없음.**
+- `Show(slot, sprite)`: 꺼져 있었으면 `ThinkPanel.SetActive(true)` + `Card.SetActive(true)`(→ `WindowAnimator.OnEnable`이 등장 재생). 이미 켜져 있으면 `ApplyEmotion`만.
+- `ApplyEmotion(slot, sprite)`: `Border.color = TailBorder.color = EmotionCardPalette.BorderFor(slot)`, `ThinkCharacterImage.sprite = sprite`(null이면 이미지 유지 — 현재 동작과 동일). **애니메이션 재생 없음.**
 - `Hide()`: 켜져 있으면 `animator.Hide(() => ThinkPanel.SetActive(false))`. 꺼져 있으면 no-op.
 - `LateUpdate`: `engine.CurrentSpeechSide`가 직전 값과 다를 때만 `ThinkBalloonGeometry.Tail`로 꼬리 2개를 재배치(`SatelliteLayoutEngine`의 유휴 절감 원칙과 동일 — 변화 없으면 아무것도 안 한다).
 
@@ -167,7 +167,7 @@ public bool IsShown { get; }
 
 - `EmotialController`
   - `thinkBalloonImage`(직렬화 필드)와 `ApplyBalloonSprite`는 남기되, 표시 제어를 `_balloonView`로 옮긴다: `think.SetActive(true)` + `ApplyBalloonSprite` → `_balloonView.Show(slot, sprite)`, `think.SetActive(false)` → `_balloonView.Hide()`.
-  - `OnEmotionImageChanged`(설정 카드에서 슬롯 이미지 교체) → `_balloonView.Apply(slot, sprite)` — 애니메이션 없이 갈아 끼움.
+  - `OnEmotionImageChanged`(설정 카드에서 슬롯 이미지 교체) → `_balloonView.ApplyEmotion(slot, sprite)` — 애니메이션 없이 갈아 끼움.
   - View가 없으면(에디터 단독 실행 등) 기존 `SetActive` 경로로 폴백 — 로그 1줄.
 - `PanelManager`의 `panels[ThinkPanel].SetActive(false)` → View가 있으면 `Hide()`.
 - `UiRuntimeBootstrap`: `emotion` 참조 취득 직후 `ThinkBalloonView`를 붙이고 `Bind`. `ClickThroughController` 등록은 **하지 않는다**(현행 유지) — 근거 주석을 "루트 Image가 꺼져 있어서"에서 "카드 그래픽이 전부 `raycastTarget=false`라서"로 갱신한다.
@@ -177,7 +177,7 @@ public bool IsShown { get; }
 | 상황 | 동작 |
 |---|---|
 | `ThinkPanel` 없음(씬 파손) | `UiRuntimeBootstrap`이 경고 1줄, View 미부착. 감정 표시 없음(기존과 동일) |
-| `ThinkCharacterImage` 없음 | View가 같은 이름으로 새로 만들고 경고 1줄. `EmotialController.thinkBalloonImage`가 null이면 View가 자기 것을 넘겨준다 |
+| `ThinkCharacterImage` 없음 | View가 같은 이름으로 새로 만들고 경고 1줄 |
 | 슬롯이 빈 값·미지 문자열 | `EmotionCardPalette` → `EmotionIdle` 테두리 |
 | 스프라이트 null(해결 실패) | 직전 이미지 유지(현재 동작과 동일), 카드는 그대로 표시 |
 | `Hide` 중 재표시 | `WindowAnimator.Show()`가 현재 알파에서 이어받아 등장 재생(스냅 없음) |
@@ -198,7 +198,7 @@ public bool IsShown { get; }
   - 대소문자가 다른 슬롯 문자열은 `EmotionImageSlots`가 정규화하는 지점 밖이므로 **정확 일치만 인정**하고 그 외는 Idle(현 슬롯 상수는 전부 정확 문자열로 전달된다)
 `UiSprites.Triangle`은 단위 테스트하지 않는다 — `UiSprites`는 `Assembly-CSharp`(GUI)에 있고 EditMode 테스트 어셈블리 10개 중 여기를 참조하는 것이 없다(새 테스트 어셈블리를 만드는 것은 이 변경의 범위를 넘는다). 모양은 §8 수동 항목 10으로 확인한다.
 
-기준선: 기존 EditMode 전부 통과 유지(2026-09-16 기준 1869/1870, 실패 1건 `OrtUnityEnvTest.GetOrtLibPathExists`는 서드파티 기존).
+기준선: main 1969건 중 1968 통과(실패 1건 `OrtUnityEnvTest.GetOrtLibPathExists`는 서드파티 기존). 이 스펙 구현 후 1984건 중 1983 통과(신규 15건).
 
 ### 수동 실빌드 (PlayerBuild.Win64)
 
@@ -224,3 +224,18 @@ public bool IsShown { get; }
 ## 10. UI 문구
 
 새로 화면에 보이는 문구가 없다 — i18n 게이트(`scripts/i18n`) 대상 변경 없음. 코드 안 한국어 주석·오브젝트 이름에는 `// loc-ignore`를 단다.
+
+## 11. 구현 중 확정된 사항 (스펙 대비)
+
+계획서 "스펙 대비 조정" 5건에 더해, 구현·검토 과정에서 다음이 확정됐다.
+
+| 항목 | 내용 |
+|---|---|
+| `SatelliteLayoutSolver.DefaultSpacing` 신설 | 위성 간격 리터럴 `8f`가 `SatelliteLayoutEngine.Spacing`과 `ThinkBalloonGeometry.TailHeight` 두 곳에 흩어져 있어 한쪽만 바꾸면 조용히 어긋났다. Layout asmdef에 상수 하나로 모으고 엔진 필드 초기값이 이를 참조하게 했다. 꼬리 높이는 리터럴 8f로 두되 테스트가 두 값을 교차 비교한다 |
+| `ThinkBalloonView.OnEnable` | `Hide` 완료 뒤 `Card`가 꺼진 채 남아, `Show()`를 거치지 않고 `ThinkPanel`만 켜는 경로가 **빈 패널**을 만들었다. 패널이 켜지는 모든 경로에서 Card를 되살린다 |
+| `_hiding` + `WindowAnimator.Show()` 되감기 | 퇴장 페이드(0.12초) 중 `Show()`가 들어오면 두 활성화 분기가 모두 걸리지 않아 퇴장이 완주, 방금 띄우라고 한 카드가 사라졌다. 퇴장 중일 때만 되감는다 |
+| `raycastTarget` 1회 스윕 | 클릭스루 계약이 "`MakeImage`를 써야만 지켜진다"는 관습에 의존했다. `EnsureBuilt` 말미에 `Card` 하위 전체 `Graphic`을 쓸어 계약으로 굳혔다 |
+| 패널 anchor/pivot 고정 | `EnsureBuilt`가 `ThinkPanel`의 anchor·pivot도 `(0,0)`으로 못 박는다 — 엔진이 그 전제로 `position`을 찍으므로 씬 베이크에 기대지 않는다 |
+| `IsShown` 신설 | `ThinkPanel.activeSelf`는 퇴장 페이드 동안 아직 true라 표시 판정으로 쓸 수 없다. `EmotialController.IsThinkPanelActive()`가 이를 쓴다 |
+| `BorderWidth` 이름 | 스펙 §3.1의 `TailBorderWidth`는 카드 본체 테두리에도 쓰이므로 `BorderWidth`로 부른다 |
+| 코너 테두리 두께 | `Border`/`Fill`이 같은 반경 12 9-slice라 직선 2px·코너 대각 2.83px이다. 정확히 맞추려면 Fill 전용 반경 10 스프라이트가 필요한데, 0.83px 차이는 수동 실측에서 눈에 띌 때 처리하기로 했다 |

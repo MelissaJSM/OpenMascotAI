@@ -30,6 +30,8 @@ namespace OpenMascotAI.GUI
     /// 생성/삭제·스킨 적용은 전부 T6이 구웠다 — 여기에 다시 넣으면 씬과 코드가 이중
     /// 출처가 되어 T6 이전의 혼란으로 되돌아간다. (베이크 도구 UiBake/UiSceneAudit는
     /// 졸업하여 삭제됨 — 5차 리뷰 시점 커밋 기록 참고.)
+    /// 예외 1건: 감정 카드(ThinkBalloonView)는 UiSprites의 절차 생성 스프라이트를 쓰므로 씬에 구울 수 없다 —
+    /// 여기서 붙이고 EnsureBuilt가 ThinkCharacterImage 재부모화 + 자식 생성을 한다(스펙 2026-09-16).
     ///
     /// 경로는 전부 씬 YAML 실측 확인분이다 (5차 T8):
     /// - SettingPanel/NavRail/NavButtons (자식 14 = TabsEnum — 순서는 SettingTabOrderBaker.Order)

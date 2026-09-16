@@ -6,6 +6,8 @@ namespace OpenMascotAI.Layout
     /// 감정 카드(ThinkPanel 배경) 기하 — 스펙 2026-09-16 §3.1·§3.2. 순수 계산만 한다.
     /// ThinkPanel의 rect 크기는 카드 크기와 같고, 꼬리는 rect 밖으로 삐져나와 캐릭터 쪽 간격을 메운다
     /// (마스크가 없어 정상 렌더된다). 덕분에 카드의 정렬 모서리가 아래 대화 말풍선과 정확히 맞는다.
+    /// 이름의 "ThinkBalloon"은 씬 오브젝트 ThinkPanel/ThinkCharacterImage에 맞춘 것이고,
+    /// 사용자에게 보이는 이름과 문서 용어는 "감정 카드"다(EmotionCardPalette도 그쪽).
     /// </summary>
     public static class ThinkBalloonGeometry
     {
@@ -18,8 +20,8 @@ namespace OpenMascotAI.Layout
         /// <summary>꼬리 높이 — 위성 간격(SatelliteLayoutSolver.DefaultSpacing)과 같게 두어 끝이 캐릭터 바운즈에 닿는다.
         /// 두 값이 어긋나면 ThinkBalloonGeometryTests가 깨진다.</summary>
         public const float TailHeight = 8f;
-        /// <summary>카드·꼬리 공통 테두리 두께.</summary>
-        public const float TailBorderWidth = 2f;
+        /// <summary>테두리 두께 — 카드 본체와 꼬리에 같은 값을 쓴다.</summary>
+        public const float BorderWidth = 2f;
         /// <summary>카드 아래 모서리에서 꼬리 중심까지.</summary>
         public const float TailBottomOffset = 36f;
         /// <summary>그림자가 카드 밖으로 번지는 거리.</summary>
@@ -31,7 +33,7 @@ namespace OpenMascotAI.Layout
 
         /// <summary>
         /// 채움 삼각형을 카드 쪽으로 미는 거리. 축 방향으로 s를 밀면 빗변에는 s × (밑변/2)/빗변길이 만큼만
-        /// 남으므로, 빗변에 수직 <see cref="TailBorderWidth"/>가 남도록 역산한다(≈ 2.68).
+        /// 남으므로, 빗변에 수직 <see cref="BorderWidth"/>가 남도록 역산한다(≈ 2.68).
         /// </summary>
         public static float TailFillShift
         {
@@ -39,7 +41,7 @@ namespace OpenMascotAI.Layout
             {
                 float half = TailBase * 0.5f;
                 float hyp = Mathf.Sqrt(TailHeight * TailHeight + half * half);
-                return TailBorderWidth * hyp / half;
+                return BorderWidth * hyp / half;
             }
         }
 

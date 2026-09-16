@@ -90,9 +90,9 @@ namespace OpenMascotAI.Layout.Tests
             Vector2 toShifted = (baseLeft + shift) - baseLeft;
             float perpendicular = Mathf.Abs(edge.x * toShifted.y - edge.y * toShifted.x) / edge.magnitude;
 
-            Assert.AreEqual(ThinkBalloonGeometry.TailBorderWidth, perpendicular, 0.001f,
+            Assert.AreEqual(ThinkBalloonGeometry.BorderWidth, perpendicular, 0.001f,
                 "축 방향으로 민 거리가 빗변에 수직 테두리 두께를 남기지 않는다 — 꼬리 테두리가 카드보다 얇거나 두꺼워진다");
-            Assert.That(ThinkBalloonGeometry.TailFillShift, Is.GreaterThan(ThinkBalloonGeometry.TailBorderWidth),
+            Assert.That(ThinkBalloonGeometry.TailFillShift, Is.GreaterThan(ThinkBalloonGeometry.BorderWidth),
                 "빗변이 기울어져 있으므로 축 방향 이동량은 테두리 두께보다 커야 한다");
         }
 

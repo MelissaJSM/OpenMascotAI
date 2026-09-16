@@ -42,6 +42,7 @@ namespace OpenMascotAI.Live2D
         private string _pendingEmotion;   // 로드 중 도착한 마지막 감정 — 교체 완료 후 1회 재적용
         private string _lastBalloonSlot;  // 마지막으로 말풍선에 띄운 슬롯 — 슬롯 이미지 변경/캐릭터 교체 시 즉시 갱신 근거
         private ThinkBalloonView _balloonView;   // 지연 해석 — 설치기가 Awake 뒤에 붙인다
+        private bool _balloonViewWarned;         // 폴백 경고 1회만
 
         public bool IsReady => _character != null && _character.Root != null &&
                                (_character.Kind == CharacterKind.Vrm
@@ -57,6 +58,13 @@ namespace OpenMascotAI.Live2D
                 if (_panelManager == null) return null;
                 var go = _panelManager.Panels[(int)UISettingEnums.PanelsEnum.ThinkPanel];
                 _balloonView = go != null ? go.GetComponent<ThinkBalloonView>() : null;
+                if (_balloonView == null && go != null && !_balloonViewWarned)
+                {
+                    // 설치기는 FindRect로, 여기는 PanelManager.Panels로 같은 오브젝트를 찾는다 —
+                    // 둘이 어긋나면 카드 없이 조용히 옛 경로로 도는 것을 막는다.
+                    _balloonViewWarned = true;
+                    Debug.LogWarning("[EmotialController] ThinkBalloonView 없음 — 배경 카드 없이 옛 경로로 표시한다");   // loc-ignore
+                }
                 return _balloonView;
             }
         }
@@ -69,6 +77,8 @@ namespace OpenMascotAI.Live2D
 
             // 씬의 ThinkCharacterImage는 preserveAspect=false(256×256) — 임의 비율의 사용자 이미지가 늘어난다.
             // 내장 루시아(614×543)도 그동안 가로로 늘어져 있었으므로 폭이 살짝 줄어 보인다(스펙 §4.2, 스모크 §8-3).
+            // 카드 도입 후엔 ThinkBalloonView.EnsureBuilt가 같은 값을 다시 걸지만(값이 같아 무해),
+            // View가 없는 폴백 경로를 위해 여기 남긴다.
             if (thinkBalloonImage != null) thinkBalloonImage.preserveAspect = true;
         }
 
@@ -454,8 +464,14 @@ namespace OpenMascotAI.Live2D
             if (thinkBalloonImage != null && sprite != null) thinkBalloonImage.sprite = sprite;
         }
 
+        /// <summary>카드가 떠 있는가. View가 있으면 퇴장 페이드 중을 제외한 실제 표시 여부를 묻는다
+        /// (activeSelf는 페이드 0.12초 동안 아직 true다).</summary>
         bool IsThinkPanelActive()
-            => _panelManager != null && _panelManager.Panels[(int)UISettingEnums.PanelsEnum.ThinkPanel].activeSelf;
+        {
+            var view = BalloonView;
+            if (view != null) return view.IsShown;
+            return _panelManager != null && _panelManager.Panels[(int)UISettingEnums.PanelsEnum.ThinkPanel].activeSelf;
+        }
 
         /// <summary>설정 카드에서 슬롯 이미지가 바뀜 — 그 슬롯을 표시 중이면 즉시 갈아 끼운다.</summary>
         void OnEmotionImageChanged(string slot)

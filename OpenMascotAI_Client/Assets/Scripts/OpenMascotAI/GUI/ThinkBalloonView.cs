@@ -32,8 +32,9 @@ namespace OpenMascotAI.GUI
         /// (안 그러면 퇴장이 완주해 방금 띄우라고 한 카드가 사라진다).</summary>
         bool _hiding;
 
-        /// <summary>카드 안 감정 이미지 — EmotialController가 씬 참조 대신 쓸 수 있게 노출.</summary>
-        public Image EmotionImage { get { EnsureBuilt(); return _image; } }
+        /// <summary>카드가 실제로 보이는 중인가. 퇴장 페이드(0.12초) 동안 ThinkPanel.activeSelf는 아직 true라
+        /// 표시 판정으로 쓸 수 없다 — 사라지는 중인 카드를 "떠 있다"고 보면 갱신이 헛돈다.</summary>
+        public bool IsShown => !_hiding && gameObject.activeSelf && _card != null && _card.gameObject.activeSelf;
 
         /// <summary>View가 붙어 있으면 페이드 아웃, 없으면 즉시 비활성 — 숨김 호출부 2곳 공용.</summary>
         public static void HideOrDeactivate(GameObject thinkPanel)
@@ -87,7 +88,7 @@ namespace OpenMascotAI.GUI
             _border.color = UiTheme.EmotionIdle;
 
             _fill = MakeImage(_card, "Fill", UiSprites.RoundedWindow);
-            Stretch((RectTransform)_fill.transform, ThinkBalloonGeometry.TailBorderWidth, 0f);
+            Stretch((RectTransform)_fill.transform, ThinkBalloonGeometry.BorderWidth, 0f);
             _fill.color = UiTheme.Surface;
 
             _tailBorder = MakeImage(_card, "TailBorder", UiSprites.Triangle);

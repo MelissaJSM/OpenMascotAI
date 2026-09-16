@@ -926,7 +926,7 @@ Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
 - [ ] **Step 7: 전체 EditMode 실행**
 
 Run: `"$UNITY" -batchmode -projectPath "$CLIENT" -runTests -testPlatform EditMode -testResults "$SCRATCH/editmode.xml" -logFile "$SCRATCH/editmode.log"`
-Expected: 로그에 `error CS` 0. 실패는 `OrtUnityEnvTest.GetOrtLibPathExists` 1건만. 총계는 기준선(1870) + 신규 15건(UiTheme 3 · Geometry 8 · Palette 4) ≈ 1885.
+Expected: 로그에 `error CS` 0. 실패는 `OrtUnityEnvTest.GetOrtLibPathExists` 1건만. 총계는 기준선 1969 + 신규 15건(UiTheme 3 · Geometry 8 · Palette 4) = 1984.
 
 - [ ] **Step 8: 커밋**
 
