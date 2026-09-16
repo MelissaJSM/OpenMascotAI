@@ -20,9 +20,16 @@
 * [TTS / Filter / RAG](server/tts-filter-rag.md)
 * [Speech recognition](server/asr.md)
 * [Library](server/library.md)
+* [Character](server/character.md)
+* [Memory](server/memory.md)
+* [Data and updates](server/maintenance.md)
 
 ## Tuning
 
 * [Fitting into VRAM](tuning/vram.md)
 * [Running on low-spec hardware](tuning/low-spec.md)
 * [Tuning RealTalk](tuning/realtalk.md)
+
+## Troubleshooting
+
+* [By symptom](troubleshooting.md)

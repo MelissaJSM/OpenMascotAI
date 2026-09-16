@@ -12,7 +12,7 @@ If the server is off, the character cannot answer. The server always comes first
 
 ## Set up the character
 
-Deciding what the character calls you and how it speaks makes a large difference. Do it in the control panel's **Character** tab.
+Deciding what the character calls you and how it speaks makes a large difference. Do it in the control panel's [Character](../server/character.md) tab.
 
 ![Character tab](../images/server/character.png)
 
