@@ -114,32 +114,9 @@ namespace OpenMascotAI.Layout
                 ? abs.AbsoluteUri : url;
         }
 
-        static readonly Regex GitbookImageRx = new Regex(
-            @"https://[^\s""'\\]*~gitbook/image\?[^\s""'\\]*", RegexOptions.IgnoreCase);
-
-        /// <summary>
-        /// 렌더된 깃북 HTML에서 실제 이미지 주소를 문서 순서대로 뽑는다 (6차 F15).
-        ///
-        /// 왜 필요한가: 마크다운 원문의 &lt;img src&gt;는 "/files/&lt;id&gt;" 내부 참조라 그대로는
-        /// 받을 수 없다(실측 — HTML 페이지가 돌아온다). 실제 이미지는 서명이 붙은
-        /// "~gitbook/image?url=...&amp;sign=..." 엔드포인트로만 제공된다. 서명을 만들 수 없으니
-        /// HTML에서 주소를 읽어 마크다운의 figure와 **순서로** 짝짓는다.
-        ///
-        /// 같은 이미지가 화면 폭·해상도별로 여러 벌 들어 있어 width=768·dpr=1 한 벌만 고른다.
-        /// </summary>
-        public static List<string> ExtractImageUrls(string html)
-        {
-            var result = new List<string>();
-            if (string.IsNullOrEmpty(html)) return result;
-            foreach (Match m in GitbookImageRx.Matches(html))
-            {
-                var url = m.Value.Replace("&amp;", "&").Replace(@"\u0026", "&");
-                if (url.IndexOf("width=768", System.StringComparison.Ordinal) < 0) continue;
-                if (url.IndexOf("dpr=1", System.StringComparison.Ordinal) < 0) continue;
-                if (!result.Contains(url)) result.Add(url);
-            }
-            return result;
-        }
+        // 깃북 서명 이미지 주소를 렌더된 HTML에서 뽑던 ExtractImageUrls는 2026-09-16에 삭제했다.
+        // 문서를 저장소 raw 경로로 옮기면서 본문의 상대 경로가 ResolveUrl로 그대로 풀리게 되어
+        // 우회로 자체가 필요 없어졌다(GuideSource 주석 참고).
 
         public static List<GuideBlock> Parse(string markdown)
         {

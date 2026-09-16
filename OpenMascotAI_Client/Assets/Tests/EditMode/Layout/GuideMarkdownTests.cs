@@ -257,29 +257,6 @@ namespace OpenMascotAI.Layout.Tests
         }
 
         [Test]
-        public void ExtractImageUrls_PicksOneVariantPerImage_InOrder()
-        {
-            // 실측: 깃북 HTML에는 같은 이미지가 width/dpr 조합별로 여러 벌 들어 있다.
-            const string html =
-                "<img src=\"https://s/~gitbook/image?url=A&amp;width=400&amp;dpr=1&amp;sign=1\">" +
-                "<img src=\"https://s/~gitbook/image?url=A&amp;width=768&amp;dpr=1&amp;sign=1\">" +
-                "<img src=\"https://s/~gitbook/image?url=A&amp;width=768&amp;dpr=2&amp;sign=1\">" +
-                "<img src=\"https://s/~gitbook/image?url=B&amp;width=768&amp;dpr=1&amp;sign=2\">";
-            var urls = GuideMarkdown.ExtractImageUrls(html);
-            Assert.That(urls.Count, Is.EqualTo(2), "이미지 1장당 한 벌만 골라야 한다");
-            Assert.That(urls[0], Does.Contain("url=A").And.Contain("width=768").And.Contain("dpr=1"));
-            Assert.That(urls[1], Does.Contain("url=B"), "문서 순서가 유지돼야 한다");
-            Assert.That(urls[0], Does.Not.Contain("&amp;"), "HTML 이스케이프가 풀려야 요청이 된다");
-        }
-
-        [Test]
-        public void ExtractImageUrls_EmptyHtml_ReturnsNone()
-        {
-            Assert.That(GuideMarkdown.ExtractImageUrls(null), Is.Empty);
-            Assert.That(GuideMarkdown.ExtractImageUrls("<html><body>없음</body></html>"), Is.Empty);
-        }
-
-        [Test]
         public void EmptyOrNull_ReturnsNoBlocks()
         {
             Assert.That(GuideMarkdown.Parse(null), Is.Empty);
