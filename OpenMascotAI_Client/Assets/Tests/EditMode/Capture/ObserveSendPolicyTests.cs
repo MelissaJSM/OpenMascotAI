@@ -98,6 +98,22 @@ namespace OpenMascotAI.Capture.Sampling.Tests
         }
 
         [Test]
+        public void ActiveNotIdle_ProbeCalledOnEveryEligibleCall_NoThrottle()
+        {
+            // idle=0(계속 활동 중)이면 거절 스로틀이 걸릴 일이 없다 — 자격 있는 호출마다 프로브가 매번 불린다(리뷰 M2).
+            var policy = new ObserveSendPolicy();
+            var calls = new[] { 0 };
+            Func<double> probe = () => { calls[0]++; return 0; };
+
+            Assert.IsTrue(policy.ShouldCapture(true, false, false, false, false, 10f, 5f, probe, 300f, 0f));
+            Assert.AreEqual(1, calls[0]);
+            Assert.IsTrue(policy.ShouldCapture(true, false, false, false, false, 10f, 5f, probe, 300f, 0.1f));
+            Assert.AreEqual(2, calls[0]);
+            Assert.IsTrue(policy.ShouldCapture(true, false, false, false, false, 10f, 5f, probe, 300f, 0.2f));
+            Assert.AreEqual(3, calls[0]);
+        }
+
+        [Test]
         public void NonIdleResultResumesCaptureAfterThrottleWindow()
         {
             var policy = new ObserveSendPolicy();

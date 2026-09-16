@@ -267,8 +267,14 @@ namespace OpenMascotAI.Server
 
             if (_audioWaitCo != null) { StopCoroutine(_audioWaitCo); _audioSource.Stop(); _audioWaitCo = null; }
             // 레거시 재생 클립 교체 시 이전 클립을 파괴한다 — 안 그러면 네이티브 오디오 버퍼가 누적된다(A7, Streaming.cs와 동일 모양).
-            if (_audioSource.clip != null) Destroy(_audioSource.clip);
+            // 자신이 소유한 클립(_legacyClip)만 파괴한다 — 스트리밍 클립은 건드리지 않는다(I2, 리뷰 반영).
+            if (_legacyClip != null)
+            {
+                if (_audioSource.clip == _legacyClip) _audioSource.Stop();
+                Destroy(_legacyClip);
+            }
             _audioSource.clip = clip;
+            _legacyClip = clip;
             // 에코 방어: TTS 재생 직전 마이크 입력을 폐기한다.
             // 채팅 경로는 전송 시점에 이미 Suppress돼 있어 중복 호출이지만(플래그 설정이라 무해),
             // 관찰/알림 선톡(observe_result·notification_result) 경로는 여기가 유일한 방어선이다.
@@ -282,9 +288,12 @@ namespace OpenMascotAI.Server
 
         private IEnumerator WaitForAudioEndRoutine(AudioSource audioSource)
         {
+            // 이 루틴이 시작될 때 소유하던 레거시 클립을 붙잡아 둔다 — 대기 중 재생이 교체됐으면(_legacyClip이 바뀌었으면)
+            // 그 클립은 이미 다른 경로가 파괴했거나 파괴할 것이므로 아래서 다시 건드리지 않는다(I2, 리뷰 반영).
+            var myClip = _legacyClip;
             // ✨ 안전장치: 오디오 길이보다 조금 더 긴 '최대 대기 시간' 계산
             // 만약 사운드 장치 문제로 isPlaying이 안 꺼져도 이 시간이 지나면 강제 종료됩니다.
-            float maxWaitTime = audioSource.clip.length + 5.0f; 
+            float maxWaitTime = audioSource.clip.length + 5.0f;
             float startTime = Time.realtimeSinceStartup;
 
             while (audioSource.isPlaying)
@@ -293,14 +302,20 @@ namespace OpenMascotAI.Server
                 if (Time.realtimeSinceStartup - startTime > maxWaitTime)
                 {
                     DebugLog.Verbose("[Client] 오디오 재생이 비정상적으로 길어짐. 강제 종료합니다.");
-                    break; 
+                    break;
                 }
                 yield return null;
             }
 
             yield return _wait2Sec;
-            // 재생 종료 — Stop 후 클립 파괴(A7). isPlaying 상태에서 그대로 파괴하지 않기 위해 항상 먼저 멈춘다.
-            if (audioSource.clip != null) { audioSource.Stop(); Destroy(audioSource.clip); audioSource.clip = null; }
+            // 재생 종료 — Stop 후 클립 파괴(A7). 시작 당시 소유했던 클립이 여전히 내 것일 때만(ReferenceEquals) 파괴한다.
+            if (myClip != null && ReferenceEquals(_legacyClip, myClip))
+            {
+                audioSource.Stop();
+                Destroy(myClip);
+                if (audioSource.clip == myClip) audioSource.clip = null;
+                _legacyClip = null;
+            }
             _panelManager.ResponseTextEnd(true);
             SetLive2DIdle();
             _hasActiveAnswer = false;

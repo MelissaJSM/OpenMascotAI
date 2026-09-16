@@ -10,7 +10,6 @@ using OpenMascotAI.Live2D;
 using S = OpenMascotAI.Settings.SettingsService;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
-using UnityEngine.SceneManagement;
 using OpenMascotAI.Diagnostics;
 using OpenMascotAI.GUI.SettingsUi;
 
@@ -104,8 +103,8 @@ namespace OpenMascotAI.Windows.Watchers
 
         private void Awake()
         {
-            var scene = SceneManager.GetActiveScene();
-            _isIntroScene = scene.name == "IntroScene";
+            // SceneManager.GetActiveScene() 대신 이 오브젝트가 속한 씬을 직접 본다 — 활성 씬 조회(전역 상태) 없이도 판정된다(M5, 리뷰 반영).
+            _isIntroScene = gameObject.scene.name == "IntroScene";
             if (_isIntroScene)
                 return;
 

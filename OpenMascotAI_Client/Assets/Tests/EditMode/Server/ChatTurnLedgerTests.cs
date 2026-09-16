@@ -134,6 +134,28 @@ namespace OpenMascotAI.Server.Protocol.Tests
         }
 
         [Test]
+        public void Expire_DropsOnlyPastTtl_SurvivorsKeepOrder_ThenResolveEmptyConsumesOldestSurvivor()
+        {
+            // 나이가 섞인 pending 3건 — TTL을 넘긴 것만 제거되고 나머지는 등록 순서를 그대로 유지한다(리뷰 M3).
+            var l = NewLedger("a", "b", "c");
+            l.Register(0f);     // a: 350 - 0   = 350 > TTL(300) → 만료 대상
+            l.Register(100f);   // b: 350 - 100 = 250 → 생존
+            l.Register(250f);   // c: 350 - 250 = 100 → 생존
+            Assert.That(l.PendingCount, Is.EqualTo(3));
+
+            l.Expire(350f);
+            Assert.That(l.PendingCount, Is.EqualTo(2));
+            Assert.That(l.Resolve("a"), Is.False);   // 만료된 a는 더 이상 없다
+
+            // Resolve("")는 가장 오래된 생존자부터 소모한다 — 순서가 등록 순(b, c)대로 유지됐는지 확인.
+            Assert.That(l.Resolve(""), Is.True);
+            Assert.That(l.Resolve("b"), Is.False);   // 방금 Resolve("")가 소모한 게 b였다
+            Assert.That(l.PendingCount, Is.EqualTo(1));
+            Assert.That(l.Resolve("c"), Is.True);    // 마지막 생존자 c는 그대로 남아 있었다
+            Assert.That(l.PendingCount, Is.EqualTo(0));
+        }
+
+        [Test]
         public void Touch_DefersExpiryWhileToolsRun()
         {
             // 자비스 도구 턴 — tool_running 하트비트가 TTL을 계속 미뤄 첫 세그먼트가 늦어도 답변을 버리지 않는다

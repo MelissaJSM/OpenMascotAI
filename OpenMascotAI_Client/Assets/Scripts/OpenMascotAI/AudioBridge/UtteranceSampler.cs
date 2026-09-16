@@ -193,7 +193,8 @@ namespace OpenMascotAI.AudioBridge
             int token = _beginToken;
             _dispatcher.Execute(() =>
             {
-                // MainThreadDispatcher는 액션 예외를 Task에 담아둘 뿐 아무도 보지 않는다 — 여기서 직접 삼킨다.
+                // MainThreadDispatcher.Update는 이제 못 잡은 예외를 Debug.LogException으로 남긴다(A5, 2026-09-17) —
+                // 여기서는 그보다 앞서 잡아 "[Sampler]" 태그가 붙은 DebugLog.Verbose로 남긴다(리뷰 M6).
                 try
                 {
                     // 12초 상한으로 잘린 직후 워커가 남은 소리로 두 번째 발화를 또 방출할 수 있다.

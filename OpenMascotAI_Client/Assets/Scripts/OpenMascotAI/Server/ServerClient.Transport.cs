@@ -20,8 +20,6 @@ namespace OpenMascotAI.Server
     {
         #region Transport (통신: 연결·수신·감시·종료)
 
-        // 멀티 프레임 메시지 전용 재사용 스트림(A6) — 단일 프레임(대부분)은 recv 버퍼에서 바로 디코드하고 이걸 쓰지 않는다.
-        private System.IO.MemoryStream _recvStream;
         // 접속 성공마다 새로 시작되는 헬스체크 코루틴 핸들 — 재접속(서버 깜빡임 등)마다 중복 시작되지 않게 이전 것을 멈춘다(누수 #4).
         private Coroutine _healthCheckCo;
 
@@ -240,6 +238,9 @@ namespace OpenMascotAI.Server
             var cts = _cts;
             if (ws == null || cts == null) return;
             var buf = new byte[64 * 1024];
+            // 멀티 프레임 메시지 전용 재사용 스트림(A6) — 단일 프레임(대부분)은 recv 버퍼에서 바로 디코드하고 이걸 쓰지 않는다.
+            // 인스턴스 필드가 아니라 이 루프(=이 접속)의 지역 변수다 — 필드로 두면 재접속마다 공유·누적돼 영원히 남는다(리뷰 I1).
+            System.IO.MemoryStream ms = null;
             try
             {
                 var token = cts.Token;
@@ -256,7 +257,7 @@ namespace OpenMascotAI.Server
                     else
                     {
                         // 메시지가 여러 프레임에 걸치는 드문 경우만 재사용 스트림에 누적(용량은 유지, 길이만 리셋).
-                        var ms = _recvStream ??= new System.IO.MemoryStream();
+                        ms ??= new System.IO.MemoryStream();
                         ms.SetLength(0);
                         ms.Write(buf, 0, res.Count);
                         do
@@ -274,6 +275,7 @@ namespace OpenMascotAI.Server
                 await Close("recv loop ended", hard: true, owner: ws);
             }
             catch { await Close("recv exception", hard: true, owner: ws); }
+            finally { ms?.Dispose(); }
         }
 
         private async Task WatchdogLoop()

@@ -66,7 +66,7 @@ namespace OpenMascotAI.Characters
             // wantedEntry가 null이면(존재하지 않는 id) 문자열 오버로드로 폴백해 기존과 동일한 "캐릭터 없음: {0}" 메시지를 낸다.
             string loadErr;
             bool switched = wantedEntry != null
-                ? SwitchToSync(wantedEntry, out loadErr)
+                ? SwitchToSyncEntry(wantedEntry, out loadErr)
                 : SwitchToSync(wanted, out loadErr);
             if (!switched)
             {
@@ -88,12 +88,14 @@ namespace OpenMascotAI.Characters
             if (IsLoading) { error = Loc.T("이미 로드 중"); return false; }
             var entry = Library?.Get(id);
             if (entry == null) { error = Loc.F("캐릭터 없음: {0}", id); return false; }
-            return SwitchToSync(entry, out error);
+            return SwitchToSyncEntry(entry, out error);
         }
 
         /// <summary>동기 교체 — 이미 읽어들인 entry를 재사용한다(부팅 경로가 같은 매니페스트를 두 번 읽지 않도록, A8).
-        /// entry는 Library.Get()이 만든 것과 동등해야 한다(Validate가 이미 반영된 상태).</summary>
-        public bool SwitchToSync(CharacterEntry entry, out string error)
+        /// entry는 Library.Get()이 만든 것과 동등해야 한다(Validate가 이미 반영된 상태). 이름을 SwitchToSync(string)과
+        /// 겹치는 오버로드 대신 SwitchToSyncEntry로 분리한다 — CharacterEntry가 null일 수 있어 오버로드 상태에서는
+        /// 호출부의 null 리터럴/기본값이 어느 쪽으로 갈지 모호해질 수 있었다(리뷰 M9).</summary>
+        public bool SwitchToSyncEntry(CharacterEntry entry, out string error)
         {
             error = "";
             if (IsLoading) { error = Loc.T("이미 로드 중"); return false; }

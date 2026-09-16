@@ -130,8 +130,12 @@ namespace OpenMascotAI.Server
         private bool _healthChecked;
         
         // 🔥 추가: 진행 중인 다운로드를 추적하기 위한 변수
-        private Coroutine _downloadAudioCo; 
-        private UnityWebRequest _activeAudioReq; 
+        private Coroutine _downloadAudioCo;
+        private UnityWebRequest _activeAudioReq;
+        // 레거시(비스트리밍) 재생 경로가 _audioSource.clip에 할당한 클립 — 이 필드가 가리키는 클립만 이 경로가 파괴한다.
+        // 스트리밍 경로(_streamSegments)도 같은 _audioSource.clip을 쓰므로, 소유권 구분 없이 "clip이 있으면 파괴"하면
+        // 스트리밍이 방금 재생 중인 클립을 레거시 코드가 파괴해버릴 수 있었다(리뷰 I2).
+        private AudioClip _legacyClip;
 
         // UI 및 상태 제어
         private bool _hasActiveAnswer;
@@ -337,7 +341,13 @@ namespace OpenMascotAI.Server
             {
                 StopCoroutine(_audioWaitCo);
                 _audioSource.Stop();
-                if (_audioSource.clip != null) { Destroy(_audioSource.clip); _audioSource.clip = null; }
+                // 레거시 재생 클립만 파괴한다 — 스트리밍 클립(_streamSegments 소유)은 여기서 손대지 않는다(I2, 리뷰 반영).
+                if (_legacyClip != null)
+                {
+                    Destroy(_legacyClip);
+                    if (_audioSource.clip == _legacyClip) _audioSource.clip = null;
+                    _legacyClip = null;
+                }
                 _audioWaitCo = null;
             }
             

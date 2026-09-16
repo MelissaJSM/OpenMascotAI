@@ -35,6 +35,10 @@ namespace OpenMascotAI.ThirdParty.VAD
         private float[] _flatInput;
         private float[] _flatState;
 
+        // 첫 Call에서 한 번만 outputs[_outputIndex]가 정말 "output"인지 확인한다 — 생성자의 OutputNames
+        // 순서 가정(Run(inputs) 결과가 OutputNames와 같은 순서)이 런타임에도 성립하는지의 실측 검증(리뷰 M4).
+        private bool _firstCallVerified;
+
         // 지원하는 샘플링 레이트
         private static readonly HashSet<int> KSupportedRates = new HashSet<int> { 8000, 16000 };
 
@@ -176,7 +180,17 @@ namespace OpenMascotAI.ThirdParty.VAD
 
                 // 추론 실행
                 using var outputs = _session.Run(inputs);
-                
+
+                // 첫 호출에서만 실측 검증 — Run(inputs) 결과 순서가 생성자에서 고정한 인덱스와 실제로
+                // 일치하는지 확인한다(리뷰 M4). 어긋나면 모델이 바뀐 것이므로 조용히 틀린 값을 쓰지 않고 바로 던진다.
+                if (!_firstCallVerified)
+                {
+                    if (outputs[_outputIndex].Name != "output")
+                        throw new InvalidOperationException(
+                            $"Silero VAD 출력 순서 가정이 깨졌습니다: outputs[{_outputIndex}].Name='{outputs[_outputIndex].Name}' (기대값 'output'). 모델 버전을 확인하세요.");
+                    _firstCallVerified = true;
+                }
+
                 // 결과 텐서 추출 — 이름 검색 대신 생성자에서 고정한 인덱스(_outputIndex/_stateIndex)를 쓴다.
                 var outputTensor = outputs[_outputIndex].AsTensor<float>();
                 var stateTensor  = outputs[_stateIndex].AsTensor<float>();
@@ -200,12 +214,21 @@ namespace OpenMascotAI.ThirdParty.VAD
                     }
                 }
                 // 평탄 복사 — stateTensor[i, j, k]는 params int[] 인덱서라 원소마다 int[3]을 할당한다(초당 최대 ~8,000회).
-                // ToArray()는 텐서의 논리 순서(Dimensions와 같은 행 우선 순서) 그대로 한 번에 평탄화하므로,
-                // 이후엔 행(d개)당 Array.Copy 한 번으로 옮긴다(A4, 2026-09-17).
-                float[] flatState = stateTensor.ToArray();
-                for (int i = 0; i < s; i++)
-                for (int j = 0; j < h; j++)
-                    Array.Copy(flatState, (i * h + j) * d, _state[i][j], 0, d);
+                // DenseTensor<float>이면(거의 항상) 내부 버퍼(Memory<float>)를 Span으로 그대로 슬라이스해 0할당으로
+                // 옮긴다(리뷰 M4). 다른 Tensor<T> 구현이면(드묾) ToArray() 한 번 평탄화 후 Array.Copy로 폴백한다.
+                if (stateTensor is DenseTensor<float> dt)
+                {
+                    for (int i = 0; i < s; i++)
+                    for (int j = 0; j < h; j++)
+                        dt.Buffer.Span.Slice((i * h + j) * d, d).CopyTo(_state[i][j]);
+                }
+                else
+                {
+                    float[] flatState = stateTensor.ToArray();
+                    for (int i = 0; i < s; i++)
+                    for (int j = 0; j < h; j++)
+                        Array.Copy(flatState, (i * h + j) * d, _state[i][j], 0, d);
+                }
 
                 return outputTensor.ToArray();
             }

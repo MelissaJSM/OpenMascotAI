@@ -117,14 +117,33 @@ namespace OpenMascotAI.Windows.Watchers
             var classBuf = t_classBuf ??= new StringBuilder(256);
             classBuf.Clear();
             GetClassName(hwnd, classBuf, classBuf.Capacity);
-            if (!classBuf.ToString().StartsWith("EVA_Window", StringComparison.Ordinal)) return true;
+            // ToString() 없이 StringBuilder를 직접 스캔한다 — 창마다(대부분 매칭 실패) 문자열을 새로 할당하지 않는다(리뷰 M8).
+            if (!StartsWithOrdinal(classBuf, "EVA_Window")) return true;
 
             var titleBuf = t_titleBuf ??= new StringBuilder(256);
             titleBuf.Clear();
             GetWindowText(hwnd, titleBuf, titleBuf.Capacity);
-            if (titleBuf.ToString() == "카카오톡") return true; // loc-ignore 본체 창 제목 매칭 — 본체 창 제외
+            if (EqualsOrdinal(titleBuf, "카카오톡")) return true; // loc-ignore 본체 창 제목 매칭 — 본체 창 제외
 
             ((List<IntPtr>)GCHandle.FromIntPtr(lParam).Target).Add(hwnd);
+            return true;
+        }
+
+        /// <summary>StringBuilder가 고정 문자열로 시작하는지 ToString() 없이 확인한다(Ordinal).</summary>
+        private static bool StartsWithOrdinal(StringBuilder sb, string prefix)
+        {
+            if (sb.Length < prefix.Length) return false;
+            for (int i = 0; i < prefix.Length; i++)
+                if (sb[i] != prefix[i]) return false;
+            return true;
+        }
+
+        /// <summary>StringBuilder가 고정 문자열과 같은지 ToString() 없이 확인한다(Ordinal).</summary>
+        private static bool EqualsOrdinal(StringBuilder sb, string other)
+        {
+            if (sb.Length != other.Length) return false;
+            for (int i = 0; i < other.Length; i++)
+                if (sb[i] != other[i]) return false;
             return true;
         }
 

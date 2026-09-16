@@ -39,13 +39,13 @@
 |---|---|---|---|---|
 | A1 | `Server/Protocol/ChatTurnLedger.cs` `Expire` | `ServerClient.Update`가 매 프레임 호출 → `RemoveAll(람다)`가 클로저+델리게이트 2할당/프레임(시간당 ~25MB) | `_pending.Count == 0` 조기 반환 + 역방향 for | `ChatTurnLedgerTests` + 신규 |
 | A2 | `Windows/Watchers/DesktopObserver.cs` Update | 리얼톡 ON이면 매 프레임 `Scene.name` 문자열 할당 | `Awake`에서 인트로 여부 캐시 | 컴파일 |
-| A3 | `Capture/Sampling/ObserveSendPolicy.cs` | 유휴 300초 이후 `GetLastInputInfo` P/Invoke가 60Hz로 영구 | 유휴 거절 시 다음 재확인을 1초 뒤로 | `ObserveSendPolicyTests` 신규 |
+| A3 | `Capture/Sampling/ObserveSendPolicy.cs` | 유휴 300초 이후 `GetLastInputInfo` P/Invoke가 60Hz로 영구 | 유휴 거절 시 다음 재확인을 1초 뒤로 | `ObserveSendPolicyTests` 신규 — 사용자 복귀 뒤 캡처 재개 최대 1초 지연(5초 주기 대비 무시 가능) |
 | A4 | `ThirdParty/VAD/SileroVadOnnxModel.cs` | 상태 복사가 `params int[]` 인덱서 → 원소마다 `int[3]` 할당(초당 ~8,000) + `First(람다)`×2 | `ToArray`/Span 평탄 복사, 출력 인덱스 고정 | `StreamingVadTests` |
 | A5 | `AudioBridge/MainThreadDispatcher.cs` | 디스패치마다 `Task` 생성·`RunSynchronously`, 예외가 삼켜짐 | `ConcurrentQueue<Action>` + try/catch. 빈 껍데기 `OnSpeechActivityChanged` 구독 제거 | 컴파일 |
 | A6 | `Server/ServerClient.Transport.cs` 수신 루프 | 메시지마다 `MemoryStream` 성장 + `ToArray` + `GetString` 3중 복사 | 단일 프레임 빠른 경로 `GetString(buf,0,count)`, 멀티 프레임만 재사용 스트림 | 컴파일 + 실측 |
 | A7 | `Server/ServerClient.Media.cs` | 레거시 재생 경로의 `AudioClip`을 `Destroy`하지 않음(네이티브 누수) | 재생 종료·강제 중단에서 `Destroy` (Streaming.cs와 동일 모양) | 컴파일 |
-| A8 | `Characters/CharacterHost.cs` | 부팅에서 같은 매니페스트를 두 번 읽고 파싱 | `SwitchToSync(CharacterEntry, …)` 오버로드로 재사용 | `Characters` 테스트 |
-| A10 | 묶음 | `PerfProbe.Log(RenderCapture)` 측정 꺼져도 8인자 포맷; `KakaoPopupWatcher` 창마다 `StringBuilder` 2개; `OnScreenChanged +=` 익명 람다 해제 불가; `StatusDock` 프레임에 `WorkAreaProvider.Get` 2회; `ProgramMonitor` 죽은 코드(씬 오브젝트 비활성) | 가드·재사용 버퍼·명명 메서드+해제·1회 조회·삭제(씬 고아 루트는 `SceneMissingScriptScan.RemoveOrphanRoot`) | 컴파일·씬 스캔 |
+| A8 | `Characters/CharacterHost.cs` | 부팅에서 같은 매니페스트를 두 번 읽고 파싱 | `SwitchToSyncEntry(CharacterEntry, …)` 오버로드(리뷰 M9로 `SwitchToSync(CharacterEntry, …)`에서 개명)로 재사용 | `Characters` 테스트 |
+| A10 | 묶음 | `PerfProbe.Log(RenderCapture)` 측정 꺼져도 8인자 포맷; `KakaoPopupWatcher` 창마다 `StringBuilder` 2개; `OnScreenChanged +=` 익명 람다 해제 불가; `StatusDock` 프레임에 `WorkAreaProvider.Get` 2회; `ProgramMonitor` 죽은 코드(씬 오브젝트 비활성) | 가드·재사용 버퍼·명명 메서드+해제·1회 조회·**`ProgramMonitor` 삭제는 미적용** — 씬 오브젝트(`ProgramMonitoring`, MainScene)가 루트가 아니라(부모 있음) `SceneMissingScriptScan.RemoveOrphanRoot`가 못 건드린다, 수동 에디터 작업 필요(§4로 이관) | 컴파일·씬 스캔 |
 | 누수 #4 | `Server/ServerClient.Transport.cs` | 접속 성공마다 `CheckHealthAndLog` 코루틴 중복 시작(서버 깜빡이면 N개 누적, 각자 `Save()`·`ReloadIfOpen()`) | 핸들 저장·기존 중지 후 시작 | 컴파일 |
 | 누수 #7 | `AudioBridge/StreamingSampleMic.Capture.cs` | 어댑터 생성 `await` 중 `OnDestroy`면 ORT 세션 고아 | `UtteranceSampler`와 같은 `_destroyed` 가드 후 Dispose | 컴파일 |
 | 누수 #9 | `Server/ServerClient.Streaming.cs` | 같은 seq 중복 도착 시 이전 `AudioClip` 미파괴 | 덮어쓰기 전 Destroy | 컴파일 |
@@ -69,6 +69,7 @@
 4. startup/load 타임라인 — B1·B2 판단 근거.
 5. capture 분해 — B3·B4·B6.
 6. 서버: llama-server 기동 후 `/apply-template`·`/tokenize` 20회 타이밍(B-1), 문장 5~10개 응답의 첫 소리·간격(B-3).
+7. **`ProgramMonitor` 수동 삭제(A10 미적용분)**: MainScene의 `Windows` 루트 아래 자식 `ProgramMonitoring`(비활성)을 에디터에서 열어 오브젝트와 `Assets/Scripts/OpenMascotAI/Windows/Process/ProgramMonitor.cs`를 함께 지운다 — 루트가 아니라 헤드리스 고아-루트 스캔이 못 건드리는 죽은 코드.
 
 ## 5. 검증
 
