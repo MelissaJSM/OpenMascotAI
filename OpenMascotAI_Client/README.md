@@ -20,6 +20,18 @@ Unity 6 기반이며, 모든 AI 추론은 함께 배포되는 [서버](../OpenMa
 | VRM | UniVRM 0.131 (VRM 1.0 / VRMA) |
 | 로컬 추론 | ONNX Runtime Unity (asus4) + Silero VAD — 발화 구간 검출만 |
 
+### Live2D Cubism SDK — 복제 후 첫 실행
+
+저장소에는 Cubism SDK for Unity **5-r.4.2 (BiRP)** 의 Framework(Live2D Open Software License)가 들어 있습니다.
+Core 네이티브 바이너리(Live2D Proprietary Software License)는 재배포할 수 없어 저장소에 없습니다.
+
+1. 저장소를 복제하고 Unity 6000.3.5f2로 `OpenMascotAI_Client`를 엽니다.
+2. Core가 없으면 **Live2D Cubism Core 설치** 창이 자동으로 뜹니다(메뉴 `OpenMascotAI > Live2D Cubism Core 설치…`로도 열 수 있습니다).
+3. 라이선스 링크를 읽고 동의 체크 → **다운로드·설치**. Live2D 서버에서 BiRP 5-r.4.2를 직접 받아 `Assets/Live2D/Cubism/Plugins/` 플랫폼 폴더만 채웁니다.
+   직접 받아둔 `.unitypackage`가 있으면 **받아둔 .unitypackage 선택**으로 같은 설치를 할 수 있습니다(URP판·다른 버전은 거부됩니다).
+
+Core가 없으면 플레이어 빌드가 명확한 메시지로 실패합니다. 연 매출 1,000만 엔 이상 사업자가 앱을 배포하려면 [Cubism SDK Release License](https://www.live2d.com/en/download/cubism-sdk/release-license/)가 따로 필요합니다.
+
 ```bash
 git clone https://github.com/MelissaJSM/OpenMascotAI.git
 ```

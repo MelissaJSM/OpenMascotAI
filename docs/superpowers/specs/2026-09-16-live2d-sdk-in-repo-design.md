@@ -1,7 +1,7 @@
 # Live2D Cubism SDK 저장소 공개·Core 자동 설치기 — 설계
 
 - 작성: 2026-09-16
-- 상태: 확정 (사용자 승인)
+- 상태: 구현 완료(2026-09-16) — 헤드리스 설치·빌드 가드 실측 OK(가드가 빌드 차단, 설치 12초·47엔트리·백업과 바이트 동일, 정상 빌드 성공). 창 UI(§6 수동 1~2)는 사용자 실측 대기.
 - 배경: 이전 프로젝트에서 "복제한 뒤 Live2D SDK를 따로 받아 임포트하라"는 안내에 문의가 많았다. 저장소를 복제해 Unity로 열면 바로 굴러가게 하되, Live2D의 배포 조건을 어기지 않는 선을 찾는다.
 
 ## 1. 라이선스 사실 (원문 기준)
@@ -73,6 +73,8 @@ OpenMascotAI_Client/Assets/Live2D/Cubism/Samples.meta
 | `CubismCoreAutoPrompt` (`[InitializeOnLoad]`) | 도메인 리로드 뒤 `delayCall`에서 상태가 `Installed`가 아니고 `Application.isBatchMode`가 아니면 창을 연다. `SessionState`로 에디터 세션당 1회만 자동으로 띄운다(수동은 메뉴). | Status·Window |
 | `CubismCoreBuildGuard` (`IPreprocessBuildWithReport`) | 상태 `Missing`이면 빌드를 `BuildFailedException`으로 막는다(안 막으면 플레이어가 Live2D 로드에서 죽는다). `Unverified`는 경고만. | Status |
 
+`CubismCoreStatus`의 `Installed`는 "알려진 Core 빌드"임을 뜻할 뿐 "정확히 5-r.4.2"를 보장하지 않는다 — 5-r.4.1의 Windows x64 dll도 같은 SHA-256이라 dll 해시만으론 두 버전을 구분할 수 없다. 실제 버전 판정(5-r.4.2인지 거부할지)은 설치 시점에 `cubism-info.yml`을 읽는 `CubismCorePlan`이 담당한다.
+
 메뉴: `OpenMascotAI/Live2D Cubism Core 설치…` → 창.
 
 ### 4.2 창
@@ -91,7 +93,7 @@ OpenMascotAI_Client/Assets/Live2D/Cubism/Samples.meta
 
 ### 4.3 검증 순서 (Installer)
 
-1. 다운로드 완료(또는 파일 선택) → gzip 해제 중 CRC 오류는 "손상된 파일"로 실패.
+1. 다운로드 완료(또는 파일 선택) → gzip 해제 오류(deflate 손상·끝까지 읽은 뒤의 CRC 불일치)는 "손상된 파일"로 실패 — 리더가 끝 표식 뒤를 끝까지 비워 CRC가 검사되게 한다.
 2. `cubism-info.yml`의 `version:`이 `5-r.4.2`가 아니면 실패. 메시지에 실제 버전과 "URP판이나 다른 버전일 수 있습니다 — BiRP 5-r.4.2를 받으세요"를 넣는다.
 3. 설치 목록이 비어 있으면(플랫폼 폴더가 하나도 없음) 실패.
 4. 파일 쓰기 → Refresh → Windows x64 dll SHA-256 대조. 불일치는 **경고**(`Unverified`)로 남기고 설치는 성공으로 친다(Live2D가 같은 버전을 재배포할 수 있으므로 막지 않는다).
