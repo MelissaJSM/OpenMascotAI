@@ -20,7 +20,7 @@ namespace OpenMascotAI.Live2D
     /// Live2D 표정·모션 파사드(캐릭터 교체 대응). 현재 캐릭터(LoadedCharacter)의 매니페스트 슬롯과
     /// MotionEngine을 소비한다. CharacterHost.CharacterChanged에서 재바인드.
     /// </summary>
-    public class EmotialController : MonoBehaviour
+    public partial class EmotialController : MonoBehaviour
     {
         [Tooltip("캐릭터 이모션 이미지 설정")] [SerializeField]
         private Image thinkBalloonImage;
@@ -53,26 +53,6 @@ namespace OpenMascotAI.Live2D
                                (_character.Kind == CharacterKind.Vrm
                                    ? _character.VrmDriver != null && _character.VrmDriver.IsBound
                                    : _character.Driver != null && _character.Expression != null);   // 로더 불변식 — 표정 경로가 무조건 읽는 참조
-
-        /// <summary>감정 카드. 설치기(UiRuntimeBootstrap)가 EmotialController.Awake보다 늦게 붙일 수 있어 지연 해석한다.</summary>
-        private ThinkBalloonView BalloonView
-        {
-            get
-            {
-                if (_balloonView != null) return _balloonView;
-                if (_panelManager == null) return null;
-                var go = _panelManager.Panels[(int)UISettingEnums.PanelsEnum.ThinkPanel];
-                _balloonView = go != null ? go.GetComponent<ThinkBalloonView>() : null;
-                if (_balloonView == null && go != null && !_balloonViewWarned)
-                {
-                    // 설치기는 FindRect로, 여기는 PanelManager.Panels로 같은 오브젝트를 찾는다 —
-                    // 둘이 어긋나면 카드 없이 조용히 옛 경로로 도는 것을 막는다.
-                    _balloonViewWarned = true;
-                    Debug.LogWarning("[EmotialController] ThinkBalloonView 없음 — 배경 카드 없이 옛 경로로 표시한다");   // loc-ignore
-                }
-                return _balloonView;
-            }
-        }
 
         private void Awake()
         {
@@ -189,50 +169,12 @@ namespace OpenMascotAI.Live2D
             return System.Enum.TryParse(partId, out HumanBodyBones b) ? b : HumanBodyBones.LastBone;
         }
 
-        /// <summary>
-        /// 불변식 하나만 지킨다: <b>감정이 loading인 동안 아무것도 안 돌고 있으면 로딩 루프를 건다.</b>
-        /// 되살리기(터치가 Force로 루프를 밀어낸 뒤 복귀)와 최초 걸기(감정 전환 순간 터치가 재생 중이라 반응이
-        /// 거절돼 루프가 아예 안 걸린 경우)를 한 규칙으로 덮는다 — 규칙 둘이 각자 절반씩 막는 것보다 안전하다.
-        /// 터치가 루프를 밀어내는 것 자체는 의도된 동작(기다리는 동안 찔러 볼 수 있어야 한다)이고, 여기서 되돌린다.
-        /// 평상시(로딩 아님) 비용은 SyncEmotionCard의 activeSelf 몇 회 + 문자열 비교 1회, 그리고 필드 문자열 비교 1회.
-        /// 폐기된 클립을 재생하지 않도록 IsReady와 Bind의 상태 초기화로 이중 방어한다.
-        /// </summary>
+        /// <summary>매 프레임: 감정 카드 동기화 + 로딩 루프 유지. 로딩 루프의 불변식·되살리기
+        /// 로직은 EmotialController.Loading.cs의 TickLoadingLoop로 옮겼다.</summary>
         private void Update()
         {
             SyncEmotionCard();   // 카드 표시는 매 프레임 원하는 상태와 실제를 맞춘다 — 값이 같으면 패널 activeSelf 확인과 문자열 비교뿐
-            if (_moodBucket != "loading") return;                    // 대기 중이 아닐 때의 전체 비용
-            if (!IsReady || _character.Kind != CharacterKind.Vrm) { _loadingLoopClip = null; _loadingReviveAt = 0f; return; }
-            if (_character.VrmDriver.IsMotionPlaying) { _loadingReviveAt = 0f; return; }
-            if (_loadingLoopClip == null && _noLoadingClips) return;  // 풀이 빈 게 확정 — 0.6초마다 헛되이 다시 뒤지지 않는다
-            if (_loadingReviveAt <= 0f) { _loadingReviveAt = Time.time + LoadingReviveDelay; return; }   // 터치 직후 딱 붙지 않게 한 박자
-            if (Time.time < _loadingReviveAt) return;
-            _loadingReviveAt = 0f;
-            var clip = _loadingLoopClip ?? PickLoadingLoop();
-            if (clip == null) return;   // PickLoadingLoop이 _noLoadingClips를 세워 다음 프레임부터 위에서 걸러진다
-            _loadingLoopClip = clip;
-            _character.VrmDriver.PlayMotion(clip, VrmMotionPriority.Normal, true, VariedSpeed());
-        }
-
-        /// <summary>로딩 루프 후보 1개. 풀이 비어 있으면 그 사실을 캐시해 이후 프레임에서 다시 고르지 않는다.</summary>
-        IVrmMotionClip PickLoadingLoop()
-        {
-            var set = _character.VrmMotions;
-            // 반응과 같은 합집합 규칙(스펙 2026-09-09 모션 체크리스트 §4-2) — 체크한 react_loading 파일 ∪ 켜진 내장 react/loading.
-            var loadingFiles = OpenMascotAI.Characters.AutoGen.Live2DAutoSet.FilterReactByMood(_character.Manifest?.reactMotions, "loading");
-            var clip = set?.PickUnion(loadingFiles, set.DefaultReactByMood, "loading", null, null,
-                                      _character.Manifest?.builtinDisabled, Rand, null, out _);
-            if (clip != null) return clip;
-            _noLoadingClips = true;
-            return null;
-        }
-
-        /// <summary>로딩 루프 해제(감정 변경·표정 해제·캐릭터 교체 공통). 걸려 있으면 멈추고 참조를 놓는다.</summary>
-        void StopLoadingLoop()
-        {
-            if (_loadingLoopClip == null) { _loadingReviveAt = 0f; return; }
-            _loadingLoopClip = null; _loadingReviveAt = 0f;
-            // 루프를 멈추지 않으면 CurrentPriority >= p로 이후 모든 감정 반응이 막힌다.
-            if (IsReady && _character.Kind == CharacterKind.Vrm) _character.VrmDriver.StopAllMotions();
+            TickLoadingLoop();
         }
 
         /// <summary>파츠별 터치: 파츠 ID(2D 드로어블 이름/3D 본 그룹) → 매니페스트 파츠 그룹 → 그룹 모션 랜덤 → 없으면 터치 전체 랜덤.</summary>
@@ -281,42 +223,6 @@ namespace OpenMascotAI.Live2D
             else if (!sensitive) PlayMotion();   // 미매핑 파츠/그룹 모션 없음 → 전신 랜덤(기존 폴백)
             // 민감인데 클립이 없음(생성 실패·체크 해제·미보충) → 절차 반응(비틀림+도리도리+얼굴+홍조). 전신 랜덤 폴백은 반응 취지에 안 맞아 쓰지 않는다
             else _character.Driver.StartTouchReaction(stage);
-        }
-
-        /// <summary>민감 반응 표정(스펙 §5): 0·1단계 창피(oma:shy), 2단계 angry 슬롯(없으면 shy).
-        /// 모션 종료(MotionEnded) 시 원래 키로 복귀 — 구독은 오버라이드 중에만 유지한다.</summary>
-        void ApplySensitiveExpression(int stage)
-        {
-            var d = _character.VrmDriver;
-            var angry = _character.Manifest != null ? _character.Manifest.ExpressionFor(EmotionSlots.Angry) : "";
-            var key = stage >= 2 && !string.IsNullOrEmpty(angry) ? angry : OpenMascotAI.Characters.Vrm.VrmSyntheticExpressions.ShyKey;
-            if (_touchExprRestore == null)   // 연타 중엔 최초의 원래 키만 기억
-            {
-                _touchExprRestore = d.CurrentEmotionKey ?? "";
-                d.MotionEnded += RestoreTouchExpression;
-            }
-            d.SetEmotionKey(key);
-        }
-
-        void RestoreTouchExpression(IVrmMotionClip _)
-        {
-            if (_touchExprRestore == null) return;
-            if (IsReady && _character.Kind == CharacterKind.Vrm)
-            {
-                _character.VrmDriver.SetEmotionKey(_touchExprRestore);
-                _character.VrmDriver.MotionEnded -= RestoreTouchExpression;
-            }
-            _touchExprRestore = null;
-        }
-
-        /// <summary>감정이 새로 확정되면 터치 표정 오버라이드는 끝난 것 — 대기 중인 복귀를 취소한다.
-        /// 취소하지 않으면 반응 모션이 끝날 때 터치 '이전'의 낡은 키가 새 감정을 덮어쓴다(2026-08-28 최종 리뷰 #1).</summary>
-        void CancelTouchExpressionOverride()
-        {
-            if (_touchExprRestore == null) return;
-            if (IsReady && _character.Kind == CharacterKind.Vrm)
-                _character.VrmDriver.MotionEnded -= RestoreTouchExpression;
-            _touchExprRestore = null;
         }
 
         /// <summary>접두사 중복 시 먼저 정의된 그룹 우선(구 CharacterProfile.FindGroup 규약 계승).</summary>
@@ -384,144 +290,5 @@ namespace OpenMascotAI.Live2D
             return loaded.Count == 0 ? null : loaded[Random.Range(0, loaded.Count)];
         }
 
-        // ── 표정 ─────────────────────────────────────────────────────────
-        public void UpdateLive2DExpression(string emotion) => UpdateLive2DExpression(emotion, updateCard: true);
-
-        /// <summary>표정 갱신. <paramref name="updateCard"/>가 false면 표정만 바꾸고 감정 카드 슬롯(_balloonSlotWanted)은
-        /// 건드리지 않는다 — 시스템 안내가 표정을 Idle로 되돌릴 때 카드가 "평상"으로 바뀌지 않게(스펙 2026-09-16 표시 소유권 §2.1).</summary>
-        public void UpdateLive2DExpression(string emotion, bool updateCard)
-        {
-            DebugLog.Verbose($"감정 결과 : {emotion}");
-            if (!IsReady) { _pendingEmotion = emotion; _pendingUpdateCard = updateCard; return; }
-
-            var slot = !string.IsNullOrEmpty(emotion) && EmotionToSlot.TryGetValue(emotion, out var s0) ? s0 : null;
-            if (_character.Kind == CharacterKind.Vrm)
-            {
-                var key = slot != null ? _character.Manifest.ExpressionFor(slot) : "";
-                // 로딩 슬롯이 비어 있으면 합성 로딩 표정 — 기존 캐릭터(재매핑 전)도 로딩 중 무표정이 되지 않게(2026-08-22).
-                if (slot == EmotionSlots.Loading && string.IsNullOrEmpty(key)) key = OpenMascotAI.Characters.Vrm.VrmSyntheticExpressions.LoadingKey;
-                _character.VrmDriver.SetEmotionKey(key);
-                CancelTouchExpressionOverride();   // 새 감정이 터치 표정 오버라이드를 대체 — 낡은 복귀 예약을 지운다
-                var mood = DefaultVrmaScan.MoodBucketOf(slot);
-                if (mood != _moodBucket)
-                {
-                    _moodBucket = mood;
-                    StopLoadingLoop();   // 로딩 루프가 걸려 있었다면 먼저 멈춘다 — 안 그러면 이후 모든 감정 반응이 막힌다
-                    // "로딩 클립 없음" 캐시는 로딩 구간마다 한 번씩만 유효하다 — 로딩에 들어설 때 풀어 준다.
-                    // 안 풀면 매핑 창에서 react_loading 파일·내장을 켜도 캐릭터를 갈아 끼우기 전까지 반영되지 않는다.
-                    if (mood == "loading") _noLoadingClips = false;
-
-                    // 전환 순간 반응(스펙 §7 + 2026-09-09 모션 체크리스트 §4-2): 매니페스트 반응 목록의 체크 파일 ∪
-                    // 켜진 내장 react/<mood>. 비면 표정만 바뀐다.
-                    var set = _character.VrmMotions;
-                    var reactFiles = OpenMascotAI.Characters.AutoGen.Live2DAutoSet.FilterReactByMood(_character.Manifest?.reactMotions, mood);
-                    var rclip = set?.PickUnion(reactFiles, set.DefaultReactByMood, mood, null, null,
-                                               _character.Manifest?.builtinDisabled, Rand, null, out _);
-                    if (rclip != null)
-                    {
-                        bool loop = mood == "loading";   // 로딩만 루프 — 대기가 몇 초든 계속 움직인다
-                        _character.VrmDriver.PlayMotion(rclip, VrmMotionPriority.Normal, loop, VariedSpeed(), VariedAmplitude());
-                        if (loop) { _loadingLoopClip = rclip; _loadingReviveAt = 0f; }
-                    }
-                }
-            }
-            else
-            {
-                int index = -1;
-                if (slot != null && _character.SlotToIndex.TryGetValue(slot, out var i)) index = i;
-                _character.Expression.CurrentExpressionIndex = index;   // -1 = 표정 없음(구 Live2DList.Idle)
-
-                // 2026-08-29: 2D도 VRM과 대칭으로 mood 전환 순간 반응 모션을 1회 재생한다. Update()의 로딩 루프는
-                // "_character.Kind != Vrm이면 즉시 리턴"하는 가드가 있어 _moodBucket="loading"이 되어도 2D에는 영향이 없다.
-                // 2026-08-29 2차: oma_react_loading이 생겨 loading 전환 제외를 없앴다 — 클립이 없는 기존 캐릭터는
-                // PickReactFile이 null을 돌려주므로 그대로 안전하다.
-                var mood = DefaultVrmaScan.MoodBucketOf(slot);
-                if (mood != _moodBucket)
-                {
-                    _moodBucket = mood;
-                    var reactFiles = _character.Manifest?.reactMotions;
-                    var pick = OpenMascotAI.Characters.AutoGen.Live2DAutoSet.PickReactFile(reactFiles, mood);
-                    if (pick != null && _character.Motions.TryGetValue(pick, out var reactClip))
-                        PlayMotion(reactClip);   // 기본값 Force·비루프
-                }
-            }
-
-            // 카드는 여기서 띄우지 않는다 — 원하는 슬롯만 적고, 표시·숨김은 SyncEmotionCard가 매 프레임 맞춘다
-            // (창 열림·설정 토글을 여기서 보면 창을 닫을 때 되돌릴 경로가 없다 — 스펙 2026-09-16 표시 소유권 §1).
-            if (updateCard && !string.IsNullOrEmpty(emotion)) _balloonSlotWanted = EmotionImageSlots.SlotFor(emotion);
-        }
-
-        /// <summary>대화 종료 — 카드를 내린다(실제 숨김은 같은 프레임의 SyncEmotionCard).</summary>
-        public void ClearEmotionCard() => _balloonSlotWanted = null;
-
-        /// <summary>
-        /// 원하는 슬롯(_balloonSlotWanted) vs 지금 떠 있는 슬롯을 EmotionCardGate로 비교해 필요한 것만 한다.
-        /// 창(설정·로그)이 열려 있거나 설정 토글이 꺼져 있으면 목표는 "없음"이다.
-        /// </summary>
-        void SyncEmotionCard()
-        {
-            if (_panelManager == null || S.Current == null) return;
-            var panels = _panelManager.Panels;
-            bool blocked = panels[(int)UISettingEnums.PanelsEnum.SettingPanel].activeSelf
-                        || panels[(int)UISettingEnums.PanelsEnum.LOGPanel].activeSelf;
-            var think = panels[(int)UISettingEnums.PanelsEnum.ThinkPanel];
-            string shown = think.activeSelf && IsThinkPanelActive() ? _lastBalloonSlot : null;   // 패널이 꺼져 있으면 View를 묻지 않는다(폴백 GetComponent 매 프레임 방지)
-            switch (EmotionCardGate.Decide(_balloonSlotWanted, shown, blocked, S.Current.character.thinkBalloon))
-            {
-                case EmotionCardAction.Show:
-                    _lastBalloonSlot = _balloonSlotWanted;
-                    var view = BalloonView;
-                    if (view != null) view.Show(_balloonSlotWanted, ResolveBalloonSprite(_balloonSlotWanted));
-                    else { think.SetActive(true); ApplyBalloonSprite(_balloonSlotWanted); }
-                    break;
-                case EmotionCardAction.Hide:
-                    ThinkBalloonView.HideOrDeactivate(think);
-                    break;
-            }
-        }
-
-        // ── 말풍선 이미지 ────────────────────────────────────────────────
-        /// <summary>현재 캐릭터의 슬롯 이미지 → 없으면 내장(LogController.EmotionSprite) — EmotionImageResolver 단일 경로.</summary>
-        Sprite ResolveBalloonSprite(string slot)
-            => _logController == null ? null : EmotionImageResolver.Resolve(_character, _logController.EmotionSprite, slot);
-
-        /// <summary>카드 안 이미지·테두리 색 교체(등장 재생 없음). View가 없으면 씬 Image에 직접 넣는 옛 경로.</summary>
-        void ApplyBalloonSprite(string slot)
-        {
-            var sprite = ResolveBalloonSprite(slot);
-            var view = BalloonView;
-            if (view != null) { view.ApplyEmotion(slot, sprite); return; }
-            if (thinkBalloonImage != null && sprite != null) thinkBalloonImage.sprite = sprite;
-        }
-
-        /// <summary>카드가 떠 있는가. View가 있으면 퇴장 페이드 중을 제외한 실제 표시 여부를 묻는다
-        /// (activeSelf는 페이드 0.12초 동안 아직 true다).</summary>
-        bool IsThinkPanelActive()
-        {
-            var view = BalloonView;
-            if (view != null) return view.IsShown;
-            return _panelManager != null && _panelManager.Panels[(int)UISettingEnums.PanelsEnum.ThinkPanel].activeSelf;
-        }
-
-        /// <summary>설정 카드에서 슬롯 이미지가 바뀜 — 그 슬롯을 표시 중이면 즉시 갈아 끼운다.</summary>
-        void OnEmotionImageChanged(string slot)
-        {
-            if (string.IsNullOrEmpty(slot) || slot != _lastBalloonSlot) return;
-            if (IsThinkPanelActive()) ApplyBalloonSprite(slot);
-        }
-
-        /// <summary>표정 해제(구 ServerClient.SetLive2DIdle의 직접 접근 대체).</summary>
-        public void ClearExpression()
-        {
-            _pendingEmotion = null;
-            _pendingUpdateCard = true;
-            // 감정 카드(_balloonSlotWanted)는 여기서 건드리지 않는다 — 카드 해제는 PanelManager.ResponseTextEnd → ClearEmotionCard의 계약
-            CancelTouchExpressionOverride();   // 표정 해제도 새 감정(없음) 확정과 같은 의미 — 낡은 복귀 예약을 지운다
-            // 표정 해제 = 감정 없음(neutral). 로딩 중에 들어오면(서버 대기 취소 등) 루프도 같이 내린다 —
-            // 안 그러면 대기가 끝났는데도 루프가 계속 돌며 이후 감정 반응을 전부 막는다.
-            _moodBucket = "neutral";
-            StopLoadingLoop();
-            if (IsReady) { if (_character.Kind == CharacterKind.Vrm) _character.VrmDriver.ClearEmotion(); else _character.Expression.CurrentExpressionIndex = -1; }
-        }
     }
 }
