@@ -1,6 +1,14 @@
+using OpenMascotAI.Characters;
+using OpenMascotAI.Layout;
+using OpenMascotAI.Live2D;
+using OpenMascotAI.Server;
+using OpenMascotAI.Windows;
 using UnityEngine;
 using UnityEngine.UI;
+using S = OpenMascotAI.Settings.SettingsService;
+using OpenMascotAI.GUI.SettingsUi;
 
+using OpenMascotAI.GUI.Log;
 using OpenMascotAI.GUI.Window;
 using OpenMascotAI.GUI.Lock;
 namespace OpenMascotAI.GUI.Bootstrap
@@ -8,6 +16,137 @@ namespace OpenMascotAI.GUI.Bootstrap
     /// <summary>UiRuntimeBootstrap의 창(설정·로그·매핑) 배선 — 크롬 닫기·위치 복원·리사이즈 그립·팝업 ✕·CanvasGroup 확보 부분(partial).</summary>
     public static partial class UiRuntimeBootstrap
     {
+        /// <summary>5) 컨텍스트 메뉴 "위치 초기화" 델리게이트 — LogController 취득 + ResetPlacementAction 배선.</summary>
+        static void InstallResetPlacementAction(GameManager gm, InstallContext ctx)
+        {
+            // ── 5) 컨텍스트 메뉴 "위치 초기화" 델리게이트 ───────────────────────
+            ctx.LogCtrl = gm.LogController != null
+                ? gm.LogController : Object.FindFirstObjectByType<LogController>();
+            if (ctx.LogCtrl != null)
+            {
+                ctx.LogCtrl.ResetPlacementAction = () =>
+                {
+                    // 스케일 먼저, 위치 나중 — ApplyFactor의 PreserveFoot가 발밑 오프셋
+                    // ×(old−new)만큼 피벗을 재이동시키므로, 역순이면 스케일≠1일 때
+                    // 중앙 복원이 어긋난다 (T14 주석 승계).
+                    ctx.ScaleCtrl.SetFromSlider(Layout.ScaleMath.FactorToSlider(1f));
+                    // SetFromSlider는 notify:false — 슬라이더/텍스트는 수동 동기화
+                    if (ctx.SideBar != null) ctx.SideBar.SyncSliderFromFactor(ctx.ScaleCtrl.Factor);
+                    ctx.Drag.ResetPlacement(); // 스케일 확정 후 중앙 복원
+                    RightClickVariable.Reset(); // Delete 경로와 동일 — 스테일 선택 해제
+                };
+            }
+            else
+            {
+                Debug.LogWarning("[UiBootstrap] LogController 미발견 — 위치 초기화 항목 주입 생략");
+            }
+        }
+
+        /// <summary>6) 창 2종(설정·로그) + 캐릭터 매핑 창 — 크롬 닫기 델리게이트 + 위치 복원 + 창 올리기 경계.</summary>
+        static void InstallWindowsAndBoundary(GameManager gm, InstallContext ctx)
+        {
+            ctx.SettingCtrl = gm.SettingController != null
+                ? gm.SettingController : Object.FindFirstObjectByType<SettingController>();
+
+            // ── 6) 창 2종 — 크롬 닫기 델리게이트 + 위치 복원 ────────────────────
+            // 컴포넌트(DraggableWindow/WindowAnimator/WindowChrome)와 크롬 구조·CloseButton
+            // 참조는 T6이 씬에 구웠다 — 여기서는 GetComponent + 비직렬화분만 배선한다.
+            // ✕ 닫기 경로:
+            // - 설정: OnSettings()는 토글식이라 부적합 — OnSettingsCancel()이 비토글
+            //   닫기(저장 안 함·음성 재개·모션) 경로. SettingsOpen 가드는 Hide 애니메이션
+            //   중 다른 경로로 이미 닫힌 경우 부작용 중복 재생 방지.
+            // - 로그: 비토글 닫기 메서드가 없고 OnLogs()가 토글 유일 경로 — LogsOpen==true
+            //   일 때만 호출해 사실상 "닫기"로만 동작시킨다.
+            ctx.SettingRt = AttachWindow(ctx.PanelManager,
+                (int)UISettingEnums.PanelsEnum.SettingPanel, "설정",   // loc-ignore — 로그용 창 이름
+                ctx.SettingCtrl == null ? (System.Action)null : () =>
+                {
+                    if (ctx.SettingCtrl.SettingsOpen) ctx.SettingCtrl.OnSettingsCancel();
+                });
+            ctx.LogRt = AttachWindow(ctx.PanelManager,
+                (int)UISettingEnums.PanelsEnum.LOGPanel, "로그",   // loc-ignore — 로그용 창 이름
+                ctx.LogCtrl == null ? (System.Action)null : () =>
+                {
+                    if (ctx.LogCtrl.LogsOpen) ctx.LogCtrl.OnLogs();
+                });
+            // 캐릭터 매핑 창 — ✕는 패널 비활성화(전용 컨트롤러 없이 창 자체가 상태를 갖지 않는다).
+            ctx.MappingRt = AttachWindow(ctx.PanelManager, (int)UISettingEnums.PanelsEnum.CharacterMappingPanel, "캐릭터 매핑",   // loc-ignore — 로그용 창 이름
+                () => PanelGo(ctx.PanelManager, (int)UISettingEnums.PanelsEnum.CharacterMappingPanel)?.SetActive(false));
+
+            // 창 올리기 상한 경계 — static 필드라 직렬화 대상이 아니다(코드 배선 필수).
+            // Dimmers는 T6에서 TotalCanvas 직계로 독립했고, LockPanel은 그보다 뒤(위)라
+            // 경계 하나로 팝업·잠금 둘 다 보호된다.
+            ctx.Dimmers = ctx.CanvasRect.Find("Dimmers");
+            if (ctx.Dimmers != null) DraggableWindow.TopBoundary = ctx.Dimmers;
+            else Debug.LogWarning("[UiBootstrap] Dimmers 미발견 — 창 올리기 경계 미설정");
+        }
+
+        /// <summary>7) 리사이즈 그립 배선 — 설정·로그·캐릭터 매핑 창.</summary>
+        static void InstallResizeGrips(InstallContext ctx)
+        {
+            // ── 7) 리사이즈 그립 ────────────────────────────────────────────────
+            WireResizeGrip(ctx.SettingRt, ctx.ClickThrough, "설정");   // loc-ignore — 로그용 창 이름
+            WireResizeGrip(ctx.LogRt, ctx.ClickThrough, "로그");   // loc-ignore — 로그용 창 이름
+            WireResizeGrip(ctx.MappingRt, ctx.ClickThrough, "캐릭터 매핑");   // loc-ignore — 로그용 창 이름
+        }
+
+        /// <summary>10) 팝업 ✕ 재배선 + 캐릭터 메시지 팝업 확인 버튼.</summary>
+        static void InstallPopupCloses(GameManager gm, InstallContext ctx)
+        {
+            // ── 10) 팝업 ✕ 재배선 ──────────────────────────────────────────────
+            ctx.LockCtrl = gm.LockController != null
+                ? gm.LockController : Object.FindFirstObjectByType<LockController>();
+            WirePopupCloses(ctx.Dimmers, ctx.LogRt, ctx.LockCtrl, ctx.ClickThrough);
+            // 캐릭터 메시지 팝업(✕는 위 WirePopupCloses가, 확인 버튼은 여기서).
+            CharacterUi.CharacterAlert.Wire(ctx.Dimmers);
+        }
+
+        /// <summary>
+        /// 로그창 배선. 씬 실측 경로:
+        /// - LogPanel/ToolBar/AllDeleteButton (Button) → LogController.AlertDisplay
+        ///   (무인자 — 확인/취소는 씬 배선 DeleteAllLogs(bool)가 처리)
+        /// - LogPanel/ChatScroll (ScrollRect) + LogPanel/ChatScroll/Viewport/Content
+        /// RebindChatView는 T6이 구운 값과 동일 참조라 실질 no-op이지만(기존 자식 이송
+        /// 분기도 chatContainer == newChatContainer라 건너뛴다), 씬 참조가 드리프트했을
+        /// 때 런타임에 바로잡는 안전망으로 유지한다.
+        /// </summary>
+        static void WireLogWindow(RectTransform logRt, LogController logCtrl)
+        {
+            if (logRt == null) return;
+            if (logCtrl == null)
+            {
+                Debug.LogError("[UiBootstrap] LogController 미발견 — 로그창 배선 생략");
+                return;
+            }
+
+            var allDeleteTr = logRt.Find("ToolBar/AllDeleteButton");
+            var allDelete = allDeleteTr != null ? allDeleteTr.GetComponent<Button>() : null;
+            if (allDelete != null) allDelete.onClick.AddListener(logCtrl.AlertDisplay);
+            else Debug.LogError("[UiBootstrap] LogPanel/ToolBar/AllDeleteButton 미발견 — "
+                                + "전체 삭제 배선 생략");
+
+            // '대화만 보기' — 시스템이 먼저 말을 건 턴(알림 감지·화면 관찰)을 숨긴다.
+            // 저장값을 먼저 넣고 리스너를 건다: SetIsOnWithoutNotify라 초기 주입이
+            // SetConversationOnly를 발화시키지 않는다(창을 열 때마다 저장이 도는 것 방지).
+            var filterTr = logRt.Find("ToolBar/ConversationOnly");
+            var filter = filterTr != null ? filterTr.GetComponent<Toggle>() : null;
+            if (filter != null)
+            {
+                filter.SetIsOnWithoutNotify(S.Current.misc.logConversationOnly);
+                filter.onValueChanged.AddListener(logCtrl.SetConversationOnly);
+            }
+            else Debug.LogWarning("[UiBootstrap] LogPanel/ToolBar/ConversationOnly 미발견 "
+                                  + "(LogToolbarBaker 재실행 필요) — '대화만 보기' 배선 생략");
+
+            var chatScroll = logRt.Find("ChatScroll");
+            var content = chatScroll != null ? chatScroll.Find("Viewport/Content") : null;
+            var scrollRect = chatScroll != null ? chatScroll.GetComponent<ScrollRect>() : null;
+            if (content != null && scrollRect != null) logCtrl.RebindChatView(content, scrollRect);
+            else Debug.LogError("[UiBootstrap] LogPanel/ChatScroll 구조 결손 — 채팅 뷰 재배선 생략 "
+                                + $"(ChatScroll={chatScroll != null}, Content={content != null}, "
+                                + $"ScrollRect={scrollRect != null})");
+        }
+
         /// <summary>
         /// 창 델리게이트 배선. 컴포넌트·크롬 구조·CloseButton 참조는 T6이 구웠으므로
         /// GetComponent로 취득만 한다(AddComponent·chrome.Build() 없음 — 구조는 씬이 출처).

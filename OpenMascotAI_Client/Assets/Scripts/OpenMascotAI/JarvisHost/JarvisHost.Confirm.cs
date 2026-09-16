@@ -1,0 +1,145 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using OpenMascotAI.Capture;
+using OpenMascotAI.Diagnostics;
+using OpenMascotAI.GUI;
+using OpenMascotAI.Jarvis;
+using OpenMascotAI.Server;
+using OpenMascotAI.Settings;
+using UnityEngine;
+using S = OpenMascotAI.Settings.SettingsService;
+using OpenMascotAI.Native;
+using OpenMascotAI.GUI.SettingsUi;
+
+using OpenMascotAI.GUI.Log;
+using OpenMascotAI.GUI.Widgets;
+using OpenMascotAI.Windows.Tray;
+using OpenMascotAI.Windows.Display;
+namespace OpenMascotAI.JarvisHost
+{
+    /// <summary>JarvisHost의 확인 패널·대기 부분(partial, 2026-09-17 T6) — 입력창/음성 답 소비, IJarvisHost 확인 요청(ConfirmAsync)·워치독·창 복구·확인 중 마이크 펌프.</summary>
+    public sealed partial class JarvisHost : MonoBehaviour, IJarvisHost
+    {
+        /// <summary>입력창/음성 텍스트가 대기 중 확인의 답이면 소비하고 true.</summary>
+        public bool TryAnswerPendingConfirm(string text)
+        {
+            if (_confirm == null || !_confirm.IsOpen) return false;
+            var s = Settings; if (s == null || !s.textConfirm) return false;
+            if (JarvisRiskPolicy.IsNegative(text)) { _confirm.Answer(false); return true; }
+            if (JarvisRiskPolicy.IsAffirmative(text)) { _confirm.Answer(true); return true; }
+            return false;
+        }
+
+        // ── IJarvisHost ──────────────────────────────────────────────────────
+        public Task<T> RunOnMainAsync<T>(Func<T> fn)
+        {
+            if (_shutdown) return Task.FromCanceled<T>(new CancellationToken(true));
+            // 이미 메인스레드면 곧바로 실행한다 — 큐에 넣으면 다음 Update까지 기다리게 되고,
+            // 메인스레드가 결과를 블로킹 대기하는 경로에선 그대로 교착이다.
+            if (Thread.CurrentThread.ManagedThreadId == _mainThreadId)
+            {
+                try { return Task.FromResult(fn()); } catch (Exception e) { return Task.FromException<T>(e); }
+            }
+            var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+            Post(() => { try { tcs.TrySetResult(fn()); } catch (Exception e) { tcs.TrySetException(e); } },
+                 () => tcs.TrySetCanceled());
+            return tcs.Task;
+        }
+
+        public Task<bool> ConfirmAsync(ConfirmRequest req, CancellationToken ct)
+        {
+            if (_shutdown) return Task.FromResult(false);
+            if (!_confirmAvailable)
+            {
+                DebugLog.Verbose("[JARVIS] 확인 패널 없음 — 위험 작업 거부");
+                return Task.FromResult(false);
+            }
+            var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            Post(() =>
+            {
+                if (_confirm == null) { tcs.TrySetResult(false); return; }
+                // mascot hide로 창이 숨겨져 있으면 확인 패널도 안 보인다 — 물어보기 전에 창을 되살린다.
+                EnsureWindowVisible();
+                GameManager.Instance?.PanelManager?.ShowTransientStatus(req.Message);     // 다음 문장이 오면 교체되는 일시 상태 (C2)
+                // 스펙 §5 — 음성으로 "응/아니"에 답할 수 있어야 한다. 단, 도구 호출 전 한마디가 아직 재생 중이면
+                // 자기 목소리가 마이크로 들어가 일반 채팅으로 전송돼 이 턴을 스스로 취소한다(C3) —
+                // 재생이 끝난 뒤에 되살린다(PumpConfirmMic).
+                _confirmMicPending = true;
+                _confirm.Show(req, yes =>
+                {
+                    _confirmMicPending = false;
+                    _confirmMicOpen = false;
+                    SuppressMicAfterConfirm();
+                    tcs.TrySetResult(yes);
+                });
+            }, () => tcs.TrySetResult(false));
+            ct.Register(() => { Post(() => _confirm?.Answer(false)); tcs.TrySetCanceled(); });
+            // 워치독 — 패널이 어떤 이유로든(코루틴 중단·오브젝트 비활성) 카운트다운을 끝내지 못해도
+            // 대기 시간 + 5초면 아니오로 닫는다. 도구 하나가 턴을 영원히 잡고 있으면 안 된다.
+            _ = ConfirmWatchdog(tcs, req, Mathf.Max(1, req.WaitSec), ct);
+            return tcs.Task;
+        }
+
+        /// <summary>
+        /// 확인 대기 감시 — 대기 시간 + 5초가 지나도 답이 없으면 패널을 닫고 아니오로 끝낸다.
+        /// 사용자가 거부한 것이 아니라 시간이 초과된 것이므로 ConfirmRequest.TimedOut을 세워
+        /// 디스패처가 denied_by_user 대신 confirm_timeout으로 보고하게 한다(패널 자체 카운트다운과 같은 결론).
+        /// 플래그는 tcs를 끝내기 전에 직접 세운다 — Post는 다음 Update라 디스패처가 먼저 읽을 수 있다.
+        /// </summary>
+        async Task ConfirmWatchdog(TaskCompletionSource<bool> tcs, ConfirmRequest req, int waitSec, CancellationToken ct)
+        {
+            try { await Task.Delay((waitSec + 5) * 1000, ct).ConfigureAwait(false); }
+            catch (Exception) { return; }   // 취소(인터럽트)는 ct.Register가 이미 처리한다
+            if (tcs.Task.IsCompleted) return;
+            if (req != null) req.TimedOut = true;
+            Post(() => _confirm?.AnswerTimeout());
+            tcs.TrySetResult(false);
+        }
+
+        /// <summary>숨김(mascot hide) 상태면 창을 다시 보이게 한다 — 보이지 않는 확인 패널에는 답할 수 없다.</summary>
+        static void EnsureWindowVisible()
+        {
+            try
+            {
+                var app = GameManager.Instance != null ? GameManager.Instance.TransparentApp : null;
+                var hwnd = app != null ? app.HWnd : IntPtr.Zero;
+                if (hwnd == IntPtr.Zero || Win32.IsWindowVisible(hwnd)) return;
+                Win32.ShowWindow(hwnd, Win32.SW_SHOW);
+                Win32.SetForegroundWindow(hwnd);
+            }
+            catch (Exception e) { DebugLog.Verbose("[JarvisHost] 확인 전 창 복구 실패: " + e.Message); }
+        }
+
+        /// <summary>confirm 대기 중 마이크 부활 — 스피커에서 한마디가 끝난 뒤 1회. 패널이 닫혔으면 취소.</summary>
+        void PumpConfirmMic()
+        {
+            if (!_confirmMicPending) return;
+            if (!HasPendingConfirm) { _confirmMicPending = false; _confirmMicOpen = false; return; }
+            var src = GameManager.Instance != null ? GameManager.Instance.AudioSource : null;
+            bool playing = src != null && src.isPlaying;
+            if (playing) { _confirmMicOpen = false; return; }   // 말하는 중 — 재생 시작 시 StreamPlaybackLoop이 이미 Suppress했다(에코 방지)
+            if (_confirmMicOpen) return;
+            // 문장 사이 공백·재생 종료마다 다시 연다 — 도구 호출 전 한마디가 여러 문장이어도 음성 "응/아니"가 계속 통한다(리뷰 2026-09-02)
+            _confirmMicOpen = true;
+            ResumeMicForConfirm();
+        }
+
+        /// <summary>확인 패널이 뜬 동안만 음성 인식을 되살린다(스펙 §5 — 음성 "응/아니"). 마이크가 꺼져 있으면 무해한 no-op.</summary>
+        static void ResumeMicForConfirm()
+        {
+            try { GameManager.Instance?.StreamingSampleMic?.ResumeListening(); }
+            catch (Exception e) { DebugLog.Verbose("[JarvisHost] 확인 중 마이크 복구 실패: " + e.Message); }
+        }
+
+        /// <summary>확인이 끝나면 턴의 나머지는 원래대로 억제 상태로 되돌린다(ResponseTextEnd(true)가 최종 해제).</summary>
+        static void SuppressMicAfterConfirm()
+        {
+            try { GameManager.Instance?.StreamingSampleMic?.SuppressListening(); }
+            catch (Exception e) { DebugLog.Verbose("[JarvisHost] 확인 후 마이크 억제 실패: " + e.Message); }
+        }
+    }
+}

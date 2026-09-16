@@ -274,5 +274,32 @@ namespace OpenMascotAI.GUI.Bootstrap
             toggle.onValueChanged.AddListener(_ => toggleManager.IsCaptureVisibleController(true));
             Debug.Log("[UiBootstrap] 스크린샷 포함 토글 배선 완료");
         }
+
+        /// <summary>
+        /// 가이드 팝업의 '설명서' 버튼을 인앱 뷰어(GuideViewer)로 배선 (4차 F5, R2).
+        /// 구 씬 배선(OnInstructionWebSite)은 T6 베이크에서 이미 제거됐지만(씬 실측:
+        /// m_PersistentCalls 빈 배열), 미래에 퍼시스턴트 리스너가 되살아나도 웹 이동이
+        /// 중복 실행되지 않도록 onClick 이벤트 인스턴스째 교체하는 기존 패턴을 유지한다.
+        /// 기존 URL 경로는 뷰어 하단 '웹 문서 열기' 보조 버튼으로 살린다.
+        /// </summary>
+        static void WireGuideButton(Transform dimmers, RectTransform canvasRect)
+        {
+            var guideTr = dimmers != null ? dimmers.Find("InstructionDimmer/Alert/Guide") : null;
+            var guideBtn = guideTr != null ? guideTr.GetComponent<Button>() : null;
+            if (guideBtn == null)
+            {
+                Debug.LogWarning("[UiBootstrap] 설명서 버튼(InstructionDimmer/Alert/Guide) 미발견 "
+                                 + "— 인앱 뷰어 배선 생략");
+                return;
+            }
+            var instructionCtrl = Object.FindFirstObjectByType<InstructionController>();
+            System.Action openWeb = instructionCtrl != null
+                ? instructionCtrl.OnInstructionWebSite : (System.Action)null;
+            // 폰트는 버튼 라벨("설명서")에서 차용 — 런타임 TMP 기본 폰트에는 한글이 없다.
+            var guideLabel = guideTr.GetComponentInChildren<TMPro.TMP_Text>(true);
+            var guideFont = guideLabel != null ? guideLabel.font : null;
+            guideBtn.onClick = new Button.ButtonClickedEvent();
+            guideBtn.onClick.AddListener(() => GuideViewer.Show(canvasRect, guideFont, openWeb));
+        }
     }
 }

@@ -1,5 +1,7 @@
 using OpenMascotAI.AudioBridge;
+using OpenMascotAI.Characters;
 using OpenMascotAI.Layout;
+using OpenMascotAI.Live2D;
 using OpenMascotAI.Server;
 using OpenMascotAI.Settings;
 using OpenMascotAI.Windows;
@@ -10,6 +12,7 @@ using OpenMascotAI.GUI.SettingsUi;
 
 using OpenMascotAI.GUI.Log;
 using OpenMascotAI.GUI.Widgets;
+using OpenMascotAI.GUI.Window;
 using OpenMascotAI.GUI.Lock;
 using OpenMascotAI.Windows.Tray;
 using OpenMascotAI.Windows.Process;
@@ -178,6 +181,44 @@ namespace OpenMascotAI.GUI.Bootstrap
                 return;
             }
             dm.Dropdowns[idx].SetValueWithoutNotify(S.Current.chat.iconFade);
+        }
+
+        /// <summary>13) 근접 기반 입력창 표시 — IconVisibilityController 배선.</summary>
+        static void InstallIconVisibility(GameManager gm, InstallContext ctx)
+        {
+            // ── 13) 근접 기반 입력창 표시 ───────────────────────────────────────
+            var iconVis = ctx.Host.AddComponent<IconVisibilityController>();
+            iconVis.BoundsProvider = ctx.Bounds;
+            iconVis.Fade = gm.FadeControllerUser != null
+                ? gm.FadeControllerUser : Object.FindFirstObjectByType<FadeControllerUser>();
+            if (ctx.Input != null)
+                iconVis.InputGroup = GetOrAddCanvasGroup(ctx.Input.gameObject);
+        }
+
+        /// <summary>14) 시스템 트레이 설치 + 작업표시줄 숨김 — 5차에서 캐릭터 곁 액션 아이콘이 삭제돼 트레이가 유일한 진입점이다.</summary>
+        static void InstallTrayIcon(GameManager gm, InstallContext ctx)
+        {
+            // ── 14) 시스템 트레이 + 작업표시줄 숨김 ─────────────────────────────
+            // (폴백 복원 경로도 함께 제거 — 아이콘 오브젝트 자체가 씬에 없다).
+            var tray = InstallTray(gm, ctx.Host, ctx.SettingCtrl, ctx.LogCtrl, ctx.LockPanelGo, ctx.Drag, out ctx.TrayActions);
+            ctx.App = gm.TransparentApp;
+            // 진입점 상실 방지 — 트레이 설치 성공 시에만 작업표시줄에서 숨긴다.
+            if (tray != null && tray.Installed && ctx.App != null) ctx.App.EnableToolWindow();
+        }
+
+        /// <summary>14-1) 캐릭터 우클릭 메뉴 (트레이 액션 공유) — 항목은 열 때마다 새로 만들어야 토글 체크 표시가 현재 상태를 따른다.</summary>
+        static void InstallCharacterContextMenu(InstallContext ctx)
+        {
+            // ── 14-1) 캐릭터 우클릭 메뉴 (트레이 액션 공유) ─────────────────────
+            var charMenuFont = FindFontIn(ctx.CanvasRect);
+            var charMenu = ctx.Host.AddComponent<CharacterContextMenuController>();
+            charMenu.HitService = ctx.Hit;
+            charMenu.ClickThrough = ctx.ClickThrough;
+            charMenu.Drag = ctx.Drag;
+            charMenu.ShowMenu = screenPos => OpenMascotAI.GUI.Widgets.ContextMenu.Show(
+                ctx.CanvasRect, screenPos,
+                ContextMenuModel.FromTray(TrayMenuModel.Build(ctx.TrayActions)),
+                charMenuFont);
         }
     }
 }
