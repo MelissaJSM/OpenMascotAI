@@ -148,6 +148,11 @@ docs/manual/
 
 ## 7. 코드 변경
 
+**구현 완료 (2026-09-16).** 계획: `docs/superpowers/plans/2026-09-16-guide-source-switch.md`.
+EditMode 1998건 중 1997 통과(실패 1건은 서드파티 기존), Win64 빌드 성공, 서버 2479 passed, i18n 44 passed.
+주소·캐시 판정은 테스트가 가능하도록 `Layout/GuideSource.cs`로 뽑았다.
+**실기 확인은 리포 공개 전환 뒤** — raw 경로가 비공개 동안 404다(§13).
+
 1. **`GuideDocument` 원격 주소 교체** — `DocUrl`을 `https://raw.githubusercontent.com/MelissaJSM/OpenMascotAI/main/docs/manual/{ko|en}/client/guide.md`로. 언어는 UI 언어 설정(`Loc`)을 따른다.
 2. **깃북 이미지 폴백 삭제** — `FillImages`의 `NeedsHtmlLookup`·`PageUrl` HTML 조회·`ExtractImageUrls`·`guide_images.txt` 캐시 제거. raw 경로에서는 문서의 상대 경로가 그대로 동작한다. `GuideMarkdown.GitbookImageRx`·`ExtractImageUrls`와 대응 테스트도 함께 정리한다.
 3. **내장 폴백 가이드 갱신** — `GuideViewer.Sections.cs`를 현재 기능 기준으로. 오프라인·첫 실행에서 보이는 문서다. 이 파일은 i18n 허용 목록 keep 대상이라 한국어 유지(영어 UI에서도 내장 폴백은 한국어 — 별도 과제로 남긴다).
@@ -211,4 +216,13 @@ docs/manual/
 | 한 리포의 두 하위 폴더를 두 스페이스가 각각 Git Sync | 2단계에서 실동작 확인. 막히면 언어별 브랜치로 대안 |
 | 클라 스크린샷 두 벌 촬영 부담 | 부담이 크면 영어판을 6단계에서 분리해 뒤로 미룰 수 있다 |
 | `git-filter-repo` 설치 | `uv`로 설치 가능. 0단계에서 확인 |
-| raw.githubusercontent 접근 | 리포가 비공개인 동안 앱 가이드는 옛 주소를 유지하고, 공개 전환 뒤 8단계 변경을 반영한 빌드를 낸다 |
+| raw.githubusercontent 접근 | **코드는 이미 새 주소를 본다.** 비공개 동안 404라 앱은 캐시 → 내장 폴백으로 내려간다(깨지지 않음). 공개 전환 뒤 아래를 확인한다 |
+
+### 공개 전환 뒤 확인 (실기)
+
+1. `curl .../docs/manual/ko/client/guide.md` 가 200
+2. 가이드 창에 새 본문이 뜬다(옛 "Project Lucia - Hiyori Edition"이 아니다)
+3. 그림이 전부 보인다 · 표가 깨지지 않는다
+4. 설정에서 English로 바꾸면 영어 가이드가 뜬다
+5. 네트워크를 끊으면 캐시본, `guide_cache_*.md`를 지우면 내장 폴백
+6. `guide-window` 스크린샷 재촬영 → `docs/manual/{ko,en}/images/client/` 교체
