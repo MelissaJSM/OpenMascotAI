@@ -7,6 +7,7 @@ import asyncio
 import logging
 import queue
 import threading
+from dataclasses import dataclass
 
 from fastapi import WebSocket
 
@@ -164,6 +165,106 @@ async def _handle_chat_body(websocket: WebSocket, data: dict, conn_key: str, tex
         cleanup_temp_images(valid_paths)
 
 
+@dataclass
+class _ChatStreamInput:
+    """producer가 읽기만 하는 스트리밍 입력 — `_handle_chat_streaming`의 인자 그대로."""
+    text: str
+    recent_logs: object
+    is_emotion: bool
+    valid_paths: list
+    use_think: bool
+    memory_block: str
+    activity_block: str
+
+
+def _produce_chat_segments(inp: _ChatStreamInput, q: queue.Queue, cancel_ev) -> None:
+    """LLM 델타를 문장으로 잘라 큐에 담는 producer — 별도 스레드에서 돈다(model_lock 보유).
+    `_handle_chat_streaming`의 producer를 그대로 옮긴 것."""
+    splitter = SentenceSplitter()
+    raw_parts = []
+    err = None
+    gen = llm_handler.generate_chat_response_stream(
+        user_input=inp.text, recent_conversation=inp.recent_logs,
+        emotion="Neutral" if inp.is_emotion else "", image_paths=inp.valid_paths,
+        use_think=inp.use_think, memory_block=inp.memory_block, cancel=cancel_ev,
+        activity_block=inp.activity_block)
+    try:
+        for piece in gen:
+            raw_parts.append(piece)
+            for s in splitter.feed(piece):
+                q.put(("sent", s))
+            if cancel_ev.is_set():
+                break
+        tail = splitter.flush()
+        if tail:
+            q.put(("sent", tail))
+    except Exception as e:
+        err = e
+    finally:
+        try:
+            gen.close()     # model_lock 해제 보장 (제너레이터 미소진 케이스)
+        except Exception as close_err:
+            logger.warning(f"⚠️ [STREAM] 제너레이터 close 실패: {close_err}")
+        # done 센티널은 어떤 경우에도 반드시 들어가야 한다 — 소비자 영구 블록 방지
+        q.put(("done", (err, "".join(raw_parts))))
+
+
+@dataclass
+class _ChatStreamResult:
+    """소비 루프가 끝난 뒤 마무리 단계로 넘기는 값 — `_finish_chat_stream`은 이것 하나만 받는다."""
+    websocket: WebSocket
+    data: dict
+    text: str
+    turn_id: object
+    req_id: str
+    cancel_ev: object
+    stream_err: object
+    raw_text: str
+    emitter: object
+
+
+async def _finish_chat_stream(result: _ChatStreamResult) -> None:
+    """소비 루프 뒤 — 최종 텍스트 로그 한 줄, 전문 감정 재분석, chat_end 전송, 대화 로그·기억 추출."""
+    was_cancelled = result.cancel_ev.is_set()
+
+    if was_cancelled or result.stream_err is not None:
+        full_text = " ".join(result.emitter.emitted)       # 클라가 실제로 받은 데까지만 (스펙 §7)
+    else:
+        full_text = (llm_handler._strip_reasoning_tags(result.raw_text or "")
+                     or " ".join(result.emitter.emitted))
+    cs._log_llm_reply(full_text, cancelled=was_cancelled)
+
+    if result.stream_err is not None and not result.emitter.emitted:
+        raise result.stream_err              # 한 문장도 못 나감 — 기존 경로처럼 ws_error
+
+    final_emo = result.emitter.emo or "neutral"
+    if full_text:
+        try:
+            final_emo = await asyncio.to_thread(analyze_emotion, full_text)
+        except Exception as e:
+            logger.warning(f"⚠️ [STREAM] 전문 감정 재분석 실패 — 첫 문장 감정 유지: {e}")
+
+    try:
+        await result.websocket.send_json({
+            "op": "chat_end", "turn_id": result.turn_id, "source": "chat", "llm_response": full_text,
+            "emotion": final_emo, "segments": result.emitter.seq,
+            "error": "cancelled" if was_cancelled else
+                     ("" if result.stream_err is None else str(result.stream_err)),
+            "req_id": result.req_id,
+        })
+    except Exception:
+        pass
+
+    if full_text:
+        # 중단된 턴은 표식 줄을 붙여 로그 창에서 "왜 짧게 끝났는지"가 보이게 한다
+        # (2026-09-01 제보: 부분 로그가 잘림 버그로 보임). 프롬프트 히스토리에서는
+        # memory.strip_tool_summary가 걷어낸다 — [도구] 줄과 동일 취급.
+        logged_text = f"{full_text}\n{CANCELLED_LOG_MARKER}" if was_cancelled else full_text
+        await record_log(result.text, logged_text, final_emo,
+                         user_time=result.data.get("user_time"), ws=result.websocket)
+        cs._start_memory_worker()
+
+
 async def _handle_chat_streaming(websocket: WebSocket, data: dict, text: str, conn_key: str,
                                  use_think: bool, is_emotion: bool, valid_paths: list,
                                  recent_logs, memory_block: str, turn=None, req_id: str = "",
@@ -178,36 +279,10 @@ async def _handle_chat_streaming(websocket: WebSocket, data: dict, text: str, co
     turn_id, cancel_ev = turn if turn is not None else stream_sessions.begin(conn_key)
     q: queue.Queue = queue.Queue()
 
-    def producer():
-        splitter = SentenceSplitter()
-        raw_parts = []
-        err = None
-        gen = llm_handler.generate_chat_response_stream(
-            user_input=text, recent_conversation=recent_logs,
-            emotion="Neutral" if is_emotion else "", image_paths=valid_paths,
-            use_think=use_think, memory_block=memory_block, cancel=cancel_ev,
-            activity_block=activity_block)
-        try:
-            for piece in gen:
-                raw_parts.append(piece)
-                for s in splitter.feed(piece):
-                    q.put(("sent", s))
-                if cancel_ev.is_set():
-                    break
-            tail = splitter.flush()
-            if tail:
-                q.put(("sent", tail))
-        except Exception as e:
-            err = e
-        finally:
-            try:
-                gen.close()     # model_lock 해제 보장 (제너레이터 미소진 케이스)
-            except Exception as close_err:
-                logger.warning(f"⚠️ [STREAM] 제너레이터 close 실패: {close_err}")
-            # done 센티널은 어떤 경우에도 반드시 들어가야 한다 — 소비자 영구 블록 방지
-            q.put(("done", (err, "".join(raw_parts))))
-
-    threading.Thread(target=producer, daemon=True).start()
+    inp = _ChatStreamInput(text=text, recent_logs=recent_logs, is_emotion=is_emotion,
+                           valid_paths=valid_paths, use_think=use_think,
+                           memory_block=memory_block, activity_block=activity_block)
+    threading.Thread(target=_produce_chat_segments, args=(inp, q, cancel_ev), daemon=True).start()
 
     emitter = SegmentEmitter(websocket, turn_id, cancel_ev, req_id)
     stream_err = None
@@ -233,41 +308,8 @@ async def _handle_chat_streaming(websocket: WebSocket, data: dict, text: str, co
         # (cancel로 이미 pop된 경우와 그 사이 begin된 새 턴은 end가 건드리지 않는다).
         stream_sessions.end(conn_key, turn_id)
 
-    was_cancelled = cancel_ev.is_set()
-
-    if was_cancelled or stream_err is not None:
-        full_text = " ".join(emitter.emitted)       # 클라가 실제로 받은 데까지만 (스펙 §7)
-    else:
-        full_text = llm_handler._strip_reasoning_tags(raw_text or "") or " ".join(emitter.emitted)
-    cs._log_llm_reply(full_text, cancelled=was_cancelled)
-
-    if stream_err is not None and not emitter.emitted:
-        raise stream_err                     # 한 문장도 못 나감 — 기존 경로처럼 ws_error
-
-    final_emo = emitter.emo or "neutral"
-    if full_text:
-        try:
-            final_emo = await asyncio.to_thread(analyze_emotion, full_text)
-        except Exception as e:
-            logger.warning(f"⚠️ [STREAM] 전문 감정 재분석 실패 — 첫 문장 감정 유지: {e}")
-
-    try:
-        await websocket.send_json({
-            "op": "chat_end", "turn_id": turn_id, "source": "chat", "llm_response": full_text,
-            "emotion": final_emo, "segments": emitter.seq,
-            "error": "cancelled" if was_cancelled else
-                     ("" if stream_err is None else str(stream_err)),
-            "req_id": req_id,
-        })
-    except Exception:
-        pass
-
-    if full_text:
-        # 중단된 턴은 표식 줄을 붙여 로그 창에서 "왜 짧게 끝났는지"가 보이게 한다
-        # (2026-09-01 제보: 부분 로그가 잘림 버그로 보임). 프롬프트 히스토리에서는
-        # memory.strip_tool_summary가 걷어낸다 — [도구] 줄과 동일 취급.
-        logged_text = f"{full_text}\n{CANCELLED_LOG_MARKER}" if was_cancelled else full_text
-        await record_log(text, logged_text, final_emo, user_time=data.get("user_time"), ws=websocket)
-        cs._start_memory_worker()
+    await _finish_chat_stream(_ChatStreamResult(
+        websocket=websocket, data=data, text=text, turn_id=turn_id, req_id=req_id,
+        cancel_ev=cancel_ev, stream_err=stream_err, raw_text=raw_text, emitter=emitter))
 
 

@@ -11,6 +11,7 @@ import logging
 import os
 import queue
 import threading
+from dataclasses import dataclass, field
 from types import SimpleNamespace
 
 from fastapi import WebSocket
@@ -243,6 +244,105 @@ async def _request_tool_result(websocket: WebSocket, conn_key: str, call, risk: 
     return result if isinstance(result, dict) else {"ok": False, "error": "invalid tool_result"}
 
 
+@dataclass
+class _BatchCtx:
+    """`_dispatch_tool_batch` 한 번의 호출이 배치 전체에 걸쳐 읽기만 하는 입력 — 호출자 인자를
+    그대로 담아 `_dispatch_one_call`에 3개 인자(index·call·ctx/state)로 넘기기 위한 그릇."""
+    websocket: WebSocket
+    conn_key: str
+    jarvis: dict
+    say: object
+    tool_timeout: float
+    confirm_wait: float
+    budget: int
+    turn_cache: dict
+    cancel_ev: object = None
+    say_emit: object = None
+    server_only: bool = False
+
+
+@dataclass
+class _BatchState:
+    """배치를 도는 동안 누적·갱신되는 값. tool_msgs는 이 배치만의 것이고, executed·
+    extra_image_paths는 호출자가 준 리스트를 그대로 참조해 그 자리에서 덧붙인다(기존 계약)."""
+    tool_msgs: list = field(default_factory=list)
+    executed: list = field(default_factory=list)
+    extra_image_paths: list = field(default_factory=list)
+    say_pending: bool = True    # 실행 전 한마디는 이번 배치의 **첫 클라 요청**에만 붙인다
+    captured: int = 0
+
+
+async def _dispatch_one_call(index: int, call, ctx: _BatchCtx, state: _BatchState) -> None:
+    """배치 안의 툴콜 1건 — 단락(취소·예산·검증 실패)/서버 실행/클라 왕복 세 갈래를 처리해
+    `state.tool_msgs`·`state.executed`·`state.extra_image_paths`·`state.say_pending`·
+    `state.captured`를 그 자리에서 갱신한다. `_dispatch_tool_batch`의 for 루프 몸통을
+    그대로 옮긴 것 — 분기·주석·순서는 손대지 않았다."""
+    if ctx.cancel_ev is not None and ctx.cancel_ev.is_set():
+        # 취소/선점 후 잔여 호출 — 클라 왕복 없이 단락 (tool_call_id 1:1 규칙은 유지)
+        state.executed.append((call.name, call.args, False, "cancelled"))
+        state.tool_msgs.append(_tool_message(call.id, {"ok": False, "error": "cancelled"}))
+        return
+
+    if ctx.server_only and call.name not in jarvis_tools.SERVER_TOOLS:
+        err = _TOOL_NOT_AVAILABLE       # web_only 턴이 지어낸 클라 도구 — 왕복 자체를 막는다
+    elif index >= ctx.budget:
+        err = _BUDGET_ERROR
+    else:
+        err = call.error or jarvis_tools.validate_args(call.name, call.args)
+    if err:
+        # 예산 초과·없는 도구·모르는 도구·잘못된 인자는 클라 왕복 없이 바로 모델에게 되돌린다.
+        state.executed.append((call.name, call.args, False, err))
+        state.tool_msgs.append(_tool_message(call.id, {"ok": False, "error": err}))
+        return
+
+    if call.name in jarvis_tools.SERVER_TOOLS:
+        # 서버 실행 — tool_request가 없으니 한마디는 세그먼트로 직접 내보낸다(스트리밍만).
+        # 실제로 방출한 경우에만 say를 소비한다 — 레거시(say_emit=None)는 현행 유지라
+        # 모델이 준 한마디가 뒤따르는 클라 도구로 그대로 넘어간다(스펙 §3-1).
+        if state.say_pending and ctx.say is None and ctx.say_emit is not None:
+            state.say_pending = False
+            if not await ctx.say_emit(jarvis_tools.default_say(call.name, call.id)):
+                # 취소·소켓 사망 — 실행하지 않고 단락(tool_call_id 1:1 규칙은 유지)
+                state.executed.append((call.name, call.args, False, "cancelled"))
+                state.tool_msgs.append(_tool_message(call.id, {"ok": False, "error": "cancelled"}))
+                return
+        result = await _run_server_tool(ctx.websocket, call, ctx.jarvis, ctx.tool_timeout,
+                                        ctx.turn_cache, cancel_ev=ctx.cancel_ev)
+    else:
+        risk = jarvis_tools.risk_for(call.name, call.args, ctx.jarvis)
+        # 모델이 tool_calls와 함께 평문을 안 낸 경우(재학습 Qwen LoRA 실측 0/26,
+        # 스펙 부록 D)만 카테고리별 기본 문구로 채운다 — 모델이 준 한마디는 덮지 않는다.
+        # say가 명시적 빈 문자열("")이면 자비스 스트리밍에서 한마디가 이미 음성으로
+        # 나갔다는 뜻 — default_say로 채우지 않고 그대로 비워 보낸다(게이트 스펙 §2).
+        # None(레거시 무-콘텐츠)일 때만 default_say로 채운다.
+        req_say = (ctx.say if ctx.say is not None else jarvis_tools.default_say(call.name, call.id)) \
+            if state.say_pending else None
+        result = await _request_tool_result(ctx.websocket, ctx.conn_key, call, risk, req_say,
+                                            ctx.tool_timeout, ctx.confirm_wait)
+        state.say_pending = False   # 실행 전 한마디("메모장 켤게요")는 이번 배치의 첫 요청에만
+
+    ok = bool(result.get("ok"))
+    error = result.get("error")
+    arg_s = jarvis_tools.format_args(call.args)
+    logger.info(f"[JARVIS] {call.name}({arg_s}) → ok={ok} err={error}")
+    state.executed.append((call.name, call.args, ok, error))
+
+    if call.name == "capture_screen" and ok:
+        # 결과는 텍스트가 아니라 이미지다 — 파일을 다음 턴 입력으로 붙인다.
+        path = _captured_image_path(result)
+        if path:
+            state.extra_image_paths.append(path)
+            state.captured += 1
+            state.tool_msgs.append(_tool_message(call.id, {"ok": True,
+                                                     "output": "captured; image attached below"}))
+        else:
+            state.tool_msgs.append(_tool_message(call.id, {"ok": False,
+                                                     "error": "captured image not found"}))
+        return
+
+    state.tool_msgs.append(_tool_message(call.id, _tool_result_payload(result, call.name, call.args)))
+
+
 async def _dispatch_tool_batch(websocket: WebSocket, conn_key: str, calls: list, jarvis: dict,
                                say, tool_timeout: float, confirm_wait: float, budget: int,
                                executed: list, extra_image_paths: list,
@@ -267,79 +367,16 @@ async def _dispatch_tool_batch(websocket: WebSocket, conn_key: str, calls: list,
     - cancel_ev(자비스 스트리밍 전용, 레거시는 안 넘김)가 세팅돼 있으면 남은 호출을
       클라 왕복 없이 cancelled로 단락한다 — tool_call_id 1:1 규칙은 유지한다.
     """
-    tool_msgs = []
-    captured = 0
-    say_pending = True          # 실행 전 한마디는 이번 배치의 **첫 클라 요청**에만 붙인다
+    ctx = _BatchCtx(websocket, conn_key, jarvis, say, tool_timeout, confirm_wait, budget,
+                    turn_cache, cancel_ev=cancel_ev, say_emit=say_emit, server_only=server_only)
+    state = _BatchState(executed=executed, extra_image_paths=extra_image_paths)
 
     for index, call in enumerate(calls):
-        if cancel_ev is not None and cancel_ev.is_set():
-            # 취소/선점 후 잔여 호출 — 클라 왕복 없이 단락 (tool_call_id 1:1 규칙은 유지)
-            executed.append((call.name, call.args, False, "cancelled"))
-            tool_msgs.append(_tool_message(call.id, {"ok": False, "error": "cancelled"}))
-            continue
+        await _dispatch_one_call(index, call, ctx, state)
 
-        if server_only and call.name not in jarvis_tools.SERVER_TOOLS:
-            err = _TOOL_NOT_AVAILABLE       # web_only 턴이 지어낸 클라 도구 — 왕복 자체를 막는다
-        elif index >= budget:
-            err = _BUDGET_ERROR
-        else:
-            err = call.error or jarvis_tools.validate_args(call.name, call.args)
-        if err:
-            # 예산 초과·없는 도구·모르는 도구·잘못된 인자는 클라 왕복 없이 바로 모델에게 되돌린다.
-            executed.append((call.name, call.args, False, err))
-            tool_msgs.append(_tool_message(call.id, {"ok": False, "error": err}))
-            continue
-
-        if call.name in jarvis_tools.SERVER_TOOLS:
-            # 서버 실행 — tool_request가 없으니 한마디는 세그먼트로 직접 내보낸다(스트리밍만).
-            # 실제로 방출한 경우에만 say를 소비한다 — 레거시(say_emit=None)는 현행 유지라
-            # 모델이 준 한마디가 뒤따르는 클라 도구로 그대로 넘어간다(스펙 §3-1).
-            if say_pending and say is None and say_emit is not None:
-                say_pending = False
-                if not await say_emit(jarvis_tools.default_say(call.name, call.id)):
-                    # 취소·소켓 사망 — 실행하지 않고 단락(tool_call_id 1:1 규칙은 유지)
-                    executed.append((call.name, call.args, False, "cancelled"))
-                    tool_msgs.append(_tool_message(call.id, {"ok": False, "error": "cancelled"}))
-                    continue
-            result = await _run_server_tool(websocket, call, jarvis, tool_timeout, turn_cache,
-                                            cancel_ev=cancel_ev)
-        else:
-            risk = jarvis_tools.risk_for(call.name, call.args, jarvis)
-            # 모델이 tool_calls와 함께 평문을 안 낸 경우(재학습 Qwen LoRA 실측 0/26,
-            # 스펙 부록 D)만 카테고리별 기본 문구로 채운다 — 모델이 준 한마디는 덮지 않는다.
-            # say가 명시적 빈 문자열("")이면 자비스 스트리밍에서 한마디가 이미 음성으로
-            # 나갔다는 뜻 — default_say로 채우지 않고 그대로 비워 보낸다(게이트 스펙 §2).
-            # None(레거시 무-콘텐츠)일 때만 default_say로 채운다.
-            req_say = (say if say is not None else jarvis_tools.default_say(call.name, call.id)) \
-                if say_pending else None
-            result = await _request_tool_result(websocket, conn_key, call, risk, req_say,
-                                                tool_timeout, confirm_wait)
-            say_pending = False   # 실행 전 한마디("메모장 켤게요")는 이번 배치의 첫 요청에만
-
-        ok = bool(result.get("ok"))
-        error = result.get("error")
-        arg_s = jarvis_tools.format_args(call.args)
-        logger.info(f"[JARVIS] {call.name}({arg_s}) → ok={ok} err={error}")
-        executed.append((call.name, call.args, ok, error))
-
-        if call.name == "capture_screen" and ok:
-            # 결과는 텍스트가 아니라 이미지다 — 파일을 다음 턴 입력으로 붙인다.
-            path = _captured_image_path(result)
-            if path:
-                extra_image_paths.append(path)
-                captured += 1
-                tool_msgs.append(_tool_message(call.id, {"ok": True,
-                                                         "output": "captured; image attached below"}))
-            else:
-                tool_msgs.append(_tool_message(call.id, {"ok": False,
-                                                         "error": "captured image not found"}))
-            continue
-
-        tool_msgs.append(_tool_message(call.id, _tool_result_payload(result, call.name, call.args)))
-
-    if captured:
-        tool_msgs.append({"role": "user", "content": cs._capture_followup(captured)})
-    return tool_msgs
+    if state.captured:
+        state.tool_msgs.append({"role": "user", "content": cs._capture_followup(state.captured)})
+    return state.tool_msgs
 
 
 async def _prepare_tool_context(websocket: WebSocket, text: str,
@@ -543,6 +580,133 @@ async def _consume_jarvis_stream(messages, tools, use_think, image_paths, tools_
         await emitter.emit(val)
 
 
+@dataclass
+class _StreamTurnState:
+    """`_run_jarvis_chat_streaming`의 준비 → 도구 루프 → 마무리 세 단계가 함께 쓰는 턴 상태.
+    단계 함수는 이 객체 하나(+use_think 등 필요한 값 최대 1개)만 받는다."""
+    websocket: WebSocket
+    data: dict
+    conn_key: str
+    text: str
+    jarvis: dict
+    req_id: str
+    ctx: object
+    turn_id: object
+    cancel_ev: object
+    emitter: object
+    extra_image_paths: list = field(default_factory=list)
+    executed: list = field(default_factory=list)
+    stream_err: object = None
+    preempted: bool = False
+    final_emitted: bool = False       # 루프를 끝낸 '마지막' LLM 호출이 문장을 하나라도 냈는가
+
+
+async def _stream_tool_loop(state: _StreamTurnState, use_think: bool) -> None:
+    """도구 왕복 while 루프 — LLM 스트리밍 소비 → 도구콜 파싱 → 배치 실행을 반복한다.
+    `_run_jarvis_chat_streaming`의 try/finally를 그대로 옮긴 것 — 여기서 재발생(raise)한
+    예외는 호출자의 `await`를 그대로 빠져나가 마무리 단계를 건너뛴다(원본과 동일한 흐름)."""
+    ctx, emitter, cancel_ev = state.ctx, state.emitter, state.cancel_ev
+
+    try:
+        try:
+            calls_used = 0
+            while True:
+                use_tools = ctx.tools if calls_used < ctx.max_calls else []
+                # web_only는 매 호출에 입력 이미지를 유지한다(검색 뒤 마무리 답변도 사진을 본다).
+                keep_images = calls_used == 0 or ctx.web_only
+                image_paths = (ctx.valid_paths if keep_images else []) + state.extra_image_paths
+                seq_before = emitter.seq
+                measured = await _guard_context(ctx, use_tools, use_think, image_paths)
+                msg, turn_err = await _consume_jarvis_stream(
+                    ctx.messages, use_tools, use_think, image_paths or None,
+                    ctx.tools_tokens if use_tools else 0, ctx.use_lora, cancel_ev, emitter,
+                    measured)
+                cleanup_temp_images(state.extra_image_paths)
+                state.extra_image_paths = []
+                if cancel_ev.is_set():
+                    break
+                if turn_err is not None:
+                    state.stream_err = turn_err
+                    break
+                calls = jarvis_tools.parse_tool_calls(msg) if use_tools else []
+                if not calls:
+                    # 도구 없이 끝난 호출 = 마무리 호출(예산 소진으로 tools를 뺀 호출도 포함).
+                    # 서버가 대신 낸 TOOL_SAY는 세지 않는다 — 이 호출이 낸 세그먼트만 본다.
+                    state.final_emitted = emitter.seq > seq_before
+                    break
+                # 한마디가 이미 음성으로 나간 배치는 say를 명시적으로 비운다(빈 문자열 —
+                # None과 구분해 _dispatch_tool_batch의 default_say 보충을 막는다. 게이트 스펙 §2).
+                say = "" if emitter.seq > seq_before else ((msg.get("content") or "").strip()[:60] or None)
+                ctx.messages.append(_assistant_tool_calls_message(msg, calls))
+                ctx.messages.extend(await _dispatch_tool_batch(
+                    state.websocket, state.conn_key, calls, state.jarvis, say,
+                    ctx.tool_timeout, ctx.confirm_wait, ctx.max_calls - calls_used,
+                    state.executed, state.extra_image_paths, ctx.turn_cache, cancel_ev=cancel_ev,
+                    say_emit=emitter.emit, server_only=ctx.web_only))
+                calls_used += len(calls)
+                if cancel_ev.is_set():
+                    break       # 도구 배치 중 취소/선점 — 다음 LLM 호출(model_lock)을 태우지 않는다
+        except ToolTurnPreempted:
+            logger.info(f"[JARVIS] 진행 중이던 자비스 스트리밍 턴이 새 chat으로 선점됨 (conn={state.conn_key})")
+            state.preempted = True
+            cancel_ev.set()
+        except BaseException:
+            cancel_ev.set()     # 오류·태스크 취소 — 프로듀서와 LLM 스트림도 같이 세운다
+            raise
+    finally:
+        stream_sessions.end(state.conn_key, state.turn_id)
+        cleanup_temp_images(ctx.valid_paths)
+        cleanup_temp_images(state.extra_image_paths)
+
+
+async def _stream_finalize(state: _StreamTurnState) -> None:
+    """도구 루프가 끝난 뒤 — 무발화 폴백, 무방출 종결, 전문 감정 재분석, chat_end 전송, 로그."""
+    ctx, emitter = state.ctx, state.emitter
+    was_cancelled = state.cancel_ev.is_set()
+
+    if not was_cancelled and state.stream_err is None and not state.final_emitted and state.executed:
+        # 도구는 돌았는데 마지막 LLM 호출이 아무 문장도 내지 않았다 — 서버 한마디만 들려주고
+        # 침묵하는 대신 최소한의 보고를 덧붙인다 (기존 폴백, 최종 리뷰 I-1)
+        await emitter.emit(_EMPTY_FINAL_FALLBACK_WEB if ctx.web_only else _EMPTY_FINAL_FALLBACK)
+
+    if not emitter.emitted:
+        if state.stream_err is not None:
+            raise state.stream_err           # 무방출 오류 — 기존 경로처럼 ws_error (호출자 except)
+        # 무방출 종결(선점 포함) — 기존 superseded 계약 (클라 대기 회계 1건)
+        await send_chat_superseded(state.websocket, state.req_id,
+                                   error="superseded" if state.preempted else
+                                         ("cancelled" if was_cancelled else ""))
+        return
+
+    full_text = " ".join(emitter.emitted)
+    cs._log_llm_reply(full_text, cancelled=was_cancelled)
+    final_emo = emitter.emo or "neutral"
+    try:
+        final_emo = await asyncio.to_thread(analyze_emotion, full_text)
+    except Exception as e:
+        logger.warning(f"⚠️ [JARVIS-STREAM] 전문 감정 재분석 실패 — 첫 문장 감정 유지: {e}")
+
+    try:
+        await state.websocket.send_json({
+            "op": "chat_end", "turn_id": state.turn_id, "source": "chat", "llm_response": full_text,
+            "emotion": final_emo, "segments": emitter.seq,
+            "error": "cancelled" if was_cancelled else
+                     ("" if state.stream_err is None else str(state.stream_err)),
+            "req_id": state.req_id,
+        })
+    except Exception:
+        pass
+
+    # 선점된 턴은 로그를 남기지 않는다(기존 계약 — 새 chat이 이어서 기록된다).
+    if not state.preempted:
+        summary_line = jarvis_tools.summarize_calls(state.executed)
+        logged_text = f"{full_text}\n{summary_line}" if summary_line else full_text
+        if was_cancelled:
+            logged_text = f"{logged_text}\n{CANCELLED_LOG_MARKER}"   # 일반 경로와 동일한 중단 표식
+        await record_log(state.text, logged_text, final_emo,
+                         user_time=state.data.get("user_time"), ws=state.websocket)
+
+
 async def _run_jarvis_chat_streaming(websocket: WebSocket, data: dict, conn_key: str,
                                      text: str, is_emotion: bool, img_ids: list,
                                      use_think: bool, jarvis: dict, *, web_only: bool = False,
@@ -569,101 +733,9 @@ async def _run_jarvis_chat_streaming(websocket: WebSocket, data: dict, conn_key:
         await send_chat_superseded(websocket, req_id)
         return
     emitter = SegmentEmitter(websocket, turn_id, cancel_ev, req_id)
-    extra_image_paths = []
-    executed = []
-    stream_err = None
-    preempted = False
-    final_emitted = False       # 루프를 끝낸 '마지막' LLM 호출이 문장을 하나라도 냈는가
+    state = _StreamTurnState(websocket=websocket, data=data, conn_key=conn_key, text=text,
+                             jarvis=jarvis, req_id=req_id, ctx=ctx, turn_id=turn_id,
+                             cancel_ev=cancel_ev, emitter=emitter)
 
-    try:
-        try:
-            calls_used = 0
-            while True:
-                use_tools = ctx.tools if calls_used < ctx.max_calls else []
-                # web_only는 매 호출에 입력 이미지를 유지한다(검색 뒤 마무리 답변도 사진을 본다).
-                keep_images = calls_used == 0 or ctx.web_only
-                image_paths = (ctx.valid_paths if keep_images else []) + extra_image_paths
-                seq_before = emitter.seq
-                measured = await _guard_context(ctx, use_tools, use_think, image_paths)
-                msg, turn_err = await _consume_jarvis_stream(
-                    ctx.messages, use_tools, use_think, image_paths or None,
-                    ctx.tools_tokens if use_tools else 0, ctx.use_lora, cancel_ev, emitter,
-                    measured)
-                cleanup_temp_images(extra_image_paths)
-                extra_image_paths = []
-                if cancel_ev.is_set():
-                    break
-                if turn_err is not None:
-                    stream_err = turn_err
-                    break
-                calls = jarvis_tools.parse_tool_calls(msg) if use_tools else []
-                if not calls:
-                    # 도구 없이 끝난 호출 = 마무리 호출(예산 소진으로 tools를 뺀 호출도 포함).
-                    # 서버가 대신 낸 TOOL_SAY는 세지 않는다 — 이 호출이 낸 세그먼트만 본다.
-                    final_emitted = emitter.seq > seq_before
-                    break
-                # 한마디가 이미 음성으로 나간 배치는 say를 명시적으로 비운다(빈 문자열 —
-                # None과 구분해 _dispatch_tool_batch의 default_say 보충을 막는다. 게이트 스펙 §2).
-                say = "" if emitter.seq > seq_before else ((msg.get("content") or "").strip()[:60] or None)
-                ctx.messages.append(_assistant_tool_calls_message(msg, calls))
-                ctx.messages.extend(await _dispatch_tool_batch(
-                    websocket, conn_key, calls, jarvis, say,
-                    ctx.tool_timeout, ctx.confirm_wait, ctx.max_calls - calls_used,
-                    executed, extra_image_paths, ctx.turn_cache, cancel_ev=cancel_ev,
-                    say_emit=emitter.emit, server_only=ctx.web_only))
-                calls_used += len(calls)
-                if cancel_ev.is_set():
-                    break       # 도구 배치 중 취소/선점 — 다음 LLM 호출(model_lock)을 태우지 않는다
-        except ToolTurnPreempted:
-            logger.info(f"[JARVIS] 진행 중이던 자비스 스트리밍 턴이 새 chat으로 선점됨 (conn={conn_key})")
-            preempted = True
-            cancel_ev.set()
-        except BaseException:
-            cancel_ev.set()     # 오류·태스크 취소 — 프로듀서와 LLM 스트림도 같이 세운다
-            raise
-    finally:
-        stream_sessions.end(conn_key, turn_id)
-        cleanup_temp_images(ctx.valid_paths)
-        cleanup_temp_images(extra_image_paths)
-
-    was_cancelled = cancel_ev.is_set()
-
-    if not was_cancelled and stream_err is None and not final_emitted and executed:
-        # 도구는 돌았는데 마지막 LLM 호출이 아무 문장도 내지 않았다 — 서버 한마디만 들려주고
-        # 침묵하는 대신 최소한의 보고를 덧붙인다 (기존 폴백, 최종 리뷰 I-1)
-        await emitter.emit(_EMPTY_FINAL_FALLBACK_WEB if ctx.web_only else _EMPTY_FINAL_FALLBACK)
-
-    if not emitter.emitted:
-        if stream_err is not None:
-            raise stream_err                 # 무방출 오류 — 기존 경로처럼 ws_error (호출자 except)
-        # 무방출 종결(선점 포함) — 기존 superseded 계약 (클라 대기 회계 1건)
-        await send_chat_superseded(websocket, req_id,
-                                   error="superseded" if preempted else ("cancelled" if was_cancelled else ""))
-        return
-
-    full_text = " ".join(emitter.emitted)
-    cs._log_llm_reply(full_text, cancelled=was_cancelled)
-    final_emo = emitter.emo or "neutral"
-    try:
-        final_emo = await asyncio.to_thread(analyze_emotion, full_text)
-    except Exception as e:
-        logger.warning(f"⚠️ [JARVIS-STREAM] 전문 감정 재분석 실패 — 첫 문장 감정 유지: {e}")
-
-    try:
-        await websocket.send_json({
-            "op": "chat_end", "turn_id": turn_id, "source": "chat", "llm_response": full_text,
-            "emotion": final_emo, "segments": emitter.seq,
-            "error": "cancelled" if was_cancelled else
-                     ("" if stream_err is None else str(stream_err)),
-            "req_id": req_id,
-        })
-    except Exception:
-        pass
-
-    # 선점된 턴은 로그를 남기지 않는다(기존 계약 — 새 chat이 이어서 기록된다).
-    if not preempted:
-        summary_line = jarvis_tools.summarize_calls(executed)
-        logged_text = f"{full_text}\n{summary_line}" if summary_line else full_text
-        if was_cancelled:
-            logged_text = f"{logged_text}\n{CANCELLED_LOG_MARKER}"   # 일반 경로와 동일한 중단 표식
-        await record_log(text, logged_text, final_emo, user_time=data.get("user_time"), ws=websocket)
+    await _stream_tool_loop(state, use_think)
+    await _stream_finalize(state)
