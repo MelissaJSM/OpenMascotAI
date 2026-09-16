@@ -5,3 +5,4 @@
 ## 시작하기
 
 * [서버 설치](getting-started/install-server.md)
+* [클라이언트 설치](getting-started/install-client.md)
