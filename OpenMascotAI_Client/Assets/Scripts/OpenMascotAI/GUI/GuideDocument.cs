@@ -28,33 +28,18 @@ namespace OpenMascotAI.GUI
     {
         // ── 문서 출처 ────────────────────────────────────────────────────────────
         //
-        // 문서를 옮길 때는 **아래 DocUrl 한 줄만** 바꾸면 된다.
+        // 주소와 캐시 파일 이름은 Layout/GuideSource가 정한다(EditMode 테스트 대상).
+        // 여기서는 탭을 열 때 현재 언어를 한 번 잡아 두고 그 결과를 쓰기만 한다.
         //
-        // 지금(깃북): 본문은 나오지만 **이미지는 나오지 않는다**. 깃북은 이미지를 서명이 붙은
-        // 임시 주소로만 내주는데, 그 주소는 페이지를 스크립트로 그릴 때 생겨서 서버가 주는
-        // HTML에는 없다(실측 — 대개 이미지 주소가 0개인 껍데기가 돌아오고, 브라우저를
-        // 흉내 내도 마찬가지였다).
-        //
-        // 옮긴 뒤(GitHub raw 등): 이미지까지 그대로 나온다. 파일을 있는 그대로 주는 주소라
-        // 위와 같은 문제가 없다. 문서와 이미지를 같은 저장소에 두고 본문에서
-        // "![설명](images/main.png)"처럼 상대 경로로 쓰면, 문서 주소를 기준으로 알아서
-        // 절대 주소가 된다(ResolveUrl). SampleDocUrl이 그 형태의 예시다.
-        //
-        // 어느 주소든 받지 못하면 마지막 캐시 → 내장 요약문 순으로 대신 보여준다.
+        // 저장소 raw 경로를 쓰므로 본문의 "![설명](../images/x.png)" 같은 상대 경로가
+        // 문서 주소를 기준으로 그대로 절대화된다(GuideMarkdown.ResolveUrl).
+        // 받지 못하면 마지막 캐시 → 내장 요약문(GuideViewer.Sections) 순으로 대신 보여준다.
 
-        /// <summary>옮길 곳 예시 — 저장소·경로만 실제 것으로 바꾸면 그대로 쓸 수 있다.</summary>
-        public const string SampleDocUrl =
-            "https://raw.githubusercontent.com/MelissaJSM/OpenMascotAI-Docs/main/docs/guide.md";
+        /// <summary>탭을 열 때 잡은 UI 언어 — 로드 도중 바뀌어도 한 번의 로드는 일관되게 간다.</summary>
+        string _language;
 
-        /// <summary>깃북 페이지 주소 — 이미지 주소를 찾아볼 때만 쓴다(깃북일 때 한정).</summary>
-        public const string PageUrl =
-            "https://melissa-industry.gitbook.io/projectlucia_client/project-lucia-hiyori-edition";
+        string DocUrl => GuideSource.DocUrlFor(_language);
 
-        /// <summary>본문을 받아올 주소. ★ 문서를 옮기면 이 줄을 SampleDocUrl 형태로 교체한다.</summary>
-        public const string DocUrl = PageUrl + ".md";
-
-        const string CacheFile = "guide_cache.md";
-        const string ImageCacheFile = "guide_images.txt";
         const float ImageMaxHeight = 260f;   // 카드 안에서 이미지가 너무 커지지 않게
         const float TableCellGap = 16f;      // 표 열 사이 간격
         const int TimeoutSeconds = 10;
@@ -88,6 +73,7 @@ namespace OpenMascotAI.GUI
         {
             if (_started || _complete || _content == null) return;
             if (!gameObject.activeInHierarchy) return;   // 아직 탭이 꺼져 있음 — OnEnable을 기다린다
+            _language = OpenMascotAI.Localization.Loc.Language;
             _started = true;
             StartCoroutine(Run());
         }
@@ -255,58 +241,10 @@ namespace OpenMascotAI.GUI
         /// 깃북만 예외라서, 문서에 "/files/&lt;id&gt;" 같은 내부 참조가 적혀 있을 때만
         /// 페이지 HTML을 뒤져 실제 주소를 찾는 우회로로 넘어간다.
         /// </summary>
+        /// <summary>문서에 적힌 주소로 이미지를 차례대로 받는다.</summary>
         IEnumerator FillImages(List<RectTransform> holders, List<string> srcUrls)
         {
-            if (!NeedsHtmlLookup(srcUrls))
-            {
-                Debug.Log($"[Guide] 문서에 적힌 주소로 이미지 {srcUrls.Count}개를 받는다");
-                for (int i = 0; i < holders.Count; i++) yield return FillImage(holders[i], srcUrls[i]);
-                yield break;
-            }
-
-            var urls = LoadImageCache();
-            if (urls.Count < holders.Count)
-            {
-                // 페이지 HTML에서 이미지 주소를 뽑아 본다. 다만 깃북이 서버 렌더 결과를
-                // 항상 주지는 않는다 — 실측상 대개 이미지 주소가 없는 껍데기(137KB)가 오고,
-                // 한 번은 전체 렌더(1.1MB)가 왔다. UA를 바꿔도(브라우저·크롤러) 결과는 같다.
-                // 그래서 실패를 정상 경로로 취급하고, 못 얻으면 이미지 없이 본문만 보여준다.
-                using (var req = UnityWebRequest.Get(PageUrl))
-                {
-                    req.timeout = TimeoutSeconds;
-                    yield return req.SendWebRequest();
-                    if (req.result == UnityWebRequest.Result.Success)
-                    {
-                        var found = GuideMarkdown.ExtractImageUrls(req.downloadHandler.text);
-                        if (found.Count > 0) { urls = found; SaveImageCache(urls); }
-                        Debug.Log($"[Guide] 이미지 주소 {found.Count}개 " +
-                                  (found.Count > 0 ? "수신 — 캐시 갱신" : "— 깃북이 서버 렌더를 주지 않음(본문만 표시)"));
-                    }
-                    else Debug.LogWarning($"[Guide] 이미지 주소 요청 실패({req.error})");
-                }
-            }
-            if (urls.Count > 0 && urls.Count != holders.Count)
-                Debug.LogWarning($"[Guide] 이미지 개수 불일치 — 자리 {holders.Count} / 주소 {urls.Count}");
-
-            for (int i = 0; i < holders.Count; i++)
-            {
-                if (i >= urls.Count) { Drop(holders[i]); continue; }
-                yield return FillImage(holders[i], urls[i]);
-            }
-        }
-
-        /// <summary>
-        /// 깃북식 내부 참조("…/files/&lt;id&gt;")가 하나라도 있으면 HTML 우회로가 필요하다.
-        /// 그 주소로 요청하면 이미지가 아니라 HTML 페이지가 돌아온다(실측).
-        /// </summary>
-        static bool NeedsHtmlLookup(List<string> srcUrls)
-        {
-            foreach (var u in srcUrls)
-            {
-                if (string.IsNullOrWhiteSpace(u)) return true;
-                if (u.IndexOf("/files/", System.StringComparison.OrdinalIgnoreCase) >= 0) return true;
-            }
-            return false;
+            for (int i = 0; i < holders.Count; i++) yield return FillImage(holders[i], srcUrls[i]);
         }
 
         static void Drop(RectTransform holder)
@@ -377,41 +315,19 @@ namespace OpenMascotAI.GUI
         }
 
         // ── 캐시 ────────────────────────────────────────────────────────────────
-        static string CachePath => Path.Combine(Application.persistentDataPath, CacheFile);
+        // 언어별로 파일을 나눈다 — 언어를 바꿨는데 옛 언어의 캐시가 보이면 안 된다.
+        string CachePath => Path.Combine(Application.persistentDataPath, GuideSource.CacheFileFor(_language));
 
-        static void SaveCache(string md)
+        void SaveCache(string md)
         {
             try { File.WriteAllText(CachePath, md); }
             catch (System.Exception e) { Debug.LogWarning("[Guide] 캐시 저장 실패: " + e.Message); }
         }
 
-        static string LoadCache()
+        string LoadCache()
         {
             try { return File.Exists(CachePath) ? File.ReadAllText(CachePath) : null; }
             catch (System.Exception e) { Debug.LogWarning("[Guide] 캐시 읽기 실패: " + e.Message); return null; }
-        }
-
-        static string ImageCachePath => Path.Combine(Application.persistentDataPath, ImageCacheFile);
-
-        static void SaveImageCache(List<string> urls)
-        {
-            try { File.WriteAllLines(ImageCachePath, urls); }
-            catch (System.Exception e) { Debug.LogWarning("[Guide] 이미지 캐시 저장 실패: " + e.Message); }
-        }
-
-        static List<string> LoadImageCache()
-        {
-            try
-            {
-                return File.Exists(ImageCachePath)
-                    ? new List<string>(File.ReadAllLines(ImageCachePath))
-                    : new List<string>();
-            }
-            catch (System.Exception e)
-            {
-                Debug.LogWarning("[Guide] 이미지 캐시 읽기 실패: " + e.Message);
-                return new List<string>();
-            }
         }
     }
 }
