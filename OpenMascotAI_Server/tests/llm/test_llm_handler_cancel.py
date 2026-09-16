@@ -13,6 +13,8 @@ import time
 import pytest
 
 import Core.llm.handler as llm_handler
+import Core.llm.client as llm_client
+import Core.llm.payload as llm_payload
 
 
 class _CancelAfter:
@@ -68,7 +70,7 @@ class _FakeResp:
 
 
 def test_cancellable_call_assembles_like_non_streaming(monkeypatch):
-    monkeypatch.setattr(llm_handler, "_stream_llm_sse_deltas", _deltas(
+    monkeypatch.setattr(llm_client, "_stream_llm_sse_deltas", _deltas(
         {"content": "안녕"}, {"content": "하세요"},
         {"tool_calls": [{"index": 0, "id": "t1", "function": {"name": "web_search", "arguments": '{"q":'}}]},
         {"tool_calls": [{"index": 0, "function": {"arguments": '"x"}'}}]},
@@ -91,7 +93,7 @@ def test_cancel_mid_stream_raises_and_closes_generator(monkeypatch):
         finally:
             closed.append(True)       # with requests.post(...) 블록 종료 = 응답 close
 
-    monkeypatch.setattr(llm_handler, "_stream_llm_sse_deltas", fake)
+    monkeypatch.setattr(llm_client, "_stream_llm_sse_deltas", fake)
     with pytest.raises(llm_handler.LLMCancelled):
         llm_handler._call_llama_server_cancellable({}, _CancelAfter(1))
     assert closed == [True]
@@ -99,10 +101,10 @@ def test_cancel_mid_stream_raises_and_closes_generator(monkeypatch):
 
 def test_execute_request_routes_by_cancel(monkeypatch):
     seen = []
-    monkeypatch.setattr(llm_handler, "_prepare_llm_payload", lambda *a, **k: {"stream": False})
-    monkeypatch.setattr(llm_handler, "_call_llama_server",
+    monkeypatch.setattr(llm_payload, "_prepare_llm_payload", lambda *a, **k: {"stream": False})
+    monkeypatch.setattr(llm_client, "_call_llama_server",
                         lambda p: seen.append("plain") or {"choices": [{"message": {"content": "a"}}]})
-    monkeypatch.setattr(llm_handler, "_call_llama_server_cancellable",
+    monkeypatch.setattr(llm_client, "_call_llama_server_cancellable",
                         lambda p, c: seen.append("cancellable") or {"choices": [{"message": {"content": "b"}}]})
     msgs = [{"role": "user", "content": "x"}]
     assert llm_handler._execute_llm_request(msgs) == "a"
@@ -112,9 +114,9 @@ def test_execute_request_routes_by_cancel(monkeypatch):
 
 def test_execute_request_preset_cancel_skips_request(monkeypatch):
     """락을 기다리는 동안 취소됐다면 요청을 보내지 않는다."""
-    monkeypatch.setattr(llm_handler, "_prepare_llm_payload", lambda *a, **k: {})
+    monkeypatch.setattr(llm_payload, "_prepare_llm_payload", lambda *a, **k: {})
     called = []
-    monkeypatch.setattr(llm_handler, "_call_llama_server_cancellable", lambda p, c: called.append(1))
+    monkeypatch.setattr(llm_client, "_call_llama_server_cancellable", lambda p, c: called.append(1))
     ev = threading.Event()
     ev.set()
     with pytest.raises(llm_handler.LLMCancelled):
@@ -130,7 +132,7 @@ def test_memory_request_passes_cancel(monkeypatch):
         seen["cancel"] = cancel
         return {"choices": [{"message": {"content": " {} "}}]}
 
-    monkeypatch.setattr(llm_handler, "_call_llama_server_cancellable", fake_call)
+    monkeypatch.setattr(llm_client, "_call_llama_server_cancellable", fake_call)
     ev = threading.Event()
     out = llm_handler.run_memory_request([{"role": "user", "content": "x"}], cancel=ev)
     assert out == "{}"
@@ -204,7 +206,7 @@ def test_cancel_after_last_delta_returns_result(monkeypatch):
         if meta is not None:
             meta["finished_normally"] = True
 
-    monkeypatch.setattr(llm_handler, "_stream_llm_sse_deltas", fake)
+    monkeypatch.setattr(llm_client, "_stream_llm_sse_deltas", fake)
     # is_set() 1번째 호출(델타 처리 전)은 False, 2번째(루프 종료 후 점검)부터 True
     res = llm_handler._call_llama_server_cancellable({}, _CancelAfter(1))
     assert res["choices"][0]["message"]["content"] == "ok"
@@ -216,7 +218,7 @@ def test_tool_calls_only_response_has_empty_content(monkeypatch):
         if meta is not None:
             meta["finished_normally"] = True
 
-    monkeypatch.setattr(llm_handler, "_stream_llm_sse_deltas", fake)
+    monkeypatch.setattr(llm_client, "_stream_llm_sse_deltas", fake)
     res = llm_handler._call_llama_server_cancellable({}, threading.Event())
     msg = res["choices"][0]["message"]
     assert msg["content"] == ""
@@ -224,7 +226,7 @@ def test_tool_calls_only_response_has_empty_content(monkeypatch):
 
 
 def test_llm_cancelled_propagates_and_releases_lock(monkeypatch):
-    monkeypatch.setattr(llm_handler, "_prepare_llm_payload", lambda *a, **k: {})
+    monkeypatch.setattr(llm_payload, "_prepare_llm_payload", lambda *a, **k: {})
     ev = threading.Event()
     ev.set()
     with pytest.raises(llm_handler.LLMCancelled):

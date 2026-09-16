@@ -18,6 +18,7 @@ from fastapi import WebSocket
 import Core.llm.context_guard as context_guard
 import Core.ai.jarvis_tools as jarvis_tools
 import Core.llm.handler as llm_handler
+import Core.llm.payload as llm_payload
 import Core.llm.prompts as llm_prompts
 import Core.ai.memory as memory
 import Core.llm.web_tools as web_tools
@@ -121,7 +122,7 @@ async def _handle_chat_body(websocket: WebSocket, data: dict, conn_key: str, tex
     db = DatabaseManager()
     try:
         recent_logs, memory_block = await asyncio.to_thread(
-            memory.fetch_chat_context, db, llm_handler.GLOBAL_TOKENIZER, _context_tokens()
+            memory.fetch_chat_context, db, llm_payload.GLOBAL_TOKENIZER, _context_tokens()
         )
     except Exception as e:
         # 컨텍스트 조회 실패도 종결 프레임 1건으로 끝낸다 — 클라 대기 회계(req_id)가 TTL까지 막히지 않게
@@ -721,7 +722,7 @@ async def _prepare_tool_context(websocket: WebSocket, text: str,
         use_lora = bool(jarvis.get("use_lora", False))
         tools = jarvis_tools.build_tools(jarvis)
         builder = llm_prompts.build_jarvis_chat_messages
-    tools_tokens = jarvis_tools.estimate_tools_tokens(tools, llm_handler.GLOBAL_TOKENIZER)
+    tools_tokens = jarvis_tools.estimate_tools_tokens(tools, llm_payload.GLOBAL_TOKENIZER)
 
     await websocket.send_json({"op": "status", "stage": "fetch_context"})
     db = DatabaseManager()
@@ -729,7 +730,7 @@ async def _prepare_tool_context(websocket: WebSocket, text: str,
         # DB 트리밍 예산은 모드와 무관하게 CONTEXT 기준. tools 정의가 먹는 몫은 뷰 예약으로만 넘겨
         # 프롬프트 뷰에서 더 잘라낸다 — 자비스 턴이 DB 경계를 옮기던 부수 효과 제거(스펙 2026-09-07 §2-8).
         recent_logs, memory_block = await asyncio.to_thread(
-            memory.fetch_chat_context, db, llm_handler.GLOBAL_TOKENIZER, _context_tokens(),
+            memory.fetch_chat_context, db, llm_payload.GLOBAL_TOKENIZER, _context_tokens(),
             view_reserve_tokens=tools_tokens,
         )
     finally:
@@ -768,7 +769,7 @@ async def _guard_context(ctx, use_tools, use_think, image_paths):
         functools.partial(
             context_guard.fit_messages_to_context, ctx.messages, ctx.history_pairs,
             tools=use_tools or None, use_think=use_think, context_tokens=_context_tokens(),
-            n_images=len(image_paths or []), tokenizer=llm_handler.GLOBAL_TOKENIZER))
+            n_images=len(image_paths or []), tokenizer=llm_payload.GLOBAL_TOKENIZER))
     return measured
 
 

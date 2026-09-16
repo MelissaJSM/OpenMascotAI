@@ -5,6 +5,8 @@ import threading
 import pytest
 
 import Core.llm.handler as llm_handler
+import Core.llm.client as llm_client
+import Core.llm.payload as llm_payload
 import Core.ai.memory as memory
 import Core.runtime.secrets as secrets
 import Core.runtime.server_config as server_config
@@ -18,7 +20,7 @@ def _restore(monkeypatch):
     monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나")
     monkeypatch.setattr(server_config.LLM, "LLM_USER_NAME", "멜리사")
     monkeypatch.setattr(server_config.LLM, "LLM_CHARACTER_NAME", "루시아")
-    monkeypatch.setattr(llm_handler, "_lora_off_override", [{"id": 0, "scale": 0.0}])
+    monkeypatch.setattr(llm_payload, "_lora_off_override", [{"id": 0, "scale": 0.0}])
     llm_handler.reset_grammar_support()
     yield
     server_config._apply(snap)
@@ -33,7 +35,7 @@ def _capture(monkeypatch):
         seen["req"] = payload
         return {"choices": [{"message": {"content": "{}"}}]}
 
-    monkeypatch.setattr(llm_handler, "_call_llama_server", fake_call)
+    monkeypatch.setattr(llm_client, "_call_llama_server", fake_call)
     return seen
 
 
@@ -116,7 +118,7 @@ def test_local_chat_stream_payload_golden(monkeypatch):
         seen["req"] = payload
         yield {"content": "안녕"}
 
-    monkeypatch.setattr(llm_handler, "_stream_llm_sse_deltas", fake_stream)
+    monkeypatch.setattr(llm_client, "_stream_llm_sse_deltas", fake_stream)
     out = list(llm_handler.generate_chat_response_stream("안녕", [], "중립"))
     assert out == ["안녕"]
     p = seen["req"]
@@ -161,7 +163,7 @@ def _patch_post(monkeypatch, responses):
 
 def _patch_sleep(monkeypatch):
     slept = []
-    monkeypatch.setattr(llm_handler.time, "sleep", lambda d: slept.append(d))
+    monkeypatch.setattr(llm_client.time, "sleep", lambda d: slept.append(d))
     return slept
 
 
@@ -250,7 +252,7 @@ def test_api_mode_chat_payload_has_no_local_fields(monkeypatch):
 
 def test_api_mode_observe_uses_response_format_and_no_lora_http(monkeypatch):
     _api_mode(monkeypatch)
-    monkeypatch.setattr(llm_handler, "_lora_off_override", None)
+    monkeypatch.setattr(llm_payload, "_lora_off_override", None)
     def no_http(*a, **k): raise AssertionError("/lora-adapters 호출 금지")
     monkeypatch.setattr(llm_handler.requests, "get", no_http)
     seen = _capture(monkeypatch)
@@ -276,7 +278,7 @@ def test_api_mode_unauthorized_raises_without_retry(monkeypatch):
         def close(self): calls.append("closed")
 
     monkeypatch.setattr(llm_handler.requests, "post", lambda url, **kw: R())
-    monkeypatch.setattr(llm_handler.time, "sleep", lambda s: None)
+    monkeypatch.setattr(llm_client.time, "sleep", lambda s: None)
     with pytest.raises(base.LLMUnauthorized):
         llm_handler._call_llama_server({"messages": []})
     assert calls == ["closed"]
@@ -294,7 +296,7 @@ def test_api_mode_429_then_ok(monkeypatch):
 
     monkeypatch.setattr(llm_handler.requests, "post", lambda url, **kw: R(seq.pop(0)))
     slept = []
-    monkeypatch.setattr(llm_handler.time, "sleep", lambda s: slept.append(s))
+    monkeypatch.setattr(llm_client.time, "sleep", lambda s: slept.append(s))
     assert llm_handler._call_llama_server({"messages": []})["choices"][0]["message"]["content"] == "ok"
     assert slept == [1.0]
 

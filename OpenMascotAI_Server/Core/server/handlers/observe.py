@@ -23,7 +23,7 @@ from typing import Optional
 
 from fastapi import WebSocket
 
-import Core.llm.handler as llm_handler
+import Core.llm.payload as llm_payload
 import Core.ai.memory as memory
 import Core.runtime.server_config as server_config
 from Core.llm import usage_ledger
@@ -99,7 +99,7 @@ def _fetch_speak_memory_block() -> str:
     DatabaseManager 메서드는 호출마다 연결을 열고 닫으므로 따로 닫지 않는다. 조회 실패는 경고 뒤 "" —
     기억 때문에 발화가 막히면 안 된다."""
     try:
-        return memory.fetch_background_memory_block(DatabaseManager(), llm_handler.GLOBAL_TOKENIZER)
+        return memory.fetch_background_memory_block(DatabaseManager(), llm_payload.GLOBAL_TOKENIZER)
     except Exception as e:
         logger.warning(f"⚠️ Observe 기억 블록 조회 실패(기억 없이 진행): {e}")
         return ""

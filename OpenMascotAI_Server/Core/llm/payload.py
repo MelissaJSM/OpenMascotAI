@@ -1,0 +1,392 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# Core/llm/payload.py — LLM 요청 payload 조립·이미지 첨부·LoRA 해제·토크나이저·워밍업
+# ──────────────────────────────────────────────────────────────────────────────
+import os
+import time
+import base64
+import json
+import re
+import requests
+from typing import List, Optional
+from enum import IntEnum
+
+import Core.runtime.server_config as server_config
+from Core.llm import client
+
+# 일반 응답/기억 추출 요청 공통 stop 토큰. 모델 스페셜 토큰이 그대로 새어나오는 것을 막는다.
+LLM_STOP_TOKENS = ["<end_of_turn>", "<eos>", "<|endoftext|>", "user:", "<turn|>", "<|turn>", "<|/think|>", "<|tool_response>"]
+
+# 자비스(tools 포함) 턴 전용 stop — "user:"는 도구 인자(파일 내용 등)에 흔히 등장해 생성을 끊을 수
+# 있으므로 제외한다. 나머지(모델 스페셜 토큰)는 유지. 스펙 §10 충돌 #4.
+JARVIS_STOP_TOKENS = [t for t in LLM_STOP_TOKENS if t != "user:"]
+
+# 자비스 턴은 기본적으로 페르소나 LoRA를 요청 단위로 내린다(scale 0). 실측(스펙 부록 A):
+# LoRA 8.0을 얹은 채로는 도구 의도 20발화 중 **0건**만 호출하고 "실행했어요"라고 거짓
+# 보고까지 했는데, 같은 프롬프트·같은 페르소나에서 LoRA만 빼면 20/20 정확히 호출한다.
+# llama-server는 요청 payload의 "lora": [{"id": n, "scale": 0.0}]로 어댑터별 스케일을
+# 그 요청에만 덮어쓸 수 있어(b10509 실측 확인), 서버를 순정모드로 재기동하지 않고도
+# 자비스 턴에서만 페르소나를 내릴 수 있다. 일반 채팅·기억 추출 요청은 손대지 않으므로
+# 페르소나는 그대로 유지된다.
+# 켜고 끄는 것은 클라 자비스 설정 `use_lora`(기본 False = LoRA 해제)다 — 도구 호출을 섞어
+# 재학습한 LoRA가 오면 True로 올려 페르소나를 유지한 채 도구를 쓸 수 있다.
+# 관찰(OBSERVE) 호출도 같은 메커니즘으로 페르소나 LoRA를 요청 단위로 끈다 — 단, 자비스 턴과
+# 달리 use_lora 설정과 무관하게 항상 끈다(_execute_llm_request의 lora_off=True 인자, 스펙
+# 2026-09-08 부록 A: LoRA 8이 저해상도 화면에서 없는 내용을 창작해낸다).
+
+# GET /lora-adapters 결과 캐시(프로세스 수명). llama-server는 supervisor가 메인 서버와
+# 함께 기동/재기동하므로 프로세스 수명 캐시로 충분하다 — 테스트용 리셋은 아래 함수.
+_lora_off_override = None
+
+# llama-server KV 슬롯 고정 (요청 payload의 id_slot). 슬롯을 지정하지 않으면 서버가
+# "앞부분이 가장 비슷한 슬롯"을 고르는데, 관찰 프롬프트는 채팅과 페르소나를 공유해
+# 채팅 슬롯을 재사용하며 히스토리 KV를 덮어썼다 (실측 2026-08-21: 채팅 +2.3~3.0s,
+# 관찰 +2.2~2.7s). 채팅은 슬롯 0 단독, 나머지는 슬롯 1 공유 — 슬롯별 독립 KV
+# (--no-kv-unified, server_args)라야 보존된다. 상한은 server_args.LLM_N_SLOTS(-np).
+SLOT_CHAT = 0      # 채팅 단독 — 프롬프트가 가장 길어 캐시 가치 최대
+SLOT_OBSERVE = 1   # 화면 관찰(이미지 포함)
+SLOT_MEMORY = 1    # 사실 기억 추출(백그라운드, 턴당 1회) — 관찰과 공유
+SLOT_MISC = 1      # 알림(드물고 짧음) — 관찰과 공유
+
+
+class InputTypeValue(IntEnum):
+    CHAT = 0
+    OBSERVE = 4
+    NOTIFICATION = 5  # 🔔 알림 반응 모드 (웹 검색/RAG 강제 스킵용) 추가!
+    OBSERVE_SPEAK = 6  # 관찰 발화 — 새 구간이 열렸을 때 페르소나로 한마디(스펙 2026-09-08 §6)
+    OBSERVE_LOOKUP = 7  # 관찰 lookup 요약(스펙 2026-09-08 observe-lookup §3-2)
+
+
+GLOBAL_TOKENIZER = None
+
+
+def _auto_tokenizer_cls():
+    """transformers.AutoTokenizer를 지연 import한다.
+
+    transformers는 requirements.txt에 없다(2026-09-11 정리) — torch 없는 본 구성에서는
+    GGUF 내장 토크나이저 로드가 항상 실패해 GLOBAL_TOKENIZER가 None(휴리스틱 폴백)으로
+    남았으므로, 대형 의존성만 끌고 오는 셈이었다. 개발 환경에 별도로 설치돼 있으면
+    (devtools/dataset·tests/manual_context_budget_check.py 용) 예전처럼 시도한다.
+    """
+    from transformers import AutoTokenizer
+    return AutoTokenizer
+
+
+def init_tokenizer():
+    global GLOBAL_TOKENIZER
+    if GLOBAL_TOKENIZER is None:
+        try:
+            AutoTokenizer = _auto_tokenizer_cls()
+        except ImportError:
+            print("ℹ️ transformers 미설치 — 토크나이저 없이 휴리스틱 토큰 추정으로 동작합니다.")
+            return
+        try:
+            # llama.cpp(llama-server) 백엔드에서는 LOCATION_MODEL이 (구 exllama 시절의 HF 모델
+            # 디렉토리가 아니라) 단일 .gguf 파일명이므로, 폴더 경로와 gguf_file(파일명)을
+            # 분리해서 넘겨야 transformers가 GGUF에 내장된 토크나이저를 찾아낼 수 있다.
+            # 단, transformers의 GGUF 변환기가 지원하지 않는 아키텍처(예: gemma4)이거나
+            # torch 미설치 환경(GGUF 메타 로딩이 torch를 요구)에서는 로드가 실패하며,
+            # 이 경우 GLOBAL_TOKENIZER는 None으로 남고 _execute_llm_request의
+            # "토크나이저 미탐지 폴백" 분기가 이를 처리한다 (현 운영 모델도 이 경로).
+            model_dir = server_config.LLM.LOCATION
+            model_file = server_config.LLM.LOCATION_MODEL
+            GLOBAL_TOKENIZER = AutoTokenizer.from_pretrained(model_dir, gguf_file=model_file, fix_mistral_regex=True)
+            print(f"✅ Tokenizer 로드 완료: {os.path.join(model_dir, model_file)}")
+        except Exception as e:
+            print(f"⚠️ Tokenizer 로드 실패: {e}")
+
+
+def reset_lora_override_cache() -> None:
+    """캐시된 LoRA 어댑터 목록을 지운다 — llama-server 재기동·테스트용."""
+    global _lora_off_override
+    _lora_off_override = None
+
+
+def _configured_lora_ids() -> list:
+    """llama-server 조회가 실패했을 때의 폴백 — 기동 설정으로 어댑터 수를 추정한다.
+    build_server_args는 LoRA를 최대 1개(--lora-scaled)만 붙이므로 id는 0 하나뿐이다.
+    LORA_PATH가 비었으면 순정(어댑터 없음)."""
+    return [0] if str(getattr(server_config.LLM, "LORA_PATH", "") or "").strip() else []
+
+
+def _lora_off_adapters() -> list:
+    """자비스 턴·관찰 호출이 payload에 넣을 lora 값 — 로드된 어댑터를 전부 scale 0으로 내린다.
+    어댑터가 하나도 없으면(순정모드 등) 빈 리스트를 돌려주고 호출자는 키를 넣지 않는다."""
+    global _lora_off_override
+    if _lora_off_override is not None:
+        return _lora_off_override
+    try:
+        url = client.LLAMA_SERVER_URL.rstrip("/") + "/lora-adapters"
+        resp = requests.get(url, headers=client._llm_auth_headers(), timeout=5)
+        resp.raise_for_status()
+        ids = [a["id"] for a in resp.json() if isinstance(a, dict) and "id" in a]
+    except Exception as e:
+        ids = _configured_lora_ids()
+        print(f"⚠️ LoRA 어댑터 목록 조회 실패 — 기동 설정으로 폴백합니다(ids={ids}): {e}")
+    _lora_off_override = [{"id": int(i), "scale": 0.0} for i in ids]
+    if _lora_off_override:
+        print(f"🧩 LoRA 해제 대상 어댑터(자비스 턴·관찰 호출): {[o['id'] for o in _lora_off_override]}")
+    return _lora_off_override
+
+
+_REASONING_BLOCK_PATTERN = re.compile(r"<\|channel>thought.*?<channel\|>", re.DOTALL)
+
+_STANDALONE_TAGS = [
+    "<|channel|>", "<|think|>", "</|think|>", "<bos>", "<eos>",
+    "<end_of_turn>", "<turn|>", "<|turn>"
+]
+
+
+def _strip_reasoning_tags(text: str) -> str:
+    """think 모드에서 모델이 생성한 <|channel>thought ... <channel|> 사고 블록 전체를
+    (구분자뿐 아니라 그 안의 사고 내용까지) 제거하고, 남은 특수 토큰 잔여물도 정리한다."""
+    cleaned = _REASONING_BLOCK_PATTERN.sub("", text)
+    for tag in _STANDALONE_TAGS:
+        cleaned = cleaned.replace(tag, "")
+    return cleaned.strip()
+
+
+class _ThinkFilter:
+    """think 모드 사고 블록 보류 필터 — 닫힘 마커(<channel|>)까지 조각을 붙잡고,
+    닫히면 블록만 제거한 잔여를 돌려준다(바깥 공백 보존 — 조각 이어붙기 안전).
+    feed()는 방출 가능 문자열 또는 None, flush()는 스트림 종료 시 잔여(또는 None)."""
+
+    def __init__(self, enabled: bool):
+        self._thinking = bool(enabled)
+        self._held = ""
+
+    def feed(self, piece: str):
+        if not self._thinking:
+            return piece
+        self._held += piece
+        if "<channel|>" in self._held:
+            remainder = _REASONING_BLOCK_PATTERN.sub("", self._held)
+            for tag in _STANDALONE_TAGS:
+                remainder = remainder.replace(tag, "")
+            self._thinking = False
+            self._held = ""
+            return remainder or None
+        return None
+
+    def flush(self):
+        if self._thinking and self._held:
+            return _strip_reasoning_tags(self._held) or None
+        return None
+
+
+def _jpeg_image_part(data: bytes) -> dict:
+    """JPEG 바이트를 OpenAI content part(base64 data URI)로 변환한다 — 실제 첨부·워밍업 공용."""
+    b64 = base64.b64encode(data).decode("utf-8")
+    return {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}}
+
+
+def _encode_image_part(path: str) -> dict:
+    """이미지 파일을 OpenAI content part(base64 data URI)로 변환한다."""
+    with open(path, "rb") as f:
+        return _jpeg_image_part(f.read())
+
+
+def _message_text(m: dict) -> str:
+    """토큰 추정용 텍스트. content가 None(tool_calls 메시지)·list(이미지 parts)·str 모두 처리하고,
+    assistant의 tool_calls 인자 문자열도 포함한다 — 자비스 루프의 role:tool 메시지에서 " ".join이 깨지던 문제(스펙 §10 충돌 #3)."""
+    content = m.get("content")
+    if isinstance(content, str):
+        text = content
+    elif isinstance(content, list):
+        text = " ".join(p.get("text", "") for p in content if isinstance(p, dict) and p.get("type") == "text")
+    else:
+        text = ""
+    tool_calls = m.get("tool_calls")
+    for tc in tool_calls if isinstance(tool_calls, list) else []:
+        if not isinstance(tc, dict):
+            continue
+        fn = tc.get("function")
+        if not isinstance(fn, dict):
+            continue
+        args = fn.get("arguments")
+        text += f" {fn.get('name', '')} {args if isinstance(args, str) else json.dumps(args or {}, ensure_ascii=False)}"
+    return text
+
+
+def _attach_images(messages: list, image_paths: List[str]) -> list:
+    """마지막 user 메시지의 content를 [이미지 parts..., 텍스트 part]로 바꾼다.
+
+    구 FastAPI 서버가 하던 multipart→content parts 변환을 클라이언트로 이관한 것.
+    유효한 이미지가 하나도 없으면 메시지를 그대로 돌려준다(텍스트 전용 요청).
+
+    호출자의 리스트는 절대 건드리지 않는다(항상 사본 반환) — 자비스 루프는 같은
+    messages 리스트를 턴마다 재사용하므로, 여기서 제자리 치환하면 한 번 붙인 이미지가
+    다음 턴에도 계속 따라가 토큰 여유 계산까지 어긋난다.
+    """
+    messages = list(messages)
+    parts = []
+    for path in image_paths:
+        if not os.path.exists(path):
+            print(f"⚠️ 이미지 파일 없음: {path}")
+            continue
+        try:
+            parts.append(_encode_image_part(path))
+            print(f"📷 [이미지 첨부] {path}")
+        except Exception as e:
+            print(f"⚠️ 이미지 파일 열기 실패 ({path}): {e}")
+    if not parts:
+        return messages
+    for i in range(len(messages) - 1, -1, -1):
+        if messages[i]["role"] == "user":
+            messages[i] = dict(messages[i])
+            messages[i]["content"] = parts + [{"type": "text", "text": messages[i]["content"]}]
+            break
+    return messages
+
+
+def _warmup_jpeg_bytes(size: int = 256) -> bytes:
+    """워밍업용 회색 JPEG — 파일 없이 메모리에서 만든다(PIL은 frame_gate가 이미 의존)."""
+    import io
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (size, size), (128, 128, 128)).save(buf, format="JPEG", quality=80)
+    return buf.getvalue()
+
+
+def build_warmup_payload(with_image: bool) -> dict:
+    """기동 직후 1회 보내는 최소 요청. 텍스트는 채팅 슬롯, 이미지는 관찰 슬롯을 데운다 —
+    이미지 첫 요청의 비전 경로 초기화(셰이더 캐시가 없을 때 실측 최대 19s, 캐시가 있으면 ~2s)를
+    사용자 첫 관찰/채팅 이전에 끝낸다. 소요시간은 로그로 남겨 효과를 확인할 수 있게 한다."""
+    if with_image:
+        content = [_jpeg_image_part(_warmup_jpeg_bytes()),
+                   {"type": "text", "text": "warmup"}]
+        slot = SLOT_OBSERVE
+    else:
+        content, slot = "ping", SLOT_CHAT
+    return {"model": client.LLAMA_SERVER_MODEL, "messages": [{"role": "user", "content": content}],
+            "stream": False, "max_tokens": 1, "id_slot": slot,
+            "chat_template_kwargs": {"enable_thinking": False}}
+
+
+def warmup_llm() -> None:
+    """텍스트(슬롯 0) → 이미지(슬롯 1) 순서로 워밍업. 실패는 경고만 — 기동을 막지 않는다."""
+    if not client._provider().capabilities.warmup:
+        print("🔥 LLM 워밍업 생략 (API 모드)")
+        return
+    for with_image in (False, True):
+        label = "이미지" if with_image else "텍스트"
+        started = time.perf_counter()
+        try:
+            with client._execution_lock():
+                client._call_llama_server(build_warmup_payload(with_image))
+            print(f"🔥 LLM 워밍업 완료 ({label}, {time.perf_counter() - started:.1f}s)")
+        except Exception as e:
+            print(f"⚠️ LLM 워밍업 실패 ({label}, {time.perf_counter() - started:.1f}s): {e}")
+
+
+def _prepare_llm_payload(messages, image_paths: Optional[List[str]] = None, use_think: bool = False,
+                         json_schema: Optional[dict] = None, temperature: Optional[float] = None,
+                         id_slot: int = SLOT_CHAT, tools: Optional[list] = None,
+                         extra_prompt_tokens: int = 0, jarvis_turn: bool = False,
+                         use_lora: bool = False,
+                         lora_off: bool = False,  # 요청 단위 강제 해제 — jarvis_turn/use_lora 조합과 무관하게 항상 끈다
+                         max_response_tokens: Optional[int] = None,
+                         measured_prompt_tokens: Optional[int] = None,
+                         grammar: Optional[str] = None,
+                         purpose: str = "chat") -> dict:
+    """요청 payload 조립 — 컨텍스트 예산·max_tokens 계산·이미지 인라인 포함.
+    _execute_llm_request(비스트리밍)와 generate_chat_response_stream(스트리밍)이 공유한다.
+    payload는 "stream": False를 기본 포함한다 — 스트리밍 호출자는 이 키를 True로 덮어쓴다.
+    purpose(providers.base.PURPOSE_*)는 프로바이더의 transform_payload에 전달된다 — 로컬은 무변환."""
+    p = client._provider()                      # 한 호출 안에서는 같은 프로바이더만 쓴다(설정 변경 경합 방지)
+    try:
+        base_context = int(p.context_tokens())
+    except (ValueError, TypeError):
+        base_context = 4096
+
+    aligned_context = ((base_context + 255) // 256) * 256
+    MIN_RESPONSE_TOKENS = 256
+
+    # 토큰 계산은 이미지 인라인 전(문자열 content 상태)에 수행한다
+    if measured_prompt_tokens is not None:
+        # 컨텍스트 가드가 llama-server로 실측한 프롬프트 길이 — 휴리스틱 대신 그대로 쓴다(스펙 2026-09-07 §2-6).
+        available_space = aligned_context - int(measured_prompt_tokens)
+        if image_paths:
+            available_space -= len(image_paths) * 2048
+        dynamic_max_tokens = max(available_space, MIN_RESPONSE_TOKENS)
+        print(f"📊 [실측 토큰] 컨텍스트: {aligned_context} / 입력: {measured_prompt_tokens} / 응답 한도: {dynamic_max_tokens}")
+    elif GLOBAL_TOKENIZER:
+        prompt_text = " ".join(_message_text(m) for m in messages)
+        prompt_tokens = len(GLOBAL_TOKENIZER.encode(prompt_text)) + int(extra_prompt_tokens)
+        available_space = aligned_context - prompt_tokens
+
+        if image_paths:
+            ideal_image_margin = len(image_paths) * 2048
+            if available_space - ideal_image_margin < MIN_RESPONSE_TOKENS:
+                dynamic_max_tokens = int(available_space * 0.3)
+            else:
+                dynamic_max_tokens = available_space - ideal_image_margin
+        else:
+            dynamic_max_tokens = int(available_space * 0.8)
+
+        dynamic_max_tokens = max(dynamic_max_tokens, MIN_RESPONSE_TOKENS)
+        print(f"📊 [유연한 토큰 계산] 컨텍스트: {aligned_context} / 입력: {prompt_tokens} / 응답 한도: {dynamic_max_tokens}")
+    else:
+        if extra_prompt_tokens > 0:
+            # 자비스 턴(tools 주입) — 고정 비율 대신 문자 수 기반으로 프롬프트를 추정해 tools 토큰을 뺀다.
+            # (3문자≈1토큰 휴리스틱 — jarvis_tools.estimate_tools_tokens와 같은 기준)
+            prompt_text = " ".join(_message_text(m) for m in messages)
+            est_prompt = len(prompt_text) // 3 + int(extra_prompt_tokens) + (len(image_paths or []) * 2048)
+            dynamic_max_tokens = max(int((aligned_context - est_prompt) * 0.8), MIN_RESPONSE_TOKENS)
+            if dynamic_max_tokens == MIN_RESPONSE_TOKENS:
+                print(f"⚠️ [자비스] 컨텍스트 {aligned_context}에 프롬프트≈{est_prompt}토큰(tools {extra_prompt_tokens} 포함) — "
+                      f"응답 한도가 최소치({MIN_RESPONSE_TOKENS})로 잘렸습니다. CONTEXT를 늘리거나 도구 카테고리를 줄이세요.")
+            else:
+                print(f"📊 [자비스 토큰 추정] 컨텍스트: {aligned_context} / 프롬프트≈{est_prompt} (tools {extra_prompt_tokens}) / 응답 한도: {dynamic_max_tokens}")
+        else:
+            dynamic_max_tokens = int(aligned_context * (0.3 if image_paths else 0.7))
+            dynamic_max_tokens = max(dynamic_max_tokens, MIN_RESPONSE_TOKENS)
+            print(f"📊 [토크나이저 미탑재 폴백] 응답 한도: {dynamic_max_tokens}")
+
+    # 경로별 상한(알림 등) — 동적 계산치가 수천이어도 짧아야 하는 응답을 서버에서 강제한다
+    # (프롬프트의 "짧게"는 stock 모드에서 무시될 수 있다 — 2026-08-28 알림 2천+ 토큰 실측).
+    if max_response_tokens:
+        dynamic_max_tokens = min(dynamic_max_tokens, int(max_response_tokens))
+
+    if image_paths:
+        messages = _attach_images(messages, image_paths)
+
+    payload = {
+        "model": p.model_name(),
+        "messages": messages,
+        "stream": False,
+        "max_tokens": dynamic_max_tokens,
+        "chat_template_kwargs": {"enable_thinking": use_think},
+        # 문법 강제 JSON(json_schema) 응답에는 "user:" 역할극 가드가 필요 없고, 값 문자열(예: 기억 내용에
+        # 인용된 사용자 발화)에 "user:"가 섞이면 JSON이 중간에서 끊겨 파싱 실패가 되므로 자비스 stop을 쓴다.
+        "stop": JARVIS_STOP_TOKENS if (tools or jarvis_turn or json_schema or grammar) else LLM_STOP_TOKENS,
+        "id_slot": id_slot,   # 종류별 KV 슬롯 고정 (SLOT_*)
+    }
+
+    if json_schema:
+        payload["json_schema"] = json_schema
+
+    if grammar and not client._grammar_unsupported:
+        # llama-server가 grammar를 거부한 뒤(_grammar_unsupported)에는 싣지 않는다 — stop 토큰 선택은 그대로.
+        payload["grammar"] = grammar
+
+    if tools:
+        payload["tools"] = tools
+        payload["tool_choice"] = "auto"
+
+    if ((jarvis_turn and not use_lora) or lora_off) and p.capabilities.lora_toggle:
+        # 페르소나 LoRA를 이 요청에만 끈다 — 자비스 턴(부록 A: LoRA 8.0에서는 도구 호출 0/20)과
+        # 관찰 호출(스펙 2026-09-08 부록 A: LoRA 8이 저해상도에서 창작을 유발).
+        lora_override = _lora_off_adapters()
+        if lora_override:
+            payload["lora"] = lora_override
+
+    # temperature 미지정(None) 시에는 키를 넣지 않아 llama-server 기동 기본값을 그대로 쓴다.
+    # 관찰 모드는 낮은 온도를 명시적으로 넘겨 화면에 없는 디테일 작화를 억제한다.
+    if temperature is not None:
+        payload["temperature"] = temperature
+
+    out = p.transform_payload(payload, purpose)
+    if p.capabilities.own_transport:
+        # 안전판 — own_transport 프로바이더가 기본(무변환) transform을 쓰더라도 complete/stream이 purpose를 되찾도록
+        out = {**out, "_purpose": purpose}
+    return out

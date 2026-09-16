@@ -2,12 +2,14 @@
 import pytest
 
 import Core.llm.handler as llm_handler
+import Core.llm.client as llm_client
+import Core.llm.payload as llm_payload
 
 
 @pytest.fixture(autouse=True)
 def _no_lora_probe(monkeypatch):
     """기본값: LoRA 미탑재로 본다 — 테스트가 llama-server에 GET /lora-adapters를 쏘지 않게."""
-    monkeypatch.setattr(llm_handler, "_lora_off_override", [])
+    monkeypatch.setattr(llm_payload, "_lora_off_override", [])
 
 
 def test_message_text_handles_none_list_and_tool_calls():
@@ -34,8 +36,8 @@ def _capture_payload(monkeypatch, reply_message):
         sent.update(payload)
         return {"choices": [{"message": reply_message, "finish_reason": "stop"}]}
 
-    monkeypatch.setattr(llm_handler, "_call_llama_server", fake_call)
-    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
+    monkeypatch.setattr(llm_client, "_call_llama_server", fake_call)
+    monkeypatch.setattr(llm_payload, "GLOBAL_TOKENIZER", None)
     return sent
 
 
@@ -76,10 +78,10 @@ def test_extra_prompt_tokens_reduces_max_tokens(monkeypatch):
             return {"choices": [{"message": {"content": "ok"}}]}
         return fake_call
 
-    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", Tok())
-    monkeypatch.setattr(llm_handler, "_call_llama_server", make(sent_a))
+    monkeypatch.setattr(llm_payload, "GLOBAL_TOKENIZER", Tok())
+    monkeypatch.setattr(llm_client, "_call_llama_server", make(sent_a))
     llm_handler._execute_llm_request([{"role": "user", "content": "x" * 100}])
-    monkeypatch.setattr(llm_handler, "_call_llama_server", make(sent_b))
+    monkeypatch.setattr(llm_client, "_call_llama_server", make(sent_b))
     llm_handler._execute_llm_request([{"role": "user", "content": "x" * 100}], extra_prompt_tokens=500)
     assert sent_b["max_tokens"] < sent_a["max_tokens"]
 
@@ -118,10 +120,10 @@ def test_fallback_with_extra_prompt_tokens_accounts_for_prompt_chars(monkeypatch
             return {"choices": [{"message": {"content": "ok"}}]}
         return fake_call
 
-    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
-    monkeypatch.setattr(llm_handler, "_call_llama_server", make(sent_small))
+    monkeypatch.setattr(llm_payload, "GLOBAL_TOKENIZER", None)
+    monkeypatch.setattr(llm_client, "_call_llama_server", make(sent_small))
     llm_handler._execute_llm_request([{"role": "user", "content": "x" * 300}], extra_prompt_tokens=1000)
-    monkeypatch.setattr(llm_handler, "_call_llama_server", make(sent_big))
+    monkeypatch.setattr(llm_client, "_call_llama_server", make(sent_big))
     llm_handler._execute_llm_request([{"role": "user", "content": "x" * 9000}], extra_prompt_tokens=1000)
     assert sent_big["max_tokens"] < sent_small["max_tokens"], "프롬프트가 길수록 응답 한도가 줄어야 한다"
     assert sent_small["max_tokens"] == int((8192 - (100 + 1000)) * 0.8)
@@ -154,7 +156,7 @@ def test_fallback_without_extra_keeps_legacy_ratio(monkeypatch):
 
 def test_jarvis_turn_payload_carries_lora_scale_zero(monkeypatch):
     """use_lora 미지정(기본 False)이면 로드된 어댑터를 전부 scale 0으로 내려 보낸다."""
-    monkeypatch.setattr(llm_handler, "_lora_off_override", [{"id": 0, "scale": 0.0}])
+    monkeypatch.setattr(llm_payload, "_lora_off_override", [{"id": 0, "scale": 0.0}])
     sent = _capture_payload(monkeypatch, {"content": "done"})
     llm_handler.run_jarvis_turn([{"role": "user", "content": "hi"}], tools=[])
     assert sent["lora"] == [{"id": 0, "scale": 0.0}]
@@ -166,7 +168,7 @@ def test_jarvis_turn_payload_carries_lora_scale_zero(monkeypatch):
 
 def test_non_jarvis_requests_never_carry_lora(monkeypatch):
     """일반 채팅·요약은 페르소나를 유지해야 하므로 lora 키가 붙지 않는다(관찰 호출은 lora_off=True로 따로 끈다 — test_llm_handler)."""
-    monkeypatch.setattr(llm_handler, "_lora_off_override", [{"id": 0, "scale": 0.0}])
+    monkeypatch.setattr(llm_payload, "_lora_off_override", [{"id": 0, "scale": 0.0}])
     sent = _capture_payload(monkeypatch, {"content": "안녕"})
     llm_handler._execute_llm_request([{"role": "user", "content": "hi"}])
     assert "lora" not in sent
@@ -180,7 +182,7 @@ def test_non_jarvis_requests_never_carry_lora(monkeypatch):
 
 def test_jarvis_turn_without_adapter_omits_lora_key(monkeypatch):
     """LoRA가 하나도 로드되지 않았으면(순정모드 등) lora 키 자체를 넣지 않는다."""
-    monkeypatch.setattr(llm_handler, "_lora_off_override", [])
+    monkeypatch.setattr(llm_payload, "_lora_off_override", [])
     sent = _capture_payload(monkeypatch, {"content": "done"})
     llm_handler.run_jarvis_turn([{"role": "user", "content": "hi"}], tools=[])
     assert "lora" not in sent
@@ -188,14 +190,14 @@ def test_jarvis_turn_without_adapter_omits_lora_key(monkeypatch):
 
 def test_use_lora_true_keeps_startup_scale(monkeypatch):
     """use_lora=True면 override를 보내지 않아 어댑터가 기동 스케일 그대로 유지된다."""
-    monkeypatch.setattr(llm_handler, "_lora_off_override", [{"id": 0, "scale": 0.0}])
+    monkeypatch.setattr(llm_payload, "_lora_off_override", [{"id": 0, "scale": 0.0}])
     sent = _capture_payload(monkeypatch, {"content": "done"})
     llm_handler.run_jarvis_turn([{"role": "user", "content": "hi"}], tools=[], use_lora=True)
     assert "lora" not in sent
 
 
 def test_use_lora_true_without_adapter_also_omits_lora(monkeypatch):
-    monkeypatch.setattr(llm_handler, "_lora_off_override", [])
+    monkeypatch.setattr(llm_payload, "_lora_off_override", [])
     sent = _capture_payload(monkeypatch, {"content": "done"})
     llm_handler.run_jarvis_turn([{"role": "user", "content": "hi"}], tools=[], use_lora=True)
     assert "lora" not in sent

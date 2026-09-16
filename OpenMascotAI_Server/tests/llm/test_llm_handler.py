@@ -4,6 +4,8 @@ from types import SimpleNamespace
 import pytest
 
 import Core.llm.handler as llm_handler
+import Core.llm.client as llm_client
+import Core.llm.payload as llm_payload
 import Core.llm.prompts as llm_prompts
 import Core.runtime.server_config as server_config
 
@@ -16,7 +18,7 @@ def test_init_tokenizer_uses_gguf_file_argument(monkeypatch):
     회귀 재현: 폴더+파일명을 이어붙인 하나의 경로만 넘기면 transformers가
     그 경로를 설정 디렉토리로 취급하다가 "not a valid JSON file" 오류로 실패한다.
     """
-    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
+    monkeypatch.setattr(llm_payload, "GLOBAL_TOKENIZER", None)
     monkeypatch.setattr(server_config.LLM, "LOCATION", "/models/gemma-4-12b")
     monkeypatch.setattr(server_config.LLM, "LOCATION_MODEL", "gemma-4-12b-it-qat-q4_0.gguf")
 
@@ -27,7 +29,7 @@ def test_init_tokenizer_uses_gguf_file_argument(monkeypatch):
         captured["gguf_file"] = kwargs.get("gguf_file")
         return object()
 
-    monkeypatch.setattr(llm_handler, "_auto_tokenizer_cls",
+    monkeypatch.setattr(llm_payload, "_auto_tokenizer_cls",
                         lambda: SimpleNamespace(from_pretrained=fake_from_pretrained))
 
     llm_handler.init_tokenizer()
@@ -38,40 +40,40 @@ def test_init_tokenizer_uses_gguf_file_argument(monkeypatch):
     assert captured["path"] == "/models/gemma-4-12b", (
         "from_pretrained의 첫 인자는 폴더+파일명을 이어붙인 경로가 아니라 모델 폴더여야 한다."
     )
-    assert llm_handler.GLOBAL_TOKENIZER is not None
+    assert llm_payload.GLOBAL_TOKENIZER is not None
 
 
 def test_init_tokenizer_falls_back_gracefully_on_unsupported_gguf_architecture(monkeypatch, capsys):
     """transformers가 아직 지원하지 않는 GGUF 아키텍처(예: gemma4)를 만나도
     서버가 죽지 않고 GLOBAL_TOKENIZER가 None으로 남아 기존 폴백 경로를 타야 한다."""
-    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
+    monkeypatch.setattr(llm_payload, "GLOBAL_TOKENIZER", None)
     monkeypatch.setattr(server_config.LLM, "LOCATION", "/models/gemma-4-12b")
     monkeypatch.setattr(server_config.LLM, "LOCATION_MODEL", "gemma-4-12b-it-qat-q4_0.gguf")
 
     def raise_unsupported(path, *args, **kwargs):
         raise ValueError("GGUF model with architecture gemma4 is not supported yet.")
 
-    monkeypatch.setattr(llm_handler, "_auto_tokenizer_cls",
+    monkeypatch.setattr(llm_payload, "_auto_tokenizer_cls",
                         lambda: SimpleNamespace(from_pretrained=raise_unsupported))
 
     llm_handler.init_tokenizer()
 
-    assert llm_handler.GLOBAL_TOKENIZER is None
+    assert llm_payload.GLOBAL_TOKENIZER is None
 
 
 def test_init_tokenizer_skips_when_transformers_missing(monkeypatch, capsys):
     """transformers는 선택 의존(requirements 미포함, 2026-09-11)이다. 미설치 환경에서도
     init_tokenizer가 죽지 않고 GLOBAL_TOKENIZER=None(휴리스틱 폴백)으로 조용히 넘어가야 한다."""
-    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
+    monkeypatch.setattr(llm_payload, "GLOBAL_TOKENIZER", None)
 
     def missing():
         raise ImportError("No module named 'transformers'")
 
-    monkeypatch.setattr(llm_handler, "_auto_tokenizer_cls", missing)
+    monkeypatch.setattr(llm_payload, "_auto_tokenizer_cls", missing)
 
     llm_handler.init_tokenizer()
 
-    assert llm_handler.GLOBAL_TOKENIZER is None
+    assert llm_payload.GLOBAL_TOKENIZER is None
     assert "transformers 미설치" in capsys.readouterr().out
 
 
@@ -137,7 +139,7 @@ def test_run_memory_request_forces_json_schema_no_think_low_temperature(monkeypa
         captured.update(payload)
         return {"choices": [{"message": {"content": '{"add":[],"update":[],"delete":[]}'}}]}
 
-    monkeypatch.setattr(llm_handler, "_call_llama_server", fake_call)
+    monkeypatch.setattr(llm_client, "_call_llama_server", fake_call)
     monkeypatch.setattr(server_config.LLM, "MEMORY_EXTRACT_MAX_TOKENS", 1024)
     result = llm_handler.run_memory_request(
         [{"role": "system", "content": "s"}, {"role": "user", "content": "u"}])
@@ -160,7 +162,7 @@ def test_notification_request_caps_max_tokens(monkeypatch):
         captured.update(payload)
         return {"choices": [{"message": {"content": "알림 봤어요!"}}]}
 
-    monkeypatch.setattr(llm_handler, "_call_llama_server", fake_call)
+    monkeypatch.setattr(llm_client, "_call_llama_server", fake_call)
 
     out = llm_handler.generate_llm_response(
         "카톡 알림: 회의 10분 전", [], llm_handler.InputTypeValue.NOTIFICATION, "중립")
@@ -179,8 +181,8 @@ def _set_persona(monkeypatch):
 def test_observe_request_includes_json_schema_and_disables_lora(monkeypatch):
     """OBSERVE 모드는 새 스키마를 json_schema로 보내고, 페르소나 LoRA를 요청 단위로 끈다(스펙 2026-09-08 §4-2)."""
     _set_persona(monkeypatch)
-    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
-    monkeypatch.setattr(llm_handler, "_lora_off_override", [{"id": 0, "scale": 0.0}])
+    monkeypatch.setattr(llm_payload, "GLOBAL_TOKENIZER", None)
+    monkeypatch.setattr(llm_payload, "_lora_off_override", [{"id": 0, "scale": 0.0}])
     captured = _capture_payload(monkeypatch, '{"evidence": "e", "app": "a", "activity": "coding", '
                                              '"subject": "s", "confidence": "high", "same_as_previous": true}')
     llm_handler.generate_llm_response(
@@ -198,8 +200,8 @@ def test_observe_request_includes_json_schema_and_disables_lora(monkeypatch):
 def test_observe_request_without_adapters_has_no_lora_key(monkeypatch):
     """어댑터가 없으면(순정) lora 키를 넣지 않는다 — 슬롯 기본 LoRA와 동일해 KV 캐시도 안 깨진다."""
     _set_persona(monkeypatch)
-    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
-    monkeypatch.setattr(llm_handler, "_lora_off_override", [])
+    monkeypatch.setattr(llm_payload, "GLOBAL_TOKENIZER", None)
+    monkeypatch.setattr(llm_payload, "_lora_off_override", [])
     captured = _capture_payload(monkeypatch, "{}")
     llm_handler.generate_llm_response("관찰", [], llm_handler.InputTypeValue.OBSERVE, "")
     assert "lora" not in captured["req"]
@@ -209,8 +211,8 @@ def test_observe_speak_request_keeps_lora_uses_grammar_and_history(monkeypatch):
     """OBSERVE_SPEAK(단발 경로)는 페르소나 LoRA를 유지하고, JSON 스키마 대신 평문+<pass> 문법·관찰 슬롯·
     서버 기본 온도를 쓴다(스펙 2026-09-10 §3-4)."""
     _set_persona(monkeypatch)
-    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
-    monkeypatch.setattr(llm_handler, "_lora_off_override", [{"id": 0, "scale": 0.0}])
+    monkeypatch.setattr(llm_payload, "GLOBAL_TOKENIZER", None)
+    monkeypatch.setattr(llm_payload, "_lora_off_override", [{"id": 0, "scale": 0.0}])
     captured = _capture_payload(monkeypatch, "안녕")
     out = llm_handler.generate_llm_response(
         "[지금 활동]\n…", [{"role": "assistant", "content": "예전 말"}],
@@ -231,7 +233,7 @@ def test_observe_speak_request_keeps_lora_uses_grammar_and_history(monkeypatch):
 
 def test_stream_plain_response_payload_and_pieces(monkeypatch):
     """stream_plain_response(스펙 2026-09-10 §3-4) — stream:true·grammar·슬롯·토큰 상한·think 끔, content 델타만 yield."""
-    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
+    monkeypatch.setattr(llm_payload, "GLOBAL_TOKENIZER", None)
     captured = {}
 
     def fake_deltas(payload, meta=None, cancel=None):
@@ -241,7 +243,7 @@ def test_stream_plain_response_payload_and_pieces(monkeypatch):
         yield {"role": "assistant"}          # content 없는 델타는 건너뛴다
         yield {"content": "하세요."}
 
-    monkeypatch.setattr(llm_handler, "_stream_llm_sse_deltas", fake_deltas)
+    monkeypatch.setattr(llm_client, "_stream_llm_sse_deltas", fake_deltas)
     ev = threading.Event()
     pieces = list(llm_handler.stream_plain_response(
         [{"role": "system", "content": "s"}, {"role": "user", "content": "u"}],
@@ -256,7 +258,7 @@ def test_stream_plain_response_payload_and_pieces(monkeypatch):
 
 
 def test_stream_plain_response_stops_at_cancel(monkeypatch):
-    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
+    monkeypatch.setattr(llm_payload, "GLOBAL_TOKENIZER", None)
     ev = threading.Event()
 
     def fake_deltas(payload, meta=None, cancel=None):
@@ -264,7 +266,7 @@ def test_stream_plain_response_stops_at_cancel(monkeypatch):
         ev.set()
         yield {"content": "둘."}
 
-    monkeypatch.setattr(llm_handler, "_stream_llm_sse_deltas", fake_deltas)
+    monkeypatch.setattr(llm_client, "_stream_llm_sse_deltas", fake_deltas)
     gen = llm_handler.stream_plain_response(
         [{"role": "user", "content": "u"}], id_slot=llm_handler.SLOT_OBSERVE,
         max_response_tokens=64, cancel=ev)
@@ -273,7 +275,7 @@ def test_stream_plain_response_stops_at_cancel(monkeypatch):
 
 def test_stream_plain_response_skips_request_when_cancelled_before_start(monkeypatch):
     """호출 전에 cancel이 세트돼 있으면 llama-server 요청 자체를 보내지 않고 빈 스트림으로 끝난다."""
-    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
+    monkeypatch.setattr(llm_payload, "GLOBAL_TOKENIZER", None)
     ev = threading.Event()
     ev.set()
 
@@ -281,7 +283,7 @@ def test_stream_plain_response_skips_request_when_cancelled_before_start(monkeyp
         pytest.fail("cancel이 이미 세트된 상태에서는 _stream_llm_sse_deltas를 부르면 안 된다")
         yield  # pragma: no cover — 제너레이터 형태 유지
 
-    monkeypatch.setattr(llm_handler, "_stream_llm_sse_deltas", fake_deltas)
+    monkeypatch.setattr(llm_client, "_stream_llm_sse_deltas", fake_deltas)
     gen = llm_handler.stream_plain_response(
         [{"role": "user", "content": "u"}], id_slot=llm_handler.SLOT_OBSERVE,
         max_response_tokens=64, cancel=ev)
@@ -303,7 +305,7 @@ def grammar_support():
 
 
 def test_grammar_400_retries_once_without_grammar_and_sets_flag(grammar_support, monkeypatch, capsys):
-    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
+    monkeypatch.setattr(llm_payload, "GLOBAL_TOKENIZER", None)
     seen = []
 
     def fake_call(payload):
@@ -312,12 +314,12 @@ def test_grammar_400_retries_once_without_grammar_and_sets_flag(grammar_support,
             raise _http_error(400)
         return {"choices": [{"message": {"content": "재시도 응답"}}]}
 
-    monkeypatch.setattr(llm_handler, "_call_llama_server", fake_call)
+    monkeypatch.setattr(llm_client, "_call_llama_server", fake_call)
     msgs = [{"role": "user", "content": "u"}]
     out = llm_handler._execute_llm_request(msgs, grammar='root ::= "x"')
     assert out == "재시도 응답"
     assert len(seen) == 2 and "grammar" in seen[0] and "grammar" not in seen[1]
-    assert llm_handler._grammar_unsupported is True
+    assert llm_client._grammar_unsupported is True
     assert "llama-server가 grammar를 거부" in capsys.readouterr().out
     # 이후 요청은 grammar를 아예 싣지 않는다(재시도 없이 1회 호출)
     seen.clear()
@@ -326,7 +328,7 @@ def test_grammar_400_retries_once_without_grammar_and_sets_flag(grammar_support,
 
 
 def test_grammar_400_retry_covers_streaming_path(grammar_support, monkeypatch):
-    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
+    monkeypatch.setattr(llm_payload, "GLOBAL_TOKENIZER", None)
     seen = []
 
     def fake_deltas(payload, meta=None, cancel=None):
@@ -336,14 +338,14 @@ def test_grammar_400_retry_covers_streaming_path(grammar_support, monkeypatch):
         yield {"content": "안녕"}
         yield {"content": "하세요."}
 
-    monkeypatch.setattr(llm_handler, "_stream_llm_sse_deltas", fake_deltas)
+    monkeypatch.setattr(llm_client, "_stream_llm_sse_deltas", fake_deltas)
     msgs = [{"role": "user", "content": "u"}]
     pieces = list(llm_handler.stream_plain_response(
         msgs, id_slot=llm_handler.SLOT_OBSERVE, max_response_tokens=64, grammar='root ::= "x"'))
     assert pieces == ["안녕", "하세요."]
     assert len(seen) == 2 and "grammar" in seen[0] and "grammar" not in seen[1]
     assert seen[1]["stream"] is True
-    assert llm_handler._grammar_unsupported is True
+    assert llm_client._grammar_unsupported is True
     seen.clear()
     list(llm_handler.stream_plain_response(
         msgs, id_slot=llm_handler.SLOT_OBSERVE, max_response_tokens=64, grammar='root ::= "x"'))
@@ -351,40 +353,40 @@ def test_grammar_400_retry_covers_streaming_path(grammar_support, monkeypatch):
 
 
 def test_http_400_without_grammar_is_not_retried(grammar_support, monkeypatch):
-    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
+    monkeypatch.setattr(llm_payload, "GLOBAL_TOKENIZER", None)
     calls = []
 
     def fake_call(payload):
         calls.append(payload)
         raise _http_error(400)
 
-    monkeypatch.setattr(llm_handler, "_call_llama_server", fake_call)
+    monkeypatch.setattr(llm_client, "_call_llama_server", fake_call)
     with pytest.raises(llm_handler.requests.HTTPError):
         llm_handler._execute_llm_request([{"role": "user", "content": "u"}])
     assert len(calls) == 1
-    assert llm_handler._grammar_unsupported is False
+    assert llm_client._grammar_unsupported is False
 
 
 def test_grammar_non_400_error_is_not_retried(grammar_support, monkeypatch):
     """grammar가 있어도 400이 아닌 오류(500 등)는 문법 거부가 아니다 — 재시도·플래그 없이 그대로 던진다."""
-    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
+    monkeypatch.setattr(llm_payload, "GLOBAL_TOKENIZER", None)
     calls = []
 
     def fake_call(payload):
         calls.append(payload)
         raise _http_error(500)
 
-    monkeypatch.setattr(llm_handler, "_call_llama_server", fake_call)
+    monkeypatch.setattr(llm_client, "_call_llama_server", fake_call)
     with pytest.raises(llm_handler.requests.HTTPError):
         llm_handler._execute_llm_request([{"role": "user", "content": "u"}], grammar='root ::= "x"')
     assert len(calls) == 1
-    assert llm_handler._grammar_unsupported is False
+    assert llm_client._grammar_unsupported is False
 
 
 def test_observe_speak_request_passes_speak_level(monkeypatch):
     _set_persona(monkeypatch)
-    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
-    monkeypatch.setattr(llm_handler, "_lora_off_override", [])
+    monkeypatch.setattr(llm_payload, "GLOBAL_TOKENIZER", None)
+    monkeypatch.setattr(llm_payload, "_lora_off_override", [])
     captured = _capture_payload(monkeypatch, '{"utterance": ""}')
     llm_handler.generate_llm_response("[지금 활동]\n…", [], llm_handler.InputTypeValue.OBSERVE_SPEAK, "",
                                       speak_level="quiet")
@@ -393,8 +395,8 @@ def test_observe_speak_request_passes_speak_level(monkeypatch):
 
 def test_observe_lookup_request_is_neutral_lora_off_and_capped(monkeypatch):
     _set_persona(monkeypatch)
-    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
-    monkeypatch.setattr(llm_handler, "_lora_off_override", [{"id": 0, "scale": 0.0}])
+    monkeypatch.setattr(llm_payload, "GLOBAL_TOKENIZER", None)
+    monkeypatch.setattr(llm_payload, "_lora_off_override", [{"id": 0, "scale": 0.0}])
     captured = _capture_payload(monkeypatch, '{"note": "캡콤의 액션 게임"}')
     out = llm_handler.generate_llm_response("[검색 결과]\n…", [], llm_handler.InputTypeValue.OBSERVE_LOOKUP, "",
                                             lookup_query="ONIMUSHA", lookup_context="게임")
@@ -411,8 +413,8 @@ def test_observe_lookup_request_is_neutral_lora_off_and_capped(monkeypatch):
 def test_chat_request_ignores_speak_level(monkeypatch):
     """speak_level은 OBSERVE_SPEAK 전용이다 — CHAT 타입에 줘도 system에 단계 문구가 섞이지 않는다."""
     _set_persona(monkeypatch)
-    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
-    monkeypatch.setattr(llm_handler, "_lora_off_override", [])
+    monkeypatch.setattr(llm_payload, "GLOBAL_TOKENIZER", None)
+    monkeypatch.setattr(llm_payload, "_lora_off_override", [])
     captured = _capture_payload(monkeypatch, "응답")
     llm_handler.generate_llm_response("안녕", [], llm_handler.InputTypeValue.CHAT, "",
                                       speak_level="quiet")
@@ -422,7 +424,7 @@ def test_chat_request_ignores_speak_level(monkeypatch):
 def test_chat_request_carries_activity_block(monkeypatch):
     """activity_block(스펙 2026-09-08 quiet-observe §3-2)이 마지막 user 메시지까지 실려 간다."""
     _set_persona(monkeypatch)
-    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
+    monkeypatch.setattr(llm_payload, "GLOBAL_TOKENIZER", None)
     captured = _capture_payload(monkeypatch, "응답")
     llm_handler.generate_llm_response("안녕", [], llm_handler.InputTypeValue.CHAT, "",
                                       activity_block="14:02~ 코딩 (지금)")
@@ -430,7 +432,7 @@ def test_chat_request_carries_activity_block(monkeypatch):
 
 
 def test_lora_off_flag_applies_outside_jarvis_turn(monkeypatch):
-    monkeypatch.setattr(llm_handler, "_lora_off_override", [{"id": 0, "scale": 0.0}])
+    monkeypatch.setattr(llm_payload, "_lora_off_override", [{"id": 0, "scale": 0.0}])
     sent = _capture_payload(monkeypatch, "응답")
     llm_handler._execute_llm_request([{"role": "user", "content": "hi"}], lora_off=True)
     assert sent["req"]["lora"] == [{"id": 0, "scale": 0.0}]
@@ -439,7 +441,7 @@ def test_lora_off_flag_applies_outside_jarvis_turn(monkeypatch):
 def test_chat_request_does_not_include_json_schema(monkeypatch):
     """일반 채팅은 자유 텍스트여야 하므로 json_schema가 없어야 한다."""
     _set_persona(monkeypatch)
-    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
+    monkeypatch.setattr(llm_payload, "GLOBAL_TOKENIZER", None)
 
     captured = {}
 
@@ -447,7 +449,7 @@ def test_chat_request_does_not_include_json_schema(monkeypatch):
         captured["req"] = payload
         return {"choices": [{"message": {"content": "응답"}}]}
 
-    monkeypatch.setattr(llm_handler, "_call_llama_server", fake_call)
+    monkeypatch.setattr(llm_client, "_call_llama_server", fake_call)
 
     llm_handler.generate_llm_response(
         user_input="안녕",
@@ -469,7 +471,7 @@ def test_images_inlined_as_base64_data_uri(monkeypatch, tmp_path):
     base64 data URI(image_url)로 인라인되어야 한다 (llama-server 멀티모달 계약)."""
     import base64
     _set_persona(monkeypatch)
-    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
+    monkeypatch.setattr(llm_payload, "GLOBAL_TOKENIZER", None)
 
     img = tmp_path / "shot.jpg"
     img.write_bytes(b"fake-jpeg-bytes")
@@ -480,7 +482,7 @@ def test_images_inlined_as_base64_data_uri(monkeypatch, tmp_path):
         captured["req"] = payload
         return {"choices": [{"message": {"content": "이미지 봤어요"}}]}
 
-    monkeypatch.setattr(llm_handler, "_call_llama_server", fake_call)
+    monkeypatch.setattr(llm_client, "_call_llama_server", fake_call)
 
     llm_handler.generate_llm_response(
         user_input="이 사진 뭐야?",
@@ -504,7 +506,7 @@ def test_images_inlined_as_base64_data_uri(monkeypatch, tmp_path):
 def test_missing_image_file_is_skipped_and_content_stays_text(monkeypatch):
     """이미지 경로가 전부 무효면 메시지는 문자열 content 그대로여야 한다."""
     _set_persona(monkeypatch)
-    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
+    monkeypatch.setattr(llm_payload, "GLOBAL_TOKENIZER", None)
 
     captured = {}
 
@@ -512,7 +514,7 @@ def test_missing_image_file_is_skipped_and_content_stays_text(monkeypatch):
         captured["req"] = payload
         return {"choices": [{"message": {"content": "응답"}}]}
 
-    monkeypatch.setattr(llm_handler, "_call_llama_server", fake_call)
+    monkeypatch.setattr(llm_client, "_call_llama_server", fake_call)
 
     llm_handler.generate_llm_response(
         user_input="안녕",
@@ -529,7 +531,7 @@ def test_response_with_separate_reasoning_content(monkeypatch):
     """--jinja 환경에서 reasoning이 message.reasoning_content로 분리되어 와도
     content만 취해야 한다 (사고 내용이 사용자에게 노출되면 안 됨)."""
     _set_persona(monkeypatch)
-    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
+    monkeypatch.setattr(llm_payload, "GLOBAL_TOKENIZER", None)
 
     def fake_call(payload):
         return {"choices": [{
@@ -540,7 +542,7 @@ def test_response_with_separate_reasoning_content(monkeypatch):
             "finish_reason": "stop",
         }]}
 
-    monkeypatch.setattr(llm_handler, "_call_llama_server", fake_call)
+    monkeypatch.setattr(llm_client, "_call_llama_server", fake_call)
 
     out = llm_handler.generate_llm_response(
         user_input="안녕", recent_conversation=[],
@@ -553,7 +555,7 @@ def test_none_content_with_length_finish_reason_returns_empty_string(monkeypatch
     """reasoning이 max_tokens를 전부 소진하면 content가 None으로 올 수 있다.
     이 경우 예외 없이 빈 문자열을 반환해야 한다 (KeyError/TypeError로 죽으면 안 됨)."""
     _set_persona(monkeypatch)
-    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
+    monkeypatch.setattr(llm_payload, "GLOBAL_TOKENIZER", None)
 
     def fake_call(payload):
         return {"choices": [{
@@ -561,7 +563,7 @@ def test_none_content_with_length_finish_reason_returns_empty_string(monkeypatch
             "finish_reason": "length",
         }]}
 
-    monkeypatch.setattr(llm_handler, "_call_llama_server", fake_call)
+    monkeypatch.setattr(llm_client, "_call_llama_server", fake_call)
 
     out = llm_handler.generate_llm_response(
         user_input="안녕", recent_conversation=[],
@@ -635,7 +637,7 @@ def _capture_payload(monkeypatch, content="응답"):
         captured["req"] = payload
         return {"choices": [{"message": {"content": content}}]}
 
-    monkeypatch.setattr(llm_handler, "_call_llama_server", fake_call)
+    monkeypatch.setattr(llm_client, "_call_llama_server", fake_call)
     return captured
 
 
@@ -649,7 +651,7 @@ def test_chat_slot_is_exclusive_and_all_slots_within_server_slots():
 
 def test_chat_request_pins_chat_slot(monkeypatch):
     _set_persona(monkeypatch)
-    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
+    monkeypatch.setattr(llm_payload, "GLOBAL_TOKENIZER", None)
     captured = _capture_payload(monkeypatch)
     llm_handler.generate_llm_response("안녕", [], llm_handler.InputTypeValue.CHAT, "")
     assert captured["req"]["id_slot"] == llm_handler.SLOT_CHAT
@@ -657,8 +659,8 @@ def test_chat_request_pins_chat_slot(monkeypatch):
 
 def test_observe_request_pins_observe_slot(monkeypatch):
     _set_persona(monkeypatch)
-    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
-    monkeypatch.setattr(llm_handler, "_lora_off_override", [])
+    monkeypatch.setattr(llm_payload, "GLOBAL_TOKENIZER", None)
+    monkeypatch.setattr(llm_payload, "_lora_off_override", [])
     captured = _capture_payload(monkeypatch, '{"observation": "x", "speak": false}')
     llm_handler.generate_llm_response("관찰", [], llm_handler.InputTypeValue.OBSERVE, "")
     assert captured["req"]["id_slot"] == llm_handler.SLOT_OBSERVE
@@ -666,7 +668,7 @@ def test_observe_request_pins_observe_slot(monkeypatch):
 
 def test_notification_pins_misc_slot(monkeypatch):
     _set_persona(monkeypatch)
-    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
+    monkeypatch.setattr(llm_payload, "GLOBAL_TOKENIZER", None)
     captured = _capture_payload(monkeypatch)
 
     llm_handler.generate_llm_response("알림", [], llm_handler.InputTypeValue.NOTIFICATION, "Neutral")
@@ -694,7 +696,7 @@ def test_json_schema_request_uses_jarvis_stop_tokens(monkeypatch):
 def test_plain_chat_request_keeps_user_stop_token(monkeypatch):
     """일반 채팅(자유 텍스트)은 역할극 가드 "user:"를 포함한 기본 stop을 그대로 쓴다."""
     _set_persona(monkeypatch)
-    monkeypatch.setattr(llm_handler, "GLOBAL_TOKENIZER", None)
+    monkeypatch.setattr(llm_payload, "GLOBAL_TOKENIZER", None)
     captured = _capture_payload(monkeypatch)
     llm_handler.generate_llm_response("안녕", [], llm_handler.InputTypeValue.CHAT, "")
     assert "user:" in captured["req"]["stop"]
@@ -723,6 +725,6 @@ def test_warmup_llm_posts_text_then_image_and_swallows_errors(monkeypatch):
         if len(seen) == 2:
             raise RuntimeError("mmproj 없음")
         return {"choices": [{"message": {"content": "ok"}}]}
-    monkeypatch.setattr(llm_handler, "_call_llama_server", fake_call)
+    monkeypatch.setattr(llm_client, "_call_llama_server", fake_call)
     llm_handler.warmup_llm()            # 예외가 밖으로 새면 안 된다
     assert seen == [llm_handler.SLOT_CHAT, llm_handler.SLOT_OBSERVE]

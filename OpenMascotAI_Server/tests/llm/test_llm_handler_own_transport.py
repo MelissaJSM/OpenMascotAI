@@ -5,6 +5,7 @@ import dataclasses
 import pytest
 
 import Core.llm.handler as llm_handler
+import Core.llm.client as llm_client
 import Core.runtime.server_config as server_config
 from Core.llm.providers import base, registry
 from Core.llm.providers.llama_local import CAPS as LOCAL_CAPS
@@ -114,7 +115,7 @@ def test_log_usage_appends_cache_hits_when_present(capsys):
 def test_local_mode_untouched(monkeypatch):
     seen = {}
     def fake_call(payload): seen["p"] = payload; return {"choices": [{"message": {"content": "ok"}}]}
-    monkeypatch.setattr(llm_handler, "_call_llama_server", fake_call)
+    monkeypatch.setattr(llm_client, "_call_llama_server", fake_call)
     llm_handler.generate_llm_response("안녕", [], llm_handler.InputTypeValue.CHAT, "중립")
     assert "_purpose" not in seen["p"] and "id_slot" in seen["p"]
 
