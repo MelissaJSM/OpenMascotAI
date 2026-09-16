@@ -14,7 +14,7 @@ import pytest
 from PIL import Image
 
 import Core.runtime.server_config as server_config
-import Core.server.handlers as handlers
+from Core.server.connection import client_states
 from Core.observe import handler as observe_handler
 from Core.observe import support
 import Core.server.handlers.segment_stream as segment_stream
@@ -65,7 +65,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(segment_stream, "analyze_emotion", lambda t: "happy")
     monkeypatch.setattr(segment_stream, "text_to_speech", lambda t, e: b"WAV")
     monkeypatch.setattr(segment_stream, "store_wav", lambda b, h: ("seg.wav", "http://x/seg.wav"))
-    handlers.client_states.clear()
+    client_states.clear()
     timeline_store.clear()
 
     # 관찰 호출은 기존 단발 함수, 발화는 스트리밍 제너레이터 — 각각 가로챈다
@@ -101,11 +101,11 @@ def env(tmp_path, monkeypatch):
     img_path = tmp_path / "frame.jpg"
     Image.new("RGB", (320, 200), (255, 255, 255)).save(img_path, "JPEG")
     state = _fresh_state()
-    handlers.client_states["c1"] = state
+    client_states["c1"] = state
     yield SimpleNamespace(image_id="frame.jpg", image_path=str(img_path), pieces=pieces,
                           logged=logged, logged_ws=logged_ws, state=state, speak=speak_kwargs)
     bg_sessions.cancel(CONN)
-    handlers.client_states.clear()
+    client_states.clear()
     timeline_store.clear()
 
 

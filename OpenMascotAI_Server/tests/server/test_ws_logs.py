@@ -18,7 +18,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import Core.server.handlers as handlers
+import Core.server.handlers.logs as logs_handler
 import Core.runtime.server_config as server_config
 from Core.db.sql import DatabaseManager
 
@@ -74,7 +74,7 @@ def test_log_query_returns_logs_with_request_id(db_env):
     _insert("둘째 질문", "둘째 응답", "2026-01-01 11:00:00")
 
     ws = FakeWebSocket()
-    asyncio.run(handlers.handle_log_query(
+    asyncio.run(logs_handler.handle_log_query(
         ws, {"request_id": "r1", "limit": 0, "offset": 0}))
 
     assert len(ws.sent) == 1
@@ -93,7 +93,7 @@ def test_log_query_returns_logs_with_request_id(db_env):
 
 def test_log_query_missing_request_id_echoes_empty_string(db_env):
     ws = FakeWebSocket()
-    asyncio.run(handlers.handle_log_query(ws, {}))
+    asyncio.run(logs_handler.handle_log_query(ws, {}))
 
     res = ws.sent[0]
     assert res["op"] == "log_query_result"
@@ -104,7 +104,7 @@ def test_log_query_missing_request_id_echoes_empty_string(db_env):
 def test_log_query_nonstring_request_id_echoed_as_string(db_env):
     """비문자열 request_id(int 등)는 str() 변환 에코 — 클라이언트 직렬화 편차 방어."""
     ws = FakeWebSocket()
-    asyncio.run(handlers.handle_log_query(ws, {"request_id": 123}))
+    asyncio.run(logs_handler.handle_log_query(ws, {"request_id": 123}))
 
     res = ws.sent[0]
     assert res["op"] == "log_query_result"
@@ -117,7 +117,7 @@ def test_log_query_pagination(db_env):
     _insert("q3", "a3", "2026-01-01 12:00:00")
 
     ws = FakeWebSocket()
-    asyncio.run(handlers.handle_log_query(
+    asyncio.run(logs_handler.handle_log_query(
         ws, {"request_id": "r2", "limit": 1, "offset": 1}))
 
     res = ws.sent[0]
@@ -131,7 +131,7 @@ def test_log_query_invalid_limit_offset_treated_as_zero(db_env):
 
     ws = FakeWebSocket()
     # 비정상 limit("abc")·음수 offset → 0 취급 = 전체 조회
-    asyncio.run(handlers.handle_log_query(
+    asyncio.run(logs_handler.handle_log_query(
         ws, {"request_id": "r3", "limit": "abc", "offset": -5}))
 
     assert len(ws.sent[0]["logs"]) == 2
@@ -141,10 +141,10 @@ def test_log_query_db_failure_still_replies_empty_logs(db_env, monkeypatch):
     def boom(self, *args, **kwargs):
         raise RuntimeError("DB 죽음")
 
-    monkeypatch.setattr(handlers.logs.DatabaseManager, "query_logs", boom)
+    monkeypatch.setattr(logs_handler.DatabaseManager, "query_logs", boom)
 
     ws = FakeWebSocket()
-    asyncio.run(handlers.handle_log_query(ws, {"request_id": "r4"}))
+    asyncio.run(logs_handler.handle_log_query(ws, {"request_id": "r4"}))
 
     assert ws.sent[0] == {"op": "log_query_result", "request_id": "r4",
                           "logs": []}
@@ -157,7 +157,7 @@ def test_log_delete_removes_row(db_env):
     target_id = _insert("지울 질문", "지울 응답", "2026-01-01 11:00:00")
 
     ws = FakeWebSocket()
-    asyncio.run(handlers.handle_log_delete(
+    asyncio.run(logs_handler.handle_log_delete(
         ws, {"request_id": "d1", "log_id": target_id}))
 
     assert ws.sent[0] == {"op": "log_delete_result", "request_id": "d1",
@@ -170,7 +170,7 @@ def test_log_delete_missing_id_ok_false(db_env):
     _insert("q", "a", "2026-01-01 10:00:00")
 
     ws = FakeWebSocket()
-    asyncio.run(handlers.handle_log_delete(
+    asyncio.run(logs_handler.handle_log_delete(
         ws, {"request_id": "d2", "log_id": 99999}))
 
     assert ws.sent[0] == {"op": "log_delete_result", "request_id": "d2",
@@ -180,7 +180,7 @@ def test_log_delete_missing_id_ok_false(db_env):
 
 def test_log_delete_invalid_id_ok_false(db_env):
     ws = FakeWebSocket()
-    asyncio.run(handlers.handle_log_delete(
+    asyncio.run(logs_handler.handle_log_delete(
         ws, {"request_id": "d3", "log_id": None}))
 
     assert ws.sent[0] == {"op": "log_delete_result", "request_id": "d3",
@@ -191,10 +191,10 @@ def test_log_delete_db_failure_still_replies_ok_false(db_env, monkeypatch):
     def boom(self, *args, **kwargs):
         raise RuntimeError("DB 죽음")
 
-    monkeypatch.setattr(handlers.logs.DatabaseManager, "delete_log", boom)
+    monkeypatch.setattr(logs_handler.DatabaseManager, "delete_log", boom)
 
     ws = FakeWebSocket()
-    asyncio.run(handlers.handle_log_delete(
+    asyncio.run(logs_handler.handle_log_delete(
         ws, {"request_id": "d4", "log_id": 1}))
 
     assert ws.sent[0] == {"op": "log_delete_result", "request_id": "d4",
@@ -213,7 +213,7 @@ def test_log_delete_all_resets_memory_state(db_env):
     conn.close()
 
     ws = FakeWebSocket()
-    asyncio.run(handlers.handle_log_delete_all(ws, {"request_id": "da1"}))
+    asyncio.run(logs_handler.handle_log_delete_all(ws, {"request_id": "da1"}))
 
     assert ws.sent[0] == {"op": "log_delete_all_result", "request_id": "da1",
                           "ok": True}
@@ -244,10 +244,10 @@ def test_log_delete_all_partial_failure_is_atomic(db_env, monkeypatch):
         real = orig_cursor(self)
         return FaultyCursor(real) if real is not None else None
 
-    monkeypatch.setattr(handlers.logs.DatabaseManager, "_cursor", faulty_cursor)
+    monkeypatch.setattr(logs_handler.DatabaseManager, "_cursor", faulty_cursor)
 
     ws = FakeWebSocket()
-    asyncio.run(handlers.handle_log_delete_all(ws, {"request_id": "da2"}))
+    asyncio.run(logs_handler.handle_log_delete_all(ws, {"request_id": "da2"}))
 
     assert ws.sent[0] == {"op": "log_delete_all_result", "request_id": "da2",
                           "ok": False}
@@ -258,10 +258,10 @@ def test_log_delete_all_db_failure_still_replies_ok_false(db_env, monkeypatch):
     def boom(self, *args, **kwargs):
         raise RuntimeError("DB 죽음")
 
-    monkeypatch.setattr(handlers.logs.DatabaseManager, "delete_all_logs", boom)
+    monkeypatch.setattr(logs_handler.DatabaseManager, "delete_all_logs", boom)
 
     ws = FakeWebSocket()
-    asyncio.run(handlers.handle_log_delete_all(ws, {"request_id": "da3"}))
+    asyncio.run(logs_handler.handle_log_delete_all(ws, {"request_id": "da3"}))
 
     assert ws.sent[0] == {"op": "log_delete_all_result", "request_id": "da3",
                           "ok": False}
@@ -290,7 +290,7 @@ def test_dispatcher_wires_log_ops(monkeypatch):
         async def spy(websocket, data, _calls=calls):
             _calls.append((websocket, data))
 
-        assert getattr(ws_loop, fn) is getattr(handlers, fn)
+        assert getattr(ws_loop, fn) is getattr(logs_handler, fn)
         monkeypatch.setattr(ws_loop, fn, spy)
         asyncio.run(ws_loop.HANDLERS[op](ws, conn, {"request_id": "r1"}))
         assert calls == [(ws, {"request_id": "r1"})], \

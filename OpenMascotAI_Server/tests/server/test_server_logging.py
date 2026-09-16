@@ -12,7 +12,8 @@ from types import SimpleNamespace
 import pytest
 from PIL import Image
 
-import Core.server.handlers as handlers
+import Core.server.handlers.chat as chat_handler
+from Core.server.connection import client_states
 from Core.observe import handler as observe_handler
 from Core.observe import notification as notification_handler
 import Core.runtime.server_config as server_config
@@ -55,11 +56,11 @@ def chat_env(db_env, monkeypatch):
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)
     monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", False, raising=False)
     monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", False, raising=False)
-    monkeypatch.setattr(handlers.chat.cs, "analyze_emotion", lambda text: "Joy")
-    monkeypatch.setattr(handlers.chat.memory, "fetch_chat_context",
+    monkeypatch.setattr(chat_handler.cs, "analyze_emotion", lambda text: "Joy")
+    monkeypatch.setattr(chat_handler.memory, "fetch_chat_context",
                         lambda db, tokenizer, ctx, **kw: ([], ""))
-    monkeypatch.setattr(handlers.chat.jarvis_turn.context_guard, "measure_prompt_tokens", lambda *a, **k: None)
-    monkeypatch.setattr(handlers.chat, "generate_llm_response",
+    monkeypatch.setattr(chat_handler.jarvis_turn.context_guard, "measure_prompt_tokens", lambda *a, **k: None)
+    monkeypatch.setattr(chat_handler, "generate_llm_response",
                         lambda **kw: "안녕하세요, 반가워요!")
 
 
@@ -67,7 +68,7 @@ def chat_env(db_env, monkeypatch):
 
 def test_chat_result_writes_log(chat_env):
     ws = FakeWebSocket()
-    asyncio.run(handlers.handle_chat(ws, {"text": "오늘 날씨 어때?", "user_name": "u"}))
+    asyncio.run(chat_handler.handle_chat(ws, {"text": "오늘 날씨 어때?", "user_name": "u"}))
 
     assert any(m.get("op") == "chat_result" for m in ws.sent)
     rows = _fetch_logs()
@@ -81,7 +82,7 @@ def test_chat_result_writes_log(chat_env):
 
 def test_chat_uses_client_user_time_when_present(chat_env):
     ws = FakeWebSocket()
-    asyncio.run(handlers.handle_chat(
+    asyncio.run(chat_handler.handle_chat(
         ws, {"text": "안녕", "user_time": "2026-01-02 03:04:05"}))
 
     rows = _fetch_logs()
@@ -93,10 +94,10 @@ def test_log_write_failure_does_not_block_reply(chat_env, monkeypatch):
     def boom(self, *args, **kwargs):
         raise RuntimeError("DB 죽음")
 
-    monkeypatch.setattr(handlers.chat.DatabaseManager, "insert_log", boom)
+    monkeypatch.setattr(chat_handler.DatabaseManager, "insert_log", boom)
 
     ws = FakeWebSocket()
-    asyncio.run(handlers.handle_chat(ws, {"text": "기록 실패 테스트"}))
+    asyncio.run(chat_handler.handle_chat(ws, {"text": "기록 실패 테스트"}))
 
     # chat_result는 정상 수신, error op는 없어야 한다
     assert any(m.get("op") == "chat_result" for m in ws.sent)
@@ -115,12 +116,12 @@ def observe_env(db_env, tmp_path, monkeypatch):
     monkeypatch.setattr(server_config.LLM, "OBSERVE_HASH_THRESHOLD", 10, raising=False)
     # 단발 경로 고정 — 발화 스트리밍(STREAM_CHAT)은 test_ws_observe_stream.py가 본다
     monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", False, raising=False)
-    handlers.client_states.clear()
+    client_states.clear()
 
     img_path = img_dir / "frame.jpg"
     Image.new("RGB", (320, 200), (255, 255, 255)).save(img_path, "JPEG")
     yield SimpleNamespace(image_id="frame.jpg", image_path=str(img_path))
-    handlers.client_states.clear()
+    client_states.clear()
 
 
 def test_observe_speak_writes_background_event(observe_env, monkeypatch):

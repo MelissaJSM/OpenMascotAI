@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 from PIL import Image
 
-import Core.server.handlers as handlers
+from Core.server.connection import client_states
 from Core.observe import handler as observe_handler
 import Core.runtime.server_config as server_config
 
@@ -43,7 +43,7 @@ def test_handler_log_lands_in_isolated_db(tmp_path, monkeypatch, real_db_path):
                                "confidence": "high", "same_as_previous": False})
         return "격리 DB 확인용 발화"          # 발화는 평문(스펙 2026-09-10 §3-6)
     monkeypatch.setattr(observe_handler, "generate_llm_response", fake_llm)
-    handlers.client_states.clear()
+    client_states.clear()
 
     class FakeWebSocket:
         def __init__(self): self.sent = []
@@ -53,7 +53,7 @@ def test_handler_log_lands_in_isolated_db(tmp_path, monkeypatch, real_db_path):
     try:
         asyncio.run(observe_handler.handle_observe(ws, "c1", {"image_id": "frame.jpg"}))
     finally:
-        handlers.client_states.clear()
+        client_states.clear()
 
     assert ws.sent and ws.sent[0]["op"] == "observe_result"
     conn = sqlite3.connect(server_config.DB_PATH)
