@@ -1,0 +1,16 @@
+{
+    "name": "OpenMascotAI.Live2DSdk.Installer",
+    "rootNamespace": "OpenMascotAI.EditorTools.Live2DSdk",
+    "references": [],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
