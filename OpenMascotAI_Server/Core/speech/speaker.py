@@ -1,5 +1,5 @@
 # ──────────────────────────────────────────────────────────────────────────────
-# Core/ai/speaker.py
+# Core/speech/speaker.py
 # 화자 검증(내 목소리만 듣기) — 화자 임베딩 추출·비교·등록 프로필.
 # 스펙: docs/superpowers/specs/2026-09-02-speaker-verification-design.md
 #

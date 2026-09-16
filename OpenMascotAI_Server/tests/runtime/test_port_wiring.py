@@ -6,7 +6,7 @@ AUDIO_SERVER_HOST와 무관하게 항상 모든 인터페이스("")에 바인딩
 """
 import pytest
 
-import Core.server.audio_store as audio_store
+import Core.speech.audio_store as audio_store
 import Core.runtime.server_config as server_config
 from Core.manager.supervisor import Supervisor
 from Core.runtime.process_utils import probe_host

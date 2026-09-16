@@ -1,7 +1,7 @@
 import os
 import wave
 
-import Core.ai.tts_client as tts_client
+import Core.speech.tts_client as tts_client
 from Core.runtime.server_config import TTS, TTS_EMOTION_KEYS
 
 

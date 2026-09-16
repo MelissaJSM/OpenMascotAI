@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import pytest
 from PIL import Image, ImageDraw
 
-import Core.server.audio_store as audio_store
+import Core.speech.audio_store as audio_store
 import Core.server.handlers as handlers
 import Core.runtime.server_config as server_config
 from Core.server import observe_lookup

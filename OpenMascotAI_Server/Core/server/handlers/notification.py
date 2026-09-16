@@ -12,12 +12,12 @@ from fastapi import WebSocket
 
 import Core.ai.memory as memory
 import Core.runtime.server_config as server_config
-from Core.ai.emotion_analyzer import analyze_emotion
+from Core.emotion.analyzer import analyze_emotion
 from Core.ai.llm_handler import (generate_llm_response, stream_plain_response, InputTypeValue,
                                  LLMCancelled, SLOT_MISC)
 from Core.ai.llm_prompts import _build_notification_messages
-from Core.ai.tts_client import text_to_speech
-from Core.server.audio_store import TEMP_IMAGE_PATH, store_wav
+from Core.speech.tts_client import text_to_speech
+from Core.speech.audio_store import TEMP_IMAGE_PATH, store_wav
 from Core.server.handlers.common import cleanup_temp_images, record_log, send_bg_superseded
 from Core.server.handlers.segment_stream import stream_plain_turn, CANCELLED_LOG_MARKER
 from Core.server.stream_session import bg_sessions

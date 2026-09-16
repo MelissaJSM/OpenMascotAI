@@ -10,8 +10,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 import Core.runtime.server_config as server_config
-from Core.ai import speaker
-from Core.server import speaker_store
+from Core.speech import speaker
+from Core.speech import speaker_store
 from Core.server.app import app
 from wavgen import make_wav
 

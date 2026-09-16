@@ -159,7 +159,7 @@ def test_asr_decides_own_backend_when_llm_decision_missing(monkeypatch, tmp_path
         # 모델 파일 존재 검사는 실제 임시 파일로 통과시킨다(os.path.exists를 전역 패치하지 않는다)
         m = tmp_path / "m.gguf"; m.write_bytes(b"x")
         mm = tmp_path / "mm.gguf"; mm.write_bytes(b"x")
-        monkeypatch.setattr("Core.ai.asr.model_paths", lambda model: (str(m), str(mm)))
+        monkeypatch.setattr("Core.speech.asr.model_paths", lambda model: (str(m), str(mm)))
         monkeypatch.setattr(supervisor_launch.backend_select, "apply_backend_env",
                             lambda env, d, csv, gpus, b: dict(env))
         spawned = {}

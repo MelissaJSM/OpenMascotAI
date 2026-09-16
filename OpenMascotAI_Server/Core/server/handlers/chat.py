@@ -22,12 +22,12 @@ import Core.ai.llm_prompts as llm_prompts
 import Core.ai.memory as memory
 import Core.ai.web_tools as web_tools
 import Core.runtime.server_config as server_config
-from Core.ai.emotion_analyzer import analyze_emotion
+from Core.emotion.analyzer import analyze_emotion
 from Core.ai.llm_handler import generate_llm_response, InputTypeValue
 from Core.ai.sentence_splitter import SentenceSplitter
-from Core.ai.tts_client import text_to_speech
+from Core.speech.tts_client import text_to_speech
 from Core.db.sql import DatabaseManager
-from Core.server.audio_store import TEMP_IMAGE_PATH, store_wav
+from Core.speech.audio_store import TEMP_IMAGE_PATH, store_wav
 from Core.server.handlers.common import cleanup_temp_images, record_log, ws_error, send_chat_superseded
 import Core.server.memory_worker as memory_worker
 from Core.server.observe_timeline import timeline_store

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # ──────────────────────────────────────────────────────────────────────────────
-# Core/ai/emotion_analyzer.py
+# Core/emotion/analyzer.py
 # KoELECTRA ONNX 기반 감정 분석 모듈 (7클래스: 기쁨/분노/상처/불안/당황/슬픔/중립).
 # 모델은 고정 경로(server_config.EMOTION.LOCATION_EMOTION = Lib/Emotion)의
 # ONNX 산출물(model.onnx + tokenizer.json + config.json)에서 로드한다.
@@ -14,8 +14,8 @@ import threading
 from typing import Dict, List, Union
 
 import Core.runtime.server_config as server_config
-from Core.ai import onnx_device
-from Core.ai.onnx_classifier import OnnxTextClassifier
+from Core.emotion import onnx_device
+from Core.emotion.onnx_classifier import OnnxTextClassifier
 
 logger = logging.getLogger("system.emotion_analyzer")
 

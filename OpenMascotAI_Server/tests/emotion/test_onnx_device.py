@@ -1,13 +1,13 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # tests/test_onnx_device.py
-# Core.ai.onnx_device — EP Devices API 기반 GPU 지정 헬퍼 테스트.
+# Core.emotion.onnx_device — EP Devices API 기반 GPU 지정 헬퍼 테스트.
 # onnxruntime 경계(_get_ep_devices, _make_session_options)는 monkeypatch로 대체.
 # ──────────────────────────────────────────────────────────────────────────────
 from types import SimpleNamespace
 
 import pytest
 
-import Core.ai.onnx_device as onnx_device
+import Core.emotion.onnx_device as onnx_device
 
 
 @pytest.fixture(autouse=True)

@@ -3,7 +3,7 @@ import time
 
 import pytest
 
-import Core.server.audio_store as audio_store
+import Core.speech.audio_store as audio_store
 
 
 @pytest.fixture

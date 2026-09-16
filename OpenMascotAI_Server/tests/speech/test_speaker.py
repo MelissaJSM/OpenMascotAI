@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 import Core.runtime.server_config as server_config
-from Core.ai import speaker
+from Core.speech import speaker
 from wavgen import make_wav
 
 

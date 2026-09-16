@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-import Core.ai.onnx_classifier as oc
+import Core.emotion.onnx_classifier as oc
 
 
 ID2LABEL_7 = {

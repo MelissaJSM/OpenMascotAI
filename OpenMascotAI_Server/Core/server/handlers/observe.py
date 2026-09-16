@@ -27,15 +27,15 @@ import Core.ai.llm_handler as llm_handler
 import Core.ai.memory as memory
 import Core.runtime.server_config as server_config
 from Core.ai import usage_ledger
-from Core.ai.emotion_analyzer import analyze_emotion
+from Core.emotion.analyzer import analyze_emotion
 from Core.ai.llm_handler import (generate_llm_response, stream_plain_response, InputTypeValue,
                                  LLMCancelled, SLOT_OBSERVE)
 from Core.ai.llm_prompts import (SPEAK_LEVELS, SPEAK_PASS, SPEAK_GRAMMAR, PASS_LSTRIP_CHARS, is_speak_pass,
                                  _build_observe_speak_messages)
 from Core.ai.sentence_splitter import SENTENCE_ENDERS
-from Core.ai.tts_client import text_to_speech
+from Core.speech.tts_client import text_to_speech
 from Core.db.sql import DatabaseManager
-from Core.server.audio_store import TEMP_IMAGE_PATH, store_wav
+from Core.speech.audio_store import TEMP_IMAGE_PATH, store_wav
 from Core.server.connection import client_states
 from Core.server.frame_gate import compute_dhash
 from Core.server.handlers.common import cleanup_temp_images, record_log, send_bg_superseded

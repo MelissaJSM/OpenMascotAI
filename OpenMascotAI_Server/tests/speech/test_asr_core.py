@@ -1,7 +1,5 @@
 import os
-from Core.ai import asr
-
-
+from Core.speech import asr
 def test_parse_normal():
     lang, text = asr.parse_asr_output("language Korean<asr_text>안녕하세요. 반갑습니다.")
     assert lang == "Korean"

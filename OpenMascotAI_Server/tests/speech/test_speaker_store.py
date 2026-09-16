@@ -2,11 +2,9 @@
 import pytest
 
 import Core.runtime.server_config as server_config
-from Core.ai import speaker
+from Core.speech import speaker
 from Core.db.sql import DatabaseManager
-from Core.server import speaker_store
-
-
+from Core.speech import speaker_store
 @pytest.fixture(autouse=True)
 def _fresh():
     speaker_store.invalidate()

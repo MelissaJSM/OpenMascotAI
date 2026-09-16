@@ -27,19 +27,19 @@ from fastapi.middleware.cors import CORSMiddleware
 # --- Core 모듈
 import Core.runtime.server_config as server_config
 from Core.__version__ import __version__
-import Core.ai.asr as asr_core
-import Core.ai.speaker as speaker_core
-from Core.server import speaker_store
+import Core.speech.asr as asr_core
+import Core.speech.speaker as speaker_core
+from Core.speech import speaker_store
 from Core.db.sql import DatabaseManager
 from Core.ai.llm_handler import init_tokenizer, check_llm_backend_status, warmup_llm
 from Core.ai import usage_ledger
-from Core.ai.emotion_analyzer import analyze_emotion
-from Core.ai.tts_client import text_to_speech
+from Core.emotion.analyzer import analyze_emotion
+from Core.speech.tts_client import text_to_speech
 from Core.runtime.runtime_control import restart_auto
 from Core.server.gpu_report import gpu_report
 from Core.runtime.process_utils import probe_host
 
-from Core.server.audio_store import (
+from Core.speech.audio_store import (
     TEMP_IMAGE_PATH, FILE_SERVER_PORT,
     cleanup_audio_files, audio_cleanup_loop, start_file_server,
 )

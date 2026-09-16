@@ -76,7 +76,7 @@ def build_router(ctx: ManagerContext) -> APIRouter:
     async def tts_ref_audio_defaults():
         """감정 5종의 내장 참조 음성 기본값 — UI가 '기본' 행을 그릴 때 쓴다.
         tts_client는 requests를 끌어오므로 지연 import (기동 지연 로딩 원칙)."""
-        from Core.ai import tts_client
+        from Core.speech import tts_client
         return {
             "emotions": [
                 {"key": key, "label": tts_client.EMOTION_LABELS[key],

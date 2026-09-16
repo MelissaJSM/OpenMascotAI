@@ -67,8 +67,8 @@ EMOTION_REPO = "MelissaJ/koelectra-emotion-7-emotion-base-onnx"
 # 파일명은 server_config.SPEAKER.MODEL_FILE이 단일 출처(로드 경로와 같은 값).
 SPEAKER_REPO = "csukuangfj/speaker-embedding-models"
 
-# 음성인식(Qwen3-ASR) 리포/파일명 — Core/ai/asr.py의 ASR_REPOS/_MODEL_FILES와 같은 값
-# (2026-08-13 스모크 실측 조합). Core.ai.asr을 import하면 requests가 관리 UI 기동에
+# 음성인식(Qwen3-ASR) 리포/파일명 — Core/speech/asr.py의 ASR_REPOS/_MODEL_FILES와 같은 값
+# (2026-08-13 스모크 실측 조합). Core.speech.asr을 import하면 requests가 관리 UI 기동에
 # 딸려오므로 여기서는 리터럴로 두고, 정합은 tests/test_asr_registry.py가 고정한다.
 
 

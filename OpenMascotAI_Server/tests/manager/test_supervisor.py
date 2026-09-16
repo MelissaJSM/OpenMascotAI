@@ -921,7 +921,7 @@ def test_asr_reuses_llm_backend_decision(monkeypatch, tmp_path):
         mmproj = tmp_path / "b.gguf"
         model.write_text("m")
         mmproj.write_text("p")
-        monkeypatch.setattr("Core.ai.asr.model_paths", lambda m: (str(model), str(mmproj)))
+        monkeypatch.setattr("Core.speech.asr.model_paths", lambda m: (str(model), str(mmproj)))
         bus = _bus_with_loop()
         sup = Supervisor(bus, workdir=".")
         calls = _capture_spawn(sup, monkeypatch)
@@ -1108,7 +1108,7 @@ def _asr_ready(monkeypatch, tmp_path):
     mmproj = tmp_path / "b.gguf"
     model.write_text("m")
     mmproj.write_text("p")
-    monkeypatch.setattr("Core.ai.asr.model_paths", lambda m: (str(model), str(mmproj)))
+    monkeypatch.setattr("Core.speech.asr.model_paths", lambda m: (str(model), str(mmproj)))
 
 
 def _cuda_decision(sup, gpus):
