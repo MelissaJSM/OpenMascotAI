@@ -7,3 +7,7 @@
 * [서버 설치](getting-started/install-server.md)
 * [클라이언트 설치](getting-started/install-client.md)
 * [첫 실행](getting-started/first-run.md)
+
+## 클라이언트
+
+* [사용설명서](client/guide.md)
