@@ -22,6 +22,14 @@ namespace OpenMascotAI.Layout
         // Background 위에 흰 4%를 합성한 결과를 불투명 단색으로 굳힌 값 (6차 F5).
         public static readonly Color TitleBar       = new(0.146f, 0.153f, 0.183f, 1f);    // #252730
 
+        // 감정 카드 테두리 — 감정별 색 강조(스펙 2026-09-16 §4). Warning·Danger와 값이 겹쳐도
+        // 별도 토큰으로 둔다: 의미(주의/오류)와 용도(감정)가 달라 한쪽만 바꾸는 일이 생긴다.
+        public static readonly Color EmotionIdle    = SurfaceBorder;                     // #3A3E52 평상
+        public static readonly Color EmotionHappy   = new(1f,     0.706f, 0.302f, 1f);   // #FFB44D 기쁨
+        public static readonly Color EmotionSad     = new(0.353f, 0.663f, 0.902f, 1f);   // #5AA9E6 슬픔
+        public static readonly Color EmotionAngry   = new(1f,     0.373f, 0.341f, 1f);   // #FF5F57 화남
+        public static readonly Color EmotionLoading = Accent;                            // #7C5CFF 생각중
+
         // 타이포 — 크롬 UI 공통 스케일. 예외: 말풍선 응답 텍스트(talkingFontSize 사용자 설정
         // 8~72pt)·자막(SubTitle)·인트로 씬(전체 화면 자체 스케일)·TalkingPanel/TextInput 글리프.
         // 2차 조정(2026-08-31 실측 피드백): 팝업이 저밀도로 보여 다이얼로그 계열을 키우고

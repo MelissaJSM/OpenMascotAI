@@ -61,5 +61,39 @@ namespace OpenMascotAI.Layout.Tests
             Assert.That(UiTheme.WindowHideDuration, Is.InRange(0.05f, 0.5f));
             Assert.That(UiTheme.WindowPopScale, Is.InRange(0.8f, 1f));
         }
+
+        [Test]
+        public void EmotionColors_AreOpaqueAndDistinct()
+        {
+            // 감정 카드 테두리(스펙 2026-09-16 §4) — 어두운 바탕화면·밝은 바탕화면 위 모두에
+            // 뜨는 카드라 반투명이면 안 되고, 감정끼리 구분도 되어야 한다.
+            var all = new[]
+            {
+                UiTheme.EmotionIdle, UiTheme.EmotionHappy, UiTheme.EmotionSad,
+                UiTheme.EmotionAngry, UiTheme.EmotionLoading,
+            };
+            foreach (var c in all) Assert.That(c.a, Is.EqualTo(1f).Within(0.001f), "감정색이 반투명이다");
+            for (int i = 0; i < all.Length; i++)
+                for (int j = i + 1; j < all.Length; j++)
+                    Assert.AreNotEqual(all[i], all[j], $"감정색 {i}와 {j}가 같다 — 감정이 구분되지 않는다");
+        }
+
+        [Test]
+        public void EmotionColors_ReuseExistingTokensWhereTheyMatch()
+        {
+            // 평상은 일반 창 테두리와 같게, 생각중은 액센트와 같게 — 새 색을 늘리지 않는다.
+            Assert.AreEqual(UiTheme.SurfaceBorder, UiTheme.EmotionIdle);
+            Assert.AreEqual(UiTheme.Accent, UiTheme.EmotionLoading);
+        }
+
+        [Test]
+        public void EmotionColors_StandOutOnCardSurface()
+        {
+            // 테두리가 카드 표면(Surface)과 붙어 보이면 감정이 안 읽힌다.
+            float L(UnityEngine.Color c) => 0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b;
+            foreach (var c in new[] { UiTheme.EmotionHappy, UiTheme.EmotionSad, UiTheme.EmotionAngry, UiTheme.EmotionLoading })
+                Assert.That(L(c) - L(UiTheme.Surface), Is.GreaterThan(0.1f),
+                    $"감정색({c})이 카드 표면과 휘도가 비슷해 테두리가 묻힌다");
+        }
     }
 }
