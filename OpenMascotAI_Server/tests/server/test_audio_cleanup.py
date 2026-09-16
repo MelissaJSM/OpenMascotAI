@@ -104,6 +104,37 @@ def test_cleanup_temp_images_survives_missing_directory(tmp_path, monkeypatch):
     audio_store.cleanup_temp_images_dir(0)
 
 
+def test_audio_cleanup_loop_sweeps_via_thread(tmp_path, monkeypatch):
+    """오디오·temp_images 스윕은 이벤트 루프를 막지 않도록 asyncio.to_thread로 돈다."""
+    import asyncio as asyncio_mod
+    real_sleep = asyncio_mod.sleep   # asyncio.sleep을 패치하므로 실제 대기용 원본을 미리 붙잡아 둔다
+
+    monkeypatch.setattr(audio_store, "AUDIO_SAVE_PATH", str(tmp_path / "audio"))
+    monkeypatch.setattr(audio_store, "TEMP_IMAGE_PATH", str(tmp_path / "images"))
+    calls = []
+
+    async def fake_sleep(_):
+        await real_sleep(0)          # 이벤트 루프에 제어를 한 번 양보(무한 바쁜 루프 방지)
+        if len(calls) >= 2:
+            raise asyncio_mod.CancelledError()
+
+    async def fake_to_thread(fn, *args):
+        calls.append((fn.__name__, args))
+        return fn(*args)
+
+    monkeypatch.setattr(audio_store.asyncio, "sleep", fake_sleep)
+    monkeypatch.setattr(audio_store.asyncio, "to_thread", fake_to_thread)
+
+    async def run_bounded():
+        await asyncio_mod.wait_for(audio_store.audio_cleanup_loop(), timeout=2.0)
+
+    with pytest.raises((asyncio_mod.CancelledError, asyncio_mod.TimeoutError)):
+        asyncio_mod.run(run_bounded())
+
+    assert calls == [("cleanup_audio_files", (audio_store.AUDIO_TTL_SECONDS,)),
+                      ("cleanup_temp_images_dir", (audio_store.TEMP_IMAGE_TTL_SECONDS,))]
+
+
 @pytest.mark.parametrize("request_host,expected_host", [
     ("0.0.0.0", "localhost"),
     (None, "localhost"),

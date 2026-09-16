@@ -82,8 +82,9 @@ def cleanup_temp_images_dir(max_age_seconds: float):
 async def audio_cleanup_loop():
     while True:
         await asyncio.sleep(AUDIO_CLEANUP_INTERVAL)
-        cleanup_audio_files(AUDIO_TTL_SECONDS)
-        cleanup_temp_images_dir(TEMP_IMAGE_TTL_SECONDS)
+        # os.listdir/getmtime/remove는 블로킹 I/O — 스레드로 돌려 이벤트 루프를 막지 않는다.
+        await asyncio.to_thread(cleanup_audio_files, AUDIO_TTL_SECONDS)
+        await asyncio.to_thread(cleanup_temp_images_dir, TEMP_IMAGE_TTL_SECONDS)
 
 
 class AudioFileHandler(http.server.SimpleHTTPRequestHandler):
