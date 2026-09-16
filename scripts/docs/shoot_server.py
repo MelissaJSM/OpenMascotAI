@@ -35,25 +35,91 @@ def contains_account(text: str, account: str) -> bool:
     return account in text
 
 
+# 개인정보 대체값 — 캐릭터 탭의 사용자 이름·생년월일은 컨셉 본문·호칭에도 섞여 들어가므로
+# 입력란만 가려서는 안 되고 문자열 자체를 페이지 전역에서 바꿔야 한다.
+SAMPLE_NAME = {"ko": "홍길동", "en": "Alex"}
+SAMPLE_BIRTH = "1990-01-01"
+
+
+def build_terms(lang: str, account: str, user_name: str, user_birth: str) -> list:
+    """페이지 전역에서 바꿀 (원본, 대체) 쌍. 빈 값과 너무 짧은 값은 제외한다.
+
+    두 글자 미만인 이름까지 바꾸면 본문의 관계 없는 글자가 함께 망가진다.
+    긴 문자열부터 바꿔야 짧은 문자열이 긴 문자열의 일부를 먼저 깨뜨리지 않는다.
+    """
+    terms = []
+    if account:
+        terms.append((account, replacement_for(lang)))
+    if user_name and len(user_name) >= 2:
+        terms.append((user_name, SAMPLE_NAME.get(lang, SAMPLE_NAME["ko"])))
+    if user_birth and len(user_birth) >= 4:
+        terms.append((user_birth, SAMPLE_BIRTH))
+    terms.sort(key=lambda pair: len(pair[0]), reverse=True)
+    return terms
+
+
+def leftover_terms(text: str, terms: list) -> list:
+    """치환 뒤에도 원본이 남아 있는 항목. 비어 있으면 통과."""
+    return [src for src, _ in terms if src and src in text]
+
+
 # ── 촬영부 ────────────────────────────────────────────────────────────────────
 # Playwright는 여기서만 쓴다 — 최상위 import 하면 conda 환경의 pytest가 깨진다.
 
-_MASK_JS = """([account, replacement]) => {
-  const swap = (s) => s.split(account).join(replacement);
+_MASK_JS = """(terms) => {
+  const swapAll = (s) => {
+    for (const [src, dst] of terms) if (s.includes(src)) s = s.split(src).join(dst);
+    return s;
+  };
+  const hits = (s) => terms.some(([src]) => s.includes(src));
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   const nodes = [];
   while (walker.nextNode()) nodes.push(walker.currentNode);
   for (const n of nodes) {
-    if (n.nodeValue && n.nodeValue.includes(account)) n.nodeValue = swap(n.nodeValue);
+    if (n.nodeValue && hits(n.nodeValue)) n.nodeValue = swapAll(n.nodeValue);
   }
   for (const el of document.querySelectorAll('input, textarea')) {
-    if (el.value && el.value.includes(account)) el.value = swap(el.value);
-    if (el.placeholder && el.placeholder.includes(account)) el.placeholder = swap(el.placeholder);
+    if (el.value && hits(el.value)) el.value = swapAll(el.value);
+    if (el.placeholder && hits(el.placeholder)) el.placeholder = swapAll(el.placeholder);
   }
   for (const el of document.querySelectorAll('[title]')) {
-    if (el.title && el.title.includes(account)) el.title = swap(el.title);
+    if (el.title && hits(el.title)) el.title = swapAll(el.title);
   }
 }"""
+
+# 캐릭터 탭에 들어 있는 실제 사용자 정보를 읽어 온다 — 이 값들을 페이지 전역 치환 대상으로 삼는다.
+_READ_USER_JS = """() => ({
+  name: document.getElementById('ch-user-name')?.value || '',
+  birth: document.getElementById('ch-user-birth')?.value || '',
+})"""
+
+# 기억 목록의 '내용' 칸은 사용자의 실제 일정·취향이라 이름만 바꿔서는 부족하다 — 예시 문장으로 갈아 끼운다.
+# 표 구조: # · 분류 · 내용 · 상태 · 출처 · 갱신 · 작업 (memory.js:232)
+_MEMORY_SAMPLE_JS = """(samples) => {
+  const rows = document.querySelectorAll('#mem-grid tbody tr');
+  let i = 0;
+  for (const tr of rows) {
+    const cell = tr.cells && tr.cells.length >= 3 ? tr.cells[2] : null;
+    if (!cell || cell.colSpan > 1) continue;
+    if (cell.querySelector('input, textarea')) continue;   // 편집 중인 행은 건드리지 않는다
+    cell.textContent = samples[i % samples.length];
+    i += 1;
+  }
+  return i;
+}"""
+
+MEMORY_SAMPLES = {
+    "ko": [
+        "사용자가 기르는 고양이 이름은 복실이다.",
+        "사용자는 다음 달 3일에 이사할 예정이다.",
+        "사용자는 매운 음식을 좋아하지 않는다.",
+    ],
+    "en": [
+        "The user's cat is named Mochi.",
+        "The user is moving house on the 3rd of next month.",
+        "The user does not like spicy food.",
+    ],
+}
 
 # 화면에 실제로 보이는 문자열을 한 덩어리로 모은다 — page.content()는 input의 value
 # 프로퍼티 변경을 반영하지 않아서 그것만으로는 검사가 샌다.
@@ -87,10 +153,10 @@ def shoot(base_url: str, lang: str, out_dir: str, account: str = DEFAULT_ACCOUNT
 
     from playwright.sync_api import sync_playwright
 
-    replacement = replacement_for(lang)
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     saved = []
+    samples = MEMORY_SAMPLES.get(lang, MEMORY_SAMPLES["ko"])
 
     with sync_playwright() as p:
         browser = p.chromium.launch()
@@ -98,13 +164,24 @@ def shoot(base_url: str, lang: str, out_dir: str, account: str = DEFAULT_ACCOUNT
         original = read_language(page, base_url)
         try:
             set_language(page, base_url, lang)
+            # 캐릭터 탭을 먼저 들러 실제 사용자 정보를 읽는다 — 이 값이 전역 치환 대상이 된다.
+            page.click('button.nav-btn[data-tab="character"]')
+            page.wait_for_timeout(700)
+            user = page.evaluate(_READ_USER_JS)
+            terms = build_terms(lang, account, user.get("name", ""), user.get("birth", ""))
+            print(f"[마스킹] 치환 항목 {len(terms)}개: {[src for src, _ in terms]}")
+
             for tab in TABS:
                 page.click(f'button.nav-btn[data-tab="{tab}"]')
                 page.wait_for_timeout(700)
-                page.evaluate(_MASK_JS, [account, replacement])
+                if tab == "memory":
+                    replaced = page.evaluate(_MEMORY_SAMPLE_JS, samples)
+                    print(f"[마스킹] 기억 목록 {replaced}행을 예시 문장으로 교체")
+                page.evaluate(_MASK_JS, terms)
                 visible = page.evaluate(_VISIBLE_JS)
-                if contains_account(visible, account):
-                    raise RuntimeError(f"{tab} 탭에 계정명이 남아 있다 — 촬영 중단")
+                left = leftover_terms(visible, terms)
+                if left:
+                    raise RuntimeError(f"{tab} 탭에 개인정보가 남아 있다 {left} — 촬영 중단")
                 path = out / f"{tab}.png"
                 page.screenshot(path=str(path))
                 saved.append(str(path))

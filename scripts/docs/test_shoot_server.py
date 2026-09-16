@@ -19,6 +19,37 @@ def test_replacement_is_localized():
     assert s.replacement_for("en") == "user"
 
 
+def test_build_terms_includes_account_name_and_birth():
+    terms = s.build_terms("ko", "testaccount", "김철수", "1993-06-02")
+    assert ("testaccount", "사용자") in terms
+    assert ("김철수", "홍길동") in terms
+    assert ("1993-06-02", "1990-01-01") in terms
+
+
+def test_build_terms_orders_longest_first():
+    # 짧은 문자열이 긴 문자열의 일부를 먼저 깨뜨리면 안 된다.
+    terms = s.build_terms("ko", "", "김철수", "1993-06-02")
+    assert [len(src) for src, _ in terms] == sorted((len(src) for src, _ in terms), reverse=True)
+
+
+def test_build_terms_skips_empty_and_too_short():
+    # 한 글자 이름까지 바꾸면 본문의 관계 없는 글자가 함께 망가진다.
+    assert s.build_terms("ko", "", "김", "") == []
+    assert s.build_terms("ko", "", "", "") == []
+
+
+def test_build_terms_uses_english_samples():
+    terms = s.build_terms("en", "testaccount", "김철수", "")
+    assert ("testaccount", "user") in terms
+    assert ("김철수", "Alex") in terms
+
+
+def test_leftover_terms_reports_only_what_remains():
+    terms = [("김철수", "홍길동"), ("1993-06-02", "1990-01-01")]
+    assert s.leftover_terms("홍길동님 1990-01-01", terms) == []
+    assert s.leftover_terms("김철수님 1990-01-01", terms) == ["김철수"]
+
+
 def test_tabs_match_admin_ui():
     assert s.TABS == [
         "monitoring", "llm", "ttsfilter", "asr", "library",
