@@ -52,8 +52,12 @@ class ObserveApiGuard:
         return (reason == ""), reason
 
     def note_call(self, now: Optional[float] = None) -> None:
-        """실제로 관찰 LLM을 불렀을 때 1회 적립한다(막힌 틱은 세지 않는다)."""
-        self._calls.append(time.monotonic() if now is None else now)
+        """실제로 관찰 LLM을 불렀을 때 1회 적립한다(막힌 틱은 세지 않는다).
+        로컬 모드는 allow()가 _trim()을 타지 않고 바로 반환하므로, 여기서도 창 밖 항목을 정리해야
+        _calls가 무한히 쌓이지 않는다(로컬 모드에서도 note_call은 매 관찰 틱마다 호출됨)."""
+        now = time.monotonic() if now is None else now
+        self._calls.append(now)
+        self._trim(now)
 
     def _log_transition(self, reason: str, now: float, used: int) -> None:
         """used = allow()가 이미 읽은 오늘 토큰(daily_budget 상세용) — 원장을 다시 읽지 않는다."""

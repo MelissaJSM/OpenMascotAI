@@ -2,7 +2,7 @@
 import pytest
 
 import Core.runtime.server_config as server_config
-from Core.observe.guard import ObserveApiGuard
+from Core.observe.guard import ObserveApiGuard, WINDOW_SEC
 
 
 @pytest.fixture(autouse=True)
@@ -23,6 +23,18 @@ def test_local_mode_never_blocks():
     for t in range(5):
         assert g.allow(now=float(t)) == (True, "")
         g.note_call(now=float(t))
+
+
+def test_local_mode_note_call_trims_window():
+    """로컬 모드는 allow()가 _trim()을 타지 않으므로 note_call() 스스로 창 밖 항목을 정리해야 한다(무한 누적 방지)."""
+    server_config._apply({**server_config.snapshot(), "LLM_PROVIDER_MODE": "local"})
+    g = ObserveApiGuard(today_tokens=lambda: 0)
+    now = 0.0
+    for _ in range(13):                                      # 2시간 넘게, 10분 간격으로 관찰 호출을 흉내
+        g.note_call(now=now)
+        now += 600.0
+    assert now > 2 * 3600.0                                  # 시뮬레이션한 경과 시간이 창(1시간)의 2배를 넘었는지 확인
+    assert len(g._calls) <= WINDOW_SEC // 600.0 + 1           # 창(1시간) 안에 들어오는 호출 수로만 유지된다
 
 
 def test_hourly_sliding_limit():
