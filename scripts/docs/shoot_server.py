@@ -108,6 +108,15 @@ _MEMORY_SAMPLE_JS = """(samples) => {
   return i;
 }"""
 
+# 마스킹이 입력값을 바꾸면 dirty 판정(dirty.js는 폼을 모아 기준선과 비교한다)이 걸려
+# 설정 적용 버튼에 "변경 있음" 배지가 붙는다. 설명서에서는 그 배지가 늘 있는 것처럼 보이면
+# 안 되므로 CSS로 감춘다 — 재렌더에도 살아남는다. rebase()는 모듈 내부라 부를 수 없다.
+_HIDE_DIRTY_CSS = """() => {
+  const style = document.createElement('style');
+  style.textContent = '#sidebar #apply-btn small { display: none !important; }';
+  document.head.appendChild(style);
+}"""
+
 MEMORY_SAMPLES = {
     "ko": [
         "사용자가 기르는 고양이 이름은 복실이다.",
@@ -164,6 +173,7 @@ def shoot(base_url: str, lang: str, out_dir: str, account: str = DEFAULT_ACCOUNT
         original = read_language(page, base_url)
         try:
             set_language(page, base_url, lang)
+            page.evaluate(_HIDE_DIRTY_CSS)
             # 캐릭터 탭을 먼저 들러 실제 사용자 정보를 읽는다 — 이 값이 전역 치환 대상이 된다.
             page.click('button.nav-btn[data-tab="character"]')
             page.wait_for_timeout(700)
