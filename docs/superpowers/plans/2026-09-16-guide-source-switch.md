@@ -114,9 +114,15 @@ namespace OpenMascotAI.Tests.Layout
 ```bash
 "/c/Program Files/Unity/Hub/Editor/6000.3.5f2/Editor/Unity.exe" -batchmode \
   -projectPath "$(pwd)/OpenMascotAI_Client" -runTests -testPlatform EditMode \
-  -testResults "$TEMP/oma-tests.xml" -logFile "$TEMP/oma-tests.log" -quit
+  -testResults "<출력>/tests.xml" -logFile "<출력>/tests.log"
 ```
-기대: 컴파일 오류(`GuideSource` 없음). 결과 XML이 안 생기면 로그에서 `error CS` 를 확인한다.
+
+**`-quit` 를 주면 안 된다.** `-runTests` 와 같이 쓰면 테스트가 돌기 전에 Unity가 종료되어,
+컴파일 오류 0인데 결과 XML도 없는 상태가 된다(실측). 테스트 러너는 끝나면 스스로 종료한다.
+`-testResults` 경로는 8.3 단축형(`RPIO_D~1`)이 아니라 **긴 절대 경로**여야 한다 — 단축형이면
+조용히 XML을 쓰지 않는다(실측). 빌드·컴파일 확인용 `-executeMethod` 에는 `-quit` 을 그대로 쓴다.
+
+기대: 컴파일 오류(`GuideSource` 없음). 로그에서 `error CS` 로 확인한다.
 
 - [ ] **Step 3: 구현**
 
@@ -246,7 +252,7 @@ grep -c "error CS" "$TEMP/oma-compile.log"
 
 - [ ] **Step 4: 테스트 실행**
 
-Task 1 Step 2와 같은 명령. 기대: 컴파일 오류 0, 실패 수가 기준선에서 늘지 않음. `GuideMarkdown` 테스트가 54건에서 52건으로 준다.
+Task 1 Step 2와 같은 명령. 기대: 컴파일 오류 0, 실패 1건(서드파티 기존) 그대로. 전체가 2000건에서 1998건으로 준다 — `GuideMarkdown` 테스트 2건을 지웠으므로.
 
 - [ ] **Step 5: 커밋** — `refactor(guide): 깃북 이미지 우회로 삭제 — raw 경로에서 상대 경로가 그대로 풀린다`
 
@@ -316,7 +322,7 @@ cd /c/Users/USERNAME/Documents/GitHub/OpenMascotAI
 
 - [ ] **Step 1: EditMode 전체 테스트**
 
-Task 1 Step 2와 같은 명령. 기대: 실패 수가 기준선(서드파티 기존 1건)에서 늘지 않음.
+Task 1 Step 2와 같은 명령. 기대: 실패 1건(서드파티 기존) 그대로.
 
 - [ ] **Step 2: Win64 빌드**
 
