@@ -41,6 +41,7 @@ namespace OpenMascotAI.Live2D
         private CharacterHost _host;
         private LoadedCharacter _character;
         private string _pendingEmotion;   // 로드 중 도착한 마지막 감정 — 교체 완료 후 1회 재적용
+        private bool _pendingUpdateCard = true;   // _pendingEmotion과 짝 — 안내의 표정 리셋(updateCard:false)이 재적용에서 카드를 켜지 않게
         private string _lastBalloonSlot;  // 지금 카드에 올려 둔 슬롯(표시 중일 때만 유효) — SyncEmotionCard의 Show에서만 대입; 슬롯 이미지 변경/캐릭터 교체 재적용 근거
         private string _balloonSlotWanted;  // 띄워야 할 슬롯(스펙 2026-09-16 표시 소유권 §2.1). null이면 띄우지 않는다
         private ThinkBalloonView _balloonView;   // 지연 해석 — 설치기가 Awake 뒤에 붙인다
@@ -107,7 +108,7 @@ namespace OpenMascotAI.Live2D
             // 특히 _loadingLoopClip은 Update가 다시 재생하려 들므로 반드시 여기서 끊는다. 감정도 새 캐릭터 기준으로 다시 판정한다.
             _lastIdleClip = null; _lastTouchClip = null; _lastSensitiveFile = null; _loadingLoopClip = null; _loadingReviveAt = 0f; _noLoadingClips = false; _moodBucket = "neutral";
             _escalation.Clear(); _touchExprRestore = null;
-            if (_pendingEmotion != null && IsReady) { var e = _pendingEmotion; _pendingEmotion = null; UpdateLive2DExpression(e); }
+            if (_pendingEmotion != null && IsReady) { var e = _pendingEmotion; var card = _pendingUpdateCard; _pendingEmotion = null; _pendingUpdateCard = true; UpdateLive2DExpression(e, card); }
             if (_lastBalloonSlot != null && IsThinkPanelActive()) ApplyBalloonSprite(_lastBalloonSlot);
         }
 
@@ -389,7 +390,7 @@ namespace OpenMascotAI.Live2D
         public void UpdateLive2DExpression(string emotion, bool updateCard)
         {
             DebugLog.Verbose($"감정 결과 : {emotion}");
-            if (!IsReady) { _pendingEmotion = emotion; return; }
+            if (!IsReady) { _pendingEmotion = emotion; _pendingUpdateCard = updateCard; return; }
 
             var slot = !string.IsNullOrEmpty(emotion) && EmotionToSlot.TryGetValue(emotion, out var s0) ? s0 : null;
             if (_character.Kind == CharacterKind.Vrm)
@@ -511,6 +512,7 @@ namespace OpenMascotAI.Live2D
         public void ClearExpression()
         {
             _pendingEmotion = null;
+            _pendingUpdateCard = true;
             // 감정 카드(_balloonSlotWanted)는 여기서 건드리지 않는다 — 카드 해제는 PanelManager.ResponseTextEnd → ClearEmotionCard의 계약
             CancelTouchExpressionOverride();   // 표정 해제도 새 감정(없음) 확정과 같은 의미 — 낡은 복귀 예약을 지운다
             // 표정 해제 = 감정 없음(neutral). 로딩 중에 들어오면(서버 대기 취소 등) 루프도 같이 내린다 —
