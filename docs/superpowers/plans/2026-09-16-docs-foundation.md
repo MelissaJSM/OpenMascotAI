@@ -29,7 +29,9 @@
 
 **알려진 대가:** `git-filter-repo`는 모든 커밋 해시를 새로 만든다. 저장소 문서와 작업 메모에 적힌 기존 해시(`b086dff`, `16fa96b` 등)는 **전부 무효가 된다**. 히스토리 유지를 택한 이상 피할 수 없는 비용이며, 백업 사본에서는 옛 해시로 계속 조회할 수 있다.
 
-**치환 문자열:** `USERNAME` → `USERNAME`. 스펙 §9는 `<사용자>`로 적었으나, 꺾쇠는 마크다운·HTML에서 태그로 먹힐 수 있어 `USERNAME`으로 확정한다(Task 2에서 스펙도 함께 고친다).
+**치환 문자열:** 윈도우 계정명 → `USERNAME`. 스펙 §9는 `<사용자>`로 적었으나, 꺾쇠는 마크다운·HTML에서 태그로 먹힐 수 있어 `USERNAME`으로 확정한다(Task 2에서 스펙도 함께 고친다).
+
+**이 문서 자체도 치환 대상이었다.** 아래 명령의 `/c/Users/USERNAME/...` 는 실행 당시 실제 계정 경로였고, 치환 뒤 일반 표기로 남았다. 다시 실행할 사람은 자기 경로로 바꿔 쓴다.
 
 ---
 
@@ -95,7 +97,7 @@ du -sh "/c/Users/USERNAME/Documents/GitHub/_backup/OpenMascotAI-prefilter.git"
 
 ```bash
 cd /c/Users/USERNAME/Documents/GitHub/OpenMascotAI
-git grep -Il "USERNAME" -- . | wc -l
+git grep -Il "<계정명>" -- . | wc -l
 git rev-list --count HEAD
 ```
 
@@ -107,11 +109,11 @@ git rev-list --count HEAD
 
 ```bash
 SCRATCH="/c/Users/RPIO_D~1/AppData/Local/Temp/claude/C--Users-RPIO-DEV-EX-Documents-GitHub-OpenMascotAI/0ec7b6e9-3b65-450e-92f9-cf8c5d5dd28d/scratchpad"
-printf 'USERNAME==>USERNAME\n' > "$SCRATCH/replace-rules.txt"
+printf '<계정명>==>USERNAME\n' > "$SCRATCH/replace-rules.txt"   # <계정명>은 실제 값으로
 cat "$SCRATCH/replace-rules.txt"
 ```
 
-기대: `USERNAME==>USERNAME`
+기대: `<계정명>==>USERNAME` (실제 계정명이 찍힌다)
 
 - [ ] **Step 3: 워킹트리가 깨끗한지 확인**
 
@@ -137,8 +139,8 @@ uv run --with git-filter-repo git-filter-repo --replace-text "$SCRATCH/replace-r
 
 ```bash
 cd /c/Users/USERNAME/Documents/GitHub/OpenMascotAI
-echo "워킹트리:"; git grep -Il "USERNAME" -- . | wc -l
-echo "히스토리:"; git log -p --all | grep -c "USERNAME"
+echo "워킹트리:"; git grep -Il "<계정명>" -- . | wc -l
+echo "히스토리:"; git log -p --all | grep -c "<계정명>"
 echo "치환 확인:"; git grep -Il "USERNAME" -- . | wc -l
 echo "커밋 수:"; git rev-list --count HEAD
 ```
@@ -163,7 +165,7 @@ git grep -Il "USERNAME" -- '*.py' '*.cs' '*.js' | head
 
 바꾸기 전:
 ```
-2. `git-filter-repo --replace-text`로 히스토리 전체에서 `USERNAME` → `<사용자>` 치환.
+2. `git-filter-repo --replace-text`로 히스토리 전체에서 계정명 → `<사용자>` 치환.
 ```
 바꾼 뒤:
 ```
@@ -332,8 +334,8 @@ import shoot_server as s
 
 
 def test_contains_account_detects_leftover():
-    assert s.contains_account("C:/Users/USERNAME/x", "USERNAME") is True
-    assert s.contains_account("C:/Users/USERNAME/x", "USERNAME") is False
+    assert s.contains_account("C:/Users/testaccount/x", "testaccount") is True
+    assert s.contains_account("C:/Users/사용자/x", "testaccount") is False
 
 
 def test_contains_account_is_false_when_account_unknown():
@@ -737,7 +739,7 @@ Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
 
 ## 완료 기준
 
-- [ ] `git grep -Il "USERNAME"` 0건, `git log -p --all | grep -c "USERNAME"` 0건
+- [ ] `git grep -Il "<계정명>"` 0건, `git log -p --all | grep -c "<계정명>"` 0건
 - [ ] 커밋 수가 치환 전과 같다
 - [ ] `_backup/OpenMascotAI-prefilter.git` 에 옛 히스토리가 남아 있다
 - [ ] `docs/manual/{ko,en}` 에 `.gitbook.yaml`·`SUMMARY.md`·`README.md` 가 있다
