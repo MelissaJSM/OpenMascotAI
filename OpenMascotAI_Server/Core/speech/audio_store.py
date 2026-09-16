@@ -28,6 +28,9 @@ os.makedirs(TEMP_IMAGE_PATH, exist_ok=True)
 AUDIO_TTL_SECONDS = 30 * 60
 AUDIO_CLEANUP_INTERVAL = 10 * 60
 
+# temp_images(업로드/관찰/알림 캡처) 보존 시간 (초) — 취소·크래시로 남은 파일이 무한히 쌓이지 않도록.
+TEMP_IMAGE_TTL_SECONDS = 30 * 60
+
 FILE_SERVER_HOST = server_config.PORTS.AUDIO_SERVER_HOST
 FILE_SERVER_PORT = server_config.PORTS.AUDIO_SERVER_PORT
 
@@ -54,10 +57,33 @@ def cleanup_audio_files(max_age_seconds: float):
             pass
 
 
+def cleanup_temp_images_dir(max_age_seconds: float):
+    """TEMP_IMAGE_PATH에서 생성 후 max_age_seconds가 지난 파일을 삭제합니다.
+
+    cleanup_audio_files와 달리 확장자를 가리지 않는다 — 이 폴더는 캡처/업로드 이미지 전용이라
+    업로드 원 파일명의 확장자가 제각각이다(jpg/png/...). max_age_seconds=0이면 전체 삭제
+    (서버 시작 시 잔여 파일 정리용)입니다.
+    """
+    now = time.time()
+    try:
+        names = os.listdir(TEMP_IMAGE_PATH)
+    except OSError:
+        return
+    for name in names:
+        path = os.path.join(TEMP_IMAGE_PATH, name)
+        try:
+            if now - os.path.getmtime(path) >= max_age_seconds:
+                os.remove(path)
+        except OSError:
+            # 전송/사용 중이거나 이미 삭제된 파일은 다음 주기에 재시도
+            pass
+
+
 async def audio_cleanup_loop():
     while True:
         await asyncio.sleep(AUDIO_CLEANUP_INTERVAL)
         cleanup_audio_files(AUDIO_TTL_SECONDS)
+        cleanup_temp_images_dir(TEMP_IMAGE_TTL_SECONDS)
 
 
 class AudioFileHandler(http.server.SimpleHTTPRequestHandler):

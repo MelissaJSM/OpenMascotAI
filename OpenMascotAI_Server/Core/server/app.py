@@ -42,7 +42,7 @@ from Core.runtime.process_utils import probe_host
 
 from Core.speech.audio_store import (
     TEMP_IMAGE_PATH, FILE_SERVER_PORT,
-    cleanup_audio_files, audio_cleanup_loop, start_file_server,
+    cleanup_audio_files, cleanup_temp_images_dir, audio_cleanup_loop, start_file_server,
 )
 from Core.server.connection import manager, heartbeat_loop
 from Core.server.ws_loop import run_connection
@@ -185,6 +185,7 @@ async def run_startup_warmup() -> None:
 async def lifespan(app: FastAPI):
     init_server_settings()
     cleanup_audio_files(0)  # 지난 세션에서 남은 음성 파일 전체 정리
+    cleanup_temp_images_dir(0)  # 지난 세션에서 취소·크래시로 남은 캡처 파일 전체 정리
     file_server_thread = threading.Thread(target=start_file_server, daemon=True)
     file_server_thread.start()
 

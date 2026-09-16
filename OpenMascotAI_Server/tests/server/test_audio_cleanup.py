@@ -59,6 +59,51 @@ def test_cleanup_survives_missing_directory(tmp_path, monkeypatch):
     audio_store.cleanup_audio_files(0)
 
 
+# ── temp_images TTL 정리 (스펙 3차 §A-6) ─────────────────────────
+
+@pytest.fixture
+def temp_image_dir(tmp_path, monkeypatch):
+    monkeypatch.setattr(audio_store, "TEMP_IMAGE_PATH", str(tmp_path))
+    return tmp_path
+
+
+def _make_image(image_dir, name, age_seconds=0):
+    path = image_dir / name
+    path.write_bytes(b"\xff\xd8\xff")
+    if age_seconds:
+        old = time.time() - age_seconds
+        os.utime(path, (old, old))
+    return path
+
+
+def test_cleanup_temp_images_removes_old_files(temp_image_dir):
+    """TTL이 지난 캡처 파일만 삭제하고 최근 파일은 남긴다."""
+    recent = _make_image(temp_image_dir, "recent.jpg")
+    old = _make_image(temp_image_dir, "old.png", age_seconds=3600)
+
+    audio_store.cleanup_temp_images_dir(1800)
+
+    assert recent.exists()
+    assert not old.exists()
+
+
+def test_cleanup_temp_images_removes_all_when_max_age_zero(temp_image_dir):
+    """max_age_seconds=0이면(기동 시 정리) 확장자와 무관하게 전부 지운다."""
+    a = _make_image(temp_image_dir, "a.jpg")
+    b = _make_image(temp_image_dir, "b.png", age_seconds=10)
+
+    audio_store.cleanup_temp_images_dir(0)
+
+    assert not a.exists()
+    assert not b.exists()
+
+
+def test_cleanup_temp_images_survives_missing_directory(tmp_path, monkeypatch):
+    monkeypatch.setattr(audio_store, "TEMP_IMAGE_PATH", str(tmp_path / "nope"))
+
+    audio_store.cleanup_temp_images_dir(0)
+
+
 @pytest.mark.parametrize("request_host,expected_host", [
     ("0.0.0.0", "localhost"),
     (None, "localhost"),

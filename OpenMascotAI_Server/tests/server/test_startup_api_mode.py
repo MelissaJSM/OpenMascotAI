@@ -124,3 +124,26 @@ def test_lifespan_starts_ledger_flush_only_in_api_mode(monkeypatch, mode, expect
             pass
     asyncio.run(run())
     assert calls == (["start", "stop"] if expect_start else ["stop"])
+
+
+def test_lifespan_cleans_up_temp_images_at_startup(monkeypatch):
+    """기동 시 지난 세션에서 남은 temp_images를 cleanup_audio_files(0)과 나란히 전체 정리한다."""
+    server_config._apply({**server_config.snapshot(), "LLM_PROVIDER_MODE": "local"})
+    registry.reset()
+    calls = []
+    monkeypatch.setattr(app_mod, "init_server_settings", lambda: None)
+    monkeypatch.setattr(app_mod, "cleanup_audio_files", lambda age: calls.append(("audio", age)))
+    monkeypatch.setattr(app_mod, "cleanup_temp_images_dir", lambda age: calls.append(("temp_images", age)))
+    monkeypatch.setattr(app_mod, "start_file_server", lambda: None)
+
+    async def idle():
+        await asyncio.sleep(3600)
+    monkeypatch.setattr(app_mod, "run_startup_warmup", idle)
+    monkeypatch.setattr(app_mod, "heartbeat_loop", idle)
+    monkeypatch.setattr(app_mod, "audio_cleanup_loop", idle)
+
+    async def run():
+        async with app_mod.lifespan(app_mod.app):
+            pass
+    asyncio.run(run())
+    assert calls == [("audio", 0), ("temp_images", 0)]
