@@ -1,5 +1,5 @@
 # ──────────────────────────────────────────────────────────────────────────────
-# tests/test_requirements_onnx.py
+# tests/runtime/test_requirements_onnx.py
 # TTS 의존성 목록(Lib/GptSoVits/requirements_onnx.txt)의 플랫폼 분기 정합성.
 # 한국어 g2p mecab 백엔드: 윈도우=eunjeon, 리눅스=python-mecab-ko (sys_platform 마커)
 # 문자열 검사가 아니라 packaging으로 마커를 실제 평가한다
@@ -9,7 +9,7 @@ import pathlib
 
 from packaging.requirements import Requirement
 
-REQ = (pathlib.Path(__file__).resolve().parents[1]
+REQ = (pathlib.Path(__file__).resolve().parents[2]
        / "Lib" / "GptSoVits" / "requirements_onnx.txt")
 
 

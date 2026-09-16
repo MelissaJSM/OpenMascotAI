@@ -5,7 +5,7 @@
 # 모델은 고정 경로(server_config.EMOTION.LOCATION_EMOTION = Lib/Emotion)의
 # ONNX 산출물(model.onnx + tokenizer.json + config.json)에서 로드한다.
 # GPU 사용 여부는 필터 탭 공통 설정(server_config.FILTER.FILTER_USE_GPU)을 따르며,
-# WebGPU EP 실패 시 CPU로 자동 폴백한다 (Core/ai/onnx_classifier.py 공용 로직).
+# WebGPU EP 실패 시 CPU로 자동 폴백한다 (Core/emotion/onnx_classifier.py 공용 로직).
 # 지정 GPU는 FILTER_GPU_INDEX(Vulkan gpu_id) — onnx_device가 세션을 고정한다.
 # ──────────────────────────────────────────────────────────────────────────────
 import logging

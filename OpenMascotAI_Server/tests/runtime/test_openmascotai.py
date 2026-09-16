@@ -1,5 +1,5 @@
 # ──────────────────────────────────────────────────────────────────────────────
-# tests/test_openmascotai.py
+# tests/runtime/test_openmascotai.py
 # 진입점(openmascotai.py)의 pywebview 폴백 판정 테스트.
 # 핵심: GUI 백엔드(GTK/QT) 부재는 import/create_window가 아니라 webview.start()
 # 시점에 WebViewException으로 드러난다 — start() 실패도 브라우저 폴백돼야 한다.

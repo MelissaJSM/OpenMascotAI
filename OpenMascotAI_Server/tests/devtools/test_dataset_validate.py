@@ -1,5 +1,5 @@
 # ──────────────────────────────────────────────────────────────────────────────
-# tests/test_dataset_validate.py
+# tests/devtools/test_dataset_validate.py
 # devtools/dataset/validate.py의 순수 함수 row_errors 단위 테스트.
 # parquet·HF 없이 messages/tools 파이썬 객체만으로 검사한다.
 # ──────────────────────────────────────────────────────────────────────────────

@@ -1,13 +1,13 @@
 # ──────────────────────────────────────────────────────────────────────────────
-# tests/test_web_ui_static.py
+# tests/manager/test_web_ui_static.py
 # 웹 UI(JS)는 pytest로 실행할 수 없으므로 계약이 되는 문자열만 정적으로 지킨다.
 # ──────────────────────────────────────────────────────────────────────────────
 import os
 import re
 
-WEB = os.path.join(os.path.dirname(__file__), "..", "Ui", "web", "js")
-CSS = os.path.join(os.path.dirname(__file__), "..", "Ui", "web", "css")
-CORE = os.path.join(os.path.dirname(__file__), "..", "Core")
+WEB = os.path.join(os.path.dirname(__file__), "..", "..", "Ui", "web", "js")
+CSS = os.path.join(os.path.dirname(__file__), "..", "..", "Ui", "web", "css")
+CORE = os.path.join(os.path.dirname(__file__), "..", "..", "Core")
 
 
 def _read(rel):

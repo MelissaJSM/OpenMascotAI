@@ -1,5 +1,5 @@
 # tests/ai/test_speaker.py
-# Core/ai/speaker.py — 화자 검증 순수 함수·추출기 대역 커버.
+# Core/speech/speaker.py — 화자 검증 순수 함수·추출기 대역 커버.
 import os
 
 import numpy as np

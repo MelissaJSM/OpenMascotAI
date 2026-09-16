@@ -28,8 +28,12 @@ def test_chat_prompt_never_injects_search_context(monkeypatch):
 
 
 def test_router_and_auto_rag_are_removed():
-    """회귀 방지 — 라우터 모듈·자동 RAG 주입 헬퍼·검색 지시어 설정이 다시 생기면 실패한다."""
-    assert importlib.util.find_spec("Core.ai.intent_router") is None
+    """회귀 방지 — 라우터 모듈·자동 RAG 주입 헬퍼·검색 지시어 설정이 다시 생기면 실패한다.
+
+    Core/ai 자체가 3차 정리(2026-09-17)로 삭제됐으므로 intent_router는 그 하위
+    모듈로 존재할 수 없다 — find_spec("Core.ai.intent_router")는 부모 패키지가
+    없으면 None 대신 ModuleNotFoundError를 던지므로, 상위 패키지 부재로 확인한다."""
+    assert importlib.util.find_spec("Core.ai") is None
     assert not hasattr(llm_prompts, "intent_router")
     assert not hasattr(llm_prompts, "_remember_search")
     assert not hasattr(rag_search, "preprocess_webrag")

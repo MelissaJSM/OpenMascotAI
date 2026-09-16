@@ -372,7 +372,7 @@ function buildGpuRows(body, list, error) {
 // 모델명·프리셋은 서버 값이라 전부 createElement/textContent로만 넣는다(HTML 주입 차단).
 // 사유·용도 라벨은 원문(모듈 최상위 상수는 표 로드 전에 평가된다) — 쓰는 곳에서 t()
 const GUARD_REASONS = { hourly_limit: "시간당 호출 상한", daily_budget: "오늘 토큰 예산 소진" }; // loc-key
-// 용도(Core/ai/providers/base.py PURPOSE_*) 한글 라벨 — 모르는 값은 원문
+// 용도(Core/llm/providers/base.py PURPOSE_*) 한글 라벨 — 모르는 값은 원문
 const PURPOSE_LABELS = {
   chat: "채팅", jarvis: "자비스", observe: "관찰", observe_speak: "관찰 발화", observe_lookup: "관찰 lookup", // loc-key
   notification: "알림", memory: "기억 추출", // loc-key

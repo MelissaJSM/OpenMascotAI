@@ -209,7 +209,7 @@ class TTS:
     TEXT_SPLIT_METHOD: str = "cut5" # 문장 분할 방식 — cut5 코드 상수 (UI/config 미노출)
     TTS_GPU_INDEX: int = -1         # 사용할 GPU(Vulkan gpu_id). -1=자동(기본 어댑터)
     # 감정별 참조 음성(원샷) 사용자 지정 — {감정키: {"path","text","lang"}}.
-    # 덮어쓴 감정만 담고, 없는 키 = Core/ai/tts_client.DEFAULT_REF_AUDIO의 내장 기본값.
+    # 덮어쓴 감정만 담고, 없는 키 = Core/speech/tts_client.DEFAULT_REF_AUDIO의 내장 기본값.
     REF_AUDIO_OVERRIDES: dict = {}
 
 

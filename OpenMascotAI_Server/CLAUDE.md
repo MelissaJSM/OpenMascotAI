@@ -6,6 +6,6 @@
 
 해당 구조에 맞도록 각 파일을 UI 와 CORE 폴더에 다시 배치할수있도록 한다.
 
-3. Core/ 하위는 역할별 패키지다 — db(SQLite), ai(추론 어댑터), hardware(GPU), runtime(설정·프로세스·기동 점검), server(메인 WS 서버), manager(관리 서버), LlamaCpp. 새 모듈은 해당 패키지에 두고, 최상위 Core/에는 __version__.py만 남긴다.
+3. Core/ 하위는 층 패키지(db·hardware·runtime·manager·LlamaCpp·server)와 주제 패키지(llm·speech·emotion·jarvis·observe·memory)로 나뉜다. 새 모듈은 주제가 있으면 주제 패키지에, 없으면 층 패키지에 두고, 최상위 Core/에는 __version__.py만 남긴다.
 
 4. UI 문구는 번역을 전제로 쓴다 — 관리 패널 웹 JS의 새 한국어 문구는 `t()`(고정 문구)·`tMsg()`/`tErr()`(서버가 보낸 문구)로 감싸고, 서버가 만들어 보내는 화면 문자열은 `Core/runtime/ui_text.py`의 `ui_str`(고정)·`ui_fields`(값이 끼는 문구, 필드와 `_i18n`을 항상 함께)·`ui_text`(다른 문구의 인자로 들어가는 문구)로 만든다. 화면에 안 보이는 한국어(로그·내부 값·LLM 프롬프트)는 같은 줄에 `# loc-ignore`, 상수로 두는 문구는 `# loc-key`를 단다. 번역은 `scripts/i18n/i18n_scan.py`(`violations`·`missing`·`fill`)로 확인·보충하고, 저장소 루트에서 `python -m pytest scripts/i18n`이 통과해야 한다.

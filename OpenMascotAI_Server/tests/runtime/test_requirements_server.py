@@ -1,11 +1,11 @@
 # ──────────────────────────────────────────────────────────────────────────────
-# tests/test_requirements_server.py
+# tests/runtime/test_requirements_server.py
 # requirements.txt ↔ 서버 코드 드리프트 가드.
 # 개발 환경에 우연히 깔린 패키지 때문에 누락이 안 드러나는 사고 방지 (우분투 실사례).
 # ──────────────────────────────────────────────────────────────────────────────
 import pathlib
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
+ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 
 def test_multipart_dependency_declared():

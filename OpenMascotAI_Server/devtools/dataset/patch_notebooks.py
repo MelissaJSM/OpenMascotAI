@@ -44,7 +44,7 @@ WEB_CONST_ANCHOR = '- "취소"·"되돌려"는 직전에 실제로 한 동작을
 # 상수 원문에는 따옴표·역슬래시가 없으므로 삼중따옴표로 그대로 감싸면 된다(main()/verify의 assert가 확인).
 WEB_CONST_LITERAL = 'WEB_SEARCH_SYSTEM_ADDENDUM = """' + common.WEB + '"""\n'
 WEB_CONST = WEB_CONST_ANCHOR + '''
-# 서버 Core/ai/llm_prompts.py 의 WEB_SEARCH_SYSTEM_ADDENDUM 원문 (한 글자도 바꾸지 말 것, 2026-09-02).
+# 서버 Core/llm/prompts.py 의 WEB_SEARCH_SYSTEM_ADDENDUM 원문 (한 글자도 바꾸지 말 것, 2026-09-02).
 # 일반 채팅(자비스 OFF)에서는 이것만, 자비스 ON에서는 [자비스 모드] 뒤에 붙는다. 데이터셋 tools config의
 # system도 같은 규칙으로 재푸시됐다(아래 검사 셀이 확인한다).
 ''' + WEB_CONST_LITERAL

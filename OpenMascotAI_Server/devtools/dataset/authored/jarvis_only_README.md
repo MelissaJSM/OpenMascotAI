@@ -99,7 +99,7 @@ persona on top via the system prompt (or a separate persona LoRA).*
   실패·거부·못 하는 일은 숨기지 않고 그대로 말하고, 하지 않은 일을 했다고 말하지 않습니다.
   사용자에게 이름이나 특정 호칭을 붙이지 않습니다.
   ```
-- `[자비스 모드]`·`[웹 검색]` 지시문은 OpenMascotAI 서버(`Core/ai/llm_prompts.py`)가 추론 때 시스템 프롬프트 끝에 붙이는
+- `[자비스 모드]`·`[웹 검색]` 지시문은 OpenMascotAI 서버(`Core/llm/prompts.py`)가 추론 때 시스템 프롬프트 끝에 붙이는
   원문과 바이트 단위로 같다. 일반 채팅(자비스 OFF) 행은 `{{PERSONA}}` + `[웹 검색]`만 담는다. 일부 행은 `{{PERSONA}}` 뒤에
   서버의 장기 기억 블록(`[기억하고 있는 사실]`)이 들어 있다.
 - 웹 도구(`web_search`·`read_webpage`)를 부르는 `assistant` 메시지는 `content`에 **실행 전 한마디**("서울 날씨 찾아보겠습니다.")를

@@ -77,7 +77,7 @@ def _user_input(meta: FrameMeta, previous_line: str) -> str:
 
 def call_observe(key: str, b64: str, meta: FrameMeta, lora_scale, previous_line="첫 관찰"):
     messages = _build_observe_messages(_user_input(meta, previous_line))
-    # 운영 경로 _attach_images(Core/ai/llm_handler.py)와 같은 순서(이미지 parts, 텍스트 part) —
+    # 운영 경로 _attach_images(Core/llm/payload.py)와 같은 순서(이미지 parts, 텍스트 part) —
     # 순서가 다르면 실측이 운영과 어긋난다.
     messages[-1] = {"role": "user", "content": [
         {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}},

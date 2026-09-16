@@ -1,7 +1,7 @@
 # 서버 주제 패키지 재배치·큰 파일 분할 — 설계 (3차 정리 1단계)
 
 - 작성: 2026-09-17
-- 상태: 확정 (사용자 승인 — A안 "주제 패키지 신설 + 큰 파일 분할 + 죽은 코드 제거")
+- 상태: 구현 완료(2026-09-17) — pytest 2,484 passed·2 skipped·pyflakes 0·i18n·실서버 기동 스모크 OK.
 - 배경: 8월 정리 이후 `Core/`는 역할별 패키지(db·ai·hardware·runtime·server·manager·LlamaCpp)를 유지했지만, 이후 붙은 기능(리얼톡·자비스·기억·API 모드·스트리밍)이 `ai/`와 `server/`에 걸쳐 흩어지고 파일이 커졌다(llm_handler 1,164줄·handlers/chat 1,026·jarvis_tools 729·memory 642·handlers/observe 641). 코드 자체는 깨끗한 편이다(pyflakes 17건, 그중 8건은 의도된 재수출). 기준선: `pytest` 2,479 passed·2 skipped(52초).
 
 ## 1. 원칙

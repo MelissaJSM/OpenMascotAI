@@ -1,5 +1,5 @@
 # ──────────────────────────────────────────────────────────────────────────────
-# tests/test_repackage_gptsovits.py
+# tests/runtime/test_repackage_gptsovits.py
 # GptSoVits 재패키징 스크립트의 순수 로직(파일 수집·목록 비교·zip 생성·검증).
 # 네트워크 단계(릴리즈 zip 다운로드)는 테스트하지 않는다.
 # scripts/는 패키지가 아니므로 importlib로 직접 로드한다.
@@ -8,7 +8,7 @@ import importlib.util
 import pathlib
 import zipfile
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
+ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 _spec = importlib.util.spec_from_file_location(
     "repackage_gptsovits", ROOT / "scripts" / "repackage_gptsovits.py")

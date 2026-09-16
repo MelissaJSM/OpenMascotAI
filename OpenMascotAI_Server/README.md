@@ -75,7 +75,7 @@ openmascotai.py  (관리 패널, 127.0.0.1:3990~4009 중 빈 포트)
 | 4595 | TTS (GPT-SoVITS) | 127.0.0.1 |
 | 3990~4009 | 관리 패널 (3990부터 빈 포트) | 127.0.0.1 + Origin 검사 |
 
-API 모드에서는 LLM용 llama-server를 띄우지 않고 `Core/ai/providers/`의 어댑터가 외부 서비스를 부릅니다.
+API 모드에서는 LLM용 llama-server를 띄우지 않고 `Core/llm/providers/`의 어댑터가 외부 서비스를 부릅니다.
 서버가 인터넷으로 무엇을 보내는지는 사용설명서의 [개인정보와 네트워크](../docs/manual/ko/privacy.md)에 정리돼 있습니다.
 
 ## 프로젝트 구조
@@ -83,19 +83,24 @@ API 모드에서는 LLM용 llama-server를 띄우지 않고 `Core/ai/providers/`
 ```
 OpenMascotAI_Server/
 ├── openmascotai.py       # 진입점 (관리 UI 실행)
-├── Core/                  # 핵심 로직
-│   ├── manager/             # 관리 서버 (FastAPI) — 프로세스 감독·다운로드·자체 업데이트·이벤트/로그 버스
+├── Core/                  # 핵심 로직 — 층 패키지(db·hardware·runtime·manager·LlamaCpp·server) + 주제 패키지(llm·speech·emotion·jarvis·observe·memory)
+│   ├── db/                  # SQLite — sql·sql_schema·sql_settings·sql_memory·sql_speaker
+│   ├── hardware/            # gpu_info(Vulkan 열거)·gpu_roles(용도 태그)·vram_usage(PDH/NVML/sysfs)·nvidia_driver
+│   ├── runtime/             # server_config·process_utils·runtime_control·essential_check·ui_prefs·ui_text·secrets
+│   ├── manager/              # 관리 서버 (FastAPI) — 프로세스 감독·다운로드·자체 업데이트·이벤트/로그 버스
 │   │   ├── app.py / routes/     # 앱 조립·WS·정적 서빙 / 도메인별 REST 라우터
 │   │   ├── supervisor.py        # 자식 프로세스 생명주기 (supervisor_health.py, supervisor_launch.py)
 │   │   ├── downloads.py         # 다운로드 관리자 (download_jobs.py, download_http.py)
 │   │   └── db_service.py        # 관리 앱 DB 작업 (백업·복원: db_backup.py)
-│   ├── server/              # 메인 서버 (WebSocket) — app·handlers/·audio_store·connection·frame_gate·ws_loop
-│   ├── ai/                  # 추론 어댑터 — llm_handler·memory·rag_search·emotion_analyzer·tts_client·asr·jarvis_tools
+│   ├── LlamaCpp/            # llama.cpp 바이너리 스캔/자동 해제/서버 인자 (backends·releases·mmproj·gpu_config)
+│   ├── server/              # 메인 서버 (WebSocket) — app·handlers/·connection·stream_session·gpu_report·ws_loop
+│   ├── llm/                 # LLM 호출·프롬프트·웹 검색·컨텍스트 예산 — client·payload·handler·prompts·rag_search·web_tools·context_guard·usage_ledger
 │   │   └── providers/           # 외부 LLM 서비스 어댑터 (API 모드)
-│   ├── db/                  # SQLite — sql·sql_schema·sql_settings
-│   ├── hardware/            # gpu_info(Vulkan 열거)·vram_usage(PDH/NVML/sysfs)
-│   ├── runtime/             # server_config·process_utils·runtime_control·essential_check·ui_prefs
-│   ├── LlamaCpp/            # llama.cpp 바이너리 스캔/자동 해제/서버 인자
+│   ├── speech/               # TTS·ASR·화자 검증 — tts_client·asr·speaker·speaker_store·audio_store
+│   ├── emotion/              # 감정 분석 ONNX — analyzer·onnx_classifier·onnx_device
+│   ├── jarvis/                # 자비스 도구 카탈로그·턴 처리 — catalog·turn·parse·risk·say·schema·tool_waiter
+│   ├── observe/               # 리얼톡 관찰 파이프라인 — handler·gate·guard·lookup·timeline·notification
+│   ├── memory/                # 대화 기억 추출·관리 — extract·facts·service·worker
 │   └── __version__.py       # 서버 버전 원천 (클라 bundleVersion과 일치해야 함)
 ├── Lib/                   # 런타임 코어파일 (대용량 — 커밋 금지)
 │   ├── LlamaCpp/            # 프리빌드 llama.cpp 아카이브 + 해제된 바이너리
@@ -118,7 +123,7 @@ OpenMascotAI_Server/
 - **다중 GPU**: Vulkan의 열거 순서는 CUDA(PCI_BUS_ID) 순서와 다를 수 있습니다. CUDA 경로는 UUID로 지정합니다.
 - **로그 파일이 없습니다.** 로그는 이벤트 버스를 거쳐 관리 패널 로그 창(2000줄)에만 남습니다. 예외는 업데이트 적용 로그 `_update/update-last.log`.
 - **`audio_files/`는 30분 뒤 자동 삭제**, `temp_images/`는 턴이 끝나면 정리됩니다.
-- **자비스 도구 카탈로그**(`Core/ai/jarvis_tools.py`)는 96개이고, 그중 `web_search`·`read_webpage`만 서버가 실행합니다. 나머지는 클라이언트 디스패처가 맡습니다.
+- **자비스 도구 카탈로그**(`Core/jarvis/catalog.py`)는 96개이고, 그중 `web_search`·`read_webpage`만 서버가 실행합니다. 나머지는 클라이언트 디스패처가 맡습니다.
 
 ## 외부 라이브러리 / 라이선스
 

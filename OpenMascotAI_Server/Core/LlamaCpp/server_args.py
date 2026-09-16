@@ -5,7 +5,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from Core.LlamaCpp.mmproj import find_mmproj_file
 from Core.runtime.ui_text import ui_text
 
-# llama-server 슬롯 수 — Core/ai/llm_handler의 SLOT_*(요청 종류별 id_slot) 계약의 상한.
+# llama-server 슬롯 수 — Core/llm/payload의 SLOT_*(요청 종류별 id_slot) 계약의 상한.
 # 슬롯 0 = 채팅 단독, 슬롯 1 = 관찰·요약·알림 공유.
 # 실측(2026-08-21, gemma-4 31B): kv_unified(자동 기본)에서는 다른 슬롯의 요청(텍스트든
 # 이미지든)이 끝나면 채팅 슬롯의 KV 캐시가 통째로 사라져(cache_n=0) 슬롯 고정이
@@ -65,7 +65,7 @@ def build_server_args(
     swa_full=True면 --swa-full(SWA 레이어 KV 전체 보존) — 요청당 프리필 고정비 -0.8s·SWA 되감기 재계산 제거,
     VRAM은 컨텍스트에 비례해 크게 증가(실측 20480 ctx +11.1GB; 포화되면 생성 속도 1/4로 붕괴). 기본 False.
 
-    -np/--no-kv-unified는 항상 명시한다 — 요청별 id_slot 고정(Core/ai/llm_handler) 계약.
+    -np/--no-kv-unified는 항상 명시한다 — 요청별 id_slot 고정(Core/llm/payload) 계약.
     n_ctx는 호출자가 llm_total_context(CONTEXT)로 슬롯 수만큼 곱해 넘긴다.
 
     main_gpu는 split_mode='row'일 때 호출자가 0(선택 목록 첫 장)을 넘긴다.
@@ -90,7 +90,7 @@ def build_server_args(
         "--frequency-penalty", str(gen_params["frequency_penalty"]),
         "--jinja",      # 모델 채팅 템플릿 + chat_template_kwargs(think 제어) 지원에 필수
         "--no-ui",      # 내장 웹 UI 비활성화 (API 전용; --no-webui는 b10173에서 deprecated)
-        "-np", str(LLM_N_SLOTS),   # 요청별 id_slot 고정 계약 (Core/ai/llm_handler.SLOT_*)
+        "-np", str(LLM_N_SLOTS),   # 요청별 id_slot 고정 계약 (Core/llm/payload.SLOT_*)
         "--no-kv-unified",         # 슬롯별 독립 KV — unified면 다른 슬롯 요청이 캐시를 지운다(실측)
     ]
     if main_gpu is not None:
