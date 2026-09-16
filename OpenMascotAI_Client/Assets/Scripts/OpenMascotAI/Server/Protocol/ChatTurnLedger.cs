@@ -125,10 +125,15 @@ namespace OpenMascotAI.Server.Protocol
             CurrentTurnId = null;
         }
 
-        /// <summary>TTL을 넘긴 pending 제거(서버가 종결 프레임을 못 보낸 chat 방어).</summary>
+        /// <summary>TTL을 넘긴 pending 제거(서버가 종결 프레임을 못 보낸 chat 방어).
+        /// Register·Judge가 매 호출 부르므로(리얼톡 관찰 틱 포함) 빈 목록에서 델리게이트·클로저 재할당을 피한다.</summary>
         public void Expire(float now)
         {
-            _pending.RemoveAll(p => now - p.at > PendingTtlSec);
+            if (_pending.Count == 0) return;
+            for (int i = _pending.Count - 1; i >= 0; i--)
+            {
+                if (now - _pending[i].at > PendingTtlSec) _pending.RemoveAt(i);
+            }
         }
 
         /// <summary>서버가 살아서 이 턴을 처리 중이라는 신호(tool_request·tool_running) — 모든 pending의 만료 시각을 지금으로 미룬다.</summary>

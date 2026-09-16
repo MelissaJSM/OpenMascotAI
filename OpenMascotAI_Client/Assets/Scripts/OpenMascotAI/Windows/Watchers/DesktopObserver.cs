@@ -89,6 +89,12 @@ namespace OpenMascotAI.Windows.Watchers
         private ServerClient _serverClient;
         private ActionManager _actionManager;
 
+        // 유휴 재확인 스로틀 상태(A3) — 매 프레임 같은 인스턴스로 불러야 하므로 인스턴스 필드.
+        private readonly ObserveSendPolicy _sendPolicy = new ObserveSendPolicy();
+
+        // Awake에서 1회만 판정 — Update가 리얼톡 ON일 때 매 프레임 Scene.name을 다시 읽어 문자열을 할당하지 않게 캐시(A2, 2026-09-17).
+        private bool _isIntroScene;
+
         #endregion
 
         #region Unity Lifecycle (유니티 생명주기)
@@ -96,7 +102,8 @@ namespace OpenMascotAI.Windows.Watchers
         private void Awake()
         {
             var scene = SceneManager.GetActiveScene();
-            if (scene.name == "IntroScene")
+            _isIntroScene = scene.name == "IntroScene";
+            if (_isIntroScene)
                 return;
 
             // 매니저 참조 가져오기
@@ -116,9 +123,8 @@ namespace OpenMascotAI.Windows.Watchers
             // (정책 함수가 같은 값을 다시 보지만, 판정의 단일 출처는 여전히 ObserveSendPolicy다.)
             if (!RuntimeState.IsRealTalk || isChatting) return;
 
-            // IntroScene에서는 Awake가 매니저 참조를 잡지 않으므로 아래 역참조 전에 걸러야 한다
-            var scene = SceneManager.GetActiveScene();
-            if (scene.name == "IntroScene")
+            // IntroScene에서는 Awake가 매니저 참조를 잡지 않으므로 아래 역참조 전에 걸러야 한다(Awake에서 캐시한 값 — A2)
+            if (_isIntroScene)
                 return;
 
             // UI 조작 중·잠금 패널 = uiBusy. 판정은 순수 함수(ObserveSendPolicy)가 하고, 유휴 초(P/Invoke)는
@@ -127,10 +133,10 @@ namespace OpenMascotAI.Windows.Watchers
                           || _actionManager.IsLockedPanelActive();
             bool answering = _serverClient != null && _serverClient.HasActiveAnswer;
 
-            if (!ObserveSendPolicy.ShouldCapture(
+            if (!_sendPolicy.ShouldCapture(
                     RuntimeState.IsRealTalk, isChatting, uiBusy, answering, _isProcessing,
                     Time.time - _lastSentTime, minSendInterval,
-                    s_idleProvider, idleStopSeconds))
+                    s_idleProvider, idleStopSeconds, Time.time))
                 return;
 
             CaptureAndSend();

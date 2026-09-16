@@ -112,6 +112,18 @@ namespace OpenMascotAI.Server.Protocol.Tests
         }
 
         [Test]
+        public void Expire_OnEmptyLedger_IsNoOp()
+        {
+            // A1 — 빈 목록 조기 반환. Register(내부 Expire 호출)로 잠깐 채웠다 비운 뒤 재확인.
+            var l = NewLedger();
+            Assert.DoesNotThrow(() => l.Expire(0f));
+            Assert.That(l.PendingCount, Is.EqualTo(0));
+            Assert.That(l.CurrentTurnId, Is.Null);
+            Assert.DoesNotThrow(() => l.Expire(ChatTurnLedger.PendingTtlSec * 10f));
+            Assert.That(l.PendingCount, Is.EqualTo(0));
+        }
+
+        [Test]
         public void Expire_DropsPendingPastTtl()
         {
             var l = NewLedger("a");

@@ -1,3 +1,4 @@
+using System;
 using NUnit.Framework;
 using OpenMascotAI.Capture.Sampling;
 
@@ -9,12 +10,14 @@ namespace OpenMascotAI.Capture.Sampling.Tests
     /// </summary>
     public class ObserveSendPolicyTests
     {
+        // policy를 안 넘기면 호출마다 새 인스턴스라 스로틀 상태가 안 남는다(기존 무상태 테스트와 동일하게 동작).
         static bool Call(bool realTalk = true, bool chatting = false, bool uiBusy = false, bool answering = false,
                          bool processing = false, float since = 10f, float min = 5f, double idle = 0, float idleStop = 300f,
-                         int[] idleCalls = null)
+                         float now = 0f, ObserveSendPolicy policy = null, int[] idleCalls = null)
         {
-            return ObserveSendPolicy.ShouldCapture(realTalk, chatting, uiBusy, answering, processing, since, min,
-                () => { if (idleCalls != null) idleCalls[0]++; return idle; }, idleStop);
+            var p = policy ?? new ObserveSendPolicy();
+            return p.ShouldCapture(realTalk, chatting, uiBusy, answering, processing, since, min,
+                () => { if (idleCalls != null) idleCalls[0]++; return idle; }, idleStop, now);
         }
 
         [Test] public void AllClearCaptures() => Assert.IsTrue(Call());
@@ -70,7 +73,49 @@ namespace OpenMascotAI.Capture.Sampling.Tests
         [Test]
         public void NullIdleProviderIsTreatedAsNotIdle()
         {
-            Assert.IsTrue(ObserveSendPolicy.ShouldCapture(true, false, false, false, false, 10f, 5f, null, 300f));
+            Assert.IsTrue(new ObserveSendPolicy().ShouldCapture(true, false, false, false, false, 10f, 5f, null, 300f, 0f));
+        }
+
+        // ── 유휴 재확인 스로틀(A3) — 유휴 거절 뒤 1초 안에는 idleSeconds를 다시 부르지 않는다 ──────────
+
+        [Test]
+        public void IdleRejection_ThrottlesProbeFor1Second_ThenCallsAgain()
+        {
+            var policy = new ObserveSendPolicy();
+            var calls = new[] { 0 };
+
+            // t=0: 유휴 300초 이상 → 거절, 프로브 1회 호출
+            Assert.IsFalse(Call(idle: 500, idleStop: 300f, now: 0f, policy: policy, idleCalls: calls));
+            Assert.AreEqual(1, calls[0]);
+
+            // t=0.5: 스로틀 창 안 — 프로브 재호출 없이 그대로 거절
+            Assert.IsFalse(Call(idle: 500, idleStop: 300f, now: 0.5f, policy: policy, idleCalls: calls));
+            Assert.AreEqual(1, calls[0]);
+
+            // t=1.0: 스로틀 창 종료 — 프로브 재호출
+            Assert.IsFalse(Call(idle: 500, idleStop: 300f, now: 1.0f, policy: policy, idleCalls: calls));
+            Assert.AreEqual(2, calls[0]);
+        }
+
+        [Test]
+        public void NonIdleResultResumesCaptureAfterThrottleWindow()
+        {
+            var policy = new ObserveSendPolicy();
+            double idle = 500;
+            var calls = new[] { 0 };
+            Func<double> probe = () => { calls[0]++; return idle; };
+
+            Assert.IsFalse(policy.ShouldCapture(true, false, false, false, false, 10f, 5f, probe, 300f, 0f));
+            Assert.AreEqual(1, calls[0]);
+
+            idle = 0; // 사용자가 다시 움직임
+            // 스로틀 창 안에서는 아직 재조회하지 않아 계속 거절
+            Assert.IsFalse(policy.ShouldCapture(true, false, false, false, false, 10f, 5f, probe, 300f, 0.9f));
+            Assert.AreEqual(1, calls[0]);
+
+            // 스로틀 창을 넘기면 재조회하고, 더는 유휴가 아니므로 정상 캡처로 복귀
+            Assert.IsTrue(policy.ShouldCapture(true, false, false, false, false, 10f, 5f, probe, 300f, 1.0f));
+            Assert.AreEqual(2, calls[0]);
         }
     }
 }

@@ -29,17 +29,6 @@ namespace OpenMascotAI.AudioBridge
         // 메인 스레드 (MicrophoneRecord.Update). chunk는 마이크 쪽 재사용 버퍼 — 워커가 Enqueue 안에서 복사한다.
         private void OnAudioChunk(float[] chunk, int count) => _worker?.Enqueue(chunk, count);
 
-        // 워커 스레드 → 메인 스레드 디스패치
-        private void OnSpeechActivityChanged(bool active)
-        {
-            _dispatcher.Execute(() =>
-            {
-                if (_isDestroyed || microphoneRecord == null) return;
-                // 상태등 색은 StatusLights가 마이크 동작 여부로 칠한다 —
-                // 여기서 스프라이트를 갈아끼우면 새 아이콘이 옛 그림으로 되돌아간다.
-            });
-        }
-
         // 워커 스레드 → 메인 스레드에서 전사 시작
         private void OnUtteranceReady(float[] audio)
         {

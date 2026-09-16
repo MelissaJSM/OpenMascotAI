@@ -4,7 +4,7 @@ using System.Linq;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 
-// First(), etc.
+// ToArray() 등(Tensor<T> → Enumerable.ToArray 확장 메서드)
 
 namespace OpenMascotAI.ThirdParty.VAD
 {
@@ -18,6 +18,12 @@ namespace OpenMascotAI.ThirdParty.VAD
 
         private readonly InferenceSession _session;
         private readonly object _lock = new object();
+
+        // 출력 인덱스 — 생성자에서 OutputNames를 한 번 조회해 고정(A4, 2026-09-17). Run(inputs)는 내부적으로
+        // _session.OutputNames 순서 그대로 결과를 채우므로(InferenceSession.Run(inputs) → Run(inputs, _outputNames)),
+        // 매 호출 First(람다)로 이름을 다시 찾을 필요가 없다.
+        private readonly int _outputIndex;
+        private readonly int _stateIndex;
 
         // 모델 상태 및 컨텍스트
         private float[][][] _state;
@@ -59,7 +65,19 @@ namespace OpenMascotAI.ThirdParty.VAD
                 so.Dispose();
             }
 
+            _outputIndex = FindOutputIndex("output");
+            _stateIndex = FindOutputIndex("stateN");
+
             ResetStates();
+        }
+
+        /// <summary>_session.OutputNames에서 이름으로 인덱스를 1회 찾는다 — 찾지 못하면 모델이 바뀐 것이므로 바로 실패시킨다.</summary>
+        private int FindOutputIndex(string name)
+        {
+            var names = _session.OutputNames;
+            for (int i = 0; i < names.Count; i++)
+                if (names[i] == name) return i;
+            throw new InvalidOperationException($"Silero VAD ONNX 모델에 출력 '{name}'이 없습니다(모델 버전 확인 필요).");
         }
 
         /// <summary>
@@ -159,9 +177,9 @@ namespace OpenMascotAI.ThirdParty.VAD
                 // 추론 실행
                 using var outputs = _session.Run(inputs);
                 
-                // 결과 텐서 추출
-                var outputTensor = outputs.First(o => o.Name == "output").AsTensor<float>();
-                var stateTensor  = outputs.First(o => o.Name == "stateN").AsTensor<float>();
+                // 결과 텐서 추출 — 이름 검색 대신 생성자에서 고정한 인덱스(_outputIndex/_stateIndex)를 쓴다.
+                var outputTensor = outputs[_outputIndex].AsTensor<float>();
+                var stateTensor  = outputs[_stateIndex].AsTensor<float>();
 
                 // 컨텍스트 업데이트 (다음 호출을 위해 마지막 부분 저장)
                 _context = TailColumns(withCtx, contextCols);
@@ -181,10 +199,13 @@ namespace OpenMascotAI.ThirdParty.VAD
                             _state[i][j] = new float[d];
                     }
                 }
+                // 평탄 복사 — stateTensor[i, j, k]는 params int[] 인덱서라 원소마다 int[3]을 할당한다(초당 최대 ~8,000회).
+                // ToArray()는 텐서의 논리 순서(Dimensions와 같은 행 우선 순서) 그대로 한 번에 평탄화하므로,
+                // 이후엔 행(d개)당 Array.Copy 한 번으로 옮긴다(A4, 2026-09-17).
+                float[] flatState = stateTensor.ToArray();
                 for (int i = 0; i < s; i++)
                 for (int j = 0; j < h; j++)
-                for (int k = 0; k < d; k++)
-                    _state[i][j][k] = stateTensor[i, j, k];
+                    Array.Copy(flatState, (i * h + j) * d, _state[i][j], 0, d);
 
                 return outputTensor.ToArray();
             }
