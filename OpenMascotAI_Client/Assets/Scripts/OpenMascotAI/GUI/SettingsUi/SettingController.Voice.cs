@@ -4,7 +4,7 @@ using OpenMascotAI.Settings;
 using S = OpenMascotAI.Settings.SettingsService;
 using OpenMascotAI.Diagnostics;
 
-namespace OpenMascotAI.Server
+namespace OpenMascotAI.GUI.SettingsUi
 {
     /// <summary>SettingController의 음성(창 개폐에 따른 녹음 일시정지/재개)·리얼톡 토글 부분(partial).</summary>
     public partial class SettingController

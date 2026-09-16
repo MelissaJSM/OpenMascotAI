@@ -1,10 +1,13 @@
 using OpenMascotAI.AudioBridge;
 using OpenMascotAI.Capture;
+using OpenMascotAI.GUI.SettingsUi;
 using OpenMascotAI.Live2D;
 using OpenMascotAI.Server;
+using OpenMascotAI.Server.Downloads;
 using OpenMascotAI.Settings;
 using OpenMascotAI.Windows;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 namespace OpenMascotAI.GUI
 {
@@ -133,9 +136,9 @@ namespace OpenMascotAI.GUI
         [SerializeField] private ServerClient serverClient;
         public ServerClient ServerClient => serverClient;
 
-        [Tooltip("MySQL 데이터베이스 관리자")]
-        [SerializeField] private MySQLManager mySQLManager;
-        public MySQLManager MySQLManager => mySQLManager;
+        [Tooltip("서버 로그 RPC 프록시")]
+        [SerializeField, FormerlySerializedAs("mySQLManager")] private LogRpcClient logRpcClient;
+        public LogRpcClient LogRpcClient => logRpcClient;
 
         [Tooltip("캐릭터 행동 및 상태 메시지 관리자")]
         [SerializeField] private ActionManager actionManager;

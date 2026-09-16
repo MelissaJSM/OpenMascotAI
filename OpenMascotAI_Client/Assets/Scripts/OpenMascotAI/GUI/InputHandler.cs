@@ -9,6 +9,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using S = OpenMascotAI.Settings.SettingsService;
 using OpenMascotAI.Diagnostics;
+using OpenMascotAI.GUI.SettingsUi;
 
 namespace OpenMascotAI.GUI
 {

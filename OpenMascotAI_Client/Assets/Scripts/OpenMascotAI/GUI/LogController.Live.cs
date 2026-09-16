@@ -36,7 +36,7 @@ namespace OpenMascotAI.GUI
             // 응답 전: 미연결이면 즉시 대기 안내(RequestLogQuery가 빈 목록을 바로 돌려준다), 연결이면 응답 후 판정.
             ShowEmptyHint(LogLiveView.EmptyHint(IsServerConnected(), 0));
 
-            _mySQLManager.InQuiryLogData(0, 0, list =>
+            _logRpc.InQuiryLogData(0, 0, list =>
             {
                 // 응답 도착 전에 패널이 닫혔으면 무시
                 if (!_logsOpen) return;

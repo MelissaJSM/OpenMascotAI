@@ -10,7 +10,7 @@ using S = OpenMascotAI.Settings.SettingsService;
 using OpenMascotAI.Diagnostics;
 using OpenMascotAI.Localization;
 
-namespace OpenMascotAI.Server
+namespace OpenMascotAI.Server.Downloads
 {
     /// <summary>
     /// VAD 모델 파일을 다운로드하고 관리하는 클래스입니다.

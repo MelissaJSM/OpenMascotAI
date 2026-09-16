@@ -17,6 +17,7 @@ using OpenMascotAI.Server.Protocol;
 using OpenMascotAI.AudioBridge;
 using OpenMascotAI.GUI;
 using OpenMascotAI.Live2D;
+using OpenMascotAI.GUI.SettingsUi;
 using OpenMascotAI.Settings;
 using OpenMascotAI.Windows;
 using S = OpenMascotAI.Settings.SettingsService;

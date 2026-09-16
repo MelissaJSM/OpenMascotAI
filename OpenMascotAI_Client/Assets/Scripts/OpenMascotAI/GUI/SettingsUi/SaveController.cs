@@ -1,13 +1,14 @@
 using UnityEngine;
+using OpenMascotAI.Diagnostics;
 using OpenMascotAI.GUI;
-using OpenMascotAI.Live2D;
-using OpenMascotAI.Windows;
 using OpenMascotAI.Layout;
+using OpenMascotAI.Live2D;
+using OpenMascotAI.Server;
+using OpenMascotAI.Windows;
 using Debug = UnityEngine.Debug;
 using S = OpenMascotAI.Settings.SettingsService;
-using OpenMascotAI.Diagnostics;
 
-namespace OpenMascotAI.Server
+namespace OpenMascotAI.GUI.SettingsUi
 {
     /// <summary>
     /// 애플리케이션의 설정(Settings)을 저장하고 로드하는 컨트롤러입니다.

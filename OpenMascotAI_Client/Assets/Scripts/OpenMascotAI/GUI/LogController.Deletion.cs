@@ -22,7 +22,7 @@ namespace OpenMascotAI.GUI
                 return;
             }
 
-            _mySQLManager.DeleteLogData(logID, ok =>
+            _logRpc.DeleteLogData(logID, ok =>
             {
                 if (ok)
                 {
@@ -51,7 +51,7 @@ namespace OpenMascotAI.GUI
 
             ContextMenu.Close(); // 삭제될 행을 가리키던 컨텍스트 메뉴 정리 (스테일 대상 방지)
             // memoryState(요약 상태) 리셋은 서버가 원자적으로 처리 — 클라이언트 측 후처리 없음
-            _mySQLManager.AllDeleteLogData(ok =>
+            _logRpc.AllDeleteLogData(ok =>
             {
                 if (ok)
                 {

@@ -1,5 +1,6 @@
 using OpenMascotAI.Layout;
 using UnityEngine;
+using OpenMascotAI.GUI.SettingsUi;
 
 namespace OpenMascotAI.Live2D
 {
@@ -23,7 +24,7 @@ namespace OpenMascotAI.Live2D
         public Transform Model;
         /// <summary>위치 저장 경로 — 발밑 고정 보정이 피벗을 옮기므로 factor와 함께 저장.
         /// UiRuntimeBootstrap이 GameManager.SaveController를 주입한다.</summary>
-        public Server.SaveController Save;
+        public SaveController Save;
 
         Vector3 _baseScale;        // factor 1 기준 원본 localScale (구 시스템 변조 전)
         Vector3 _footOffsetAtUnit; // factor 1 기준 피벗→발밑 오프셋

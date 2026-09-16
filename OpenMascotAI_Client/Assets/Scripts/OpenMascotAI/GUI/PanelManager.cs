@@ -5,6 +5,8 @@ using TMPro;
 using UnityEngine;
 using S = OpenMascotAI.Settings.SettingsService;
 using OpenMascotAI.Diagnostics;
+using OpenMascotAI.Server.Downloads;
+using OpenMascotAI.GUI.SettingsUi;
 
 namespace OpenMascotAI.GUI
 {

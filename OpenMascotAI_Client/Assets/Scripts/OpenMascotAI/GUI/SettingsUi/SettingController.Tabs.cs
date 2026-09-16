@@ -2,7 +2,7 @@ using OpenMascotAI.GUI;
 using OpenMascotAI.Settings;
 using OpenMascotAI.Diagnostics;
 
-namespace OpenMascotAI.Server
+namespace OpenMascotAI.GUI.SettingsUi
 {
     /// <summary>SettingController의 탭 전환(탭 버튼 5종·항목별 탭·탭 버튼 상호작용) 부분(partial).</summary>
     public partial class SettingController

@@ -4,6 +4,7 @@ using OpenMascotAI.Live2D;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Debug = UnityEngine.Debug;
+using OpenMascotAI.GUI.SettingsUi;
 
 namespace OpenMascotAI.Windows
 {

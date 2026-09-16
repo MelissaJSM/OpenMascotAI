@@ -5,8 +5,9 @@ using OpenMascotAI.Settings;
 using OpenMascotAI.Windows;
 using UnityEngine;
 using S = OpenMascotAI.Settings.SettingsService;
-
 using OpenMascotAI.Native;
+using OpenMascotAI.GUI.SettingsUi;
+
 namespace OpenMascotAI.GUI
 {
     /// <summary>UiRuntimeBootstrap의 시스템 트레이 배선 — 메뉴 액션 묶음(TrayMenuActions)·종료/재시작·입력창 표시 정책 정규화 부분(partial).</summary>

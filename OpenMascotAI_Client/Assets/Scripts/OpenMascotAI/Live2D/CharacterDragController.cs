@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.EventSystems;
+using OpenMascotAI.GUI.SettingsUi;
 
 namespace OpenMascotAI.Live2D
 {
@@ -21,7 +22,7 @@ namespace OpenMascotAI.Live2D
         public Transform Model;
         public Camera Cam;
         /// <summary>위치 저장 경로 — UiRuntimeBootstrap이 GameManager.SaveController를 주입.</summary>
-        public Server.SaveController Save;
+        public SaveController Save;
 
         /// <summary>클릭(비드래그) 시 히트 파츠 ID와 함께 발화. 릴리스 지점이
         /// 실루엣을 살짝 벗어났으면 null일 수 있다. Task 14에서 파츠 매핑 구독.</summary>

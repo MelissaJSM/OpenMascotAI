@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using OpenMascotAI.Server;
 using TMPro;
 using UnityEngine;
+using OpenMascotAI.GUI.SettingsUi;
 
 namespace OpenMascotAI.GUI
 {

@@ -5,6 +5,7 @@ using OpenMascotAI.Server;
 using OpenMascotAI.Windows;
 using UnityEngine;
 using UnityEngine.UI;
+using OpenMascotAI.GUI.SettingsUi;
 
 namespace OpenMascotAI.GUI
 {

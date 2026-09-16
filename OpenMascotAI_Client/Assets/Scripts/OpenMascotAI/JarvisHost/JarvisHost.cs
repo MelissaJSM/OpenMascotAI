@@ -12,8 +12,9 @@ using OpenMascotAI.Server;
 using OpenMascotAI.Settings;
 using UnityEngine;
 using S = OpenMascotAI.Settings.SettingsService;
-
 using OpenMascotAI.Native;
+using OpenMascotAI.GUI.SettingsUi;
+
 namespace OpenMascotAI.JarvisHost
 {
     /// <summary>

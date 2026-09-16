@@ -4,6 +4,7 @@ using OpenMascotAI.Server;
 using OpenMascotAI.Settings;
 using TMPro;
 using UnityEngine;
+using OpenMascotAI.GUI.SettingsUi;
 
 namespace OpenMascotAI.GUI
 {

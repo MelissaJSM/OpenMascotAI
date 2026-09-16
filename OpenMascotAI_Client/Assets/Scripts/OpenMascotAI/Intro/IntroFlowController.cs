@@ -10,6 +10,8 @@ using UnityEngine.SceneManagement;
 using S = OpenMascotAI.Settings.SettingsService;
 using OpenMascotAI.Diagnostics;
 using OpenMascotAI.Localization;
+using OpenMascotAI.Server.Downloads;
+using OpenMascotAI.GUI.SettingsUi;
 
 namespace OpenMascotAI.Intro
 {

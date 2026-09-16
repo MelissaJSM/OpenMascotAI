@@ -12,6 +12,7 @@ using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.SceneManagement;
 using OpenMascotAI.Diagnostics;
+using OpenMascotAI.GUI.SettingsUi;
 
 namespace OpenMascotAI.Windows
 {

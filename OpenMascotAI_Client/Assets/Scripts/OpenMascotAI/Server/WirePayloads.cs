@@ -1,68 +1,14 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Data;
 using UnityEngine;
 // ReSharper disable InconsistentNaming
 
+// WirePayloads: 서버와 주고받는 DTO 모음(구 ServerStatus.cs, 2026-09-17 개명 — 미사용 5타입 삭제).
+// Protocol asmdef는 noEngineReferences: true라 [Serializable]·JsonUtility 의존 DTO를 받을 수 없어
+// Assembly-CSharp(이 파일)에 둔다.
 namespace OpenMascotAI.Server
 {
-    #region Request Data Structures (요청 데이터 구조)
-
-    /// <summary>
-    /// 일반적인 텍스트 대화 요청 데이터를 담는 클래스입니다.
-    /// </summary>
-    [Serializable]
-    class RequestData
-    {
-        [Tooltip("사용자가 입력한 텍스트")]
-        public string text;
-
-        [Tooltip("감정 분석 활성화 여부")]
-        public bool emotion;
-    }
-
-    #endregion
-
     #region Response Data Structures (응답 데이터 구조)
-
-    /// <summary>
-    /// 서버로부터 받은 대화 응답 데이터를 담는 클래스입니다.
-    /// </summary>
-    [Serializable]
-    class ServerResponse
-    {
-        [Tooltip("LLM이 생성한 텍스트 응답")]
-        public string llm_response;
-
-        [Tooltip("분석된 감정 상태 (예: Happy, Sad, Idle)")]
-        public string emotion_analysis;
-
-        [Tooltip("TTS 생성 결과 음성 파일 URL")]
-        public string audio_url; 
-    }
-
-    /// <summary>
-    /// 서버의 상태 정보를 담는 클래스입니다.
-    /// </summary>
-    [Serializable]
-    class ServerStatus
-    {
-        [Tooltip("서버 상태 문자열 (예: ok, error)")]
-        public string status;
-    }
-
-    /// <summary>
-    /// 서버 모니터링 응답 데이터를 담는 클래스입니다.
-    /// </summary>
-    [Serializable]
-    public class MonitoringResponse
-    {
-        [Tooltip("모니터링 상태")]
-        public string status;
-
-        [Tooltip("감지된 GPU 정보 목록")]
-        public GpuInfo[] gpus;
-    }
 
     /// <summary>
     /// 개별 GPU의 상태 정보를 담는 클래스입니다.
@@ -232,47 +178,6 @@ namespace OpenMascotAI.Server
 
     /// <summary>monitoring 응답. auto_roles = 자동(-1) 지정인데 GPU가 2장 이상이라 어느 장치인지 확정 못 한 기능 태그(스펙 2026-09-09 §3-2).</summary>
     [Serializable] public class MonitoringPacket { public string op; public string status; public GpuInfo[] gpus; public string[] auto_roles; }
-
-    #endregion
-
-    #region MySQL Status (MySQL 상태 정보)
-
-    /// <summary>
-    /// MySQL 데이터베이스 연결 상태 정보를 정의하는 클래스입니다.
-    /// </summary>
-    [Serializable]
-    public class MysqlStatusInfo
-    {
-        [Tooltip("현재 연결 상태 (Open, Closed 등)")]
-        public ConnectionState state;
-
-        [Tooltip("상태 설명 메시지")]
-        public string message;
-
-        [Tooltip("UI 표시용 텍스트 색상")]
-        public Color textColor;
-
-        public MysqlStatusInfo(ConnectionState state, string message, Color textColor)
-        {
-            this.state = state;
-            this.message = message;
-            this.textColor = textColor;
-        }
-
-        /// <summary>
-        /// 미리 정의된 상태별 정보 목록입니다(현재 어디서도 읽지 않는 죽은 코드). message는 원문(키)으로 남겨둔다 —
-        /// 나중에 표시할 일이 생기면 Loc.T(message)로 번역한다(정적 초기화라 여기서 번역하면 원문으로 굳는다).
-        /// </summary>
-        public static List<MysqlStatusInfo> statusInfos = new List<MysqlStatusInfo>
-        {
-            new(ConnectionState.Closed, "닫힘", Color.red),   // loc-key
-            new(ConnectionState.Open, "열림", Color.green),   // loc-key
-            new(ConnectionState.Connecting, "연결 중", Color.yellow),   // loc-key
-            new(ConnectionState.Executing, "명령 실행 중", Color.black),   // loc-key
-            new(ConnectionState.Fetching, "데이터 수신 중", Color.black),   // loc-key
-            new(ConnectionState.Broken, "연결 손상됨", Color.red)   // loc-key
-        };
-    }
 
     #endregion
 

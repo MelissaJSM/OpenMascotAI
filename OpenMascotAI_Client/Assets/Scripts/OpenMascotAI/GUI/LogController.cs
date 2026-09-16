@@ -7,6 +7,7 @@ using OpenMascotAI.Characters;
 using OpenMascotAI.Server;
 using OpenMascotAI.Live2D;
 using OpenMascotAI.Diagnostics;
+using OpenMascotAI.GUI.SettingsUi;
 
 namespace OpenMascotAI.GUI
 {
@@ -64,7 +65,7 @@ namespace OpenMascotAI.GUI
         // 매니저 참조
         private PanelManager _panelManager;
         private SettingController _settingController;
-        private MySQLManager _mySQLManager;
+        private LogRpcClient _logRpc;
         private ActionManager _actionManager;
 
         // 코루틴 추적 (최적화용)
@@ -90,7 +91,7 @@ namespace OpenMascotAI.GUI
             // 매니저 참조 가져오기
             _panelManager          = GameManager.Instance.PanelManager;
             _settingController     = GameManager.Instance.SettingController;
-            _mySQLManager          = GameManager.Instance.MySQLManager;
+            _logRpc                = GameManager.Instance.LogRpcClient;
             _actionManager         = GameManager.Instance.ActionManager;
 
             // 필수 컴포넌트 누락 경고

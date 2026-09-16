@@ -5,7 +5,7 @@ using OpenMascotAI.GUI;
 using OpenMascotAI.Diagnostics;
 using OpenMascotAI.Localization;
 
-namespace OpenMascotAI.Server
+namespace OpenMascotAI.GUI.SettingsUi
 {
     /// <summary>SettingController의 서버 탭(상태 폴링·공인 IP 조회·서버/LLM 설정 적용) 부분(partial).</summary>
     public partial class SettingController

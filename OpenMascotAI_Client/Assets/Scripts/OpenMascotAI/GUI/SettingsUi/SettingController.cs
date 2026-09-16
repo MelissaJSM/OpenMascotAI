@@ -3,13 +3,14 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering.PostProcessing;
 using UnityEngine.UI;
-using OpenMascotAI.GUI;
-using OpenMascotAI.GUI.SettingsUi;
-using OpenMascotAI.Live2D;
 using OpenMascotAI.AudioBridge;
+using OpenMascotAI.GUI;
+using OpenMascotAI.Live2D;
+using OpenMascotAI.Server;
+using OpenMascotAI.Server.Downloads;
 using OpenMascotAI.Windows;
 
-namespace OpenMascotAI.Server
+namespace OpenMascotAI.GUI.SettingsUi
 {
     /// <summary>
     /// 설정(Settings) UI의 전반적인 동작을 제어하는 컨트롤러입니다.

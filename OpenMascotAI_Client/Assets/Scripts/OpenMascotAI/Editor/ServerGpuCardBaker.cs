@@ -10,6 +10,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
+using OpenMascotAI.GUI.SettingsUi;
 
 namespace OpenMascotAI.EditorTools
 {

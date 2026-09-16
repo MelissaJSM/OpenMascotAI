@@ -9,7 +9,7 @@ using UnityEngine.Networking;
 using S = OpenMascotAI.Settings.SettingsService;
 using OpenMascotAI.Diagnostics;
 
-namespace OpenMascotAI.Server
+namespace OpenMascotAI.Server.Downloads
 {
     /// <summary>코루틴 기반 파일 다운로드 코어 — 구 AudioModelDownloader에서 추출한 공용 서비스.
     /// UI를 모른다. 호스트 MonoBehaviour가 StartCoroutine으로 실행하고,

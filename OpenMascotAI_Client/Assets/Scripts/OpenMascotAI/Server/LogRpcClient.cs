@@ -6,11 +6,10 @@ using UnityEngine;
 namespace OpenMascotAI.Server
 {
     /// <summary>
-    /// 클래스명은 씬 참조(GUID) 보존용 잔재입니다 — 실체는 서버 로그 RPC 프록시입니다.
+    /// 서버 로그 RPC 프록시입니다. 옛 이름 MySQLManager — .meta GUID를 유지해 개명(2026-09-17).
     /// (2026-08-07 SQLite 전환 2단계: MySQL 직접 접근 제거, ServerClient의 WS RPC로 위임)
     /// </summary>
-    // ReSharper disable once InconsistentNaming
-    public class MySQLManager : MonoBehaviour
+    public class LogRpcClient : MonoBehaviour
     {
         #region Private Fields (비공개 필드)
 
@@ -29,7 +28,7 @@ namespace OpenMascotAI.Server
             catch (Exception e)
             {
                 // GameManager 미초기화 환경 방어. 가벼운 로그만 출력.
-                Debug.Log($"[MySQLManager.Awake] 참고: {e.Message}");
+                Debug.Log($"[LogRpcClient.Awake] 참고: {e.Message}");
             }
         }
 
