@@ -1,5 +1,6 @@
 # 감정 카드 표시 상태 소유권 설계
 
+- 상태: 구현 완료(2026-09-16, 리뷰 반영). 수동 실빌드 §3 9항목은 사용자 실측 대기.
 - 작성일: 2026-09-16
 - 대상: Unity 클라이언트 (`OpenMascotAI_Client/Assets/Scripts/OpenMascotAI`)
 - 선행 스펙: `2026-09-16-emotion-card-backdrop-design.md`(감정 카드 도입)
@@ -86,6 +87,7 @@ string _balloonSlotShown;    // 지금 카드에 올려 둔 슬롯(표시 중일
 - `UpdateLive2DExpression` — `blocked`를 보지 않고 `_balloonSlotWanted`만 갱신한다. 표시·숨김은 하지 않는다.
 - 대화 종료(`ResponseTextEnd`) — `_balloonSlotWanted = null`.
 - 매 프레임 — `blocked`와 설정 토글을 읽어 원하는 상태와 실제 상태를 맞춘다.
+- 시스템 안내(ActionManager의 announce/error/success 코루틴)가 표정을 Idle로 되돌릴 때는 UpdateLive2DExpression(emotion, updateCard: false)로 호출한다 — 카드 슬롯은 대화 상태만 따른다.
 
 폴링 비용은 `activeSelf` 2회 + 문자열 비교 1회다. 값이 같으면 아무것도 하지 않는다(위성 레이아웃 엔진과 같은 원칙).
 
@@ -136,6 +138,8 @@ public void ResponseTextEnd(bool isTalk);
 
 **주의해서 볼 것**: 설정을 *적용*할 때의 서버 재시작·모델 교체 경로는 건드리지 않는다. 그쪽에서 진행 중 응답을 끊어야 한다면 이미 해당 경로가 담당한다(`SendRestartingToServer` 등). 이 변경은 "창을 여는 행위" 하나만 무해하게 만든다.
 
+창이 열린 동안에도 응답 말풍선(TalkingPanel)은 그대로 흐른다 — 로그창과 같은 동작이며 의도된 것이다. 가려지는 것은 감정 카드뿐이다.
+
 ## 3. 테스트
 
 ### EditMode 신규 — `EmotionCardGateTests` (Layout 스위트)
@@ -158,4 +162,6 @@ public void ResponseTextEnd(bool isTalk);
 4. 발화 중에 로그창을 열면 카드가 **사라진다**(예전엔 로그창 위에 남았다).
 5. 설정 > 폰트 크기 슬라이더를 누르고 있으면 견본 문구가 뜨고, 떼면 견본만 사라진다 — **감정 카드는 그대로 있다.**
 6. 대화 도중 설정창을 열어도 **응답이 끊기지 않는다**(음성·텍스트가 계속 이어진다). 닫으면 카드가 돌아온다.
-7. 설정 > 캐릭터에서 감정 말풍선 토글을 끄면 떠 있던 카드가 **즉시** 사라진다.
+7. 설정 > 캐릭터에서 감정 말풍선 토글을 끄고 **확인**을 누르면, 대화가 진행 중이어도 창이 닫힌 뒤 카드가 다시 뜨지 않는다(창이 열린 동안은 어차피 가려져 있다).
+8. 설정창을 3초 이상 열었다 닫는다 — "설정 닫힘" 안내 말풍선은 뜨되 **평상 카드는 뜨지 않는다**.
+9. 대화 도중 설정창을 열어 두면 응답 말풍선은 계속 갱신되고 감정 카드만 가려진다.
