@@ -59,6 +59,13 @@ namespace OpenMascotAI.Server
                 entry.ready = true;                                     // TTS 꺼짐/실패 — 읽기 시간 폴백
             else
                 _streamDownloadCos.Add(StartCoroutine(DownloadSegmentAudio(entry)));   // prefetch
+            // 같은 seq가 중복 도착(재전송 등)하면 이전 클립을 파괴하고 덮어쓴다(누수 #9).
+            // 혹시 그 클립이 지금 재생 중(_audioSource.clip과 동일)이면 먼저 멈춘 뒤 파괴한다.
+            if (_streamSegments.TryGetValue(seg.seq, out var old) && old.clip != null)
+            {
+                if (_audioSource.clip == old.clip) _audioSource.Stop();
+                Destroy(old.clip);
+            }
             _streamSegments[seg.seq] = entry;
 
             _streamPlayCo ??= StartCoroutine(StreamPlaybackLoop());

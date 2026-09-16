@@ -98,7 +98,8 @@ namespace OpenMascotAI.Server
             // 인플라이트 중 새 캡처가 LastCapture를 덮어쓸 수 있으므로 바이트 길이가 아니라 참조 동일성으로 짝을 맞춘다.
             if (s == null || imageBytes == null || !ReferenceEquals(s.ImageRef, imageBytes)) return;
             s.UploadMs = uploadMs;
-            PerfProbe.Log(PerfProbe.RenderCapture(s));
+            // 측정 모드가 꺼져 있으면(구독자 없음) 8인자 포맷 문자열을 만들 이유가 없다(A10).
+            if (PerfProbe.HasListener) PerfProbe.Log(PerfProbe.RenderCapture(s));
         }
 
         /// <summary>

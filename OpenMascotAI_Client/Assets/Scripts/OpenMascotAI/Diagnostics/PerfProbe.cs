@@ -100,6 +100,9 @@ namespace OpenMascotAI.Diagnostics
         /// <summary>계측점이 남기는 한 줄 — 디버그 탭이 구독해 DebugLog.Verbose로 흘린다.</summary>
         public static event Action<string> Logged;
         public static void Log(string line) => Logged?.Invoke(line);
+        /// <summary>구독자(측정 모드)가 있는지 — 이벤트는 외부에서 null 비교가 안 되므로(+=/-=만 허용) 호출부가
+        /// 비용이 큰 포맷 문자열을 미리 만들지 않게 이 프로퍼티로 가드한다(A10).</summary>
+        public static bool HasListener => Logged != null;
 
         static readonly Stopwatch LoadClock = new Stopwatch();
         /// <summary>캐릭터 로드 시작 — 새 타임라인 + 상대 시계 리셋. 이후 MarkCharacterLoad는 이 시각 기준 상대 ms를 찍는다.</summary>

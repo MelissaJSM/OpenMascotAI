@@ -95,6 +95,9 @@ namespace OpenMascotAI.Windows.Watchers
         // Awake에서 1회만 판정 — Update가 리얼톡 ON일 때 매 프레임 Scene.name을 다시 읽어 문자열을 할당하지 않게 캐시(A2, 2026-09-17).
         private bool _isIntroScene;
 
+        // 리얼톡이 켜진 적이 있는지 — 꺼지는 순간(엣지)에만 캡처 버퍼를 놓아준다(매 유휴 프레임 검사하지 않는다).
+        private bool _realTalkWasOn;
+
         #endregion
 
         #region Unity Lifecycle (유니티 생명주기)
@@ -121,7 +124,20 @@ namespace OpenMascotAI.Windows.Watchers
         {
             // 가장 싼 게이트를 먼저 — 리얼톡 OFF가 기본 상태라 유휴 프레임 비용이 0이어야 한다.
             // (정책 함수가 같은 값을 다시 보지만, 판정의 단일 출처는 여전히 ObserveSendPolicy다.)
-            if (!RuntimeState.IsRealTalk || isChatting) return;
+            if (!RuntimeState.IsRealTalk || isChatting)
+            {
+                // 리얼톡이 꺼지는 엣지에서만(켜진 적이 있었는데 지금은 꺼짐) 4K 캡처 버퍼(LOH, ~33MB)를 놓아준다 —
+                // isChatting으로 인한 일시 정지는 대상이 아니다(RuntimeState.IsRealTalk 자체는 켜진 상태이므로).
+                // 캡처 워커가 그 버퍼를 쓰는 중(_isProcessing)이면 이번 프레임은 건너뛴다 — 플래그는 켜진 채로 두어
+                // 다음 프레임(워커 완료 후)에 다시 시도한다(백그라운드 스레드와의 경합 방지).
+                if (_realTalkWasOn && !RuntimeState.IsRealTalk && !_isProcessing)
+                {
+                    _realTalkWasOn = false;
+                    ReleaseCaptureBuffers();
+                }
+                return;
+            }
+            _realTalkWasOn = true;
 
             // IntroScene에서는 Awake가 매니저 참조를 잡지 않으므로 아래 역참조 전에 걸러야 한다(Awake에서 캐시한 값 — A2)
             if (_isIntroScene)
@@ -140,6 +156,22 @@ namespace OpenMascotAI.Windows.Watchers
                 return;
 
             CaptureAndSend();
+        }
+
+        /// <summary>컴포넌트가 비활성화되면(설정창에서 끄기·씬 전환 등) 캡처 버퍼도 함께 놓아준다.
+        /// 캡처 워커가 도는 중이면 건드리지 않는다(경합 방지) — 그 경우는 오브젝트 파괴와 함께 GC가 정리한다.</summary>
+        void OnDisable()
+        {
+            if (_realTalkWasOn && !_isProcessing) { _realTalkWasOn = false; ReleaseCaptureBuffers(); }
+        }
+
+        /// <summary>리얼톡 OFF(또는 비활성화) 시 4K BGRX·저해상 RGBA 재사용 버퍼를 해제한다(누수 #5, 2026-09-17).
+        /// null로 되돌리는 것만으로 충분 — 다음 캡처 시 CaptureRegionBgrx/샘플링이 크기 불일치를 보고 다시 할당한다
+        /// (DesktopCapture.CaptureRegionBgrx의 buffer==null 처리, 위 CaptureAndSend의 _lowRgba 길이 비교 참조).</summary>
+        void ReleaseCaptureBuffers()
+        {
+            _bgrx = null;
+            _lowRgba = null;
         }
 
         #endregion

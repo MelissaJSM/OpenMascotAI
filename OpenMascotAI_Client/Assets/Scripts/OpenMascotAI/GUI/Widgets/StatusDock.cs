@@ -36,17 +36,20 @@ namespace OpenMascotAI.GUI.Widgets
             if (!moved && area == _lastArea) return;
 
             _lastLeft = left; _lastW = Screen.width; _lastH = Screen.height;
-            Apply(left);
+            ApplyInternal(left, area);   // 위에서 이미 조회한 area를 재사용 — 한 프레임에 WorkAreaProvider.Get을 두 번 부르지 않는다(A10)
         }
 
-        public void Apply(bool left)
+        /// <summary>외부(부팅 초기화)에서 첫 배치를 즉시 1회 요청할 때만 자체 조회한다.</summary>
+        public void Apply(bool left) => ApplyInternal(left, WorkAreaProvider.Get(Screen.width, Screen.height));
+
+        void ApplyInternal(bool left, Rect area)
         {
             if (Lights == null || Lights.Length == 0) return;
             var cell = Lights[0].rect.size;
             // 4차 공사(R9): 세로 스택 → 작업표시줄 위 가로 나열로 변경.
             // 기준은 화면이 아니라 작업 영역 — 창이 화면 전체를 덮어서, 화면 바닥에 붙이면
             // 상태등이 작업표시줄 위에 겹쳐 그려진다(실측).
-            _lastArea = WorkAreaProvider.Get(Screen.width, Screen.height);
+            _lastArea = area;
             var rects = StatusDockMath.SolveHorizontal(Lights.Length, cell,
                 _lastArea, left, UiTheme.DockMargin, UiTheme.DockSpacing);
             for (int i = 0; i < Lights.Length && i < rects.Length; i++)

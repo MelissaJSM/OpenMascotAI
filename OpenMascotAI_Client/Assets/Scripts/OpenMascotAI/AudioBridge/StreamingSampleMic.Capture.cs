@@ -139,6 +139,9 @@ namespace OpenMascotAI.AudioBridge
             {
                 // 1) 파이프라인 구성 (VAD ONNX 로드는 백그라운드) — 전사는 서버 /asr가 담당
                 _vadModel = await Task.Run(() => new SileroVadModelAdapter(RuntimeState.VadModelPath));
+                // await 중 컴포넌트가 파괴됐으면 ORT 세션을 고아로 남기지 않고 바로 해제한다
+                // (UtteranceSampler.Begin과 같은 패턴, 누수 #7, 2026-09-17).
+                if (_isDestroyed) { _vadModel?.Dispose(); _vadModel = null; return; }
 
                 var vad = new StreamingVad(_vadModel, new VadSettings
                 {

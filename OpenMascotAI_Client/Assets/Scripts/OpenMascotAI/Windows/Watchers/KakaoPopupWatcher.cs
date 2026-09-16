@@ -101,6 +101,12 @@ namespace OpenMascotAI.Windows.Watchers
                 CaptureAfterSettle(hwnd);
         }
 
+        // EnumWindowsCallback은 static(MonoPInvokeCallback 요구)이고 백그라운드 워치 스레드에서만 불리지만,
+        // 인스턴스에 묶을 수 없어 [ThreadStatic]으로 스레드당 1개씩 재사용한다 — 스캔 1회(창 여러 개)마다
+        // StringBuilder를 새로 만들지 않는다(A10, 2026-09-17).
+        [ThreadStatic] private static StringBuilder t_classBuf;
+        [ThreadStatic] private static StringBuilder t_titleBuf;
+
         [AOT.MonoPInvokeCallback(typeof(EnumWindowsProc))]
         private static bool EnumWindowsCallback(IntPtr hwnd, IntPtr lParam)
         {
@@ -108,11 +114,13 @@ namespace OpenMascotAI.Windows.Watchers
             // 보이지 않는 창은 후보에서 제외해야 한다 (숨은 창도 GetWindowRect는 유효 좌표를 반환함)
             if (!IsWindowVisible(hwnd)) return true;
 
-            var classBuf = new StringBuilder(256);
+            var classBuf = t_classBuf ??= new StringBuilder(256);
+            classBuf.Clear();
             GetClassName(hwnd, classBuf, classBuf.Capacity);
             if (!classBuf.ToString().StartsWith("EVA_Window", StringComparison.Ordinal)) return true;
 
-            var titleBuf = new StringBuilder(256);
+            var titleBuf = t_titleBuf ??= new StringBuilder(256);
+            titleBuf.Clear();
             GetWindowText(hwnd, titleBuf, titleBuf.Capacity);
             if (titleBuf.ToString() == "카카오톡") return true; // loc-ignore 본체 창 제목 매칭 — 본체 창 제외
 

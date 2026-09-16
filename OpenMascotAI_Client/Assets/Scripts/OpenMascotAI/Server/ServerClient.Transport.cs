@@ -19,7 +19,12 @@ namespace OpenMascotAI.Server
     public partial class ServerClient
     {
         #region Transport (통신: 연결·수신·감시·종료)
-        
+
+        // 멀티 프레임 메시지 전용 재사용 스트림(A6) — 단일 프레임(대부분)은 recv 버퍼에서 바로 디코드하고 이걸 쓰지 않는다.
+        private System.IO.MemoryStream _recvStream;
+        // 접속 성공마다 새로 시작되는 헬스체크 코루틴 핸들 — 재접속(서버 깜빡임 등)마다 중복 시작되지 않게 이전 것을 멈춘다(누수 #4).
+        private Coroutine _healthCheckCo;
+
         private void ResetTransport()
         {
             while (_sendQueue.TryDequeue(out _)) { }   // 끊긴 소켓용 프레임 폐기
@@ -171,10 +176,13 @@ namespace OpenMascotAI.Server
                     _ = ReceiveLoop();
                     _ = WatchdogLoop();
             
-                    _main.Enqueue(() => 
+                    _main.Enqueue(() =>
                     {
                         // 상태등 색은 StatusLights가 IsConnected로 칠한다.
-                        StartCoroutine(CheckHealthAndLog());
+                        // 재접속마다 이전 헬스체크 코루틴을 먼저 멈춘다 — 안 그러면 서버가 깜빡일 때마다
+                        // CheckHealthAndLog가 누적돼(각자 while(_run) 루프 + Save()·ReloadIfOpen()) 서버가 안정된 뒤에도 N개가 남는다(누수 #4).
+                        if (_healthCheckCo != null) StopCoroutine(_healthCheckCo);
+                        _healthCheckCo = StartCoroutine(CheckHealthAndLog());
                     });
                 }
                 catch
@@ -237,16 +245,29 @@ namespace OpenMascotAI.Server
                 var token = cts.Token;
                 while (ws.State == WebSocketState.Open && !token.IsCancellationRequested)
                 {
-                    var ms = new System.IO.MemoryStream();
-                    WebSocketReceiveResult res;
-                    do
-                    {
-                        res = await ws.ReceiveAsync(new ArraySegment<byte>(buf), token);
-                        if (res.MessageType == WebSocketMessageType.Close) { await Close("server close", hard: true, owner: ws); return; }
-                        ms.Write(buf, 0, res.Count);
-                    } while (!res.EndOfMessage);
+                    var res = await ws.ReceiveAsync(new ArraySegment<byte>(buf), token);
+                    if (res.MessageType == WebSocketMessageType.Close) { await Close("server close", hard: true, owner: ws); return; }
 
-                    if (res.MessageType == WebSocketMessageType.Text) HandleIncoming(Encoding.UTF8.GetString(ms.ToArray()));
+                    if (res.EndOfMessage)
+                    {
+                        // 단일 프레임(대부분) — MemoryStream 없이 recv 버퍼에서 바로 디코드한다(A6, 2026-09-17).
+                        if (res.MessageType == WebSocketMessageType.Text) HandleIncoming(Encoding.UTF8.GetString(buf, 0, res.Count));
+                    }
+                    else
+                    {
+                        // 메시지가 여러 프레임에 걸치는 드문 경우만 재사용 스트림에 누적(용량은 유지, 길이만 리셋).
+                        var ms = _recvStream ??= new System.IO.MemoryStream();
+                        ms.SetLength(0);
+                        ms.Write(buf, 0, res.Count);
+                        do
+                        {
+                            res = await ws.ReceiveAsync(new ArraySegment<byte>(buf), token);
+                            if (res.MessageType == WebSocketMessageType.Close) { await Close("server close", hard: true, owner: ws); return; }
+                            ms.Write(buf, 0, res.Count);
+                        } while (!res.EndOfMessage);
+
+                        if (res.MessageType == WebSocketMessageType.Text) HandleIncoming(Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length));
+                    }
                 }
                 // 예외 없이 소켓이 Open을 벗어난 경우(중단 상태 등)도 끊김 처리(상태 줄·카드·대기 회계)를 거친다 —
                 // 이미 Close/재접속이 진행됐으면 owner 가드가 무시한다.
@@ -302,6 +323,9 @@ namespace OpenMascotAI.Server
 
                 _main.Enqueue(() =>
                 {
+                    // 접속이 끊기면 헬스체크 코루틴도 함께 멈춘다 — 다음 접속 성공이 새로 시작한다(누수 #4).
+                    if (_healthCheckCo != null) { StopCoroutine(_healthCheckCo); _healthCheckCo = null; }
+
                     // 스펙 §10 충돌 — 끊김 시 대기 플래그/확인 패널 정리.
                     // 연결이 끊기면 chat_result는 영원히 오지 않는다. 대기 플래그를 그대로 두면 재연결 뒤에도
                     // 관찰·알림이 전부 "바쁨"으로 막히고, 떠 있던 자비스 확인 패널은 아무도 닫아 주지 않는다.

@@ -24,6 +24,7 @@ using S = OpenMascotAI.Settings.SettingsService;
 
 using OpenMascotAI.GUI.Widgets;
 using OpenMascotAI.Windows.Watchers;
+using OpenMascotAI.Windows.Display;
 // ReSharper disable EmptyGeneralCatchClause
 // ReSharper disable InconsistentNaming
 // ReSharper disable AsyncVoidMethod
@@ -202,22 +203,9 @@ namespace OpenMascotAI.Server
         {
             BuildUrlsFromSettings();
 
-            // DesktopObserver 이벤트 구독
+            // DesktopObserver 이벤트 구독 — 명명 메서드라야 OnDestroy에서 구독 해제가 가능하다(A10, 2026-09-17).
             if (desktopObserver != null)
-            {
-                desktopObserver.OnScreenChanged += (imageBytes, meta) =>
-                {
-                    // 이벤트는 메인 스레드(ContinueWith + 동기화 컨텍스트)에서 오지만, 캡처 continuation 안에서 코루틴을 시작하지 않도록 다음 프레임으로 넘긴다
-                    _main.Enqueue(() =>
-                    {
-                        // 연결 상태이고, 인트로 씬이 아닐 때만 처리
-                        if (IsOpen && !IsIntroScene())
-                        {
-                            StartCoroutine(ProcessObserveRoutine(imageBytes, meta));
-                        }
-                    });
-                };
-            }
+                desktopObserver.OnScreenChanged += HandleScreenChanged;
 
             if (IsIntroScene()) return;
 
@@ -230,13 +218,28 @@ namespace OpenMascotAI.Server
             _ledger.Expire(Time.realtimeSinceStartup);   // 서버가 종결 프레임을 못 보낸 chat이 관찰·안내 게이트를 영구히 막지 않게
         }
 
+        /// <summary>DesktopObserver.OnScreenChanged 구독 핸들러(A10) — 이벤트는 메인 스레드(ContinueWith + 동기화 컨텍스트)에서
+        /// 오지만, 캡처 continuation 안에서 코루틴을 시작하지 않도록 다음 프레임으로 넘긴다.</summary>
+        private void HandleScreenChanged(byte[] imageBytes, ScreenMeta meta)
+        {
+            _main.Enqueue(() =>
+            {
+                // 연결 상태이고, 인트로 씬이 아닐 때만 처리
+                if (IsOpen && !IsIntroScene())
+                {
+                    StartCoroutine(ProcessObserveRoutine(imageBytes, meta));
+                }
+            });
+        }
+
         private async void OnApplicationQuit() { _run = false; await Close("quit", hard: true); }
-        
+
         private async void OnDestroy()
         {
-            _run = false; 
-            try { _cts?.Cancel(); } catch { } 
-            if (!IsIntroScene()) ForceStopResponse(); 
+            _run = false;
+            if (desktopObserver != null) desktopObserver.OnScreenChanged -= HandleScreenChanged;   // 익명 람다는 해제 불가했다(A10)
+            try { _cts?.Cancel(); } catch { }
+            if (!IsIntroScene()) ForceStopResponse();
             await Close("destroy", hard: true);
         }
 
@@ -329,8 +332,14 @@ namespace OpenMascotAI.Server
             // 스트리밍 턴 정리 + 서버 스트림 중단 요청 (스펙 §3-2 — 사용자 중단·새 메시지·종료 공통)
             ResetStreamingState(sendCancel: true);
 
-            // 기존 오디오 재생 중지
-            if (_audioWaitCo != null) { StopCoroutine(_audioWaitCo); _audioSource.Stop(); _audioWaitCo = null; }
+            // 기존 오디오 재생 중지 — 멈춘 뒤 레거시 재생 클립을 파괴한다(A7). 스트리밍 클립은 위 ResetStreamingState가 이미 처리.
+            if (_audioWaitCo != null)
+            {
+                StopCoroutine(_audioWaitCo);
+                _audioSource.Stop();
+                if (_audioSource.clip != null) { Destroy(_audioSource.clip); _audioSource.clip = null; }
+                _audioWaitCo = null;
+            }
             
             // 🔥 통신 추적: 진행중인 다운로드 코루틴 및 웹 통신 강제 취소
             if (_downloadAudioCo != null) { StopCoroutine(_downloadAudioCo); _downloadAudioCo = null; }

@@ -266,6 +266,8 @@ namespace OpenMascotAI.Server
             }
 
             if (_audioWaitCo != null) { StopCoroutine(_audioWaitCo); _audioSource.Stop(); _audioWaitCo = null; }
+            // 레거시 재생 클립 교체 시 이전 클립을 파괴한다 — 안 그러면 네이티브 오디오 버퍼가 누적된다(A7, Streaming.cs와 동일 모양).
+            if (_audioSource.clip != null) Destroy(_audioSource.clip);
             _audioSource.clip = clip;
             // 에코 방어: TTS 재생 직전 마이크 입력을 폐기한다.
             // 채팅 경로는 전송 시점에 이미 Suppress돼 있어 중복 호출이지만(플래그 설정이라 무해),
@@ -296,7 +298,9 @@ namespace OpenMascotAI.Server
                 yield return null;
             }
 
-            yield return _wait2Sec; 
+            yield return _wait2Sec;
+            // 재생 종료 — Stop 후 클립 파괴(A7). isPlaying 상태에서 그대로 파괴하지 않기 위해 항상 먼저 멈춘다.
+            if (audioSource.clip != null) { audioSource.Stop(); Destroy(audioSource.clip); audioSource.clip = null; }
             _panelManager.ResponseTextEnd(true);
             SetLive2DIdle();
             _hasActiveAnswer = false;

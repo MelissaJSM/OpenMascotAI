@@ -62,7 +62,13 @@ namespace OpenMascotAI.Characters
                 });
                 return;
             }
-            if (!SwitchToSync(wanted, out var loadErr))
+            // 위에서 이미 읽어들인 wantedEntry를 재사용 — 같은 매니페스트를 두 번 읽고 파싱·Validate하지 않는다(A8).
+            // wantedEntry가 null이면(존재하지 않는 id) 문자열 오버로드로 폴백해 기존과 동일한 "캐릭터 없음: {0}" 메시지를 낸다.
+            string loadErr;
+            bool switched = wantedEntry != null
+                ? SwitchToSync(wantedEntry, out loadErr)
+                : SwitchToSync(wanted, out loadErr);
+            if (!switched)
             {
                 // 폴백 경고는 실제로 폴백을 시도할 때만 — wanted가 이미 기본 캐릭터면 폴백할 곳이 없다.
                 if (wanted != CharacterPaths.DefaultId)
@@ -82,6 +88,16 @@ namespace OpenMascotAI.Characters
             if (IsLoading) { error = Loc.T("이미 로드 중"); return false; }
             var entry = Library?.Get(id);
             if (entry == null) { error = Loc.F("캐릭터 없음: {0}", id); return false; }
+            return SwitchToSync(entry, out error);
+        }
+
+        /// <summary>동기 교체 — 이미 읽어들인 entry를 재사용한다(부팅 경로가 같은 매니페스트를 두 번 읽지 않도록, A8).
+        /// entry는 Library.Get()이 만든 것과 동등해야 한다(Validate가 이미 반영된 상태).</summary>
+        public bool SwitchToSync(CharacterEntry entry, out string error)
+        {
+            error = "";
+            if (IsLoading) { error = Loc.T("이미 로드 중"); return false; }
+            if (entry == null) { error = Loc.T("캐릭터 없음"); return false; }
             IsLoading = true;
             try
             {
