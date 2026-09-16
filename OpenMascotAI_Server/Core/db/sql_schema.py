@@ -186,6 +186,8 @@ _INDEX_SQL = (
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_memoryFactSources ON memoryFactSources(fact_id, log_id)",
     # 사용량 원장 upsert(ON CONFLICT)의 충돌 대상 — 유니크 인덱스가 없으면 upsert가 실패한다.
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_apiUsage_key ON apiUsage(date, preset, model, purpose)",
+    # query_logs의 ORDER BY userTime DESC, id DESC와 정확히 맞춰 정렬용 임시 B-TREE를 없앤다.
+    "CREATE INDEX IF NOT EXISTS idx_logs_userTime ON logs(userTime DESC, id DESC)",
 )
 
 
