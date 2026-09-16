@@ -78,6 +78,29 @@ def test_hb_state_carries_observe_guard_snapshot_only_in_api_mode(monkeypatch, m
         assert body["observe_guard"] is None and reads == []
 
 
+def test_hb_state_gpu_report_only_when_requested(monkeypatch):
+    """/hb/state는 아무도 안 읽는 GPU 필드를 매초 계산하지 않는다 — ?gpu=1일 때만, 스레드에서.
+    (소비자: 관리 서버 /api/usage는 observe_guard만 읽고, GPU 카드는 monitoring op을 따로 쓴다)"""
+    import json
+    server_config._apply({**server_config.snapshot(), "LLM_PROVIDER_MODE": "local"})
+    monkeypatch.setattr(app_mod, "SERVER_IS_READY", True)
+    calls = []
+
+    def fake_gpu_report():
+        calls.append(1)
+        return {"gpus": [{"gpu_id": 0}], "auto_roles": []}
+
+    monkeypatch.setattr(app_mod, "gpu_report", fake_gpu_report)
+
+    body_default = json.loads(asyncio.run(app_mod.hb_state()).body)
+    assert "gpus" not in body_default and "auto_roles" not in body_default
+    assert calls == []
+
+    body_gpu = json.loads(asyncio.run(app_mod.hb_state(gpu=1)).body)
+    assert body_gpu["gpus"] == [{"gpu_id": 0}] and body_gpu["auto_roles"] == []
+    assert calls == [1]
+
+
 @pytest.mark.parametrize("mode, expect_start", [("api", True), ("local", False)])
 def test_lifespan_starts_ledger_flush_only_in_api_mode(monkeypatch, mode, expect_start):
     """기동 시 원장 flush 스레드는 API 모드에서만 띄우고, 종료 시엔 항상 stop(마지막 flush)을 부른다."""

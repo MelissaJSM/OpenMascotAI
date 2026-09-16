@@ -225,12 +225,17 @@ async def health():
     })
 
 @app.get("/hb/state")
-async def hb_state():
+async def hb_state(gpu: int = 0):
     if not SERVER_IS_READY: return JSONResponse(status_code=503, content={"ok": False})
     # observe_guard: 관리 서버 /api/usage가 그대로 전달하는 관찰 비용 가드 상태(스펙 3차 §2-2·§3).
     # 로컬 모드는 가드가 놀고 UI도 카드를 숨기므로 null — 원장(DB)도 건드리지 않는다.
     guard = observe_handler.API_GUARD.snapshot() if server_config.is_api_mode() else None
-    return JSONResponse({"ok": True, "active_count": len(manager.active), **gpu_report(), "observe_guard": guard})
+    body = {"ok": True, "active_count": len(manager.active), "observe_guard": guard}
+    # gpu_report는 아무도 상시 폴링하는 /hb/state(1Hz)에서 읽지 않는다(GPU 카드는 monitoring op을
+    # 따로 쓴다) — 요청 시(?gpu=1)에만, 이벤트 루프를 막지 않도록 스레드에서 계산한다.
+    if gpu == 1:
+        body.update(await asyncio.to_thread(gpu_report))
+    return JSONResponse(body)
 
 
 @app.post("/restart")
