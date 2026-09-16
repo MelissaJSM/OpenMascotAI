@@ -7,7 +7,7 @@ namespace OpenMascotAI.GUI
     /// 소비자 측 null 가드는 방어적 관례일 뿐 실제 null 경로는 없다.</summary>
     public static class UiSprites
     {
-        static Sprite _window, _titleBar, _control, _circle, _shadow;
+        static Sprite _window, _titleBar, _control, _circle, _shadow, _triangle;
 
         public static Sprite RoundedWindow  => _window  ??= MakeRounded((int)Layout.UiTheme.WindowCornerRadius);
         /// <summary>타이틀바 전용 — 위 코너만 라운드, 아래는 직각. 하단 구분선과 만나는
@@ -16,6 +16,10 @@ namespace OpenMascotAI.GUI
         public static Sprite RoundedControl => _control ??= MakeRounded((int)Layout.UiTheme.ControlCornerRadius);
         public static Sprite Circle         => _circle  ??= MakeCircle(24);
         public static Sprite Shadow         => _shadow  ??= MakeShadow(32, 12);
+
+        /// <summary>감정 카드 꼬리 — 위를 향하는 이등변삼각형. 실제 사용 크기(18×8)의 2배로 구워
+        /// 늘렸을 때 빗변 안티에일리어싱이 유지되게 한다. 색은 Image.color로 입힌다.</summary>
+        public static Sprite Triangle => _triangle ??= MakeTriangle(36, 16);
 
         /// <summary>흰색 라운드 사각형 (radius px 코너, 9-slice). 색은 Image.color로 입힌다.
         /// <paramref name="topOnly"/>면 아래쪽 반을 꽉 채워 위 코너만 라운드(타이틀바용).</summary>
@@ -60,6 +64,29 @@ namespace OpenMascotAI.GUI
             }
             tex.Apply();
             return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+        }
+
+        /// <summary>위를 향하는 이등변삼각형 (밑변 = 텍스처 폭, 꼭짓점 = 상단 중앙).
+        /// 두 빗변·밑변까지의 부호 거리 중 최솟값으로 1px 커버리지 안티에일리어싱 — RoundedAlpha와 같은 결.
+        /// 9-slice가 아니다(삼각형은 늘려도 모양이 유지된다).</summary>
+        static Sprite MakeTriangle(int w, int h)
+        {
+            var tex = NewTex(w, h);
+            float half = w * 0.5f;
+            // 왼쪽 빗변:  h·px - half·py + h·half = 0  (안쪽이 양수)
+            // 오른쪽 빗변: -h·px - half·py + h·half = 0
+            float inv = 1f / Mathf.Sqrt(h * (float)h + half * half);
+            for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                float px = x + 0.5f - half, py = y + 0.5f;
+                float dLeft  = ( h * px - half * py + h * half) * inv;
+                float dRight = (-h * px - half * py + h * half) * inv;
+                float d = Mathf.Min(Mathf.Min(dLeft, dRight), py);   // 밑변도 포함
+                tex.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.Clamp01(d + 0.5f)));
+            }
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f));
         }
 
         /// <summary>부드러운 그림자: 중심 불투명 코어 + falloff px 가장자리 감쇠 (9-slice).</summary>
