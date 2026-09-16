@@ -18,8 +18,9 @@ import re
 import threading
 import time
 from collections import deque
+from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Optional
+from typing import Any, Optional
 
 from fastapi import WebSocket
 
@@ -210,6 +211,428 @@ def _parse_json_object(raw):
     return res if isinstance(res, dict) else None
 
 
+@dataclass
+class _Tick:
+    """handle_observe 한 틱(요청 1건)의 공유 상태 — 단계 함수들이 nonlocal 대신 이 객체의 속성을
+    읽고 쓴다(§4 단계 분할). 앞쪽 필드는 틱 시작 시 한 번 채워지고, 나머지는 그 값을 만드는 단계가
+    지나가면서 채운다 — 기본값(None/빈 값)은 '아직 그 단계 전'이라는 뜻이다."""
+    tick_started: float
+    client_id: str
+    image_id: str
+    image_path: str
+    conn_key: str
+    state: dict
+    gate: ObserveGate
+    timeline: Timeline
+    last_spoken: dict
+    last_ask: dict
+    stats: dict
+    level: str
+    lookup_enabled: bool
+    cancel_ev: threading.Event
+    # 이 틱이 결과 프레임을 이미 보냈는가 — 클라는 observe_result 한 건으로만 관찰 잠금을 풀기 때문에
+    # 예상 밖 예외로 빠져나가도 프레임 하나는 반드시 나가야 한다(catch-all에서 error:internal).
+    frame_sent: bool = False
+    bg_turn: Any = None
+    # [프레임 게이트] 단계가 채운다.
+    cfg: Optional[GateConfig] = None
+    meta: Optional[FrameMeta] = None
+    decision: Optional[Decision] = None
+    since_last: Optional[float] = None
+    # lookup 단계가 채우는 값 — 그 뒤 어느 갈래에서 _log_tick이 불려도 같은 검색어·메모 결과가
+    # 찍히게, 값을 캡처하지 않고 호출 시점의 t 필드를 그대로 읽는다.
+    lookup_q: str = ""
+    note_state: Optional[str] = None
+    # [관찰 호출] 단계가 채운다.
+    now_str: str = ""
+    llm_ms: Optional[float] = None
+    verified: Optional[Observation] = None
+    is_new: bool = False
+    # [발화 가능 판단] 단계가 채운다.
+    continued_speak: bool = False
+    # [발화 호출 준비] 단계가 채운다.
+    speak_input: str = ""
+    history: list = field(default_factory=list)
+    memory_block: str = ""
+    # [발화 호출] 단계가 채운다 — 첫 세그먼트(스트리밍) 또는 발화 호출 종료(단발)까지.
+    speak_ms: Optional[float] = None
+    stream_ms: Optional[float] = None
+    speak_tag: str = ""
+    utterance: str = ""
+    emotion_res: str = "Neutral"
+    cut: bool = False
+
+
+async def _reply_noop(t: _Tick, websocket: WebSocket, reason: str) -> None:
+    await _send_gated(websocket, reason)
+    t.frame_sent = True
+
+
+async def _reply_superseded(t: _Tick, websocket: WebSocket) -> None:
+    await send_bg_superseded(websocket, "observe_result")
+    t.frame_sent = True
+
+
+def _log_tick(t: _Tick, reason=None, **kw):
+    """틱 로그 — 앞 다섯 인자(클라·판정·메타·적극성 단계·마지막 발화 경과)는 이 틱 내내 같다."""
+    _log_gate(t.client_id, t.decision, t.meta, t.level, t.since_last,
+              lookup_q=t.lookup_q, note=t.note_state, reason=reason, **kw)
+
+
+async def _stage_gate(t: _Tick, websocket: WebSocket, data: dict) -> bool:
+    """[프레임 게이트] 프로세스 변경 → 동적 창 쿨다운 → dHash. PIL 디코드가 루프를 막지 않게 스레드에서.
+    통과한 틱만 [API 모드 비용 가드]·bg_sessions 등록까지 마친다. False면 이미 응답을 보냈다."""
+    t.cfg = GateConfig.from_llm(server_config.LLM)
+    t.meta = _frame_meta(data)
+    try:
+        t.decision = await asyncio.to_thread(
+            t.gate.decide, t.cfg, t.meta, lambda: compute_dhash(t.image_path))
+    except Exception as e:
+        logger.warning(f"⚠️ Observe: 게이트 판정 실패 ({e})")
+        await _reply_noop(t, websocket, "error:gate")
+        return False
+
+    t.since_last = None if t.last_spoken["at"] is None else max(0.0, time.monotonic() - t.last_spoken["at"])
+    # lookup 단계가 채우는 값 — 그 뒤 어느 갈래에서 _log_tick이 불려도 같은 검색어·메모 결과가 찍히게
+    # 값을 캡처하지 않고 호출 시점의 t 필드를 그대로 읽는다.
+    t.lookup_q = ""
+    t.note_state = None
+
+    if not t.decision.passed:
+        _log_tick(t)
+        await _reply_noop(t, websocket, f"gated:{t.decision.rule}")
+        return False
+
+    # [API 모드 비용 가드] 시간당 호출 상한·하루 토큰 예산(스펙 3차 §3-2) — 막힌 틱은 조용히 버린다
+    # (프레임 게이트를 통과한 틱만 여기 온다. 로컬 모드는 allow()가 항상 True).
+    ok, guard_reason = API_GUARD.allow()
+    if not ok:
+        _log_tick(t, reason=f"gated:api_guard:{guard_reason}")
+        await _reply_noop(t, websocket, f"gated:api_guard:{guard_reason}")
+        return False
+    API_GUARD.note_call()
+
+    # 사용자 chat이 도착하면 리더가 bg_sessions.cancel로 이 턴을 끊는다(스펙 2026-09-02 §4-3).
+    if t.conn_key:
+        t.bg_turn, t.cancel_ev = bg_sessions.begin(t.conn_key)
+    return True
+
+
+async def _stage_observe(t: _Tick, websocket: WebSocket) -> bool:
+    """[관찰 호출] 페르소나·히스토리 없음, LoRA 0(스펙 2026-09-08 §4) → [검증·타임라인] 확정.
+    False면 이미 응답을 보냈다."""
+    t.now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    window_block = ""
+    if t.meta.present:
+        window_block = f"[활성 창]\n{t.meta.process or '?'} — {t.meta.title or '(제목 없음)'}\n\n"
+    observe_input = (
+        f"{window_block}"
+        f"[현재 시간]\n{t.now_str}\n\n"
+        f"[직전 구간]\n{t.timeline.previous_line()}"
+    )
+
+    def run_observe():
+        return generate_llm_response(
+            user_input=observe_input, recent_conversation=[], inputType=InputTypeValue.OBSERVE,
+            emotion="", image_paths=[t.image_path], cancel=t.cancel_ev)
+
+    llm_started = time.perf_counter()
+    try:
+        raw = await asyncio.wait_for(asyncio.to_thread(run_observe), timeout=_LLM_TIMEOUT_SEC)
+    except asyncio.TimeoutError:
+        logger.warning(f"⚠️ Observe: 관찰 LLM 타임아웃 ({_LLM_TIMEOUT_SEC:.0f}초). 틱 무시, 상태 변경 없음.")
+        await _reply_noop(t, websocket, "error:timeout")
+        return False
+    except LLMCancelled:
+        logger.info(f"👀 Observe[{t.client_id}]: 사용자 chat에 양보 — 관찰 LLM 중단")
+        await _reply_superseded(t, websocket)
+        return False
+    t.llm_ms = (time.perf_counter() - llm_started) * 1000.0
+
+    res = _parse_json_object(raw)
+    if res is None:
+        logger.warning(f"⚠️ Observe: JSON 파싱 실패. 틱 무시. Raw: {str(raw)[:80]}")
+        await _reply_noop(t, websocket, "error:json")
+        return False
+
+    # [검증·타임라인] 관찰 호출이 성공했으므로 프레임 게이트와 타임라인을 확정한다(§5-2·§6-5).
+    raw_obs = normalize_observation(res)
+    t.verified = verify_observation(raw_obs, t.meta)
+    t.gate.commit(t.cfg, t.meta, t.decision.current_hash, rule=t.decision.rule)
+    t.is_new = t.timeline.apply(t.verified, t.meta)
+    _log_segment(t.client_id, t.is_new, raw_obs, t.verified, t.llm_ms)
+    return True
+
+
+async def _stage_lookup(t: _Tick) -> None:
+    """[lookup] 낯선 대상 한 번 검색(스펙 observe-lookup §3-4): 구간당 1회(lookup_tried),
+    틱 예산 안에서만, 패킷이 허용할 때만. 새 구간이 아니어도 그 구간에서 아직 안 해 봤으면 한다 —
+    첫 프레임에서 못 읽은 이름을 두 번째 프레임에서 읽는 경우가 있다.
+    건너뛴 갈래는 lookup=- 로만 찍히면 왜 안 했는지 알 수 없으므로 사유를 note 자리에 남긴다(§3-5)."""
+    t.lookup_q = accept_query(t.verified.lookup)
+    cur_seg = t.timeline.current()
+    if not t.lookup_q:
+        t.note_state = "filtered" if t.verified.lookup else None   # 아예 안 낸 경우는 '-'
+    elif not t.lookup_enabled:
+        t.lookup_q, t.note_state = "", "off"                      # 클라 토글 OFF
+    elif t.verified.confidence == LOW:
+        # 서버가 subject를 못 믿어 unknown으로 지운 판독이다 — 같은 눈으로 읽은 검색어도 오독일 가능성이
+        # 높으니 외부로 내보내지 않는다. 시도로 치지 않아(lookup_tried 그대로) 다음 선명한 프레임이
+        # 구간의 한 번뿐인 검색 기회를 쓸 수 있다(최종 리뷰 I-3, 사용자 결정 2026-09-09).
+        t.lookup_q, t.note_state = "", "lowconf"
+    elif cur_seg is None or cur_seg.lookup_tried:
+        t.lookup_q, t.note_state = "", "tried"                    # 이 구간에서 이미 시도
+    elif t.cancel_ev.is_set():
+        # 이미 사용자 chat이 도착한 틱이다 — 어차피 발화를 생략하므로 검색을 시작하지 않는다.
+        # 시도로도 치지 않는다(lookup_tried 그대로) — 다음 프레임에서 다시 기회를 준다.
+        t.lookup_q, t.note_state = "", "cancelled"
+    elif (time.perf_counter() - t.tick_started) >= _LOOKUP_TICK_BUDGET_SEC:
+        t.lookup_q, t.note_state = "", "budget"                   # 관찰이 길어져 틱 예산 초과
+    else:
+        t.timeline.mark_lookup_tried()
+        raw_q, t.lookup_q = t.lookup_q, search_query(t.lookup_q, t.verified.activity)   # 로그엔 실제 검색어
+        cached = support._lookup_cached(t.lookup_q)        # 네트워크를 탔는지 로그로 구분하려고 미리 본다
+        try:
+            # 타임아웃으로 빠져나가도 to_thread 워커는 계속 돈다 — 요약 LLM이 model_lock을 잠깐
+            # 더 잡을 수 있고, 늦게 끝난 결과는 lookup_cache에 남아 다음 구간이 캐시로 주워 간다.
+            note = await asyncio.wait_for(
+                asyncio.to_thread(run_lookup, raw_q, activity=t.verified.activity, cancel=t.cancel_ev),
+                timeout=_LOOKUP_TIMEOUT_SEC)
+        except asyncio.TimeoutError:
+            logger.warning(f"⚠️ Observe lookup 타임아웃 ({_LOOKUP_TIMEOUT_SEC:.0f}초) — {t.lookup_q}")
+            note = ""
+        except Exception as e:
+            logger.warning(f"⚠️ Observe lookup 실패 ({e}) — {t.lookup_q}")
+            note = ""
+        if note:
+            t.timeline.attach_note(note)
+        # 캐시된 빈 메모("결과 없음")는 알아낸 게 없으므로 no — cached는 값이 있을 때만 참으로 본다.
+        t.note_state = "cached" if cached else ("yes" if note else "no")
+
+
+async def _stage_judge(t: _Tick, websocket: WebSocket) -> bool:
+    """[발화 가능 판단] 사용자 chat 양보 → continued 구간 판정 → unknown → silent 단계.
+    False면 이미 응답을 보냈다(발화 호출로 넘어가지 않는다)."""
+    if t.cancel_ev.is_set():
+        # 관찰은 사실이라 반영했지만, 사용자가 이미 말을 건 상황이라 발화는 불필요(§6-5)
+        logger.info(f"👀 Observe[{t.client_id}]: 사용자 chat에 양보 — 발화 생략")
+        await _reply_superseded(t, websocket)
+        return False
+    # 이어지는 구간도 적극적 단계에서는 화면이 크게 달라졌으면 발화 후보다(스펙 2026-09-12 §3-1).
+    # 클라에 보내는 reason은 종전대로 "continued" — 사유는 서버 로그에만 남긴다.
+    t.continued_speak = False
+    if not t.is_new:
+        why = _continued_block_reason(t.level, t.verified, t.decision.distance, t.last_ask, t.timeline.current())
+        if why:
+            _log_tick(t, f"continued:{why}", llm_ms=t.llm_ms)
+            await _reply_noop(t, websocket, "continued")
+            return False
+        t.continued_speak = True
+    if t.verified.activity == UNKNOWN:
+        # 판독 불가(전부 unknown)는 기록만 하고 말을 걸지 않는다 — 화면에 없는 것을 말하지 않는다(Task 3 리뷰 반영)
+        _log_tick(t, "unknown", llm_ms=t.llm_ms)
+        await _reply_noop(t, websocket, "unknown")
+        return False
+    if t.level == "silent":
+        # 말 안 함 단계(스펙 2026-09-08 quiet-observe §3-4): 기록만 하고 캐릭터에게 묻지 않는다
+        _log_tick(t, "silent", llm_ms=t.llm_ms, speak="silent")
+        await _reply_noop(t, websocket, "silent")
+        return False
+    return True
+
+
+async def _stage_speak_prepare(t: _Tick) -> None:
+    """[발화 호출 준비] 페르소나·LoRA 유지, 텍스트 전용(§6-2·§6-3) — 프롬프트 조립·장기 기억 조회.
+    말할지 말지는 캐릭터가 정한다 — 적극성 단계와 [마지막 발화]가 그 판단 재료다(스펙 speak-level §3-3)."""
+    # 관찰 호출이 수 초 걸리므로 발화 직전에 경과를 다시 잰다 — 프롬프트·이후 로그가 실제 경과를 본다(최종 리뷰 반영)
+    if t.last_spoken["at"] is not None:
+        t.since_last = max(0.0, time.monotonic() - t.last_spoken["at"])
+    prev_line, cur_line = t.timeline.speak_lines()
+    # 경과/내용 두 줄로 나눈다 — 한 줄이면 발화 내용 속의 '분'이 보통 모드의 '경과' 앵커에 걸린다.
+    # 내용의 개행·연속 공백은 _frame_meta와 같은 이유로 한 칸으로 접는다(프롬프트 블록 위조 방지).
+    last_line = ("없음" if t.last_spoken["at"] is None
+                 else f"경과: {support._since_text(t.since_last)}\n"
+                      f"내용: {re.sub(r'\s+', ' ', t.last_spoken['text'])}")
+    # 이어지는 구간은 [직전 활동]·[지금 활동] 두 줄이 직전 틱과 똑같아 새 정보가 없다 — 방금 화면에서 읽힌
+    # evidence를 근거로 준다(스펙 2026-09-12 §3-3). 공백 접기·길이 제한은 normalize_observation이 이미 했고,
+    # speak_seg가 None이 아님은 _continued_block_reason의 noevidence 조건이 보장한다.
+    screen_block = ""
+    if t.continued_speak:
+        speak_seg = t.timeline.current()
+        screen_block = f"[지금 화면]\n{speak_seg.evidence}\n\n"
+    t.speak_input = (
+        f"[직전 활동]\n{prev_line}\n\n"
+        f"[지금 활동]\n{cur_line}\n\n"
+        f"{screen_block}"
+        f"[마지막 발화]\n{last_line}\n\n"
+        f"[현재 시간]\n{t.now_str}"
+    )
+    t.history = [{"role": "assistant", "content": u} for u in t.state["recent_utterances"]]
+    # 장기 기억(메모+사실) — 채팅에서 이미 답한 것을 되묻지 않게(스펙 2026-09-11 observe-memory §3-3).
+    # 게이트를 통과한 발화 직전에만 조회한다(시간당 최대 8회).
+    t.memory_block = await asyncio.to_thread(support._fetch_speak_memory_block)
+
+
+async def _stage_speak_stream(t: _Tick, websocket: WebSocket) -> bool:
+    """[발화 스트리밍] 평문 조각 → 문장 방출 → chat_end. 결과 프레임(observe_result)은 방출 0건일
+    때만(§3-6). False면 이미 응답을 보냈다(공통 기록으로 넘어가지 않는다)."""
+    gen = stream_plain_response(
+        _build_observe_speak_messages(t.speak_input, t.history, level=t.level,
+                                      memory_block=t.memory_block, continued=t.continued_speak),
+        id_slot=SLOT_OBSERVE, max_response_tokens=server_config.LLM.OBSERVE_SPEAK_MAX_TOKENS,
+        cancel=t.cancel_ev, grammar=SPEAK_GRAMMAR)
+    outcome = await stream_plain_turn(
+        websocket, t.conn_key, bg_sessions, (t.bg_turn, t.cancel_ev), gen, source="observe",
+        holdback_sentinel=SPEAK_PASS, first_deadline=_SPEAK_TIMEOUT_SEC,
+        wall_deadline=_SPEAK_WALL_SEC, postprocess=support._scrub_pass)
+    t.bg_turn = None                # stream_plain_turn이 sessions.end를 이미 했다 — finally 중복 방지
+    t.speak_ms = outcome.first_ms
+    if not outcome.emitted:
+        if outcome.cancelled:
+            logger.info(f"👀 Observe[{t.client_id}]: 사용자 chat에 양보 — 발화 방출 전 중단")
+            _log_tick(t, "superseded", llm_ms=t.llm_ms, speak="asked")
+            _log_speak_stats(t.client_id, t.stats)
+            await _reply_superseded(t, websocket)
+            return False
+        if outcome.timed_out or outcome.error is not None:
+            why = ("타임아웃" if outcome.timed_out
+                   else f"오류 {type(outcome.error).__name__}: {outcome.error}")
+            logger.warning(f"⚠️ Observe: 발화 스트림 {why} — 발화 생략, 마지막 발화 미갱신.")
+            _log_tick(t, "error:speak", llm_ms=t.llm_ms, speak="asked")
+            _log_speak_stats(t.client_id, t.stats)
+            await _reply_noop(t, websocket, "error:speak")
+            return False
+        # declined(<pass>) 또는 정리 뒤 빈 전문
+        t.stats["declined"] += 1
+        _log_tick(t, "declined", llm_ms=t.llm_ms, speak_ms=outcome.total_ms, speak="declined")
+        _log_speak_stats(t.client_id, t.stats)
+        await _reply_noop(t, websocket, "declined")
+        return False
+    t.utterance = outcome.full_text
+    t.emotion_res = outcome.final_emo
+    # 취소·타임아웃·중도 오류 모두 "끝까지 전달되지 않음" — 클라가 chat_end.error를 받는 것과 대칭으로
+    # 로그에도 중단 표식을 붙인다.
+    t.cut = outcome.cancelled or outcome.timed_out or outcome.error is not None
+    t.stream_ms = outcome.total_ms  # 전체 소요 — speak_ms(첫 세그먼트까지)와 따로 찍는다(§3-6)
+    t.frame_sent = True             # chat_end가 클라 잠금을 푼다
+    t.speak_tag = f"spoken({len(outcome.emitted)}{',cut' if t.cut else ''})"
+    return True
+
+
+async def _stage_speak_single(t: _Tick, websocket: WebSocket, speak_started: float) -> bool:
+    """[발화 단발] 기존 경로 — 전문 생성 뒤 센티널 검사(TTS·전송·공통 기록은 이어지는 단계).
+    False면 이미 응답을 보냈다."""
+    def run_speak():
+        return generate_llm_response(
+            user_input=t.speak_input, recent_conversation=t.history,
+            inputType=InputTypeValue.OBSERVE_SPEAK, emotion="", image_paths=None, cancel=t.cancel_ev,
+            speak_level=t.level, memory_block=t.memory_block, continued=t.continued_speak)
+
+    try:
+        speak_raw = await asyncio.wait_for(asyncio.to_thread(run_speak), timeout=_SPEAK_TIMEOUT_SEC)
+    except asyncio.TimeoutError:
+        logger.warning(f"⚠️ Observe: 발화 LLM 타임아웃 ({_SPEAK_TIMEOUT_SEC:.0f}초). 발화 생략, 마지막 발화 미갱신.")
+        _log_tick(t, "error:speak", llm_ms=t.llm_ms, speak_ms=t.speak_ms, speak="asked")
+        _log_speak_stats(t.client_id, t.stats)
+        await _reply_noop(t, websocket, "error:speak")
+        return False
+    except LLMCancelled:
+        logger.info(f"👀 Observe[{t.client_id}]: 사용자 chat에 양보 — 발화 LLM 중단")
+        _log_speak_stats(t.client_id, t.stats)
+        await _reply_superseded(t, websocket)
+        return False
+    except Exception as e:
+        # 발화 호출이 죽어도 틱은 error:speak로 끝나고 타임라인·마지막 발화는 유지된다.
+        logger.warning(f"⚠️ Observe: 발화 LLM 실패 ({type(e).__name__}: {e}). 발화 생략, 마지막 발화 미갱신.")
+        _log_tick(t, "error:speak", llm_ms=t.llm_ms, speak_ms=t.speak_ms, speak="asked")
+        _log_speak_stats(t.client_id, t.stats)
+        await _reply_noop(t, websocket, "error:speak")
+        return False
+    t.speak_ms = (time.perf_counter() - speak_started) * 1000.0
+    if t.cancel_ev.is_set():
+        logger.info(f"👀 Observe[{t.client_id}]: 사용자 chat에 양보 — 발화 결과 폐기")
+        _log_speak_stats(t.client_id, t.stats)
+        await _reply_superseded(t, websocket)
+        return False
+
+    # 발화 결과는 평문 또는 `<pass>` 센티널(grammar 강제, 스펙 2026-09-10 §3-6) — JSON 파싱 없음.
+    if is_speak_pass(speak_raw):
+        t.stats["declined"] += 1
+        _log_tick(t, "declined", llm_ms=t.llm_ms, speak_ms=t.speak_ms, speak="declined")
+        _log_speak_stats(t.client_id, t.stats)
+        await _reply_noop(t, websocket, "declined")
+        return False
+    t.utterance = str(speak_raw).strip()
+    t.cut = False
+    t.stream_ms = None              # 단발 경로엔 스트림 전체 소요가 없다(로그 '-')
+    t.speak_tag = "spoken"
+    return True
+
+
+async def _stage_speak_tts(t: _Tick, websocket: WebSocket) -> bool:
+    """[뒤처리] 감정 → TTS → 취소 재확인 → 전송. 마지막 발화 갱신·최근 발화·BackgroundEvent는
+    공통 기록 단계(_stage_record)가 한다. 마지막 발화 갱신을 TTS 뒤로 미루는 이유: TTS가 도는
+    동안 사용자가 말을 걸면 이 발화는 버려지므로 마지막 발화·최근 발화·BackgroundEvent 어느 것도
+    남기면 안 된다. False면 이미 응답을 보냈다."""
+    def synth_tts(text, emo):
+        tts_text = re.sub(r'[^\u0000-\uFFFF]', '', text)
+        return text_to_speech(tts_text, emo)
+
+    t.emotion_res = "Neutral"
+    audio_filename = None
+    audio_url = None
+    # 감정 분석은 TTS 밖에서 — TTS만 실패해도 표정은 살아 있어야 한다
+    try:
+        t.emotion_res = await asyncio.to_thread(analyze_emotion, t.utterance)
+    except Exception as e:
+        logger.warning(f"⚠️ Observe 감정 분석 실패(Neutral로 진행): {e}")
+    if server_config.TTS.TTS_MODE != 0:
+        try:
+            wav_bytes = await asyncio.to_thread(synth_tts, t.utterance, t.emotion_res)
+            if wav_bytes is not None:
+                audio_filename, audio_url = store_wav(wav_bytes, websocket.url.hostname)
+        except Exception as e:
+            logger.warning(f"⚠️ Observe TTS Error: {e}")
+
+    if t.cancel_ev.is_set():
+        # TTS가 도는 사이에 사용자가 말을 걸었다 — 마지막 발화·최근 발화·BackgroundEvent 어디에도 남기지 않는다
+        logger.info(f"👀 Observe[{t.client_id}]: 사용자 chat에 양보 — 발화 결과 폐기(TTS 뒤)")
+        _log_speak_stats(t.client_id, t.stats)
+        await _reply_superseded(t, websocket)
+        return False
+
+    try:
+        await websocket.send_json({
+            "op": "observe_result",
+            "should_speak": True,
+            "llm_response": t.utterance,
+            "reason": "spoken",
+            "emotion": t.emotion_res,
+            "audio_filename": audio_filename,
+            "audio_url": audio_url,
+        })
+    except RuntimeError as e:
+        if "once a close message has been sent" in str(e):
+            logger.warning("⚠️ Observe: 클라이언트가 결과 수신 전에 연결을 끊었습니다.")
+        else:
+            raise
+    t.frame_sent = True
+    return True
+
+
+async def _stage_record(t: _Tick, websocket: WebSocket) -> None:
+    """[공통 기록] 방출·전송된 발화만 남긴다(결정 A) — 마지막 발화·통계·최근 발화·BackgroundEvent.
+    스트리밍에서 중간에 끊긴 발화는 방출분까지만 남기고 로그에 중단 표식을 붙인다."""
+    t.last_spoken["at"] = time.monotonic()
+    t.last_spoken["text"] = t.utterance
+    t.stats["spoken"] += 1
+    _log_tick(t, "spoken", llm_ms=t.llm_ms, speak_ms=t.speak_ms, stream_ms=t.stream_ms, speak=t.speak_tag)
+    _log_speak_stats(t.client_id, t.stats)
+    t.state["recent_utterances"].append(t.utterance)
+    logged_text = f"{t.utterance}\n{CANCELLED_LOG_MARKER}" if t.cut else t.utterance
+    await record_log(memory.BACKGROUND_EVENT_USER, logged_text, t.emotion_res, ws=websocket)
+
+
 async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_key: str = ""):
     # 이 틱이 시작된 시각 — lookup은 여기서부터 _LOOKUP_TICK_BUDGET_SEC 안에서만 시도한다(§3-4).
     tick_started = time.perf_counter()
@@ -236,366 +659,47 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
         return
 
     state["is_processing"] = True
-    bg_turn = None
-    cancel_ev = threading.Event()
-    # 이 틱이 결과 프레임을 이미 보냈는가 — 클라는 observe_result 한 건으로만 관찰 잠금을 풀기 때문에
-    # 예상 밖 예외로 빠져나가도 프레임 하나는 반드시 나가야 한다(catch-all에서 error:internal).
-    frame_sent = False
-
-    async def reply_noop(reason: str) -> None:
-        nonlocal frame_sent
-        await _send_gated(websocket, reason)
-        frame_sent = True
-
-    async def reply_superseded() -> None:
-        nonlocal frame_sent
-        await send_bg_superseded(websocket, "observe_result")
-        frame_sent = True
+    t = _Tick(
+        tick_started=tick_started, client_id=client_id, image_id=current_image_id,
+        image_path=current_image_path, conn_key=conn_key, state=state,
+        gate=gate, timeline=timeline, last_spoken=last_spoken, last_ask=last_ask, stats=stats,
+        level=level, lookup_enabled=lookup_enabled, cancel_ev=threading.Event(),
+    )
 
     try:
-        # [프레임 게이트] 프로세스 변경 → 동적 창 쿨다운 → dHash. PIL 디코드가 루프를 막지 않게 스레드에서.
-        cfg = GateConfig.from_llm(server_config.LLM)
-        meta = _frame_meta(data)
-        try:
-            decision = await asyncio.to_thread(
-                gate.decide, cfg, meta, lambda: compute_dhash(current_image_path))
-        except Exception as e:
-            logger.warning(f"⚠️ Observe: 게이트 판정 실패 ({e})")
-            await reply_noop("error:gate")
+        # [단계 1~4] 프레임 게이트 → 관찰 LLM·타임라인 → lookup → 발화 가능 판단.
+        if not await _stage_gate(t, websocket, data):
+            return
+        if not await _stage_observe(t, websocket):
+            return
+        await _stage_lookup(t)
+        if not await _stage_judge(t, websocket):
             return
 
-        since_last = None if last_spoken["at"] is None else max(0.0, time.monotonic() - last_spoken["at"])
-        # lookup 단계가 채우는 값 — 그 뒤 어느 갈래에서 log()가 불려도 같은 검색어·메모 결과가 찍히게
-        # 클로저가 이 지역 변수를 그대로 읽는다(값이 아니라 변수를 캡처한다).
-        lookup_q = ""
-        note_state = None
-
-        def log(reason=None, **kw):
-            """틱 로그 — 앞 다섯 인자(클라·판정·메타·적극성 단계·마지막 발화 경과)는 이 틱 내내 같다."""
-            _log_gate(client_id, decision, meta, level, since_last,
-                      lookup_q=lookup_q, note=note_state, reason=reason, **kw)
-
-        if not decision.passed:
-            log()
-            await reply_noop(f"gated:{decision.rule}")
-            return
-
-        # [API 모드 비용 가드] 시간당 호출 상한·하루 토큰 예산(스펙 3차 §3-2) — 막힌 틱은 조용히 버린다
-        # (프레임 게이트를 통과한 틱만 여기 온다. 로컬 모드는 allow()가 항상 True).
-        ok, guard_reason = API_GUARD.allow()
-        if not ok:
-            log(reason=f"gated:api_guard:{guard_reason}")
-            await reply_noop(f"gated:api_guard:{guard_reason}")
-            return
-        API_GUARD.note_call()
-
-        # 사용자 chat이 도착하면 리더가 bg_sessions.cancel로 이 턴을 끊는다(스펙 2026-09-02 §4-3).
-        if conn_key:
-            bg_turn, cancel_ev = bg_sessions.begin(conn_key)
-
-        # [관찰 호출] 페르소나·히스토리 없음, LoRA 0(스펙 2026-09-08 §4)
-        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        window_block = ""
-        if meta.present:
-            window_block = f"[활성 창]\n{meta.process or '?'} — {meta.title or '(제목 없음)'}\n\n"
-        observe_input = (
-            f"{window_block}"
-            f"[현재 시간]\n{now_str}\n\n"
-            f"[직전 구간]\n{timeline.previous_line()}"
-        )
-
-        def run_observe():
-            return generate_llm_response(
-                user_input=observe_input, recent_conversation=[], inputType=InputTypeValue.OBSERVE,
-                emotion="", image_paths=[current_image_path], cancel=cancel_ev)
-
-        llm_started = time.perf_counter()
-        try:
-            raw = await asyncio.wait_for(asyncio.to_thread(run_observe), timeout=_LLM_TIMEOUT_SEC)
-        except asyncio.TimeoutError:
-            logger.warning(f"⚠️ Observe: 관찰 LLM 타임아웃 ({_LLM_TIMEOUT_SEC:.0f}초). 틱 무시, 상태 변경 없음.")
-            await reply_noop("error:timeout")
-            return
-        except LLMCancelled:
-            logger.info(f"👀 Observe[{client_id}]: 사용자 chat에 양보 — 관찰 LLM 중단")
-            await reply_superseded()
-            return
-        llm_ms = (time.perf_counter() - llm_started) * 1000.0
-
-        res = _parse_json_object(raw)
-        if res is None:
-            logger.warning(f"⚠️ Observe: JSON 파싱 실패. 틱 무시. Raw: {str(raw)[:80]}")
-            await reply_noop("error:json")
-            return
-
-        # [검증·타임라인] 관찰 호출이 성공했으므로 프레임 게이트와 타임라인을 확정한다(§5-2·§6-5).
-        raw_obs = normalize_observation(res)
-        verified = verify_observation(raw_obs, meta)
-        gate.commit(cfg, meta, decision.current_hash, rule=decision.rule)
-        is_new = timeline.apply(verified, meta)
-        _log_segment(client_id, is_new, raw_obs, verified, llm_ms)
-
-        # [lookup] 낯선 대상 한 번 검색(스펙 observe-lookup §3-4): 구간당 1회(lookup_tried),
-        # 틱 예산 안에서만, 패킷이 허용할 때만. 새 구간이 아니어도 그 구간에서 아직 안 해 봤으면 한다 —
-        # 첫 프레임에서 못 읽은 이름을 두 번째 프레임에서 읽는 경우가 있다.
-        # 건너뛴 갈래는 lookup=- 로만 찍히면 왜 안 했는지 알 수 없으므로 사유를 note 자리에 남긴다(§3-5).
-        lookup_q = accept_query(verified.lookup)
-        cur_seg = timeline.current()
-        if not lookup_q:
-            note_state = "filtered" if verified.lookup else None   # 아예 안 낸 경우는 '-'
-        elif not lookup_enabled:
-            lookup_q, note_state = "", "off"                      # 클라 토글 OFF
-        elif verified.confidence == LOW:
-            # 서버가 subject를 못 믿어 unknown으로 지운 판독이다 — 같은 눈으로 읽은 검색어도 오독일 가능성이
-            # 높으니 외부로 내보내지 않는다. 시도로 치지 않아(lookup_tried 그대로) 다음 선명한 프레임이
-            # 구간의 한 번뿐인 검색 기회를 쓸 수 있다(최종 리뷰 I-3, 사용자 결정 2026-09-09).
-            lookup_q, note_state = "", "lowconf"
-        elif cur_seg is None or cur_seg.lookup_tried:
-            lookup_q, note_state = "", "tried"                    # 이 구간에서 이미 시도
-        elif cancel_ev.is_set():
-            # 이미 사용자 chat이 도착한 틱이다 — 어차피 발화를 생략하므로 검색을 시작하지 않는다.
-            # 시도로도 치지 않는다(lookup_tried 그대로) — 다음 프레임에서 다시 기회를 준다.
-            lookup_q, note_state = "", "cancelled"
-        elif (time.perf_counter() - tick_started) >= _LOOKUP_TICK_BUDGET_SEC:
-            lookup_q, note_state = "", "budget"                   # 관찰이 길어져 틱 예산 초과
-        else:
-            timeline.mark_lookup_tried()
-            raw_q, lookup_q = lookup_q, search_query(lookup_q, verified.activity)   # 로그엔 실제 검색어
-            cached = support._lookup_cached(lookup_q)        # 네트워크를 탔는지 로그로 구분하려고 미리 본다
-            try:
-                # 타임아웃으로 빠져나가도 to_thread 워커는 계속 돈다 — 요약 LLM이 model_lock을 잠깐
-                # 더 잡을 수 있고, 늦게 끝난 결과는 lookup_cache에 남아 다음 구간이 캐시로 주워 간다.
-                note = await asyncio.wait_for(
-                    asyncio.to_thread(run_lookup, raw_q, activity=verified.activity, cancel=cancel_ev),
-                    timeout=_LOOKUP_TIMEOUT_SEC)
-            except asyncio.TimeoutError:
-                logger.warning(f"⚠️ Observe lookup 타임아웃 ({_LOOKUP_TIMEOUT_SEC:.0f}초) — {lookup_q}")
-                note = ""
-            except Exception as e:
-                logger.warning(f"⚠️ Observe lookup 실패 ({e}) — {lookup_q}")
-                note = ""
-            if note:
-                timeline.attach_note(note)
-            # 캐시된 빈 메모("결과 없음")는 알아낸 게 없으므로 no — cached는 값이 있을 때만 참으로 본다.
-            note_state = "cached" if cached else ("yes" if note else "no")
-
-        if cancel_ev.is_set():
-            # 관찰은 사실이라 반영했지만, 사용자가 이미 말을 건 상황이라 발화는 불필요(§6-5)
-            logger.info(f"👀 Observe[{client_id}]: 사용자 chat에 양보 — 발화 생략")
-            await reply_superseded()
-            return
-        # 이어지는 구간도 적극적 단계에서는 화면이 크게 달라졌으면 발화 후보다(스펙 2026-09-12 §3-1).
-        # 클라에 보내는 reason은 종전대로 "continued" — 사유는 서버 로그에만 남긴다.
-        continued_speak = False
-        if not is_new:
-            why = _continued_block_reason(level, verified, decision.distance, last_ask, timeline.current())
-            if why:
-                log(f"continued:{why}", llm_ms=llm_ms)
-                await reply_noop("continued")
-                return
-            continued_speak = True
-        if verified.activity == UNKNOWN:
-            # 판독 불가(전부 unknown)는 기록만 하고 말을 걸지 않는다 — 화면에 없는 것을 말하지 않는다(Task 3 리뷰 반영)
-            log("unknown", llm_ms=llm_ms)
-            await reply_noop("unknown")
-            return
-        if level == "silent":
-            # 말 안 함 단계(스펙 2026-09-08 quiet-observe §3-4): 기록만 하고 캐릭터에게 묻지 않는다
-            log("silent", llm_ms=llm_ms, speak="silent")
-            await reply_noop("silent")
-            return
-
-        # [발화 호출] 페르소나·LoRA 유지, 텍스트 전용(§6-2·§6-3). 말할지 말지는 캐릭터가 정한다 —
-        # 적극성 단계와 [마지막 발화]가 그 판단 재료다(스펙 speak-level §3-3).
-        # 관찰 호출이 수 초 걸리므로 발화 직전에 경과를 다시 잰다 — 프롬프트·이후 로그가 실제 경과를 본다(최종 리뷰 반영)
-        if last_spoken["at"] is not None:
-            since_last = max(0.0, time.monotonic() - last_spoken["at"])
-        prev_line, cur_line = timeline.speak_lines()
-        # 경과/내용 두 줄로 나눈다 — 한 줄이면 발화 내용 속의 '분'이 보통 모드의 '경과' 앵커에 걸린다.
-        # 내용의 개행·연속 공백은 _frame_meta와 같은 이유로 한 칸으로 접는다(프롬프트 블록 위조 방지).
-        last_line = ("없음" if last_spoken["at"] is None
-                     else f"경과: {support._since_text(since_last)}\n"
-                          f"내용: {re.sub(r'\s+', ' ', last_spoken['text'])}")
-        # 이어지는 구간은 [직전 활동]·[지금 활동] 두 줄이 직전 틱과 똑같아 새 정보가 없다 — 방금 화면에서 읽힌
-        # evidence를 근거로 준다(스펙 2026-09-12 §3-3). 공백 접기·길이 제한은 normalize_observation이 이미 했고,
-        # speak_seg가 None이 아님은 _continued_block_reason의 noevidence 조건이 보장한다.
-        screen_block = ""
-        if continued_speak:
-            speak_seg = timeline.current()
-            screen_block = f"[지금 화면]\n{speak_seg.evidence}\n\n"
-        speak_input = (
-            f"[직전 활동]\n{prev_line}\n\n"
-            f"[지금 활동]\n{cur_line}\n\n"
-            f"{screen_block}"
-            f"[마지막 발화]\n{last_line}\n\n"
-            f"[현재 시간]\n{now_str}"
-        )
-        history = [{"role": "assistant", "content": u} for u in state["recent_utterances"]]
-        # 장기 기억(메모+사실) — 채팅에서 이미 답한 것을 되묻지 않게(스펙 2026-09-11 observe-memory §3-3).
-        # 게이트를 통과한 발화 직전에만 조회한다(시간당 최대 8회).
-        memory_block = await asyncio.to_thread(support._fetch_speak_memory_block)
-
-        def run_speak():
-            return generate_llm_response(
-                user_input=speak_input, recent_conversation=history,
-                inputType=InputTypeValue.OBSERVE_SPEAK, emotion="", image_paths=None, cancel=cancel_ev,
-                speak_level=level, memory_block=memory_block, continued=continued_speak)
-
+        # [단계 5~7] 발화 호출 준비 → 발화 LLM(스트리밍/단발 분기) → 공통 기록.
+        await _stage_speak_prepare(t)
         stats["asked"] += 1
         last_ask["at"] = time.monotonic()   # 참아도·실패해도 갱신 — 즉시 재시도를 막는다(스펙 2026-09-12 §5)
         speak_started = time.perf_counter()
-        speak_ms = None                   # 첫 세그먼트(스트리밍) 또는 발화 호출 종료(단발)까지
         streaming = bool(getattr(server_config.LLM, "STREAM_CHAT", False))
-
         if streaming:
-            # [발화 스트리밍] 평문 조각 → 문장 방출 → chat_end. 결과 프레임(observe_result)은 방출 0건일 때만(§3-6).
-            gen = stream_plain_response(
-                _build_observe_speak_messages(speak_input, history, level=level,
-                                              memory_block=memory_block, continued=continued_speak),
-                id_slot=SLOT_OBSERVE, max_response_tokens=server_config.LLM.OBSERVE_SPEAK_MAX_TOKENS,
-                cancel=cancel_ev, grammar=SPEAK_GRAMMAR)
-            outcome = await stream_plain_turn(
-                websocket, conn_key, bg_sessions, (bg_turn, cancel_ev), gen, source="observe",
-                holdback_sentinel=SPEAK_PASS, first_deadline=_SPEAK_TIMEOUT_SEC,
-                wall_deadline=_SPEAK_WALL_SEC, postprocess=support._scrub_pass)
-            bg_turn = None                # stream_plain_turn이 sessions.end를 이미 했다 — finally 중복 방지
-            speak_ms = outcome.first_ms
-            if not outcome.emitted:
-                if outcome.cancelled:
-                    logger.info(f"👀 Observe[{client_id}]: 사용자 chat에 양보 — 발화 방출 전 중단")
-                    log("superseded", llm_ms=llm_ms, speak="asked")
-                    _log_speak_stats(client_id, stats)
-                    await reply_superseded()
-                    return
-                if outcome.timed_out or outcome.error is not None:
-                    why = ("타임아웃" if outcome.timed_out
-                           else f"오류 {type(outcome.error).__name__}: {outcome.error}")
-                    logger.warning(f"⚠️ Observe: 발화 스트림 {why} — 발화 생략, 마지막 발화 미갱신.")
-                    log("error:speak", llm_ms=llm_ms, speak="asked")
-                    _log_speak_stats(client_id, stats)
-                    await reply_noop("error:speak")
-                    return
-                # declined(<pass>) 또는 정리 뒤 빈 전문
-                stats["declined"] += 1
-                log("declined", llm_ms=llm_ms, speak_ms=outcome.total_ms, speak="declined")
-                _log_speak_stats(client_id, stats)
-                await reply_noop("declined")
+            if not await _stage_speak_stream(t, websocket):
                 return
-            utterance = outcome.full_text
-            emotion_res = outcome.final_emo
-            # 취소·타임아웃·중도 오류 모두 "끝까지 전달되지 않음" — 클라가 chat_end.error를 받는 것과 대칭으로
-            # 로그에도 중단 표식을 붙인다.
-            cut = outcome.cancelled or outcome.timed_out or outcome.error is not None
-            stream_ms = outcome.total_ms  # 전체 소요 — speak_ms(첫 세그먼트까지)와 따로 찍는다(§3-6)
-            frame_sent = True             # chat_end가 클라 잠금을 푼다
-            speak_tag = f"spoken({len(outcome.emitted)}{',cut' if cut else ''})"
         else:
-            # [발화 단발] 기존 경로 — 전문 생성 뒤 센티널 검사·감정·TTS·observe_result 한 프레임
-            try:
-                speak_raw = await asyncio.wait_for(asyncio.to_thread(run_speak), timeout=_SPEAK_TIMEOUT_SEC)
-            except asyncio.TimeoutError:
-                logger.warning(f"⚠️ Observe: 발화 LLM 타임아웃 ({_SPEAK_TIMEOUT_SEC:.0f}초). 발화 생략, 마지막 발화 미갱신.")
-                log("error:speak", llm_ms=llm_ms, speak_ms=speak_ms, speak="asked")
-                _log_speak_stats(client_id, stats)
-                await reply_noop("error:speak")
+            if not await _stage_speak_single(t, websocket, speak_started):
                 return
-            except LLMCancelled:
-                logger.info(f"👀 Observe[{client_id}]: 사용자 chat에 양보 — 발화 LLM 중단")
-                _log_speak_stats(client_id, stats)
-                await reply_superseded()
+            if not await _stage_speak_tts(t, websocket):
                 return
-            except Exception as e:
-                # 발화 호출이 죽어도 틱은 error:speak로 끝나고 타임라인·마지막 발화는 유지된다.
-                logger.warning(f"⚠️ Observe: 발화 LLM 실패 ({type(e).__name__}: {e}). 발화 생략, 마지막 발화 미갱신.")
-                log("error:speak", llm_ms=llm_ms, speak_ms=speak_ms, speak="asked")
-                _log_speak_stats(client_id, stats)
-                await reply_noop("error:speak")
-                return
-            speak_ms = (time.perf_counter() - speak_started) * 1000.0
-            if cancel_ev.is_set():
-                logger.info(f"👀 Observe[{client_id}]: 사용자 chat에 양보 — 발화 결과 폐기")
-                _log_speak_stats(client_id, stats)
-                await reply_superseded()
-                return
-
-            # 발화 결과는 평문 또는 `<pass>` 센티널(grammar 강제, 스펙 2026-09-10 §3-6) — JSON 파싱 없음.
-            if is_speak_pass(speak_raw):
-                stats["declined"] += 1
-                log("declined", llm_ms=llm_ms, speak_ms=speak_ms, speak="declined")
-                _log_speak_stats(client_id, stats)
-                await reply_noop("declined")
-                return
-            utterance = str(speak_raw).strip()
-            cut = False
-            stream_ms = None              # 단발 경로엔 스트림 전체 소요가 없다(로그 '-')
-            speak_tag = "spoken"
-
-            # [뒤처리] 감정 → TTS → 취소 재확인 → 전송. 마지막 발화 갱신·최근 발화·BackgroundEvent는 아래 공통 블록.
-            # 마지막 발화 갱신을 TTS 뒤로 미루는 이유: TTS가 도는 동안 사용자가 말을 걸면 이 발화는 버려지므로
-            # 마지막 발화·최근 발화·BackgroundEvent 어느 것도 남기면 안 된다.
-            def synth_tts(text, emo):
-                tts_text = re.sub(r'[^\u0000-\uFFFF]', '', text)
-                return text_to_speech(tts_text, emo)
-
-            emotion_res = "Neutral"
-            audio_filename = None
-            audio_url = None
-            # 감정 분석은 TTS 밖에서 — TTS만 실패해도 표정은 살아 있어야 한다
-            try:
-                emotion_res = await asyncio.to_thread(analyze_emotion, utterance)
-            except Exception as e:
-                logger.warning(f"⚠️ Observe 감정 분석 실패(Neutral로 진행): {e}")
-            if server_config.TTS.TTS_MODE != 0:
-                try:
-                    wav_bytes = await asyncio.to_thread(synth_tts, utterance, emotion_res)
-                    if wav_bytes is not None:
-                        audio_filename, audio_url = store_wav(wav_bytes, websocket.url.hostname)
-                except Exception as e:
-                    logger.warning(f"⚠️ Observe TTS Error: {e}")
-
-            if cancel_ev.is_set():
-                # TTS가 도는 사이에 사용자가 말을 걸었다 — 마지막 발화·최근 발화·BackgroundEvent 어디에도 남기지 않는다
-                logger.info(f"👀 Observe[{client_id}]: 사용자 chat에 양보 — 발화 결과 폐기(TTS 뒤)")
-                _log_speak_stats(client_id, stats)
-                await reply_superseded()
-                return
-
-            try:
-                await websocket.send_json({
-                    "op": "observe_result",
-                    "should_speak": True,
-                    "llm_response": utterance,
-                    "reason": "spoken",
-                    "emotion": emotion_res,
-                    "audio_filename": audio_filename,
-                    "audio_url": audio_url,
-                })
-            except RuntimeError as e:
-                if "once a close message has been sent" in str(e):
-                    logger.warning("⚠️ Observe: 클라이언트가 결과 수신 전에 연결을 끊었습니다.")
-                else:
-                    raise
-            frame_sent = True
-
-        # [공통 기록] 방출·전송된 발화만 남긴다(결정 A) — 마지막 발화·통계·최근 발화·BackgroundEvent.
-        # 스트리밍에서 중간에 끊긴 발화는 방출분까지만 남기고 로그에 중단 표식을 붙인다.
-        last_spoken["at"] = time.monotonic()
-        last_spoken["text"] = utterance
-        stats["spoken"] += 1
-        log("spoken", llm_ms=llm_ms, speak_ms=speak_ms, stream_ms=stream_ms, speak=speak_tag)
-        _log_speak_stats(client_id, stats)
-        state["recent_utterances"].append(utterance)
-        logged_text = f"{utterance}\n{CANCELLED_LOG_MARKER}" if cut else utterance
-        await record_log(memory.BACKGROUND_EVENT_USER, logged_text, emotion_res, ws=websocket)
+        await _stage_record(t, websocket)
 
     except Exception as e:
         logger.exception(f"⚠️ Observe Error: {e}")
-        if not frame_sent:
+        if not t.frame_sent:
             # 예상 밖 예외로도 클라의 관찰 잠금을 방치하지 않는다 — 프레임 하나는 반드시 나간다
             await _send_gated(websocket, "error:internal")
     finally:
-        if bg_turn is not None:
-            bg_sessions.end(conn_key, bg_turn)
+        if t.bg_turn is not None:
+            bg_sessions.end(conn_key, t.bg_turn)
         # 프레임 파일은 어떤 경로로든 이 틱이 끝나면 즉시 삭제한다 (과거 이미지 보관 없음)
         cleanup_temp_images([current_image_path])
         if client_id in client_states:
