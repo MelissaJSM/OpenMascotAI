@@ -28,6 +28,10 @@ namespace OpenMascotAI.GUI
         bool _hasSide;
         HorizontalSide _side;
 
+        /// <summary>퇴장 재생 중 — 이 동안 Show()가 들어오면 WindowAnimator에 되감기를 시켜야 한다
+        /// (안 그러면 퇴장이 완주해 방금 띄우라고 한 카드가 사라진다).</summary>
+        bool _hiding;
+
         /// <summary>카드 안 감정 이미지 — EmotialController가 씬 참조 대신 쓸 수 있게 노출.</summary>
         public Image EmotionImage { get { EnsureBuilt(); return _image; } }
 
@@ -42,6 +46,15 @@ namespace OpenMascotAI.GUI
 
         void Awake() => EnsureBuilt();
 
+        /// <summary>패널이 켜지는 모든 경로 공통 — Show()를 거치지 않고 ThinkPanel만 켜는 레거시 경로에서도
+        /// 카드가 비어 보이지 않게 한다(Hide 완료 뒤 Card는 꺼진 채로 남는다).
+        /// Show()의 "Card 먼저" 순서와 충돌하지 않는다 — 이미 켜져 있으면 no-op.</summary>
+        void OnEnable()
+        {
+            EnsureBuilt();
+            if (_card != null && !_card.gameObject.activeSelf) _card.gameObject.SetActive(true);
+        }
+
         /// <summary>
         /// 카드 계층을 만든다(멱등). ThinkPanel은 씬에서 비활성이라 컴포넌트를 붙여도 Awake가 돌지
         /// 않는다 — 설치기(UiRuntimeBootstrap)가 붙인 직후 직접 부른다.
@@ -51,9 +64,11 @@ namespace OpenMascotAI.GUI
         {
             if (_card != null) return;
             _panel = (RectTransform)transform;
+            // 엔진이 pivot(0,0) + 오버레이 캔버스를 전제로 position을 찍는다 — 씬 베이크에 기대지 않고 못 박는다.
+            _panel.anchorMin = _panel.anchorMax = _panel.pivot = Vector2.zero;
             _panel.sizeDelta = ThinkBalloonGeometry.CardSize;
 
-            _card = (RectTransform)_panel.Find("Card");
+            _card = _panel.Find("Card") as RectTransform;
             if (_card == null)
             {
                 var go = new GameObject("Card", typeof(RectTransform));
@@ -90,6 +105,10 @@ namespace OpenMascotAI.GUI
             _anim = _card.GetComponent<WindowAnimator>();
             if (_anim == null) _anim = _card.gameObject.AddComponent<WindowAnimator>();
 
+            // 클릭스루 계약(클래스 주석 ②) 1회 스윕 — 누가 나중에 Image를 하나 더 얹어도
+            // 카드가 바탕화면 클릭을 삼키지 않게. 입양해 온 이미지까지 포함한다.
+            foreach (var g in _card.GetComponentsInChildren<Graphic>(true)) g.raycastTarget = false;
+
             UpdateTail(force: true);
         }
 
@@ -97,16 +116,18 @@ namespace OpenMascotAI.GUI
         public void Show(string slot, Sprite sprite)
         {
             EnsureBuilt();
-            Apply(slot, sprite);
+            ApplyEmotion(slot, sprite);
             // Card를 먼저 켠다 — ThinkPanel이 꺼져 있는 동안엔 OnEnable이 안 돌고,
             // 이어서 ThinkPanel을 켤 때 비로소 한 번 돌아 등장이 정확히 1회 재생된다.
             if (!_card.gameObject.activeSelf) _card.gameObject.SetActive(true);
             if (!gameObject.activeSelf) gameObject.SetActive(true);
+            else if (_hiding && _anim != null) _anim.Show();   // 퇴장 중이었다면 되감는다
+            _hiding = false;
             UpdateTail(force: true);
         }
 
         /// <summary>이미지·테두리 색만 교체 — 등장 애니메이션 없음(감정 전환·설정에서 슬롯 이미지 변경).</summary>
-        public void Apply(string slot, Sprite sprite)
+        public void ApplyEmotion(string slot, Sprite sprite)
         {
             EnsureBuilt();
             var c = EmotionCardPalette.BorderFor(slot);
@@ -122,7 +143,13 @@ namespace OpenMascotAI.GUI
             if (!gameObject.activeSelf) return;
             EnsureBuilt();
             if (_anim == null) { gameObject.SetActive(false); return; }
-            _anim.Hide(() => { if (this != null) gameObject.SetActive(false); });
+            _hiding = true;
+            _anim.Hide(() =>
+            {
+                if (this == null) return;
+                _hiding = false;
+                gameObject.SetActive(false);
+            });
         }
 
         void LateUpdate() => UpdateTail(force: false);
@@ -193,6 +220,7 @@ namespace OpenMascotAI.GUI
             img.raycastTarget = false;   // 클릭스루 유지 — 위 클래스 주석 ② 참조
             t.localScale = Vector3.one;
             t.localRotation = Quaternion.identity;
+            t.SetAsLastSibling();        // 호출 순서 = z순서 — 재사용(부분 계층)에서도 결정적으로
             return img;
         }
 
