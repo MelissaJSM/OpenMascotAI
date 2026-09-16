@@ -5,6 +5,7 @@ using OpenMascotAI.Characters.Motion;
 using OpenMascotAI.Characters.Ui;
 using OpenMascotAI.Characters.Vrm.Motion;
 using OpenMascotAI.GUI;
+using OpenMascotAI.Layout;
 using UnityEngine;
 using UnityEngine.UI;
 using Random = UnityEngine.Random;
@@ -41,6 +42,7 @@ namespace OpenMascotAI.Live2D
         private LoadedCharacter _character;
         private string _pendingEmotion;   // 로드 중 도착한 마지막 감정 — 교체 완료 후 1회 재적용
         private string _lastBalloonSlot;  // 마지막으로 말풍선에 띄운 슬롯 — 슬롯 이미지 변경/캐릭터 교체 시 즉시 갱신 근거
+        private string _balloonSlotWanted;  // 띄워야 할 슬롯(스펙 2026-09-16 표시 소유권 §2.1). null이면 띄우지 않는다
         private ThinkBalloonView _balloonView;   // 지연 해석 — 설치기가 Awake 뒤에 붙인다
         private bool _balloonViewWarned;         // 폴백 경고 1회만
 
@@ -193,6 +195,7 @@ namespace OpenMascotAI.Live2D
         /// </summary>
         private void Update()
         {
+            SyncEmotionCard();   // 카드 표시는 매 프레임 원하는 상태와 실제를 맞춘다 — 값이 같으면 비용은 activeSelf 2회 + 문자열 비교 1회
             if (_moodBucket != "loading") return;                    // 대기 중이 아닐 때의 전체 비용
             if (!IsReady || _character.Kind != CharacterKind.Vrm) { _loadingLoopClip = null; _loadingReviveAt = 0f; return; }
             if (_character.VrmDriver.IsMotionPlaying) { _loadingReviveAt = 0f; return; }
@@ -435,19 +438,37 @@ namespace OpenMascotAI.Live2D
                 }
             }
 
-            if (string.IsNullOrEmpty(emotion) || !S.Current.character.thinkBalloon || _panelManager == null) return;
-            var balloonSlot = EmotionImageSlots.SlotFor(emotion);
-            bool blocked = _panelManager.Panels[(int)UISettingEnums.PanelsEnum.SettingPanel].activeSelf
-                        || _panelManager.Panels[(int)UISettingEnums.PanelsEnum.LOGPanel].activeSelf;
-            var think = _panelManager.Panels[(int)UISettingEnums.PanelsEnum.ThinkPanel];
-            if (!blocked)
+            // 카드는 여기서 띄우지 않는다 — 원하는 슬롯만 적고, 표시·숨김은 SyncEmotionCard가 매 프레임 맞춘다
+            // (창 열림·설정 토글을 여기서 보면 창을 닫을 때 되돌릴 경로가 없다 — 스펙 2026-09-16 표시 소유권 §1).
+            if (!string.IsNullOrEmpty(emotion)) _balloonSlotWanted = EmotionImageSlots.SlotFor(emotion);
+        }
+
+        /// <summary>대화 종료 — 카드를 내린다(실제 숨김은 같은 프레임의 SyncEmotionCard).</summary>
+        public void ClearEmotionCard() => _balloonSlotWanted = null;
+
+        /// <summary>
+        /// 원하는 슬롯(_balloonSlotWanted) vs 지금 떠 있는 슬롯을 EmotionCardGate로 비교해 필요한 것만 한다.
+        /// 창(설정·로그)이 열려 있거나 설정 토글이 꺼져 있으면 목표는 "없음"이다.
+        /// </summary>
+        void SyncEmotionCard()
+        {
+            if (_panelManager == null) return;
+            var panels = _panelManager.Panels;
+            bool blocked = panels[(int)UISettingEnums.PanelsEnum.SettingPanel].activeSelf
+                        || panels[(int)UISettingEnums.PanelsEnum.LOGPanel].activeSelf;
+            string shown = IsThinkPanelActive() ? _lastBalloonSlot : null;
+            switch (EmotionCardGate.Decide(_balloonSlotWanted, shown, blocked, S.Current.character.thinkBalloon))
             {
-                _lastBalloonSlot = balloonSlot;
-                var view = BalloonView;
-                if (view != null) view.Show(balloonSlot, ResolveBalloonSprite(balloonSlot));
-                else { think.SetActive(true); ApplyBalloonSprite(balloonSlot); }
+                case EmotionCardAction.Show:
+                    _lastBalloonSlot = _balloonSlotWanted;
+                    var view = BalloonView;
+                    if (view != null) view.Show(_balloonSlotWanted, ResolveBalloonSprite(_balloonSlotWanted));
+                    else { panels[(int)UISettingEnums.PanelsEnum.ThinkPanel].SetActive(true); ApplyBalloonSprite(_balloonSlotWanted); }
+                    break;
+                case EmotionCardAction.Hide:
+                    ThinkBalloonView.HideOrDeactivate(panels[(int)UISettingEnums.PanelsEnum.ThinkPanel]);
+                    break;
             }
-            else ThinkBalloonView.HideOrDeactivate(think);
         }
 
         // ── 말풍선 이미지 ────────────────────────────────────────────────
