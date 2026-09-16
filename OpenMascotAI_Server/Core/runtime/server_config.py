@@ -219,6 +219,34 @@ TTS_EMOTION_KEYS = ("neutral", "happy", "sad", "angry", "surprise")
 TTS_PROMPT_LANGS = ("ko", "ja", "en", "zh")
 
 
+def _normalize_ref_audio_input(value):
+    """1단계: 문자열/JSON 정규화 — dict 또는 JSON 문자열을 dict로 만든다.
+
+    빈 문자열·깨진 JSON·dict가 아닌 값은 None(호출부가 {}로 방어 — GPU_DEVICES와 같은 방어).
+    """
+    if isinstance(value, str):
+        try:
+            value = json.loads(value) if value.strip() else {}
+        except ValueError:
+            return None
+    if not isinstance(value, dict):
+        return None
+    return value
+
+
+def _validate_ref_audio_entry(item: dict) -> dict:
+    """2단계: 항목 검증 — path/text/lang 문자열만 남긴다(lang은 소문자, 비면 "ko").
+
+    파일 존재·언어 유효성 검사는 여기서 하지 않는다(저장 경로의
+    config_service.validate_ref_audio 몫).
+    """
+    return {
+        "path": str(item.get("path") or ""),
+        "text": str(item.get("text") or ""),
+        "lang": (str(item.get("lang") or "ko")).strip().lower(),
+    }
+
+
 def parse_ref_audio_overrides(value) -> dict:
     """dict 또는 JSON 문자열을 정규화된 덮어쓰기 dict로 만든다.
 
@@ -227,22 +255,15 @@ def parse_ref_audio_overrides(value) -> dict:
     남긴다(lang은 소문자, 비면 "ko"). 파일 존재·언어 유효성 검사는 여기서 하지 않는다
     (저장 경로의 config_service.validate_ref_audio 몫).
     """
-    if isinstance(value, str):
-        try:
-            value = json.loads(value) if value.strip() else {}
-        except ValueError:
-            return {}
-    if not isinstance(value, dict):
+    # 3단계: 결과 조립 — 정규화된 dict를 화이트리스트로 거르며 항목별로 검증한다.
+    normalized = _normalize_ref_audio_input(value)
+    if normalized is None:
         return {}
     out = {}
-    for key, item in value.items():
+    for key, item in normalized.items():
         if key not in TTS_EMOTION_KEYS or not isinstance(item, dict):
             continue
-        out[key] = {
-            "path": str(item.get("path") or ""),
-            "text": str(item.get("text") or ""),
-            "lang": (str(item.get("lang") or "ko")).strip().lower(),
-        }
+        out[key] = _validate_ref_audio_entry(item)
     return out
 
 
@@ -374,10 +395,8 @@ def _as_flag(value, default: bool) -> bool:
     return default
 
 
-def _apply(data: dict):
-    """딕셔너리 데이터를 각 설정 클래스에 적용합니다."""
-    
-    # PORTS
+def _apply_ports(data: dict):
+    """설정 dict 적용 — PORTS 섹션."""
     PORTS.LLAMA_HOST = data.get("LLAMA_HOST", "127.0.0.1")
     PORTS.LLAMA_PORT = int(data.get("LLAMA_PORT", 3982))
     PORTS.TTS_HOST = data.get("TTS_HOST", "127.0.0.1")
@@ -387,7 +406,9 @@ def _apply(data: dict):
     PORTS.MAIN_SERVER_HOST = data.get("MAIN_SERVER_HOST", "0.0.0.0")
     PORTS.MAIN_SERVER_PORT = int(data.get("MAIN_SERVER_PORT", 3545))
 
-    # LLM
+
+def _apply_llm_core(data: dict):
+    """설정 dict 적용 — LLM 섹션(모델 경로·GPU 백엔드·GPU_DEVICES 목록)."""
     LLM.LOCATION = data.get("LOCATION", "")
     LLM.LOCATION_MODEL = data.get("LOCATION_MODEL", "")
     LLM.MMPROJ_PATH = data.get("MMPROJ_PATH", "")
@@ -412,7 +433,10 @@ def _apply(data: dict):
         except ValueError:
             devices = []
     LLM.GPU_DEVICES = devices if isinstance(devices, list) else []
-    
+
+
+def _apply_llm_sampling(data: dict):
+    """설정 dict 적용 — LLM 섹션(샘플링 파라미터·스레드·컨텍스트)."""
     LLM.TEMPERATURE = data.get("LLM_TEMPERATURE", "0.8")
     LLM.TOP_K = data.get("LLM_TOP_K", "40")
     LLM.TOP_P = data.get("LLM_TOP_P", "0.9")
@@ -420,10 +444,13 @@ def _apply(data: dict):
     LLM.REPETITION_PENALTY = data.get("LLM_REPETITION_PENALTY", "1.05")
     LLM.PRESENCE_PENALTY = data.get("LLM_PRESENCE_PENALTY", "0.0")
     LLM.FREQUENCY_PENALTY = data.get("LLM_FREQUENCY_PENALTY", "0.0")
-    
+
     LLM.CPU_THREADS = int(data.get("CPU_THREADS", 1))
     LLM.CONTEXT = data.get("CONTEXT", 13312)
 
+
+def _apply_llm_character(data: dict):
+    """설정 dict 적용 — LLM 섹션(캐릭터·사용자 프로필·컨셉 생성 재료)."""
     LLM.LLM_CHARACTER_NAME = data.get("CHARACTER_NAME","")
     LLM.LLM_CHAT_FORMAT = data.get("CHARACTER_CONCEPT", "")
 
@@ -440,9 +467,16 @@ def _apply(data: dict):
             profile = {}
     LLM.CHARACTER_PROFILE = profile if isinstance(profile, dict) else {}
 
+
+def _apply_llm_flags(data: dict):
+    """설정 dict 적용 — LLM 섹션(메모리·웹 도구 온오프 플래그)."""
     LLM.MEMORY_ENABLE = bool(data.get("MEMORY_ENABLE", True))
     # SQLite INTEGER(0/1)·UI bool·문자열 "0" 모두 정규화 — bool("0")은 참이므로 int를 거친다.
     LLM.CHAT_WEB_TOOLS = _as_flag(data.get("CHAT_WEB_TOOLS", True), True)
+
+
+def _apply_api_mode(data: dict):
+    """설정 dict 적용 — API 모드/providers 섹션(프리셋·컨텍스트·단가·하루 예산)."""
     # LLM API 모드 — 기본 local. 프리셋·컨텍스트는 정규화한다(_positive_int는 0 이하를 기본값으로).
     LLM.PROVIDER_MODE = normalize_provider_mode(data.get("LLM_PROVIDER_MODE", "local"))
     API.PRESET = normalize_api_preset(data.get("API_PRESET", "openai"))
@@ -450,11 +484,15 @@ def _apply(data: dict):
     API.MODEL = str(data.get("API_MODEL", "") or "").strip()
     API.CONTEXT_TOKENS = _positive_int(data.get("API_CONTEXT_TOKENS"), 32000)
     # 3차: 단가·하루 예산은 0이 "미설정/무제한"이라 _positive_int 대신 0 이상 정규화(음수·비수치 → 0).
-    # 관찰 상한은 0이 "무제한"이라 비정상 입력을 0으로 떨어뜨리면 가드가 열린다 — 기본값 20으로 되돌린다.
     API.PRICE_INPUT = _non_negative_float(data.get("API_PRICE_INPUT"), 0.0)
     API.PRICE_OUTPUT = _non_negative_float(data.get("API_PRICE_OUTPUT"), 0.0)
     API.PRICE_CACHE = _non_negative_float(data.get("API_PRICE_CACHE"), 0.0)
     API.DAILY_TOKEN_BUDGET = _non_negative_int(data.get("API_DAILY_TOKEN_BUDGET"), 0)
+
+
+def _apply_observe(data: dict):
+    """설정 dict 적용 — 관찰(observe) 섹션(시간당 호출 상한·해시·온도·쿨다운)."""
+    # 관찰 상한은 0이 "무제한"이라 비정상 입력을 0으로 떨어뜨리면 가드가 열린다 — 기본값 20으로 되돌린다.
     LLM.OBSERVE_API_CALLS_PER_HOUR = _non_negative_int(data.get("OBSERVE_API_CALLS_PER_HOUR"), 20)
     LLM.OBSERVE_HASH_THRESHOLD = int(data.get("OBSERVE_HASH_THRESHOLD", 10))
     LLM.OBSERVE_TEMPERATURE = float(data.get("OBSERVE_TEMPERATURE", 0.3))
@@ -463,11 +501,15 @@ def _apply(data: dict):
     LLM.OBSERVE_DYNAMIC_PASS_COUNT = _positive_int(data.get("OBSERVE_DYNAMIC_PASS_COUNT"), 3)
     LLM.OBSERVE_DYNAMIC_COOLDOWN_SEC = _positive_int(data.get("OBSERVE_DYNAMIC_COOLDOWN_SEC"), 120)
 
-    # FILTER (감정분석 GPU on/off — 경로는 고정)
+
+def _apply_filter(data: dict):
+    """설정 dict 적용 — FILTER 섹션(감정분석 GPU on/off — 경로는 고정)."""
     FILTER.FILTER_USE_GPU = bool(data.get("FILTER_USE_GPU", False))
     FILTER.FILTER_GPU_INDEX = int(data.get("FILTER_GPU_INDEX", -1))
 
-    # TTS — TTS_MODE(0=끄기/1=GPU/2=CPU). 구버전 TTS_ENABLE(bool)은 1/0으로 해석.
+
+def _apply_tts(data: dict):
+    """설정 dict 적용 — TTS 섹션. TTS_MODE(0=끄기/1=GPU/2=CPU). 구버전 TTS_ENABLE(bool)은 1/0으로 해석."""
     TTS.TTS_LANGUAGE = data.get("TTS_LANGUAGE", "ko")
     if "TTS_MODE" in data:
         mode = int(data.get("TTS_MODE", 0))
@@ -477,7 +519,9 @@ def _apply(data: dict):
     TTS.TTS_GPU_INDEX = int(data.get("TTS_GPU_INDEX", -1))
     TTS.REF_AUDIO_OVERRIDES = parse_ref_audio_overrides(data.get("TTS_REF_AUDIO_OVERRIDES", {}))
 
-    # ASR (음성인식)
+
+def _apply_asr(data: dict):
+    """설정 dict 적용 — ASR(음성인식) 섹션."""
     # bool(str)은 "0"도 참으로 취급하므로(빈 문자열만 거짓) SQLite에서 문자열로
     # 올 수 있는 값을 int로 먼저 정규화한다 — bool(int(x or 0))는 "0"/0/None 모두 거짓으로 처리.
     ASR.ASR_ENABLED = bool(int(data.get("ASR_ENABLED", 0) or 0))
@@ -485,6 +529,25 @@ def _apply(data: dict):
     ASR.ASR_MODEL = model if model in ("0.6b", "1.7b") else "0.6b"
     ASR.ASR_GPU_INDEX = int(data.get("ASR_GPU_INDEX", -1))
     PORTS.ASR_PORT = int(data.get("ASR_PORT", 3983))
+
+
+def _apply(data: dict):
+    """딕셔너리 데이터를 각 설정 클래스에 적용합니다.
+
+    섹션별 _apply_<section> 헬퍼를 원래 대입 순서 그대로 호출한다(순서·키 이름·
+    기본값·형변환은 분할 전과 동일 — 뒤 섹션이 앞 섹션 결과를 읽지는 않지만
+    호출 순서는 원본 대입 순서를 유지한다).
+    """
+    _apply_ports(data)
+    _apply_llm_core(data)
+    _apply_llm_sampling(data)
+    _apply_llm_character(data)
+    _apply_llm_flags(data)
+    _apply_api_mode(data)
+    _apply_observe(data)
+    _apply_filter(data)
+    _apply_tts(data)
+    _apply_asr(data)
 
 
 def snapshot() -> dict:
