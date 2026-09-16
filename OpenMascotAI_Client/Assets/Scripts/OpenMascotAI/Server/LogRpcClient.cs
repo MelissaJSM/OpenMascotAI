@@ -38,11 +38,11 @@ namespace OpenMascotAI.Server
 
         /// <summary>
         /// 저장된 로그 데이터를 서버에 요청합니다. (limit=0이면 최신 2000건(서버 상한))
-        /// 응답은 메인 스레드에서 onResult로 전달되며, 미연결/타임아웃 시 빈 목록이 전달됩니다.
+        /// 응답은 메인 스레드에서 onResult로 전달되며, 미연결/타임아웃 시 빈 목록·truncated=false가 전달됩니다.
         /// </summary>
-        public void InQuiryLogData(int limit, int offset, Action<List<LogData>> onResult)
+        public void InQuiryLogData(int limit, int offset, Action<List<LogData>, bool> onResult)
         {
-            if (_serverClient == null) { onResult?.Invoke(new List<LogData>()); return; }
+            if (_serverClient == null) { onResult?.Invoke(new List<LogData>(), false); return; }
             _serverClient.RequestLogQuery(limit, offset, onResult);
         }
 

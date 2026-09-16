@@ -50,5 +50,14 @@ namespace OpenMascotAI.Server.Protocol.Tests
             Assert.IsFalse(LogLiveView.ShouldAppend(new int[0], 0));
             Assert.IsFalse(LogLiveView.ShouldAppend(new int[0], -1));
         }
+
+        [Test]
+        public void HintTruncatedIsDistinctNonEmptyText()
+        {
+            // 서버 truncated 필드 반영(2026-09-17 리뷰 후속) — 다른 안내 문구와 겹치지 않는 별도 텍스트.
+            Assert.IsFalse(string.IsNullOrEmpty(LogLiveView.HintTruncated));
+            Assert.AreNotEqual(LogLiveView.HintNoLogs, LogLiveView.HintTruncated);
+            Assert.AreNotEqual(LogLiveView.HintWaitingServer, LogLiveView.HintTruncated);
+        }
     }
 }

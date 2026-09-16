@@ -79,7 +79,8 @@ namespace OpenMascotAI.GUI.Log
                 _createPrefabsCoroutine = null;
             }
 
-            _emptyHint = null;   // 안내 행도 chatContainer 자식이라 아래에서 함께 지워진다
+            _emptyHint = null;         // 안내 행도 chatContainer 자식이라 아래에서 함께 지워진다
+            _truncatedNotice = null;   // "최근 N건만 표시" 안내도 마찬가지
             if (chatContainer == null) return;
 
             foreach (Transform child in chatContainer)

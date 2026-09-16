@@ -104,6 +104,10 @@ namespace OpenMascotAI.GUI.Log
             yield return null;
             PinScrollToBottom();
 
+            // 안내는 행 생성이 끝난 뒤 맨 위에 붙인다 — 도중에 붙이면 매 행마다 도는
+            // SetAsFirstSibling(위 루프)에 밀려 자리를 못 지킨다.
+            ShowTruncatedNotice(_truncated);
+
             _createPrefabsCoroutine = null;
             FlushPendingAppends();   // 생성 중 도착한 log_added 푸시를 이어 붙인다 (LogController.Live)
         }

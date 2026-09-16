@@ -201,6 +201,7 @@ namespace OpenMascotAI.GUI.Log
                 OpenMascotAI.GUI.Widgets.ContextMenu.Close(); // 떠 있던 컨텍스트 메뉴 정리 (창 없는 메뉴 잔존 방지)
                 DeleteAllprefabs();
                 _lastLogData = null;
+                _truncated = false;
                 _pendingAppends.Clear();
                 _settingController.ResumeVoiceIfNoWindowLeft(); // 설정창이 남아 있으면 멈춘 채로
                 

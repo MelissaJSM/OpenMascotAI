@@ -271,8 +271,10 @@ namespace OpenMascotAI.Server
 
     /// <summary>
     /// 로그 목록 조회 응답입니다. (request_id는 최상위 — logs는 LogData 6필드와 1:1)
+    /// truncated: 서버가 최신 LOG_QUERY_MAX_ROWS(2000)행으로 잘라 보냈으면 true(2026-09-17 리뷰 후속).
+    /// 구버전 서버는 이 필드를 보내지 않으므로 JsonUtility 기본값 false로 안전하게 남는다.
     /// </summary>
-    [Serializable] public class LogQueryResult { public string op; public string request_id; public List<LogData> logs; }
+    [Serializable] public class LogQueryResult { public string op; public string request_id; public List<LogData> logs; public bool truncated; }
 
     /// <summary>
     /// 서버가 로그 1행을 기록한 직후 밀어 주는 푸시(2026-09-11, record_log). log는 LogData 6필드와 1:1 —

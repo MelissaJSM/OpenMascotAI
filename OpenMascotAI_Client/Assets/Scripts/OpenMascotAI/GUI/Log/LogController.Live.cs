@@ -22,6 +22,12 @@ namespace OpenMascotAI.GUI.Log
         /// <summary>빈 화면 안내 행(ChatRowBuilder.BuildHint). DeleteAllprefabs가 함께 지운다.</summary>
         private GameObject _emptyHint;
 
+        /// <summary>목록 맨 위 "최근 N건만 표시" 안내 행(ChatRowBuilder.BuildHint 재사용). DeleteAllprefabs가 함께 지운다.</summary>
+        private GameObject _truncatedNotice;
+
+        /// <summary>서버 응답의 truncated — 다시 그릴 때(필터 토글 등)도 안내를 유지하기 위해 들고 있는다.</summary>
+        private bool _truncated;
+
         /// <summary>스크롤이 이 값 이하(맨 아래 근처)일 때만 새 행을 따라 내려간다 — 위로 올려 읽는 중이면 유지.</summary>
         private const float FollowBottomThreshold = 0.05f;
 
@@ -36,12 +42,13 @@ namespace OpenMascotAI.GUI.Log
             // 응답 전: 미연결이면 즉시 대기 안내(RequestLogQuery가 빈 목록을 바로 돌려준다), 연결이면 응답 후 판정.
             ShowEmptyHint(LogLiveView.EmptyHint(IsServerConnected(), 0));
 
-            _logRpc.InQuiryLogData(0, 0, list =>
+            _logRpc.InQuiryLogData(0, 0, (list, truncated) =>
             {
                 // 응답 도착 전에 패널이 닫혔으면 무시
                 if (!_logsOpen) return;
 
                 _lastLogData = list ?? new List<LogData>();
+                _truncated = truncated;
                 ShowEmptyHint(LogLiveView.EmptyHint(IsServerConnected(), _lastLogData.Count));
                 if (_lastLogData.Count > 0)
                 {
@@ -51,6 +58,7 @@ namespace OpenMascotAI.GUI.Log
                 else
                 {
                     DebugLog.Verbose("불러올 로그 데이터가 없습니다.");
+                    ShowTruncatedNotice(_truncated);   // 항상 false인 경로지만 일관되게 갱신
                     FlushPendingAppends();   // 빈 목록이어도 그사이 도착한 푸시는 붙인다
                 }
             });
@@ -136,6 +144,24 @@ namespace OpenMascotAI.GUI.Log
         {
             var client = GameManager.Instance != null ? GameManager.Instance.ServerClient : null;
             return client != null && client.IsConnected;
+        }
+
+        #endregion
+
+        #region Truncated Notice (표시 상한 안내)
+
+        /// <summary>목록 맨 위에 "최근 N건만 표시" 안내를 띄우거나 지운다 — 서버가 truncated=true를 보냈을 때만.
+        /// 안내 행 생성 자체는 ChatRowBuilder.BuildHint를 재사용하고 SetAsFirstSibling으로 맨 위에 고정한다.</summary>
+        private void ShowTruncatedNotice(bool show)
+        {
+            if (_truncatedNotice != null)
+            {
+                Destroy(_truncatedNotice);
+                _truncatedNotice = null;
+            }
+            if (!show || chatContainer == null) return;
+            _truncatedNotice = ChatRowBuilder.BuildHint(chatContainer, LogLiveView.HintTruncated, ChatFont());
+            _truncatedNotice.transform.SetAsFirstSibling();
         }
 
         #endregion

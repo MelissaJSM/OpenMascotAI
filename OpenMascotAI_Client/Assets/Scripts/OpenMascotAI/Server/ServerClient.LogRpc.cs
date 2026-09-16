@@ -14,14 +14,15 @@ namespace OpenMascotAI.Server
 
         /// <summary>
         /// 서버에 로그 목록을 요청합니다. (limit=0이면 최신 2000건(서버 상한), offset=0이면 처음부터)
-        /// 응답이 오면 메인 스레드에서 onResult가 실행되며, 타임아웃/연결 끊김 시 빈 목록이 전달됩니다.
+        /// 응답이 오면 메인 스레드에서 onResult가 실행되며, 타임아웃/연결 끊김 시 빈 목록·truncated=false가 전달됩니다.
+        /// truncated: 서버가 상한에 걸려 잘라 보냈는지(2026-09-17 리뷰 후속 — 구버전 서버는 항상 false).
         /// </summary>
-        public void RequestLogQuery(int limit, int offset, Action<List<LogData>> onResult)
+        public void RequestLogQuery(int limit, int offset, Action<List<LogData>, bool> onResult)
         {
             if (!IsOpen)
             {
                 DebugLog.Verbose("Server not connected. Log query ignored.");
-                onResult?.Invoke(new List<LogData>());
+                onResult?.Invoke(new List<LogData>(), false);
                 return;
             }
 
@@ -30,9 +31,9 @@ namespace OpenMascotAI.Server
                 json =>
                 {
                     var res = JsonUtility.FromJson<LogQueryResult>(json);
-                    onResult?.Invoke(res?.logs ?? new List<LogData>());
+                    onResult?.Invoke(res?.logs ?? new List<LogData>(), res?.truncated ?? false);
                 },
-                onTimeout: () => onResult?.Invoke(new List<LogData>()));
+                onTimeout: () => onResult?.Invoke(new List<LogData>(), false));
             SendJson(new Packet<LogQueryPayload>
             {
                 op = "log_query",

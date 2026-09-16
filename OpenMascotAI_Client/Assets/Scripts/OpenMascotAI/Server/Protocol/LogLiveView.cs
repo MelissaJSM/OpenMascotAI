@@ -16,6 +16,9 @@ namespace OpenMascotAI.Server.Protocol
         /// <summary>서버는 연결됐지만 저장된 대화가 없을 때.</summary>
         public static string HintNoLogs => Loc.T("저장된 대화가 없습니다.");
 
+        /// <summary>서버가 상한(LOG_QUERY_MAX_ROWS=2000)에 걸려 최근 것만 보냈을 때(2026-09-17 리뷰 후속 — truncated 필드).</summary>
+        public static string HintTruncated => Loc.T("최근 2000건만 표시합니다");
+
         /// <summary>빈 화면에 띄울 안내 문구. 행이 하나라도 있으면 null(안내 없음 — 끊겨도 받아둔 행은 남긴다).</summary>
         public static string EmptyHint(bool serverConnected, int rowCount)
         {

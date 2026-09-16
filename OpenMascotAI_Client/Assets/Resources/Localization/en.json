@@ -2701,6 +2701,11 @@
       "ctx": ""
     },
     {
+      "ko": "최근 2000건만 표시합니다",
+      "en": "Showing the most recent 2000 entries only",
+      "ctx": ""
+    },
+    {
       "ko": "최근 실행 기록 (20건)",
       "en": "Recent executions (20)",
       "ctx": ""
@@ -2853,6 +2858,11 @@
     {
       "ko": "캐릭터 설정({0})을 저장하지 못했습니다.\n다른 프로그램(백신·압축 프로그램 등)이 파일을 잠갔을 수 있습니다 — 잠시 후 다시 시도하세요.",
       "en": "Couldn't save the character settings ({0}).\nAnother program (antivirus, archiver, etc.) may have locked the file - try again in a moment.",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터 없음",
+      "en": "No character",
       "ctx": ""
     },
     {
