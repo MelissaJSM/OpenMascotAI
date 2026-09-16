@@ -1,5 +1,5 @@
 # ──────────────────────────────────────────────────────────────────────────────
-# Core/server/observe_gate.py
+# Core/observe/gate.py
 # 화면 관찰 프레임 게이트(스펙 2026-09-02 §3, 2026-09-08 §6-1). 순수 파이썬: I/O·asyncio·PIL 의존 없음.
 #  - ObserveGate(프레임 게이트): 프로세스 변경 → 동적 창 쿨다운 → dHash 순으로 관찰 LLM 호출 여부를 정한다.
 # 발화 예산(구 SpeakGate)은 캐릭터 판단으로 대체되어 삭제되었다(스펙 2026-09-08 speak-level §3-1).
@@ -10,7 +10,7 @@ from collections import OrderedDict
 from dataclasses import dataclass
 from typing import Callable, Optional
 
-from Core.server.frame_gate import hamming_distance
+from Core.observe.frame_gate import hamming_distance
 
 _MAX_WINDOW_KEYS = 50     # 창 키 표 상한 (LRU)
 

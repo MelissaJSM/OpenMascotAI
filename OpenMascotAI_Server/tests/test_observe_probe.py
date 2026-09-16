@@ -4,7 +4,7 @@
 # 실제 llama-server 호출은 수동 실행(스펙 2026-09-08 §9-2).
 # ──────────────────────────────────────────────────────────────────────────────
 from devtools.eval import observe_probe
-from Core.server.observe_gate import FrameMeta
+from Core.observe.gate import FrameMeta
 
 
 def test_format_row_shows_model_and_verified_app():

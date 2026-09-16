@@ -31,7 +31,7 @@ from Core.db.sql import DatabaseManager
 from Core.speech.audio_store import TEMP_IMAGE_PATH, store_wav
 from Core.server.handlers.common import cleanup_temp_images, record_log, ws_error, send_chat_superseded
 import Core.memory.worker as memory_worker
-from Core.server.observe_timeline import timeline_store
+from Core.observe.timeline import timeline_store
 from Core.server.stream_session import stream_sessions
 from Core.server.handlers.segment_stream import SegmentEmitter, CANCELLED_LOG_MARKER
 from Core.server.tool_waiter import ToolTurnPreempted, tool_waiter

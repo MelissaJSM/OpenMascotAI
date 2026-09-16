@@ -1,5 +1,5 @@
 # ──────────────────────────────────────────────────────────────────────────────
-# Core/server/handlers/observe.py
+# Core/observe/handler.py
 # WebSocket op "observe" — 프레임 게이트(프로세스 변경 → 동적 창 → dHash) → 관찰 호출(중립·LoRA 0)
 # → 검증·구간 타임라인 → 새 구간이면(또는 적극적 단계에서 화면이 크게 바뀐 이어지는 구간이면)
 # 발화 호출(페르소나, 적극성 단계·마지막 발화 참고) → TTS → observe_result.
@@ -37,13 +37,13 @@ from Core.speech.tts_client import text_to_speech
 from Core.db.sql import DatabaseManager
 from Core.speech.audio_store import TEMP_IMAGE_PATH, store_wav
 from Core.server.connection import client_states
-from Core.server.frame_gate import compute_dhash
+from Core.observe.frame_gate import compute_dhash
 from Core.server.handlers.common import cleanup_temp_images, record_log, send_bg_superseded
 from Core.server.handlers.segment_stream import stream_plain_turn, CANCELLED_LOG_MARKER
-from Core.server.observe_gate import Decision, FrameMeta, GateConfig, ObserveGate
-from Core.server.observe_guard import ObserveApiGuard
-from Core.server.observe_lookup import accept_query, lookup as run_lookup, lookup_cache, search_query
-from Core.server.observe_timeline import (
+from Core.observe.gate import Decision, FrameMeta, GateConfig, ObserveGate
+from Core.observe.guard import ObserveApiGuard
+from Core.observe.lookup import accept_query, lookup as run_lookup, lookup_cache, search_query
+from Core.observe.timeline import (
     LOW, UNKNOWN, Observation, Segment, Timeline, timeline_store, normalize_observation, verify_observation,
 )
 from Core.server.stream_session import bg_sessions

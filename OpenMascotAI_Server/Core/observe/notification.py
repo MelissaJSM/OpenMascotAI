@@ -1,5 +1,5 @@
 # ──────────────────────────────────────────────────────────────────────────────
-# Core/server/handlers/notification.py
+# Core/observe/notification.py
 # WebSocket op "notification" — 앱 알림 텍스트/이미지에 대한 캐릭터 반응 → notification_result.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio

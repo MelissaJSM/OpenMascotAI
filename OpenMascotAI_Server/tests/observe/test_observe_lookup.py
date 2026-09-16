@@ -4,8 +4,8 @@
 # ──────────────────────────────────────────────────────────────────────────────
 import json
 
-from Core.server import observe_lookup
-from Core.server.observe_lookup import LookupCache, accept_query, lookup
+from Core.observe import lookup as observe_lookup
+from Core.observe.lookup import LookupCache, accept_query, lookup
 
 
 # ── 필터 ──────────────────────────────────────────────────────────────────────
@@ -120,7 +120,7 @@ def test_no_info_summary_becomes_empty_note_without_snippet_fallback():
 
 def test_no_info_check_looks_at_sentence_tail_only():
     """앞 절에 '알 수 없'이 있어도 뒤에서 설명하면 정상 메모(제목에 '알 수 없는'이 든 작품 포함)."""
-    from Core.server.observe_lookup import _is_no_info
+    from Core.observe.lookup import _is_no_info
     assert not _is_no_info("정확한 개발사는 알 수 없으나 2015년 출시된 인디 게임이다.")
     assert not _is_no_info("알 수 없는 사용자는 2013년 한국 영화다.")
     assert _is_no_info("검색 결과로는 무엇인지 확인할 수 없습니다.")
@@ -152,7 +152,7 @@ def test_cancel_after_search_skips_summary_and_caching():
 
 def test_search_query_adds_activity_hint_once():
     """동음이의어 대비: game/video/coding엔 힌트를 붙이고, 이미 있거나 다른 활동이면 그대로(실측 2026-09-09)."""
-    from Core.server.observe_lookup import search_query, summary_context
+    from Core.observe.lookup import search_query, summary_context
     assert search_query("Eternal Return", "game") == "Eternal Return 게임"
     assert search_query("Eternal Return 게임", "game") == "Eternal Return 게임"
     assert search_query("Zustand", "coding") == "Zustand 프로그래밍"
@@ -177,7 +177,7 @@ def test_lookup_uses_hinted_query_for_search_and_cache_key():
 
 
 def test_default_summarize_passes_activity_context(monkeypatch):
-    from Core.server import observe_lookup as ol
+    from Core.observe import lookup as ol
     seen = {}
     monkeypatch.setattr(ol, "generate_llm_response", lambda **kw: seen.update(kw) or '{"note": "n"}')
     assert lookup("Eternal Return", activity="game", cache=LookupCache(), search_fn=_search_ok) == "n"
@@ -187,7 +187,7 @@ def test_default_summarize_passes_activity_context(monkeypatch):
 def test_default_summarize_passes_cancel(monkeypatch):
     """summarize_fn을 안 주면 기본 요약기가 cancel을 generate_llm_response까지 전달한다."""
     import threading
-    from Core.server import observe_lookup as ol
+    from Core.observe import lookup as ol
     seen = {}
     monkeypatch.setattr(ol, "generate_llm_response", lambda **kw: seen.update(kw) or '{"note": "n"}')
     ev = threading.Event()

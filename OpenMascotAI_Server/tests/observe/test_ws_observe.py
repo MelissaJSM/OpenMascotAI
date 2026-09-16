@@ -14,15 +14,16 @@ from PIL import Image, ImageDraw
 
 import Core.speech.audio_store as audio_store
 import Core.server.handlers as handlers
+from Core.observe import handler as observe_handler
 import Core.runtime.server_config as server_config
-from Core.server import observe_lookup
-from Core.server.frame_gate import compute_dhash
-from Core.server.observe_gate import FrameMeta, GateConfig, ObserveGate
-from Core.server.observe_timeline import Timeline, timeline_store
+from Core.observe import lookup as observe_lookup
+from Core.observe.frame_gate import compute_dhash
+from Core.observe.gate import FrameMeta, GateConfig, ObserveGate
+from Core.observe.timeline import Timeline, timeline_store
 from Core.server.stream_session import bg_sessions
 
-OBSERVE = handlers.observe.InputTypeValue.OBSERVE
-SPEAK = handlers.observe.InputTypeValue.OBSERVE_SPEAK
+OBSERVE = observe_handler.InputTypeValue.OBSERVE
+SPEAK = observe_handler.InputTypeValue.OBSERVE_SPEAK
 OBS_IMAGE_ID = "frame.jpg"      # observe_env 픽스처가 만드는 프레임 파일명
 
 
@@ -69,7 +70,7 @@ def _two_stage_llm(monkeypatch, observe=None, speak='오, 코드 짜시네요!',
         if kw["inputType"] == SPEAK:
             return speak() if callable(speak) else speak
         raise AssertionError(kw["inputType"])
-    monkeypatch.setattr(handlers.observe, "generate_llm_response", fake)
+    monkeypatch.setattr(observe_handler, "generate_llm_response", fake)
 
 
 def _fake_lookup(monkeypatch, note="캡콤의 액션 게임", calls=None):
@@ -79,15 +80,15 @@ def _fake_lookup(monkeypatch, note="캡콤의 액션 게임", calls=None):
         if calls is not None:
             calls.append(query)
         return note
-    monkeypatch.setattr(handlers.observe, "run_lookup", fake)
+    monkeypatch.setattr(observe_handler, "run_lookup", fake)
 
 
 @pytest.fixture
 def observe_env(tmp_path, monkeypatch):
-    monkeypatch.setattr(handlers.observe, "TEMP_IMAGE_PATH", str(tmp_path))
+    monkeypatch.setattr(observe_handler, "TEMP_IMAGE_PATH", str(tmp_path))
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)
     monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", False, raising=False)
-    monkeypatch.setattr(handlers.observe, "analyze_emotion", lambda text: "Neutral")
+    monkeypatch.setattr(observe_handler, "analyze_emotion", lambda text: "Neutral")
     monkeypatch.setattr(server_config.LLM, "OBSERVE_HASH_THRESHOLD", 10, raising=False)
     handlers.client_states.clear()
 
@@ -139,8 +140,8 @@ def _seed_continued(state, image_path, distance=None):
     distance만큼 벌어졌다고 보게 last_hash를 맞춘다. distance=None이면 last_hash를 비워 둔다
     (Decision.distance가 None인 경우 — 첫 프레임·process_change)."""
     meta = FrameMeta("Code", "a")
-    obs = handlers.observe.verify_observation(
-        handlers.observe.normalize_observation(json.loads(_obs_json())), meta)
+    obs = observe_handler.verify_observation(
+        observe_handler.normalize_observation(json.loads(_obs_json())), meta)
     state["timeline"].apply(obs, meta)
     # 낮은 distance 비트만 뒤집으면 해밍 거리가 정확히 distance가 된다.
     state["gate"].last_hash = None if distance is None else compute_dhash(image_path) ^ ((1 << distance) - 1)
@@ -182,7 +183,7 @@ def test_busy_state_drops_frame_and_deletes_file(observe_env, monkeypatch):
 def test_gate_exception_drops_frame_and_keeps_state(observe_env, monkeypatch, caplog):
     seen = []
     _two_stage_llm(monkeypatch, seen=seen)
-    monkeypatch.setattr(handlers.observe, "compute_dhash", lambda p: (_ for _ in ()).throw(OSError("boom")))
+    monkeypatch.setattr(observe_handler, "compute_dhash", lambda p: (_ for _ in ()).throw(OSError("boom")))
     state = _fresh_state(last_hash=5)
     handlers.client_states["c1"] = state
     caplog.set_level(logging.WARNING, logger="server.handlers")
@@ -370,19 +371,19 @@ def test_speak_failure_keeps_timeline_and_last_spoken(observe_env, monkeypatch):
 
 def test_speak_timeout_uses_shorter_budget(observe_env, monkeypatch):
     """발화 호출은 관찰보다 짧은 예산을 쓴다 — 클라 관찰 워치독 60초 안에 관찰+발화+TTS가 들어가야 한다."""
-    assert handlers.observe._SPEAK_TIMEOUT_SEC < handlers.observe._LLM_TIMEOUT_SEC
+    assert observe_handler._SPEAK_TIMEOUT_SEC < observe_handler._LLM_TIMEOUT_SEC
     timeouts = []
     real_wait_for = asyncio.wait_for
 
     async def spy_wait_for(awaitable, timeout):
         timeouts.append(timeout)
         return await real_wait_for(awaitable, timeout)
-    monkeypatch.setattr(handlers.observe.asyncio, "wait_for", spy_wait_for)
+    monkeypatch.setattr(observe_handler.asyncio, "wait_for", spy_wait_for)
     _two_stage_llm(monkeypatch)
     handlers.client_states["c1"] = _fresh_state()
     _run(FakeWebSocket(), {"image_id": observe_env.image_id})
-    assert timeouts == [handlers.observe._LLM_TIMEOUT_SEC, handlers.observe._SPEAK_TIMEOUT_SEC]
-    assert handlers.observe._SPEAK_TIMEOUT_SEC == 15.0
+    assert timeouts == [observe_handler._LLM_TIMEOUT_SEC, observe_handler._SPEAK_TIMEOUT_SEC]
+    assert observe_handler._SPEAK_TIMEOUT_SEC == 15.0
 
 
 def test_speak_history_carries_recent_utterances(observe_env, monkeypatch):
@@ -397,7 +398,7 @@ def test_speak_call_gets_memory_block(observe_env, monkeypatch):
     """발화 호출에 장기 기억 블록이 들어간다(스펙 2026-09-11 observe-memory §3-3)."""
     seen = []
     _two_stage_llm(monkeypatch, seen=seen)
-    monkeypatch.setattr(handlers.observe, "_fetch_speak_memory_block", lambda: "[기억하고 있는 사실]\n- 솔로")
+    monkeypatch.setattr(observe_handler, "_fetch_speak_memory_block", lambda: "[기억하고 있는 사실]\n- 솔로")
     _run(FakeWebSocket(), {"image_id": observe_env.image_id, "process": "Code", "title": "a"})
     assert seen[0].get("memory_block", "") == ""           # 관찰(비전) 호출에는 넣지 않는다
     assert seen[1]["memory_block"] == "[기억하고 있는 사실]\n- 솔로"
@@ -409,7 +410,7 @@ def test_memory_lookup_failure_falls_back_to_empty(observe_env, monkeypatch):
 
     def boom(db, tokenizer):
         raise RuntimeError("db down")
-    monkeypatch.setattr(handlers.observe.memory, "fetch_background_memory_block", boom)
+    monkeypatch.setattr(observe_handler.memory, "fetch_background_memory_block", boom)
     ws = FakeWebSocket()
     _run(ws, {"image_id": observe_env.image_id, "process": "Code", "title": "a"})
     assert seen[1]["memory_block"] == ""
@@ -420,7 +421,7 @@ def test_fetch_speak_memory_block_reads_real_db(monkeypatch):
     from Core.db.sql import DatabaseManager
     monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", True)
     DatabaseManager().insert_fact("사용자는 연애 중이 아니다", "relationship")
-    assert "사용자는 연애 중이 아니다" in handlers.observe._fetch_speak_memory_block()
+    assert "사용자는 연애 중이 아니다" in observe_handler._fetch_speak_memory_block()
 
 
 def test_low_confidence_subject_is_unknown_in_timeline(observe_env, monkeypatch):
@@ -451,11 +452,11 @@ def test_speak_records_background_event(observe_env, monkeypatch):
 
     async def fake_log(*a, **k):
         logged.append(a)
-    monkeypatch.setattr(handlers.observe, "record_log", fake_log)
+    monkeypatch.setattr(observe_handler, "record_log", fake_log)
     _two_stage_llm(monkeypatch)
     handlers.client_states["c1"] = _fresh_state()
     _run(FakeWebSocket(), {"image_id": observe_env.image_id})
-    assert logged == [(handlers.observe.memory.BACKGROUND_EVENT_USER, "오, 코드 짜시네요!", "Neutral")]
+    assert logged == [(observe_handler.memory.BACKGROUND_EVENT_USER, "오, 코드 짜시네요!", "Neutral")]
 
 
 # ── 발화 적극성·마지막 발화 (스펙 2026-09-08 speak-level §3-2·§3-3) ───────────
@@ -527,7 +528,7 @@ def test_last_utterance_text_is_whitespace_folded(observe_env, monkeypatch):
 
 
 def test_since_text_formats():
-    f = handlers.observe._since_text
+    f = observe_handler._since_text
     assert f(0) == "0초 전" and f(59.4) == "59초 전" and f(60) == "1분 0초 전" and f(192.6) == "3분 12초 전"
 
 
@@ -555,7 +556,7 @@ def test_llm_timeout_leaves_state_untouched(observe_env, monkeypatch):
     async def fake_wait_for(awaitable, timeout):
         awaitable.close()
         raise asyncio.TimeoutError()
-    monkeypatch.setattr(handlers.observe.asyncio, "wait_for", fake_wait_for)
+    monkeypatch.setattr(observe_handler.asyncio, "wait_for", fake_wait_for)
     ws = FakeWebSocket()
     _run(ws, {"image_id": observe_env.image_id})
     state = handlers.client_states["c1"]
@@ -569,8 +570,8 @@ def test_llm_timeout_leaves_state_untouched(observe_env, monkeypatch):
 def test_cancelled_observe_sends_superseded_and_keeps_state(observe_env, monkeypatch):
     def fake(**kw):
         assert kw["cancel"] is not None
-        raise handlers.observe.LLMCancelled()
-    monkeypatch.setattr(handlers.observe, "generate_llm_response", fake)
+        raise observe_handler.LLMCancelled()
+    monkeypatch.setattr(observe_handler, "generate_llm_response", fake)
     state = _fresh_state()
     handlers.client_states["c1"] = state
     ws = FakeWebSocket()
@@ -601,7 +602,7 @@ def test_cancel_after_observe_updates_timeline_but_skips_speak(observe_env, monk
 def test_cancel_during_speak_discards_utterance(observe_env, monkeypatch):
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 1)
     tts = []
-    monkeypatch.setattr(handlers.observe, "text_to_speech", lambda t, e: tts.append(t) or b"WAV")
+    monkeypatch.setattr(observe_handler, "text_to_speech", lambda t, e: tts.append(t) or b"WAV")
     seen = []
 
     def speak():
@@ -624,13 +625,13 @@ def test_cancel_during_tts_discards_utterance_and_last_spoken(observe_env, monke
 
     async def fake_log(*a, **k):
         logged.append(a)
-    monkeypatch.setattr(handlers.observe, "record_log", fake_log)
+    monkeypatch.setattr(observe_handler, "record_log", fake_log)
     seen = []
 
     def cancel_in_tts(text, emo):
         seen[-1]["cancel"].set()                 # 발화 LLM은 끝났고 TTS 중에 chat 도착
         return b"WAV"
-    monkeypatch.setattr(handlers.observe, "text_to_speech", cancel_in_tts)
+    monkeypatch.setattr(observe_handler, "text_to_speech", cancel_in_tts)
     _two_stage_llm(monkeypatch, seen=seen)
     state = _fresh_state()
     handlers.client_states["c1"] = state
@@ -644,7 +645,7 @@ def test_cancel_during_tts_discards_utterance_and_last_spoken(observe_env, monke
 
 def test_speak_cancelled_exception_sends_superseded(observe_env, monkeypatch):
     def speak():
-        raise handlers.observe.LLMCancelled()
+        raise observe_handler.LLMCancelled()
     _two_stage_llm(monkeypatch, speak=speak)
     state = _fresh_state()
     handlers.client_states["c1"] = state
@@ -659,8 +660,8 @@ def test_bg_session_registered_during_llm_and_released_after(observe_env, monkey
 
     def fake(**kw):
         seen["active"] = bg_sessions.cancel("c1:k")
-        raise handlers.observe.LLMCancelled()
-    monkeypatch.setattr(handlers.observe, "generate_llm_response", fake)
+        raise observe_handler.LLMCancelled()
+    monkeypatch.setattr(observe_handler, "generate_llm_response", fake)
     _run(FakeWebSocket(), {"image_id": observe_env.image_id}, conn_key="c1:k")
     assert seen["active"] is True
     assert bg_sessions.cancel("c1:k") is False
@@ -748,7 +749,7 @@ def test_lookup_on_continuation_when_first_frame_had_none(observe_env, monkeypat
 def test_lookup_failure_or_timeout_does_not_break_tick(observe_env, monkeypatch):
     seen = []
     _two_stage_llm(monkeypatch, observe=_obs_json(lookup="ONIMUSHA"), seen=seen)
-    monkeypatch.setattr(handlers.observe, "run_lookup", lambda q, **kw: (_ for _ in ()).throw(RuntimeError("boom")))
+    monkeypatch.setattr(observe_handler, "run_lookup", lambda q, **kw: (_ for _ in ()).throw(RuntimeError("boom")))
     state = _fresh_state()
     handlers.client_states["c1"] = state
     ws = FakeWebSocket()
@@ -761,7 +762,7 @@ def test_lookup_skipped_when_tick_budget_exceeded(observe_env, monkeypatch):
     calls = []
     _fake_lookup(monkeypatch, calls=calls)
     _two_stage_llm(monkeypatch, observe=_obs_json(lookup="ONIMUSHA"))
-    monkeypatch.setattr(handlers.observe, "_LOOKUP_TICK_BUDGET_SEC", -1.0)     # 항상 초과
+    monkeypatch.setattr(observe_handler, "_LOOKUP_TICK_BUDGET_SEC", -1.0)     # 항상 초과
     handlers.client_states["c1"] = _fresh_state()
     _run(FakeWebSocket(), {"image_id": observe_env.image_id})
     assert calls == []
@@ -774,7 +775,7 @@ def test_cancel_after_lookup_keeps_note_but_skips_speak(observe_env, monkeypatch
     def fake_lookup(query, **kw):
         seen[-1]["cancel"].set()
         return "캡콤의 액션 게임"
-    monkeypatch.setattr(handlers.observe, "run_lookup", fake_lookup)
+    monkeypatch.setattr(observe_handler, "run_lookup", fake_lookup)
     state = _fresh_state()
     handlers.client_states["c1"] = state
     ws = FakeWebSocket()
@@ -818,7 +819,7 @@ def test_lookup_passes_activity_and_logs_hinted_query(observe_env, monkeypatch, 
     def fake(query, **kw):
         seen.append((query, kw.get("activity")))
         return "님블뉴런의 배틀로얄 게임"
-    monkeypatch.setattr(handlers.observe, "run_lookup", fake)
+    monkeypatch.setattr(observe_handler, "run_lookup", fake)
     _two_stage_llm(monkeypatch, observe=_obs_json(lookup="Eternal Return", activity="game"))
     handlers.client_states["c1"] = _fresh_state()
     caplog.set_level(logging.INFO, logger="server.handlers")
@@ -830,7 +831,7 @@ def test_lookup_passes_activity_and_logs_hinted_query(observe_env, monkeypatch, 
 
 def test_tts_enabled_writes_audio_and_url(observe_env, monkeypatch, tmp_path):
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 1)
-    monkeypatch.setattr(handlers.observe, "text_to_speech", lambda text, emo: b"RIFFfake")
+    monkeypatch.setattr(observe_handler, "text_to_speech", lambda text, emo: b"RIFFfake")
     audio_dir = tmp_path / "audio"
     audio_dir.mkdir()
     monkeypatch.setattr(audio_store, "AUDIO_SAVE_PATH", str(audio_dir))
@@ -845,8 +846,8 @@ def test_tts_enabled_writes_audio_and_url(observe_env, monkeypatch, tmp_path):
 def test_tts_failure_keeps_emotion(observe_env, monkeypatch):
     """TTS만 죽어도 표정은 살린다 — 감정 분석은 TTS try 밖에서 돈다."""
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 1)
-    monkeypatch.setattr(handlers.observe, "analyze_emotion", lambda text: "Happy")
-    monkeypatch.setattr(handlers.observe, "text_to_speech",
+    monkeypatch.setattr(observe_handler, "analyze_emotion", lambda text: "Happy")
+    monkeypatch.setattr(observe_handler, "text_to_speech",
                         lambda t, e: (_ for _ in ()).throw(RuntimeError("tts down")))
     _two_stage_llm(monkeypatch)
     ws = FakeWebSocket()
@@ -896,7 +897,7 @@ def test_state_created_for_legacy_state_dict(observe_env, monkeypatch):
     st = handlers.client_states["c1"]
     assert isinstance(st["gate"], ObserveGate) and "last_spoken" in st and "speak_stats" in st
     assert isinstance(st["timeline"], Timeline) and st["timeline"].current() is not None
-    assert "memo" not in handlers.observe._get_state("c2")
+    assert "memo" not in observe_handler._get_state("c2")
 
 
 def test_server_app_imports_like_production():
@@ -914,18 +915,18 @@ def test_server_app_imports_like_production():
 
 def test_observe_tick_blocked_by_api_guard(observe_env, monkeypatch):
     """API 모드에서 가드가 막으면 LLM을 부르지 않고 gated:api_guard:hourly_limit로 끝난다."""
-    from Core.server.observe_guard import ObserveApiGuard
+    from Core.observe.guard import ObserveApiGuard
     snap = server_config.snapshot()
     server_config._apply({**snap, "LLM_PROVIDER_MODE": "api", "API_MODEL": "m",
                           "OBSERVE_API_CALLS_PER_HOUR": 1, "API_DAILY_TOKEN_BUDGET": 0})
     try:
         guard = ObserveApiGuard(today_tokens=lambda: 0)
         guard.note_call()                                       # 이번 시간 1회 이미 씀 → 상한 도달
-        monkeypatch.setattr(handlers.observe, "API_GUARD", guard)
+        monkeypatch.setattr(observe_handler, "API_GUARD", guard)
 
         def boom(**kw):
             raise AssertionError("가드가 막았는데 LLM이 불렸다")
-        monkeypatch.setattr(handlers.observe, "generate_llm_response", boom)
+        monkeypatch.setattr(observe_handler, "generate_llm_response", boom)
         state = _fresh_state(last_hash=compute_dhash(observe_env.image_path))
         state["gate"].last_process = "Code"
         handlers.client_states["c1"] = state
@@ -939,13 +940,13 @@ def test_observe_tick_blocked_by_api_guard(observe_env, monkeypatch):
 
 def test_observe_tick_counts_call_when_guard_allows(observe_env, monkeypatch):
     """가드를 통과한 틱은 LLM을 부르고 note_call로 1회 적립된다."""
-    from Core.server.observe_guard import ObserveApiGuard
+    from Core.observe.guard import ObserveApiGuard
     snap = server_config.snapshot()
     server_config._apply({**snap, "LLM_PROVIDER_MODE": "api", "API_MODEL": "m",
                           "OBSERVE_API_CALLS_PER_HOUR": 5, "API_DAILY_TOKEN_BUDGET": 0})
     try:
         guard = ObserveApiGuard(today_tokens=lambda: 0)
-        monkeypatch.setattr(handlers.observe, "API_GUARD", guard)
+        monkeypatch.setattr(observe_handler, "API_GUARD", guard)
         seen = []
         _two_stage_llm(monkeypatch, seen=seen)
         state = _fresh_state(last_hash=compute_dhash(observe_env.image_path))

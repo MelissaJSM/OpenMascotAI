@@ -44,8 +44,8 @@ from Core.speech.audio_store import (
     cleanup_audio_files, audio_cleanup_loop, start_file_server,
 )
 from Core.server.connection import manager, heartbeat_loop
-from Core.server.handlers import observe as observe_handler
 from Core.server.ws_loop import run_connection
+from Core.observe import handler as observe_handler
 
 # ── 서버 프로세스 로깅: stdout으로 내보내 부모(Core/manager/supervisor)가 파이프로
 #    받아 관리 UI 로그창까지 흘려보내는 캡처 체인을 유지한다.

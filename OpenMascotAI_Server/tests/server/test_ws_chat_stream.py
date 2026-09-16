@@ -320,8 +320,8 @@ def test_stream_prints_final_reply_line_for_llm_log(env, capsys):
 
 def _seed_timeline(client_id: str, subject: str = "a.py"):
     """관찰 타임라인에 구간 1개를 심는다 — 관찰 핸들러가 저장소를 채운 상태를 흉내낸다."""
-    from Core.server.observe_gate import FrameMeta
-    from Core.server.observe_timeline import (normalize_observation, timeline_store,
+    from Core.observe.gate import FrameMeta
+    from Core.observe.timeline import (normalize_observation, timeline_store,
                                               verify_observation)
     meta = FrameMeta("Code", "a")
     obs = verify_observation(normalize_observation(
@@ -332,7 +332,7 @@ def _seed_timeline(client_id: str, subject: str = "a.py"):
 
 def test_activity_block_from_store_goes_into_prompt_but_not_log(env):
     """저장소에 구간이 있으면 LLM 입력에 [최근 화면 활동]이 붙고, DB 로그에는 원문만(스펙 quiet-observe §3-3)."""
-    from Core.server.observe_timeline import timeline_store
+    from Core.observe.timeline import timeline_store
     timeline_store.clear()
     try:
         _seed_timeline("c1")
@@ -347,7 +347,7 @@ def test_activity_block_from_store_goes_into_prompt_but_not_log(env):
 
 def test_activity_block_reaches_the_legacy_non_streaming_path(env, monkeypatch):
     """STREAM_CHAT=False인 예전 경로도 같은 블록을 받는다(generate_llm_response의 activity_block)."""
-    from Core.server.observe_timeline import timeline_store
+    from Core.observe.timeline import timeline_store
     monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", False, raising=False)
     timeline_store.clear()
     try:
@@ -363,7 +363,7 @@ def test_activity_block_reaches_the_legacy_non_streaming_path(env, monkeypatch):
 
 def test_no_client_id_or_empty_store_means_no_block(env):
     """client_id가 없거나(구 클라·라우트 밖 호출) 저장소가 비면 블록도 없다 — 기존 프롬프트 그대로."""
-    from Core.server.observe_timeline import timeline_store
+    from Core.observe.timeline import timeline_store
     timeline_store.clear()
     env.pieces.extend(["응."])
 
@@ -378,7 +378,7 @@ def test_no_client_id_or_empty_store_means_no_block(env):
 
 def test_store_failure_does_not_break_chat(env, monkeypatch):
     """저장소가 터져도 채팅은 블록 없이 정상 종결한다 — 관찰이 대화를 망가뜨리지 않는다."""
-    from Core.server.observe_timeline import timeline_store
+    from Core.observe.timeline import timeline_store
 
     def boom(*a, **k):
         raise RuntimeError("boom")

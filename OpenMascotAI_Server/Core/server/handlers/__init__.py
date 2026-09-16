@@ -6,8 +6,8 @@
 # ──────────────────────────────────────────────────────────────────────────────
 from Core.server.connection import client_states  # 관찰 상태 저장소 (테스트·진단 공용)
 from Core.server.handlers.common import ws_error
-from Core.server.handlers.observe import handle_observe
-from Core.server.handlers.notification import handle_notification
+from Core.observe.handler import handle_observe
+from Core.observe.notification import handle_notification
 from Core.server.handlers.chat import handle_chat
 from Core.server.handlers.logs import (
     handle_log_query, handle_log_delete, handle_log_delete_all,

@@ -2,7 +2,7 @@
 import pytest
 
 import Core.runtime.server_config as server_config
-from Core.server.observe_guard import ObserveApiGuard
+from Core.observe.guard import ObserveApiGuard
 
 
 @pytest.fixture(autouse=True)

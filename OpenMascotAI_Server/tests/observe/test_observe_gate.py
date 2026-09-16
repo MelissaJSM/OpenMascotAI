@@ -2,7 +2,7 @@
 # tests/server/test_observe_gate.py
 # ObserveGate 판정 규칙(스펙 2026-09-02 §3) — now_fn 주입으로 시간을 제어한다.
 # ──────────────────────────────────────────────────────────────────────────────
-from Core.server.observe_gate import FrameMeta, GateConfig, ObserveGate
+from Core.observe.gate import FrameMeta, GateConfig, ObserveGate
 
 
 class Clock:

@@ -13,6 +13,8 @@ import pytest
 from PIL import Image
 
 import Core.server.handlers as handlers
+from Core.observe import handler as observe_handler
+from Core.observe import notification as notification_handler
 import Core.runtime.server_config as server_config
 from Core.db.sql import DatabaseManager
 
@@ -107,9 +109,9 @@ def test_log_write_failure_does_not_block_reply(chat_env, monkeypatch):
 def observe_env(db_env, tmp_path, monkeypatch):
     img_dir = tmp_path / "img"
     img_dir.mkdir()
-    monkeypatch.setattr(handlers.observe, "TEMP_IMAGE_PATH", str(img_dir))
+    monkeypatch.setattr(observe_handler, "TEMP_IMAGE_PATH", str(img_dir))
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)
-    monkeypatch.setattr(handlers.observe, "analyze_emotion", lambda text: "Neutral")
+    monkeypatch.setattr(observe_handler, "analyze_emotion", lambda text: "Neutral")
     monkeypatch.setattr(server_config.LLM, "OBSERVE_HASH_THRESHOLD", 10, raising=False)
     # 단발 경로 고정 — 발화 스트리밍(STREAM_CHAT)은 test_ws_observe_stream.py가 본다
     monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", False, raising=False)
@@ -122,14 +124,14 @@ def observe_env(db_env, tmp_path, monkeypatch):
 
 
 def test_observe_speak_writes_background_event(observe_env, monkeypatch):
-    OBSERVE = handlers.observe.InputTypeValue.OBSERVE
+    OBSERVE = observe_handler.InputTypeValue.OBSERVE
 
     def fake_llm(**kw):
         if kw["inputType"] == OBSERVE:
             return json.dumps({"evidence": "e", "app": "Code", "activity": "coding", "subject": "x",
                                "confidence": "high", "same_as_previous": False})
         return "그 코드 재밌어 보여요!"          # 발화는 평문(스펙 2026-09-10 §3-6)
-    monkeypatch.setattr(handlers.observe, "generate_llm_response", fake_llm)
+    monkeypatch.setattr(observe_handler, "generate_llm_response", fake_llm)
 
     ws = FakeWebSocket()
     asyncio.run(handlers.handle_observe(ws, "c1", {"image_id": observe_env.image_id}))
@@ -143,14 +145,14 @@ def test_observe_speak_writes_background_event(observe_env, monkeypatch):
 
 
 def test_observe_silent_writes_nothing(observe_env, monkeypatch):
-    OBSERVE = handlers.observe.InputTypeValue.OBSERVE
+    OBSERVE = observe_handler.InputTypeValue.OBSERVE
 
     def fake_llm(**kw):
         if kw["inputType"] == OBSERVE:
             return json.dumps({"evidence": "e", "app": "Code", "activity": "coding", "subject": "x",
                                "confidence": "high", "same_as_previous": False})
         return "<pass>"                       # 침묵 센티널(스펙 2026-09-10 §3-6)
-    monkeypatch.setattr(handlers.observe, "generate_llm_response", fake_llm)
+    monkeypatch.setattr(observe_handler, "generate_llm_response", fake_llm)
 
     ws = FakeWebSocket()
     asyncio.run(handlers.handle_observe(ws, "c1", {"image_id": observe_env.image_id}))
@@ -162,8 +164,8 @@ def test_notification_writes_background_event(db_env, monkeypatch):
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)
     # 단발 경로 고정 — 알림 스트리밍(STREAM_CHAT)은 test_ws_notification_stream.py가 본다
     monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", False, raising=False)
-    monkeypatch.setattr(handlers.notification, "analyze_emotion", lambda text: "Surprise")
-    monkeypatch.setattr(handlers.notification, "generate_llm_response",
+    monkeypatch.setattr(notification_handler, "analyze_emotion", lambda text: "Surprise")
+    monkeypatch.setattr(notification_handler, "generate_llm_response",
                         lambda **kw: "새 메시지가 왔네요!")
 
     ws = FakeWebSocket()

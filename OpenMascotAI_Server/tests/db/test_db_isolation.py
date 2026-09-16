@@ -15,6 +15,7 @@ from types import SimpleNamespace
 from PIL import Image
 
 import Core.server.handlers as handlers
+from Core.observe import handler as observe_handler
 import Core.runtime.server_config as server_config
 
 
@@ -30,18 +31,18 @@ def test_handler_log_lands_in_isolated_db(tmp_path, monkeypatch, real_db_path):
     img_dir.mkdir()
     img_path = img_dir / "frame.jpg"
     Image.new("RGB", (320, 200), (255, 255, 255)).save(img_path, "JPEG")
-    monkeypatch.setattr(handlers.observe, "TEMP_IMAGE_PATH", str(img_dir))
+    monkeypatch.setattr(observe_handler, "TEMP_IMAGE_PATH", str(img_dir))
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)
     monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", False, raising=False)   # 단발 경로 고정
-    monkeypatch.setattr(handlers.observe, "analyze_emotion", lambda text: "Neutral")
-    OBSERVE = handlers.observe.InputTypeValue.OBSERVE
+    monkeypatch.setattr(observe_handler, "analyze_emotion", lambda text: "Neutral")
+    OBSERVE = observe_handler.InputTypeValue.OBSERVE
 
     def fake_llm(**kw):
         if kw["inputType"] == OBSERVE:
             return json.dumps({"evidence": "e", "app": "Code", "activity": "coding", "subject": "x",
                                "confidence": "high", "same_as_previous": False})
         return "격리 DB 확인용 발화"          # 발화는 평문(스펙 2026-09-10 §3-6)
-    monkeypatch.setattr(handlers.observe, "generate_llm_response", fake_llm)
+    monkeypatch.setattr(observe_handler, "generate_llm_response", fake_llm)
     handlers.client_states.clear()
 
     class FakeWebSocket:

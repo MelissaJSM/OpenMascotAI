@@ -11,6 +11,7 @@ import pytest
 
 import Core.runtime.server_config as server_config
 import Core.server.handlers as handlers
+from Core.observe import notification as notification_handler
 import Core.server.handlers.segment_stream as segment_stream
 from Core.server.stream_session import bg_sessions
 
@@ -33,7 +34,7 @@ class FakeWebSocket:
 def env(monkeypatch, tmp_path):
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 1)
     monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", True, raising=False)
-    monkeypatch.setattr(handlers.notification, "TEMP_IMAGE_PATH", str(tmp_path))
+    monkeypatch.setattr(notification_handler, "TEMP_IMAGE_PATH", str(tmp_path))
     monkeypatch.setattr(segment_stream, "analyze_emotion", lambda t: "happy")
     monkeypatch.setattr(segment_stream, "text_to_speech", lambda t, e: b"WAV")
     monkeypatch.setattr(segment_stream, "store_wav", lambda b, h: ("n.wav", "http://x/n.wav"))
@@ -52,8 +53,8 @@ def env(monkeypatch, tmp_path):
                 continue
             yield p
 
-    monkeypatch.setattr(handlers.notification, "stream_plain_response", fake_stream)
-    monkeypatch.setattr(handlers.notification, "generate_llm_response",
+    monkeypatch.setattr(notification_handler, "stream_plain_response", fake_stream)
+    monkeypatch.setattr(notification_handler, "generate_llm_response",
                         lambda **kw: pytest.fail("streaming path must not call generate_llm_response"))
     logged = []
     logged_ws = []
@@ -62,7 +63,7 @@ def env(monkeypatch, tmp_path):
         logged.append(a)
         logged_ws.append(k.get("ws"))
 
-    monkeypatch.setattr(handlers.notification, "record_log", fake_log)
+    monkeypatch.setattr(notification_handler, "record_log", fake_log)
     yield SimpleNamespace(pieces=pieces, logged=logged, logged_ws=logged_ws, seen=seen, tmp=tmp_path)
     bg_sessions.cancel(CONN)
 
@@ -77,8 +78,8 @@ def _run(ws, data, during=None):
 
 
 def test_clean_notification_strips_quotes_and_name_prefix():
-    assert handlers.notification._clean_notification('"Lucia: 안녕"') == "안녕"
-    assert handlers.notification._clean_notification("") == ""
+    assert notification_handler._clean_notification('"Lucia: 안녕"') == "안녕"
+    assert notification_handler._clean_notification("") == ""
 
 
 def test_streams_segments_with_cleanup_and_records(env):
@@ -91,9 +92,9 @@ def test_streams_segments_with_cleanup_and_records(env):
     end = ws.frames("chat_end")[0]
     assert end["source"] == "notification" and end["segments"] == 2 and end["error"] == ""
     assert ws.frames("notification_result") == []
-    assert env.logged == [(handlers.notification.memory.BACKGROUND_EVENT_USER, "새 메시지네요! 확인해 보세요.", "happy")]
+    assert env.logged == [(notification_handler.memory.BACKGROUND_EVENT_USER, "새 메시지네요! 확인해 보세요.", "happy")]
     assert env.logged_ws == [ws]        # log_added 푸시용 연결 전달(2026-09-11)
-    assert env.seen["id_slot"] == handlers.notification.SLOT_MISC
+    assert env.seen["id_slot"] == notification_handler.SLOT_MISC
     assert env.seen["max_response_tokens"] == server_config.LLM.NOTIFY_MAX_TOKENS
     assert "KakaoTalk" in env.seen["messages"][-1]["content"]
 

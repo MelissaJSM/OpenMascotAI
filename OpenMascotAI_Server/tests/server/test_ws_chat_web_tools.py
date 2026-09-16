@@ -366,8 +366,8 @@ def test_legacy_non_streaming_web_only_runs_the_tool_without_a_phrase(env, monke
 
 def test_activity_block_reaches_the_tool_prompt(env, monkeypatch):
     """자비스/웹 도구 경로도 [최근 화면 활동]을 실은 프롬프트로 LLM을 부른다 — 로그는 원문만."""
-    from Core.server.observe_gate import FrameMeta
-    from Core.server.observe_timeline import (normalize_observation, timeline_store,
+    from Core.observe.gate import FrameMeta
+    from Core.observe.timeline import (normalize_observation, timeline_store,
                                               verify_observation)
 
     monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나", raising=False)

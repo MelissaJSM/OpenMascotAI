@@ -1,5 +1,5 @@
 # ──────────────────────────────────────────────────────────────────────────────
-# Core/server/observe_lookup.py
+# Core/observe/lookup.py
 # 관찰 lookup(스펙 2026-09-08 observe-lookup §3-2): 관찰 모델이 낸 검색어를 걸러 한 번 웹 검색하고
 # 한 문장으로 요약해 구간 메모로 돌려준다. 검색은 채팅과 같은 web_tools.search, 요약은 중립 LLM.
 # 실패는 예외 없이 ""(결과 없음만 캐시에 ""로 남긴다 — 타임아웃·네트워크 오류 같은 일시 장애는
@@ -14,7 +14,7 @@ from typing import Callable, Optional, Tuple
 
 from Core.llm import web_tools
 from Core.llm.handler import generate_llm_response, InputTypeValue
-from Core.server.observe_timeline import _MAX_NOTE, ACTIVITY_KO   # 메모 상한은 타임라인 쪽이 정의(한 곳)
+from Core.observe.timeline import _MAX_NOTE, ACTIVITY_KO   # 메모 상한은 타임라인 쪽이 정의(한 곳)
 
 logger = logging.getLogger("server.handlers")
 

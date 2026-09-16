@@ -2,7 +2,7 @@
 
 현재 화면을 잡거나 스크린샷 폴더를 받아, 실제 관찰 프롬프트·스키마(Core.llm.prompts)로
 llama-server를 직접 부르고(LoRA id 0 — 어댑터가 하나(id 0)인 현재 구성 기준), 서버 검증
-(Core.server.observe_timeline) 후 한 줄씩 출력한다.
+(Core.observe.timeline) 후 한 줄씩 출력한다.
 
 사용법 (llama-server가 떠 있는 상태, OpenMascotAI_Server 루트에서):
     python -m devtools.eval.observe_probe                      # 현재 화면 1장, 720
@@ -31,8 +31,8 @@ from PIL import Image
 
 import Core.runtime.server_config as server_config
 from Core.llm.prompts import OBSERVE_JSON_SCHEMA, _build_observe_messages
-from Core.server.observe_gate import FrameMeta
-from Core.server.observe_timeline import normalize_observation, verify_observation
+from Core.observe.gate import FrameMeta
+from Core.observe.timeline import normalize_observation, verify_observation
 
 PORT = server_config.PORTS.LLAMA_PORT
 RESULTS_DIR = os.path.join(os.path.dirname(__file__), "results")

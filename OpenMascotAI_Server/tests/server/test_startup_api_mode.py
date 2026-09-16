@@ -60,7 +60,7 @@ def test_hb_state_carries_observe_guard_snapshot_only_in_api_mode(monkeypatch, m
     """/hb/state는 API 모드에서만 관찰 가드 snapshot()을 observe_guard로 싣는다(관리 서버 /api/usage가 전달, 스펙 3차 §2-2).
     로컬 모드는 null — 원장(DB)도 읽지 않는다."""
     import json
-    from Core.server.observe_guard import ObserveApiGuard
+    from Core.observe.guard import ObserveApiGuard
     server_config._apply({**server_config.snapshot(), "LLM_PROVIDER_MODE": mode, "API_MODEL": "m",
                           "OBSERVE_API_CALLS_PER_HOUR": 7, "API_DAILY_TOKEN_BUDGET": 100})
     reads = []

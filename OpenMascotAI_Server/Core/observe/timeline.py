@@ -1,5 +1,5 @@
 # ──────────────────────────────────────────────────────────────────────────────
-# Core/server/observe_timeline.py
+# Core/observe/timeline.py
 # 관찰 호출 JSON의 정규화·메타데이터 검증(스펙 2026-09-08 §4-4)과 구간 타임라인(§5).
 # 순수 파이썬: I/O·asyncio·LLM 호출 없음(스키마 enum 때문에 llm_prompts를 거쳐 server_config를
 # 전이 import한다). 시간은 now_fn으로 주입한다(테스트).
@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 from typing import Callable, List, Optional, Tuple
 
 from Core.llm.prompts import OBSERVE_ACTIVITIES as ACTIVITIES, OBSERVE_CONFIDENCES as CONFIDENCES
-from Core.server.observe_gate import FrameMeta
+from Core.observe.gate import FrameMeta
 
 UNKNOWN = "unknown"
 LOW = "low"

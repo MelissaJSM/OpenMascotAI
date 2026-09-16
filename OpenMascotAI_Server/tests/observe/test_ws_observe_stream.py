@@ -15,13 +15,14 @@ from PIL import Image
 
 import Core.runtime.server_config as server_config
 import Core.server.handlers as handlers
+from Core.observe import handler as observe_handler
 import Core.server.handlers.segment_stream as segment_stream
-from Core.server.frame_gate import compute_dhash
-from Core.server.observe_gate import FrameMeta, ObserveGate
-from Core.server.observe_timeline import Timeline, timeline_store
+from Core.observe.frame_gate import compute_dhash
+from Core.observe.gate import FrameMeta, ObserveGate
+from Core.observe.timeline import Timeline, timeline_store
 from Core.server.stream_session import bg_sessions
 
-OBSERVE = handlers.observe.InputTypeValue.OBSERVE
+OBSERVE = observe_handler.InputTypeValue.OBSERVE
 CONN = "c1:k"
 
 
@@ -56,7 +57,7 @@ def _obs_json(same=False, evidence="observe.py 탭"):
 
 @pytest.fixture
 def env(tmp_path, monkeypatch):
-    monkeypatch.setattr(handlers.observe, "TEMP_IMAGE_PATH", str(tmp_path))
+    monkeypatch.setattr(observe_handler, "TEMP_IMAGE_PATH", str(tmp_path))
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 1)
     monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", True, raising=False)
     monkeypatch.setattr(server_config.LLM, "OBSERVE_HASH_THRESHOLD", 10, raising=False)
@@ -67,7 +68,7 @@ def env(tmp_path, monkeypatch):
     timeline_store.clear()
 
     # 관찰 호출은 기존 단발 함수, 발화는 스트리밍 제너레이터 — 각각 가로챈다
-    monkeypatch.setattr(handlers.observe, "generate_llm_response",
+    monkeypatch.setattr(observe_handler, "generate_llm_response",
                         lambda **kw: _obs_json() if kw["inputType"] == OBSERVE else pytest.fail("speak must stream"))
     pieces = []
     speak_kwargs = {}
@@ -86,7 +87,7 @@ def env(tmp_path, monkeypatch):
                 raise p                     # 스트림 중도 오류(llama-server 끊김 등)
             yield p
 
-    monkeypatch.setattr(handlers.observe, "stream_plain_response", fake_stream)
+    monkeypatch.setattr(observe_handler, "stream_plain_response", fake_stream)
     logged = []
     logged_ws = []
 
@@ -94,7 +95,7 @@ def env(tmp_path, monkeypatch):
         logged.append(a)
         logged_ws.append(k.get("ws"))
 
-    monkeypatch.setattr(handlers.observe, "record_log", fake_log)
+    monkeypatch.setattr(observe_handler, "record_log", fake_log)
 
     img_path = tmp_path / "frame.jpg"
     Image.new("RGB", (320, 200), (255, 255, 255)).save(img_path, "JPEG")
@@ -130,7 +131,7 @@ def test_spoken_streams_segments_and_records(env, caplog):
     assert env.state["last_spoken"]["text"] == "오, 코드 짜시네요! 재밌어 보여요."
     assert list(env.state["recent_utterances"]) == ["오, 코드 짜시네요! 재밌어 보여요."]
     assert env.state["speak_stats"] == {"asked": 1, "declined": 0, "spoken": 1}
-    assert env.logged == [(handlers.observe.memory.BACKGROUND_EVENT_USER, "오, 코드 짜시네요! 재밌어 보여요.", "happy")]
+    assert env.logged == [(observe_handler.memory.BACKGROUND_EVENT_USER, "오, 코드 짜시네요! 재밌어 보여요.", "happy")]
     assert env.logged_ws == [ws]        # log_added 푸시용 연결 전달(2026-09-11)
     assert "speak=spoken(2)" in caplog.text
     # 소요 로그: speak_llm은 첫 세그먼트까지(값 있음), stream은 전체 소요(§3-6)
@@ -138,9 +139,9 @@ def test_spoken_streams_segments_and_records(env, caplog):
     assert re.search(r"speak_llm=\d+ms ", spoken_line) and "speak_llm=- " not in spoken_line
     assert "stream=" in caplog.text and re.search(r"stream=\d+ms ", spoken_line)
     # 발화 호출 인자: 관찰 슬롯·토큰 상한·문법·취소 토큰
-    assert env.speak["id_slot"] == handlers.observe.SLOT_OBSERVE
+    assert env.speak["id_slot"] == observe_handler.SLOT_OBSERVE
     assert env.speak["max_response_tokens"] == server_config.LLM.OBSERVE_SPEAK_MAX_TOKENS
-    assert env.speak["grammar"] == handlers.observe.SPEAK_GRAMMAR
+    assert env.speak["grammar"] == observe_handler.SPEAK_GRAMMAR
     assert isinstance(env.speak["cancel"], threading.Event)
     assert env.speak["messages"][-1]["role"] == "user" and "[지금 활동]" in env.speak["messages"][-1]["content"]
 
@@ -273,7 +274,7 @@ def test_cancel_during_first_sentence_tts_records_nothing(env, monkeypatch):
 
 def test_first_deadline_reports_error_speak(env, monkeypatch, caplog):
     caplog.set_level(logging.INFO, logger="server.handlers")
-    monkeypatch.setattr(handlers.observe, "_SPEAK_TIMEOUT_SEC", 0.2)
+    monkeypatch.setattr(observe_handler, "_SPEAK_TIMEOUT_SEC", 0.2)
     gate = threading.Event()
     env.pieces.extend([gate, "늦은 문장."])
     ws = FakeWebSocket()
@@ -298,7 +299,7 @@ def test_empty_stream_declines(env):
 
 def test_streaming_speak_prompt_has_memory_block(env, monkeypatch):
     """스트리밍 발화 프롬프트에도 장기 기억이 들어간다(스펙 2026-09-11 observe-memory §3-3)."""
-    monkeypatch.setattr(handlers.observe, "_fetch_speak_memory_block", lambda: "[기억하고 있는 사실]\n- 솔로")
+    monkeypatch.setattr(observe_handler, "_fetch_speak_memory_block", lambda: "[기억하고 있는 사실]\n- 솔로")
     env.pieces.extend(["오, 코드 짜시네요!"])
     _run(FakeWebSocket(), env)
     assert "- 솔로" in env.speak["messages"][0]["content"]
@@ -309,12 +310,12 @@ def test_streaming_speak_prompt_has_memory_block(env, monkeypatch):
 def test_continued_stream_speak_gets_continued_block(env, monkeypatch):
     """스트리밍 경로도 이어지는 구간 전용 system 블록과 [지금 화면]을 받는다(스펙 2026-09-12 §3-4)."""
     # 픽스처의 '발화는 스트리밍이어야 한다' 안전망을 그대로 유지한 채 관찰 응답만 same=True로 바꾼다.
-    monkeypatch.setattr(handlers.observe, "generate_llm_response",
+    monkeypatch.setattr(observe_handler, "generate_llm_response",
                         lambda **kw: _obs_json(same=True) if kw["inputType"] == OBSERVE
                         else pytest.fail("speak must stream"))
     meta = FrameMeta("Code", "a")
-    obs = handlers.observe.verify_observation(
-        handlers.observe.normalize_observation(json.loads(_obs_json())), meta)
+    obs = observe_handler.verify_observation(
+        observe_handler.normalize_observation(json.loads(_obs_json())), meta)
     env.state["timeline"].apply(obs, meta)
     # 낮은 32비트를 뒤집어 이번 프레임과의 해밍 거리를 정확히 32로 만든다.
     env.state["gate"].last_hash = compute_dhash(env.image_path) ^ ((1 << 32) - 1)

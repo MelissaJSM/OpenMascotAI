@@ -4,8 +4,8 @@
 # ──────────────────────────────────────────────────────────────────────────────
 from datetime import datetime, timedelta
 
-from Core.server.observe_gate import FrameMeta
-from Core.server.observe_timeline import (
+from Core.observe.gate import FrameMeta
+from Core.observe.timeline import (
     ACTIVITIES, ACTIVITY_KO, CONFIDENCES, Observation, Segment, Timeline, TimelineStore,
     format_segment, format_segment_ko, normalize_observation, verify_observation,
 )
