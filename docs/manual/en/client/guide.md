@@ -2,7 +2,7 @@
 
 A character that lives on your desktop and talks with you. It does not appear in the taskbar; it stays as a system tray icon.
 
-This document covers everything on the character side. For server settings, see the control panel pages.
+This document covers everything on the character side. For server settings, see the control panel pages starting with [Monitoring](../server/monitoring.md). What you can ask Jarvis to do is collected separately in the [Jarvis command reference](jarvis.md).
 
 ## What is on screen
 
@@ -13,11 +13,11 @@ Four things.
 - **The character** — sits on your desktop, always above other windows.
 - **The input box** — beside the character. Type here to talk.
 - **The speech bubble** — where replies appear. Close it with the `X` at the top right.
-- **The emotion card** — the small face above the bubble, showing the character's current mood.
+- **The emotion card** — the small face above the bubble, showing the character's current mood. It disappears by itself once the reply is finished.
 
-Down in the corner are the **status lights**, which show whether the server is connected and whether the microphone is on.
+Down in the corner are the **status lights**, small icons showing whether the server is connected and whether the microphone, RealTalk and Thinking mode are on. **Show status lights on left** in the tray menu moves them to the other side.
 
-**Clicks pass through to the desktop** wherever there is no character or window. You can still click icons underneath the character.
+**Clicks pass through to the desktop** wherever there is no character or window. You can still click an icon even when the character is sitting on top of it.
 
 ## Handling the character
 
@@ -25,16 +25,23 @@ Down in the corner are the **status lights**, which show whether the server is c
 |---|---|
 | Move it | Drag the character with the left mouse button |
 | Resize it | Hold Ctrl and scroll the wheel over the character |
-| Get a reaction | Click the character (when touch motions are on) |
+| Get a reaction | Click the character |
+| Open the menu | Right-click the character |
 | Recover it from off-screen | Tray menu, Bring to center |
 
-You can also resize it with the **Character size** slider in the **Character** tab of the settings window.
+The size ranges from 0.3x to 3x, and you can also set it with the **Size** slider in the **Character** tab of the settings window. Position and size are remembered per character. To put both back to their defaults, right-click a conversation entry in the log window and choose **Reset position**.
+
+Clicking the character triggers a reaction for the part you touched. Head, body, arms and legs each react differently, and touching a sensitive spot repeatedly makes it shy, then cover up, then angry if you keep going. It calms down after about ten seconds. Turn these reactions off with **Touch motion** in the **Character** tab of the settings window.
+
+Right-clicking the character opens the same menu as the tray icon, right where you clicked.
+
+![Character right-click menu](../images/client/context-menu.png)
 
 To hide the character for a while, turn off **Show mascot** in the tray menu. The program keeps running.
 
 ## The system tray menu
 
-Right-click the icon in the notification area at the right of the taskbar. Nearly every feature is here.
+Click the icon in the notification area at the right of the taskbar. Either mouse button works. Nearly every feature of the program is here.
 
 ![Tray menu](../images/client/tray-menu.png)
 
@@ -45,7 +52,7 @@ Right-click the icon in the notification area at the right of the taskbar. Nearl
 | Settings | Opens the settings window |
 | Log | Shows past conversations |
 | Show mascot | Hides or shows the character |
-| Bring to center | Moves the character back to the middle of the screen |
+| Bring to center | Moves the character back to the middle of the screen. Size is unchanged |
 
 **Toggles** — a check mark shows the current state.
 
@@ -68,164 +75,117 @@ Right-click the icon in the notification area at the right of the taskbar. Nearl
 | Update | Checks for a new version |
 | Restart / Quit | Restarts or closes the program |
 
+While locked, only **Show mascot, Restart and Quit** can be pressed.
+
+## The settings window
+
+Open it with **Settings** in the tray menu. Fourteen tabs run down the left; the selected tab's contents appear on the right.
+
+**Changes are only saved when you press Confirm at the bottom.** Cancel or closing the window throws them away. Some items, such as the output device, take effect the moment you pick them, but they still need Confirm to be saved. The two exceptions are turning on Jarvis Mode and the mapping window, which save immediately.
+
+| Tab | What it sets |
+|---|---|
+| Character | Character files, emotion images, speech bubble, size, reactions |
+| Graphics | Quality, frame rate, input box display, which monitor |
+| Jarvis | Jarvis Mode, allowed tools, confirmation rules, limits |
+| Voice | Respond to my voice only, the voice detection model |
+| Sound | Output device, volume, microphone |
+| Server | Server address, connection status, server GPU |
+| Other | RealTalk, alert detection, run on startup, display language |
+| Lock / Password | Screen lock and changing the password |
+| Update / Reset | Checking for a new version, resetting settings |
+| Debug / Guide / About me | Diagnostics, this manual, developer information |
+
+While the settings window is open, text in the input box is not sent and no emotion card appears.
+
 ## Swapping the character
 
-You can import Live2D and VRM models. It is done at the top of the **Character** tab in the settings window.
+You can import Live2D and VRM models. It is done in the **Character** card of the **Character** tab in the settings window.
 
 ![Settings window, Character tab](../images/client/settings-character.png)
 
 | Button | What it does |
 |---|---|
 | Import | Picks a model file and adds it to the list |
-| Delete | Removes the selected character from the list |
+| Delete | Removes the selected character from the list. Its working folder is deleted entirely |
 | Open folder | Opens the character's folder in Explorer |
 | Edit mapping | Decides where each expression and motion is used |
 
-Pick a `.model3.json` for Live2D or a `.vrm` for VRM. After importing, choose it from the dropdown at the top and it changes immediately.
+Pick a `.model3.json` for Live2D or a `.vrm` for VRM. Importing copies a working copy into `Characters` under the program folder, so you can move or delete the original afterwards. Once imported, choose it from the dropdown and it changes immediately. A Live2D model with no motions of its own gets a generated set of idle, touch and emotion motions.
 
-**Texture quality** is the resolution of the character artwork. Lower it if your graphics card struggles.
+**Texture quality** is the resolution of the character artwork. Choose from `Original` / `Compressed (BC3)` / `Downscale to 4096` / `Downscale to 2048`, and lower it if your graphics card struggles.
 
-Further down the same tab are the movement settings.
+With a VRM (3D) character selected, extra sliders appear for **Light brightness, Vertical rotation and Horizontal rotation**. **Reset** on each row puts it back.
+
+## Emotion images
+
+These are the small faces shown on the emotion card above the speech bubble and as the profile picture in the conversation log. Each character can have its own set of five.
+
+| Slot | When it appears |
+|---|---|
+| Neutral | Normal state, surprise |
+| Happy | Happy, affectionate |
+| Sad | Sad, afraid |
+| Angry | Angry |
+| Thinking | While a reply is being written |
+
+**Change** on each row picks a picture and **Default** puts the built-in one back. Left empty, the built-in picture is used. PNG and JPG both work, and pictures with a transparent background look best. The conversation log uses the `Neutral` picture in place of `Thinking`.
+
+To turn the emotion card off altogether, turn off **Emotion bubble** further down the same tab.
+
+## Speech bubble and input
+
+The same **Character** tab holds the speech bubble and input box settings.
+
+| Item | What it does |
+|---|---|
+| Keyboard input | Off means nothing can be sent from the input box. For voice-only conversation |
+| Speech bubble | `All` / `Notifications only` / `Off`. Off means voice only, no bubble |
+| Font size | Text size in the speech bubble |
+| Size | Character size. Same as Ctrl+wheel |
+
+## Character reaction settings
+
+At the very bottom of the same tab.
+
+![Lower half of the Character tab](../images/client/settings-character-2.png)
 
 | Item | What it does |
 |---|---|
 | Mouse tracking | The eyes follow your cursor |
 | Idle motion | Natural movement while nothing is happening |
-| Random speed | Varies the gap between idle motions |
-| Playback interval | How often idle motions play |
-
-## Emotion images
-
-These are the small faces shown above the speech bubble and in the conversation log. Each character can have its own set of five.
-
-The five are neutral, happy, sad, angry and thinking. **Change** picks a picture and **Reset** puts the built-in one back. Left empty, the built-in picture is used.
-
-PNG and JPG both work. Pictures with a transparent background look best.
+| Random interval | Picks the gap between idle motions at random between min and max |
+| Min interval / Max interval / Playback interval | Gap between idle motions, in seconds. Random shows the first two, otherwise only Playback interval |
+| Touch motion | Whether clicking gets a reaction |
+| Emotion bubble | Whether the emotion card is shown |
 
 ## Expression and motion mapping
 
-After importing a character you need to say which expression file goes with which mood, and which motions may play. Press **Edit mapping** in the **Character** tab.
+After importing a character you need to say which expression file goes with which mood, and which motions may play. Open it with the **Edit mapping** button in the **Character** tab of the settings window.
 
 ![Mapping window](../images/client/mapping.png)
 
-**Expression slots** assign an expression file to each mood: happy, sad, angry and loading.
+**Expression slots** assign an expression file to each mood. There are four: happy, sad, angry and loading.
 
-**Only checked motions play.** The tag in front of each line says where that motion came from.
+**The motion list** plays only what is checked. The tag in front of each line says where that motion came from.
 
 | Tag | Meaning |
 |---|---|
 | Character | Shipped inside the imported character folder |
-| Generated | Created by the generator |
+| Auto-generated | Created when the character was imported |
 | Built-in | The 3D default set inside the app |
 
 The play button on the right previews a motion. The three buttons above change all the check marks at once.
 
 | Button | What it does |
 |---|---|
-| Prefer character motions | Turns on only the motions from the character folder |
-| Built-in motions only | Turns on only the built-in set |
-| Turn on all | Turns everything on |
+| Character motions first | Turns on only the motions from the character folder |
+| Default motions only | Turns on only the built-in set |
+| Enable all | Turns everything on |
 
-**Auto-assign from folder files** at the bottom re-assigns expressions and motions by matching file names. It discards connections you set by hand, so use it carefully.
+**Auto-assign from folder files** at the bottom of the window re-assigns expressions and motions by matching the file names in the folder. It discards connections you set by hand, so use it carefully.
 
-Changes are saved immediately.
-
-## Talking
-
-Type into the box beside the character and press Enter, or press the play button on the right.
-
-Replies are spoken **sentence by sentence as each one is finished**, so even a long answer starts playing quickly.
-
-**Thinking mode** makes the character think longer before answering. Hard questions get better answers, but everything gets slower. Toggle it from the tray menu.
-
-Close the bubble with the `X` at the top right. The conversation is still kept in the log.
-
-## Talking out loud
-
-Turn on **Microphone** in the tray menu to speak instead of typing. It detects when you stop talking and answers. You do not need to hold a button.
-
-The details are in the **Voice** tab of the settings window.
-
-![Settings window, Voice tab](../images/client/settings-voice.png)
-
-**Listen only to me** makes the character respond to your voice alone. Useful when family members or videos keep setting it off.
-
-| Item | What it does |
-|---|---|
-| Register my voice | Read five sentences so your voice is remembered |
-| Delete registration | Responds to every voice again |
-| Strictness | Higher filters out others better, but may miss you too |
-| Auto-calibrate | Read one sentence to recalibrate for your current setup |
-
-Once registered, another person's voice only flashes the status light orange and is then ignored. Press **Auto-calibrate** after changing microphone or room.
-
-## Sound
-
-Where the character's voice comes out, and which microphone is used, are set in the **Sound** tab.
-
-![Settings window, Sound tab](../images/client/settings-sound.png)
-
-The output device **changes the moment you pick it.** Use **Sound test** to confirm you chose the right one. A device that is not plugged in shows as `(not connected)`, and playback falls back to the system default until it returns.
-
-## Jarvis
-
-This lets you ask the character to do things on your computer. Turn it on with **Jarvis Mode** in the tray menu, or in the **Jarvis** tab of the settings window.
-
-![Settings window, Jarvis tab](../images/client/settings-jarvis.png)
-
-Once on, it understands requests like these.
-
-- "Open Notepad" / "Snap the Chrome window to the left"
-- "Set the volume to 30" / "Switch audio to my headset"
-- "Find the report on my desktop" / "Zip this folder"
-- "Ten minute timer" / "Remind me to drink water at 9am every day"
-- "What is on my screen right now?" / "Summarise this page"
-- "Undo what you just did"
-
-**Allowed tools** lets you switch off whole categories. A category that is off is never attempted.
-
-| Group | What is in it |
-|---|---|
-| Everyday actions | Launching and closing apps, arranging windows, finding and zipping files, opening and searching the web, media playback |
-| Status and control | Volume, power, lock, battery, screen brightness, network, looking at your screen |
-| Notes and reminders | Timers, alarms, reminders, notes, to-do lists, clipboard |
-| Use with care | Input assistance — typing and pressing shortcuts on your behalf |
-
-Jarvis Mode **applies immediately without saving settings.** Long conversations make tool use less reliable, so keep the server context at 16k or more.
-
-## RealTalk
-
-RealTalk looks at your screen periodically and speaks up **first** when something is worth mentioning. Turn it on with **RealTalk** in the tray menu; the details are in the **Other** tab of the settings window.
-
-![Settings window, Other tab](../images/client/settings-etc.png)
-
-| Item | What it sets |
-|---|---|
-| Analysis resolution | How sharply it sees your screen |
-| Send interval | How often it looks |
-| Capture display | Which monitor it watches |
-| How talkative | How often it speaks up |
-| Look up what it does not know | Whether to search the web for unfamiliar names |
-
-**Use High or better for analysis resolution.** At Low or Medium it cannot read text on screen and says irrelevant things.
-
-**How talkative** has four levels. `Silent` never speaks up but keeps watching, and uses what it saw in later conversation.
-
-The default **capture display** is whichever screen the character is on. If the monitor you picked is disconnected, it watches the character's screen instead. Window titles from other monitors are never sent to the server.
-
-With **Look up what it does not know** on, unfamiliar names read off your screen are sent to an external search engine. Turn it off if that bothers you.
-
-## The log window
-
-Past conversations are shown as speech bubbles. Open it with **Log** in the tray menu.
-
-![Log window](../images/client/log.png)
-
-**Conversation only** hides internal entries such as RealTalk's screen observations, leaving just what you and the character said.
-
-Right-click a row to open a menu at the cursor, where you can delete that single line. **Delete all** at the top right empties the whole log.
-
-Conversations are stored on the server, so they survive reinstalling the client.
+Changes made in this window are saved immediately.
 
 ## Graphics
 
@@ -233,73 +193,291 @@ How smoothly the character moves and which monitor it appears on. Settings windo
 
 ![Settings window, Graphics tab](../images/client/settings-graphics.png)
 
+**Preset** is at the top. Choosing anything from `VeryLow` to `Ultra` sets and locks the items below in one go. To adjust them yourself, choose `Custom`. The default is `High`.
+
 | Item | What it sets |
 |---|---|
-| Preset | Changes everything below in one go |
-| VSync / Frame limit | How often the screen is redrawn |
-| Anti-aliasing / Quality | How smooth the edges are |
-| Texture quality / Rendering quality | How detailed the artwork is |
-| Input box display | When the input box is shown |
+| Anti-aliasing / Quality | How smooth the edges are. None / FXAA / SMAA / TAA / MSAA |
+| Texture quality / Rendering path | How detailed the artwork is and how it is drawn |
+| VSync / Frame limit | How often the screen is redrawn. Frame limit only applies with VSync off |
+| Input box | `Always show input box` or `Show input box when near` (only when the mouse is close to the character) |
 | Monitor | Which screen the character lives on |
 
-On a laptop, lowering the **frame limit** saves the most battery.
+**Frame limit** can always be changed regardless of the preset. On a laptop, lowering it is the single most effective way to save battery.
 
 When you switch monitors the character moves itself into the new screen. If it still does not appear, use **Bring to center** in the tray menu.
 
-## Other settings
+## Talking
 
-The **Other** tab holds a few things besides RealTalk.
+Type into the box beside the character and press **Enter**, or press the **play button** on the right. There are no line breaks.
+
+![A conversation in progress](../images/client/chat.png)
+
+Replies are spoken **sentence by sentence as each one is finished**. Even a long answer starts with its first sentence right away, so the wait feels shorter.
+
+| To do this | Do that |
+|---|---|
+| Cut a reply short | The `X` at the top right of the bubble. The voice stops too |
+| Say something else without waiting | Just send it. The reply in progress is cut off |
+| Make it think harder | **Thinking mode** in the tray menu |
+
+With **Thinking mode** on, the character works things out to itself before answering. Hard questions get better answers, but the first words arrive later. The thinking itself is not shown on screen. The status lights show whether it is on, and it turns off when the program closes.
+
+The bubble closes by itself when the reply ends. The conversation is still kept in the log window.
+
+## Asking about your screen
+
+You can clip part of your screen and attach it to the conversation. Use it for questions like "What is this?".
+
+| Key | What it does |
+|---|---|
+| Pause | The screen dims and you drag out an area. Esc cancels |
+| Shift + Pause | The whole screen at once |
+
+![Capture thumbnail strip](../images/client/capture-gallery.png)
+
+Clipped pictures stack up in a **thumbnail strip** beside the character. Click a thumbnail to see it large, or the `X` to drop it. **Every picture in the strip is sent along with your next message**, and the strip is then emptied. The pictures are not saved as files.
+
+These keys do nothing while the program is locked. Jarvis's "What is on my screen right now?" is separate: there, Jarvis takes its own screenshot.
+
+## Talking out loud
+
+Turn on **Microphone** in the tray menu to speak instead of typing. It detects when you stop talking and answers. You do not need to hold a button. The server's [speech recognition](../server/asr.md) must be on.
+
+The details are in the **Voice** tab of the settings window.
+
+![Settings window, Voice tab](../images/client/settings-voice.png)
+
+**Respond to my voice only** makes the character react to your registered voice alone. Useful when family members or videos keep setting it off. The server needs the speaker recognition model; if it is missing, the status line says so.
 
 | Item | What it does |
 |---|---|
-| Notification detection | Feeds Windows notifications and messenger popups into the conversation |
-| User emotion analysis | Reads the mood of what you wrote |
-| Include character and UI | Whether screen captures include the character and windows |
-| Run at startup | Starts with Windows |
-| Display language | The language of the program's own text |
+| Enroll my voice | Read five sentences so your voice is remembered |
+| Delete enrollment | Clears the enrollment and responds to every voice again |
+| Strictness | Higher filters out others better, but may miss you too. Default 0.45 |
+| Auto-calibrate | Read one sentence in your current setup to recalibrate |
+
+Once enrolled, another person's voice only flashes the status light orange and is then ignored. **Last result** below shows the similarity score, which helps when choosing a strictness. Press **Auto-calibrate** once after changing microphone or room.
+
+**VAD notice** further down the same tab is where you fetch the small model that detects when speech starts and stops. It downloads automatically on first run, but if it is reported missing, press **Download** here.
+
+## Sound
+
+Where the character's voice comes out, and which microphone is used, are set in the **Sound** tab of the settings window.
+
+![Settings window, Sound tab](../images/client/settings-sound.png)
+
+| Item | What it does |
+|---|---|
+| Output device | Where the voice plays. `System default device` or a specific one |
+| Volume | The character's voice level. Independent of the Windows volume |
+| Sound test | A short beep on the selected device at the selected volume |
+| Microphone | The device it listens with |
+
+The output device **changes the moment you pick it.** Use **Sound test** to confirm you chose the right one. A device that is not plugged in shows as `(disconnected)`, and playback falls back to the system default device in the meantime. The microphone list is re-read every time the settings window opens.
+
+## Server connection
+
+The **Server** tab of the settings window. If the server is on the same computer, leave the defaults (`localhost`, `3545`).
+
+![Settings window, Server tab](../images/client/settings-server.png)
+
+| Item | What it does |
+|---|---|
+| Server IP / Server port | The server address. Press **Apply** after changing it |
+| MyIP | Looks up this computer's public IP on the internet and fills it in. For reference when connecting to a server outside your home |
+| Server status | `OK` means connected |
+| Reboot server | Restarts the main server on the server side |
+
+The **Server GPU** card shows which card the server is using and for what: memory use and load, and which card the chat model, speech synthesis and speech recognition are each loaded on. Before connecting it reads `Shown after connecting`.
+
+## Jarvis
+
+This lets you ask the character to do things on your computer. Turn it on with **Jarvis Mode** in the tray menu, or in the **Jarvis** tab of the settings window. The full list of what it can do, and how to phrase requests, is in the [Jarvis command reference](jarvis.md).
+
+![Settings window, Jarvis tab](../images/client/settings-jarvis.png)
+
+Once on, it understands requests like these.
+
+- "Open Notepad" / "Snap the Chrome window to the left"
+- "Set the volume to 30" / "Switch the sound to my headset"
+- "Find the report on my desktop" / "Zip this folder"
+- "Ten minute timer" / "Remind me to drink water at 9am every day"
+- "What is on my screen right now?" / "Summarise this page"
+- "Undo what you just did" / "Save what you just did as my work mode"
+
+Jarvis Mode **applies immediately without saving settings.** Long conversations make tool use less reliable, so keep the server context at 16k or more.
+
+**Allowed tools** lets you switch off whole categories. A category that is off is never even attempted.
+
+| Group | What is in it |
+|---|---|
+| Everyday controls | Apps and processes, windows, files and folders, web, media, the mascot itself |
+| Status & adjustments | System, display, network, screen view |
+| Memos & reminders | Timers, alarms and reminders, memos and to-dos, clipboard |
+| Use with care | Input assist (typing and shortcuts for you), shell (PowerShell, cmd) |
+
+**Shell is off by default**, and even when on, it always asks before running anything.
+
+**Ask again** shows a confirmation before anything that is hard to undo. Power and network, Recycle Bin, force-closing, overwriting files, keyboard input, and changing character or mode can each be turned off. Shell commands and quitting or restarting the app always ask, regardless of this setting.
+
+![Lower half of the Jarvis tab](../images/client/settings-jarvis-2.png)
+
+The confirmation shows **Yes / No / Yes, don't ask again**, with the remaining time counting down in the title. When time runs out, it counts as not done. You can also answer "yes" or "no" in the input box or out loud. **Don't ask again** applies only to that app, path or script, and the remembered list can be cleared under **Remembered permissions** in the same tab.
+
+![Jarvis confirmation window](../images/client/jarvis-confirm.png)
+
+| Other items | What it does |
+|---|---|
+| Confirmation timeout | How long the confirmation waits. 15 to 120 seconds |
+| Max tool calls per turn | How many things one request may do in a row. Default 4 |
+| Tool timeout | How long one tool is allowed to take |
+| Show execution log in the log window | Records what it did in the log window |
+| File index | Scans file names ahead of time so "Find the report" is fast |
+| Custom aliases | Opens the file that links your words like "work mail" to a particular address or app |
+
+## RealTalk
+
+RealTalk looks at your screen periodically and speaks up **first** when something fits the moment. Turn it on with **RealTalk** in the tray menu; the details are in the **Other** tab of the settings window. What each setting means, and how to tune it, is covered in [Tuning RealTalk](../tuning/realtalk.md).
+
+![Settings window, Other tab](../images/client/settings-etc.png)
+
+| Item | What it sets |
+|---|---|
+| Analysis resolution | How sharply it sees your screen. Low / Medium / High / Ultra |
+| Send interval | How often it looks. 1 to 60 seconds, default 10 |
+| Capture display | Which monitor it watches |
+| Include character/UI | Whether captures include the character and windows |
+| Talk frequency | Quiet / Normal / Active / Silent |
+| Look up unfamiliar things | Whether to search the web once for names it does not know |
+
+**Use High or better for analysis resolution.** At Low or Medium it cannot read text on screen and says irrelevant things.
+
+**Silent** never speaks up but keeps watching, and uses what it saw in later conversation. The default **capture display** is whichever screen the character is on, and window titles from other monitors are never sent to the server.
+
+With **Look up unfamiliar things** on, unfamiliar names read off your screen are sent to an external search engine. Turn it off if you would rather keep your screen contents private.
+
+## Alert detection
+
+When a Windows notification or messenger popup appears, the character sees it and speaks up. Choose the mode under **Alert detection** in the **Other** tab of the settings window.
+
+| Value | What it watches |
+|---|---|
+| None | Nothing. The default |
+| Windows | The app name and body of notifications in the Windows notification center |
+| KakaoTalk+Windows | The above, plus KakaoTalk popups captured as images and read |
+
+Notifications that arrive while locked are not passed to the character. Notifications that Jarvis raised itself are ignored so they do not feed back.
+
+## Other settings
+
+The **Other** tab holds a few things besides RealTalk and alerts.
+
+| Item | What it does |
+|---|---|
+| User emotion analysis | Reads the mood of what you wrote and reacts to it. Off by default |
+| Run on startup | Starts with Windows |
+| Display language | The language of the program's own text (Korean / English). Changing it restarts the program |
+
+The display language only changes the client's screens. The language the character speaks follows the character settings on the server, and the control panel's language is set in the control panel itself.
+
+## The log window
+
+Past conversations are shown as speech bubbles. Open it with **Log** in the tray menu.
+
+![Log window](../images/client/log.png)
+
+**Show chat only** keeps just what you and the character said, hiding internal entries such as RealTalk's screen observations and alert detections.
+
+Right-click an entry to open a menu right there.
+
+![Log window right-click menu](../images/client/log-context-menu.png)
+
+| Menu | What it does |
+|---|---|
+| Delete this entry | Deletes that single line |
+| Reset position | Returns the character's position and size to the defaults |
+
+**Delete all** at the top right empties the whole log. Conversations are stored on the server, so they survive reinstalling the client. No emotion card appears while the log window is open.
 
 ## Lock and password
 
-Lock the screen from the tray menu with **Lock** when you step away.
+When you step away, lock the screen with **Lock** in the tray menu or the **Lock** tab of the settings window.
 
 ![Lock screen](../images/client/lock-screen.png)
 
-Only your password unlocks it. Change it from **Manage password** in the tray menu or the **Password** tab.
+**The initial password is `3545`.** Change it in the **Password** tab of the settings window by entering the current and new passwords. **Manage password** in the tray menu goes to the same place.
 
-If you forget it, resetting the settings is the only way in. Use the **Reset** tab. Conversations live on the server, so they are not lost.
+While locked:
+
+- The settings window closes and the microphone turns off
+- The tray menu offers only Show mascot, Restart and Quit
+- Capture keys and alert detection stop, and text in the input box is not sent
+- Closing and reopening the program brings it back still locked
+
+With **Lock on boot** in the **Lock** tab turned on, the program starts locked every time.
+
+![Settings window, Lock tab](../images/client/settings-lock.png)
+
+If you forget the password, resetting the settings is the only way in. Use the **Reset** tab of the settings window. The password goes back to `3545`, and conversations live on the server so they are not lost.
 
 ## Updates
 
 ![Settings window, Update tab](../images/client/settings-update.png)
 
-With **Check for updates at startup** on, every launch looks for a newer version on GitHub. To check by hand press **Check latest version**, then **Update now** to download and apply it. The program restarts afterwards.
+With **Check for updates on startup** on, every launch looks for a newer version on GitHub and, if there is one, asks **Update now / Later**. Choosing **Later** stops it asking about that version; it asks again when a newer one appears.
+
+To check by hand, press **Check for updates**, then **Update now** if there is a newer version to download and apply it. The program restarts, and the files are swapped in the meantime. The settings file and imported characters are not touched by an update.
 
 The server updates separately, from the **Update** tab of the control panel. Client and server are meant to run at matching versions, so do not leave one behind for long.
 
 ## Resetting settings
 
-Press **Reset** in the **Reset** tab, confirm, and settings return to their original state. The program restarts automatically.
+Press **Reset** in the **Reset** tab of the settings window, confirm, and settings return to their original state before the program restarts automatically.
 
 ![Settings window, Reset tab](../images/client/settings-reset.png)
 
-What goes and what stays is easy to mix up.
+What goes and what stays is easy to mix up, so here it is.
 
 | Erased | Kept |
 |---|---|
-| All client settings | Conversations (they live on the server) |
-| Character position and size, password | What the character remembers about you |
-| The list of imported characters | Server settings |
+| All client settings (including the server address) | Conversations and memory (they live on the server) |
+| Character position and size, password (back to 3545) | Imported character files and the currently selected character |
+| Jarvis allowed-tool and confirmation settings | Jarvis memos, timers, routines and aliases |
+| RealTalk, alert and graphics settings | Display language |
 
-To erase conversations and memories too, use the **DB** tab of the control panel.
+To erase conversations and memory too, use the **DB** tab of the control panel separately.
+
+## The Debug tab
+
+The tab to use when reporting a problem. Values such as frame rate, memory and character position update live. Press **Start**, close the settings window and leave it for 60 seconds, and it summarises CPU and frame usage while idle. Use **Copy results** and the log's **Copy** to paste the contents into your report.
+
+## The Guide window
+
+**Guide** in the tray menu, or the **Guide** tab of the settings window, shows this document as it is. With internet it fetches the latest copy; without, it shows the last copy it saved, or the built-in summary if there is none. **Open web guide** at the bottom opens the full manual in your browser.
+
+## Where files are stored
+
+| What | Where |
+|---|---|
+| Settings (`settings.json`) | The program folder. If that is not writable, `AppData\LocalLow` under your user folder |
+| Imported characters | `Characters` in the program folder |
+| Jarvis memos, timers, routines and aliases | The `Jarvis` folder next to the settings file |
+| Screenshots Jarvis saved | `Screenshots` in your Pictures folder |
+
+Move the whole program folder and the settings and characters come with it. Conversations are on the server.
 
 ## Troubleshooting
 
 | Symptom | Look here first |
 |---|---|
-| No reply | Is the server running, is Server status `Normal` |
-| No sound | Output device in the Sound tab, is TTS on in the server |
-| Microphone ignored | Microphone device in the Sound tab, Listen only to me strictness |
+| No reply | Is the server running, is the status in the settings window's Server tab `OK` |
+| No sound | Output device in the Sound tab, is TTS on in the server (it is off at first) |
+| Microphone ignored | Microphone device in the Sound tab, is speech recognition on in the server, strictness |
 | Character not visible | Tray menu, Show mascot and Bring to center |
 | No tray icon | Restart the program |
+| Settings are not saved | Did you press **Confirm** at the bottom of the settings window |
 
 If the tray registration fails, settings and log icons appear beside the character instead. Restarting usually brings it back.
+
+For more, see [Troubleshooting](../troubleshooting.md) and the [FAQ](../faq.md).

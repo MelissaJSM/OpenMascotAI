@@ -10,44 +10,53 @@ Start by finding out whether your machine can run the chat model at all. Select 
 |---|---|
 | Fits within capacity | Use it as is |
 | Slightly over | Trim it using [Fitting into VRAM](vram.md) |
-| Far over | Go straight to [API mode](../server/api-mode.md) |
+| Far over | Download a smaller model, or go to [API mode](../server/api-mode.md) |
 
-## The Low spec button
+The smallest model (Gemma4 E2B) runs even on a 6GB-class card. With no graphics card at all, or only integrated graphics, API mode is effectively the only route.
+
+## The Low VRAM button
 
 Switching to API mode reveals two buttons in the Monitoring tab.
 
 | Button | What it does |
 |---|---|
-| Low spec | Moves speech synthesis and emotion analysis to the CPU and turns speech recognition off, in one go |
-| Restore | Puts back the settings from before Low spec was pressed |
+| Low VRAM | Moves speech synthesis to the CPU (left alone if already off), emotion analysis to the CPU and turns speech recognition off, in one go |
+| Restore | Puts back the settings from before Low VRAM was pressed |
 
-**Both need Apply settings to take effect.** Speech synthesis that is already off is left alone.
-
-With nothing remembered, **Restore** falls back to speech synthesis on GPU, emotion analysis on GPU and speech recognition on.
+**Press Apply settings to take effect.** Restore works from the values the browser remembered before Low VRAM was pressed. With nothing remembered, it falls back to speech synthesis on GPU, emotion analysis on GPU and speech recognition on.
 
 The two buttons **only appear in API mode.** In local mode, change each setting in its own tab.
 
 ## Doing it by hand
 
+You can also set each one yourself without the buttons.
+
 | Where | What to change |
 |---|---|
-| TTS / Filter / RAG tab | Use TTS to `CPU mode` or `No` |
-| TTS / Filter / RAG tab | Emotion analysis to `CPU mode` |
+| TTS/Filter/RAG tab | Use TTS to `CPU mode` or `No` |
+| TTS/Filter/RAG tab | Emotion analysis to `CPU mode` |
 | Speech recognition tab | Use speech recognition to `No` |
-| LLM tab | Reduce context, lower cache quantization |
+| LLM tab | Reduce the context and set cache quantization to `q8_0` |
 
 ## What you give up
 
 | Change | Cost |
 |---|---|
-| Speech synthesis on CPU | The voice takes longer to arrive |
+| Speech synthesis on CPU | Each sentence takes several seconds longer to become sound |
 | Speech synthesis off | No voice. Text only |
 | Emotion analysis on CPU | Almost nothing. The model is small |
-| Speech recognition off | You cannot talk out loud |
+| Speech recognition off | You cannot talk out loud. Typing still works |
 | Smaller context | Less conversation remembered. Jarvis uses tools poorly |
+| Smaller model | Simpler speech, and Jarvis tool calls become unreliable |
 | API mode | Conversations leave your machine and cost money |
 
-**Moving emotion analysis to the CPU costs the least.** It frees 0.6GB for almost nothing, so start there.
+**Moving emotion analysis to the CPU costs the least.** It frees 0.6GB for almost nothing, so start there. A fresh install is already on the CPU.
+
+## When CPU and RAM matter too
+
+With speech synthesis on the CPU, a laptop with few cores answers noticeably late. In that case you are better off turning TTS off and chatting in text.
+
+You can also load only some of the chat model's layers onto the GPU and run the rest on the CPU (GPU layers in the LLM tab), but generation slows down so much that it is not recommended for conversation.
 
 ## If that is still not enough
 

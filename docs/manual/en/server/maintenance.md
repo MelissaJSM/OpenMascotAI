@@ -1,56 +1,77 @@
 # Data and updates
 
-Backing up conversations and moving the server to a newer version. This page covers the **DB**, **Update** and **About Me** tabs together.
+Where you back up chat history and move the server to a new version. This page covers the control panel's **DB** tab, **Update** tab and **About Me** tab together.
 
-## Backing up your data (DB tab)
+## Data backup (DB tab)
 
 ![DB tab](../images/server/sql.png)
 
-Conversations, settings and memories all live in a single database file. Its location is shown at the top under **DB file path**.
+Chat history, settings and memory all live in one database file. Its location is shown in **DB file path** at the top of the screen: `data/lucia.db` in the server folder.
 
-| Button | What it does | Note |
+| Button | What it does | Caution |
 |---|---|---|
-| Export DB (backup) | Saves the current state to a file | Always safe |
-| Import DB (restore) | Restores from a backup file | Only with the main server stopped |
+| Export DB (backup) | Downloads the current state as `lucia-backup-<date>-<time>.db` | Safe at any time |
+| Import DB (restore) | Reverts to a backup file | Only after stopping the main server |
 
-On restore the existing database is backed up automatically inside the `data` folder, so a bad restore can be undone.
+When restoring, the existing database is backed up automatically as `lucia-pre-restore-<date>-<time>.db` inside the `data` folder, so there is a way back even from a wrong restore. Choosing a file that is not a backup is refused.
 
-**Export before moving machines or reinstalling.** That one file carries your conversations and memories with you.
+**Export before moving to another computer or reinstalling.** This one file carries your conversations and memories with you. API keys are not in this file, so enter them again on the new computer.
 
-## The DB browser
+## DB browser
 
-Lower in the same tab you can look at the database directly. Pick a table from the **Table** dropdown.
+Lower on the same tab you can look directly at the database contents. Choose the table to view with the **Table** dropdown. 50 rows are shown at a time; page with **Previous / Next**.
 
-Double-click a cell to edit it. Enter saves, Shift+Enter adds a line break, Esc cancels.
+| Table | What it holds |
+|---|---|
+| logs | Chat history |
+| serverSettings | Server settings |
+| memoryFacts | Memory items |
+| apiUsage | API mode usage |
 
-**Rows can only be deleted from the `logs` table.** Treat the others as read-only.
+Double-click a cell to edit it. Enter saves, Shift+Enter adds a line break, Esc cancels. Editing the settings table directly is not recommended; changing things in their own tabs is safer.
 
-## Three kinds of reset
+**Row deletion works only in the `logs` table.** Treat the other tables as read-only.
 
-The red buttons cannot be undone, so check what goes before pressing.
+## The three resets
 
-| Button | What is erased | What stays |
+The red buttons cannot be undone, so check what gets deleted before pressing. The confirmation dialog appears twice.
+
+| Button | What is deleted | What remains |
 |---|---|---|
-| Delete selected rows | The log rows you picked | Everything else |
-| Clear conversation log | Conversations and memories extracted from them | Hand-written memories, settings |
-| Reset server settings | Server settings | Conversations, memories |
+| Delete selected row | The one log row you chose | Everything else |
+| Reset chat logs | All chat history and the memories extracted from it | Manual memories, notes, settings |
+| Reset server settings | All server settings | Chat history, memories |
 
-**Clearing the conversation log also removes the memories extracted from it.** Your own note and any items you edited by hand remain.
+**Clearing chat logs also deletes the memories automatically extracted from them.** Notes you wrote and items you edited by hand remain.
 
-## Updating the server (Update tab)
+**Reset server settings** returns everything to defaults: model choice, GPU, TTS, even the character concept. If the server was running it restarts automatically. Back up with **Export DB** before pressing. API keys are not part of settings and remain.
+
+## Server update (Update tab)
 
 ![Update tab](../images/server/update.png)
 
-**Check latest version** looks for a new release on GitHub. If there is one, **Update now** downloads and applies it.
+Press **Check for updates** to look for a new release on GitHub. It also checks once automatically when the control panel opens, and a banner appears at the top left if there is a new version.
 
-**The server stops briefly** while it is applied and the control panel restarts. Do not do this mid-conversation.
+If there is one, **Update now** downloads and applies it. While it is applied **the server stops briefly** and the control panel restarts. Do not do it mid-conversation.
 
-`Check failed — HTTP Error 404` means there is no release yet or no internet. It is not an error on your side.
+An update replaces program files only. These folders are left alone.
 
-The client updates separately, from the **Update** tab of its settings window. **The two are meant to run at matching versions**, so do not leave one behind for long.
+| Folder | What it holds |
+|---|---|
+| `data/` | Database, API keys |
+| `Models/` | Chat and speech recognition models |
+| `Lib/` | Engines and auxiliary models |
+
+`Couldn't check - HTTP Error 404` means there is no release yet or the internet is blocked. It is not an error. The result of the last update can be seen with **View log**.
+
+The client is updated separately. Use the **Update** tab in the client's settings window. **The two are built to match version for version,** so do not run one updated and the other not for long.
+
+## Moving over from an old version
+
+If an older version's `config.json` is in the server folder, it is moved into the database automatically on first run and the file is renamed `config.json.migrated`. From then on settings are stored only in the database.
 
 ## About Me
 
 ![About Me tab](../images/server/about.png)
 
-Lists the external libraries and models this program uses along with their licences. Developer contact and the GitHub link are here too.
+Lists the external libraries and models this program uses, with each one's licence. The manual, GitHub and Releases links and the developer's contact are here too.

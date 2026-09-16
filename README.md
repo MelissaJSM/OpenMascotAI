@@ -10,7 +10,16 @@
 <p align="center">
   <a href="https://melissa-industry.gitbook.io/openmascotai"><b>사용설명서</b></a> ·
   <a href="https://melissa-industry.gitbook.io/openmascotai/en">English</a> ·
-  <a href="https://github.com/MelissaJSM/OpenMascotAI/releases">다운로드</a>
+  <a href="https://github.com/MelissaJSM/OpenMascotAI/releases">다운로드</a> ·
+  <a href="https://melissa-industry.gitbook.io/openmascotai/faq">FAQ</a>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6" alt="Windows">
+  <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT">
+  <img src="https://img.shields.io/badge/Unity-6-black" alt="Unity 6">
+  <img src="https://img.shields.io/badge/Python-3.11–3.13-3776AB" alt="Python">
+  <img src="https://img.shields.io/badge/llama.cpp-Vulkan%20%2F%20CUDA-orange" alt="llama.cpp">
 </p>
 
 ---
@@ -19,56 +28,115 @@
 
 <img src="docs/manual/ko/images/client/desktop.png" alt="바탕화면 위의 캐릭터" width="420" align="right">
 
-- **대화** — 캐릭터 옆 입력창에 쓰거나 마이크로 말을 겁니다. 감정에 맞는 표정·모션·목소리로 답합니다.
-- **자비스** — "메모장 켜줘", "10분 타이머", "이 폴더 zip으로 묶어" 같은 컴퓨터 일을 말로 시킵니다.
+- **대화** — 캐릭터 옆 입력창에 쓰거나 마이크로 말을 겁니다. 감정에 맞는 표정·모션·목소리로 답합니다. 화면 일부를 잘라 보여 주며 물을 수도 있습니다.
+- **자비스** — "메모장 켜줘", "10분 타이머", "이 폴더 zip으로 묶어" 같은 컴퓨터 일을 말로 시킵니다. 96가지 도구, 되돌리기, 루틴, 위험한 일은 확인 창.
 - **리얼톡** — 화면을 보고 상황에 맞는 말을 먼저 겁니다. 말 거는 빈도를 고를 수 있습니다.
 - **기억** — 대화에서 알게 된 것을 항목별로 기억하고, 직접 적어 둘 수도 있습니다.
-- **캐릭터 교체** — Live2D 모델과 VRM 모델을 가져와 바꾸고, 표정·모션을 직접 배정합니다.
+- **캐릭터 교체** — Live2D 모델과 VRM 모델을 가져와 바꾸고, 표정·모션을 직접 배정합니다. 모션이 없는 모델은 자동 생성.
 
-**대화 내용이 밖으로 나가지 않습니다.** LLM · 음성인식 · 음성합성 · 감정 분석 · 웹 검색이 모두 로컬에서 돌아갑니다.
-그래픽카드 메모리가 부족하면 외부 AI 서비스(OpenAI · Anthropic · Gemini 등)를 대신 쓸 수도 있습니다.
+**대화 내용이 밖으로 나가지 않습니다.** LLM · 음성인식 · 음성합성 · 감정 분석이 모두 로컬에서 돌아갑니다. 웹 검색은 끌 수 있고, 사용 통계를 보내는 기능은 없습니다.
+그래픽카드 메모리가 부족하면 외부 AI 서비스(OpenAI · Anthropic · Gemini · xAI · OpenRouter)를 대신 쓸 수도 있습니다.
 
 <br clear="right">
+
+## 어떻게 생겼나요
+
+| 캐릭터와 대화 | 설정 창 | 자비스 |
+|---|---|---|
+| <img src="docs/manual/ko/images/client/chat.png" width="280"> | <img src="docs/manual/ko/images/client/settings-character.png" width="280"> | <img src="docs/manual/ko/images/client/settings-jarvis.png" width="280"> |
+
+| 서버 관리 패널 — 모니터링 | LLM | TTS / 감정 / 검색 |
+|---|---|---|
+| <img src="docs/manual/ko/images/server/monitoring.png" width="280"> | <img src="docs/manual/ko/images/server/llm.png" width="280"> | <img src="docs/manual/ko/images/server/ttsfilter.png" width="280"> |
+
+## 어떻게 돌아가나요
+
+캐릭터(클라이언트)와 서버, 두 프로그램으로 되어 있습니다. 같은 컴퓨터에 두어도 되고, 그래픽카드가 좋은 다른 컴퓨터에 서버를 두어도 됩니다.
+
+```mermaid
+flowchart LR
+  subgraph Client["클라이언트 (Unity)"]
+    C1[Live2D / VRM 캐릭터]
+    C2[마이크 · 화면 캡처 · 알림 감지]
+    C3[자비스 도구 실행<br/>앱 · 창 · 파일 · 타이머 …]
+  end
+  subgraph Server["서버 (Python)"]
+    S0[관리 패널]
+    S1[llama.cpp<br/>대화 · 관찰 · 도구 호출]
+    S2[GPT-SoVITS<br/>음성 합성]
+    S3[Qwen3-ASR<br/>음성인식]
+    S4[KoELECTRA<br/>감정 분석]
+    S5[(SQLite<br/>대화 · 기억 · 설정)]
+  end
+  C2 -- "WebSocket :3545" --> S1
+  S1 --> S2 --> C1
+  S1 --> S4 --> C1
+  C2 --> S3 --> S1
+  S1 -. "도구 호출" .-> C3
+  S1 --- S5
+  S0 --- S1
+  S1 -. "API 모드(선택)" .-> X[(외부 LLM 서비스)]
+```
+
+| 부분 | 하는 일 | 기술 |
+|---|---|---|
+| [클라이언트](OpenMascotAI_Client/) | 캐릭터 표현, 입력·소리·화면, 자비스 도구 실행 | Unity 6 (IL2CPP, Win64) · Live2D Cubism · UniVRM |
+| [서버](OpenMascotAI_Server/) | 대화·음성·감정·검색 추론, 대화 기록과 기억, 관리 패널 | Python · FastAPI · llama.cpp (Vulkan / CUDA) · ONNX Runtime |
 
 ## 시작하기
 
 캐릭터(클라이언트)와 서버를 **둘 다** 설치해야 합니다. 서버를 먼저 준비하는 순서입니다.
 
 1. [Releases](https://github.com/MelissaJSM/OpenMascotAI/releases)에서 서버와 클라이언트를 내려받습니다
-2. 서버를 설치하고 관리 패널에서 필수 파일과 대화 모델을 받습니다
+2. 서버를 실행해 관리 패널의 **라이브러리** 탭에서 필수 파일과 대화 모델을 받고, **모니터링** 탭에서 시작합니다
 3. 클라이언트를 실행하면 바탕화면에 캐릭터가 나타납니다
 
-자세한 절차는 **[사용설명서 › 시작하기](https://melissa-industry.gitbook.io/openmascotai)** 를 보세요.
+자세한 절차와 첫 대화까지는 **[사용설명서 › 시작하기](https://melissa-industry.gitbook.io/openmascotai/getting-started/install-server)** 를 보세요. 처음에는 목소리와 음성인식이 꺼져 있으니 [첫 실행](https://melissa-industry.gitbook.io/openmascotai/getting-started/first-run) 안내대로 켜면 됩니다.
 
 | 필요한 것 | |
 |---|---|
 | 운영체제 | Windows 10 / 11 (64비트) |
-| 그래픽카드 | Vulkan 지원, 메모리 8GB 이상 권장 |
-| 그 밖에 | 서버 실행에 Python 3.11~3.13 |
+| 그래픽카드 | Vulkan 지원(제조사 무관), 메모리 8GB 이상 권장. 없으면 API 모드 |
+| 그 밖에 | 서버 실행에 Python 3.11~3.13, 설치 시 인터넷 |
+
+## 설명서 한눈에
+
+| 알고 싶은 것 | 볼 곳 |
+|---|---|
+| 캐릭터 쪽 기능 전부 | [클라이언트 사용설명서](https://melissa-industry.gitbook.io/openmascotai/client/guide) |
+| 자비스에게 시킬 수 있는 일 | [자비스 명령 사전](https://melissa-industry.gitbook.io/openmascotai/client/jarvis) |
+| 관리 패널의 각 탭 | [서버 관리 패널](https://melissa-industry.gitbook.io/openmascotai/server/monitoring) |
+| 메모리가 모자란다 | [VRAM 맞추기](https://melissa-industry.gitbook.io/openmascotai/tuning/vram) · [저사양 구성](https://melissa-industry.gitbook.io/openmascotai/tuning/low-spec) |
+| 무엇이 밖으로 나가나 | [개인정보와 네트워크](https://melissa-industry.gitbook.io/openmascotai/privacy) |
+| 안 된다 | [문제 해결](https://melissa-industry.gitbook.io/openmascotai/troubleshooting) · [FAQ](https://melissa-industry.gitbook.io/openmascotai/faq) |
 
 ## 저장소 구성
 
-| 구성 | 경로 | 기술 |
+| 구성 | 경로 | 내용 |
 |---|---|---|
-| 클라이언트 | [`OpenMascotAI_Client/`](OpenMascotAI_Client/) | Unity 6 (IL2CPP, Win64) · Live2D Cubism · UniVRM |
-| 서버 | [`OpenMascotAI_Server/`](OpenMascotAI_Server/) | Python · FastAPI · llama.cpp (Vulkan / CUDA) |
-| 사용설명서 원본 | [`docs/manual/`](docs/manual/) | 마크다운 (깃북 Git Sync) |
+| 클라이언트 | [`OpenMascotAI_Client/`](OpenMascotAI_Client/) | Unity 프로젝트, 기본 캐릭터 팩, 네이티브 플러그인 |
+| 서버 | [`OpenMascotAI_Server/`](OpenMascotAI_Server/) | 관리 패널 · 메인 서버 · 추론 어댑터 · 테스트 |
+| 사용설명서 원본 | [`docs/manual/`](docs/manual/) | 마크다운 (깃북 Git Sync, 한국어·영어) |
+| 브랜드 자산 | [`docs/brand/`](docs/brand/) | 아이콘·히어로 이미지와 생성 스크립트 |
+| 도구 | [`scripts/`](scripts/) | 릴리스 패키징, 설명서 검사·촬영, 번역 게이트 |
 
 ## 개발
 
 빌드·테스트·프로젝트 구조는 각 하위 README에 있습니다.
 
-- [클라이언트 개발 문서](OpenMascotAI_Client/README.md) — Unity 버전, 빌드 명령, 어셈블리 경계
-- [서버 개발 문서](OpenMascotAI_Server/README.md) — 개발 환경, 테스트, 포트, 프로젝트 구조
-- 설명서 원본을 고치는 방법과 검사 도구: [`docs/manual/`](docs/manual/) · `scripts/docs/`
+- [클라이언트 개발 문서](OpenMascotAI_Client/README.md) — Unity 버전, 빌드 명령, 어셈블리 경계, 런타임 데이터 위치
+- [서버 개발 문서](OpenMascotAI_Server/README.md) — 개발 환경, 테스트, 프로세스와 포트, 프로젝트 구조
+- 설명서 원본을 고치는 방법과 검사 도구: [`docs/manual/README.md`](docs/manual/README.md)
 
 클라이언트와 서버는 **같은 버전 문자열**을 씁니다(`bundleVersion` = `Core/__version__.py`).
-릴리스 패키징 스크립트가 빌드할 때 일치 여부를 검사합니다.
+릴리스 패키징 스크립트가 빌드할 때 일치 여부를 검사하고, 앱의 자동 업데이트도 같은 릴리스 태그를 봅니다.
+
+문제를 발견했거나 제안이 있으면 [Issues](https://github.com/MelissaJSM/OpenMascotAI/issues)에 남겨 주세요. 관리 패널 **모니터링** 탭의 로그와 서버·클라이언트 버전을 함께 적어 주시면 빨리 볼 수 있습니다.
 
 ## 라이선스
 
-**MIT 라이선스.** 함께 쓰이는 외부 구성요소는 각자의 라이선스를 따르며,
-목록은 각 하위 README와 서버 관리 패널의 **About Me** 탭에 있습니다.
+**MIT 라이선스.** 함께 쓰이는 외부 구성요소(llama.cpp, GPT-SoVITS, Live2D Cubism SDK, UniVRM, ONNX Runtime, Gemma 등)는 각자의 라이선스를 따르며,
+목록은 각 하위 README와 서버 관리 패널의 **About Me** 탭에 있습니다. Live2D Cubism SDK는 Live2D의 배포 조건을, Gemma 모델은 Google의 이용약관을 따릅니다.
 
 ---
 <p align="center"><i>Developed by 멜리사J (MelissaJSM) — jsm930602@gmail.com</i></p>

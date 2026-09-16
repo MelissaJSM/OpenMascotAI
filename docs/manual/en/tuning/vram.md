@@ -8,8 +8,8 @@ Three parts.
 
 | Part | What it is |
 |---|---|
-| Model weights | The chat model file itself. The biggest by far |
-| KV cache | The space that holds the conversation. Scales with context |
+| Model weights | The chat model file itself. The biggest by far, and almost the same as the file size |
+| KV cache | The space that holds the conversation. Scales with context length |
 | Auxiliary models | Speech synthesis, emotion analysis, speech recognition |
 
 **Estimated VRAM** in the LLM tab is the sum of these three.
@@ -24,32 +24,43 @@ Measured figures. They vary a little by card and configuration.
 
 | Auxiliary model | Roughly | How to reduce it |
 |---|---|---|
-| Speech synthesis (TTS) | About 1.9GB | CPU mode or No, in the TTS / Filter / RAG tab |
+| Speech synthesis (TTS) | About 1.9GB | CPU mode or No, in the TTS/Filter/RAG tab |
 | Emotion analysis | About 0.6GB | CPU mode, in the same tab |
-| Speech recognition (ASR) | About 1.9GB | Off, in the Speech recognition tab |
+| Speech recognition (ASR) 0.6B | About 1.9GB | Off, in the Speech recognition tab |
+| Speech recognition (ASR) 1.7B | About 4GB | Go back to 0.6B |
 | Speaker recognition | 0 | Always runs on the CPU |
 
 Moving all three to the CPU or turning them off **recovers about 4.4GB** for the chat model.
 
-## Reading the estimate
+A fresh install has TTS off, emotion analysis on the CPU and speech recognition off, so the auxiliary share is close to zero. Turn them on one at a time and watch how Estimated VRAM moves before you decide.
+
+## Reading the Estimated VRAM card
 
 | Reading | Meaning |
 |---|---|
-| Under 90% of capacity | Comfortable |
-| 90% or more | Warning. Another program could push you over |
-| Over 100% | The server will not start |
+| No mark | Under 90% of capacity. Comfortable |
+| `may run short` | 90% or more. Another program could push you over |
+| `likely to fail to start` | Over 100%. Starting as it is usually fails |
 
-**It is an approximation from weights and cache only.** Drivers and other programs are not counted, so leave roughly 10% spare. Leave more if you also game or edit video.
+**It is a warning. It does not stop you starting.** The number is an approximation from weights and cache only, so drivers and other programs are not counted. Leave roughly 10% spare. Leave more if you also game or edit video.
+
+Actual usage is shown under **GPU usage** in the Monitoring tab once the server is running. If the estimate and the real figure differ a lot, another program is using the memory.
 
 ## What to cut, in order
 
 Most effective first. Work down the list.
 
 1. **Reduce the context** — `Context` in the LLM tab. The fastest win. But do not go below 16k if you use Jarvis
-2. **Lower the cache quantization** — from `f16` to something smaller. Answer quality barely changes
+2. **Lower the cache quantization** — from `f16` to `q8_0`. The cache halves and answer quality barely changes
 3. **Move auxiliary models to the CPU** — see the table above. A slightly slower voice buys you several GB
 4. **Use a smaller chat model** — take one size down in the Library tab
-5. **Switch to API mode** — conversation moves to an external service, with the privacy and cost that implies
+5. **Switch to API mode** — only the conversation moves to an external service. It leaves your machine and costs money
+
+Estimated VRAM updates as soon as you change something, so you can read the number before pressing Apply settings.
+
+## With two cards
+
+In the GPU card of the LLM tab you can split the chat model across two cards, and TTS, emotion analysis and speech recognition can each be pointed at a different card in their own tabs. The usual arrangement is the chat model on the big card and the auxiliary models on the small one. Estimated VRAM is worked out per card.
 
 ## Why not to turn on Full SWA cache
 

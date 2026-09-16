@@ -1,0 +1,87 @@
+# Privacy and network
+
+One page on **what this program sends out and what it stores where.** With the default settings, your conversations never leave this computer.
+
+## What goes out
+
+With the default settings (local mode), this is everything that reaches the internet.
+
+| When | Where | What |
+|---|---|---|
+| When the control panel opens | GitHub | A request asking whether a new version exists. Version number only |
+| When the client starts | GitHub | New version check. Opening the guide window also downloads the manual text |
+| Downloads from the Library tab | GitHub, Hugging Face | Engine and model files. The client's voice detection model also comes from Hugging Face |
+| The MyIP button in the Server tab | ipify.org | Asks for this computer's public IP. Only when pressed |
+| While web search is on | DuckDuckGo | The search term the character wrote, and the address of any page it chose to read |
+| While RealTalk lookup is on | DuckDuckGo | An unfamiliar name read off the screen |
+
+**There is no usage statistics or error reporting.** There are no accounts either.
+
+Web search sends only the search term. But the character writes that term from the conversation, so part of the conversation can be in it. To block it completely, set **Web search** in the TTS/Filter/RAG tab to `No` and turn off **Look up unfamiliar things** in the Other tab. Jarvis Mode always uses web search, so turn Jarvis off as well.
+
+## In API mode
+
+Once you switch to API mode, conversations are sent to the service you chose. Precisely, this is what goes out.
+
+- The character settings (concept) and user info (name, gender, date of birth)
+- Recent conversation history, memory items and any notes you wrote yourself
+- Screen images, while RealTalk is on
+- Tool results such as window titles and file names, while Jarvis is on
+
+How each service handles this data is governed by that service's terms. Switch back to local and nothing goes out again.
+
+## Traffic inside the computer
+
+The client and server talk over the network even on the same machine. If the firewall asks, allow it.
+
+| Port | Who | Reachable from outside |
+|---|---|---|
+| 3545 | Where the server accepts the client | Yes, from the same network |
+| 3546 | Delivers voice files to the client | Yes, from the same network |
+| 3990 | The control panel | This computer only |
+| 3982 · 3983 · 4595 | Internal traffic for the chat model, speech recognition and speech synthesis | This computer only |
+
+**3545 and 3546 can be reached from other computers on the same network.** That is for running the server on one computer and the character on another. There is no authentication, so use it only on a network you trust, such as home or the office, and do not leave the server running on public Wi-Fi. The control panel only ever opens on this computer.
+
+## Where things are stored
+
+### Server folder
+
+| Location | What |
+|---|---|
+| `data/lucia.db` | Conversations, memories and all settings. The one file to back up |
+| `data/secrets.json` | API keys. Encrypted with your Windows account, so unreadable from another account or computer |
+| `data/ui_prefs.json` | The control panel language |
+| `Models/` | Chat and speech recognition models |
+| `Lib/` | Engines, auxiliary models and the built-in voice |
+| `audio_files/` | Voice files just produced. Deleted automatically after 30 minutes |
+| `temp_images/` | Images attached to a conversation. Deleted when the conversation ends |
+
+Screens captured by RealTalk are **not stored** on the server. The model looks and they are discarded. What the character said about the screen stays in the conversation history.
+
+No log files are written. The log window in the control panel exists only on screen and is gone once closed.
+
+### Client
+
+| Location | What |
+|---|---|
+| `settings.json` in the program folder | All settings. The lock password is stored only as a hash |
+| `Characters\` in the program folder | Working copies of imported characters |
+| `Jarvis\` next to the settings file | Jarvis memos, to-dos, timers, routines, aliases and the file name index |
+| `C:\Users\<user>\AppData\LocalLow\MelissaIndustry\OpenMascotAI\` | The manual cache and screenshots of KakaoTalk notifications |
+| `Screenshots\` in your Pictures folder | Screenshots you asked Jarvis to save |
+
+If the program folder is not writable, settings and Jarvis data go to the `LocalLow` folder above as well.
+
+The client keeps no conversation history. The log window fetches it from the server each time. Images you capture with the Pause key and attach to a conversation are not kept as files. With Alert detection set to `KakaoTalk+Windows`, screenshots of KakaoTalk popups accumulate in the folder above, so empty it now and then if that bothers you.
+
+## When you want to delete something
+
+| What to delete | Where |
+|---|---|
+| One line of conversation | Right-click in the client log window, or Delete selected row in the DB tab |
+| All conversations | Reset chat logs in the DB tab. Extracted memories are deleted with them |
+| Memories | The two reset buttons in the Memory tab |
+| API keys | Delete on the LLM tab's API screen |
+| Jarvis memos and to-dos | Ask Jarvis to delete them, or delete the files in the `Jarvis` folder yourself |
+| Everything | Delete `data/` in the server folder and it is back to a fresh state |

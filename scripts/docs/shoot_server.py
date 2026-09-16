@@ -22,6 +22,21 @@ TABS = [
 
 DEFAULT_ACCOUNT = os.environ.get("USERNAME") or os.environ.get("USER") or ""
 
+# 탭 기본 화면만으로는 안 보이는 장면 — 하위 탭·모드 전환 뒤에 한 장 더 찍는다.
+#   name: 저장 파일 이름 / tab: 먼저 누를 탭 / click: 누를 셀렉터 / js: 실행할 스크립트
+# LLM 탭의 API 화면은 저장 없이 폼만 바꾼다(llm.setProviderMode) — 설정 적용을 누르지 않으니
+# 사용자 설정은 그대로다. 촬영 뒤 로컬로 되돌린다.
+EXTRA_SHOTS = [
+    {"name": "library-qat", "tab": "library", "click": "#lib-subtab-qat"},
+    {"name": "library-lora", "tab": "library", "click": "#lib-subtab-lora"},
+    {"name": "llm-api", "tab": "llm",
+     # 저장된 키의 끝 4자리 힌트(••••xxxx)도 그림에 남기지 않는다 — 문서 언어와 무관한 기호로 바꾼다.
+     "js": "async () => { const m = await import('/js/tabs/llm.js'); m.setProviderMode('api');"
+           " const h = document.getElementById('api-key-hint');"
+           " if (h && h.textContent) h.textContent = h.textContent.replace(/[A-Za-z0-9]{4}\\s*$/, '••••'); }",
+     "undo": "async () => { const m = await import('/js/tabs/llm.js'); m.setProviderMode('local'); }"},
+]
+
 
 def replacement_for(lang: str) -> str:
     """그림에 남길 대체 문자열 — 문서 언어를 따른다."""
@@ -192,6 +207,24 @@ def shoot(base_url: str, lang: str, out_dir: str, account: str = DEFAULT_ACCOUNT
                 path = out / f"{tab}.png"
                 page.screenshot(path=str(path))
                 saved.append(str(path))
+
+            for shot in EXTRA_SHOTS:
+                page.click(f'button.nav-btn[data-tab="{shot["tab"]}"]')
+                page.wait_for_timeout(500)
+                if shot.get("click"):
+                    page.click(shot["click"])
+                if shot.get("js"):
+                    page.evaluate(shot["js"])
+                page.wait_for_timeout(700)
+                page.evaluate(_MASK_JS, terms)
+                left = leftover_terms(page.evaluate(_VISIBLE_JS), terms)
+                if left:
+                    raise RuntimeError(f"{shot['name']} 장면에 개인정보가 남아 있다 {left} — 촬영 중단")
+                path = out / f"{shot['name']}.png"
+                page.screenshot(path=str(path))
+                saved.append(str(path))
+                if shot.get("undo"):
+                    page.evaluate(shot["undo"])
         finally:
             if original in ("ko", "en"):
                 page.request.put(f"{base_url}/api/ui-language", data={"language": original})

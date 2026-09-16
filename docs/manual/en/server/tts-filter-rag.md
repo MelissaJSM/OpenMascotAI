@@ -1,60 +1,87 @@
 # TTS / Filter / RAG
 
-Three things share one screen: the speech synthesis that makes the voice, the emotion analysis that reads mood, and web search.
+Three things share one screen: speech synthesis that makes the voice, emotion analysis that reads the feeling in the words, and web search.
 
-![TTS / Filter / RAG tab](../images/server/ttsfilter.png)
+![TTS/Filter/RAG tab](../images/server/ttsfilter.png)
 
 ## Speech synthesis (TTS)
 
-### Mode
+### Use TTS
 
 | Value | Meaning |
 |---|---|
-| GPU mode | Generated on the graphics card. Fastest |
-| CPU mode | Generated on the CPU. Slower, but uses no graphics memory |
-| No | No voice at all. Text only |
+| GPU mode | Made on the graphics card. Fastest |
+| CPU mode | Made on the CPU. Slower, but uses no graphics memory |
+| No | No voice is made. Text-only conversation |
 
-If graphics memory is tight, switching to CPU mode alone frees up close to 2GB.
+**On a fresh install this is `No`.** To hear the voice, change it to GPU mode or CPU mode and press Apply settings.
+
+If graphics memory is tight, switching to CPU mode alone saves close to 2GB. In return, each sentence takes several seconds longer to come out as sound.
 
 ### Language
 
-The language of the voice. Match it to the language your character speaks.
+The language of the voice. Choose from `ko` / `ja` / `zh` / `en` / `auto`; the default is `ko`. Match it to the language the character speaks. `auto` guesses the language per sentence, but mixed-in Chinese characters can make it read as Chinese, so `ko` is recommended for a Korean character.
 
-### Reference audio per emotion
+### Reference voice per emotion
 
-This is where the character's voice is defined. Give it one short clip and it imitates that voice.
+Where the character's voice is decided. Give it one short audio file and it imitates that voice. You set one per emotion.
 
-Each emotion is set separately.
-
-| Emotion | What you provide |
+| Emotion | What to provide |
 |---|---|
-| Neutral, happy, sad, angry, surprised | A `.wav` spoken in that mood, plus its transcript |
+| Normal · Happy · Sad · Angry · Surprised | A `.wav` file spoken in that emotion, and the words spoken in it |
 
-**Use PCM `.wav` files, 3 to 10 seconds long.** In the transcript field write exactly what is said in that clip, and pick its language beside it.
+Choose the file with **Browse**, type exactly what is said in the recording into the transcript field, then pick the transcript's language (`ko` / `ja` / `en` / `zh`) beside it.
 
-Leave a row empty to use the built-in voice. **Reset all** puts every row back at once.
+The file requirements are these.
 
-### TTS GPU
+| Condition | If broken |
+|---|---|
+| Extension is `.wav` | Saving is refused |
+| PCM WAV with a readable header | Saving is refused |
+| 3 to 10 seconds long | Only a warning; it is saved. Quality may suffer |
+| Transcript filled in | Only a warning. Leave it empty and the intonation goes odd |
 
-With several cards, choose which one handles speech synthesis. Splitting it away from the chat model spreads the memory load.
+Leave a slot empty and the built-in default voice is used. **The default voice is a Japanese recording,** so Korean sentences may sound slightly foreign in intonation. A Korean reference voice makes it noticeably more natural. The **Reset all** button puts everything back at once.
+
+Files of the same person speaking in all five emotions work best. If you only have one, put it in **Normal** and leave the rest empty.
+
+### TTS GPU selection
+
+With several graphics cards, choose which one handles speech synthesis. Putting it on a different card from the chat model spreads the memory load. Only selectable in GPU mode.
 
 ## Emotion analysis
 
-Reads the mood of the character's words and sets the expression, motion and tone of voice. With this off the character always speaks with the same face.
+Reads the emotion in the character's words to decide expression, motion and tone of voice. Without it the character always speaks with the same face. It is always on; you only choose where it runs.
 
-Choose between **Use GPU** and **CPU mode**. This model is small (under 1GB) and you will barely notice the difference on CPU, so move it there when memory is tight.
+| Value | Meaning |
+|---|---|
+| Use GPU | Runs on the graphics card |
+| CPU mode | Runs on the CPU. The default |
+
+This model is small (under 1GB), so running it on the CPU makes almost no noticeable difference. Keep it on CPU if memory is tight.
 
 ## Web search
 
-Whether the character may look things up on its own.
+Whether the character looks things up on its own when it does not know. The default is **Yes**.
 
 | Value | Behaviour |
 |---|---|
-| Yes | The character searches the web when it decides it needs to |
-| No | It answers from what it already knows |
+| Yes | When it judges it necessary, the character searches the web by itself |
+| No | Answers only from what it knows, without searching |
 
-**Jarvis Mode always searches regardless of this setting**, because it has to in order to honour requests like "look this up for me".
+**Jarvis mode always uses search, regardless of this setting.** It has to, in order to take instructions like "search for this".
 
-**RAG test** runs one search and shows the result. Use it to check whether searching is blocked in your environment.
+Searches go out through **DuckDuckGo**. The search terms and the addresses of the pages the model decides to read are all that leaves the machine. The conversation itself does not go out, but a search term may contain part of it. Turn it off if that bothers you. What goes out is listed in [Privacy and network](../privacy.md).
 
-Search terms leave your machine for an external search engine. Turn this off if you would rather nothing left.
+Press **Test RAG** to run one search and see the number of results and the time it took. Use it to check whether search is blocked, as on a company network.
+
+## Common problems
+
+| Symptom | Where to look |
+|---|---|
+| No sound | Is Use TTS set to `No`? The output device in the client's Sound tab |
+| Only the first sentence is late | Speech synthesis coming up for the first time. It is faster after that |
+| The voice sounds off | Try a Korean reference voice, 3 to 10 seconds long |
+| Reference voice is refused when saving | Not a `.wav`, or the header is broken. Convert it to PCM WAV |
+| The character always has the same face | Is the expression mapping in the client's Character tab empty? |
+| Test RAG fails | Internet connection; search blocked on a company network |

@@ -79,12 +79,29 @@ NativePlugins/           네이티브 플러그인
 MonoBehaviour 쪽(GUI·Server·Windows·Capture·Live2D·AudioBridge)은 `Assembly-CSharp` 에 남습니다.
 새 코드를 어디에 둘지는 [`CLAUDE.md`](CLAUDE.md)의 규칙을 따르세요.
 
+## 런타임 데이터 위치
+
+포터블 우선입니다. exe 옆에 쓸 수 있으면 그 옆에, 아니면 `%USERPROFILE%\AppData\LocalLow\MelissaIndustry\OpenMascotAI\` 에 둡니다(`Settings/SettingsPaths.cs`).
+
+| 데이터 | 위치 |
+|---|---|
+| 설정 | `settings.json` (잠금 비밀번호는 SHA256+salt 해시) |
+| 캐릭터 작업본 | `Characters\<id>\` · 동봉 원본은 `CharacterPacks\` |
+| 자비스 | 설정 파일 옆 `Jarvis\` (메모·타이머·루틴·별칭·확인 기억·파일 색인) |
+| 가이드 캐시 · 카톡 알림 캡처 | `LocalLow` 쪽 `guide_cache_*.md`, `Captures\` |
+| 업데이트 작업 | `_update\` (stage·backup·apply.log) |
+
+앱의 **가이드 창은 저장소의 `docs/manual/{ko,en}/client/guide.md` raw 파일을 직접 읽습니다**(`Layout/GuideSource.cs`).
+원격 → 캐시 → 내장 요약(`GUI/GuideViewer.Sections.cs`) 순으로 폴백하므로, 그 문서를 고칠 때는 앱 파서(`Layout/GuideMarkdown.cs`) 제약을 지켜야 합니다. 규칙은 [`docs/manual/README.md`](../docs/manual/README.md)에 있습니다.
+
 ## 알아 둘 것
 
 - **투명 창은 DWM 방식입니다.** D3D11 · 플립 모델 끄기가 빌드 가드로 강제됩니다.
 - **IL2CPP에는 `Process.UseShellExecute` 가 없습니다.** 새 실행 코드는 BCL `Process` 대신 Win32 인터롭을 씁니다.
 - **CanvasGroup 알파 0 프레임을 렌더하지 마세요.** 투명 창에서 흰 번쩍임이 납니다.
 - **클라이언트 측 DB가 없습니다.** 대화 로그·설정은 서버 SQLite에 있고 WebSocket RPC로 조회합니다.
+- **자비스 도구 94개는 클라이언트가 실행합니다**(`Jarvis/Tools/*.cs`). 위험 판정·확인 패널은 `Jarvis/JarvisRiskPolicy.cs`·`JarvisHost/JarvisConfirmPanel.cs`, 되돌리기는 `Jarvis/JarvisUndoJournal.cs`.
+- **전역 핫키**: Pause = 영역 캡처, Shift+Pause = 전체 캡처(`Capture/GlobalHotkey.cs`).
 
 ## 외부 라이브러리 / 라이선스
 

@@ -11,6 +11,7 @@
 ## Client
 
 * [Client manual](client/guide.md)
+* [Jarvis command reference](client/jarvis.md)
 
 ## Server control panel
 
@@ -30,6 +31,8 @@
 * [Running on low-spec hardware](tuning/low-spec.md)
 * [Tuning RealTalk](tuning/realtalk.md)
 
-## Troubleshooting
+## Reference
 
-* [By symptom](troubleshooting.md)
+* [Privacy and network](privacy.md)
+* [FAQ](faq.md)
+* [Troubleshooting](troubleshooting.md)

@@ -11,6 +11,7 @@
 ## 클라이언트
 
 * [사용설명서](client/guide.md)
+* [자비스 명령 사전](client/jarvis.md)
 
 ## 서버 관리 패널
 
@@ -30,6 +31,8 @@
 * [저사양 구성](tuning/low-spec.md)
 * [리얼톡 설정](tuning/realtalk.md)
 
-## 문제 해결
+## 참고
 
-* [증상별 해결](troubleshooting.md)
+* [개인정보와 네트워크](privacy.md)
+* [자주 묻는 질문](faq.md)
+* [문제 해결](troubleshooting.md)

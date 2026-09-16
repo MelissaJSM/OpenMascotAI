@@ -53,15 +53,30 @@ python -m pytest ../scripts/i18n          # UI 문구 번역 게이트 (저장�
 UI 문구는 번역을 전제로 씁니다 — 자세한 규칙은 [`CLAUDE.md`](CLAUDE.md)를 보세요.
 `scripts/i18n/i18n_scan.py`의 `violations`·`missing`·`fill`로 확인·보충합니다.
 
-## 포트
+## 프로세스와 포트
 
-| 포트 | 용도 |
-|---|---|
-| 3545 | 메인 서버 (클라이언트 WebSocket) |
-| 3546 | 오디오 |
-| 3982 | LLM (llama-server) |
-| 4595 | TTS |
-| 3990 | 관리 패널 |
+관리 패널(`openmascotai.py`)이 감독자(supervisor)로서 자식 프로세스를 띄우고 감시합니다.
+
+```
+openmascotai.py  (관리 패널, 127.0.0.1:3990~4009 중 빈 포트)
+ └─ 메인 서버      FastAPI WebSocket/REST     0.0.0.0:3545   클라이언트 접속
+     ├─ 오디오 서버  TTS wav 배포               0.0.0.0:3546
+     ├─ llama-server LLM (Vulkan/CUDA)          127.0.0.1:3982  매 기동 랜덤 api-key
+     ├─ llama-server ASR (Qwen3-ASR, -c 2048)   127.0.0.1:3983
+     └─ GPT-SoVITS   TTS (ONNX)                 127.0.0.1:4595
+```
+
+| 포트 | 용도 | 바인딩 |
+|---|---|---|
+| 3545 | 메인 서버 (클라이언트 WebSocket · 이미지 업로드 · ASR REST) | 0.0.0.0 |
+| 3546 | 오디오 파일 서버 | 0.0.0.0 |
+| 3982 | LLM (llama-server) | 127.0.0.1 |
+| 3983 | ASR (llama-server, 상시) | 127.0.0.1 |
+| 4595 | TTS (GPT-SoVITS) | 127.0.0.1 |
+| 3990~4009 | 관리 패널 (3990부터 빈 포트) | 127.0.0.1 + Origin 검사 |
+
+API 모드에서는 LLM용 llama-server를 띄우지 않고 `Core/ai/providers/`의 어댑터가 외부 서비스를 부릅니다.
+서버가 인터넷으로 무엇을 보내는지는 사용설명서의 [개인정보와 네트워크](../docs/manual/ko/privacy.md)에 정리돼 있습니다.
 
 ## 프로젝트 구조
 
@@ -97,10 +112,13 @@ OpenMascotAI_Server/
 
 ## 알아 둘 것
 
-- **설정은 전부 SQLite에 저장됩니다.** 구버전 `config.json`이 있으면 첫 기동에 흡수되고 `config.json.migrated`로 이름이 바뀝니다.
+- **설정은 전부 SQLite에 저장됩니다.** 구버전 `config.json`이 있으면 첫 기동에 흡수되고 `config.json.migrated`로 이름이 바뀝니다. 스키마 기본값의 원천은 `Core/db/sql_schema.py`, 런타임 스냅샷은 `Core/runtime/server_config.py`입니다.
 - **API 키는 `data/secrets.json`에 Windows DPAPI로 암호화**되어 저장되며 DB·설정 백업에 들어가지 않습니다.
-- **llama.cpp 빌드는 고정 핀이 아닙니다.** `Lib/LlamaCpp/` 를 스캔해 가장 높은 빌드를 씁니다.
-- **다중 GPU**: Vulkan의 열거 순서는 CUDA(PCI_BUS_ID) 순서와 다를 수 있습니다. 인덱스가 다른 물리 GPU를 가리키면 조정하세요.
+- **llama.cpp 빌드는 고정 핀이 아닙니다.** `Lib/LlamaCpp/` 를 스캔해 가장 높은 빌드를 씁니다. CUDA 아카이브는 드라이버 버전에 따라 12.4 / 13.3 중 하나를 고릅니다(`Core/hardware/nvidia_driver.py`).
+- **다중 GPU**: Vulkan의 열거 순서는 CUDA(PCI_BUS_ID) 순서와 다를 수 있습니다. CUDA 경로는 UUID로 지정합니다.
+- **로그 파일이 없습니다.** 로그는 이벤트 버스를 거쳐 관리 패널 로그 창(2000줄)에만 남습니다. 예외는 업데이트 적용 로그 `_update/update-last.log`.
+- **`audio_files/`는 30분 뒤 자동 삭제**, `temp_images/`는 턴이 끝나면 정리됩니다.
+- **자비스 도구 카탈로그**(`Core/ai/jarvis_tools.py`)는 96개이고, 그중 `web_search`·`read_webpage`만 서버가 실행합니다. 나머지는 클라이언트 디스패처가 맡습니다.
 
 ## 외부 라이브러리 / 라이선스
 

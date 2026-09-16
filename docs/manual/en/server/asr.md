@@ -1,37 +1,45 @@
 # Speech recognition
 
-Turns microphone audio into text. When you turn the microphone on in the client and speak, the audio arrives here.
+The part that turns your voice from the microphone into text. When you turn the microphone on in the client and speak, the sound comes here to be processed.
 
 ![Speech recognition tab](../images/server/asr.png)
 
-## On and off
+## Turning it on and off
 
-With **Use speech recognition** set to `No` you cannot talk out loud. If you only ever type, leaving it off is kinder to your graphics memory.
+**Use speech recognition** must be `Yes` for you to talk by voice. **On a fresh install it is `No`.** If you only chat by text, leaving it off is kinder to graphics memory.
 
-The current state (`stopped` and so on) is printed in small text beside the heading.
+The current state (`stopped`, `running` and so on) is shown in small text beside the title. If it says `stopped` even though it is on, restart the server.
 
 ## Choosing a model
 
 | Model | Size | Note |
 |---|---|---|
-| Qwen3-ASR-0.6B | About 1GB | Default, included in the required files |
-| 1.7B | Larger | Downloaded separately from this tab |
+| Qwen3-ASR-0.6B | About 1GB | Default. Included in Required files |
+| Qwen3-ASR-1.7B | About 2.5GB | Downloaded separately at the bottom of this tab |
 
-**The default model is accurate enough for most people.** Consider the larger one only for unusual speech or a noisy room.
+**The default model is enough for Korean recognition.** Consider the large model only for unusual pronunciation or a noisy environment. The large model uses correspondingly more graphics memory.
 
-Download the larger model with the **Download** button under **1.7B model download**.
+To get the large model, press **Download** in the **1.7B model download (optional)** card below, then pick it in the dropdown above once it has arrived.
 
-## GPU
+## GPU selection
 
-With several cards, choose which one handles speech recognition.
+With several graphics cards, choose which one handles it. Leave it unset and it is automatic.
 
-## When nothing happens
+## How recognition works
 
-If speaking produces no reaction, check in this order.
+When you stop speaking, the client cuts out just that stretch and sends it. There is no button to hold down. Very long sentences are recognised more accurately if you break them up.
 
-1. Is **Microphone** on in the client's tray menu
-2. Is the right microphone selected in the client's **Sound** tab
-3. Is **Use speech recognition** on here
-4. If you registered your voice in the client's **Voice** tab, is the strictness too high
+If you register your voice in the client's **Voice** tab, other people's voices are filtered out before they get this far. That decision is made by the server, not the client, but the setting lives on the client side.
 
-With a registered voice, other people are ignored on purpose. If your own voice is being ignored, press **Auto-calibrate** in the client.
+## When it does not work
+
+If nothing happens when you speak, check in order.
+
+1. Is **Microphone** turned on in the client's tray menu?
+2. Is the microphone device right in the **Sound** tab of the client's settings window?
+3. Is **Use speech recognition** set to `Yes` here, and did you press Apply settings?
+4. If you registered your voice in the client's **Voice** tab, is the strictness too high?
+
+If you have registered your voice, other people's voices are ignored on purpose. If your own voice is ignored too, try pressing **Auto-calibrate** once.
+
+If it recognises you but writes the wrong words, bring the microphone closer to your mouth, or try the 1.7B model.

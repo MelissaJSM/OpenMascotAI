@@ -2,18 +2,35 @@
 
 A Windows desktop companion. A Live2D or VRM character lives on your desktop and talks with you.
 
-The character is only the face. The thinking happens in a **server you install alongside it** — chat, speech recognition, speech synthesis, emotion analysis, screen observation and web search all run there. By default everything runs on **your own graphics card**, so your conversations never leave the machine.
+The character is only the face. The thinking happens in a **server you install alongside it** — chat, speech recognition, speech synthesis, emotion analysis, screen observation and web search all run there. By default it uses **your own graphics card** and nothing else, so your conversations never leave the machine.
 
 ## What it does
 
-* **Chat** — Type in the box beside the character, or speak into your microphone. Replies come back with matching expressions, motions and voice.
-* **Jarvis** — Ask it to set reminders, launch apps or search the web.
-* **Realtalk** — It watches your screen and speaks up when something is worth mentioning. You choose how talkative it is.
+* **Chat** — Type in the box beside the character, or speak into your microphone. Replies come back with matching expressions, motions and voice. You can also clip part of your screen and ask about it.
+* **Jarvis** — Ask it to do things on your computer: launch apps, arrange windows, find files, set the volume, timers and alarms, notes, web searches. Anything hard to undo is confirmed with you first.
+* **RealTalk** — It watches your screen and speaks up first when something fits the moment. You choose how often it does.
 * **Memory** — It remembers what it learns about you as individual facts, and you can write notes yourself.
-* **Character swap** — Bring in your own Live2D or VRM models.
+* **Character swap** — Bring in your own Live2D and VRM models and assign expressions and motions yourself. The character's personality and manner of speech are set on the server.
 
-## Before you start
+## It comes in two parts
 
-You need **both** parts: the character (client) and the server. Set up the server first, then run the client.
+| Part | What it does | Where you control it |
+|---|---|---|
+| Client | The character on your desktop. Artwork, sound, microphone, screen capture | Tray menu and settings window |
+| Server | The chat model plus voice, emotion and search. Stores conversations and memory | Control panel |
 
-If your graphics card does not have enough memory, you can supply an API key for an external service (OpenAI, Anthropic, Gemini and others) instead. Your conversations are then sent to that service and billed by usage.
+You need both. Set up the server first, then run the character. The server can live on another computer with a better graphics card.
+
+## Finding your way around this manual
+
+| You want to | Look here |
+|---|---|
+| Install for the first time | [Installing the server](getting-started/install-server.md) → [Installing the client](getting-started/install-client.md) → [First run](getting-started/first-run.md) |
+| Everything on the character side | [Client manual](client/guide.md) |
+| What you can ask Jarvis to do | [Jarvis command reference](client/jarvis.md) |
+| A particular control panel tab | The page of the same name under Server control panel |
+| Running out of memory | [Fitting into VRAM](tuning/vram.md) · [Running on low-spec hardware](tuning/low-spec.md) |
+| What leaves your machine | [Privacy and network](privacy.md) |
+| Something is not working | [Troubleshooting](troubleshooting.md) · [FAQ](faq.md) |
+
+If your graphics card does not have enough memory, you can supply an API key for an external AI service (OpenAI, Anthropic, Gemini and others) instead. Your conversations are then sent to that service and billed by usage. See [API mode](server/api-mode.md).
