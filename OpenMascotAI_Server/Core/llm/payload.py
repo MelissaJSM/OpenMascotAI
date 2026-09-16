@@ -278,21 +278,11 @@ def warmup_llm() -> None:
             print(f"⚠️ LLM 워밍업 실패 ({label}, {time.perf_counter() - started:.1f}s): {e}")
 
 
-def _prepare_llm_payload(messages, image_paths: Optional[List[str]] = None, use_think: bool = False,
-                         json_schema: Optional[dict] = None, temperature: Optional[float] = None,
-                         id_slot: int = SLOT_CHAT, tools: Optional[list] = None,
-                         extra_prompt_tokens: int = 0, jarvis_turn: bool = False,
-                         use_lora: bool = False,
-                         lora_off: bool = False,  # 요청 단위 강제 해제 — jarvis_turn/use_lora 조합과 무관하게 항상 끈다
-                         max_response_tokens: Optional[int] = None,
-                         measured_prompt_tokens: Optional[int] = None,
-                         grammar: Optional[str] = None,
-                         purpose: str = "chat") -> dict:
-    """요청 payload 조립 — 컨텍스트 예산·max_tokens 계산·이미지 인라인 포함.
-    _execute_llm_request(비스트리밍)와 generate_chat_response_stream(스트리밍)이 공유한다.
-    payload는 "stream": False를 기본 포함한다 — 스트리밍 호출자는 이 키를 True로 덮어쓴다.
-    purpose(providers.base.PURPOSE_*)는 프로바이더의 transform_payload에 전달된다 — 로컬은 무변환."""
-    p = client._provider()                      # 한 호출 안에서는 같은 프로바이더만 쓴다(설정 변경 경합 방지)
+def _resolve_max_tokens(p, messages, image_paths: Optional[List[str]], extra_prompt_tokens: int,
+                        measured_prompt_tokens: Optional[int], max_response_tokens: Optional[int]) -> int:
+    """응답 토큰 상한(max_tokens) 계산 — 컨텍스트 예산에서 프롬프트 몫을 빼고 남는 자리.
+    실측(컨텍스트 가드) → 토크나이저 → 문자 수 휴리스틱(자비스/일반) 순으로 폴백한다.
+    이미지 인라인 전(문자열 content 상태)에 수행한다."""
     try:
         base_context = int(p.context_tokens())
     except (ValueError, TypeError):
@@ -301,7 +291,6 @@ def _prepare_llm_payload(messages, image_paths: Optional[List[str]] = None, use_
     aligned_context = ((base_context + 255) // 256) * 256
     MIN_RESPONSE_TOKENS = 256
 
-    # 토큰 계산은 이미지 인라인 전(문자열 content 상태)에 수행한다
     if measured_prompt_tokens is not None:
         # 컨텍스트 가드가 llama-server로 실측한 프롬프트 길이 — 휴리스틱 대신 그대로 쓴다(스펙 2026-09-07 §2-6).
         available_space = aligned_context - int(measured_prompt_tokens)
@@ -347,10 +336,21 @@ def _prepare_llm_payload(messages, image_paths: Optional[List[str]] = None, use_
     if max_response_tokens:
         dynamic_max_tokens = min(dynamic_max_tokens, int(max_response_tokens))
 
+    return dynamic_max_tokens
+
+
+def _finalize_messages(messages, image_paths: Optional[List[str]]) -> list:
+    """마지막 user 메시지에 이미지를 인라인한다(있으면). 없으면 messages를 그대로 돌려준다."""
     if image_paths:
         messages = _attach_images(messages, image_paths)
+    return messages
 
-    payload = {
+
+def _build_base_payload(p, messages: list, dynamic_max_tokens: int, use_think: bool, id_slot: int,
+                        tools: Optional[list], jarvis_turn: bool, json_schema: Optional[dict],
+                        grammar: Optional[str]) -> dict:
+    """model·messages·stream·max_tokens·chat_template_kwargs·stop·id_slot 기본 7개 키만 담은 payload."""
+    return {
         "model": p.model_name(),
         "messages": messages,
         "stream": False,
@@ -362,6 +362,10 @@ def _prepare_llm_payload(messages, image_paths: Optional[List[str]] = None, use_
         "id_slot": id_slot,   # 종류별 KV 슬롯 고정 (SLOT_*)
     }
 
+
+def _apply_tools_and_grammar(payload: dict, tools: Optional[list], json_schema: Optional[dict],
+                             grammar: Optional[str]) -> None:
+    """json_schema·grammar·tools(+tool_choice)를 payload에 제자리로 얹는다(순서 유지)."""
     if json_schema:
         payload["json_schema"] = json_schema
 
@@ -373,12 +377,44 @@ def _prepare_llm_payload(messages, image_paths: Optional[List[str]] = None, use_
         payload["tools"] = tools
         payload["tool_choice"] = "auto"
 
+
+def _apply_lora_fields(payload: dict, p, jarvis_turn: bool, use_lora: bool, lora_off: bool) -> None:
+    """자비스 턴·lora_off 요청에 페르소나 LoRA를 scale 0으로 내리는 lora 필드를 얹는다."""
     if ((jarvis_turn and not use_lora) or lora_off) and p.capabilities.lora_toggle:
         # 페르소나 LoRA를 이 요청에만 끈다 — 자비스 턴(부록 A: LoRA 8.0에서는 도구 호출 0/20)과
         # 관찰 호출(스펙 2026-09-08 부록 A: LoRA 8이 저해상도에서 창작을 유발).
         lora_override = _lora_off_adapters()
         if lora_override:
             payload["lora"] = lora_override
+
+
+def _prepare_llm_payload(messages, image_paths: Optional[List[str]] = None, use_think: bool = False,
+                         json_schema: Optional[dict] = None, temperature: Optional[float] = None,
+                         id_slot: int = SLOT_CHAT, tools: Optional[list] = None,
+                         extra_prompt_tokens: int = 0, jarvis_turn: bool = False,
+                         use_lora: bool = False,
+                         lora_off: bool = False,  # 요청 단위 강제 해제 — jarvis_turn/use_lora 조합과 무관하게 항상 끈다
+                         max_response_tokens: Optional[int] = None,
+                         measured_prompt_tokens: Optional[int] = None,
+                         grammar: Optional[str] = None,
+                         purpose: str = "chat") -> dict:
+    """요청 payload 조립 — 컨텍스트 예산·max_tokens 계산·이미지 인라인 포함.
+    _execute_llm_request(비스트리밍)와 generate_chat_response_stream(스트리밍)이 공유한다.
+    payload는 "stream": False를 기본 포함한다 — 스트리밍 호출자는 이 키를 True로 덮어쓴다.
+    purpose(providers.base.PURPOSE_*)는 프로바이더의 transform_payload에 전달된다 — 로컬은 무변환.
+
+    단계: ①_resolve_max_tokens(응답 한도) ②_finalize_messages(이미지 인라인)
+    ③_build_base_payload(기본 7키) ④_apply_tools_and_grammar ⑤_apply_lora_fields — 각 단계 사이에
+    넘어가는 값은 dynamic_max_tokens·messages·payload 중 1개씩뿐이다."""
+    p = client._provider()                      # 한 호출 안에서는 같은 프로바이더만 쓴다(설정 변경 경합 방지)
+
+    dynamic_max_tokens = _resolve_max_tokens(p, messages, image_paths, extra_prompt_tokens,
+                                             measured_prompt_tokens, max_response_tokens)
+    messages = _finalize_messages(messages, image_paths)
+    payload = _build_base_payload(p, messages, dynamic_max_tokens, use_think, id_slot, tools,
+                                  jarvis_turn, json_schema, grammar)
+    _apply_tools_and_grammar(payload, tools, json_schema, grammar)
+    _apply_lora_fields(payload, p, jarvis_turn, use_lora, lora_off)
 
     # temperature 미지정(None) 시에는 키를 넣지 않아 llama-server 기동 기본값을 그대로 쓴다.
     # 관찰 모드는 낮은 온도를 명시적으로 넘겨 화면에 없는 디테일 작화를 억제한다.
