@@ -23,26 +23,24 @@ from typing import Optional
 
 from fastapi import WebSocket
 
-import Core.llm.payload as llm_payload
 import Core.memory.facts as memory
 import Core.runtime.server_config as server_config
 from Core.llm import usage_ledger
 from Core.emotion.analyzer import analyze_emotion
 from Core.llm.handler import (generate_llm_response, stream_plain_response, InputTypeValue,
                                  LLMCancelled, SLOT_OBSERVE)
-from Core.llm.prompts import (SPEAK_LEVELS, SPEAK_PASS, SPEAK_GRAMMAR, PASS_LSTRIP_CHARS, is_speak_pass,
+from Core.llm.prompts import (SPEAK_LEVELS, SPEAK_PASS, SPEAK_GRAMMAR, is_speak_pass,
                                  _build_observe_speak_messages)
-from Core.llm.sentence_splitter import SENTENCE_ENDERS
 from Core.speech.tts_client import text_to_speech
-from Core.db.sql import DatabaseManager
 from Core.speech.audio_store import TEMP_IMAGE_PATH, store_wav
 from Core.server.connection import client_states
+from Core.observe import support
 from Core.observe.frame_gate import compute_dhash
 from Core.server.handlers.common import cleanup_temp_images, record_log, send_bg_superseded
 from Core.server.handlers.segment_stream import stream_plain_turn, CANCELLED_LOG_MARKER
 from Core.observe.gate import Decision, FrameMeta, GateConfig, ObserveGate
 from Core.observe.guard import ObserveApiGuard
-from Core.observe.lookup import accept_query, lookup as run_lookup, lookup_cache, search_query
+from Core.observe.lookup import accept_query, lookup as run_lookup, search_query
 from Core.observe.timeline import (
     LOW, UNKNOWN, Observation, Segment, Timeline, timeline_store, normalize_observation, verify_observation,
 )
@@ -67,48 +65,11 @@ _LOOKUP_TICK_BUDGET_SEC = 30.0
 API_GUARD = ObserveApiGuard(usage_ledger.today_total_tokens)
 
 
-def _lookup_cached(search_q: str):
-    """이미 캐시에 있는 메모인지(로그 note=cached 판정용). 키는 힌트가 붙은 검색어(search_query). 없으면
-    None — 검색 자체는 run_lookup이 한다."""
-    return lookup_cache.get(search_q)
-
-
-def _scrub_pass(sentence: str) -> str:
-    """스트리밍 발화 문장 후처리 — 문법(SPEAK_GRAMMAR)은 앞머리 `<`만 막으므로 뒤쪽에 붙은 센티널(<pass>)은
-    여기서 걸러야 그대로 읽히지 않는다.
-    - 문장이 센티널로 끝나면("음… <pass>") 모델이 군말 뒤 참기로 결론낸 것 — 문장 전체를 버린다("").
-    - 중간에 낀 센티널("그렇군요 <pass> 응원할게요.")은 지우고 공백을 하나로 정리해 나머지를 말한다.
-    빈 문자열은 stream_plain_turn이 방출하지 않는다(전부 그러면 declined)."""
-    if SPEAK_PASS not in sentence:
-        return sentence
-    if sentence.rstrip(PASS_LSTRIP_CHARS + SENTENCE_ENDERS).endswith(SPEAK_PASS):
-        return ""
-    return re.sub(r"[ \t]{2,}", " ", sentence.replace(SPEAK_PASS, "")).strip()
-
-
 def _speak_level(data: dict) -> str:
     """관찰 패킷의 speak_level(quiet|normal|active|silent). 없거나 목록 밖이면 normal — 구 클라 호환(스펙 speak-level §3-2)."""
     raw = data.get("speak_level")
     level = str(raw).strip().lower() if isinstance(raw, str) else ""
     return level if level in SPEAK_LEVELS else _DEFAULT_SPEAK_LEVEL
-
-
-def _fetch_speak_memory_block() -> str:
-    """발화 호출용 장기 기억 블록(스펙 2026-09-11 observe-memory §3-3). 동기 — 호출자가 스레드로 넘긴다.
-
-    DatabaseManager 메서드는 호출마다 연결을 열고 닫으므로 따로 닫지 않는다. 조회 실패는 경고 뒤 "" —
-    기억 때문에 발화가 막히면 안 된다."""
-    try:
-        return memory.fetch_background_memory_block(DatabaseManager(), llm_payload.GLOBAL_TOKENIZER)
-    except Exception as e:
-        logger.warning(f"⚠️ Observe 기억 블록 조회 실패(기억 없이 진행): {e}")
-        return ""
-
-
-def _since_text(seconds: float) -> str:
-    """[마지막 발화] 경과 표기 — 60초 미만 'N초 전', 그 외 'M분 S초 전'."""
-    s = int(seconds)
-    return f"{s}초 전" if s < 60 else f"{s // 60}분 {s % 60}초 전"
 
 
 def _new_last_spoken() -> dict:
@@ -400,7 +361,7 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
         else:
             timeline.mark_lookup_tried()
             raw_q, lookup_q = lookup_q, search_query(lookup_q, verified.activity)   # 로그엔 실제 검색어
-            cached = _lookup_cached(lookup_q)        # 네트워크를 탔는지 로그로 구분하려고 미리 본다
+            cached = support._lookup_cached(lookup_q)        # 네트워크를 탔는지 로그로 구분하려고 미리 본다
             try:
                 # 타임아웃으로 빠져나가도 to_thread 워커는 계속 돈다 — 요약 LLM이 model_lock을 잠깐
                 # 더 잡을 수 있고, 늦게 끝난 결과는 lookup_cache에 남아 다음 구간이 캐시로 주워 간다.
@@ -453,7 +414,7 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
         # 경과/내용 두 줄로 나눈다 — 한 줄이면 발화 내용 속의 '분'이 보통 모드의 '경과' 앵커에 걸린다.
         # 내용의 개행·연속 공백은 _frame_meta와 같은 이유로 한 칸으로 접는다(프롬프트 블록 위조 방지).
         last_line = ("없음" if last_spoken["at"] is None
-                     else f"경과: {_since_text(since_last)}\n"
+                     else f"경과: {support._since_text(since_last)}\n"
                           f"내용: {re.sub(r'\s+', ' ', last_spoken['text'])}")
         # 이어지는 구간은 [직전 활동]·[지금 활동] 두 줄이 직전 틱과 똑같아 새 정보가 없다 — 방금 화면에서 읽힌
         # evidence를 근거로 준다(스펙 2026-09-12 §3-3). 공백 접기·길이 제한은 normalize_observation이 이미 했고,
@@ -472,7 +433,7 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
         history = [{"role": "assistant", "content": u} for u in state["recent_utterances"]]
         # 장기 기억(메모+사실) — 채팅에서 이미 답한 것을 되묻지 않게(스펙 2026-09-11 observe-memory §3-3).
         # 게이트를 통과한 발화 직전에만 조회한다(시간당 최대 8회).
-        memory_block = await asyncio.to_thread(_fetch_speak_memory_block)
+        memory_block = await asyncio.to_thread(support._fetch_speak_memory_block)
 
         def run_speak():
             return generate_llm_response(
@@ -496,7 +457,7 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
             outcome = await stream_plain_turn(
                 websocket, conn_key, bg_sessions, (bg_turn, cancel_ev), gen, source="observe",
                 holdback_sentinel=SPEAK_PASS, first_deadline=_SPEAK_TIMEOUT_SEC,
-                wall_deadline=_SPEAK_WALL_SEC, postprocess=_scrub_pass)
+                wall_deadline=_SPEAK_WALL_SEC, postprocess=support._scrub_pass)
             bg_turn = None                # stream_plain_turn이 sessions.end를 이미 했다 — finally 중복 방지
             speak_ms = outcome.first_ms
             if not outcome.emitted:

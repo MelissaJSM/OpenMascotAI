@@ -15,6 +15,7 @@ from PIL import Image, ImageDraw
 import Core.speech.audio_store as audio_store
 import Core.server.handlers as handlers
 from Core.observe import handler as observe_handler
+from Core.observe import support
 import Core.runtime.server_config as server_config
 from Core.observe import lookup as observe_lookup
 from Core.observe.frame_gate import compute_dhash
@@ -398,7 +399,7 @@ def test_speak_call_gets_memory_block(observe_env, monkeypatch):
     """발화 호출에 장기 기억 블록이 들어간다(스펙 2026-09-11 observe-memory §3-3)."""
     seen = []
     _two_stage_llm(monkeypatch, seen=seen)
-    monkeypatch.setattr(observe_handler, "_fetch_speak_memory_block", lambda: "[기억하고 있는 사실]\n- 솔로")
+    monkeypatch.setattr(support, "_fetch_speak_memory_block", lambda: "[기억하고 있는 사실]\n- 솔로")
     _run(FakeWebSocket(), {"image_id": observe_env.image_id, "process": "Code", "title": "a"})
     assert seen[0].get("memory_block", "") == ""           # 관찰(비전) 호출에는 넣지 않는다
     assert seen[1]["memory_block"] == "[기억하고 있는 사실]\n- 솔로"
@@ -421,7 +422,7 @@ def test_fetch_speak_memory_block_reads_real_db(monkeypatch):
     from Core.db.sql import DatabaseManager
     monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", True)
     DatabaseManager().insert_fact("사용자는 연애 중이 아니다", "relationship")
-    assert "사용자는 연애 중이 아니다" in observe_handler._fetch_speak_memory_block()
+    assert "사용자는 연애 중이 아니다" in support._fetch_speak_memory_block()
 
 
 def test_low_confidence_subject_is_unknown_in_timeline(observe_env, monkeypatch):
@@ -528,7 +529,7 @@ def test_last_utterance_text_is_whitespace_folded(observe_env, monkeypatch):
 
 
 def test_since_text_formats():
-    f = observe_handler._since_text
+    f = support._since_text
     assert f(0) == "0초 전" and f(59.4) == "59초 전" and f(60) == "1분 0초 전" and f(192.6) == "3분 12초 전"
 
 

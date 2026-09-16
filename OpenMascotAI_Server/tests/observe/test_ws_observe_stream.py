@@ -16,6 +16,7 @@ from PIL import Image
 import Core.runtime.server_config as server_config
 import Core.server.handlers as handlers
 from Core.observe import handler as observe_handler
+from Core.observe import support
 import Core.server.handlers.segment_stream as segment_stream
 from Core.observe.frame_gate import compute_dhash
 from Core.observe.gate import FrameMeta, ObserveGate
@@ -299,7 +300,7 @@ def test_empty_stream_declines(env):
 
 def test_streaming_speak_prompt_has_memory_block(env, monkeypatch):
     """스트리밍 발화 프롬프트에도 장기 기억이 들어간다(스펙 2026-09-11 observe-memory §3-3)."""
-    monkeypatch.setattr(observe_handler, "_fetch_speak_memory_block", lambda: "[기억하고 있는 사실]\n- 솔로")
+    monkeypatch.setattr(support, "_fetch_speak_memory_block", lambda: "[기억하고 있는 사실]\n- 솔로")
     env.pieces.extend(["오, 코드 짜시네요!"])
     _run(FakeWebSocket(), env)
     assert "- 솔로" in env.speak["messages"][0]["content"]
