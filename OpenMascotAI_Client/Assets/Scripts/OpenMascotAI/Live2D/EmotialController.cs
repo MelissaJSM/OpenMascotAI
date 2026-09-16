@@ -41,11 +41,25 @@ namespace OpenMascotAI.Live2D
         private LoadedCharacter _character;
         private string _pendingEmotion;   // 로드 중 도착한 마지막 감정 — 교체 완료 후 1회 재적용
         private string _lastBalloonSlot;  // 마지막으로 말풍선에 띄운 슬롯 — 슬롯 이미지 변경/캐릭터 교체 시 즉시 갱신 근거
+        private ThinkBalloonView _balloonView;   // 지연 해석 — 설치기가 Awake 뒤에 붙인다
 
         public bool IsReady => _character != null && _character.Root != null &&
                                (_character.Kind == CharacterKind.Vrm
                                    ? _character.VrmDriver != null && _character.VrmDriver.IsBound
                                    : _character.Driver != null && _character.Expression != null);   // 로더 불변식 — 표정 경로가 무조건 읽는 참조
+
+        /// <summary>감정 카드. 설치기(UiRuntimeBootstrap)가 EmotialController.Awake보다 늦게 붙일 수 있어 지연 해석한다.</summary>
+        private ThinkBalloonView BalloonView
+        {
+            get
+            {
+                if (_balloonView != null) return _balloonView;
+                if (_panelManager == null) return null;
+                var go = _panelManager.Panels[(int)UISettingEnums.PanelsEnum.ThinkPanel];
+                _balloonView = go != null ? go.GetComponent<ThinkBalloonView>() : null;
+                return _balloonView;
+            }
+        }
 
         private void Awake()
         {
@@ -418,20 +432,26 @@ namespace OpenMascotAI.Live2D
             var think = _panelManager.Panels[(int)UISettingEnums.PanelsEnum.ThinkPanel];
             if (!blocked)
             {
-                think.SetActive(true);
                 _lastBalloonSlot = balloonSlot;
-                ApplyBalloonSprite(balloonSlot);
+                var view = BalloonView;
+                if (view != null) view.Show(balloonSlot, ResolveBalloonSprite(balloonSlot));
+                else { think.SetActive(true); ApplyBalloonSprite(balloonSlot); }
             }
-            else think.SetActive(false);
+            else ThinkBalloonView.HideOrDeactivate(think);
         }
 
         // ── 말풍선 이미지 ────────────────────────────────────────────────
         /// <summary>현재 캐릭터의 슬롯 이미지 → 없으면 내장(LogController.EmotionSprite) — EmotionImageResolver 단일 경로.</summary>
+        Sprite ResolveBalloonSprite(string slot)
+            => _logController == null ? null : EmotionImageResolver.Resolve(_character, _logController.EmotionSprite, slot);
+
+        /// <summary>카드 안 이미지·테두리 색 교체(등장 재생 없음). View가 없으면 씬 Image에 직접 넣는 옛 경로.</summary>
         void ApplyBalloonSprite(string slot)
         {
-            if (thinkBalloonImage == null || _logController == null) return;
-            var sprite = EmotionImageResolver.Resolve(_character, _logController.EmotionSprite, slot);
-            if (sprite != null) thinkBalloonImage.sprite = sprite;
+            var sprite = ResolveBalloonSprite(slot);
+            var view = BalloonView;
+            if (view != null) { view.ApplyEmotion(slot, sprite); return; }
+            if (thinkBalloonImage != null && sprite != null) thinkBalloonImage.sprite = sprite;
         }
 
         bool IsThinkPanelActive()

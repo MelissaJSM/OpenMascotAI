@@ -89,6 +89,17 @@ namespace OpenMascotAI.GUI
             engine.Status = null;                 // 상태등은 StatusDock이 상시 도킹 (P6)
             engine.Icons = new RectTransform[0];  // 액션 아이콘은 5차에서 삭제 — 트레이가 대체
 
+            // 감정 카드(스펙 2026-09-16) — ThinkPanel 아래에 배경 카드를 런타임 구성.
+            // ThinkPanel은 씬에서 비활성이라 AddComponent만으로는 Awake가 돌지 않는다 → EnsureBuilt를 직접 부른다.
+            if (emotion != null)
+            {
+                var balloon = emotion.GetComponent<ThinkBalloonView>();
+                if (balloon == null) balloon = emotion.gameObject.AddComponent<ThinkBalloonView>();
+                balloon.Engine = engine;
+                balloon.EnsureBuilt();
+            }
+            else Debug.LogWarning("[UiBootstrap] ThinkPanel 없음 — 감정 카드 미구성");   // loc-ignore
+
             // 상태등 도킹 (P6) — StatusPanel 자식 4개를 화면 좌/우 하단 코너에 상시 도킹.
             // HorizontalLayoutGroup 제거·자식 정규화는 T6이 씬에 구웠다(참조 수집만).
             if (status != null)
@@ -127,8 +138,10 @@ namespace OpenMascotAI.GUI
 
             clickThrough.Register(bubble);
             clickThrough.Register(input);
-            // emotion(ThinkPanel)은 루트 Image가 꺼져 있어(T6 베이크) 레이캐스트 타겟이
-            // 아니다 — 등록 불요. 이모지 위 클릭은 캐릭터 히트 판정/데스크톱 통과로 처리.
+            // emotion(ThinkPanel)은 루트 Image가 꺼져 있고(T6 베이크) 감정 카드(ThinkBalloonView)가
+            // 만드는 그래픽도 전부 raycastTarget=false다 — 등록 불요. 이모지 위 클릭은 캐릭터 히트
+            // 판정/데스크톱 통과로 처리. 카드에 레이캐스트 대상이 하나라도 생기면 EventSystem 폴백에
+            // 걸려 카드가 바탕화면 클릭을 삼킨다.
             // StatusPanel은 자식(상태등) 단위로 등록 — 패널 rect를 통째로 등록하면
             // 상태등 사이 빈 영역이 클릭을 삼키는 유령 영역이 된다 (T12 리뷰).
             if (status != null)

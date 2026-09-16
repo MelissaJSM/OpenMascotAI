@@ -231,7 +231,8 @@ namespace OpenMascotAI.GUI
             if (isTalk)
                 GameManager.Instance.StreamingSampleMic?.ResumeListening();
             
-            _panelManager.panels[(int)UISettingEnums.PanelsEnum.ThinkPanel].SetActive(false);
+            // 감정 카드는 페이드 아웃 후 스스로 비활성화한다(View가 없으면 즉시 비활성 — 스펙 2026-09-16 §6).
+            ThinkBalloonView.HideOrDeactivate(_panelManager.panels[(int)UISettingEnums.PanelsEnum.ThinkPanel]);
         }
 
         #endregion
