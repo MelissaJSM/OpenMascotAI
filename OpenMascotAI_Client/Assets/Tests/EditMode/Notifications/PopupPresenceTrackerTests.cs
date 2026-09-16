@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using OpenMascotAI.Notifications;
 
-namespace OpenMascotAI.Audio.Tests
+namespace OpenMascotAI.Notifications.Tests
 {
     public class PopupPresenceTrackerTests
     {

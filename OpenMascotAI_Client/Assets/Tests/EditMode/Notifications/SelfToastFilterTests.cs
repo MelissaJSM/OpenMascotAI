@@ -1,7 +1,7 @@
 using NUnit.Framework;
 using OpenMascotAI.Notifications;
 
-namespace OpenMascotAI.Audio.Tests
+namespace OpenMascotAI.Notifications.Tests
 {
     /// <summary>
     /// 자기 알림 되먹임 필터 — 우리가 띄운 트레이 풍선이 토스트로 되돌아오면 버리고,

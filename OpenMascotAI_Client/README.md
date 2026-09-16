@@ -71,16 +71,19 @@ Assets/Scripts/OpenMascotAI/
  ├─ Capture              화면 캡처 · 전역 핫키 · 캡처 갤러리 · 저해상 샘플러(Sampling/, asmdef)
  ├─ Characters           캐릭터 팩 로더(Live2D/VRM) · 자동 매핑 · 감정 이미지
  ├─ Diagnostics          디버그 로그 링 버퍼(디버그 탭)
- ├─ GUI, Layout          GUI=런타임 UI 배선·컨트롤러(MonoBehaviour)
+ ├─ GUI, Layout          GUI=런타임 UI 배선·컨트롤러(MonoBehaviour), 주제별 하위 폴더
+ │                       (Bootstrap·Log·Guide·Window·Widgets·Satellite·Lock·CharacterUi·SettingsUi·Localize)
  │                       Layout=설정창/로그창/가이드/트레이 메뉴 순수 모델(asmdef)
  ├─ Intro                인트로 흐름 · 업데이트 확인/적용
- ├─ Jarvis, JarvisHost   Jarvis=자비스 도구·디스패처·위험 판정·Win32/COM 인터롭(asmdef)
+ ├─ Jarvis, JarvisHost   Jarvis=자비스 도구·디스패처·위험 판정(asmdef)
  │                       JarvisHost=Unity 글루(IJarvisHost 구현·확인 패널)
  ├─ Live2D               Cubism 제어(표정·모션·립싱크)
  ├─ Localization         UI 문구 테이블·Loc.T/Loc.F(asmdef)
- ├─ Notifications, Windows  토스트/카톡 워처 · 트레이 · 투명 창 · Win32 유틸
- ├─ Server               서버 클라이언트(WS/HTTP) · 프로토콜 DTO/파서(Protocol/, asmdef)
+ ├─ Native               Win32/COM interop 공용(Win32·Win32Process·CoreAudio, asmdef)
+ ├─ Notifications        토스트/카톡 워처
+ ├─ Server               서버 클라이언트(WS/HTTP) · 프로토콜 DTO/파서(Protocol/, asmdef) · 다운로드(Downloads/)
  ├─ Settings             설정 서비스 · 그래픽 프리셋 · 마이그레이션(asmdef)
+ ├─ Windows              트레이 · 투명 창 · 프로세스/디스플레이 감시(Tray·Process·Display·Watchers·Audio·Shell)
  └─ Editor               씬 베이커(설정 탭·스킨·캐릭터 UI 등)
 CharacterPacks/          기본 캐릭터 팩
 Assets/StreamingAssets/  silero_vad.onnx 등 런타임 자산

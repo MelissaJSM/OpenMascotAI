@@ -4,8 +4,7 @@
     "references": [
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
-        "OpenMascotAI.Audio",
-        "OpenMascotAI.Notifications"
+        "OpenMascotAI.Audio"
     ],
     "includePlatforms": [
         "Editor"
