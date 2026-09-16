@@ -122,6 +122,10 @@ def test_audio_cleanup_loop_sweeps_via_thread(tmp_path, monkeypatch):
         calls.append((fn.__name__, args))
         return fn(*args)
 
+    # audio_store.asyncio는 표준 asyncio 모듈 그 자체를 가리키므로, 아래 setattr은 이 프로세스 전체에서
+    # asyncio.sleep을 바꿔친다 — monkeypatch가 테스트 종료 시 되돌려주지만, pytest-xdist 등으로
+    # 병렬(다른 워커/스레드) 실행 중이면 그 사이 다른 테스트의 asyncio.sleep도 이 fake로 새 나간다.
+    # 이 스위트를 직렬로만 돌리는 한 안전하다.
     monkeypatch.setattr(audio_store.asyncio, "sleep", fake_sleep)
     monkeypatch.setattr(audio_store.asyncio, "to_thread", fake_to_thread)
 

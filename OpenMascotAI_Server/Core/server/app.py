@@ -227,6 +227,7 @@ async def health():
 
 @app.get("/hb/state")
 async def hb_state(gpu: int = 0):
+    """기본 응답: ok/active_count/observe_guard. ?gpu=1일 때만 gpus·auto_roles를 스레드에서 계산해 추가한다."""
     if not SERVER_IS_READY: return JSONResponse(status_code=503, content={"ok": False})
     # observe_guard: 관리 서버 /api/usage가 그대로 전달하는 관찰 비용 가드 상태(스펙 3차 §2-2·§3).
     # 로컬 모드는 가드가 놀고 UI도 카드를 숨기므로 null — 원장(DB)도 건드리지 않는다.

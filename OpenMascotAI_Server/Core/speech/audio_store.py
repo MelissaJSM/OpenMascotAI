@@ -29,7 +29,8 @@ AUDIO_TTL_SECONDS = 30 * 60
 AUDIO_CLEANUP_INTERVAL = 10 * 60
 
 # temp_images(업로드/관찰/알림 캡처) 보존 시간 (초) — 취소·크래시로 남은 파일이 무한히 쌓이지 않도록.
-TEMP_IMAGE_TTL_SECONDS = 30 * 60
+# 잔여물은 취소·크래시분뿐이라 늦게 지워도 손해가 없고, 2시간이면 자비스 최장 턴을 덮는다.
+TEMP_IMAGE_TTL_SECONDS = 2 * 60 * 60
 
 FILE_SERVER_HOST = server_config.PORTS.AUDIO_SERVER_HOST
 FILE_SERVER_PORT = server_config.PORTS.AUDIO_SERVER_PORT
@@ -61,8 +62,8 @@ def cleanup_temp_images_dir(max_age_seconds: float):
     """TEMP_IMAGE_PATH에서 생성 후 max_age_seconds가 지난 파일을 삭제합니다.
 
     cleanup_audio_files와 달리 확장자를 가리지 않는다 — 이 폴더는 캡처/업로드 이미지 전용이라
-    업로드 원 파일명의 확장자가 제각각이다(jpg/png/...). max_age_seconds=0이면 전체 삭제
-    (서버 시작 시 잔여 파일 정리용)입니다.
+    업로드 원 파일명의 확장자가 제각각이다(jpg/png/...). max_age=0은 기동 전용(지금 쓰는 파일도
+    지운다) — 서버가 방금 시작한 시점에는 진행 중인 요청이 없으므로 지난 세션 잔여물만 있다고 가정한다.
     """
     now = time.time()
     try:

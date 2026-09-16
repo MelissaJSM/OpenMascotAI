@@ -1362,7 +1362,7 @@ Run: `pytest tests -q`(서버) → 기준선 통과. 클라 플레이어 빌드(
 
 - [ ] **Step 2: 실서버 스모크**
 
-서버가 떠 있으면 `curl -s http://localhost:3545/hb/state` → JSON에 `gpu_load`(첫 호출은 null일 수 있음, 두 번째부터 정수)·`gpu_roles`·`auto_roles`. 포트는 클라 설정 화면의 값(스크린샷 3545).
+서버가 떠 있으면 `curl -s 'http://localhost:3545/hb/state?gpu=1'` → JSON에 `gpu_load`(첫 호출은 null일 수 있음, 두 번째부터 정수)·`gpu_roles`·`auto_roles`. 포트는 클라 설정 화면의 값(스크린샷 3545).
 
 - [ ] **Step 3: 스펙에 §7 완료 기록**
 

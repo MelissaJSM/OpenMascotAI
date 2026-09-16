@@ -28,7 +28,7 @@ def compute_dhash(image_path: str) -> int:
     with Image.open(image_path) as img:
         try:
             # JPEG DCT 스케일 디코드로 미리 축소해 그레이스케일 변환 전 픽셀 수를 줄인다.
-            # 9x8까지 어차피 다시 축소하므로 해시 결과는 동일하다. 다른 포맷은 no-op.
+            # 9x8까지 어차피 다시 축소하므로 해시는 실질 동일하다(임계값 10 대비 ≤2비트 편차 가능). 다른 포맷은 no-op.
             img.draft("L", (72, 64))
         except Exception:
             pass

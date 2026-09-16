@@ -67,3 +67,7 @@ def test_draft_decode_matches_full_decode_on_720p_jpeg(tmp_path):
         reference = _dhash_from_image(ref_img)
 
     assert compute_dhash(p) == reference
+
+    with Image.open(p) as draft_img:                        # draft가 실제로 DCT 스케일 디코드를 발동시키는지 확인
+        draft_img.draft("L", (72, 64))
+        assert draft_img.size == (160, 90)

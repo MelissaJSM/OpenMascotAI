@@ -17,7 +17,7 @@
 | # | 위치 | 문제 | 변경 | 검증 |
 |---|---|---|---|---|
 | A-1 | `Core/observe/guard.py` `note_call` | 로컬 모드에서 `_calls` deque가 통과 틱마다 커지고 아무도 trim하지 않음(1만 틱 = 1만 항목) | `note_call`에서 append 뒤 `_trim(now)` | `tests/observe/test_observe_guard.py` + 신규(2시간 시뮬레이션에서 유계) |
-| A-2 | `Core/observe/frame_gate.py` `compute_dhash` | 720p JPEG 전체 디코드 + 921KB 회색조 버퍼 후 9×8 축소 | `img.draft("L", (72, 64))` 1줄(JPEG DCT 스케일 디코드, 다른 포맷 no-op). 실측 5.50→2.33ms(720p)·10.5→3.7ms(1080p), 해시·해밍거리 동일 | `tests/observe/test_frame_gate.py` + 신규(draft 유무 해시 동일) |
+| A-2 | `Core/observe/frame_gate.py` `compute_dhash` | 720p JPEG 전체 디코드 + 921KB 회색조 버퍼 후 9×8 축소 | `img.draft("L", (72, 64))` 1줄(JPEG DCT 스케일 디코드, 다른 포맷 no-op). 실측 5.50→2.33ms(720p)·10.5→3.7ms(1080p), 해시 실질 동일(임계값 10 대비 ≤2비트 편차 가능) | `tests/observe/test_frame_gate.py` + 신규(draft 유무 해시 동일) |
 | A-3 | `Core/server/handlers/logs.py` + `Core/db/sql.py` | 클라 로그창이 `limit=0`(전체)로 조회 → 5만 행이면 1.16s 쿼리 + 20.8MB 프레임, `json.dumps` 60ms가 이벤트 루프 안 | 상한 `LOG_QUERY_MAX_ROWS = 2000`(최신순). 응답 계약 불변. (클라 "더 보기" 페이징은 B) | `tests/server/test_ws_logs.py` 신규 |
 | A-4 | `Core/db/sql_schema.py` | `logs(userTime)` 인덱스 없음 → 정렬 조회가 전체 스캔 + 임시 B-트리 | `idx_logs_userTime(userTime DESC, id DESC)` 멱등 생성. 실측 20.7→2.2ms(5만 행, limit 100) | `tests/db/` EXPLAIN QUERY PLAN |
 | A-5 | `Core/server/app.py` `/hb/state` | 초당 1회 폴링에서 `gpu_report()`(3.4ms, Vulkan 열거+PDH)를 이벤트 루프에서 동기 호출하는데 소비자가 GPU 필드를 읽지 않음 | `?gpu=1`일 때만 싣고 `asyncio.to_thread`로 | 기존 4개 테스트 + 신규 |

@@ -13,7 +13,7 @@ namespace OpenMascotAI.Server
         #region Log RPC (로그 원격 호출)
 
         /// <summary>
-        /// 서버에 로그 목록을 요청합니다. (limit=0, offset=0이면 전체 조회)
+        /// 서버에 로그 목록을 요청합니다. (limit=0이면 최신 2000건(서버 상한), offset=0이면 처음부터)
         /// 응답이 오면 메인 스레드에서 onResult가 실행되며, 타임아웃/연결 끊김 시 빈 목록이 전달됩니다.
         /// </summary>
         public void RequestLogQuery(int limit, int offset, Action<List<LogData>> onResult)

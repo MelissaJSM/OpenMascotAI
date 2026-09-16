@@ -37,7 +37,8 @@ def _echo_request_id(data: dict) -> str:
 
 
 def _to_page_int(value) -> int:
-    """limit/offset용 int 강제 변환 — 음수·비정상 값은 0 취급 (0 = 전체/처음부터)."""
+    """limit/offset용 int 강제 변환 — 음수·비정상 값은 0 취급
+    (limit 0/과대 = 최신 LOG_QUERY_MAX_ROWS행, offset 0 = 처음부터)."""
     try:
         n = int(value)
     except (TypeError, ValueError):
@@ -51,13 +52,18 @@ async def handle_log_query(websocket: WebSocket, data: dict):
     offset = _to_page_int(data.get("offset", 0))
     if limit <= 0 or limit > LOG_QUERY_MAX_ROWS:
         limit = LOG_QUERY_MAX_ROWS
+    truncated = False
     try:
-        logs = await asyncio.to_thread(DatabaseManager().query_logs, limit, offset)
+        # limit+1행을 당겨 실제로 더 남았는지 값싸게 판정한다(COUNT(*) 쿼리 없이) — 넘치면 잘라내고 truncated=true.
+        logs = await asyncio.to_thread(DatabaseManager().query_logs, limit + 1, offset)
     except Exception as e:
         logger.warning(f"⚠️ 로그 조회 실패 (빈 목록으로 응답): {e}")
         logs = []
+    if len(logs) > limit:
+        logs = logs[:limit]
+        truncated = True
     await websocket.send_json(
-        {"op": "log_query_result", "request_id": request_id, "logs": logs})
+        {"op": "log_query_result", "request_id": request_id, "logs": logs, "truncated": truncated})
 
 
 async def handle_log_delete(websocket: WebSocket, data: dict):

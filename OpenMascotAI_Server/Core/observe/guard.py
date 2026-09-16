@@ -54,7 +54,7 @@ class ObserveApiGuard:
     def note_call(self, now: Optional[float] = None) -> None:
         """실제로 관찰 LLM을 불렀을 때 1회 적립한다(막힌 틱은 세지 않는다).
         로컬 모드는 allow()가 _trim()을 타지 않고 바로 반환하므로, 여기서도 창 밖 항목을 정리해야
-        _calls가 무한히 쌓이지 않는다(로컬 모드에서도 note_call은 매 관찰 틱마다 호출됨)."""
+        _calls가 무한히 쌓이지 않는다(로컬 모드에서도 note_call은 프레임 게이트를 통과한 틱마다 호출됨)."""
         now = time.monotonic() if now is None else now
         self._calls.append(now)
         self._trim(now)

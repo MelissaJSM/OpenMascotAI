@@ -2,6 +2,7 @@
 import asyncio
 
 import pytest
+from fastapi.testclient import TestClient
 
 import Core.runtime.server_config as server_config
 import Core.server.app as app_mod
@@ -51,6 +52,23 @@ def test_warmup_core_full_in_local_mode(monkeypatch):
     monkeypatch.setattr(app_mod, "warmup_llm", lambda: calls.append("llm"))
     app_mod._warmup_core()
     assert calls == ["tok", "emo", "llm"]
+
+
+# ── /hb/state — 실제 HTTP 경로(TestClient)로 gpu=1 유무에 따른 필드 노출 확인 ──────
+# TestClient(app)를 `with` 없이 쓰면 lifespan이 실행되지 않는다(test_asr_endpoint.py와 동일 근거) —
+# SERVER_IS_READY는 monkeypatch로 직접 세운다.
+
+def test_hb_state_http_gpu_param_controls_extra_fields(monkeypatch):
+    server_config._apply({**server_config.snapshot(), "LLM_PROVIDER_MODE": "local"})
+    monkeypatch.setattr(app_mod, "SERVER_IS_READY", True)
+    monkeypatch.setattr(app_mod, "gpu_report", lambda: {"gpus": [{"gpu_id": 0}], "auto_roles": []})
+    client = TestClient(app_mod.app)
+
+    body = client.get("/hb/state").json()
+    assert "gpus" not in body and "auto_roles" not in body
+
+    body_gpu = client.get("/hb/state?gpu=1").json()
+    assert body_gpu["gpus"] == [{"gpu_id": 0}] and body_gpu["auto_roles"] == []
 
 
 # ── 3차: /hb/state 관찰 가드 상태 + lifespan 원장 flush 스레드 ──────────────────
