@@ -9,7 +9,8 @@
         "UniGLTF",
         "UniGLTF.Utils",
         "UniHumanoid",
-        "OpenMascotAI.Localization"
+        "OpenMascotAI.Localization",
+        "OpenMascotAI.Layout"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

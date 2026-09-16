@@ -6,6 +6,7 @@
         "UnityEditor.TestRunner",
         "OpenMascotAI.Characters",
         "OpenMascotAI.Localization",
+        "OpenMascotAI.Layout",
         "OpenMascotAI.Settings",
         "OpenMascotAI.Vrma.Authoring",
         "Live2D.Cubism",
