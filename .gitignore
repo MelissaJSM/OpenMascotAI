@@ -71,3 +71,7 @@ Thumbs.db
 
 # 릴리스 패키징 산출물 (scripts/package-release.ps1)
 /dist/
+
+# LoRA 학습 결과 백업(수백 GB, 로컬 전용)·임시 스크린샷
+/backup_model/
+/error.png
