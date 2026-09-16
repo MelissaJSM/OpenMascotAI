@@ -23,3 +23,7 @@
 * [캐릭터](server/character.md)
 * [기억](server/memory.md)
 * [데이터와 업데이트](server/maintenance.md)
+
+## 튜닝
+
+* [VRAM 맞추기](tuning/vram.md)
