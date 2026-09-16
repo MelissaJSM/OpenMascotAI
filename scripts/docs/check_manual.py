@@ -17,6 +17,8 @@ from pathlib import Path
 _SUMMARY_LINK = re.compile(r"^\s*[*-]\s+\[[^\]]*\]\(([^)]+)\)", re.MULTILINE)
 # 이미지: ![대체텍스트](경로)
 _IMAGE_REF = re.compile(r"!\[[^\]]*\]\(([^)\s]+)")
+# 본문 링크: [글자](경로) — 앞에 !가 붙은 이미지는 제외한다
+_MD_LINK = re.compile(r"(?<!!)\[[^\]]*\]\(([^)\s]+)\)")
 # 이모지 — 앱 UI 폰트에 글리프가 없는 구간(GuideMarkdown.EmojiRx와 같은 범위)
 _EMOJI = re.compile("[\U0001F000-\U0001FAFF☀-➿⬀-⯿]")
 # 표 구분행 — 파이프·하이픈·콜론·공백만. 본문의 하이픈 든 칸과 구분하려고 fullmatch로 쓴다.
@@ -32,6 +34,16 @@ def summary_links(text: str) -> list:
 def image_refs(text: str) -> list:
     """본문이 참조하는 이미지 경로(외부 URL 제외)."""
     return [u for u in _IMAGE_REF.findall(text) if not u.startswith(_EXTERNAL)]
+
+
+def page_links(text: str) -> list:
+    """본문이 가리키는 저장소 내부 문서 경로. 외부 URL과 이미지는 제외하고 앵커(#...)는 뗀다."""
+    out = []
+    for url in _MD_LINK.findall(text):
+        if url.startswith(_EXTERNAL) or url.startswith("#"):
+            continue
+        out.append(url.split("#", 1)[0])
+    return [u for u in out if u]
 
 
 def find_emoji(text: str) -> list:
@@ -80,6 +92,9 @@ def check_space(root: Path) -> list:
         for img in image_refs(text):
             if not (page.parent / img).resolve().exists():
                 problems.append(f"{rel_name}: 깨진 이미지 {img}")
+        for link in page_links(text):
+            if not (page.parent / link).resolve().exists():
+                problems.append(f"{rel_name}: 깨진 링크 {link}")
         for emo in find_emoji(text):
             problems.append(f"{rel_name}: 이모지 {emo!r} — 앱 가이드에서 사라진다")
         for line_no in wide_table_lines(text):

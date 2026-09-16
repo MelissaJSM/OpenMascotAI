@@ -65,7 +65,7 @@ docs/manual/
     client/
       guide.md                 ★ 장문 단일 페이지(앱 가이드 창의 정본)
     server/
-      monitoring.md  llm.md  api-mode.md  tts.md  asr.md
+      monitoring.md  llm.md  api-mode.md  tts-filter-rag.md  asr.md
       library.md  character.md  memory.md  maintenance.md
     tuning/
       vram.md  low-spec.md  realtalk.md
@@ -94,7 +94,7 @@ docs/manual/
   모니터링                   server/monitoring.md
   LLM — 로컬 모델            server/llm.md
   LLM — API 모드             server/api-mode.md
-  음성 합성(TTS)             server/tts.md
+  TTS / 필터 / RAG           server/tts-filter-rag.md
   음성 인식(ASR)             server/asr.md
   모델 관리자                 server/library.md
   캐릭터                     server/character.md
@@ -130,6 +130,7 @@ docs/manual/
 
 각 페이지는 **화면 스크린샷 → 항목별 설명 → 권장값 → 자주 겪는 문제** 순서로 통일한다. 특히 다뤄야 할 것:
 
+- `tts-filter-rag.md` — 탭 하나가 TTS·감정분석·웹 검색 세 구역을 담으므로 쪼개지 않는다(실측)
 - `llm.md` — 모델 폴더 드롭다운(코어·mmproj·MTP 자동 배정), LoRA, GPU 슬롯 선택, CUDA/Vulkan 백엔드, `--swa-full`(기본 꺼짐인 이유 포함), 예상 VRAM 카드
 - `api-mode.md` — 프로바이더(OpenAI·Anthropic·Gemini·xAI·OpenRouter·사용자 정의), 키 입력, 모델 선택, 사용량 원장과 단가, 관찰 호출 상한
 - `tuning/vram.md` — 가중치 + KV 캐시 + 보조 모델(TTS 1.94GB · 감정 0.58GB · ASR 설정별) 합산 방식

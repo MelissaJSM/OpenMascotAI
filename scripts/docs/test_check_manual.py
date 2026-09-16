@@ -36,6 +36,25 @@ def test_narrow_tables_pass():
     assert c.wide_table_lines(text, max_columns=3) == []
 
 
+def test_page_links_are_extracted():
+    text = "자세한 것은 [VRAM 맞추기](../tuning/vram.md)를 보세요.\n"
+    assert c.page_links(text) == ["../tuning/vram.md"]
+
+
+def test_page_links_ignore_images_and_external():
+    text = (
+        "![그림](../images/server/llm.png)\n"
+        "[깃허브](https://github.com/MelissaJSM/OpenMascotAI)\n"
+        "[문제 해결](../troubleshooting.md)\n"
+    )
+    assert c.page_links(text) == ["../troubleshooting.md"]
+
+
+def test_page_links_drop_anchor():
+    text = "[표정 매핑](guide.md#표정과-모션-매핑)\n"
+    assert c.page_links(text) == ["guide.md"]
+
+
 def test_content_row_with_hyphen_is_not_a_separator():
     # "| 가-나 | 다 | 라 | 마 |"를 구분행으로 오인하면 없는 문제를 만든다.
     text = "| 항목 | 값 |\n|---|---|\n| 가-나 | 다 |\n"
