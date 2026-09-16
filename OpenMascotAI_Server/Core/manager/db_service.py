@@ -13,7 +13,9 @@ import logging
 
 import Core.runtime.server_config as server_config
 from Core.runtime.ui_text import ui_fields, ui_str, ui_text
-from Core.manager.db_backup import export_snapshot, import_db  # noqa: F401 — 라우트·테스트가 db_service 경유로 호출 (관리 DB 작업 퍼사드)
+from Core.manager.db_backup import export_snapshot, import_db  # 라우트·테스트가 db_service 경유로 호출 (관리 DB 작업 퍼사드)
+
+__all__ = ["export_snapshot", "import_db"]
 
 logger = logging.getLogger("system.manager.db")
 

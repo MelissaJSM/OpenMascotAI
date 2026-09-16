@@ -23,7 +23,7 @@ from Core.manager.download_jobs import ArchiveJob
 from Core.manager.update import feed, manifest as mf
 from Core.manager.update.applier import lock_pid, pid_alive
 from Core.manager.update.semver import SemVer
-from Core.runtime.ui_text import UiText, exc_text, ui_fields, ui_join, ui_of, ui_str, ui_text
+from Core.runtime.ui_text import UiText, exc_text, ui_fields, ui_of, ui_text
 
 logger = logging.getLogger("system.manager.update")
 KEY = "ServerUpdate"

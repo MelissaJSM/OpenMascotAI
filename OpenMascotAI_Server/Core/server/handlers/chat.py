@@ -240,7 +240,7 @@ async def _finalize_chat(websocket: WebSocket, data: dict, text: str, reply_text
         })
     except RuntimeError as e:
         if "once a close message has been sent" in str(e):
-            logger.warning(f"⚠️ Client disconnected before receiving the chat result.")
+            logger.warning("⚠️ Client disconnected before receiving the chat result.")
         else:
             raise e
 

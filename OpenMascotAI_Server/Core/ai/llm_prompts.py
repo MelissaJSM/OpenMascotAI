@@ -268,9 +268,6 @@ def _build_observe_speak_messages(user_input, history_log=None, level="normal", 
 
 # 🔔 새로 추가된 알림 전용 메시지 빌더 (RAG 스킵)
 def _build_notification_messages(user_input, emotion):
-    tz = pytz.timezone("Asia/Seoul")
-    now = datetime.now(tz).strftime("%Y-%m-%d %H:%M:%S")
-
     user_info_str = _user_info_block()
 
     # RAG 검색 결과를 넣지 않고 페르소나만 깔끔하게 넣습니다. 컨셉은 순수 텍스트 그대로.

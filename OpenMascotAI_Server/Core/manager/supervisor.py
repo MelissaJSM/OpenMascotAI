@@ -13,10 +13,7 @@ import os
 
 import Core.runtime.server_config as server_config
 from Core.runtime.failure_diagnosis import diagnose
-from Core.manager.managed_process import (  # noqa: F401 — 기존 경로 호환 재export
-    ManagedProcess,
-    init_server_settings,
-)
+from Core.manager.managed_process import ManagedProcess
 from Core.manager.supervisor_health import SupervisorHealthMixin
 from Core.manager.supervisor_launch import SupervisorLaunchMixin
 from Core.runtime.process_utils import force_free_port
