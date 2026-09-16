@@ -111,7 +111,7 @@ def env(tmp_path, monkeypatch):
 
 def _run(ws, env, during=None):
     async def go():
-        task = asyncio.create_task(handlers.handle_observe(ws, "c1", {"image_id": env.image_id}, conn_key=CONN))
+        task = asyncio.create_task(observe_handler.handle_observe(ws, "c1", {"image_id": env.image_id}, conn_key=CONN))
         if during:
             await during()
         await task
@@ -322,7 +322,7 @@ def test_continued_stream_speak_gets_continued_block(env, monkeypatch):
     env.state["gate"].last_hash = compute_dhash(env.image_path) ^ ((1 << 32) - 1)
 
     ws = FakeWebSocket()
-    asyncio.run(handlers.handle_observe(ws, "c1", {
+    asyncio.run(observe_handler.handle_observe(ws, "c1", {
         "image_id": env.image_id, "process": "Code", "title": "a", "speak_level": "active"}, conn_key=CONN))
 
     messages = env.speak["messages"]

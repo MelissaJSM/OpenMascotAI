@@ -51,7 +51,7 @@ def test_handler_log_lands_in_isolated_db(tmp_path, monkeypatch, real_db_path):
     ws = FakeWebSocket()
     ws.url = SimpleNamespace(hostname="localhost")
     try:
-        asyncio.run(handlers.handle_observe(ws, "c1", {"image_id": "frame.jpg"}))
+        asyncio.run(observe_handler.handle_observe(ws, "c1", {"image_id": "frame.jpg"}))
     finally:
         handlers.client_states.clear()
 

@@ -134,7 +134,7 @@ def test_observe_speak_writes_background_event(observe_env, monkeypatch):
     monkeypatch.setattr(observe_handler, "generate_llm_response", fake_llm)
 
     ws = FakeWebSocket()
-    asyncio.run(handlers.handle_observe(ws, "c1", {"image_id": observe_env.image_id}))
+    asyncio.run(observe_handler.handle_observe(ws, "c1", {"image_id": observe_env.image_id}))
 
     assert ws.sent[0]["op"] == "observe_result"
     rows = _fetch_logs()
@@ -155,7 +155,7 @@ def test_observe_silent_writes_nothing(observe_env, monkeypatch):
     monkeypatch.setattr(observe_handler, "generate_llm_response", fake_llm)
 
     ws = FakeWebSocket()
-    asyncio.run(handlers.handle_observe(ws, "c1", {"image_id": observe_env.image_id}))
+    asyncio.run(observe_handler.handle_observe(ws, "c1", {"image_id": observe_env.image_id}))
 
     assert _fetch_logs() == []
 
@@ -169,7 +169,7 @@ def test_notification_writes_background_event(db_env, monkeypatch):
                         lambda **kw: "새 메시지가 왔네요!")
 
     ws = FakeWebSocket()
-    asyncio.run(handlers.handle_notification(
+    asyncio.run(notification_handler.handle_notification(
         ws, "c1", {"app_name": "KakaoTalk", "content": "새 메시지"}))
 
     assert ws.sent[0]["op"] == "notification_result"

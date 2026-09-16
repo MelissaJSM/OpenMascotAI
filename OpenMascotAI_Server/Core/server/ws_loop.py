@@ -21,9 +21,11 @@ from fastapi import WebSocket, WebSocketDisconnect
 
 from Core.server.gpu_report import gpu_report
 from Core.server.connection import manager
+from Core.observe.handler import handle_observe
+from Core.observe.notification import handle_notification
 from Core.server.handlers import (
     handle_chat, handle_log_delete, handle_log_delete_all,
-    handle_log_query, handle_notification, handle_observe,
+    handle_log_query,
 )
 from Core.server.handlers.common import send_bg_superseded, send_chat_superseded
 import Core.memory.worker as memory_worker

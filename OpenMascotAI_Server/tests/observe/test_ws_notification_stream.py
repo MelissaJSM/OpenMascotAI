@@ -10,7 +10,6 @@ from types import SimpleNamespace
 import pytest
 
 import Core.runtime.server_config as server_config
-import Core.server.handlers as handlers
 from Core.observe import notification as notification_handler
 import Core.server.handlers.segment_stream as segment_stream
 from Core.server.stream_session import bg_sessions
@@ -70,7 +69,7 @@ def env(monkeypatch, tmp_path):
 
 def _run(ws, data, during=None):
     async def go():
-        task = asyncio.create_task(handlers.handle_notification(ws, "c1", data, conn_key=CONN))
+        task = asyncio.create_task(notification_handler.handle_notification(ws, "c1", data, conn_key=CONN))
         if during:
             await during()
         await task

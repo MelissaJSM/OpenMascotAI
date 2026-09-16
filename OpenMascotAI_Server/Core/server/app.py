@@ -34,6 +34,7 @@ from Core.db.sql import DatabaseManager
 from Core.llm.handler import init_tokenizer, check_llm_backend_status, warmup_llm
 from Core.llm import usage_ledger
 from Core.emotion.analyzer import analyze_emotion
+from Core.observe import handler as observe_handler
 from Core.speech.tts_client import text_to_speech
 from Core.runtime.runtime_control import restart_auto
 from Core.server.gpu_report import gpu_report
@@ -45,7 +46,6 @@ from Core.speech.audio_store import (
 )
 from Core.server.connection import manager, heartbeat_loop
 from Core.server.ws_loop import run_connection
-from Core.observe import handler as observe_handler
 
 # ── 서버 프로세스 로깅: stdout으로 내보내 부모(Core/manager/supervisor)가 파이프로
 #    받아 관리 UI 로그창까지 흘려보내는 캡처 체인을 유지한다.

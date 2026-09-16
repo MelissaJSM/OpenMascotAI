@@ -133,7 +133,7 @@ def _write_changed_frame(path):
 
 
 def _run(ws, data, conn_key=""):
-    asyncio.run(handlers.handle_observe(ws, "c1", data, conn_key=conn_key))
+    asyncio.run(observe_handler.handle_observe(ws, "c1", data, conn_key=conn_key))
 
 
 def _seed_continued(state, image_path, distance=None):
