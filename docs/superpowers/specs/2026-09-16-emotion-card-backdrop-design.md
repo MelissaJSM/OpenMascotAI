@@ -4,6 +4,7 @@
 - 대상: Unity 클라이언트 (`OpenMascotAI_Client/Assets/Scripts/OpenMascotAI`)
 - 선행 스펙: `OpenMascotAI_Client/docs/superpowers/specs/2026-08-16-character-emotion-images-design.md`(감정 이미지 슬롯 시스템), `2026-09-10-transparent-window-review-design.md`(투명 창 제약)
 - 시안: `.superpowers/mockups/emotion-backdrop.html` · `emotion-card-shape.html` · `emotion-card-color.html` (gitignore 대상, 참고용)
+- 구현: `docs/superpowers/plans/2026-09-16-emotion-card-backdrop.md` — Task 1~6 완료(`feature/emotion-card`, b36e54f까지), EditMode 1984건 중 1983 통과(실패 1건은 서드파티 기존), Win64 빌드 OK. 수동 실측(§8) 대기.
 
 ## 0. 요약
 
