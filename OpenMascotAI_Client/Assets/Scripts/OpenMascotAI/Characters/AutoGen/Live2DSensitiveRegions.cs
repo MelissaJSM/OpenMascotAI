@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Characters/AutoGen/Live2DSensitiveRegions.cs
+// Live2D 모델의 눈·입 드로어블 바운즈에서 머리 크기를 추정해 가슴·아래·머리·몸 자동 터치 영역(모델 로컬 사각형)을 만들고,
+// 클릭 점이 어느 파츠 그룹에 떨어지는지 판정한다(순수·결정적). 로더(CharacterLoader.Sensitive)가 Estimate로 만들어 LoadedCharacter에
+// 두고, 히트 테스트(CharacterHitService)가 ClassifyRespectingPrefixes를 부른다.
+// EN: Estimates rectangular touch regions (chest, lower body, head, body) in model-local space from eye/mouth drawable bounds and
+//     classifies a hit point into a part group, honoring user-assigned drawable prefixes. Built by CharacterLoader at load time,
+//     queried by CharacterHitService.
+// ──────────────────────────────────────────────────────────────────────────────
 using UnityEngine;
 
 namespace OpenMascotAI.Characters.AutoGen
@@ -14,7 +23,9 @@ namespace OpenMascotAI.Characters.AutoGen
         public const float HeadPerEyeMouth = 2.8f;
         /// <summary>턱 = 입 중심 − ChinBelowMouth × d.</summary>
         public const float ChinBelowMouth = 0.55f;
+        /// <summary>가슴 띠 = 턱 아래 ChestTop×H ~ ChestBottom×H, 좌우 ±ChestHalfWidth×H(눈 중심 기준).</summary>
         public const float ChestTop = 0.4f, ChestBottom = 1.3f, ChestHalfWidth = 0.75f;
+        /// <summary>아래 띠 = 턱 아래 LowerTop×H ~ LowerBottom×H, 좌우 ±LowerHalfWidth×H(눈 중심 기준).</summary>
         public const float LowerTop = 2.3f, LowerBottom = 3.2f, LowerHalfWidth = 0.5f;
         /// <summary>모델 바닥이 턱 아래 이 깊이(×H)까지 내려와야 아래 영역을 만든다(반신 모델 제외).</summary>
         public const float LowerRequiredDepth = 2.6f;
@@ -26,11 +37,19 @@ namespace OpenMascotAI.Characters.AutoGen
         /// <summary>머리 = 턱 ~ 눈 + HeadTopAboveEye×H(머리카락 여유), 좌우 ±HeadHalfWidth×H. 몸 = 모델 바닥 ~ 턱, 모델 폭 전체(스펙 자동 파츠 그룹 §3).</summary>
         public const float HeadTopAboveEye = 0.9f, HeadHalfWidth = 0.8f;
 
+        /// <summary>가슴 영역(모델 로컬). 추정 실패·클램프로 사라지면 null.</summary>
         public Rect? Chest { get; private set; }
+        /// <summary>아래 영역(모델 로컬). 반신 모델(바닥이 얕음)이면 null.</summary>
         public Rect? Lower { get; private set; }
+        /// <summary>머리 영역(모델 로컬) — 턱부터 눈 위 머리카락 여유까지.</summary>
         public Rect? Head { get; private set; }
+        /// <summary>몸 영역(모델 로컬) — 모델 바닥부터 턱까지 폭 전체. 가슴·아래 띠가 이 안에 겹친다.</summary>
         public Rect? Body { get; private set; }
 
+        /// <summary>
+        /// 눈 바운즈(필수)·입 바운즈(없으면 눈 높이로 대체)·모델 전체 바운즈에서 네 영역을 추정한다. 눈–입 간격 d가 0 이하면
+        /// 아무 영역도 없는 인스턴스를 돌려준다(예외 없음). 각 영역은 모델 바운즈로 클램프하고 너무 납작하면 버린다.
+        /// </summary>
         public static Live2DSensitiveRegions Estimate(Rect eyes, Rect? mouth, Rect model)
         {
             var r = new Live2DSensitiveRegions();
@@ -48,6 +67,7 @@ namespace OpenMascotAI.Characters.AutoGen
             return r;
         }
 
+        /// <summary>영역을 모델 바운즈 안으로 자른다. 폭이 0 이하거나 높이가 MinHeightFrac×H 미만이면 null(영역 없음).</summary>
         static Rect? Clamp(Rect rect, Rect model, float h)
         {
             float xMin = Mathf.Max(rect.xMin, model.xMin), xMax = Mathf.Min(rect.xMax, model.xMax);

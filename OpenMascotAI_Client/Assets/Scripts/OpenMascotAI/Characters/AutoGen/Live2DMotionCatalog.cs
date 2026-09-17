@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Characters/AutoGen/Live2DMotionCatalog.cs
+// Live2D 자동 생성 세트의 레시피 카탈로그: 표정 4종(happy/sad/angry/loading)과 모션 클립(대기 11·터치 6·반응 4·민감 단계 6·머리 전용 2)을
+// 역할 맵(Live2DRoleMap)으로 실제 파라미터 커브로 풀어 Live2DAutoSetResult(파일명+JSON)로 만든다. 순수·결정적, 디스크는 만지지 않는다.
+// 매핑 창 "만들기"(CharacterMappingController.AutoGenerate)와 로드 시 보충(CharacterLoader.Sensitive)이 Build를 부르고 결과를 Live2DAutoSet에 넘긴다.
+// EN: Recipe catalog for the Live2D auto-generated set — expressions and idle/touch/react/sensitive-stage/head-only motion clips
+//     defined as range-ratio keyframes per role, resolved against a Live2DRoleMap into motion3/exp3 JSON. Pure and deterministic;
+//     the mapping window's "generate" and CharacterLoader's top-up call Build and hand the result to Live2DAutoSet.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
@@ -7,19 +16,24 @@ namespace OpenMascotAI.Characters.AutoGen
     /// <summary>생성 결과 — 파일명(확장자 포함)과 JSON 본문. 경로 결합·기록은 호출자 몫(순수 유지).</summary>
     public sealed class Live2DAutoSetResult
     {
+        /// <summary>표정(감정 슬롯, oma_&lt;slot&gt;.exp3.json, 본문) — 빈 슬롯으로 요청된 것만 들어간다.</summary>
         public readonly List<(string slot, string fileName, string json)> Expressions = new List<(string, string, string)>();
+        /// <summary>대기 모션(루프) — 중립 5종 + 감정별 6종(파일명 "idle_"+mood 규약).</summary>
         public readonly List<(string fileName, string json)> Idle = new List<(string, string)>();
+        /// <summary>전신 터치 모션(단발) 6종 — Apply가 부위 배정표로 머리/몸 그룹에도 나눠 연결한다.</summary>
         public readonly List<(string fileName, string json)> Touch = new List<(string, string)>();
         /// <summary>감정 전환 반응(2026-08-29 추가) — 비루프 단발, 파일명에 "react_"+mood를 담아 재생 쪽에서 골라낸다.</summary>
         public readonly List<(string fileName, string json)> React = new List<(string, string)>();
         /// <summary>민감 부위 단계 반응(스펙 2026-09-09 §4-1) — Chest/LowerBody 파츠 그룹 motions에만 연결되고 전신 터치 풀에는 들어가지 않는다.
         /// 파일명 "_sN_" 토큰으로 단계를 고른다(Live2DAutoSet.PickStagedFile).</summary>
         public readonly List<(string fileName, string json)> SensitiveChest = new List<(string, string)>();
+        /// <summary>아래(LowerBody) 그룹의 단계 반응 s0/s1/s2 — SensitiveChest와 같은 규약.</summary>
         public readonly List<(string fileName, string json)> SensitiveLower = new List<(string, string)>();
         /// <summary>머리 전용 터치(스펙 2026-09-09 자동 파츠 그룹 §5-2) — Head 그룹에만 연결, 전신 목록엔 넣지 않는다.</summary>
         public readonly List<(string fileName, string json)> HeadTouch = new List<(string, string)>();
         /// <summary>건너뜀·요약 — 진단 카드에 그대로 붙인다.</summary>
         public readonly List<string> Notes = new List<string>();
+        /// <summary>생성물이 하나도 없는가 — Notes만 있어도 true(호출자는 WriteAll 반환값으로 "없음"과 "기록 실패"를 구분한다).</summary>
         public bool IsEmpty => Expressions.Count == 0 && Idle.Count == 0 && Touch.Count == 0 && React.Count == 0
                                && SensitiveChest.Count == 0 && SensitiveLower.Count == 0 && HeadTouch.Count == 0;
     }
@@ -36,6 +50,7 @@ namespace OpenMascotAI.Characters.AutoGen
     /// </summary>
     public static class Live2DMotionCatalog
     {
+        /// <summary>자동 생성물 파일명 접두사 — 이 접두사가 곧 "생성기 소유" 판정(Live2DAutoSet.IsOwnFile)이자 덮어쓰기 허용 범위다.</summary>
         public const string FilePrefix = "oma_";
 
         // 눈썹 부호 규약(Cubism 표준): Form −1 = 각진 화남 / +1 = 둥근 곤란·온화, Angle −1 = 화남 / +1 = 곤란.
@@ -57,6 +72,11 @@ namespace OpenMascotAI.Characters.AutoGen
             { (Live2DRole.BrowLY, 0.5f), (Live2DRole.BrowRY, -0.2f), (Live2DRole.BrowLAngle, 0.3f), (Live2DRole.MouthForm, -0.3f) }),
         };
 
+        /// <summary>
+        /// 카탈로그 전체를 역할 맵에 맞춰 생성한다. 표정은 emptyEmotionSlots에 든 슬롯만, 모션은 need* 플래그가 켜진 종류만 만든다
+        /// (로드 시 보충은 needIdle/needReact를 끄고 부위 몫만 켠다). 역할이 없어 커브가 하나도 안 남는 클립·파라미터가 없는 표정은
+        /// 만들지 않고 Notes에 이유를 남긴다. 디스크는 만지지 않는다 — 기록은 Live2DAutoSet.WriteAll.
+        /// </summary>
         public static Live2DAutoSetResult Build(Live2DRoleMap map, IReadOnlyCollection<string> emptyEmotionSlots,
             bool needIdle, bool needTouch, bool needReact = true, bool needSensitive = true, bool needHeadTouch = true)
         {
@@ -148,6 +168,8 @@ namespace OpenMascotAI.Characters.AutoGen
             }
         }
 
+        /// <summary>커브 목록을 motion3 JSON으로 직렬화해 into에 넣는다. 커브가 없으면 건너뛰고, survivalMap이 주어지면(대기 클립)
+        /// 시선 비소유 채널이 하나도 없을 때도 건너뛴다 — 두 경우 모두 notes에 이유를 남긴다.</summary>
         static void AddClip(List<(string, string)> into, List<string> notes, string fileName,
             float duration, bool loop, float fade, List<(string id, float[] seg)> curves,
             Live2DRoleMap survivalMap = null)

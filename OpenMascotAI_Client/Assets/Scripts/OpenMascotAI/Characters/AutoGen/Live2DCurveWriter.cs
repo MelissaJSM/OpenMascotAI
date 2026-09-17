@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Characters/AutoGen/Live2DCurveWriter.cs
+// Live2D 자동 생성기의 저수준 저작 도우미(순수): 범위 비율 f → 파라미터 값(Level), 키 목록 → 단조 베지어 세그먼트(ToSegments),
+// motion3/exp3 JSON 직렬화(MotionJson/ExpressionJson). Live2DMotionCatalog가 클립·표정마다 부르고 CubismMotionDriver도 Level을 쓴다.
+// EN: Pure authoring helpers for the Live2D auto-generator — range-ratio to value mapping, monotone Hermite→Bezier segments,
+//     and motion3/exp3 JSON serialization via the SDK DTOs. Used by Live2DMotionCatalog (and Level by CubismMotionDriver).
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -12,6 +19,7 @@ namespace OpenMascotAI.Characters.AutoGen
     /// </summary>
     public static class Live2DCurveWriter
     {
+        /// <summary>생성 motion3의 Meta.Fps — 키 시각은 초 단위 실수라 재생에는 영향이 없고, SDK 메타 필수값으로만 쓴다.</summary>
         public const float Fps = 30f;
 
         /// <summary>
@@ -78,9 +86,13 @@ namespace OpenMascotAI.Characters.AutoGen
         [Serializable]
         sealed class MotionJsonRoot
         {
+            /// <summary>motion3 스키마 버전 — 항상 3.</summary>
             public int Version;
+            /// <summary>길이·Fps·루프·페이드·개수 집계.</summary>
             public CubismMotion3Json.SerializableMeta Meta;
+            /// <summary>파라미터 커브(Target "Parameter") 배열.</summary>
             public CubismMotion3Json.SerializableCurve[] Curves;
+            /// <summary>사용자 데이터 — 생성기는 쓰지 않아 빈 배열.</summary>
             public CubismMotion3Json.SerializableUserData[] UserData;
         }
 

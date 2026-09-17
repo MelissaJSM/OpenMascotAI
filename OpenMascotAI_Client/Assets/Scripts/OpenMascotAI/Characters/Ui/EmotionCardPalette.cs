@@ -1,3 +1,8 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Characters/Ui/EmotionCardPalette.cs
+// 감정 이미지 카드(말풍선 옆 감정 카드)의 테두리 색을 감정 슬롯 → UiTheme 토큰으로 고르는 순수 대응표. ThinkBalloonView가 카드를 칠할 때 부른다.
+// EN: Maps an emotion slot to the UiTheme border color token for the emotion card; called by ThinkBalloonView. Pure lookup, no color literals.
+// ──────────────────────────────────────────────────────────────────────────────
 using OpenMascotAI.Layout;
 using UnityEngine;
 
@@ -9,6 +14,7 @@ namespace OpenMascotAI.Characters.Ui
     /// </summary>
     public static class EmotionCardPalette
     {
+        /// <summary>감정 슬롯(EmotionImageSlots.*) → 테두리 색. null·빈 값·미지 슬롯은 평상색.</summary>
         public static Color BorderFor(string slot)
         {
             switch (slot)

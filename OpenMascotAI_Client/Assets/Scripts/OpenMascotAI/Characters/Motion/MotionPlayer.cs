@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Characters/Motion/MotionPlayer.cs
+// Live2D 모션 재생의 순수 상태 기계 — SDK의 CubismMotionLayer(큐·우선순위·EndTime)와 CubismFadeController(가중 블렌딩)를 Playables 없이
+// 재현한다. 시각은 호출자가 주입하므로 EditMode 테스트가 가능하고, 값 읽기/쓰기는 IMotionTarget 뒤로 숨긴다.
+// CubismMotionDriver가 매 프레임 Update를 부르고, EmotialController가 Play/FadeOutAll로 재생을 지시한다.
+// EN: Pure motion playback state machine reproducing the SDK's motion layer (queue, priority, end times) and fade controller
+//     (weighted blending) without Playables. Time is injected by the caller for testability; values go through IMotionTarget.
+//     Driven per frame by CubismMotionDriver; EmotialController issues Play/FadeOutAll.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using Live2D.Cubism.Framework.MotionFade;
@@ -8,10 +17,15 @@ namespace OpenMascotAI.Characters.Motion
     /// <summary>MotionPlayer가 값을 읽고 쓰는 대상. 미지 ID는 TryGet=false → 건너뜀.</summary>
     public interface IMotionTarget
     {
+        /// <summary>파라미터 현재값. 미지 ID면 false.</summary>
         bool TryGetParameter(string id, out float value);
+        /// <summary>파라미터 값 기록(미지 ID는 무시).</summary>
         void SetParameter(string id, float value);
+        /// <summary>파츠 불투명도 현재값. 미지 ID면 false.</summary>
         bool TryGetPartOpacity(string id, out float value);
+        /// <summary>파츠 불투명도 기록(미지 ID는 무시).</summary>
         void SetPartOpacity(string id, float value);
+        /// <summary>모델 전체 불투명도(Model/Opacity 커브의 대상).</summary>
         float ModelOpacity { get; set; }
     }
 
@@ -24,29 +38,47 @@ namespace OpenMascotAI.Characters.Motion
     /// </summary>
     public sealed class MotionPlayer
     {
+        /// <summary>큐 항목 하나 — 재생 중(또는 페이드아웃 중)인 클립과 그 시간 축.</summary>
         public sealed class Playing
         {
+            /// <summary>재생 중인 클립.</summary>
             public MotionClipData Clip;
+            /// <summary>재생 시작 시각(호출자 시계 기준). 루프 항목은 Play가 뒤 항목을 넣을 때 현재 주기로 당겨진다.</summary>
             public float StartTime;
             public float EndTime;   // <0 = 무한(루프)
+            /// <summary>재생 속도 배율(커브 시각 = elapsed×Speed). 0 이하는 Play가 1로 고친다.</summary>
             public float Speed = 1f;
+            /// <summary>루프 재생인가 — 커브 시각을 Length로 나눈 나머지로 돈다.</summary>
             public bool Loop;
         }
 
+        /// <summary>재생 큐 — 마지막 항목이 "최신"(현재 구동 클립), 앞 항목들은 페이드아웃 중.</summary>
         readonly List<Playing> _queue = new List<Playing>();
+        /// <summary>최신 비루프 클립이 EndTime을 지나 MotionEnded를 이미 발화했는가(한 번만 발화). 끝난 클립은 마지막 프레임을 유지하며 큐에 남는다.</summary>
         bool _finished;
 
         /// <summary>FadeOutAll이 예약한 "클립 끝값으로 복귀" 항목. 시작값은 첫 Update에서 대상의 현재값으로 잡는다.</summary>
         sealed class ReturnEntry { public MotionCurveKind Kind; public string Id; public float Start; public float End; }
+        /// <summary>복귀 중인 항목들 — null이면 복귀 없음. Play·StopAll이 취소한다.</summary>
         List<ReturnEntry> _return;
+        /// <summary>복귀 시작 시각과 길이(최신 클립의 FadeOutTime).</summary>
         float _returnStart, _returnDuration;
+        /// <summary>복귀 시작값을 대상에서 읽어 뒀는가 — FadeOutAll 시점엔 target이 없어 첫 Update로 미룬다.</summary>
         bool _returnStartCaptured;
 
+        /// <summary>현재 큐(읽기 전용) — 테스트·진단용.</summary>
         public IReadOnlyList<Playing> Queue => _queue;
+        /// <summary>현재 우선순위(MotionPriority 값). 클립이 끝나거나 정지하면 0으로 내려가 Idle도 다시 받는다.</summary>
         public int CurrentPriority { get; private set; }
+        /// <summary>큐에 클립이 있고 최신 클립이 아직 끝나지 않았는가.</summary>
         public bool IsPlaying => _queue.Count > 0 && !_finished;
+        /// <summary>최신 비루프 클립이 EndTime을 지난 첫 Update에서 한 번 발화(Update를 부른 스레드 = 메인스레드).</summary>
         public event Action<MotionClipData> MotionEnded;
 
+        /// <summary>
+        /// 클립을 큐에 넣는다. 현재 우선순위 이하면 거부(false) — Force는 항상 통과. 직전 항목은 FadeOutTime만큼만 남기고 종료를 당긴다.
+        /// speed 0 이하는 1로. now: 호출자 시계(Time.time 등) — Update에도 같은 시계를 줘야 한다.
+        /// </summary>
         public bool Play(MotionClipData clip, MotionPriority priority, bool loop, float speed, float now)
         {
             if (clip == null) return false;
@@ -181,6 +213,7 @@ namespace OpenMascotAI.Characters.Motion
             }
         }
 
+        /// <summary>최신 클립이 아직 페이드인 구간인가 — 클립 FadeInTime 또는 커브별 FadeIn(지정된 것) 중 하나라도 진행 중이면 true(SDK와 같은 판정).</summary>
         static bool IsFadingIn(Playing latest, float elapsed)
         {
             if (elapsed <= latest.Clip.FadeInTime) return true;
@@ -189,6 +222,7 @@ namespace OpenMascotAI.Characters.Motion
             return false;
         }
 
+        /// <summary>경과 시간 → 커브 평가 시각(속도 배율 적용, 루프는 Length 나머지).</summary>
         static float CurveTime(Playing e, float elapsed)
         {
             float t = elapsed * e.Speed;
@@ -196,6 +230,7 @@ namespace OpenMascotAI.Characters.Motion
             return t;   // 비루프는 AnimationCurve가 끝값을 clamp — 마지막 프레임 유지
         }
 
+        /// <summary>비페이드 구간 — 최신 클립의 커브 값을 가중치 없이 그대로 기록한다(Ignored 커브 제외).</summary>
         static void WriteRaw(Playing e, float elapsed, IMotionTarget target)
         {
             float t = CurveTime(e, elapsed);
@@ -208,6 +243,7 @@ namespace OpenMascotAI.Characters.Motion
             }
         }
 
+        /// <summary>페이드 구간 — 항목 하나의 커브를 대상 현재값과 가중 블렌딩해 기록한다. 큐 순서대로 부르면 앞 항목 결과 위에 뒤 항목이 얹힌다.</summary>
         static void WriteBlended(Playing e, float elapsed, float endTime, float fadeIn, float fadeOut, float motionWeight, IMotionTarget target)
         {
             float t = CurveTime(e, elapsed);
@@ -236,6 +272,7 @@ namespace OpenMascotAI.Characters.Motion
             return currentValue + (curve.Evaluate(t) - currentValue) * (fin * fout);
         }
 
+        /// <summary>커브 종류별로 대상의 현재값을 읽는다. Ignored·미지 ID는 false.</summary>
         static bool Read(IMotionTarget target, MotionCurveKind kind, string id, out float value)
         {
             switch (kind)
@@ -247,6 +284,7 @@ namespace OpenMascotAI.Characters.Motion
             }
         }
 
+        /// <summary>커브 종류별로 대상에 값을 기록한다. 미지 ID(TryGet 실패)는 건너뛴다.</summary>
         static void Write(IMotionTarget target, MotionCurveKind kind, string id, float value)
         {
             switch (kind)

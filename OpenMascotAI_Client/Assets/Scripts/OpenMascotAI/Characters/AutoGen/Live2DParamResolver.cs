@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Characters/AutoGen/Live2DParamResolver.cs
+// Live2D 모델의 실제 파라미터 ID를 생성기 역할(Live2DRole: 몸·머리 회전, 눈동자, 눈웃음, 눈썹, 입꼬리, 볼, 호흡)에 배정한다.
+// 표준 ID 정확 일치 → cdi3 표시 이름/ID 부분 일치 → 좌우 통합 파라미터 순, 순수·결정적. 결과(Live2DRoleMap)는
+// Live2DMotionCatalog.Build의 입력이고 CubismMotionDriver의 절차 터치 반응도 같은 맵을 쓴다. CharacterLoader.Sensitive가 부른다.
+// EN: Maps a Live2D model's parameter IDs onto generator roles (body/head angles, eyes, brows, mouth, cheek, breath) using
+//     standard IDs, then cdi3 display-name/ID hints, then unified L/R fallbacks. Pure and deterministic; the resulting
+//     Live2DRoleMap feeds Live2DMotionCatalog.Build and CubismMotionDriver's procedural touch reaction.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -18,9 +27,13 @@ namespace OpenMascotAI.Characters.AutoGen
     /// <summary>모델 파라미터 1개의 요약(순수 데이터) — CubismModel.Parameters + cdi3 표시 이름.</summary>
     public struct Live2DParamDescriptor
     {
+        /// <summary>모델 파라미터 ID(예: ParamAngleX) — 커브·표정 JSON에 그대로 쓴다.</summary>
         public string Id;
+        /// <summary>모델이 정한 최솟값 — 범위 비율 f&lt;0의 기준.</summary>
         public float Min;
+        /// <summary>모델이 정한 최댓값 — 범위 비율 f&gt;0의 기준.</summary>
         public float Max;
+        /// <summary>기본값(정지 자세) — 범위 비율 f=0이며 표정 Add 델타의 원점.</summary>
         public float Default;
         /// <summary>cdi3 표시 이름 — 없으면 빈 문자열.</summary>
         public string DisplayName;
@@ -29,8 +42,11 @@ namespace OpenMascotAI.Characters.AutoGen
     /// <summary>해석 결과. ExpressionForbidden = 시선 소유 역할(표정에서 생략, 모션은 허용 — 스펙 §4).</summary>
     public sealed class Live2DRoleMap
     {
+        /// <summary>해석된 역할 → 파라미터. 없는 역할은 키 자체가 없다(카탈로그는 그 커브를 조용히 생략).</summary>
         public readonly Dictionary<Live2DRole, Live2DParamDescriptor> Roles = new Dictionary<Live2DRole, Live2DParamDescriptor>();
+        /// <summary>시선(Look) 컨트롤러가 소유한 파라미터의 역할 — 표정에는 쓰지 않고 모션에서는 "생존 채널" 판정에서 뺀다.</summary>
         public readonly HashSet<Live2DRole> ExpressionForbidden = new HashSet<Live2DRole>();
+        /// <summary>역할이 해석됐는가.</summary>
         public bool Has(Live2DRole r) => Roles.ContainsKey(r);
     }
 
@@ -66,6 +82,7 @@ namespace OpenMascotAI.Characters.AutoGen
             "tail", "尻尾", "꼬리", "wing", "羽", "날개", "skirt", "スカート", "치마", "ribbon", "リボン", "리본",
         };
 
+        /// <summary>머리 회전 역할인가 — HeadGuardMarkers 가드를 적용할 행을 고르는 데 쓴다.</summary>
         static bool IsHeadRole(Live2DRole r) => r == Live2DRole.HeadX || r == Live2DRole.HeadY || r == Live2DRole.HeadZ;
 
         // cdi3 표시 이름/ID 부분 일치 힌트(정규화 후 Contains). 표 순서 = 선점 순서 — Body*가 Head*보다 먼저다.
@@ -111,6 +128,12 @@ namespace OpenMascotAI.Characters.AutoGen
         /// <summary>이 표지가 있으면 한쪽 눈/눈썹이다 — 통합 힌트에서 제외한다("browl"은 ParamBrowLForm 같은 표준 ID의 측면 표지).</summary>
         static readonly string[] SideMarkers = { "left", "right", "左", "右", "왼", "오른", "browl", "browr", "eyel", "eyer" };
 
+        /// <summary>
+        /// 파라미터 목록을 역할 맵으로 해석한다(클래스 요약의 3단계 + 시선 소유 표시). 같은 입력이면 같은 출력.
+        /// bannedIds: 어떤 역할에도 배정하지 않을 ID(눈깜빡임·립싱크·하모닉 등 다른 컨트롤러가 덮어쓰는 것).
+        /// lookOwnedIds: 시선 컨트롤러 소유 ID — 배정은 하되 ExpressionForbidden에 표시한다.
+        /// ID 비교는 전부 Norm() 정규화 뒤 수행한다.
+        /// </summary>
         public static Live2DRoleMap Resolve(IReadOnlyList<Live2DParamDescriptor> parameters,
             IEnumerable<string> bannedIds, IEnumerable<string> lookOwnedIds)
         {
@@ -183,6 +206,7 @@ namespace OpenMascotAI.Characters.AutoGen
             return sb.ToString();
         }
 
+        /// <summary>정규화된 ID에서 "param" 접두사를 뗀다 — 접두사 없는 비표준 ID(AngleX)도 표준(ParamAngleX)과 같은 키로 맞추기 위해.</summary>
         static string StripParam(string norm)
             => norm.StartsWith("param", StringComparison.Ordinal) ? norm.Substring(5) : norm;
     }

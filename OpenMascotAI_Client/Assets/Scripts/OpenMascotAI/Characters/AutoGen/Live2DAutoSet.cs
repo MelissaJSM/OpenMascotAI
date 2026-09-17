@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Characters/AutoGen/Live2DAutoSet.cs
+// Live2D 자동 생성 세트(oma_* 표정·모션)의 파일 소유 판정·매니페스트 연결(Apply/Unapply)·디스크 기록(WriteAll/DeleteOwnFiles)·
+// 재생 시 후보 선택(FilterIdleByMood/PickReactFile/PickStagedFile). 카탈로그(Live2DMotionCatalog)가 만든 결과를
+// 매핑 창 "만들기"(CharacterMappingController.AutoGenerate)와 로드 시 보충(CharacterLoader.Sensitive)이 여기로 넘긴다.
+// EN: Glue between the Live2D auto-generation catalog and the manifest: decides which files are generator-owned (oma_*),
+//     wires/unwires them into manifest lists, writes/deletes them on disk, and picks playback candidates by mood/stage.
+//     Called by the mapping window's "generate" button and by CharacterLoader's load-time top-up.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -61,6 +70,7 @@ namespace OpenMascotAI.Characters.AutoGen
         /// <summary>터치 클립의 부위 배정(스펙 2026-09-09 자동 파츠 그룹 §5-1). 단계 토큰 파일은 민감 그룹 몫이라 None.</summary>
         public enum TouchPart { None, Head, Body }
 
+        /// <summary>머리 전용 터치 생성물의 파일명 접두사(oma_touch_head_) — 소문자 비교용.</summary>
         static readonly string OwnHeadTouchPrefix = (Live2DMotionCatalog.FilePrefix + "touch_head_").ToLowerInvariant();
         // 배정표: 머리 ← 기쁨(끄덕)·갸웃·수줍음 + 머리 전용(oma_touch_head_*), 몸 ← 놀람·간지럼·싫어. 전신 목록은 6종 그대로(폴백).
         static readonly HashSet<string> HeadTouchNames = new HashSet<string>(StringComparer.Ordinal) { "oma_touch_happy", "oma_touch_tilt", "oma_touch_shy" };
@@ -147,6 +157,7 @@ namespace OpenMascotAI.Characters.AutoGen
             return summary;
         }
 
+        /// <summary>목록에서 자동 생성물(oma_*) 항목만 빼고 원작자 항목은 순서대로 남긴다. 반환: 뺀 개수(빈 목록은 0).</summary>
         static int RemoveOwn(ref string[] list)
         {
             if (list == null || list.Length == 0) return 0;
@@ -461,6 +472,8 @@ namespace OpenMascotAI.Characters.AutoGen
             return written;
         }
 
+        /// <summary>모션 목록 하나를 자체 검증(SelfCheckMotion) 뒤 기록한다 — 검증·기록에 실패한 항목은 목록에서 제거해
+        /// 이어지는 Apply가 없는 파일을 연결하지 않게 한다. 뒤에서부터 돌아 제거해도 인덱스가 어긋나지 않는다. 반환: 기록 성공 수.</summary>
         static int PruneAndWrite(List<(string fileName, string json)> list, string dir, List<string> notes)
         {
             int written = 0;
@@ -474,6 +487,7 @@ namespace OpenMascotAI.Characters.AutoGen
             return written;
         }
 
+        /// <summary>exp3 본문을 소비자 파서(CubismExp3Json.LoadFrom)로 되읽어 파라미터가 하나 이상인지 확인한다 — 기록 전 라운드트립 검증.</summary>
         static bool SelfCheckExpression(string json)
         {
             // JsonUtility는 깨진 JSON에 ArgumentException을 던진다 — 방어선이 여기서 무너지면
@@ -486,6 +500,7 @@ namespace OpenMascotAI.Characters.AutoGen
             catch (Exception) { return false; }
         }
 
+        /// <summary>motion3 본문을 재생 파서(MotionClipData.FromMotion3Json)로 되읽어 키가 있는 파라미터 커브가 하나 이상인지 확인한다 — 기록 전 라운드트립 검증.</summary>
         static bool SelfCheckMotion(string json, string name)
         {
             var clip = MotionClipData.FromMotion3Json(json, name);
@@ -496,6 +511,8 @@ namespace OpenMascotAI.Characters.AutoGen
             return false;
         }
 
+        /// <summary>파일 하나를 model3 폴더에 쓴다. oma_ 접두사가 아니거나 경로 구분자·".."가 든 이름은 거부하고,
+        /// IO 예외는 notes에 남기고 false — 호출자는 그 항목만 결과에서 뺀다(부분 성공).</summary>
         static bool TryWrite(string dir, string fileName, string json, List<string> notes)
         {
             // 자기 생성물만 덮어쓴다(스펙 §7·§8) — 이 검사가 없으면 model3 폴더의 원작자 자산을

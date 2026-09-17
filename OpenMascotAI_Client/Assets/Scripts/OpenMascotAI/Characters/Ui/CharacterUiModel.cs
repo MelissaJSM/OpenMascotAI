@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Characters/Ui/CharacterUiModel.cs
+// 설정창 캐릭터 카드·매핑 창의 순수 로직: 드롭다운 옵션 구성(캐릭터·표정·VRM 표정 키), 3D 뷰 슬라이더 ↔ 실제 값 환산, 폴더 파일 필터,
+// 진단 텍스트 조립, 모션 체크리스트 후보/내장 키/프리셋 일괄 선택. Unity 위젯을 모르므로 EditMode 테스트가 덮는다.
+// CharacterCardController·CharacterMappingController(.Motions/.Expressions)가 호출한다.
+// EN: Pure view-model helpers for the character settings card and mapping window — dropdown option building, slider/value mapping,
+//     folder file filtering, diagnostics text, and motion-checklist candidates/presets. No Unity widgets; covered by EditMode tests.
+//     Called by CharacterCardController and CharacterMappingController.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -10,14 +19,19 @@ namespace OpenMascotAI.Characters.Ui
     /// <summary>설정창 캐릭터 블록·매핑 창의 순수 로직(스펙 §6.2). Unity 위젯과 무관 — EditMode 테스트 대상.</summary>
     public static class CharacterUiModel
     {
+        /// <summary>캐릭터 드롭다운이 비었을 때의 유일한 항목 문구.</summary>
         public static string NoCharacterLabel => Loc.T("(캐릭터 없음)");
+        /// <summary>표정 드롭다운 첫 항목("없음", id "") 문구.</summary>
         public static string NoneLabel => Loc.T("없음");
+        /// <summary>캐릭터 로드 중 상태 문구(StatusText).</summary>
         public static string LoadingLabel => Loc.T("불러오는 중…");
+        /// <summary>진단 줄이 하나도 없을 때의 본문 문구.</summary>
         public static string NoDiagnosticsLabel => Loc.T("(진단 없음)");
         /// <summary>최근 재빌드 진단 구획 머리말 — 로드 진단과 섞이지 않게 구분한다.</summary>
         public static string RebuildHeader => Loc.T("— 최근 재빌드 —");
         /// <summary>재빌드는 텍스처·파라미터 배선을 다시 조사하지 않는다는 안내(진단 맨 끝).</summary>
         public static string DiagnosticsFooter => Loc.T("(텍스처·파라미터 배선 정보는 캐릭터 재로드 후 갱신됩니다)");
+        /// <summary>텍스처 품질 드롭다운의 표시 순서(TextureQualityOrder와 같은 인덱스) — 실제 표시 문구는 씬 드롭다운 옵션이 가진다.</summary>
         public static readonly string[] TextureQualityLabels = { "원본", "압축(BC3)", "축소 4096", "축소 2048" };   // loc-ignore — 런타임 미사용(표시는 씬 드롭다운 옵션)
 
         // ── 3D 뷰 슬라이더(0..1) ↔ 실제 범위 — 스펙 §4.7: 조명 0.2~2.0, 상하 ±15°, 좌우 ±45° ──
@@ -25,23 +39,36 @@ namespace OpenMascotAI.Characters.Ui
         // 회전 한계는 CharacterState가 단일 출처다(설정 로드 정화·드라이버 클램프와 같은 값).
         public const float PitchRange = Settings.CharacterState.CameraPitchLimit;
         public const float YawRange = Settings.CharacterState.CameraYawLimit;
+        /// <summary>슬라이더 값(0..1, 밖은 클램프) → [min, max] 선형 환산.</summary>
         public static float Slider01ToRange(float t, float min, float max) => min + Mathf.Clamp01(t) * (max - min);
+        /// <summary>[min, max] 값 → 슬라이더 0..1(클램프). max ≤ min이면 0.</summary>
         public static float RangeToSlider01(float v, float min, float max) => max > min ? Mathf.Clamp01((v - min) / (max - min)) : 0f;
+        /// <summary>조명 슬라이더 → 조명 세기(LightMin..LightMax).</summary>
         public static float LightFromSlider(float t) => Slider01ToRange(t, LightMin, LightMax);
+        /// <summary>조명 세기 → 조명 슬라이더.</summary>
         public static float LightToSlider(float v) => RangeToSlider01(v, LightMin, LightMax);
+        /// <summary>상하 슬라이더 → 카메라 피치(도, ±PitchRange).</summary>
         public static float PitchFromSlider(float t) => Slider01ToRange(t, -PitchRange, PitchRange);
+        /// <summary>카메라 피치(도) → 상하 슬라이더.</summary>
         public static float PitchToSlider(float v) => RangeToSlider01(v, -PitchRange, PitchRange);
+        /// <summary>좌우 슬라이더 → 카메라 요(도, ±YawRange).</summary>
         public static float YawFromSlider(float t) => Slider01ToRange(t, -YawRange, YawRange);
+        /// <summary>카메라 요(도) → 좌우 슬라이더.</summary>
         public static float YawToSlider(float v) => RangeToSlider01(v, -YawRange, YawRange);
+        /// <summary>텍스처 품질 드롭다운 인덱스 ↔ enum 대응표(TextureQualityLabels와 같은 순서).</summary>
         static readonly TextureQuality[] TextureQualityOrder = { TextureQuality.Original, TextureQuality.CompressedBC3, TextureQuality.Down4096, TextureQuality.Down2048 };
 
+        /// <summary>드롭다운 한 벌 — 표시 문구·항목 식별자·선택 인덱스(없으면 0).</summary>
         public sealed class Options
         {
+            /// <summary>표시 문구(드롭다운 옵션 순서).</summary>
             public readonly List<string> Labels = new List<string>();
             public readonly List<string> Ids = new List<string>();   // 항목별 식별자(캐릭터 id / 파일 상대경로, "없음"은 "")
+            /// <summary>현재 값에 해당하는 항목 인덱스 — 못 찾으면 0(첫 항목).</summary>
             public int SelectedIndex;
         }
 
+        /// <summary>캐릭터 드롭다운: [2D]/[3D] 배지 + 표시명(같은 이름이 둘 이상이면 "(id)"를 덧붙여 구분), currentId(대소문자 무시)가 선택. 목록이 비면 "(캐릭터 없음)" 하나.</summary>
         public static Options BuildCharacterOptions(IReadOnlyList<CharacterEntry> entries, string currentId)
         {
             var o = new Options();
@@ -63,6 +90,7 @@ namespace OpenMascotAI.Characters.Ui
         {
             ("happy", "happy (기쁨)"), ("angry", "angry (화남)"), ("sad", "sad (슬픔)"), ("relaxed", "relaxed (편안)"), ("surprised", "surprised (놀람)"), ("neutral", "neutral (무표정)"),   // loc-key — 표시할 때 Loc.T
         };
+        /// <summary>립싱크·깜빡임·시선 등 런타임이 절차적으로 구동하는 VRM 표정 키 — 감정 슬롯에 매핑할 대상이 아니라 드롭다운에서 뺀다.</summary>
         static readonly HashSet<string> VrmProceduralKeys = new HashSet<string>(StringComparer.Ordinal) { "aa", "ih", "ou", "ee", "oh", "blink", "blinkLeft", "blinkRight", "lookUp", "lookDown", "lookLeft", "lookRight" };
 
         /// <summary>VRM 표정 드롭다운: 없음 → (로딩 슬롯·슬롯 미지정·현재 값이 합성 키이면) 합성 로딩 → 프리셋(한글 힌트) → 커스텀(절차 키 제외).</summary>
@@ -92,17 +120,24 @@ namespace OpenMascotAI.Characters.Ui
             return result.ToArray();
         }
 
+        /// <summary>텍스처 품질 enum → 드롭다운 인덱스(미지 값은 0 = 원본).</summary>
         public static int TextureQualityToIndex(TextureQuality q) { int i = Array.IndexOf(TextureQualityOrder, q); return i < 0 ? 0 : i; }
+        /// <summary>드롭다운 인덱스 → 텍스처 품질 enum(범위 밖은 Original).</summary>
         public static TextureQuality TextureQualityFromIndex(int i) => i >= 0 && i < TextureQualityOrder.Length ? TextureQualityOrder[i] : TextureQuality.Original;
 
+        /// <summary>캐릭터 폴더 파일 중 .exp3.json — 정규화·중복 제거·정렬(Filter).</summary>
         public static List<string> ExpressionFiles(IEnumerable<string> folderFiles) => Filter(folderFiles, ".exp3.json");
+        /// <summary>캐릭터 폴더 파일 중 .motion3.json — 정규화·중복 제거·정렬(Filter).</summary>
         public static List<string> MotionFiles(IEnumerable<string> folderFiles) => Filter(folderFiles, ".motion3.json");
+        /// <summary>캐릭터 폴더 파일 중 .vrma — 정규화·중복 제거·정렬(Filter).</summary>
         public static List<string> VrmaFiles(IEnumerable<string> folderFiles) => Filter(folderFiles, ".vrma");
+        /// <summary>확장자(대소문자 무시)로 거른 뒤 상대 경로 정규화·중복 제거(대소문자 무시)·Ordinal 정렬. null 입력은 빈 목록.</summary>
         static List<string> Filter(IEnumerable<string> files, string ext)
             => (files ?? Array.Empty<string>()).Select(CharacterPaths.NormalizeRelative)
                 .Where(f => f.EndsWith(ext, StringComparison.OrdinalIgnoreCase))
                 .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(f => f, StringComparer.Ordinal).ToList();
 
+        /// <summary>2D 표정 드롭다운: "없음" → 폴더의 .exp3.json(정렬순). currentFile(대소문자 무시)이 선택.</summary>
         public static Options BuildExpressionOptions(IEnumerable<string> folderFiles, string currentFile)
         {
             var o = new Options();
@@ -115,6 +150,7 @@ namespace OpenMascotAI.Characters.Ui
             return o;
         }
 
+        /// <summary>드롭다운 선택 인덱스 → 파일 상대 경로("없음"·범위 밖·null은 "").</summary>
         public static string ExpressionFileFromIndex(Options o, int index) => o != null && index >= 0 && index < o.Ids.Count ? o.Ids[index] : "";
 
         /// <summary>체크리스트 토글 → 배열 갱신(순서 보존, 중복 없음).</summary>
@@ -127,16 +163,21 @@ namespace OpenMascotAI.Characters.Ui
             return l.ToArray();
         }
 
+        /// <summary>목록에 파일이 있는가(대소문자 무시, null 목록은 false) — 체크리스트 체크 상태 판정.</summary>
         public static bool Contains(string[] list, string file)
             => list != null && list.Any(x => string.Equals(x, file, StringComparison.OrdinalIgnoreCase));
 
+        /// <summary>쉼표 구분 입력 → 앞뒤 공백을 뗀 비어 있지 않은 토큰 배열(드로어블 접두사·본 그룹 입력칸 공용).</summary>
         public static string[] ParsePrefixes(string text)
             => string.IsNullOrWhiteSpace(text) ? Array.Empty<string>()
                : text.Split(',').Select(s => s.Trim()).Where(s => s.Length > 0).ToArray();
+        /// <summary>ParsePrefixes의 역 — 입력칸 표시용 ", " 결합(null은 "").</summary>
         public static string JoinPrefixes(string[] prefixes) => prefixes == null ? "" : string.Join(", ", prefixes);
 
+        /// <summary>카드 상태 줄: 로드 중이면 "불러오는 중…", 아니면 오류 문구(없으면 빈 문자열).</summary>
         public static string StatusText(bool loading, string error) => loading ? LoadingLabel : (error ?? "");
 
+        /// <summary>진단 텍스트(재빌드 구획 없는 판): 경고 → 로드 진단. 비면 "(진단 없음)".</summary>
         public static string BuildDiagnosticsText(CharacterEntry entry, IEnumerable<string> diagnostics)
         {
             var sb = new StringBuilder();
@@ -165,6 +206,7 @@ namespace OpenMascotAI.Characters.Ui
             return body + "\n" + DiagnosticsFooter;
         }
 
+        /// <summary>항목 경고("⚠ " 접두)와 로드 진단을 한 줄씩 덧붙인다 — 두 BuildDiagnosticsText의 공통 앞부분.</summary>
         static void AppendWarningsAndLoad(StringBuilder sb, CharacterEntry entry, IEnumerable<string> diagnostics)
         {
             if (entry != null) foreach (var w in entry.Warnings) sb.Append("⚠ ").Append(w).Append('\n');
@@ -181,12 +223,16 @@ namespace OpenMascotAI.Characters.Ui
         }
 
         // ── 모션 체크리스트(스펙 2026-09-09) ──
+        /// <summary>체크리스트 행의 출처 — 캐릭터 폴더 원작자 파일 / 자동 생성물(oma_*) / 앱 내장(3D 기본 VRMA).</summary>
         public enum MotionSource { Author, Program, Builtin }
+        /// <summary>일괄 선택 버튼 3종 — 원작자 우선(있으면 원작자만) / 프로그램(생성물·내장만) / 전부.</summary>
         public enum Preset { AuthorFirst, Program, All }
 
+        /// <summary>파일(또는 내장 키)의 출처 판정 — 내장 플래그가 먼저, 다음은 oma_ 접두사.</summary>
         public static MotionSource SourceOf(string file, bool isBuiltin)
             => isBuiltin ? MotionSource.Builtin : AutoGen.Live2DAutoSet.IsOwnFile(file) ? MotionSource.Program : MotionSource.Author;
 
+        /// <summary>체크리스트 행 앞에 붙는 출처 배지 문구.</summary>
         public static string SourceBadge(MotionSource s)
             => s == MotionSource.Builtin ? Loc.T("[내장]") : s == MotionSource.Program ? Loc.T("[자동 생성]") : Loc.T("[캐릭터]");   // 사용자 어휘(2026-09-09): 캐릭터 폴더 / 만들기 / 앱 내장
 

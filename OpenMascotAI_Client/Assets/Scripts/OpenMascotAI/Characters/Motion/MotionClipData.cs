@@ -1,8 +1,17 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Characters/Motion/MotionClipData.cs
+// motion3.json 하나를 재생용 데이터(커브 배열·페이드·루프)로 파싱한 결과. AnimationClip/Playables 없이 MotionPlayer가 직접 평가한다.
+// CharacterLoader가 캐릭터 폴더의 클립을 읽을 때, Live2DAutoSet이 생성물을 기록 전 검증할 때 FromMotion3Json을 부른다.
+// EN: Playback representation of one motion3.json — per-curve AnimationCurves, kinds, and fade settings, converted with the SDK's
+//     segment parser so values match the importer. Built by CharacterLoader (character folder clips) and by Live2DAutoSet's
+//     pre-write self-check; consumed by MotionPlayer.
+// ──────────────────────────────────────────────────────────────────────────────
 using Live2D.Cubism.Framework.Json;
 using UnityEngine;
 
 namespace OpenMascotAI.Characters.Motion
 {
+    /// <summary>커브가 기록하는 대상 — 파라미터 / 파츠 불투명도 / 모델 불투명도 / 무시(EyeBlink·LipSync·키 없음).</summary>
     public enum MotionCurveKind { Parameter, PartOpacity, ModelOpacity, Ignored }
 
     /// <summary>
@@ -12,19 +21,25 @@ namespace OpenMascotAI.Characters.Motion
     /// </summary>
     public sealed class MotionClipData
     {
+        /// <summary>클립 이름 — 캐릭터 폴더 상대 파일명(진단·MotionEnded 식별용).</summary>
         public string Name = "";
         public float Length;          // Meta.Duration
         public bool Loop;             // Meta.Loop
         public float FadeInTime = 1f; // Meta 미지정(-1) → 1.0 (SDK CubismFadeMotionData.CreateInstance와 동일)
         public float FadeOutTime = 1f;
+        /// <summary>커브별 대상 ID(파라미터/파츠 ID). Kinds·Curves·FadeIns·FadeOuts와 같은 인덱스.</summary>
         public string[] Ids = new string[0];
+        /// <summary>커브별 기록 대상 종류 — Ignored는 재생 시 건너뛴다.</summary>
         public MotionCurveKind[] Kinds = new MotionCurveKind[0];
+        /// <summary>커브별 키프레임(시각 초 → 값). 비루프 재생은 끝 시각 이후 마지막 키 값을 유지한다.</summary>
         public AnimationCurve[] Curves = new AnimationCurve[0];
         public float[] FadeIns = new float[0];   // 커브별 페이드(-1 = 미지정)
         public float[] FadeOuts = new float[0];
 
+        /// <summary>커브 개수(Ids.Length).</summary>
         public int CurveCount => Ids.Length;
 
+        /// <summary>motion3.json 본문을 파싱한다. 손상된 JSON·길이 0·세그먼트 변환 실패는 예외 대신 null — 호출자는 그 클립을 건너뛴다.</summary>
         public static MotionClipData FromMotion3Json(string json, string name)
         {
             // 파싱뿐 아니라 세그먼트 변환도 던질 수 있다(잘린 배열·미지 세그먼트 타입) → 전체를 감싼다.
