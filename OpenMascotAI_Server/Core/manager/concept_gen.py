@@ -6,6 +6,11 @@
 # (검색 지시어 2회차 생성은 검색분류 라우터 퇴역과 함께 제거 — 2026-09-02)
 # 진행 상태는 이벤트 버스 type="concept_gen" {stage}로 흐른다. (스펙 §3.4, 2026-08-27)
 #   로컬: loading → generating → done/error, API: api → done/error
+# 진입점: routes/character.py(POST 컨셉 생성)가 generate()를, routes/system.py(서버 시작 가드)가 is_running()을 부른다.
+# EN: One-shot character-concept generation. Local mode spins up a stock (no-LoRA) llama-server only while
+#     the Supervisor is stopped, calls /v1/chat/completions once and always tears it down; API mode calls the
+#     active provider via providers/oneshot. Progress flows as "concept_gen" bus events. Entered from
+#     routes/character.py; routes/system.py consults is_running().
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import logging
@@ -45,7 +50,9 @@ _SYSTEM_PROMPT = (
     "- 컨셉 본문만 출력하고 제목·머리말·설명을 붙이지 마십시오."
 )
 
+# 생성 샘플링 온도 — 700자 컨셉에 다양성은 주되 형식(2인칭·본문만)은 지키는 선
 GEN_TEMPERATURE = 0.7
+# 로컬(임시 llama-server) 경로의 max_tokens — 700자 한국어 본문 + 여유
 GEN_MAX_TOKENS = 1024
 # API 경로 상한 — openai_compat.API_MAX_TOKENS[concept](2048)와 같은 값. transform_payload가 min(요청, 2048)로
 # 자르므로 1024를 넘기면 그대로 1024가 된다(gpt-5.x는 reasoning 토큰이 이 안에서 차감돼 본문이 잘릴 수 있음).
@@ -80,6 +87,7 @@ def build_messages(character_name: str, user_name: str, profile: dict) -> list:
 
 
 def _publish(bus, stage: str, detail: str = ""):
+    """진행 스테이지를 concept_gen 이벤트로 발행한다. bus가 None(테스트·직접 호출)이면 아무것도 안 한다."""
     if bus is not None:
         bus.publish("concept_gen", {"stage": stage, **ui_value("detail", detail)})   # detail_i18n — character.js tMsg
 
@@ -293,6 +301,7 @@ async def _wait_ready(proc, label: str = "", auto: bool = False):
 
 
 def _health_ok(url) -> bool:
+    """/health가 200이면 True — 워커 스레드에서 실행되며 연결 실패는 False로 삼킨다."""
     import requests
     try:
         return requests.get(url, timeout=2).status_code == 200

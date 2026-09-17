@@ -7,6 +7,11 @@
 #   self.llm_backend_decision / self._llm_gpus / self._llm_fallback_pending
 # 전제 메서드(Supervisor 코어 제공): _spawn / _mark_error_hint / _set_overall /
 #   _set_service / _publish / _error_teardown_locked
+# 진입점: Supervisor._start_locked이 _prepare_environment → _check_and_free_startup_ports →
+#   _start_llm[_api] → _start_tts → _start_asr → _start_main 순으로 부른다.
+# EN: Launch half of Supervisor (mixin): builds env/ports, decides the llama.cpp backend, resolves model
+#     files, composes llama-server/TTS/ASR/uvicorn command lines and spawns them, with the CUDA->Vulkan
+#     one-shot fallback. Called only from Supervisor._start_locked in supervisor.py.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import logging
@@ -539,6 +544,7 @@ class SupervisorLaunchMixin:
         return True
 
     def _pick_python_exe(self) -> str:
+        """자식 파이썬 프로세스(메인·TTS)에 쓸 인터프리터 — 명시 python_exe > venv_dir 안 python > 현재 실행 파일."""
         if self.python_exe and os.path.exists(self.python_exe):
             return self.python_exe
         if self.venv_dir:
@@ -550,6 +556,7 @@ class SupervisorLaunchMixin:
         return sys.executable
 
     def _best_server_cmd_program_args(self, pyexe: str):
+        """메인 서버(uvicorn) 기동 명령 — (program, args)를 돌려준다. 워커는 1개 고정."""
         program = pyexe
         workers = 1  # uvicorn 워커는 1로 고정 (내부 Executor 사용)
         args = ["-m", "uvicorn", self.module_spec, "--host", self.host,

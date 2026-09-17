@@ -6,6 +6,12 @@
 #   - 개별 프로세스 래퍼는 Core/manager/managed_process.py (재export됨),
 #   - 헬스 폴링/프로브는 Core/manager/supervisor_health.py (믹스인),
 #   - 기동 준비/실행은 Core/manager/supervisor_launch.py (믹스인)으로 나뉜다.
+# 진입점: Core/manager/app.py의 create_app이 인스턴스를 만들어 app.state.supervisor에 두고,
+#   routes/system.py(start/stop/restart)·routes/config.py·routes/db.py·lifespan 종료·업데이트 적용이
+#   start()/stop()/restart()를 부른다.
+# EN: Supervisor core — owns the four ManagedProcess wrappers (main/llm/tts/asr), the status snapshot
+#     published on the event bus, start/stop/restart serialized by one asyncio.Lock, exit watchers with
+#     generation/attempt guards, and error teardown. Created in app.create_app; driven by routes/system.py.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import logging
@@ -34,6 +40,10 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
     def __init__(self, bus, workdir: str, module_spec: str = "Core.server.app:app",
                  host: str | None = None, port: int | None = None,
                  venv_dir: str | None = None, python_exe: str | None = None):
+        """상태 사전·프로세스 래퍼 4개·세대/시도 토큰·직렬화 락을 초기화한다(프로세스는 아직 띄우지 않는다).
+
+        host/port: 메인 서버 바인딩(None이면 생성 시점의 PORTS). venv_dir/python_exe: 자식 파이썬 선택 힌트.
+        """
         self.bus = bus
         self.workdir = os.path.abspath(workdir)
         self.module_spec = module_spec
@@ -78,6 +88,7 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
 
     # ── 상태 관리 ────────────────────────────────────────────────
     def snapshot(self) -> dict:
+        """status 이벤트 payload — overall·서비스별 램프·error_hint·running(메인 생존)·provider_mode·llm_backend."""
         return {"overall": self._overall, **self._service,
                 "error_hint": self._error_hint, "running": self.procs["main"].alive,
                 "provider_mode": server_config.LLM.PROVIDER_MODE,
@@ -95,6 +106,7 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
         return {"active": d.backend.name, "label": d.backend.label, **ui_value("reason", d.reason)}
 
     def _publish(self):
+        """현재 스냅샷을 status 이벤트로 발행한다(WS 구독자·상태 카드가 받는다)."""
         self.bus.publish("status", self.snapshot())
 
     # _quiet 계열은 상태만 쓰고 발행하지 않는다 (로그는 그대로 남긴다).
@@ -103,18 +115,22 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
     # 틱 끝에서 달라졌을 때만 한 번 발행한다. 폴링 외 경로(_on_finished, stop 등)는
     # 즉시 발행하는 아래 공개 setter를 그대로 쓴다.
     def _set_overall_quiet(self, s: str):
+        """전체 상태만 바꾼다(발행 없음). 실제로 달라질 때만 상태 변경 로그를 남긴다."""
         if s != self._overall:
             logger.info(f"상태 변경: {self._overall} -> {s}")
             self._overall = s
 
     def _set_service_quiet(self, name: str, s: str):
+        """서비스 램프(in/out/llm/tts/asr/audio) 하나만 바꾼다(발행 없음)."""
         self._service[name] = s
 
     def _set_overall(self, s: str):
+        """전체 상태를 바꾸고 즉시 발행한다."""
         self._set_overall_quiet(s)
         self._publish()
 
     def _set_service(self, name: str, s: str):
+        """서비스 램프 하나를 바꾸고 즉시 발행한다."""
         self._set_service_quiet(name, s)
         self._publish()
 
@@ -138,6 +154,10 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
             await self._start_locked()
 
     async def _start_locked(self):
+        """기동 본문(락 보유 상태에서 호출) — 잔여물 회수 → 세대 +1 → 포트 정리 → 서비스별 기동 → 헬스 폴링.
+
+        어느 단계든 실패하면 그 단계 안에서 오류 표시·정리를 끝내고 조용히 return한다(예외 없음).
+        """
         if self.procs["main"].alive:
             logger.info("이미 메인 서버가 실행 중입니다.")
             return
@@ -222,12 +242,17 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
         return True
 
     async def _watch(self, name: str, generation: int, attempt: int = -1):
+        """감시 태스크 본문 — 프로세스 종료를 기다렸다가 캡처한 세대·시도 번호와 함께 _on_finished에 넘긴다."""
         mp = self.procs[name]
         rc = await mp.wait()
         await self._on_finished(name, rc, generation, attempt=attempt)
 
     async def _on_finished(self, name: str, code: int, generation: int | None = None, *,
                            attempt: int):
+        """프로세스 종료 처리 — 구세대·지난 시도·폴백 판정 중 이벤트는 버리고, 나머지는 정상/비정상 종료로 분기한다.
+
+        비정상 종료(의도적 정지가 아닐 때)는 [진단] 블록을 남기고 _handle_unexpected_exit로 전체를 내린다.
+        """
         # 출력 flush는 mp.wait()의 리더 드레인이 이미 끝냈다 (원본 _flush_pending_output 대응).
         mp = self.procs[name]
         prefix = {"main": "[Main]", "llm": "[LLM]", "tts": "[TTS]",
@@ -349,6 +374,11 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
             await self._stop_locked(timeout, reset_status)
 
     async def _stop_locked(self, timeout: float = 2.0, reset_status: bool = True):
+        """정지 본문(락 보유 상태에서 호출) — 폴러·감시 태스크 회수 → 프로세스 4개 종료·포트 해제 → 상태 초기화.
+
+        reset_status=False면 오류 표시를 남긴다(_error_teardown_locked 경로).
+        감시 태스크 안에서 불려도 안전하다(자기 자신은 취소하지 않는다).
+        """
         self._intentional_stop = True
         # 판정 창을 연 채로 정지가 들어와도 다음 세션까지 남지 않게 여기서 닫는다.
         self._llm_fallback_pending = False

@@ -5,6 +5,11 @@
 # 위젯 호출(lbl_status.setText 등)은 report(status_text=...)로, QTimer 속도 계산은
 # progress()의 시간 스로틀로 치환했을 뿐 다운로드 규율(크기 일치 스킵, .part→replace,
 # 손상본 삭제, tmp 원자 해제, BadZipFile 삭제, 취소 시 잔여 정리)은 원본 그대로다.
+# 진입점: downloads.py의 DownloadManager가 항목별 잡을 만들어 run()을 워커 스레드에서 돌리고,
+# update/service.py(서버 자체 업데이트)가 ArchiveJob을 직접 끼워 넣는다.
+# EN: Download job classes (HF repo / HF file list / direct-URL archive / llama.cpp CUDA pair).
+#     Each job runs synchronously on a worker thread and reports progress only through the event bus
+#     ("download_progress"). Created by downloads.DownloadManager; ArchiveJob is reused by update/service.py.
 #
 # download_progress 이벤트 payload (모든 잡이 같은 키 집합을 발행한다):
 #   key, running, done, error, pct, received, total, speed_bps, eta_s,
@@ -37,7 +42,14 @@ NOT_UPLOADED_TEXT = ui_str("상태: 미업로드 (아직 다운로드할 수 없
 # 공통 잡 골격
 # ──────────────────────────────────────────────────────────────────────────────
 class BaseJob:
+    """모든 다운로드 잡의 공통 골격 — 취소 플래그·진행 보고 스로틀·기동 핸드셰이크·예외 격리.
+
+    서브클래스는 _run()만 구현하고, 필요하면 _on_error/_on_cancelled로 잔여 정리를 얹는다.
+    스레드: run()은 워커 스레드에서, cancel()은 아무 스레드(루프 포함)에서 불러도 된다.
+    """
+
     def __init__(self, bus, key: str):
+        """이벤트 버스와 항목 키(download_progress payload의 key)를 받아 초기 상태(last)를 만든다."""
         self.bus = bus
         self.key = key
         self._cancel = threading.Event()
@@ -52,12 +64,15 @@ class BaseJob:
         self._last_bytes = 0
 
     def cancel(self):
+        """취소를 요청한다 — 잡 스레드가 다음 청크/파일 경계에서 InterruptedError로 빠져나온다."""
         self._cancel.set()
 
     def cancelled(self) -> bool:
+        """취소가 요청됐으면 True (잡 루프가 청크마다 확인)."""
         return self._cancel.is_set()
 
     def report(self, **fields):
+        """진행 상태(last)를 fields로 갱신하고 download_progress 이벤트로 전체 스냅샷을 발행한다."""
         # status_text는 **ui_fields("status_text", …)로 status_text_i18n과 함께 준다 — 병합 상태에 옛 템플릿이 남지 않게
         self.last.update(fields)
         self.bus.publish("download_progress", dict(self.last))
@@ -115,12 +130,14 @@ class BaseJob:
             self.report(running=False)
 
     def _run(self):  # 서브클래스 구현
+        """실제 다운로드 본문 — 서브클래스가 구현한다. 취소는 InterruptedError로 알린다."""
         raise NotImplementedError
 
     def _on_error(self, exc: BaseException):
         """실패 시 잔여 정리 훅 (보고 직전 호출)."""
 
     def _on_cancelled(self):  # 서브클래스에서 잔여 정리 후 보고
+        """취소 완료 보고 훅 — 기본 구현은 "취소됨" 상태만 발행한다(잔여 정리는 서브클래스 몫)."""
         self.report(**ui_fields("status_text", "상태: 취소됨"), pct=0, received=0,
                     speed_bps=None, eta_s=None)
 
@@ -132,6 +149,7 @@ class HfRepoJob(BaseJob):
     """허깅페이스 리포 전체 다운로드."""
 
     def __init__(self, bus, key: str, repo_id: str, save_dir: str):
+        """repo_id(빈 문자열이면 미업로드 항목)와 저장 루트를 받아 키 종류별 저장 경로를 정한다."""
         super().__init__(bus, key)
         self.repo_id = repo_id
         # 저장 경로 규칙: Ui/download_task.py 줄 27~38 그대로
@@ -145,6 +163,10 @@ class HfRepoJob(BaseJob):
             self.save_dir = os.path.join(save_dir, key)
 
     def _run(self):
+        """리포 파일 목록을 조회한 뒤 파일별로 순차 다운로드한다(크기 일치 파일은 건너뜀).
+
+        전부 건너뛰었으면 "이미 설치됨", 하나라도 받았으면 "다운로드 완료!"로 보고한다.
+        """
         if not self.repo_id:
             self.report(status_text=NOT_UPLOADED_TEXT, status_text_i18n=None)
             return
@@ -210,6 +232,7 @@ class HfRepoJob(BaseJob):
                     speed_bps=None, eta_s=None, **status)
 
     def _on_cancelled(self):
+        """취소 시 받던 폴더를 통째로 지운다(같은 폴더의 완성 LoRA .gguf만 남김)."""
         # 취소 시 폴더 삭제 (Ui/download_task.py 줄 158~176)
         # 같은 폴더에 놓이는 LoRA(Lora_* 잡의 산물)는 이 잡이 받은 게 아니므로 남긴다.
         try:
@@ -245,6 +268,7 @@ class HfFilesJob(BaseJob):
     """
 
     def __init__(self, bus, key: str, repo_id: str, save_dir: str, files: tuple):
+        """받을 파일 이름 목록(files, 리포 내 상대 경로)과 저장 폴더를 그대로 보관한다."""
         super().__init__(bus, key)
         self.repo_id = repo_id
         self.save_dir = save_dir
@@ -256,6 +280,10 @@ class HfFilesJob(BaseJob):
                    for f in self.files)
 
     def _run(self):
+        """설치 완료·미업로드를 먼저 가려낸 뒤 files를 .part→replace로 순차 다운로드한다.
+
+        리포에 없는 파일이 하나라도 있으면 RuntimeError로 실패시킨다(조용히 건너뛰지 않음).
+        """
         if self.installed():
             self.report(done=True, pct=100, **ui_fields("status_text", "상태: 이미 설치됨"))
             return
@@ -317,6 +345,7 @@ class HfFilesJob(BaseJob):
                     speed_bps=None, eta_s=None, **ui_fields("status_text", "상태: 다운로드 완료!"))
 
     def _on_cancelled(self):
+        """취소 시 받다 만 .part 조각만 지우고 완성 파일은 보존한다."""
         # 잔여 .part만 지운다 — 완성 파일은 재실행 시 크기 비교로 스킵된다
         try:
             for name in self.files:
@@ -339,6 +368,11 @@ class ArchiveJob(BaseJob):
     def __init__(self, bus, key: str, save_dir: str, extract_dir: str = "",
                  url: str = "", url_provider=None, on_complete=None, already_installed=None,
                  installed_text: str = ui_str("상태: 이미 설치됨")):
+        """URL(고정) 또는 url_provider(run 시점 확정) 중 하나로 대상을 정하고 후처리 훅을 보관한다.
+
+        extract_dir: 비어 있지 않으면 받은 zip을 그 폴더로 원자 해제하고 zip을 지운다.
+        on_complete: 성공 시 (archive_path) 콜백. already_installed: URL 확정 후 호출해 True면 다운로드 생략.
+        """
         super().__init__(bus, key)
         if not url and url_provider is None:
             raise ValueError("url 또는 url_provider 중 하나는 필요합니다")   # loc-ignore — 호출 계약 위반(개발자용)
@@ -359,6 +393,10 @@ class ArchiveJob(BaseJob):
         self._part_path = ""
 
     def _run(self):
+        """URL 확정(url_provider) → already_installed 판정 → _download 순으로 진행한다.
+
+        최신 버전 확인 실패는 예외가 아니라 상태 문구로만 알리고 조용히 끝난다.
+        """
         if self.url_provider is not None:
             self.report(**ui_fields("status_text", "상태: 최신 버전 확인 중..."))
             try:
@@ -385,6 +423,7 @@ class ArchiveJob(BaseJob):
     # 내부 구현
     # ──────────────────────────────────────────────────────────────
     def _download(self):
+        """아카이브를 받고(또는 완성본 재사용) 필요하면 해제한 뒤 완료 보고·on_complete 호출까지 맡는다."""
         self.report(**ui_fields("status_text", "상태: 연결 중..."))
 
         # 본문 수신 구간만 try/finally로 감싸 정상·예외·취소 전 경로에서 연결을 닫는다.
@@ -453,6 +492,7 @@ class ArchiveJob(BaseJob):
         return False, total
 
     def _on_error(self, exc: BaseException):
+        """실패 정리 — BadZipFile이면 크기만 맞는 손상 아카이브를 지워 재시도가 새로 받게 한다."""
         # 깨진 zip은 재시도가 항상 전진하도록 여기서 지운다 — 안 지우면 크기가
         # 그대로 일치해 다음 run()도 재다운로드 없이 같은 BadZipFile을 반복한다.
         if isinstance(exc, zipfile.BadZipFile) and self.archive_path \
@@ -464,6 +504,7 @@ class ArchiveJob(BaseJob):
         return (self._part_path, self.archive_path)
 
     def _on_cancelled(self):
+        """취소 시 _cancel_targets()가 돌려준 경로(.part·아카이브)를 지우고 보고한다."""
         # .part/아카이브 삭제 (Ui/archive_download_task.py 줄 198~208)
         try:
             for path in self._cancel_targets():
@@ -525,6 +566,7 @@ class CudaReleaseJob(ArchiveJob):
 
     def __init__(self, bus, key: str, save_dir: str, *, url_provider, cudart_url_provider,
                  on_complete, already_installed):
+        """본체 URL 제공자와 cudart URL 제공자(같은 릴리즈 기준)를 받아 해제 없는 ArchiveJob으로 구성한다."""
         # extract_dir="" — 해제는 부모의 zip 해제가 아니라 두 아카이브를 합치는
         # on_complete(binaries.install_from_archive)가 맡는다.
         super().__init__(bus, key, save_dir, extract_dir="", url="",
@@ -541,6 +583,7 @@ class CudaReleaseJob(ArchiveJob):
         return bool(path) and os.path.isfile(path) and binaries.archive_readable(path)
 
     def _download(self):
+        """본체 zip → cudart zip 순으로 받는다(각각 완성본이 있으면 생략). 둘 다 갖춰지면 완료 훅."""
         self.report(**ui_fields("status_text", "상태: 연결 중..."))
         self._cudart_phase = False
         # 완성본이 이미 있으면 건너뛴다 — 이전 실행에서 본체는 다 받고 설치만

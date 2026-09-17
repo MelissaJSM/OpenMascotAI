@@ -4,6 +4,10 @@
 # 메인 Lucia 서버(Core/server/app.py)와 별개로, UI와 수명을 같이한다.
 # 무거운 동기 작업(파일 IO/DB/GPU 조회)은 전부 asyncio.to_thread로 밀어
 # 이벤트 루프(=WS 이벤트 스트림)가 멈추지 않게 한다.
+# 진입점: openmascotai.py(관리 패널 런처)가 create_app()을 불러 uvicorn에 넘긴다.
+# EN: Management-panel FastAPI app factory. create_app() wires EventBus, Supervisor, DownloadManager and
+#     UpdateService into app.state, runs one-time DB/config migrations, mounts routes/ builders, serves
+#     the /ws event channel and static Ui/web. Entered from openmascotai.py.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import contextlib
@@ -187,6 +191,7 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
         background.add(task)
 
         def _done(t: asyncio.Task):
+            """완료 콜백 — 강참조를 풀고, 취소가 아닌 예외는 system 로거로 남긴다."""
             background.discard(t)
             if t.cancelled():
                 return
@@ -205,6 +210,10 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
     update_service.cleanup_leftovers()     # 직전 업데이트의 _update/ → update-last.log
 
     async def _finish_update_apply():
+        """stage 준비 완료 뒤 루프에서 실행 — 서버 정지 → 적용기 기동 → 관리 패널 종료 신호(shutdown_event).
+
+        적용기 기동 실패면 멈춘 서버를 다시 띄우고 패널은 유지한다.
+        """
         try:
             await supervisor.stop()
             if not update_service.launch_applier():
@@ -218,6 +227,7 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
         shutdown_event.set()
 
     def _on_staged():
+        """UpdateService.on_staged 훅 — 잡(워커) 스레드에서 불리므로 _finish_update_apply를 루프 스레드로 넘긴다."""
         # 잡 스레드에서 호출된다 — 코루틴은 반드시 루프 스레드에서 스케줄해야 한다(create_task는 스레드 안전하지 않다).
         loop = bus.loop
         if loop is None or loop.is_closed():
@@ -246,6 +256,7 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
                 **ui_value("error", (gpu_info.get_gpu_status() or "") if not infos else "")}
 
     async def _gpu_loop():
+        """GPU_POLL_INTERVAL마다 VRAM 목록을 스레드에서 조회해 스냅샷 갱신 + gpu 이벤트 발행(취소될 때까지)."""
         while True:
             try:
                 infos = await asyncio.to_thread(gpu_info.get_all_vram_info)
@@ -259,12 +270,14 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
             await asyncio.sleep(GPU_POLL_INTERVAL)
 
     def _startup_checks():
+        """기동 점검(필수 파일·llama.cpp 갱신·서버 업데이트)을 데몬 스레드에서 한 번 돌려 로그로 알린다."""
         startup_checks.log_essential_check(gpus=startup_gpus)
         startup_checks.log_llamacpp_update_check()
         startup_checks.log_server_update_check(update_service)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        """앱 수명주기 — 시작 시 버스를 루프에 묶고 GPU 루프·기동 점검을 띄우며, 종료 시 자식 프로세스까지 정리한다."""
         bus.bind_loop(asyncio.get_running_loop())
         gpu_task = asyncio.create_task(_gpu_loop())
         if run_startup_checks:
@@ -302,6 +315,7 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
 
     @app.middleware("http")
     async def guard_origin(request: Request, call_next):
+        """쓰기 메서드의 교차 출처 요청을 403으로 막는 미들웨어(origin_allowed 규칙)."""
         if (request.method in _WRITE_METHODS
                 and not origin_allowed(request.headers.get("origin"))):
             logger.warning(f"교차 출처 요청 차단: {request.headers.get('origin')} "
@@ -320,6 +334,7 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
     # ── WebSocket ───────────────────────────────────────────────
     @app.websocket("/ws")
     async def ws_endpoint(ws: WebSocket):
+        """이벤트 채널 — 접속 직후 status 스냅샷을 보내고, 버스 구독 큐의 이벤트를 끊길 때까지 그대로 중계한다."""
         # HTTP 미들웨어는 WS 핸드셰이크를 타지 않으므로 여기서 같은 검사를 한다
         if not origin_allowed(ws.headers.get("origin")):
             logger.warning(f"교차 출처 WS 접속 차단: {ws.headers.get('origin')}")
