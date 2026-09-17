@@ -105,3 +105,12 @@ partial 파일은 "어느 클래스의 어떤 조각인지"를 헤더에 쓴다(
 - 범위 안 모든 파일에 헤더(한/영) 존재.
 - 파이썬 def/class docstring 누락 0, C# 선언 `///` 누락 0(4-5 기준), JS 함수 JSDoc 누락 0.
 - 게이트 3종 + verify_comment_only 통과.
+
+## 7. 진행 상태(2026-09-17)
+
+- 서버 Core 10묶음·웹 UI 2묶음·클라 18묶음 전부 완료, 묶음마다 `verify_comment_only` 통과 후 커밋(브랜치 `chore/code-comments`, 559파일 +9,202/−374).
+- 전체 게이트: 557파일 `OK — 주석 외 변경 없음`. 서버 pytest 2498 passed·2 skipped. i18n 44 passed.
+- 커버리지: 파이썬 def/class 1,234개 중 docstring 없는 5개는 한 줄 몸통(위 `#` 주석으로 대체, §4-3). C# 397파일 전부 헤더·EN 있음, 선언 `///` 누락 잔여 72건은 메서드 안 지역 함수(`Must` 등)·partial 재선언이라 대상 밖. JS 306 함수 중 JSDoc 없는 1건은 함수 내부 화살표.
+- 사실 오류 정정(주석만): `emotion/onnx_device.py` 헤더의 TTS 언급, `llm/client.py` 잘못 붙은 꼬리 주석, `InstructionController` GitHub→GitBook, `ToggleManager`·`CharacterMappingController.AutoGenerate`·`WindowTools` 엇갈린 summary 3곳, `GuideDocument` 낡은 summary, `WindowResizeGrip` "처리 예정" 문구, `SnippingOverlay` 옛 경로 주석.
+- 작업 중 교훈: Edit 도구가 `new_string` 끝 공백을 지우고(`= "x"`→`="x"`), CRLF 파일을 LF로 저장하며, 유니코드 이스케이프를 푼다 — 게이트가 셋 다 잡았다. 한 줄 몸통 선언은 `///`·docstring 대신 위 `#`/`//`.
+- 남은 것: 클라 배치 컴파일·EditMode 결과 확인 → main 병합.
