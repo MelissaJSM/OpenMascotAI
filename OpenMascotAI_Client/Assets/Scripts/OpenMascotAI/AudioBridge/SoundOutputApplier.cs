@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// AudioBridge/SoundOutputApplier.cs
+// 사운드 탭 설정(볼륨·출력 장치)을 엔진과 Windows에 적용하는 정적 진입점. 볼륨은 AudioListener.volume, 출력 장치는
+// AppAudioEndpoint(앱별 기본 장치)로 지정하고 판단은 순수 OutputDeviceModel에 맡긴다.
+// SoundTabController 바인딩 onChanged·UiRuntimeBootstrap.Tabs(부팅 적용·AdoptPersistedRouteOnce)가 부른다.
+// EN: Applies the Sound tab (volume → AudioListener, output device → per-app default endpoint via AppAudioEndpoint).
+//     Called from the Sound tab bindings and the boot wiring; pure decisions live in OutputDeviceModel.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using OpenMascotAI.Diagnostics;
@@ -17,9 +25,11 @@ namespace OpenMascotAI.AudioBridge
     /// </summary>
     public static class SoundOutputApplier
     {
+        /// <summary>탭 안내 문구 — 이 Windows 빌드가 앱별 출력 장치 API를 아예 제공하지 않을 때(LastErrorUnsupported).</summary>
         public const string UnsupportedMessage =
             "이 Windows에서는 출력 장치를 바꿀 수 없어요 — Windows 설정 > 소리 > 볼륨 믹서에서 바꿔 주세요";   // loc-key
 
+        /// <summary>탭 안내 문구 — 지원은 되지만 이번 지정이 실패했을 때.</summary>
         public const string ApplyFailedMessage =
             "출력 장치를 바꾸지 못했어요 — 다시 골라 보거나 Windows 설정 > 소리 > 볼륨 믹서에서 바꿔 주세요";   // loc-key
 
@@ -29,8 +39,10 @@ namespace OpenMascotAI.AudioBridge
         /// <summary>마지막 실패가 "이 Windows에서는 바꿀 수 없다"(미지원) 종류였는지 — UnsupportedMessage vs ApplyFailedMessage 문구 선택.</summary>
         public static bool LastErrorUnsupported { get; private set; }
 
+        /// <summary>슬라이더 값(0~1)을 VolumeModel 곡선으로 바꿔 AudioListener.volume에 넣는다 — 립싱크 입력은 손대지 않는다.</summary>
         public static void ApplyVolume(float slider) => AudioListener.volume = VolumeModel.ToListenerVolume(slider);
 
+        /// <summary>CoreAudio 재생 장치 목록을 (Id, Name)으로 감싼다. 열거 실패는 빈 목록(로그만).</summary>
         public static List<OutputDeviceModel.Device> ListDevices()
         {
             var list = new List<OutputDeviceModel.Device>();
@@ -91,6 +103,7 @@ namespace OpenMascotAI.AudioBridge
 #endif
         }
 
+        /// <summary>실패 사유를 LastError/LastErrorUnsupported에 남긴다. 같은 사유가 반복되면 경고 로그는 한 번만.</summary>
         static void Fail(string error)
         {
             error ??= "unknown";

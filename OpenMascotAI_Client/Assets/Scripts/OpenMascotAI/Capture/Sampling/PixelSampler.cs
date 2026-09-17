@@ -1,3 +1,9 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Capture/Sampling/PixelSampler.cs
+// DesktopCapture.CaptureRegionBgrx가 준 BGRX 원본을 리얼톡 관찰용 저해상 RGBA로 최근접 샘플링하는 순수 코드(워커 스레드, 엔진 의존 없음).
+// DesktopObserver가 부르고 결과를 JPG로 인코딩해 서버에 보낸다. EditMode 테스트 대상.
+// EN: Pure nearest-neighbor downsampler BGRX → RGBA (bottom-up) for the RealTalk observer's low-res frames.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 
 namespace OpenMascotAI.Capture.Sampling

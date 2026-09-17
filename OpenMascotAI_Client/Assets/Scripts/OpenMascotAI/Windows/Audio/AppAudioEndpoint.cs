@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Windows/Audio/AppAudioEndpoint.cs
+// 이 프로세스의 앱별 기본 재생 장치를 비공개 WinRT AudioPolicyConfig의 vtable을 직접 불러 읽고/쓴다(볼륨 믹서의 "출력 장치").
+// SoundOutputApplier(ApplyDevice·AdoptPersistedRouteOnce)와 SoundTabController가 부른다. 장치 id 변환은 OutputDeviceModel.
+// EN: Per-process default render endpoint get/set through the undocumented AudioPolicyConfig WinRT factory,
+//     calling vtable slots directly (no RCW, IL2CPP-safe). Used by SoundOutputApplier and the Sound tab.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Runtime.InteropServices;
 using OpenMascotAI.Diagnostics;
@@ -18,31 +25,41 @@ namespace OpenMascotAI.Windows.Audio
     /// </summary>
     public static class AppAudioEndpoint
     {
-        const string ClassId = "Windows.Media.Internal.AudioPolicyConfig";
-        static readonly Guid FactoryIid = new Guid("ab3d4648-e242-459f-b02f-541c70306324");
-        const int ERender = 0, ERoleConsole = 0, ERoleMultimedia = 1;
-        const int SlotRelease = 2, SlotSetPersisted = 25, SlotGetPersisted = 26;
-        const int ENoInterface = unchecked((int)0x80004002);
-        const int RegDbEClassNotReg = unchecked((int)0x80040154);
+        const string ClassId = "Windows.Media.Internal.AudioPolicyConfig";   // RoGetActivationFactory에 줄 activatable class id
+        static readonly Guid FactoryIid = new Guid("ab3d4648-e242-459f-b02f-541c70306324");   // Windows 11 계열 IAudioPolicyConfigFactory 변형
+        const int ERender = 0, ERoleConsole = 0, ERoleMultimedia = 1;   // EDataFlow / ERole 열거값(mmdeviceapi.h)
+        const int SlotRelease = 2, SlotSetPersisted = 25, SlotGetPersisted = 26;   // vtable 슬롯 번호(클래스 주석의 ABI 순서)
+        const int ENoInterface = unchecked((int)0x80004002);    // E_NOINTERFACE — 이 IID를 모르는 Windows
+        const int RegDbEClassNotReg = unchecked((int)0x80040154);   // REGDB_E_CLASSNOTREG — 클래스 자체가 없는 Windows
 
         /// <summary>"이 Windows 빌드는 지원 안 함" 오류 문구의 접미사 — SoundOutputApplier가 이 부분 문자열로 미지원/일시 실패를 가른다.
         /// 상수 하나를 양쪽이 같이 봐서 "지원하지 않습니다" 리터럴이 두 파일에 따로 박히지 않게 한다(코드 리뷰 2026-09-14).</summary>
         public const string UnsupportedSuffix = " — 이 Windows 빌드는 앱별 출력 장치를 지원하지 않습니다";   // loc-ignore 미지원 판정용 부분 문자열(로그 전용, 화면은 SoundOutputApplier 문구)
 
-        static IntPtr s_mtaCookie;
-        static bool s_mtaFailLogged;
+        static IntPtr s_mtaCookie;        // CoIncrementMTAUsage 쿠키 — 프로세스 수명 동안 일부러 놓지 않는다
+        static bool s_mtaFailLogged;      // MTA 확보 실패 로그를 한 번만 남기기 위한 플래그
 
+        /// <summary>IUnknown::Release(슬롯 2) 시그니처.</summary>
         [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate uint ReleaseFn(IntPtr self);
+        /// <summary>SetPersistedDefaultAudioEndpoint(슬롯 25): (pid, EDataFlow, ERole, HSTRING deviceId) → HRESULT.</summary>
         [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int SetPersistedFn(IntPtr self, uint processId, int flow, int role, IntPtr deviceId);
+        /// <summary>GetPersistedDefaultAudioEndpoint(슬롯 26): (pid, EDataFlow, ERole) → HSTRING deviceId(호출자가 지운다).</summary>
         [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int GetPersistedFn(IntPtr self, uint processId, int flow, int role, out IntPtr deviceId);
 
+        /// <summary>WinRT 활성화 팩토리를 IID로 얻는다(combase).</summary>
         [DllImport("combase.dll")] static extern int RoGetActivationFactory(IntPtr activatableClassId, ref Guid iid, out IntPtr factory);
+        /// <summary>.NET 문자열 → HSTRING(반드시 WindowsDeleteString으로 해제).</summary>
         [DllImport("combase.dll", CharSet = CharSet.Unicode)] static extern int WindowsCreateString([MarshalAs(UnmanagedType.LPWStr)] string source, uint length, out IntPtr hstring);
+        /// <summary>HSTRING 해제.</summary>
         [DllImport("combase.dll")] static extern int WindowsDeleteString(IntPtr hstring);
+        /// <summary>HSTRING의 UTF-16 버퍼 포인터와 길이 — 복사 없이 읽는다.</summary>
         [DllImport("combase.dll")] static extern IntPtr WindowsGetStringRawBuffer(IntPtr hstring, out uint length);
+        /// <summary>현재 프로세스 id — 앱별 지정은 pid 단위로 묻는다.</summary>
         [DllImport("kernel32.dll")] static extern uint GetCurrentProcessId();
+        /// <summary>암시적 MTA 사용 카운트를 올린다 — 스레드 아파트를 바꾸지 않고 COM 호출을 가능하게.</summary>
         [DllImport("ole32.dll")] static extern int CoIncrementMTAUsage(out IntPtr cookie);
 
+        /// <summary>현재 프로세스 id — 사운드 탭이 CoreAudio.ListProcessSessions(우리 세션 찾기)에 넘긴다.</summary>
         public static int CurrentProcessId => (int)GetCurrentProcessId();
 
         /// <summary>이 프로세스의 재생 장치를 지정한다(콘솔·멀티미디어 역할). deviceId ""/null = 지정 해제(시스템 기본).</summary>
@@ -133,6 +150,7 @@ namespace OpenMascotAI.Windows.Audio
             }
         }
 
+        /// <summary>AudioPolicyConfig 팩토리 포인터를 얻는다(호출자가 ReleaseCom). 미지원 Windows면 error에 UnsupportedSuffix를 붙여 실패.</summary>
         static bool TryGetFactory(out IntPtr factory, out string error)
         {
             factory = IntPtr.Zero;
@@ -175,6 +193,7 @@ namespace OpenMascotAI.Windows.Audio
             }
         }
 
+        /// <summary>COM 객체의 vtable에서 slot번째 함수 포인터를 꺼내 델리게이트로 만든다 — RCW 없이 ABI 순서로 직접 부른다.</summary>
         static T Slot<T>(IntPtr com, int slot) where T : Delegate
         {
             IntPtr vtable = Marshal.ReadIntPtr(com);
@@ -182,12 +201,14 @@ namespace OpenMascotAI.Windows.Audio
             return (T)(object)Marshal.GetDelegateForFunctionPointer(fn, typeof(T));
         }
 
+        /// <summary>IUnknown::Release를 vtable로 부른다. null은 무시.</summary>
         static void ReleaseCom(IntPtr com)
         {
             if (com == IntPtr.Zero) return;
             try { Slot<ReleaseFn>(com, SlotRelease)(com); } catch { /* 해제 실패는 누수일 뿐 — 호출자를 막지 않는다 */ }
         }
 
+        /// <summary>오류 문구 "호출명 0xHRESULT".</summary>
         static string Hr(string what, int hr) => $"{what} 0x{hr:X8}";
     }
 }

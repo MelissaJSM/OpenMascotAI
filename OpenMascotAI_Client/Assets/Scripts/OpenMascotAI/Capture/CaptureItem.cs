@@ -1,3 +1,9 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Capture/CaptureItem.cs
+// 캡처 갤러리의 썸네일 한 칸 — 텍스처 표시, 좌클릭 → 큰 미리보기, 닫기 버튼 → 텍스처 파괴·갤러리에서 제거.
+// CaptureGalleryManager.AddCapture가 프리팹에서 만들고 Init으로 소유자를 넘긴다.
+// EN: One thumbnail tile in the capture gallery (click → big preview, close → destroy texture and remove).
+// ──────────────────────────────────────────────────────────────────────────────
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -12,9 +18,11 @@ namespace OpenMascotAI.Capture
     {
         #region Inspector Fields (인스펙터 설정)
 
+        /// <summary>썸네일 이미지(정사각 타일 — AspectRatioFitter로 비율 유지).</summary>
         [Tooltip("캡처 이미지를 표시할 RawImage 컴포넌트")]
         [SerializeField] private RawImage image;
 
+        /// <summary>이 칸을 지우는 닫기 버튼.</summary>
         [Tooltip("해당 캡처 아이템을 삭제할 닫기 버튼")]
         [SerializeField] private Button closeButton;
 

@@ -1,3 +1,9 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Audio/TranscriptFilter.cs
+// 서버 ASR 전사 텍스트의 환각·잡음 패턴([음악]·기호만·같은 글자 반복)을 거르는 순수 필터. StreamingSampleMic.TranscribeAsync가 전송 전에 부른다.
+// EN: Pure last-line filter that drops ASR hallucinations (bracketed tags, symbol-only, single-character repeats)
+//     before a transcript is sent to the chat input.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections.Generic;
 
 namespace OpenMascotAI.Audio
@@ -8,6 +14,7 @@ namespace OpenMascotAI.Audio
     /// </summary>
     public static class TranscriptFilter
     {
+        /// <summary>raw를 트리밍해 돌려준다. 빈 문자열·태그형(대괄호/소괄호로만 감쌈)·글자 없음·최빈 문자 80% 초과면 null.</summary>
         public static string Clean(string raw)
         {
             if (raw == null) return null;

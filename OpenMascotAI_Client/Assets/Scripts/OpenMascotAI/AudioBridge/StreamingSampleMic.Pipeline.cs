@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// AudioBridge/StreamingSampleMic.Pipeline.cs
+// StreamingSampleMic의 파이프라인 조각 — 듣기 억제/재개(Suppress/Resume), 마이크 청크 → 워커 전달, 발화 완성 시
+// WAV 인코딩 → 서버 /asr 전사 → 화자 판정·필터·호출명 처리 → InputHandler.ProcessInput 전송.
+// SuppressListening/ResumeListening은 ServerClient(응답 스트리밍·미디어 재생)·InputHandler·PanelManager·JarvisHost가 부른다.
+// EN: Pipeline partial of StreamingSampleMic — suppress/resume listening, hand chunks to the worker, and on each
+//     finished utterance run server ASR, speaker verdict, hallucination filter and wake-word before dispatching text.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -27,14 +35,21 @@ namespace OpenMascotAI.AudioBridge
         #region Pipeline Event Handlers
 
         // 메인 스레드 (MicrophoneRecord.Update). chunk는 마이크 쪽 재사용 버퍼 — 워커가 Enqueue 안에서 복사한다.
+        /// <summary>MicrophoneRecord.OnAudioChunk 구독자 — 블록을 워커 큐로 넘긴다(복사는 워커가).</summary>
         private void OnAudioChunk(float[] chunk, int count) => _worker?.Enqueue(chunk, count);
 
         // 워커 스레드 → 메인 스레드에서 전사 시작
+        /// <summary>VoicePipeline.UtteranceReady 구독자(워커 스레드) — 디스패처로 메인 스레드에 넘겨 TranscribeAsync를 띄운다.</summary>
         private void OnUtteranceReady(float[] audio)
         {
             _dispatcher.Execute(() => { _ = TranscribeAsync(audio); });
         }
 
+        /// <summary>
+        /// 발화 하나를 서버 /asr로 보내 텍스트로 받고, 화자 판정(not_owner 거절·speaker_error 상태등)·TranscriptFilter·
+        /// 호출명(voice.callNow) 규칙을 거쳐 InputHandler.ProcessInput에 넘긴다. 메인 스레드 전용(코루틴 콜백 대기는 Task.Yield 폴링).
+        /// 어느 단계에서든 거절되면 이 발화만 버리고 계속 듣는다; 전송 직전에만 SuppressListening으로 자기 응답을 듣지 않게 한다.
+        /// </summary>
         private async Task TranscribeAsync(float[] audio)
         {
             if (_isDestroyed || _isAppQuitting || !_isRunning) return;

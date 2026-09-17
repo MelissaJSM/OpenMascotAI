@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Audio/WaveformStrip.cs
+// 음성 탭 녹음 파형(최근 3초)의 순수 데이터 모델 — 10ms 블록마다 RMS·발화 여부를 링에 쌓고 dB 변환·RMS 계산 유틸을 제공한다.
+// UtteranceSampler.LevelSampled → VoiceTabController.Waveform이 Push/Amplitude로 그린다. EditMode 테스트 대상.
+// EN: Pure ring model for the Voice tab waveform (per-10 ms RMS + speaking flag), plus RMS/dB helpers;
+//     rendered by VoiceTabController.Waveform.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 
 namespace OpenMascotAI.Audio
@@ -12,16 +19,21 @@ namespace OpenMascotAI.Audio
         /// <summary>표시 하한 dB — 무음(0)과 아주 작은 소리를 같은 바닥에 붙인다.</summary>
         public const float MinDb = -60f;
 
-        readonly float[] _amp;
-        readonly bool[] _speaking;
+        readonly float[] _amp;        // 칸별 RMS(0~1)
+        readonly bool[] _speaking;    // 칸별 VAD 발화 여부(색 구분용)
         int _next;    // 다음에 쓸 칸
-        int _count;
+        int _count;   // 채운 칸 수(최대 Capacity)
 
+        /// <summary>칸 수(= 표시 구간 / 10ms).</summary>
         public int Capacity { get; }
+        /// <summary>채운 칸 수. 가득 차기 전엔 Capacity보다 작다.</summary>
         public int Count => _count;
+        /// <summary>마지막으로 Push된 RMS.</summary>
         public float LatestRms { get; private set; }
+        /// <summary>마지막으로 Push된 발화 여부.</summary>
         public bool LatestSpeaking { get; private set; }
 
+        /// <summary>capacity 칸짜리 스트립(기본 300 = 3초). 0 이하는 예외.</summary>
         public WaveformStrip(int capacity = 300)
         {
             if (capacity <= 0) throw new ArgumentOutOfRangeException(nameof(capacity));
@@ -49,6 +61,7 @@ namespace OpenMascotAI.Audio
         /// <summary>i=0이 가장 오래된 칸, Count-1이 최신.</summary>
         public bool Speaking(int i) => _speaking[Slot(i)];
 
+        /// <summary>전부 비운다(새 녹음 시작 시).</summary>
         public void Clear()
         {
             Array.Clear(_amp, 0, _amp.Length);
@@ -57,6 +70,7 @@ namespace OpenMascotAI.Audio
             LatestRms = 0f; LatestSpeaking = false;
         }
 
+        /// <summary>최신 RMS의 dBFS(레벨 표시용).</summary>
         public float LatestDb => ToDb(LatestRms);
 
         /// <summary>RMS(0~1) → dBFS, [MinDb, 0]으로 자른다.</summary>
@@ -73,6 +87,7 @@ namespace OpenMascotAI.Audio
             return (float)Math.Sqrt(sum / count);
         }
 
+        /// <summary>논리 인덱스(0 = 가장 오래됨)를 링 배열 칸으로 바꾼다. 범위 밖은 예외.</summary>
         int Slot(int i)
         {
             if (i < 0 || i >= _count) throw new ArgumentOutOfRangeException(nameof(i));

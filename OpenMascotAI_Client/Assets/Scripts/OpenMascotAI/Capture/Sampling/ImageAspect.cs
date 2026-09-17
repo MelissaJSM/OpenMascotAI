@@ -1,3 +1,8 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Capture/Sampling/ImageAspect.cs
+// 캡처 텍스처의 가로/세로 비를 AspectRatioFitter용으로 계산하는 순수 함수. CaptureGalleryManager.ApplyAspect가 부른다. EditMode 테스트 대상.
+// EN: Pure aspect-ratio helper for the gallery's AspectRatioFitter (degenerate sizes fall back to 1:1).
+// ──────────────────────────────────────────────────────────────────────────────
 namespace OpenMascotAI.Capture.Sampling
 {
     /// <summary>

@@ -1,3 +1,8 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Audio/MicRingBlocks.cs
+// 마이크 링버퍼에서 "이번 프레임에 읽을 고정 블록들의 오프셋"을 계산하는 순수 산술. MicrophoneRecord.Update가 매 프레임 부른다.
+// EN: Pure ring-buffer arithmetic that plans fixed-size block reads (with wrap-around and carry) for MicrophoneRecord.
+// ──────────────────────────────────────────────────────────────────────────────
 namespace OpenMascotAI.Audio
 {
     /// <summary>

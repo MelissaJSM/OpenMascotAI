@@ -1,4 +1,12 @@
-// Assets/Scripts/Test/SnippingOverlay.cs
+// ──────────────────────────────────────────────────────────────────────────────
+// Capture/SnippingOverlay.cs
+// 핫키 캡처 UI — GlobalHotkey 플래그를 매 프레임 읽어 Pause면 드래그 영역 선택(어두운 오버레이 + 선택 사각형), Shift+Pause면
+// 전체 화면을 DesktopCapture로 찍어 CaptureGalleryManager에 넣는다. 잠금 화면 중엔 핫키를 소비만 하고 무시한다.
+// Unity 스크린 좌표(좌하단 원점) → 대상 모니터의 Windows 좌표(좌상단 원점, DPI 배율)로 변환하는 계산이 여기 있다.
+// EN: Snipping overlay driven by GlobalHotkey flags — drag-to-select region capture or full-screen capture via
+//     DesktopCapture, results go to CaptureGalleryManager. Converts Unity screen coords to the target monitor's
+//     Windows coords (origin flip + DPI scale). Ignored while the lock panel is up.
+// ──────────────────────────────────────────────────────────────────────────────
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
 using System.Collections;
 using UnityEngine;
@@ -18,13 +26,16 @@ namespace OpenMascotAI.Capture
     {
         #region Inspector Fields (인스펙터 설정)
 
+        /// <summary>선택 모드 동안 화면을 덮는 반투명 패널(선택 사각형의 부모).</summary>
         [Header("UI Overlay Settings (UI 오버레이 설정)")]
         [Tooltip("캡처 모드 시 전체 화면을 어둡게 덮는 패널 오브젝트")]
         public GameObject overlayRoot;
 
+        /// <summary>드래그 중인 선택 영역 사각형 — localPosition/sizeDelta를 UpdateSelectionRect가 매 프레임 맞춘다.</summary>
         [Tooltip("드래그하여 선택된 영역을 표시할 RectTransform (Image 컴포넌트 포함)")]
         public RectTransform selectionRect;
 
+        /// <summary>캡처 결과를 받을 갤러리.</summary>
         [Header("Manager References (매니저 참조)")]
         [Tooltip("캡처된 이미지를 저장하고 관리할 갤러리 매니저")]
         public CaptureGalleryManager galleryManager;
@@ -58,6 +69,7 @@ namespace OpenMascotAI.Capture
         /// </summary>
         private RectTransform _parentRect;
         
+        /// <summary>키의 현재 눌림 상태(포커스 무관) — 투명 창이 포커스를 잃어도 ESC로 취소할 수 있게 Unity Input을 보완한다.</summary>
         [DllImport("user32.dll")]
         private static extern short GetAsyncKeyState(int vKey);
         private const int VK_ESCAPE = 0x1B; // ESC 키의 가상 키 코드
@@ -66,6 +78,7 @@ namespace OpenMascotAI.Capture
 
         #region Unity Lifecycle (유니티 생명주기)
 
+        /// <summary>오버레이를 끄고 좌표 변환용 캔버스·부모 RectTransform을 캐시한다.</summary>
         private void Awake()
         {
             // 시작 시 오버레이가 켜져있다면 강제로 끄기
@@ -81,6 +94,7 @@ namespace OpenMascotAI.Capture
             }
         }
 
+        /// <summary>잠금 게이트 → 핫키 플래그 소비(전체 캡처 코루틴 / 선택 모드 시작) → 선택 모드면 드래그·ESC 입력 처리.</summary>
         void Update()
         {
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN

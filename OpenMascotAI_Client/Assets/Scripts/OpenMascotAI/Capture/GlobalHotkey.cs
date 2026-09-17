@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Capture/GlobalHotkey.cs
+// Pause / Shift+Pause 전역 핫키를 전용 스레드의 Win32 메시지 루프(RegisterHotKey + GetMessage)로 받아 정적 volatile 플래그에
+// 올린다. 창에 포커스가 없어도 동작한다. 소비자는 SnippingOverlay.Update(플래그를 읽고 false로 되돌린다). MainScene에 붙어 있다.
+// EN: Global Pause / Shift+Pause hotkeys via a dedicated Win32 message-pump thread; sets static volatile flags that
+//     SnippingOverlay polls and clears each frame. Works without window focus.
+// ──────────────────────────────────────────────────────────────────────────────
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
 using System;
 using System.Runtime.InteropServices;
@@ -31,15 +38,16 @@ namespace OpenMascotAI.Capture
         #region Win32 Constants & Structures (Win32 상수 및 구조체)
 
         // Win32 상수
-        const uint MOD_SHIFT = 0x0001;
-        const uint VK_PAUSE  = 0x13;
-        const uint WM_HOTKEY = 0x0312;
-        const uint WM_QUIT   = 0x0012;
+        const uint MOD_SHIFT = 0x0001;   // RegisterHotKey 수정자: Shift
+        const uint VK_PAUSE  = 0x13;     // 가상 키: Pause/Break
+        const uint WM_HOTKEY = 0x0312;   // 등록한 핫키가 눌리면 스레드 큐에 오는 메시지(wParam = 핫키 id)
+        const uint WM_QUIT   = 0x0012;   // GetMessage 루프를 끝내는 메시지(StopHotkeyThread가 보낸다)
 
         // 핫키 ID
-        const int ID_PAUSE       = 1;
-        const int ID_SHIFT_PAUSE = 2;
+        const int ID_PAUSE       = 1;    // Pause → 영역 선택 캡처
+        const int ID_SHIFT_PAUSE = 2;    // Shift+Pause → 전체 화면 캡처
 
+        /// <summary>Win32 MSG — GetMessage가 채우는 메시지 구조체.</summary>
         [StructLayout(LayoutKind.Sequential)]
         struct MSG
         {
@@ -51,6 +59,7 @@ namespace OpenMascotAI.Capture
             public POINT  pt;
         }
 
+        /// <summary>Win32 POINT — MSG.pt(커서 위치) 필드용.</summary>
         [StructLayout(LayoutKind.Sequential)]
         struct POINT
         {
@@ -62,24 +71,31 @@ namespace OpenMascotAI.Capture
 
         #region Win32 P/Invoke Declarations (Win32 API 선언)
 
+        /// <summary>전역 핫키 등록. hWnd = 0이면 부른 스레드의 메시지 큐로 WM_HOTKEY가 온다.</summary>
         [DllImport("user32.dll", SetLastError = true)]
         static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
 
+        /// <summary>핫키 등록 해제(등록한 스레드에서).</summary>
         [DllImport("user32.dll", SetLastError = true)]
         static extern bool UnregisterHotKey(IntPtr hWnd, int id);
 
+        /// <summary>스레드 메시지 큐에서 하나를 블로킹으로 꺼낸다. 0 = WM_QUIT, -1 = 오류.</summary>
         [DllImport("user32.dll")]
         static extern int GetMessage(out MSG lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax);
 
+        /// <summary>표준 메시지 펌프 절차(키 → 문자 변환).</summary>
         [DllImport("user32.dll")]
         static extern bool TranslateMessage(ref MSG lpMsg);
 
+        /// <summary>표준 메시지 펌프 절차(창 프로시저로 전달).</summary>
         [DllImport("user32.dll")]
         static extern IntPtr DispatchMessage(ref MSG lpMsg);
 
+        /// <summary>핫키 스레드의 id — PostThreadMessage로 WM_QUIT을 보낼 때 쓴다.</summary>
         [DllImport("kernel32.dll")]
         static extern uint GetCurrentThreadId();
 
+        /// <summary>다른 스레드의 메시지 큐에 메시지를 넣는다(GetMessage를 깨움).</summary>
         [DllImport("user32.dll")]
         static extern bool PostThreadMessage(uint idThread, uint Msg, IntPtr wParam, IntPtr lParam);
 
@@ -111,6 +127,7 @@ namespace OpenMascotAI.Capture
 
         #region Unity Lifecycle (유니티 생명주기)
 
+        /// <summary>루트 GO로 떼어 DontDestroyOnLoad — 씬이 바뀌어도 핫키 스레드가 살아 있게.</summary>
         void Awake()
         {
             // 부모가 있다면 해제하여 루트 오브젝트로 만듦 (DontDestroyOnLoad 경고 방지)
@@ -122,6 +139,7 @@ namespace OpenMascotAI.Capture
             DontDestroyOnLoad(gameObject);
         }
 
+        /// <summary>핫키 스레드를 띄우고 스레드 id가 잡힐 때까지(_threadReady) 기다린다 — 그래야 OnDisable이 바로 WM_QUIT을 보낼 수 있다.</summary>
         void OnEnable()
         {
             // 이미 스레드가 실행 중이면 중복 실행 방지
@@ -139,11 +157,13 @@ namespace OpenMascotAI.Capture
             _threadReady.WaitOne();
         }
 
+        /// <summary>비활성화 시 스레드 종료(핫키 등록도 함께 풀린다).</summary>
         void OnDisable()
         {
             StopHotkeyThread();
         }
 
+        /// <summary>앱 종료 시 스레드 종료 — OS에 핫키 등록을 남기지 않는다.</summary>
         void OnApplicationQuit()
         {
             StopHotkeyThread();

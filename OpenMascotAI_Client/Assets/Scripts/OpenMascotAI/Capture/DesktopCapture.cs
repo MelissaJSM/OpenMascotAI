@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Capture/DesktopCapture.cs
+// GDI(BitBlt → GetDIBits)로 화면 영역을 32bpp로 찍는 정적 유틸. 모든 캡처 경로의 코어(CaptureRegionBgrx) 위에
+// RGBA 변환·Texture2D 생성을 얹는다. SnippingOverlay(핫키 캡처)·DesktopObserver(리얼톡 관찰, 워커 스레드)·JarvisHost.Tools(스크린샷 도구)가
+// 부르고, TransparentApp가 창이 놓인 모니터를 SetTargetMonitorRect로 알려 준다.
+// EN: GDI screen capture (BitBlt/GetDIBits) with a raw BGRX core reused by the hotkey snipper (main thread, Texture2D)
+//     and the RealTalk observer (worker thread, PixelSampler). Target monitor rect is set by TransparentApp.
+// ──────────────────────────────────────────────────────────────────────────────
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
 using System;
 using System.Runtime.InteropServices;
@@ -20,12 +28,13 @@ namespace OpenMascotAI.Capture
         // ─────────────────────────────────────────
         // Win32 상수 / 구조체
         // ─────────────────────────────────────────
-        private const int SRCCOPY = 0x00CC0020;
-        private const uint BI_RGB = 0;
-        private const uint DIB_RGB_COLORS = 0;
-        private const int SM_CXSCREEN = 0;
-        private const int SM_CYSCREEN = 1;
+        private const int SRCCOPY = 0x00CC0020;   // BitBlt 래스터 연산: 원본 그대로 복사
+        private const uint BI_RGB = 0;            // 비압축 DIB
+        private const uint DIB_RGB_COLORS = 0;    // 팔레트 없이 실제 RGB 값
+        private const int SM_CXSCREEN = 0;        // GetSystemMetrics: 주 모니터 가로
+        private const int SM_CYSCREEN = 1;        // GetSystemMetrics: 주 모니터 세로
 
+        /// <summary>Win32 BITMAPINFOHEADER — GetDIBits에 원하는 포맷(32bpp, bottom-up)을 알려 주는 헤더.</summary>
         [StructLayout(LayoutKind.Sequential)]
         private struct BITMAPINFOHEADER
         {
@@ -42,6 +51,7 @@ namespace OpenMascotAI.Capture
             public int biClrImportant;
         }
 
+        /// <summary>Win32 BITMAPINFO — 헤더 + 색 테이블 1칸(32bpp에선 쓰지 않지만 구조체 크기를 맞춘다).</summary>
         [StructLayout(LayoutKind.Sequential)]
         private struct BITMAPINFO
         {
@@ -56,30 +66,39 @@ namespace OpenMascotAI.Capture
         // ─────────────────────────────────────────
         // Win32 P/Invoke
         // ─────────────────────────────────────────
+        /// <summary>화면 DC(hWnd = 0이면 데스크톱 전체, 가상 데스크톱 좌표).</summary>
         [DllImport("user32.dll")]
         private static extern IntPtr GetDC(IntPtr hWnd);
 
+        /// <summary>GetDC로 얻은 DC 반환.</summary>
         [DllImport("user32.dll")]
         private static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
 
+        /// <summary>시스템 메트릭(SM_CXSCREEN/SM_CYSCREEN = 주 모니터 해상도).</summary>
         [DllImport("user32.dll")]
         private static extern int GetSystemMetrics(int nIndex);
 
+        /// <summary>화면 DC와 호환되는 메모리 DC.</summary>
         [DllImport("gdi32.dll")]
         private static extern IntPtr CreateCompatibleDC(IntPtr hdc);
 
+        /// <summary>메모리 DC 삭제.</summary>
         [DllImport("gdi32.dll")]
         private static extern bool DeleteDC(IntPtr hdc);
 
+        /// <summary>화면 포맷의 비트맵(BitBlt 대상).</summary>
         [DllImport("gdi32.dll")]
         private static extern IntPtr CreateCompatibleBitmap(IntPtr hdc, int nWidth, int nHeight);
 
+        /// <summary>DC에 GDI 객체를 선택하고 이전 객체를 돌려준다(끝나면 되돌려 놓아야 한다).</summary>
         [DllImport("gdi32.dll")]
         private static extern IntPtr SelectObject(IntPtr hdc, IntPtr h);
 
+        /// <summary>GDI 객체(비트맵) 삭제.</summary>
         [DllImport("gdi32.dll")]
         private static extern bool DeleteObject(IntPtr hObject);
 
+        /// <summary>화면 DC의 사각 영역을 메모리 DC로 복사.</summary>
         [DllImport("gdi32.dll", SetLastError = true)]
         private static extern bool BitBlt(
             IntPtr hdcDest,
@@ -92,6 +111,7 @@ namespace OpenMascotAI.Capture
             int nYSrc,
             int dwRop);
 
+        /// <summary>비트맵 픽셀을 지정 포맷(BITMAPINFO)으로 바이트 배열에 복사. 반환은 복사한 스캔라인 수(0 = 실패).</summary>
         [DllImport("gdi32.dll", SetLastError = true)]
         private static extern int GetDIBits(
             IntPtr hdc,
@@ -123,14 +143,16 @@ namespace OpenMascotAI.Capture
         /// <summary>대상 모니터의 가상 데스크톱 rect — 불변 객체라 참조 교체가 원자적(백그라운드 캡처 스레드 안전).</summary>
         private sealed class MonitorRect
         {
+            /// <summary>가상 데스크톱 좌표의 왼쪽/위 원점과 크기(px).</summary>
             public readonly int Left, Top, Width, Height;
+            /// <summary>값 객체 생성(이후 불변).</summary>
             public MonitorRect(int left, int top, int width, int height)
             {
                 Left = left; Top = top; Width = width; Height = height;
             }
         }
 
-        private static volatile MonitorRect s_targetMonitor;
+        private static volatile MonitorRect s_targetMonitor;   // null = 미지정(주 모니터). 참조 교체만 하므로 스레드 안전
 
         /// <summary>
         /// 전체 화면 캡처의 대상 모니터를 지정한다(가상 데스크톱 좌표) — 창 이동 완료 후

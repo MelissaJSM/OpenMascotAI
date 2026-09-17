@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Capture/CaptureGalleryManager.cs
+// 핫키로 찍은 캡처 텍스처들을 채팅창 위 갤러리(썸네일 목록·큰 미리보기)로 관리한다. SnippingOverlay가 AddCapture로 넣고,
+// ServerClient가 메시지 전송 때 GetAllTextures로 가져간 뒤 ClearAll로 비운다(텍스처 소유권은 업로드 쪽으로 이동).
+// EN: Gallery of captured screenshots attached to the next chat message — thumbnails, big preview, panel visibility.
+//     Fed by SnippingOverlay; drained by ServerClient on send.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
@@ -14,20 +21,25 @@ namespace OpenMascotAI.Capture
     {
         #region Inspector Fields (인스펙터 설정)
 
+        /// <summary>썸네일 한 칸의 프리팹(CaptureItem 포함).</summary>
         [Header("Prefab & Parent Settings (프리팹 및 부모 설정)")]
         [Tooltip("갤러리에 추가될 개별 캡처 아이템의 프리팹 (CaptureItem 컴포넌트 포함)")]
         public GameObject captureItemPrefab;
 
+        /// <summary>썸네일이 생성되는 부모(= CapturePanel). 항목이 0개면 이 GO 자체를 끈다.</summary>
         [Tooltip("캡처 아이템들이 생성될 부모 Transform (보통 ScrollView의 Content)")]
         public Transform itemsParent;
 
+        /// <summary>큰 미리보기 루트 — 썸네일 좌클릭에 켜고 닫기 버튼에 끈다.</summary>
         [Header("Big Preview UI Settings (큰 미리보기 UI 설정)")]
         [Tooltip("이미지 확대 미리보기 UI의 최상위 루트 오브젝트")]
         public GameObject bigPreviewRoot;
 
+        /// <summary>큰 미리보기 이미지(AspectRatioFitter로 원본 비율 유지).</summary>
         [Tooltip("확대된 이미지를 표시할 RawImage 컴포넌트")]
         public RawImage bigPreviewImage;
 
+        /// <summary>큰 미리보기 닫기 버튼.</summary>
         [Tooltip("미리보기 창을 닫을 닫기 버튼")]
         public Button bigPreviewCloseButton;
 
@@ -44,6 +56,7 @@ namespace OpenMascotAI.Capture
 
         #region Unity Lifecycle (유니티 생명주기)
 
+        /// <summary>미리보기 숨김·빈 갤러리 패널 숨김·닫기 버튼 연결.</summary>
         private void Awake()
         {
             // 초기화 시 미리보기 창 숨김

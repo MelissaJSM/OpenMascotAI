@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// AudioBridge/MainThreadDispatcher.cs
+// 다른 스레드(VoicePipelineWorker 등)에서 넘어온 Action을 큐에 쌓아 두었다가 Unity 메인 스레드의 Update에서 실행한다.
+// StreamingSampleMic·UtteranceSampler가 필드로 하나씩 들고 자기 Update에서 Update()를 불러 비운다.
+// EN: Minimal main-thread dispatcher — worker threads enqueue Actions, the owning MonoBehaviour drains them
+//     in Update(). Owned by StreamingSampleMic and UtteranceSampler.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Concurrent;
 using UnityEngine;
@@ -12,7 +19,7 @@ namespace OpenMascotAI.AudioBridge
     /// </summary>
     public class MainThreadDispatcher
     {
-        private readonly ConcurrentQueue<Action> _actions = new ConcurrentQueue<Action>();
+        private readonly ConcurrentQueue<Action> _actions = new ConcurrentQueue<Action>();   // 어느 스레드에서든 Enqueue, 비우기는 Update(메인)에서만
 
         /// <summary>
         /// Add action to be executed on main Unity thread.

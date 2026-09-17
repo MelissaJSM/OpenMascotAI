@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Capture/Sampling/ObserveSendPolicy.cs
+// 리얼톡 화면 관찰에서 "이번 프레임에 캡처해 보낼 것인가"를 정하는 순수 판정기(모드·UI 상태·최소 간격·유휴 정지, 유휴 재확인 스로틀).
+// DesktopObserver가 인스턴스 하나를 들고 매 프레임 ShouldCapture를 부른다. EditMode 테스트 대상.
+// EN: Pure per-frame gate for RealTalk screen capture (mode/UI/interval/idle-stop with a 1 s idle re-check throttle);
+//     one instance per DesktopObserver.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 
 namespace OpenMascotAI.Capture.Sampling
@@ -12,11 +19,17 @@ namespace OpenMascotAI.Capture.Sampling
     /// </summary>
     public sealed class ObserveSendPolicy
     {
-        const float IdleRecheckIntervalSec = 1f;
+        const float IdleRecheckIntervalSec = 1f;   // 유휴로 거절한 뒤 다음 GetLastInputInfo 조회까지 미루는 시간(초)
 
         // float.NegativeInfinity — 첫 호출은 항상 유휴를 조회한다(스로틀 시작 전 상태).
         float _nextIdleCheckAt = float.NegativeInfinity;
 
+        /// <summary>
+        /// 캡처해도 되는가. 싼 조건부터 차례로 보고 마지막에만 idleSeconds()를 부른다.
+        /// realTalkOn/chatting/uiBusy/hasActiveAnswer/processing: 모드·UI·응답 상태(하나라도 막히면 false).
+        /// sinceLastSend/minInterval: 마지막 전송 뒤 경과·최소 간격(초). idleSeconds: 사용자 마지막 입력 뒤 경과(P/Invoke, null 허용).
+        /// idleStopSeconds: 이 이상 유휴면 정지(0 이하 = 사용 안 함). now: 스로틀 기준 시각(초, 단조 증가).
+        /// </summary>
         public bool ShouldCapture(
             bool realTalkOn, bool chatting, bool uiBusy, bool hasActiveAnswer, bool processing,
             float sinceLastSend, float minInterval,

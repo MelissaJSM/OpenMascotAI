@@ -1,3 +1,8 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Audio/WavEncoder.cs
+// float 샘플을 16-bit PCM 모노 WAV 바이트로 만드는 순수 인코더. StreamingSampleMic(/asr 전사)·VoiceTabController.Flow(화자 등록 업로드)가 쓴다.
+// EN: Pure float → 16-bit PCM mono WAV encoder for server uploads (ASR transcription, speaker enrollment).
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.IO;
 
@@ -6,6 +11,7 @@ namespace OpenMascotAI.Audio
     /// <summary>float[-1,1] 샘플을 16-bit PCM 모노 WAV 바이트로 인코딩한다 (서버 /asr 업로드용).</summary>
     public static class WavEncoder
     {
+        /// <summary>44바이트 RIFF 헤더 + 샘플(클램프 후 short)로 완성된 WAV 파일 바이트를 돌려준다.</summary>
         public static byte[] Encode(float[] samples, int sampleRate)
         {
             if (samples == null) throw new ArgumentNullException(nameof(samples));

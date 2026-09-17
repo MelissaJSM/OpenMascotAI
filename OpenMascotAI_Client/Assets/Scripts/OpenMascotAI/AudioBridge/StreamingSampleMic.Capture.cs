@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// AudioBridge/StreamingSampleMic.Capture.cs
+// StreamingSampleMic의 시작/중지 조각 — 버튼 토글(OnButtonPressed)·재시작(OnRestart)·게이트 아래의 SafeStart/SafeStop·
+// 파이프라인 폐기(DisposePipeline)·마이크 버튼 스프라이트. 시작 전 서버 ASR 준비·장치 점유(화자 등록 녹음)를 확인하고
+// 실패 종류를 ErrorCharacterAction 코드(2001/2002/2005/2006)로 나눠 안내한다.
+// EN: Start/stop partial of StreamingSampleMic — button toggle and restart entry points, gated SafeStart/SafeStop,
+//     pipeline disposal and mic-button sprites, mapping failures to the character error codes.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -127,6 +135,11 @@ namespace OpenMascotAI.AudioBridge
 
         #region Start / Stop
 
+        /// <summary>
+        /// 세션 부품(VAD 어댑터 → StreamingVad → VoicePipeline → 워커)을 만들고 마이크를 연다. 게이트(_gate)를 잡은 채로만 부른다.
+        /// VAD 로드는 Task.Run — 그 사이 파괴됐으면 어댑터를 바로 버린다. 실패하면 부분 초기화를 DisposePipeline으로 되돌리고 재던진다
+        /// (장치 점유는 MicBusyMessage 예외로 구분). 성공 시 _isRunning=true·버튼 스프라이트 갱신.
+        /// </summary>
         private async Task SafeStartAsync()
         {
             if (_isStarting || _isRunning || _isDestroyed || _isAppQuitting) return;
@@ -186,6 +199,7 @@ namespace OpenMascotAI.AudioBridge
             }
         }
 
+        /// <summary>마이크를 끊고 파이프라인을 버린다(동기, Task는 호출 형태 통일용). 게이트를 잡은 채로만 부른다. 종료 중이면 아무것도 안 한다.</summary>
         private Task SafeStopAsync()
         {
             if (_isAppQuitting) return Task.CompletedTask;
@@ -221,6 +235,7 @@ namespace OpenMascotAI.AudioBridge
             return Task.CompletedTask;
         }
 
+        /// <summary>OnDestroy 경로 — 게이트를 잡고 SafeStopAsync를 부른다(진행 중인 시작/중지가 끝난 뒤 정리).</summary>
         private async Task CleanupAsync()
         {
             bool acquired = false;
@@ -240,6 +255,7 @@ namespace OpenMascotAI.AudioBridge
             }
         }
 
+        /// <summary>파이프라인 구독 해제 → 워커 Dispose(스레드 합류) → VAD ONNX 세션 해제. 부분 초기화 상태(null 섞임)에서도 안전.</summary>
         private void DisposePipeline()
         {
             if (_pipeline != null)
@@ -258,6 +274,7 @@ namespace OpenMascotAI.AudioBridge
 
         #region UI
 
+        /// <summary>마이크 버튼의 기본/하이라이트/눌림 스프라이트를 켜짐(1)·꺼짐(0) 세트로 바꾼다. 색 상태등은 StatusLights 담당.</summary>
         private void SetMicButtonUI(bool recording)
         {
             if (_isDestroyed || microphoneRecord == null || microphoneRecord.vadButton == null) return;

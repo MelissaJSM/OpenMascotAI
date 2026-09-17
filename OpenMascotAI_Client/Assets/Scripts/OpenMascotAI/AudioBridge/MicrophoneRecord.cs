@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// AudioBridge/MicrophoneRecord.cs
+// Unity Microphone 링버퍼(AudioClip)를 10ms 블록으로 읽어 OnAudioChunk로 내보내는 캡처 컴포넌트. VAD 모델 파일 확인·
+// 마이크 드롭다운 옵션·저장 장치 적용도 맡는다. StreamingSampleMic(메인 마이크)과 UtteranceSampler(화자 등록 녹음)가
+// 각자 하나씩 소유하며, GameManager/SettingController/SettingsBindingInstaller/AudioModelDownloader가 CheckVadModel 등을 부른다.
+// EN: Microphone capture component — reads the Unity mic ring buffer in fixed 10 ms blocks (zero-GC) and raises
+//     OnAudioChunk on the main thread; also checks the Silero model file and manages the mic dropdown/saved device.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -24,34 +32,46 @@ namespace OpenMascotAI.AudioBridge
     {
         #region Inspector Settings
 
+        /// <summary>Microphone.Start 루프 클립 길이(초). Frequency×이 값이 160의 배수여야 블록이 링 끝에 걸치지 않는다.</summary>
         [Header("Recording Settings")]
         [Tooltip("마이크 링버퍼 길이 (초)")]
         public int maxLengthSec = 60;
 
+        /// <summary>StreamingAssets/Vad 아래 Silero 모델 파일명 — IsExistedVadFind가 RuntimeState.VadModelPath를 만든다.</summary>
         [Header("Voice Activity Detection (VAD)")]
         public string sileroModelFileName = "silero_vad.onnx";
 
+        /// <summary>VAD 발화 진입 확률 임계값(VadSettings.Threshold로 전달). 소비자는 StreamingSampleMic·UtteranceSampler.</summary>
         [Tooltip("VAD 발화 진입 임계값")]
         public float vadThresold = 0.5f;
 
+        /// <summary>발화로 인정하는 최소 연속 음성 길이(ms) — VadSettings.MinSpeechMs.</summary>
         [Tooltip("최소 발화 지속 시간 (ms)")]
         public int minSpeechDurationMs = 250;
 
+        /// <summary>발화 종료로 보는 최소 연속 침묵(ms) — VadSettings.MinSilenceMs.</summary>
         [Tooltip("발화 종료로 판단하는 최소 침묵 시간 (ms)")]
         public int minSilenceDurationMs = 500;
 
+        /// <summary>발화 상태등 이미지(선택). 색은 StatusLights가 칠한다 — 여기서는 참조만 보관.</summary>
         [Header("UI References")]
         [Tooltip("발화 감지 상태 인디케이터")] [CanBeNull]
         public Image vadIndicatorImage;
 
+        /// <summary>마이크 토글 버튼 — StreamingSampleMic.SetMicButtonUI가 스프라이트를 켜짐/꺼짐으로 바꾼다.</summary>
         public Button vadButton;
 
+        /// <summary>설정창 음성 탭의 마이크 선택 드롭다운(선택). 옵션은 RefreshMicOptions가 채운다.</summary>
         [Header("Microphone selection (optional)")]
         [CanBeNull] public TMP_Dropdown microphoneDropdown;
+        /// <summary>드롭다운 0번 "시스템 기본" 라벨 — MicDeviceModel이 이 문자열을 기본 장치(null) 선택으로 해석한다.</summary>
         public string microphoneDefaultLabel = "Default microphone";
 
+        /// <summary>마이크 버튼 기본 스프라이트 [0]=꺼짐, [1]=켜짐.</summary>
         [SerializeField] private List<Sprite> vadImages;
+        /// <summary>마이크 버튼 하이라이트 스프라이트 [0]=꺼짐, [1]=켜짐.</summary>
         [SerializeField] private List<Sprite> vadFocusImages;
+        /// <summary>마이크 버튼 눌림 스프라이트 [0]=꺼짐, [1]=켜짐.</summary>
         [SerializeField] private List<Sprite> vadClickImages;
 
         #endregion
@@ -59,30 +79,35 @@ namespace OpenMascotAI.AudioBridge
         #region Fields & Properties
 
         // Silero VAD는 16kHz를 요구한다
+        /// <summary>캡처 샘플레이트(Hz). WavEncoder·VadSettings·VoicePipelineSettings가 모두 이 값을 쓴다.</summary>
         public int Frequency => 16000;
 
-        private AudioClip _clip;
-        private int _lastMicPos;
-        private string _selectedMicDevice;
+        private AudioClip _clip;              // Microphone.Start가 돌려준 루프 클립(링버퍼). StopRecord가 파괴
+        private int _lastMicPos;              // 링에서 마지막으로 읽은 위치(샘플) — 다음 프레임 읽기 시작점
+        private string _selectedMicDevice;    // 다음 StartRecordAsync가 열 장치(null = 시스템 기본)
 
+        /// <summary>vadImages 접근자(StreamingSampleMic.SetMicButtonUI가 읽는다).</summary>
         public List<Sprite> VadImages
         {
             get => vadImages;
             set => vadImages = value;
         }
 
+        /// <summary>vadFocusImages 접근자.</summary>
         public List<Sprite> VadFocusImages
         {
             get => vadFocusImages;
             set => vadFocusImages = value;
         }
 
+        /// <summary>vadClickImages 접근자.</summary>
         public List<Sprite> VadClickImages
         {
             get => vadClickImages;
             set => vadClickImages = value;
         }
 
+        /// <summary>다음 녹음에 쓸 장치 이름(null = 시스템 기본). 목록에 없는 이름을 넣으면 ArgumentException.</summary>
         public string SelectedMicDevice
         {
             get => _selectedMicDevice;
@@ -94,8 +119,11 @@ namespace OpenMascotAI.AudioBridge
             }
         }
 
+        /// <summary>실제로 녹음을 시작한 장치 — 도중에 SelectedMicDevice가 바뀌어도 GetPosition/End는 이 이름으로 한다.</summary>
         public string RecordStartMicDevice { get; private set; }
+        /// <summary>녹음 중 플래그. Update 읽기 루프의 게이트이며 콜백 안에서 StopRecord가 내리면 루프가 즉시 멈춘다.</summary>
         public bool isRecording;
+        /// <summary>현재 OS가 보는 마이크 장치 이름 목록(Microphone.devices).</summary>
         public IEnumerable<string> AvailableMicDevices => Microphone.devices;
 
         // 링 길이(샘플). 모노 전제(Microphone.Start 클립은 1채널) — channels == 1이라 샘플 인덱스 = 프레임 인덱스이며
@@ -123,6 +151,7 @@ namespace OpenMascotAI.AudioBridge
 
         #region Unity Lifecycle
 
+        /// <summary>매 프레임 링버퍼에서 도착한 만큼을 160샘플 블록으로 읽어 OnAudioChunk를 블록마다 발화한다(메인 스레드).</summary>
         private void Update()
         {
             if (!isRecording || _clip == null) return;
@@ -145,6 +174,7 @@ namespace OpenMascotAI.AudioBridge
             }
         }
 
+        /// <summary>파괴 시 장치를 놓는다 — 열린 마이크를 남기면 다음 시작이 점유 오류를 본다.</summary>
         private void OnDestroy()
         {
             if (isRecording) StopRecord();
@@ -154,6 +184,8 @@ namespace OpenMascotAI.AudioBridge
 
         #region VAD Model Check (모델 존재 확인)
 
+        /// <summary>VAD 모델 존재 여부를 RuntimeState.IsExistedVad에 반영하고(시작 모드 제외) 마이크 드롭다운 옵션을 새로 만든다.
+        /// 부팅(GameManager)·설정창 열기·VAD 다운로드 완료(AudioModelDownloader)에 불린다.</summary>
         public void CheckVadModel()
         {
             if (!RuntimeState.IsStartMode)
@@ -195,6 +227,7 @@ namespace OpenMascotAI.AudioBridge
             if (missing) DebugLog.Verbose($"[Mic] 저장된 마이크 '{saved}' 없음 — 기본 장치 사용");
         }
 
+        /// <summary>StreamingAssets/Vad/{sileroModelFileName}이 있는지 확인하고, 경로를 RuntimeState.VadModelPath에 남긴다(없어도 경로는 기록).</summary>
         public bool IsExistedVadFind()
         {
             // ASV 제거(서버 ASR 전환)로 voxceleb.onnx 검사도 함께 삭제 — silero만 확인한다
@@ -214,6 +247,8 @@ namespace OpenMascotAI.AudioBridge
 
         #region Recording
 
+        /// <summary>SelectedMicDevice로 루프 녹음을 연다(동기 — Task는 호출 형태 통일용). 이미 녹음 중이면 no-op.
+        /// 장치를 못 열면 InvalidOperationException(번역된 메시지, 등록 카드가 그대로 띄운다). 블록 오프셋 배열은 여기서 1회 할당.</summary>
         public Task StartRecordAsync()
         {
             if (isRecording) return Task.CompletedTask;
@@ -230,6 +265,7 @@ namespace OpenMascotAI.AudioBridge
             return Task.CompletedTask;
         }
 
+        /// <summary>녹음을 끝내고 클립을 파괴한다. OnAudioChunk 콜백 안에서 불러도 안전(Update 루프가 isRecording을 보고 멈춘다).</summary>
         public void StopRecord()
         {
             if (!isRecording) return;

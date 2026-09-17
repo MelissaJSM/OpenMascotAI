@@ -1,4 +1,11 @@
-﻿using System;
+﻿// ──────────────────────────────────────────────────────────────────────────────
+// AudioBridge/UtteranceSampler.cs
+// 화자 등록/보정용 일회성 녹음기 — 발화 하나가 VAD로 끝나면 float[](16kHz)를 콜백으로 주고 스스로 멈춘다.
+// UiRuntimeBootstrap.Voice가 전용 자식 GO에 붙이고, 설정창 음성 탭(VoiceTabController)이 Begin/Cancel·LevelSampled를 쓴다.
+// EN: One-shot utterance recorder for speaker enrollment — same mic/VAD/pipeline parts as the main mic, hands one
+//     VAD-delimited utterance to a callback and tears itself down. Created by the boot wiring, driven by the Voice tab.
+// ──────────────────────────────────────────────────────────────────────────────
+using System;
 using System.Linq;
 using System.Threading.Tasks;
 using OpenMascotAI.Audio;
@@ -18,6 +25,7 @@ namespace OpenMascotAI.AudioBridge
     /// </summary>
     public sealed class UtteranceSampler : MonoBehaviour
     {
+        /// <summary>발화 하나의 길이 상한(초) — VoicePipelineSettings.MaxUtteranceSeconds로 전달. 등록 문장 하나면 충분한 길이.</summary>
         public const float MaxSeconds = 12f;
 
         /// <summary>녹음을 열어 둔 채 발화가 한 번도 감지되지 않으면 접는 시간 — 마이크를 무한정 쥐고 있지 않게 한다.</summary>
@@ -29,12 +37,12 @@ namespace OpenMascotAI.AudioBridge
         const string BusyMessage = "준비 중입니다 — 잠시 후 다시 시도";   // loc-key
         const string NoSpeechMessage = "30초 동안 발화가 감지되지 않았습니다 — 다시 시도";   // loc-key
 
-        MicrophoneRecord _mic;
-        VoicePipeline _pipeline;
-        VoicePipelineWorker _worker;
+        MicrophoneRecord _mic;        // Awake에서 자기 GO에 붙인 전용 마이크(메인 마이크와 별개 인스턴스)
+        VoicePipeline _pipeline;      // Begin마다 새로 만들고 Teardown이 버린다
+        VoicePipelineWorker _worker;  // 위 파이프라인의 워커 스레드
         SileroVadModelAdapter _vad;   // 샘플러 수명 동안 캐시 — ONNX 로드가 비싸 문장 5개마다 다시 읽지 않는다
-        readonly MainThreadDispatcher _dispatcher = new MainThreadDispatcher();
-        Action<float[]> _onUtterance;
+        readonly MainThreadDispatcher _dispatcher = new MainThreadDispatcher();   // 워커 스레드 이벤트를 메인으로
+        Action<float[]> _onUtterance; // Begin이 받은 완료 콜백(발화 1건 뒤 Teardown이 비운다)
         Action<string> _onError;      // 무발화 타임아웃이 뒤늦게 알릴 수 있게 보관한다
         float _startedAt;             // 녹음 시작 시각(realtimeSinceStartup) — 타임아웃 기준
 
@@ -42,9 +50,10 @@ namespace OpenMascotAI.AudioBridge
         // 바뀐 뒤의 나머지 초기화는 이미 폐기된 상태 위에서 도는 것이므로 즉시 접고 나간다.
         int _beginToken;
         bool _starting;      // Begin 재진입 금지(await 중에는 IsRecording이 아직 false라 이 플래그가 필요하다)
-        bool _destroyed;
+        bool _destroyed;     // OnDestroy 뒤 늦게 깨어난 Begin이 파괴된 컴포넌트를 만지지 않게
         bool _speaking;      // 메인 스레드 전용 — VAD 발화 상태를 디스패처로 옮겨 받는다
 
+        /// <summary>마이크가 실제로 열려 발화를 기다리는 중인가(로드 중에는 아직 false — _starting이 그 구간을 막는다).</summary>
         public bool IsRecording { get; private set; }
 
         /// <summary>
@@ -57,7 +66,9 @@ namespace OpenMascotAI.AudioBridge
         /// <summary>지금 VAD가 발화로 보고 있는지(메인 스레드 기준 최신값).</summary>
         public bool IsSpeaking => _speaking;
 
+        /// <summary>전용 MicrophoneRecord를 같은 GO에 붙인다(부트스트랩이 전용 자식 GO를 준다).</summary>
         void Awake() => _mic = gameObject.AddComponent<MicrophoneRecord>();
+        /// <summary>워커 이벤트를 메인 스레드로 비우고, 무발화 타임아웃(NoSpeechTimeoutSeconds)을 감시한다.</summary>
         void Update()
         {
             _dispatcher.Update();
@@ -73,6 +84,7 @@ namespace OpenMascotAI.AudioBridge
             }
         }
 
+        /// <summary>진행 중인 Begin을 폐기(토큰 증가)하고 마이크·파이프라인·캐시한 VAD 어댑터까지 모두 해제한다.</summary>
         void OnDestroy()
         {
             _destroyed = true;
@@ -94,6 +106,11 @@ namespace OpenMascotAI.AudioBridge
             _mic.minSilenceDurationMs = source.minSilenceDurationMs;
         }
 
+        /// <summary>
+        /// 녹음을 연다: VAD 확인 → 장치 점유 확인 → (첫 회) ONNX 로드(백그라운드) → 파이프라인 구성 → 마이크 시작.
+        /// 발화 1건이 끝나면 onUtterance(16kHz float[])를 부르고 스스로 멈춘다; 거부·실패·무발화 타임아웃은 onError(문구)로 알린다.
+        /// 메인 스레드 전용, 재진입 불가(진행 중이면 onError). await 사이에 Cancel/OnDestroy가 끼면 세대 토큰으로 나머지를 접는다.
+        /// </summary>
         /// <param name="micDevice">settings.voice.micDevice ("default"/빈 값/기본 라벨이면 시스템 기본 장치)</param>
         public async void Begin(string micDevice, Action<float[]> onUtterance, Action<string> onError)
         {
@@ -156,12 +173,14 @@ namespace OpenMascotAI.AudioBridge
             }
         }
 
+        /// <summary>녹음을 접는다(콜백 없음). 로드 중인 Begin도 토큰으로 폐기된다. 카드 닫기·취소 버튼이 부른다.</summary>
         public void Cancel()
         {
             _beginToken++;   // 진행 중인 Begin을 폐기 처리한다
             Teardown();
         }
 
+        /// <summary>저장된 마이크 이름을 실제 장치(또는 null=기본)로 푼다. 사라진 장치면 기본으로 떨어지고 로그만 남긴다.</summary>
         string ResolveDevice(string micDevice)
         {
             string device = MicDeviceModel.Resolve(micDevice, _mic.microphoneDefaultLabel, _mic.AvailableMicDevices, out bool missing);
@@ -171,6 +190,7 @@ namespace OpenMascotAI.AudioBridge
 
         // MicrophoneRecord.OnAudioChunk(메인 스레드). chunk는 프레임마다 재사용되는 버퍼라 보관하지 않는다 —
         // 여기서 RMS만 뽑아 쓰고 원본은 워커가 자체 풀로 복사해 간다.
+        /// <summary>마이크 블록 구독자 — 워커에 넘기고, 파형 UI가 듣고 있으면 (RMS, 발화 여부)를 LevelSampled로 알린다.</summary>
         void OnChunk(float[] chunk, int count)
         {
             float rms = LevelSampled != null ? WaveformStrip.Rms(chunk, count) : 0f;
@@ -181,6 +201,7 @@ namespace OpenMascotAI.AudioBridge
         }
 
         // 워커 스레드 → 메인 스레드. 세대 토큰이 바뀐 뒤 도착한 것은 이미 폐기된 흐름의 잔여물이라 버린다.
+        /// <summary>VoicePipeline.SpeechActivityChanged 구독자 — 발화 상태를 메인 스레드의 _speaking으로 옮긴다.</summary>
         void OnSpeechActivity(bool active)
         {
             int token = _beginToken;
@@ -188,6 +209,7 @@ namespace OpenMascotAI.AudioBridge
         }
 
         // 워커 스레드 → 메인 스레드. 콜백 전에 정리해 콜백 안에서 곧바로 Begin을 다시 불러도 안전하다.
+        /// <summary>VoicePipeline.UtteranceReady 구독자 — 메인 스레드에서 Teardown 뒤 onUtterance를 한 번만 부른다.</summary>
         void OnUtteranceReady(float[] audio)
         {
             int token = _beginToken;

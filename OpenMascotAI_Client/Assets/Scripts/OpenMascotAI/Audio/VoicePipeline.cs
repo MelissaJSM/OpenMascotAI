@@ -1,12 +1,23 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Audio/VoicePipeline.cs
+// 마이크 청크 → StreamingVad → 발화 단위 float[] 방출의 상태 머신(프리롤·길이 상한·억제/재개 쿨다운 포함).
+// VoicePipelineWorker 스레드가 Feed를 부르고, StreamingSampleMic/UtteranceSampler가 UtteranceReady를 받는다.
+// Suppress/Resume은 응답·TTS 재생 동안 자기 목소리를 듣지 않게 메인 스레드에서 토글한다. EditMode 테스트 대상.
+// EN: Utterance-segmentation state machine: feeds audio through StreamingVad, prepends pre-roll, caps length,
+//     and emits UtteranceReady. Feed runs on the worker thread; Suppress/Resume are cross-thread volatile toggles.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 
 namespace OpenMascotAI.Audio
 {
+    /// <summary>파이프라인 외부 상태 — 듣는 중(Listening) / 발화 모으는 중(Capturing) / 억제 중(Suppressed, 입력 무시).</summary>
     public enum PipelineState { Listening, Capturing, Suppressed }
 
+    /// <summary>VoicePipeline 생성 파라미터. 초 단위 값은 생성자에서 샘플 수로 환산돼 이후 변경은 반영되지 않는다.</summary>
     public sealed class VoicePipelineSettings
     {
+        /// <summary>샘플레이트(Hz) — 초 단위 설정을 샘플 수로 바꿀 때 쓴다.</summary>
         public int SampleRate = 16000;
 
         /// <summary>발화 시작 감지 지연(MinSpeechMs) 보상 + 패딩용 프리롤.</summary>
@@ -27,17 +38,18 @@ namespace OpenMascotAI.Audio
     public sealed class VoicePipeline
     {
         private readonly StreamingVad _vad;
-        private readonly RollingBuffer _preRoll;
-        private readonly List<float> _utterance = new List<float>();
-        private readonly int _maxUtteranceSamples;
-        private readonly int _cooldownSamplesTotal;
+        private readonly RollingBuffer _preRoll;                 // 발화 시작 직전 오디오(PreRollSeconds)
+        private readonly List<float> _utterance = new List<float>();   // 모으는 중인 발화(프리롤 + 이후 청크)
+        private readonly int _maxUtteranceSamples;               // MaxUtteranceSeconds → 샘플
+        private readonly int _cooldownSamplesTotal;              // ResumeCooldownSeconds → 샘플
 
-        private volatile bool _suppressed;
-        private volatile bool _resumeRequested;
+        private volatile bool _suppressed;        // Suppress/Resume이 어느 스레드에서든 토글
+        private volatile bool _resumeRequested;   // Resume이 세우고 Feed(워커)가 소비 — 쿨다운 예약
         private bool _suppressCleanupDone;   // 워커 스레드 전용
         private bool _capturing;             // 워커 스레드 전용
         private int _cooldownSamplesLeft;    // 워커 스레드 전용
 
+        /// <summary>외부에서 본 상태(억제가 우선). StreamingSampleMic이 전송 직전 "이미 억제됐는가"를 확인하는 데 쓴다.</summary>
         public PipelineState State =>
             _suppressed ? PipelineState.Suppressed :
             _capturing ? PipelineState.Capturing : PipelineState.Listening;
@@ -48,6 +60,7 @@ namespace OpenMascotAI.Audio
         /// <summary>발화 단위로 잘라낸 오디오. 워커 스레드에서 발생.</summary>
         public event Action<float[]> UtteranceReady;
 
+        /// <summary>초 단위 설정을 샘플 수로 환산하고 VAD 이벤트를 구독한다. vad는 이 파이프라인이 독점한다.</summary>
         public VoicePipeline(StreamingVad vad, VoicePipelineSettings settings)
         {
             _vad = vad ?? throw new ArgumentNullException(nameof(vad));
@@ -61,6 +74,10 @@ namespace OpenMascotAI.Audio
             _vad.SpeechEnded += OnSpeechEnded;
         }
 
+        /// <summary>
+        /// 청크 하나를 처리한다(워커 스레드 전용). 억제 중이면 첫 청크에서 상태를 비우고 이후는 무시; Resume 직후엔 쿨다운만큼 폐기;
+        /// 그 다음 VAD → (발화 중이면) 누적 → 상한 도달 시 강제 방출 → 프리롤 갱신. samples는 호출 뒤 재사용돼도 된다(내부 복사).
+        /// </summary>
         public void Feed(float[] samples, int count)
         {
             if (_suppressed)
@@ -136,6 +153,7 @@ namespace OpenMascotAI.Audio
             _resumeRequested = false;
         }
 
+        /// <summary>VAD 발화 시작(Feed 안 인라인) — 프리롤을 발화 버퍼 앞에 붙이고 Capturing으로 들어간다.</summary>
         private void OnSpeechStarted()
         {
             _capturing = true;
@@ -146,6 +164,7 @@ namespace OpenMascotAI.Audio
             SpeechActivityChanged?.Invoke(true);
         }
 
+        /// <summary>VAD 발화 종료(Feed 안 인라인) — 모은 발화를 방출한다. 상한 절단 뒤 늦게 온 종료는 무시.</summary>
         private void OnSpeechEnded()
         {
             if (!_capturing) return;
@@ -153,6 +172,7 @@ namespace OpenMascotAI.Audio
             SpeechActivityChanged?.Invoke(false);
         }
 
+        /// <summary>발화 버퍼를 복사해 UtteranceReady로 넘기고 버퍼를 비운다(구독자가 배열을 소유).</summary>
         private void FinalizeUtterance()
         {
             _capturing = false;
