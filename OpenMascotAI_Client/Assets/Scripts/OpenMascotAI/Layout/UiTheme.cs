@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Layout/UiTheme.cs
+// 크롬 UI 디자인 토큰(색·폰트 크기·모서리·애니메이션 시간·도킹 간격)의 단일 출처.
+// Editor 베이커(CharacterUiBaker 등)가 씬/프리팹에 굽고, 런타임(StatusLightPalette·EmotionCardPalette·DebugTabModel 등)이 직접 읽는다.
+// EN: Single source of design tokens for the chrome UI — colours, font scale, radii, animation timings and
+//     dock spacing. Baked into scenes/prefabs by the editor bakers and read directly by runtime widgets.
+// ──────────────────────────────────────────────────────────────────────────────
 using UnityEngine;
 
 namespace OpenMascotAI.Layout
@@ -12,6 +19,7 @@ namespace OpenMascotAI.Layout
         public static readonly Color Surface        = new(0.149f, 0.161f, 0.224f, 1f);    // #262939
         public static readonly Color SurfaceBorder  = new(0.227f, 0.243f, 0.322f, 1f);    // #3A3E52
         public static readonly Color Accent         = new(0.486f, 0.361f, 1f, 1f);        // #7C5CFF
+        /// <summary>액센트 버튼 눌림 색(Accent보다 어둡게).</summary>
         public static readonly Color AccentPressed  = new(0.404f, 0.290f, 0.878f, 1f);
         public static readonly Color TextPrimary    = new(0.910f, 0.918f, 0.949f, 1f);    // #E8EAF2
         public static readonly Color TextSecondary  = new(0.545f, 0.565f, 0.659f, 1f);    // #8B90A8
@@ -46,21 +54,30 @@ namespace OpenMascotAI.Layout
         public const float FontCaption = 13f; // 보조 메타 — 채팅 이름·시각, 가이드 이미지 캡션
 
         // 형태
+        /// <summary>창 모서리 반경(px).</summary>
         public const float WindowCornerRadius  = 12f;
+        /// <summary>버튼·입력칸 등 컨트롤 모서리 반경(px).</summary>
         public const float ControlCornerRadius = 6f;
+        /// <summary>창 타이틀바 높이(px).</summary>
         public const float TitleBarHeight      = 40f;
+        /// <summary>창 그림자 번짐 크기(px).</summary>
         public const float ShadowSize          = 24f;
 
         // 애니메이션
+        /// <summary>창 등장 애니메이션 길이(초) — WindowAnimator.</summary>
         public const float WindowShowDuration = 0.15f;
+        /// <summary>창 퇴장 애니메이션 길이(초).</summary>
         public const float WindowHideDuration = 0.12f;
+        /// <summary>등장 시작·퇴장 끝 배율 — 살짝 작은 상태에서 커지며 나타난다.</summary>
         public const float WindowPopScale     = 0.96f;
 
         /// <summary>잠금 화면 페이드 — 인트로 전환과 같은 느긋한 0.3s (일반 창 0.15s와 구분).</summary>
         public const float LockFadeDuration = 0.3f;
 
         // 상태등 도킹
+        /// <summary>상태등 도킹 — 작업 영역 모서리 여백(px).</summary>
         public const float DockMargin  = 12f;
+        /// <summary>상태등 사이 간격(px).</summary>
         public const float DockSpacing = 6f;
     }
 }

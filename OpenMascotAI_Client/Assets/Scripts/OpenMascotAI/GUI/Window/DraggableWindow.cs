@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/Window/DraggableWindow.cs
+// 설정/로그/매핑 창의 드래그 이동·화면 안 클램프·위치/크기 저장 복원. 씬에 베이크된 컴포넌트(CharacterUiBaker)로,
+// UiRuntimeBootstrap.Windows가 TopBoundary(Dimmers)를 지정하고 PrefsKeyPrefix 주입 뒤 RestoreSavedPosition을 다시 부른다.
+// 크기 변경은 WindowResizeGrip이 맡고 저장(SaveSize)·재클램프(ClampNowToScreen)만 여기로 위임한다.
+// 순수 계산은 Layout/WindowStackMath·WindowResizeMath.
+// EN: Draggable window behaviour for the settings/log/mapping panels — title-strip drag, on-screen clamp,
+//     position/size persistence in SettingsService, and z-order raise below the popup boundary.
+// ──────────────────────────────────────────────────────────────────────────────
 using OpenMascotAI.Layout;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -15,8 +24,11 @@ namespace OpenMascotAI.GUI.Window
     public class DraggableWindow : MonoBehaviour,
         IPointerDownHandler, IBeginDragHandler, IDragHandler, IEndDragHandler
     {
+        /// <summary>SettingsService.Current.Window(...)의 키 — 비어 있으면 저장·복원 모두 no-op.</summary>
         public string PrefsKeyPrefix; // 예: "Win_Setting", "Win_Log"
+        /// <summary>창 상단에서 이 높이(px) 안을 잡았을 때만 드래그로 인정한다.</summary>
         public float TitleStripHeight = 48f;
+        /// <summary>저장 크기 복원 시 클램프 하한(px).</summary>
         public Vector2 MinSize = new(720f, 450f); // 크기 복원 클램프 하한 (WindowResizeGrip과 별개 보관)
 
         /// <summary>창 올리기 상한 경계(이 Transform 바로 아래까지만) — 4차 F3에서 팝업
@@ -27,14 +39,16 @@ namespace OpenMascotAI.GUI.Window
         public static Transform TopBoundary;
 
         RectTransform _rt;
-        bool _draggingWindow;
-        Vector2 _grabOffset;
+        bool _draggingWindow;   // 스트립 드래그 진행 중 — OnBeginDrag에서만 세우고 EndDrag/OnDisable에서 내린다
+        Vector2 _grabOffset;    // 창 position − 누른 지점(스크린 px): 드래그 중 창이 손에서 미끄러지지 않게
 
+        /// <summary>RectTransform 캐시.</summary>
         void Awake()
         {
             _rt = (RectTransform)transform;
         }
 
+        /// <summary>창이 켜질 때 저장 위치/크기 복원 후 팝업 경계 아래 맨 위로 올린다.</summary>
         void OnEnable()
         {
             // GameManager는 [DefaultExecutionOrder(-1000)]이지만, 같은 씬 로드 안에서
@@ -78,6 +92,7 @@ namespace OpenMascotAI.GUI.Window
             SetPosition(ClampToScreen(_rt.position));
         }
 
+        /// <summary>창 어디든 누르면 z-order를 올린다(드래그 판정은 하지 않는다).</summary>
         public void OnPointerDown(PointerEventData e)
         {
             // 창 위 어디든 누르면 올리기 (드래그 판정은 OnBeginDrag에서 —
@@ -108,6 +123,7 @@ namespace OpenMascotAI.GUI.Window
             }
         }
 
+        /// <summary>왼쪽 버튼으로, 패널 루트가 핸들러 소유자이고, 누른 지점이 상단 스트립 안일 때만 창 드래그를 시작한다.</summary>
         public void OnBeginDrag(PointerEventData e)
         {
             _draggingWindow = false;
@@ -125,12 +141,14 @@ namespace OpenMascotAI.GUI.Window
                 _grabOffset = (Vector2)_rt.position - e.pressPosition;
         }
 
+        /// <summary>드래그 중 — 포인터 + 잡은 오프셋 위치로 옮기되 화면 안으로 클램프.</summary>
         public void OnDrag(PointerEventData e)
         {
             if (!_draggingWindow) return;
             SetPosition(ClampToScreen(e.position + _grabOffset));
         }
 
+        /// <summary>드래그 종료 — 위치 저장.</summary>
         public void OnEndDrag(PointerEventData e)
         {
             if (!_draggingWindow) return;
@@ -138,6 +156,7 @@ namespace OpenMascotAI.GUI.Window
             SavePosition();
         }
 
+        /// <summary>드래그 도중 창이 닫히는 경우의 정리(위치 저장·플래그 해제).</summary>
         void OnDisable()
         {
             // 드래그 도중 창이 닫히면 EndDrag가 안 온다 — 위치 유실+플래그 잔류 방지
@@ -146,6 +165,7 @@ namespace OpenMascotAI.GUI.Window
             SavePosition();
         }
 
+        /// <summary>현재 position(스크린 px)을 설정의 Window(prefix) 항목에 쓰고 저장한다(prefix 없으면 no-op).</summary>
         void SavePosition()
         {
             if (string.IsNullOrEmpty(PrefsKeyPrefix)) return;
@@ -196,6 +216,7 @@ namespace OpenMascotAI.GUI.Window
             SetPosition(ClampToScreen(_rt.position));
         }
 
+        /// <summary>z는 유지한 채 x/y만 대입(오버레이 캔버스 — position 단위 = 스크린 픽셀).</summary>
         void SetPosition(Vector2 pos)
         {
             _rt.position = new Vector3(pos.x, pos.y, _rt.position.z);

@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Layout/ContextMenuModel.cs
+// 컨텍스트 메뉴(캐릭터 우클릭·채팅 로그)의 중립 항목 모델과 트레이 항목 변환·카드 폭 계산 — 순수.
+// UiRuntimeBootstrap.Tray가 FromTray로 항목을 만들고, GUI/Widgets/ContextMenu가 그린다.
+// EN: Renderer-neutral context-menu item model, conversion from tray items and card-width math.
+//     Built by UiRuntimeBootstrap.Tray, drawn by the ContextMenu widget.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 
@@ -10,10 +17,14 @@ namespace OpenMascotAI.Layout
     /// </summary>
     public readonly struct ContextMenuItem
     {
+        /// <summary>표시 문구. null이면 구분선.</summary>
         public readonly string Label;
+        /// <summary>클릭 시 실행. null이면 비활성(회색).</summary>
         public readonly Action Run;
+        /// <summary>토글 체크 상태. null이면 체크 열 없음.</summary>
         public readonly bool? Checked;
 
+        /// <summary>항목 하나를 만든다 — isChecked 생략 시 체크 열 없음.</summary>
         public ContextMenuItem(string label, Action run, bool? isChecked = null)
         {
             Label = label;
@@ -21,8 +32,10 @@ namespace OpenMascotAI.Layout
             Checked = isChecked;
         }
 
+        /// <summary>구분선인가(Label == null).</summary>
         public bool IsSeparator => Label == null;
 
+        /// <summary>구분선 항목.</summary>
         public static ContextMenuItem Separator => new ContextMenuItem(null, null);
     }
 
@@ -35,6 +48,7 @@ namespace OpenMascotAI.Layout
         public const float Pad = 6f;
         /// <summary>체크 열이 있는 메뉴의 라벨 왼쪽 들여쓰기. 체크 없는 메뉴는 LabelIndentPlain.</summary>
         public const float LabelIndentWithCheck = 26f;
+        /// <summary>체크 열이 없는 메뉴의 라벨 왼쪽 들여쓰기 — 라벨 오른쪽 여백으로도 같은 값을 쓴다.</summary>
         public const float LabelIndentPlain = 10f;
         /// <summary>실측 폭에 더하는 여유 — TMP 실측 오차·말줄임 방지.</summary>
         public const float LabelSlack = 8f;

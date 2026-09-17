@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Characters/Vrm/VrmCharacterLoader.cs
+// .vrm 캐릭터 로드 파이프라인 — UniVRM 로드 → 계층 조립(Root/TiltPivot)·정면 판정·키 측정·콜라이더·조명·VrmDriver 배선 → 모션 세트 프레임 분산 로드.
+// CharacterLoader.LoadAsync가 매니페스트 Kind==Vrm이면 여기로 위임하고, 완료 콜백은 CharacterHost.Adopt로 이어진다.
+// RebuildMotionSet은 체크리스트 변경 시 CharacterLoader가 다시 부른다. 코루틴은 메인 스레드.
+// EN: Loads a .vrm into a LoadedCharacter: UniVRM import, root/tilt hierarchy, facing fix, height measure, colliders, light,
+//     VrmDriver wiring, then frame-sliced motion-set load. Delegated to from CharacterLoader.LoadAsync; result goes to CharacterHost.Adopt.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections;
 using System.IO;
@@ -17,6 +25,8 @@ namespace OpenMascotAI.Characters.Vrm
     /// </summary>
     public static class VrmCharacterLoader
     {
+        /// <summary>로드 코루틴. 실패는 done(null, 메시지), 성공은 모션 세트까지 실은 뒤 done(c, ""). 예외로 빠져나가지 않는다 —
+        /// 호출자 코루틴(CharacterHost.SwitchRoutine)이 죽으면 IsLoading이 영구 잠긴다.</summary>
         /// <param name="immediate">true = ImmediateCaller(동기, 에디터 테스트). false = RuntimeOnlyAwaitCaller(프레임 분산; 비플레이 에디터에서도 자동으로 동기 — RuntimeOnlyAwaitCaller는 플레이 밖에서 NotSupportedException).</param>
         public static IEnumerator LoadAsync(CharacterEntry entry, LoaderContext ctx, Action<LoadedCharacter, string> done, bool immediate = false)
         {
@@ -84,6 +94,7 @@ namespace OpenMascotAI.Characters.Vrm
             done(c, "");
         }
 
+        /// <summary>로드된 인스턴스를 씬 계층에 넣고 정면·키·콜라이더·조명·드라이버를 배선한다(동기). 예외는 LoadAsync가 잡아 정리한다.</summary>
         static void Assemble(LoadedCharacter c, Vrm10Instance vrm, LoaderContext ctx)
         {
             // 컨트롤 릭은 Vrm10Runtime 생성 시점의 본 월드 회전을 기준 프레임으로 굳힌다(Vrm10ControlBone: initLocal·inv(G)·q·G).
@@ -182,6 +193,7 @@ namespace OpenMascotAI.Characters.Vrm
             while (inner.MoveNext()) yield return inner.Current;
         }
 
+        /// <summary>런타임 표정 키 목록에 key가 있는가(진단용).</summary>
         static bool HasKey(Vrm10Instance vrm, string key)
         {
             foreach (var k in vrm.Runtime.Expression.ExpressionKeys) if (k.Name == key) return true;

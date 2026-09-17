@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Layout/CaptureMonitorModel.cs
+// 리얼톡 캡처 디스플레이 선택의 순수 로직 — 모니터 정렬·드롭다운 라벨·저장값 변환·캡처 영역 결정.
+// SettingsBindingInstaller(드롭다운)·DesktopObserver/ForegroundProbe(캡처 영역)·MonitorInterop(열거 결과)이 쓴다.
+// EN: Pure model for the RealTalk capture-monitor picker — sorting, dropdown labels, setting round-trip and
+//     the final capture region (saved monitor → character's monitor → primary). Used by the settings dropdown
+//     and the desktop observer; EditMode-tested.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 
@@ -18,30 +26,43 @@ namespace OpenMascotAI.Layout
         /// <summary>가상 데스크톱 좌표 영역.</summary>
         public readonly struct Region : IEquatable<Region>
         {
+            /// <summary>가상 데스크톱 픽셀 — Left/Top이 원점(좌상단), Width/Height가 크기.</summary>
             public readonly int Left, Top, Width, Height;
 
+            /// <summary>원점과 크기로 만든다.</summary>
             public Region(int left, int top, int width, int height)
             {
                 Left = left; Top = top; Width = width; Height = height;
             }
 
+            /// <summary>Win32 RECT(left, top, right, bottom)에서 만든다 — MonitorInterop의 rcMonitor 변환용.</summary>
             public static Region FromLtrb(int left, int top, int right, int bottom)
                 => new Region(left, top, right - left, bottom - top);
 
+            /// <summary>폭·높이가 0 이하면 빈 영역(캡처 불가) — Choose가 이런 모니터를 건너뛴다.</summary>
             public bool IsEmpty => Width <= 0 || Height <= 0;
 
+            /// <summary>네 값이 전부 같을 때 동등.</summary>
             public bool Equals(Region o) => Left == o.Left && Top == o.Top && Width == o.Width && Height == o.Height;
+            /// <summary>박싱 경로의 동등 비교.</summary>
             public override bool Equals(object obj) => obj is Region o && Equals(o);
+            /// <summary>네 값을 섞은 해시.</summary>
             public override int GetHashCode() => ((Left * 397 ^ Top) * 397 ^ Width) * 397 ^ Height;
+            /// <summary>"(L,T W×H)" 디버그 표기.</summary>
             public override string ToString() => $"({Left},{Top} {Width}×{Height})";
         }
 
+        /// <summary>열거된 모니터 1대 — Win32 장치 이름·가상 데스크톱 영역·주 모니터 여부.</summary>
         public readonly struct Monitor
         {
+            /// <summary>장치 이름(예 "\\.\DISPLAY1" 또는 친숙한 이름) — 비어 있으면 라벨에 "모니터"로 대체.</summary>
             public readonly string Name;
+            /// <summary>모니터 전체 영역(rcMonitor).</summary>
             public readonly Region Bounds;
+            /// <summary>주 모니터인가 — 정렬에서 맨 앞, Choose의 최종 폴백.</summary>
             public readonly bool Primary;
 
+            /// <summary>값 묶음 생성.</summary>
             public Monitor(string name, Region bounds, bool primary)
             {
                 Name = name; Bounds = bounds; Primary = primary;

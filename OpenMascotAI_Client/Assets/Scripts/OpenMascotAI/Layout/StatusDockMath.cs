@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Layout/StatusDockMath.cs
+// 상태등(VAD/WS 등) 도킹 좌표 계산 — 작업 영역 아래 모서리 가로 나열(실사용)과 세로 스택(구 경로). 순수 함수.
+// GUI/Widgets/StatusDock이 WorkAreaProvider의 작업 영역을 넘겨 SolveHorizontal을 부른다.
+// EN: Pure dock math for the status lights — a horizontal row along the bottom of the work area (current)
+//     and the legacy vertical stack. Called by the StatusDock widget.
+// ──────────────────────────────────────────────────────────────────────────────
 using UnityEngine;
 
 namespace OpenMascotAI.Layout
@@ -8,6 +15,7 @@ namespace OpenMascotAI.Layout
         // 4차 공사(R9)부터 StatusDock의 실사용 경로는 SolveHorizontal — 상태등을
         // 작업표시줄 위 가로 나열로 변경. 세로 스택 Solve는 소비자가 없어졌지만
         // 순수 함수라 무해하므로 삭제하지 않고 유지(계획서 F2 지침).
+        /// <summary>세로 스택(구 경로) — 좌/우 하단 모서리에서 위로 쌓는다. 현재 소비자 없음.</summary>
         public static Rect[] Solve(int count, Vector2 cellSize, Vector2 screen,
             bool left, float margin, float spacing)
         {

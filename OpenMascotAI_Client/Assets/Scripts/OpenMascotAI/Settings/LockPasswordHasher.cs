@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Settings/LockPasswordHasher.cs
+// 잠금 비밀번호의 솔트·SHA256 해시·고정시간 비교·검증 — 엔진 비의존 순수 함수.
+// GUI/Lock/LockController가 비밀번호 설정·검증에 쓰고, 값은 LockSettings.pwHash/pwSalt(Base64)에 저장된다.
+// EN: Pure salt/SHA256 hashing, constant-time comparison and verification for the lock password.
+//     Used by LockController; stored as Base64 in LockSettings.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Security.Cryptography;
 using System.Text;
@@ -12,6 +19,7 @@ namespace OpenMascotAI.Settings
     public static class LockPasswordHasher
     {
         // 초기 비밀번호
+        /// <summary>초기(미설정 시) 비밀번호 — LockController가 해시가 없을 때 이 값으로 등록한다.</summary>
         public const string DefaultPassword = "3545";
 
         /// <summary>

@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/Guide/GuideViewer.cs
+// 내장 요약 가이드의 표시부 — 모달 뷰어(Show/Hide: 딤 + 카드 + 스크롤 본문, 가이드 팝업 '설명서' 버튼이 부름)와 설정창
+// 가이드 탭 인라인 카드(BuildInline: GuideDocument가 원격·캐시 모두 실패했을 때의 3단 폴백). 본문 문자열 테이블은
+// 짝 파일 GuideViewer.Sections.cs. 배선은 UiRuntimeBootstrap.Tabs.
+// EN: Presentation half of the built-in guide summary — a modal scroll viewer (Show/Hide) and the inline card used
+//     as GuideDocument's last-resort fallback. Section text lives in GuideViewer.Sections.cs.
+// ──────────────────────────────────────────────────────────────────────────────
 using OpenMascotAI.Layout;
 using TMPro;
 using UnityEngine;
@@ -22,11 +30,11 @@ namespace OpenMascotAI.GUI.Guide
     public static partial class GuideViewer
     {
         // 2026-09-04 실측(본문이 작아 눈이 아프다) — 본문 18(FontBody)로 올리며 카드도 560×480 → 660×560.
-        const float CardWidth = 660f;
-        const float CardHeight = 560f;
+        const float CardWidth = 660f;   // 모달 카드 폭(px)
+        const float CardHeight = 560f;  // 모달 카드 높이(px)
         const float FooterHeight = 48f; // '웹 문서 열기' 버튼 밴드 (버튼 없으면 12px 패딩)
 
-        static GameObject s_layer;
+        static GameObject s_layer;   // 떠 있는 뷰어 레이어(TotalCanvas 말단) — null이면 닫힘. GuideViewerLifecycle이 외부 Destroy에도 비운다
 
         /// <summary>뷰어 표시 중 여부 — 호출측 재진입 가드용.</summary>
         public static bool IsOpen => s_layer != null;
@@ -322,6 +330,7 @@ namespace OpenMascotAI.GUI.Guide
             x.raycastTarget = false;
         }
 
+        /// <summary>RectTransform만 가진 빈 GameObject를 parent 아래에 만든다.</summary>
         static RectTransform NewRect(string name, RectTransform parent)
         {
             var go = new GameObject(name, typeof(RectTransform));
@@ -330,6 +339,7 @@ namespace OpenMascotAI.GUI.Guide
             return rt;
         }
 
+        /// <summary>부모 전체에 늘려 붙이되 expand(px)만큼 사방으로 더 키운다(그림자용).</summary>
         static void Stretch(RectTransform rt, float expand)
         {
             rt.anchorMin = Vector2.zero;
@@ -342,6 +352,7 @@ namespace OpenMascotAI.GUI.Guide
         /// 스테일 true로 남지 않게 (ContextMenuCloser와 동일 규약).</summary>
         sealed class GuideViewerLifecycle : MonoBehaviour
         {
+            /// <summary>자기 레이어가 파괴되면 정적 참조를 비운다(Hide 경로·외부 Destroy 공용).</summary>
             void OnDestroy()
             {
                 if (s_layer == gameObject) s_layer = null;

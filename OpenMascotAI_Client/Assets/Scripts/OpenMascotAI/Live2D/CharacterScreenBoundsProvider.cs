@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Live2D/CharacterScreenBoundsProvider.cs
+// 캐릭터(2D/3D) 렌더러 바운즈를 스크린 Rect로 투영해 캐시하는 공급자 — 위성 UI(말풍선·입력창·감정 카드) 배치의 입력.
+// UiRuntimeBootstrap.Core가 캐릭터 교체마다 Bind(root, cam)하고, SatelliteLayoutEngine.LateUpdate가 NeedsRecalculate/Recalculate로 구동한다.
+// 3D는 StablePose로 바인드 직후 포즈를 루트 로컬 박스로 고정하고, 원시 Rect는 Layout.BoundsStabilizer로 미세 진동을 흡수한다.
+// EN: Projects the character's renderer bounds to a cached screen Rect for satellite-UI layout. Rebound per character by UiRuntimeBootstrap,
+//     driven by SatelliteLayoutEngine; 3D uses a captured stable pose box, and BoundsStabilizer damps idle-motion jitter.
+// ──────────────────────────────────────────────────────────────────────────────
 using OpenMascotAI.Layout;
 using UnityEngine;
 
@@ -14,7 +22,7 @@ namespace OpenMascotAI.Live2D
     {
         GameObject _model;
         Camera _cam;
-        Renderer[] _renderers;
+        Renderer[] _renderers;   // Bind 시점의 루트 밑 렌더러 전부(비활성 포함) — 매 Recalculate에서 enabled만 합친다
         // 4차 공사(R8): idle 모션의 미세 진동으로 위성 UI(말풍선/입력창/이모티콘)가
         // 출렁이는 문제 — 원시 Rect를 그대로 쓰지 않고 안정화 계층을 거친다.
         readonly BoundsStabilizer _stabilizer = new BoundsStabilizer();
@@ -24,7 +32,7 @@ namespace OpenMascotAI.Live2D
         /// 루트 로컬 고정 박스로 쓴다(루트 이동·배율·요 회전만 따라감). 머리 회전·스프링본·호흡이 위성 UI를 흔들지 않게(2026-08-18 스모크).
         /// </summary>
         public bool StablePose;
-        bool _stableCaptured; int _bindFrame; readonly Vector3[] _stableLocal = new Vector3[8];
+        bool _stableCaptured; int _bindFrame; readonly Vector3[] _stableLocal = new Vector3[8];   // 고정 박스 8코너(루트 로컬)·캡처 여부·바인드 프레임
         const int StableCaptureDelayFrames = 6;   // 로드 프레임의 T포즈·스프링본 초기 출렁임을 피해 A포즈가 잡힌 뒤 캡처(스프링본 리셋 뒤 한두 프레임 여유 포함, 2026-08-18)
 
         /// <summary>틸트/배율 변경 등으로 고정 박스를 다시 잡아야 할 때.</summary>
@@ -33,13 +41,16 @@ namespace OpenMascotAI.Live2D
         // 변경 감지 스냅샷 — 마지막 Recalculate 시점의 모델 transform·화면 크기. NeedsRecalculate()가 비교한다.
         bool _snapshotValid; Vector3 _snapPos, _snapScale; Quaternion _snapRot; int _snapW, _snapH;
 
+        /// <summary>마지막 Recalculate가 유효한 바운즈를 냈는가. false면 ScreenRect/WorldBounds는 옛 값.</summary>
         public bool HasBounds { get; private set; }
         /// <summary>스크린 픽셀 Rect (원점 좌하단).</summary>
         public Rect ScreenRect { get; private set; }
         /// <summary>월드 바운드 (발밑 계산 등에 사용).</summary>
         public Bounds WorldBounds { get; private set; }
+        /// <summary>투영에 쓰는 카메라(소비자가 같은 카메라로 역변환할 때).</summary>
         public Camera Cam => _cam;
 
+        /// <summary>캐릭터 교체 시 재바인드: 렌더러 목록을 다시 모으고 고정 박스·스냅샷·안정화 상태를 초기화한다. model=null이면 바운즈 없음.</summary>
         public void Bind(GameObject model, Camera cam)
         {
             _model = model;
@@ -68,6 +79,7 @@ namespace OpenMascotAI.Live2D
                 || Screen.width != _snapW || Screen.height != _snapH;
         }
 
+        /// <summary>NeedsRecalculate 비교용으로 지금의 모델 transform·화면 크기를 기록한다.</summary>
         void Snapshot()
         {
             _snapW = Screen.width; _snapH = Screen.height;
@@ -77,7 +89,8 @@ namespace OpenMascotAI.Live2D
             _snapshotValid = true;
         }
 
-        /// <summary>드래그/스케일 직후 같은 프레임에 최신값이 필요할 때 직접 호출.</summary>
+        /// <summary>드래그/스케일 직후 같은 프레임에 최신값이 필요할 때 직접 호출.
+        /// 순서: 스냅샷 → 켜진 렌더러 합집합 → (StablePose면 고정 박스 캡처/적용) → 8코너 스크린 투영 → 안정화 → ScreenRect.</summary>
         public void Recalculate()
         {
             HasBounds = false;
@@ -96,6 +109,8 @@ namespace OpenMascotAI.Live2D
 
             if (StablePose)
             {
+                // 캡처: 바인드 뒤 몇 프레임 지난 첫 계산에서 현재 월드 바운즈 8코너를 루트 로컬로 저장.
+                // 적용: 이후엔 저장된 로컬 코너를 현재 루트 transform으로 되돌려 월드 박스를 만든다 — 포즈 변화는 무시, 이동·배율·요만 따라간다.
                 if (!_stableCaptured && Time.frameCount >= _bindFrame + StableCaptureDelayFrames)
                 {
                     var min0 = bounds.min; var max0 = bounds.max; var mt = _model.transform;

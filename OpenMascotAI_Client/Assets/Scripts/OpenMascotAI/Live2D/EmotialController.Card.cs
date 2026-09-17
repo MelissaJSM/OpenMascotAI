@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Live2D/EmotialController.Card.cs — EmotialController의 감정 카드 조각.
+// 원하는 슬롯(_balloonSlotWanted)과 실제 표시를 매 프레임 SyncEmotionCard로 맞추고(판정은 Layout.EmotionCardGate), 카드 뷰(ThinkBalloonView)를 지연 해석한다.
+// PanelManager.ResponseTextEnd가 ClearEmotionCard를, CharacterHost.EmotionImageChanged가 OnEmotionImageChanged를 부른다.
+// EN: Emotion-card partial of EmotialController: reconciles the wanted slot with what is shown each frame (EmotionCardGate decides),
+//     lazily resolves ThinkBalloonView, and swaps the slot sprite when the user changes it in settings.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using OpenMascotAI.Characters;

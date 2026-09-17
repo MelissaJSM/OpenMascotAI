@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/Vrma/VrmaBuilder.cs
+// 절차적 VRMA 클립 저작기 — 키프레임(VrmaPose)을 VrmaCurve 스플라인으로 잇고 본별 지연·노이즈를 얹어
+// 임의 시각의 포즈를 샘플한다. DefaultMotionCatalog의 Build* 함수가 만들고, VrmaExporter.Write가 프레임마다
+// SampleAt으로 베이크하며, MaxAngularSpeedDegPerSec는 스프링본 안전 게이트(GenerateAll 경고·테스트)에 쓰인다.
+// EN: Procedural VRMA clip author — joins VrmaPose keyframes with VrmaCurve splines, adds per-bone lag and
+//     noise, and samples a pose at any time. Built by DefaultMotionCatalog, baked by VrmaExporter.Write;
+//     MaxAngularSpeedDegPerSec is the spring-bone safety gate. Pure C#, no Unity assets.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -20,7 +29,9 @@ namespace OpenMascotAI.Vrma
         /// <summary>이 값을 넘는 각속도는 스프링본을 튀게 한다(스펙 §9). 카탈로그 전 클립이 테스트로 검사받는다.</summary>
         public const float SpringBoneSafeDegPerSec = 420f;
 
+        /// <summary>클립 이름(카탈로그 파일명과 같다). 예외 메시지에만 쓴다.</summary>
         public string Name { get; }
+        /// <summary>베이크 프레임률. 익스포터의 프레임 시각과 각속도 검사의 스텝(1/Fps)이 여기서 나온다.</summary>
         public int Fps { get; }
         /// <summary>저작 길이(마지막 키 시각). 지연 여분은 포함하지 않는다.</summary>
         public float AuthoredLength { get; }
@@ -35,19 +46,20 @@ namespace OpenMascotAI.Vrma
         /// </summary>
         public int FrameCount => Mathf.CeilToInt(Length * Fps - 1e-4f) + 1;
 
-        readonly List<float> _times = new List<float>();
-        readonly List<VrmaPose> _poses = new List<VrmaPose>();
-        readonly Dictionary<HumanBodyBones, float> _lag = new Dictionary<HumanBodyBones, float>();
-        float _maxLag;
-        float _noiseAmp;
-        float _noiseFreq;
-        int _noiseSeed;
+        readonly List<float> _times = new List<float>();        // 키 시각(오름차순), _poses와 같은 인덱스
+        readonly List<VrmaPose> _poses = new List<VrmaPose>();  // 키 포즈 사본(Key에서 Clone)
+        readonly Dictionary<HumanBodyBones, float> _lag = new Dictionary<HumanBodyBones, float>();  // 본별 지연(초)
+        float _maxLag;      // _lag 최대값 — Length에 더해지는 여분 구간
+        float _noiseAmp;    // 노이즈 진폭(도), 0이면 노이즈 없음
+        float _noiseFreq;   // 노이즈 격자 주파수(VrmaCurve.Noise의 freq)
+        int _noiseSeed;     // 노이즈 시드 — 본마다 +3씩 어긋나게 쓴다
 
         // --- 샘플링 캐시(키가 바뀌면 무효화) ---
         List<HumanBodyBones> _bones;                        // 어느 키에든 등장한 본, 최초 등장 순서
         Dictionary<HumanBodyBones, float[][]> _channels;    // 본 → [축 0..2][키 인덱스]
         float[] _hipsX, _hipsZ;
 
+        /// <summary>이름·저작 길이(초)·프레임률로 빈 저작기를 만든다. 키는 <see cref="Key"/>로 채운다.</summary>
         /// <exception cref="ArgumentOutOfRangeException">
         /// fps가 0 이하이거나 length가 음수이면 던진다. fps &lt;= 0이면 FrameCount가 1이 되어
         /// MaxAngularSpeedDegPerSec의 루프가 한 번도 돌지 않고 0f를 반환한다 — 안전 게이트가
@@ -147,12 +159,14 @@ namespace OpenMascotAI.Vrma
             EnsureCache();
 
             var result = new VrmaPose();
+            // 노이즈 엔벨로프: 반주기 사인(0→1→0). 클립 양 끝에서 정확히 0이라 안식 자세 계약이 지켜진다.
             float env = Length > 1e-6f ? Mathf.Sin(Mathf.PI * Mathf.Clamp01(t / Length)) : 0f;
             float amp = _noiseAmp * env;
 
             for (int i = 0; i < _bones.Count; i++)
             {
                 var bone = _bones[i];
+                // 지연된 본은 과거 시각(t − lag)의 키 값을 읽는다 — 이것이 팔로우스루의 전부다.
                 float bt = t - (_lag.TryGetValue(bone, out var l) ? l : 0f);
                 var ch = _channels[bone];
                 float x = VrmaCurve.Sample(_times, ch[0], bt);
@@ -168,6 +182,7 @@ namespace OpenMascotAI.Vrma
                 result.Set(bone, x, y, z);   // 위치 인자 3축 = 완전 교체(병합 아님)
             }
 
+            // 힙 오프셋은 지연·노이즈 없이 t에서 그대로 — 발 고정 계약상 y는 항상 0.
             result.HipsOffset = new Vector3(
                 VrmaCurve.Sample(_times, _hipsX, t),
                 0f,
@@ -206,6 +221,7 @@ namespace OpenMascotAI.Vrma
             return worst;
         }
 
+        /// <summary>샘플링 캐시를 버린다(_bones가 null이면 다음 SampleAt이 다시 만든다). Key마다 호출.</summary>
         void InvalidateCache() => _bones = null;
 
         /// <summary>

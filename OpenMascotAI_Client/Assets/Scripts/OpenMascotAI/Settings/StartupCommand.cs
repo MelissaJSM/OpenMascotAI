@@ -1,3 +1,8 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Settings/StartupCommand.cs
+// 윈도우 시작 시 자동 실행(HKCU Run) 값의 이름 상수와 커맨드 문자열 포맷 — 순수. 레지스트리 접근은 Windows/Process/StartupRegistrar.
+// EN: Pure constants/formatting for the HKCU Run auto-start value; the registry itself is touched by StartupRegistrar.
+// ──────────────────────────────────────────────────────────────────────────────
 namespace OpenMascotAI.Settings
 {
     /// <summary>

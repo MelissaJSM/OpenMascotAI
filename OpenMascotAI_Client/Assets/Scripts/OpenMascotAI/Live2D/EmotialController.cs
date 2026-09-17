@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Live2D/EmotialController.cs — EmotialController 본체(직렬화 필드·수명·바인드·모션 재생·터치·대기 모션). 조각: .Card / .Expression / .Loading.
+// 2D(MotionPlayer)와 3D(VrmDriver+VrmMotionSet)를 한 파사드로 감싼다. GameManager 씬 참조이며 CharacterHost.CharacterChanged로 재바인드;
+// ActionManager(대기 모션·안내 표정)·UiRuntimeBootstrap(PlayTouch)·SettingController(StopMotion)·ServerClient(표정)가 부른다.
+// EN: Facade over 2D (MotionPlayer) and 3D (VrmDriver + VrmMotionSet) expression/motion playback for the current character.
+//     Core partial: serialized fields, lifecycle, rebind on CharacterHost.CharacterChanged, touch/idle motion picking. Other partials: Card, Expression, Loading.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using OpenMascotAI.Characters;
@@ -22,8 +29,10 @@ namespace OpenMascotAI.Live2D
     /// </summary>
     public partial class EmotialController : MonoBehaviour
     {
+        /// <summary>씬의 감정 이미지(ThinkCharacterImage). 카드 뷰가 없을 때의 폴백 표시 경로.</summary>
         [Tooltip("캐릭터 이모션 이미지 설정")] [SerializeField]
         private Image thinkBalloonImage;
+        /// <summary>thinkBalloonImage 접근자(베이커·설치기 배선용).</summary>
         public Image ThinkBalloonImage { get => thinkBalloonImage; set => thinkBalloonImage = value; }
 
         /// <summary>SDK 우선순위와 동일 값. 기존 호출부 호환용 — 내부에서 MotionPriority로 변환.</summary>
@@ -38,10 +47,10 @@ namespace OpenMascotAI.Live2D
         };
 
         private GameManager _gameManager;
-        private PanelManager _panelManager;
-        private LogController _logController;
-        private CharacterHost _host;
-        private LoadedCharacter _character;
+        private PanelManager _panelManager;      // 패널 상태(카드 차단 판정·ThinkPanel)
+        private LogController _logController;    // 내장 감정 스프라이트 원천
+        private CharacterHost _host;             // 캐릭터 교체 이벤트 원천
+        private LoadedCharacter _character;      // 현재 캐릭터(Bind로 교체) — null이면 IsReady false
         private string _pendingEmotion;   // 로드 중 도착한 마지막 감정 — 교체 완료 후 1회 재적용
         private bool _pendingUpdateCard = true;   // _pendingEmotion과 짝 — 안내의 표정 리셋(updateCard:false)이 재적용에서 카드를 켜지 않게
         private string _lastBalloonSlot;  // 지금 카드에 올려 둔 슬롯(표시 중일 때만 유효) — SyncEmotionCard의 Show에서만 대입; 슬롯 이미지 변경/캐릭터 교체 재적용 근거
@@ -49,11 +58,13 @@ namespace OpenMascotAI.Live2D
         private ThinkBalloonView _balloonView;   // 지연 해석 — 설치기가 Awake 뒤에 붙인다
         private bool _balloonViewWarned;         // 폴백 경고 1회만
 
+        /// <summary>표정·모션 API를 받을 수 있는 상태인가(캐릭터 로드·드라이버 바인드 완료). false면 감정은 보류(_pendingEmotion), 모션은 무시.</summary>
         public bool IsReady => _character != null && _character.Root != null &&
                                (_character.Kind == CharacterKind.Vrm
                                    ? _character.VrmDriver != null && _character.VrmDriver.IsBound
                                    : _character.Driver != null && _character.Expression != null);   // 로더 불변식 — 표정 경로가 무조건 읽는 참조
 
+        /// <summary>매니저 참조 해석 + 폴백 이미지의 preserveAspect 보정.</summary>
         private void Awake()
         {
             _gameManager = GameManager.Instance;
@@ -67,6 +78,7 @@ namespace OpenMascotAI.Live2D
             if (thinkBalloonImage != null) thinkBalloonImage.preserveAspect = true;
         }
 
+        /// <summary>CharacterHost 이벤트 구독 후 현재 캐릭터에 즉시 바인드.</summary>
         private void Start()
         {
             _host = _gameManager != null ? _gameManager.CharacterHost : null;
@@ -76,6 +88,7 @@ namespace OpenMascotAI.Live2D
             Bind(_host.Current);
         }
 
+        /// <summary>CharacterHost 이벤트 구독 해제.</summary>
         private void OnDestroy()
         {
             if (_host == null) return;
@@ -83,6 +96,8 @@ namespace OpenMascotAI.Live2D
             _host.EmotionImageChanged -= OnEmotionImageChanged;
         }
 
+        /// <summary>캐릭터 교체 시 재바인드(CharacterHost.CharacterChanged): 이전 캐릭터의 클립 참조·에스컬레이션·오버라이드를 전부 버리고,
+        /// 로드 중 보류된 감정을 1회 재적용하며, 카드가 떠 있으면 새 캐릭터의 슬롯 이미지로 갈아 끼운다. null도 허용(캐릭터 없음).</summary>
         public void Bind(LoadedCharacter character)
         {
             _character = character;
@@ -95,6 +110,7 @@ namespace OpenMascotAI.Live2D
         }
 
         // ── 모션 ─────────────────────────────────────────────────────────
+        /// <summary>2D 클립 재생(MotionPlayer 큐·우선순위 규약). 3D 캐릭터·미준비·null 클립이면 무시. 3D는 VrmDriver.PlayMotion을 직접 쓴다.</summary>
         public void PlayMotion(MotionClipData clip, EmotePriority priority = EmotePriority.Force, bool loop = false, float speed = 1f)
         {
             if (_character != null && _character.Kind == CharacterKind.Vrm) return;   // 2B
@@ -119,10 +135,10 @@ namespace OpenMascotAI.Live2D
         // ── VRM 기본 세트 선택 상태(스펙 §7) ─────────────────────────────
         /// <summary>현재 감정 버킷(neutral/happy/sad/angry/loading). 대기 풀 선택과 전환 반응에 쓴다.</summary>
         string _moodBucket = "neutral";
-        IVrmMotionClip _lastIdleClip;
-        IVrmMotionClip _lastTouchClip;
+        IVrmMotionClip _lastIdleClip;    // 직전 대기 클립 — 연속 반복 회피(Pick의 exclude)
+        IVrmMotionClip _lastTouchClip;   // 직전 터치 클립 — 연속 반복 회피
         string _lastSensitiveFile;   // 2D 민감 단계 클립 연타 중 같은 파일 반복 회피(스펙 2026-09-09 §4-4)
-        readonly OpenMascotAI.Characters.TouchEscalation _escalation = new OpenMascotAI.Characters.TouchEscalation();
+        readonly OpenMascotAI.Characters.TouchEscalation _escalation = new OpenMascotAI.Characters.TouchEscalation();   // 민감 부위 연타 단계(0..2) 판정
         /// <summary>민감 반응 표정 오버라이드 전의 키(VRM). null = 오버라이드 없음.</summary>
         string _touchExprRestore;
         /// <summary>로딩 중 걸어 둔 루프 클립. 감정이 바뀔 때 이걸 먼저 멈춰야 이후 감정 반응이 막히지 않는다.</summary>
@@ -240,6 +256,7 @@ namespace OpenMascotAI.Live2D
             return null;
         }
 
+        /// <summary>대기 모션 1회(ActionManager 타이머가 부른다). 3D는 현재 mood 버킷의 합집합 픽(Idle 우선순위), 2D는 mood로 거른 매니페스트 idle 목록에서 랜덤.</summary>
         public void RandomIdleMotion()
         {
             if (_character != null && _character.Kind == CharacterKind.Vrm)
@@ -281,6 +298,7 @@ namespace OpenMascotAI.Live2D
             return loaded.ToArray();
         }
 
+        /// <summary>2D: 목록 중 로드된 클립에서 균등 랜덤. 없으면 null.</summary>
         MotionClipData PickRandom(string[] files)
         {
             if (!IsReady || files == null || files.Length == 0) return null;

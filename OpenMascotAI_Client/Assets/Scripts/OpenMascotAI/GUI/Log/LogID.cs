@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/Log/LogID.cs
+// 로그 엔트리 식별 컴포넌트(LogID)와 우클릭으로 고른 엔트리를 잠시 담는 정적 홀더(RightClickVariable).
+// ChatRowBuilder.CreateEntry가 엔트리 루트에 LogID를 붙이고, LogController.Update의 우클릭 레이캐스트가
+// GetComponentInParent<LogID>로 찾아 RightClickVariable에 넣으면 DeletePrefabs가 그 값으로 서버 삭제를 부른다.
+// EN: Per-entry log id component plus the static holder for the currently right-clicked entry.
+//     Attached by ChatRowBuilder.CreateEntry; consumed by LogController's right-click raycast and deletion.
+// ──────────────────────────────────────────────────────────────────────────────
 using UnityEngine;
 // ReSharper disable InconsistentNaming
 
@@ -43,6 +51,7 @@ namespace OpenMascotAI.GUI.Log
         /// </summary>
         public static int logID;
         
+        /// <summary>선택을 비운다 — 컨텍스트 메뉴를 닫을 때·삭제 요청 직후·LogController.OnDestroy에서 호출.</summary>
         public static void Reset()
         {
             logObject = null;

@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/Window/WindowChrome.cs
+// 설정/로그/매핑 창 크롬(타이틀바·✕)의 동작부 — 씬에 베이크된 CloseButton에 리스너를 걸어 WindowAnimator.Hide 뒤
+// CloseAction을 실행한다. CloseAction은 UiRuntimeBootstrap.Windows가 각 창의 기존 닫기 메서드로 배선한다.
+// EN: Behaviour half of the baked window chrome — binds the close button to WindowAnimator.Hide followed by the
+//     installer-provided CloseAction.
+// ──────────────────────────────────────────────────────────────────────────────
 using UnityEngine;
 
 namespace OpenMascotAI.GUI.Window
@@ -10,6 +17,7 @@ namespace OpenMascotAI.GUI.Window
     /// 끝낸 뒤라, CloseAction의 기존 닫기 메서드가 SetActive(false)를 또 불러도 무해(이미 비활성).</summary>
     public class WindowChrome : MonoBehaviour
     {
+        /// <summary>창 제목(씬 직렬화 값) — 런타임에서 그리지 않고 베이커 감사만 참조한다.</summary>
         public string Title = "";
         /// <summary>크롬 ✕ 버튼 — 베이크 시 할당. Awake에서 리스너 바인딩.</summary>
         public UnityEngine.UI.Button CloseButton;
@@ -21,6 +29,7 @@ namespace OpenMascotAI.GUI.Window
         // 비직렬화 인스턴스 필드 — 도메인 리로드 후 항상 false로 시작.
         bool _closeBound;
 
+        /// <summary>✕ 버튼에 OnCloseClicked를 한 번만 등록한다.</summary>
         void Awake()
         {
             if (CloseButton != null && !_closeBound)
@@ -30,6 +39,7 @@ namespace OpenMascotAI.GUI.Window
             }
         }
 
+        /// <summary>✕ 클릭 — WindowAnimator가 있으면 퇴장 애니메이션 뒤 CloseAction, 없으면 즉시 SetActive(false)+CloseAction.</summary>
         void OnCloseClicked()
         {
             var anim = GetComponent<WindowAnimator>();

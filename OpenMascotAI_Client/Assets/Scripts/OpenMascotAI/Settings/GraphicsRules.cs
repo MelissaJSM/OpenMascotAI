@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Settings/GraphicsRules.cs
+// 그래픽 설정의 순수 판정 — MSAA 샘플 수·포스트프로세스 AA 모드·프레임 제한·렌더링 경로 정수 변환.
+// GraphicsApplier(적용)·GraphicsPanelController/SideBarManager(UI 표시)·UISettingEnums가 쓴다.
+// EN: Pure graphics rules — MSAA sample mapping, post-process AA mode, VSync/frame-limit exclusivity and
+//     dropdown → RenderingPath conversion. Used by GraphicsApplier and the graphics panel UI.
+// ──────────────────────────────────────────────────────────────────────────────
 using UnityEngine;
 
 namespace OpenMascotAI.Settings
@@ -9,12 +16,15 @@ namespace OpenMascotAI.Settings
     public static class GraphicsRules
     {
         public const int AntiModeMsaa = 4;   // 구 AntiListEnum.MSAA
+        // msaaQuality 드롭다운 인덱스 → MSAA 샘플 수
         static readonly int[] MsaaSampleMap = { 2, 4, 8 };
 
+        /// <summary>msaaQuality 인덱스 → 샘플 수(2/4/8). 범위 밖은 0(MSAA 없음).</summary>
         public static int MsaaSamples(int msaaQualityIndex)
             => msaaQualityIndex >= 0 && msaaQualityIndex < MsaaSampleMap.Length
                 ? MsaaSampleMap[msaaQualityIndex] : 0;
 
+        /// <summary>antiMode가 MSAA인가.</summary>
         public static bool IsMsaa(int antiMode) => antiMode == AntiModeMsaa;
 
         /// <summary>QualitySettings.antiAliasing에 넣을 값.</summary>
@@ -25,9 +35,11 @@ namespace OpenMascotAI.Settings
         public static int PostProcessAaMode(GraphicsConfig c)
             => IsMsaa(c.antiMode) ? 0 : c.antiMode;
 
+        /// <summary>frameLimit 슬라이더 0~1 → 목표 fps 30~300(정수).</summary>
         public static int TargetFps(float t)
             => Mathf.RoundToInt(Mathf.Lerp(30f, 300f, Mathf.Clamp01(t)));
 
+        /// <summary>VSync가 꺼져 있을 때만 프레임 제한이 의미 있다.</summary>
         public static bool FrameLimitActive(int vsync) => vsync == 0;
 
         /// <summary>

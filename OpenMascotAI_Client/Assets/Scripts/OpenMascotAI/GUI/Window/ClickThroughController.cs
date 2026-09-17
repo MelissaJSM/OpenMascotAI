@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/Window/ClickThroughController.cs
+// 투명 창의 클릭스루 게이트 — 마우스가 "캐릭터 실루엣 ∪ 등록된 UI Rect ∪ EventSystem 히트" 위일 때만 창을 인터랙티브로
+// 두고, 아니면 TransparentApp.Toggle을 내려 클릭이 바탕화면으로 통과하게 한다. UiRuntimeBootstrap.Core가 호스트에
+// AddComponent 후 HitService/App/Drag를 배선하고 창·팝업 Rect를 Register한다. 판정은 마우스 이동·ForceInterval·
+// RequestReevaluate 때만 돌린다(매 프레임 경량 플래그 게이트).
+// EN: Click-through gate for the transparent window — interactive only while the pointer is over the character
+//     silhouette or a registered/EventSystem-hit UI rect. Installed and wired by UiRuntimeBootstrap.Core.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections.Generic;
 using OpenMascotAI.Live2D;
 using OpenMascotAI.Windows;
@@ -12,8 +21,11 @@ namespace OpenMascotAI.GUI.Window
     /// </summary>
     public class ClickThroughController : MonoBehaviour
     {
+        /// <summary>캐릭터 실루엣 히트 테스트(픽셀 알파 기반) — 설치기가 배선.</summary>
         public CharacterHitService HitService;
+        /// <summary>투명 창 P/Invoke 래퍼 — Toggle을 바꾸고 SetWindows로 WS_EX_TRANSPARENT를 갱신한다. null이면 Update가 아무것도 안 한다.</summary>
         public TransparentApp App;
+        /// <summary>화면 캡처 오버레이 루트 — 켜져 있는 동안은 전 화면 인터랙티브(히트 판정 무시).</summary>
         public GameObject SnippingOverlayRoot; // null 허용
         /// <summary>드래그 진행 중엔 실루엣 밖(빠른 마우스)에서도 인터랙티브 유지.</summary>
         public CharacterDragController Drag; // null 허용 (설치기가 배선)
@@ -54,6 +66,8 @@ namespace OpenMascotAI.GUI.Window
             _groups.Add(rt.GetComponent<CanvasGroup>());
         }
 
+        /// <summary>매 프레임: 필요할 때만 비싼 히트 판정을 갱신하고, 결과 ∪ 드래그/리사이즈/캡처 플래그로 창 인터랙티브 여부를 정해
+        /// 바뀔 때만 TransparentApp에 반영한다.</summary>
         void Update()
         {
             if (App == null) return;
@@ -105,6 +119,7 @@ namespace OpenMascotAI.GUI.Window
             return false;
         }
 
+        /// <summary>등록된 Rect 중 활성이고(페이드 아웃 제외) 화면 좌표를 포함하는 것이 있는지 — 오버레이 캔버스라 camera=null.</summary>
         bool AnyRectContains(Vector2 screenPos)
         {
             for (int i = 0; i < _rects.Count; i++)

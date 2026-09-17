@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Layout/MonitorSelectionModel.cs
+// 표시 모니터 드롭다운의 라벨 생성·저장값 매칭 — 순수 로직. 라벨 형식은 CaptureMonitorModel도 공유한다.
+// SettingsBindingInstaller가 옵션을 만들고, Windows/Display/TransparentApp이 저장값을 ResolveIndex로 디스플레이 인덱스로 푼다.
+// EN: Pure label builder and saved-value matcher for the display-monitor dropdown. Options are built by
+//     SettingsBindingInstaller; TransparentApp resolves the saved label to a display index (-1 = primary).
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections.Generic;
 using OpenMascotAI.Localization;
 
@@ -15,14 +22,20 @@ namespace OpenMascotAI.Layout
     {
         /// <summary>드롭다운 0번 옵션 — 저장값으로는 빈 문자열("")로 환원된다. 화면에는 BuildOptions(display: true)가 번역해 보인다.</summary>
         public const string DefaultLabel = "기본 (주 모니터)";   // loc-key
+        // 이름이 비어 온 디스플레이의 대체 표기
         const string UnnamedMonitor = "모니터";   // loc-key
+        // 주 모니터 라벨 꼬리표
         const string PrimaryMark = ", 주";   // loc-key
 
+        /// <summary>디스플레이 1개 — 이름과 해상도(Screen.GetDisplayLayout에서 옮긴 값).</summary>
         public readonly struct MonitorDesc
         {
+            /// <summary>디스플레이 이름(비어 있을 수 있다).</summary>
             public readonly string Name;
+            /// <summary>해상도 — 라벨에 박혀 매칭 키의 일부가 된다.</summary>
             public readonly int Width;
             public readonly int Height;
+            /// <summary>값 묶음 생성.</summary>
             public MonitorDesc(string name, int width, int height)
             {
                 Name = name; Width = width; Height = height;

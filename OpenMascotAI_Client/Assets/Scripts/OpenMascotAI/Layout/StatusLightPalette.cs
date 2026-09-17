@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Layout/StatusLightPalette.cs
+// 상태등 상태(StatusLightState) → UiTheme 색 매핑 — 순수 함수.
+// GUI/Widgets/StatusLights가 매 프레임 색을 묻고, Editor/StatusIconBaker·StatusLightsBaker가 씬에 굽는다.
+// EN: Maps StatusLightState to UiTheme colours so one icon shape serves every state. Queried by the
+//     StatusLights widget and the editor bakers.
+// ──────────────────────────────────────────────────────────────────────────────
 using UnityEngine;
 
 namespace OpenMascotAI.Layout

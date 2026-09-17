@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Live2D/CharacterScaleController.cs
+// 캐릭터 배율(factor) 컨트롤러 — Ctrl+휠·설정 슬라이더 입력을 받아 발밑을 고정한 채 localScale을 바꾸고, 캐릭터별 scaleFactor를 디바운스 저장한다.
+// UiRuntimeBootstrap.Core가 AddComponent·Bind(캐릭터 교체마다)하고, CharacterCardController(슬라이더)·SettingController(ApplyFromSavedState)·
+// DebugTabController가 쓴다. 순수 계산은 Layout.ScaleMath.
+// EN: Character scale controller: Ctrl+wheel over the silhouette or the settings slider → foot-anchored localScale change,
+//     staged into the per-character scaleFactor and flushed with a 0.5s debounce. Bound per character by UiRuntimeBootstrap; math in ScaleMath.
+// ──────────────────────────────────────────────────────────────────────────────
 using OpenMascotAI.Layout;
 using UnityEngine;
 using OpenMascotAI.GUI.SettingsUi;
@@ -16,13 +24,18 @@ namespace OpenMascotAI.Live2D
     /// </summary>
     public class CharacterScaleController : MonoBehaviour
     {
+        /// <summary>마지막 변경 뒤 파일 저장까지의 디바운스(초).</summary>
         public const float SaveDebounceSeconds = 0.5f;
 
+        /// <summary>휠 줌은 커서가 실루엣 위일 때만 — 그 판정.</summary>
         public CharacterHitService HitService;
+        /// <summary>배율 변경 직후 같은 프레임에 바운즈를 다시 계산시킨다.</summary>
         public CharacterScreenBoundsProvider BoundsProvider;
+        /// <summary>위성 UI 배치 엔진 — UiScale 갱신·재배치 요청.</summary>
         public GUI.Satellite.SatelliteLayoutEngine Engine;
         /// <summary>UI 위 커서 게이트 — 드래그 컨트롤러와 동일 정책 (UI 위에선 휠 줌 금지).</summary>
         public GUI.Window.ClickThroughController ClickThrough;
+        /// <summary>배율을 적용할 캐릭터 루트(Bind가 설정).</summary>
         public Transform Model;
         /// <summary>위치 저장 경로 — 발밑 고정 보정이 피벗을 옮기므로 factor와 함께 저장.
         /// UiRuntimeBootstrap이 GameManager.SaveController를 주입한다.</summary>
@@ -31,13 +44,16 @@ namespace OpenMascotAI.Live2D
         Vector3 _baseScale;        // factor 1 기준 원본 localScale (구 시스템 변조 전)
         Vector3 _footOffsetAtUnit; // factor 1 기준 피벗→발밑 오프셋
         float _factor = 1f;
-        bool _savePending;
-        float _saveDueTime;
+        bool _savePending;    // Current에 스테이징됐지만 아직 파일에 안 쓴 변경이 있음
+        float _saveDueTime;   // 디바운스 만료 시각(Time.unscaledTime)
 
+        /// <summary>현재 배율(1 = 원본 크기).</summary>
         public float Factor => _factor;
         /// <summary>factor 변경 시 발화 (슬라이더 UI 동기화용).</summary>
         public event System.Action<float> FactorChanged;
 
+        /// <summary>캐릭터 교체 시 재바인드: 원본 스케일·발밑 오프셋을 잡고 저장된 factor를 적용한다(저장은 하지 않음).
+        /// baseScale = factor 1 기준 localScale(LoadedCharacter.BaseScale), worldBounds = 현재 렌더러 바운즈(발밑 y).</summary>
         public void Bind(Transform model, Vector3 baseScale, Bounds worldBounds)
         {
             Model = model;
@@ -73,6 +89,7 @@ namespace OpenMascotAI.Live2D
             ApplyFactor(loaded, notify: true, stage: false);
         }
 
+        /// <summary>현재 캐릭터의 저장된 factor(클램프). 0(미설정)이면 1.</summary>
         float LoadFactor()
         {
             OpenMascotAI.Settings.SettingsService.EnsureInitialized();
@@ -81,6 +98,7 @@ namespace OpenMascotAI.Live2D
             return saved != 0f ? ScaleMath.ClampFactor(saved) : 1f;
         }
 
+        /// <summary>디바운스 저장 처리 + Ctrl+휠 입력(UI 위·실루엣 밖은 무시).</summary>
         void Update()
         {
             FlushSaveIfDue();
@@ -106,6 +124,7 @@ namespace OpenMascotAI.Live2D
             ApplyFactor(ScaleMath.SliderToFactor(slider01), notify: false);
         }
 
+        /// <summary>factor 적용의 단일 경로: localScale·발밑 고정 위치·위성 UI·바운즈 갱신. stage=true면 Current에 값을 쓰고 디바운스 저장을 예약, notify=true면 FactorChanged 발화.</summary>
         void ApplyFactor(float newFactor, bool notify, bool stage = true)
         {
             // 캐릭터 미로드(로드 실패/교체 직전) 상태에서도 사이드바 슬라이더·"위치 초기화"가
@@ -135,6 +154,7 @@ namespace OpenMascotAI.Live2D
             if (notify) FactorChanged?.Invoke(newFactor);
         }
 
+        /// <summary>디바운스가 만료됐으면 저장.</summary>
         void FlushSaveIfDue()
         {
             if (_savePending && Time.unscaledTime >= _saveDueTime) FlushSave();
@@ -155,6 +175,7 @@ namespace OpenMascotAI.Live2D
             OpenMascotAI.Settings.SettingsService.Save();
         }
 
+        /// <summary>비활성/종료 시 디바운스 중이던 저장을 확정한다.</summary>
         void OnDisable()
         {
             FlushSave(); // 종료/비활성 시 미기록분 확정

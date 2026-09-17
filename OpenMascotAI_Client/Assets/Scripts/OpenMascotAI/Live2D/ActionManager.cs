@@ -1,4 +1,12 @@
-﻿using System.Collections;
+﻿// ──────────────────────────────────────────────────────────────────────────────
+// Live2D/ActionManager.cs
+// 시스템 안내(오류·성공·안내·로딩)를 캐릭터 대사+표정으로 보여주는 매니저와 대기 모션 타이머(고정/랜덤 간격 코루틴).
+// GameManager가 씬 참조로 들고 있으며 ServerClient·StreamingSampleMic·LogController·SettingController가 *CharacterAction/IdleCharacterAction/StopIdleMotion을 부른다.
+// 말풍선은 PanelManager.ResponseTextProcess, 표정은 EmotialController.UpdateLive2DExpression에 위임한다.
+// EN: Shows system notices (error/success/announce/loading) as character lines + expressions, and runs the idle-motion timer coroutine.
+//     Referenced from GameManager; called by ServerClient, the mic bridge, LogController and SettingController.
+// ──────────────────────────────────────────────────────────────────────────────
+using System.Collections;
 using System.Collections.Generic;
 using OpenMascotAI.GUI;
 using OpenMascotAI.Server;
@@ -17,29 +25,37 @@ namespace OpenMascotAI.Live2D
     {
         #region Fields & Properties (필드 및 속성)
 
-        private Coroutine _characterActionCoroutine;
-        private Coroutine _idleMotionCoroutine;
+        private Coroutine _characterActionCoroutine;   // 진행 중인 안내 대사(ErrorTalking 등) — 항상 0 또는 1개
+        private Coroutine _idleMotionCoroutine;        // 대기 모션 타이머 — 항상 0 또는 1개(IdleCharacterAction이 멱등 보장)
 
+        /// <summary>대기 모션 랜덤 토글 UI 오브젝트(씬 참조). 판정 자체는 SettingsService.Current.character를 읽는다.</summary>
         [Header("Idle Motion Settings (Inspector)")]
         [Tooltip("대기 모션 랜덤 재생 여부를 설정하는 UI 오브젝트")]
         [SerializeField] private GameObject isIdleMotionRandom;
+        /// <summary>isIdleMotionRandom 접근자(베이커·설정 UI 배선용).</summary>
         public GameObject IsIdleMotionRandom { get => isIdleMotionRandom; set => isIdleMotionRandom = value; }
 
+        /// <summary>랜덤 최대 간격 UI 오브젝트(씬 참조).</summary>
         [Tooltip("대기 모션 랜덤 재생 최대 시간 간격을 설정하는 UI 오브젝트")]
         [SerializeField] private GameObject idleMotionRandomMax;
+        /// <summary>idleMotionRandomMax 접근자.</summary>
         public GameObject IdleMotionRandomMax { get => idleMotionRandomMax; set => idleMotionRandomMax = value; }
 
+        /// <summary>랜덤 최소 간격 UI 오브젝트(씬 참조).</summary>
         [Tooltip("대기 모션 랜덤 재생 최소 시간 간격을 설정하는 UI 오브젝트")]
         [SerializeField] private GameObject idleMotionRandomMin;
+        /// <summary>idleMotionRandomMin 접근자.</summary>
         public GameObject IdleMotionRandomMin { get => idleMotionRandomMin; set => idleMotionRandomMin = value; }
 
+        /// <summary>고정 간격 UI 오브젝트(씬 참조).</summary>
         [Tooltip("대기 모션 고정 시간 간격을 설정하는 UI 오브젝트")]
         [SerializeField] private GameObject idleMotionFixed;
+        /// <summary>idleMotionFixed 접근자.</summary>
         public GameObject IdleMotionFixed { get => idleMotionFixed; set => idleMotionFixed = value; }
 
-        private EmotialController _emotialController;
-        private PanelManager _panelManager;
-        private ServerClient _serverClient;
+        private EmotialController _emotialController;   // 표정 변경 대상(Awake에서 GameManager로 해석)
+        private PanelManager _panelManager;             // 말풍선·패널 상태
+        private ServerClient _serverClient;             // 발화·대기 중 판정(SuppressAnnouncement)
 
         // 최적화: WaitForSeconds 캐싱
         private readonly WaitForSeconds _wait3Sec = new WaitForSeconds(3f);
@@ -142,6 +158,7 @@ namespace OpenMascotAI.Live2D
 
         #region Unity Lifecycle (유니티 생명주기)
 
+        /// <summary>GameManager 싱글톤에서 협력 컴포넌트를 해석한다.</summary>
         private void Awake()
         {
             _emotialController = GameManager.Instance.EmotialController;
@@ -149,6 +166,7 @@ namespace OpenMascotAI.Live2D
             _serverClient      = GameManager.Instance.ServerClient;
         }
 
+        /// <summary>진행 중인 안내·대기 모션 코루틴을 회수한다.</summary>
         private void OnDestroy()
         {
             ActionCoroutineCheck();
@@ -212,6 +230,7 @@ namespace OpenMascotAI.Live2D
 
         /// <summary>
         /// 로딩 중일 때 캐릭터의 행동 및 대사를 처리합니다.
+        /// 다른 안내와 달리 대사를 자동으로 닫지 않는다(로딩이 끝나는 쪽이 말풍선을 인수한다). 3545는 "표정만 로딩, 대사 없음" 코드.
         /// </summary>
         /// <param name="loadingCode">로딩 코드</param>
         public void LoadingCharacterAction(int loadingCode)
@@ -287,6 +306,7 @@ namespace OpenMascotAI.Live2D
 
         #region Coroutines (코루틴)
 
+        /// <summary>오류 대사를 5초 띄운 뒤 표정을 Idle로 되돌리고 말풍선을 닫는다(isTalk는 ResponseTextEnd에 그대로 전달).</summary>
         private IEnumerator ErrorTalking(string errorText, bool isTalk)
         {
             int gen = _panelManager.ResponseTextProcess(errorText, false);
@@ -298,6 +318,7 @@ namespace OpenMascotAI.Live2D
             _panelManager.ResponseTextEnd(isTalk);
         }
 
+        /// <summary>성공 대사를 3초 띄운 뒤 닫는다. 채팅 턴이 말풍선을 인수했으면(TextGen 변경) 손대지 않는다.</summary>
         private IEnumerator SuccessTalking(string successText)
         {
             int gen = _panelManager.ResponseTextProcess(successText, false);
@@ -308,6 +329,7 @@ namespace OpenMascotAI.Live2D
             _panelManager.ResponseTextEnd(false);
         }
 
+        /// <summary>안내 대사를 3초 띄운 뒤 닫는다(SuccessTalking과 같은 규약).</summary>
         private IEnumerator AnnounceTalking(string announceText)
         {
             int gen = _panelManager.ResponseTextProcess(announceText, false);
@@ -318,6 +340,7 @@ namespace OpenMascotAI.Live2D
             _panelManager.ResponseTextEnd(false);
         }
 
+        /// <summary>고정 간격(분)마다 대기 모션 1회. 잠금 패널이 떠 있으면 그 회차는 건너뛴다. StopIdleMotion이 멈출 때까지 무한.</summary>
         private IEnumerator IdleMotionFixedStart(int minutes)
         {
             // 최소 1분
@@ -331,6 +354,7 @@ namespace OpenMascotAI.Live2D
             // ReSharper disable once IteratorNeverReturns
         }
 
+        /// <summary>[min, max]분(상한 포함)에서 매번 새로 뽑은 간격마다 대기 모션 1회. 규약은 고정판과 같다.</summary>
         private IEnumerator IdleMotionRandomStart(int maxMinutes, int minMinutes)
         {
             while (true)

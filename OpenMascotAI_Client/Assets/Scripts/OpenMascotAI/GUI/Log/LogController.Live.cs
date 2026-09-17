@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/Log/LogController.Live.cs
+// LogController의 실시간 갱신 조각 — 서버 재조회(LoadFromServer/ReloadIfOpen)·log_added 푸시 이어 붙이기(AppendLog)·
+// 빈 화면/표시 상한 안내 행. ServerClient가 헬스 OK 때 ReloadIfOpen을, log_added 수신 때 메인 스레드 큐로 AppendLog를 부른다.
+// 순수 판정(안내 문구·중복 여부)은 Server.Protocol.LogLiveView에 있다.
+// EN: Live-update partial of LogController — reload on (re)connect, append server-pushed log_added rows,
+//     and the empty/truncated hint rows. Driven by ServerClient callbacks on the main thread.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -88,6 +96,8 @@ namespace OpenMascotAI.GUI.Log
             AppendNow(log);
         }
 
+        /// <summary>푸시 1건을 즉시 반영 — 중복 id면 버리고, 기준 목록에 넣은 뒤 '대화만 보기' 필터를 통과하면 행을 만든다.
+        /// 사용자가 맨 아래 근처를 보고 있을 때만 새 행을 따라 내려간다.</summary>
         private void AppendNow(LogData log)
         {
             if (!LogLiveView.ShouldAppend(KnownIds(), log.id)) return;
@@ -111,12 +121,14 @@ namespace OpenMascotAI.GUI.Log
             foreach (var log in pending) AppendNow(log);
         }
 
+        /// <summary>받아둔 목록의 id 열거 — LogLiveView.ShouldAppend의 중복 판정 입력.</summary>
         private IEnumerable<int> KnownIds()
         {
             if (_lastLogData == null) yield break;
             foreach (var l in _lastLogData) yield return l.id;
         }
 
+        /// <summary>이번 프레임과 다음 프레임에 각각 한 번씩 바닥에 고정한다 — 새 행의 레이아웃이 늦게 확정돼도 따라 내려가게.</summary>
         private IEnumerator ScrollToBottomNextFrame()
         {
             PinScrollToBottom();   // 이번 프레임 렌더 전에 고정
@@ -140,6 +152,7 @@ namespace OpenMascotAI.GUI.Log
             _emptyHint = ChatRowBuilder.BuildHint(chatContainer, text, ChatFont());
         }
 
+        /// <summary>ServerClient가 연결돼 있는가 — 빈 화면 안내를 "연결 대기"와 "대화 없음" 중 어느 쪽으로 낼지 정한다.</summary>
         private static bool IsServerConnected()
         {
             var client = GameManager.Instance != null ? GameManager.Instance.ServerClient : null;

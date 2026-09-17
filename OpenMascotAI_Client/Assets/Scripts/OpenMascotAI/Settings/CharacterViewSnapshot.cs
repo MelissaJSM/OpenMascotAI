@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Settings/CharacterViewSnapshot.cs
+// 설정창을 연 동안 편집되는 3D 뷰 값(회전·조명)의 원본 스냅숏 — 취소 시 되돌리기 위해 캐릭터별로 담는다.
+// GUI/CharacterUi/CharacterCardController가 첫 조작 때 Capture, 취소 때 RestoreInto, 세션 시작/확인 때 Clear를 부른다.
+// EN: Per-character snapshot of the 3D view values (pitch/yaw/light) edited inside the settings window,
+//     so Cancel can restore them even though they are written straight to Current. Used by CharacterCardController.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections.Generic;
 
 namespace OpenMascotAI.Settings
@@ -15,8 +22,10 @@ namespace OpenMascotAI.Settings
         readonly Dictionary<string, (float pitch, float yaw, float light)> _originals =
             new Dictionary<string, (float, float, float)>();
 
+        /// <summary>담긴 캐릭터 수 — 0이면 되돌릴 것이 없다.</summary>
         public int Count => _originals.Count;
 
+        /// <summary>세션 시작·확인(커밋)으로 원본이 더는 필요 없을 때 비운다.</summary>
         public void Clear() => _originals.Clear();
 
         /// <summary>

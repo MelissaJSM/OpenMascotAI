@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Live2D/CharacterBoundsUtil.cs
+// 캐릭터 루트 밑 렌더러 합집합으로 월드 바운드·기준점을 구하는 정적 유틸. SaveController.LoadLive2DLocation(화면 밖 위치 복구)이 부른다.
+// 매 프레임용은 아니다 — 프레임 캐시가 필요한 소비자는 CharacterScreenBoundsProvider를 쓴다.
+// EN: One-shot world-bounds helper (union of enabled renderers under the character root) used by SaveController's
+//     off-screen position recovery; per-frame consumers use CharacterScreenBoundsProvider instead.
+// ──────────────────────────────────────────────────────────────────────────────
 using UnityEngine;
 using S = OpenMascotAI.Settings.SettingsService;
 using OpenMascotAI.Diagnostics;
@@ -10,6 +17,7 @@ namespace OpenMascotAI.Live2D
     /// </summary>
     public static class CharacterBoundsUtil
     {
+        /// <summary>루트 밑 켜진 렌더러 전부의 월드 바운드 합집합. 렌더러가 없으면 크기 0 바운드.</summary>
         public static Bounds CalculateWorldBounds(GameObject characterRoot)
         {
             // 2D(CubismDrawable의 MeshRenderer)·3D(SkinnedMeshRenderer) 공통 — 렌더러 합집합.

@@ -1,3 +1,9 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/Window/FadeControllerUser.cs
+// FadeController의 얇은 래퍼(씬 MonoBehaviour, GameManager.FadeControllerUser) — 기본 지속 시간 하나로 페이드 인/아웃을
+// 부른다. IconVisibilityController(트레이 폴백 아이콘 표시/숨김)가 부트스트랩에서 주입받아 쓴다.
+// EN: Thin wrapper around FadeController with a single default duration; used by IconVisibilityController.
+// ──────────────────────────────────────────────────────────────────────────────
 using UnityEngine;
 
 namespace OpenMascotAI.GUI.Window
@@ -10,6 +16,7 @@ namespace OpenMascotAI.GUI.Window
     {
         #region Inspector Fields (인스펙터 설정)
 
+        /// <summary>모든 StartFade* 호출에 쓰는 페이드 시간(초).</summary>
         [Tooltip("기본 페이드 지속 시간 (초)")]
         [SerializeField] private float defaultDuration = 0.25f;
 
@@ -23,6 +30,7 @@ namespace OpenMascotAI.GUI.Window
 
         #region Unity Lifecycle (유니티 생명주기)
 
+        /// <summary>GameManager에서 FadeController 참조를 받는다(GameManager가 먼저 초기화돼 있어야 한다).</summary>
         private void Awake()
         {
             // GameManager를 통해 FadeController 참조 가져오기

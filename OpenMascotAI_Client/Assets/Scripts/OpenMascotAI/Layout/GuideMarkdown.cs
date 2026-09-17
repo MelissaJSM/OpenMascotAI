@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Layout/GuideMarkdown.cs
+// 가이드 문서(깃북/저장소 마크다운) → TMP 리치 텍스트·이미지·표 블록 변환기와 표 열 폭 가중치 계산 — 순수 로직.
+// GUI/Guide/GuideDocument가 내려받은 본문을 Parse로 블록화하고 ResolveUrl로 이미지 주소를 푼다. 문서 위치는 GuideSource가 정한다.
+// EN: Pure Markdown → TextMeshPro rich-text converter for the in-app guide (text/image/table blocks,
+//     column-weight math, URL resolution). Driven by GuideDocument; document location comes from GuideSource.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections.Generic;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -7,8 +14,10 @@ namespace OpenMascotAI.Layout
     /// <summary>가이드 문서 블록 — 텍스트 한 덩어리, 이미지 하나, 또는 표 하나.</summary>
     public enum GuideBlockKind { Text, Image, Table }
 
+    /// <summary>변환 결과 한 조각 — Kind에 따라 Text/ImageUrl/Rows 중 해당 필드만 의미가 있다.</summary>
     public sealed class GuideBlock
     {
+        /// <summary>블록 종류 — 어떤 필드를 읽을지 정한다.</summary>
         public GuideBlockKind Kind;
         /// <summary>Text 블록: TMP 리치 텍스트. Image 블록: 캡션(없으면 빈 문자열).</summary>
         public string Text = "";
@@ -41,14 +50,21 @@ namespace OpenMascotAI.Layout
         static readonly Regex FigureRx = new Regex(
             @"<figure>(?<inner>.*?)</figure>|!\[(?<alt>[^\]]*)\]\((?<mdurl>[^)\s]+)[^)]*\)",
             RegexOptions.Singleline | RegexOptions.IgnoreCase);
+        // <figure> 안의 <img src="…">
         static readonly Regex ImgSrcRx = new Regex(
             @"<img[^>]*?\ssrc\s*=\s*""(?<url>[^""]+)""", RegexOptions.IgnoreCase);
+        // <figcaption> 캡션
         static readonly Regex CaptionRx = new Regex(
             @"<figcaption>(?<cap>.*?)</figcaption>", RegexOptions.Singleline | RegexOptions.IgnoreCase);
+        // [텍스트](url)
         static readonly Regex LinkRx = new Regex(@"\[(?<t>[^\]]*)\]\((?<u>[^)\s]+)[^)]*\)");
+        // **굵게**
         static readonly Regex BoldRx = new Regex(@"\*\*(?<t>[^*]+)\*\*");
+        // *기울임* — 굵게 마커(**)·단어 안 별표는 제외
         static readonly Regex ItalicRx = new Regex(@"(?<![*\w])\*(?<t>[^*\n]+)\*(?!\*)");
+        // `코드`
         static readonly Regex CodeRx = new Regex(@"`(?<t>[^`]+)`");
+        // 임의의 HTML 태그(제거 대상)
         static readonly Regex TagRx = new Regex(@"<[^>]+>");
         // 이모지 — UI 폰트(비트맵 계열)에 글리프가 없어 두부 상자로 찍힌다(2026-09-04 실측 "🖥️ 시스템 요구 사양").
         // 서로게이트 쌍(U+1F000대 이상)·기호 블록(U+2600~27BF, 2B00~2BFF)·변형 선택자·ZWJ·키캡을 걷어내고
@@ -118,6 +134,7 @@ namespace OpenMascotAI.Layout
         // 문서를 저장소 raw 경로로 옮기면서 본문의 상대 경로가 ResolveUrl로 그대로 풀리게 되어
         // 우회로 자체가 필요 없어졌다(GuideSource 주석 참고).
 
+        /// <summary>마크다운 전체 → 블록 목록(문서 순서). 이미지 표기를 경계로 잘라 사이 텍스트를 AddText로 변환한다. 빈 입력은 빈 목록.</summary>
         public static List<GuideBlock> Parse(string markdown)
         {
             var blocks = new List<GuideBlock>();
@@ -228,6 +245,7 @@ namespace OpenMascotAI.Layout
             blocks.Add(new GuideBlock { Kind = GuideBlockKind.Text, Text = rich });
         }
 
+        /// <summary>"# " 접두의 개수(1~6) — 헤딩이 아니면 0. '#' 뒤에 공백이 있어야 헤딩으로 본다.</summary>
         static int HeadingLevel(string line)
         {
             int n = 0;
@@ -235,9 +253,11 @@ namespace OpenMascotAI.Layout
             return n > 0 && n <= 6 && n < line.Length && line[n] == ' ' ? n : 0;
         }
 
+        /// <summary>---·***·___ 수평선인가(3자 이상).</summary>
         static bool IsRule(string line) =>
             line.Length >= 3 && (line.TrimEnd('-') == "" || line.TrimEnd('*') == "" || line.TrimEnd('_') == "");
 
+        /// <summary>"| a | b |" 한 행을 셀 배열로 — 양끝 파이프를 떼고 셀마다 Trim.</summary>
         static string[] SplitRow(string line)
         {
             var body = line.Trim();
@@ -314,6 +334,7 @@ namespace OpenMascotAI.Layout
             return TagRx.Replace(s, "");
         }
 
+        /// <summary>Color → "RRGGBB"(TMP color 태그용).</summary>
         static string Hex(UnityEngine.Color c) => UnityEngine.ColorUtility.ToHtmlStringRGB(c);
 
         /// <summary>연속 빈 줄 정리 + 앞뒤 여백 제거.</summary>

@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/Vrma/VrmaPose.cs
+// VRMA 저작용 한 시점의 포즈 — 본별 로컬 오일러 회전(도)과 힙 수평 오프셋(m). VrmaBuilder.Key의 편집 대상이자
+// SampleAt의 반환값이며, VrmaExporter.ApplyPose가 골격 Transform에 적용한다. 안식 자세(Rest)는 VrmDriver 상수를 따른다.
+// EN: One pose for VRMA authoring — per-bone local Euler rotations (deg) plus a horizontal hips offset (m).
+//     Edited in VrmaBuilder.Key, returned by SampleAt, applied to the rig by VrmaExporter.ApplyPose;
+//     Rest() mirrors the runtime VrmDriver rest constants.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections.Generic;
 using OpenMascotAI.Characters.Vrm;
 using UnityEngine;
@@ -10,7 +18,7 @@ namespace OpenMascotAI.Vrma
     /// </summary>
     public sealed class VrmaPose
     {
-        readonly Dictionary<HumanBodyBones, Vector3> _rot = new Dictionary<HumanBodyBones, Vector3>();
+        readonly Dictionary<HumanBodyBones, Vector3> _rot = new Dictionary<HumanBodyBones, Vector3>();   // 본 → (pitch, yaw, roll) 도
 
         /// <summary>
         /// 힙 수평 오프셋(미터). 체중 이동용 — y(상하)는 쓰지 않는다(런타임 BreathingLayer도 2026-08-22부터 힙을 옮기지 않음 — 발 고정).
@@ -18,8 +26,10 @@ namespace OpenMascotAI.Vrma
         /// </summary>
         public Vector3 HipsOffset;
 
+        /// <summary>본의 오일러 회전(도). 설정한 적 없는 본은 identity(0,0,0).</summary>
         public Vector3 Get(HumanBodyBones bone) => _rot.TryGetValue(bone, out var v) ? v : Vector3.zero;
 
+        /// <summary>설정된 본 전부(본 → 오일러 도). VrmaBuilder.EnsureCache가 채널 목록을 만들 때 훑는다.</summary>
         public IEnumerable<KeyValuePair<HumanBodyBones, Vector3>> Rotations => _rot;
 
         /// <summary>
@@ -38,6 +48,7 @@ namespace OpenMascotAI.Vrma
             return this;
         }
 
+        /// <summary>힙 수평 오프셋(m)을 설정한다. x = 좌우(왼쪽 −), z = 앞뒤(앞 +); y는 항상 0(발 고정).</summary>
         public VrmaPose Hips(float x, float z)
         {
             HipsOffset = new Vector3(x, 0f, z);
@@ -51,11 +62,13 @@ namespace OpenMascotAI.Vrma
         /// </summary>
         public VrmaPose Fingers(bool right, float curlDeg)
         {
+            // HumanBodyBones는 한 손의 손가락 15본(엄지→새끼, 각 3마디)이 ThumbProximal부터 연속 배치돼 있다.
             int first = (int)(right ? HumanBodyBones.RightThumbProximal : HumanBodyBones.LeftThumbProximal);
             for (int i = 0; i < 15; i++) Set((HumanBodyBones)(first + i), roll: curlDeg);
             return this;
         }
 
+        /// <summary>깊은 복사. VrmaBuilder.Key가 편집 뒤 저장할 때 써서 밖에서 든 참조가 캐시를 오염시키지 않게 한다.</summary>
         public VrmaPose Clone()
         {
             var c = new VrmaPose { HipsOffset = HipsOffset };

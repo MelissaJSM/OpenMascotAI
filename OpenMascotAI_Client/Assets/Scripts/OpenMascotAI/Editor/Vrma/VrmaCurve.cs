@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/Vrma/VrmaCurve.cs
+// VRMA 저작용 순수 수학 — 단조성 가드가 붙은 Catmull-Rom(Hermite) 키 보간(Sample)과 결정적 값-노이즈(Noise).
+// VrmaBuilder.SampleAt이 본 축마다 부르고, EditMode 테스트(VrmaCurveTests)가 성질을 검증한다.
+// EN: Pure math for VRMA authoring — monotonicity-guarded Catmull-Rom/Hermite key interpolation (Sample) and
+//     deterministic 1-D value noise (Noise). Called per bone axis from VrmaBuilder.SampleAt; covered by EditMode tests.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -50,12 +57,14 @@ namespace OpenMascotAI.Vrma
 
             float t0 = times[i], t1 = times[i + 1];
             float dt = t1 - t0;
-            if (dt <= MinDt) return values[i + 1];
-            float s = (t - t0) / dt;
+            if (dt <= MinDt) return values[i + 1];   // 근접·중복 키(스텝 홀드) — 뒤 키 값으로 점프
+            float s = (t - t0) / dt;                 // 세그먼트 안 정규화 시각 0..1
 
+            // 접선은 단위 시간당 기울기라 세그먼트 폭 dt를 곱해 Hermite 기저의 스케일에 맞춘다.
             float m0 = Tangent(times, values, i) * dt;
             float m1 = Tangent(times, values, i + 1) * dt;
 
+            // 3차 Hermite 기저 — h00·h01은 양끝 값, h10·h11은 양끝 접선의 가중치.
             float s2 = s * s, s3 = s2 * s;
             float h00 = 2f * s3 - 3f * s2 + 1f;
             float h10 = s3 - 2f * s2 + s;
@@ -89,6 +98,7 @@ namespace OpenMascotAI.Vrma
             return Mathf.Clamp(m, -lim, lim);
         }
 
+        /// <summary>키 a→b의 할선 기울기(값/초). 두 키가 MinDt보다 가까우면 0(0 나누기 방지 겸 홀드 취급).</summary>
         static float Secant(IReadOnlyList<float> times, IReadOnlyList<float> values, int a, int b)
         {
             float d = times[b] - times[a];
@@ -124,6 +134,7 @@ namespace OpenMascotAI.Vrma
         /// </summary>
         public static float Noise(int seed, float t, float freq)
         {
+            // 격자 좌표 x = t·freq — 정수부가 격자 셀, 소수부가 셀 안 위치.
             float x = t * freq;
             int i0 = Mathf.FloorToInt(x);
             int i1 = i0 + 1;

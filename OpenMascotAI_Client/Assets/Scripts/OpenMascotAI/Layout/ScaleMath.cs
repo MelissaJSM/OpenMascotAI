@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Layout/ScaleMath.cs
+// 캐릭터 배율(factor) 계산 — 슬라이더 환산·휠 곱셈·구 저장값 이관·발밑 고정 피벗 보정. 순수 함수.
+// Live2D/CharacterScaleController(휠·발밑 보정)·SideBarManager/UiRuntimeBootstrap.Windows(슬라이더)가 쓴다.
+// EN: Pure scale-factor math for the character — slider ↔ factor, multiplicative wheel steps, legacy
+//     migration and foot-anchored pivot correction. Used by CharacterScaleController and the settings slider.
+// ──────────────────────────────────────────────────────────────────────────────
 using UnityEngine;
 
 namespace OpenMascotAI.Layout
@@ -5,17 +12,21 @@ namespace OpenMascotAI.Layout
     /// <summary>캐릭터 스케일 계산. 곱셈식 factor 기반 (구 가산식 대체).</summary>
     public static class ScaleMath
     {
+        /// <summary>배율 하한(무단위, 1 = 모델 원본 크기).</summary>
         public const float MinFactor = 0.3f;
+        /// <summary>배율 상한.</summary>
         public const float MaxFactor = 3.0f;
 
         /// <summary>휠 1스텝당 배율.</summary>
         public const float WheelStepRatio = 1.1f;
 
+        /// <summary>슬라이더 0..1 → 배율(선형).</summary>
         public static float SliderToFactor(float slider01)
         {
             return Mathf.Lerp(MinFactor, MaxFactor, Mathf.Clamp01(slider01));
         }
 
+        /// <summary>배율 → 슬라이더 0..1(역변환).</summary>
         public static float FactorToSlider(float factor)
         {
             return Mathf.InverseLerp(MinFactor, MaxFactor, factor);

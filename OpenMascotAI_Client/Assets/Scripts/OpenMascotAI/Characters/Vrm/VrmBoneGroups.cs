@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Characters/Vrm/VrmBoneGroups.cs
+// 3D 터치 파츠 그룹 어휘와 그에 딸린 순수 규칙 — 본→그룹, 그룹→기본 세트 터치 폴더, 민감 판정, 좌우 반전 판단(ShouldMirrorTouch),
+// 히트 우선순위(HitBeats), 본 콜라이더 스펙. VrmHitColliders(생성)·CharacterHitService(판정)·EmotialController(터치 재생)·매니페스트 partGroups가 공유한다.
+// EN: Vocabulary and pure rules for 3D touch part groups — bone→group, group→default touch folder, sensitive flag,
+//     mirror decision, hit priority and the collider specs. Shared by VrmHitColliders, CharacterHitService and EmotialController.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -9,11 +16,14 @@ namespace OpenMascotAI.Characters.Vrm
     /// </summary>
     public static class VrmBoneGroups
     {
+        /// <summary>기본 그룹 토큰 6개. 매니페스트·히트 판정·파츠 매핑 UI가 문자열 그대로 쓴다.</summary>
         public const string Head = "Head", Body = "Body", LeftArm = "LeftArm", RightArm = "RightArm", LeftLeg = "LeftLeg", RightLeg = "RightLeg";
         /// <summary>민감 부위 그룹(스펙 2026-08-28). 몸통 캡슐과 겹치므로 히트 우선순위(HitBeats)가 세부를 우선한다.</summary>
         public const string Chest = "Chest", LowerBody = "LowerBody";
+        /// <summary>그룹 토큰 전체(선언 순서). 파츠 매핑 UI 목록·토큰 판별에 쓴다.</summary>
         public static readonly string[] All = { Head, Body, LeftArm, RightArm, LeftLeg, RightLeg, Chest, LowerBody };
 
+        // Humanoid 본 → 기본 그룹. 민감 그룹(Chest/LowerBody)은 본이 아니라 콜라이더 스펙으로만 정해진다.
         static readonly Dictionary<HumanBodyBones, string> BoneToGroup = new Dictionary<HumanBodyBones, string>
         {
             { HumanBodyBones.Head, Head }, { HumanBodyBones.Neck, Head },
@@ -24,10 +34,12 @@ namespace OpenMascotAI.Characters.Vrm
             { HumanBodyBones.RightUpperLeg, RightLeg }, { HumanBodyBones.RightLowerLeg, RightLeg }, { HumanBodyBones.RightFoot, RightLeg },
         };
 
+        /// <summary>Humanoid 본이 속한 기본 그룹 토큰. 손가락·눈·LastBone 등 표에 없는 본은 null.</summary>
         public static string GroupOf(HumanBodyBones bone) => BoneToGroup.TryGetValue(bone, out var g) ? g : null;
 
         /// <summary>기본 세트 터치 폴더명(DefaultVrmaScan.Parts와 같은 어휘 — 한쪽만 고쳐 어긋나지 않게 상수로 둔다).</summary>
         public const string TouchHead = "head", TouchBody = "body", TouchArm = "arm", TouchLeg = "leg", TouchGeneral = "general";
+        /// <summary>민감 부위 터치 폴더명(IsSensitiveFolder가 참인 둘).</summary>
         public const string TouchChest = "chest", TouchLower = "lower";
 
         /// <summary>
@@ -86,11 +98,14 @@ namespace OpenMascotAI.Characters.Vrm
         /// <summary>콜라이더 정의: From→To 본 사이 캡슐(To가 LastBone이면 From 위치의 구). Radius는 키 1.6m 기준.</summary>
         public readonly struct ColliderSpec
         {
+            /// <summary>그룹 토큰, 시작 본, 끝 본(LastBone = 구), 반지름(m, 키 1.6m 기준), 구일 때 시작 본 기준 오프셋(m, 바인드 시점 월드 축).</summary>
             public readonly string Group; public readonly HumanBodyBones From; public readonly HumanBodyBones To; public readonly float Radius; public readonly Vector3 SphereOffset;
+            /// <summary>값을 그대로 담는 생성자. sphereOffset은 구 콜라이더에서만 쓰인다.</summary>
             public ColliderSpec(string group, HumanBodyBones from, HumanBodyBones to, float radius, Vector3 sphereOffset = default)
             { Group = group; From = from; To = to; Radius = radius; SphereOffset = sphereOffset; }
         }
 
+        /// <summary>그룹별 콜라이더 정의 8개. VrmHitColliders.Build가 순서대로 생성한다(본이 없는 항목은 건너뜀).</summary>
         public static readonly ColliderSpec[] Colliders =
         {
             new ColliderSpec(Head, HumanBodyBones.Head, HumanBodyBones.LastBone, 0.11f, new Vector3(0f, 0.08f, 0f)),   // 머리: 구

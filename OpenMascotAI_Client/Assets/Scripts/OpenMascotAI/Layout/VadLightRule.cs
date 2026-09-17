@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Layout/VadLightRule.cs
+// 음성 감지(VAD) 상태등 판정 규칙 — 모델 존재·마이크 동작·화자 오류·거부 점등을 우선순위대로 StatusLightState 하나로 접는다. 순수.
+// GUI/Widgets/StatusLights가 RuntimeState 값을 매 프레임 넘겨 묻는다.
+// EN: Pure priority rule turning VAD-model presence, mic state, speaker-verification error and the reject
+//     flash into one StatusLightState. Queried each frame by the StatusLights widget from RuntimeState.
+// ──────────────────────────────────────────────────────────────────────────────
 namespace OpenMascotAI.Layout
 {
     /// <summary>
@@ -9,6 +16,7 @@ namespace OpenMascotAI.Layout
     /// </summary>
     public static class VadLightRule
     {
+        /// <summary>클래스 설명의 우선순위대로 판정. rejectUntil/now는 RejectFlash 규약(realtimeSinceStartup 초).</summary>
         public static StatusLightState Decide(bool vadExists, bool micRunning, bool speakerError,
                                               float rejectUntil, float now)
         {

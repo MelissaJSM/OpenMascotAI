@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Settings/SettingsService.cs
+// 설정의 런타임 보관소(정적) — Current(확정)/Draft(설정창 편집 사본), 부팅 로드·마이그레이션, 커밋·취소·초기화.
+// 앱 전역(AudioBridge·GUI·Characters·Windows 등)이 Current를 읽고, SettingController/SaveController가 Draft 수명을 관리한다. 메인스레드 전용.
+// EN: Static runtime store for settings — Current (committed) vs Draft (settings-window copy), boot load with
+//     migration, commit/cancel/reset. Read app-wide; Draft lifecycle driven by the settings window. Main thread only.
+// ──────────────────────────────────────────────────────────────────────────────
 using UnityEngine;
 
 namespace OpenMascotAI.Settings
@@ -9,10 +16,15 @@ namespace OpenMascotAI.Settings
     /// </summary>
     public static class SettingsService
     {
+        /// <summary>확정된 설정(부팅 로드·커밋 결과). Init 전에는 null.</summary>
         public static AppSettings Current { get; private set; }
+        /// <summary>설정창이 열려 있는 동안의 편집 사본. 닫히면 null.</summary>
         public static AppSettings Draft { get; private set; }
+        /// <summary>settings.json 경로(Init에서 정해짐).</summary>
         public static string FilePath { get; private set; }
+        /// <summary>편집 중이면 Draft, 아니면 Current — 미리보기가 읽는 값.</summary>
         public static AppSettings Active => Draft ?? Current;
+        /// <summary>Init을 마쳤는가.</summary>
         public static bool Initialized => Current != null;
 
         /// <summary>
@@ -29,6 +41,8 @@ namespace OpenMascotAI.Settings
             Init(SettingsPaths.ResolveDefault(), new PlayerPrefsSource());
         }
 
+        /// <summary>경로·레거시 소스를 지정해 초기화(테스트가 직접 부른다). 파일 없음 → 마이그레이션 또는 기본값 생성 후 저장,
+        /// 손상 → 기본값 재생성, 읽기 실패 → 파일 보존·메모리 기본값(LoadedFromFallback). 끝에 UpgradeSchema·Normalize.</summary>
         public static void Init(string filePath, ILegacySource legacy)
         {
             FilePath = filePath;
@@ -78,15 +92,18 @@ namespace OpenMascotAI.Settings
             return ok;
         }
 
+        /// <summary>JSON 왕복 깊은 복사 — Draft 생성용(JsonUtility 직렬화 대상 필드만 복사된다).</summary>
         public static AppSettings Clone(AppSettings s)
             => JsonUtility.FromJson<AppSettings>(JsonUtility.ToJson(s));
 
+        /// <summary>설정창 열기 — Current 복사본을 Draft로 만든다.</summary>
         public static AppSettings BeginDraft()
         {
             Draft = Clone(Current);
             return Draft;
         }
 
+        /// <summary>확인 — Draft를 Current로 교체하고 즉시 저장. 호출 전에 CarryOverExternalFields를 거쳐야 설정창 밖 기록이 살아남는다.</summary>
         public static void CommitDraft()
         {
             if (Draft == null) return;
@@ -95,6 +112,7 @@ namespace OpenMascotAI.Settings
             Save();
         }
 
+        /// <summary>취소 — Draft를 버린다(Current 불변).</summary>
         public static void CancelDraft() => Draft = null;
 
         /// <summary>

@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Layout/ThinkBalloonGeometry.cs
+// 감정 카드(ThinkPanel) 기하 상수와 꼬리 배치 계산 — 순수. GUI/Satellite/ThinkBalloonView가 카드·꼬리·그림자를 그릴 때 읽는다.
+// TailHeight는 SatelliteLayoutSolver.DefaultSpacing과 짝이다.
+// EN: Geometry constants and tail placement for the emotion card. Read by ThinkBalloonView when laying out
+//     the card, tail and shadow; TailHeight is paired with SatelliteLayoutSolver.DefaultSpacing.
+// ──────────────────────────────────────────────────────────────────────────────
 using UnityEngine;
 
 namespace OpenMascotAI.Layout
@@ -29,6 +36,7 @@ namespace OpenMascotAI.Layout
         /// <summary>그림자를 아래로 내리는 거리.</summary>
         public const float ShadowDrop = 3f;
 
+        /// <summary>감정 이미지 영역 = 카드에서 Padding을 사방 뺀 크기.</summary>
         public static Vector2 ImageSize => new Vector2(CardSize.x - Padding * 2f, CardSize.y - Padding * 2f);
 
         /// <summary>
@@ -45,12 +53,14 @@ namespace OpenMascotAI.Layout
             }
         }
 
+        /// <summary>꼬리 삼각형 하나의 앵커 위치·회전 — 테두리용과 채움용을 각각 받는다.</summary>
         public readonly struct TailPlacement
         {
             /// <summary>카드(중심 피벗) 기준 앵커 위치.</summary>
             public readonly Vector2 AnchoredPosition;
             /// <summary>z 회전(도). 기준 삼각형은 위를 향한다 — +90°면 왼쪽, -90°면 오른쪽.</summary>
             public readonly float ZRotation;
+            /// <summary>값 묶음 생성.</summary>
             public TailPlacement(Vector2 anchoredPosition, float zRotation)
             {
                 AnchoredPosition = anchoredPosition;

@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/Guide/GuideDocument.cs
+// 설정창 '가이드' 탭 본문 로더 — 원격 마크다운(GuideSource 주소)을 받아 GuideMarkdown으로 블록화하고 카드/표/이미지로 그린다.
+// 실패하면 언어별 디스크 캐시 → 내장 요약(GuideViewer.BuildInline) 순으로 폴백. UiRuntimeBootstrap.Tabs가 탭 Content에
+// Load로 붙이고, 실제 코루틴은 탭이 처음 활성화되는 OnEnable에서 시작한다(비활성 오브젝트는 코루틴 불가).
+// EN: Loader/renderer for the in-app guide tab — fetches remote markdown, caches it per language, and falls back to
+//     the cache and then to the built-in summary. Attached by the bootstrap; runs once the tab becomes active.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
@@ -39,15 +47,16 @@ namespace OpenMascotAI.GUI.Guide
         /// <summary>탭을 열 때 잡은 UI 언어 — 로드 도중 바뀌어도 한 번의 로드는 일관되게 간다.</summary>
         string _language;
 
+        /// <summary>현재 언어의 문서 주소 — 이미지 상대 경로 절대화의 기준이기도 하다.</summary>
         string DocUrl => GuideSource.DocUrlFor(_language);
 
         const float ImageMaxHeight = 260f;   // 카드 안에서 이미지가 너무 커지지 않게
         const float TableCellGap = 16f;      // 표 열 사이 간격
-        const int TimeoutSeconds = 10;
+        const int TimeoutSeconds = 10;       // 문서·이미지 요청 각각의 타임아웃(초)
 
-        RectTransform _content;
-        TMP_FontAsset _font;
-        bool _started, _complete;
+        RectTransform _content;   // 탭의 스크롤 Content — 카드들을 여기에 쌓는다
+        TMP_FontAsset _font;      // 한글 폰트(런타임 TMP 기본 폰트에는 한글이 없다)
+        bool _started, _complete; // 로드 상태기계: started=코루틴 진행 중, complete=본문까지 그려 재로드 불필요
 
         /// <summary>
         /// 가이드 탭에 문서 로더를 붙인다.
@@ -70,6 +79,7 @@ namespace OpenMascotAI.GUI.Guide
         /// <summary>탭이 켜지는 순간 — 여기서야 코루틴을 시작할 수 있다.</summary>
         void OnEnable() => Begin();
 
+        /// <summary>로드 시작 게이트(멱등) — 진행 중·완료·비활성이면 아무것도 안 한다. 언어는 여기서 한 번 잡는다.</summary>
         void Begin()
         {
             if (_started || _complete || _content == null) return;
@@ -85,6 +95,8 @@ namespace OpenMascotAI.GUI.Guide
             if (!_complete) _started = false;
         }
 
+        /// <summary>로드 본체 — "불러오는 중" 안내 → 네트워크 요청(성공 시 캐시 저장) → 캐시 폴백 → 내장 폴백 → 블록 렌더 → 이미지 채우기.
+        /// 탭이 꺼지면 코루틴이 죽고 OnDisable이 _started를 내려 다음 켜짐에 처음부터 다시 돈다.</summary>
         IEnumerator Run()
         {
             Clear();   // 재시도 대비 — 앞선 시도가 남긴 것을 지우고 시작한다
@@ -139,12 +151,14 @@ namespace OpenMascotAI.GUI.Guide
         }
 
         // ── 화면 구성 ───────────────────────────────────────────────────────────
+        /// <summary>Content의 자식(카드) 전부 제거.</summary>
         void Clear()
         {
             for (int i = _content.childCount - 1; i >= 0; i--)
                 Destroy(_content.GetChild(i).gameObject);
         }
 
+        /// <summary>보조색 한 줄 안내 카드("불러오는 중…").</summary>
         void BuildNotice(string message)
         {
             var card = NewCard();
@@ -152,6 +166,7 @@ namespace OpenMascotAI.GUI.Guide
             t.color = UiTheme.TextSecondary;
         }
 
+        /// <summary>텍스트 블록 카드 — GuideMarkdown이 만든 TMP 리치 텍스트를 그대로 넣는다.</summary>
         void BuildText(string rich)
         {
             var card = NewCard();
@@ -211,6 +226,7 @@ namespace OpenMascotAI.GUI.Guide
             }
         }
 
+        /// <summary>이미지 자리 표시 카드(반투명 판 + 선택적 캡션). 반환 holder를 FillImage가 실제 스프라이트로 채우거나 실패 시 지운다.</summary>
         RectTransform BuildImagePlaceholder(GuideBlock block)
         {
             var card = NewCard();
@@ -235,24 +251,19 @@ namespace OpenMascotAI.GUI.Guide
             return rt;
         }
 
-        /// <summary>
-        /// 자리 표시들을 순서대로 채운다.
-        ///
-        /// 문서에 적힌 주소를 그대로 받을 수 있으면(GitHub raw 등 보통의 경우) 그것을 쓴다.
-        /// 깃북만 예외라서, 문서에 "/files/&lt;id&gt;" 같은 내부 참조가 적혀 있을 때만
-        /// 페이지 HTML을 뒤져 실제 주소를 찾는 우회로로 넘어간다.
-        /// </summary>
-        /// <summary>문서에 적힌 주소로 이미지를 차례대로 받는다.</summary>
+        /// <summary>자리 표시들을 순서대로 채운다 — 문서에 적힌 주소(GitHub raw 등)로 이미지를 차례대로 받는다. 깃북 내부 참조 우회는 현재 코드에 없다.</summary>
         IEnumerator FillImages(List<RectTransform> holders, List<string> srcUrls)
         {
             for (int i = 0; i < holders.Count; i++) yield return FillImage(holders[i], srcUrls[i]);
         }
 
+        /// <summary>실패한 이미지의 자리 표시 제거(캡션이 있는 카드는 캡션만 남는다).</summary>
         static void Drop(RectTransform holder)
         {
             if (holder != null) Destroy(holder.gameObject);
         }
 
+        /// <summary>이미지 1장 다운로드 → Sprite로 만들어 holder의 Image에 대입(preserveAspect 유지). 실패·타임아웃이면 Drop.</summary>
         IEnumerator FillImage(RectTransform holder, string url)
         {
             if (holder == null || string.IsNullOrWhiteSpace(url)) yield break;
@@ -276,6 +287,7 @@ namespace OpenMascotAI.GUI.Guide
             }
         }
 
+        /// <summary>Surface 톤 라운드 카드(VLG + 세로 ContentSizeFitter) — 블록 하나당 한 장.</summary>
         RectTransform NewCard()
         {
             var go = new GameObject("Card", typeof(RectTransform), typeof(Image));
@@ -298,6 +310,7 @@ namespace OpenMascotAI.GUI.Guide
             return rt;
         }
 
+        /// <summary>본문 서식(FontBody·TextPrimary·리치 텍스트·줄/문단 간격)의 TMP 텍스트를 parent에 만든다.</summary>
         TMP_Text NewText(RectTransform parent, string text)
         {
             var go = new GameObject("Text", typeof(RectTransform));
@@ -317,14 +330,17 @@ namespace OpenMascotAI.GUI.Guide
 
         // ── 캐시 ────────────────────────────────────────────────────────────────
         // 언어별로 파일을 나눈다 — 언어를 바꿨는데 옛 언어의 캐시가 보이면 안 된다.
+        /// <summary>현재 언어의 캐시 파일 경로(persistentDataPath 아래).</summary>
         string CachePath => Path.Combine(Application.persistentDataPath, GuideSource.CacheFileFor(_language));
 
+        /// <summary>받은 마크다운을 캐시 파일에 쓴다 — 실패는 경고만(다음 로드에서 옛 캐시나 내장본으로 간다).</summary>
         void SaveCache(string md)
         {
             try { File.WriteAllText(CachePath, md); }
             catch (System.Exception e) { Debug.LogWarning("[Guide] 캐시 저장 실패: " + e.Message); }
         }
 
+        /// <summary>캐시 파일을 읽는다 — 없거나 읽기 실패면 null.</summary>
         string LoadCache()
         {
             try { return File.Exists(CachePath) ? File.ReadAllText(CachePath) : null; }

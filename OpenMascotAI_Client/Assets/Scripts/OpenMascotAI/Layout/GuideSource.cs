@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Layout/GuideSource.cs
+// 가이드 문서의 다운로드 주소·언어별 캐시 파일명·브라우저용 발행 주소를 정하는 순수 로직.
+// GUI/Guide/GuideDocument가 언어 설정을 넘겨 묻는다. 본문 변환은 GuideMarkdown.
+// EN: Pure resolver for where the in-app guide comes from (raw repo URL), its per-language cache file
+//     name and the public GitBook URL. Queried by GuideDocument; parsing lives in GuideMarkdown.
+// ──────────────────────────────────────────────────────────────────────────────
 namespace OpenMascotAI.Layout
 {
     /// <summary>
@@ -13,8 +20,10 @@ namespace OpenMascotAI.Layout
     /// </summary>
     public static class GuideSource
     {
+        // 저장소 raw 마크다운 루트 — 뒤에 언어 폴더(ko/en)가 붙는다
         const string RawBase =
             "https://raw.githubusercontent.com/MelissaJSM/OpenMascotAI/main/docs/manual/";
+        // 깃북 발행 사이트(영어는 /en)
         const string SiteBase = "https://melissa-industry.gitbook.io/openmascotai";
 
         /// <summary>지원 언어로 정규화 — 모르는 값·빈 값은 한국어.</summary>

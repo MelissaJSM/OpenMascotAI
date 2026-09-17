@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Characters/Vrm/VrmDriver.cs
+// VRM 캐릭터의 매 프레임 포즈·표정 파이프라인(MonoBehaviour, Vrm10Instance와 같은 GO). VrmCharacterLoader.Assemble이 AddComponent+Bind하고,
+// EmotialController가 PlayMotion/SetEmotionKey/PlayTouchReaction을, 설정 UI가 SetTilt/SetYaw/SetLightIntensity를 부른다.
+// 순수 계산은 BlinkTimer·BreathingLayer·ExpressionFader·HeadAim·LipSyncLevel·VrmMotionScheduler에 위임하고 여기서는 컨트롤 릭에 쓴다.
+// EN: Per-frame pose/expression driver for a loaded VRM: rest pose → motion layers → breathing → head aim → expressions → Process().
+//     Attached by VrmCharacterLoader; EmotialController drives motions/emotions, settings UI drives tilt/yaw/light. Main thread (LateUpdate).
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -20,17 +28,20 @@ namespace OpenMascotAI.Characters.Vrm
     public sealed class VrmDriver : MonoBehaviour
     {
         // 안식 자세(T포즈 → 팔 내림). 왼팔은 -X로 뻗어 있으므로 +Z 회전이 아래, 오른팔은 -Z 회전이 아래.
+        /// <summary>안식 자세 팔 내림 각(도): 위팔·아래팔. VrmaExporter의 안식 자세 규약과 같은 값.</summary>
         public const float RestUpperArmDeg = 62f, RestLowerArmDeg = 12f;
+        /// <summary>조준 각을 머리·목·가슴에 나누는 비율.</summary>
         public const float HeadShare = 0.6f, NeckShare = 0.25f, BodyShare = 0.15f;   // 합 1.0 — Live2D ParamBodyAngleX처럼 상체도 조금 따라간다
+        /// <summary>UniVRM LookAt 타깃 프록시를 머리에서 띄우는 거리(m).</summary>
         public const float LookProxyDistance = 1f;   // 눈(LookAt) 프록시: 머리에서 조준 방향으로 이 거리(m)에 둔다
-        const int SampleCount = 256;
+        const int SampleCount = 256;   // 립싱크 RMS 창(샘플 수)
 
         Vrm10Instance _vrm;
-        Transform _tilt;
-        ICubismLookTarget _lookTarget;
-        AudioSource _audio;
-        Transform _lookProxy;
-        Light _light;
+        Transform _tilt;                 // Root/TiltPivot — 시야각·빌보드 요를 쓰는 피벗
+        ICubismLookTarget _lookTarget;   // 씬 CubismLookTarget(마우스 월드 좌표·활성 여부)
+        AudioSource _audio;              // TTS 출력 — 립싱크 RMS 원천
+        Transform _lookProxy;            // UniVRM LookAt이 볼 가짜 타깃(눈동자용) — Bind가 만들고 Unbind가 파괴
+        Light _light;                    // 로더가 만든 Directional Light(강도 조절만)
         Camera _cam;   // Camera.main은 태그 검색이라 첫 성공 시 캐시, null이면 재조회
         Camera Cam { get { if (_cam == null) _cam = Camera.main; return _cam; } }
         float _tiltPitch, _yaw;   // 시야각(상하)·좌우 회전(도) — 설정값(CharacterState.cameraPitch/cameraYaw), 변경 시 즉시 적용
@@ -42,8 +53,8 @@ namespace OpenMascotAI.Characters.Vrm
         readonly BreathingLayer _breath = new BreathingLayer();
         readonly float[] _samples = new float[SampleCount];
         readonly Dictionary<string, ExpressionKey> _keyCache = new Dictionary<string, ExpressionKey>(StringComparer.Ordinal);
-        readonly HashSet<ExpressionKey> _touched = new HashSet<ExpressionKey>();
-        readonly HashSet<ExpressionKey> _live = new HashSet<ExpressionKey>();
+        readonly HashSet<ExpressionKey> _touched = new HashSet<ExpressionKey>();   // 지난 프레임에 가중치를 준 키 — 이번에 빠지면 0으로 되돌린다
+        readonly HashSet<ExpressionKey> _live = new HashSet<ExpressionKey>();      // 이번 프레임에 가중치를 준 키
         readonly Dictionary<ExpressionKey, float> _acc = new Dictionary<ExpressionKey, float>();   // 이번 프레임 감정 표정 가중치 합산(합성 키 성분 포함)
         readonly List<string> _diagnostics = new List<string>();
         readonly VrmMotionScheduler _motions = new VrmMotionScheduler();
@@ -51,11 +62,14 @@ namespace OpenMascotAI.Characters.Vrm
         Vector3 _sinkHipsT; bool _hasHipsT;                          // 싱크 T포즈 힙 위치(안식 자세 기준·힙 스케일 리타깃 기준)
         Vector3 _motionHips; bool _hasMotionHips;                    // 이번 프레임 모션이 정한 힙 위치(ApplyBreathing이 그대로 적용 — bob 없음)
         float _motionWeight;                                         // 이번 프레임 최대 레이어 가중치 — 호흡 감쇠용(모션과 이중으로 흔들리지 않게)
-        float _t;
+        float _t;        // 바인드 후 누적 시간(초) — 호흡 위상
         bool _bound;
 
+        /// <summary>런타임 진단(없는 표정 키 등). 매핑 창이 읽는다.</summary>
         public IReadOnlyList<string> Diagnostics => _diagnostics;
+        /// <summary>지금 페이드인 중이거나 켜진 감정 표정 키("" = 없음). 터치 표정 오버라이드가 복귀 키로 저장한다.</summary>
         public string CurrentEmotionKey => _fader.Current;
+        /// <summary>Bind가 끝났고 인스턴스가 살아 있는가. false면 모든 API가 no-op.</summary>
         public bool IsBound => _bound && _vrm != null;
 
         /// <summary>로더가 호출. tiltPivot = Root/TiltPivot(시야각 기울기), lookTarget = 씬 CubismLookTarget(마우스 월드 좌표), light = 로더가 만든 Directional Light.</summary>
@@ -80,6 +94,7 @@ namespace OpenMascotAI.Characters.Vrm
             _bound = true;
         }
 
+        /// <summary>모션을 멈추고 LookAt 프록시를 파괴한 뒤 인스턴스 참조를 놓는다. OnDestroy가 부르며 여러 번 불러도 안전.</summary>
         public void Unbind()
         {
             _bound = false;
@@ -89,12 +104,15 @@ namespace OpenMascotAI.Characters.Vrm
         }
 
         // ── 모션 API ─────────────────────────────────────────────────────
+        /// <summary>스케줄러 큐에 모션이 있는가(로딩 루프 되살리기 판정).</summary>
         public bool IsMotionPlaying => _motions.IsPlaying;
+        /// <summary>최신 비루프 모션이 끝나 큐에서 빠질 때(스케줄러 이벤트 전달). LateUpdate 안에서 동기 호출.</summary>
         public event Action<IVrmMotionClip> MotionEnded { add => _motions.MotionEnded += value; remove => _motions.MotionEnded -= value; }
         /// <summary>Live2D EmotialController.PlayMotion과 같은 규약(기본 Force·비루프·속도 1). 바인드 전이면 false.
         /// amplitude = 모션 크기 배율(0..1, 반복감 완화), mirror = 좌우 반전 재생(오른쪽 접촉 시 왼쪽 기준 클립을 뒤집는다).</summary>
         public bool PlayMotion(IVrmMotionClip clip, VrmMotionPriority priority = VrmMotionPriority.Force, bool loop = false, float speed = 1f, float amplitude = 1f, bool mirror = false)
             => IsBound && _motions.Play(clip, priority, loop, Mathf.Max(0.01f, speed), Time.time, amplitude, mirror);
+        /// <summary>모든 모션 즉시 정지(다음 프레임부터 안식 자세). MotionEnded는 발화하지 않는다.</summary>
         public void StopAllMotions() => _motions.StopAll();
         /// <summary>순간이동(배치·복구·초기화) 뒤 머리카락/꼬리가 튕기지 않게 스프링본을 초기 자세로(UniVRM IVrm10SpringBoneRuntime.RestoreInitialTransform).</summary>
         public void ResetSpringBones() { if (IsBound) _vrm.Runtime.SpringBone.RestoreInitialTransform(); }
@@ -112,6 +130,7 @@ namespace OpenMascotAI.Characters.Vrm
             }
             _fader.SetTarget(key);
         }
+        /// <summary>감정 표정 해제(페이드아웃).</summary>
         public void ClearEmotion() => _fader.SetTarget("");
         /// <summary>터치 폴백 반응(모션 없을 때): 머리 끄덕 0.4s.</summary>
         public void PlayTouchReaction() => _aim.TriggerNod();
@@ -120,6 +139,7 @@ namespace OpenMascotAI.Characters.Vrm
         public void SetTilt(float pitchDeg) { _tiltPitch = Mathf.Clamp(pitchDeg, -Settings.CharacterState.CameraPitchLimit, Settings.CharacterState.CameraPitchLimit); ApplyOrientation(); }
         /// <summary>좌우 회전(도, ±CharacterState.CameraYawLimit): 틸트 피벗 Y축, 빌보드 요 위 오프셋. 양수 = 모델이 화면 오른쪽(+X)을 향해 돈다.</summary>
         public void SetYaw(float yawDeg) { _yaw = Mathf.Clamp(yawDeg, -Settings.CharacterState.CameraYawLimit, Settings.CharacterState.CameraYawLimit); ApplyOrientation(); }
+        /// <summary>조명 강도(0.2~2 클램프) — 캐릭터 카드 슬라이더(CharacterState.lightIntensity).</summary>
         public void SetLightIntensity(float v) { if (_light != null) _light.intensity = Mathf.Clamp(v, 0.2f, 2f); }
 
         /// <summary>원근 카메라에선 화면 끝의 캐릭터가 옆에서 보여 돌아선 듯 찍힌다 — 몸을 항상 시청자(카메라) 쪽으로 요 회전해 화면 어디서나 정면(2D가 늘 정면인 것과 같은 체감). 사용자 좌우 회전(cameraYaw)은 그 위 오프셋, 시야각(cameraPitch)은 X.</summary>
@@ -140,6 +160,7 @@ namespace OpenMascotAI.Characters.Vrm
         }
 
         // ── 파이프라인 ─────────────────────────────────────────────────
+        /// <summary>매 프레임 파이프라인 실행. LateUpdate인 이유: UniVRM 스프링본·LookAt보다 먼저 컨트롤 릭을 써야 Process()가 그 값을 쓴다.</summary>
         void LateUpdate() => SimulateFrameForTest(Time.deltaTime);
 
         /// <summary>테스트 전용 — LateUpdate 본문을 dt로 1프레임 실행.</summary>
@@ -236,6 +257,8 @@ namespace OpenMascotAI.Characters.Vrm
             _hasMotionHips = false;
         }
 
+        /// <summary>마우스 방향을 머리 로컬로 바꿔 HeadAim에 넣고, 결과 요/피치를 가슴·목·머리에 비율대로 곱한다. UniVRM LookAt(눈동자) 프록시도 같은 방향에 둔다.
+        /// 시선 추적이 꺼지면(설정·창 열림) 정면으로 돌아온다.</summary>
         void ApplyHeadAim(Vrm10RuntimeControlRig rig, float dt)
         {
             var settings = SettingsService.Current;
@@ -277,6 +300,7 @@ namespace OpenMascotAI.Characters.Vrm
             Mul(rig, HumanBodyBones.Head, Quaternion.Euler(-pitch * HeadShare, _aim.Yaw * HeadShare, 0f));
         }
 
+        /// <summary>표정 가중치 쓰기: 감정 크로스페이드(합성 키 분해 포함) → 지난 프레임 키 중 빠진 것 0으로 → blink → 오디오 RMS 립싱크(aa).</summary>
         void ApplyExpressions(float dt)
         {
             var ex = _vrm.Runtime.Expression;
@@ -315,18 +339,21 @@ namespace OpenMascotAI.Characters.Vrm
             if (_keyCache.TryGetValue(key, out var e)) _acc[e] = (_acc.TryGetValue(e, out var v0) ? v0 : 0f) + weight;
         }
 
+        /// <summary>컨트롤 본의 로컬 회전을 대입(본이 없으면 무시).</summary>
         static void Set(Vrm10RuntimeControlRig rig, HumanBodyBones bone, Quaternion q)
         {
             var t = rig.GetBoneTransform(bone);
             if (t != null) t.localRotation = q;
         }
 
+        /// <summary>컨트롤 본의 로컬 회전에 q를 곱한다(기존 모션·호흡 위에 얹기, 본이 없으면 무시).</summary>
         static void Mul(Vrm10RuntimeControlRig rig, HumanBodyBones bone, Quaternion q)
         {
             var t = rig.GetBoneTransform(bone);
             if (t != null) t.localRotation = t.localRotation * q;
         }
 
+        /// <summary>인스턴스 파괴 시 Unbind — LookAt 프록시 회수·모션 정지.</summary>
         void OnDestroy() => Unbind();
     }
 }

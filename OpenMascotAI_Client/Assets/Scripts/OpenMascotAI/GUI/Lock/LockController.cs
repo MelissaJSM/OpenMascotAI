@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/Lock/LockController.cs
+// 화면 잠금 컨트롤러 본체 조각 — 잠금 켜기/끄기(LockManagement)·부팅 잠금 토글·비밀번호 변경/검증·구 PlayerPrefs 키 재이관.
+// 씬 MonoBehaviour(GameManager.LockController). GameManager.Awake가 저장된 잠금/부팅 잠금 상태로 LockManagement를 부르고,
+// 트레이 '잠금'(UiRuntimeBootstrap.Tabs)과 잠금 패널의 UnityEvent가 나머지 진입점이다. 해시 계산은 Settings/LockPasswordHasher.
+// 짝 파일: LockController.Panels(디머/팝업 표시·입력칸 헬퍼).
+// EN: Main partial of the screen-lock controller — lock/unlock with voice-gate coordination, boot-lock toggle,
+//     salted-hash password change/verify, and one-time migration of legacy PlayerPrefs keys.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using OpenMascotAI.Localization;
 using OpenMascotAI.Server;
@@ -68,32 +77,42 @@ namespace OpenMascotAI.GUI.Lock
 
         #region Inspector Fields (인스펙터 설정)
 
+        /// <summary>잠금 메뉴 디머(트레이 '잠금'이 여는 메뉴) — On/OffLockDimmer.</summary>
         [Header("UI Panels")]
         [Tooltip("잠금 화면 배경 디머(Dimmer) 패널")]
         [SerializeField] private GameObject lockDimmer;
 
+        /// <summary>비밀번호 변경 팝업 — On/OffLockPasswordChange.</summary>
         [Tooltip("비밀번호 변경 팝업 패널")]
         [SerializeField] private GameObject lockPasswordChange;
 
+        /// <summary>잠금 알림 디머 — 잠금 켤 때 OffLockAlertDimmer로 반드시 내린다.</summary>
         [Tooltip("잠금 알림 디머 패널")]
         [SerializeField] private GameObject lockAlertDimmer;
 
+        /// <summary>잠금 화면 상단 문구(일반 잠금 / 잠긴 채 재기동 구분).</summary>
         [Header("UI Texts & Labels")]
         [Tooltip("잠금 상태 메시지를 표시하는 텍스트")]
         [SerializeField] private TMP_Text lockToggleText;
 
+        /// <summary>비밀번호 변경 결과 문구 오브젝트(자식 TMP_Text는 Awake에서 캐시).</summary>
         [Tooltip("비밀번호 확인 결과 메시지를 표시하는 오브젝트 (내부에 Text 포함)")]
         [SerializeField] private GameObject passwordCheckAnnouncement; 
+        /// <summary>비밀번호 변경 결과 문구 오브젝트의 공개 접근자(외부 재배선용 — 현재 코드에서 호출처 없음).</summary>
         public GameObject PasswordCheckAnnouncement { get => passwordCheckAnnouncement; set => passwordCheckAnnouncement = value; }
 
+        /// <summary>잠금 화면 메시지 텍스트(씬 직렬화 참조 — 현재 코드에서는 쓰지 않는다).</summary>
         [Tooltip("잠금 화면 메시지 텍스트")]
         [SerializeField] private TMP_Text lockMessageText;
 
+        /// <summary>부팅 잠금 토글 버튼 라벨 — UpdateBootLockButtonLabel이 갱신.</summary>
         [Tooltip("부팅 잠금 설정 버튼 텍스트")]
         [SerializeField] private TMP_Text bootLockButtonText;
 
+        /// <summary>잠금 해제 실패 문구 오브젝트(자식 TMP_Text는 Awake에서 캐시).</summary>
         [Tooltip("잠금 해제 실패 시 알림 메시지를 표시하는 오브젝트")]
         [SerializeField] private GameObject unlockAnnouncementObject; 
+        /// <summary>잠금 해제 실패 문구 오브젝트의 공개 접근자(외부 재배선용 — 현재 코드에서 호출처 없음).</summary>
         public GameObject UnlockAnnouncementObject { get => unlockAnnouncementObject; set => unlockAnnouncementObject = value; }
 
         #endregion
@@ -113,6 +132,7 @@ namespace OpenMascotAI.GUI.Lock
 
         #region Unity Lifecycle (유니티 생명주기)
 
+        /// <summary>매니저 참조·문구 TMP 캐시, 비밀번호 저장소 기본값 보장, 부팅 잠금 라벨 초기화. GameManager가 먼저 초기화돼 있어야 한다.</summary>
         private void Awake()
         {
             // 매니저 참조 가져오기

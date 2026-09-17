@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Settings/SpeakerCardButtons.cs
+// 음성 탭 "내 목소리만 듣기" 카드의 버튼 활성·문구 규칙 — /asr/status 응답 하나로 등록·삭제·보정 버튼 상태를 정한다. 순수.
+// GUI/SettingsUi/VoiceTabController(.Status/.Flow)가 응답을 받을 때마다 Derive를 부른다.
+// EN: Pure rule deriving the enroll/delete/calibrate button states and the enroll label from one /asr/status
+//     reply. Called by VoiceTabController whenever the status changes.
+// ──────────────────────────────────────────────────────────────────────────────
 using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.Settings
@@ -9,25 +16,36 @@ namespace OpenMascotAI.Settings
     /// </summary>
     public static class SpeakerCardButtons
     {
+        /// <summary>등록 버튼 문구 — 미등록.</summary>
         public static string LabelEnroll => Loc.T("등록");
+        /// <summary>등록 버튼 문구 — 등록됨(잠금).</summary>
         public static string LabelDone => Loc.T("등록 완료");
+        /// <summary>등록 버튼 문구 — 모델이 바뀌어 재등록 필요.</summary>
         public static string LabelReEnroll => Loc.T("재등록");
 
         /// <summary>/asr/status 중 이 카드가 보는 세 필드. null(응답 없음)은 Derive(null)로 넘긴다.</summary>
         public readonly struct Status
         {
+            /// <summary>서버 화자 모델 준비됨 / 등록 있음 / 모델이 바뀌어 재등록 필요.</summary>
             public readonly bool Ready, Enrolled, Stale;
+            /// <summary>값 묶음 생성.</summary>
             public Status(bool ready, bool enrolled, bool stale) { Ready = ready; Enrolled = enrolled; Stale = stale; }
         }
 
+        /// <summary>도출 결과 — 세 버튼의 활성과 등록 버튼 문구.</summary>
         public readonly struct Buttons
         {
+            /// <summary>등록 / 삭제 / 보정 버튼 활성.</summary>
             public readonly bool Enroll, Delete, Calibrate;
+            /// <summary>등록 버튼에 보일 문구.</summary>
             public readonly string EnrollLabel;
+            /// <summary>값 묶음 생성.</summary>
             public Buttons(bool enroll, string enrollLabel, bool delete, bool calibrate)
             { Enroll = enroll; EnrollLabel = enrollLabel; Delete = delete; Calibrate = calibrate; }
         }
 
+        /// <summary>규칙: 응답 없음 → 전부 비활성. 등록됨(stale 아님) → 등록 잠금("등록 완료")·삭제·보정 활성.
+        /// stale → "재등록"·삭제. 미등록 → 서버가 준비됐을 때만 등록.</summary>
         public static Buttons Derive(Status? status)
         {
             if (status == null) return new Buttons(false, LabelEnroll, false, false);

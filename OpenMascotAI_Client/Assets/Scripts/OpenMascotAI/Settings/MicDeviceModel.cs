@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Settings/MicDeviceModel.cs
+// 마이크 장치 저장값 → 실제 장치 이름 해석과 드롭다운 옵션 생성 — 순수 규칙.
+// AudioBridge/MicrophoneRecord·UtteranceSampler(장치 선택)·VoiceSettings(기본값)가 쓴다.
+// EN: Pure rules for the microphone picker — resolving the saved label to a device name (null = system
+//     default, missing flag) and building dropdown options. Shared by MicrophoneRecord and UtteranceSampler.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections.Generic;
 
 namespace OpenMascotAI.Settings
@@ -12,6 +19,8 @@ namespace OpenMascotAI.Settings
         /// <summary>설정 기본값 "default" — VoiceSettings.micDevice 초기값.</summary>
         public const string DefaultSetting = "default";
 
+        /// <summary>저장값 → Microphone.Start에 줄 장치 이름. ""·"default"·기본 라벨은 null(시스템 기본).
+        /// 목록에 없으면 null + missing=true.</summary>
         public static string Resolve(string saved, string defaultLabel, IEnumerable<string> available, out bool missing)
         {
             missing = false;
@@ -23,6 +32,7 @@ namespace OpenMascotAI.Settings
             return null;
         }
 
+        /// <summary>[기본 라벨, 장치 이름…] — 빈 이름은 뺀다.</summary>
         public static List<string> BuildOptions(string defaultLabel, IEnumerable<string> devices)
         {
             var options = new List<string> { defaultLabel };

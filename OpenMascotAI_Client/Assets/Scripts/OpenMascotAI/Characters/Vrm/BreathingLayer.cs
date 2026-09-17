@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Characters/Vrm/BreathingLayer.cs
+// VRM 캐릭터의 절차적 호흡·체중 이동 곡선(순수 계산). VrmDriver.ApplyBreathing이 매 프레임 Sample(time)을 불러
+// 가슴·척추·어깨 본에 곱하고, ScaleForMotionWeight로 모션 중에는 진폭을 줄인다. 힙(발)은 건드리지 않는 것이 계약.
+// EN: Procedural breathing/weight-shift curves for VRM characters (pure math, no Unity objects).
+//     Sampled every frame by VrmDriver.ApplyBreathing and multiplied onto chest/spine/shoulder bones; hips stay fixed so feet never float.
+// ──────────────────────────────────────────────────────────────────────────────
 using UnityEngine;
 
 namespace OpenMascotAI.Characters.Vrm
@@ -15,6 +22,7 @@ namespace OpenMascotAI.Characters.Vrm
     /// </summary>
     public sealed class BreathingLayer
     {
+        /// <summary>호흡 주파수(Hz)·가슴/척추/어깨 진폭(도), 체중 이동 요/롤 진폭(도)·주파수(Hz). 실측으로 올려 잡은 값(클래스 설명 참고).</summary>
         public const float BreathHz = 0.25f, ChestAmpDeg = 3f, SpineAmpDeg = 1.2f, ShoulderLiftAmpDeg = 1.2f, SwayYawAmp = 2.5f, SwayRollAmp = 1.8f, SwayHz = 0.07f;
 
         /// <summary>주기 중 들숨이 차지하는 비율. 0.4 = 들숨 40%·날숨 60%.</summary>
@@ -23,9 +31,12 @@ namespace OpenMascotAI.Characters.Vrm
         /// <summary>모션이 완전히 전개됐을 때의 호흡 배율. 0이면 모션 중 호흡이 사라져 오히려 뻣뻣해진다.</summary>
         public const float MotionDamp = 0.35f;
 
+        /// <summary>한 시각의 샘플 — 본별로 곱할 각도(도). VrmDriver.ApplyBreathing이 소비한다.</summary>
         public readonly struct Sampled
         {
+            /// <summary>가슴 피치·척추 피치·어깨 들썩임(왼쪽 기준, 오른쪽은 부호 반전)·체중 이동 요·롤(모두 도).</summary>
             public readonly float ChestPitchDeg, SpinePitchDeg, ShoulderLiftDeg, SwayYawDeg, SwayRollDeg;
+            /// <summary>성분을 그대로 담는 생성자.</summary>
             public Sampled(float chest, float spine, float shoulder, float yaw, float roll)
             { ChestPitchDeg = chest; SpinePitchDeg = spine; ShoulderLiftDeg = shoulder; SwayYawDeg = yaw; SwayRollDeg = roll; }
         }
@@ -43,6 +54,7 @@ namespace OpenMascotAI.Characters.Vrm
         public static float ScaleForMotionWeight(float motionWeight)
             => Mathf.Lerp(1f, MotionDamp, Mathf.Clamp01(motionWeight));
 
+        /// <summary>경과 시각 time(초)의 호흡·체중 이동 각도를 계산한다. 상태가 없어 어느 시각이든 독립적으로 부를 수 있다.</summary>
         public Sampled Sample(float time)
         {
             float breath = BreathCurve(time * BreathHz);

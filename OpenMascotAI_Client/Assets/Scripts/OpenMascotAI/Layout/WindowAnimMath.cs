@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Layout/WindowAnimMath.cs
+// 창 등장·퇴장 애니메이션의 시간 진행(프레임 상한)과 진행도 곡선(smoothstep) — 순수 함수.
+// GUI/Window/WindowAnimator가 매 프레임 Advance → Progress 순으로 부른다.
+// EN: Pure timing math for window show/hide — per-frame step clamp and a smoothstep progress curve.
+//     Driven each frame by WindowAnimator.
+// ──────────────────────────────────────────────────────────────────────────────
 using UnityEngine;
 
 namespace OpenMascotAI.Layout

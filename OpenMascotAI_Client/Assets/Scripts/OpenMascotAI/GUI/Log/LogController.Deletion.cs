@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/Log/LogController.Deletion.cs
+// LogController의 삭제 조각 — 우클릭 '대화 삭제'(DeletePrefabs, RightClickVariable 기준)·전체 삭제 확인(DeleteAllLogs)·
+// 생성된 행 전부 제거(DeleteAllprefabs). 실제 삭제는 LogRpcClient가 서버에 보내고, UI 제거는 ok 콜백(메인 스레드)에서 한다.
+// EN: Deletion partial of LogController — single-entry delete from the context menu, delete-all confirmation,
+//     and clearing every generated row. Server RPC first, UI removal only on the ok callback.
+// ──────────────────────────────────────────────────────────────────────────────
 using UnityEngine;
 using OpenMascotAI.Server.Protocol;
 

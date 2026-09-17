@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/Localize/LocDebugProbe.cs
+// 번역 누락·넘침·글리프 누락 진단 프로브(명령행 -locdebug 전용). IntroFlowController.Run과 UiRuntimeBootstrap.Core가
+// EnsureInstalled를 부르고, 플래그가 없으면 아무것도 설치하지 않는다. 결과는 Debug.LogWarning "[LocDebug]" 한 줄씩.
+// EN: Opt-in (-locdebug) diagnostic that scans active TMP texts once a second for untranslated Hangul, overflow and
+//     missing glyphs, reporting each target once. Not installed without the flag.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -16,13 +23,15 @@ namespace OpenMascotAI.GUI.Localize
     /// </summary>
     public sealed class LocDebugProbe : MonoBehaviour
     {
+        /// <summary>명령행에 -locdebug가 있는가 — 프로세스 시작 시 1회 판정.</summary>
         public static readonly bool Enabled = Array.IndexOf(Environment.GetCommandLineArgs(), "-locdebug") >= 0;
 
-        static LocDebugProbe s_instance;
-        static readonly Regex RichTextTag = new Regex("<[^>]+>");
-        readonly HashSet<string> _reported = new HashSet<string>();
-        float _next;
+        static LocDebugProbe s_instance;                       // 설치된 단일 인스턴스(DontDestroyOnLoad)
+        static readonly Regex RichTextTag = new Regex("<[^>]+>");   // 글리프 검사 전 <b>·<color> 같은 TMP 태그 제거용
+        readonly HashSet<string> _reported = new HashSet<string>();  // "종류|경로" — 이미 보고한 대상
+        float _next;                                            // 다음 스캔 시각(unscaledTime)
 
+        /// <summary>플래그가 켜져 있고 아직 없으면 씬 독립 GameObject에 프로브를 설치한다(멱등).</summary>
         public static void EnsureInstalled()
         {
             if (!Enabled || s_instance != null) return;
@@ -32,6 +41,7 @@ namespace OpenMascotAI.GUI.Localize
             Debug.Log($"[LocDebug] on — language={Loc.Language}");
         }
 
+        /// <summary>1초마다 활성 TMP_Text를 전부 훑어 한글 잔존(영어 모드)·넘침/말줄임·글리프 누락을 Report한다.</summary>
         void Update()
         {
             if (Time.unscaledTime < _next) return;
@@ -76,6 +86,7 @@ namespace OpenMascotAI.GUI.Localize
             Debug.LogWarning($"[LocDebug] {kind} {path}: {brief.Replace("\n", "⏎")}");
         }
 
+        /// <summary>루트부터의 계층 경로("Root/Child/…") — 보고 키와 로그에 쓴다.</summary>
         static string PathOf(Transform t) => t.parent == null ? t.name : PathOf(t.parent) + "/" + t.name;
     }
 }

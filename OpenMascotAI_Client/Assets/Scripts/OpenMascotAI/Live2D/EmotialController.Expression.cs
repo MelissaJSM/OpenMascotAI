@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Live2D/EmotialController.Expression.cs — EmotialController의 표정 조각.
+// 감정 문자열 → 매니페스트 슬롯 → 2D 표정 인덱스 / 3D 표정 키 적용, mood 전환 순간의 반응 모션, 민감 터치 표정 오버라이드와 복귀, 표정 해제.
+// ServerClient(감정 결과·ClearExpression)와 ActionManager(시스템 안내)가 UpdateLive2DExpression을 부른다.
+// EN: Expression partial of EmotialController: maps emotion strings to manifest slots and applies them (2D index / 3D key),
+//     fires the mood-change reaction motion, handles the sensitive-touch expression override/restore and ClearExpression.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using OpenMascotAI.Characters;
@@ -20,6 +27,7 @@ namespace OpenMascotAI.Live2D
     public partial class EmotialController
     {
         // ── 표정 ─────────────────────────────────────────────────────────
+        /// <summary>표정 갱신(카드도 함께). 기존 호출부 호환 오버로드.</summary>
         public void UpdateLive2DExpression(string emotion) => UpdateLive2DExpression(emotion, updateCard: true);
 
         /// <summary>표정 갱신. <paramref name="updateCard"/>가 false면 표정만 바꾸고 감정 카드 슬롯(_balloonSlotWanted)은
@@ -102,6 +110,7 @@ namespace OpenMascotAI.Live2D
             d.SetEmotionKey(key);
         }
 
+        /// <summary>MotionEnded 핸들러 — 터치 반응 모션이 끝나면 오버라이드 전 키로 되돌리고 구독을 푼다.</summary>
         void RestoreTouchExpression(IVrmMotionClip _)
         {
             if (_touchExprRestore == null) return;

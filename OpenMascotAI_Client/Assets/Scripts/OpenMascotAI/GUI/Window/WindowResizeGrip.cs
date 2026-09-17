@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/Window/WindowResizeGrip.cs
+// 창 우하단 리사이즈 그립(씬 베이크, 창 직계 "ResizeGrip"). 드래그로 Target.sizeDelta를 바꾸고 좌상단 모서리를 고정하며,
+// 저장은 DraggableWindow.SaveSize, 재클램프는 OnResized 훅(설치기가 ClampNowToScreen으로 배선)에 맡긴다.
+// ClickThroughController.ResizeGrips에 등록돼 드래그 중엔 그립 밖에서도 창이 인터랙티브로 유지된다.
+// EN: Bottom-right resize grip for the draggable windows — drag changes sizeDelta with the top-left corner pinned;
+//     persistence and re-clamping are delegated to DraggableWindow via SaveSize/OnResized.
+// ──────────────────────────────────────────────────────────────────────────────
 using OpenMascotAI.Layout;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -9,11 +17,16 @@ namespace OpenMascotAI.GUI.Window
     /// 생성 팩토리 Attach()는 T9에서 제거됐다 — 여기 남은 것은 드래그 동작뿐이다.</summary>
     public class WindowResizeGrip : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
     {
+        /// <summary>크기를 바꿀 창 루트 RectTransform.</summary>
         public RectTransform Target;          // 창 루트
+        /// <summary>드래그 클램프 하한(px).</summary>
         public Vector2 MinSize = new(720f, 450f);
+        /// <summary>드래그 종료/중단 시 SaveSize를 부를 창(없으면 저장 생략).</summary>
         public DraggableWindow Window;        // 크기 저장 위임 (null 허용)
+        /// <summary>매 OnDrag·OnEndDrag 뒤 호출되는 훅 — 설치기가 DraggableWindow.ClampNowToScreen으로 배선.</summary>
         public System.Action OnResized;       // 리사이즈 후 훅 (위치 재클램프 등)
 
+        // 드래그 시작 시점의 스냅숏 — 매 OnDrag는 누적이 아니라 시작값 기준 절대 계산(드리프트 방지)
         Vector2 _startSize;
         Vector2 _startPointer;
         Vector3 _startPos;
@@ -22,6 +35,7 @@ namespace OpenMascotAI.GUI.Window
         /// <summary>드래그 중 여부 (클릭스루 게이트는 W2에서 이 프로퍼티로 소비 예정).</summary>
         public bool IsResizing => _resizing;
 
+        /// <summary>왼쪽 버튼 드래그 시작 — 시작 크기·포인터·위치를 스냅숏.</summary>
         public void OnBeginDrag(PointerEventData e)
         {
             // 조기 return 전에 먼저 리셋 — 이전 드래그의 스테일 플래그가 남아있으면
@@ -34,6 +48,7 @@ namespace OpenMascotAI.GUI.Window
             _startPos = Target.position;
         }
 
+        /// <summary>드래그 중 — 시작값 기준으로 크기를 계산·클램프하고 좌상단을 고정하도록 position을 보정한 뒤 OnResized.</summary>
         public void OnDrag(PointerEventData e)
         {
             if (!_resizing) return;
@@ -48,11 +63,12 @@ namespace OpenMascotAI.GUI.Window
             var pos = WindowResizeMath.PositionForFixedTopLeft(
                 (Vector2)_startPos, pivot, _startSize, Target.sizeDelta);
             Target.position = new Vector3(pos.x, pos.y, _startPos.z);
-            // 화면 밖으로 밀려나는 것에 대한 재클램프는 W2에서 OnResized 훅을 통해
-            // DraggableWindow의 ClampToScreen 경로로 처리 예정 — 이번 커밋에서는 생략.
+            // 화면 밖으로 밀려나는 것에 대한 재클램프는 OnResized 훅이 맡는다 —
+            // 부트스트랩(UiRuntimeBootstrap.Windows)이 DraggableWindow.ClampNowToScreen을 배선한다.
             OnResized?.Invoke();
         }
 
+        /// <summary>드래그 종료 — 크기 저장 후 OnResized.</summary>
         public void OnEndDrag(PointerEventData e)
         {
             if (!_resizing) return;
@@ -61,6 +77,7 @@ namespace OpenMascotAI.GUI.Window
             OnResized?.Invoke();
         }
 
+        /// <summary>드래그 도중 창이 닫히는 경우의 정리(크기 저장·플래그 해제).</summary>
         void OnDisable()
         {
             // 드래그 도중 창이 닫히면 EndDrag가 안 온다 — DraggableWindow의 동일 패턴

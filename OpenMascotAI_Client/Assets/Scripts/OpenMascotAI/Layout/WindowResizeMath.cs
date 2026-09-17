@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Layout/WindowResizeMath.cs
+// 창 리사이즈 계산 — 크기 클램프·그립 드래그 → 크기·좌상단 고정 위치 보정. 순수 함수(스크린 픽셀).
+// GUI/Window/WindowResizeGrip(드래그)·DraggableWindow(복원·클램프)가 쓴다.
+// EN: Pure resize math — size clamping, drag delta → size, and the position that keeps the top-left corner
+//     fixed for any pivot. Used by WindowResizeGrip and DraggableWindow.
+// ──────────────────────────────────────────────────────────────────────────────
 using UnityEngine;
 
 namespace OpenMascotAI.Layout
@@ -8,6 +15,7 @@ namespace OpenMascotAI.Layout
         /// <summary>화면 클램프 시 우측/하단에 남길 여백(px) — 그립·DraggableWindow 공용 상수.</summary>
         public const float ScreenEdgeMargin = 40f;
 
+        /// <summary>크기를 [min, 화면 - margin]으로 자른다. NaN·0 이하는 min으로.</summary>
         public static Vector2 Clamp(Vector2 size, Vector2 min, Vector2 screen, float margin)
         {
             if (float.IsNaN(size.x) || float.IsNaN(size.y) || size.x <= 0f || size.y <= 0f)

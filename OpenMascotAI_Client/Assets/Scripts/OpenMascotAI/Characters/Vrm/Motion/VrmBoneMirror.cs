@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Characters/Vrm/Motion/VrmBoneMirror.cs
+// VRMA 클립 좌우 반전용 순수 헬퍼 — 본 이름 Left↔Right 교환과 YZ 평면 회전 반사. VrmDriver.ApplyMotions가 layer.Mirror일 때 쓴다.
+// 반전 여부 판단은 여기 없고 VrmBoneGroups.ShouldMirrorTouch에 있다.
+// EN: Pure helpers for mirrored VRMA playback — swap Left/Right humanoid bones and reflect rotations across the YZ plane.
+//     Used by VrmDriver.ApplyMotions when a layer is flagged Mirror; the decision lives in VrmBoneGroups.ShouldMirrorTouch.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using UnityEngine;
 
@@ -17,6 +24,7 @@ namespace OpenMascotAI.Characters.Vrm.Motion
         // (int)bone → 반대쪽 본. 이름 파싱은 1회만 하고 이후엔 배열 조회.
         static readonly HumanBodyBones[] Swapped = BuildMap();
 
+        /// <summary>HumanBodyBones 전체를 돌며 이름 접두사 Left/Right를 바꿔 반대쪽 본을 찾는다. 짝이 없으면 자기 자신.</summary>
         static HumanBodyBones[] BuildMap()
         {
             int n = (int)HumanBodyBones.LastBone;

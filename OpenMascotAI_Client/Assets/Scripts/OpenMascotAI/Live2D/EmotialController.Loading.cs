@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Live2D/EmotialController.Loading.cs — EmotialController의 3D 로딩 루프 조각.
+// 감정이 loading인 동안 VRM 캐릭터가 멈춰 있지 않도록 react/loading 클립을 루프로 걸고, 터치가 밀어내면 한 박자 뒤 되살린다.
+// Update가 매 프레임 TickLoadingLoop을, 감정 변경·표정 해제·Bind가 StopLoadingLoop을 부른다. 2D는 해당 없음.
+// EN: Loading-loop partial of EmotialController (VRM only): keeps a looping react/loading clip playing while the mood is "loading",
+//     reviving it after touch motions displace it. Ticked from Update; stopped on mood change, ClearExpression and rebind.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using OpenMascotAI.Characters;

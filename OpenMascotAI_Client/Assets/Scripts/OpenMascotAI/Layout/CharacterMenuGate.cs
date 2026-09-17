@@ -1,3 +1,9 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Layout/CharacterMenuGate.cs
+// 캐릭터 우클릭 → 컨텍스트 메뉴 열기 판정(순수). Live2D/CharacterContextMenuController가 입력 상태를 넘겨 묻는다.
+// EN: Pure gate deciding whether a right-click on the character opens the context menu; queried by
+//     CharacterContextMenuController with the current pointer/UI state.
+// ──────────────────────────────────────────────────────────────────────────────
 namespace OpenMascotAI.Layout
 {
     /// <summary>

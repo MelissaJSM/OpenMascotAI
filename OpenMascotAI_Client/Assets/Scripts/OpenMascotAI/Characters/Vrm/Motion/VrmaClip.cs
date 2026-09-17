@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Characters/Vrm/Motion/VrmaClip.cs
+// .vrma 파일 1개를 UniVRM으로 로드해 시각 t의 정규화 포즈를 돌려주는 클립. VrmMotionSet이 LoadSync로 만들어 소유·Dispose하고,
+// VrmDriver.ApplyMotions가 Sample(t) 뒤 Pose/TPose를 읽어 컨트롤 릭에 블렌딩한다. 메인 스레드 전용(Unity 오브젝트 생성).
+// EN: One loaded .vrma clip — a hidden UniVRM humanoid instance sampled at time t to expose that frame's normalized pose.
+//     Created/owned by VrmMotionSet.LoadSync; VrmDriver.ApplyMotions samples it each frame. Main thread only.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.IO;
 using UniGLTF;
@@ -13,21 +20,28 @@ namespace OpenMascotAI.Characters.Vrm.Motion
     /// </summary>
     public sealed class VrmaClip : IVrmMotionClip, IDisposable
     {
+        /// <summary>VRMA에는 페이드 메타가 없어 모든 클립이 같은 페이드인/아웃(초)을 쓴다.</summary>
         public const float DefaultFadeSeconds = 0.5f;
+        /// <summary>파일명(확장자 포함). 진단·단계 토큰 파싱(DefaultVrmaScan.StageOfName)에 쓴다.</summary>
         public string Name { get; private set; } = "";
+        /// <summary>클립 길이(초).</summary>
         public float Length { get; private set; }
+        /// <summary>페이드인 길이(초) = DefaultFadeSeconds.</summary>
         public float FadeInTime => DefaultFadeSeconds;
+        /// <summary>페이드아웃 길이(초) = DefaultFadeSeconds.</summary>
         public float FadeOutTime => DefaultFadeSeconds;
+        /// <summary>마지막 Sample(t) 프레임의 정규화 포즈(본 로컬 회전·힙 위치). Dispose 뒤 null.</summary>
         public INormalizedPoseProvider Pose { get; private set; }
+        /// <summary>클립 골격의 T포즈(본 유무·힙 높이 기준). Dispose 뒤 null.</summary>
         public ITPoseProvider TPose { get; private set; }
         /// <summary>클립 전 구간의 골반 X 오프셋 평균(클립 좌표, m). 외부 저작 클립이 옆으로 치우쳐
         /// 있으면(사용자 캐릭터의 idle_loop류 — 2026-08-28 제보) 캐릭터가 통째로 밀리므로,
         /// 드라이버가 이 값을 빼서 수평 재센터링한다. 앱 동봉 클립은 평균 상한 계약(±1cm) 덕에 ~0.</summary>
         public float HipsXBias { get; private set; }
 
-        RuntimeGltfInstance _instance;
-        Animation _animation;
-        AnimationState _state;
+        RuntimeGltfInstance _instance;   // 숨은 Humanoid 인스턴스(소유 — Dispose가 파괴)
+        Animation _animation;            // 인스턴스의 legacy Animation(speed 0으로 멈춰 두고 Sample로만 진행)
+        AnimationState _state;           // 유일한 클립 상태 — time을 쓰면 그 프레임이 된다
 
         /// <summary>동기 로드(ImmediateCaller). 인스턴스는 holder 아래 비활성 표시(BoxMan 숨김)로 둔다. 실패 시 null + error.</summary>
         public static VrmaClip LoadSync(string path, Transform holder, out string error)
@@ -89,6 +103,7 @@ namespace OpenMascotAI.Characters.Vrm.Motion
             _animation.Sample();
         }
 
+        /// <summary>숨은 인스턴스를 파괴하고 포즈 참조를 놓는다. 여러 번 불러도 안전. 이후 Sample은 no-op.</summary>
         public void Dispose()
         {
             if (_instance != null) { _instance.Dispose(); _instance = null; }

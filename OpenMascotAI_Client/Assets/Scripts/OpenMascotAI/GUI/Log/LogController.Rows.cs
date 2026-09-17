@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/Log/LogController.Rows.cs
+// LogController의 행 생성·프로필 조각 — 목록을 배치 코루틴으로 행으로 바꾸고(CreatePrefabsRoutine→CreateSingleLogItem),
+// 캐릭터 호스트 이벤트로 떠 있는 어시스턴트 프로필을 갱신하며(AttachCharacterHost/RefreshProfiles), '대화만 보기' 토글
+// (SetConversationOnly, 로그창 툴바)과 한글 폰트 차용(ChatFont)을 담당한다. 행 자체는 ChatRowBuilder가 만든다.
+// EN: Row-building partial of LogController — batched coroutine that turns LogData into ChatRowBuilder rows,
+//     profile sprite refresh via CharacterHost events, the conversation-only filter toggle and font lookup.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections;
 using System.Collections.Generic;
 using TMPro;
@@ -28,6 +36,7 @@ namespace OpenMascotAI.GUI.Log
             _characterHost.EmotionImageChanged += OnEmotionImageChangedForProfiles;
         }
 
+        /// <summary>호스트 이벤트 구독 해제(멱등) — 재연결·OnDestroy에서.</summary>
         private void DetachCharacterHost()
         {
             if (_characterHost == null) return;
@@ -36,9 +45,12 @@ namespace OpenMascotAI.GUI.Log
             _characterHost = null;
         }
 
+        /// <summary>캐릭터 교체 이벤트 → 프로필 재대입.</summary>
         private void OnCharacterChangedForProfiles(LoadedCharacter _) => RefreshProfiles();
+        /// <summary>감정 이미지 슬롯 변경 이벤트 → 프로필 재대입(어느 슬롯이든 전체를 다시 훑는다).</summary>
         private void OnEmotionImageChangedForProfiles(string _) => RefreshProfiles();
 
+        /// <summary>슬롯 이름 → 프로필 스프라이트: 현재 캐릭터의 감정 이미지가 우선, 없으면 내장 emotionSprite 폴백(EmotionImageResolver).</summary>
         private Sprite ResolveProfile(string slot)
             => EmotionImageResolver.Resolve(_characterHost != null ? _characterHost.Current : null, emotionSprite, slot);
 

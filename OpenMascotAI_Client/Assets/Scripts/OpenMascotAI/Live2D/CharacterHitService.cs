@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Live2D/CharacterHitService.cs
+// 커서가 캐릭터 실루엣 위인지·어느 파츠인지 판정하는 서비스(2D: Cubism AABB+삼각형, 3D: 본 콜라이더 Physics.Raycast). 프레임당 결과 캐시.
+// UiRuntimeBootstrap.Core가 캐릭터 교체마다 Bind(LoadedCharacter, cam)하고, 클릭스루(ClickThroughController)·드래그·우클릭·휠 배율 컨트롤러가
+// IsPointOnCharacter/TryHitPart를 부른다. 메인 스레드 전용.
+// EN: Silhouette/part hit test shared by click-through, drag, context-menu and scale controllers — Cubism AABB then triangle test for 2D,
+//     bone-collider raycast for 3D — with a per-frame result cache. Rebound on every character switch by UiRuntimeBootstrap.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections.Generic;
 using Live2D.Cubism.Core;
 using Live2D.Cubism.Framework.Raycasting;
@@ -15,6 +23,7 @@ namespace OpenMascotAI.Live2D
     /// </summary>
     public class CharacterHitService : MonoBehaviour
     {
+        /// <summary>드로어블별 삼각형 판정 재료 — 정적 인덱스와 매 프레임 갱신되는 Mesh를 가진 렌더러.</summary>
         struct MeshCache
         {
             public int[] Indices;          // 정적 토폴로지 (Bind에서 1회 복사)
@@ -30,14 +39,15 @@ namespace OpenMascotAI.Live2D
         // Mesh.GetVertices용 공유 버퍼 — Bind에서 최대 정점 수로 capacity 확보해 무할당.
         readonly List<Vector3> _vertexScratch = new();
 
+        // 프레임 캐시: 같은 프레임·같은 좌표(1px 미만) 질의는 계산하지 않고 아래 값을 돌려준다.
         int _cachedFrame = -1;
         Vector2 _cachedPos;
         bool _cachedResult;
         CubismDrawable _cachedDrawable;
         Vector3 _cachedWorldPos;   // 2D 히트점(월드) — 민감 영역 분류용(스펙 2026-09-09 §3-4)
-        LoadedCharacter _character;
-        string _cachedPartId;
-        readonly RaycastHit[] _physHits = new RaycastHit[16];
+        LoadedCharacter _character;   // 현재 바인드된 캐릭터(종류·루트·민감 영역·매니페스트)
+        string _cachedPartId;         // 3D 전용 캐시(파츠 토큰) — 2D는 TryHitPart가 매번 다시 계산
+        readonly RaycastHit[] _physHits = new RaycastHit[16];   // 3D Physics.RaycastNonAlloc 버퍼
 
         /// <summary>현재 캐릭터에 바인드 — 종류별 판정기(2D: CubismRaycaster+삼각형, 3D: 본 콜라이더 Physics.Raycast).</summary>
         public void Bind(LoadedCharacter character, Camera cam)
@@ -49,6 +59,7 @@ namespace OpenMascotAI.Live2D
             if (character != null && character.Kind == CharacterKind.Live2D) BindLive2D(character.Root);
         }
 
+        /// <summary>2D 바인드: 레이캐스터 확보·Precision 통일·히트 버퍼 크기·드로어블 인덱스 캐시·정점 버퍼 capacity를 1회 준비한다(이후 무할당).</summary>
         void BindLive2D(GameObject model)
         {
             _raycaster = model != null ? model.GetComponent<CubismRaycaster>() : null;
@@ -112,6 +123,7 @@ namespace OpenMascotAI.Live2D
             return regions.ClassifyRespectingPrefixes(local, m, d.name);
         }
 
+        /// <summary>3D 판정: 카메라 레이로 본 콜라이더(VrmHitZone)를 모두 맞혀 HitBeats 우선순위로 하나를 고른다. 현재 캐릭터 루트 밖의 콜라이더는 무시.</summary>
         bool TryHitVrm(Vector2 screenPos, out string partId)
         {
             if (Time.frameCount == _cachedFrame && (screenPos - _cachedPos).sqrMagnitude < 1f) { partId = _cachedPartId; return _cachedResult; }
@@ -173,6 +185,7 @@ namespace OpenMascotAI.Live2D
             return result;
         }
 
+        /// <summary>2차 정밀 판정: 드로어블의 현재 Mesh 삼각형 중 하나라도 점을 품으면 true. 숨겨진(MeshRenderer.enabled=false) 드로어블은 false.</summary>
         bool HitTriangles(CubismDrawable d, Vector3 worldPoint)
         {
             if (!_meshCache.TryGetValue(d, out var cache)
@@ -209,6 +222,7 @@ namespace OpenMascotAI.Live2D
             return false;
         }
 
+        /// <summary>외적 부호 판정 — 세 변에 대한 p의 부호가 모두 같으면 내부(경계 포함).</summary>
         static bool PointInTriangle(Vector2 p, Vector2 a, Vector2 b, Vector2 c)
         {
             float d1 = Cross(p, a, b);
@@ -220,6 +234,7 @@ namespace OpenMascotAI.Live2D
             return !(hasNeg && hasPos) && (hasNeg || hasPos);
         }
 
+        /// <summary>(a−p)×(b−p)의 z 성분 — p가 변 ab의 어느 쪽인지.</summary>
         static float Cross(Vector2 p, Vector2 a, Vector2 b)
         {
             return (a.x - p.x) * (b.y - p.y) - (a.y - p.y) * (b.x - p.x);

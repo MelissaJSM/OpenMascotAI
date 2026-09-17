@@ -1,3 +1,15 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/Vrma/DefaultMotionCatalog.cs
+// 앱 동봉 기본 VRMA 클립 52종(idle 감정별·touch 부위별·react)의 절차적 정의표 — 각 Build*가 VrmaBuilder로 키프레임을
+// 찍고, GenerateAll(메뉴 Tools/OpenMascotAI/Dev/기본 VRMA 생성 또는 -executeMethod)이 CharacterPacks/DefaultVrma/<category>/<bucket>/
+// <name>.vrma로 내보낸다. 보정 규약: 골반 roll에는 허벅지 카운터 roll(발 고정), 중앙선을 넘는 팔은 yaw 필수(ArmTarget 표),
+// 첫·끝 키는 안식 자세, 극값 사이 영교차 키로 접선 가드 무력화 방지, 각속도 420도/초 이하(스프링본).
+// DefaultMotionCatalogTests가 손 목표 좌표·발 고정·각속도를 지키고, VrmaCatalogAudit가 기하 보고서를 만든다.
+// EN: Procedural definition table for the 52 bundled VRMA clips (idle by emotion, touch by body part, react).
+//     Each Build* authors keyframes with VrmaBuilder; GenerateAll (menu or -executeMethod) exports them under
+//     CharacterPacks/DefaultVrma. Conventions: thigh counter-roll keeps feet planted, yaw is mandatory to cross the
+//     midline (ArmTarget table), rest pose at both ends, zero-crossing keys between extremes, <=420 deg/s.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -18,17 +30,24 @@ namespace OpenMascotAI.Vrma
         /// <summary>클립 하나의 정의 — 어느 폴더에 어떤 이름으로, 어떻게 만들지.</summary>
         public readonly struct Entry
         {
+            /// <summary>상위 폴더 — "idle" / "touch" / "react". 런타임 DefaultVrmaScan이 이 폴더 구조를 키로 읽어 VrmMotionSet이 고른다.</summary>
             public readonly string Category;   // "idle" / "touch" / "react"
+            /// <summary>하위 폴더 — 감정(neutral/happy/sad/angry/loading) 또는 부위(head/body/arm/leg/chest/lower/general).</summary>
             public readonly string Bucket;     // 감정 또는 부위 폴더명
+            /// <summary>파일명(확장자 없음). 익스포트 시 ".vrma"가 붙는다.</summary>
             public readonly string FileName;   // 확장자 없음
+            /// <summary>클립 저작 함수. 부를 때마다 새 VrmaBuilder를 만든다(테스트·감사·생성이 각자 독립 인스턴스를 얻는다).</summary>
             public readonly Func<VrmaBuilder> Build;
 
+            /// <summary>정의 한 줄 — Entries 표에서만 만든다.</summary>
             public Entry(string category, string bucket, string fileName, Func<VrmaBuilder> build)
             { Category = category; Bucket = bucket; FileName = fileName; Build = build; }
         }
 
+        /// <summary>카탈로그 전체(읽기 전용). 테스트와 VrmaCatalogAudit가 순회한다.</summary>
         public static IReadOnlyList<Entry> All => Entries;
 
+        /// <summary>클립 정의표 — 순서는 생성 로그 순서일 뿐이며 (Category, Bucket, FileName)이 유일해야 한다(테스트가 중복을 잡는다).</summary>
         static readonly List<Entry> Entries = new List<Entry>
         {
             new Entry("idle", "neutral", "sway", BuildSway),
@@ -85,6 +104,11 @@ namespace OpenMascotAI.Vrma
             new Entry("touch", "lower", "s2_stomp_angry", BuildLowerStompAngry),
         };
 
+        /// <summary>
+        /// 카탈로그 전 클립을 CharacterPacks/DefaultVrma/&lt;category&gt;/&lt;bucket&gt;/&lt;name&gt;.vrma로 내보낸다(기존 파일 덮어씀).
+        /// 메뉴와 -batchmode -executeMethod 양쪽 진입점. 각속도가 SpringBoneSafeDegPerSec를 넘는 클립은 경고만 내고 그대로 쓴다 —
+        /// 막는 쪽은 테스트다.
+        /// </summary>
         [MenuItem("Tools/OpenMascotAI/Dev/기본 VRMA 생성(DefaultVrma)")]
         public static void GenerateAll()
         {
@@ -124,8 +148,11 @@ namespace OpenMascotAI.Vrma
         /// <summary>팔 한쪽의 목표 각도(어깨·위팔 오일러 도, 아래팔 roll 도).</summary>
         readonly struct ArmTarget
         {
+            /// <summary>어깨·위팔의 목표 오일러(pitch, yaw, roll) 도. 위팔 roll은 안식 ±62°에서 보간된다.</summary>
             public readonly Vector3 Shoulder, Upper;
+            /// <summary>아래팔 roll 목표(도) — 팔꿈치 굽힘. 안식 ±RestLowerArmDeg에서 보간된다.</summary>
             public readonly float LowerRoll;
+            /// <summary>표 한 줄 — 값은 수치 역기구학으로 푼 실측치라 손으로 고치지 말 것(상단 주석).</summary>
             public ArmTarget(Vector3 shoulder, Vector3 upper, float lowerRoll)
             { Shoulder = shoulder; Upper = upper; LowerRoll = lowerRoll; }
         }
@@ -136,7 +163,8 @@ namespace OpenMascotAI.Vrma
         /// </summary>
         static VrmaPose Arm(VrmaPose p, bool right, ArmTarget t, float f)
         {
-            float s = right ? -1f : 1f;
+            float s = right ? -1f : 1f;   // 안식 roll 부호 — 오른팔은 +X로 뻗어 있어 VrmDriver 상수의 부호가 반대(VrmaPose.Rest 참조)
+            // 어깨·위팔 pitch/yaw는 안식이 0이라 단순 비례, roll 두 개만 안식값에서 목표까지 보간한다.
             return p
                 .Set(right ? HumanBodyBones.RightShoulder : HumanBodyBones.LeftShoulder,
                     t.Shoulder.x * f, t.Shoulder.y * f, t.Shoulder.z * f)
@@ -1132,7 +1160,7 @@ namespace OpenMascotAI.Vrma
         /// </summary>
         static VrmaBuilder BuildWave()
         {
-            const float up = 65f, low = 25f;
+            const float up = 65f, low = 25f;   // 오른 위팔 roll(+가 위)·아래팔 roll 기준 자세 — 흔들림은 low ± 22°
             var b = new VrmaBuilder("wave", 2.2f)
                 .Key(0f, p => { })
                 .Key(0.50f, p => p
@@ -1143,8 +1171,8 @@ namespace OpenMascotAI.Vrma
             // 0.50~1.75s 사이 4회 흔들기 — 키를 직접 찍어야 스플라인이 부드러운 왕복을 만든다.
             for (int i = 0; i < 4; i++)
             {
-                float t = 0.50f + 0.3f * i;
-                float sign = i % 2 == 0 ? 1f : -1f;
+                float t = 0.50f + 0.3f * i;            // 박 시작(0.3초 주기), 극값은 그 0.15초 뒤
+                float sign = i % 2 == 0 ? 1f : -1f;    // 박마다 아래팔 roll을 반대쪽으로
                 b.Key(t + 0.15f, p => p
                     .Set(HumanBodyBones.RightUpperArm, roll: up)
                     .Set(HumanBodyBones.RightLowerArm, roll: low + 22f * sign)

@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Settings/LegacyMigration.cs
+// 구 PlayerPrefs 설정 → AppSettings 1회 변환(감지·변환·키 삭제)과 그 소스 추상화(ILegacySource).
+// SettingsService.Init이 settings.json이 없을 때 HasLegacyData → Migrate → 저장 성공 시 DeleteLegacyKeys 순으로 부른다.
+// EN: One-shot migration of the legacy PlayerPrefs settings into AppSettings (detect, convert, delete keys)
+//     behind the ILegacySource seam so it can be tested in memory. Driven by SettingsService.Init.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections.Generic;
 
 namespace OpenMascotAI.Settings
@@ -5,10 +12,15 @@ namespace OpenMascotAI.Settings
     /// <summary>PlayerPrefs 추상화 — 마이그레이션을 인메모리로 테스트하기 위한 이음새.</summary>
     public interface ILegacySource
     {
+        /// <summary>키 존재 여부.</summary>
         bool HasKey(string key);
+        /// <summary>정수 값(없으면 def). bool은 1/0으로 저장돼 있다.</summary>
         int GetInt(string key, int def);
+        /// <summary>실수 값(없으면 def).</summary>
         float GetFloat(string key, float def);
+        /// <summary>문자열 값(없으면 def).</summary>
         string GetString(string key, string def);
+        /// <summary>키 삭제(없으면 무시).</summary>
         void DeleteKey(string key);
         /// <summary>삭제를 즉시 디스크에 반영(PlayerPrefs.Save). 비정상 종료 시 삭제가 되돌아가는 것을 막는다.</summary>
         void Flush();
@@ -39,6 +51,7 @@ namespace OpenMascotAI.Settings
             "StatusDockLeft", "IsDebug",                            // 트레이·기타
         };
 
+        /// <summary>마이그레이션할 구 데이터가 있는가 — MarkerKeys 중 하나 또는 창 위치/크기 키가 있으면 true.</summary>
         public static bool HasLegacyData(ILegacySource src)
         {
             foreach (var k in MarkerKeys)
@@ -48,6 +61,7 @@ namespace OpenMascotAI.Settings
             return false;
         }
 
+        /// <summary>구 키 전부를 읽어 새 AppSettings를 만든다(version=2 형태·Normalize까지). 키는 지우지 않는다 — 저장 성공 뒤 DeleteLegacyKeys.</summary>
         public static AppSettings Migrate(ILegacySource src)
         {
             var s = new AppSettings();

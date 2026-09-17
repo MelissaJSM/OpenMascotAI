@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Settings/TransparentWindowRules.cs
+// 투명 창 전제(D3D11·플립 모델 OFF·DWM·WS_EX_LAYERED)의 순수 판정 — 빌드 위반 목록과 기동 자가 점검 보고.
+// Editor/PlayerBuild가 BuildViolations로 빌드를 막고, Windows/Display/TransparentApp이 SelfCheck 결과를 로그에 남긴다.
+// EN: Pure checks for the transparent-window preconditions — build-setting violations (PlayerBuild guard)
+//     and the runtime self-check report (TransparentApp).
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections.Generic;
 using System.Text;
 using UnityEngine.Rendering;
@@ -13,6 +20,7 @@ namespace OpenMascotAI.Settings
     /// </summary>
     public static class TransparentWindowRules
     {
+        /// <summary>WS_EX_LAYERED 확장 스타일 비트 — SelfCheck가 exStyle에서 확인한다.</summary>
         public const uint WsExLayered = 0x00080000;
 
         /// <summary>빌드 설정 위반 목록(비어 있으면 통과). graphicsApis = GraphicsDeviceType 정수 목록(Windows 스탠드얼론).</summary>

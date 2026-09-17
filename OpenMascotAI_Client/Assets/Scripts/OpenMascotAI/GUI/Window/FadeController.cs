@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/Window/FadeController.cs
+// 범용 CanvasGroup 페이드 서비스(씬 MonoBehaviour, GameManager.FadeController). 대상별로 코루틴 1개만 유지해 중복 페이드를
+// 끊고, 현재 알파에서 이어 간다. 얇은 래퍼 FadeControllerUser(기본 지속 시간)를 거쳐 트레이 아이콘 표시 등이 쓴다.
+// 창 등장/퇴장(팝 스케일 포함)은 별도의 WindowAnimator가 담당한다.
+// EN: Generic CanvasGroup fade service — one coroutine per target, resumes from the current alpha, optional
+//     interactable/blocksRaycasts switching. Consumed through FadeControllerUser; windows use WindowAnimator instead.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -16,9 +24,11 @@ namespace OpenMascotAI.GUI.Window
     {
         #region Inspector Fields (인스펙터 설정)
 
+        /// <summary>true면 unscaledDeltaTime으로 진행 — timeScale이 0이어도 UI 페이드가 멈추지 않는다.</summary>
         [Tooltip("UI 페이드 시 Time.timeScale의 영향을 받지 않는 Unscaled Time 사용 여부")]
         [SerializeField] private bool useUnscaledTime = true; 
 
+        /// <summary>현재 알파와 목표 알파 차이가 이 값 이하면 코루틴 없이 즉시 완료 처리한다.</summary>
         [Tooltip("알파값 차이가 이 값 이하일 경우 즉시 완료 처리하는 임계값")]
         [SerializeField, Range(0f, 1f)] private float epsilon = 0.001f;
 

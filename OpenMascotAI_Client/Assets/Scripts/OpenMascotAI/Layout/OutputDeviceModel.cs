@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Layout/OutputDeviceModel.cs
+// 사운드 탭 출력 장치 선택의 순수 로직 — 드롭다운 옵션·저장값 해석·앱별 지정(라우팅) 필요 판정·장치 경로 변환.
+// SoundTabController(드롭다운)·AudioBridge/SoundOutputApplier(적용)·Windows/Audio/AppAudioEndpoint(경로 변환)가 쓴다.
+// EN: Pure model for the output-device picker — dropdown options, saved-id resolution, whether the per-app
+//     route must change, and IMMDevice id ↔ endpoint path conversion. Used by SoundTabController,
+//     SoundOutputApplier and AppAudioEndpoint.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using OpenMascotAI.Localization;
@@ -12,17 +20,24 @@ namespace OpenMascotAI.Layout
     /// </summary>
     public static class OutputDeviceModel
     {
+        /// <summary>드롭다운 0번 옵션 — 저장값 "".</summary>
         public const string DefaultLabel = "시스템 기본 장치";   // loc-key
+        /// <summary>저장 장치가 목록에 없을 때 라벨 뒤에 붙는 꼬리표.</summary>
         public const string MissingSuffix = " (연결 안 됨)";   // loc-key
+        /// <summary>이름이 비어 온 장치의 대체 이름(저장 이름으로도 쓴다).</summary>
         public const string UnknownName = "알 수 없는 장치";   // loc-key
 
+        // 장치 인터페이스 경로 접두 — AudioPolicyConfig는 IMMDevice id 대신 이 형식을 받는다
         const string EndpointPrefix = @"\\?\SWD#MMDEVAPI#";
         const string RenderInterfaceSuffix = "#{e6327cad-dcec-4949-ae8a-991e976a79d2}";   // KSCATEGORY_AUDIO render 인터페이스
 
+        /// <summary>열거된 출력 장치 1개 — IMMDevice id와 친숙한 이름.</summary>
         public readonly struct Device
         {
+            /// <summary>IMMDevice id(대소문자 무시 비교)와 표시 이름.</summary>
             public readonly string Id, Name;
 
+            /// <summary>값 묶음 생성.</summary>
             public Device(string id, string name)
             {
                 Id = id; Name = name;
@@ -32,16 +47,22 @@ namespace OpenMascotAI.Layout
         /// <summary>드롭다운 옵션 — 같은 인덱스의 라벨·id·이름.</summary>
         public sealed class Options
         {
+            /// <summary>드롭다운에 보일 라벨(번역·중복 번호 적용).</summary>
             public readonly List<string> Labels = new List<string>();
+            /// <summary>같은 인덱스의 IMMDevice id(0번은 "").</summary>
             public readonly List<string> Ids = new List<string>();
+            /// <summary>같은 인덱스의 저장용 이름(원문, 번역 안 함).</summary>
             public readonly List<string> Names = new List<string>();
 
+            /// <summary>한 옵션을 세 목록에 같은 인덱스로 추가.</summary>
             internal void Add(string label, string id, string name)
             {
                 Labels.Add(label); Ids.Add(id); Names.Add(name);
             }
         }
 
+        /// <summary>옵션을 만든다 — [시스템 기본, 장치…(같은 이름은 " (2)" 번호), 저장 장치가 빠졌으면 "이름 (연결 안 됨)"].
+        /// savedId가 ""면 빠짐 옵션은 붙지 않는다. id가 빈 장치는 건너뛴다.</summary>
         public static Options Build(IReadOnlyList<Device> devices, string savedId, string savedName)
         {
             var o = new Options();
@@ -126,6 +147,7 @@ namespace OpenMascotAI.Layout
             return suffix >= 0 ? s.Substring(0, suffix) : s;
         }
 
+        /// <summary>id 비교(대소문자 무시). a가 비면 false.</summary>
         static bool SameId(string a, string b)
             => !string.IsNullOrEmpty(a) && string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
     }

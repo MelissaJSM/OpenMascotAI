@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/Window/WindowAnimator.cs
+// 창/패널의 등장·퇴장 애니메이션(페이드 + 팝 스케일). OnEnable이 Show를 자동 재생하므로 SetActive(true)만 부르는 기존 열기
+// 경로와 호환되고, Hide(onHidden)는 WindowChrome ✕·잠금 해제(LockController)·설정창 닫기(SettingController)가 부른다.
+// UiRuntimeBootstrap이 설정/로그 창과 잠금 패널에, ThinkBalloonView가 생각 말풍선 카드에 붙인다.
+// 투명 창(DWM)에서 알파 0 프레임이 흰색으로 번쩍이는 실측 때문에 MinRenderedAlpha 하한과 프레임 진행 상한(WindowAnimMath)을 둔다.
+// EN: Show/hide animator (fade + 0.96→1 pop) for windows and panels. Auto-plays on OnEnable; Hide() animates out
+//     and flushes the completion callback through OnDisable so external SetActive(false) never loses it.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections;
 using OpenMascotAI.Layout;
@@ -17,7 +26,9 @@ namespace OpenMascotAI.GUI.Window
     /// 허용, 페이드만 동작). 엔진 관리 밖의 설정/로그 창 등에서는 스케일+페이드 모두 정상 동작한다.</summary>
     public class WindowAnimator : MonoBehaviour
     {
+        /// <summary>등장 시간(초) — 기본은 UiTheme 토큰.</summary>
         public float ShowDuration = UiTheme.WindowShowDuration;
+        /// <summary>퇴장 시간(초) — 기본은 UiTheme 토큰.</summary>
         public float HideDuration = UiTheme.WindowHideDuration;
 
         /// <summary>팝 스케일(0.96→1) 사용 여부 — 전체 화면 패널(잠금 등)은 가장자리가
@@ -32,6 +43,7 @@ namespace OpenMascotAI.GUI.Window
         /// <summary>진단 플래그(명령행 <c>-uianimdebug</c>, 2026-08-22): 투명 창에서 창 페이드 중 흰색 번쩍임의 시점을 눈으로 확정하기 위해
         /// 시작 프레임·중간(≈0.5)·끝 프레임을 각각 2초씩 붙잡는다. 평시에는 꺼져 있고 비용 0.</summary>
         static readonly bool DebugHold = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-uianimdebug") >= 0;
+        /// <summary>진단 모드에서 각 멈춤 지점을 붙잡는 시간(실시간 2초).</summary>
         static readonly WaitForSecondsRealtime DebugHoldWait = new WaitForSecondsRealtime(2f);
 
         /// <summary>진단: 멈춤 프레임의 백버퍼를 RGBA(알파 포함)로 읽어 persistentDataPath에 PNG로 남긴다 — 투명 창 합성 문제의
@@ -50,11 +62,13 @@ namespace OpenMascotAI.GUI.Window
         }
 
         CanvasGroup _cg;
-        Coroutine _running;
+        Coroutine _running;    // 진행 중인 CoPlay(등장이든 퇴장이든 하나) — null이면 애니메이션 없음
         Action _pendingHidden; // Hide 완료 콜백 — 코루틴이 외부 SetActive(false)로 죽어도 OnDisable이 flush
 
+        /// <summary>CanvasGroup 확보.</summary>
         void Awake() => EnsureGroup();
 
+        /// <summary>켜질 때마다 등장 재생 — SetActive(true)만 부르는 열기 경로가 이걸로 애니메이션을 얻는다.</summary>
         void OnEnable() => Show();
 
         /// <summary>등장 재생 — Hide 진행 중 재열기 경합 해소. 진행 중 애니메이션이 있으면
@@ -78,6 +92,8 @@ namespace OpenMascotAI.GUI.Window
             _running = StartCoroutine(CoPlay(show: true, from, null));
         }
 
+        /// <summary>퇴장 재생 뒤 SetActive(false). onHidden은 OnDisable에서 정확히 1회 실행된다(이미 비활성이면 즉시 호출).
+        /// 퇴장 중엔 blocksRaycasts를 꺼 유령 클릭을 막고, 진행 중 Show가 오면 현재 알파에서 이어 등장하며 콜백은 폐기된다.</summary>
         public void Hide(Action onHidden = null)
         {
             if (!gameObject.activeInHierarchy)
@@ -98,6 +114,9 @@ namespace OpenMascotAI.GUI.Window
             }));
         }
 
+        /// <summary>등장/퇴장 공용 코루틴 — from에서 목표 알파(1 또는 0)까지 진행하며 ApplyFrame을 부른다.
+        /// 등장은 여는 프레임을 건너뛰고, 진행은 WindowAnimMath로 프레임당 상한을 두며, 렌더 알파는 MinRenderedAlpha 아래로 내리지 않는다.
+        /// 끝 프레임(ApplyFrame(to))은 루프 밖에서 한 번만 — 퇴장의 alpha 0이 onDone→SetActive(false)와 같은 프레임에 묻히도록.</summary>
         IEnumerator CoPlay(bool show, float from, Action onDone)
         {
             float dur = show ? ShowDuration : HideDuration;
@@ -142,6 +161,7 @@ namespace OpenMascotAI.GUI.Window
             transform.localScale = new Vector3(s, s, 1f);
         }
 
+        /// <summary>꺼질 때 상태 원복(알파 1·raycast·스케일)과 보류 중인 Hide 콜백 flush — 정상 퇴장·외부 SetActive(false) 모두 이 한 경로로 수렴.</summary>
         void OnDisable()
         {
             // 외부 SetActive(false)로 즉시 닫힌 경우 상태 원복 (다음 열기 대비)
@@ -156,6 +176,7 @@ namespace OpenMascotAI.GUI.Window
             pending?.Invoke();
         }
 
+        /// <summary>CanvasGroup을 찾고 없으면 추가한다(멱등).</summary>
         void EnsureGroup()
         {
             if (_cg != null) return;

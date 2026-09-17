@@ -1,4 +1,11 @@
-﻿namespace OpenMascotAI.Settings
+﻿// ──────────────────────────────────────────────────────────────────────────────
+// Settings/RuntimeState.cs
+// 저장되지 않는 세션 전역 상태 — 부팅·모드 토글·VAD 모델 존재·서버 버전·화자 검증 캐시.
+// AudioBridge(마이크 파이프라인)·GUI(설정 탭·트레이·InputHandler)·Capture 등 여러 곳이 정적 필드를 직접 읽고 쓴다(메인스레드).
+// EN: Non-persisted session globals (boot/mode flags, VAD model presence, server version, speaker-verification
+//     cache) read and written directly by the audio pipeline and GUI; main-thread only.
+// ──────────────────────────────────────────────────────────────────────────────
+namespace OpenMascotAI.Settings
 {
     /// <summary>
     /// 저장되지 않는 세션 상태 — 구 SettingData의 비영속 필드 이관.

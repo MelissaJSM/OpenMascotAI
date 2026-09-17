@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/Log/LogController.cs
+// 로그창(채팅 뷰) 컨트롤러의 본체 조각 — 직렬화 필드·매니저 참조·열기/닫기 토글(OnLogs)·우클릭 컨텍스트 메뉴·
+// 채팅 뷰 재배선(RebindChatView). 씬 MonoBehaviour(GameManager.LogController)로, 트레이 '로그'가 OnLogs를 부르고
+// UiRuntimeBootstrap이 RebindChatView/AttachCharacterHost/ResetPlacementAction을 주입한다.
+// 짝 파일: LogController.Rows(행 생성·프로필)·.Live(재조회·log_added 푸시·안내 행)·.Deletion(삭제).
+// EN: Main partial of the chat-log window controller — inspector fields, open/close toggle, right-click
+//     context menu and chat-view rebinding. Row creation, live updates and deletion live in sibling partials.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
@@ -20,28 +29,35 @@ namespace OpenMascotAI.GUI.Log
     {
         #region Inspector Fields (인스펙터 설정)
 
+        /// <summary>행(LogEntry)·안내 행이 생성되는 부모(ScrollRect Content). 부트스트랩이 RebindChatView로 와이드 셸의 Content로 교체한다.</summary>
         [Header("Prefabs / Containers")]
         [Tooltip("로그 아이템들이 생성될 부모 컨테이너 (Scroll View Content)")]
         [SerializeField] private Transform chatContainer;
 
+        /// <summary>전체 삭제 확인 팝업 — AlertDisplay가 켜고 DeleteAllLogs가 끈다.</summary>
         [Header("Alerts & Popups")]
         [Tooltip("전체 로그 삭제 확인 팝업")]
         [SerializeField] private GameObject alertDisplay;
 
 
+        /// <summary>우클릭 히트 판정용 캔버스 GraphicRaycaster(캔버스 수준 참조라 컨테이너 교체와 무관).</summary>
         [Header("Right-Click (UI Raycast)")]
         [Tooltip("UI 클릭 감지를 위한 GraphicRaycaster")]
         public GraphicRaycaster graphicRaycaster;
 
+        /// <summary>PointerEventData 생성용 EventSystem.</summary>
         [Tooltip("이벤트 시스템 참조")]
         public EventSystem eventSystem;
 
+        /// <summary>로그 목록 ScrollRect — 바닥 고정(PinScrollToBottom)·따라 내려가기 판정에 쓴다. RebindChatView가 교체.</summary>
         [Tooltip("로그 목록 스크롤 뷰")]
         public ScrollRect scrollRect;
 
+        /// <summary>내장 감정별 프로필 스프라이트(슬롯 순) — 캐릭터에 감정 이미지가 없을 때의 폴백(EmotionImageResolver).</summary>
         [Header("Sprites & Resources")]
         [Tooltip("감정별 프로필 스프라이트 리스트")]
         [SerializeField] private List<Sprite> emotionSprite;
+        /// <summary>내장 감정 스프라이트 목록 — 감정 카드(EmotialController.Card)·감정 이미지 카드 UI가 같은 폴백으로 읽는다.</summary>
         public List<Sprite> EmotionSprite => emotionSprite;
 
         #endregion
@@ -85,6 +101,7 @@ namespace OpenMascotAI.GUI.Log
 
         #region Unity Lifecycle (유니티 생명주기)
 
+        /// <summary>GameManager에서 매니저 참조를 받아 두고 필수 씬 참조 누락을 로그로 알린다(GameManager 없으면 no-op).</summary>
         private void Awake()
         {
             if (GameManager.Instance == null) return;
@@ -101,6 +118,7 @@ namespace OpenMascotAI.GUI.Log
             if (!chatContainer)    DebugLog.Verbose("[LogController] chatContainer가 누락되었습니다.");
         }
 
+        /// <summary>로그창이 열려 있는 동안 우클릭을 감지해, 최상단 레이캐스트 히트가 로그 엔트리(LogID)면 컨텍스트 메뉴를 띄운다.</summary>
         private void Update()
         {
             // 로그창이 닫혀있거나, 이미 컨텍스트 메뉴가 떠있으면 패스
@@ -155,6 +173,7 @@ namespace OpenMascotAI.GUI.Log
             OpenMascotAI.GUI.Widgets.ContextMenu.Show(canvasRect, Input.mousePosition, items.ToArray(), ChatFont());
         }
 
+        /// <summary>캐릭터 호스트 이벤트 해제·행 제거·우클릭 선택 초기화.</summary>
         private void OnDestroy()
         {
             DetachCharacterHost();

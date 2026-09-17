@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Settings/SettingsStore.cs
+// settings.json 파일 I/O — 재시도 읽기·손상 .bak 보존·임시 파일 경유 원자적 저장. LoadStatus로 결과를 분류한다.
+// SettingsService(Init/Save)가 주 호출처이고, SaveController·CharacterManifest도 Save를 쓴다.
+// EN: File I/O for settings.json — retrying reads, quarantining corrupt files as .bak, atomic saves via a temp
+//     file, with LoadStatus telling the caller how to proceed. Used mainly by SettingsService.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.IO;
 using UnityEngine;
@@ -21,11 +28,15 @@ namespace OpenMascotAI.Settings
     /// </summary>
     public static class SettingsStore
     {
+        // 공유 위반 등 일시적 IO 실패의 재시도 횟수·간격(ms)
         const int ReadRetries = 3;
         const int ReadRetryDelayMs = 20;
 
+        /// <summary>상태 없이 읽는 편의 오버로드.</summary>
         public static AppSettings Load(string path) => Load(path, out _);
 
+        /// <summary>읽기. 없음 → Missing/null, 일시적 IO 실패·접근 거부 → Unreadable/null(파일 보존), 파싱 실패 → .bak으로 옮기고 Corrupt/null,
+        /// 정상 → Loaded. 반환 객체는 아직 UpgradeSchema/Normalize 전이다.</summary>
         public static AppSettings Load(string path, out LoadStatus status)
         {
             if (!File.Exists(path)) { status = LoadStatus.Missing; return null; }
@@ -75,6 +86,7 @@ namespace OpenMascotAI.Settings
             }
         }
 
+        /// <summary>IOException이면 ReadRetryDelayMs 간격으로 ReadRetries회까지 재시도, 마지막 실패는 예외 전파.</summary>
         static string ReadAllTextWithRetry(string path)
         {
             for (int attempt = 1; ; attempt++)

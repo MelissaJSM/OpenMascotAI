@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Layout/SatelliteLayoutSolver.cs
+// 위성 UI(감정 카드·말풍선·입력창 스택, 아이콘 열, 상태등) 배치 계산 — 상태 없는 순수 함수.
+// GUI/Satellite/SatelliteLayoutEngine이 LayoutInput이 바뀐 프레임에 Solve를 부른다. 타입은 LayoutTypes.cs.
+// EN: Stateless solver placing the satellite UI around the character (speech stack on one side, icon
+//     column on the other, status lights) with hysteresis against flicker. Called by SatelliteLayoutEngine
+//     whenever LayoutInput changes; EditMode-tested.
+// ──────────────────────────────────────────────────────────────────────────────
 using UnityEngine;
 
 namespace OpenMascotAI.Layout
@@ -12,6 +20,7 @@ namespace OpenMascotAI.Layout
         /// <summary>직전 방향을 뒤집으려면 반대쪽 공간이 이 배율 이상 넓어야 한다.</summary>
         public const float HysteresisRatio = 1.5f;
 
+        /// <summary>말풍선 스택을 놓을 쪽. 첫 프레임은 넓은 쪽, 이후엔 반대쪽이 HysteresisRatio배 넓어져야 뒤집는다(경계에서 떨림 방지).</summary>
         public static HorizontalSide DecideSpeechSide(in LayoutInput input)
         {
             float leftSpace = Mathf.Max(0f, input.CharacterRect.xMin);
@@ -28,6 +37,7 @@ namespace OpenMascotAI.Layout
                 ? HorizontalSide.Right : HorizontalSide.Left;
         }
 
+        /// <summary>버퍼 없이 배치(아이콘 배열을 새로 할당).</summary>
         public static LayoutResult Solve(in LayoutInput input)
         {
             return Solve(input, null);
@@ -103,6 +113,8 @@ namespace OpenMascotAI.Layout
             }
         }
 
+        /// <summary>아이콘 열과 상태등 배치. 말풍선 반대쪽에 세로 스택이 기본이고, 그쪽 옆 공간이 한 칸도 안 되면
+        /// 캐릭터(∪ 말풍선 스택) 위/아래 가로 일렬로 전환한다(복귀는 +20px 여유로 히스테리시스). 상태등은 스택 위/행 옆에 붙는다.</summary>
         static void PlaceIcons(in LayoutInput input, HorizontalSide speechSide,
             Rect[] iconBuffer, ref LayoutResult result)
         {
@@ -125,6 +137,7 @@ namespace OpenMascotAI.Layout
             float sideSpace = iconSide == HorizontalSide.Left
                 ? input.CharacterRect.xMin
                 : input.ScreenSize.x - input.CharacterRect.xMax;
+            // 세로 스택에 필요한 최소 옆 공간 = 아이콘 한 칸 + 간격 + 가장자리 여백
             float threshold = cellW + input.Spacing + input.EdgeMargin;
             bool horizontal;
             if (input.HasPreviousIconsHorizontal && input.PreviousIconsHorizontal)
@@ -185,6 +198,7 @@ namespace OpenMascotAI.Layout
                     input.EdgeMargin,
                     Mathf.Max(input.EdgeMargin, input.ScreenSize.x - input.EdgeMargin - rowWidth));
 
+                // 위쪽에 아이콘 행 + 상태등이 들어갈 자리가 있으면 위, 아니면 아래
                 bool above = input.ScreenSize.y - clusterTop
                     >= cellH + input.StatusSize.y + 2f * input.Spacing + input.EdgeMargin;
                 float rowY = above

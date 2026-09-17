@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Settings/AppSettings.cs
+// settings.json의 유일한 원본 스키마 — 섹션 클래스(character·chat·graphics·server·voice·sound·desktop·locking·windows·misc·characters·update·jarvis)와
+// 스키마 승격(UpgradeSchema)·손상값 정화(Normalize). JsonUtility 직렬화라 public 필드만 쓴다.
+// SettingsStore가 읽고 쓰며 SettingsService가 Current/Draft로 들고 있다. 기본값은 구 SaveController.GetPlayerPref와 1:1.
+// EN: Schema of settings.json — one class per section plus schema upgrade and post-load normalisation.
+//     Serialised by JsonUtility (public fields only); persisted through SettingsStore, held by SettingsService.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -7,6 +15,7 @@ namespace OpenMascotAI.Settings
     // 설정의 유일한 원본. JsonUtility 직렬화 대상 — public 필드만, 딕셔너리 금지.
     // 기본값은 구 SaveController.GetPlayerPref의 기본값과 1:1(동작 보존 기준).
 
+    /// <summary>캐릭터 동작 설정 — 터치/대기 모션·시선 추적·감정 말풍선. 설정창 캐릭터 탭이 Draft를 편집한다.</summary>
     [Serializable]
     public class CharacterSettings
     {
@@ -27,11 +36,15 @@ namespace OpenMascotAI.Settings
         const string V1Only = "v1 이관 전용 — characters.states를 사용";   // loc-ignore — [Obsolete] 메시지(개발자용)
     }
 
+    /// <summary>캐릭터별 상태(id마다 1행) — 배율·위치(설정창 밖에서 조작, Current 직접 기록)와 3D 뷰(회전·조명).
+    /// AppSettings.CharacterState(id)로 얻는다.</summary>
     [Serializable]
     public class CharacterState
     {
+        /// <summary>캐릭터 id(CharacterManifest의 id, 기본 "Lucia").</summary>
         public string id = "";
         public float scaleFactor = 0f;      // 0 = 미설정 센티널(구 규약 유지), 무단위 배수
+        /// <summary>posX/Y/Z가 유효한가 — false면 중앙 배치.</summary>
         public bool hasPosition = false;
         public float posX, posY, posZ;      // v3부터 미터(카메라 z=-2 세계). v2 이하는 구 세계(z=-2000) 단위 → UpgradeSchema가 ÷1000
         // ── 3D(VRM) 캐릭터 전용 뷰 설정(스펙 2026-08-17 §3.2). 2D 캐릭터는 읽지 않는다 ──
@@ -46,14 +59,19 @@ namespace OpenMascotAI.Settings
         public float cameraYaw = 0f;      // 좌우 회전(도) ±CameraYawLimit — 3D 전용, 2D는 읽지 않음
     }
 
+    /// <summary>캐릭터 선택·캐릭터별 상태 목록(v2에서 신설). 통째로 Draft 계약 밖 — CarryOverExternalFields가 참조 이월.</summary>
     [Serializable]
     public class CharactersSettings
     {
+        /// <summary>기본 캐릭터 id — v1 이관·빈 id 폴백에 쓴다.</summary>
         public const string DefaultId = "Lucia";
+        /// <summary>현재 선택된 캐릭터 id.</summary>
         public string currentId = DefaultId;
+        /// <summary>캐릭터별 상태 행(없는 캐릭터는 쓰기 시 생성).</summary>
         public List<CharacterState> states = new List<CharacterState>();
     }
 
+    /// <summary>대화 UI 설정 — 키보드 입력·말풍선 글자 크기·말풍선 텍스트 모드·아이콘 표시 방식.</summary>
     [Serializable]
     public class ChatSettings
     {
@@ -63,6 +81,7 @@ namespace OpenMascotAI.Settings
         public int iconFade = 1;               // 구 IconFade (2옵션: 0 항상, 1 근접)
     }
 
+    /// <summary>그래픽 설정 — 프리셋 선택(0~5 에셋, 6 커스텀)과 커스텀 값·프레임 제한. 적용은 GraphicsApplier.</summary>
     [Serializable]
     public class GraphicsSettings
     {
@@ -70,9 +89,11 @@ namespace OpenMascotAI.Settings
         public int presetId = 3;               // 0~5 프리셋 에셋, 6 = Custom
         public GraphicsConfig custom = new GraphicsConfig();
         public float frameLimit = 0.3f;        // 0~1 → 30~300fps (VSync 없음일 때만)
+        /// <summary>커스텀 프리셋을 쓰는 중인가.</summary>
         public bool IsCustom => presetId == CustomPresetId;
     }
 
+    /// <summary>서버 IP·포트 문자열. 설정창 '서버 적용'이 즉시 Current로 승격한다(CarryOverExternalFields 대상 아님).</summary>
     [Serializable]
     public class ServerSettings
     {
@@ -80,6 +101,7 @@ namespace OpenMascotAI.Settings
         public string port = "";               // 구 SetserverPort
     }
 
+    /// <summary>음성 입력 설정 — 마이크 장치·호출어·화자 검증 엄격도.</summary>
     [Serializable]
     public class VoiceSettings
     {
@@ -101,6 +123,7 @@ namespace OpenMascotAI.Settings
         public bool routeAdopted = false;
     }
 
+    /// <summary>리얼톡(화면 관찰)·표시 모니터 설정.</summary>
     [Serializable]
     public class DesktopSettings
     {
@@ -113,6 +136,7 @@ namespace OpenMascotAI.Settings
         public bool realTalkLookup = true;   // 리얼톡에서 모르는 대상 웹 검색(스펙 2026-09-08 observe-lookup §4)
     }
 
+    /// <summary>잠금 설정 — 잠금 사용·부팅 잠금·비밀번호 해시/솔트(LockPasswordHasher 포맷). LockController가 Current에 직접 기록.</summary>
     [Serializable]
     public class LockSettings
     {
@@ -122,14 +146,18 @@ namespace OpenMascotAI.Settings
         public string pwSalt = "";             // 구 LockPasswordSalt (Base64)
     }
 
+    /// <summary>창(설정·로그)별 저장 위치·크기 — DraggableWindow가 Current에 직접 기록.</summary>
     [Serializable]
     public class WindowRect
     {
         public string id = "";                 // 구 DraggableWindow PrefsKeyPrefix (예: Win_Setting)
+        /// <summary>위치 저장 여부와 값.</summary>
         public bool hasPos; public float x, y;
+        /// <summary>크기 저장 여부와 값.</summary>
         public bool hasSize; public float w, h;
     }
 
+    /// <summary>기타 탭·트레이·로그창의 잡다한 설정.</summary>
     [Serializable]
     public class MiscSettings
     {
@@ -147,6 +175,7 @@ namespace OpenMascotAI.Settings
         public string uiLanguage = "";
     }
 
+    /// <summary>업데이트 확인 설정 — 인트로 버전 확인과 건너뛴/대기 태그.</summary>
     [Serializable]
     public class UpdateSettings
     {
@@ -165,6 +194,7 @@ namespace OpenMascotAI.Settings
     [Serializable]
     public class JarvisSettings
     {
+        /// <summary>자비스 마스터 토글.</summary>
         public bool enabled = false;
         // 파일 이름 색인(Everything 원리 자체 구현, 2026-08-28) — find_files 즉답용.
         public bool fileIndexOn = true;            // 끄면 기존 실시간 열거만 쓴다
@@ -173,12 +203,19 @@ namespace OpenMascotAI.Settings
         public bool fileIndexAllDrives = false;    // true=고정 드라이브 전체(기본은 내 폴더 전체)
         public bool fileIndexWatch = true;         // 상주 감시 — 생성·삭제 즉시 반영
         // 확인(안전 등급) — 마스터 + 그룹별. powershell·app_exit은 마스터와 독립.
+        /// <summary>확인 마스터 — 끄면 powershell·app_exit·alias_register 외 그룹은 묻지 않는다.</summary>
         public bool confirmMaster = true;
+        /// <summary>PowerShell 실행 확인(마스터와 독립).</summary>
         public bool confirmPowershell = true;
+        /// <summary>전원(종료·재부팅·절전) 확인.</summary>
         public bool confirmPower = true;
+        /// <summary>휴지통 이동 확인.</summary>
         public bool confirmRecycle = true;
+        /// <summary>프로세스 강제 종료 확인.</summary>
         public bool confirmForceKill = true;
+        /// <summary>파일 덮어쓰기 확인.</summary>
         public bool confirmFileOverwrite = true;
+        /// <summary>키·마우스 입력 주입 확인.</summary>
         public bool confirmInput = true;
         /// <summary>앱 종료·재시작(mascot quit/restart)은 되돌릴 수 없어 마스터 토글과 무관하게 물어본다 — 끄면 모델이 말없이 앱을 닫을 수 있다.</summary>
         public bool confirmAppExit = true;
@@ -191,12 +228,16 @@ namespace OpenMascotAI.Settings
         /// <summary>확인 패널에 "네, 다시 묻지 않기" 버튼을 보일지 — 누르면 그 대상(앱·경로·스크립트 해시·루틴)만 다음부터 묻지 않는다(3차 스펙 §2).</summary>
         public bool confirmRemember = true;
         // 도구 허용(카테고리) — shell만 기본 OFF
+        /// <summary>도구 카테고리 허용 — JarvisCategories와 1:1(IsCategoryAllowed). shell만 기본 OFF.</summary>
         public bool allowApp = true, allowWindow = true, allowSystem = true, allowDisplay = true, allowFile = true,
                     allowWeb = true, allowShell = false, allowMedia = true, allowInput = true, allowTimer = true,
                     allowClipboard = true, allowNotes = true, allowScreen = true, allowSelf = true, allowNetwork = true;
         // 한도
+        /// <summary>한 턴에 허용하는 도구 호출 수.</summary>
         public int maxCalls = 4;               // 1~8
+        /// <summary>도구 1회 실행 제한 시간(초).</summary>
         public int toolTimeoutSec = 30;        // 5~300
+        /// <summary>도구 호출·결과를 로그창에 보일지.</summary>
         public bool showInLog = true;
         /// <summary>도구 턴에도 페르소나 LoRA를 쓸지(서버 `jarvis.use_lora`) — 기본 ON.
         /// 도구 샘플을 포함해 재학습한 Qwen LoRA(scale 8.0) 실측(스펙 부록 D·E)에서 켠 쪽이 모든 축에서 앞선다:
@@ -206,6 +247,7 @@ namespace OpenMascotAI.Settings
         /// 끄는 경우는 하나뿐 — 도구 데이터 없이 학습한 구 LoRA를 쓸 때(도구 호출을 억누른다).</summary>
         public bool useLora = true;
 
+        /// <summary>카테고리 문자열(JarvisCategories) → 허용 여부. 모르는 카테고리는 false.</summary>
         public bool IsCategoryAllowed(string category)
         {
             switch (category)
@@ -241,6 +283,7 @@ namespace OpenMascotAI.Settings
             }
         }
 
+        /// <summary>숫자 한도를 UI 범위로 자른다(로드 직후 AppSettings.Normalize가 부른다).</summary>
         public void Normalize()
         {
             confirmWaitSec = Mathf.Clamp(confirmWaitSec, 5, 120);
@@ -249,12 +292,15 @@ namespace OpenMascotAI.Settings
         }
     }
 
+    /// <summary>루트 객체 — 섹션 필드 + 창/캐릭터 상태 조회·스키마 승격·정화. version은 스키마 버전(CurrentVersion).</summary>
     [Serializable]
     public class AppSettings
     {
+        /// <summary>현재 스키마 버전 — 새 파일은 이 값으로 태어나 UpgradeSchema의 승격 블록을 타지 않는다.</summary>
         public const int CurrentVersion = 5;
         /// <summary>v2 이하 저장 위치(구 세계 z=-2000·루트 스케일 1000) → v3 미터 배율. Layout.CameraRig.LegacyPositionScale과 같은 값(0.001).</summary>
         public const float V2PositionScale = 0.001f;
+        /// <summary>파일에 적힌 스키마 버전.</summary>
         public int version = CurrentVersion;
         public CharacterSettings character = new CharacterSettings();
         public ChatSettings chat = new ChatSettings();
@@ -291,6 +337,7 @@ namespace OpenMascotAI.Settings
             return w;
         }
 
+        /// <summary>id의 캐릭터 상태 행 — 없거나 id가 비면 null(읽기 경로).</summary>
         public CharacterState FindCharacterState(string id)
         {
             if (string.IsNullOrEmpty(id)) return null;
@@ -311,6 +358,7 @@ namespace OpenMascotAI.Settings
             return st;
         }
 
+        /// <summary>현재 선택된 캐릭터의 상태 행(없으면 생성).</summary>
         public CharacterState CurrentCharacterState() => CharacterState(characters.currentId);
 
         /// <summary>캐릭터 삭제 시 상태 행 정리. 있었으면 true.</summary>
@@ -369,6 +417,7 @@ namespace OpenMascotAI.Settings
             }
         }
 
+        /// <summary>NaN이면 기본값, 아니면 0..1로 자른다.</summary>
         static float Clamp01OrDefault(float v, float def)
             => float.IsNaN(v) ? def : Mathf.Clamp01(v);
 

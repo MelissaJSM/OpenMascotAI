@@ -1,15 +1,27 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Layout/TrayMenuModel.cs
+// 트레이 메뉴 항목 테이블(순서·라벨·잠금 시 활성 규칙)과 항목/액션 델리게이트 묶음 — Win32 비의존.
+// UiRuntimeBootstrap.Tray가 TrayMenuActions를 채워 Build를 부르고, Windows/Tray/TrayIconService(Win32 메뉴)와 ContextMenuModel(우클릭 메뉴)이 같은 항목을 그린다.
+// EN: Win32-independent tray menu table (order, labels, lock-time enable rules) plus the delegate bundle.
+//     Built by UiRuntimeBootstrap.Tray; rendered by TrayIconService and, via ContextMenuModel, the character's
+//     right-click menu. Build throws on missing wiring so dead items surface at install time.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.Layout
 {
+    /// <summary>항목 종류 — 실행 항목·체크 토글·구분선.</summary>
     public enum TrayItemKind { Action, Toggle, Separator }
 
+    /// <summary>메뉴 항목 1줄. Separator면 Kind 외 필드는 비어 있다.</summary>
     public sealed class TrayMenuItem
     {
+        /// <summary>항목 종류.</summary>
         public TrayItemKind Kind;
         public int CommandId;         // Win32 메뉴 커맨드 ID (>0, 고유)
+        /// <summary>표시 문구(번역 적용된 값).</summary>
         public string Label;
         public Func<bool> IsChecked;  // Toggle 전용
         public Action Execute;        // Action/Toggle
@@ -21,17 +33,22 @@ namespace OpenMascotAI.Layout
     /// <summary>트레이 메뉴 실행/상태 델리게이트 묶음 — 설치기가 기존 기능 경로로 채운다.</summary>
     public sealed class TrayMenuActions
     {
+        /// <summary>설정창·로그창 열기.</summary>
         public Action OpenSettings, OpenLogs;
         /// <summary>자비스 mascot hide로 창을 숨긴 뒤의 복구 경로 — 트레이가 유일한 확실한 진입점이다(창이 안 보이면 클릭할 곳이 없다).</summary>
         public Action ShowMascot;
         /// <summary>화면 밖으로 사라진 캐릭터를 지금 화면 중앙으로 — 크기는 유지하고 위치는 저장한다
         /// (표시 모니터 전환 등으로 캐릭터를 잃었을 때의 복구 경로, 스펙 2026-09-14 monitor-switch-recenter §4-4).</summary>
         public Action CenterMascot;
+        /// <summary>마이크·리얼톡·생각 모드·상태등 도킹 토글 — 현재 상태는 MicOn/RealTalkOn/ThinkOn/DockLeft가 준다.</summary>
         public Action ToggleMic, ToggleRealTalk, ToggleThink, ToggleDockLeft;
         /// <summary>자비스 모드(대화 + Windows 작업 제어) 마스터 토글 — 설정 탭과 같은 값(jarvis.enabled)을 즉시 저장한다.</summary>
         public Action ToggleJarvis;
+        /// <summary>잠금·가이드·About·비밀번호 관리·설정 초기화·업데이트·재시작·종료.</summary>
         public Action OpenLock, OpenGuide, OpenAbout, OpenPassword, ResetSettings, OpenUpdate, Restart, Quit;
+        /// <summary>토글 항목의 체크 상태 소스 — 메뉴를 그릴 때마다 평가한다.</summary>
         public Func<bool> MicOn, RealTalkOn, ThinkOn, DockLeft;
+        /// <summary>자비스 모드 체크 상태 소스.</summary>
         public Func<bool> JarvisOn;
         /// <summary>잠금 화면(LockPanel)이 떠 있는가. null이면 잠금 개념 없음(전부 활성).
         /// 잠금 중에는 재시작·종료만 남기고 전부 비활성 — 트레이/우클릭 메뉴가 잠금 우회
@@ -42,6 +59,8 @@ namespace OpenMascotAI.Layout
     /// <summary>메뉴 항목 테이블 — Win32 비의존(EditMode 테스트 대상). 순서는 스펙 3-3.</summary>
     public static class TrayMenuModel
     {
+        /// <summary>항목 목록을 만든다(CommandId는 1부터 순번). 잠금 중에는 재시작·종료·마스코트 보이기만 활성.
+        /// 배선이 빠진 항목이 있으면 InvalidOperationException — 설치 시점에 즉사시켜 죽은 항목을 잡는다.</summary>
         public static List<TrayMenuItem> Build(TrayMenuActions a)
         {
             int id = 0;

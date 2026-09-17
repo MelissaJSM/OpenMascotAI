@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Characters/Vrm/Motion/VrmMotionSet.cs
+// VRM 캐릭터 1개의 모션 클립 카탈로그 — 매니페스트 .vrma + 앱 동봉 기본 세트(감정별 대기·부위별 터치·감정 반응)를 로드·소유하고
+// 합집합 선택 규칙(PickUnion/PickSensitiveUnion)을 제공한다. VrmCharacterLoader.RebuildMotionSetRoutine이 만들어 LoadedCharacter.VrmMotions에 두고,
+// EmotialController가 골라 VrmDriver.PlayMotion에 넘긴다. 로드는 코루틴(클립 1개 = 1프레임)이며 메인 스레드 전용.
+// EN: Per-character VRMA clip catalog: loads/owns manifest clips plus the bundled default set (idle/touch/react buckets)
+//     and implements the union pick rules. Built frame-sliced by VrmCharacterLoader; consumed by EmotialController.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -13,16 +21,23 @@ namespace OpenMascotAI.Characters.Vrm.Motion
     /// </summary>
     public sealed class VrmMotionSet : IDisposable
     {
+        /// <summary>매니페스트 상대 경로 → 로드된 클립(캐릭터 폴더의 .vrma).</summary>
         public readonly Dictionary<string, IVrmMotionClip> Clips = new Dictionary<string, IVrmMotionClip>(StringComparer.Ordinal);
+        /// <summary>기본 세트 idle 전체 평탄 목록(감정 무관 폴백).</summary>
         public readonly List<IVrmMotionClip> DefaultIdle = new List<IVrmMotionClip>();
+        /// <summary>기본 세트 touch 전체 평탄 목록(부위 무관 폴백).</summary>
         public readonly List<IVrmMotionClip> DefaultTouch = new List<IVrmMotionClip>();
+        /// <summary>기본 세트 idle을 감정 버킷(DefaultVrmaScan.Moods)별로.</summary>
         public readonly Dictionary<string, List<IVrmMotionClip>> DefaultIdleByMood = new Dictionary<string, List<IVrmMotionClip>>(StringComparer.Ordinal);
+        /// <summary>기본 세트 touch를 부위 버킷(DefaultVrmaScan.Parts)별로.</summary>
         public readonly Dictionary<string, List<IVrmMotionClip>> DefaultTouchByPart = new Dictionary<string, List<IVrmMotionClip>>(StringComparer.Ordinal);
+        /// <summary>기본 세트 react(감정 전환 반응)를 감정 버킷별로. 평탄 폴백은 없다.</summary>
         public readonly Dictionary<string, List<IVrmMotionClip>> DefaultReactByMood = new Dictionary<string, List<IVrmMotionClip>>(StringComparer.Ordinal);
         /// <summary>내장 클립 → 키(스펙 2026-09-09 모션 체크리스트 §3-1). 매니페스트 builtinDisabled와 대조한다.</summary>
         public readonly Dictionary<IVrmMotionClip, string> DefaultKeys = new Dictionary<IVrmMotionClip, string>();
+        /// <summary>DefaultKeys의 역방향 — 내장 키 → 클립(체크리스트 UI·프리셋용).</summary>
         public readonly Dictionary<string, IVrmMotionClip> DefaultByKey = new Dictionary<string, IVrmMotionClip>(StringComparer.Ordinal);
-        readonly List<VrmaClip> _owned = new List<VrmaClip>();
+        readonly List<VrmaClip> _owned = new List<VrmaClip>();   // 이 세트가 만든 클립 전부 — Dispose가 회수
         bool _disposed;
 
         /// <summary>이미 폐기됐는가 — 프레임 분산 로드(LoadRoutine)가 중단을 판정하는 근거.</summary>
@@ -112,6 +127,7 @@ namespace OpenMascotAI.Characters.Vrm.Motion
             return picked ?? Pick(null, common, randIndex, exclude);
         }
 
+        /// <summary>from 중 체크가 켜진(builtinDisabled에 없는) 클립만 into에 덧붙인다.</summary>
         void AddEnabled(List<IVrmMotionClip> into, List<IVrmMotionClip> from, string[] builtinDisabled)
         { foreach (var c in from) if (IsEnabled(c, builtinDisabled)) into.Add(c); }
 
@@ -179,6 +195,7 @@ namespace OpenMascotAI.Characters.Vrm.Motion
                              $"·로드 {sw.ElapsedMilliseconds}ms");
         }
 
+        /// <summary>버킷 사전의 클립 총수(진단 문구용).</summary>
         static int CountAll(Dictionary<string, List<IVrmMotionClip>> byBucket)
         {
             int n = 0;
@@ -262,6 +279,7 @@ namespace OpenMascotAI.Characters.Vrm.Motion
         public bool IsEnabled(IVrmMotionClip clip, string[] builtinDisabled)
             => clip != null && (!DefaultKeys.TryGetValue(clip, out var key) || builtinDisabled == null || Array.IndexOf(builtinDisabled, key) < 0);
 
+        /// <summary>소유한 클립을 전부 파괴하고 모든 목록을 비운다. 진행 중인 LoadRoutine은 다음 yield에서 스스로 중단한다(Aborted).</summary>
         public void Dispose()
         {
             _disposed = true;

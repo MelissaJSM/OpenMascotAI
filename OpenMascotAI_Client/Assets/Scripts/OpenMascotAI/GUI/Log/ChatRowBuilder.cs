@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/Log/ChatRowBuilder.cs
+// 로그창 채팅 행을 코드로 생성하는 팩토리(ChatRowBuilder)와 행 내부를 수동 배치하는 레이아웃 컴포넌트(ChatRow).
+// LogController.Rows의 CreateSingleLogItem이 CreateEntry→Build(사용자 행)→Build(어시스턴트 행) 순으로 부르고,
+// LogController.Live가 빈 화면·표시 상한 안내에 BuildHint를 쓴다. 프리팹 없음 — 폰트만 LOGPanel에서 차용.
+// EN: Code-built chat rows for the log window: ChatRowBuilder creates the entry/user/assistant hierarchy,
+//     ChatRow measures TMP text and lays out bubble/profile/time by hand. Called from LogController partials.
+// ──────────────────────────────────────────────────────────────────────────────
 using OpenMascotAI.Layout;
 using OpenMascotAI.Server;
 using TMPro;
@@ -152,6 +160,7 @@ namespace OpenMascotAI.GUI.Log
             return rt.gameObject;
         }
 
+        /// <summary>RectTransform만 가진 빈 GameObject를 parent 아래에 만든다(worldPositionStays=false).</summary>
         static RectTransform NewRect(string name, Transform parent)
         {
             var go = new GameObject(name, typeof(RectTransform));
@@ -170,47 +179,74 @@ namespace OpenMascotAI.GUI.Log
     /// </summary>
     public sealed class ChatRow : MonoBehaviour, ILayoutElement, ILayoutGroup
     {
+        /// <summary>어시스턴트 프로필 원의 지름(px).</summary>
         public const float ProfileSize = 32f;
+        /// <summary>프로필과 이름/버블 사이 가로 간격(px).</summary>
         public const float ProfileGap = 8f;
+        /// <summary>어시스턴트 이름 줄 높이(px).</summary>
         public const float NameHeight = 18f; // FontCaption 13pt 한 줄(약 17px) 수용
+        /// <summary>이름 줄과 버블 사이 세로 간격(px).</summary>
         public const float NameGap = 4f;
+        /// <summary>버블 안쪽 가로 패딩(px) — 텍스트 폭 = 버블 폭 − 2×BubblePadX.</summary>
         public const float BubblePadX = 14f;
+        /// <summary>버블 안쪽 세로 패딩(px).</summary>
         public const float BubblePadY = 10f;
+        /// <summary>버블과 바깥쪽 시간 텍스트 사이 간격(px).</summary>
         public const float TimeGap = 6f;
+        /// <summary>버블 최대 폭 = 행 폭 × 이 비율(카톡풍 70%).</summary>
         public const float MaxBubbleFraction = 0.7f;
 
+        /// <summary>true면 사용자 행(우측 정렬·프로필/이름 없음), false면 어시스턴트 행. Build가 설정.</summary>
         public bool IsUser;
         /// <summary>어시스턴트 행이 쓰는 감정 이미지 슬롯(EmotionImageSlots) — 캐릭터/슬롯 이미지 변경 시 재대입 근거(사용자 행 null).</summary>
         public string EmotionSlot;
 
+        /// <summary>프로필 원(Mask 루트). 자식 "Picture"에 실제 감정 스프라이트 — RefreshProfiles가 교체한다.</summary>
         public RectTransform Profile;   // 어시스턴트만 (사용자 행 null)
+        /// <summary>이름 텍스트의 RectTransform.</summary>
         public RectTransform NameRt;    // 어시스턴트만
+        /// <summary>이름 텍스트(FontCaption·TextSecondary).</summary>
         public TMP_Text NameText;       // 어시스턴트만
+        /// <summary>말풍선 루트 — 우클릭 레이캐스트 히트 지점(raycastTarget=true).</summary>
         public RectTransform Bubble;
+        /// <summary>말풍선 배경 Image(사용자 AccentPressed / 어시스턴트 Surface).</summary>
         public Image BubbleImage;
+        /// <summary>본문 텍스트의 RectTransform(버블 안쪽 패딩만큼 들여 배치).</summary>
         public RectTransform TextRt;
+        /// <summary>본문 텍스트 — CalculateLayoutInputVertical이 GetPreferredValues로 실측한다.</summary>
         public TMP_Text Text;
+        /// <summary>시간 텍스트의 RectTransform(버블 바깥쪽 하단).</summary>
         public RectTransform TimeRt;
+        /// <summary>시간 텍스트(FontCaption).</summary>
         public TMP_Text TimeText;
 
         RectTransform _rt;
-        float _preferredHeight;
+        float _preferredHeight;   // 세로 패스에서 산출한 행 높이 — ILayoutElement가 부모 VLG에 공급
         Vector2 _bubbleSize;
         Vector2 _textSize;
         Vector2 _timeSize;
 
+        /// <summary>자기 RectTransform(지연 캐시).</summary>
         RectTransform Rt => _rt != null ? _rt : _rt = (RectTransform)transform;
 
         // ── ILayoutElement ──────────────────────────────────────────────────
         // 가로: 부모 VLG(forceExpandWidth)가 폭을 강제하므로 요구치 없음.
+        /// <summary>가로 최소 폭 — 요구 없음(0).</summary>
         public float minWidth => 0f;
+        /// <summary>가로 선호 폭 — 요구 없음(0).</summary>
         public float preferredWidth => 0f;
+        /// <summary>가로 유연 폭 — 요구 없음(0).</summary>
         public float flexibleWidth => 0f;
+        /// <summary>세로 최소 높이 = 실측 행 높이.</summary>
         public float minHeight => _preferredHeight;
+        /// <summary>세로 선호 높이 = 실측 행 높이(부모 VLG childControlHeight가 쓴다).</summary>
         public float preferredHeight => _preferredHeight;
+        /// <summary>세로 유연 높이 — 없음(0).</summary>
         public float flexibleHeight => 0f;
+        /// <summary>레이아웃 우선순위 1 — 같은 오브젝트의 다른 ILayoutElement(없음)보다 앞선다.</summary>
         public int layoutPriority => 1;
 
+        /// <summary>가로 입력 계산 — 할 일 없음(폭은 부모가 강제).</summary>
         public void CalculateLayoutInputHorizontal() { }
 
         /// <summary>세로 입력 계산 — 레이아웃 규약상 가로 패스(폭 확정) 뒤에 불린다.
@@ -241,8 +277,11 @@ namespace OpenMascotAI.GUI.Log
         }
 
         // ── ILayoutGroup ────────────────────────────────────────────────────
+        /// <summary>가로 배치 — 할 일 없음(SetLayoutVertical에서 일괄 배치).</summary>
         public void SetLayoutHorizontal() { } // 자식 배치는 세로 패스에서 일괄 (크기 실측 뒤)
 
+        /// <summary>자식 배치 — CalculateLayoutInputVertical이 잰 크기로 프로필/이름/버블/텍스트/시간을 좌상단 기준 절대 배치한다.
+        /// 사용자 행은 버블 우변을 행 우변에 붙이고, 어시스턴트 행은 프로필 옆에 이름→버블을 쌓는다.</summary>
         public void SetLayoutVertical()
         {
             float w = Rt.rect.width;

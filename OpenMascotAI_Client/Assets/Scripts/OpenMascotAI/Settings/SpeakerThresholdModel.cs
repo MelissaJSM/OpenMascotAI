@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Settings/SpeakerThresholdModel.cs
+// 화자 검증 임계값(0.30~0.80)의 정화·슬라이더 환산·구간 라벨 — 순수. 서버 speaker.py 상수와 짝.
+// VoiceTabController(슬라이더·표시)·AudioBridge/StreamingSampleMic.Pipeline(/asr 요청)·VoiceSettings(정화)가 쓴다.
+// EN: Pure clamp, slider mapping and band label for the speaker-verification cosine threshold; mirrors
+//     the server's speaker.py constants. Used by the voice tab and the mic pipeline.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using OpenMascotAI.Localization;
 
@@ -10,13 +17,16 @@ namespace OpenMascotAI.Settings
     public static class SpeakerThresholdModel
     {
         // 1차 실측(2026-09-02): 주인 짧은 발화 0.51~0.66, 타인 0.06~0.10 — 0.55는 주인 오탈락 위험이 있어 0.45로 하향.
+        /// <summary>서버와 같은 범위·기본값.</summary>
         public const float Min = 0.30f, Max = 0.80f, Default = 0.45f;
 
         /// <summary>범위 밖은 잘라내고 NaN은 기본값으로 — 손상된 settings.json 값이 /asr 요청까지 흘러가면 안 된다.</summary>
         public static float Clamp(float t) => float.IsNaN(t) ? Default : (t < Min ? Min : (t > Max ? Max : t));
 
+        /// <summary>임계값 → 슬라이더 0..1.</summary>
         public static float ToSlider(float threshold) => (Clamp(threshold) - Min) / (Max - Min);
 
+        /// <summary>슬라이더 0..1 → 임계값(소수 2자리 반올림).</summary>
         public static float FromSlider(float v)
         {
             if (v < 0f) v = 0f; else if (v > 1f) v = 1f;
@@ -30,6 +40,7 @@ namespace OpenMascotAI.Settings
             return t < 0.45f ? Loc.T("낮음") : (t < 0.65f ? Loc.T("보통") : Loc.T("높음"));
         }
 
+        /// <summary>"0.45 · 보통" 표시 문구.</summary>
         public static string Display(float threshold) => $"{Clamp(threshold):0.00} · {Label(threshold)}";
     }
 }

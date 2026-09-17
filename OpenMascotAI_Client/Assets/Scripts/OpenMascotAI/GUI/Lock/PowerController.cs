@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/Lock/PowerController.cs
+// 시스템 메뉴(종료·재시작·초기화)의 버튼 → 확인 팝업 배선. 씬 MonoBehaviour(Windows/PowerController GO)로 코드 참조 없이
+// 씬 UnityEvent가 Turn*Menu를 직접 부르며, 실제 동작은 ProgramShutdown/ProgramRebooter의 Alert 팝업이 맡는다.
+// EN: Wires the system menu buttons (shutdown / restart / reset) to their confirmation popups on
+//     ProgramShutdown and ProgramRebooter; invoked directly by scene UnityEvents.
+// ──────────────────────────────────────────────────────────────────────────────
 using OpenMascotAI.Windows;
 using UnityEngine;
 
@@ -12,6 +19,7 @@ namespace OpenMascotAI.GUI.Lock
     {
         #region Inspector Fields (인스펙터 설정)
 
+        /// <summary>종료/재시작/초기화 버튼이 든 메뉴 패널 — 확인 팝업을 띄우면 닫는다.</summary>
         [Tooltip("시스템 메뉴(종료, 재시작, 초기화 버튼이 있는) 패널")]
         [SerializeField] private GameObject systemMenu;
 
@@ -26,6 +34,7 @@ namespace OpenMascotAI.GUI.Lock
 
         #region Unity Lifecycle (유니티 생명주기)
 
+        /// <summary>GameManager에서 종료/재시작 컴포넌트 참조를 받는다(GameManager가 먼저 초기화돼 있어야 한다).</summary>
         private void Awake()
         {
             // GameManager를 통해 필요한 컴포넌트 참조 가져오기

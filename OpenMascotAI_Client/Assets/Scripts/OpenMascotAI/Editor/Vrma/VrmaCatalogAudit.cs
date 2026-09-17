@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/Vrma/VrmaCatalogAudit.cs
+// 카탈로그 전 클립의 기하 감사 도구 — 익스포터 골격 위에서 60fps로 샘플해 손 변위·두 손 간격·손 속도·최대 본 각도·
+// 신체 관통·좌우 활동량을 재고 플래그(PEN/INVISIBLE/MIRROR/HANDGAP/HANDSPEED)를 붙인 보고서를 텍스트로 쓴다.
+// 메뉴 Tools/OpenMascotAI/Dev/VRMA 카탈로그 기하 감사, 배치는 -executeMethod OpenMascotAI.Vrma.VrmaCatalogAudit.RunBatch.
+// EN: Geometry audit for every catalog clip — samples on the exporter rig at 60fps, measures hand displacement/gap/
+//     speed, max bone angle, body penetration and left/right activity, and writes a flagged text report.
+//     Menu item or -executeMethod RunBatch for headless runs.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -17,6 +26,7 @@ namespace OpenMascotAI.Vrma
     /// </summary>
     public static class VrmaCatalogAudit
     {
+        /// <summary>메뉴 진입점 — 감사를 돌리고 보고서 경로를 콘솔에 남긴다.</summary>
         [MenuItem("Tools/OpenMascotAI/Dev/VRMA 카탈로그 기하 감사")]
         public static void RunFromMenu()
         {
@@ -37,17 +47,19 @@ namespace OpenMascotAI.Vrma
         // 몸통: y 1.02~1.42, 타원 단면 x반경 0.13 / z반경 0.10 (몸통 표면 z≈±0.10)
         // 머리: 중심 (0, 1.57, 0.01), 반경 0.075 (옆머리 표면 x≈±0.067)
         // 허벅지: 축 (±0.09, z 0), y 0.48~0.90, 반경 0.06
-        const float TorsoYMin = 1.02f, TorsoYMax = 1.42f, TorsoRx = 0.13f, TorsoRz = 0.10f;
-        static readonly Vector3 HeadCenter = new Vector3(0f, 1.57f, 0.01f);
-        const float HeadR = 0.075f;
-        const float ThighYMin = 0.48f, ThighYMax = 0.90f, ThighX = 0.09f, ThighR = 0.06f;
+        const float TorsoYMin = 1.02f, TorsoYMax = 1.42f, TorsoRx = 0.13f, TorsoRz = 0.10f;   // 몸통 타원기둥(m)
+        static readonly Vector3 HeadCenter = new Vector3(0f, 1.57f, 0.01f);                     // 머리 구 중심(m)
+        const float HeadR = 0.075f;                                                            // 머리 구 반경(m)
+        const float ThighYMin = 0.48f, ThighYMax = 0.90f, ThighX = 0.09f, ThighR = 0.06f;      // 허벅지 수직 캡슐(m)
 
+        /// <summary>관통 검사 대상 본 — 손목·팔꿈치 위치가 몸통·머리·허벅지 볼륨 안으로 들어가는지 본다.</summary>
         static readonly HumanBodyBones[] Probes =
         {
             HumanBodyBones.LeftHand, HumanBodyBones.RightHand,
             HumanBodyBones.LeftLowerArm, HumanBodyBones.RightLowerArm,
         };
 
+        // 좌우 활동량(안식 대비 각도 합) 집계용 본 묶음 — touch/arm·touch/leg의 "왼쪽 기준 저작" 규약 검사.
         static readonly HumanBodyBones[] LeftArmBones =
             { HumanBodyBones.LeftShoulder, HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm };
         static readonly HumanBodyBones[] RightArmBones =
@@ -57,6 +69,10 @@ namespace OpenMascotAI.Vrma
         static readonly HumanBodyBones[] RightLegBones =
             { HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot };
 
+        /// <summary>
+        /// 감사 본체. 카탈로그 전 클립을 익스포터 골격에 올려 프레임마다 지표를 모으고, 플래그 요약을 머리에 붙인
+        /// 보고서를 파일로 쓴 뒤 그 경로를 돌려준다. 골격 GO는 finally에서 반드시 파괴한다.
+        /// </summary>
         static string Run()
         {
             var outPath = Environment.GetEnvironmentVariable("VRMA_AUDIT_OUT");
@@ -68,7 +84,7 @@ namespace OpenMascotAI.Vrma
             var root = BuildExportRig(out var bones);
             try
             {
-                // 안식 자세 기준값
+                // 안식 자세 기준값 — 손 변위는 안식 손 위치에서, 본 각도는 안식 localRotation에서 잰다.
                 ApplyExportPose(bones, VrmaPose.Rest());
                 var restPos = Probes.ToDictionary(b => b, b => bones[b].position);
                 var restRot = bones.ToDictionary(kv => kv.Key, kv => kv.Value.localRotation);
@@ -80,16 +96,17 @@ namespace OpenMascotAI.Vrma
                     int frames = b.FrameCount;
                     float dt = 1f / b.Fps;
 
-                    float maxDispL = 0f, maxDispR = 0f, tDispL = 0f, tDispR = 0f;
-                    Vector3 posDispL = default, posDispR = default;
-                    float minHandGap = float.MaxValue, tHandGap = 0f;
-                    float maxBoneAngle = 0f; HumanBodyBones maxBone = HumanBodyBones.Hips; float tMaxBone = 0f;
-                    float maxHips = 0f;
-                    float maxHandSpeed = 0f; float tHandSpeed = 0f;
-                    float actArmL = 0f, actArmR = 0f, actLegL = 0f, actLegR = 0f;
-                    var pens = new List<string>();
-                    float worstPen = 0f;
-                    Vector3 prevL = default, prevR = default;
+                    // 클립별 집계 — 각 지표는 최대(또는 최소)값과 그 시각을 함께 기록한다.
+                    float maxDispL = 0f, maxDispR = 0f, tDispL = 0f, tDispR = 0f;      // 손목의 안식 대비 최대 변위(m)
+                    Vector3 posDispL = default, posDispR = default;                    // 그때의 손목 월드 위치
+                    float minHandGap = float.MaxValue, tHandGap = 0f;                  // 두 손목 최소 간격(m)
+                    float maxBoneAngle = 0f; HumanBodyBones maxBone = HumanBodyBones.Hips; float tMaxBone = 0f;   // 안식 대비 최대 회전각
+                    float maxHips = 0f;                                                // 힙 오프셋 최대 크기(m)
+                    float maxHandSpeed = 0f; float tHandSpeed = 0f;                    // 손목 선속도 최대(m/s)
+                    float actArmL = 0f, actArmR = 0f, actLegL = 0f, actLegR = 0f;      // 좌우 활동량 누적(도, 프레임 합)
+                    var pens = new List<string>();                                     // 관통 상세(최대 6줄)
+                    float worstPen = 0f;                                               // 관통 최대 깊이(m)
+                    Vector3 prevL = default, prevR = default;                          // 직전 프레임 손목 위치(속도용)
 
                     for (int f = 0; f < frames; f++)
                     {
@@ -180,6 +197,7 @@ namespace OpenMascotAI.Vrma
             vol = "";
             if (p.y >= TorsoYMin && p.y <= TorsoYMax)
             {
+                // 타원 정규화 반경 s: 1이 표면. 깊이는 (1−s)에 짧은 쪽 반경을 곱한 보수적 근사(m).
                 float s = Mathf.Sqrt(Sq(p.x / TorsoRx) + Sq(p.z / TorsoRz));
                 if (s < 1f) { vol = "몸통"; return (1f - s) * Mathf.Min(TorsoRx, TorsoRz); }
             }
@@ -187,6 +205,7 @@ namespace OpenMascotAI.Vrma
             if (dHead < HeadR) { vol = "머리"; return HeadR - dHead; }
             if (p.y >= ThighYMin && p.y <= ThighYMax)
             {
+                // 좌우 허벅지 축(x = ±ThighX, z = 0)까지의 수평 거리로 캡슐 안쪽 판정.
                 foreach (float sx in new[] { -1f, 1f })
                 {
                     float d = Mathf.Sqrt(Sq(p.x - sx * ThighX) + Sq(p.z));
@@ -196,9 +215,15 @@ namespace OpenMascotAI.Vrma
             return 0f;
         }
 
+        /// <summary>제곱.</summary>
         static float Sq(float v) => v * v;
+        /// <summary>보고서용 좌표 서식 — x·z는 부호를 항상 붙여 좌우·앞뒤가 한눈에 보이게.</summary>
         static string Fmt(Vector3 v) => $"({v.x:+0.000;-0.000}, {v.y:0.000}, {v.z:+0.000;-0.000})";
 
+        /// <summary>
+        /// VrmaExporter.BuildRig(private)를 리플렉션으로 빌려 익스포터와 똑같은 골격을 만든다 —
+        /// 테스트 기준선과 같은 골격에서 재야 수치가 비교 가능하다. out 인자는 args[0]로 돌아온다.
+        /// </summary>
         static GameObject BuildExportRig(out Dictionary<HumanBodyBones, Transform> bones)
         {
             var mi = typeof(VrmaExporter).GetMethod("BuildRig", BindingFlags.NonPublic | BindingFlags.Static);
@@ -208,6 +233,7 @@ namespace OpenMascotAI.Vrma
             return root;
         }
 
+        /// <summary>VrmaExporter.ApplyPose(private)를 리플렉션으로 호출해 포즈를 골격에 적용한다.</summary>
         static void ApplyExportPose(Dictionary<HumanBodyBones, Transform> bones, VrmaPose pose)
         {
             var mi = typeof(VrmaExporter).GetMethod("ApplyPose", BindingFlags.NonPublic | BindingFlags.Static);

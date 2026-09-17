@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/Vrma/VrmaExporter.cs
+// VrmaBuilder 클립을 .vrma(glb) 파일로 베이크한다 — 임시 T포즈 골격 GameObject(19본)를 만들고 프레임마다
+// SampleAt 포즈를 localRotation으로 넣어 UniVRM VrmAnimationExporter로 기록한다. DefaultMotionCatalog.GenerateAll이
+// 클립마다 Write를 부르고, VrmaCatalogAudit는 BuildRig/ApplyPose를 리플렉션으로 빌려 같은 골격 위에서 기하를 잰다.
+// EN: Bakes a VrmaBuilder clip to a .vrma (glb): builds a throwaway 19-bone T-pose rig, applies SampleAt poses
+//     per frame and writes via UniVRM's VrmAnimationExporter. Called per clip by DefaultMotionCatalog.GenerateAll;
+//     VrmaCatalogAudit reuses BuildRig/ApplyPose via reflection.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -50,9 +59,12 @@ namespace OpenMascotAI.Vrma
                 ex.Prepare(root);                                                          // 복사본 생성·축 반전(루트에 Renderer 없음)
                 ex.Export(v =>
                 {
+                    // Hips만 위치 트랙(힙 오프셋), 나머지 본은 회전 트랙 — VRMA 규격대로.
                     v.SetPositionBoneAndParent(bones[HumanBodyBones.Hips], root.transform);
                     foreach (var kv in bones)
                         v.AddRotationBoneAndParent(kv.Key, kv.Value, ParentOf(kv.Key, bones) ?? root.transform);
+                    // 프레임 0..FrameCount-1을 1/Fps 간격으로 베이크. 마지막 프레임은 Length를 살짝 넘길 수 있으나
+                    // SampleAt이 끝값으로 클램프하므로 안식 자세다(VrmaBuilder.FrameCount 주석 참조).
                     int frames = builder.FrameCount - 1;
                     for (var f = 0; f <= frames; f++)
                     {
@@ -99,13 +111,18 @@ namespace OpenMascotAI.Vrma
             return null;
         }
 
+        /// <summary>
+        /// 포즈를 골격에 적용한다 — 전 본 localRotation = Euler(pitch, yaw, roll), Hips localPosition = T포즈 높이 + 오프셋.
+        /// 골격이 회전 identity로 만들어져 있어 이 localRotation이 곧 VRMA에 기록되는 정규화 회전이다.
+        /// </summary>
         static void ApplyPose(Dictionary<HumanBodyBones, Transform> bones, VrmaPose pose)
         {
             foreach (var kv in bones)
             {
                 var e = pose.Get(kv.Key);
-                kv.Value.localRotation = Quaternion.Euler(e.x, e.y, e.z);
+                kv.Value.localRotation = Quaternion.Euler(e.x, e.y, e.z);   // Unity 규약: Ry·Rx·Rz(카탈로그 상단 yaw 주석 참조)
             }
+            // Hips는 루트 자식이라 localPosition = 월드 위치. 0.95는 Skeleton 표의 T포즈 힙 높이.
             if (bones.TryGetValue(HumanBodyBones.Hips, out var hips))
                 hips.localPosition = new Vector3(0f, 0.95f, 0f) + pose.HipsOffset;
         }

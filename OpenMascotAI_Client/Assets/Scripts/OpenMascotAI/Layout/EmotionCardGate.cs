@@ -1,10 +1,20 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Layout/EmotionCardGate.cs
+// 감정 카드(ThinkPanel)를 이번 프레임에 띄울지·숨길지·그대로 둘지 정하는 순수 판정.
+// Live2D/EmotialController.Card가 매 프레임 폴링해 Decide 결과대로 표시를 바꾼다.
+// EN: Pure per-frame decision (Show/Hide/None) for the emotion card, owning the "should it be visible"
+//     rule in one place. Polled by EmotialController.Card.
+// ──────────────────────────────────────────────────────────────────────────────
 namespace OpenMascotAI.Layout
 {
     /// <summary>감정 카드에 대해 이번 프레임에 해야 할 일.</summary>
     public enum EmotionCardAction
     {
+        /// <summary>바꿀 것 없음 — 원하는 상태와 현재 상태가 같다.</summary>
         None,
+        /// <summary>wanted 슬롯으로 띄운다(다른 슬롯이 떠 있으면 교체).</summary>
         Show,
+        /// <summary>내린다.</summary>
         Hide,
     }
 
@@ -31,6 +41,7 @@ namespace OpenMascotAI.Layout
             return target == null ? EmotionCardAction.Hide : EmotionCardAction.Show;
         }
 
+        /// <summary>빈 문자열을 null로 통일해 "없음" 비교를 한 가지로 만든다.</summary>
         static string Normalize(string slot) => string.IsNullOrEmpty(slot) ? null : slot;
     }
 }

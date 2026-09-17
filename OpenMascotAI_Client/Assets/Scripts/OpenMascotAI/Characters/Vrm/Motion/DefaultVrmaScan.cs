@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Characters/Vrm/Motion/DefaultVrmaScan.cs
+// 앱 동봉 기본 VRMA 세트(DefaultVrma/idle|touch|react/<버킷>/*.vrma) 폴더 스캔과 폴더 어휘(Moods/Parts)·내장 키·단계 토큰 파싱.
+// 파일을 열지 않는 순수 경로 계산이라 EditMode 테스트 대상. VrmMotionSet.LoadBucketsRoutine(로드)·VrmCharacterLoader(체크리스트 변환 ScanKeys)·
+// EmotialController(MoodBucketOf)가 부른다.
+// EN: Scans the bundled default VRMA set (idle/touch/react buckets) into (bucket, path, key) entries without opening files,
+//     and owns the bucket vocabulary, built-in key format and stage-token parsing shared with the 2D auto-set.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -11,7 +19,9 @@ namespace OpenMascotAI.Characters.Vrm.Motion
     /// </summary>
     public static class DefaultVrmaScan
     {
+        /// <summary>idle/react 하위 폴더 어휘(감정 버킷). MoodBucketOf의 반환값과 같은 집합.</summary>
         public static readonly string[] Moods = { "neutral", "happy", "sad", "angry", "loading" };
+        /// <summary>touch 하위 폴더 어휘(부위 버킷). VrmBoneGroups.Touch* 상수와 같은 어휘.</summary>
         public static readonly string[] Parts = { "head", "body", "arm", "leg", "general", "chest", "lower" };
 
         /// <summary>
@@ -52,19 +62,25 @@ namespace OpenMascotAI.Characters.Vrm.Motion
             return -1;
         }
 
+        /// <summary>스캔 결과 1건 — 어느 버킷의 어떤 파일인가.</summary>
         public readonly struct Found
         {
+            /// <summary>정규화된 버킷 이름(소문자). 직속 파일은 fallbackBucket.</summary>
             public readonly string Bucket;
+            /// <summary>.vrma 절대 경로(디스크 표기 그대로).</summary>
             public readonly string Path;
             /// <summary>
             /// 내장 키(스펙 2026-09-09 모션 체크리스트 §3): DefaultVrma 폴더 기준 상대 경로('/' 구분).
             /// 하위 폴더 구간은 정규화된 버킷 이름(소문자) — 디스크 표기가 아니다. keyRoot 없이 스캔하면 "".
             /// </summary>
             public readonly string Key;
+            /// <summary>세 값을 그대로 담는 생성자.</summary>
             public Found(string bucket, string path, string key) { Bucket = bucket; Path = path; Key = key; }
         }
 
-        /// <summary>dir 아래를 훑는다. buckets에 없는 하위 폴더는 무시하고 diagnostics에 남긴다.</summary>
+        /// <summary>dir 아래를 훑는다. buckets에 없는 하위 폴더는 무시하고 diagnostics에 남긴다.
+        /// dir이 없으면 빈 목록. keyRoot(DefaultVrma 루트)를 주면 각 항목에 내장 키를 채우고, 없으면 Key는 "".
+        /// Directory 예외는 잡지 않는다 — 호출자(VrmMotionSet.LoadBucketsRoutine)가 비치명적으로 처리한다.</summary>
         public static List<Found> Scan(string dir, string[] buckets, string fallbackBucket, List<string> diagnostics, string keyRoot = null)
         {
             var result = new List<Found>();

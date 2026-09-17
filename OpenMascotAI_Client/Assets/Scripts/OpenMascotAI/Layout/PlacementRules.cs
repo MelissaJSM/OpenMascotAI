@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Layout/PlacementRules.cs
+// 캐릭터가 화면 밖인지·해상도 전환이 반영됐는지 판정하는 순수 규칙.
+// SaveController(저장 위치 복원)·Windows/Display/TransparentApp(표시 모니터 전환 뒤 재검사)이 쓴다.
+// EN: Pure placement checks — is the character's anchor off-screen, has Screen.SetResolution taken effect.
+//     Shared by SaveController (restore) and TransparentApp (monitor-switch re-check).
+// ──────────────────────────────────────────────────────────────────────────────
 namespace OpenMascotAI.Layout
 {
     /// <summary>

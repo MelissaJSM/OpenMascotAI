@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Characters/Vrm/VrmSceneLight.cs
+// 3D 캐릭터 조명 — 캐릭터마다 Directional Light 1개를 만들고, 씬 앰비언트(RenderSettings)를 참조 카운트로 평면 앰비언트로 바꿨다 되돌린다.
+// VrmCharacterLoader.Assemble이 Create, LoadedCharacter.Dispose가 Release를 부른다. 정적 상태라 메인 스레드 전용.
+// EN: Lighting for VRM characters: one directional light per character plus a ref-counted flat ambient override on RenderSettings,
+//     restored to the 2D default when the last 3D character is disposed. Create from the loader, Release from LoadedCharacter.Dispose.
+// ──────────────────────────────────────────────────────────────────────────────
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -9,11 +16,15 @@ namespace OpenMascotAI.Characters.Vrm
     /// </summary>
     public static class VrmSceneLight
     {
+        /// <summary>3D 캐릭터가 있을 때의 평면 앰비언트 색.</summary>
         public static readonly Color AmbientColor = new Color(0.32f, 0.32f, 0.36f);   // 0.55는 MToon이 전체적으로 떠 보였다(2026-08-18 스모크) — 조명 강도(기본 1)는 2C 슬라이더로 조절
-        static bool s_saved; static AmbientMode s_prevMode; static Color s_prevAmbient;
-        static int s_users;
+        static bool s_saved; static AmbientMode s_prevMode; static Color s_prevAmbient;   // 첫 Acquire가 저장한 2D 원래 앰비언트
+        static int s_users;   // 앰비언트를 쓰는 3D 캐릭터 수(참조 카운트)
+        /// <summary>현재 앰비언트를 쓰는 3D 캐릭터 수(테스트·진단용).</summary>
         public static int Users => s_users;
 
+        /// <summary>parent 밑에 "VrmLight" Directional Light를 만들고 앰비언트 사용자를 1 늘린다. intensity는 0.2~2로 클램프.
+        /// 반환 GO는 LoadedCharacter.Light가 소유하며, 파괴 시 Release를 짝으로 불러야 한다.</summary>
         public static GameObject Create(Transform parent, float intensity)
         {
             var go = new GameObject("VrmLight");

@@ -1,8 +1,16 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Layout/LayoutTypes.cs
+// 위성 UI 배치 솔버의 입출력 타입 — HorizontalSide·LayoutInput(dirty 판정용 값 비교)·LayoutResult.
+// GUI/Satellite/SatelliteLayoutEngine이 매 프레임 LayoutInput을 채워 SatelliteLayoutSolver.Solve에 넘긴다.
+// EN: Input/output value types for the satellite layout solver. Filled by SatelliteLayoutEngine each
+//     frame; LayoutInput's exact equality drives the "solve only when changed" dirty check.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using UnityEngine;
 
 namespace OpenMascotAI.Layout
 {
+    /// <summary>캐릭터 기준 좌/우 — 말풍선 스택이 놓이는 쪽(아이콘 열은 반대쪽).</summary>
     public enum HorizontalSide
     {
         Left,
@@ -13,26 +21,39 @@ namespace OpenMascotAI.Layout
     /// 값 동등성(<see cref="Equals(LayoutInput)"/>)은 엔진이 "입력이 바뀐 프레임에만 Solve"하는 dirty 판정에 쓴다.</summary>
     public struct LayoutInput : IEquatable<LayoutInput>
     {
+        /// <summary>캐릭터 실루엣의 스크린 Rect(BoundsStabilizer를 거친 값).</summary>
         public Rect CharacterRect;
+        /// <summary>화면 크기(px).</summary>
         public Vector2 ScreenSize;
 
+        /// <summary>감정 카드 표시 여부 — false면 결과의 EmotionRect는 무효.</summary>
         public bool EmotionVisible;
+        /// <summary>감정 카드 크기.</summary>
         public Vector2 EmotionSize;
+        /// <summary>대화 말풍선 표시 여부.</summary>
         public bool BubbleVisible;
+        /// <summary>대화 말풍선 크기.</summary>
         public Vector2 BubbleSize;
+        /// <summary>텍스트 입력창 표시 여부.</summary>
         public bool InputVisible;
+        /// <summary>텍스트 입력창 크기.</summary>
         public Vector2 InputSize;
 
+        /// <summary>위성 아이콘 개수.</summary>
         public int IconCount;
+        /// <summary>아이콘 한 칸 크기.</summary>
         public Vector2 IconCellSize;
         /// <summary>상태등 그룹(VAD/WS 등 표시등 묶음)의 크기.</summary>
         public Vector2 StatusSize;
 
+        /// <summary>직전 프레임의 말풍선 방향이 있는지(히스테리시스용) — 첫 프레임은 false.</summary>
         public bool HasPreviousSide;
+        /// <summary>직전 프레임의 말풍선 방향(HasPreviousSide일 때만 유효).</summary>
         public HorizontalSide PreviousSpeechSide;
 
         /// <summary>직전 프레임에 아이콘이 가로 모드였는지 (전환 플리커 방지용).</summary>
         public bool HasPreviousIconsHorizontal;
+        /// <summary>직전 프레임 아이콘이 가로 모드였는지(HasPreviousIconsHorizontal일 때만 유효).</summary>
         public bool PreviousIconsHorizontal;
 
         /// <summary>요소 사이 간격(px).</summary>
@@ -62,8 +83,10 @@ namespace OpenMascotAI.Layout
                 && EdgeMargin == o.EdgeMargin;
         }
 
+        /// <summary>박싱 경로의 동등 비교.</summary>
         public override bool Equals(object obj) => obj is LayoutInput o && Equals(o);
 
+        /// <summary>주요 필드만 섞은 해시 — Equals와 일관되기만 하면 되고 충돌은 허용.</summary>
         public override int GetHashCode()
             => HashCode.Combine(CharacterRect, ScreenSize, EmotionSize, BubbleSize, InputSize, IconCount, StatusSize, Spacing);
     }
@@ -71,10 +94,15 @@ namespace OpenMascotAI.Layout
     /// <summary>솔버 출력. 모든 Rect는 스크린 픽셀(원점 좌하단) 기준이다.</summary>
     public struct LayoutResult
     {
+        /// <summary>말풍선 스택이 놓인 쪽.</summary>
         public HorizontalSide SpeechSide;
+        /// <summary>감정 카드 Rect — 입력의 EmotionVisible이 false였으면 기본값(무효).</summary>
         public Rect EmotionRect;
+        /// <summary>대화 말풍선 Rect(BubbleVisible일 때만 유효).</summary>
         public Rect BubbleRect;
+        /// <summary>텍스트 입력창 Rect(InputVisible일 때만 유효).</summary>
         public Rect InputRect;
+        /// <summary>아이콘 Rect 배열(IconCount 길이). Solve에 넘긴 버퍼가 그대로 재사용될 수 있다.</summary>
         public Rect[] IconRects;
         /// <summary>상태등 그룹(VAD/WS 등 표시등 묶음)의 배치 Rect.</summary>
         public Rect StatusRect;

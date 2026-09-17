@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/Guide/GuideViewer.Sections.cs
+// GuideViewer의 데이터 조각 — 내장 요약 가이드의 (섹션 제목, 본문) 정적 테이블. GuideViewer.BuildBody가 리치 텍스트로 잇는다.
+// 한국어 원문 전용(가이드 본문은 UI 영어화 범위 밖) — 정본은 docs/manual/ko/client/guide.md.
+// EN: Data partial of GuideViewer — the static (header, body) table for the offline/built-in guide summary.
+//     Korean only by design; the canonical manual is docs/manual/ko/client/guide.md.
+// ──────────────────────────────────────────────────────────────────────────────
 namespace OpenMascotAI.GUI.Guide
 {
     /// <summary>
@@ -15,6 +22,7 @@ namespace OpenMascotAI.GUI.Guide
         // ── 가이드 콘텐츠 (정적 테이블) ──────────────────────────────────────
         // 2026-09-16 갱신 — 설정 창 탭 이름이 실제 화면과 어긋나 있었다(옛 'Live2D' 탭은 '캐릭터'로
         // 바뀌었고 탭은 5개가 아니라 14개다). 이름을 바꿀 때는 이 표도 함께 고친다.
+        /// <summary>내장 요약 섹션 — 표시 순서대로 (제목, 본문). BuildBody·BuildInline이 읽는다.</summary>
         static readonly (string header, string body)[] Sections =
         {
             ("시작하기",

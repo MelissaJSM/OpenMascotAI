@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/Lock/LockController.Panels.cs
+// LockController의 패널/UI 헬퍼 조각 — 잠금 메뉴 디머·비밀번호 변경 팝업·알림 디머의 표시/숨김(씬 UnityEvent와 트레이 팝업
+// ✕가 부른다)과 InputHandler.Inputs 기반 입력칸 헬퍼(포커스·읽기·비우기).
+// EN: Panel/UI helper partial of LockController — show/hide for the lock dimmers and password-change popup, plus
+//     small input-field helpers over InputHandler.Inputs.
+// ──────────────────────────────────────────────────────────────────────────────
 using UnityEngine;
 
 namespace OpenMascotAI.GUI.Lock
@@ -74,17 +81,20 @@ namespace OpenMascotAI.GUI.Lock
 
         #region UI Helpers (UI 보조 메서드)
 
+        /// <summary>null 안전 SetActive — 이미 같은 상태면 건드리지 않는다(OnEnable/OnDisable 재발화 방지).</summary>
         private void SetActiveSafe(GameObject go, bool active)
         {
             if (go && go.activeSelf != active) go.SetActive(active);
         }
 
+        /// <summary>비밀번호 변경 팝업의 결과 문구를 바꾸고 보이게 한다.</summary>
         private void ShowPasswordCheckMsg(string msg)
         {
             if (_passwordCheckLabel) _passwordCheckLabel.text = msg;
             SetActiveSafe(passwordCheckAnnouncement, true);
         }
 
+        /// <summary>입력칸 선택 + 활성화(커서·IME 입력 시작).</summary>
         private void FocusInput(UISettingEnums.InputEnum idx)
         {
             var input = _inputHandler.Inputs[(int)idx];
@@ -95,18 +105,21 @@ namespace OpenMascotAI.GUI.Lock
             }
         }
 
+        /// <summary>입력칸 텍스트(없으면 빈 문자열, null 반환 없음).</summary>
         private string GetInput(UISettingEnums.InputEnum idx)
         {
             var input = _inputHandler.Inputs[(int)idx];
             return input ? input.text ?? string.Empty : string.Empty;
         }
 
+        /// <summary>입력칸 비우기(onValueChanged 발화 포함).</summary>
         private void ClearInput(UISettingEnums.InputEnum idx)
         {
             var input = _inputHandler.Inputs[(int)idx];
             if (input) input.text = string.Empty;
         }
 
+        /// <summary>입력칸 텍스트를 이벤트 없이 대입 — 잠금 해제 직후 비울 때 onValueChanged 재진입을 피한다.</summary>
         private void SetTextWithoutNotify(UISettingEnums.InputEnum idx, string value)
         {
             var input = _inputHandler.Inputs[(int)idx];

@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Layout/MonitorMath.cs
+// Win32 모니터/작업 영역 좌표(가상 데스크톱, y 아래로) → Unity 창 로컬 Rect(y 위로) 변환 — 순수 계산.
+// Windows/Display/WorkAreaProvider가 GetMonitorInfo 결과를 넘겨 상태등 도킹용 작업 영역을 얻는다.
+// EN: Pure conversion of Win32 monitor/work-area rects (virtual-desktop, y-down) into Unity window-local
+//     rects (y-up). Used by WorkAreaProvider to dock the status lights above the taskbar.
+// ──────────────────────────────────────────────────────────────────────────────
 using UnityEngine;
 
 namespace OpenMascotAI.Layout
@@ -17,6 +24,7 @@ namespace OpenMascotAI.Layout
             int monLeft, int monTop, int monRight, int monBottom,
             int workLeft, int workTop, int workRight, int workBottom)
         {
+            // 모니터 원점 기준으로 상대화한 뒤 y축을 뒤집는다(Win32 top → Unity height - top).
             int height = monBottom - monTop;
             float left = workLeft - monLeft;
             float right = workRight - monLeft;

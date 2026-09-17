@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Layout/WindowVoiceGate.cs
+// 설정·로그 창이 열려 있는 동안 음성 녹음을 멈춰 두는 판정기 — 처음 연 창에서만 멈추고 마지막 창이 닫힐 때만 재개.
+// GUI/SettingsUi/SettingController.Voice가 창 열기/닫기(잠금 포함) 때 OnWindowOpened/OnWindowClosed를 부른다.
+// EN: Decides when to pause/resume mic recording around windows — pause on the first window opened, resume
+//     only when the last one closes. Called by SettingController.Voice.
+// ──────────────────────────────────────────────────────────────────────────────
 namespace OpenMascotAI.Layout
 {
     /// <summary>
@@ -13,6 +20,7 @@ namespace OpenMascotAI.Layout
     /// </summary>
     public sealed class WindowVoiceGate
     {
+        // 창 때문에 녹음을 멈춰 뒀는가 — 창 개수는 세지 않는다
         bool _paused;
 
         /// <summary>지금 창 때문에 멈춰 둔 상태인가.</summary>

@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Settings/GraphicsPresetLibrary.cs
+// 프리셋 에셋 목록 ScriptableObject(Resources 로드)와 선택 상태 → GraphicsConfig 해석.
+// GUI/SettingsUi/GraphicsPanelController가 LoadDefault/Resolve로 쓰고, Editor/GraphicsPresetSeeder가 채운다.
+// EN: Resources-loaded ScriptableObject listing the preset assets (index = presetId) and resolving the
+//     active GraphicsConfig. Used by GraphicsPanelController; populated by GraphicsPresetSeeder.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -9,10 +16,14 @@ namespace OpenMascotAI.Settings
     [CreateAssetMenu(fileName = "GraphicsPresetLibrary", menuName = "OpenMascotAI/Graphics Preset Library")]
     public class GraphicsPresetLibrary : ScriptableObject
     {
+        /// <summary>Resources.Load 경로(확장자 없음).</summary>
         public const string ResourcesPath = "GraphicsPresetLibrary";
+        /// <summary>프리셋 에셋 — 인덱스가 presetId.</summary>
         public List<GraphicsPresetAsset> presets = new List<GraphicsPresetAsset>();
 
+        // 1회 로드 캐시
         static GraphicsPresetLibrary _cached;
+        /// <summary>Resources에서 라이브러리를 1회 로드해 캐시. 에셋이 없으면 null(Resolve가 커스텀으로 폴백).</summary>
         public static GraphicsPresetLibrary LoadDefault()
         {
             if (_cached == null) _cached = Resources.Load<GraphicsPresetLibrary>(ResourcesPath);
