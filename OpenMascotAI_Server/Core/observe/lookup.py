@@ -4,6 +4,10 @@
 # 한 문장으로 요약해 구간 메모로 돌려준다. 검색은 채팅과 같은 web_tools.search, 요약은 중립 LLM.
 # 실패는 예외 없이 ""(결과 없음만 캐시에 ""로 남긴다 — 타임아웃·네트워크 오류 같은 일시 장애는
 # 캐시하지 않고 다음 구간에서 다시 시도한다. §5).
+# handler.py의 _stage_lookup이 accept_query → lookup()을 스레드에서 부른다(타임아웃 14초).
+# EN: One-shot web lookup for an unfamiliar subject seen on screen — filters the model's query, runs
+#     web_tools.search once, summarizes with a neutral LLM into a ≤120-char note for the timeline segment.
+#     Process-lifetime LRU cache; called from observe/handler.py (_stage_lookup) in a worker thread.
 # ──────────────────────────────────────────────────────────────────────────────
 import json
 import logging
@@ -53,10 +57,12 @@ class LookupCache:
     MAX_ITEMS = 200
 
     def __init__(self):
+        """빈 캐시. 항목 순서가 LRU 순서다(OrderedDict)."""
         self._items: "OrderedDict[str, str]" = OrderedDict()
         self._lock = threading.Lock()
 
     def get(self, query: str) -> Optional[str]:
+        """캐시 조회 — 적중이면 LRU 최신으로 올리고 메모(빈 문자열 = 결과 없음 캐시)를, 없으면 None을 돌려준다."""
         with self._lock:
             if query not in self._items:
                 return None
@@ -64,6 +70,7 @@ class LookupCache:
             return self._items[query]
 
     def put(self, query: str, note: str) -> None:
+        """메모를 저장하고 LRU 최신으로. MAX_ITEMS를 넘으면 가장 오래된 항목부터 버린다."""
         with self._lock:
             self._items[query] = note
             self._items.move_to_end(query)
@@ -71,6 +78,7 @@ class LookupCache:
                 self._items.popitem(last=False)
 
     def clear(self) -> None:
+        """캐시를 비운다(테스트·수동 초기화용)."""
         with self._lock:
             self._items.clear()
 
@@ -116,6 +124,7 @@ _NO_INFO_TAIL_LEN = 16
 
 
 def _clean_note(text) -> str:
+    """메모 정규화 — 문자열이 아니면 '', 공백 접기·strip 뒤 _MAX_NOTE(120자)로 자른다."""
     if not isinstance(text, str):
         return ""
     return re.sub(r"\s+", " ", text).strip()[:_MAX_NOTE]

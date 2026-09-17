@@ -5,6 +5,11 @@
 # 않으면 다음 턴 종료에 자연 재시도되므로(extract.run_pending_extraction) 건너뛰어도 잃는 것이 없다.
 # 배경: 옛 롤링 요약 워커(2026-09-02 S4)의 유예·양보 구조를 그대로 물려받았다 — 요약 스레드가 model_lock을
 # 잡은 채 돌면 다음 턴 첫 소리가 그만큼 늦었다.
+# 진입점: handlers/chat_support._start_memory_worker → schedule(), server/ws_loop.py의 chat 분기 → yield_to_chat().
+# 스레드: schedule/yield_to_chat은 이벤트 루프 스레드, _run은 threading.Timer 스레드 — 상태는 _lock으로 지킨다.
+# EN: Background fact-extraction worker — after each turn it arms a 2s daemon timer; a new chat on any
+#     connection cancels the pending timer or signals the running extraction LLM to stop. Entered via
+#     chat_support._start_memory_worker (schedule) and the WS reader (yield_to_chat).
 # ──────────────────────────────────────────────────────────────────────────────
 import logging
 import threading
@@ -80,6 +85,11 @@ def _llm_call(messages):
 
 
 def _run() -> None:
+    """타이머 발화 본체(Timer 스레드) — 양보 표시가 없으면 DB를 열어 run_pending_extraction을 1회 돌린다.
+
+    상태기계: 유예 중(_timer) → 진행 중(_running) → 종료(finally에서 _running 해제·보류된 양보 해제·DB close).
+    예외는 전부 로그로 삼킨다 — Timer 스레드에서 새면 다음 예약이 조용히 죽는다.
+    """
     global _timer, _running, _pending_clear
     with _lock:
         # Timer는 Thread라 current_thread()가 곧 방금 발화한 타이머다 — 발화 직후 schedule()이

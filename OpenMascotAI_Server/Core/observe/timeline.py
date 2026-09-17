@@ -3,6 +3,11 @@
 # 관찰 호출 JSON의 정규화·메타데이터 검증(스펙 2026-09-08 §4-4)과 구간 타임라인(§5).
 # 순수 파이썬: I/O·asyncio·LLM 호출 없음(스키마 enum 때문에 llm_prompts를 거쳐 server_config를
 # 전이 import한다). 시간은 now_fn으로 주입한다(테스트).
+# handler.py가 normalize/verify_observation → Timeline.apply를 틱마다 부르고, handlers/chat.py가
+# timeline_store.recent_block으로 채팅에 [최근 화면 활동] 블록을 넣는다. lookup.py는 _MAX_NOTE·ACTIVITY_KO를 빌려 쓴다.
+# EN: Normalizes/validates the observe-call JSON into an Observation and keeps a per-client activity
+#     Timeline of Segments (process-lifetime TimelineStore, survives reconnects). Fed by observe/handler.py;
+#     recent_block() renders the "[recent screen activity]" block for chat prompts.
 # ──────────────────────────────────────────────────────────────────────────────
 import re
 from collections import OrderedDict
@@ -37,6 +42,7 @@ class Observation:
 
 
 def _text(value, limit: int) -> str:
+    """관찰 JSON의 텍스트 필드 정규화 — 문자열이 아니거나 비면 unknown, 공백 접기 뒤 limit 자로 자른다."""
     if not isinstance(value, str):
         return UNKNOWN
     # 개행·연속 공백을 한 칸으로 접는다 — 이 값은 다음 프롬프트의 [직전 구간]으로 되먹임되므로
@@ -106,13 +112,16 @@ class Timeline:
     current()/previous()가 돌려주는 Segment는 살아 있는 참조 — apply 뒤에는 다시 읽는다."""
 
     def __init__(self, now_fn: Callable[[], datetime] = datetime.now):
+        """now_fn: 구간 시각에 쓰는 시계(테스트에서 주입). 구간 목록은 비어 시작한다."""
         self._now = now_fn
         self.segments: List[Segment] = []
 
     def current(self) -> Optional[Segment]:
+        """마지막(진행 중) 구간. 없으면 None."""
         return self.segments[-1] if self.segments else None
 
     def previous(self) -> Optional[Segment]:
+        """현재 바로 앞 구간. 구간이 둘 미만이면 None."""
         return self.segments[-2] if len(self.segments) >= 2 else None
 
     @staticmethod
@@ -226,6 +235,7 @@ class TimelineStore:
     CURRENT_GRACE_SEC = 300              # 마지막 갱신이 이 안이면 현재 구간을 '(지금)'으로 표기
 
     def __init__(self, now_fn: Callable[[], datetime] = datetime.now):
+        """now_fn: 새로 만드는 Timeline과 recent_block의 기준 시계(테스트에서 주입)."""
         self._now = now_fn
         self._timelines: "OrderedDict[str, Timeline]" = OrderedDict()
 
@@ -234,6 +244,7 @@ class TimelineStore:
         return self._timelines.get(client_id)
 
     def get(self, client_id: str) -> Timeline:
+        """클라의 Timeline을 얻는다 — 없으면 새로 만들고, 있으면 LRU 최신으로. MAX_CLIENTS를 넘으면 가장 오래된 클라를 버린다."""
         tl = self._timelines.get(client_id)
         if tl is None:
             tl = Timeline(now_fn=self._now)

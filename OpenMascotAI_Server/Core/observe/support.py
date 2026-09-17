@@ -2,6 +2,8 @@
 # Core/observe/support.py
 # handle_observe 안팎에서 쓰는 순수 보조 함수 — lookup 캐시 조회·<pass> 후처리·
 # 발화 호출용 기억 블록 조회·경과 시간 표기. handler.py는 support.xxx(...)로 부른다.
+# EN: Pure helpers for observe/handler.py — lookup-cache probe, <pass> sentinel scrubbing for streamed
+#     speech, long-term memory block fetch for the speak call, and "N seconds ago" formatting.
 # ──────────────────────────────────────────────────────────────────────────────
 import logging
 import re

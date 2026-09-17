@@ -5,6 +5,9 @@
 # 해밍 거리로 두 프레임의 시각적 차이를 측정한다. LLM 호출 없이 코드로만 동작.
 # 자체 try/except가 없으므로 손상된 파일/없는 파일에서 PIL.UnidentifiedImageError/
 # FileNotFoundError가 그대로 전파된다. 예외 처리는 호출자의 책임이다.
+# compute_dhash는 handler.py의 _stage_gate가(스레드에서), hamming_distance는 gate.py의 ObserveGate가 부른다.
+# EN: dHash-based frame change detector — 64-bit fingerprint from a 9x8 grayscale thumbnail, compared by
+#     Hamming distance. Pure code, no LLM. Used by observe/handler.py (compute_dhash) and observe/gate.py.
 # ──────────────────────────────────────────────────────────────────────────────
 from PIL import Image
 

@@ -4,6 +4,9 @@
 # 프레임 게이트를 통과한 뒤, LLM 호출 직전에 allow()를 묻고 호출하면 note_call(). 막힌 틱은 조용히 버린다.
 # 채팅·자비스·알림·기억 추출은 영향이 없다. 로그는 사유 전환 시 1회 + 같은 사유 시간당 1회.
 # 로컬 모드에서는 어떤 검사도 하지 않는다(0=무제한).
+# 인스턴스는 handler.py의 모듈 전역 API_GUARD 하나 — _stage_gate가 allow()/note_call()을, app.py의 /hb/state가 snapshot()을 부른다.
+# EN: API-mode cost guard for observe calls — hourly call cap and daily token budget. Single global instance
+#     in observe/handler.py (allow()/note_call() per tick); snapshot() feeds /hb/state → /api/usage.
 # ──────────────────────────────────────────────────────────────────────────────
 import time
 from collections import deque
@@ -20,16 +23,19 @@ class ObserveApiGuard:
     """관찰 호출 허용 판정. today_tokens는 오늘 총 토큰(입력+출력+캐시)을 돌려주는 콜러블(usage_ledger.today_total_tokens)."""
 
     def __init__(self, today_tokens: Callable[[], int]):
+        """today_tokens: 오늘 누적 토큰을 돌려주는 콜러블(원장 조회) — allow()가 예산 검사 때마다 부른다."""
         self._today_tokens = today_tokens
         self._calls: deque = deque()            # 창 안의 호출 시각(monotonic)
         self._paused_reason = ""
         self._last_log_at: Optional[float] = None
 
     def _limits(self) -> Tuple[int, int]:
+        """(시간당 호출 상한, 하루 토큰 예산) — 매번 설정에서 읽어 핫 리로드를 반영한다. 0은 무제한."""
         return (int(getattr(server_config.LLM, "OBSERVE_API_CALLS_PER_HOUR", 20) or 0),
                 int(getattr(server_config.API, "DAILY_TOKEN_BUDGET", 0) or 0))
 
     def _trim(self, now: float) -> None:
+        """슬라이딩 창(WINDOW_SEC) 밖으로 나간 호출 시각을 앞에서부터 버린다."""
         while self._calls and now - self._calls[0] >= WINDOW_SEC:
             self._calls.popleft()
 

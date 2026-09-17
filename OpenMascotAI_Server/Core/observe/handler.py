@@ -9,6 +9,12 @@
 # 2026-09-08(observe-speak-level) §3, 2026-09-08(quiet-observe) §3-1·§3-4,
 # 2026-09-08(observe-lookup) §3-4(낯선 대상 웹 검색 → 구간 메모),
 # 2026-09-12(observe-continued-speak) §3-1 — 적극적 단계는 이어지는 구간도 화면이 크게 바뀌면 발화 후보.
+# ws_loop.py의 op 테이블이 handle_observe를 부른다. 한 틱은 _Tick 객체를 공유하는 _stage_* 단계 함수의 연쇄이고,
+# 각 단계가 False를 돌려주면 이미 결과 프레임(observe_result 또는 chat_end)이 나간 것이다.
+# EN: Handler for the "observe" WebSocket op — one screenshot tick: frame gate → API cost guard → observe LLM
+#     (neutral, JSON) → validation/timeline → optional web lookup → speak decision → speak LLM (persona,
+#     streaming or one-shot) → TTS → observe_result. Dispatched from server/ws_loop.py; state per client
+#     lives in connection.client_states, the timeline in the process-lifetime timeline_store.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import json
@@ -263,11 +269,13 @@ class _Tick:
 
 
 async def _reply_noop(t: _Tick, websocket: WebSocket, reason: str) -> None:
+    """no-op 결과 프레임을 보내고 이 틱의 frame_sent를 세운다(catch-all이 중복 프레임을 보내지 않게)."""
     await _send_gated(websocket, reason)
     t.frame_sent = True
 
 
 async def _reply_superseded(t: _Tick, websocket: WebSocket) -> None:
+    """사용자 chat에 양보했음을 알리는 결과 프레임(bg_superseded)을 보내고 frame_sent를 세운다."""
     await send_bg_superseded(websocket, "observe_result")
     t.frame_sent = True
 
@@ -329,6 +337,7 @@ async def _stage_observe(t: _Tick, websocket: WebSocket) -> bool:
     )
 
     def run_observe():
+        """관찰 LLM 호출(스레드에서 실행) — 프레임 이미지 1장을 넣고 JSON 문자열을 받는다. 취소되면 LLMCancelled."""
         return generate_llm_response(
             user_input=observe_input, recent_conversation=[], inputType=InputTypeValue.OBSERVE,
             emotion="", image_paths=[t.image_path], cancel=t.cancel_ev)
@@ -520,6 +529,7 @@ async def _stage_speak_single(t: _Tick, websocket: WebSocket, speak_started: flo
     """[발화 단발] 기존 경로 — 전문 생성 뒤 센티널 검사(TTS·전송·공통 기록은 이어지는 단계).
     False면 이미 응답을 보냈다."""
     def run_speak():
+        """발화 LLM 호출(스레드에서 실행) — 평문 또는 <pass> 센티널을 돌려준다. 취소되면 LLMCancelled."""
         return generate_llm_response(
             user_input=t.speak_input, recent_conversation=t.history,
             inputType=InputTypeValue.OBSERVE_SPEAK, emotion="", image_paths=None, cancel=t.cancel_ev,
@@ -572,6 +582,7 @@ async def _stage_speak_tts(t: _Tick, websocket: WebSocket) -> bool:
     동안 사용자가 말을 걸면 이 발화는 버려지므로 마지막 발화·최근 발화·BackgroundEvent 어느 것도
     남기면 안 된다. False면 이미 응답을 보냈다."""
     def synth_tts(text, emo):
+        """TTS 합성(스레드에서 실행) — BMP 밖 문자(이모지 등)를 뺀 텍스트로 합성한다. 실패는 None 또는 예외."""
         tts_text = re.sub(r'[^\u0000-\uFFFF]', '', text)
         return text_to_speech(tts_text, emo)
 
@@ -631,6 +642,14 @@ async def _stage_record(t: _Tick, websocket: WebSocket) -> None:
 
 
 async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_key: str = ""):
+    """관찰 틱 한 건(스크린샷 1장)의 진입점 — _stage_* 단계를 순서대로 돌린다.
+
+    data: image_id(temp_images의 파일명, 필수 — 없으면 무응답)·process·title(활성 창 메타)·speak_level·lookup.
+    conn_key: bg_sessions 등록 키 — 사용자 chat이 오면 리더가 이 턴의 cancel_ev를 세운다.
+    계약: 어떤 경로로 끝나든 결과 프레임(observe_result 또는 스트리밍 chat_end)을 정확히 한 건 보낸다 —
+    클라는 그 한 건으로 관찰 잠금을 푼다. 같은 client_id의 틱이 처리 중이면 이번 프레임은 조용히 버린다.
+    프레임 파일은 틱이 끝나면 항상 삭제한다.
+    """
     # 이 틱이 시작된 시각 — lookup은 여기서부터 _LOOKUP_TICK_BUDGET_SEC 안에서만 시도한다(§3-4).
     tick_started = time.perf_counter()
     current_image_id = data.get("image_id")

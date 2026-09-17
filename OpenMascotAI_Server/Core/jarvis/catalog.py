@@ -2,6 +2,11 @@
 # Core/jarvis/catalog.py
 # 자비스 모드 도구 카탈로그(단일 출처) — 도구 정의·카테고리 필터·위험등급·툴콜 파싱·토큰 추정.
 # 클라이언트는 여기 이름으로만 디스패치한다(정의를 따로 들지 않는다). 스펙 §4·§5·§6.1.
+# 진입점: schema.py(build_tools/validate_args/risk_for)·say.py(get_tool)가 읽는다. 도구를 추가·수정하면
+# 클라 JarvisDispatcher(같은 이름)와 LoRA 데이터셋(서버 실행 도구 설명은 글자 단위 일치)을 함께 본다.
+# EN: Single source of truth for the Jarvis tool catalog (ToolSpec list, categories, confirm groups,
+#     server-side tool set). schema.py turns it into OpenAI tool JSON and validates arguments;
+#     the client dispatches purely by tool name.
 # ──────────────────────────────────────────────────────────────────────────────
 from __future__ import annotations
 
@@ -30,6 +35,7 @@ DEFAULT_ALLOW = {c: (c != "shell") for c in CATEGORIES}
 RISK_GROUPS = ["powershell", "power", "recycle", "force_kill", "file_overwrite", "input", "app_exit",
                "mascot_mode", "alias_register"]
 
+# 도구 결과(output)를 모델에게 되돌릴 때의 글자 상한 — 긴 셸 출력·페이지 본문이 컨텍스트를 삼키지 않게(turn._tool_result_payload).
 MAX_OUTPUT_CHARS = 2000
 # 루틴(routine) 한 개의 단계 상한 — 클라 RoutineStore와 같아야 하고, 서버는 routine 호출을 이 배수만큼 기다린다.
 ROUTINE_MAX_STEPS = 10
@@ -37,6 +43,11 @@ ROUTINE_MAX_STEPS = 10
 
 @dataclass(frozen=True)
 class ToolSpec:
+    """도구 한 개의 정의 — 이름·카테고리·모델에게 보여줄 설명·인자 스키마·확인(confirm) 그룹.
+
+    risk_group은 인자와 무관한 고정 그룹, dynamic_risk는 인자를 보고 그룹을 정하는 함수(risk.py)로
+    둘 다 있으면 dynamic_risk의 결과가 우선한다(schema.risk_for). frozen이라 CATALOG는 불변이다.
+    """
     name: str
     category: str
     description: str
@@ -48,6 +59,7 @@ class ToolSpec:
 
 
 def _s(desc: str = "", enum: Optional[List[str]] = None) -> dict:
+    """문자열 인자의 JSON Schema 조각. desc·enum은 있을 때만 키를 넣는다(빈 키가 프롬프트 토큰을 먹지 않게)."""
     d: Dict[str, Any] = {"type": "string"}
     if desc: d["description"] = desc
     if enum: d["enum"] = enum
@@ -55,6 +67,7 @@ def _s(desc: str = "", enum: Optional[List[str]] = None) -> dict:
 
 
 def _i(desc: str = "", minimum: Optional[int] = None, maximum: Optional[int] = None) -> dict:
+    """정수 인자의 JSON Schema 조각. minimum/maximum은 schema.validate_args가 범위 검사에 쓴다."""
     d: Dict[str, Any] = {"type": "integer"}
     if desc: d["description"] = desc
     if minimum is not None: d["minimum"] = minimum
@@ -63,17 +76,20 @@ def _i(desc: str = "", minimum: Optional[int] = None, maximum: Optional[int] = N
 
 
 def _b(desc: str = "") -> dict:
+    """불리언 인자의 JSON Schema 조각."""
     d: Dict[str, Any] = {"type": "boolean"}
     if desc: d["description"] = desc
     return d
 
 
 def _arr_s(desc: str = "") -> dict:
+    """문자열 배열 인자의 JSON Schema 조각(창 제목 목록·zip 대상 경로 등)."""
     d: Dict[str, Any] = {"type": "array", "items": {"type": "string"}}
     if desc: d["description"] = desc
     return d
 
 
+# 여러 도구가 공유하는 인자 스키마 조각 — 같은 dict 객체를 나눠 쓰므로 schema._to_openai가 깊은 복사로 끊는다.
 LEVEL = _i("0-100", 0, 100)
 REPEAT = _s("none|daily|weekdays|weekly", enum=["none", "daily", "weekdays", "weekly"])
 PATH = _s("file or folder path; ~, %ENV%, desktop-relative allowed")
@@ -271,6 +287,7 @@ CATALOG: List[ToolSpec] = [
     ToolSpec("speed_test_open", "network", "Open fast.com speed test"),
 ]
 
+# 이름 → ToolSpec 색인. get_tool과 schema.build_web_tools가 쓴다(카탈로그 안에 같은 이름은 없다고 전제).
 _BY_NAME: Dict[str, ToolSpec] = {s.name: s for s in CATALOG}
 
 # 서버가 직접 실행하는 도구 — 나머지(94개)는 클라이언트가 구현·실행한다.
@@ -282,4 +299,5 @@ WEB_TOOL_NAMES: Tuple[str, ...] = ("web_search", "read_webpage")
 
 
 def get_tool(name: str) -> Optional[ToolSpec]:
+    """이름으로 ToolSpec을 찾는다. 카탈로그에 없으면(모델 환각·구버전 클라) None — 예외를 던지지 않는다."""
     return _BY_NAME.get(name)

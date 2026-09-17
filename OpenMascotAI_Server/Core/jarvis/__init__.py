@@ -4,6 +4,10 @@
 # 호출부는 `import Core.jarvis as jt` 또는 `from Core.jarvis import build_tools` 형태로 쓴다.
 # 의존 방향: risk(아무것도 import 안 함) ← catalog(risk의 동적 위험 함수를 import) ←
 # schema(catalog을 import) / say(catalog의 get_tool을 import). parse는 독립적이다.
+# 진입점: handlers/chat.py·jarvis/turn.py(도구 루프)·llm/prompts.py(도구 정의)·memory/facts.py(TOOL_SUMMARY_PREFIX).
+# EN: Package facade for Jarvis-mode tooling — re-exports the tool catalog, risk grading, schema/validation,
+#     tool-call parsing, pre-execution "say" phrases and the round-trip waiter. Consumers import this
+#     package (as jt / jarvis_tools) rather than the submodules.
 # ──────────────────────────────────────────────────────────────────────────────
 from __future__ import annotations
 

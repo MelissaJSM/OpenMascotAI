@@ -7,6 +7,10 @@
 # 44.1kHz 참조 vs 16kHz 입력 불일치로 무력화됐던 실패를 코드로 막는다(bad_format).
 # 임베딩은 sherpa-onnx(kaldi fbank 내장, CPU)로 뽑고 L2 정규화해 코사인 = 내적이 되게 한다.
 # 추출기는 첫 호출에 지연 로드하고 락으로 직렬화한다(app이 to_thread로 부른다).
+# 호출처: app.py의 /speaker 라우트(등록·판정·보정)와 speaker_store.py(is_enrolled/is_stale/is_ready). 이 모듈은 DB를 모른다.
+# EN: Speaker verification ("only listen to my voice") — WAV decode/trim, sherpa-onnx embeddings (lazy-loaded,
+#     lock-serialized, CPU), cosine scoring against the enrolled reference set, threshold suggestion and
+#     profile build/inspection. Pure numeric layer used by the /speaker routes in server/app.py and speaker_store.py.
 # ──────────────────────────────────────────────────────────────────────────────
 import io
 import logging
@@ -50,6 +54,7 @@ class SpeakerModelError(RuntimeError):
 
 # ── 경로·준비 ─────────────────────────────────────────────────────────────────
 def model_path() -> str:
+    """화자 임베딩 모델(.onnx) 절대 경로 — 설정의 LOCATION_SPEAKER/MODEL_FILE."""
     return os.path.join(server_config.SPEAKER.LOCATION_SPEAKER, server_config.SPEAKER.MODEL_FILE)
 
 
@@ -82,6 +87,7 @@ def decode_wav(wav_bytes: bytes) -> np.ndarray:
 
 
 def duration_seconds(samples) -> float:
+    """샘플 배열의 길이(초) — 16kHz 기준."""
     return len(samples) / SAMPLE_RATE
 
 
@@ -135,6 +141,7 @@ def similarity(a, b) -> float:
 
 
 def mean_embedding(embs) -> np.ndarray:
+    """임베딩 목록의 대표 벡터 — 각각 L2 정규화한 뒤 평균내고 다시 정규화한다. 비어 있으면 ValueError."""
     if not embs:
         raise ValueError("샘플이 비어 있다")
     return l2_normalize(np.mean(np.stack([l2_normalize(e) for e in embs]), axis=0))
@@ -216,6 +223,7 @@ _lock = threading.Lock()
 
 
 def _load_extractor():
+    """sherpa-onnx 화자 임베딩 추출기를 만든다(CPU, 스레드 1). 설정 검증 실패는 SpeakerModelError."""
     import sherpa_onnx  # 지연 임포트 — 미설치/미사용 환경에서 서버 기동을 막지 않는다
     cfg = sherpa_onnx.SpeakerEmbeddingExtractorConfig(
         model=model_path(), num_threads=1, debug=False, provider="cpu")
@@ -225,6 +233,8 @@ def _load_extractor():
 
 
 def _get_extractor():
+    """프로세스 전역 추출기를 돌려준다 — 첫 호출에 지연 로드. 미설치·로드 실패는 SpeakerModelError.
+    _lock을 잡은 채로 불러야 한다(embed가 그렇게 한다)."""
     global _extractor
     # 로드 실패 sticky 플래그를 두지 않는다 — 미설치는 is_ready()가 싸게 거르고,
     # 라이브러리 탭에서 받은 뒤 재시작 없이 쓰이게 하려는 의도.
@@ -276,6 +286,7 @@ def window_similarities(samples, ref, embed_fn=None,
 
 
 def reset_for_tests():
+    """테스트용 — 로드된 추출기를 버려 다음 embed()가 다시 로드하게 한다."""
     global _extractor
     _extractor = None
 
@@ -310,6 +321,7 @@ def profile_refs(profile) -> list:
 
 
 def is_enrolled(profile) -> bool:
+    """등록 프로필인지 — dict이고 embedding 목록이 비어 있지 않을 때."""
     return (isinstance(profile, dict) and isinstance(profile.get("embedding"), list)
             and len(profile["embedding"]) > 0)
 

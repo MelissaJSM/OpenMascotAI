@@ -4,6 +4,10 @@
 #  - ObserveGate(프레임 게이트): 프로세스 변경 → 동적 창 쿨다운 → dHash 순으로 관찰 LLM 호출 여부를 정한다.
 # 발화 예산(구 SpeakGate)은 캐릭터 판단으로 대체되어 삭제되었다(스펙 2026-09-08 speak-level §3-1).
 # 시간은 now_fn으로 주입한다(테스트). 단일 연결에서 직렬로 호출되므로 잠금은 두지 않는다.
+# handler.py가 클라별 state["gate"]에 ObserveGate를 하나 두고 틱마다 decide() → (관찰 성공 시) commit()을 부른다.
+# EN: Pure-Python frame gate deciding whether an observe tick should call the LLM: process change →
+#     dynamic-window cooldown → dHash distance. One ObserveGate per client, driven by observe/handler.py
+#     (decide() each tick, commit() only after a successful observe call).
 # ──────────────────────────────────────────────────────────────────────────────
 import time
 from collections import OrderedDict
@@ -41,6 +45,7 @@ class FrameMeta:
 
     @property
     def present(self) -> bool:
+        """프로세스명이나 제목 중 하나라도 있으면 True(메타 있음)."""
         return bool(self.process or self.title)
 
     @property
@@ -51,6 +56,7 @@ class FrameMeta:
 
 @dataclass(frozen=True)
 class Decision:
+    """decide()의 결과 — 통과/폐기와 어느 규칙이 정했는지. pass면 current_hash를 commit()에 그대로 넘긴다."""
     action: str                          # "pass" | "drop"
     rule: str                            # "process_change" | "dynamic_cooldown" | "hash" | "pass"
     distance: Optional[int] = None       # 직전 해시와 비교했을 때만
@@ -58,20 +64,27 @@ class Decision:
 
     @property
     def passed(self) -> bool:
+        """action이 "pass"면 True."""
         return self.action == "pass"
 
 
 class _WindowState:
+    """창 키(프로세스|제목) 하나의 동적 창 판정 상태. ObserveGate._windows(LRU)의 값."""
     __slots__ = ("streak", "cooldown_until", "dynamic")
 
     def __init__(self):
+        """초기 상태 — 통과 0회·쿨다운 없음·정적 창."""
         self.streak: int = 0              # 연속 통과 횟수 (dHash 폐기 시 0)
         self.cooldown_until: float = 0.0  # 동적 창 쿨다운 만료 시각
         self.dynamic: bool = False        # 한 번 동적 창으로 판정되면 유지 (통과 1회마다 재쿨다운)
 
 
 class ObserveGate:
+    """클라 연결 하나의 프레임 게이트 — 직전 처리 프레임의 해시·프로세스명과 창별 동적 판정 상태를 든다.
+    decide()로 판정하고, 관찰 LLM이 성공한 틱에만 commit()으로 기준을 갱신한다. 잠금 없음(연결당 직렬 호출)."""
+
     def __init__(self, now_fn: Callable[[], float] = time.monotonic):
+        """now_fn: 단조 시계(테스트에서 가짜 시계를 주입)."""
         self._now = now_fn
         self.last_hash: Optional[int] = None       # 직전 '처리된' 프레임의 dHash
         self.last_process: Optional[str] = None    # 직전 '처리된' 프레임의 프로세스명
@@ -80,6 +93,7 @@ class ObserveGate:
     # ── 창 키 표 (LRU 50) ─────────────────────────────────────────────────────
 
     def _window(self, key: str) -> _WindowState:
+        """창 키의 상태를 얻는다(없으면 새로 만들고, 있으면 LRU 최신으로). 상한을 넘으면 가장 오래된 키를 버린다."""
         w = self._windows.get(key)
         if w is None:
             w = _WindowState()

@@ -3,6 +3,11 @@
 # 자비스 모드 — 도구 왕복 루프(도구 배치 처리·클라 왕복·서버 실행 도구·비스트리밍/스트리밍 턴).
 # 일반 채팅(자비스 OFF)도 web_only 턴으로 같은 루프를 탄다(스펙 2026-09-02 §2-1).
 # chat.py의 handle_chat → _handle_chat_body가 _run_jarvis_chat[_streaming]을 부른다.
+# 짝 파일: jarvis/tool_waiter.py(클라 왕복 대기)·llm/handler.py(run/stream_jarvis_turn)·
+# server/handlers/segment_stream.py(SegmentEmitter)·llm/web_tools.py(서버 실행 도구 본체).
+# EN: Jarvis-mode tool loop — batches tool calls, round-trips client-executed tools, runs server tools,
+#     and drives both streaming and non-streaming turns. Entered from handlers/chat.py; plain chat
+#     (Jarvis OFF) reuses the same loop in web_only mode with only web_search/read_webpage.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import functools
@@ -225,6 +230,8 @@ async def _request_tool_result(websocket: WebSocket, conn_key: str, call, risk: 
     timeout = _client_tool_wait(call.name, risk, tool_timeout, confirm_wait, call.args if isinstance(call.args, dict) else None)
 
     async def _heartbeat():
+        """tool_result를 기다리는 동안 _TOOL_RUNNING_HEARTBEAT_SEC마다 tool_running 상태를 재송신한다.
+        본선 대기가 끝나면 hb.cancel()로 멈춘다 — 예외는 전부 삼킨다."""
         # 클라가 확인 팝업·긴 도구 실행 중에도 스트리밍 대기 타이머를 유지하게 한다.
         # 레거시 클라는 같은 "…작업 중" 표시를 갱신할 뿐이라 무해하다.
         try:
@@ -544,6 +551,8 @@ async def _consume_jarvis_stream(messages, tools, use_think, image_paths, tools_
     q: queue.Queue = queue.Queue()
 
     def producer():
+        """워커 스레드 본체 — LLM 스트림을 읽어 문장 단위("sent")로 큐에 넣고, 끝나면 ("done", (err, msg))
+        센티널을 반드시 넣는다(예외·취소 경로 포함). 소비자는 이 센티널로만 종료한다."""
         splitter = SentenceSplitter()
         holder = {"msg": None}
         err = None
@@ -572,6 +581,8 @@ async def _consume_jarvis_stream(messages, tools, use_think, image_paths, tools_
             q.put(("done", (err, holder["msg"])))
 
     threading.Thread(target=producer, daemon=True).start()
+    # 소비자 — 취소된 뒤에도 큐를 비우며 "done" 센티널까지 읽는다(프로듀서가 gen.close()를 마치도록).
+    # 취소 후 도착한 문장은 방출하지 않고 버린다.
     while True:
         kind, val = await asyncio.to_thread(q.get)
         if kind == "done":

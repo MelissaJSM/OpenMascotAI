@@ -2,6 +2,11 @@
 # Core/speech/audio_store.py
 # TTS 음성 파일 저장/정리와 정적 파일 서버. 경로는 cwd와 무관하게 프로젝트
 # 루트(Core/의 상위) 기준 절대경로로 고정한다.
+# app.py의 lifespan이 기동 시 cleanup_*(0)으로 잔여물을 비우고, start_file_server를 데몬 스레드로,
+# audio_cleanup_loop를 asyncio 태스크로 띄운다. store_wav는 TTS를 쓰는 핸들러들이 부른다.
+# EN: Stores TTS wav files (store_wav → filename + download URL), serves them over a tiny HTTP file server
+#     on a daemon thread, and periodically purges old wavs and stale temp_images captures.
+#     Started from the FastAPI lifespan in server/app.py.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import http.server
@@ -81,6 +86,7 @@ def cleanup_temp_images_dir(max_age_seconds: float):
 
 
 async def audio_cleanup_loop():
+    """주기 정리 태스크 — AUDIO_CLEANUP_INTERVAL마다 오래된 wav와 temp_images를 지운다. 서버 수명 동안 돈다(취소로 종료)."""
     while True:
         await asyncio.sleep(AUDIO_CLEANUP_INTERVAL)
         # os.listdir/getmtime/remove는 블로킹 I/O — 스레드로 돌려 이벤트 루프를 막지 않는다.
@@ -89,17 +95,24 @@ async def audio_cleanup_loop():
 
 
 class AudioFileHandler(http.server.SimpleHTTPRequestHandler):
+    """AUDIO_SAVE_PATH를 루트로 하는 정적 파일 핸들러 — 클라가 store_wav의 URL로 wav를 내려받는다."""
+
     def __init__(self, *args, **kwargs):
+        """서빙 루트를 AUDIO_SAVE_PATH로 고정한다(cwd 무관)."""
         super().__init__(*args, directory=AUDIO_SAVE_PATH, **kwargs)
 
+    # 요청마다 찍히는 기본 접근 로그를 끈다(stderr 소음).
     def log_message(self, format, *args): pass
 
     def do_GET(self):
+        """구 클라의 /audio/<파일명> 경로도 받도록 접두를 벗기고 기본 정적 서빙에 넘긴다."""
         if self.path.startswith("/audio/"): self.path = self.path.replace("/audio/", "/", 1)
         return super().do_GET()
 
 
 def start_file_server():
+    """음성 파일 HTTP 서버를 띄우고 serve_forever로 블로킹한다 — 데몬 스레드에서 부른다(app.py).
+    포트가 아직 잡혀 있으면(이전 프로세스 종료 직후 등) 1초 간격으로 최대 5회 재시도한다."""
     retries = 5
     for i in range(retries):
         try:

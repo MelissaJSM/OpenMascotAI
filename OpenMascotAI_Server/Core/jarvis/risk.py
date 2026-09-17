@@ -2,6 +2,11 @@
 # Core/jarvis/risk.py
 # 자비스 도구 카탈로그 — 인자 기반 동적 위험 판정. ToolSpec.dynamic_risk가 참조한다.
 # 아무것도 import하지 않는다(Core.jarvis 안에서 가장 안쪽 모듈).
+# 각 함수는 (args: dict) -> 확인 그룹 이름 | None 계약이며 catalog.py의 ToolSpec.dynamic_risk에 꽂혀
+# schema.risk_for에서 호출된다. 클라이언트 AppAliases·SystemTools의 판정과 규칙을 맞춰 둔다(파리티).
+# EN: Argument-dependent confirm-group resolvers (e.g. launching a shell host with args counts as
+#     "powershell", closing with force=true as "force_kill"). Plugged into ToolSpec.dynamic_risk and
+#     evaluated by schema.risk_for; mirrors the client-side rules.
 # ──────────────────────────────────────────────────────────────────────────────
 from __future__ import annotations
 
@@ -10,6 +15,7 @@ from typing import Optional
 
 
 def _close_app_risk(args: dict) -> Optional[str]:
+    """close_app: force=true(강제 종료)만 force_kill 그룹. 정상 종료(WM_CLOSE)는 확인 없음."""
     return "force_kill" if args.get("force") is True else None
 
 
@@ -23,6 +29,10 @@ _SCRIPT_EXTS = (".bat", ".cmd", ".ps1", ".vbs", ".js", ".wsf")
 
 
 def _launch_risk(args: dict) -> Optional[str]:
+    """launch_app: 스크립트 직접 실행, 셸 호스트/.lnk에 인자 부착, 탐색기로 실행 파일 열기는 powershell 그룹.
+
+    일반 앱(메모장·크롬 등)은 인자가 있어도 확인하지 않는다 — 일상 사용 빈도가 높아서다.
+    """
     name = str(args.get("name_or_path") or "").strip().lower()
     if not name:
         return None
@@ -43,11 +53,13 @@ _EXPLORER_NAMES = {"explorer", "탐색기", "파일 탐색기"}
 
 
 def _is_explorer(name: str) -> bool:
+    """경로·이름의 기본 이름(확장자 제외)이 탐색기인지(explorer.exe·한국어 별칭 포함)."""
     base = os.path.splitext(os.path.basename(name.replace("\\", "/")))[0].strip().lower()
     return base in _EXPLORER_NAMES
 
 
 def _args_executable(args_val) -> bool:
+    """args 문자열이 실행 파일·스크립트 경로로 끝나는지(감싼 따옴표는 벗기고 본다)."""
     a = str(args_val or "").strip().strip('"').strip("'").lower()
     return a.endswith(_EXEC_EXTS)
 
@@ -87,6 +99,7 @@ _MASCOT_MODE_ACTIONS = {"set_character", "toggle_think", "toggle_observe"}
 
 
 def _mascot_risk(args: dict) -> Optional[str]:
+    """mascot: quit/restart는 app_exit, 캐릭터·모드 전환은 mascot_mode, 나머지(hide/show/open_tab 등)는 확인 없음."""
     act = str(args.get("action") or "").strip().lower()
     if act in _APP_EXIT_ACTIONS:
         return "app_exit"
@@ -102,5 +115,6 @@ def _routine_risk(args: dict) -> Optional[str]:
 
 
 def _write_risk(args: dict) -> Optional[str]:
+    """write_text_file: append가 아니면 file_overwrite 그룹(서버는 파일 존재를 모르므로 보수적으로)."""
     # 덮어쓰기 여부는 파일 존재를 아는 클라이언트가 최종 판정(스펙 §5). append면 확인 불필요.
     return None if args.get("append") is True else "file_overwrite"

@@ -3,6 +3,9 @@
 # 화자 등록 프로필의 프로세스 내 캐시 + DB 접근 + 상태 요약.
 # 쓰는 주체는 이 서버 프로세스뿐이므로 첫 조회 후 캐시하고, 등록/삭제가 캐시를 갱신한다.
 # asyncio.to_thread로 여러 스레드에서 불리므로 락으로 직렬화한다.
+# app.py의 /speaker 라우트(상태·판정·등록·삭제)가 status/active_profile/save/clear를 to_thread로 부른다.
+# EN: Process-local cache over the enrolled speaker profile stored in the DB — status(), active_profile(),
+#     save(), clear(). Lock-serialized; used by the /speaker routes in server/app.py via asyncio.to_thread.
 # ──────────────────────────────────────────────────────────────────────────────
 import threading
 
@@ -15,12 +18,14 @@ _cache = {"loaded": False, "profile": {}}
 
 
 def invalidate():
+    """캐시를 비워 다음 get()이 DB를 다시 읽게 한다(테스트·외부 DB 변경 뒤)."""
     with _lock:
         _cache["loaded"] = False
         _cache["profile"] = {}
 
 
 def get() -> dict:
+    """등록 프로필 dict(미등록이면 {}). 첫 호출에만 DB를 읽고 이후는 캐시. 반환 dict는 캐시 객체 그대로라 수정하지 말 것."""
     with _lock:
         if not _cache["loaded"]:
             _cache["profile"] = DatabaseManager().fetch_speaker_profile() or {}
@@ -29,6 +34,7 @@ def get() -> dict:
 
 
 def save(profile: dict) -> bool:
+    """프로필을 DB에 저장하고 성공하면 캐시도 갱신한다. 반환은 DB 저장 성공 여부."""
     with _lock:
         ok = DatabaseManager().save_speaker_profile(profile)
         if ok:
@@ -38,6 +44,7 @@ def save(profile: dict) -> bool:
 
 
 def clear() -> bool:
+    """등록 해제 — 빈 프로필을 저장한다."""
     return save({})
 
 
@@ -50,6 +57,7 @@ def active_profile():
 
 
 def status() -> dict:
+    """/hb/state·설정 UI용 상태 요약 — speaker_enrolled(현재 모델로 등록됨)·speaker_stale(다른 모델로 등록됨)·speaker_ready(모델 파일 있음)."""
     p = get()
     stale = speaker.is_stale(p, server_config.SPEAKER.MODEL_FILE)
     return {

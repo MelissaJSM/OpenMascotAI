@@ -1,6 +1,11 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/jarvis/parse.py
 # 자비스 도구 카탈로그 — 모델 출력(llama-server 응답 message)에서 도구 호출을 파싱한다.
+# 진입점: jarvis/turn.py의 도구 루프가 매 LLM 호출 뒤 parse_tool_calls를 부른다. Core.jarvis 안에서 유일하게
+# 다른 모듈을 import하지 않는 독립 모듈(카탈로그를 모르므로 이름 검증은 schema.validate_args 몫).
+# EN: Extracts ToolCall objects from an LLM response message — native OpenAI tool_calls first, then a
+#     one-shot fallback for <tool_call>{...}</tool_call> tags or a bare JSON object in content.
+#     Called by the Jarvis tool loop in jarvis/turn.py.
 # ──────────────────────────────────────────────────────────────────────────────
 from __future__ import annotations
 
@@ -13,6 +18,10 @@ from typing import Any, List, Optional, Tuple
 
 @dataclass
 class ToolCall:
+    """모델이 낸 도구 호출 1건. id는 tool 메시지의 tool_call_id로 되먹여야 하므로 1:1로 보존한다.
+
+    error가 채워진 호출은 실행하지 않고 그 오류를 tool 메시지로 모델에게 되돌린다(turn._dispatch_one_call).
+    """
     id: str
     name: str
     args: dict
@@ -21,13 +30,20 @@ class ToolCall:
 
 
 def new_call_id() -> str:
+    """모델이 id를 안 준 호출·클라 왕복(wire_id)에 쓸 짧은 무작위 id(8 hex). 턴 안에서만 유일하면 된다."""
     return uuid.uuid4().hex[:8]
 
 
+# content 폴백용 — Qwen/Hermes 계열이 네이티브 파싱 없이 낼 때의 <tool_call>{json}</tool_call> 태그.
 _TOOL_CALL_TAG = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.DOTALL)
 
 
 def _coerce_args(raw: Any) -> Tuple[dict, Optional[str]]:
+    """arguments 필드를 dict로 정규화한다. OpenAI 포맷은 JSON 문자열, 폴백 포맷은 이미 dict일 수 있다.
+
+    반환: (args, error). 파싱 실패·객체가 아닌 값은 빈 dict와 오류 문자열 — 호출 자체는 버리지 않고
+    오류를 모델에게 되돌린다(ToolCall.error). None·빈 문자열은 인자 없음으로 본다.
+    """
     if raw is None or raw == "":
         return {}, None
     if isinstance(raw, dict):

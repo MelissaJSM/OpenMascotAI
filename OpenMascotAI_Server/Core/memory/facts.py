@@ -5,6 +5,11 @@
 # DB 커넥션(DatabaseManager), 토크나이저, LLM 호출 함수는 전부 인자로 주입받는다.
 # Core.llm.handler를 임포트하지 않으므로 순환 참조가 없고, 테스트에서 fake로
 # 대체할 수 있다.
+# 진입점: 채팅 턴(handlers/chat.py·jarvis/turn.py)의 fetch_chat_context, 리얼톡 발화(handlers/observe.py)의
+# fetch_background_memory_block, 관리 API(memory/service.py)의 select_visible_facts. 쓰기 쪽은 extract.py.
+# EN: Read side of fact memory — chunked history trimming that keeps the llama.cpp KV-cache prefix
+#     stable, the "[기억하고 있는 사실]" prompt block with visibility rules, and the prompt-only view
+#     that strips tool-summary/cancel marker lines. All DB/tokenizer dependencies are injected.
 # ──────────────────────────────────────────────────────────────────────────────
 
 from datetime import datetime
@@ -60,14 +65,17 @@ _last_dropped_count = 0
 
 
 def _category_rank(category) -> int:
+    """정렬용 분류 순위 — FACT_CATEGORIES 순서, 모르는 분류는 맨 뒤."""
     return FACT_CATEGORIES.index(category) if category in FACT_CATEGORIES else len(FACT_CATEGORIES)
 
 
 def _category_label(category) -> str:
+    """프롬프트에 찍는 한국어 분류 라벨. 모르는 분류는 "기타"."""
     return FACT_CATEGORY_LABELS.get(category, FACT_CATEGORY_LABELS["other"])
 
 
 def _is_fact_id(value) -> bool:
+    """모델 패치의 id 값이 진짜 정수인지(update/delete 검증용)."""
     # bool은 int의 하위형이라 True가 id 1로 통과한다 — 명시적으로 배제
     return isinstance(value, int) and not isinstance(value, bool)
 
@@ -97,6 +105,7 @@ def select_visible_facts(facts, window_start_log_id):
 
 
 def _fact_line(fact) -> str:
+    """기억 블록의 한 줄 — "- (분류) 내용"."""
     return f"- ({_category_label(fact.get('category'))}) {fact['content']}"
 
 
@@ -113,6 +122,7 @@ def format_memory_block(facts, tokenizer, max_tokens) -> str:
     kept = list(facts)
 
     def render(items):
+        """헤더 + 사실 줄들 — 토큰 측정과 최종 출력이 같은 문자열을 쓰도록 한 곳에서 만든다."""
         return MEMORY_BLOCK_HEADER + "\n" + "\n".join(_fact_line(f) for f in items)
 
     if estimate_tokens(render(kept), tokenizer) > max_tokens:
@@ -192,6 +202,7 @@ def _user_view(text):
 
 
 def _pair_tokens(pair, tokenizer=None) -> int:
+    """대화 쌍 1건(user+assistant)이 프롬프트에서 차지할 토큰 수 — trim_window/trim_view의 예산 계산 단위."""
     # 프롬프트에 실제로 들어가는 형태(user 치환·assistant 도구 요약 줄 제거 후)로 센다 —
     # 예산 계산과 전송 내용이 어긋나지 않게.
     return (estimate_tokens(_user_view(pair.get("user")), tokenizer)
@@ -300,6 +311,7 @@ def fetch_chat_context(db, tokenizer, context_tokens, *, view_reserve_tokens=0):
         deduction = estimate_tokens(note_block, tokenizer) + estimate_tokens(facts_pre, tokenizer)
 
     def _budget(ctx):
+        """컨텍스트 ctx 토큰에서 히스토리에 허용할 예산 — 비율 적용 후 메모·사실 블록 몫을 빼되 원 예산의 절반은 보장."""
         base = int(ctx * server_config.LLM.HISTORY_BUDGET_RATIO)
         return max(base // 2, base - deduction)
 

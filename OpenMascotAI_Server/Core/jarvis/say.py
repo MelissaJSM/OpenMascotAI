@@ -1,6 +1,11 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/jarvis/say.py
 # 자비스 도구 카탈로그 — 도구 호출 안내 문구(say)·tools 정의 토큰 추정·결과 요약.
+# 진입점: jarvis/turn.py(default_say·estimate_tools_tokens·format_args·summarize_calls)와
+# memory/facts.py(TOOL_SUMMARY_PREFIX로 로그 꼬리 줄을 걷어낸다).
+# EN: Pre-execution "say" phrases the mascot speaks while a tool runs (model text wins; these fill
+#     silence only), token estimate for the tools JSON, and the one-line "[도구] ..." log summary
+#     whose prefix memory/facts.py strips from prompt history.
 # ──────────────────────────────────────────────────────────────────────────────
 from __future__ import annotations
 
@@ -42,6 +47,7 @@ DEFAULT_SAY: Dict[str, Tuple[str, ...]] = {
 }
 # 카탈로그에 없는 이름(모델 환각·구버전 클라이언트)이 와도 예외 없이 무난한 한마디를 준다.
 GENERIC_SAY: Tuple[str, ...] = ("잠시만요", "바로 할게요", "금방 할게요")
+# 기본 문구 한 줄의 글자 상한 — 표의 문구가 이 값을 넘지 않는지 테스트가 지킨다(TTS로 짧게 끝나야 한다).
 SAY_MAX_CHARS = 20
 
 # 서버 실행 도구의 도구별 한마디 — 카테고리표(DEFAULT_SAY["web"])보다 우선한다.

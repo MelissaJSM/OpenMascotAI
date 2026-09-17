@@ -5,6 +5,9 @@
 # DatabaseManager는 함수 안에서 임포트한다 — DB 없는 환경에서도 앱이 뜨게(db_service와 같은 관례).
 # 메인 서버는 매 턴 DB를 다시 읽으므로 여기서의 편집은 재시작 없이 다음 턴부터 반영된다.
 # 실패는 500이 아니라 {ok:false, error}.
+# EN: Synchronous backend for the management panel's memory tab (list/add/update/delete/clear facts,
+#     get/save the user note). Called via asyncio.to_thread from manager/routes/memory.py; applies the
+#     same sanitize rules as the extractor and returns {ok, error[, error_i18n]} dicts, never raises.
 # ──────────────────────────────────────────────────────────────────────────────
 import logging
 
@@ -32,6 +35,7 @@ def _list_fail(error: str) -> dict:
 
 
 def list_facts() -> dict:
+    """기억 탭 목록 — 전체 사실에 visible(현재 프롬프트 노출 여부)을 붙이고 상태(상한·경계·워터마크)를 함께 준다."""
     from Core.db.sql import DatabaseManager
     cfg = server_config.LLM
     try:
@@ -72,6 +76,7 @@ def _clean(content, category, fallback_category: bool):
 
 
 def add_fact(content, category) -> dict:
+    """직접 작성 기억 추가(origin=user) — 정제 후 상한 검사, 분류가 이상하면 other로 폴백."""
     from Core.db.sql import DatabaseManager
     try:
         # content는 원값 그대로 정제기에 넘긴다 — 비문자열(숫자·리스트 등)은 sanitize가 None으로 거부
@@ -120,6 +125,7 @@ def update_fact(fact_id: int, content=None, category=None) -> dict:
 
 
 def delete_fact(fact_id: int) -> dict:
+    """기억 1건 삭제. 없는 id는 실패 응답(예외 아님)."""
     from Core.db.sql import DatabaseManager
     try:
         if not DatabaseManager().delete_fact(int(fact_id)):
@@ -131,6 +137,7 @@ def delete_fact(fact_id: int) -> dict:
         return _fail(str(e))
 
 
+# clear_facts가 받는 초기화 범위 — 웹 memory.js의 두 버튼과 1:1(전체 삭제는 의도적으로 없다, 스펙 b0be565).
 CLEAR_SCOPES = ("extracted", "user")
 
 
@@ -153,6 +160,7 @@ def clear_facts(scope) -> dict:
 # ── 사용자 메모 (스펙 2026-09-03 user-note §5) ────────────────────────────────
 
 def get_user_note() -> dict:
+    """사용자 메모 조회 — 실패 응답에도 note=""·max_chars를 실어 UI가 키 유무로 분기하지 않게 한다."""
     from Core.db.sql import DatabaseManager
     max_chars = server_config.LLM.MEMORY_USER_NOTE_MAX_CHARS
     try:

@@ -1,6 +1,11 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/speech/tts_client.py
 # GPT-SoVITS 서버와 통신하여 텍스트를 음성으로 변환(TTS)하는 클라이언트 모듈입니다.
+# text_to_speech는 채팅(handlers/chat_support.py)·관찰·알림 핸들러와 기동 워밍업(app.py)이 부른다.
+# 감정별 참조 음성은 내장 기본(DEFAULT_REF_AUDIO)과 사용자 지정(TTS.REF_AUDIO_OVERRIDES)을 resolve_ref_audio가 합친다.
+# EN: HTTP client for the local GPT-SoVITS TTS server — picks the per-emotion reference audio (user
+#     override → bundled default → neutral) and returns WAV bytes. Serialized by tts_lock; called from the
+#     chat/observe/notification handlers and the startup warm-up in server/app.py.
 # ──────────────────────────────────────────────────────────────────────────────
 import os
 import threading

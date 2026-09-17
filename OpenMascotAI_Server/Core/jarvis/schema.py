@@ -1,6 +1,11 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/jarvis/schema.py
 # 자비스 도구 카탈로그 — 설정 반영(카테고리 허용)·OpenAI 스키마 변환·인자 검증·최종 위험 판정.
+# 진입점: jarvis/turn.py(build_tools/build_web_tools로 프롬프트의 tools 배열, validate_args·risk_for·
+# category_allowed로 실행 직전 판정). settings는 클라가 chat 페이로드의 jarvis 항목으로 보낸 평면 dict.
+# EN: Turns the catalog into OpenAI tool JSON filtered by the per-category allow_* toggles, injects
+#     user-named routines/aliases into descriptions, validates call arguments without jsonschema,
+#     and computes the server-side confirm/safe grade. Used by the tool loop in jarvis/turn.py.
 # ──────────────────────────────────────────────────────────────────────────────
 from __future__ import annotations
 
@@ -11,6 +16,7 @@ from Core.jarvis.catalog import CATALOG, CATEGORIES, DEFAULT_ALLOW, WEB_TOOL_NAM
 
 
 def _allowed_categories(settings: dict) -> set:
+    """settings의 allow_<category> 토글이 켜진 카테고리 집합. 키가 없으면 DEFAULT_ALLOW(shell만 OFF)."""
     return {c for c in CATEGORIES if bool(settings.get(f"allow_{c}", DEFAULT_ALLOW[c]))}
 
 
@@ -24,6 +30,7 @@ def category_allowed(name: str, settings: Optional[dict]) -> bool:
 
 
 def _to_openai(spec: ToolSpec) -> dict:
+    """ToolSpec 하나를 OpenAI tools 항목({"type":"function","function":{...}})으로 바꾼다."""
     # LEVEL/PATH/TITLE 등은 여러 ToolSpec이 같은 dict 객체를 공유하므로 깊은 복사로 끊어준다.
     params: Dict[str, Any] = {"type": "object", "properties": copy.deepcopy(spec.parameters)}
     if spec.required:
@@ -52,6 +59,10 @@ _DESCRIPTION_INJECTIONS = (
 
 
 def _names_from(settings: Optional[dict], key: str) -> List[str]:
+    """settings[key]의 문자열 목록을 정제한다 — 공백 정리·줄바꿈 제거·중복 제거·개수/총 글자 상한.
+
+    상한(ROUTINE_NAMES_MAX·ROUTINE_NAMES_MAX_CHARS)에 닿으면 그 뒤 항목은 버린다(설명이 토큰 예산을 먹지 않게).
+    """
     raw = (settings or {}).get(key)
     if not isinstance(raw, list):
         return []
@@ -123,6 +134,8 @@ def risk_for(name: str, args: Optional[dict], settings: Optional[dict]) -> str:
 
 
 def _type_ok(value: Any, schema: dict) -> bool:
+    """값이 스키마 type과 맞는지. bool은 int의 하위형이라 integer/number에서 명시적으로 배제하고,
+    integer는 3.0 같은 정수값 float도 받는다(모델이 숫자를 float로 내는 경우). 모르는 type은 통과."""
     t = schema.get("type")
     if t == "string":
         return isinstance(value, str)

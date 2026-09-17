@@ -1,6 +1,11 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/observe/notification.py
 # WebSocket op "notification" — 앱 알림 텍스트/이미지에 대한 캐릭터 반응 → notification_result.
+# ws_loop.py의 op 테이블이 handle_notification을 부른다. STREAM_CHAT이면 문장 단위 스트리밍(chat_segment/chat_end,
+# source=notification), 아니면 단발 생성 → TTS → notification_result 한 건. 사용자 chat이 오면 bg_sessions로 양보한다.
+# EN: Handler for the "notification" WebSocket op — the character reacts to an app notification (text and/or
+#     captured image). Streams sentence segments when STREAM_CHAT is on, otherwise one-shot LLM → TTS →
+#     notification_result. Dispatched from server/ws_loop.py; yields to user chat via bg_sessions.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import logging
@@ -35,6 +40,13 @@ def _clean_notification(text: str) -> str:
 
 
 async def handle_notification(websocket: WebSocket, client_id: str, data: dict, conn_key: str = ""):
+    """알림 한 건에 대한 캐릭터 반응을 만들어 보낸다.
+
+    data: app_name·content(요약 텍스트)·image_id(temp_images의 캡처 파일명, 선택). 둘 다 없으면 아무것도 안 한다.
+    conn_key: bg_sessions 등록 키 — 있으면 사용자 chat 도착 시 리더가 이 턴을 cancel_ev로 끊는다.
+    스트리밍 경로는 stream_plain_turn이 결과 프레임까지 책임지고, 단발 경로는 여기서 notification_result를 보낸다.
+    어느 경로든 finally에서 임시 이미지를 지운다. 예외는 경고 로그로 삼키고 클라에는 아무것도 보내지 않는다.
+    """
     app_name = data.get("app_name", "System")
     content = data.get("content", "")
     image_id = data.get("image_id")
@@ -70,6 +82,7 @@ async def handle_notification(websocket: WebSocket, client_id: str, data: dict, 
         bg_turn, cancel_ev = bg_sessions.begin(conn_key)
 
     def run_llm():
+        """단발 경로의 LLM 호출(스레드에서 실행) — 취소되면 LLMCancelled가 전파된다."""
         llm_out = generate_llm_response(
             user_input=prompt,
             recent_conversation=[],
@@ -82,6 +95,7 @@ async def handle_notification(websocket: WebSocket, client_id: str, data: dict, 
         return _clean_notification(llm_out)
 
     def process_tts(message):
+        """단발 경로의 뒤처리(스레드에서 실행) — 감정 분석과, TTS가 켜져 있으면 합성. (감정, wav 바이트 또는 None)."""
         # TTS 변환 및 감정 추출
         tts_text = re.sub(r'[^\u0000-\uFFFF]', '', message)
         emo_out = analyze_emotion(message)

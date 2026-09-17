@@ -2,6 +2,10 @@
 # Core/memory/extract.py
 # 항목별 사실 기억 추출(쓰기) — 대화에서 사실 패치(add/update/delete)를 LLM에 요청하고 검증해 반영한다.
 # 상수·읽기 쪽 조회·블록 조립은 facts.py. 여기 함수들은 워커(memory/worker.py)에서 호출된다.
+# sanitize_fact_content는 관리 API(memory/service.py)도 같은 규칙으로 쓴다. DB·LLM 호출은 인자로 주입된다.
+# EN: Write side of fact memory — builds the extraction prompt from new chat pairs, validates the
+#     model's JSON patch (unknown ids, duplicates, user-written items, count cap) and applies it with
+#     a watermark CAS. Called from memory/worker.py; sanitize_fact_content is shared with service.py.
 # ──────────────────────────────────────────────────────────────────────────────
 
 import json
@@ -45,6 +49,8 @@ EXTRACT_JSON_SCHEMA = {
     "additionalProperties": False,
 }
 
+# 추출 LLM의 system 프롬프트 — 규칙 번호는 validate_patch·build_extract_messages의 주석이 참조한다.
+# 규칙 4의 [직접 작성] 표식은 facts.USER_WRITTEN_MARK, "assistant(먼저 건넨 말):"은 facts.LEAD_IN_LABEL과 같아야 한다.
 EXTRACT_SYSTEM_PROMPT = (
     "[시스템: 대화 기억 추출 엔진]\n"
     "당신은 캐릭터 자아를 버리고 대화에서 오래 기억할 사실만 골라내는 엔진입니다.\n\n"
@@ -65,6 +71,7 @@ EXTRACT_SYSTEM_PROMPT = (
     "7. JSON 외에는 어떠한 텍스트도 출력하지 마십시오.\n"
 )
 
+# 연속 공백(줄바꿈 포함)을 한 칸으로 접는 데 쓴다 — 사실 한 줄은 항상 단일 행이어야 한다.
 _WS_RUN = re.compile(r"\s+")
 
 

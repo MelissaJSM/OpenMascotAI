@@ -2,6 +2,12 @@
 # Core/jarvis/tool_waiter.py
 # 자비스 도구 왕복 대기표 — 연결(client_id)별 call_id → asyncio.Future.
 # 리더 태스크(ws_loop)가 tool_result를 resolve하고, chat 핸들러가 wait한다. 스펙 §3·§6.1.
+# 진입점: jarvis/turn.py(_request_tool_result가 register→wait)·server/ws_loop.py(tool_result 수신 시 resolve,
+# 새 chat 도착 시 preempt, 연결 종료 시 cancel_all). 모듈 전역 tool_waiter 하나를 공유한다.
+# 스레드: 전부 asyncio 이벤트 루프 스레드에서만 부른다(락 없음 — 루프 단일 스레드 전제).
+# EN: Per-connection registry of pending tool round-trips (call_id -> asyncio.Future). The WS reader
+#     resolves futures from tool_result frames; the chat handler awaits them. Also implements
+#     preemption when a new chat arrives on the same connection. Event-loop thread only.
 # ──────────────────────────────────────────────────────────────────────────────
 from __future__ import annotations
 
@@ -30,9 +36,15 @@ class ToolResultWaiter:
     """
 
     def __init__(self):
+        """빈 대기표. client_id → {call_id → Future} 2단 딕셔너리."""
         self._pending: Dict[str, Dict[str, asyncio.Future]] = {}
 
     def register(self, client_id: str, call_id: str) -> asyncio.Future:
+        """call_id에 대한 새 Future를 만들어 등록하고 돌려준다(실행 중인 루프에서 불러야 한다).
+
+        같은 call_id가 아직 살아 있으면 그것을 선점 표시 후 취소한다 — 새 턴이 같은 id를 다시 쓴 경우.
+        호출자는 wait()까지 못 가면 discard()로 직접 정리해야 한다(클래스 docstring 참고).
+        """
         loop = asyncio.get_running_loop()
         bucket = self._pending.setdefault(client_id, {})
         prev = bucket.get(call_id)
@@ -112,6 +124,7 @@ class ToolResultWaiter:
                 fut.cancel()
 
     def pending_count(self, client_id: str) -> int:
+        """이 연결에 아직 정리되지 않은 항목 수(선점됐지만 wait()가 못 깨어난 것도 포함 — 클래스 docstring)."""
         return len(self._pending.get(client_id, {}))
 
 
