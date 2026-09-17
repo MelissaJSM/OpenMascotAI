@@ -2,6 +2,11 @@
 # 자식 프로세스 출력 바이트를 줄 단위로 재조립해 정화(NUL/ANSI)·분류·기록한다.
 # Ui/server_control.py의 _ingest_output/_emit_output_chunk 로직 포팅 (순수 로직).
 # 진단 링버퍼(recent)에는 표시 필터와 무관하게 정화된 전 줄이 보존된다.
+# managed_process.ManagedProcess가 프로세스마다 하나씩 들고 리더 태스크에서 feed()/flush()를 부른다.
+# 링버퍼(recent)는 supervisor가 기동 실패 진단(failure_diagnosis)에 쓴다.
+# EN: Reassembles child-process stdout bytes into lines, sanitizes (NUL/ANSI), filters known noise,
+#     routes LLM-tagged lines to the "llm" logger and keeps a diagnostic ring buffer of every line.
+#     Owned per process by ManagedProcess; fed from its reader task on the event loop.
 # ──────────────────────────────────────────────────────────────────────────────
 import logging
 from collections import deque
@@ -36,6 +41,7 @@ _TZ = None
 
 
 def _tz():
+    """Asia/Seoul 타임존 객체 — 첫 호출에 만들어 캐시한다(로그 줄 타임스탬프용)."""
     global _TZ
     if _TZ is None:
         _TZ = pytz.timezone("Asia/Seoul")
@@ -53,6 +59,7 @@ _RECORD_PREFIXES = ("[", "INFO", "WARNING", "ERROR", "DEBUG", "CRITICAL", "Trace
 
 
 def _is_llm_marker(line: str) -> bool:
+    """LLM 채널로 보낼 줄인지 — 메인 서버가 LLM 로그에 붙이는 🔸/🔹 이모지 또는 [llm] 접두어로 판정한다."""
     return "🔸" in line or "🔹" in line or line.startswith(("[llm]", "[LLM]"))
 
 
@@ -67,6 +74,8 @@ def _starts_with_emoji(line: str) -> bool:
 
 
 def _starts_new_record(line: str) -> bool:
+    """새 로그 레코드의 첫 줄인지 — 로거 접두어·레벨·트레이스백·LLM 마커·이모지 중 하나로 시작하면 참.
+    거짓이면 직전 레코드의 이어지는 줄로 취급돼 같은 채널(system/llm)을 유지한다."""
     return line.startswith(_RECORD_PREFIXES) or _is_llm_marker(line) or _starts_with_emoji(line)
 
 
@@ -77,7 +86,9 @@ class OutputPipeline:
 
     def __init__(self, prefix: str, logger: logging.Logger,
                  logger_llm: logging.Logger, ring_maxlen: int = 200):
-        self.prefix = prefix          # "[main]" / "[llm-proc]" / "[tts-proc]"
+        """prefix: system 로그 줄 앞에 붙는 프로세스 표시. logger/logger_llm: 일반·LLM 채널 로거.
+        ring_maxlen: 진단 링버퍼에 보존할 최근 줄 수."""
+        self.prefix = prefix         # "[main]" / "[llm-proc]" / "[tts-proc]"
         self.logger = logger
         self.logger_llm = logger_llm
         self.pending = b""            # 개행으로 끝나지 않은 출력 꼬리

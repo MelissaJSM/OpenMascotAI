@@ -7,6 +7,11 @@
 # 이 파일이 담당합니다.
 # llama.cpp는 고정 URL 대신 kind="latest_release"로 표시되며, 실제 최신 릴리즈
 # 조회·다운로드는 Core/LlamaCpp/releases.py가 클릭 시점에 수행합니다.
+# downloads.DownloadManager가 기동 시 build_*_registry/items로 잡 목록을 만들고, startup_checks가
+# build_essential_registry로 필수 파일 점검을 돌리며, routes/system.py가 lora_items_payload로 UI 행을 그린다.
+# EN: Static registry of downloadable assets — Gemma4 QAT model repos, essential files (llama.cpp
+#     Vulkan/CUDA, GptSoVits, ffmpeg, emotion/ASR/speaker models) and per-character LoRA items.
+#     Consumed by DownloadManager (job construction), startup_checks (essential-file check) and routes/system.py.
 # ──────────────────────────────────────────────────────────────────────────────
 import os
 import platform
@@ -20,6 +25,7 @@ from Core.runtime.ui_text import ui_fields, ui_text
 
 @dataclass(frozen=True)
 class ModelRegistry:
+    """LLM 모델 다운로드 목록 — 키 순서(items)와 키→HF 리포 ID(url_map). DownloadManager가 HfRepoJob을 만든다."""
     items: List[str]  # 모델 식별자 목록
     url_map: Dict[str, str]  # 허깅페이스 원본 리포지토리 ID (미업로드 시 빈 문자열)
 
@@ -44,6 +50,7 @@ _QAT_SIZE_LABELS = {
 
 
 def build_default_registry() -> ModelRegistry:
+    """Gemma4 QAT 5종의 기본 모델 레지스트리를 돌려준다 (현재는 리포 ID가 전부 빈 문자열 = 미업로드)."""
     # GGUF 리포지토리 ID는 사용자가 변환/업로드하는 대로 채운다.
     # 지금은 전부 미업로드 상태(빈 문자열)이며, 다운로드 버튼은 값이 채워지기
     # 전까지 클릭 시 안내만 표시한다.
@@ -74,7 +81,8 @@ SPEAKER_REPO = "csukuangfj/speaker-embedding-models"
 
 @dataclass(frozen=True)
 class EssentialItem:
-    key: str            # 위젯 접두어 (<key>DownloadButton 등)
+    """필수/선택 다운로드 항목 1건의 정적 기술 — kind가 다운로드 방식을 정하고 DownloadManager가 그에 맞는 잡을 만든다."""
+    key: str           # 위젯 접두어 (<key>DownloadButton 등)
     kind: str           # "hf_repo" | "hf_files" | "direct_archive" | "latest_release"
     source: str         # HF 리포 ID 또는 직접 다운로드 URL (latest_release는 빈 문자열)
     save_dir: str       # direct_archive: 아카이브가 놓일 폴더 / hf_repo: 모델 폴더(정보용 —

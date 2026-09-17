@@ -5,6 +5,11 @@
 # DB 행 정규화(normalize_db_row·DB_TO_CONFIG)는 fetch 라우트와 함께 S3에서 소멸 —
 # 저장은 sql_settings.save_command, 로드는 server_config가 DB에서 직접 한다
 # (DB 컬럼→키 매핑의 진본은 server_config.DB_TO_APPLY 하나).
+# 지금 남은 것은 검증 3종 — GPU 구성(validate_gpu_config)·TTS 참조 음성(validate_ref_audio)·
+# API 모드 설정(validate_api_settings). 전부 routes/config.py의 GET/PUT /api/config가 부른다.
+# EN: Validation helpers for the config routes — saved-vs-current GPU layout, per-emotion TTS
+#     reference audio (wav length/language/text), and API-mode settings. Called from routes/config.py;
+#     config load/save itself lives in server_config and db_service.
 # ──────────────────────────────────────────────────────────────────────────────
 import json
 import logging

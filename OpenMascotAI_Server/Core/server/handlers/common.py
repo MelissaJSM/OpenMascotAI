@@ -1,6 +1,9 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/server/handlers/common.py
 # op 핸들러 공용 — 오류 응답, 대화 로그 기록, 임시 이미지 정리.
+# 사용처: handlers/chat·chat_support, Core/jarvis/turn, Core/observe/handler·notification, ws_loop(superseded 프레임).
+# EN: Helpers shared by every WS op handler — error/superseded frames, recording a conversation log row
+#     (with the log_added push) and deleting temporary upload images.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import logging
@@ -80,6 +83,7 @@ async def record_log(user: str, assistant: str, emotion: str,
 
 
 def cleanup_temp_images(paths: list):
+    """/upload/image로 받은 임시 이미지를 지운다. 없는 경로·삭제 실패는 조용히 넘긴다(턴 종료 finally에서 부른다)."""
     if not paths: return
     for path in paths:
         if path and os.path.exists(path):

@@ -6,6 +6,11 @@
 #   self.port / self._poll_task / self._generation / self._overall / self._service
 # 전제 메서드(Supervisor 코어 제공): snapshot / _publish / _set_overall /
 #   _set_overall_quiet / _set_service_quiet
+# 기동 성공 뒤 supervisor가 _poll_health_ready()를 불러 1초 틱 폴 태스크를 띄우고, 각 틱마다 main /health·
+# /hb/state·llama-server(llm/asr) /health·TTS/오디오 소켓·API 프로바이더 health를 프로브해 서비스 상태를 갱신한다.
+# EN: Health-polling mixin for Supervisor — a 1s asyncio task probes the main server, heartbeat state,
+#     llama-server (LLM/ASR), TTS/audio sockets and (in API mode) the provider, writing service states
+#     only when the poller's generation still matches the current session. Started via _poll_health_ready().
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import logging
@@ -48,6 +53,8 @@ class SupervisorHealthMixin:
             logger.exception("상태 폴링이 예외로 중단되었습니다")
 
     async def _poll_forever(self, interval: float, generation: int):
+        """폴링 루프 — 세대가 유효한 동안 매 틱 모든 프로브를 병렬로 돌리고, 스냅샷이 바뀐 틱에만 발행한다.
+        main 프로세스가 사라지면 _on_poll_main_gone 처리 후 루프를 끝낸다."""
         import httpx
 
         main_host = probe_host(self.host)
@@ -97,6 +104,7 @@ class SupervisorHealthMixin:
         self._set_overall("stopped")
 
     async def _probe_main(self, client, url, generation: int):
+        """메인 서버 /health를 찔러 "in" 서비스 상태(ready/booting)를 정한다."""
         try:
             r = await client.get(url)
             ok = (r.status_code == 200)
@@ -121,6 +129,7 @@ class SupervisorHealthMixin:
                 self._set_overall_quiet("running(booting)")
 
     async def _probe_hb(self, client, url, generation: int):
+        """메인 서버 /hb/state를 찔러 "out" 서비스 상태(ready/idle/booting)를 정한다 — 접속 클라이언트 유무까지 본다."""
         # reachable: /hb/state 응답을 정상적으로 받음(서버 자체는 살아있음)
         # active: 그 중에서도 접속 중인 출력 클라이언트가 1개 이상 있음
         reachable = active = False
@@ -158,6 +167,8 @@ class SupervisorHealthMixin:
             await self._probe_llm(client, url, generation)
 
     async def _probe_llm_api(self, generation: int):
+        """API 모드의 LLM 프로브 — 매 틱 카운터만 올리고 API_PROBE_EVERY_TICKS마다 한 번 프로바이더 health()를
+        워커 스레드에서 부른다(외부 HTTP라 매초 찌르면 과금·차단 위험)."""
         self._api_probe_tick += 1
         if (self._api_probe_tick - 1) % API_PROBE_EVERY_TICKS != 0:
             return
@@ -171,6 +182,7 @@ class SupervisorHealthMixin:
         self._apply_api_health(status)
 
     def _apply_api_health(self, status: dict):
+        """프로바이더 health() 결과({"status", "detail"})를 "llm" 서비스 상태와 스냅샷 힌트(_llm_api_hint)에 반영한다."""
         if status.get("status") == "ok":
             self._llm_api_hint = ""
             self._set_service_quiet("llm", "running")
@@ -181,6 +193,7 @@ class SupervisorHealthMixin:
             self._set_service_quiet("llm", "error")
 
     async def _probe_llm(self, client, url, generation: int):
+        """로컬 모드의 LLM 프로브 — llama-server /health (공용 프로브 위임)."""
         await self._probe_llama_server("llm", client, url, generation)
 
     async def _probe_asr(self, client, url, generation: int):
@@ -204,6 +217,7 @@ class SupervisorHealthMixin:
         self._apply_llama_health(name, ok)
 
     def _apply_llama_health(self, name: str, ok: bool):
+        """llama-server형 서비스 상태 규칙 — /health 200이면 running, 아니면 booting (발행은 틱 끝에서 일괄)."""
         self._set_service_quiet(name, "running" if ok else "booting")
 
     async def _probe_tts(self, generation: int):
@@ -228,6 +242,7 @@ class SupervisorHealthMixin:
         self._set_service_quiet("audio", "running" if ok else "booting")
 
     async def _can_connect(self, host: str, port: int) -> bool:
+        """TCP 연결이 0.2초 안에 되는지만 본다 (HTTP 없는 TTS/오디오 서버용). 실패·타임아웃은 False."""
         try:
             _, w = await asyncio.wait_for(asyncio.open_connection(host, port), timeout=0.2)
             w.close()

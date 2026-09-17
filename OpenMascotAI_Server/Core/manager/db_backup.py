@@ -3,6 +3,10 @@
 # 관리 앱 DB 백업(내보내기 스냅샷)·복원(가져오기 검증→원자 교체→WAL 정리→스키마 보강).
 # 전부 워커 스레드(asyncio.to_thread)에서 불린다. DatabaseManager·ensure_schema는 함수 안에서
 # 임포트한다 — DB 없는 환경에서도 관리 앱이 뜨게(db_service와 같은 규칙).
+# 라우트(routes/db.py)는 db_service가 재export한 export_snapshot/import_db를 부른다.
+# EN: DB backup/restore for the management app — export_snapshot() writes a WAL-consistent copy to a
+#     temp file for download; import_db() validates an upload, takes a pre-restore backup, swaps the
+#     file atomically and repairs WAL leftovers/schema. Reached through db_service from routes/db.py.
 # ──────────────────────────────────────────────────────────────────────────────
 import logging
 import os

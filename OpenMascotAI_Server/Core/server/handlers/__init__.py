@@ -1,6 +1,10 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/server/handlers/
 # WebSocket op 핸들러 패키지 — op별 모듈(observe / notification / chat / logs)을 담는다.
+# (observe·notification 핸들러는 이후 Core/observe/handler·notification으로 옮겨졌고, 여기엔 chat·logs와
+# 공용부 common·chat_support·segment_stream이 남아 있다. 배선은 Core/server/ws_loop.HANDLERS.)
+# EN: WS op handlers (chat, log_query/log_delete/log_delete_all) plus shared helpers. Nothing is
+#     re-exported here to avoid an import cycle with Core.jarvis.turn — import each module directly.
 # 여기서는 아무것도 재수출하지 않는다: chat.py가 Core.jarvis.turn을 import하고 turn.py는
 # 이 패키지의 chat_support/common/segment_stream을 쓰는데, __init__.py가 handle_chat을
 # 재수출하면 Core.jarvis.turn → Core.server.handlers(__init__) → chat.py → Core.jarvis.turn으로

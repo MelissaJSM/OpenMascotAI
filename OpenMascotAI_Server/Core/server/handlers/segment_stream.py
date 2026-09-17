@@ -2,6 +2,10 @@
 # Core/server/handlers/segment_stream.py
 # 문장 단위 스트리밍 공용부 — 세그먼트 방출기(채팅·자비스·선톡 공유)와 평문 스트림 골격(선톡 전용).
 # 스펙: docs/superpowers/specs/2026-09-10-background-utterance-streaming-design.md §3-1.
+# SegmentEmitter는 handlers/chat·Core/jarvis/turn이, stream_plain_turn은 Core/observe/handler·notification이 쓴다.
+# EN: Sentence-level streaming primitives. SegmentEmitter turns one sentence into emotion + TTS +
+#     a chat_segment frame; stream_plain_turn runs a plain-text LLM generator through a producer thread,
+#     sentinel hold-back and deadlines, ending with chat_end. Used by chat, Jarvis and background utterances.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import logging
@@ -41,6 +45,7 @@ class SegmentEmitter:
 
     def __init__(self, websocket: WebSocket, turn_id: str, cancel_ev, req_id: str = "",
                  source: str = "chat"):
+        """cancel_ev는 stream_session의 threading.Event — 세워지면 이후 emit이 즉시 False를 돌려준다."""
         self._websocket = websocket
         self.turn_id = turn_id
         self.req_id = req_id     # 클라 대기 회계용 에코 (스펙 2026-09-02 §3) — 배경 턴은 빈 문자열
@@ -52,6 +57,8 @@ class SegmentEmitter:
         self.first_sent_at = None   # 첫 세그먼트 전송 시각(perf_counter) — 첫 소리 지연 지표
 
     async def emit(self, sentence: str) -> bool:
+        """문장 하나를 방출한다: 잔여 사고 태그 제거 → (첫 문장이면) 감정 분석 → TTS(스레드) → chat_segment 전송.
+        취소·빈 문장·전송 실패면 False. 이벤트 루프에서만 부른다(감정·TTS는 to_thread)."""
         if self._cancel_ev.is_set():
             return False
         # 비-think 모드 잔여 태그 방어. 한계: 사고 블록이 문장 경계에 걸쳐 갈라지면
@@ -107,6 +114,7 @@ _POLL_SEC = 0.1
 
 
 def _get(q: "queue.Queue", timeout: float):
+    """timeout까지 큐를 기다리고, 비어 있으면 None — 소비 루프가 to_thread로 돌려 마감 판정 기회를 얻는다."""
     try:
         return q.get(timeout=timeout)
     except queue.Empty:
@@ -137,6 +145,8 @@ async def stream_plain_turn(websocket: WebSocket, conn_key: str, sessions, turn,
     started = time.perf_counter()
 
     def producer():
+        """별도 스레드: gen의 조각을 센티널 홀드백 → 문장 분리 → ("sent", 문장)으로 큐에 넣고, 끝나면
+        ("done", (err, declined))를 반드시 넣는다. cancel_ev가 서면 조각 루프를 끊는다."""
         splitter = SentenceSplitter()
         held = ""
         deciding = bool(holdback_sentinel)   # 빈 센티널은 홀드백 없음(첫 조각 무조건 declined 방지)

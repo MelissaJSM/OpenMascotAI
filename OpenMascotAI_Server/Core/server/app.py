@@ -1,6 +1,11 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/server/app.py
 # Lucia 메인 FastAPI 서버. uvicorn 진입점: "Core.server.app:app" (cwd=프로젝트 루트)
+# 역할: 기동 워밍업·준비 판정(/health), HTTP 라우트(/hb/state·/restart·/upload/image·/asr·화자 등록),
+# WebSocket /ws 수락 → Core/server/ws_loop.run_connection에 위임. Core/manager/supervisor가 자식 프로세스로 띄운다.
+# EN: Main FastAPI app (uvicorn entry "Core.server.app:app"). Owns startup warm-up and the readiness gate,
+#     the HTTP endpoints (health, ASR + speaker enrollment, image upload) and the /ws endpoint, which
+#     hands each accepted socket to ws_loop.run_connection(). Launched by Core/manager/supervisor.
 # ──────────────────────────────────────────────────────────────────────────────
 from __future__ import annotations
 
@@ -61,6 +66,7 @@ logger = logging.getLogger("server.app")
 # 설정 및 상수
 # ──────────────────────────────────────────────────────────────────────────────
 
+# 준비 게이트 — run_startup_warmup이 코어 워밍업을 마치면 True. /health·/hb/state가 503↔200을 가른다.
 SERVER_IS_READY = False
 TTS_WARMUP_THREAD: Optional[threading.Thread] = None  # 백그라운드 TTS 워밍업(진단·테스트용 핸들)
 
@@ -70,6 +76,7 @@ TTS_WARMUP_THREAD: Optional[threading.Thread] = None  # 백그라운드 TTS 워�
 # ──────────────────────────────────────────────────────────────────────────────
 
 async def check_port_open(host: str, port: int) -> bool:
+    """TCP 접속이 0.5초 안에 되면 True — 보조 서비스(TTS·파일 서버)가 떠 있는지의 가장 싼 판정."""
     try:
         future = asyncio.open_connection(host, port)
         reader, writer = await asyncio.wait_for(future, timeout=0.5)
@@ -91,6 +98,8 @@ async def check_llm_ready() -> bool:
 
 
 async def wait_for_services(timeout: int = 60) -> bool:
+    """LLM 준비(check_llm_ready)·TTS 포트(켜져 있을 때만)·오디오 파일 서버 포트가 모두 열릴 때까지 1초 간격으로
+    최대 timeout초 기다린다. 기동 워밍업과 /ws 수락 양쪽이 쓴다."""
     start_time = time.time()
     while time.time() - start_time < timeout:
         llm_ok = await check_llm_ready()
@@ -110,6 +119,7 @@ async def wait_for_services(timeout: int = 60) -> bool:
 # ──────────────────────────────────────────────────────────────────────────────
 
 def init_server_settings():
+    """기동 시 DB의 memory_enable을 server_config에 반영한다(나머지 설정은 supervisor가 환경으로 넘긴다). 실패는 무시."""
     try:
         db = DatabaseManager()
         try:
@@ -156,6 +166,7 @@ def _warmup_tts() -> None:
 
 
 def _start_tts_warmup_thread() -> Optional[threading.Thread]:
+    """TTS가 켜져 있으면 _warmup_tts를 데몬 스레드로 띄우고 핸들을 돌려준다. 꺼져 있으면 None."""
     if server_config.TTS.TTS_MODE == 0:
         return None
     t = threading.Thread(target=_warmup_tts, name="tts-warmup", daemon=True)
@@ -183,6 +194,8 @@ async def run_startup_warmup() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    """앱 수명 훅. 기동: 설정 반영·지난 세션 임시 파일 정리·파일 서버 스레드·워밍업/하트비트/오디오 정리 태스크·
+    (API 모드) 사용량 원장 flush 스레드. 종료: 태스크 cancel과 원장 마지막 flush."""
     init_server_settings()
     cleanup_audio_files(0)  # 지난 세션에서 남은 음성 파일 전체 정리
     cleanup_temp_images_dir(0)  # 지난 세션에서 취소·크래시로 남은 캡처 파일 전체 정리
@@ -214,6 +227,7 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True, 
 
 @app.get("/health")
 async def health():
+    """준비 판정 — 워밍업 전 503 warming_up, 이후 200 + 버전·모델·캐릭터 이름. supervisor와 클라가 폴링한다."""
     if not SERVER_IS_READY:
         return JSONResponse(status_code=503, content={"status": "warming_up"})
 
@@ -242,12 +256,15 @@ async def hb_state(gpu: int = 0):
 
 @app.post("/restart")
 async def restart(request: Request, bg: BackgroundTasks):
+    """응답을 먼저 돌려준 뒤 백그라운드에서 restart_auto(자기 프로세스 재기동)를 실행한다."""
     bg.add_task(restart_auto)
     return JSONResponse({"ok": True})
 
 
 @app.post("/upload/image")
 async def upload_image(file: UploadFile = File(...)):
+    """클라 캡처/첨부 이미지를 TEMP_IMAGE_PATH에 uuid 이름으로 저장하고 image_id를 돌려준다.
+    chat/observe op이 image_ids로 참조하며, 사용 후 핸들러가 cleanup_temp_images로 지운다."""
     try:
         ext = os.path.splitext(file.filename)[1] or ".jpg"
         image_id = f"{uuid.uuid4()}{ext}"
@@ -352,6 +369,7 @@ async def asr_transcribe(file: UploadFile = File(...),
 # ──────────────────────────────────────────────────────────────────────────────
 # 화자 등록·보정·삭제 (스펙 §3-5) — 클라 음성 탭 카드가 호출한다.
 # ──────────────────────────────────────────────────────────────────────────────
+# 등록에 요구하는 낭독 샘플 수 — 클라 등록 카드의 문장 수와 같아야 한다(다르면 code=count로 거부).
 SPEAKER_ENROLL_COUNT = 5
 
 
@@ -440,6 +458,7 @@ async def speaker_calibrate(file: UploadFile = File(...)):
 
 @app.delete("/asr/speaker")
 async def speaker_delete():
+    """화자 등록을 지운다 — 이후 /asr는 화자 판정 없이 모든 목소리를 전사한다."""
     ok = await asyncio.to_thread(speaker_store.clear)
     if not ok:
         return {"ok": False, "code": "error"}
@@ -453,6 +472,8 @@ async def speaker_delete():
 
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
+    """클라 WS 진입점. 보조 서비스가 준비될 때까지(최대 120s) 기다렸다가 accept — 안 되면 1013으로 거절.
+    client_id는 쿼리스트링(재접속에도 같은 값), 없으면 임의 생성. 이후 수명은 ws_loop.run_connection이 맡는다."""
     logger.info("⏳ Waiting for internal services to be ready before accepting WS...")
     is_ready = await wait_for_services(timeout=120)
 

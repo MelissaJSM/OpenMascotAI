@@ -2,6 +2,8 @@
 # Core/manager/context.py
 # 관리 서버 라우터들이 공유하는 런타임 객체 묶음 — create_app이 만들어 각 routes 모듈의
 # build_router(ctx)에 넘긴다. 라우터는 이 객체만 보고 FastAPI 앱에는 의존하지 않는다.
+# EN: Runtime-object bundle shared by the management-server routers. Built once in app.create_app()
+#     and handed to every routes/*.build_router(ctx) so routers never depend on the FastAPI app itself.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import threading
@@ -16,6 +18,11 @@ from Core.manager.update.service import UpdateService
 
 @dataclass
 class ManagerContext:
+    """라우터에 주입되는 공유 런타임 객체 묶음.
+
+    필드는 전부 create_app()이 한 번 채우고 이후 바꾸지 않는다. 라우트는 콜백(fire·gpu_payload·
+    latest_gpus)을 통해서만 app 내부에 접근한다 — app 모듈을 직접 import하지 않기 위해서다.
+    """
     bus: EventBus
     supervisor: Supervisor
     downloads: DownloadManager

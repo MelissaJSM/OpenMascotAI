@@ -3,6 +3,9 @@
 # 서버가 요구하는 SQLite 테이블/컬럼 명세와 자동 등록(ensure_schema) 로직.
 # DatabaseManager.connect()가 첫 연결 시 자동 호출한다 — 멱등이어야 한다.
 # (MySQL 시절의 'SQL 테이블 등록' 버튼/원격 접속형 register_schema는 소멸)
+# EN: Source of truth for the SQLite schema (EXPECTED_SCHEMA) plus ensure_schema(), which creates
+#     missing tables/columns, drops retired columns, seeds singleton rows and runs one-shot value
+#     migrations. Called once per DB path by DatabaseManager.connect().
 # ──────────────────────────────────────────────────────────────────────────────
 from datetime import datetime
 

@@ -1,6 +1,11 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # logging → 이벤트 버스 브리지 (Ui/qt_log_handler.py 대체).
 # 레벨별 색은 프런트 CSS 클래스(log-*)가 담당한다.
+# app.create_app()이 setup_manager_loggers(bus)를 불러 "system"/"llm" 로거에 핸들러를 붙이면,
+# 이후 그 로거로 남긴 모든 기록이 EventBus "log" 이벤트가 되어 웹 UI 로그창에 흐른다.
+# EN: Bridge from the logging module to the EventBus — BusLogHandler turns each record on the
+#     "system"/"llm" loggers into a "log" event for the web log panel. Wired once by app.create_app()
+#     via setup_manager_loggers(bus); colors are chosen client-side from the css class returned here.
 # ──────────────────────────────────────────────────────────────────────────────
 import logging
 
@@ -25,11 +30,13 @@ class BusLogHandler(logging.Handler):
     """로그 레코드를 이벤트 버스 log 이벤트로 발행한다. 어떤 실패도 밖으로 전파하지 않는다."""
 
     def __init__(self, bus, channel: str, level=logging.NOTSET):
+        """bus: 발행할 EventBus. channel: 로그창 구분용 채널명("system"/"llm") — 페이로드에 그대로 실린다."""
         super().__init__(level=level)
         self.bus = bus
         self.channel = channel
 
     def emit(self, record: logging.LogRecord):
+        """레코드 1건을 "log" 이벤트로 발행한다. 어느 스레드에서든 호출 가능(EventBus.publish가 스레드 안전)."""
         try:
             self.bus.publish("log", {
                 "channel": self.channel,

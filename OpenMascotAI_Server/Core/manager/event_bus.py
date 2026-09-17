@@ -2,6 +2,12 @@
 # 관리 서버의 실시간 이벤트 허브. WS 접속자마다 구독 큐를 하나씩 받고,
 # publish()는 어느 스레드에서 불려도 안전하다 (call_soon_threadsafe).
 # log 이벤트는 재생 버퍼에 보관해 접속 이전 로그도 새 구독자에게 전달한다.
+# app.create_app()이 인스턴스를 하나 만들어 ManagerContext.bus로 넘기고, 기동 시 bind_loop()로
+# uvicorn 루프를 연결한다. 발행자는 log_bus.BusLogHandler·Supervisor·다운로드 잡·컨셉 생성 등,
+# 구독자는 app.py의 /ws 웹소켓 핸들러 하나다.
+# EN: Real-time event hub for the management server. One asyncio.Queue per WS subscriber;
+#     publish() is thread-safe (call_soon_threadsafe) and "log" events are kept in a replay buffer so
+#     late subscribers still see earlier logs. Created in app.create_app(), consumed by the /ws handler in app.py.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import threading
@@ -13,7 +19,10 @@ QUEUE_MAX = 2000        # 구독자별 큐 상한 — 밀린 구독자는 이벤
 
 
 class EventBus:
+    """스레드 안전한 발행/구독 허브. 구독은 루프 스레드에서, 발행은 어느 스레드에서든 가능하다."""
+
     def __init__(self):
+        """루프 미연결 상태로 시작한다 — bind_loop() 전의 publish는 재생 버퍼에만 남는다."""
         self._loop: asyncio.AbstractEventLoop | None = None
         self._subs: set[asyncio.Queue] = set()
         self._replay: deque = deque(maxlen=REPLAY_MAX)
@@ -38,6 +47,7 @@ class EventBus:
         return q
 
     def unsubscribe(self, q: asyncio.Queue) -> None:
+        """구독 큐를 제거한다 (WS 연결 종료 시). 이미 없는 큐를 넘겨도 조용히 넘어간다."""
         with self._lock:
             self._subs.discard(q)
 
@@ -62,6 +72,7 @@ class EventBus:
             self._append_replay(ev)
 
     def _append_replay(self, ev: dict) -> None:
+        """팬아웃이 불가능할 때(루프 미연결·닫힘) 재생 대상 이벤트만 버퍼에 남긴다. 어느 스레드에서든 안전."""
         with self._lock:
             if ev["type"] in REPLAY_TYPES:
                 self._replay.append(ev)

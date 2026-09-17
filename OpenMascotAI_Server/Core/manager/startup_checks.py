@@ -4,6 +4,10 @@
 # (Ui/system_controller.py의 _log_essential_check / _log_llamacpp_update_check 이관.
 #  결과는 logger로만 남고, 로그는 log_bus를 타고 웹 UI 로그창으로 흘러간다.)
 # 어떤 실패도 밖으로 전파하지 않는다 — 점검이 기동을 막아서는 안 된다.
+# app.create_app()의 startup 훅이 워커 스레드에서 세 함수를 순서대로 부른다(필수 파일 → llama.cpp → 서버 자체).
+# EN: One-shot startup checks for the management server — essential-file status, newer llama.cpp
+#     release, newer server release. Run on a worker thread from app.py's startup hook; results go
+#     to the logger only (and thus to the web log panel), and no failure ever propagates.
 # ──────────────────────────────────────────────────────────────────────────────
 import logging
 import os

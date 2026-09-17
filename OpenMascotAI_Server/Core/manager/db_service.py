@@ -8,6 +8,9 @@
 # 전부 워커 스레드(asyncio.to_thread)에서 불린다.
 # 라우트(Core/manager/routes/db.py·config.py)는 이 함수들을 배선만 한다.
 # DatabaseManager는 함수 안에서 임포트한다 — DB 없는 환경에서도 앱이 뜨게.
+# EN: Synchronous SQLite operations behind the management routes — settings upsert (save_command),
+#     DB status, the SQL-tab browser (list/page/update/delete with identifier whitelisting and ? binding)
+#     and settings/log resets. Always run via asyncio.to_thread from routes/db.py and routes/config.py.
 # ──────────────────────────────────────────────────────────────────────────────
 import logging
 

@@ -11,6 +11,11 @@
 # - 설정 조회/저장 메서드는 Core/db/sql_settings.py의 SettingsMixin, 화자 프로필은
 #   Core/db/sql_speaker.py의 SpeakerProfileMixin, 항목별 사실 기억(memoryFacts)은
 #   Core/db/sql_memory.py의 MemoryFactsMixin에 있다.
+# - 호출자: 메인 서버 핸들러(handlers/common·logs·chat), 기억 워커(Core/memory), 관리 서버
+#   (Core/manager/db_service·db_backup). 모두 DatabaseManager()를 그때그때 만들어 쓴다.
+# EN: SQLite connection + conversation-log/memory-state queries. Every public method opens the
+#     connection on demand and closes it afterwards (short-lived locks across two processes).
+#     Settings, speaker profile and memory facts live in the mixins imported below.
 # ──────────────────────────────────────────────────────────────────────────────
 import os
 import sqlite3
@@ -64,6 +69,7 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin):
     """
 
     def __init__(self):
+        """연결은 아직 열지 않는다 — 첫 _cursor()/connect() 호출 때 지연 연결한다."""
         self.connection = None
 
     def connect(self) -> bool:
@@ -144,6 +150,7 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin):
     # ─────────────────────────────────────────────────────────────
     # 대화 기억(memoryState) 관련 메서드
     # ─────────────────────────────────────────────────────────────
+    # DB 연결·조회 실패 시 돌려주는 memoryState 기본값 — 경계·워터마크 0 = "처음부터".
     _MEMORY_STATE_DEFAULT = {"window_start_log_id": 0, "last_fact_log_id": 0}
 
     def fetch_memory_state(self):
@@ -166,6 +173,8 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin):
         return dict(self._MEMORY_STATE_DEFAULT)
 
     def update_memory_window_start(self, log_id: int):
+        """대화 컨텍스트 윈도우의 시작 경계(window_start_log_id)를 log_id로 옮긴다.
+        Core/memory/facts.fetch_chat_context가 토큰 예산을 넘긴 오래된 쌍을 잘라낼 때 호출한다. 실패는 경고만."""
         cur = self._cursor()
         if cur is None:
             return

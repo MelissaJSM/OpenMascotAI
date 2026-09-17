@@ -4,6 +4,9 @@
 #
 # 주의: 이 믹스인은 Core/db/sql.py의 DatabaseManager에 믹스인되어 사용된다.
 # self.connection · self._cursor() · self.close()를 전제로 하며 단독 사용 불가.
+# 호출자: 관리 서버 db_service.save_command(설정 적용), managed_process·server/app.py(기동 시 조회).
+# EN: SettingsMixin for DatabaseManager — reads memory_enable and upserts the whole server_config
+#     snapshot into the single serverSettings row. SAVE_COLUMNS must mirror server_config.DB_TO_APPLY.
 # ──────────────────────────────────────────────────────────────────────────────
 import json
 import sqlite3

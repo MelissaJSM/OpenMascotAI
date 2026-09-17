@@ -3,13 +3,20 @@
 # 연결(waiter_key)별 스트리밍 채팅 턴의 취소 토큰 레지스트리.
 # 연결당 동시에 최대 1턴 — begin()이 이전 턴을 자동 취소한다.
 # 취소 주체: 클라 chat_cancel, 새 chat 도착(선점), WS 종료 (ws_loop).
+# 사용처: handlers/chat.py(begin/end)·ws_loop(cancel)·observe/notification(bg_sessions)·segment_stream(end).
+# EN: Per-connection cancel-token registry for streaming turns (one active turn per connection;
+#     begin() preempts the previous one). stream_sessions = user chat, bg_sessions = observe/notification.
 # ──────────────────────────────────────────────────────────────────────────────
 import threading
 import uuid
 
 
 class _StreamSessions:
+    """conn_key → (turn_id, cancel_event) 레지스트리. 이벤트 루프와 producer 스레드가 함께 만지므로
+    threading.Lock으로 보호한다. cancel_event는 threading.Event — LLM 스트림 스레드가 직접 검사한다."""
+
     def __init__(self):
+        """빈 레지스트리."""
         self._lock = threading.Lock()
         self._active = {}   # conn_key -> (turn_id, threading.Event)
 

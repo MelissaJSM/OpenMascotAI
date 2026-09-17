@@ -2,6 +2,12 @@
 # Core/manager/managed_process.py
 # 자식 프로세스 1개의 래퍼(ManagedProcess)와 서버 설정 로드(init_server_settings).
 # Core/manager/supervisor.py에서 분리 — 본문은 이동 당시 그대로 유지한다.
+# Supervisor가 main/llm/tts/asr 프로세스마다 ManagedProcess를 하나씩 만들어 spawn/wait/stop을 부르고,
+# init_server_settings는 supervisor_launch가 메인 서버 기동 직전에 to_thread로 부른다.
+# 모든 async 메서드는 관리 서버의 단일 이벤트 루프에서만 호출한다.
+# EN: Wrapper for one child process — spawn, a stdout reader task feeding OutputPipeline, wait and
+#     tree-kill stop with a "reader always drained" contract. One instance per service inside
+#     Supervisor; init_server_settings() loads DB settings into server_config before the main server starts.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import logging
@@ -44,6 +50,7 @@ class ManagedProcess:
     """자식 프로세스 1개: spawn → 출력 리더 태스크 → wait/stop."""
 
     def __init__(self, name: str, prefix: str):
+        """name: 로그 문구용 서비스 이름(Main/LLM/TTS/ASR). prefix: 출력 줄에 붙일 "[main]" 같은 표시."""
         self.name = name
         self.pipeline = OutputPipeline(prefix=prefix, logger=logger, logger_llm=logger_llm)
         self.proc: asyncio.subprocess.Process | None = None
@@ -59,9 +66,14 @@ class ManagedProcess:
 
     @property
     def alive(self) -> bool:
+        """프로세스가 떠 있고 아직 종료 코드가 없으면 True (spawn 전이면 False)."""
         return self.proc is not None and self.proc.returncode is None
 
     async def spawn(self, program: str, args: list[str], cwd: str, env: dict | None):
+        """자식 프로세스를 띄우고 stdout(+stderr 합류) 리더 태스크를 시작한다.
+
+        호출 전 pipeline.reset()은 호출자(supervisor) 몫. 생성 실패(FileNotFoundError 등)는 그대로 전파된다.
+        """
         # 이전 리더가 살아 있으면 새 프로세스의 stdout을 훔쳐가고 링버퍼도 섞인다 —
         # 새 파이프를 만들기 전에 반드시 회수한다.
         if self._reader is not None and not self._reader.done():
@@ -75,6 +87,8 @@ class ManagedProcess:
         self._reader = asyncio.create_task(self._read_loop(self.proc.stdout))
 
     async def _read_loop(self, stream: asyncio.StreamReader):
+        """리더 태스크 본체 — EOF까지 청크를 읽어 pipeline.feed()에 넘기고, 어떤 경로로 끝나든 flush()한다.
+        취소되면 finally의 flush가 남은 꼬리를 밀어낸 뒤 CancelledError가 전파된다."""
         try:
             while True:
                 chunk = await stream.read(READ_CHUNK)
@@ -141,6 +155,8 @@ class ManagedProcess:
             raise caller_cancel
 
     async def wait(self) -> int:
+        """프로세스 종료를 기다려 반환 코드를 돌려준다. 리더 드레인까지 마치므로 반환 시점에 마지막
+        출력(크래시 메시지)이 링버퍼에 들어 있다. 여러 곳에서 동시에 불려도 드레인 락이 직렬화한다."""
         rc = await self.proc.wait()
         await self._drain_reader()      # EOF flush까지 완료 보장
         return rc

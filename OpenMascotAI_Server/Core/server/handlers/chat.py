@@ -2,6 +2,11 @@
 # Core/server/handlers/chat.py
 # WebSocket op "chat" — 대화 컨텍스트 조회 → LLM → 감정/TTS → chat_segment/chat_end, 로그 기록·사실 기억 추출.
 # 자비스 ON이면 카탈로그 전체, OFF면(기본) 웹 도구 2개만 실어 같은 도구 왕복 루프를 탄다(2026-09-02).
+# 진입점: ws_loop.HANDLERS["chat"] → handle_chat. 도구 경로는 Core/jarvis/turn으로, 순수 대화 경로는 이 파일의
+# _handle_chat_streaming(문장 스트리밍) 또는 generate_llm_response + cs._finalize_chat(비스트리밍)으로 간다.
+# EN: Handler for the "chat" WS op. Registers the cancel token, fetches conversation context, then either
+#     delegates to the Jarvis/web-tool loop (Core/jarvis/turn) or runs the plain streaming/non-streaming
+#     reply path here. Wired from ws_loop.HANDLERS.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import logging
@@ -50,6 +55,12 @@ def _activity_block(client_id: str) -> str:
 
 async def handle_chat(websocket: WebSocket, data: dict, conn_key: str = None,
                       client_id: str = ""):
+    """chat op 진입점. 입력을 풀고 스트리밍이면 턴을 먼저 등록한 뒤 _handle_chat_body에 위임한다.
+
+    conn_key: 연결별 대기표 키(ws_loop ConnInfo.waiter_key) — 취소 레지스트리와 자비스 도구 대기가 같은 키를 쓴다.
+    client_id: 관찰 타임라인([최근 화면 활동] 블록) 조회용. 텍스트도 이미지도 없으면 아무 프레임 없이 끝난다.
+    어떤 예외도 종결 프레임 1건(error)으로 바꿔 클라 대기 회계가 막히지 않게 한다.
+    """
     text = data.get("text", "")
     is_emotion = bool(data.get("emotion"))
     img_ids = data.get("image_ids") or []
@@ -82,6 +93,9 @@ async def handle_chat(websocket: WebSocket, data: dict, conn_key: str = None,
 async def _handle_chat_body(websocket: WebSocket, data: dict, conn_key: str, text: str,
                             is_emotion: bool, img_ids: list, use_think: bool,
                             streaming: bool, turn, req_id: str, activity_block: str = ""):
+    """chat 본문. (1) 자비스 ON 또는 웹 도구 켜짐 → Core/jarvis/turn의 도구 루프로 위임하고 끝.
+    (2) 순수 대화 → status 프레임 → 컨텍스트 조회(스레드) → 스트리밍이면 _handle_chat_streaming,
+    아니면 generate_llm_response + _finalize_chat. 임시 이미지는 어느 길이든 finally에서 지운다."""
     # 도구 루프 분기 — 자비스 ON이면 카탈로그 전체, OFF여도(기본) 웹 도구 2개만 실어 같은 루프를 탄다
     # (스펙 2026-09-02 §2-1). '웹 검색 사용' 설정(DB chat_web_tools)이 꺼져 있으면 예전 순수 대화 경로.
     jarvis = data.get("jarvis")

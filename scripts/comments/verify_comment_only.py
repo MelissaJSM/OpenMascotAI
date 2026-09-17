@@ -172,8 +172,14 @@ def main() -> int:
         if before is None or not os.path.isfile(abs_path):
             problems.append(f"[읽기 실패] {rel}")
             continue
-        with open(abs_path, "r", encoding="utf-8-sig", errors="replace") as f:
+        # newline="" — 줄바꿈을 번역하지 않고 읽어야 CRLF 유무를 비교할 수 있다.
+        with open(abs_path, "r", encoding="utf-8-sig", errors="replace", newline="") as f:
             after = f.read()
+        # 편집 도구가 줄바꿈 방식을 통째로 바꾸면 diff가 파일 전체로 번진다 — CRLF 유무가 달라지면 위반.
+        crlf_before, crlf_after = "\r\n" in before, "\r\n" in after
+        if crlf_before != crlf_after:
+            problems.append(f"[줄바꿈 방식 변경] {rel} (기준 {'CRLF' if crlf_before else 'LF'} → 작업 트리 {'CRLF' if crlf_after else 'LF'})")
+            continue
         try:
             a, b = signature(rel, before), signature(rel, after)
         except SyntaxError as e:

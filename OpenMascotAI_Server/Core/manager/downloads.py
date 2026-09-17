@@ -2,6 +2,11 @@
 # Core/manager/downloads.py
 # 다운로드 매니저 + 설치 판정 (잡 클래스는 download_jobs.py, HTTP 헬퍼는 download_http.py로 분리).
 # 잡은 워커 스레드에서 동기로 돌고, 진행 상황은 이벤트 버스로만 보고한다.
+# app.create_app()이 DownloadManager를 하나 만들어 ManagerContext.downloads로 넘기고,
+# routes/downloads.py(기동·취소·일괄)와 routes/system.py(/api/state의 설치 빌드·CUDA 행)가 쓴다.
+# EN: DownloadManager — builds one job per registry item (models, essential files, ASR 1.7B, LoRA),
+#     resolves llama.cpp releases at click time and reports installed builds. Jobs run synchronously
+#     on worker threads started by the routes; progress flows only through the EventBus.
 # ──────────────────────────────────────────────────────────────────────────────
 import logging
 import os
@@ -52,6 +57,8 @@ class DownloadManager:
     """
 
     def __init__(self, bus, save_dir: str, gpus=None):
+        """레지스트리 전체를 잡으로 만든다. save_dir: 모델 저장 루트(DOWNLOAD_DIR).
+        gpus: 기동 시 1회 열거한 GPU 목록 — CUDA 항목 활성 여부 판정에만 쓰인다."""
         self.bus = bus
         self.save_dir = save_dir
         self.jobs: dict[str, BaseJob] = {}
@@ -123,6 +130,7 @@ class DownloadManager:
         holder = {}
 
         def provider():
+            """클릭 시점에 최신 릴리즈를 조회해 Vulkan 아카이브 URL을 돌려주고, 빌드 번호를 resolved에 남긴다."""
             rel = releases.fetch_latest_release()
             resolved["build"] = rel.build
             return rel.url_for(platform.system(), backends.VULKAN)
@@ -136,6 +144,7 @@ class DownloadManager:
                         and found.build == build and found.exe_path)
 
         def on_complete(archive_path):
+            """다운로드 완료 콜백 — 받은 아카이브를 검증한 뒤 즉시 해제·설치하고 상태 문구를 보고한다."""
             job = holder["job"]
             build = resolved.get("build")
             # 받은 파일이 실제로 그 빌드로 인식되고 열리는 경우에만 설치한다 —
@@ -182,6 +191,7 @@ class DownloadManager:
         holder = {}
 
         def provider():
+            """클릭 시점에 최신 릴리즈를 조회해 CUDA 본체 URL을 돌려주고, 빌드·cudart URL을 resolved에 남긴다."""
             # cudart URL도 여기서 함께 확정한다 — 자산 업로드가 진행 중인 나이틀리처럼
             # cudart가 없는 릴리즈를 본체 250MB를 받은 뒤가 아니라 조회 단계에서
             # 걸러내야 "최신 버전 확인 실패" 안내로 끝난다.
@@ -192,16 +202,19 @@ class DownloadManager:
             return url
 
         def cudart_provider():
+            """provider()가 확정해 둔 같은 릴리즈의 cudart zip URL을 돌려준다."""
             # provider()가 먼저 불린 뒤에만 호출된다 — 같은 릴리즈의 cudart를 쓴다.
             return resolved["cudart_url"]
 
         def already_installed():
+            """확정된 최신 빌드의 CUDA 본체가 이미 해제되어 있으면 재다운로드를 건너뛴다."""
             build = resolved.get("build")
             found = binaries.find_installed(item.save_dir, platform.system(), backend)
             return bool(build and found is not None
                         and found.build == build and found.exe_path)
 
         def on_complete(archive_path, cudart_path):
+            """두 아카이브(본체·cudart) 다운로드 완료 콜백 — 둘 다 검증되면 한 폴더로 합쳐 설치한다."""
             job = holder["job"]
             build = resolved.get("build")
             # Vulkan과 같은 가드 — 두 아카이브가 모두 열려야 설치로 넘어간다.
@@ -274,9 +287,11 @@ class DownloadManager:
                 "version": item.cuda_version}
 
     def get(self, key: str) -> BaseJob | None:
+        """키에 해당하는 잡(없으면 None) — 라우트가 기동 전 존재 확인과 run() 호출에 쓴다."""
         return self.jobs.get(key)
 
     def cancel(self, key: str) -> None:
+        """실행 중인 잡 하나에 취소를 요청한다. 없거나 쉬는 잡이면 아무 일도 하지 않는다."""
         job = self.jobs.get(key)
         if job and job.running:
             job.report(**ui_fields("status_text", "상태: 취소 중..."))
@@ -294,9 +309,11 @@ class DownloadManager:
                 job.cancel()
 
     def essential_keys(self) -> list[str]:
+        """일괄 다운로드(/api/downloads/essentials)가 순서대로 태울 활성 필수 항목 키 목록."""
         # 생성 시 확정한 목록을 쓴다 — 재조회하면 GPU 정보 없이 CUDA 항목을
         # 비활성으로 판정해 실제 잡 구성과 어긋난다.
         return [i.key for i in self.essential_items if i.enabled]
 
     def snapshot(self) -> dict:
+        """키별 마지막 보고 상태(job.last)의 복사본 — 웹 UI 최초 접속·/api/state가 현재 진행 상황을 그릴 재료."""
         return {key: dict(job.last) for key, job in self.jobs.items()}

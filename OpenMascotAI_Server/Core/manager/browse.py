@@ -1,6 +1,9 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # 웹 파일 선택기 백엔드 — 디렉터리 목록 조회 (QFileDialog 대체) + 탐색기로 폴더 열기.
 # 관리 서버는 127.0.0.1 전용이므로 로컬 사용자 자신의 파일 탐색 용도다.
+# routes/system.py(GET /api/browse, POST /api/models/open-folder)가 asyncio.to_thread로 부른다 — 전부 동기 함수.
+# EN: Backend for the web file picker — lists drives/directories and opens a folder in the OS file
+#     manager. Called synchronously (via to_thread) from routes/system.py; local-only by design.
 # ──────────────────────────────────────────────────────────────────────────────
 import os
 import string

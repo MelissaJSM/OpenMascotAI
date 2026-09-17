@@ -1,6 +1,9 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/server/handlers/logs.py
 # WebSocket op "log_query"/"log_delete"/"log_delete_all" — 클라이언트용 대화 로그 조회·삭제 (응답 계약 불변).
+# ws_loop.HANDLERS가 배선한다. DB 호출은 전부 스레드로 보내 이벤트 루프를 막지 않는다.
+# EN: Handlers for the client log window ops (query with paging/truncation, delete one, delete all).
+#     Always reply, even on DB failure, so the client never waits forever. Wired in ws_loop.HANDLERS.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import logging
@@ -47,6 +50,7 @@ def _to_page_int(value) -> int:
 
 
 async def handle_log_query(websocket: WebSocket, data: dict):
+    """log_query — 최신순 로그를 limit/offset으로 돌려준다(상한 LOG_QUERY_MAX_ROWS, 더 남았으면 truncated=true)."""
     request_id = _echo_request_id(data)
     limit = _to_page_int(data.get("limit", 0))
     offset = _to_page_int(data.get("offset", 0))
@@ -67,6 +71,7 @@ async def handle_log_query(websocket: WebSocket, data: dict):
 
 
 async def handle_log_delete(websocket: WebSocket, data: dict):
+    """log_delete — log_id 1행 삭제(그 로그에서 추출된 사실도 함께). 결과는 ok 불리언 하나."""
     request_id = _echo_request_id(data)
     try:
         ok = bool(await asyncio.to_thread(
@@ -79,6 +84,7 @@ async def handle_log_delete(websocket: WebSocket, data: dict):
 
 
 async def handle_log_delete_all(websocket: WebSocket, data: dict):
+    """log_delete_all — 로그 전체 + 추출된 사실 삭제, memoryState 리셋(직접 작성 사실은 남는다)."""
     request_id = _echo_request_id(data)
     try:
         ok = bool(await asyncio.to_thread(DatabaseManager().delete_all_logs))

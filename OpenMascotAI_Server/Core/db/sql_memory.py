@@ -4,12 +4,18 @@
 # 스펙 2026-09-03 §7. 주의: Core/db/sql.py의 DatabaseManager에 믹스인된다. self._cursor()·
 # self.connection·self.close()를 전제로 하며 단독 사용 불가. sql.py를 import하지 않는다(순환).
 # 실패는 예외 대신 []/None/False/0 — 호출부(워커·관리 API)는 경고만 남기고 계속 간다.
+# 호출자: Core/memory/extract(추출 입력·패치 적용·워터마크), Core/memory/facts(프롬프트 블록),
+# 관리 서버 /api/memory/*(편집·메모·초기화).
+# EN: MemoryFactsMixin — CRUD for per-item memory facts and their source-log links, the extraction
+#     watermark (memoryState.last_fact_log_id) and the user's free-text note. Used by the memory
+#     worker and the admin /api/memory routes.
 # ──────────────────────────────────────────────────────────────────────────────
 import sqlite3
 from datetime import datetime
 
 
 def _now_str() -> str:
+    """로컬 시간 문자열(YYYY-MM-DD HH:MM:SS) — 이 믹스인이 기록하는 created_at/updated_at의 출처."""
     # sql._now_str과 같은 포맷 (순환 import 회피로 복제)
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
@@ -91,12 +97,14 @@ class MemoryFactsMixin:
 
     @staticmethod
     def _insert_sources(cur, fact_id, log_ids):
+        """사실 fact_id의 출처 로그를 누적한다(중복 쌍은 유일 인덱스로 무시). 호출자의 트랜잭션 안에서 돈다."""
         for log_id in log_ids:
             cur.execute("INSERT OR IGNORE INTO memoryFactSources (fact_id, log_id) VALUES (?, ?)",
                         (int(fact_id), int(log_id)))
 
     @staticmethod
     def _purge_orphan_sources(cur):
+        """사실이 사라진 출처 행을 정리한다 — 외래키를 쓰지 않으므로 삭제 경로마다 명시적으로 부른다."""
         cur.execute("DELETE FROM memoryFactSources "
                     "WHERE fact_id NOT IN (SELECT id FROM memoryFacts)")
 
@@ -259,6 +267,7 @@ class MemoryFactsMixin:
             self.close()
 
     def delete_fact(self, fact_id: int) -> bool:
+        """사실 1건과 그 출처를 origin과 무관하게 지운다(관리 UI 삭제 버튼). 없는 id면 False."""
         cur = self._cursor()
         if cur is None:
             return False
@@ -275,6 +284,7 @@ class MemoryFactsMixin:
         finally:
             self.close()
 
+    # clear_facts가 받는 origin 범위 — 관리 API가 그대로 노출하는 값(전체 삭제는 일부러 없다).
     CLEAR_SCOPES = ("extracted", "user")
 
     def clear_facts(self, scope: str) -> int:

@@ -2,6 +2,10 @@
 # Core/server/handlers/chat_support.py
 # chat.py와 Core/jarvis/turn.py가 함께 쓰는 공용 헬퍼 — 로그 한 줄 기록, 컨텍스트 토큰 예산,
 # 업로드 이미지 존재 확인, 사실 기억 추출 예약, 응답 한 문장 마무리(감정·TTS·전송·로그).
+# 이름이 _로 시작해도 패키지 밖(Core/jarvis/turn.py)에서 `cs._foo`로 쓴다 — 모듈 내부 전용이 아니다.
+# EN: Helpers shared by handlers/chat.py and Core/jarvis/turn.py — reply logging, context token budget,
+#     upload-image validation, memory-extraction scheduling, non-streaming reply finalization and
+#     clamping of client-supplied Jarvis settings.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import logging
@@ -34,6 +38,7 @@ def _log_llm_reply(text: str, *, cancelled: bool = False) -> None:
 
 
 def _context_tokens() -> int:
+    """현재 모드(로컬 슬롯 컨텍스트 / API context_tokens)의 프롬프트 토큰 예산 — 컨텍스트 조회·히스토리 축소의 기준."""
     return server_config.llm_context_tokens()
 
 
@@ -56,6 +61,7 @@ async def _finalize_chat(websocket: WebSocket, data: dict, text: str, reply_text
     extra_log_line은 로그에만 덧붙는다(TTS·화면 표시용 llm_response에는 넣지 않는다)."""
 
     def synthesize():
+        """스레드에서 감정 분석 + (TTS 켜짐이면) 합성 — (감정, wav_bytes|None). BMP 밖 문자(이모지)는 TTS 입력에서 뺀다."""
         tts_text = re.sub(r'[^\u0000-\uFFFF]', '', reply_text)
         emo_out = analyzer.analyze_emotion(reply_text)
 
@@ -105,6 +111,7 @@ def _capture_followup(count: int) -> str:
 
 
 def _clamp_int(value, low: int, high: int, default: int) -> int:
+    """클라이언트가 보낸 정수 설정(자비스 max_calls 등)을 int로 읽고 [low, high]로 클램프한다. 변환 실패면 default."""
     try:
         n = int(value)
     except (TypeError, ValueError):

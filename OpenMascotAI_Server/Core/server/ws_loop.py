@@ -8,6 +8,10 @@
 # chat 도착은 진행 중 관찰/알림 턴(bg_sessions)도 취소하고 사실 기억 추출을 양보시키며, 세대 번호(chat_gen)로
 # 큐에서 대기 중이던 옛 chat을 디스패처가 시작 전에 superseded로 걸러낸다(스펙 2026-09-02 §4-1).
 # chat_cancel(사용자 중단)도 스트리밍 턴·자비스 도구 대기와 함께 관찰/알림 턴을 끊는다(2026-09-10, 스펙 §3-3).
+# 진입점: app.websocket_endpoint가 manager.connect 뒤 run_connection(websocket, client_id)을 await한다.
+# EN: Per-connection WebSocket loop. A reader task always drains the socket (heartbeat, tool_result
+#     routing, chat/chat_cancel preemption) while a dispatcher task runs queued ops one at a time.
+#     Entered from app.websocket_endpoint via run_connection().
 # ──────────────────────────────────────────────────────────────────────────────
 from __future__ import annotations
 
@@ -41,6 +45,7 @@ class ConnInfo:
     __slots__ = ("client_id", "waiter_key", "chat_gen")
 
     def __init__(self, client_id: str, waiter_key: str):
+        """client_id는 클라가 준 안정 식별자, waiter_key는 이 연결만의 토큰(client_id:uuid8). 세대는 0에서 시작."""
         self.client_id = client_id
         self.waiter_key = waiter_key
         self.chat_gen = 0
@@ -59,6 +64,7 @@ HANDLERS = {
     "log_delete_all": lambda ws, conn, data: handle_log_delete_all(ws, data),
 }
 
+# 큐 종료 센티널 — 리더가 소켓 종료 시 넣고, 디스패처는 이것을 꺼내면 반환한다.
 _STOP = object()
 
 # 사용자 chat에 양보하는 백그라운드 발화 op — 큐 대기 중에도 세대 번호로 선점된다(스펙 2026-09-02 §4-1).
