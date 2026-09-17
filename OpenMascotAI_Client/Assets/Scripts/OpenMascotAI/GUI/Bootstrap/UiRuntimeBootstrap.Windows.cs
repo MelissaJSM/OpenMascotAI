@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/Bootstrap/UiRuntimeBootstrap.Windows.cs
+// UiRuntimeBootstrap의 창 조각 — 설정/로그/캐릭터 매핑 창의 비직렬화 배선(크롬 ✕ 닫기·저장 위치 복원·리사이즈 그립),
+// 창 올리기 경계(Dimmers), 팝업 ✕ 재배선 + 클릭스루 등록, 로그창 툴바/채팅 뷰, "위치 초기화" 델리게이트,
+// CanvasGroup 확보. Install()이 부른다.
+// EN: Windows slice — wires the non-serialized parts of the settings/log/mapping windows (close action,
+//     saved-position restore, resize grips), the popup close buttons (+ click-through registration),
+//     the log window toolbar/chat view, and the "reset placement" delegate. Called from Install().
+// ──────────────────────────────────────────────────────────────────────────────
 using OpenMascotAI.Characters;
 using OpenMascotAI.Layout;
 using OpenMascotAI.Live2D;
@@ -183,12 +192,14 @@ namespace OpenMascotAI.GUI.Bootstrap
             return (RectTransform)panel.transform;
         }
 
+        /// <summary>패널 슬롯에 CanvasGroup을 미리 확보한다 — ClickThroughController.Register가 등록 시점에 1회만 캐시하므로 Register보다 먼저 불러야 한다.</summary>
         static void PreAttachCanvasGroup(PanelManager pm, int panelIndex)
         {
             var panel = PanelGo(pm, panelIndex);
             if (panel != null) GetOrAddCanvasGroup(panel);
         }
 
+        /// <summary>GO의 CanvasGroup을 돌려주되 없으면 붙인다(페이드 알파 판정용).</summary>
         static CanvasGroup GetOrAddCanvasGroup(GameObject go)
         {
             var cg = go.GetComponent<CanvasGroup>();

@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/PanelManager.cs
+// 씬 패널(PanelsEnum)·설정 탭 페이지(TabsEnum) 참조 보관 + 말풍선 텍스트 소유권(TextGen 토큰·일시 상태 교체)
+// + 잠금/다운로드 중 설정창 버튼 잠금. GameManager.PanelManager로 노출되며 ActionManager/ServerClient(말풍선),
+// SettingController(TabUpdate·DataDownLoadLock), UiRuntimeBootstrap(CanvasRect·Panels로 창 탐색)이 쓴다.
+// EN: Holds scene panel/tab references, owns the speech-bubble text (generation token + transient-status
+//     replacement), and locks settings-window buttons during lock screen / model downloads.
+//     Reached via GameManager.PanelManager.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using OpenMascotAI.Server;
@@ -20,14 +29,19 @@ namespace OpenMascotAI.GUI
     {
         #region Inspector Fields (인스펙터 설정)
 
+        /// <summary>TotalCanvas RectTransform — 부트스트랩이 위성 UI·Dimmers·CapturePanel을 이 아래에서 찾는다. 결손 시 부트스트랩 중단.</summary>
         [Tooltip("설정창 캔버스의 RectTransform")]
         [SerializeField] private RectTransform canvasRect;
+        /// <summary>TotalCanvas RectTransform.</summary>
         public RectTransform CanvasRect => canvasRect;
 
+        /// <summary>PanelsEnum 인덱스 순서의 패널 루트. 미사용 슬롯은 null이므로 소비자는 IsValid류 가드 필수.</summary>
         [Tooltip("관리할 패널 리스트 (UISettingEnums.PanelsEnum 순서)")]
         [SerializeField] private List<GameObject> panels;
+        /// <summary>패널 목록(PanelsEnum 인덱스).</summary>
         public List<GameObject> Panels => panels;
 
+        /// <summary>설정창 탭 페이지 루트(TabsEnum 순서) — TabUpdate가 하나만 활성으로 유지한다.</summary>
         [Tooltip("설정창 내부의 탭 패널 리스트 (UISettingEnums.TabsEnum 순서)")]
         [SerializeField] private List<GameObject> tabs;
         /// <summary>탭 페이지 목록 — 씬 감사가 등록 상태(개수·관리 탭 존재)를 확인한다 (6차).</summary>
@@ -36,6 +50,7 @@ namespace OpenMascotAI.GUI
         // 구 buttonCanvasRenderers(+ButtonCanvasRenderers)는 5차 T10에서 제거 —
         // 소비자 0건이었고 씬 10슬롯 중 5개가 이미 None이었다.
 
+        /// <summary>말풍선 위 캐릭터 이름 라벨 — SetTalkCharacterName이 호출명(voice.callName)으로 채운다.</summary>
         [SerializeField] private TMP_Text talkCharacterName;
         
 
@@ -43,18 +58,20 @@ namespace OpenMascotAI.GUI
 
         #region Private Fields (비공개 필드)
 
+        // 매니저 참조 (Awake에서 GameManager.Instance로 취득)
         private TextManager _textManager;
         private AudioModelDownloader _audioModelDownloader;
         private SettingController _settingController;
         private DropdownManager _dropdownManager;
 
 
-        // 다운로드 잠금 상태 캐싱 (최적화용)
+        // 다운로드 잠금 상태 캐싱 (최적화용) — null이면 아직 한 번도 적용 안 됨
         private bool? _lastDownloadInteractableState;
 
         // 말풍선 텍스트 소유 토큰(스펙 2026-09-02 §5-3) — 텍스트를 쓸 때마다 증가. 시스템 안내 코루틴은
         // 자기가 쓴 토큰이 그대로일 때만 말풍선을 닫는다(그 사이 채팅 턴이 인수했으면 손대지 않음).
         private int _textGen;
+        /// <summary>현재 말풍선 텍스트 세대 토큰. 표시/비우기마다 증가하며, 지연 닫기 코루틴은 자기가 받은 값과 같을 때만 닫는다.</summary>
         public int TextGen => _textGen;
 
         // 일시 상태 텍스트("…작업 중"·confirm 질문) 표시 중 — 다음 ResponseTextAppend가 누적하지 않고 교체한다(§5-4).
@@ -64,6 +81,7 @@ namespace OpenMascotAI.GUI
 
         #region Unity Lifecycle (유니티 생명주기)
 
+        /// <summary>GameManager(실행 순서 -1000)의 Awake가 끝난 뒤 매니저 참조를 캐시한다.</summary>
         private void Awake()
         {
             // 매니저 참조 가져오기
@@ -117,6 +135,7 @@ namespace OpenMascotAI.GUI
         /// </summary>
         /// <param name="responseText">표시할 텍스트</param>
         /// <param name="isTalk">어시스턴트 발화 여부 (true: 어시스턴트, false: 시스템/기타)</param>
+        /// <returns>표시 후 세대 토큰. 표시하지 않았으면(설정 꺼짐·빈 문자열) 현재 토큰 그대로.</returns>
         public int ResponseTextProcess(string responseText, bool isTalk)
         {
             if (S.Current.chat.bubbleText == 0) return _textGen; // 말풍선 끄기 설정 시 무시
@@ -383,6 +402,7 @@ namespace OpenMascotAI.GUI
                     SetInteractableSafe(b, state);
         }
 
+        /// <summary>말풍선 캐릭터 이름 라벨을 현재 호출명(voice.callName)으로 갱신한다 — 설정 로드·서버 접속 시 호출.</summary>
         public void SetTalkCharacterName()
         {
             talkCharacterName.text = S.Current.voice.callName;

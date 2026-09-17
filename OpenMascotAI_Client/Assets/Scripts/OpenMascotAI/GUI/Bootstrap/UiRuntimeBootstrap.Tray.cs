@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/Bootstrap/UiRuntimeBootstrap.Tray.cs
+// UiRuntimeBootstrap의 트레이 조각 — TrayMenuActions 델리게이트 묶음(잠금 가드·토글 상태 소스·종료/재시작)을
+// 만들어 TrayIconService를 설치하고, 같은 액션을 캐릭터 우클릭 메뉴·자비스 mascot quit/restart와 공유한다.
+// 입력창 표시 정책 정규화·IconVisibilityController 설치도 여기. Install()이 부른다.
+// EN: Tray slice — builds the TrayMenuActions delegate set (lock guard, toggle state sources, quit/restart),
+//     installs TrayIconService, and shares the same actions with the character context menu and Jarvis.
+// ──────────────────────────────────────────────────────────────────────────────
 using OpenMascotAI.AudioBridge;
 using OpenMascotAI.Layout;
 using OpenMascotAI.Live2D;
@@ -153,6 +161,7 @@ namespace OpenMascotAI.GUI.Bootstrap
             return tray;
         }
 
+        /// <summary>즉시 종료 — ProgramShutdown.QuitGame(true)를 우선하고, 없으면 Application.Quit 폴백.</summary>
         static void QuitNow(ProgramShutdown shutdown)
         {
             // 기존 종료 경로(ProgramShutdown.QuitGame(true) → Application.Quit) 사용 —

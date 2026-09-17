@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/Bootstrap/UiRuntimeBootstrap.Voice.cs
+// UiRuntimeBootstrap의 화자 검증 조각 — 음성 탭 SpeakerCard에 VoiceTabController를 붙이고 등록/보정 녹음용
+// UtteranceSampler(전용 자식 GO)를 만든다. InstallSettingsBindings가 WireJarvis 직후·LoadAll 직전에 부른다.
+// EN: Speaker-verification slice — binds VoiceTabController to the Voice tab's SpeakerCard and creates the
+//     one-shot UtteranceSampler recorder. Called from InstallSettingsBindings right after WireJarvis.
+// ──────────────────────────────────────────────────────────────────────────────
 using UnityEngine;
 using OpenMascotAI.GUI.SettingsUi;
 

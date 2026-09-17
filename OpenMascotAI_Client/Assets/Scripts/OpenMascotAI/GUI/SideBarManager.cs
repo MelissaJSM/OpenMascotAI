@@ -1,3 +1,13 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/SideBarManager.cs
+// 설정창 슬라이더(ScrollbarEnum) 묶음의 잔여 진입점 — 캐릭터 크기 슬라이더는 CharacterScaleController로 위임,
+// 그래픽 슬라이더 5종은 값 라벨 갱신만 담당(적용은 GraphicsPanelController/GraphicsApplier). 나머지
+// Set* 메서드는 설정 재구축으로 SettingsBindingInstaller에 이관돼 빈 껍데기(씬 이벤트 호환)로 남았다.
+// 호출처: SaveController.ScrollbarController(false)(복원), GraphicsPanelController.ValueLabelsChanged 훅,
+// UiRuntimeBootstrap(ScaleController 주입·FactorChanged 구독).
+// EN: Legacy slider entry points — delegates character scale to CharacterScaleController and only refreshes
+//     value labels for the graphics sliders; the remaining Set* methods are empty shells kept for scene events.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections.Generic;
 using OpenMascotAI.Live2D;
 using OpenMascotAI.Server;
@@ -16,8 +26,10 @@ namespace OpenMascotAI.GUI
     {
         #region Inspector Fields (인스펙터 설정)
 
+        /// <summary>ScrollbarEnum 인덱스 순서의 슬라이더 배열(씬 배선).</summary>
         [Tooltip("관리할 스크롤바 리스트 (UISettingEnums.ScrollbarEnum 순서와 일치해야 함)")]
         [SerializeField] private List<Scrollbar> scrollbars; 
+        /// <summary>슬라이더 목록(ScrollbarEnum 인덱스).</summary>
         public List<Scrollbar> Scrollbars => scrollbars;
 
         // 구 Live2D Size Range(minValue/maxValue)는 소비자 0으로 삭제(2026-08-15) — 스케일 범위는 CharacterScaleController가 소유.
@@ -33,6 +45,7 @@ namespace OpenMascotAI.GUI
         // 설정 재구축(Stage 3): 대기 모션 min<max 내부 상태(_idleMinSec/_idleMaxSec)는
         // OpenMascotAI.Settings.IdleIntervalModel로 이관됐다(설치기가 보유).
 
+        // 매니저 참조 (Awake에서 GameManager.Instance로 취득)
         private TextManager _textManager;
         private SettingController _settingController;
 
@@ -43,6 +56,7 @@ namespace OpenMascotAI.GUI
 
         #region Unity Lifecycle (유니티 생명주기)
 
+        /// <summary>GameManager(실행 순서 -1000)의 Awake가 끝난 뒤 매니저 참조를 캐시한다.</summary>
         private void Awake()
         {
             // 매니저 참조 가져오기

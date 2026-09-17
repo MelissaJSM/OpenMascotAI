@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/EditorPlayHotkeys.cs
+// 에디터 플레이 모드 전용 설정/로그 창 단축키(F9/F10). UiRuntimeBootstrap.InstallEditorHotkeys가
+// GameManager GO에 AddComponent 하고 델리게이트를 SettingController/LogController로 잇는다.
+// EN: Editor-only play-mode hotkeys (F9 settings, F10 logs) — the tray icon is absent in the editor,
+//     so this is the only way to open those windows. Added at runtime by UiRuntimeBootstrap.
+// ──────────────────────────────────────────────────────────────────────────────
 #if UNITY_EDITOR
 using UnityEngine;
 
@@ -21,9 +28,12 @@ namespace OpenMascotAI.GUI
     /// </summary>
     public class EditorPlayHotkeys : MonoBehaviour
     {
+        /// <summary>F9에 연결되는 설정창 열기 델리게이트(부트스트랩이 SettingController.OnSettings로 잇는다). null이면 무시.</summary>
         public System.Action OpenSettings;
+        /// <summary>F10에 연결되는 로그창 열기 델리게이트(부트스트랩이 LogController.OnLogs로 잇는다). null이면 무시.</summary>
         public System.Action OpenLogs;
 
+        /// <summary>매 프레임 F9/F10 키 다운을 Legacy Input으로 폴링해 델리게이트를 호출한다.</summary>
         void Update()
         {
             if (Input.GetKeyDown(KeyCode.F9)) OpenSettings?.Invoke();

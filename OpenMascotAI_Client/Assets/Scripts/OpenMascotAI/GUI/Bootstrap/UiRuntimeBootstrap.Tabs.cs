@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/Bootstrap/UiRuntimeBootstrap.Tabs.cs
+// UiRuntimeBootstrap의 설정창 탭 조각 — NavRail 버튼 14개(TabsEnum) onClick 배선과 탭별 위젯 배선
+// (가이드 본문·초기화 확인 카드·업데이트·사운드·디버그·잠금·비밀번호·캡처 토글·설명서 버튼). Install()이 부른다.
+// EN: Settings-tab slice — wires the 14 NavRail buttons (TabsEnum) and the per-tab widgets (guide body,
+//     reset/lock confirm cards, update/sound/debug tab controllers, password, capture toggle). Called from Install().
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections.Generic;
 using OpenMascotAI.Characters;
 using OpenMascotAI.Live2D;

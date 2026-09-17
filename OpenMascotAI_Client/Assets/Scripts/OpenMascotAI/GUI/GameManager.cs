@@ -1,3 +1,27 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/GameManager.cs
+// MainScene의 앱 수명 중심 — 씬 매니저/컨트롤러 참조 허브(싱글톤)이자 부팅 순서의 출발점.
+//
+// 기동 순서(IntroScene → MainScene 로드 뒤):
+//   Awake([DefaultExecutionOrder(-1000)]이라 다른 모든 매니저보다 먼저)
+//     1) SettingsService.EnsureInitialized — settings.json 로드(+1회 마이그레이션)
+//     2) LocBootstrap.Sync — UI 언어 확정(에디터에서 MainScene 직접 실행 대비)
+//     3) LockController.ReconcileLegacyLockKeys — 구 PlayerPrefs 잠금 키 흡수
+//     4) 싱글톤 확정 → CharacterHost를 이 GO에 AddComponent + 동기 캐릭터 로드
+//   (다른 매니저들의 Awake — InputHandler/PanelManager/SideBarManager 등이 GameManager.Instance로 참조를 얻는다)
+//   Start
+//     5) IsStartMode=true → VAD 모델 확인 → SaveController.LoadSettings → 마이크 장치 적용 → 캐릭터 위치 복원
+//     6) UiRuntimeBootstrap.Install(this) — 런타임 컨트롤러 설치·비직렬화 배선·SettingsBindings 1회 LoadAll
+//     7) 잠금 판정(LockManagement) → IsStartMode=false
+//
+// 소유 관계: [SerializeField] 필드는 씬이 배선한 컴포넌트(이 클래스는 참조만 보유, 수명은 씬).
+// set 가능한 프로퍼티(CharacterHost·SettingsBindings·CharacterCard·ClickThrough·JarvisHost·JarvisTab)는
+// 부트스트랩이 런타임에 만들어 대입하므로 Install 이전엔 null — 소비자는 널 가드 필수.
+// OnDestroy는 씬 전환 시 미사용 에셋 회수를 한 곳에서 1회만 한다.
+// EN: Singleton hub of MainScene — holds scene-wired manager references and drives boot order:
+//     Awake (runs first via DefaultExecutionOrder) loads settings/locale/legacy lock keys and creates
+//     CharacterHost; Start loads saved settings, then UiRuntimeBootstrap.Install wires runtime controllers.
+// ──────────────────────────────────────────────────────────────────────────────
 using OpenMascotAI.AudioBridge;
 using OpenMascotAI.Capture;
 using OpenMascotAI.GUI.SettingsUi;
@@ -42,9 +66,12 @@ namespace OpenMascotAI.GUI
         [Header("Live2D Objects & Settings")]
         // 구 live2DGameObject(씬 prefab 인스턴스 직참조)는 캐릭터 교체 시스템에서 제거 —
         // 모델은 CharacterHost가 런타임에 만든다. 씬에는 부모 앵커("Live2D Character")만 남는다.
+        /// <summary>런타임 로드 캐릭터가 붙는 씬 앵커. Awake에서 CharacterHost의 LoaderContext.Parent로 넘긴다.</summary>
         [Tooltip("런타임 로드 캐릭터의 부모(씬 'Live2D Character')")]
         [SerializeField] private Transform live2DParent;
+        /// <summary>캐릭터 부모 앵커(씬 'Live2D Character').</summary>
         public Transform Live2DParent => live2DParent;
+        /// <summary>캐릭터 로드/교체 호스트 — Awake에서 이 GO에 AddComponent 하고 동기 초기화한다. 캐릭터 교체 알림은 CharacterHost.CharacterChanged.</summary>
         public OpenMascotAI.Characters.CharacterHost CharacterHost { get; private set; }
         /// <summary>현재 캐릭터 루트(교체 시 바뀐다). 소비자는 매 호출 읽거나 CharacterHost.CharacterChanged를 구독.</summary>
         public GameObject Live2DGameObject => CharacterHost != null && CharacterHost.Current != null ? CharacterHost.Current.Root : null;
@@ -52,8 +79,10 @@ namespace OpenMascotAI.GUI
         // 구 cubismLookTarget은 5차 T10에서 제거 — 소비자 0건. 시선 추적 컴포넌트
         // 자체는 씬에 살아 있고 자기 Update로 동작한다(참조 보유자가 없었을 뿐).
 
+        /// <summary>감정 표정·모션·감정 카드 재생 컨트롤러(씬 배선).</summary>
         [Tooltip("Live2D 감정 및 모션 제어 컨트롤러")]
         [SerializeField] private EmotialController emotialController;
+        /// <summary>감정/모션 컨트롤러.</summary>
         public EmotialController EmotialController => emotialController;
 
         // 구 live2DButtonPosition 필드는 5차 T9에서 제거 — 스텁이라 씬 값도 None이었고
@@ -68,40 +97,58 @@ namespace OpenMascotAI.GUI
         #region UI & Input Components (UI 및 입력 관련 컴포넌트)
 
         [Header("UI & Input Controllers")]
+        /// <summary>채팅 입력창·설정 입력 필드 핸들러(씬 배선).</summary>
         [Tooltip("사용자 입력을 처리하는 핸들러")]
         [SerializeField] InputHandler inputHandler;
+        /// <summary>입력 필드 핸들러.</summary>
         public InputHandler InputHandler => inputHandler;
 
+        /// <summary>페이드 래퍼(씬 배선) — IconVisibilityController가 입력창 페이드에 쓴다.</summary>
         [Tooltip("UI 페이드 효과를 쉽게 사용하기 위한 래퍼 클래스")]
         [SerializeField] private FadeControllerUser fadeControllerUser;
+        /// <summary>페이드 래퍼.</summary>
         public FadeControllerUser FadeControllerUser => fadeControllerUser;
 
+        /// <summary>페이드 코루틴 본체(씬 배선).</summary>
         [Tooltip("UI 페이드 효과를 제어하는 핵심 컨트롤러")]
         [SerializeField] private FadeController fadeController;
+        /// <summary>페이드 컨트롤러.</summary>
         public FadeController FadeController => fadeController;
 
+        /// <summary>슬라이더 값 라벨·캐릭터 크기 슬라이더 매니저(씬 배선).</summary>
         [Tooltip("사이드바 UI 관리자")]
         [SerializeField] private SideBarManager sideBarManager;
+        /// <summary>사이드바(슬라이더) 매니저.</summary>
         public SideBarManager SideBarManager => sideBarManager;
 
+        /// <summary>패널/탭/말풍선 매니저(씬 배선) — 부트스트랩은 여기의 CanvasRect·Panels로 창을 찾는다.</summary>
         [Tooltip("패널 UI 관리자")]
         [SerializeField] PanelManager panelManager;
+        /// <summary>패널 매니저.</summary>
         public PanelManager PanelManager => panelManager;
 
+        /// <summary>TMP_Text 참조 보관소(씬 배선).</summary>
         [Tooltip("텍스트 UI 관리자")]
         [SerializeField] TextManager textManager;
+        /// <summary>텍스트 참조 보관소.</summary>
         public TextManager TextManager => textManager;
 
+        /// <summary>토글·메인 버튼(마이크/리얼톡/생각 모드) 매니저(씬 배선).</summary>
         [Tooltip("토글 UI 관리자")]
         [SerializeField] ToggleManager toggleManager;
+        /// <summary>토글 매니저.</summary>
         public ToggleManager ToggleManager => toggleManager;
 
+        /// <summary>드롭다운 참조·옵션 매니저(씬 배선).</summary>
         [Tooltip("드롭다운 UI 관리자")]
         [SerializeField] private DropdownManager dropdownManager;
+        /// <summary>드롭다운 매니저.</summary>
         public DropdownManager DropdownManager => dropdownManager;
 
+        /// <summary>설정창 열기/닫기·탭 전환·Draft 확인/취소 컨트롤러(씬 배선).</summary>
         [Tooltip("전반적인 설정 UI 컨트롤러")]
         [SerializeField] private SettingController settingController;
+        /// <summary>설정창 컨트롤러.</summary>
         public SettingController SettingController => settingController;
 
         /// <summary>
@@ -136,44 +183,62 @@ namespace OpenMascotAI.GUI
         #region System & Network Components (시스템 및 네트워크 관련 컴포넌트)
 
         [Header("System & Network")]
+        /// <summary>투명 창·클릭스루·표시 모니터 이동을 담당하는 Win32 창 래퍼(씬 배선). 에디터에선 null일 수 있다.</summary>
         [Tooltip("윈도우 투명화 및 창 관리")]
         [SerializeField] TransparentApp transparentApp;
+        /// <summary>투명 창 래퍼.</summary>
         public TransparentApp TransparentApp => transparentApp;
 
+        /// <summary>서버 웹소켓 클라이언트(씬 배선) — 채팅 전송·op 수신.</summary>
         [Tooltip("서버 통신 클라이언트")]
         [SerializeField] private ServerClient serverClient;
+        /// <summary>서버 클라이언트.</summary>
         public ServerClient ServerClient => serverClient;
 
+        /// <summary>서버 로그 조회/삭제 RPC 프록시(씬 배선). 구 이름 mySQLManager는 FormerlySerializedAs로 호환.</summary>
         [Tooltip("서버 로그 RPC 프록시")]
         [SerializeField, FormerlySerializedAs("mySQLManager")] private LogRpcClient logRpcClient;
+        /// <summary>로그 RPC 프록시.</summary>
         public LogRpcClient LogRpcClient => logRpcClient;
 
+        /// <summary>서버 응답을 표정·말풍선·TTS 재생으로 푸는 행동 매니저(씬 배선).</summary>
         [Tooltip("캐릭터 행동 및 상태 메시지 관리자")]
         [SerializeField] private ActionManager actionManager;
+        /// <summary>행동 매니저.</summary>
         public ActionManager ActionManager => actionManager;
 
+        /// <summary>설정 로드/캐릭터 위치 저장·복원 컨트롤러(씬 배선) — Start의 LoadSettings/LoadLive2DLocation 진입점.</summary>
         [Tooltip("설정 저장 및 로드 컨트롤러")]
         [SerializeField] private SaveController saveController;
+        /// <summary>설정 저장/로드 컨트롤러.</summary>
         public SaveController SaveController => saveController;
 
+        /// <summary>TTS 재생용 AudioSource(씬 배선) — 캐릭터 로더의 립싱크 입력(LoaderContext.AudioInput)으로도 넘긴다.</summary>
         [Tooltip("오디오 소스 컴포넌트")]
         [SerializeField] private AudioSource audioSource;
+        /// <summary>TTS 재생 AudioSource.</summary>
         public AudioSource AudioSource => audioSource;
 
+        /// <summary>로그창(채팅 뷰) 컨트롤러(씬 배선).</summary>
         [Tooltip("로그 기록 및 관리 컨트롤러")]
         [SerializeField] private LogController logController;
+        /// <summary>로그창 컨트롤러.</summary>
         public LogController LogController => logController;
 
         // 구 powerController는 5차 T10에서 제거 — 소비자 0건(공개 프로퍼티조차 없었다).
         // 컴포넌트는 Windows/PowerController GO에 살아 있고 씬 UnityEvent가 직접
         // 참조하므로 전원 버튼 동작은 이 필드와 무관하다.
 
+        /// <summary>종료 절차(QuitGame)(씬 배선) — 트레이 종료/재시작·자비스 mascot quit이 공유한다.</summary>
         [Tooltip("프로그램 종료 관리자")]
         [SerializeField] private ProgramShutdown programShutdown;
+        /// <summary>종료 관리자.</summary>
         public ProgramShutdown ProgramShutdown => programShutdown;
 
+        /// <summary>설정 초기화 + IntroScene 재시작(씬 배선) — 초기화 탭이 부른다.</summary>
         [Tooltip("프로그램 재부팅 관리자")]
         [SerializeField] private ProgramRebooter programRebooter;
+        /// <summary>재부팅 관리자.</summary>
         public ProgramRebooter ProgramRebooter => programRebooter;
 
         // 구 systemInformation(GPU 매칭)은 서버 ASR 전환으로 제거 — 클라 GPU는 음성인식과 무관.
@@ -182,11 +247,15 @@ namespace OpenMascotAI.GUI
         // FindFirstObjectByType<InstructionController>()로 직접 획득한다
         // (UiRuntimeBootstrap: 가이드 뷰어·About 배선).
 
+        /// <summary>잠금 화면·비밀번호 컨트롤러(씬 배선) — Start 끝에 LockManagement로 부팅 잠금을 판정한다.</summary>
         [Tooltip("잠금 화면 및 보안 관리자")]
         [SerializeField] LockController lockController;
+        /// <summary>잠금 컨트롤러.</summary>
         public LockController LockController => lockController;
 
+        /// <summary>Windows 알림 감시 워처(씬 배선).</summary>
         [Tooltip("알림 감시 (내부 워처)")] [SerializeField] private NotificationManager notificationManager;
+        /// <summary>알림 감시 매니저.</summary>
         public NotificationManager NotificationManager => notificationManager;
 
         #endregion
@@ -194,16 +263,22 @@ namespace OpenMascotAI.GUI
         #region AI & Voice Components (AI 및 음성 관련 컴포넌트)
 
         [Header("AI & Voice Recognition")]
+        /// <summary>VAD 모델 다운로더(씬 배선) — 다운로드 중 PanelManager.DataDownLoadLock이 UI를 잠근다.</summary>
         [Tooltip("오디오 모델 다운로더")]
         [SerializeField] private AudioModelDownloader audioModelDownloader;
+        /// <summary>오디오 모델 다운로더.</summary>
         public AudioModelDownloader AudioModelDownloader => audioModelDownloader;
 
+        /// <summary>마이크 녹음·VAD(씬 배선) — Start에서 CheckVadModel·ApplySavedDevice를 부른다.</summary>
         [Tooltip("마이크 녹음 및 VAD 처리")]
         [SerializeField] private MicrophoneRecord microphoneRecord;
+        /// <summary>마이크 녹음/VAD.</summary>
         public MicrophoneRecord MicrophoneRecord => microphoneRecord;
 
+        /// <summary>음성 인식 스트리밍(씬 배선) — 채팅 전송 시 SuppressListening/ResumeListening으로 듣기를 잠시 멈춘다.</summary>
         [Tooltip("실시간 스트리밍 마이크 샘플 처리")]
         [SerializeField] private StreamingSampleMic streamingSampleMic;
+        /// <summary>스트리밍 마이크.</summary>
         public StreamingSampleMic StreamingSampleMic => streamingSampleMic;
         
         
@@ -212,18 +287,26 @@ namespace OpenMascotAI.GUI
         #region Capture Components (캡처 관련 컴포넌트)
 
         [Header("Screen Capture")]
+        /// <summary>영역 캡처 오버레이(씬 배선) — 클릭스루가 overlayRoot를 인터랙티브 영역으로 등록한다.</summary>
         [Tooltip("화면 캡처 오버레이 및 영역 선택")]
         [SerializeField] SnippingOverlay snippingOverlay;
+        /// <summary>캡처 오버레이.</summary>
         public SnippingOverlay SnippingOverlay => snippingOverlay;
 
+        /// <summary>캡처 갤러리(씬 배선).</summary>
         [Tooltip("캡처된 이미지 갤러리 관리자")]
         [SerializeField] CaptureGalleryManager captureGalleryManager;
+        /// <summary>캡처 갤러리 매니저.</summary>
         public CaptureGalleryManager CaptureGalleryManager => captureGalleryManager;
 
         #endregion
 
         #region Unity Lifecycle (유니티 생명주기)
 
+        /// <summary>
+        /// 부팅 1단계(다른 매니저의 Awake보다 먼저): 설정 로드·UI 언어·구 잠금 키 흡수 → 싱글톤 확정 →
+        /// CharacterHost 생성 + 동기 캐릭터 로드. 중복 인스턴스는 자기 GO를 파괴하고 끝낸다.
+        /// </summary>
         private void Awake()
         {
             // 설정 재구축(Stage 3): 부팅 시 settings.json 로드(+1회 마이그레이션).
@@ -261,6 +344,11 @@ namespace OpenMascotAI.GUI
             // DontDestroyOnLoad(gameObject); // 필요 시 주석 해제 (씬 전환 시 유지)
         }
 
+        /// <summary>
+        /// 부팅 2단계: RuntimeState.IsStartMode를 켠 채 저장 설정·마이크·캐릭터 위치를 복원하고
+        /// UiRuntimeBootstrap.Install로 런타임 배선을 끝낸 뒤 잠금 판정을 한다. 이 안에서 도는 위젯
+        /// 콜백은 IsStartMode로 "부팅 중 적용"임을 구분한다.
+        /// </summary>
         public void Start()
         {
             // 초기화 시작 플래그 설정
@@ -295,8 +383,10 @@ namespace OpenMascotAI.GUI
 
         /// <summary>OnApplicationQuit은 모든 OnDestroy보다 앞서 불린다 — 종료 중 표식.</summary>
         static bool s_quitting;
+        /// <summary>앱 종료 표식을 세운다 — 뒤따르는 OnDestroy가 씬 전환과 종료를 구분하는 근거.</summary>
         private void OnApplicationQuit() => s_quitting = true;
 
+        /// <summary>씬 전환(재시작/초기화) 때만 미사용 에셋을 1회 회수한다. 중복 인스턴스·앱 종료 중에는 아무것도 하지 않는다.</summary>
         private void OnDestroy()
         {
             if (Instance != this) return;   // Awake가 파괴한 중복 인스턴스

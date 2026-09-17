@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/Bootstrap/UiRuntimeBootstrap.Jarvis.cs
+// UiRuntimeBootstrap의 자비스 조각 — JarvisHost 설치(ServerClient·Dimmers 바인드, gm.JarvisHost 대입)와
+// 설정창 '자비스' 탭(JarvisTabController) 조립. InstallSettingsBindings가 설치기 생성 직후·LoadAll 직전에 부른다.
+// EN: Jarvis slice — installs JarvisHost on the GameManager GO and assembles the settings 'Jarvis' tab.
+//     Called from InstallSettingsBindings between installer creation and the single LoadAll.
+// ──────────────────────────────────────────────────────────────────────────────
 using UnityEngine;
 using OpenMascotAI.GUI.SettingsUi;
 

@@ -1,3 +1,13 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/InputHandler.cs
+// TMP_InputField 묶음(UISettingEnums.InputEnum 인덱스)의 입력 처리 — 채팅 전송(엔터 원시 폴링 + onEndEdit),
+// 비밀번호/서버 설정 그룹의 Tab 이동, 잠금 입력창의 한글·공백 차단, IME 잠금(LateUpdate).
+// 씬 UnityEvent(OnClickSendButton·LockOfKorean·IMEController)와 GameManager.InputHandler로 진입한다.
+// 서버 IP/포트 표시 갱신(SetserverIP/SetserverPort)은 SaveController 로드 경로가 부른다.
+// EN: Handles the scene's TMP_InputFields — chat submit (raw Enter polling + onEndEdit), Tab focus
+//     cycling within password/server groups, Korean/space blocking for password fields, and IME lock.
+//     Entered from scene UnityEvents and GameManager.InputHandler.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections.Generic;
 using UnityEngine;
 using System.Text.RegularExpressions;
@@ -22,8 +32,10 @@ namespace OpenMascotAI.GUI
     {
         #region Inspector Fields (인스펙터 설정)
 
+        /// <summary>InputEnum 인덱스 순서의 입력 필드 배열. 결번 슬롯(8·13)은 null이므로 소비자는 널 가드 필수.</summary>
         [Tooltip("관리할 TMP_InputField 리스트 (UISettingEnums.InputEnum 순서와 일치해야 함)")]
         [SerializeField] private List<TMP_InputField> inputs; 
+        /// <summary>입력 필드 목록(InputEnum 인덱스).</summary>
         public List<TMP_InputField> Inputs => inputs;
 
         #endregion
@@ -47,9 +59,9 @@ namespace OpenMascotAI.GUI
 
         #region Private Fields (비공개 필드)
 
-        private bool _isFocused;
-        private string _currentText = "";
-        private bool _isLockIme;
+        private bool _isFocused;          // 채팅 입력창 포커스 여부(onSelect/onDeselect)
+        private string _currentText = ""; // 채팅 입력창 현재 텍스트(onValueChanged 미러)
+        private bool _isLockIme;          // true면 LateUpdate가 IME를 Off로 강제(비밀번호 입력창)
 
         // 정규식 (한글, 공백)
         private static readonly Regex KoreanRegex = new Regex(@"[가-힣ㄱ-ㅎㅏ-ㅣ]", RegexOptions.Compiled);   // loc-ignore — 한글 입력 감지 정규식
@@ -61,7 +73,7 @@ namespace OpenMascotAI.GUI
         private readonly int _sStart = (int)UISettingEnums.InputEnum.ServerIP;
         private readonly int _sEnd   = (int)UISettingEnums.InputEnum.SqlPort;          
 
-        // 매니저 참조
+        // 매니저 참조 (Awake에서 GameManager.Instance로 취득 — _inputHandler는 씬에 배선된 자기 자신)
         private InputHandler _inputHandler;
         private SettingController _settingController;
         private ServerClient _serverClient;
@@ -76,6 +88,7 @@ namespace OpenMascotAI.GUI
 
         #region Unity Lifecycle (유니티 생명주기)
 
+        /// <summary>GameManager(실행 순서 -1000)의 Awake가 끝난 뒤 매니저 참조를 캐시한다.</summary>
         private void Awake()
         {
             // 매니저 참조 가져오기
@@ -89,6 +102,7 @@ namespace OpenMascotAI.GUI
             // _keywordExtractorOnnx = GameManager.Instance.KeywordExtractorOnnx;
         }
 
+        /// <summary>모든 입력 필드의 onEndEdit에 HandleInput을, 채팅 입력창에는 포커스/텍스트 변경 리스너를 붙인다(자기 리스너만 갈아 끼움).</summary>
         private void Start()
         {
             // 모든 InputField에 엔터키 이벤트 연결
@@ -115,6 +129,10 @@ namespace OpenMascotAI.GUI
             // _settingController.OnClickRAG(false);
         }
 
+        /// <summary>
+        /// 매 프레임 키 폴링(Input System): Tab이면 비밀번호/서버 그룹 안에서 다음 필드로 포커스 이동,
+        /// Enter이면 채팅 입력창이 선택돼 있을 때 원시 경로로 전송한다(IME 조합 중 onEndEdit 누락 보완).
+        /// </summary>
         private void Update()
         {
             // 탭 키를 이용한 InputField 포커스 이동 처리
@@ -161,6 +179,7 @@ namespace OpenMascotAI.GUI
             }
         }
         
+        /// <summary>IME 잠금 상태를 엔진 IME 모드에 강제한다 — TMP가 포커스 전환 때 되돌린 값도 다음 프레임에 다시 잡는다.</summary>
         void LateUpdate()
         {
             // IME 모드 제어 (Legacy Input System 사용)
@@ -172,6 +191,7 @@ namespace OpenMascotAI.GUI
             if (Input.imeCompositionMode != want) Input.imeCompositionMode = want;
         }
 
+        /// <summary>채팅 입력창 리스너를 떼고 IME 모드를 Auto로 되돌린다(씬 전환·종료).</summary>
         private void OnDestroy()
         {
             // 이벤트 리스너 해제 및 리소스 정리
@@ -297,18 +317,21 @@ namespace OpenMascotAI.GUI
 
         #region Focus & Condition Checks (포커스 및 상태 확인)
 
+        /// <summary>채팅 입력창 onSelect — 포커스 표식을 켜고 IsInputText를 다시 판정한다.</summary>
         private void OnFocusIn(string _)
         {
             _isFocused = true;
             CheckConditions();
         }
 
+        /// <summary>채팅 입력창 onDeselect — 포커스 표식을 끄고 IsInputText를 다시 판정한다.</summary>
         private void OnFocusOut(string _)
         {
             _isFocused = false;
             CheckConditions();
         }
 
+        /// <summary>채팅 입력창 onValueChanged — 현재 텍스트를 미러하고 IsInputText를 다시 판정한다.</summary>
         void OnTextChanged(string text)
         {
             _currentText = text;
@@ -343,6 +366,7 @@ namespace OpenMascotAI.GUI
         // 직전에 수행한다 — ServerClient가 Current.server를 읽으므로, 이 승격 없이는
         // '서버 적용' 버튼이 옛 주소로 조용히 재접속하는 결함이 생긴다.
 
+        /// <summary>서버 IP 입력창 표시 갱신(isApply=false일 때 Current → 입력창). 저장 방향은 바인딩이 맡으므로 isApply=true는 no-op.</summary>
         public void SetserverIP(bool isApply)
         {
             if (!isApply)
@@ -354,6 +378,7 @@ namespace OpenMascotAI.GUI
         // MySQL 접속 정보 setter 5종(SetMysqlIP/SetdatabaseName/SetsqlUserName/SetsqlPassword/SetsqlPort)은
         // MySQL 직접 접근 제거(2026-08-07)로 삭제됨 — 설정 화면 UI 오브젝트는 방치, 기능 배선만 소멸
 
+        /// <summary>서버 포트 입력창 표시 갱신(isApply=false일 때 Current → 입력창). isApply=true는 no-op(바인딩이 저장).</summary>
         public void SetserverPort(bool isApply)
         {
             if (!isApply)
@@ -428,8 +453,10 @@ namespace OpenMascotAI.GUI
 
         #region Helper Methods (보조 메서드)
 
+        /// <summary>인덱스가 [start, endExclusive) 안인지 — Tab 이동 그룹 판정용(마지막 필드에서는 다음으로 넘어가지 않는다).</summary>
         private bool InRangeTab(int i, int start, int endExclusive) => i >= start && i < endExclusive;
         
+        /// <summary>인덱스가 enum 범위 [start, endExclusive) 안인지 — 엔터 처리 그룹 판정용.</summary>
         private bool InRangeEnter(int value, UISettingEnums.InputEnum start, UISettingEnums.InputEnum endExclusive)
         {
             return value >= (int)start && value < (int)endExclusive;

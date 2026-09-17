@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/Bootstrap/UiRuntimeBootstrap.cs
+// UI 런타임 부트스트랩의 진입 조각 — GameManager.Start가 부르는 Install(gm)이 partial 조각들의 설치/배선 구간을
+// 정해진 순서로 호출한다(뒤 구간이 앞 구간의 InstallContext 필드를 읽는다). 조각 파일:
+// Core(준비·캐릭터 컨트롤러·클릭스루·드래그/스케일·설정 바인딩·카드) / Windows(창·팝업·그립) / Tabs(NavRail·탭별 위젯) /
+// Tray(트레이·컨텍스트 메뉴) / Jarvis / Voice / Utils(탐색 헬퍼).
+// EN: Entry slice of the runtime UI bootstrap. GameManager.Start calls Install(gm), which runs the partial
+//     install/wiring stages in a fixed order (later stages read InstallContext fields set by earlier ones).
+// ──────────────────────────────────────────────────────────────────────────────
 using UnityEngine;
 using OpenMascotAI.GUI.Widgets;
 using OpenMascotAI.Windows.Process;
@@ -40,6 +49,11 @@ namespace OpenMascotAI.GUI.Bootstrap
         // 2개 기동되는 사고 방지. 새 프로세스 기동 실패 시에만 해제(재시도 허용).
         static bool s_restarting;
 
+        /// <summary>
+        /// 부트스트랩 진입점 — GameManager.Start가 SaveController.LoadSettings 뒤·잠금 판정 전에 1회 부른다(메인스레드).
+        /// PrepareShell이 null(PanelManager/CanvasRect 결손)이면 아무것도 설치하지 않고 끝난다.
+        /// 씬 재로드(ProgramRebooter) 뒤에는 새 GameManager가 다시 부르므로 컴포넌트는 매번 새로 AddComponent 한다.
+        /// </summary>
         // 이 호출 목록의 순서 = InstallContext 필드 대입 순서(뒤 단계가 앞 단계의 ctx 필드를 읽는다). 재배치 금지.
         public static void Install(GameManager gm)
         {

@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/Bootstrap/UiRuntimeBootstrap.Core.cs
+// UiRuntimeBootstrap의 핵심 조립 조각 — InstallContext 정의, PrepareShell(준비), 캐릭터/레이아웃 컨트롤러,
+// 클릭스루, 드래그/스케일(+캐릭터 교체 재바인드), 설정 위젯 바인딩(+자비스/음성/사운드 탭·1회 LoadAll),
+// 캐릭터 카드·감정 이미지 카드·매핑 창, 부팅 로드 실패 알림, 에디터 단축키. 전부 Install()이 순서대로 부른다.
+// EN: Core assembly slice of UiRuntimeBootstrap — defines InstallContext and the stages for character/layout
+//     controllers, click-through, drag/scale, settings bindings (+ one LoadAll), character cards and the
+//     boot-load-failure alert. All entered from Install().
+// ──────────────────────────────────────────────────────────────────────────────
 using OpenMascotAI.Characters;
 using OpenMascotAI.Layout;
 using OpenMascotAI.Live2D;
@@ -33,31 +42,62 @@ namespace OpenMascotAI.GUI.Bootstrap
         /// <summary>Install() 각 구간이 공유하는 생성물 — 구간(부트스트랩 partial 메서드) 간 인자 전달용.</summary>
         sealed class InstallContext
         {
+            // ── PrepareShell이 채움 ──
+            /// <summary>씬 패널 매니저(gm.PanelManager 또는 Find).</summary>
             public PanelManager PanelManager;
+            /// <summary>TotalCanvas — 모든 UI 탐색의 루트.</summary>
             public RectTransform CanvasRect;
+            /// <summary>Camera.main(에디터 결손 시 null — 위성 레이아웃 비활성).</summary>
             public Camera Cam;
+            /// <summary>말풍선(TalkingPanel).</summary>
             public RectTransform Bubble;
+            /// <summary>채팅 입력창(TextInput).</summary>
             public RectTransform Input;
+            /// <summary>감정 카드 루트(ThinkPanel).</summary>
             public RectTransform Emotion;
+            /// <summary>상태등 패널(StatusPanel) — 자식 단위로 도킹/클릭스루 등록.</summary>
             public RectTransform Status;
+            // ── InstallCharacterControllers ──
+            /// <summary>런타임 컨트롤러를 AddComponent 하는 GO(= GameManager GO).</summary>
             public GameObject Host;
+            /// <summary>캐릭터 화면 바운즈 제공자.</summary>
             public CharacterScreenBoundsProvider Bounds;
+            /// <summary>위성 UI(말풍선·입력창·감정 카드) 배치 엔진.</summary>
             public SatelliteLayoutEngine Engine;
+            /// <summary>캐릭터 히트 판정 서비스.</summary>
             public CharacterHitService Hit;
+            // ── InstallClickThrough / InstallDragAndScale ──
+            /// <summary>클릭스루 판정기(gm.ClickThrough에도 대입).</summary>
             public ClickThroughController ClickThrough;
+            /// <summary>잠금 패널 GO — 트레이/메뉴의 unlocked() 가드 기준.</summary>
             public GameObject LockPanelGo;
+            /// <summary>캐릭터 드래그 컨트롤러.</summary>
             public CharacterDragController Drag;
+            /// <summary>캐릭터 스케일 컨트롤러.</summary>
             public CharacterScaleController ScaleCtrl;
+            /// <summary>사이드바(크기 슬라이더 동기화 대상).</summary>
             public SideBarManager SideBar;
+            /// <summary>캐릭터 호스트(gm.CharacterHost).</summary>
             public CharacterHost CharHost;
+            // ── InstallResetPlacementAction / InstallWindowsAndBoundary ──
+            /// <summary>로그창 컨트롤러.</summary>
             public LogController LogCtrl;
+            /// <summary>설정창 컨트롤러.</summary>
             public SettingController SettingCtrl;
+            /// <summary>설정창 패널 rect(AttachWindow 결과, 결손 시 null).</summary>
             public RectTransform SettingRt;
+            /// <summary>로그창 패널 rect.</summary>
             public RectTransform LogRt;
+            /// <summary>캐릭터 매핑 창 패널 rect.</summary>
             public RectTransform MappingRt;
+            /// <summary>팝업 컨테이너(TotalCanvas/Dimmers) — 창 올리기 상한 경계이자 확인 패널 부모.</summary>
             public Transform Dimmers;
+            // ── InstallPopupCloses / InstallTrayIcon ──
+            /// <summary>잠금 컨트롤러.</summary>
             public LockController LockCtrl;
+            /// <summary>투명 창 래퍼(gm.TransparentApp).</summary>
             public TransparentApp App;
+            /// <summary>트레이 메뉴 액션 묶음 — 캐릭터 우클릭 메뉴가 공유.</summary>
             public TrayMenuActions TrayActions;
         }
 
@@ -390,6 +430,7 @@ namespace OpenMascotAI.GUI.Bootstrap
             }
         }
 
+        /// <summary>캐릭터 로드 실패 안내 팝업(CharacterAlert)을 띄운다 — 복구 경로(기본 캐릭터 복원)를 알려 준다.</summary>
         static void ShowBootLoadFailedAlert()
             => CharacterUi.CharacterAlert.Show(OpenMascotAI.Localization.Loc.T("캐릭터"), OpenMascotAI.Localization.Loc.T("캐릭터를 불러오지 못했습니다. 설정 > 캐릭터 탭에서 '기본 캐릭터 복원'을 눌러 주세요."));
 

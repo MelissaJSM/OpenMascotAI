@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/UISettingEnums.cs
+// 씬 위젯 배열(InputHandler.Inputs·DropdownManager.Dropdowns·SideBarManager.Scrollbars·TextManager.Texts·
+// ToggleManager·PanelManager.Panels/Tabs)의 인덱스 계약 enum 모음 + 값 enum 몇 종. 값은 씬 리스트 순번과
+// 결합돼 있어 명시적 숫자를 유지하며, 삭제된 항목은 결번으로 남긴다(뒤 인덱스가 밀리지 않게).
+// EN: Index contracts for the scene-wired widget lists (inputs, dropdowns, scrollbars, texts, toggles,
+//     panels, tabs) plus a few value enums. Numbers are explicit and retired slots stay as gaps
+//     because they map 1:1 onto serialized scene arrays.
+// ──────────────────────────────────────────────────────────────────────────────
 using UnityEngine;
 // ReSharper disable InconsistentNaming
 
@@ -344,11 +353,17 @@ namespace OpenMascotAI.GUI
         /// <summary>
         /// 리얼타임 픽셀 품질 옵션 (해상도 등)
         /// </summary>
+        // 값 = 리얼톡 캡처 축소 이미지의 세로 픽셀. DesktopObserver가 desktop.realTalkPixel 문자열을
+        // Enum.TryParse해 쓰며, 실패 시 High(720)가 기본이다.
         public enum RealtimePixelEnums
         {
+            /// <summary>세로 180px — 판독 불가 수준(호환용).</summary>
             Low = 180,
+            /// <summary>세로 360px.</summary>
             Medium = 360,
+            /// <summary>세로 720px — 기본값.</summary>
             High = 720,
+            /// <summary>세로 1080px.</summary>
             Ultra = 1080,
         }
 
@@ -361,22 +376,32 @@ namespace OpenMascotAI.GUI
         /// </summary>
         public enum DownloadEnums
         {
+            /// <summary>VAD 모델.</summary>
             Vad = 1,
             // 2번은 구 클라 전사 모델 자리 — 서버 ASR 전환으로 결번 (명시적 값이라 인덱스 안 밀림)
+            /// <summary>키워드 모델.</summary>
             Keyword = 3,
+            /// <summary>전부 — SaveController가 다운로드 동의 토글 초기화(IsSetDownloadAgree)에 넘긴다.</summary>
             All = 4,
         }
 
         /// <summary>
         /// 추론 버튼용 버튼 이미지들
         /// </summary>
+        // ToggleManager.thinkTextures 배열의 인덱스 — 생각 모드 off(no_*)/on(yes_*) × 버튼 상태(idle/click/focus).
         public enum ThinkButtonEnums
         {
+            /// <summary>생각 모드 꺼짐 · 기본.</summary>
             no_idle = 0,
+            /// <summary>생각 모드 꺼짐 · 눌림.</summary>
             no_click = 1,
+            /// <summary>생각 모드 꺼짐 · 호버/선택.</summary>
             no_focus = 2,
+            /// <summary>생각 모드 켜짐 · 기본.</summary>
             yes_idle = 3,
+            /// <summary>생각 모드 켜짐 · 눌림.</summary>
             yes_click = 4,
+            /// <summary>생각 모드 켜짐 · 호버/선택.</summary>
             yes_focus = 5,
         }
 
