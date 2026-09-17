@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Jarvis/Tools/BrowserTools.cs
+// 자비스 브라우저 도구 — get_browser_url(web 카테고리)·close_browser_tab(window 카테고리). JarvisToolSet.CreateAll이 등록.
+// 확인창 없음·스레드풀 실행. 주소·탭은 UI Automation을 PowerShell(PsRunner) 경유로 읽는다 — 클라에 UIA COM vtable을
+// 선언하지 않기 위한 우회. 브라우저 프로세스 판정(IsBrowserProcess·NamesBrowser)은 AppTools의 탭 가드도 함께 쓴다.
+// EN: Browser tools: read the active browser's URL and list/close a single tab. Both drive UI Automation through a
+//     PowerShell child process (PsRunner) rather than in-process COM. Also hosts the browser-process predicates that
+//     close_app's tab guard relies on. Pure script builders and parsers are unit-tested.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -14,6 +23,7 @@ namespace OpenMascotAI.Jarvis.Tools
     /// </summary>
     public static class BrowserTools
     {
+        /// <summary>브라우저로 취급하는 프로세스 이름(확장자 없음, 대소문자 무시).</summary>
         static readonly HashSet<string> Browsers = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             { "chrome", "msedge", "firefox", "brave", "whale", "opera", "vivaldi", "chromium" };
 
@@ -30,8 +40,10 @@ namespace OpenMascotAI.Jarvis.Tools
             return AppNameMatch.IsAutoPick(AppNameMatch.Score(q, browserProcess));
         }
 
+        /// <summary>브라우저 내부 페이지 스킴 — NormalizeUrl이 https://를 덧붙이지 않고 그대로 두는 접두어.</summary>
         static readonly string[] InternalSchemes = { "about:", "chrome://", "edge://", "brave://", "vivaldi://", "opera://", "whale://", "file://", "view-source:" };
 
+        /// <summary>프로세스 이름(".exe" 있어도 됨)이 알려진 브라우저인가.</summary>
         public static bool IsBrowserProcess(string processName)
         {
             if (string.IsNullOrWhiteSpace(processName)) return false;
@@ -128,6 +140,7 @@ namespace OpenMascotAI.Jarvis.Tools
             return live.Find(w => IsBrowserProcess(w.Process) && !w.Minimized) ?? live.Find(w => IsBrowserProcess(w.Process));
         }
 
+        /// <summary>get_browser_url·close_browser_tab을 만든다. 둘 다 PowerShell 자식 프로세스를 기다리므로 Task.Run으로 감싼다(취소 토큰은 PsRunner까지 전달).</summary>
         public static IEnumerable<IJarvisTool> Create()
         {
             yield return new LambdaTool("get_browser_url", JarvisCategories.Web, (a, h, ct) => Task.Run(() =>
@@ -150,6 +163,7 @@ namespace OpenMascotAI.Jarvis.Tools
                 (a, h, ct) => Task.Run(() => CloseTab(a.GetString("title"), ct), ct));
         }
 
+        /// <summary>close_browser_tab 본체 — title이 비면 탭 목록만, 있으면 제목에 title이 든 첫 탭을 닫는다. TabScript의 종료 코드를 오류 코드로 바꾼다.</summary>
         static ToolOutcome CloseTab(string title, System.Threading.CancellationToken ct)
         {
             Win32.WindowInfo win;
@@ -173,6 +187,7 @@ namespace OpenMascotAI.Jarvis.Tools
             }
         }
 
+        /// <summary>stderr를 결과 문구에 붙일 때 n자로 자른다(PowerShell 스택 덤프가 응답을 삼키지 않게).</summary>
         static string Trim(string s, int n) => string.IsNullOrEmpty(s) ? "" : (s.Length <= n ? s : s.Substring(0, n) + "…");
     }
 }

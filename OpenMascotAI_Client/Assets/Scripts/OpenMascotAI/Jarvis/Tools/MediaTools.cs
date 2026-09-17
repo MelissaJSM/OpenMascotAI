@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Jarvis/Tools/MediaTools.cs
+// 자비스 media 카테고리 도구(media_control·get_now_playing·play_file·open_camera·open_sound_mixer). JarvisToolSet.CreateAll이 등록.
+// 확인창: play_file이 실행 파일이면 powershell 그룹, 나머지는 없음. 스레드풀 실행.
+// 미디어 키는 Native.Win32.Tap(keybd_event), 재생 정보는 WinRT SMTC를 PowerShell(PsRunner) 경유로 읽는다(클라에 WinRT 프로젝션 없음). 열기는 ShellLaunch.
+// EN: Media tools. media_control taps VK_MEDIA_* keys; get_now_playing queries the WinRT media session manager
+//     through a PowerShell script because the IL2CPP client has no WinRT projection; play_file/camera/mixer open via ShellLaunch.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -15,6 +23,7 @@ namespace OpenMascotAI.Jarvis.Tools
     /// </summary>
     public static class MediaTools
     {
+        /// <summary>미디어 도구 5종을 만든다. paths는 play_file의 경로 정규화용.</summary>
         public static IEnumerable<IJarvisTool> Create(JarvisPaths paths)
         {
             yield return new LambdaTool("media_control", JarvisCategories.Media, (a, h, ct) =>
@@ -95,12 +104,18 @@ namespace OpenMascotAI.Jarvis.Tools
                  + " | 앱: " + Field(parts[2]) + " | 상태: " + Field(parts[3]);
         }
 
+        /// <summary>빈 칸을 "(없음)"으로 — 모델이 빈자리를 지어내지 않게.</summary>
         static string Field(string v)
         {
             var t = (v ?? "").Trim();
             return t.Length == 0 ? "(없음)" : t;
         }
 
+        /// <summary>
+        /// get_now_playing이 PsRunner로 돌리는 PowerShell — GlobalSystemMediaTransportControlsSessionManager(WinRT)의 현재 세션에서
+        /// "제목|아티스트|앱|상태" 한 줄을 찍는다. WinRT IAsyncOperation은 AsTask 리플렉션 헬퍼로 동기 대기하고, 세션·속성이 없거나
+        /// 예외면 'NONE'. 값 안의 '|'는 '/'로 바꿔 구분자와 충돌하지 않게 한다.
+        /// </summary>
         const string NowPlayingScript = @"
 try {
     Add-Type -AssemblyName System.Runtime.WindowsRuntime

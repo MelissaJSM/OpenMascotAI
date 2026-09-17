@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Jarvis/Tools/FileGrep.cs
+// search_in_files 도구의 본체(내용 grep) — FileTools.Create가 등록하고 스레드풀에서 부른다. 확인창 없음(읽기 전용).
+// FileIndex가 준비돼 있으면 색인 후보만 열고, 아니면 바탕화면·문서·다운로드를 직접 걷는다. 시간·개수 상한은 결과 마지막 줄에 알린다.
+// EN: Content grep behind search_in_files: streams files line by line, prefers FileIndex candidates over a
+//     directory walk, and reports time/count limits explicitly instead of truncating silently.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -17,12 +24,18 @@ namespace OpenMascotAI.Jarvis.Tools
         /// <summary>pattern을 안 주면 훑을 확장자 — 바이너리를 열어보느라 시간을 버리지 않도록 텍스트 계열만.</summary>
         public const string DefaultPattern = "*.txt;*.md;*.log;*.csv;*.json;*.xml;*.ini;*.yml;*.yaml;*.cs;*.py;*.js;*.ts;*.html;*.css;*.bat;*.ps1";
         public const long MaxFileBytes = 5L * 1024 * 1024;   // 이보다 큰 파일은 건너뛴다(로그 한 개에 예산을 다 쓰지 않도록)
+        /// <summary>한 번의 검색에서 실제로 여는 파일 수 상한(이름 필터 탈락은 세지 않는다).</summary>
         public const int MaxFilesScanned = 20000;
+        /// <summary>검색 시간 예산(ms) — 도구 타임아웃(기본 30s)보다 넉넉히 짧게 잡아 결과를 돌려줄 여유를 남긴다.</summary>
         public const int TimeBudgetMs = 8000;
+        /// <summary>결과 한 줄에 적는 본문 길이 상한 — 긴 로그 줄이 응답을 삼키지 않게.</summary>
         public const int MaxLineChars = 120;
+        /// <summary>일치 없음 안내(테스트가 문구를 대조한다).</summary>
         public const string NoMatchMessage = "(내용이 일치하는 파일이 없어요)";
+        /// <summary>시간·개수 상한에 걸려 중단했을 때 결과 끝에 붙이는 안내.</summary>
         public const string LimitMessage = "(시간/개수 제한으로 여기까지만 훑었어요 — 폴더를 좁혀서 다시 시도해 보세요)";
 
+        /// <summary>기본 상한(TimeBudgetMs·MaxFilesScanned)으로 검색 — search_in_files 도구가 부르는 진입점.</summary>
         public static ToolOutcome Search(JarvisPaths P, ToolArgs a, CancellationToken ct)
             => Search(P, a, ct, TimeBudgetMs, MaxFilesScanned);
 
@@ -113,6 +126,7 @@ namespace OpenMascotAI.Jarvis.Tools
             return added;
         }
 
+        /// <summary>앞 4KB에 NUL 바이트가 있으면 바이너리로 본다. 스트림 위치를 옮기므로 호출자가 되돌린다.</summary>
         static bool LooksBinary(Stream fs)
         {
             var buf = new byte[4096];
@@ -121,6 +135,7 @@ namespace OpenMascotAI.Jarvis.Tools
             return false;
         }
 
+        /// <summary>결과 줄을 MaxLineChars로 자르고 말줄임표를 붙인다.</summary>
         static string Shorten(string line)
         {
             var t = (line ?? "").Trim();
@@ -149,6 +164,7 @@ namespace OpenMascotAI.Jarvis.Tools
             return list;
         }
 
+        /// <summary>파일 이름이 글롭 중 하나라도 맞는가.</summary>
         static bool MatchesAny(string name, List<Regex> globs)
         {
             foreach (var g in globs) if (g.IsMatch(name ?? "")) return true;

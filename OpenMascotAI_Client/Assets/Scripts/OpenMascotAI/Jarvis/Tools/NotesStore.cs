@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Jarvis/Tools/NotesStore.cs
+// 메모·할 일 영속 저장소(notes.json·todos.json·notes_trash.json, JarvisJson 직렬화). JarvisHost가 데이터 폴더로 하나 만들어
+// NotesTools에 게터로 넘긴다. 도구가 스레드풀에서 부르므로 목록 접근은 전부 _gate 락 안. 삭제는 휴지통 파일로 옮긴다.
+// EN: Persistent note/todo store used by NotesTools. All list access is lock-protected (tools run on worker
+//     threads); deletes append to a trash file instead of discarding. Disk failures keep the in-memory state.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -34,6 +41,7 @@ namespace OpenMascotAI.Jarvis.Tools
         readonly List<Todo> _todos = new List<Todo>();
         int _nextNote = 1, _nextTodo = 1;
 
+        /// <summary>dir의 json 파일을 읽어 메모·할 일을 메모리에 올린다. dir이 null이면 저장은 조용히 실패하고 메모리에서만 동작한다.</summary>
         public NotesStore(string dir)
         {
             _dir = dir;
@@ -43,13 +51,18 @@ namespace OpenMascotAI.Jarvis.Tools
 
         /// <summary>최근 것이 앞. 내부 목록이 아니라 복사본을 돌려준다 — 밖에서 도는 동안 다른 스레드가 고쳐도 안전하게.</summary>
         public IReadOnlyList<Note> Notes { get { lock (_gate) return new List<Note>(_notes); } }
+        /// <summary>할 일 목록 복사본(최근 것이 앞). Notes와 같은 규칙.</summary>
         public IReadOnlyList<Todo> Todos { get { lock (_gate) return new List<Todo>(_todos); } }
 
+        /// <summary>메모 파일 경로.</summary>
         string NotesFile => Path.Combine(_dir ?? "", "notes.json");
+        /// <summary>할 일 파일 경로.</summary>
         string TodosFile => Path.Combine(_dir ?? "", "todos.json");
+        /// <summary>지운 메모가 쌓이는 휴지통 파일 경로(도구로는 되살리지 않는다 — 사용자가 직접 열어 본다).</summary>
         string TrashFile => Path.Combine(_dir ?? "", "notes_trash.json");
 
         // ── 메모 ────────────────────────────────────────────────────────────
+        /// <summary>메모 추가(맨 앞) 후 저장. title이 비면 본문 첫 줄을 제목으로.</summary>
         public Note AddNote(string text, string title)
         {
             var body = (text ?? "").Trim();
@@ -68,6 +81,7 @@ namespace OpenMascotAI.Jarvis.Tools
             }
         }
 
+        /// <summary>본문 첫 줄을 TitleMax자까지 잘라 제목으로. 비면 "메모".</summary>
         static string FirstLineTitle(string body)
         {
             if (string.IsNullOrWhiteSpace(body)) return "메모";
@@ -94,6 +108,7 @@ namespace OpenMascotAI.Jarvis.Tools
             return hits;
         }
 
+        /// <summary>대소문자 무시 부분 일치(null 안전).</summary>
         static bool Contains(string haystack, string needle)
             => (haystack ?? "").IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0;
 
@@ -115,6 +130,7 @@ namespace OpenMascotAI.Jarvis.Tools
             }
         }
 
+        /// <summary>지운 메모를 휴지통 파일 끝에 붙인다. _gate 안에서 부른다(DeleteNote).</summary>
         void AppendTrash(Note n)
         {
             try
@@ -128,6 +144,7 @@ namespace OpenMascotAI.Jarvis.Tools
         }
 
         // ── 할 일 ───────────────────────────────────────────────────────────
+        /// <summary>할 일 추가(맨 앞, 미완료) 후 저장.</summary>
         public Todo AddTodo(string text)
         {
             lock (_gate)
@@ -145,6 +162,7 @@ namespace OpenMascotAI.Jarvis.Tools
             }
         }
 
+        /// <summary>id(없으면 본문 부분 일치)로 찾은 할 일을 완료 표시. 못 찾으면 false.</summary>
         public bool CompleteTodo(string id)
         {
             var key = (id ?? "").Trim();
@@ -193,6 +211,7 @@ namespace OpenMascotAI.Jarvis.Tools
             return sb.ToString();
         }
 
+        /// <summary>할 일 목록 — "[id] [x]/[ ] 내용" 한 줄씩.</summary>
         public string FormatTodos()
         {
             var todos = Todos;
@@ -208,25 +227,30 @@ namespace OpenMascotAI.Jarvis.Tools
         }
 
         // ── 영속 ────────────────────────────────────────────────────────────
+        /// <summary>저장 폴더가 없으면 만든다(첫 저장 시).</summary>
         void EnsureDir()
         {
             if (!string.IsNullOrEmpty(_dir)) Directory.CreateDirectory(_dir);
         }
 
+        /// <summary>json 파일을 최상위 배열로 읽는다. 없거나 배열이 아니면 null.</summary>
         static List<object> ReadList(string file)
         {
             if (string.IsNullOrEmpty(file) || !File.Exists(file)) return null;
             return JarvisJson.Parse(File.ReadAllText(file, Encoding.UTF8)) as List<object>;
         }
 
+        /// <summary>메모 → json 맵(created는 ISO 8601 "o" 형식).</summary>
         static Dictionary<string, object> NoteToMap(Note n) => new Dictionary<string, object>
         {
             ["id"] = n.Id, ["title"] = n.Title, ["text"] = n.Text,
             ["created"] = n.Created.ToString("o", CultureInfo.InvariantCulture),
         };
 
+        /// <summary>json 맵의 문자열 필드(없거나 문자열이 아니면 null).</summary>
         static string Str(Dictionary<string, object> o, string key) => o.TryGetValue(key, out var v) ? v as string : null;
 
+        /// <summary>json 맵의 시각 필드 — 못 읽으면 지금 시각(항목을 버리는 것보다 낫다).</summary>
         static DateTime Time(Dictionary<string, object> o, string key)
             => DateTime.TryParse(Str(o, key) ?? "", CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var d) ? d : DateTime.Now;
 
@@ -252,6 +276,7 @@ namespace OpenMascotAI.Jarvis.Tools
             catch (Exception) { _notes.Clear(); _nextNote = 1; }
         }
 
+        /// <summary>LoadNotes와 같은 규칙으로 할 일을 읽는다(생성자 전용). 다음 id는 읽은 최대 id + 1.</summary>
         void LoadTodos()
         {
             _todos.Clear(); _nextTodo = 1;
@@ -278,6 +303,7 @@ namespace OpenMascotAI.Jarvis.Tools
             catch (Exception) { _todos.Clear(); _nextTodo = 1; }
         }
 
+        /// <summary>메모 전체를 notes.json에 쓴다. _gate 안에서 부른다.</summary>
         void SaveNotes()
         {
             try
@@ -290,6 +316,7 @@ namespace OpenMascotAI.Jarvis.Tools
             catch (Exception) { /* 디스크가 막혀도 메모리 상태는 살려둔다 */ }
         }
 
+        /// <summary>할 일 전체를 todos.json에 쓴다. _gate 안에서 부른다.</summary>
         void SaveTodos()
         {
             try

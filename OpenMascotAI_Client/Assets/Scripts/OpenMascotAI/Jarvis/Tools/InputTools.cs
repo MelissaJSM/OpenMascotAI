@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Jarvis/Tools/InputTools.cs
+// 자비스 input 카테고리 도구(type_text·send_hotkey·press_key). JarvisToolSet.CreateAll이 등록.
+// 셋 다 위험 그룹 input이라 항상 확인창을 거친다. 스레드풀에서 돌며 키 입력은 Win32 keybd_event/SendInput(Native.Win32)로 보낸다.
+// EN: Keyboard-injection tools (type text, hotkey chord, single key). All three are in the "input" risk group
+//     (always confirmed); dangerous chords (Alt+F4, Win+L …) are refused outright via HotkeyParser.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -14,6 +21,7 @@ namespace OpenMascotAI.Jarvis.Tools
     /// </summary>
     public static class InputTools
     {
+        /// <summary>입력 도구 3종을 만든다. window 인자가 있으면 먼저 그 창을 포커스한 뒤 입력한다(FocusIfNamed).</summary>
         public static IEnumerable<IJarvisTool> Create()
         {
             yield return new LambdaTool("type_text", JarvisCategories.Input, (a, h, ct) => Task.Run(() =>
@@ -33,6 +41,7 @@ namespace OpenMascotAI.Jarvis.Tools
                 var vks = HotkeyParser.Parse(keys);
                 if (vks == null) return ToolOutcome.Failure("unknown_hotkey", keys);
                 FocusIfNamed(a.GetString("window"));
+                // 조합키는 적힌 순서대로 누르고(ctrl → shift → s) 역순으로 뗀다 — 수식키를 먼저 떼면 앱이 조합으로 안 본다.
                 foreach (var vk in vks) Win32.keybd_event(vk, 0, 0, IntPtr.Zero);
                 for (int i = vks.Length - 1; i >= 0; i--) Win32.keybd_event(vks[i], 0, Win32.KEYEVENTF_KEYUP, IntPtr.Zero);
                 return ToolOutcome.Success("sent " + keys);

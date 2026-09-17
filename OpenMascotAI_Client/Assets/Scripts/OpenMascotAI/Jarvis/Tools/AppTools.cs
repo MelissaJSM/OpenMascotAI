@@ -1,3 +1,14 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Jarvis/Tools/AppTools.cs
+// 자비스 app 카테고리 도구(launch_app·close_app·restart_app·list_processes·kill_process·is_running). JarvisToolSet.CreateAll이 등록.
+// 확인창: launch_app은 셸 호스트+인자·스크립트·바로가기면 powershell 그룹, close_app(force)·kill_process는 force_kill 그룹. 전부 스레드풀 실행.
+// IL2CPP 우회: 프로세스 찾기·종료는 BCL Process 대신 Win32 스냅샷(Native.Win32Process — 32비트 앱 누락·pid 재사용 문제 회피),
+// 실행은 ShellLaunch(ShellExecuteW). BCL Process는 list_processes의 CPU·메모리 표본에만 남아 있다.
+// 시작 메뉴 바로가기 색인은 위험 판정(메인스레드 동기)에서 절대 새로 훑지 않는다.
+// EN: App/process tools. Finding and killing processes use a Win32 snapshot (Win32Process) instead of BCL
+//     Process because of IL2CPP gaps; launching goes through ShellLaunch. launch_app's RiskGroup reuses
+//     AppAliases.ResolveTarget(scanStartMenu:false) so risk and execution reach the same verdict.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -14,6 +25,7 @@ namespace OpenMascotAI.Jarvis.Tools
     /// <summary>앱·프로세스 도구(launch_app·close_app·restart_app·list_processes·kill_process·is_running).</summary>
     public static class AppTools
     {
+        /// <summary>앱·프로세스 도구 6종을 만든다. paths는 launch_app이 경로 인자를 정규화하는 데 쓴다.</summary>
         public static IEnumerable<IJarvisTool> Create(JarvisPaths paths)
         {
             yield return new LambdaTool("launch_app", JarvisCategories.App,
@@ -56,6 +68,10 @@ namespace OpenMascotAI.Jarvis.Tools
             });
         }
 
+        /// <summary>
+        /// launch_app 본체 — 이름을 ResolveTargetEx로 확정하고 ShellLaunch.OpenResolved로 실행한다.
+        /// 유사 매칭이 여럿이거나 약하면 ambiguous_app으로 되묻고, 자동 채택했으면 결과 문구에 그 이름을 적는다.
+        /// </summary>
         public static ToolOutcome Launch(string nameOrPath, string args, JarvisPaths paths, JarvisSettings settings = null)
         {
             if (string.IsNullOrWhiteSpace(nameOrPath)) return ToolOutcome.Failure("missing name_or_path");
@@ -70,6 +86,7 @@ namespace OpenMascotAI.Jarvis.Tools
             return ShellLaunch.OpenResolved(target, nameOrPath, args, settings, ok);   // 게이트는 원문 이름을 본다(raw·resolved 둘 다)
         }
 
+        /// <summary>바로가기를 찾을 시작 메뉴 루트 — 공용(모든 사용자) 먼저, 그다음 현재 사용자.</summary>
         static readonly string[] StartMenuRoots =
         {
             Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms),
@@ -79,11 +96,15 @@ namespace OpenMascotAI.Jarvis.Tools
         // ── 시작 메뉴 바로가기 색인(캐시) ──────────────────────────────────
         // 시작 메뉴 전체를 훑는 건 수천 개 파일 열거라 수백 ms가 걸린다. 위험 판정(RiskGroup)은
         // 디스패처가 메인스레드에서 동기로 부르므로 절대 훑으면 안 된다 — 색인이 준비돼 있을 때만 쓴다.
+        /// <summary>색인 유효 시간 — 지나면 실행 경로에서는 다시 훑고, 위험 판정 경로에서는 옛 색인을 쓰며 백그라운드 갱신.</summary>
         const int CacheMinutes = 5;
+        /// <summary>_index·_indexBuilt·_indexBuilding 보호. Rebuild의 파일 열거는 락 밖에서 한다.</summary>
         static readonly object CacheLock = new object();
         /// <summary>루트별 (소문자 파일이름, 전체 경로) 목록 — 루트 순서(공용 → 사용자)가 우선순위다.</summary>
         static List<KeyValuePair<string, string>>[] _index;
+        /// <summary>_index를 마지막으로 만든 시각(UTC).</summary>
         static DateTime _indexBuilt;
+        /// <summary>백그라운드 갱신이 진행 중인가 — 위험 판정이 연달아 와도 Rebuild를 겹쳐 띄우지 않는다.</summary>
         static bool _indexBuilding;
 
         /// <summary>시작 메뉴에서 바로가기 찾기 — 색인이 없으면 여기서 만든다(느릴 수 있으니 실행 경로에서만).</summary>
@@ -110,6 +131,10 @@ namespace OpenMascotAI.Jarvis.Tools
         public static string FindStartMenuShortcutCached(string name)
             => Lookup(name, EnsureIndex(false));
 
+        /// <summary>
+        /// 색인을 돌려준다. 신선하면 그대로. build=true(실행 경로)면 이 스레드에서 동기 재구축,
+        /// build=false(위험 판정 경로)면 오래된 색인이라도 즉시 돌려주고(없으면 null) 갱신은 백그라운드 Task에 맡긴다.
+        /// </summary>
         static List<KeyValuePair<string, string>>[] EnsureIndex(bool build)
         {
             lock (CacheLock)
@@ -131,6 +156,7 @@ namespace OpenMascotAI.Jarvis.Tools
             lock (CacheLock) return _index;
         }
 
+        /// <summary>시작 메뉴 두 루트의 *.lnk를 전부 열거해 새 색인으로 교체한다(수백 ms). 루트 하나가 막혀도 나머지는 만든다.</summary>
         static void Rebuild()
         {
             var built = new List<KeyValuePair<string, string>>[StartMenuRoots.Length];
@@ -178,6 +204,7 @@ namespace OpenMascotAI.Jarvis.Tools
         /// <summary>close_app·kill_process가 마스코트 자신을 끄지 못하도록 자기 프로세스는 결과에서 제외한다.</summary>
         public static List<ProcHit> FindProcs(string name) => FindProcs(name, out _, out _);
 
+        /// <summary>실환경 버전 — Win32 프로세스 스냅샷과 지연 창 목록(WindowQuery.Live)을 SelectProcs에 넣는다. byTitle·picked 뜻은 SelectProcs 참조.</summary>
         public static List<ProcHit> FindProcs(string name, out bool byTitle, out string picked)
             => SelectProcs(name, Win32Process.ListProcesses(), WindowQuery.Live, SelfPid, out byTitle, out picked);
 
@@ -244,6 +271,7 @@ namespace OpenMascotAI.Jarvis.Tools
             return $"'{name}'은(는) 브라우저 탭이에요 — 탭만 닫으려면 close_browser_tab('{name}'), 브라우저 전체를 닫으려면 close_app('{browser}')";
         }
 
+        /// <summary>restart_app용 — 실행 중 프로세스의 실제 exe 경로(첫 번째로 읽히는 것). 못 읽으면 null이라 이름으로 다시 켠다.</summary>
         static string FindProcessPath(string name)
         {
             foreach (var p in FindProcs(name))
@@ -257,6 +285,7 @@ namespace OpenMascotAI.Jarvis.Tools
         /// <summary>닫기 뒤 실제로 사라졌는지 기다리는 상한·주기 — "잘 껐다"는 확인된 뒤에만 말한다.</summary>
         const int CloseWaitMs = 3000, CloseWaitStepMs = 250;
 
+        /// <summary>close_app 본체 — 이름으로 pid를 모으고(FindProcs), 브라우저 탭 가드를 거친 뒤 ClosePids에 넘긴다.</summary>
         public static ToolOutcome Close(string name, bool force, CancellationToken ct = default)
         {
             var procs = FindProcs(name, out bool byTitle, out string picked);
@@ -332,6 +361,7 @@ namespace OpenMascotAI.Jarvis.Tools
             }
         }
 
+        /// <summary>kill_process 본체 — 숫자면 pid로 직접 종료(자기 자신은 거부), 아니면 이름으로 Close(force:true).</summary>
         public static ToolOutcome Kill(string nameOrPid, CancellationToken ct = default)
         {
             try
@@ -349,6 +379,7 @@ namespace OpenMascotAI.Jarvis.Tools
             catch (Exception e) { return ToolOutcome.Failure("kill_failed", e.Message); }
         }
 
+        /// <summary>list_processes 본체 — 500ms 간격 두 번의 CPU 시간 차로 사용률을 내고 cpu 또는 memory 순으로 top개(최대 50).</summary>
         static async Task<ToolOutcome> ListProcesses(string sort, int top, CancellationToken ct)
         {
             top = Math.Max(1, Math.Min(50, top));

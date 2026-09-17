@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Jarvis/Tools/HotkeyParser.cs
+// 단축키 문자열("ctrl+shift+s") → Win32 VK 코드 배열 파서 + 위험 조합(alt+f4·win+l …) 판정. 순수 로직(EditMode 테스트 대상).
+// InputTools의 send_hotkey·press_key가 부른다.
+// EN: Pure parser from hotkey strings to Win32 virtual-key codes, plus the "dangerous chord" check that
+//     send_hotkey uses to refuse close/lock/run shortcuts. Comparison is by sorted VK set so aliases collapse.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -7,6 +14,7 @@ namespace OpenMascotAI.Jarvis.Tools
     /// <summary>단축키 문자열("ctrl+shift+s") → VK 코드 배열 파싱 + 위험 조합 판정. InputTools.send_hotkey/press_key가 사용.</summary>
     public static class HotkeyParser
     {
+        /// <summary>이름 붙은 키 → VK 코드(소문자 키). 문자·숫자·F1~F24는 표가 아니라 Parse가 규칙으로 만든다.</summary>
         static readonly Dictionary<string, byte> Named = new Dictionary<string, byte>
         {
             ["ctrl"] = 0x11, ["control"] = 0x11,
@@ -49,6 +57,7 @@ namespace OpenMascotAI.Jarvis.Tools
         /// </summary>
         static readonly HashSet<string> Dangerous = BuildDangerous();
 
+        /// <summary>DangerousCombos를 Canonical 키 집합으로 — 정적 초기화 시 한 번.</summary>
         static HashSet<string> BuildDangerous()
         {
             var set = new HashSet<string>();
@@ -96,6 +105,7 @@ namespace OpenMascotAI.Jarvis.Tools
             return string.Join(",", sorted.Select(b => b.ToString("X2")));
         }
 
+        /// <summary>마스코트가 보내면 안 되는 조합인가(별칭·순서 무관). 파싱이 안 되는 문자열은 위험하지 않다고 본다(호출자가 unknown_hotkey로 따로 거른다).</summary>
         public static bool IsDangerous(string combo)
         {
             var key = Canonical(combo);

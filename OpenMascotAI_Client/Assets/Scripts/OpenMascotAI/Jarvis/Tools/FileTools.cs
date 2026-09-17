@@ -1,3 +1,13 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Jarvis/Tools/FileTools.cs
+// 자비스 file 카테고리 도구(open_path·open_with·list_dir·find_files·search_in_files·get_file_info·read_text_file·write_text_file·
+// create_folder·rename·copy·move·move_to_recycle_bin·zip·unzip·recent_files). JarvisToolSet.CreateAll이 등록, 스레드풀 실행.
+// 확인창: 덮어쓰기(write/copy/move/zip/unzip)는 file_overwrite, 휴지통은 recycle, 실행 파일 열기·셸 호스트로 open_with는 powershell 그룹.
+// 쓰기 계열은 되돌리기(WithUndo)를 달고, 되돌리기가 지우는 건 언제나 휴지통(Win32.MoveToRecycleBin)으로 보낸다. 실행은 ShellLaunch 경유.
+// EN: File-system tools. Every path goes through JarvisPaths.Normalize; system folders are refused by Guard.
+//     Write-type tools register undo closures that verify the file is unchanged before reverting; anything undo
+//     deletes goes to the Recycle Bin. Launching/opening is delegated to ShellLaunch (ShellExecuteW, IL2CPP-safe).
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -16,8 +26,10 @@ namespace OpenMascotAI.Jarvis.Tools
     /// </summary>
     public static class FileTools
     {
+        /// <summary>read_text_file이 열어 주는 확장자 — 바이너리를 텍스트로 읽어 깨진 글자를 돌려주지 않게 화이트리스트.</summary>
         static readonly string[] TextExt = { ".txt", ".md", ".json", ".csv", ".log", ".xml", ".yaml", ".yml", ".ini", ".cfg", ".py", ".cs", ".js", ".ts", ".html", ".css", ".bat", ".ps1", ".sql" };
 
+        /// <summary>파일 도구 16종을 만든다. P는 경로 정규화·보호 폴더 판정(JarvisPaths)에 쓴다.</summary>
         public static IEnumerable<IJarvisTool> Create(JarvisPaths P)
         {
             yield return new LambdaTool("open_path", JarvisCategories.File, (a, h, ct) => Do(() =>
@@ -207,14 +219,18 @@ namespace OpenMascotAI.Jarvis.Tools
             }));
         }
 
+        /// <summary>도구 본문 실행 — IO·인자 예외(Need의 ArgumentException 포함)를 io_error 실패로 바꾼다.</summary>
         static ToolOutcome Outcome(Func<ToolOutcome> f) { try { return f(); } catch (Exception e) { return ToolOutcome.Failure("io_error", e.Message); } }
+        /// <summary>Outcome을 Task로 감싼 것 — 파일 IO는 동기지만 도구는 스레드풀에서 돌므로 완료된 Task로 돌려준다.</summary>
         static Task<ToolOutcome> Do(Func<ToolOutcome> f) => Task.FromResult(Outcome(f));
 
         // ── 되돌리기 헬퍼(스펙 2026-09-11 §3.3) ─────────────────────────────
+        /// <summary>되돌리기 전제(파일이 자비스가 남긴 그대로)가 깨졌을 때의 실패 — undo_stale 코드.</summary>
         static ToolOutcome Stale(string why) => ToolOutcome.Failure("undo_stale", "그 뒤에 바뀌어서 되돌릴 수 없어요: " + why);
         /// <summary>Do와 같다 — 역연산 람다임을 읽는 자리에서 드러내려는 이름일 뿐이다.</summary>
         static Task<ToolOutcome> UndoDo(Func<ToolOutcome> f) => Task.FromResult(Outcome(f));
 
+        /// <summary>바이트 배열 완전 일치(덮어쓰기 되돌리기 전제 검사).</summary>
         static bool BytesEqual(byte[] a, byte[] b)
         {
             if (a == null || b == null || a.Length != b.Length) return false;
@@ -252,6 +268,7 @@ namespace OpenMascotAI.Jarvis.Tools
             if (File.Exists(from)) File.Move(from, to); else Directory.Move(from, to);
             return ToolOutcome.Success($"되돌렸어요: {to}");
         }
+        /// <summary>필수 경로 인자를 정규화해 돌려준다. 없으면 ArgumentException — Outcome이 io_error로 바꾼다.</summary>
         static string Need(JarvisPaths P, ToolArgs a, string key) => P.Normalize(a.GetString(key)) ?? throw new ArgumentException("missing " + key);
 
         /// <summary>대상 존재 여부(위험 판정용). 정규화·조회 실패는 true로 — 확인을 건너뛰는 것보다 한 번 더 묻는 편이 낫다.</summary>
@@ -302,6 +319,7 @@ namespace OpenMascotAI.Jarvis.Tools
             return dst.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ? dst : dst + ".zip";
         }
 
+        /// <summary>zip의 위험 판정 — 만들 파일이 이미 있으면 덮어쓰기 확인. 판정 실패는 true(한 번 더 묻는 쪽).</summary>
         static bool ZipTargetExists(JarvisPaths P, ToolArgs a)
         {
             try { return File.Exists(ZipTarget(P, a)); } catch (Exception) { return true; }
@@ -326,6 +344,7 @@ namespace OpenMascotAI.Jarvis.Tools
             catch (Exception) { return true; }
         }
 
+        /// <summary>바이트 수를 B/KB/MB/GB 문자열로(목록·정보 표시용).</summary>
         public static string Size(long b) => b < 1024 ? b + " B" : b < 1048576 ? (b / 1024.0).ToString("0.#") + " KB" : b < 1073741824 ? (b / 1048576.0).ToString("0.#") + " MB" : (b / 1073741824.0).ToString("0.##") + " GB";
 
         /// <summary>하위 폴더 접근 거부 등으로 열거 중 예외가 나도 멈추지 않도록 한 폴더씩 목록을 미리 뽑아 순회한다.</summary>
@@ -342,6 +361,7 @@ namespace OpenMascotAI.Jarvis.Tools
             }
         }
 
+        /// <summary>폴더 재귀 복사(같은 이름 파일은 덮어쓴다) — copy 도구의 폴더 분기.</summary>
         static void CopyDir(string s, string d)
         {
             Directory.CreateDirectory(d);

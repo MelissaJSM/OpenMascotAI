@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Jarvis/Tools/ClipboardTools.cs
+// 자비스 clipboard 카테고리 도구(get_clipboard_text·set_clipboard_text·clipboard_history). JarvisToolSet.CreateAll이 등록.
+// 확인창 없음. 클립보드는 Unity GUIUtility.systemCopyBuffer(IJarvisHost 경유)라 mainThread:true로 선언한다.
+// EN: Clipboard tools for Jarvis mode. Read/write go through IJarvisHost (Unity's systemCopyBuffer), so both
+//     run on the main thread; Win+V history is unsupported for unpackaged desktop apps.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using OpenMascotAI.Settings;
@@ -10,6 +17,7 @@ namespace OpenMascotAI.Jarvis.Tools
     /// </summary>
     public static class ClipboardTools
     {
+        /// <summary>클립보드 도구 3종을 만든다. 읽기는 ToolResultPayload.MaxOutputChars까지만 돌려준다(긴 텍스트가 프롬프트를 삼키지 않게).</summary>
         public static IEnumerable<IJarvisTool> Create()
         {
             yield return new LambdaTool("get_clipboard_text", JarvisCategories.Clipboard, (a, h, ct) =>

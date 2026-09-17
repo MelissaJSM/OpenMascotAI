@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Jarvis/Tools/AppNameMatch.cs
+// 앱 이름 유사 매칭(순수 로직, EditMode 테스트 대상) — 한글 로마자화 + 발음 규칙 정규화 + 자음 뼈대 비교로
+// "위드"→워드, "디스코드"→Discord, "hangul"→한글을 같은 앱으로 본다. AppAliases.ResolveTargetEx/FuzzyAliasName·AppTools.PickProcessName이 부른다.
+// EN: Pure fuzzy matcher for app names: romanize Hangul, normalize English spelling rules, compare consonant
+//     skeletons. Skeleton-equal = auto-pick, edit distance 1 = suggestion only. Used by AppAliases and AppTools.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -16,6 +23,7 @@ namespace OpenMascotAI.Jarvis.Tools
         static readonly string[] Jung = { "a", "ae", "ya", "yae", "eo", "e", "yeo", "ye", "o", "wa", "wae", "oe", "yo", "u", "wo", "we", "wi", "yu", "eu", "ui", "i" };
         static readonly string[] Jong = { "", "k", "k", "k", "n", "n", "n", "t", "l", "k", "m", "l", "l", "l", "p", "l", "m", "p", "p", "t", "t", "ng", "t", "t", "k", "t", "p", "t" };
 
+        /// <summary>Score 결과 — 작을수록 좋다. Exact 정확 일치 / SkeletonEqual 뼈대 같음(자동 채택) / Near 편집 거리 1(제안만) / None 무관.</summary>
         public const int Exact = 0, SkeletonEqual = 1, Near = 2, None = -1;
 
         /// <summary>한글 음절을 개정 로마자로(그 밖 문자는 그대로).</summary>
@@ -91,8 +99,10 @@ namespace OpenMascotAI.Jarvis.Tools
             return sb.ToString();
         }
 
+        /// <summary>모음 판정 — y도 모음으로 본다(spotify·teams 계열의 반모음).</summary>
         static bool IsVowel(char c) => c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u' || c == 'y';
 
+        /// <summary>자음 동치 묶음으로 접기 — 한글 표기가 구분하지 않는 f/v/p/b, c/k/q/g, z/j, d/t, r/l을 한 글자로.</summary>
         static char Map(char c)
         {
             switch (c)
@@ -128,6 +138,7 @@ namespace OpenMascotAI.Jarvis.Tools
             return best;
         }
 
+        /// <summary>뼈대만으로 낸 점수(정확 일치·첫 단어 규칙은 Score가 얹는다). 뼈대가 2자 미만이면 판정 불가(None).</summary>
         static int SkeletonScore(string q, string c)
         {
             var a = Skeleton(q); var b = Skeleton(c);
@@ -152,6 +163,7 @@ namespace OpenMascotAI.Jarvis.Tools
             return sb.ToString();
         }
 
+        /// <summary>점수 둘 중 더 좋은 쪽 — None(-1)은 "없음"이지 최솟값이 아니므로 따로 처리한다.</summary>
         static int Min(int a, int b) => a == None ? b : b == None ? a : Math.Min(a, b);
 
         /// <summary>점수 1(뼈대 일치) 이하만 자동 채택 — 2는 되묻는다.</summary>
@@ -200,6 +212,7 @@ namespace OpenMascotAI.Jarvis.Tools
             return null;
         }
 
+        /// <summary>편집 거리(표준 DP). 뼈대·모음열은 짧아서 O(n·m) 표가 부담이 없다.</summary>
         static int Levenshtein(string a, string b)
         {
             var d = new int[a.Length + 1, b.Length + 1];

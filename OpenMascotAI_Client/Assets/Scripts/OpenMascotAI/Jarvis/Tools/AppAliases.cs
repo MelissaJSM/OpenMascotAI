@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Jarvis/Tools/AppAliases.cs
+// 앱 이름 해석표 — 한/영 별칭 → exe 이름·URI, 셸 호스트/스크립트/실행 파일 판정, launch_app이 실제로 실행할 대상(ResolveTarget) 확정.
+// AppTools(launch_app·close_app 위험 판정)·FileTools(open_with)·ShellLaunch 게이트가 같은 함수를 타야 우회가 안 생긴다.
+// 위험 판정은 디스패처가 메인스레드에서 동기 호출하므로 scanStartMenu=false 경로는 파일 열거를 하지 않는다.
+// EN: Alias table and target-resolution rules shared by launch_app, open_with and the shell gate: alias → exe/URI,
+//     shell-host/script/executable classification, Start-menu shortcut fallback, and fuzzy matching (AppNameMatch).
+//     RiskGroup callers pass scanStartMenu=false because they run synchronously on the main thread.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -8,6 +17,7 @@ namespace OpenMascotAI.Jarvis.Tools
     /// <summary>앱 별칭표(한/영) + 실행 대상 규칙. 별칭 → 실행 파일명/URI.</summary>
     public static class AppAliases
     {
+        /// <summary>내장 별칭 → 실행 대상(exe 파일명 또는 URI 스킴). 대소문자 무시. 사용자 별칭(UserAliases)이 이 표보다 우선한다.</summary>
         static readonly Dictionary<string, string> Map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["메모장"] = "notepad.exe", ["notepad"] = "notepad.exe",
@@ -68,6 +78,7 @@ namespace OpenMascotAI.Jarvis.Tools
         /// <summary>내장 별칭 이름 전부(유사 매칭 후보용).</summary>
         public static IEnumerable<string> BuiltinNames => Map.Keys;
 
+        /// <summary>별칭 → 실행 대상(사용자 별칭 우선, 다음 내장표). 별칭이 아니면 null — 경로·exe 이름은 여기서 해석하지 않는다.</summary>
         public static string Resolve(string nameOrPath)
         {
             if (string.IsNullOrWhiteSpace(nameOrPath)) return null;
@@ -96,10 +107,12 @@ namespace OpenMascotAI.Jarvis.Tools
             "terminal", "파워셸", "터미널", "명령 프롬프트",
         };
 
+        /// <summary>실행하면 곧 코드가 도는 스크립트 확장자 — 인자 유무와 무관하게 run_powershell과 같은 위험으로 본다.</summary>
         static readonly string[] ScriptExts = { ".bat", ".cmd", ".ps1", ".vbs", ".js", ".wsf" };
         /// <summary>스크립트는 아니지만 "여는" 순간 코드가 도는 확장자 — open_path·play_file 위험 판정용.</summary>
         static readonly string[] ExecExts = { ".exe", ".com", ".msi", ".scr", ".lnk" };
 
+        /// <summary>IsShellHost가 바로가기 이름을 낱말로 쪼갤 때 쓰는 구분자("Windows PowerShell"·"windows-terminal").</summary>
         static readonly char[] WordSeps = { ' ', '\t', '-', '_' };
 
         /// <summary>
@@ -137,6 +150,7 @@ namespace OpenMascotAI.Jarvis.Tools
             return string.Equals(BaseName(nameOrPath), "explorer", StringComparison.OrdinalIgnoreCase);
         }
 
+        /// <summary>확장자가 스크립트(.bat/.cmd/.ps1/.vbs/.js/.wsf)인가 — 확장자 없는 이름은 거짓.</summary>
         public static bool IsScriptFile(string target)
         {
             var ext = Ext(target);
@@ -151,12 +165,14 @@ namespace OpenMascotAI.Jarvis.Tools
             return Array.IndexOf(ScriptExts, ext) >= 0 || Array.IndexOf(ExecExts, ext) >= 0;
         }
 
+        /// <summary>경로·따옴표·확장자를 뗀 파일 이름. 잘못된 문자로 Path가 던지면 빈 문자열(판정은 "아니다" 쪽으로).</summary>
         static string BaseName(string target)
         {
             if (string.IsNullOrWhiteSpace(target)) return "";
             try { return Path.GetFileNameWithoutExtension(target.Trim().Trim('"')) ?? ""; } catch { return ""; }
         }
 
+        /// <summary>소문자 확장자(점 포함). 없거나 Path가 던지면 빈 문자열.</summary>
         static string Ext(string target)
         {
             if (string.IsNullOrWhiteSpace(target)) return "";
@@ -291,6 +307,10 @@ namespace OpenMascotAI.Jarvis.Tools
             if (bare.Length > 0 && seen.Add(bare)) yield return bare;
         }
 
+        /// <summary>
+        /// ShellLaunch.Open이 실행을 허용하는 대상인가 — URI 스킴, 또는 .exe/.lnk/.bat/.cmd/.msc/확장자 없음.
+        /// 문서 확장자(.txt 등)는 launch_app이 아니라 open_path(OpenDocument)로 열어야 하므로 여기서 거른다.
+        /// </summary>
         public static bool IsAllowedTarget(string target)
         {
             if (string.IsNullOrWhiteSpace(target)) return false;

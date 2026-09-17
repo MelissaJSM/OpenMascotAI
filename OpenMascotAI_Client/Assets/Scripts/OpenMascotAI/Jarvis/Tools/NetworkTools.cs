@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Jarvis/Tools/NetworkTools.cs
+// 자비스 network 카테고리 도구(get_network_status·toggle_wifi·toggle_bluetooth·ping·speed_test_open). JarvisToolSet.CreateAll이 등록.
+// 확인창: toggle_wifi만 power 그룹. 스레드풀 실행. 어댑터는 .NET NetworkInterface, Wi-Fi SSID·토글은 netsh를 PsRunner.RunCmd로,
+// 블루투스는 API가 없어 설정 페이지만 연다(ShellLaunch.OpenUrl). ParseNetsh·StatusText는 순수/주입형이라 테스트 대상.
+// EN: Network tools. Adapter list via NetworkInterface, Wi-Fi via netsh child process, ping via System.Net Ping;
+//     toggling Wi-Fi is in the "power" risk group; Bluetooth only opens the Settings page (no desktop API).
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Net.NetworkInformation;
@@ -73,6 +81,7 @@ namespace OpenMascotAI.Jarvis.Tools
             return sb.ToString();
         }
 
+        /// <summary>ICMP 한 번 — 인터넷 도달 판정용. 예외(이름 해석 실패 등)는 false.</summary>
         static bool PingOnce(string host, int timeoutMs)
         {
             try
@@ -86,6 +95,7 @@ namespace OpenMascotAI.Jarvis.Tools
             catch (Exception) { return false; }
         }
 
+        /// <summary>네트워크 도구 5종을 만든다. 네트워크 IO가 있는 것은 Task.Run으로 감싼다.</summary>
         public static IEnumerable<IJarvisTool> Create()
         {
             yield return new LambdaTool("get_network_status", JarvisCategories.Network,

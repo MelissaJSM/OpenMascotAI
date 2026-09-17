@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Jarvis/Tools/FileIndex.Scan.cs
+// FileIndex(partial)의 구축 조각 — 전체 재스캔(RescanNow)·제외 규칙·ReadDirectoryChangesW 감시(Win32DirectoryWatcher) 증분 반영·
+// 툼스톤 삭제·캐시 파일(v2) 저장/로드. Start의 백그라운드 스레드와 감시 콜백 스레드에서 돈다.
+// EN: Build half of FileIndex: full rescan with throttling, exclusion rules, incremental create/delete handling
+//     from the Win32 directory watchers, tombstone removal, and the debounced v2 cache file (tmp + rename).
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -13,6 +20,7 @@ namespace OpenMascotAI.Jarvis.Tools
     public static partial class FileIndex
     {
         // ── id 테이블 조작(구축) ─────────────────────────────────────────────
+        /// <summary>항목 하나를 라이브 테이블에 추가하고 id를 돌려준다(부모 자식 맵·루트 목록 갱신 포함). Lock 안에서 부른다.</summary>
         static int AddEntryLocked(int parent, string name, bool isDir)
         {
             int id = _names.Count;
@@ -40,6 +48,7 @@ namespace OpenMascotAI.Jarvis.Tools
         public static bool IsExcludedDirName(string name)
             => !string.IsNullOrEmpty(name) && (name[0] == '.' || ExcludedNames.Contains(name));
 
+        /// <summary>루트 아래 상대 경로의 어느 구간이라도 제외 이름이면 참 — 감시 이벤트에 스캔과 같은 제외 규칙을 적용한다.</summary>
         static bool PathHasExcludedSegment(string path, string underRoot)
         {
             var rel = path.Length > underRoot.Length ? path.Substring(underRoot.Length) : "";
@@ -115,6 +124,7 @@ namespace OpenMascotAI.Jarvis.Tools
         }
 
         // ── 상주 감시 (ReadDirectoryChangesW — Mono FSW의 정션 열거 문제 회피) ─
+        /// <summary>루트마다 Win32DirectoryWatcher를 붙인다. 한 루트가 실패해도 나머지는 감시하고, 그 루트는 재스캔으로만 갱신된다.</summary>
         static void StartWatchers(CancellationToken token)
         {
             string[] roots; lock (Lock) roots = _roots;
@@ -226,6 +236,7 @@ namespace OpenMascotAI.Jarvis.Tools
             ScheduleSave();
         }
 
+        /// <summary>항목과 그 서브트리를 툼스톤(_names[i]=null)으로 만들고 부모 자식 맵에서 뗀다. id는 재사용하지 않는다(저장 시 압축).</summary>
         static void TombstoneLocked(int id)
         {
             var name = _names[id];
@@ -242,6 +253,7 @@ namespace OpenMascotAI.Jarvis.Tools
             _live--;
         }
 
+        /// <summary>감시 유실(onLost) 뒤 2초 지나 전체 재스캔을 최저 우선순위로 한 번만 예약한다. 이미 예약돼 있으면 무시.</summary>
         static void QueueRescan()
         {
             if (Interlocked.Exchange(ref _rescanQueued, 1) == 1) return;
@@ -261,18 +273,23 @@ namespace OpenMascotAI.Jarvis.Tools
         }
 
         // ── 캐시 (v2: 부모 인덱스|종류|이름, 저장 시 툼스톤 압축 재번호) ──────
+        /// <summary>저장용 테이블 복사본 — 잠금 안에서 배열만 복사하고, 직렬화·디스크 쓰기는 잠금 밖에서 한다.</summary>
         sealed class CacheSnapshot
         {
+            /// <summary>캐시 파일 경로.</summary>
             public string Path;
+            /// <summary>라이브 테이블의 복사(툼스톤 포함 — WriteCacheFile이 압축한다).</summary>
             public string[] Names; public int[] Parents; public bool[] Dirs;
         }
 
+        /// <summary>현재 테이블의 CacheSnapshot. Lock 안에서 부른다.</summary>
         static CacheSnapshot SnapshotLocked() => new CacheSnapshot
         {
             Path = _cachePath,
             Names = _names.ToArray(), Parents = _parents.ToArray(), Dirs = _dirs.ToArray(),
         };
 
+        /// <summary>스냅샷을 v2 형식("부모|D/F|이름" 줄)으로 쓴다. 툼스톤과 그 자손은 빼고 id를 다시 매기며, tmp에 쓴 뒤 교체해 반쯤 쓴 파일이 남지 않게 한다.</summary>
         static void WriteCacheFile(CacheSnapshot s)
         {
             try
@@ -297,6 +314,7 @@ namespace OpenMascotAI.Jarvis.Tools
             catch (Exception e) { _log?.Invoke("[FileIndex] 캐시 저장 실패: " + e.Message); }
         }
 
+        /// <summary>캐시 파일을 읽어 테이블을 채우고 _ready를 켠다. 헤더 불일치·손상 줄이 있으면 통째로 버린다(재스캔이 대신 만든다).</summary>
         static void TryLoadCache()
         {
             try
@@ -337,6 +355,7 @@ namespace OpenMascotAI.Jarvis.Tools
             catch (Exception e) { _log?.Invoke("[FileIndex] 캐시 로드 실패(재스캔으로 재구축): " + e.Message); }
         }
 
+        /// <summary>SaveDebounceMs 뒤 저장을 예약한다(이미 예약돼 있으면 시계를 다시 민다).</summary>
         static void ScheduleSave()
         {
             lock (Lock)
@@ -349,6 +368,7 @@ namespace OpenMascotAI.Jarvis.Tools
             }
         }
 
+        /// <summary>디바운스 타이머 콜백 — 변경이 있을 때만 스냅샷을 떠서 쓴다.</summary>
         static void SaveIfDirty()
         {
             CacheSnapshot save;

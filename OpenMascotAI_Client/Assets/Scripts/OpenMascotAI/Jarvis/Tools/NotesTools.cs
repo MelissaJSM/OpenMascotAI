@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Jarvis/Tools/NotesTools.cs
+// 자비스 notes 카테고리 도구(take_note·read_notes·list_notes·delete_note·add_todo·list_todos·complete_todo).
+// JarvisToolSet.CreateAll이 NotesStore 게터와 함께 등록. delete_note만 recycle 그룹 확인창, 나머지는 확인 없음. 스레드풀 실행(NotesStore가 락으로 보호).
+// EN: Note/todo tools over NotesStore. Only delete_note asks for confirmation (recycle group); the store is
+//     lock-protected so the tools run on the thread pool. Arg errors become bad_arg via StoreTool.With.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -14,6 +21,7 @@ namespace OpenMascotAI.Jarvis.Tools
         /// <summary>read_notes가 한 번에 돌려주는 최대 개수 — 본문까지 붙이므로 넉넉히 잡으면 응답이 잘린다.</summary>
         const int ReadMax = 20, ReadDefault = 5;
 
+        /// <summary>메모·할 일 도구 7종을 만든다. store는 게터 — 호스트가 저장소를 나중에 만들어도(Bind 순서) 깨지지 않는다.</summary>
         public static IEnumerable<IJarvisTool> Create(Func<NotesStore> store)
         {
             yield return new LambdaTool("take_note", JarvisCategories.Notes, (a, h, ct) => With(store, s =>
@@ -62,6 +70,7 @@ namespace OpenMascotAI.Jarvis.Tools
             }));
         }
 
+        /// <summary>StoreTool.With의 메모용 껍데기 — 저장소 미준비는 not_ready, 나머지 예외는 notes_failed 코드로.</summary>
         static Task<ToolOutcome> With(Func<NotesStore> store, Func<NotesStore, ToolOutcome> body)
             => StoreTool.With(store, body, "메모 저장소가 아직 준비되지 않았어요", "notes_failed");
     }

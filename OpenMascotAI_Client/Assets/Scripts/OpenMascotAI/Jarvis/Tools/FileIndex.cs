@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Jarvis/Tools/FileIndex.cs
+// FileIndex(partial)의 본체 조각 — 압축 테이블 상태·색인 범위(DefaultRoots/ProfileRoots/DriveRoots)·기동(Start)·중지(Stop).
+// JarvisHost.Bind가 설정(fileIndexAllDrives·fileIndexWatch)에 따라 Start를 부르고, find_files(FileTools)·search_in_files(FileGrep)가 검색한다.
+// 검색·조회 조각은 FileIndex.Query.cs, 스캔·감시·캐시 조각은 FileIndex.Scan.cs.
+// EN: State, root selection and start/stop of the in-process file-name index (Everything-style "parent id + name"
+//     table, ReadDirectoryChangesW watchers). Started by JarvisHost.Bind; queried by find_files and search_in_files.
+//     All table access is under Lock because tools run on worker threads; Start/Stop return immediately on the caller.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -26,37 +35,47 @@ namespace OpenMascotAI.Jarvis.Tools
     /// </summary>
     public static partial class FileIndex
     {
+        /// <summary>데이터 폴더에 두는 캐시 파일 이름(JarvisHost가 dataDir을 준다).</summary>
         public const string CacheFileName = "FileIndex.cache";
         const string CacheHeader = "v2";   // v1(전체 경로 줄 목록)은 헤더 불일치로 버려지고 재스캔된다
         /// <summary>색인 항목 상한 — 압축 구조 기준 약 100MB. 넘으면 경고 로그 + 스캔 중단(검색은 계속 동작).</summary>
         public const int MaxEntries = 1_000_000;
+        /// <summary>변경 뒤 캐시 저장까지의 디바운스(ms) — 감시 이벤트가 몰려도 디스크 쓰기는 30초에 한 번.</summary>
         const int SaveDebounceMs = 30_000;
         /// <summary>기동 직후 캐릭터·에셋 로딩과 디스크를 다투지 않도록 첫 전체 스캔을 미룬다.</summary>
         const int InitialScanDelayMs = 10_000;
         /// <summary>스캔 스로틀 — 이만큼 폴더를 훑을 때마다 잠깐 쉰다(할당 폭주 GC 정지·IO 독점 완화).</summary>
         const int DirsPerBreath = 64;
+        /// <summary>DirsPerBreath마다 쉬는 시간(ms).</summary>
         const int ScanBatchSleepMs = 10;
 
+        /// <summary>아래 모든 정적 상태의 잠금. 파일 열거·디스크 쓰기는 잠금 밖에서 하고 테이블 교체만 안에서 한다.</summary>
         static readonly object Lock = new object();
 
         // ── 압축 테이블 (모두 Lock 보호) ──
+        // _names[i]가 null이면 툼스톤(삭제됨). _parents[i]<0이면 루트(이름 칸에 전체 경로). _children[dirId] = 이름→자식 id.
         static List<string> _names = new List<string>();
         static List<int> _parents = new List<int>();
         static List<bool> _dirs = new List<bool>();
         static Dictionary<int, Dictionary<string, int>> _children = new Dictionary<int, Dictionary<string, int>>();
         static List<int> _rootIds = new List<int>();
+        /// <summary>툼스톤을 뺀 살아 있는 항목 수(Count가 돌려주는 값·상한 판정 기준).</summary>
         static int _live;
 
         static readonly List<IDisposable> _watchers = new List<IDisposable>();
         static string _cachePath;
         static string[] _roots = Array.Empty<string>();
+        /// <summary>_ready: 검색 가능(캐시 로드 또는 첫 스캔 완료). _capReached: MaxEntries 초과로 일부 생략. _dirty: 캐시에 아직 안 쓴 변경 있음.</summary>
         static bool _ready, _capReached, _dirty;
         static Timer _saveTimer;
         static Action<string> _log;
+        /// <summary>재스캔 예약 플래그(0/1, Interlocked) — 감시 유실이 연달아 와도 재스캔은 하나만.</summary>
         static int _rescanQueued;
         static CancellationTokenSource _cts;
 
+        /// <summary>검색 가능한 상태인가 — 아니면 find_files·search_in_files가 실시간 열거로 폴백한다.</summary>
         public static bool IsReady { get { lock (Lock) return _ready; } }
+        /// <summary>살아 있는 색인 항목 수(자비스 탭 표시용).</summary>
         public static int Count { get { lock (Lock) return _live; } }
 
         // ── 범위 ────────────────────────────────────────────────────────────
@@ -136,6 +155,7 @@ namespace OpenMascotAI.Jarvis.Tools
             });
         }
 
+        /// <summary>테이블을 빈 상태로 — Start가 이전 색인을 버릴 때. Lock 안에서 부른다.</summary>
         static void ResetTablesLocked()
         {
             _names = new List<string>(); _parents = new List<int>(); _dirs = new List<bool>();

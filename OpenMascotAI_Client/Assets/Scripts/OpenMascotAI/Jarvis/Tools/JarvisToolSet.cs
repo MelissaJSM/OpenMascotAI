@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Jarvis/Tools/JarvisToolSet.cs
+// 자비스 클라이언트 실행 도구의 조립 지점 — 카테고리별 *Tools.Create()를 한 목록으로 모은다.
+// JarvisHost.Bind가 CreateAll 결과를 JarvisToolRegistry에 등록하고, 디스패처가 서버의 tool_call로 찾아 실행한다.
+// EN: Assembles every client-side Jarvis tool (one *Tools.Create() per category) into the list that
+//     JarvisHost.Bind registers in JarvisToolRegistry. Stores are passed as getters so Bind order does not matter.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 

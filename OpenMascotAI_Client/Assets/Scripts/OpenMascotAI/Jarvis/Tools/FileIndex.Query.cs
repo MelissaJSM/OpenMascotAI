@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Jarvis/Tools/FileIndex.Query.cs
+// FileIndex(partial)의 검색 조각 — Search(find_files)·CandidateFiles(search_in_files)·패턴 매처·id 테이블 조회(경로 조립·id 해석).
+// 상태·기동은 FileIndex.cs, 구축·감시·캐시는 FileIndex.Scan.cs. *Locked 메서드는 Lock 안에서만 부른다.
+// EN: Query half of FileIndex: name/path search used by find_files, candidate enumeration for search_in_files,
+//     the glob-to-matcher builder, and read-only id-table helpers (path reconstruction, path→id lookup).
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -111,6 +118,7 @@ namespace OpenMascotAI.Jarvis.Tools
             return s => rx.IsMatch(Target(s, fullPath));
         }
 
+        /// <summary>매처가 비교할 문자열 — 전체 경로 모드면 그대로, 아니면 마지막 '\' 뒤의 이름만.</summary>
         static string Target(string s, bool fullPath)
         {
             if (fullPath) return s;
@@ -129,6 +137,7 @@ namespace OpenMascotAI.Jarvis.Tools
         }
 
         // ── id 테이블 조작(조회) ─────────────────────────────────────────────
+        /// <summary>항목 id → 전체 경로. 부모 사슬을 루트까지 올라가 이름을 이어 붙인다(항목마다 O(깊이)).</summary>
         static string BuildPathLocked(int id)
         {
             // 루트 이름이 전체 경로 — 위로 걸어 올라가며 이름을 모아 합친다
@@ -139,6 +148,7 @@ namespace OpenMascotAI.Jarvis.Tools
             return path;
         }
 
+        /// <summary>id가 ancestor 자신이거나 그 아래인가 — rootFilter 적용에 쓴다.</summary>
         static bool IsDescendantLocked(int id, int ancestor)
         {
             for (int i = id; i >= 0; i = _parents[i]) if (i == ancestor) return true;
