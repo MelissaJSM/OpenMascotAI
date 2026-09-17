@@ -113,4 +113,4 @@ partial 파일은 "어느 클래스의 어떤 조각인지"를 헤더에 쓴다(
 - 커버리지: 파이썬 def/class 1,234개 중 docstring 없는 5개는 한 줄 몸통(위 `#` 주석으로 대체, §4-3). C# 397파일 전부 헤더·EN 있음, 선언 `///` 누락 잔여 72건은 메서드 안 지역 함수(`Must` 등)·partial 재선언이라 대상 밖. JS 306 함수 중 JSDoc 없는 1건은 함수 내부 화살표.
 - 사실 오류 정정(주석만): `emotion/onnx_device.py` 헤더의 TTS 언급, `llm/client.py` 잘못 붙은 꼬리 주석, `InstructionController` GitHub→GitBook, `ToggleManager`·`CharacterMappingController.AutoGenerate`·`WindowTools` 엇갈린 summary 3곳, `GuideDocument` 낡은 summary, `WindowResizeGrip` "처리 예정" 문구, `SnippingOverlay` 옛 경로 주석.
 - 작업 중 교훈: Edit 도구가 `new_string` 끝 공백을 지우고(`= "x"`→`="x"`), CRLF 파일을 LF로 저장하며, 유니코드 이스케이프를 푼다 — 게이트가 셋 다 잡았다. 한 줄 몸통 선언은 `///`·docstring 대신 위 `#`/`//`.
-- 남은 것: 클라 배치 컴파일·EditMode 결과 확인 → main 병합.
+- 클라 배치 컴파일 `error CS` 0·주석 경고(CS1587/1591) 0, EditMode 2026/2027(실패 1 = 서드파티 기존 `OrtUnityEnvTest.GetOrtLibPathExists`). main ff 병합 완료.
