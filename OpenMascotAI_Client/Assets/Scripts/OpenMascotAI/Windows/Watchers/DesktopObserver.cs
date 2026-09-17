@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Windows/Watchers/DesktopObserver.cs
+// 리얼톡(관찰) 화면 캡처 루프 — 리얼톡 ON일 때 주기적으로 캡처 모니터를 GDI로 떠서 저해상 JPG로 줄이고 활성 창 메타와 함께
+// OnScreenChanged로 넘긴다. 구독자는 ServerClient(관찰 업로드). 캡처 게이트 판정은 ObserveSendPolicy(순수), 유휴 초는 ForegroundProbe.
+// EN: Real-talk screen capture loop. While real-talk is on, grabs the capture monitor via GDI on a worker,
+//     downsamples to a small JPG and raises OnScreenChanged (consumed by ServerClient). Gating lives in
+//     ObserveSendPolicy; idle seconds and foreground-window meta come from ForegroundProbe.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Diagnostics;
 using System.Threading.Tasks;
 using OpenMascotAI.Capture;
@@ -33,14 +41,17 @@ namespace OpenMascotAI.Windows.Watchers
     {
         #region Inspector Fields (인스펙터 설정)
 
+        /// <summary>캡처·전송·실패 로그를 DebugLog.Verbose로 남길지.</summary>
         [Header("Capture Settings (캡처 설정)")]
         [Tooltip("디버그 로그 출력 여부")]
         public bool showDebugLog = true;
 
+        /// <summary>전송(또는 실패 백오프) 후 다음 캡처까지 최소 간격(초).</summary>
         [Header("Timing Logic (타이밍 로직)")]
         [Tooltip("전송 후 다음 전송까지의 최소 대기 시간 (초)")]
         public float minSendInterval = 5.0f;
 
+        /// <summary>유휴 정지 임계(초) — ForegroundProbe.IdleSeconds가 이 값을 넘으면 캡처하지 않는다. 0이면 끔.</summary>
         [Tooltip("마지막 키보드·마우스 입력 후 이 시간(초)이 지나면 캡처를 멈춘다. 0이면 유휴 정지 없음")]
         public float idleStopSeconds = 300f;
 
@@ -101,6 +112,7 @@ namespace OpenMascotAI.Windows.Watchers
 
         #region Unity Lifecycle (유니티 생명주기)
 
+        /// <summary>씬 판정을 캐시하고(IntroScene이면 여기서 끝) GameManager의 매니저 참조와 전송 해상도를 잡는다.</summary>
         private void Awake()
         {
             // SceneManager.GetActiveScene() 대신 이 오브젝트가 속한 씬을 직접 본다 — 활성 씬 조회(전역 상태) 없이도 판정된다(M5, 리뷰 반영).
@@ -119,6 +131,7 @@ namespace OpenMascotAI.Windows.Watchers
             UpdateRealtimePixelSetting();
         }
 
+        /// <summary>매 프레임 캡처 게이트 — 리얼톡 OFF/채팅 중이면 즉시 반환(OFF 엣지에서 버퍼 해제), 아니면 ObserveSendPolicy 판정 뒤 CaptureAndSend.</summary>
         void Update()
         {
             // 가장 싼 게이트를 먼저 — 리얼톡 OFF가 기본 상태라 유휴 프레임 비용이 0이어야 한다.
@@ -203,8 +216,8 @@ namespace OpenMascotAI.Windows.Watchers
         /// CaptureOk == false면 GDI 캡처 실패. CaptureOk인데 Jpeg가 null/빈 배열이면 워커 인코딩을 건너뛰었거나(s_encodeOnMain) 실패한 것(EncodeError) — 메인이 _lowRgba를 다시 인코딩한다.</summary>
         readonly struct WorkerResult
         {
-            public readonly bool CaptureOk;
-            public readonly byte[] Jpeg;
+            public readonly bool CaptureOk;         // GDI 캡처 성공 여부
+            public readonly byte[] Jpeg;            // 워커에서 인코딩된 JPG(미지원/실패면 null)
             public readonly int Width, Height;      // 저해상 크기(메인 폴백 인코딩 인자)
             public readonly double GrabMs, ConvertMs, EncodeMs; public readonly long AllocBytes;
             public readonly string EncodeError;     // 워커 EncodeArrayToJPG 예외 메시지(없으면 null)

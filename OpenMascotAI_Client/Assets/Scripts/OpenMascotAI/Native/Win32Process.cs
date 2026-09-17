@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Native/Win32Process.cs
+// 프로세스 계층 Win32 직접 호출 — Toolhelp 스냅샷으로 프로세스 목록·이름, OpenProcess로 종료·이미지 경로·종료 대기,
+// pid 기준 최상위 창 열거. System.Diagnostics.Process 대체(IL2CPP·Unity 런타임에서 오보를 낸 전례).
+// 자비스 AppTools/SystemTools/WindowQuery·ForegroundProbe·UpdateChecker·UpdateApplyBootstrap이 부른다. 창 API는 Win32.cs.
+// EN: Process-level Win32 calls (Toolhelp snapshot, OpenProcess/TerminateProcess, exit wait, per-pid top-level
+//     windows) replacing System.Diagnostics.Process, which misreports under IL2CPP/Unity. Used by Jarvis app
+//     tools, ForegroundProbe and the updater; window primitives come from Win32.cs.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
@@ -18,21 +27,25 @@ namespace OpenMascotAI.Native
     /// </summary>
     public static class Win32Process
     {
+        /// <summary>ListProcesses 항목 — Toolhelp 스냅샷 한 줄.</summary>
         public sealed class ProcessInfo
         {
+            /// <summary>프로세스 id. 종료 뒤 재사용될 수 있으므로 시간이 지난 pid는 Name과 함께 다시 확인한다.</summary>
             public int Pid;
             /// <summary>확장자 없는 실행 파일 이름("KakaoTalk", "EXCEL").</summary>
             public string Name;
+            /// <summary>부모 프로세스 id(스냅샷 시점 값; 부모가 먼저 죽으면 재사용된 pid일 수 있다).</summary>
             public int ParentPid;
         }
 
         const uint TH32CS_SNAPPROCESS = 0x00000002;
         const uint PROCESS_TERMINATE = 0x0001;
-        const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
-        const uint STILL_ACTIVE = 259;
-        const int ERROR_INVALID_PARAMETER = 87;
+        const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;   // 관리자 권한 프로세스도 대개 열린다(QUERY_INFORMATION은 거부)
+        const uint STILL_ACTIVE = 259;                           // GetExitCodeProcess가 살아 있는 프로세스에 주는 값
+        const int ERROR_INVALID_PARAMETER = 87;                  // OpenProcess: 그런 pid 없음
         static readonly IntPtr INVALID_HANDLE_VALUE = new IntPtr(-1);
 
+        /// <summary>Process32First/Next 출력 — pid·부모 pid·실행 파일 이름(MAX_PATH). dwSize를 먼저 채워야 한다.</summary>
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         struct PROCESSENTRY32W
         {
@@ -48,15 +61,25 @@ namespace OpenMascotAI.Native
             [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string szExeFile;
         }
 
+        /// <summary>프로세스 목록 스냅샷(TH32CS_SNAPPROCESS) — 32/64비트 앱을 가리지 않고 전부 나온다(BCL이 놓치던 32비트 앱 포함).</summary>
         [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr CreateToolhelp32Snapshot(uint dwFlags, uint th32ProcessID);
+        /// <summary>스냅샷 첫 항목.</summary>
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool Process32FirstW(IntPtr hSnapshot, ref PROCESSENTRY32W lppe);
+        /// <summary>스냅샷 다음 항목(끝이면 false).</summary>
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool Process32NextW(IntPtr hSnapshot, ref PROCESSENTRY32W lppe);
+        /// <summary>스냅샷·프로세스 핸들 닫기.</summary>
         [DllImport("kernel32.dll", SetLastError = true)] static extern bool CloseHandle(IntPtr hObject);
+        /// <summary>pid로 프로세스 핸들 열기 — 종료(PROCESS_TERMINATE)·조회(QUERY_LIMITED) 두 권한만 쓴다.</summary>
         [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(uint dwDesiredAccess, bool bInheritHandle, int dwProcessId);
+        /// <summary>강제 종료 — Terminate. WM_CLOSE로 안 닫힌 앱의 마지막 수단.</summary>
         [DllImport("kernel32.dll", SetLastError = true)] static extern bool TerminateProcess(IntPtr hProcess, uint uExitCode);
+        /// <summary>실행 파일 전체 경로(Win32 형식) — 이름·restart_app 경로. lpdwSize는 입출력(버퍼 크기 → 복사된 길이).</summary>
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool QueryFullProcessImageNameW(IntPtr hProcess, uint dwFlags, StringBuilder lpExeName, ref int lpdwSize);
+        /// <summary>현재 프로세스 pid — 업데이트 적용기에 넘기고, 자기 자신을 닫기 대상에서 뺄 때.</summary>
         [DllImport("kernel32.dll")] public static extern int GetCurrentProcessId();
+        /// <summary>종료 코드 조회 — STILL_ACTIVE(259)면 아직 실행 중(WaitForExit).</summary>
         [DllImport("kernel32.dll", SetLastError = true)] static extern bool GetExitCodeProcess(IntPtr hProcess, out uint lpExitCode);
+        /// <summary>현재 프로세스 즉시 종료 — ExitNow. Application.Quit/Environment.Exit이 IL2CPP batchmode에서 안 끝나던 대체.</summary>
         [DllImport("kernel32.dll")] static extern void ExitProcess(uint uExitCode);
 
         /// <summary>현재 프로세스 pid.</summary>
@@ -116,6 +139,7 @@ namespace OpenMascotAI.Native
             return set;
         }
 
+        /// <summary>pid가 지금 살아 있는가(스냅샷 1회). 여러 pid를 볼 때는 PidSet을 한 번만 받아 쓴다.</summary>
         public static bool ProcessExists(int pid) => PidSet().Contains(pid);
 
         /// <summary>강제 종료. 열지 못하거나(권한) 이미 없으면 false.</summary>
@@ -142,6 +166,7 @@ namespace OpenMascotAI.Native
             return Terminate(pid);
         }
 
+        /// <summary>열린 핸들의 실행 파일 전체 경로. 실패면 null. 핸들 닫기는 호출자 몫.</summary>
         static string QueryImagePath(IntPtr h)
         {
             var sb = new StringBuilder(1024);
@@ -213,8 +238,11 @@ namespace OpenMascotAI.Native
         }
 
         // ── pid의 최상위 창 열거 ─────────────────────────────────────────────
+        /// <summary>Enumerate 결과 한 줄 — 창 핸들·pid·보임 여부·소유자 있는 창(대화상자)인지.</summary>
         sealed class WinEntry { public IntPtr Handle; public int Pid; public bool Visible; public bool Owned; }
+        /// <summary>EnumWindows 콜백에 GCHandle로 넘기는 상태(대상 pid 집합·숨은 창 포함 여부·수집 목록).</summary>
         sealed class PidWindowsState { public HashSet<int> Pids; public bool IncludeHidden; public List<WinEntry> Result; }
+        // 델리게이트를 정적 필드로 고정 — 호출마다 새 델리게이트를 만들면 네이티브 호출 중 GC될 수 있다.
         static readonly Win32.EnumWindowsProc PidEnumCallback = EnumPidWindowsCallback;
 
         /// <summary>
@@ -231,6 +259,11 @@ namespace OpenMascotAI.Native
             return state.Result;
         }
 
+        /// <summary>
+        /// EnumWindows 콜백 — 대상 pid의 창만 골라 WinEntry로 쌓는다. IL2CPP는 인스턴스 델리게이트를 네이티브로 넘기지 못하므로
+        /// 정적 메서드 + [AOT.MonoPInvokeCallback], 상태는 lParam의 GCHandle(Win32.EnumWindowsCallback과 같은 방식).
+        /// 보이는 창은 Win32.ListWindows와 같은 앱 창 기준을 적용하고, 숨은 창은 제목만 있으면 통과시킨다.
+        /// </summary>
         [AOT.MonoPInvokeCallback(typeof(Win32.EnumWindowsProc))]
         static bool EnumPidWindowsCallback(IntPtr h, IntPtr lParam)
         {

@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Windows/Display/WorkAreaProvider.cs
+// 작업표시줄을 뺀 작업 영역을 Unity 스크린 좌표(좌하단 원점)로 돌려준다 — 창이 속한 모니터 기준(MonitorInterop), 핸들 없으면 SPI_GETWORKAREA.
+// StatusDock(상태등 도킹)이 부른다. 좌표 변환은 Layout.MonitorMath.WorkAreaToUnity(순수, 테스트 대상).
+// EN: Returns the taskbar-free work area in Unity screen coordinates, based on the monitor under the app window
+//     (SPI_GETWORKAREA fallback when there is no handle). Used by StatusDock; the math lives in MonitorMath.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Runtime.InteropServices;
 using UnityEngine;
@@ -73,8 +80,9 @@ namespace OpenMascotAI.Windows.Display
         }
 
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
-        const uint SpiGetWorkArea = 0x0030;
+        const uint SpiGetWorkArea = 0x0030;   // SPI_GETWORKAREA — 주 모니터 작업 영역
 
+        /// <summary>시스템 매개변수 조회(RECT 출력판) — 주 모니터 작업 영역 폴백.</summary>
         [DllImport("user32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         static extern bool SystemParametersInfo(uint action, uint param, out MonitorInterop.Rect32 result, uint winIni);

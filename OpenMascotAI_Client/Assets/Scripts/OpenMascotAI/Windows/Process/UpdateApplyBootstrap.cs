@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Windows/Process/UpdateApplyBootstrap.cs
+// 업데이트 적용 모드 진입점 — 씬 로드 전(RuntimeInitializeOnLoad BeforeSceneLoad)에 --apply-update 인자를 보고 UpdateApplier(순수)를
+// 돌린 뒤 Win32Process.ExitNow로 프로세스를 끝낸다. 정상 부팅은 무해. 인자 파싱은 Intro.UpdateFlowModel, 경로는 UpdatePlan.
+// EN: Entry point for the update-apply mode. Runs before any scene loads, hands the staged-exe swap to
+//     UpdateApplier and terminates via Win32 ExitProcess (BCL exits leave ghost batchmode processes under IL2CPP).
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.IO;
 using OpenMascotAI.Intro;
@@ -15,6 +22,10 @@ namespace OpenMascotAI.Windows.Process
     /// IL2CPP에서 Process.Kill/Environment.Exit가 프로세스를 끝내지 못해 유령 batchmode 프로세스가 남았다(E2E 실측 2026-08-21).</summary>
     public static class UpdateApplyBootstrap
     {
+        /// <summary>
+        /// 적용 모드 판정·실행·종료를 한 번에. 플래그가 없으면 즉시 반환. 플래그가 있으면 어떤 경로로도 씬 로드로 흘러가지 않고
+        /// finally에서 ExitNow로 끝난다(종료 코드: applier.Run 결과, 실패 경로는 1). 에디터에서는 통째로 빠진다.
+        /// </summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Boot()
         {
@@ -70,6 +81,7 @@ namespace OpenMascotAI.Windows.Process
 #endif
         }
 
+        /// <summary>시각 접두 한 줄을 파일에 덧붙인다. 실패는 삼킨다 — 로그 때문에 적용이 죽으면 안 된다. 매번 열고 닫으므로 ExitNow 전 flush가 필요 없다.</summary>
         static void AppendQuiet(string path, string line)
         {
             try { File.AppendAllText(path, $"[{DateTime.Now:HH:mm:ss}] {line}" + Environment.NewLine); } catch { /* ignored */ }

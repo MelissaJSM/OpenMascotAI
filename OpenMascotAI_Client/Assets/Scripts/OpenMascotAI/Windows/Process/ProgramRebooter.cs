@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Windows/Process/ProgramRebooter.cs
+// 설정 탭의 재시작·초기화·서버 재시작 동작(MonoBehaviour) — 프로세스를 다시 띄우는 게 아니라 설정 저장/초기화 뒤 IntroScene을
+// 다시 로드해 재시작 효과를 낸다. GameManager가 들고 있고 UiRuntimeBootstrap.WireResetTab이 버튼에 배선한다.
+// EN: Restart/reset actions for the settings tab: saves or resets settings, discards the draft and reloads
+//     IntroScene (a soft restart), plus a server-restart request. Wired to buttons by UiRuntimeBootstrap.
+// ──────────────────────────────────────────────────────────────────────────────
 using OpenMascotAI.GUI;
 using OpenMascotAI.Server;
 using OpenMascotAI.Live2D;
@@ -16,9 +23,11 @@ namespace OpenMascotAI.Windows.Process
     {
         #region Inspector Fields (인스펙터 설정)
 
+        /// <summary>재시작 확인 팝업(없으면 확인 없이 동작).</summary>
         [Tooltip("재시작 확인 팝업 오브젝트")]
         [SerializeField] private GameObject rebootAlert;
 
+        /// <summary>초기화 확인 팝업.</summary>
         [Tooltip("초기화 확인 팝업 오브젝트")]
         [SerializeField] private GameObject resetAlert;
 
@@ -26,14 +35,15 @@ namespace OpenMascotAI.Windows.Process
 
         #region Private Fields (비공개 필드)
 
-        private SaveController _saveController;
-        private ServerClient _serverClient;
-        private ActionManager _actionManager;
+        private SaveController _saveController;   // 설정 저장/초기화
+        private ServerClient _serverClient;       // 서버 재시작 요청
+        private ActionManager _actionManager;     // 로딩 연출
 
         #endregion
 
         #region Unity Lifecycle (유니티 생명주기)
 
+        /// <summary>GameManager에서 협력 컴포넌트 참조를 잡는다.</summary>
         private void Awake()
         {
             _saveController = GameManager.Instance.SaveController;

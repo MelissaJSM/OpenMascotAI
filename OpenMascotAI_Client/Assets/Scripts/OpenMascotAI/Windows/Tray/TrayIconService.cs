@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Windows/Tray/TrayIconService.cs
+// 시스템 트레이 아이콘·우클릭 메뉴·풍선 알림의 Win32 어댑터(MonoBehaviour). UiRuntimeBootstrap.InstallTray가 AddComponent 후 Install을
+// 부르고, 메뉴 항목 정의는 Layout.TrayMenuModel(순수). 메뉴 선택은 WndProc에서 큐에 넣고 Update(Unity 프레임)에서 실행한다.
+// 풍선(ShowBalloon)은 자비스 notify/타이머가 쓰며 SelfToasts에 기록해 NotificationManager의 되먹임 필터와 대조한다.
+// EN: Win32 adapter for the tray icon, its context menu and balloon notifications. Installed by
+//     UiRuntimeBootstrap; menu items come from TrayMenuModel. Commands chosen inside the subclassed WndProc are
+//     queued and executed on the Unity frame. Balloons are remembered in SelfToasts for toast-echo suppression.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
@@ -22,8 +31,8 @@ namespace OpenMascotAI.Windows.Tray
         #region Win32 Definitions
 
         const int WmTrayIcon = 0x0400 + 1; // WM_USER+1 — 트레이 콜백 메시지
-        const int WmRButtonUp = 0x0205;
-        const int WmLButtonUp = 0x0202;
+        const int WmRButtonUp = 0x0205;    // 콜백 lParam 하위 워드 — 아이콘 우클릭 뗌
+        const int WmLButtonUp = 0x0202;    // 콜백 lParam 하위 워드 — 아이콘 좌클릭 뗌(같은 메뉴)
         const int TrayId = 1;              // NOTIFYICONDATA.uID (콜백 wParam으로 회신됨)
 
         /// <summary>NOTIFYICONDATAW 표준 전체 필드 — 풍선 알림(NIF_INFO)과
@@ -48,50 +57,67 @@ namespace OpenMascotAI.Windows.Tray
             public IntPtr hBalloonIcon;
         }
 
+        /// <summary>Win32 POINT — GetCursorPos 출력(메뉴 표출 위치).</summary>
         [StructLayout(LayoutKind.Sequential)]
         struct Point { public int X, Y; }
 
+        /// <summary>WndProc 서명 — 서브클래싱으로 Unity 창의 메시지를 가로챈다. 정적 메서드만 마샬 가능(IL2CPP).</summary>
         [UnmanagedFunctionPointer(CallingConvention.Winapi)]
         delegate IntPtr WndProcDelegate(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 
+        /// <summary>트레이 아이콘 등록·갱신·삭제(NIM_*), 풍선(NIF_INFO).</summary>
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
         static extern bool Shell_NotifyIcon(int msg, ref NotifyIconData data);
+        /// <summary>Unity 메인 창 핸들 — TransparentApp의 캐시가 비었을 때 폴백.</summary>
         [DllImport("user32.dll")]
         static extern IntPtr GetActiveWindow();
+        /// <summary>창 프로시저 교체(GWLP_WNDPROC) — 트레이 콜백 메시지를 받으려면 우리 WndProc이 앞에 서야 한다. 이전 프로시저를 돌려준다.</summary>
         // 64비트 전용 배포 — SetWindowLongPtrW 직접 호출 (32비트 폴백 불요)
         [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
         static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr newProc);
+        /// <summary>처리하지 않은 메시지를 원래 Unity WndProc으로 넘긴다.</summary>
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         static extern IntPtr CallWindowProc(IntPtr prevProc, IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+        /// <summary>기본 창 프로시저 — 인스턴스가 사라진 뒤 도착한 메시지의 최후 처리.</summary>
         [DllImport("user32.dll", EntryPoint = "DefWindowProcW", CharSet = CharSet.Unicode)]
         static extern IntPtr DefWindowProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+        /// <summary>빈 팝업 메뉴 생성 — 클릭마다 새로 만들고 DestroyMenu로 지운다(체크·회색 상태를 매번 반영).</summary>
         [DllImport("user32.dll")]
         static extern IntPtr CreatePopupMenu();
+        /// <summary>메뉴 항목 추가(문자열·구분선·체크·회색 플래그).</summary>
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         static extern bool AppendMenu(IntPtr hMenu, int flags, IntPtr idNewItem, string content);
+        /// <summary>메뉴를 모달로 띄우고 TPM_RETURNCMD로 선택된 커맨드 id를 돌려준다(0 = 취소). 호출 스레드가 메시지 루프를 돈다.</summary>
         [DllImport("user32.dll")]
         static extern int TrackPopupMenu(IntPtr hMenu, int flags, int x, int y, int reserved, IntPtr hWnd, IntPtr rect);
+        /// <summary>메뉴 핸들 해제.</summary>
         [DllImport("user32.dll")]
         static extern bool DestroyMenu(IntPtr hMenu);
+        /// <summary>메뉴 소유 창을 전경으로 — 메뉴 밖 클릭으로 닫히게 하는 MSDN 패턴.</summary>
         [DllImport("user32.dll")]
         static extern bool SetForegroundWindow(IntPtr hWnd);
+        /// <summary>커서 화면 좌표 — 메뉴를 커서 위치에 띄운다.</summary>
         [DllImport("user32.dll")]
         static extern bool GetCursorPos(out Point pt);
+        /// <summary>exe에 박힌 아이콘 추출 — 트레이 아이콘. 실패는 Zero 또는 1.</summary>
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
         static extern IntPtr ExtractIcon(IntPtr hInst, string file, int index);
+        /// <summary>ExtractIcon으로 얻은 아이콘 해제.</summary>
         [DllImport("user32.dll")]
         static extern bool DestroyIcon(IntPtr hIcon);
+        /// <summary>시스템 전역 메시지 id 등록 — "TaskbarCreated"(Explorer 재시작 통지).</summary>
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         static extern uint RegisterWindowMessage(string message);
+        /// <summary>메시지 큐에 넣기 — TrackPopupMenu 직후 WM_NULL(포커스 잔류 보정).</summary>
         [DllImport("user32.dll")]
         static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 
-        const int NimAdd = 0, NimModify = 1, NimDelete = 2;
-        const int NifMessage = 1, NifIcon = 2, NifTip = 4, NifInfo = 0x10;
+        const int NimAdd = 0, NimModify = 1, NimDelete = 2;                 // Shell_NotifyIcon 동작
+        const int NifMessage = 1, NifIcon = 2, NifTip = 4, NifInfo = 0x10;   // NOTIFYICONDATA.uFlags — 유효 필드 표시
         const int NiifInfo = 1;   // NIIF_INFO — 풍선 아이콘(정보)
-        const int GwlpWndProc = -4;
-        const int MfString = 0, MfSeparator = 0x800, MfChecked = 8, MfGrayed = 1;
-        const int TpmReturnCmd = 0x100, TpmRightButton = 2;
+        const int GwlpWndProc = -4;                                          // SetWindowLongPtr 인덱스 — 창 프로시저
+        const int MfString = 0, MfSeparator = 0x800, MfChecked = 8, MfGrayed = 1;   // AppendMenu 플래그
+        const int TpmReturnCmd = 0x100, TpmRightButton = 2;                  // TrackPopupMenu 플래그
         const uint WmNull = 0;
 
         #endregion
@@ -105,23 +131,29 @@ namespace OpenMascotAI.Windows.Tray
         // HookProc(static)에서 비교하므로 static 캐시 (Install 시 1회 등록).
         static uint s_taskbarCreatedMsg;
 
-        List<TrayMenuItem> _items;
-        IntPtr _hWnd;
-        IntPtr _prevProc;
-        IntPtr _icon;
-        NotifyIconData _data;
+        List<TrayMenuItem> _items;        // 메뉴 정의(TrayMenuModel.Build 결과)
+        IntPtr _hWnd;                     // 서브클래싱한 Unity 창
+        IntPtr _prevProc;                 // 원래 WndProc(Remove 시 복원)
+        IntPtr _icon;                     // ExtractIcon 핸들(DestroyIcon 필요)
+        NotifyIconData _data;             // 등록본 — TaskbarCreated 재등록에 그대로 재사용
         bool _menuOpen; // TrackPopupMenu 모달 중 재진입 가드
-        readonly Queue<int> _pendingCommands = new Queue<int>();
+        readonly Queue<int> _pendingCommands = new Queue<int>();   // WndProc → Update로 넘기는 선택 커맨드(lock으로 보호)
 
+        /// <summary>Shell_NotifyIcon 등록에 성공했는가. 에디터·실패 시 false(호출부가 작업표시줄 유지 여부를 이 값으로 정한다).</summary>
         public bool Installed { get; private set; }
 
         #endregion
 
         #region Install / Remove
 
+        /// <summary>창 핸들 없이 설치(GetActiveWindow 폴백).</summary>
         public void Install(List<TrayMenuItem> items, string tooltip)
             => Install(items, tooltip, IntPtr.Zero);
 
+        /// <summary>
+        /// 트레이 설치 — WndProc 서브클래싱 → 아이콘 추출 → Shell_NotifyIcon(NIM_ADD). 어느 단계든 실패하면 되돌리고 Installed=false.
+        /// 프로세스당 한 인스턴스만(정적 s_instance); 에디터에서는 no-op.
+        /// </summary>
         /// <param name="items">TrayMenuModel.Build 결과 (배선 불변식 검증 완료본)</param>
         /// <param name="tooltip">트레이 아이콘 호버 툴팁 (최대 127자)</param>
         /// <param name="cachedHWnd">TransparentApp이 캐시한 창 핸들 — Zero면 GetActiveWindow 폴백
@@ -199,15 +231,19 @@ namespace OpenMascotAI.Windows.Tray
             Shell_NotifyIcon(NimModify, ref d);
         }
 
+        /// <summary>ByValTStr 고정 버퍼 길이에 맞춰 자른다(널 자리 하나를 뺀 max).</summary>
         static string Clamp(string s, int max)
         {
             s = s ?? string.Empty;
             return s.Length > max ? s.Substring(0, max) : s;
         }
 
+        /// <summary>종료 시 아이콘 제거(안 지우면 셸에 유령 아이콘이 남는다).</summary>
         void OnApplicationQuit() => Remove();
+        /// <summary>파괴 시 아이콘 제거·WndProc 복원.</summary>
         void OnDestroy() => Remove();
 
+        /// <summary>아이콘 삭제 → WndProc 복원 → 아이콘 핸들 해제 → 단일 인스턴스 참조 해제. 여러 번 불러도 안전.</summary>
         void Remove()
         {
 #if !UNITY_EDITOR
@@ -226,6 +262,7 @@ namespace OpenMascotAI.Windows.Tray
 #endif
         }
 
+        /// <summary>원래 Unity WndProc으로 되돌린다 — 이걸 빼먹으면 소멸한 델리게이트로 메시지가 들어와 크래시한다.</summary>
         void RestoreWndProc()
         {
             if (_prevProc != IntPtr.Zero && _hWnd != IntPtr.Zero)
@@ -250,6 +287,10 @@ namespace OpenMascotAI.Windows.Tray
 
         #region WndProc / Menu
 
+        /// <summary>
+        /// 서브클래싱된 WndProc(네이티브 메시지 루프에서 호출). 트레이 콜백(WM_USER+1)은 클릭이면 메뉴를 띄우고 삼킨다;
+        /// TaskbarCreated는 아이콘을 재등록한 뒤 원 프로시저로도 넘긴다; 나머지는 전부 CallWindowProc. 예외는 여기서 막는다(네이티브로 새면 크래시).
+        /// </summary>
         [AOT.MonoPInvokeCallback(typeof(WndProcDelegate))]
         static IntPtr HookProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)
         {
@@ -285,6 +326,10 @@ namespace OpenMascotAI.Windows.Tray
             return CallWindowProc(self._prevProc, hWnd, msg, wParam, lParam);
         }
 
+        /// <summary>
+        /// 메뉴를 만들어 커서 위치에 모달로 띄우고, 선택된 커맨드를 _pendingCommands에 넣는다(실행은 Update). WndProc 문맥에서 불리므로
+        /// 여기서 Unity API를 부르지 않는다. 체크·회색 상태는 띄울 때마다 델리게이트로 다시 묻는다.
+        /// </summary>
         void ShowMenu()
         {
             if (_menuOpen) return; // TrackPopupMenu 모달 중 트레이 재클릭 재진입 방지
@@ -328,6 +373,7 @@ namespace OpenMascotAI.Windows.Tray
             }
         }
 
+        /// <summary>큐에 쌓인 메뉴 커맨드를 메인 스레드에서 실행한다 — 실행 직전 IsEnabled를 다시 묻고, 한 항목의 예외가 나머지를 막지 않게 한다.</summary>
         void Update()
         {
             // WndProc(네이티브 재진입 문맥)에서 바로 실행하지 않고 Unity 프레임에서 소비

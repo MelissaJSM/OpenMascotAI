@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Windows/Display/MonitorInterop.cs
+// 모니터 Win32 래퍼 — 창이 올라간 모니터의 rect/작업 영역·HMONITOR, 연결된 모니터 열거(친숙 이름 포함).
+// TransparentApp(이동 판정·캡처 rect)·WorkAreaProvider(작업 영역)·ForegroundProbe(캡처 모니터 필터)·DesktopObserver(캡처 디스플레이)가 부른다.
+// EN: Monitor helpers: rect/work area and HMONITOR of the monitor under a window, plus enumeration of all
+//     monitors with friendly names (via DisplayConfigNames). Used by TransparentApp, WorkAreaProvider,
+//     ForegroundProbe and DesktopObserver.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
@@ -12,9 +20,11 @@ namespace OpenMascotAI.Windows.Display
     /// </summary>
     public static class MonitorInterop
     {
+        /// <summary>Win32 RECT(가상 데스크톱 좌표, 좌상단 원점) — WorkAreaProvider의 SPI 호출도 이 형을 쓴다.</summary>
         [StructLayout(LayoutKind.Sequential)]
         public struct Rect32 { public int Left, Top, Right, Bottom; }
 
+        /// <summary>GetMonitorInfo 출력(장치 이름 없는 기본판) — 전체 rect·작업 영역·플래그.</summary>
         [StructLayout(LayoutKind.Sequential)]
         struct MONITORINFO
         {
@@ -24,11 +34,13 @@ namespace OpenMascotAI.Windows.Display
             public uint Flags;
         }
 
-        const uint MonitorDefaultToNearest = 2;
+        const uint MonitorDefaultToNearest = 2;   // MONITOR_DEFAULTTONEAREST — 창이 화면 밖이어도 가장 가까운 모니터
 
+        /// <summary>창이 올라간(또는 가장 가까운) 모니터 핸들.</summary>
         [DllImport("user32.dll")]
         static extern IntPtr MonitorFromWindow(IntPtr hWnd, uint flags);
 
+        /// <summary>모니터 rect·작업 영역 조회(MONITORINFO판). Size를 먼저 채워야 한다.</summary>
         [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO info);
@@ -53,6 +65,7 @@ namespace OpenMascotAI.Windows.Display
 
         // ── 모니터 열거 (리얼톡 캡처 디스플레이, 스펙 2026-09-13 realtalk-capture-monitor §4-3) ──
 
+        /// <summary>GetMonitorInfoW 출력(확장판) — 기본판 + GDI 장치 이름(\\.\DISPLAYn, DisplayConfigNames 표의 키).</summary>
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         struct MONITORINFOEX
         {
@@ -64,14 +77,17 @@ namespace OpenMascotAI.Windows.Display
             public string Device;
         }
 
-        const uint MonitorInfoFlagPrimary = 1;
+        const uint MonitorInfoFlagPrimary = 1;   // MONITORINFOF_PRIMARY
 
+        /// <summary>EnumDisplayMonitors 콜백 서명.</summary>
         delegate bool MonitorEnumProc(IntPtr hMonitor, IntPtr hdcMonitor, ref Rect32 monitorRect, IntPtr data);
 
+        /// <summary>모니터 rect·작업 영역·장치 이름 조회(MONITORINFOEX판, 같은 export GetMonitorInfoW).</summary>
         [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW", CharSet = CharSet.Unicode)]
         [return: MarshalAs(UnmanagedType.Bool)]
         static extern bool GetMonitorInfoEx(IntPtr hMonitor, ref MONITORINFOEX info);
 
+        /// <summary>모니터 전부 열거 — ListMonitors.</summary>
         [DllImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
         static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr clip, MonitorEnumProc proc, IntPtr data);
@@ -79,6 +95,7 @@ namespace OpenMascotAI.Windows.Display
         // IL2CPP는 클로저/인스턴스 델리게이트를 네이티브로 마샬할 수 없다 — static + MonoPInvokeCallback, 상태는 GCHandle로.
         static readonly MonitorEnumProc s_monitorEnumProc = OnEnumMonitor;
 
+        /// <summary>열거 콜백이 GCHandle로 받는 수집 그릇 — (rect, 주 모니터 여부, 장치 이름).</summary>
         sealed class MonitorEnumState
         {
             public readonly List<(Rect32 Bounds, bool Primary, string Device)> Items = new();
@@ -107,6 +124,7 @@ namespace OpenMascotAI.Windows.Display
             return CaptureMonitorModel.Sort(result);
         }
 
+        /// <summary>EnumDisplayMonitors 콜백 — 모니터마다 MONITORINFOEX를 읽어 state에 쌓는다. 항상 true(계속 열거).</summary>
         [AOT.MonoPInvokeCallback(typeof(MonitorEnumProc))]
         static bool OnEnumMonitor(IntPtr hMonitor, IntPtr hdcMonitor, ref Rect32 monitorRect, IntPtr data)
         {

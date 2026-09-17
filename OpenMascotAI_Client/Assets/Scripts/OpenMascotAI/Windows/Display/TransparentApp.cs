@@ -1,3 +1,13 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Windows/Display/TransparentApp.cs
+// 투명 전체화면 창(MonoBehaviour) — DWM 프레임 확장 + WS_EX_LAYERED로 배경을 투명하게 하고, 클릭 투과(WS_EX_TRANSPARENT)·최상위·
+// 캡처 제외(SetWindowDisplayAffinity)·툴 창(작업표시줄 숨김)·표시 모니터 이동을 관리한다. 실빌드 전용(#if !UNITY_EDITOR).
+// GameManager가 들고 있고 ClickThroughController(SetWindows로 투과 전환)·설정 커밋(ApplyMonitorSelection)·UI 설치기(EnableToolWindow)·
+// 파일 대화상자를 여는 카드 컨트롤러(EnableInteractionForDialog)가 부른다.
+// EN: The transparent full-screen host window. Makes the Unity window see-through via DWM frame extension +
+//     WS_EX_LAYERED, toggles click-through, topmost, capture exclusion, tool-window style and target-monitor
+//     moves. Build-only; driven by GameManager/InputHandler, settings commit and the UI installer.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Runtime.InteropServices;
 using UnityEngine;
@@ -14,6 +24,7 @@ namespace OpenMascotAI.Windows.Display
     {
         #region Win32 API Definitions (Win32 API 정의)
 
+        /// <summary>DWM MARGINS — LeftWidth = -1이면 프레임을 클라이언트 전체로 확장(= 창 전체가 알파 합성 대상).</summary>
         [StructLayout(LayoutKind.Sequential)]
         public struct Margins
         {
@@ -23,32 +34,41 @@ namespace OpenMascotAI.Windows.Display
             public int BottomHeight;
         }
 
+        /// <summary>Unity 메인 창 핸들 — Start(프레임 0, 우리 창이 활성)에서 잡는다.</summary>
         [DllImport("user32.dll")]
         public static extern IntPtr GetActiveWindow();
 
+        /// <summary>확장 스타일 읽기. GWL_EXSTYLE는 32비트 값이라 x64에서도 Ptr 판 없이 충분하다.</summary>
         [DllImport("user32.dll")]
         public static extern uint GetWindowLong(IntPtr hWnd, int nIndex);
 
+        /// <summary>확장 스타일 쓰기 — 레이어드·투과·툴 창 플래그 조립(SetWindows).</summary>
         [DllImport("user32.dll")]
         public static extern int SetWindowLong(IntPtr hWnd, int nIndex, uint dwNewLong);
 
+        /// <summary>Z순서 맨 위로 — SetWindows에서 최상위 재적용 전에.</summary>
         [DllImport("user32.dll")]
         public static extern int BringWindowToTop(IntPtr hwnd);
 
+        /// <summary>최상위/비최상위 전환·전체화면 배치·SWP_FRAMECHANGED 통지.</summary>
         [DllImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
         public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint uFlags);
 
+        /// <summary>DWM 프레임을 클라이언트 영역으로 확장 — 투명화의 핵심(DWM이 클라이언트 알파를 합성하게 된다). 반환 HRESULT는 자가 점검에 쓴다.</summary>
         [DllImport("Dwmapi.dll")]
         public static extern uint DwmExtendFrameIntoClientArea(IntPtr hWnd, ref Margins margins);
 
+        /// <summary>DWM 합성 켜짐 여부 — 자가 점검(꺼져 있으면 투명화 불가).</summary>
         [DllImport("Dwmapi.dll")]
         static extern int DwmIsCompositionEnabled(out bool enabled);
 
+        /// <summary>창 숨김(SW_HIDE) — 종료 시 스타일 복원 전에 검은 프레임이 보이지 않게.</summary>
         // 🔥 [핵심 추가] 창을 숨기기 위한 ShowWindow API
         [DllImport("user32.dll")]
         public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
 
+        /// <summary>창 표시 어피니티 — WDA_EXCLUDEFROMCAPTURE면 스크린샷·녹화·리얼톡 캡처에 우리 창이 찍히지 않는다.</summary>
         // 창을 모든 화면 캡처에서 제외하기 위한 API (Win10 2004+)
         [DllImport("user32.dll")]
         public static extern bool SetWindowDisplayAffinity(IntPtr hWnd, uint dwAffinity);
@@ -81,9 +101,13 @@ namespace OpenMascotAI.Windows.Display
         private const uint SwpNosize = 0x0001;
         private const uint SwpNomove = 0x0002;
         private const uint SwpFramechanged = 0x0020; // 스타일 변경을 셸에 통지
+        /// <summary>GetWindowLong/SetWindowLong 인덱스 — 확장 스타일.</summary>
         public const int GwlExstyle = -20;
+        /// <summary>WS_EX_LAYERED — 알파 합성 창(투명화 전제).</summary>
         public const uint WsExLayered = 0x00080000;
+        /// <summary>WS_EX_TRANSPARENT — 마우스 입력이 창을 통과해 아래 창으로 간다(클릭 투과 모드).</summary>
         public const uint WsExTransparent = 0x00000020;
+        /// <summary>WS_EX_TOOLWINDOW — 작업표시줄/Alt+Tab에서 숨김.</summary>
         public const uint WsExToolWindow = 0x00000080; // 작업표시줄/Alt+Tab에서 숨김
 
         // 🔥 [핵심 추가] 창 숨김 명령어 상수
@@ -143,6 +167,10 @@ namespace OpenMascotAI.Windows.Display
         // 구 Awake(TextManager 획득 → DebugText 갱신용)는 디버그 탭 전환으로 제거 — 표시는 IsProgramFocus로 읽는다.
 
 #if !UNITY_EDITOR
+        /// <summary>
+        /// 실빌드 기동(씬마다 다시 돈다): 창 핸들 확보 → 캡처 어피니티·자동 시작 동기화 → 원래 스타일 백업 → DWM 프레임 확장 +
+        /// WS_EX_LAYERED → 자가 점검 → 최상위 전체화면(저장된 표시 모니터가 있으면 좌표 스냅 없이 MoveToDisplay로).
+        /// </summary>
         void Start()
         {
             Application.runInBackground = true;
@@ -209,6 +237,7 @@ namespace OpenMascotAI.Windows.Display
             else Debug.LogWarning("[TransparentApp] " + report + " — 투명화가 안 되면 Player Settings(D3D11 단독·DXGI 플립 모델 OFF)부터 확인");
         }
 
+        /// <summary>종료 시 창을 숨긴 뒤 확장 스타일·DWM 프레임·최상위를 원래대로 되돌린다(검은 전체화면 깜빡임 방지).</summary>
         // 🔥 [핵심 수정] 앱 종료 시 창을 먼저 숨긴 후 안전하게 스타일 복원
         void OnApplicationQuit()
         {
@@ -234,6 +263,10 @@ namespace OpenMascotAI.Windows.Display
 
         #region Window Control (윈도우 제어)
 
+        /// <summary>
+        /// 현재 Toggle 값대로 확장 스타일을 재적용하고 최상위로 올린다 — true면 클릭 가능(LAYERED), false면 클릭 투과(LAYERED|TRANSPARENT).
+        /// ClickThroughController가 집중 모드 전환마다, IntroFlowController가 기동 시, 파일 대화상자를 닫은 카드 컨트롤러가 복원용으로 부른다. 실빌드에서만 의미 있다(핸들 필요).
+        /// </summary>
         public void SetWindows()
         {
             BringWindowToTop(_hWnd);
@@ -360,6 +393,7 @@ namespace OpenMascotAI.Windows.Display
 
         #region Dialog Interaction Helpers (다이얼로그 상호작용 헬퍼)
 
+        /// <summary>네이티브 대화상자(파일 선택 등)를 띄우기 전 — 클릭 투과를 끄고 최상위를 해제해 대화상자가 우리 창 뒤에 깔리지 않게 한다. 끝나면 SetWindows(또는 RestoreWindowSettings)로 복원.</summary>
         public void EnableInteractionForDialog()
         {
 #if !UNITY_EDITOR
@@ -386,6 +420,7 @@ namespace OpenMascotAI.Windows.Display
 #endif
         }
 
+        /// <summary>대화상자가 닫힌 뒤 EnableInteractionForDialog 이전 상태(투과 여부·최상위)로 복귀. 현재 호출처는 없고 카드 컨트롤러는 SetWindows를 직접 부른다.</summary>
         public void RestoreWindowSettings()
         {
 #if !UNITY_EDITOR

@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Windows/Watchers/NotificationManager.cs
+// 알림 감시 총괄(MonoBehaviour) — 설정값(0/1/2)에 따라 WindowsToastWatcher·KakaoPopupWatcher를 켜고 끄며, 매 프레임 결과를
+// 걷어 ServerClient.SendNotificationAlert로 넘긴다. 잠금 화면 중엔 버리고, 우리 트레이 풍선이 되돌아온 토스트는 SelfToastFilter로 거른다.
+// SetMode는 SettingsBindingInstaller(알림 설정 바인딩)가 부른다.
+// EN: Notification watcher coordinator: starts/stops the toast and KakaoTalk popup watchers per the setting,
+//     drains their results each frame and forwards them to ServerClient. Drops results while the lock panel is
+//     up and suppresses our own tray balloons echoed back as toasts (SelfToastFilter).
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -17,19 +26,21 @@ namespace OpenMascotAI.Windows.Watchers
     /// </summary>
     public class NotificationManager : MonoBehaviour
     {
+        /// <summary>알림을 보낼 서버 클라이언트. 인스펙터에 없으면 Awake가 씬에서 찾는다.</summary>
         [Header("Server Reference")]
         public ServerClient serverClient;
 
         private readonly KakaoPopupWatcher _kakaoWatcher = new KakaoPopupWatcher();
         private readonly WindowsToastWatcher _toastWatcher = new WindowsToastWatcher();
-        private readonly List<WindowsToastWatcher.Toast> _toastResults = new List<WindowsToastWatcher.Toast>();
+        private readonly List<WindowsToastWatcher.Toast> _toastResults = new List<WindowsToastWatcher.Toast>();   // 프레임마다 비워 재사용
 
-        private string _captureDir;
+        private string _captureDir;      // persistentDataPath/Captures — 카톡 팝업 PNG 저장 위치
         private bool _toastOn;
         private bool _kakaoOn;
-        private TrayIconService _tray;
-        private bool _trayWarned;
+        private TrayIconService _tray;   // 늦게 찾는 캐시(아래 Tray 프로퍼티 참조)
+        private bool _trayWarned;        // 트레이 없음 경고 1회 가드
 
+        /// <summary>캡처 저장 폴더 경로를 정하고 serverClient가 비어 있으면 씬에서 찾는다.</summary>
         private void Awake()
         {
             _captureDir = Path.Combine(Application.persistentDataPath, "Captures");
@@ -75,8 +86,10 @@ namespace OpenMascotAI.Windows.Watchers
             Debug.Log($"<color=cyan>[NotificationManager]</color> 알림 감시 모드 변경: 토스트={(toast ? "켜짐" : "꺼짐")}, 카카오톡={(kakao ? "켜짐" : "꺼짐")}");
         }
 
+        /// <summary>두 워처 모두 정지(모드 0과 같음) — 파괴·종료 시.</summary>
         public void StopWatchers() => SetMode(0);
 
+        /// <summary>매 프레임 워처 결과를 걷는다 — 카톡 캡처 큐 비우기·토스트 폴링, 잠금 중이면 버리고 자기 알림은 거른 뒤 서버로.</summary>
         private void Update()
         {
             if (!_toastOn && !_kakaoOn) return;
@@ -125,6 +138,7 @@ namespace OpenMascotAI.Windows.Watchers
             return gm != null && gm.ActionManager != null && gm.ActionManager.IsLockedPanelActive();
         }
 
+        /// <summary>카톡 팝업 픽셀을 PNG로 저장하고 그 경로를 이미지 알림으로 서버에 보낸다. 메인 스레드(Texture2D 사용).</summary>
         private void HandleKakaoCapture(KakaoPopupWatcher.Capture capture)
         {
             try
@@ -148,7 +162,9 @@ namespace OpenMascotAI.Windows.Watchers
             }
         }
 
+        /// <summary>파괴 시 워처 정지(백그라운드 스레드·네이티브 리스너 정리).</summary>
         private void OnDestroy() => StopWatchers();
+        /// <summary>종료 시 워처 정지.</summary>
         private void OnApplicationQuit() => StopWatchers();
     }
 }

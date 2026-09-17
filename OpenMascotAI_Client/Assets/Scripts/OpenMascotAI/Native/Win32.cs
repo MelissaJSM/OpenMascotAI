@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Native/Win32.cs
+// 창·모니터·입력·전원·휴지통용 Win32 P/Invoke 묶음과 얇은 헬퍼(창 열거·포커스·유니코드 타이핑·긴 경로·휴지통).
+// 자비스 도구(Jarvis/Tools의 WindowTools·DisplayTools·InputTools·SystemTools·FileTools·WindowQuery)와
+// JarvisHost.Tools가 부른다. 프로세스 계층은 짝 파일 Win32Process.cs, 오디오는 CoreAudio.cs.
+// EN: Win32 P/Invoke bundle (user32/dwmapi/powrprof/kernel32/shell32) plus small helpers for window
+//     enumeration, focus, unicode typing, long paths and the recycle bin. Used by the Jarvis tool set;
+//     process-level calls live in Win32Process.cs. Callbacks are static + MonoPInvokeCallback for IL2CPP.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
@@ -13,14 +22,18 @@ namespace OpenMascotAI.Native
     public static class Win32
     {
         // ── 구조체 ────────────────────────────────────────────────────────
+        /// <summary>Win32 RECT — 좌상단 원점, 픽셀. Right/Bottom은 배타적 경계.</summary>
         [StructLayout(LayoutKind.Sequential)]
         public struct RECT
         {
             public int Left, Top, Right, Bottom;
+            /// <summary>너비(Right - Left).</summary>
             public int W => Right - Left;
+            /// <summary>높이(Bottom - Top).</summary>
             public int H => Bottom - Top;
         }
 
+        /// <summary>GetMonitorInfo(W) 출력 — 모니터 전체 rect·작업 영역·주 모니터 플래그·GDI 장치 이름(\\.\DISPLAYn).</summary>
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         public struct MONITORINFOEX
         {
@@ -32,6 +45,7 @@ namespace OpenMascotAI.Native
             public string szDevice;
         }
 
+        /// <summary>GetSystemPowerStatus 출력 — 전원 연결 여부·배터리 잔량(%)·남은 시간(초, 모르면 -1). 자비스 get_battery 도구용.</summary>
         [StructLayout(LayoutKind.Sequential)]
         public struct SYSTEM_POWER_STATUS
         {
@@ -43,6 +57,7 @@ namespace OpenMascotAI.Native
             public int BatteryFullLifeTime;
         }
 
+        /// <summary>SHFileOperation 입력 — 휴지통 이동(FO_DELETE + FOF_ALLOWUNDO)에만 쓴다. pFrom은 이중 널 종료 문자열.</summary>
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         public struct SHFILEOPSTRUCT
         {
@@ -56,6 +71,7 @@ namespace OpenMascotAI.Native
             public string lpszProgressTitle;
         }
 
+        /// <summary>SendInput의 키보드 항목 — TypeUnicode에서는 wVk=0, wScan=문자, KEYEVENTF_UNICODE로 쓴다.</summary>
         [StructLayout(LayoutKind.Sequential)]
         public struct KEYBDINPUT
         {
@@ -66,6 +82,7 @@ namespace OpenMascotAI.Native
             public IntPtr dwExtraInfo;
         }
 
+        /// <summary>SendInput 입력 항목(키보드 전용 레이아웃). 크기가 네이티브 INPUT과 정확히 같아야 SendInput이 항목을 받아들인다.</summary>
         // type(4) + 정렬용 4바이트 + KEYBDINPUT(24) + pad(8, MOUSEINPUT과 같은 union 크기 32바이트를 맞춤) = 40바이트(x64).
         [StructLayout(LayoutKind.Sequential)]
         public struct INPUT
@@ -76,65 +93,113 @@ namespace OpenMascotAI.Native
         }
 
         // ── 상수 ──────────────────────────────────────────────────────────
+        /// <summary>ShowWindow 명령 — 숨김·보통·최대화·표시·최소화·복원.</summary>
         public const int SW_HIDE = 0, SW_SHOWNORMAL = 1, SW_MAXIMIZE = 3, SW_SHOW = 5, SW_MINIMIZE = 6, SW_RESTORE = 9;
+        /// <summary>창 메시지 — WM_CLOSE(앱 창 닫기 요청), WM_SYSCOMMAND(SC_MONITORPOWER 등 시스템 명령).</summary>
         public const uint WM_CLOSE = 0x0010, WM_SYSCOMMAND = 0x0112;
+        /// <summary>WM_SYSCOMMAND wParam — 모니터 전원(lParam 2 = 끄기, -1 = 켜기).</summary>
         public const int SC_MONITORPOWER = 0xF170;
         /// <summary>SendMessageTimeout 플래그 — 받는 창이 멈춰 있으면 기다리지 않고 곧바로 돌아온다.</summary>
         public const uint SMTO_ABORTIFHUNG = 0x0002;
+        /// <summary>SetWindowPos 플래그 — 크기 유지·위치 유지·Z순서 유지·활성화 안 함·표시.</summary>
         public const uint SWP_NOSIZE = 0x0001, SWP_NOMOVE = 0x0002, SWP_NOZORDER = 0x0004, SWP_NOACTIVATE = 0x0010, SWP_SHOWWINDOW = 0x0040;
+        /// <summary>SetWindowPos hWndInsertAfter — 항상 위.</summary>
         public static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
+        /// <summary>SetWindowPos hWndInsertAfter — 항상 위 해제.</summary>
         public static readonly IntPtr HWND_NOTOPMOST = new IntPtr(-2);
+        /// <summary>모든 최상위 창에 메시지 브로드캐스트(배경화면 변경 통지 등) — SendMessageTimeout과 함께 쓴다.</summary>
         public static readonly IntPtr HWND_BROADCAST = new IntPtr(0xffff);
+        /// <summary>GetWindowLongPtr 인덱스 — 확장 스타일.</summary>
         public const int GWL_EXSTYLE = -20;
+        /// <summary>확장 스타일 — 툴 창(작업표시줄에 없음)·앱 창(작업표시줄에 강제 표시). 앱 창 판정에 함께 본다.</summary>
         public const long WS_EX_TOOLWINDOW = 0x00000080L, WS_EX_APPWINDOW = 0x00040000L;
+        /// <summary>DwmGetWindowAttribute 속성 — 창이 클록(다른 가상 데스크톱·UWP 대기 상태)됐는지.</summary>
         public const int DWMWA_CLOAKED = 14;
+        /// <summary>GetWindow 명령 — 소유자 창.</summary>
         public const uint GW_OWNER = 4;
+        /// <summary>SHFileOperation 동작 — 삭제(FOF_ALLOWUNDO와 함께면 휴지통 이동).</summary>
         public const uint FO_DELETE = 0x0003;
+        /// <summary>SHFileOperation 플래그 — 휴지통(되돌리기 허용)·확인 없음·진행 UI 없음.</summary>
         public const ushort FOF_ALLOWUNDO = 0x0040, FOF_NOCONFIRMATION = 0x0010, FOF_SILENT = 0x0004;
+        /// <summary>SystemParametersInfo 동작 — 배경화면 설정.</summary>
         public const uint SPI_SETDESKWALLPAPER = 0x0014;
+        /// <summary>SystemParametersInfo 동작 — 현재 배경화면 경로 조회.</summary>
         public const uint SPI_GETDESKWALLPAPER = 0x0073;
+        /// <summary>SystemParametersInfo fWinIni — 프로필에 기록·변경 통지 브로드캐스트.</summary>
         public const uint SPIF_UPDATEINIFILE = 0x01, SPIF_SENDWININICHANGE = 0x02;
+        /// <summary>keybd_event/KEYBDINPUT 플래그 — 키 뗌·유니코드 문자 입력.</summary>
         public const uint KEYEVENTF_KEYUP = 0x0002, KEYEVENTF_UNICODE = 0x0004;
+        /// <summary>INPUT.type — 키보드 입력.</summary>
         public const uint INPUT_KEYBOARD = 1;
+        /// <summary>가상 키 — Alt. Focus가 포그라운드 전환 제약을 풀 때 한 번 누른다.</summary>
         public const int VK_MENU = 0x12;
+        /// <summary>가상 키 — 볼륨 음소거·내림·올림. 현재 호출처 없음 — 볼륨은 CoreAudio(절대값 지정 가능)가 맡는다.</summary>
         public const int VK_VOLUME_MUTE = 0xAD, VK_VOLUME_DOWN = 0xAE, VK_VOLUME_UP = 0xAF;
+        /// <summary>가상 키 — 미디어 다음·이전·정지·재생/일시정지(MediaTools.media_control이 Tap으로 누른다).</summary>
         public const int VK_MEDIA_NEXT_TRACK = 0xB0, VK_MEDIA_PREV_TRACK = 0xB1, VK_MEDIA_STOP = 0xB2, VK_MEDIA_PLAY_PAUSE = 0xB3;
         const uint MONITOR_DEFAULTTONEAREST = 2;
         const uint MONITORINFOF_PRIMARY = 0x00000001;
 
+        /// <summary>EnumWindows 콜백 서명. IL2CPP에서는 정적 메서드 + [AOT.MonoPInvokeCallback]만 넘길 수 있다.</summary>
         public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+        /// <summary>EnumDisplayMonitors 콜백 서명(정적 메서드 제약은 EnumWindowsProc과 같다).</summary>
         public delegate bool MonitorEnumProc(IntPtr hMonitor, IntPtr hdcMonitor, ref RECT lprcMonitor, IntPtr dwData);
 
         // ── user32 ────────────────────────────────────────────────────────
+        /// <summary>최상위 창 전부 열거 — ListWindows·Win32Process.Enumerate의 기반.</summary>
         [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+        /// <summary>창이 보이는가(WS_VISIBLE) — 숨은 도우미 창 제외용.</summary>
         [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+        /// <summary>핸들이 아직 유효한 창인가 — 닫기 뒤 소멸 확인.</summary>
         [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr hWnd);
+        /// <summary>최소화 상태인가 — Focus가 복원 여부를 정할 때.</summary>
         [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+        /// <summary>창 제목 길이 — GetTitle의 버퍼 크기 산정.</summary>
         [DllImport("user32.dll")] public static extern int GetWindowTextLength(IntPtr hWnd);
+        /// <summary>창 제목 읽기(nMaxCount-1자까지 복사).</summary>
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+        /// <summary>창을 만든 프로세스 pid — 창에 프로세스 이름을 붙이거나 pid로 창을 고를 때.</summary>
         [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out int lpdwProcessId);
+        /// <summary>창 관계 조회(GW_OWNER 등) — 대화상자(소유된 창) 판별.</summary>
         [DllImport("user32.dll", SetLastError = true)] public static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
+        /// <summary>현재 포그라운드 창.</summary>
         [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+        /// <summary>창을 포그라운드로. 호출 프로세스가 입력 소유자가 아니면 거부될 수 있어 Focus가 Alt 탭으로 우회한다.</summary>
         [DllImport("user32.dll", SetLastError = true)] public static extern bool SetForegroundWindow(IntPtr hWnd);
+        /// <summary>창 표시 상태 변경(SW_*) — 최소화·복원·최대화 도구.</summary>
         [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+        /// <summary>창 위치·크기·Z순서 변경 — Place(창 배치 도구).</summary>
         [DllImport("user32.dll", SetLastError = true)] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+        /// <summary>창의 화면 rect(가상 데스크톱 좌표).</summary>
         [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+        /// <summary>메시지를 큐에 넣고 바로 돌아온다 — WM_CLOSE 보내기(응답을 기다리지 않아 멈춘 창에도 안전).</summary>
         [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+        /// <summary>메시지를 동기로 보낸다 — 단일 창 대상(모니터 전원 등). 브로드캐스트에는 쓰지 말 것(아래 참조).</summary>
         [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+        /// <summary>시간 제한이 있는 동기 메시지 — HWND_BROADCAST 통지(배경화면 변경 등)에 쓴다.</summary>
         // HWND_BROADCAST로 SendMessage를 쓰면 응답 없는 창 하나 때문에 무한정 멈춘다 — 브로드캐스트는 Timeout 판을 쓴다.
         [DllImport("user32.dll", SetLastError = true)]
         public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam, uint fuFlags, uint uTimeout, out IntPtr lpdwResult);
+        /// <summary>창 스타일 값 읽기(GWL_EXSTYLE) — 툴 창/앱 창 판정.</summary>
         // GetWindowLongPtrW는 64비트 user32에만 있는 export다(32비트에는 GetWindowLong뿐).
         // 이 프로젝트는 x64 전용 빌드이므로 분기 없이 W 진입점을 직접 부른다.
         [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", CharSet = CharSet.Unicode, SetLastError = true)]
         public static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
+        /// <summary>창이 올라간 모니터 핸들(MONITOR_DEFAULTTONEAREST) — 창 목록의 모니터 번호 매기기.</summary>
         [DllImport("user32.dll")] public static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint dwFlags);
+        /// <summary>모니터 rect·작업 영역·장치 이름(MONITORINFOEX) 조회. cbSize를 먼저 채워야 한다.</summary>
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFOEX lpmi);
+        /// <summary>모니터 전부 열거 — ListMonitors의 기반.</summary>
         [DllImport("user32.dll")] public static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr lprcClip, MonitorEnumProc lpfnEnum, IntPtr dwData);
+        /// <summary>가상 키 누름/뗌 합성(구식 API) — Tap과 Focus의 Alt 탭.</summary>
         [DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, IntPtr dwExtraInfo);
+        /// <summary>입력 항목 배열 주입 — TypeUnicode의 문자 단위 타이핑. cbSize는 Marshal.SizeOf(INPUT)와 같아야 한다.</summary>
         [DllImport("user32.dll")] public static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
+        /// <summary>워크스테이션 잠금(Win+L과 같음) — 자비스 lock 도구.</summary>
         [DllImport("user32.dll")] public static extern void LockWorkStation();
+        /// <summary>시스템 매개변수 설정(문자열 입력판) — 배경화면 설정(SPI_SETDESKWALLPAPER).</summary>
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool SystemParametersInfo(uint uiAction, uint uiParam, string pvParam, uint fWinIni);
+        /// <summary>시스템 매개변수 조회(버퍼 출력판) — 배경화면 경로 읽기(SPI_GETDESKWALLPAPER).</summary>
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool SystemParametersInfo(uint uiAction, uint uiParam, StringBuilder pvParam, uint fWinIni);
 
         /// <summary>현재 배경화면 파일 경로(없거나 실패면 null) — set_wallpaper 되돌리기용.</summary>
@@ -151,13 +216,18 @@ namespace OpenMascotAI.Native
         }
 
         // ── dwmapi ────────────────────────────────────────────────────────
+        /// <summary>DWM 창 속성 조회 — DWMWA_CLOAKED로 다른 가상 데스크톱의 창을 목록에서 뺀다(IsWindowVisible만으로는 못 거른다).</summary>
         [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out int pvAttribute, int cbAttribute);
 
         // ── powrprof / kernel32 ─────────────────────────────────────────
+        /// <summary>절전(hibernate=false)·최대 절전(true) 진입 — 자비스 sleep 도구.</summary>
         [DllImport("powrprof.dll")] public static extern bool SetSuspendState(bool hibernate, bool forceCritical, bool disableWakeEvent);
+        /// <summary>전원·배터리 상태 조회 — 자비스 get_battery 도구.</summary>
         [DllImport("kernel32.dll")] public static extern bool GetSystemPowerStatus(out SYSTEM_POWER_STATUS lpSystemPowerStatus);
+        /// <summary>부팅 후 경과 밀리초(64비트, 뒤집히지 않음) — 가동 시간·유휴 시간 계산.</summary>
         // Environment.TickCount64는 Unity의 netstandard 프로파일에 없고 TickCount는 24.8일마다 뒤집힌다 — 부팅 후 밀리초는 여기서 직접 받는다.
         [DllImport("kernel32.dll")] public static extern ulong GetTickCount64();
+        /// <summary>PATH·System32에서 파일 검색 — FindOnPath 전용.</summary>
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         static extern int SearchPathW(string lpPath, string lpFileName, string lpExtension, int nBufferLength, StringBuilder lpBuffer, IntPtr lpFilePart);
 
@@ -177,10 +247,13 @@ namespace OpenMascotAI.Native
         }
 
         // ── shell32 ──────────────────────────────────────────────────────
+        /// <summary>셸 파일 작업 — 휴지통 이동(MoveToRecycleBin). File.Delete는 휴지통을 거치지 않아 되돌릴 수 없다.</summary>
         [DllImport("shell32.dll", EntryPoint = "SHFileOperationW", CharSet = CharSet.Unicode, SetLastError = true)] public static extern int SHFileOperation(ref SHFILEOPSTRUCT lpFileOp);
+        /// <summary>휴지통 비우기 — 자비스 empty_recycle_bin 도구. pszRootPath null이면 모든 드라이브.</summary>
         [DllImport("shell32.dll", EntryPoint = "SHEmptyRecycleBinW", CharSet = CharSet.Unicode)] public static extern int SHEmptyRecycleBin(IntPtr hwnd, string pszRootPath, uint dwFlags);
 
         // ── 헬퍼: 창 ─────────────────────────────────────────────────────
+        /// <summary>창 제목. 제목이 없거나 조회 실패면 "".</summary>
         public static string GetTitle(IntPtr h)
         {
             int len = GetWindowTextLength(h);
@@ -190,6 +263,7 @@ namespace OpenMascotAI.Native
             return sb.ToString();
         }
 
+        /// <summary>ListWindows 항목 — 핸들·제목·pid·프로세스 이름·화면 rect·모니터 번호(1부터)·최소화 여부.</summary>
         public sealed class WindowInfo
         {
             public IntPtr Handle; public string Title; public int Pid; public string Process; public RECT Rect; public int Monitor; public bool Minimized;
@@ -263,9 +337,11 @@ namespace OpenMascotAI.Native
             SetForegroundWindow(h);
         }
 
+        /// <summary>창을 rect 위치·크기로 옮긴다(Z순서·포커스는 건드리지 않음) — 창 배치 도구.</summary>
         public static void Place(IntPtr h, RECT r)
             => SetWindowPos(h, IntPtr.Zero, r.Left, r.Top, r.W, r.H, SWP_NOZORDER | SWP_NOACTIVATE);
 
+        /// <summary>가상 키 한 번 누르기(누름+뗌) — 미디어 키(MediaTools)·단축키 입력(InputTools).</summary>
         public static void Tap(int vk)
         {
             keybd_event((byte)vk, 0, 0, IntPtr.Zero);
@@ -286,6 +362,7 @@ namespace OpenMascotAI.Native
         }
 
         // ── 헬퍼: 모니터 ──────────────────────────────────────────────────
+        /// <summary>ListMonitors 항목 — HMONITOR·전체 rect·작업 영역·주 모니터 여부·GDI 장치 이름.</summary>
         public sealed class MonitorInfo
         {
             public IntPtr Handle; public RECT Bounds; public RECT Work; public bool Primary; public string Device;
@@ -328,6 +405,7 @@ namespace OpenMascotAI.Native
         }
 
         // ── 헬퍼: 긴 경로 ────────────────────────────────────────────────
+        /// <summary>8.3 짧은 경로 → 긴 경로 변환 — LongPath 전용. 존재하는 경로만 받는다.</summary>
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetLongPathNameW")]
         static extern uint GetLongPathNameW(string lpszShortPath, StringBuilder lpszLongPath, uint cchBuffer);
 

@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Native/CoreAudio.cs
+// Windows Core Audio COM 인터롭 — 재생 장치 목록·기본 장치 전환(비공개 IPolicyConfig)·마스터 볼륨/음소거·앱별 세션 볼륨·
+// 프로세스 세션 진단. 자비스 SystemTools(볼륨 도구), SoundOutputApplier(앱별 출력 장치), SoundTabController(장치 드롭다운)가 부른다.
+// COM 인터페이스는 vtable 순서 그대로 선언한다(쓰지 않는 메서드도 자리를 지켜야 한다).
+// EN: Core Audio COM interop (MMDevice/EndpointVolume/AudioSession + undocumented IPolicyConfig): render device
+//     list, default-device switching, master volume/mute, per-app session volume and per-process session diagnostics.
+//     Used by Jarvis SystemTools, SoundOutputApplier and the sound settings tab. Interface member order is the ABI.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Runtime.InteropServices;
 using OpenMascotAI.Localization;
@@ -16,9 +25,11 @@ namespace OpenMascotAI.Native
         const int CLSCTX_ALL = 0x17;
 
         // ── COM 인터페이스 ────────────────────────────────────────────────
+        /// <summary>MMDeviceEnumerator coclass — new로 만들고 IMMDeviceEnumerator로 캐스트하면 CoCreateInstance가 된다.</summary>
         [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
         class MMDeviceEnumeratorComObject { }
 
+        /// <summary>장치 열거·기본 장치·id로 장치 찾기. 모든 메서드는 HRESULT를 그대로 돌려준다([PreserveSig]).</summary>
         [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
         interface IMMDeviceEnumerator
         {
@@ -29,6 +40,7 @@ namespace OpenMascotAI.Native
             [PreserveSig] int UnregisterEndpointNotificationCallback(IntPtr client);
         }
 
+        /// <summary>재생 장치 하나 — Activate로 IAudioEndpointVolume/IAudioSessionManager2를 얻고, 속성 저장소에서 친숙 이름을 읽는다.</summary>
         [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
         interface IMMDevice
         {
@@ -38,6 +50,7 @@ namespace OpenMascotAI.Native
             [PreserveSig] int GetState(out uint state);
         }
 
+        /// <summary>EnumAudioEndpoints 결과 컬렉션.</summary>
         [ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
         interface IMMDeviceCollection
         {
@@ -45,6 +58,7 @@ namespace OpenMascotAI.Native
             [PreserveSig] int Item(uint index, out IMMDevice device);
         }
 
+        /// <summary>속성 저장소 키(fmtid + pid) — 여기서는 PKEY_Device_FriendlyName만 쓴다.</summary>
         [StructLayout(LayoutKind.Sequential)]
         struct PROPERTYKEY { public Guid fmtid; public uint pid; }
 
@@ -52,6 +66,7 @@ namespace OpenMascotAI.Native
         [StructLayout(LayoutKind.Sequential)]
         struct PROPVARIANT { public ushort vt; public ushort r1; public ushort r2; public ushort r3; public IntPtr p; public IntPtr p2; }
 
+        /// <summary>장치 속성 저장소 — FriendlyName이 GetValue만 쓴다.</summary>
         [ComImport, Guid("886d8eeb-8cf2-4446-8d02-cdba1dbdcf99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
         interface IPropertyStore
         {
@@ -62,6 +77,7 @@ namespace OpenMascotAI.Native
             [PreserveSig] int Commit();
         }
 
+        /// <summary>PolicyConfigClient coclass(비공개) — IPolicyConfig를 얻는 유일한 경로. 공개 API에는 기본 장치 전환이 없다.</summary>
         [ComImport, Guid("870af99c-171d-4f9e-af0d-e63df40c2bc9")]
         class PolicyConfigClientComObject { }
 
@@ -83,13 +99,16 @@ namespace OpenMascotAI.Native
             [PreserveSig] int SetEndpointVisibility([MarshalAs(UnmanagedType.LPWStr)] string id, int visible);
         }
 
+        /// <summary>PROPVARIANT가 가진 문자열 메모리 해제 — GetValue로 받은 값은 호출자가 반드시 지워야 샌다.</summary>
         [DllImport("ole32.dll")] static extern int PropVariantClear(ref PROPVARIANT pvar);
 
+        // PKEY_Device_FriendlyName = {a45c254e-…}, pid 14
         static readonly Guid DevicePropertiesFmtid = new Guid("a45c254e-df1c-4efd-8020-67d146a850e0");
         const uint PidDeviceFriendlyName = 14;
         const uint DEVICE_STATE_ACTIVE = 1;
         const ushort VT_LPWSTR = 31;
 
+        /// <summary>장치 마스터 볼륨·음소거(IMMDevice.Activate로 얻음). 스칼라(0~1) 판만 쓴다 — dB 판은 자리 유지용.</summary>
         [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
         interface IAudioEndpointVolume
         {
@@ -113,6 +132,7 @@ namespace OpenMascotAI.Native
             [PreserveSig] int GetVolumeRange(out float minDb, out float maxDb, out float incrementDb);
         }
 
+        /// <summary>장치의 오디오 세션 관리자 — GetSessionEnumerator만 쓴다(앱별 볼륨·프로세스 세션 진단).</summary>
         [ComImport, Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
         interface IAudioSessionManager2
         {
@@ -125,6 +145,7 @@ namespace OpenMascotAI.Native
             [PreserveSig] int UnregisterDuckNotification(IntPtr notify);
         }
 
+        /// <summary>장치 위 세션 목록. GetSession 결과는 IAudioSessionControl2/ISimpleAudioVolume으로 캐스트(=QueryInterface)해 쓴다.</summary>
         [ComImport, Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
         interface IAudioSessionEnumerator
         {
@@ -132,6 +153,7 @@ namespace OpenMascotAI.Native
             [PreserveSig] int GetSession(int index, [MarshalAs(UnmanagedType.IUnknown)] out object session);
         }
 
+        /// <summary>세션 제어(2판) — 세션의 pid(GetProcessId)·상태(GetState)를 읽는다. 부모 IAudioSessionControl의 메서드가 앞에 온다.</summary>
         [ComImport, Guid("bfb7ff88-7239-4fc9-8fa2-07c950be9c6d"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
         interface IAudioSessionControl2
         {
@@ -153,6 +175,7 @@ namespace OpenMascotAI.Native
             [PreserveSig] int SetDuckingPreference([MarshalAs(UnmanagedType.Bool)] bool optOut);
         }
 
+        /// <summary>세션(앱) 볼륨·음소거 — 볼륨 믹서의 앱별 슬라이더에 해당.</summary>
         [ComImport, Guid("87CE5498-68D6-44E5-9215-6DA47EF883D8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
         interface ISimpleAudioVolume
         {
@@ -171,6 +194,7 @@ namespace OpenMascotAI.Native
         /// </summary>
         public static bool ProcessRenderRouted { get; set; }
 
+        /// <summary>재생 장치 한 줄 — 엔드포인트 id(설정 저장값)·친숙 이름(표시용)·eConsole 기본 장치 여부.</summary>
         public sealed class RenderDevice { public string Id; public string Name; public bool IsDefault; }
 
         /// <summary>활성 재생 장치 목록(친숙한 이름) — 기본 장치는 IsDefault. 이름을 못 읽은 장치는 id 꼬리로 대신한다.</summary>
@@ -245,6 +269,7 @@ namespace OpenMascotAI.Native
             finally { Release(pcObj); }
         }
 
+        /// <summary>장치 속성 저장소의 PKEY_Device_FriendlyName. 못 읽으면 null(호출자가 id 꼬리로 대신한다).</summary>
         static string FriendlyName(IMMDevice dev)
         {
             object storeObj = null;
@@ -273,6 +298,7 @@ namespace OpenMascotAI.Native
             finally { Release(vol); Release(device); }
         }
 
+        /// <summary>기본 재생 장치의 음소거 상태.</summary>
         public static bool GetMute()
         {
             var vol = EndpointVolume(out var device);
@@ -280,6 +306,7 @@ namespace OpenMascotAI.Native
             finally { Release(vol); Release(device); }
         }
 
+        /// <summary>기본 재생 장치의 마스터 볼륨 설정(0~100, 범위 밖은 잘라냄). 실패하면 COMException.</summary>
         public static void SetMasterVolume(int level)
         {
             var vol = EndpointVolume(out var device);
@@ -287,6 +314,7 @@ namespace OpenMascotAI.Native
             finally { Release(vol); Release(device); }
         }
 
+        /// <summary>기본 재생 장치 음소거 켜기/끄기. 실패하면 COMException.</summary>
         public static void SetMute(bool on)
         {
             var vol = EndpointVolume(out var device);
@@ -355,12 +383,16 @@ namespace OpenMascotAI.Native
             return hits;
         }
 
+        /// <summary>ListProcessSessions 항목 — 세션이 올라간 장치와 세션 상태.</summary>
         public sealed class ProcessSession
         {
+            /// <summary>세션이 열린 재생 장치의 엔드포인트 id.</summary>
             public string DeviceId;
+            /// <summary>그 장치의 친숙 이름(ListRenderDevices와 같은 값).</summary>
             public string DeviceName;
             /// <summary>AudioSessionState — 0 Inactive, 1 Active, 2 Expired; -1 = GetState 실패.</summary>
             public int State;
+            /// <summary>지금 소리가 나가는 세션인가(State == Active).</summary>
             public bool Active => State == 1;
         }
 
@@ -408,6 +440,7 @@ namespace OpenMascotAI.Native
         }
 
         // ── 내부 ─────────────────────────────────────────────────────────
+        /// <summary>eConsole 기본 재생 장치. 실패하면 COMException. 반환 RCW는 호출자가 Release한다.</summary>
         static IMMDevice DefaultRenderDevice()
         {
             var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();
@@ -419,6 +452,7 @@ namespace OpenMascotAI.Native
             finally { Release(enumerator); }
         }
 
+        /// <summary>기본 재생 장치의 IAudioEndpointVolume과 그 장치. 둘 다 호출자가 Release한다(실패 시 device는 null).</summary>
         static IAudioEndpointVolume EndpointVolume(out IMMDevice device)
         {
             device = DefaultRenderDevice();
@@ -437,13 +471,16 @@ namespace OpenMascotAI.Native
             }
         }
 
+        /// <summary>0~1로 자른다(드라이버가 범위 밖 스칼라를 줄 때 대비).</summary>
         static float Clamp01(float v) => v < 0f ? 0f : v > 1f ? 1f : v;
 
+        /// <summary>HRESULT가 S_OK가 아니면 어느 호출인지 담아 COMException을 던진다.</summary>
         static void Check(int hr, string what)
         {
             if (hr != 0) throw new COMException($"CoreAudio.{what} failed (0x{hr:X8})", hr);
         }
 
+        /// <summary>COM RCW 즉시 해제(null·비COM 객체는 무시). 인터롭 객체를 GC에 맡기면 오디오 서비스 핸들이 오래 남는다.</summary>
         static void Release(object o)
         {
             if (o != null && Marshal.IsComObject(o)) { try { Marshal.ReleaseComObject(o); } catch { } }

@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Windows/Watchers/WindowsToastWatcher.cs
+// 윈도우 토스트(알림 센터) 감시 — 네이티브 플러그인 LuciaToastListener.dll(C++/WinRT UserNotificationListener)을 P/Invoke로
+// 시작·폴링해 앱 이름·본문 목록을 돌려준다. 클라에는 WinRT 프로젝션이 없어 리스너를 네이티브로 뺐다. NotificationManager가 Start/Stop/Poll.
+// EN: Windows toast watcher backed by the native LuciaToastListener.dll (C++/WinRT). The managed side only
+//     starts/stops the listener and polls a record buffer once a second; NotificationManager drives it.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
@@ -12,26 +19,35 @@ namespace OpenMascotAI.Windows.Watchers
     /// </summary>
     public class WindowsToastWatcher
     {
+        /// <summary>토스트 한 건 — 보낸 앱 이름과 본문(제목·내용이 합쳐진 문자열).</summary>
         public struct Toast
         {
+            /// <summary>알림을 띄운 앱의 표시 이름.</summary>
             public string AppName;
+            /// <summary>알림 본문.</summary>
             public string Content;
         }
 
         private const string DllName = "LuciaToastListener";
+        // 플러그인 출력 형식: 레코드는 RS(0x1E), 레코드 안의 앱 이름/본문은 US(0x1F)로 구분된 UTF-8
         private const char RecordSeparator = '\x1E';
         private const char FieldSeparator = '\x1F';
 
+        /// <summary>리스너 시작(UserNotificationListener 권한 요청 포함, 비동기). 상태는 LTL_GetStatus로 본다.</summary>
         [DllImport(DllName)] private static extern void LTL_Start();
+        /// <summary>리스너 정지.</summary>
         [DllImport(DllName)] private static extern void LTL_Stop();
+        /// <summary>리스너 상태 — 1 실행 중, 2 알림 접근 권한 거부, 3 초기화 실패, 그 밖은 아직 시작 중.</summary>
         [DllImport(DllName)] private static extern int LTL_GetStatus();
+        /// <summary>새 토스트 레코드를 버퍼에 채우고 바이트 수를 돌려준다(0이면 없음).</summary>
         [DllImport(DllName)] private static extern int LTL_Poll(byte[] buffer, int bufferSize);
 
-        private readonly byte[] _buffer = new byte[65536];
+        private readonly byte[] _buffer = new byte[65536];   // 폴링 수신 버퍼(재사용)
         private bool _running;
-        private bool _statusWarned;
-        private float _pollTimer;
+        private bool _statusWarned;   // 권한 거부·초기화 실패 경고 1회 가드
+        private float _pollTimer;     // 1초 폴링 타이머(누적 deltaTime)
 
+        /// <summary>리스너 시작. DLL이 없으면 경고만 남기고 비활성 상태로 둔다(카톡 감지는 별개).</summary>
         public void Start()
         {
             if (_running) return;
@@ -48,6 +64,7 @@ namespace OpenMascotAI.Windows.Watchers
             }
         }
 
+        /// <summary>리스너 정지(실행 중이 아니면 무시).</summary>
         public void Stop()
         {
             if (!_running) return;

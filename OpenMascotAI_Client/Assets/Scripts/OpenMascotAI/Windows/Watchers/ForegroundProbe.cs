@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Windows/Watchers/ForegroundProbe.cs
+// 리얼톡 캡처의 보조 조회 — 활성 창의 프로세스명·제목(ScreenMeta)과 마지막 입력 후 유휴 초. DesktopObserver가 캡처 직전(Query)과
+// 매 프레임 게이트(IdleSeconds, 델리게이트로 ObserveSendPolicy에 전달)에서 부른다. 실패는 전부 빈 값/0으로 흡수한다.
+// EN: Helper queries for the real-talk capture loop: foreground window process/title (ScreenMeta) and seconds
+//     since last user input. Called by DesktopObserver; every failure degrades to empty/0 so capture never stops.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -17,18 +24,24 @@ namespace OpenMascotAI.Windows.Watchers
     /// </summary>
     public static class ForegroundProbe
     {
-        const int MaxTitleChars = 200;
+        const int MaxTitleChars = 200;   // 제목 절단 길이 — observe 패킷의 title 상한(스펙 §4-2)
 
         // 조회 실패 로그는 1회만(스펙 §6) — 프로세스 수명 동안 유지
         static bool s_loggedQueryFailure;
 
+        /// <summary>GetLastInputInfo 출력 — dwTime은 마지막 입력 시각의 32비트 틱(GetTickCount 기준).</summary>
         [StructLayout(LayoutKind.Sequential)]
         struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
 
+        /// <summary>활성 창 핸들.</summary>
         [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        /// <summary>창 제목(nMaxCount-1자까지) — observe 메타의 title.</summary>
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+        /// <summary>창의 pid — Win32Process.NameOf로 프로세스명을 얻기 위해.</summary>
         [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out int lpdwProcessId);
+        /// <summary>마지막 키보드·마우스 입력 틱 — 유휴 정지 판정.</summary>
         [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LASTINPUTINFO plii);
+        /// <summary>부팅 후 밀리초(64비트) — LASTINPUTINFO.dwTime과 하위 32비트끼리 뺀다(Environment.TickCount는 뒤집힘).</summary>
         [DllImport("kernel32.dll")] static extern ulong GetTickCount64();
 
         /// <summary>활성 창의 프로세스명·제목(제목 200자 절단). 메인 스레드에서 부른다.</summary>
@@ -68,6 +81,7 @@ namespace OpenMascotAI.Windows.Watchers
             }
         }
 
+        /// <summary>창 핸들 → ScreenMeta(프로세스명·제목 200자). 핸들이 Zero면 빈 메타.</summary>
         static ScreenMeta Describe(IntPtr h)
         {
             if (h == IntPtr.Zero) return ScreenMeta.Empty;
@@ -81,6 +95,7 @@ namespace OpenMascotAI.Windows.Watchers
             return new ScreenMeta(proc, sb.ToString());
         }
 
+        /// <summary>활성 창 조회 예외를 프로세스당 한 번만 Verbose 로그로 남긴다(매 캡처마다 반복 로그 방지).</summary>
         static void LogQueryFailureOnce(Exception e)
         {
             if (s_loggedQueryFailure) return;

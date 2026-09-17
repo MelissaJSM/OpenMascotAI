@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Windows/Watchers/KakaoPopupWatcher.cs
+// 카카오톡 알림 팝업 감시 워처 — 백그라운드 스레드가 1초마다 EVA_Window* 창을 열거해 우측 하단의 새 팝업만 BitBlt로 떠서
+// 큐에 쌓는다. NotificationManager가 Start/Stop하고 메인 스레드 Update에서 TryDequeueCapture로 꺼내 PNG 저장·서버 전송한다.
+// 새 창 판정은 PopupPresenceTracker(순수). Unity API를 쓰지 않아 전 과정이 워커 스레드에서 안전하다.
+// EN: Background watcher for KakaoTalk popup windows (class EVA_Window*): enumerates once a second, captures
+//     newly appeared bottom-right popups with GDI BitBlt and queues RGBA pixels. Driven by NotificationManager;
+//     newness is decided by PopupPresenceTracker. No Unity API, so the whole loop runs off the main thread.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -17,20 +26,25 @@ namespace OpenMascotAI.Windows.Watchers
     /// </summary>
     public class KakaoPopupWatcher
     {
+        /// <summary>팝업 하나의 캡처 결과 — 메인 스레드가 Texture2D로 올려 PNG로 저장한다.</summary>
         public struct Capture
         {
+            /// <summary>픽셀 너비.</summary>
             public int Width;
+            /// <summary>픽셀 높이.</summary>
             public int Height;
             public byte[] PixelsRgba; // bottom-up RGBA32 — Texture2D.LoadRawTextureData 규격
         }
 
         private Thread _thread;
-        private volatile bool _running;
+        private volatile bool _running;   // 워치 스레드 정지 신호(volatile — 다른 스레드가 쓴다)
         private readonly ConcurrentQueue<Capture> _captures = new ConcurrentQueue<Capture>();
-        private PopupPresenceTracker _tracker;
+        private PopupPresenceTracker _tracker;   // 이전 스캔 대비 새 창 판정(워치 스레드 전용)
 
+        /// <summary>쌓인 캡처를 하나 꺼낸다. 메인 스레드에서 매 프레임 비운다.</summary>
         public bool TryDequeueCapture(out Capture capture) => _captures.TryDequeue(out capture);
 
+        /// <summary>워치 스레드 시작(이미 돌고 있으면 무시). 기준선 트래커를 새로 만들어 이전 실행의 상태를 물려받지 않는다.</summary>
         public void Start()
         {
             if (_running) return;
@@ -44,12 +58,14 @@ namespace OpenMascotAI.Windows.Watchers
             _thread.Start();
         }
 
+        /// <summary>정지 신호만 세운다 — 스레드는 최대 100ms 안에 루프를 빠져나온다(Join하지 않음).</summary>
         public void Stop()
         {
             _running = false;
             _thread = null; // IsBackground라 Join 없이 둬도 앱 종료를 막지 않음
         }
 
+        /// <summary>워치 스레드 본체 — 1초마다 ScanOnce. 100ms 단위로 쪼개 자서 Stop에 빠르게 반응한다.</summary>
         private void WatchLoop()
         {
             while (_running)
@@ -61,6 +77,7 @@ namespace OpenMascotAI.Windows.Watchers
             }
         }
 
+        /// <summary>스캔 1회 — 보이는 EVA_Window* 창 중 크기·우측 하단 위치 필터를 통과한 것을 트래커에 넘기고, 새로 나타난 창만 캡처한다.</summary>
         private void ScanOnce()
         {
             int screenW = GetSystemMetrics(SM_CXSCREEN);
@@ -107,6 +124,7 @@ namespace OpenMascotAI.Windows.Watchers
         [ThreadStatic] private static StringBuilder t_classBuf;
         [ThreadStatic] private static StringBuilder t_titleBuf;
 
+        /// <summary>EnumWindows 콜백 — 보이는 EVA_Window* 창(본체 창 제외)을 lParam의 GCHandle이 가리키는 목록에 모은다. 워치 스레드에서만 불린다.</summary>
         [AOT.MonoPInvokeCallback(typeof(EnumWindowsProc))]
         private static bool EnumWindowsCallback(IntPtr hwnd, IntPtr lParam)
         {
@@ -233,14 +251,17 @@ namespace OpenMascotAI.Windows.Watchers
         }
 
         #region Win32
+        // 자체 P/Invoke를 둔다 — Native.Win32와 일부 겹치지만 워치 스레드 전용 GDI 캡처(DC·DIB·BitBlt)까지 한 파일에 모아 둔다(ForegroundProbe와 같은 방식).
 
-        private const int SM_CXSCREEN = 0;
-        private const int SM_CYSCREEN = 1;
-        private const int SRCCOPY = 0x00CC0020;
+        private const int SM_CXSCREEN = 0;        // GetSystemMetrics — 주 모니터 너비(우측 하단 판정 기준)
+        private const int SM_CYSCREEN = 1;        // GetSystemMetrics — 주 모니터 높이
+        private const int SRCCOPY = 0x00CC0020;   // BitBlt 래스터 연산 — 원본 그대로 복사
 
+        /// <summary>Win32 RECT(좌상단 원점).</summary>
         [StructLayout(LayoutKind.Sequential)]
         private struct RECT { public int Left, Top, Right, Bottom; }
 
+        /// <summary>CreateDIBSection에 넘기는 비트맵 헤더 — 32bpp BI_RGB, 양수 높이(bottom-up).</summary>
         [StructLayout(LayoutKind.Sequential)]
         private struct BITMAPINFOHEADER
         {
@@ -257,52 +278,68 @@ namespace OpenMascotAI.Windows.Watchers
             public int biClrImportant;
         }
 
+        /// <summary>EnumWindows 콜백 서명 — IL2CPP에서는 정적 메서드 + [AOT.MonoPInvokeCallback]만 넘길 수 있다.</summary>
         private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
 
+        /// <summary>최상위 창 전부 열거 — 팝업 후보 수집.</summary>
         [DllImport("user32.dll")]
         private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
 
+        /// <summary>창 클래스명 — "EVA_Window" 접두 판정.</summary>
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
 
+        /// <summary>창 제목 — 카카오톡 본체 창 제외 판정.</summary>
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
 
+        /// <summary>창 화면 rect — 크기·위치 필터와 캡처 영역.</summary>
         [DllImport("user32.dll")]
         private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
 
+        /// <summary>핸들이 아직 유효한가 — 안착 대기 중 팝업이 사라졌는지.</summary>
         [DllImport("user32.dll")]
         private static extern bool IsWindow(IntPtr hWnd);
 
+        /// <summary>창이 보이는가 — 카카오톡이 숨겨 둔 창 제외.</summary>
         [DllImport("user32.dll")]
         private static extern bool IsWindowVisible(IntPtr hWnd);
 
+        /// <summary>주 모니터 크기(SM_CXSCREEN/SM_CYSCREEN) — 우측 하단 판정.</summary>
         [DllImport("user32.dll")]
         private static extern int GetSystemMetrics(int nIndex);
 
+        /// <summary>화면 DC(hWnd Zero) — BitBlt 원본.</summary>
         [DllImport("user32.dll")]
         private static extern IntPtr GetDC(IntPtr hWnd);
 
+        /// <summary>화면 DC 반환.</summary>
         [DllImport("user32.dll")]
         private static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
 
+        /// <summary>화면 DC와 호환되는 메모리 DC — DIB를 선택해 그린다.</summary>
         [DllImport("gdi32.dll")]
         private static extern IntPtr CreateCompatibleDC(IntPtr hdc);
 
+        /// <summary>픽셀 버퍼(ppvBits)에 직접 접근 가능한 비트맵 — 캡처 결과를 Marshal.Copy로 읽는다.</summary>
         [DllImport("gdi32.dll")]
         private static extern IntPtr CreateDIBSection(IntPtr hdc, ref BITMAPINFOHEADER pbmi, uint usage,
             out IntPtr ppvBits, IntPtr hSection, uint offset);
 
+        /// <summary>DC에 비트맵 선택(이전 객체 반환 — 끝나면 되돌려야 한다).</summary>
         [DllImport("gdi32.dll")]
         private static extern IntPtr SelectObject(IntPtr hdc, IntPtr hgdiobj);
 
+        /// <summary>화면 영역을 메모리 DC로 복사(SRCCOPY).</summary>
         [DllImport("gdi32.dll")]
         private static extern bool BitBlt(IntPtr hdcDest, int xDest, int yDest, int width, int height,
             IntPtr hdcSrc, int xSrc, int ySrc, int rop);
 
+        /// <summary>DIB 해제.</summary>
         [DllImport("gdi32.dll")]
         private static extern bool DeleteObject(IntPtr hObject);
 
+        /// <summary>메모리 DC 해제.</summary>
         [DllImport("gdi32.dll")]
         private static extern bool DeleteDC(IntPtr hdc);
 

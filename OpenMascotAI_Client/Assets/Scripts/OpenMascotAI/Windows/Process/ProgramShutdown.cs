@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Windows/Process/ProgramShutdown.cs
+// 종료 확인 팝업과 실제 종료(MonoBehaviour) — 프리팹의 UnityEvent 영속 콜(QuitGame)과 트레이 종료 메뉴가 부른다.
+// 에디터에서는 플레이 모드 정지, 빌드에서는 Application.Quit.
+// EN: Quit-confirmation popup and the actual quit (EditorApplication stop in the editor, Application.Quit in
+//     builds). Invoked from prefab UnityEvents and the tray menu.
+// ──────────────────────────────────────────────────────────────────────────────
 using UnityEngine;
 
 namespace OpenMascotAI.Windows.Process
@@ -10,6 +17,7 @@ namespace OpenMascotAI.Windows.Process
     {
         #region Inspector Fields (인스펙터 설정)
 
+        /// <summary>종료 확인 팝업(없으면 AlertDisplay는 아무 일도 하지 않는다).</summary>
         [Tooltip("종료 확인 팝업 오브젝트")]
         [SerializeField] private GameObject alertDisplay;
 

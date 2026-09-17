@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Windows/Process/AppRelauncher.cs
+// 새 프로세스 기동 헬퍼 — 트레이 "재시작"(UiRuntimeBootstrap.Tray)과 업데이트 적용기(UpdateApplier.Relaunch)가 쓴다.
+// UseShellExecute=false의 Process.Start를 먼저, 막히면 shell32 ShellExecute 직접 호출로 폴백한다.
+// EN: Launches a new instance of the app for restart and update-apply flows. Tries Process.Start without the
+//     shell first (the shell path fails silently in the Unity runtime), then falls back to raw ShellExecute.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -106,6 +113,7 @@ namespace OpenMascotAI.Windows.Process
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
         const int ShowNormal = 1; // SW_SHOWNORMAL
 
+        /// <summary>셸 실행("open") — BCL의 UseShellExecute 경로가 Unity 런타임에서 조용히 실패해 OS 함수를 직접 부른다. 반환값 32 이하 = 오류 코드.</summary>
         [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         static extern IntPtr ShellExecute(IntPtr hwnd, string operation, string file,
             string parameters, string directory, int showCmd);
