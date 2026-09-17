@@ -1,3 +1,13 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Ui/web/js/main.js
+// 관리 패널 웹 UI의 진입 모듈(index.html이 type="module"로 로드) — 탭 모듈 부팅, 사이드바 탭 전환,
+// 설정 적용 버튼(PUT /api/config + 미적용 강조 + 재시작 확인창), 로컬↔API 모드 전환 요청,
+// 언어 토글, 프로그램 종료. 탭 모듈은 main.js를 import하지 않는다(의존은 한 방향).
+// EN: Entry module of the web admin panel — boots every tab module (init/applyConfig), wires the
+//     sidebar tab switch, the Apply button (PUT /api/config with dirty highlight and restart confirm),
+//     the local↔API provider-mode request from the monitoring tab, the language toggle and Exit.
+//     Tabs never import main.js; shared collectors are injected downward (dirty.install, llm.setConfigCollector).
+// ──────────────────────────────────────────────────────────────────────────────
 import { api } from "./api.js";
 import { connect, on } from "./ws.js";
 import * as dirty from "./dirty.js";
@@ -12,9 +22,12 @@ import * as sql from "./tabs/sql.js";
 import * as update from "./tabs/update.js";
 import { language, loadI18n, t, tErr, tMeta } from "./i18n.js";
 
+// 탭 모듈 등록부 — 각 모듈은 init(state) 필수, collectConfig()/applyConfig(config)/onSaved(result)는 선택.
+// 순서가 곧 부팅 순서. about 탭은 정적 HTML이라 여기 없다.
 const tabs = { monitoring, llm, ttsfilter, asr, library, character, memory, sql, update };
 
 // 모든 탭의 폼 상태를 한 객체로 — 설정 적용(PUT 본문)과 dirty 판정(기준선 비교)이 같은 함수를 쓴다.
+/** 탭별 collectConfig()를 얕게 합친 설정 객체. 키가 겹치면 뒤 탭이 이긴다. 순수 함수여야 한다 — dirty.js의 1초 폴링이 부른다. */
 function collectAll() {
   const data = {};
   for (const mod of Object.values(tabs)) {
@@ -45,6 +58,7 @@ let applying = false;       // PUT 진행 중
 let savedMode = "local";    // WS status.provider_mode — 저장된 LLM 프로바이더 모드(토글 판정의 기준)
 
 // 실행 중 적용 확인창 — API 모드는 llama-server를 띄우지 않아 재시작이 수 초면 끝난다(스펙 2026-09-10 §7-1)
+/** 메인 서버가 실행 중일 때 설정 적용 버튼이 띄우는 confirm 문구. 현재 폼의 프로바이더 모드에 따라 소요 시간 안내가 다르다. */
 function restartConfirmText() {
   // 문장마다 t()를 따로 부르고 줄바꿈은 번역 밖에서 잇는다(키가 문장 단위로 남게)
   const slow = llm.providerMode() === "api"
@@ -54,6 +68,7 @@ function restartConfirmText() {
 }
 
 // 로컬↔API 전환 확인창(모니터링 토글) — 무엇이 바뀌고 무엇이 그대로인지·비용·재시작 여부를 한 번에
+/** mode("api" | "local")로 전환할 때의 confirm 문구 — 모드 설명 + (API면) 비용 경고 + 미적용 변경 동반 저장 안내 + 재시작 여부. */
 function modeConfirmText(mode) {
   const base = mode === "api"
     ? t("API 모드는 그래픽카드 메모리가 부족할 때 외부 LLM 서비스(OpenAI·Gemini 등)를 쓰는 모드입니다.") + "\n"
@@ -93,6 +108,10 @@ window.addEventListener("oma:set-provider-mode", async (e) => {
   }
 });
 
+/**
+ * 설정 적용 버튼의 라벨·둘째 줄·disabled·dirty 강조를 현재 상태(applying·overall·dirty·running)에서 다시 그린다.
+ * dirty 전환·WS status·적용 전후에 부른다. 우선순위: 저장 중 > 재시작 중 > 변경 있음.
+ */
 function updateApplyButton() {
   const btn = document.getElementById("apply-btn");
   if (!btn) return;            // 프로그램 종료로 body가 비워진 뒤 폴링·status가 와도 죽지 않게
@@ -123,6 +142,10 @@ on("status", (s) => {
 // PUT /api/config — 저장 결과(warnings 등)는 onSaved를 가진 탭에 넘기고, 거부(400)·실패는
 // System 로그에 남긴다. 성공하면 onSaved까지 끝난 뒤 기준선을 다시 잡아 강조를 끈다(onSaved가
 // 폼을 고쳐도 기준선에 포함되게). 실패면 dirty 유지.
+/**
+ * 설정 저장 본체 — collectAll()을 PUT /api/config로 보내고 결과를 System 로그·각 탭 onSaved에 전한다.
+ * 예외를 밖으로 내지 않는다(실패도 로그로 끝). applying 플래그는 호출자가 잡고 푼다.
+ */
 async function applyConfig() {
   let result;
   try {
@@ -200,6 +223,10 @@ document.getElementById("exit-btn").addEventListener("click", async () => {
   window.close();   // pywebview에서는 무시될 수 있음 — watch_shutdown이 창을 닫는다
 });
 
+/**
+ * 부팅 순서 — i18n 표 → /api/state·/api/config → 탭 init/applyConfig → 상태 스냅샷 → dirty 기준선 →
+ * VRAM 추정용 수집 함수 주입 → WS 연결. WS는 맨 끝에 열어 첫 status 프레임이 탭 핸들러가 다 등록된 뒤 오게 한다.
+ */
 async function boot() {
   await loadI18n();            // 탭 DOM이 그려지기 전에 표를 올린다(스펙 §5-3)
   const state = await api.get("/api/state");

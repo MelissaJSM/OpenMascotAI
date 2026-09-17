@@ -1,4 +1,16 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Ui/web/js/api.js
+// 관리 서버 REST 래퍼 — fetch를 감싸 JSON 본문·오류(detail/detail_i18n) 처리를 한 곳에 모은다.
+// 모든 탭 모듈·i18n.js·filepicker.js가 `api.get/post/put/del`로 관리 서버(Core/manager)를 부른다.
+// EN: Thin REST wrapper over fetch for the management server — JSON bodies, and on non-2xx
+//     an Error carrying FastAPI's `detail` / `detail_i18n` for tErr() to translate.
+//     Imported by every tab module, i18n.js and filepicker.js.
+// ──────────────────────────────────────────────────────────────────────────────
 // 관리 서버 REST 래퍼
+/**
+ * fetch 한 번 — body가 있으면 JSON으로 직렬화해 보내고, 응답도 JSON으로 푼다.
+ * 비-2xx면 `${method} ${path} → ${status}` 메시지의 Error를 던진다(err.detail·err.detailI18n 동봉).
+ */
 async function req(method, path, body) {
   const opt = { method, headers: {} };
   if (body !== undefined) {
@@ -22,6 +34,7 @@ async function req(method, path, body) {
   }
   return r.json();
 }
+/** 메서드별 단축 호출 — get(p)·post(p, b)·put(p, b)·del(p). 전부 req()로 가고 Promise<JSON>을 돌려준다. */
 export const api = {
   get: (p) => req("GET", p),
   post: (p, b) => req("POST", p, b),

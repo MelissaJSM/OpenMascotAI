@@ -2,6 +2,11 @@
    OpenMascotAI — 관리 패널 다크 테마
    외부 폰트·CDN 없이 동작한다(오프라인 필수). 시스템 폰트 스택만 사용.
    색상은 CSS 변수 한 곳에서만 정의하고, 컴포넌트는 변수만 참조한다.
+   Ui/web/css/style.css — index.html이 유일하게 로드하는 스타일시트. 구역 순서: 팔레트 → 레이아웃(사이드바·탭) →
+   공통 컴포넌트(카드·버튼·폼·진행 바) → 탭별 요소(모니터링 GPU·로그 창·DB 그리드·상태색) → 모달·파일 선택기 →
+   스크롤바 → 사이드바 배너 → 모니터링/LLM 탭 전용. 문자열 값(content: 등)에 한국어를 넣지 않는다(i18n 게이트).
+   EN: The only stylesheet of the admin panel — palette tokens first, then layout, shared components,
+       per-tab elements, modal/file picker, and tab-specific additions at the end. No external fonts or CDNs.
    ────────────────────────────────────────────────────────────────────────── */
 
 :root {
@@ -437,6 +442,7 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 4px; }
 ::-webkit-scrollbar-thumb { background: #3a4150; border-radius: 5px; }
 ::-webkit-scrollbar-thumb:hover { background: #49515f; }
 
+/* ── 사이드바: 업데이트 배너(tabs/update.js가 .hidden을 토글) ───────────── */
 /* 업데이트 배너(사이드바) */
 .hidden { display: none !important; }
 #update-banner { margin: 6px 0 10px; padding: 8px; border: 1px solid var(--accent); border-radius: 6px;
@@ -444,6 +450,7 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 4px; }
 #update-banner > div, #update-banner > span { display: block; }
 #update-banner #update-banner-close { align-self: flex-end; padding: 0 6px; }
 
+/* ── 탭: 모니터링 — 모드 토글·저사양 묶음·API 사용량 카드(tabs/monitoring.js) ── */
 /* LLM 프로바이더 모드 세그먼트 토글(모니터링 상단) */
 .seg { display: inline-flex; margin-left: auto; border: 1px solid var(--border, #444); border-radius: 6px; overflow: hidden; }
 .seg button { border: 0; border-radius: 0; padding: 4px 12px; opacity: .7; }
@@ -464,6 +471,7 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 4px; }
 #mon-usage tr.mon-usage-total { font-weight: 600; border-top: 1px solid var(--border); }
 #mon-usage-guard { margin-top: 8px; }
 
+/* ── 탭: LLM — GPU 카드 예상 VRAM 줄(tabs/llm/gpu.js) ─────────────────── */
 /* LLM 탭 GPU 카드 — 슬롯 아래 예상 VRAM 줄(스펙 2026-09-10 4차 §3-4). 왼쪽 여백 = GPU 아이콘 26px + 행 gap */
 .gpu-est { font-size: 12px; margin: 2px 0 6px calc(26px + var(--gap)); min-height: 1em; }
 .gpu-est:empty { display: none; }
