@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Intro/IntroFlowController.cs
+// 인트로 씬의 오케스트레이터(MonoBehaviour) — Start에서 코루틴 Run 하나를 띄워 설정 로드 → 업데이트 확인 → 서버 /health
+// → VAD 확보 → MainScene 순으로 진행한다. 화면은 IntroView, 판정·문구는 IntroFlowModel/UpdateFlowModel,
+// 네트워크·파일은 UpdateChecker/FileDownloadService에 위임한다. 인트로 씬에 베이크된 유일한 로직 컴포넌트.
+// EN: MonoBehaviour that drives the intro scene as one coroutine (settings → update check → server health → VAD → MainScene).
+//     Rendering goes through IntroView; decisions live in IntroFlowModel/UpdateFlowModel; I/O in UpdateChecker/FileDownloadService.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections;
 using System.IO;
 using System.Threading.Tasks;
@@ -23,22 +31,28 @@ namespace OpenMascotAI.Intro
     /// 문구·전이는 IntroFlowModel, 다운로드는 FileDownloadService에 위임.</summary>
     public class IntroFlowController : MonoBehaviour
     {
+        /// <summary>인트로 화면 표현 컴포넌트 — 문구·바·버튼은 전부 이것을 통해 그린다.</summary>
         [Header("Wiring (베이크가 결선)")]
         [SerializeField] private IntroView view;
+        /// <summary>투명 창 관리자 — 첫 프레임 뒤 클릭 가능 창 스타일을 적용하는 데 쓴다.</summary>
         [SerializeField] private TransparentApp transparentApp;
 
+        /// <summary>StreamingAssets/Vad/ 아래 VAD 모델 파일명.</summary>
         [Header("VAD")]
         [SerializeField] private string vadFileName = "silero_vad.onnx";
 
+        /// <summary>/health 요청 타임아웃(초) — 선행 검사 대기 기한도 이 값+2초.</summary>
         private const int HealthTimeoutSec = 3;
 
+        /// <summary>실패/질문 화면에서 사용자가 누른 버튼 — Retry는 왼쪽(재시도/지금 업데이트), Continue는 오른쪽(그래도 시작/나중에).</summary>
         private enum Decision { None, Retry, Continue }
-        private Decision _decision;
+        private Decision _decision;   // 버튼 리스너가 쓰고 Run 코루틴이 WaitUntil로 읽는다
 
         /// <summary>서버 헬스체크 선행 결과 — UpdateCheck 단계 시작 시 함께 띄우고 ServerHealth 단계가 소비한다(서로 독립).
         /// UpdateCheck를 재시도하면 Begin()으로 세대가 바뀌어 이전 검사의 늦은 결과는 버려진다(순차 실행과 같은 '업데이트 뒤의 최신 상태').</summary>
         private readonly PrefetchSlot<bool> _healthPrefetch = new PrefetchSlot<bool>();
 
+        /// <summary>두 버튼을 _decision 갱신에 결선한다.</summary>
         private void Awake()
         {
             // 버튼 배선은 코드에서 — 퍼시스턴트 리스너 베이크 금지 (5차 공사 원칙)
@@ -46,6 +60,7 @@ namespace OpenMascotAI.Intro
             view.ContinueButton.onClick.AddListener(() => _decision = Decision.Continue);
         }
 
+        /// <summary>인트로 흐름 코루틴을 띄운다(한 번).</summary>
         private void Start()
         {
             StartCoroutine(Run());
@@ -53,6 +68,7 @@ namespace OpenMascotAI.Intro
 
         /// <summary>기동 타임라인 표식 — PerfProbe.Startup(절대 ms = 프로세스 기동 기준). 측정 전용, 흐름에 영향 없음.</summary>
         private static void MarkStartup(string label) => PerfProbe.Startup.Mark(label, Time.realtimeSinceStartupAsDouble * 1000.0);
+        /// <summary>단계 → 기동 타임라인 표식 이름(settings/update_check/health/vad). 실패면 호출부가 "_fail"을 붙인다.</summary>
         private static string StepLabel(IntroStep step) => step switch
         {
             IntroStep.LoadSettings => "settings",
@@ -62,6 +78,9 @@ namespace OpenMascotAI.Intro
             _ => step.ToString().ToLowerInvariant(),
         };
 
+        /// <summary>인트로 본 흐름 — 언어 적용·페이드인 뒤 IntroStep을 Done까지 돌린다. 단계가 실패하면 실패 화면을 띄우고
+        /// [재시도](같은 단계 재실행) 또는 [그래도 시작](다음 단계로)을 기다린다. 끝나면 페이드아웃 후 MainScene을 비동기 로드.
+        /// 업데이트를 적용하는 경우 RunUpdateCheck 안에서 프로세스가 종료되므로 여기로 돌아오지 않는다.</summary>
         private IEnumerator Run()
         {
             // 첫 로딩 문구부터 고른 언어로 — 언어를 맞추고 인트로 씬에 구운 텍스트를 번역한다(스펙 2026-09-15 ui-i18n §4-3·§4-5)

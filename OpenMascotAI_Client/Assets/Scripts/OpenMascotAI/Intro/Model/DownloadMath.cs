@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Intro/Model/DownloadMath.cs
+// 다운로드 표시·재시도의 순수 계산 — 폴백 URL·5xx 재시도·백오프·SHA 비교·남은 시간·진행 메타 문구.
+// FileDownloadService(재시도 규칙)와 IntroFlowController/UpdateChecker(진행 표시)가 부른다. 엔진 비의존 어셈블리(OpenMascotAI.Intro).
+// EN: Pure download helpers (fallback URL, 5xx retry/backoff, hash comparison, ETA, progress caption) used by
+//     FileDownloadService and the intro/update flows; engine-free.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using OpenMascotAI.Localization;
 

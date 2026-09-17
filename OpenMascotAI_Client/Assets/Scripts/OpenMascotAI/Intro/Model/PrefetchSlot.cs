@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Intro/Model/PrefetchSlot.cs
+// 먼저 띄운 비동기 검사의 결과를 세대 토큰으로 받아 두는 한 칸짜리 슬롯(순수 로직, 단일 스레드 전제).
+// IntroFlowController가 서버 헬스체크를 업데이트 확인과 병렬로 띄울 때 쓴다(_healthPrefetch).
+// EN: One-value slot with generation tokens so a late result from a superseded check is ignored; used by
+//     IntroFlowController to run the server health check in parallel with the update check. Main-thread only.
+// ──────────────────────────────────────────────────────────────────────────────
 namespace OpenMascotAI.Intro
 {
     /// <summary>
@@ -7,8 +14,8 @@ namespace OpenMascotAI.Intro
     /// </summary>
     public sealed class PrefetchSlot<T>
     {
-        int _generation;
-        bool _pending, _hasValue;
+        int _generation;            // Begin/Discard마다 증가 — Complete의 token과 비교
+        bool _pending, _hasValue;   // 검사 진행 중 / 꺼내지 않은 결과 있음
         T _value;
 
         /// <summary>검사가 띄워졌고 아직 결과가 오지 않았다.</summary>

@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Intro/UpdateChecker.cs
+// 앱 자체 업데이트의 I/O 서비스(정적) — GitHub latest 릴리스 조회(FetchLatest), zip 다운로드·sha256 검증·stage 압축 해제
+// (DownloadAndStage), 적용기 기동(LaunchApplier), 다음 부팅의 _update/ 잔재 정리(CleanupLeftovers).
+// IntroFlowController.RunUpdateCheck와 설정창 UpdateTabController가 부른다. 판정·문구는 UpdateFlowModel, 경로는 UpdatePlan.
+// EN: Static I/O service for self-update: fetch the latest GitHub release, download + verify + extract the zip into
+//     _update/stage, launch the applier process, and clean leftovers on the next boot. Rules live in UpdateFlowModel/UpdatePlan.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections;
 using System.Diagnostics;
@@ -21,16 +29,19 @@ namespace OpenMascotAI.Intro
     /// 판정·문구는 UpdateFlowModel, 경로 규약은 UpdatePlan, 실제 교체는 UpdateApplier(새 빌드의 별 프로세스).</summary>
     public static class UpdateChecker
     {
+        /// <summary>릴리스를 조회할 GitHub 소유자·저장소(feedUrlOverride가 없을 때).</summary>
         public const string Owner = "MelissaJSM";
+        /// <summary>릴리스를 조회할 GitHub 저장소 이름.</summary>
         public const string Repo = "OpenMascotAI";
-        const int ApiTimeoutSec = 5;
-        const int ShaTimeoutSec = 15;
+        const int ApiTimeoutSec = 5;    // latest API 요청 타임아웃(초) — 오프라인이면 이만큼 뒤 조용히 통과
+        const int ShaTimeoutSec = 15;   // sha256 사이드카 요청 타임아웃(초)
 
         /// <summary>exe가 있는 폴더(= 포터블 루트). Application.dataPath = &lt;앱&gt;/OpenMascotAI_Data.</summary>
         public static string AppDir => Directory.GetParent(Application.dataPath)?.FullName ?? Application.dataPath;
         /// <summary>Win32 직접 조회 — IL2CPP의 System.Diagnostics.Process는 반쪽이라 기대지 않는다(Win32Process 주석 참조).</summary>
         public static int CurrentPid => Win32Process.CurrentPid;
 
+        /// <summary>조회할 피드 URL — 설정의 feedUrlOverride(개발용)가 있으면 그것, 없으면 공식 GitHub latest API.</summary>
         public static string ApiUrl(string overrideUrl) =>
             string.IsNullOrWhiteSpace(overrideUrl) ? ReleaseFeed.LatestApiUrl(Owner, Repo) : overrideUrl.Trim();
 
@@ -166,6 +177,8 @@ namespace OpenMascotAI.Intro
             }
         }
 
+        /// <summary>zip을 stageDir에 푼다 — 엔트리마다 UpdatePlan.IsSafeZipEntry와 실제 경로가 stage 안인지 이중 검사(zip slip 방어).
+        /// 위반이면 IOException. 동기 — 호출부가 문구를 그린 뒤 한 프레임 넘겨서 부른다.</summary>
         static void ExtractSafely(string zipPath, string stageDir)
         {
             Directory.CreateDirectory(stageDir);

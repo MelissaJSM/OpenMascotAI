@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Intro/Model/ReleaseFeed.cs
+// GitHub Releases API(latest) 응답 해석 — 결과형 ReleaseInfo·해석기 ReleaseFeed·외부 JSON용 스캐너 MiniJson.
+// UpdateChecker.FetchLatest가 응답 본문을 TryParse에 넘긴다. 엔진 비의존 어셈블리라 JsonUtility를 쓰지 않는다.
+// EN: Parses the GitHub "latest release" API response into ReleaseInfo (tag, win64 zip asset, optional sha256 sidecar)
+//     using the MiniJson scanner; called from UpdateChecker.FetchLatest. Engine-free.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -9,9 +16,13 @@ namespace OpenMascotAI.Intro
     /// <summary>latest 릴리스에서 우리가 쓰는 것만.</summary>
     public sealed class ReleaseInfo
     {
+        /// <summary>릴리스 태그(tag_name, 예 "v1.2.6") — SemVer 비교·pendingTag/skippedVersion 기록에 쓴다.</summary>
         public string Tag = "";
+        /// <summary>win64 zip 자산의 파일명.</summary>
         public string ZipName = "";
+        /// <summary>win64 zip 자산의 browser_download_url.</summary>
         public string ZipUrl = "";
+        /// <summary>zip 자산 크기(바이트) — 디스크 여유 검사용. 응답에 없으면 0(검사 생략).</summary>
         public long ZipSize;
         /// <summary>사이드카가 없으면 빈 문자열 — 검증 생략.</summary>
         public string Sha256Url = "";
@@ -21,12 +32,16 @@ namespace OpenMascotAI.Intro
     /// 자산 규약: `*-win64.zip`(필수) · `*-win64.zip.sha256`(선택). 여러 개면 첫 것.</summary>
     public static class ReleaseFeed
     {
+        /// <summary>빌드 zip 자산 이름의 접미사(필수 자산).</summary>
         public const string ZipSuffix = "-win64.zip";
+        /// <summary>sha256 사이드카 자산 이름의 접미사(선택 자산).</summary>
         public const string ShaSuffix = "-win64.zip.sha256";
 
+        /// <summary>GitHub latest 릴리스 API URL.</summary>
         public static string LatestApiUrl(string owner, string repo) =>
             $"https://api.github.com/repos/{owner}/{repo}/releases/latest";
 
+        /// <summary>응답 JSON → ReleaseInfo. tag_name·assets·win64 zip 중 하나라도 없으면 false에 error(사용자 표시용 문구).</summary>
         public static bool TryParse(string json, out ReleaseInfo info, out string error)
         {
             info = null; error = null;
@@ -107,6 +122,7 @@ namespace OpenMascotAI.Intro
             }
         }
 
+        /// <summary>[from,to) 구간에서 같은 깊이의 "key": 를 찾아 ':' 다음 인덱스를 돌려준다. 없으면 -1.</summary>
         // 키 탐색 — 구간이 '{'로 시작하면 그 객체의 직속(깊이 1) 키만, 아니면 깊이 0 키만 본다.
         // 값 문자열 안의 같은 단어·중첩 객체의 같은 키는 건너뛴다. 반환: ':' 다음 인덱스.
         static int FindKey(string json, string key, int from, int to)
@@ -131,6 +147,7 @@ namespace OpenMascotAI.Intro
             return -1;
         }
 
+        /// <summary>따옴표 문자열을 이스케이프를 풀어 읽는다(관대함 — 닫는 따옴표가 없으면 있는 데까지). i는 닫는 따옴표 다음으로.</summary>
         // json[i] == '"' 에서 시작, 닫는 따옴표 다음으로 i를 옮긴다.
         static string ReadString(string json, ref int i, int to)
         {
@@ -161,8 +178,10 @@ namespace OpenMascotAI.Intro
             return sb.ToString();   // 닫는 따옴표 없음 — 있는 데까지
         }
 
+        /// <summary>i부터 공백·BOM을 건너뛴 인덱스(to 상한).</summary>
         static int SkipWs(string json, int i, int to) { while (i < to && (char.IsWhiteSpace(json[i]) || json[i] == '\uFEFF')) i++; return i; }
 
+        /// <summary>open 위치의 여는 괄호 o와 짝이 맞는 닫는 괄호 c의 인덱스. 없으면 -1.</summary>
         // json[open] == o. 짝이 맞는 닫힘 인덱스, 없으면 -1. 문자열 안의 괄호는 무시.
         static int MatchBracket(string json, int open, char o, char c)
         {

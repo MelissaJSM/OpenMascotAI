@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Intro/Model/UpdateApplier.cs
+// 업데이트 '적용 모드'의 파일 교체 로직 — stage의 새 빌드를 앱 폴더에 넣는다(_Data 통째 스왑 + 나머지 백업 후 덮어쓰기, 실패 시 롤백).
+// 새 빌드가 --apply-update로 기동되면 UpdateApplyBootstrap이 종료 대기·재기동·로그 델리게이트를 채워 Run을 부른다.
+// 경로 규약은 UpdatePlan. 순수 파일 I/O라 EditMode 테스트가 임시 폴더로 검증한다.
+// EN: File-swap logic for the self-update "apply mode": swaps OpenMascotAI_Data wholesale, overwrites the rest with
+//     backups and rolls back on failure. Driven by UpdateApplyBootstrap in the newly launched build; paths from UpdatePlan.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -8,11 +16,13 @@ namespace OpenMascotAI.Intro
     /// 프로세스 종료 대기·재기동·로그는 주입한다(별 프로세스의 UpdateApplyBootstrap이 채우고, 테스트는 대체).</summary>
     public sealed class UpdateApplier
     {
+        /// <summary>한 줄 로그 싱크 — 부트스트랩이 _update/apply.log에 쓴다. 기본은 버림.</summary>
         public Action<string> Log = _ => { };
         /// <summary>(pid, timeout) → 기한 안에 종료됐는가.</summary>
         public Func<int, TimeSpan, bool> WaitForExit = (_, __) => true;
         /// <summary>exePath → 기동 성공.</summary>
         public Func<string, bool> Relaunch = _ => true;
+        /// <summary>구 프로세스 종료를 기다리는 최대 시간 — 넘기면 손대지 않고 1로 끝난다.</summary>
         public TimeSpan ExitTimeout = TimeSpan.FromSeconds(30);
 
         /// <summary>프로세스 종료 코드: 0 성공(새 버전 기동), 1 실패(롤백 후 구 버전 기동 시도 / 손대지 않음), 2 적용은 됐으나 재기동 실패.</summary>
@@ -170,6 +180,7 @@ namespace OpenMascotAI.Intro
                 File.Copy(f, Path.Combine(dst, f.Substring(src.Length).TrimStart('\\', '/')), true);
         }
 
+        /// <summary>폴더가 있으면 통째로 지운다 — 잠김 등 실패는 삼킨다(정리 단계가 적용 흐름을 막지 않도록).</summary>
         static void DeleteDir(string dir)
         {
             try { if (Directory.Exists(dir)) Directory.Delete(dir, true); }

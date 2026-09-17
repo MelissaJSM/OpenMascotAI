@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Localization/Loc.cs
+// UI 문자열 번역 조회의 정적 진입점(T·F). LocBootstrap(Assembly-CSharp)이 Resources의 표 JSON을 읽어 Init에 넘기고,
+// 그 뒤 모든 어셈블리의 UI 코드가 Loc.T/F로 문구를 꺼낸다. 엔진 비참조 어셈블리 — 짝 파일은 LocTable(표)·LocJson(파서).
+// EN: Static UI-string lookup (T/F) for the engine-free Localization assembly. LocBootstrap loads the table
+//     JSON from Resources and calls Init; anything not English or not in the table falls back to the Korean source.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Globalization;
 
@@ -11,12 +18,16 @@ namespace OpenMascotAI.Localization
     /// </summary>
     public static class Loc
     {
+        /// <summary>언어 코드 — 한국어(원문, 기본값).</summary>
         public const string Korean = "ko";
+        /// <summary>언어 코드 — 영어(표가 로드됐을 때만 유효).</summary>
         public const string English = "en";
 
-        static LocTable s_table = LocTable.Empty;
+        static LocTable s_table = LocTable.Empty;   // 현재 번역 표 — 한국어일 때는 항상 Empty
 
+        /// <summary>현재 UI 언어 코드(Korean/English). Init이 정한다.</summary>
         public static string Language { get; private set; } = Korean;
+        /// <summary>영어 모드인가 — T/F가 표를 조회할지 결정하는 단일 스위치.</summary>
         public static bool IsEnglish => Language == English;
 
         /// <summary>language가 "en"이면 tableJson을 표로 읽는다. 그 외 값은 한국어. 표를 못 읽으면 한국어로 두고 false.</summary>
@@ -40,6 +51,8 @@ namespace OpenMascotAI.Localization
             s_table = LocTable.Empty;
         }
 
+        /// <summary>한국어 원문 ko를 현재 언어로 바꾼다. 한국어 모드·빈 문자열·표에 없는 키면 ko 그대로.
+        /// ctx는 같은 원문이 문맥에 따라 다르게 번역될 때의 구분자(기본 "").</summary>
         public static string T(string ko, string ctx = "")
         {
             if (!IsEnglish || string.IsNullOrEmpty(ko)) return ko;
@@ -55,6 +68,7 @@ namespace OpenMascotAI.Localization
             return koFormat;
         }
 
+        /// <summary>문자열에 한글 음절(가~힣)이 하나라도 있는가 — 영어 모드에서 번역이 안 된 문구를 찾는 진단(LocDebugProbe 등)용.</summary>
         public static bool HasHangul(string s)
         {
             if (string.IsNullOrEmpty(s)) return false;
@@ -63,6 +77,7 @@ namespace OpenMascotAI.Localization
             return false;
         }
 
+        /// <summary>string.Format을 InvariantCulture로 시도한다. 자리표시자가 깨진 템플릿(FormatException)이면 false — F의 폴백 판단용.</summary>
         static bool TryFormat(string tpl, object[] args, out string result)
         {
             try

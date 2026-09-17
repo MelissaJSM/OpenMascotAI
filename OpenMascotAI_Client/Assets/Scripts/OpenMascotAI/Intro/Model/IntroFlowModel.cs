@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Intro/Model/IntroFlowModel.cs
+// 인트로 흐름의 순수 로직 — 단계 열거(IntroStep)·실패 종류(IntroFailure)·전이·상태/실패 문구·버튼 라벨·/health URL·VAD 경로.
+// IntroFlowController가 매 단계 부른다. 엔진 비의존 어셈블리라 EditMode 테스트가 문구·전이를 검사한다.
+// EN: Pure intro-flow rules: step/failure enums, transitions, status and failure copy, button labels, health URL and
+//     VAD path. Consumed by IntroFlowController; engine-free so EditMode tests cover it.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.IO;
 using OpenMascotAI.Localization;
 
@@ -15,6 +22,7 @@ namespace OpenMascotAI.Intro
     /// 문구는 승인된 목업이 단일 출처다(임의 수정 금지).</summary>
     public static class IntroFlowModel
     {
+        /// <summary>다음 단계 — 선형 순서. Done 이후는 Done.</summary>
         public static IntroStep Next(IntroStep step) => step switch
         {
             IntroStep.LoadSettings => IntroStep.UpdateCheck,
@@ -23,6 +31,7 @@ namespace OpenMascotAI.Intro
             _                      => IntroStep.Done,
         };
 
+        /// <summary>단계 진행 중 로딩 문구. Done은 "시작합니다…".</summary>
         public static string StatusText(IntroStep step) => step switch
         {
             IntroStep.LoadSettings => Loc.T("사용자 설정을 불러오고 있습니다…"),
@@ -32,6 +41,7 @@ namespace OpenMascotAI.Intro
             _                      => Loc.T("시작합니다…"),
         };
 
+        /// <summary>단계가 실패했을 때의 실패 종류. LoadSettings·Done은 None.</summary>
         public static IntroFailure FailureFor(IntroStep step) => step switch
         {
             IntroStep.UpdateCheck  => IntroFailure.Update,
@@ -40,6 +50,7 @@ namespace OpenMascotAI.Intro
             _                      => IntroFailure.None,
         };
 
+        /// <summary>실패 화면의 안내 문구. None은 빈 문자열.</summary>
         public static string FailureText(IntroFailure failure) => failure switch
         {
             IntroFailure.Server   => Loc.T("서버에 연결할 수 없습니다. 서버가 켜져 있는지 확인해 주세요."),
@@ -48,6 +59,7 @@ namespace OpenMascotAI.Intro
             _                     => "",
         };
 
+        /// <summary>실패 화면 [그래도 시작] 버튼 라벨 — 무엇을 포기하고 시작하는지 괄호로 덧붙인다.</summary>
         public static string ContinueLabel(IntroFailure failure) => failure switch
         {
             IntroFailure.Download => Loc.T("그래도 시작 (음성 인식 꺼짐)"),
@@ -55,7 +67,9 @@ namespace OpenMascotAI.Intro
             _                     => Loc.T("그래도 시작"),
         };
 
+        /// <summary>설정에 ip가 비어 있을 때의 /health 대상 호스트.</summary>
         public const string DefaultServerIp = "localhost";
+        /// <summary>설정에 port가 비어 있을 때의 /health 대상 포트(서버 기본 3545).</summary>
         public const string DefaultServerPort = "3545";
 
         /// <summary>구 IntroHealthCheck/MySQLManager.CheckServerHealth와 동일 규칙의 /health URL.

@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Intro/IntroView.cs
+// 인트로 씬의 화면 조각(MonoBehaviour) — 상태 문구·진행 바(불확정 슬라이드/확정 채움)·다운로드 메타·버튼 행·페이드.
+// IntroFlowController만 부른다. 참조는 IntroSceneBaker가 결선한다.
+// EN: Presentation-only MonoBehaviour for the intro scene (status text, indeterminate/determinate progress bar, buttons,
+//     fade). Driven solely by IntroFlowController; references are wired by IntroSceneBaker.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections;
 using OpenMascotAI.Layout;
 using OpenMascotAI.Localization;
@@ -11,27 +18,40 @@ namespace OpenMascotAI.Intro
     /// 버튼 표시·페이드만 담당한다. 무엇을 언제 보여줄지는 IntroFlowController가 결정.</summary>
     public class IntroView : MonoBehaviour
     {
+        /// <summary>인트로 전체의 CanvasGroup — 페이드는 이 알파로.</summary>
         [Header("Wiring (베이크가 결선)")]
         [SerializeField] private CanvasGroup rootGroup;
+        /// <summary>가운데 상태 문구(로딩/실패/질문 공용).</summary>
         [SerializeField] private TMP_Text statusText;
+        /// <summary>진행 바 트랙 — 폭 계산 기준.</summary>
         [SerializeField] private RectTransform barTrack;
+        /// <summary>진행 바 채움 조각 — 확정 모드는 폭, 불확정 모드는 x 위치를 움직인다.</summary>
         [SerializeField] private RectTransform barFill;
+        /// <summary>채움 조각의 이미지 — 상태에 따라 Accent/Danger 색.</summary>
         [SerializeField] private Image barFillImage;
+        /// <summary>다운로드 중 왼쪽 라벨.</summary>
         [SerializeField] private TMP_Text downloadLabel;   // 좌: "VAD 모델 내려받는 중"
+        /// <summary>다운로드 중 오른쪽 진행 메타.</summary>
         [SerializeField] private TMP_Text downloadMeta;    // 우: "47% · 8초 남음"
+        /// <summary>버튼 두 개를 담는 행 — 실패/질문 화면에서만 활성.</summary>
         [SerializeField] private GameObject buttonRow;
+        /// <summary>왼쪽 버튼(재시도 / 지금 업데이트).</summary>
         [SerializeField] private Button retryButton;
+        /// <summary>오른쪽 버튼(그래도 시작 / 나중에).</summary>
         [SerializeField] private Button continueButton;
+        /// <summary>오른쪽 버튼의 라벨 TMP(베이커가 직접 결선).</summary>
         [SerializeField] private TMP_Text continueButtonLabel;
 
+        /// <summary>왼쪽 버튼 — 컨트롤러가 onClick을 결선한다.</summary>
         public Button RetryButton => retryButton;
+        /// <summary>오른쪽 버튼 — 컨트롤러가 onClick을 결선한다.</summary>
         public Button ContinueButton => continueButton;
 
-        private const float FadeDuration = 0.3f;
-        private const float IndeterminateFillRatio = 0.4f;
-        private const float IndeterminateCycleSec = 1.4f;
+        private const float FadeDuration = 0.3f;              // 페이드 인/아웃 길이(초)
+        private const float IndeterminateFillRatio = 0.4f;    // 불확정 모드 조각 폭 = 트랙의 40%
+        private const float IndeterminateCycleSec = 1.4f;     // 불확정 조각이 좌→우로 한 번 지나가는 시간(초)
 
-        private Coroutine _indeterminate;
+        private Coroutine _indeterminate;   // 불확정 루프 코루틴 — null이면 정지 상태
 
         /// <summary>불확정 바 + 상태 문구. 버튼·다운로드 메타는 숨긴다.</summary>
         public void ShowLoading(string status)
@@ -109,11 +129,13 @@ namespace OpenMascotAI.Intro
             if (t != null) t.text = label;
         }
 
+        /// <summary>알파 0→1 페이드(FadeDuration). 코루틴으로 yield해서 끝을 기다린다.</summary>
         public IEnumerator FadeIn()
         {
             yield return Fade(0f, 1f);
         }
 
+        /// <summary>불확정 루프를 멈추고 알파 1→0 페이드(끝값은 MinRenderedAlpha).</summary>
         public IEnumerator FadeOut()
         {
             StopIndeterminate();
@@ -125,6 +147,7 @@ namespace OpenMascotAI.Intro
         /// 바로 메인 씬으로 넘어가므로 눈에 띄지 않는다.</summary>
         private const float MinRenderedAlpha = 0.02f;
 
+        /// <summary>rootGroup 알파를 from→to로 선형 보간한다 — 매 프레임 값은 MinRenderedAlpha 아래로 내려가지 않는다.</summary>
         private IEnumerator Fade(float from, float to)
         {
             float t = 0f;
@@ -138,6 +161,7 @@ namespace OpenMascotAI.Intro
             rootGroup.alpha = Mathf.Max(to, MinRenderedAlpha);
         }
 
+        /// <summary>다운로드 라벨·메타 두 텍스트를 함께 켜고 끈다.</summary>
         private void SetDownloadMetaVisible(bool visible)
         {
             downloadLabel.gameObject.SetActive(visible);
@@ -152,12 +176,14 @@ namespace OpenMascotAI.Intro
             barFill.sizeDelta = new Vector2(w * Mathf.Clamp01(progress01), barFill.sizeDelta.y);
         }
 
+        /// <summary>불확정 루프 시작 — 이미 돌고 있으면 그대로(ShowLoading 반복 호출에 안전).</summary>
         private void StartIndeterminate()
         {
             if (_indeterminate != null) return;
             _indeterminate = StartCoroutine(IndeterminateLoop());
         }
 
+        /// <summary>불확정 루프 정지 — 확정 바·실패·질문·페이드아웃 전에 부른다.</summary>
         private void StopIndeterminate()
         {
             if (_indeterminate == null) return;
