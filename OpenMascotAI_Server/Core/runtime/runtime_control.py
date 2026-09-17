@@ -2,6 +2,11 @@
 # Core/runtime/runtime_control.py
 # 서버 프로세스의 재시작을 제어하는 모듈입니다.
 # 실행 환경(Supervisor, Docker, 단독 실행 등)에 따라 적절한 재시작 방식을 선택합니다.
+# 부르는 곳: Core/server/app.py의 재시작 엔드포인트가 응답을 보낸 뒤 BackgroundTask로 restart_auto()를 부른다.
+# 관리 패널의 supervisor가 메인 서버를 `-m uvicorn`으로 띄우므로 실제로는 reexec_self() 경로가 주로 쓰인다.
+# EN: Restart control for the main server process — under a supervisor (gunicorn/systemd env hints)
+#     it SIGTERMs itself so the parent respawns; standalone it execv()s the same command line,
+#     restoring the `-m module` form so sys.path is not hijacked. Called from Core/server/app.py.
 # ──────────────────────────────────────────────────────────────────────────────
 import os
 import sys

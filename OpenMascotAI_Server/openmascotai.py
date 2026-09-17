@@ -2,6 +2,22 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # OpenMascotAI 관리 UI 진입점 (ui_main.py 대체).
 # 관리용 FastAPI 서버를 스레드로 띄우고, pywebview 창(실패 시 기본 브라우저)으로 연다.
+#
+# 실행 흐름(`python openmascotai.py` → run()):
+#   0. import 전에 Lib/ffmpeg를 PATH 앞에 끼운다(윈도우, 아래 최상단 블록).
+#   1. silence_proactor_connection_lost() — 종료 시 무해한 asyncio 트레이스백 억제.
+#   2. set_taskbar_identity() — 작업표시줄에서 파이썬이 아닌 독립 앱으로 표시.
+#   3. pick_port() — 3990~4009 중 빈 포트 하나를 관리 서버용으로 고른다.
+#   4. Core.manager.app.create_app()으로 관리 FastAPI 앱을 만들고 uvicorn을 데몬 스레드로 띄운다.
+#      (메인 서버·llama-server·TTS 등 자식 프로세스 기동은 관리 서버 안의 supervisor가 맡는다.)
+#   5. wait_ready()(uvicorn 바인딩 확인) + verify_manager()(/api/state 계약 확인) — 실패면 exit(1).
+#   6. try_native_window() — pywebview 창을 띄우고 닫힐 때까지 블로킹(메인 스레드).
+#      창을 못 띄우면 webbrowser.open()으로 폴백하고 종료 버튼(/api/shutdown)을 기다린다.
+#   7. finish() — POST /api/shutdown으로 자식 프로세스까지 정리하고 uvicorn을 내린다.
+#      (atexit에도 등록해 예외 경로에서도 한 번은 시도; finished 이벤트로 멱등)
+# EN: Entry point of the OpenMascotAI control panel. Starts the manager FastAPI app (Core/manager/app.py)
+#     on a daemon uvicorn thread, verifies it is really ours, then opens a pywebview window (fallback:
+#     default browser) and shuts child processes down via /api/shutdown when the window closes.
 # ──────────────────────────────────────────────────────────────────────────────
 import os
 import sys
@@ -86,6 +102,7 @@ def silence_proactor_connection_lost():
     original = _ProactorBasePipeTransport._call_connection_lost
 
     def _quiet_call_connection_lost(self, exc):
+        """원본 _call_connection_lost를 감싸 ConnectionResetError만 삼키는 몽키패치."""
         try:
             original(self, exc)
         except ConnectionResetError:
@@ -110,6 +127,12 @@ def set_taskbar_identity():
 
 
 def pick_port() -> int:
+    """관리 서버가 쓸 빈 포트를 3990부터 20개 범위에서 고른다.
+
+    반환: 바인딩 가능한 첫 포트. 전부 점유면 RuntimeError(기동 불가).
+    주의: 여기서 "빈 포트"로 판정한 뒤 실제 uvicorn 바인딩까지 틈이 있다(TOCTOU) —
+    그래서 run()은 wait_ready()로 우리 서버가 정말 그 포트를 잡았는지 다시 본다.
+    """
     for port in range(MANAGER_PORT_START, MANAGER_PORT_START + 20):
         if is_port_free(MANAGER_HOST, port):
             return port
@@ -180,6 +203,7 @@ def try_native_window(url: str, shutdown_event, icon=None, webview_module=None) 
 
     # 종료 버튼(POST /api/shutdown) → shutdown_event → 창 닫기
     def watch_shutdown():
+        """데몬 스레드: shutdown_event가 서면 창을 닫아 webview.start()의 블로킹을 푼다."""
         shutdown_event.wait()
         try:
             window.destroy()
@@ -199,6 +223,11 @@ def try_native_window(url: str, shutdown_event, icon=None, webview_module=None) 
 
 
 def run():
+    """관리 패널 기동의 메인 흐름(파일 헤더의 1~7단계). 메인 스레드에서 부르며 창이 닫힐 때까지 돌아오지 않는다.
+
+    관리 서버 기동 확인에 실패하면 sys.exit(1). 정상 경로·예외 경로 모두 finish()로
+    자식 프로세스 정리를 한 번은 시도한다(atexit 안전망 + finished 멱등 가드).
+    """
     silence_proactor_connection_lost()
     set_taskbar_identity()
     port = pick_port()

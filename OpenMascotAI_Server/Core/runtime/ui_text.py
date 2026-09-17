@@ -4,6 +4,11 @@
 # 클라 Loc.T)이 자기 영어 표로 번역한다. scripts/i18n/i18n_scan.py가 ui_str·ui_fields·ui_text의 문구 리터럴을 번역 키로
 # 모으므로 문구 인자는 반드시 문자열 리터럴이다(f-string 금지 — 값은 {0} 자리표시자 + 인자).
 # ui_text는 사유·예외 메시지처럼 다른 문구의 인자로 넘어가는 문구용 — args에 중첩 {tpl, args}로 실려 웹 tMeta가 번역한다.
+# 부르는 곳: 화면에 보이는 문자열을 만드는 서버 모듈 전부(Core/hardware·LlamaCpp·manager/routes·llm/providers 등).
+# 의존이 없는 말단 모듈이라 어디서든 import해도 순환이 생기지 않는다.
+# EN: i18n wrappers for server-generated UI strings. The server always emits Korean; ui_fields/ui_text
+#     attach a {tpl, args} template beside the text so the web panel (i18n.js) and the client (Loc.T)
+#     translate on their side. scripts/i18n/i18n_scan.py harvests the literal arguments as keys.
 # ──────────────────────────────────────────────────────────────────────────────
 import re
 
@@ -23,10 +28,12 @@ class UiText(str):
     i18n: dict
 
     def __new__(cls, text: str, i18n: dict | None = None):
+        """str 서브클래스라 __init__이 아닌 __new__에서 값을 만든다. i18n이 없으면 원문 자체를 템플릿(인자 없음)으로 싣는다."""
         obj = super().__new__(cls, text)
         obj.i18n = i18n if i18n is not None else {"tpl": str.__str__(obj), "args": []}
         return obj
 
+    # copy.copy/deepcopy·pickle은 기본적으로 str 값만 복원해 i18n 속성이 사라지므로 생성자 호출로 되살린다.
     def __reduce__(self):          # copy·pickle이 템플릿을 잃지 않게
         return (UiText, (str.__str__(self), self.i18n))
 
@@ -37,9 +44,15 @@ def _arg_meta(a):
 
 
 def _format(tpl: str, args: tuple) -> tuple[str, list]:
+    """템플릿의 {0},{1},… 자리표시자를 인자 문자열로 채운다.
+
+    반환: (완성 한국어 문장, 와이어 args 목록). 인자 범위를 벗어난 자리표시자는 그대로 남긴다
+    (str.format과 달리 예외를 내지 않는다 — 문구 실수가 응답 실패로 번지지 않게).
+    """
     texts = [str.__str__(a) if isinstance(a, UiText) else str(a) for a in args]
 
     def sub(m):
+        """re.sub 콜백 — 자리표시자 번호가 인자 범위 안이면 인자 문자열, 아니면 원문 유지."""
         i = int(m.group(1))
         return texts[i] if i < len(texts) else m.group(0)
 

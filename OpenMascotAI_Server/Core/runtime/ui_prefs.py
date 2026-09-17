@@ -3,6 +3,10 @@
 # 관리 패널(웹 UI) 언어 — DB 파일 옆 작은 JSON(data/ui_prefs.json). 스펙 2026-09-15 ui-i18n §5-4.
 # serverSettings(설정 적용·재시작 흐름, 3중 드리프트 가드)와 분리해 언어 변경이 메인 서버 재시작을 부르지 않게 하고,
 # 창 제목(openmascotai.py)이 DB 초기화 없이 읽을 수 있게 한다.
+# 부르는 곳: Core/manager/routes/ui_language.py(GET/PUT 언어)·openmascotai.py(window_title).
+# EN: Control-panel UI language stored in data/ui_prefs.json, kept apart from serverSettings so a
+#     language change never triggers a main-server restart. Read by routes/ui_language.py and the
+#     entry point's window title; effective_language() defaults existing installs (DB exists) to "ko".
 # ──────────────────────────────────────────────────────────────────────────────
 import json
 import os
@@ -16,6 +20,7 @@ _lock = threading.Lock()
 
 
 def prefs_path() -> str:
+    """설정 파일 경로 — DB 파일(data/lucia.db)과 같은 폴더의 ui_prefs.json. 매번 계산해 테스트의 DB_PATH 교체를 따라간다."""
     return os.path.join(os.path.dirname(server_config.DB_PATH), "ui_prefs.json")
 
 

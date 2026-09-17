@@ -4,6 +4,12 @@
 #  - classify_line: 실시간 출력 줄의 오류성 판정 (로그창 색상 강조용)
 #  - diagnose: 비정상 종료 시 최근 출력 → 원인/해결/근거 (시그니처 테이블 기반)
 # Qt 무관 순수 모듈. 어떤 입력에도 예외를 던지지 않는 것이 계약이다.
+# 부르는 곳: Core/manager/output_pipeline.py(classify_line — 출력 줄마다)·
+# Core/manager/supervisor.py(diagnose — 자식 프로세스가 비정상 종료했을 때).
+# EN: Turns child-process (main/LLM/TTS server) output into human-readable diagnoses.
+#     classify_line() tags live lines as error/warning for the log view (output_pipeline.py);
+#     diagnose() maps recent lines + exit code to cause/advice via a signature table (supervisor.py).
+#     Pure module; never raises.
 # ──────────────────────────────────────────────────────────────────────────────
 import logging
 import re
@@ -13,6 +19,7 @@ from typing import List, Optional, Tuple
 
 @dataclass(frozen=True)
 class Diagnosis:
+    """비정상 종료 진단 결과 — supervisor가 로그창·상태 이벤트에 그대로 싣는다."""
     summary: str                              # 원인 한 줄 요약
     advice: str                               # 해결 안내 한 줄
     evidence: List[str] = field(default_factory=list)  # 근거 원시 줄 (최대 3개)
@@ -22,6 +29,7 @@ class Diagnosis:
 # 시그니처 테이블 (위에서부터 첫 매칭 승리)
 # ──────────────────────────────────────────────────────────────
 def _rx(*patterns: str) -> Tuple[re.Pattern, ...]:
+    """정규식 문자열들을 대소문자 무시 패턴 튜플로 컴파일한다(시그니처 테이블 작성용)."""
     return tuple(re.compile(p, re.IGNORECASE) for p in patterns)
 
 
@@ -144,6 +152,12 @@ def diagnose(server_name: str, exit_code: int, recent_lines: List[str]) -> Diagn
 # 내부 구현
 # ──────────────────────────────────────────────────────────────
 def _diagnose(server_name: str, exit_code: int, lines: List[str]) -> Diagnosis:
+    """diagnose()의 본체 — 우선순위대로 원인을 찾는다(예외는 diagnose가 폴백으로 감싼다).
+
+    순서: ① ModuleNotFoundError(모듈명 추출) → ② 시그니처 규칙(_RULES, 규칙 순·최근 줄 우선)
+    → ③ 일반 traceback의 마지막 예외 줄 → ④ Windows NTSTATUS 종료 코드 → ⑤ 폴백(오류성 줄 3개).
+    server_name은 현재 요약에 쓰지 않고 시그니처 호환용으로만 받는다.
+    """
     # 패키지 누락 — 모듈명 추출이 필요해 별도 처리
     for line in reversed(lines):
         m = _MODULE_RE.search(line)

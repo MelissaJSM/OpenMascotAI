@@ -5,6 +5,11 @@
 # 키 파일 존재만 검사한다 (네트워크·전체 CRC 없음 — 수십 ms).
 # llama.cpp는 설치 빌드를 스캔으로 판정한다(고정 버전 상수 없음).
 # EssentialItem은 덕 타이핑으로 받는다 (Core→Ui 역방향 의존 금지).
+# 부르는 곳: Core/manager/startup_checks.py(관리 서버 기동 시 check_essential_files)·
+# Core/manager/downloads.py(gptsovits_installed/ffmpeg_installed로 설치 완료 판정 재사용).
+# EN: Startup check of required runtime files (llama.cpp, GptSoVits, ffmpeg, emotion/ASR/speaker models)
+#     by key-file presence only. Called from manager/startup_checks.py; downloads.py reuses the
+#     *_installed() predicates. CUDA llama.cpp is optional and reports "skipped" when absent.
 # ──────────────────────────────────────────────────────────────────────────────
 import os
 import platform
@@ -41,6 +46,7 @@ _PART_SUFFIX = ".part"
 
 @dataclass(frozen=True)
 class CheckResult:
+    """필수 파일 항목 하나의 점검 결과 — startup_checks가 로그·상태 페이로드로 옮긴다."""
     key: str      # 항목 키
     label: str    # 로그 표시용 이름
     status: str   # "ok" | "missing" | "damaged" | "skipped"
@@ -86,6 +92,12 @@ def check_essential_files(items, system: Optional[str] = None) -> List[CheckResu
 # 항목별 판정
 # ──────────────────────────────────────────────────────────────
 def _check_item(item, label: str, system: str) -> CheckResult:
+    """항목 키·종류(kind)에 따라 알맞은 _check_* 판정기로 분기한다.
+
+    순서가 계약이다: CUDA(선택 항목) → 비활성 항목(skipped) → LlamaCpp(Vulkan) → GptSoVits →
+    해제형(_KEY_FILES) → hf_files(Asr·Speaker) → HF 모델 폴더(감정분석). 예외는 호출자
+    check_essential_files가 "damaged"로 감싼다.
+    """
     # CUDA는 선택 항목 — 라벨에 버전을 실어주고, 활성이어도 미설치는 기동을 막지 않는다.
     # (비활성 사유는 아래 공통 분기가 detail로 알린다.)
     if item.key == "LlamaCppCuda":

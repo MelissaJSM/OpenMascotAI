@@ -6,6 +6,15 @@
 #
 # 순환 import 금지: 이 모듈은 Core.db.sql/Core.db.sql_schema를 import하지 않는다
 # (그쪽이 이 모듈을 의존한다). DB 읽기는 아래 _load_from_db()의 raw sqlite3.
+#
+# 쓰는 곳: 서버 코드 거의 전부가 `server_config.LLM.CONTEXT`처럼 클래스 속성으로 읽는다.
+# 값을 바꾸는 곳: 기동 시 import(모듈 말미 reload()), 설정 저장(PUT /api/config: snapshot()에 머지 → _apply
+# → db_service.save_command로 DB upsert), config.json 이관 훅(manager/app.py, 같은 순서), DB 복원/초기화 뒤 reload().
+# snapshot()은 GET /api/config 응답·부분 머지 밑판이며 _apply(snapshot())은 전역을 바꾸지 않아야 한다.
+# EN: Global server settings as class attributes (PORTS/LLM/API/TTS/EMOTION/FILTER/ASR/SPEAKER), loaded
+#     once at import from the SQLite serverSettings row via raw sqlite3 (no Core.db import — that
+#     package depends on this one). DB_TO_APPLY is the column→key contract. Writers: _apply() from the
+#     config route / migration hook (then save_command persists), and reload() after DB restore/reset.
 # ──────────────────────────────────────────────────────────────────────────────
 import os
 import json
@@ -164,6 +173,7 @@ def normalize_provider_mode(value) -> str:
 
 
 def normalize_api_preset(value) -> str:
+    """API_PRESETS(providers/presets.py ORDER)에 있는 값만 통과, 나머지(None·오타·제거된 프리셋)는 openai."""
     v = str(value or "").strip().lower()
     return v if v in API_PRESETS else "openai"
 
@@ -183,6 +193,7 @@ class API:
 
 
 def is_api_mode() -> bool:
+    """외부 API 모드인지(로컬 llama-server 대신 providers/*를 쓰는지) — 프로바이더 분기의 단일 출처."""
     return LLM.PROVIDER_MODE == "api"
 
 

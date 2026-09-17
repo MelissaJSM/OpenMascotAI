@@ -1,6 +1,12 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/runtime/process_utils.py
 # 포트 점유 확인·프로세스 트리 종료·자식 프로세스 출력 정화 유틸. Qt 의존 없음.
+# 부르는 곳: openmascotai.py(is_port_free)·Core/manager/supervisor*·managed_process(포트 확보·트리 종료)·
+# Core/manager/output_pipeline.py(sanitize_process_output)·Core/server/app.py.
+# psutil이 없으면 프로세스 관련 함수는 조용히 "못 함"(빈 집합/False)으로 답한다.
+# EN: Port/process helpers with no Qt dependency — free-port probe, listener PID lookup, process-tree
+#     termination (psutil, degrades gracefully when absent) and child-output sanitizing (NUL/ANSI strip).
+#     Used by the entry point, the manager supervisor and the output pipeline.
 # ──────────────────────────────────────────────────────────────────────────────
 import logging
 import re
@@ -26,6 +32,10 @@ def probe_host(host: str) -> str:
 
 
 def is_port_free(host: str, port: int) -> bool:
+    """host:port에 실제로 bind해 보아 비어 있는지 판정한다(IPv4 TCP만).
+
+    판정 직후 소켓을 닫으므로 호출자가 바인딩할 때까지 다른 프로세스가 선점할 수 있다(TOCTOU).
+    """
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         try:
             s.bind((host, port))
@@ -35,6 +45,7 @@ def is_port_free(host: str, port: int) -> bool:
 
 
 def pids_listening_on(port: int) -> Set[int]:
+    """그 포트에서 LISTEN 중인 프로세스 pid 집합. psutil 부재·권한 거부면 빈 집합(예외 없음)."""
     if not psutil: return set()
     pids: Set[int] = set()
     try:
@@ -71,6 +82,12 @@ def terminate_tree(pid: int, timeout: float = 2.0):
 
 
 def force_free_port(port: int, retries: int = 2) -> bool:
+    """포트를 점유한 프로세스 트리를 종료해 포트를 비운다(이전 실행의 좀비 llama-server/TTS 정리용).
+
+    retries 회 동안 점유 pid를 찾아 terminate_tree 하고 1초씩 기다린다.
+    반환: 끝에 포트가 비었으면 True. psutil이 없으면 아무것도 하지 않고 False.
+    주의: 포트를 잡은 것이 무엇이든 죽이므로 우리 서버 포트(3545/3546/3982/4595/3983 등)에만 쓴다.
+    """
     if not psutil: return False
     for i in range(retries):
         pids = pids_listening_on(port)

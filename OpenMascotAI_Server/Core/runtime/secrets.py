@@ -6,6 +6,11 @@
 #   · 프리셋별로 따로 기억한다 — 프리셋을 오가도 재입력이 없다.
 #   · 메인 서버와 관리 서버가 같은 파일을 본다: mtime이 바뀌면 다시 읽는다(요청마다 stat 1회).
 #   · 어떤 실패(손상·복호화 불가)도 예외를 내지 않고 None — 램프/힌트가 사용자에게 알린다.
+# 부르는 곳: Core/manager/routes/llm_api.py·routes/config.py(키 저장·삭제·힌트), Core/llm/providers/*(요청 시 get_api_key),
+# Core/manager/supervisor_launch.py. 공개 API는 모두 _lock으로 직렬화되어 여러 스레드에서 불러도 된다.
+# EN: Storage for external LLM API keys in data/secrets.json — DPAPI-encrypted per user on Windows,
+#     plain + mode 600 elsewhere; one entry per provider preset. Shared by the main and manager servers
+#     (mtime-based reload). Read failures degrade to None, never raise. Used by routes and providers.
 # ──────────────────────────────────────────────────────────────────────────────
 import base64
 import json
@@ -45,6 +50,11 @@ def mask(key) -> str:
 
 # ── DPAPI ────────────────────────────────────────────────────────────────────
 def _dpapi(data: bytes, protect: bool) -> bytes:
+    """Windows DPAPI로 바이트를 암호화(protect=True)/복호화(protect=False)한다.
+
+    현재 사용자 범위(CRYPTPROTECT 기본)라 다른 계정·다른 PC에서는 복호화가 실패한다 — 그 경우
+    OSError를 던지고 호출자(_decode)가 None으로 강등한다. 윈도우 전용(crypt32 로드).
+    """
     import ctypes
     import ctypes.wintypes as wt
 
@@ -54,8 +64,10 @@ def _dpapi(data: bytes, protect: bool) -> bytes:
     crypt32.CryptUnprotectData.restype = wt.BOOL
 
     class DATA_BLOB(ctypes.Structure):
+        """Win32 DATA_BLOB(길이 + 바이트 포인터) — CryptProtectData/CryptUnprotectData 입출력 구조체."""
         _fields_ = [("cbData", wt.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
 
+    # 출력 버퍼는 OS가 LocalAlloc으로 잡아 주므로 복사한 뒤 반드시 LocalFree로 돌려준다(finally).
     buf = ctypes.create_string_buffer(data, len(data))
     inp = DATA_BLOB(len(data), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char)))
     out = DATA_BLOB()
@@ -70,6 +82,7 @@ def _dpapi(data: bytes, protect: bool) -> bytes:
 
 
 def _encode(key: str) -> dict:
+    """평문 키 → 파일에 넣을 {"scheme", "data"} 항목. Windows는 dpapi, 그 외는 plain(base64만)."""
     raw = key.encode("utf-8")
     if _IS_WINDOWS:
         return {"scheme": "dpapi", "data": base64.b64encode(_dpapi(raw, True)).decode("ascii")}
@@ -77,6 +90,7 @@ def _encode(key: str) -> dict:
 
 
 def _decode(entry: dict) -> Optional[str]:
+    """파일 항목 → 평문 키. 알 수 없는 scheme·리눅스에서 만난 dpapi 항목·복호화 실패는 None(경고 1회)."""
     try:
         blob = base64.b64decode(str(entry.get("data", "")))
         scheme = entry.get("scheme")
@@ -92,6 +106,7 @@ def _decode(entry: dict) -> Optional[str]:
 
 
 def _warn_once(msg: str) -> None:
+    """같은 경고를 프로세스당 한 번만 남긴다 — 요청마다 _load가 불리므로 로그 도배를 막는다."""
     if msg not in _warned:
         _warned.add(msg)
         logger.warning(msg)
@@ -148,6 +163,7 @@ def _save(data: dict) -> None:
 
 # ── 공개 API ─────────────────────────────────────────────────────────────────
 def get_api_key(preset: str) -> Optional[str]:
+    """프리셋의 평문 API 키. 없거나 복호화 불가면 None. 로그·응답에 절대 그대로 싣지 않는다(힌트는 key_hint)."""
     with _lock:
         entry = _load()["api_keys"].get(str(preset))
     if not isinstance(entry, dict):
@@ -156,6 +172,11 @@ def get_api_key(preset: str) -> Optional[str]:
 
 
 def set_api_key(preset: str, key: str) -> None:
+    """프리셋의 키를 암호화해 저장한다.
+
+    빈 키·공백/제어문자가 든 키는 ValueError(라우트가 400으로 바꾼다). 저장 실패(os.replace 예외)는
+    그대로 올라가며 이때 캐시는 오염되지 않는다(_save 참고).
+    """
     key = str(key or "").strip()
     if not key:
         raise ValueError("빈 키는 저장하지 않는다 — delete_api_key를 쓴다")   # loc-ignore — 호출 계약 위반(라우트가 빈 키를 먼저 거른다)
@@ -171,6 +192,7 @@ def set_api_key(preset: str, key: str) -> None:
 
 
 def delete_api_key(preset: str) -> None:
+    """프리셋의 키 항목을 지우고 저장한다. 없는 프리셋이어도 예외 없이 파일을 다시 쓴다."""
     with _lock:
         cur = _load()
         data = {**cur, "api_keys": dict(cur["api_keys"])}   # 저장 실패 시 공유 캐시가 오염되지 않도록 복사본에서 작업
@@ -179,8 +201,10 @@ def delete_api_key(preset: str) -> None:
 
 
 def has_api_key(preset: str) -> bool:
+    """프리셋에 복호화 가능한 키가 있으면 True(램프 표시용)."""
     return get_api_key(preset) is not None
 
 
 def key_hint(preset: str) -> str:
+    """UI 힌트용 마스킹 문자열(뒤 4자만). 키가 없으면 빈 문자열."""
     return mask(get_api_key(preset))
