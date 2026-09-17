@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/CameraRigBaker.cs
+// MainScene의 MainCamera 태그 카메라를 Layout/CameraRig 상수(거리·FOV·near/far, 원근)로 굽는 에디터 베이커.
+// 실행: 메뉴 Tools/OpenMascotAI/Bake Camera Rig 또는 -batchmode -executeMethod OpenMascotAI.EditorTools.CameraRigBaker.Bake.
+// 멱등 — 값이 이미 같으면 씬을 저장하지 않는다. 런타임 카메라 계산(CameraRig)과 짝.
+// EN: Editor baker that pins the MainScene camera to the CameraRig constants (distance, FOV, clip planes, perspective).
+//     Menu item or -executeMethod ...CameraRigBaker.Bake; idempotent — saves the scene only when something changed.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using OpenMascotAI.Layout;
 using UnityEditor;
@@ -14,6 +22,10 @@ namespace OpenMascotAI.EditorTools
     {
         const string ScenePath = "Assets/Scenes/MainScene.unity";
 
+        /// <summary>
+        /// 진입점. 카메라 위치(0,0,-Distance)·회전 항등·원근·FOV·near/far를 CameraRig 값과 비교해 다른 것만 고치고,
+        /// SelfCheck 통과 후 변경이 있을 때만 씬을 저장한다. MainCamera 태그 카메라가 없으면 예외.
+        /// </summary>
         [MenuItem("Tools/OpenMascotAI/Bake Camera Rig")]
         public static void Bake()
         {
@@ -40,6 +52,7 @@ namespace OpenMascotAI.EditorTools
             Debug.Log($"[CameraRigBaker] {(changed ? "갱신" : "변경 없음")} — pos {t.position}, fov {cam.fieldOfView}, near {cam.nearClipPlane}, far {cam.farClipPlane}");
         }
 
+        /// <summary>열린 씬에서 MainCamera 태그가 붙고 Camera 컴포넌트가 있는 첫 오브젝트. 없으면 null.</summary>
         static Camera FindMainCamera()
         {
             foreach (var go in GameObject.FindGameObjectsWithTag("MainCamera"))
@@ -50,6 +63,10 @@ namespace OpenMascotAI.EditorTools
             return null;
         }
 
+        /// <summary>
+        /// 굽힌 카메라가 런타임 전제를 만족하는지 검증 — 원근·z=-Distance·x/y=0·부모 없음(CubismLookController가
+        /// Center.localPosition을 쓰므로 루트여야 한다)·캐릭터 평면(z=0)이 near/far 사이. 실패 시 예외.
+        /// </summary>
         static void SelfCheck(Camera cam)
         {
             if (cam.orthographic) throw new Exception("SelfCheck: 원근 카메라여야 한다");

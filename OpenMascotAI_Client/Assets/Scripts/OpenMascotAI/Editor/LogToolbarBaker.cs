@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/LogToolbarBaker.cs
+// MainScene 로그창(LogPanel) 툴바를 굽는 에디터 베이커 — '전체 삭제' 버튼을 오른쪽 앵커로 옮기고, 왼쪽에 '대화만 보기' 스위치(ConversationOnly,
+// 기타 탭 IsCaptureVisible 행 복제)를 만들며, ChatScroll 위쪽에 툴바 높이+간격만큼 여백을 연다. 토글 배선은 런타임(WireLogWindow).
+// 실행: 메뉴 Tools/OpenMascotAI/Bake Log Toolbar 또는 -executeMethod OpenMascotAI.EditorTools.LogToolbarBaker.Bake. 멱등(있으면 제자리 정렬만).
+// EN: Editor baker for the log window toolbar: right-anchors the "delete all" button, adds a "conversation only" switch cloned
+//     from the settings toggle row, and opens a gap above the chat scroll. Menu item or -executeMethod ...LogToolbarBaker.Bake;
+//     idempotent; the toggle is wired at runtime by WireLogWindow.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using OpenMascotAI.GUI;
 using OpenMascotAI.Layout;
@@ -47,6 +56,10 @@ namespace OpenMascotAI.EditorTools
         /// <summary>툴바 라벨 글자 크기(px) — '전체 삭제' 버튼 라벨과 같은 값(공통 소형 크기).</summary>
         const float FilterLabelSize = UiTheme.FontSmall;
 
+        /// <summary>
+        /// 진입점. ToolBar에 LayoutGroup이 없는지 확인(앵커 배치 전제) → '전체 삭제' 오른쪽 앵커 → '대화만 보기' 토글 생성/정렬 →
+        /// ChatScroll 위 여백 → SelfCheck(최소 창 폭에서 두 항목이 겹치지 않는지까지) 통과 시 씬 저장. 실패 시 예외로 중단(저장 안 함).
+        /// </summary>
         [MenuItem("Tools/OpenMascotAI/Bake Log Toolbar")]
         public static void Bake()
         {
@@ -168,6 +181,11 @@ namespace OpenMascotAI.EditorTools
         static float ChatTopInsetFor(RectTransform toolbar)
             => -toolbar.anchoredPosition.y + toolbar.sizeDelta.y + ToolBarGap;
 
+        /// <summary>
+        /// 베이크 결과 검증 — 버튼 오른쪽 앵커/피벗/여백, 툴바 가로 스트레치, 최소 창(DraggableWindow.MinSize)에서 버튼이 툴바 안에 드는지,
+        /// ChatScroll 위 여백·세로 스트레치, 툴바 자식 2개, 토글의 Toggle/ToggleSwitchVisual 참조 재매핑·라벨 문구·영속 이벤트 없음,
+        /// 최소 창 폭에서 두 항목이 겹치지 않는지. 실패 시 예외.
+        /// </summary>
         static void SelfCheck(RectTransform button, RectTransform toolbar, RectTransform chat, RectTransform filter)
         {
             void Must(bool ok, string what) { if (!ok) throw new Exception("SelfCheck 실패: " + what); }
@@ -222,6 +240,7 @@ namespace OpenMascotAI.EditorTools
                 $"최소 창에서 '대화만 보기'({filterRight:F0})가 '전체 삭제'({buttonLeft:F0})와 겹친다");
         }
 
+        /// <summary>"루트이름/자식/경로" 형식으로 씬 루트부터 Transform을 찾는다. 없으면 null.</summary>
         static Transform FindInScene(Scene scene, string path)
         {
             int slash = path.IndexOf('/');

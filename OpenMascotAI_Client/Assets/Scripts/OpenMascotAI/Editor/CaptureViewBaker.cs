@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/CaptureViewBaker.cs
+// 캡처 갤러리 썸네일 프리팹(Assets/Prefabs/Capture/CapturePrefab)과 MainScene의 CaptureBigView(크게보기)를 굽는 에디터 베이커 —
+// AspectRatioFitter로 비율 유지(Frame 틀 도입)·닫기 칩을 밝은 테두리+어두운 속면으로 대비 개선. 실제 비율은 런타임 CaptureGalleryManager.ApplyAspect가 넣는다.
+// 실행: 메뉴 Tools/OpenMascotAI/Bake Capture View 또는 -executeMethod OpenMascotAI.EditorTools.CaptureViewBaker.Bake. 멱등(있으면 재사용, 없으면 생성).
+// EN: Editor baker for the capture gallery: adds AspectRatioFitter + a Frame container to the big view and thumbnail prefab,
+//     and restyles the close chip (light border, dark fill) for contrast. Menu item or -executeMethod ...CaptureViewBaker.Bake;
+//     idempotent, verifies the prefab from disk before saving the scene.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using TMPro;
 using UnityEditor;
@@ -33,6 +42,7 @@ namespace OpenMascotAI.EditorTools
         const string ScenePath = "Assets/Scenes/MainScene.unity";
         const string PrefabPath = "Assets/Prefabs/Capture/CapturePrefab.prefab";
         const string BigViewName = "CaptureBigView";
+        /// <summary>크게보기 안쪽 틀(Frame)과 닫기 칩 속면(Fill)의 오브젝트 이름 — 재실행 시 이 이름으로 찾아 재사용한다(멱등).</summary>
         public const string FrameName = "Frame", FillName = "Fill";
 
         /// <summary>크게보기 틀의 좌우·상하 여백(px). 바꾸기 전 Image 인셋(-1000/-500)과 같다.</summary>
@@ -55,6 +65,10 @@ namespace OpenMascotAI.EditorTools
             fadeDuration     = 0.1f,
         };
 
+        /// <summary>
+        /// 진입점. 크게보기에 Frame 틀을 만들고 이미지·닫기 버튼을 그 안으로 옮긴 뒤 Fitter·칩 스타일을 적용하고,
+        /// 썸네일 프리팹도 같은 규칙으로 굽는다(BakePrefab). SelfCheck 통과 시 씬 저장. 실패 시 예외로 중단(프리팹은 이미 저장됐을 수 있다).
+        /// </summary>
         [MenuItem("Tools/OpenMascotAI/Bake Capture View")]
         public static void Bake()
         {
@@ -118,6 +132,7 @@ namespace OpenMascotAI.EditorTools
             MarkChanged(exit);
         }
 
+        /// <summary>이미지에 AspectRatioFitter(FitInParent)를 붙이거나 모드를 맞춘다. 비율은 0 이하일 때만 1로 채운다(NaN 레이아웃 방지).</summary>
         static void EnsureFitter(RectTransform image)
         {
             var fitter = image.GetComponent<AspectRatioFitter>();
@@ -168,6 +183,7 @@ namespace OpenMascotAI.EditorTools
             }
         }
 
+        /// <summary>닫기 칩 글자색 — UiTheme.TextPrimary와 같은 값(BorderColors.normalColor와 동일).</summary>
         static readonly Color UiTextColor = new Color(0.910f, 0.918f, 0.949f, 1f);
 
         /// <summary>
@@ -197,6 +213,10 @@ namespace OpenMascotAI.EditorTools
         }
 
         // ── 검증 ────────────────────────────────────────────────────────────────
+        /// <summary>
+        /// 크게보기(씬)와 썸네일(디스크에서 되읽은 프리팹) 양쪽을 검증 — Frame 소속·인셋·가운데 앵커·그리기 순서·
+        /// Fitter 모드/비율·닫기 테두리 밝기·속면 어둡기·속면 레이캐스트 차단·글자 휘도. 실패 시 예외.
+        /// </summary>
         static void SelfCheck(Transform big, RectTransform frame, RectTransform image, RectTransform exit)
         {
             void Must(bool ok, string what) { if (!ok) throw new Exception("SelfCheck 실패: " + what); }
@@ -238,9 +258,11 @@ namespace OpenMascotAI.EditorTools
             }
         }
 
+        /// <summary>sRGB 상대 휘도(Rec.709 가중치). 0.5 기준으로 밝음/어두움을 판정한다.</summary>
         static float Luminance(Color c) => 0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b;
 
         // ── 유틸 ────────────────────────────────────────────────────────────────
+        /// <summary>씬의 모든 루트 아래(비활성 포함)에서 이름이 일치하는 첫 Transform. 없으면 null.</summary>
         static Transform FindInScene(Scene scene, string name)
         {
             foreach (var root in scene.GetRootGameObjects())
@@ -251,12 +273,14 @@ namespace OpenMascotAI.EditorTools
             return null;
         }
 
+        /// <summary>root 서브트리(자기 자신 포함, 비활성 포함)에서 이름이 일치하는 첫 Transform. 없으면 null.</summary>
         static Transform FindByName(Transform root, string name)
         {
             foreach (var t in root.GetComponentsInChildren<Transform>(true)) if (t.name == name) return t;
             return null;
         }
 
+        /// <summary>SetDirty + 프리팹 인스턴스면 오버라이드 기록(Record 없이는 씬에 저장되지 않는다). 프리팹 사본 안의 오브젝트는 SetDirty만 된다.</summary>
         static void MarkChanged(Object o)
         {
             EditorUtility.SetDirty(o);

@@ -1,3 +1,13 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/GraphicsPresetSeeder.cs
+// 그래픽 프리셋 ScriptableObject 6종(Assets/Resources/GraphicsPresets/VeryLow..Ultra)과 GraphicsPresetLibrary.asset을 굽는 에디터 시더 —
+// Unity 품질 레벨을 차례로 켜 실측한 vsync/이방성/밉맵에 설계표(Forward 고정·MSAA 단계·동적 해상도)를 얹는다.
+// 실행: 메뉴 OpenMascotAI/Settings/Seed Graphics Presets 또는 -batchmode -executeMethod OpenMascotAI.EditorTools.GraphicsPresetSeeder.Seed.
+// 멱등 — 이미 있는 에셋은 갱신, 라이브러리 목록은 매번 다시 채운다. 런타임 소비자는 Settings/GraphicsPresetLibrary.
+// EN: Editor seeder for the six graphics preset assets and their library: probes each Unity quality level for vsync/aniso/mipmap,
+//     then overlays the design table (Forward only, MSAA tiers, dynamic resolution). Menu item or -executeMethod ...GraphicsPresetSeeder.Seed;
+//     idempotent — existing assets are updated in place.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.IO;
 using UnityEditor;
 using UnityEngine;
@@ -21,6 +31,10 @@ namespace OpenMascotAI.EditorTools
         // 인덱스 = 구 PresetListEnum(VeryLow=0 .. Ultra=5)
         static readonly string[] Names = { "VeryLow", "Low", "Medium", "High", "VeryHigh", "Ultra" };
 
+        /// <summary>
+        /// 진입점. 라이브러리 에셋을 만들거나 열어 목록을 비운 뒤, 품질 레벨 0..5를 차례로 적용해 실측값 + 설계표로 GraphicsConfig를 채우고
+        /// 프리셋 에셋을 만들거나 갱신해 목록에 넣는다. 품질 레벨은 예외가 나도 원래 값으로 되돌린다(finally). 에디터 메인스레드 전용.
+        /// </summary>
         [MenuItem("OpenMascotAI/Settings/Seed Graphics Presets")]
         public static void Seed()
         {
@@ -80,6 +94,7 @@ namespace OpenMascotAI.EditorTools
         // ③ 차등은 프레임(vsync, 레벨 실측)·MSAA 단계·이방성으로 만든다.
         // 주의: 구 프리셋은 MSAA+Deferred라 MSAA가 사실상 꺼져 있었다 — 이번 재설계로
         // 상위 프리셋에서 MSAA가 처음 실제 활성화된다(투명 창 경계 아티팩트 스모크 확인 대상).
+        /// <summary>레벨(0=VeryLow..5=Ultra)에 설계표 값을 쓴다 — renderingPath(Forward 고정)·antiMode·msaaQuality·dynamicResolution. 실측 필드(vsync 등)는 건드리지 않는다.</summary>
         static void ApplyPresetDesignValues(int level, GraphicsConfig c)
         {
             c.renderingPath = 1;   // Forward 고정 — Deferred는 MSAA 무효, VertexLit은 이점 없음

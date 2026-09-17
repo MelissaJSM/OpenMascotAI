@@ -1,3 +1,13 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/CaptureMonitorRowBaker.cs
+// 설정창 기타 탭 "실시간 대화 설정" 카드에 '캡처 디스플레이' 드롭다운 행(DropdownManager.dropdowns[19])을 굽는 에디터 베이커.
+// 분석 해상도 행을 복제해 카드 맨 아래에 붙이고 카드·콘텐츠 높이를 늘린다. 옵션·배선은 런타임(SettingsBindingInstaller).
+// 실행: 메뉴 Tools/OpenMascotAI/Bake Capture Monitor Row 또는 -executeMethod OpenMascotAI.EditorTools.CaptureMonitorRowBaker.Bake. 멱등(기존 행 제거 후 재생성).
+// 좌표·리스트 헬퍼는 TargetMonitorRowBaker·SpeakLevelRowBaker의 것을 빌려 쓴다.
+// EN: Editor baker that adds the "capture display" dropdown row (dropdowns[19]) to the real-talk settings card in the
+//     Etc tab by cloning the analysis-resolution row; options and wiring are runtime. Menu item or -executeMethod
+//     ...CaptureMonitorRowBaker.Bake; idempotent (removes the old row, rewinds card height, rebuilds).
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Linq;
 using OpenMascotAI.GUI;
@@ -21,6 +31,7 @@ namespace OpenMascotAI.EditorTools
     public static class CaptureMonitorRowBaker
     {
         const string ScenePath = "Assets/Scenes/MainScene.unity";
+        /// <summary>구워지는 행 오브젝트 이름 — 재실행 시 이 이름으로 찾아 지우고, 런타임 SettingsBindingInstaller가 dropdowns[19]를 고를 때 같은 이름을 쓴다.</summary>
         public const string RowName = "CaptureMonitor";
         const string RowLabelText = "캡처 디스플레이";
         const string PlaceholderOption = "캐릭터가 있는 화면";   // CaptureMonitorModel.DefaultLabel
@@ -28,8 +39,14 @@ namespace OpenMascotAI.EditorTools
         const int TargetMonitorIndex = 17;   // UISettingEnums.DropDownEnum.TargetMonitor
         const int SpeakLevelIndex = 18;      // UISettingEnums.DropDownEnum.SpeakLevel
         const int DropdownIndex = 19;        // UISettingEnums.DropDownEnum.CaptureMonitor
+        /// <summary>좌표 비교 허용 오차(px) — 앵커 계산의 부동소수 잔차를 흡수한다.</summary>
         const float Eps = 0.5f;
 
+        /// <summary>
+        /// 진입점. dropdowns[11](분석 해상도) 행을 원본으로 삼아 같은 카드 안에 행을 복제·배치하고, 카드 확장과
+        /// 아래 형제 밀어내기·콘텐츠 높이 재조정·드롭다운 정규화·dropdowns[19] 등록까지 한 뒤 SelfCheck 통과 시 씬을 저장한다.
+        /// 재실행 시 기존 행을 지우고 카드 높이를 되감아 다시 굽는다(멱등). 실패 시 예외로 중단(저장 안 함).
+        /// </summary>
         [MenuItem("Tools/OpenMascotAI/Bake Capture Monitor Row")]
         public static void Bake()
         {
@@ -118,6 +135,10 @@ namespace OpenMascotAI.EditorTools
             TargetMonitorRowBaker.MarkChanged(card);
         }
 
+        /// <summary>
+        /// 베이크 결과 검증 — dropdowns 등록(새 19번·기존 11/17/18 보존)·행 위치(카드 안, 중복 없음, 최소 전송 간격 행 아래)·
+        /// 라벨·영속 이벤트 제거·자리표시 옵션·원본 행 무손상·기타 탭 카드끼리 겹침 없음·콘텐츠 높이. 실패 시 예외.
+        /// </summary>
         static void SelfCheck(DropdownManager dm, RectTransform content, RectTransform card, RectTransform srcRow,
             RectTransform barRow, RectTransform row, TMP_Dropdown dd)
         {

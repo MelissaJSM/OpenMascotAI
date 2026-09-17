@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/CharacterUiBaker.SelfCheck.cs — CharacterUiBaker의 검증 조각(partial).
+// Bake가 씬을 저장하기 직전에 부르는 SelfCheck(경로 계약·레이아웃 규칙·직렬화 참조·스킨 승계)와
+// 매핑 창 실제 레이아웃 검사(CheckMappingWindowLayout), 후속 배선용 계층 덤프(DumpHierarchy)를 담는다.
+// EN: Partial of CharacterUiBaker holding the pre-save self-check (path contracts, layout rules, serialized refs,
+//     skin inheritance), a real layout pass over the mapping window, and a hierarchy dump for runtime wiring.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Linq;
 using OpenMascotAI.GUI;
@@ -13,6 +20,12 @@ namespace OpenMascotAI.EditorTools
     /// <summary>CharacterUiBaker의 베이크 결과 자가 검증(SelfCheck)·계층 덤프 부분(partial).</summary>
     public static partial class CharacterUiBaker
     {
+        /// <summary>
+        /// 베이크 산출물 전체를 검증한다 — 탭 라벨, CharacterCard/EmotionImageCard/CharacterAlert/CharacterMappingPanel의 경로 계약,
+        /// 매핑 창 루트 VLG 배치(Body/ActionsHint/Actions), 행 프리팹(디스크 되읽기), PanelManager.panels[3], 스킨 승계(Viewport 배경·팝업 외관),
+        /// 높이 제어형 구조("레이아웃 그룹 밑 CSF" 금지 — 디버그 탭은 DebugTabBaker 소유라 그 규칙만 제외). 하나라도 어긋나면 예외.
+        /// 런타임 컨트롤러가 Find로 잡는 경로가 유일한 계약이므로, 경로를 바꾸면 여기와 컨트롤러를 함께 고쳐야 한다.
+        /// </summary>
         static void SelfCheck(Transform card, Transform emoCard, GameObject alert, GameObject win, PanelManager pm, Transform settingPanel)
         {
             // ⑤ 탭 라벨: 'Live2D' 잔존 없음 · '캐릭터' 라벨 존재(매핑 창은 SettingPanel 밖이라 여기 검색에 안 잡힌다).

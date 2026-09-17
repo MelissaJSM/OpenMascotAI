@@ -1,3 +1,13 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/LanguageRowBaker.cs
+// 설정창 기타 탭 맨 아래에 '언어 (Language)' 카드(드롭다운 행 1개, DropdownManager.dropdowns[20])를 굽는 에디터 베이커 —
+// 그래픽 탭 TargetMonitorCard를 복제해 윈도우 시작 카드 아래에 절대 배치하고 콘텐츠 높이를 늘린다. 옵션·배선은 런타임(SettingsBindingInstaller).
+// 실행: 메뉴 Tools/OpenMascotAI/Bake Language Row 또는 -executeMethod OpenMascotAI.EditorTools.LanguageRowBaker.Bake. 멱등(기존 카드 제거·높이 되감기 후 재생성).
+// 선행 조건: TargetMonitorRowBaker·StartupRowBaker가 먼저 돌아 있어야 한다(복제 원본·기준 카드). 헬퍼는 그 두 베이커의 것을 빌린다.
+// EN: Editor baker that appends the "Language" dropdown card (dropdowns[20]) to the bottom of the Etc tab by cloning
+//     TargetMonitorCard; options and wiring are runtime so no Korean option text is baked into the scene.
+//     Menu item or -executeMethod ...LanguageRowBaker.Bake; idempotent; requires TargetMonitorRowBaker and StartupRowBaker first.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using OpenMascotAI.GUI;
 using TMPro;
@@ -19,15 +29,21 @@ namespace OpenMascotAI.EditorTools
     public static class LanguageRowBaker
     {
         const string ScenePath = "Assets/Scenes/MainScene.unity";
+        /// <summary>구워지는 카드 오브젝트 이름 — 재실행 시 이 이름으로 찾아 지운다(멱등). 후속 베이커가 기준 카드로 쓸 수 있도록 public.</summary>
         public const string CardName = "LanguageCard";
         const string HeaderText = "언어 (Language)";
         const string RowLabelText = "표시 언어";
         const int SrcDropdownIndex = 17;          // UISettingEnums.DropDownEnum.TargetMonitor
         const int StartupToggleIndex = 14;        // UISettingEnums.TogglesEnum.IsLaunchOnStartup
         const int DropdownIndex = 20;             // UISettingEnums.DropDownEnum.UiLanguage
+        /// <summary>위 카드와의 세로 간격(px) / 콘텐츠 바닥 여백(px) — 기타 탭의 다른 카드 배치와 같은 값.</summary>
         const float CardGap = 16f;
         const float BottomPad = 16f;
 
+        /// <summary>
+        /// 진입점. dropdowns[17]의 카드(TargetMonitorCard)를 복제해 이름·라벨·헤더를 바꾸고 옵션·영속 이벤트를 비운 뒤, toggles[14]의 StartupCard가 있는
+        /// 기타 탭 콘텐츠 맨 아래에 놓고 콘텐츠 높이를 늘려 dropdowns[20]에 등록한다. SelfCheck 통과 시 씬 저장. 실패 시 예외로 중단(저장 안 함).
+        /// </summary>
         [MenuItem("Tools/OpenMascotAI/Bake Language Row")]
         public static void Bake()
         {
@@ -110,12 +126,14 @@ namespace OpenMascotAI.EditorTools
             Debug.Log("[LanguageRowBaker] OK — " + TargetMonitorRowBaker.PathOf(card));
         }
 
+        /// <summary>t 자신부터 부모 쪽으로 올라가며 이름이 name인 첫 Transform. 없으면 null.</summary>
         static Transform AncestorNamed(Transform t, string name)
         {
             while (t != null && t.name != name) t = t.parent;
             return t;
         }
 
+        /// <summary>베이크 결과 검증 — dropdowns[20] 등록·원본 17번 무손상·카드 소속·헤더 문구·옵션 0개·영속 onValueChanged 없음·콘텐츠 높이. 실패 시 예외.</summary>
         static void SelfCheck(DropdownManager dm, RectTransform content, RectTransform card, TMP_Dropdown dd)
         {
             void Must(bool ok, string what) { if (!ok) throw new Exception("SelfCheck 실패: " + what); }

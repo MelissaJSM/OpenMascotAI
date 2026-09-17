@@ -1,3 +1,13 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/ControlSkinBaker.cs
+// MainScene·IntroScene의 모든 Selectable(드롭다운·버튼·입력칸)을 다크 스킨 규약(ColorTint + RoundedControl 배경 + 밝은 라벨)으로 맞추는 에디터 베이커.
+// 팝업 ✕(GhostClose)·NavRail 탭(GhostNav)은 규칙, 그 밖은 ControlSkinOriginals 스냅숏 또는 DarkStandard. 레거시 Head/Exit 중복 ✕는 삭제.
+// 실행: 메뉴 Tools/OpenMascotAI/Bake Control Skin 또는 -executeMethod OpenMascotAI.EditorTools.ControlSkinBaker.Bake. 멱등(바뀐 게 없으면 저장 안 함).
+// 다른 베이커는 프리팹에서 복제한 UI에 NormalizeTree/Normalize를 직접 불러 순서 의존을 없앤다(AlertSkinBaker·CharacterUiBaker 등).
+// EN: Editor baker that normalizes every Selectable in both scenes to the dark skin (ColorTint, RoundedControl background,
+//     light labels), applies ghost rules for close/nav buttons, deletes duplicate legacy close buttons and self-checks contrast.
+//     Menu item or -executeMethod ...ControlSkinBaker.Bake; other bakers call NormalizeTree on prefab-cloned UI.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -47,6 +57,7 @@ namespace OpenMascotAI.EditorTools
             ("button_send", "▶", 20f),
         };
 
+        /// <summary>베이크 대상 씬. 없는 씬은 건너뛴다.</summary>
         static readonly string[] ScenePaths =
         {
             "Assets/Scenes/MainScene.unity",
@@ -145,6 +156,10 @@ namespace OpenMascotAI.EditorTools
             return s;
         }
 
+        /// <summary>
+        /// 진입점. 씬마다 열어 드롭다운 → DialogClose → 그 밖 버튼 → 입력칸 → 라벨 대비 → 중복 ✕ 삭제 순으로 정규화하고,
+        /// SelfCheck 통과 후 바뀐 것이 있을 때만 저장한다. 결과는 씬별 개수 리포트로 로그. 실패 시 예외로 중단(해당 씬 저장 안 함).
+        /// </summary>
         [MenuItem("Tools/OpenMascotAI/Bake Control Skin")]
         public static void Bake()
         {
@@ -291,6 +306,7 @@ namespace OpenMascotAI.EditorTools
             return changed;
         }
 
+        /// <summary>배경 이미지를 RoundedControl(Sliced) + DarkControl 색으로 바꾼다. 스프라이트 에셋이 없으면 예외.</summary>
         static void ApplyDarkBackground(Image img)
         {
             var control = AssetDatabase.LoadAssetAtPath<Sprite>(ControlSpritePath)
@@ -377,6 +393,7 @@ namespace OpenMascotAI.EditorTools
             return changed;
         }
 
+        /// <summary>ColorBlock 값 비교(다섯 색 + 배율·페이드). 멱등 판정에 쓴다.</summary>
         static bool Same(ColorBlock a, ColorBlock b)
             => a.normalColor == b.normalColor && a.highlightedColor == b.highlightedColor
             && a.pressedColor == b.pressedColor && a.selectedColor == b.selectedColor
@@ -384,6 +401,7 @@ namespace OpenMascotAI.EditorTools
             && Mathf.Approximately(a.colorMultiplier, b.colorMultiplier)
             && Mathf.Approximately(a.fadeDuration, b.fadeDuration);
 
+        /// <summary>SetDirty + 프리팹 인스턴스면 오버라이드 기록(Record 없이는 씬에 저장되지 않는다).</summary>
         static void Mark(Component c)
         {
             EditorUtility.SetDirty(c);
@@ -391,6 +409,10 @@ namespace OpenMascotAI.EditorTools
                 PrefabUtility.RecordPrefabInstancePropertyModifications(c);
         }
 
+        /// <summary>
+        /// 열린 씬 전체를 검증 — 모든 드롭다운/버튼/입력칸이 ColorTint이고 구 스킨 스프라이트 참조·구 스킨 배경이 없는지,
+        /// 다크 배경 위 글자 휘도가 0.5 이상인지, Glyph 문자가 폰트(원본 .ttf)에 있는지. 실패 시 예외.
+        /// </summary>
         static void SelfCheck(string scenePath)
         {
             foreach (var s in Object.FindObjectsByType<Selectable>(FindObjectsInactive.Include, FindObjectsSortMode.None))
@@ -451,6 +473,7 @@ namespace OpenMascotAI.EditorTools
             return font.HasCharacter(ch);   // 정적 에셋(기본 폰트 등)은 테이블이 곧 답이다
         }
 
+        /// <summary>씬 루트부터의 전체 경로(로그·예외 메시지용). SnapshotPath와 달리 끝까지 올라간다.</summary>
         static string Path(Transform t)
         {
             var s = t.name;

@@ -1,3 +1,13 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/CharacterUiBaker.cs — CharacterUiBaker의 본체(진입점·조립 헬퍼) 조각(partial).
+// MainScene에 캐릭터 탭 CharacterCard/EmotionImageCard, Dimmers/CharacterAlert, TotalCanvas/CharacterMappingPanel(PanelManager.panels[3])과
+// 행 프리팹 MotionRow/PartGroupRow를 굽는 에디터 베이커. 런타임 배선은 CharacterCardController/CharacterMappingController가 담당.
+// 실행: 메뉴 Tools/OpenMascotAI/Bake Character UI 또는 -batchmode -executeMethod OpenMascotAI.EditorTools.CharacterUiBaker.Bake.
+// 멱등 — 기존 산출물을 지우고 다시 만든다. 나머지 조각: .Widgets(팩토리) · .Prefabs(행 프리팹) · .SelfCheck(검증).
+// EN: Main partial of the character-UI baker: builds the character/emotion-image cards, the character alert popup, the mapping window
+//     and the row prefabs in MainScene, then self-checks and saves. Menu item or -executeMethod ...CharacterUiBaker.Bake; idempotent.
+//     Runtime wiring lives in CharacterCardController / CharacterMappingController.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -27,6 +37,7 @@ namespace OpenMascotAI.EditorTools
         const string MotionRowPrefabPath = "Assets/Prefabs/UiObject/MotionRow.prefab";
         const string PartGroupRowPrefabPath = "Assets/Prefabs/UiObject/PartGroupRow.prefab";
         const string AlertPrefabPath = "Assets/Prefabs/AlartDimmer Variant.prefab";
+        /// <summary>설정 행 높이(50)와 버튼 높이(32) — 설정 탭의 기존 행·버튼과 같은 값.</summary>
         const float RowH = 50f, ButtonH = 32f;
         // 매핑 창 타이포 — UiTheme 공통 스케일(2026-08-31 크롬 UI 폰트 통일). 설정 카드 행도 같은 값으로 구워졌다.
         const float MapLabelSize = UiTheme.FontBody;      // 매핑 창 행 라벨(표정 슬롯 등)
@@ -35,18 +46,29 @@ namespace OpenMascotAI.EditorTools
         const float DiagFontSize = UiTheme.FontSmall;     // 진단 문단
         const float MapRowH = 44f;         // 매핑 창 드롭다운 행 높이
         const float EmotionRowH = 56f;     // 감정 이미지 슬롯 행(썸네일 48 + 여백)
+        /// <summary>감정 이미지 썸네일 한 변(px).</summary>
         const float ThumbSize = 48f;
+        /// <summary>안내·상태·확인 문구 글자 크기.</summary>
         const float HintFontSize = UiTheme.FontSmall;
+        /// <summary>감정 이미지 행의 변경/기본으로 버튼 폭.</summary>
         const float EmotionButtonW = 84f;
+        /// <summary>슬라이더 행 오른쪽 초기화 버튼 폭.</summary>
         const float ResetButtonWidth = 55f;
         /// <summary>행 오른쪽 여백 — 다른 행과 같은 값.</summary>
         const float RowRightPad = 16f;
         /// <summary>슬라이더 트랙과 리셋 버튼 사이 간격. 0이면 딱 붙어 보인다(2026-08-19 피드백).</summary>
         const float ResetButtonGap = 10f;
+        /// <summary>슬라이더 행 초기화 버튼 오브젝트 이름 — 컨트롤러가 이 이름으로 찾는다.</summary>
         const string ResetButtonName = "ResetButton";
 
+        /// <summary>베이크 중 공유하는 캡처값 — 라운드 컨트롤 스프라이트 / 프로젝트 폰트(드롭다운 행에서) / 행 라벨 견본(토글 행에서). Bake 초입에 채운다.</summary>
         static Sprite s_control; static TMP_FontAsset s_font; static TMP_Text s_rowLabel;
 
+        /// <summary>
+        /// 진입점. 순서: 템플릿 캡처 → ⑤ 탭 라벨 → 기존 산출물 제거 → ① 캐릭터 카드·감정 이미지 카드 → ①-3 설정 탭 높이 제어형 전환 →
+        /// ② 알림 팝업(프리팹 복제 + 씬 스킨 복사) → ④ 행 프리팹 → ③ 매핑 창(로그창 복제 후 재구성, 컨트롤러 부착) → panels[3] 등록 →
+        /// ControlSkinBaker.NormalizeTree → SelfCheck → 저장 → 계층 덤프. 실패 시 예외로 중단(씬 저장 안 함; 프리팹은 저장됐을 수 있다).
+        /// </summary>
         [MenuItem("Tools/OpenMascotAI/Bake Character UI")]
         public static void Bake()
         {
@@ -283,6 +305,7 @@ namespace OpenMascotAI.EditorTools
         }
 
         // ── 조립 헬퍼 ───────────────────────────────────────────────────────
+        /// <summary>"루트/경로" 형식으로 활성 씬에서 Transform을 찾는다. 루트는 비활성이어도 잡는다(SceneRoots 폴백). 없으면 예외.</summary>
         static Transform Find(string path)
         {
             var root = path.Split('/')[0];
@@ -293,8 +316,11 @@ namespace OpenMascotAI.EditorTools
             var found = rest.Length == 0 ? t : t.Find(rest);
             return found ?? throw new Exception("경로 없음: " + path);
         }
+        /// <summary>활성 씬의 루트 오브젝트들.</summary>
         static IEnumerable<GameObject> SceneRoots() => UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects();
+        /// <summary>직계 자식 열거(지연). 순회 중 자식을 지우려면 ToList()로 먼저 고정할 것.</summary>
         static IEnumerable<Transform> Children(Transform t) { for (int i = 0; i < t.childCount; i++) yield return t.GetChild(i); }
+        /// <summary>parent 직계에 같은 이름의 자식이 있으면 즉시 파괴(멱등 재베이크용).</summary>
         static void DestroyIfExists(Transform parent, string name) { var t = parent.Find(name); if (t != null) Object.DestroyImmediate(t.gameObject); }
 
         /// <summary>root 아래 전체(비활성 포함)에서 이름이 정확히 일치하는 첫 Transform을 찾는다 — Transform.Find와
@@ -307,6 +333,7 @@ namespace OpenMascotAI.EditorTools
             return null;
         }
 
+        /// <summary>씬 루트부터의 전체 경로 문자열(로그·예외 메시지용).</summary>
         static string PathOf(Transform t)
         {
             var parts = new List<string>();
@@ -348,6 +375,7 @@ namespace OpenMascotAI.EditorTools
             PrefabUtility.UnpackPrefabInstance(go, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
         }
 
+        /// <summary>프리팹 인스턴스의 일부면 변경을 오버라이드로 기록한다 — 없으면 씬 저장 시 프리팹 값으로 되돌아간다(베이크 함정 #2).</summary>
         static void RecordIfInstance(Component c)
         {
             if (c != null && PrefabUtility.IsPartOfPrefabInstance(c)) PrefabUtility.RecordPrefabInstancePropertyModifications(c);
@@ -390,6 +418,7 @@ namespace OpenMascotAI.EditorTools
             }
         }
 
+        /// <summary>root 기준 상대 경로("A/B/C"). t == root면 빈 문자열. Transform.Find에 그대로 넣을 수 있다.</summary>
         internal static string RelPath(Transform root, Transform t)
         {
             var parts = new List<string>();
@@ -397,6 +426,7 @@ namespace OpenMascotAI.EditorTools
             parts.Reverse(); return string.Join("/", parts);
         }
 
+        /// <summary>앵커·피벗·오프셋·스케일·회전을 통째로 복사(루트 rect용 — CopyPopupSkin은 루트 rect를 건너뛴다).</summary>
         static void CopyRect(RectTransform src, RectTransform dst)
         {
             dst.anchorMin = src.anchorMin; dst.anchorMax = src.anchorMax; dst.pivot = src.pivot;
@@ -404,6 +434,7 @@ namespace OpenMascotAI.EditorTools
             dst.localScale = src.localScale; dst.localRotation = src.localRotation;
         }
 
+        /// <summary>설정 카드를 복제해 CardHeader만 남기고 자식을 비운 뒤 헤더 문구를 바꾼다(빈 카드 껍데기). 프리팹 인스턴스면 언팩.</summary>
         static Transform CloneCard(Transform templateCard, Transform parent, string name, string header)
         {
             var go = Object.Instantiate(templateCard.gameObject, parent);
@@ -416,6 +447,7 @@ namespace OpenMascotAI.EditorTools
             return go.transform;
         }
 
+        /// <summary>설정 행을 복제해 이름·라벨을 바꾸고 씬 배선(영속 이벤트)을 전부 지운 뒤 행 높이(RowH)를 LayoutElement로 고정한다.</summary>
         static RectTransform CloneRow(Transform templateRow, Transform parent, string name, string label)
         {
             var go = Object.Instantiate(templateRow.gameObject, parent);

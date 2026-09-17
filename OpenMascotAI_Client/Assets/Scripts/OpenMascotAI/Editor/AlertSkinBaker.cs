@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/AlertSkinBaker.cs
+// MainScene 확인 팝업(TotalCanvas 아래 Targets 표 8개)의 외관을 현행 다크 UI에 맞추는 에디터 베이커 —
+// 디머 스트레치·제목줄 레이아웃 참여·글자색·한국어 버튼 라벨·✕ 고스트 틴트(ControlSkinBaker 위임)를 굽고 SelfCheck 뒤 씬을 저장한다.
+// 실행: 메뉴 Tools/OpenMascotAI/Bake Alert Skin 또는 -batchmode -executeMethod OpenMascotAI.EditorTools.AlertSkinBaker.Bake. 멱등(이미 맞는 값은 건너뛴다).
+// EN: Editor baker that normalizes the confirmation popups in MainScene (dimmer stretch, header layout,
+//     text contrast, Korean button labels) and delegates the ghost close tint to ControlSkinBaker.
+//     Run from the Tools menu or -executeMethod ...AlertSkinBaker.Bake; idempotent, self-checked before save.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using OpenMascotAI.Layout;
@@ -40,14 +49,18 @@ namespace OpenMascotAI.EditorTools
         const string ScenePath = "Assets/Scenes/MainScene.unity";
         const string CanvasPath = "GUI/TotalCanvas";
 
+        /// <summary>베이크 대상 팝업 하나의 정의 — 경로·버튼 문구·디머 처리 방식.</summary>
         /// <param name="Path">TotalCanvas 기준 경로</param>
         /// <param name="Ok">확인 버튼 문구(null이면 그런 버튼이 없다)</param>
         /// <param name="Cancel">취소 버튼 문구</param>
         /// <param name="StretchDimmer">디머를 부모 가득 늘릴지 — 창 안에 사는 팝업만 해당</param>
         readonly struct Target
         {
+            /// <summary>TotalCanvas 기준 경로 / 확인 버튼 문구(null = 없음) / 취소 버튼 문구.</summary>
             public readonly string Path, Ok, Cancel;
+            /// <summary>디머를 부모 가득 늘릴지(창 안에 사는 팝업만 true).</summary>
             public readonly bool StretchDimmer;
+            /// <summary>필드를 그대로 채우는 생성자.</summary>
             public Target(string path, string ok, string cancel, bool stretchDimmer)
             { Path = path; Ok = ok; Cancel = cancel; StretchDimmer = stretchDimmer; }
         }
@@ -68,6 +81,10 @@ namespace OpenMascotAI.EditorTools
             new Target("Dimmers/LockDimmer",             null,     null,   false),
         };
 
+        /// <summary>
+        /// 진입점. MainScene을 열어 Targets 표의 팝업마다 디머·제목줄·글자색·라벨·스킨을 맞추고, SelfCheck가 통과해야 씬을 저장한다.
+        /// 어느 한 검사라도 실패하면 예외로 중단하며 저장하지 않는다(부분 적용 방지). 메인스레드(에디터) 전용.
+        /// </summary>
         [MenuItem("Tools/OpenMascotAI/Bake Alert Skin")]
         public static void Bake()
         {
@@ -150,6 +167,11 @@ namespace OpenMascotAI.EditorTools
         }
 
         // ── 검증 ────────────────────────────────────────────────────────────────
+        /// <summary>
+        /// 베이크 결과를 씬 상태에서 되읽어 검증한다 — 디머 범위·카드 중앙 앵커·글자 휘도·✕ 고스트·
+        /// 세로 레이아웃 높이 합·영어 라벨 잔존. 손대지 않은 팝업(표의 null 항목)도 같은 기준으로 본다.
+        /// 실패 시 예외(호출부가 저장을 건너뛴다).
+        /// </summary>
         static void SelfCheck(Transform canvas)
         {
             void Must(bool ok, string what) { if (!ok) throw new Exception("SelfCheck 실패: " + what); }
@@ -214,9 +236,11 @@ namespace OpenMascotAI.EditorTools
             }
         }
 
+        /// <summary>sRGB 상대 휘도(Rec.709 가중치). 0.5 이상이면 다크 배경 위에서 읽히는 글자로 본다.</summary>
         static float Luminance(Color c) => 0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b;
 
         // ── 유틸 ────────────────────────────────────────────────────────────────
+        /// <summary>"루트이름/자식/경로" 형식의 경로로 씬 루트부터 Transform을 찾는다. 없으면 null(비활성 포함).</summary>
         static Transform FindInScene(Scene scene, string path)
         {
             int slash = path.IndexOf('/');

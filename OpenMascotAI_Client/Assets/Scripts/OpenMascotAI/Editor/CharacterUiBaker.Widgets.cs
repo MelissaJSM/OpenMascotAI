@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/CharacterUiBaker.Widgets.cs — CharacterUiBaker의 위젯 팩토리 조각(partial).
+// 설정 카드·매핑 창을 조립할 때 쓰는 행 생성기(드롭다운·스크롤바·버튼·확인·상태·안내·감정 이미지·목록·진단)와
+// 기본 팩토리(NewUi/NewText/NewButton/Stretch), 직렬화 배선(WireSerialized)·영속 이벤트 제거(ClearPersistentCalls)를 담는다.
+// 전부 CharacterUiBaker.Bake와 Prefabs 조각이 부르는 에디터 전용 정적 헬퍼.
+// EN: Partial of CharacterUiBaker with the row/widget factories (dropdown, scrollbar, button, confirm, status, hint,
+//     emotion-image, list, diagnostics) plus base UI factories and SerializedObject helpers used while baking.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -87,9 +95,11 @@ namespace OpenMascotAI.EditorTools
             srt.offsetMax = new Vector2(-(RowRightPad + ResetButtonWidth + ResetButtonGap), srt.offsetMax.y);
         }
 
+        /// <summary>버튼 행(기본 글자 크기, 라벨 폭 기반 버튼). 본체는 5인자 오버로드.</summary>
         static RectTransform AddButtonRow(Transform card, string name, params (string name, string label)[] buttons)
             => AddButtonRow(card, name, 0f, buttons);
 
+        /// <summary>버튼 행(글자 크기 지정, 라벨 폭 기반 버튼). 본체는 5인자 오버로드.</summary>
         static RectTransform AddButtonRow(Transform card, string name, float fontSize, params (string name, string label)[] buttons)
             => AddButtonRow(card, name, fontSize, false, buttons);
 
@@ -111,6 +121,7 @@ namespace OpenMascotAI.EditorTools
             return row;
         }
 
+        /// <summary>인라인 확인 행 — [ConfirmText(빨강, 신축, 줄바꿈)] [ConfirmOk] [ConfirmCancel]. 표시/숨김과 배선은 컨트롤러가 한다.</summary>
         static RectTransform AddConfirmRow(Transform card, string name, string message, string okLabel, string cancelLabel)
         {
             var row = AddButtonRow(card, name, ("ConfirmOk", okLabel), ("ConfirmCancel", cancelLabel));
@@ -120,6 +131,7 @@ namespace OpenMascotAI.EditorTools
             return row;
         }
 
+        /// <summary>상태 한 줄 행(24px, 회색 Text, 초기 빈 문자열) — 컨트롤러가 진행·오류 메시지를 채운다.</summary>
         static void AddStatusRow(Transform card, string name)
         {
             var row = NewUi(name, card); row.sizeDelta = new Vector2(398f, 24f);
@@ -192,6 +204,7 @@ namespace OpenMascotAI.EditorTools
         }
 
         // ── 기본 팩토리(IntroSceneBaker 관례) ───────────────────────────────
+        /// <summary>RectTransform만 가진 빈 UI 오브젝트(중앙 앵커·피벗, 부모 레이어 승계; 부모가 null이면 UI 레이어 5).</summary>
         static RectTransform NewUi(string name, Transform parent)
         {
             var go = new GameObject(name, typeof(RectTransform));
@@ -202,8 +215,10 @@ namespace OpenMascotAI.EditorTools
             go.layer = parent != null ? parent.gameObject.layer : 5;
             return rt;
         }
+        /// <summary>부모 가득 스트레치 앵커 + 주어진 인셋(offsetMin/Max).</summary>
         static void Stretch(RectTransform rt, Vector2 offsetMin, Vector2 offsetMax)
         { rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one; rt.offsetMin = offsetMin; rt.offsetMax = offsetMax; }
+        /// <summary>TextMeshProUGUI 텍스트(캡처한 s_font, NoWrap·말줄임 기본). 정렬·줄바꿈은 호출부가 덮어쓴다.</summary>
         static TMP_Text NewText(string name, Transform parent, string text, float size, Color color)
         {
             var rt = NewUi(name, parent);
@@ -242,6 +257,7 @@ namespace OpenMascotAI.EditorTools
             hlg.padding = new RectOffset(sidePad, sidePad, 0, 0); hlg.spacing = 0f; hlg.childAlignment = TextAnchor.MiddleCenter;
             hlg.childControlWidth = true; hlg.childControlHeight = true; hlg.childForceExpandWidth = false; hlg.childForceExpandHeight = false;
         }
+        /// <summary>root 기준 경로의 TMP_Text 내용을 바꾼다. 경로에 TMP가 없으면 예외.</summary>
         static void SetText(Transform root, string path, string text)
         {
             var t = root.Find(path)?.GetComponent<TMP_Text>() ?? throw new Exception("텍스트 없음: " + path);
@@ -265,6 +281,7 @@ namespace OpenMascotAI.EditorTools
             foreach (var p in paths) { var prop = so.FindProperty(p); if (prop != null) prop.arraySize = 0; }
             so.ApplyModifiedPropertiesWithoutUndo();
         }
+        /// <summary>[SerializeField] private 필드를 SerializedObject로 배선한다(필드명 → 오브젝트). 필드가 없으면 예외 — 이름 오타를 베이크 시점에 잡는다.</summary>
         static void WireSerialized(Component target, Dictionary<string, Object> fields)
         {
             var so = new SerializedObject(target);

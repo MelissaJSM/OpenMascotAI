@@ -1,3 +1,13 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/DebugTabBaker.cs
+// 설정창 '디버그' 탭(Nav_디버그 + ContentArea/Debug: 성능·캐릭터·윈도우·측정·로그 카드 5개)을 굽고 구 디버그 잔재(DebugCanvas·Reporter·기타 탭 토글 행)를
+// 지우는 에디터 베이커. 탭 자리·구분선은 SettingTabOrderBaker.Apply가 정하고, onClick 배선은 런타임(UiRuntimeBootstrap.WireDebugTab)이 한다.
+// 실행: 메뉴 Tools/OpenMascotAI/Bake Debug Tab 또는 -batchmode -executeMethod OpenMascotAI.EditorTools.DebugTabBaker.Bake. 멱등(기존 산출물 제거 후 재생성).
+// public 상수(카드·행·버튼 이름)는 런타임 배선과 DebugTabModel이 참조하는 경로 계약이다.
+// EN: Editor baker for the settings "Debug" tab (5 cards: perf, character, window, measure, log) that also removes the legacy
+//     debug canvas/reporter/toggle row. Menu item or -executeMethod ...DebugTabBaker.Bake; idempotent. Tab order comes from
+//     SettingTabOrderBaker, click wiring from UiRuntimeBootstrap.WireDebugTab; the public name constants are the path contract.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Linq;
 using OpenMascotAI.GUI;
@@ -30,22 +40,39 @@ namespace OpenMascotAI.EditorTools
     public static class DebugTabBaker
     {
         const string ScenePath = "Assets/Scenes/MainScene.unity";
+        /// <summary>NavRail 탭 버튼 오브젝트 이름.</summary>
         public const string NavName = "Nav_디버그";
+        /// <summary>ContentArea 아래 페이지 오브젝트 이름 — CharacterUiBaker.SelfCheck가 디버그 탭 서브트리를 제외할 때도 쓴다.</summary>
         public const string PageName = "Debug";
+        /// <summary>페이지 Content 아래 카드 5개의 이름.</summary>
         public const string PerfCard = "PerfCard", CharCard = "CharCard", WindowCard = "WindowCard", MeasureCard = "MeasureCard", LogCard = "LogCard";
+        /// <summary>측정 카드의 버튼 행 / 결과 행 / 결과 텍스트 이름.</summary>
         public const string MeasureRow = "MeasureRow", MeasureResultRow = "MeasureResultRow", MeasureText = "MeasureText";
+        /// <summary>측정 시작·정지 토글 버튼 / 결과 복사 버튼 이름.</summary>
         public const string MeasureToggle = "MeasureToggle", MeasureCopy = "MeasureCopy";
+        /// <summary>성능 카드의 값 행 이름.</summary>
         public const string FpsRow = "FpsRow", MemoryRow = "MemoryRow";
+        /// <summary>캐릭터 카드의 값 행 이름.</summary>
         public const string CharRow = "CharRow", PosScaleRow = "PosScaleRow", BoundsRow = "BoundsRow";
+        /// <summary>윈도우·입력 카드의 값 행 이름.</summary>
         public const string FocusRow = "FocusRow", MouseRow = "MouseRow", HitRow = "HitRow";
+        /// <summary>로그 카드의 필터 행 / 스크롤 행 / 로그 텍스트 이름과, 값 행 안의 값 라벨 오브젝트 이름(Value).</summary>
         public const string FilterRow = "FilterRow", LogRow = "LogRow", LogText = "LogText", ValueName = "Value";
+        /// <summary>로그 레벨 필터 버튼 4개의 이름.</summary>
         public const string FilterVerbose = "FilterVerbose", FilterLog = "FilterLog", FilterWarning = "FilterWarning", FilterError = "FilterError";
+        /// <summary>로그 복사 / 지우기 버튼 이름.</summary>
         public const string CopyButton = "CopyButton", ClearButton = "ClearButton";
         const int TabIndex = 11;            // UISettingEnums.TabsEnum.Debug
         const int DebugToggleIndex = 1;     // UISettingEnums.TogglesEnum.IsDebug (결번)
         static readonly int[] DeadTextIndices = { 8, 9, 10 };   // TextsEnum.MouseCoordText/HitText/DebugText (결번)
+        /// <summary>로그 스크롤 뷰(LogRow)의 고정 높이(px).</summary>
         const float LogViewHeight = 360f;
 
+        /// <summary>
+        /// 진입점. 기존 Nav/페이지 제거 → Nav_초기화 복제 → Reset 페이지 복제 후 카드 5개 채움 → NavRailSelection.Markers·PanelManager.tabs·
+        /// SettingController.tabButtons 등록 → 구 디버그 잔재 제거 → SettingTabOrderBaker.Apply → SelfCheck → 씬 저장.
+        /// 실패 시 예외로 중단(저장 안 함). 에디터 메인스레드 전용.
+        /// </summary>
         [MenuItem("Tools/OpenMascotAI/Bake Debug Tab")]
         public static void Bake()
         {
@@ -316,6 +343,7 @@ namespace OpenMascotAI.EditorTools
         }
 
         // ── 유틸 ────────────────────────────────────────────────────────────────
+        /// <summary>"루트이름/자식/경로" 형식으로 씬 루트부터 Transform을 찾는다. 없으면 null.</summary>
         static Transform FindInScene(Scene scene, string path)
         {
             int slash = path.IndexOf('/');
@@ -327,34 +355,41 @@ namespace OpenMascotAI.EditorTools
             }
             return null;
         }
+        /// <summary>열린 씬에서 컴포넌트 T 하나(비활성 포함). 없으면 label을 담은 예외.</summary>
         static T FindComponent<T>(string label) where T : Component =>
             Object.FindFirstObjectByType<T>(FindObjectsInactive.Include) ?? throw new Exception(label + " 없음");
+        /// <summary>parent 직계에 같은 이름의 자식이 있으면 즉시 파괴(멱등 재베이크용).</summary>
         static void DestroyIfExists(Transform parent, string name)
         {
             var t = parent.Find(name); if (t != null) Object.DestroyImmediate(t.gameObject);
         }
+        /// <summary>프리팹 인스턴스 루트면 완전히 언팩 — 복제본 구조를 자유롭게 바꾸기 위해.</summary>
         static void UnpackIfInstance(GameObject go)
         {
             if (PrefabUtility.IsAnyPrefabInstanceRoot(go))
                 PrefabUtility.UnpackPrefabInstance(go, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
         }
+        /// <summary>Transform의 TMP_Text 내용을 바꾼다. t가 null이거나 TMP가 없으면 예외.</summary>
         static void SetText(Transform t, string text)
         {
             var tmp = t != null ? t.GetComponent<TMP_Text>() : null;
             if (tmp == null) throw new Exception("TMP 없음: " + (t != null ? PathOf(t) : "(null)"));
             tmp.text = text;
         }
+        /// <summary>서브트리의 Button.onClick / Toggle.onValueChanged 영속 콜 제거 — 복제 원본의 씬 배선이 따라오지 않게.</summary>
         static void ClearPersistentCallsInTree(Transform root)
         {
             foreach (var b in root.GetComponentsInChildren<Button>(true)) ClearCalls(b, "m_OnClick");
             foreach (var t in root.GetComponentsInChildren<Toggle>(true)) ClearCalls(t, "onValueChanged");
         }
+        /// <summary>직렬화 UnityEvent 필드(eventField)의 영속 콜 배열을 비운다. 필드가 없으면 조용히 지나간다.</summary>
         static void ClearCalls(Component c, string eventField)
         {
             var so = new SerializedObject(c);
             var calls = so.FindProperty(eventField + ".m_PersistentCalls.m_Calls");
             if (calls != null && calls.arraySize > 0) { calls.arraySize = 0; so.ApplyModifiedPropertiesWithoutUndo(); }
         }
+        /// <summary>직렬화 리스트 필드의 index 원소를 value로 쓴다(필요하면 길이를 늘린다). 필드가 없으면 예외.</summary>
         static void SetListElement(Component target, string listField, int index, Object value)
         {
             var so = new SerializedObject(target);
@@ -363,11 +398,18 @@ namespace OpenMascotAI.EditorTools
             list.GetArrayElementAtIndex(index).objectReferenceValue = value;
             so.ApplyModifiedPropertiesWithoutUndo();
         }
+        /// <summary>직렬화 리스트 필드의 길이(SelfCheck용 되읽기).</summary>
         static int ListSize(Component target, string listField) => new SerializedObject(target).FindProperty(listField).arraySize;
+        /// <summary>직렬화 리스트 필드의 i번째 오브젝트 참조(SelfCheck용 되읽기).</summary>
         static Object ListRef(Component target, string listField, int i) => new SerializedObject(target).FindProperty(listField).GetArrayElementAtIndex(i).objectReferenceValue;
+        /// <summary>씬 루트부터의 전체 경로 문자열(로그·예외 메시지용).</summary>
         static string PathOf(Transform t) => t.parent == null ? t.name : PathOf(t.parent) + "/" + t.name;
 
         // ── 검증 ────────────────────────────────────────────────────────────────
+        /// <summary>
+        /// 베이크 결과 검증 — 탭 위치(순서 정본과 일치)·Nav 고스트 스킨·페이지 비활성·ScrollRect 참조·카드/행/버튼 경로 계약·
+        /// 템플릿 잔존 없음·영속 onClick 없음·직렬화 목록(Markers/tabs/tabButtons) 일치·잔재 제거 확인·원본(Reset 페이지, 기타 탭 행) 무손상. 실패 시 예외.
+        /// </summary>
         static void SelfCheck(Scene scene, Transform navButtons, Transform contentArea, GameObject nav, GameObject page,
             NavRailSelection selection, PanelManager pm, SettingController sc, ToggleManager tm, TextManager txm)
         {
@@ -428,6 +470,7 @@ namespace OpenMascotAI.EditorTools
             Must(FindByName(contentArea.parent, "DebugTitle") == null, "기타 탭 DebugTitle 잔존");
             Must(content.Find($"{LogCard}/{FilterRow}/Label") == null, "FilterRow/Label(빈 라벨) 잔존");
         }
+        /// <summary>root 서브트리(비활성 포함)에서 이름이 일치하는 첫 Transform. 없으면 null.</summary>
         static Transform FindByName(Transform root, string name)
         {
             foreach (var t in root.GetComponentsInChildren<Transform>(true)) if (t.name == name) return t;

@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/ControlSkinOriginals.cs
+// ControlSkinBaker가 "원래 ColorTint였던 컨트롤"을 제 값으로 되돌릴 때 참조하는 데이터 파일 — 스킨 통일 전 씬에서
+// 읽어 낸 ColorBlock 스냅숏(경로 키는 ControlSkinBaker.SnapshotPath 표기)과 당시 SpriteSwap이던 목록. 실행 진입점 없음.
+// EN: Generated data consumed by ControlSkinBaker — per-control ColorBlock snapshot taken before the skin unification,
+//     plus the set of controls that were SpriteSwap (and therefore have no block to restore). No entry point.
+// ──────────────────────────────────────────────────────────────────────────────
 // 자동 생성 — 스킨 통일 작업 이전의 ColorBlock 실측 스냅숏(2026-08-19).
 // 손으로 고치지 말 것. 값의 출처는 씬에서 직접 읽은 값이다.
 using System.Collections.Generic;
@@ -31,6 +38,7 @@ namespace OpenMascotAI.EditorTools
             "TextInput/Send",
         };
 
+        /// <summary>스냅숏 경로(Content/TotalCanvas 아래 상대 경로) → 스킨 통일 전 ColorBlock. WasSpriteSwap에 든 경로는 여기 값을 쓰지 않는다.</summary>
         public static readonly Dictionary<string, ColorBlock> Blocks = new Dictionary<string, ColorBlock>
         {
             ["CaptureBigView/Image/BigViewExitButton"] = new ColorBlock { normalColor = new Color(1.0000f, 1.0000f, 1.0000f, 1.0000f), highlightedColor = new Color(0.9600f, 0.9600f, 0.9600f, 1.0000f), pressedColor = new Color(0.7800f, 0.7800f, 0.7800f, 1.0000f), selectedColor = new Color(0.9600f, 0.9600f, 0.9600f, 1.0000f), disabledColor = new Color(0.7800f, 0.7800f, 0.7800f, 0.5000f), colorMultiplier = 1.00f, fadeDuration = 0.1f },

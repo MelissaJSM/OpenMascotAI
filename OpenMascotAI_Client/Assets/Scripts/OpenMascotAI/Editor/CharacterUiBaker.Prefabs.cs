@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/CharacterUiBaker.Prefabs.cs — CharacterUiBaker의 행 프리팹 조각(partial).
+// 매핑 창 목록이 런타임에 복제하는 MotionRow.prefab(라벨·▶·스위치)과 PartGroupRow.prefab(입력 2·버튼 3·접힌 모션 목록)을
+// 씬 템플릿 행에서 조립해 Assets/Prefabs/UiObject/에 저장한다. CharacterUiBaker.Bake ④ 단계에서 호출.
+// EN: Partial of CharacterUiBaker that bakes the MotionRow and PartGroupRow prefabs (cloned at runtime by
+//     CharacterMappingController) from scene template rows and saves them under Assets/Prefabs/UiObject.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using OpenMascotAI.Layout;
 using TMPro;
@@ -12,6 +19,10 @@ namespace OpenMascotAI.EditorTools
     public static partial class CharacterUiBaker
     {
         // ── 행 프리팹 ───────────────────────────────────────────────────────
+        /// <summary>
+        /// MotionRow.prefab 생성 — 토글 행(IsTouchMotion)을 복제해 라벨을 신축·말줄임으로 바꾸고 ▶ 재생 버튼을 스위치 앞에 놓는다.
+        /// 행 높이 40은 LayoutElement로 고정(높이 제어형 목록 계약). 씬 임시 오브젝트는 SavePrefab이 지운다.
+        /// </summary>
         static void BakeMotionRowPrefab(Transform toggleRow)
         {
             var temp = CloneRow(toggleRow, null, "MotionRow", "motion");
@@ -37,6 +48,10 @@ namespace OpenMascotAI.EditorTools
             SavePrefab(temp.gameObject, MotionRowPrefabPath);
         }
 
+        /// <summary>
+        /// PartGroupRow.prefab 생성 — 세로 3단(입력 행: 그룹 이름·접두사 / 버튼 행: 고르기·모션…·삭제 / 접힌 MotionList).
+        /// 입력칸은 설정 탭 입력 행(inputRow)에서 복제한다. 높이 제어형(CSF 없음)이라 부모 GroupList가 선호 높이로 키운다.
+        /// </summary>
         static void BakePartGroupRowPrefab(Transform inputRow)
         {
             var root = NewUi("PartGroupRow", null); root.sizeDelta = new Vector2(398f, 88f);
@@ -67,6 +82,10 @@ namespace OpenMascotAI.EditorTools
             SavePrefab(root.gameObject, PartGroupRowPrefabPath);
         }
 
+        /// <summary>
+        /// 설정 탭 입력칸을 복제해 이름·플레이스홀더를 바꾸고 씬 배선을 지운 뒤 매핑 창 글자 크기(MapInputSize)로 맞춘다.
+        /// minWidth/flexible은 HLG 안에서의 폭 배분(LayoutElement). 반환은 복제본의 TMP_InputField.
+        /// </summary>
         static TMP_InputField CloneInput(Transform srcInputObject, Transform parent, string name, string placeholder, float minWidth, float flexible)
         {
             var go = Object.Instantiate(srcInputObject.gameObject, parent);
@@ -87,6 +106,7 @@ namespace OpenMascotAI.EditorTools
             return f;
         }
 
+        /// <summary>씬 임시 오브젝트를 프리팹 에셋으로 저장하고 임시 오브젝트를 지운다. 폴더는 없으면 만든다. 저장 실패 시 예외(임시는 이미 삭제됨).</summary>
         static void SavePrefab(GameObject temp, string path)
         {
             System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));

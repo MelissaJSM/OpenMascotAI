@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/CharacterPackPostBuild.cs
+// 플레이어 빌드 후처리 — 프로젝트 루트의 CharacterPacks/ 중 허용 목록(CharacterPaths.ShouldShipPackDir)에 든 폴더만
+// 빌드 exe 옆 CharacterPacks/로 복사한다. 메뉴가 아니라 Unity 빌드 파이프라인(IPostprocessBuildWithReport)이 자동으로 부른다
+// (PlayerBuild.Win64 배치 빌드 포함). 대상 폴더를 지우고 다시 만들므로 재빌드해도 결과가 같다.
+// EN: Build post-processor that ships the whitelisted CharacterPacks/ folders next to the built exe. Invoked automatically by
+//     the Unity build pipeline (including PlayerBuild.Win64); rebuilds the destination folder from scratch each time.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.IO;
 using OpenMascotAI.Characters;
 using UnityEditor.Build;
@@ -10,8 +18,13 @@ namespace OpenMascotAI.EditorTools
     /// 런타임 CharacterLibrary.EnsureDefault가 여기서 Characters/Lucia로 첫 복사한다.</summary>
     public sealed class CharacterPackPostBuild : IPostprocessBuildWithReport
     {
+        /// <summary>빌드 후처리 순서 — 다른 후처리기보다 늦게(100) 돌아 출력 폴더가 확정된 뒤 복사한다.</summary>
         public int callbackOrder => 100;
 
+        /// <summary>
+        /// 빌드 완료 콜백. 출력 exe 폴더를 구해 CharacterPacks를 통째로 다시 만든다(기존 폴더 삭제 후 복사).
+        /// 소스 폴더가 없으면 경고만 남기고 빌드는 계속한다. 허용 목록 밖 폴더는 건너뛰고 경고로 나열한다.
+        /// </summary>
         public void OnPostprocessBuild(BuildReport report)
         {
             var exeDir = Path.GetDirectoryName(report.summary.outputPath);

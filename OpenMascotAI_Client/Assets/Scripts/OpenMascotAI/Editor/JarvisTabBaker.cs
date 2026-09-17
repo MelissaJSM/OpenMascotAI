@@ -1,3 +1,13 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/JarvisTabBaker.cs
+// 설정창 '자비스' 탭(Nav_자비스 + ContentArea/Jarvis)을 굽는 에디터 베이커 — 페이지에는 카드 하나와 비활성 행 템플릿 2종(RowTemplate·ToggleTemplate)만 두고,
+// 실제 행 조립·배선은 런타임 JarvisTabController가 템플릿을 복제해 수행한다. 탭 자리·구분선은 SettingTabOrderBaker.Apply가 정한다.
+// 실행: 메뉴 Tools/OpenMascotAI/Bake Jarvis Tab 또는 -batchmode -executeMethod OpenMascotAI.EditorTools.JarvisTabBaker.Bake. 멱등(기존 산출물 제거 후 재생성).
+// public 상수(템플릿·라벨·버튼 이름)는 SoundTabBaker/VoiceTabBaker·TemplateRowFactory가 공유하는 경로 계약.
+// EN: Editor baker for the settings "Jarvis" tab: bakes only the nav button, one card and two inactive row templates
+//     (label+button, label+switch); JarvisTabController clones them at runtime. Menu item or -executeMethod ...JarvisTabBaker.Bake;
+//     idempotent. The public name constants are the path contract shared with other tab bakers and TemplateRowFactory.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Linq;
 using OpenMascotAI.GUI;
@@ -32,12 +42,18 @@ namespace OpenMascotAI.EditorTools
     public static class JarvisTabBaker
     {
         const string ScenePath = "Assets/Scenes/MainScene.unity";
+        /// <summary>NavRail 탭 버튼 오브젝트 이름.</summary>
         public const string NavName = "Nav_자비스";
+        /// <summary>ContentArea 아래 페이지 오브젝트 이름.</summary>
         public const string PageName = "Jarvis";
+        /// <summary>행 템플릿 오브젝트 이름 — 런타임(TemplateRowFactory)과 다른 탭 베이커가 같은 이름을 쓴다.</summary>
         public const string RowTemplateName = "RowTemplate";       // 라벨 좌 + 버튼(ResetButton) 우
+        /// <summary>토글 행 템플릿 오브젝트 이름.</summary>
         public const string ToggleTemplateName = "ToggleTemplate"; // 라벨 좌 + 스위치 우
+        /// <summary>템플릿 안 라벨 / 버튼 오브젝트 이름(경로 계약).</summary>
         public const string LabelName = "Label", ButtonName = "ResetButton";
         const int TabIndex = 2;   // UISettingEnums.TabsEnum.Jarvis
+        /// <summary>템플릿 행 높이(px) — 설정 탭의 다른 행과 같은 값.</summary>
         const float RowHeight = 50f;
         /// <summary>행 라벨의 왼쪽 여백(px). 행 템플릿·복제 원본의 기존 값과 같다.</summary>
         const float LabelLeftInset = 16f;
@@ -46,6 +62,11 @@ namespace OpenMascotAI.EditorTools
         /// <summary>라벨 높이(px). 50px 행 안에서 세로 중앙.</summary>
         const float LabelHeight = 34f;
 
+        /// <summary>
+        /// 진입점. 기존 Nav/페이지 제거 → Nav_초기화 복제 → Reset 페이지 복제(카드 하나만 남김) → ResetRow를 RowTemplate으로 개명·비활성 →
+        /// IsCaptureVisible 행을 ToggleTemplate으로 복제 → Markers/tabs/tabButtons 등록 → SettingTabOrderBaker.Apply → SelfCheck → 씬 저장.
+        /// 실패 시 예외로 중단(저장 안 함). 에디터 메인스레드 전용.
+        /// </summary>
         [MenuItem("Tools/OpenMascotAI/Bake Jarvis Tab")]
         public static void Bake()
         {
@@ -178,6 +199,7 @@ namespace OpenMascotAI.EditorTools
         }
 
         // ── 유틸 (UpdateTabBaker와 동일) ─────────────────────────────────────────
+        /// <summary>"루트이름/자식/경로" 형식으로 씬 루트부터 Transform을 찾는다. 없으면 null.</summary>
         static Transform FindInScene(Scene scene, string path)
         {
             int slash = path.IndexOf('/');
@@ -189,22 +211,27 @@ namespace OpenMascotAI.EditorTools
             }
             return null;
         }
+        /// <summary>root 서브트리(비활성 포함)에서 이름이 일치하는 첫 Transform. 없으면 null.</summary>
         static Transform FindByName(Transform root, string name)
         {
             foreach (var t in root.GetComponentsInChildren<Transform>(true)) if (t.name == name) return t;
             return null;
         }
+        /// <summary>열린 씬에서 컴포넌트 T 하나(비활성 포함). 없으면 label을 담은 예외.</summary>
         static T FindComponent<T>(string label) where T : Component =>
             Object.FindFirstObjectByType<T>(FindObjectsInactive.Include) ?? throw new Exception(label + " 없음");
+        /// <summary>parent 직계에 같은 이름의 자식이 있으면 즉시 파괴(멱등 재베이크용).</summary>
         static void DestroyIfExists(Transform parent, string name)
         {
             var t = parent.Find(name); if (t != null) Object.DestroyImmediate(t.gameObject);
         }
+        /// <summary>프리팹 인스턴스 루트면 완전히 언팩 — 복제본 구조를 자유롭게 바꾸기 위해.</summary>
         static void UnpackIfInstance(GameObject go)
         {
             if (PrefabUtility.IsAnyPrefabInstanceRoot(go))
                 PrefabUtility.UnpackPrefabInstance(go, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
         }
+        /// <summary>Transform의 TMP_Text 내용을 바꾼다. t가 null이거나 TMP가 없으면 예외.</summary>
         static void SetText(Transform t, string text)
         {
             var tmp = t != null ? t.GetComponent<TMP_Text>() : null;
@@ -217,12 +244,14 @@ namespace OpenMascotAI.EditorTools
             foreach (var b in root.GetComponentsInChildren<Button>(true)) ClearCalls(b, "m_OnClick");
             foreach (var t in root.GetComponentsInChildren<Toggle>(true)) ClearCalls(t, "onValueChanged");
         }
+        /// <summary>직렬화 UnityEvent 필드(eventField)의 영속 콜 배열을 비운다. 필드가 없으면 조용히 지나간다.</summary>
         static void ClearCalls(Component c, string eventField)
         {
             var so = new SerializedObject(c);
             var calls = so.FindProperty(eventField + ".m_PersistentCalls.m_Calls");
             if (calls != null && calls.arraySize > 0) { calls.arraySize = 0; so.ApplyModifiedPropertiesWithoutUndo(); }
         }
+        /// <summary>직렬화 리스트 필드의 index 원소를 value로 쓴다(필요하면 길이를 늘린다). 필드가 없으면 예외.</summary>
         static void SetListElement(Component target, string listField, int index, Object value)
         {
             var so = new SerializedObject(target);
@@ -231,12 +260,19 @@ namespace OpenMascotAI.EditorTools
             list.GetArrayElementAtIndex(index).objectReferenceValue = value;
             so.ApplyModifiedPropertiesWithoutUndo();
         }
+        /// <summary>직렬화 리스트 필드의 길이(SelfCheck용 되읽기).</summary>
         static int ListSize(Component target, string listField) => new SerializedObject(target).FindProperty(listField).arraySize;
+        /// <summary>직렬화 리스트 필드의 index번째 오브젝트 참조(SelfCheck용 되읽기).</summary>
         static Object ListRef(Component target, string listField, int index)
             => new SerializedObject(target).FindProperty(listField).GetArrayElementAtIndex(index).objectReferenceValue;
+        /// <summary>씬 루트부터의 전체 경로 문자열(로그·예외 메시지용).</summary>
         static string PathOf(Transform t) => t.parent == null ? t.name : PathOf(t.parent) + "/" + t.name;
 
         // ── 검증 ────────────────────────────────────────────────────────────────
+        /// <summary>
+        /// 베이크 결과 검증 — 탭 위치(순서 정본과 일치)·Nav 고스트 스킨·페이지 비활성·ScrollRect 참조·카드 하나만·템플릿 2종(비활성, 라벨/버튼/Toggle 존재)·
+        /// 토글 라벨 크기/NoWrap/가로 스트레치/형제 미침범·ToggleSwitchVisual 참조가 템플릿 안·영속 이벤트 없음·직렬화 목록 일치·원본 무손상. 실패 시 예외.
+        /// </summary>
         static void SelfCheck(Transform navButtons, Transform contentArea, GameObject nav, GameObject page,
             Transform rowTemplate, RectTransform toggleTemplate, NavRailSelection selection, PanelManager pm, SettingController sc)
         {

@@ -1,3 +1,13 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/IntroSceneBaker.cs
+// IntroScene을 통째로 다시 굽는 에디터 베이커 — Main Camera·EventSystem만 남기고 지운 뒤 Canvas/IntroRoot(브랜드 타이틀·진행 바·
+// 다운로드 메타·상태 줄·재시도/그래도 시작 버튼)와 IntroSystem(TransparentApp·IntroView·IntroFlowController)을 새로 만들고 직렬화 참조를 배선한다.
+// 실행: 메뉴 Tools/OpenMascotAI/Bake Intro Scene 또는 -executeMethod OpenMascotAI.EditorTools.IntroSceneBaker.Bake. 파괴적 재생성이라 결과는 항상 같다(멱등).
+// 버튼 onClick은 굽지 않는다 — IntroFlowController.Awake가 배선.
+// EN: Editor baker that rebuilds IntroScene from scratch (keeps only camera + EventSystem): canvas, brand title, progress bar,
+//     download meta, status line, retry/continue buttons, and the IntroSystem components with serialized wiring.
+//     Menu item or -executeMethod ...IntroSceneBaker.Bake; destructive rebuild, so re-running yields the same scene.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -22,6 +32,10 @@ namespace OpenMascotAI.EditorTools
         const string ControlSpritePath = "Assets/UI/Baked/RoundedControl.png";
         const string FallbackFontPath = "Assets/Fonts/Galmuri11-Bold SDF.asset";
 
+        /// <summary>
+        /// 진입점. 폰트 캡처 → 구식 루트 삭제 → 카메라 투명 클리어 → Canvas·IntroRoot·위젯 생성 → IntroSystem 컴포넌트 부착·배선 →
+        /// SelfCheck(구식 잔존·결선 누락) 통과 시 씬 저장. 실패 시 예외로 중단(저장 안 함). 에디터 메인스레드 전용.
+        /// </summary>
         [MenuItem("Tools/OpenMascotAI/Bake Intro Scene")]
         public static void Bake()
         {
@@ -170,6 +184,7 @@ namespace OpenMascotAI.EditorTools
 
         // ── 헬퍼 ──
 
+        /// <summary>RectTransform만 가진 빈 UI 오브젝트(중앙 앵커·피벗). 다른 베이커의 NewUi 관례의 원형.</summary>
         static RectTransform NewUi(string name, Transform parent)
         {
             var go = new GameObject(name, typeof(RectTransform));
@@ -179,6 +194,7 @@ namespace OpenMascotAI.EditorTools
             return rt;
         }
 
+        /// <summary>부모 가득 스트레치(인셋 0).</summary>
         static void Stretch(RectTransform rt)
         {
             rt.anchorMin = Vector2.zero;
@@ -186,6 +202,7 @@ namespace OpenMascotAI.EditorTools
             rt.offsetMin = rt.offsetMax = Vector2.zero;
         }
 
+        /// <summary>가운데 정렬 TextMeshProUGUI. 기본 rect는 800 × (size×1.6) — 호출부가 필요에 따라 덮어쓴다.</summary>
         static TMP_Text NewText(string name, Transform parent, TMP_FontAsset font,
             string text, float size, Color color)
         {
@@ -200,6 +217,7 @@ namespace OpenMascotAI.EditorTools
             return tmp;
         }
 
+        /// <summary>라운드 배경 + 라벨 버튼. ghost면 Surface 배경·넓은 폭(420, 긴 실패 라벨 대비), 아니면 bg 색·180 폭. (Button, 라벨 TMP) 반환 — 라벨은 IntroView가 문구를 바꾼다.</summary>
         static (Button, TMP_Text) NewButton(string name, Transform parent, TMP_FontAsset font,
             Sprite sprite, string label, Color bg, Color fg, bool ghost)
         {
@@ -230,6 +248,7 @@ namespace OpenMascotAI.EditorTools
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
+        /// <summary>구식 오브젝트(Video Player·Character·Loding·Dropdown) 잔존과 IntroView/IntroFlowController의 ObjectReference 결선 누락을 모아 한 번에 예외로 보고한다.</summary>
         static void SelfCheck(UnityEngine.SceneManagement.Scene scene)
         {
             var errors = new List<string>();
