@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/CharacterUi/CharacterCardController.cs
+// 설정창 캐릭터 탭 "캐릭터" 카드의 런타임 배선. 선택 드롭다운·가져오기·삭제/복원·폴더 열기·텍스처 품질·매핑 창 열기와
+// 3D 뷰 슬라이더(조명·피치·요, 디바운스 저장·취소 시 원복)를 다룬다. 위젯 구조는 CharacterUiBaker가 굽고,
+// UiRuntimeBootstrap.Core가 Host에 붙여 Bind(...)하고 SettingController의 Opened/Committed/Reverted 이벤트에 세션 메서드를 건다.
+// EN: Runtime wiring for the "Character" card in the settings window: select/import/delete/restore/open folder/
+//     texture quality/open mapping, plus 3D view sliders with debounced save and revert-on-cancel. Baked by
+//     CharacterUiBaker, bound by UiRuntimeBootstrap.Core; view snapshot rules live in CharacterViewSnapshot.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.IO;
 using OpenMascotAI.Characters;
 using OpenMascotAI.Localization;
@@ -29,11 +38,13 @@ namespace OpenMascotAI.GUI.CharacterUi
         bool _viewSaveDirty; float _viewSaveDue; const float ViewSaveDebounce = 0.5f;
         /// <summary>설정창 수명 동안의 3D 뷰 원복용 스냅숏 — 규칙과 검증은 CharacterViewSnapshot에 있다.</summary>
         readonly OpenMascotAI.Settings.CharacterViewSnapshot _viewSnapshot = new OpenMascotAI.Settings.CharacterViewSnapshot();
-        CharacterUiModel.Options _options = new CharacterUiModel.Options();
-        string _lastError = "";
-        bool _suppress;
-        System.Action<LoadedCharacter> _onChanged;
+        CharacterUiModel.Options _options = new CharacterUiModel.Options();   // 선택 드롭다운의 라벨↔id 대응(Refresh마다 재생성)
+        string _lastError = "";                   // 상태줄에 보여 줄 마지막 실패 메시지(성공 시 비움)
+        bool _suppress;                           // Refresh가 SetValueWithoutNotify로 값을 넣는 동안 onValueChanged 핸들러를 무시
+        System.Action<LoadedCharacter> _onChanged;   // CharacterChanged 구독 해제용 델리게이트 보관
 
+        /// <summary>카드 아래 위젯을 이름 경로로 찾아 리스너를 걸고 첫 Refresh를 한다. 필수 위젯이 없으면 배선을 중단하고 컴포넌트를 끈다.
+        /// settingsWindow는 매핑 창 첫 열기 배치 기준(없으면 배치 생략). 부팅 시 1회만 부른다.</summary>
         public void Bind(CharacterHost host, CharacterScaleController scale, Transform card, GameObject mappingPanel,
                          RectTransform settingsWindow = null)
         {
@@ -78,13 +89,16 @@ namespace OpenMascotAI.GUI.CharacterUi
             Refresh();
         }
 
+        /// <summary>카드 기준 상대 경로의 Button(없으면 null).</summary>
         Button Btn(string path) => _card.Find(path)?.GetComponent<Button>();
+        /// <summary>CharacterChanged 구독 해제 + 디바운스 중이던 3D 뷰 저장을 확정한다.</summary>
         void OnDestroy()
         {
             if (_host != null && _onChanged != null) _host.CharacterChanged -= _onChanged;
             if (_viewSaveDirty) { _viewSaveDirty = false; OpenMascotAI.Settings.SettingsService.Save(); }   // 디바운스 중이던 3D 뷰 값 확정
         }
 
+        /// <summary>3D 뷰 슬라이더의 디바운스 저장 — 마지막 조작 뒤 ViewSaveDebounce가 지나면 settings.json에 1회 기록.</summary>
         void Update()
         {
             if (_viewSaveDirty && Time.unscaledTime >= _viewSaveDue)
@@ -129,12 +143,14 @@ namespace OpenMascotAI.GUI.CharacterUi
             if (!_host.IsLoading) _quality.interactable = !is3d;
         }
 
+        /// <summary>로드·가져오기 중 카드 전체를 잠그고 상태줄 문구를 갱신한다(busy=false면 풀고 마지막 오류를 보여 준다).</summary>
         void SetBusy(bool busy)
         {
             foreach (var s in new Selectable[] { _select, _quality, _import, _delete, _openFolder, _mapping, _light, _pitch, _yaw }) if (s != null) s.interactable = !busy;
             if (_status != null) _status.text = CharacterUiModel.StatusText(busy, _lastError);
         }
 
+        /// <summary>선택 드롭다운 변경 — 현재와 다른 캐릭터를 골랐을 때만 교체를 시작한다.</summary>
         void OnSelect(int index)
         {
             if (_suppress || index < 0 || index >= _options.Ids.Count) return;
@@ -143,6 +159,7 @@ namespace OpenMascotAI.GUI.CharacterUi
             Switch(id);
         }
 
+        /// <summary>id 캐릭터로 비동기 교체 — 카드를 잠그고, 이전 캐릭터의 위치/배율을 먼저 확정한 뒤 완료 콜백에서 Refresh(실패면 알림).</summary>
         void Switch(string id)
         {
             _lastError = ""; SetBusy(true);
@@ -154,6 +171,7 @@ namespace OpenMascotAI.GUI.CharacterUi
             });
         }
 
+        /// <summary>텍스처 품질 드롭다운 변경 — 매니페스트에 저장한 뒤 현재 캐릭터를 재로드한다(Live2D 전용, 값이 같으면 무시).</summary>
         void OnQuality(int index)
         {
             if (_suppress || _host.Current == null) return;
@@ -167,10 +185,15 @@ namespace OpenMascotAI.GUI.CharacterUi
         }
 
         // ── 3D 뷰 슬라이더: 즉시 반영 + 디바운스 저장 ──
+        // 세 핸들러의 공통 순서: 원본 스냅숏(취소 대비) → CharacterState 갱신 → VrmDriver 즉시 반영 → (회전이면 바운즈 재캡처) → 저장 예약.
+        /// <summary>조명 세기 슬라이더 변경.</summary>
         void OnLight(float t) { var st = CurrentState(); if (st == null) return; RememberViewOriginal(st); st.lightIntensity = CharacterUiModel.LightFromSlider(t); Driver?.SetLightIntensity(st.lightIntensity); StageViewSave(); }
+        /// <summary>카메라 피치(상하 기울기) 슬라이더 변경.</summary>
         void OnPitch(float t) { var st = CurrentState(); if (st == null) return; RememberViewOriginal(st); st.cameraPitch = CharacterUiModel.PitchFromSlider(t); Driver?.SetTilt(st.cameraPitch); RecaptureBounds(); StageViewSave(); }
+        /// <summary>카메라 요(좌우 회전) 슬라이더 변경.</summary>
         void OnYaw(float t) { var st = CurrentState(); if (st == null) return; RememberViewOriginal(st); st.cameraYaw = CharacterUiModel.YawFromSlider(t); Driver?.SetYaw(st.cameraYaw); RecaptureBounds(); StageViewSave(); }
 
+        /// <summary>이번 설정창 세션에서 처음 만지는 캐릭터면 원래 뷰 값을 스냅숏에 남긴다(취소 시 원복용, 중복 호출 무해).</summary>
         void RememberViewOriginal(OpenMascotAI.Settings.CharacterState st) => _viewSnapshot.Capture(st);
 
         /// <summary>설정창을 열 때 — 이전 세션의 스냅숏을 버린다.</summary>
@@ -207,12 +230,14 @@ namespace OpenMascotAI.GUI.CharacterUi
             if (!OpenMascotAI.Settings.SettingsService.Save())
                 Debug.LogWarning("[CharacterCard] 3D 뷰 설정 원복 저장 실패");
         }
+        /// <summary>현재 캐릭터의 저장 상태(CharacterState). 캐릭터가 없으면 null.</summary>
         OpenMascotAI.Settings.CharacterState CurrentState()
         {
             if (_host?.Current == null) return null;
             OpenMascotAI.Settings.SettingsService.EnsureInitialized();
             return OpenMascotAI.Settings.SettingsService.Current.CharacterState(_host.Current.Id);
         }
+        /// <summary>현재 캐릭터가 3D(VRM)일 때의 드라이버. 2D·미로드면 null — 호출부는 ?. 로 건너뛴다.</summary>
         OpenMascotAI.Characters.Vrm.VrmDriver Driver => _host?.Current != null && _host.Current.Kind == CharacterKind.Vrm ? _host.Current.VrmDriver : null;
         /// <summary>CharacterState.lightIntensity 기본값. 회전 기본값 0°와 달리 1.0이라 상수로 둔다.</summary>
         const float DefaultLight = 1f;
@@ -243,8 +268,10 @@ namespace OpenMascotAI.GUI.CharacterUi
             var b = gm.GetComponent<CharacterScreenBoundsProvider>();
             if (b != null) b.RecaptureStable();
         }
+        /// <summary>3D 뷰 값 저장을 ViewSaveDebounce 뒤로 예약한다(Update가 실제 저장, 연속 조작은 마지막 한 번만 기록).</summary>
         void StageViewSave() { _viewSaveDirty = true; _viewSaveDue = Time.unscaledTime + ViewSaveDebounce; }
 
+        /// <summary>[가져오기] — 파일 대화상자(앱 창을 소유자로)로 model3.json/.vrm을 고르면 워커 스레드 복사 뒤 그 캐릭터로 교체한다.</summary>
         void OnImport()
         {
             // 앱 창은 HWND_TOPMOST — 소유자 없는 대화상자는 설정창 뒤에 깔려 앱이 멈춘 것처럼 보인다.
@@ -267,6 +294,7 @@ namespace OpenMascotAI.GUI.CharacterUi
                 });
         }
 
+        /// <summary>[삭제]/[기본 캐릭터 복원] — 바로 실행하지 않고 확인 행을 켠다(문구·확인 버튼 라벨은 기본 캐릭터 여부로 갈린다).</summary>
         void OnDeleteOrRestore()
         {
             if (_host.Current == null || _confirmRow == null) return;
@@ -279,6 +307,7 @@ namespace OpenMascotAI.GUI.CharacterUi
             _confirmRow.SetActive(true);
         }
 
+        /// <summary>확인 행의 [확인] — 기본 캐릭터면 동봉 원본으로 복원 후 재로드, 아니면 기본 캐릭터로 먼저 교체한 뒤 폴더와 저장 상태를 지운다.</summary>
         void OnConfirmOk()
         {
             if (_confirmRow != null) _confirmRow.SetActive(false);
@@ -309,6 +338,7 @@ namespace OpenMascotAI.GUI.CharacterUi
             });
         }
 
+        /// <summary>[폴더 열기] — 현재 캐릭터 폴더를 탐색기로 연다.</summary>
         void OnOpenFolder()
         {
             if (_host.Current == null) return;
@@ -324,6 +354,7 @@ namespace OpenMascotAI.GUI.CharacterUi
             }
         }
 
+        /// <summary>[매핑] — 캐릭터 매핑 창을 켠다. 저장된 위치가 없는 첫 열기면 설정창 오른쪽 옆에 붙이고 화면 안으로 클램프한다.</summary>
         void OnOpenMapping()
         {
             if (_mappingPanel == null || _host.Current == null) return;

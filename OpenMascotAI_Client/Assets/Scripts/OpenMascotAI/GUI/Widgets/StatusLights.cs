@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/Widgets/StatusLights.cs
+// 상태등 5개(리얼톡·음성 감지·생각·서버·자비스)의 색을 매 프레임 상태 출처(RuntimeState·ServerClient·설정)에서
+// 읽어 칠하는 단일 주인. 배치는 StatusDock, 색 표는 Layout/StatusLightPalette, VAD 판정은 Layout/VadLightRule(순수).
+// Image 참조 5개는 StatusLightsBaker가 씬에 굽는다.
+// EN: Sole writer of the five status-light colors; polls state sources in LateUpdate and repaints only
+//     lights whose color changed. Placement is StatusDock's job; palette and VAD rule live in Layout.
+// ──────────────────────────────────────────────────────────────────────────────
 using OpenMascotAI.AudioBridge;
 using OpenMascotAI.Layout;
 using OpenMascotAI.Server;
@@ -24,12 +32,14 @@ namespace OpenMascotAI.GUI.Widgets
     /// </summary>
     public class StatusLights : MonoBehaviour
     {
+        /// <summary>표시등 Image 5개(StatusLightsBaker가 배선). 하나라도 null이면 그 등만 건너뛴다.</summary>
         public Image RealTalk, Vad, Think, Server, Jarvis;
 
         StreamingSampleMic _mic;
         ServerClient _server;
-        Color _lastReal, _lastVad, _lastThink, _lastServer, _lastJarvis;
+        Color _lastReal, _lastVad, _lastThink, _lastServer, _lastJarvis;   // 마지막으로 칠한 색 — 같으면 대입을 건너뛴다
 
+        /// <summary>첫 프레임 전에 상태 출처(마이크·서버 클라이언트)를 GameManager에서 찾아 둔다.</summary>
         void Start() => Rebind();
 
         /// <summary>상태 출처를 다시 찾는다(캐릭터 교체·재기동 등으로 참조가 바뀔 수 있다).</summary>
@@ -40,6 +50,7 @@ namespace OpenMascotAI.GUI.Widgets
             _server = gm != null ? gm.ServerClient : null;
         }
 
+        /// <summary>다섯 출처를 읽어 각 등의 상태를 정하고 Paint에 넘긴다 — 상태 변경 코드는 표시등을 몰라도 된다.</summary>
         void LateUpdate()
         {
             Paint(RealTalk, ref _lastReal, RS.IsRealTalk ? StatusLightState.On : StatusLightState.Off);
@@ -56,6 +67,7 @@ namespace OpenMascotAI.GUI.Widgets
             => VadLightRule.Decide(RS.IsExistedVad, _mic != null && _mic.IsRunning, RS.SpeakerError,
                                    RS.SpeakerRejectUntil, Time.realtimeSinceStartup);
 
+        /// <summary>상태를 팔레트 색으로 바꿔 Image에 쓴다. 직전 색과 같으면 쓰지 않는다(캔버스 리빌드 방지).</summary>
         static void Paint(Image img, ref Color last, StatusLightState state)
         {
             if (img == null) return;

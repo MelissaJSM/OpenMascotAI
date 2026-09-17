@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/Widgets/UiSprites.cs
+// 런타임 UI가 쓰는 절차 생성 스프라이트(라운드 사각형·타이틀바·원·그림자·삼각형)의 지연 생성 캐시.
+// ContextMenu·ThinkBalloonView·WindowAnimator 등 코드로 UI를 조립하는 곳이 프로퍼티로 가져다 쓴다.
+// 텍스처는 HideAndDontSave라 씬에 구울 수 없다(감정 카드가 씬 베이크 예외인 이유).
+// EN: Lazily generated, cached UI sprites (rounded rects, circle, shadow, triangle) for code-built UI.
+//     Textures are HideAndDontSave, so consumers such as ContextMenu and ThinkBalloonView build at runtime.
+// ──────────────────────────────────────────────────────────────────────────────
 using UnityEngine;
 
 namespace OpenMascotAI.GUI.Widgets
@@ -7,14 +15,18 @@ namespace OpenMascotAI.GUI.Widgets
     /// 소비자 측 null 가드는 방어적 관례일 뿐 실제 null 경로는 없다.</summary>
     public static class UiSprites
     {
-        static Sprite _window, _titleBar, _control, _circle, _shadow, _triangle;
+        static Sprite _window, _titleBar, _control, _circle, _shadow, _triangle;   // 프로퍼티별 1회 생성 캐시
 
+        /// <summary>창·카드용 라운드 사각형(WindowCornerRadius, 9-slice).</summary>
         public static Sprite RoundedWindow  => _window  ??= MakeRounded((int)Layout.UiTheme.WindowCornerRadius);
         /// <summary>타이틀바 전용 — 위 코너만 라운드, 아래는 직각. 하단 구분선과 만나는
         /// 좌우 아래 라운드가 어색하다는 실측 피드백(2026-08-31)으로 분리.</summary>
         public static Sprite RoundedTitleBar => _titleBar ??= MakeRounded((int)Layout.UiTheme.WindowCornerRadius, topOnly: true);
+        /// <summary>버튼·메뉴 항목 등 컨트롤용 라운드 사각형(ControlCornerRadius, 9-slice).</summary>
         public static Sprite RoundedControl => _control ??= MakeRounded((int)Layout.UiTheme.ControlCornerRadius);
+        /// <summary>24px 안티에일리어싱 원 — 체크 점·상태 점 등. 늘리면 흐려지므로 작은 용도 전용.</summary>
         public static Sprite Circle         => _circle  ??= MakeCircle(24);
+        /// <summary>부드러운 그림자(32px, 12px 감쇠, 9-slice). 카드 뒤에 offset을 키워 깐다.</summary>
         public static Sprite Shadow         => _shadow  ??= MakeShadow(32, 12);
 
         /// <summary>감정 카드 꼬리 — 위를 향하는 이등변삼각형. 실제 사용 크기(18×8)의 2배로 구워
@@ -51,6 +63,7 @@ namespace OpenMascotAI.GUI.Widgets
             return Mathf.Clamp01(radius - d + 0.5f);
         }
 
+        /// <summary>size×size 흰 원. 중심 거리 기반 1px 커버리지 안티에일리어싱, 9-slice 아님.</summary>
         static Sprite MakeCircle(int size)
         {
             var tex = NewTex(size, size);
@@ -108,6 +121,7 @@ namespace OpenMascotAI.GUI.Widgets
                 100f, 0, SpriteMeshType.FullRect, border);
         }
 
+        /// <summary>RGBA32·밉맵 없음·Clamp·Bilinear·HideAndDontSave 텍스처. 씬에 저장되지 않고 도메인 리로드 때 함께 사라진다.</summary>
         static Texture2D NewTex(int w, int h)
         {
             return new Texture2D(w, h, TextureFormat.RGBA32, false)

@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/CharacterUi/CharacterMappingController.cs
+// "캐릭터 매핑" 창의 본체 조각(partial) — 필드·상수·Bind(위젯 배선)·수명 콜백·Populate(창 채우기)·레이아웃 재빌드·매니페스트 저장.
+// 나머지 조각: .Expressions(표정 드롭다운·미리보기) / .Motions(체크리스트·파츠 그룹) / .AutoGenerate(자동 배정·만들기·삭제).
+// 창 구조는 CharacterUiBaker가 굽고, UiRuntimeBootstrap.Core가 Bind하며, CharacterCardController.OnOpenMapping이 패널을 켠다.
+// EN: Core partial of the character mapping window: fields, Bind (widget wiring), lifecycle, Populate, layout rebuild and
+//     manifest save. Sibling partials handle expressions, motion checklists/part groups and auto-generation.
+//     Baked by CharacterUiBaker, bound by UiRuntimeBootstrap.Core, opened from the character card.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -22,22 +31,26 @@ namespace OpenMascotAI.GUI.CharacterUi
     /// </summary>
     public sealed partial class CharacterMappingController : MonoBehaviour
     {
+        /// <summary>모션 체크리스트 한 행(MotionRow.prefab: Toggle + 라벨 + Play 버튼).</summary>
         [SerializeField] GameObject motionRowPrefab;   // CharacterUiBaker가 채움
+        /// <summary>파츠 그룹 한 행(PartGroupRow.prefab: 이름·접두사 입력칸 + 고르기/모션/삭제 버튼 + 접히는 MotionList).</summary>
         [SerializeField] GameObject groupRowPrefab;    // CharacterUiBaker가 채움
 
         CharacterHost _host; EmotialController _emotial; CharacterDragController _drag;
-        GameObject _motionRowPrefab, _groupRowPrefab;
-        Transform _content; TMP_Text _diag; GameObject _confirmCard;
-        Button _generateBtn; TMP_Text _actionsHint;
+        GameObject _motionRowPrefab, _groupRowPrefab;   // Bind 인자로 받은 프리팹(테스트에서 직렬화 필드 대신 주입 가능)
+        Transform _content; TMP_Text _diag; GameObject _confirmCard;   // 스크롤 본문 / 진단 텍스트 / 자동 배정 확인 카드
+        Button _generateBtn; TMP_Text _actionsHint;     // 만들기↔삭제 겸용 버튼과 그 위 안내 문구
         bool _ownFilesPresent;   // 캐릭터 폴더에 자동 생성물(oma_*)이 있다 → 만들기 버튼이 "삭제"로 바뀐다(2026-08-22, 테스트 편의)
-        readonly Dictionary<string, TMP_Dropdown> _exprDd = new Dictionary<string, TMP_Dropdown>();
-        readonly Dictionary<string, CharacterUiModel.Options> _exprOpt = new Dictionary<string, CharacterUiModel.Options>();
+        readonly Dictionary<string, TMP_Dropdown> _exprDd = new Dictionary<string, TMP_Dropdown>();   // 감정 슬롯 → 표정 드롭다운
+        readonly Dictionary<string, CharacterUiModel.Options> _exprOpt = new Dictionary<string, CharacterUiModel.Options>();   // 슬롯별 드롭다운 인덱스↔파일 대응
         /// <summary>목록 카드별 "체크 0개" 경고 행(스펙 2026-09-09 모션 체크리스트 §5-4) — 베이커가 꺼진 채 심어 둔 EmptyHint를 컨트롤러가 켜고 끈다.</summary>
         readonly Dictionary<MotionListKind, GameObject> _emptyHints = new Dictionary<MotionListKind, GameObject>();
         Transform _idleList, _touchList, _reactList, _groupList;
         List<string> _files = new List<string>();
         /// <summary>_files의 배열 사본 — 빈 목록 경고가 "폴더에 실제로 있는 파일"만 세도록(스펙 §5-4) 토글마다 다시 만들지 않는다.</summary>
         string[] _filesArr = new string[0];
+        // _suppress: Populate가 값을 주입하는 동안 onValueChanged 무시 / _wired: 고정 위젯 리스너는 첫 Bind에서 1회만 /
+        // _previewing: 미리보기 표정이 얼굴에 올라가 있음(StopPreview가 되돌릴지 판단) / _pickingGroup: "캐릭터에서 고르기" 대기 중인 그룹(-1이면 없음).
         bool _suppress, _wired, _previewing; int _pickingGroup = -1; Coroutine _previewCo;
 
         // 사용자에게 보이는 이름(2026-08-20, "자동 생성"/"자동 매핑으로 되돌리기"가 헷갈린다는 피드백): 베이커의 버튼 라벨과 같은 말을 쓴다.
@@ -65,9 +78,12 @@ namespace OpenMascotAI.GUI.CharacterUi
         /// <summary>3D(VRM)에서 진단 맨 앞에 붙는 안내 — 목록에 폴더 .vrma와 내장 세트가 함께 뜨는 이유를 창 안에서 설명한다(2026-08-22 테스트 피드백).</summary>
         const string VrmModeHint = "3D 캐릭터: 폴더의 .vrma와 내장 세트(CharacterPacks/DefaultVrma)를 함께 보여 줍니다(내장 행도 체크로 켜고 끕니다). 표정·모션 만들기는 2D 전용입니다.";   // loc-key
 
+        /// <summary>부팅 경로 — 베이커가 직렬화한 행 프리팹 두 개로 Bind한다.</summary>
         public void Bind(CharacterHost host, EmotialController emotial, CharacterDragController drag)
             => Bind(host, emotial, drag, motionRowPrefab, groupRowPrefab);
 
+        /// <summary>창 위젯을 찾아 리스너를 걸고(고정 위젯은 첫 호출에만), CharacterClicked·CharacterChanged를 구독한 뒤 켜져 있으면 Populate.
+        /// 재호출(씬 재로드)이면 이전 구독을 먼저 떼어 낸다. Body/Viewport/Content가 없으면 배선을 중단하고 컴포넌트를 끈다.</summary>
         public void Bind(CharacterHost host, EmotialController emotial, CharacterDragController drag, GameObject motionRow, GameObject groupRow)
         {
             // 재바인딩(씬 재로드 등) 시 구 구독을 먼저 떼어 낸다 — 리스너 중복 방지.
@@ -121,20 +137,29 @@ namespace OpenMascotAI.GUI.CharacterUi
         }
 
         // 창이 열릴 때마다 최신 매니페스트로 다시 채운다(CharacterCardController는 패널을 켜기만 한다).
+        /// <summary>창이 켜질 때 — Bind가 끝났으면 최신 매니페스트로 다시 채운다.</summary>
         void OnEnable() { if (_host != null) Populate(); }
+        /// <summary>창이 닫힐 때 — 고르기 대기를 풀고(터치 억제 해제) 미리보기 표정을 되돌린다.</summary>
         void OnDisable() { SetPicking(-1); StopPreview(); }
+        /// <summary>CharacterClicked·CharacterChanged 구독 해제.</summary>
         void OnDestroy()
         {
             if (_drag != null) _drag.CharacterClicked -= OnCharacterClicked;
             if (_host != null) _host.CharacterChanged -= OnCharacterChanged;
         }
 
+        /// <summary>캐릭터 교체 알림 — 미리보기를 먼저 정리하고, 창이 떠 있으면 새 캐릭터로 다시 채운다.</summary>
         void OnCharacterChanged(LoadedCharacter _) { StopPreview(); if (isActiveAndEnabled) Populate(); }   // 미리보기 코루틴이 새 캐릭터의 표정을 지우지 않게 먼저 정리(2026-08-18 리뷰)
 
+        /// <summary>현재 로드된 캐릭터(없으면 null).</summary>
         LoadedCharacter C => _host != null ? _host.Current : null;
+        /// <summary>현재 캐릭터의 매니페스트(없으면 null). 모든 변경은 이 객체를 고친 뒤 SaveManifest로 기록한다.</summary>
         CharacterManifest M => C?.Manifest;
 
         // ── 채우기 ─────────────────────────────────────────────────────────
+        /// <summary>창 전체를 현재 매니페스트·폴더 상태로 다시 세운다 — 표정 드롭다운, 모션 체크리스트 3종, 파츠 그룹, 빈 목록 경고, 진단 텍스트,
+        /// 만들기/삭제 버튼 라벨. 채우는 동안 _suppress로 리스너를 막고, 실패해도 옛 행이 남지 않게 목록을 비운 뒤 원인을 진단에 적는다.
+        /// [다시 읽기] 버튼·OnEnable·캐릭터 교체·각 변경 뒤에 부른다. 메인스레드 전용.</summary>
         public void Populate()
         {
             SetPicking(-1);   // 다시 채우면 고르기 안내 문구가 사라진다 — 무장도 함께 푼다(억제 해제 포함)
@@ -237,6 +262,7 @@ namespace OpenMascotAI.GUI.CharacterUi
             LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)_content);
         }
 
+        /// <summary>루트까지의 부모 수 — 깊은 ContentSizeFitter부터 재빌드하기 위한 정렬 키.</summary>
         static int Depth(Transform t) { int d = 0; while (t != null) { d++; t = t.parent; } return d; }
 
         /// <summary>Destroy는 프레임 끝에 처리되므로 부모에서 먼저 떼어 낸다 — 같은 프레임의 재채우기가 옛 행과 겹치지 않도록.</summary>
@@ -250,6 +276,7 @@ namespace OpenMascotAI.GUI.CharacterUi
             }
         }
 
+        /// <summary>매니페스트를 캐릭터 폴더에 기록한다. 실패하면 알림 팝업을 띄우고 false — 호출부는 메모리 상태를 유지한 채 진행한다.</summary>
         bool SaveManifest()
         {
             if (C == null || M == null) return false;
@@ -257,6 +284,7 @@ namespace OpenMascotAI.GUI.CharacterUi
             CharacterAlert.Show(Loc.T("저장 실패"), CharacterUiModel.ManifestSaveFailedMessage(M?.displayName));
             return false;
         }
+        /// <summary>모션 목록 변경 공용 뒷정리 — 저장 후 모델 재로드 없이 모션만 다시 빌드한다.</summary>
         void SaveAndRebuildMotions() { SaveManifest(); CharacterLoader.RebuildMotions(C); }
     }
 }

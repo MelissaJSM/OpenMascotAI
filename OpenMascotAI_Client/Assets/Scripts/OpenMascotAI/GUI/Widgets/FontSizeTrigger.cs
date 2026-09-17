@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/Widgets/FontSizeTrigger.cs
+// 글자 크기 미리보기 트리거(씬 컴포넌트, MainScene). 누르고 있는 동안 PanelManager로 3개 언어 견본 말풍선을
+// 띄우고 떼면 닫는다 — EventSystem의 IPointerDown/Up 콜백으로만 들어온다.
+// EN: Press-and-hold font-size preview. Shows a sample bubble via PanelManager on pointer down and
+//     closes it on pointer up; driven purely by EventSystem pointer callbacks.
+// ──────────────────────────────────────────────────────────────────────────────
 using UnityEngine;
 using UnityEngine.EventSystems;
 using S = OpenMascotAI.Settings.SettingsService;
@@ -19,6 +26,7 @@ namespace OpenMascotAI.GUI.Widgets
 
         #region Unity Lifecycle (유니티 생명주기)
 
+        /// <summary>견본 말풍선을 띄우는 PanelManager 참조를 GameManager에서 받아 둔다.</summary>
         private void Awake()
         {
             _panelManager = GameManager.Instance.PanelManager;

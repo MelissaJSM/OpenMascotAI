@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/Widgets/DropdownManager.cs
+// 설정창 드롭다운(TMP_Dropdown) 목록의 주인(씬 직렬화). 씬 onValueChanged 퍼시스턴트 콜이 부르는 진입점 메서드를
+// 모아 두고, 그래픽 계열만 SettingController.GraphicsPanel로 넘긴다 — 나머지는 SettingsBindingInstaller가 실배선해
+// 여기 메서드는 빈 스텁이다. 베이커(CaptureMonitorRowBaker·LanguageRowBaker)가 dropdowns 인덱스에 행을 등록한다.
+// EN: Owner of the settings-window dropdown list (scene-serialized). Scene onValueChanged calls land here;
+//     graphics entries forward to GraphicsPanelController, the rest are stubs because SettingsBindingInstaller
+//     wires the real handlers.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections.Generic;
 using OpenMascotAI.Server;
 using TMPro;
@@ -14,10 +23,13 @@ namespace OpenMascotAI.GUI.Widgets
     {
         #region Inspector Fields (인스펙터 설정)
 
+        /// <summary>설정창의 드롭다운 전부. 인덱스는 UISettingEnums.DropDownEnum 순서와 같아야 한다(베이커가 등록).</summary>
         [Tooltip("관리할 TMP_Dropdown 리스트")]
         [SerializeField] private List<TMP_Dropdown> dropdowns;
+        /// <summary>SettingsBindingInstaller·GraphicsPanelController 등 외부 배선이 인덱스로 위젯을 찾을 때 쓰는 읽기 전용 노출.</summary>
         public List<TMP_Dropdown> Dropdowns => dropdowns;
 
+        /// <summary>AA 모드별로 켜고 끄는 하위 옵션 패널(FXAA/SMAA/MSAA). 전환 자체는 GraphicsPanelController가 한다.</summary>
         [Tooltip("안티앨리어싱 설정에 따라 활성화/비활성화할 UI 패널 리스트")]
         [SerializeField] private List<GameObject> antiList;
         /// <summary>설정 재구축(Stage 2): AA 패널 전환은 GraphicsPanelController가 담당 — 목록 공개.</summary>
@@ -38,6 +50,7 @@ namespace OpenMascotAI.GUI.Widgets
 
         #region Unity Lifecycle (유니티 생명주기)
 
+        /// <summary>GameManager에서 SettingController 참조만 받아 둔다(그래픽 진입점이 GraphicsPanel에 위임할 때 쓴다).</summary>
         private void Awake()
         {
             // 매니저 참조 가져오기

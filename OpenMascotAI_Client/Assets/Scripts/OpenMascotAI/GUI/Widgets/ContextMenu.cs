@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/Widgets/ContextMenu.cs
+// 커서 위치에 뜨는 다크 컨텍스트 메뉴(정적 유틸). 항목 배열을 받아 TotalCanvas 아래 임시 레이어를 만들고
+// 항목 실행·바깥 클릭·ESC에 통째로 지운다. 채팅 로그 우클릭(LogController)과 캐릭터 우클릭 트레이 메뉴
+// (UiRuntimeBootstrap.Tray)가 Show를 부른다. 폭 계산·항목 모델은 Layout/ContextMenuModel(순수).
+// EN: Cursor-anchored dark context menu. Builds a throwaway layer (fullscreen catcher + card) under
+//     TotalCanvas and destroys it on item click / outside click / ESC. Called by the chat log and the
+//     tray menu; width math lives in ContextMenuModel.
+// ──────────────────────────────────────────────────────────────────────────────
 using OpenMascotAI.Layout;
 using TMPro;
 using UnityEngine;
@@ -26,6 +35,8 @@ namespace OpenMascotAI.GUI.Widgets
         /// <summary>구분선을 항목보다 좌우로 들여 넣는 총량. 선이 카드 가장자리까지 닿지 않게 한다.</summary>
         const float SeparatorInset = 16f;
 
+        /// <summary>현재 떠 있는 임시 레이어(ContextMenuLayer). 메뉴가 없으면 null — Close()와 Closer.OnDestroy가 비운다.
+        /// 정적이므로 메뉴는 앱 전체에 한 번에 하나만 뜬다.</summary>
         static GameObject s_layer;
 
         /// <summary>메뉴 표시 중 여부 — 호출측 재진입 가드(우클릭 중복 오픈 방지)용.</summary>
@@ -249,6 +260,7 @@ namespace OpenMascotAI.GUI.Widgets
             img.raycastTarget = false;
         }
 
+        /// <summary>RectTransform만 가진 빈 오브젝트를 parent 아래에 만든다(worldPositionStays=false).</summary>
         static RectTransform NewRect(string name, RectTransform parent)
         {
             var go = new GameObject(name, typeof(RectTransform));
@@ -266,8 +278,10 @@ namespace OpenMascotAI.GUI.Widgets
             // (실행 순서상 재현이 안 되더라도 방어적 유지 — 리뷰 반영).
             int _openFrame;
 
+            /// <summary>메뉴를 연 프레임 번호를 기억한다(Update의 잔여 입력 무시용).</summary>
             void Awake() { _openFrame = Time.frameCount; }
 
+            /// <summary>ESC·우클릭·휠클릭이면 메뉴를 닫는다. 좌클릭 바깥 닫기는 캐처 Button이 맡는다.</summary>
             void Update()
             {
                 if (Time.frameCount == _openFrame) return; // 연 프레임의 잔여 입력 무시
@@ -276,6 +290,7 @@ namespace OpenMascotAI.GUI.Widgets
                     Close();
             }
 
+            /// <summary>레이어가 어떤 경로로든 파괴되면 정적 참조를 비워 IsOpen이 스테일 true로 남지 않게 한다.</summary>
             void OnDestroy()
             {
                 if (s_layer == gameObject) s_layer = null;

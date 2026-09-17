@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/Widgets/ToggleManager.cs
+// 설정창 토글(Toggle) 목록의 주인(씬 직렬화). 씬 onValueChanged 퍼시스턴트 콜이 부르는 진입점 메서드를 모아 두며,
+// 그래픽 계열은 GraphicsPanel로, 나머지는 SettingsBindingInstaller가 실배선해 빈 스텁이다. 살아 있는 동작은
+// IsThink(생각 모드 토글 — 트레이·ServerClient·JarvisHost가 부른다)와 IsSetDownloadAgree(SaveController)뿐.
+// EN: Owner of the settings-window toggle list. Scene onValueChanged calls land here; most methods are
+//     stubs (real handlers in SettingsBindingInstaller). Live logic: IsThink (think-mode toggle used by the
+//     tray, ServerClient and JarvisHost) and IsSetDownloadAgree.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections.Generic;
 using OpenMascotAI.Server;
 using OpenMascotAI.Settings;
@@ -18,14 +27,19 @@ namespace OpenMascotAI.GUI.Widgets
     {
         #region Inspector Fields (인스펙터 설정)
 
+        /// <summary>설정창의 토글 전부. 인덱스는 UISettingEnums.TogglesEnum 순서(퇴역한 자리는 null 유지 — DebugTabBaker 참조).</summary>
         [Tooltip("관리할 Toggle 리스트 (UISettingEnums.TogglesEnum 순서와 일치해야 함)")]
-        [SerializeField] private List<Toggle> toggles; 
+        [SerializeField] private List<Toggle> toggles;
+        /// <summary>SettingsBindingInstaller 등 외부 배선이 인덱스로 토글을 찾을 때 쓰는 읽기 전용 노출.</summary>
         public List<Toggle> Toggles => toggles;
 
+        /// <summary>구 생각 모드 버튼용 스프라이트 6종(UISettingEnums.ThinkButtonEnums 순). 버튼이 남아 있을 때만 IsThink가 쓴다.</summary>
         [Tooltip("추론용 버튼과 이미지")]
         public List<Sprite> thinkTextures;
+        /// <summary>구 생각 모드 표시 이미지 — 씬 참조 보존용. 상태등이 StatusLights로 옮겨가 현재 코드에서는 읽지 않는다.</summary>
         [SerializeField] private Image thinkDetector;
 
+        /// <summary>다운로드 동의 행 컨테이너(토글+버튼). IsSetDownloadAgree가 인덱스로 찾아 버튼 활성을 맞춘다.</summary>
         [Tooltip("다운로드 동의 UI 오브젝트 리스트 (0: VAD, 1: 구 전사 모델 자리(결번), 2: Keyword 순 — 씬 배열 유지)")]
         [SerializeField] private List<GameObject> downLoadObjects;
 
@@ -44,6 +58,7 @@ namespace OpenMascotAI.GUI.Widgets
 
         #region Unity Lifecycle (유니티 생명주기)
 
+        /// <summary>GameManager에서 SettingController 참조만 받아 둔다(그래픽 진입점·IsThink의 버튼 조회에 쓴다).</summary>
         private void Awake()
         {
             // 매니저 참조 가져오기
@@ -197,9 +212,6 @@ namespace OpenMascotAI.GUI.Widgets
         #region Other Settings (기타 설정)
 
         /// <summary>
-        /// 감정 분석 기능 활성화 여부를 설정합니다.
-        /// </summary>
-        /// <summary>
         /// 스크린샷·화면 녹화 포함 여부 (6차). 기본은 제외 — 지금까지의 동작이다.
         /// 켜면 창의 표시 어피니티를 WDA_NONE으로 되돌려 캡처에 함께 찍힌다.
         /// </summary>
@@ -209,6 +221,10 @@ namespace OpenMascotAI.GUI.Widgets
             // (부트스트랩 WireCaptureToggle의 런타임 리스너도 이 스텁을 부른다 — 이중 처리 방지)
         }
 
+        /// <summary>
+        /// 감정 분석 기능 활성화 여부를 설정합니다.
+        /// 씬 이벤트 진입점(스텁) — 실배선은 SettingsBindingInstaller.
+        /// </summary>
         public void IsEmotion(bool isClick)
         {
             // 설정 재구축(Stage 3): 실배선은 SettingsBindingInstaller — 씬 이벤트 진입점만 유지

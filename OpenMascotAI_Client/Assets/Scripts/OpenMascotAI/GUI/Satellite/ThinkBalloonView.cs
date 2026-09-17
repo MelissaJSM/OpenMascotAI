@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/Satellite/ThinkBalloonView.cs
+// 감정 카드 뷰 — ThinkPanel에 붙어 그림자·테두리·채움·꼬리·감정 이미지 계층을 런타임에 조립(UiSprites)하고 Show/ApplyEmotion/Hide로
+// 표시·색·이미지·퇴장 페이드(WindowAnimator)를 관리한다. 기하 상수는 Layout/ThinkBalloonGeometry, 색은 EmotionCardPalette.
+// UiRuntimeBootstrap.Core가 붙여 EnsureBuilt를 부르고, EmotialController.Card가 감정 갱신에, PanelManager가 숨김에 쓴다.
+// EN: Emotion-card view on ThinkPanel: builds shadow/border/fill/tail/image at runtime from UiSprites and drives
+//     show/apply/hide with a WindowAnimator on the inner Card. Geometry in ThinkBalloonGeometry, colors in
+//     EmotionCardPalette. Installed by UiRuntimeBootstrap.Core; used by EmotialController and PanelManager.
+// ──────────────────────────────────────────────────────────────────────────────
 using OpenMascotAI.Characters.Ui;
 using OpenMascotAI.Layout;
 using UnityEngine;
@@ -23,12 +32,12 @@ namespace OpenMascotAI.GUI.Satellite
         /// <summary>꼬리 방향 근거. null이면 오른쪽 스택(꼬리 왼쪽)으로 가정한다.</summary>
         public SatelliteLayoutEngine Engine;
 
-        RectTransform _panel;
-        RectTransform _card;
-        WindowAnimator _anim;
-        Image _border, _fill, _tailBorder, _tailFill, _image;
-        bool _hasSide;
-        HorizontalSide _side;
+        RectTransform _panel;         // ThinkPanel 자신(엔진이 position을 찍는 대상)
+        RectTransform _card;          // 안쪽 Card — 애니메이터와 모든 그림이 붙는 곳
+        WindowAnimator _anim;         // Card의 등장/퇴장 애니메이터
+        Image _border, _fill, _tailBorder, _tailFill, _image;   // 테두리·채움·꼬리 테두리·꼬리 채움·감정 이미지
+        bool _hasSide;                // _side가 한 번이라도 정해졌는가
+        HorizontalSide _side;         // 마지막으로 꼬리를 놓은 방향
 
         /// <summary>퇴장 재생 중 — 이 동안 Show()가 들어오면 WindowAnimator에 되감기를 시켜야 한다
         /// (안 그러면 퇴장이 완주해 방금 띄우라고 한 카드가 사라진다).</summary>
@@ -47,6 +56,7 @@ namespace OpenMascotAI.GUI.Satellite
             else thinkPanel.SetActive(false);
         }
 
+        /// <summary>컴포넌트가 깨어나면 카드 계층부터 만든다(씬에서 비활성이면 돌지 않으므로 설치기가 EnsureBuilt를 직접 부른다).</summary>
         void Awake() => EnsureBuilt();
 
         /// <summary>패널이 켜지는 모든 경로 공통 — Show()를 거치지 않고 ThinkPanel만 켜는 레거시 경로에서도
@@ -155,6 +165,7 @@ namespace OpenMascotAI.GUI.Satellite
             });
         }
 
+        /// <summary>엔진이 정한 좌/우가 바뀌었으면 꼬리를 옮긴다(엔진의 LateUpdate 뒤에 돌아야 같은 프레임 값을 본다).</summary>
         void LateUpdate() => UpdateTail(force: false);
 
         /// <summary>꼬리는 방향이 바뀐 프레임에만 만진다 — 위성 레이아웃의 유휴 절감 원칙과 같다.</summary>
@@ -168,6 +179,7 @@ namespace OpenMascotAI.GUI.Satellite
             PlaceTail(_tailFill, side, border: false);
         }
 
+        /// <summary>꼬리 삼각형 하나를 ThinkBalloonGeometry.Tail이 준 위치·회전에 놓는다(border는 채움보다 살짝 크게 뒤에 깔린다).</summary>
         static void PlaceTail(Image img, HorizontalSide side, bool border)
         {
             if (img == null) return;
@@ -205,6 +217,7 @@ namespace OpenMascotAI.GUI.Satellite
             return img;
         }
 
+        /// <summary>parent 아래 name 자식의 Image를 찾거나 만들어 스프라이트·타입·raycastTarget=false·스케일·회전을 정렬하고 맨 뒤 형제로 보낸다(멱등).</summary>
         static Image MakeImage(RectTransform parent, string name, Sprite sprite)
         {
             var t = parent.Find(name) as RectTransform;
@@ -238,6 +251,7 @@ namespace OpenMascotAI.GUI.Satellite
             rt.offsetMax = new Vector2(-inset, -inset - yOffset);
         }
 
+        /// <summary>부모 중앙 앵커·피벗에 고정 크기(width×height)로 둔다 — 꼬리처럼 anchoredPosition으로 옮기는 요소용.</summary>
         static void Center(RectTransform rt, float width, float height)
         {
             rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);

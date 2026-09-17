@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/Widgets/ToggleSwitchVisual.cs
+// uGUI Toggle을 스위치(트랙+노브) 모양으로 그리는 시각 컴포넌트. 씬·프리팹(ToggleTemplate, 로그 툴바 필터)에
+// 베이크돼 있고 참조 3종은 직렬화. onValueChanged와 LateUpdate 폴링 양쪽에서 상태를 읽어 노브를 슬라이드한다.
+// EN: Draws a uGUI Toggle as a track+knob switch. Baked into scene/prefabs with serialized refs;
+//     reacts to onValueChanged and polls isOn in LateUpdate to catch SetIsOnWithoutNotify.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections;
 using OpenMascotAI.Layout;
 using UnityEngine;
@@ -12,15 +19,19 @@ namespace OpenMascotAI.GUI.Widgets
     /// 씬에 구워진 트랙 크기(38×20)와 어긋나지 않게 유지할 것.</summary>
     public class ToggleSwitchVisual : MonoBehaviour
     {
+        /// <summary>상태 출처인 Toggle(같은 오브젝트 또는 부모).</summary>
         [SerializeField] Toggle _toggle;
+        /// <summary>SwitchTrack — 켜짐/꺼짐에 따라 Accent/TrackOff 색으로 바뀐다.</summary>
         [SerializeField] Image _track;
+        /// <summary>SwitchKnob — 트랙 왼쪽/오른쪽 종점 사이를 슬라이드한다.</summary>
         [SerializeField] RectTransform _knob;
-        Coroutine _slide;
-        bool _lastOn;
+        Coroutine _slide;             // 진행 중인 슬라이드(없으면 null)
+        bool _lastOn;                 // LateUpdate 폴링이 비교할 직전 isOn
         // 6차 F13: 창이 넓어져 스위치를 키웠다(구 38×20 / 노브 14). 이 값들은 씬의
         // SwitchTrack·SwitchKnob 크기와 **한 쌍**이다 — 한쪽만 바꾸면 노브가 트랙 밖으로
         // 어긋난다. 씬 쪽은 UiToggleWidthFixup이 같은 값으로 맞춰 놓았다.
         const float TrackW = 56f, KnobD = 18f, Pad = 4f;
+        /// <summary>노브 슬라이드 시간(초, unscaled).</summary>
         const float SlideDuration = 0.1f;
 
         /// <summary>
@@ -47,6 +58,7 @@ namespace OpenMascotAI.GUI.Widgets
             Refresh(false);
         }
 
+        /// <summary>onValueChanged에 명명 리스너를 멱등하게 건다(Remove 후 Add).</summary>
         void Subscribe()
         {
             if (_toggle == null) return;
@@ -64,6 +76,7 @@ namespace OpenMascotAI.GUI.Widgets
             if (_toggle != null && _toggle.isOn != _lastOn) Refresh(false);
         }
 
+        /// <summary>현재 isOn을 트랙 색·노브 위치에 반영한다. animate면 코루틴 슬라이드, 아니면(또는 비활성이면) 즉시 대입. 멱등.</summary>
         void Refresh(bool animate)
         {
             // 참조 3종은 씬에 직렬화돼 있다 — 결손(수동 추가·구조 어긋남) 시 방어.
@@ -81,6 +94,7 @@ namespace OpenMascotAI.GUI.Widgets
                 _knob.anchoredPosition = target;
         }
 
+        /// <summary>노브를 SlideDuration 동안 smoothstep으로 target까지 옮기고 마지막에 정확히 고정한다.</summary>
         IEnumerator SlideTo(Vector2 target)
         {
             var from = _knob.anchoredPosition;
@@ -94,6 +108,7 @@ namespace OpenMascotAI.GUI.Widgets
             _slide = null;
         }
 
+        /// <summary>비활성화 시 진행 중 슬라이드를 끊고 현재 상태로 즉시 확정한다.</summary>
         void OnDisable()
         {
             // 퇴장 중이던 슬라이드 즉시 확정 (재활성 시 어긋난 노브 방지)

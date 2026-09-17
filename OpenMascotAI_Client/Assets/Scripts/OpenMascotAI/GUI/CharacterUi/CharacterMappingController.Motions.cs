@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/CharacterUi/CharacterMappingController.Motions.cs
+// CharacterMappingController의 모션·그룹 조각 — 대기/터치/반응/그룹 체크리스트 채우기(MotionRow 프리팹), 3D 내장 행(builtinDisabled),
+// 빈 목록 경고, 일괄 선택 프리셋, 파츠 그룹 행(PartGroupRow 프리팹)과 "캐릭터에서 고르기"(CharacterDragController.CharacterClicked 가로채기).
+// 후보·정렬·토글 규칙은 Characters/Ui/CharacterUiModel(순수)에 있다.
+// EN: Motion/group partial: fills the idle/touch/react/group checklists from MotionRow prefabs, builtin rows for VRM,
+//     empty-list hints, bulk presets, part-group rows and the "pick from character" click capture. Rules live in CharacterUiModel.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -85,6 +93,7 @@ namespace OpenMascotAI.GUI.CharacterUi
              : orphan ? Loc.T("[연결됨]") + " " + file
              : CharacterUiModel.SourceBadge(vrm ? CharacterUiModel.MotionSource.Author : CharacterUiModel.SourceOf(file, false)) + " " + file;
 
+        /// <summary>카드의 EmptyHint 행을 체크 수가 0일 때만 켜고 문구를 채운다.</summary>
         void SetEmptyHint(MotionListKind kind, int checkedCount)
         {
             if (!_emptyHints.TryGetValue(kind, out var row) || row == null) return;
@@ -133,6 +142,8 @@ namespace OpenMascotAI.GUI.CharacterUi
             { if (C?.VrmMotions != null && C.VrmMotions.DefaultByKey.TryGetValue(key, out var clip) && C.VrmDriver != null) C.VrmDriver.PlayMotion(clip); });
         }
 
+        /// <summary>파츠 그룹 행을 매니페스트 partGroups 순서로 다시 만든다 — 이름·접두사(2D는 드로어블 ID, 3D는 본 토큰) 입력칸,
+        /// [고르기]/[삭제] 버튼, 접었다 펴는 그룹 모션 체크리스트. 입력칸 변경은 onEndEdit에서 즉시 저장.</summary>
         void FillGroups()
         {
             if (_groupList == null) return;
@@ -180,6 +191,7 @@ namespace OpenMascotAI.GUI.CharacterUi
             }
         }
 
+        /// <summary>[그룹 추가] — "그룹 n" 이름의 빈 그룹을 덧붙여 저장하고 창을 다시 채운다.</summary>
         void OnAddGroup()
         {
             if (M == null) return;
@@ -188,6 +200,7 @@ namespace OpenMascotAI.GUI.CharacterUi
         }
 
         // "캐릭터에서 고르기": 다음 캐릭터 클릭 1회를 가로채 드로어블 ID를 접두사에 추가
+        /// <summary>[고르기] — 해당 그룹을 대기 상태로 무장하고 진단 칸에 안내 문구를 띄운다.</summary>
         void ArmPick(int groupIndex) { SetPicking(groupIndex); if (_diag != null) { _diag.text = Loc.T("캐릭터의 원하는 부위를 클릭하세요… (창을 닫으면 취소)"); RebuildLayout(); } }
 
         /// <summary>고르기 무장/해제의 단일 출처 — 무장 중에는 터치 모션을 억제한다(스펙 §8-2).
@@ -198,6 +211,8 @@ namespace OpenMascotAI.GUI.CharacterUi
             if (_emotial != null) _emotial.SuppressTouch = groupIndex >= 0;
         }
 
+        /// <summary>CharacterClicked 구독 — 고르기 대기 중일 때만 클릭된 부위(2D는 히트 캐시의 실제 드로어블 이름, 3D는 본 토큰)를
+        /// 그룹 접두사에 추가·저장하고 대기를 푼다.</summary>
         void OnCharacterClicked(string partId)
         {
             if (_pickingGroup < 0 || M == null) return;

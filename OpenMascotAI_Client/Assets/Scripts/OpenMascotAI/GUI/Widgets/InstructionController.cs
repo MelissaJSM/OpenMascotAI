@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/Widgets/InstructionController.cs
+// 가이드(도움말 디머)·About 패널의 켜기/끄기와 웹 설명서 열기(씬 컴포넌트). 트레이 메뉴(UiRuntimeBootstrap.Tray)와
+// 씬 버튼 onClick이 부르고, GuideViewer는 OnInstructionWebSite를 "웹 문서 열기" 폴백으로 쓴다.
+// EN: Toggles the help dimmer / About panel and opens the online manual. Invoked from the tray menu,
+//     scene button onClick calls and GuideViewer's "open web" fallback.
+// ──────────────────────────────────────────────────────────────────────────────
 using UnityEngine;
 
 namespace OpenMascotAI.GUI.Widgets
@@ -62,7 +69,7 @@ namespace OpenMascotAI.GUI.Widgets
         #region External Links (외부 링크)
 
         /// <summary>
-        /// 개발자 웹사이트(GitHub)를 기본 브라우저로 엽니다.
+        /// 온라인 설명서(GitBook)를 기본 브라우저로 엽니다.
         /// </summary>
         public void OnInstructionWebSite()
         {

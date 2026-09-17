@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/Widgets/TMPLinkManager.cs
+// TMP 텍스트 안의 <link="url"> 태그 클릭을 브라우저 열기로 잇는 씬 컴포넌트(MainScene의 안내 텍스트에 부착).
+// EventSystem의 IPointerClickHandler로만 들어오며, 캔버스 렌더 모드에 맞는 카메라를 Awake에서 정한다.
+// EN: Opens the URL of a clicked TMP <link> tag. Driven by IPointerClickHandler; resolves the UI camera
+//     from the parent Canvas render mode once in Awake.
+// ──────────────────────────────────────────────────────────────────────────────
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -23,6 +30,7 @@ namespace OpenMascotAI.GUI.Widgets
 
         #region Unity Lifecycle (유니티 생명주기)
 
+        /// <summary>같은 오브젝트의 TMP_Text와 부모 Canvas를 잡고, 링크 히트 테스트에 쓸 카메라(Overlay면 null)를 정한다.</summary>
         void Awake()
         {
             _textComponent = GetComponent<TMP_Text>();

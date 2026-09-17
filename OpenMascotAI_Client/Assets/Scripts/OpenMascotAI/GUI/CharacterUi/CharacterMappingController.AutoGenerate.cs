@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/CharacterUi/CharacterMappingController.AutoGenerate.cs
+// CharacterMappingController의 "폴더 파일로 자동 배정"(확인 카드 → CharacterAutoMapper)·"표정·모션 만들기"(Live2DMotionCatalog →
+// Live2DAutoSet.WriteAll/Apply)·"만든 표정·모션 삭제" 조각. 버튼 리스너는 본체 Bind가 건다.
+// EN: Auto-generation partial of the mapping window: re-map from folder files (CharacterAutoMapper), synthesize the
+//     oma_* expression/motion set (Live2DMotionCatalog + Live2DAutoSet) and delete it again. Wired from Bind.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -26,6 +33,8 @@ namespace OpenMascotAI.GUI.CharacterUi
             if (sr != null) { Canvas.ForceUpdateCanvases(); sr.verticalNormalizedPosition = 0f; }
         }
 
+        /// <summary>확인 카드의 [확인] — 폴더 파일을 이름 기준으로 다시 배정한 새 매니페스트를 만들어 현재 것을 통째로 바꾼다.
+        /// 텍스처 품질과 감정 이미지는 매핑이 아니므로 옮겨 싣고, 2D면 표정·모션을 재빌드한 뒤 창을 다시 채운다.</summary>
         void OnAutoMap()
         {
             _confirmCard?.SetActive(false);
@@ -62,13 +71,6 @@ namespace OpenMascotAI.GUI.CharacterUi
             if (_diag != null) { _diag.text = Loc.T(AutoMapDoneLabel) + "\n" + _diag.text; RebuildLayout(); }
         }
 
-        /// <summary>
-        /// 자동 생성(스펙 2026-08-20, 2026-08-29 개정) — 로드된 모델의 파라미터만으로 기본기 세트 **전부**를
-        /// model3 옆에 합성한다("일단 만들고 고민": 원작자 자산이 있어도 파일은 다 만든다). 연결은 Apply가 정한다 —
-        /// 표정 슬롯은 원작자 유지(만든 파일은 드롭다운 후보로만 노출), 모션 목록은 원작자가 있어도 생성물을 덧붙인다
-        /// (안 그러면 일괄 선택 [기본 모션만](스펙 2026-09-09 §5-3)이 빈 목록이 된다). oma_* 파일만 쓰므로 원작자 자산은 건드리지 않는다.
-        /// 호출 순서 계약: WriteAll이 기록 실패 항목을 결과에서 지운 뒤에야 Apply가 존재하는 파일만 연결한다.
-        /// </summary>
         /// <summary>같은 버튼이 상태에 따라 만들기/삭제를 한다 — 라벨은 Populate의 RefreshActionLabels가 맞춘다.</summary>
         void OnGenerateButton() { if (_ownFilesPresent) OnDeleteGenerated(); else OnGenerate(); }
 
@@ -98,6 +100,16 @@ namespace OpenMascotAI.GUI.CharacterUi
             }
         }
 
+        /// <summary>
+        /// 자동 생성(스펙 2026-08-20, 2026-08-29 개정) — 로드된 모델의 파라미터만으로 기본기 세트 **전부**를
+        /// model3 옆에 합성한다("일단 만들고 고민": 원작자 자산이 있어도 파일은 다 만든다). 연결은 Apply가 정한다 —
+        /// 표정 슬롯은 원작자 유지(만든 파일은 드롭다운 후보로만 노출), 모션 목록은 원작자가 있어도 생성물을 덧붙인다
+        /// (안 그러면 일괄 선택 [기본 모션만](스펙 2026-09-09 §5-3)이 빈 목록이 된다). oma_* 파일만 쓰므로 원작자 자산은 건드리지 않는다.
+        /// 호출 순서 계약: WriteAll이 기록 실패 항목을 결과에서 지운 뒤에야 Apply가 존재하는 파일만 연결한다.
+        /// </summary>
+        /// <summary>"표정·모션 만들기" 본체(설계 배경은 바로 위 설명) — model3 경로를 캐릭터 폴더 안으로 검증하고,
+        /// 역할 맵(CharacterLoader.ResolveRoleMap) → 카탈로그 빌드 → 파일 기록 → 매니페스트 연결 → 재빌드 → Populate 순으로 진행한다.
+        /// 하나도 못 썼으면 원인(파라미터 없음/저장 실패)을 진단과 팝업에 적고 멈춘다. Live2D 전용.</summary>
         void OnGenerate()
         {
             if (C == null || M == null || M.Kind == CharacterKind.Vrm) return;

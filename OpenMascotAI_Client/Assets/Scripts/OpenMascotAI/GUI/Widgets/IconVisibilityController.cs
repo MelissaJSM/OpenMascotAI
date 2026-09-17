@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/Widgets/IconVisibilityController.cs
+// 입력창(TextInput) 근접 표시 컨트롤러. 매 프레임 마우스가 캐릭터 바운드+마진이나 입력창 위에 있는지 보고
+// (판정은 Layout/IconVisibilityJudge, 순수) FadeControllerUser로 페이드 인/아웃한다.
+// UiRuntimeBootstrap.Tray(13)가 Host에 붙이고 BoundsProvider·Fade·InputGroup을 배선한다.
+// EN: Proximity-based show/hide for the chat input field. Reads mouse vs. character bounds each frame,
+//     delegates the hysteresis decision to IconVisibilityJudge and fades via FadeControllerUser.
+//     Installed and wired by UiRuntimeBootstrap.Tray.
+// ──────────────────────────────────────────────────────────────────────────────
 using OpenMascotAI.Layout;
 using OpenMascotAI.Live2D;
 using TMPro;
@@ -16,21 +25,27 @@ namespace OpenMascotAI.GUI.Widgets
     /// </summary>
     public class IconVisibilityController : MonoBehaviour
     {
+        /// <summary>캐릭터 스크린 바운드 바깥으로 "근접"으로 치는 여유(px).</summary>
         public const float ProximityMarginPx = 80f;
+        /// <summary>마우스가 벗어난 뒤 숨기기까지의 지연(초) — 경계에서 깜빡이지 않게 하는 히스테리시스.</summary>
         public const float HideDelaySeconds = 0.35f;
 
+        /// <summary>캐릭터 스크린 사각형 출처(GameManager의 CharacterScreenBoundsProvider). 바운드가 없으면 아무것도 하지 않는다.</summary>
         public CharacterScreenBoundsProvider BoundsProvider;
+        /// <summary>페이드 실행기. null이면 CanvasGroup 알파를 즉시 바꾼다(에디터·테스트 폴백).</summary>
         public FadeControllerUser Fade;
 
+        /// <summary>표시/숨김 대상 입력창의 CanvasGroup. 포커스 중이거나 글자가 남아 있으면 숨기지 않는다.</summary>
         public CanvasGroup InputGroup; // TextInput (포커스 시 유지 특례)
 
         readonly IconVisibilityJudge _judge = new(HideDelaySeconds);
         TMP_InputField _inputField;
-        bool _inputFieldSearched;
-        bool _lastInputTarget;
+        bool _inputFieldSearched;     // GetComponentInChildren을 매 프레임 돌리지 않으려는 1회 탐색 플래그
+        bool _lastInputTarget;        // 직전 프레임에 적용한 표시 목표 — 바뀐 프레임에만 페이드를 건다
         int _lastMode;
         bool _initialized;
 
+        /// <summary>매 프레임 근접 판정 → 표시 목표 계산 → 목표가 바뀐 프레임(또는 모드 변경·첫 프레임)에만 페이드를 건다.</summary>
         void Update()
         {
             if (BoundsProvider == null || !BoundsProvider.HasBounds) return;
@@ -57,6 +72,7 @@ namespace OpenMascotAI.GUI.Widgets
             _initialized = true;
         }
 
+        /// <summary>마우스가 해당 CanvasGroup의 RectTransform 위에 있는가. 비활성이면 false.</summary>
         static bool RectContains(CanvasGroup cg, Vector2 mouse)
         {
             if (cg == null || !cg.gameObject.activeInHierarchy) return false;
@@ -65,6 +81,7 @@ namespace OpenMascotAI.GUI.Widgets
                 (RectTransform)cg.transform, mouse, null);
         }
 
+        /// <summary>입력창을 강제로 유지해야 하는가 — 포커스 중이거나 입력 텍스트가 남아 있으면 true. TMP_InputField는 첫 호출에 1회만 찾는다.</summary>
         bool HoldInput()
         {
             if (InputGroup == null) return false;
@@ -78,6 +95,7 @@ namespace OpenMascotAI.GUI.Widgets
                 && (_inputField.isFocused || !string.IsNullOrEmpty(_inputField.text));
         }
 
+        /// <summary>표시 목표를 실제로 적용한다 — Fade가 있으면 상호작용 상태까지 함께 페이드, 없으면 알파·interactable·blocksRaycasts 즉시 대입.</summary>
         void SetVisible(CanvasGroup cg, bool target)
         {
             if (cg == null) return;

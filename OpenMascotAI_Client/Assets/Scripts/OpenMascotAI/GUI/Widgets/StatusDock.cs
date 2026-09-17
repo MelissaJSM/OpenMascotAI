@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/Widgets/StatusDock.cs
+// 상태등 4개를 작업표시줄 위 좌/우 하단에 가로로 도킹하는 배치 컴포넌트. 좌/우 설정·해상도·작업 영역(WorkAreaProvider)
+// 변화를 LateUpdate에서 감지해 재배치하고, 좌표는 Layout/StatusDockMath(순수)가 푼다. 색은 StatusLights가 맡는다.
+// UiRuntimeBootstrap.Core가 Host에 붙이고 Lights를 배선한 뒤 Apply로 첫 배치를 즉시 요청한다.
+// EN: Docks the four status lights above the taskbar at the bottom-left/right. Re-solves on side/resolution/
+//     work-area changes (math in StatusDockMath); colors are StatusLights' job. Installed by UiRuntimeBootstrap.Core.
+// ──────────────────────────────────────────────────────────────────────────────
 using OpenMascotAI.Layout;
 using OpenMascotAI.Windows;
 using UnityEngine;
@@ -16,12 +24,14 @@ namespace OpenMascotAI.GUI.Widgets
         /// <summary>작업 영역 재조회 간격(초) — 작업표시줄 위치·자동 숨김은 언제든 바뀐다.</summary>
         const float WorkAreaPollSeconds = 1f;
 
+        /// <summary>배치할 상태등 RectTransform들(StatusPanel 자식, pivot/anchor (0,0) 정규화 전제). 첫 항목의 rect 크기를 셀 크기로 쓴다.</summary>
         public RectTransform[] Lights; // 상태등 4개 (StatusPanel 자식들)
         bool _lastLeft;
         int _lastW, _lastH;
         Rect _lastArea;
-        float _nextAreaPoll;
+        float _nextAreaPoll;          // 다음 작업 영역 재조회 시각(unscaledTime)
 
+        /// <summary>좌/우·해상도가 바뀌었거나 폴링 주기가 돌아왔을 때만 작업 영역을 조회하고, 실제로 달라졌을 때만 재배치한다.</summary>
         void LateUpdate()
         {
             bool left = S.Current.misc.statusDockLeft;
@@ -42,6 +52,7 @@ namespace OpenMascotAI.GUI.Widgets
         /// <summary>외부(부팅 초기화)에서 첫 배치를 즉시 1회 요청할 때만 자체 조회한다.</summary>
         public void Apply(bool left) => ApplyInternal(left, WorkAreaProvider.Get(Screen.width, Screen.height));
 
+        /// <summary>주어진 작업 영역 기준으로 StatusDockMath가 푼 위치를 각 상태등의 스크린 position에 찍는다(스케일은 1로 고정).</summary>
         void ApplyInternal(bool left, Rect area)
         {
             if (Lights == null || Lights.Length == 0) return;

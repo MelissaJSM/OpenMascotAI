@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/CharacterUi/CharacterMappingController.Expressions.cs
+// CharacterMappingController의 표정 조각 — 감정 슬롯 드롭다운 변경을 매니페스트에 저장·재빌드하고, 고른 표정을 3초간 얼굴에
+// 미리 보여 준다(Live2D는 표정 인덱스, VRM은 표정 키). 모션 [▶] 미리보기(PreviewMotion)도 여기.
+// EN: Expression partial: persists dropdown changes, rebuilds Live2D expressions, and runs 3-second previews
+//     (index for Live2D, key for VRM). Also hosts the motion row's play-preview.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -26,6 +33,7 @@ namespace OpenMascotAI.GUI.CharacterUi
         }
 
         // ── 변경 반영 ───────────────────────────────────────────────────────
+        /// <summary>감정 슬롯 드롭다운 변경 — 파일(또는 VRM 키)을 매니페스트에 쓰고 저장. Live2D는 표정을 재빌드하고, 고른 것이 있으면 미리보기.</summary>
         void OnExpression(string slot, int index)
         {
             if (_suppress || M == null || !_exprOpt.TryGetValue(slot, out var opt)) return;
@@ -41,18 +49,21 @@ namespace OpenMascotAI.GUI.CharacterUi
             if (!string.IsNullOrEmpty(file) && C.SlotToIndex.TryGetValue(slot, out var idx)) StartPreviewExpression(idx);
         }
 
+        /// <summary>Live2D 표정 미리보기 시작 — 진행 중이던 미리보기는 먼저 되돌린다.</summary>
         void StartPreviewExpression(int index)
         {
             StopPreview();
             _previewCo = StartCoroutine(PreviewExpressionCo(index));
         }
 
+        /// <summary>VRM 표정 키 미리보기 시작 — 진행 중이던 미리보기는 먼저 되돌린다.</summary>
         void StartPreviewVrmExpression(string key)
         {
             StopPreview();
             _previewCo = StartCoroutine(PreviewVrmExpressionCo(key));
         }
 
+        /// <summary>VRM 드라이버에 표정 키를 3초 올렸다가 지운다. 도중 캐릭터가 바뀌면 지우기를 건너뛴다.</summary>
         IEnumerator PreviewVrmExpressionCo(string key)
         {
             if (C?.VrmDriver == null) yield break;
@@ -64,6 +75,7 @@ namespace OpenMascotAI.GUI.CharacterUi
             _previewCo = null;
         }
 
+        /// <summary>Live2D 표정 인덱스를 3초 적용했다가 -1(없음)로 되돌린다.</summary>
         IEnumerator PreviewExpressionCo(int index)
         {
             if (C?.Expression == null) yield break;
@@ -87,6 +99,7 @@ namespace OpenMascotAI.GUI.CharacterUi
             else if (C.Expression != null) C.Expression.CurrentExpressionIndex = -1;
         }
 
+        /// <summary>모션 행의 [▶] — VRM은 로드된 클립 사전에서, Live2D는 파일을 즉석 로드해 한 번 재생한다. 못 찾으면 팝업.</summary>
         void PreviewMotion(string file)
         {
             if (C.Kind == CharacterKind.Vrm)

@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/CharacterUi/EmotionImageCardController.cs
+// 설정창 캐릭터 탭 "감정 이미지" 카드의 런타임 배선 — 슬롯별 썸네일·[변경](파일 대화상자 → 디코드 검사 → 폴더 복사
+// CharacterEmotionImageStore → 매니페스트 → 재로드 CharacterLoader.ReloadEmotionImage)·[기본으로]. 위젯은 CharacterUiBaker가 굽고
+// UiRuntimeBootstrap.Core가 Host에 붙여 Bind한다.
+// EN: Runtime wiring for the "Emotion image" card: per-slot thumbnail, Change (file dialog → decode probe → copy →
+//     manifest → reload with rollback) and Reset. Baked by CharacterUiBaker, bound by UiRuntimeBootstrap.Core.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections.Generic;
 using OpenMascotAI.Characters;
 using OpenMascotAI.Localization;
@@ -19,13 +27,16 @@ namespace OpenMascotAI.GUI.CharacterUi
     /// </summary>
     public sealed class EmotionImageCardController : MonoBehaviour
     {
+        /// <summary>슬롯 한 행의 위젯 묶음(Slot_&lt;slot&gt; 아래 Thumb/Picture·ChangeButton·ResetButton).</summary>
         sealed class Row { public string Slot; public Image Picture; public Button Change, Reset; }
 
-        CharacterHost _host; LogController _log; TMP_Text _status;
+        CharacterHost _host; LogController _log; TMP_Text _status;   // _log: 내장 기본 이미지(EmotionSprite)의 출처
         readonly List<Row> _rows = new List<Row>();
-        string _lastMessage = "";
-        System.Action<LoadedCharacter> _onChanged;
+        string _lastMessage = "";                    // 상태줄에 보여 줄 마지막 결과 문구(캐릭터가 바뀌면 비움)
+        System.Action<LoadedCharacter> _onChanged;   // CharacterChanged 구독 해제용
 
+        /// <summary>카드 아래 슬롯 행을 전부 찾아(1패스) 모두 있을 때만 리스너를 걸고(2패스) CharacterChanged를 구독한 뒤 첫 Refresh.
+        /// 행이 하나라도 결손이면 배선을 중단하고 컴포넌트를 끈다. 부팅 시 1회.</summary>
         public void Bind(CharacterHost host, LogController log, Transform card)
         {
             _host = host; _log = log;
@@ -61,6 +72,7 @@ namespace OpenMascotAI.GUI.CharacterUi
             Refresh();
         }
 
+        /// <summary>CharacterChanged 구독 해제.</summary>
         void OnDestroy() { if (_host != null && _onChanged != null) _host.CharacterChanged -= _onChanged; }
 
         /// <summary>썸네일·버튼 상태 재동기화(설정창 열 때·교체 후·변경 후).</summary>
@@ -81,6 +93,8 @@ namespace OpenMascotAI.GUI.CharacterUi
             if (_status != null) _status.text = CharacterUiModel.StatusText(busy, _lastMessage);
         }
 
+        /// <summary>[변경] — 파일 대화상자로 고른 이미지를 디코드 검사 → 캐릭터 폴더 emotion/에 복사 → 매니페스트 기록 → 슬롯 재로드.
+        /// 재로드가 실패하면 매니페스트와 복사본을 되돌린다. 대화상자 동안 캐릭터가 바뀌었으면 무시한다.</summary>
         void OnChange(string slot)
         {
             var c = _host.Current;
@@ -132,6 +146,7 @@ namespace OpenMascotAI.GUI.CharacterUi
             Refresh();
         }
 
+        /// <summary>[기본으로] — 매니페스트 항목을 비워 저장한 뒤 관리 파일을 지우고 슬롯을 재로드해 내장 폴백으로 돌린다. 저장 실패면 되돌린다.</summary>
         void OnReset(string slot)
         {
             var c = _host.Current;
