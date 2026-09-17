@@ -128,6 +128,22 @@ flowchart LR
 - [서버 개발 문서](OpenMascotAI_Server/README.md) — 개발 환경, 테스트, 프로세스와 포트, 프로젝트 구조
 - 설명서 원본을 고치는 방법과 검사 도구: [`docs/manual/README.md`](docs/manual/README.md)
 
+### 코드 읽는 법
+
+주석은 한국어가 원문이고, 파일 헤더에만 영어 요약(`EN:`)을 함께 둡니다.
+
+- **파일 헤더** — 모든 소스 파일 맨 위에 "이 파일이 무엇을 하고, 누가 부르고, 어떤 파일과 짝인지"를 적은 배너가 있습니다. 파일을 열면 헤더부터 읽으세요.
+  ```python
+  # ──────────────────────────────────────────────
+  # Core/jarvis/turn.py
+  # 자비스 모드 — 도구 왕복 루프. handlers/chat.py 에서 들어온다.
+  # EN: Jarvis-mode tool loop, entered from handlers/chat.py.
+  # ──────────────────────────────────────────────
+  ```
+- **함수·클래스 설명** — 파이썬은 docstring, C#은 `/// <summary>`, 웹 JS는 JSDoc으로 "무엇을·왜·어떤 계약(스레드·취소·수명)으로"를 적습니다. 코드를 되풀이하는 주석은 두지 않습니다.
+- **스펙 참조** — 주석의 `스펙 2026-09-02 §2-1` 같은 표기는 설계 문서를 가리킵니다. 루트·서버·클라이언트의 `docs/superpowers/specs/` 아래 `YYYY-MM-DD-<주제>-design.md` 를 찾으면 그 결정의 배경을 읽을 수 있습니다. 구현 계획은 같은 위치의 `plans/` 에 있습니다.
+- 주석만 고치는 작업이 코드를 바꾸지 않았는지는 `python scripts/comments/verify_comment_only.py` 로 확인합니다.
+
 클라이언트와 서버는 **같은 버전 문자열**을 씁니다(`bundleVersion` = `Core/__version__.py`).
 릴리스 패키징 스크립트가 빌드할 때 일치 여부를 검사하고, 앱의 자동 업데이트도 같은 릴리스 태그를 봅니다.
 
