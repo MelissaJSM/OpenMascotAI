@@ -1,5 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Ui/web/js/tabs/update.js
 // 업데이트 탭 — 현재/최신 버전, [최신 버전 확인], [지금 업데이트](다운로드→검증→적용기 기동→재시작), 마지막 적용 결과.
 // 상태는 /api/state.update + ws update_status, 진행률은 download_progress(key=ServerUpdate)(라이브러리 탭과 같은 계약).
+// EN: Update tab — current/latest version, check and update-now (download, verify, applier, restart), last result.
+//     main.js calls init(state) only; progress arrives via ws update_status and download_progress(key=ServerUpdate).
+// ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import { on } from "../ws.js";
 import { appendLog } from "./monitoring.js";
@@ -9,8 +14,11 @@ const KEY = "ServerUpdate";
 let bannerDismissed = false;
 let lastStatus = null;
 
+/** 모니터링 탭 System 로그창에 한 줄 남긴다. */
 function log(message, css = "log-info") { appendLog({ channel: "system", css, message }); }
+/** 버전 표시 문자열 — "v" 접두를 보장한다. 값이 없으면 "—". */
 function disp(v) { if (!v) return "—"; return /^v/i.test(v) ? v : `v${v}`; }
+/** 바이트 수를 "12.3 MB" 형식으로. null이면 "-". */
 function humanBytes(n) {
   if (n === null || n === undefined) return "-";
   const u = ["B", "KB", "MB", "GB"]; let i = 0; let x = Number(n);
@@ -18,6 +26,7 @@ function humanBytes(n) {
   return `${x.toFixed(i ? 1 : 0)} ${u[i]}`;
 }
 
+/** 탭 DOM을 조립하고 버튼·상단 배너·ws update_status/download_progress/reconnect를 배선한다. main.js가 부팅 때 한 번 부른다. */
 export function init(state) {
   document.getElementById("tab-update").innerHTML = `
     <div class="card">
@@ -60,6 +69,7 @@ export function init(state) {
   });
 }
 
+/** /api/state.update 또는 ws update_status 페이로드를 버전·버튼 활성·마지막 결과·배너에 반영한다. */
 function applyStatus(st) {
   lastStatus = st || {};
   document.getElementById("upd-current").textContent = disp(lastStatus.current);
@@ -75,6 +85,7 @@ function applyStatus(st) {
   renderBanner();
 }
 
+/** 상단 업데이트 배너 표시 여부 — 새 버전이 있고, 닫지 않았고, 적용 중이 아닐 때만. */
 function renderBanner() {
   const b = document.getElementById("update-banner");
   const show = Boolean(lastStatus && lastStatus.available) && !bannerDismissed && lastStatus.phase !== "applying";
@@ -82,6 +93,7 @@ function renderBanner() {
   if (show) document.getElementById("update-banner-ver").textContent = disp(lastStatus.latest);
 }
 
+/** download_progress(key=ServerUpdate) 페이로드를 진행 막대·속도·상태·취소 버튼에 반영한다. */
 function applyProgress(p) {
   const payload = p || {};
   document.getElementById("upd-bar").value = payload.pct || 0;
@@ -91,6 +103,7 @@ function applyProgress(p) {
   document.getElementById("upd-cancel").disabled = !payload.running;
 }
 
+/** [최신 버전 확인] — POST /api/update/check 결과를 applyStatus로 반영한다. */
 async function onCheck() {
   const btn = document.getElementById("upd-check"); btn.disabled = true;
   document.getElementById("upd-latest").textContent = t("확인 중…");
@@ -98,12 +111,14 @@ async function onCheck() {
   catch (e) { log(t("[업데이트] 확인 실패: {0}", tErr(e)), "log-error"); btn.disabled = false; }
 }
 
+/** [지금 업데이트] — POST /api/update/apply(다운로드 시작). 이후 진행은 ws가 잇는다. */
 async function onApply() {
   const btn = document.getElementById("upd-apply"); btn.disabled = true;
   try { await api.post("/api/update/apply"); log(t("[업데이트] 다운로드를 시작합니다 — 완료되면 서버를 멈추고 적용 후 관리 패널이 다시 시작됩니다"), "log-warning"); }
   catch (e) { log(t("[업데이트] 시작 실패: {0}", tErr(e)), "log-error"); btn.disabled = false; }
 }
 
+/** [로그 보기] — 마지막 적용 로그(GET /api/update/last-log)를 펼치거나 접는다. */
 async function toggleLog() {
   const pre = document.getElementById("upd-log");
   if (!pre.classList.contains("hidden")) { pre.classList.add("hidden"); return; }

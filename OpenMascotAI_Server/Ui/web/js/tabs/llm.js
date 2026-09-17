@@ -19,6 +19,8 @@
 //     탭 표시(oma:tab-shown)·저사양 프리셋 적용(oma:apply-low-vram-preset)·원래대로 적용(oma:apply-vram-restore)·
 //     GPU 목록 변경·설정 로드. 폴링 없음.
 // GPU 슬롯 로직은 llm/gpu.js에 있다.
+// EN: LLM tab — model/LoRA pick, parameters, sampling, GPU slots, backend/split dropdowns, local/API provider view
+//     and the debounced VRAM estimate. main.js calls init/applyConfig/collectConfig/onSaved/setProviderMode/setConfigCollector.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import { on } from "../ws.js";
@@ -58,6 +60,7 @@ let cudaSupported = false;      // /api/state.cuda_supported
 let installedBuilds = {};       // /api/state.llama_installed_builds — {vulkan, cuda, cuda_version}
 
 // 사용자 안내는 모니터링 탭의 System 로그창에 남긴다 (llm/gpu.js의 log와 같은 래퍼)
+/** 모니터링 탭 System 로그창에 한 줄 남긴다. */
 function log(message, css = "log-info") {
   appendLog({ channel: "system", css, message });
 }
@@ -71,14 +74,17 @@ let collectAllConfig = null;
 let estimateTimer = null;
 let estimateSeq = 0;
 
+/** main.js가 전체 폼 수집 함수를 주입한다 — 주입 즉시 첫 예상 VRAM 조회를 예약한다. */
 export function setConfigCollector(fn) { collectAllConfig = fn; scheduleEstimate(); }
 
+/** 예상 VRAM 조회를 0.5초 디바운스로 예약한다(수집 함수가 아직 없으면 무시). */
 function scheduleEstimate() {
   if (!collectAllConfig) return;
   clearTimeout(estimateTimer);
   estimateTimer = setTimeout(refreshEstimate, ESTIMATE_DEBOUNCE_MS);
 }
 
+/** POST /api/llm/vram-estimate를 불러 GPU 카드의 예상 줄과 비고를 갱신한다. 늦게 온 옛 응답은 버린다. */
 async function refreshEstimate() {
   if (!collectAllConfig) return;
   const seq = ++estimateSeq;
@@ -99,12 +105,14 @@ async function refreshEstimate() {
   setEstimateNotes(notes.map((n, i) => (metas[i] ? tMeta(metas[i]) : t(n))));
 }
 
+/** 예상 VRAM 비고 줄(#llm-gpu-est-notes)에 문장들을 가운뎃점으로 이어 넣는다. */
 function setEstimateNotes(texts) {
   const el = document.getElementById("llm-gpu-est-notes");
   if (el) el.textContent = texts.join(" · ");
 }
 
 // ── DOM 조립 ─────────────────────────────────────────────────────────────────
+/** 탭 DOM(로컬·API 화면)을 조립하고 하위 모듈·ws·백엔드 드롭다운·예상 VRAM 트리거를 배선한다. main.js가 부팅 때 한 번 부른다. */
 export function init(state) {
   gpu.initGpuState(state);
   const cpuCount = (state && state.cpu_count) || 1;
@@ -190,6 +198,7 @@ export function init(state) {
   // GPU 목록 서명 변경. 첫 조회는 main.js의 setConfigCollector가 잡는다.
   // API 키 입력칸(#api-key)은 예상 VRAM과 무관하고 글자마다 input이 오므로 제외(키 입력마다 POST 방지).
   const tab = document.getElementById("tab-llm");
+  /** 탭 안 input/change — API 키 입력칸만 빼고 예상 VRAM 재조회를 예약한다. */
   const onFormChange = (e) => {
     if (e.target && e.target.id === "api-key") return;
     scheduleEstimate();
@@ -209,6 +218,7 @@ export function init(state) {
 }
 
 // ws "download_progress" — 모델 목록과 CUDA 설치 상태를 한 핸들러에서 갱신한다
+/** ws "download_progress" 핸들러 — 완료 시 모델 목록 재조회, CUDA 설치 완료면 설치 상태 재조회. */
 function onDownloadProgress(p) {
   if (!p) return;
   // 어떤 다운로드든 끝나면 폴더 내용이 바뀌었을 수 있다(모델·LoRA) — 목록 재조회
@@ -221,6 +231,7 @@ function onDownloadProgress(p) {
 }
 
 // 백엔드·분할 드롭다운의 활성 상태와 안내문을 현재 선택으로 다시 계산한다 (스펙 2026-09-07 §5-2)
+/** 실행 백엔드·분할 방식 드롭다운의 활성 상태와 안내문을 현재 선택·설치 상태로 다시 계산한다. */
 function updateBackendControls() {
   const backend = document.getElementById("llm-backend").value;
   const split = document.getElementById("llm-split-mode");
@@ -250,6 +261,7 @@ function updateBackendControls() {
 const HIDDEN_BACKEND_REASONS = ["CUDA 미설치", "이 OS는 Vulkan만 지원", "선택 GPU 없음"]; // loc-ignore — 서버 사유 원문 접두어 비교
 
 // ws "status" — 실행 중인 백엔드 표시 (LLM이 내려가 있으면 비운다)
+/** ws "status"의 llm_backend를 GPU 카드 머리 라벨에 표시한다(LLM 정지·오류면 비운다). */
 function applyBackendStatus(s) {
   const el = document.getElementById("llm-backend-active");
   if (!el) return;
@@ -261,6 +273,7 @@ function applyBackendStatus(s) {
 }
 
 // 설치 완료 보고 뒤에는 파일시스템을 다시 스캔해야 정확한 설치 상태를 알 수 있다
+/** GET /api/state로 llama.cpp 설치 빌드 정보를 다시 읽고 드롭다운을 갱신한다. */
 async function refreshInstalledBuilds() {
   try {
     const st = await api.get("/api/state");
@@ -269,35 +282,42 @@ async function refreshInstalledBuilds() {
   } catch (err) { log(t("[llama.cpp] 설치 상태 재조회 실패: {0}", tErr(err)), "log-error"); }
 }
 
+/** 숫자 입력 필드(label + input[type=number]) HTML. */
 function numFieldHtml(f) {
   return `<div class="field"><label>${t(f.label)}</label>` +
     `<input type="number" id="llm-${f.id}" min="${f.min}" max="${f.max}" ` +
     `step="${f.step}" style="width:96px" value="${f.def}"></div>`;
 }
 
+/** 라디오 한 개의 HTML 조각(model_select.html에도 넘겨준다). */
 function radioHtml(name, label, value, checked) {
   return `<label><input type="radio" name="${name}" value="${value}"` +
     `${checked ? " checked" : ""}> ${label}</label>`;
 }
 
+/** 문자열 배열을 option 목록 HTML로. */
 function optionsHtml(values) {
   return values.map((v) => `<option value="${v}">${v}</option>`).join("");
 }
 
+/** CPU 스레드 드롭다운 항목("1"부터 cpuCount까지). */
 function threadOptions(cpuCount) {
   return Array.from({ length: Math.max(1, cpuCount) }, (_, i) => String(i + 1));
 }
 
 // ── 라디오 유틸 ──────────────────────────────────────────────────────────────
+/** 같은 name의 라디오 input 배열. */
 function radios(name) {
   return Array.from(document.querySelectorAll(`input[name="${name}"]`));
 }
 
+/** 체크된 라디오의 value가 "yes"인지 — 예/아니오 라디오 읽기. */
 function getRadio(name) {
   const hit = radios(name).find((r) => r.checked);
   return hit ? hit.value === "yes" : false;
 }
 
+/** 예/아니오 라디오를 value(boolean)에 맞춰 체크한다(change 이벤트는 나지 않는다). */
 function setRadio(name, value) {
   const target = radios(name).find((r) => r.value === (value ? "yes" : "no"));
   if (target) target.checked = true;
@@ -306,8 +326,10 @@ function setRadio(name, value) {
 // ── 모듈 계약 ────────────────────────────────────────────────────────────────
 // 키가 있을 때만 반영한다 (config_binding의 None 보존 규칙 — 백엔드 normalize가
 // None 컬럼을 이미 제거하므로 "없는 키 = 갱신 안 함"이 그대로 성립한다).
+/** 모듈 계약 — 설정 로드 값을 로컬·API 화면과 하위 모듈에 반영한다(있는 키만). main.js가 GET /api/config 뒤에 부른다. */
 export function applyConfig(data) {
   if (!data) return;
+  /** data에 키가 실제 값으로 있는지(undefined·null 제외). */
   const has = (k) => data[k] !== undefined && data[k] !== null;
 
   if (has("LLM_PROVIDER_MODE")) setProviderMode(data.LLM_PROVIDER_MODE);
@@ -331,6 +353,7 @@ export function applyConfig(data) {
   scheduleEstimate();                // 스냅샷 로드 뒤 1회(프로그램 반영은 input/change를 쏘지 않는다)
 }
 
+/** 모듈 계약 — LLM 설정 키 전부를 모은다(샘플링 4종은 보이는 화면 값). dirty 폴링이 매초 부르므로 순수 읽기. */
 export function collectConfig() {
   const nums = {};
   for (const f of PARAM_NUMS.concat(SAMPLING_NUMS)) {
@@ -370,11 +393,13 @@ export function collectConfig() {
 }
 
 // 저장 성공 시에만 모델 선택 폴백 기준을 옮긴다(model_select.markSaved 참고).
+/** 저장 결과 훅(main.js) — 성공했을 때만 model_select의 폴백 기준을 옮긴다. */
 export function onSaved(result) {
   if (result && result.ok) modelSelect.markSaved();
 }
 
 // ── 잡동사니 ─────────────────────────────────────────────────────────────────
+/** select에 value를 대소문자 무시로 맞춘다. 목록에 없거나 비활성인 항목은 무시. */
 function setSelect(id, value) {
   const sel = document.getElementById(id);
   const want = String(value).trim().toLowerCase();
@@ -386,6 +411,7 @@ function setSelect(id, value) {
   if (hit) sel.value = hit.value;
 }
 
+/** 서버가 준 불리언 표기(0/1·"0"·"false"·bool)를 boolean으로 해석한다. */
 function truthy(v) {
   if (typeof v === "string") return v !== "" && v !== "0" && v.toLowerCase() !== "false";
   return Boolean(v);
@@ -393,6 +419,7 @@ function truthy(v) {
 
 // ── 프로바이더 모드 ──────────────────────────────────────────────────────────
 // 모니터링 토글·설정 로드가 부른다 — 화면만 바꾼다(저장은 main.js의 적용 흐름).
+/** 로컬/API 화면을 전환하고 oma:provider-mode-view로 다른 탭에 알린다. 저장은 하지 않는다. */
 export function setProviderMode(mode) {
   const m = mode === "api" ? "api" : "local";
   document.getElementById("llm-provider-mode").value = m;
@@ -404,6 +431,7 @@ export function setProviderMode(mode) {
   scheduleEstimate();                // API 모드는 LLM 몫이 빠진다(§3-4) — 모드 전환도 폼 변경이다
 }
 
+/** 폼이 현재 보여주는 프로바이더 모드("local" 또는 "api"). */
 export function providerMode() {
   return document.getElementById("llm-provider-mode").value;
 }

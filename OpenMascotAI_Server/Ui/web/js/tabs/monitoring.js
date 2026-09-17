@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Ui/web/js/tabs/monitoring.js
+// 모니터링 탭 — 서버 시작/중지/재시작 버튼·상태 램프·로컬/API 모드 토글·저사양/원래대로 프리셋,
+// System/LLM 로그창, GPU 사용량 카드, API 사용량 카드(API 모드에서만). main.js가 init(state)를 부르고
+// 다른 탭은 appendLog를 import해 System 로그창에 안내를 남긴다.
+// EN: Monitoring tab — server start/stop/restart, status lamps, local/API mode toggle, low-VRAM presets,
+//     System/LLM log panes, GPU usage card and the API usage card. main.js calls init(state); other tabs import appendLog.
+// ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import { on } from "../ws.js";
 import { listSignature, usagePercent, usageText } from "../gpu_util.js";
@@ -40,6 +48,7 @@ let memPrev = null;
 
 // 알려진 3키만 골라 형을 검사한다(TTS_MODE ∈ {0,1,2}, 나머지는 boolean). 유효 키가 하나도 없으면 null —
 // 깨진 저장값(손으로 고친 JSON·옛 형식)이 되돌리기 값으로 새지 않게 하고, null이면 GPU 기본값으로 폴백한다.
+/** 저사양 직전 값 객체를 알려진 3키·형 검사로 정화한다. 유효 키가 없으면 null. */
 function sanitizeLowVramPrev(obj) {
   if (!obj || typeof obj !== "object" || Array.isArray(obj)) return null;
   const out = {};
@@ -49,6 +58,7 @@ function sanitizeLowVramPrev(obj) {
   return Object.keys(out).length ? out : null;
 }
 
+/** 기억된 저사양 직전 값 — localStorage 우선, 막혀 있으면 세션 메모리(memPrev). */
 function readLowVramPrev() {
   let fromStorage = null;
   try {
@@ -61,6 +71,7 @@ function readLowVramPrev() {
 }
 
 // 이미 저장된 키는 덮지 않는다 — 저사양을 두 번 눌러도 최초 원값이 남아야 한다. 정화를 거친 값만 저장한다.
+/** 새 직전 값을 기존 기억에 합쳐 저장한다(이미 있는 키는 유지). */
 function mergeLowVramPrev(prev) {
   const merged = sanitizeLowVramPrev(Object.assign({}, sanitizeLowVramPrev(prev) || {}, readLowVramPrev() || {}));
   if (!merged) return;
@@ -70,6 +81,7 @@ function mergeLowVramPrev(prev) {
   } catch (_) { /* 저장 불가 환경 — memPrev만으로 이 세션 안에서 기억한다 */ }
 }
 
+/** 저사양 직전 값 기억을 localStorage·메모리 양쪽에서 지운다. */
 function clearLowVramPrev() {
   memPrev = null;
   try { window.localStorage.removeItem(LOW_VRAM_PREV_KEY); } catch (_) { /* 무시 */ }
@@ -82,6 +94,7 @@ let usageVisible = false;
 let usageSeq = 0;            // 응답 순번 — 타이머 응답이 토글 뒤에 늦게 와서 다른 범위의 표를 덮지 않게 한다
 const USAGE_REFRESH_MS = 30_000;
 
+/** 탭 DOM을 조립하고 버튼·모드 토글·프리셋 이벤트·ws status/log/gpu/reconnect를 배선한다. main.js가 부팅 때 한 번 부른다. */
 export function init(state) {
   const el = document.getElementById("tab-monitoring");
   el.innerHTML = `
@@ -215,11 +228,13 @@ export function init(state) {
   onGpuTick(state.gpu);              // 첫 ws 틱(1초)까지 빈 카드로 두지 않는다
 }
 
+/** 로그창 하나를 비운다. */
 function clearPane(id) {
   const pane = document.getElementById(id);
   if (pane) pane.innerHTML = "";
 }
 
+/** System·LLM 로그창을 모두 비운다(재연결 시 재생 버퍼 중복 방지). */
 function clearLogPanes() {
   clearPane("log-system");
   clearPane("log-llm");
@@ -227,6 +242,7 @@ function clearLogPanes() {
 
 // 서버 제어 REST 호출 — 실패를 콘솔에만 남기지 않고 System 로그창에 붉은 줄로 보고한다
 // (진단 도구가 이미 켜져 있으니 관리 서버 자체의 요청 실패도 같은 창에서 보여야 한다).
+/** 서버 제어 REST(POST)를 부르고 실패를 System 로그창에 붉은 줄로 남긴다. */
 async function callServerApi(path, label) {
   try {
     await api.post(path);
@@ -235,6 +251,7 @@ async function callServerApi(path, label) {
   }
 }
 
+/** ws "status" 핸들러 — 버튼 사양·상태 램프·모드 토글·API 사용량 카드 표시·LLM 백엔드 라벨을 갱신한다. */
 function applyStatus(s) {
   running = s.running;
   const spec = BTN_MAP[s.overall] || BTN_MAP["stopped"];
@@ -287,6 +304,7 @@ function applyStatus(s) {
 
 // 토글 강조 = 폼 모드. 저장 모드와 다르면 그 버튼에 "(미적용)"을 붙인다(설정 적용을 누르면 사라진다).
 // 저사양·원래대로 묶음도 같은 기준(폼 모드가 API)으로만 보인다(§2-4).
+/** 로컬/API 토글 강조를 폼 모드로 맞추고 저장 모드와 다르면 "(미적용)"을 붙인다. 프리셋 묶음 표시 여부도 여기서. */
 function renderModeToggle() {
   const presets = document.getElementById("mon-vram-presets");
   if (presets) presets.hidden = formMode !== "api";
@@ -308,6 +326,7 @@ function renderModeToggle() {
 let gpuSig = "";     // 지금 그려진 GPU 구성의 서명 — 바뀔 때만 행을 다시 만든다
 
 // ws "gpu" 이벤트(1초 주기) + init의 state.gpu
+/** ws "gpu" 핸들러(1초) — 구성 서명이 바뀌면 행을 다시 짓고, 평소엔 막대·문구만 갱신한다. */
 function onGpuTick(payload) {
   const body = document.getElementById("mon-gpu-body");
   if (!body) return;
@@ -333,6 +352,7 @@ function onGpuTick(payload) {
 }
 
 // GPU 이름/오류 문구는 드라이버가 주는 값이라 textContent로만 넣는다(HTML 주입 차단).
+/** GPU 사용량 카드의 행(이름·비율·progress)을 새로 만든다. 목록이 비면 사유 문구만. */
 function buildGpuRows(body, list, error) {
   body.replaceChildren();
   if (!list.length) {
@@ -378,15 +398,19 @@ const PURPOSE_LABELS = {
   notification: "알림", memory: "기억 추출", // loc-key
 };
 
+/** 정수를 천 단위 구분 문자열로. */
 function fmtInt(n) { return Number(n || 0).toLocaleString("ko-KR"); }
+/** 추정 금액을 달러 소수 4자리로. null이면 단가 미설정 문구. */
 function fmtUsd(v) { return (v === null || v === undefined) ? t("단가 미설정") : `$${Number(v).toFixed(4)}`; }
 
+/** td(또는 tag) 요소 하나를 textContent로 만든다. */
 function cell(text, tag = "td") {
   const el = document.createElement(tag);
   el.textContent = text;
   return el;
 }
 
+/** 사용량 표의 행(tr) — 라벨·입력·출력·캐시·호출·추정. */
 function usageRow(cls, label, sums, usd) {
   const tr = document.createElement("tr");
   tr.className = cls;
@@ -396,6 +420,7 @@ function usageRow(cls, label, sums, usd) {
 }
 
 // 여러 행의 토큰·호출 합계 + 추정 금액 합(하나라도 null이면 null — 부분 합은 과소 추정이라 보이지 않는다)
+/** 여러 행의 토큰·호출 합계와 추정 금액 합(하나라도 null이면 null). */
 function sumRows(rows) {
   const sums = { prompt_tokens: 0, completion_tokens: 0, cache_read_tokens: 0, calls: 0 };
   let usd = 0;
@@ -406,6 +431,7 @@ function sumRows(rows) {
   return { sums, usd };
 }
 
+/** GET /api/usage?range=today|month로 사용량 표와 관찰 가드 문구를 갱신한다. 늦게 온 옛 응답은 버린다. */
 async function refreshUsage() {
   const body = document.getElementById("mon-usage-body");
   const guard = document.getElementById("mon-usage-guard");
@@ -424,6 +450,7 @@ async function refreshUsage() {
   guard.textContent = guardText(data.observe_guard);
 }
 
+/** (프리셋, 모델)별 합계 행 + 접힌 용도별 행 + 총합 행을 tbody에 그린다. */
 function renderUsageRows(body, rows, totals, cost) {
   body.replaceChildren();
   if (!rows.length) {
@@ -459,6 +486,7 @@ function renderUsageRows(body, rows, totals, cost) {
 }
 
 // observe_guard: null = 메인 서버 꺼짐·/hb/state 미응답(기동 중)·로컬 모드, paused면 사유, 아니면 시간당·오늘 사용량
+/** observe_guard 객체를 한 줄 문구로 — 없음 / 정지(사유) / 정상(시간당·오늘 사용량). */
 function guardText(g) {
   if (!g) return t("관찰 가드: 서버 꺼짐 또는 준비 중");
   if (g.paused) return t("⏸️ 관찰 정지 — {0}", GUARD_REASONS[g.reason] ? t(GUARD_REASONS[g.reason]) : (g.reason || ""));
@@ -469,6 +497,7 @@ function guardText(g) {
 
 // 다른 탭도 사용자 안내를 같은 System 로그창에 남길 수 있도록 내보낸다
 // (기존 PyQt판에서 각 컨트롤러가 같은 logger로 남기던 문구들).
+/** ws "log" 핸들러이자 다른 탭의 안내 출구 — {channel, css, message}를 해당 로그창에 한 줄 추가한다(2000줄 상한·자동 스크롤). */
 export function appendLog(p) {
   const pane = document.getElementById(p.channel === "llm" ? "log-llm" : "log-system");
   if (!pane) return;

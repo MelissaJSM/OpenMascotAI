@@ -4,6 +4,8 @@
 //   · 키 저장/삭제는 설정 적용과 별개로 즉시(PUT/DELETE /api/llm/api-key). 폼에는 키가 남지 않는다.
 //   · 연결 테스트(POST /api/llm/test)는 폼의 프리셋·base_url + 저장된 키로 GET /models.
 //   · collect()는 순수 함수(폴링이 매초 부른다) — 네트워크·DOM 변경 없음.
+// EN: API-mode view of the LLM tab — connection/key, model, prices, observe cost guards and sampling cards.
+//     llm.js embeds html() and calls wire/apply/collect/collectSampling.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../../api.js";
 import * as dirty from "../../dirty.js";
@@ -35,13 +37,16 @@ const GUARDS = [
   { key: "API_DAILY_TOKEN_BUDGET", id: "api-daily-budget", label: "하루 토큰 예산(0=무제한)", step: 1000, def: 0 }, // loc-key
 ];
 
+/** 모니터링 탭 System 로그창에 한 줄 남긴다. */
 function log(message, css = "log-info") { appendLog({ channel: "system", css, message }); }
 
+/** 생성 파라미터 숫자 입력 필드 HTML. */
 function numField(f) {
   return `<div class="field"><label>${f.label}</label>` +
     `<input type="number" id="${f.id}" min="${f.min}" max="${f.max}" step="${f.step}" style="width:96px" value="${f.def}"></div>`;
 }
 
+/** API 화면 카드 5개의 HTML — llm.js가 #llm-api-view 안에 넣는다. */
 export function html() {
   return `
     <div class="card">
@@ -108,6 +113,7 @@ const PRESET_NOTES = {
   anthropic: "추천: Claude Haiku 4.5(빠름)·Sonnet 5(균형). 키는 platform.claude.com에서 발급합니다. 응답 깊이는 자비스 medium·나머지 low입니다.", // loc-key
 };
 const ANTHROPIC_SAMPLING_NOTE = "Claude는 temperature·top_p를 받지 않습니다(응답 깊이는 자동: 자비스 medium·나머지 low)."; // loc-key
+/** 현재 프리셋의 안내문(#api-preset-note)과 anthropic 샘플링 안내(#api-sampling-note)를 갱신한다. */
 function renderPresetNote() {
   const sel = document.getElementById("api-preset");
   const note = document.getElementById("api-preset-note");
@@ -116,6 +122,7 @@ function renderPresetNote() {
   if (samplingNote && sel) samplingNote.textContent = sel.value === "anthropic" ? t(ANTHROPIC_SAMPLING_NOTE) : "";
 }
 
+/** 프리셋 목록(GET /api/llm/presets)을 받아 드롭다운을 채우고 버튼·change를 배선한다. 비동기 — 보류된 프리셋은 목록 도착 뒤 적용한다. */
 export async function wire() {
   try {
     presets = (await api.get("/api/llm/presets")).presets;
@@ -147,12 +154,14 @@ export async function wire() {
   document.getElementById("api-base-url").placeholder = presetUrl(sel.value) || "";
 }
 
+/** 프리셋 키의 기본 base_url(없으면 빈 문자열). */
 function presetUrl(key) {
   const p = presets.find((x) => x.key === key);
   return p ? p.base_url : "";
 }
 
 // 보류된 프리셋을 드롭다운에 반영한다 — 해당 option이 있을 때만(목록 전이면 그대로 보류).
+/** 보류된 프리셋 값을 드롭다운에 반영한다(해당 option이 있을 때만). */
 function applyPendingPreset() {
   if (pendingPreset === null) return;
   const sel = document.getElementById("api-preset");
@@ -163,6 +172,7 @@ function applyPendingPreset() {
   renderPresetNote();
 }
 
+/** 키 저장 여부·힌트를 기억하고 힌트 라벨과 [삭제] 버튼 활성에 반영한다. */
 function setKeyState(set, hint) {
   keySet = Boolean(set);
   keyHint = hint || "";
@@ -174,6 +184,7 @@ function setKeyState(set, hint) {
 
 // 프리셋을 바꾼 직후 그 프리셋의 키 유무를 알기 위해 /api/config를 다시 읽는다 — 서버가 현재 저장된
 // 프리셋 기준으로 힌트를 주므로, 폼 프리셋 ≠ 저장 프리셋이면 "저장 후 확인"으로 안내한다.
+/** 프리셋 변경 뒤 GET /api/config로 그 프리셋의 키 저장 여부를 다시 읽어 힌트를 맞춘다. */
 async function refreshKeyHint() {
   const sel = document.getElementById("api-preset");
   try {
@@ -183,6 +194,7 @@ async function refreshKeyHint() {
   } catch (_) { /* 힌트는 덤이다 */ }
 }
 
+/** [저장] — PUT /api/llm/api-key로 키를 즉시 저장하고 입력칸을 비운다(설정 적용과 무관). */
 async function saveKey() {
   const preset = document.getElementById("api-preset").value;
   const input = document.getElementById("api-key");
@@ -196,6 +208,7 @@ async function saveKey() {
   } catch (err) { log(t("[API] 키 저장 실패: {0}", tErr(err)), "log-error"); }
 }
 
+/** [삭제] — confirm 뒤 DELETE /api/llm/api-key로 현재 프리셋의 저장 키를 지운다. */
 async function deleteKey() {
   const preset = document.getElementById("api-preset").value;
   if (!window.confirm(t("{0} 서비스의 저장된 API 키를 삭제할까요?", preset))) return;
@@ -206,6 +219,7 @@ async function deleteKey() {
   } catch (err) { log(t("[API] 키 삭제 실패: {0}", tErr(err)), "log-error"); }
 }
 
+/** [연결 테스트] — POST /api/llm/test로 모델 목록을 받아 대화용 모델을 앞에 둔 드롭다운을 채운다. */
 async function testConnection() {
   const status = document.getElementById("api-test-status");
   const btn = document.getElementById("api-test");
@@ -237,6 +251,7 @@ async function testConnection() {
   }
 }
 
+/** option 요소 하나(textContent로 라벨을 넣는다). */
 function optionEl(value, label, disabled = false) {
   const o = document.createElement("option");
   o.value = value;
@@ -250,12 +265,15 @@ function optionEl(value, label, disabled = false) {
 const NON_CHAT_HINTS = ["embedding", "tts", "whisper", "transcribe", "dall-e", "image", "moderation",
                         "babbage", "davinci", "audio", "realtime", "search", "similarity", "edit",
                         "codex", "computer-use", "sora", "veo", "imagen", "aqa", "guard"];
+/** 이름 휴리스틱(NON_CHAT_HINTS)으로 대화용으로 보이는 모델만 남긴다. */
 function chatLikeModels(models) {
   return models.filter((m) => { const l = m.toLowerCase(); return !NON_CHAT_HINTS.some((h) => l.includes(h)); });
 }
 
 // ── 모듈 계약(llm.js가 호출) ─────────────────────────────────────────────────
+/** 모듈 계약(llm.js applyConfig) — API 관련 저장 키를 폼에 반영한다(있는 키만). 프리셋은 목록 전이면 보류. */
 export function apply(data) {
+  /** data에 키가 실제 값으로 있는지(undefined·null 제외). */
   const has = (k) => data[k] !== undefined && data[k] !== null;
   if (has("API_PRESET")) {
     pendingPreset = String(data.API_PRESET);
@@ -271,11 +289,13 @@ export function apply(data) {
 }
 
 // 숫자 입력 하나를 읽는다 — 빈 칸·NaN·음수는 def로. 0은 0 그대로(가드의 0=무제한, 단가의 0=미설정).
+/** 숫자 입력 하나를 parse로 읽어 0 이상 유한값이면 그대로, 아니면 def. */
 function numberOr(id, def, parse) {
   const v = parse(document.getElementById(id).value);
   return Number.isFinite(v) && v >= 0 ? v : def;
 }
 
+/** 모듈 계약 — 프리셋·base_url·모델·컨텍스트·단가·가드 키를 모은다. 순수 읽기(폴링이 매초 부른다). */
 export function collect() {
   const out = {
     API_PRESET: document.getElementById("api-preset").value,
@@ -289,6 +309,7 @@ export function collect() {
 }
 
 // 샘플링 4종은 로컬 화면과 같은 DB 컬럼을 쓴다 — 어느 화면이 보이느냐로 어느 값을 보낼지 정한다(llm.js).
+/** API 화면의 샘플링 4종 값을 모은다(빈 칸은 기본값). */
 export function collectSampling() {
   const out = {};
   for (const f of SAMPLING) {

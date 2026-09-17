@@ -14,6 +14,8 @@
 //   · 편집 중(editingId)에는 새로고침·다른 행 수정·삭제를 막는다 — 입력 중인 내용이 렌더로 날아가지 않게
 //   · 메모는 사실 편집 뒤 refresh()마다 다시 읽지만, 저장 안 한 변경(noteLoaded와 다름)이 있으면 덮어쓰지 않는다
 //   · 편집은 메인 서버 재시작 없이 다음 턴부터 반영된다(메인 서버가 매 턴 DB를 읽는다)
+// EN: Memory tab — long-term memory toggle, user note textarea and the per-fact table (inline edit/delete, scoped
+//     clears) over /api/memory/*. main.js calls init/applyConfig/collectConfig.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import { appendLog } from "./monitoring.js";
@@ -34,6 +36,7 @@ let busy = false;        // 요청 진행 중 — 재진입(더블클릭·Enter 
 let noteMax = 2000;      // 사용자 메모 최대 글자 수 — GET /api/memory/note의 max_chars로 갱신
 let noteLoaded = "";     // 마지막으로 서버에서 읽어 textarea에 넣은 값 — 타이핑 중(dirty) 판정 기준
 
+/** 탭 안 로그 영역(#mem-log)에 시각과 함께 한 줄 추가한다(textContent). */
 function tabLog(message, css) {
   const pane = document.getElementById("mem-log");
   if (!pane) return;
@@ -44,6 +47,7 @@ function tabLog(message, css) {
   pane.scrollTop = pane.scrollHeight;
 }
 
+/** 모니터링 System 로그창과 탭 로그 영역 양쪽에 남긴다. */
 function log(message, css = "log-info") {
   appendLog({ channel: "system", css, message });
   tabLog(message, css);
@@ -51,6 +55,7 @@ function log(message, css = "log-info") {
 
 // 고정 목록(CATEGORIES)만으로 option을 만든다 — 서버 문자열은 들어오지 않는다.
 // selected가 목록 밖이면 "other"를 고른다(서버가 모르는 분류를 돌려줘도 빈 select가 되지 않게).
+/** 분류 select의 option HTML(고정 목록). selected가 목록 밖이면 other. */
 function categoryOptions(selected) {
   const pick = LABEL[selected] ? selected : "other";
   return CATEGORIES.map(([v, l]) => `<option value="${v}"${v === pick ? " selected" : ""}>${t(l)}</option>`).join("");
@@ -58,6 +63,7 @@ function categoryOptions(selected) {
 
 // 요청 1건을 busy로 감싼다 — 진행 중이면 무시, 버튼은 끝날 때까지 잠근다.
 // (버튼이 렌더로 교체돼 떨어져 나가도 복구는 무해하다)
+/** 요청 1건을 busy 플래그로 직렬화한다 — 진행 중이면 무시, button은 끝날 때까지 잠근다. */
 async function withBusy(button, fn) {
   if (busy) return;
   busy = true;
@@ -71,6 +77,7 @@ async function withBusy(button, fn) {
 }
 
 // ── DOM 조립 ─────────────────────────────────────────────────────────────────
+/** 탭 DOM을 조립하고 버튼·메모 입력을 배선한 뒤 첫 조회를 시작한다. main.js가 부팅 때 한 번 부른다. */
 export function init(_state) {
   document.getElementById("tab-memory").innerHTML = `
     <div class="card">
@@ -121,6 +128,7 @@ export function init(_state) {
 }
 
 // ── 모듈 계약 (main.js) — 키가 있을 때만 반영 ────────────────────────────────
+/** 모듈 계약 — MEMORY_ENABLE 값을 라디오에 반영한다(키가 있을 때만). */
 export function applyConfig(data) {
   if (!data) return;
   if (data.MEMORY_ENABLE !== undefined && data.MEMORY_ENABLE !== null) {
@@ -128,12 +136,14 @@ export function applyConfig(data) {
   }
 }
 
+/** 모듈 계약 — MEMORY_ENABLE 하나를 모은다. 순수 읽기. */
 export function collectConfig() {
   return { MEMORY_ENABLE: getRadio("mem-enable") };
 }
 
 // ── 조회·렌더 ────────────────────────────────────────────────────────────────
 // 내부 조회 — 편집 동작 뒤에 부르므로 busy를 잡지 않는다(호출자의 busy 안에서 돈다).
+/** GET /api/memory/facts로 목록·현황을 다시 읽어 그리고, 끝에 메모도 따로 읽는다. */
 async function refresh() {
   const stats = document.getElementById("mem-stats");
   try {
@@ -159,6 +169,7 @@ async function refresh() {
 
 // ── 직접 남기는 기억(사용자 메모) ────────────────────────────────────────────
 // 값은 textarea.value로만 읽고 쓴다 — 서버 문자열을 HTML로 해석하지 않는다.
+/** 메모 글자 수 표시(현재 / 최대)를 갱신한다. */
 function updateNoteCount() {
   const note = document.getElementById("mem-note");
   const count = document.getElementById("mem-note-count");
@@ -166,6 +177,7 @@ function updateNoteCount() {
   count.textContent = `${note.value.length} / ${noteMax}`;
 }
 
+/** GET /api/memory/note로 메모와 최대 글자 수를 읽는다. 저장 안 한 편집이 있으면 값은 덮지 않는다. */
 async function loadNote() {
   const note = document.getElementById("mem-note");
   if (!note) return;
@@ -189,6 +201,7 @@ async function loadNote() {
   }
 }
 
+/** PUT /api/memory/note로 메모를 저장하고 서버 정규화 결과를 되읽는다. */
 async function saveNote() {
   const note = document.getElementById("mem-note");
   try {
@@ -202,21 +215,25 @@ async function saveNote() {
   }
 }
 
+/** [메모 저장] 클릭 — saveNote를 busy로 감싼다. */
 function onSaveNote() {
   return withBusy(document.getElementById("mem-note-save"), saveNote);
 }
 
 // [새로고침] — 편집 중이면 입력이 날아가므로 막는다
+/** [새로고침] 클릭 — 편집 중이면 막고, 아니면 refresh를 busy로 감싼다. */
 function onRefresh() {
   if (editingId !== null) { log(t(EDITING_WARN), "log-warning"); return; }
   return withBusy(document.getElementById("mem-refresh"), refresh);
 }
 
+/** 사실 항목의 상태 문구 — 직접 작성 / 노출 중 / 윈도우 안(숨김). */
 function statusOf(f) {
   if (f.origin === "user") return t("직접 작성");
   return f.visible ? t("노출 중") : t("윈도우 안(숨김)");
 }
 
+/** 행에 td 하나를 textContent로 추가한다(title은 선택). */
 function cell(tr, text, title) {
   const td = tr.insertCell();
   td.textContent = text;
@@ -224,6 +241,7 @@ function cell(tr, text, title) {
   return td;
 }
 
+/** 사실 목록 표를 전부 다시 그린다 — 편집 중인 행은 editRow, 나머지는 viewRow. */
 function renderGrid() {
   const grid = document.getElementById("mem-grid");
   grid.textContent = "";
@@ -252,6 +270,7 @@ function renderGrid() {
   }
 }
 
+/** 보기 모드 행(tr) — 분류·내용·상태·출처·갱신 + [수정]/[삭제] 버튼. */
 function viewRow(f) {
   const tr = document.createElement("tr");
   cell(tr, String(f.id));
@@ -281,6 +300,7 @@ function viewRow(f) {
   return tr;
 }
 
+/** 편집 모드 행(tr) — 분류 select·내용 input + [저장]/[취소], Enter 저장·Esc 취소. */
 function editRow(f) {
   const tr = document.createElement("tr");
   cell(tr, String(f.id));
@@ -316,6 +336,7 @@ function editRow(f) {
 }
 
 // ── 편집 동작 ────────────────────────────────────────────────────────────────
+/** 인라인 편집 저장 — PUT /api/memory/facts/{id}. 빈 내용은 저장하지 않는다. */
 function onSave(id, content, category, button) {
   return withBusy(button, async () => {
     const cleaned = content.trim();
@@ -332,6 +353,7 @@ function onSave(id, content, category, button) {
   });
 }
 
+/** [삭제] — confirm 뒤 DELETE /api/memory/facts/{id}. */
 function onDelete(f, button) {
   return withBusy(button, async () => {
     if (!confirm(t("기억 #{0}을(를) 삭제할까요?\n{1}", f.id, f.content))) return;
@@ -347,6 +369,7 @@ function onDelete(f, button) {
 }
 
 // 범위별 초기화 공통 — body({scope})를 서버에 넘기고, 성공 시 편집 상태를 풀고 다시 읽는다
+/** 범위별 초기화 공통 — POST /api/memory/clear(body.scope). 성공 시 편집 상태를 풀고 다시 읽는다. */
 async function clearScope(body, label) {
   try {
     const out = await api.post("/api/memory/clear", body);
@@ -359,6 +382,7 @@ async function clearScope(body, label) {
   }
 }
 
+/** [추출된 기억 초기화] — confirm 1중 뒤 scope=extracted로 clearScope. */
 function onClearExtracted() {
   if (editingId !== null) { log(t(EDITING_WARN), "log-warning"); return; }
   return withBusy(document.getElementById("mem-clear-extracted"), async () => {
@@ -367,6 +391,7 @@ function onClearExtracted() {
   });
 }
 
+/** [직접 작성 항목 초기화] — 건수 확인·confirm 2중 뒤 scope=user로 clearScope. */
 function onClearUser() {
   if (editingId !== null) { log(t(EDITING_WARN), "log-warning"); return; }
   return withBusy(document.getElementById("mem-clear-user"), async () => {

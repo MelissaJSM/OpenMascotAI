@@ -12,6 +12,8 @@
 //     전에 사용자가 이미 손댔으면 그 편집까지 삼키지 않도록 clean일 때만 다시 잡는다.
 //   · collect()는 선택이 없거나 invalid면 마지막으로 저장에 성공한 선택(markSaved)을 그대로 돌려준다 —
 //     LLM 탭 문제로 다른 탭 설정 저장까지 막지 않는다.
+// EN: Model/LoRA dropdowns and the MTP radio for the LLM tab — loads GET /api/models/llm, defers applyConfig until the
+//     list arrives, and falls back to the last saved selection in collect(). llm.js calls html/wire/refresh/applySelection/collect/markSaved.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../../api.js";
 import { appendLog } from "../monitoring.js";
@@ -34,12 +36,14 @@ let inflight = 0;        // 조회 일련번호 — 늦게 온 옛 응답이 새
 let last = { LOCATION: "", LOCATION_MODEL: "", MMPROJ_PATH: "", LORA_PATH: "",
              MTP_PATH: "", MTP_ENABLED: false };
 
+/** 모니터링 탭 System 로그창에 한 줄 남긴다. */
 function log(message, css = "log-info") {
   appendLog({ channel: "system", css, message });
 }
 
 // 서버는 불리언을 1/0/"1"/"true"로도 준다 — Boolean("0")이 true라 문자열은 따로 본다
 // (tabs/llm.js의 truthy와 같은 규칙).
+/** 서버가 준 불리언 표기(0/1·"0"·"false"·bool)를 boolean으로 해석한다. */
 function truthy(v) {
   if (typeof v === "string") return v !== "" && v !== "0" && v.toLowerCase() !== "false";
   return Boolean(v);
@@ -50,10 +54,12 @@ function truthy(v) {
 // 구분자 치환은 정규식이 아니라 split/join으로 한다 — 슬래시 정규식은 이스케이프와 닫는 구분자가
 // 붙어 줄 주석 시작처럼 보이고, 줄 주석을 먼저 걷어내는 정적 문법 가드(tests/test_web_ui_static.py)가
 // 그 뒤를 통째로 지운다.
+/** 경로 비교용 정규화 — 슬래시를 역슬래시로, 끝 구분자 제거, 소문자화. */
 function normPath(p) {
   return String(p || "").split("/").join("\\").replace(/\\+$/, "").toLowerCase();
 }
 
+/** 모델 지정 카드의 HTML 앞부분(모델·LoRA 드롭다운·MTP 라디오). radioHtml은 llm.js의 조립 함수. */
 export function html(radioHtml) {
   return `
       <div class="row">
@@ -76,6 +82,7 @@ export function html(radioHtml) {
   // SWA 필드셋과 </div> 닫힘은 llm.js가 이어 붙인다 (같은 row 안에 나란히 두기 위해)
 }
 
+/** 드롭다운 change·새로고침·폴더 열기 버튼을 배선한다. */
 export function wire() {
   document.getElementById("llm-model-select").addEventListener("change", () => onModelChange());
   document.getElementById("llm-model-refresh").addEventListener("click", () => refresh(true));
@@ -84,6 +91,7 @@ export function wire() {
 
 // ── 폴더 열기 ────────────────────────────────────────────────────────────────
 // 선택한 모델 폴더(없으면 Models/LLM 루트)를 서버가 탐색기로 연다 — 관리 UI와 서버는 같은 PC.
+/** [폴더 열기] — POST /api/models/open-folder로 선택 폴더(없으면 루트)를 탐색기로 연다. */
 async function openFolder() {
   const btn = document.getElementById("llm-model-open");
   btn.disabled = true;
@@ -98,6 +106,7 @@ async function openFolder() {
 }
 
 // ── 목록 로드 ────────────────────────────────────────────────────────────────
+/** GET /api/models/llm로 목록을 다시 읽어 드롭다운을 재구성한다. 보류된 applyConfig가 있으면 적용하고, 아니면 직전 선택을 되살린다. */
 export async function refresh(byUser = false) {
   const seq = ++inflight;
   let res;
@@ -139,6 +148,7 @@ export async function refresh(byUser = false) {
   if (sel) sel.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
+/** entries로 모델 드롭다운 option을 다시 만든다(빈 목록이면 안내 항목 + disabled). */
 function renderModelOptions() {
   const sel = document.getElementById("llm-model-select");
   sel.textContent = "";
@@ -159,16 +169,19 @@ function renderModelOptions() {
   }
 }
 
+/** 모델 드롭다운의 현재 value(폴더 경로). */
 function currentFolder() {
   return document.getElementById("llm-model-select").value || "";
 }
 
+/** 현재 선택 폴더에 해당하는 목록 항목(없으면 null). */
 function currentEntry() {
   const want = normPath(currentFolder());
   if (!want) return null;
   return entries.find((e) => normPath(e.folder) === want) || null;
 }
 
+/** 폴더 경로로 option을 골라 선택한다. 없거나 비활성이면 선택 없음(-1). */
 function selectFolder(folder) {
   const sel = document.getElementById("llm-model-select");
   const want = normPath(folder);
@@ -178,6 +191,7 @@ function selectFolder(folder) {
 }
 
 // ── 선택 변경 → LoRA 목록·MTP 라디오·요약 줄 ───────────────────────────────────
+/** 모델 선택 변경 — LoRA 목록·MTP 라디오·요약 줄을 다시 계산한다. keepLora는 유지할 LoRA 경로. */
 function onModelChange(keepLora) {
   const e = currentEntry();
   renderLoraOptions(e, keepLora);
@@ -185,6 +199,7 @@ function onModelChange(keepLora) {
   renderSummary(e);
 }
 
+/** 선택 폴더의 LoRA option을 다시 만들고 이전 선택(또는 저장값)을 경로·파일명 기준으로 되살린다. */
 function renderLoraOptions(entry, keepLora) {
   const sel = document.getElementById("llm-lora-select");
   // 이전 선택이 비어 있으면 저장값으로 되돌아간다 — 폴더를 옮긴 직후 "아무것도 안 고른" 한 프레임이
@@ -194,6 +209,7 @@ function renderLoraOptions(entry, keepLora) {
   sel.add(new Option(t(NONE_TEXT), ""));
   for (const l of (entry && entry.loras) || []) sel.add(new Option(l.name, l.path));
   // 이전 선택(또는 저장값)이 새 목록에 있으면 유지. 경로가 통째로 달라도(폴더 이동) 파일명이 같으면 같은 LoRA로 본다.
+  /** 정규화 경로의 파일명 부분. */
   const base = (p) => normPath(p).split("\\").pop();
   const options = Array.from(sel.options);
   const hit = options.find((o) => normPath(o.value) === normPath(wanted))
@@ -201,6 +217,7 @@ function renderLoraOptions(entry, keepLora) {
   sel.value = hit ? hit.value : "";
 }
 
+/** 폴더에 MTP GGUF가 있을 때만 MTP 라디오 그룹을 열고, 없으면 아니오로 내린다. */
 function syncMtp(entry) {
   const hasMtp = Boolean(entry && entry.mtp);
   document.getElementById("llm-mtp-group").disabled = !hasMtp;
@@ -209,6 +226,7 @@ function syncMtp(entry) {
   if (entry && !entry.mtp) setRadio("llm-mtp", false);
 }
 
+/** 요약 줄 — 코어 파일·mmproj·MTP 유무, 문제 항목이면 사유, 선택 없음이면 저장값 유지 안내. */
 function renderSummary(entry) {
   const el = document.getElementById("llm-model-summary");
   if (!entry) {
@@ -224,13 +242,16 @@ function renderSummary(entry) {
 }
 
 // ── 라디오 유틸 (llm.js와 같은 규칙) ─────────────────────────────────────────
+/** 같은 name의 라디오 input 배열. */
 function radios(name) {
   return Array.from(document.querySelectorAll(`input[name="${name}"]`));
 }
+/** 체크된 라디오의 value가 "yes"인지 — 예/아니오 라디오 읽기. */
 function getRadio(name) {
   const hit = radios(name).find((r) => r.checked);
   return hit ? hit.value === "yes" : false;
 }
+/** 예/아니오 라디오를 value(boolean)에 맞춰 체크한다(change 이벤트는 나지 않는다). */
 function setRadio(name, value) {
   const target = radios(name).find((r) => r.value === (value ? "yes" : "no"));
   if (target) target.checked = true;
@@ -238,8 +259,10 @@ function setRadio(name, value) {
 
 // ── 모듈 계약 ────────────────────────────────────────────────────────────────
 // 키가 있을 때만 반영한다(다른 탭과 같은 None 보존 규칙).
+/** 모듈 계약(llm.js applyConfig) — 저장된 모델·LoRA·MTP 키를 last에 담고 드롭다운에 반영한다(목록 전이면 보류). */
 export function applySelection(data) {
   if (!data) return;
+  /** data에 키가 실제 값으로 있는지(undefined·null 제외). */
   const has = (k) => data[k] !== undefined && data[k] !== null;
   for (const k of Object.keys(last)) {
     if (has(k)) last[k] = k === "MTP_ENABLED" ? truthy(data[k]) : data[k];
@@ -254,6 +277,7 @@ export function applySelection(data) {
   onModelChange(last.LORA_PATH);
 }
 
+/** 모듈 계약 — 현재 선택 폴더의 저장 키 6개. 선택이 없거나 invalid면 last를 돌려준다. 순수 읽기. */
 export function collect() {
   const e = currentEntry();
   if (!e || e.status !== "ok") return { ...last };
@@ -271,6 +295,7 @@ export function collect() {
 
 // 저장이 성공했을 때만 폴백 기준을 옮긴다 — collect()는 dirty 판정 폴링이 매초 부르므로 순수 읽기여야 한다.
 // 여기서 갱신하지 않으면 폴더를 옮겼다 돌아올 때 저장된 LoRA를 되살리는 폴백(renderLoraOptions)이 깨진다.
+/** 저장 성공 뒤 llm.js onSaved가 부른다 — collect() 값을 last(폴백 기준)로 옮긴다. */
 export function markSaved() {
   const e = currentEntry();
   if (e && e.status === "ok") last = { ...collect() };

@@ -21,6 +21,8 @@
 //     oma:apply-vram-restore의 detail.values로 되돌린다(자기 키가 있고 현재와 다를 때만 세고 적용).
 //   · 보조 GPU 슬롯은 ttsfilter/aux_gpu.js, 참조 음성은 ttsfilter/ref_audio.js,
 //     라디오/셀렉트 소형 유틸은 ttsfilter/util.js (하위 모듈; UI·동작 불변)
+// EN: TTS/filter tab — TTS mode/language, reference voices, emotion-filter GPU, web search toggle and RAG test;
+//     aux GPU slots live in ttsfilter/aux_gpu.js. main.js calls init/applyConfig/collectConfig/onSaved.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import { on } from "../ws.js";
@@ -40,6 +42,7 @@ const TTS_MODES = [
 ];
 
 // ── DOM 조립 ─────────────────────────────────────────────────────────────────
+/** 탭 DOM을 조립하고 하위 모듈·라디오·프리셋/모드 이벤트·ws gpu/status를 배선한다. main.js가 부팅 때 한 번 부른다. */
 export function init(state) {
   auxGpu.initGpuState(state);
 
@@ -170,6 +173,7 @@ export function init(state) {
 let formProviderMode = "local";
 let savedProviderMode = "local";
 
+/** API 모드 안내 줄 — 폼 모드가 api일 때만 보이고, 저장 모드와 다르면 "(아직 적용 전)"을 붙인다. */
 function applyApiNote(formMode, savedMode) {
   formProviderMode = formMode === "api" ? "api" : "local";
   const note = document.getElementById("tf-api-note");
@@ -183,6 +187,7 @@ function applyApiNote(formMode, savedMode) {
 // ── RAG 진단 ─────────────────────────────────────────────────────────────────
 // ddgs 웹 검색 1회를 실제로 실행해 검색 차단 환경(방화벽·네트워크)을 진단한다.
 // 첫 실행은 ddgs 지연 import 때문에 몇 초 걸릴 수 있다 (서버가 20초 타임아웃 보유).
+/** [RAG 테스트] — POST /api/rag/test로 ddgs 검색 1회를 실행해 결과를 표시한다. */
 async function onRagTest() {
   const button = document.getElementById("tf-rag-test");
   const result = document.getElementById("tf-rag-result");
@@ -210,6 +215,7 @@ async function onRagTest() {
 // ── TTS 종속 위젯 활성화 (_update_tts_ui_state 줄 204~221) ───────────────────
 // TTS가 켜져(GPU/CPU) 있으면 언어 그룹을, GPU 모드일 때만 TTS GPU 슬롯 그룹을 연다.
 // 설정 로드(applyConfig)는 필터 설정도 함께 받으므로 TTS가 꺼져도 잠그지 않는다.
+/** TTS 모드에 맞춰 언어 그룹(켜짐)·TTS GPU 슬롯 그룹(GPU 모드)의 disabled를 맞춘다. */
 function updateTtsUiState() {
   const mode = currentTtsMode();
   const on = (mode === 1 || mode === 2);
@@ -220,15 +226,18 @@ function updateTtsUiState() {
 }
 
 // 필터 GPU 사용 여부 → GPU 선택 슬롯 그룹 (_sync_filter_gpu_slots 줄 223~229)
+/** 감정분석 GPU 사용 라디오에 맞춰 필터 GPU 슬롯 그룹의 disabled를 맞춘다. */
 function syncFilterGpuSlots() {
   document.getElementById("tf-filter-gpu-group").disabled = !getRadio("tf-filter-use");
 }
 
+/** 체크된 TTS 모드 라디오 값(0·1·2). */
 function currentTtsMode() {
   const hit = radios("tf-mode").find((r) => r.checked);
   return hit ? parseInt(hit.value, 10) : 0;
 }
 
+/** TTS 모드 라디오를 값에 맞춰 체크한다(change 이벤트는 나지 않는다). */
 function setTtsMode(mode) {
   const target = radios("tf-mode").find((r) => r.value === String(mode));
   if (target) target.checked = true;
@@ -237,8 +246,10 @@ function setTtsMode(mode) {
 // ── 모듈 계약 ────────────────────────────────────────────────────────────────
 // 키가 있을 때만 반영한다 (config_binding의 None 보존 규칙 — 백엔드 normalize가
 // None 컬럼을 이미 제거하므로 "없는 키 = 갱신 안 함"이 그대로 성립한다).
+/** 모듈 계약 — TTS·필터·웹 검색·참조 음성 저장 키를 폼에 반영한다(있는 키만). */
 export function applyConfig(data) {
   if (!data) return;
+  /** data에 키가 실제 값으로 있는지(undefined·null 제외). */
   const has = (k) => data[k] !== undefined && data[k] !== null;
 
   if (has("TTS_LANGUAGE")) setSelect("tf-language", data.TTS_LANGUAGE);
@@ -255,6 +266,7 @@ export function applyConfig(data) {
   syncFilterGpuSlots();
 }
 
+/** 모듈 계약 — 이 탭의 저장 키 7개를 모은다. 순수 읽기. */
 export function collectConfig() {
   return {
     TTS_LANGUAGE: document.getElementById("tf-language").value,
@@ -270,6 +282,7 @@ export function collectConfig() {
 // 저장 결과 훅 (main.js) — 성공이면 warnings(+warnings_i18n), 거부/실패면 error(번역됨)+error_i18n이 온다.
 // 둘 다 "참조 음성[감정키]: 사유" 조각을 행 옆에 표시한다 (이전 저장의 경고는 지운다).
 // 템플릿이 있으면 템플릿으로(번역), 없으면(구 서버·네트워크 오류) 한국어 원문을 파싱한다.
+/** 저장 결과 훅(main.js) — 참조 음성 경고·거부 사유를 행 옆에 표시한다. */
 export function onSaved(result) {
   const r = result || {};
   const items = [];

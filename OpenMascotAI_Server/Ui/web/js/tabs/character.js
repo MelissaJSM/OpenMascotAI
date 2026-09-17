@@ -5,6 +5,8 @@
 //     — 버튼 활성·안내는 WS status(running·provider_mode)로 따라간다(스펙 4차 §4-3)
 //   · 생성 결과는 컨셉 textarea에 채우기만 한다(저장은 상단 '적용' 버튼)
 //   · {characterName}/{userName} 변수 체계는 폐기 — 실명이 그대로 들어간다
+// EN: Character tab — user profile fields, character name/profile inputs and the concept auto-generation button.
+//     main.js calls init/applyConfig/collectConfig; POST /api/character/generate fills the concept textarea.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import { on } from "../ws.js";
@@ -35,6 +37,7 @@ const PROFILE_FIELDS = [
 let serverRunning = false;   // WS status.running — 생성 버튼 게이트 표시용
 let apiMode = false;         // WS status.provider_mode === "api" — API 모드는 서버 게이트 없이 과금 안내만(스펙 4차 §4-3)
 
+/** 필드 정의(f.type: select·textarea·text·date)에 맞는 입력 요소 HTML. id = idPrefix + (f.id 또는 f.key). */
 function inputHtml(f, idPrefix) {
   const id = `${idPrefix}${f.id || f.key}`;
   if (f.type === "select")
@@ -45,10 +48,12 @@ function inputHtml(f, idPrefix) {
   return `<input type="${f.type}" id="${id}" class="grow">`;
 }
 
+/** 라벨 + 입력 요소 한 행의 HTML. */
 function rowHtml(f, idPrefix) {
   return `<div class="row"><span style="min-width:160px">${t(f.label)}</span>${inputHtml(f, idPrefix)}</div>`;
 }
 
+/** 탭 DOM을 조립하고 생성 버튼·ws status/concept_gen 이벤트를 배선한다. main.js가 부팅 때 한 번 부른다. */
 export function init(state) {
   document.getElementById("tab-character").innerHTML = `
     <div class="card">
@@ -86,6 +91,7 @@ export function init(state) {
   const status = document.getElementById("ch-generate-status");
 
   const API_NOTE = "API 모드: 외부 서비스로 생성합니다(토큰 과금)"; // loc-key
+  /** 생성 버튼 활성 여부와 안내 문구를 현재 모드·서버 상태로 다시 계산한다. keepText면 문구는 건드리지 않는다. */
   const refreshGate = (keepText = false) => {
     // 생성 요청 중(busy)에는 status 재수신이 와도 버튼을 다시 켜지 않는다. API 모드는 서버 실행 여부와 무관(스펙 4차 §4-3).
     btn.disabled = (!apiMode && serverRunning) || !!btn.dataset.busy;
@@ -95,6 +101,7 @@ export function init(state) {
     else if (serverRunning) status.textContent = t("서버 구동 중에는 생성할 수 없습니다 — 서버 정지 후 사용");
     else status.textContent = "";
   };
+  /** ws "status" 페이로드에서 running·provider_mode를 읽어 게이트를 갱신한다. */
   const applyStatus = (payload) => {
     if (!payload) return;
     serverRunning = !!payload.running;
@@ -136,6 +143,7 @@ export function init(state) {
   refreshGate();
 }
 
+/** 캐릭터 특성 입력 10칸을 CHARACTER_PROFILE JSON 객체로 모은다. */
 function collectProfile() {
   const out = {};
   for (const f of PROFILE_FIELDS) out[f.key] = document.getElementById(`cp-${f.key}`).value;
@@ -143,8 +151,10 @@ function collectProfile() {
 }
 
 // ── 모듈 계약 ────────────────────────────────────────────────────────────────
+/** 모듈 계약 — 설정 로드 값(이름·컨셉·사용자 정보·특성)을 폼에 반영한다(있는 키만). */
 export function applyConfig(data) {
   if (!data) return;
+  /** 값이 있을 때만 해당 input에 문자열로 넣는다. */
   const setVal = (id, v) => { if (v !== undefined && v !== null) document.getElementById(id).value = String(v); };
   setVal("ch-name", data.CHARACTER_NAME);
   setVal("ch-concept", data.CHARACTER_CONCEPT);
@@ -154,6 +164,7 @@ export function applyConfig(data) {
     for (const f of PROFILE_FIELDS) setVal(`cp-${f.key}`, profile[f.key] ?? "");
 }
 
+/** 모듈 계약 — 캐릭터 이름·컨셉·특성 JSON과 사용자 정보 키를 모은다. 순수 읽기. */
 export function collectConfig() {
   const out = {
     CHARACTER_NAME: document.getElementById("ch-name").value,

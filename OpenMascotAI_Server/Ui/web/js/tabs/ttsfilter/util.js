@@ -2,30 +2,37 @@
 // Ui/web/js/tabs/ttsfilter/util.js
 // TTS/필터 탭 공용 소형 유틸 — 라디오/셀렉트 HTML 조립·읽기·쓰기, 진릿값 해석.
 // tabs/ttsfilter.js의 잡동사니 섹션을 그대로 옮겼다 (ref_audio.js도 함께 쓴다).
+// EN: Small shared helpers — radio/select markup, read/write and truthy parsing (ttsfilter.js, ref_audio.js, memory.js).
 // ──────────────────────────────────────────────────────────────────────────────
+/** 라디오 한 개의 HTML 조각. */
 export function radioHtml(name, label, value, checked) {
   return `<label><input type="radio" name="${name}" value="${value}"` +
     `${checked ? " checked" : ""}> ${label}</label>`;
 }
 
+/** 문자열 배열을 option 목록 HTML로. */
 export function optionsHtml(values) {
   return values.map((v) => `<option value="${v}">${v}</option>`).join("");
 }
 
+/** 같은 name의 라디오 input 배열. */
 export function radios(name) {
   return Array.from(document.querySelectorAll(`input[name="${name}"]`));
 }
 
+/** 체크된 라디오의 value가 "yes"인지 — 예/아니오 라디오 읽기. */
 export function getRadio(name) {
   const hit = radios(name).find((r) => r.checked);
   return hit ? hit.value === "yes" : false;
 }
 
+/** 예/아니오 라디오를 value(boolean)에 맞춰 체크한다(change 이벤트는 나지 않는다). */
 export function setRadio(name, value) {
   const target = radios(name).find((r) => r.value === (value ? "yes" : "no"));
   if (target) target.checked = true;
 }
 
+/** select에 value를 대소문자 무시로 맞춘다. 목록에 없는 값은 무시. */
 export function setSelect(id, value) {
   const sel = document.getElementById(id);
   const want = String(value).trim().toLowerCase();
@@ -35,6 +42,7 @@ export function setSelect(id, value) {
 }
 
 // DB는 tinyint(0/1), config.json은 bool/문자열로 올 수 있다 — 둘 다 받는다
+/** 서버가 준 불리언 표기(0/1·"0"·"false"·bool)를 boolean으로 해석한다. */
 export function truthy(v) {
   if (typeof v === "string") return v !== "" && v !== "0" && v.toLowerCase() !== "false";
   return Boolean(v);

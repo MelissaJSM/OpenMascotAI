@@ -7,6 +7,8 @@
 //   · 렌더는 전부 textContent — 서버/DB 문자열을 HTML로 해석하지 않는다 (XSS 차단)
 //   · 결과는 SQL 탭 로그 영역(#sql-clear-log)과 모니터링 System 로그 양쪽에 남긴다
 //     (sql.js의 tabLog를 import하면 순환이 생기므로 여기서 다시 감쌌다 — gpu.js 관례)
+// EN: DB browser card for the DB tab — table dropdown, paged grid (50 rows), inline cell edit and logs-row delete
+//     over /api/db/browse/*. sql.js embeds browserCardHtml() and calls init().
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../../api.js";
 import { appendLog } from "../monitoring.js";
@@ -22,11 +24,13 @@ let offset = 0;             // 현재 페이지 시작 오프셋
 let selectedPk = null;      // 선택 행의 PK 값 (없으면 null)
 let editing = false;        // 편집 textarea 열림 여부 (동시 편집 방지)
 
+/** 모니터링 탭 System 로그창에 한 줄 남긴다. */
 function log(message, css = "log-info") {
   appendLog({ channel: "system", css, message });
 }
 
 // SQL 탭 로그 영역에 직접 추가 — sql.js tabLog와 같은 포맷 (순환 import 회피)
+/** SQL 탭 로그 영역(#sql-clear-log)에 시각과 함께 한 줄 추가한다(textContent). */
 function tabLog(message, css) {
   const pane = document.getElementById("sql-clear-log");
   if (!pane) return;
@@ -38,6 +42,7 @@ function tabLog(message, css) {
 }
 
 // ── 카드 마크업 (sql.js의 innerHTML 템플릿에 삽입된다) ───────────────────────
+/** DB 브라우저 카드 HTML — sql.js의 innerHTML 템플릿에 끼워 넣는다(초기화 버튼 2개 포함). */
 export function browserCardHtml() {
   return `
     <div class="card">
@@ -63,6 +68,7 @@ export function browserCardHtml() {
 }
 
 // ── 초기화 (sql.js init 끝에서 호출) ─────────────────────────────────────────
+/** 카드 버튼·페이지 이동·테이블 change를 배선하고 테이블 목록을 조회한다(sql.js init 끝에서). */
 export function init() {
   document.getElementById("sqlb-refresh").addEventListener("click", refreshTables);
   document.getElementById("sqlb-delete").addEventListener("click", onDeleteRow);
@@ -80,6 +86,7 @@ export function init() {
 }
 
 // ── 테이블 목록 ──────────────────────────────────────────────────────────────
+/** GET /api/db/browse/tables로 드롭다운을 다시 채우고 첫 페이지를 읽는다. */
 async function refreshTables() {
   const select = document.getElementById("sqlb-table");
   try {
@@ -106,6 +113,7 @@ async function refreshTables() {
 }
 
 // ── 행 조회 (페이지 단위) ────────────────────────────────────────────────────
+/** 현재 테이블의 한 페이지(50행)를 GET /api/db/browse/rows로 읽어 그린다. 빈 마지막 페이지면 한 페이지 뒤로. */
 async function loadRows(newOffset) {
   if (!currentTable) {
     columns = []; rows = []; total = 0; offset = 0;
@@ -136,19 +144,23 @@ async function loadRows(newOffset) {
 }
 
 // ── 그리드 렌더 (전부 textContent) ───────────────────────────────────────────
+/** PK 컬럼의 인덱스(없으면 -1). */
 function pkIndex() {
   return columns.findIndex((c) => c.pk > 0);
 }
 
+/** 셀 표시 문자열 — null·undefined는 "NULL". */
 function display(value) {
   return value === null || value === undefined ? "NULL" : String(value);
 }
 
+/** td에 값을 textContent·title로 넣는다. */
 function paintCell(td, value) {
   td.textContent = display(value);
   td.title = display(value);                    // 말줄임된 긴 값은 title로 전체 표시
 }
 
+/** 그리드 표를 전부 다시 그린다(편집 중이던 textarea는 취소 처리). */
 function renderGrid() {
   // 그리드를 다시 그리면 열려 있던 textarea는 DOM과 함께 파괴된다 — cancel()이
   // 불릴 기회가 없으므로 여기서 editing을 반드시 리셋한다. 안 하면 편집 중
@@ -196,6 +208,7 @@ function renderGrid() {
   grid.appendChild(table);
 }
 
+/** 페이지 범위 표시와 이전/다음/삭제 버튼 활성을 현재 상태로 맞춘다. */
 function updateControls() {
   const start = total === 0 ? 0 : offset + 1;
   const end = offset + rows.length;
@@ -207,6 +220,7 @@ function updateControls() {
 }
 
 // ── 행 선택 ──────────────────────────────────────────────────────────────────
+/** 행 클릭 — 선택 강조를 옮기고 selectedPk를 기억한다(편집 중엔 무시). */
 function selectRow(tr, row, pkIdx) {
   if (editing) return;                          // 편집 중엔 선택을 바꾸지 않는다
   const prev = tr.parentElement.querySelector(".selected");
@@ -217,6 +231,7 @@ function selectRow(tr, row, pkIdx) {
 }
 
 // ── 셀 인라인 편집 ───────────────────────────────────────────────────────────
+/** 셀 더블클릭 — textarea 인라인 편집을 연다(PK 없음·PK 컬럼·동시 편집은 거부). */
 function beginEdit(td, rowIdx, colIdx) {
   if (editing) {
     // renderGrid가 editing을 리셋하므로 여기 걸리는 건 진짜 동시 편집 시도뿐
@@ -242,6 +257,7 @@ function beginEdit(td, rowIdx, colIdx) {
   td.appendChild(ta);
   ta.focus();
 
+  /** 편집 취소 — 원래 값으로 셀을 되돌린다. */
   const cancel = () => {
     editing = false;
     paintCell(td, original);
@@ -255,6 +271,7 @@ function beginEdit(td, rowIdx, colIdx) {
   });
 }
 
+/** POST /api/db/browse/update로 셀 값을 저장한다. 실패하면 cancel로 원복. */
 async function saveCell(td, rowIdx, colIdx, value, cancel) {
   const name = `${currentTable}.${columns[colIdx].name}`;
   try {
@@ -284,6 +301,7 @@ async function saveCell(td, rowIdx, colIdx, value, cancel) {
 }
 
 // ── 선택 행 삭제 (logs 전용) ─────────────────────────────────────────────────
+/** [선택 행 삭제] — logs 테이블만, confirm 뒤 POST /api/db/browse/delete-row. */
 async function onDeleteRow() {
   if (selectedPk === null || currentTable !== "logs") return;
   if (!window.confirm(t("logs 행(pk={0})을 삭제합니다.", selectedPk) + "\n" + t("계속할까요?"))) return;

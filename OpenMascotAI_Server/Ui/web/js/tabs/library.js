@@ -10,6 +10,8 @@
 //     (setLlamaTitles — Ui/download_controller.py 줄 173~180 + 스펙 2026-09-07 §3-5)
 // 모듈 계약: init(state)만 — 다운로드 탭은 config와 무관하므로
 // applyConfig/collectConfig는 두지 않는다.
+// EN: Library tab — download rows for essentials, Gemma4 QAT models and character LoRAs. The server owns progress
+//     (ws download_progress); this file renders rows and wires start/cancel. main.js calls init(state) only.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import { on } from "../ws.js";
@@ -35,6 +37,7 @@ const ROW_TITLES = {
   Gemma4_31b: "Gemma4 31B (QAT)",
 };
 
+/** 모니터링 탭 System 로그창에 한 줄 남긴다. */
 function log(message, css = "log-info") {
   appendLog({ channel: "system", css, message });
 }
@@ -42,6 +45,7 @@ function log(message, css = "log-info") {
 // ── Ui/utils.py human_bytes/human_time 포팅 ────────────────────────────────────
 const BYTE_UNITS = ["B", "KB", "MB", "GB", "TB", "PB"];
 
+/** 바이트 수를 "12.34 MB" 형식으로(Ui/utils.py human_bytes 포팅). null이면 "-". */
 function humanBytes(n) {
   if (n === null || n === undefined) return "-";
   let size = Number(n);
@@ -53,6 +57,7 @@ function humanBytes(n) {
   return `${size.toFixed(2)} ${BYTE_UNITS[i]}`;
 }
 
+/** 초를 "1h 02m 03s" 형식으로(human_time 포팅). 음수·비유한 값은 "-". */
 function humanTime(seconds) {
   if (seconds === null || seconds === undefined || seconds < 0 || !Number.isFinite(seconds)) {
     return "-";
@@ -68,6 +73,7 @@ function humanTime(seconds) {
 }
 
 // ── DOM 조립 ─────────────────────────────────────────────────────────────────
+/** 탭 DOM(서브탭 3개·행들)을 조립하고 제목·초기 진행 상태·버튼·ws를 배선한다. main.js가 부팅 때 한 번 부른다. */
 export function init(state) {
   document.getElementById("tab-library").innerHTML = `
     <div class="row">
@@ -129,15 +135,18 @@ const SUBTABS = ["essential", "qat", "lora"];
 // 키는 rowHtml의 id 속성(innerHTML)에 들어가므로 영숫자·밑줄만 통과시킨다 — 렌더와 조회가 늘 같은 id를 보게.
 const LORA_KEY_RE = /^[A-Za-z0-9_]+$/;
 
+/** /api/state.lora_items 중 키가 안전한(영숫자·밑줄) 항목만 돌려준다. */
 function loraItems(state) {
   const items = (state && Array.isArray(state.lora_items)) ? state.lora_items : [];
   return items.filter((item) => item && typeof item.key === "string" && LORA_KEY_RE.test(item.key));
 }
 
+/** 이 탭이 그리는 모든 행 키(필수 + QAT + LoRA). */
 function allRowKeys(state) {
   return ESSENTIAL_KEYS.concat(QAT_KEYS, loraItems(state).map((item) => item.key));
 }
 
+/** 다운로드 행 카드 HTML(제목은 비워 두고 setTitle이 textContent로 채운다). */
 function rowHtml(key) {
   return `
     <div class="card" id="lib-row-${key}">
@@ -157,12 +166,14 @@ function rowHtml(key) {
     </div>`;
 }
 
+/** 행 제목 h3에 textContent로 문구를 넣는다. */
 function setTitle(key, text) {
   const el = document.getElementById(`lib-title-${key}`);
   if (el) el.textContent = text;
 }
 
 // ── llama.cpp 행 제목 규칙 — Vulkan은 기존 규칙, CUDA는 설치 빌드·판정 버전·불가 사유 (스펙 2026-09-07 §3-5)
+/** llama.cpp Vulkan·CUDA 두 행의 제목을 설치 상태·CUDA 판정으로 계산해 세운다. */
 function setLlamaTitles(state) {
   const builds = (state && state.llama_installed_builds) || {};
   const vk = builds.vulkan || (state && state.llama_installed_build);
@@ -199,6 +210,7 @@ function setLlamaTitles(state) {
 // 설치 완료가 보고된 뒤에는 파일시스템을 다시 스캔해야 정확한 빌드 번호를 알 수 있다.
 // status_text를 파싱해 빌드 번호를 뽑아내는 대신, GET /api/state를 다시 불러
 // downloads.llama_installed_builds()(binaries.find_installed 스캔)가 계산한 값을 그대로 쓴다.
+/** GET /api/state를 다시 읽어 llama.cpp 행 제목을 갱신한다(설치 완료 보고 뒤). */
 async function refreshLlamaTitles() {
   try {
     const state = await api.get("/api/state");
@@ -211,6 +223,7 @@ async function refreshLlamaTitles() {
 // ── 행 상태 반영 ─────────────────────────────────────────────────────────────
 // download_progress payload 계약 그대로: key, running, done, error, pct, received,
 // total, speed_bps, eta_s, status_text, disabled (Core/manager/downloads.py 모듈 상단 주석)
+/** download_progress 페이로드를 해당 행의 막대·진행률·속도·남은시간·상태·버튼에 반영한다. */
 function applyRowState(key, p) {
   const bar = document.getElementById(`lib-bar-${key}`);
   if (!bar) return;   // 알 수 없는 키 — 이 탭이 그리지 않는 행(예: Asr17)
@@ -234,6 +247,7 @@ function applyRowState(key, p) {
 }
 
 // ── 버튼 배선 ────────────────────────────────────────────────────────────────
+/** 행의 [다운로드]/[취소] 버튼에 POST /api/downloads/{key}/start·cancel을 배선한다. */
 function wireRow(key) {
   document.getElementById(`lib-start-${key}`).addEventListener("click", async () => {
     const start = document.getElementById(`lib-start-${key}`);
@@ -256,6 +270,7 @@ function wireRow(key) {
   });
 }
 
+/** [전부 다운로드] — POST /api/downloads/essentials. */
 async function onDownloadAll() {
   const btn = document.getElementById("lib-download-all");
   btn.disabled = true;
@@ -269,6 +284,7 @@ async function onDownloadAll() {
 }
 
 // ── 서브탭 전환 ──────────────────────────────────────────────────────────────
+/** 서브탭(essential·qat·lora) 뷰 표시와 버튼 강조를 전환한다. */
 function switchSubtab(which) {
   for (const name of SUBTABS) {
     const active = name === which;
@@ -278,6 +294,7 @@ function switchSubtab(which) {
 }
 
 // ── ws "download_progress" ──────────────────────────────────────────────────
+/** ws "download_progress" 핸들러 — 행 상태 반영 + llama.cpp 설치 완료면 제목 재조회. */
 function onDownloadProgress(payload) {
   if (!payload || !payload.key) return;
   applyRowState(payload.key, payload);

@@ -2,6 +2,8 @@
 // Ui/web/js/tabs/ttsfilter/ref_audio.js
 // TTS/필터 탭 — 감정별 참조 음성(원샷 클로닝) 행 렌더·기본값 수신·수집/복원·저장 경고 표시
 // (tabs/ttsfilter.js에서 분리). refKeys/refDefaults/PROMPT_LANGS는 이 모듈이 소유한다.
+// EN: Per-emotion reference voice rows (one-shot cloning) for the TTS/filter tab — renders rows, loads server
+//     defaults, collects/applies TTS_REF_AUDIO_OVERRIDES and shows save warnings. Driven by ttsfilter.js.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../../api.js";
 import { pickFile } from "../../filepicker.js";
@@ -20,6 +22,7 @@ let refKeys = ["neutral", "happy", "sad", "angry", "surprise"];   // 서버 응�
 // 행 상태는 row.dataset.custom("1"=사용자 지정 / ""=기본). 기본 행은 기본값을 회색으로
 // 보여 주고 [기본값] 버튼이 잠긴다. 저장은 사용자 지정 행만 TTS_REF_AUDIO_OVERRIDES로.
 // 경로·대사·라벨은 서버 문자열이므로 innerHTML에 섞지 않고 value/textContent로만 넣는다.
+/** 감정 key 한 행의 HTML(라벨·경로·찾기·대사·언어·배지·기본값·경고 자리). */
 function refRowHtml(key) {
   return `
           <div class="row tf-ref-row" data-key="${key}">
@@ -34,6 +37,7 @@ function refRowHtml(key) {
           </div>`;
 }
 
+/** refKeys 순서로 행을 모두 그리고 버튼·입력 이벤트를 배선한 뒤 기본값으로 채운다. */
 export function renderRefRows() {
   const host = document.getElementById("tf-ref-rows");
   host.innerHTML = refKeys.map(refRowHtml).join("");     // key는 화이트리스트 상수뿐
@@ -47,12 +51,14 @@ export function renderRefRows() {
   }
 }
 
+/** 감정 key의 표시 라벨(서버 기본값의 label, 없으면 key). */
 function refLabel(key) {
   const d = refDefaults[key];
   return (d && d.label) ? t(d.label) : key;      // 서버 감정 라벨(원문) — 표에 있으면 번역
 }
 
 // 서버에서 기본값 1회 수신 — 이미 사용자 지정인 행은 건드리지 않고 기본 행만 채운다.
+/** GET /api/tts/ref-audio/defaults로 감정 목록·기본값·언어 목록을 1회 받아 다시 그린다(사용자 지정 행은 보존). */
 export async function loadRefDefaults() {
   let out;
   try {
@@ -79,10 +85,12 @@ export async function loadRefDefaults() {
   applyRefOverrides(keep);
 }
 
+/** 감정 key의 행 요소(.tf-ref-row). */
 function refRow(key) {
   return document.querySelector(`.tf-ref-row[data-key="${key}"]`);
 }
 
+/** 행에 경로·대사·언어를 넣고 사용자 지정/기본 상태(배지·회색·[기본값] 활성)를 맞춘다. */
 function setRefRow(key, item, custom) {
   const row = refRow(key);
   if (!row) return;
@@ -101,6 +109,7 @@ function setRefRow(key, item, custom) {
   document.getElementById(`tf-ref-warn-${key}`).textContent = "";
 }
 
+/** 사용자가 손댄 행을 사용자 지정 상태로 바꾼다(이미 지정이면 무시). */
 function markRefCustom(key) {
   const row = refRow(key);
   if (!row || row.dataset.custom === "1") return;
@@ -111,15 +120,18 @@ function markRefCustom(key) {
   document.getElementById(`tf-ref-reset-${key}`).disabled = false;
 }
 
+/** 행 하나를 서버 기본값으로 되돌린다. */
 function resetRefRow(key) {
   setRefRow(key, refDefaults[key] || {}, false);
 }
 
 // "전부 기본값" 버튼 — 모든 행을 서버 기본값으로 되돌린다 (기존 init의 클릭 핸들러 본문)
+/** [전부 기본값] — 모든 행을 서버 기본값으로 되돌린다. */
 export function resetAllRefRows() {
   refKeys.forEach((k) => resetRefRow(k));
 }
 
+/** [찾기] — 서버 파일 선택기(pickFile)로 .wav를 골라 행에 넣고 사용자 지정으로 표시한다. */
 async function onRefBrowse(key) {
   const cur = document.getElementById(`tf-ref-path-${key}`).dataset.fullPath || "";
   const picked = await pickFile({ exts: [".wav"], start: cur ? dirOf(cur) : "" });
@@ -132,6 +144,7 @@ async function onRefBrowse(key) {
 }
 
 // 사용자 지정 행만 모은다 — 없으면 {} (= 서버의 덮어쓰기 전부 삭제)
+/** 사용자 지정 행만 {key: {path, text, lang}}로 모은다(없으면 빈 객체). */
 export function collectRefOverrides() {
   const out = {};
   for (const key of refKeys) {
@@ -146,6 +159,7 @@ export function collectRefOverrides() {
   return out;
 }
 
+/** 저장된 TTS_REF_AUDIO_OVERRIDES를 행에 반영한다 — 있는 키는 사용자 지정, 나머지는 기본값. */
 export function applyRefOverrides(overrides) {
   const dict = (overrides && typeof overrides === "object") ? overrides : {};
   for (const key of refKeys) {
@@ -160,11 +174,13 @@ const REF_MSG_TPL = "참조 음성[{0}]: {1}"; // loc-ignore — 서버 템플�
 
 // 저장 응답의 경고/거부 사유를 감정키로 찾아 행 옆에 표시한다. items 원소는 서버 템플릿 {tpl, args}(번역해 표시)
 // 또는 한국어 원문 문자열(템플릿 없는 응답 — "참조 음성[감정키]: ..." 형식을 파싱, 거부(400)는 " / "로 이어져 온다).
+/** 저장 응답의 경고·거부 사유를 감정별 행 옆에 표시한다(템플릿 {tpl, args} 또는 원문 문자열). */
 export function showRefWarnings(items) {
   for (const key of refKeys) {
     const el = document.getElementById(`tf-ref-warn-${key}`);
     if (el) el.textContent = "";
   }
+  /** 감정 key 행의 경고 칸에 문구를 덧붙인다. */
   const add = (key, msg) => {
     const el = document.getElementById(`tf-ref-warn-${key}`);
     if (!el || !msg) return;

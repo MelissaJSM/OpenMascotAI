@@ -22,6 +22,8 @@
 //     음성인식을 끈다(detail.dryRun이면 세기만, detail.changed에 누적). 저장은 "설정 적용" 흐름.
 //     실제 적용이면 직전 값을 detail.prev.ASR_ENABLED에 남기고, 원래대로(§2-4)는 oma:apply-vram-restore의
 //     detail.values.ASR_ENABLED로 되돌린다(현재와 다를 때만 세고 적용).
+// EN: ASR tab — Qwen3-ASR on/off, model pick, aux GPU slot and the optional 1.7B download card.
+//     main.js calls init/applyConfig/collectConfig; state arrives over ws status / gpu / download_progress.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import { on } from "../ws.js";
@@ -44,6 +46,7 @@ let listSig = "";               // 지금 그려진 목록의 서명 — 틱마�
 let selectedId;                 // 선택된 gpu_id (없으면 undefined) — 행을 다시 만들 때 되살린다
 
 // ── DOM 조립 ─────────────────────────────────────────────────────────────────
+/** 탭 DOM을 조립하고 ws 이벤트·저사양 프리셋 이벤트를 배선한다. main.js가 부팅 때 한 번 부른다(state = /api/state 스냅샷). */
 export function init(state) {
   gpuList = (state && state.gpu && state.gpu.list) || [];
   gpuError = tMsg(state && state.gpu, "error") || "";     // 서버 error_i18n으로 번역(Vulkan 조회 실패 사유)
@@ -125,6 +128,7 @@ export function init(state) {
 // ── 서비스 상태 표시 ─────────────────────────────────────────────────────────
 // ws "status" payload = supervisor.snapshot() — {overall, in, out, llm, tts, asr,
 // audio, error_hint, running}. 여기서는 "asr" 문자열만 그대로 보여준다.
+/** ws "status" 페이로드의 asr 문자열을 상태 라벨에 그대로 표시한다. */
 function applyServiceStatus(s) {
   const el = document.getElementById("asr-status");
   if (el) el.textContent = t("상태 : {0}", (s && s.asr) || "-");
@@ -133,6 +137,7 @@ function applyServiceStatus(s) {
 // ── 온오프 종속 위젯 활성화 (ttsfilter updateTtsUiState와 같은 규칙) ──────────
 // 꺼짐이면 모델 select와 GPU 슬롯 그룹을 잠근다 — 잠겨도 선택 상태는 보존되므로
 // 다시 켜면 마지막 선택이 그대로 살아난다.
+/** 온오프 라디오 값에 맞춰 모델·GPU 그룹의 disabled를 맞춘다(체크 상태는 보존). */
 function updateAsrUiState() {
   const enabled = getRadio("asr-enable");
   document.getElementById("asr-model-group").disabled = !enabled;
@@ -140,6 +145,7 @@ function updateAsrUiState() {
 }
 
 // ── 1.7B 선택 다운로드 ───────────────────────────────────────────────────────
+/** [다운로드] 클릭 — POST /api/downloads/Asr17/start. 이후 표시는 download_progress가 잇는다. */
 async function onDownloadStart() {
   const button = document.getElementById("asr-dl-start");
   const label = document.getElementById("asr-dl-status");
@@ -157,6 +163,7 @@ async function onDownloadStart() {
 }
 
 // ws "download_progress" — 이 탭은 Asr17 한 행만 다루므로 키가 다르면 무시한다.
+/** ws "download_progress" 핸들러 — key가 Asr17인 페이로드만 applyDownloadState로 넘긴다. */
 function onDownloadProgress(payload) {
   if (!payload || payload.key !== DL_KEY) return;
   applyDownloadState(payload);
@@ -168,6 +175,7 @@ function onDownloadProgress(payload) {
 // 진행 표시다 — 그래도 진행률 막대는 두지 않고 status_text+% 요약만 보여준다.
 // 취소 버튼도 두지 않았다(서버에 /api/downloads/Asr17/cancel은 있으나 의도된 절제
 // — 선택 다운로드 1건에 취소 UI까지는 과하다).
+/** 다운로드 페이로드(또는 /api/state 스냅샷)를 버튼 활성·상태 라벨 문구·색에 반영한다. */
 function applyDownloadState(p) {
   const button = document.getElementById("asr-dl-start");
   const label = document.getElementById("asr-dl-status");
@@ -183,20 +191,24 @@ function applyDownloadState(p) {
 
 // ── 보조 GPU 슬롯 (ttsfilter aux_gpu 복제 — 접두어 "asr-"·단일 그룹) ──────────
 // fieldset 안에 끼워 넣는 컨테이너 — 행은 renderAuxSlots가 채운다
+/** GPU 슬롯 컨테이너 HTML(빈 div). */
 function auxSlotsHtml() {
   return `<div id="asr-gpu-slots"></div>`;
 }
 
+/** 라디오 한 개의 HTML 조각. */
 function radioHtml(name, label, value, checked) {
   return `<label><input type="radio" name="${name}" value="${value}"` +
     `${checked ? " checked" : ""}> ${label}</label>`;
 }
 
+/** GPU 행 라벨 문자열("이름 (총메모리MB)") — info가 없으면 "No GPU". */
 function labelText(info) {
   return info ? `${info.gpu_name} (${info.gpu_total}MB)` : "No GPU";
 }
 
 // 행 HTML — 정적 구조와 슬롯 순번만 넣는다. GPU 이름은 드라이버 문자열이라 textContent로 따로 채운다(HTML 주입 차단).
+/** 슬롯 i의 행 HTML(이미지·라벨·라디오·사용량 자리). */
 function rowHtml(i) {
   return `
           <div class="row">
@@ -211,6 +223,7 @@ function rowHtml(i) {
 
 // 현재 DOM에서 선택된 gpu_id를 기억한다 — 실제 GPU 행이 선택돼 있을 때만 덮어쓴다.
 // 순번은 renderedList(DOM이 반영 중인 목록) 기준이다 — gpuList는 이미 새 목록으로 바뀌어 있을 수 있다.
+/** DOM에서 현재 선택된 gpu_id를 selectedId에 기억한다(행 재구성 직전에 부른다). */
 function snapshotSelection() {
   for (let slot = 0; slot < renderedList.length; slot++) {
     const radio = auxRadio(slot);
@@ -220,6 +233,7 @@ function snapshotSelection() {
 
 // 컨테이너를 gpuList 길이만큼 채운다. 빈 슬롯(GPU 없음)은 흑백/비활성, 선택이 하나도
 // 없으면 첫 행을 기본 선택한다. 다시 부르면 직전 선택을 gpu_id로 되살린다.
+/** GPU 슬롯 행 전체를 다시 그리고 선택·오류 라벨을 복원한다. init과 목록 서명이 바뀐 틱이 부른다. */
 function renderAuxSlots() {
   const box = document.getElementById("asr-gpu-slots");
   if (!box) return;
@@ -258,6 +272,7 @@ function renderAuxSlots() {
 
 // 슬롯 0 라벨에만 조회 실패 사유를 표시/해제한다. 행 전체를 다시 그리지 않는 이유는
 // 일시적인 조회 실패는 목록 구성이 바뀐 것이 아니기 때문이다 — 사유만 알리고 상태는 둔다.
+/** 슬롯 0 라벨에 GPU 조회 실패 사유를 표시하거나(err) 원래 이름으로 되돌린다(빈 문자열). */
 function applyGpuErrorLabel(err) {
   const label = document.getElementById("asr-gpu-label-0");
   if (!label) return;
@@ -270,6 +285,7 @@ function applyGpuErrorLabel(err) {
   label.title = "";
 }
 
+/** 슬롯 순번의 라디오 input 요소(없으면 null). */
 function auxRadio(slot) {
   return document.querySelector(`input[name="asr-gpu"][value="${slot}"]`);
 }
@@ -277,6 +293,7 @@ function auxRadio(slot) {
 // 선택된 슬롯의 Vulkan gpu_id. 선택/GPU 없음은 -1(자동).
 // 그룹이 비활성(온오프 꺼짐)이어도 마지막 선택을 그대로 돌려준다 — 라디오의 체크
 // 상태는 부모 그룹의 활성/비활성과 무관하게 유지된다 (ttsfilter collectAuxGpu와 동일).
+/** 선택된 슬롯의 Vulkan gpu_id를 돌려준다. 선택·GPU가 없으면 -1(자동). */
 function collectAuxGpu() {
   for (let slot = 0; slot < gpuList.length; slot++) {
     const radio = auxRadio(slot);
@@ -288,6 +305,7 @@ function collectAuxGpu() {
 // 저장된 gpu_id를 슬롯 라디오에 반영. 목록에 없으면 슬롯 0 폴백.
 // 그룹이 비활성 상태로 로드되는 중이어도 복원되어야 하므로 disabled 가드는 두지 않는다.
 // 목록이 아직 비어 있으면 기억(selectedId)에만 남겨 두고, 목록이 감지돼 행이 생길 때 renderAuxSlots가 되살린다.
+/** 저장된 gpu_id(ASR_GPU_INDEX)를 슬롯 라디오에 반영한다. 목록에 없으면 슬롯 0. */
 function applyAuxGpu(gpuIndex) {
   selectedId = Number(gpuIndex);
   let targetSlot = 0;
@@ -299,6 +317,7 @@ function applyAuxGpu(gpuIndex) {
 }
 
 // ws "gpu" 이벤트(1초 주기) — 사용량 라벨 갱신, 목록 구성이 바뀐 틱에는 행 재구성 (LLM/ttsfilter 탭과 같은 형식)
+/** ws "gpu" 핸들러(1초) — 사용량 라벨 갱신, 조회 실패는 사유만 표시, 목록 서명이 바뀌면 행 재구성. */
 function onGpuTick(payload) {
   const list = (payload && payload.list) || [];
   const err = tMsg(payload, "error") || "";
@@ -330,8 +349,10 @@ function onGpuTick(payload) {
 
 // ── 모듈 계약 ────────────────────────────────────────────────────────────────
 // 키가 있을 때만 반영한다 (config_binding의 None 보존 규칙 — ttsfilter와 동일).
+/** 모듈 계약 — 설정 로드 값을 폼에 반영한다(있는 키만). main.js가 GET /api/config 뒤에 부른다. */
 export function applyConfig(data) {
   if (!data) return;
+  /** data에 키가 실제 값으로 있는지(undefined·null 제외). */
   const has = (k) => data[k] !== undefined && data[k] !== null;
 
   if (has("ASR_ENABLED")) setRadio("asr-enable", truthy(data.ASR_ENABLED));
@@ -343,6 +364,7 @@ export function applyConfig(data) {
   updateAsrUiState();
 }
 
+/** 모듈 계약 — 저장 키 3개(ASR_ENABLED·ASR_MODEL·ASR_GPU_INDEX)를 모은다. dirty 폴링이 매초 부르므로 순수 읽기. */
 export function collectConfig() {
   return {
     ASR_ENABLED: getRadio("asr-enable"),
@@ -352,20 +374,24 @@ export function collectConfig() {
 }
 
 // ── 잡동사니 (ttsfilter와 동일 유틸 — 공유 모듈 없는 복제 관례) ──────────────
+/** 같은 name의 라디오 input 배열. */
 function radios(name) {
   return Array.from(document.querySelectorAll(`input[name="${name}"]`));
 }
 
+/** 체크된 라디오의 value가 "yes"인지 — 예/아니오 라디오 읽기. */
 function getRadio(name) {
   const hit = radios(name).find((r) => r.checked);
   return hit ? hit.value === "yes" : false;
 }
 
+/** 예/아니오 라디오를 value(boolean)에 맞춰 체크한다(change 이벤트는 나지 않는다). */
 function setRadio(name, value) {
   const target = radios(name).find((r) => r.value === (value ? "yes" : "no"));
   if (target) target.checked = true;
 }
 
+/** select에 value를 대소문자 무시로 맞춘다. 목록에 없는 값은 무시. */
 function setSelect(id, value) {
   const sel = document.getElementById(id);
   const want = String(value).trim().toLowerCase();
@@ -375,6 +401,7 @@ function setSelect(id, value) {
 }
 
 // DB는 tinyint(0/1), 구 config.json은 bool/문자열로 올 수 있다 — 둘 다 받는다
+/** 서버가 준 불리언 표기(0/1·"0"·"false"·bool)를 boolean으로 해석한다. */
 function truthy(v) {
   if (typeof v === "string") return v !== "" && v !== "0" && v.toLowerCase() !== "false";
   return Boolean(v);

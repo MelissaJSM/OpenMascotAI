@@ -16,17 +16,21 @@
 //   · 카드 순서: 데이터베이스(경로·상태+백업/복원+공용 작업 로그 — DB 파일 수준 작업)
 //     → DB 브라우저(행 삭제·초기화 버튼 2개 — 데이터 수준 파괴 작업).
 //     초기화 버튼의 배선은 여전히 이 파일이 담당.
+// EN: DB tab — SQLite status, export/import backup and the log/settings reset handlers; the DB browser card
+//     lives in sql/browser.js. main.js calls init(state) only.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import { appendLog } from "./monitoring.js";
 import * as browser from "./sql/browser.js";
 import { t, tErr, tMsg } from "../i18n.js";
 
+/** 모니터링 탭 System 로그창에 한 줄 남긴다. */
 function log(message, css = "log-info") {
   appendLog({ channel: "system", css, message });
 }
 
 // ── DOM 조립 ─────────────────────────────────────────────────────────────────
+/** 탭 DOM(데이터베이스 카드 + 브라우저 카드)을 조립하고 버튼을 배선한 뒤 상태를 조회한다. main.js가 부팅 때 한 번 부른다. */
 export function init(_state) {
   document.getElementById("tab-sql").innerHTML = `
     <div class="card">
@@ -62,6 +66,7 @@ export function init(_state) {
 }
 
 // ── DB 상태 ──────────────────────────────────────────────────────────────────
+/** GET /api/db/status로 DB 파일 경로와 열기 성공 여부를 표시한다. */
 async function refreshStatus() {
   const pathInput = document.getElementById("sql-db-path");
   const status = document.getElementById("sql-db-status");
@@ -80,6 +85,7 @@ async function refreshStatus() {
 }
 
 // ── 로그 초기화 ──────────────────────────────────────────────────────────────
+/** [대화 로그 초기화] — confirm 2중 뒤 POST /api/db/clear-logs. */
 async function onClearLogs() {
   // 되돌릴 수 없는 삭제 — 브라우저 confirm으로 2중 확인한다
   if (!window.confirm(t("모든 대화 로그를 삭제하고 기억을 리셋합니다.") + "\n" + t("계속할까요?"))) return;
@@ -104,6 +110,7 @@ async function onClearLogs() {
 }
 
 // ── 설정 초기화 ──────────────────────────────────────────────────────────────
+/** [서버 설정 초기화] — confirm 2중 뒤 POST /api/db/reset-settings(대화는 유지). */
 async function onResetSettings() {
   // 로그 초기화와 동일한 2중 confirm — 대화는 유지됨을 명확히 안내한다
   if (!window.confirm(t("모든 설정을 기본값으로 되돌립니다.") + "\n"
@@ -133,6 +140,7 @@ async function onResetSettings() {
 // Content-Disposition에서 다운로드 파일명을 꺼낸다 (없으면 null).
 // filename*=UTF-8''(RFC 5987) 우선, 그다음 filename="..." — FileResponse는
 // ASCII 파일명이라 후자로 충분하지만 양쪽 다 받아 둔다.
+/** Content-Disposition 헤더에서 다운로드 파일명을 꺼낸다(없으면 null). */
 function parseFilename(disposition) {
   if (!disposition) return null;
   const star = disposition.match(/filename\*=UTF-8''([^;]+)/i);
@@ -143,6 +151,7 @@ function parseFilename(disposition) {
   return plain ? plain[1].trim() : null;
 }
 
+/** [DB 내보내기] — GET /api/db/export를 blob으로 받아 a[download]로 저장한다. JSON 응답이면 오류로 로그. */
 async function onExport() {
   const button = document.getElementById("sql-export");
   button.disabled = true;                         // 요청 중 중복 클릭 방지
@@ -179,6 +188,7 @@ async function onExport() {
 }
 
 // ── DB 가져오기(복원) ────────────────────────────────────────────────────────
+/** 숨긴 file input의 change — confirm 뒤 multipart POST /api/db/import로 DB를 교체한다. */
 async function onImportFile(ev) {
   const file = ev.target.files && ev.target.files[0];
   ev.target.value = "";                           // 같은 파일 재선택도 change가 나게
@@ -216,6 +226,7 @@ async function onImportFile(ev) {
 }
 
 // 탭 내 로그 영역에 시각과 함께 한 줄 추가 — 서버/오류 문자열은 textContent로만
+/** 탭 안 로그 영역(#sql-clear-log)에 시각과 함께 한 줄 추가한다(textContent). */
 function tabLog(message, css) {
   const pane = document.getElementById("sql-clear-log");
   const line = document.createElement("div");
